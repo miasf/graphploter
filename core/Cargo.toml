@@ -44,11 +44,21 @@ opt-level = "s"
 [profile.release.package.dashu-base]
 opt-level = "s"
 
-# テスト用（`cargo test --profile fasttest`）: release と同じ最適化の強さで、全体の最適化（LTO）を切り、並べて組み立てる。
+# テスト用（`cargo nextest run --cargo-profile fasttest`・`cargo test --profile fasttest`）: release と同じ最適化の強さで、全体の最適化（LTO）を切り、並べて組み立てる。
 # release の lto・codegen-units = 1 は WASM のための設定で、core/tests の 90 個の実行ファイルごとに全体を最適化し直して
 # 組み立てが遅かった（2026-12-09、lib.rs を触った後: release は組み立て 1673 秒・走らせる 169 秒、fasttest は 149 秒・179 秒。
-# 通る数は同じ 1276）。リンカーを rust-lld にしても 148 秒で変わらなかった。WASM（npm run wasm）と時間を測るテスト（--features timing）は release のまま
+# 通る数は同じ 1276）。リンカーを rust-lld にしても 148 秒で変わらなかった。WASM（npm run wasm）は release のまま。
+# incremental: src/ の 1 行を変えた後の組み立て（テスト全部）が 285 → 200 秒。テストを流す時間は変わらない（nextest で 121・136 秒 → 123・126 秒）。
+# lto = "off"（ThinLTO も切る）は組み立て 225 秒だが、テストを流す時間が 1 割延びたので使わない（2026-12-16。CI は dtolnay/rust-toolchain が CARGO_INCREMENTAL=0 を入れるので incremental にならない）
 [profile.fasttest]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+
+# 時間を測るテスト（`node scripts/timing.mjs`。--features timing）: release から lto と codegen-units = 1 だけを外したもの（incremental にしない）。
+# 2026-12-16 に時間のテスト 83 個を release と交互に流して、時間は release の 1.03 倍（中央値）・通る落ちるも同じだった（CLAUDE.md の「知っている揺れ」）
+[profile.timing]
 inherits = "release"
 lto = false
 codegen-units = 16

@@ -11,6 +11,8 @@ use graph_core::equation::eval_constant;
 use std::collections::BTreeMap;
 use std::path::Path;
 
+mod common;
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Mark {
     Required,
@@ -257,11 +259,25 @@ fn table() {
     let start = std::time::Instant::now();
     let mut times = Vec::new();
     let mut verdicts = Vec::new();
-    for c in &cases {
+    // 行ごとの (答え, 時間, 判定, エンジンの文字列を読み直した値, 今の f64 の道の値)。行は互いに独立なので、CPU の数のスレッドに分けて求める
+    // （1 本で 20 秒ほどかかっていた。2026-12-16）。数える・出すのは下で行の順に（1 本で回すのと同じ）
+    let rows = common::in_parallel(&cases, || (), |_, c| {
         let t0 = std::time::Instant::now();
         let a = evaluate(&c.input);
-        times.push(t0.elapsed().as_secs_f64());
+        let t = t0.elapsed().as_secs_f64();
         let v = judge(c, &a);
+        let engine = match &a {
+            Answer::Found { engine, approx: Some(_), .. } => {
+                let params = graph_core::eval::Params::new();
+                Some(std::panic::catch_unwind(|| graph_core::equation::eval_constant_complex(engine, &params)))
+            }
+            _ => None,
+        };
+        let f64_value = matches!(c.approx, Some((_, 0.0))).then(|| std::panic::catch_unwind(|| eval_constant(&c.input)));
+        (a, t, v, engine, f64_value)
+    });
+    for (c, (a, t, v, engine_value, f64_value)) in cases.iter().zip(rows) {
+        times.push(t);
         verdicts.push(v);
         if let (Verdict::Guess, Answer::Guess { latex, .. }) = (v, &a) {
             println!("推定: {} → {} ？（表: {}）", c.input, latex, c.latex);
@@ -276,9 +292,8 @@ fn table() {
             failures.push(format!("間違い: {}", c.input));
         }
         // 「行に追加」のエンジンの文字列が、同じ値に戻る（EX4）
-        if let Answer::Found { engine, approx: Some(want), .. } = &a {
-            let params = graph_core::eval::Params::new();
-            match std::panic::catch_unwind(|| graph_core::equation::eval_constant_complex(engine, &params)) {
+        if let (Answer::Found { engine, approx: Some(want), .. }, Some(value)) = (&a, engine_value) {
+            match value {
                 Ok(Ok(z)) if close((z.re, z.im), *want) || ((z.re - want.0).abs() + (z.im - want.1).abs()) <= 1e-9 * want.0.abs().max(want.1.abs()).max(1.0) => {}
                 other => failures.push(format!("エンジンの文字列が戻らない: {} → {engine}（{other:?}）", c.input)),
             }
@@ -287,8 +302,8 @@ fn table() {
             failures.push(format!("必須の行が {v:?}: {}", c.input));
         }
         // 今の f64 の道と比べる（実数の値の行だけ）
-        if let Some((re, 0.0)) = c.approx {
-            match std::panic::catch_unwind(|| eval_constant(&c.input)) {
+        if let (Some((re, 0.0)), Some(value)) = (c.approx, f64_value) {
+            match value {
                 Ok(Ok(v)) if (v - re).abs() <= 1e-6 * re.abs().max(1.0) => {}
                 Ok(Ok(v)) => f64_differs.push(format!("{}: 今の道 {v}、表 {re}", c.input)),
                 Ok(Err(e)) => f64_differs.push(format!("{}: 今の道は誤り「{e}」", c.input)),
