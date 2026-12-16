@@ -104,6 +104,8 @@ fn shapes_of_the_answer() {
     // 上端が n の式
     assert_eq!(found("@prod(k,1,2n) k").1, r"\left(2n\right)!");
     assert_eq!(found("@prod(k,0,n) (k+1)").1, r"\left(n+1\right)!");
+    // ガンマ関数は引数が文字 1 つでも括弧（\Gamma n は文字 Γ と n の積と読める。plan-bugfix の決めたこと 5）
+    assert_eq!(found("@prod(k,2,n) (k-1)").1, r"\Gamma\left(n\right)");
 }
 
 #[test]

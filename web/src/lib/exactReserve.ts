@@ -73,3 +73,77 @@ export function nextExactReserve(
   const drawn = row.drawn || (same && prev.drawn)
   return same && prev.drawn === drawn ? prev : { latex: row.latex, drawn }
 }
+
+// ---- パラメータを使う行の値の行と厳密値（#281）----
+// 止まっている間は厳密値（例「= (0.5, 2)」。ExactValue、高さ 18.94 px）、パラメータを動かしている間（追従・スライダー・▶）は近似の値（値の行。22.5 px）を出すので、
+// 入れ替わるたびに下の行が動いた。常微分方程式の行と同じく、出ていないほうの見えない写しを同じ升に重ね、高さを高いほうにそろえる。
+// 写しは今の値（止まっている間も値はある）と、最後に出た厳密値。式を書き換えるまで保つ（動かしている間は厳密値が消えている）
+
+/** 値の行に出す文（valueText の結果） */
+export interface ShownText {
+  relation: string
+  text: string
+}
+
+/** 高さを取っている行の覚え（式の文字・最後に出た厳密値・最後に出た値の文） */
+export interface ValueReserve {
+  latex: string
+  exact: ExactState | null
+  value: ShownText | null
+}
+
+/**
+ * 次の覚え: パラメータを使う行で、値か厳密値（found・guess）が出たら覚える。厳密値が消えている間・値が無い間は前のものを保つ。
+ * 式を書き換えたら、出るまで覚えない。パラメータを使わない行は覚えない（入れ替わらないので写しは要らない）。
+ * 常微分方程式の行の厳密解（equation）は exactReserve の写しで取るので、ここでは覚えない
+ */
+export function nextValueReserve(
+  prev: ValueReserve | null,
+  row: { latex: string; usedParams: readonly string[]; exact: ExactState | undefined; value: ShownText | null },
+): ValueReserve | null {
+  if (row.usedParams.length === 0) return null
+  const same = prev !== null && prev.latex === row.latex
+  const e = row.exact
+  const shownExact = (e?.kind === 'found' && !e.equation) || e?.kind === 'guess'
+  const exact = shownExact ? e : same ? prev.exact : null
+  const value = row.value ?? (same ? prev.value : null)
+  if (!exact && !value) return null
+  if (same && prev.exact === exact && prev.value?.relation === value?.relation && prev.value?.text === value?.text) return prev
+  return { latex: row.latex, exact, value }
+}
+
+/**
+ * 升の高さを、式を書き換えるか幅が変わるまで、それまでで一番高いものに保つ（Svelte の action。use:keepTallest={item.latex}）。
+ * 写しは最後に出た厳密値だけなので、止まるたびに厳密値の形（分数あり・なし）が変わると高さが動く。一度出た高さは下げない（#281）
+ */
+export function keepTallest(box: HTMLElement, latex: string) {
+  let key = latex
+  let width = box.clientWidth
+  let tallest = 0
+  const reset = () => {
+    tallest = 0
+    box.style.minHeight = ''
+  }
+  const ro = new ResizeObserver(() => {
+    if (box.clientWidth !== width) {
+      width = box.clientWidth
+      reset()
+    }
+    const h = box.getBoundingClientRect().height
+    if (h > tallest) {
+      tallest = h
+      box.style.minHeight = `${h}px`
+    }
+  })
+  ro.observe(box)
+  return {
+    update(next: string) {
+      if (next === key) return
+      key = next
+      reset()
+    },
+    destroy() {
+      ro.disconnect()
+    },
+  }
+}

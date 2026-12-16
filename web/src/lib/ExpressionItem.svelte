@@ -60,7 +60,7 @@
   import { BANDS_DEFAULT, BANDS_MAX, BANDS_MIN, bandEdges, bandStep, bandValue } from './bands'
   import { STORY_SPEEDS } from './integralStory'
   import { kindGhosts, kindText } from './kindReserve'
-  import { exactGhosts, nextExactReserve, type ExactReserve } from './exactReserve'
+  import { exactGhosts, keepTallest, nextExactReserve, nextValueReserve, type ExactReserve, type ShownText, type ValueReserve } from './exactReserve'
   import { pointKind } from './dotRuns'
 
   interface Props {
@@ -874,6 +874,22 @@
     exactReserveSeen = nextExactReserve(exactReserveSeen, { latex: item.latex, kind: item.kind, usedParams: item.usedParams, exact: item.exact, drawn: exactDrawn.length > 0 })
     return item.error || item.param ? null : exactReserveSeen
   })
+  /** 値の行に出す文（出さないなら null）。点での方向微分で、値が判定できないとき（文書 2 の W1）は「定義されません」を出さず、下の説明だけ */
+  const shownValue = $derived.by((): ShownText | null => {
+    const v = item.value ?? hiValue
+    if (!v || item.error || item.param || item.exact?.kind === 'found' || item.exact?.kind === 'guess' || item.directional?.shown === 'undecided') return null
+    return valueLevel === 2 && valueDigits ? { relation: '≈', text: valueDigits.replace('-', '−') } : valueText(v, valueLevel >= 1)
+  })
+  /**
+   * パラメータを使う行の値の行と厳密値の高さを先に取る（exactReserve.ts の nextValueReserve。#281）。止まっている間は厳密値、動かしている間は値の行が出るので、
+   * 出ていないほうの見えない写しを同じ升に重ねる（下の行が動かない）。方向微分・留数定理の表がある行は、値の行と厳密値の間に表が入るので使わない
+   */
+  let valueReserveSeen: ValueReserve | null = null
+  const valueReserve = $derived.by(() => {
+    const v = item.value ?? hiValue
+    valueReserveSeen = nextValueReserve(valueReserveSeen, { latex: item.latex, usedParams: item.usedParams, exact: item.exact, value: v ? valueText(v, valueLevel >= 1) : null })
+    return item.error || item.param || exactReserve || item.directional || item.contour?.rows ? null : valueReserveSeen
+  })
   const isComplexPoint = $derived(/^複素平面の点/.test(item.kind ?? ''))
   /**
    * 媒介変数を使わない組 (p, q)・(1, 2) の点の行（文書 18 の区切りの決めごと 10）。計算エンジンは範囲の欄（params）を出さないが、
@@ -1372,6 +1388,18 @@
   }
   $effect(() => () => clearInterval(riemannTimer))
 </script>
+
+<!-- 値の行（押すと桁が変わる・長押しでコピー）。写し（#281）にも使う -->
+{#snippet valueRow(shown: ShownText)}
+  <p class="shown-row">
+    <output class="shown" aria-live="polite">
+      {#if shown.relation}<span class="rel">{shown.relation}</span>{/if}
+      <button type="button" class="shown-text" title={valueCopied ? 'コピーしました' : '押すと桁の数が変わります（長押しでコピー）'}
+        onpointerdown={() => valuePressStart(shown.text)} onpointerup={valuePressEnd} onpointerleave={valuePressEnd} onpointercancel={valuePressEnd}
+        onclick={valueToggle}>{valueCopied ? 'コピーしました' : shown.text}</button>
+    </output>
+  </p>
+{/snippet}
 
 <!-- 点の群を動かす見せ方（文書 3 の F5）の ⚙: 見せ方の選択。選んでも、この項目とすぐ下の色のずれ（両方の見せ方で使う）は動かない -->
 {#snippet relationPart(part: RelationPart)}
@@ -2895,18 +2923,9 @@
       </div>
     {/if}
 
-    <!-- 点での方向微分で、値が判定できないとき（文書 2 の W1）は「定義されません」を出さず、下の説明だけ -->
-    {#if (item.value || hiValue) && !item.error && !item.param && item.exact?.kind !== 'found' && item.exact?.kind !== 'guess' && item.directional?.shown !== 'undecided'}
-      {@const base = valueText((item.value ?? hiValue)!, valueLevel >= 1)}
-      {@const shown = valueLevel === 2 && valueDigits ? { relation: '≈', text: valueDigits.replace('-', '−') } : base}
-      <p class="shown-row">
-        <output class="shown" aria-live="polite">
-          {#if shown.relation}<span class="rel">{shown.relation}</span>{/if}
-          <button type="button" class="shown-text" title={valueCopied ? 'コピーしました' : '押すと桁の数が変わります（長押しでコピー）'}
-            onpointerdown={() => valuePressStart(shown.text)} onpointerup={valuePressEnd} onpointerleave={valuePressEnd} onpointercancel={valuePressEnd}
-            onclick={valueToggle}>{valueCopied ? 'コピーしました' : shown.text}</button>
-        </output>
-      </p>
+    <!-- 値の行。パラメータを使う行（valueReserve）は、下の厳密値と同じ升に出す -->
+    {#if shownValue && !valueReserve}
+      {@render valueRow(shownValue)}
     {/if}
 
     {#if item.directional && !item.error && !item.param}
@@ -2949,6 +2968,16 @@
       <div class="exact-reserve">
         {#each exactGhosts(exactReserve.drawn) as g, k (k)}<div class="exact-ghost" aria-hidden="true" inert><ExactValue exact={g.exact} drawn={g.drawn} /></div>{/each}
         {#if item.exact}<div class="exact-real"><ExactValue exact={item.exact} {onAddRow} drawn={exactDrawn} /></div>{/if}
+      </div>
+    {:else if valueReserve}
+      <!-- パラメータを使う行（#281）: 値の行と最後に出た厳密値の写しを、本物と同じ升に重ね、高さは高いほう（動かしている間と止まった後で下の行が動かない）。一度出た高さは下げない（keepTallest） -->
+      <div class="value-reserve" use:keepTallest={item.latex}>
+        {#if valueReserve.value}<div class="value-ghost" aria-hidden="true" inert>{@render valueRow(valueReserve.value)}</div>{/if}
+        {#if valueReserve.exact}<div class="value-ghost" aria-hidden="true" inert><ExactValue exact={valueReserve.exact} {onAddRow} /></div>{/if}
+        <div class="value-real">
+          {#if shownValue}{@render valueRow(shownValue)}{/if}
+          {#if item.exact}<ExactValue exact={item.exact} {onAddRow} drawn={exactDrawn} />{/if}
+        </div>
       </div>
     {:else if item.exact && !item.error && !item.param}
       <ExactValue exact={item.exact} {onAddRow} drawn={exactDrawn} />
@@ -5130,6 +5159,18 @@
     min-width: 0;
   }
   .exact-ghost {
+    visibility: hidden;
+  }
+  /* パラメータを使う行の値の行と厳密値（exactReserve.ts の nextValueReserve。#281）: 写しと本物を同じ升に重ね、高さは高いほう */
+  .value-reserve {
+    display: grid;
+  }
+  .value-reserve > .value-ghost,
+  .value-reserve > .value-real {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+  .value-ghost {
     visibility: hidden;
   }
   /* 「…」の略記の読み方の数式（文書 19 の D7）: 説明の文字に合わせて小さく、長ければ横に送る */
