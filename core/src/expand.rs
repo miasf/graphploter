@@ -4902,7 +4902,8 @@ impl<'a> Expander<'a> {
                     return Some(Err(e));
                 }
             }
-            nested_integral(&bounds, &f, 0, [0.0; 3], &budget, limit_sample)
+            let moving = crate::breakpoints::Moving::new(&g, &names, self.params);
+            nested_integral(&bounds, &f, &moving, 0, [0.0; 3], &budget, limit_sample)
         };
         if limit_sample && (budget.exhausted() || budget.rough.get() || budget.unresolved.get() || !v.is_finite()) {
             return Some(Ok((real(f64::NAN), true, infinite)));
@@ -9289,7 +9290,18 @@ fn trouble_message(var: &str, t: crate::quad::Trouble) -> String {
     }
 }
 
-fn nested_integral(bounds: &[(Bound, Bound)], f: &crate::eval::Program, i: usize, p: [f64; 3], budget: &crate::quad::Budget, wide: bool) -> f64 {
+///
+/// いちばん内側の積分は、外側の変数の値ごとに、中身の式から分かる区間の中の特異点・境目（`moving`。外側の変数で動く。#356）で区間を分ける。
+/// 分ける点が無ければ今までどおり 1 区間（値のビットも今までと同じ）
+fn nested_integral(
+    bounds: &[(Bound, Bound)],
+    f: &crate::eval::Program,
+    moving: &crate::breakpoints::Moving,
+    i: usize,
+    p: [f64; 3],
+    budget: &crate::quad::Budget,
+    wide: bool,
+) -> f64 {
     use num_complex::Complex64 as C;
     let n = bounds.len();
     let at = |b: &Bound| {
@@ -9308,22 +9320,37 @@ fn nested_integral(bounds: &[(Bound, Bound)], f: &crate::eval::Program, i: usize
     let tol = crate::quad::Tol { rel: if n == 1 { 1e-10 } else if i == 0 { 1e-9 } else { 1e-11 }, panels: [[20_000, 0, 0], [400, 200, 0], [200, 100, 100]][n - 1][i], ends: true };
     let integrate = if wide { crate::quad::integrate_wide } else { crate::quad::integrate };
     if i + 1 == n {
+        let cuts = if moving.is_empty() { Vec::new() } else { moving.find(&p[..i], a, b).points };
         let mut g = |ts: &[f64], out: &mut [f64]| {
             let cols: Vec<Vec<f64>> = (0..n).map(|k| if k == i { ts.to_vec() } else { vec![p[k]; ts.len()] }).collect();
             let inputs: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
             let mut vals = vec![C::new(0.0, 0.0); ts.len()];
             f.eval_batch(&inputs, &mut vals);
-            for (o, v) in out.iter_mut().zip(&vals) {
+            for ((o, v), t) in out.iter_mut().zip(&vals).zip(ts) {
                 *o = crate::eval::as_real(*v);
+                // 分けた点そのもの（端の置き換えの点が丸めで端に重なった）の ∞ は、幅 0 の点なので数えない
+                // （内側の積分が発散するかは、先に `inner_divergence` が外側の 2 か所で確かめている）
+                if !o.is_finite() && cuts.contains(t) {
+                    *o = 0.0;
+                }
             }
         };
-        integrate(&mut g, a, b, tol, budget)
+        if cuts.is_empty() || cuts.len() > crate::breakpoints::MAX_POINTS {
+            return integrate(&mut g, a, b, tol, budget);
+        }
+        // 分けた点の間の小区間ごとに積む（端の特異点は、端の置き換え `ends` でなめらかにする）
+        let (lo, hi) = (a.min(b), a.max(b));
+        let mut edges = vec![lo];
+        edges.extend(&cuts);
+        edges.push(hi);
+        let total: f64 = edges.windows(2).map(|w| integrate(&mut g, w[0], w[1], tol, budget)).sum();
+        if a > b { -total } else { total }
     } else {
         let mut g = |ts: &[f64], out: &mut [f64]| {
             for (o, &t) in out.iter_mut().zip(ts) {
                 let mut q = p;
                 q[i] = t;
-                *o = nested_integral(bounds, f, i + 1, q, budget, wide);
+                *o = nested_integral(bounds, f, moving, i + 1, q, budget, wide);
             }
         };
         integrate(&mut g, a, b, tol, budget)

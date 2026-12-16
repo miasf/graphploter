@@ -56,6 +56,8 @@ pub struct Report {
     pub(crate) convergence: Option<Box<crate::convergence::Convergence>>,
     /// 振動する数列が周期 p（2〜4）の値をくり返すなら、その値（添字を p で割った余り 0, 1, … の順。文書 19 の EL3）。ほかは空
     pub(crate) cycle: Vec<f64>,
+    /// 左右の有限の値の誤差の見積もり（[`error_of`]。左・右の順。見積もりが無ければ NaN）。両側の値を比べるのに使う（#357）
+    pub(crate) errors: [f64; 2],
 }
 
 #[derive(Clone)]
@@ -77,7 +79,7 @@ impl Report {
             _ if self.target.is_infinite() => if self.target.is_sign_negative() { self.left } else { self.right },
             _ => match (self.left.value(), self.right.value()) {
                 (Some(left), Some(right)) if left == right => return Ok(left),
-                (Some(left), Some(right)) if close(left, right) => return Ok(0.5 * left + 0.5 * right),
+                (Some(left), Some(right)) if self.sides_agree(left, right) => return Ok(0.5 * left + 0.5 * right),
                 (Some(_), Some(_)) => return Err("左極限と右極限が一致しません".into()),
                 _ if matches!(self.left, Behavior::Oscillates) || matches!(self.right, Behavior::Oscillates) => Behavior::Oscillates,
                 _ => Behavior::Unknown,
@@ -100,7 +102,7 @@ impl Report {
             _ if self.target.is_infinite() => if self.target.is_sign_negative() { self.left } else { self.right },
             _ => match (self.left.value(), self.right.value()) {
                 (Some(left), Some(right)) if left == right => return finite(left),
-                (Some(left), Some(right)) if close(left, right) => return Outcome::Finite(0.5 * left + 0.5 * right),
+                (Some(left), Some(right)) if self.sides_agree(left, right) => return Outcome::Finite(0.5 * left + 0.5 * right),
                 (Some(_), Some(_)) => return Outcome::NoLimit,
                 _ if matches!(self.left, Behavior::Oscillates) || matches!(self.right, Behavior::Oscillates) => Behavior::Oscillates,
                 _ => Behavior::Unknown,
@@ -111,6 +113,18 @@ impl Report {
             Behavior::Oscillates => Outcome::NoLimit,
             Behavior::Unknown => Outcome::Unknown,
         }
+    }
+
+    /// 左右の有限の値が同じとみなせるか（#357）: [`close`] の幅（相対 10⁻⁹。0 の近くは絶対 10⁻⁹）を超えれば違う。
+    /// 幅の中でも、左右の誤差の見積もりがあれば、差がその和の [`crate::directional::MARGIN`] 倍と値の丸めの程度（相対 10⁻¹²）の和を超えれば違う
+    /// （方向微分の左右と同じ考え。`directional::agree`）。$10^{-10}\operatorname{sign}(x)$ の左右 $\mp 10^{-10}$ は、標本がちょうど一定で見積もりが 0 なので違う
+    fn sides_agree(&self, left: f64, right: f64) -> bool {
+        if !close(left, right) {
+            return false;
+        }
+        let [el, er] = self.errors;
+        !(el.is_finite() && er.is_finite())
+            || (left - right).abs() <= crate::directional::MARGIN * (el + er) + 1e-12 * left.abs().max(right.abs())
     }
 
     pub(crate) fn marks(&self) -> (Vec<f32>, Vec<f32>) {
@@ -511,7 +525,7 @@ fn sequence_extrapolate(a: &[f64], b: &[f64]) -> Option<f64> {
     a.iter().chain(&b).all(|&v| close(v, estimate)).then_some(estimate)
 }
 
-/// 片側の極限（[`from_side`]）が調べる 2 つの標本の位置の列（近づく先 `point`、向き `dir`）。
+/// 片側の極限（[`side_judged`]）が調べる 2 つの標本の位置の列（近づく先 `point`、向き `dir`）。
 /// 点ごとの極限（[`crate::pointwise`]。文書 2 の X7）が、全部の点の標本を先にまとめて計算するのにも使う
 pub(crate) fn side_inputs(point: f64, dir: f64) -> [[f64; STEPS]; 2] {
     // 有限の点 a では、a ± h が丸めなしで表せる h を使う（#205）: 2 のべき H と、その 181/128 倍（√2 に近い、短い仮数の数）。
@@ -544,14 +558,6 @@ fn side_samples(
     Ok(samples)
 }
 
-fn from_side(
-    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>,
-    point: f64,
-    dir: f64,
-) -> Result<Behavior, String> {
-    Ok(side_judged(sample, point, dir)?.0)
-}
-
 /// 片側の極限の判定と、有限の値ならその誤差の見積もり（[`error_of`]。値が有限でなければ NaN）。
 /// 近づく所の標本があふれる前に有限の標本が 3 個に足りなければ、遠ざかる向きに 16 段まで標本を足して、あふれる前の増え方を見る（#319。$e^{1000/x}$ の $0^+$）
 pub(crate) fn side_judged(
@@ -582,7 +588,7 @@ pub(crate) fn side_judged(
     Ok((behavior, error))
 }
 
-/// 片側の極限の判定（[`from_side`] と同じ）を、近づく先へ向かう 2 つの標本の列（距離を半分ずつにした列と、それをずらした列）から行う。
+/// 片側の極限の判定（[`side_judged`] と同じ）を、近づく先へ向かう 2 つの標本の列（距離を半分ずつにした列と、それをずらした列）から行う。
 /// 多変数の極限の経路（[`crate::multilimit`]。文書 2 の X0）も、経路の上の標本でこの判定を使う
 pub(crate) fn behavior_of(a: &[f64], b: &[f64]) -> Behavior {
     // 両方の列が同じ ±∞ と言えるとき
@@ -628,9 +634,10 @@ pub(crate) fn analyze(
     graph: bool,
 ) -> Result<Report, String> {
     let finite = target.is_finite();
-    let mut approach = |dir| removable.map_or_else(|| from_side(sample, target, dir), |v| Ok(Behavior::Value(v)));
-    let left = if (finite && (graph || side <= 0)) || target == f64::NEG_INFINITY { approach(-1.0)? } else { Behavior::Unknown };
-    let right = if (finite && (graph || side >= 0)) || target == f64::INFINITY { approach(1.0)? } else { Behavior::Unknown };
+    let mut approach = |dir| removable.map_or_else(|| side_judged(sample, target, dir), |v| Ok((Behavior::Value(v), f64::NAN)));
+    let unknown = (Behavior::Unknown, f64::NAN);
+    let (left, el) = if (finite && (graph || side <= 0)) || target == f64::NEG_INFINITY { approach(-1.0)? } else { unknown };
+    let (right, er) = if (finite && (graph || side >= 0)) || target == f64::INFINITY { approach(1.0)? } else { unknown };
     let defined = if graph && finite {
         let v = sample(&[target])?[0];
         v.is_finite().then_some(v)
@@ -639,7 +646,7 @@ pub(crate) fn analyze(
     };
     let mut report = Report {
         variable: variable.to_string(), target, side, left, right, defined, sequence: false, lesson: Vec::new(), convergence: None,
-        cycle: Vec::new(),
+        cycle: Vec::new(), errors: [el, er],
     };
     if graph && finite {
         let radius = (target.abs() / 8.0).max(1.0);
@@ -792,7 +799,7 @@ pub(crate) fn pointwise_analyze(
     let disagree = side == 0
         && target.is_finite()
         && matches!((report.left, report.right), (Behavior::Value(l), Behavior::Value(r)) if l.is_finite() && r.is_finite() && !close(l, r));
-    let before = (report.left, report.right, matches!(report.outcome(), Outcome::Finite(_)));
+    let before = (report.left, report.right, matches!(report.outcome(), Outcome::Finite(_)), report.errors);
     for dir in [-1.0, 1.0] {
         // analyze が調べた側だけ（近づく先が ∞ なら、その向きの 1 本）
         let looked = if target.is_finite() { side == 0 || f64::from(side) == dir } else { target == dir * f64::INFINITY };
@@ -804,13 +811,17 @@ pub(crate) fn pointwise_analyze(
         let Some(v) = smooth_estimate(&a, &b) else { continue };
         match *behavior {
             Behavior::Value(old) if !disagree && !close(old, v) => {}
-            _ => *behavior = Behavior::Value(v),
+            _ => {
+                *behavior = Behavior::Value(v);
+                // 誤差の見積もりも、置き換えた値に対して（#357）
+                report.errors[usize::from(dir > 0.0)] = error_of(&a, &b, v);
+            }
         }
     }
     // 片側だけ置き換えると、左右がそれぞれ 10⁻⁹ ずれて一致しなくなることがある（x = −0.945 での (t² − x²)/(t − x)）。
     // 有限の極限だった点は、有限の極限のままにする
     if before.2 && !matches!(report.outcome(), Outcome::Finite(_)) {
-        (report.left, report.right) = (before.0, before.1);
+        (report.left, report.right, report.errors) = (before.0, before.1, before.3);
     }
     Ok(report)
 }
@@ -901,7 +912,7 @@ fn sequence_through(
     let cycle = if matches!(right, Behavior::Oscillates) { cycle(&near_at, &near, &earlier_at, &earlier) } else { Vec::new() };
     let mut report = Report {
         variable: variable.to_string(), target: f64::INFINITY, side: 0, left: Behavior::Unknown, right, defined: None,
-        sequence: true, lesson: Vec::new(), convergence: None, cycle,
+        sequence: true, lesson: Vec::new(), convergence: None, cycle, errors: [f64::NAN; 2],
     };
     if !graph {
         return Ok((None, report));
