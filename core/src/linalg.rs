@@ -2,66 +2,123 @@
 //!
 //! 成分が式の行列の計算（積・行列式など）は、展開の段の `expand/linalg.rs`。ここは、成分を数にした後の数値の計算
 
+use crate::eval::Params;
+use crate::groebner::Rat;
+use crate::parser::{BinOp, Expr};
+
 /// 数の行列（行の順）
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct Matrix {
     pub rows: usize,
     pub cols: usize,
     pub a: Vec<f64>,
+    /// 成分が有理数かどうか（式から分かったもの。#350・#351）
+    exact: Exactness,
 }
 
-/// 成分が有限桁の小数（整数を含む）の正方行列の行列式を、正確に求める（#123）。
-/// 成分を 10ᵈ 倍して整数にし（d は小数点以下の桁の最大。15 まで。10ᵈ 倍が 2⁵³ を超えるものは使わない）、Bareiss 法（割り算が割り切れる消去）で i128 のまま計算して、
-/// 最後に 10^(dn) で割る（丸めは最後の 1 回だけ）。小数にならない成分（√2 など）・桁あふれは None。
-/// 浮動小数点で計算すると、`(10⁸ + 1)(10⁸ − 1) − 10⁸·10⁸` の 10¹⁶ − 1 が丸まって 0 になる
+impl PartialEq for Matrix {
+    fn eq(&self, o: &Matrix) -> bool {
+        self.rows == o.rows && self.cols == o.cols && self.a == o.a
+    }
+}
+
+/// 成分が有理数かどうか（[`Matrix::rationals`]）
+#[derive(Debug, Clone)]
+enum Exactness {
+    /// 式が分からない（数から作った行列・積・数倍）。成分の値が整数か短い小数なら、その有理数とみなす（[`literal_rat`]）
+    Unknown,
+    /// 成分を書いた式から求めた有理数（`1/3` は $\frac13$）
+    Rational(Vec<Rat>),
+    /// 成分の式に有理数にできないもの（√5・π・関数など）がある。値が短い小数に見えても有理数とみなさない
+    NotRational,
+}
+
+/// 数の値を有理数とみなせるなら、その有理数（打った数・刻みのスライダーの値）。整数（2⁵³ まで）と、一番短い 10 進の表記が
+/// 有効 14 桁までの小数だけ。f64 の 1/3（0.3333333333333333）・√5（2.23606797749979。15 桁）・黄金比は None（#350・#351）。
+/// `Rat::from_f64` は最短の表記が有限小数なら分数にするので、計算した値の丸めを有限小数と取り違える
+pub(crate) fn literal_rat(v: f64) -> Option<Rat> {
+    if !v.is_finite() {
+        return None;
+    }
+    if v == v.trunc() {
+        return (v.abs() <= 9_007_199_254_740_992.0).then(|| Rat::new(v as i128, 1)).flatten();
+    }
+    let text = format!("{}", v.abs());
+    let significant = text.bytes().filter(u8::is_ascii_digit).skip_while(|&b| b == b'0').count();
+    if text.contains('e') || significant > 14 {
+        return None;
+    }
+    Rat::from_f64(v)
+}
+
+/// 成分の式の有理数の値（数・スライダーの値（[`literal_rat`]）の和・差・積・商と整数乗だけ。ほかは None）
+pub(crate) fn rational_value(e: &Expr, params: &Params) -> Option<Rat> {
+    match e {
+        Expr::Num(v) => literal_rat(*v),
+        Expr::Var(name) => {
+            let c = params.get(name)?;
+            if c.im == 0.0 { literal_rat(c.re) } else { None }
+        }
+        Expr::Neg(x) => Some(rational_value(x, params)?.neg()),
+        Expr::Bin(op, a, b) => {
+            let (a, b) = (rational_value(a, params)?, rational_value(b, params)?);
+            match op {
+                BinOp::Add => a.add(&b),
+                BinOp::Sub => a.add(&b.neg()),
+                BinOp::Mul => a.mul(&b),
+                BinOp::Div => a.div(&b),
+                BinOp::Pow => {
+                    let k = b.f();
+                    if k != k.trunc() || k.abs() > 64.0 || Rat::new(k as i128, 1)? != b {
+                        return None;
+                    }
+                    let mut p = Rat::one();
+                    for _ in 0..k.abs() as u32 {
+                        p = p.mul(&a)?;
+                    }
+                    if k < 0.0 { Rat::one().div(&p) } else { Some(p) }
+                }
+            }
+        }
+        _ => None,
+    }
+}
+
+/// 有理数の正方行列の行列式（掃き出し。n × n の成分は行の順）
+fn rat_det(mut m: Vec<Rat>, n: usize) -> Option<Rat> {
+    let mut det = Rat::one();
+    for k in 0..n {
+        let Some(p) = (k..n).find(|&i| !m[i * n + k].is_zero()) else { return Some(Rat::zero()) };
+        if p != k {
+            for j in 0..n {
+                m.swap(k * n + j, p * n + j);
+            }
+            det = det.neg();
+        }
+        let pivot = m[k * n + k].clone();
+        det = det.mul(&pivot)?;
+        for i in k + 1..n {
+            let f = m[i * n + k].div(&pivot)?;
+            if f.is_zero() {
+                continue;
+            }
+            for j in k..n {
+                m[i * n + j] = m[i * n + j].add(&f.mul(&m[k * n + j])?.neg())?;
+            }
+        }
+    }
+    Some(det)
+}
+
+/// 成分が整数・短い小数（[`literal_rat`]）の正方行列の行列式を、正確に求める（#123）。有理数で掃き出し、最後に 1 回だけ f64 に丸める。
+/// 有理数とみなせない成分（√2・1/3 を f64 にした値など）・桁あふれは None。
+/// 浮動小数点で計算すると、`(10⁸ + 1)(10⁸ − 1) − 10⁸·10⁸` の 10¹⁶ − 1 が丸まって 0 になる。
+/// 成分を書いた式が分かる行列は [`Matrix::exact_det`]（`1/3` も有理数）
 pub fn exact_det(a: &[f64], n: usize) -> Option<f64> {
     if n == 0 || a.len() != n * n {
         return None;
     }
-    let decimals = |v: f64| -> Option<i32> {
-        let s = format!("{}", v.abs());
-        if !v.is_finite() || s.contains('e') {
-            return None;
-        }
-        Some(s.split_once('.').map_or(0, |(_, f)| f.len() as i32))
-    };
-    let d = a.iter().map(|&v| decimals(v)).collect::<Option<Vec<_>>>()?.into_iter().max()?;
-    if d > 15 {
-        return None;
-    }
-    let scale = 10f64.powi(d);
-    let mut m: Vec<i128> = Vec::with_capacity(n * n);
-    for &v in a {
-        let r = (v * scale).round();
-        if r.abs() > 9_007_199_254_740_992.0 || r / scale != v {
-            return None;
-        }
-        m.push(r as i128);
-    }
-    // Bareiss: M[i][j] ← (M[i][j]·M[k][k] − M[i][k]·M[k][j]) / 前のピボット（割り切れる）
-    let mut sign = 1i128;
-    let mut prev = 1i128;
-    for k in 0..n {
-        if m[k * n + k] == 0 {
-            // この列がこの先 全部 0 なら、行列式は 0
-            let Some(p) = (k + 1..n).find(|&i| m[i * n + k] != 0) else { return Some(0.0) };
-            for j in 0..n {
-                m.swap(k * n + j, p * n + j);
-            }
-            sign = -sign;
-        }
-        let pivot = m[k * n + k];
-        for i in k + 1..n {
-            for j in k + 1..n {
-                let v = m[i * n + j].checked_mul(pivot)?.checked_sub(m[i * n + k].checked_mul(m[k * n + j])?)?;
-                m[i * n + j] = v / prev;
-            }
-            m[i * n + k] = 0;
-        }
-        prev = pivot;
-    }
-    let det = sign * m[n * n - 1];
-    Some(det as f64 / 10f64.powi(d * n as i32))
+    Matrix::new(n, n, a.to_vec()).exact_det()
 }
 
 /// 行列式を浮動小数点で計算したときの丸め誤差の上限の見積もり 4nε Σ|a₁σ(1) ⋯ aₙσ(n)|（展開の全部の項の絶対値の和。6 × 6 まで）
@@ -81,7 +138,7 @@ pub fn det_rounding(a: &[f64], n: usize) -> f64 {
 /// ker・Im・rank の階数をどう決めたか（#124。計画 `docs/plan-stage3b-kernel.md`）
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum RankHow {
-    /// 成分が有限桁の小数・分母の小さい分数なので、有理数で正確に掃き出した
+    /// 成分が有理数（成分の式が有理数の計算か、整数・短い小数。[`Matrix::rationals`]）なので、有理数で正確に掃き出した
     Exact,
     /// 特異値で決めた。0 とみなした特異値は丸め誤差の程度（√2 を含むちょうど特異な行列など）
     Rounding,
@@ -115,7 +172,59 @@ pub struct Reduced {
 impl Matrix {
     pub fn new(rows: usize, cols: usize, a: Vec<f64>) -> Matrix {
         debug_assert_eq!(a.len(), rows * cols);
-        Matrix { rows, cols, a }
+        Matrix { rows, cols, a, exact: Exactness::Unknown }
+    }
+
+    /// 成分の式（展開した後。行の順）から作る。成分が数とパラメータだけでなければ None。
+    /// 成分の式が有理数の計算（[`rational_value`]）なら、その有理数も持つ（`⟦1/3,1;1,3⟧` の階数を正確に 1 と決める。#350）
+    pub fn from_items(rows: usize, cols: usize, items: &[Expr], params: &Params) -> Option<Matrix> {
+        let a = crate::expand::numbers(items, params)?;
+        let exact = match items.iter().map(|e| rational_value(e, params)).collect::<Option<Vec<_>>>() {
+            Some(q) => Exactness::Rational(q),
+            None => Exactness::NotRational,
+        };
+        Some(Matrix { rows, cols, a, exact })
+    }
+
+    /// 有理数の成分の行列（`a` は成分の f64）
+    pub(crate) fn from_rationals(rows: usize, cols: usize, q: Vec<Rat>) -> Matrix {
+        Matrix { rows, cols, a: q.iter().map(Rat::f).collect(), exact: Exactness::Rational(q) }
+    }
+
+    /// 成分の有理数（成分の式から分かったもの。式が分からない行列は、成分の値が整数か短い小数のとき [`literal_rat`]）。有理数とみなせなければ None
+    pub(crate) fn rationals(&self) -> Option<Vec<Rat>> {
+        match &self.exact {
+            Exactness::Rational(q) => Some(q.clone()),
+            Exactness::NotRational => None,
+            Exactness::Unknown => self.a.iter().map(|&v| literal_rat(v)).collect(),
+        }
+    }
+
+    /// 有理数の成分の積 self · o（どちらかの成分が有理数とみなせなければ None）
+    pub(crate) fn rational_product(&self, o: &Matrix) -> Option<Matrix> {
+        if self.cols != o.rows {
+            return None;
+        }
+        let (p, q) = (self.rationals()?, o.rationals()?);
+        let mut out = Vec::with_capacity(self.rows * o.cols);
+        for i in 0..self.rows {
+            for j in 0..o.cols {
+                let mut s = Rat::zero();
+                for k in 0..self.cols {
+                    s = s.add(&p[i * self.cols + k].mul(&q[k * o.cols + j])?)?;
+                }
+                out.push(s);
+            }
+        }
+        Some(Matrix::from_rationals(self.rows, o.cols, out))
+    }
+
+    /// 成分が有理数とみなせる正方行列（[`Self::rationals`]）の行列式を正確に求める（#123・#351）。そうでなければ None
+    pub fn exact_det(&self) -> Option<f64> {
+        if self.rows != self.cols || self.rows == 0 {
+            return None;
+        }
+        Some(rat_det(self.rationals()?, self.rows)?.f())
     }
 
     pub fn at(&self, i: usize, j: usize) -> f64 {
@@ -133,7 +242,11 @@ impl Matrix {
                 a.push(self.at(i, j));
             }
         }
-        Matrix::new(self.cols, self.rows, a)
+        let exact = match &self.exact {
+            Exactness::Rational(q) => Exactness::Rational((0..self.cols).flat_map(|j| (0..self.rows).map(move |i| q[i * self.cols + j].clone())).collect()),
+            e => e.clone(),
+        };
+        Matrix { rows: self.cols, cols: self.rows, a, exact }
     }
 
     /// 部分ピボット付きの掃き出し。最初の `lead` 列だけをピボットに使う（残りの列は、拡大係数行列の右辺）。
@@ -254,12 +367,11 @@ impl Matrix {
         orthonormalize(self.pivot_columns())
     }
 
-    /// 有理数で掃き出す（成分が全部、有限桁の小数か分母の小さい分数のときだけ。係数が大きすぎたら None）。
+    /// 有理数で掃き出す（成分が有理数とみなせるときだけ。[`Self::rationals`]。係数が大きすぎたら None）。
     /// `1 + 10⁻¹²` も 0 でないピボットになる（#124）
     pub fn reduce_exact(&self) -> Option<Reduced> {
-        use crate::groebner::Rat;
         let (m, n) = (self.rows, self.cols);
-        let mut a: Vec<Rat> = self.a.iter().map(|&v| Rat::from_f64(v)).collect::<Option<_>>()?;
+        let mut a: Vec<Rat> = self.rationals()?;
         let mut pivots = Vec::new();
         let mut r = 0;
         for c in 0..n {
@@ -374,7 +486,7 @@ impl Matrix {
         Svd { u: cols_to(&us, m), s, v: cols_to(&vs, n) }
     }
 
-    /// ker・Im・rank の掃き出しと、階数の決め方（#124）。成分が有限桁の小数なら有理数で正確に。そうでなければ特異値
+    /// ker・Im・rank の掃き出しと、階数の決め方（#124）。成分が有理数とみなせるなら（[`Self::rationals`]）有理数で正確に。そうでなければ特異値
     /// σ₁ ≥ σ₂ ≥ … で、σₖ ≤ 10⁻⁹ σ₁ を 0 とみなした階数 r にし、ちょうど r 本のピボットになる掃き出しを使う。
     /// 0 とみなした特異値が丸め誤差（16 max(m, n) ε σ₁）より大きければ [`RankHow::Approx`]
     pub fn reduce_judged(&self) -> (Reduced, RankHow) {
@@ -408,10 +520,18 @@ impl Matrix {
     }
 }
 
-/// グラム・シュミットで正規直交にする（長さが 0 になったものは捨てる）
+/// グラム・シュミットで正規直交にする（前のベクトルの 1 次結合になったものは捨てる）。
+/// 捨てるのは、前のベクトルの成分を引いた残りの長さが丸めの目安（元の長さ × 次元 × 16ε）以下のものだけ（#354。
+/// 前は元の長さの 10⁻⁹ 倍で、(1, 0) と (1, 10⁻¹⁰) の 2 本目を捨てていた）。2 回引くので、残りが小さくても直交は崩れない
 pub fn orthonormalize(vs: Vec<Vec<f64>>) -> Vec<Vec<f64>> {
+    orthonormalize_judged(vs, None)
+}
+
+/// [`orthonormalize`] の、捨てるかどうかを決めておけるもの。`keep` があれば、k 本目は `keep[k]` のときだけ残す
+/// （成分が有理数なら [`independent_rows`] で正確に決める。#354）
+pub(crate) fn orthonormalize_judged(vs: Vec<Vec<f64>>, keep: Option<&[bool]>) -> Vec<Vec<f64>> {
     let mut out: Vec<Vec<f64>> = Vec::new();
-    for mut v in vs {
+    for (k, mut v) in vs.into_iter().enumerate() {
         let len0 = v.iter().map(|x| x * x).sum::<f64>().sqrt();
         // 2 回引く（1 回だと、ほとんど平行なベクトルで直交が崩れる）
         for _ in 0..2 {
@@ -423,13 +543,44 @@ pub fn orthonormalize(vs: Vec<Vec<f64>>) -> Vec<Vec<f64>> {
             }
         }
         let len = v.iter().map(|x| x * x).sum::<f64>().sqrt();
-        if len <= 1e-9 * len0.max(1e-300) {
+        let dropped = match keep.and_then(|k_| k_.get(k)) {
+            Some(&kept) => !kept || !(len > 0.0 && len.is_finite()),
+            None => !(len > 16.0 * v.len().max(1) as f64 * f64::EPSILON * len0.max(1e-300)),
+        };
+        if dropped {
             continue;
         }
         v.iter_mut().for_each(|x| *x /= len);
         out.push(v);
     }
     out
+}
+
+/// 有理数のベクトルの並びで、k 本目が前のベクトルの 1 次結合でないか（有理数で掃き出して正確に決める。#354）。係数が大きすぎたら None
+pub(crate) fn independent_rows(vs: &[Vec<Rat>]) -> Option<Vec<bool>> {
+    // 残したベクトルの階段形（行ごとにピボットの列）
+    let mut basis: Vec<(usize, Vec<Rat>)> = Vec::new();
+    let mut out = Vec::with_capacity(vs.len());
+    for v in vs {
+        let mut r = v.clone();
+        for (p, b) in &basis {
+            let f = r[*p].div(&b[*p])?;
+            if f.is_zero() {
+                continue;
+            }
+            for (x, y) in r.iter_mut().zip(b) {
+                *x = x.add(&f.mul(y)?.neg())?;
+            }
+        }
+        match r.iter().position(|x| !x.is_zero()) {
+            Some(p) => {
+                basis.push((p, r));
+                out.push(true);
+            }
+            None => out.push(false),
+        }
+    }
+    Some(out)
 }
 
 #[cfg(test)]
@@ -489,6 +640,18 @@ mod tests {
     }
 }
 
+/// 近い根をまとめる（前から順に、まとまりの平均との距離が tol 未満なら同じまとまり）
+fn group_roots(z: &[num_complex::Complex64], tol: f64) -> Vec<Vec<num_complex::Complex64>> {
+    let mut groups: Vec<Vec<num_complex::Complex64>> = Vec::new();
+    for &r in z {
+        match groups.iter_mut().find(|g| (g.iter().sum::<num_complex::Complex64>() / g.len() as f64 - r).norm() < tol) {
+            Some(g) => g.push(r),
+            None => groups.push(vec![r]),
+        }
+    }
+    groups
+}
+
 /// 固有値 1 つ（重なりをまとめたもの）。im が 0 なら実数
 #[derive(Debug, Clone, PartialEq)]
 pub struct Eigenvalue {
@@ -538,8 +701,11 @@ impl Matrix {
         if n == 0 || self.cols != n {
             return Vec::new();
         }
+        let scale = self.a.iter().fold(0.0f64, |s, v| s.max(v.abs()));
+        if scale == 0.0 {
+            return vec![Eigenvalue { re: 0.0, im: 0.0, mult: n }];
+        }
         let c = self.char_poly();
-        let scale = self.a.iter().fold(0.0f64, |s, v| s.max(v.abs())).max(1e-300);
         let eval = |z: C| c.iter().rev().fold(C::new(0.0, 0.0), |acc, &k| acc * z + k);
         // 根の大きさの上限（コーシー）
         let bound = 1.0 + c[..n].iter().fold(0.0f64, |m, v| m.max(v.abs()));
@@ -570,62 +736,63 @@ impl Matrix {
                 break;
             }
         }
-        // 近い根をまとめる（重根は 1e−5 くらいまでしか合わないので、平均をとる）
-        let tol = 1e-4 * scale.max(1.0);
-        let mut groups: Vec<(C, usize)> = Vec::new();
-        for r in z {
-            match groups.iter_mut().find(|(g, k)| (*g / *k as f64 - r).norm() < tol) {
-                Some((g, k)) => {
-                    *g += r;
-                    *k += 1;
-                }
-                None => groups.push((r, 1)),
-            }
-        }
-        // k 重の根のまとまりは、平均を (k − 1) 回微分した多項式のニュートン法で磨く（k 重の根は、そこでは単根）。
-        // 平均は丸め誤差の雑音で 10⁻⁶ くらいずれる（上の止め方では虚部が残り、1 の 3 重根が実数でなくなる）
-        for (g, k) in groups.iter_mut().filter(|(_, k)| *k > 1) {
-            let mut d = c.clone();
-            for _ in 1..*k {
-                d = (1..d.len()).map(|i| i as f64 * d[i]).collect();
-            }
-            let dd: Vec<f64> = (1..d.len()).map(|i| i as f64 * d[i]).collect();
-            let at = |p: &[f64], z: C| p.iter().rev().fold(C::new(0.0, 0.0), |acc, &x| acc * z + x);
-            let start = *g / *k as f64;
-            let mut m = start;
-            for _ in 0..30 {
-                let den = at(&dd, m);
-                if den.norm() == 0.0 {
-                    break;
-                }
-                let step = at(&d, m) / den;
-                m -= step;
-                if step.norm() <= 4.0 * f64::EPSILON * m.norm().max(1e-300) {
-                    break;
-                }
-            }
-            if m.re.is_finite() && m.im.is_finite() && (m - start).norm() < tol {
-                *g = m * *k as f64;
-            }
-        }
+        // 分母 12 までの分数に近ければ、その分数にする。許し幅は値そのものの大きさの相対 10⁻⁷ と、丸めの雑音（64nε × 成分の最大）
+        // （#353。前は 10⁻⁷·max(成分, 1) で、⟦100,0;0,0.000001⟧ の 10⁻⁶ を 0 に、0.500004 を 0.5 に寄せていた）
         let snap = |v: f64| -> f64 {
-            // 分母 12 までの分数に近ければ、その分数にする
+            let near = 1e-7 * v.abs() + 64.0 * n as f64 * f64::EPSILON * scale;
             for d in 1..=12 {
                 let q = (v * d as f64).round() / d as f64;
-                if (v - q).abs() < 1e-7 * scale.max(1.0) {
+                if (v - q).abs() < near {
                     return q;
                 }
             }
             v
         };
-        let mut out: Vec<Eigenvalue> = groups
-            .into_iter()
-            .map(|(g, k)| {
-                let m = g / k as f64;
-                let im = if m.im.abs() < 1e-7 * scale.max(1.0) { 0.0 } else { snap(m.im) };
-                Eigenvalue { re: snap(m.re), im, mult: k }
-            })
-            .collect();
+        // 近い根をまとめる（重根は 1e−5 くらいまでしか合わないので、平均をとる）。許し幅は成分の大きさの相対（#352。
+        // 前は 10⁻⁴·max(成分, 1) で、⟦0.00001,0;0,0.00002⟧ の 2 つの固有値をまとめていた）
+        let tol = 1e-4 * scale;
+        let mut out: Vec<Eigenvalue> = Vec::new();
+        let mut todo: Vec<(Vec<C>, f64)> = group_roots(&z, tol).into_iter().map(|g| (g, tol)).collect();
+        while let Some((members, tol)) = todo.pop() {
+            let k = members.len();
+            let mut g: C = members.iter().sum();
+            // k 重の根のまとまりは、平均を (k − 1) 回微分した多項式のニュートン法で磨く（k 重の根は、そこでは単根）。
+            // 平均は丸め誤差の雑音で 10⁻⁶ くらいずれる（上の止め方では虚部が残り、1 の 3 重根が実数でなくなる）
+            if k > 1 {
+                let mut d = c.clone();
+                for _ in 1..k {
+                    d = (1..d.len()).map(|i| i as f64 * d[i]).collect();
+                }
+                let dd: Vec<f64> = (1..d.len()).map(|i| i as f64 * d[i]).collect();
+                let at = |p: &[f64], z: C| p.iter().rev().fold(C::new(0.0, 0.0), |acc, &x| acc * z + x);
+                let start = g / k as f64;
+                let mut m = start;
+                for _ in 0..30 {
+                    let den = at(&dd, m);
+                    if den.norm() == 0.0 {
+                        break;
+                    }
+                    let step = at(&d, m) / den;
+                    m -= step;
+                    if step.norm() <= 4.0 * f64::EPSILON * m.norm().max(1e-300) {
+                        break;
+                    }
+                }
+                if m.re.is_finite() && m.im.is_finite() && (m - start).norm() < tol {
+                    g = m * k as f64;
+                }
+            }
+            let m = g / k as f64;
+            let im = if m.im.abs() < 1e-7 * scale { 0.0 } else { snap(m.im) };
+            let ev = Eigenvalue { re: snap(m.re), im, mult: k };
+            // まとめた実数の重根で A − λI の核が空なら、まとめすぎ（1 と 1.00005・1 ± 10⁻⁵i を 1 つにした。#352）。
+            // 許し幅を 1/10 にしてまとめ直す（`@eig` の行・線形写像の行の固有空間と同じしきい値 10⁻⁷ で見る）
+            if k > 1 && ev.im == 0.0 && tol > 1e-12 * scale && self.shifted(ev.re).null_space_basis_tol(1e-7).is_empty() {
+                todo.extend(group_roots(&members, tol / 10.0).into_iter().map(|g| (g, tol / 10.0)));
+                continue;
+            }
+            out.push(ev);
+        }
         out.sort_by(|a, b| (a.im != 0.0).cmp(&(b.im != 0.0)).then(a.re.total_cmp(&b.re)).then(a.im.total_cmp(&b.im)));
         out
     }

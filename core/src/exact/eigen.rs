@@ -769,7 +769,10 @@ fn check_gram_schmidt(vs: &[Vec<Term>], units: &[Unit], dropped: &[usize]) -> Re
     }
     // 今の道（f64 の修正グラム・シュミット）
     let fv: Vec<Vec<f64>> = vs.iter().map(|v| v.iter().map(|t| ball::value(t, 64).map(|b| b.to_f64().0).unwrap_or(f64::NAN)).collect()).collect();
-    let theirs = crate::linalg::orthonormalize(fv);
+    // 成分が有理数なら、今の道も 1 次結合かどうかを正確に決める（#354）
+    let rats: Option<Vec<Vec<crate::groebner::Rat>>> = vs.iter().map(|v| v.iter().map(|t| t.as_rat().map(|q| crate::groebner::Rat(q.clone()))).collect()).collect();
+    let keep = rats.and_then(|r| crate::linalg::independent_rows(&r));
+    let theirs = crate::linalg::orthonormalize_judged(fv, keep.as_deref());
     if theirs.len() != units.len() {
         return Err(format!("今の道の本数（{}）と違います", theirs.len()));
     }

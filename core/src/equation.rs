@@ -1532,7 +1532,7 @@ fn matrix_line(source: &str, params: &Params, space: &Space) -> Result<Option<Pl
         Ok(match crate::expand::matrix_value(e, params)? {
             Some((rows, cols, items)) => {
                 crate::expand::note_names(&items);
-                crate::expand::numbers(&items, params).map(|a| Matrix::new(rows, cols, a))
+                Matrix::from_items(rows, cols, &items, params)
             }
             None => None,
         })
@@ -1577,12 +1577,23 @@ fn matrix_line(source: &str, params: &Params, space: &Space) -> Result<Option<Pl
         Expr::Op { op, args } if op == "gramschmidt" && !args.is_empty() => {
             // 引数はベクトルの並び、または行列 1 つ（列ベクトル）
             let mut vs: Vec<Vec<f64>> = Vec::new();
+            // 成分が全部有理数なら、前のベクトルの 1 次結合かどうかを正確に決める（#354）
+            let mut rats: Option<Vec<Vec<crate::groebner::Rat>>> = Some(Vec::new());
             for a in args {
                 let Some(m) = numeric(a)? else { return Err("gramschmidt のベクトルの成分は、数とパラメータだけで書いてください".into()) };
                 if args.len() == 1 && m.cols > 1 {
                     vs.extend((0..m.cols).map(|j| (0..m.rows).map(|i| m.at(i, j)).collect()));
+                    let t = m.transpose().rationals();
+                    rats = rats.zip(t).map(|(mut r, t)| {
+                        r.extend(t.chunks(m.rows).map(<[_]>::to_vec));
+                        r
+                    });
                 } else if m.cols == 1 || m.rows == 1 {
                     vs.push(m.a.clone());
+                    rats = rats.zip(m.rationals()).map(|(mut r, t)| {
+                        r.push(t);
+                        r
+                    });
                 } else {
                     return Err("gramschmidt の引数はベクトルの並びか行列 1 つにしてください".into());
                 }
@@ -1592,7 +1603,8 @@ fn matrix_line(source: &str, params: &Params, space: &Space) -> Result<Option<Pl
                 return Err("gramschmidt のベクトルの成分の数がそろっていません".into());
             }
             let count = vs.len();
-            let units = crate::linalg::orthonormalize(vs);
+            let keep = rats.and_then(|r| crate::linalg::independent_rows(&r));
+            let units = crate::linalg::orthonormalize_judged(vs, keep.as_deref());
             let mut parts: Vec<String> = units.iter().enumerate().map(|(k, u)| format!("u{} = ({})", "₁₂₃₄₅₆₇₈₉".chars().nth(k).map_or_else(|| (k + 1).to_string(), String::from), u.iter().map(|x| format_number(*x)).collect::<Vec<_>>().join(", "))).collect();
             if units.len() < count {
                 parts.push(format!("{} 本は前のベクトルの 1 次結合なので除いた", count - units.len()));
@@ -1618,8 +1630,8 @@ fn matrix_line(source: &str, params: &Params, space: &Space) -> Result<Option<Pl
         // 行全体が Im(行列) なら像。像にするのは、列が 2 つ以上で、成分が全部実数の行列だけ。
         // スカラー・ベクトル（列が 1 つ）・複素数の成分がある行列は、今までどおり虚部（成分ごと）
         Expr::Call(Func::Im, args) if args.len() == 1 => match crate::expand::matrix_value(&args[0], params) {
-            Ok(Some((rows, cols, items))) if cols > 1 => match crate::expand::numbers(&items, params) {
-                Some(a) => subspace(&format!("Im {}", matrix_label(&args[0])), &Matrix::new(rows, cols, a), false, params, space, &dim_word).map(Some),
+            Ok(Some((rows, cols, items))) if cols > 1 => match Matrix::from_items(rows, cols, &items, params) {
+                Some(m) => subspace(&format!("Im {}", matrix_label(&args[0])), &m, false, params, space, &dim_word).map(Some),
                 None => Ok(None),
             },
             _ => Ok(None),
@@ -1691,7 +1703,7 @@ pub(crate) fn det_text(m: &crate::linalg::Matrix, v: f64) -> (String, String) {
     // 0 でない小さい値を、有効 6 桁で「0」と書かない（10⁻¹² は 1×10⁻¹²）
     let text = |v: f64| if v != 0.0 && v.abs() < 1e-4 { format_number_short(v.abs()).replace(".0×", "×").to_string() } else { format_number(v) };
     let signed = |v: f64| if v < 0.0 && v.abs() < 1e-4 { format!("−{}", text(v)) } else { text(v) };
-    if let Some(exact) = crate::linalg::exact_det(&m.a, m.rows) {
+    if let Some(exact) = m.exact_det() {
         return (format!("= {}", signed(exact)), String::new());
     }
     let bound = crate::linalg::det_rounding(&m.a, m.rows);

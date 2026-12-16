@@ -107,8 +107,19 @@ fn not_yet() {
 }
 
 #[test]
-#[ignore = "#354: ほとんど平行な 2 本の @gramschmidt が照らし合わせで捨てられる"]
 fn gramschmidt_nearly_parallel() {
     let r = answer("", "@gramschmidt((1,0),(1,0.0000000001))");
     assert!(matches!(r, Outcome::Found(_)), "{r:?}");
+}
+
+/// 成分が有理数なら、今の道も 1 次結合かどうかを正確に決める（BF2。#354）
+#[test]
+fn gramschmidt_tiny_but_independent() {
+    for src in ["@gramschmidt((1,0),(1,10^(-20)))", "@gramschmidt((1,0,0),(1,0.0000000001,0),(0,0,1))"] {
+        let r = answer("", src);
+        assert!(matches!(r, Outcome::Found(_)), "{src}: {r:?}");
+    }
+    // ちょうど 1 次結合のものは除く
+    let t = latex("", "@gramschmidt((1,2),(2,4),(0,1))");
+    assert!(t.contains("2 本目は前のベクトルの 1 次結合なので除いた"), "{t}");
 }
