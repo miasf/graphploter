@@ -1319,6 +1319,9 @@ fn bf17_set_sums_over_2000_terms() {
         let want: f64 = primes.iter().map(|&p| (f64::from(p) * x).cos() / f64::from(p)).sum();
         assert!((v - want).abs() <= 1e-12, "x = {x}: {v}（{want}）");
     }
+    // 添字の候補が 20,000 個を超えても誤りにしない（90,000 組のうち m < n の 44,850 組）
+    let want: f64 = (1..=300).flat_map(|m| (m + 1..=300).map(move |n| 1.0 / (f64::from(m) * f64::from(n)).powi(2))).sum();
+    near("@sumset((m,n); 1<=m<=300, 1<=n<=300, m<n) ((1)/(m^(2) n^(2)))", want, 1e-12); // 比べる側は f64 のふつうの和（丸めの差 10⁻¹⁴ ほど）
     // 画面の入口: 描けて、点ごとの極限の説明は出さない
     let m = run_2d("y=@sumset(n; 1<=n<=9000, mod(n,3)=1) ((sin (n x))/(n))", (-3.0, 3.0), 1);
     assert!(m.positions().len() > 300 && !m.kind().contains("点ごとの極限") && !m.kind().contains("多すぎます"), "{}", m.kind());

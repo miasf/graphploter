@@ -158,6 +158,21 @@ fn pointwise_series_is_sliced_and_resumed() {
     assert_eq!(bits(&last), bits(&once));
 }
 
+/// BF17: 集合の上の Σ の添字の候補（上限なし）を調べるのも区切る。1 回目は「添字の候補 N 個のうち k 個まで調べました」と途中の値、
+/// 続けると知らせが消え、1 回で調べた値とビットまで同じ
+#[test]
+fn index_candidates_are_sliced_and_resumed() {
+    let src = "@sumset(i; 1<=i<=300000, mod(i,3)=1) ((1)/(i^(2)))";
+    let (first, last, calls) = until_done(src, 20.0);
+    assert!(calls > 2, "{calls} 回");
+    assert!(first.unfinished().starts_with("添字の候補 300,000 個のうち "), "{}", first.unfinished());
+    assert!(first.kind().contains("個まで調べました"), "{}", first.kind());
+    assert!(last.unfinished().is_empty() && !last.kind().contains("調べました"), "{}", last.kind());
+    assert_eq!(scalar(&last).to_bits(), scalar(&at_once(src)).to_bits());
+    let want: f64 = (0..100_000).map(|j| 1.0 / (3.0 * f64::from(j) + 1.0).powi(2)).sum();
+    assert!((scalar(&last) - want).abs() < 1e-14, "{}", scalar(&last));
+}
+
 /// #359: リストの図形をまとめた形が記憶の上限を超えたら、そこで止めて「記憶が足りないので … 個まで描きました」（止まらない。続きは頼まない）
 #[test]
 fn list_parts_stop_at_the_memory_limit() {

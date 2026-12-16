@@ -3068,11 +3068,11 @@ impl<'a> Expander<'a> {
     }
 
     /// 条件を満たす添字の値を全部並べる（計画 M4 の追加: 集合の上の総和）。
-    /// 要素を書き並べた集合 `n ∈ {1, 4, 9}` があればその要素、無ければ条件の不等式から整数の範囲を出し、1 つずつ条件を調べる
+    /// 要素を書き並べた集合 `n ∈ {1, 4, 9}` があればその要素、無ければ条件の不等式から整数の範囲を出し、1 つずつ条件を調べる。
+    /// 候補の数に上限は無い（BF17・決めたこと 2）。調べるのは時間で区切る（[`Self::keep_satisfying`]）
     fn enumerate(&mut self, vars: &[String], cond: &crate::parser::Formula) -> Result<Vec<Vec<f64>>, String> {
         use crate::logic::{Lit, Op};
         use crate::parser::{Formula, SetE};
-        const MAX_CANDIDATES: usize = 20_000;
         let what = "Σ・Π の条件";
         let lookup = |n: &str| set_def(n);
         let point = if vars.len() == 1 { Expr::Var(vars[0].clone()) } else { Expr::Tuple(vars.iter().map(|v| Expr::Var(v.clone())).collect()) };
@@ -3185,66 +3185,102 @@ impl<'a> Expander<'a> {
                             true
                         });
                     }
-                    return self.keep_satisfying(vars, cond, candidates);
+                    return self.keep_satisfying(vars, cond, Candidates::List(candidates));
                 }
             }
-            // 添字の組を、番号から作る（各添字の範囲の大きさを桁にした数え方）
+            // 添字の組を、番号から作る（各添字の範囲の大きさを桁にした数え方。並べずに、調べるときに番号から作る）
             let sizes: Vec<f64> = (0..vars.len()).map(|k| (hi[k] - lo[k] + 1.0).max(0.0)).collect();
-            let total: f64 = sizes.iter().product();
-            if total > MAX_CANDIDATES as f64 {
-                return Err(format!("Σ・Π の添字の候補が多すぎます（{total} 個。{MAX_CANDIDATES} 個まで）"));
-            }
-            for idx in 0..total as usize {
-                let mut rest = idx;
-                let mut vals = vec![0.0; vars.len()];
-                for k in (0..vars.len()).rev() {
-                    let size = sizes[k] as usize;
-                    vals[k] = lo[k] + (rest % size) as f64;
-                    rest /= size;
-                }
-                candidates.push(vals);
-            }
+            return self.keep_satisfying(vars, cond, Candidates::Grid { lo, sizes });
         }
-        self.keep_satisfying(vars, cond, candidates)
+        self.keep_satisfying(vars, cond, Candidates::List(candidates))
     }
 
-    /// 添字の値の候補のうち、条件を満たすものだけを残す（[`Self::enumerate`]）
-    fn keep_satisfying(&mut self, vars: &[String], cond: &crate::parser::Formula, candidates: Vec<Vec<f64>>) -> Result<Vec<Vec<f64>>, String> {
+    /// 添字の値の候補のうち、条件を満たすものだけを残す（[`Self::enumerate`]）。候補の数に上限は無いので、時間で区切る
+    /// （止まらない守り。`docs/plan-bugfix.md` の 2.3）: 頼みの持ち時間を過ぎたら、調べた所までと残した組を頼みの鍵で覚えて、
+    /// 残した組だけを返し、説明に「添字の候補 N 個のうち k 個まで調べました」と知らせる（その組の Σ・Π は途中の値）。次の頼みは続きから調べる
+    /// （同じ順に調べるので、続けた結果は 1 回で調べたものと同じ）
+    fn keep_satisfying(&mut self, vars: &[String], cond: &crate::parser::Formula, candidates: Candidates) -> Result<Vec<Vec<f64>>, String> {
+        use crate::timing::Resumed;
+        /// 続きの状態: 次に調べる候補の番号と、そこまでに残した組
+        #[derive(Clone)]
+        struct Checked {
+            next: u64,
+            kept: Vec<Vec<f64>>,
+        }
+        /// 時間を見る間隔（候補の数）
+        const CHUNK: u64 = 256;
+        let total = candidates.len();
+        let key = crate::timing::request_key().map(|k| format!("enumerate\u{1}{k}\u{1}{}", crate::timing::digest(&[cond, &vars, &candidates.shape()])));
+        let partial = |c: &Checked| {
+            let (n, k) = (crate::timing::count_text(total as f64), crate::timing::count_text(c.next as f64));
+            crate::timing::note_unfinished(&format!("添字の候補 {n} 個のうち {k} 個まで"));
+            add_note(&format!("添字の候補 {n} 個のうち {k} 個まで調べました"));
+        };
+        let mut state = match key.as_deref().map(crate::timing::resume::<Checked>) {
+            Some(Resumed::Done(c)) => {
+                let kept = c.kept.clone();
+                crate::timing::save(key.as_deref().unwrap_or_default(), c, true);
+                return Ok(kept);
+            }
+            Some(Resumed::Paused(c)) => {
+                partial(&c);
+                let kept = c.kept.clone();
+                crate::timing::save(key.as_deref().unwrap_or_default(), c, false);
+                return Ok(kept);
+            }
+            Some(Resumed::Continue(Some(c))) if c.next <= total => c,
+            _ => Checked { next: 0, kept: Vec::new() },
+        };
+        let job = crate::timing::job();
+        while state.next < total {
+            let vals = candidates.get(state.next);
+            if self.satisfies(vars, cond, &vals)? {
+                state.kept.push(vals);
+            }
+            state.next += 1;
+            if state.next < total && state.next % CHUNK == 0 && job.out_of_time() {
+                if let Some(k) = &key {
+                    partial(&state);
+                    let kept = state.kept.clone();
+                    crate::timing::save(k, state, false);
+                    return Ok(kept);
+                }
+            }
+        }
+        if let Some(k) = &key {
+            crate::timing::save(k, state.clone(), true);
+        }
+        Ok(state.kept)
+    }
+
+    /// 添字の値の組 `vals` が条件を満たすか（[`Self::keep_satisfying`]）
+    fn satisfies(&mut self, vars: &[String], cond: &crate::parser::Formula, vals: &[f64]) -> Result<bool, String> {
         use crate::logic::{Lit, Op};
         let what = "Σ・Π の条件";
         let lookup = |n: &str| set_def(n);
-        // 条件を 1 つずつ調べる
-        let mut out = Vec::new();
-        for vals in candidates {
-            let f = crate::logic::substitute(cond, &|n: &str| vars.iter().position(|v| v == n).map(|k| Expr::Num(vals[k])));
-            let clauses = crate::logic::clauses(&f, vars, &lookup)?;
-            let mut ok_any = false;
-            for c in &clauses {
-                let mut ok = true;
-                for Lit { l, op, r } in c {
-                    let (a, b) = (self.scalar(l)?, self.scalar(r)?);
-                    let (a, b) = (self.const_value(&a, what)?, self.const_value(&b, what)?);
-                    let eq = (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0);
-                    ok &= match op {
-                        Op::Lt => a < b && !eq,
-                        Op::Le => a <= b || eq,
-                        Op::Eq => eq,
-                        Op::Ne => !eq,
-                    };
-                    if !ok {
-                        break;
-                    }
-                }
-                if ok {
-                    ok_any = true;
+        let f = crate::logic::substitute(cond, &|n: &str| vars.iter().position(|v| v == n).map(|k| Expr::Num(vals[k])));
+        let clauses = crate::logic::clauses(&f, vars, &lookup)?;
+        for c in &clauses {
+            let mut ok = true;
+            for Lit { l, op, r } in c {
+                let (a, b) = (self.scalar(l)?, self.scalar(r)?);
+                let (a, b) = (self.const_value(&a, what)?, self.const_value(&b, what)?);
+                let eq = (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0);
+                ok &= match op {
+                    Op::Lt => a < b && !eq,
+                    Op::Le => a <= b || eq,
+                    Op::Eq => eq,
+                    Op::Ne => !eq,
+                };
+                if !ok {
                     break;
                 }
             }
-            if ok_any {
-                out.push(vals);
+            if ok {
+                return Ok(true);
             }
         }
-        Ok(out)
+        Ok(false)
     }
 
     /// 集合の上の総和・総積 `@sumset(n; 条件) 項`
@@ -10204,4 +10240,49 @@ fn taylor_text(n: usize, names: &[String], centers: &[f64], terms: &[(Vec<usize>
         out = "0".into();
     }
     format!("T{sub}({}) = {out}", names.join(", "))
+}
+
+/// 集合の上の Σ・Π の添字の候補（展開の `keep_satisfying`）
+enum Candidates {
+    /// 書き並べた組・素数（全部並べてある）
+    List(Vec<Vec<f64>>),
+    /// 添字ごとの整数の範囲 lo[k], …, lo[k] + sizes[k] − 1 の全部の組（番号から作る。最後の添字がいちばん速く変わる）
+    Grid { lo: Vec<f64>, sizes: Vec<f64> },
+}
+
+impl Candidates {
+    fn len(&self) -> u64 {
+        match self {
+            Candidates::List(v) => v.len() as u64,
+            Candidates::Grid { sizes, .. } => {
+                let total: f64 = sizes.iter().product();
+                if total >= u64::MAX as f64 { u64::MAX } else { total as u64 }
+            }
+        }
+    }
+
+    /// 鍵に使う形（並べた組は数と最初・最後だけ。中身は頼みの鍵（式・定義）で決まる）
+    fn shape(&self) -> String {
+        match self {
+            Candidates::List(v) => format!("list {} {:?} {:?}", v.len(), v.first(), v.last()),
+            Candidates::Grid { lo, sizes } => format!("grid {lo:?} {sizes:?}"),
+        }
+    }
+
+    /// 番号 `idx` の組
+    fn get(&self, idx: u64) -> Vec<f64> {
+        match self {
+            Candidates::List(v) => v[idx as usize].clone(),
+            Candidates::Grid { lo, sizes } => {
+                let mut rest = idx;
+                let mut vals = vec![0.0; lo.len()];
+                for k in (0..lo.len()).rev() {
+                    let size = sizes[k] as u64;
+                    vals[k] = lo[k] + (rest % size) as f64;
+                    rest /= size;
+                }
+                vals
+            }
+        }
+    }
 }
