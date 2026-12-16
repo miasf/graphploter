@@ -380,15 +380,19 @@ pub fn dirichlet_beta(s_: i64) -> Option<Term> {
     Some(mul(vec![Term::Num(c), pow(Term::Atom(Atom::Pi), Term::int(s_))]))
 }
 
-/// フルヴィッツのゼータ $\zeta(s, b) = \sum_{k\ge0}\frac{1}{(k+b)^s}$（$s \ge 2$ の整数、$b > 0$ の有理数で、分母が 1, 2, 4）
+/// フルヴィッツのゼータ $\zeta(s, b) = \sum_{k\ge0}\frac{1}{(k+b)^s}$（$s \ge 2$ の整数、$b$ は 0 以下の整数でない有理数で、分母が 1, 2, 4）。
+/// $b \le 0$ は $\zeta(s, b) = b^{-s} + \zeta(s, b + 1)$ で正の側へずらす（#329。`digamma_rational` と同じく 10,000 まで）
 pub fn hurwitz(s_: i64, b: &Rat) -> Option<Term> {
-    if s_ < 2 || num::sign(b) <= 0 {
+    if s_ < 2 {
         return None;
+    }
+    if num::sign(b) <= 0 && num::as_int(b).is_some() {
+        return None; // 極
     }
     let n = (b.clone() - Rat::ONE).ceil();
     let f = b.clone() - Rat::from(n.clone());
     let n = i64::try_from(&n).ok()?;
-    if n > 100_000 {
+    if n > 100_000 || n < -10_000 {
         return None;
     }
     let zeta = super::term::call(Func::Zeta, vec![Term::int(s_)]);
@@ -407,10 +411,13 @@ pub fn hurwitz(s_: i64, b: &Rat) -> Option<Term> {
         }
         _ => return None,
     };
-    // ζ(s, f + n) = ζ(s, f) − Σ_{m=0}^{n−1} (f + m)^{−s}
+    // ζ(s, f + n) = ζ(s, f) − Σ_{m=0}^{n−1} (f + m)^{−s}（n < 0 なら + Σ_{m=n}^{−1} (f + m)^{−s}）
     let mut head = Rat::ZERO;
     for m in 0..n.max(0) {
         head += (f.clone() + Rat::from(Int::from(m))).pow(-(s_ as isize));
+    }
+    for m in n.min(0)..0 {
+        head -= (f.clone() + Rat::from(Int::from(m))).pow(-(s_ as isize));
     }
     Some(add(vec![base, Term::Num(-head)]))
 }

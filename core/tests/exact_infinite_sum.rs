@@ -63,10 +63,12 @@ fn zero_terms_sum_to_zero() {
 
 /// 下端が負の等比級数: k < 0 の項も足す（Σ_{k≥−1} 2^{−k} = 4、Σ_{k≥−3} 2^{−k} = 16）
 #[test]
-#[ignore = "#327: 下端が負の等比級数で k < 0 の項が抜ける"]
 fn geometric_with_negative_lower_end() {
     assert_eq!(latex("@sum(k,-1,∞) 2^(-k)"), "4");
     assert_eq!(latex("@sum(k,-3,∞) 2^(-k)"), "16");
+    // 多項式 × 等比（Σ_{k≥0} k/3^k = 3/4 に k = −2, −1 の −18 − 3）・分数の部分（前から負の下端を通していた）
+    assert_eq!(latex("@sum(k,-2,∞) k 3^(-k)"), r"-\frac{81}{4}");
+    assert_eq!(latex("@sum(k,-2,∞) 2^(-k)/(k+5)"), r"32\ln 2-20");
 }
 
 /// 下端が大きい級数で、手間の上限を見ないループに入らない（どの答えでもよいので、10 秒以内に返る）。
@@ -74,7 +76,6 @@ fn geometric_with_negative_lower_end() {
 /// 計算そのものは止められないので、失敗したときは、そのスレッドがテストの実行ファイルの終わりまで動き続ける
 /// （順に流し、1 つ目で失敗すれば 2 つ目からは始めない）
 #[test]
-#[ignore = "#328: 下端が大きい ∞ の Σ の厳密値が、手間の上限を見ずに長く止まる"]
 fn large_lower_end_returns_quickly() {
     for src in ["@sum(k,10^5,∞) 1/k!", "@sum(k,10^9,∞) k 2^(-k)", "@sum(k,5000,∞) 1/(2k)!"] {
         let (tx, rx) = std::sync::mpsc::channel();
@@ -89,7 +90,6 @@ fn large_lower_end_returns_quickly() {
 
 /// ずれが負の有理数の 1/(k + a)^j（j ≥ 2）: ζ(2, −1/2) = 4 + π²/2
 #[test]
-#[ignore = "#329: ずれが負の有理数の Σ 1/(k+a)^j が「まだ求められません」になる"]
 fn hurwitz_with_negative_shift() {
     let params = Params::new();
     let _d = expand::install(expand::Defs::parse("", &params));
@@ -97,4 +97,17 @@ fn hurwitz_with_negative_shift() {
     assert!(matches!(r.outcome, Outcome::Found(_)), "{:?}", r.outcome);
     let (re, _) = r.approx.unwrap();
     assert!((re - (4.0 + std::f64::consts::PI.powi(2) / 2.0)).abs() <= 1e-12, "{re}");
+    // ζ(3, −3/2) = (−3/2)^{−3} + (−1/2)^{−3} + ζ(3, 1/2) = 7ζ(3) − 224/27（mpmath で確かめた）
+    assert_eq!(latex("@sum(k,0,∞) 1/(k-3/2)^3"), r"7\zeta(3)-\frac{224}{27}");
+    assert_eq!(latex("@sum(k,-2,∞) 1/(k+1/2)^2"), r"\frac{40}{9}+\frac{\pi^{2}}{2}");
+}
+
+/// 下端までの頭の和を分数のまま足す道（#328）で、値が変わらない（mpmath で確かめた）
+#[test]
+fn factorial_heads_with_rational_x() {
+    assert_eq!(latex("@sum(k,3,∞) 2^k/k!"), "e^{2}-5");
+    assert_eq!(latex("@sum(k,2,∞) (-1/2)^k k/(k+1)!"), r"3e^{-\frac{1}{2}}-\frac{7}{4}");
+    assert_eq!(latex("@sum(k,4,∞) 3^(-k) k^2/k!"), r"\frac{4e^{\frac{1}{3}}}{9}-\frac{11}{18}");
+    assert_eq!(latex("@sum(k,10,∞) 1/k!"), r"e-\frac{98641}{36288}");
+    assert_eq!(latex("@sum(k,5,∞) 1/(2k)!"), r"\frac{1}{2e}-\frac{6913}{4480}+\frac{e}{2}");
 }

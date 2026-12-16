@@ -10,6 +10,7 @@
 //! 発散する形（有理関数で次数の差が 1 以下・$|r| \ge 1$）には値を出さない（判定は SR0）
 
 use super::num::{self, Int, Nat, Rat};
+use dashu::base::UnsignedAbs;
 use super::poly::{self, Poly};
 use super::term::{add, call, mul, neg, pow, Atom, Term};
 use super::values::{digamma_rational, hurwitz};
@@ -22,6 +23,23 @@ fn nf(msg: &str) -> Stop {
 
 fn ri(n: i64) -> Rat {
     Rat::from(Int::from(n))
+}
+
+/// 下端までの項を並べるループの仕事を数える（#328。下端が 10⁹ でも止まらずに「時間切れ」にする）。
+/// `n` は 1 回の仕事の大きさ（数の語の数など）。上限は式の正規化と同じ [`super::exhausted`]
+fn tick(n: u64) -> Result<(), Stop> {
+    super::spend(n.max(1));
+    if super::exhausted() {
+        Err(Stop::TimeUp)
+    } else {
+        Ok(())
+    }
+}
+
+/// 有理数の大きさ（64 ビットの語の数）
+fn words(q: &Rat) -> u64 {
+    use dashu::base::BitTest;
+    ((q.numerator().unsigned_abs().bit_len() + q.denominator().bit_len()) / 64) as u64 + 1
 }
 
 fn has(t: &Term, x: &str) -> bool {
@@ -166,10 +184,13 @@ fn geometric_rational(r: &Term, n: &Poly, d: &Poly, lo: &Int) -> Result<Term, St
         let s = super::diff::subst(&power_geometric(m)?, "#r", r);
         out.push(mul(vec![Term::Num(c.clone()), s]));
     }
-    for kk in 0..lo_i.max(0) {
+    // 下端が負なら Σ_{lo≤k<0} q(k) r^k を足す（#327）。項 r^k は |k| に比例する大きさなので、その分を数える（#328）
+    for kk in lo_i.min(0)..lo_i.max(0) {
+        tick(kk.unsigned_abs() / 64)?;
         let v = q.eval(&ri(kk));
         if !v.is_zero() {
-            out.push(neg(mul(vec![Term::Num(v), pow(r.clone(), Term::int(kk))])));
+            let t = mul(vec![Term::Num(v), pow(r.clone(), Term::int(kk))]);
+            out.push(if kk >= 0 { neg(t) } else { t });
         }
     }
     // 分数の部分: c / (k + a)（a は整数）→ r^{−a} (−ln(1 − r) − Σ_{m=1}^{lo+a−1} r^m/m)
@@ -186,6 +207,7 @@ fn geometric_rational(r: &Term, n: &Poly, d: &Poly, lo: &Int) -> Result<Term, St
         }
         let mut head = Vec::new();
         for m in 1..start {
+            tick(m.unsigned_abs() / 64)?;
             head.push(mul(vec![Term::Num(Rat::from_parts(Int::ONE, Nat::from(m as u64))), pow(r.clone(), Term::int(m))]));
         }
         let ln = call(Func::Ln, vec![add(vec![Term::one(), neg(r.clone())])]);
@@ -193,6 +215,25 @@ fn geometric_rational(r: &Term, n: &Poly, d: &Poly, lo: &Int) -> Result<Term, St
         out.push(mul(vec![Term::Num(c), pow(r.clone(), Term::int(-a)), inner]));
     }
     Ok(add(out))
+}
+
+/// $\sum_{m=0}^{n-1} \frac{x^m}{m!}$（$x = p/q$ は有理数）。分子と分母 $m!\,q^m$ を前の値に掛けていき、最後に 1 回だけ約分する
+fn exp_head(x: &Rat, n: i64) -> Result<Rat, Stop> {
+    let (p, q) = (x.numerator().clone(), Int::from(x.denominator().clone()));
+    let mut num = Int::ZERO;
+    let mut den = Int::ONE;
+    let mut pm = Int::ONE;
+    for m in 0..n.max(0) {
+        if m > 0 {
+            let step = Int::from(m) * &q;
+            den *= &step;
+            num *= &step;
+            pm *= &p;
+        }
+        num += &pm;
+        tick(2 * (dashu::base::BitTest::bit_len(&den.clone().unsigned_abs()) as u64 / 64 + 1))?;
+    }
+    Ok(Rat::from_parts_signed(num, den))
 }
 
 /// 階乗の形: 項 = c · x^k · P(k) / (k + s)!（s は整数）、または c · x^k / (2k + s)!
@@ -253,15 +294,23 @@ fn factorial_series(t: &Term, k: &str, lo: &Int) -> Result<Option<Term>, Stop> {
                 continue;
             }
             let start = lo_i + s - j as i64;
-            let mut head = Vec::new();
-            let mut mf = Rat::ONE;
-            for m in 0..start.max(0) {
-                if m > 0 {
-                    mf *= ri(m);
+            let head = match x.as_rat() {
+                // x が有理数なら、頭の和を 1 つの分数のまま足していく（#328。項を並べて正規化で足すと、下端 3000 で 1 秒かかる）
+                Some(xr) => Term::Num(exp_head(xr, start)?),
+                None => {
+                    let mut head = Vec::new();
+                    let mut mf = Rat::ONE;
+                    for m in 0..start.max(0) {
+                        if m > 0 {
+                            mf *= ri(m);
+                        }
+                        tick(words(&mf))?;
+                        head.push(mul(vec![Term::Num(Rat::ONE / mf.clone()), pow(x.clone(), Term::int(m))]));
+                    }
+                    add(head)
                 }
-                head.push(mul(vec![Term::Num(Rat::ONE / mf.clone()), pow(x.clone(), Term::int(m))]));
-            }
-            let tail = add(vec![exp_x.clone(), neg(add(head))]);
+            };
+            let tail = add(vec![exp_x.clone(), neg(head)]);
             out.push(mul(vec![Term::Num(aj.clone()), pow(x.clone(), Term::int(j as i64 - s)), tail]));
         }
         return Ok(Some(mul(vec![c, add(out)])));
@@ -273,16 +322,22 @@ fn factorial_series(t: &Term, k: &str, lo: &Int) -> Result<Option<Term>, Stop> {
         let einv = pow(Term::Atom(Atom::E), Term::int(-1));
         let full = if off.rem_euclid(2) == 0 { mul(vec![Term::rat(1, 2), add(vec![e1, einv])]) } else { mul(vec![Term::rat(1, 2), add(vec![e1, neg(einv)])]) };
         let start = 2 * lo_i + off;
-        let mut head = Rat::ZERO;
+        // Σ_{n<start} 1/n!（n は off と同じ偶奇）= num / n!。n! と分子は前の値に (n − 1) n を掛けていく
+        // （#328。前は n! を毎回はじめから計算して回数の 2 乗、分数の足し算ごとに約分していた）
+        let mut num = Nat::ZERO;
+        let mut f = Nat::ONE;
         let mut n = off.rem_euclid(2);
         while n < start {
-            let mut f = Rat::ONE;
-            for m in 2..=n {
-                f *= ri(m);
+            if n >= 2 {
+                let step = Nat::from((n - 1) as u64) * Nat::from(n as u64);
+                f *= &step;
+                num *= &step;
             }
-            head += Rat::ONE / f;
+            num += Nat::ONE;
+            tick(2 * (dashu::base::BitTest::bit_len(&f) as u64 / 64 + 1))?;
             n += 2;
         }
+        let head = Rat::from_parts(Int::from(num), f);
         let v = add(vec![full, Term::Num(-head)]);
         return Ok(Some(mul(vec![c, Term::Num(p.0.first().cloned().unwrap_or(Rat::ZERO)), v])));
     }
