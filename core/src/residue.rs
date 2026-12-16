@@ -221,10 +221,16 @@ fn times(p: &Laurent, q: &Laurent) -> Laurent {
     Laurent { v: p.v + q.v, c: (0..n).map(|k| (0..=k).map(|j| p.c[j] * q.c[k - j]).sum()).collect() }
 }
 
-/// 割り算。分母の先頭の、丸めの分だけの 0（sin z の z = π での値 1.2 × 10⁻¹⁶）を落として、極の位数を数える
+/// 割り算。分母の先頭の、丸めの分だけの 0（sin z の z = π での値 1.2 × 10⁻¹⁶）を落として、極の位数を数える。
+/// 0 とみなすかは、変数の目盛りをそろえた係数 $c_k/\rho^k$（$\rho = \max_{k \ge 1}\lvert c_k\rvert^{1/k}$。$e^{50z}$ のように係数が
+/// 次数とともに大きく育つ級数でも、どの係数も 1 以下になる）で比べる。そろえないと、高い次数の大きな係数（$z e^{50z}$ の 24 次で
+/// $4.6\times10^{16}$）の $10^{-12}$ 倍より小さい本物の先頭の係数を捨てて、極の位数を誤る（#304）
 fn over(p: &Laurent, q: &Laurent) -> Option<Laurent> {
-    let scale = q.c.iter().fold(0.0f64, |m, c| m.max(c.norm()));
-    let lead = q.c.iter().position(|c| c.norm() > 1e-12 * scale)?;
+    let rho = q.c.iter().enumerate().skip(1).fold(0.0f64, |m, (k, c)| m.max(c.norm().powf(1.0 / k as f64)));
+    let rho = if rho > 0.0 && rho.is_finite() { rho } else { 1.0 };
+    let scaled: Vec<f64> = q.c.iter().enumerate().map(|(k, c)| if k == 0 { c.norm() } else { (c.norm().powf(1.0 / k as f64) / rho).powi(k as i32) }).collect();
+    let scale = scaled.iter().fold(0.0f64, |m, &c| m.max(c));
+    let lead = scaled.iter().position(|&c| c > 1e-12 * scale)?;
     let den = &q.c[lead..];
     let n = p.c.len().min(den.len());
     if n == 0 {

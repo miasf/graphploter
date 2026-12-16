@@ -737,25 +737,40 @@ fn continued_is_fast() {
 
 /// ローラン展開の割り算で、分母の係数が大きく育っても（e^{50z}）先頭の係数を丸めの 0 とみなさない
 #[test]
-#[ignore = "#304: ローラン展開の割り算が相対の閾値で先頭の係数を捨て、1/(z e^{50z}) の留数が誤りになる"]
 fn residue_with_fast_growing_denominator() {
-    let r = res("1/(z e^(50z))", C::new(0.0, 0.0));
-    assert!(close(r.value, C::new(1.0, 0.0), 1e-10), "{r:?}");
+    for n in [20, 50, 100] {
+        let r = res(&format!("1/(z e^({n}z))"), C::new(0.0, 0.0));
+        assert!(close(r.value, C::new(1.0, 0.0), 1e-10) && r.exact, "n = {n}: {r:?}");
+    }
+    // 近くにほかの極 0.01 がある 1/(z(1 − 100z)): 留数 1
+    let r = res("1/(z(1-100z))", C::new(0.0, 0.0));
+    assert!(close(r.value, C::new(1.0, 0.0), 1e-10) && r.exact, "{r:?}");
+    // 逆向き: 丸めだけの先頭の係数（sin² z の z = π）は今までどおり捨てる（2 位の極。留数 0）
+    let r = res("1/(sin(z))^2", C::new(PI, 0.0));
+    assert!(close(r.value, C::new(0.0, 0.0), 1e-10) && r.exact, "{r:?}");
 }
 
 /// 1 区間に何周もする経路（e^{nit}、n = 500・512・1000）でも回転数を n と数える
 #[test]
-#[ignore = "#308: 回転数が、1 区間に何周もする経路で誤った整数や「閉じていない」になる"]
 fn winding_many_turns() {
     near("@ind(e^(500it),0<=t<=2pi; 0)", "", C::new(500.0, 0.0));
     near("@ind(e^(512it),0<=t<=2pi; 0)", "", C::new(512.0, 0.0));
     near("@ind(e^(1000it),0<=t<=2pi; 0)", "", C::new(1000.0, 0.0));
     near("@ind(e^(it),0<=t<=2000pi; 0)", "", C::new(1000.0, 0.0));
+    // 256 の倍数（等分点が全部 1 に重なる）・負の向き・中心から外れた点
+    near("@ind(e^(256it),0<=t<=2pi; 0)", "", C::new(256.0, 0.0));
+    near("@ind(e^(1024it),0<=t<=2pi; 0)", "", C::new(1024.0, 0.0));
+    near("@ind(e^(-511it),0<=t<=2pi; 0)", "", C::new(-511.0, 0.0));
+    near("@ind(e^(500it),0<=t<=2pi; 0.5+0.3i)", "", C::new(500.0, 0.0));
+    near("@ind(e^(500it),0<=t<=2pi; 1.5)", "", C::new(0.0, 0.0));
+    // 700 以下の今までの値は今のまま
+    for n in [1, 2, 3, 100, 255, 257, 300, 699, 700] {
+        near(&format!("@ind(e^({n}it),0<=t<=2pi; 0)"), "", C::new(n as f64, 0.0));
+    }
 }
 
 /// 留数の小さい極（1 + 10^{−3}/(z − 0.5) の 0.5）も 1 位の極と判定し、留数定理の表に出す
 #[test]
-#[ignore = "#309: 留数の小さい極が定数の項に隠れ、極と判定されず留数定理の表が出ない"]
 fn small_residue_pole_in_theorem() {
     for k in [2, 3, 6] {
         let src = format!("@intset((z),abs(z)=1; {{d_z}})(1+10^(-{k})/(z-0.5))");
@@ -765,5 +780,15 @@ fn small_residue_pole_in_theorem() {
         let rows = theorem_rows(&r);
         let want = 10f64.powi(-k);
         assert!(rows.len() == 1 && (rows[0].0 - 0.5).norm() < 1e-9 && (rows[0].1 - want).norm() < 1e-9 * want.max(1e-3), "{src}: {rows:?}");
+    }
+    // 定数の無い 10⁻³/(z − 0.5) の表は今のまま
+    let (_, r, notes) = report("@intset((z),abs(z)=1; {d_z})(10^(-3)/(z-0.5))", "");
+    let rows = theorem_rows(&r.expect("図の記録"));
+    assert!(rows.len() == 1 && (rows[0].0 - 0.5).norm() < 1e-9 && (rows[0].1 - 1e-3).norm() < 1e-12 && rows[0].2 == 1, "{rows:?} {notes:?}");
+    // 経路の上の 1 + 10⁻³/(z − 1) も 1 位の極（1 + 1/(z − 1) と同じ）
+    for src in ["1+10^(-3)/(z-1)", "1+1/(z-1)"] {
+        let found = contour::near_path(&ex(src), "z", &unit_circle(1.0), &Params::new()).unwrap();
+        let n = found.first().unwrap_or_else(|| panic!("{src}: 極が見つからない"));
+        assert!((n.s.z - 1.0).norm() < 1e-9 && n.on_path && n.s.kind == contour::SingularKind::Pole(1), "{src}: {n:?}");
     }
 }
