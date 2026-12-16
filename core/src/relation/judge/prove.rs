@@ -279,6 +279,10 @@ fn value(e: &Expr, params: &Params) -> Option<f64> {
 /// どれも恒等式なので、結果が 0 なら元の式も（定義される所で）恒等的に 0
 fn canon(t: &Term, budget: &mut usize) -> Option<Term> {
     *budget = budget.checked_sub(1)?;
+    // 判定の時間の締め切りを過ぎたら示さない（`exact::with_deadline`。BF20。節の数の上限だけでは、項 2000 の Σ で 50 ms ほどかかった）
+    if crate::exact::timed_out() {
+        return None;
+    }
     Some(match t {
         Term::Num(_) | Term::Atom(_) | Term::Sym(_) => t.clone(),
         Term::Add(v) => add(v.iter().map(|x| canon(x, budget)).collect::<Option<_>>()?),

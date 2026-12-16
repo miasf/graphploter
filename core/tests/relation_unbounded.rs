@@ -201,22 +201,34 @@ fn screen_budget_is_200ms() {
     assert!(s.info[3] >= quick.samples as f64, "{} < {}", s.info[3], quick.samples);
 }
 
-/// 時間: 画面からの判定は 50 ms を超えて 200 ms まで使う（重い条件の関係。`--features timing`）
+/// 時間: 画面からの判定は 50 ms を超えて 200 ms まで使い、200 ms で止まる（重い条件の関係。`--features timing`）。
+/// BF20: 前は項 2000 の和で、標本の判定が 50 ms でも行の表（97 × 97）が終わらず点 0 のまま、式の形の確かめ（区切らない）に 400 ms かかって
+/// 画面の判定が 614 ms だった。式の形の確かめを時間の半分までに区切り（`exact::with_deadline`）、推移律の中間の点ごとに時間を見る
 #[test]
 #[cfg_attr(not(feature = "timing"), ignore = "時間だけを測る（--features timing）")]
 fn screen_judge_uses_200ms() {
-    // 条件の計算が重い関係（項の多い和）: 50 ms では途中まで
-    let defs = "x∼y⇔@sum(k,1,2000) ((sin(k x)-sin(k y))^(2))<=1";
-    let params = Params::new();
-    let _d = install(Defs::parse(defs, &params));
-    let r = graph_core::relation::of("∼").unwrap();
     let view = [-5.0, 5.0, -5.0, 5.0];
-    let quick = judge::judge(&r, &params, view);
+    let params = Params::new();
+    let run = |terms: usize| {
+        let defs = format!("x∼y⇔@sum(k,1,{terms}) ((sin(k x)-sin(k y))^(2))<=1");
+        let _d = install(Defs::parse(&defs, &params));
+        let r = graph_core::relation::of("∼").unwrap();
+        let t0 = timing::now_ms();
+        let quick = judge::judge(&r, &params, view);
+        let quick_ms = timing::now_ms() - t0;
+        let s = show(Some("∼"), Some(Spec { mode: 2, witness: -1, view }), &defs, &params, true);
+        let ms = s.info[91];
+        eprintln!("項 {terms}: 50 ms: {} / {} 点・{quick_ms:.0} ms、画面: {} 点・{ms:.0} ms", quick.samples, quick.planned, s.info[3]);
+        (quick, quick_ms, s.info[3], ms)
+    };
+    // 項 200（手元で 50 ms は 0 / 105 点、画面は 46 点・202 ms）: 50 ms では途中まで、画面はそれより多くの点を 200 ms ほどで
+    let (quick, quick_ms, samples, ms) = run(200);
     assert!(quick.partial(), "50 ms で終わった（重さが足りない）");
-    let s = show(Some("∼"), Some(Spec { mode: 2, witness: -1, view }), defs, &params, true);
-    let ms = s.info[91];
-    eprintln!("50 ms: {} / {} 点、画面: {} 点・{ms:.0} ms", quick.samples, quick.planned, s.info[3]);
-    assert!(s.info[3] > quick.samples as f64 && ms > 60.0 && ms < 400.0, "{ms} ms");
+    assert!(samples > quick.samples as f64 && ms > 150.0 && ms < 400.0, "{samples} 点・{ms} ms");
+    assert!(quick_ms < 100.0, "{quick_ms} ms");
+    // 項 2000（前は 614 ms）: 1 回の標本も式の形も重いが、上限で止まる
+    let (_, quick_ms, _, ms) = run(2000);
+    assert!(ms < 400.0 && quick_ms < 100.0, "{ms} ms・{quick_ms} ms");
 }
 
 // ---------------------------------------------------------------------------
