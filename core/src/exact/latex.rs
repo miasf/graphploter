@@ -854,8 +854,8 @@ fn call_latex(f: Func, args: &[Term], power: Option<&Term>, style: &Style) -> St
             Term::Mul(v) => v.len() == 2 && matches!(&v[0], Term::Num(q) if num::sign(q) > 0 && *q.denominator() == Nat::ONE) && matches!(&v[1], Term::Sym(_)),
             _ => false,
         };
-        // \delta t は文字 δ と t の積と読めるので、デルタ関数はいつも括弧
-        if short && !name.starts_with("\\operatorname") && f != Func::Dirac {
+        // \delta t は文字 δ と t の積と読めるので、デルタ関数はいつも括弧。\Gamma n も文字 Γ と n の積と読めるので、ガンマ関数もいつも括弧（決めたこと 5）
+        if short && !name.starts_with("\\operatorname") && !matches!(f, Func::Dirac | Func::Gamma) {
             return format!("{name} {}", to_latex(a, style));
         }
     }
