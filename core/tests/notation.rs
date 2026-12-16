@@ -2071,3 +2071,25 @@ fn logic_inside_integral_regions() {
     // 積分の外の論理式は、今までどおり論理式として描く
     assert!(run("x^(2)+y^(2)+z^(2)<=4∧¬(z>1)", "", &[]).is_ok());
 }
+
+/// 不定積分の 1 次式の傾き・底がパラメータで 0・1 になっても、描ける（∫cos(ax)dx・∫e^{ax}dx は a = 0 で x、∫a^x dx は a = 1 で x。定数の差は問わない）
+#[test]
+#[ignore = "#301: 不定積分の 1 次式の傾きがパラメータで 0 になると NaN で消える"]
+fn indefinite_with_degenerate_parameter() {
+    for (src, a) in [("y=@int(x)(cos(a x))", 0.0), ("y=@int(x)(e^(a x))", 0.0), ("y=@int(x)(a^x)", 1.0)] {
+        let (pos, _) = mesh(src, "", &[("a", a)]);
+        let pts: Vec<&[f32]> = pos.chunks_exact(3).collect();
+        assert!(!pts.is_empty() && pts.iter().all(|q| q[1].is_finite()), "{src}（a = {a}）: 描ける点が無い");
+        let c = pts[0][1] - pts[0][0];
+        assert!(pts.iter().all(|q| (q[1] - q[0] - c).abs() < 1e-3), "{src}（a = {a}）: y = x + C でない");
+    }
+}
+
+/// 原点のまわりの小さい円・球面（半径 0.04・0.01）も、点を探して積分する
+#[test]
+#[ignore = "#307: 原点のまわりの半径 0.042 より小さい等式の曲線が「見つかりません」になる"]
+fn small_implicit_circles() {
+    close("@intset((x,y),x^2+y^2=0.0016; {d_s})(1)", 2.0 * std::f64::consts::PI * 0.04, 1e-9);
+    close("@intset((x,y),x^2+y^2=0.0001; {d_s})(1)", 2.0 * std::f64::consts::PI * 0.01, 1e-9);
+    close("@intset((x,y,z),x^2+y^2+z^2=0.0016; {d_S})(1)", 4.0 * std::f64::consts::PI * 0.0016, 1e-7);
+}

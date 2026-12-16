@@ -163,3 +163,23 @@ fn principal_values() {
     // ふつうの積分では、主値を出さない
     refused("@int(t,-1,2)(((1)/(t)))", DIVERGES);
 }
+
+/// 区間の中の偶数位の極（1 − cos x の 0・(x² − 2)²・(x − 3)²）で発散する積分は「発散」と出す。
+/// 「実数の値になりません」や有限の値（累次積分で 78.05、(x² − 2)² で 3.0 × 10^{15}）にしない
+#[test]
+#[ignore = "#299: 区間の中の偶数位の極で発散する積分が「実数の値になりません」や有限の値になる"]
+fn even_order_interior_poles_diverge() {
+    refused("@int(x,-1,2)(1/(1-cos x))", DIVERGES);
+    refused("@int(x,0,2)(1/(x^4-4x^2+4))", DIVERGES);
+    refused("@int(x,0,2)(1/(x^2-2)^2)", DIVERGES);
+    refused("@int(x,2,4)(1/(x^2-6x+9))", DIVERGES);
+    refused("@int(y,0,1)(@int(x,-1,2)(1/(1-cos x)))", DIVERGES);
+}
+
+/// 端の大きさに比べてとても短い区間（10^6 から 10^{−4}）でも、端の発散を見る
+#[test]
+#[ignore = "#302: 端の大きさに比べてとても短い区間で、端の発散を見ずに有限の値を返す"]
+fn tiny_interval_far_from_origin_diverges() {
+    refused("@int(x,10^6,10^6+10^(-4))(1/(x-10^6))", DIVERGES);
+    refused("@int(x,10^6,10^6+10^(-4))(1/(x-10^6)^2)", DIVERGES);
+}

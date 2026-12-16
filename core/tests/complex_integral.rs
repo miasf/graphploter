@@ -734,3 +734,36 @@ fn continued_is_fast() {
         assert!(row_ms < limit_ms, "{src}: {row_ms} ms");
     }
 }
+
+/// ローラン展開の割り算で、分母の係数が大きく育っても（e^{50z}）先頭の係数を丸めの 0 とみなさない
+#[test]
+#[ignore = "#304: ローラン展開の割り算が相対の閾値で先頭の係数を捨て、1/(z e^{50z}) の留数が誤りになる"]
+fn residue_with_fast_growing_denominator() {
+    let r = res("1/(z e^(50z))", C::new(0.0, 0.0));
+    assert!(close(r.value, C::new(1.0, 0.0), 1e-10), "{r:?}");
+}
+
+/// 1 区間に何周もする経路（e^{nit}、n = 500・512・1000）でも回転数を n と数える
+#[test]
+#[ignore = "#308: 回転数が、1 区間に何周もする経路で誤った整数や「閉じていない」になる"]
+fn winding_many_turns() {
+    near("@ind(e^(500it),0<=t<=2pi; 0)", "", C::new(500.0, 0.0));
+    near("@ind(e^(512it),0<=t<=2pi; 0)", "", C::new(512.0, 0.0));
+    near("@ind(e^(1000it),0<=t<=2pi; 0)", "", C::new(1000.0, 0.0));
+    near("@ind(e^(it),0<=t<=2000pi; 0)", "", C::new(1000.0, 0.0));
+}
+
+/// 留数の小さい極（1 + 10^{−3}/(z − 0.5) の 0.5）も 1 位の極と判定し、留数定理の表に出す
+#[test]
+#[ignore = "#309: 留数の小さい極が定数の項に隠れ、極と判定されず留数定理の表が出ない"]
+fn small_residue_pole_in_theorem() {
+    for k in [2, 3, 6] {
+        let src = format!("@intset((z),abs(z)=1; {{d_z}})(1+10^(-{k})/(z-0.5))");
+        let (_, r, notes) = report(&src, "");
+        let r = r.expect("図の記録");
+        assert!(r.theorem.is_some(), "{src}: 表が無い {notes:?}");
+        let rows = theorem_rows(&r);
+        let want = 10f64.powi(-k);
+        assert!(rows.len() == 1 && (rows[0].0 - 0.5).norm() < 1e-9 && (rows[0].1 - want).norm() < 1e-9 * want.max(1e-3), "{src}: {rows:?}");
+    }
+}

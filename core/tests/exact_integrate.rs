@@ -192,3 +192,57 @@ fn definite() {
     assert!(matches!(run("@int(x,-1,1) 1/x").0, Outcome::NotExist(_)));
     assert!(matches!(run("@int(x,1,∞) 1/x").0, Outcome::NotExist(_)));
 }
+
+/// 厳密値の定積分の値（照らし合わせに通ったものだけ）
+fn definite_value(src: &str) -> f64 {
+    let params = Params::new();
+    let _d = expand::install(expand::Defs::parse("", &params));
+    let r = evaluate(src, &params);
+    assert!(matches!(r.outcome, Outcome::Found(_)), "{src}: {:?}", r.outcome);
+    r.approx.expect("値").0
+}
+
+/// 厳密値の道の結果（値でなく、存在しない・見つからないを見るとき）
+fn definite_outcome(src: &str) -> Outcome {
+    let params = Params::new();
+    let _d = expand::install(expand::Defs::parse("", &params));
+    evaluate(src, &params).outcome
+}
+
+/// tan(x/2)・tan x の置換で作った原始関数は x = π・π/2 で跳ぶ。区間がそこをまたぐときは、端の値の差をそのまま使わない
+#[test]
+#[ignore = "#297: tan(x/2)・tan x の置換の原始関数の跳びを見ずに端の値の差を使う"]
+fn definite_across_tangent_substitution_jump() {
+    for (src, want) in [("@int(x,0,4)(1/(2+cos x))", 2.587_755_103_259_047), ("@int(x,0,2)(1/(1+sin(x)^2))", 1.332_028_665_119_159)] {
+        let v = definite_value(src);
+        assert!((v - want).abs() < 1e-12, "{src}: {v}（正しくは {want}）");
+    }
+}
+
+/// 区間の中の符号の変わらない 0（偶数位の 0）で発散する積分は「存在しない（発散）」。有限の値を作らない
+#[test]
+#[ignore = "#298: 符号の変わらない 0 を見落とし、発散する積分に有限の値を作る"]
+fn definite_even_order_interior_zero_diverges() {
+    for src in ["@int(x,-1,2)(1/(1-cos x))", "@int(x,0,2)(1/(x^4-4x^2+4))", "@int(y,0,1)(@int(x,-1,2)(1/(1-cos x)))"] {
+        let o = definite_outcome(src);
+        assert!(matches!(o, Outcome::NotExist(_)), "{src}: {o:?}");
+    }
+}
+
+/// 有理数の偶数重根は、区間が 4 より長くても「有理数でない特異点」で諦めない
+#[test]
+#[ignore = "#300: 有理数の偶数重根でも区間が 4 より長いと「有理数でない特異点」で諦める"]
+fn definite_rational_double_root_long_interval() {
+    let v = definite_value("@int(x,-5,5)(ln(x^2))");
+    assert!((v - (20.0 * 5f64.ln() - 20.0)).abs() < 1e-12, "{v}");
+    let o = definite_outcome("@int(x,0,10)(1/(x^2-6x+9))");
+    assert!(matches!(o, Outcome::NotExist(_)), "{o:?}");
+}
+
+/// f64 では同じになる違う端（1 と 1 + 10^{−20}）を同じとみなして 0 にしない
+#[test]
+#[ignore = "#303: 端を f64 で比べ、1 と 1+10^{-20} を同じとみなして 0 にする"]
+fn definite_ends_closer_than_f64() {
+    let v = definite_value("@int(x,1,1+10^(-20))(1)");
+    assert!((v - 1e-20).abs() < 1e-32, "{v}");
+}

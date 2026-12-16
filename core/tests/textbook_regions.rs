@@ -138,3 +138,25 @@ fn closed_extrema() {
     // 特殊関数（区間演算なし）: J0(t) + 0.01t ≈ 1 − t²/4 + 0.01t の最大 ≈ 1.0001（t ≈ 0.02）
     close("@max(t, 0, 10)(besselJ(0, t) + 0.01 t)", 1.0001000025, 1e-9);
 }
+
+/// 3 重積分の中身が、試す 3 点でたまたま同じ値（max(r², 25)・⌊r²/30⌋ は r² < 25 の点で一定）でも定数とみなさない
+#[test]
+#[ignore = "#305: 3 重積分の中身がばらばらな 3 点で同じ値だと定数とみなす"]
+fn piecewise_constant_integrand_in_ball() {
+    for (src, want) in [
+        ("@intset((x,y,z), x^2+y^2+z^2<=100)(max(x^2+y^2+z^2,25))", 245000.0 * PI / 3.0),
+        ("@intset((x,y,z), x^2+y^2+z^2<=100)(floor((x^2+y^2+z^2)/30))", 4.0 * PI / 3.0 * (3000.0 - 30f64.powf(1.5) - 60f64.powf(1.5) - 90f64.powf(1.5))),
+    ] {
+        let v = eval_constant(src).unwrap_or_else(|e| panic!("{src}: {e}"));
+        assert!((v - want).abs() <= 1e-6 * want, "{src}: {v}（正しくは {want}）");
+    }
+}
+
+/// 1 本の線の上で領域が 7 つ以上に分かれても、7 つ目から捨てない（0 ≤ x ≤ 40 の sin x ≥ 0 は 7 つ）
+#[test]
+#[ignore = "#306: 1 本の線の上で領域が 7 つ以上に分かれると 7 つ目から捨てる"]
+fn many_runs_on_a_line() {
+    let src = "@intset((x,y), 0<=x<=40, 0<=y<=1, sin(x)>=0)(1)";
+    let v = eval_constant(src).unwrap_or_else(|e| panic!("{src}: {e}"));
+    assert!((v - (40.0 - 6.0 * PI)).abs() <= 1e-6, "{v}（正しくは 40 − 6π）");
+}

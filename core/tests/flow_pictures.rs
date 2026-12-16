@@ -2058,3 +2058,27 @@ fn basin_wide_view_is_fast() {
     assert!(v_plan < v_plan_near + 0.05, "{v_plan:.3} {v_plan_near:.3}");
     assert!(v < 2.0 && p < 2.0, "{v:.3} {p:.3}");
 }
+
+/// 止める箱・弧長の上限の無い解き方（解法そのものの精度と止まり方を見る）
+fn unbounded(arc_dims: usize) -> Options {
+    Options { limit: f64::INFINITY, chord: 0.0, max_arc: f64::INFINITY, arc_dims, max_steps: ode::MAX_STEPS }
+}
+
+/// 成分の大きさが極端に違う連立（x = 10^6 で一定、y′ = −y）でも、小さい成分 y を精度よく解く
+#[test]
+#[ignore = "#315: 常微分方程式の 1 歩の誤差の許しが全成分の最大値で決まり、小さい成分がずれる"]
+fn small_component_keeps_accuracy() {
+    let s = ode::solve(&mut |_t, y, d| { d[0] = 0.0; d[1] = -y[1]; }, 0.0, &[1e6, 1.0], 10.0, unbounded(2));
+    for (t, y) in &s.points {
+        assert!((y[1] - (-t).exp()).abs() <= 1e-5, "t = {t}: y = {}（正しくは {}）", y[1], (-t).exp());
+    }
+}
+
+/// 独立変数が大きい（t ≈ 10^6）ところの特異点でも、時刻が進まないまま歩を重ねない（t = 0.5 のときと同じく、特異点の手前で止まる）
+#[test]
+#[ignore = "#316: 独立変数が大きいと刻みが ulp より小さくなり、時刻が進まないまま歩数の上限まで回る"]
+fn time_keeps_moving_far_from_origin() {
+    let s = ode::solve(&mut |t, _y, d| d[0] = 1.0 / (t - 1_000_000.5), 999_990.0, &[0.0], 1_000_010.0, unbounded(1));
+    let stalled = s.points.windows(2).filter(|w| w[1].0 <= w[0].0).count();
+    assert!(!s.truncated && stalled == 0, "打ち切り {}、時刻が進まない歩 {stalled}（点 {}）", s.truncated, s.points.len());
+}
