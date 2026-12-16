@@ -46,7 +46,9 @@ const REPS: usize = 16;
 const REPS_SHORT: usize = 8;
 /// 代表に足す、区間の中の整数の数の上限（区間 1 つあたり）
 const REP_INTEGERS: usize = 8;
-/// 範囲の外を等比の間隔で探すときの比と、届く所（範囲の長さの倍数）
+/// 範囲の外を探すとき: 端のすぐ外から範囲の長さ 1 つ分までは範囲の長さの 1/64 の等間隔（#288。x ≤ y ≤ x + 1 の端の近くの帯を飛ばさない）、
+/// その先は等比の間隔で探すときの比と、届く所（範囲の長さの倍数）
+const WIDE_NEAR: usize = 64;
 const WIDE_RATIO: f64 = 1.5;
 const WIDE_REACH: f64 = 1e6;
 /// 不等式の余白 ε = 10⁻⁹ (1 + |左| + |右|)
@@ -859,6 +861,11 @@ fn fibre_at(ind: &Indicator, axis: usize, base: f64, base_r: f64, range: (f64, f
     let mut s = grid_values(range, &ind.ends, FIBRE_POINTS);
     if wide {
         let len = range.1 - range.0;
+        for j in 1..WIDE_NEAR {
+            let off = len * j as f64 / WIDE_NEAR as f64;
+            s.push(range.1 + off);
+            s.push(range.0 - off);
+        }
         let mut off = len;
         while off <= WIDE_REACH * len {
             s.push(range.1 + off);

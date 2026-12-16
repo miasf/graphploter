@@ -7,7 +7,6 @@ use graph_core::relation::{self, judge::{self, Grade, EACH_HAS}};
 /// #288: 範囲の外の探し（`wide`）は範囲の上端から範囲の長さ 1 つ分離れた点から始まるので、範囲のすぐ外を飛ばす。
 /// x ≤ y ≤ x + 1 は各 x に y があるのに、範囲の端の近くの x で「y が見つからない」と言う
 #[test]
-#[ignore = "#288: x≤y≤x+1 で各 x に y が見つからないと言う"]
 fn band_relation_has_partners_near_the_edge() {
     let defs = "R= ⦃(x,y)∣((x,y)∈ℝ×ℝ)∧(x<=y)∧(y<=x+1)⦄";
     let params = Params::new();

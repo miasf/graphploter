@@ -63,7 +63,8 @@ pub fn arity(s: &SetE, sets: SetLookup) -> Result<usize, String> {
         },
         SetE::Named(n) => arity(&sets(n).ok_or_else(|| undefined_set(n))?, sets)?,
         SetE::Interval { .. } | SetE::Numbers(_) => 1,
-        SetE::Finite(items) => match items.first() {
+        // 名前の点（⦃P⦄ の P = (1, 2)）は組に開いて数える（#289）
+        SetE::Finite(items) => match items.first().map(named_point) {
             Some(Expr::Tuple(c)) => c.len(),
             _ => 1,
         },
@@ -274,7 +275,7 @@ pub fn member(p: &Expr, s: &SetE, sets: SetLookup) -> Result<Formula, String> {
             let ps = comps(p);
             let mut ors = Vec::new();
             for it in items {
-                let qs = comps(it);
+                let qs = comps(&named_point(it));
                 if qs.len() != ps.len() {
                     return Err(format!("点の成分の数（{}）が、集合の要素の成分の数（{}）と違います", ps.len(), qs.len()));
                 }
@@ -469,6 +470,14 @@ fn components(e: &Expr) -> Vec<Expr> {
     match e {
         Expr::Tuple(items) => items.clone(),
         _ => vec![e.clone()],
+    }
+}
+
+/// 名前の点（定義 P = (1, 2)）なら組に開いたもの、でなければそのもの（#289。波括弧の並びの要素）
+fn named_point(e: &Expr) -> Expr {
+    match e {
+        Expr::Var(n) => crate::expand::defined_point(n).unwrap_or_else(|| e.clone()),
+        _ => e.clone(),
     }
 }
 
@@ -1595,6 +1604,25 @@ impl Eliminator<'_> {
             let body = substitute(body, &|v: &str| (v == var).then(|| at.clone()));
             return self.formula(&body, depth);
         }
+        // ∃ の変数が有限集合を動く（「かつ」の項に a ∈ {…}・a = c₁ ∨ a = c₂ ∨ …・(…, a, …) ∈ 有限集合）: 要素ごとに代入した「または」（正確。#291）
+        if exists {
+            let ps = self.params();
+            if let Some((values, drop)) = finite_domain(var, body, &ps) {
+                let terms = conjuncts(body);
+                let rest = and_of(terms.iter().enumerate().filter(|(k, _)| Some(*k) != drop).map(|(_, f)| (*f).clone()).collect());
+                // 代入した後の、数だけの点の所属（1 ∈ A など）は真・偽にする（選言標準形を小さく）
+                let alts: Vec<Formula> = values
+                    .into_iter()
+                    .filter(|v| lo <= *v && *v <= hi)
+                    .map(|v| fold_known(&substitute(&rest, &|n: &str| (n == var).then_some(Expr::Num(v))), &ps, self.sets, 0))
+                    .filter(|f| *f != Formula::False)
+                    .collect();
+                if alts.is_empty() {
+                    return Ok(Formula::False);
+                }
+                return self.formula(&or_of(alts), depth);
+            }
+        }
         self.bound.push(var.to_string());
         let out = self.formula(body, depth).and_then(|b| self.eliminate_one(exists, var, (lo, hi), &b));
         self.bound.pop();
@@ -1653,6 +1681,15 @@ impl Eliminator<'_> {
                 .filter_map(|(k, l)| solve_for(l, var, ps).map(|roots| (k, roots)))
                 .min_by_key(|(_, roots)| roots.len());
             let Some((k, roots)) = best else {
+                // 等式 1 本で、片側が a だけの連続な式 h(a)（もう片側は a を含まない）: 中間値の定理で min h ≤ 他方 ≤ max h（#286。y ∈ sin[A]）
+                if let [l] = with.as_slice() {
+                    if finite {
+                        if let Some(f) = self.continuous_image(var, l, (lo, hi), ps, sym) {
+                            out.push(f);
+                            return Ok(and_of(out));
+                        }
+                    }
+                }
                 return Err(format!(
                     "{sym}{var} の中の等式が {var} について解けません（{var} を含む条件が等式 1 本だけなら、行の先頭で範囲で重ねて描けます）"
                 ));
@@ -1701,6 +1738,38 @@ impl Eliminator<'_> {
         let m = self.extremum(&g, var, (lo, hi), ps, sym, false);
         out.push(le0(m, strict));
         Ok(and_of(out))
+    }
+
+    /// 等式 h(a) = g（h は a だけの式、g は a を含まない）の ∃a ∈ [lo, hi] を、h が [lo, hi] で連続なら
+    /// 中間値の定理で $\min h \le g \le \max h$ にする（#286）。連続は飾り付きの区間演算で確かめる（確かめられなければ None）。
+    /// 最小・最大は等分点の値を、区間演算の分枝限定で囲い込んだもの（囲い込めなければ等分点の値で、注記に近似と書く）
+    fn continuous_image(&mut self, var: &str, l: &Lit, (lo, hi): (f64, f64), ps: &crate::eval::Params, sym: &str) -> Option<Formula> {
+        let (h, g) = match (l.l.uses_var(var), l.r.uses_var(var)) {
+            (true, false) => (&l.l, &l.r),
+            (false, true) => (&l.r, &l.l),
+            _ => return None,
+        };
+        let prog = crate::eval::Program::compile_with(h, &[var], ps).ok()?;
+        if !prog.supports_interval() {
+            return None;
+        }
+        let n = self.n.max(2);
+        let at = |k: usize| if k == n { hi } else { lo + (hi - lo) * k as f64 / n as f64 };
+        // 連続: 等分した小区間のどれでも、定義されていて連続（Dac 以上）
+        let continuous = (0..n).all(|k| prog.eval_interval_dec(&[crate::interval::Interval::new(at(k), at(k + 1))]).dec >= crate::interval::Dec::Dac);
+        if !continuous {
+            return None;
+        }
+        let (min, min_sure) = enclose_extreme(&prog, (lo, hi), n, false)?;
+        let (max, max_sure) = enclose_extreme(&prog, (lo, hi), n, true)?;
+        let (a, b) = (crate::critical::num_text(lo), crate::critical::num_text(hi));
+        self.note(if min_sure && max_sure {
+            format!("{sym}{var} は中間値の定理（{var} ∈ [{a}, {b}] での最小・最大は、区間演算で囲い込んだ値）")
+        } else {
+            format!("{sym}{var} は中間値の定理（{var} ∈ [{a}, {b}] での最小・最大は、{n} 等分した点での近似）")
+        });
+        let le = |x: Expr, y: Expr| lit_formula(Lit { l: x, op: Op::Le, r: y });
+        Some(Formula::And(vec![le(Expr::Num(min), g.clone()), le(g.clone(), Expr::Num(max))]))
     }
 
     /// ∀a（かたまりの並び）
@@ -1770,6 +1839,223 @@ impl Eliminator<'_> {
         }
         m.expr
     }
+}
+
+/// 1 変数の式の [lo, hi] での最小（`max` なら最大）: n 等分した点の値から始め、区間演算で値がそれより良くなりうる小区間だけを
+/// 2 つに分けて中点の値を足す（分枝限定）。どの小区間も、区間演算の下限（最大なら上限）が見つけた値から 10⁻⁹ (1 + |値|) の中に
+/// 入れば囲い込めた（true）。区間演算が使えない・回数を使い切ったら false（等分点の値）。値の無い点があれば None
+fn enclose_extreme(prog: &crate::eval::Program, (lo, hi): (f64, f64), n: usize, max: bool) -> Option<(f64, bool)> {
+    use crate::interval::{Interval, Range};
+    const BUDGET: usize = 20_000;
+    let sign = if max { -1.0 } else { 1.0 };
+    let value = |x: f64| {
+        let mut out = [0.0];
+        prog.eval_batch_real(&[&[x]], &mut out);
+        sign * out[0]
+    };
+    let at = |k: usize| if k == n { hi } else { lo + (hi - lo) * k as f64 / n as f64 };
+    let mut best = f64::INFINITY;
+    for k in 0..=n {
+        let v = value(at(k));
+        if !v.is_finite() {
+            return None;
+        }
+        best = best.min(v);
+    }
+    let mut boxes: Vec<(f64, f64)> = (0..n).map(|k| (at(k), at(k + 1))).collect();
+    let mut sure = true;
+    let mut used = 0;
+    while let Some((a, b)) = boxes.pop() {
+        let lower = match prog.eval_interval(&[Interval::new(a, b)]) {
+            Range::Known(i) => if max { -i.hi } else { i.lo },
+            Range::Unknown => {
+                sure = false;
+                continue;
+            }
+        };
+        if lower >= best - 1e-9 * (1.0 + best.abs()) {
+            continue;
+        }
+        let mid = 0.5 * (a + b);
+        used += 1;
+        if used > BUDGET || !(a < mid && mid < b) {
+            sure = false;
+            continue;
+        }
+        let v = value(mid);
+        if v.is_finite() {
+            best = best.min(v);
+        }
+        boxes.push((a, mid));
+        boxes.push((mid, b));
+    }
+    Some((sign * best, sure))
+}
+
+/// 数だけの点の所属 `(1, 2) ∈ A`（A は要素を並べられる集合）を真・偽にし、直積への所属 `(1, y) ∈ A × B` は成分ごとに分けてから同じにする。
+/// 真・偽は「かつ」「または」「でない」の中で畳む（#291。有限集合の上の ∃ を要素ごとに代入した後）
+fn fold_known(f: &Formula, params: &crate::eval::Params, sets: SetLookup, depth: usize) -> Formula {
+    if depth > MAX_SET_DEPTH {
+        return f.clone();
+    }
+    let fold = |g: &Formula| fold_known(g, params, sets, depth + 1);
+    match f {
+        Formula::And(v) => {
+            let mut parts: Vec<Formula> = v.iter().map(fold).filter(|g| *g != Formula::True).collect();
+            // 「かつ」の中の 名前 = 数（y = 0）は、ほかの項に入れてから畳む（y ∈ B ∧ y = 0 は y = 0、y = 0 ∧ y = 1 は偽）
+            let fixed: Vec<(String, f64)> = parts
+                .iter()
+                .filter_map(|g| match g {
+                    Formula::Chain(c) if c.rels == [Rel::Eq] => match (&c.exprs[0], &c.exprs[1]) {
+                        (Expr::Var(n), e) | (e, Expr::Var(n)) if !params.contains_key(n) => known_number(e, params).map(|v| (n.clone(), v)),
+                        _ => None,
+                    },
+                    _ => None,
+                })
+                .collect();
+            if let Some((name, value)) = fixed.first() {
+                let defining = |g: &Formula| matches!(g, Formula::Chain(c) if c.rels == [Rel::Eq] && c.exprs.iter().any(|e| matches!(e, Expr::Var(n) if n == name)) && c.exprs.iter().any(|e| known_number(e, params) == Some(*value)));
+                let at = |g: &Formula| substitute(g, &|n: &str| (n == name).then_some(Expr::Num(*value)));
+                let mut kept = false;
+                parts = parts
+                    .iter()
+                    .map(|g| {
+                        if !kept && defining(g) {
+                            kept = true;
+                            g.clone()
+                        } else {
+                            fold(&at(g))
+                        }
+                    })
+                    .filter(|g| *g != Formula::True)
+                    .collect();
+            }
+            if parts.contains(&Formula::False) {
+                Formula::False
+            } else if parts.is_empty() {
+                Formula::True
+            } else {
+                and_of(parts)
+            }
+        }
+        Formula::Or(v) => {
+            let parts: Vec<Formula> = v.iter().map(fold).filter(|g| *g != Formula::False).collect();
+            if parts.contains(&Formula::True) {
+                Formula::True
+            } else if parts.is_empty() {
+                Formula::False
+            } else {
+                or_of(parts)
+            }
+        }
+        // 数だけの比べ（代入した後の 0 = 1 など）
+        Formula::Chain(c) => {
+            let Some(vals) = c.exprs.iter().map(|e| known_number(e, params)).collect::<Option<Vec<f64>>>() else { return f.clone() };
+            let holds = c.rels.iter().zip(vals.windows(2)).all(|(r, w)| match r {
+                Rel::Eq => (w[0] - w[1]).abs() <= 1e-12 * (1.0 + w[0].abs().max(w[1].abs())),
+                Rel::Lt => w[0] < w[1],
+                Rel::Le => w[0] <= w[1],
+                Rel::Gt => w[0] > w[1],
+                Rel::Ge => w[0] >= w[1],
+            });
+            if holds { Formula::True } else { Formula::False }
+        }
+        Formula::Not(a) => match fold(a) {
+            Formula::True => Formula::False,
+            Formula::False => Formula::True,
+            g => Formula::Not(Box::new(g)),
+        },
+        Formula::In(p, set) => {
+            let items = components(p);
+            let point: Option<Vec<f64>> = items.iter().map(|e| known_number(e, params)).collect();
+            if let Some(point) = point {
+                if let Some(list) = crate::relation::finite::enumerate(set, params) {
+                    if list.iter().all(|q| q.len() == point.len()) {
+                        let same = |q: &Vec<f64>| q.iter().zip(&point).all(|(a, b)| (a - b).abs() <= 1e-12 * (1.0 + a.abs().max(b.abs())));
+                        return if list.iter().any(same) { Formula::True } else { Formula::False };
+                    }
+                }
+                return f.clone();
+            }
+            let resolved = match set {
+                SetE::Named(n) => sets(n),
+                s => Some(s.clone()),
+            };
+            if let Some(SetE::Product(parts)) = resolved {
+                if items.len() > 1 && parts.len() == items.len() && parts.iter().all(|q| arity(q, sets).is_ok_and(|k| k == 1)) {
+                    return fold(&Formula::And(items.iter().zip(parts).map(|(e, q)| Formula::In(e.clone(), q)).collect()));
+                }
+            }
+            f.clone()
+        }
+        _ => f.clone(),
+    }
+}
+
+/// 数とパラメータだけの式の値（有限でなければ None）。展開の注記は行の説明に残さない
+fn known_number(e: &Expr, params: &crate::eval::Params) -> Option<f64> {
+    let mut vars = Vec::new();
+    e.collect_vars(&mut vars);
+    if vars.iter().any(|v| !params.contains_key(v)) {
+        return None;
+    }
+    let saved = crate::expand::begin_watch();
+    let v = crate::expand::expand(e, params).ok().and_then(|x| crate::expand::numbers(&[x], params)).and_then(|v| v.first().copied());
+    crate::expand::end_watch(saved);
+    v.filter(|x| x.is_finite())
+}
+
+/// 「かつ」の項（入れ子の「かつ」も開く）
+fn conjuncts(f: &Formula) -> Vec<&Formula> {
+    match f {
+        Formula::And(v) => v.iter().flat_map(conjuncts).collect(),
+        f => vec![f],
+    }
+}
+
+/// ∃ で要素ごとに代入する有限集合の要素の数の上限（#291）
+const MAX_FINITE_EXISTS: usize = 128;
+
+/// ∃ の変数 `var` が有限集合を動くと分かる「かつ」の項（#291）: 動く値の並び（少ない項）と、代入した後に消してよい項の番号。
+/// - `var ∈ S`（S は要素を並べられる集合）・`var = c₁ ∨ var = c₂ ∨ …`（c は数）: 項は消してよい
+/// - `(…, var, …) ∈ S`（S は要素を並べられる点の集合。台が有限の関係）: その成分の値。項はほかの成分も縛るので残す
+fn finite_domain(var: &str, body: &Formula, params: &crate::eval::Params) -> Option<(Vec<f64>, Option<usize>)> {
+    let is_var = |e: &Expr| matches!(e, Expr::Var(n) if n == var);
+    let number = |e: &Expr| known_number(e, params);
+    let mut found: Option<(Vec<f64>, Option<usize>)> = None;
+    for (k, term) in conjuncts(body).into_iter().enumerate() {
+        let candidate: Option<(Vec<f64>, bool)> = match term {
+            Formula::In(p, set) if is_var(p) => crate::relation::finite::enumerate(set, params)
+                .filter(|pts| pts.iter().all(|q| q.len() == 1))
+                .map(|pts| (pts.into_iter().map(|q| q[0]).collect(), true)),
+            Formula::In(Expr::Tuple(items), set) if items.iter().filter(|e| e.uses_var(var)).count() == 1 => {
+                let Some(i) = items.iter().position(is_var) else { continue };
+                crate::relation::finite::enumerate(set, params)
+                    .filter(|pts| pts.iter().all(|q| q.len() == items.len()))
+                    .map(|pts| (pts.into_iter().map(|q| q[i]).collect(), false))
+            }
+            Formula::Or(list) if !list.is_empty() => list
+                .iter()
+                .map(|g| match g {
+                    Formula::Chain(c) if c.rels == [Rel::Eq] && is_var(&c.exprs[0]) => number(&c.exprs[1]),
+                    Formula::Chain(c) if c.rels == [Rel::Eq] && is_var(&c.exprs[1]) => number(&c.exprs[0]),
+                    _ => None,
+                })
+                .collect::<Option<Vec<f64>>>()
+                .map(|v| (v, true)),
+            _ => None,
+        };
+        let Some((mut values, drop)) = candidate else { continue };
+        values.sort_by(f64::total_cmp);
+        values.dedup();
+        if values.len() > MAX_FINITE_EXISTS {
+            continue;
+        }
+        if found.as_ref().map_or(true, |(v, _)| values.len() < v.len()) {
+            found = Some((values, drop.then_some(k)));
+        }
+    }
+    found
 }
 
 /// ∃a（a について 1 次の不等式だけのかたまり）を、下からの限り L と上からの限り U の組ごとの L ≤ U にして消す
