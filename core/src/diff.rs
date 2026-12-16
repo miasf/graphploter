@@ -47,7 +47,35 @@ fn abs_base(e: &Expr) -> Option<Expr> {
         },
         _ => return None,
     };
-    (!has_i(u)).then(|| u.clone())
+    real_valued(u).then(|| u.clone())
+}
+
+/// 実数の変数・実数のパラメータで、値がいつも実数の式か（`abs` の微分を実数の速い形 sign(u)·u′ にしてよいかの判断に使う。#344）。
+/// 実数から複素数を返しうる関数（√x・ln x・x^{1/2}・arcsin など）を含めば false（√x は x < 0 で虚数で、|√x|′ = Re(ū u′)/|u|
+/// が sign(u)·u′ と符号まで違う）。分からないものは false（一般の形でも値は同じで、遅くなるだけ）
+fn real_valued(e: &Expr) -> bool {
+    use Func::*;
+    match e {
+        Expr::Num(_) | Expr::Var(_) => true,
+        Expr::Const(c) => !matches!(c, Constant::I),
+        Expr::Neg(a) => real_valued(a),
+        Expr::Bin(BinOp::Pow, a, b) => {
+            // 整数のべき・正の数の底
+            real_valued(a) && real_valued(b) && (as_num(b).is_some_and(|n| n.fract() == 0.0) || as_num(a).is_some_and(|c| c > 0.0) || matches!(**a, Expr::Const(Constant::E)))
+        }
+        Expr::Bin(_, a, b) => real_valued(a) && real_valued(b),
+        // 値をそのまま返すもの（場合分けは値だけでなく余裕・条件の数も実数）
+        Expr::Call(Guard | Piece, args) => args.iter().all(real_valued),
+        Expr::Call(f, args) => match f {
+            Re | Im | Abs | Arg => true,
+            Sin | Cos | Tan | Sec | Csc | Cot | Atan | Sinh | Cosh | Tanh | Asinh | Exp | Sinc | Floor | Ceil | Round | Sign | Heaviside
+            | Mod | Min | Max | Surd | Cbrt | Erf | Erfc | Erfi | Dawson | FresnelS | FresnelC | SinInt | SinhInt | Gamma | Digamma => {
+                args.iter().all(real_valued)
+            }
+            _ => false,
+        },
+        _ => false,
+    }
 }
 
 /// 積の微分の項 a · d。d が段差の印（s = 0 で NaN）を含み、a が変数を含むときは、a = 0 の所では段差が消えるので
@@ -79,6 +107,19 @@ fn times_jump(a: &Expr, d: Expr, var: &str) -> Expr {
         }
     }
     mul(a.clone(), d)
+}
+
+/// 印を付けるときに、u が区間ごとに定数（⌊x⌋/2・sign(⌊x⌋) のように、変数が段差の関数の中にだけある）か: 印なしの導関数が 0。
+/// そういう u では「u が整数・0 の所」が点でなく区間なので、そこを段差の印にすると区間ごと値が消える（#347）。
+/// 跳ぶのは u が跳ぶ所だけなので、印は u の導関数（u の段差の上で NaN）に任せる
+fn flat(u: &Expr, var: &str) -> bool {
+    if !MARK.get() {
+        return false;
+    }
+    MARK.set(false);
+    let d = diff(u, var);
+    MARK.set(true);
+    matches!(d, Ok(Expr::Num(v)) if v == 0.0)
 }
 
 /// 整数との差 u − round(u)（整数で 0、そこで符号が変わる）
@@ -244,9 +285,22 @@ fn derivative1(f: Func, u: &Expr) -> Option<Expr> {
         FresnelC => c1(Cos, &mul(num(std::f64::consts::FRAC_PI_2), sq(u))),
         Ei => div(c1(Exp, u), u.clone()),
         LogInt => div(num(1.0), c1(Ln, u)),
-        SinInt => div(c1(Sin, u), u.clone()),
+        // Si′(u) = sin u / u（0 で 1。#349）
+        SinInt => c1(Sinc, u),
         CosInt => div(c1(Cos, u), u.clone()),
-        SinhInt => div(c1(Sinh, u), u.clone()),
+        // Shi′(u) = sinh u / u。0 の近く（|u| < 10⁻⁸）は 1 + u²/6（0/0 にしない。#349）
+        SinhInt => call(
+            Piece,
+            vec![
+                num(1.0),
+                num(0.0),
+                sub(c1(Abs, u), num(1e-8)),
+                div(c1(Sinh, u), u.clone()),
+                num(0.0),
+                num(0.0),
+                add(num(1.0), div(sq(u), num(6.0))),
+            ],
+        ),
         CoshInt => div(c1(Cosh, u), u.clone()),
         AiryAi => c1(AiryAiPrime, u),
         AiryBi => c1(AiryBiPrime, u),
@@ -295,6 +349,8 @@ pub fn diff(e: &Expr, var: &str) -> Result<Expr, String> {
         return Ok(match e {
             Expr::Tuple(items) => Expr::Tuple(items.iter().map(|_| num(0.0)).collect()),
             Expr::List(items) => Expr::List(items.iter().map(|_| num(0.0)).collect()),
+            // 定数の行列は零行列（数の 0 にしない。#348）
+            Expr::Matrix { rows, cols, items } => Expr::Matrix { rows: *rows, cols: *cols, items: items.iter().map(|_| num(0.0)).collect() },
             _ => num(0.0),
         });
     }
@@ -368,12 +424,18 @@ pub fn diff(e: &Expr, var: &str) -> Result<Expr, String> {
                     let du = diff(u, var)?;
                     return Ok(if has_i(u) || has_i(&du) {
                         div(c1(Func::Re, &mul(c1(Func::Conj, u), du)), c1(Func::Abs, u))
-                    } else {
+                    } else if real_valued(u) {
                         kink(mul(c1(Func::Sign, u), du), u.clone())
+                    } else {
+                        // 実数から複素数を返しうる式（|√x| など。#344）: Re(ū u′)/|u| = Re(conj(sign u)·u′)（複素数の sign は u/|u|）。
+                        // u = 0 で sign(0) = 0 の片側の値になるのは実数の形と同じなので、折れ目の印も付ける
+                        kink(c1(Func::Re, &mul(c1(Func::Conj, &c1(Func::Sign, u)), du)), u.clone())
                     });
                 }
                 // arg(u)' = Im(u'/u)
                 (Func::Arg, [u]) => return Ok(c1(Func::Im, &div(diff(u, var)?, u.clone()))),
+                // 区間ごとに定数の中身（#347）: 跳ぶのは中身が跳ぶ所だけ（中身の導関数の印。値は 0）
+                (Func::Floor | Func::Ceil | Func::Round | Func::Sign | Func::Heaviside, [u]) if flat(u, var) => return diff(u, var),
                 // 段差の上では導関数が無い（round は半整数、sign は 0 で跳ぶ）
                 (Func::Floor | Func::Ceil, [u]) => return Ok(jump(num(0.0), off_integer(u))),
                 (Func::Round, [u]) => return Ok(jump(num(0.0), off_integer(&sub(u.clone(), num(0.5))))),
@@ -396,12 +458,17 @@ pub fn diff(e: &Expr, var: &str) -> Result<Expr, String> {
             match (f, args.as_slice()) {
                 // min・max は a = b の所で折れる。mod(a, b) は a/b が整数の所で跳ぶ
                 (Func::Min | Func::Max, [a, b]) => kink(total, sub(a.clone(), b.clone())),
+                (Func::Mod, [a, b]) if flat(&div(a.clone(), b.clone()), var) => total,
                 (Func::Mod, [a, b]) => jump(total, off_integer(&div(a.clone(), b.clone()))),
                 _ => total,
             }
         }
         Expr::Tuple(items) => Expr::Tuple(items.iter().map(|a| diff(a, var)).collect::<Result<_, _>>()?),
         Expr::List(items) => Expr::List(items.iter().map(|a| diff(a, var)).collect::<Result<_, _>>()?),
+        // 行列は成分ごと（#348）
+        Expr::Matrix { rows, cols, items } => {
+            Expr::Matrix { rows: *rows, cols: *cols, items: items.iter().map(|a| diff(a, var)).collect::<Result<_, _>>()? }
+        }
         // 式で解けない写像の値 y（g(…, y) = 0 の根。文書 13 の RL9）: 陰関数の微分 y' = −g_x / g_y（g の中の y はこの節）
         Expr::Binder { op, var: y, body, .. } if op == crate::relation::implicit::OP => {
             let put = |d: Expr| d.substitute(&|n: &str| (n == y).then(|| e.clone()));
