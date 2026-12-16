@@ -276,7 +276,7 @@ fn witness_on_arrows() {
     assert_eq!(d.tones[node(&d, 1, "2")], TONE_GRAY);
 }
 
-/// 像の要素は 16 個まで並べる。1 列が 128 個を超える矢印図は注記を出して既定の絵
+/// 像の要素は 16 個まで並べる。1 列が 128 個を超える矢印図も描く（BF18 で上限を外した。前は注記を出して既定の絵）
 #[test]
 fn long_lists_and_many_elements() {
     let list = |n: usize| (1..=n).map(|k| k.to_string()).collect::<Vec<_>>().join(",");
@@ -286,8 +286,8 @@ fn long_lists_and_many_elements() {
     assert!(kind.contains("= {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, …}（20 個）"), "{kind}");
     let defs = format!("A=⦃{}⦄\nR= ⦃(a,b)∣((a,b)∈A×A)∧(b=a)⦄", list(129));
     let o = drawn("R^(-1)", &defs, Some(ARROWS));
-    assert!(matches!(o.plot, Plot::Points { line: false, .. }));
-    assert!(o.notes.iter().any(|n| n.contains("矢印図は 1 列 128 個まで（今は 129 個）")), "{:?}", o.notes);
+    assert!(matches!(o.plot, Plot::Points { line: true, .. }));
+    assert!(o.notes.is_empty(), "{:?}", o.notes);
 }
 
 /// 実数の台の逆関係・合成・像は、今までの道のまま（矢印図にできない）

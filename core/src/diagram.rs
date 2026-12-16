@@ -1,11 +1,14 @@
 //! 有限集合の関係の図（`docs/plan-relations.md` の FN1・FN2。文書 13）: 要素を点、`a R b` を a から b への矢印にした有向グラフと、半順序のハッセ図。
 //!
-//! - 配置: 要素を、画面が渡す枠（⚙「見せ方」を選んだときの表示範囲）の中央の円の上に、上から時計回りに等間隔で並べる（24 個まで）
+//! - 配置: 要素を、画面が渡す枠（⚙「見せ方」を選んだときの表示範囲）の中央の円の上に、上から時計回りに等間隔で並べる
 //! - 矢印は直線。両向きの組は、それぞれ進む向きの右へ少し曲げた 2 本。自分への矢印は、円の外向きの小さな輪
 //! - 矢じりは式の線に入れる（反例の印の線は文字の色になるので、矢印と分ける）
 //! - 札（要素の名前）は、点の外向き（輪の先）に置く。文字の大きさは画面が決める（拡大しても同じ。`Viewer.ts`）
 //! - 推移閉包（FN2）: 有向グラフに、Warshall で求めた閉包で足される辺を破線（短い線の並び）で足す
-//! - ハッセ図（FN2。[`hasse`]）: 半順序の被覆関係の辺だけを、下から上へ段に並べる（段は最長の鎖の長さ。矢じりは付けない）。128 個まで
+//! - ハッセ図（FN2。[`hasse`]）: 半順序の被覆関係の辺だけを、下から上へ段に並べる（段は最長の鎖の長さ。矢じりは付けない）
+//! - 要素の数に上限は付けない（`docs/plan-bugfix.md` の決めたこと 1。BF18）。時間のかかる所（半順序か・被覆関係・推移閉包）は
+//!   止まらない守りの器（[`crate::timing`]）で区切り、途中まで描いて説明に「要素 300 個のうち 180 個まで描きました」と書く。
+//!   組の表は 64 個ずつの語の集合（[`Bits`]）で持つ
 //! - 矢印図（FN3。[`arrows`]）: 台 A × B の左右を 2 列（合成 S ∘ R は 3 列）に並べ、a R b なら左の a から右の b へ矢印。
 //!   矢印の出ない・来ない点を灰色、2 本以上の点を赤（[`Diagram::tones`]）。像・逆像の行は、部分集合と像の点を塗った丸にし、角の丸い枠で囲む
 //!
@@ -22,11 +25,6 @@ use crate::relation::judge::{Grade, Report, Tri};
 use crate::relation::judge::{ANTISYMMETRIC, AT_MOST_ONE, COMPLETE, EACH_HAS, INJECTIVE, IRREFLEXIVE, REFLEXIVE, SURJECTIVE, SYMMETRIC, TRANSITIVE};
 
 pub mod arrows;
-
-/// 有向グラフにできる要素の数の上限
-pub const MAX_NODES: usize = 24;
-/// ハッセ図にできる要素の数の上限（全部の組で半順序かを確かめる数。`relation::finite::FULL` と同じ）
-pub const MAX_HASSE: usize = crate::relation::finite::FULL;
 
 /// 見せ方の番号（`lib.rs` の `diagram_style` の `view`）: 0 格子の点（既定）・1 有向グラフ・2 ハッセ図・3 有向グラフに推移閉包を足す・4 矢印図（FN3）
 pub const DOTS: u32 = 0;
@@ -144,8 +142,12 @@ impl Diagram {
         self.out.get(i).copied().unwrap_or([0.0, 1.0])
     }
 
+    /// 辺 `from → to` があるか（円・段の並べ方の辺は (from, to) の順に並べてあるので二分探索。辺の多い図で 2 乗の手間にしない）
     fn has(&self, from: usize, to: usize) -> bool {
-        self.edges.iter().any(|e| e.from == from && e.to == to)
+        if self.layout == Layout::Columns {
+            return self.edges.iter().any(|e| e.from == from && e.to == to);
+        }
+        self.edges.binary_search_by(|e| (e.from, e.to).cmp(&(from, to))).is_ok()
     }
 
     /// 札の置き場所: 札ごとに [横, 縦, 外向きの横, 外向きの縦]（輪の先。画面は外向きに札の半分の大きさだけずらす）
@@ -245,12 +247,9 @@ impl Diagram {
 }
 
 /// 有向グラフに並べる。`inside(i, j)` は (要素 i, 要素 j) が関係に入るか。`frame` は並べる枠 [横の最小, 最大, 縦の最小, 最大]。
-/// 要素が 24 個を超えれば誤り
+/// 要素の数に上限は無い（決めたこと 1）。辺は (from, to) の順
 pub fn digraph(elements: Vec<Vec<f64>>, inside: &dyn Fn(usize, usize) -> bool, frame: [f64; 4]) -> Result<Diagram, String> {
     let n = elements.len();
-    if n > MAX_NODES {
-        return Err(format!("有向グラフは {MAX_NODES} 個まで（今は {n} 個）"));
-    }
     let ok = frame.iter().all(|v| v.is_finite()) && frame[1] > frame[0] && frame[3] > frame[2];
     let frame = if ok { frame } else { [-5.0, 5.0, -5.0, 5.0] };
     let (w, h) = (frame[1] - frame[0], frame[3] - frame[2]);
@@ -284,21 +283,108 @@ pub fn digraph(elements: Vec<Vec<f64>>, inside: &dyn Fn(usize, usize) -> bool, f
     Ok(Diagram { elements, nodes, labels, edges, center, radius, layout: Layout::Circle, out, spacing, levels: Vec::new(), ..Diagram::blank() })
 }
 
-/// 推移閉包（Warshall）で足される組（`inside` に無く、閉包に入る組。`(from, to)` の順に並べる）
-pub fn closure_extra(n: usize, inside: &dyn Fn(usize, usize) -> bool) -> Vec<(usize, usize)> {
-    let mut m: Vec<bool> = (0..n * n).map(|k| inside(k / n, k % n)).collect();
-    for k in 0..n {
+/// 組の表（行 i の語の集合に、i R j の j の印。64 個ずつの語）
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Bits {
+    n: usize,
+    words: usize,
+    bits: Vec<u64>,
+}
+
+impl Bits {
+    fn empty(n: usize) -> Bits {
+        let words = n.div_ceil(64).max(1);
+        Bits { n, words, bits: vec![0; n * words] }
+    }
+
+    /// `inside(i, j)` の表
+    fn of(n: usize, inside: &dyn Fn(usize, usize) -> bool) -> Bits {
+        let mut b = Bits::empty(n);
         for i in 0..n {
-            if m[i * n + k] {
-                for j in 0..n {
-                    if m[k * n + j] {
-                        m[i * n + j] = true;
-                    }
+            for j in 0..n {
+                if inside(i, j) {
+                    b.set(i, j);
                 }
             }
         }
+        b
     }
-    (0..n * n).filter(|&k| m[k] && !inside(k / n, k % n)).map(|k| (k / n, k % n)).collect()
+
+    /// 入れ替えた表（列ごとの集合）
+    fn transpose(&self) -> Bits {
+        let mut t = Bits::empty(self.n);
+        for i in 0..self.n {
+            for j in self.ones(i) {
+                t.set(j, i);
+            }
+        }
+        t
+    }
+
+    fn get(&self, i: usize, j: usize) -> bool {
+        self.bits[i * self.words + j / 64] >> (j % 64) & 1 == 1
+    }
+
+    fn set(&mut self, i: usize, j: usize) {
+        self.bits[i * self.words + j / 64] |= 1 << (j % 64);
+    }
+
+    fn row(&self, i: usize) -> &[u64] {
+        &self.bits[i * self.words..(i + 1) * self.words]
+    }
+
+    /// 行 i の印の番号（小さい順）
+    fn ones(&self, i: usize) -> impl Iterator<Item = usize> + '_ {
+        self.row(i).iter().enumerate().flat_map(|(w, &word)| {
+            let mut x = word;
+            std::iter::from_fn(move || {
+                (x != 0).then(|| {
+                    let b = x.trailing_zeros() as usize;
+                    x &= x - 1;
+                    w * 64 + b
+                })
+            })
+        })
+    }
+
+    /// 表の指紋（途中の状態の鍵）
+    fn digest(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        self.n.hash(&mut h);
+        self.bits.hash(&mut h);
+        h.finish()
+    }
+}
+
+/// 語の集合の「a ∩ mask ⊆ b」
+fn subset_within(a: &[u64], mask: &[u64], b: &[u64]) -> bool {
+    a.iter().zip(mask).zip(b).all(|((x, m), y)| x & m & !y == 0)
+}
+
+/// Warshall の段 k（要素 k を間に入れて行ける組を足す）
+fn warshall_step(m: &mut Bits, k: usize) {
+    let w = m.words;
+    let via: Vec<u64> = m.row(k).to_vec();
+    for i in 0..m.n {
+        if m.get(i, k) {
+            m.bits[i * w..(i + 1) * w].iter_mut().zip(&via).for_each(|(x, y)| *x |= y);
+        }
+    }
+}
+
+/// 閉包の表 `m` にあって `inside` に無い組（`(from, to)` の順）
+fn closure_pairs(m: &Bits, inside: &dyn Fn(usize, usize) -> bool) -> Vec<(usize, usize)> {
+    (0..m.n).flat_map(|i| m.ones(i).filter(move |&j| !inside(i, j)).map(move |j| (i, j))).collect()
+}
+
+/// 推移閉包（Warshall）で足される組（`inside` に無く、閉包に入る組。`(from, to)` の順に並べる）
+pub fn closure_extra(n: usize, inside: &dyn Fn(usize, usize) -> bool) -> Vec<(usize, usize)> {
+    let mut m = Bits::of(n, inside);
+    for k in 0..n {
+        warshall_step(&mut m, k);
+    }
+    closure_pairs(&m, inside)
 }
 
 /// 有向グラフに、推移閉包で足される辺を破線で足す（FN2）。足した本数を返す
@@ -310,25 +396,38 @@ pub fn add_closure(d: &mut Diagram, inside: &dyn Fn(usize, usize) -> bool) -> us
     added
 }
 
-/// 半順序でなければ、成り立たない最初の法則の名前（反射律・反対称律・推移律の順）
-pub fn partial_order_failure(n: usize, inside: &dyn Fn(usize, usize) -> bool) -> Option<&'static str> {
-    if (0..n).any(|i| !inside(i, i)) {
+/// 反射律・反対称律の確かめ（組の数の 2 乗の手間。推移律は [`partial_order_failure`]・[`HasseWork`]）
+fn reflexive_antisymmetric_failure(r: &Bits) -> Option<&'static str> {
+    let n = r.n;
+    if (0..n).any(|i| !r.get(i, i)) {
         return Some("反射律");
     }
-    if (0..n).any(|i| (i + 1..n).any(|j| inside(i, j) && inside(j, i))) {
+    if (0..n).any(|i| r.ones(i).any(|j| j > i && r.get(j, i))) {
         return Some("反対称律");
     }
-    let bad = (0..n).any(|a| (0..n).filter(|&b| inside(a, b)).any(|b| (0..n).any(|c| inside(b, c) && !inside(a, c))));
+    None
+}
+
+/// 半順序でなければ、成り立たない最初の法則の名前（反射律・反対称律・推移律の順）
+pub fn partial_order_failure(n: usize, inside: &dyn Fn(usize, usize) -> bool) -> Option<&'static str> {
+    let r = Bits::of(n, inside);
+    if let Some(law) = reflexive_antisymmetric_failure(&r) {
+        return Some(law);
+    }
+    // 推移律: a R b なら、b から行ける所は a からも行ける（行の集合の包含）
+    let all = vec![u64::MAX; r.words];
+    let bad = (0..n).any(|a| r.ones(a).any(|b| !subset_within(r.row(b), &all, r.row(a))));
     bad.then_some("推移律")
 }
 
 /// 被覆関係（`a < b` で、間に入る要素の無い組。`(下, 上)` の順に並べる）。`inside` は半順序とする
 pub fn covers(n: usize, inside: &dyn Fn(usize, usize) -> bool) -> Vec<(usize, usize)> {
-    let lt = |i: usize, j: usize| i != j && inside(i, j);
+    let r = Bits::of(n, inside);
+    let c = r.transpose();
     let mut out = Vec::new();
     for i in 0..n {
-        for j in 0..n {
-            if lt(i, j) && !(0..n).any(|k| k != i && k != j && lt(i, k) && lt(k, j)) {
+        for j in r.ones(i) {
+            if i != j && !between(&r, &c, i, j, None) {
                 out.push((i, j));
             }
         }
@@ -336,145 +435,155 @@ pub fn covers(n: usize, inside: &dyn Fn(usize, usize) -> bool) -> Vec<(usize, us
     out
 }
 
+/// i < k < j の k があるか（`within` があればその中の k だけ）
+fn between(r: &Bits, c: &Bits, i: usize, j: usize, within: Option<&[u64]>) -> bool {
+    let (up, down) = (r.row(i), c.row(j));
+    let mut count = 0;
+    for w in 0..r.words {
+        let mut x = up[w] & down[w];
+        if let Some(m) = within {
+            x &= m[w];
+        }
+        if w == i / 64 {
+            x &= !(1 << (i % 64));
+        }
+        if w == j / 64 {
+            x &= !(1 << (j % 64));
+        }
+        count += x.count_ones();
+        if count > 0 {
+            return true;
+        }
+    }
+    false
+}
+
+/// 半順序の段（最長の鎖の長さ）と、要素を足していく順（下にある要素の数の少ない順。半順序なら線形拡大）
+fn hasse_order(r: &Bits) -> Vec<usize> {
+    let n = r.n;
+    let c = r.transpose();
+    let mut order: Vec<usize> = (0..n).collect();
+    let below = |v: usize| c.row(v).iter().map(|w| w.count_ones() as usize).sum::<usize>() - usize::from(r.get(v, v));
+    let counts: Vec<usize> = (0..n).map(below).collect();
+    order.sort_by_key(|&v| (counts[v], v));
+    order
+}
+
+/// ハッセ図を作る途中の状態（[`square_plot`] が時間で区切る。決めたこと 1）: 要素を [`hasse_order`] の順に 1 つずつ足し、
+/// 足すたびに、その要素を含む 3 つ組の推移律と、その要素の下の被覆を求める（足した要素の集まりはいつも下に閉じた集合）
+#[derive(Debug, Clone)]
+struct HasseWork {
+    order: Vec<usize>,
+    /// 足した要素の数（`order` の前から）
+    added: usize,
+    /// 足した要素の印
+    mask: Vec<u64>,
+    /// 足した要素の間の被覆関係（元の番号の (下, 上)）
+    cov: Vec<(usize, usize)>,
+    /// 段（元の番号ごと。足した要素だけ意味がある）
+    levels: Vec<usize>,
+    /// 推移律が成り立たないと分かった
+    failed: bool,
+    /// 要素を足し終えた後の、交差を減らす並べ替えの途中
+    arrange: Option<ArrangeState>,
+}
+
+impl HasseWork {
+    fn new(r: &Bits) -> HasseWork {
+        HasseWork { order: hasse_order(r), added: 0, mask: vec![0; r.words], cov: Vec::new(), levels: vec![0; r.n], failed: false, arrange: None }
+    }
+
+    /// 次の要素を足す（反射律・反対称律は確かめてあるとする）
+    fn step(&mut self, r: &Bits, c: &Bits) {
+        let v = self.order[self.added];
+        let mut m = self.mask.clone();
+        m[v / 64] |= 1 << (v % 64);
+        // 足した要素の上にある要素が、もう足してある: 半順序なら下にある要素の数が少ない（推移律が成り立たない）
+        let above = r.row(v).iter().zip(&self.mask).any(|(x, y)| x & y != 0);
+        // v を含む 3 つ組 (a, b, c) の推移律（a R b ∧ b R c ⇒ a R c。ほかの 2 つは足してある要素）
+        let ok = !above
+            && r.ones(v).filter(|&b| m[b / 64] >> (b % 64) & 1 == 1).all(|b| subset_within(r.row(b), &m, r.row(v)))
+            && c.ones(v).filter(|&a| m[a / 64] >> (a % 64) & 1 == 1).all(|a| subset_within(r.row(v), &m, r.row(a)))
+            && c.ones(v).filter(|&b| m[b / 64] >> (b % 64) & 1 == 1).all(|b| subset_within(c.row(b), &m, c.row(v)));
+        if !ok {
+            self.failed = true;
+            return;
+        }
+        // v の下の被覆: u < v で、足した要素の中に u < k < v の k が無い
+        let mut level = 0;
+        for u in c.ones(v) {
+            if u != v && self.mask[u / 64] >> (u % 64) & 1 == 1 && !between(r, c, u, v, Some(&self.mask)) {
+                self.cov.push((u, v));
+                level = level.max(self.levels[u] + 1);
+            }
+        }
+        self.levels[v] = level;
+        self.mask = m;
+        self.added += 1;
+    }
+
+    fn done(&self) -> bool {
+        self.failed || self.added == self.order.len()
+    }
+}
+
+/// 有向グラフの推移閉包の途中の状態（Warshall の段。決めたこと 1）
+#[derive(Debug, Clone)]
+struct ClosureWork {
+    k: usize,
+    m: Bits,
+}
+
 /// ハッセ図に並べる（FN2）。`inside` は半順序（[`partial_order_failure`] が None）とする。
 /// 辺は被覆関係だけ（下から上へ。矢じりは付けない）。段は最長の鎖の長さ（極小元が 0 段）。
 /// 段の中の並びは、となりの段の重心で `sweeps` 回（上へ・下へを交互に）並べ替え、辺の交差が最も少ない並びを使う（並べ替えの前より増えない）。
 /// その後、段の中の点を 1 つずつほかの位置へ動かしてみて、交差が減れば残す（`sweeps` 回まで）。となりの 2 つの段の点を 1 つずつ同時に動かすのも試す。
-/// 要素が [`MAX_HASSE`] 個を超えれば誤り
+/// 要素の数に上限は無い（決めたこと 1。時間で区切るのは [`square_plot`]）
 pub fn hasse(elements: Vec<Vec<f64>>, inside: &dyn Fn(usize, usize) -> bool, frame: [f64; 4], sweeps: usize) -> Result<Diagram, String> {
     let n = elements.len();
-    if n > MAX_HASSE {
-        return Err(format!("ハッセ図は {MAX_HASSE} 個まで（今は {n} 個）"));
+    let r = Bits::of(n, inside);
+    let c = r.transpose();
+    let mut work = HasseWork::new(&r);
+    while !work.done() {
+        work.step(&r, &c);
     }
+    let layers = arrange(n, &work.cov, &work.levels, frame, sweeps);
+    Ok(hasse_diagram(elements, work.cov, work.levels, &layers, frame))
+}
+
+/// ハッセ図の枠の中の寸法: (中心, 半径の目安, 使う幅, 使う高さ)
+fn hasse_frame(frame: [f64; 4]) -> ([f64; 2], f64, f64, f64) {
     let ok = frame.iter().all(|v| v.is_finite()) && frame[1] > frame[0] && frame[3] > frame[2];
     let frame = if ok { frame } else { [-5.0, 5.0, -5.0, 5.0] };
     let center = [(frame[0] + frame[1]) / 2.0, (frame[2] + frame[3]) / 2.0];
     let radius = 0.36 * (frame[1] - frame[0]).min(frame[3] - frame[2]);
     // 縦は枠の 0.6 倍（0.72 倍だと、縦長の画面（390 × 844）で一番上の段の札が画面の右上の操作ボタンに隠れた。FN3 で直した）
-    let (bw, bh) = (0.72 * (frame[1] - frame[0]), 0.6 * (frame[3] - frame[2]));
-    let cov = covers(n, inside);
-    // 段: 下にある要素の数の少ない順（線形拡大）に、被覆の下の段 + 1 の最大
-    let mut order: Vec<usize> = (0..n).collect();
-    order.sort_by_key(|&v| ((0..n).filter(|&k| k != v && inside(k, v)).count(), v));
-    let mut levels = vec![0usize; n];
-    for &v in &order {
-        levels[v] = cov.iter().filter(|c| c.1 == v).map(|c| levels[c.0] + 1).max().unwrap_or(0);
-    }
-    let tiers = levels.iter().max().map_or(0, |m| m + 1);
-    let mut layers: Vec<Vec<usize>> = vec![Vec::new(); tiers];
-    for v in 0..n {
-        layers[levels[v]].push(v);
-    }
+    (center, radius, 0.72 * (frame[1] - frame[0]), 0.6 * (frame[3] - frame[2]))
+}
+
+/// 段の並びから点の位置（段の中は等間隔で中央に寄せる）
+fn hasse_place(n: usize, layers: &[Vec<usize>], frame: [f64; 4]) -> Vec<P> {
+    let (center, _, bw, bh) = hasse_frame(frame);
+    let tiers = layers.len();
     let widest = layers.iter().map(Vec::len).max().unwrap_or(1);
     let dx = if widest > 1 { bw / (widest - 1) as f64 } else { 0.0 };
     let y_of = |l: usize| if tiers > 1 { center[1] - bh / 2.0 + bh * l as f64 / (tiers - 1) as f64 } else { center[1] };
-    let place = |layers: &[Vec<usize>]| -> Vec<P> {
-        let mut nodes = vec![[0.0, 0.0]; n];
-        for (l, layer) in layers.iter().enumerate() {
-            let m = layer.len() as f64;
-            for (k, &v) in layer.iter().enumerate() {
-                nodes[v] = [center[0] + (k as f64 - (m - 1.0) / 2.0) * dx, y_of(l)];
-            }
-        }
-        nodes
-    };
-    let mut nodes = place(&layers);
-    let mut best = (crossings_of(&nodes, &cov), layers.clone());
-    for s in 0..sweeps {
-        let up = s % 2 == 0;
-        let range: Vec<usize> = if up { (1..tiers).collect() } else { (0..tiers.saturating_sub(1)).rev().collect() };
-        for l in range {
-            // 重心: 上へ並べるときは下の被覆の相手、下へは上の相手の横の位置の平均（相手が無ければ今の位置）
-            let key = |v: usize| {
-                let xs: Vec<f64> = cov.iter().filter_map(|&(a, b)| if up && b == v { Some(nodes[a][0]) } else if !up && a == v { Some(nodes[b][0]) } else { None }).collect();
-                if xs.is_empty() { nodes[v][0] } else { xs.iter().sum::<f64>() / xs.len() as f64 }
-            };
-            let mut keyed: Vec<(f64, usize)> = layers[l].iter().map(|&v| (key(v), v)).collect();
-            keyed.sort_by(|a, b| a.0.total_cmp(&b.0));
-            layers[l] = keyed.into_iter().map(|(_, v)| v).collect();
-            nodes = place(&layers);
-        }
-        let c = crossings_of(&nodes, &cov);
-        if c < best.0 {
-            best = (c, layers.clone());
+    let mut nodes = vec![[0.0, 0.0]; n];
+    for (l, layer) in layers.iter().enumerate() {
+        let m = layer.len() as f64;
+        for (k, &v) in layer.iter().enumerate() {
+            nodes[v] = [center[0] + (k as f64 - (m - 1.0) / 2.0) * dx, y_of(l)];
         }
     }
-    // 仕上げ: 段の中の点を 1 つずつ、段の中のほかの位置へ動かしてみて、交差が減れば残す（重心だけでは同じ重心の並びが決まらず、
-    // 整除（1〜12）で 2 つ残った。となりどうしの入れ替えでは 2 つ先へ動かす並べ替えに届かない）
-    // 交差を数える手間（辺の組の数）の合計は SIFT_WORK まで（要素が多い図で止まらないため。決まった手間なので結果は毎回同じ）
-    let per = cov.len() * cov.len() / 2 + n;
-    let mut work = 0usize;
-    if sweeps > 0 {
-        'sift: for _ in 0..sweeps {
-            let before = best.0;
-            for l in 0..tiers {
-                // 段 l の点を動かして変わるのは、段 l につながる辺の交差だけ（それだけを数えて比べる）
-                let touch: Vec<bool> = cov.iter().map(|&(a, b)| levels[a] == l || levels[b] == l).collect();
-                let mut here = crossings_touching(&place(&best.1), &cov, &touch);
-                let members = best.1[l].clone();
-                for v in members {
-                    if best.0 == 0 {
-                        break;
-                    }
-                    let mut layers = best.1.clone();
-                    let at = layers[l].iter().position(|&w| w == v).unwrap_or(0);
-                    layers[l].remove(at);
-                    for k in 0..=layers[l].len() {
-                        if k == at {
-                            continue;
-                        }
-                        work += per;
-                        if work > SIFT_WORK {
-                            break 'sift;
-                        }
-                        layers[l].insert(k, v);
-                        let c = crossings_touching(&place(&layers), &cov, &touch);
-                        if c < here {
-                            best = (best.0 - (here - c), layers.clone());
-                            here = c;
-                        }
-                        layers[l].remove(k);
-                    }
-                }
-            }
-            if best.0 == before || best.0 == 0 {
-                break;
-            }
-        }
-        // となりの 2 つの段の点を 1 つずつ同時に動かす（1 つずつ動かす仕上げでは届かない並べ替え。整除（1〜12）の 2 交差は、
-        // 5 を 2 の左へ・10 を 4 の左へと同時に動かすと 0 になる。FN3）。手間は上と合わせて SIFT_WORK まで
-        'pair: for l in 0..tiers.saturating_sub(1) {
-            if best.0 == 0 {
-                break;
-            }
-            let touch: Vec<bool> = cov.iter().map(|&(a, b)| [levels[a], levels[b]].iter().any(|&x| x == l || x == l + 1)).collect();
-            let mut here = crossings_touching(&place(&best.1), &cov, &touch);
-            let (m1, m2) = (best.1[l].len(), best.1[l + 1].len());
-            for v1 in 0..m1 {
-                for k1 in (0..m1).filter(|&k| k != v1) {
-                    for v2 in 0..m2 {
-                        for k2 in (0..m2).filter(|&k| k != v2) {
-                            work += per;
-                            if work > SIFT_WORK {
-                                break 'pair;
-                            }
-                            let mut layers = best.1.clone();
-                            let x = layers[l].remove(v1);
-                            layers[l].insert(k1, x);
-                            let y = layers[l + 1].remove(v2);
-                            layers[l + 1].insert(k2, y);
-                            let c = crossings_touching(&place(&layers), &cov, &touch);
-                            if c < here {
-                                best = (best.0 - (here - c), layers);
-                                here = c;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    let nodes = place(&best.1);
+    nodes
+}
+
+/// 被覆関係 `cov`（(下, 上) の順に並べてある）と段 `levels` のハッセ図（`layers` は段ごとの並び）
+fn hasse_diagram(elements: Vec<Vec<f64>>, mut cov: Vec<(usize, usize)>, levels: Vec<usize>, layers: &[Vec<usize>], frame: [f64; 4]) -> Diagram {
+    let n = elements.len();
+    cov.sort_unstable();
+    let (center, radius, _, _) = hasse_frame(frame);
+    let nodes = hasse_place(n, layers, frame);
     let mut spacing = f64::INFINITY;
     for i in 0..n {
         for j in i + 1..n {
@@ -485,19 +594,236 @@ pub fn hasse(elements: Vec<Vec<f64>>, inside: &dyn Fn(usize, usize) -> bool, fra
         spacing = radius;
     }
     // 札の向き: つながる辺の向きから最も離れた向き（[`label_direction`]）
+    let mut near: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for &(a, b) in &cov {
+        near[a].push(b);
+        near[b].push(a);
+    }
     let out = (0..n)
         .map(|v| {
-            let dirs: Vec<f64> = cov
-                .iter()
-                .filter_map(|&(a, b)| if a == v { Some(b) } else if b == v { Some(a) } else { None })
-                .map(|w| (nodes[w][1] - nodes[v][1]).atan2(nodes[w][0] - nodes[v][0]))
-                .collect();
+            let dirs: Vec<f64> = near[v].iter().map(|&w| (nodes[w][1] - nodes[v][1]).atan2(nodes[w][0] - nodes[v][0])).collect();
             label_direction(&dirs)
         })
         .collect();
     let labels = elements.iter().map(|e| element_text(e)).collect();
     let edges = cov.into_iter().map(|(from, to)| Edge { from, to, style: SOLID }).collect();
-    Ok(Diagram { elements, nodes, labels, edges, center, radius, layout: Layout::Hasse, out, spacing, levels, ..Diagram::blank() })
+    Diagram { elements, nodes, labels, edges, center, radius, layout: Layout::Hasse, out, spacing, levels, ..Diagram::blank() }
+}
+
+/// 段の中の並びを決める（交差を減らす並べ替え）。`cov` は (下, 上)、`levels` は段（`n` 個）
+fn arrange(n: usize, cov: &[(usize, usize)], levels: &[usize], frame: [f64; 4], sweeps: usize) -> Vec<Vec<usize>> {
+    let a = Arranger::new(n, cov, levels, frame, sweeps);
+    let mut st = a.start();
+    while st.stage != Stage::Done {
+        a.unit(&mut st);
+    }
+    st.best.1
+}
+
+/// 段の中の並べ替えの途中の状態（[`Arranger`]。時間で区切る単位は、重心の並べ替え 1 回・仕上げの段 1 つ）
+#[derive(Debug, Clone)]
+struct ArrangeState {
+    /// 重心の並べ替えの今の並び
+    layers: Vec<Vec<usize>>,
+    /// 交差の最も少ない並び (交差の数, 並び)
+    best: (usize, Vec<Vec<usize>>),
+    /// 仕上げに使った手間（[`SIFT_WORK`] まで）
+    work: usize,
+    stage: Stage,
+}
+
+/// 並べ替えの段階
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Stage {
+    /// 重心の並べ替えの s 回目
+    Sweep(usize),
+    /// 1 つずつ動かす仕上げ: 回・段・その回の始めの交差の数
+    Sift { round: usize, l: usize, before: usize },
+    /// となりの 2 つの段を同時に動かす仕上げの段
+    Pair(usize),
+    Done,
+}
+
+/// 並べ替えの道具（図ごとに決まるもの）。手間は決まった量で止める（結果は毎回同じ）。区切るのは時間でなく単位ごと（[`Self::unit`]）
+struct Arranger<'a> {
+    n: usize,
+    cov: Vec<(usize, usize)>,
+    levels: &'a [usize],
+    frame: [f64; 4],
+    sweeps: usize,
+    tiers: usize,
+    /// 交差を 1 回数える手間（辺の組の数）
+    per: usize,
+    /// 被覆の下の相手・上の相手（`cov` の順）
+    lower: Vec<Vec<usize>>,
+    upper: Vec<Vec<usize>>,
+}
+
+impl<'a> Arranger<'a> {
+    fn new(n: usize, cov: &[(usize, usize)], levels: &'a [usize], frame: [f64; 4], sweeps: usize) -> Arranger<'a> {
+        let mut cov = cov.to_vec();
+        cov.sort_unstable();
+        let tiers = levels.iter().max().map_or(0, |m| m + 1);
+        // 交差を数える手間（辺の組の数）。重心の並べ替えは、1 回数えるのが [`SIFT_WORK`] を超える図ではしない
+        // （辺が数千本を超える図。128 個までの図はいつも並べ替える）
+        let per = cov.len() * cov.len() / 2 + n;
+        let sweeps = if per > SIFT_WORK { 0 } else { sweeps };
+        let mut lower: Vec<Vec<usize>> = vec![Vec::new(); n];
+        let mut upper: Vec<Vec<usize>> = vec![Vec::new(); n];
+        for &(a, b) in &cov {
+            lower[b].push(a);
+            upper[a].push(b);
+        }
+        Arranger { n, cov, levels, frame, sweeps, tiers, per, lower, upper }
+    }
+
+    fn place(&self, layers: &[Vec<usize>]) -> Vec<P> {
+        hasse_place(self.n, layers, self.frame)
+    }
+
+    /// 並べ替えの前（段の中は番号の順）
+    fn start(&self) -> ArrangeState {
+        let mut layers: Vec<Vec<usize>> = vec![Vec::new(); self.tiers];
+        for v in 0..self.n {
+            layers[self.levels[v]].push(v);
+        }
+        if self.sweeps == 0 {
+            return ArrangeState { best: (0, layers.clone()), layers, work: 0, stage: Stage::Done };
+        }
+        let c = crossings_of(&self.place(&layers), &self.cov);
+        ArrangeState { best: (c, layers.clone()), layers, work: 0, stage: Stage::Sweep(0) }
+    }
+
+    /// 1 単位進める
+    fn unit(&self, st: &mut ArrangeState) {
+        let tiers = self.tiers;
+        st.stage = match st.stage {
+            Stage::Sweep(s) => {
+                self.sweep(st, s);
+                if s + 1 < self.sweeps { Stage::Sweep(s + 1) } else { Stage::Sift { round: 0, l: 0, before: st.best.0 } }
+            }
+            Stage::Sift { round, l, before } if l < tiers => {
+                if self.sift(st, l) {
+                    Stage::Pair(0)
+                } else {
+                    Stage::Sift { round, l: l + 1, before }
+                }
+            }
+            Stage::Sift { round, before, .. } => {
+                if st.best.0 == before || st.best.0 == 0 || round + 1 >= self.sweeps {
+                    Stage::Pair(0)
+                } else {
+                    Stage::Sift { round: round + 1, l: 0, before: st.best.0 }
+                }
+            }
+            Stage::Pair(l) if l + 1 < tiers && st.best.0 != 0 => {
+                if self.pair(st, l) {
+                    Stage::Done
+                } else {
+                    Stage::Pair(l + 1)
+                }
+            }
+            Stage::Pair(_) | Stage::Done => Stage::Done,
+        };
+    }
+
+    /// 重心の並べ替えの s 回目（偶数回は上へ、奇数回は下へ）
+    fn sweep(&self, st: &mut ArrangeState, s: usize) {
+        let up = s % 2 == 0;
+        let range: Vec<usize> = if up { (1..self.tiers).collect() } else { (0..self.tiers.saturating_sub(1)).rev().collect() };
+        let layers = &mut st.layers;
+        let mut nodes = self.place(layers);
+        for l in range {
+            // 重心: 上へ並べるときは下の被覆の相手、下へは上の相手の横の位置の平均（相手が無ければ今の位置）
+            let key = |v: usize| {
+                let xs: Vec<f64> = if up { &self.lower[v] } else { &self.upper[v] }.iter().map(|&w| nodes[w][0]).collect();
+                if xs.is_empty() { nodes[v][0] } else { xs.iter().sum::<f64>() / xs.len() as f64 }
+            };
+            let mut keyed: Vec<(f64, usize)> = layers[l].iter().map(|&v| (key(v), v)).collect();
+            keyed.sort_by(|a, b| a.0.total_cmp(&b.0));
+            layers[l] = keyed.into_iter().map(|(_, v)| v).collect();
+            nodes = self.place(layers);
+        }
+        let c = crossings_of(&nodes, &self.cov);
+        if c < st.best.0 {
+            st.best = (c, layers.clone());
+        }
+    }
+
+    /// 仕上げ: 段 l の点を 1 つずつ、段の中のほかの位置へ動かしてみて、交差が減れば残す（重心だけでは同じ重心の並びが決まらず、
+    /// 整除（1〜12）で 2 つ残った。となりどうしの入れ替えでは 2 つ先へ動かす並べ替えに届かない）。
+    /// 交差を数える手間の合計は SIFT_WORK まで（超えたら true。要素が多い図で止まらないため。決まった手間なので結果は毎回同じ）
+    fn sift(&self, st: &mut ArrangeState, l: usize) -> bool {
+        // 点が 1 つの段は動かす先が無い（交差を数えない。段の多い図（全順序 2,000 個）で数えるだけの手間が 2 乗に効いた）
+        if st.best.1[l].len() < 2 {
+            return false;
+        }
+        let (cov, levels) = (&self.cov, self.levels);
+        // 段 l の点を動かして変わるのは、段 l につながる辺の交差だけ（それだけを数えて比べる）
+        let touch: Vec<bool> = cov.iter().map(|&(a, b)| levels[a] == l || levels[b] == l).collect();
+        let mut here = crossings_touching(&self.place(&st.best.1), cov, &touch);
+        let members = st.best.1[l].clone();
+        for v in members {
+            if st.best.0 == 0 {
+                break;
+            }
+            let mut layers = st.best.1.clone();
+            let at = layers[l].iter().position(|&w| w == v).unwrap_or(0);
+            layers[l].remove(at);
+            for k in 0..=layers[l].len() {
+                if k == at {
+                    continue;
+                }
+                st.work += self.per;
+                if st.work > SIFT_WORK {
+                    return true;
+                }
+                layers[l].insert(k, v);
+                let c = crossings_touching(&self.place(&layers), cov, &touch);
+                if c < here {
+                    st.best = (st.best.0 - (here - c), layers.clone());
+                    here = c;
+                }
+                layers[l].remove(k);
+            }
+        }
+        false
+    }
+
+    /// となりの段 l・l + 1 の点を 1 つずつ同時に動かす（1 つずつ動かす仕上げでは届かない並べ替え。整除（1〜12）の 2 交差は、
+    /// 5 を 2 の左へ・10 を 4 の左へと同時に動かすと 0 になる。FN3）。手間は上と合わせて SIFT_WORK まで（超えたら true）
+    fn pair(&self, st: &mut ArrangeState, l: usize) -> bool {
+        if st.best.1[l].len() < 2 || st.best.1[l + 1].len() < 2 {
+            return false;
+        }
+        let (cov, levels) = (&self.cov, self.levels);
+        let touch: Vec<bool> = cov.iter().map(|&(a, b)| [levels[a], levels[b]].iter().any(|&x| x == l || x == l + 1)).collect();
+        let mut here = crossings_touching(&self.place(&st.best.1), cov, &touch);
+        let (m1, m2) = (st.best.1[l].len(), st.best.1[l + 1].len());
+        for v1 in 0..m1 {
+            for k1 in (0..m1).filter(|&k| k != v1) {
+                for v2 in 0..m2 {
+                    for k2 in (0..m2).filter(|&k| k != v2) {
+                        st.work += self.per;
+                        if st.work > SIFT_WORK {
+                            return true;
+                        }
+                        let mut layers = st.best.1.clone();
+                        let x = layers[l].remove(v1);
+                        layers[l].insert(k1, x);
+                        let y = layers[l + 1].remove(v2);
+                        layers[l + 1].insert(k2, y);
+                        let c = crossings_touching(&self.place(&layers), cov, &touch);
+                        if c < here {
+                            st.best = (st.best.0 - (here - c), layers);
+                            here = c;
+                        }
+                    }
+                }
+            }
+        }
+        false
+    }
 }
 
 /// ハッセ図の仕上げの並べ替えの手間の上限（交差を調べる辺の組の数の合計。ネイティブで 40 ms ほど。整除（1〜128）はここで止まる）
@@ -796,7 +1122,7 @@ fn keep_diagram(diagram: Diagram) {
 
 /// 台が有限集合 `A × B` の関係の集合の定義 `⦃(a, b) ∣ ((a, b) ∈ A × B) ∧ 条件⦄`（平面の点の 4 つ組も）なら、
 /// 有向グラフ（A × A のときだけ）・矢印図にできることを覚え、⚙ で選んでいれば図を返す（`equation` の集合の行の頭。頼みが無ければいつも None）。
-/// 有向グラフは要素が 24 個を超えれば、注記を足して None（今までどおり格子の点）
+/// 要素の数に上限は無い（決めたこと 1。時間のかかる所は [`square_plot`] が区切る）
 pub fn finite_plot(formula: &Formula, params: &Params) -> Option<Plot> {
     let request = REQUEST.with(Cell::get)?;
     let Formula::Set(SetE::Builder { point, cond }) = formula else { return None };
@@ -828,48 +1154,43 @@ pub fn finite_plot(formula: &Formula, params: &Params) -> Option<Plot> {
         }
         return None;
     }
-    let n = sides.left.len();
-    if request.view == HASSE && n > MAX_HASSE {
-        crate::expand::add_note(&format!("ハッセ図は {MAX_HASSE} 個まで（今は {n} 個）。格子の点で描いています"));
-        return None;
-    }
-    if request.view != HASSE && n > MAX_NODES {
-        crate::expand::add_note(&format!("有向グラフは {MAX_NODES} 個まで（今は {n} 個）。格子の点で描いています"));
-        return None;
-    }
     let cells = cells_of(point, &sides, params);
     square_plot(sides.left, &cells, request)
 }
 
-/// 台が A × A の関係（所属は `cells[i * n + j]`）を、有向グラフ・有向グラフ＋推移閉包・ハッセ図で描く（要素の数は確かめてあるとする）。
-/// ハッセ図は半順序のときだけ。そうでなければ成り立たない法則を書いて有向グラフ（24 個を超えれば None。格子の点）で描く
+/// 台が A × A の関係（所属は `cells[i * n + j]`）を、有向グラフ・有向グラフ＋推移閉包・ハッセ図で描く。
+/// ハッセ図は半順序のときだけ。そうでなければ成り立たない法則を書いて有向グラフで描く。
+/// 要素の数に上限は無い（決めたこと 1）: 推移律・被覆関係・推移閉包は止まらない守りの器（[`crate::timing`]）で区切り、
+/// 時間を過ぎたら途中まで描いて説明に「要素 300 個のうち 180 個まで描きました」（画面は「計算中」と続きの頼み）
 pub(crate) fn square_plot(elements: Vec<Vec<f64>>, cells: &[Tri], request: Request) -> Option<Plot> {
     let n = elements.len();
     let edges = cells.iter().filter(|c| **c == Tri::Edge).count();
     let inside = |i: usize, j: usize| cells[i * n + j] == Tri::In;
+    let rows = Bits::of(n, &inside);
+    // 途中の状態の鍵: 組の表と枠（並べ替えの結果は枠に依る）
+    let key = |what: &str| format!("diagram\u{1}{what}\u{1}{:016x}\u{1}{:?}", rows.digest(), request.frame.map(f64::to_bits));
     if request.view == HASSE {
-        // ハッセ図（FN2）: 半順序のときだけ。そうでなければ、成り立たない法則を書いて有向グラフ（24 個を超えれば格子の点）で描く
-        let why = if edges > 0 { Some(format!("境目で決められない組が {edges} 個ある")) } else { partial_order_failure(n, &inside).map(|law| format!("{law} ✗")) };
-        match why {
-            None => {
-                let d = hasse(elements, &inside, request.frame, 4).ok()?;
-                let tiers = d.levels.iter().max().map_or(0, |m| m + 1);
-                crate::expand::set_kind(format!("ハッセ図（点 {n} 個・被覆の辺 {} 本・{tiers} 段） · {}", d.edges.len(), extremal_text(&d, &inside)));
-                let points = to_lines(&d);
-                keep_diagram(d);
-                return Some(Plot::Points { points, line: true, sequence: None });
+        // ハッセ図（FN2）: 半順序のときだけ。そうでなければ、成り立たない法則を書いて有向グラフで描く
+        let why = if edges > 0 {
+            Some(format!("境目で決められない組が {edges} 個ある"))
+        } else {
+            match reflexive_antisymmetric_failure(&rows) {
+                Some(law) => Some(format!("{law} ✗")),
+                None => match hasse_sliced(elements.clone(), &rows, &inside, request.frame, &key("hasse")) {
+                    Ok(plot) => return Some(plot),
+                    Err(law) => Some(format!("{law} ✗")),
+                },
             }
-            Some(why) if n > MAX_NODES => {
-                crate::expand::add_note(&format!("ハッセ図は半順序だけ（{why}）。格子の点で描いています"));
-                return None;
-            }
-            Some(why) => crate::expand::add_note(&format!("ハッセ図は半順序だけ（{why}）。有向グラフで描いています")),
+        };
+        if let Some(why) = why {
+            crate::expand::add_note(&format!("ハッセ図は半順序だけ（{why}）。有向グラフで描いています"));
         }
     }
     let mut d = digraph(elements, &inside, request.frame).ok()?;
-    let added = if request.view == CLOSURE { Some(add_closure(&mut d, &inside)) } else { None };
+    let added = if request.view == CLOSURE { closure_sliced(&mut d, &rows, &inside, &key("closure")) } else { None };
     let loops = d.edges.iter().filter(|e| e.from == e.to && e.style == SOLID).count();
-    let mut kind = format!("有向グラフ（点 {n} 個・矢印 {} 本。うち輪 {loops} 本）", d.edges.len() - added.unwrap_or(0));
+    let solid = d.edges.iter().filter(|e| e.style == SOLID).count();
+    let mut kind = format!("有向グラフ（点 {n} 個・矢印 {solid} 本。うち輪 {loops} 本）");
     match added {
         Some(0) => kind.push_str("。推移閉包で足す矢印は無い（推移的）"),
         Some(k) => kind.push_str(&format!("。推移閉包で足した {k} 本を破線で")),
@@ -882,6 +1203,109 @@ pub(crate) fn square_plot(elements: Vec<Vec<f64>>, cells: &[Tri], request: Reque
     let points = to_lines(&d);
     keep_diagram(d);
     Some(Plot::Points { points, line: true, sequence: None })
+}
+
+/// 時間で区切るハッセ図（[`square_plot`]。反射律・反対称律は確かめてある）。推移律が成り立たなければ Err（法則の名前）。
+/// 要素を足し終えていなければ、足した要素（下に閉じた集合）のハッセ図を並べ替えずに描き、途中と知らせる。
+/// 足し終えた後の交差を減らす並べ替え（決まった手間）も単位ごとに区切り、途中はそこまでの並びで描く
+fn hasse_sliced(elements: Vec<Vec<f64>>, rows: &Bits, inside: &dyn Fn(usize, usize) -> bool, frame: [f64; 4], key: &str) -> Result<Plot, &'static str> {
+    use crate::timing::{self, Resumed};
+    let n = elements.len();
+    let cols = rows.transpose();
+    let (mut work, advance) = match timing::resume::<HasseWork>(key) {
+        Resumed::Paused(w) | Resumed::Done(w) => (w, false),
+        Resumed::Continue(Some(w)) => (w, true),
+        Resumed::Continue(None) => (HasseWork::new(rows), true),
+    };
+    let job = timing::job();
+    // 1 回の頼みで少なくとも 1 区切り（要素 1 つか、並べ替えの 1 単位）は進める
+    let mut stepped = false;
+    if advance {
+        while !work.done() && !(stepped && job.out_of_time()) {
+            work.step(rows, &cols);
+            stepped = true;
+        }
+    }
+    if work.failed {
+        return Err("推移律");
+    }
+    let tiers_of = |levels: &[usize]| levels.iter().max().map_or(0, |m| m + 1);
+    let (total, draw) = (timing::count_text(n as f64), |d: Diagram| {
+        let points = to_lines(&d);
+        keep_diagram(d);
+        Plot::Points { points, line: true, sequence: None }
+    });
+    if !work.done() {
+        // 途中: 足した要素だけのハッセ図（並べ替えない）
+        let k = work.added;
+        let picked: Vec<usize> = work.order[..k].to_vec();
+        let mut at = vec![usize::MAX; n];
+        picked.iter().enumerate().for_each(|(i, &v)| at[v] = i);
+        let cov: Vec<(usize, usize)> = work.cov.iter().map(|&(a, b)| (at[a], at[b])).collect();
+        let levels: Vec<usize> = picked.iter().map(|&v| work.levels[v]).collect();
+        let els: Vec<Vec<f64>> = picked.iter().map(|&v| elements[v].clone()).collect();
+        let layers = arrange(k, &cov, &levels, frame, 0);
+        let d = hasse_diagram(els, cov, levels, &layers, frame);
+        let done = timing::count_text(k as f64);
+        timing::save(key, work, false);
+        timing::note_unfinished(&format!("ハッセ図の要素 {total} 個のうち {done} 個まで"));
+        crate::expand::add_note(&format!("要素 {total} 個のうち {done} 個まで描きました"));
+        crate::expand::set_kind(format!("ハッセ図（点 {} 個・被覆の辺 {} 本・{} 段）", d.nodes.len(), d.edges.len(), tiers_of(&d.levels)));
+        return Ok(draw(d));
+    }
+    // 交差を減らす並べ替え
+    let arranger = Arranger::new(n, &work.cov, &work.levels, frame, 4);
+    let mut st = work.arrange.take().unwrap_or_else(|| arranger.start());
+    if advance {
+        while st.stage != Stage::Done && !(stepped && job.out_of_time()) {
+            arranger.unit(&mut st);
+            stepped = true;
+        }
+    }
+    let layers = st.best.1.clone();
+    let finished = st.stage == Stage::Done;
+    let d = hasse_diagram(elements, work.cov.clone(), work.levels.clone(), &layers, frame);
+    crate::expand::set_kind(format!("ハッセ図（点 {n} 個・被覆の辺 {} 本・{} 段） · {}", d.edges.len(), tiers_of(&d.levels), extremal_text(&d, inside)));
+    if !finished {
+        // 途中: 全部の要素を、そこまでの並びで描く
+        work.arrange = Some(st);
+        timing::save(key, work, false);
+        timing::note_unfinished("ハッセ図の並べ替え");
+        crate::expand::add_note("辺の交差を減らす並べ替えの途中です");
+    }
+    Ok(draw(d))
+}
+
+/// 時間で区切る推移閉包（[`square_plot`]）: 終われば破線の辺を足して、足した本数。途中なら足さずに知らせて None
+fn closure_sliced(d: &mut Diagram, rows: &Bits, inside: &dyn Fn(usize, usize) -> bool, key: &str) -> Option<usize> {
+    use crate::timing::{self, Resumed};
+    let n = rows.n;
+    let (mut work, advance) = match timing::resume::<ClosureWork>(key) {
+        Resumed::Paused(w) | Resumed::Done(w) => (w, false),
+        Resumed::Continue(Some(w)) => (w, true),
+        Resumed::Continue(None) => (ClosureWork { k: 0, m: rows.clone() }, true),
+    };
+    if advance {
+        let job = timing::job();
+        let mut stepped = false;
+        while work.k < n && !(stepped && job.out_of_time()) {
+            warshall_step(&mut work.m, work.k);
+            work.k += 1;
+            stepped = true;
+        }
+    }
+    if work.k < n {
+        let (done, total) = (timing::count_text(work.k as f64), timing::count_text(n as f64));
+        timing::save(key, work, false);
+        timing::note_unfinished(&format!("推移閉包の要素 {total} 個のうち {done} 個まで"));
+        crate::expand::add_note(&format!("推移閉包は要素 {total} 個のうち {done} 個まで調べました"));
+        return None;
+    }
+    let extra = closure_pairs(&work.m, inside);
+    let added = extra.len();
+    d.edges.extend(extra.into_iter().map(|(from, to)| Edge { from, to, style: DASHED }));
+    d.edges.sort_by_key(|e| (e.from, e.to));
+    Some(added)
 }
 
 /// 台が有限集合の関係の、左右の要素の一覧と台を外した条件（[`carrier`]）
@@ -952,7 +1376,73 @@ mod tests {
         let lp = d.pair_point(2, 2);
         let out = |p: P| (p[0] - d.center[0]).hypot(p[1] - d.center[1]);
         assert!(out(lp) > d.radius);
-        // 24 個まで
-        assert!(digraph((0..25).map(|k| vec![k as f64]).collect(), &|_, _| false, [-1.0, 1.0, -1.0, 1.0]).is_err());
+        // 要素の数に上限は無い（BF18 の決めたこと 1。前は 24 個まで）
+        assert!(digraph((0..25).map(|k| vec![k as f64]).collect(), &|_, _| false, [-1.0, 1.0, -1.0, 1.0]).is_ok());
+    }
+
+    /// 時間で区切るハッセ図（BF18 の決めたこと 1）: 作業の切れ目をとても小さくして 1 区切りずつ進めると、要素を足す所と並べ替えの所で
+    /// 途中を知らせ、続けた結果は 1 回で作った図と同じ
+    #[test]
+    fn sliced_hasse_resumes() {
+        use crate::timing;
+        let n = 300;
+        let inside = |i: usize, j: usize| (j + 1) % (i + 1) == 0;
+        let els: Vec<Vec<f64>> = (1..=n).map(|k| vec![k as f64]).collect();
+        let frame = [-10.0, 10.0, -6.0, 6.0];
+        let rows = Bits::of(n, &inside);
+        let once = hasse(els.clone(), &inside, frame, 4).unwrap();
+        timing::forget_all();
+        timing::set_work_slice(1e-6);
+        let mut seen = Vec::new();
+        let last = loop {
+            let _s = timing::begin_slice();
+            hasse_sliced(els.clone(), &rows, &inside, frame, "test-hasse").unwrap();
+            let d = take_drawn().and_then(|d| d.diagram).unwrap();
+            let u = timing::take_unfinished();
+            if u.is_empty() {
+                break d;
+            }
+            seen.push(u);
+            assert!(seen.len() < 100_000, "終わらない");
+        };
+        timing::set_work_slice(timing::DEFAULT_WORK_SLICE_MS);
+        assert!(seen.iter().any(|u| u.starts_with("ハッセ図の要素 300 個のうち ")), "{:?}", seen.first());
+        assert!(seen.iter().any(|u| u == "ハッセ図の並べ替え"), "{:?}", seen.last());
+        assert_eq!(last, once);
+        // 半順序でない（推移律だけ ✗）: 途中で見つけて Err
+        let near = |i: usize, j: usize| j == i || j == i + 1;
+        let rows = Bits::of(50, &near);
+        let _s = timing::begin_slice();
+        assert_eq!(hasse_sliced((0..50).map(|k| vec![k as f64]).collect(), &rows, &near, frame, "test-near").err(), Some("推移律"));
+        assert_eq!(partial_order_failure(50, &near), Some("推移律"));
+    }
+
+    /// 時間で区切る推移閉包（BF18）: 続けた結果は [`closure_extra`] と同じ
+    #[test]
+    fn sliced_closure_resumes() {
+        use crate::timing;
+        let n = 200;
+        let chain = |i: usize, j: usize| j == i + 1;
+        let rows = Bits::of(n, &chain);
+        timing::forget_all();
+        timing::set_work_slice(1e-6);
+        let mut rounds = 0;
+        let plain = digraph((0..n).map(|k| vec![k as f64]).collect(), &chain, [-1.0, 1.0, -1.0, 1.0]).unwrap();
+        let (d, added) = loop {
+            let mut d = plain.clone();
+            let _s = timing::begin_slice();
+            let added = closure_sliced(&mut d, &rows, &chain, "test-closure");
+            rounds += 1;
+            if timing::take_unfinished().is_empty() {
+                break (d, added);
+            }
+            assert!(added.is_none() && rounds < 100_000);
+        };
+        timing::set_work_slice(timing::DEFAULT_WORK_SLICE_MS);
+        assert!(rounds > 10, "{rounds}");
+        let extra = closure_extra(n, &chain);
+        assert_eq!(added, Some(extra.len()));
+        let dashed: Vec<(usize, usize)> = d.edges.iter().filter(|e| e.style == DASHED).map(|e| (e.from, e.to)).collect();
+        assert_eq!(dashed, extra);
     }
 }

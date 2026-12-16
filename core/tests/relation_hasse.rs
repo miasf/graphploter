@@ -126,7 +126,7 @@ fn chain_and_antichain() {
     assert_eq!(kind.as_deref(), Some("ハッセ図（点 3 個・被覆の辺 0 本・1 段） · 極大元 1, 2, 3 · 極小元 1, 2, 3"));
 }
 
-/// 半順序でなければ、成り立たない法則を注記して有向グラフで描く（24 個を超えれば格子の点）
+/// 半順序でなければ、成り立たない法則を注記して有向グラフで描く（BF18 で上限を外した。25 個以上も有向グラフ）
 #[test]
 fn hasse_needs_partial_order() {
     let a = upto("A", 6);
@@ -141,14 +141,14 @@ fn hasse_needs_partial_order() {
     let line = "R= ⦃(a,b)∣((a,b)∈A×A)∧(b=a∨b=a+1)⦄";
     let (_, _, _, notes) = drawn(line, &format!("{}\n{line}", upto("A", 3)), HASSE);
     assert!(notes.iter().any(|n| n.contains("（推移律 ✗）")), "{notes:?}");
-    // 25 個以上で半順序でなければ、格子の点
+    // 25 個以上で半順序でなくても、有向グラフ（BF18 の決めたこと 1。前は格子の点）
     let line = "R= ⦃(a,b)∣((a,b)∈A×A)∧(a<b)⦄";
     let (plot, _, d, notes) = drawn(line, &format!("{}\n{line}", upto("A", 30)), HASSE);
-    assert!(d.is_none() && matches!(plot, Plot::Points { line: false, .. }));
-    assert!(notes.iter().any(|n| n == "ハッセ図は半順序だけ（反射律 ✗）。格子の点で描いています"), "{notes:?}");
+    assert!(d.is_some_and(|d| d.layout == Layout::Circle) && matches!(plot, Plot::Points { line: true, .. }));
+    assert!(notes.iter().any(|n| n == "ハッセ図は半順序だけ（反射律 ✗）。有向グラフで描いています"), "{notes:?}");
 }
 
-/// ハッセ図は有向グラフ（24 個）より多く並べられる（128 個まで）。超えたら注記して格子の点
+/// ハッセ図は多くの要素を並べられる（BF18 で 128 個の上限を外した）
 #[test]
 fn hasse_beyond_digraph_limit() {
     let (defs, line) = divides(60);
@@ -160,8 +160,8 @@ fn hasse_beyond_digraph_limit() {
     assert!(kind.is_some_and(|k| k.contains("最小元 1") && k.contains("ほか ")));
     let (defs, line) = divides(129);
     let (plot, _, d, notes) = drawn(line, &defs, HASSE);
-    assert!(d.is_none() && matches!(plot, Plot::Points { line: false, .. }));
-    assert!(notes.iter().any(|n| n == "ハッセ図は 128 個まで（今は 129 個）。格子の点で描いています"), "{notes:?}");
+    assert!(d.is_some_and(|d| d.nodes.len() == 129) && matches!(plot, Plot::Points { line: true, .. }));
+    assert!(notes.is_empty(), "{notes:?}");
 }
 
 /// 完了の条件: {(1, 2), (2, 3)} の推移閉包で (1, 3) が破線で足される
