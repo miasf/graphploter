@@ -1281,11 +1281,14 @@ class Converter {
       for (const v of names) this.out += ` @${op}(${v},${m[2]},${m[3]}) `
       return
     }
-    if (name === 'exists' || name === 'forall') {
+    if (name === 'exists' || name === 'forall' || name === 'nexists') {
       // ∃a∈[0,1], 中身 → @exists(a,0,1) 中身（作用域は、囲む括弧の終わりか行の終わりまで。条件の途中・入れ子も。文書 13 の RL3）。
+      // ∄a∈[0,1], 中身（\nexists）は ¬∃: ¬ @exists(a,0,1) 中身（作用域は ∃ と同じ。決めたこと 7）
       // 頭は「変数 → \in → 括弧 1 組 → 区切り」の順に読む（文書 13 の RL0。#145）。括弧は [ ]・( )・\lbrack \rbrack・\left[ \right] など
       // どれでもよく、中の深さを数えるので、[0,1] の中のカンマで切らない。端の開き閉じは数値では区別しないので捨てる
-      const sym = name === 'exists' ? '∃' : '∀'
+      const sym = name === 'exists' ? '∃' : name === 'nexists' ? '∄' : '∀'
+      const quant = name === 'nexists' ? 'exists' : name
+      const not = name === 'nexists' ? ' ¬' : ''
       const usage = () => new LatexError(`${sym} の後には、${sym}a ∈ [0, 1], 中身 の形で変数と範囲と区切りを書いてください（範囲は [0, 1]・(0, 1] のような括弧 1 組か ℝ、区切りは「,」か「:」）`)
       const inAt = this.toks.indexOf('\\in', this.i)
       if (inAt < 0) throw usage()
@@ -1297,7 +1300,7 @@ class Converter {
         (this.toks[inAt + 2] === '{' && this.toks[inAt + 3] === 'R' && this.toks[inAt + 4] === '}' ? 4 : 0)
       let lo = ''
       let hi = ''
-      const heads = () => vs.map((v) => ` @${name}(${v.replace(/[{}]/g, '')}${realsLength > 0 ? '' : `,${lo},${hi}`}) `).join('')
+      const heads = () => not + vs.map((v) => ` @${quant}(${v.replace(/[{}]/g, '')}${realsLength > 0 ? '' : `,${lo},${hi}`}) `).join('')
       if (realsLength > 0) {
         this.i = inAt + 1 + realsLength
       } else {
@@ -6170,7 +6173,7 @@ export function paramRangeRow(latex: string): ParamRangeRow | null {
   } catch {
     return null
   }
-  if (toks.some((t) => t === '\\exists' || t === '\\forall' || t === '\\pmod') || inlineCases(toks)) return null
+  if (toks.some((t) => t === '\\exists' || t === '\\nexists' || t === '\\forall' || t === '\\pmod') || inlineCases(toks)) return null
   const tail = trailingCondition(toks)
   if (!tail || !parametricRange(tail.body, tail.cond)) return null
   const conds = paramConditions(joinToks(tail.cond))
@@ -6258,7 +6261,7 @@ export function withParamRanges(latex: string, ranges: Record<string, [string, s
  */
 function integerFamily(toks: Token[]): Token[] | null {
   const items = splitTop(toks, (t) => t === ',').map((it) => it.filter((t) => !SPACES.has(t)))
-  if (items.length < 2 || toks.some((t) => t === 'z' || t === '\\{' || t === '\\mid' || t === '\\exists' || t === '\\forall')) return null
+  if (items.length < 2 || toks.some((t) => t === 'z' || t === '\\{' || t === '\\mid' || t === '\\exists' || t === '\\nexists' || t === '\\forall')) return null
   const names = new Set<Token>()
   for (const it of items) {
     const braced = it.length === 6 && it[3] === '{' && it[5] === '}' ? it[4] : null
@@ -6424,7 +6427,7 @@ function pmodItems(toks: Token[]): Token[] {
 function rowAbbreviations(toks: Token[]): Token[] {
   if (toks.includes('\\pmod')) toks = pmodItems(toks)
   // ∃a∈[0,1] \left(…\right) の括弧は中身（文書 13 の RL0）
-  if (toks.includes(')') && !toks.some((t) => t === '\\exists' || t === '\\forall')) {
+  if (toks.includes(')') && !toks.some((t) => t === '\\exists' || t === '\\nexists' || t === '\\forall')) {
     const cases = inlineCases(toks)
     if (cases) return cases
     const tail = trailingCondition(toks)

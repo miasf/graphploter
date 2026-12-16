@@ -383,6 +383,7 @@ const SYMBOL_GROUPS: { title: string; section: string; keys: SymbolKey[] }[] = [
 export const KEEP_WITH_EXAMPLE: Record<string, string> = {
   '\\exists': '\\exists a\\in\\left[0,1\\right],x<a',
   '\\forall': '\\forall a\\in\\left[0,1\\right],x<a',
+  '\\nexists': '\\nexists a\\in\\left[0,1\\right],x<a',
   '\\mapsto': 'f\\colon x\\mapsto x^2',
 }
 

@@ -4728,6 +4728,21 @@ fn ode_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>
         let mut lines: Vec<(String, u8, Expr)> = Vec::new();
         for c in &chains {
             let (Expr::Prime { name, order }, [Rel::Eq]) = (&c.exprs[0], c.rels.as_slice()) else {
+                // MathQuill で x^(2) と打つと x^{(2)}（括弧 2 重の x^((2))）で届き、2 階導関数と読む（#330）。累乗のつもりかもしれないので、そう言う
+                let found = std::cell::RefCell::new(None);
+                for e in &c.exprs {
+                    e.rewrite(&|n| {
+                        if let Expr::Prime { name, order } = n {
+                            if source.contains(&format!("^(({order}))")) {
+                                found.borrow_mut().get_or_insert((name.clone(), *order));
+                            }
+                        }
+                        None
+                    });
+                }
+                if let Some((name, order)) = found.into_inner() {
+                    return Err(format!("{name}^{{({order})}} は {order} 階導関数の書き方です。累乗なら {name}^{order} と書いてください"));
+                }
                 return Err("連立の常微分方程式は、行ごとに x' = 式 の形で書いてください".into());
             };
             if !is_coord(name) {

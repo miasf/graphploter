@@ -1483,6 +1483,10 @@ check('RL3 範囲の無い ∃', quant('\\exists a\\in\\mathbb R,y=a^2+x'), '@ex
 check('RL3 範囲の無い ∃（波括弧）', quant('\\exists q\\in\\mathbb{R},(x,q)\\in F\\land(q,y)\\in G'), '@exists(q)(x,q)∈F∧(q,y)∈G')
 check('RL3 範囲の無い名前の並び', quant('\\forall a,b\\in\\mathbb R,x\\ge a'), '@forall(a)@forall(b)x>=a')
 check('RL3 半分の無限', quant('\\exists a\\in[0,\\infty),y=a'), '@exists(a,0,∞)y=a')
+// \nexists は ¬∃（決めたこと 7。作用域は ∃ と同じ）
+check('BF15 \\nexists 範囲あり', quant('\\nexists a\\in[0,1],y=ax^2'), '¬@exists(a,0,1)y=ax^(2)')
+check('BF15 \\nexists 範囲なし', quant('\\nexists a\\in\\mathbb R,y=a^2+x'), '¬@exists(a)y=a^(2)+x')
+check('BF15 \\nexists 条件の途中', quant('x>0\\land(\\nexists a\\in[0,1],y<ax)'), 'x>0∧(¬@exists(a,0,1)y<ax)')
 
 // 文書 15 の PI5（D26）: Desmos の波括弧 `\{条件\}` を `, 条件` に読み替える
 check('D26 範囲の波括弧', latexToText(String.raw`y=x^2\{0<x\le1\}`), 'y=x^(2), 0<x<=1')

@@ -2144,7 +2144,6 @@ fn psi_can_be_defined() {
 }
 
 #[test]
-#[ignore = "#334: 場合分けの条件に ≠・∈ が書けない"]
 fn cases_with_not_equal_and_membership() {
     let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &Default::default()));
     let ok = |src: &str| graph_core::equation::compile(src).map(|_| ());
@@ -2156,7 +2155,6 @@ fn cases_with_not_equal_and_membership() {
 }
 
 #[test]
-#[ignore = "#335: u·v×w が (u·v)×w と読まれる"]
 fn scalar_triple_product() {
     // LaTeX の u\cdot v\times w は u*v×w で届く
     for src in ["(1,0,0)*(0,1,0)×(0,0,1)", "(1,0,0)·(0,1,0)×(0,0,1)"] {
@@ -2166,7 +2164,6 @@ fn scalar_triple_product() {
 }
 
 #[test]
-#[ignore = "#336: f∘g(x) が「∘ の両側には関数を」の誤りになる"]
 fn composition_applied_without_parentheses() {
     let _d = graph_core::expand::install(graph_core::expand::Defs::parse("f(x)=x^2\ng(x)=x+1", &Default::default()));
     let r = graph_core::equation::compile("y=f∘g(x)").map(|_| ());
@@ -2188,13 +2185,45 @@ fn parenthesized_inverse_trig() {
 }
 
 #[test]
-#[ignore = "#338: 論理式の行の括弧の読み分けがずれる（((x<1))・字の °）"]
 fn formula_parentheses_and_degree_sign() {
     let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &Default::default()));
     for src in ["((x<1))∧y>0", "(x-45°)^(2)<0.1∧y<1"] {
         let r = graph_core::equation::compile(src).map(|p| p.kind_label());
         assert!(matches!(&r, Ok(k) if k.contains("不等式の領域")), "{src}: {r:?}");
     }
+}
+
+#[test]
+fn reading_kept_by_bf15() {
+    // 場合分けの条件: ∨・¬・∉ も、関係の連鎖だけの条件（今までの形）も
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &Default::default()));
+    let v = graph_core::equation::eval_batch_check("@cases(1, x<-1∨x>1; 0)", &[-2.0, 0.0, 2.0]);
+    assert_eq!(v, [1.0, 0.0, 1.0]);
+    let v = graph_core::equation::eval_batch_check("@cases(1, ¬(x<0), x∉[1,2]; 0)", &[-1.0, 0.5, 1.5, 3.0]);
+    assert_eq!(v, [0.0, 1.0, 0.0, 1.0]);
+    let v = graph_core::equation::eval_batch_check("@cases(x, 0<=x<=1, x≠1/2; 1/2, x=1/2; -1)", &[0.25, 0.5, 2.0]);
+    assert_eq!(v, [0.25, 0.5, -1.0]);
+    let e = graph_core::equation::compile("y=@cases(1, x; 0)").map(|_| ()).unwrap_err();
+    assert!(e.contains("場合分けの条件には"), "{e}");
+    // × は · より強いが、÷ の後は左から: 6/2×3 = 9。スカラーどうしの × は掛け算・ベクトルは外積のまま
+    assert_eq!(value("6/2×3"), 9.0);
+    assert_eq!(value("2·3×4"), 24.0);
+    assert_eq!(value("(1,2,3)×(4,5,6)·(1,0,0)"), -3.0);
+    // 合成: (f∘g)(x) も今までどおり。集合の合成 S∘R は relations.rs
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("f(x)=x^2\ng(x)=x+1", &Default::default()));
+    let v = graph_core::equation::eval_batch_check("(f∘g)(x)", &[1.0]);
+    assert_eq!(v, [4.0]);
+    let v = graph_core::equation::eval_batch_check("g∘f(x)", &[2.0]);
+    assert_eq!(v, [5.0]);
+    // 論理式の括弧: #145 の形・式の括弧の中の関係（場合分けの中）は今までどおり
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &Default::default()));
+    for src in ["(x<1)∧y>0", "(@cases(1, x<0; 2)+1)<y"] {
+        let r = graph_core::equation::compile(src).map(|p| p.kind_label());
+        assert!(matches!(&r, Ok(k) if k.contains("不等式の領域")), "{src}: {r:?}");
+    }
+    // x^{(2)} は 2 階導関数。累乗のつもりの y = x^((2)) は、そう言う（BF3 の残り）
+    let e = graph_core::equation::compile("y=x^((2))").map(|p| p.kind_label()).unwrap_err();
+    assert!(e.contains("x^{(2)} は 2 階導関数の書き方です。累乗なら x^2"), "{e}");
 }
 
 #[test]
