@@ -3292,7 +3292,8 @@ impl<'a> Expander<'a> {
     }
 
     /// 素数全体の Σ・Π（`from` 以上の素数。文書 19 の EL14・D23）: 素数 ≤ N の部分和・部分積に、残りの素数定理の積分の見積もりを足す
-    /// （[`crate::primes::total`]。N は ⚙ の設定、既定 $2^{20}$）。値を出したら注に「素数 N まで。残りは見積もり（約 …）」
+    /// （[`crate::primes::total_sliced`]。N は ⚙ の設定、既定 $2^{20}$）。値を出したら注に「素数 N まで。残りは見積もり（約 …）」。
+    /// 篩は時間で区切り、途中なら「途中の値（素数 ≤ m まで）」
     fn prime_total(&mut self, sum: bool, var: &str, from: i64, body: &Expr) -> Result<f64, String> {
         use crate::primes::Total;
         let sym = if sum { "Σ" } else { "Π" };
@@ -3302,24 +3303,42 @@ impl<'a> Expander<'a> {
         f.used_params().iter().for_each(|p| note_param(p));
         mark_numeric();
         let n = crate::primes::limit().max(2 * from.max(1) as u64);
+        // 篩は時間で区切る（止まらない守り。`docs/plan-bugfix.md` の 2.3）。続きの鍵は項の式とパラメータの値
+        let values: Vec<String> = f.used_params().iter().map(|p| format!("{p}={:?}", self.params.get(p))).collect();
+        let key = format!("{sum}\u{1}{var}\u{1}{from}\u{1}{g:?}\u{1}{}", values.join(","));
         // from より小さい素数の項は、和なら 0、積なら 1（対数 0）
         let below = |xs: &[f64], v: Vec<f64>, empty: f64| -> Vec<f64> { xs.iter().zip(v).map(|(x, v)| if *x < from as f64 { empty } else { v }).collect() };
-        let outcome = if sum {
+        let (outcome, reached) = if sum {
             let terms = |xs: &[f64]| -> Vec<f64> {
                 let mut out = vec![0.0; xs.len()];
                 f.eval_batch_real(&[xs], &mut out);
                 below(xs, out, 0.0)
             };
-            crate::primes::total(&terms, None, n)
+            crate::primes::total_sliced(Some(&key), &terms, None, n)
         } else {
             let term = crate::product::Term { value: &f, log: self.product_log(&g, var), at: &[] };
             let values = |xs: &[f64]| below(xs, term.values(xs), 1.0);
             let logs = |xs: &[f64]| below(xs, term.logs(xs), 0.0);
-            crate::primes::total(&values, Some(&logs), n)
+            crate::primes::total_sliced(Some(&key), &values, Some(&logs), n)
+        };
+        // 途中で返した（素数 ≤ m まで篩った所）: 値は m までの部分和・部分積に残りの見積もりを足した途中の値。判定は m で決める
+        // （残りの積分が発散する・小さくならないのは m によらない）
+        let n = match reached {
+            Some(m) => {
+                let upto = crate::primes::grouped(m);
+                crate::timing::note_unfinished(&format!("素数 ≤ {upto} まで"));
+                if matches!(outcome, Total::Value { .. }) {
+                    add_note(&format!("途中の値（素数 ≤ {upto} まで）"));
+                }
+                m
+            }
+            None => n,
         };
         match outcome {
             Total::Value { value, remainder } => {
-                add_note(&crate::primes::note(n, remainder));
+                if reached.is_none() {
+                    add_note(&crate::primes::note(n, remainder));
+                }
                 Ok(value)
             }
             // 0 に発散する積は、今の ∞ までの積と同じく値 0 と注
@@ -4095,7 +4114,10 @@ impl<'a> Expander<'a> {
                         xs.iter().zip(out).map(|(x, v)| if *x < from as f64 { 0.0 } else { v }).collect()
                     };
                     let n = crate::primes::limit().max(2 * from.max(1) as u64);
-                    let toward = match crate::primes::total(&terms, None, n) {
+                    // 行き先は残りの積分の発散で決まり、篩い終えた所によらないので、篩は時間で区切ってよい（値の行と同じ鍵。2.3）
+                    let values: Vec<String> = f.used_params().iter().map(|p| format!("{p}={:?}", self.params.get(p))).collect();
+                    let key = format!("true\u{1}{var}\u{1}{from}\u{1}{g:?}\u{1}{}", values.join(","));
+                    let toward = match crate::primes::total_sliced(Some(&key), &terms, None, n).0 {
                         crate::primes::Total::NotShrinking { toward } => toward,
                         _ => None,
                     };
@@ -8544,16 +8566,51 @@ impl<'a> Expander<'a> {
     }
 
     /// 項が数になる Σ・Π（var = a, …, b）を、式に展開せずに数で計算する（[`crate::accurate::Sum`]。文書 19 の D15）。
-    /// 項の式が座標などを含む・実数にならないときは None
+    /// 項の式が座標などを含む・実数にならないときは None。
+    /// 項の数に上限は無いので、時間で区切る（止まらない守り。`docs/plan-bugfix.md` の 2.3）: 頼みの持ち時間を過ぎたら、
+    /// 足した所までの状態を式とパラメータの値の鍵で覚えて、途中の値と「途中の値（k ≤ 3.2×10⁹ まで）」の注を返す（画面は「· 計算中」を足す）。次の頼みは続きから
+    /// （2¹⁶ 項ずつの区切りは 1 回で計算したときと同じなので、続けた値はビットまで同じ）
     fn many_terms(&mut self, sum: bool, var: &str, a: i64, b: i64, body: &Expr) -> Option<f64> {
+        use crate::timing::Resumed;
+        /// 続きの状態: 次の k と、そこまでの和・積
+        #[derive(Clone)]
+        struct Terms {
+            next: i64,
+            sum: crate::accurate::Sum,
+            product: crate::accurate::Product,
+        }
         const CHUNK: i64 = 1 << 16;
         let g = self.scalar(body).ok()?;
         let prog = crate::eval::Program::compile_with(&g, &[var], self.params).ok()?;
-        let (mut s, mut p) = (crate::accurate::Sum::default(), crate::accurate::Product::default());
+        prog.used_params().iter().for_each(|p| note_param(p));
+        let values: Vec<String> = prog.used_params().iter().map(|n| format!("{n}={:?}", self.params.get(n))).collect();
+        let key = format!("many_terms\u{1}{sum}\u{1}{var}\u{1}{a}\u{1}{b}\u{1}{g:?}\u{1}{}", values.join(","));
+        let value = |t: &Terms| if sum { t.sum.value() } else { t.product.value() };
+        // 途中で返すときの注（k は足し終えた最後の添字）
+        let partial = |t: &Terms| {
+            let upto = crate::timing::count_text((t.next - 1) as f64);
+            crate::timing::note_unfinished(&format!("{var} ≤ {upto} まで"));
+            add_note(&format!("途中の値（{var} ≤ {upto} まで）"));
+        };
+        let mut t = match crate::timing::resume::<Terms>(&key) {
+            Resumed::Done(t) => {
+                let v = value(&t);
+                crate::timing::save(&key, t, true);
+                return Some(v);
+            }
+            Resumed::Paused(t) => {
+                partial(&t);
+                let v = value(&t);
+                crate::timing::save(&key, t, false);
+                return Some(v);
+            }
+            Resumed::Continue(t) => t.unwrap_or(Terms { next: a, sum: Default::default(), product: Default::default() }),
+        };
+        let job = crate::timing::job();
         let mut ks: Vec<f64> = Vec::with_capacity(CHUNK as usize);
         let mut out = Vec::new();
-        let mut lo = a;
-        while lo <= b {
+        while t.next <= b {
+            let lo = t.next;
             let hi = lo.saturating_add(CHUNK - 1).min(b);
             ks.clear();
             ks.extend((lo..=hi).map(|k| k as f64));
@@ -8564,18 +8621,26 @@ impl<'a> Expander<'a> {
                     return None;
                 }
                 if sum {
-                    s.add(c.re);
+                    t.sum.add(c.re);
                 } else {
-                    p.add(c.re);
+                    t.product.add(c.re);
                 }
             }
             if hi == b {
                 break;
             }
-            lo = hi + 1;
+            t.next = hi + 1;
+            if job.out_of_time() {
+                partial(&t);
+                let v = value(&t);
+                crate::timing::save(&key, t, false);
+                return Some(v);
+            }
         }
-        prog.used_params().iter().for_each(|p| note_param(p));
-        Some(if sum { s.value() } else { p.value() })
+        t.next = b.saturating_add(1);
+        let v = value(&t);
+        crate::timing::save(&key, t, true);
+        Some(v)
     }
 
     /// … のリストを数の並びにする。`[a, …, c]`（公差 1）・`[a, b, …, c]`（公差 b − a）は今までどおり、`[1, 4, 9, …, 100]`（3 項以上）は

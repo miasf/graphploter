@@ -937,7 +937,10 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     const vectorLimit = vectorLimitInfo(r.vector_limit(), r.vector_limit_vars(), r.vector_limit_texts())
     // → の左が式の極限だけの行（文書 2 の X5）: 行き先ごとの結果。1 変数なら元の関数を点線の所に
     const preimageLimit = preimageLimitInfo(r.preimage_limit(), r.preimage_limit_vars(), r.preimage_limit_texts())
-    const value = shownValue(r.values())
+    // 時間で区切って途中で返した仕事（docs/plan-bugfix.md の 2.3）。値は途中のもの
+    const unfinished = r.unfinished
+    const shown = shownValue(r.values())
+    const value = shown && unfinished ? { ...shown, partial: true } : shown
     // 点での方向微分の確かめ（文書 2 の W1）
     const directional = directionalReport(r.ddir_report(), r.ddir_name())
     // 複素積分の図と留数定理の表（文書 6 の Z4）
@@ -1319,7 +1322,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     const total = performance.now() - t0
     const timing: PlotTiming = { ...tally, total, sentAt: performance.timeOrigin + performance.now() }
     const usedDefs = [...new Set([...defs.used, ...rangeDefsUsed])]
-    res = { requestId, ok: true, mesh, kind, limit, ...(multiLimit ? { multiLimit } : {}), ...(vectorLimit ? { vectorLimit } : {}), ...(preimageLimit ? { preimageLimit } : {}), value, ...(undefinedNote ? { undefinedNote } : {}), directional, ...(directionalLesson ? { directionalLesson } : {}), ...(contour ? { contour } : {}), ms: total, usedParams, usedDefs, defName: defs.name, odeStates: defs.ode, odeVar: defs.odeVar, odeT0: defs.odeT0, sequenceTable, param, cap, timing, reprojected, cost: costOf(kind, mesh.curve, req.flat) }
+    res = { requestId, ok: true, mesh, kind, limit, ...(multiLimit ? { multiLimit } : {}), ...(vectorLimit ? { vectorLimit } : {}), ...(preimageLimit ? { preimageLimit } : {}), value, ...(unfinished ? { unfinished } : {}), ...(undefinedNote ? { undefinedNote } : {}), directional, ...(directionalLesson ? { directionalLesson } : {}), ...(contour ? { contour } : {}), ms: total, usedParams, usedDefs, defName: defs.name, odeStates: defs.ode, odeVar: defs.odeVar, odeT0: defs.odeT0, sequenceTable, param, cap, timing, reprojected, cost: costOf(kind, mesh.curve, req.flat) }
   } catch (e) {
     field_mode_reset()
     raster_mode_reset()

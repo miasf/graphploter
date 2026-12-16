@@ -491,6 +491,8 @@ export interface PlotItem extends PlotStyle {
   error?: string
   /** 計算にかかった時間などの情報 */
   info?: string
+  /** 時間で区切って途中で返した仕事の知らせ（計算エンジンの `MeshResult::unfinished`。docs/plan-bugfix.md の 2.3）。保存しない */
+  unfinished?: string
   /** 媒介変数の範囲 */
   ranges: ParamRanges
   /** 行の後ろの括弧の範囲 `(\cos t,\sin t)\ (0\le t\le\pi)` を、最後に範囲の欄へ写したときの範囲（JSON。保存しない。AB3）。
@@ -1860,6 +1862,11 @@ export type PlotResponse =
       preimageLimit?: PreimageLimitResult
       /** 定数の式の値（座標・媒介変数を使う式では無い） */
       value?: ShownValue
+      /**
+       * 時間で区切って途中で返した仕事の知らせ（「k ≤ 3.2×10⁹ まで」。計算エンジンの `MeshResult::unfinished`。docs/plan-bugfix.md の 2.3）。
+       * あれば値・図は途中のもの。画面は「· 計算中」を出し、同じ頼みをすぐもう一度出す（エンジンが覚えた所から続ける）
+       */
+      unfinished?: string
       /** 陽関数の値がどこでも定義されないときの理由の文（a = 0 の y = 1/a。#263。「値が実数になりません」の代わりに出す） */
       undefinedNote?: string
       /** 点での方向微分の確かめ（点での方向微分を使う式だけ。文書 2 の W1） */
@@ -1903,6 +1910,8 @@ export interface ShownValue {
   total: number
   /** 積分・極限・∞ の和などの数値の手続きを通ったか（「≈」にする） */
   numeric: boolean
+  /** 時間で区切った途中の値（「≈」にして「（途中）」を添える。docs/plan-bugfix.md の 2.3） */
+  partial?: boolean
   /** 将来の厳密値（LaTeX）。今は使わない */
   exact?: string[][]
 }

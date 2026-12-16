@@ -25,7 +25,7 @@ impl Domain {
 }
 
 /// 描画用のメッシュデータ。Three.js の BufferGeometry にそのまま渡せる形。
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Mesh {
     /// 頂点座標 [x0, y0, z0, x1, y1, z1, ...]
     pub positions: Vec<f32>,

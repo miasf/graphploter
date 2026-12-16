@@ -3400,6 +3400,8 @@
       }
       // スライダーが増えた・名前が変わった: ほかの行の取っ手（文書 6 の N4）を求め直す（その行の描き直しが先に届いていることがある）
       if (!prev || prev.name !== res.param.name) for (const it of items) if (it !== item && !it.param) refreshHandles(it)
+      // 値が時間で区切った途中のもの（a = 項の多い Σ。docs/plan-bugfix.md の 2.3）: 終わるまで同じ頼みを続ける
+      if (res.unfinished) fineNext.add(item.id)
       return
     }
 
@@ -3711,8 +3713,14 @@
       else if (m.error) item.info += ` · ${row}に誤りがあるので、直交座標で描きます`
       else if (linearMapped.has(item.id)) item.info += ' · 線形写像の行が描けない表示なので、直交座標で描きます'
     }
+    item.unfinished = res.unfinished || undefined
     if (preview !== null) {
       // 2段階の表示: 粗い版を出したので、続けて細かく計算する（終わったら1回だけ差し替える）
+      item.info += ' · 計算中'
+      fineNext.add(item.id)
+    } else if (res.unfinished) {
+      // 時間で区切って途中で返した（項の多い Σ・素数の篩・リストの組み合わせ。docs/plan-bugfix.md の 2.3）: 途中の値・図を出して、
+      // 同じ頼みをすぐもう一度出す（計算エンジンが覚えた所から続ける）。式・パラメータが変われば初めから。行を消す・隠すとやめる
       item.info += ' · 計算中'
       fineNext.add(item.id)
     }
