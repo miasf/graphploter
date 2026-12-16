@@ -113,7 +113,26 @@ pub fn limit_inf(t: &Term, x: &str) -> Result<Lim, Stop> {
     match g.limitinf(&e)? {
         // 中の文字（ω‿・Ω‿i）が残った値は出さない（書き換えの漏れ）
         Lim::Value(v) if internal(&v) => Err(nf("Gruntz の書き換えが残りました")),
+        // 実数でない定数（負の数の対数 ln(−1/x) = iπ − ln x・i）を含む式は、実部が発散しても虚部が残るので ±∞ ではない（#322。
+        // ln x の x → −∞、左からの ln(x)/x）。先頭の係数の符号は実部だけを見るので、ここで断る
+        Lim::PlusInf | Lim::MinusInf if nonreal_const(&e, x) => Err(nf("実数の値になりません（定義域の外の側）")),
         l => Ok(l),
+    }
+}
+
+/// `x` を含まない部分に、実数でないと分かる数（虚部が 0 でない・負の数の対数・負の数の整数でないべき）があるか
+fn nonreal_const(t: &Term, x: &str) -> bool {
+    if !has(t, x) {
+        if super::term::re_im(t).is_some_and(|(_, im)| !im.is_zero()) {
+            return true;
+        }
+    }
+    match t {
+        Term::Fn(Func::Ln, a) if a.len() == 1 && !has(&a[0], x) && super::values::real_sign(&a[0]) == Some(-1) => true,
+        Term::Pow(b, e) if !has(b, x) && super::values::real_sign(b) == Some(-1) && e.as_rat().is_some_and(|q| num::as_int(q).is_none()) => true,
+        Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) => v.iter().any(|y| nonreal_const(y, x)),
+        Term::Pow(b, e) => nonreal_const(b, x) || nonreal_const(e, x),
+        _ => false,
     }
 }
 

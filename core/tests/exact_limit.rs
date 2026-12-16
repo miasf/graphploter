@@ -98,12 +98,17 @@ fn squeeze_does_not_claim_zero() {
 /// 定義域の外の側（x < 0 の ln x・√x）を実数の ±∞ や 0 とみなして「存在しません」と言わない。
 /// 片側だけで定義されるので、もう片側の値（ln(x)/x と 1/(x ln x) は −∞、√x e^{1/x} は +∞。ln(x)/x² は今も −∞）
 #[test]
-#[ignore = "#322: 定義域の外の側を実数の ±∞・0 とみなして「存在しません」と言う"]
 fn outside_the_domain_is_not_a_real_side() {
     for (src, want) in [
         ("@lim(x,0) ln(x)/x", "−∞ に発散します"),
         ("@lim(x,0) 1/(x ln(x))", "−∞ に発散します"),
         ("@lim(x,0) sqrt(x) e^(1/x)", "+∞ に発散します"),
+        // 今までも言えたもの（定義域の確かめで変わらない）
+        ("@lim(x,0) ln(x)/x^2", "−∞ に発散します"),
+        ("@lim(x,0) ln(x)", "−∞ に発散します"),
+        // 右が定義域の外（中身が負の ln）
+        ("@lim(x,0) ln(-x)/x", "+∞ に発散します"),
+        ("@lim(x,1) ln(1-x)/(1-x)", "−∞ に発散します"),
     ] {
         match run(src) {
             Outcome::NotExist(s) => assert_eq!(s, want, "{src}"),
@@ -114,12 +119,27 @@ fn outside_the_domain_is_not_a_real_side() {
 
 /// 定義域の外の側で展開が失敗しても、片側だけの定義域として、もう片側の発散を言う（ln x の 0 は今も「−∞ に発散します」）
 #[test]
-#[ignore = "#323: 定義域の外の側の展開が失敗すると、片側だけの発散を言えない"]
 fn one_sided_divergence_when_the_other_side_fails() {
     for src in ["@lim(x,0) 1/sqrt(x)", "@lim(x,0) x^(-1/2)"] {
         match run(src) {
             Outcome::NotExist(s) => assert_eq!(s, "+∞ に発散します", "{src}"),
             other => panic!("{src}: {other:?}"),
         }
+    }
+    // arcsin・arccos の 1 は右が定義域の外。有限の値は照らし合わせが要るので見つからないままでよいが、理由は内部の言葉（符号の決まらない係数）でない
+    for src in ["@lim(x,1) arcsin(x)", "@lim(x,1) arccos(x)"] {
+        match run(src) {
+            Outcome::Found(_) => {}
+            Outcome::NotFound(s) => assert!(!s.contains("符号の決まらない"), "{src}: {s}"),
+            other => panic!("{src}: {other:?}"),
+        }
+    }
+}
+
+/// 片側の展開の係数に実数でない定数があれば（左の ln(−h) = ℓ + iπ）、その側を ±∞ と言わない（#322）
+#[test]
+fn complex_side_is_not_plus_or_minus_infinity() {
+    for src in ["@lim(x,0,-1) ln(x)/x", "@lim(x,0,-1) 1/(x ln(x))"] {
+        assert!(!matches!(run(src), Outcome::NotExist(_) | Outcome::Found(_)), "{src}: {:?}", run(src));
     }
 }

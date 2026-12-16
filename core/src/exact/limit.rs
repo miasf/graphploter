@@ -404,6 +404,10 @@ fn by_series(t: &Term, x: &str, map: &Map) -> Result<Lim, Stop> {
         if c1.is_zero() {
             return classify(&p, &c0);
         }
+        // c₀ が実数でない（左の ln(−h) = ℓ + iπ）なら、虚部も発散するので ±∞ ではない（#322）
+        if !is_real(&c0) {
+            return Err(Stop::NotFound("実数の値になりません（定義域の外の側）".into()));
+        }
         let s = sign(&c1).ok_or_else(|| Stop::NotFound("符号の決まらない係数".into()))?;
         return Ok(if s > 0 { Lim::MinusInf } else { Lim::PlusInf });
     }
@@ -456,13 +460,56 @@ fn oscillates(t: &Term, x: &str, map: &Map) -> bool {
     false
 }
 
+/// 近づく先のそば（片側）で負と分かるか（[`eventually_positive`] の裏。先頭の係数が実数で負、$\ln h$ があれば $\ln h \to -\infty$ として）
+fn eventually_negative(b: &Term, x: &str, map: &Map) -> bool {
+    if !uses(b, x) {
+        return b.is_number() && is_real(b) && sign(b) == Some(-1);
+    }
+    let Ok((_, c)) = leading(b, x, map) else { return false };
+    if !has_log(&c) {
+        return is_real(&c) && sign(&c) == Some(-1);
+    }
+    match split_log(&c) {
+        Some((c1, c0)) if c1.is_zero() => is_real(&c0) && sign(&c0) == Some(-1),
+        Some((c1, _)) => is_real(&c1) && sign(&c1) == Some(1),
+        None => false,
+    }
+}
+
+/// 近づく先のそば（片側）が実数の定義域の外と分かるか: 中身が負になる $\ln$・$\log_{10}$・$\sqrt{\ }$・整数でないべき
+/// （`x^(1/3)` は主値なので負の側は実数でない。実数の根は `surd`）、中身が $[-1, 1]$ の外の $\arcsin$・$\arccos$、1 より小さい $\operatorname{arccosh}$
+/// を含む（#322・#323。$\frac{\ln x}{x}$・$\frac{1}{\sqrt x}$ の左、$\arcsin x$ の 1 の右）
+fn outside_domain(t: &Term, x: &str, map: &Map) -> bool {
+    if !uses(t, x) {
+        return false;
+    }
+    let here = match t {
+        Term::Fn(Func::Ln | Func::Log10 | Func::Sqrt, a) if a.len() == 1 => eventually_negative(&a[0], x, map),
+        // arcsin・arccos は中身が [−1, 1] の外（1 − u か 1 + u が負）、arccosh は 1 より小さい中身で実数でない
+        Term::Fn(Func::Asin | Func::Acos, a) if a.len() == 1 => {
+            eventually_negative(&add(vec![Term::one(), neg(a[0].clone())]), x, map) || eventually_negative(&add(vec![Term::one(), a[0].clone()]), x, map)
+        }
+        Term::Fn(Func::Acosh, a) if a.len() == 1 => eventually_negative(&add(vec![a[0].clone(), Term::int(-1)]), x, map),
+        Term::Pow(b, e) if **b != Term::Atom(Atom::E) && uses(b, x) => {
+            let integer = !uses(e, x) && e.as_rat().and_then(num::as_int).is_some();
+            !integer && eventually_negative(b, x, map)
+        }
+        _ => false,
+    };
+    here || match t {
+        Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) => v.iter().any(|y| outside_domain(y, x, map)),
+        Term::Pow(b, e) => outside_domain(b, x, map) || outside_domain(e, x, map),
+        _ => false,
+    }
+}
+
 /// 極限。`side` は 0（両側）・1（右）・−1（左）
 pub fn limit(t: &Term, x: &str, to: &Point, side: i32) -> Result<Lim, Stop> {
     // 変数を含まない式（正規化で消えた sin²x + cos²x − 1 など）の極限は、その式そのもの
     if !uses(t, x) {
         return Ok(Lim::Value(t.clone()));
     }
-    let maps: Vec<(Map, &str)> = match to {
+    let mut maps: Vec<(Map, &str)> = match to {
         Point::PlusInf => vec![(Map::Infinite(1), "")],
         Point::MinusInf => vec![(Map::Infinite(-1), "")],
         Point::Finite(a) => match side {
@@ -471,6 +518,15 @@ pub fn limit(t: &Term, x: &str, to: &Point, side: i32) -> Result<Lim, Stop> {
             _ => vec![(Map::Finite(a.clone(), 1), "右"), (Map::Finite(a.clone(), -1), "左")],
         },
     };
+    // 両側（実数の点）で、片側だけが実数の定義域の外（ln x・√x の左）なら、定義域は片側だけなので、もう片側の値にする（#322・#323）
+    if let (Point::Finite(a), 2) = (to, maps.len()) {
+        if is_real(a) {
+            let out: Vec<bool> = maps.iter().map(|(m, _)| outside_domain(t, x, m)).collect();
+            if out[0] != out[1] {
+                maps.retain(|(m, _)| !outside_domain(t, x, m));
+            }
+        }
+    }
     for (m, _) in &maps {
         if oscillates(t, x, m) {
             return Err(Stop::NotExist("振動します（三角関数の中身が発散します）".into()));
