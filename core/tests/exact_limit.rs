@@ -94,3 +94,32 @@ fn squeeze_does_not_claim_zero() {
         }
     }
 }
+
+/// 定義域の外の側（x < 0 の ln x・√x）を実数の ±∞ や 0 とみなして「存在しません」と言わない。
+/// 片側だけで定義されるので、もう片側の値（ln(x)/x と 1/(x ln x) は −∞、√x e^{1/x} は +∞。ln(x)/x² は今も −∞）
+#[test]
+#[ignore = "#322: 定義域の外の側を実数の ±∞・0 とみなして「存在しません」と言う"]
+fn outside_the_domain_is_not_a_real_side() {
+    for (src, want) in [
+        ("@lim(x,0) ln(x)/x", "−∞ に発散します"),
+        ("@lim(x,0) 1/(x ln(x))", "−∞ に発散します"),
+        ("@lim(x,0) sqrt(x) e^(1/x)", "+∞ に発散します"),
+    ] {
+        match run(src) {
+            Outcome::NotExist(s) => assert_eq!(s, want, "{src}"),
+            other => panic!("{src}: {other:?}"),
+        }
+    }
+}
+
+/// 定義域の外の側で展開が失敗しても、片側だけの定義域として、もう片側の発散を言う（ln x の 0 は今も「−∞ に発散します」）
+#[test]
+#[ignore = "#323: 定義域の外の側の展開が失敗すると、片側だけの発散を言えない"]
+fn one_sided_divergence_when_the_other_side_fails() {
+    for src in ["@lim(x,0) 1/sqrt(x)", "@lim(x,0) x^(-1/2)"] {
+        match run(src) {
+            Outcome::NotExist(s) => assert_eq!(s, "+∞ に発散します", "{src}"),
+            other => panic!("{src}: {other:?}"),
+        }
+    }
+}

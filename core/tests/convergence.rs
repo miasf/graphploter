@@ -517,3 +517,24 @@ fn removable_end_with_cancellation_converges() {
         assert!((v - want).abs() < 1e-8, "{src}: {v} ≠ {want}");
     }
 }
+
+/// 標本が浅い所で f64 をあふれる発散（有限の標本が 6 個未満）を「判定できない」にしない
+/// （x → ∞ と x → 0⁺ はどちらも右の欄。同じ行の厳密値の欄は +∞ を出すが、数値のパネルが「判定できません」）
+#[test]
+#[ignore = "#319: 標本が浅い所であふれる発散を判定できない"]
+fn overflowing_divergence_in_one_variable() {
+    for src in ["@lim(x,∞) e^(x^2)", "@lim(x,0,1) e^(10/x)", "@lim(x,0,1) e^(1000/x)"] {
+        let v = limit(src);
+        assert_eq!((v[4], v[5]), (2.0, f64::INFINITY), "{src}: {v:?}");
+    }
+}
+
+/// ゆっくりしたべきの発散（x^{−1/3} の 0⁺・x^{1/3}・n^{1/3}・n^{0.45}）を「判定できない」にしない
+#[test]
+#[ignore = "#320: ゆっくりしたべきの発散を判定できない"]
+fn slow_power_divergence_in_one_variable() {
+    for src in ["@lim(x,0,1) x^(-1/3)", "@lim(x,∞) x^(1/3)", "@lim(n,∞) n^(1/3)", "@lim(n,∞) n^(0.45)"] {
+        let v = limit(src);
+        assert_eq!((v[4], v[5]), (2.0, f64::INFINITY), "{src}: {v:?}");
+    }
+}

@@ -1430,3 +1430,15 @@ fn el4_iterated_sine_converges_everywhere() {
     assert!(!kind.contains("≤ x ≤ 0.0001"), "{kind}");
     assert!(!kind.contains("判定できない点 400"), "{kind}");
 }
+
+/// 座標の入る ∞ の和で、初めの項が 4 つ以上ちょうど 0（C(k, 4) の k = 0..3）でも、そこで収束したとしない
+#[test]
+#[ignore = "#325: 座標の入る Σ の ∞ が、0 の項が 4 つ続くと収束したとする"]
+fn leading_zero_terms_do_not_stop_the_truncated_sum() {
+    let xs = [0.1, 0.5, -0.5];
+    let vs = values_in_x("@sum(k,0,∞) nCr(k,4) x^k", &xs);
+    for (x, v) in xs.iter().zip(&vs) {
+        let want = x.powi(4) / (1.0 - x).powi(5);
+        assert!((v - want).abs() <= 1e-9 * want.abs().max(1e-3), "x = {x} で {v}（正しくは {want}）");
+    }
+}
