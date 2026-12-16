@@ -34,6 +34,13 @@ strip = "debuginfo"
 [package.metadata.wasm-pack.profile.release]
 wasm-opt = false
 
+# 手元の確かめ用の WASM（`npm run wasm -- --fast`。web/scripts/wasm.mjs）: release と同じ最適化の強さで、全体の最適化（LTO）を切り、
+# 並べて組み立てる。公開（npm run build）と CI は release のまま。大きさ・速さの差は web/scripts/wasm.mjs の頭に書いた
+[profile.wasm-fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+
 # dashu（厳密値の道だけが使う）は大きさを優先して最適化する（WASM の大きさの予算。計画 docs/plan-exact-core.md の EX5）
 [profile.release.package.dashu-float]
 opt-level = "s"

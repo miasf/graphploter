@@ -1,7 +1,11 @@
 // 文書 5（docs/plan-performance.md）の Q10: 動いている間の質の差を測り、並べた絵を残す。あわせて O4・Q3・Q4 の発動の条件の数も同じ掃引から出す。
 //
 //   cd web && npx vite --port 5187 --strictPort     （別の端末で。5173 は使わない）
-//   node tools/motion-check/check.cjs [--url http://localhost:5187] [--only 名前の一部|名前の一部] [--shots 3] [--out 置き場] [--tag desktop]
+//   node tools/motion-check/check.cjs [--url http://localhost:5187] [--only 名前の一部|名前の一部] [--shots 3] [--out 置き場] [--tag desktop] [--fast]
+//
+// --fast: 速い型（&motion=0。一区切りのデバッグの一巡で、誤り・console・落ち着くまでの時間だけを見るとき。CLAUDE.md）。
+// 視点を回す測り・Q10 の絵の比べ・カーソルの応答（Q4）を飛ばし、絵も撮らない。--tag の既定は fast、--out の既定は OS の一時置き場の
+// graphploter-motion-check/（Q10 の記録 docs/visual/motion/desktop.md を空の表で上書きせず、作業ツリーにファイルを増やさない）
 //
 // ページ ?bench=1&set=samples&shots=N（web/src/lib/bench.ts の runSampleSweep）を、手元の Chrome（画面あり・本物の GPU。
 // tools/gpu-g3/browser.cjs と同じ開き方）で開き、全部のサンプルを描いて回し、次を置き場（既定 docs/visual/motion/）に書く:
@@ -14,6 +18,7 @@
 // - <tag>-shots.txt: 絵とサンプルの対応
 // 窓は 1280 × 800・画素密度 1（O2・Q7 の数と同じ）。計測が乱れないよう、ほかの画面ありの Chrome で計測を流している間は動かさない。
 const fs = require('fs')
+const os = require('os')
 const path = require('path')
 const { launchBrowser, rendererName } = require('../gpu-g3/browser.cjs')
 
@@ -24,9 +29,10 @@ const opt = (name, def) => {
 }
 const base = opt('--url', 'http://localhost:5187')
 const only = opt('--only', null)
-const shots = Number(opt('--shots', '3'))
-const outDir = path.resolve(opt('--out', path.join(__dirname, '../../docs/visual/motion')))
-const tag = opt('--tag', 'desktop')
+const fast = args.includes('--fast')
+const shots = fast ? 0 : Number(opt('--shots', '3'))
+const outDir = path.resolve(opt('--out', fast ? path.join(os.tmpdir(), 'graphploter-motion-check') : path.join(__dirname, '../../docs/visual/motion')))
+const tag = opt('--tag', fast ? 'fast' : 'desktop')
 
 ;(async () => {
   const browser = await launchBrowser()
@@ -42,19 +48,23 @@ const tag = opt('--tag', 'desktop')
     }
     if (m.type() === 'error') errors.push(m.text().slice(0, 300))
   })
-  const url = `${base}/?bench=1&set=samples&shots=${shots}${only ? `&only=${encodeURIComponent(only)}` : ''}`
+  const url = `${base}/?bench=1&set=samples&shots=${shots}${fast ? '&motion=0' : ''}${only ? `&only=${encodeURIComponent(only)}` : ''}`
   console.log(`開く: ${url}`)
   const t0 = Date.now()
   await page.goto(url)
-  // 30 秒ごとに進み具合（画面の左上の 1 行目）を出す。同じ行が 3 分続いたら、止まっているとみなして知らせる（画面ありの Chrome が裏に回ると描画が止まることがある）
+  // 30 秒ごとに進み具合（画面の左上の 1 行目）を出す。同じ行が 3 分続いたら、止まっているとみなして知らせる（画面ありの Chrome が裏に回ると描画が止まることがある）。
+  // 終わったかは 1 秒ごとに見る（前は 30 秒ごとで、終わってから平均 15 秒待っていた）
   let res = null
   let last = ''
   let same = 0
+  let nextLog = Date.now() + 30_000
   while (!res) {
     res = await page.evaluate(() => globalThis.__benchResults ?? null)
     if (res) break
     if (Date.now() - t0 > 90 * 60_000) throw new Error('90 分で終わらなかった')
-    await page.waitForTimeout(30_000)
+    await page.waitForTimeout(1000)
+    if (Date.now() < nextLog) continue
+    nextLog += 30_000
     const line = await page.evaluate(() => (document.querySelector('.bench-report')?.textContent ?? '').split('\n')[0])
     same = line === last ? same + 1 : 0
     last = line
@@ -76,7 +86,10 @@ const tag = opt('--tag', 'desktop')
   }
   fs.writeFileSync(path.join(outDir, `${tag}-shots.txt`), list.join('\n') + '\n')
   console.log(head.join('\n'))
+  console.log(`書いた所: ${path.join(outDir, tag)}.md・.json`)
   console.log(list.join('\n'))
+  const phases = res.text.split('\n').find((l) => l.startsWith('時間の内訳'))
+  if (phases) console.log(phases)
   console.log(`誤りのあるサンプル: ${res.sweep.filter((r) => r.errors.length).length}`)
   console.log(`console の誤り: ${errors.length}`)
   for (const e of errors.slice(0, 10)) console.log('  ' + e)

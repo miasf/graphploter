@@ -1,33 +1,78 @@
 // 計算エンジン（core/）を WASM にビルドする（docs/plan-performance.md の Q6）。
 //
 //   node scripts/wasm.mjs            SIMD 版（-C target-feature=+simd128）を src/wasm-core/ に作る（npm run wasm。dev はこれだけ）
-//   node scripts/wasm.mjs --nosimd   SIMD 無し版を src/wasm-core-nosimd/ に作る（npm run wasm:nosimd。npm run build は両方）
+//   node scripts/wasm.mjs --nosimd   SIMD 無し版を src/wasm-core-nosimd/ に作る（npm run wasm:nosimd）
+//   node scripts/wasm.mjs --both     2 つを同時に組み立てる（npm run build・CI）。cargo の組み立てを 2 つ並べ、
+//                                    wasm-pack（wasm-bindgen を初回に落としてくる）はその後に 1 つずつ（同じ置き場への同時の落としを避ける）。
+//                                    後の wasm-pack の cargo は 0.09 秒で何もしない。lib.rs を触った後の 2 つ: 順に 898 秒 → --both 470 秒（2026-12-16）
+//   node scripts/wasm.mjs --fast     手元の確かめ用（npm run wasm -- --fast）。core/Cargo.toml の [profile.wasm-fast]
+//                                    （release から LTO を切り、codegen-units = 16）で組み立てる。--nosimd・--both とも組み合わせられる
+//
+// --fast の組み立ては速いが、WASM は大きく、少し遅い（下の数）。公開（npm run build）と CI は --fast を使わない。
+// 画面の速さ・WASM の大きさを測るとき（計画の予算・区切りの一巡の時間を記録に残すとき）は、--fast を付けずに作り直す。
+//   2026-12-16（8 スレッドの Windows 機。lib.rs を触った後の組み立て。ほかの作業者の組み立てと同時なので揺れが大きい）:
+//   組み立て: release 331〜544 秒（4 回）→ --fast 155・172 秒（初回は依存も作って 150 秒）。.wasm は 13.1 → 16.1 MB（+22 %）。
+//   接着コード（graph_core.js）と型（graph_core.d.ts）は同じ（npm run check は --fast の WASM でもよい）。
+//   全部のサンプルの一巡（&motion=0）: release 12.8・14.7 分、--fast 15.1 分。計算担当の total の合計は 136 → 189 秒
+//   （サンプルごとの比の中央値 1.02・75 % 点 2.05。同じ release を 2 回流した差が 70 → 136 秒あり、揺れの方が大きい）
 //
 // どちらを読み込むかは、画面側の src/lib/wasmLoad.ts がブラウザで決める（SIMD が使えない・?simd=0 なら SIMD 無し版）。
 // 接着コード（graph_core.js）は SIMD 版のものだけを使うので、SIMD 無し版を作ったら、2 つの graph_core.js が同じかを確かめる。
 // RUSTFLAGS は npm のスクリプトから渡す（.cargo/config.toml にすると、ネイティブのテストまで変わるので作らない）。
-import { execSync } from 'node:child_process'
+import { execSync, spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const core = path.resolve(web, '../core')
-const nosimd = process.argv.includes('--nosimd')
-const outDir = path.join(web, 'src', nosimd ? 'wasm-core-nosimd' : 'wasm-core')
+const both = process.argv.includes('--both')
+const fast = process.argv.includes('--fast')
+const kinds = both ? [false, true] : [process.argv.includes('--nosimd')]
 
-const env = { ...process.env }
-if (nosimd) {
-  delete env.RUSTFLAGS
-  // ビルドの置き場を分ける（RUSTFLAGS が違うビルドを同じ置き場で交互に作ると、毎回全部作り直しになる）
-  env.CARGO_TARGET_DIR = path.join(core, 'target', 'nosimd')
-} else {
-  env.RUSTFLAGS = '-C target-feature=+simd128'
+/** SIMD 版・SIMD 無し版の環境（RUSTFLAGS と置き場） */
+function envFor(nosimd) {
+  const env = { ...process.env }
+  if (nosimd) {
+    delete env.RUSTFLAGS
+    // ビルドの置き場を分ける（RUSTFLAGS が違うビルドを同じ置き場で交互に作ると、毎回全部作り直しになる）
+    env.CARGO_TARGET_DIR = path.join(core, 'target', 'nosimd')
+  } else {
+    env.RUSTFLAGS = '-C target-feature=+simd128'
+  }
+  return env
 }
-// シェル経由で呼ぶ（Windows で wasm-pack が .cmd のときも動くように）。パスは引用符で囲む
-execSync(`wasm-pack build "${core}" --target web --out-dir "${outDir}" --no-pack`, { env, stdio: 'inherit' })
 
-if (nosimd) {
+// --fast は wasm-pack の --profile で組み立てる（置き場は target/wasm32-unknown-unknown/wasm-fast/ で、release の結果を消さない）。
+// wasm-opt は release でも切っている（Cargo.toml）ので、ここでも --no-opt で切る
+const cargoProfile = fast ? '--profile wasm-fast' : '--release'
+
+if (both) {
+  // wasm-pack が中で流すのと同じ cargo build を先に 2 つ並べて流す（同じ引数・環境なので、後の wasm-pack の cargo は何もしない）
+  const builds = kinds.map(
+    (nosimd) =>
+      new Promise((resolve, reject) => {
+        const child = spawn(`cargo build --lib ${cargoProfile} --target wasm32-unknown-unknown`, {
+          cwd: core,
+          env: envFor(nosimd),
+          stdio: 'inherit',
+          shell: true,
+        })
+        child.on('error', reject)
+        child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`${nosimd ? 'SIMD 無し版' : 'SIMD 版'}の cargo build が落ちた（終了コード ${code}）`))))
+      }),
+  )
+  await Promise.all(builds)
+}
+
+for (const nosimd of kinds) {
+  const outDir = path.join(web, 'src', nosimd ? 'wasm-core-nosimd' : 'wasm-core')
+  const profile = fast ? '--profile wasm-fast --no-opt' : ''
+  // シェル経由で呼ぶ（Windows で wasm-pack が .cmd のときも動くように）。パスは引用符で囲む
+  execSync(`wasm-pack build "${core}" --target web --out-dir "${outDir}" --no-pack ${profile}`, { env: envFor(nosimd), stdio: 'inherit' })
+}
+
+if (kinds.includes(true)) {
   // 2 つのビルドの接着コードが違うと、SIMD 無し版の .wasm を SIMD 版の接着コードで読めない（計画の 6 章の 9）
   const glue = (dir) => readFileSync(path.join(web, 'src', dir, 'graph_core.js'), 'utf8')
   let simdGlue
