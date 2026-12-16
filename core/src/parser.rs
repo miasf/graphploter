@@ -1190,7 +1190,15 @@ impl Parser<'_> {
                     let op = if *self.peek() == Tok::Cross { "cross" } else { "compose" };
                     self.next();
                     let rhs = self.unary()?;
-                    lhs = Expr::Op { op: op.into(), args: vec![lhs, rhs] };
+                    lhs = match rhs {
+                        // f ∘ g(x) は (f ∘ g)(x)（#336）。関数の呼び出しを、合成した関数の当てはめ（並べた積。`(f ∘ g)(x)` と同じ形）にする
+                        Expr::Apply { name, primes: 0, mut args } if op == "compose" && !args.is_empty() => {
+                            let arg = if args.len() == 1 { args.remove(0) } else { Expr::Tuple(args) };
+                            let f = Expr::Op { op: op.into(), args: vec![lhs, Expr::Var(name)] };
+                            Expr::Bin(BinOp::Mul, Box::new(f), Box::new(arg))
+                        }
+                        rhs => Expr::Op { op: op.into(), args: vec![lhs, rhs] },
+                    };
                     continue;
                 }
                 // 関係の名前（x R y の R）の前では、掛け算にせず項を終える（文書 13 の RL1）
@@ -1202,7 +1210,15 @@ impl Parser<'_> {
                 }
                 _ => return Ok(lhs),
             };
-            let rhs = self.unary()?;
+            let mut rhs = self.unary()?;
+            // × は掛け算 · より強く結ぶ: u·v×w = u·(v×w)（スカラー三重積。#335）。÷ の後は今までどおり左から（6/2×3 = 9）
+            if op == BinOp::Mul {
+                while *self.peek() == Tok::Cross {
+                    self.next();
+                    let w = self.unary()?;
+                    rhs = Expr::Op { op: "cross".into(), args: vec![rhs, w] };
+                }
+            }
             lhs = Expr::Bin(op, Box::new(lhs), Box::new(rhs));
         }
     }
@@ -1606,7 +1622,7 @@ impl Parser<'_> {
 
     /// 場合分け `@cases(値, 条件, 条件; 値, 条件; それ以外の値)`（`@cases(` は読んだ後）。
     /// 場合ごとに `Expr::Op { op: "case", args: [値, 関係の連鎖, …] }`、関係の連鎖は `Expr::Op { op: "rel:<≤", args: [式, 式, 式] }`
-    /// （`rel:` の後に関係を 1 文字ずつ。`=` `<` `≤` `>` `≥`）
+    /// （`rel:` の後に関係を 1 文字ずつ。`=` `<` `≤` `>` `≥`）。関係の連鎖だけでない条件（≠・∈・∨ など）は `Expr::Cond`（#334）
     fn cases(&mut self) -> Result<Expr, ParseError> {
         let mut cases = Vec::new();
         loop {
@@ -1614,23 +1630,39 @@ impl Parser<'_> {
             let mut args = vec![value];
             while *self.peek() == Tok::Comma {
                 self.next();
-                let mut exprs = vec![self.expr()?];
+                let start = self.i;
+                let first = self.expr();
+                let mut exprs = Vec::new();
                 let mut rels = String::new();
-                while let Tok::Rel(r) = *self.peek() {
-                    self.next();
-                    rels.push(match r {
-                        Rel::Eq => '=',
-                        Rel::Lt => '<',
-                        Rel::Le => '≤',
-                        Rel::Gt => '>',
-                        Rel::Ge => '≥',
-                    });
-                    exprs.push(self.expr()?);
+                if let Ok(e) = first {
+                    exprs.push(e);
+                    while let Tok::Rel(r) = *self.peek() {
+                        self.next();
+                        rels.push(match r {
+                            Rel::Eq => '=',
+                            Rel::Lt => '<',
+                            Rel::Le => '≤',
+                            Rel::Gt => '>',
+                            Rel::Ge => '≥',
+                        });
+                        exprs.push(self.expr()?);
+                    }
                 }
-                if rels.is_empty() {
-                    return err("場合分けの条件には、x < 0 のように =・< などを書いてください", self.pos());
+                if !rels.is_empty() && matches!(self.peek(), Tok::Comma | Tok::Semi | Tok::RParen) {
+                    args.push(Expr::Op { op: format!("rel:{rels}"), args: exprs });
+                    continue;
                 }
-                args.push(Expr::Op { op: format!("rel:{rels}"), args: exprs });
+                // 関係の連鎖だけでない条件（≠・∈・∨・∧・¬ を含む）は、行の条件と同じ論理式として読む（#334）
+                self.i = start;
+                match self.equivalence() {
+                    Ok(Formula::Set(_)) | Err(_) if rels.is_empty() => {
+                        self.i = start;
+                        self.expr()?;
+                        return err("場合分けの条件には、x < 0 のように =・<・≠・∈ などを書いてください", self.pos());
+                    }
+                    Ok(f) => args.push(Expr::Cond(Box::new(f))),
+                    Err(e) => return Err(e),
+                }
             }
             cases.push(Expr::Op { op: "case".into(), args });
             match self.peek() {
@@ -2618,11 +2650,23 @@ impl Parser<'_> {
 
     /// `(` の後が論理式か（対応する `)` までの深さ 1 に、関係・論理・集合の記号があるか）
     fn paren_is_formula(&self) -> bool {
+        self.paren_is_formula_at(self.i)
+    }
+
+    /// [`Self::paren_is_formula`] の、`self.toks[at]` の `(` から読む形。中身が括弧 1 つだけ（`((x < 1))`）なら、内側の括弧で決める（#338）
+    fn paren_is_formula_at(&self, at: usize) -> bool {
+        if matches!(self.toks.get(at + 1).map(|t| &t.tok), Some(Tok::LParen)) {
+            if let Some(close) = self.matching_close(at + 1) {
+                if matches!(self.toks.get(close + 1).map(|t| &t.tok), Some(Tok::RParen)) {
+                    return self.paren_is_formula_at(at + 1);
+                }
+            }
+        }
         let mut depth = 0;
-        for (k, t) in self.toks[self.i..].iter().enumerate() {
+        for (k, t) in self.toks[at..].iter().enumerate() {
             match &t.tok {
                 // 中置の関係の名前 (x R y)（文書 13 の RL1）
-                Tok::Var(n) if depth == 1 && k > 0 && self.rels.contains(n) && value_end(&self.toks[self.i + k - 1].tok) => return true,
+                Tok::Var(n) if depth == 1 && k > 0 && self.rels.contains(n) && value_end(&self.toks[at + k - 1].tok) => return true,
                 Tok::LParen | Tok::LBracket | Tok::LMat => depth += 1,
                 Tok::RParen | Tok::RBracket | Tok::RMat => {
                     depth -= 1;
@@ -2630,12 +2674,33 @@ impl Parser<'_> {
                         return false;
                     }
                 }
+                // 度の記号 45° は値の一部（#338）
+                Tok::Sym('°') => {}
                 Tok::Rel(_) | Tok::Sym(_) if depth == 1 => return true,
                 Tok::Eof => return false,
                 _ => {}
             }
         }
         false
+    }
+
+    /// `self.toks[open]` の開き括弧（`(`・`[`・行列）に対応する閉じ括弧の位置
+    fn matching_close(&self, open: usize) -> Option<usize> {
+        let mut depth = 0usize;
+        for (k, t) in self.toks.iter().enumerate().skip(open) {
+            match t.tok {
+                Tok::LParen | Tok::LBracket | Tok::LMat => depth += 1,
+                Tok::RParen | Tok::RBracket | Tok::RMat => {
+                    depth = depth.checked_sub(1)?;
+                    if depth == 0 {
+                        return Some(k);
+                    }
+                }
+                Tok::Eof => return None,
+                _ => {}
+            }
+        }
+        None
     }
 
     fn logic_atom(&mut self) -> Result<Formula, ParseError> {

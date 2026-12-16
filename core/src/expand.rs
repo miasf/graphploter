@@ -732,6 +732,32 @@ fn sequence_body_features(body: &Expr, name: &str) -> (bool, bool) {
     (found.get(), has_cases.get())
 }
 
+/// 場合分けの条件の 1 つ（`rel:…` の関係の連鎖か `Expr::Cond`）を論理式にする（#334）
+fn condition_formula(c: &Expr) -> Result<crate::parser::Formula, String> {
+    use crate::parser::{Chain, Formula};
+    match c {
+        Expr::Cond(f) => Ok((**f).clone()),
+        Expr::Op { op, args } if op.starts_with("rel:") => {
+            let rels = op
+                .trim_start_matches("rel:")
+                .chars()
+                .map(|r| match r {
+                    '<' => Rel::Lt,
+                    '≤' => Rel::Le,
+                    '>' => Rel::Gt,
+                    '≥' => Rel::Ge,
+                    _ => Rel::Eq,
+                })
+                .collect::<Vec<_>>();
+            Ok(Formula::Chain(Chain { pos: vec![0; args.len()], exprs: args.clone(), rels }))
+        }
+        _ => Err("内部エラー: 条件の形".into()),
+    }
+}
+
+/// 論理式の条件を「かつ」のかたまりに分けた後の、場合の数の目安（`logic::MAX_CLAUSES` と同じ）
+const MAX_CASE_PIECES: usize = crate::logic::MAX_CLAUSES;
+
 fn initial_index(name: &str, param: &str) -> Option<i64> {
     let suffix = param.strip_prefix(name)?;
     let k: i64 = suffix.parse().ok()?;
@@ -2853,6 +2879,41 @@ impl<'a> Expander<'a> {
         let mut choose_branch = self.term_evaluation.is_some();
         for (k, case) in cases.iter().enumerate() {
             let Expr::Op { args, .. } = case else { return Err("内部エラー: 場合分けの形".into()) };
+            // 論理式の条件（≠・∈・∨ など。#334）は選言標準形にし、「かつ」のかたまりごとに同じ値の場合を並べる（初めに合う場合を使う）
+            if args[1..].iter().any(|c| matches!(c, Expr::Cond(_))) {
+                let formula = crate::parser::Formula::And(args[1..].iter().map(condition_formula).collect::<Result<Vec<_>, _>>()?);
+                let clauses = crate::logic::clauses(&formula, &[], &set_def)?;
+                let mut split = Vec::new();
+                for clause in clauses {
+                    let mut chains = vec![args[0].clone()];
+                    for lit in clause {
+                        use crate::logic::Op;
+                        let (rel, l, r) = match lit.op {
+                            Op::Lt => ("<", lit.l, lit.r),
+                            Op::Le => ("≤", lit.l, lit.r),
+                            Op::Eq => ("=", lit.l, lit.r),
+                            // a ≠ b は |a − b| > 0
+                            Op::Ne => (">", Expr::Call(Func::Abs, vec![Expr::Bin(BinOp::Sub, Box::new(lit.l), Box::new(lit.r))]), Expr::Num(0.0)),
+                        };
+                        chains.push(Expr::Op { op: format!("rel:{rel}"), args: vec![l, r] });
+                    }
+                    // 「かつ」のかたまりが空なら、いつも成り立つ（0 ≤ 0 と書く。条件の無い場合と区別する）
+                    if chains.len() == 1 {
+                        chains.push(Expr::Op { op: "rel:≤".into(), args: vec![Expr::Num(0.0), Expr::Num(0.0)] });
+                    }
+                    split.push(Expr::Op { op: "case".into(), args: chains });
+                }
+                if split.is_empty() {
+                    // 決して成り立たない条件（0 < 0）
+                    split.push(Expr::Op { op: "case".into(), args: vec![args[0].clone(), Expr::Op { op: "rel:<".into(), args: vec![Expr::Num(0.0), Expr::Num(0.0)] }] });
+                }
+                let mut rest = cases.to_vec();
+                rest.splice(k..=k, split);
+                if rest.len() > 4 * MAX_CASE_PIECES {
+                    return Err("場合分けの条件が多すぎます".into());
+                }
+                return self.cases(&rest);
+            }
             let mut margins = Vec::new();
             let mut strict: u64 = 0;
             for chain in &args[1..] {
