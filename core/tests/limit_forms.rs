@@ -703,10 +703,29 @@ fn preimage_definition_arguments() {
     assert_eq!(m.values()[5], 5.0);
 }
 
-/// 左右の値の差がとても小さくても、誤差の見積もりより十分大きければ「一致しません」
+/// 左右の値の差がとても小さくても、誤差の見積もりより十分大きければ「一致しません」（#357）
 #[test]
-#[ignore = "#357: 両側の極限で左右の ∓10^(-10) を同じとみなして 0 を返す"]
 fn two_sided_limit_with_tiny_jump_does_not_exist() {
-    let r = graph_core::equation::eval_constant("@lim(x,0)(10^(-10) sign(x))");
-    assert!(matches!(&r, Err(e) if e.contains("一致しません")), "{r:?}");
+    for src in ["@lim(x,0)(10^(-10) sign(x))", "@lim(x,0)(10^(-15) sign(x))", "@lim(x,1)(10^(-12) floor(x))", "@lim(x,0)(10^(-10) (x+sign(x)))"] {
+        let r = graph_core::equation::eval_constant(src);
+        assert!(matches!(&r, Err(e) if e.contains("一致しません")), "{src}: {r:?}");
+    }
+    // 逆向き: 左右が丸めだけ違う（なめらかな式の外挿の値）ものは「一致しません」にしない
+    for (src, want) in [
+        ("@lim(x,0)(sin(x)/x)", 1.0),
+        ("@lim(x,0)((e^x-1)/x)", 1.0),
+        ("@lim(x,0)((1-cos(x))/x^2)", 0.5),
+        ("@lim(x,0)(x sin(1/x))", 0.0),
+        ("@lim(x,0)((1+x)^(1/x))", std::f64::consts::E),
+        ("@lim(x,0)(ln(1+x)/x)", 1.0),
+        ("@lim(x,0)(tan(x)/x)", 1.0),
+        ("@lim(x,0)((sqrt(1+x)-1)/x)", 0.5),
+        ("@lim(x,0)(10^(-10) + x)", 1e-10),
+        ("@lim(x,0)(10^(-10) cos(x))", 1e-10),
+        ("@lim(x,2)((x^2-4)/(x-2))", 4.0),
+        ("@lim(x,1)(ln(x)/(x-1))", 1.0),
+    ] {
+        let v = graph_core::equation::eval_constant(src).unwrap_or_else(|e| panic!("{src}: {e}"));
+        assert!((v - want).abs() <= 1e-8 * want.abs().max(1.0), "{src}: {v}（正しくは {want}）");
+    }
 }

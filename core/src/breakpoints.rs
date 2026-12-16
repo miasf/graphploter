@@ -114,9 +114,8 @@ fn collect(e: &Expr, var: &str, out: &mut Vec<(Expr, Kind)>) {
     }
 }
 
-/// 標本の点（有限の区間は等分、∞ の端は t = a + L s/(1 − s) で写す）
-fn sample_points(a: f64, b: f64) -> Vec<f64> {
-    let n = SAMPLES;
+/// 標本の点（`n` 等分。有限の区間は等分、∞ の端は t = a + L s/(1 − s) で写す）
+fn sample_points(a: f64, b: f64, n: usize) -> Vec<f64> {
     match (a.is_finite(), b.is_finite()) {
         (true, true) => (0..=n).map(|k| a + (b - a) * k as f64 / n as f64).collect(),
         (true, false) => {
@@ -136,9 +135,9 @@ fn sample_points(a: f64, b: f64) -> Vec<f64> {
             v
         }
         (false, false) => {
-            let mut v = sample_points(f64::NEG_INFINITY, 0.0);
+            let mut v = sample_points(f64::NEG_INFINITY, 0.0, n);
             v.pop();
-            v.extend(sample_points(0.0, f64::INFINITY));
+            v.extend(sample_points(0.0, f64::INFINITY, n));
             v
         }
     }
@@ -152,14 +151,14 @@ fn value(p: &Program, t: f64) -> f64 {
 }
 
 /// g(m) = 0 で、g(l) ≠ 0・g(r) ≠ 0（l < m < r）のとき、m を含む g = 0 の幅の両端を二分法で詰めて、その真ん中
-fn zero_run_center(p: &Program, l: f64, m: f64, r: f64) -> f64 {
+fn zero_run_center(value: &dyn Fn(f64) -> f64, l: f64, m: f64, r: f64) -> f64 {
     let edge = |mut nonzero: f64, mut zero: f64| {
         for _ in 0..200 {
             let t = 0.5 * (nonzero + zero);
             if t == nonzero || t == zero {
                 break;
             }
-            if value(p, t) == 0.0 { zero = t } else { nonzero = t }
+            if value(t) == 0.0 { zero = t } else { nonzero = t }
         }
         zero
     };
@@ -168,20 +167,73 @@ fn zero_run_center(p: &Program, l: f64, m: f64, r: f64) -> f64 {
 
 /// 区間 [a, b]（端は ±∞ でもよい）の中で、被積分関数 `f`（変数 `var`）の区間を分ける点を探す
 pub fn find(f: &Expr, var: &str, params: &Params, a: f64, b: f64) -> Found {
+    let mut parts = Vec::new();
+    collect(f, var, &mut parts);
+    let progs: Vec<(Program, Kind)> = parts.iter().filter_map(|(g, kind)| Program::compile_with(g, &[var], params).ok().map(|p| (p, *kind))).collect();
+    search(&progs, a, b, SAMPLES, &|p: &Program, xs: &[f64]| xs.iter().map(|&t| value(p, t)).collect(), &value)
+}
+
+/// 累次積分のいちばん内側の積分の、外側の変数で動く区間を分ける点（#356。$\int_0^1\int_0^1 |x - y|^{-1/2}\,dx\,dy$ の $x = y$）。
+/// もとになる式を外側の変数も入れて一度だけ命令列にし、外側の変数の値ごとに [`Moving::find`] で区間の中の点を探す
+pub struct Moving {
+    parts: Vec<(Program, Kind)>,
+    outer: usize,
+}
+
+/// [`Moving::find`] の標本の数（外側の変数の値ごとに探すので、1 重の積分の [`SAMPLES`] より少なくする）
+const MOVING_SAMPLES: usize = 64;
+
+impl Moving {
+    /// 中身 `f`、変数 `names`（外側から。最後が内側の積分の変数）
+    pub fn new(f: &Expr, names: &[&str], params: &Params) -> Moving {
+        let Some((var, _)) = names.split_last() else { return Moving { parts: Vec::new(), outer: 0 } };
+        let mut parts = Vec::new();
+        collect(f, var, &mut parts);
+        let parts = parts.iter().filter_map(|(g, kind)| Program::compile_with(g, names, params).ok().map(|p| (p, *kind))).collect();
+        Moving { parts, outer: names.len() - 1 }
+    }
+
+    /// 分ける点のもとになる式が無い（中身がなめらか）
+    pub fn is_empty(&self) -> bool {
+        self.parts.is_empty()
+    }
+
+    /// 外側の変数が `outer` のときの、区間 [a, b] の中の分ける点
+    pub fn find(&self, outer: &[f64], a: f64, b: f64) -> Found {
+        let n = self.outer;
+        let batch = |p: &Program, ts: &[f64]| -> Vec<f64> {
+            let cols: Vec<Vec<f64>> = (0..=n).map(|k| if k == n { ts.to_vec() } else { vec![outer[k]; ts.len()] }).collect();
+            let inputs: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
+            let mut vals = vec![C::new(0.0, 0.0); ts.len()];
+            p.eval_batch(&inputs, &mut vals);
+            vals.into_iter().map(as_real).collect()
+        };
+        let one = |p: &Program, t: f64| batch(p, &[t])[0];
+        search(&self.parts, a, b, MOVING_SAMPLES, &batch, &one)
+    }
+}
+
+/// [`find`]・[`Moving::find`] の本体: もとになる式 `parts` の命令列ごとに、`n` 等分の標本の値（`batch`）から g = 0 の所を探す（1 点の値は `one`）
+fn search(
+    parts: &[(Program, Kind)],
+    a: f64,
+    b: f64,
+    n: usize,
+    batch: &dyn Fn(&Program, &[f64]) -> Vec<f64>,
+    one: &dyn Fn(&Program, f64) -> f64,
+) -> Found {
     let (a, b) = (a.min(b), a.max(b));
     let mut found = Found { points: Vec::new(), too_many_singular: false };
     if !(a < b) {
         return found;
     }
-    let mut parts = Vec::new();
-    collect(f, var, &mut parts);
-    let xs = sample_points(a, b);
+    let xs = sample_points(a, b, n);
     let width = if a.is_finite() && b.is_finite() { b - a } else { 1.0 };
     let mut singular = Vec::new();
     let mut other = Vec::new();
-    for (g, kind) in &parts {
-        let Ok(p) = Program::compile_with(g, &[var], params) else { continue };
-        let ys: Vec<f64> = xs.iter().map(|&t| value(&p, t)).collect();
+    for (p, kind) in parts {
+        let value = |p: &Program, t: f64| one(p, t);
+        let ys: Vec<f64> = batch(p, &xs);
         let scale = ys.iter().filter(|y| y.is_finite()).fold(0.0f64, |m, y| m.max(y.abs()));
         let target = if *kind == Kind::Singular { &mut singular } else { &mut other };
         for k in 0..xs.len() - 1 {
@@ -198,7 +250,7 @@ pub fn find(f: &Expr, var: &str, params: &Params, a: f64, b: f64) -> Found {
                         if m == lo || m == hi {
                             break;
                         }
-                        if value(&p, m).floor() == side { lo = m } else { hi = m }
+                        if value(p, m).floor() == side { lo = m } else { hi = m }
                     }
                     target.push(0.5 * (lo + hi));
                 }
@@ -216,7 +268,7 @@ pub fn find(f: &Expr, var: &str, params: &Params, a: f64, b: f64) -> Found {
                     if m == lo || m == hi {
                         break;
                     }
-                    let ym = value(&p, m);
+                    let ym = value(p, m);
                     if !ym.is_finite() {
                         break;
                     }
@@ -231,16 +283,16 @@ pub fn find(f: &Expr, var: &str, params: &Params, a: f64, b: f64) -> Found {
                 let phi = 0.618_033_988_749_895;
                 for _ in 0..120 {
                     let (m1, m2) = (hi - phi * (hi - lo), lo + phi * (hi - lo));
-                    if value(&p, m1).abs() <= value(&p, m2).abs() { hi = m2 } else { lo = m1 }
+                    if value(p, m1).abs() <= value(p, m2).abs() { hi = m2 } else { lo = m1 }
                     if hi - lo <= 1e-15 * width.max(lo.abs()) {
                         break;
                     }
                 }
                 let m = 0.5 * (lo + hi);
-                if value(&p, m).abs() <= 1e-10 * scale.max(f64::MIN_POSITIVE) {
+                if value(p, m).abs() <= 1e-10 * scale.max(f64::MIN_POSITIVE) {
                     // 丸めで g がちょうど 0 になる幅がある（1 − cos x は |x| < 1.05 × 10⁻⁸ で 0）: その幅の真ん中にする。
                     // 幅の端で分けると、点の片側だけで中身が ∞ になり、反対側は有限の大きな値で平らになる（#299）
-                    let m = if value(&p, m) == 0.0 { zero_run_center(&p, xs[k - 1], m, x1) } else { m };
+                    let m = if value(p, m) == 0.0 { zero_run_center(&|t| one(p, t), xs[k - 1], m, x1) } else { m };
                     target.push(m);
                 }
             }

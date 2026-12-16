@@ -144,11 +144,22 @@ fn complex_side_is_not_plus_or_minus_infinity() {
     }
 }
 
-/// ∞ − ∞ の和は、項の順によらず勝つ側の無限大になる
+/// ∞ − ∞ の和は、項の順によらず勝つ側の無限大になる（#358）。
+/// 極限の中身は直後の項なので（README「極限の中身は直後の項で、和・差全体の極限を取るときは括弧で囲む」）、和全体の極限は括弧で囲む
 #[test]
-#[ignore = "#358: ln を先頭にした ∞−∞ の和で ln の側の無限大を答えにする"]
 fn infinity_minus_infinity_with_ln_first() {
-    for (src, want) in [("@lim(x,0,1) ln(x)+1/x", "+∞"), ("@lim(x,0,1) 1/x+ln(x)", "+∞"), ("@lim(x,∞) ln(x)-x", "−∞"), ("@lim(x,∞) -x+ln(x)", "−∞")] {
+    for (src, want) in [
+        ("@lim(x,0,1) (ln(x)+1/x)", "+∞"),
+        ("@lim(x,0,1) (1/x+ln(x))", "+∞"),
+        ("@lim(x,0,1) (ln(x)+2/x)", "+∞"),
+        ("@lim(x,∞) (ln(x)-x)", "−∞"),
+        ("@lim(x,∞) (-x+ln(x))", "−∞"),
+    ] {
+        let o = run(src);
+        assert!(matches!(&o, graph_core::exact::Outcome::NotExist(m) if m.contains(want)), "{src}: {o:?}");
+    }
+    // 括弧が無ければ、極限は先頭の項だけ（\lim_{x\to0^+}\ln x の −∞ に 1/x を足す形）。issue の「−∞」はこの読み方どおり
+    for (src, want) in [("@lim(x,0,1) ln(x)+1/x", "−∞"), ("@lim(x,∞) ln(x)-x", "+∞")] {
         let o = run(src);
         assert!(matches!(&o, graph_core::exact::Outcome::NotExist(m) if m.contains(want)), "{src}: {o:?}");
     }

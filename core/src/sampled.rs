@@ -69,7 +69,8 @@ fn padded(v: &[f64]) -> Vec<f64> {
 
 /// 片側の極限（[`limit::analyze`] の片側と同じ位置・同じ判定。浅い所で決まれば残りを求めない）。上限に届いたら None。
 /// `asked` に、求めた標本の数（外側の数。入れ子の内側の分は数えない）を足す
-fn side(sampler: &mut impl Sampler, point: f64, dir: f64, asked: &mut usize) -> Result<Option<Behavior>, String> {
+/// 有限の値なら、その誤差の見積もり（[`limit::error_of`]。無ければ NaN）も返す（#357）
+fn side(sampler: &mut impl Sampler, point: f64, dir: f64, asked: &mut usize) -> Result<Option<(Behavior, f64)>, String> {
     let inputs = limit::side_inputs(point, dir);
     let mut eval = |from: usize, to: usize| -> Result<Option<Vec<f64>>, String> {
         let xs: Vec<f64> = inputs[0][from..to].iter().chain(&inputs[1][from..to]).copied().collect();
@@ -78,7 +79,14 @@ fn side(sampler: &mut impl Sampler, point: f64, dir: f64, asked: &mut usize) -> 
         Ok(Some(ys.into_iter().zip(&xs).map(|(y, &x)| if x != point && x.is_finite() { y } else { f64::NAN }).collect()))
     };
     let ([a, b], cut) = deepen(&mut eval)?;
-    Ok((!cut).then(|| limit::behavior_of(&a, &b)))
+    Ok((!cut).then(|| {
+        let behavior = limit::behavior_of(&a, &b);
+        let error = match behavior {
+            Behavior::Value(v) if v.is_finite() => limit::error_of(&a, &b, v),
+            _ => f64::NAN,
+        };
+        (behavior, error)
+    }))
 }
 
 /// 計算量の上限の誤り（今までと同じ文）
@@ -99,10 +107,12 @@ pub(crate) fn analyze(
     let mut asked = 0usize;
     let finite = target.is_finite();
     let mut approach = |sampler: &mut _, dir: f64| side(sampler, target, dir, &mut asked)?.ok_or_else(|| BUDGET.to_string());
-    let left = if (finite && (graph || side_ <= 0)) || target == f64::NEG_INFINITY { approach(sampler, -1.0)? } else { Behavior::Unknown };
-    let right = if (finite && (graph || side_ >= 0)) || target == f64::INFINITY { approach(sampler, 1.0)? } else { Behavior::Unknown };
+    let unknown = (Behavior::Unknown, f64::NAN);
+    let (left, el) = if (finite && (graph || side_ <= 0)) || target == f64::NEG_INFINITY { approach(sampler, -1.0)? } else { unknown };
+    let (right, er) = if (finite && (graph || side_ >= 0)) || target == f64::INFINITY { approach(sampler, 1.0)? } else { unknown };
     let mut report = Report {
         variable: variable.to_string(), target, side: side_, left, right, defined: None, sequence: false, lesson: Vec::new(), convergence: None, cycle: Vec::new(),
+        errors: [el, er],
     };
     if !graph {
         return Ok((report, None));
