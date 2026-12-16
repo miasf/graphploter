@@ -4016,16 +4016,23 @@ impl<'a> Expander<'a> {
         for p in [&step, &start].into_iter().chain(outer.as_ref()) {
             p.used_params().iter().for_each(|p| note_param(p));
         }
-        let nest = Nest::new(step, start, outer, context.uses_var(INDEX) || seed.uses_var(INDEX));
+        // 不動点の道（計画 docs/plan-bugfix.md の 2.4）: 段がくり返しに入らなければ、最後の段から不動点 T* で極限を決める
+        let slope = crate::nest::slope(&context, &[HOLE, INDEX], self.params);
+        let nest = Nest::new(step, start, outer, context.uses_var(INDEX) || seed.uses_var(INDEX)).with_slope(slope);
         let run = |mut nest: Nest, graph: bool| {
             let mut sample = |ms: &[f64]| Ok(nest.values(ms));
-            crate::limit::sequence(&mut sample, var, graph, 1.0)
+            let mut result = crate::limit::sequence(&mut sample, var, graph, 1.0)?;
+            let note = crate::nest::settle_report(&nest, &mut result.1);
+            Ok::<_, String>((result, note))
         };
-        let result = run(nest.clone(), graph)?;
+        let (result, note) = run(nest.clone(), graph)?;
+        if let Some(note) = note {
+            add_note(&note);
+        }
         // D11: 種 0 の値が、ほかの種（1, −1, 2）の値と違えば知らせる（ほかの種で値が出ないものは比べない）
         if let (true, Ok(v)) = (check, result.1.value()) {
             for t0 in [1.0, -1.0, 2.0] {
-                let Ok(w) = run(nest.with_seed(t0), false).and_then(|(_, r)| r.value()) else { continue };
+                let Ok(w) = run(nest.with_seed(t0), false).and_then(|((_, r), _)| r.value()) else { continue };
                 if v != w && !crate::limit::same_value(v, w) {
                     let num = crate::limit::number_text;
                     crate::ellipsis::record(crate::ellipsis::Reading {
