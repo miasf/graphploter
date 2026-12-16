@@ -746,9 +746,9 @@ impl Solver<'_> {
         Self::adapt(&iv, (self.hi[a] - self.lo[a]) / OUTER_PANELS as f64, OUTER_DEPTH, &eval, None).pop().unwrap_or_default()
     }
 
-    /// 粗い標本の点（箱を決めるため）
-    fn coarse(&self) -> Vec<[f64; 3]> {
-        self.coarse_n(48, 20)
+    /// 粗い標本の点（箱を決めるため）。`fine` は種の格子を 2 倍ずつ細かくした回数（ふつうは 0）
+    fn coarse(&self, fine: u32) -> Vec<[f64; 3]> {
+        self.coarse_n(48 << fine, 20 << fine)
     }
 
     /// 粗い標本の点。射影ごとに、曲線は `curve` 個、曲面は `surface` × `surface` 個の種から
@@ -838,8 +838,21 @@ pub fn nodes(m: &Manifold) -> Result<Vec<Node>, String> {
         open[a] = [m.known[a].0.is_none(), m.known[a].1.is_none()];
     }
     let mut pts = Vec::new();
+    // 種の格子を細かくした回数。種の間隔より小さい図形（原点のまわりの半径 0.04 の円。#307）は、箱を広げる前に格子を細かくして探す。
+    // 回数の上限は手間で決める（平面の曲線 48 → 384 個の種、曲面と空間の曲線は 4 倍まで）。細かくするのは、平面の曲線では箱を広げるたび、
+    // ほかは最初の箱だけ（空の集合で、広げる 14 回のたびに細かい格子を探すと、曲面では 2 秒ほどかかる）
+    let mut fine = 0;
+    let plane_curve = p == 2 && q == 1;
+    let max_fine = if plane_curve { 3 } else { 2 };
     for round in 0..=MAX_GROW {
-        pts = s.coarse();
+        pts = s.coarse(fine);
+        while pts.is_empty() && fine < max_fine && (round == 0 || plane_curve) {
+            fine += 1;
+            pts = s.coarse(fine);
+        }
+        if pts.is_empty() {
+            fine = 0;
+        }
         let mut grow = false;
         for a in 0..p {
             let span = s.hi[a] - s.lo[a];
@@ -871,17 +884,31 @@ pub fn nodes(m: &Manifold) -> Result<Vec<Node>, String> {
     }
     // 端の書かれていない向きは、点のある所まで箱を詰める（粗い標本の升目 2 つ分ほどの余白）。
     // 書かれた端（0 ≤ z）は詰めない（粗い標本が拾わなかった細い所 — 円錐の頂点の近くなど — を切り落とさない）
-    for a in 0..p {
-        let span = s.hi[a] - s.lo[a];
-        let mn = pts.iter().map(|q| q[a]).fold(f64::INFINITY, f64::min);
-        let mx = pts.iter().map(|q| q[a]).fold(f64::NEG_INFINITY, f64::max);
-        let pad = span / 10.0;
-        if open[a][0] {
-            s.lo[a] = s.lo[a].max(mn - pad);
+    // 種の格子を細かくして見つけた小さい図形は、箱が図形の大きさほどになるまで詰め直す（求積の標本は細かくしないので、
+    // 箱が図形よりずっと大きいままだと、切り口の標本の間に図形が落ちる）
+    loop {
+        let mut shrunk = false;
+        for a in 0..p {
+            let span = s.hi[a] - s.lo[a];
+            let mn = pts.iter().map(|q| q[a]).fold(f64::INFINITY, f64::min);
+            let mx = pts.iter().map(|q| q[a]).fold(f64::NEG_INFINITY, f64::max);
+            let pad = span / 10.0;
+            if open[a][0] {
+                s.lo[a] = s.lo[a].max(mn - pad);
+            }
+            if open[a][1] {
+                s.hi[a] = s.hi[a].min(mx + pad);
+            }
+            shrunk |= s.hi[a] - s.lo[a] < 0.5 * span;
         }
-        if open[a][1] {
-            s.hi[a] = s.hi[a].min(mx + pad);
+        if fine == 0 || !shrunk {
+            break;
         }
+        let again = s.coarse(fine);
+        if again.is_empty() {
+            break;
+        }
+        pts = again;
     }
     let mut out = Vec::new();
     for ci in 0..s.charts.len() {

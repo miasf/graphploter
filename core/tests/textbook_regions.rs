@@ -141,20 +141,25 @@ fn closed_extrema() {
 
 /// 3 重積分の中身が、試す 3 点でたまたま同じ値（max(r², 25)・⌊r²/30⌋ は r² < 25 の点で一定）でも定数とみなさない
 #[test]
-#[ignore = "#305: 3 重積分の中身がばらばらな 3 点で同じ値だと定数とみなす"]
 fn piecewise_constant_integrand_in_ball() {
     for (src, want) in [
         ("@intset((x,y,z), x^2+y^2+z^2<=100)(max(x^2+y^2+z^2,25))", 245000.0 * PI / 3.0),
         ("@intset((x,y,z), x^2+y^2+z^2<=100)(floor((x^2+y^2+z^2)/30))", 4.0 * PI / 3.0 * (3000.0 - 30f64.powf(1.5) - 60f64.powf(1.5) - 90f64.powf(1.5))),
+        // 中身の max・min・⌊⌋・⌈⌉ で領域を分ける（2 重積分・min・⌈⌉ も）。∫min(x, y) = −½∫|x − y| = −4√2π（半径 2 の球）
+        ("@intset((x,y), x^2+y^2<=100)(floor((x^2+y^2)/30))", 120.0 * PI),
+        ("@intset((x,y,z), x^2+y^2+z^2<=4)(min(x,y))", -4.0 * 2f64.sqrt() * PI),
+        ("@intset((x,y), 0<=x<=3, 0<=y<=2)(ceil(x)*floor(y))", 6.0),
+        // 球殻（v² の係数が正の条件で、内側の積分の区間が抜ける。3 重積分を内側の 1 次元の積分にする道）
+        ("@intset((x,y,z), x^2+y^2+z^2<=100, x^2+y^2+z^2>=25)(x^2+y^2+z^2)", 77500.0 * PI),
+        ("@intset((x, y, z), 1 ≤ x^2 + y^2 + z^2 ≤ 4)(1)", 28.0 * PI / 3.0),
     ] {
         let v = eval_constant(src).unwrap_or_else(|e| panic!("{src}: {e}"));
-        assert!((v - want).abs() <= 1e-6 * want, "{src}: {v}（正しくは {want}）");
+        assert!((v - want).abs() <= 1e-6 * want.abs(), "{src}: {v}（正しくは {want}）");
     }
 }
 
 /// 1 本の線の上で領域が 7 つ以上に分かれても、7 つ目から捨てない（0 ≤ x ≤ 40 の sin x ≥ 0 は 7 つ）
 #[test]
-#[ignore = "#306: 1 本の線の上で領域が 7 つ以上に分かれると 7 つ目から捨てる"]
 fn many_runs_on_a_line() {
     let src = "@intset((x,y), 0<=x<=40, 0<=y<=1, sin(x)>=0)(1)";
     let v = eval_constant(src).unwrap_or_else(|e| panic!("{src}: {e}"));

@@ -7257,6 +7257,8 @@ impl<'a> Expander<'a> {
             let v = vars[k].as_str();
             let outer: Vec<String> = vars.iter().enumerate().filter(|(i, _)| *i != k).map(|(_, s)| s.clone()).collect();
             let (mut lows, mut highs, mut rest) = (Vec::new(), Vec::new(), Vec::new());
+            // v² の係数が正の条件（球殻の内側の球の外 x² + y² + z² ≥ 25）の、抜ける区間 (r₁, r₂) と判別式。1 つまで
+            let mut hole: Option<(Expr, Expr, Expr)> = None;
             for (l, s, r) in pairs {
                 if !l.uses_var(v) && !r.uses_var(v) {
                     rest.push((l.clone(), *s, r.clone()));
@@ -7285,8 +7287,18 @@ impl<'a> Expander<'a> {
                                 None => {}
                             }
                             b_const.is_some()
+                        } else if hole.is_none() {
+                            // a v² + b v + c ≥ 0（a > 0）: 2 つの根の外側。判別式が正の所では区間 (r₁, r₂) が抜け、負の所では抜けない。
+                            // 外側の 2 変数の領域を、判別式の符号で 2 つに分けて積分する（下の `pieces`）
+                            let disc = sub(mul(b.clone(), b.clone()), mul(Expr::Num(4.0 * av), c));
+                            let root = Expr::Call(crate::functions::Func::Sqrt, vec![disc.clone()]);
+                            let two_a = Expr::Num(2.0 * av);
+                            let r1 = div(sub(Expr::Neg(Box::new(b.clone())), root.clone()), two_a.clone());
+                            let r2 = div(add(Expr::Neg(Box::new(b)), root), two_a);
+                            hole = Some((r1, r2, disc));
+                            true
                         } else {
-                            false // v² の係数が正: 2 つの根の外側（区間 1 つにならない）
+                            false // 2 つ目の抜ける区間（区間の数が 3 つ以上になりうる）
                         }
                     }
                     _ => false,
@@ -7307,15 +7319,38 @@ impl<'a> Expander<'a> {
             let onames: Vec<&str> = outer.iter().map(|s| s.as_str()).collect();
             let compile = |es: &[Expr]| es.iter().map(|e| Program::compile_with(e, &onames, self.params).ok()).collect::<Option<Vec<_>>>();
             let (Some(low_p), Some(high_p)) = (compile(&lows), compile(&highs)) else { continue };
-            let Some((progs, known)) = self.region_programs(&outer, &rest) else { continue };
-            // 中身が定数（体積など）なら、内側の積分は (上の端 − 下の端) · 定数（ばらばらな 3 点で値がぴったり同じなら定数とみなす）
-            let fconst = {
-                let mut out = [C::new(0.0, 0.0); 3];
-                let probe = [[0.31, -0.47, 0.83], [1.7, 2.3, -1.1], [-2.9, 0.61, 3.7]];
-                let cols: Vec<Vec<f64>> = (0..3).map(|i| probe.iter().map(|p| p[i]).collect()).collect();
-                let inputs: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
-                f.eval_batch(&inputs, &mut out);
-                (out[0] == out[1] && out[1] == out[2] && out[0].im == 0.0 && out[0].re.is_finite()).then_some(out[0].re)
+            let hole_p = match &hole {
+                Some((r1, r2, _)) => match (compile(std::slice::from_ref(r1)), compile(std::slice::from_ref(r2))) {
+                    (Some(a), Some(b)) => Some((a, b)),
+                    _ => continue,
+                },
+                None => None,
+            };
+            // 抜ける区間があれば、外側の領域を「判別式 ≤ 0（抜けない）」と「判別式 ≥ 0（抜ける）」に分ける
+            let regions = match &hole {
+                None => vec![rest.clone()],
+                Some((_, _, disc)) => {
+                    let mut whole = rest.clone();
+                    whole.push((disc.clone(), false, Expr::Num(0.0)));
+                    let mut holed = rest.clone();
+                    holed.push((Expr::Num(0.0), false, disc.clone()));
+                    vec![whole, holed]
+                }
+            };
+            let mut pieces = Vec::new();
+            for r in &regions {
+                let Some(pk) = self.region_programs(&outer, r) else { continue 'var };
+                pieces.push(pk);
+            }
+            // 中身が定数（体積など）なら、内側の積分は (上の端 − 下の端) · 定数。定数かは式で決める（積分の変数を 1 つも使わない）。
+            // 点の値で決めると、区分的な式（max(r², 25)・⌊r²/30⌋）が試した点でたまたま同じ値のとき定数とみなしてしまう（#305）
+            let fconst = if (0..3).any(|i| f.uses_var_index(i)) {
+                None
+            } else {
+                let mut out = [C::new(0.0, 0.0)];
+                let zero = [0.0];
+                f.eval_batch(&[&zero[..], &zero[..], &zero[..]], &mut out);
+                (out[0].im == 0.0 && out[0].re.is_finite()).then_some(out[0].re)
             };
             // 範囲の端の式を、点の並びにまとめて計算する（1 点ずつ計算すると、呼び出しの手間が計算より大きい）
             let ends = |progs: &[Program], inputs: &[&[f64]], init: f64, pick: fn(f64, f64) -> f64| -> Vec<f64> {
@@ -7330,9 +7365,14 @@ impl<'a> Expander<'a> {
                 }
                 acc
             };
-            let integrand = |inputs: &[&[f64]], out: &mut [f64]| {
+            // 外側の点ごとの、v の積分。`holed` なら区間 (r₁, r₂) を抜く
+            let integrand = |inputs: &[&[f64]], out: &mut [f64], holed: bool| {
                 let los = ends(&low_p, inputs, f64::NEG_INFINITY, f64::max);
                 let his = ends(&high_p, inputs, f64::INFINITY, f64::min);
+                let gap = match (&hole_p, holed) {
+                    (Some((a, b)), true) => Some((ends(a, inputs, f64::NAN, |_, v| v), ends(b, inputs, f64::NAN, |_, v| v))),
+                    _ => None,
+                };
                 for (j, o) in out.iter_mut().enumerate() {
                     let pt = [inputs[0][j], inputs[1][j]];
                     let (lo, hi) = (los[j], his[j]);
@@ -7340,8 +7380,13 @@ impl<'a> Expander<'a> {
                         *o = 0.0;
                         continue;
                     }
+                    // 区間 [lo, hi] から (r₁, r₂) を抜いた残り（判別式が丸めで負になった所は抜かない）
+                    let spans = match &gap {
+                        Some((r1, r2)) if r1[j] <= r2[j] => [(lo, hi.min(r1[j])), (lo.max(r2[j]), hi)],
+                        _ => [(lo, hi), (0.0, 0.0)],
+                    };
                     if let Some(c) = fconst {
-                        *o = c * (hi - lo);
+                        *o = spans.iter().filter(|(a, b)| b > a).map(|(a, b)| c * (b - a)).sum();
                         continue;
                     }
                     let mut g = |ts: &[f64], vals: &mut [f64]| {
@@ -7355,10 +7400,28 @@ impl<'a> Expander<'a> {
                             *o = crate::eval::as_real(*r);
                         }
                     };
-                    *o = crate::quad::integrate(&mut g, lo, hi, crate::quad::Tol { rel: 1e-11, panels: 100, ends: true }, budget);
+                    let tol = crate::quad::Tol { rel: 1e-11, panels: 100, ends: true };
+                    *o = spans.iter().filter(|(a, b)| b > a).map(|&(a, b)| crate::quad::integrate(&mut g, a, b, tol, budget)).sum();
                 }
             };
-            return crate::region::integrate(progs, 2, &known, &integrand, budget);
+            if hole.is_none() {
+                let (progs, known) = pieces.pop()?;
+                return crate::region::integrate(progs, 2, &known, &|i: &[&[f64]], o: &mut [f64]| integrand(i, o, false), budget);
+            }
+            // 2 つの部分の和。格子の点が 1 つも入らない部分（判別式がいつも正・いつも負）は 0。両方とも入らなければ、今までの道に任せる
+            let mut total = 0.0;
+            let mut found = false;
+            for ((progs, known), holed) in pieces.into_iter().zip([false, true]) {
+                match crate::region::integrate_in(progs, 2, &known, Vec::new(), 1.0, 0, &|i: &[&[f64]], o: &mut [f64]| integrand(i, o, holed), budget) {
+                    Err(()) => {}
+                    Ok(Some((v, true))) => {
+                        total += v;
+                        found = true;
+                    }
+                    _ => return None,
+                }
+            }
+            return found.then_some(total);
         }
         None
     }
@@ -7386,6 +7449,92 @@ impl<'a> Expander<'a> {
             }
         }
         Some((progs, known))
+    }
+
+    /// 値が定数になる領域の積分で、中身 g が積分の変数を含む max・min・⌊⌋・⌈⌉ を含むとき、それぞれが 1 つの式になる所
+    /// （max(a, b) は a ≥ b と a < b、⌊u⌋ は k ≤ u < k + 1）に領域を分け、部分ごとの積分（[`Self::general_region`]）の和にする（#305）。
+    /// 中身の中で値が跳ぶ・折れると、適応型の積分は計算の回数の上限に届き、粗い求積に戻って誤差の大きい値になる。
+    /// 分けると跳ぶ・折れる所が領域の境目になり、境目は切り口の端として正確に扱える。
+    /// ⌊u⌋ の k の範囲は、領域を囲む箱（`region::extent`）の上の u の区間演算で決める。分けた部分には箱の端を条件として足す
+    /// （空の部分を、箱の中で探して 0 にする）。分けられない（箱が見つからない・区間演算が使えない・部分が多すぎる）なら None
+    fn split_piecewise(&mut self, vars: &[String], pairs: &[(Expr, bool, Expr)], g: &Expr, progs: &[crate::eval::Program], known: &[(Option<f64>, Option<f64>)]) -> Result<Option<Expr>, String> {
+        /// 部分の数の上限
+        const MAX_PIECES: usize = 64;
+        let n = vars.len();
+        let names: Vec<&str> = vars.iter().map(|v| v.as_str()).collect();
+        let find = |e: &Expr| -> Option<Expr> {
+            let found = RefCell::new(None);
+            e.rewrite(&|x| {
+                let piecewise = matches!(x, Expr::Call(Func::Max | Func::Min, a) if a.len() == 2) || matches!(x, Expr::Call(Func::Floor | Func::Ceil, a) if a.len() == 1);
+                if found.borrow().is_none() && piecewise && vars.iter().any(|v| x.uses_var(v)) {
+                    *found.borrow_mut() = Some(x.clone());
+                }
+                None
+            });
+            found.into_inner()
+        };
+        if find(g).is_none() {
+            return Ok(None);
+        }
+        let Ok(Some(ext)) = crate::region::extent(progs.to_vec(), n, known, Vec::new()) else { return Ok(None) };
+        let boxes: Vec<crate::interval::Interval> = (0..n).map(|i| crate::interval::Interval::new(ext.lo[i], ext.hi[i])).collect();
+        let mut base = pairs.to_vec();
+        for (i, v) in vars.iter().enumerate() {
+            base.push((Expr::Num(ext.lo[i]), false, Expr::Var(v.clone())));
+            base.push((Expr::Var(v.clone()), false, Expr::Num(ext.hi[i])));
+        }
+        let mut work = vec![(base, g.clone())];
+        let mut done = Vec::new();
+        while let Some((ps, e)) = work.pop() {
+            let Some(t) = find(&e) else {
+                done.push((ps, e));
+                continue;
+            };
+            let put = |by: Expr| e.rewrite(&|x| (x == &t).then(|| by.clone()));
+            let with = |c: Vec<(Expr, bool, Expr)>| ps.iter().cloned().chain(c).collect::<Vec<_>>();
+            match &t {
+                Expr::Call(f @ (Func::Max | Func::Min), a) => {
+                    let (x, y) = (a[0].clone(), a[1].clone());
+                    // max は y ≤ x で x、x < y で y。min は x ≤ y で x、y < x で y
+                    let (cx, cy) = if *f == Func::Max { ((y.clone(), false, x.clone()), (x.clone(), true, y.clone())) } else { ((x.clone(), false, y.clone()), (y.clone(), true, x.clone())) };
+                    work.push((with(vec![cx]), put(x)));
+                    work.push((with(vec![cy]), put(y)));
+                }
+                Expr::Call(f, a) => {
+                    let u = &a[0];
+                    let Ok(prog) = crate::eval::Program::compile_with(u, &names, self.params) else { return Ok(None) };
+                    let crate::interval::Range::Known(iv) = prog.eval_interval(&boxes) else { return Ok(None) };
+                    let floor = *f == Func::Floor;
+                    let (k0, k1) = if floor { (iv.lo.floor(), iv.hi.floor()) } else { (iv.lo.ceil(), iv.hi.ceil()) };
+                    if !(k0.is_finite() && k1.is_finite()) || k1 - k0 >= MAX_PIECES as f64 {
+                        return Ok(None);
+                    }
+                    let mut k = k0;
+                    while k <= k1 {
+                        // ⌊u⌋ = k は k ≤ u < k + 1、⌈u⌉ = k は k − 1 < u ≤ k
+                        let conds = if floor {
+                            vec![(Expr::Num(k), false, u.clone()), (u.clone(), true, Expr::Num(k + 1.0))]
+                        } else {
+                            vec![(Expr::Num(k - 1.0), true, u.clone()), (u.clone(), false, Expr::Num(k))]
+                        };
+                        work.push((with(conds), put(Expr::Num(k))));
+                        k += 1.0;
+                    }
+                }
+                _ => unreachable!(),
+            }
+            if work.len() + done.len() > MAX_PIECES {
+                return Ok(None);
+            }
+        }
+        let mut terms = Vec::with_capacity(done.len());
+        for (ps, e) in done {
+            match self.general_region(vars, &ps, &e)? {
+                Some(v) => terms.push(v),
+                None => return Ok(None),
+            }
+        }
+        Ok(Some(balanced(terms, BinOp::Add)))
     }
 
     fn general_region(&mut self, vars: &[String], pairs: &[(Expr, bool, Expr)], body: &Expr) -> Result<Option<Expr>, String> {
@@ -7424,9 +7573,14 @@ impl<'a> Expander<'a> {
         });
         // 値が定数になる積分（中身が積分の変数とパラメータだけの式）は、適応型の積分で数にする
         self.int_depth += n;
-        let closed = self.scalar(body).ok().and_then(|g| crate::eval::Program::compile_with(&g, &names, self.params).ok());
+        let scalar = self.scalar(body).ok();
+        let closed = scalar.as_ref().and_then(|g| crate::eval::Program::compile_with(g, &names, self.params).ok());
         self.int_depth -= n;
         if let Some(f) = closed {
+            // 中身が max・min・⌊⌋・⌈⌉ で式の変わる所は、領域を分けて積分する（跳ぶ・折れる所が中身の中にあると、適応型の積分が終わらない）
+            if let Some(e) = self.split_piecewise(vars, pairs, scalar.as_ref().unwrap_or(body), &progs, &known)? {
+                return Ok(Some(e));
+            }
             USED_PARAMS.with(|u| {
                 let mut u = u.borrow_mut();
                 for p in f.used_params() {
