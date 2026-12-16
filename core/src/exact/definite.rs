@@ -4,11 +4,18 @@
 //!    ディリクレ積分 $\int_0^\infty \frac{\sin x}{x}dx$、$\int_0^\infty e^{-x}\ln x\,dx = -\gamma$、ベータの型 $\int_0^\infty \frac{x^m}{1 + x^n}dx$、
 //!    $\int_0^1 \frac{\arctan x}{x}dx = G$、$\int_0^{2\pi}\frac{dx}{a + b\cos x} = \frac{2\pi}{\sqrt{a^2 - b^2}}$
 //! 2. 区間の中の特異点（分母の 0・対数の真数の 0・$\tan$ の極）と、$\lvert g\rvert$ の折れ目で区間を分ける。
-//!    特異点が有理数で求まらない（無理数の根かもしれない）ときは「見つからない」
-//! 3. 各区間で原始関数（IG0）を求め、端の値を片側の極限（LM1）で取る（微積分の基本定理）。極限が ±∞ なら「発散します」
+//!    0 は厳密な値で求める: 多項式は実根の全部（重根・偶数位の 0 も。根号で表せない根が区間の中にあれば「見つからない」）、
+//!    それ以外は方程式の道（`solve.rs`。$1 - \cos x = 0$ の $x = 2\pi n$ のような一般解の族は、区間の中の $n$ を数える）。
+//!    方程式の道で解けない式は、標本で符号の変わり目と、符号の変わらない 0（$\lvert g\rvert$ の極小が 0 に近い所）を探し、あれば「見つからない」（#298）
+//! 3. 各区間で原始関数（IG0）を求め、端の値を片側の極限（LM1）で取る（微積分の基本定理）。極限が ±∞ なら「発散します」。
+//!    特異点での片側の極限は、端のすぐ近くの原始関数の値が近づいていくかを数値でも確かめる（極限の取り違えで発散する積分に有限の値を作らない）
 //!
-//! 原始関数は、中身が区間の中で連続なら連続な形で作る（$\ln\lvert u\rvert$・1 次式の中身の $\arctan$）。
-//! $\tan\frac{x}{2}$ の置換（区間の中で不連続になる原始関数）は使わない
+//! 原始関数は、中身が区間の中で連続でも、置換 $t = \tan\frac{x}{2}$・$t = \tan x$ で作ったものは $\tan$ の極で跳ぶ
+//! （$\int\frac{dx}{2 + \cos x} = \frac{2}{\sqrt3}\arctan\frac{\tan\frac{x}{2}}{\sqrt3}$ は $x = \pi$ で跳ぶ）。
+//! 原始関数の中の特異点（$\tan$ の極・分母の 0 など）でも区間を分け、そこでは片側の極限を取る（#297）。
+//! 端・特異点の大小は f64 でなく厳密な値で比べる（$1$ と $1 + 10^{-20}$ を同じとみなさない。#303）
+
+use std::cmp::Ordering;
 
 use super::assume::Assumptions;
 use super::limit::{limit, Lim, Point};
@@ -31,6 +38,16 @@ fn has(t: &Term, x: &str) -> bool {
     }
 }
 
+/// 虚数単位を含むか（複素数の値の式）
+fn has_i(t: &Term) -> bool {
+    match t {
+        Term::Atom(Atom::I) => true,
+        Term::Num(_) | Term::Atom(_) | Term::Sym(_) => false,
+        Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) | Term::Tuple(v) | Term::List(v) | Term::Matrix(_, _, v) => v.iter().any(has_i),
+        Term::Pow(b, e) => has_i(b) || has_i(e),
+    }
+}
+
 fn is_zero_pt(p: &Point) -> bool {
     matches!(p, Point::Finite(t) if t.is_zero())
 }
@@ -39,12 +56,98 @@ fn to_f64(p: &Point) -> f64 {
     match p {
         Point::PlusInf => f64::INFINITY,
         Point::MinusInf => f64::NEG_INFINITY,
-        Point::Finite(t) => ball::value(t, 64).map(|b| b.to_f64().0).unwrap_or(f64::NAN),
+        Point::Finite(t) => term_f64(t),
     }
 }
 
-/// 端の値（片側の極限）。side は 1（右から: 下端）か −1（左から: 上端）
-fn end_value(g: &Term, x: &str, p: &Point, side: i32, singular: bool) -> Result<Term, Stop> {
+fn term_f64(t: &Term) -> f64 {
+    ball::value(t, 64).map(|b| b.to_f64().0).unwrap_or(f64::NAN)
+}
+
+/// 端が実数か（∞ を含む）。値が決まらなければ実数とみなす（後の比べで決まらないと言う）
+fn is_real_end(p: &Point) -> bool {
+    match p {
+        Point::Finite(t) => ball::value(t, 64).map(|b| b.is_real()).unwrap_or(true),
+        _ => true,
+    }
+}
+
+/// 端の実部（複素数の端の並べ・区間の中の点の探しに使う。f64 の精度）
+fn real_part(p: &Point) -> Result<Point, Stop> {
+    match p {
+        Point::Finite(t) => {
+            let v = ball::value(t, 64).map_err(|_| nf("積分の端の値が決まりません"))?.to_f64().0;
+            Ok(Point::Finite(Term::Num(num::rat_of_literal(v).ok_or_else(|| nf("積分の端の値が決まりません"))?)))
+        }
+        o => Ok(o.clone()),
+    }
+}
+
+/// 2 つの数の式の大小を厳密に（式の形で同じか、高い精度の値で）。決まらなければ None
+fn cmp_terms(p: &Term, q: &Term) -> Option<Ordering> {
+    if p == q {
+        return Some(Ordering::Equal);
+    }
+    let d = add(vec![q.clone(), neg(p.clone())]);
+    if ball::is_zero(&d, &mut Vec::new())? {
+        return Some(Ordering::Equal);
+    }
+    let v = ball::value(&d, 64).ok()?;
+    if !v.is_real() || v.contains_zero() {
+        return None;
+    }
+    // q − p > 0 なら p < q
+    Some(if v.re.sign() == dashu::base::Sign::Positive { Ordering::Less } else { Ordering::Greater })
+}
+
+/// 端（∞ を含む）の大小を厳密に。決まらなければ None
+fn cmp_points(p: &Point, q: &Point) -> Option<Ordering> {
+    match (p, q) {
+        (Point::MinusInf, Point::MinusInf) | (Point::PlusInf, Point::PlusInf) => Some(Ordering::Equal),
+        (Point::MinusInf, _) | (_, Point::PlusInf) => Some(Ordering::Less),
+        (Point::PlusInf, _) | (_, Point::MinusInf) => Some(Ordering::Greater),
+        (Point::Finite(s), Point::Finite(t)) => cmp_terms(s, t),
+    }
+}
+
+/// t が開区間 (a, b) の中か（厳密に）。決まらなければ Err
+fn inside(t: &Term, a: &Point, b: &Point) -> Result<bool, Stop> {
+    let p = Point::Finite(t.clone());
+    match (cmp_points(a, &p), cmp_points(&p, b)) {
+        (Some(l), Some(r)) => Ok(l == Ordering::Less && r == Ordering::Less),
+        _ => Err(nf("特異点が積分の区間の中か決まりません")),
+    }
+}
+
+/// 点を小さい順に並べ、同じ点を 1 つにする（厳密に比べる。f64 の値で並べてから、隣どうしを厳密に比べて直す）
+fn sort_exact(v: &mut Vec<Term>) -> Result<(), Stop> {
+    let mut keyed: Vec<(f64, Term)> = v.drain(..).map(|t| (term_f64(&t), t)).collect();
+    keyed.sort_by(|p, q| p.0.total_cmp(&q.0));
+    let mut out: Vec<Term> = Vec::with_capacity(keyed.len());
+    for (_, t) in keyed {
+        // 挿入: 後ろから、t より大きい点の前へ（f64 で並べてあるので、ほとんど動かない）
+        let mut i = out.len();
+        let mut same = false;
+        while i > 0 {
+            match cmp_terms(&out[i - 1], &t).ok_or_else(|| nf("区間の中の点の大小が決まりません"))? {
+                Ordering::Greater => i -= 1,
+                Ordering::Equal => {
+                    same = true;
+                    break;
+                }
+                Ordering::Less => break,
+            }
+        }
+        if !same {
+            out.insert(i, t);
+        }
+    }
+    *v = out;
+    Ok(())
+}
+
+/// 端の値（片側の極限）。side は 1（右から: 下端）か −1（左から: 上端）。`other` は区間のもう一方の端（数値の確かめの幅に使う）
+fn end_value(g: &Term, x: &str, p: &Point, side: i32, singular: bool, other: &Point) -> Result<Term, Stop> {
     if let (Point::Finite(v), false) = (p, singular) {
         if let Ok(t) = super::diff::subst_checked(g, x, v) {
             if t.is_number() && ball::value(&t, 64).is_ok() {
@@ -53,33 +156,81 @@ fn end_value(g: &Term, x: &str, p: &Point, side: i32, singular: bool) -> Result<
         }
     }
     match limit(g, x, p, side) {
-        Ok(Lim::Value(t)) => Ok(t),
+        Ok(Lim::Value(t)) => {
+            if let Point::Finite(c) = p {
+                if !approaches(g, x, c, side, &t, other) {
+                    return Err(nf("原始関数の端の片側の極限を、数値で確かめられません"));
+                }
+            }
+            Ok(t)
+        }
         Ok(Lim::PlusInf) | Ok(Lim::MinusInf) => Err(Stop::NotExist("発散します（原始関数の端の極限が ±∞）".into())),
         Err(Stop::NotExist(r)) => Err(Stop::NotExist(format!("発散します（{r}）"))),
         Err(e) => Err(e),
     }
 }
 
-/// 区間の中（端を除く）の特異点と折れ目。有理数で求まらないものがあれば Err
-fn split_points(f: &Term, x: &str, lo: f64, hi: f64) -> Result<(Vec<Rat>, Vec<Rat>), Stop> {
-    let mut guards: Vec<(Term, bool /* 折れ目 */)> = Vec::new();
-    collect_guards(f, &mut guards);
+/// 片側の極限 L の数値の確かめ: c から区間の内側へ ε = 2^{−k}（区間の幅に合わせて 3 段。最後は 2^{−243} ほど）ずらした所の g の値が、
+/// L に近づいていくか（$x^{0.01}$ のような遅い近づき方でも、最後の段で差が半分より小さくなる）。
+/// 離れていく（log の発散を極限が見落とした）・同じだけ離れたまま（別の値に近づく）なら false。
+/// 値が計算できない（高い精度の値の無い関数）ときは確かめずに true
+fn approaches(g: &Term, x: &str, c: &Term, side: i32, l: &Term, other: &Point) -> bool {
+    let Ok(lb) = ball::value(l, 64) else { return true };
+    let (lr, li) = lb.to_f64();
+    if !lr.is_finite() || !li.is_finite() {
+        return true;
+    }
+    // 区間の幅の 1/4 より小さい 2^{−m}（区間の外へ出ない）
+    let width = (to_f64(other) - term_f64(c)).abs();
+    let mut m: usize = 27;
+    if width.is_finite() && width > 0.0 {
+        m = m.max((4.0 / width).log2().ceil().max(0.0) as usize + 1);
+    }
+    let mut ds = Vec::new();
+    for k in [m, m + 60, m + 243] {
+        let eps = Rat::from_parts(Int::from(side), Nat::ONE << k);
+        let at = add(vec![c.clone(), Term::Num(eps)]);
+        let Ok(v) = super::diff::subst_checked(g, x, &at) else { return true };
+        let Ok(b) = ball::value(&v, 64) else { return true };
+        let (vr, vi) = b.to_f64();
+        if !vr.is_finite() || !vi.is_finite() {
+            return false;
+        }
+        ds.push((vr - lr).hypot(vi - li));
+    }
+    let scale = 1.0 + lr.hypot(li);
+    ds[2] <= 1e-9 * scale || ds[2] < 0.5 * ds[0]
+}
+
+/// 区間 (a, b) の中（端を除く）の特異点と折れ目（厳密な値。小さい順）。求めきれない特異点があれば Err
+fn split_points(f: &Term, x: &str, a: &Point, b: &Point) -> Result<(Vec<Term>, Vec<Term>), Stop> {
     let mut sing = Vec::new();
     let mut kinks = Vec::new();
+    for (g, kink) in guard_cores(f, x) {
+        let roots = zeros_inside(&g, x, a, b)?;
+        if kink { kinks.extend(roots) } else { sing.extend(roots) }
+    }
+    sort_exact(&mut sing)?;
+    sort_exact(&mut kinks)?;
+    Ok((sing, kinks))
+}
+
+/// x を含む困る部分式の芯（[`guard_core`]）と、折れ目だけか。同じ芯は 1 つにする（折れ目と特異点の両方なら特異点）
+fn guard_cores(f: &Term, x: &str) -> Vec<(Term, bool /* 折れ目 */)> {
+    let mut guards: Vec<(Term, bool)> = Vec::new();
+    collect_guards(f, &mut guards);
+    let mut out: Vec<(Term, bool)> = Vec::new();
     for (g, kink) in guards {
         if !has(&g, x) {
             continue;
         }
-        let roots = zeros_inside(&g, x, lo, hi)?;
-        for r in roots {
-            if kink { kinks.push(r) } else { sing.push(r) }
+        let g = guard_core(&g).clone();
+        match out.iter_mut().find(|(h, _)| *h == g) {
+            Some(e) => e.1 &= kink,
+            None => out.push((g, kink)),
         }
     }
-    sing.sort();
-    sing.dedup();
-    kinks.sort();
-    kinks.dedup();
-    Ok((sing, kinks))
+    out
 }
 
 /// 0 になると困る部分式（分母・対数の真数・分数べきの底・tan の cos）と、折れ目（|g| の g）
@@ -117,32 +268,168 @@ fn collect_guards(t: &Term, out: &mut Vec<(Term, bool)>) {
     }
 }
 
-/// g の 0 で、(lo, hi) の中にあるもの（有理数）。有理数でない 0 がありそうなら Err
-fn zeros_inside(g: &Term, x: &str, lo: f64, hi: f64) -> Result<Vec<Rat>, Stop> {
-    let inside = |v: f64| v > lo && v < hi;
-    let mut out = Vec::new();
-    let mut rest_poly = None;
+/// 0 を求める式の芯: $\lvert u\rvert$ と $u^k$（$k > 0$）の 0 は $u$ の 0
+fn guard_core(g: &Term) -> &Term {
+    match g {
+        Term::Fn(Func::Abs, a) if a.len() == 1 => guard_core(&a[0]),
+        Term::Pow(b, e) if e.as_rat().is_some_and(|q| num::sign(q) > 0) => guard_core(b),
+        _ => g,
+    }
+}
+
+/// 区間の中の点の数の上限（一般解の族が長い区間に多くの点を持つとき）
+const MAX_POINTS: i64 = 2000;
+
+/// g の 0 で、開区間 (a, b) の中にあるもの（厳密な値）。求めきれない 0 がありそうなら Err
+fn zeros_inside(g: &Term, x: &str, a: &Point, b: &Point) -> Result<Vec<Term>, Stop> {
+    let budget = super::Budget::new(2_000_000);
     if let Some(p) = poly::to_poly(g, x) {
-        let budget = super::Budget::new(2_000_000);
-        let rs = poly::rational_roots(&p, &budget).map_err(|_| nf("特異点を求められません"))?;
-        let mut rest = p.clone();
-        for r in &rs {
-            rest = rest.divrem(&poly::Poly::new(vec![-r.clone(), Rat::ONE])).0;
-            if inside(r.to_f64().value()) {
-                out.push(r.clone());
+        return poly_zeros_inside(&p, a, b, &budget);
+    }
+    if has_i(g) {
+        // 複素数の値の式: 実部の符号の変わり目があれば諦める（今までどおり）
+        scan(g, x, a, b, &[], Scan::RealPart)?;
+        return Ok(Vec::new());
+    }
+    match super::solve::solve(g, &Term::zero(), x, &budget) {
+        Ok(s) if s.all => Err(nf("特異点が区間全体にあります")),
+        Ok(s) => {
+            let zs = solutions_inside(&s, a, b)?;
+            // 取りこぼしの確かめ: 符号の変わり目の間に、求めた 0 があるか
+            let known: Vec<f64> = zs.iter().map(term_f64).collect();
+            scan(g, x, a, b, &known, Scan::SignChange)?;
+            Ok(zs)
+        }
+        // 方程式の道で解けない: 符号の変わり目と、符号の変わらない 0 を標本で探す
+        Err(_) => {
+            scan(g, x, a, b, &[], Scan::Strict)?;
+            Ok(Vec::new())
+        }
+    }
+}
+
+/// 多項式の実根のうち (a, b) の中のもの（重根も 1 つ。#300）。根号で表せない根（5 次以上の既約因数）が中にあれば Err
+fn poly_zeros_inside(p: &poly::Poly, a: &Point, b: &Point, budget: &super::Budget) -> Result<Vec<Term>, Stop> {
+    if p.is_zero() {
+        return Err(nf("特異点が区間全体にあります"));
+    }
+    if p.deg() < 1 {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    match super::solve::real_poly_roots(p, budget) {
+        Ok(rs) => {
+            for r in rs {
+                if inside(&r, a, b)? {
+                    out.push(r);
+                }
             }
         }
-        rest_poly = Some(rest);
+        Err(Stop::TimeUp) => return Err(nf("特異点を求められません")),
+        Err(_) => {
+            // 根を区間で閉じ込め、(a, b) に掛かるものが有理数でなければ諦める
+            let ivs = super::roots::isolate(p, budget).map_err(|_| nf("特異点を求められません"))?;
+            for iv in ivs {
+                if iv.is_exact() {
+                    let r = Term::Num(iv.lo.clone());
+                    if inside(&r, a, b)? {
+                        out.push(r);
+                    }
+                    continue;
+                }
+                let width = (iv.hi.clone() - &iv.lo) / Rat::from(Int::from(1i64 << 40));
+                let iv = super::roots::refine(p, &iv, &width, budget).map_err(|_| nf("特異点を求められません"))?;
+                let (l, h) = (Point::Finite(Term::Num(iv.lo.clone())), Point::Finite(Term::Num(iv.hi.clone())));
+                let below = matches!(cmp_points(&h, a), Some(Ordering::Less | Ordering::Equal));
+                let above = matches!(cmp_points(&l, b), Some(Ordering::Greater | Ordering::Equal));
+                if iv.is_exact() {
+                    let r = Term::Num(iv.lo.clone());
+                    if inside(&r, a, b)? {
+                        out.push(r);
+                    }
+                } else if !below && !above {
+                    return Err(nf("区間の中に、根号で表せない特異点があります"));
+                }
+            }
+        }
     }
-    // 残り（有理数でない 0）を数値で探す: 符号の変わり目か、とても小さい値があれば諦める
-    let sample = |t: f64| -> Option<f64> {
-        let v = Term::Num(num::rat_of_literal(t)?);
-        let e = match &rest_poly {
-            Some(p) => Term::Num(p.eval(v.as_rat()?)),
-            None => super::diff::subst(g, x, &v),
+    Ok(out)
+}
+
+/// 方程式の解（点と一般解の族）のうち (a, b) の中のもの。族の点が限りなく・多すぎるときは Err
+fn solutions_inside(s: &super::solve::Solutions, a: &Point, b: &Point) -> Result<Vec<Term>, Stop> {
+    let mut out = Vec::new();
+    for p in &s.points {
+        if inside(p, a, b)? {
+            out.push(p.clone());
+        }
+    }
+    let (lo, hi) = (to_f64(a), to_f64(b));
+    for (b0, per, range) in &s.families {
+        let (bv, pv) = (term_f64(b0), term_f64(per));
+        if !bv.is_finite() || !pv.is_finite() || pv == 0.0 {
+            return Err(nf("特異点の族の値が決まりません"));
+        }
+        // 区間に入りうる n の範囲（端は 1 つ広く。厳密には後で確かめる）
+        let (s1, s2) = ((lo - bv) / pv, (hi - bv) / pv);
+        let (t1, t2) = if s1 <= s2 { (s1, s2) } else { (s2, s1) };
+        let n_lo = if t1.is_finite() { Some(t1.floor() as i64 - 1) } else { None };
+        let n_hi = if t2.is_finite() { Some(t2.ceil() as i64 + 1) } else { None };
+        let n_lo = match (n_lo, range.lo) {
+            (Some(p), Some(q)) => Some(p.max(q)),
+            (p, q) => p.or(q),
         };
-        ball::value(&e, 64).ok().map(|b| b.to_f64().0)
-    };
+        let n_hi = match (n_hi, range.hi) {
+            (Some(p), Some(q)) => Some(p.min(q)),
+            (p, q) => p.or(q),
+        };
+        let (Some(n_lo), Some(n_hi)) = (n_lo, n_hi) else {
+            return Err(nf("区間の中に特異点が限りなくあります"));
+        };
+        if n_hi.saturating_sub(n_lo) > MAX_POINTS {
+            return Err(nf("区間の中の特異点が多すぎます"));
+        }
+        for n in n_lo..=n_hi {
+            if !range.contains(n) {
+                continue;
+            }
+            let t = add(vec![b0.clone(), mul(vec![Term::int(n), per.clone()])]);
+            if inside(&t, a, b)? {
+                out.push(t);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// 標本での探し方
+#[derive(Clone, Copy, PartialEq)]
+enum Scan {
+    /// 実部の符号の変わり目（複素数の値の式）
+    RealPart,
+    /// 符号の変わり目の間に、求めた 0 があるか
+    SignChange,
+    /// 符号の変わり目に加えて、|g| の極小が 0 に近い所（偶数位の 0）も
+    Strict,
+}
+
+/// g の x = t（f64）での値（複素数なら実部）。式に数を入れて正規化せず、文字に値を入れてボールで計算する
+/// （√ の中の分母の大きい有理数を正規化すると遅い）。0 を含めば精度を上げ、1024 ビットでも 0 を含めば 0
+fn sample_at(g: &Term, x: &str, t: f64) -> Option<f64> {
+    let q = num::rat_of_literal(t)?;
+    for p in [96, 256, 1024] {
+        let b = ball::with_values(vec![(x.to_string(), ball::Ball::rat(&q, p))], || ball::eval(g, p)).ok()?;
+        if !b.contains_zero() {
+            return Some(b.to_f64().0);
+        }
+    }
+    Some(0.0)
+}
+
+/// g を区間の 400 点で調べる。求めた 0（`known`）で説明できない符号の変わり目・0 に近い極小があれば Err
+fn scan(g: &Term, x: &str, a: &Point, b: &Point, known: &[f64], how: Scan) -> Result<(), Stop> {
+    let (lo, hi) = (to_f64(a), to_f64(b));
+    let sample = |t: f64| sample_at(g, x, t);
     let map = |s: f64| -> f64 {
         // 無限の区間は s ∈ (0, 1) を写す
         match (lo.is_finite(), hi.is_finite()) {
@@ -152,22 +439,65 @@ fn zeros_inside(g: &Term, x: &str, lo: f64, hi: f64) -> Result<Vec<Rat>, Stop> {
             (false, false) => (s - 0.5) / (s * (1.0 - s)),
         }
     };
+    let explained = |t0: f64, t1: f64| {
+        let (l, h) = if t0 <= t1 { (t0, t1) } else { (t1, t0) };
+        known.iter().any(|&z| z >= l - 1e-9 * (1.0 + l.abs()) && z <= h + 1e-9 * (1.0 + h.abs()))
+    };
     let n = 400;
-    let mut prev: Option<f64> = None;
+    let mut pts: Vec<(f64, f64)> = Vec::new();
     for i in 1..n {
         let t = map(i as f64 / n as f64);
         if !t.is_finite() {
             continue;
         }
         let Some(v) = sample(t) else { continue };
-        if let Some(p) = prev {
-            if (p > 0.0) != (v > 0.0) && !out.iter().any(|r| (r.to_f64().value() - t).abs() < (hi - lo).abs().min(1.0) * 4.0 / n as f64) {
-                return Err(nf("区間の中に、有理数でない特異点がありそうです"));
+        if let Some(&(tp, vp)) = pts.last() {
+            let change = match how {
+                Scan::RealPart => (vp > 0.0) != (v > 0.0),
+                _ => vp == 0.0 || v == 0.0 || (vp > 0.0) != (v > 0.0),
+            };
+            if change && !explained(tp, t) {
+                return Err(nf("区間の中に、求められない特異点がありそうです"));
             }
         }
-        prev = Some(v);
+        pts.push((t, v));
     }
-    Ok(out)
+    if how != Scan::Strict {
+        return Ok(());
+    }
+    // 符号の変わらない 0: |g| の標本の極小を、黄金分割で詰めて 0 に近いか見る
+    let big = pts.iter().map(|p| p.1.abs()).fold(0.0, f64::max);
+    if big == 0.0 || !big.is_finite() {
+        return Ok(());
+    }
+    let mut tried = 0;
+    for w in pts.windows(3) {
+        let (l, m, r) = (w[0], w[1], w[2]);
+        if !(m.1.abs() < l.1.abs() && m.1.abs() <= r.1.abs() && m.1.abs() < 0.1 * big) {
+            continue;
+        }
+        tried += 1;
+        if tried > 64 {
+            return Err(nf("区間の中の特異点を調べきれません"));
+        }
+        let f = |t: f64| sample(t).map(f64::abs).unwrap_or(f64::INFINITY);
+        let phi = (5f64.sqrt() - 1.0) / 2.0;
+        let (mut p, mut q) = (l.0, r.0);
+        let mut best = m.1.abs();
+        for _ in 0..90 {
+            let (c, d) = (q - phi * (q - p), p + phi * (q - p));
+            let (fc, fd) = (f(c), f(d));
+            best = best.min(fc).min(fd);
+            if fc < fd { q = d } else { p = c }
+            if q - p <= 1e-15 * (1.0 + p.abs()) {
+                break;
+            }
+        }
+        if best <= 1e-9 * big {
+            return Err(nf("区間の中に、符号の変わらない特異点（偶数位の 0）がありそうです"));
+        }
+    }
+    Ok(())
 }
 
 fn pi() -> Term {
@@ -334,14 +664,25 @@ pub fn definite(f: &Term, x: &str, a: &Point, b: &Point, asm: &Assumptions) -> R
     if lo.is_nan() || hi.is_nan() {
         return Err(nf("積分の端の値が決まりません"));
     }
-    if lo == hi {
-        return Ok(Term::zero());
+    // 端の大小は厳密に（f64 で同じでも違う端がある。#303）。
+    // 複素数の端（複素平面の線分の積分）は今までどおり実部で並べ、特異点・不連続な点も実部の間で探す
+    let complex = !is_real_end(a) || !is_real_end(b);
+    let (ra, rb) = if complex { (real_part(a)?, real_part(b)?) } else { (a.clone(), b.clone()) };
+    if complex {
+        if let (Point::Finite(ta), Point::Finite(tb)) = (a, b) {
+            if ball::is_zero(&add(vec![tb.clone(), neg(ta.clone())]), &mut Vec::new()) == Some(true) {
+                return Ok(Term::zero());
+            }
+        }
     }
-    if lo > hi {
-        return definite(f, x, b, a, asm).map(neg);
+    match cmp_points(&ra, &rb) {
+        Some(Ordering::Equal) if !complex => return Ok(Term::zero()),
+        Some(Ordering::Greater) => return definite(f, x, b, a, asm).map(neg),
+        Some(_) => {}
+        None => return Err(nf("積分の端の大小が決まりません")),
     }
     if has_dirac(f) {
-        return sift(f, x, a, b, lo, hi, asm);
+        return sift(f, x, a, b, asm);
     }
     if let Some(v) = table(f, x, a, b)? {
         return Ok(v);
@@ -350,7 +691,7 @@ pub fn definite(f: &Term, x: &str, a: &Point, b: &Point, asm: &Assumptions) -> R
     if let Some(v) = super::residue::real_integral(f, x, a, b)? {
         return Ok(v);
     }
-    let (sing, kinks) = split_points(f, x, lo, hi)?;
+    let (sing, kinks) = split_points(f, x, &ra, &rb)?;
     // 対称な有限の区間で奇関数（特異点が無ければ）は 0
     if sing.is_empty() && lo.is_finite() && (lo + hi).abs() < 1e-300 && is_odd(f, x) {
         if let (Point::Finite(ta), Point::Finite(tb)) = (a, b) {
@@ -359,36 +700,58 @@ pub fn definite(f: &Term, x: &str, a: &Point, b: &Point, asm: &Assumptions) -> R
             }
         }
     }
-    // 区間を分ける
-    let mut cuts: Vec<(Rat, bool)> = sing.iter().map(|r| (r.clone(), true)).chain(kinks.iter().map(|r| (r.clone(), false))).collect();
-    cuts.sort_by(|p, q| p.0.cmp(&q.0));
-    cuts.dedup_by(|p, q| {
-        if p.0 == q.0 {
-            q.1 |= p.1;
-            true
-        } else {
-            false
+    // 区間を分ける（同じ点は 1 つにし、特異点の印を残す）
+    let mut cuts: Vec<(Term, bool)> = sing.iter().map(|r| (r.clone(), true)).collect();
+    for k in &kinks {
+        if !sing.iter().any(|s| cmp_terms(s, k) == Some(Ordering::Equal)) {
+            cuts.push((k.clone(), false));
         }
-    });
-    let mut pts: Vec<(Point, bool)> = vec![(a.clone(), is_endpoint_singular(f, x, a))];
-    for (r, s) in &cuts {
-        pts.push((Point::Finite(Term::Num(r.clone())), *s));
     }
-    pts.push((b.clone(), is_endpoint_singular(f, x, b)));
+    let mut order: Vec<Term> = cuts.iter().map(|c| c.0.clone()).collect();
+    sort_exact(&mut order)?;
+    // (点, 大小を比べる点（複素数の端は実部）, 特異点か)
+    let mut pts: Vec<(Point, Point, bool)> = vec![(a.clone(), ra.clone(), is_endpoint_singular(f, x, a))];
+    for t in order {
+        let s = cuts.iter().any(|(c, s)| *s && cmp_terms(c, &t) == Some(Ordering::Equal));
+        pts.push((Point::Finite(t.clone()), Point::Finite(t), s));
+    }
+    pts.push((b.clone(), rb.clone(), is_endpoint_singular(f, x, b)));
+    let f_guards: Vec<Term> = guard_cores(f, x).into_iter().map(|g| g.0).collect();
     let mut total = Vec::new();
     for w in pts.windows(2) {
-        let ((pa, sa), (pb, sb)) = (&w[0], &w[1]);
+        let ((pa, qa, sa), (pb, qb, sb)) = (&w[0], &w[1]);
         let piece = if kinks.is_empty() && !has_abs(f) {
             f.clone()
         } else {
             resolve_abs(f, x, &midpoint(pa, pb))
         };
         let g = super::integrate::antiderivative_with(&piece, x, asm)?.ok_or_else(|| nf("原始関数が見つかりません"))?;
-        let vb = end_value(&g, x, pb, -1, *sb)?;
-        let va = end_value(&g, x, pa, 1, *sa)?;
-        total.push(add(vec![vb, neg(va)]));
+        // 原始関数の不連続な点（置換 t = tan(x/2)・tan x の極など）でも分け、そこでは片側の極限を取る（#297）
+        let mut sub = vec![(pa.clone(), *sa)];
+        sub.extend(jumps_inside(&g, x, qa, qb, &f_guards)?.into_iter().map(|t| (Point::Finite(t), true)));
+        sub.push((pb.clone(), *sb));
+        for s in sub.windows(2) {
+            let ((qa, ta), (qb, tb)) = (&s[0], &s[1]);
+            let vb = end_value(&g, x, qb, -1, *tb, qa)?;
+            let va = end_value(&g, x, qa, 1, *ta, qb)?;
+            total.push(add(vec![vb, neg(va)]));
+        }
     }
     Ok(add(total))
+}
+
+/// 原始関数 g の、開区間 (a, b) の中の不連続になりうる点（g の困る部分式の 0。中身 f の困る部分式と同じものは除く。小さい順）
+fn jumps_inside(g: &Term, x: &str, a: &Point, b: &Point, f_guards: &[Term]) -> Result<Vec<Term>, Stop> {
+    let mut out = Vec::new();
+    for (h, kink) in guard_cores(g, x) {
+        // 折れ目（|u|）では原始関数は連続。中身の困る部分式の 0 は、もう区間の端にしてある
+        if kink || f_guards.contains(&h) {
+            continue;
+        }
+        out.extend(zeros_inside(&h, x, a, b)?);
+    }
+    sort_exact(&mut out)?;
+    Ok(out)
 }
 
 fn has_dirac(t: &Term) -> bool {
@@ -402,7 +765,7 @@ fn has_dirac(t: &Term) -> bool {
 
 /// デルタ関数の項 $\int_a^b g(x)\,\delta(cx + d)\,dx = \frac{g(x_0)}{\lvert c\rvert}$（$x_0 = -d/c$ が区間の中）・0（外）。
 /// 残りの項はふつうの定積分。$x_0$ が端にある・中身が 1 次式でないときは計算しない
-fn sift(f: &Term, x: &str, a: &Point, b: &Point, lo: f64, hi: f64, asm: &Assumptions) -> Result<Term, Stop> {
+fn sift(f: &Term, x: &str, a: &Point, b: &Point, asm: &Assumptions) -> Result<Term, Stop> {
     let e = super::commands::expand(f);
     let terms = match &e {
         Term::Add(v) => v.clone(),
@@ -431,11 +794,16 @@ fn sift(f: &Term, x: &str, a: &Point, b: &Point, lo: f64, hi: f64, asm: &Assumpt
         }
         let c = n.0[1].clone() / d.0[0].clone();
         let x0 = -(n.0[0].clone() / d.0[0].clone()) / c.clone();
-        let x0f = x0.to_f64().value();
-        if x0f == lo || x0f == hi {
+        // 位置と端の比べは厳密に（#303）
+        let p0 = Point::Finite(Term::Num(x0.clone()));
+        let (l, r) = match (cmp_points(a, &p0), cmp_points(&p0, b)) {
+            (Some(l), Some(r)) => (l, r),
+            _ => return Err(nf("デルタ関数の位置が区間の中か決まりません")),
+        };
+        if l == Ordering::Equal || r == Ordering::Equal {
             return Err(nf("デルタ関数の位置が積分の端にあります（値が決まりません）"));
         }
-        if x0f > lo && x0f < hi {
+        if l == Ordering::Less && r == Ordering::Less {
             let w = if num::sign(&c) < 0 { -c } else { c };
             out.push(mul(vec![super::diff::subst(&g, x, &Term::Num(x0)), Term::Num(Rat::ONE / w)]));
         }
