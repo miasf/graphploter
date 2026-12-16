@@ -58,3 +58,43 @@ fn zero_terms_sum_to_zero() {
         assert!(matches!(o, Outcome::Found(_)) && l == "0", "{src}: {o:?} {l}");
     }
 }
+
+// ---- BF0 の不具合予想の確かめで再現したもの（GitHub の issue の番号つき。2026-12-16） ----
+
+/// 下端が負の等比級数: k < 0 の項も足す（Σ_{k≥−1} 2^{−k} = 4、Σ_{k≥−3} 2^{−k} = 16）
+#[test]
+#[ignore = "#327: 下端が負の等比級数で k < 0 の項が抜ける"]
+fn geometric_with_negative_lower_end() {
+    assert_eq!(latex("@sum(k,-1,∞) 2^(-k)"), "4");
+    assert_eq!(latex("@sum(k,-3,∞) 2^(-k)"), "16");
+}
+
+/// 下端が大きい級数で、手間の上限を見ないループに入らない（どの答えでもよいので、10 秒以内に返る）。
+/// 今は止まらない（1/k! は 2 分で終わらず、k 2^{−k} はメモリーが増え続ける）ので、計算は別のスレッドで流し、10 秒で答えが無ければ失敗にする。
+/// 計算そのものは止められないので、失敗したときは、そのスレッドがテストの実行ファイルの終わりまで動き続ける
+/// （順に流し、1 つ目で失敗すれば 2 つ目からは始めない）
+#[test]
+#[ignore = "#328: 下端が大きい ∞ の Σ の厳密値が、手間の上限を見ずに長く止まる"]
+fn large_lower_end_returns_quickly() {
+    for src in ["@sum(k,10^5,∞) 1/k!", "@sum(k,10^9,∞) k 2^(-k)", "@sum(k,5000,∞) 1/(2k)!"] {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let s = src.to_string();
+        std::thread::spawn(move || {
+            let _ = tx.send(format!("{:?}", run(&s).0).chars().take(80).collect::<String>());
+        });
+        let r = rx.recv_timeout(std::time::Duration::from_secs(10));
+        assert!(r.is_ok(), "{src}: 10 秒で返らない");
+    }
+}
+
+/// ずれが負の有理数の 1/(k + a)^j（j ≥ 2）: ζ(2, −1/2) = 4 + π²/2
+#[test]
+#[ignore = "#329: ずれが負の有理数の Σ 1/(k+a)^j が「まだ求められません」になる"]
+fn hurwitz_with_negative_shift() {
+    let params = Params::new();
+    let _d = expand::install(expand::Defs::parse("", &params));
+    let r = evaluate("@sum(k,0,∞) 1/(k-1/2)^2", &params);
+    assert!(matches!(r.outcome, Outcome::Found(_)), "{:?}", r.outcome);
+    let (re, _) = r.approx.unwrap();
+    assert!((re - (4.0 + std::f64::consts::PI.powi(2) / 2.0)).abs() <= 1e-12, "{re}");
+}

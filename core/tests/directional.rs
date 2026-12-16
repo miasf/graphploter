@@ -498,3 +498,15 @@ fn lesson_is_quick() {
     eprintln!("1 次でない点の学習表示の標本: {ms:.2} ms");
     assert!(ms < 100.0, "{ms} ms");
 }
+
+/// 左右の方向微分の差が `same` の幅（相対・絶対 10⁻⁶）の中だと、両側の方向微分があるとまとめ、微分可能のように値を出す。
+/// f = 10⁻⁷|x| は左 −10⁻⁷・右 10⁻⁷、f = 10⁷x + |x| は左 10⁷ − 1・右 10⁷ + 1 で、どちらも x 方向の両側の方向微分は無い
+#[test]
+#[ignore = "#318: 方向微分で、差の小さい左右の極限を同じ値にまとめる"]
+fn small_one_sided_differences_are_not_merged() {
+    for defs in ["f(x,y) = 10^(-7) abs(x)", "f(x,y) = 10^7 x + abs(x)"] {
+        let d = ddir("@at(@ddir((1,0)) f,x,0,y,0)", defs);
+        assert_ne!(d.state, 1, "{defs}: 両側の方向微分を {} と言った {d:?}", d.limit);
+        assert!(d.value.is_nan(), "{defs}: 値 {} を出した {d:?}", d.value);
+    }
+}

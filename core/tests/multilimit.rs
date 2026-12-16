@@ -621,3 +621,49 @@ fn radial_shrinks_for_one_variable_body_off_origin() {
         assert_eq!(rad.state, SHRINKS, "{src}: {:?}", rad.levels);
     }
 }
+
+// ---- BF0 の不具合予想の確かめで再現したもの（GitHub の issue の番号つき。2026-12-16） ----
+
+/// 3 変数では円の上の確かめが無いので、経路の値の差が `same` の幅（相対・絶対 10⁻⁶）の中だと、違う値を「同じ値」にまとめる。
+/// y = x, z = 0 に沿うと 10⁶ + 1/2、x 軸に沿うと 10⁶（中身に ∫ を入れて、厳密値の道（LM3）に乗らないようにした）
+#[test]
+#[ignore = "#317: 3 変数の極限で、差の小さい経路の値を同じ値にまとめる"]
+fn three_variables_small_differences_are_not_merged() {
+    for src in [
+        "@mlim((x,y,z),(0,0,0)) (10^6 + x y/(x^2+y^2+z^2) @int(t,0,1) e^(x t^2))",
+        "@mlim((x,y,z),(0,0,0)) 10^(-7) x y/(x^2+y^2+z^2) @int(t,0,1) e^(x t^2)",
+    ] {
+        let m = run(src);
+        let r = read(&m);
+        assert_ne!(r.verdict, LOOKS, "{src}: どの経路でも {} に近づいて見えると言った", r.value);
+        assert!(!has_value(&m), "{src}: 存在しない極限に値を出した: {:?}", m.values());
+    }
+}
+
+/// 半径 0.25 の標本で f64 があふれる発散（e^{1/(x²+y²)}）は、どの経路でも +∞（有限の標本が 6 個に足りず判定できないにしない）
+#[test]
+#[ignore = "#319: 標本が浅い所であふれる発散を判定できない"]
+fn overflowing_divergence_in_two_variables() {
+    let r = read(&run("@mlim((x,y),(0,0)) e^(1/(x^2+y^2))"));
+    assert_eq!((r.verdict, r.value), (INFINITE, f64::INFINITY));
+}
+
+/// ゆっくりしたべきの発散（(x² + y²)^{−1/6}）は、どの経路でも +∞
+#[test]
+#[ignore = "#320: ゆっくりしたべきの発散を判定できない"]
+fn slow_power_divergence_in_two_variables() {
+    let r = read(&run("@mlim((x,y),(0,0)) (x^2+y^2)^(-1/6)"));
+    assert_eq!((r.verdict, r.value), (INFINITE, f64::INFINITY));
+}
+
+/// 標本ごとに計算する道（中身に ∫）でも、細い山（y = x⁴ に沿うと 10⁻³ sin(1/2)）を、なめらかな 10(x² + y²) の縮みで見落とさない
+/// （同じ式で ∫ が無ければ、命令列の道が「存在しません」と言える）
+#[test]
+#[ignore = "#321: 標本ごとの 2 変数の極限で、粗い円の確かめの早止めが細い山を見落とす"]
+fn sampled_narrow_ridge_under_a_smooth_bowl() {
+    let src = "@mlim((x,y),(0,0)) @int(t,0,1) (10(x^2+y^2) + 10^(-3) sin(x^4 y/(x^8+y^2)))";
+    let m = run(src);
+    let r = read(&m);
+    assert_ne!(r.verdict, LOOKS, "どの経路でも {} に近づいて見えると言った", r.value);
+    assert!(!has_value(&m), "存在しない極限に値を出した: {:?}", m.values());
+}
