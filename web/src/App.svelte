@@ -35,6 +35,7 @@
   import { keyboardOcclusion, setKeyboardDims } from './lib/mathSetup'
   import SampleBrowser from './lib/SampleBrowser.svelte'
   import { SAMPLE_GROUPS, type Sample, type SampleItem, type SampleSlice, type SampleView, type IntegralViewSetting } from './lib/samples'
+  import { clashNotice, nameClashes, savePendingSample, takePendingSample, type RowNames } from './lib/sampleClash'
   import RotationPanel from './lib/RotationPanel.svelte'
   import CoordPanel from './lib/CoordPanel.svelte'
   import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, defaultAngleRange, effectiveRanges, engineName, linearCoordLabel, linearCoordRequest, mapCoordLabel, prettyCoordName, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
@@ -334,6 +335,12 @@
       loaded = true
       updateSpaceRangeErrors()
       items.forEach((it) => replot(it))
+      // 定義の名前がぶつかるので新しいグラフで開いたサンプル（#280）: 読み込み直した後のこのグラフに足して、知らせる
+      const pending = takePendingSample(sessionStorage, (label) => SAMPLE_GROUPS.flatMap((g) => g.samples).find((x) => x.label === label))
+      if (pending) {
+        await addSample(pending.sample)
+        showSampleNotice(clashNotice(pending.names))
+      }
     })()
     return () => {
       closePane()
@@ -1141,6 +1148,9 @@
   /** 一覧の画面を開いているか・一覧の中身 */
   let graphsOpen = $state(false)
   let graphList = $state<GraphMeta[]>([])
+  /** 定義の名前がぶつかるサンプルを新しいグラフで開いたときの知らせ（#280。閉じるか時間が経つまで） */
+  let sampleNotice = $state('')
+  let sampleNoticeTimer: ReturnType<typeof setTimeout> | undefined
   /** 最後の保存に失敗したか（容量がいっぱいなど） */
   let saveFailed = $state(false)
   /** 最後に小さな絵を撮った時刻 */
@@ -8198,6 +8208,68 @@
 
   // ---- 例の読み込み ----
 
+  /** 定義の行と見える左辺 `A = …`（行列・定数など）。座標・媒介変数の名前の等式（y = …・r = …）は入れない */
+  const PLAIN_DEF_HEAD = /^\s*([A-Za-z])_?(\d*)\s*=/
+  const NOT_DEF_NAMES = new Set(['x', 'y', 'z', 'w', 'r', 't', 'u', 'v'])
+
+  /** 計算する前の行の式の形だけで決める、定義の名前（無ければ null） */
+  function staticDefName(latex: string): string | null {
+    const src = engineTextOf(latex)
+    if (src === null) return null
+    const head = PLAIN_DEF_HEAD.exec(src)
+    const name = sourceDefinitionName(src) ?? (head ? head[1] + head[2] : null)
+    return name && !NOT_DEF_NAMES.has(name) ? name : null
+  }
+
+  /** 今のグラフの定義・パラメータの名前（#280） */
+  function currentRowNames(): RowNames {
+    const out: RowNames = { defs: new Set(), params: new Set() }
+    for (const it of items) {
+      if (isAux(it) || !it.latex.trim()) continue
+      const p = it.param?.name ?? (looksLikeParam(it.latex) ? latexParamName(it.latex) : undefined)
+      if (p) out.params.add(p)
+      else {
+        const d = it.def ?? staticDefName(it.latex)
+        if (d) out.defs.add(d)
+      }
+    }
+    return out
+  }
+
+  /** サンプルの定義・パラメータの名前（#280） */
+  function sampleRowNames(sample: Sample): RowNames {
+    const out: RowNames = { defs: new Set(), params: new Set() }
+    for (const si of sample.items) {
+      const p = si.param || looksLikeParam(si.latex) ? (latexParamName(si.latex) ?? si.param) : undefined
+      if (p) out.params.add(p)
+      else {
+        const d = staticDefName(si.latex)
+        if (d) out.defs.add(d)
+      }
+    }
+    return out
+  }
+
+  function showSampleNotice(text: string) {
+    clearTimeout(sampleNoticeTimer)
+    sampleNotice = text
+    sampleNoticeTimer = setTimeout(() => (sampleNotice = ''), 15_000)
+  }
+
+  /**
+   * サンプルを開く（#280）。定義の名前が今のグラフとぶつかるサンプルは、新しいグラフで開く
+   * （今のグラフは一覧に残す。読み込み直した後に addSample で足し、知らせる）。ぶつからなければ今のグラフに足す
+   */
+  async function openSample(sample: Sample) {
+    const clash = nameClashes(currentRowNames(), sampleRowNames(sample), regions, sample.regions)
+    const builtin = SAMPLE_GROUPS.some((g) => g.samples.includes(sample))
+    if (clash.length && loaded && savePendingSample(sessionStorage, sample, clash, builtin)) {
+      reloadInto(markNew)
+      return
+    }
+    await addSample(sample)
+  }
+
   /** サンプルを一覧の最後に追加する（今ある式は消さない） */
   async function addSample(sample: Sample) {
     const view = sample.view
@@ -9798,6 +9870,14 @@
   </div>
 {/if}
 
+{#if sampleNotice}
+  <!-- 定義の名前がぶつかるサンプルを新しいグラフで開いた知らせ（#280）。画面の上に重ねる（ほかの位置は動かさない） -->
+  <div class="sample-notice" role="status">
+    <p>{sampleNotice}</p>
+    <button onclick={() => (sampleNotice = '')} aria-label="知らせを閉じる">閉じる</button>
+  </div>
+{/if}
+
 {#if graphsOpen}
   <GraphsDialog
     graphs={graphList}
@@ -10199,7 +10279,7 @@
           </div>
         {/if}
       </div>
-      <SampleBrowser bind:this={sampleBrowser} onAdd={addSample} restoreOptions={restoredSettings} onRegisterAll={() => registerSample(listed())} />
+      <SampleBrowser bind:this={sampleBrowser} onAdd={openSample} restoreOptions={restoredSettings} onRegisterAll={() => registerSample(listed())} />
 
 
     </div>
@@ -11677,6 +11757,30 @@
   }
   .conflict p {
     margin: 0 0 8px;
+  }
+  .sample-notice {
+    position: fixed;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 890;
+    width: min(560px, calc(100vw - 32px));
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    border-radius: 8px;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid #2d70b3;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+  }
+  .sample-notice p {
+    flex: 1;
+    margin: 0;
+  }
+  .sample-notice button {
+    flex: none;
   }
   .conflict-actions {
     display: flex;

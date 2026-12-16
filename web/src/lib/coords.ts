@@ -282,6 +282,50 @@ function words(text: string): string[] {
 }
 const ALIAS: Record<string, string> = { θ: 'theta', ϑ: 'theta', vartheta: 'theta', φ: 'phi', ϕ: 'phi', varphi: 'phi', ρ: 'rho', varrho: 'rho' }
 
+const OPEN = '([{⦃'
+const CLOSE = ')]}⦄'
+
+/** `text` の `from` から、括弧の深さ 0 で `stops` のどれかが出る位置（無ければ、深さが負になる位置か終わり） */
+function topLevel(text: string, from: number, stops: string): number {
+  let depth = 0
+  for (let i = from; i < text.length; i++) {
+    const c = text[i]
+    if (depth === 0 && stops.includes(c)) return i
+    if (OPEN.includes(c)) depth++
+    else if (CLOSE.includes(c) && --depth < 0) return i
+  }
+  return text.length
+}
+
+/**
+ * 集合の書き方 `⦃(…)∣条件⦄`（と、その上の積分 `@intset((…), 条件; …)`）の中で束縛されている名前（#282）:
+ * 前の組に出て、条件の中で比べる式の片側そのもの（`0<=r<=1`・`theta∈[0, pi]`）になっている名前。
+ * これらは媒介変数の領域の媒介変数で、自動の座標系（極座標など）の座標ではない
+ */
+function boundInSets(text: string): Set<string> {
+  const bound = new Set<string>()
+  const add = (head: string, conds: string) => {
+    const inHead = new Set(words(head).map((w) => ALIAS[w] ?? w))
+    for (const side of conds.split(/<=|>=|[<>≤≥∈=,;∧∨]/)) {
+      const w = side.trim()
+      const n = ALIAS[w] ?? w
+      if (/^[A-Za-zθϑφϕρ]+$/.test(w) && inHead.has(n)) bound.add(n)
+    }
+  }
+  for (let i = text.indexOf('⦃'); i >= 0; i = text.indexOf('⦃', i + 1)) {
+    const bar = topLevel(text, i + 1, '∣')
+    if (text[bar] !== '∣') continue
+    add(text.slice(i + 1, bar), text.slice(bar + 1, topLevel(text, bar + 1, '')))
+  }
+  for (let i = text.indexOf('@intset('); i >= 0; i = text.indexOf('@intset(', i + 1)) {
+    const start = i + '@intset('.length
+    const comma = topLevel(text, start, ',')
+    if (text[comma] !== ',') continue
+    add(text.slice(start, comma), text.slice(comma + 1, topLevel(text, comma + 1, ';')))
+  }
+  return bound
+}
+
 /** 自動の座標系: 座標の名前（計算エンジン用）・写像（変数は x, y, z）・範囲を書く角度 */
 export interface AutoCoord {
   kind: AutoCoordKind
@@ -298,7 +342,8 @@ export interface AutoCoord {
  * 2D 表示では極座標 (r, θ)。3D では、φ か ρ があれば球座標 (r または ρ, θ, φ)、無ければ円柱座標 (r, θ, z)。
  * 角度の向きは Desmos などと同じく、θ が xy 平面での角（x 軸から）、φ が z 軸からの角。
  * `defined` は、パラメータ・定義の名前（同じ名前があれば自動にしない）。
- * 関係（=・<・≤ など）の無い式・組 (…) の式・関数の定義 f(θ) = … は対象外
+ * 関係（=・<・≤ など）の無い式・組 (…) の式・関数の定義 f(θ) = … と、
+ * 集合の書き方の中で r・θ などが束縛されている（範囲の条件に出る）式（媒介変数の領域。#282）は対象外
  */
 export function autoCoord(text: string, flat: boolean, defined: Set<string>): AutoCoord | null {
   const t = text.trim()
@@ -306,6 +351,9 @@ export function autoCoord(text: string, flat: boolean, defined: Set<string>): Au
   // 左辺が f(…) の形（関数の定義）
   if (/^[A-Za-z]\w*(_\{?\w+\}?)?\s*\([^()]*\)\s*=/.test(t)) return null
   const used = new Set(words(t).map((w) => ALIAS[w] ?? w))
+  // 集合の書き方の中で範囲の条件に出る r・θ などは媒介変数の領域の媒介変数（#282）。束縛されていない r・θ は今のまま
+  const bound = boundInSets(t)
+  if (['r', 'theta', 'phi', 'rho'].some((n) => bound.has(n))) return null
   const free = (n: string) => used.has(n) && !defined.has(n)
   // r だけの式（z = sin r・r = 2）も、x・y を使っていなければ（r x のようにスライダーの r かもしれない式でなければ）
   // 角度の名前のパラメータを使う式は、座標の名前で上書きしないよう対象外

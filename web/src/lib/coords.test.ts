@@ -62,6 +62,14 @@ const round = (v: ArrayLike<number>) => Array.from(v, (x) => Math.round(x * 1e6)
   check('関数の定義は対象外', kind('f(\\theta)=\\sin\\theta'), null)
   check('組は対象外', kind('(\\cos\\theta,\\sin\\theta)'), null)
   check('不等式も', kind('r\\le 2\\cos\\theta', true), 'polar')
+  // #282: 集合の書き方の中で範囲の条件に出る r・θ は媒介変数の領域（束縛されていない r・θ は今のまま）
+  const polarSet = '\\left\\{\\left(r\\cos\\theta,r\\sin\\theta\\right)\\mid 0\\le r\\le 1,0\\le\\theta\\le 3\\pi\\right\\}'
+  check('集合の書き方の r・θ は媒介変数', [kind(polarSet, true), kind(polarSet)], [null, null])
+  check('定義の右辺でも', kind(`D=${polarSet}`, true), null)
+  check('∈ の範囲・∧ でつないだ条件も', [kind('\\left\\{\\left(r\\cos\\theta,r\\sin\\theta\\right)\\mid r\\in\\left[0,1\\right]\\land 0\\le\\theta\\le\\pi\\right\\}', true)], [null])
+  check('r だけ束縛されていても', kind('\\left\\{\\left(r\\cos\\theta,r\\sin\\theta\\right)\\mid 0\\le r\\le 1\\right\\}', true), null)
+  check('集合の上の積分も', kind(`\\iint_{${polarSet}}1\\,dA`, true), null)
+  check('組が (x, y) の集合の r・θ は極座標', kind('\\left\\{\\left(x,y\\right)\\mid r\\le 2\\cos\\theta\\right\\}', true), 'polar')
 }
 
 // defaultAngleRange: θ が三角関数の中だけなら 0〜2π、外にもあれば 0〜12π
