@@ -354,7 +354,6 @@ fn complex_terms() {
 }
 
 #[test]
-#[ignore = "#296: 項が 1 に近づかない積の誤りの文"]
 fn terms_not_tending_to_one_say_so() {
     for src in ["@prod(k,1,∞) 1/(1-(-1.2)^k)", "@prod(k,1,∞) (1+2^k)"] {
         let e = value(src).unwrap_err();
@@ -366,7 +365,6 @@ fn terms_not_tending_to_one_say_so() {
 
 /// ∞ までの Σ の数値（`sum_to_infinity_with` の 1.）で、ちょうど 0 の項が 8 つ続いたところで足すのをやめない
 #[test]
-#[ignore = "#324: ∞ の Σ・Π の数値が、0 の項が 8 つ続くと足すのをやめる"]
 fn zero_terms_do_not_stop_the_sum() {
     for (src, want) in [
         ("@sum(k,1,∞) floor(k/9)/2^k", 2.0 / 511.0),
@@ -383,7 +381,6 @@ fn zero_terms_do_not_stop_the_sum() {
 
 /// 項の大きさが 0 でない値に近づく交代級数（発散）に、CVZ のアーベル和の値を出さない
 #[test]
-#[ignore = "#326: 項が 0 に近づかない交代級数の Σ に値を出す"]
 fn alternating_terms_not_tending_to_zero_diverge() {
     for src in ["@sum(k,1,∞) (-1)^k (1/100+1/sqrt(k))", "@sum(k,1,∞) (-1)^k (1/k+1/100)"] {
         assert!(value(src).is_err(), "{src}: {:?}", value(src));

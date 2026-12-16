@@ -155,7 +155,6 @@ fn product_inside_a_sequence_limit() {
 }
 
 #[test]
-#[ignore = "文書 19 の EL10（数値の道の部分積の累積。今は照らし合わせの相手が無い）"]
 fn wallis_limit_of_the_closed_form() {
     let (_, l) = found("@seqlim(n,∞) @prod(k,1,n) ((4k^2)/(4k^2-1))");
     assert_eq!(l, r"\frac{\pi}{2}");
