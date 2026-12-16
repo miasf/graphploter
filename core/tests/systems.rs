@@ -1058,3 +1058,30 @@ fn tangent_intersection_is_a_point() {
     let fin: Vec<&[f32]> = p.chunks(3).filter(|q| q.iter().all(|v| v.is_finite())).collect();
     assert!(fin.len() > 10 && fin.iter().all(|q| (q[0] - 1.0).abs() < 1e-3 && q[1].abs() < 1e-3), "円柱と接平面の接する線");
 }
+
+// ---- 不具合予想の確かめ（BF0）で再現したもの ----
+
+#[test]
+#[ignore = "#339: 両端が根の区間で中の根を取り違える（y^4−3y^3+6y−4 の √2）"]
+fn groebner_points_when_interval_ends_are_roots() {
+    let e = |s: &str| graph_core::parser::parse(s).unwrap();
+    let pts = graph_core::groebner::solve(&[e("y^4-3y^3+6y-4"), e("x-y")], &["x", "y"], &graph_core::eval::Params::new()).unwrap();
+    let mut ys: Vec<f64> = pts.iter().map(|p| p[1]).collect();
+    ys.sort_by(f64::total_cmp);
+    let want = [-2f64.sqrt(), 1.0, 2f64.sqrt(), 2.0];
+    assert!(ys.len() == 4 && ys.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-9), "{ys:?}");
+}
+
+#[test]
+#[ignore = "#341: 偶数乗の孤立で負の枝が抜け、x^2+y^2+z^4≤1 の下半分が欠ける"]
+fn even_power_isolation_keeps_both_signs() {
+    let e = graph_core::parser::parse("x^2+y^2+z^4-1").unwrap();
+    let rs = graph_core::solve::roots(&e, "z", &["x", "y", "z"], &graph_core::eval::Params::new()).unwrap();
+    assert_eq!(rs.len(), 2, "{rs:?}");
+    // 面は z について上下対称
+    let m = run("x^2+y^2+z^4 <= 1, x <= 0.5", 3, 0.0);
+    let zs: Vec<f32> = m.positions().chunks_exact(3).filter(|q| q[0].is_finite()).map(|q| q[2]).collect();
+    let below = zs.iter().filter(|&&z| z < -0.3).count() as f64;
+    let above = zs.iter().filter(|&&z| z > 0.3).count() as f64;
+    assert!(below > 0.8 * above, "下 {below} 上 {above}");
+}

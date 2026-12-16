@@ -53,3 +53,32 @@ fn domain_of_the_original_expression() {
     assert_eq!(solve("(x - 1)^2/(x - 1) = 0"), "\\text{実数の解はありません}");
     assert_eq!(solve("(x^2 - 1)/(x - 1) = 2"), "\\text{実数の解はありません}");
 }
+
+// ---- 不具合予想の確かめ（BF0）で再現したもの ----
+
+#[test]
+#[ignore = "#340: 一般解の族に定義域の外の点が入る（√x sin x = 0 の n < 0）"]
+fn families_respect_the_domain() {
+    let all = "x=\\pi n\\quad\\left(n\\in\\mathbb{Z}\\right)";
+    for src in ["sqrt(x)*sin(x) = 0", "sin(x)/(x+pi) = 0"] {
+        let got = solve(src);
+        assert_ne!(got, all, "{src}");
+    }
+}
+
+#[test]
+#[ignore = "#342: 3 次の係数がある既約な 4 次式を解けない（分解方程式に余分な y^5）"]
+fn quartic_with_cubic_term() {
+    // (x+1)^4 − 10(x+1)^2 + 1 = 0 → x = −1 ± √2 ± √3
+    let got = solve("x^4+4x^3-4x^2-16x-8 = 0");
+    assert!(got.starts_with("x=") && got.contains("\\sqrt{3}"), "{got}");
+}
+
+#[test]
+#[ignore = "#343: sin(πx) = 0 が「中身が x の 1 次式でありません」になる"]
+fn trig_with_irrational_coefficient() {
+    for src in ["sin(pi x) = 0", "cos(sqrt(2) x) = 0"] {
+        let got = solve(src);
+        assert!(got.starts_with("x="), "{src}: {got}");
+    }
+}
