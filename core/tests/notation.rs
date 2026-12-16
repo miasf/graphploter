@@ -2087,7 +2087,6 @@ fn indefinite_with_degenerate_parameter() {
 
 /// 原点のまわりの小さい円・球面（半径 0.04・0.01）も、点を探して積分する
 #[test]
-#[ignore = "#307: 原点のまわりの半径 0.042 より小さい等式の曲線が「見つかりません」になる"]
 fn small_implicit_circles() {
     close("@intset((x,y),x^2+y^2=0.0016; {d_s})(1)", 2.0 * std::f64::consts::PI * 0.04, 1e-9);
     close("@intset((x,y),x^2+y^2=0.0001; {d_s})(1)", 2.0 * std::f64::consts::PI * 0.01, 1e-9);

@@ -20,8 +20,6 @@ const COUNTS: [&[usize]; 3] = [&[32], &[32, 16], &[20, 12, 8]];
 const SAMPLES: [usize; 3] = [512, 128, 48];
 /// 変数の数ごとの、箱を探す格子の分割数
 const GRID: [usize; 3] = [2048, 128, 40];
-/// 1 本の線の上の区間の数の上限
-const MAX_RUNS: usize = 6;
 /// 標本の間隔より細い所を探すときの、拡大の回数（1 回ごとに幅を 1/8）
 const ZOOMS: u32 = 4;
 /// 1 つの区間を、内側の切り口の区間の数が変わる所で分ける数の上限
@@ -308,9 +306,11 @@ impl Region {
                 }
                 (a, w)
             };
+            // 区間の数で打ち切らない（7 つ目から捨てると、値が黙って小さくなる。#306）。数は標本の数の半分までで、
+            // 積分の手間は計算の回数の上限（`budget`）が決める。上限に届けば、値は採られない（`integrate`）
             let mut out = Vec::new();
             let mut j = 0;
-            while j < hits.len() && out.len() < MAX_RUNS {
+            while j < hits.len() {
                 let Some(first) = hits[j] else {
                     j += 1;
                     continue;
