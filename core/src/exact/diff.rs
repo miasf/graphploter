@@ -40,6 +40,20 @@ fn real_valued(t: &Term) -> bool {
     }
 }
 
+/// t の中の |u|（u が x を含み、実数の値だけと言えない式）のどれかが、x = v で実数でない（分からないも含む）か。
+/// 微分の |u|′ = u u′/|u| は u が実数の所だけ正しいので、導関数をそういう点に入れるときは値を出さない（|√x|′ の x = −4。#344）
+pub fn complex_abs_at(t: &Term, x: &str, v: &Term) -> bool {
+    match t {
+        Term::Fn(Func::Abs, a) if a.len() == 1 && has(&a[0], x) && !real_valued(&a[0]) => {
+            let u = subst(&a[0], x, v);
+            !super::term::re_im(&u).is_some_and(|(_, im)| im.is_zero()) || complex_abs_at(&a[0], x, v)
+        }
+        Term::Num(_) | Term::Atom(_) | Term::Sym(_) => false,
+        Term::Add(a) | Term::Mul(a) | Term::Fn(_, a) | Term::Tuple(a) | Term::List(a) | Term::Matrix(_, _, a) => a.iter().any(|y| complex_abs_at(y, x, v)),
+        Term::Pow(b, e) => complex_abs_at(b, x, v) || complex_abs_at(e, x, v),
+    }
+}
+
 /// $\frac{d}{dx}t$
 pub fn diff(t: &Term, x: &str) -> Result<Term, Stop> {
     if super::exhausted() {
@@ -89,11 +103,6 @@ pub fn diff(t: &Term, x: &str) -> Result<Term, Stop> {
             let [u] = args.as_slice() else { return Err(Stop::NotFound(format!("{f:?} の微分はまだ厳密に計算できません"))) };
             let du = diff(u, x)?;
             let inv = |t: Term| pow(t, Term::int(-1));
-            // |u|′ = Re(ū u′)/|u|。実数の値だけの u なら u u′/|u|（√x のように実数から複素数を返す式では符号まで違う。#344）
-            if *f == Func::Abs && !real_valued(u) {
-                let re = call(Func::Re, vec![mul(vec![call(Func::Conj, vec![u.clone()]), du])]);
-                return Ok(mul(vec![re, inv(call(Func::Abs, vec![u.clone()]))]));
-            }
             let outer = match f {
                 Func::Sin => call(Func::Cos, vec![u.clone()]),
                 Func::Cos => neg(call(Func::Sin, vec![u.clone()])),
@@ -112,7 +121,9 @@ pub fn diff(t: &Term, x: &str) -> Result<Term, Stop> {
                 Func::Cosh => call(Func::Sinh, vec![u.clone()]),
                 Func::Tanh => inv(pow(call(Func::Cosh, vec![u.clone()]), Term::int(2))),
                 Func::Asinh => pow(add(vec![pow(u.clone(), Term::int(2)), Term::one()]), Term::rat(-1, 2)),
-                // |u|′ = u u′ / |u|（u = 0 では存在しない。代入で 0 で割ると「見つからない」）
+                // |u|′ = u u′ / |u|（u = 0 では存在しない。代入で 0 で割ると「見つからない」）。u が実数の所だけ正しい
+                // （一般には Re(ū u′)/|u|。Re・conj を入れると原始関数の確かめの記号の 0 判定が通らないので、実数の形のまま、
+                // u が実数でない点に入れるときは [`complex_abs_at`] で止める。#344）
                 Func::Abs => mul(vec![u.clone(), inv(call(Func::Abs, vec![u.clone()]))]),
                 // H(u)′ = δ(u) u′（超関数の微分。今の道は段差の上の値を持たず、段差の外で 0）
                 Func::Heaviside => call(Func::Dirac, vec![u.clone()]),
