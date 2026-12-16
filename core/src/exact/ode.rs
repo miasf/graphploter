@@ -140,7 +140,7 @@ pub struct Parsed {
 
 /// 行が 1 階の常微分方程式（1 本）なら、読んだ形。そうでなければ None（2 階以上・連立・ほかの行）
 pub fn parse(source: &str) -> Option<Parsed> {
-    if !source.contains('=') || !(source.contains('\'') || source.contains('′') || source.contains("@diff")) {
+    if !source.contains('=') || !crate::parser::may_have_derivative(source) {
         return None;
     }
     let names = crate::expand::current_defs().names();

@@ -2097,7 +2097,6 @@ fn small_implicit_circles() {
 // ---- 不具合予想の確かめ（BF0）で再現したもの ----
 
 #[test]
-#[ignore = "#330: f^{(2)}(x)・y^{(4)} が累乗として読まれる"]
 fn parenthesized_order_is_a_derivative() {
     let _d = graph_core::expand::install(graph_core::expand::Defs::parse("f(x) = x^3", &Default::default()));
     // LaTeX の f^{(2)}(x) は f^((2))(x) で届く。f''(x) = 6x
@@ -2106,24 +2105,44 @@ fn parenthesized_order_is_a_derivative() {
     // y^{(4)} = y は 4 階の常微分方程式
     let kind = graph_core::equation::compile("y^((4))=y").map(|p| p.kind_label()).unwrap_or_else(|e| e);
     assert!(kind.contains("常微分方程式"), "{kind}");
+    // 括弧 1 重は今までどおり累乗: f^(2)(x) = f(x)^2、sin^(2)(x) = sin(x)^2（powers_of_function_calls）
+    let v = graph_core::equation::eval_batch_check("f^(2)(x)", &[2.0]);
+    assert!((v[0] - 64.0).abs() < 1e-9, "{v:?}");
+    let v = graph_core::equation::eval_batch_check("sin^(2)(x)", &[0.5]);
+    assert!((v[0] - 0.5f64.sin().powi(2)).abs() < 1e-12, "{v:?}");
 }
 
 #[test]
-#[ignore = "#331: 5!! が (5!)! になる"]
 fn double_factorial() {
     for (src, want) in [("5!!", 15.0), ("3!!", 3.0), ("6!!", 48.0)] {
         let got = graph_core::equation::eval_constant(src);
         assert!(matches!(got, Ok(r) if (r - want).abs() < 1e-9), "{src}: {got:?}");
     }
+    // 式の二重階乗（実数への延長。整数では同じ値）・0!! = (−1)!! = 1・(1/2)!!（Wolfram の Factorial2[1/2] = 0.962827782…）
+    for (src, want) in [("(2+3)!!", 15.0), ("(2+4)!!", 48.0), ("0!!", 1.0), ("(-1)!!", 1.0), ("(1/2)!!", 0.962_827_782_446_417_8)] {
+        let got = graph_core::equation::eval_constant(src);
+        assert!(matches!(got, Ok(r) if (r - want).abs() < 1e-9), "{src}: {got:?}");
+    }
+    // 括弧で書けば階乗の階乗（3!)! = 720
+    let got = graph_core::equation::eval_constant("(3!)!");
+    assert!(matches!(got, Ok(r) if (r - 720.0).abs() < 1e-6), "{got:?}");
+    // 厳密値の道も同じ値
+    let params = graph_core::eval::Params::new();
+    for (src, want) in [("5!!", "15"), ("6!!", "48"), ("(2+3)!!", "15")] {
+        assert_eq!(graph_core::exact::evaluate(src, &params).latex, want, "{src}");
+    }
 }
 
 #[test]
-#[ignore = "#333: ψ(x) = … が定義にならず digamma の陰関数になる"]
 fn psi_can_be_defined() {
     // LaTeX の \psi(x)=e^{-x^2} は " psi (x)=e^(-x^(2))" で届く
     let _d = graph_core::expand::install(graph_core::expand::Defs::parse(" psi (x)=e^(-x^(2))", &Default::default()));
     let v = graph_core::equation::eval_batch_check(" psi (x)", &[0.0, 1.0]);
     assert!((v[0] - 1.0).abs() < 1e-12 && (v[1] - (-1f64).exp()).abs() < 1e-12, "{v:?}");
+    // 定義が無ければ ψ は今までどおり digamma（ψ(1) = −γ）
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &Default::default()));
+    let v = graph_core::equation::eval_batch_check(" psi (x)", &[1.0]);
+    assert!((v[0] + 0.577_215_664_901_532_9).abs() < 1e-12, "{v:?}");
 }
 
 #[test]
@@ -2159,12 +2178,15 @@ fn composition_applied_without_parentheses() {
 }
 
 #[test]
-#[ignore = "#337: \\sin^{(-1)}(x) が 1/sin x になる"]
 fn parenthesized_inverse_trig() {
     // MathQuill で sin^(-1) と打つと \sin^{\left(-1\right)} になり、" sin ^((-1))(x)" で届く
     let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &Default::default()));
     let v = graph_core::equation::eval_batch_check(" sin ^((-1))(x)", &[0.5]);
     assert!((v[0] - 0.5f64.asin()).abs() < 1e-12, "{v:?}");
+    let v = graph_core::equation::eval_batch_check(" tanh ^((-1))(x)", &[0.5]);
+    assert!((v[0] - 0.5f64.atanh()).abs() < 1e-12, "{v:?}");
+    // 逆関数の名前の無い関数は、黙って逆数にせず知らせる
+    assert!(graph_core::equation::compile("y= ln ^((-1))(x)").is_err());
 }
 
 #[test]

@@ -154,7 +154,6 @@ fn exact_values() {
 }
 
 #[test]
-#[ignore = "#332: 添字 i の Σ の中の ∛ が主値になる"]
 fn sum_index_i_keeps_real_roots() {
     // 添字の i は虚数単位ではない: 実数の 3 乗根
     let v = graph_core::equation::eval_constant("@sum(i,1,1) surd(-8,3)");
@@ -162,4 +161,10 @@ fn sum_index_i_keeps_real_roots() {
     let want = -(1.0 + 2f64.cbrt() + 3f64.cbrt());
     let got = graph_core::equation::eval_batch_check("@sum(i,1,3) surd(x-i,3)", &[0.0]);
     assert!((got[0] - want).abs() < 1e-12, "{got:?}");
+    // 虚数単位 i のある行は今までどおり主値（∛(−8) = 1 + √3 i）
+    let params = graph_core::eval::Params::new();
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &params));
+    let latex = |src: &str| graph_core::exact::evaluate(src, &params).latex;
+    assert_eq!(latex("surd(-8, 3) + i"), latex("(-8)^(1/3) + i"));
+    assert_eq!(latex("@sum(i,1,1) surd(-8,3)"), "-2");
 }

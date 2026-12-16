@@ -1266,6 +1266,11 @@ check('#164 逆数は括弧で', latexToText('a=\\left(\\sin x\\right)^{-1}'), '
 check('#164 log₂', latexToText('a=\\log_{2}8'), 'a= @logbase(2) 8')
 check('#164 log₂(1/8)', latexToText('a=\\log_2\\left(\\frac{1}{8}\\right)'), 'a= @logbase(2) (((1)/(8)))')
 check('#164 底のない log は常用対数のまま', latexToText('y=\\log x'), 'y= log x')
+// #330・#337 括弧つきの指数は、括弧 2 重の ^((…)) で計算エンジンに届ける（エンジンが n 階導関数 f^{(2)}・逆関数 \sin^{(-1)} と読む）
+check('#330 f^{(2)}(x)', latexToText('y=f^{(2)}(x)'), 'y=f^((2))(x)')
+check('#330 y^{(4)} = y', latexToText('y^{\\left(4\\right)}=y'), 'y^((4))=y')
+check('#337 \\sin^{(-1)}', latexToText('y=\\sin^{\\left(-1\\right)}\\left(x\\right)'), 'y= sin ^((-1))(x)')
+check('#337 sin^(2) は 2 乗のまま（括弧 1 重）', latexToText('y=\\sin^2\\left(x\\right)'), 'y= sin ^(2)(x)')
 let secError = ''
 try {
   latexToText('a=\\sec^{-1}2')

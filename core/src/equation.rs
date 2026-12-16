@@ -4592,7 +4592,7 @@ fn ode_values(e: &Expr, params: &Params, uses: &mut Vec<String>) -> Result<Vec<f
 /// - 連立: 全部の行が「座標′ = 式」（独立変数は t）
 /// - 1 本: 行が 1 つで、プライムの付いた座標が 1 つ（横の座標でない）。独立変数は横の座標。最も高い階の導関数について 1 次式なら解く
 fn ode_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>, String> {
-    if !source.contains('\'') && !source.contains('′') && !source.contains("@diff") {
+    if !crate::parser::may_have_derivative(source) {
         return Ok(None);
     }
     let Ok(chains) = parse_system_with(source, &crate::expand::names()) else { return Ok(None) };

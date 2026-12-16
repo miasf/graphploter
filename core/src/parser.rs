@@ -1115,8 +1115,6 @@ struct Parser<'a> {
     i: usize,
     /// 定義された関数の名前（直後の `(` を呼び出しとして読む）
     names: &'a [String],
-    /// 行に虚数単位 i がある（複素数の式）。n 乗根 `surd(x, n)` を主値の累乗 x^(1/n) として読む（#165）
-    complex: bool,
     /// 中置で読む関係の名前（2 つ組・4 つ組の集合として定義された 1 文字の名前と、記号 ∼ ≼ など。文書 13 の RL1）。
     /// 式の暗黙の掛け算はこの名前の前で止まり、論理式の原子が `左 R 右` を `(左, 右) ∈ R` にする
     rels: std::rc::Rc<Vec<String>>,
@@ -1235,10 +1233,34 @@ impl Parser<'_> {
 
     fn after_primary(&mut self, mut base: Expr) -> Result<Expr, ParseError> {
         // 階乗 x! = Γ(x + 1)。累乗より先に計算する（3!^2 = (3!)^2）
+        // 続けて書いた !! は二重階乗（5!! = 5·3·1 = 15。#331）。(5!)! と書けば階乗の階乗
         while *self.peek() == Tok::Bang {
+            let at = self.pos();
             self.next();
+            if *self.peek() == Tok::Bang && self.pos() == at + 1 {
+                self.next();
+                base = double_factorial(base);
+                continue;
+            }
             let arg = Expr::Bin(BinOp::Add, Box::new(base), Box::new(Expr::Num(1.0)));
             base = Expr::Call(Func::Gamma, vec![arg]);
+        }
+        // n 階導関数 f^{(n)}(x)・y^{(4)}（括弧 2 重の整数の指数 `^((n))`。#330）。括弧 1 重の f^(2)(x)・sin^(2)(x) は今までどおり累乗
+        if let Expr::Var(name) = &base {
+            if let Some((n, len)) = self.paren_order().filter(|(n, _)| (1..=255).contains(n)) {
+                let (name, order) = (name.clone(), n as u8);
+                for _ in 0..len {
+                    self.next();
+                }
+                let e = if self.names.contains(&name) && *self.peek() == Tok::LParen {
+                    self.next();
+                    let args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
+                    Expr::Apply { name, primes: order, args }
+                } else {
+                    Expr::Prime { name, order }
+                };
+                return self.after_primary(e);
+            }
         }
         // 度 x^(°)・x^°・x°（x·π/180。LaTeX の x^{\circ}）。底が集合なら内部（[`set_of_expr`] が形で読み分ける。文書 11 の BD3）
         loop {
@@ -1274,6 +1296,21 @@ impl Parser<'_> {
             return Ok(Expr::Bin(BinOp::Pow, Box::new(base), Box::new(exp)));
         }
         Ok(base)
+    }
+
+    /// 今の字句から `^((n))`・`^((-n))`（括弧 2 重の整数の指数。LaTeX の f^{(2)}・\sin^{(-1)} がこの形で届く）なら、
+    /// その整数と、`^` からの字句の数。導関数の階数・逆関数の書き方として読む（#330・#337）
+    fn paren_order(&self) -> Option<(i64, usize)> {
+        let at = |k: usize| self.toks.get(self.i + k).map(|t| &t.tok);
+        if at(0)? != &Tok::Caret || at(1)? != &Tok::LParen || at(2)? != &Tok::LParen {
+            return None;
+        }
+        let (neg, k) = if at(3)? == &Tok::Minus { (true, 4) } else { (false, 3) };
+        let &Tok::Num(n) = at(k)? else { return None };
+        if at(k + 1)? != &Tok::RParen || at(k + 2)? != &Tok::RParen || n.fract() != 0.0 || n > 1e6 {
+            return None;
+        }
+        Some((if neg { -(n as i64) } else { n as i64 }, k + 3))
     }
 
     fn primary(&mut self) -> Result<Expr, ParseError> {
@@ -1317,6 +1354,8 @@ impl Parser<'_> {
                 self.expect(Tok::RParen, "閉じ括弧 ')'")?;
                 Ok(e)
             }
+            // ψ(x) = … と定義した ψ は、digamma でなく定義の関数（波動関数の書き方。#333）
+            Tok::Func(Func::Digamma) if self.names.iter().any(|n| n == PSI) => self.after_name(PSI.into()),
             Tok::Func(f) => self.call(f, t.pos),
             Tok::Eof => err("式が途中で終わっています", t.pos),
             _ => err("ここに値が必要です", t.pos),
@@ -1901,6 +1940,26 @@ impl Parser<'_> {
 
     /// 関数呼び出し。`sin(x)`, `sin x`, `sin^2(x)` の3通りを受け付ける。
     fn call(&mut self, f: Func, pos: usize) -> Result<Expr, ParseError> {
+        // 括弧つきの −1 の指数 sin^((-1))(x)（LaTeX の \sin^{(-1)}・MathQuill で打った sin^(-1)）は、
+        // 括弧の無い \sin^{-1} と同じ逆関数 arcsin x（#164・#337）。逆数は (sin x)^(-1) と書く
+        if let Some((-1, len)) = self.paren_order() {
+            let inverse = match f {
+                Func::Sin => Func::Asin,
+                Func::Cos => Func::Acos,
+                Func::Tan => Func::Atan,
+                Func::Sinh => Func::Asinh,
+                Func::Cosh => Func::Acosh,
+                Func::Tanh => Func::Atanh,
+                _ => {
+                    let name = f.names()[0];
+                    return err(format!("{name}^(-1) はまだ使えません（逆関数なら逆関数の名前で、逆数なら ({name} x)^(-1) と書いてください）"), pos);
+                }
+            };
+            for _ in 0..len {
+                self.next();
+            }
+            return self.call(inverse, pos);
+        }
         // sin^2(x) → (sin(x))^2
         let mut power = None;
         if *self.peek() == Tok::Caret {
@@ -1963,18 +2022,12 @@ impl Parser<'_> {
                 pos,
             );
         }
-        // n 乗根（#165）: cbrt(x) は surd(x, 3)。i のある行（複素数の式）では主値の累乗 x^(1/n)（前と同じ値）
+        // n 乗根（#165）: cbrt(x) は surd(x, 3)。i のある行（複素数の式）では、読んだ後で主値の累乗 x^(1/n) にする（[`principal_roots`]）
         let (f, mut args) = if f == crate::functions::Func::Cbrt { (crate::functions::Func::Surd, args) } else { (f, args) };
         if f == crate::functions::Func::Surd && args.len() == 1 {
             args.push(Expr::Num(3.0));
         }
-        let call = if f == crate::functions::Func::Surd && self.complex {
-            let n = args.pop().unwrap();
-            let x = args.pop().unwrap();
-            Expr::Bin(BinOp::Pow, Box::new(x), Box::new(Expr::Bin(BinOp::Div, Box::new(Expr::Num(1.0)), Box::new(n))))
-        } else {
-            Expr::Call(f, args)
-        };
+        let call = Expr::Call(f, args);
         Ok(match power {
             Some(p) => Expr::Bin(BinOp::Pow, Box::new(call), Box::new(p)),
             None => call,
@@ -1982,9 +2035,67 @@ impl Parser<'_> {
     }
 }
 
-/// 字句に虚数単位 i があるか（[`Parser::complex`]）
-fn has_i_token(toks: &[Token]) -> bool {
-    toks.iter().any(|t| t.tok == Tok::Const(Constant::I))
+/// 虚数単位 i のある行（複素数の式）の n 乗根 `surd(x, n)` を、主値の累乗 x^(1/n) にする（#165。前と同じ値）。
+/// 行が複素数の式かは、読んだ後の構文木で決める: Σ・Π・∫ の添字の i（`@sum(i, 1, 3)`）は虚数単位でない（#332。
+/// 前は字句の i を数えたので、添字の i の行の ∛ が主値になっていた）
+fn principal_roots(e: Expr) -> Expr {
+    if uses_i(&e) { e.rewrite(&principal_root) } else { e }
+}
+
+/// 論理式の行の [`principal_roots`]
+fn principal_roots_formula(f: Formula) -> Formula {
+    let complex = std::cell::Cell::new(false);
+    f.rewrite_exprs(&|e| {
+        complex.set(complex.get() || uses_i(e));
+        Some(e.clone())
+    });
+    if complex.get() { f.rewrite_exprs(&principal_root) } else { f }
+}
+
+/// `surd(x, n)` の節を x^(1/n) に（中の式も）
+fn principal_root(e: &Expr) -> Option<Expr> {
+    match e {
+        Expr::Call(Func::Surd, args) if args.len() == 2 => {
+            let x = args[0].rewrite(&principal_root);
+            let n = args[1].rewrite(&principal_root);
+            Some(Expr::Bin(BinOp::Pow, Box::new(x), Box::new(Expr::Bin(BinOp::Div, Box::new(Expr::Num(1.0)), Box::new(n)))))
+        }
+        Expr::Cond(c) => Some(Expr::Cond(Box::new(c.rewrite_exprs(&principal_root)))),
+        _ => None,
+    }
+}
+
+/// 行に導関数の書き方（プライム `y'`・`y′`、`@diff`、括弧 2 重の階数 `y^((4))`（#330））があるか。常微分方程式の行を探す前の早い振り分け
+pub fn may_have_derivative(source: &str) -> bool {
+    source.contains('\'') || source.contains('′') || source.contains("@diff") || source.contains("^((")
+}
+
+/// ψ(x) = … と定義したときの関数の名前（[`definition_head`]。字句では digamma の名前。#333）
+const PSI: &str = "psi";
+
+/// 二重階乗 n!!（#331）。書いた数が整数なら Γ の厳密な形（偶数 2^{n/2}·Γ(n/2 + 1)、奇数 Γ(n + 2)/(2^{(n+1)/2}·Γ((n+3)/2))）。
+/// 式なら実数への延長 2^{n/2}·Γ(n/2 + 1)·(2/π)^{(1 − cos πn)/4}（整数では同じ値。Wolfram の Factorial2 と同じ）
+fn double_factorial(n: Expr) -> Expr {
+    let num = |v: f64| Box::new(Expr::Num(v));
+    let pow2 = |e: f64| Expr::Bin(BinOp::Pow, num(2.0), num(e));
+    let gamma = |a: f64| Expr::Call(Func::Gamma, vec![Expr::Num(a)]);
+    let mul = |a: Expr, b: Expr| Expr::Bin(BinOp::Mul, Box::new(a), Box::new(b));
+    match n {
+        Expr::Num(v) if v.fract() == 0.0 && v >= -1.0 && v.rem_euclid(2.0) == 0.0 => mul(pow2(v / 2.0), gamma(v / 2.0 + 1.0)),
+        Expr::Num(v) if v.fract() == 0.0 && v >= -1.0 => {
+            Expr::Bin(BinOp::Div, Box::new(gamma(v + 2.0)), Box::new(mul(pow2((v + 1.0) / 2.0), gamma((v + 3.0) / 2.0))))
+        }
+        n => {
+            // 2^{n/2 + c}·Γ(n/2 + 1)/π^c（c = (1 − cos πn)/4。(2/π)^c を 2 と π に分けると、厳密値の道が √π を約せる）
+            let half = Expr::Bin(BinOp::Div, Box::new(n.clone()), num(2.0));
+            let cos = Expr::Call(Func::Cos, vec![mul(Expr::Const(Constant::Pi), n)]);
+            let c = Expr::Bin(BinOp::Div, Box::new(Expr::Bin(BinOp::Sub, num(1.0), Box::new(cos))), num(4.0));
+            let two = Expr::Bin(BinOp::Pow, num(2.0), Box::new(Expr::Bin(BinOp::Add, Box::new(half.clone()), Box::new(c.clone()))));
+            let gamma = Expr::Call(Func::Gamma, vec![Expr::Bin(BinOp::Add, Box::new(half), num(1.0))]);
+            let pi = Expr::Bin(BinOp::Pow, Box::new(Expr::Const(Constant::Pi)), Box::new(c));
+            Expr::Bin(BinOp::Div, Box::new(mul(two, gamma)), Box::new(pi))
+        }
+    }
 }
 
 /// 式が虚数単位 i を使っているか（展開の前の記法の中も見る）
@@ -2018,7 +2129,7 @@ pub fn parse_with(src: &str, names: &[String]) -> Result<Expr, ParseError> {
 fn parse_raw_with(src: &str, names: &[String]) -> Result<(Expr, Vec<usize>), ParseError> {
     let mut toks = tokenize(src)?;
     let mut dots = ellipsis_positions(src, &mut toks)?;
-    let mut p = Parser { complex: has_i_token(&toks), toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new() };
+    let mut p = Parser { toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new() };
     if *p.peek() == Tok::Eof {
         return err("式が空です", 0);
     }
@@ -2027,7 +2138,7 @@ fn parse_raw_with(src: &str, names: &[String]) -> Result<(Expr, Vec<usize>), Par
         return err("ここで式が終わるはずです（余分な文字があります）", p.pos());
     }
     dots.retain(|d| !p.cfrac_dots.contains(d));
-    Ok((e, dots))
+    Ok((principal_roots(e), dots))
 }
 
 /// … を読み分ける前の構文木（`ellipsis.rs` のテスト用）
@@ -2062,7 +2173,7 @@ pub fn parse_system(src: &str) -> Result<Vec<Chain>, ParseError> {
 pub fn parse_system_with(src: &str, names: &[String]) -> Result<Vec<Chain>, ParseError> {
     let mut toks = tokenize(src)?;
     let dots = ellipsis_positions(src, &mut toks)?;
-    let mut p = Parser { complex: has_i_token(&toks), toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new() };
+    let mut p = Parser { toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new() };
     if *p.peek() == Tok::Eof {
         return err("式が空です", 0);
     }
@@ -2086,6 +2197,14 @@ pub fn parse_system_with(src: &str, names: &[String]) -> Result<Vec<Chain>, Pars
             }
             Tok::Eof => break,
             _ => return err("ここで式が終わるはずです（余分な文字があります）", p.pos()),
+        }
+    }
+    // 行のどこかに虚数単位 i があれば、行全体の n 乗根を主値にする（[`principal_roots`]）
+    if out.iter().any(|c| c.exprs.iter().any(uses_i)) {
+        for c in &mut out {
+            for e in &mut c.exprs {
+                *e = e.rewrite(&principal_root);
+            }
         }
     }
     let mut dots = dots;
@@ -3095,7 +3214,7 @@ const NOT_A_CONDITION: &str = "条件には、x < 1 のように =・< などを
 /// 論理式を読む（計画 M11）。`names` は定義された関数の名前
 pub fn parse_formula(src: &str, names: &[String]) -> Result<Formula, ParseError> {
     let toks = tokenize(src)?;
-    let mut p = Parser { complex: has_i_token(&toks), toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new() };
+    let mut p = Parser { toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new() };
     if *p.peek() == Tok::Eof {
         return err("式が空です", 0);
     }
@@ -3103,14 +3222,20 @@ pub fn parse_formula(src: &str, names: &[String]) -> Result<Formula, ParseError>
     if *p.peek() != Tok::Eof {
         return err("ここで式が終わるはずです（余分な文字があります）", p.pos());
     }
-    Ok(f)
+    Ok(principal_roots_formula(f))
 }
 
 /// 定義の行の左辺の形 `名前(変数, 変数, …) =` なら、(名前, 変数の並び)。字句だけで決める
 /// （構文木にすると `f(x)` と `f x` の区別が付かないため）。変数の名前が重なっていれば None
 pub fn definition_head(src: &str) -> Option<(String, Vec<String>)> {
     let toks = tokenize(src).ok()?;
-    let Tok::Var(name) = &toks.first()?.tok else { return None };
+    let name = match &toks.first()?.tok {
+        Tok::Var(name) => name.clone(),
+        // ψ(x) = …（字句では digamma の名前 psi・ψ）は、波動関数などの定義（#333。定義が無ければ ψ は digamma のまま）
+        Tok::Func(Func::Digamma) if src.trim_start().starts_with(['p', 'ψ']) => PSI.to_string(),
+        _ => return None,
+    };
+    let name = &name;
     if toks.get(1)?.tok != Tok::LParen {
         return None;
     }
@@ -3248,6 +3373,10 @@ mod tests {
         assert_eq!(definition_head("f x = 1"), None);
         assert_eq!(definition_head("f(x, x) = 1"), None);
         assert_eq!(definition_head("f(2) = 1"), None);
+        // ψ(x) = … は定義（#333）。digamma(x) = … は定義にしない
+        assert_eq!(definition_head(" psi (x)=e^(-x^(2))"), Some(("psi".into(), vec!["x".into()])));
+        assert_eq!(definition_head("ψ(x) = x"), Some(("psi".into(), vec!["x".into()])));
+        assert_eq!(definition_head("digamma(x) = x"), None);
         assert_eq!(definition_head("f(x) + 1 = 2"), None);
     }
 
