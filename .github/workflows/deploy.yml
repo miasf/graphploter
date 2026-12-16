@@ -21,7 +21,31 @@ concurrency:
   group: pages
   cancel-in-progress: false
 
+# Rust のテスト（rust-test）と、WASM・画面の組み立てと画面のテスト（build）を別の機械で同時に流す。
+# 公開（deploy）は両方が通ってから。前は 1 つの機械で順に流し、組み立ての仕事が 13〜21 分だった
+# （2026-12-16 の 49747306673: Rust のテスト 7 分 27 秒・WASM 2 つ 5 分 35 秒・画面 23 秒）。
+# Rust の組み立て結果の置き場（rust-cache）は仕事ごとに分かれる（テストはネイティブの fasttest、build は wasm32 の release）
 jobs:
+  rust-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust を用意
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust の組み立て結果を使い回す
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+
+      - name: Rust のテスト
+        # 手元と同じ fasttest で流す（release と同じ最適化の強さで LTO を切った版。CLAUDE.md・core/Cargo.toml）。
+        # --release は 90 個のテストの実行ファイルごとに全体の最適化（LTO）をやり直し、組み立てだけで 30 分ほどかかっていた（2026-12-11）。
+        # デバッグのビルドはスタックの枠が大きく huge_expressions_are_errors が 2 MB を超えて落ちる（2026-12-08）ので使わない
+        run: cargo test --profile fasttest --no-fail-fast
+        working-directory: core
+
   build:
     runs-on: ubuntu-latest
     steps:
@@ -42,13 +66,6 @@ jobs:
         with:
           workspaces: core
 
-      - name: Rust のテスト
-        # 手元と同じ fasttest で流す（release と同じ最適化の強さで LTO を切った版。CLAUDE.md・core/Cargo.toml）。
-        # --release は 90 個のテストの実行ファイルごとに全体の最適化（LTO）をやり直し、組み立てだけで 30 分ほどかかっていた（2026-12-11）。
-        # デバッグのビルドはスタックの枠が大きく huge_expressions_are_errors が 2 MB を超えて落ちる（2026-12-08）ので使わない
-        run: cargo test --profile fasttest --no-fail-fast
-        working-directory: core
-
       - name: Node.js を用意
         uses: actions/setup-node@v4
         with:
@@ -57,6 +74,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
 
       - name: ビルドとテスト
+        # npm run build は WASM の 2 つ（SIMD 版・SIMD 無し版。どちらも release）を同時に組み立てる（web/scripts/wasm.mjs の --both）。
+        # 全体の最適化（LTO・codegen-units = 1）の間は 1 つの CPU しか使わないので、並べると 2 つ分の時間が 1 つ分に近づく
         working-directory: web
         run: |
           npm ci
@@ -69,7 +88,7 @@ jobs:
           path: web/dist
 
   deploy:
-    needs: build
+    needs: [rust-test, build]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

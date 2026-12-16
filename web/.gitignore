@@ -25,3 +25,6 @@ dist-ssr
 
 # MathLive のフォント（npm run fonts でコピーされる）
 public/mathlive-fonts
+
+# npm run check の途中の結果（incremental。scripts/typecheck.mjs）
+.svelte-check

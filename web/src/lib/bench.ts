@@ -378,6 +378,11 @@ export async function runBench(host: BenchHost, show: (text: string) => void): P
 // - 視点を 1 周回したときのコマの時間（render の呼び出し・GPU）
 // - 再生する例（パラメータ・回転・座標系の移行）は、再生中の返事の数・往復・コマの間隔と長いタスク
 // - 式の誤り（行ごとの error）
+//
+// &motion=0（速い型。区切りの一巡で、誤り・console・落ち着くまでの時間だけを見るとき）: 視点を 1 周回す測り・動いている間の質（Q10）の絵の比べ・
+// カーソルの応答（Q4）を飛ばす。落ち着くまで・再生・GPU の層の組み立てを待つのは同じ（誤りと console はそこで出る）。
+// 表の「回す」の列と Q10・Q4 の表は空（—）になる。既定（motion を付けない）は今までと同じ。
+// サンプルごとの時間の内訳（phases）は、どちらの型でも結果の JSON と表の下の 1 行に出す
 
 
 /** サンプルを測るために画面側が用意する操作 */
@@ -420,6 +425,30 @@ type SweepResult = {
   pick: { ms: number; hit: boolean } | null
   /** 自動の判定で測った記録（Q3。O2 の probeLog のうち、このサンプルの分。frameMs が見積もり T） */
   probes: { kind: '2d' | '3d'; frameMs: number | null; gpu: boolean; reason: string }[]
+  /** 1 個あたりの時間の内訳（ms）。前の片付け・追加して落ち着くまで（再生する例は 1.5 秒）・再生・GPU の層を待つ・回す・Q10 の絵の比べ・カーソル */
+  phases: SweepPhases
+}
+
+type SweepPhases = { clear: number; settle: number; play: number; gpu: number; orbit: number; motion: number; pick: number }
+const PHASE_NAMES: [keyof SweepPhases, string][] = [
+  ['clear', '片付け'],
+  ['settle', '追加して落ち着くまで'],
+  ['play', '再生'],
+  ['gpu', 'GPU の層を待つ'],
+  ['orbit', '回す'],
+  ['motion', 'Q10 の絵'],
+  ['pick', 'カーソル'],
+]
+
+/** 時間の内訳の合計（秒）と 1 個あたりの平均（秒）の 1 行 */
+function formatPhases(results: SweepResult[]): string {
+  if (results.length === 0) return ''
+  const all = results.reduce((a, r) => a + Object.values(r.phases).reduce((x, y) => x + y, 0), 0)
+  const parts = PHASE_NAMES.map(([k, name]) => {
+    const sum = results.reduce((a, r) => a + r.phases[k], 0)
+    return `${name} ${(sum / 1000).toFixed(0)} 秒（${(sum / results.length / 1000).toFixed(2)}）`
+  })
+  return `時間の内訳（合計・括弧は 1 個あたりの秒）: 全部 ${(all / 1000).toFixed(0)} 秒（${(all / results.length / 1000).toFixed(2)}）・${parts.join('・')}`
 }
 
 /**
@@ -596,6 +625,7 @@ export function formatSweep(results: SweepResult[]): string {
       `| ${r.group} | ${r.label} | ${f1(r.settle)} | ${r.replies} | ${f1(r.totalSum)} | ${f1(r.totalMax)} | ${f1(r.setPlotMax)} | ${r.triangles.toLocaleString()} | ${f1(r.longSum)} / ${f1(r.longMax)} | ${f2(r.orbit?.cpuMedian ?? null)} / ${f2(r.orbit?.cpuP95 ?? null)} | ${f2(r.orbit?.gpuMedian ?? null)} | ${p ? p.perSecond.toFixed(1) : '—'} | ${p ? `${f1(p.roundMedian)} / ${f1(p.roundP95)}` : '—'} | ${p ? `${f1(p.frames.median)} / ${f1(p.frames.p95)}` : '—'} | ${p ? `${f1(p.longSum)} / ${f1(p.longMax)}` : '—'} | ${r.errors.map((e) => e.error).join(' / ').slice(0, 80)} |`,
     )
   }
+  out.push('', formatPhases(results))
   out.push('', formatMotion(results))
   return out.join('\n')
 }
@@ -643,6 +673,8 @@ export async function runSampleSweep(host: SweepHost, groups: { title: string; s
   const only = q.get('only')
   const frames = Math.max(30, Number(q.get('frames')) || 60)
   const playSeconds = Math.max(1, Number(q.get('play')) || 3)
+  // &motion=0: 回す測り・Q10 の絵の比べを飛ばす速い型（上の説明）
+  const motionOn = q.get('motion') !== '0'
   // ?shots=N: 動いている間の絵の差（Q10）が大きいサンプル N 個の、並べた絵を __benchResults.shots に残す（tools/motion-check が保存する）
   const keepShots = Math.max(0, Number(q.get('shots')) || 0)
   const shots: { label: string; over8: number; mean: number; png: string }[] = []
@@ -659,6 +691,13 @@ export async function runSampleSweep(host: SweepHost, groups: { title: string; s
   const lt = longTasks()
   for (const [n, { group, s }] of list.entries()) {
     show(`${n + 1} / ${list.length}: ${s.label}\n\n${formatSweep(results)}`)
+    const phases: SweepPhases = { clear: 0, settle: 0, play: 0, gpu: 0, orbit: 0, motion: 0, pick: 0 }
+    let lapAt = performance.now()
+    const lap = (k: keyof SweepPhases) => {
+      const now = performance.now()
+      phases[k] += now - lapAt
+      lapAt = now
+    }
     host.stopAll()
     await host.idle()
     const got: { b: PlotBreakdown; at: number }[] = []
@@ -666,11 +705,13 @@ export async function runSampleSweep(host: SweepHost, groups: { title: string; s
     breakdownListeners.add(listen)
     lt.take()
     const probeStart = host.viewer.probeLog?.length ?? 0
+    lap('clear')
     const t0 = performance.now()
     await host.load(s)
     const playing = host.animating()
     if (!playing) await host.idle()
     else await sleep(1500)
+    lap('settle')
     breakdownListeners.delete(listen)
     const long = lt.take()
     const settle = got.length ? Math.max(...got.map((g) => g.at)) - t0 : 0
@@ -693,6 +734,7 @@ export async function runSampleSweep(host: SweepHost, groups: { title: string; s
       motion: { mode: '', stages: 0, rays: 0, fractals: 0, pic: null },
       pick: null,
       probes: [],
+      phases,
     }
     if (playing) {
       const seen: PlotBreakdown[] = []
@@ -711,17 +753,20 @@ export async function runSampleSweep(host: SweepHost, groups: { title: string; s
       res.play = { replies: seen.length, perSecond: seen.length / el, roundMedian: quantile(round, 0.5), roundP95: quantile(round, 0.95), frames: fr, longSum: pl.sum, longMax: pl.max }
       host.stopAll()
       await host.idle()
+      lap('play')
     }
     // GPU の層の自動の判定（組み立てと測定）が終わるまで待つ（最大 10 秒。待たないと、光線の層が出る前に回してしまう）
     for (let t = performance.now(); host.viewer.benchGpuPending() > 0 && performance.now() - t < 10_000; ) await sleep(100)
     await frame()
     await frame()
+    lap('gpu')
     // 視点を 1 周回す（止まった形で。動かしている間の描き方は quality が選ぶ）
     const scene = host.viewer.benchMotionScene()
-    res.orbit = await measureStage(host.viewer, null, frames)
+    res.orbit = motionOn ? await measureStage(host.viewer, null, frames) : null
+    lap('orbit')
     // 動いている間の質（Q10）: 光線の層・脱出時間の図・段階が 2 つ以上ある場面だけ、止まったときと最も低い段階の絵を比べる
-    res.motion = { mode: scene.mode, stages: scene.stages.length, rays: scene.rays, fractals: scene.fractals, pic: null }
-    if (scene.stages.length > 1 || scene.fractals > 0) {
+    if (res.orbit) res.motion = { mode: scene.mode, stages: scene.stages.length, rays: scene.rays, fractals: scene.fractals, pic: null }
+    if (res.orbit && (scene.stages.length > 1 || scene.fractals > 0)) {
       const canvas = host.viewer.benchViewSize()
       const [w, h] = [Math.round(canvas.w), Math.round(canvas.h)]
       const last = scene.stages.length - 1
@@ -734,9 +779,11 @@ export async function runSampleSweep(host: SweepHost, groups: { title: string; s
       if (observed?.image && observed.stats.over8 > 0) keepTop(shots, { label: s.label, over8: observed.stats.over8, mean: observed.stats.mean, png: observed.image })
       if (scene.rays > 0 && lowest.image && lowest.stats.over8 > 0) keepTop(rayShots, { label: s.label, over8: lowest.stats.over8, mean: lowest.stats.mean, png: lowest.image })
     }
+    lap('motion')
     host.viewer.benchEnd()
     await frame()
-    res.pick = host.viewer.benchPickMs()
+    if (motionOn) res.pick = host.viewer.benchPickMs()
+    lap('pick')
     res.probes = (host.viewer.probeLog ?? []).slice(probeStart).map((p) => ({ kind: p.kind, frameMs: p.frameMs, gpu: p.gpu, reason: p.reason }))
     results.push(res)
   }

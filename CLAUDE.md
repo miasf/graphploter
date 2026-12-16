@@ -27,8 +27,11 @@
 
 1. `core/` で `cargo test --profile fasttest --no-fail-fast`、`web/` で `npm run check` と `npm test`
    （fasttest は release から LTO を切った版。組み立てが 1673 → 149 秒。2026-12-09。`core/Cargo.toml`）
-2. 手元のブラウザ（Chrome。Playwright の `channel: 'chrome'`、画面ありで本物の GPU を使う）で `?bench=1&set=samples` を開き、
-   全部のサンプルの誤り・console のエラー・時間を見る
+2. 手元のブラウザ（Chrome。Playwright の `channel: 'chrome'`、画面ありで本物の GPU を使う）で全部のサンプルを一巡し、
+   誤り・console のエラー・落ち着くまでの時間を見る。`web/` で `npm run wasm`（`--fast` を付けない。時間を残すため）、vite を 5173 以外で立て、
+   `node ../tools/motion-check/check.cjs --url http://localhost:ポート --fast`（`?bench=1&set=samples&motion=0`。視点を回す測り・
+   Q10 の絵・カーソルの応答を飛ばす。317 個で 20.8 → 12.8 分。2026-12-16）。表と時間の内訳は OS の一時置き場の
+   `graphploter-motion-check/fast.md`（終わりに場所を出す）。Q10 の記録（`docs/visual/motion/`）を取り直すときだけ `--fast` を外す
 3. その系列で足した機能を、実際に操作して確かめる（スライダー・▶・⚙ の項目・保存して開き直す）
 4. 見つけた不具合を直し、再発を防ぐテストを足す。すぐ直せないものは、まず今も再現するかを確かめ、再現すれば
    GitHub の issue（`gh issue create`。再現の式・期待と実際・原因の見込み）と、失敗するテスト（`#[ignore = "#番号: …"]`）に残す。
