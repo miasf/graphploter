@@ -942,3 +942,41 @@ mod grid_path {
         assert!(per <= 1.0, "{per} ms");
     }
 }
+
+// ---- 不具合予想の確かめ（BF0）で再現したもの ----
+
+/// 線形写像の行の文（種類・det と階数・固有値・特異値）
+fn lm_texts(src: &str) -> graph_core::linear_map::Texts {
+    let map = from_expr(&parse(src).unwrap(), &Params::new(), false).unwrap();
+    let a = analyze(&map.factors[0]);
+    texts(&map, &a)
+}
+
+#[test]
+#[ignore = "#351: √5・黄金比の行列を有限小数として正確に計算し、正則と言い切る"]
+fn rank_with_short_irrationals() {
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &Default::default()));
+    for src in ["⟦sqrt(5),5;1,sqrt(5)⟧", "⟦(1+sqrt(5))/2,1;1,2/(1+sqrt(5))⟧"] {
+        let t = lm_texts(src).det_rank;
+        assert!(t.contains("階数 1") && !t.contains("det A = 1.4"), "{src}: {t}");
+    }
+}
+
+#[test]
+#[ignore = "#352: 固有値をまとめる許し幅が大きく、近い固有値・共役の組を重根にする"]
+fn close_eigenvalues_are_not_merged() {
+    let ev = Matrix::new(2, 2, vec![1.0, 0.0, 0.0, 1.00005]).eigenvalues();
+    assert!(ev.len() == 2 && (ev[0].re - 1.0).abs() < 1e-9 && (ev[1].re - 1.00005).abs() < 1e-9, "{ev:?}");
+    let ev = Matrix::new(2, 2, vec![1.0, -0.00001, 0.00001, 1.0]).eigenvalues();
+    assert!(ev.iter().any(|e| (e.im.abs() - 1e-5).abs() < 1e-9), "{ev:?}");
+}
+
+#[test]
+#[ignore = "#353: 大きい成分と並ぶ小さい固有値を 0 などに寄せる"]
+fn small_eigenvalue_is_not_snapped() {
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &Default::default()));
+    let t = lm_texts("⟦100,0;0,0.000001⟧").eigen;
+    assert!(!t.contains("固有値 0:") && t.contains("0.000001"), "{t}");
+    let t = lm_texts("⟦100,0;0,0.500004⟧").eigen;
+    assert!(t.contains("0.500004"), "{t}");
+}

@@ -388,3 +388,26 @@ fn grid_reach_along_the_path_in_space() {
     let half = parts.iter().filter(|p| p.0 == 0).flat_map(|p| p.3.iter()).fold(0.0f64, |m, p| m.max(p[1].abs()));
     assert_eq!(half, 6.0);
 }
+
+// ---- 不具合予想の確かめ（BF0）で再現したもの ----
+
+/// 線形写像の行の文（種類・det と階数・固有値・特異値）
+fn lm_texts(src: &str) -> graph_core::linear_map::Texts {
+    let map = from_expr(&parse(src).unwrap(), &Params::new(), false).unwrap();
+    let a = analyze(&map.factors[0]);
+    texts(&map, &a)
+}
+
+#[test]
+#[ignore = "#355: 3D の回転の角がごく小さいと軸を誤る"]
+fn tiny_rotation_axis() {
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &Default::default()));
+    // 軸 (1,1,0)/√2 のまわりに 3×10⁻⁷ rad
+    let (th, a) = (3e-7f64, [0.5f64.sqrt(), 0.5f64.sqrt(), 0.0]);
+    let k = [[0.0, -a[2], a[1]], [a[2], 0.0, -a[0]], [-a[1], a[0], 0.0]];
+    let rows: Vec<String> = (0..3)
+        .map(|i| (0..3).map(|j| format!("{:.20}", th.cos() * (i == j) as u8 as f64 + th.sin() * k[i][j] + (1.0 - th.cos()) * a[i] * a[j])).collect::<Vec<_>>().join(","))
+        .collect();
+    let t = lm_texts(&format!("⟦{}⟧", rows.join(";"))).kind;
+    assert!(t.contains("軸 (1, 1, 0)"), "{t}");
+}

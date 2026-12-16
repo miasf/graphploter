@@ -152,3 +152,14 @@ fn exact_values() {
     assert_eq!(latex("surd(-8, 3) + 0i"), latex("(-8)^(1/3)"));
     assert_eq!(latex("@int(x, -1, 1) surd(x, 3)"), "0");
 }
+
+#[test]
+#[ignore = "#332: 添字 i の Σ の中の ∛ が主値になる"]
+fn sum_index_i_keeps_real_roots() {
+    // 添字の i は虚数単位ではない: 実数の 3 乗根
+    let v = graph_core::equation::eval_constant("@sum(i,1,1) surd(-8,3)");
+    assert!(matches!(v, Ok(r) if (r + 2.0).abs() < 1e-12), "{v:?}");
+    let want = -(1.0 + 2f64.cbrt() + 3f64.cbrt());
+    let got = graph_core::equation::eval_batch_check("@sum(i,1,3) surd(x-i,3)", &[0.0]);
+    assert!((got[0] - want).abs() < 1e-12, "{got:?}");
+}

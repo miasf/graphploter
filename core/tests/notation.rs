@@ -2093,3 +2093,143 @@ fn small_implicit_circles() {
     close("@intset((x,y),x^2+y^2=0.0001; {d_s})(1)", 2.0 * std::f64::consts::PI * 0.01, 1e-9);
     close("@intset((x,y,z),x^2+y^2+z^2=0.0016; {d_S})(1)", 4.0 * std::f64::consts::PI * 0.0016, 1e-7);
 }
+
+// ---- 不具合予想の確かめ（BF0）で再現したもの ----
+
+#[test]
+#[ignore = "#330: f^{(2)}(x)・y^{(4)} が累乗として読まれる"]
+fn parenthesized_order_is_a_derivative() {
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("f(x) = x^3", &Default::default()));
+    // LaTeX の f^{(2)}(x) は f^((2))(x) で届く。f''(x) = 6x
+    let v = graph_core::equation::eval_batch_check("f^((2))(x)", &[1.0, 2.0]);
+    assert!((v[0] - 6.0).abs() < 1e-9 && (v[1] - 12.0).abs() < 1e-9, "{v:?}");
+    // y^{(4)} = y は 4 階の常微分方程式
+    let kind = graph_core::equation::compile("y^((4))=y").map(|p| p.kind_label()).unwrap_or_else(|e| e);
+    assert!(kind.contains("常微分方程式"), "{kind}");
+}
+
+#[test]
+#[ignore = "#331: 5!! が (5!)! になる"]
+fn double_factorial() {
+    for (src, want) in [("5!!", 15.0), ("3!!", 3.0), ("6!!", 48.0)] {
+        let got = graph_core::equation::eval_constant(src);
+        assert!(matches!(got, Ok(r) if (r - want).abs() < 1e-9), "{src}: {got:?}");
+    }
+}
+
+#[test]
+#[ignore = "#333: ψ(x) = … が定義にならず digamma の陰関数になる"]
+fn psi_can_be_defined() {
+    // LaTeX の \psi(x)=e^{-x^2} は " psi (x)=e^(-x^(2))" で届く
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(" psi (x)=e^(-x^(2))", &Default::default()));
+    let v = graph_core::equation::eval_batch_check(" psi (x)", &[0.0, 1.0]);
+    assert!((v[0] - 1.0).abs() < 1e-12 && (v[1] - (-1f64).exp()).abs() < 1e-12, "{v:?}");
+}
+
+#[test]
+#[ignore = "#334: 場合分けの条件に ≠・∈ が書けない"]
+fn cases_with_not_equal_and_membership() {
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &Default::default()));
+    let ok = |src: &str| graph_core::equation::compile(src).map(|_| ());
+    for src in ["y=@cases(((sin x)/(x)), x≠0; 1, x=0)", "y=@cases(1, x ∈ [0,1]; 0)"] {
+        assert!(ok(src).is_ok(), "{src}: {:?}", ok(src));
+    }
+    let v = graph_core::equation::eval_batch_check("@cases(((sin x)/(x)), x≠0; 1, x=0)", &[0.0, 1.0]);
+    assert!((v[0] - 1.0).abs() < 1e-12 && (v[1] - 1f64.sin()).abs() < 1e-12, "{v:?}");
+}
+
+#[test]
+#[ignore = "#335: u·v×w が (u·v)×w と読まれる"]
+fn scalar_triple_product() {
+    // LaTeX の u\cdot v\times w は u*v×w で届く
+    for src in ["(1,0,0)*(0,1,0)×(0,0,1)", "(1,0,0)·(0,1,0)×(0,0,1)"] {
+        let v = graph_core::equation::eval_constant(src);
+        assert!(matches!(v, Ok(r) if (r - 1.0).abs() < 1e-12), "{src}: {v:?}");
+    }
+}
+
+#[test]
+#[ignore = "#336: f∘g(x) が「∘ の両側には関数を」の誤りになる"]
+fn composition_applied_without_parentheses() {
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("f(x)=x^2\ng(x)=x+1", &Default::default()));
+    let r = graph_core::equation::compile("y=f∘g(x)").map(|_| ());
+    assert!(r.is_ok(), "{r:?}");
+    let v = graph_core::equation::eval_batch_check("f∘g(x)", &[1.0, 2.0]);
+    assert_eq!(v, [4.0, 9.0]);
+}
+
+#[test]
+#[ignore = "#337: \\sin^{(-1)}(x) が 1/sin x になる"]
+fn parenthesized_inverse_trig() {
+    // MathQuill で sin^(-1) と打つと \sin^{\left(-1\right)} になり、" sin ^((-1))(x)" で届く
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &Default::default()));
+    let v = graph_core::equation::eval_batch_check(" sin ^((-1))(x)", &[0.5]);
+    assert!((v[0] - 0.5f64.asin()).abs() < 1e-12, "{v:?}");
+}
+
+#[test]
+#[ignore = "#338: 論理式の行の括弧の読み分けがずれる（((x<1))・字の °）"]
+fn formula_parentheses_and_degree_sign() {
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &Default::default()));
+    for src in ["((x<1))∧y>0", "(x-45°)^(2)<0.1∧y<1"] {
+        let r = graph_core::equation::compile(src).map(|p| p.kind_label());
+        assert!(matches!(&r, Ok(k) if k.contains("不等式の領域")), "{src}: {r:?}");
+    }
+}
+
+#[test]
+#[ignore = "#345: 場合分けの境目の f′(a) が選ばれた枝の導関数になる"]
+fn derivative_at_piece_boundary() {
+    let params = graph_core::eval::Params::new();
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("f(x)=@cases(1, x = 0; (e^x-1)/x)\ng(x)=@cases(x, x<0; x+1)", &params));
+    let f = graph_core::equation::eval_constant_with("f'(0)", &params).map(|v| v.0);
+    assert!(matches!(f, Ok(v) if (v - 0.5).abs() < 1e-6), "f'(0) = {f:?}");
+    // g は 0 で跳ぶので g′(0) は無い
+    let g = graph_core::equation::eval_constant_with("g'(0)", &params).map(|v| v.0);
+    assert!(g.is_err(), "g'(0) = {g:?}");
+}
+
+#[test]
+#[ignore = "#346: 多項式の差分 Δ_x で式が大きくなり、止まらないか誤りになる"]
+fn forward_difference_of_polynomial() {
+    // 今は止まらない（k = 8 で 126 秒）ので、別のスレッドで流して 5 秒で答えが無ければ失敗にする
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &Default::default()));
+        let r = graph_core::equation::compile("y=@fdiff(x) (x^(2)+1)^(10)").map(|_| ());
+        let v = r.clone().map(|_| graph_core::equation::eval_batch_check("@fdiff(x) (x^(2)+1)^(10)", &[0.0])[0]);
+        let _ = tx.send(v);
+    });
+    // Δ_x (x^2+1)^10 = f(x+1) − f(x)。x = 0 で 2^10 − 1 = 1023
+    match rx.recv_timeout(std::time::Duration::from_secs(5)) {
+        Ok(v) => assert!(matches!(v, Ok(r) if (r - 1023.0).abs() < 1e-6), "{v:?}"),
+        Err(_) => panic!("5 秒で答えが出ない"),
+    }
+}
+
+#[test]
+#[ignore = "#347: 区間で整数になる中身の floor・mod の導関数が区間全体で値なし"]
+fn derivative_of_mod_of_floor() {
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &Default::default()));
+    let v = graph_core::equation::eval_batch_check("@diff(x) mod ( floor(x),2)", &[0.5, 1.5, 2.5]);
+    assert_eq!(v, [0.0, 0.0, 0.0]);
+}
+
+#[test]
+#[ignore = "#348: 行列の微分が内部エラー・定数の行列では数 0 になる"]
+fn derivative_of_matrix() {
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &Default::default()));
+    let r = graph_core::equation::compile("@diff(t) ⟦cos t,- sin t;sin t,cos t⟧").map(|_| ());
+    assert!(!matches!(&r, Err(e) if e.contains("内部エラー")), "{r:?}");
+    let v = graph_core::equation::eval_constant_items("@diff(x) ⟦1,2;3,4⟧", &graph_core::eval::Params::new()).unwrap();
+    assert_eq!(v.len(), 4, "{v:?}");
+}
+
+#[test]
+#[ignore = "#349: Si′(0)・Shi′(0) が値なしになる"]
+fn derivative_of_si_at_zero() {
+    for src in ["@at(@diff(x) Si(x), x, 0)", "@at(@diff(x) Shi(x), x, 0)"] {
+        let v = graph_core::equation::eval_constant(src);
+        assert!(matches!(v, Ok(r) if (r - 1.0).abs() < 1e-9), "{src}: {v:?}");
+    }
+}

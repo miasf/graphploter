@@ -211,3 +211,22 @@ fn ker_and_im_rows_are_unchanged() {
     assert!(kind("@ker(⟦1,2;2,4⟧)").contains("ker A = span{(2, −1)}"), "{}", kind("@ker(⟦1,2;2,4⟧)"));
     assert!(kind("@rank(⟦1,2;2,4⟧)").starts_with("rank = 1"), "{}", kind("@rank(⟦1,2;2,4⟧)"));
 }
+
+// ---- 不具合予想の確かめ（BF0）で再現したもの ----
+
+/// 線形写像の行の文（種類・det と階数・固有値・特異値）
+fn lm_texts(src: &str) -> graph_core::linear_map::Texts {
+    let map = from_expr(&parse(src).unwrap(), &Params::new(), false).unwrap();
+    let a = analyze(&map.factors[0]);
+    texts(&map, &a)
+}
+
+#[test]
+#[ignore = "#350: 1/3 を含む行列の階数を有限小数で正確に掃き出して誤る"]
+fn rank_with_one_third() {
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &Default::default()));
+    let r = graph_core::equation::eval_constant("@rank(⟦1/3,1;1,3⟧)");
+    assert_eq!(r, Ok(1.0));
+    let t = lm_texts("⟦1/3,1;1,3⟧").det_rank;
+    assert!(t.contains("階数 1"), "{t}");
+}

@@ -61,3 +61,18 @@ fn same_infinite_limits_are_not_called_different() {
         }
     }
 }
+
+#[test]
+#[ignore = "#344: |√x| の導関数が x < 0 で逆の符号になる"]
+fn derivative_of_abs_of_complex_valued() {
+    let params = Params::new();
+    let _d = expand::install(expand::Defs::parse("f(x)=abs(sqrt(x))", &params));
+    // x < 0 では |√x| = √(−x)、f′(−4) = −1/4
+    let r = evaluate("f'(-4)", &params);
+    assert!(!matches!(r.outcome, Outcome::Found(_)) || r.latex == "-\\frac{1}{4}", "{}", r.latex);
+    let v = graph_core::equation::eval_batch_check("@diff(x) abs(sqrt(x))", &[-4.0]);
+    assert!((v[0] + 0.25).abs() < 1e-9, "{v:?}");
+    // |√x|^2 = |x|、x < 0 で導関数は −1
+    let v = graph_core::equation::eval_batch_check("@diff(x) abs(sqrt(x))^2", &[-4.0]);
+    assert!((v[0] + 1.0).abs() < 1e-9, "{v:?}");
+}

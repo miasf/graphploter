@@ -105,3 +105,10 @@ fn not_yet() {
     assert!(matches!(answer("", "@eig(⟦sqrt(2),1;1,sqrt(2)⟧)"), Outcome::NotFound(_)));
     assert!(matches!(answer("", "@eig(⟦1,2,3;4,5,6⟧)"), Outcome::NotFound(_)));
 }
+
+#[test]
+#[ignore = "#354: ほとんど平行な 2 本の @gramschmidt が照らし合わせで捨てられる"]
+fn gramschmidt_nearly_parallel() {
+    let r = answer("", "@gramschmidt((1,0),(1,0.0000000001))");
+    assert!(matches!(r, Outcome::Found(_)), "{r:?}");
+}
