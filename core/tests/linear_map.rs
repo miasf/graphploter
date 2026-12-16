@@ -953,7 +953,6 @@ fn lm_texts(src: &str) -> graph_core::linear_map::Texts {
 }
 
 #[test]
-#[ignore = "#351: √5・黄金比の行列を有限小数として正確に計算し、正則と言い切る"]
 fn rank_with_short_irrationals() {
     let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &Default::default()));
     for src in ["⟦sqrt(5),5;1,sqrt(5)⟧", "⟦(1+sqrt(5))/2,1;1,2/(1+sqrt(5))⟧"] {
@@ -963,7 +962,6 @@ fn rank_with_short_irrationals() {
 }
 
 #[test]
-#[ignore = "#352: 固有値をまとめる許し幅が大きく、近い固有値・共役の組を重根にする"]
 fn close_eigenvalues_are_not_merged() {
     let ev = Matrix::new(2, 2, vec![1.0, 0.0, 0.0, 1.00005]).eigenvalues();
     assert!(ev.len() == 2 && (ev[0].re - 1.0).abs() < 1e-9 && (ev[1].re - 1.00005).abs() < 1e-9, "{ev:?}");
@@ -972,11 +970,41 @@ fn close_eigenvalues_are_not_merged() {
 }
 
 #[test]
-#[ignore = "#353: 大きい成分と並ぶ小さい固有値を 0 などに寄せる"]
 fn small_eigenvalue_is_not_snapped() {
     let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &Default::default()));
     let t = lm_texts("⟦100,0;0,0.000001⟧").eigen;
     assert!(!t.contains("固有値 0:") && t.contains("0.000001"), "{t}");
     let t = lm_texts("⟦100,0;0,0.500004⟧").eigen;
     assert!(t.contains("0.500004"), "{t}");
+}
+
+/// 近い固有値・小さい固有値・重根（BF2。#352・#353）
+#[test]
+fn eigenvalue_grouping_and_snapping() {
+    let ev = |a: Vec<f64>| {
+        let n = (a.len() as f64).sqrt() as usize;
+        Matrix::new(n, n, a).eigenvalues().iter().map(|e| (e.re, e.im, e.mult)).collect::<Vec<_>>()
+    };
+    assert_eq!(ev(vec![0.00001, 0.0, 0.0, 0.00002]).len(), 2);
+    assert_eq!(ev(vec![0.00001, 0.0, 0.0, 0.00001]), vec![(0.00001, 0.0, 2)]);
+    // 重根はまとめたまま（対角化できるもの・できないもの・零行列）
+    assert_eq!(ev(vec![2.0, 1.0, 0.0, 2.0]), vec![(2.0, 0.0, 2)]);
+    assert_eq!(ev(vec![0.0, 1.0, 0.0, 0.0]), vec![(0.0, 0.0, 2)]);
+    assert_eq!(ev(vec![0.0; 4]), vec![(0.0, 0.0, 2)]);
+    assert_eq!(ev(vec![1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0]), vec![(1.0, 0.0, 3)]);
+    // 近い 2 つの固有値の固有ベクトル（ジョルダン形に近いものも）
+    for a in [vec![1.0, 0.0, 0.0, 1.00005], vec![1.0, 1.0, 0.0, 1.00005]] {
+        let m = Matrix::new(2, 2, a.clone());
+        let e = m.eigenvalues();
+        assert_eq!(e.len(), 2, "{a:?}: {e:?}");
+        for x in &e {
+            assert_eq!(m.shifted(x.re).null_space_basis_tol(1e-7).len(), 1, "{a:?}: {e:?}");
+        }
+    }
+    // 寄せるのは丸めの程度だけ: 整数・分数の固有値は今までどおり
+    // 10⁻⁶ は 0 に寄せない（値は丸めで相対 10⁻⁹ ほどずれる）
+    let e = ev(vec![100.0, 0.0, 0.0, 0.000001]);
+    assert!(e.len() == 2 && (e[0].0 / 0.000001 - 1.0).abs() < 1e-6 && e[1] == (100.0, 0.0, 1), "{e:?}");
+    assert_eq!(ev(vec![1.0, 2.0, 2.0, 4.0]), vec![(0.0, 0.0, 1), (5.0, 0.0, 1)]);
+    assert_eq!(ev(vec![2.0, 1.0, 1.0, 2.0]), vec![(1.0, 0.0, 1), (3.0, 0.0, 1)]);
 }

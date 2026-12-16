@@ -399,7 +399,6 @@ fn lm_texts(src: &str) -> graph_core::linear_map::Texts {
 }
 
 #[test]
-#[ignore = "#355: 3D の回転の角がごく小さいと軸を誤る"]
 fn tiny_rotation_axis() {
     let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &Default::default()));
     // 軸 (1,1,0)/√2 のまわりに 3×10⁻⁷ rad

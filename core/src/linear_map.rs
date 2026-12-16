@@ -329,10 +329,9 @@ pub fn from_expr_grouped(e: &Expr, params: &Params, staged: bool, lead: usize) -
     if !(2..=3).contains(&rows) || !(2..=3).contains(&cols) {
         return Err(format!("線形写像の図は 2×2・3×3 の行列で描けます（今は {rows}×{cols}）"));
     }
-    let Some(a) = crate::expand::numbers(&items, params) else {
+    let Some(m) = Matrix::from_items(rows, cols, &items, params) else {
         return Err(format!("線形写像 {label} の行列の成分は、数とパラメータだけで書いてください"));
     };
-    let m = Matrix::new(rows, cols, a);
     let split = stage_factors(e, params, rows, lead).unwrap_or_default();
     // 段が多すぎてまとめるときは、「順に写す」がオンのときだけ名前を残す（説明の「まとめて写します」に使う）
     let stages: Vec<String> = if !staged && split.len() > MAX_STAGES { Vec::new() } else { split.iter().map(|f| f.0.clone()).collect() };
@@ -341,11 +340,24 @@ pub fn from_expr_grouped(e: &Expr, params: &Params, staged: bool, lead: usize) -
     Ok(LinearMap { rows, cols, turns: turns_of(&factors), factors, keys, label, stages })
 }
 
-/// 全部掛けた行列（段が 1 つなら因子そのもの。合成では最後の鍵 $K_k$ を元の大きさに切り出す）
+/// 全部掛けた行列（段が 1 つなら因子そのもの。合成では最後の鍵 $K_k$ を元の大きさに切り出す）。
+/// 因子の成分が全部有理数なら、積の有理数も持つ（階数・行列式を正確に決める。#350）
 pub fn product(map: &LinearMap) -> Matrix {
     match (map.factors.as_slice(), map.keys.last()) {
         ([m], _) => m.clone(),
-        (_, Some(k)) => Matrix::new(map.rows, map.cols, (0..map.rows).flat_map(|i| (0..map.cols).map(move |j| k[i * 3 + j])).collect()),
+        (fs, Some(k)) => {
+            let a: Vec<f64> = (0..map.rows).flat_map(|i| (0..map.cols).map(move |j| k[i * 3 + j])).collect();
+            // 写す順（右の因子から）に掛ける: M_k ⋯ M_1
+            let exact = fs.iter().skip(1).try_fold(fs[0].clone(), |acc, f| f.rational_product(&acc));
+            match exact {
+                // 値は今までどおり鍵から（有理数は階数・行列式の判定に使う）
+                Some(mut e) if e.rows == map.rows && e.cols == map.cols => {
+                    e.a = a;
+                    e
+                }
+                _ => Matrix::new(map.rows, map.cols, a),
+            }
+        }
         _ => Matrix::new(map.rows, map.cols, vec![0.0; map.rows * map.cols]),
     }
 }
@@ -389,7 +401,7 @@ enum Atom {
 
 fn atom_value(e: &Expr, params: &Params, n: usize) -> Option<Atom> {
     match crate::expand::matrix_value(e, params).ok()? {
-        Some((r, c, items)) if r == n && c == n => Some(Atom::Mat(Matrix::new(n, n, crate::expand::numbers(&items, params)?))),
+        Some((r, c, items)) if r == n && c == n => Some(Atom::Mat(Matrix::from_items(n, n, &items, params)?)),
         Some((1, 1, items)) => Some(Atom::Num(crate::expand::numbers(&items, params)?[0])),
         Some(_) => None,
         None => Some(Atom::Num(crate::expand::numbers(std::slice::from_ref(e), params)?[0])),
@@ -594,7 +606,7 @@ fn collapse_stage(j: usize, ev: impl Iterator<Item = (f64, f64)>) -> Vec<f64> {
 /// 行列から読める数を求める（合成では、全部掛けた行列を渡す。潰れる $s$ は、この行列 1 段として求める）
 pub fn analyze(m: &Matrix) -> Analysis {
     let square = m.rows == m.cols;
-    let det = square.then(|| crate::linalg::exact_det(&m.a, m.rows).unwrap_or_else(|| det_float(m)));
+    let det = square.then(|| m.exact_det().unwrap_or_else(|| det_float(m)));
     let (red, rank_how) = m.reduce_judged();
     let rank = red.pivots.len();
     let kernel = orthonormalize(m.null_basis_of(&red)).iter().map(|v| pad3(v)).collect();
@@ -703,7 +715,9 @@ fn rotation3(m: &Matrix) -> Kind {
     let w = [at(2, 1) - at(1, 2), at(0, 2) - at(2, 0), at(1, 0) - at(0, 1)];
     let wl = w.iter().map(|x| x * x).sum::<f64>().sqrt();
     let c = ((at(0, 0) + at(1, 1) + at(2, 2) - 1.0) / 2.0).clamp(-1.0, 1.0);
-    if wl > 1e-6 {
+    // 角が 0 に近い（c > 0）なら、w がごく短くても（3×10⁻⁷ rad でも）w の向きが軸（#355。成分の丸めより十分大きい）。
+    // 180° に近い（c ≤ 0）ときだけ、w が短いと向きが当てにならないので下の道
+    if wl > 1e-6 || (c > 0.0 && wl > 0.0) {
         // 反対称の部分は 2 sinθ × 軸
         return Kind::Rotation { angle: (wl / 2.0).atan2(c).to_degrees(), axis: w.map(|x| x / wl) };
     }

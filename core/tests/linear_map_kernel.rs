@@ -222,11 +222,36 @@ fn lm_texts(src: &str) -> graph_core::linear_map::Texts {
 }
 
 #[test]
-#[ignore = "#350: 1/3 を含む行列の階数を有限小数で正確に掃き出して誤る"]
 fn rank_with_one_third() {
     let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &Default::default()));
     let r = graph_core::equation::eval_constant("@rank(⟦1/3,1;1,3⟧)");
     assert_eq!(r, Ok(1.0));
     let t = lm_texts("⟦1/3,1;1,3⟧").det_rank;
     assert!(t.contains("階数 1"), "{t}");
+}
+
+/// 成分の式から有理数で正確に（BF2。#350・#351）: 分数の成分は正確に、根号の成分は丸め（「0 かどうかは確かめられない」）のまま
+#[test]
+fn exactness_follows_the_written_entries() {
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &Default::default()));
+    let rank_how = |src: &str| analyze(&from_expr(&parse(src).unwrap(), &Params::new(), false).unwrap().factors[0]).rank_how;
+    // 1/3 は 1/3 のまま掃き出す: 核 span{(3, −1)}・det A = 0
+    assert_eq!(rank_how("⟦1/3,1;1,3⟧"), graph_core::linalg::RankHow::Exact);
+    let t = lm_texts("⟦1/3,1;1,3⟧").det_rank;
+    assert!(t.starts_with("det A = 0 · 階数 1") && t.contains("ker A = span{(3, −1)}"), "{t}");
+    // √2（#124）・√5・黄金比は丸め
+    for src in ["⟦sqrt(2),1;2,sqrt(2)⟧", "⟦sqrt(5),5;1,sqrt(5)⟧", "⟦(1+sqrt(5))/2,1;1,2/(1+sqrt(5))⟧"] {
+        assert_eq!(rank_how(src), graph_core::linalg::RankHow::Rounding, "{src}");
+        let t = lm_texts(src).det_rank;
+        assert!(t.contains("0 かどうかは確かめられない") && t.contains("階数 1"), "{src}: {t}");
+    }
+    assert_eq!(graph_core::equation::eval_constant("@rank(⟦sqrt(5),5;1,sqrt(5)⟧)"), Ok(1.0));
+    assert_eq!(graph_core::equation::eval_constant("@dim(@ker(⟦1/3,1;1,3⟧))"), Ok(1.0));
+    // 打った小数・10 のべきは今までどおり正確（#124）
+    assert_eq!(rank_how("⟦1,1;1,1.000000000001⟧"), graph_core::linalg::RankHow::Exact);
+    assert_eq!(rank_how("⟦1,1;1,1+10^(-12)⟧"), graph_core::linalg::RankHow::Exact);
+    // 有理数の因子の積（段に分けた合成）も正確
+    let map = from_expr(&parse("⟦1/3,0;0,1⟧⟦1,3;1,3⟧").unwrap(), &Params::new(), true).unwrap();
+    let a = analyze(&graph_core::linear_map::product(&map));
+    assert_eq!((a.rank, a.rank_how), (1, graph_core::linalg::RankHow::Exact));
 }

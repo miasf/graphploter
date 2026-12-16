@@ -2659,10 +2659,11 @@ impl<'a> Expander<'a> {
             _ => return Err("dim の中を ker A か Im A にしてください（dim ker A・dim Im A の形で使います）".into()),
         };
         let m = self.mat(inner, &format!("@{op}"))?;
-        let Some(a) = numbers(&m.items, self.params) else {
+        // 成分の式が有理数の計算なら、正確に掃き出す（`1/3` を f64 の有限小数にしない。#350）
+        let Some(a) = crate::linalg::Matrix::from_items(m.rows, m.cols, &m.items, self.params) else {
             return Err("階数・次元を求める行列の成分は、数とパラメータだけで書いてください".into());
         };
-        let rank = crate::linalg::Matrix::new(m.rows, m.cols, a).rank();
+        let rank = a.rank();
         Ok(if kind == "ker" { m.cols - rank } else { rank })
     }
 
