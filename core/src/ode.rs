@@ -1,6 +1,6 @@
 //! 常微分方程式の解法（計画 `docs/plan-math-notation.md` の M9）。ドルマン・プリンス法（5 次・4 次の組、刻み幅は自動）。
 //!
-//! $$\frac{d\mathbf y}{dt} = \mathbf f(t, \mathbf y), \qquad \text{1 歩の誤差の見積もり} \le 10^{-9} + 10^{-6}\,\lVert\mathbf y\rVert_\infty$$
+//! $$\frac{d\mathbf y}{dt} = \mathbf f(t, \mathbf y), \qquad \text{成分 } i \text{ の 1 歩の誤差の見積もり} \le 10^{-9} + 10^{-6}\,\lvert y_i\rvert$$
 //!
 //! 同じ入力なら同じ出力になるように、時間ではなく歩数だけで打ち切る
 
@@ -102,6 +102,24 @@ impl Step<'_> {
     }
 }
 
+/// 刻みの下限: 区間の長さの 10⁻¹⁴ と、時刻 t の ulp の 4 倍の大きいほう（#316。t が大きいと 10⁻¹⁴·区間 は ulp より小さく、
+/// 時刻が進まないまま歩を重ねる）。やり直しで刻みがこれより小さくなったら止める（`flowmap.rs` も同じ）
+pub(crate) fn min_step(span: f64, t: f64) -> f64 {
+    (1e-14 * span.max(1.0)).max(4.0 * f64::EPSILON * t.abs())
+}
+
+/// 絶対の床（[`TOL`] の 10⁻⁹）に掛ける倍率: 初めの状態の成分の絶対値の最大 m が 0 < m < 1 なら m（10⁻¹⁵ まで）、ほかは 1。
+/// 床は大きさ 1 ほどの状態を前提にしているので、小さい状態（y″ = 100y、y(0) = 0、y′(0) = 1.87 × 10⁻¹² など。#312）では
+/// 状態に合わせて縮め、y → cy（c < 1）と大きさを変えても同じ相対の精度で解く。状態が全部 0 なら 1（今までどおり）
+pub(crate) fn floor_scale(y0: &[f64]) -> f64 {
+    let m = y0.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+    if m > 0.0 && m < 1.0 {
+        m.max(1e-15)
+    } else {
+        1.0
+    }
+}
+
 /// `y0` から、時刻 `t0` から `t1` へ（t1 < t0 なら過去へ）解く。`f(t, y, dy)` は dy に右辺を書く
 pub fn solve(f: &mut dyn FnMut(f64, &[f64], &mut [f64]), t0: f64, y0: &[f64], t1: f64, opt: Options) -> Solution {
     let n = y0.len();
@@ -127,10 +145,27 @@ pub fn solve(f: &mut dyn FnMut(f64, &[f64], &mut [f64]), t0: f64, y0: &[f64], t1
 /// [`solve`] と同じ解き方で、受け入れた歩ごとに `on_step` を呼ぶ（false を返したら、そこで止める）。
 /// 歩数の上限で打ち切ったら true を返す
 pub fn solve_with(f: &mut dyn FnMut(f64, &[f64], &mut [f64]), t0: f64, y0: &[f64], t1: f64, opt: Options, on_step: &mut dyn FnMut(&Step) -> bool) -> bool {
+    solve_with_tol(f, t0, y0, t1, opt, TOL, on_step)
+}
+
+/// ふだんの許し（絶対, 相対）: 成分 i の 1 歩の誤差の見積もり ≤ 10⁻⁹·[`floor_scale`] + 10⁻⁶|y_i|
+pub const TOL: (f64, f64) = (1e-9, 1e-6);
+
+/// [`solve_with`] と同じで、1 歩の誤差の許し（絶対, 相対）を変えられる（境界値問題の線形の撃ちで、解法の誤差を見積もるのに使う）
+pub fn solve_with_tol(
+    f: &mut dyn FnMut(f64, &[f64], &mut [f64]),
+    t0: f64,
+    y0: &[f64],
+    t1: f64,
+    opt: Options,
+    (atol, rtol): (f64, f64),
+    on_step: &mut dyn FnMut(&Step) -> bool,
+) -> bool {
     let n = y0.len();
     if t1 == t0 || n == 0 {
         return false;
     }
+    let atol = atol * floor_scale(y0);
     let dir = (t1 - t0).signum();
     let span = (t1 - t0).abs();
     let mut t = t0;
@@ -166,19 +201,21 @@ pub fn solve_with(f: &mut dyn FnMut(f64, &[f64], &mut [f64]), t0: f64, y0: &[f64
         for i in 0..n {
             y5[i] = y[i] + h * (0..7).map(|j| B5[j] * k[j][i]).sum::<f64>();
         }
-        let scale = 1e-9 + 1e-6 * y.iter().chain(y5.iter()).fold(0.0f64, |m, v| m.max(v.abs()));
-        let err = (0..n).map(|i| (h * (0..7).map(|j| E[j] * k[j][i]).sum::<f64>()).abs()).fold(0.0, f64::max) / scale;
+        // 誤差の許しは成分ごと（#315。大きい成分に合わせると、小さい成分の誤差を見逃す）
+        let err = (0..n)
+            .map(|i| (h * (0..7).map(|j| E[j] * k[j][i]).sum::<f64>()).abs() / (atol + rtol * 0.0f64.max(y[i].abs()).max(y5[i].abs())))
+            .fold(0.0, f64::max);
         if !err.is_finite() || !finite(&y5) {
             // 値が有限でない: 刻みを小さくしてやり直す。小さくしすぎたら、そこで止める
             h *= 0.25;
-            if h.abs() < 1e-14 * span.max(1.0) {
+            if h.abs() < min_step(span, t) {
                 break;
             }
             continue;
         }
         if err > 1.0 {
             h *= (0.9 * err.powf(-0.2)).max(0.2);
-            if h.abs() < 1e-14 * span.max(1.0) {
+            if h.abs() < min_step(span, t) {
                 break;
             }
             continue;
@@ -194,6 +231,10 @@ pub fn solve_with(f: &mut dyn FnMut(f64, &[f64], &mut [f64]), t0: f64, y0: &[f64
             break;
         }
         h *= (0.9 * err.max(1e-10).powf(-0.2)).min(5.0);
+        // 刻みが時刻の丸めより小さい（t + h = t）: 進めないので止める（#316。`flowmap.rs` も同じ）
+        if (t1 - t) * dir > 0.0 && t + h == t {
+            break;
+        }
     }
     false
 }

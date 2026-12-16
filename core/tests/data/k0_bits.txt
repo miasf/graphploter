@@ -10,7 +10,7 @@
 3D	7cec87952901165b	⦃(cos t, sin t, t)∣0 <= t <= 1⦄
 3D	dcff4d9a10da4330	⦃(u, v, u v)∣0 <= u <= 1, 0 <= v <= 1⦄
 3D	c646963ff0488a4d	⦃(x,y,z)∣x^2+z^2<=1, 0<=-y<=x^3+z^3⦄
-3D	45f080d01f18a2ae	x'=-y, y'=x, x(0)=1, y(0)=0
+3D	79a57af4d1477b76	x'=-y, y'=x, x(0)=1, y(0)=0
 3D	452d506ec3dff6ec	y'+y=x, y(0)=1
 3D	f066eaab9fcfeaf8	(-y + z, x, 0)
 3D	ebe01d92869587ce	@mlim((x,y),(0,0)) (x y)/(x^2+y^2)
@@ -28,8 +28,8 @@
 2D	adc3dd5c94832901	x^2+y^2<=1
 2D	87eedeab32b8597d	y=±sqrt(1-x^2)
 2D	eb8693dca4ef91e8	x = cos(2y)
-2D	161a0ad854546dc6	y'=y, y(0)=[0.5,1,2]
-2D	cac54dfc13838561	x'=y, y'=-sin(x)-0.5y
+2D	acdbb5e6c1be544c	y'=y, y(0)=[0.5,1,2]
+2D	58bce44efb364be4	x'=y, y'=-sin(x)-0.5y
 2D	536232cee7ebca15	(-y, x)
 2D	a0787dc46084f3e9	@envelope((x-a)^2 + y^2 = 1, a)
 2D	7d2d1fab5d51972a	@conformal(z^2)

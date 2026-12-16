@@ -1884,7 +1884,8 @@ fn solve_scalar(s: &Scalar, conds: &[Cond], budget: &Budget) -> Result<Answer, S
         ans.no_particular = Some(format!("条件が {n} 個そろっていないので、一般解だけ出します"));
         return Ok(ans);
     }
-    let mut mrows: Vec<Term> = Vec::new();
+    // 条件の行列（行 = 条件、列 = 基底。条件の点で定義されない所は None）と右辺
+    let mut grid: Vec<Vec<Option<Term>>> = Vec::new();
     let mut rhs: Vec<Term> = Vec::new();
     for c in conds {
         let mut row = Vec::new();
@@ -1893,33 +1894,90 @@ fn solve_scalar(s: &Scalar, conds: &[Cond], budget: &Budget) -> Result<Answer, S
             for _ in 0..c.state {
                 d = super::diff::diff(&d, &s.x)?;
             }
-            row.push(super::diff::subst_checked(&d, &s.x, &c.at).map_err(|_| nf("条件の点で基底が定義されません"))?);
+            row.push(super::diff::subst_checked(&d, &s.x, &c.at).ok());
         }
-        mrows.extend(row);
+        grid.push(row);
         let mut d = yp.clone();
         for _ in 0..c.state {
             d = super::diff::diff(&d, &s.x)?;
         }
-        let pv = super::diff::subst_checked(&d, &s.x, &c.at).map_err(|_| nf("条件の点で特殊解が定義されません"))?;
+        let Ok(pv) = super::diff::subst_checked(&d, &s.x, &c.at) else {
+            // 一般解は出す（初期値問題の側と同じ。#313）
+            ans.no_particular = Some("条件の点で特殊解が定義されないので、一般解だけ出します".into());
+            return Ok(ans);
+        };
         rhs.push(sub(c.values[0].clone(), pv));
     }
-    let m = super::matrix::EMat { rows: n, cols: n, a: mrows };
-    let det = super::matrix::det(&m)?;
-    if ball::is_zero(&det, &mut Vec::new()) != Some(false) {
-        ans.no_particular = Some("境界の条件で定数が 1 つに決まりません".into());
-        return Ok(ans);
-    }
-    let mut ds = Vec::new();
-    for j in 0..n {
-        let mut mj = m.clone();
-        for i in 0..n {
-            mj.a[i * n + j] = rhs[i].clone();
+    // 条件の点で定義されない基底（オイラー型の 1/x の x = 0 など）は、係数を 0 にする（解がその点で定義されて条件を満たすには、
+    // その基底を含められない。#313）。残りの基底の数だけ条件を選んで決め、残りの条件は成り立つかを確かめる
+    let keep: Vec<usize> = (0..n).filter(|&k| grid.iter().all(|row| row[k].is_some())).collect();
+    let dropped = keep.len() < n;
+    let k = keep.len();
+    let sub_mat = |rows: &[usize]| {
+        let mut a = Vec::new();
+        for &i in rows {
+            for &c in &keep {
+                a.push(grid[i][c].clone().expect("定義される列"));
+            }
         }
-        ds.push(div(super::matrix::det(&mj)?, det.clone()));
+        super::matrix::EMat { rows: k, cols: k, a }
+    };
+    // 行列式が 0 でない k 行（小さい番号の組から）
+    let mut chosen: Option<(Vec<usize>, Term)> = None;
+    if k > 0 {
+        let mut rows: Vec<usize> = (0..k).collect();
+        loop {
+            let det = super::matrix::det(&sub_mat(&rows))?;
+            if ball::is_zero(&det, &mut Vec::new()) == Some(false) {
+                chosen = Some((rows, det));
+                break;
+            }
+            // 次の組
+            let Some(i) = (0..k).rev().find(|&i| rows[i] < n - k + i) else { break };
+            rows[i] += 1;
+            for j in i + 1..k {
+                rows[j] = rows[j - 1] + 1;
+            }
+        }
+    }
+    let Some((rows, det)) = chosen else {
+        ans.no_particular = Some(if dropped { "条件の点で定義される解では、境界の条件で定数が 1 つに決まりません" } else { "境界の条件で定数が 1 つに決まりません" }.into());
+        return Ok(ans);
+    };
+    let m = sub_mat(&rows);
+    let mut kept = Vec::new();
+    for j in 0..k {
+        let mut mj = m.clone();
+        for (r, &i) in rows.iter().enumerate() {
+            mj.a[r * k + j] = rhs[i].clone();
+        }
+        kept.push(div(super::matrix::det(&mj)?, det.clone()));
+    }
+    let mut ds = vec![Term::zero(); n];
+    for (&c, d) in keep.iter().zip(kept) {
+        ds[c] = d;
+    }
+    // 選ばなかった条件も成り立つか
+    for i in (0..n).filter(|i| !rows.contains(i)) {
+        let lhs = keep.iter().fold(Term::zero(), |acc, &c| add(vec![acc, mul(vec![grid[i][c].clone().expect("定義される列"), ds[c].clone()])]));
+        match ball::is_zero(&sub(lhs, rhs[i].clone()), &mut Vec::new()) {
+            Some(true) => {}
+            Some(false) => {
+                ans.no_particular = Some("条件の点で定義される解では、境界の条件を全部は満たせません".into());
+                return Ok(ans);
+            }
+            None => {
+                ans.no_particular = Some("境界の条件で定数が 1 つに決まりません".into());
+                return Ok(ans);
+            }
+        }
     }
     let combo = Combo { coefs: split_coefs(&units, &ds), extra: yp };
     ans.particular = Some((vec![combo], ind));
     ans.rules.push("常微分方程式: 境界の条件で定数を決めた（クラメルの公式）");
+    if dropped {
+        ans.rules.push("常微分方程式: 条件の点で定義されない基底の係数を 0 にした");
+    }
     Ok(ans)
 }
 

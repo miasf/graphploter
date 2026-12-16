@@ -978,18 +978,20 @@ fn sheet_in_plot() {
     let a = plot_sheet(saddle, sq2, 3, true, "", 1024, 0).take_raster();
     let b = plot_sheet(saddle, sq2, 3, true, "", 0, 0).take_raster();
     assert_eq!(bits(&a), bits(&b));
-    // かたまり 2 つ（sheet = 0）の位置は、B9 の前とビット単位で同じ（直す前に取った指紋）。組は空
+    // かたまり 2 つ（sheet = 0）の位置は、B9 の前とビット単位で同じ（直す前に取った指紋）。組は空。
+    // BF9（#315。誤差の許しを成分ごと）で取り直した: 鞍点の点の誤差（細かい許しで解いた値から）は半分ほどに。
+    // ダブルジャイアの前向きは FTLE のいちばん大きい画素が別の所に移り、かたまりの中心が 0.78 動いた（流した点の誤差は前と同じ 10⁻⁸ ほど）
     let gyre_src = "(-0.1 pi sin(pi x) cos(pi y), 0.1 pi cos(pi x) sin(pi y))";
     let sq1 = [-1.0, 1.0, -1.0, 1.0, -1.0, 1.0];
     let cases: [(&str, [f64; 6], u32, &str, u32, u64); 8] = [
-        (saddle, sq2, 3, "", 0, 0xb11bf233a65677c8),
-        (saddle, sq2, 3, "", 1, 0x3464aa51e2cbdf12),
-        (gyre_src, sq1, 1, "", 0, 0x8289eefdec1f7e8b),
-        (gyre_src, sq1, 1, "", 1, 0x19829968f5f0d321),
+        (saddle, sq2, 3, "", 0, 0xf9b623357bcb6500),
+        (saddle, sq2, 3, "", 1, 0x3de7d7a211d219b4),
+        (gyre_src, sq1, 1, "", 0, 0x1067b6837e630af7),
+        (gyre_src, sq1, 1, "", 1, 0x1908b64739140676),
         (gyre_src, sq1, 2, "(0.3, 0.2), (-0.5, 0.5)", 0, 0x9d30ef3b2762e47c),
         (gyre_src, sq1, 2, "(0.3, 0.2), (-0.5, 0.5)", 1, 0x9d30ef3b2762e47c),
-        ("x'=y, y'=-sin(x)-0.5y", [-10.0, 10.0, -6.0, 6.0, -1.0, 1.0], 1, "", 0, 0x28a00eadbdec5617),
-        ("x'=y, y'=-sin(x)-0.5y", [-10.0, 10.0, -6.0, 6.0, -1.0, 1.0], 1, "", 1, 0x34f143c2d194fcc3),
+        ("x'=y, y'=-sin(x)-0.5y", [-10.0, 10.0, -6.0, 6.0, -1.0, 1.0], 1, "", 0, 0xffeca8d712906dca),
+        ("x'=y, y'=-sin(x)-0.5y", [-10.0, 10.0, -6.0, 6.0, -1.0, 1.0], 1, "", 1, 0x0a39864bef2af7c8),
     ];
     for (src, dom, dir, centers, flags, want) in cases {
         let mut m = plot_sheet(src, dom, dir, true, centers, 0, flags);
@@ -1465,26 +1467,28 @@ fn sl9_two_dims_are_bit_identical() {
         }
     }
     // SL9 の前のコード（905a301）で描いた指紋（式ごとに、止まっているとき・動かしている間の順。2 つ目は帯に分けた段階。
-    // 吸引域の動かしている間は、帯に分ける段階だけが前の計画の行き先を使い回すので、ふつうの plot と違う）
+    // 吸引域の動かしている間は、帯に分ける段階だけが前の計画の行き先を使い回すので、ふつうの plot と違う）。
+    // BF9（#315）で解法の誤差の許しを成分ごとにしたので、吸引域（初めの 4 つ）と FTLE（6〜9 つ目）の指紋を取り直した
+    // （行き先の色は二重井戸の行き先のリストの 7 画素だけ変わり、着くまでの時間の濃さが 0.004 ほど・FTLE の値が 10⁻⁵ 以下だけ変わる）
     let want: [[u64; 2]; 24] = [
-        [0xb44cca7fde109b24, 0xb44cca7fde109b24],
-        [0x35b71500fb80362c, 0x716553ce66b20472],
-        [0x38671ed9cd8bc58f, 0x38671ed9cd8bc58f],
-        [0x4884e9d37eb3e101, 0xd8c4ba1527387017],
-        [0x38671ed9cd8bc58f, 0x38671ed9cd8bc58f],
-        [0x4884e9d37eb3e101, 0xd8c4ba1527387017],
-        [0xb825aa5ddce305aa, 0xb825aa5ddce305aa],
-        [0x83f92c07b1c836b7, 0x83f92c07b1c836b7],
+        [0xf5add09db018594a, 0xf5add09db018594a],
+        [0x21d877553efa81c6, 0xd47882c1366ac995],
+        [0x69e490860a599cb8, 0x69e490860a599cb8],
+        [0xce7935a55f797e58, 0x7ec2f926cfbeea04],
+        [0x69e490860a599cb8, 0x69e490860a599cb8],
+        [0xce7935a55f797e58, 0x7ec2f926cfbeea04],
+        [0x11b75d79a107380d, 0x11b75d79a107380d],
+        [0x0576d51c9f2c9e1d, 0x0576d51c9f2c9e1d],
         [0x6f11eead482c6df1, 0x6f11eead482c6df1],
         [0x0e533dfea75ea851, 0x0e533dfea75ea851],
-        [0x66a2c719f003bb8b, 0x66a2c719f003bb8b],
-        [0x5486d2923de64796, 0x5486d2923de64796],
-        [0xea4a224c5e9bc325, 0xea4a224c5e9bc325],
-        [0x52cd31735174f68e, 0x52cd31735174f68e],
-        [0xffafb94903bf18cd, 0xffafb94903bf18cd],
-        [0xd3ab64532a766b70, 0xd3ab64532a766b70],
-        [0x20e4ca683ca9e3ba, 0x20e4ca683ca9e3ba],
-        [0xc282904950fdadc1, 0xc282904950fdadc1],
+        [0x1c2af849b812f32b, 0x1c2af849b812f32b],
+        [0x6b5c51bd10e45726, 0x6b5c51bd10e45726],
+        [0xbde40ac78f06b74d, 0xbde40ac78f06b74d],
+        [0x69251a0337a086a0, 0x69251a0337a086a0],
+        [0x01b136530ec0bbc5, 0x01b136530ec0bbc5],
+        [0x6f02d7bd1a9b975b, 0x6f02d7bd1a9b975b],
+        [0xeee01638b07d2e96, 0xeee01638b07d2e96],
+        [0xc247068def37afc6, 0xc247068def37afc6],
         [0xe3f88459c889dfe0, 0xe3f88459c889dfe0],
         [0xcaab77483368a829, 0xcaab77483368a829],
         [0x967365ee35a20da2, 0x967365ee35a20da2],
@@ -1944,9 +1948,11 @@ fn basin_wide_reach_only_for_arriving_systems() {
     assert_eq!(wide.opt.limit, basin::reach_limit(home, 16.0));
     // 帯ごとに分けて計算する Worker へ渡しても同じ
     assert_eq!(basin::BasinPlan::decode(&wide.encode()).as_ref(), Some(&wide));
-    // 16 倍の箱からもはみ出す画面: 64 倍の標本は 1/4 ほど着かないので 16 倍まで
+    // 16 倍の箱からもはみ出す画面: 64 倍の箱の標本も着くので 64 倍まで
     let far = plan([-300.0, 300.0, -200.0, 200.0], &sys, home, &opt);
-    assert_eq!(far.reach, 16.0);
+    // BF9（#315）の前は 64 倍の標本の 1/4 ほどが着かない（16 倍まで）だったが、誤差の許しを成分ごとにすると全部着く
+    // （細かい許し 10⁻¹² で解いても、64 倍の箱の 240 点は T = 30 で全部平衡点の近く）
+    assert_eq!(far.reach, 64.0);
 
     type Case = (&'static str, &'static [&'static str], [f64; 4], f64);
     let cut: [Case; 4] = [
@@ -2066,7 +2072,6 @@ fn unbounded(arc_dims: usize) -> Options {
 
 /// 成分の大きさが極端に違う連立（x = 10^6 で一定、y′ = −y）でも、小さい成分 y を精度よく解く
 #[test]
-#[ignore = "#315: 常微分方程式の 1 歩の誤差の許しが全成分の最大値で決まり、小さい成分がずれる"]
 fn small_component_keeps_accuracy() {
     let s = ode::solve(&mut |_t, y, d| { d[0] = 0.0; d[1] = -y[1]; }, 0.0, &[1e6, 1.0], 10.0, unbounded(2));
     for (t, y) in &s.points {
@@ -2076,7 +2081,6 @@ fn small_component_keeps_accuracy() {
 
 /// 独立変数が大きい（t ≈ 10^6）ところの特異点でも、時刻が進まないまま歩を重ねない（t = 0.5 のときと同じく、特異点の手前で止まる）
 #[test]
-#[ignore = "#316: 独立変数が大きいと刻みが ulp より小さくなり、時刻が進まないまま歩数の上限まで回る"]
 fn time_keeps_moving_far_from_origin() {
     let s = ode::solve(&mut |t, _y, d| d[0] = 1.0 / (t - 1_000_000.5), 999_990.0, &[0.0], 1_000_010.0, unbounded(1));
     let stalled = s.points.windows(2).filter(|w| w[1].0 <= w[0].0).count();

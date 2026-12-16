@@ -323,7 +323,6 @@ fn step_numeric_path() {
 
 /// オイラー型で、条件の点（x = 0）で基底 1/x が定義されなくても、一般解は出す（初期値問題の x₀ = 0 と同じ扱い）
 #[test]
-#[ignore = "#313: オイラー型の境界条件の点で基底が定義されないと、一般解まで消える"]
 fn euler_bvp_at_singular_point_keeps_general_solution() {
     let r = run("x^2y''-2y=0,y(0)=0,y(1)=1");
     assert!(matches!(r.outcome, Outcome::Found(_)), "{:?}", r.outcome);
@@ -332,7 +331,6 @@ fn euler_bvp_at_singular_point_keeps_general_solution() {
 
 /// 係数の小さい式のラプラス変換（|F(s)| < 10^{−6}）も照らし合わせる
 #[test]
-#[ignore = "#314: ラプラス変換の照らし合わせが絶対値 10^-6 で点を捨て、小さい係数の変換が見つからない"]
 fn laplace_of_small_coefficients() {
     assert!(latex("@laplace(t)(10^(-7))").contains("s"));
     assert!(latex("@laplace(t)(10^(-7) sin(t))").contains("s"));
