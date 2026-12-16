@@ -229,3 +229,10 @@ fn iterated_inner_singularity_moving_with_outer_variable() {
     // 動かない点も、外側の変数の値ごとに同じ所で分ける（mpmath: 2(√0.3 + √0.7)）
     close("@int(y,0,1)(@int(x,0,1)(abs(x-0.3)^(-1/2)))", 2.768_765_168_078_483_3, 1e-12);
 }
+
+/// 内側の分ける点（±y）が外側の点（y = 0）で重なっても、誤った値を出さない
+#[test]
+#[ignore = "#360: 分ける点 ±y の重なる y = 0 で上限に届き 7.392 を返す"]
+fn iterated_moving_breakpoints_that_merge() {
+    close("@int(y,-1,1)(@int(x,-1,1)(abs(x^2-y^2)^(-1/3)))", 7.761_328_677_689_372, 1e-6);
+}
