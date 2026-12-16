@@ -35,6 +35,8 @@ pub const BUDGET_MS: f64 = 50.0;
 /// 画面からの判定（[`screen::show_on`]）の時間の上限 [ms]（決めたこと 6。止まったときに 1 回だけ計算して結果を覚えるので、[`BUDGET_MS`] より長く使う。
 /// x − y ∈ ℤ は WASM で 50 ms では 123 点のうち 110 点で途中までだった）
 pub const SCREEN_BUDGET_MS: f64 = 200.0;
+/// 時間の上限のうち、式の形の確かめ（[`prove::prove`]）に使ってよい割合（[`judge_with_proofs`]。ふつうの関係では 1 ms もかからない）
+const PROOF_SHARE: f64 = 0.5;
 /// 標本の点: 範囲の等間隔の点の数
 const EVEN_SAMPLES: usize = 97;
 /// 標本の点・ファイバーの走査に足す整数の数の上限
@@ -1318,8 +1320,13 @@ pub fn judge_proved_within(r: &Relation, params: &Params, view: [f64; 4], budget
 
 /// 式の形の確かめ方を渡して判定する（試験用の入口: わざと間違った ✓ を渡して、照らし合わせが取り消すことを確かめる）
 pub fn judge_with_proofs(r: &Relation, params: &Params, view: [f64; 4], budget_ms: f64, prover: &dyn Fn(&Relation, &Params) -> prove::Proofs) -> Report {
-    let mut report = judge_within(r, params, view, budget_ms);
-    merge_proofs(&mut report, &prover(r, params));
+    // 式の形の確かめを先に、時間の上限の半分まで（BF20。前は標本の判定の後に時間を区切らずに動かし、項 2000 の Σ の関係で
+    // 400 ms かかって、画面の判定が 200 ms のつもりで 610 ms だった）。標本の判定は残りの時間（半分より多く）
+    let t0 = crate::timing::now_ms();
+    let proofs = crate::exact::with_deadline(t0 + PROOF_SHARE * budget_ms, || prover(r, params));
+    let left = budget_ms - (crate::timing::now_ms() - t0);
+    let mut report = judge_within(r, params, view, left.max((1.0 - PROOF_SHARE) * budget_ms).min(budget_ms));
+    merge_proofs(&mut report, &proofs);
     // 平面の写像の単射の反例（RL8 の (5)。写した三角形の重なりから）
     fibres::merge_plane_injective(r, params, view, &mut report);
     report
@@ -1515,7 +1522,7 @@ fn judge_line(
     let start = clock.elapsed();
     let mut b_cap = REPS;
     let mut done_x = 0;
-    for k in 0..xs.len().max(ys.len()) {
+    'walk: for k in 0..xs.len().max(ys.len()) {
         if clock.over() {
             break;
         }
@@ -1582,6 +1589,11 @@ fn judge_line(
                 // 8: 推移律（a → b ∈ F(a) → c ∈ F(b) で a R c が確かに入らない）
                 if !t[TRANSITIVE].done() {
                     'chain: for b in spread(&f.reps, b_cap) {
+                        // 中間の点ごとに時間を見る（ファイバー 1 本が重い関係では、x 1 つの推移律だけで上限を越えた。BF20）。
+                        // 途中で止めた x は数えない
+                        if clock.over() {
+                            break 'walk;
+                        }
                         let g = forward(b);
                         for &c in &g.reps {
                             match conclude(ind, a, c, 1.0) {

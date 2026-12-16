@@ -84,14 +84,48 @@ pub(crate) fn spend(n: u64) {
         let (u, l) = w.get();
         w.set((u.saturating_add(n), l));
     });
+    DEADLINE.with(|d| {
+        let (at, left, out) = d.get();
+        if !at.is_finite() || out {
+            return;
+        }
+        if left > n {
+            d.set((at, left - n, false));
+        } else {
+            d.set((at, CLOCK_EVERY, crate::timing::now_ms() > at));
+        }
+    });
 }
 
-/// 仕事の量が上限を超えたか
+/// 仕事の量が上限を超えたか（[`with_deadline`] の時刻を過ぎたときも）
 pub(crate) fn exhausted() -> bool {
-    WORK.with(|w| {
-        let (u, l) = w.get();
-        u > l
-    })
+    timed_out()
+        || WORK.with(|w| {
+            let (u, l) = w.get();
+            u > l
+        })
+}
+
+thread_local! {
+    /// [`with_deadline`] の (締め切りの時刻 [ms]、次に時計を見るまでの仕事の量、締め切りを過ぎたか)。締め切りが無限なら時計を見ない
+    static DEADLINE: Cell<(f64, u64, bool)> = const { Cell::new((f64::INFINITY, 0, false)) };
+}
+
+/// 締め切りがあるとき、この量の仕事ごとに時計を見る（関係の判定の式の形で、仕事 1 単位が 3 μs ほどの重い式（項 2000 の Σ）でも 10 ms ほど）
+const CLOCK_EVERY: u64 = 4096;
+
+/// [`with_deadline`] の時刻を過ぎたか（仕事の量の上限とは別。仕事の量だけで止める所の答えを変えないため）
+pub(crate) fn timed_out() -> bool {
+    DEADLINE.with(|d| d.get().2)
+}
+
+/// 時刻 `at`（[`crate::timing::now_ms`] の目盛り）を過ぎたら [`exhausted`] を真にして `f` を動かす（BF20。関係の判定の式の形の確かめ
+/// [`crate::relation::judge::prove`] を、判定の時間の中に収める）。仕事の量の上限（[`with_work_limit`]）は別に数える。入れ子にしない
+pub fn with_deadline<T>(at: f64, f: impl FnOnce() -> T) -> T {
+    let before = DEADLINE.with(|d| d.replace((at, CLOCK_EVERY, crate::timing::now_ms() > at)));
+    let r = f();
+    DEADLINE.with(|d| d.set(before));
+    r
 }
 
 /// 上限 `limit` で仕事を数えながら `f` を動かす（入れ子にしない）

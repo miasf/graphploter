@@ -299,7 +299,10 @@ fn step_limit() {
 #[cfg_attr(debug_assertions, ignore)]
 #[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn duffing_256_squared_is_fast() {
-    // ダフィング x″ = −0.25x′ + x − x³ の 256² 点を t = 40 まで（1.2 では 1 点ずつ 18 秒。目標 1.5 秒）
+    // ダフィング x″ = −0.25x′ + x − x³ の 256² 点を t = 40 まで（1.2 では 1 点ずつ 18 秒。目標 1.5 秒）。
+    // BF20 で上限を 2.4 秒に（今の 1.85 秒の 3 割増し）: BF9 の成分ごとの許し（#315。y → 0 の成分も 10⁻⁹ + 10⁻⁶|y| で解く）で歩数の平均が 160.0 → 296.3、
+    // 時間が 1.05 → 1.87 秒（1 歩の手間は同じ）。最後の点の誤差（許し 10⁻¹² で解いた値から。12² 点の中央値）は 2.5×10⁻⁶ → 1.2×10⁻⁷ と
+    // 正しい値のための代価。絶対の床を初めの状態に合わせて縮める所（#312。`ode::floor_scale`）は歩数をほとんど変えない（1 にすると 295.8）
     let rhs = system(&["y", "-0.25 y + x - x^3"], &["x", "y"]);
     let starts = grid(256, 256, [-2.0, 2.0], [-2.0, 2.0]);
     let sys = FlowSystem { rhs: &rhs, dims: 2 };
@@ -311,7 +314,10 @@ fn duffing_256_squared_is_fast() {
         best = best.min(t.elapsed().as_secs_f64());
     }
     let steps: u64 = ends.iter().map(|e| e.steps as u64).sum();
-    eprintln!("ダフィング 256² 点: {best:.3} 秒、歩数の平均 {:.1}", steps as f64 / ends.len() as f64);
+    let mean = steps as f64 / ends.len() as f64;
+    eprintln!("ダフィング 256² 点: {best:.3} 秒、歩数の平均 {mean:.1}");
+    // 歩数は機械によらない（解法の許しを変えたら、ここで分かる）
+    assert!(mean < 310.0, "歩数の平均 {mean:.1}");
     assert!(ends.iter().all(|e| e.stop == Stop::Reached));
     // 抜き取り（97 点に 1 点）で、1 点ずつ ode::solve で解いた最後の点と合う
     let mut f = one_point(&rhs);
@@ -325,7 +331,7 @@ fn duffing_256_squared_is_fast() {
     let near = ends.iter().filter(|e| ((e.state[0].abs() - 1.0).abs() < 0.1) && e.state[1].abs() < 0.1).count();
     eprintln!("(±1, 0) から 0.1 以内: {near} / {}", ends.len());
     assert!(near as f64 > 0.95 * ends.len() as f64, "{near} / {}", ends.len());
-    assert!(best < 1.5, "{best:.3} 秒");
+    assert!(best < 2.4, "{best:.3} 秒");
 }
 
 // ---- B5: 吸引域 ----
@@ -2035,7 +2041,9 @@ fn basin_wide_text_in_plot() {
 #[cfg_attr(any(debug_assertions, not(feature = "timing")), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn basin_wide_view_is_fast() {
     // 標本で確かめる手間（文書 10 の (7)）: ファン・デル・ポールの 10 倍の縮小は、最初のひとまとまり（30 点）で「着かない」と決まるので、
-    // 直す前（手元で 0.74 秒）より遅くしない（1.1 倍まで）。振り子の 10 倍の縮小（画面全部を塗る。400²）は 2 秒以内
+    // 直す前（手元で 0.74 秒）より遅くしない（1.1 倍まで）。振り子の 10 倍の縮小（画面全部を塗る。400²）は 4 秒以内
+    // （BF20 で 2 秒から: BF9 の成分ごとの許し（#315）で、x が大きく y が 0 に近づく所の y の許しが細かくなり 1.41 → 3.06 秒。
+    // 塗る倍率 16 → 64 倍は、この画面が 16 倍の箱の中なので 64 倍の標本を流さず、時間に関係しない。絶対の床（#312）を 1 にしても 3.06 秒）
     let vdp = system(&["y", "(1 - x^2) y - x"], &["x", "y"]);
     let (pend, phome) = pendulum();
     let best = |f: &dyn Fn()| {
@@ -2062,7 +2070,7 @@ fn basin_wide_view_is_fast() {
     });
     eprintln!("ファン・デル・ポール 10 倍の縮小: 計画 {v_plan:.3} 秒（標本を流さない最初の画面 {v_plan_near:.3} 秒）・全体 {v:.3} 秒。振り子 10 倍の縮小: {p:.3} 秒");
     assert!(v_plan < v_plan_near + 0.05, "{v_plan:.3} {v_plan_near:.3}");
-    assert!(v < 2.0 && p < 2.0, "{v:.3} {p:.3}");
+    assert!(v < 2.0 && p < 4.0, "{v:.3} {p:.3}");
 }
 
 /// 止める箱・弧長の上限の無い解き方（解法そのものの精度と止まり方を見る）
