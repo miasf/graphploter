@@ -108,6 +108,11 @@ issue の本文の「場所の見当」は全部、今のコードで関数が�
 - **画面**: `MeshResult::unfinished()`（文。空なら終わり）を見て、行の説明に「· 計算中」を足し、同じ頼みをすぐもう一度出す（今の 2 段階の表示 `fineNext` と同じ流れ）。
   式・パラメータが変わったら鍵が変わって初めから。行を消す・隠すと頼みをやめる。終わるまで続け、回数の上限は付けない
 - **テスト**: `set_fixed_timing(true)` のときは区切らない（今までどおり最後まで）。区切りのテストは作業の切れ目を小さくして、続けた結果が 1 回で計算したものとビットまで同じことを確かめる
+- **器の使い方（BF16 で入れた。BF17・BF18 はこれを使う）**: `timing.rs` の後半（冒頭のコメントに手順）。`plot` の入口が `timing::begin_slice()` で頼みを始め、`unfinished` を返す。仕事の側は
+  1. 鍵を作る: 値の仕事は式とパラメータの値（`format!("{g:?}")` と使ったパラメータの値。大きいものは `timing::digest(&[…])`）、図を作る仕事は頼みの全部の入力の鍵 `timing::request_key()`（呼んだ順の番号つき。画面は続きを同じ入力で頼む）
+  2. `let job = timing::job();` と `timing::resume::<S>(&key)`（取り出す。`Done`＝前に終わった・`Paused`＝この頼みでもう進めた（進めない）・`Continue(Option<S>)`＝続きから）
+  3. 1 区切りごとに `job.out_of_time()`。過ぎたら `timing::save(&key, 状態, false)`・`timing::note_unfinished("k ≤ 3.2×10⁹ まで")`・`expand::add_note("途中の値（k ≤ 3.2×10⁹ まで）")` で途中を返す。終わったら値は `save(…, true)`、大きな図は覚えない
+  4. 例: `expand.rs` の `many_terms`（値）、`primes.rs` の `total_sliced`（値）、`lib.rs` の `multi_parts`（図形を作った所まで覚える。BF17 の点ごとの累積・BF18 の図はこの形）。`job` は「頼みの始めからその仕事までの時間と同じだけ」は進めるので、前の段（展開・命令列）が重くても止まらない。テストは `core/tests/work_slice.rs`
 
 ### 2.4 入れ子の不動点（BF10）
 
