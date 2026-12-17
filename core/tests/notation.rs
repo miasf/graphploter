@@ -470,10 +470,12 @@ fn limit_reports_divergence_and_uncertainty() {
 #[test]
 fn standalone_limits_plot_the_finite_value() {
     let mut plane = run("@lim(x,1) 2x", "", &[]).unwrap();
-    let integral = run("@int(t,0,2) 1", "", &[]).unwrap();
-    assert!(!integral.positions().is_empty());
-    assert_eq!(plane.positions(), integral.positions());
-    assert_eq!(plane.indices(), integral.indices());
+    // 定数の行の平面と同じ（積分で始まる値だけの行は平面を描かないので、前の @int(t,0,2) 1 の代わりに 1+1。文書 21 の D11）
+    let constant = run("1+1", "", &[]).unwrap();
+    assert!(!constant.positions().is_empty());
+    assert_eq!(plane.positions(), constant.positions());
+    assert_eq!(plane.indices(), constant.indices());
+    assert!(run("@int(t,0,2) 1", "", &[]).unwrap().positions().is_empty());
     assert!(plane.take_limit_source().chunks_exact(3).any(|p| p[0].abs() > 0.1 && p[2] == 0.0));
 
     for (src, y) in [("@lim(x,1) 2x", 2.0), ("@lim(x,0,1) abs(x)/x", 1.0), ("@lim(n,∞) (1+1/n)", 1.0)] {
@@ -2048,7 +2050,7 @@ fn flat_eigenvectors_have_triangle_heads_and_line_shafts() {
     assert_eq!(&shafts[9..12], &[0.0; 3]);
 }
 
-/// 積分する領域の条件の ∧・∨ は、行全体を論理式にしない（値の平面として描く。#114）
+/// 積分する領域の条件の ∧・∨ は、行全体を論理式にしない（値の行として読む。#114。積分で始まる値だけの行は平面を描かず種類「積分の値」。文書 21 の D11）
 #[test]
 fn logic_inside_integral_regions() {
     let pi = std::f64::consts::PI;
@@ -2059,11 +2061,9 @@ fn logic_inside_integral_regions() {
     ] {
         let comma = src.replace('∧', ",");
         assert!((value(src) - want).abs() < 1e-6, "{src}");
-        // 画面と同じ入口で描ける（値が表示範囲 z ≤ 3 の外なら、平面は範囲の外で見えないだけ）
+        // 画面と同じ入口で読める（値の行。平面は描かない）
         let m = run(src, "", &[]).unwrap_or_else(|e| panic!("{src}: {e}"));
-        if want < 3.0 {
-            assert!(!m.indices().is_empty(), "{src}: 平面が描けない");
-        }
+        assert_eq!(m.kind(), "積分の値", "{src}");
         if src.contains('∧') {
             let c = run(&comma, "", &[]).unwrap();
             assert_eq!(m.positions(), c.positions(), "{src}: コンマで書いたものと同じ平面");

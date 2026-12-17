@@ -4609,6 +4609,15 @@ impl<'a> Expander<'a> {
         if !args.is_empty() {
             return Err(if inverse { "逆ラプラス変換は @ilaplace(s) F の形で書いてください" } else { "ラプラス変換は @laplace(t) f の形で書いてください" }.into());
         }
+        // 1 変数の関数の名前だけ（\mathcal{L}\{f\}(s)。文書 21 の RD11）は、その関数を変換の変数で呼んだもの f(t)
+        let applied;
+        let body = match body {
+            Expr::Var(n) if function_arity(n) == Some(1) => {
+                applied = Expr::Apply { name: n.clone(), primes: 0, args: vec![Expr::Var(var.to_string())] };
+                &applied
+            }
+            _ => body,
+        };
         if body.uses_var("x") {
             return Err("ラプラス変換の中では x を使えません（答えを x の関数として描きます）".into());
         }

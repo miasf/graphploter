@@ -682,6 +682,24 @@ struct NewtonParts {
     relax: C,
     /// 2 変数のニュートン法（F6 の 2）なら 2 つの関数の名前（$X = 0$・$Y = 0$ の曲線を重ねる）
     pair: Option<[String; 2]>,
+    /// 式の形 `newton(z^3 - 1, z)`（文書 21 の RD11）で書いたか（`name` は式の文字）
+    written: bool,
+}
+
+/// `@newton(1 つ目, …)` の 1 つ目の引数の文字（式の形 `newton(z^3 - 1, z)` の説明に出す。文書 21 の RD11）
+fn first_arg_text(source: &str) -> Option<String> {
+    let rest = &source[source.find("newton")? + "newton".len()..];
+    let rest = rest.trim_start().strip_prefix('(')?;
+    let mut depth = 0i32;
+    for (k, c) in rest.char_indices() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            ',' if depth == 0 => return Some(rest[..k].trim().to_string()),
+            _ => {}
+        }
+    }
+    None
 }
 
 /// $z$ について微分できない（正則でない）関数。ニュートン法の $f$ には使えない
@@ -700,20 +718,32 @@ fn newton_parts(source: &str, params: &Params) -> Result<NewtonParts, String> {
     if op != "newton" {
         return Err(usage.into());
     }
-    let (fun, steps, relax_expr) = match args.as_slice() {
-        [fun, steps] => (fun, steps, None),
-        [fun, steps, a] => (fun, steps, Some(a)),
+    // 式の形 newton(z^3 - 1, z)（文書 21 の RD11）: 1 つ目が式・2 つ目がその式の変数の名前。f(z) = 式 と newton(f, 50) と同じ
+    // （3 つ目に回数、4 つ目に緩和係数を書ける）。1 つ目が名前・名前の組なら今までどおり関数の名前
+    let written = match args.as_slice() {
+        [body, Expr::Var(v), ..] if args.len() <= 4 && !matches!(body, Expr::Var(_) | Expr::Tuple(_)) && body.uses_var(v) => Some((body.clone(), v.clone())),
+        _ => None,
+    };
+    let fifty = Expr::Num(50.0);
+    let (fun, steps, relax_expr) = match (args.as_slice(), &written) {
+        ([_, _], Some(_)) => (&args[0], &fifty, None),
+        ([_, _, steps], Some(_)) => (&args[0], steps, None),
+        ([_, _, steps, a], Some(_)) => (&args[0], steps, Some(a)),
+        ([fun, steps], None) => (fun, steps, None),
+        ([fun, steps, a], None) => (fun, steps, Some(a)),
         _ => return Err(usage.into()),
     };
-    let names: Vec<String> = match fun {
-        Expr::Var(name) => vec![name.clone()],
-        Expr::Tuple(items) if items.len() == 2 && items.iter().all(|e| matches!(e, Expr::Var(_))) => {
+    let names: Vec<String> = match (fun, &written) {
+        // 式の形の名前は、説明に出す式の文字（「z^(3)-1 = 0」）
+        (_, Some(_)) => vec![first_arg_text(source).unwrap_or_else(|| "f".into())],
+        (Expr::Var(name), None) => vec![name.clone()],
+        (Expr::Tuple(items), None) if items.len() == 2 && items.iter().all(|e| matches!(e, Expr::Var(_))) => {
             items.iter().map(|e| if let Expr::Var(n) = e { n.clone() } else { unreachable!() }).collect()
         }
         _ => return Err(usage.into()),
     };
     let want = names.len();
-    for name in &names {
+    for name in names.iter().filter(|_| written.is_none()) {
         match crate::expand::function_arity(name) {
             Some(k) if k == want => {}
             Some(k) if want == 1 => return Err(format!("ニュートン法の {name} は 1 変数の関数にしてください（引数が {k} 個あります）。2 変数なら newton((X, Y), 50) のように 2 つの関数の組を書きます")),
@@ -755,7 +785,11 @@ fn newton_parts(source: &str, params: &Params) -> Result<NewtonParts, String> {
         let name = &names[0];
         // f(#w) を展開し、#w で微分する
         const W: &str = "#w";
-        let fw = crate::expand::expand(&Expr::Apply { name: name.clone(), primes: 0, args: vec![var(W)] }, params)?;
+        let fw = match &written {
+            // 式の形: 書いた変数を #w に置いてから展開する
+            Some((body, v)) => crate::expand::expand(&body.substitute(&|n| (n == v).then(|| var(W))), params)?,
+            None => crate::expand::expand(&Expr::Apply { name: name.clone(), primes: 0, args: vec![var(W)] }, params)?,
+        };
         let bad = std::cell::Cell::new(None);
         fw.rewrite(&|e| {
             if let Expr::Call(g, _) = e {
@@ -770,7 +804,8 @@ fn newton_parts(source: &str, params: &Params) -> Result<NewtonParts, String> {
             return Err(format!("ニュートン法の {name} に {shown} は使えません（z で微分できる関数（多項式・exp・sin など）で書いてください）"));
         }
         if uses_coords(&fw, params) {
-            return Err(format!("ニュートン法の {name}(z) に座標 x・y は使えません（z とスライダーだけの式にしてください）"));
+            let shown = if written.is_some() { name.clone() } else { format!("{name}(z)") };
+            return Err(format!("ニュートン法の {shown} に座標 x・y は使えません（z とスライダーだけの式にしてください）"));
         }
         if !fw.uses_var(W) {
             return Err(format!("ニュートン法の {name} が変数を使っていません（定数の関数には根がありません）"));
@@ -788,6 +823,7 @@ fn newton_parts(source: &str, params: &Params) -> Result<NewtonParts, String> {
             max_iter,
             relax,
             pair: None,
+            written: written.is_some(),
         });
     }
     // 2 変数のニュートン法（F6 の 2）: x_{n+1} = x_n − a J⁻¹ (X, Y)。J はヤコビ行列（記号の微分）。
@@ -834,6 +870,7 @@ fn newton_parts(source: &str, params: &Params) -> Result<NewtonParts, String> {
         max_iter,
         relax,
         pair: Some([names[0].clone(), names[1].clone()]),
+        written: false,
     })
 }
 
@@ -1201,6 +1238,7 @@ pub(crate) fn newton_line(source: &str, params: &Params, space: &crate::equation
     let nr = newton_compile(&parts, params)?;
     let one = C::new(1.0, 0.0);
     let what = match &parts.pair {
+        None if parts.written => format!("{} = 0", parts.name),
         None => format!("{}(z) = 0", parts.name),
         Some([a, b]) => format!("{a} = {b} = 0・2 変数"),
     };

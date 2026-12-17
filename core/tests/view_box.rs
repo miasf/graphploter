@@ -145,7 +145,8 @@ fn constant_rows_are_not_painted_in_2d() {
     for src in ["3", "z = 2", "@int(x,0,2)(x^2)"] {
         let m = flat_plot(src, d, None, (0.0, 1.0));
         assert!(m.positions().is_empty(), "{src} が塗られた（{}）", m.kind());
-        assert!(m.kind().contains("定数"), "{src} の説明: {}", m.kind());
+        // 積分で始まる値だけの行は種類「積分の値」（文書 21 の D11。3D でも平面を描かない）
+        assert!(m.kind().contains("定数") || m.kind() == "積分の値", "{src} の説明: {}", m.kind());
     }
     // x・y を使う行は今までどおり塗る
     let m = flat_plot("z = x + y", d, None, (0.0, 1.0));

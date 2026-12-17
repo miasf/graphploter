@@ -860,6 +860,50 @@ fn note_quadratic_form(chains: &[crate::parser::Chain], found: &[FormFound], par
     QUADRATIC_FORM.with(|s| *s.borrow_mut() = Some((q, drawable)));
 }
 
+thread_local! {
+    /// 今の行が、値が定数の組でもベクトル場として描く行か（∇・∇× を座標を使う場に掛けた行・ベクトル場の定義の行。文書 21 の RD11）。
+    /// [`compile_plain_row`] の始めに下ろし、[`compile_prepared`] が組の行を読み分けるときに見る
+    static FIELD_ROW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// 今の行が、積分で始まる値だけの行（∫_0^π sin x dx。文書 21 の D11）か。`lib.rs` の `build` が、高さがその値の平面を描かない
+    static INTEGRAL_VALUE_ROW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// 直前に読んだ行が、積分で始まる値だけの行か（文書 21 の D11。画面は「∫ 積分を描く」の図を出して始めるので、
+/// 高さがその値の平面（2D では塗らない）は描かない）
+pub fn integral_value_row() -> bool {
+    INTEGRAL_VALUE_ROW.with(|f| f.get())
+}
+
+/// 行ごとの印（[`integral_value_row`] など）を下ろす（`lib.rs` の `plot` の始め。行を読む道が [`compile_plain_row`] を通らない
+/// 極限の行などで、前の行の印が残らないように）
+pub fn reset_row_marks() {
+    FIELD_ROW.with(|f| f.set(false));
+    INTEGRAL_VALUE_ROW.with(|f| f.set(false));
+}
+
+/// 微分の演算子 ∇・∇× を、座標を使う場（か関数の名前）に掛けただけの行か（文書 21 の RD11。`\nabla \times (-y, x, 0)` の値は
+/// 定数の組 (0, 0, 2) だが、点ではなくベクトル場）
+fn field_operator_row(source: &str, params: &Params, space: &Space) -> bool {
+    if !["@grad", "@rot", "@curl"].iter().any(|h| source.contains(h)) {
+        return false;
+    }
+    let Ok(chains) = parse_system_with(source, &crate::expand::names()) else { return false };
+    let [c] = chains.as_slice() else { return false };
+    let [Expr::Op { op, args }] = c.exprs.as_slice() else { return false };
+    if !c.rels.is_empty() || !matches!(op.as_str(), "grad" | "rot" | "curl") || args.len() != 1 {
+        return false;
+    }
+    if let Expr::Var(name) = &args[0] {
+        if crate::expand::function_arity(name).is_some() {
+            return true;
+        }
+    }
+    let Ok(arg) = crate::expand::expand(&args[0], params) else { return false };
+    let mut vars = Vec::new();
+    arg.collect_vars(&mut vars);
+    vars.iter().any(|v| coord_index(v).is_some_and(|k| k < space.dims))
+}
+
 /// 定義の行（`f(x) = …`・`h = f + g`）を、描く形の式に置き換える。定義の行でなければ None。
 /// 引数 1 つは「奥 = f(横)」、2 つは「縦 = f(横, 奥)」。値が組の関数は媒介変数表示（引数を t / u, v / u, v, t にする）。
 /// 描けない定義（引数 3 つ以上・引数なし）は Some(None)
@@ -891,6 +935,8 @@ fn definition_source(source: &str, params: &Params, space: &Space) -> Option<Opt
         let coords = args.iter().all(|a| matches!(a, Expr::Var(v) if coord_index(v).is_some_and(|k| k < space.dims)));
         if coords && (2..=3).contains(&arity) {
             crate::expand::mark_def_line(&name, Some("ベクトル場".into()));
+            // 値が定数の組（F(x, y, z) = (1, 0, 0)）でもベクトル場（文書 21 の RD11）
+            FIELD_ROW.with(|f| f.set(true));
             return Some(Some(vec![crate::parser::Chain { exprs: vec![chain.exprs[0].clone()], rels: vec![], pos: vec![0] }]));
         }
     }
@@ -1189,6 +1235,8 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
 }
 
 fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    FIELD_ROW.with(|f| f.set(false));
+    INTEGRAL_VALUE_ROW.with(|f| f.set(false));
     if let Some(p) = coordinate_start_line(source) {
         return Ok(p);
     }
@@ -1337,6 +1385,9 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
             return Ok(Plot::Multi(Vec::new()));
         }
         None => {
+            if field_operator_row(source, params, space) {
+                FIELD_ROW.with(|f| f.set(true));
+            }
             let (chains, found) = parse_expanded_forms(source, params)?;
             // 2 次形式 x^T A x = c（文書 14 の LX10）: 種類の文と主軸
             note_quadratic_form(&chains, &found, params, space);
@@ -1372,6 +1423,14 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
         return Ok(Plot::Multi(plots));
     }
     if let Some(e) = lone(&chains) {
+        // 積分で始まる値だけの行（文書 21 の D11）: 座標を使わなければ、平面を描かない印を立てる（値・使うスライダーは今までどおり）
+        let head = source.trim_start();
+        if ["@int(", "@intset(", "@pvint("].iter().any(|h| head.starts_with(h)) {
+            let mut vars = Vec::new();
+            e.collect_vars(&mut vars);
+            let shown = space.shown();
+            INTEGRAL_VALUE_ROW.with(|f| f.set(!vars.iter().any(|v| shown.contains(v) || coord_index(v).is_some_and(|k| k < space.dims))));
+        }
         crate::value::remember(vec![e]);
     }
     compile_chains(chains, params, space)
@@ -3610,7 +3669,7 @@ fn compile_prepared(mut chains: Vec<crate::parser::Chain>, params: &Params, spac
             }
             check_dims(&e, space)?;
             if let Expr::Tuple(items) = e {
-                if is_field(&items, space) {
+                if is_field(&items, space) || (FIELD_ROW.with(|f| f.get()) && (2..=3).contains(&items.len())) {
                     return field(items, params, space);
                 }
                 return parametric(items, params, space);

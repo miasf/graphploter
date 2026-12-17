@@ -371,10 +371,12 @@ function call(name: string, args: string, ja: string, label = name): CalcKey {
 }
 
 export const NEWTON = {
-  ...call('newton', 'f, N', 'ニュートン法。先に別の行に f(z)=z³−1 などを定義。N は反復回数。長押しで緩和係数・2変数'),
+  ...call('newton', 'f, N', 'ニュートン法。先に別の行に f(z)=z³−1 などを定義。N は反復回数。長押しで緩和係数・2変数・式の形 newton(z³−1, z)'),
   variants: [
     '\\operatorname{newton}\\left(#0,#?,#?\\right)',
     '\\operatorname{newton}\\left(\\left(#?,#?\\right),#?\\right)',
+    // 式の形（文書 21 の RD11）: 1 つ目が式・2 つ目がその変数。f(z) = 式 と newton(f, 50) と同じ
+    '\\operatorname{newton}\\left(#0,z\\right)',
   ],
 }
 
@@ -417,7 +419,7 @@ export const FUNCTION_PAGES = [
     title: '式変形',
     rows: [
       [call('factor', '式', '因数分解'), call('expand', '式', '展開'), call('apart', '式', '部分分数分解')],
-      [key('ℒ', '\\mathcal{L}\\left[#0\\right]', 'ラプラス変換（t の式）'), key('ℒ⁻¹', '\\mathcal{L}^{-1}\\left[#0\\right]', '逆ラプラス変換（s の式）'),
+      [key('ℒ', '\\mathcal{L}\\left[#0\\right]', 'ラプラス変換（t の式。後ろに (2) と書くと s = 2 での値）'), key('ℒ⁻¹', '\\mathcal{L}^{-1}\\left[#0\\right]', '逆ラプラス変換（s の式）'),
         key('H', '\\operatorname{H}\\left(#0\\right)', 'ヘヴィサイドの階段関数'), key('δ', '\\delta\\left(#0\\right)', 'ディラックのデルタ関数')],
       [key('Res', '\\operatorname{Res}_{z=#?}#0', '留数（点・式）'), key('ind', '\\operatorname{ind}_{|z|=1}\\left(#0\\right)', '回転数（単位円の例）'),
         key('PV∫', '\\operatorname{PV}\\int_{#?}^{#?}#0\\,dt', 'コーシーの主値積分')],
