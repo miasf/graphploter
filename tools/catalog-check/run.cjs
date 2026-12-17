@@ -23,8 +23,27 @@
 //   --guard RD2     run1 で「正しい」だった n のうち、表の guards.RD2（正規表現）に合う行を含むものだけを流し、
 //                   --base（run1 の results.jsonl）と比べて、誤りの有無・種類・三角形の数（±20 %）が変わった n を出す
 //                   （run1 と入力・モードが変わった n は、道具の直しで変わったものとして別に数える）。終わりのコード = 変わった数
+//
+// 文書 22（docs/plan-render-correctness.md の 2.4）で足した期待（項目に書く。RC0）:
+//   ink: [min, max]       図の所（いちばん大きい canvas）の画素のうち、背景から RGB の距離 INK_DIST より離れた画素の割合（格子の線は数えない）
+//   inkCenter: [min, max] 同じ割合を、図の中心の 1/3 × 1/3（面積の 1/9）の中だけで数えたもの
+//   points: 最小          説明の「N 個の点」の N の下限
+//   noInfo: 正規表現      種類・説明がこれに合ってはいけない
+//   gpu: false | true     その行が GPU の画素ごとの描き方・光線を使っていない（使っている）こと（results の行の gpu）
+//   repeat: N             同じ n を N 回流し、全部合うときだけ合う（置き場の results.jsonl に n ごとの rec と reps を残す）
+//   guardKinds: { ステップ: 正規表現 }   --guard で、run1 の種類がこれに合う行を含む n だけを比べる（guards と両方あれば「両方に合う」）
+// ink の数え方と閾値（2026-12-17。run21 の絵 = 撮った JPEG で測った。背景 = 明るいテーマの固定色。距離 48。まわり 5×5 が全部離れた画素だけ数える）:
+//   細い曲線・軸・文字だけの絵（483 の正しい単位円・486・0・1・198・2）は 0.0001。帯: 482 0.042・638 0.014・640 0.068・642 0.164。
+//   ほぼ全面: 644 0.48・646 0.79・652 0.96・654 0.96。曲線の上限は 0.004（正しい絵の 40 倍・帯の 1/3.5）、全面の下限は 0.8。
+//   最初に決めた「距離 48 で背景から離れた画素」だけでは、軸（赤・緑）と画面の部品で正しい円でも 0.028（482 は 0.072）になり、
+//   652 の全面を最頻色＝背景と見誤ったので、背景を固定し、細い線を数えない（5×5）ことにした。
 const fs = require('fs')
 const path = require('path')
+
+/** 背景の色から離れた画素とみなす RGB の距離（2026-12-17 に run21 の 482・483・652・0 で決めた。下の数を参照） */
+const INK_DIST = 48
+/** 図の背景（明るいテーマ。web/src/lib/Viewer.ts の LIGHT.background = 0xf7f7f4） */
+const INK_BG = [0xf7, 0xf7, 0xf4]
 
 /** 一番外の組の成分の数（(a, b, c) なら 3。組でなければ 0） */
 function tupleSize(latex) {
@@ -116,6 +135,72 @@ function inputOf(e, set) {
   return [...set.params, ...e.lines.map((l) => (set.ranges.length && tupleSize(l) >= 2 ? `${l}\\ (${set.ranges.join(',')})` : l))]
 }
 
+/**
+ * 絵（PNG・JPEG のバイト）の塗った画素の割合。page の中で <img> に読み、canvas の getImageData で数える（文書 22 の RC0）。
+ * 背景は明るいテーマの固定色 INK_BG（面が画面いっぱいのとき、いちばん多い色を背景にすると 0 になるため）。{ ink, center }
+ */
+async function inkOf(page, buf, mime) {
+  return page.evaluate(
+    async ({ url, dist, bgc }) => {
+      const img = new Image()
+      img.src = url
+      await img.decode()
+      const w = img.naturalWidth
+      const h = img.naturalHeight
+      const c = document.createElement('canvas')
+      c.width = w
+      c.height = h
+      const g = c.getContext('2d', { willReadFrequently: true })
+      g.drawImage(img, 0, 0)
+      const d = g.getImageData(0, 0, w, h).data
+      const bg = { r: bgc[0], g: bgc[1], b: bgc[2] }
+      const d2 = dist * dist
+      // 背景から離れた画素のうち、まわり 5 × 5 が全部離れているものだけを数える（軸・文字・細い曲線は 1〜3 画素の幅で、数えない）
+      const far = new Uint8Array(w * h)
+      for (let i = 0; i < w * h; i++) {
+        const dr = d[i * 4] - bg.r
+        const dg = d[i * 4 + 1] - bg.g
+        const db = d[i * 4 + 2] - bg.b
+        far[i] = dr * dr + dg * dg + db * db > d2 ? 1 : 0
+      }
+      const R = 2
+      const rowRun = new Uint8Array(w * h) // 同じ行の左右 R 画素が全部 far か
+      for (let y = 0; y < h; y++) {
+        let run = 0
+        for (let x = 0; x < w; x++) {
+          run = far[y * w + x] ? run + 1 : 0
+          if (run >= 2 * R + 1) rowRun[y * w + x - R] = 1
+        }
+      }
+      const colRun = new Int32Array(w) // 列ごとに、上から続く rowRun の数
+      let all = 0
+      let mid = 0
+      let midN = 0
+      const x0 = Math.floor(w / 3)
+      const x1 = Math.floor((2 * w) / 3)
+      const y0 = Math.floor(h / 3)
+      const y1 = Math.floor((2 * h) / 3)
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          colRun[x] = rowRun[y * w + x] ? colRun[x] + 1 : 0
+          // (x, y - R) を中心にした 5 × 5 が全部 far（列の続きが 2R + 1 以上）
+          const solid = colRun[x] >= 2 * R + 1
+          const cy = y - R
+          if (solid) all++
+          if (cy >= y0 && cy < y1 && x >= x0 && x < x1) {
+            midN++
+            if (solid) mid++
+          }
+        }
+      }
+      // 中心の 1/9 の分母は、その窓の面積（上の数え方は窓の行が 1 行ずれても面積が変わらない）
+      midN = (x1 - x0) * (y1 - y0)
+      return { ink: all / (w * h), center: mid / midN }
+    },
+    { url: `data:${mime};base64,${buf.toString('base64')}`, dist: INK_DIST, bgc: INK_BG },
+  )
+}
+
 // ---- 期待の表（2.1）----
 
 /** 読み取りの誤り（2.1）。ここに入らない誤り（変数 '…' はここでは使えません・定義を追加・スライダーを追加など）は数えない */
@@ -171,6 +256,28 @@ function judge(item, rec, partial) {
     if (k) return { ok: false, why: `主張の行が連立方程式の点: ${k.kind}` }
   }
   const kindOk = (re) => rows.some((r) => new RegExp(re).test(r.kind || ''))
+  // 文書 22 の期待（RC0）。どの want にも付けられる。途中のステップの見方（partial）では見ない
+  if (!partial) {
+    if (item.noInfo) {
+      const re = new RegExp(item.noInfo)
+      const hit = rows.find((r) => re.test(`${r.kind || ''}\n${r.info || ''}`))
+      if (hit) return { ok: false, why: `種類・説明が ${item.noInfo} に合う: ${(hit.kind || hit.info || '').slice(0, 40)}` }
+    }
+    if (item.points !== undefined) {
+      const best = Math.max(0, ...rows.map((r) => numIn(r.info)))
+      if (best < item.points) return { ok: false, why: `点が ${best} 個（期待 ${item.points} 以上）` }
+    }
+    if (item.gpu !== undefined) {
+      const used = rows.some((r) => !!r.gpu)
+      if (used !== item.gpu) return { ok: false, why: `GPU ${used}（期待 ${item.gpu}）` }
+    }
+    for (const [key, field] of [['ink', 'ink'], ['inkCenter', 'inkCenter']]) {
+      if (!item[key]) continue
+      const v = rec.ink?.[field === 'ink' ? 'ink' : 'center']
+      if (v === undefined || v === null) return { ok: false, why: `${key} を測れていない` }
+      if (v < item[key][0] || v > item[key][1]) return { ok: false, why: `${key} ${v.toFixed(4)}（期待 ${item[key][0]}〜${item[key][1]}）` }
+    }
+  }
   switch (want) {
     case 'read': {
       // noErr があれば、それに合う誤りも無いこと（447 の定義の行に内部の名前の誤りが無い。文書 21 の RD4）
@@ -220,6 +327,15 @@ function judge(item, rec, partial) {
   }
 }
 
+/** repeat: N の項目は、同じ n の記録（rec.reps）が N 個そろい、全部が合うときだけ合う。それ以外は judge と同じ */
+function judgeRepeat(item, rec, partial) {
+  if (!item.repeat || !rec) return judge(item, rec, partial)
+  const reps = rec.reps || [rec]
+  if (reps.length < item.repeat) return { ok: false, why: `${reps.length} 回しか流していない（期待 ${item.repeat} 回）` }
+  const bad = reps.map((r, i) => ({ i, r: judge(item, r, partial) })).filter((x) => !x.r.ok)
+  return bad.length ? { ok: false, why: `${reps.length} 回中 ${bad.length} 回が合わない（${bad[0].i + 1} 回目: ${bad[0].r.why}）` } : { ok: true, why: '' }
+}
+
 /** --expect: 表の n（step があればそのステップの n だけ）を results と比べて文にする。{ lines, bad } */
 function expectReport(table, results, step) {
   const lines = []
@@ -236,7 +352,7 @@ function expectReport(table, results, step) {
     if (step && !steps.includes(step)) continue
     const last = steps.length ? steps.reduce((a, b) => (stepNo(b) > stepNo(a) ? b : a)) : null
     const partial = !!step && last !== step
-    const r = judge(item, results.get(n), partial)
+    const r = judgeRepeat(item, results.get(n), partial)
     if (r.ok) {
       ok++
       lines.push(`${n}\t合う${partial ? '（読めるまで）' : ''}\t${item.want}`)
@@ -316,21 +432,33 @@ async function main() {
   const list = JSON.parse(fs.readFileSync(listPath, 'utf8'))
   fs.mkdirSync(path.join(outDir, 'shots'), { recursive: true })
   const resultPath = path.join(outDir, 'results.jsonl')
-  const done = new Set(readJsonl(resultPath).map((r) => r.n))
+  const countOf = new Map()
+  for (const r of readJsonl(resultPath)) countOf.set(r.n, (countOf.get(r.n) || 0) + 1)
+  const wantReps = (n) => table?.items?.[n]?.repeat || 1
+  const done = new Set([...countOf].filter(([n, c]) => c >= wantReps(n)).map(([n]) => n))
 
   // 流す n の範囲
   let pick = () => true
   let baseByN = null
   if (guard) {
+    if (!table.guards?.[guard]) throw new Error(`表に guards.${guard} が無い`)
     const re = new RegExp(table.guards[guard])
     const good = correctSet(opt('--triage', path.resolve(path.dirname(basePath), '..')))
     baseByN = new Map(readJsonl(basePath).map((r) => [r.n, r]))
-    pick = (e) => good.has(Number(e.n)) && baseByN.has(Number(e.n)) && e.lines.some((l) => re.test(l))
+    const kre = table.guardKinds?.[guard] ? new RegExp(table.guardKinds[guard]) : null
+    // guardKinds: run1 の行の種類がこれに合う行を含む n だけ（陰関数などを LaTeX の形でなく種類で選ぶ）
+    pick = (e) =>
+      good.has(Number(e.n)) &&
+      baseByN.has(Number(e.n)) &&
+      e.lines.some((l) => re.test(l)) &&
+      (!kre || (baseByN.get(Number(e.n)).rows || []).some((r) => kre.test(r.kind || '')))
   } else if (step) {
     pick = (e) => (table.items[e.n]?.steps || []).includes(step)
   }
   const todo = list.filter((e) => e.n >= from && pick(e) && !done.has(e.n) && (!only || only.includes(e.n)))
-  console.log(`${todo.length} 項目（済み ${done.size}）`)
+  // repeat: N の項目は、まだ足りない回数だけ並べる（同じ n を続けて流す）
+  const plan = todo.flatMap((e) => Array.from({ length: wantReps(e.n) - (countOf.get(e.n) || 0) }, () => e))
+  console.log(`${todo.length} 項目・${plan.length} 回（済み ${done.size}）`)
 
   const browser = await launchBrowser()
   let page = null
@@ -348,7 +476,7 @@ async function main() {
   await open()
   console.log('GPU:', await page.evaluate(rendererName))
   const t0 = Date.now()
-  for (const [k, e] of todo.entries()) {
+  for (const [k, e] of plan.entries()) {
     const set = settingOf(e)
     const mode = { ...modeOf(e), half: set.half, ...(set.center ? { center: set.center } : {}) }
     const lines = inputOf(e, set)
@@ -371,8 +499,13 @@ async function main() {
         }
         return best
       })
-      if (box && box.width > 10) await page.screenshot({ path: path.join(outDir, 'shots', `${e.n}.jpg`), type: 'jpeg', quality: 55, clip: box })
-      out = { n: e.n, mode, input: lines, state, settled: r.settled, added: r.added, rows, ms: Date.now() - start, console: pageErrors.slice(0, 5) }
+      let ink = null
+      if (box && box.width > 10) {
+        await page.screenshot({ path: path.join(outDir, 'shots', `${e.n}.jpg`), type: 'jpeg', quality: 55, clip: box })
+        // 塗った画素の割合は、JPEG の傷みを避けて PNG で撮り直して数える（どの n にも測っておく。文書 22 の RC0）
+        ink = await inkOf(page, await page.screenshot({ type: 'png', clip: box }), 'image/png').catch(() => null)
+      }
+      out = { n: e.n, ink, mode, input: lines, state, settled: r.settled, added: r.added, rows, ms: Date.now() - start, console: pageErrors.slice(0, 5) }
     } catch (err) {
       out = { n: e.n, mode, crash: String(err.message || err).slice(0, 300), ms: Date.now() - start, console: pageErrors.slice(0, 5) }
       await open().catch((e2) => console.error('開き直せない', e2))
@@ -380,14 +513,19 @@ async function main() {
     fs.appendFileSync(resultPath, JSON.stringify(out) + '\n')
     if (k % 10 === 0 || out.crash) {
       const errs = out.rows ? out.rows.filter((x) => x.error).length : '-'
-      console.log(`${((Date.now() - t0) / 1000).toFixed(0)}s ${k + 1}/${todo.length} n=${e.n} ${e.file}:${e.id} ${out.ms}ms err=${errs}${out.crash ? ' CRASH ' + out.crash : ''}`)
+      console.log(`${((Date.now() - t0) / 1000).toFixed(0)}s ${k + 1}/${plan.length} n=${e.n} ${e.file}:${e.id} ${out.ms}ms err=${errs}${out.crash ? ' CRASH ' + out.crash : ''}`)
     }
   }
   await browser.close()
   console.log(`終わり: ${((Date.now() - t0) / 60000).toFixed(1)} 分`)
 
   let code = 0
-  const results = new Map(readJsonl(resultPath).map((r) => [r.n, r]))
+  const results = new Map()
+  for (const r of readJsonl(resultPath)) {
+    const first = results.get(r.n)
+    if (first) first.reps.push(r)
+    else results.set(r.n, Object.assign(r, { reps: [r] }))
+  }
   if (guard) {
     const tooled = []
     const changed = []
@@ -417,7 +555,7 @@ async function main() {
   process.exit(code)
 }
 
-module.exports = { tupleSize, settingOf, modeOf, inputOf, judge, expectReport, compareGuard, READ_ERR }
+module.exports = { inkOf, INK_DIST, judgeRepeat, tupleSize, settingOf, modeOf, inputOf, judge, expectReport, compareGuard, READ_ERR }
 
 if (require.main === module) {
   main().catch((e) => {

@@ -4251,6 +4251,12 @@ export class Viewer {
     return this.flat && !!g && g.ready && !g.deciding
   }
 
+  /** 式 id を、光線（3D の画素ごと）で描いているか（出ている。catalog-check の gpu 用。文書 22 の RC0） */
+  gpu3dShown(id: number): boolean {
+    const g = this.gpu3d.get(id)
+    return !this.flat && !!g && g.ready && !g.deciding
+  }
+
   /** 式 id の 2D の画素ごとの層があるか（組み立て中・測っている途中も。ためた格子を頼まない。SL5 の 1） */
   hasGpu2d(id: number): boolean {
     return this.flat && this.gpu2d.has(id)
