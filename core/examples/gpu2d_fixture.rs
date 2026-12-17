@@ -5,7 +5,8 @@
 //! ```
 //!
 //! 式は `x, y, z` の陰関数か、カンマで区切った不等式（連立）。等式は 左辺 − 右辺、`≤`・`<` は 左辺 − 右辺 ≤ 0、`≥`・`>` は 右辺 − 左辺 ≤ 0。
-//! `AT` の式は、2D の切り口の平面の位置 c（uniform の `uPos`。文書 10 の SL1）を付けて描く（JSON の `pos`）
+//! `AT` の式は、2D の切り口の平面の位置 c（uniform の `uPos`。文書 10 の SL1）を付けて描く（JSON の `pos`）。
+//! `PLOTTED` の式は、画面と同じ計算エンジンの道（`graph_core::plot` の 2D 表示）で GLSL を作る（「または」の領域。#368）
 
 use graph_core::eval::Program;
 use graph_core::gpu2d::{scene, scene_affine};
@@ -31,6 +32,19 @@ const CASES: &[&str] = &[
     // 定数倍しても同じ円（#169）
     "10^(-20)*(x^2+y^2-1) = 0",
     "10^20*(x^2+y^2-1) = 0",
+    // 境目の画素をなめらかに塗る（#368: Windows の Chrome で、画素の判定がいつも「全部中」になり、境目の画素を全部塗っていた）
+    "x^2+y^2 < 4",
+];
+
+/// 計算エンジンの道（`graph_core::plot` の 2D 表示）で作る領域（「または」を 1 本の不等式 min(min(+∞, g₁), …) ≤ 0 にまとめる。#368）。
+/// GLSL は画面に送るものと同じ。1 次式は恒等（回転・断面なし）
+const PLOTTED: &[&str] = &[
+    "x^2+y^2<1∨(x-3)^2+y^2<1",
+    "(1<x<2)∨(3<x<4)",
+    "(x>0∧y>0)∨(x>0∧y<=0)",
+    "x^2+y^2<1∨(x-3)^2+y^2<1∨(x+3)^2+y^2<1",
+    "⦃(x,y)∣x^2+y^2<1⦄∪⦃(x,y)∣(x-3)^2+y^2<1⦄",
+    "y<=sqrt(x)∨y>=2",
 ];
 
 /// 2D の切り口の平面の位置 c を付けて描く式（GLSL は c によらず、c は uPos で渡す）
@@ -109,6 +123,34 @@ fn main() {
         out.push_str(&format!(
             "{{\"src\":{:?},\"glsl\":{:?},\"eq\":{},\"cuts\":{},\"lines\":{},\"affine\":true,\"pos\":{}}}\n",
             label, g.glsl, g.eq, g.cuts, g.lines, pos
+        ));
+    }
+    graph_core::mesh::set_fixed_timing(true);
+    graph_core::definitions("");
+    for src in PLOTTED {
+        let m = graph_core::plot(
+            src, &[-5.0, 5.0, -5.0, 5.0, -3.0, 3.0], 40, 24, "t", &[0.0, 5.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3],
+            &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 1,
+        )
+        .unwrap_or_else(|_| panic!("{src} が描けない"));
+        let glsl = m.gpu2d_glsl();
+        assert!(!glsl.is_empty(), "{src}: GPU の描き方にならない（{}）", m.gpu_reason());
+        let info = m.gpu2d_info();
+        // 1 次式は恒等（横 x・奥 y・縦 uPos）か、式に畳み込んだ形（空）
+        let affine = m.gpu2d_affine();
+        assert!(affine.is_empty() || affine == [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0], "{src}: {affine:?}");
+        if out.ends_with("}\n") {
+            out.truncate(out.len() - 1);
+            out.push_str(",\n");
+        }
+        out.push_str(&format!(
+            "{{\"src\":{:?},\"glsl\":{:?},\"eq\":{},\"cuts\":{},\"lines\":{},\"affine\":{},\"pos\":0}}\n",
+            src,
+            glsl,
+            info[0],
+            info[1],
+            info[2],
+            !affine.is_empty()
         ));
     }
     out.push_str("]\n");

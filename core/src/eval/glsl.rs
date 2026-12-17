@@ -419,6 +419,13 @@ fn to_glsl_used(code: &Code, nvars: usize, opts: &GlslOptions) -> Result<(GlslCo
                 need("gi_surd");
                 format!("gi_surd(r{a}, {})", root_exp(*b))
             }
+            // 値の無い所を外にする包み min(+∞, g)・max(−∞, g)（Rust の区間演算と同じ。`super::nan_wrapped`）: g が矩形の全部で
+            // 定義されていれば g の区間そのまま。前は定数 ±∞ の区間を全部の実数にしていたので、「または」の領域の区間がどこでも
+            // 全部の実数になり、2D の塗りが画素ごとに外と言えなかった（#368）
+            Op::Call2(..) if super::nan_wrapped(&code.ops, op).is_some() => {
+                need("gi_nanout");
+                format!("gi_nanout(r{})", super::nan_wrapped(&code.ops, op).unwrap_or(0))
+            }
             Op::Call2(f, a, b) => {
                 need(snip_name("gi_", *f));
                 format!("gi_{}(r{a}, r{b})", fn_key(*f))
@@ -845,6 +852,13 @@ Div gi_powi(Div a, int e) {
         ),
         dec2("gi_min", &["gi_core"], "gi_entire(2)", "  return gi_wk(gi_of(gw_w(min(x.x, y.x), min(x.y, y.y), GP_P), 3, 2), inh);"),
         dec2("gi_max", &["gi_core"], "gi_entire(2)", "  return gi_wk(gi_of(gw_w(max(x.x, y.x), max(x.y, y.y), GP_P), 3, 2), inh);"),
+        // 包み min(+∞, a)・max(−∞, a): a が矩形の全部で定義されていれば（飾り 1 以上）a、空・一部で定義されないなら全部の実数
+        // （if を分ける。&& の否定の条件は Direct3D の HLSL のコンパイラが誤ることがあった。#368）
+        snip(
+            "gi_nanout",
+            &["gi_core"],
+            "Div gi_nanout(Div a) {\n  if (gi_none(a)) return gi_entire(0);\n  if (a.d < 1) return gi_entire(0);\n  return a;\n}",
+        ),
         dec2(
             "gi_mod",
             &["gi_core"],
@@ -1072,6 +1086,40 @@ mod tests {
         // 使わない下請けは入れない
         assert!(!g.prelude.contains("gi_sin") && !g.prelude.contains("gp_sc"));
         assert_defined(&g.source());
+    }
+
+    /// 値の無い所を外にする包み min(+∞, g)・max(−∞, g)（`diff::nan_outside`）の区間は gi_nanout（g が矩形の全部で定義されていれば g）。
+    /// #368: 前は定数 ±∞ の区間 gi_entire(0) と gi_min をとって、「または」の領域の区間がどこでも全部の実数になっていた
+    /// （値は前と同じ: +∞ の定数と、NaN を +∞ にする比べ方）
+    #[test]
+    fn nan_outside_wrapper_interval() {
+        use crate::diff::nan_outside;
+        use crate::parser::Expr;
+        let e = |s: &str| parse(s).unwrap();
+        let or = Expr::Call(Func::Min, vec![nan_outside(e("x^2+y^2-1"), true), nan_outside(e("(x-3)^2+y^2-1"), true)]);
+        let g = Program::compile(&or, &["x", "y"]).unwrap().to_glsl(&GlslOptions::default()).unwrap();
+        let calls: Vec<&str> = g.interval.lines().filter(|l| l.contains("gi_nanout(")).collect();
+        assert_eq!(calls.len(), 2, "{}", g.interval);
+        // gi_min は包んだ 2 つの間の 1 回だけ（定数 ±∞ の区間はとらない）
+        let mins: Vec<&str> = g.interval.lines().filter(|l| l.contains("gi_min(")).collect();
+        assert_eq!(mins.len(), 1, "{}", g.interval);
+        let reg = |l: &str| l.trim().split(' ').nth(1).unwrap_or("").to_string();
+        let (a, b) = (reg(calls[0]), reg(calls[1]));
+        assert!(mins[0].contains(&format!("gi_min({a}, {b})")) || mins[0].contains(&format!("gi_min({b}, {a})")), "{}", g.interval);
+        assert!(g.value.contains("gp_inf()"), "{}", g.value);
+        assert!(g.prelude.contains("Div gi_nanout(Div a) {\n  if (gi_none(a)) return gi_entire(0);\n  if (a.d < 1) return gi_entire(0);\n  return a;\n}"), "{}", g.prelude);
+        assert_defined(&g.source());
+        // max(−∞, g)（集合の上の積分の ≥ 0 が中の形）と、引数の順が逆の min(g, +∞) も
+        let ge = Expr::Call(Func::Max, vec![nan_outside(e("1-x^2-y^2"), false), Expr::Num(0.5)]);
+        let h = Program::compile(&ge, &["x", "y"]).unwrap().to_glsl(&GlslOptions::default()).unwrap();
+        assert_eq!(h.interval.matches("gi_nanout(").count(), 1, "{}", h.interval);
+        let rev = Expr::Call(Func::Min, vec![e("x - y"), Expr::Num(f64::INFINITY)]);
+        let k = Program::compile(&rev, &["x", "y"]).unwrap().to_glsl(&GlslOptions::default()).unwrap();
+        assert!(k.interval.contains("gi_nanout(") && !k.interval.contains("gi_min("), "{}", k.interval);
+        // 包みでない ±∞（min(−∞, x)・∞ + x）は今までどおり
+        let other = Expr::Bin(crate::parser::BinOp::Add, Box::new(Expr::Num(f64::INFINITY)), Box::new(e("x")));
+        let o = Program::compile(&other, &["x"]).unwrap().to_glsl(&GlslOptions::default()).unwrap();
+        assert!(!o.interval.contains("gi_nanout(") && o.interval.contains("gi_entire(0)"), "{}", o.interval);
     }
 
     #[test]

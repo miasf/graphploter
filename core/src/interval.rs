@@ -565,6 +565,8 @@ mod tests {
         let mut rng = Lcg(777);
         let mut exprs: Vec<&str> = EXPRS.to_vec();
         exprs.extend(["mod(x y, z) - 1", "mod(x, 2) + y", "floor(x y) - z floor(z)", "x / (y z)", "sqrt(x) + ln(y) - z", "(x - 1)^(1.5) + asin(y/3)"]);
+        // 値の無い所を外にする包み min(∞, g)（diff::nan_outside。#368）: 定義されない点は +∞（有限でないので数えない）
+        exprs.extend(["min(∞, x^2+y^2-1) - z", "min(min(∞, y - sqrt(x)), min(∞, 2 - y)) + z", "min(x - z, ∞) + ln(y)"]);
         let mut checked = 0;
         for src in exprs {
             let p = prog(src);
@@ -620,6 +622,59 @@ mod tests {
         assert_eq!(prog("sin(floor(x)) + 1").eval_interval_dec(&x(0.5, 1.5)).dec, Dec::Def);
         // 区間演算が使えない式は Trv
         assert_eq!(prog("gamma(x)").eval_interval_dec(&x(1.0, 2.0)).dec, Dec::Trv);
+    }
+
+    /// 値の無い所を外にする包み min(+∞, g)・max(−∞, g)（`diff::nan_outside`。「または」の領域を 1 本の不等式にまとめる前に包む）の区間は、
+    /// g が箱の全部で定義されていれば g の区間と同じ。#368: 前は定数 ±∞ を「分からない」にしていたので、x² + y² < 1 ∨ (x − 3)² + y² < 1 の
+    /// 区間がどこでも全部の実数になり、2D の GPU の塗りが画素ごとに外と言えなかった（Windows の Chrome では平面全体を塗った）
+    #[test]
+    fn nan_outside_wrappers_keep_the_interval() {
+        use crate::diff::nan_outside;
+        use crate::functions::Func;
+        use crate::parser::Expr;
+        let e = |s: &str| parse(s).unwrap();
+        let min = |a: Expr, b: Expr| Expr::Call(Func::Min, vec![a, b]);
+        let max = |a: Expr, b: Expr| Expr::Call(Func::Max, vec![a, b]);
+        let compile = |x: &Expr| Program::compile(x, &XYZ).unwrap();
+        let (g1, g2) = (e("x^2+y^2-1"), e("(x-3)^2+y^2-1"));
+        // equation.rs の「または」の形 min(min(+∞, g₁), min(+∞, g₂))（≤ 0 が中）と、集合の上の積分の形 max(max(−∞, −g₁), max(−∞, −g₂))（≥ 0 が中）
+        let or = compile(&min(nan_outside(g1.clone(), true), nan_outside(g2.clone(), true)));
+        let plain = compile(&min(g1.clone(), g2.clone()));
+        let neg = |g: &Expr| Expr::Neg(Box::new(g.clone()));
+        let or_ge = compile(&max(nan_outside(neg(&g1), false), nan_outside(neg(&g2), false)));
+        let b = |x0: f64, x1: f64, y0: f64, y1: f64| [Interval::new(x0, x1), Interval::new(y0, y1), Interval::point(0.0)];
+        for bx in [b(1.4, 1.5, 1.0, 1.1), b(2.9, 3.1, -0.1, 0.1), b(-0.1, 0.1, -0.1, 0.1), b(0.9, 1.1, -0.1, 0.1), b(-5.0, 5.0, -5.0, 5.0)] {
+            let (d, want) = (or.eval_interval_dec(&bx), plain.eval_interval_dec(&bx));
+            assert_eq!(d, want, "箱 {bx:?}");
+            assert_eq!(or.eval_interval(&bx), plain.eval_interval(&bx), "箱 {bx:?}");
+            let d = or_ge.eval_interval_dec(&bx);
+            assert!(d.dec >= Dec::Def && (d.lo + want.hi).abs() < 1e-9 && (d.hi + want.lo).abs() < 1e-9, "箱 {bx:?}: {d:?}");
+        }
+        // 円板から離れた箱は外（下端が正）、円板の中の箱は全部が中（上端が 0 以下で、箱の全部で定義される）
+        let far = or.eval_interval_dec(&b(1.4, 1.5, 1.0, 1.1));
+        assert!(far.lo > 0.0 && far.dec >= Dec::Def, "{far:?}");
+        let inside = or.eval_interval_dec(&b(2.9, 3.1, -0.1, 0.1));
+        assert!(inside.hi <= 0.0 && inside.dec >= Dec::Def, "{inside:?}");
+
+        // g が箱の一部・全部で定義されない（y ≤ √x ∨ y ≥ 2 の x < 0）: 何も言わない（全部の実数・Trv）。空にすると「または」の min が空になり、
+        // y ≥ 2 の所まで外になる
+        let sq = compile(&min(nan_outside(e("y-sqrt(x)"), true), nan_outside(e("2-y"), true)));
+        for bx in [b(-2.0, -1.0, 3.0, 4.0), b(-1.0, 1.0, 3.0, 4.0)] {
+            let d = sq.eval_interval_dec(&bx);
+            assert!(!d.is_empty() && d.lo <= 0.0 && d.dec == Dec::Trv, "箱 {bx:?}: {d:?}");
+            assert_eq!(sq.eval_interval(&bx), Range::Unknown, "箱 {bx:?}");
+        }
+        // x > 0 の箱では、包みは g のまま（y ≥ 2 も y ≤ √x も満たさない箱は外）
+        let d = sq.eval_interval_dec(&b(1.0, 1.2, 1.5, 1.6));
+        assert!(d.lo > 0.0 && d.dec >= Dec::Def, "{d:?}");
+
+        // 包みでない ±∞ は今までどおり「分からない」（∞ そのもの・∞ + x・min(−∞, x)）
+        for src in ["∞", "∞ + x", "min(-∞, x)", "max(∞, x)", "min(∞, ∞)"] {
+            let p = prog(src);
+            let bx = b(0.0, 1.0, 0.0, 1.0);
+            assert_eq!(p.eval_interval(&bx), Range::Unknown, "{src}");
+            assert!(p.eval_interval_dec(&bx).dec == Dec::Trv || !p.eval_interval_dec(&bx).bounded(), "{src}: {:?}", p.eval_interval_dec(&bx));
+        }
     }
 
     #[test]
