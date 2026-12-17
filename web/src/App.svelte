@@ -13,7 +13,7 @@
   import { stagedOn, stagedRankDrop, stagePlayAt, stagePlayTime } from './lib/linearCompose'
   import { linearDetValue } from './lib/linearText'
   import { formatApprox } from './lib/valueText'
-  import { convergePick, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, linearKeysNow, newtonPick, pickOnto, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm } from './lib/evalExpr'
+  import { convergePick, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, lastUsedParams, linearKeysNow, newtonPick, pickOnto, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm } from './lib/evalExpr'
   import { DEEP_HEAVY_DIGITS, deepAbs, deepStep, deepTickText, deepWidthText, rebaseRect, savedDeep, widthParts, type DeepFrame, type DeepSaved } from './lib/deepView'
   import { evalValueOff } from './lib/valueClient'
   import { complexText, contourDrawing, partialText } from './lib/contourView'
@@ -4417,6 +4417,8 @@
     onReady: () => void = () => {},
     /** 定義の行（同じ条件を何度も計算するときは、先に作って渡す） */
     defs = item ? currentDefinitions(item) : '',
+    /** 渡せば、値に使ったパラメータの名前を足す（条件の行か主張の行かを決める。文書 23 の ST2・D20） */
+    used?: string[],
   ): boolean | null | 'error' {
     let all = true
     for (const c of conds) {
@@ -4425,6 +4427,7 @@
         const v = evalValue(part, params, onReady, defs)
         if (v === null) return null
         if (!('value' in v)) return 'error'
+        if (used) for (const n of lastUsedParams()) if (!used.includes(n)) used.push(n)
         vals.push(v.value)
       }
       if (!conditionHolds(c.rels, vals)) all = false
@@ -4437,14 +4440,17 @@
   /** 条件の値で、その値に動かしてよいか（成り立つか、準備中） */
   const conditionAllows = (v: boolean | null | 'error') => v === true || v === null
 
-  /** 条件の行か（不等式だけで、今のパラメータで値が計算できる） */
+  /** 条件の行か（不等式だけで、今のパラメータで値が計算でき、パラメータを 1 つ以上使う） */
   function isCondition(item: PlotItem): boolean {
     if (item.param || isAux(item)) return false
     const conds = parsedConditions(item.latex)
     // 計算エンジンの準備がまだなら、準備ができてから読み直す
     if (conds === null) return false
-    const v = conditionValue(conds, currentParams(), item, () => schedule(item, 0))
-    return v === true || v === false
+    const used: string[] = []
+    const v = conditionValue(conds, currentParams(), item, () => schedule(item, 0), undefined, used)
+    // パラメータを 1 つも使わない不等式（1/3 ≤ 1/2・∫₀¹ x² dx ≤ 1）は、スライダーの値の条件でなく主張の行
+    // （計算エンジンが「成り立つ（真）」「成り立たない（偽）」を出す。文書 23 の ST2・D20）
+    return (v === true || v === false) && used.length > 0
   }
 
   /** 使う条件の行（表示中のもの）と、その条件 */

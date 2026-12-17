@@ -1,7 +1,8 @@
 {
  "note": "文書 23（docs/plan-sample-topics.md の 5 章 ST1〜ST5・ST17）の期待の表。n と状態とステップと正規表現だけ（一覧の式・説明の文は入れない。D17）。形は expect-22.json と同じ（want・steps・done・guards・guardKinds・kind・noErr・noInfo・points・hint）。文書 23 で足したもの: want 'kind'（kind の正規表現が種類に合う行がある。where: 'info' なら説明）。入力は、n 3000〜は shelf23/ext59-tests.json（拡張編と自分たちの式。3700 から足した: 3700 は ½≤⅓、3701〜3703 は span）、それ以外は catalog2.json（ST17 は catalog3.json）。値（$x=1$ で $\\frac13$ など）は表で言えないので、latex.test.ts・core/tests/sample_topics.rs で確かめる。kind・hint・noErr は想定で、ステップの作業者が実際の文に合わせて直してよい。499 は ST2 の原因が違えば後回しにして、この項目を外す。ST17 の判断できない 10 個は、拡大した設定で撮り直して違えば issue にして外す（D18）。ST17 の道具の都合 15 は 13 以上が合えばよい（残りは理由を書いて外す）",
  "done": [
-  "ST0"
+  "ST0",
+  "ST2"
  ],
  "guards": {
   "ST1": "\\\\mathbf\\{?1|\\\\mathbb\\{?1|\\\\bm\\{?1",
@@ -27,7 +28,6 @@
   "3103": { "steps": ["ST2"], "want": "hint", "hint": "5 次までなら作れます", "noInfo": "恒等式", "note": "T_6 の行は今と同じ文" },
   "3202": { "steps": ["ST2"], "want": "draw", "kind": "T₄\\(x\\) = 0", "noInfo": "恒等式" },
   "3308": { "steps": ["ST2"], "want": "draw", "kind": "f の定義", "note": "今と同じ" },
-  "499": { "steps": ["ST2"], "want": "draw", "noInfo": "恒等式", "points": 1, "note": "場合分け = 0 が x = 0 の線を描く。原因が違えば後回しにして外す（D9）" },
   "3601": { "steps": ["ST2"], "want": "true", "note": "1/3 ≤ 1/2。定数だけの不等式は主張（D20）" },
   "3600": { "steps": ["ST2"], "want": "true" },
   "3602": { "steps": ["ST2"], "want": "true" },

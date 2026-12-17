@@ -2,7 +2,7 @@
 // 表示範囲・回転の中心の数値の欄（2π なども書ける）。ただの数値なら JS で読み、式なら WASM の計算エンジンを使う
 // （WASM は式が初めて出てきたときに読み込む）。
 
-import init, { converge_pick, de_ray, deep_format, deep_move, definitions, drag_handles, escape_pick, eval_range, linear_keys_now, missing_names, newton_pick, pick_onto, pick_vars, plane_of, tiling_pick } from '../wasm-core/graph_core.js'
+import init, { converge_pick, de_ray, deep_format, deep_move, definitions, drag_handles, escape_pick, eval_range, last_used_params, linear_keys_now, missing_names, newton_pick, pick_onto, pick_vars, plane_of, tiling_pick } from '../wasm-core/graph_core.js'
 import { latexToText } from './latex'
 import { missingParams } from './params'
 import type { ParamValue } from './types'
@@ -28,8 +28,17 @@ function ready(onReady: () => void): boolean {
   return false
 }
 
+/** 直前の evaluate（evalValue など）で値に使ったパラメータの名前（定義・Σ の範囲を通して使ったものも。数だけの式は空） */
+let lastUsed: string[] = []
+
+/** 直前に計算した値（evalValue など）が使ったパラメータの名前。条件の行と主張の行を分ける（文書 23 の ST2・D20） */
+export function lastUsedParams(): string[] {
+  return lastUsed
+}
+
 /** 式の値。WASM の準備がまだなら null（準備ができたら onReady を呼ぶ） */
 function evaluate(latex: string, params: Record<string, ParamValue>, onReady: () => void, defs = ''): number | null {
+  lastUsed = []
   const text = latexToText(latex).trim()
   if (text === '') throw new Error('値を入れてください')
   if (/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(text)) return Number(text)
@@ -38,7 +47,9 @@ function evaluate(latex: string, params: Record<string, ParamValue>, onReady: ()
   const values = new Float64Array(Object.values(params).flatMap((p) => [p.re, p.im]))
   if (defs !== '') definitions(defs)
   try {
-    return eval_range(text, names, values)
+    const v = eval_range(text, names, values)
+    lastUsed = last_used_params().split(',').filter((n) => n !== '')
+    return v
   } catch (e) {
     noteMissing(e instanceof Error ? e.message : String(e))
     throw e
