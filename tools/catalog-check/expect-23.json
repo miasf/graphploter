@@ -1,0 +1,83 @@
+{
+ "note": "文書 23（docs/plan-sample-topics.md の 5 章 ST1〜ST5・ST17）の期待の表。n と状態とステップと正規表現だけ（一覧の式・説明の文は入れない。D17）。形は expect-22.json と同じ（want・steps・done・guards・guardKinds・kind・noErr・noInfo・points・hint）。文書 23 で足したもの: want 'kind'（kind の正規表現が種類に合う行がある。where: 'info' なら説明）。入力は、n 3000〜は shelf23/ext59-tests.json（拡張編と自分たちの式。3700 から足した: 3700 は ½≤⅓、3701〜3703 は span）、それ以外は catalog2.json（ST17 は catalog3.json）。値（$x=1$ で $\\frac13$ など）は表で言えないので、latex.test.ts・core/tests/sample_topics.rs で確かめる。kind・hint・noErr は想定で、ステップの作業者が実際の文に合わせて直してよい。499 は ST2 の原因が違えば後回しにして、この項目を外す。ST17 の判断できない 10 個は、拡大した設定で撮り直して違えば issue にして外す（D18）。ST17 の道具の都合 15 は 13 以上が合えばよい（残りは理由を書いて外す）",
+ "done": [
+  "ST0"
+ ],
+ "guards": {
+  "ST1": "\\\\mathbf\\{?1|\\\\mathbb\\{?1|\\\\bm\\{?1",
+  "ST2": "\\\\begin\\{cases\\}",
+  "ST3": ",|\\\\begin\\{cases\\}",
+  "ST4": "\\\\operatorname\\{Im\\}|\\\\ker",
+  "ST5": "\\\\setminus|\\\\cup|\\\\lor"
+ },
+ "guardKinds": {
+  "ST3": "不等式の領域（\\d+ 本）|連立方程式"
+ },
+ "items": {
+  "3002": { "steps": ["ST1"], "want": "draw", "kind": "y = f\\(x\\)", "points": 400, "noInfo": "one_", "note": "y = 1_{[0,1)}(x)。場合分けの 3100 と同じ種類・点の数" },
+  "3102": { "steps": ["ST1"], "want": "draw", "kind": "y = f\\(x\\)", "points": 400, "noInfo": "one_", "note": "3002 の \\left\\right の書き方" },
+  "3101": { "steps": ["ST1"], "want": "draw", "kind": "y = f\\(x\\)", "points": 400, "noInfo": "one_A", "note": "集合の名前の所属。3100 と同じ種類・点の数" },
+  "3010": { "steps": ["ST1"], "want": "read", "noErr": "one_", "note": "値は latex.test.ts で（x = 1 で 1/3）" },
+  "3013": { "steps": ["ST1"], "want": "read", "noErr": "one_", "note": "L^p ノルムの値は 3107 と同じ（latex.test.ts）" },
+  "3003": { "steps": ["ST1"], "want": "read", "noErr": "one_", "note": "3 行目の値は 2（latex.test.ts）" },
+  "308": { "steps": ["ST1"], "want": "draw", "kind": "one_ab の定義", "note": "定義の左辺は今のまま名前（壊してはいけない）" },
+
+  "3309": { "steps": ["ST2"], "want": "draw", "kind": "f の定義", "noInfo": "恒等式", "note": "場合分けの条件に ≠・= がある定義の行。平面を塗らない" },
+  "3310": { "steps": ["ST2"], "want": "draw", "kind": "f の定義", "noInfo": "恒等式" },
+  "3103": { "steps": ["ST2"], "want": "hint", "hint": "5 次までなら作れます", "noInfo": "恒等式", "note": "T_6 の行は今と同じ文" },
+  "3202": { "steps": ["ST2"], "want": "draw", "kind": "T₄\\(x\\) = 0", "noInfo": "恒等式" },
+  "3308": { "steps": ["ST2"], "want": "draw", "kind": "f の定義", "note": "今と同じ" },
+  "499": { "steps": ["ST2"], "want": "draw", "noInfo": "恒等式", "points": 1, "note": "場合分け = 0 が x = 0 の線を描く。原因が違えば後回しにして外す（D9）" },
+  "3601": { "steps": ["ST2"], "want": "true", "note": "1/3 ≤ 1/2。定数だけの不等式は主張（D20）" },
+  "3600": { "steps": ["ST2"], "want": "true" },
+  "3602": { "steps": ["ST2"], "want": "true" },
+  "3109": { "steps": ["ST2"], "want": "true", "note": "両辺が等しい所（1/3）は誤差を許して真" },
+  "3700": { "steps": ["ST2"], "want": "kind", "kind": "成り立たない（偽）", "note": "1/2 ≤ 1/3" },
+
+  "174": { "steps": ["ST3"], "want": "draw", "kind": "不等式の領域", "note": "4 次元の単体。w = 0 の断面の箱が [0,1]^3（core のテストで）" },
+  "3300": { "steps": ["ST3"], "want": "draw", "kind": "不等式の領域" },
+  "3405": { "steps": ["ST3"], "want": "draw", "kind": "不等式の領域" },
+  "3406": { "steps": ["ST3"], "want": "draw", "kind": "不等式の領域", "note": "不等式 1 本。三角形の数は今と同じ" },
+
+  "3307": { "steps": ["ST4"], "want": "draw", "kind": "2 次元。平面", "note": "span{(1,0,1),(0,1,1)}。Im と同じ図・x + y − z = 0" },
+  "3701": { "steps": ["ST4"], "want": "draw", "kind": "1 次元。直線", "note": "span{(1,2)} は直線 y = 2x" },
+  "3702": { "steps": ["ST4"], "want": "draw", "kind": "2 次元。平面", "note": "span{(1,0,0),(0,1,0),(1,1,0)} は階数 2" },
+  "3703": { "steps": ["ST4"], "want": "kind", "kind": "dim.*= 1", "note": "dim span{(1,2),(2,4)} = 1" },
+
+  "876": { "steps": ["ST5"], "want": "draw", "kind": "不等式の領域", "note": "20 個の小さな立方体。3 秒以内" },
+  "877": { "steps": ["ST5"], "want": "draw", "note": "線分 4 本" },
+  "878": { "steps": ["ST5"], "want": "draw", "note": "線分 4 本（端は 0, 1/9, 2/9, 1/3, 2/3, 7/9, 8/9, 1）" },
+  "3313": { "steps": ["ST5"], "want": "draw", "kind": "不等式の領域", "note": "三角形の数は今と同じ" },
+
+  "180": { "steps": ["ST17"], "want": "draw", "note": "道具の都合: 箱 ±30" },
+  "181": { "steps": ["ST17"], "want": "draw", "note": "道具の都合: 箱 ±30" },
+  "196": { "steps": ["ST17"], "want": "draw", "note": "道具の都合: 箱 ±30" },
+  "721": { "steps": ["ST17"], "want": "draw", "note": "道具の都合: 中心" },
+  "722": { "steps": ["ST17"], "want": "draw", "note": "道具の都合: 中心" },
+  "723": { "steps": ["ST17"], "want": "draw", "note": "道具の都合: 中心" },
+  "724": { "steps": ["ST17"], "want": "draw", "note": "道具の都合: 中心" },
+  "725": { "steps": ["ST17"], "want": "draw", "note": "道具の都合: 中心" },
+  "79": { "steps": ["ST17"], "want": "draw", "note": "道具の都合: 媒介変数の範囲" },
+  "80": { "steps": ["ST17"], "want": "draw", "note": "道具の都合: 媒介変数の範囲" },
+  "15": { "steps": ["ST17"], "want": "draw", "note": "道具の都合: t の値" },
+  "45": { "steps": ["ST17"], "want": "draw", "note": "道具の都合: φ = (1+√5)/2 の行" },
+  "327": { "steps": ["ST17"], "want": "draw", "note": "道具の都合: z = の形" },
+  "132": { "steps": ["ST17"], "want": "draw", "note": "道具の都合: c = x + iy" },
+  "184": { "steps": ["ST17"], "want": "draw", "note": "道具の都合: 初期値" },
+  "89": { "steps": ["ST17"], "want": "read", "note": "一覧の書き方: \\text{@cases} をふつうの LaTeX に" },
+  "956": { "steps": ["ST17"], "want": "read", "note": "一覧の書き方: \\text{@sum} をふつうの LaTeX に" },
+  "953": { "steps": ["ST17"], "want": "read", "note": "一覧の書き方: \\{alpha\\} を \\alpha に" },
+  "109": { "steps": ["ST17"], "want": "read", "note": "一覧の書き方: 2 行に" },
+  "579": { "steps": ["ST17"], "want": "read", "note": "一覧の書き方: 3 行に" },
+  "476": { "steps": ["ST17"], "want": "draw", "note": "判断できない 10 個（D18）。拡大した設定で撮り直す" },
+  "518": { "steps": ["ST17"], "want": "draw", "note": "判断できない 10 個（D18）" },
+  "527": { "steps": ["ST17"], "want": "draw", "note": "判断できない 10 個（D18）" },
+  "529": { "steps": ["ST17"], "want": "draw", "note": "判断できない 10 個（D18）" },
+  "665": { "steps": ["ST17"], "want": "draw", "note": "判断できない 10 個（D18）" },
+  "712": { "steps": ["ST17"], "want": "draw", "note": "判断できない 10 個（D18）" },
+  "713": { "steps": ["ST17"], "want": "draw", "note": "判断できない 10 個（D18）" },
+  "731": { "steps": ["ST17"], "want": "draw", "note": "判断できない 10 個（D18）" },
+  "804": { "steps": ["ST17"], "want": "draw", "note": "判断できない 10 個（D18）" },
+  "880": { "steps": ["ST17"], "want": "draw", "note": "判断できない 10 個（D18）" }
+ }
+}

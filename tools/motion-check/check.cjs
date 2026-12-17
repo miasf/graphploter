@@ -1,7 +1,7 @@
 // 文書 5（docs/plan-performance.md）の Q10: 動いている間の質の差を測り、並べた絵を残す。あわせて O4・Q3・Q4 の発動の条件の数も同じ掃引から出す。
 //
 //   cd web && npx vite --port 5187 --strictPort     （別の端末で。5173 は使わない）
-//   node tools/motion-check/check.cjs [--url http://localhost:5187] [--only 名前の一部|名前の一部] [--shots 3] [--out 置き場] [--tag desktop] [--fast]
+//   node tools/motion-check/check.cjs [--url http://localhost:5187] [--only 名前の一部|名前の一部] [--group 欄|欄] [--shots 3] [--out 置き場] [--tag desktop] [--fast]
 //
 // --fast: 速い型（&motion=0。一区切りのデバッグの一巡で、誤り・console・落ち着くまでの時間だけを見るとき。CLAUDE.md）。
 // 視点を回す測り・Q10 の絵の比べ・カーソルの応答（Q4）を飛ばし、絵も撮らない。--tag の既定は fast、--out の既定は OS の一時置き場の
@@ -29,6 +29,8 @@ const opt = (name, def) => {
 }
 const base = opt('--url', 'http://localhost:5187')
 const only = opt('--only', null)
+// --group: 欄の名前の完全一致のサンプルだけを流す（| で複数。&group=。文書 23 の ST0）
+const group = opt('--group', null)
 const fast = args.includes('--fast')
 const shots = fast ? 0 : Number(opt('--shots', '3'))
 const outDir = path.resolve(opt('--out', fast ? path.join(os.tmpdir(), 'graphploter-motion-check') : path.join(__dirname, '../../docs/visual/motion')))
@@ -48,7 +50,7 @@ const tag = opt('--tag', fast ? 'fast' : 'desktop')
     }
     if (m.type() === 'error') errors.push(m.text().slice(0, 300))
   })
-  const url = `${base}/?bench=1&set=samples&shots=${shots}${fast ? '&motion=0' : ''}${only ? `&only=${encodeURIComponent(only)}` : ''}`
+  const url = `${base}/?bench=1&set=samples&shots=${shots}${fast ? '&motion=0' : ''}${only ? `&only=${encodeURIComponent(only)}` : ''}${group ? `&group=${encodeURIComponent(group)}` : ''}`
   console.log(`開く: ${url}`)
   const t0 = Date.now()
   await page.goto(url)
