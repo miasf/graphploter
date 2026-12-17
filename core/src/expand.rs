@@ -4366,7 +4366,7 @@ impl<'a> Expander<'a> {
             prog.used_params().iter().for_each(|p| note_param(p));
             let mut sample = |xs: &[f64]| Ok(limit::program_samples(&prog, xs));
             if sequence {
-                return limit::sequence(&mut sample, var, graph, start).map(done);
+                return limit::sequence_closed_form(&mut sample, var, graph, start).map(done);
             }
             let removable = limit::removable_quotient(&expanded, &local, point, self.params);
             let report = limit::analyze(&mut sample, var, point, side, removable, graph)?;

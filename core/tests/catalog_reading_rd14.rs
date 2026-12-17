@@ -218,8 +218,10 @@ fn uniform_convergence_and_tends() {
     // 範囲が無ければ表示範囲（説明に書く）。sup|x/n| = 10/n
     let k = is_true("@unif((((x)/(n))),(0))", "");
     assert!(k.contains("表示範囲"), "{k}");
-    // sup が n ごとに揺れる sin(nx)/n は、今の @lim の sin(n)/n と同じく確かめられない（誤り。偽の「真」は出さない）
-    assert!(error("@unif((((sin (n x))/(n))),(0))", "").contains("確認できません"));
+    // sup が n ごとに揺れる sin(nx)/n も、数列の極限が遠くの添字を見るようになって（#361）真と言える（sup ≤ 1/n）
+    is_true("@unif((((sin (n x))/(n))),(0))", "");
+    // 0 に近づかない sin(nx) は、sup が 1 の近くで揺れて確かめられない（誤り。偽の「真」は出さない）
+    assert!(error("@unif((sin (n x)),(0))", "").contains("確認できません"));
     // ⇔ で結んだ行
     is_true("@unif((x^(n)),(0),x,0,0.5) ⇔ @unif((x^(n)),(0),x,0,0.5)", "");
     is_false("@unif((x^(n)),(0),x,0,0.5) ⇔ @unif((x^(n)),(0),x,0,1)", "");

@@ -183,8 +183,8 @@ fn uniform(args: &[Expr], params: &Params) -> Result<(bool, String), String> {
             })
             .collect())
     };
-    // 格子の上の sup が n ごとに揺れる列（sin(nx)/n）は、今の `@lim` の $\sin n / n$ と同じく収束を確かめられない
-    match crate::limit::sequence(&mut sample, "n", false, 1.0).and_then(|(_, report)| report.value()) {
+    // 格子の上の sup が n ごとに揺れる列（sin(nx)/n）は、`@lim` の $\sin n / n$ と同じく遠くの添字も見て決める（#361）
+    match crate::limit::sequence_closed_form(&mut sample, "n", false, 1.0).and_then(|(_, report)| report.value()) {
         Ok(v) => Ok((v.abs() <= 1e-6, format!("sup|f_n − f| → {}{note}", value_text(v)))),
         Err(e) if no_limit(&e) => Ok((false, format!("sup|f_n − f| が 0 に近づきません（{e}）{note}"))),
         Err(e) => Err(e),
@@ -222,7 +222,7 @@ fn tends(args: &[Expr], params: &Params) -> Result<(bool, String), String> {
             fl.eval_batch(&[ns, &col], &mut out);
             Ok(out.into_iter().map(crate::limit::real_sample).collect())
         };
-        let ok = match crate::limit::sequence(&mut sample, "n", false, 1.0).and_then(|(_, report)| report.value()) {
+        let ok = match crate::limit::sequence_closed_form(&mut sample, "n", false, 1.0).and_then(|(_, report)| report.value()) {
             Ok(v) => target[0].im == 0.0 && same(v, target[0].re),
             Err(e) if no_limit(&e) => false,
             Err(e) => {

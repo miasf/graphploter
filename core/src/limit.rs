@@ -666,9 +666,30 @@ pub(crate) fn sequence(
     graph: bool,
     start: f64,
 ) -> Result<(Option<Graph>, Report), String> {
-    match sequence_through(sample, variable, graph, start, 4_096, false) {
+    sequence_with(sample, variable, graph, start, false)
+}
+
+/// [`sequence`] の、項を添字によらず同じ手間で出せる式（1 つのプログラムに組めた `@lim` の本体）用。
+/// 添字 4,096 までで決まらなければ遠くの添字も見る（[`far_value`]。#361）
+pub(crate) fn sequence_closed_form(
+    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>,
+    variable: &str,
+    graph: bool,
+    start: f64,
+) -> Result<(Option<Graph>, Report), String> {
+    sequence_with(sample, variable, graph, start, true)
+}
+
+fn sequence_with(
+    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>,
+    variable: &str,
+    graph: bool,
+    start: f64,
+    far: bool,
+) -> Result<(Option<Graph>, Report), String> {
+    match sequence_through(sample, variable, graph, start, 4_096, false, far) {
         Err(e) if e.contains("項が多すぎます") || e.contains("項の数を減らしてください") => {
-            sequence_through(sample, variable, graph, start, 512, false)
+            sequence_through(sample, variable, graph, start, 512, false, far)
         }
         result => result,
     }
@@ -682,7 +703,7 @@ pub(crate) fn partial_sums(
     graph: bool,
     start: f64,
 ) -> Result<(Option<Graph>, Report), String> {
-    sequence_through(sample, variable, graph, start, crate::convergence::MAX_TERMS as usize, true)
+    sequence_through(sample, variable, graph, start, crate::convergence::MAX_TERMS as usize, true, false)
 }
 
 /// 部分和と同じ形で近づく列（広義積分の $F(R)$ を、$R$ を添字 $n$ の関数として並べたもの。文書 2 の X3）の極限。
@@ -692,7 +713,7 @@ pub(crate) fn accumulated(
     variable: &str,
     last: usize,
 ) -> Result<(Option<Graph>, Report), String> {
-    sequence_through(sample, variable, true, 1.0, last, true)
+    sequence_through(sample, variable, true, 1.0, last, true, false)
 }
 
 /// 点ごとの数列の極限（[`crate::pointwise`]。文書 2 の X7）が、ほかの数列と同じ添字 4,096 までで有限の値が出なかったときに調べる添字の上限。
@@ -840,11 +861,11 @@ pub(crate) fn pointwise_sequence(sample: &mut impl FnMut(&[f64]) -> Result<Vec<f
 pub(crate) fn pointwise_sequence_to(
     sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>, start: f64, last: usize,
 ) -> Result<Report, String> {
-    let (_, first) = sequence_through(sample, "", false, start, POINTWISE_FIRST, false)?;
+    let (_, first) = sequence_through(sample, "", false, start, POINTWISE_FIRST, false, false)?;
     if matches!(first.outcome(), Outcome::Finite(_)) {
         return Ok(first);
     }
-    let (_, mut report) = sequence_through(sample, "", false, start, last, false)?;
+    let (_, mut report) = sequence_through(sample, "", false, start, last, false, false)?;
     if report.outcome() == Outcome::Unknown {
         let [indices, shifted, ..] = sequence_inputs(start, last);
         let mut size = |xs: &[f64]| -> Result<Vec<f64>, String> { Ok(sample(xs)?.into_iter().map(f64::abs).collect()) };
@@ -859,12 +880,35 @@ pub(crate) fn pointwise_sequence_to(
 pub(crate) fn pointwise_sequence_upto(
     sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>, start: f64, last: usize,
 ) -> Result<Report, String> {
-    Ok(sequence_through(sample, "", false, start, last, false)?.1)
+    Ok(sequence_through(sample, "", false, start, last, false, false)?.1)
+}
+
+/// 振れながらゆっくり近づく数列（$\frac{\sin n}{n}$・$\frac{\cos n}{n^2}$。#361）の極限: 添字 4,096 までの続いた項は $\pm 2 \times 10^{-4}$ ほど振れて
+/// 値が決まらない（$\frac{\sin n}{\sqrt n}$ は「振動」と読んでいた）が、連続の $x \to \infty$（[`side_inputs`]）と同じく遠くの添字（整数の $2^k$ とその $\frac{181}{128}$ 倍。$k = 13, \dots, 47$）では値がそろう。
+/// 遠くの項だけでは $(-1)^n$ を 1 と読む（$2^k$ はどれも偶数）ので、**続いた項の区間（`near`・添字 4,096 の手前）の値からの離れ方が、
+/// その 1/4 の所の区間（`earlier`）の 0.8 倍より縮んでいるときだけ**その値を採る（$(-1)^n$ は 2 のまま縮まない）。
+/// 遠くの項を計算できない式（和・漸化式の項の上限の誤り）は None（今までどおり）。
+/// 見るのは 1 つのプログラムに組めた `@lim` の数列（[`sequence_closed_form`]）だけ: 入れ子の … ・点ごとの数列は、項を 1 つ出すのに添字の回数だけ反復するので、
+/// $2^{47}$ 番目は終わらない（2026-12-17 に `ellipsis` のテストが止まった）。本体に積分などを含む標本も重いので見ない
+fn far_value(sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>, start: f64, near: &[f64], earlier: &[f64]) -> Option<f64> {
+    const FIRST: i32 = 13;
+    const LAST: i32 = 47;
+    let offset = start - 1.0;
+    let at = |scale: f64| -> Vec<f64> { (FIRST..=LAST).map(|k| offset + scale * 2.0_f64.powi(k)).collect() };
+    let a = sample(&at(1.0)).ok()?;
+    let b = sample(&at(181.0 / 128.0)).ok()?;
+    let Behavior::Value(v) = behavior_of(&a, &b) else { return None };
+    if !v.is_finite() {
+        return None;
+    }
+    let off = |ys: &[f64]| ys.iter().map(|y| if y.is_finite() { (y - v).abs() } else { f64::INFINITY }).fold(0.0, f64::max);
+    let (last, previous) = (off(near), off(earlier));
+    (last.is_finite() && previous.is_finite() && last < 0.8 * previous).then_some(v)
 }
 
 fn sequence_through(
     sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>, variable: &str, graph: bool, start: f64, last: usize,
-    series: bool,
+    series: bool, far: bool,
 ) -> Result<(Option<Graph>, Report), String> {
     let [indices, shifted, near_at, earlier_at] = sequence_inputs(start, last);
     let a = sample(&indices)?;
@@ -907,6 +951,11 @@ fn sequence_through(
     if matches!(right, Behavior::Unknown) {
         if let Some(inf) = overflowed(sample, start, (&indices, &a), &b, &near)? {
             right = Behavior::Value(inf);
+        }
+    }
+    if matches!(right, Behavior::Unknown | Behavior::Oscillates) && far {
+        if let Some(v) = far_value(sample, start, &near, &earlier) {
+            right = Behavior::Value(v);
         }
     }
     let cycle = if matches!(right, Behavior::Oscillates) { cycle(&near_at, &near, &earlier_at, &earlier) } else { Vec::new() };
