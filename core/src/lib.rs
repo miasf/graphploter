@@ -2840,6 +2840,11 @@ fn plot_body(
     if let Ok(names) = <[String; 3]>::try_from(names) {
         space.coord_names = Some(names);
     }
+    // 複素数のスライダー: 今の値の虚部が 0 でも、それを使う式は実数の式（文書 22 の D11）でない（この呼び出しの間だけ）
+    eval::set_complex_params(&space.complex_params);
+    let _complex_params = ComplexParamsReset;
+    // 複素数の色分けの行（高さ |f|・Re f・Im f・arg f）は値を複素数として見る行なので、実数の式の約束（D11）を切る
+    let _real_strict = space.complex_height.is_some().then(|| eval::real_strict_scope(false));
 
     let _defs = take_definitions(&consts);
     // 「…」の読み方の文は、この行の式を読んだ分だけ（定義の行の分は、その行を描くときに出す。文書 19 の EL1）
@@ -3585,9 +3590,17 @@ fn plot_body(
     // （画面は「値が実数になりません。⚙ の複素数の色分けで…」の代わりに出す）。描いた頂点が 1 つも無い行だけ、最初の格子（面は 9 × 9 点、
     // 曲線は 401 点）で値が有限の複素数にならない所だけか確かめる
     let undefined_note = match &plot {
-        equation::Plot::Explicit { axis, prog, rotated: false, .. }
+        equation::Plot::Explicit { axis, prog, expr, names, rotated: false }
             if !hidden_on && !riemann_drawn && inner.indices.is_empty() && !inner.positions.iter().any(|v| v.is_finite()) =>
         {
+            // 実数の式（文書 22 の D11）は値が実数でない所も NaN になる。値が複素数の行（z = √(−1 − x²)）を
+            // 「どこでも定義されない」と言わないよう、約束を切ってコンパイルし直した式で確かめる
+            let (a, b) = equation::others(*axis);
+            let loose = prog
+                .is_real_expression()
+                .then(|| eval::with_real_strict(false, || eval::Program::compile_with(expr, &[&names[a], &names[b]], &consts).ok()))
+                .flatten();
+            let prog = loose.as_ref().unwrap_or(prog);
             let (us, vs) = if built.curve {
                 let ts = mesh::explicit_curve_grid(dom, *axis);
                 let zeros = vec![0.0; ts.len()];
@@ -6207,6 +6220,14 @@ struct ValueColorReset;
 impl Drop for ValueColorReset {
     fn drop(&mut self) {
         set_image::set_value_color(false);
+    }
+}
+
+/// [`plot`] が終わったら、複素数のスライダーの名前（実数の式の約束 D11 で見る。[`eval::set_complex_params`]）を空に戻す
+struct ComplexParamsReset;
+impl Drop for ComplexParamsReset {
+    fn drop(&mut self) {
+        eval::set_complex_params(&[]);
     }
 }
 

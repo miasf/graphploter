@@ -154,8 +154,11 @@ fn complex_valued_definite_integrals() {
     for eps in [1e-2, 1e-4, 1e-6] {
         near(&format!("@int(t,-1,1)(1/(t-{}i))", num(eps)), C::new(0.0, PI - 2.0 * eps.atan()), 1e-8);
     }
-    // 区間の一部だけ複素数: ∫_{−1}^{1} √t dt = (2/3)(1 + i)
-    near("@int(t,-1,1)(sqrt(t))", C::new(2.0 / 3.0, 2.0 / 3.0), 1e-10);
+    // 区間の一部だけ複素数: ∫_{−1}^{1} √t dt = (2/3)(1 + i)（i のある式。⚙「複素数として評価」の +0i と同じ。
+    // i の無い実数の式では √t が t < 0 で値なし（文書 22 の D11）なので、積分も値なし）
+    near("@int(t,-1,1)(sqrt(t))+0i", C::new(2.0 / 3.0, 2.0 / 3.0), 1e-10);
+    near("@int(t,-1,1)(sqrt(t+0i))", C::new(2.0 / 3.0, 2.0 / 3.0), 1e-10);
+    assert!(cval("@int(t,-1,1)(sqrt(t))").map_or(true, |v| v.re.is_nan()), "実数の式の ∫√t");
     // 端で積分できる特異点: ∫_0^1 e^{it}/√t dt（実部 √(2π) C(√(2/π))、虚部 √(2π) S(√(2/π))。フレネル積分）
     let v = cval("@int(t,0,1)(e^(i*t)/sqrt(t))").unwrap();
     assert!((v - C::new(1.809_048_475_800_544, 0.620_536_603_446_762_5)).norm() < 1e-9, "{v}");

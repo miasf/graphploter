@@ -3059,7 +3059,8 @@ fn compile_clauses(clauses: Vec<Vec<crate::logic::Lit>>, params: &Params, space:
     let (regions, surfaces): (Vec<&Vec<Lit>>, Vec<&Vec<Lit>>) = expanded.iter().partition(|c| c.iter().all(|l| l.op != Op::Eq));
     let mut plots = Vec::new();
     if !regions.is_empty() {
-        let sub = |l: &Lit| Expr::Bin(BinOp::Sub, Box::new(l.l.clone()), Box::new(l.r.clone()));
+        // 値の無い所（√x の x < 0 など）は外（min・max でまとめる前に。文書 22 の D11）
+        let sub = |l: &Lit| crate::diff::nan_outside(Expr::Bin(BinOp::Sub, Box::new(l.l.clone()), Box::new(l.r.clone())), true);
         let fold = |es: Vec<Expr>, f: crate::functions::Func| es.into_iter().reduce(|a, b| Expr::Call(f, vec![a, b]));
         let parts: Vec<Expr> = regions
             .iter()
@@ -6905,8 +6906,13 @@ pub fn eval_point_with(source: &str, params: &Params) -> Result<(Vec<f64>, Vec<S
     Ok((vals, used))
 }
 
-/// 定数の式の値を、組・リストなら成分ごとに（厳密値の道の照らし合わせの相手）。数 1 つなら長さ 1
+/// 定数の式の値を、組・リストなら成分ごとに（厳密値の道の照らし合わせの相手）。数 1 つなら長さ 1。
+/// 厳密値の道は複素数で計算するので、相手も実数の式の約束（文書 22 の D11）を切って、途中の複素数を使う（[`eval_constant_complex`] も）
 pub fn eval_constant_items(source: &str, params: &Params) -> Result<Vec<C>, String> {
+    crate::eval::with_real_strict(false, || eval_constant_items_inner(source, params))
+}
+
+fn eval_constant_items_inner(source: &str, params: &Params) -> Result<Vec<C>, String> {
     let items = match parse_at(source, 0, params)? {
         Expr::Tuple(items) | Expr::List(items) | Expr::Matrix { items, .. } => items,
         e => vec![e],
@@ -6947,6 +6953,10 @@ pub fn compile_vars(source: &str, vars: &[&str], params: &Params) -> Result<Prog
 /// 定数の式の複素数の値（厳密値の道の照らし合わせの相手。計画 `docs/plan-exact-core.md` の 2.4）。
 /// [`eval_constant_with`] と同じ道で計算し、実数にしないで返す
 pub fn eval_constant_complex(source: &str, params: &Params) -> Result<C, String> {
+    crate::eval::with_real_strict(false, || eval_constant_complex_inner(source, params))
+}
+
+fn eval_constant_complex_inner(source: &str, params: &Params) -> Result<C, String> {
     let e = parse_at(source, 0, params)?;
     let prog = Program::compile_with(&e, &[], params).map_err(|_| "数値と、pi などの定数・パラメータだけで書いてください".to_string())?;
     let mut out = [C::new(0.0, 0.0)];
@@ -6956,6 +6966,31 @@ pub fn eval_constant_complex(source: &str, params: &Params) -> Result<C, String>
     } else {
         Err("値が有限ではありません".into())
     }
+}
+
+/// 実数の式（文書 22 の D11）`e`（展開した後の定数の式）の値が、約束を切って途中の複素数を使えば有限になるか
+/// （√−1 · √−1 = −1、√−4 = 2i）。値の行（`value.rs`）と厳密値の道が、「途中の値が実数でないので値なし」を、
+/// もともと定義されない式（0/0）と分けるのに使う
+pub fn not_real_by_d11(e: &Expr, params: &Params) -> bool {
+    crate::eval::with_real_strict(false, || {
+        let Ok(p) = Program::compile_with(e, &[], params) else { return false };
+        let mut out = [C::new(0.0, 0.0)];
+        p.eval_batch(&[], &mut out);
+        out[0].re.is_finite() && out[0].im.is_finite()
+    })
+}
+
+/// 定数の式 `source` が実数の式（D11）で、途中の値が実数でないので値が無いか（√−1 · √−1）。厳密値の道は、そのときは答えを出さない
+/// （値の行と同じく「実数の値になりません」。i を書いた式・⚙「複素数として評価」の +0i の式は今のまま）
+pub fn constant_not_real(source: &str, params: &Params) -> bool {
+    let Ok(e) = parse_at(source, 0, params) else { return false };
+    let Ok(p) = Program::compile_with(&e, &[], params) else { return false };
+    if !p.is_real_expression() {
+        return false;
+    }
+    let mut out = [C::new(0.0, 0.0)];
+    p.eval_batch(&[], &mut out);
+    out[0].re.is_nan() && not_real_by_d11(&e, params)
 }
 
 /// パラメータを使ってよい式の値を計算する（媒介変数の範囲 0 ≤ t ≤ b など）。

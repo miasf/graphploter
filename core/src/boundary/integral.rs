@@ -843,13 +843,9 @@ fn fill_inequality(scene: &SetScene, exprs: &[Expr], surface: &[usize]) -> Optio
             .iter()
             .filter(|l| matches!(l.rel, Rel::Lt | Rel::Le))
             .map(|l| {
-                // s g ⋚ 0 を −s g ≥ 0 に
+                // s g ⋚ 0 を −s g ≥ 0 に。値の無い所（√x の x < 0 など）は外（min・max でまとめる前に。文書 22 の D11）
                 let g = exprs[l.atom].clone();
-                if l.flip {
-                    g
-                } else {
-                    Expr::Neg(Box::new(g))
-                }
+                crate::diff::nan_outside(if l.flip { g } else { Expr::Neg(Box::new(g)) }, false)
             })
             .collect();
         alts.push(gs.into_iter().reduce(|a, b| Expr::Call(Func::Min, vec![a, b])).unwrap_or(Expr::Num(1.0)));

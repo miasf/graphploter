@@ -61,7 +61,7 @@ impl Program {
         let sites = self.branch_site_ops();
         assert_eq!(sites.len(), k.len());
         let nv = self.vars.len();
-        let mut b = Builder::default();
+        let mut b = Builder::like(&self.code);
         let mut at: Vec<usize> = Vec::with_capacity(self.code.ops.len());
         let mut div_roots: Vec<usize> = Vec::new();
         for (i, op) in self.code.ops.iter().enumerate() {
@@ -93,7 +93,7 @@ impl Program {
         vars.extend((0..div_roots.len()).map(|j| format!("\u{0}余り{j}")));
         let ops = b.ops;
         let make = |root: usize| {
-            let mut nb = Builder::default();
+            let mut nb = Builder::like(&self.code);
             let at = nb.append(&ops, &Op::Var);
             Program { code: Code::new(nb, vec![at[root]]), vars: vars.clone(), used_params: self.used_params.clone() }
         };
@@ -102,7 +102,7 @@ impl Program {
 
     /// 同じ変数で、命令 `root` を結果にした式
     fn sub_program(&self, root: usize) -> Program {
-        let mut b = Builder::default();
+        let mut b = Builder::like(&self.code);
         let at = b.append_code(&self.code, &Op::Var);
         Program { code: Code::new(b, vec![at[root]]), vars: self.vars.clone(), used_params: self.used_params.clone() }
     }
@@ -192,7 +192,7 @@ impl Program {
 
     /// 値の実部（`f` = [`Func::Re`]）か虚部（[`Func::Im`]）をとった式
     pub fn part(&self, f: Func) -> Program {
-        let mut b = Builder::default();
+        let mut b = Builder::like(&self.code);
         let at = b.append_code(&self.code, &Op::Var);
         let root = b.push(Op::Call1(f, at[self.code.outs[0]]));
         Program { code: Code::new(b, vec![root]), vars: self.vars.clone(), used_params: self.used_params.clone() }
@@ -200,7 +200,7 @@ impl Program {
 
     /// 値に関数 `f`（`Re`・`Im`・`Abs` など）を掛けて `c` を引いた式 f(F) − c（複素数の陰関数の、色分けする曲面）
     pub fn level_of(&self, f: Func, c: f64) -> Program {
-        let mut b = Builder::default();
+        let mut b = Builder::like(&self.code);
         let at = b.append_code(&self.code, &Op::Var);
         let v = b.push(Op::Call1(f, at[self.code.outs[0]]));
         let k = b.push(Op::Const(C::new(c, 0.0)));
@@ -210,7 +210,7 @@ impl Program {
 
     /// −F（領域の不等式の向きを変える）
     pub fn negated(&self) -> Program {
-        let mut b = Builder::default();
+        let mut b = Builder::like(&self.code);
         let at = b.append_code(&self.code, &Op::Var);
         let root = b.push(Op::Neg(at[self.code.outs[0]]));
         Program { code: Code::new(b, vec![root]), vars: self.vars.clone(), used_params: self.used_params.clone() }
@@ -346,7 +346,7 @@ impl Program {
             return None;
         }
         let ops = &self.code.ops;
-        let mut b = Builder::default();
+        let mut b = Builder::like(&self.code);
         let at = b.append(ops, &Op::Var);
         // 命令ごとの (分子, 分母)。分母が None なら 1
         let mut nd: Vec<(usize, Option<usize>)> = Vec::with_capacity(ops.len());
@@ -438,7 +438,7 @@ impl Program {
         let d = d?;
         let ops = b.ops;
         let make = |root: usize| {
-            let mut nb = Builder::default();
+            let mut nb = Builder::like(&self.code);
             let at = nb.append(&ops, &Op::Var);
             Program { code: Code::new(nb, vec![at[root]]), vars: self.vars.clone(), used_params: self.used_params.clone() }
         };
@@ -457,7 +457,7 @@ impl Program {
             Aff(usize, usize),
         }
         let remap = |k: usize| if k < v { k } else { k - 1 };
-        let mut b = Builder::default();
+        let mut b = Builder::like(&self.code);
         let zero = b.push(Op::Const(C::new(0.0, 0.0)));
         let one = b.push(Op::Const(C::new(1.0, 0.0)));
         let mut rep: Vec<R> = Vec::with_capacity(self.code.ops.len());
@@ -528,7 +528,7 @@ impl Program {
         let mut vars = self.vars.clone();
         vars.remove(v);
         let make = |root: usize| {
-            let mut nb = Builder::default();
+            let mut nb = Builder::like(&self.code);
             let at = nb.append(&ops, &Op::Var);
             Program { code: Code::new(nb, vec![at[root]]), vars: vars.clone(), used_params: self.used_params.clone() }
         };
@@ -546,7 +546,7 @@ impl Program {
     pub fn branch_conds(&self, k: &[f64]) -> Vec<Cond> {
         let sites = self.branch_site_ops();
         assert_eq!(sites.len(), k.len());
-        let mut b = Builder::default();
+        let mut b = Builder::like(&self.code);
         let at = b.append(&self.code.ops, &Op::Var);
         let mut roots = Vec::with_capacity(sites.len());
         let mut bounds = Vec::with_capacity(sites.len());
@@ -576,7 +576,7 @@ impl Program {
             .into_iter()
             .zip(bounds)
             .map(|(root, (lo, hi, lo_closed, hi_closed))| {
-                let mut nb = Builder::default();
+                let mut nb = Builder::like(&self.code);
                 let at = nb.append(&ops, &Op::Var);
                 let prog =
                     Program { code: Code::new(nb, vec![at[root]]), vars: self.vars.clone(), used_params: self.used_params.clone() };

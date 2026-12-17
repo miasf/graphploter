@@ -35,8 +35,13 @@ function topLevelComma(t: string): boolean {
   return false
 }
 
-/** 定数の式の値に、実数でないもの（虚部が実部に比べて誤差でない）があるか */
+/**
+ * 定数の式の値に、実数でないもの（虚部が実部に比べて誤差でない）があるか。実数の式で途中の値が実数でないので値が無いもの
+ * （√−1 · √−1。エンジンの (NaN, NaN)。文書 22 の D11）も含める（⚙ で複素数として評価すれば値が出る）
+ */
 export function hasNonReal(v: ShownValue | undefined): boolean {
   if (!v) return false
-  return v.items.some((row) => row.some(({ re, im }) => Number.isFinite(im) && Math.abs(im) > 1e-9 * Math.max(1, Math.abs(re))))
+  return v.items.some((row) =>
+    row.some(({ re, im }) => (Number.isNaN(re) && Number.isNaN(im)) || (Number.isFinite(im) && Math.abs(im) > 1e-9 * Math.max(1, Math.abs(re)))),
+  )
 }

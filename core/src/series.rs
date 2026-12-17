@@ -260,6 +260,10 @@ pub fn near(prog: &crate::eval::Program, a: &[f64]) -> Near {
     // 片側ごとの (極限, 誤差)
     let mut sides: Vec<(C, f64)> = Vec::new();
     for side in out.chunks(STEPS) {
+        // どこにも値の無い側（実数の式の定義域の外。√x の x < 0 は文書 22 の D11 で値なし）は数えない: 極限は定義域の中から近づく
+        if side.iter().all(|v| v.re.is_nan()) {
+            continue;
+        }
         // 値のある所（∞・未定義でない所）がいちばん長く続く区間（同じ長さなら、展開点に近いほう）
         let (mut best, mut start) = ((0, 0), None);
         for i in 0..=STEPS {
@@ -291,8 +295,8 @@ pub fn near(prog: &crate::eval::Program, a: &[f64]) -> Near {
         let noise = 1e-12 * v[i + 1].norm();
         sides.push((v[i + 1], d[i] + noise));
     }
-    // sides は 向き 0 の正の側, 負の側, 向き 1 の正の側, …
-    let (l0, e0) = sides[0];
+    // sides は 向き 0 の正の側, 負の側, 向き 1 の正の側, …（値の無い側を除く）
+    let Some(&(l0, e0)) = sides.first() else { return Near::Unknown };
     for &(l, e) in &sides[1..] {
         if (l - l0).norm() > 10.0 * (e + e0) {
             return Near::Jump(l, l0);

@@ -178,9 +178,10 @@ fn subst(src: &str) -> String {
     s
 }
 
+/// 複素数の色分けの式なので、実数の式の約束（文書 22 の D11）を切ってコンパイルする（`plot` も色分けの行では切る）
 fn prog(src: &str, vars: &[&str]) -> Program {
     let s = subst(src);
-    Program::compile(&field(&s), vars).unwrap_or_else(|e| panic!("{s}: {e}"))
+    graph_core::eval::with_real_strict(false, || Program::compile(&field(&s), vars)).unwrap_or_else(|e| panic!("{s}: {e}"))
 }
 
 /// 1 点での Rust の値（入力は変数の順）

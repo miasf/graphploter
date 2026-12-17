@@ -2015,6 +2015,15 @@ struct PieceInfo {
 
 /// 式を展開して、今までの節だけの式にする。新しい節を使っていない式は、そのまま返す
 pub fn expand(e: &Expr, params: &Params) -> Result<Expr, String> {
+    // i を書いた式（⚙「複素数として評価」の +0i を含む）は、展開の中で数にする積分などの中身も複素数の式として計算する
+    // （中身の √t だけをコンパイルすると i が無く、実数の式の約束で t < 0 が値なしになる。文書 22 の D11）
+    if crate::parser::uses_i(e) {
+        return crate::eval::with_real_strict(false, || expand_any(e, params));
+    }
+    expand_any(e, params)
+}
+
+fn expand_any(e: &Expr, params: &Params) -> Result<Expr, String> {
     let folded = fold_gamma_ratios(e, params);
     let e = &folded;
     if !e.has_notation() && !mentions_defs(e) && !nested_tuple(e, true) && !e.uses_var("∗") {
@@ -7296,7 +7305,8 @@ impl<'a> Expander<'a> {
                     let mut gs = Vec::new();
                     for lit in clause {
                         match lit.op {
-                            L::Lt | L::Le => gs.push(crate::diff::sub(self.scalar(&lit.r)?, self.scalar(&lit.l)?)),
+                            // 値の無い所（√x の x < 0 など）は外（min・max でまとめる前に。文書 22 の D11）
+                            L::Lt | L::Le => gs.push(crate::diff::nan_outside(crate::diff::sub(self.scalar(&lit.r)?, self.scalar(&lit.l)?), false)),
                             L::Ne => {}
                             L::Eq => {} // 面積・体積 0 の部分（そのかたまりは落とす）
                         }
@@ -7435,6 +7445,11 @@ impl<'a> Expander<'a> {
     /// 複素積分 $\sum_k \int_{a_k}^{b_k} f(\gamma_k(t))\,\gamma_k'(t)\,dt$（文書 6 の Z1）。`zvar` は被積分関数の中の積分の変数
     /// （`dz` の z。束縛変数なので、3 次元の座標の z ではない）。`arc` なら弧長 |dz| = |γ′(t)| dt
     fn contour_integral(&mut self, c: &crate::contour::Contour, body: &Expr, zvar: &str, arc: bool) -> Result<Expr, String> {
+        // 複素積分は複素数の計算（文書 22 の D11 の外）: 実軸の上の経路（γ(t) = t）でも、中身の √z などを複素数の値で計算する
+        crate::eval::with_real_strict(false, || self.contour_integral_inner(c, body, zvar, arc))
+    }
+
+    fn contour_integral_inner(&mut self, c: &crate::contour::Contour, body: &Expr, zvar: &str, arc: bool) -> Result<Expr, String> {
         let z = Expr::Var(zvar.into());
         let g = match self.val(body)? {
             Val::S(s) => s,
