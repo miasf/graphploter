@@ -3,7 +3,8 @@
  "done": [
   "ST0",
   "ST1",
-  "ST2"
+  "ST2",
+  "ST3"
  ],
  "guards": {
   "ST1": "\\\\mathbf\\{?1|\\\\mathbb\\{?1|\\\\bm\\{?1",
