@@ -6,6 +6,9 @@ import { GROUP as CURVE_IMPLICIT } from './samples/curveImplicit.ts'
 import { GROUP as CURVE_PARAMETRIC } from './samples/curveParametric.ts'
 import { GROUP as GROUP_SURFACES } from './samples/surfaces.ts'
 import { GROUP as GROUP_EXPLICIT } from './samples/explicit.ts'
+// 文書 23 の ST11（欄「確率・統計・情報」「数値計算と信号」）
+import { GROUP as GROUP_PROBABILITY } from './samples/probability.ts'
+import { GROUP as GROUP_NUMERICS } from './samples/numerics.ts'
 
 export interface SampleItem {
   /** 数式欄の LaTeX */
@@ -2001,8 +2004,82 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
       { label: 'ずらした導関数の極限', flat: true, items: [
         { latex: 'a=2', param: 'a' }, { latex: 'f(x)=x^3' }, { latex: '\\lim_{x\\to0}f\\prime(x+a)' },
       ] },
+      // ---- 文書 23 の ST11: 一様でない収束・テイラー展開の限界・多変数の極限・半分の合成 ----
+      {
+        label: 'xⁿ の各点収束 — n を上げると [0, 1) では 0 へ、x = 1 では 1 のまま（極限は段になり、収束は一様でない）',
+        flat: true,
+        openFolder: true,
+        play: 'n',
+        view: { dims: 3, half: 1.5, xy: [-0.25, 1.4, -0.25, 1.25] },
+        items: [
+          { latex: String.raw`n=1`, param: 'n', options: { slider: { min: 1, max: 40, step: 1, complex: false, stack: false } } },
+          { latex: String.raw`y=x^n`, options: { color: '#2d70b3' } },
+          { latex: String.raw`y=0`, options: { color: '#888888' } },
+          { latex: String.raw`(1,1)`, options: { color: '#c74440' } },
+        ],
+      },
+      {
+        label: 'テイラー展開が元に戻らない関数 e^{−1/x²} — 原点ではどの階の導関数も 0 なので、展開は 0 のまま（eˣ と 3 次の展開は近くで合う）',
+        flat: true,
+        view: { dims: 3, half: 2, xy: [-3, 3, -0.5, 3] },
+        items: [
+          { latex: String.raw`y=e^x`, options: { color: '#888888' } },
+          { latex: String.raw`y=1+x+\frac{x^2}{2}+\frac{x^3}{6}`, options: { color: '#388c46' } },
+          { latex: String.raw`y=e^{-1/x^2}`, options: { color: '#c74440' } },
+          { latex: String.raw`(0,0)`, options: { color: '#c74440' } },
+        ],
+      },
+      {
+        label: '場合分けで定義した e^{−1/x²}（0 では 0）と、原点での 4 次のテイラー多項式 T₄(x) = 0',
+        flat: true,
+        view: { dims: 3, half: 1.5 },
+        items: [
+          { latex: String.raw`f\left(x\right)=\begin{cases}e^{-\frac{1}{x^2}}&x\ne0\\0&x=0\end{cases}`, options: { color: '#888888', visible: false } },
+          { latex: String.raw`y=f\left(x\right)`, options: { color: '#c74440' } },
+          { latex: String.raw`y=\operatorname{Taylor}\left(f,x,0,4\right)`, options: { color: '#2d70b3' } },
+        ],
+      },
+      {
+        label: '2 変数の極限 xy²/(x² + y⁴)（(0, 0) へ直線で近づけば 0、放物線 x = y² に沿えば 1/2。極限は無い）',
+        flat: true,
+        view: { dims: 3, half: 1 },
+        items: [{ latex: String.raw`\lim_{(x, y) \to (0, 0)} \frac{x y^2}{x^2 + y^4}`, options: { color: '#c74440' } }],
+      },
+      {
+        label: '面 x²y/(x⁴ + y²) と原点での極限 — 直線で近づけば 0、放物線 y = x² の上では 1/2 の尾根（極限は無い）',
+        view: { dims: 3, half: 1 },
+        items: [
+          { latex: String.raw`z=\frac{x^2y}{x^4+y^2}`, options: { color: '#2d70b3', heightColor: 'viridis' } },
+          { latex: String.raw`\lim_{\left(x,y\right)\to\left(0,0\right)}\frac{x^2y}{x^4+y^2}`, options: { color: '#c74440' } },
+        ],
+      },
+      {
+        label: '2 次の判定が効かない停留点 — x⁴ + y⁴（極小）・x⁴ − y⁴（鞍点）・−(x⁴ + y⁴)（極大）は原点のヘッセ行列がどれも 0',
+        view: { dims: 3, half: 1.5 },
+        items: [
+          { latex: String.raw`z=x^4+y^4`, options: { color: '#2d70b3', opacity: 0.7 } },
+          { latex: String.raw`z=x^4-y^4`, options: { color: '#388c46', opacity: 0.7 } },
+          { latex: String.raw`z=-\left(x^4+y^4\right)`, options: { color: '#c74440', opacity: 0.7 } },
+          { latex: String.raw`\operatorname{crit}\left(x^4-y^4\right)` },
+        ],
+      },
+      {
+        label: '「半分だけ合成」— f(x) = 2x + 1 の t 回の合成 2ᵗ(x + 1) − 1（t = 1 で f、t = 2 で f∘f に重なる。間の t もつなぐ）',
+        flat: true,
+        openFolder: true,
+        play: 't',
+        view: { dims: 3, half: 4 },
+        items: [
+          { latex: String.raw`t=0.5`, param: 't', options: { slider: { min: 0, max: 2, step: 0.05, complex: false, stack: false } } },
+          { latex: String.raw`f\left(x\right)=2x+1`, options: { color: '#388c46' } },
+          { latex: String.raw`y=2^t\left(x+1\right)-1`, options: { color: '#c74440' } },
+          { latex: String.raw`y=f\left(f\left(x\right)\right)`, options: { color: '#888888' } },
+        ],
+      },
     ],
   },
+  GROUP_PROBABILITY,
+  GROUP_NUMERICS,
   {
     field: '解析',
     title: '数列',
