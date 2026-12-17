@@ -387,6 +387,8 @@ pub enum Plot {
         prog: Program, from: Option<String>, local: Option<Program>, gpu: Option<Box<GpuImplicit>>,
         /// 回転した 2D 断面の白丸を、断面に切る前の陽関数から求める。
         slice_source: Option<Box<Plot>>,
+        /// F = 左辺 − 右辺 の両辺（回転は代入済み。変数は表示中の座標）。f64 で恒等式に見えた式を高い精度で確かめ直すのに使う（文書 21 の RD9）
+        sides: Option<Box<[Expr; 2]>>,
     },
     /// 表示していない座標が絡む回転をした陽関数を、傾いた直交座標系 (u, v, t) の陽関数 t = g(u, v) として描くもの（[`tilted`]）。
     /// 表示中の点は q = u e₁ + v e₂ + t e₃（`frame` = [e₁, e₂, e₃]。正規直交・右手系）。
@@ -5700,7 +5702,7 @@ fn system_of(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &Space) -> Re
     let base = match eq_rows.as_slice() {
         // 回す前の形（Plot::Implicit の local）は使わない（切り取った面は、回転が変わるたびに作り直す）
         [(l, r)] => Some(Box::new(match compile_pair(l.clone(), r.clone(), params, space)? {
-            Plot::Implicit { prog, from, .. } => Plot::Implicit { prog, from, local: None, gpu: None, slice_source: None },
+            Plot::Implicit { prog, from, sides, .. } => Plot::Implicit { prog, from, local: None, gpu: None, slice_source: None, sides },
             p => p,
         })),
         _ => None,
@@ -5919,6 +5921,7 @@ fn compile_pair(l: Expr, r: Expr, params: &Params, space: &Space) -> Result<Plot
     if !shown.iter().any(|v| l.uses_var(v) || r.uses_var(v)) {
         return Err(format!("表示中の座標（{}）のどれかを使った式にしてください", shown.join(", ")));
     }
+    let sides = Some(Box::new([l.clone(), r.clone()]));
     let f = Expr::Bin(BinOp::Sub, Box::new(l), Box::new(r));
     let prog = Program::compile_with(&f, &shown_refs, &consts)?;
     LAST_SHAPE.with(|s| *s.borrow_mut() = Some(ShapeExpr::Implicit(f.clone(), shown.clone())));
@@ -5938,7 +5941,7 @@ fn compile_pair(l: Expr, r: Expr, params: &Params, space: &Space) -> Result<Plot
         vars.extend(names.iter().map(String::as_str));
         Program::compile_with(&unrotated, &vars, &cs).ok().map(|p| Box::new(GpuImplicit { prog: p, params: names, dims: space.dims }))
     };
-    Ok(Plot::Implicit { prog, from, local, gpu, slice_source })
+    Ok(Plot::Implicit { prog, from, local, gpu, slice_source, sides })
 }
 
 /// 式が表示中の 3 つの座標を全部使うか（= の無い式なら 3 変数の関数。[`scalar`]）

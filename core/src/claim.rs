@@ -513,17 +513,74 @@ fn identity(l: &Expr, r: &Expr, params: &Params, space: &Space) -> Option<bool> 
     pl.eval_batch(&inputs, &mut a);
     pr.eval_batch(&inputs, &mut b);
     let finite = |z: &C| z.re.is_finite() && z.im.is_finite();
-    let mut compared = 0;
-    for (x, y) in a.iter().zip(&b) {
+    let mut compared = Vec::new();
+    for (k, (x, y)) in a.iter().zip(&b).enumerate() {
         if !finite(x) || !finite(y) || crate::eval::as_real(*x).is_finite() != crate::eval::as_real(*y).is_finite() {
             continue;
         }
         if (x - y).norm() > 1e-9 * (1.0 + x.norm().max(y.norm())) {
             return Some(false);
         }
-        compared += 1;
+        compared.push(k);
     }
-    Some(compared >= 5)
+    if compared.len() < 5 {
+        return Some(false);
+    }
+    // 桁落ち（10²⁰ + y = 10²⁰ + x²。文書 21 の RD9）: 比べた点のうち 5 点で、高い精度で確かめ直す
+    let points: Vec<Vec<f64>> = (0..5).map(|i| compared[i * compared.len() / 5]).map(|k| cols.iter().map(|c| c[k]).collect()).collect();
+    Some(cancelled_in_f64(l, r, &refs, &points, &consts) != Some(true))
+}
+
+/// 高い精度の確かめ直しの仕事の量の上限（[`crate::exact::with_work_limit`]。ネイティブで 5 ms ほど）
+const RECHECK_WORK: u64 = 20_000;
+
+/// 高い精度の確かめ直しの精度（ビット。約 60 桁）
+const RECHECK_BITS: usize = 200;
+
+/// f64 で恒等式に見えた l = r（文書 21 の RD9）を、点 `points`（変数 `vars` の値。f64 で両辺が数になった所から選ぶ）で、
+/// 高い精度（[`crate::exact::ball`]。約 60 桁）で確かめ直す。
+/// 10²⁰ + y = 10²⁰ + x² は、f64 では 10²⁰ に y・x² が埋もれて両辺がちょうど同じになり、恒等式に見える。
+///
+/// - どこかの点で $\lvert l - r\rvert > 10^{-35}(1 + \max(\lvert l\rvert, \lvert r\rvert))$ なら Some(true)（f64 の桁落ちで 0 に見えただけで、恒等式でない）
+/// - 両辺の差が構造で 0、または計算できた点の全部で差が小さければ Some(false)
+/// - 高い精度で計算できない（関数が無い・定義の外・仕事が多すぎる）なら None（今の判定のまま）
+pub(crate) fn cancelled_in_f64(l: &Expr, r: &Expr, vars: &[&str], points: &[Vec<f64>], params: &Params) -> Option<bool> {
+    use crate::exact::ball::{self, Ball};
+    use crate::exact::term::Term;
+    let defs = crate::expand::current_defs();
+    let (terms, _) = crate::exact::with_work_limit(RECHECK_WORK, || {
+        let mut c = crate::exact::convert::Converter::new(&defs, params);
+        let bound = || vars.iter().map(|v| (v.to_string(), Term::Sym(v.to_string()))).collect::<Vec<_>>();
+        let tl = c.term_with(bound(), l).ok()?;
+        let tr = c.term_with(bound(), r).ok()?;
+        Some((tl.clone(), tr.clone(), crate::exact::term::sub(tl, tr)))
+    });
+    let (tl, tr, diff) = terms?;
+    if diff.is_zero() {
+        return Some(false);
+    }
+    let mut checked = false;
+    for p in points {
+        let values: Option<Vec<(String, Ball)>> = vars.iter().zip(p).map(|(v, &x)| Some((v.to_string(), Ball::rat(&crate::exact::num::rat_of_literal(x)?, RECHECK_BITS + 32)))).collect();
+        let Some(values) = values else { continue };
+        let at = ball::with_values(values, || Some((ball::value(&tl, RECHECK_BITS).ok()?, ball::value(&tr, RECHECK_BITS).ok()?)));
+        let Some((a, b)) = at else { continue };
+        let d = ball::add(&a, &ball::neg(&b));
+        let size = |z: &Ball| {
+            let (re, im) = z.to_f64();
+            re.hypot(im)
+        };
+        let tol = 1e-35 * (1.0 + size(&a).max(size(&b)));
+        let rad = d.rad.to_f64();
+        if !(rad.is_finite() && size(&a).is_finite() && size(&b).is_finite()) {
+            continue;
+        }
+        if size(&d) - rad > tol {
+            return Some(true);
+        }
+        checked |= rad <= tol;
+    }
+    checked.then_some(false)
 }
 
 /// 恒等式 l = r の、両辺が実数で定義される所で 0、ほかで NaN になる式（D8 の塗り）:

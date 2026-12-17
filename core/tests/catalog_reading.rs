@@ -516,3 +516,77 @@ fn closed_ball_of_bold_coordinates() {
     let e = error_of("B_1=⦃(x,y,z)∣x<1⦄,{bar_B_infty}((0,0,0),1)", "");
     assert!(e.contains("集合の定義は、1 行に 1 つだけ"), "{e}");
 }
+
+// ---- RD9: 種類の判定の誤り（桁落ちで f64 の値が 0 になる式を恒等式と誤る・なぞった線の頂点の近くの孤立した点）----
+
+/// 2D 表示で描いた行の種類と、孤立した点（長さの無い部分）の数（表示範囲 [−d, d]、陰関数の格子 `ires`）
+fn rd9_draw(src: &str, d: f64, ires: u32) -> (String, usize) {
+    graph_core::mesh::set_fixed_timing(true);
+    definitions("");
+    let mut m = plot(src, &[-d, d, -d, d, -d, d], 64, ires, "", &[], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0)
+        .unwrap_or_else(|_| panic!("{src} が描けない"));
+    let mut pos = m.positions();
+    pos.extend_from_slice(&[f32::NAN; 3]);
+    pos.extend(m.take_extra());
+    let v: Vec<&[f32]> = pos.chunks_exact(3).collect();
+    let dots = (0..v.len().saturating_sub(1))
+        .filter(|&k| v[k][0].is_finite() && v[k] == v[k + 1] && (k == 0 || v[k - 1][0].is_nan()) && v.get(k + 2).is_none_or(|n| n[0].is_nan()))
+        .count();
+    (m.kind(), dots)
+}
+
+/// 10²⁰ + y = 10²⁰ + x² は f64 で両辺がちょうど同じになるが、恒等式ではない（#486・#656・#658）。高い精度で確かめ直して、
+/// 種類は陰関数のまま「桁落ちで 0 になり、形を描けません」（描くのは文書 22）。本当の恒等式は今どおり（#925）
+#[test]
+fn rd9_cancellation_is_not_an_identity() {
+    for src in ["10^(20)+(x^(2)+y^(2)-1)=10^(20)", "10^(20)+y=10^(20)+x^(2)", "10^(30)+y=10^(30)+x^(2)"] {
+        let (kind, _) = rd9_draw(src, 2.0, 24);
+        assert!(!kind.contains("恒等式") && kind.contains("桁落ち"), "{src}: {kind}");
+    }
+    for src in ["x^2+y^2=x^2+y^2", "sin(x)^2+cos(x)^2=1", "e^x=exp(x)", "(2[x+(y-1)^(2)])=(2(x+(y-1)^(2)))", "sqrt(x)=sqrt(x)", "10^(20)+x=x+10^(20)"] {
+        let (kind, _) = rd9_draw(src, 3.0, 24);
+        assert!(kind.starts_with("陰関数（恒等式"), "{src}: {kind}");
+    }
+}
+
+/// 主張の行（RD8）の恒等式の確かめにも同じ確かめ直しが効く: 桁落ちの関係は恒等式から外れ、今の道（陰関数）で描く
+#[test]
+fn rd9_cancellation_in_claim_rows() {
+    // 前は両方を恒等式として塗った
+    let (kind, _) = rd9_draw("e^x=exp(x), 10^(20)+y=10^(20)+x^(2)", 3.0, 24);
+    assert!(kind.contains("桁落ち") && !kind.starts_with("陰関数（恒等式"), "{kind}");
+    // 本当の恒等式の並びは今どおり塗る
+    let (kind, _) = rd9_draw("e^x=exp(x), 10^(20)+y=y+10^(20)", 3.0, 24);
+    assert!(kind.starts_with("陰関数（恒等式"), "{kind}");
+}
+
+/// 2 つの葉が出会う原点（(x² + y²)² = 4xy²。#885）は、なぞった線が通るので孤立した点と数えない。
+/// 本当に孤立した点（y² = x²(x − 1) と x² + y² = 0 の原点・(x² + y²)(y − 1) = 0 の原点）は今どおり 1 個
+#[test]
+fn rd9_dots_on_the_traced_curve() {
+    for ires in [24, 40, 64, 128] {
+        assert_eq!(rd9_draw("(x^(2)+y^(2))^(2)=4xy^(2)", 3.0, ires).1, 0, "格子 {ires}");
+        for src in ["y^2=x^2(x-1)", "x^2+y^2=0", "(x^2+y^2)(y-1)=0"] {
+            assert_eq!(rd9_draw(src, 3.0, ires).1, 1, "{src} 格子 {ires}");
+        }
+    }
+}
+
+/// 確かめ直しの時間（1 行 5 ms 以下。release の測り。桁落ちの行は格子の判定と確かめ直しだけで、形を作らない）
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間だけを測るテスト（node scripts/timing.mjs で流す）")]
+fn rd9_recheck_is_fast() {
+    for src in ["10^(20)+y=10^(20)+x^(2)", "10^(30)+y=10^(30)+x^(2)", "10^(20)+(x^(2)+y^(2)-1)=10^(20)"] {
+        rd9_draw(src, 2.0, 24);
+        let mut ms: Vec<f64> = (0..7)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                rd9_draw(src, 2.0, 24);
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .collect();
+        ms.sort_by(f64::total_cmp);
+        println!("{src}: 中央値 {:.2} ms", ms[3]);
+        assert!(ms[3] <= 5.0, "{src}: {:.2} ms", ms[3]);
+    }
+}
