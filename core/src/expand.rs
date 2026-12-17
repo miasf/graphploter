@@ -1547,6 +1547,12 @@ pub fn set_def(name: &str) -> Option<crate::parser::SetE> {
     }
 }
 
+/// 集合として定義した名前（`S = ⦃1, 2⦄`・`A = {(x, y) ∣ …}`）か。使った定義には数えない（`@lb(S)` の読み分け。文書 21 の D5）
+pub fn is_set_name(name: &str) -> bool {
+    let defs = current();
+    matches!(defs.get(name), Some(Def::Set(_))) || defs.lists.contains_key(name)
+}
+
 /// 波括弧の並びで定義した名前（`A = ⦃1, 2, 3⦄`）か（文書 13 の FN0）。名前だけの行は、今までどおりベクトル・点の行にする
 pub fn brace_list(name: &str) -> bool {
     current().lists.contains_key(name)

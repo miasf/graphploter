@@ -166,13 +166,15 @@ pub fn piece_index(n: usize, get: impl Fn(usize) -> f64) -> Option<usize> {
     None
 }
 
-/// 関数・入力で使える名前（最初のものが代表名）・使える引数の個数
+/// 関数・入力で使える名前（最初のものが代表名）・使える引数の個数。
+/// ISO・仏・露の長い別名（cosec・arsinh・argsh など）は、文字で打った式でも読む（文書 21 の RD1・D4）。
+/// sech・csch・coth とその逆関数は表に無く、読むときに 1/cosh(x)・arcosh(1/x) などに書き換える（`parser.rs` の `RECIPROCAL_NAMES`）
 const TABLE: &[(Func, &[&str], &[usize])] = &[
     (Func::Sin, &["sin"], &[1]),
     (Func::Cos, &["cos"], &[1]),
     (Func::Tan, &["tan"], &[1]),
     (Func::Sec, &["sec"], &[1]),
-    (Func::Csc, &["csc"], &[1]),
+    (Func::Csc, &["csc", "cosec"], &[1]),
     (Func::Cot, &["cot"], &[1]),
     (Func::Asin, &["arcsin", "asin"], &[1]),
     (Func::Acos, &["arccos", "acos"], &[1]),
@@ -180,9 +182,9 @@ const TABLE: &[(Func, &[&str], &[usize])] = &[
     (Func::Sinh, &["sinh"], &[1]),
     (Func::Cosh, &["cosh"], &[1]),
     (Func::Tanh, &["tanh"], &[1]),
-    (Func::Asinh, &["arcsinh", "asinh"], &[1]),
-    (Func::Acosh, &["arccosh", "acosh"], &[1]),
-    (Func::Atanh, &["arctanh", "atanh"], &[1]),
+    (Func::Asinh, &["arcsinh", "asinh", "arsinh", "argsh"], &[1]),
+    (Func::Acosh, &["arccosh", "acosh", "arcosh", "argch"], &[1]),
+    (Func::Atanh, &["arctanh", "atanh", "artanh", "argth"], &[1]),
     (Func::Exp, &["exp"], &[1]),
     (Func::Ln, &["ln"], &[1]),
     (Func::Log10, &["log"], &[1]),

@@ -2,6 +2,7 @@
 
 import type { Space } from './types'
 import { nameLatex, nameText } from './names.ts'
+import { ENGINE_NAMES } from './autoNames.ts'
 
 /** 座標（x, y, z, w, w2, w3, …）と定数（e, i）の名前か。これらはパラメータにできない。
  *  t, u, v は組 (…, …) の外ではパラメータにできる */
@@ -79,11 +80,44 @@ export function prettyName(name: string): string {
   return name.replace(/\d/g, (d) => '₀₁₂₃₄₅₆₇₈₉'[Number(d)])
 }
 
-/** 数式入力欄（LaTeX）での名前（t1 → t_{1}） */
+/** 数式入力欄（LaTeX）での名前（t1 → t_{1}、知らない 2 文字以上の名前 area → \operatorname{area}。文書 21 の D3） */
 export function latexName(name: string): string {
   const l = nameLatex(name)
   if (l) return l
+  if (operatorName(name)) return `\\operatorname{${name}}`
   return name.replace(/^([a-zA-Z])(\d+)$/, '$1_{$2}')
+}
+
+/** `\operatorname{名前}` で書いた、計算エンジンの表に無い 2 文字以上の名前（latex.ts が {名前} にする。文書 21 の D3）か */
+function operatorName(name: string): boolean {
+  return /^[A-Za-z][A-Za-z0-9]+$/.test(name) && !/^[a-zA-Z]\d+$/.test(name) && nameLatex(name) === null && !ENGINE_NAMES.includes(name)
+}
+
+/** 近い名前を探す組み込みの関数の名前（定数・座標の名前は除く） */
+const NEAR_CANDIDATES = ENGINE_NAMES.filter((n) => !['pi', 'eulergamma', 'catalan', 'theta', 'phi', 'rho', 'sigma', 'tau', 'mu', 'nu'].includes(n))
+
+/**
+ * 誤り「変数 'Sin' はここでは使えません」の名前（2 文字以上）に近い組み込みの関数の名前（文書 21 の RD1・D3）。
+ * 大文字小文字だけ違う名前を先に、3 文字以上なら 1 文字違い（足す・消す・変える）の名前。無ければ null
+ */
+export function nearName(error: string | undefined): string | null {
+  const m = error?.match(/変数 '([A-Za-z][A-Za-z0-9]+)' はここでは使えません/)
+  if (!m) return null
+  const name = m[1]
+  const low = name.toLowerCase()
+  const same = NEAR_CANDIDATES.find((n) => n.toLowerCase() === low)
+  if (same) return same
+  if (name.length < 3) return null
+  return NEAR_CANDIDATES.find((n) => oneEditApart(n.toLowerCase(), low)) ?? null
+}
+
+/** 2 つの文字列が 1 文字の足し・消し・変えで同じになるか */
+function oneEditApart(a: string, b: string): boolean {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false
+  if (a.length > b.length) [a, b] = [b, a]
+  let i = 0
+  while (i < a.length && a[i] === b[i]) i++
+  return a.length === b.length ? a.slice(i + 1) === b.slice(i + 1) : a.slice(i) === b.slice(i + 1)
 }
 
 /** 計算エンジン用の式から、数列の定義の名前を取り出す。左辺の項にはべきが付くこともある。 */
@@ -253,8 +287,8 @@ export function missingParams(error: string | undefined, lookup?: (first: string
 /** 決めていない名前が、スライダーにできる名前か。座標（x など）・定数（e, i）・内部の名前は除く */
 function paramNameOk(name: string): boolean {
   if (!/^([a-zA-Z]\d*|[A-Za-z]+(?:_[A-Za-z]+)?)$/.test(name)) return false
-  // 2 文字以上の名前は、名前に使える文字（\alpha・\hat{x} など。計画 M13）だけ
-  if (name.length > 1 && !/^[a-zA-Z]\d+$/.test(name) && nameLatex(name) === null) return false
+  // 2 文字以上の名前は、名前に使える文字（\alpha・\hat{x} など。計画 M13）と、\operatorname{名前} の知らない名前（文書 21 の D3）だけ
+  if (name.length > 1 && !/^[a-zA-Z]\d+$/.test(name) && nameLatex(name) === null && !operatorName(name)) return false
   return !isReserved(name)
 }
 
@@ -274,8 +308,11 @@ export function addButtons(names: string[], latex = ''): { label: string; names:
 
 /** 数式入力欄の LaTeX で、文字 name が関数の呼び出しの形 name(…) で使われているか（name\left( か name( が続く） */
 export function calledAsFunction(latex: string, name: string): boolean {
-  const n = latexName(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return new RegExp(`(^|[^a-zA-Z\\\\])${n}\\s*(\\\\left\\(|\\()`).test(latex)
+  const l = latexName(name)
+  const n = l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  // 命令で始まる名前（\alpha・\operatorname{area}）は、前の文字を見ない（\cdot\operatorname{area}(x) の t で外さない）
+  const before = l.startsWith('\\') ? '' : '(^|[^a-zA-Z\\\\])'
+  return new RegExp(`${before}${n}\\s*(\\\\left\\(|\\()`).test(latex)
 }
 
 /**

@@ -12,6 +12,8 @@ export const BUILTIN_FUNCTIONS = ['sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'sin
  */
 export const OPERATOR_FUNCTIONS = [
   'sinc', 'asin', 'acos', 'atan', 'arcsinh', 'arccosh', 'arctanh', 'asinh', 'acosh', 'atanh',
+  // 双曲線関数の仲間と、ISO・仏・露の長い別名（文書 21 の RD1・D4。短い sh・tg などは入れない）
+  'sech', 'csch', 'coth', 'arsech', 'arcsch', 'arcoth', 'arsinh', 'arcosh', 'artanh', 'argsh', 'argch', 'argth', 'cosec',
   'cbrt', 'abs', 'floor', 'ceil', 'round', 'sign', 'mod', 'max', 'min', 'gcd', 'lcm', 'arg', 'conj', 'Re', 'Im',
   'nCr', 'nPr', 'binomial', 'pochhammer', 'totient', 'eulerphi', 'modinv', 'stirling', 'isprime', 'heaviside', 'unitstep', 'dirac',
   'erf', 'erfc', 'erfi', 'dawson', 'fresnelC', 'fresnelS',
@@ -27,6 +29,28 @@ export const OPERATOR_FUNCTIONS = [
   'det', 'rank', 'cobweb', 'orbit', 'orbitpoints', 'recurrence', 'bifurcation', 'lsystem',
   'escape', 'ifs', 'apollonius', 'newton', 'iterate', 'converge', 'menger', 'mandelbulb',
   'hline', 'hseg', 'hpolygon', 'hcircle', 'hdist', 'hangle', 'tiling',
+]
+
+/**
+ * 計算エンジンが 1 つの名前として読む関数・定数の名前（core/src/functions.rs の TABLE と parser.rs の RECIPROCAL_NAMES・named_tokens。
+ * core/tests/catalog_reading.rs が TABLE と同じかを確かめる）。`\operatorname{名前}` の名前がここに無ければ、latex.ts は
+ * 文字の積に割らずに 1 つの名前 `{名前}` にする（文書 21 の RD1・D3）。近い名前の案内（params.ts の nearName）にも使う
+ */
+export const ENGINE_NAMES: readonly string[] = [
+  'sin', 'cos', 'tan', 'sec', 'csc', 'cosec', 'cot', 'arcsin', 'asin', 'arccos', 'acos', 'arctan', 'atan',
+  'sinh', 'cosh', 'tanh', 'arcsinh', 'asinh', 'arsinh', 'argsh', 'arccosh', 'acosh', 'arcosh', 'argch', 'arctanh', 'atanh', 'artanh', 'argth',
+  'sech', 'csch', 'coth', 'arsech', 'arcsech', 'asech', 'arcsch', 'arccsch', 'acsch', 'arcoth', 'arccoth', 'acoth',
+  'exp', 'ln', 'log', 'sqrt', 'surd', 'cbrt', 'abs', 'sinc', 'floor', 'ceil', 'round', 'sign', 'heaviside', 'unitstep', 'dirac', 'diracdelta',
+  'mod', 'min', 'max', 'nCr', 'binomial', 'nPr', 'pochhammer', 'Re', 'Im', 'conj', 'arg',
+  'gamma', 'loggamma', 'lngamma', 'gammaP', 'gammaQ', 'beta', 'gcd', 'lcm', 'totient', 'eulerphi', 'modinv', 'stirling', 'isprime',
+  'betaRegularized', 'digamma', 'psi', 'polygamma', 'zeta', 'polylog', 'Li', 'dirichletEta', 'erf', 'erfc', 'erfi', 'dawson',
+  'fresnelS', 'fresnelC', 'Ei', 'expIntegralEi', 'En', 'expIntegralE', 'li', 'logIntegral', 'Si', 'sinIntegral', 'Ci', 'cosIntegral',
+  'Shi', 'sinhIntegral', 'Chi', 'coshIntegral', 'besselJ', 'besselY', 'besselI', 'besselK', 'hankelH1', 'hankelH2',
+  'sphericalJ', 'sphericalBesselJ', 'sphericalY', 'sphericalBesselY', 'airyAi', 'airyBi', 'airyAiPrime', 'airyBiPrime',
+  'legendreP', 'hermiteH', 'laguerreL', 'chebyshevT', 'chebyshevU', 'gegenbauerC', 'jacobiP', 'sphericalHarmonicY',
+  'hyp0F1', 'hyp1F1', 'hyp2F1', 'hypU', 'ellipticK', 'ellipticE', 'ellipticF', 'ellipticPi', 'jacobiSN', 'jacobiCN', 'jacobiDN',
+  'lambertW', 'productLog',
+  'pi', 'eulergamma', 'catalan', 'theta', 'phi', 'rho', 'sigma', 'tau', 'mu', 'nu',
 ]
 
 /** 関数名の自動変換の表（名前 → 入れる LaTeX） */

@@ -29,7 +29,7 @@
   import ParamControl from './ParamControl.svelte'
   import RotationPanel from './RotationPanel.svelte'
   import SequenceTable from './SequenceTable.svelte'
-  import { addButtons, coordName, missingParams, neededDims, prettyName } from './params'
+  import { addButtons, coordName, missingParams, nearName, neededDims, prettyName } from './params'
   import { missingOf } from './evalExpr'
   import { rangeLabel, splitDefinitions, usesCommonLog, type RangeSlider } from './abbrevRows'
   import { prettyCoordName } from './coords'
@@ -663,6 +663,8 @@
    */
   const missingAll = $derived(missingParams(item.error, (first) => (item.missing?.[0] === first ? item.missing : [first])))
   const missingButtons = $derived(addButtons(missingAll, item.latex))
+  /** 知らない名前の誤りに添える、近い組み込みの関数の名前（\operatorname{Sin} → sin。文書 21 の D3） */
+  const nearHint = $derived(nearName(item.error))
   /** 名前を全部足す。どれも行のすぐ上に足す（足した行の下に行がずれる）ので、前の名前から足すと、上から書いた順に並ぶ */
   function addAll(names: string[]) {
     for (const n of names) onAddSlider(n)
@@ -2655,7 +2657,7 @@
     {/if}
     <div class="status" bind:this={statusEl} style:min-height={statusMin > 0 ? `${statusMin}px` : null}>
     {#if item.error}
-      <p class="error">{item.error}</p>
+      <p class="error">{item.error}{nearHint ? `（近い名前: ${nearHint}）` : ''}</p>
       {#each missingButtons as b (b.label)}
         <!-- 押した瞬間に入力欄からフォーカスが外れると、縦の表示に切り替わってボタンが動き、押せなくなる。
              フォーカスを動かさないようにする -->
