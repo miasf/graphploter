@@ -3,6 +3,9 @@
 import type { CoordPreset, CutStyle, PlotItem } from './types'
 import { GROUP as CURVE_IMPLICIT } from './samples/curveImplicit.ts'
 import { GROUP as CURVE_PARAMETRIC } from './samples/curveParametric.ts'
+// 文書 23 の ST9（欄「論理」「離散数学」）
+import { GROUP as LOGIC } from './samples/logic.ts'
+import { GROUP as DISCRETE } from './samples/discrete.ts'
 
 export interface SampleItem {
   /** 数式欄の LaTeX */
@@ -1021,6 +1024,63 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         label: '最大公約数 z = gcd(x, y)/3',
         items: [{ latex: 'z=\\frac{\\gcd\\left(x,y\\right)}{3}', options: { color: '#fa7e19', walls: true } }],
       },
+      // ---- 文書 23 の ST9: 関数の定義・変換・関係の書き方 ----
+      {
+        label: '指示関数を場合分けで定義 𝟏_[a,b](x)（a・b で区間の両端を動かす）',
+        flat: true,
+        view: { dims: 3, half: 3 },
+        items: [
+          { latex: 'a=-1', param: 'a', options: { slider: { min: -3, max: 3, complex: false, stack: false } } },
+          { latex: 'b=1.5', param: 'b', options: { slider: { min: -3, max: 3, complex: false, stack: false } } },
+          { latex: String.raw`\mathbf{1}_{[a, b]}(x) = \begin{cases} 1 & (a \le x \le b) \\ 0 & (\text{otherwise}) \end{cases}`, options: { color: '#c74440' } },
+        ],
+      },
+      {
+        label: '符号関数をガウスでならす ∫ e^(−t²) sign(x − t) dt（灰色の √π erf x と重なる）',
+        flat: true,
+        view: { dims: 3, half: 3 },
+        items: [
+          { latex: String.raw`y=\sqrt{\pi}\operatorname{erf}\left(x\right)`, options: { color: '#888888', lineWidth: 6 } },
+          { latex: String.raw`y=\int_{-\infty}^{\infty} e^{-t^2} \operatorname{sign}(x - t)\,dt`, options: { color: '#2d70b3' } },
+        ],
+      },
+      {
+        label: 'ラプラス変換の定義式 𝓛{f}(s) = ∫₀^∞ f(t)e^(−st) dt を確かめる（f と s を変える）',
+        flat: true,
+        view: { dims: 3, half: 5 },
+        items: [
+          { latex: 's=1', param: 's', options: { slider: { min: 0.2, max: 5, complex: false, stack: false } } },
+          { latex: String.raw`f\left(t\right)=\sin t` },
+          { latex: String.raw`\mathcal{L}\{f\}(s) = \int_{0}^{\infty} f(t) e^{-s t}\,dt` },
+        ],
+      },
+      {
+        label: 'ヘヴィサイド関数 H(x) と幅 ε のガウス δ_ε(x)（ε を小さくすると高く細い山）',
+        flat: true,
+        view: { dims: 3, half: 3 },
+        items: [
+          { latex: String.raw`\varepsilon=0.5`, param: 'varepsilon', options: { slider: { min: 0.05, max: 2, complex: false, stack: false } } },
+          { latex: String.raw`H(x) = \frac{1 + \operatorname{sign}(x)}{2}`, options: { color: '#2d70b3' } },
+          { latex: String.raw`\delta_\varepsilon(x) = \frac{1}{\varepsilon\sqrt{\pi}}e^{-(x/\varepsilon)^2}`, options: { color: '#c74440' } },
+        ],
+      },
+      {
+        label: '動く点の軌跡 locus((cos t + ½cos 2t, sin t + ½sin 2t), t)',
+        flat: true,
+        view: { dims: 3, half: 2 },
+        items: [
+          {
+            latex: String.raw`\operatorname{locus}\left( \left(\cos t + \frac{1}{2}\cos(2t), \sin t + \frac{1}{2}\sin(2t)\right), t \right)`,
+            options: { color: '#6042a6' },
+          },
+        ],
+      },
+      {
+        label: '関係を ⇔ で定義 x R y ⇔ x² + y² ≤ 1（関係のグラフは円板）',
+        flat: true,
+        view: { dims: 3, half: 2 },
+        items: [{ latex: String.raw`x\,R\,y \iff x^2 + y^2 \le 1`, options: { color: '#388c46', opacity: 0.35 } }],
+      },
     ],
   },
   {
@@ -1182,6 +1242,8 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
       },
     ],
   },
+  LOGIC,
+  DISCRETE,
   {
     field: '解析',
     title: '積分の見せ方',
@@ -2136,6 +2198,50 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
           { latex: 'y=x,z=0,0\\le x\\le1', options: { color: '#c74440', lineWidth: 5 } },
           { latex: 'x=y=z=1', options: { color: '#2d70b3', lineWidth: 6 } },
         ],
+      },
+      // ---- 文書 23 の ST9: 波括弧で並べた連立・集合の書き方 ----
+      {
+        label: '球と 2 枚の平面の交わり（波括弧の連立 3 本。答えは 2 点）',
+        view: { dims: 3, half: 4 },
+        items: [
+          { latex: 'x^2+y^2+z^2=9', options: { color: '#2d70b3', opacity: 0.2 } },
+          { latex: String.raw`\begin{cases} x^2 + y^2 + z^2 = 9 \\ x + y + z = 3 \\ x - y = 0 \end{cases}`, options: { color: '#c74440', lineWidth: 8 } },
+        ],
+      },
+      {
+        label: '円柱の中身 x² + y² ≤ 1, 0 ≤ z ≤ 2（波括弧の連立不等式）',
+        view: { dims: 3, half: 3 },
+        items: [{ latex: String.raw`\begin{cases} x^2 + y^2 \le 1 \\ 0 \le z \le 2 \end{cases}`, options: { color: '#fa7e19' } }],
+      },
+      {
+        label: '楕円体の上半分 x²/4 + y²/2 + z² ≤ 1, z ≥ 0',
+        view: { dims: 3, half: 2.5 },
+        items: [{ latex: String.raw`\begin{cases} \frac{x^2}{4} + \frac{y^2}{2} + z^2 \le 1 \\ z \ge 0 \end{cases}`, options: { color: '#388c46' } }],
+      },
+      {
+        label: '座標が全部 0 以上で和が 1 以下の四面体（不等式 4 本）',
+        view: { dims: 3, half: 1.5 },
+        items: [{ latex: String.raw`\begin{cases} x \ge 0 \\ y \ge 0 \\ z \ge 0 \\ x + y + z \le 1 \end{cases}`, options: { color: '#6042a6' } }],
+      },
+      {
+        label: '集合の内包表記で書いた平面 {(x, y, z) ∈ ℝ³ | 2x − y + 3z = 1}',
+        view: { dims: 3, half: 3 },
+        items: [{ latex: String.raw`\left\{ (x, y, z) \in \mathbb{R}^3 \;\middle|\; 2x - y + 3z = 1 \right\}`, options: { color: '#2d70b3' } }],
+      },
+      {
+        label: '閉じた球を名前で定義 B̄₂(0) = {x ∈ ℝ³ | ‖x‖ ≤ 2}（太字の x は (x, y, z)）',
+        view: { dims: 3, half: 3 },
+        items: [{ latex: String.raw`\overline{B}_2(\bm{0}) = \left\{ \bm{x} \in \mathbb{R}^3 \;\middle|\; \|\bm{x}\| \le 2 \right\}`, options: { color: '#c74440' } }],
+      },
+      {
+        label: '区間の直積で作る直方体 Q = [−1, 1] × [0, 2] × [−0.5, 1.5]',
+        view: { dims: 3, half: 3 },
+        items: [{ latex: String.raw`Q = [-1, 1] \times [0, 2] \times [-0.5, 1.5]`, options: { color: '#fa7e19' } }],
+      },
+      {
+        label: '1 点だけの集合 {(1, −2, 0.5)}',
+        view: { dims: 3, half: 3 },
+        items: [{ latex: String.raw`\{ (1, -2, 0.5) \}`, options: { color: '#c74440', lineWidth: 8 } }],
       },
     ],
   },
