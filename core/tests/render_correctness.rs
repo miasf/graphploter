@@ -659,15 +659,102 @@ fn rc4_identity_in_3d_is_only_explained() {
     assert!(m.ellipsis_reading().is_empty());
 }
 
-/// #367: 陽関数の桁落ち y = 10²⁰ + x² − 10²⁰ は f64 で 0 になり、黙って y = 0 の線を描く（RC4 は陰関数だけをまとめる）。
-/// 曲線は y = x² であるべき（まとめた式で描くか、少なくとも描けないと言う）
+
+// ---------------------------------------------------------------- RC16
+
+/// #367: 陽関数の右辺の桁落ち（y = 10²⁰ + x² − 10²⁰ は f64 で右辺がどこでも 0 になり、前は黙って y = 0 の線を描いた）は、
+/// 右辺を厳密の道でまとめた式で描く（文書 22 の RC16。RC4 の陰関数と同じ判定・同じ読み方の行）。
+/// 曲線は、まとめた式を書いた陽関数（y = x²・x = y² − 1）と同じ（頂点の差 10⁻⁶ 以内）。10¹⁵ は f64 で刻み 0.125 の階段だった
 #[test]
-#[ignore = "#367"]
-fn explicit_cancellation_is_not_silently_zero() {
+fn rc16_explicit_cancellation_is_drawn_combined() {
+    let cases: [(&str, &str, &str, &str); 5] = [
+        ("y=10^(20)+x^(2)-10^(20)", "y=x^(2)", "10^{20}", "y=x^{2}"),
+        ("y=(10^(20)+x^(2))-10^(20)", "y=x^(2)", "10^{20}", "y=x^{2}"),
+        ("y=10^(15)+x^(2)-10^(15)", "y=x^(2)", "10^{15}", "y=x^{2}"),
+        ("x^(2)-10^(30)+10^(30)=y", "y=x^(2)", "10^{30}", "y=x^{2}"),
+        ("x=10^(20)+y^(2)-1-10^(20)", "x=y^(2)-1", "10^{20}", "x="),
+    ];
+    for (src, plain, big, drawn) in cases {
+        let m = run_2d(src, (-2.0, 2.0));
+        let reference = run_2d(plain, (-2.0, 2.0));
+        assert_eq!(m.kind(), reference.kind(), "{src}");
+        let vs = rc3_vertices(&m);
+        assert!(vs.len() > 20, "{src}: 頂点 {}", vs.len());
+        let gap = rc4_gap(&vs, &rc3_vertices(&reference));
+        assert!(gap <= 1e-6, "{src}: {plain} の曲線との差 {gap:e}");
+        let reading = m.ellipsis_reading();
+        assert!(reading.contains("まとめて") && reading.contains(big) && reading.contains(drawn), "{src}: {reading}");
+    }
+    // 前の ignore のテスト（#367）の確かめ: 頂点が y = x² に乗る
     for src in ["y=10^(20)+x^(2)-10^(20)", "y=(10^(20)+x^(2))-10^(20)"] {
         let m = run_2d(src, (-2.0, 2.0));
         let vs = rc3_vertices(&m);
         let worst = vs.iter().map(|p| (p[1] - p[0] * p[0]).abs()).fold(0.0, f64::max);
         assert!(!vs.is_empty() && worst < 1e-3, "{src}: {}・y − x² の最大 {worst:e}（頂点 {}）", m.kind(), vs.len());
     }
+}
+
+/// まとめた値が 0 の右辺（(10²⁰ + x) − 10²⁰ − x は f64 で −x）は y = 0 の線。まとめた式は右辺の定義される所で切る
+/// （10²⁰ + ln x + x² − 10²⁰ は、10²⁰ の無い y = ln x + x² と同じ x の範囲）
+#[test]
+fn rc16_zero_and_domain() {
+    let m = run_2d("y=(10^(20)+x)-10^(20)-x", (-2.0, 2.0));
+    let vs = rc3_vertices(&m);
+    let worst = vs.iter().map(|p| p[1].abs()).fold(0.0, f64::max);
+    assert!(vs.len() > 20 && worst < 1e-9, "y の最大 {worst:e}（頂点 {}）", vs.len());
+    assert!(m.ellipsis_reading().contains("y=0"), "{}", m.ellipsis_reading());
+    let range = |src: &str| {
+        let m = run_2d(src, (-2.0, 2.0));
+        let vs = rc3_vertices(&m);
+        assert!(!vs.is_empty(), "{src}: {}", m.kind());
+        let lo = vs.iter().map(|p| p[0]).fold(f64::INFINITY, f64::min);
+        let hi = vs.iter().map(|p| p[0]).fold(f64::NEG_INFINITY, f64::max);
+        (lo, hi, m.ellipsis_reading())
+    };
+    let (lo, hi, reading) = range("y=10^(20)+ln(x)+x^(2)-10^(20)");
+    let (want_lo, want_hi, _) = range("y=ln(x)+x^(2)");
+    assert!(reading.contains("まとめて"), "{reading}");
+    assert!((lo - want_lo).abs() <= 1e-6 && (hi - want_hi).abs() <= 1e-6, "x ∈ [{lo}, {hi}]、10²⁰ の無い式は [{want_lo}, {want_hi}]");
+}
+
+/// 3D の z = 10²⁰ + x² − 10²⁰ も、まとめた式 z = x² の面（前は z = 0 の平面）。z = x² と書いた面と同じ頂点
+#[test]
+fn rc16_explicit_cancellation_in_3d() {
+    let m = run_3d("z=10^(20)+x^(2)-10^(20)", 2.0);
+    let reference = run_3d("z=x^(2)", 2.0);
+    assert_eq!(m.kind(), reference.kind());
+    let vs = rc3_vertices(&m);
+    assert!(vs.len() > 1000, "頂点 {}", vs.len());
+    let worst = vs.iter().map(|p| (p[2] - p[0] * p[0]).abs()).fold(0.0, f64::max);
+    assert!(worst < 1e-3, "z − x² の最大 {worst:e}");
+    assert!(rc4_gap(&vs, &rc3_vertices(&reference)) <= 1e-6);
+    assert!(m.ellipsis_reading().contains("まとめて") && m.ellipsis_reading().contains("z=x^{2}"), "{}", m.ellipsis_reading());
+}
+
+/// 桁落ちの無い陽関数は今のまま（読み方の行なし）: 大きな値でも打ち消さない式（y = 10²⁰ + x²）、本当に 0 になる打ち消し
+/// （sin²x + cos²x − 1・x − x。丸めは描く尺度より十分小さい）、ふつうの式
+#[test]
+fn rc16_explicit_without_cancellation_is_unchanged() {
+    for src in ["y=sin(x)", "y=x^(2)+1", "y=sin(x)+cos(2x)/2", "y=10^(20)+x^(2)", "y=sin(x)^(2)+cos(x)^(2)-1", "y=x-x", "x=y^(3)-y", "y=10^(10)+x^(2)-10^(10)"] {
+        let m = run_2d(src, (-2.0, 2.0));
+        assert!(m.ellipsis_reading().is_empty(), "{src}: {}", m.ellipsis_reading());
+    }
+    for src in ["z=sin(x)cos(y)", "z=x^(2)-y^(2)"] {
+        let m = run_3d(src, 2.0);
+        assert!(m.ellipsis_reading().is_empty(), "{src}: {}", m.ellipsis_reading());
+    }
+}
+
+/// まとめられない桁落ち（厳密の道で積分 ∫₀ˣ sin t³ dt を求められない）は、黙って y = 0 の線を描かずに「形を描けません」。
+/// 同じ積分でも打ち消しが無ければ今どおり描く
+#[test]
+fn rc16_uncombinable_cancellation_says_so() {
+    let _d = expand::install(expand::Defs::parse("", &Params::new()));
+    expand::set_view_box([-3.0, 3.0, -3.0, 3.0, -3.0, 3.0]);
+    match graph_core::equation::compile("y=10^(20)+@int(t,0,x) sin(t^(3))-10^(20)") {
+        Err(e) => assert_eq!(e, graph_core::equation::EXPLICIT_CANCELLED),
+        Ok(p) => panic!("描いた: {}", p.kind_label()),
+    }
+    assert!(graph_core::equation::compile("y=@int(t,0,x) sin(t^(3))").is_ok());
+    let _ = graph_core::ellipsis::take_readings();
 }
