@@ -1,6 +1,8 @@
 // サンプル（タップすると式が一覧に追加される例）
 
 import type { CoordPreset, CutStyle, PlotItem } from './types'
+// 文書 23 の新しい欄（1 欄 1 ファイル。D6）
+import { GROUP as GROUP_SURFACES } from './samples/surfaces.ts'
 
 export interface SampleItem {
   /** 数式欄の LaTeX */
@@ -646,8 +648,154 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         label: '⌊x⌋ + ⌊y⌋ + ⌊z⌋ = 0（解が体積を持つ）',
         items: [{ latex: '\\left\\lfloor x\\right\\rfloor+\\left\\lfloor y\\right\\rfloor+\\left\\lfloor z\\right\\rfloor=0', options: { color: '#2d70b3' } }],
       },
+      // ---- 文書 23 の ST7: 楕円体・周期的な極小曲面の近似・符号の変わらない式・max と mod で作る形・平面の陰関数の曲線 ----
+      {
+        label: '楕円体 x²/a² + y²/b² + z²/c² = 1（a・b・c で軸の長さ。そろえると球）',
+        view: { dims: 3, half: 3 },
+        items: [
+          { latex: String.raw`a=2`, param: 'a', options: { slider: { min: 0.3, max: 3, complex: false, stack: false } } },
+          { latex: String.raw`b=1`, param: 'b', options: { slider: { min: 0.3, max: 3, complex: false, stack: false } } },
+          { latex: String.raw`c=1`, param: 'c', options: { slider: { min: 0.3, max: 3, complex: false, stack: false } } },
+          { latex: String.raw`\frac{x^2}{a^2}+\frac{y^2}{b^2}+\frac{z^2}{c^2}=1`, options: { color: '#2d70b3' } },
+        ],
+      },
+      {
+        label: 'ジャイロイドを x = 0 で切る — 面が空間を 2 つの迷路に分ける',
+        view: { dims: 3, half: 5 },
+        cut: { axis: 0, pos: 0 },
+        items: [{ latex: String.raw`\sin(x)\cos(y) + \sin(y)\cos(z) + \sin(z)\cos(x) = 0`, options: { color: '#c74440' } }],
+      },
+      {
+        label: 'シュワルツの P 曲面の近似 cos x + cos y + cos z = 0',
+        view: { dims: 3, half: 5 },
+        items: [{ latex: String.raw`\cos(x) + \cos(y) + \cos(z) = 0`, options: { color: '#1a9ea0' } }],
+      },
+      {
+        label: 'シュワルツの P 曲面を x = 0 で切る（±2π の箱。管が立方格子の 3 方向に伸びる）',
+        view: { dims: 3, half: 6.3 },
+        cut: { axis: 0, pos: 0 },
+        items: [{ latex: String.raw`\cos x+\cos y+\cos z=0`, options: { color: '#1a9ea0' } }],
+      },
+      {
+        label: 'シュワルツの D 曲面の近似（sin と cos の積 4 つの和 = 0）',
+        view: { dims: 3, half: 5 },
+        items: [
+          {
+            latex: String.raw`\sin(x)\sin(y)\sin(z) + \sin(x)\cos(y)\cos(z) + \cos(x)\sin(y)\cos(z) + \cos(x)\cos(y)\sin(z) = 0`,
+            options: { color: '#6042a6' },
+          },
+        ],
+      },
+      {
+        label: 'シュワルツの D 曲面を x = 0 で切る（±2π の箱。ダイヤモンドの格子の向きに管が伸びる）',
+        view: { dims: 3, half: 6.3 },
+        cut: { axis: 0, pos: 0 },
+        items: [
+          { latex: String.raw`\sin x\sin y\sin z+\sin x\cos y\cos z+\cos x\sin y\cos z+\cos x\cos y\sin z=0`, options: { color: '#6042a6' } },
+        ],
+      },
+      {
+        label: 'ネオヴィウス曲面の近似 3(cos x + cos y + cos z) + 4 cos x cos y cos z = 0',
+        view: { dims: 3, half: 5 },
+        items: [{ latex: String.raw`3(\cos x + \cos y + \cos z) + 4\cos x \cos y \cos z = 0`, options: { color: '#388c46' } }],
+      },
+      {
+        label: 'シェーンの I-WP 曲面の近似（cos の積の和と cos 2x の和の差 = 0）',
+        view: { dims: 3, half: 6.3 },
+        items: [{ latex: String.raw`2(\cos x\cos y+\cos y\cos z+\cos z\cos x)-(\cos(2x)+\cos(2y)+\cos(2z))=0`, options: { color: '#fa7e19' } }],
+      },
+      {
+        label: '2 乗した球の式 (x² + y² + z² − 4)² = 0 — 符号が変わらなくても球が出る',
+        view: { dims: 3, half: 3 },
+        items: [{ latex: String.raw`(x^2 + y^2 + z^2 - 4)^2 = 0`, options: { color: '#2d70b3' } }],
+      },
+      {
+        label: 'F = 0 と F² = 0 を重ねる（F = x² + y² + z² − 1。どちらも同じ球）',
+        view: { dims: 3, half: 1.5 },
+        items: [
+          { latex: String.raw`x^2+y^2+z^2-1=0`, options: { color: '#2d70b3', opacity: 0.5 } },
+          { latex: String.raw`\left(x^2+y^2+z^2-1\right)^2=0`, options: { color: '#c74440', opacity: 0.5 } },
+        ],
+      },
+      {
+        label: '0 以上の項の和 = 0 で空間の曲線 — 円柱 x² + y² = 1（灰色）と平面 z = x（青）の交わり',
+        view: { dims: 3, half: 2 },
+        items: [
+          { latex: String.raw`(x^2 + y^2 - 1)^2 + (z - x)^2 = 0`, options: { color: '#c74440', lineWidth: 4 } },
+          { latex: String.raw`x^2+y^2=1`, options: { color: '#888888', opacity: 0.2 } },
+          { latex: String.raw`z=x`, options: { color: '#2d70b3', opacity: 0.2 } },
+        ],
+      },
+      {
+        label: 'max で共通部分 — 球と立方体の重なり（辺と角が鋭いまま）',
+        view: { dims: 3, half: 2 },
+        items: [{ latex: String.raw`\max\left(x^2 + y^2 + z^2 - 2.2, \max(|x|, |y|, |z|) - 1.2\right) = 0`, options: { color: '#fa7e19' } }],
+      },
+      {
+        label: 'max(A, −B) で差 — 立方体から球をくり抜く',
+        view: { dims: 3, half: 2 },
+        items: [{ latex: String.raw`\max\left(\max(|x|, |y|, |z|) - 1.2, -(x^2 + y^2 + z^2 - 1.5)\right) = 0`, options: { color: '#388c46' } }],
+      },
+      {
+        label: 'mod でくり返す球 — 1 つの球の式を周期 2 で並べる',
+        view: { dims: 3, half: 5 },
+        items: [
+          {
+            latex: String.raw`\left(\operatorname{mod}(x+1, 2)-1\right)^2 + \left(\operatorname{mod}(y+1, 2)-1\right)^2 + \left(\operatorname{mod}(z+1, 2)-1\right)^2 = 0.6^2`,
+            options: { color: '#6042a6' },
+          },
+        ],
+      },
+      {
+        label: 'トロピカルな曲面 — max だけの式は平らな面のつぎはぎになる',
+        view: { dims: 3, half: 3 },
+        items: [{ latex: String.raw`\max(0, x, y, z, x+y-1, y+z-1) = \max(x+z, 0.5)`, options: { color: '#1a9ea0' } }],
+      },
+      {
+        label: 'チェビシェフ多項式で作る 4 次曲面 T₄(x) + T₄(y) + T₄(z) = −1',
+        view: { dims: 3, half: 1.3 },
+        items: [{ latex: String.raw`8(x^4+y^4+z^4)-8(x^2+y^2+z^2)+4=0`, options: { color: '#c74440' } }],
+      },
+      {
+        label: '平面 x = 1（灰色）を原点で反転すると球 — x/(x² + y² + z²) = 1',
+        view: { dims: 3, half: 2 },
+        items: [
+          { latex: String.raw`\frac{x}{x^2+y^2+z^2}=1`, options: { color: '#2d70b3' } },
+          { latex: String.raw`x=1`, options: { color: '#888888', opacity: 0.25 } },
+        ],
+      },
+      {
+        label: 'z = tan x — 漸近線の所で面をつながない',
+        view: { dims: 3, half: 4 },
+        items: [{ latex: String.raw`z=\tan x`, options: { color: '#388c46' } }],
+      },
+      {
+        label: 'デカルトの葉線 x³ + y³ = 3xy（原点で自分と交わる。平面）',
+        flat: true,
+        view: { dims: 3, half: 3 },
+        items: [{ latex: String.raw`x^3 + y^3 - 3 x y = 0`, options: { color: '#c74440' } }],
+      },
+      {
+        label: 'カッシーニの卵形線 — レムニスケートの少し外で 1 つにつながった形（平面）',
+        flat: true,
+        view: { dims: 3, half: 2 },
+        items: [{ latex: String.raw`(x^2 + y^2)^2 - 2(x^2 - y^2) = 1.05^4 - 1`, options: { color: '#2d70b3' } }],
+      },
+      {
+        label: 'クラインの 4 次曲線を平面で x³y + y³ + x = 0',
+        flat: true,
+        view: { dims: 3, half: 3 },
+        items: [{ latex: String.raw`x^3 y + y^3 + x = 0`, options: { color: '#6042a6' } }],
+      },
+      {
+        label: '原点でとがる曲線 4x³ + 27y² = 0（3 次式が重根を持つ係数の所。平面）',
+        flat: true,
+        view: { dims: 3, half: 4 },
+        items: [{ latex: String.raw`4x^3+27y^2=0`, options: { color: '#fa7e19' } }],
+      },
     ],
   },
+  GROUP_SURFACES,
   // ---- 断面（文書 10 の SL11）: どれも 2D の切り口で開き、断面の ▶（往復）を始める。(9)〜(11) は座標系の座標面で切る（SL12・SL13） ----
   {
     field: 'グラフと座標',

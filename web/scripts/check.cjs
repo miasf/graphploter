@@ -88,6 +88,8 @@ async function settle(page, ms) {
         await search.fill(val)
         const btn = page.locator('.samples button.chip', { hasText: val }).first()
         await btn.scrollIntoViewIfNeeded()
+        // 検索で一覧が並び直した直後（350 ms 以内）の click は、タップの守り（tapGuard.ts の SHIFT_MS）が捨てる
+        await page.waitForTimeout(500)
         await btn.click()
         await search.fill('')
         await page.waitForTimeout(300)
