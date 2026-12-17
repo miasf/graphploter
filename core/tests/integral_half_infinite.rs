@@ -268,3 +268,30 @@ fn rc15_narrow_peak_curve_is_unbroken() {
     let c = 0.177_245_385_090_551_6f32;
     assert!(pts[first..=last].iter().filter(|p| p[0] > 6.0).all(|p| (p[1] - c).abs() < 1e-4), "{src}: x > 6 の y が 0.1√π でない");
 }
+
+/// #365: 山から遠い x で、変数の端の細い山の積分が値なしになる（RC15 は山の中心で分けるだけ。区間が広いと山の両側の点が足りない）
+#[test]
+#[ignore = "#365"]
+fn narrow_peak_far_from_the_center() {
+    for (src, constant_of, xs) in [
+        ("@int(t,0,x) e^(-(t-5)^2/0.01)", "@int(t,0,{x}) e^(-(t-5)^2/0.01)", vec![40.0, 60.0, 100.0]),
+        ("@int(t,0,x) e^(-(t-5)^2/0.0001)", "@int(t,0,{x}) e^(-(t-5)^2/0.0001)", vec![11.0, 20.0, -3.0]),
+    ] {
+        for (&x, v) in xs.iter().zip(values(src, &xs)) {
+            let want = constant(&constant_of.replace("{x}", &format!("({x})")));
+            assert!((v - want).abs() <= 1e-8 * (1.0 + want.abs()), "{src}（x = {x}）: {v}（正しくは {want}）");
+        }
+    }
+}
+
+/// #366: 座標で動く細い山 $\int_0^{10} e^{-(t-x)^2/0.01}dt$ が多くの x で値なしになる（山の中心が座標で動くので RC15 では分けない）
+#[test]
+#[ignore = "#366"]
+fn narrow_peak_moving_with_the_coordinate() {
+    let xs: Vec<f64> = (0..=40).map(|k| k as f64 * 0.25).collect();
+    let src = "@int(t,0,10) e^(-(t-x)^2/0.01)";
+    for (&x, v) in xs.iter().zip(values(src, &xs)) {
+        let want = constant(&format!("@int(t,0,10) e^(-(t-({x}))^2/0.01)"));
+        assert!((v - want).abs() <= 1e-8 * (1.0 + want.abs()), "{src}（x = {x}）: {v}（正しくは {want}）");
+    }
+}
