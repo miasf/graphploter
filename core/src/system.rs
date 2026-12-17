@@ -1757,3 +1757,90 @@ pub fn thin_region(cuts: &[Program], mesh: &Mesh, h: f64) -> Option<f64> {
     let median = finite[finite.len() / 2];
     (median < 0.1 * h).then_some(median)
 }
+
+/// 3D の連立の 2 本の等式の片方が「座標 = その座標を使わない式」（$z = x^4$・$z = 0.999999$）のときの、
+/// もう片方へ代入した平面の陰関数（文書 22 の RC5）。接する交わり（$z = x^4, z = 0$）は 2 つの面の符号が変わらず、
+/// 小さい円（球と $z = 0.999999$）は 3D の格子の 1 マスより小さく、[`intersection_curve`] では描けない。
+/// 代入した $G(u, v) = 0$ は 2D の陰関数の道（重根の書き換え・孤立した点も）で描ける
+#[derive(Debug, Clone)]
+pub struct Substituted {
+    /// 代入した座標（0: 横, 1: 奥, 2: 縦）
+    pub axis: usize,
+    /// 代入した後の式 $G(u, v)$（変数は残りの 2 つの座標。[`crate::equation::others`] の順）
+    pub g: Program,
+    /// 座標の式 $h(u, v)$（変数は `g` と同じ）
+    pub h: Program,
+}
+
+/// [`Substituted`] の $G(u, v) = 0$ を平面の陰関数として描き（`n` は 2D の曲線の格子）、点を $(u, v, h(u, v))$ に戻した曲線のメッシュ
+/// （線分の列と NaN の切れ目。孤立した点は同じ点 2 つと NaN）。$h$ が表示範囲の外へ出る所は切る
+pub fn substituted_curve(s: &Substituted, dom: Domain, n: usize) -> Mesh {
+    let a = s.axis;
+    let (u, v) = crate::equation::others(a);
+    let flat = Domain { lo: [dom.lo[u], dom.lo[v], dom.lo[a]], hi: [dom.hi[u], dom.hi[v], dom.hi[a]] };
+    let o = crate::origin::origin();
+    // 平面の曲線は、基準点を (u, v) の順に並べ替えて作り、f64 の (u, v) に戻す（NaN は切れ目）
+    let uv: Vec<Option<[f64; 2]>> = {
+        let _scope = crate::origin::Scope::enter([o[u], o[v], 0.0]);
+        let (curve, extra) = mesh::implicit_curve_2d_parts(&s.g, flat, n);
+        let mut pos = curve.positions;
+        if !extra.is_empty() {
+            pos.extend_from_slice(&[f32::NAN; 3]);
+            pos.extend(extra);
+        }
+        pos.chunks_exact(3)
+            .map(|q| (q[0].is_finite() && q[1].is_finite()).then(|| [crate::origin::abs64(q[0], 0), crate::origin::abs64(q[1], 1)]))
+            .collect()
+    };
+    let h_at = |pts: &[[f64; 2]]| -> Vec<f64> {
+        let (us, vs): (Vec<f64>, Vec<f64>) = pts.iter().map(|p| (p[0], p[1])).unzip();
+        let mut out = vec![C::new(0.0, 0.0); pts.len()];
+        s.h.eval_batch(&[&us, &vs], &mut out);
+        out.into_iter().map(as_real).collect()
+    };
+    let finite: Vec<[f64; 2]> = uv.iter().flatten().copied().collect();
+    let mut hs = h_at(&finite).into_iter();
+    let mut positions = Vec::with_capacity(uv.len() * 3);
+    for q in &uv {
+        let p = q.and_then(|[pu, pv]| {
+            let w = hs.next()?;
+            let mut p = [0.0; 3];
+            (p[u], p[v], p[a]) = (pu, pv, w);
+            w.is_finite().then_some(p)
+        });
+        match p {
+            Some(p) => positions.extend(crate::origin::p32(p)),
+            None => positions.extend_from_slice(&[f32::NAN; 3]),
+        }
+    }
+    // 座標の式の値が表示範囲の外の所を切る（境目は線分の上で求める）
+    let (lo, hi) = (dom.lo[a], dom.hi[a]);
+    let tol = 1e-9 * (hi - lo).abs();
+    clip_segments(
+        &mut positions,
+        &mut |pts: &[[f64; 3]]| {
+            let flat: Vec<[f64; 2]> = pts.iter().map(|p| [p[u], p[v]]).collect();
+            h_at(&flat).into_iter().map(|w| if w.is_finite() { (lo - tol - w).max(w - hi - tol) } else { 1.0 }).collect()
+        },
+        12,
+    );
+    Mesh { positions, ..Default::default() }
+}
+
+/// 曲線のメッシュ（点の列と NaN の切れ目）の線の長さの合計（点だけの列は 0）
+pub fn curve_length(positions: &[f32]) -> f64 {
+    let mut total = 0.0;
+    let mut prev: Option<[f64; 3]> = None;
+    for q in positions.chunks_exact(3) {
+        if q.iter().all(|v| v.is_finite()) {
+            let p = [q[0], q[1], q[2]].map(f64::from);
+            if let Some(r) = prev {
+                total += (0..3).map(|c| (p[c] - r[c]).powi(2)).sum::<f64>().sqrt();
+            }
+            prev = Some(p);
+        } else {
+            prev = None;
+        }
+    }
+    total
+}

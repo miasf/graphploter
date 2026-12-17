@@ -1,6 +1,7 @@
 //! 文書 22（`docs/plan-render-correctness.md`）のテスト。ステップ RCn のテストは `rcn_` で始める。
 //!
 //! RC1: 無限積が 0 に発散するとき、値の注・点ごとの積の注に理由の一言（利用者が決めた文）が入る
+//! RC5: 3D の連立の接する交わり・小さい円を、座標 = 式 を代入した平面の陰関数で描く（D6: 今の線が無いか短いときだけ）
 //! RC6: 閉集合（≤ の共通部分）の 3D の領域に「境界の一部を含みません」が付かない（稜線・角の三角形の型）
 use graph_core::eval::Params;
 use graph_core::{definitions, expand, plot, MeshResult};
@@ -214,4 +215,97 @@ fn rc2_square_factor_and_line_are_two_lines() {
     let span = |ps: &[&[f32; 3]]| ps.iter().map(|p| p[1]).fold(f32::INFINITY, f32::min) < -1.9 && ps.iter().map(|p| p[1]).fold(f32::NEG_INFINITY, f32::max) > 1.9;
     assert!(span(&on_x1) && span(&on_diag), "x = 1: {} 頂点、y = x: {} 頂点", on_x1.len(), on_diag.len());
     assert_eq!(m.gpu2d_glsl(), run_2d("(x-1)(y-x)=0", (-2.0, 2.0)).gpu2d_glsl());
+}
+
+// ---- RC5: 3D の連立の接する交わり・小さい円（D6）。片方が「座標 = 式」なら、代入した平面の陰関数で描く ----
+
+/// 接する交わり $z = x^4, z = 0$・$z = x^2, z = 0$（一覧の 594）は y 軸（$x = z = 0$）の全体。2 つの面の符号が変わらず、
+/// 前は 0 点だった。$z$ に代入した平面の陰関数 $x^4 = 0$（重根を外して $x = 0$）で描く
+#[test]
+fn rc5_touching_intersection_is_the_whole_line() {
+    for src in ["z=x^4,z=0", "z=x^2,z=0", "z=0,z=x^4", "x^4=z,0=z"] {
+        for (m, tol) in [(rc2_run_3d(src, 2.0), 1e-6), (run_3d(src, 2.0), 1e-6), (rc2_run_3d(src, 5.0), 1e-5)] {
+            let mut m = m;
+            let half = if tol > 1e-6 { 5.0 } else { 2.0 };
+            let pts = rc2_points(&mut m);
+            assert!(!pts.is_empty(), "{src}（±{half}）: {}", m.kind());
+            for p in &pts {
+                assert!((p[0] as f64).abs() < tol && (p[2] as f64).abs() < tol, "{src}（±{half}）: {p:?}");
+            }
+            // y の範囲の 95 % 以上を覆う（線分の y の長さの合計）
+            let pos = m.positions();
+            let mut covered = 0.0;
+            let mut prev: Option<f64> = None;
+            for q in pos.chunks_exact(3) {
+                let y = q[1] as f64;
+                if y.is_finite() {
+                    if let Some(py) = prev {
+                        covered += (y - py).abs();
+                    }
+                    prev = Some(y);
+                } else {
+                    prev = None;
+                }
+            }
+            assert!(covered >= 0.95 * 2.0 * half, "{src}（±{half}）: y の {covered} だけ");
+        }
+    }
+}
+
+/// 球と $z = 0.999999$（一覧の 717。半径 0.0014 の円）は 3D の格子の 1 マスより小さく、前は 0 点だった。
+/// 代入した平面の陰関数の小さい輪（か点）で、$(0, 0, 0.999999)$ から $2 \times 10^{-3}$ 以内
+#[test]
+fn rc5_tiny_circle_is_drawn_near_the_pole() {
+    for src in ["x^2+y^2+z^2=1,z=0.999999", "z=0.999999,x^2+y^2+z^2=1", "x^2+y^2+z^2=1,z=0.9999"] {
+        for mut m in [rc2_run_3d(src, 2.0), run_3d(src, 2.0)] {
+            let pts = rc2_points(&mut m);
+            assert!(!pts.is_empty(), "{src}: {}", m.kind());
+            let c = if src.contains("0.9999,") || src.ends_with("0.9999") { 0.9999 } else { 0.999999 };
+            let r = if c == 0.9999 { 0.02 } else { 2e-3 };
+            for p in &pts {
+                let d = ((p[0] as f64).powi(2) + (p[1] as f64).powi(2) + (p[2] as f64 - c).powi(2)).sqrt();
+                assert!(d < r, "{src}: {p:?}");
+            }
+        }
+    }
+}
+
+/// D6: 今描けている交わり（球と平面・円柱と平面・放物面と平面・x の座標の平面）は、代入した道を使わず今とビットまで同じ。
+/// 「z − 0.5 = 0」と書くと代入の道に当たらない（片方が座標だけの辺でない）ので、その絵と比べる
+#[test]
+fn rc5_curves_that_already_draw_are_unchanged() {
+    let bits = |m: &graph_core::MeshResult| m.positions().iter().map(|v| v.to_bits()).collect::<Vec<u32>>();
+    for (src, same) in [
+        ("x^2+y^2+z^2=1,z=0.5", "x^2+y^2+z^2=1,z-0.5=0"),
+        ("x^2+y^2=1,z=0.3", "x^2+y^2=1,z-0.3=0"),
+        ("z=x^2+y^2,z=1", "z=x^2+y^2,z-1=0"),
+        ("x^2+y^2+z^2=4,x=1", "x^2+y^2+z^2=4,x-1=0"),
+        ("x^2+y^2+z^2=1,y=x", "x^2+y^2+z^2=1,y-x=0"),
+        ("x^2+y^2+z^2=4,z=2", "x^2+y^2+z^2=4,z-2=0"),
+    ] {
+        for half in [2.0, 3.0] {
+            let (a, b) = (rc2_run_3d(src, half), rc2_run_3d(same, half));
+            assert!(!a.positions().is_empty(), "{src}");
+            assert_eq!(bits(&a), bits(&b), "{src}（±{half}）の線が変わった");
+            assert_eq!(a.kind(), b.kind(), "{src}");
+        }
+    }
+}
+
+/// 代入した座標の式が表示範囲の外へ出る所は切る（$z = x^2 + 1, y = 0$ は ±2 の箱では $\lvert x\rvert \le 1$ だけ）。
+/// 縦でない座標の代入（$x = y^2, x = 0$ は z 軸）も
+#[test]
+fn rc5_substitution_stays_inside_the_box() {
+    use graph_core::equation::{compile, Plot};
+    definitions("");
+    let Ok(Plot::System { subst: Some(s), .. }) = compile("z=x^2+1,y=0") else { panic!("代入の道にならない") };
+    let dom = graph_core::mesh::Domain { lo: [-2.0; 3], hi: [2.0; 3] };
+    let m = graph_core::system::substituted_curve(&s, dom, 256);
+    let pts: Vec<&[f32]> = m.positions.chunks_exact(3).filter(|p| p[0].is_finite()).collect();
+    assert!(pts.iter().all(|p| p[0].abs() <= 1.0 + 1e-4 && p[1].abs() < 1e-6 && p[2] <= 2.0 + 1e-5), "{pts:?}");
+    let xs = pts.iter().map(|p| p[0]);
+    assert!(xs.clone().fold(f32::INFINITY, f32::min) < -0.999 && xs.fold(f32::NEG_INFINITY, f32::max) > 0.999, "{pts:?}");
+    let mut m = rc2_run_3d("x=y^2,x=0", 2.0);
+    let pts = rc2_points(&mut m);
+    assert!(pts.len() > 20 && pts.iter().all(|p| (p[0] as f64).abs() < 1e-6 && (p[1] as f64).abs() < 1e-6), "{pts:?}");
 }

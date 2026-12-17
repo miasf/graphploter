@@ -8832,7 +8832,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         }
         // 交わる線: 書いた順で 1 本目の等式の面の上で、2 本目の等式の線を取り出し、ニュートン法で寄せる（system.rs）。
         // 不等式があれば、線分を切る
-        P::System { eqs, cuts, exact, .. } if eqs.len() == 2 => {
+        P::System { eqs, cuts, exact, subst, .. } if eqs.len() == 2 => {
             let n = ctx.implicit_resolution;
             // 1 本目と同じ面になる 2 本目（定数倍・恒等式。#206）: 面そのものが解
             let surface = mesh::implicit_solid_opt(&eqs[0], dom, n, &[], 0, ctx.implicit_refine);
@@ -8874,6 +8874,22 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                         }
                     }
                     b.inner.positions = pos;
+                }
+            }
+            // 片方が「座標 = その座標を使わない式」なら、代入した平面の陰関数の線（文書 22 の RC5）。接する交わり（z = x⁴, z = 0）・
+            // 格子の 1 マスより小さい円（球と z = 0.999999）は上の道で描けない。D6: 上の道の線が無いか、線の長さの合計が代入した線の
+            // 0.8 倍より短いときだけ、代入した線にする（今描けている交わりは変えない）。平面の格子は 2D の曲線と同じ細かさ。
+            // 上の道に線があるときは、先に 3D の格子と同じ粗さで長さを見積もり（細かい格子の 1/10 ほどの時間）、明らかに足りていれば細かい線は作らない
+            if let Some(s) = subst.as_deref().filter(|_| !mesh::field_mode_is_split()) {
+                let now_len = system::curve_length(&b.inner.positions);
+                let maybe = now_len == 0.0 || now_len < 0.8 * 1.05 * system::curve_length(&system::substituted_curve(s, dom, n.max(8)).positions);
+                if maybe {
+                    let alt = system::substituted_curve(s, dom, (n * 4).clamp(8, 1200));
+                    let alt_len = system::curve_length(&alt.positions);
+                    let better = if now_len == 0.0 { alt_len > 0.0 || b.inner.positions.is_empty() } else { now_len < 0.8 * alt_len };
+                    if better && !alt.positions.is_empty() {
+                        b.inner = alt;
+                    }
                 }
             }
             for g in cuts {
