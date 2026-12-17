@@ -5,7 +5,8 @@
   "RD1",
   "RD5",
   "RD8",
-  "RD2"
+  "RD2",
+  "RD7"
  ],
  "guards": {
   "RD1": "\\\\operatorname|\\\\mathrm",
