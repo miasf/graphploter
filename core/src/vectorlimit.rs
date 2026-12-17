@@ -276,6 +276,7 @@ mod tests {
             convergence: None,
             cycle: Vec::new(),
             errors: [f64::NAN; 2],
+            decay: None,
         })
     }
 

@@ -58,6 +58,8 @@ pub struct Report {
     pub(crate) cycle: Vec<f64>,
     /// 左右の有限の値の誤差の見積もり（[`error_of`]。左・右の順。見積もりが無ければ NaN）。両側の値を比べるのに使う（#357）
     pub(crate) errors: [f64; 2],
+    /// 振れ幅がゆっくり縮むので振れの中心を値にしたとき（[`slow_decay`]。D8・#362）: `[p, 最後の区間に残る振れ幅の半分]`。ほかは None
+    pub(crate) decay: Option<[f64; 2]>,
 }
 
 #[derive(Clone)]
@@ -91,6 +93,19 @@ impl Report {
             Behavior::Oscillates => Err("振動のため、極限値を求められません".into()),
             Behavior::Unknown => Err("極限の収束を数値計算で確認できません".into()),
         }
+    }
+
+    /// 振れ幅がゆっくり縮む極限（D8・#362）の説明の文（「振れ幅は n^(−0.5) ほどで縮みます。n = 2^47 で ±7.8×10⁻⁸ ほど残るので、値はその桁まで」）。
+    /// 振れの中心を値にしなかった極限では None
+    pub(crate) fn decay_note(&self) -> Option<String> {
+        let [p, residual] = self.decay?;
+        let var = if self.variable.is_empty() { "n" } else { self.variable.as_str() };
+        let far = if self.target == f64::NEG_INFINITY { "−2^47" } else { "2^47" };
+        Some(format!(
+            "振れ幅は {var}^(−{}) ほどで縮みます。{var} = {far} で ±{} ほど残るので、値はその桁まで",
+            number_text((p * 20.0).round() / 20.0),
+            crate::sci2(residual),
+        ))
     }
 
     /// 極限の結果の分類（[`Report::value`] と同じ判定。点ごとの極限が、穴の理由を数えるのに使う。文書 2 の X7）
@@ -646,7 +661,7 @@ pub(crate) fn analyze(
     };
     let mut report = Report {
         variable: variable.to_string(), target, side, left, right, defined, sequence: false, lesson: Vec::new(), convergence: None,
-        cycle: Vec::new(), errors: [el, er],
+        cycle: Vec::new(), errors: [el, er], decay: None,
     };
     if graph && finite {
         let radius = (target.abs() / 8.0).max(1.0);
@@ -906,6 +921,118 @@ fn far_value(sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>, start:
     (last.is_finite() && previous.is_finite() && last < 0.8 * previous).then_some(v)
 }
 
+/// 振れ幅を見る遠くの区間 $[2^k, 2^{k+1}]$ の $k$（[`far_value`] と同じ 13〜47）と、区間ごとに見る所の数
+const DECAY_FIRST: i32 = 13;
+const DECAY_LAST: i32 = 47;
+/// 区間を 12 等分した所ごとに、続いた 2 つの添字（$m$・$m + 1$）を見る（$(-1)^n$ の偶奇・$\sin n$ の位相を区間ごとにそろえて拾う）
+const DECAY_PAIRS: usize = 12;
+/// 振れ幅が「そろって縮む」と言う下限（D8）。$n^{-0.25}$ でも $n = 2^{47}$ で $\pm 3 \times 10^{-4}$ ほど残る
+const DECAY_MIN_P: f64 = 0.25;
+
+/// [`slow_decay`] が見る位置: $k = 13, \dots, 47$ の区間ごとに $2 \cdot 12$ 個（$m_j = 2^k + \lfloor j 2^k / 12 \rfloor$ と $m_j + 1$）を
+/// `dir · (offset + scale · m)` にしたもの。数列は `offset` = 初めの添字 − 1・`scale` = 1、連続の $x \to \pm\infty$ は
+/// `scale` = 181/128（[`side_inputs`] のずらした列と同じ。整数だけを見ると $\sin(2\pi x)$ が 0 に見える）
+fn decay_inputs(offset: f64, scale: f64, dir: f64) -> Vec<f64> {
+    let mut xs = Vec::with_capacity((DECAY_LAST - DECAY_FIRST + 1) as usize * 2 * DECAY_PAIRS);
+    for k in DECAY_FIRST..=DECAY_LAST {
+        let base = 2.0_f64.powi(k);
+        for j in 0..DECAY_PAIRS {
+            let m = base + (j as f64 * base / DECAY_PAIRS as f64).floor();
+            xs.extend([m, m + 1.0].map(|m| dir * (offset + scale * m)));
+        }
+    }
+    xs
+}
+
+/// 振れ幅のゆっくり縮む極限の判定（[`slow_decay`]）
+#[derive(Debug, PartialEq)]
+enum SlowDecay {
+    /// 振れの中心の値と `[p, 最後の区間に残る振れ幅の半分]`
+    Converges(f64, [f64; 2]),
+    /// 振れ幅は縮んでいる（3 つの区間とも $p \ge 0.05$）が、値を言えるほどではない: 「振動」とは言わない
+    Shrinking,
+    /// 振れ幅が縮まない（$(-1)^n$・$\sin n$・$\sin(\ln n)$）か、値が有限でない
+    No,
+}
+
+/// 振れ幅のゆっくり縮む極限（D8・#362。$\frac{\sin n}{\sqrt n}$）: [`decay_inputs`] の位置の値 `values` を区間ごとに分け、
+/// 区間の振れ幅 $w_k$（最大 − 最小）と振れの中心 $c_k$（最大と最小の中央）を求める。$\log_2 w_k$ の $k$ への傾き $-p$ を、
+/// $k$ を 3 つに分けた所（13〜24・25〜36・37〜47）ごとに最小 2 乗で求め、
+/// - 3 つとも $p \ge 0.25$ で、そろい（最小が最大の 0.7 倍以上）、最後の区間の中心 $v$ がどの区間の [最小, 最大] にも
+///   最後の振れ幅の半分 $r$ の余裕で入れば、$v$ に収束（$\lvert v\rvert \le r$ なら 0、ほかは $r$ の桁に丸める）。
+///   中心が区間の外へ動き続ける列（$\sin(\ln n)$ は区間の中の振れ幅だけなら $n^{-1}$ で縮む・ゆっくり 0 へ減る $n^{-0.3}$）は、ここで外れる
+/// - 3 つとも $p \ge 0.05$ なら [`SlowDecay::Shrinking`]（$(-1)^n n^{-0.1}$）
+fn slow_decay(values: &[f64]) -> SlowDecay {
+    let block = 2 * DECAY_PAIRS;
+    let count = (DECAY_LAST - DECAY_FIRST + 1) as usize;
+    if values.len() != count * block || values.iter().any(|v| !v.is_finite()) {
+        return SlowDecay::No;
+    }
+    let ranges: Vec<(f64, f64)> = values
+        .chunks_exact(block)
+        .map(|c| c.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &v| (lo.min(v), hi.max(v))))
+        .collect();
+    if ranges.iter().any(|&(lo, hi)| hi <= lo) {
+        return SlowDecay::No;
+    }
+    let logs: Vec<f64> = ranges.iter().map(|&(lo, hi)| (hi - lo).log2()).collect();
+    // 傾き（最小 2 乗）の符号を変えたもの = p
+    let rate = |ys: &[f64]| {
+        let n = ys.len() as f64;
+        let mean_x = (n - 1.0) / 2.0;
+        let mean_y = ys.iter().sum::<f64>() / n;
+        let (sxy, sxx) = ys.iter().enumerate().fold((0.0, 0.0), |(sxy, sxx), (i, &y)| {
+            let dx = i as f64 - mean_x;
+            (sxy + dx * (y - mean_y), sxx + dx * dx)
+        });
+        -sxy / sxx
+    };
+    let third = count.div_ceil(3);
+    let rates: Vec<f64> = logs.chunks(third).map(rate).collect();
+    let lo = rates.iter().copied().fold(f64::INFINITY, f64::min);
+    let hi = rates.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    if lo >= DECAY_MIN_P && lo >= 0.7 * hi {
+        let (last_lo, last_hi) = ranges[count - 1];
+        let residual = 0.5 * (last_hi - last_lo);
+        let center = 0.5 * (last_lo + last_hi);
+        if ranges.iter().all(|&(lo, hi)| lo - residual <= center && center <= hi + residual) {
+            let value = if center.abs() <= residual {
+                0.0
+            } else {
+                // r の桁（10^⌈log₁₀ r⌉）に丸める（1 + sin n / √n の 1.000000003 を 1 に）
+                let digits = -residual.log10().ceil() as i32;
+                let unit = 10f64.powi(digits.abs());
+                if digits >= 0 { (center * unit).round() / unit } else { (center / unit).round() * unit }
+            };
+            return SlowDecay::Converges(value, [rate(&logs), residual]);
+        }
+    }
+    if lo >= 0.05 { SlowDecay::Shrinking } else { SlowDecay::No }
+}
+
+/// 連続の $x \to \pm\infty$ の極限で、判定できない・振動と言った側を、振れ幅のゆっくり縮む極限（[`slow_decay`]。D8・#362）として調べ直す。
+/// $\frac{\sin x}{\sqrt x}$ は振れの中心 0 に収束、振れ幅が縮むだけ（$x^{-0.1}\sin x$）なら「振動」と言わずに判定できない。
+/// 1 つのプログラムに組めた `@lim` の本体（`expand.rs` の `limit_form`）だけが使う（標本が重い本体・点ごとの極限では見ない）
+pub(crate) fn settle_slow_decay(sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>, report: &mut Report) -> Result<(), String> {
+    if !report.target.is_infinite() {
+        return Ok(());
+    }
+    let dir = report.target.signum();
+    let side = if dir > 0.0 { &mut report.right } else { &mut report.left };
+    if !matches!(side, Behavior::Unknown | Behavior::Oscillates) {
+        return Ok(());
+    }
+    match slow_decay(&sample(&decay_inputs(0.0, 181.0 / 128.0, dir))?) {
+        SlowDecay::Converges(v, d) => {
+            *side = Behavior::Value(v);
+            report.decay = Some(d);
+        }
+        SlowDecay::Shrinking => *side = Behavior::Unknown,
+        SlowDecay::No => {}
+    }
+    Ok(())
+}
+
 fn sequence_through(
     sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>, variable: &str, graph: bool, start: f64, last: usize,
     series: bool, far: bool,
@@ -953,15 +1080,30 @@ fn sequence_through(
             right = Behavior::Value(inf);
         }
     }
+    let mut decay = None;
     if matches!(right, Behavior::Unknown | Behavior::Oscillates) && far {
         if let Some(v) = far_value(sample, start, &near, &earlier) {
             right = Behavior::Value(v);
+        } else if let Ok(values) = sample(&decay_inputs(start - 1.0, 1.0, 1.0)) {
+            // 振れ幅のゆっくり縮む列（D8・#362）。続いた項の区間（添字 4,096 の手前）の離れ方も、その 1/4 の所より縮んでいること（far_value と同じ）
+            match slow_decay(&values) {
+                SlowDecay::Converges(v, d) if {
+                    let off = |ys: &[f64]| ys.iter().map(|y| if y.is_finite() { (y - v).abs() } else { f64::INFINITY }).fold(0.0, f64::max);
+                    let (last, previous) = (off(&near), off(&earlier));
+                    last.is_finite() && previous.is_finite() && last < 0.8 * previous
+                } => {
+                    right = Behavior::Value(v);
+                    decay = Some(d);
+                }
+                SlowDecay::Converges(..) | SlowDecay::Shrinking => right = Behavior::Unknown,
+                SlowDecay::No => {}
+            }
         }
     }
     let cycle = if matches!(right, Behavior::Oscillates) { cycle(&near_at, &near, &earlier_at, &earlier) } else { Vec::new() };
     let mut report = Report {
         variable: variable.to_string(), target: f64::INFINITY, side: 0, left: Behavior::Unknown, right, defined: None,
-        sequence: true, lesson: Vec::new(), convergence: None, cycle, errors: [f64::NAN; 2],
+        sequence: true, lesson: Vec::new(), convergence: None, cycle, errors: [f64::NAN; 2], decay,
     };
     if !graph {
         return Ok((None, report));
@@ -1024,6 +1166,24 @@ mod tests {
         assert_eq!(power_growth(&near(&|x| x.powf(-0.05))), None);
         // 浅い所で減ってから、深い所だけ c/r で増える（桁落ちの雑音の形）列は言わない
         assert_eq!(power_growth(&near(&|x| x + 1e-16 / x)), None);
+    }
+
+    /// 振れ幅のゆっくり縮む極限（D8・#362）: 縮み方がそろい、振れの中心が動かない列だけ値にする
+    #[test]
+    fn slow_decay_needs_steady_shrinking_and_center() {
+        let judge = |f: fn(f64) -> f64| slow_decay(&decay_inputs(0.0, 1.0, 1.0).into_iter().map(f).collect::<Vec<_>>());
+        let SlowDecay::Converges(v, [p, r]) = judge(|n| n.sin() / n.sqrt()) else { panic!("sin n / √n") };
+        assert!(v == 0.0 && (p - 0.5).abs() < 0.02 && (2e-8..2e-7).contains(&r), "{v} {p} {r:e}");
+        let SlowDecay::Converges(v, _) = judge(|n| 1.0 + n.sin() / n.sqrt()) else { panic!("1 + sin n / √n") };
+        assert_eq!(v, 1.0);
+        // 縮まない（sin n）・区間ごとの振れ幅がそろわない（sin(ln n)）
+        assert_eq!(judge(f64::sin), SlowDecay::No);
+        assert_eq!(judge(|n| n.ln().sin()), SlowDecay::No);
+        // p = 0.1 は縮むだけ、振れの中心が 1/ln n で動く列は値にしない
+        assert_eq!(judge(|n| if n % 2.0 == 0.0 { 1.0 } else { -1.0 } * n.powf(-0.1)), SlowDecay::Shrinking);
+        assert!(!matches!(judge(|n| 1.0 / n.ln() + n.sin() / n.sqrt()), SlowDecay::Converges(..)));
+        // ゆっくり 0 へ減るだけの n^(−0.3) は、最後の区間の中心（5 × 10⁻⁵）を値にしない
+        assert!(!matches!(judge(|n| n.powf(-0.3)), SlowDecay::Converges(..)));
     }
 
     /// 有限の値の誤差の見積もり（#317・#318）: いちばん寄った窓の離れ方

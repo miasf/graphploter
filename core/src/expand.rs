@@ -4365,11 +4365,23 @@ impl<'a> Expander<'a> {
         if let Ok((expanded, prog)) = symbolic {
             prog.used_params().iter().for_each(|p| note_param(p));
             let mut sample = |xs: &[f64]| Ok(limit::program_samples(&prog, xs));
+            // 振れ幅のゆっくり縮む極限（D8・#362）は、値と一緒に残る振れ幅を説明に出す
+            let explain = |report: &limit::Report| {
+                if let Some(note) = report.decay_note() {
+                    add_note(&note);
+                }
+            };
             if sequence {
-                return limit::sequence_closed_form(&mut sample, var, graph, start).map(done);
+                let result = limit::sequence_closed_form(&mut sample, var, graph, start)?;
+                explain(&result.1);
+                return Ok(done(result));
             }
             let removable = limit::removable_quotient(&expanded, &local, point, self.params);
-            let report = limit::analyze(&mut sample, var, point, side, removable, graph)?;
+            let mut report = limit::analyze(&mut sample, var, point, side, removable, graph)?;
+            if removable.is_none() {
+                limit::settle_slow_decay(&mut sample, &mut report)?;
+                explain(&report);
+            }
             return Ok(LimitForm::Report(graph.then_some(Graph::Function(prog)), report));
         }
         let error = symbolic.err().unwrap();
