@@ -483,3 +483,67 @@ fn rc3_judge_is_fast() {
         assert!(best < 2.0, "{src}: {best:.3} ms");
     }
 }
+
+// ---- RC10: 細い山を区間演算で探す（D10）。格子の点と点の間に収まる山の頂・谷の底まで、陽関数の面に頂点を置く ----
+
+/// 陽関数の面の頂点の高さ（z）の最小と最大（表示範囲 ±5・細かさ 150。画面の 3D と同じ）
+fn rc10_heights(src: &str) -> (f32, f32) {
+    let m = run_3d(src, 5.0);
+    let pos = m.positions();
+    assert!(!pos.is_empty(), "{src}: 面が無い");
+    pos.chunks_exact(3).fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), p| (a.min(p[2]), b.max(p[2])))
+}
+
+/// $z = e^{-k((x-a)^2+(y-b)^2)}$（$k = 10^3$〜$10^6$）の頂点の高さの最大が 0.9 以上（谷 $-e^{\dots}$ は最小が −0.9 以下）。
+/// 計画の (3, −2) は、細かさ 150 の格子（間隔 1/15）の点にちょうど乗るので RC10 の前から 1 だった。格子の点の間にある山
+/// （一覧の 698〜701 の (0.137, −0.219) と、RC10 の前に 0.73〜0.86 だった位置）も見る
+#[test]
+fn rc10_thin_peaks_reach_the_top() {
+    let at = [(3.0, -2.0), (0.137, -0.219), (-0.1984, -1.5054), (1.4478, -1.1288), (3.0717, -1.8787), (3.0333, -2.0333), (-4.2382, -3.6949)];
+    for (a, b) in at {
+        for k in ["1000", "10000", "100000", "1000000"] {
+            let src = format!("z=e^(-{k}((x-({a}))^(2)+(y-({b}))^(2)))");
+            let (_, top) = rc10_heights(&src);
+            assert!((0.9..=1.0 + 1e-6).contains(&top), "{src}: 頂点の高さの最大 {top}");
+        }
+    }
+    for k in ["1000", "1000000", "100000000"] {
+        let src = format!("z=-e^(-{k}((x-1.4478)^(2)+(y+1.1288)^(2)))");
+        let (bottom, _) = rc10_heights(&src);
+        assert!((-1.0 - 1e-6..=-0.9).contains(&bottom), "{src}: 頂点の高さの最小 {bottom}");
+    }
+}
+
+/// 格子で形の取れている面（区間の正確な式・見積もりすぎの多い式・極・見える高さを横切る急な斜面）は、
+/// 2 段目（細い山の頂を追う所）の有無でメッシュがビットまで同じ（三角形の数も同じ）
+#[test]
+fn rc10_resolved_surfaces_are_unchanged() {
+    for src in ["z=x^2+y^2", "z=sin(x y)", "z=x^3-3x y^2", "z=(x-y)/(x+y)", "z=sin(x^2+y^2)/(x^2+y^2)", "z=e^(-(x^2+y^2))"] {
+        graph_core::mesh::set_peak_search(false);
+        let before = run_3d(src, 5.0);
+        graph_core::mesh::set_peak_search(true);
+        let after = run_3d(src, 5.0);
+        assert_eq!(before.indices().len(), after.indices().len(), "{src}: 三角形の数");
+        assert!(before.positions() == after.positions() && before.indices() == after.indices(), "{src}: メッシュが変わった");
+    }
+}
+
+/// $z = \sin(xy)$ の時間が、2 段目の無いときの 1.2 倍以下（9 回の最小どうし）
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "timing")]
+fn rc10_sin_xy_time() {
+    let best = |on: bool| {
+        graph_core::mesh::set_peak_search(on);
+        let mut ms = f64::INFINITY;
+        for _ in 0..9 {
+            let t = std::time::Instant::now();
+            let _ = run_3d("z=sin(x y)", 5.0);
+            ms = ms.min(t.elapsed().as_secs_f64() * 1e3);
+        }
+        ms
+    };
+    let (off, on) = (best(false), best(true));
+    graph_core::mesh::set_peak_search(true);
+    eprintln!("z = sin(xy): 2 段目なし {off:.2} ms、あり {on:.2} ms");
+    assert!(on <= 1.2 * off, "2 段目なし {off:.2} ms、あり {on:.2} ms");
+}
