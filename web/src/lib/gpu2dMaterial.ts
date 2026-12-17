@@ -190,18 +190,28 @@ void gRect(int t, vec2 c, vec2 h, vec2 px, float hw, out vec2 lo, out vec2 hi) {
   }
 }
 
+// 画素の矩形の上の区間 r で、不等式 G ≤ 0 が: 0 全部で成り立つ（上端が 0 以下で、矩形の全部で定義される）、
+// 1 分からない（境目）、2 どこでも成り立たない（空・下端が正）。不等式が何本あっても、画素の判定は大きいほう（max）。
+// 前は 2 つの bool（regOut・regAll）を「!(r.hi <= 0.0 && r.d >= 1) なら regAll = false」で下ろしていたが、Windows の Chrome
+// （ANGLE の Direct3D 11 の HLSL のコンパイラ）がこれを誤って組み立て、regAll がいつも true になっていた（#368。OpenGL・SwiftShader は正しい）。
+// 境目の画素が全部塗られ（なめらかにならない）、区間が分からない（全部の実数）画素はどこでも塗られた（「または」の領域が平面全体）
+int gCutClass(Div r) {
+  if (gi_none(r) || r.lo > 0.0) return 2;
+  if (r.hi <= 0.0 && r.d >= 1) return 0;
+  return 1;
+}
+
 // 区間演算（gFI）・二重数（gFD）を呼ぶ所を 1 か所ずつにした、画素ごとの判定。
 // WebGL を Direct3D に変換するとき（Windows の Chrome など）は、関数を呼ぶ所ごとに中身を複製し、決まった回数のループも展開する。
 // 区間演算は式の命令ごとに大きな下請けの関数を呼ぶので、呼ぶ所が多いとコンパイルに何秒もかかっていた。
 // そこで、調べることを「仕事」の列にして、1 本のループの中で 1 回に 1 つずつ行う:
-//   段 0（領域だけ）: 不等式 k ごとに、画素の矩形の上の区間（全部満たす・全部満たさない・境目）
+//   段 0（領域だけ）: 不等式 k ごとに、画素の矩形の上の区間（gCutClass。reg は全部の不等式の大きいほう: 0 全部満たす・1 境目・2 外）
 //   段 1: 曲線（等式、または境目の線を引く不等式）ごとに、矩形 t の判定（無い・必ずある・分からない（連続）・分からない（連続でない））。
 //         R で分からなければ 2 × 2、それでも分からなければ 4 × 4 に分け、最後まで分からなければ、連続なら描き、連続でなければ描かない。
 //         描くと決まったら、二重数の勾配で F / |∇F| を画素単位の距離に直し、線の太さとの差でなめらかに塗る
-void gWork(vec2 c, vec2 px, float hw, out float line, out bool regOut, out bool regAll) {
+void gWork(vec2 c, vec2 px, float hw, out float line, out int reg) {
   line = 0.0;
-  regOut = false;
-  regAll = true;
+  reg = 0;
   vec2 h = px * (0.5 + hw);
 #if G_EQ == 1
   int phase = 1;
@@ -230,11 +240,10 @@ void gWork(vec2 c, vec2 px, float hw, out float line, out bool regOut, out bool 
     }
     Div r = gFI(f, lo, hi);
     if (phase == 0) {
-      if (gi_none(r) || r.lo > 0.0) regOut = true;
-      if (!(r.hi <= 0.0 && r.d >= 1)) regAll = false;
+      reg = max(reg, gCutClass(r));
       k++;
       // 領域の外と分かったら、残りの不等式は調べない（境目の線は、線の太さの分だけ外にはみ出すので調べる）
-      if (regOut || k >= G_CUTS) {
+      if (reg == 2 || k >= G_CUTS) {
         phase = 1;
         k = gNextLine(0);
         if (k < 0) phase = 2;
@@ -325,15 +334,14 @@ void main() {
   vec2 px = abs(uDx) + abs(uDy);
   float hw = 0.5 * uWidth * uRatio;
   float line;
-  bool regOut;
-  bool regAll;
-  gWork(vQ, px, hw, line, regOut, regAll);
+  int reg;
+  gWork(vQ, px, hw, line, reg);
   float fill = 0.0;
   // 外部の塗り（PT0）: 画素のうち領域の外の割合 × 濃さ。式が定義されない所も外
   float outside = 0.0;
 #if G_EQ == 0
-  if (!regOut) {
-    if (regAll) {
+  if (reg != 2) {
+    if (reg == 0) {
       fill = 1.0;
     } else {
       // 境目の画素: 2 × 2 の点で塗る割合

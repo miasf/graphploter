@@ -69,5 +69,5 @@ e79e4113f6a33d70    5120 x^8 + y^8 + z^8 - 1
 a58b7770cb60da2d      52 gamma(x) - y
 007985661f5c791e      51 surd(x, 2) - y
 aa31637c349bb9e7    3254 cbrt(x) - y
-f3a4a87a5479bf9a   21142 glsl_prelude_all
+ed7596e9b8d9fa65   21254 glsl_prelude_all
 2339a1d1e48fca48    8536 glsl_bundle

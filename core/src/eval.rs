@@ -482,6 +482,32 @@ fn surd_real_path(x: f64, n: f64) -> f64 {
     if v.im == 0.0 { v.re } else { f64::NAN }
 }
 
+/// 命令 `op` が、値の無い所（NaN）を外にする包み min(+∞, g)・max(−∞, g)（[`crate::diff::nan_outside`]）なら、g の命令の番号。
+/// 区間演算・GLSL の区間では、g が箱の全部で定義されていれば（飾りが Def 以上）g の区間そのまま（値の無い点が無いので、
+/// 包みは何もしない）、そうでなければ何も言えない（全部の実数・飾り Trv）。前は定数 ±∞ を「分からない」にしていたので、
+/// 包んだ式（「または」の領域）の区間がどこでも全部の実数になり、2D の GPU の塗りが画素ごとに外と言えなかった（#368）。
+/// 引数の順が逆の min(g, +∞)（値は +∞ < g ? +∞ : g なので、NaN は NaN のまま）も、値は定義される所で g なので、同じ決まりで正しい
+fn nan_wrapped(ops: &[Op], op: &Op) -> Option<usize> {
+    let inf = |k: usize, sign: f64| matches!(ops[k], Op::Const(c) if c.im == 0.0 && c.re == sign * f64::INFINITY);
+    match *op {
+        Op::Call2(Func::Min, a, b) if inf(a, 1.0) && !inf(b, 1.0) => Some(b),
+        Op::Call2(Func::Min, a, b) if inf(b, 1.0) && !inf(a, 1.0) => Some(a),
+        Op::Call2(Func::Max, a, b) if inf(a, -1.0) && !inf(b, -1.0) => Some(b),
+        Op::Call2(Func::Max, a, b) if inf(b, -1.0) && !inf(a, -1.0) => Some(a),
+        _ => None,
+    }
+}
+
+/// 命令 `op` の引数（何番目の命令の結果か）のどれかが `f` を満たすか（区間演算の速い道のため、列を作らない）
+fn any_arg(op: &Op, f: impl Fn(usize) -> bool) -> bool {
+    match op {
+        Op::Const(_) | Op::Var(_) => false,
+        Op::Neg(a) | Op::Call1(_, a) => f(*a),
+        Op::Bin(_, a, b) | Op::Call2(_, a, b) => f(*a) || f(*b),
+        Op::CallN(_, v) | Op::Limit(_, v) | Op::Sweep(_, v) | Op::Root(_, v) => v.iter().any(|&k| f(k)),
+    }
+}
+
 /// 命令 `b` が、1 以上の奇数の整数の定数なら、その値（n 乗根を単調な関数として扱える所。区間演算・GLSL）
 fn odd_root_index(ops: &[Op], b: usize) -> Option<f64> {
     match ops[b] {
@@ -778,13 +804,26 @@ impl Code {
 
     fn interval_with(&self, boxes: &[Interval], regs: &mut Vec<Interval>) -> Option<Interval> {
         use crate::interval as iv;
+        let finite = |i: Interval| i.lo.is_finite() && i.hi.is_finite();
+        // ±∞ の定数を置いたか（値の無い所を外にする包みの引数。ほかの命令の引数になったら分からない）
+        let mut saw_inf = false;
         for op in &self.ops {
+            // 包み min(+∞, g)・max(−∞, g): ここまで来た g は箱の全部で定義されている（分からなければもう None）ので、g の区間そのまま
+            if let Some(g) = nan_wrapped(&self.ops, op) {
+                let v = regs[g];
+                regs.push(v);
+                continue;
+            }
+            if saw_inf && any_arg(op, |k| !finite(regs[k])) {
+                return None;
+            }
             let r = |k: usize| regs[k];
             let v = match op {
                 Op::Const(c) => {
-                    if c.im != 0.0 || !c.re.is_finite() {
+                    if c.im != 0.0 || c.re.is_nan() {
                         return None;
                     }
+                    saw_inf |= c.re.is_infinite();
                     Interval::point(c.re)
                 }
                 Op::Var(k) => boxes[*k],
@@ -842,7 +881,12 @@ impl Code {
             };
             regs.push(v);
         }
-        Some(regs[self.outs[0]])
+        let out = regs[self.outs[0]];
+        // 式が ±∞ の定数そのもの（包みの外）なら、今までどおり分からない
+        if saw_inf && !finite(out) {
+            return None;
+        }
+        Some(out)
     }
 
     /// 飾り付きの区間演算（[`Program::eval_interval_dec`]）。今の区間演算の関数（`iv::*`）をそのまま使い、
@@ -851,6 +895,13 @@ impl Code {
         use crate::interval::{self as iv, dec_domain, dec_mod, dec_of, dec_step, Dec, DecInterval as D};
         let mut regs: Vec<D> = Vec::with_capacity(self.ops.len());
         for op in &self.ops {
+            // 包み min(+∞, g)・max(−∞, g): g が箱の全部で定義されていれば g、そうでなければ（空も。外の +∞ になる所がある）何も言えない。
+            // 空にすると、「または」の min が空を拾って、ほかの条件で中の所まで外にしてしまう
+            if let Some(g) = nan_wrapped(&self.ops, op) {
+                let v = regs[g];
+                regs.push(if !v.is_empty() && v.dec >= Dec::Def { v } else { D::entire(Dec::Trv) });
+                continue;
+            }
             let args: Vec<usize> = match op {
                 Op::Const(_) | Op::Var(_) => Vec::new(),
                 Op::Neg(a) | Op::Call1(_, a) => vec![*a],

@@ -11,6 +11,7 @@
 // - 不等式の領域: 中は塗り、外は塗らない。≤ の境目は実線、< の境目は描かない（点線はメッシュの線のまま）
 // - 2D の切り口の位置 c（uniform の uPos。文書 10 の SL1）: 球の z = 1 の切り口が半径 √3 の円
 // - 外部の塗り（uniform の uOutside。文書 11 の PT0）: 単位円板の外の画素が灰色、中は式の色で、uOutside = 0 の絵と同じ画素
+// - 「または」の領域（計算エンジンの道 graph_core::plot で作った GLSL。#368）: 中だけを塗り、平面全体を塗らない。境目の画素は途中の濃さ
 import { execFileSync } from 'child_process'
 import path from 'path'
 import { fileURLToPath, pathToFileURL } from 'url'
@@ -125,6 +126,30 @@ const painted = (alpha, x0, x1, y0, y1) => {
   return c
 }
 
+/** 不透明度で画素を数える: 少しでも塗った画素と、塗りの途中（境目の画素。0 < 不透明度 < 120。中は uFill = 0.5 の 128） */
+const coverage = (alpha) => {
+  let any = 0
+  let partial = 0
+  for (const v of alpha) {
+    if (v > 0) any++
+    if (v > 0 && v < 120) partial++
+  }
+  return { any, partial }
+}
+
+/** 「または」の領域（#368）: 中の点を塗り、外の点は塗らず、塗った画素が領域の面積（画素）の 1.1 倍以下 */
+const regionChecks = (a, inside, outside, area) => {
+  const c = coverage(a)
+  return [
+    [`中 ${inside.map((p) => `(${p})`).join('・')} を塗る`, inside.every(([x, y]) => at(a, x, y) > 0.3)],
+    [`外 ${outside.map((p) => `(${p})`).join('・')} は塗らない`, outside.every(([x, y]) => at(a, x, y) === 0)],
+    [`塗った画素 ${c.any} が面積 ${Math.round(area)} 画素の 1.1 倍以下（平面全体を塗らない）`, c.any < 1.1 * area],
+  ]
+}
+/** 1 単位の画素数 */
+const UNIT = N / (DOM[2] - DOM[0])
+const DISK = Math.PI * UNIT * UNIT
+
 /** 曲線が通る所の近く（±2 画素）で、いちばん濃い画素 */
 const near = (alpha, x, y) => {
   let m = 0
@@ -218,6 +243,27 @@ const checks = {
     ['y ≥ 0 の側の円が出る', near(a, 0, 3) > 0.5 && near(a, 3 * Math.cos(1), 3 * Math.sin(1)) > 0.5],
     ['y < 0 の側は出ない', near(a, 0, -3) === 0],
   ],
+  // 境目の画素は塗る割合（2 × 2 の点）でなめらかに（#368: Windows の Chrome（Direct3D 11）で画素の判定がいつも「全部中」になり、
+  // 境目の画素を全部塗っていて 0 画素だった。円周 2π × 80 ≈ 500 画素のうち、直した後は 300 ほど）
+  'x^2+y^2 < 4': (a) => [
+    ['中を塗る・外は塗らない', at(a, 0, 0) > 0.3 && at(a, 1.5, 0) > 0.3 && at(a, 3, 3) === 0 && at(a, -2.5, 0) === 0],
+    [`境目の画素を途中の濃さで塗る（${coverage(a).partial} 画素）`, coverage(a).partial > 100],
+  ],
+  // 計算エンジンの道で作った「または」の領域（#368: 区間がどこでも全部の実数になり、Windows の Chrome で平面全体を塗っていた）
+  'x^2+y^2<1∨(x-3)^2+y^2<1': (a) => [
+    ...regionChecks(a, [[0, 0], [3, 0], [0.5, -0.5]], [[1.5, 0], [-3, 3], [4.5, -4.5], [0, 1.5]], 2 * DISK),
+    [`境目の画素を途中の濃さで塗る（${coverage(a).partial} 画素）`, coverage(a).partial > 100],
+  ],
+  '(1<x<2)∨(3<x<4)': (a) => regionChecks(a, [[1.5, 0], [3.5, 4], [1.2, -4]], [[2.5, 0], [0, 0], [4.5, -3], [-3.5, 2]], 2 * UNIT * N),
+  // サンプル「論理式で書いた領域」: 右半分
+  '(x>0∧y>0)∨(x>0∧y<=0)': (a) => regionChecks(a, [[2, 2], [2, -2], [4, 0.5]], [[-2, 0], [-0.5, 3], [-4, -4]], (N * N) / 2),
+  'x^2+y^2<1∨(x-3)^2+y^2<1∨(x+3)^2+y^2<1': (a) =>
+    regionChecks(a, [[-3, 0], [0, 0], [3, 0]], [[1.5, 0], [-1.5, 0], [0, 3], [4.5, 4.5]], 3 * DISK),
+  '⦃(x,y)∣x^2+y^2<1⦄∪⦃(x,y)∣(x-3)^2+y^2<1⦄': (a) => regionChecks(a, [[0, 0], [3, 0]], [[1.5, 0], [-3, 3], [0, -2]], 2 * DISK),
+  // 値の無い条件（x < 0 の y ≤ √x）は外: x < 0 でも y ≥ 2 は塗る（文書 22 の D11）。
+  // 面積は y ≥ 2 の 10 × 3 と、その下の y ≤ √x の ∫₀⁴ (√x + 5) dx + 1 × 7
+  'y<=sqrt(x)∨y>=2': (a) =>
+    regionChecks(a, [[-3, 3], [3, 1], [1, -4]], [[-3, 0], [-3, 1.9], [3, 1.9]], (30 + 16 / 3 + 20 + 7) * UNIT * UNIT),
 }
 
 /** 座標 (x, y) の画素の RGBA（0〜255） */
