@@ -366,7 +366,8 @@ pub fn infinite_prod(t: &Term, k: &str, lo: &Int) -> Result<Term, Stop> {
     // モニックな分子 Π(k + α_i) の k^{deg−1} の係数は Σα_i
     match num::sign(&(n.0[deg - 1].clone() - &d.0[deg - 1])) {
         1 => return Err(Stop::NotExist("項が 1 + c/k（c > 0）の形なので、∞ までの積は ∞ に発散します".into())),
-        -1 => return Err(Stop::NotExist("項が 1 − c/k（c > 0）の形なので、∞ までの積は 0 に発散します".into())),
+        // 理由の一言は値の注と同じ（文書 22 の RC1・D12）
+        -1 => return Err(Stop::NotExist(format!("項が 1 − c/k（c > 0）の形なので、∞ までの積は 0 に発散します（{}）", crate::product::PROD_ZERO_WHY))),
         _ => {}
     }
     let (Some(mut top), Some(mut bottom)) = (monic_factors(&n, &budget), monic_factors(&d, &budget)) else {

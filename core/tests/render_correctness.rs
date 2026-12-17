@@ -47,3 +47,15 @@ fn rc1_pointwise_note_says_why_once() {
     let m = run_2d("y=@prod(k,1,∞) (1+x/k)", (0.5, 3.0));
     assert!(!m.kind().contains(WHY), "{}", m.kind());
 }
+
+/// RC1 の 4 か所目（D12）: 厳密値の道の「存在しません」の理由にも同じ一言
+#[test]
+fn rc1_exact_reason_says_why_zero_is_divergence() {
+    use graph_core::exact::{evaluate, Outcome};
+    let params = Params::new();
+    let _d = expand::install(expand::Defs::parse("", &params));
+    match evaluate("@prod(k,1,∞) (1-1/(k+1))", &params).outcome {
+        Outcome::NotExist(why) => assert!(why.contains("0 に発散します") && why.contains(WHY), "{why}"),
+        other => panic!("{other:?}"),
+    }
+}
