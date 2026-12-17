@@ -40,7 +40,7 @@ import { applyShownRotation, createRaycastMaterial, createRaycastUniforms, RAY_M
 import { COLORMAP_INDEX, colormapColor, valueT, logRange, createGridUniforms, createSurfaceMaterial, type GridUniforms } from './surfaceMaterial'
 import { levelStep, validRange } from './valueColor'
 import { bandStep, bandValue, bandT } from './bands'
-import { DOT_PX, POI_COLOR, type FlatDot, flatDotsInfo, makeFlatDots, pointDotPx, setAllDotColors, setAllDotSizes, setDotSize } from './flatDots'
+import { DOT_PX, POI_COLOR, type FlatDot, dotScaleFor, flatDotsInfo, makeFlatDots, pointDotPx, setAllDotColors, setAllDotSizes, setDotSize } from './flatDots'
 import { POI_STRIDE } from './poiText'
 import { heightRange, liftBase, liftScale } from './lift'
 import { buildCurtain, curtainMesh, unrollTarget, type Curtain, type CurtainMesh, type UnrollTarget } from './curtain'
@@ -2712,6 +2712,38 @@ export class Viewer {
   /** 描く所の大きさ（CSS ピクセル。benchCapture に渡す大きさ） */
   benchViewSize(): { w: number; h: number } {
     return { w: this.viewW, h: this.viewH }
+  }
+
+  /**
+   * 見えている点の印の画面の上の直径（CSS の画素）の最大を、種類ごとに（?bench=1&set=samples の記録。点が大きすぎる例を探す）。
+   * flat: 2D の平らな円、points: PointsMaterial の点、sphere: 3D の点の球（遠近で変わるので今の視点での最大）
+   */
+  benchDotPx(): { flat: number; points: number; sphere: number } {
+    const out = { flat: 0, points: 0, sphere: 0 }
+    const ratio = this.renderer.getPixelRatio()
+    const cam = this.camera
+    const perPixel = (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)) / Math.max(1, this.viewH)
+    const m = new THREE.Matrix4()
+    const p = new THREE.Vector3()
+    const q = new THREE.Quaternion()
+    const s = new THREE.Vector3()
+    this.scene.updateMatrixWorld()
+    this.scene.traverseVisible((o) => {
+      if (o instanceof THREE.Points) {
+        if (o.userData.flatDots) {
+          const a = o.geometry.getAttribute('aSize') as THREE.BufferAttribute | undefined
+          if (a) for (let i = 0; i < a.count; i++) out.flat = Math.max(out.flat, a.getX(i))
+        } else if (o.material instanceof THREE.PointsMaterial && !o.material.sizeAttenuation) out.points = Math.max(out.points, o.material.size / ratio)
+      } else if (o instanceof THREE.InstancedMesh && (o.geometry === dotSphereGeo || o.geometry === denseDotSphereGeo)) {
+        for (let i = 0; i < o.count; i++) {
+          o.getMatrixAt(i, m)
+          m.premultiply(o.matrixWorld).decompose(p, q, s)
+          const dist = cam instanceof THREE.PerspectiveCamera ? p.distanceTo(cam.position) : 1
+          if (dist > 0) out.sphere = Math.max(out.sphere, (2 * s.x) / (dist * perPixel))
+        }
+      }
+    })
+    return out
   }
 
   /** 今の場面の、動かしている間の画質の設定・段階の一覧・質を下げうる層の数（?bench=1&set=samples の Q10 の記録） */
@@ -8542,7 +8574,7 @@ export class Viewer {
       if (extra.line.userData.ink) m.color.set(this.theme.text)
       m.linewidth = style.lineWidth
       this.colorDots(extra.dots, c)
-      extra.dots.userData.scale = Math.max(0.7, style.lineWidth / 3)
+      extra.dots.userData.scale = dotScaleFor(style.lineWidth)
       this.placeDots(extra.dots)
     }
     const nb = this.neighborhoods.get(id)
@@ -8571,7 +8603,7 @@ export class Viewer {
       m.linewidth = style.lineWidth
       if (!this.colorIfsDots(p.line, p.dots, style)) this.colorDots(p.dots, c)
       // 線の太さ 3 で 1 倍。細くしても小さくなりすぎないように
-      p.dots.userData.scale = Math.max(0.7, style.lineWidth / 3)
+      p.dots.userData.scale = dotScaleFor(style.lineWidth)
       this.placeDots(p.dots)
       return
     }

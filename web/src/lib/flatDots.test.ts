@@ -1,5 +1,5 @@
 // 2D の点の印（平らな円。文書 15 の PI1）の、形のデータの並びのテスト
-import { DENSE_DOTS, DOT_PX, POI_COLOR, RING_PX, dotAttributes, pointDotPx, type FlatDot } from './flatDots.ts'
+import { DENSE_DOTS, DOT_PX, POI_COLOR, RING_PX, dotAttributes, dotScaleFor, pointDotPx, type FlatDot } from './flatDots.ts'
 
 function check(actual: unknown, expected: unknown) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
@@ -39,6 +39,11 @@ near(a.ring, [...g, ...g, ...g, ...b, 0, 0, 0])
 // 点の行の直径: 8 px × 太さの倍率。点が 1,000 個以上の行（点の集まり）は 3.5 px × 倍率（計画との違い。0 章）
 check(pointDotPx(1, 1), 8)
 check(pointDotPx(999, 1.5), 12)
+// 線を太くした式でも点は 1.25 倍まで（太さ 6〜9 で 16〜24 px になっていた。2026-12-18）
+check(dotScaleFor(3), 1)
+check(dotScaleFor(1), 0.7)
+check(pointDotPx(1, dotScaleFor(9)), 10)
+check(dotScaleFor(9), 1.25)
 check(pointDotPx(DENSE_DOTS, 1), 3.5)
 check(pointDotPx(8000, 2), 7)
 const many: FlatDot[] = Array.from({ length: 1000 }, (_, i) => ({ p: [(i + 1) / 100, Math.sin((i + 1) / 100), 0], px: pointDotPx(1000, 1), filled: true, color: 0xff0000, ring: 0xff0000 }))

@@ -425,6 +425,8 @@ type SweepResult = {
   pick: { ms: number; hit: boolean } | null
   /** 自動の判定で測った記録（Q3。O2 の probeLog のうち、このサンプルの分。frameMs が見積もり T） */
   probes: { kind: '2d' | '3d'; frameMs: number | null; gpu: boolean; reason: string }[]
+  /** 見えている点の印の画面の上の直径の最大（CSS の画素。Viewer.benchDotPx） */
+  dotPx?: { flat: number; points: number; sphere: number }
   /** 1 個あたりの時間の内訳（ms）。前の片付け・追加して落ち着くまで（再生する例は 1.5 秒）・再生・GPU の層を待つ・回す・Q10 の絵の比べ・カーソル */
   phases: SweepPhases
 }
@@ -764,6 +766,7 @@ export async function runSampleSweep(host: SweepHost, groups: { title: string; s
     await frame()
     await frame()
     lap('gpu')
+    res.dotPx = host.viewer.benchDotPx()
     // 視点を 1 周回す（止まった形で。動かしている間の描き方は quality が選ぶ）
     const scene = host.viewer.benchMotionScene()
     res.orbit = motionOn ? await measureStage(host.viewer, null, frames) : null

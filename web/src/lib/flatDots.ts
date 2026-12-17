@@ -21,6 +21,15 @@ export const DOT_PX = { poi: 9, active: 12, pick: 12, hole: 11, point: 8, cloud:
 /** この数より点が多い行は、点の集まり（小さく描く。3D の球も、この数から粗い球にしている） */
 export const DENSE_DOTS = 1000
 
+/**
+ * 線の太さ（既定 3）から点の印の倍率へ。線を太くした式でも点は 1.25 倍（2D で直径 10 px）まで
+ * （前は太さ / 3 をそのままかけ、太さ 6〜9 の数列・累積関数の点が 16〜24 px になっていた。2026-12-18 に利用者と決めた）。
+ * 細い線は 0.7 倍まで小さくする。動かせる点の取っ手（15 px）はこれと別
+ */
+export function dotScaleFor(lineWidth: number): number {
+  return Math.min(1.25, Math.max(0.7, lineWidth / 3))
+}
+
 /** 点の行の直径（CSS の画素）: 点の数と線の太さの倍率から */
 export function pointDotPx(count: number, scale: number): number {
   return (count >= DENSE_DOTS ? DOT_PX.cloud : DOT_PX.point) * scale
