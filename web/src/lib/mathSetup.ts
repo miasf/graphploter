@@ -167,9 +167,14 @@ const ABC_LAYOUT = (() => {
   const n = SYMBOL_PAGES.length
   const id = (j: number) => `abc-${(j + n) % n}`
   const subscript = { label: 'x₂', latex: '#@_{#?}', tooltip: '添字（直前の文字に付ける）' }
+  // ページ名は名前と番号の 2 段。幅 360px では「順序・論理の関係 16/27」が 1 行に収まらず両端が切れていた（文書 21 の区切りのデバッグ）
   const nav = (k: number, title: string): Partial<VirtualKeyboardKeycap>[] => [
     { label: '◀', class: 'action', width: 1, command: ['switchKeyboardLayer', id(k - 1)], tooltip: '前のページ' },
-    { label: title, class: 'action small', width: 5, command: ['switchKeyboardLayer', 'abc-index'], tooltip: '目次（分類の一覧）' },
+    {
+      // 名前は「・」「（」と空白の所でだけ折る（app.css の keep-all。「順序・論理の関係」が「順序・論理の関 / 係」と切れないように）
+      label: `<span class="page-title">${title.replaceAll('・', '・<wbr>').replaceAll('（', '<wbr>（')}</span><span class="page-count">${k + 1}/${n}</span>`,
+      class: 'action small page-name', width: 5, command: ['switchKeyboardLayer', 'abc-index'], tooltip: `${title}（${k + 1}/${n}）・目次（分類の一覧）`,
+    },
     { label: '▶', class: 'action', width: 1, command: ['switchKeyboardLayer', id(k + 1)], tooltip: '次のページ' },
     subscript,
     ...editKeys(),
@@ -193,7 +198,7 @@ const ABC_LAYOUT = (() => {
       for (let r = 0; r < keys.length; r += 10) rows.push(keys.slice(r, r + 10).map(symbolKey))
     }
     while (rows.length < 4) rows.push([]) // ページによって高さが変わらないように
-    rows.push(nav(k, `${page.title} ${k + 1}/${n}`))
+    rows.push(nav(k, page.title))
     return { id: id(k), rows }
   })
   // 目次: 分類ごとに、最初のページへ飛ぶボタン

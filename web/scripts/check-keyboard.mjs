@@ -167,7 +167,12 @@ try {
     }
     await press(layer.getByText('abc', { exact: true }).first())
     await checkPosition()
-    await press(layer.getByText('abc 1/', { exact: false }))
+    // ページ名は名前と番号の 2 段（mathSetup.ts の nav）。どちらも枠に収まる
+    const pageName = layer.locator('.page-name')
+    assert.equal(await pageName.locator('.page-title').textContent(), 'abc')
+    assert.match(await pageName.locator('.page-count').textContent(), /^1\/\d+$/)
+    assert.ok(await pageName.evaluate(el => [el, ...el.children].every(c => c.scrollWidth <= el.clientWidth + 1) && el.scrollHeight <= el.clientHeight + 1), 'ページ名が枠からはみ出した')
+    await press(pageName)
     await checkPosition()
     await press(layer.getByText('目次', { exact: true }))
     for (const letter of ['a', 'A']) {

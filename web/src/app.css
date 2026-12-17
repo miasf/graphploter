@@ -279,6 +279,23 @@ body {
 #math-keyboard #abc-index .MLK__row:last-child {
   --leading: 3.5fr 1fr var(--edit-width);
 }
+/* abc のページ名（mathSetup.ts の nav）: 名前と番号の 2 行。名前は狭い幅で折り返す（幅・位置は 1 行のときと同じ） */
+#math-keyboard .MLK__rows > .MLK__row:last-child > .page-name {
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  white-space: normal;
+  line-height: 1.1;
+  font-size: clamp(10px, 3.2cqw, 15px);
+  text-align: center;
+}
+#math-keyboard .page-name .page-title {
+  word-break: keep-all;
+}
+#math-keyboard .page-name .page-count {
+  font-size: 0.8em;
+  opacity: 0.75;
+}
 #math-keyboard .MLK__row:last-child:has(> :nth-child(12)) {
   --leading: repeat(8, 1fr);
 }
