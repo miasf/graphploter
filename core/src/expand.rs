@@ -5099,16 +5099,31 @@ impl<'a> Expander<'a> {
     /// 小区間に分けた和にする（文書 22 の RC7・D7）。根は入れ子の min・max で小さい順に並べ、区間 [a, b] の中に寄せる
     /// （$c = \min(\max(t_0, a), b)$。区間の外の根は幅 0 の小区間になる）。端は数・±∞・式のどれでもよい:
     /// 数の端で a > b なら $-\int_b^a$、式の端で根が 1 つなら $\int_a^c + \int_c^b$（c は a と b の間に寄せる。向きによらず正しい）、
-    /// 根が 2 つ以上なら $\operatorname{sign}(b - a)\int_{\min(a,b)}^{\max(a,b)}$。根が無い（跳びの無い積分）なら None（今までどおり）
+    /// 根が 2 つ以上なら $\operatorname{sign}(b - a)\int_{\min(a,b)}^{\max(a,b)}$。根が無い（跳びの無い積分）なら None（今までどおり）。
+    /// 中身の 2 次式の山の中心（[`crate::breakpoints::quadratic_peaks`]。$e^{-(t-5)^2/0.01}$ の $t = 5$）も同じく分ける点にする（文書 22 の RC15）。
+    /// 片方の端が数で根がどれも数なら、min・max の網を使わない短い形にする（下の「片方の端が数 a」）
     fn jump_split_integral(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Result<Option<Expr>, String> {
         use crate::functions::Func;
         let Ok(g) = self.scalar(body) else { return Ok(None) };
-        let found = crate::breakpoints::linear_jump_roots(&g, var, self.params);
+        let mut found = crate::breakpoints::linear_jump_roots(&g, var, self.params);
+        // 中身の 2 次式の山の中心（座標によらない数・パラメータの式。文書 22 の RC15。#364）も分ける点にする。跳びの根の後に並べる（4 つを超えた分は分けない）。
+        // 中心が端と同じ山（∫_0^x e^{−t²} dt の t = 0）は、下の端と同じとして除く（端に点の集まる置き換えで捉えられる。今までどおり）
+        let peaks = crate::breakpoints::quadratic_peaks(&g, var, self.params);
+        let numeric = |this: &Self, e: &Expr| this.constant_value(e).filter(|v| v.im == 0.0).map(|v| v.re);
+        // 中心は数にしておく（−(0/−2) のままだと、RC14 の分け方が min(c, x) を 0 以下と見られず、もう一度分ける）
+        // （パラメータを使う中心は式のまま。スライダーで動く）
+        for c in peaks {
+            let mut used = Vec::new();
+            c.collect_vars(&mut used);
+            found.push(match numeric(self, &c) {
+                Some(v) if used.is_empty() => Expr::Num(v),
+                _ => c,
+            });
+        }
         if found.is_empty() {
             return Ok(None);
         }
         let ends = (lo.infinity_sign(), hi.infinity_sign());
-        let numeric = |this: &Self, e: &Expr| this.constant_value(e).filter(|v| v.im == 0.0).map(|v| v.re);
         let (a_num, b_num) = (numeric(self, lo), numeric(self, hi));
         let mut roots: Vec<Expr> = Vec::new();
         for t0 in found {
@@ -5133,6 +5148,31 @@ impl<'a> Expander<'a> {
             (Expr::Num(x), Expr::Num(y)) => Expr::Num(if f == Func::Min { x.min(*y) } else { x.max(*y) }),
             _ => Expr::Call(f, vec![a, b]),
         };
+        // 片方の端が数 a、他方が式 x（有限）で、根がどれも数なら、min・max の網も向きの符号も使わずに分ける（文書 22 の RC15）:
+        // a より上の根 r（小さい順）は min(r, x)、下の根（大きい順）は max(r, x) を端にして a → 上の根 → 下の根 → x と足す
+        // （両側にあるときは、上の根を min(r, max(a, x)) にする）。x > a なら上の根の所で、x < a なら下の根の所で分かれ、
+        // ほかの小区間は幅 0 になる。端が式の小区間の端の式が小さいので、展開した式・描く手間が増えにくい
+        let fixed: Option<Vec<f64>> = roots.iter().map(|r| numeric(self, r)).collect();
+        if let (Some(fixed), (None, None)) = (fixed, ends) {
+            let one_numeric = match (a_num, b_num) {
+                (Some(a), None) if a.is_finite() => Some((a, hi.clone(), false)),
+                (None, Some(b)) if b.is_finite() => Some((b, lo.clone(), true)),
+                _ => None,
+            };
+            if let Some((a, x, reversed)) = one_numeric {
+                let mut above: Vec<f64> = fixed.iter().copied().filter(|&r| r > a).collect();
+                let mut below: Vec<f64> = fixed.iter().copied().filter(|&r| r < a).collect();
+                above.sort_by(f64::total_cmp);
+                below.sort_by(|p, q| q.total_cmp(p));
+                let top = if below.is_empty() { x.clone() } else { call2(Func::Max, Expr::Num(a), x.clone()) };
+                let mut cuts = vec![Expr::Num(a)];
+                cuts.extend(above.into_iter().map(|r| call2(Func::Min, Expr::Num(r), top.clone())));
+                cuts.extend(below.into_iter().map(|r| call2(Func::Max, Expr::Num(r), x.clone())));
+                cuts.push(x);
+                let sum = self.split_sum(var, &cuts, body)?;
+                return Ok(Some(if reversed { crate::diff::neg(sum) } else { sum }));
+            }
+        }
         // 小さい順に並べる（入れ子の min・max。比べる組は 2・3・4 個の並べ替えの網）
         let net: &[(usize, usize)] = match roots.len() {
             1 => &[],
@@ -5186,6 +5226,15 @@ impl<'a> Expander<'a> {
         let mut cuts = vec![q0];
         cuts.extend(roots);
         cuts.push(q1);
+        let sum = self.split_sum(var, &cuts, body)?;
+        Ok(Some(match flip {
+            Some(f) => crate::diff::mul(f, sum),
+            None => sum,
+        }))
+    }
+
+    /// 分ける点の列 $c_0, c_1, \dots, c_n$ の小区間の積分の和 $\sum_k \int_{c_k}^{c_{k+1}}$（小区間はもう分けない印 `jump_split` を立てて今までの道で）
+    fn split_sum(&mut self, var: &str, cuts: &[Expr], body: &Expr) -> Result<Expr, String> {
         let previous = std::mem::replace(&mut self.jump_split, true);
         let mut sum = Expr::Num(0.0);
         for w in cuts.windows(2) {
@@ -5198,10 +5247,7 @@ impl<'a> Expander<'a> {
             }
         }
         self.jump_split = previous;
-        Ok(Some(match flip {
-            Some(f) => crate::diff::mul(f, sum),
-            None => sum,
-        }))
+        Ok(sum)
     }
 
     /// 2 つの式が同じ値か（座標などの変数に決まった数を 3 組入れて比べる。根の重なり・端と同じ根を除くのに使う）
