@@ -749,3 +749,49 @@ fn rd4_permutation_claim() {
     let k = graph_core::equation::compile_with("nPr(n,r) = pochhammer(n,r)", &params, &space).map(|_| graph_core::expand::kind_label().unwrap_or_default());
     assert!(k.as_deref().is_ok_and(|k| k.contains("成り立たない")), "{k:?}");
 }
+
+// ---- RD12: 論理の行（D12）。番号は真理値表を手で確かめた値 ----
+
+/// 458: `minterms(x1 ∧ ¬x2 ∨ x3)`。変数は名前の順 x1, x2, x3（x1 が最上位の桁）。
+/// 真になるのは x3 = 1（001・011・101・111 = 1, 3, 5, 7）と x1 = 1 かつ x2 = 0（100・101 = 4, 5）で、合わせて 1, 3, 4, 5, 7
+#[test]
+fn rd12_minterms_of_formula() {
+    use graph_core::exact::bool_notation::{kind_label, parse_line};
+    let line = parse_line("@minterms (x_1∧¬x_2∨x_3)").unwrap();
+    assert_eq!(line.vars, ["x1", "x2", "x3"]);
+    assert_eq!(line.on, [1, 3, 4, 5, 7]);
+    assert!(line.of_formula);
+    let (label, name) = kind_label("@minterms (x_1∧¬x_2∨x_3)").unwrap();
+    assert!(label.starts_with("最小項の番号 Σm(1, 3, 4, 5, 7)"), "{label}");
+    assert_eq!(name, None);
+    // 文字で打っても同じ（積が和より強い）
+    let line = parse_line("@minterms(x_1*conj(x_2)+x_3)");
+    assert_eq!(line.map(|l| l.on).ok(), Some(vec![1, 3, 4, 5, 7]));
+    // 番号の並びは今までどおり（式ではない）。変数の順が無ければ A, B, … と読む
+    assert!(!parse_line("@minterms(1,3)").unwrap().of_formula);
+}
+
+/// 6: `\sum m(0,1,2,5,8,9,10)` は変数の名前が無くても 4 変数 A, B, C, D（10 = 1010 まで入る最小の桁数）。
+/// 最小積和形は B'C' + B'D' + A'C'D（0, 1, 8, 9 = B'C'、0, 2, 8, 10 = B'D'、1, 5 = A'C'D）
+#[test]
+fn rd12_sum_m_without_header() {
+    use graph_core::exact::bool_notation::parse_line;
+    let line = parse_line("@minterms(0,1,2,5,8,9,10)").unwrap();
+    assert_eq!(line.vars, ["A", "B", "C", "D"]);
+    assert_eq!(line.on, [0, 1, 2, 5, 8, 9, 10]);
+    // 最大項: ΠM(0, 2) は 2 変数で 0, 2 だけが偽 = 真は 1, 3
+    let line = parse_line("@maxterms(0,2)").unwrap();
+    assert_eq!(line.vars, ["A", "B"]);
+    assert_eq!(line.on, [1, 3]);
+    // ドントケア付き: 番号 7 まで = 3 変数
+    let line = parse_line("@minterms(1,3)+@dontcare(7)").unwrap();
+    assert_eq!(line.vars, ["A", "B", "C"]);
+    assert_eq!((line.on, line.dc), (vec![1, 3], vec![7]));
+    // 左辺があればその順（今までどおり）。名前のある変数と番号を混ぜるのは今までどおり誤り
+    assert_eq!(parse_line("F(P,Q)=@minterms(3)").unwrap().vars, ["P", "Q"]);
+    assert!(parse_line("@minterms(1)+A").is_err());
+    // 描く道: 読めて、種類は論理式
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &Default::default()));
+    assert!(graph_core::equation::compile("@boolean(@minterms(0,1,2,5,8,9,10))").is_ok());
+    assert!(graph_core::expand::kind_label().unwrap_or_default().starts_with("論理式（変数 A, B, C, D）"));
+}

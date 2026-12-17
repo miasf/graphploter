@@ -11,7 +11,8 @@
   "RD3",
   "RD9",
   "RD10",
-  "RD4"
+  "RD4",
+  "RD12"
  ],
  "guards": {
   "RD1": "\\\\operatorname|\\\\mathrm",
@@ -33,7 +34,8 @@
    "steps": [
     "RD12"
    ],
-   "want": "draw"
+   "want": "hint",
+   "hint": "論理式（変数 A, B, C, D）"
   },
   "7": {
    "steps": [
@@ -556,7 +558,7 @@
     "RD12"
    ],
    "want": "hint",
-   "hint": "Σm\\("
+   "hint": "Σm\\(1, 3, 4, 5, 7\\)"
   },
   "466": {
    "steps": [

@@ -6,7 +6,7 @@
   import { FRACTAL_DEFAULTS, ITERATE_SECONDS_PER_STEP, ZOOM_PLAY_PER_SECOND, fractalRadius, iterateBox, iterateGrid, iterateT, savedFractal, zoomWidth } from './lib/fractalStyle'
   import { requestExact } from './lib/exactClient'
   import { complexEvalSource } from './lib/complexEval'
-  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
+  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, isBooleanNotation, looksLikeLogic, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
   import { blankMatrix, linearRowLatex, matrixDefinition, matrixShape, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { LINEAR_ROW, linearHiddenBits, linearInfoTexts, linearLabel, linearPathText, LINEAR_RANK_GROUP, linearRoleBits, linearTexts, linearToggled, swapLinearInfo } from './lib/linearKeys'
   import type { Keys as LinearKeys } from './lib/linearKeys'
@@ -1013,7 +1013,7 @@
   /** 押した点・取っ手を計算するときの表示の設定（最後の描く依頼から）。範囲の式の計算が WASM の準備待ちなら 'wait'、使えなければ null */
   function pickView(item: PlotItem, onReady: () => void): PickView | 'wait' | null {
     const req = poiBase.get(item.id)
-    if (!req || req.coord || req.complexCoords || item.boolean) return null
+    if (!req || req.coord || req.complexCoords || item.boolean || isBooleanNotation(item.latex)) return null
     const params = currentParams()
     const defs = currentDefinitions(item)
     const ranges: Record<string, [number, number]> = {}
@@ -2693,7 +2693,7 @@
       if (it === except || !defNameOf(it)) continue
       try {
         // ⚙「ブール代数として読む」の定義の行は、描くときと同じ @boolean(…) の形で渡す（文書 9 の BL6）
-        out.push(it.boolean ? `@boolean(${latexToText(booleanLatex(it.latex))})` : latexToText(it.latex))
+        out.push(it.boolean || isBooleanNotation(it.latex) ? `@boolean(${latexToText(booleanLatex(it.latex))})` : latexToText(it.latex))
       } catch {
         // 変換できない行は使わない
       }
@@ -3051,14 +3051,15 @@
     }))
     // 媒介変数の組の後ろの括弧の範囲 (\cos t,\sin t)\ (0\le t\le\pi)（AB3）: 行は書いたまま、本体を普通の媒介変数の曲線・曲面として、
     // 範囲を行の範囲の欄に入れて描く（集合として読んだ像集合の点で描かない）
-    const rangeRow = item.boolean || item.integralRole !== undefined ? null : paramRangeRow(initialLatex)
+    const asBoolean = !!item.boolean || isBooleanNotation(initialLatex)
+    const rangeRow = asBoolean || item.integralRole !== undefined ? null : paramRangeRow(initialLatex)
     if (rangeRow) syncRangeRow(item, rangeRow)
     try {
       // ブール代数として読む行（文書 9 の BL1）: Σm・ΠM・d を命令にしてから変換し、行を @boolean(…) で包む（描く道・厳密値の道の両方）
       // ⚙「z を複素数として読む」（文書 6 の Z6）: f(z) の行を z = f(x + iy) にして渡す（式の欄の文字は変えない。効かない行はそのまま）
-      const zLatex = item.complexZ && !item.boolean && !rangeRow ? complexZLatex(initialLatex) : null
-      source = latexToText(item.boolean ? booleanLatex(initialLatex) : rangeRow ? rangeRow.body : (zLatex ?? initialLatex))
-      if (item.boolean && source.trim() !== '') source = `@boolean(${source})`
+      const zLatex = item.complexZ && !asBoolean && !rangeRow ? complexZLatex(initialLatex) : null
+      source = latexToText(asBoolean ? booleanLatex(initialLatex) : rangeRow ? rangeRow.body : (zLatex ?? initialLatex))
+      if (asBoolean && source.trim() !== '') source = `@boolean(${source})`
       // 境界・縁の向きの矢印の行（文書 11 の BD7）: 同じ積分を、計算エンジンが点と向きを集める @orient で送る
       else if (item.integralRole === 'orientation') source = source.replace(/^\s*@intset\(/, '@orient(')
       // ⚙「複素数として評価」（#135）: +0i を足す（足せない形の行はそのまま）
@@ -3369,7 +3370,7 @@
     const recurrenceRow = !!res.defName && sequenceDefinitionName(source) !== null
     // 常微分方程式の行は、初期値の欄も行の条件として送る（厳密値の道が特殊解を出す。文書 8 の OD0・OD1。2 階以上・連立は全部の成分を同じ点で）
     const exactSource = exactOdeSource(source, inputLatex, res.odeStates, item.ode)
-    scheduleExact(item, exactSource, (!!res.defName && !recurrenceRow && !item.boolean) || !!res.param)
+    scheduleExact(item, exactSource, (!!res.defName && !recurrenceRow && !item.boolean && !isBooleanNotation(item.latex)) || !!res.param)
     item.odeStates = res.odeStates && res.odeStates.length > 0 ? res.odeStates : undefined
     item.odeVar = res.odeVar
     // 行の条件 y(0) = 0.5 を、初期値・初期時刻の欄に写す（#168。計算エンジンは行の条件を欄より優先して解いている）
@@ -8230,7 +8231,7 @@
               triangles: b?.triangles ?? null,
               total: b?.total ?? null,
               // 誤りの下に出す読み替えのボタン（「x を v と読む」。RD10）
-              buttons: [readAsUnused(it.error, it.latex, text)?.label].filter(Boolean),
+              buttons: [readAsUnused(it.error, it.latex, text)?.label, !it.boolean && !it.param && looksLikeLogic(it.latex) ? 'ブール代数として読む' : undefined].filter(Boolean),
             }
           })
         },

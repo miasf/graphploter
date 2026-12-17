@@ -4,7 +4,7 @@
   import 'mathlive/static.css'
   import { tick } from 'svelte'
   import { indexToSpacing, spacingOptions, spacingToIndex } from './gridSpacing'
-  import { RIEMANN_METHODS, complexZLatex, fenceBareDelimiters, latexToText, hasIntegral, inlineRegions, integralKinds, joinTuple, limitBody, partialLatex, regionFieldEmpty, regionLabel, regionsUsed, splitTuple, withSheetSets, integralTargets, SECTION_COLOR, type RiemannMethod } from './latex'
+  import { RIEMANN_METHODS, complexZLatex, isBooleanNotation, looksLikeLogic, fenceBareDelimiters, latexToText, hasIntegral, inlineRegions, integralKinds, joinTuple, limitBody, partialLatex, regionFieldEmpty, regionLabel, regionsUsed, splitTuple, withSheetSets, integralTargets, SECTION_COLOR, type RiemannMethod } from './latex'
   import { MAX_MATH_PASTE_LENGTH, normalizeExternalLatex } from './latexPaste'
   import { FIELD_MACROS } from './mathSetup'
   import { matrixDefinition, matrixShape } from './matrixEdit'
@@ -693,6 +693,8 @@
   /** 条件の行の、範囲つきで足すスライダー（Q2）と、ボタンに書く範囲 */
   const rangeSliders = $derived(item.error ? (item.rangeSliders ?? null) : null)
   const sliderRangeText = $derived(rangeSliders ? rangeLabel(rangeSliders, rangeSliders.some((s) => s.step === 1)) : '')
+  /** 論理式らしい行で、まだブール代数として読んでいない（RD12） */
+  const logicHint = $derived(!item.boolean && !item.param && looksLikeLogic(item.latex))
   /** 底を書かない log（底 10）を使っている（説明に底を出す。Q6） */
   const logHint = $derived(!item.error && usesCommonLog(item.latex))
   /** 次元が足りなくてエラーになっているなら、必要な次元（その次元にするボタンを出す） */
@@ -774,7 +776,7 @@
   }
 
   /** 式が組 (a, b, c) なら成分の配列（ブール代数として読む行の組 (S, C) は多出力なので、成分の欄に分けない。文書 9 の BL6） */
-  const parts = $derived(item.boolean ? null : splitTuple(item.latex))
+  const parts = $derived(item.boolean || isBooleanNotation(item.latex) ? null : splitTuple(item.latex))
   /** この式で使っている、名前で書いた積分の範囲（∬_D の D） */
   // シートの行で定義した名前（C: x^2+y^2=1）で、欄が空のものは欄を出さない（計算エンジンがシートの定義を引く。2026-12-09 の AB4）。
   // 欄に書いてあれば、欄が優先なので出す
@@ -938,7 +940,7 @@
    * ⚙「z を複素数として読む」（文書 6 の Z6）が効く行か: `=` の無い、z を使う f(z) の行（座標の x・y・積分・組・写像の行は除く）。
    * 式の欄の文字だけで決める（入れると式の説明が変わるので、計算の結果で決めると押した後にチェックが消える）
    */
-  const complexZApplies = $derived(!item.param && !item.boolean && complexZLatex(item.latex) !== null)
+  const complexZApplies = $derived(!item.param && !item.boolean && !isBooleanNotation(item.latex) && complexZLatex(item.latex) !== null)
   /** 値が実数でないので描けない定数の式（平面・塗り分けが空になる）: ⚙ を案内する */
   //  ⚙ を開いている間は出さない（項目がそこにある。出し入れで ⚙ の項目の位置が動かないように）
   const complexEvalHint = $derived(showComplexEval && !item.complexEval && !isComplexPoint && hasNonReal(item.value))
@@ -2744,6 +2746,14 @@
           : `この行は ${prettyName(shadowedDef.name)} の定義ではなく方程式として読んでいます`}（名前を変えると別の定義になります）
       </p>
     {/if}
+    {#if logicHint}
+      <!-- 論理式らしい行（文書 21 の RD12・D12）。自動では読まない（文書 9 の D1）ので、案内とボタン。説明の欄の中なので、押しても式の欄・⚙ は動かない -->
+      <p class="hint logic-hint">論理式なら ⚙「ブール代数として読む」
+        {#if onBoolean}
+          <button type="button" class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => onBoolean(true)}>ブール代数として読む</button>
+        {/if}
+      </p>
+    {/if}
     {#if logHint}
       <!-- 底を書かない log は底 10（README の決まり。2026-12-08 の Q6: 変えずに、説明に底を出す） -->
       <p class="hint log-hint">log は底 10（自然対数は ln）</p>
@@ -3505,7 +3515,7 @@
           {/if}
           {#if onBoolean}
             <label class="check">
-              <input type="checkbox" checked={item.boolean ?? false} onchange={(e) => onBoolean(e.currentTarget.checked)} />
+              <input type="checkbox" checked={(item.boolean ?? false) || isBooleanNotation(item.latex)} onchange={(e) => onBoolean(e.currentTarget.checked)} />
               ブール代数として読む（論理回路の記法: + は OR、並べると AND、上線・' は NOT、Σm・ΠM・d）
             </label>
           {/if}

@@ -114,6 +114,8 @@ pub struct CircuitLine {
     pub conditions: usize,
     /// 連立のブール方程式の行（`on` は全部の方程式を満たす組）
     pub system: bool,
+    /// `minterms(論理式)`（文書 21 の RD12）: 式の最小項の番号を答える行
+    pub of_formula: bool,
 }
 
 /// `@boolean(…)` の中身（包まれていなければ None）
@@ -346,6 +348,20 @@ fn collect_vars(f: &BExpr, out: &mut Vec<String>) {
     }
 }
 
+/// 式の中の最小項・最大項・ドントケアの番号の最大
+fn max_term(f: &BExpr, top: &mut u16) {
+    match f {
+        BExpr::Terms { list, .. } | BExpr::DontCare(list) => *top = (*top).max(list.iter().copied().max().unwrap_or(0)),
+        BExpr::Not(a) | BExpr::Diff(_, a) => max_term(a, top),
+        BExpr::And(v) | BExpr::Or(v) => v.iter().for_each(|g| max_term(g, top)),
+        BExpr::Xor(a, b) | BExpr::Xnor(a, b) | BExpr::Implies(a, b) => {
+            max_term(a, top);
+            max_term(b, top);
+        }
+        BExpr::Const(_) | BExpr::Var(_) | BExpr::Defined { .. } => {}
+    }
+}
+
 fn uses_terms(f: &BExpr) -> bool {
     match f {
         BExpr::Terms { .. } | BExpr::DontCare(_) => true,
@@ -503,6 +519,45 @@ fn header(lhs: &[Token]) -> Result<Option<(String, Option<Vec<String>>)>, String
 /// - `式 = 式, 式 = 式, …`（左辺が関数の名前でない）: 連立のブール方程式。全部を満たす組が真の関数（`system`）
 pub fn parse_line(inner: &str) -> Result<CircuitLine, String> {
     let toks = tokenize(inner).map_err(|x| x.message)?;
+    // `minterms(論理式)`: 括弧の中が番号の並びでなく式なら、その式の最小項の番号を答える（RD12。変数の順は名前の順）
+    if let Some(body) = minterms_of_formula(&toks) {
+        let mut line = parse_line_toks(body)?;
+        line.of_formula = true;
+        return Ok(line);
+    }
+    parse_line_toks(toks)
+}
+
+/// 行全体が `@minterms( … )` で、中が番号とカンマだけでない（式である）なら、中の字句の並び（最後に Eof）
+fn minterms_of_formula(toks: &[Token]) -> Option<Vec<Token>> {
+    let n = toks.len();
+    if n < 4 || toks[0].tok != Tok::Op("minterms".into()) || toks[1].tok != Tok::LParen || toks[n - 2].tok != Tok::RParen || toks[n - 1].tok != Tok::Eof {
+        return None;
+    }
+    // 最初の ( が最後の ) と対になっていること
+    let mut depth = 0i32;
+    for (k, t) in toks[1..n - 1].iter().enumerate() {
+        match t.tok {
+            Tok::LParen => depth += 1,
+            Tok::RParen => {
+                depth -= 1;
+                if depth == 0 && k + 1 != n - 2 {
+                    return None;
+                }
+            }
+            _ => {}
+        }
+    }
+    let inner = &toks[2..n - 2];
+    if inner.iter().all(|t| matches!(t.tok, Tok::Num(_) | Tok::Comma)) {
+        return None;
+    }
+    let mut body = inner.to_vec();
+    body.push(toks[n - 1].clone());
+    Some(body)
+}
+
+fn parse_line_toks(toks: Vec<Token>) -> Result<CircuitLine, String> {
     let mut parts = split_top(&toks).into_iter();
     let first = parts.next().unwrap_or_default();
     let rest: Vec<Vec<Token>> = parts.collect();
@@ -571,13 +626,23 @@ pub fn parse_line(inner: &str) -> Result<CircuitLine, String> {
     let vars = match header {
         Some(h) => h,
         None => {
-            if uses_terms(&f) || !dc.is_empty() {
-                return e("最小項・最大項の番号を使うときは、F(A, B, C) = の形で変数の順を書いてください");
-            }
             let mut v = Vec::new();
             collect_vars(&f, &mut v);
             conditions.iter().for_each(|c| collect_vars(c, &mut v));
             v.sort();
+            if uses_terms(&f) || !dc.is_empty() {
+                // 変数の名前が無く番号だけの行（`\sum m(0, 1, 2)`）は、番号が入る最小の桁数の変数 A, B, C, … と読む（RD12）
+                if !v.is_empty() {
+                    return e("最小項・最大項の番号を使うときは、F(A, B, C) = の形で変数の順を書いてください");
+                }
+                let mut top = dc.iter().copied().max().unwrap_or(0);
+                max_term(&f, &mut top);
+                let bits = (16 - top.leading_zeros() as usize).max(1);
+                if bits > MAX_VARS {
+                    return e(format!("変数が {MAX_VARS} 個を超える論理式は扱いません（番号 {top} は {bits} 個の変数が要ります）"));
+                }
+                v = (0..bits).map(|k| ((b'A' + k as u8) as char).to_string()).collect();
+            }
             v
         }
     };
@@ -611,7 +676,7 @@ pub fn parse_line(inner: &str) -> Result<CircuitLine, String> {
             on.push(m);
         }
     }
-    Ok(CircuitLine { name, vars, on, dc, conditions: if system { 0 } else { conditions.len() }, system })
+    Ok(CircuitLine { name, vars, on, dc, conditions: if system { 0 } else { conditions.len() }, system, of_formula: false })
 }
 
 fn check_ranges(f: &BExpr, size: u32) -> Result<(), String> {
@@ -713,6 +778,11 @@ pub fn report(source: &str, _params: &Params, work: u64) -> Option<Report> {
                 c => format!("{latex}=1\\ \\text{{（{c} 組）}}"),
             };
         }
+        _ if line.of_formula => {
+            let list = line.on.iter().map(u16::to_string).collect::<Vec<_>>().join(",");
+            rep.latex = format!("\\sum m\\left({list}\\right) = {latex}");
+            rep.equation = true;
+        }
         Some(name) => {
             rep.latex = format!("{} = {latex}", name_latex(name));
             rep.equation = true;
@@ -736,6 +806,10 @@ pub fn kind_label(inner: &str) -> Result<(String, Option<String>), String> {
     }
     let line = parse_line(inner)?;
     let name = if line.system { None } else { line.name.clone() };
+    if line.of_formula {
+        let list = line.on.iter().map(u16::to_string).collect::<Vec<_>>().join(", ");
+        return Ok((format!("最小項の番号 Σm({list})（変数 {}）", line.vars.join(", ")), None));
+    }
     Ok((format!("論理式（変数 {}）", line.vars.join(", ")), name))
 }
 

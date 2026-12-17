@@ -7682,3 +7682,25 @@ export function booleanLatex(latex: string): string {
     .replace(new RegExp(String.raw`\\(?:prod|Pi)${open}M${paren}`, 'g'), (_m, left) => `\\operatorname{maxterms}${left ?? ''}(`)
     .replace(new RegExp(String.raw`(?:\\(?:sum|Sigma|prod|Pi)${open}(?:d|D)|(?<![A-Za-z\\])d)${paren}`, 'g'), (_m, left) => `\\operatorname{dontcare}${left ?? ''}(`)
 }
+
+/**
+ * 行に ⚙ を入れなくても、ブール代数として読む行（文書 21 の RD12・D12）: `\sum m(…)`・`\prod M(…)`・`\operatorname{minterms}(…)`・
+ * `\operatorname{maxterms}(…)`。この書き方は論理回路の意味しかない（和・積の添字が無い Σ m）ので自動で読む（添字のある普通の Σ は変えない）
+ */
+export function isBooleanNotation(latex: string): boolean {
+  return /\\operatorname\{(?:minterms|maxterms)\}/.test(booleanLatex(latex))
+}
+
+/**
+ * 論理式らしい行（D12）: 大文字 1 字の変数を 2 種類以上、積（並べる・`\cdot`）・和 `+`・上線 `\overline`・`\bar`・括弧・`'` だけで書いた行。
+ * 共役 $\overline z$（小文字）・閉包 $\overline A$（変数 1 つ）・Σ の和・関数の名前は含まない。⚙「ブール代数として読む」の案内を出す
+ */
+export function looksLikeLogic(latex: string): boolean {
+  const s = latex
+    .replace(/\\(?:left|right|,|;|!|:|quad)/g, '')
+    .replace(/\\(?:overline|bar)/g, '')
+    .replace(/\\cdot/g, '')
+    .replace(/[\s{}()+']/g, '')
+  if (!/^[A-Z]+$/.test(s)) return false
+  return new Set(s).size >= 2
+}

@@ -257,7 +257,8 @@ fn circuit_truth_table() {
 #[test]
 fn circuit_errors() {
     for (src, part) in [
-        ("@minterms(1,3)", "F(A, B, C) ="),
+        // 番号だけの行 @minterms(1,3) は A, B, … と読む（文書 21 の RD12）。名前の変数と混ぜると変数の順が分からないので誤り
+        ("@minterms(1,3)+A", "F(A, B, C) ="),
         ("F(A,B)=@minterms(4)", "範囲"),
         ("F(A,B)=A+C", "変数 C"),
         ("A+2", "0 と 1"),
