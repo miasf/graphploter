@@ -173,5 +173,28 @@ export const GROUP: SampleGroup = {
         { latex: String.raw`2\sqrt{\pi}` },
       ],
     },
+    // ---- 文書 23 の ST16: 円板・球の共通部分 ----
+    {
+      label: 'ヴェシカ・パイシス — 中心が 1 だけ離れた半径 1 の円板 2 枚の共通部分。上下のとがった角は (0, ±√3/2)、横の幅は 1',
+      flat: true,
+      view: { dims: 3, half: 1.5 },
+      items: [{ latex: String.raw`\{(x,y)\mid (x-1/2)^2+y^2\le1,(x+1/2)^2+y^2\le1\}`, options: { color: '#2d70b3' } }],
+    },
+    {
+      label: 'ルーローの三角形 — 1 辺 1 の正三角形の頂点を中心にした半径 1 の円板 3 枚の共通部分。どの向きに平行な 2 本の線で挟んでも幅が 1 の、円でない形',
+      flat: true,
+      view: { dims: 3, half: 1, xy: [-0.3, 1.3, -0.4, 1.2] },
+      items: [{ latex: String.raw`\{(x,y)\mid x^2+y^2\le1,(x-1)^2+y^2\le1,(x-1/2)^2+(y-\sqrt3/2)^2\le1\}`, options: { color: '#c74440' } }],
+    },
+    {
+      label: 'ルーローの四面体 — 1 辺 1 の正四面体の頂点を中心にした単位球 4 つの共通部分。ふくらんだ 4 枚の面と 6 本の曲がった辺（3 次元では幅は向きで少し変わる）',
+      view: { dims: 3, half: 1 },
+      items: [
+        {
+          latex: String.raw`\{(x,y,z)\mid x^2+y^2+z^2\le1,(x-1)^2+y^2+z^2\le1,(x-1/2)^2+(y-\sqrt3/2)^2+z^2\le1,(x-1/2)^2+(y-\sqrt3/6)^2+(z-\sqrt{6}/3)^2\le1\}`,
+          options: { color: '#fa7e19' },
+        },
+      ],
+    },
   ],
 }

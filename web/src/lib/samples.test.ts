@@ -42,11 +42,11 @@ check(slices.samples.every((s) => s.slice!.pos === undefined || Math.abs(s.slice
 check(slices.samples[4].slice, { pos: 1, playTilt: true }, '円錐曲線')
 check(slices.samples.map((s) => s.slice!.coord ?? null), [null, null, null, null, null, null, null, null, 'sphere', 'cylinder', 'sphere'], '座標面')
 check([slices.samples[10].view!.half, slices.samples[10].items[0].options?.sliceGraph], [8, true], '電子の雲')
-// 群「フラクタル」（文書 3 の I2）: I2 の 23 個と深い拡大の名所 3 つ（最後）。名前は重ならない。I2 のサンプルはどれも表示範囲を決めて開き、行は全部変換できる
+// 群「フラクタル」（文書 3 の I2）: I2 の 23 個・文書 23 の ST16 の 2 個（集合の差の有限の段）と深い拡大の名所 3 つ（最後）。名前は重ならない。I2 のサンプルはどれも表示範囲を決めて開き、行は全部変換できる
 const fractal = SAMPLE_GROUPS.find((g) => g.title === 'フラクタル')
 if (!fractal) throw new Error('群「フラクタル」が無い')
-check(fractal.samples.length, 26, 'フラクタルの数')
-check(new Set(fractal.samples.map((s) => s.label)).size, 26, 'フラクタルの名前')
+check(fractal.samples.length, 28, 'フラクタルの数')
+check(new Set(fractal.samples.map((s) => s.label)).size, 28, 'フラクタルの名前')
 check(fractal.samples.slice(-3).every((s) => s.label.startsWith('深い拡大')), true, '深い拡大は最後')
 const made = fractal.samples.slice(0, -3)
 check(made.every((s) => s.view !== undefined), true, '表示範囲')
@@ -128,4 +128,14 @@ check(productGroup.samples.every((s) => s.items.some((si) => /\\prod|\\left\(x;x
 check(productGroup.samples.filter((s) => s.items.some((si) => latexToText(si.latex).includes('@qpoch(x,x,∞)'))).length, 2, 'q-ポッホハマー記号')
 // sin x の積は段 m（⚙）で打ち切った形で開く
 check(productGroup.samples[0].items[1].options?.nestStage, 4, '段 m')
+// 断面の値を ▶ で動かして開く例（文書 23 の ST16。view.playSlice）: 動かすのは表示していない座標（w 以降）で、次元の中。範囲は小さい方から
+const slicePlays = SAMPLE_GROUPS.flatMap((g) => g.samples).filter((s) => s.view?.playSlice !== undefined)
+check(slicePlays.length >= 9, true, '断面の ▶ の例')
+for (const s of slicePlays) {
+  const v = s.view!
+  check(v.playSlice! >= 3 && v.playSlice! < v.dims, true, `断面の ▶ の座標: ${s.label}`)
+  if (v.sliceRange) check(v.sliceRange[0] < v.sliceRange[1], true, `断面の範囲: ${s.label}`)
+}
+// 4 次元の単体（連立の不等式）は w の断面の ▶ で開く
+check(slicePlays.some((s) => s.items.some((si) => /\\begin\{cases\} x \\ge 0 .*w \\ge 0/.test(si.latex))), true, '4 次元の単体')
 console.log('samples.test.ts ok')

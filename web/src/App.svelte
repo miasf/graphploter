@@ -7257,12 +7257,14 @@
 
   /** 4次元の遠近感の標準（%） */
   const PERSPECTIVE_4D = 40
+  /** 断面のスライダーの範囲の既定（サンプルの view.sliceRange で変わる） */
+  const SLICE_RANGE: [number, number] = [-5, 5]
   let space = $state<Space>({
     dims: 3,
     axes: [0, 1, 2],
     slice: [0, 0, 0],
-    sliceMin: -5,
-    sliceMax: 5,
+    sliceMin: SLICE_RANGE[0],
+    sliceMax: SLICE_RANGE[1],
     ranges: [null, null, null],
     samples: 24,
     rotation: Array(10).fill(0), // 5次元の回転（5C2 = 10 通り）
@@ -8525,6 +8527,10 @@
     }
     // 4次元の例などは、次元が足りなければ増やす
     if (!view && sample.dims && space.dims < sample.dims) setLayout(resizeSpace(space, sample.dims))
+    // 断面を使う例は、前の例が狭めた断面のスライダーの範囲（view.sliceRange）を既定に戻す
+    if (!view && sample.dims && (space.sliceMin !== SLICE_RANGE[0] || space.sliceMax !== SLICE_RANGE[1])) {
+      space = { ...space, sliceMin: SLICE_RANGE[0], sliceMax: SLICE_RANGE[1] }
+    }
     // 空の式が1つだけなら、それはサンプルで置き換える
     // （一覧に出ない行（積分の範囲・積分の図）が前にあることもあるので、一覧の行で調べる）
     const only = listed()
@@ -8770,6 +8776,8 @@
       ranges: Array(dims).fill(null),
       rotation,
       center: Array(rotDims(dims)).fill(0),
+      sliceMin: view.sliceRange?.[0] ?? SLICE_RANGE[0],
+      sliceMax: view.sliceRange?.[1] ?? SLICE_RANGE[1],
       perspective: view.perspective ?? PERSPECTIVE_4D,
       // 次元を決める例なので、「座標を複素数にする」の前の次元の覚えは捨てる
       complexFrom: undefined,
@@ -8787,6 +8795,10 @@
     // 全体の回転の再生は、この例のものだけにする
     for (const k of [...(playing[GLOBAL_GROUP] ?? [])]) if (k !== view.play) togglePlay(GLOBAL_GROUP, k)
     if (view.play !== undefined && !(playing[GLOBAL_GROUP] ?? []).includes(view.play)) togglePlay(GLOBAL_GROUP, view.play)
+    // 断面の値の再生も、この例のものだけにする（文書 23 の ST16。4 次元の単体は w を ▶ で動かして開く）
+    slicePos.clear()
+    playingSlices = view.playSlice !== undefined && view.playSlice < dims ? [view.playSlice] : []
+    animationChanged()
   }
 
   /** パラメータのスライダーの設定を変えたとき。範囲で重ねる設定が変われば、それを使う式を計算し直す */

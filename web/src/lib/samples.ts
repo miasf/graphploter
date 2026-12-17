@@ -136,11 +136,16 @@ export interface SampleView {
   xy?: [number, number, number, number]
   /** 再生する回転（座標の組の番号） */
   play?: number
+  /** 開いたら値を ▶ で動かす、表示していない座標の番号（3 = w。断面のスライダー） */
+  playSlice?: number
+  /** 断面のスライダーの範囲（無ければ既定の −5〜5）。▶ はこの範囲を 4 秒で動く */
+  sliceRange?: [number, number]
 }
 
 // 回転の組の番号（5次元までの回転。params.ts の pairs と同じ並び）
 const XW = 2
 const YZ = 4
+const YW = 5
 const YW2 = 6
 const ZW = 7
 
@@ -1884,6 +1889,13 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
           { latex: String.raw`x^2+y^2=1`, options: { color: '#c74440' } },
         ],
       },
+      // 文書 23 の ST16
+      {
+        label: '8 個の円の積 = 0（ハワイの耳飾りの有限の段）— 因子のどれかが 0 の所が和集合。中心 (1/k, 0)・半径 1/k の円はみな原点で y 軸に接し、どの 2 つも原点の 1 点だけで交わる',
+        flat: true,
+        view: { dims: 3, half: 1.2, xy: [-0.2, 2.2, -1.2, 1.2] },
+        items: [{ latex: String.raw`\prod_{k=1}^{8}\left((x-1/k)^2+y^2-1/k^2\right)=0`, options: { color: '#2d70b3' } }],
+      },
     ],
   },
   {
@@ -3103,6 +3115,57 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         ],
         view: { dims: 4, rotation: { [XW]: 20, [YZ]: 20 }, perspective: 40, half: 2.5, play: XW },
       },
+      // ---- 文書 23 の ST16: 4 次元の図形を w の断面で（w の値は ▶ で動かして開く。範囲は view.sliceRange） ----
+      {
+        label: '単位の 3 次元球面 x² + y² + z² + w² = 1 を w で切る — ▶ で w が −1.2 → 1.2。切り口は半径 √(1 − w²) の球で、w = ±1 で 1 点に縮み、その外では何も無い',
+        view: { dims: 4, half: 1.5, playSlice: 3, sliceRange: [-1.2, 1.2] },
+        items: [{ latex: 'x^2+y^2+z^2+w^2=1', options: { color: '#2d70b3', opacity: 0.85 } }],
+      },
+      {
+        label: '4 次元の単体（x, y, z, w ≥ 0 と x + y + z + w ≤ 1 の連立）— w で切ると四面体 x + y + z ≤ 1 − w。▶ で w が 0 から 1 へ進むと縮んで 1 点になり、w < 0 と w > 1 では空（斜めの面が手前に来るよう xy を −90° 回してある）',
+        view: { dims: 4, rotation: { 0: -90 }, half: 1.2, playSlice: 3, sliceRange: [-0.1, 1.1] },
+        items: [
+          {
+            latex: String.raw`\begin{cases} x \ge 0 \\ y \ge 0 \\ z \ge 0 \\ w \ge 0 \\ x + y + z + w \le 1 \end{cases}`,
+            options: { color: '#fa7e19', opacity: 0.8 },
+          },
+        ],
+      },
+      {
+        label: '正十六胞体（4 つの座標の絶対値の和が 2）— w で切ると、x, y, z の絶対値の和が 2 − |w| の正八面体。▶ で w を動かすと大きさだけが変わり、|w| = 2 で 1 点',
+        view: { dims: 4, half: 2.5, playSlice: 3, sliceRange: [-2.4, 2.4] },
+        items: [{ latex: '|x| + |y| + |z| + |w| = 2', options: { color: '#6042a6', opacity: 0.85 } }],
+      },
+      {
+        label: '正八胞体（座標の絶対値の最大が 1。4 次元の立方体）を長い対角線に垂直に切る — ▶ で切る位置を動かすと、頂点の近くでは正四面体、真ん中では正八面体',
+        view: { dims: 4, rotation: { [XW]: 30, [YW]: 35.26, [ZW]: 45 }, perspective: 0, half: 2.2, playSlice: 3, sliceRange: [-2.1, 2.1] },
+        items: [{ latex: String.raw`\max(|x|, |y|, |z|, |w|) = 1`, options: { color: '#2d70b3', opacity: 0.85 } }],
+      },
+      {
+        label: 'デュオシリンダーの境界 max(x² + y², z² + w²) = 1 — w で切ると半径 1・高さ 2√(1 − w²) の円柱。▶ で平たくなり、|w| = 1 で円板',
+        view: { dims: 4, half: 1.5, playSlice: 3, sliceRange: [-1.2, 1.2] },
+        items: [{ latex: String.raw`\max(x^2+y^2, z^2+w^2) = 1`, options: { color: '#fa7e19', opacity: 0.85 } }],
+      },
+      {
+        label: '4 次元の錐 x² + y² − z² − w² = 0 — w で切ると一葉双曲面 x² + y² − z² = w²。▶ で w が 0 を通る時だけ、くびれが閉じて円錐になる',
+        view: { dims: 4, half: 3, playSlice: 3, sliceRange: [-2, 2] },
+        items: [{ latex: 'x^2 + y^2 - z^2 - w^2 = 0', options: { color: '#388c46', opacity: 0.85 } }],
+      },
+      {
+        label: 'クリフォードトーラスを連立の式で（x² + y² = 1 と z² + w² = 1）— w で切ると高さ z = ±√(1 − w²) の 2 つの円。▶ で寄って |w| = 1 で重なり、その外で消える',
+        view: { dims: 4, half: 1.5, playSlice: 3, sliceRange: [-1.2, 1.2] },
+        items: [{ latex: String.raw`\begin{cases} x^2 + y^2 = 1 \\ z^2 + w^2 = 1 \end{cases}`, options: { color: '#c74440', lineWidth: 4 } }],
+      },
+      {
+        label: 'クリフォードトーラスを媒介変数で (cos t₁, sin t₁, cos t₂, sin t₂)（2 つの単位円の積）— 4 次元の遠近で 3 次元に写すと輪に見え、xw を回すと輪が傾きながら厚みを変える',
+        view: { dims: 4, rotation: { [YZ]: 20 }, perspective: 30, half: 2, play: XW },
+        items: [
+          {
+            latex: String.raw`(\cos t_1, \sin t_1, \cos t_2, \sin t_2)`,
+            options: { color: '#6042a6', opacity: 0.7, grid: { enabled: true, x: 1, y: 1, z: 0, u: 16, v: 16, w: 16, width: 1 }, ranges: { t1: TWO_PI, t2: TWO_PI } },
+          },
+        ],
+      },
     ],
   },
   {
@@ -3181,6 +3244,39 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         label: '5次元の超球の断面（w と w₂ を動かす）',
         dims: 5,
         items: [{ latex: 'x^2+y^2+z^2+w^2+w_2^2=9', options: { color: '#2d70b3' } }],
+      },
+      // ---- 文書 23 の ST16 ----
+      {
+        label: 'ホップ・ファイブレーションのトーラス（S³ を立体射影）— 格子の v が一定の線がホップの繊維の円で、どの 2 本も 1 回ずつ絡む。a を ▶ で動かすと、a が小さい時の穴の細い大きな輪から、a → π/2 で単位円に沿った細い輪へ縮む',
+        view: { dims: 3, half: 3 },
+        items: [
+          { latex: 'a=0.785', param: 'a', options: { slider: { min: 0.3, max: 1.45, complex: false, stack: false } } },
+          {
+            latex: String.raw`\left( \frac{\cos(u + v)\sin a}{1 - \sin(u - v)\cos a}, \frac{\sin(u + v)\sin a}{1 - \sin(u - v)\cos a}, \frac{\cos(u - v)\cos a}{1 - \sin(u - v)\cos a} \right)`,
+            options: { color: '#1a9ea0', opacity: 0.8, grid: { enabled: true, x: 1, y: 1, z: 0, u: 16, v: 16, w: 16, width: 1 }, ranges: { u: TWO_PI, v: TWO_PI } },
+          },
+        ],
+        play: 'a',
+      },
+      {
+        label: 'z ↦ z² のグラフ (u, v, u² − v², 2uv)（ℂ² の中の曲面）— zw を回すと、3 次元の影の高さが実部の鞍 u² − v² から虚部の鞍 2uv へ移る',
+        view: { dims: 4, rotation: { [YZ]: 0 }, perspective: 0, half: 2.5, play: ZW },
+        items: [
+          {
+            latex: String.raw`(u, v, u^2 - v^2, 2 u v)`,
+            options: { color: '#c74440', opacity: 0.8, grid: { enabled: true, x: 1, y: 1, z: 0, u: 12, v: 12, w: 12, width: 1 }, ranges: { u: ['-1.5', '1.5'], v: ['-1.5', '1.5'] } },
+          },
+        ],
+      },
+      {
+        label: 'SU(2) を |x + iw|² + |y + iw₂|² = 1 で（5 次元。z を使わない）— 切り口は円柱 x² + y² = 1 − w² − w₂²。▶ で w を動かすと細くなって消える',
+        view: { dims: 5, half: 1.5, playSlice: 3, sliceRange: [-1.2, 1.2] },
+        items: [{ latex: '|x + iw|^2 + |y + iw_2|^2 = 1', options: { color: '#388c46', opacity: 0.85 } }],
+      },
+      {
+        label: '6 次元のフェルマー型 (x + iw)³ + (y + iw₂)³ + (z + iw₃)³ = 1 — 切り口は実部と虚部がともに 0 の曲線。w ≠ 0 では虚部が 0 の所が 2 枚の平面 x = ±w/√3 なので曲線は 2 本で、▶ で w を動かすと寄ったり離れたりする',
+        view: { dims: 6, half: 3, playSlice: 3, sliceRange: [-1, 1] },
+        items: [{ latex: '(x + iw)^3 + (y + iw_2)^3 + (z + iw_3)^3 = 1', options: { color: '#6042a6', opacity: 0.85 } }],
       },
     ],
   },
@@ -4342,6 +4438,25 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
           { latex: 'p=8', param: 'p', options: { slider: { min: 2, max: 12, complex: false, stack: false } } },
           { latex: String.raw`\operatorname{mandelbulb}\left(p,10\right)`, options: { color: '#c08040', fractal: { paint3d: 'trap', palette: 'fire', bands: 1 } } },
         ],
+      },
+      // ---- 文書 23 の ST16: 集合の差で書いた有限の段（深い拡大の名所を最後に置く決まり（samples.test.ts）なので、その前に） ----
+      {
+        label: 'シェルピンスキーのカーペットを集合の差で — 正方形から真ん中の穴を抜いた 1 段目（薄く）と、さらに 8 つの小さな穴を抜いた 2 段目を重ねる。小さな穴は 1 段目の薄い色だけが残る。残る面積は 8/9 と 64/81',
+        flat: true,
+        view: { dims: 3, half: 1, xy: [-0.1, 1.1, -0.1, 1.1] },
+        items: [
+          { latex: String.raw`\{(x,y)\mid 0\le x\le1,0\le y\le1\}\setminus\{(x,y)\mid 1/3<x<2/3,1/3<y<2/3\}`, options: { color: '#6042a6', opacity: 0.3 } },
+          {
+            latex: String.raw`\{(x,y)\mid 0\le x\le1,0\le y\le1\}\setminus(\{(x,y)\mid 1/3<x<2/3,1/3<y<2/3\}\cup\{(x,y)\mid 1/3<\operatorname{mod}(3x,1)<2/3,1/3<\operatorname{mod}(3y,1)<2/3\})`,
+            options: { color: '#6042a6' },
+          },
+        ],
+      },
+      {
+        label: 'シェルピンスキーの三角形の 1 段目を集合の差で — 2 本の座標軸と直線 x + y = 1 で囲む直角三角形から、辺の中点を結ぶ真ん中の三角形を抜くと、角の 3 つが残る',
+        flat: true,
+        view: { dims: 3, half: 1, xy: [-0.1, 1.1, -0.1, 1.1] },
+        items: [{ latex: String.raw`\{(x,y)\mid x\ge0,y\ge0,x+y\le1\}\setminus\{(x,y)\mid x<1/2,y<1/2,x+y>1/2\}`, options: { color: '#c74440' } }],
       },
       // 深い拡大の名所（文書 3 の K4）。スライダー d が幅の指数（幅 = 10^{−d}）で、▶ で中心に向かって拡大する（1 秒に 1.5 桁）。
       // 中心は 10 進の文字列（何百桁でもよい）で、脱出時間の行の fractal.zoom に持つ
