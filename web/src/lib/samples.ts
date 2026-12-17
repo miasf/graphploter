@@ -1,6 +1,8 @@
 // サンプル（タップすると式が一覧に追加される例）
 
 import type { CoordPreset, CutStyle, PlotItem } from './types'
+import { GROUP as CURVE_IMPLICIT } from './samples/curveImplicit.ts'
+import { GROUP as CURVE_PARAMETRIC } from './samples/curveParametric.ts'
 
 export interface SampleItem {
   /** 数式欄の LaTeX */
@@ -497,6 +499,8 @@ function tilingSample(label: string, p: number, q: number, color: string): Sampl
 }
 
 export const SAMPLE_GROUPS: SampleGroup[] = [
+  CURVE_IMPLICIT,
+  CURVE_PARAMETRIC,
   {
     field: 'グラフと座標',
     title: '曲面・曲線',

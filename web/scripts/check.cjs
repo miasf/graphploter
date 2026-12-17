@@ -88,7 +88,8 @@ async function settle(page, ms) {
         await search.fill(val)
         const btn = page.locator('.samples button.chip', { hasText: val }).first()
         await btn.scrollIntoViewIfNeeded()
-        await btn.click()
+        // 本物のクリックは、動いている一覧の途中で外れて何も足されないことがあった（ST6）ので、DOM のクリックにする
+        await btn.evaluate((el) => el.click())
         await search.fill('')
         await page.waitForTimeout(300)
         // 折りたたんだフォルダを開く
