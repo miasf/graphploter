@@ -5,7 +5,8 @@
   "RD1",
   "RD5",
   "RD8",
-  "RD2"
+  "RD2",
+  "RD3"
  ],
  "guards": {
   "RD1": "\\\\operatorname|\\\\mathrm",
@@ -52,7 +53,8 @@
    "steps": [
     "RD3"
    ],
-   "want": "draw"
+   "want": "draw",
+   "kind": "bar_B2 の定義"
   },
   "70": {
    "steps": [
@@ -276,7 +278,8 @@
    "steps": [
     "RD3"
    ],
-   "want": "draw"
+   "want": "draw",
+   "kind": "ベクトル場"
   },
   "190": {
    "steps": [
@@ -355,7 +358,8 @@
    "steps": [
     "RD3"
    ],
-   "want": "draw"
+   "want": "draw",
+   "kind": "ベクトル場"
   },
   "308": {
    "steps": [
@@ -503,7 +507,8 @@
    "steps": [
     "RD3"
    ],
-   "want": "draw"
+   "want": "draw",
+   "kind": "常微分方程式"
   },
   "486": {
    "steps": [

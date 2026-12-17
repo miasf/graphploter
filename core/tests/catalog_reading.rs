@@ -249,3 +249,53 @@ fn one_letter_special_functions_and_values() {
     let e = error_of("y= {eta} (x)", "");
     assert!(e.is_empty(), "{e}");
 }
+
+// ---- RD3: 添字・飾りの付いた名前と \bm（文書 21 の RD3） ----
+
+/// ギリシャ文字 + 数字の添字 `{omega}_0`（latex.ts の \omega_0）は 1 つの名前 omega0。#474 の減衰振動は、値を入れた形と同じ解曲線
+#[test]
+fn subscripted_greek_names() {
+    let a = run_with("y''+2{zeta}{omega}_0y'+{omega}_0^(2)y=0", "", "zeta,omega0", &[0.3, 0.0, 2.0, 0.0]);
+    let b = run_with("y''+2{zeta}*2y'+4y=0", "", "zeta", &[0.3, 0.0]);
+    same_mesh(&a, &b, "ω₀ = 2 の減衰振動");
+    // 決めていなければ、名前 omega0（スライダーを足す誤り）。行 {omega}_0 = 2 はパラメータの定義
+    let e = error_of("y={omega}_0x", "");
+    assert!(e.contains("'omega0'"), "{e}");
+    assert!(error_of("y''+2{zeta}{omega}_0y'+{omega}_0^(2)y=0", "").contains("'zeta'"));
+    let p = graph_core::equation::compile("{omega}_0=2").unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(p.kind_label(), "パラメータ");
+    // 座標の名前の文字 θ・φ に添字を付けた名前は、座標ではなく別の名前（関数の名前 φ₁(x) も）
+    same("y={phi}_1(x)", "y=x^2", "{phi}_1(x)=x^(2)");
+    assert!(error_of("y={theta}_0x", "").contains("'theta0'"));
+    // ギリシャ文字の名前のベクトルの成分は今までどおり（α = (1, 2, 3) の α₂ = 2）
+    same("y={alpha}_2 x", "y=2x", "{alpha}=(1,2,3)");
+}
+
+/// 名前 + ギリシャ文字の添字の関数 δ_ε(x)（latex.ts の {delta_varepsilon}。#401）は、書いた式と同じ
+#[test]
+fn subscripted_function_names() {
+    let def = "{delta_varepsilon}(x)=((1)/({varepsilon} sqrt(pi)))e^(-(x/{varepsilon})^(2))";
+    let a = run_with("y={delta_varepsilon}(x)", def, "varepsilon", &[0.5, 0.0]);
+    let b = run_with("y=((1)/({varepsilon} sqrt(pi)))e^(-(x/{varepsilon})^(2))", "", "varepsilon", &[0.5, 0.0]);
+    same_mesh(&a, &b, "δ_ε(x)");
+    // 大文字の添字の名前 k_B のスライダー
+    let a = run_with("y={k_B}x", "", "k_B", &[2.0, 0.0]);
+    let b = run_with("y=2x", "", "", &[]);
+    same_mesh(&a, &b, "k_B = 2");
+}
+
+/// 閉球 \overline{B}_2(\bm 0) = \{\bm x \in ℝ³ | ‖\bm x‖ ≤ 2\}（#69。latex.ts が名前 {bar_B2} と座標の組にする）は半径 2 の球
+#[test]
+fn closed_ball_of_bold_coordinates() {
+    let src = "{bar_B2}=⦃(x,y,z)∣((x,y,z)∈[-∞,∞]×[-∞,∞]×[-∞,∞])∧(@norm((x,y,z))<=2)⦄";
+    let e = error_of(src, src);
+    assert!(e.is_empty(), "{e}");
+    let m = run(src, src).unwrap_or_else(|e| panic!("{e}"));
+    let p = m.positions();
+    assert!(!p.is_empty());
+    let r = p.chunks(3).map(|v| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt()).fold(0.0f32, f32::max);
+    assert!((1.9..=2.0 + 1e-3).contains(&r), "半径 {r}");
+    // 集合の定義の後ろにカンマで式を並べた行（#369）は、読み取りの誤りでなく行を分ける案内
+    let e = error_of("B_1=⦃(x,y,z)∣x<1⦄,{bar_B_infty}((0,0,0),1)", "");
+    assert!(e.contains("集合の定義は、1 行に 1 つだけ"), "{e}");
+}

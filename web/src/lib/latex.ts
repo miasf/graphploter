@@ -229,7 +229,7 @@ type Token = string // "\\name"（コマンド）か 1 文字
 const LIMIT_SCRIPTS = new Set(['_', '^', '\\limits', '\\nolimits', '\\displaylimits'])
 
 function tokenize(src: string): Token[] {
-  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(rawTokenize(src)))))))))
+  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(rawTokenize(src))))))))))
   return fillUnitIntegrands(normalizeLeadingDifferentials(fractionDifferentials(toks)))
 }
 
@@ -347,6 +347,31 @@ function normalizeEllipsis(toks: Token[]): Token[] {
   return out
 }
 
+/** 添字の付いた名前のギリシャ文字の添字になる名前（\theta などは座標の名前の表 SYMBOLS の名前） */
+const GREEK_SYMBOL_NAMES = new Set(['theta', 'phi', 'rho', 'sigma', 'tau', 'mu', 'nu', 'psi'])
+
+/** ギリシャ文字の命令の計算エンジンの名前（\alpha → alpha、\varphi → phi、\delta → delta、\infty → infty）。ギリシャ文字でなければ null */
+function greekEngineName(t: Token): string | null {
+  if (!t.startsWith('\\')) return null
+  const n = t.slice(1)
+  if (isNameCommand(n) || n === 'delta' || n === 'zeta' || n === 'infty') return n
+  const s = Object.hasOwn(SYMBOLS, n) ? SYMBOLS[n].trim() : ''
+  return GREEK_SYMBOL_NAMES.has(s) ? s : null
+}
+
+/**
+ * 添字の付いた名前の添字（文書 21 の RD3）: 数字の並び（digits）か、大文字 1 字・ギリシャ文字・\infty（name。計算エンジンの名前）。ほかは null
+ * （小文字の添字は数列の項・行列の成分なので、ここでは名前にしない）
+ */
+function nameSubscript(raw: Token[]): { kind: 'digits' | 'name'; text: string } | null {
+  const ts = raw.filter((t) => !SPACES.has(t) && t !== '{' && t !== '}')
+  if (ts.length > 0 && ts.every((t) => /^\d$/.test(t))) return { kind: 'digits', text: ts.join('') }
+  if (ts.length !== 1) return null
+  if (/^[A-Z]$/.test(ts[0])) return { kind: 'name', text: ts[0] }
+  const g = greekEngineName(ts[0])
+  return g ? { kind: 'name', text: g } : null
+}
+
 /** toks[open] の '{' に対応する '}' の位置（無ければ −1） */
 function closingBrace(toks: Token[], open: number): number {
   let depth = 0
@@ -442,6 +467,52 @@ function normalizeStyles(toks: Token[]): Token[] {
       }
     }
     out.push(t)
+  }
+  return out
+}
+
+/**
+ * 集合の書き方の `\bm{x} \in \mathbb{R}^3`（文書 21 の RD3）: 行に「太字の文字 ∈ ℝ^n」（n = 2, 3。太字は \boldsymbol・\bm・\mathbf・\vec）があれば、
+ * その太字の文字を全部、座標の組 (x, y, z)（n = 2 なら (x, y)）に、太字の 0 を同じ大きさの 0 の組にする（`\|\bm{x}\|` はそのノルム）。
+ * 無ければ何も変えない（太字の文字はベクトルの名前 {vec_x}）
+ */
+function boldCoordinates(toks: Token[]): Token[] {
+  const BOLD = new Set(['\\boldsymbol', '\\mathbf', '\\vec'])
+  /** 位置 k が太字の 1 文字（\bm{x}・\bm x・\bm{0}）なら、その文字と次の位置 */
+  const bold = (k: number): { c: string; next: number } | null => {
+    if (!BOLD.has(toks[k])) return null
+    if (toks[k + 1] === '{' && toks[k + 3] === '}' && /^[A-Za-z0-9]$/.test(toks[k + 2] ?? '')) return { c: toks[k + 2], next: k + 4 }
+    if (/^[A-Za-z0-9]$/.test(toks[k + 1] ?? '')) return { c: toks[k + 1], next: k + 2 }
+    return null
+  }
+  let letter = ''
+  let n = 0
+  for (let k = 0; k < toks.length && !letter; k++) {
+    const b = bold(k)
+    if (!b || !/^[A-Za-z]$/.test(b.c) || toks[b.next] !== '\\in' || toks[b.next + 1] !== '\\mathbb') continue
+    // \mathbb{R}^3・\mathbb R^{3}
+    let j = b.next + 2
+    if (toks[j] === '{' && toks[j + 1] === 'R' && toks[j + 2] === '}') j += 3
+    else if (toks[j] === 'R') j += 1
+    else continue
+    if (toks[j] !== '^') continue
+    const d = toks[j + 1] === '{' && toks[j + 3] === '}' ? toks[j + 2] : toks[j + 1]
+    if (d === '2' || d === '3') {
+      letter = b.c
+      n = Number(d)
+    }
+  }
+  if (!letter) return toks
+  const tuple = (items: string[]) => ['\\left', '(', ...items.flatMap((c, i) => (i ? [',', c] : [c])), '\\right', ')']
+  const out: Token[] = []
+  for (let k = 0; k < toks.length; k++) {
+    const b = bold(k)
+    if (b && (b.c === letter || b.c === '0')) {
+      out.push(...tuple(b.c === '0' ? Array<string>(n).fill('0') : ['x', 'y', 'z'].slice(0, n)))
+      k = b.next - 1
+      continue
+    }
+    out.push(toks[k])
   }
   return out
 }
@@ -775,7 +846,8 @@ function rawTokenize(src: string): Token[] {
       } else {
         j++ // \, \; \{ など1文字のコマンド
       }
-      out.push(src.slice(i, j))
+      // 太字 \bm{F} は \boldsymbol{F} と同じ（bm パッケージの書き方。文書 21 の RD3）
+      out.push(src.slice(i, j) === '\\bm' ? '\\boldsymbol' : src.slice(i, j))
       i = j
     } else if (/\s/.test(c)) {
       i++ // LaTeX の空白は意味を持たない
@@ -1326,6 +1398,84 @@ class Converter {
     return true
   }
 
+  /**
+   * 添字の付いた名前（文書 21 の RD3。`_` は読んだ後）。名前にしたら true、ほかは何も読まずに false。
+   * - ギリシャ文字 + 数字 `\omega_0`・`\varphi_1` → `{omega}_0`・`{phi}_1`（計算エンジンの字句が 1 つの名前 omega0・phi1 にする。a_1 → a1 と同じ）
+   * - 名前 + 大文字 1 字・ギリシャ文字の添字 `k_B`・`\omega_\varepsilon` → 1 つの名前 `{k_B}`・`{omega_varepsilon}`
+   * 文字 1 つ + 数字（a_1）・小文字の添字（数列の項 a_n・行列の成分）・文字 1 つ + 括弧の続く添字（特殊関数 J_\nu(x)。RD2）は、今までどおり
+   */
+  private subscriptName(): boolean {
+    const g = / \{(\w+)\} *$/.exec(this.out) ?? / (theta|phi|rho|sigma|tau|mu|nu|psi) $/.exec(this.out)
+    const greek = g && /^[A-Za-z]+$/.test(g[1]) ? g : null
+    const latin = greek ? null : /(?:^|[^A-Za-z{\\])([A-Za-z])$/.exec(this.out)
+    if (!greek && !latin) return false
+    const save = this.i
+    const sub = nameSubscript(this.rawTokens())
+    let k = this.i
+    while (SPACES.has(this.toks[k] ?? '')) k++
+    const call = this.toks[k] === '(' || this.toks[k] === '\\left'
+    if (!sub || (latin && (sub.kind === 'digits' || call))) {
+      this.i = save
+      return false
+    }
+    if (greek) {
+      this.out = this.out.slice(0, greek.index) + (sub.kind === 'digits' ? ` {${greek[1]}}_${sub.text}` : ` {${greek[1]}_${sub.text}} `)
+    } else if (latin) {
+      this.out = `${this.out.slice(0, -1)} {${latin[1]}_${sub.text}} `
+    }
+    this.skipDefinitionArgs()
+    return true
+  }
+
+  /** 添字の付いた飾りの名前 `\overline{B}_2`・`\bar{B}_\infty` → `{bar_B2}`・`{bar_B_infty}`（閉球の名前など。文書 21 の RD3）。名前にしたら true */
+  private barName(): boolean {
+    const save = this.i
+    const inner = this.rawTokens().filter((t) => !SPACES.has(t))
+    if (inner.length === 1 && /^[A-Za-z]$/.test(inner[0]) && this.peek() === '_') {
+      this.i++
+      const raw = this.rawTokens()
+      const sub = nameSubscript(raw) ?? (raw.length === 1 && /^[a-z]$/.test(raw[0]) ? { kind: 'name', text: raw[0] } : null)
+      if (sub) {
+        this.out += ` {bar_${inner[0]}${sub.kind === 'digits' ? sub.text : `_${sub.text}`}} `
+        this.skipDefinitionArgs()
+        return true
+      }
+    }
+    this.i = save
+    return false
+  }
+
+  /**
+   * 添字の付いた太字の 1（指示関数 `\mathbf{1}_A(x)`・`\mathbf{1}_{[a,b]}(x)`。`_` を見た所）→ 名前 `{one_A}`（添字が名前でなければ、
+   * 添字の英数字をつないだ名前 `{one_ab}`。文書 21 の RD3）
+   */
+  private indicatorName() {
+    this.i++
+    const raw = this.rawTokens()
+    const sub = nameSubscript(raw)
+    const text = sub ? sub.text : raw.length === 1 && /^[a-z]$/.test(raw[0]) ? raw[0] : raw.filter((t) => /^[A-Za-z0-9]$/.test(t)).join('')
+    this.out += text ? ` {one${sub?.kind === 'digits' ? '' : '_'}${text}} ` : ' {one} '
+    this.skipDefinitionArgs()
+  }
+
+  /**
+   * 行の頭の名前（添字・飾りの付いた名前）の後ろの、名前でない引数 `\overline{B}_2(\bm 0) = \{…\}`（中心・半径）を、定義の行なら読み飛ばす
+   * （左辺は名前として受け取る。文書 21 の RD3）。引数が名前だけ `\varphi_1(x) = …` なら関数の定義なので、そのまま
+   */
+  private skipDefinitionArgs() {
+    if (!/^(\{\w+\}(_\d+)?|[A-Za-z]_\d+)$/.test(this.out.trim())) return
+    const paren = bracketSpan(this.toks, this.i, ['('])
+    if (!paren) return
+    let k = paren.next
+    while (SPACES.has(this.toks[k] ?? '')) k++
+    if (this.toks[k] !== '=') return
+    const names = splitTop(paren.inner, (t) => t === ',').every((p) => {
+      const q = p.filter((t) => !SPACES.has(t))
+      return q.length === 1 && (/^[A-Za-z]$/.test(q[0]) || greekEngineName(q[0]) !== null)
+    })
+    if (!names) this.i = paren.next
+  }
+
   private token(t: Token) {
     // 文字列 "F+F--F+F"（lsystemStrings が作る。文書 3 の I0）は、そのまま
     if (t.length >= 2 && t.startsWith('"') && t.endsWith('"')) {
@@ -1372,6 +1522,8 @@ class Converter {
         }
         this.i = save
       }
+      // 添字の付いた名前 \omega_0・\varphi_1・k_B・\omega_\varepsilon（文書 21 の RD3）
+      if (this.subscriptName()) return
       // 添字: w_{2} → w_2、t_1 → t_1（文字の後ろに数字だけを付けられる）
       const sub = this.arg()
       // \vec{v}_{2}: 名前 {vec_v} の後の空白を詰める
@@ -1379,6 +1531,8 @@ class Converter {
       if (!/[a-zA-Z}]$/.test(this.out)) throw new LatexError('添字は文字の後ろに付けてください（例: w₂）')
       // 数字でない添字（行列の成分 A_{1,2}・数列の項 a_{n+1}）は _( ) の形
       this.out += /^\d+$/.test(sub) ? `_${sub}` : `_(${sub})`
+      // 行の頭の B_1(\bm 0, 1) = \{…\}（名前でない引数の定義の左辺は、名前だけ。文書 21 の RD3）
+      if (/^\d+$/.test(sub)) this.skipDefinitionArgs()
       return
     }
     // [ ] はリスト（媒介変数表示の中で、要素ごとに図形をまとめて描く）
@@ -1534,11 +1688,12 @@ class Converter {
       return
     }
     // 括弧の続かない \Gamma は変数 Γ（渦の循環 Γ など。文書 21 の D2）。括弧・累乗・' が続けばガンマ関数（\Gamma'(x) は Γ の導関数。計算エンジンが読む）
-    if (name === 'Gamma') {
+    // \zeta も同じ: 括弧の続かない \zeta は変数 ζ（減衰比 2\zeta\omega_0 など。文書 21 の RD3）、ζ(s) はゼータ関数
+    if (name === 'Gamma' || name === 'zeta') {
       let k = this.i
       while (SPACES.has(this.toks[k] ?? '')) k++
       if (!['(', '\\left', '\\bigl', '\\Bigl', '\\big', '\\Big', '^', "'", '\\prime'].includes(this.toks[k] ?? '')) {
-        this.out += ' {Gamma} '
+        this.out += ` {${name}} `
         return
       }
     }
@@ -1713,6 +1868,7 @@ class Converter {
       case 'overline': {
         // 共役（計画 M13）。中に集合の記号があれば閉包 @cl(…)（文書 11 の BD3）。名前だけの \overline{A} は conj(A) のまま、
         // 計算エンジンが「A が集合なら閉包」と読み分ける
+        if (this.barName()) return
         const inner = this.arg()
         this.out += /[⦃∣∪∩∖△∂∁ᶜ∅]|@(cl|interior|ext)\b/.test(inner) ? ` @cl(${inner}) ` : ` conj(${inner}) `
         return
@@ -1754,6 +1910,11 @@ class Converter {
         // 太字の 1 文字 \mathbf{F} はベクトルの名前（\vec{F} と同じ名前。F とは別）
         if (name === 'mathbf' && /^[A-Za-z]$/.test(s)) {
           this.out += ` {vec_${s}} `
+          return
+        }
+        // 指示関数 \mathbf{1}_A(x)（文書 21 の RD3）
+        if (name === 'mathbf' && s === '1' && this.peek() === '_') {
+          this.indicatorName()
           return
         }
         // 角の単位 \mathrm{rad}・\text{rad} は 1（\frac{\pi}{2}\,\mathrm{rad} = π/2。文書 21 の RD5）
@@ -2010,6 +2171,19 @@ class Converter {
       case 'delta': {
         // 差分（下付きがあるときだけ）: \Delta_{x} f → @fdiff(x) f、\nabla_{x,h} → @bdiff(x,h)、\delta_{x}^{2} → @cdiff(x,1,2)。
         // 下付きの無い \nabla・\Delta は、勾配・ラプラシアン（まだ使えない）、\delta は文字の名前（まだ使えない）
+        // 添字が数字・大文字・ギリシャ文字の \delta_\varepsilon・\delta_1 は名前 {delta_varepsilon}・delta1（文書 21 の RD3。
+        // \delta_\varepsilon(x) は関数の名前）。小文字の添字 \delta_x は差分のまま
+        if (name === 'delta' && this.peek() === '_') {
+          const save = this.i
+          this.i++
+          const named = nameSubscript(this.rawTokens())
+          if (named) {
+            this.out += named.kind === 'digits' ? ` {delta}_${named.text}` : ` {delta_${named.text}} `
+            this.skipDefinitionArgs()
+            return
+          }
+          this.i = save
+        }
         let sub: string | null = null
         let sup: string | null = null
         while (this.peek() === '_' || this.peek() === '^') {
@@ -2195,7 +2369,9 @@ class Converter {
             const value = cells[0] ?? ''
             const cond = (cells[1] ?? '').replace(/^(?:(?:if|when|for)(?=\s)|もし)/i, '').trim()
             if (value === '') throw new LatexError('場合分けの値を書いてください')
-            return /^(|otherwise[.,]?|else[.,]?|それ以外|その他)$/i.test(cond) ? value : `${value}, ${cond}`
+            // 括弧でくくった (\text{otherwise}) も（文書 21 の RD3 の 308）
+            const bare = cond.replace(/^\(\s*([^()]*?)\s*\)$/, '$1')
+            return /^(|otherwise[.,]?|else[.,]?|それ以外|その他)$/i.test(bare) ? value : `${value}, ${cond}`
           })
           this.out += ` @cases(${parts.join('; ')}) `
           return
@@ -2237,6 +2413,16 @@ class Converter {
       case 'boldsymbol': {
         // \vec{v} は、v とは別の名前 {vec_v}（ベクトルの名前）。太字 \boldsymbol{v}（と \mathbf{v}）も同じ名前
         const v = this.rawGroup(true)
+        // 指示関数 \bm{1}_A(x)（\mathbf{1}_A(x) と同じ。文書 21 の RD3）
+        if (name === 'boldsymbol' && v === '1' && this.peek() === '_') {
+          this.indicatorName()
+          return
+        }
+        // 太字の数字 \bm{0}（行に \bm{x} \in \mathbb{R}^n が無く、大きさが分からないもの）は、その数（\mathbf{0} と同じ。文書 21 の RD3）
+        if (name === 'boldsymbol' && /^\d$/.test(v)) {
+          this.out += ` ${v} `
+          return
+        }
         if (!/^[A-Za-z]\w*$/.test(v)) throw new LatexError(`\\${name}{ } の中には、名前を 1 つ書いてください`)
         this.out += ` {vec_${v}} `
         return

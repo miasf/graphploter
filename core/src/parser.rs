@@ -1119,7 +1119,10 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
             // 書体の付いた文字の数字の添字 `{cal_C}_4`（\mathcal{C}_4）は、1 つの名前 `cal_C4`（集合の名前。C_1 → C1 と同じ。
             // 成分の取り出しではない。文書 21 の RD5 の 376）
             let font = ["cal_", "scr_", "frak_", "sf_", "tt_"].iter().any(|p| name.starts_with(p));
-            if font && chars.get(i) == Some(&'_') && chars.get(i + 1).is_some_and(|c| c.is_ascii_digit()) {
+            // ギリシャ文字などの英字だけの名前の数字の添字 `{omega}_0`（\omega_0）も、1 つの名前 `omega0`（a_1 → a1 と同じ。
+            // 数列の項・ベクトルの成分は、展開の段が a1 と同じく読み分ける。文書 21 の RD3）
+            let letters = name.chars().all(|c| c.is_ascii_alphabetic());
+            if (font || letters) && chars.get(i) == Some(&'_') && chars.get(i + 1).is_some_and(|c| c.is_ascii_digit()) {
                 let mut d = i + 1;
                 while d < chars.len() && chars[d].is_ascii_digit() {
                     d += 1;
