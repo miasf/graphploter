@@ -5967,6 +5967,19 @@ fn compile_pair_with(l: Expr, r: Expr, params: &Params, space: &Space, combine: 
     let rot = space.rotation_matrix();
     let mut slice_source = None;
 
+    // 陽関数の右辺が f64 で桁落ちする式（y = 10²⁰ + x² − 10²⁰ が 0 の線になる。文書 22 の RC16・issue #367）は、
+    // 右辺を厳密の道でまとめた式 y = x² として作り直す（回す・切り口にするなど、この後の陽関数の道は全部まとめた式で動く）
+    if combine {
+        if let Some((axis, left)) = explicit_split(&l, &r, &shown) {
+            if let Some((c, note)) = combine_explicit(axis, if left { &r } else { &l }, params, &shown, &shown_refs, &consts)? {
+                crate::ellipsis::record_note(note);
+                let v = Expr::Var(shown[axis].clone());
+                let (l, r) = if left { (v, c) } else { (c, v) };
+                return compile_pair_with(l, r, params, space, false);
+            }
+        }
+    }
+
     // 陽関数で、回転が表示中の座標どうしだけなら、曲面をそのまま回せばよい（媒介変数表示と同じ扱い）
     if let Some(rot) = rot.as_ref().filter(|_| !space.ranged().iter().any(|(n, _, _)| l.uses_var(n) || r.uses_var(n))) {
         let mut used = Vec::new();
@@ -6148,8 +6161,55 @@ fn combine_cancelled(
         let mark = Expr::Bin(BinOp::Mul, b(Expr::Num(0.0)), b(Expr::Bin(BinOp::Sub, b(orig.0.clone()), b(orig.1.clone()))));
         Expr::Bin(BinOp::Add, b(c.expr), b(mark))
     };
-    let what = if c.cancelled.is_empty() { r"\text{打ち消し合う大きな項}".to_string() } else { format!(r"\text{{打ち消し合う}}\ {}", c.cancelled.join(r"\text{、}")) };
-    Some((expr, format!(r"{what}\ \text{{を先にまとめて、}}\ {}=0\ \text{{として描きました}}", c.tex)))
+    Some((expr, cancelled_note(&c.cancelled, &format!("{}=0", c.tex))))
+}
+
+/// 桁落ちをまとめて描いたときの読み方の行（文書 22 の D4）: 「打ち消し合う 10²⁰ を先にまとめて、`drawn` として描きました」。
+/// `cancelled` は打ち消し合った項の LaTeX（空なら「打ち消し合う大きな項」）
+fn cancelled_note(cancelled: &[String], drawn: &str) -> String {
+    let what = if cancelled.is_empty() { r"\text{打ち消し合う大きな項}".to_string() } else { format!(r"\text{{打ち消し合う}}\ {}", cancelled.join(r"\text{、}")) };
+    format!(r"{what}\ \text{{を先にまとめて、}}\ {drawn}\ \text{{として描きました}}")
+}
+
+/// 陽関数の右辺の桁落ちをまとめられないとき（文書 22 の RC16）の誤りの文
+pub const EXPLICIT_CANCELLED: &str = "値が桁落ちして形を描けません（打ち消し合う大きな項を、厳密値の道でまとめられません）";
+
+/// まとめられない陽関数の桁落ちを「形を描けません」とする丸めの割合（[`crate::claim::explicit_rounding`]。描く尺度の 10⁻³ ≒ 画面の 1 画素）。
+/// これより小さい丸めは画面で見えないので、今の式のまま描く（遠くを見る表示範囲 y ∈ [10¹² − 1, 10¹² + 1] の y = x + 10¹² は 10⁻⁴）
+const VISIBLE_ROUNDING: f64 = 1e-3;
+
+/// 陽関数「表示中の座標 `axis` = f」の f が f64 で桁落ちする（[`crate::claim::explicit_rounding`] が [`crate::claim::CANCEL_RATIO`] を超える）なら、
+/// f を厳密の道でまとめた式と、読み方の行の文（RC4 と同じ文で、`y=x^{2}` として描きました）。文書 22 の RC16・issue #367。
+///
+/// - 桁落ちしなければ Ok(None)（今の道。f の足し引きの項が 1 つなら格子も計算しない）
+/// - まとめた値が 0（(10²⁰ + x) − 10²⁰ − x。f64 では −x）なら、式 0
+/// - f がどこでも定義されると形から分からなければ、まとめた式に 0·f を足して、f の定義される所で切る（RC4 と同じ）
+/// - まとめられない（厳密の道に無い関数・仕事が多すぎる）・まとめた式にも桁落ちが残る・f の値がある所でまとめた式に値が無いときは、
+///   丸めが [`VISIBLE_ROUNDING`] を超えれば Err（形を描けません。黙って違う形を描かない）、超えなければ Ok(None)（今の式のまま）
+fn combine_explicit(
+    axis: usize, f: &Expr, params: &Params, shown: &[String; 3], shown_refs: &[&str; 3], consts: &Params,
+) -> Result<Option<(Expr, String)>, String> {
+    use crate::claim::{explicit_rounding, CANCEL_RATIO};
+    let ratio = explicit_rounding(axis, f, shown_refs, consts);
+    if ratio.is_nan() || ratio <= CANCEL_RATIO {
+        return Ok(None);
+    }
+    let zero = Expr::Num(0.0);
+    let combined = crate::claim::combined_value(f, params).filter(|c| {
+        explicit_rounding(axis, &c.expr, shown_refs, consts) <= CANCEL_RATIO && crate::claim::defined_wherever(&c.expr, f, &zero, shown_refs, consts)
+    });
+    let Some(c) = combined else {
+        return if ratio > VISIBLE_ROUNDING { Err(EXPLICIT_CANCELLED.into()) } else { Ok(None) };
+    };
+    let b = |e: Expr| Box::new(e);
+    let expr = if crate::claim::defined_everywhere(f) {
+        c.expr
+    } else {
+        let mark = Expr::Bin(BinOp::Mul, b(Expr::Num(0.0)), b(f.clone()));
+        Expr::Bin(BinOp::Add, b(c.expr), b(mark))
+    };
+    let name = crate::ellipsis::tex_of(&Expr::Var(shown[axis].clone()));
+    Ok(Some((expr, cancelled_note(&c.cancelled, &format!("{name}={}", c.tex)))))
 }
 
 /// 式が表示中の 3 つの座標を全部使うか（= の無い式なら 3 変数の関数。[`scalar`]）
@@ -7133,14 +7193,22 @@ fn explicit(axis: usize, e: &Expr, shown: &[String; 3], consts: &Params) -> Resu
 
 /// 片方が表示中の座標1つだけで、もう片方にその座標が無ければ陽関数。左辺を優先して調べる（z = x なら「z = f(x, y)」）
 fn find_explicit(l: &Expr, r: &Expr, shown: &[String; 3], consts: &Params) -> Result<Option<Plot>, String> {
-    for (one, other) in [(l, r), (r, l)] {
+    match explicit_split(l, r, shown) {
+        Some((axis, left)) => explicit(axis, if left { r } else { l }, shown, consts).map(Some),
+        None => Ok(None),
+    }
+}
+
+/// [`find_explicit`] の見分け: 陽関数なら、値の座標の番号と、座標が左辺か
+fn explicit_split(l: &Expr, r: &Expr, shown: &[String; 3]) -> Option<(usize, bool)> {
+    for (left, one, other) in [(true, l, r), (false, r, l)] {
         for (axis, name) in shown.iter().enumerate() {
             if matches!(one, Expr::Var(v) if v == name) && !other.uses_var(name) {
-                return explicit(axis, other, shown, consts).map(Some);
+                return Some((axis, left));
             }
         }
     }
-    Ok(None)
+    None
 }
 
 #[cfg(test)]

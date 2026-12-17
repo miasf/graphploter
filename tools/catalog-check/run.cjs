@@ -32,6 +32,10 @@
 //   gpu: false | true     その行が GPU の画素ごとの描き方・光線を使っていない（使っている）こと（results の行の gpu）。
 //                         results の行には GPU を使わなかった理由 gpuReason（⚙ の描画の方法の欄と同じ文。無ければ null）も入る（RC3）
 //   repeat: N             同じ n を N 回流し、全部合うときだけ合う（置き場の results.jsonl に n ごとの rec と reps を残す）
+//   view: [dx, dy, dz]    落ち着いた後、撮る前に視点の向き（見る所からカメラへの向き。既定は sliceInset.ts の HOME_VIEW_DIRECTION
+//                         [1.1, -1.5, 0.9]）をこれにする（距離は「視点」のボタンと同じ）。既定の視点から面をほぼ真横に見てしまい、
+//                         正しい面が細い帯に見える式の ink を数えるため（354。文書 22 の RC12）。--expect の表がある時だけ効く。
+//                         開発サーバーの window.__viewer を使う（無ければ results の行の viewError に書き、既定の視点のまま撮って「合わない」と数える）
 //   guardKinds: { ステップ: 正規表現 }   --guard で、run1 の種類がこれに合う行を含む n だけを比べる（guards と両方あれば「両方に合う」）
 // ink の数え方と閾値（2026-12-17。run21 の絵 = 撮った JPEG で測った。背景 = 明るいテーマの固定色。距離 48。まわり 5×5 が全部離れた画素だけ数える）:
 //   細い曲線・軸・文字だけの絵（483 の正しい単位円・486・0・1・198・2）は 0.0001。帯: 482 0.042・638 0.014・640 0.068・642 0.164。
@@ -274,6 +278,7 @@ function judge(item, rec, partial) {
       const used = rows.some((r) => !!r.gpu)
       if (used !== item.gpu) return { ok: false, why: `GPU ${used}（期待 ${item.gpu}）` }
     }
+    if (item.view && (rec.viewError || !rec.view)) return { ok: false, why: `視点を変えられない: ${rec.viewError || 'view を流していない'}` }
     for (const [key, field] of [['ink', 'ink'], ['inkCenter', 'inkCenter']]) {
       if (!item[key]) continue
       const v = rec.ink?.[field === 'ink' ? 'ink' : 'center']
@@ -493,6 +498,20 @@ async function main() {
       ])
       const rows = await page.evaluate(() => globalThis.__catalog.report())
       const state = await page.evaluate(() => globalThis.__catalog.state())
+      // 期待の表の view: 撮る前に視点の向きを変える（RC12）
+      const view = table?.items?.[e.n]?.view
+      let viewError = null
+      if (view) {
+        viewError = await page.evaluate((d) => {
+          const v = globalThis.__viewer
+          if (!v) return 'window.__viewer が無い（開発サーバーでない）'
+          const t = v.controls.target
+          v.camera.position.set(t.x + d[0], t.y + d[1], t.z + d[2])
+          v.resetCamera(true)
+          return null
+        }, view)
+        await page.waitForTimeout(500)
+      }
       // 描く所（いちばん大きい canvas）の絵
       const box = await page.evaluate(() => {
         let best = null
@@ -508,7 +527,7 @@ async function main() {
         // 塗った画素の割合は、JPEG の傷みを避けて PNG で撮り直して数える（どの n にも測っておく。文書 22 の RC0）
         ink = await inkOf(page, await page.screenshot({ type: 'png', clip: box }), 'image/png').catch(() => null)
       }
-      out = { n: e.n, ink, mode, input: lines, state, settled: r.settled, added: r.added, rows, ms: Date.now() - start, console: pageErrors.slice(0, 5) }
+      out = { n: e.n, ink, mode, ...(view ? { view, viewError } : {}), input: lines, state, settled: r.settled, added: r.added, rows, ms: Date.now() - start, console: pageErrors.slice(0, 5) }
     } catch (err) {
       out = { n: e.n, mode, crash: String(err.message || err).slice(0, 300), ms: Date.now() - start, console: pageErrors.slice(0, 5) }
       await open().catch((e2) => console.error('開き直せない', e2))

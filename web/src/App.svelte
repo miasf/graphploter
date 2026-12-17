@@ -33,6 +33,7 @@
   import { rewriteRow } from './lib/ellipsisRewrite'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
   import { setKeyboardDims, watchKeyboardOcclusion } from './lib/mathSetup'
+  import { noteLayoutShift } from './lib/tapGuard'
   import SampleBrowser from './lib/SampleBrowser.svelte'
   import { SAMPLE_GROUPS, type Sample, type SampleItem, type SampleSlice, type SampleView, type IntegralViewSetting } from './lib/samples'
   import { clashNotice, nameClashes, savePendingSample, takePendingSample, type RowNames } from './lib/sampleClash'
@@ -1812,6 +1813,14 @@
   /** 設定を開いているか */
   let settingsOpen = $state(false)
   const graphBottom = $derived(settingsOpen ? Math.max(sheetExtent, settingsHeight + keyboardHeight) : sheetExtent)
+  // 画面全体のタップの守り（ML3・lib/tapGuard.ts）に、配置が動いた時刻を知らせる。
+  // キーボードの開閉はどの並びでも、シートの上端・グラフの下端はスマホの並びだけ（PC では動かないので知らせない）
+  let layoutSeen = ''
+  $effect(() => {
+    const key = `${keyboardHeight}|${narrow.matches ? `${sheetExtent}|${graphBottom}` : ''}`
+    if (layoutSeen && key !== layoutSeen) noteLayoutShift()
+    layoutSeen = key
+  })
 
   function clampSheetExtent(extent: number) {
     return Math.min(maxSheetExtent, Math.max(keyboardHeight + 64, extent))
@@ -2199,7 +2208,7 @@
     const panel = document.getElementById(`row-settings-${owner.id}`)
     panel?.querySelector<HTMLButtonElement>('[role="tab"]')?.click()
     await tick()
-    panel?.querySelector<HTMLElement>('[aria-label="拡大の再生"]')?.scrollIntoView({ block: 'start' })
+    scrollJump(panel?.querySelector<HTMLElement>('[aria-label="拡大の再生"]'), { block: 'start' })
   }
   /** 拡大の再生で画面を動かしている間（最後に動かしてから 0.4 秒）。その間は止まったときの深い拡大の判定を見送る */
   let zoomDriveUntil = 0
@@ -3870,6 +3879,22 @@
 
   let listEl: HTMLElement
   let panelBodyEl: HTMLElement
+
+  /**
+   * プログラムで一覧を跳ばす（scrollIntoView）。跳ぶ前と、滑らかに流すときは流し終えたときにも、
+   * 配置が動いたことをタップの守り（ML3）に知らせる（流れて指の下に来たボタンを押さないように）
+   */
+  function scrollJump(el: Element | null | undefined, opts: ScrollIntoViewOptions) {
+    if (!el) return
+    noteLayoutShift()
+    if (opts.behavior === 'smooth' && panelBodyEl) {
+      const body = panelBodyEl
+      body.addEventListener('scrollend', noteLayoutShift, { once: true })
+      // 流れなかったとき（もう見えている）に、あとの利用者のスクロールで知らせないよう外す
+      setTimeout(() => body.removeEventListener('scrollend', noteLayoutShift), 1500)
+    }
+    el.scrollIntoView(opts)
+  }
   let dragId = $state<number | null>(null)
   /** フォルダごとドラッグしているフォルダの番号 */
   let dragFolderId = $state<number | null>(null)
@@ -3941,7 +3966,10 @@
     const main = items.filter((it) => !isAux(it))
     const same = list.length === main.length && list.every((it, k) => it === main[k])
     if (reorder.item && reorder.item.folder !== folder) reorder.item.folder = folder
-    if (!same) items = [...list, ...aux]
+    if (!same) {
+      items = [...list, ...aux]
+      noteLayoutShift() // 行が入れ替わった（タップの守り）
+    }
   }
 
   /** 指の高さ y で、入れる位置を決め直す */
@@ -4010,7 +4038,10 @@
   }
 
   function endDrag() {
-    if (reorder) cancelAnimationFrame(reorder.scroll)
+    if (reorder) {
+      cancelAnimationFrame(reorder.scroll)
+      noteLayoutShift() // 落とした行が収まる（タップの守り）
+    }
     reorder = null
     dragId = null
     dragFolderId = null
@@ -4181,7 +4212,7 @@
     schedule(restored, 0)
     for (const it of items) if (it.mapCoord === id) schedule(it, 0)
     await tick()
-    listEl.querySelector<HTMLElement>(`li[data-item-id="${id}"]`)?.scrollIntoView({ block: 'nearest' })
+    scrollJump(listEl.querySelector<HTMLElement>(`li[data-item-id="${id}"]`), { block: 'nearest' })
   }
 
   function removeItem(item: PlotItem) {
@@ -6763,7 +6794,7 @@
       schedule(row, 0)
     }
     await tick()
-    listEl?.querySelector<HTMLElement>(`li[data-item-id="${row.id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    scrollJump(listEl?.querySelector<HTMLElement>(`li[data-item-id="${row.id}"]`), { block: 'nearest', behavior: 'smooth' })
   }
 
   /**
@@ -8592,7 +8623,7 @@
     }
     // 追加した式が見えるところまで一覧を動かす
     await tick()
-    listEl.lastElementChild?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    scrollJump(listEl.lastElementChild, { block: 'nearest', behavior: 'smooth' })
   }
 
   /**
