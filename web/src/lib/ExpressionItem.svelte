@@ -29,7 +29,7 @@
   import ParamControl from './ParamControl.svelte'
   import RotationPanel from './RotationPanel.svelte'
   import SequenceTable from './SequenceTable.svelte'
-  import { addButtons, coordName, missingParams, nearName, neededDims, prettyName } from './params'
+  import { addButtons, coordName, missingParams, nearName, neededDims, prettyName, readAsUnused } from './params'
   import { missingOf } from './evalExpr'
   import { rangeLabel, splitDefinitions, usesCommonLog, type RangeSlider } from './abbrevRows'
   import { prettyCoordName } from './coords'
@@ -665,6 +665,15 @@
   const missingButtons = $derived(addButtons(missingAll, item.latex))
   /** 知らない名前の誤りに添える、近い組み込みの関数の名前（\operatorname{Sin} → sin。文書 21 の D3） */
   const nearHint = $derived(nearName(item.error))
+  /** 組の行で使えない座標の名前（x）を、使っていない媒介変数（v）と読み替えるボタン（文書 21 の RD10） */
+  const readAs = $derived.by(() => {
+    if (!item.error) return null
+    try {
+      return readAsUnused(item.error, item.latex, latexToText(item.latex))
+    } catch {
+      return null
+    }
+  })
   /** 名前を全部足す。どれも行のすぐ上に足す（足した行の下に行がずれる）ので、前の名前から足すと、上から書いた順に並ぶ */
   function addAll(names: string[]) {
     for (const n of names) onAddSlider(n)
@@ -2667,6 +2676,10 @@
         <!-- 条件の行（a ∈ [0, 2]・n ∈ ℕ）の名前のスライダーを、条件の範囲で足す（Q2）。ボタンは式の欄より下なので、出ても欄・⚙ は動かない -->
         <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => rangeSliders.forEach((s) => onAddSlider(s.name, s))}
           >＋ {rangeSliders.map((s) => prettyName(s.name)).join(', ')} のスライダーを追加{sliderRangeText ? `（${sliderRangeText}）` : ''}</button>
+      {/if}
+      {#if readAs}
+        <!-- 押すと行の x を v に書き換える（式の欄より下なので、出ても欄・⚙ は動かない） -->
+        <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => readAs && onInput(readAs.latex)}>{readAs.label}</button>
       {/if}
       {#if splitLines && onSplitRow}
         <!-- 1 行に 2 つ以上の定義を、1 行に 1 つの行に分ける（Q1）。押すまで式は書き換えない -->

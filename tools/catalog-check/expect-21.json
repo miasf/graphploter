@@ -7,7 +7,8 @@
   "RD8",
   "RD2",
   "RD6",
-  "RD7"
+  "RD7",
+  "RD10"
  ],
  "guards": {
   "RD1": "\\\\operatorname|\\\\mathrm",
@@ -42,7 +43,10 @@
    "steps": [
     "RD10"
    ],
-   "want": "draw"
+   "want": "draw",
+   "paramRows": [
+    "^r="
+   ]
   },
   "17": {
    "steps": [
@@ -590,7 +594,10 @@
    "steps": [
     "RD10"
    ],
-   "want": "draw"
+   "want": "draw",
+   "paramRows": [
+    "^r="
+   ]
   },
   "616": {
    "steps": [
@@ -617,7 +624,10 @@
    "steps": [
     "RD10"
    ],
-   "want": "draw"
+   "want": "draw",
+   "paramRows": [
+    "^\\\\phi="
+   ]
   },
   "803": {
    "steps": [
@@ -888,7 +898,10 @@
    "steps": [
     "RD10"
    ],
-   "want": "draw"
+   "want": "draw",
+   "paramRows": [
+    "^r="
+   ]
   },
   "954": {
    "steps": [

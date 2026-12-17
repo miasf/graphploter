@@ -1,5 +1,5 @@
 // coords.ts のテスト。実行: npm test
-import { autoCoord, autoRadius, defaultAngleRange, linearCoordLabel, linearCoordRequest, mapCoordLabel, mixPositions, restoredMapCoord, savedMapRow, vertexNormals, weldGroups, weldNormals } from './coords.ts'
+import { autoCoord, autoRadius, coordConstantName, defaultAngleRange, nonCoordUses, linearCoordLabel, linearCoordRequest, mapCoordLabel, mixPositions, restoredMapCoord, savedMapRow, vertexNormals, weldGroups, weldNormals } from './coords.ts'
 import { latexToText } from './latex.ts'
 
 let failures = 0
@@ -70,6 +70,35 @@ const round = (v: ArrayLike<number>) => Array.from(v, (x) => Math.round(x * 1e6)
   check('r だけ束縛されていても', kind('\\left\\{\\left(r\\cos\\theta,r\\sin\\theta\\right)\\mid 0\\le r\\le 1\\right\\}', true), null)
   check('集合の上の積分も', kind(`\\iint_{${polarSet}}1\\,dA`, true), null)
   check('組が (x, y) の集合の r・θ は極座標', kind('\\left\\{\\left(x,y\\right)\\mid r\\le 2\\cos\\theta\\right\\}', true), 'polar')
+}
+
+// 文書 21 の D14（RD10）: 座標の名前を左辺にした定数の行は、ほかの見えている行がその名前を座標でない意味で使っていればパラメータ
+{
+  const t = (latex: string) => latexToText(latex)
+  /** 行 own の自動の座標系（others はほかの見えている行） */
+  const kindWith = (own: string, others: string[], flat = false, added = false) => {
+    const non = new Set<string>()
+    for (const o of others) for (const n of nonCoordUses(t(o))) non.add(n)
+    return autoCoord(t(own), flat, new Set(), non, added)?.kind ?? null
+  }
+  check('座標の名前の定数の行', [coordConstantName(t('r=0.5')), coordConstantName(t('\\phi=\\frac{1+\\sqrt5}{2}')), coordConstantName(t('\\rho=a'))], ['r', 'phi', 'rho'])
+  check('座標を使う右辺は定数の行でない', [coordConstantName(t('r=1+\\cos\\theta')), coordConstantName(t('r=\\theta')), coordConstantName(t('z=0.5')), coordConstantName(t('r\\le 2'))], [null, null, null, null])
+  check('行 r=2 だけなら今どおり円', kindWith('r=2', [], true), 'polar')
+  check('r=2 とそれを使う x^2+y^2=r^2 ならパラメータ', kindWith('r=2', ['x^2+y^2=r^2'], true), null)
+  check('3D の r=0.5 と球・円柱の連立（598）', kindWith('r=0.5', ['x^2+y^2+z^2=1,x^2+y^2=r^2']), null)
+  check('φ の定数と x, y, z の式（800）', kindWith('\\phi=\\frac{1+\\sqrt5}{2}', ['4(\\phi^2x^2-y^2)(\\phi^2y^2-z^2)(\\phi^2z^2-x^2)=(1+2\\phi)(x^2+y^2+z^2-1)^2']), null)
+  check('z = … + r sin x の r（942）', kindWith('r=1', ['z=2xy+2\\pi r\\sin x\\cos y']), null)
+  check('ほかの行が座標として使うなら円柱のまま', kindWith('r=1', ['z=r\\cos\\theta']), 'cylinder')
+  check('極座標の曲線と並べた r=2 は円のまま', kindWith('r=2', ['r=1+\\cos\\theta'], true), 'polar')
+  check('ほかの行が座標でない θ を使えば θ もパラメータ', kindWith('\\theta=1', ['y=\\theta x'], true), null)
+  check('組の成分の r はパラメータ', kindWith('r=2', ['(r\\cos t,r\\sin t)'], true), null)
+  check('範囲の括弧で束縛した r は数えない', kindWith('r=2', ['(r\\cos t,r\\sin t,t)\\ (0\\le r\\le 1,\\ 0\\le t\\le\\pi)']), 'cylinder')
+  check('関数の定義の引数の θ は数えない', kindWith('\\theta=1', ['f(\\theta)=\\theta x'], true), 'polar')
+  check('z と φ は球座標で座標でない', [...nonCoordUses(t('z=\\phi'))], ['phi'])
+  check('z と θ は円柱座標の座標', [...nonCoordUses(t('z=\\theta'))], [])
+  check('「スライダーを追加」で足した r=1 はいつもパラメータ', kindWith('r=1', [], false, true), null)
+  check('足した行の印は定数の行だけに効く', kindWith('r=1+\\cos\\theta', [], true, true), 'polar')
+  check('ほかの行の印は定数でない行に効かない', kindWith('r=1+\\cos\\theta', ['y=rx'], true), 'polar')
 }
 
 // defaultAngleRange: θ が三角関数の中だけなら 0〜2π、外にもあれば 0〜12π

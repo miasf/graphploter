@@ -38,7 +38,7 @@
   import { clashNotice, nameClashes, savePendingSample, takePendingSample, type RowNames } from './lib/sampleClash'
   import RotationPanel from './lib/RotationPanel.svelte'
   import CoordPanel from './lib/CoordPanel.svelte'
-  import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, defaultAngleRange, effectiveRanges, engineName, linearCoordLabel, linearCoordRequest, mapCoordLabel, prettyCoordName, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
+  import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, coordConstantName, nonCoordUses, defaultAngleRange, effectiveRanges, engineName, linearCoordLabel, linearCoordRequest, mapCoordLabel, prettyCoordName, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
   import { clipToDomain, coordStateOf, coordStatesOf, startPosition, surfaceDomain, surfaceFlip, surfaceOrder, withCoordState, withoutCoordState, type CoordPlane } from './lib/flatCoord'
   import SpacePanel from './lib/SpacePanel.svelte'
   import { buildPlotRequest, perspectiveDistance, releasePlot, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSliceArea, restartWorkers, sendPlotRequest, workersBroken, requestSliceVolume, whenIdle, requestFlowStack, requestSurfaceShape } from './lib/plotClient'
@@ -2928,7 +2928,7 @@
 
   /** 「a のスライダーを追加」（次元の設定の欄から）: 一覧の一番上に a = 1 の行を足す */
   function addSliderTop(name: string) {
-    items.unshift(newItem(`${latexName(name)}=1`))
+    items.unshift(newItem(`${latexName(name)}=1`, { slider: { min: -10, max: 10, complex: false, stack: false, added: true } }))
     schedule(items[0], 0)
   }
 
@@ -4206,6 +4206,7 @@
     partnersChanged()
     if (item.param) paramsChanged([item.param.name])
     if (item.def) defsChanged([item.def])
+    if (!isAux(item)) recheckCoordConstants()
     lastDefSource.delete(item.id)
     fractalDefsChanged()
     // 積分の図を消したら、図を出すときに非表示にした元の式（積分だけの式）を表示に戻す
@@ -4237,8 +4238,9 @@
     const k = items.indexOf(item)
     // f(…) の形で使われていれば、スライダーではなく関数の定義 f(x) = x を足す
     const line = !range && calledAsFunction(item.latex, name) ? `${latexName(name)}\\left(x\\right)=x` : `${latexName(name)}=${range ? plainNumber(range.value) : 1}`
-    const slider = range && { min: range.min, max: range.max, complex: false, stack: false, ...(range.step ? { step: range.step, stepExpr: String(range.step) } : {}) }
-    items.splice(k, 0, newItem(line, { folder: item.folder, ...(slider ? { slider } : {}) }))
+    // 足した行には印（added）を付ける: r = 1 のような座標の名前の行でも、座標系の自動の判定に使わずパラメータにする（文書 21 の D14）
+    const slider = { ...(range ? { min: range.min, max: range.max, complex: false, stack: false, ...(range.step ? { step: range.step, stepExpr: String(range.step) } : {}) } : { min: -10, max: 10, complex: false, stack: false }), added: true }
+    items.splice(k, 0, newItem(line, { folder: item.folder, slider }))
     schedule(items[k], 0) // items[k] は Svelte の状態に入ったもの（元のオブジェクトではない）
   }
 
@@ -4582,6 +4584,7 @@
     }
     updateIntegral(item)
     schedule(item)
+    recheckCoordConstants(item)
   }
 
   // ---- 名前で書いた積分の範囲（∬_D f dA の D）----
@@ -7162,6 +7165,7 @@
     partnersChanged()
     // 非表示の間に変わっていたら、表示したときに計算し直す
     if (item.visible && item.stale) schedule(item, 0)
+    recheckCoordConstants(item)
   }
 
   // ---- 表示範囲 ----
@@ -7373,26 +7377,56 @@
 
   /**
    * 座標系を選んでいない式が θ・φ・ρ を使っていれば、自動で使う座標系（2D は極座標、3D は円柱座標・球座標）。
-   * 同じ名前のパラメータ・定義があれば使わない
+   * 同じ名前のパラメータ・定義があれば使わない。
+   * 座標の名前の定数の行（r = 0.5）は、ほかの見えている行がその名前を座標でない意味で使っているか、「スライダーを追加」で足した行なら
+   * パラメータ（文書 21 の D14）。この行はパラメータになった後も毎回決め直す（使う行を消せば円・円柱・球に戻る）
    */
   function autoCoordOf(item: PlotItem): AutoCoord | null {
     if (item.coordSys !== undefined && coordOf(item)) return null
     if (mapOf(item)) return null
-    if (item.param) return null
+    if (item.param && !COORD_PARAM_NAMES.has(item.param.name)) return null
     let text: string
     try {
       text = latexToText(item.latex)
     } catch {
       return null
     }
+    const own = coordConstantName(text)
+    if (item.param && item.param.name !== own) return null
     const defined = new Set<string>(Object.keys(currentParams()))
+    // この行そのもののパラメータ（前に決めた r）は除く（ほかの行の同じ名前のパラメータ・定義は下で足し直す）
+    if (item.param) defined.delete(item.param.name)
+    const nonCoord = new Set<string>()
     for (const it of items) {
       if (it === item) continue
       const d = defNameOf(it)
       if (d) defined.add(d)
       if (it.param) defined.add(it.param.name)
+      if (own && it.visible && !it.param && !isAux(it)) {
+        try {
+          for (const n of nonCoordUses(latexToText(it.latex))) nonCoord.add(n)
+        } catch {
+          // 変換できない行は使わない
+        }
+      }
     }
-    return autoCoord(text, flat, defined)
+    return autoCoord(text, flat, defined, nonCoord, !!item.slider.added)
+  }
+
+  /** パラメータになっていても座標系の自動の判定を決め直す名前（座標の名前の定数の行。D14） */
+  const COORD_PARAM_NAMES = new Set(['r', 'theta', 'phi', 'rho'])
+  /** 座標の名前の定数の行（r = 0.5・\phi = …）らしい LaTeX（決め直す行を安く選ぶため） */
+  const COORD_CONSTANT_LATEX = /^\s*(r|\\(?:var)?(?:theta|phi|rho))\s*=/
+
+  /**
+   * ほかの行を書き換えた・消した・表示を切り替えたとき、座標の名前の定数の行（r = 0.5）の、座標系かパラメータかの判定が変われば計算し直す（D14）
+   */
+  function recheckCoordConstants(except?: PlotItem) {
+    for (const it of items) {
+      if (it === except || isAux(it) || !COORD_CONSTANT_LATEX.test(it.latex)) continue
+      const now = !!it.autoCoord && !it.param
+      if (!!autoCoordOf(it) !== now) schedule(it, 0)
+    }
   }
 
   /** 自動の座標系の角度（theta・phi）の範囲（LaTeX。書き換えていなければ、式から決めた初期値） */
@@ -8114,7 +8148,7 @@
     // ?bench=1&set=catalog: 式・概念集の一括の試し（tools/catalog-check/run.cjs が開く）。window.__catalog の load で、
     // 今の式を全部消してから行を貼り、足りない名前は「スライダーを追加」と同じ道で足して（2 回まで）、落ち着くまで待つ。report で行ごとの様子を返す
     if (set === 'catalog') {
-      const { missingParams } = await import('./lib/params')
+      const { missingParams, readAsUnused } = await import('./lib/params')
       const { lastBreakdown } = await import('./lib/timings')
       const clear = async (toFlat: boolean, dims: number, half: number, center?: [number, number]) => {
         for (const it of [...items]) removeItem(it)
@@ -8195,6 +8229,8 @@
               path: b?.kind ?? null,
               triangles: b?.triangles ?? null,
               total: b?.total ?? null,
+              // 誤りの下に出す読み替えのボタン（「x を v と読む」。RD10）
+              buttons: [readAsUnused(it.error, it.latex, text)?.label].filter(Boolean),
             }
           })
         },
