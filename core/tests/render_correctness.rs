@@ -124,3 +124,109 @@ fn rc6_open_parts_keep_their_note() {
         assert!(!m.kind().contains("含"), "{src}: {}", m.kind());
     }
 }
+
+// ---------------------------------------------------------------- RC3
+
+/// 曲線・面の頂点（NaN の区切りを除く）
+fn rc3_vertices(m: &MeshResult) -> Vec<[f64; 3]> {
+    m.positions().chunks_exact(3).filter(|p| p[0].is_finite()).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect()
+}
+
+/// f32 で桁が足りない 2D の陰関数（一覧の 652・654。箱 ±2）は、GPU の画素ごとの描き方を使わずメッシュの曲線で描き、理由を出す。
+/// 曲線は y = x²: 10¹⁰ は打ち消しの無い陰関数 y + 1 = 1 + x² と同じ近さ（頂点の |y − x²| の最大 9.8·10⁻⁵・平均 4.6·10⁻⁶。
+/// 最大は曲線の格子の刻みから来る）。10¹⁵ は f64 の刻みが 0.125 なので、メッシュの曲線もその幅で揺れる（f64 の限り。文書 22 の 0 章）
+#[test]
+fn rc3_cancellation_in_f32_draws_the_2d_mesh() {
+    for (src, tol) in [("10^(10)+y=10^(10)+x^(2)", 1e-4), ("10^(15)+y=10^(15)+x^(2)", 0.13)] {
+        let m = run_2d(src, (-2.0, 2.0));
+        assert!(m.gpu2d_glsl().is_empty(), "{src}: GPU の画素ごとの描き方が残った");
+        assert_eq!(m.gpu_reason(), graph_core::F32_REASON, "{src}");
+        let vs = rc3_vertices(&m);
+        assert!(vs.len() > 100, "{src}: 頂点 {}", vs.len());
+        let worst = vs.iter().map(|p| (p[1] - p[0] * p[0]).abs()).fold(0.0, f64::max);
+        assert!(worst < tol, "{src}: y − x² の最大 {worst:e}");
+    }
+}
+
+/// 3D の 10¹⁰ + z = 10¹⁰ + x² も、光線（GPU）を使わずメッシュの面で描く（面は z = x²）
+#[test]
+fn rc3_cancellation_in_f32_draws_the_3d_mesh() {
+    let m = run_3d("10^(10)+z=10^(10)+x^(2)", 2.0);
+    assert!(m.gpu3d_glsl().is_empty(), "光線の GLSL が残った");
+    assert_eq!(m.gpu_reason(), graph_core::F32_REASON);
+    let vs = rc3_vertices(&m);
+    assert!(vs.len() > 1000, "頂点 {}", vs.len());
+    let worst = vs.iter().map(|p| (p[2] - p[0] * p[0]).abs()).fold(0.0, f64::max);
+    assert!(worst < 1e-3, "z − x² の最大 {worst:e}");
+}
+
+/// f32 で足りる式は、今どおり GPU で描く（10⁵ の刻み 0.008 は少し粗いだけで、崩れる点は 2 % に入らない）
+#[test]
+fn rc3_f32_enough_keeps_the_gpu() {
+    for src in ["x^(2)+y^(2)=1", "sin(x)=sin(y)", "10^(5)+y=10^(5)+x^(2)", "x^(2)+y^(2)<=1", "x y>1/2,x^(2)+y^(2)<4"] {
+        let m = run_2d(src, (-2.0, 2.0));
+        assert!(!m.gpu2d_glsl().is_empty(), "{src}: {}", m.gpu_reason());
+        assert_ne!(m.gpu_reason(), graph_core::F32_REASON, "{src}");
+    }
+    // 陽関数 sin x = y は、もともと GPU の描き方の対象でない（理由も空のまま）
+    let m = run_2d("sin(x)=y", (-2.0, 2.0));
+    assert!(m.gpu2d_glsl().is_empty() && m.gpu_reason().is_empty(), "{}", m.gpu_reason());
+    for src in ["x^(2)+y^(2)+z^(2)=1", "10^(5)+z=10^(5)+x^(2)", "cos(x)sin(y)+cos(y)sin(z)+cos(z)sin(x)=0"] {
+        let m = run_3d(src, 2.0);
+        assert!(!m.gpu3d_glsl().is_empty(), "{src}: {}", m.gpu_reason());
+    }
+}
+
+/// 判定そのもの（[`graph_core::f32_unreliable`]）: 10⁸ の刻み 8 は崩れる、窓が広いと sin の大きな引数が崩れる
+#[test]
+fn rc3_judge_counts_broken_points() {
+    use graph_core::eval::Program;
+    use graph_core::mesh::Domain;
+    use graph_core::parser::parse;
+    let prog = |s: &str| Program::compile(&parse(s).unwrap(), &["x", "y", "z"]).unwrap();
+    let dom = |h: f64| Domain { lo: [-h, -h, -h], hi: [h, h, h] };
+    let flat = Some(0.0);
+    assert!(graph_core::f32_unreliable(&prog("10^8 + y - (10^8 + x^2)"), dom(2.0), flat));
+    assert!(!graph_core::f32_unreliable(&prog("10^5 + y - (10^5 + x^2)"), dom(2.0), flat));
+    assert!(!graph_core::f32_unreliable(&prog("sin(x^2 + y^2)"), dom(5.0), flat));
+    assert!(graph_core::f32_unreliable(&prog("sin(x^2 + y^2)"), dom(3000.0), flat));
+    // f32 の ±∞・0 は、符号が合っていても崩れる（GPU はその画素を「0 を含むかもしれない」として塗る）。
+    // x⁴⁰ は |x| > 9.1 で ∞（画面で帯を塗った）。e¹⁰⁰ˣ・e¹⁰⁰ʸ は x, y < −0.87 で両方 0 に流れる（f64 の差は 10⁻³⁸ より小さいが 0 でない）
+    assert!(graph_core::f32_unreliable(&prog("x^40 + y^40 - 1"), dom(10.0), flat));
+    assert!(!graph_core::f32_unreliable(&prog("x^20 + y^20 - 1"), dom(10.0), flat));
+    let low_left = Domain { lo: [-3.0, -3.0, -3.0], hi: [0.5, 0.5, 0.5] };
+    assert!(graph_core::f32_unreliable(&prog("exp(100x) - exp(100y)"), low_left, flat));
+    assert!(!graph_core::f32_unreliable(&prog("exp(10x) - exp(10y)"), low_left, flat));
+    // 3D の格子
+    assert!(graph_core::f32_unreliable(&prog("10^10 + z - (10^10 + x^2)"), dom(2.0), None));
+    assert!(!graph_core::f32_unreliable(&prog("x^2 + y^2 + z^2 - 1"), dom(2.0), None));
+    // GPU に移せない式は確かめない（偽）
+    assert!(!graph_core::f32_unreliable(&prog("gamma(x) + 10^10 + y - 10^10"), dom(2.0), flat));
+}
+
+/// 判定の時間（文書 22 の RC3 の完了の条件: 1 行 2 ms 以下。release）。2D は 41 × 41 点、3D は 17³ 点の f64 と f32 の評価
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "timing")]
+fn rc3_judge_is_fast() {
+    use graph_core::eval::Program;
+    use graph_core::mesh::Domain;
+    use graph_core::parser::parse;
+    let dom = Domain { lo: [-5.0; 3], hi: [5.0; 3] };
+    for (src, flat) in [
+        ("x^2 + y^2 - 1", Some(0.0)),
+        ("sin(x) - y", Some(0.0)),
+        ("x^2 + y^2 + z^2 - 1", None),
+        ("cos(x)sin(y) + cos(y)sin(z) + cos(z)sin(x)", None),
+        ("(x^2 + 9/4 y^2 + z^2 - 1)^3 - x^2 z^3 - 9/80 y^2 z^3", None),
+    ] {
+        let p = Program::compile(&parse(src).unwrap(), &["x", "y", "z"]).unwrap();
+        let best = (0..5)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                std::hint::black_box(graph_core::f32_unreliable(&p, dom, flat));
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .fold(f64::INFINITY, f64::min);
+        assert!(best < 2.0, "{src}: {best:.3} ms");
+    }
+}

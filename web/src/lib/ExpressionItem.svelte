@@ -949,9 +949,10 @@
     const mode = item.render ?? 'auto'
     if (mode === 'mesh') return ''
     if (!item.gpuAvailable) {
-      // 自動の判定の理由（端末・速さ）は、それだけで 1 つの文（「…ので、メッシュで描いています（…）」）
+      // 自動の判定の理由（端末・速さ）と、計算エンジンが決めた理由（f32 で桁が足りない式など。文書 22 の RC3）は、
+      // それだけで 1 つの文（「…ので、メッシュで描いています（…）」「…のでメッシュで描きます」）
       const r = item.gpuReason ?? ''
-      if (r.includes('メッシュで描いています')) return r
+      if (r.includes('メッシュで描いています') || r.endsWith('メッシュで描きます')) return r
       return `画素ごとの描き方は使えないので、メッシュで描いています（${r || 'この式は対象外です'}）`
     }
     return ''

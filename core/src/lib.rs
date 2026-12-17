@@ -3743,6 +3743,12 @@ fn plot_body(
         gpu3d = (None, origin::GPU_REASON.into());
         built.gpu2d = None;
     }
+    // f32 で桁が足りない式（10¹⁰ + y = 10¹⁰ + x² は f32 では y・x² が消えて、どこでも 0 になり画面いっぱいを塗る）:
+    // GPU を使わずメッシュ（f64）で描く（文書 22 の RC3・D3）。GPU で描く式があるときだけ確かめる
+    if (gpu3d.0.is_some() || built.gpu2d.is_some()) && gpu_f32_unreliable(&plot, dom, flat, ctx.paint_pos) {
+        gpu3d = (None, F32_REASON.into());
+        built.gpu2d = None;
+    }
     let lod_start = timing::now_ms();
     if !curve {
         mesh::add_cluster_lod(&mut inner);
@@ -9643,6 +9649,65 @@ fn gpu3d_of(
         }
         Err(e) => (None, e),
     }
+}
+
+/// GPU（f32）では桁が足りない式を、GPU を使わずメッシュで描く理由（文書 22 の RC3・D3。⚙ の描画の方法の欄に出る）
+pub const F32_REASON: &str = "桁の多い打ち消しがあり、GPU（f32）では計算できないのでメッシュで描きます";
+
+/// GPU（2D の画素ごと・3D の光線）で描く式のどれかが、f32 で桁が足りないか（文書 22 の RC3）。
+/// 2D は等式・不等式・値の塗り（縦の座標は切り口の位置。値の塗りは `paint_pos`、ほかはずらした式の 0）、3D は陰関数。
+/// 確かめる式は、パラメータを今の値で畳み込んだ式（uniform で渡す GLSL も、今の値ではこの式と同じ値。スライダーを動かした後の頼みで決め直す）
+fn gpu_f32_unreliable(plot: &equation::Plot, dom: mesh::Domain, flat: bool, paint_pos: f64) -> bool {
+    use equation::Plot as P;
+    if !flat {
+        return matches!(plot, P::Implicit { prog, .. } if f32_unreliable(prog, dom, None));
+    }
+    match plot {
+        P::Implicit { prog, .. } | P::Explicit { prog, .. } => f32_unreliable(prog, dom, Some(0.0)),
+        P::System { eqs, cuts, .. } => eqs.iter().chain(cuts).any(|p| f32_unreliable(p, dom, Some(0.0))),
+        // 値の塗り: 場合分けが 1 つだけの式（3 重積分の図）は、GPU と同じく値と領域の不等式に分けて確かめる
+        P::Scalar { prog, .. } => match prog.single_case() {
+            Some((v, cuts, _)) => std::iter::once(&v).chain(&cuts).any(|p| f32_unreliable(p, dom, Some(paint_pos))),
+            None => f32_unreliable(prog, dom, Some(paint_pos)),
+        },
+        _ => false,
+    }
+}
+
+/// 式を f32 で計算すると（[`eval::Program::eval_batch_f32`]）、表示範囲の格子（2D は 41 × 41、3D は 17³。位置は格子の線からずらす）の
+/// f64 で定義される点のうち 2 % を超えて値が崩れるか（文書 22 の D3）。崩れる点: f64 で 0 でない値が、f32 で 0・±∞・NaN になるか、符号が逆になる。
+/// ±∞ は符号が合っていても崩れる（GPU は ∞・NaN の画素の区間を「0 を含むかもしれない」として塗る。x⁴⁰ + y⁴⁰ = 1 を ±12 で描くと、
+/// |x| > 9.1 の帯を全部塗った）。0 も同じ（e¹⁰⁰ˣ = e¹⁰⁰ʸ は x, y < −0.87 で両辺が f32 の 0 に流れ、その所を全部塗った。f64 の値は 10⁻³⁸ より小さいが 0 でない）。
+/// f64 でちょうど 0 の点（面積のある解）は比べない。`flat_z` は 2D の縦の座標の値（None なら 3D）。GPU に移せない式・変数が 3 つより多い式は偽
+pub fn f32_unreliable(prog: &eval::Program, dom: mesh::Domain, flat_z: Option<f64>) -> bool {
+    let nv = prog.vars().len();
+    if nv > 3 {
+        return false;
+    }
+    let n = if flat_z.is_some() { 41 } else { 17 };
+    let total = if flat_z.is_some() { n * n } else { n * n * n };
+    let shift = [0.37, 0.61, 0.29];
+    let at = |a: usize, k: usize| dom.lo[a] + (dom.hi[a] - dom.lo[a]) * (k as f64 + shift[a]) / n as f64;
+    let mut cols: [Vec<f64>; 3] = Default::default();
+    for k in 0..total {
+        cols[0].push(at(0, k % n));
+        cols[1].push(at(1, (k / n) % n));
+        cols[2].push(flat_z.unwrap_or_else(|| at(2, k / (n * n))));
+    }
+    let inputs: Vec<&[f64]> = cols.iter().take(nv).map(Vec::as_slice).collect();
+    let Some(low) = prog.eval_batch_f32(&inputs, total) else { return false };
+    let mut exact = vec![0.0; total];
+    prog.eval_batch_real(&inputs, &mut exact);
+    let (mut defined, mut bad) = (0usize, 0usize);
+    for (&v, &w) in exact.iter().zip(&low) {
+        if !v.is_finite() {
+            continue;
+        }
+        defined += 1;
+        let broken = v != 0.0 && (!w.is_finite() || w == 0.0 || (w > 0.0) != (v > 0.0));
+        bad += usize::from(broken);
+    }
+    defined > 0 && bad * 50 > defined
 }
 
 /// 式が GPU の描き方に移せない理由（移せるなら空）
