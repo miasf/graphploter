@@ -24,6 +24,7 @@ use num_complex::Complex64 as C;
 use std::f64::consts::{E, PI};
 use std::sync::Arc;
 
+mod f32sim;
 mod glsl;
 mod glsl_complex;
 mod pieces;

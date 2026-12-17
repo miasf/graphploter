@@ -29,7 +29,8 @@
 //   inkCenter: [min, max] 同じ割合を、図の中心の 1/3 × 1/3（面積の 1/9）の中だけで数えたもの
 //   points: 最小          説明の「N 個の点」の N の下限
 //   noInfo: 正規表現      種類・説明がこれに合ってはいけない
-//   gpu: false | true     その行が GPU の画素ごとの描き方・光線を使っていない（使っている）こと（results の行の gpu）
+//   gpu: false | true     その行が GPU の画素ごとの描き方・光線を使っていない（使っている）こと（results の行の gpu）。
+//                         results の行には GPU を使わなかった理由 gpuReason（⚙ の描画の方法の欄と同じ文。無ければ null）も入る（RC3）
 //   repeat: N             同じ n を N 回流し、全部合うときだけ合う（置き場の results.jsonl に n ごとの rec と reps を残す）
 //   guardKinds: { ステップ: 正規表現 }   --guard で、run1 の種類がこれに合う行を含む n だけを比べる（guards と両方あれば「両方に合う」）
 // ink の数え方と閾値（2026-12-17。run21 の絵 = 撮った JPEG で測った。背景 = 明るいテーマの固定色。距離 48。まわり 5×5 が全部離れた画素だけ数える）:

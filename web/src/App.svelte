@@ -8263,6 +8263,8 @@
               total: b?.total ?? null,
               // 画素ごとの描き方（2D）・光線（3D）で描いているか（catalog-check の gpu。文書 22 の RC0）
               gpu: !!(viewerFor(it.id)?.gpuShown(it.id) || viewerFor(it.id)?.gpu3dShown(it.id)),
+              // GPU を使わなかった理由（⚙ の描画の方法の欄と同じ。f32 で桁が足りない式を数える。文書 22 の RC3）
+              gpuReason: it.gpuReason || null,
               // 誤りの下に出す読み替えのボタン（「x を v と読む」。RD10）
               buttons: [readAsUnused(it.error, it.latex, text)?.label, !it.boolean && !it.param && looksLikeLogic(it.latex) ? 'ブール代数として読む' : undefined].filter(Boolean),
               // 「∫ 積分を描く」の図の行（一覧に出ない行。文書 21 の D11）
