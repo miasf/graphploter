@@ -45,7 +45,7 @@ import { POI_STRIDE } from './poiText'
 import { heightRange, liftBase, liftScale } from './lift'
 import { buildCurtain, curtainMesh, unrollTarget, type Curtain, type CurtainMesh, type UnrollTarget } from './curtain'
 import { applyVolumeStyle, createVolumeMaterial, createVolumeUniforms, fogNormalsOn, fogStepMargin, regionBounds, regionNormalTexture, volumeTexture, type VolumeUniforms } from './volumeMaterial'
-import type { CapData, CutRequest, Domain, LocusData, MeshData, ParamSpan, PlotStyle } from './types'
+import { hiddenOf, type CapData, type CutRequest, type Domain, type LocusData, type MeshData, type ParamSpan, type PlotStyle } from './types'
 import { addTrailPoint, trailBands, type ParamTrail } from './locusTrail'
 import type { ContourDrawing } from './contourView'
 import { HANDLE_HIT_PX, draggable, type Handle, type Vec3 } from './dragPoints'
@@ -5463,6 +5463,20 @@ export class Viewer {
    * コーヒーカップの巨大なシェーダーの画像向けを組み立てると、次のサンプルで 17 秒固まった）。後で使い始めたら ensureTargetShaders で組み立てる
    */
   private compileAsync(obj: THREE.Object3D, targets = !this.flat && this.targetsInUse): Promise<unknown> {
+    this.compiling++
+    return this.compileAsyncInner(obj, targets).finally(() => this.compiling--)
+  }
+
+  /**
+   * 裏で組み立てているシェーダーの数（compileAsync を呼んで、まだ終わっていないもの）。一覧の一括の試し（?bench=1&set=catalog）が、
+   * 組み立てが終わって霧の箱・光線の層が画面に出るまで待つのに使う（文書 22 の RC9。Windows の Chrome で最初の霧の箱は 1 秒ほど）
+   */
+  get shadersCompiling(): number {
+    return this.compiling
+  }
+  private compiling = 0
+
+  private compileAsyncInner(obj: THREE.Object3D, targets: boolean): Promise<unknown> {
     const r = this.renderer
     const prev = r.getRenderTarget()
     if (targets) {
@@ -7131,7 +7145,7 @@ export class Viewer {
     p.volume = { box, u }
     this.applyVolumeCut(p)
     const style = this.styles.get(this.idOf(p))
-    if (style) applyVolumeStyle(u, style.hidden, new THREE.Color(style.color), style.opacity)
+    if (style) applyVolumeStyle(u, hiddenOf(style.hidden, style.valueSign), new THREE.Color(style.color), style.opacity, mesh.valuePaint === true)
     // シェーダーのコンパイルは裏で行い（KHR_parallel_shader_compile。無い環境ではその場で）、終わってから箱を見せる。
     // 最初に描くときにコンパイルすると、その間（Windows の Chrome で 1 秒近く）画面が固まる。
     // 前の箱が見えていた（再生中などで、次の結果に差し替える）ときは、すぐに入れ替える。拡張の無い環境（Firefox・Safari）の
@@ -8479,7 +8493,7 @@ export class Viewer {
       p.grid.uValueLog.value = 0
     }
     this.applyHeat(id)
-    if (p.volume) applyVolumeStyle(p.volume.u, style.hidden, c, style.opacity)
+    if (p.volume) applyVolumeStyle(p.volume.u, hiddenOf(style.hidden, style.valueSign), c, style.opacity, p.paint !== null)
     if (p.volume && paintRange) p.volume.u.uRange.value.set(paintRange[0], paintRange[1])
     // 多変数の極限の曲面（X0）は、経路の線が見えるように薄く描く
     const opacity = Math.min(1, Math.max(0, style.opacity)) * (p.faint ? 0.45 : 1)

@@ -1200,6 +1200,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       valueRange: vr.length === 2 ? ([vr[0], vr[1]] as [number, number]) : null,
       // 値の塗り（3 変数の関数・2D の断面の値の塗り。文書 10 の SL3）: valueRange は設定の箱の全体で決めた色の範囲
       ...(r.value_paint ? { valuePaint: true } : {}),
+      ...(r.value_sign ? { valueSign: r.value_sign } : {}),
       ...(volume ? { volume } : {}),
       ...(outline.length > 0 ? { outline } : {}),
       ...(outlineDashed.length > 0 ? { outlineDashed } : {}),

@@ -33,7 +33,7 @@
   import { missingOf } from './evalExpr'
   import { rangeLabel, splitDefinitions, usesCommonLog, type RangeSlider } from './abbrevRows'
   import { prettyCoordName } from './coords'
-  import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX, type FieldOptions, type FtleOptions, type MultiplicityOptions, type RelationCounts, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type DrawMode, type FractalOptions, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
+  import { DEFAULT_HIDDEN, GLOBAL_GROUP, hiddenOf, OWN_GROUP, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX, type FieldOptions, type FtleOptions, type MultiplicityOptions, type RelationCounts, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type DrawMode, type FractalOptions, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
   import { topologyText } from './topologyText'
   import { fibreText, multiplicityText } from './multiplicityText'
   import { branchText } from './branchText'
@@ -1042,7 +1042,8 @@
   /** 3 変数の関数 f(x, y, z)（= の無い式。文書 10 の D4）。3D は伝達関数、2D は断面の値の塗り */
   const scalarField = $derived(/^3 変数の関数/.test(item.kind ?? ''))
   /** 見せ方。3 変数の関数は、いつも伝達関数（見せ方を選ぶ欄は出さない） */
-  const hidden = $derived<HiddenStyle>(scalarField ? { ...(item.hidden ?? DEFAULT_HIDDEN), mode: 'volume' } : (item.hidden ?? DEFAULT_HIDDEN))
+  /** 不透明度の既定は、値の符号がどこでも同じなら「|値| が大きいほど濃い」（文書 22 の RC9。`hiddenOf`） */
+  const hidden = $derived<HiddenStyle>(scalarField ? { ...hiddenOf(item.hidden, item.valueSign), mode: 'volume' } : hiddenOf(item.hidden, item.valueSign))
   /** 2D で、断面の上の値の塗りを描いている（3 変数の関数・見せ方 2・3・5。枚数・伝達関数の設定は使わない） */
   const painted2d = $derived(flatView && item.valuePaint !== undefined)
   /** 値の塗りの色の範囲（手で書いた範囲か、計算エンジンが設定の箱の全体で決めた範囲） */
@@ -4388,7 +4389,7 @@
                   色の範囲は、設定の箱の全体（32³ の格子）の値の 1 %〜99 %（断面を動かしても変わりません）。細い線は等値線です。
                 {:else if scalarField && !complexVolume}
                   f(x, y, z) の値に色と不透明度を割り当て、表示範囲の箱の中を光線で重ね塗りしています。
-                  色の範囲は、設定の箱の全体（32³ の格子）の値の 1 %〜99 %。2D にすると、断面の上の値で塗ります。
+                  色の範囲は、設定の箱の全体（32³ の格子）の値の 1 %〜99 %（外の値は端の色）。値の符号がどこでも同じなら、不透明度の既定は「|値| が大きいほど濃い」。2D にすると、断面の上の値で塗ります。
                 {:else if hidden.mode === 'layers'}
                   範囲を等分した値ごとの図形を重ね、値で色を付けています（{hiddenCoords.length >= 2 ? '色は 1 つ目の座標の値。' : ''}範囲は式の下の欄）。
                 {:else if hidden.mode === 'stack'}

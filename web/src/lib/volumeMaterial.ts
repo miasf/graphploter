@@ -3,8 +3,8 @@
 // 箱の表の面（FrontSide）を描く。視点が箱の中に入ったら、描画側（Viewer.ts）で裏の面に切り替える。光は当てない（自分で光る霧のように見せる）
 
 import * as THREE from 'three'
-import { COLORMAP_GLSL } from './surfaceMaterial'
-import type { HiddenStyle } from './types'
+import { COLORMAP_GLSL } from './surfaceMaterial.ts'
+import type { HiddenStyle } from './types.ts'
 
 /**
  * 不等式の領域の霧の歩幅可変（docs/plan-performance.md の Q7）で、境目からの距離 x（格子の 1.5 マスを 1）がこれより大きい所では跳ぶ。
@@ -57,7 +57,10 @@ export interface VolumeUniforms {
   uSteps: { value: number }
   /** 重ね方（0: 手前から重ね塗り, 1: 最大値, 2: 最小値, 3: 平均値） */
   uBlend: { value: number }
-  /** 1 なら範囲の外の値も端の色で描く（陰関数の F の値。範囲は |F| の分布から決めた目安なので） */
+  /**
+   * 1 なら範囲の外の値も端の色で描く（陰関数の F の値・3 変数の関数。範囲は分布から決めた目安なので。
+   * 3 変数の関数は、範囲が格子の値の 1 %〜99 % で、いちばん大事な塊（原点の極など）が範囲の外になることが多い。文書 22 の RC9）
+   */
   uClamp: { value: number }
   /** 格子の 1 辺の点の数（勾配を求める差分の幅に使う） */
   uN: { value: number }
@@ -521,14 +524,14 @@ export function createVolumeUniforms(tex: THREE.Data3DTexture): VolumeUniforms {
   }
 }
 
-/** 見せ方の設定を、材質の値にする */
-export function applyVolumeStyle(u: VolumeUniforms, h: HiddenStyle | undefined, color: THREE.Color, opacity: number) {
+/** 見せ方の設定を、材質の値にする。`paint` は 3 変数の関数の伝達関数（値の塗り。範囲の外の値も端の色で描く。文書 22 の RC9・D9） */
+export function applyVolumeStyle(u: VolumeUniforms, h: HiddenStyle | undefined, color: THREE.Color, opacity: number, paint = false) {
   u.uColormap.value = ['viridis', 'turbo', 'shade'].indexOf(h?.colormap ?? 'viridis')
   u.uShape.value = Math.max(0, ['flat', 'high', 'low', 'bands', 'zero', 'abs'].indexOf(h?.opacity ?? 'flat'))
   u.uDensity.value = h?.density ?? 0.5
   u.uBands.value = Math.max(1, h?.count ?? 5)
   u.uBlend.value = Math.max(0, ['over', 'max', 'min', 'mean'].indexOf(h?.blend ?? 'over'))
-  u.uClamp.value = h?.mode === 'field' ? 1 : 0
+  u.uClamp.value = h?.mode === 'field' || paint ? 1 : 0
   // ぼやけた面の幅: 枚数の欄の 1 目盛りで 0.5 マス
   u.uWidth.value = 0.5 * Math.max(1, h?.count ?? 4)
   u.uLit.value = h?.lit === false ? 0 : 1

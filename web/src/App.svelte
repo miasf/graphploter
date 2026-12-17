@@ -81,7 +81,7 @@
   import { validRange } from './lib/valueColor'
   import { savedMultiplicity } from './lib/multiplicityText'
   import { savedRelation, usesAsRelation } from './lib/relationText'
-  import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, type DrawMode, type FractalOptions, type FractalZoom, drawModeFlags, PLOT_DIRECTIONAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_LOCUS_EQUATION, PLOT_RIEMANN, PLOT_DIMENSION, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX } from './lib/types'
+  import { DEFAULT_HIDDEN, GLOBAL_GROUP, hiddenOf, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, type DrawMode, type FractalOptions, type FractalZoom, drawModeFlags, PLOT_DIRECTIONAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_LOCUS_EQUATION, PLOT_RIEMANN, PLOT_DIMENSION, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX } from './lib/types'
   import { initialTheta, sectionCurve, sectionPlane, tangentSegments, wrapAngle } from './lib/directionalLesson'
   import { Viewer, type PickResult } from './lib/Viewer'
   import { FlatCompute, marginResolution, planeDomain, view2dRecompute, type Rect, type ViewItem } from './lib/flatView'
@@ -1346,7 +1346,8 @@
       surfaceModel: it.surfaceModel === false ? false : undefined,
       complexMode: it.complexMode,
       // 断面のままでも、霧の濃さ・陰影などを変えていれば残す
-      hidden: it.hidden && JSON.stringify(it.hidden) !== JSON.stringify(DEFAULT_HIDDEN) ? it.hidden : undefined,
+      // 3 変数の関数で符号がどこでも同じ式の既定は「|値| が大きいほど濃い」なので、⚙ で「一様」を選んだものも残す（RC9）
+      hidden: it.hidden && JSON.stringify(it.hidden) !== JSON.stringify(hiddenOf(undefined, it.valueSign)) ? it.hidden : undefined,
       paintRange: validRange(it.paintRange),
       sliceGraph: typeof it.sliceGraph === 'boolean' ? it.sliceGraph : undefined,
       complexCoords: it.complexCoords || undefined,
@@ -3320,6 +3321,7 @@
       item.directional = undefined
       item.contour = undefined
       item.valuePaint = undefined
+      item.valueSign = undefined
       // 点の群の軌道を入れる場所が取れない（文書 3 の F5 の決めたこと 3）: 点の数を前の値に戻して、理由を出して頼み直す
       if (/点の(軌道|行き着く根)を入れる場所が取れません/.test(res.error) && iterateFailed(item, res.error.replace(/。点の数を減らしてください$/, ''))) return
       // IFS の点を入れる場所が取れない（上限は置かない）: 点の数を前の値に戻して、理由を出して頼み直す
@@ -3615,6 +3617,9 @@
       const vr = res.mesh.valuePaint ? res.mesh.valueRange : undefined
       const next: [number, number] | undefined = vr ? [vr[0], vr[1]] : undefined
       if (next?.[0] !== item.valuePaint?.[0] || next?.[1] !== item.valuePaint?.[1]) item.valuePaint = next
+      // 3 変数の関数の伝達関数の値の符号（文書 22 の RC9。不透明度の形の既定）
+      const sign = res.mesh.valuePaint && res.mesh.volume ? res.mesh.valueSign : undefined
+      if (sign !== item.valueSign) item.valueSign = sign
     }
     if (item.valueColor && !res.mesh.transformOnly) item.auxColorScale = res.mesh.valueRange ? Math.max(Math.abs(res.mesh.valueRange[0]), Math.abs(res.mesh.valueRange[1])) : undefined
     // 持ち上げ（IV3）: z = f の行と、持ち上げられる積分の図の行（届いた図形の種類で決める。2D 表示では Viewer が 1 にする）
@@ -7093,7 +7098,7 @@
 
   /** 表示していない座標の見せ方を変える。見せ方・枚数が変わったら計算し直し、色・不透明度だけなら描き方だけ変える */
   function setHidden(item: PlotItem, patch: Partial<HiddenStyle>) {
-    const prev = item.hidden ?? DEFAULT_HIDDEN
+    const prev = hiddenOf(item.hidden, item.valueSign)
     const next = { ...prev, ...patch }
     // 陰関数の F の値に切り替えたら、F = 0 の面がぼやけて見える形にする。色は式の色の明暗（ぼやけた面は F ≈ 0 の所だけなので、
     // viridis・turbo だと真ん中の 1 色になる）
@@ -8204,7 +8209,8 @@
           const idleBy = async () => {
             while (performance.now() < until) {
               await new Promise((r) => setTimeout(r, 100))
-              const busy = running.size > 0 || again.size > 0 || fineNext.size > 0
+              // 裏で組み立てているシェーダー（伝達関数の箱・光線の層）が終わって画面に出るまでも待つ（RC9）
+              const busy = running.size > 0 || again.size > 0 || fineNext.size > 0 || v.shadersCompiling > 0
               if (!busy && performance.now() - lastPlotActivity > 600) return true
             }
             return false
