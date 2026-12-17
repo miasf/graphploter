@@ -121,5 +121,12 @@ check("RD2 Γ'(x)（#160）", text(raw`y = \frac{\Gamma'(x)}{\Gamma(x)}`), "y=((
 check('RD2 単独の Γ（#190）', text(raw`\frac{\Gamma}{2\pi}\ln r = C`), '(({Gamma})/(2pi))lnr=C')
 check('RD2 Γ = 1 のスライダーの行', text(`${latexName('Gamma')}=1`), '{Gamma}=1')
 
+// ---- RD6: 漸化式と常微分方程式の形（計算エンジンが = 0 の形・同じ行の初項・最高階で解いていない形を読む。文は今のまま） ----
+check('RD6 = 0 の漸化式', text(raw`a_{n+2} - 5 a_{n+1} + 6 a_n = 0`), 'a_(n+2)-5a_(n+1)+6a_(n)=0')
+check('RD6 同じ行の初項', text(raw`z_{n+1} = z_n^2 + (x + iy), \quad z_0 = 0`), 'z_(n+1)=z_(n)^(2)+(x+iy),z_0=0')
+check('RD6 同じ行の座標の初項', text(raw`z_{n+1} = z_n^2 + (-0.7 + 0.27015i), \quad z_0 = x + iy`), 'z_(n+1)=z_(n)^(2)+(-0.7+0.27015i),z_0=x+iy')
+check('RD6 \\ddot と \\dot', text(raw`\ddot{x} - \mu(1 - x^2)\dot{x} + x = 0`), "x''-mu(1-x^(2))x'+x=0")
+check('RD6 右辺に t', text(raw`\ddot{x} + \delta\dot{x} - x + x^3 = \gamma \cos(\omega t)`), "x''+{delta}x'-x+x^(3)={gamma}cos({omega}t)")
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latexCatalog.test.ts: すべて成功')

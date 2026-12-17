@@ -5,7 +5,8 @@
   "RD1",
   "RD5",
   "RD8",
-  "RD2"
+  "RD2",
+  "RD6"
  ],
  "guards": {
   "RD1": "\\\\operatorname|\\\\mathrm",
@@ -117,13 +118,15 @@
    "steps": [
     "RD6"
    ],
-   "want": "draw"
+   "want": "draw",
+   "kind": "脱出時間"
   },
   "128": {
    "steps": [
     "RD6"
    ],
-   "want": "draw"
+   "want": "draw",
+   "kind": "脱出時間"
   },
   "130": {
    "steps": [
@@ -258,13 +261,15 @@
    "steps": [
     "RD6"
    ],
-   "want": "draw"
+   "want": "draw",
+   "kind": "常微分方程式の解曲線"
   },
   "183": {
    "steps": [
     "RD6"
    ],
-   "want": "draw"
+   "want": "draw",
+   "kind": "常微分方程式の解曲線"
   },
   "185": {
    "steps": [
@@ -525,7 +530,8 @@
    "steps": [
     "RD6"
    ],
-   "want": "draw"
+   "want": "draw",
+   "kind": "数列の点"
   },
   "455": {
    "steps": [

@@ -177,6 +177,8 @@ pub struct Defs {
     /// 波括弧の並びで定義した名前 `A = ⦃1, 2, 3⦄` の有限集合（文書 13 の FN0・D2）。式の位置では今までどおりベクトル（`map` の定義）、
     /// 集合の位置（∈ の右・× など）でだけ、この有限集合（[`set_def`]）
     lists: BTreeMap<String, crate::parser::SetE>,
+    /// `= 0` の形を解いた規則だけで定義した数列の名前（文書 21 の RD6。[`solved_seq`]）
+    solved: BTreeSet<String>,
 }
 
 thread_local! {
@@ -467,15 +469,23 @@ impl Defs {
             map.insert(name, Def::Value(chains[0].exprs[1].clone()));
         }
         // 数列 `a_(n) = 式`・`a_(n+1) = 式`
+        // `= 0` の形の漸化式（`a_(n+2) - 5a_(n+1) + 6a_(n) = 0`）と、同じ行の初項（`z_(n+1) = …, z_0 = 0`）も（文書 21 の RD6）。
+        // 解いた形の規則は、同じ名前を左辺の形で定義した行が無いときだけ（あとで足す）
         let mut seqs = BTreeMap::new();
+        let mut solved_rows: Vec<SequenceRow> = Vec::new();
+        let mut row_starts: Vec<(String, i64, Expr)> = Vec::new();
         for line in &lines {
             let Ok(chains) = parse_system_with(line, &names) else { continue };
-            let [chain] = chains.as_slice() else { continue };
-            if chain.rels != [Rel::Eq] {
+            let Some(row) = sequence_row(&chains) else { continue };
+            if row.solved {
+                solved_rows.push(row);
                 continue;
             }
-            let Some(head) = sequence_head(&chain.exprs[0]) else { continue };
-            let mut body = chain.exprs[1].clone();
+            for (k, e) in &row.starts {
+                row_starts.push((row.name.clone(), *k, e.clone()));
+            }
+            let Some(head) = sequence_head(&row.lhs) else { continue };
+            let mut body = row.rhs;
             for inverse in head.inverses {
                 body = match inverse {
                     SequenceInverse::Root(1.0) => body,
@@ -489,6 +499,19 @@ impl Defs {
             }
             let (recursive, has_cases) = sequence_body_features(&body, &head.name);
             seqs.entry(head.name).or_insert_with(Seq::default).rules.push(SequenceRule { index: head.index, body, recursive, has_cases });
+        }
+        let mut solved = BTreeSet::new();
+        for row in solved_rows {
+            let Some(head) = sequence_head(&row.lhs) else { continue };
+            if seqs.contains_key(&head.name) && !solved.contains(&head.name) {
+                continue;
+            }
+            for (k, e) in &row.starts {
+                row_starts.push((row.name.clone(), *k, e.clone()));
+            }
+            let (recursive, has_cases) = sequence_body_features(&row.rhs, &head.name);
+            solved.insert(head.name.clone());
+            seqs.entry(head.name).or_insert_with(Seq::default).rules.push(SequenceRule { index: head.index, body: row.rhs, recursive, has_cases });
         }
         // 座標を使う初項 `z_0 = x + iy`（字句では z0 = x + i y。文書 3 の F0・D2）: 数の初項はスライダー（パラメータ）なので、
         // 右辺が座標を使う行だけを、定義した数列の初項にする
@@ -509,6 +532,13 @@ impl Defs {
                 starts.insert((name.to_string(), k), chain.exprs[1].clone());
             }
         }
+        // 規則と同じ行に書いた初項（`z_(n+1) = z_(n)^2 + x + iy, z_0 = 0`。文書 21 の RD6）は、数でも座標の式でもその行の初項。
+        // 同じ名前のスライダー（z0）があれば、ほかの行の初項と同じくスライダーが勝つ
+        for (name, k, e) in row_starts {
+            if seqs.contains_key(&name) && !params.contains_key(&format!("{name}{k}")) {
+                starts.entry((name, k)).or_insert(e);
+            }
+        }
         let rels = Rc::new(relation_names_of(&map));
         drop(relations);
         let arrows = arrow_names.into_iter().filter(|n| matches!(map.get(n), Some(Def::Set(_)))).collect();
@@ -517,7 +547,7 @@ impl Defs {
             .filter(|(name, _, _)| definable(name) && !params.contains_key(name) && !matches!(map.get(name), Some(Def::Set(_) | Def::Function { .. })))
             .map(|(name, _, set)| (name, set))
             .collect();
-        Defs { map, seqs, starts, rels, iff, arrows, lists }
+        Defs { map, seqs, starts, rels, iff, arrows, lists, solved }
     }
 
     /// 座標を使う初項（`z_0 = x + iy`）の式
@@ -674,6 +704,120 @@ pub(crate) fn sequence_head(mut e: &Expr) -> Option<SequenceHead> {
             _ => return None,
         }
     }
+}
+
+/// 数列の定義の行の形（文書 21 の RD6）: 規則の左辺 `lhs`（[`sequence_head`] で読める形）と右辺、同じ行に書いた初項（添字, 式）
+pub(crate) struct SequenceRow {
+    pub(crate) name: String,
+    pub(crate) lhs: Expr,
+    pub(crate) rhs: Expr,
+    pub(crate) starts: Vec<(i64, Expr)>,
+    /// `= 0` の形を一番大きい番号の項について解いた規則か
+    pub(crate) solved: bool,
+}
+
+/// 行の連鎖が数列の定義の行なら、その形。1 つ目が規則（左辺の形 `a_(n+1) = …` か、`= 0` の形の漸化式）で、
+/// 残りが同じ数列の初項 `a_0 = …`（`\quad`・カンマで並べた。#127・#128）のときだけ
+pub(crate) fn sequence_row(chains: &[crate::parser::Chain]) -> Option<SequenceRow> {
+    let (first, rest) = chains.split_first()?;
+    if chains.iter().any(|c| c.rels != [Rel::Eq]) {
+        return None;
+    }
+    let (lhs, rhs, solved) = match sequence_head(&first.exprs[0]) {
+        Some(_) => (first.exprs[0].clone(), first.exprs[1].clone(), false),
+        None => {
+            let (lhs, rhs) = solve_recurrence(&first.exprs[0], &first.exprs[1])?;
+            (lhs, rhs, true)
+        }
+    };
+    let name = sequence_head(&lhs)?.name;
+    let mut starts = Vec::with_capacity(rest.len());
+    for c in rest {
+        let k = match &c.exprs[0] {
+            Expr::Var(v) => match split_subscript(v) {
+                Some((base, digits)) if base == name => digits.parse::<i64>().ok()?,
+                _ => return None,
+            },
+            Expr::Index { name: n, index } if *n == name => match **index {
+                Expr::Num(k) if k.fract() == 0.0 && k.abs() < 1e15 => k as i64,
+                _ => return None,
+            },
+            _ => return None,
+        };
+        if starts.iter().any(|(j, _)| *j == k) {
+            return None;
+        }
+        starts.push((k, c.exprs[1].clone()));
+    }
+    Some(SequenceRow { name, lhs, rhs, starts, solved })
+}
+
+/// `= 0` の形の漸化式 `a_(n+2) - 5a_(n+1) + 6a_(n) = 0`（#454）を、一番大きい番号の項について解く: `(a_(n+2), 5a_(n+1) - 6a_(n))`。
+/// 数列の項（添字に文字を 1 つ使う項）が 1 つの名前だけで、番号の違う項が 2 つ以上あり（漸化式）、一番大きい番号の項について 1 次のときだけ。
+/// 常微分方程式の y の形（`equation.rs` の `ode_line`）と同じく、係数 $d$ を微分で求めて $-f_0 / d$。
+/// 座標を使う行（`y = a_(n+1) - a_(n)` など）は解かない（今までどおり、方程式の行）
+fn solve_recurrence(lhs: &Expr, rhs: &Expr) -> Option<(Expr, Expr)> {
+    const TOP: &str = "#rd6top";
+    let f = Expr::Bin(BinOp::Sub, Box::new(lhs.clone()), Box::new(rhs.clone()));
+    if uses_coordinates(&f) {
+        return None;
+    }
+    // 項を集める: (添字の式, 番号の (step, shift))。名前・添字の文字・step は全部同じ
+    let found: RefCell<Vec<(Expr, i64)>> = RefCell::new(Vec::new());
+    let key: RefCell<Option<(String, String, i64)>> = RefCell::new(None);
+    let mixed = std::cell::Cell::new(false);
+    let _ = f.rewrite(&|e| {
+        let Expr::Index { name, index } = e else { return None };
+        let mut vars = Vec::new();
+        index.collect_vars(&mut vars);
+        if vars.is_empty() {
+            return None;
+        }
+        let ok = match vars.as_slice() {
+            [var] if crate::equation::coord_index(var).is_none() => sequence_index(index, var).filter(|(step, _)| *step > 0).map(|(step, shift)| (var.clone(), step, shift)),
+            _ => None,
+        };
+        let Some((var, step, shift)) = ok else {
+            mixed.set(true);
+            return None;
+        };
+        let mut key = key.borrow_mut();
+        match &*key {
+            Some((n, v, s)) if (n, v, *s) != (name, &var, step) => mixed.set(true),
+            Some(_) => {}
+            None => *key = Some((name.clone(), var, step)),
+        }
+        found.borrow_mut().push(((**index).clone(), shift));
+        None
+    });
+    let (name, var, _) = key.into_inner()?;
+    let found = found.into_inner();
+    if mixed.get() {
+        return None;
+    }
+    let top = found.iter().map(|f| f.1).max()?;
+    if !found.iter().any(|f| f.1 != top) {
+        return None;
+    }
+    let top_index = found.iter().find(|f| f.1 == top)?.0.clone();
+    // 項を仮の名前に置き換えて微分する（一番大きい番号の項は TOP、ほかは #rd6q<番号>）
+    let hold = |shift: i64| if shift == top { TOP.to_string() } else { format!("#rd6q{}", shift - top) };
+    let flat = f.rewrite(&|e| match e {
+        Expr::Index { name: n, index } if *n == name => sequence_index(index, &var).map(|(_, shift)| Expr::Var(hold(shift))),
+        _ => None,
+    });
+    let ds = crate::diff::diff(&flat, TOP).ok()?;
+    if ds.uses_var(TOP) || matches!(ds, Expr::Num(d) if d == 0.0 || !d.is_finite()) {
+        return None;
+    }
+    let f0 = flat.substitute(&|v| (v == TOP).then_some(Expr::Num(0.0)));
+    let body = crate::diff::neg(crate::diff::div(f0, ds));
+    // 仮の名前を項に戻す
+    let back = body.substitute(&|v| {
+        let offset: i64 = v.strip_prefix("#rd6q")?.parse().ok()?;
+        found.iter().find(|f| f.1 - top == offset).map(|f| Expr::Index { name: name.clone(), index: Box::new(f.0.clone()) })
+    });
+    Some((Expr::Index { name, index: Box::new(top_index) }, back))
 }
 
 fn sequence_product_head(product: &Expr) -> Option<SequenceHead> {
@@ -1233,6 +1377,11 @@ pub fn is_term_name(name: &str) -> bool {
 /// 座標を使う初項 `z_0 = x + iy` の定義があるか（文書 3 の F0・D2）
 pub fn coordinate_start_defined(name: &str, k: i64) -> bool {
     current().coordinate_start(name, k).is_some()
+}
+
+/// 数列 `name` が `= 0` の形を解いた規則だけで定義されているか（文書 21 の RD6。左辺の形で定義した行があれば false）
+pub(crate) fn solved_seq(name: &str) -> bool {
+    current().solved.contains(name)
 }
 
 /// 今の定義の数列
