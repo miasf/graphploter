@@ -107,6 +107,9 @@ try {
       await page.waitForTimeout(50)
     }
     assert.deepEqual(state.problems, [], `${label}: ${JSON.stringify(state)}`)
+    // 次の操作の前に、動いた配置が落ち着くのを待つ（直後のタップ・クリックは画面全体のタップの守り（ML3）が捨てる）。
+    // キーボードのまま ⚙ を開くと、約 0.45 秒後にキーボードが閉じて設定のカードが跳ぶ（ML2 で直す）ので、それより長く待つ
+    await page.waitForTimeout(800)
     return state
   }
   const resize = (w, h) => page.setViewportSize({ width: w, height: h })
