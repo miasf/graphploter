@@ -9,7 +9,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { axisTicks, axisTickText } from './axisTicks'
 import { besideAxis, clampZoom, labelSpot, tickLines, view2dEnabled, view2dRecompute, viewTicks, visibleRect, VIEW_SETTLE_MS, ViewWatch, type Rect, type ViewTicks } from './flatView'
-import { flatCameraDistance, flatViewHeight } from './view2dSave'
+import { flatViewHeight } from './view2dSave'
 import { mixPositions, vertexNormals, weldGroups, weldNormals } from './coords'
 import { applyKeyFrom, isIdentityKey, keyAt, moveNormals, type Keys } from './linearKeys'
 import { MotionQuality, fractalSampleCount, pickLod, type MotionMode, type Stage } from './motionQuality'
@@ -367,6 +367,8 @@ const SHADER_HOLD_MS = 4000
  * 測るのは container の clientWidth・clientHeight だけ（変わっていなければ resize はすぐ返る）
  */
 const SIZE_CHECK_FRAMES = 30
+/** 下が隠れていても、見えている所の高さはこれより小さくしない（CSS の画素。setBottomInset。ふつうはシートが上限で止まるので届かない） */
+const MIN_SHOWN_PX = 40
 
 /**
  * 画素ごとに描く 2D の平面・光線の箱。forced: ⚙ で画素ごと（GPU）を選んだ（自動の判定で測らない）。
@@ -598,7 +600,11 @@ export class Viewer {
   private theme: Theme
   /** 遠近感の強さ = tan(視野角 / 2)。小さいほど平行投影に近い */
   private perspective = Math.tan(THREE.MathUtils.degToRad(22.5))
-  /** 画面の下側が何 px 隠れているか（スマホで式の一覧のシートが重なる分） */
+  /**
+   * 画面の下側が何 px 隠れているか（スマホで式のシート・⚙・キーボードが重なる分。文書 24 の ML1・D1 の重ねる方式）。
+   * キャンバスは隠れた所も含めて全画面のまま（大きさを変えない）で、カメラのずらし（setViewOffset）で図の中心を見えている所の真ん中に置く
+   */
+  private bottomInset = 0
   private resizeObserver: ResizeObserver
   private resizePending = false
   /** 次に大きさを測り直すまでのコマの数（SIZE_CHECK_FRAMES） */
@@ -617,9 +623,51 @@ export class Viewer {
    */
   private viewW = 0
   private viewH = 0
-  /** 描く所の大きさ（CSS の画素。吸引域などの画像の画素の数を決める。文書 4 の B5） */
+  /**
+   * 見えている所の大きさ（CSS の画素。吸引域などの画像の画素の数を決める。文書 4 の B5）。画像は画面の範囲（見えている所）に合わせて
+   * 頼むので、スマホでシートの下に隠れた分（bottomInset）は入れない
+   */
   viewSize(): [number, number] {
-    return [Math.round(this.viewW), Math.round(this.viewH)]
+    return [Math.round(this.viewW), Math.round(this.shownH())]
+  }
+
+  /**
+   * 画面の下側 px 分が、シート・⚙・キーボードで隠れていることを伝える（文書 24 の ML1。スマホの並びだけ。ほかは 0）。
+   * キャンバスの大きさは変えず（renderer.setSize を呼ばない。キャンバスを消して作り直さないので、シートのドラッグ中も滑らか）、
+   * カメラのずらしで図の中心を見えている所の真ん中に置く。2D の横の表示範囲は保つ（hasResizableSheet。前の「キャンバスを縮める」作りと同じ見え方）
+   */
+  setBottomInset(px: number) {
+    const next = Number.isFinite(px) ? Math.max(0, Math.round(px)) : 0
+    if (next === this.bottomInset) return
+    // シートを動かしてもカメラの位置は変わらない。続けて動くのは操作中として扱う（前の resize と同じ）
+    if (this.flat && this.viewW && this.viewH && this.fractals.size) {
+      this.resizePreviewUntil = performance.now() + VIEW_SETTLE_MS
+    }
+    this.bottomInset = next
+    this.dirty = true
+    this.labelLayoutWidth = 0 // 端に張り付く数字・札を、見えている所の端に置き直す
+    this.updateProjection()
+  }
+
+  /** 隠れている高さ（キャンバスの高さを超えない。見えている所は少なくとも MIN_SHOWN_PX） */
+  private hiddenH(): number {
+    return this.viewH > 0 ? Math.min(this.bottomInset, Math.max(0, this.viewH - MIN_SHOWN_PX)) : 0
+  }
+
+  /** 見えている所の高さ（CSS の画素。キャンバスの上端から。隠れていなければキャンバスの高さ） */
+  private shownH(): number {
+    return this.viewH - this.hiddenH()
+  }
+
+  /** 見えている所の縦横比（隠れていなければ camera.aspect と同じ） */
+  private shownAspect(): number {
+    const h = this.shownH()
+    return h > 0 && this.viewW > 0 ? this.viewW / h : this.camera.aspect
+  }
+
+  /** 見えている所の縦の半分の視野の tan（前の作りでの verticalHalfAngleTan。図を画面に収める距離はこれで決める） */
+  private shownHalfTan(): number {
+    return this.viewH > 0 ? (this.verticalHalfAngleTan() * this.shownH()) / this.viewH : this.verticalHalfAngleTan()
   }
   private stopped = false
 
@@ -1786,7 +1834,9 @@ export class Viewer {
   private placeLabel(l: HTMLDivElement, at: THREE.Vector3) {
     if (l.hidden) return
     const q = this.toScreen(at)
-    if (!q || q.x < 0 || q.y < 0 || q.x > this.viewW || q.y > this.viewH) {
+    // 見えている所の中だけ（スマホでシートの下に隠れた所には出さない。文書 24 の ML1）
+    const shown = this.shownH()
+    if (!q || q.x < 0 || q.y < 0 || q.x > this.viewW || q.y > shown) {
       l.style.visibility = 'hidden'
       return
     }
@@ -1796,7 +1846,7 @@ export class Viewer {
     if (l.style.maxWidth !== maxW) l.style.maxWidth = maxW
     const w = l.offsetWidth
     const h = l.offsetHeight
-    const { x, y } = labelSpot(q.x, q.y, w, h, this.viewW, this.viewH, pad)
+    const { x, y } = labelSpot(q.x, q.y, w, h, this.viewW, shown, pad)
     l.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`
   }
 
@@ -2302,13 +2352,25 @@ export class Viewer {
     this.updateProjection()
   }
 
+  /** キャンバス全体の縦の半分の視野の tan（camera.fov。下が隠れていれば、見えている所の縦が前と同じ見え方になるよう広げる） */
   private verticalHalfAngleTan() {
     // スマホの 2D では式一覧を伸縮しても、横方向の表示範囲を保つ。
-    return this.flat && this.hasResizableSheet() ? this.perspective / this.camera.aspect : this.perspective
+    if (this.flat && this.hasResizableSheet()) return this.perspective / this.camera.aspect
+    // それ以外は、見えている所の縦に perspective（隠れていなければキャンバスの縦）
+    const shown = this.shownH()
+    return shown > 0 ? (this.perspective * this.viewH) / shown : this.perspective
   }
 
+  /**
+   * 視野角と、下が隠れているときのカメラのずらし（文書 24 の ML1）。ずらしは「同じ大きさの仮の画面を hiddenH / 2 だけ下から見る」形なので、
+   * 1 画素の大きさ（fov と viewH から出す所）・NDC と画素の換算（viewW・viewH）・押した点の光線はキャンバス全体のまま正しい。
+   * 注視点（controls.target）は見えている所の真ん中に映る
+   */
   private updateProjection() {
     this.camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(this.verticalHalfAngleTan()))
+    const hidden = this.hiddenH()
+    if (hidden > 0 && this.viewW > 0 && this.viewH > 0) this.camera.setViewOffset(this.viewW, this.viewH, 0, hidden / 2, this.viewW, this.viewH)
+    else if (this.camera.view) this.camera.clearViewOffset()
     this.camera.updateProjectionMatrix()
   }
 
@@ -2831,9 +2893,11 @@ export class Viewer {
       this.renderScene()
       const src = this.renderer.domElement
       if (!src.width || !src.height) return null
-      // 縦長の画面（スマホ）でも一覧で見やすいよう、横 : 縦 = 4 : 3 に中央を切り抜く
+      // 縦長の画面（スマホ）でも一覧で見やすいよう、横 : 縦 = 4 : 3 に中央を切り抜く。
+      // 縦は見えている所（キャンバスの上から。スマホでシートの下に隠れた所は入れない。文書 24 の ML1）
+      const srcH = this.viewH > 0 ? Math.round((src.height * this.shownH()) / this.viewH) : src.height
       const h = Math.round((w * 3) / 4)
-      const k = Math.min(src.width / w, src.height / h)
+      const k = Math.min(src.width / w, srcH / h)
       const sw = w * k
       const sh = h * k
       const c = document.createElement('canvas')
@@ -2841,7 +2905,7 @@ export class Viewer {
       c.height = h
       const ctx = c.getContext('2d')
       if (!ctx) return null
-      ctx.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, w, h)
+      ctx.drawImage(src, (src.width - sw) / 2, (srcH - sh) / 2, sw, sh, 0, 0, w, h)
       return c.toDataURL('image/jpeg', 0.7)
     } catch {
       return null
@@ -2855,6 +2919,9 @@ export class Viewer {
   private updateLabelSizes() {
     const { viewW: width, viewH: height, camera } = this
     if (!width || !height) return
+    // 数字・札を置くのは見えている所（キャンバスの上端から shown。スマホでシートの下に隠れた所には置かない。文書 24 の ML1）。
+    // NDC と画素の換算はキャンバス全体の height のまま
+    const shown = this.shownH()
     const scale = 2 / (height * camera.projectionMatrix.elements[5])
     const p = this.labelProjection
     const placed = this.positionedLabels
@@ -2866,7 +2933,7 @@ export class Viewer {
     this.labelLayoutHeight = height
     placed.length = 0
     // 2D: 方眼・軸・数字を今の画面に合わせる（目盛りの間隔が変わったか、線を引いた範囲から出たときだけ作り直す）
-    if (this.flat && this.view2d) this.updateFlatFrame(width, height)
+    if (this.flat && this.view2d) this.updateFlatFrame(width)
     // 図の中の札（文書 13 の FN1）を先に置く（目盛りの数字は札と重なれば隠れる）
     this.placePlotLabels(view, width, height, scale)
 
@@ -2886,9 +2953,9 @@ export class Viewer {
       const inset = previous === -1 ? LABEL_RESTORE_GAP : 0
       const borderX = label.priority ? inset - margin : halfW + inset
       const borderY = label.priority ? inset - margin : halfH + inset
-      if (halfW * 2 > width || halfH * 2 > height || x < borderX || x > width - borderX || y < borderY || y > height - borderY) continue
+      if (halfW * 2 > width || halfH * 2 > shown || x < borderX || x > width - borderX || y < borderY || y > shown - borderY) continue
       const baseX = Math.min(width - halfW, Math.max(halfW, x))
-      const baseY = Math.min(height - halfH, Math.max(halfH, y))
+      const baseY = Math.min(shown - halfH, Math.max(halfH, y))
 
       const attempts = label.priority ? 5 : 1
       for (let i = 0; i < attempts; i++) {
@@ -2904,7 +2971,7 @@ export class Viewer {
         const gap = previous === -1 || (previous !== null && i < previous) ? LABEL_RESTORE_GAP : 0
         const candidateHalfW = halfW + (px !== baseX ? gap : 0)
         const candidateHalfH = halfH + (py !== baseY ? gap : 0)
-        if (px < candidateHalfW || px > width - candidateHalfW || py < candidateHalfH || py > height - candidateHalfH) continue
+        if (px < candidateHalfW || px > width - candidateHalfW || py < candidateHalfH || py > shown - candidateHalfH) continue
         if (placed.some((other) => Math.abs(other.x - px) < (other.w + label.w) / 2 + 4 + gap && Math.abs(other.y - py) < (other.h + label.h) / 2 + 3 + gap)) continue
 
         label.placement = i
@@ -2972,7 +3039,9 @@ export class Viewer {
     const p = new THREE.Vector3()
     const q = new THREE.Vector3()
     const r = this.flat ? this.flatViewRect() : null
-    const step = r ? (r.y1 - r.y0) / height : 0
+    // r は見えている所（縦 shownPx 画素）。札もその中に置く（文書 24 の ML1）
+    const shownPx = this.shownH()
+    const step = r && shownPx > 0 ? (r.y1 - r.y0) / shownPx : 0
     for (const [id, list] of this.plotLabels) {
       const shown = this.flat && step > 0 && this.styles.get(id)?.visible !== false
       for (const { label, dir } of list) {
@@ -2995,7 +3064,7 @@ export class Viewer {
         const off = 4 + (Math.abs(dx) * label.w) / 2 + (Math.abs(dy) * label.h) / 2
         const x = x0 + dx * off
         const y = y0 + dy * off
-        if (x < label.w / 2 || x > width - label.w / 2 || y < label.h / 2 || y > height - label.h / 2) continue
+        if (x < label.w / 2 || x > width - label.w / 2 || y < label.h / 2 || y > shownPx - label.h / 2) continue
         label.placement = 0
         label.x = x
         label.y = y
@@ -3238,9 +3307,10 @@ export class Viewer {
       // 表示範囲の長方形が画面に収まる距離（縦長の画面では横幅に合わせる）。長さで開いた図（SL13）は倍率を掛けた長方形
       const [hu, hv] = this.flatScale
       const c = new THREE.Vector3(((d.xmin + d.xmax) / 2) * hu, ((d.ymin + d.ymax) / 2) * this.worldScale()[1], 0)
-      const half = Math.max(((d.ymax - d.ymin) / 2) * hv, ((d.xmax - d.xmin) / 2) * hu / this.camera.aspect) * 1.12
+      // 収めるのは見えている所（スマホでシートの下に隠れた所は入れない。文書 24 の ML1）
+      const half = Math.max(((d.ymax - d.ymin) / 2) * hv, ((d.xmax - d.xmin) / 2) * hu / this.shownAspect()) * 1.12
       this.controls.target.copy(c)
-      this.camera.position.copy(c).add(new THREE.Vector3(0, 0, half / this.verticalHalfAngleTan()))
+      this.camera.position.copy(c).add(new THREE.Vector3(0, 0, half / this.shownHalfTan()))
       this.camera.lookAt(c)
       this.updateClipRange()
       this.viewJump()
@@ -3249,7 +3319,7 @@ export class Viewer {
     const center = new THREE.Vector3((d.xmin + d.xmax) / 2, (d.ymin + d.ymax) / 2, (d.zmin + d.zmax) / 2)
     const size = this.sceneSize()
     // 縦長の画面（スマホ）では横幅に収まるよう、その分だけ遠くから見る
-    const dist = (size * 0.56) / this.perspective / Math.min(1, this.camera.aspect)
+    const dist = (size * 0.56) / this.perspective / Math.min(1, this.shownAspect())
     const direction = keepDirection ? this.camera.position.clone().sub(this.controls.target) : new THREE.Vector3(...HOME_VIEW_DIRECTION)
     this.controls.target.copy(center)
     this.camera.position.copy(center).add(direction.setLength(dist))
@@ -3299,11 +3369,22 @@ export class Viewer {
     this.frame.clear()
   }
 
-  /** 2D で画面に映っている長方形（平面の座標）。注視点・距離・視野角・縦横比から */
+  /**
+   * 2D で画面に映っている長方形（平面の座標）。注視点・距離・視野角・縦横比から。
+   * スマホでシートの下に隠れた所（bottomInset）は入れない（見えている所。注視点はその真ん中に映る。文書 24 の ML1）
+   */
   private flatViewRect(): Rect {
     const t = this.controls.target
-    const halfH = flatViewHeight(this.camera.position.distanceTo(t), this.camera.fov) / 2
-    return visibleRect(t.x, t.y, halfH, this.camera.aspect)
+    const halfH = (flatViewHeight(this.camera.position.distanceTo(t), this.camera.fov) / 2) * (this.viewH > 0 ? this.shownH() / this.viewH : 1)
+    return visibleRect(t.x, t.y, halfH, this.shownAspect())
+  }
+
+  /** 2D でキャンバス全体に映っている長方形（隠れた所も含む。方眼の線を引く範囲） */
+  private flatCanvasRect(): Rect {
+    const v = this.flatViewRect()
+    const shown = this.shownH()
+    if (!(shown > 0) || shown === this.viewH) return v
+    return { ...v, y0: v.y1 - ((v.y1 - v.y0) * this.viewH) / shown }
   }
 
   /**
@@ -3950,7 +4031,8 @@ export class Viewer {
     const layer = this.fractals.get(s.id)
     if (!layer?.ready || !layer.mesh.visible || layer.glsl !== win.glsl || (layer.paint ?? false) !== win.paint) return
     const t0 = performance.now()
-    win.render(this.renderer, this.viewW - s.w - s.right, s.bottom, s.w, s.h, this.juliaView, this.juliaC(), layer.mat.uniforms as FractalUniforms, this.fractalSamples(), this.camMoving || this.busy)
+    // 枠（App の .julia-window）は見えている所の下端から s.bottom。キャンバスの下端からは隠れた分だけ上（文書 24 の ML1）
+    win.render(this.renderer, this.viewW - s.w - s.right, s.bottom + this.hiddenH(), s.w, s.h, this.juliaView, this.juliaC(), layer.mat.uniforms as FractalUniforms, this.fractalSamples(), this.camMoving || this.busy)
     this.juliaDrawn = true
     this.juliaTimes.push(performance.now() - t0)
     if (this.juliaTimes.length > 120) this.juliaTimes.shift()
@@ -3978,7 +4060,8 @@ export class Viewer {
     if (!this.flat || !this.insetShown || !this.inset) return
     const size = this.insetPx
     const t0 = performance.now()
-    this.inset.render(this.renderer, this.viewW - size - INSET_MARGIN, INSET_MARGIN, size)
+    // 枠（App の .slice-inset）は見えている所の右下（文書 24 の ML1）
+    this.inset.render(this.renderer, this.viewW - size - INSET_MARGIN, INSET_MARGIN + this.hiddenH(), size)
     this.insetTimes.push(performance.now() - t0)
     if (this.insetTimes.length > 120) this.insetTimes.shift()
   }
@@ -4288,7 +4371,8 @@ export class Viewer {
     const [hu, hv] = this.flatScale
     const c = new THREE.Vector3(v.cx * hu, v.cy * this.worldScale()[1], 0)
     this.controls.target.copy(c)
-    this.camera.position.copy(c).add(new THREE.Vector3(0, 0, flatCameraDistance(v.height * hv, this.camera.fov)))
+    // height は見えている所の縦（保存した画面。スマホでシートの下に隠れた所は入れない。文書 24 の ML1）
+    this.camera.position.copy(c).add(new THREE.Vector3(0, 0, (v.height * hv) / 2 / this.shownHalfTan()))
     this.camera.lookAt(c)
     this.updateClipRange()
     this.dirty = true
@@ -4382,6 +4466,8 @@ export class Viewer {
       this.container.appendChild(n)
       this.zoomNote = n
     }
+    // 見えている所の下端から 16 px（スマホでシートの下に隠れない。文書 24 の ML1）
+    this.zoomNote.style.bottom = `${16 + this.hiddenH()}px`
     this.zoomNote.hidden = false
     clearTimeout(this.zoomNoteTimer)
     this.zoomNoteTimer = setTimeout(() => {
@@ -4390,15 +4476,17 @@ export class Viewer {
   }
 
   /** 2D の枠を今の画面に合わせる。線は目盛りの間隔が変わったか、引いた範囲から画面が出たときだけ作り直し、数字は位置だけ毎回置き直す */
-  private updateFlatFrame(width: number, height: number) {
+  private updateFlatFrame(width: number) {
     const t0 = performance.now()
+    // 線はキャンバス全体（スマホでシートの下に隠れた所も。シートの角の丸みから見える）、数字は見えている所の端に置く（文書 24 の ML1）
     const v = this.flatViewRect()
-    if (v.x1 > v.x0 && v.y1 > v.y0 && Number.isFinite(v.x0 + v.x1 + v.y0 + v.y1)) {
+    const c = this.flatCanvasRect()
+    if (v.x1 > v.x0 && v.y1 > v.y0 && Number.isFinite(v.x0 + v.x1 + v.y0 + v.y1 + c.y0)) {
       const ticks = viewTicks(v.x0, v.x1, width)
       const f = this.flatFrame
-      const inside = f && v.x0 >= f.drawn.x0 && v.x1 <= f.drawn.x1 && v.y0 >= f.drawn.y0 && v.y1 <= f.drawn.y1
-      if (!f || ticks.step !== f.step || !inside) this.buildFlatFrame(v, ticks)
-      this.placeFlatLabels(v, width, height)
+      const inside = f && c.x0 >= f.drawn.x0 && c.x1 <= f.drawn.x1 && c.y0 >= f.drawn.y0 && c.y1 <= f.drawn.y1
+      if (!f || ticks.step !== f.step || !inside) this.buildFlatFrame(c, ticks)
+      this.placeFlatLabels(v, width, this.shownH())
     }
     this.flatStats.ms += performance.now() - t0
     this.flatStats.updates++

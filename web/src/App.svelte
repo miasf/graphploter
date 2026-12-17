@@ -169,7 +169,8 @@
     viewer?.setDark(dark)
   })
 
-  let viewerEl: HTMLElement
+  /** キャンバスの入れ物（main.viewer の中。スマホでは全画面。文書 24 の ML1） */
+  let stageEl: HTMLElement
   let viewer = $state.raw<Viewer | null>(null)
   /** 図の所（main.viewer）の高さ（CSS px。小窓が右下に積めないときは左下に置く。文書 18 の PP1） */
   let viewerH = $state(0)
@@ -236,12 +237,12 @@
 
   onMount(() => {
     try {
-      viewer = new Viewer(viewerEl, () => narrow.matches)
+      viewer = new Viewer(stageEl, () => narrow.matches)
     } catch (e) {
       console.error('グラフを描く準備（WebGL）に失敗しました', e)
       viewerError = e instanceof Error ? e.message : String(e)
       // 途中まで作った描画の部品は外す（Svelte の目印のコメントは残す）
-      for (const c of [...viewerEl.children]) c.remove()
+      for (const c of [...stageEl.children]) c.remove()
       viewer = noDrawViewer()
     }
     viewer.onPick = handlePick
@@ -9484,6 +9485,9 @@
   /** 狭い画面か（図を小さくする） */
   let narrowNow = $state(narrow.matches)
   narrow.addEventListener('change', (e) => (narrowNow = e.matches))
+  // スマホの並びでは、キャンバスは全画面のまま、シート・⚙・キーボードが下を隠す高さ（graphBottom）を Viewer に渡す。
+  // Viewer はキャンバスの大きさを変えず、図の中心を見えている所の真ん中に置く（文書 24 の ML1・D1。PC の並びは 0）
+  $effect(() => viewer?.setBottomInset(narrowNow ? graphBottom : 0))
   /** 図と輪郭を出す場面か: 2D で断面を見ている（切り口、または値の塗りがある投影） */
   const insetActive = $derived(flat && (flatSlice || paintShown))
   const insetPx = $derived(insetSize(narrowNow))
@@ -10489,7 +10493,10 @@
     ></div>
   </aside>
 
-  <main class="viewer" class:choosing-zoom={!!zoomPicker} bind:this={viewerEl} bind:clientHeight={viewerH}>
+  <main class="viewer" class:choosing-zoom={!!zoomPicker} bind:clientHeight={viewerH}>
+    <!-- キャンバスの入れ物（Viewer の container）。main.viewer は見えている所（枠・札の置き場）で、スマホではこの入れ物だけが
+         シート・⚙・キーボードの下まで伸びて全画面になる（文書 24 の ML1・D1 の重ねる方式。シートが動いてもキャンバスの大きさは変わらない） -->
+    <div class="viewer-stage" bind:this={stageEl}></div>
     {#if zoomPicker}
       <div class="zoom-prompt" role="status">
         拡大したい点をタップ
@@ -11767,6 +11774,11 @@
     overflow: hidden;
     min-height: 0;
   }
+  /* キャンバスの入れ物（Viewer の container）。PC では main.viewer と同じ所。中身で main.viewer の大きさが決まらないよう、流れの外に置く */
+  .viewer-stage {
+    position: absolute;
+    inset: 0;
+  }
   /* どこの断面かの小さな図（SL7）の枠。中身は WebGL で描く（枠の中の操作はグラフに通す） */
   .slice-inset {
     position: absolute;
@@ -12062,9 +12074,15 @@
     .panel-resizer {
       display: none;
     }
+    /* main.viewer は見えている所（枠・札の置き場）。キャンバスの入れ物だけをシート・⚙・キーボードの下まで伸ばして全画面にする
+       （文書 24 の ML1・D1。高さは main.viewer + --graph-bottom = 窓の高さで、シートが動いても変わらない。隠れた高さは Viewer に渡す） */
     .viewer {
       position: fixed;
       inset: 0 0 var(--graph-bottom) 0;
+      overflow: visible;
+    }
+    .viewer-stage {
+      bottom: calc(-1 * var(--graph-bottom));
     }
     .panel {
       position: fixed;
