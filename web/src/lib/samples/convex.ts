@@ -134,5 +134,44 @@ export const GROUP: SampleGroup = {
       view: { dims: 3, half: 1.5 },
       items: [{ latex: String.raw`z = x^4 - 6 x^2 y^2 + y^4`, options: { color: '#fa7e19' } }],
     },
+
+    // ---- 凸な図形の幾何（文書 23 の ST13） ----
+    {
+      label: '点と凸な集合を分ける直線 — 単位円板と外の点 (p, 0) の間に縦の線 x = c を引くと、1 < c < p ならどれも両者を分ける（p = 1 では接線 x = 1 だけ）',
+      flat: true,
+      openFolder: true,
+      view: { dims: 3, half: 2, xy: [-1.5, 3.5, -2, 2] },
+      items: [
+        { latex: 'p=1.5', param: 'p', options: slider(1, 3) },
+        { latex: 'c=1.2', param: 'c', options: slider(0.5, 3) },
+        { latex: String.raw`x^2+y^2\le1`, options: { color: '#2d70b3' } },
+        { latex: String.raw`\left(p,0\right)`, options: { color: '#c74440' } },
+        { latex: String.raw`x=c`, options: { color: '#388c46', lineWidth: 3 } },
+      ],
+    },
+    {
+      label: '三角形 x ≥ −1, y ≥ −1, x + y ≤ 1 のゲージ max(−x, −y, x + y) — 値が 1 以下の所がもとの三角形で、点 (1, 1) では値 2（三角形を 2 倍にすると届く）',
+      flat: true,
+      openFolder: true,
+      view: { dims: 3, half: 3 },
+      items: [
+        { latex: String.raw`\max\left(-x,-y,x+y\right)\le1`, options: { color: '#2d70b3' } },
+        { latex: String.raw`z=\max\left(-x,-y,x+y\right)` },
+        { latex: String.raw`\max\left(-1,-1,2\right)` },
+      ],
+    },
+    {
+      label: '等周不等式 — 面積 1 の長方形 a × 1/a の周 2(a + 1/a) は a = 1 の正方形で最小の 4、同じ面積の円の周 2√π ≈ 3.545 はそれより短い',
+      flat: true,
+      openFolder: true,
+      view: { dims: 3, half: 1.5 },
+      items: [
+        { latex: 'a=2', param: 'a', options: slider(0.3, 3) },
+        { latex: String.raw`\left|x\right|\le\frac{a}{2},\left|y\right|\le\frac{1}{2a}`, options: { color: '#fa7e19' } },
+        { latex: String.raw`x^2+y^2=\frac{1}{\pi}`, options: { color: '#2d70b3', lineWidth: 3 } },
+        { latex: String.raw`2\left(a+\frac1a\right)` },
+        { latex: String.raw`2\sqrt{\pi}` },
+      ],
+    },
   ],
 }
