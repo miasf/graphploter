@@ -1078,6 +1078,24 @@ fn logic_outside_integrals(source: &str) -> bool {
     false
 }
 
+/// 行列の直和 `A ⊕ B`（ブロック対角。文書 21 の RD14・D21）の行か: 論理・集合の記号が ⊕ のほかに無く、⊕ を直和の節に読んだもの。
+/// 数・論理の ⊕（XOR）は今までどおり論理式の道
+fn direct_sum_row(source: &str) -> bool {
+    fn has(e: &Expr) -> bool {
+        let found = std::cell::Cell::new(false);
+        e.rewrite(&|x| {
+            if matches!(x, Expr::Op { op, .. } if op == crate::parser::DIRECT_SUM) {
+                found.set(true);
+            }
+            None
+        });
+        found.get()
+    }
+    source.contains('⊕')
+        && !source.chars().any(|c| c != '⊕' && crate::parser::LOGIC_CHARS.contains(c))
+        && parse_system_with(source, &crate::expand::names()).is_ok_and(|chains| chains.iter().flat_map(|c| &c.exprs).any(has))
+}
+
 /// 論理式として読む行か: 論理・集合の記号がある（[`logic_outside_integrals`]）か、関係の名前が中置の位置にある（`x R y`。文書 13 の RL1）
 fn logic_line(source: &str) -> bool {
     logic_outside_integrals(source) || crate::parser::relation_infix(source, &crate::expand::relation_names())
@@ -1240,6 +1258,14 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     if let Some(p) = coordinate_start_line(source) {
         return Ok(p);
     }
+    // 極限で確かめる主張（漸近等価・一様収束・収束の矢印）と、集合の包含の主張（文書 21 の RD14・D20・D23）。
+    // どちらも今までの道では読めなかった行（@asymp・@unif・@tends、括弧の外の ⊆ など）だけを受ける
+    if let Some(p) = crate::claim::limit_claim_row(source, params) {
+        return p;
+    }
+    if let Some(p) = crate::claim::subset_row(source, params) {
+        return p;
+    }
     // 境界・縁の上の積分の向きの矢印（文書 11 の BD7）。中の ∈・∂ は積分の範囲なので、論理式の道より先に受ける
     if source.trim_start().starts_with("@orient(") {
         return orient_line(source, params);
@@ -1272,7 +1298,7 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     }
     // 論理・集合の記号があれば、論理式として描く（計画 M11）。
     // ただし積分する領域の条件（@intset(…) の中の ∧・∨・¬）は、その積分の中だけの記号なので数える所に入れない（#114）
-    if logic_line(source) {
+    if logic_line(source) && !direct_sum_row(source) {
         return compile_logic(source, params, space);
     }
     // 逆関係・合成・像・逆像の行 R^(-1)・S ∘ R・f[A]・T = S ∘ R（文書 13 の RL4）

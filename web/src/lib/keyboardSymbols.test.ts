@@ -36,10 +36,17 @@ if (!all.has('\\approx')) {
   failures++
   console.log('NG  \\approx がキーボードに無い')
 }
-for (const gone of ['\\subset', '\\otimes', '\\to', '\\therefore', '\\vdots']) {
+for (const gone of ['\\to', '\\therefore', '\\vdots']) {
   if (all.has(gone)) {
     failures++
     console.log(`NG  ${gone} がキーボードに残っている`)
+  }
+}
+// 文書 21 の RD14 で意味を付けた記号（包含・クロネッカー積・一様収束・ダランベール演算子）は、キーボードに出る
+for (const shown of ['\\subset', '\\subseteq', '\\nsubseteq', '\\otimes', '\\rightrightarrows', '\\Box']) {
+  if (!all.has(shown)) {
+    failures++
+    console.log(`NG  ${shown} がキーボードに無い`)
   }
 }
 if (failures > 0) throw new Error(`${failures} 件失敗`)

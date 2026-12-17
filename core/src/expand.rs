@@ -35,6 +35,9 @@ use std::rc::Rc;
 
 pub mod geometry;
 pub mod linalg;
+/// 文書 21 の RD14 で意味を付けた記号（⊗・⊕・⨁・⨂・部分集合を動く和・deg・□・上極限）
+mod symbols;
+pub(crate) use symbols::{pretty_name, undefined_terms_in};
 use linalg::{cross, norm, Mat};
 
 /// 展開した式の節の数の上限（計画 2.5）。球座標で書いた球の体積積分（3 重・体積要素 |det J|）が約 132 万節（展開とコンパイルで 0.4 秒ほど）。
@@ -1597,6 +1600,14 @@ pub fn matrix_value(e: &Expr, params: &Params) -> Result<Option<(usize, usize, V
     })
 }
 
+/// 名前が、2 列以上の行列を値に持つ定義か（`A ⊕ B` の ⊕ を直和と読む左の式。文書 21 の RD14。列ベクトルは数の組と見分けにくいので入れない）
+pub fn is_matrix_name(name: &str) -> bool {
+    if !matches!(current().get(name), Some(Def::Value(_))) {
+        return false;
+    }
+    matches!(matrix_value(&Expr::Var(name.to_string()), &Params::new()), Ok(Some((r, c, _))) if r * c > 1 && c > 1)
+}
+
 /// 式が使っている、座標・媒介変数でない名前を「使ったパラメータ」に数える（まだ定義されていない文字でもよい。
 /// 行列の定義の成分の文字が後からスライダーになったときに、その行を描き直すため）
 pub fn note_names(items: &[Expr]) {
@@ -2917,6 +2928,9 @@ impl<'a> Expander<'a> {
             Expr::Op { op, .. } if matches!(op.as_str(), "ker" | "im") => {
                 return Err(format!("@{op}(A) は、1 行にそれだけを書いてください（式の中では @dim(@{op}(A)) の形で使えます）"))
             }
+            // 文書 21 の RD14（D19〜D23）: ⊗・⊕・⊗ の累乗・部分集合を動く和・deg・□・上極限・下極限・⨁・⨂
+            Expr::Op { op, args } if symbols::is_op(op) => Val::S(self.symbol_op(op, args)?),
+            Expr::Binder { op, var, args, body } if symbols::is_binder(op) => Val::S(self.symbol_binder(op, var, args, body)?),
             Expr::Op { op, .. } => return Err(format!("@{op} はまだ使えません")),
             Expr::Binder { op, .. } => return Err(format!("@{op} はまだ使えません")),
             Expr::Matrix { rows, cols, items } => {
