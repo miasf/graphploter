@@ -9149,7 +9149,8 @@ pub fn implicit_curve_2d(prog: &Program, dom: Domain, n: usize) -> Mesh {
 /// 添えの部分は、GPU で画素ごとに描くときも（画素の中で面積が 0 なので塗れない）メッシュで重ねて描く（#175）
 pub fn implicit_curve_2d_parts(prog: &Program, dom: Domain, n: usize) -> (Mesh, Vec<f32>) {
     let (mut curve, mut extra) = implicit_curve_2d_raw(prog, dom, n);
-    let dots = take_dots(&mut curve.positions);
+    let mut dots = take_dots(&mut curve.positions);
+    drop_dots_on_curve(&mut dots, &curve.positions, dom, n);
     if !dots.is_empty() {
         if !extra.is_empty() {
             extra.extend_from_slice(&[f32::NAN; 3]);
@@ -9157,6 +9158,24 @@ pub fn implicit_curve_2d_parts(prog: &Program, dom: Domain, n: usize) -> (Mesh, 
         extra.extend(dots);
     }
     (curve, extra)
+}
+
+/// 孤立した点の候補（[`take_dots`] の点 2 つと NaN の列）のうち、なぞった線の頂点から格子の 1 マス以内にあるものを除く（文書 21 の RD9）。
+/// $(x^2 + y^2)^2 = 4xy^2$ の 2 つの葉が出会う原点のように、線が通る所の点は孤立していない（線がもう描いている）
+fn drop_dots_on_curve(dots: &mut Vec<f32>, curve: &[f32], dom: Domain, n: usize) {
+    if dots.is_empty() || curve.is_empty() {
+        return;
+    }
+    let n = n.max(2) as f64;
+    let (hx, hy) = (((dom.hi[0] - dom.lo[0]) / n) as f32, ((dom.hi[1] - dom.lo[1]) / n) as f32);
+    let verts: Vec<[f32; 2]> = curve.chunks_exact(3).filter(|p| p[0].is_finite() && p[1].is_finite()).map(|p| [p[0], p[1]]).collect();
+    let mut kept = Vec::with_capacity(dots.len());
+    for d in dots.chunks_exact(9) {
+        if !verts.iter().any(|v| (v[0] - d[0]).abs() <= hx && (v[1] - d[1]).abs() <= hy) {
+            kept.extend_from_slice(d);
+        }
+    }
+    *dots = kept;
 }
 
 /// 曲線（NaN で区切った点の列）から、長さの無い部分（同じ点だけの一続き）を取り出す（点 2 つと NaN の列にして返す）

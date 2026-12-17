@@ -4062,7 +4062,7 @@ fn proxied_plot(plot: &equation::Plot, ctx: &Ctx) -> Option<equation::Plot> {
             let q = proxied(prog, &boxes_of(d, &[ua, va]), points)?;
             Some(P::Explicit { axis: *axis, names: names.clone(), prog: q, expr: expr.clone(), rotated: *rotated })
         }
-        P::Implicit { prog, from, local, gpu, .. } => {
+        P::Implicit { prog, from, local, gpu, sides, .. } => {
             let points = if ctx.flat {
                 ((ctx.implicit_resolution * 4).clamp(8, 1200) + 1).pow(2)
             } else {
@@ -4080,6 +4080,7 @@ fn proxied_plot(plot: &equation::Plot, ctx: &Ctx) -> Option<equation::Plot> {
                 local: lq.or_else(|| local.clone()),
                 gpu: gpu.clone(),
                 slice_source: None,
+                sides: sides.clone(),
             })
         }
         P::Curve { sets, vars } | P::Surface { sets, vars } | P::Volume { sets, vars } | P::Sheets { sets, vars } => {
@@ -9236,7 +9237,13 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.extra = mesh::implicit_curve_2d(prog, dom, res2).positions;
         }
         // 恒等式（√x = √x・(x − 1)/(x − 1) = 1）: 定義される所の全体が解なので、領域として塗る（#206）
-        P::Implicit { prog, from: None, .. } if identically_zero_2d(prog, dom) => {
+        P::Implicit { prog, from: None, sides, .. } if identically_zero_2d(prog, dom) => {
+            // f64 で 0 に見えても、高い精度では 0 でない（10²⁰ + y = 10²⁰ + x² の桁落ち。文書 21 の RD9）: 恒等式とせず、形は描かない
+            // （f64 の値がどこでも 0 なので、曲線の点を作れない。描くのは文書 22）
+            if sides.as_deref().is_some_and(|s| cancelled_2d(s, prog, ctx)) {
+                b.kind = CANCELLED_KIND.into();
+                return Ok(b);
+            }
             b.kind = "陰関数（恒等式: 定義される所の全体）".into();
             // 丸めの誤差で 0 から揺れる恒等式（座標面の上で代入した式。SL12）は、F ≤ 0 でなく「定義される所」を塗る
             let fill = if exactly_zero_2d(prog, dom) { prog.clone() } else { prog.defined_marker() };
@@ -9515,6 +9522,26 @@ fn identically_zero_2d(prog: &eval::Program, dom: mesh::Domain) -> bool {
     let vals = system::values_of(prog)(&pts);
     let defined: Vec<f64> = vals.into_iter().filter(|v| v.is_finite()).collect();
     !defined.is_empty() && defined.iter().all(|v| v.abs() <= 1e-13)
+}
+
+/// 桁落ちで f64 の値がどこでも 0 になる陰関数の種類（文書 21 の RD9）
+pub const CANCELLED_KIND: &str = "陰関数（値が桁落ちで 0 になり、形を描けません）";
+
+/// [`identically_zero_2d`] が恒等式とした F = l − r（`sides`）が、高い精度では 0 でないか（文書 21 の RD9。[`claim::cancelled_in_f64`]）。
+/// 点は同じ格子の、F が定義される点から等しい間隔で 5 つ。高い精度で計算できなければ偽（今の判定のまま）
+fn cancelled_2d(sides: &[parser::Expr; 2], prog: &eval::Program, ctx: &Ctx) -> bool {
+    let (dom, n) = (ctx.dom, 41);
+    let at = |a: usize, t: f64| dom.lo[a] + (dom.hi[a] - dom.lo[a]) * t;
+    let pts: Vec<[f64; 3]> = (0..n * n).map(|k| [at(0, ((k % n) as f64 + 0.37) / n as f64), at(1, ((k / n) as f64 + 0.61) / n as f64), 0.0]).collect();
+    let vals = system::values_of(prog)(&pts);
+    let defined: Vec<[f64; 3]> = pts.into_iter().zip(vals).filter(|(_, v)| v.is_finite()).map(|(p, _)| p).collect();
+    if defined.is_empty() {
+        return false;
+    }
+    let points: Vec<Vec<f64>> = (0..5).map(|i| defined[(2 * i + 1) * defined.len() / 10].to_vec()).collect();
+    let shown = ctx.space.shown();
+    let vars: Vec<&str> = shown.iter().map(String::as_str).collect();
+    claim::cancelled_in_f64(&sides[0], &sides[1], &vars, &points, &ctx.space.with_hidden(ctx.params)) == Some(true)
 }
 
 /// [`identically_zero_2d`] の格子の、定義される点の全部でちょうど 0 か（丸めの誤差も無い恒等式）
