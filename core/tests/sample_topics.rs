@@ -83,3 +83,76 @@ fn indicator_integrals() {
         "",
     );
 }
+
+// ---- ST3: 4 次元の連立不等式（D10）。表示していない座標 w だけの関係（w ≥ 0）は、断面の値で真偽を決める ----
+
+/// 4 次元の単体 x, y, z, w ≥ 0, x + y + z + w ≤ 1（174・3300・3405）
+const ST3_SIMPLEX: &str = "x>=0,y>=0,z>=0,w>=0,x+y+z+w<=1";
+
+/// 4 次元（表示は x, y, z）・表示範囲 ±2 で、w の断面の値 `w`、x–w の回転 `xw` で描く
+fn st3_run(src: &str, w: f64, xw: f64) -> MeshResult {
+    graph_core::mesh::set_fixed_timing(true);
+    let rd = graph_core::equation::rot_dims(4);
+    let mut rotation = vec![0.0; rd * (rd - 1) / 2];
+    rotation[2] = xw;
+    plot(
+        src, &[-2.0, 2.0, -2.0, 2.0, -2.0, 2.0], 64, 40, "", &[], "", &[], "", 4, &[0, 1, 2], &[0.0, 0.0, 0.0, w],
+        &[f64::NAN; 8], "", &[], 16, &rotation, &vec![0.0; rd], 0.0, 0, false, false, 1, false, 0,
+    )
+    .unwrap_or_else(|_| panic!("{src} が描けない（w = {w}）"))
+}
+
+/// 頂点の座標の (最小, 最大)（x, y, z をまとめて）
+fn st3_extent(m: &MeshResult) -> (f32, f32) {
+    let p: Vec<f32> = m.positions().into_iter().filter(|v| v.is_finite()).collect();
+    (p.iter().copied().fold(f32::INFINITY, f32::min), p.iter().copied().fold(f32::NEG_INFINITY, f32::max))
+}
+
+/// w = 0 の断面は 3 次元の単体（箱 [0, 1]³）、w = 0.5 は辺 0.5 の単体、w = −0.1 は空。不等式の本数は書いたまま 5 本
+#[test]
+fn st3_simplex_slices() {
+    let m = st3_run(ST3_SIMPLEX, 0.0, 0.0);
+    assert!(m.indices().len() > 0, "w = 0 で三角形が無い");
+    assert_eq!(m.kind(), "不等式の領域（5 本）");
+    let (lo, hi) = st3_extent(&m);
+    assert!(lo.abs() < 1e-2 && (hi - 1.0).abs() < 1e-2, "w = 0 の箱 [{lo}, {hi}]");
+    let m = st3_run(ST3_SIMPLEX, 0.5, 0.0);
+    assert!(m.indices().len() > 0, "w = 0.5 で三角形が無い");
+    let (lo, hi) = st3_extent(&m);
+    assert!(lo.abs() < 1e-2 && (hi - 0.5).abs() < 1e-2, "w = 0.5 の箱 [{lo}, {hi}]");
+    let m = st3_run(ST3_SIMPLEX, -0.1, 0.0);
+    assert!(m.indices().is_empty(), "w = −0.1 は空のはず（三角形 {}）", m.indices().len() / 3);
+    // 厳密な不等式 w > 0 は、w = 0 の断面で空
+    let m = st3_run("x>=0,y>=0,z>=0,w>0,x+y+z+w<=1", 0.0, 0.0);
+    assert!(m.indices().is_empty(), "w > 0 の w = 0 は空のはず");
+    // 4 次元の球の連立 x² + y² + z² + w² ≤ 1, w ≥ 0 は、w = 0.6 で半径 0.8 の球
+    let m = st3_run("x^2+y^2+z^2+w^2<=1,w>=0", 0.6, 0.0);
+    let (lo, hi) = st3_extent(&m);
+    assert!((lo + 0.8).abs() < 2e-2 && (hi - 0.8).abs() < 2e-2, "半径 0.8 の球 [{lo}, {hi}]");
+}
+
+/// x–w を回すと w ≥ 0 は表示中の座標の式になるので、そのまま切り取りに使う（描けて、回さないときと形が違う）。
+/// w = 0 の断面は回すと x ≥ 0 と w ≥ 0 で挟まれて厚さ 0 になるので、w = 0.3 の断面で比べる
+#[test]
+fn st3_rotated_simplex() {
+    let flat = st3_extent(&st3_run(ST3_SIMPLEX, 0.3, 0.0));
+    let m = st3_run(ST3_SIMPLEX, 0.3, 0.4);
+    assert!(m.indices().len() > 0, "回した単体が描けない");
+    assert!(m.kind().starts_with("不等式の領域（5 本）"), "{}", m.kind());
+    let (lo, hi) = st3_extent(&m);
+    assert!((lo - flat.0).abs() > 0.05 || (hi - flat.1).abs() > 0.05, "回しても同じ箱 [{lo}, {hi}]（回さないとき [{}, {}]）", flat.0, flat.1);
+}
+
+/// 座標を使わない関係（a > 0, b > 0）と、表示していない座標だけの連立（w ≥ 0, w ≤ 1）は今までどおりの誤り
+/// （左辺が名前 1 つなら「パラメータの定義は…」、ほかは「表示中の座標…」）
+#[test]
+fn st3_errors_kept() {
+    let space = graph_core::equation::Space::basic(4, [0, 1, 2], vec![0.0; 4]);
+    let params = [("a".to_string(), num_complex::Complex64::new(1.0, 0.0)), ("b".to_string(), num_complex::Complex64::new(2.0, 0.0))]
+        .into_iter()
+        .collect();
+    for (src, want) in [("a>0,b>0", "パラメータの定義"), ("a+b>0,b>0", "表示中の座標"), ("w>=0,w<=1", "表示中の座標"), ("x>=0,2a>0", "表示中の座標")] {
+        let e = graph_core::equation::compile_with(src, &params, &space).err().unwrap_or_default();
+        assert!(e.contains(want), "{src}: {e}");
+    }
+}

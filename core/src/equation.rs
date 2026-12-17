@@ -5628,16 +5628,12 @@ fn system(chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> 
     }
     let ranged = space.ranged();
     for (l, _, r) in &rels {
-        if !shown.iter().any(|v| l.uses_var(v) || r.uses_var(v)) {
-            return Err(match l {
-                Expr::Var(name) if coord_index(name).is_none() => "パラメータの定義は、1 行に 1 つだけ書いてください".into(),
-                _ => format!("表示中の座標（{}）のどれかを使った式にしてください", shown.join(", ")),
-            });
-        }
         if ranged.iter().any(|(n, _, _)| l.uses_var(n) || r.uses_var(n)) {
             return Err("連立方程式・不等式では、範囲で重ねられません（断面にしてください）".into());
         }
     }
+    // 表示していない座標だけの関係（4D の $w \ge 0$）は、断面の値で真偽が決まる（文書 23 の ST3。不等式 1 本と同じ断面の見せ方）
+    let rels = hidden_only_relations(rels, params, space)?;
     let sides: Vec<Expr> = rels.iter().flat_map(|(l, _, r)| [l.clone(), r.clone()]).collect();
     // 媒介変数表示を不等式で切り取る: 不等式は、射影した後の表示中の座標の式
     if let Some(items) = shape {
@@ -5662,6 +5658,72 @@ fn system(chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> 
         return Ok(Plot::Multi(plots));
     }
     system_of(rels, params, space)
+}
+
+/// 連立の関係のうち、表示中の座標を使わず表示していない座標（4D の $w$）を使うものを、断面の値で決めた定数の関係に置き換える（文書 23 の ST3）。
+/// 回転していれば、回した後に表示中の座標を使うかで決める（$x$–$w$ の回転なら $w \ge 0$ は表示中の座標の式なので、そのまま）。
+/// 成り立つ不等式は $-1 \le 0$（いつも中。不等式の本数は書いたまま）、成り立つ等式は外す、成り立たない関係は $1 \le 0$（どこも外。その断面は空）。
+/// 座標を 1 つも使わない関係（$a > 0, b > 0$）と、全部の関係が表示中の座標を使わない式は、今までどおりの誤り
+fn hidden_only_relations(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &Space) -> Result<Vec<(Expr, Rel, Expr)>, String> {
+    let shown = space.shown();
+    let shown_err = || format!("表示中の座標（{}）のどれかを使った式にしてください", shown.join(", "));
+    let uses_shown = |l: &Expr, r: &Expr| shown.iter().any(|v| l.uses_var(v) || r.uses_var(v));
+    let uses_coord = |e: &Expr| {
+        let mut vars = Vec::new();
+        e.collect_vars(&mut vars);
+        vars.iter().any(|v| coord_index(v).is_some())
+    };
+    let rot = space.rotation_matrix();
+    let consts = space.with_hidden(params);
+    let mut out = Vec::with_capacity(rels.len());
+    let mut any_shown = false;
+    for (l, rel, r) in rels {
+        if uses_shown(&l, &r) {
+            any_shown = true;
+            out.push((l, rel, r));
+            continue;
+        }
+        if !uses_coord(&l) && !uses_coord(&r) {
+            return Err(match l {
+                Expr::Var(name) if coord_index(&name).is_none() => "パラメータの定義は、1 行に 1 つだけ書いてください".into(),
+                _ => shown_err(),
+            });
+        }
+        let (a, b) = match &rot {
+            Some(m) => (rotate_coords(&l, m, space), rotate_coords(&r, m, space)),
+            None => (l.clone(), r.clone()),
+        };
+        if uses_shown(&a, &b) {
+            any_shown = true;
+            out.push((l, rel, r));
+            continue;
+        }
+        let value = |e: &Expr| -> Result<f64, String> {
+            let prog = Program::compile_with(e, &[], &consts)?;
+            let mut v = [C::new(0.0, 0.0)];
+            prog.eval_batch(&[], &mut v);
+            Ok(crate::eval::as_real(v[0]))
+        };
+        let (va, vb) = (value(&a)?, value(&b)?);
+        // 断面の値の丸め（スライダーの 0.1 など）で等号の側を落とさないように、少しだけ許す
+        let tol = 1e-12 * (1.0 + va.abs() + vb.abs());
+        let holds = match rel {
+            Rel::Eq => (va - vb).abs() <= tol,
+            Rel::Le => va <= vb + tol,
+            Rel::Ge => va + tol >= vb,
+            Rel::Lt => va < vb,
+            Rel::Gt => va > vb,
+        };
+        match (holds, rel) {
+            (true, Rel::Eq) => {}
+            (true, _) => out.push((Expr::Num(-1.0), Rel::Le, Expr::Num(0.0))),
+            (false, _) => out.push((Expr::Num(1.0), Rel::Le, Expr::Num(0.0))),
+        }
+    }
+    if !any_shown {
+        return Err(shown_err());
+    }
+    Ok(out)
 }
 
 /// 連立一次方程式の掃き出し。等式が 2 本以上あり、全部が全座標の 1 次式（係数は数とパラメータ）で、階数が等式の数より小さいとき、
