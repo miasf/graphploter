@@ -8099,7 +8099,7 @@
     if (set === 'catalog') {
       const { missingParams } = await import('./lib/params')
       const { lastBreakdown } = await import('./lib/timings')
-      const clear = async (toFlat: boolean, dims: number, half: number) => {
+      const clear = async (toFlat: boolean, dims: number, half: number, center?: [number, number]) => {
         for (const it of [...items]) removeItem(it)
         folders = []
         for (const c of [...coordSystems]) removeCoord(c.id)
@@ -8108,13 +8108,13 @@
         syncViewerFlatPos()
         resolution = 150
         implicitResolution = 80
-        applyView({ dims: 3, half })
+        applyView(center ? { dims: 3, half, xy: [center[0] - half, center[0] + half, center[1] - half, center[1] + half] } : { dims: 3, half })
         if (dims > 3) setLayout(resizeSpace(space, dims))
         await benchIdle()
       }
       ;(globalThis as { __catalog?: unknown }).__catalog = {
-        async load(lines: string[], opts: { flat: boolean; dims: number; half?: number; budget?: number }) {
-          await clear(opts.flat, opts.dims, opts.half ?? 5)
+        async load(lines: string[], opts: { flat: boolean; dims: number; half?: number; center?: [number, number]; budget?: number }) {
+          await clear(opts.flat, opts.dims, opts.half ?? 5, opts.center)
           for (const l of lines) pushItem(newItem(l))
           for (const it of items) schedule(it, 0)
           const until = performance.now() + (opts.budget ?? 30_000)
@@ -8128,11 +8128,24 @@
           }
           let settled = await idleBy()
           const added: string[] = []
+          // ほかの行が左辺で定義している名前（A = … の A など）にスライダーを足すと「すでに定義」になるので足さない（RD0）
+          const defined = new Set<string>()
+          for (const it of items) {
+            const d = defNameOf(it)
+            if (d) defined.add(d)
+            // 誤りで定義になれなかった行（A = π − (α + β + γ) の A など）も、左辺の名前（名前 =・名前(…) =・名前_{…} =）は定義とみなす
+            try {
+              const m = /^\s*([A-Za-z][A-Za-z0-9]*(?:_\(?[^=()]*\)?)?)\s*(?:\([^()=]*\))?\s*=(?!=)/.exec(latexToText(it.latex))
+              if (m) defined.add(m[1])
+            } catch {
+              // 変換できない行は使わない
+            }
+          }
           for (let round = 0; round < 2 && settled; round++) {
             let any = false
             for (const it of [...items]) {
               if (!it.error) continue
-              const names = missingParams(it.error, (first) => (it.missing?.[0] === first ? it.missing : [first])).filter((n) => !added.includes(n))
+              const names = missingParams(it.error, (first) => (it.missing?.[0] === first ? it.missing : [first])).filter((n) => !added.includes(n) && !defined.has(n))
               for (const n of names) {
                 addSlider(it, n)
                 added.push(n)
@@ -8168,7 +8181,7 @@
             }
           })
         },
-        state: () => ({ flat, dims: space.dims }),
+        state: () => ({ flat, dims: space.dims, domain: { ...domain } }),
       }
       benchText = 'catalog ready'
       return
