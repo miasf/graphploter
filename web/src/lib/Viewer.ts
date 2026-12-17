@@ -360,6 +360,13 @@ const PROBE_RETRY_MS = 50
  * 超えたら描く（組み立て終わるまで画面のスレッドが止まるが、絵がいつまでも変わらないよりよい）
  */
 const SHADER_HOLD_MS = 4000
+/**
+ * ResizeObserver の知らせが無くても、描く所の大きさを測り直す間隔（コマ。60 コマ/秒で約 0.5 秒）。
+ * 大きさは ResizeObserver で合わせるが、知らせを取りこぼすと（スマホの向き・シートの上下の後など、端末のブラウザによる）、
+ * キャンバスが前の大きさのまま残り、シートを動かしても絵が動かず空白ができたままになる（2026-12-17 の報告）。
+ * 測るのは container の clientWidth・clientHeight だけ（変わっていなければ resize はすぐ返る）
+ */
+const SIZE_CHECK_FRAMES = 30
 
 /**
  * 画素ごとに描く 2D の平面・光線の箱。forced: ⚙ で画素ごと（GPU）を選んだ（自動の判定で測らない）。
@@ -594,6 +601,8 @@ export class Viewer {
   /** 画面の下側が何 px 隠れているか（スマホで式の一覧のシートが重なる分） */
   private resizeObserver: ResizeObserver
   private resizePending = false
+  /** 次に大きさを測り直すまでのコマの数（SIZE_CHECK_FRAMES） */
+  private sizeCheckIn = SIZE_CHECK_FRAMES
   private resizePreviewUntil = 0
   private sheetDragging = false
 
@@ -2303,8 +2312,10 @@ export class Viewer {
     if (this.stopped) return
     requestAnimationFrame(this.loop)
     // setSize はキャンバスを消去する。観測時には消さず、描画と同じフレームで反映する。
-    if (this.resizePending) {
+    // 知らせが無くても SIZE_CHECK_FRAMES ごとに測り直す（取りこぼしても、キャンバスが前の大きさのまま残らない）
+    if (this.resizePending || --this.sizeCheckIn <= 0) {
       this.resizePending = false
+      this.sizeCheckIn = SIZE_CHECK_FRAMES
       this.resize()
     }
     // 前の回に描いたなら、そこから今回までの時間が、その1コマにかかった時間

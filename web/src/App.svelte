@@ -32,7 +32,7 @@
   import { calledAsFunction, complexLatex, coordName, fitRotation, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, stopValue } from './lib/params'
   import { rewriteRow } from './lib/ellipsisRewrite'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
-  import { keyboardOcclusion, setKeyboardDims } from './lib/mathSetup'
+  import { setKeyboardDims, watchKeyboardOcclusion } from './lib/mathSetup'
   import SampleBrowser from './lib/SampleBrowser.svelte'
   import { SAMPLE_GROUPS, type Sample, type SampleItem, type SampleSlice, type SampleView, type IntegralViewSetting } from './lib/samples'
   import { clashNotice, nameClashes, savePendingSample, takePendingSample, type RowNames } from './lib/sampleClash'
@@ -1792,16 +1792,11 @@
   // キーボード使用中の調整は、閉じた後のパネルの高さに持ち越さない。
   let keyboardSheetHeight = $state<number | null>(null)
   let keyboardHeight = $state(0)
-  onMount(() => {
-    const kb = window.mathVirtualKeyboard
-    const measure = () => {
-      keyboardHeight = keyboardOcclusion()
-      if (!keyboardHeight) keyboardSheetHeight = null
-    }
-    kb.addEventListener('geometrychange', measure)
-    measure()
-    return () => kb.removeEventListener('geometrychange', measure)
-  })
+  // geometrychange だけでは、出したまま向きを変えた後の高さが届かない（watchKeyboardOcclusion の説明）
+  onMount(() => watchKeyboardOcclusion((h) => {
+    keyboardHeight = h
+    if (!keyboardHeight) keyboardSheetHeight = null
+  }))
   const defaultSheetExtent = $derived(Math.max(64, Math.round(windowHeight * 0.36)))
   const maxSheetExtent = $derived(Math.max(64, windowHeight - 120))
   // 開いた直後は入力欄を見せ、手動ではつまみの高さまで縮められる。

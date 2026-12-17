@@ -1,0 +1,185 @@
+// 開発サーバーを起動し、node scripts/check-resize.mjs [URL] で、スマホの向き・数式キーボード・シートの後に
+// グラフ（main.viewer とキャンバス）とシートが窓とキーボードに追いつくかを確かめる。
+//
+// 確かめること（毎回、落ち着くのを待ってから）:
+// - キャンバスの CSS の大きさ = main.viewer の大きさ、描く画素の縦横の比 = CSS の縦横の比（引き伸ばされない）、Viewer の覚えた大きさも同じ
+// - main.viewer が窓に収まる
+// - --keyboard-h = 実際にキーボードが覆う高さ（MathLive の板 .MLK__plate から測り直す）
+// - 狭い並びでは、シート（設定のカード）の下端がキーボードの上端、グラフの下端がシートの上端
+//
+// 2026-12-17 の不具合: キーボードを出したまま縦 → 横 → 縦にすると、--keyboard-h が横の 227 px のまま残り（実際は 306 px）、
+// 式の欄がキーボードの下に隠れ、グラフが下に伸びたままだった（MathLive が作り直したキーボードの板を見張り直さない。
+// mathSetup.ts の watchKeyboardOcclusion）。
+// 同じ日の報告「シートのつまみを動かすと、上のグラフが動かず空白ができ、その後も戻らない」は、キャンバスが main.viewer に追いつかない
+// （ResizeObserver の知らせが来ないと起きる）形。手元の Chrome・WebKit では知らせは落ちなかったので、知らせを止めて確かめる（6）
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright-core'
+
+const url = process.argv[2] ?? 'http://localhost:5173/'
+const browser = await chromium.launch({
+  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
+  args: ['--enable-unsafe-swiftshader'],
+})
+const PORTRAIT = [390, 844]
+const LANDSCAPE = [844, 390]
+
+/** ページの中で今の寸法と、食い違い（空なら良い）を読む */
+function readState() {
+  const kb = window.mathVirtualKeyboard
+  const host = document.getElementById('math-keyboard').getBoundingClientRect()
+  const plate = document.querySelector('#math-keyboard .MLK__plate')
+  const occl = kb.visible && plate ? Math.ceil(innerHeight - host.bottom + plate.getBoundingClientRect().height) : 0
+  const app = getComputedStyle(document.querySelector('.app'))
+  const kbVar = parseFloat(app.getPropertyValue('--keyboard-h'))
+  const v = document.querySelector('main.viewer')
+  const vr = v.getBoundingClientRect()
+  const c = v.querySelector('canvas')
+  const panel = document.querySelector('aside.panel').getBoundingClientRect()
+  const card = document.querySelector('.settings-card')?.getBoundingClientRect()
+  const narrow = matchMedia('(max-width: 560px), (max-width: 720px) and (min-height: 501px)').matches
+  const size = window.__viewer?.viewSize?.()
+  const problems = []
+  if (c.clientWidth !== v.clientWidth || c.clientHeight !== v.clientHeight) problems.push('キャンバスの CSS の大きさが main.viewer と違う')
+  if (c.clientWidth && c.clientHeight && Math.abs(c.width / c.clientWidth - c.height / c.clientHeight) > 0.02) problems.push('キャンバスの画素の縦横の比が CSS と違う（引き伸ばされる）')
+  if (size && (size[0] !== v.clientWidth || size[1] !== v.clientHeight)) problems.push('Viewer の覚えた大きさが main.viewer と違う')
+  if (vr.left < -0.5 || vr.top < -0.5 || vr.right > innerWidth + 0.5 || vr.bottom > innerHeight + 0.5) problems.push('main.viewer が窓からはみ出す')
+  if (Math.abs(kbVar - occl) > 0.5) problems.push(`--keyboard-h（${kbVar}）が実際のキーボードの高さ（${occl}）と違う`)
+  if (narrow) {
+    const kbTop = innerHeight - occl
+    const sheet = card ?? panel
+    if (Math.abs(sheet.bottom - kbTop) > 1) problems.push(`${card ? '設定のカード' : 'シート'}の下端（${sheet.bottom}）がキーボードの上端（${kbTop}）に無い`)
+    const top = Math.min(panel.top, card?.top ?? Infinity)
+    if (Math.abs(vr.bottom - top) > 1) problems.push(`グラフの下端（${vr.bottom}）がシートの上端（${top}）に無い`)
+  }
+  return {
+    problems,
+    win: [innerWidth, innerHeight],
+    narrow,
+    kb: { visible: kb.visible, var: kbVar, real: occl },
+    viewer: [vr.top, vr.bottom, v.clientWidth, v.clientHeight],
+    canvas: [c.clientWidth, c.clientHeight, c.width, c.height],
+    panel: [panel.top, panel.bottom],
+    card: card ? [card.top, card.bottom] : null,
+  }
+}
+
+try {
+  const page = await browser.newPage({ viewport: { width: PORTRAIT[0], height: PORTRAIT[1] }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(String(e)))
+  await page.goto(url)
+  await page.locator('main.viewer canvas').waitFor()
+  await page.waitForFunction(() => !!window.__viewer && !!window.mathVirtualKeyboard)
+  const session = await page.context().newCDPSession(page)
+  const frames = (n = 3) => page.evaluate((n) => new Promise((done) => {
+    const step = () => (n-- > 0 ? requestAnimationFrame(step) : done())
+    step()
+  }), n)
+  /** 落ち着くのを待ち（作り直し・ResizeObserver・描く回は数コマ遅れる）、食い違いが無いことを確かめる */
+  const verify = async (label) => {
+    let state
+    for (let i = 0; i < 40; i++) {
+      await frames()
+      state = await page.evaluate(readState)
+      if (!state.problems.length) break
+      await page.waitForTimeout(50)
+    }
+    assert.deepEqual(state.problems, [], `${label}: ${JSON.stringify(state)}`)
+    return state
+  }
+  const resize = (w, h) => page.setViewportSize({ width: w, height: h })
+  const openKeyboard = async () => {
+    const box = await page.locator('.tap-cover:visible, math-field:visible').first().boundingBox()
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+    await page.waitForFunction(() => window.mathVirtualKeyboard.visible)
+  }
+  const closeKeyboard = async () => {
+    await page.evaluate(() => window.mathVirtualKeyboard.hide())
+    await page.waitForFunction(() => !window.mathVirtualKeyboard.visible)
+  }
+  const touch = (type, x, y) => session.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+
+  await verify('初め（縦）')
+
+  // 1. キーボードを出したまま、縦 ↔ 横を何度か（幅が 560 px をまたぐたびに MathLive がキーボードを作り直す）
+  await openKeyboard()
+  const first = await verify('キーボードを出した（縦）')
+  assert.ok(first.kb.real > 0)
+  for (let i = 0; i < 2; i++) {
+    await resize(...LANDSCAPE)
+    await verify(`キーボードのまま横（${i + 1} 回目）`)
+    await resize(...PORTRAIT)
+    const back = await verify(`キーボードのまま縦に戻す（${i + 1} 回目）`)
+    assert.equal(back.kb.var, first.kb.var, '縦に戻したキーボードの高さが初めと違う')
+  }
+
+  // 2. 作り直した後に、窓の高さだけが変わる（アドレスバーの出し入れ。キーの高さは 6.5dvh で変わる）
+  await page.evaluate(() => { window.mathVirtualKeyboard.layouts = window.mathVirtualKeyboard.layouts })
+  await verify('キーボードを作り直した')
+  for (const h of [700, 640, 844]) {
+    await resize(PORTRAIT[0], h)
+    await verify(`作り直した後に高さ ${h}`)
+  }
+
+  // 3. シートのつまみをドラッグしている途中で向きを変え、横で離して縦に戻す
+  {
+    const grip = await page.locator('header.title').boundingBox()
+    const x = grip.x + grip.width / 2
+    const y = grip.y + 10
+    await touch('touchStart', x, y)
+    for (let i = 1; i <= 6; i++) {
+      await touch('touchMove', x, y - i * 15)
+      await frames(1)
+    }
+    await verify('キーボードのままシートをドラッグ中')
+    await resize(...LANDSCAPE)
+    await verify('ドラッグ中に横')
+    await touch('touchEnd')
+    await resize(...PORTRAIT)
+    await verify('横で離して縦に戻す')
+  }
+
+  // 4. 設定を開いたまま向きを変える
+  await page.getByRole('button', { name: '設定', exact: true }).click()
+  await page.locator('.settings-card').waitFor()
+  await verify('キーボードのまま設定を開いた')
+  await resize(...LANDSCAPE)
+  await verify('設定のまま横')
+  await resize(...PORTRAIT)
+  await verify('設定のまま縦に戻す')
+  await page.locator('.settings-card .close').click()
+  await verify('設定を閉じた')
+
+  // 5. キーボードを閉じた・閉じた直後に向きを変えた
+  await closeKeyboard()
+  const closed = await verify('キーボードを閉じた')
+  assert.equal(closed.kb.var, 0)
+  await openKeyboard()
+  await closeKeyboard()
+  await resize(...LANDSCAPE)
+  await verify('閉じた直後に横')
+  await resize(...PORTRAIT)
+  await verify('縦に戻す')
+
+  // 6. ResizeObserver の知らせを取りこぼしても（端末のブラウザによる）、シートを上下すればキャンバスが追いつく
+  //    （Viewer.ts の SIZE_CHECK_FRAMES。知らせだけに頼ると、キャンバスが前の大きさのまま残り、絵が動かず空白ができた）
+  await page.evaluate(() => window.__viewer.resizeObserver.disconnect())
+  for (const dy of [120, -200]) {
+    const grip = await page.locator('header.title').boundingBox()
+    const x = grip.x + grip.width / 2
+    const y = grip.y + 10
+    await touch('touchStart', x, y)
+    for (let i = 1; i <= 6; i++) {
+      await touch('touchMove', x, y + (dy * i) / 6)
+      await frames(1)
+    }
+    await touch('touchEnd')
+    const moved = await verify(`知らせを取りこぼしたままシートを ${dy > 0 ? '下げた' : '上げた'}`)
+    assert.equal(moved.panel[0], moved.viewer[1])
+  }
+
+  assert.deepEqual(errors, [])
+  console.log('check-resize OK')
+} finally {
+  await browser.close()
+}
