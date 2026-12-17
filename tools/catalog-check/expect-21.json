@@ -19,7 +19,8 @@
   "RD9": "=",
   "RD10": "\\\\(rho|theta|phi|varphi)|(^|[^a-zA-Z\\\\])r([^a-zA-Z]|$)",
   "RD11": "\\\\int|\\\\nabla|\\\\mathcal\\{L\\}|newton",
-  "RD12": "\\\\overline|\\\\land|\\\\lor|\\\\neg"
+  "RD12": "\\\\overline|\\\\land|\\\\lor|\\\\neg",
+  "RD14": "\\\\oplus|\\\\sim(?![a-z])|\\\\to(?![a-z])|\\\\mathbf|\\\\sum_"
  },
  "items": {
   "6": {
@@ -302,6 +303,12 @@
    ],
    "want": "draw"
   },
+  "201": {
+   "steps": [
+    "RD14"
+   ],
+   "want": "read"
+  },
   "205": {
    "steps": [
     "RD11"
@@ -357,6 +364,19 @@
    ],
    "want": "draw"
   },
+  "299": {
+   "steps": [
+    "RD14"
+   ],
+   "want": "read"
+  },
+  "306": {
+   "steps": [
+    "RD14"
+   ],
+   "want": "hint",
+   "hint": "π·x"
+  },
   "308": {
    "steps": [
     "RD3"
@@ -369,12 +389,24 @@
    ],
    "want": "read"
   },
+  "315": {
+   "steps": [
+    "RD14"
+   ],
+   "want": "read"
+  },
   "323": {
    "steps": [
     "RD0"
    ],
    "want": "mode",
    "noErr": "すでに定義"
+  },
+  "324": {
+   "steps": [
+    "RD14"
+   ],
+   "want": "read"
   },
   "329": {
    "steps": [
@@ -426,6 +458,18 @@
    ],
    "want": "read"
   },
+  "378": {
+   "steps": [
+    "RD14"
+   ],
+   "want": "read"
+  },
+  "385": {
+   "steps": [
+    "RD14"
+   ],
+   "want": "read"
+  },
   "399": {
    "steps": [
     "RD11",
@@ -452,6 +496,18 @@
    "want": "mode",
    "dims": 5,
    "flat": false
+  },
+  "434": {
+   "steps": [
+    "RD14"
+   ],
+   "want": "read"
+  },
+  "443": {
+   "steps": [
+    "RD14"
+   ],
+   "want": "read"
   },
   "447": {
    "steps": [
@@ -634,6 +690,18 @@
   "905": {
    "steps": [
     "RD7"
+   ],
+   "want": "read"
+  },
+  "906": {
+   "steps": [
+    "RD14"
+   ],
+   "want": "read"
+  },
+  "907": {
+   "steps": [
+    "RD14"
    ],
    "want": "read"
   },
