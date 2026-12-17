@@ -1656,7 +1656,11 @@ export class Viewer {
       zIndex: faint ? '4' : '5',
       opacity: faint ? '0.72' : '1',
     })
-    this.container.style.position ||= 'relative'
+    // 札は container の中の絶対位置。container が位置を持たない（static）ときだけ relative にする。
+    // 前は style.position が空なら必ず relative を書いていたので、スマホの並びの `.viewer { position: fixed; inset: … }` が
+    // 書いた relative に負けて、container の高さが中身（キャンバスの px の高さ）で決まり、キャンバスと互いに固め合って
+    // 大きさが変わらなくなった（文書 24 の ML0。マンデルブロ → 式 → グラフをタップして札が出る → キーボードが閉じても大きさが変わらない）
+    if (getComputedStyle(this.container).position === 'static') this.container.style.position = 'relative'
     this.container.appendChild(l)
     return l
   }

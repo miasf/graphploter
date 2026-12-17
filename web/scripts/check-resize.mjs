@@ -50,6 +50,9 @@ function readState() {
     if (Math.abs(sheet.bottom - kbTop) > 1) problems.push(`${card ? '設定のカード' : 'シート'}の下端（${sheet.bottom}）がキーボードの上端（${kbTop}）に無い`)
     const top = Math.min(panel.top, card?.top ?? Infinity)
     if (Math.abs(vr.bottom - top) > 1) problems.push(`グラフの下端（${vr.bottom}）がシートの上端（${top}）に無い`)
+    // キャンバスと main.viewer が互いに固め合う形（ML0: 札が main.viewer を relative にした）は、上の 2 つの比べでは同じ大きさに見える
+    const graphBottom = parseFloat(app.getPropertyValue('--graph-bottom'))
+    if (Math.abs(vr.bottom - (innerHeight - graphBottom)) > 1) problems.push(`グラフの下端（${vr.bottom}）が --graph-bottom（${graphBottom}）の所に無い（${getComputedStyle(v).position}）`)
   }
   return {
     problems,
@@ -160,6 +163,36 @@ try {
   await verify('閉じた直後に横')
   await resize(...PORTRAIT)
   await verify('縦に戻す')
+
+  // 7.（文書 24 の ML0。利用者の手順）マンデルブロのサンプル → 式を開く（キーボード）→ グラフをタップして札が出る（キーボードが閉じる）
+  //    → グラフの大きさがシートに追いつく。前は札を出すときに main.viewer へ position: relative を書き、スマホの fixed が負けて、
+  //    main.viewer の高さがキャンバスの px の高さで決まって固まった（キャンバスと main.viewer は同じ大きさのまま、シートとの間に空白）
+  await page.evaluate(() => { for (const d of document.querySelectorAll('details.samples, details.samples details')) d.open = true })
+  await page.locator('details.samples button.chip', { hasText: 'マンデルブロ集合（脱出時間' }).first().evaluate((el) => el.click())
+  await page.waitForFunction(() => window.__viewer.fractals.size > 0)
+  await page.waitForTimeout(1500)
+  await verify('マンデルブロを開いた')
+  await openKeyboard()
+  await verify('マンデルブロの式を開いた')
+  {
+    const box = await page.locator('main.viewer').boundingBox()
+    await page.touchscreen.tap(box.x + box.width * 0.45, box.y + box.height * 0.4)
+  }
+  await page.locator('.pick-label:not([hidden])').first().waitFor()
+  await page.waitForFunction(() => !window.mathVirtualKeyboard.visible)
+  await verify('グラフをタップして札が出た（キーボードが閉じた）')
+  for (const dy of [100, -150]) {
+    const grip = await page.locator('header.title').boundingBox()
+    const x = grip.x + grip.width / 2
+    const y = grip.y + 10
+    await touch('touchStart', x, y)
+    for (let i = 1; i <= 6; i++) {
+      await touch('touchMove', x, y + (dy * i) / 6)
+      await frames(1)
+    }
+    await touch('touchEnd')
+    await verify(`札のあとシートを ${dy > 0 ? '下げた' : '上げた'}`)
+  }
 
   // 6. ResizeObserver の知らせを取りこぼしても（端末のブラウザによる）、シートを上下すればキャンバスが追いつく
   //    （Viewer.ts の SIZE_CHECK_FRAMES。知らせだけに頼ると、キャンバスが前の大きさのまま残り、絵が動かず空白ができた）
