@@ -264,13 +264,16 @@ fn rc7_moving_jumps_are_split() {
     rc7_close("@int(t,0,x)(sign(x-t))", &xs, f64::abs);
 }
 
-/// RC7: 跳びの無い積分は今までと同じ式（値はビットまで、展開した式の節の数も RC7 の前に測った数と同じ）
+/// RC7: 跳びの無い積分は今までと同じ式（展開した式の節の数が RC7 の前に測った数と同じ。値は RC7 の前の Windows の値と相対 10⁻¹⁴。
+/// ビットまでは比べない: CI の Linux では exp などの最後の桁が違い、2.5 の値が 2 単位ずれた。2026-12-17）
 #[test]
 fn rc7_smooth_integrals_are_unchanged() {
     let xs = [-2.0, -0.3, 0.0, 1.0, 2.5];
     let (vs, nodes) = rc7_values("@int(t,0,x)(e^(-t^2))", &xs);
     let before = [-0.8820813907624218, -0.29123788265696554, 0.0, 0.746824132812427, 0.8858662736175308];
-    assert_eq!(vs.iter().map(|v| v.to_bits()).collect::<Vec<_>>(), before.iter().map(|v: &f64| v.to_bits()).collect::<Vec<_>>(), "{vs:?}");
+    for (v, b) in vs.iter().zip(before) {
+        assert!((v - b).abs() <= 1e-14 * b.abs(), "{vs:?}");
+    }
     assert_eq!(nodes, 5861);
     // floor のように整数ごとに跳ぶもの・1 次式でない跳び（sign(t² − x)）は分けない（展開した式の大きさが同じ中身の 1 区間ぶん）
     let (_, plain) = rc7_values("@int(t,0,2)(e^(-t^2) x)", &xs);
