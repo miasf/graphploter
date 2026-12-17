@@ -47,3 +47,94 @@ fn rc1_pointwise_note_says_why_once() {
     let m = run_2d("y=@prod(k,1,∞) (1+x/k)", (0.5, 3.0));
     assert!(!m.kind().contains(WHY), "{}", m.kind());
 }
+
+// ---- RC2: 重根の書き換え（D1）。偶数乗の重根を帯で塗らず、重根の点・交わりを取りこぼさない ----
+
+/// 頂点（添えの線・点も合わせ、NaN の区切りを除く）
+fn rc2_points(m: &mut MeshResult) -> Vec<[f32; 3]> {
+    let mut pos = m.positions();
+    pos.extend(m.take_extra());
+    pos.chunks_exact(3).filter(|p| p[0].is_finite()).map(|p| [p[0], p[1], p[2]]).collect()
+}
+
+/// 3D の表示範囲 ±r（`flat` でない）
+fn rc2_run_3d(src: &str, r: f64) -> MeshResult {
+    graph_core::mesh::set_fixed_timing(true);
+    definitions("");
+    let rd = graph_core::equation::rot_dims(3);
+    plot(
+        src, &[-r, r, -r, r, -r, r], 64, 40, "", &[], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16,
+        &vec![0.0; rd * (rd - 1) / 2], &vec![0.0; rd], 0.0, 0, false, false, 1, false, 0,
+    )
+    .unwrap_or_else(|_| panic!("{src} が描けない"))
+}
+
+#[test]
+fn rc2_even_powers_draw_the_same_curve_as_the_base() {
+    let bits = |m: &MeshResult| m.positions().iter().map(|v| v.to_bits()).collect::<Vec<u32>>();
+    let base = run_2d("x^2+y^2-1=0", (-2.0, 2.0));
+    assert!(base.positions().len() > 300 && !base.gpu2d_glsl().is_empty());
+    for src in ["(x^2+y^2-1)^2=0", "(x^2+y^2-1)^8=0", "(x^2+y^2-1)^64=0", "(x^2+y^2-1)^128=0", "0=(x^2+y^2-1)^8", "2 abs(x^2+y^2-1)^3=0"] {
+        let m = run_2d(src, (-2.0, 2.0));
+        assert_eq!(bits(&m), bits(&base), "{src} の曲線が x²+y²−1 = 0 と違う");
+        // GPU の画素ごとの描き方も同じ式（帯・全面で塗らない）。0 = … は向きが逆（0 − F）なので、べき乗の無いことだけ見る
+        if src.starts_with("0=") {
+            assert!(!m.gpu2d_glsl().is_empty() && !m.gpu2d_glsl().contains(", 8)"), "{src}");
+        } else {
+            assert_eq!(m.gpu2d_glsl(), base.gpu2d_glsl(), "{src}");
+        }
+        // 説明は変えない（同じ集合）
+        assert_eq!(m.kind(), base.kind(), "{src}");
+    }
+}
+
+#[test]
+fn rc2_complex_double_root_has_three_points() {
+    let roots = [[1.0, 0.0], [-0.5, 3f64.sqrt() / 2.0], [-0.5, -(3f64.sqrt()) / 2.0]];
+    let mut m = run_2d("((x+iy)^3-1)^2=0", (-2.0, 2.0));
+    assert!(m.kind().contains("3 個"), "{}", m.kind());
+    let pts = rc2_points(&mut m);
+    for r in roots {
+        assert!(pts.iter().any(|p| (p[0] as f64 - r[0]).abs() < 1e-6 && (p[1] as f64 - r[1]).abs() < 1e-6), "{r:?}: {pts:?}");
+    }
+    // 計算エンジンの f64 の点（画面に送る頂点は f32 なので、10⁻⁹ はここで見る）
+    let Ok(graph_core::equation::Plot::Implicit { prog, .. }) = graph_core::equation::compile("((x+iy)^3-1)^2=0") else { panic!() };
+    let (re, im) = (prog.part(graph_core::functions::Func::Re), prog.part(graph_core::functions::Func::Im));
+    let dom = graph_core::mesh::Domain { lo: [-2.0, -2.0, -2.0], hi: [2.0, 2.0, 2.0] };
+    let pts = graph_core::system::flat_points(&re, &im, dom, 96);
+    assert_eq!(pts.len(), 3, "{pts:?}");
+    for r in roots {
+        assert!(pts.iter().any(|p| (p[0] - r[0]).abs() < 1e-9 && (p[1] - r[1]).abs() < 1e-9), "{r:?}: {pts:?}");
+    }
+}
+
+#[test]
+fn rc2_sphere_meets_z_squared_on_the_equator() {
+    let mut m = rc2_run_3d("x^2+y^2+z^2=1, z^2=0", 2.0);
+    let pts = rc2_points(&mut m);
+    assert!(pts.len() >= 200, "{} 頂点: {}", pts.len(), m.kind());
+    for p in &pts {
+        let r = ((p[0] as f64).powi(2) + (p[1] as f64).powi(2) + (p[2] as f64).powi(2)).sqrt();
+        assert!((p[2] as f64).abs() < 1e-6 && (r - 1.0).abs() < 1e-3, "{p:?}");
+    }
+    // 赤道を一周する（角度の 36 等分のどれにも頂点がある）
+    let mut seen = [false; 36];
+    for p in &pts {
+        let a = (p[1] as f64).atan2(p[0] as f64).rem_euclid(std::f64::consts::TAU);
+        seen[((a / std::f64::consts::TAU * 36.0) as usize).min(35)] = true;
+    }
+    assert!(seen.iter().all(|s| *s), "{seen:?}");
+}
+
+#[test]
+fn rc2_square_factor_and_line_are_two_lines() {
+    let mut m = run_2d("(x-1)^2(y-x)=0", (-2.0, 2.0));
+    let pts = rc2_points(&mut m);
+    let on_x1: Vec<&[f32; 3]> = pts.iter().filter(|p| (p[0] - 1.0).abs() < 1e-4).collect();
+    let on_diag: Vec<&[f32; 3]> = pts.iter().filter(|p| (p[1] - p[0]).abs() < 1e-4).collect();
+    assert!(pts.iter().all(|p| (p[0] - 1.0).abs() < 1e-4 || (p[1] - p[0]).abs() < 1e-4), "{}", m.kind());
+    // どちらの線も表示範囲の端から端まで
+    let span = |ps: &[&[f32; 3]]| ps.iter().map(|p| p[1]).fold(f32::INFINITY, f32::min) < -1.9 && ps.iter().map(|p| p[1]).fold(f32::NEG_INFINITY, f32::max) > 1.9;
+    assert!(span(&on_x1) && span(&on_diag), "x = 1: {} 頂点、y = x: {} 頂点", on_x1.len(), on_diag.len());
+    assert_eq!(m.gpu2d_glsl(), run_2d("(x-1)(y-x)=0", (-2.0, 2.0)).gpu2d_glsl());
+}

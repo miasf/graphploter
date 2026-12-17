@@ -2,7 +2,8 @@
  "note": "文書 22（docs/plan-render-correctness.md の 2.4・5 章）の期待の表。n と状態とステップと正規表現だけ（一覧の式・説明の文は入れない。D17）。want・steps・done・guards・kind・noAdd・noErr・hint は文書 21（expect-21.json）と同じ。文書 22 で足したもの: ink（塗った画素の割合 [min, max]。背景から RGB で 48 離れ、まわり 5×5 が全部離れた画素。細い曲線は 0.0001 前後）・inkCenter（図の中心の 1/9 の中だけ）・points（説明の「N 個の点」の下限）・noInfo（種類・説明に合ってはいけない正規表現）・gpu（その行が GPU の画素ごと・光線で描かれているか）・repeat（同じ n を N 回流して全部合う）・guardKinds（--guard で run21 の行の種類がこれに合う行を含む n だけ）。3 章の決めごと D1〜D14 は未決定（おすすめの形で書いた）。D に依存する項目は note に D の番号を書いた。RC1（無限積の文）・RC8（issue #362）は一覧の n が無く、core の rc1_・rc8_ のテストで確かめる",
  "done": [
   "RC0",
-  "RC1"
+  "RC1",
+  "RC2"
  ],
  "guards": {
   "RC1": "\\\\prod",

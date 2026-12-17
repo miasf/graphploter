@@ -3506,7 +3506,12 @@ fn compile_on_surface(chains: Vec<crate::parser::Chain>, params: &Params, space:
             for (k, rel) in c.rels.iter().enumerate() {
                 let (l, r) = (c.exprs[k].clone(), c.exprs[k + 1].clone());
                 sides.push(match rel {
-                    Rel::Eq | Rel::Le | Rel::Lt => (*rel == Rel::Eq, *rel == Rel::Lt, Expr::Bin(BinOp::Sub, Box::new(l), Box::new(r))),
+                    // 重根の因数は外す（[`zero_set_reduced`]）
+                    Rel::Eq => {
+                        let (l, r) = zero_set_reduced_pair(&l, &r);
+                        (true, false, Expr::Bin(BinOp::Sub, Box::new(l), Box::new(r)))
+                    }
+                    Rel::Le | Rel::Lt => (false, *rel == Rel::Lt, Expr::Bin(BinOp::Sub, Box::new(l), Box::new(r))),
                     Rel::Ge | Rel::Gt => (false, *rel == Rel::Gt, Expr::Bin(BinOp::Sub, Box::new(r), Box::new(l))),
                 });
             }
@@ -5784,9 +5789,11 @@ fn system_of(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &Space) -> Re
     for (l, rel, r) in &rels {
         match rel {
             Rel::Eq => {
-                eqs.push(diff(l, r)?);
+                // 重根の因数は外す（z² = 0 → z = 0。集合は同じ。[`zero_set_reduced`]）
+                let (fl, fr) = zero_set_reduced_pair(l, r);
+                eqs.push(diff(&fl, &fr)?);
                 eq_rows.push((l.clone(), r.clone()));
-                last.eqs.push(diff_expr(l, r));
+                last.eqs.push(diff_expr(&fl, &fr));
             }
             Rel::Le | Rel::Lt => {
                 cuts.push(diff(l, r)?);
@@ -5870,7 +5877,11 @@ fn gpu_system(rels: &[(Expr, Rel, Expr)], params: &Params, space: &Space) -> Opt
     let sides: Vec<(bool, Expr)> = rels
         .iter()
         .map(|(l, rel, r)| match rel {
-            Rel::Eq | Rel::Le | Rel::Lt => (*rel == Rel::Eq, Expr::Bin(BinOp::Sub, Box::new(l.clone()), Box::new(r.clone()))),
+            Rel::Eq => {
+                let (l, r) = zero_set_reduced_pair(l, r);
+                (true, Expr::Bin(BinOp::Sub, Box::new(l), Box::new(r)))
+            }
+            Rel::Le | Rel::Lt => (false, Expr::Bin(BinOp::Sub, Box::new(l.clone()), Box::new(r.clone()))),
             Rel::Ge | Rel::Gt => (false, Expr::Bin(BinOp::Sub, Box::new(r.clone()), Box::new(l.clone()))),
         })
         .collect();
@@ -5961,7 +5972,9 @@ fn compile_pair(l: Expr, r: Expr, params: &Params, space: &Space) -> Result<Plot
         l.collect_vars(&mut used);
         r.collect_vars(&mut used);
         if space.rotation_keeps_shown(&used) && shown.iter().any(|v| l.uses_var(v) || r.uses_var(v)) {
-            let f = Expr::Bin(BinOp::Sub, Box::new(l.clone()), Box::new(r.clone()));
+            // 重根の書き換え（[`zero_set_reduced`]。下の `prog`・`gpu` と同じ）
+            let (fl, fr) = zero_set_reduced_pair(&l, &r);
+            let f = Expr::Bin(BinOp::Sub, Box::new(fl), Box::new(fr));
             Some((Program::compile_with(&f, &shown_refs, &consts)?, f))
         } else {
             None
@@ -5990,7 +6003,11 @@ fn compile_pair(l: Expr, r: Expr, params: &Params, space: &Space) -> Result<Plot
     };
 
     // GPU の光線の描き方の F: 回転・断面を入れる前の元の座標の式（[`GpuImplicit`]）。光線の描き方が苦手な形は、同じ解の得意な形に言い換える
-    let unrotated = gpu_friendly(&l, &r);
+    // 重根（偶数乗の因数）は外した形で（[`zero_set_reduced`]。集合は同じ）
+    let unrotated = {
+        let (fl, fr) = zero_set_reduced_pair(&l, &r);
+        gpu_friendly(&fl, &fr)
+    };
     // 回転していれば、元の座標 p を回転後の座標 q の式に置き換える
     let (l, r) = match &rot {
         Some(m) => (rotate_coords(&l, m, space), rotate_coords(&r, m, space)),
@@ -6025,7 +6042,10 @@ fn compile_pair(l: Expr, r: Expr, params: &Params, space: &Space) -> Result<Plot
     if !shown.iter().any(|v| l.uses_var(v) || r.uses_var(v)) {
         return Err(format!("表示中の座標（{}）のどれかを使った式にしてください", shown.join(", ")));
     }
+    // `sides` は書いたままの両辺（桁落ちの確かめ。文書 21 の RD9）。描く F は、重根の因数の正の整数乗と絶対値を外した形
+    // （(x²+y²−1)⁸ = 0 → x²+y²−1 = 0。集合は同じ。文書 22 の RC2・D1）
     let sides = Some(Box::new([l.clone(), r.clone()]));
+    let (l, r) = zero_set_reduced_pair(&l, &r);
     let f = Expr::Bin(BinOp::Sub, Box::new(l), Box::new(r));
     let prog = Program::compile_with(&f, &shown_refs, &consts)?;
     LAST_SHAPE.with(|s| *s.borrow_mut() = Some(ShapeExpr::Implicit(f.clone(), shown.clone())));
@@ -6292,6 +6312,59 @@ fn gpu_friendly(l: &Expr, r: &Expr) -> Expr {
     }
     Expr::Bin(BinOp::Sub, Box::new(l.clone()), Box::new(r.clone()))
 }
+/// F = 0 の零点の集合を変えずに、最上位の積・商の分子の因数の正の整数乗と絶対値を外す
+/// （(x²+y²−1)⁸ → x²+y²−1、u² v → u v、|u| → u、2 (x − 1)² → x − 1。文書 22 の RC2・D1）。変えたら Some。
+///
+/// 重根（偶数乗）は符号が変わらないので、符号の変わり目で探す道（曲線・連立・複素数の Re = Im = 0）が取りこぼし、
+/// GPU の区間は 0 の近くを幅のある帯で塗っていた。外しても集合も定義域も変わらない形だけを外す:
+/// 積の因数（0 でない定数の因数は捨てる）・商の分子（分母はそのまま: 分母が 0 の所は元の式でも定義されない）・
+/// 符号を変えるだけの −・正の整数乗・絶対値。不等式・式の内側（和の項・関数の中）・負の指数・整数でない指数
+/// （定義域が変わる）・√ は触らない
+pub(crate) fn zero_set_reduced(f: &Expr) -> Option<Expr> {
+    fn nonzero_const(e: &Expr) -> bool {
+        matches!(e, Expr::Num(v) if *v != 0.0 && v.is_finite())
+    }
+    fn plain(e: &Expr) -> bool {
+        !matches!(e, Expr::Tuple(_) | Expr::List(_) | Expr::Matrix { .. })
+    }
+    fn go(e: &Expr) -> Expr {
+        match e {
+            Expr::Neg(a) => go(a),
+            Expr::Bin(BinOp::Pow, a, k) if plain(a) && matches!(**k, Expr::Num(v) if v >= 1.0 && v.fract() == 0.0 && v.is_finite()) => go(a),
+            Expr::Call(crate::functions::Func::Abs, args) if args.len() == 1 && plain(&args[0]) => go(&args[0]),
+            Expr::Bin(BinOp::Mul, a, b) if nonzero_const(a) => go(b),
+            Expr::Bin(BinOp::Mul, a, b) if nonzero_const(b) => go(a),
+            Expr::Bin(BinOp::Mul, a, b) => {
+                let (a, b) = (go(a), go(b));
+                // u·u = 0 は u = 0
+                if a == b { a } else { Expr::Bin(BinOp::Mul, Box::new(a), Box::new(b)) }
+            }
+            Expr::Bin(BinOp::Div, a, b) if nonzero_const(b) => go(a),
+            // 分子が定数だけ（1/u）なら、零点は無いのでそのまま
+            Expr::Bin(BinOp::Div, a, b) if !nonzero_const(a) => Expr::Bin(BinOp::Div, Box::new(go(a)), b.clone()),
+            _ => e.clone(),
+        }
+    }
+    let g = go(f);
+    // 定数だけになった（−3 = 0 など）なら、そのまま（集合は変わらないが、恒等式・矛盾の判定に任せる）
+    (g != *f && !nonzero_const(&g)).then_some(g)
+}
+
+/// 等式 l = r の片側が 0 なら、もう片側を [`zero_set_reduced`] で書き換えた (l, r)（0 の側はそのまま）。変わらなければ元のまま
+fn zero_set_reduced_pair(l: &Expr, r: &Expr) -> (Expr, Expr) {
+    let zero = |e: &Expr| matches!(e, Expr::Num(v) if *v == 0.0);
+    if zero(r) {
+        if let Some(g) = zero_set_reduced(l) {
+            return (g, r.clone());
+        }
+    } else if zero(l) {
+        if let Some(g) = zero_set_reduced(r) {
+            return (l.clone(), g);
+        }
+    }
+    (l.clone(), r.clone())
+}
+
 /// パラメータの定義 name = rhs。右辺の値を計算する
 fn param(name: &str, rhs: &Expr, params: &Params) -> Result<Plot, String> {
     // 自分自身は使えないので、ほかのパラメータだけを渡す
@@ -7646,6 +7719,29 @@ mod tests {
             pp.push(1.3);
             let got = val(&g.prog, &pp);
             assert!((got - want).abs() < 1e-9 * (1.0 + want.abs()), "q = {q:?}: {got} と {want}");
+        }
+    }
+
+    /// 重根の書き換え（文書 22 の RC2・D1）: 最上位の積・商の分子の因数の正の整数乗・絶対値・0 でない定数だけを外す
+    #[test]
+    fn zero_set_reduced_keeps_the_set() {
+        let red = |s: &str| zero_set_reduced(&crate::parser::parse(s).unwrap());
+        let same = |a: &str, b: &str| {
+            assert_eq!(red(a), Some(crate::parser::parse(b).unwrap()), "{a} → {b}");
+        };
+        same("(x^2+y^2-1)^8", "x^2+y^2-1");
+        same("(x-1)^2 (y-x)", "(x-1)(y-x)");
+        same("abs(x-y)", "x-y");
+        same("2 (x-1)^2", "x-1");
+        same("-(x-1)^4", "x-1");
+        same("abs(x-1)^3", "x-1");
+        same("(x-1)(x-1)", "x-1");
+        // 分子だけ。分母（0 の所は定義されない）は残す
+        same("(x-1)^2/(y-2)", "(x-1)/(y-2)");
+        same("(x-1)^2/3", "x-1");
+        // 触らないもの: 和の項・関数の中・負の指数・整数でない指数・√・分子が定数だけ
+        for s in ["(x-1)^2 + y^2", "sin((x-1)^2)", "(x-1)^(-2)", "(x-1)^(1/2)", "(x-1)^0.5", "sqrt(x-1)", "1/(x-1)^2", "x - 1", "(x-1)^2 + 0 y"] {
+            assert_eq!(red(s), None, "{s}");
         }
     }
 }

@@ -15,6 +15,10 @@
 //!
 //! 区間の丸め: 32 ビットなので、命令ごとに外側へ $2^{-20}(\lvert x\rvert + 1)$ 広げる（Rust の $10^{-12}$ と同じ考え）。
 //! `sin`・`exp` など GPU の誤差が大きい関数と累乗は、さらに $2^{-16}(\lvert x\rvert + 1)$ 広げる。
+//! **積と整数乗だけは Rust の interval.rs と違い、相対の余白**（`gw_wr`: $lo - \mathrm{pad}\lvert lo\rvert$・$hi + \mathrm{pad}\lvert hi\rvert$。
+//! 積は $2^{-20}$、$e$ 乗は $\max(2^{-16}, e \cdot 2^{-22})$）。f32 の積の丸めは相対の誤差なので、これで足りる。
+//! 絶対の余白（$+1$）だと、0 に近い小さな値が全部「0 を含む」になり、偶数乗 $u^8 = 0$ を幅のある帯で塗っていた（文書 22 の RC2・D2）。
+//! $\lvert v\rvert < 10^{-37}$（f32 の下へのあふれの近く。非正規化数は相対の精度が無い）の端は 0 まで広げる。
 //! 極（`tan` の $\pi/2 + k\pi$）・`sin` の山の判定も、同じ幅だけ「含む」側に倒す（見落としより、区間が広がるほうを選ぶ）。
 
 use super::{Code, Op, Program};
@@ -695,6 +699,12 @@ Gv gw_w(float lo, float hi, float pad) {
   if (!(gp_fin(lo) && gp_fin(hi)) || lo > hi) return gw_no();
   return Gv(lo - pad * (abs(lo) + 1.0), hi + pad * (abs(hi) + 1.0), true);
 }
+Gv gw_wr(float lo, float hi, float pad) {
+  if (!(gp_fin(lo) && gp_fin(hi)) || lo > hi) return gw_no();
+  lo = abs(lo) < 1e-37 ? min(lo, 0.0) - 1e-37 : lo - pad * abs(lo);
+  hi = abs(hi) < 1e-37 ? max(hi, 0.0) + 1e-37 : hi + pad * abs(hi);
+  return Gv(lo, hi, true);
+}
 bool gw_has(vec2 a, float x) { return a.x <= x && x <= a.y; }
 vec2 gw_v(Gv r) { return vec2(r.lo, r.hi); }
 Gv gw_nonneg(Gv r) { r.lo = max(r.lo, 0.0); return r; }
@@ -702,7 +712,7 @@ Gv gw_add(vec2 a, vec2 b) { return gw_w(a.x + b.x, a.y + b.y, GP_P); }
 Gv gw_sub(vec2 a, vec2 b) { return gw_w(a.x - b.y, a.y - b.x, GP_P); }
 Gv gw_mul(vec2 a, vec2 b) {
   vec4 q = vec4(a.x * b.x, a.x * b.y, a.y * b.x, a.y * b.y);
-  return gw_w(min(min(q.x, q.y), min(q.z, q.w)), max(max(q.x, q.y), max(q.z, q.w)), GP_P);
+  return gw_wr(min(min(q.x, q.y), min(q.z, q.w)), max(max(q.x, q.y), max(q.z, q.w)), GP_P);
 }
 Gv gw_recip(vec2 b) { if (gw_has(b, 0.0)) return gw_no(); return gw_w(1.0 / b.y, 1.0 / b.x, GP_P); }
 Gv gw_div(vec2 a, vec2 b) { Gv r = gw_recip(b); if (!r.ok) return r; return gw_mul(a, gw_v(r)); }"#,
@@ -714,9 +724,10 @@ Gv gw_div(vec2 a, vec2 b) { Gv r = gw_recip(b); if (!r.ok) return r; return gw_m
 Gv gw_powp(vec2 a, int e) {
   float l = gp_powi(a.x, e);
   float h = gp_powi(a.y, e);
-  if ((e & 1) == 1) return gw_w(l, h, GP_PT);
-  if (gw_has(a, 0.0)) return gw_nonneg(gw_w(0.0, max(l, h), GP_PT));
-  return gw_nonneg(gw_w(min(l, h), max(l, h), GP_PT));
+  float pad = max(GP_PT, float(e) * 2.384185791015625e-7);
+  if ((e & 1) == 1) return gw_wr(l, h, pad);
+  if (gw_has(a, 0.0)) return gw_nonneg(gw_wr(0.0, max(l, h), pad));
+  return gw_nonneg(gw_wr(min(l, h), max(l, h), pad));
 }
 Gv gw_powi(vec2 a, int e) {
   if (e == 0) return Gv(1.0, 1.0, true);
@@ -1142,6 +1153,28 @@ mod tests {
         for (k, n) in names.iter().enumerate() {
             assert!(!names[k + 1..].contains(n), "{n} が 2 つある");
         }
+    }
+
+    /// 積と整数乗の区間は相対の余白（gw_wr。文書 22 の RC2・D2）。足し算・引き算は今までどおり絶対の余白（gw_w）
+    #[test]
+    fn products_and_integer_powers_use_relative_padding() {
+        let g = prog("(x^2 + y^2 - 1)^8 + x y", &["x", "y"]).to_glsl(&GlslOptions::default()).unwrap();
+        let src = g.source();
+        assert_defined(&src);
+        let body = |name: &str| -> String {
+            let at = src.find(&format!("Gv {name}(")).unwrap_or_else(|| panic!("{name} が無い"));
+            let end = src[at..].find("\n}").unwrap();
+            src[at..at + end].to_string()
+        };
+        assert!(src.contains("Gv gw_wr(float lo, float hi, float pad)"), "{src}");
+        // 小さい値（f32 の下へのあふれの近く）の端は 0 まで広げる
+        assert!(body("gw_wr").contains("abs(lo) < 1e-37 ? min(lo, 0.0) - 1e-37 : lo - pad * abs(lo)"), "{}", body("gw_wr"));
+        assert!(body("gw_mul").contains("return gw_wr("), "{}", body("gw_mul"));
+        let powp = body("gw_powp");
+        assert!(powp.contains("gw_wr(l, h, pad)") && !powp.contains("gw_w("), "{powp}");
+        // e 乗の丸めは e 回の積ほどになるので、余白は e に比例して広げる
+        assert!(powp.contains("max(GP_PT, float(e) * 2.384185791015625e-7)"), "{powp}");
+        assert!(body("gw_add").contains("gw_w(") && body("gw_sub").contains("gw_w("));
     }
 
     #[test]
