@@ -287,7 +287,11 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
           ...key('⊆', '\\subseteq', '部分集合（等しくてもよい。A ⊆ B の行は真偽を確かめる。長押しで ⊂（⊆ と同じ）・⊊ 真部分集合・⊈ 部分集合でない・⊇ 含む）'),
           variants: ['\\subset', '\\subsetneq', '\\nsubseteq', '\\supseteq'],
         },
-        key('𝟙_A', '\\mathbb{1}_{#?}', '指示関数 𝟙_A（A の中で 1、外で 0。\\mathbf{1}_A と同じ）'),
+        // 指示関数の値（文書 23 の ST1）: 引数つき 𝟙_A(x)。添字は集合の名前・区間 [0, 1)・集合の式。長押しで条件の添字 𝟙_{x>0}（引数なし）
+        {
+          ...key('𝟙_A', '\\mathbb{1}_{#?}\\left(#?\\right)', '指示関数 𝟙_A(x)（x が A に入れば 1、入らなければ 0。添字は集合の名前・区間 [0, 1)。長押しで条件の添字 𝟙_{x>0}）'),
+          variants: ['\\mathbb{1}_{#?}'],
+        },
         // 写像の矢印の形とエピグラフ（文書 13 の RL2・PO1。文書 21 の RD15 で棚に入れた）
         key('f:A→B', 'f\\colon #?\\to #?,\\ x\\mapsto #?', '写像の定義 f: A → B, x ↦ 式（f(2)・y = f(x) と関数のように使える。値は x が A に、値が B に入るときだけ）'),
         { ...key('epi', '\\operatorname{epi}#?', 'エピグラフ epi f = {(x, y) | y ≥ f(x)}（f は 1 変数の関数の名前。長押しでハイポグラフ hypo f）'), variants: ['\\operatorname{hypo}#?'] },
