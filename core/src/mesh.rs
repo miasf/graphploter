@@ -617,8 +617,9 @@ fn explicit_surface_in(
             if let Some(x) = seeds.force(&c.pos) {
                 return Some(SEED_PRIORITY * h + x);
             }
-            // 種の無い三角形は、今までどおり 6 回のパスまで（種のある三角形は、ずれで分けるのも 16 回まで続ける）
-            if c.pass >= NORMAL_PASSES && !seeds.touches(&c.pos) {
+            // 種の無い三角形は、今までどおり 6 回のパスまで（種のある三角形は、ずれで分けるのも 16 回まで続ける）。
+            // 16 回を超えるパス（細い山の頂の小さい種があるときだけ。RC10）は、種で必ず分ける三角形だけ
+            if c.pass >= SEED_PASSES || (c.pass >= NORMAL_PASSES && !seeds.touches(&c.pos)) {
                 return None;
             }
             let hv = [
@@ -650,7 +651,13 @@ fn explicit_surface_in(
         };
         let base_tris = 2 * n * n;
         let limits = crate::adaptive::Limits {
-            passes: if !refine { 0 } else if seeds.is_empty() { NORMAL_PASSES } else { SEED_PASSES },
+            passes: if !refine {
+                0
+            } else if seeds.is_empty() {
+                NORMAL_PASSES
+            } else {
+                seeds.passes((dom.hi[ua] - dom.lo[ua]).hypot(dom.hi[va] - dom.lo[va]) / n as f64)
+            },
             max_new_triangles: base_tris.max(30_000),
         };
         let (u0, u1) = (dom.lo[ua], dom.hi[ua]);
@@ -1358,6 +1365,11 @@ const SEED_PASSES: usize = 16;
 const SEED_PRIORITY: f64 = 1e9;
 /// 区間のはみ出しの許し τ = 0.02 h + TAU_SPREAD (M − m) の係数
 const TAU_SPREAD: f64 = 0.1;
+/// 細い山の頂・谷の底を追う 2 段目（[`hidden_features`]。文書 22 の RC10・D10）: 箱の区間が、箱の角の値の最大（最小）より
+/// 表示範囲の高さのこの割合を超えて上（下）に出ていれば、頂（底）がまだ角に無いとみなして分ける
+const PEAK_TOL: f64 = 0.01;
+/// 2 段目で、子の箱を追い続けるはみ出しの縮み方の下限（親のはみ出しのこの倍以上。[`hidden_features`]）
+const PEAK_KEEP: f64 = 0.75;
 
 /// 格子より細い山・谷・極の見つかった点（[`hidden_features`]）
 #[derive(Clone, Copy, Debug)]
@@ -1384,6 +1396,15 @@ struct SeedMap {
 impl SeedMap {
     fn is_empty(&self) -> bool {
         self.cells.is_empty()
+    }
+
+    /// 細分のパスの数: ふつうは [`SEED_PASSES`]。それより小さい種（細い山の頂。RC10）があれば、最初の格子の三角形
+    /// （斜辺 `hyp0`）から斜辺がその種の大きさの 2 倍になるまでのパス（2 パスで斜辺が半分）に 2 つの余裕を足したもの。
+    /// [`SEED_PASSES`] を超えたパスでは、種で必ず分ける三角形だけを分ける（ずれでは分けない）
+    fn passes(&self, hyp0: f64) -> usize {
+        let small = self.cells.values().flatten().map(|s| s.size).fold(f64::INFINITY, f64::min);
+        let need = (2.0 * (hyp0 / (2.0 * small)).log2()).ceil();
+        if need.is_finite() && need > 0.0 { SEED_PASSES.max(need as usize + 2) } else { SEED_PASSES }
     }
 
     fn cell_of(&self, p: [f64; 2]) -> (usize, usize) {
@@ -1448,6 +1469,17 @@ impl SeedMap {
 /// （深さ 8 段、最初の格子の 1 マスの 1/32 まで。区間演算は合わせて 30,000 回まで）。
 /// 計算した点の値が、最初の格子の双 1 次補間から 0.004 h より離れていて、見える高さにかかっていれば種にする。
 ///
+/// 2 段目（文書 22 の RC10・D10）: 細い山の頂・谷の底を追う。上の τ は 0.02 h 以上あるので、山の裾の点が 1 つ見つかると
+/// （e^{−10⁴((x−a)²+(y−b)²)} で高さ 0.73 の点）、頂までは追わない。格子の点が頂の近くに乗った山（高さ 0.84 の点）は、
+/// はじめから疑わない。そこで、ブロックの区間（見える高さに切ったもの）[a, b] が、角の値（格子の点と、分かっている点）の
+/// 最大 M より 0.01 h を超えて上か、最小 m より 0.01 h を超えて下（b − M > 0.01 h か m − a > 0.01 h）の箱を、
+/// 超える量の大きい順に四つに分けていく（最初の格子の 1 マスの 1/2048 まで。区間演算は 1 段目と同じ回数まで。頼みの持ち時間でも止める）。
+/// 頂がどれかの角に乗れば、その角を持つ箱は疑わしくなくなるので、頂へ向かう箱だけが残る（区間の正確な x² + y² などでは b = M で、
+/// 何もしない）。区間の見積もりすぎ（変数が何度も出る式）と見分けるため、子の箱は、はみ出しが親の 0.75 倍以上残るか、新しい点で
+/// 角の値の最大（最小）が 0.004 h を超えて上がった（下がった）ときだけ追う。区間の端が ∞ の箱（極）・角の値が見える高さの外に
+/// 出ている箱（見える高さを横切る急な斜面）も追わない。
+/// 計算した点は 1 段目と同じ基準で種にし、大きさを箱の 1/4 にする（細分で、点そのものが頂点になるまで分ける）
+///
 /// 区間演算が使えない式（特殊関数・色分け）: 最初の格子の計算（`base_ms`）が 3 ms 未満のときだけ、全部のマスの中心と
 /// 辺の中点で f を計算して、同じ基準で種にする（それより重い式では何もしない）
 #[allow(clippy::too_many_arguments)]
@@ -1464,9 +1496,14 @@ fn hidden_features(
     base_ms: f64,
 ) -> SeedMap {
     use crate::interval::{Interval, Range};
-    const UNIT: i64 = 64; // 最初の格子の 1 マス = 64 単位（1/32 マスの箱でも、中点が整数になる）
-    // 深さ（最初の格子の 1 マスの 1/32 まで）
+    // 最初の格子の 1 マス = 4096 単位（2 段目の 1/2048 マスの箱でも、中点が整数になる）。2 の冪なので、座標（`pu`・`pv`）・
+    // 双 1 次補間の重みは、1 マス = 64 単位のときとビットまで同じ
+    const UNIT: i64 = 1 << 12;
+    // 深さ（最初の格子の 1 マスの 1/32 まで。これより小さい箱は分けない）
     const MAX_DEPTH: u32 = 8;
+    const MIN_BOX: i64 = UNIT / 16;
+    // 2 段目で分ける箱の小ささ（子の箱が 1/2048 マス = 2 単位）
+    const MIN_PEAK_BOX: i64 = 4;
     // 区間演算の回数の上限。命令の多い式（項がたくさんの総和、積分を和にした式。命令が数百〜数千）では、1 回の区間演算が
     // 重いうえに、区間が広がりすぎてどの箱も疑わしくなり、上限まで使い切る（200 項の総和で 0.26 秒、2 重の積分で 0.7 秒）。
     // 命令が OPS_REF 個を超える式は、区間演算の手間（回数 × 命令の数）がおよそ同じになるように回数を減らす（下限あり）
@@ -1561,22 +1598,37 @@ fn hidden_features(
     };
     let value = |known: &crate::adaptive::HashMap<(i64, i64), f64>, p: (i64, i64)| grid(p.0, p.1).or_else(|| known.get(&p).copied());
     let mut intervals = 0usize;
-    // 箱 [x0, x1] × [y0, y1]（単位）のはみ出し（疑わしくなければ None）。`vals` は箱の角と中の点の値
-    let excess = |x0: i64, x1: i64, y0: i64, y1: i64, vals: &[f64], intervals: &mut usize| -> Option<f64> {
+    // 値の有限なものの最小と最大（無ければ None）
+    let span = |vals: &[f64]| -> Option<(f64, f64)> {
         let (mn, mx) = vals.iter().filter(|v| v.is_finite()).fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &v| (a.min(v), b.max(v)));
-        if mn > mx {
-            return None; // 有限な値が無い
+        (mn <= mx).then_some((mn, mx))
+    };
+    // 箱 [x0, x1] × [y0, y1]（単位）の区間を見える高さに切ったものと、切る前の両端が有限か（区間演算ができなければ None）
+    let clipped = |x0: i64, x1: i64, y0: i64, y1: i64| -> Option<(f64, f64, bool)> {
+        match prog.eval_interval(&[Interval::new(pu(x0), pu(x1)), Interval::new(pv(y0), pv(y1))]) {
+            Range::Known(iv) => Some((iv.lo.clamp(lo, hi), iv.hi.clamp(lo, hi), iv.lo.is_finite() && iv.hi.is_finite())),
+            _ => None,
         }
-        *intervals += 1;
-        let r = prog.eval_interval(&[Interval::new(pu(x0), pu(x1)), Interval::new(pv(y0), pv(y1))]);
-        let Range::Known(iv) = r else { return Some(h) };
-        let (a, b) = (iv.lo.clamp(lo, hi), iv.hi.clamp(lo, hi));
+    };
+    // 1 段目のはみ出し（疑わしくなければ None）。`ab` は箱の区間（[`clipped`]）、`mn`・`mx` は箱の角と中の点の値の最小と最大
+    let excess = |ab: Option<(f64, f64, bool)>, (mn, mx): (f64, f64)| -> Option<f64> {
+        let Some((a, b, _)) = ab else { return Some(h) };
         let tau = 0.02 * h + TAU_SPREAD * (mx - mn);
         let e = (b - (mx + tau)).max((mn - tau) - a);
         (e > 0.0).then_some(e)
     };
+    // 2 段目（細い山の頂・谷の底）のはみ出し（疑わしくなければ None）。区間の端が ∞ の箱（極を含む）と、角の値が見える高さの
+    // 外に出ている箱（見える高さを横切る急な斜面。区間を見える高さに切ると、箱を小さくしてもはみ出しが縮まない）は追わない
+    let peak_excess = |ab: Option<(f64, f64, bool)>, (mn, mx): (f64, f64)| -> Option<f64> {
+        let (a, b, finite) = ab?;
+        let e = (b - mx).max(mn - a);
+        (finite && lo <= mn && mx <= hi && e > PEAK_TOL * h).then_some(e)
+    };
     // 最初のブロック
     let mut frontier: Vec<(f64, [i64; 4], u32)> = Vec::new();
+    // 2 段目の最初の箱（ブロックの区間は 1 段目と同じものを使う）
+    // （はみ出し, 箱, 角の値の最小と最大）
+    let mut peaks: Vec<(f64, [i64; 4], (f64, f64))> = Vec::new();
     // 最初の箱の 1 辺のマス数（ブロックの数が 8,000 個ほどまでになるように。細かさ 150 なら 2 マス）。
     // 大きいブロックだと、ブロックの別の所で格子の点が山の頂上の近くに乗ると、ブロック全体の値の範囲が広くなり、
     // 細い尾根の見落としを疑わなくなる
@@ -1597,8 +1649,14 @@ fn hidden_features(
                 continue;
             }
             let b = [i0 * UNIT, i1 * UNIT, j0 * UNIT, j1 * UNIT];
-            if let Some(e) = excess(b[0], b[1], b[2], b[3], &vals, &mut intervals) {
+            let Some(s) = span(&vals) else { continue };
+            intervals += 1;
+            let ab = clipped(b[0], b[1], b[2], b[3]);
+            if let Some(e) = excess(ab, s) {
                 frontier.push((e, b, 0));
+            }
+            if let Some(e) = peak_excess(ab, s) {
+                peaks.push((e, b, s));
             }
         }
     }
@@ -1635,7 +1693,7 @@ fn hidden_features(
                     }
                 }
             }
-            if d + 1 >= MAX_DEPTH || x1 - x0 < 4 || y1 - y0 < 4 {
+            if d + 1 >= MAX_DEPTH || x1 - x0 < MIN_BOX || y1 - y0 < MIN_BOX {
                 continue;
             }
             for (a0, a1) in [(x0, xm), (xm, x1)] {
@@ -1645,8 +1703,66 @@ fn hidden_features(
                     if intervals >= max_intervals {
                         break;
                     }
-                    if let Some(e) = excess(a0, a1, b0, b1, &corners, &mut intervals) {
+                    let Some(s) = span(&corners) else { continue };
+                    intervals += 1;
+                    if let Some(e) = excess(clipped(a0, a1, b0, b1), s) {
                         frontier.push((e, [a0, a1, b0, b1], d + 1));
+                    }
+                }
+            }
+        }
+    }
+
+    // 2 段目（文書 22 の RC10）: 細い山の頂・谷の底を、区間が角の値の最大・最小から 0.01 h を超えて出ている箱だけ追う
+    if !PEAK_SEARCH.with(|f| f.get()) {
+        peaks.clear();
+    }
+    let job = crate::timing::job();
+    let mut spent = 0usize;
+    while !peaks.is_empty() && spent < max_intervals && !job.out_of_time() {
+        peaks.sort_by(|a, b| b.0.total_cmp(&a.0));
+        peaks.truncate(((max_intervals - spent) / 4).max(1));
+        let boxes: Vec<(f64, [i64; 4], (f64, f64))> = std::mem::take(&mut peaks);
+        let mut pts: Vec<(i64, i64)> = Vec::new();
+        for &(_, [x0, x1, y0, y1], _) in &boxes {
+            let (xm, ym) = ((x0 + x1) / 2, (y0 + y1) / 2);
+            for p in [(xm, ym), (xm, y0), (xm, y1), (x0, ym), (x1, ym)] {
+                if value(&known, p).is_none() {
+                    pts.push(p);
+                }
+            }
+        }
+        pts.sort_unstable();
+        pts.dedup();
+        let vals = eval_points(&pts);
+        for (&p, &val) in pts.iter().zip(&vals) {
+            known.insert(p, val);
+        }
+        for &(e0, [x0, x1, y0, y1], (mn0, mx0)) in &boxes {
+            let (xm, ym) = ((x0 + x1) / 2, (y0 + y1) / 2);
+            // 点が頂点になるまで分ける大きさ（箱の幅の 1/4）
+            let size = (u1 - u0) * ((xm - x0) as f64 / 2.0 / total as f64);
+            for p in [(xm, ym), (xm, y0), (xm, y1), (x0, ym), (x1, ym)] {
+                if let (Some(val), None) = (value(&known, p), grid(p.0, p.1)) {
+                    consider(p.0, p.1, val, size, &mut out);
+                }
+            }
+            if x1 - x0 < MIN_PEAK_BOX || y1 - y0 < MIN_PEAK_BOX {
+                continue;
+            }
+            for (a0, a1) in [(x0, xm), (xm, x1)] {
+                for (b0, b1) in [(y0, ym), (ym, y1)] {
+                    let corners = [(a0, b0), (a1, b0), (a0, b1), (a1, b1)].map(|p| value(&known, p).unwrap_or(f64::NAN));
+                    let Some(s) = span(&corners) else { continue };
+                    spent += 1;
+                    // 区間の大きく見積もりすぎ（変数が何度も出る式）は、箱を半分にするとはみ出しもおよそ半分になり、
+                    // 新しい点も角の値の範囲に収まる。頂・底へ向かう箱は、頂（底）が角に乗るまではみ出しがあまり縮まないか、
+                    // 新しい点で角の値の最大（最小）が上がる（下がる）。どちらでもない箱は追わない
+                    let gained = s.1 > mx0 + tol || s.0 < mn0 - tol;
+                    if let Some(e) = peak_excess(clipped(a0, a1, b0, b1), s) {
+                        if gained || e >= PEAK_KEEP * e0 {
+                            peaks.push((e, [a0, a1, b0, b1], s));
+                        }
                     }
                 }
             }
@@ -2426,6 +2542,15 @@ thread_local! {
     /// 立てている間、測った時間で描き方を変える所（最初の格子の計算が 3 ms 以上なら、極・隠れた形を探さない）で、時間を 0 とみなす。
     /// テストで、同じ式のメッシュが負荷（ほかのテストと並べて流す）で変わらないように（[`set_fixed_timing`]）
     static FIXED_TIMING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// 陽関数の曲面で、細い山の頂・谷の底を追うか（[`hidden_features`] の 2 段目。文書 22 の RC10）。[`set_peak_search`]
+    static PEAK_SEARCH: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// テスト用: 陽関数の曲面で、細い山の頂・谷の底を追う 2 段目（文書 22 の RC10）を使うか（このスレッドだけ。既定は使う）。
+/// 使わないときのメッシュは RC10 の前と同じ（同じ実行の中で、前と比べるため）
+#[doc(hidden)]
+pub fn set_peak_search(on: bool) {
+    PEAK_SEARCH.with(|f| f.set(on));
 }
 
 /// テスト用: 測った時間で描き方を変えないようにする（このスレッドだけ）。並べて流すと時間が延びて、メッシュが変わることがあるため
