@@ -3534,6 +3534,19 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
   ほかの知らない `\operatorname{名前}`（2 文字以上）は文字の積に割らずに 1 つの名前として読む（`\operatorname{area}(r)=\pi r^2` で自分の関数を定義できる）。
   定義していなければ「名前(x) の定義を追加」のボタンと、大文字小文字だけ違う・1 文字違いの組み込みの名前の案内（「近い名前: sin」）を出す
 - 特殊関数: `gamma`（Γ）, `beta`, `psi`（ψ）, `zeta`（ζ）, `polylog`, `erf`, `erfi`, `Ei`, `Si`, `besselJ`/`besselY`/`besselI`/`besselK`, `airyAi`, `legendreP`, `hermiteH`, `hyp2F1`, `ellipticK`, `jacobiSN`, `lambertW` など（Wolfram の名前の先頭を小文字にした形。一覧はアプリの「書き方のヒント」）
+- 特殊関数の教科書の書き方（文書 21 の RD2）: 添字の付いた大文字 1 字と括弧は、**その名前（$T$・$T_7$・数列 $T_n$・関数 $T$）をどの行でも定義していないときだけ**特殊関数と読む。
+  読んだら式の下の「読み方:」の行に「$T_7$ をチェビシェフ多項式（chebyshevT）と読みました」と出る。定義していれば今までどおり（`T_7 = 2` のスライダーがあれば $T_7(x) = 2x$）
+
+  | 書き方 | 読み方 | 書き方 | 読み方 |
+  |---|---|---|---|
+  | $J_\nu(x)$・$Y_\nu(x)$ | `besselJ(ν, x)`・`besselY(ν, x)` | $I_\nu(x)$・$K_\nu(x)$ | `besselI`・`besselK` |
+  | $T_n(x)$・$U_n(x)$ | `chebyshevT`・`chebyshevU` | $H_n(x)$・$L_n(x)$・$P_n(x)$ | `hermiteH`・`laguerreL`・`legendreP` |
+  | $Y_l^m(\theta, \phi)$ | `sphericalHarmonicY(l, m, θ, φ)`（書いた順のまま） | $C_n^r$・$A_n^r$（添字が文字のとき） | `nCr(n, r)`・`nPr(n, r)` |
+  | $W(x)$・$\eta(x)$（引数 1 つ） | `lambertW`・`dirichletEta` | $\Gamma'(x)$ | $\Gamma(x)\psi(x)$（Γ の導関数） |
+  | $\operatorname{Li}_s(z)$ | `polylog(s, z)` | ${}_2F_1(a, b; c; x)$・${}_1F_1$・${}_0F_1$ | `hyp2F1(a, b, c, x)` など |
+
+  流儀は表の関数のまま（$H_n$ は物理の流儀、$Y_l^m$ は角を書いた順に渡す）。括弧の続かない $\Gamma$ は変数（スライダーにできる。渦の循環 $\Gamma$ など）。
+  数字の添字の $C_1^2$・$A_1^2$ は定数 $C_1$ の 2 乗のまま、引数が 2 つの $J_f(x, y)$ も今までどおり
 - 2 つの引数の関数: `mod(a, b)`（余り）, `min(a, b)`, `max(a, b)`, `nCr(n, r)`（二項係数）, `nPr(n, r)`（順列）
 - 整数の関数: `gcd(a, b)`, `lcm(a, b)`, `totient(n)`（オイラーの $\varphi(n)$。`eulerphi` も）, `modinv(a, m)`（$a x \equiv 1 \pmod m$ の $x$。$0 \le x < |m|$）, `stirling(n, k)`（第 2 種スターリング数 $S(n, k)$）, `isprime(n)`（素数なら 1、そうでなければ 0）。引数が整数でなければ値なし。今の近似値の道は $2^{53}$ までの整数（厳密値の道は大きな整数でも正確。`isprime(2^{61}-1)` → 1）
 - 階乗: `n!`（= Γ(n + 1) なので整数でなくてもよい）。数どうしの比 `172!/171!`・`5!/3!` は、それぞれがあふれても比を直接計算する（差が 1000 以下の整数なら掛け算で正確に）

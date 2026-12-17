@@ -180,6 +180,16 @@ pub fn record(reading: Reading) {
     });
 }
 
+/// 記法の読み方の文（文書 21 の 2.3。添字の付いた特殊関数 `T_7(x)` をチェビシェフ多項式と読んだ、など）を、… の読み方と同じ「読み方:」の行に残す
+pub(crate) fn record_note(latex: String) {
+    record(Reading { shape: Shape::Convention, latex, rewritten: String::new() });
+}
+
+/// 式の LaTeX（読み方の文に入れる）
+pub(crate) fn tex_of(e: &Expr) -> String {
+    show::tex(e)
+}
+
 /// これまでに読み取った規則の文を取り出す（空にする）。`exact::limit::take_notes` と同じ形
 /// 取り出した読み方が 1 つで、行（の片側）をまるごと置き換えられる明示の書き方があれば、それ（EL9。[`last_rewritten`]）
 pub fn take_readings() -> Vec<Reading> {

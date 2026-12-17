@@ -99,5 +99,27 @@ check('割り算の書き方の並び', text(raw`\frac{a}{b}=a/b=a\div b=ab^{-1}
 // ≠ の主張
 check('\\ne', text(raw`1\ne2`), '1≠2')
 
+// ---- RD2: 添字の付いた特殊関数（D1）・1 文字の名前（D2）。T_7(x) などは文のまま計算エンジンが読み分ける（定義が勝つ。2.2） ----
+check('RD2 T_7(x)（#149）', text(raw`y = T_7(x)`), 'y=T_7(x)')
+check('RD2 J_\\nu(x)', text(raw`y = J_\nu(x)`), 'y=J_(nu)(x)')
+check('RD2 Y_3^2（#146）', text(raw`r = \left| Y_3^2(\phi, \theta) \right|`), 'r=abs(Y_3^(2)(phi,theta))')
+check('RD2 C_n^r', text(raw`C_n^r`), 'C_(n)^(r)')
+check('RD2 {}_2F_1（#151）', text(raw`y = {}_2F_1\left(\frac{1}{2}, \frac{1}{2}; 1; x\right)`), 'y=hyp2F1(((1)/(2)),((1)/(2)),1,x)')
+check('RD2 {}_1F_1', text(raw`{}_1F_1(a; b; x)`), 'hyp1F1(a,b,x)')
+check('RD2 {}_0F_1', text(raw`{}_0F_1(; b; x)`), 'hyp0F1(b,x)')
+check('RD2 {}_3F_2 は表に無い', text(raw`{}_3F_2(a,b,c;d,e;x)`).startsWith('誤り'), true)
+check('RD2 {}_2F_1 の引数の数', text(raw`{}_2F_1(a; b; x)`).startsWith('誤り'), true)
+check('RD2 Li_2（#153）', text(raw`z = \operatorname{Im}\left(\operatorname{Li}_2(x + iy)\right)`), 'z=Im(polylog(2,x+iy))')
+check('RD2 \\mathrm{Li}_{s}', text(raw`\mathrm{Li}_{s}\left(x\right)`), 'polylog(s,x)')
+check('RD2 W(x)（#150）', text(raw`z = \operatorname{Re}\left(W(x + iy)\right)`), 'z=Re(W(x+iy))')
+check('RD2 η(x)（#258）', text(raw`z = |\eta(x + iy)|`), 'z=abs({eta}(x+iy))')
+// Γ: 括弧・累乗・' が続けばガンマ関数、続かなければ変数 Γ（#190）
+check('RD2 Γ(x)', text(raw`y=\Gamma(x)`), 'y=gamma(x)')
+check('RD2 Γ\\left(', text(raw`\Gamma\left(\frac{\nu}{2}\right)`), 'gamma(((nu)/(2)))')
+check('RD2 Γ^2(x)', text(raw`\Gamma^2(x)`), 'gamma^(2)(x)')
+check("RD2 Γ'(x)（#160）", text(raw`y = \frac{\Gamma'(x)}{\Gamma(x)}`), "y=((gamma'(x))/(gamma(x)))")
+check('RD2 単独の Γ（#190）', text(raw`\frac{\Gamma}{2\pi}\ln r = C`), '(({Gamma})/(2pi))lnr=C')
+check('RD2 Γ = 1 のスライダーの行', text(`${latexName('Gamma')}=1`), '{Gamma}=1')
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latexCatalog.test.ts: すべて成功')

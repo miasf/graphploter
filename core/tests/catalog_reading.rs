@@ -3,6 +3,8 @@
 //!
 //! RD1: 関数の名前。sech・csch・coth とその逆関数（読むときに 1/cosh x・arcosh(1/x) に書き換える）、
 //! ISO・仏・露の長い別名（arsinh・argsh・cosec など。文字で打っても読む。D4）、lb x = log₂ x（D5）、知らない名前 {名前}（D3）
+//!
+//! RD2: 添字の付いた特殊関数 T_7(x)・J_ν(x)・Y_l^m・C_n^r と W(x)・η(x)・Γ'(x)（D1・D2）。名前を定義していれば書いたとおり（2.2）
 
 use graph_core::functions::Func;
 use graph_core::{definitions, plot, MeshResult};
@@ -150,4 +152,100 @@ fn engine_names_match_the_function_table() {
         let e = error_of(&format!("y={n}(x)"), "");
         assert!(!e.contains("変数 '"), "{n}: {e}");
     }
+}
+
+// ---- RD2: 添字の付いた特殊関数（D1）と 1 文字の名前の特殊関数（D2） ----
+
+/// パラメータ（スライダー）を入れて描く（`values` は名前ごとに実部・虚部）
+fn run_with(src: &str, defs: &str, names: &str, values: &[f64]) -> MeshResult {
+    graph_core::mesh::set_fixed_timing(true);
+    definitions(defs);
+    plot(src, &[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 40, 24, "t", &[0.0, 5.0], names, values, "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, false, 1, false, 0)
+        .unwrap_or_else(|_| panic!("{src} が描けない"))
+}
+
+fn same_mesh(a: &MeshResult, b: &MeshResult, what: &str) {
+    let (pa, pb) = (a.positions(), b.positions());
+    assert!(!pa.is_empty(), "{what} が空");
+    assert_eq!(pa.len(), pb.len(), "{what} の頂点の数");
+    assert!(pa.iter().zip(&pb).all(|(x, y)| x.to_bits() == y.to_bits() || (x.is_nan() && y.is_nan())), "{what} の頂点");
+    assert_eq!(a.indices(), b.indices(), "{what} の三角形");
+}
+
+/// latex.ts の T_7(x)・J_0(…)・Y_3^(2)(…) は、表の関数の明示の形と同じ（定義していない名前のとき。2.2）
+#[test]
+fn subscripted_special_functions() {
+    same("y=T_7(x)", "y=chebyshevT(7,x)", "");
+    same("y=U_3(x)", "y=chebyshevU(3,x)", "");
+    same("y=H_4(x)e^(-x^(2)/2)", "y=hermiteH(4,x)e^(-x^2/2)", "");
+    same("y=L_3(x)", "y=laguerreL(3,x)", "");
+    same("y=P_5(x)", "y=legendreP(5,x)", "");
+    same("y=J_1(x)", "y=besselJ(1,x)", "");
+    same("y=Y_1(x)", "y=besselY(1,x)", "");
+    same("y=I_0(x)", "y=besselI(0,x)", "");
+    same("y=K_1(x)", "y=besselK(1,x)", "");
+    // #144・#329・#228・#466
+    same("z=J_0( sqrt(x^(2)+y^(2)))-0.5Y_1( sqrt(x^(2)+y^(2))+0.5)", "z=besselJ(0,sqrt(x^2+y^2))-0.5besselY(1,sqrt(x^2+y^2)+0.5)", "");
+    same("z=(((2J_1( sqrt(x^(2)+y^(2))))/(sqrt(x^(2)+y^(2)))))^(2)", "z=(2besselJ(1,sqrt(x^2+y^2))/sqrt(x^2+y^2))^2", "");
+    same("T_4(x)+T_4(y)+T_4(z)=0", "chebyshevT(4,x)+chebyshevT(4,y)+chebyshevT(4,z)=0", "");
+    same("y=((1)/(sqrt(1+0.1T_4(x)^(2))))", "y=1/sqrt(1+0.1chebyshevT(4,x)^2)", "");
+    // 文字の添字（パラメータ）: J_ν(x) → besselJ(ν, x)
+    let a = run_with("y=J_(nu)(x)", "", "nu", &[1.5, 0.0]);
+    let b = run_with("y=besselJ(nu,x)", "", "nu", &[1.5, 0.0]);
+    same_mesh(&a, &b, "J_ν(x)");
+    // 値: T₇(0.5) = 0.5、H₄(1) = −20、球面調和関数（書いた順のまま）、組合せ・順列 C_n^r・A_n^r
+    assert!((value("T_7(0.5)") - 0.5).abs() < 1e-12);
+    assert_eq!(value("H_4(1)"), -20.0);
+    assert_eq!(value("Re(Y_3^(2)(0.7,0.4))").to_bits(), value("Re(sphericalHarmonicY(3,2,0.7,0.4))").to_bits());
+    assert_eq!(value("C_(5)^(2)"), 10.0);
+    assert_eq!(value("A_(5)^(2)"), 20.0);
+    // 読み方の行（2.3）
+    let m = run_with("y=T_7(x)", "", "", &[]);
+    assert!(m.ellipsis_reading().contains("チェビシェフ多項式"), "{}", m.ellipsis_reading());
+    assert!(m.ellipsis_reading().contains("T_{7}"), "{}", m.ellipsis_reading());
+}
+
+/// 利用者の定義が勝つ（2.2）: スライダー T₇・数列 T_n・関数 T を定義していれば、書いたとおり
+#[test]
+fn user_definitions_win_over_special_functions() {
+    // T_7 = 2 のスライダーがあれば T_7(x) は 2x
+    let a = run_with("y=T_7(x)", "", "T7", &[2.0, 0.0]);
+    let b = run_with("y=2x", "", "", &[]);
+    same_mesh(&a, &b, "T₇ = 2 の T_7(x)");
+    assert_eq!(a.ellipsis_reading(), "", "定義したときは読み方の行を出さない");
+    // 名前 T のスライダー（T_n の頭）でも書いたとおり（T7 は未定義のまま）
+    let e = error_of("y=T_7(x)", "T(x)=x^2");
+    assert!(e.contains("'T7'"), "{e}");
+    // 数列 T_n を定義すると T_7 はその項
+    same("y=T_7(x)", "y=49x", "T_(n)=n^2");
+    // W・η のスライダー
+    let a = run_with("y=W(x+1)", "", "W", &[3.0, 0.0]);
+    let b = run_with("y=3(x+1)", "", "", &[]);
+    same_mesh(&a, &b, "W = 3 の W(x+1)");
+    // 2 つの引数・組の添字は今までどおり（J_f(x, y) は掛け算、行列の成分 A_(1, 2)）
+    let e = error_of("z=J_(f)(x,y)", "");
+    assert!(e.contains("J_(…) の添字"), "{e}");
+    // 数字の添字の C_1^2 は定数 C₁ の 2 乗（組合せにしない）
+    assert!(error_of("y=C_1^(2)x", "").contains("'C1'"), "{}", error_of("y=C_1^(2)x", ""));
+}
+
+/// 1 文字の名前 W(·)・η(·)（D2）と、Γ の導関数・超幾何関数・多重対数の値
+#[test]
+fn one_letter_special_functions_and_values() {
+    same("z=Re(W(x+iy))", "z=Re(lambertW(x+i y))", "");
+    same("z=abs( {eta} (x+iy))", "z=abs(dirichletEta(x+i y))", "");
+    assert_eq!(value("W(1)"), 0.5671432904097838);
+    assert!((value("{eta}(1)") - std::f64::consts::LN_2).abs() < 1e-12);
+    // Γ'(x) = Γ(x)ψ(x)（latex.ts の \Gamma'(x) → gamma '(x)）
+    assert!((value("((gamma '(1))/(gamma (1)))") + 0.5772156649015329).abs() < 1e-12);
+    same("y=((gamma '(x))/(gamma (x)))", "y=gamma(x)digamma(x)/gamma(x)", "");
+    // {}_2F_1(1/2, 1/2; 1; 1/2)（latex.ts が hyp2F1 にする）
+    assert!((value("hyp2F1(((1)/(2)),((1)/(2)),1,((1)/(2)))") - 1.1803405990160962).abs() < 1e-12);
+    same("z= Im ( polylog(2,x+iy) )", "z=Im(polylog(2,x+i y))", "");
+    // 括弧の続かない Γ は変数（latex.ts の {Gamma}。#190）: スライダーで描ける
+    let a = run_with("y(1-((1)/(x^(2)+y^(2))))+(({Gamma})/(2 pi)) ln sqrt(x^(2)+y^(2))=C", "", "Gamma,C", &[1.0, 0.0, 0.5, 0.0]);
+    assert!(!a.positions().is_empty());
+    // η を定義した行があれば η(·) は書いたとおり
+    let e = error_of("y= {eta} (x)", "");
+    assert!(e.is_empty(), "{e}");
 }

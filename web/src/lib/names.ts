@@ -60,6 +60,8 @@ export function engineNameOf(cmd: string, arg?: string): string | null {
 /** 計算エンジンの名前の LaTeX（`alpha` → `\alpha`、`hat_x` → `\hat{x}`、`cal_A` → `\mathcal{A}`）。表に無ければ null */
 export function nameLatex(name: string): string | null {
   if (name === 'delta') return '\\delta'
+  // 括弧の続かない \Gamma は変数 Γ（latex.ts が {Gamma} にする。文書 21 の D2）。Γ(x) はガンマ関数なので名前の表（GREEK_UPPER）には入れない
+  if (name === 'Gamma') return '\\Gamma'
   // 座標の名前にも使うギリシャ文字（θ・τ など。スライダーの τ の行を `tau = 1` と書き戻さない）
   if (name in GREEK_LOWER || name in GREEK_UPPER || name in LETTERLIKE || Object.hasOwn(COORD_GREEK, name)) return `\\${name}`
   const m = /^([a-z]+)_(\\?[A-Za-z]+)$/.exec(name)
@@ -77,6 +79,7 @@ export function nameLatex(name: string): string | null {
 /** 計算エンジンの名前の、画面に出す文字（`alpha` → α、`hat_x` → x̂、`cal_A` → 𝒜）。表に無ければ null */
 export function nameText(name: string): string | null {
   if (name === 'delta') return 'δ'
+  if (name === 'Gamma') return 'Γ'
   if (name in GREEK_LOWER) return GREEK_LOWER[name]
   if (name in GREEK_UPPER) return GREEK_UPPER[name]
   if (Object.hasOwn(COORD_GREEK, name)) return COORD_GREEK[name]

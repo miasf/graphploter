@@ -395,6 +395,79 @@ pub const PLIM_PAIR: &str = "#plim_pair";
 /// 展開（`Expander::preimage_limit_form`）は数えず、「近づける変数が決まりません」にする
 pub const PLIM_NONE: &str = "#plim_none";
 
+/// 特殊関数と読めるかもしれない呼び出しの節（文書 21 の RD2・D1・D2）: 添字の付いた大文字 1 字 `T_7(x)`・`J_(nu)(x)`・`Y_3^(2)(phi, theta)`・`C_(n)^(r)` と、
+/// 1 文字の名前 `W(x)`・`{eta}(x)`。`Expr::Op { op: SUBCALL, args: [Text(名前), 添字か Text(""), 上付きか Text(""), 引数…] }`。
+/// 利用者が名前を定義しているか（パラメータ・定義・数列）は解析器では分からないので、展開（`Expander::sub_call`）が読み分ける:
+/// 定義していれば書いたとおり（`T7·x`・数列の項）、していなければ [`SPECIAL_SUBS`] の関数（2.2）
+pub const SUBCALL: &str = "#subcall";
+
+/// 特殊関数の書き方（[`SUBCALL`]）: 名前・添字があるか・上付きがあるか・引数の数 → 関数と日本語の名前。
+/// 関数の引数は、添字・上付き・括弧の中の順（`Y_l^m(θ, φ)` は sphericalHarmonicY(l, m, θ, φ)。書いた順のまま）
+pub const SPECIAL_SUBS: &[(&str, bool, bool, usize, Func, &str)] = &[
+    ("J", true, false, 1, Func::BesselJ, "ベッセル関数"),
+    ("Y", true, false, 1, Func::BesselY, "第 2 種ベッセル関数"),
+    ("I", true, false, 1, Func::BesselI, "変形ベッセル関数"),
+    ("K", true, false, 1, Func::BesselK, "第 2 種変形ベッセル関数"),
+    ("T", true, false, 1, Func::ChebyshevT, "チェビシェフ多項式"),
+    ("U", true, false, 1, Func::ChebyshevU, "第 2 種チェビシェフ多項式"),
+    ("H", true, false, 1, Func::HermiteH, "エルミート多項式"),
+    ("L", true, false, 1, Func::LaguerreL, "ラゲール多項式"),
+    ("P", true, false, 1, Func::LegendreP, "ルジャンドル多項式"),
+    ("Y", true, true, 2, Func::SphericalHarmonicY, "球面調和関数"),
+    ("C", true, true, 0, Func::NCr, "組合せの数"),
+    ("A", true, true, 0, Func::NPr, "順列の数"),
+    ("W", false, false, 1, Func::LambertW, "ランベルトの W 関数"),
+    ("eta", false, false, 1, Func::Eta, "ディリクレのイータ関数"),
+];
+
+/// [`SPECIAL_SUBS`] の行
+pub fn special_sub(name: &str, sub: bool, sup: bool, args: usize) -> Option<(Func, &'static str)> {
+    SPECIAL_SUBS.iter().find(|s| s.0 == name && s.1 == sub && s.2 == sup && s.3 == args).map(|s| (s.4, s.5))
+}
+
+/// [`SUBCALL`] の節の中身
+pub struct SubCall<'a> {
+    pub name: &'a str,
+    pub sub: Option<&'a Expr>,
+    pub sup: Option<&'a Expr>,
+    pub args: &'a [Expr],
+}
+
+impl SubCall<'_> {
+    /// 節を作る
+    fn expr(name: &str, sub: Option<Expr>, sup: Option<Expr>, args: Vec<Expr>) -> Expr {
+        let none = || Expr::Text(String::new());
+        let mut all = vec![Expr::Text(name.into()), sub.unwrap_or_else(none), sup.unwrap_or_else(none)];
+        all.extend(args);
+        Expr::Op { op: SUBCALL.into(), args: all }
+    }
+
+    /// [`SUBCALL`] の節の引数を読む
+    pub fn of(args: &[Expr]) -> Option<SubCall<'_>> {
+        let [Expr::Text(name), sub, sup, rest @ ..] = args else { return None };
+        let given = |e: &Expr| !matches!(e, Expr::Text(t) if t.is_empty());
+        Some(SubCall { name, sub: given(sub).then_some(sub), sup: given(sup).then_some(sup), args: rest })
+    }
+
+    /// 書いたとおりの式（名前を利用者が定義しているとき）: `T_7(x)` は T7·x、`J_(n)(x)` は J_(n)·x、`C_(n)^(r)` は (C_(n))^r
+    pub fn as_written(&self) -> Expr {
+        let mut head = match self.sub {
+            None => Expr::Var(self.name.into()),
+            // 数字だけの添字は字句が名前に付ける（w_2 は w2）
+            Some(Expr::Num(n)) if n.fract() == 0.0 && *n >= 0.0 && *n < 1e15 => Expr::Var(format!("{}{}", self.name, *n as u64)),
+            Some(sub) => Expr::Index { name: self.name.into(), index: Box::new(sub.clone()) },
+        };
+        if let Some(sup) = self.sup {
+            head = Expr::Bin(BinOp::Pow, Box::new(head), Box::new(sup.clone()));
+        }
+        match self.args {
+            [] => head,
+            [one] => Expr::Bin(BinOp::Mul, Box::new(head), Box::new(one.clone())),
+            many => Expr::Bin(BinOp::Mul, Box::new(head), Box::new(Expr::Tuple(many.to_vec()))),
+        }
+    }
+}
+
 /// 多変数の極限の節（[`MLIM`] の `var` と `body`）から、変数の名前の列と中身を取り出す
 pub fn unroll_mlim<'a>(var: &str, body: &'a Expr) -> (Vec<String>, &'a Expr) {
     let mut vars = vec![var.to_string()];
@@ -1492,9 +1565,59 @@ impl Parser<'_> {
             // 添字が 2 つなら組（行列の成分 A_(1, 2)）
             let mut ix = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
             let index = if ix.len() == 1 { ix.remove(0) } else { Expr::Tuple(ix) };
+            // 添字の付いた特殊関数 J_(nu)(x)・C_(n)^(r)（RD2。組の添字は行列の成分のまま）
+            if !matches!(index, Expr::Tuple(_)) {
+                if let Some(call) = self.special_sub_call(&name, Some(index.clone())) {
+                    return Ok(call);
+                }
+            }
             return Ok(Expr::Index { name, index: Box::new(index) });
         }
+        // 数字の添字の付いた大文字 1 字 T7（字句が T_7 を 1 つの名前にした）の後ろの括弧（RD2）。
+        // C_1^2・A_1^2 は定数 C₁ の 2 乗のことが多いので、組合せ・順列は文字の添字 C_n^r だけ
+        let mut chars = name.chars();
+        if let (Some(head), digits) = (chars.next(), chars.as_str()) {
+            if head.is_ascii_uppercase() && head != 'C' && head != 'A' && !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()) && digits.len() < 15 {
+                if let Some(call) = self.special_sub_call(&head.to_string(), Some(Expr::Num(digits.parse::<u64>().unwrap_or(0) as f64))) {
+                    return Ok(call);
+                }
+            }
+        }
+        // 1 文字の名前の特殊関数 W(x)・η(x)（D2）
+        if name == "W" || name == "eta" {
+            if let Some(call) = self.special_sub_call(&name, None) {
+                return Ok(call);
+            }
+        }
         Ok(Expr::Var(name))
+    }
+
+    /// 特殊関数と読めるかもしれない呼び出し（[`SUBCALL`]。RD2・D1・D2）。名前と添字を読んだ後の、上付き `^(m)` と括弧の引数を読む。
+    /// [`SPECIAL_SUBS`] に形（添字・上付きの有無・引数の数）の合う行が無ければ、何も読まずに None（今までどおりの掛け算・累乗）
+    fn special_sub_call(&mut self, name: &str, sub: Option<Expr>) -> Option<Expr> {
+        if !SPECIAL_SUBS.iter().any(|s| s.0 == name && s.1 == sub.is_some()) {
+            return None;
+        }
+        let start = self.i;
+        let found = (|| {
+            let mut sup = None;
+            if *self.peek() == Tok::Caret && SPECIAL_SUBS.iter().any(|s| s.0 == name && s.2) {
+                self.next();
+                sup = Some(self.unary().ok()?);
+            }
+            let args = if *self.peek() == Tok::LParen {
+                self.next();
+                self.args_until(Tok::RParen, "閉じ括弧 ')'").ok()?
+            } else {
+                Vec::new()
+            };
+            special_sub(name, sub.is_some(), sup.is_some(), args.len())?;
+            Some(SubCall::expr(name, sub.clone(), sup, args))
+        })();
+        if found.is_none() {
+            self.i = start;
+        }
+        found
     }
 
     /// `,` で区切った式を、`close` まで読む（`close` も読み進める）
@@ -2067,6 +2190,22 @@ impl Parser<'_> {
     }
 
     fn call(&mut self, f: Func, pos: usize) -> Result<Expr, ParseError> {
+        // Γ の導関数 Γ'(x) = Γ(x)ψ(x)・Γ''(x)（文書 21 の D2。latex.ts の \Gamma' がこの形で届く）
+        if f == Func::Gamma && *self.peek() == Tok::Prime {
+            let mut order = 0;
+            while *self.peek() == Tok::Prime {
+                self.next();
+                order += 1;
+            }
+            self.expect(Tok::LParen, "Γ' の後の '('")?;
+            let args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
+            let [arg] = args.as_slice() else {
+                return err(format!("Γ' の引数は 1 個です（{} 個あります）", args.len()), pos);
+            };
+            const T: &str = "#gamma";
+            let d = crate::diff::diff_n(&Expr::Call(Func::Gamma, vec![Expr::Var(T.into())]), T, order).map_err(|message| ParseError { message, pos })?;
+            return Ok(d.substitute(&|v: &str| (v == T).then(|| arg.clone())));
+        }
         // 括弧つきの −1 の指数 sin^((-1))(x)（LaTeX の \sin^{(-1)}・MathQuill で打った sin^(-1)）は、
         // 括弧の無い \sin^{-1} と同じ逆関数 arcsin x（#164・#337）。逆数は (sin x)^(-1) と書く
         if let Some((-1, len)) = self.paren_order() {
