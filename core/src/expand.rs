@@ -2199,6 +2199,36 @@ impl<'a> Expander<'a> {
         Ok(Some(v))
     }
 
+    /// 特殊関数と読めるかもしれない呼び出し（[`crate::parser::SUBCALL`]。文書 21 の RD2・D1・D2）。
+    /// 名前（`T`・`T7`・数列 `T_n`・関数・集合）を利用者がどこかの行で定義していれば書いたとおりの式（`T7·x`。2.2）、
+    /// していなければ表の関数（`chebyshevT(7, x)`）にして、読み方の行に「T_7 をチェビシェフ多項式と読みました」を残す（2.3）
+    fn sub_call(&mut self, args: &[Expr]) -> Result<Expr, String> {
+        let call = crate::parser::SubCall::of(args).ok_or("内部エラー: 特殊関数の節の形が違います")?;
+        let written = call.as_written();
+        let mut names = vec![call.name.to_string()];
+        if let Some(Expr::Num(n)) = call.sub {
+            names.push(format!("{}{}", call.name, *n as u64));
+        }
+        let defined = |n: &String| self.params.contains_key(n) || self.defs.get(n).is_some() || self.defs.lists.contains_key(n);
+        if names.iter().any(defined) || self.defs.seq(call.name).is_some() {
+            return Ok(written);
+        }
+        let Some((f, what)) = crate::parser::special_sub(call.name, call.sub.is_some(), call.sup.is_some(), call.args.len()) else {
+            return Ok(written);
+        };
+        let tex = crate::ellipsis::tex_of;
+        let mut head = if call.name == "eta" { r"\eta".to_string() } else { call.name.to_string() };
+        if let Some(sub) = call.sub {
+            head.push_str(&format!("_{{{}}}", tex(sub)));
+        }
+        if let Some(sup) = call.sup {
+            head.push_str(&format!("^{{{}}}", tex(sup)));
+        }
+        let engine = f.names()[0];
+        crate::ellipsis::record_note(format!(r"{head}\ \text{{を{what}（{engine}）と読みました}}"));
+        Ok(Expr::Call(f, call.sub.into_iter().chain(call.sup).chain(call.args).cloned().collect()))
+    }
+
     /// 集合の定義を写像として使う `f(…)`（文書 13 の RL2）: 関係を `値 = 式` の形に解いた関数（[`crate::relation::function_of`]）。
     /// 写像でない（点が 2 つ組・4 つ組でない・解けない・解が 2 つ以上）なら、今の誤りに理由を足す
     fn set_function(&mut self, name: &str) -> Result<Val, String> {
@@ -2397,6 +2427,11 @@ impl<'a> Expander<'a> {
             Expr::Tuple(items) => Val::S(Expr::Tuple(items.iter().map(|a| self.scalar(a)).collect::<Result<_, _>>()?)),
             Expr::List(items) if items.iter().any(is_ellipsis) => Val::S(self.arithmetic_list(items)?),
             Expr::List(items) => Val::S(Expr::List(items.iter().map(|a| self.scalar(a)).collect::<Result<_, _>>()?)),
+            // 添字の付いた特殊関数 T_7(x)・1 文字の名前の特殊関数 W(x)（文書 21 の RD2）
+            Expr::Op { op, args } if op == crate::parser::SUBCALL => {
+                let e = self.sub_call(args)?;
+                return self.val(&e);
+            }
             Expr::Op { op, args } if op == "pm" || op == "mp" => {
                 // a ± b → a + s b、∓ は a − s b（s は +1 と −1。全部の ± がそろって動く）
                 let sign = Expr::Var(PM_SIGN.into());

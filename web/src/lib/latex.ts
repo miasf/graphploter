@@ -1018,6 +1018,7 @@ class Converter {
     if (script === '_') {
       let letter = this.toks[this.i++]
       if (['\\mathrm', '\\text', '\\textrm', '\\operatorname', '\\mathit'].includes(letter ?? '')) letter = this.rawGroup(true)
+      if (letter === 'F') return this.hypergeometric(pre)
       if (letter !== 'C' && letter !== 'P' && letter !== 'H') return null
       if (this.peek() !== '_') return null
       this.i++
@@ -1046,6 +1047,34 @@ class Converter {
     const operand = this.out.trim()
     this.out = saved
     return operand === '' ? null : ` (${operand})^(T) `
+  }
+
+  /**
+   * 超幾何関数 {}_pF_q(a, b; c; x) → hyp2F1(a,b,c,x)（文書 21 の RD2。p・q は計算エンジンの表にある 0F1・1F1・2F1 だけ）。
+   * prescript が F まで読んだ後に呼ぶ。括弧の中は「上の引数 p 個 ; 下の引数 q 個 ; 変数」。形が合わなければ null（今の誤りのまま）
+   */
+  private hypergeometric(p: string): string | null {
+    if (this.peek() !== '_') return null
+    this.i++
+    let q: string
+    try {
+      q = this.arg().trim()
+    } catch {
+      return null
+    }
+    if (!['0F1', '1F1', '2F1'].includes(`${p}F${q}`)) return null
+    while (SPACES.has(this.peek() ?? '')) this.i++
+    const paren = bracketSpan(this.toks, this.i, ['('])
+    if (!paren) return null
+    const groups = splitTop(paren.inner, (t) => t === ';')
+    if (groups.length !== 3) throw new LatexError(`{}_${p}F_${q}(…) の括弧の中は、上の引数 ; 下の引数 ; 変数 の 3 つに ; で区切ってください`)
+    const parts = (ts: Token[]) => (ts.every((t) => SPACES.has(t)) ? [] : splitTop(ts, (t) => t === ',').map((g) => new Converter(g).run().trim()))
+    const [upper, lower, x] = groups.map(parts)
+    if (upper.length !== Number(p) || lower.length !== Number(q) || x.length !== 1 || [...upper, ...lower, ...x].some((s) => s === '')) {
+      throw new LatexError(`{}_${p}F_${q} の引数は、上に ${p} 個・下に ${q} 個・変数 1 個です`)
+    }
+    this.i = paren.next
+    return ` hyp${p}F${q}(${[...upper, ...lower, ...x].join(',')}) `
   }
 
   private superscript(): string {
@@ -1397,6 +1426,15 @@ class Converter {
       this.out += ` @diff(${v.replace(/[{}]/g, '')}) `
       return
     }
+    // 括弧の続かない \Gamma は変数 Γ（渦の循環 Γ など。文書 21 の D2）。括弧・累乗・' が続けばガンマ関数（\Gamma'(x) は Γ の導関数。計算エンジンが読む）
+    if (name === 'Gamma') {
+      let k = this.i
+      while (SPACES.has(this.toks[k] ?? '')) k++
+      if (!['(', '\\left', '\\bigl', '\\Bigl', '\\big', '\\Big', '^', "'", '\\prime'].includes(this.toks[k] ?? '')) {
+        this.out += ' {Gamma} '
+        return
+      }
+    }
     if (name in SYMBOLS) {
       this.out += SYMBOLS[name]
       return
@@ -1589,6 +1627,18 @@ class Converter {
         // 太字の 1 文字 \mathbf{F} はベクトルの名前（\vec{F} と同じ名前。F とは別）
         if (name === 'mathbf' && /^[A-Za-z]$/.test(s)) {
           this.out += ` {vec_${s}} `
+          return
+        }
+        // 多重対数 \operatorname{Li}_s(z) → polylog(s,z)（文書 21 の RD2。添字が次数。添字の無い Li(s, z) は今のまま）
+        if ((name === 'operatorname' || name === 'mathrm') && s === 'Li' && this.peek() === '_') {
+          this.i++
+          const order = this.arg().trim()
+          while (SPACES.has(this.peek() ?? '')) this.i++
+          const paren = bracketSpan(this.toks, this.i, ['('])
+          const z = paren && new Converter(paren.inner).run().trim()
+          if (!paren || !order || !z) throw new LatexError('\\operatorname{Li}_s の後には (z) を書いてください（例: \\operatorname{Li}_2(x)）')
+          this.i = paren.next
+          this.out += ` polylog(${order},${z}) `
           return
         }
         // 集合の境界・閉包・内部・外部 bd A・cl A・int A・ext A（文書 11 の BD3。int は積分 \int とは別の内部）
