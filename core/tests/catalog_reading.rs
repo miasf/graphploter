@@ -389,3 +389,80 @@ fn ode_not_solved_for_the_top_derivative() {
     assert!(rd6_error("x''^(2)+x=0", "", &[]).contains("解いた形"), "{}", rd6_error("x''^(2)+x=0", "", &[]));
     assert!(rd6_error("x''+y'=0", "", &[]).contains("x' = 式 の形"));
 }
+
+// ---- RD7: 極限・評価・定義の記法（latex.ts が ↘・\lim_n・f(a+0)・縦棒の評価・[F]_{x=a}・d(x,y)・dμ・≔・≒ を今の文に書き直す）----
+
+/// 計算エンジンだけで読んだ行の種類の文（パラメータ ps・定義 defs。主張の行なら「成り立つ（真）…」）
+fn rd7_kind(src: &str, defs: &str, ps: &[(&str, f64)]) -> String {
+    let params: graph_core::eval::Params = ps.iter().map(|(n, v)| (n.to_string(), num_complex::Complex64::new(*v, 0.0))).collect();
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(defs, &params));
+    let p = graph_core::equation::compile_with(src, &params, &graph_core::equation::Space::standard()).unwrap_or_else(|e| panic!("{src}: {e}"));
+    graph_core::expand::kind_label().unwrap_or_else(|| p.kind_label())
+}
+
+fn rd7_true(src: &str, defs: &str, ps: &[(&str, f64)]) {
+    let k = rd7_kind(src, defs, ps);
+    assert!(k.starts_with("成り立つ（真）"), "{src}: {k}");
+}
+
+fn rd7_false(src: &str, defs: &str, ps: &[(&str, f64)]) {
+    let k = rd7_kind(src, defs, ps);
+    assert!(k.starts_with("成り立たない（偽）"), "{src}: {k}");
+}
+
+/// ↘・↗（↓・↑ と同じ @lim の向き）と、矢印を略した \lim_n（n → ∞）の主張（#901・#905）
+#[test]
+fn rd7_arrows_and_bare_limit() {
+    // \lim_{x\searrow0}\frac{\sin x}{x}=1, \lim_{x\nearrow0}e^{1/x}=0
+    rd7_true("@lim(x,0,1) ((sin x)/(x))=1, @lim(x,0,-1) e^(1/x)=0", "", &[]);
+    // 向きを逆にすると e^{1/x} は +∞ に発散する（向きの約束が逆になっていない）
+    rd7_false("@lim(x,0,1) e^(1/x)=0", "", &[]);
+    // \lim_{x\to\infty}\frac1x = \lim_{x\to+\infty}\frac1x と \lim_n \frac1n = 0
+    rd7_true("@lim(x,∞) ((1)/(x))= @lim(x,+∞) ((1)/(x))", "", &[]);
+    rd7_true("@lim(n,∞) ((1)/(n))=0", "", &[]);
+    // 数列 a_n を定義すれば #905 の後半は真（未定義の a_n は RD3・RD4 の添字の名前の読みを待つ）
+    rd7_true("@lim(n,∞) a_(n)= @lim(n,∞) a_(n)", "a_(n)=1/n", &[]);
+}
+
+/// 片側の値 f(a+0)・f(a-0)（latex.ts の `(@lim(t,a,±1) f(t))`。#904）
+#[test]
+fn rd7_one_sided_values() {
+    // 床関数の 2 での跳び: f(2+0) − f(2−0) = 1
+    rd7_true("( @lim(t,a,1) f(t))-( @lim(t,a,-1) f(t))=1", "f(x)=floor(x)", &[("a", 2.0)]);
+    rd7_true("( @lim(t,2,1) f(t))=2, ( @lim(t,2,-1) f(t))=1", "f(x)=floor(x)", &[]);
+    rd7_false("( @lim(t,2,-1) f(t))=2", "f(x)=floor(x)", &[]);
+    // 符号関数の 0 での跳び（f(+0) − f(−0) = 2）
+    rd7_true("( @lim(t,0,1) f(t))-( @lim(t,0,-1) f(t))=2", "f(x)=sign(x)", &[]);
+    // #904 の並び（道具が足す f(x) = x・a = 1 の上）
+    rd7_true(
+        "( @lim(t,a,1) f(t))-( @lim(t,a,-1) f(t))=( @lim(t,a,1) f(t))-( @lim(t,a,-1) f(t))=( @lim(t,a,1) f(t))-( @lim(t,a,-1) f(t))",
+        "f(x)=x",
+        &[("a", 1.0)],
+    );
+    // 座標の式の中でも使える: y = x + f(2−0) は y = x + 1 と同じ線
+    same("y=x+( @lim(t,2,-1) f(t))", "y=x+1", "f(x)=floor(x)");
+}
+
+/// 縦棒の評価 \left.F\right|_a^b（→ @evaldiff）と、下だけの [F]_{x=a}（→ @at）の値（#918・#920）
+#[test]
+fn rd7_evaluation_bars() {
+    // #918: [F]_a^b = F|_a^b = [F]_{x=a}^{x=b}（F(x) = x³、a = 1、b = 2 で 7）
+    rd7_true("@evaldiff(F(x),a,b) = @evaldiff(F(x),a,b) = @evaldiff(F(x),a,b,x)", "F(x)=x^3", &[("a", 1.0), ("b", 2.0)]);
+    rd7_true("@evaldiff(F(x),a,b)=7", "F(x)=x^3", &[("a", 1.0), ("b", 2.0)]);
+    // 下だけの [f(x)]_{x=3} は点での値
+    rd7_true("@at(f(x),x,3)=9", "f(x)=x^2", &[]);
+    // [d/dx x²]_{x=a} = 2a（a = 1.5）
+    rd7_true("@at(@diff(x) x^(2),x,a)=3", "", &[("a", 1.5)]);
+}
+
+/// 重積分の d(x,y)・dμ（latex.ts が dx\,dy・dA にする）の値が、dx\,dy と同じ（#915）
+#[test]
+fn rd7_area_elements() {
+    let dxdy = value("@intset((x,y),0<=x<=1,0<=y<=2; {d_x},{d_y})(x y)");
+    let da = value("@intset((x,y),0<=x<=1,0<=y<=2; {d_A})(x y)");
+    assert!((dxdy - 1.0).abs() < 1e-9, "{dxdy}");
+    assert!((da - dxdy).abs() < 1e-12, "{da} と {dxdy}");
+    // ≒（latex.ts が ≈ にする）は書いた桁で比べる（#935 の項目）
+    rd7_true("pi ≈3.14≈3.14159", "", &[]);
+    rd7_false("pi ≈3.15", "", &[]);
+}

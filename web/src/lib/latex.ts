@@ -176,6 +176,14 @@ const SYMBOLS: Record<string, string> = {
   neq: '≠',
   // 近似の主張 π ≈ 3.14（計算エンジンの主張の行。許す差は書いた小数の最後の桁の半分。文書 21 の RD8・D9）
   approx: '≈',
+  // ≒（日本の近似の記号）は ≈ と同じ。定義の記号 ≔・≜ は定義の =（文書 21 の RD7。\stackrel{\mathrm{def}}{=}・:= は limitEvalNotations）
+  fallingdotseq: '≈',
+  risingdotseq: '≈',
+  coloneqq: '=',
+  coloneq: '=',
+  colonequals: '=',
+  triangleq: '=',
+  eqdef: '=',
   emptyset: '∅',
   varnothing: '∅',
   top: '⊤',
@@ -230,7 +238,7 @@ const LIMIT_SCRIPTS = new Set(['_', '^', '\\limits', '\\nolimits', '\\displaylim
 
 function tokenize(src: string): Token[] {
   const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(rawTokenize(src)))))))))
-  return fillUnitIntegrands(normalizeLeadingDifferentials(fractionDifferentials(toks)))
+  return fillUnitIntegrands(normalizeLeadingDifferentials(fractionDifferentials(limitEvalNotations(toks))))
 }
 
 /** L システムの文字列の中で、MathLive が文字の代わりに書き出す命令（文書 3 の I0） */
@@ -1268,21 +1276,18 @@ class Converter {
         this.i = next
         return true
       }
+      // 下だけの \left[F\right]_{x=a}・[F]_{x=a} は、点での値 \left.F\right|_{x=a} と同じ（文書 21 の RD7）
+      if (!sup?.length && sub.length && splitTop(sub, (token) => token === '=').length === 2) {
+        const body = new Converter(this.toks.slice(start, k)).run().trim()
+        if (!body) throw new LatexError('角括弧の中に評価する式を書いてください')
+        this.out += ` @at(${body},${pointPairs(sub)}) `
+        this.i = next
+        return true
+      }
       if (!sup?.length || !sub.length) throw new LatexError('評価の角括弧に下端と上端を付けてください（例: [x^2]_0^1）')
-      const bound = (tokens: Token[]) => {
-        const parts = splitTop(tokens, (token) => token === '=').map((part) => new Converter(part).run())
-        if (parts.length > 2 || parts.some((part) => !part)) throw new LatexError('評価の端点は値か x=a の形で書いてください')
-        return { value: parts.at(-1)!, variable: parts.length === 2 ? parts[0] : undefined }
-      }
-      const lo = bound(sub)
-      const hi = bound(sup)
-      if (lo.variable && hi.variable && lo.variable !== hi.variable) {
-        throw new LatexError('評価の下端と上端には同じ変数を指定してください')
-      }
       const body = new Converter(this.toks.slice(start, k)).run()
       if (!body) throw new LatexError('角括弧の中に評価する式を書いてください')
-      const variable = lo.variable ?? hi.variable
-      this.out += ` @evaldiff(${[body, lo.value, hi.value, variable].filter((arg) => arg !== undefined).join(',')}) `
+      this.out += evaluationText(body, sub, sup)
       this.i = next
       return true
     }
@@ -1613,16 +1618,21 @@ class Converter {
           this.seq('\\right')
           if (this.toks[this.i] !== '\\right') throw new LatexError('括弧が閉じていません')
           const close = this.toks[this.i + 1] ?? ''
-          if ((close === '|' || close === '\\vert' || close === '\\rvert') && this.toks[this.i + 2] === '_') {
+          const bar = close === '|' || close === '\\vert' || close === '\\rvert'
+          // 縦棒の評価 \left.F\right|_a^b・\left.F\right\vert_{x=a}^{x=b} は、評価の角括弧 \Bigl[F\Bigr]_a^b と同じ（文書 21 の RD7）
+          const ends = bar ? limitsAt(this.toks, this.i + 1) : null
+          if (ends?.sub?.length && ends.sup?.length) {
+            const inner = this.out.trim()
+            if (!inner) throw new LatexError('縦棒の前に評価する式を書いてください')
+            this.i = ends.k
+            this.out = saved + evaluationText(inner, ends.sub, ends.sup)
+            return
+          }
+          if (bar && this.toks[this.i + 2] === '_') {
             const inner = this.out.trim()
             this.i += 3
             const sub = this.rawTokens()
-            const pairs = splitTop(sub, (t) => t === ',').map((p) => {
-              const eq = p.indexOf('=')
-              if (eq <= 0 || eq === p.length - 1) throw new LatexError('点での値は、式|_{x = a, y = b} の形で書いてください')
-              return `${new Converter(p.slice(0, eq)).run().trim()},${new Converter(p.slice(eq + 1)).run()}`
-            })
-            this.out = `${saved} @at(${inner},${pairs.join(',')}) `
+            this.out = `${saved} @at(${inner},${pointPairs(sub)}) `
             return
           }
           this.out = `${saved}(${this.out})`
@@ -3995,6 +4005,8 @@ export function partialLatex(latex: string, series: boolean, moving: number, spl
 const LIMIT_ARROWS = new Map([
   ['\\to', 0], ['\\rightarrow', 0], ['\\longrightarrow', 0], ['→', 0],
   ['\\uparrow', -1], ['↑', -1], ['\\downarrow', 1], ['↓', 1],
+  // 斜めの矢印 x ↘ 0（上から＝右から）・x ↗ 0（左から）は ↓・↑ と同じ（文書 21 の RD7）
+  ['\\searrow', 1], ['↘', 1], ['\\nearrow', -1], ['↗', -1],
 ])
 
 /** 極限の変数の名前（1 文字か添字つき・ギリシャ文字・{名前}） */
@@ -4076,6 +4088,9 @@ function limitApproach(sub: Token[] | null, sup: Token[] | null) {
     conditions = conditions.slice(2, -1)
   }
   const [head, domain, ...extra] = splitTop(conditions, (t) => t === ',' || t === ';' || t === '\\\\')
+  // 矢印を略した \lim_n・\lim_{n}（文字 1 つだけ）は n → ∞（文書 21 の RD7）
+  const bare = (head ?? []).filter((t) => !SPACES.has(t))
+  if (!domain && sup === null && bare.length === 1 && /^[A-Za-z]$/.test(bare[0])) return { variable: bare[0], target: '∞', side: 0, sequence: false }
   const parts = splitTop(head, (t) => LIMIT_ARROWS.has(t))
   const invalid = () => new LatexError('lim の下に x → a の形で変数と近づく先を書いてください')
   if (extra.length > 0 || parts.length !== 2) throw invalid()
@@ -4106,6 +4121,134 @@ function limitApproach(sub: Token[] | null, sup: Token[] | null) {
   const sides = [arrow, sign(mark?.[1] ?? mark?.[2] ?? ''), sign(zero?.[1] ?? ''), markedSide, restrictedSide].filter(Boolean)
   if ((sequence && sides.length > 0) || sides.some((side) => side !== sides[0])) throw new LatexError('極限の近づく向きが一致していません')
   return { variable: variable.trim(), target, side: sides[0] ?? 0, sequence }
+}
+
+// ---- 極限・評価・定義の記法（文書 21 の RD7）----
+
+/** 片側の値の束縛変数の候補（括弧の中と関数の名前に無い最初のもの） */
+const ONE_SIDED_VARS = ['t', 's', 'u', 'h', 'v', 'w']
+const SIGNS = new Set(['+', '-', '−'])
+
+/** 点での値の下付き `x=a, y=b` → `x,a,y,b`（@at の引数） */
+function pointPairs(sub: Token[]): string {
+  return splitTop(sub, (t) => t === ',').map((p) => {
+    const eq = p.indexOf('=')
+    if (eq <= 0 || eq === p.length - 1) throw new LatexError('点での値は、式|_{x = a, y = b} の形で書いてください')
+    return `${new Converter(p.slice(0, eq)).run().trim()},${new Converter(p.slice(eq + 1)).run()}`
+  }).join(',')
+}
+
+/** 評価 [F]_a^b・F|_{x=a}^{x=b} → ` @evaldiff(F,a,b[,x]) `（端は値か x=a の形） */
+function evaluationText(body: string, sub: Token[], sup: Token[]): string {
+  const bound = (tokens: Token[]) => {
+    const parts = splitTop(tokens, (token) => token === '=').map((part) => new Converter(part).run())
+    if (parts.length > 2 || parts.some((part) => !part)) throw new LatexError('評価の端点は値か x=a の形で書いてください')
+    return { value: parts.at(-1)!, variable: parts.length === 2 ? parts[0] : undefined }
+  }
+  const lo = bound(sub)
+  const hi = bound(sup)
+  if (lo.variable && hi.variable && lo.variable !== hi.variable) {
+    throw new LatexError('評価の下端と上端には同じ変数を指定してください')
+  }
+  const variable = lo.variable ?? hi.variable
+  return ` @evaldiff(${[body, lo.value, hi.value, variable].filter((arg) => arg !== undefined).join(',')}) `
+}
+
+/**
+ * 片側の値の略記の、括弧の中身 `a+0`・`a-0`・`a+`・`a-`・`a^+`・`a^{-}`・`+0`・`-0` なら、lim の下の近づく先の字句（中身そのまま）。
+ * 当てはまらなければ null。中身の深さ 0 にカンマがあれば（引数が 2 つ以上）null
+ */
+function oneSidedTarget(inner: Token[]): Token[] | null {
+  const ts = inner.filter((t) => !SPACES.has(t))
+  if (splitTop(ts, (t) => t === ',').length > 1) return null
+  const n = ts.length
+  // ±0 だけ（0 に右・左から）
+  if (n === 2 && SIGNS.has(ts[0]) && ts[1] === '0') return ts
+  let head = -1
+  if (n >= 3 && ts[n - 2] === '^' && SIGNS.has(ts[n - 1])) head = n - 2
+  else if (n >= 5 && ts[n - 4] === '^' && ts[n - 3] === '{' && SIGNS.has(ts[n - 2]) && ts[n - 1] === '}') head = n - 4
+  else if (n >= 3 && SIGNS.has(ts[n - 2]) && ts[n - 1] === '0') head = n - 2
+  else if (n >= 2 && SIGNS.has(ts[n - 1])) head = n - 1
+  if (head <= 0) return null
+  // 前が演算子・関係・開き括弧なら、片側の印ではない（a\cdot+0 など）
+  const before = ts[head - 1]
+  if (SIGNS.has(before) || before === '^' || before === '_' || before === '(' || before === '{' || before === '=' || before === ',' || before === '\\cdot' || before === '\\times') return null
+  return ts
+}
+
+/**
+ * 極限・評価・定義の記法を、今読める字句にそろえる（文書 21 の RD7。字句の段で置き換えるので、文字で打った形と同じ道に乗る）:
+ * - 片側の値 `f(a+0)`・`f(a-0)`・`f(a+)`・`f(a-)`・`f(a^+)`・`f(a^-)`・`f(+0)` → `\left(\lim_{t\to a+0} f(t)\right)`（今の `@lim` の向きの約束のまま。
+ *   関数の名前は文字 1 つ（e・i・d を除く）で、添字・累乗の後ろでないときだけ。t は中身と名前に無い文字）
+ * - 重積分の `d(x,y)`・`d(x,y,z)` → `dx\,dy(\,dz)`（直前の積分が ∬・∭ で、文字の数が合うときか、範囲の名前で書いた ∫_D のとき）。
+ *   範囲の名前で書いた積分（上の端が無い）の `d\mu` → `dA`（面積要素。∭ なら dV）
+ * - 定義の記号 `\stackrel{\mathrm{def}}{=}`・`\overset{def}{=}`・`\stackrel{\triangle}{=}`・`:=`・`≔`・`≜` → `=`
+ */
+function limitEvalNotations(toks: Token[]): Token[] {
+  const out: Token[] = []
+  /** 直前の積分記号の位置（out の中） */
+  let lastIntegral = -1
+  for (let k = 0; k < toks.length; k++) {
+    const t = toks[k]
+    if (INTEGRALS.has(t)) lastIntegral = out.length
+    // 定義の記号
+    if ((t === '\\stackrel' || t === '\\overset') && toks[k + 1] === '{') {
+      const topEnd = closingBrace(toks, k + 1)
+      const top = topEnd > 0 ? toks.slice(k + 2, topEnd).filter((x) => !['{', '}', '\\mathrm', '\\text', '\\rm', '\\textrm', '\\operatorname', '\\scriptscriptstyle', '\\scriptstyle'].includes(x) && !SPACES.has(x)).join('') : ''
+      const bottom = topEnd > 0 ? (toks[topEnd + 1] === '{' && toks[topEnd + 2] === '=' && toks[topEnd + 3] === '}' ? topEnd + 4 : toks[topEnd + 1] === '=' ? topEnd + 2 : -1) : -1
+      if ((top === 'def' || top === '\\triangle' || top === '\\vartriangle') && bottom > 0) {
+        out.push('=')
+        k = bottom - 1
+        continue
+      }
+    }
+    if ((t === ':' && toks[k + 1] === '=') || t === '≔' || t === '≜') {
+      out.push('=')
+      if (t === ':') k++
+      continue
+    }
+    // 微分記号 d（\mathrm{d} も）
+    const dLen = t === 'd' || t === '\\differentialD' ? 1 : t === '\\mathrm' && toks[k + 1] === '{' && toks[k + 2] === 'd' && toks[k + 3] === '}' ? 4 : 0
+    if (dLen > 0 && lastIntegral >= 0 && !/^[A-Za-z]$/.test(out.at(-1) ?? '')) {
+      const integral = out[lastIntegral]
+      const limits = limitsAt(out, lastIntegral)
+      const named = limits.sub !== null && limits.sup === null
+      const p = k + dLen
+      // 分母の d\mu（\frac{d\nu}{d\mu}）は変えない
+      if (toks[p] === '\\mu' && named && toks[p + 1] !== '}') {
+        out.push(...toks.slice(k, p), integral === '\\iiint' ? 'V' : 'A')
+        k = p
+        continue
+      }
+      const span = bracketSpan(toks, p, ['('])
+      const close = span ? toks[span.next - 1] : undefined
+      if (span && close === ')' && !['^', '_', '}'].includes(toks[span.next])) {
+        const names = splitTop(span.inner.filter((x) => !SPACES.has(x)), (x) => x === ',')
+        const letters = names.every((nm) => nm.length === 1 && (/^[A-Za-z]$/.test(nm[0]) || DIFF_GREEK.has(nm[0]))) && new Set(names.map((nm) => nm[0])).size === names.length
+        const multi = integral === '\\iint' || integral === '\\oiint' ? 2 : integral === '\\iiint' ? 3 : named ? names.length : 0
+        if (letters && (names.length === 2 || names.length === 3) && names.length === multi) {
+          names.forEach((nm, j) => out.push(...(j > 0 ? ['\\,'] : []), ...toks.slice(k, p), nm[0]))
+          k = span.next - 1
+          continue
+        }
+      }
+    }
+    // 片側の値 f(a+0)
+    const prev = out.at(-1) ?? ''
+    if (/^[A-Za-z]$/.test(t) && !'eid'.includes(t) && prev !== '_' && prev !== '^' && toks[k + 1] !== undefined) {
+      const span = bracketSpan(toks, k + 1, ['('])
+      const target = span && toks[span.next - 1] === ')' ? oneSidedTarget(span.inner) : null
+      if (span && target) {
+        const used = new Set([t, ...target])
+        const v = ONE_SIDED_VARS.find((c) => !used.has(c))!
+        out.push('\\left', '(', '\\lim', '_', '{', v, '\\to', ...target, '}', t, '(', v, ')', '\\right', ')')
+        k = span.next - 1
+        continue
+      }
+    }
+    out.push(t)
+  }
+  return out
 }
 
 /**

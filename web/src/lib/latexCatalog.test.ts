@@ -128,5 +128,75 @@ check('RD6 同じ行の座標の初項', text(raw`z_{n+1} = z_n^2 + (-0.7 + 0.27
 check('RD6 \\ddot と \\dot', text(raw`\ddot{x} - \mu(1 - x^2)\dot{x} + x = 0`), "x''-mu(1-x^(2))x'+x=0")
 check('RD6 右辺に t', text(raw`\ddot{x} + \delta\dot{x} - x + x^3 = \gamma \cos(\omega t)`), "x''+{delta}x'-x+x^(3)={gamma}cos({omega}t)")
 
+// ---- RD7: 極限・評価・定義の記法 ----
+// ↘・↗ は ↓・↑ と同じ（#901）
+same('RD7 ↘ と → +0', raw`\lim_{x\searrow0}\frac{\sin x}{x}`, raw`\lim_{x\to+0}\frac{\sin x}{x}`)
+same('RD7 ↘ と ↓', raw`\lim_{x\searrow0}\frac{\sin x}{x}`, raw`\lim_{x\downarrow0}\frac{\sin x}{x}`)
+same('RD7 ↗ と ↑', raw`\lim_{x\nearrow0}e^{1/x}`, raw`\lim_{x\uparrow0}e^{1/x}`)
+check('RD7 ↗ は左から', text(raw`\lim_{x\nearrow1}\frac{1}{1-x}`), '@lim(x,1,-1)((1)/(1-x))')
+check('RD7 ↘ の文字', text('\\lim_{x↘0}x'), '@lim(x,0,1)x')
+check('RD7 ↘ の主張（#901）', text(raw`\lim_{x \searrow 0} \frac{\sin x}{x} = 1, \quad \lim_{x \nearrow 0} e^{1/x} = 0`), '@lim(x,0,1)((sinx)/(x))=1,@lim(x,0,-1)e^(1/x)=0')
+// 矢印を略した \lim_n は n → ∞（#905）
+same('RD7 \\lim_n', raw`\lim_n a_n`, raw`\lim_{n\to\infty} a_n`)
+same('RD7 \\lim_{n}', raw`\lim_{n}\frac{1}{n}`, raw`\lim_{n\to\infty}\frac{1}{n}`)
+check('RD7 \\lim_{n} の文', text(raw`\lim_{n}\frac{1}{n}`), '@lim(n,∞)((1)/(n))')
+check('RD7 \\lim_{2n} は今どおり誤り', text(raw`\lim_{2n}\frac1n`).startsWith('誤り'), true)
+check('RD7 \\lim だけは今どおり誤り', text(raw`\lim\frac1n`).startsWith('誤り'), true)
+// 片側の値 f(a+0)（#904）
+check('RD7 f(a+0)', text(raw`f(a+0)`), '(@lim(t,a,1)f(t))')
+check('RD7 f(a-0)', text(raw`f(a-0)`), '(@lim(t,a,-1)f(t))')
+same('RD7 f(a+) と f(a+0)', raw`f(a+)`, raw`f(a+0)`)
+same('RD7 f(a-) と f(a-0)', raw`f(a-)`, raw`f(a-0)`)
+same('RD7 f(a^+) と f(a+0)', raw`f(a^+)`, raw`f(a+0)`)
+same('RD7 f(a^{-}) と f(a-0)', raw`f(a^{-})`, raw`f(a-0)`)
+same('RD7 f\\left(a+0\\right)', raw`f\left(a+0\right)`, raw`f(a+0)`)
+check('RD7 f(+0)', text(raw`f(+0)`), '(@lim(t,0,1)f(t))')
+// 束縛の変数は、中身と名前に無い文字（t を使っていれば s）
+check('RD7 g(t+0)', text(raw`g(t+0)`), '(@lim(s,t,1)g(s))')
+check('RD7 片側の値の和（#904）', text(raw`f(a+0) - f(a-0)`), '(@lim(t,a,1)f(t))-(@lim(t,a,-1)f(t))')
+// 片側の値にしないもの: ふつうの引数・2 つの引数・添字の後
+check('RD7 f(a+1) は今どおり', text(raw`f(a+1)`), 'f(a+1)')
+check('RD7 f(x) は今どおり', text(raw`f(x)`), 'f(x)')
+check('RD7 f(a+0,b) は今どおり', text(raw`f(a+0,b)`), 'f(a+0,b)')
+check('RD7 e^{x}(1+0) は今どおり', text(raw`e(1+0)`), 'e(1+0)')
+check('RD7 2(a+0) は今どおり', text(raw`2(a+0)`), '2(a+0)')
+// 縦棒の評価 \left.F\right|_a^b は [F]_a^b と同じ（#918）
+same('RD7 縦棒の評価', raw`\left.x^2\right|_0^1`, raw`\Bigl[x^2\Bigr]_0^1`)
+same('RD7 縦棒の評価（\\vert）', raw`\left.F(x)\right\vert_a^b`, raw`\Bigl[F(x)\Bigr]_a^b`)
+same('RD7 縦棒の評価（x=a）', raw`\left.x^2\right|_{x=0}^{x=1}`, raw`\left[x^2\right]_{x=0}^{x=1}`)
+same('RD7 縦棒の評価（上が先）', raw`\left.x^2\right|^1_0`, raw`\Bigl[x^2\Bigr]_0^1`)
+check('RD7 縦棒の評価の文', text(raw`\left.x^2\right|_0^1`), '@evaldiff(x^(2),0,1)')
+check('RD7 #918', text(raw`\Bigl[ F(x) \Bigr]_{a}^{b} = \left. F(x) \right|_{a}^{b} = \left[ F(x) \right]_{x=a}^{x=b}`), '@evaldiff(F(x),a,b)=@evaldiff(F(x),a,b)=@evaldiff(F(x),a,b,x)')
+// 点での値は今どおり（下だけ）
+check('RD7 点での値は今どおり', text(raw`\left.f\right|_{x=1,y=2}`), '@at(f,x,1,y,2)')
+// 下だけの角括弧 [F]_{x=a} は点での値（#920）
+same('RD7 角括弧の点での値', raw`\left[\frac{dy}{dx}\right]_{x=a}`, raw`\left.\frac{dy}{dx}\right|_{x=a}`)
+same('RD7 角括弧の点での値（大きさなし）', raw`[x^2]_{x=3}`, raw`\left.x^2\right|_{x=3}`)
+check('RD7 角括弧の下だけ（= 無し）は今どおり誤り', text(raw`[x^2]_{3}`).startsWith('誤り'), true)
+check('RD7 評価の角括弧は今どおり', text(raw`[x^2]_0^1`), '@evaldiff(x^(2),0,1)')
+check('RD7 同値類は今どおり', text(raw`[a]_{\sim}`), '@class(a,∼)')
+// 重積分の d(x,y)・d\mu は dx\,dy・dA（#915）
+same('RD7 d(x,y)', raw`\iint_{[0,1]\times[0,1]} xy\,d(x,y)`, raw`\iint_{[0,1]\times[0,1]} xy\,dx\,dy`)
+same('RD7 d(x,y,z)', raw`\iiint_{[0,1]\times[0,1]\times[0,1]} xyz\,d(x,y,z)`, raw`\iiint_{[0,1]\times[0,1]\times[0,1]} xyz\,dx\,dy\,dz`)
+same('RD7 \\mathrm{d}(x,y)', raw`\iint_{D} f(x,y)\,\mathrm{d}(x,y)`, raw`\iint_{D} f(x,y)\,\mathrm{d}x\,\mathrm{d}y`)
+same('RD7 dμ', raw`\int_{D} f\,d\mu`, raw`\int_{D} f\,dA`)
+check('RD7 #915', text(raw`\iint_{D} f(x,y)\,dx\,dy = \iint_{D} f(x,y)\,d(x,y) = \iint_{D} f\,dA = \int_{D} f\,d\mu`),
+  '@intset((x,y),(x,y)∈D;{d_x},{d_y})(f(x,y))=@intset((x,y),(x,y)∈D;{d_x},{d_y})(f(x,y))=@intset((x,y),(x,y)∈D;{d_A})(f)=@intset((x,y),(x,y)∈D;{d_A})(f)')
+// 積分の外・分母の d(…)・d\mu は今どおり
+check('RD7 積分の無い d(x,y)', text(raw`d(x,y)`), 'd(x,y)')
+check('RD7 分母の dμ', text(raw`\int_{A}\frac{d\nu}{d\mu}\,d\mu`).includes('@diff(mu)'), true)
+// 定義の記号は =、≒ は ≈（#935）
+same('RD7 \\coloneqq', raw`f(x)\coloneqq x^2`, raw`f(x)=x^2`)
+same('RD7 :=', raw`f(x):=x^2`, raw`f(x)=x^2`)
+same('RD7 \\triangleq', raw`f(x)\triangleq x^2`, raw`f(x)=x^2`)
+same('RD7 \\stackrel{\\mathrm{def}}{=}', raw`f(x)\stackrel{\mathrm{def}}{=}x^2`, raw`f(x)=x^2`)
+same('RD7 \\overset{def}{=}', raw`f(x)\overset{def}{=}x^2`, raw`f(x)=x^2`)
+check('RD7 ほかの \\stackrel は今どおり誤り', text(raw`a\stackrel{?}{=}b`).startsWith('誤り'), true)
+same('RD7 \\fallingdotseq', raw`\pi\fallingdotseq3.14`, raw`\pi\approx3.14`)
+check('RD7 \\leqq・\\geqq', text(raw`x\leqq1, y\geqq0`), 'x<=1,y>=0')
+check('RD7 #935', text(raw`x \leqq 1 \iff x \le 1, \quad \pi \fallingdotseq 3.14 \approx 3.14159, \quad f(x) \coloneqq x^2 \triangleq x^2`), 'x<=1⇔x<=1,pi≈3.14≈3.14159,f(x)=x^(2)=x^(2)')
+// 絶対値は今どおり
+check('RD7 絶対値は今どおり', text(raw`\left|x\right|+|y|`), 'abs(x)+abs(y)')
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latexCatalog.test.ts: すべて成功')
