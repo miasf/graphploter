@@ -33,6 +33,9 @@ check('i は実数でない', hasNonReal(v([[{ re: 0, im: 1 }]])), true)
 check('2 は実数', hasNonReal(v([[{ re: 2, im: 0 }]])), false)
 check('丸めの虚部は実数', hasNonReal(v([[{ re: 1, im: 1e-17 }]])), false)
 check('値なし', hasNonReal(undefined), false)
+// 実数の式で途中の値が実数でない（√−1 · √−1。エンジンの (NaN, NaN)。文書 22 の D11）は ⚙ を案内する。0/0 の (NaN, 0) はしない
+check('途中の値が実数でない', hasNonReal(v([[{ re: NaN, im: NaN }]])), true)
+check('定義されない', hasNonReal(v([[{ re: NaN, im: 0 }]])), false)
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('complexEval: すべて成功')

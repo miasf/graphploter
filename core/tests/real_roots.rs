@@ -30,14 +30,16 @@ fn odd_roots_of_negative_numbers_are_real() {
     assert!(near(value("surd(-32, 5)"), C::new(-2.0, 0.0)));
     assert!(near(value("surd(-8, -3)"), C::new(-0.5, 0.0)));
     assert_eq!(value("surd(0, 3)"), C::new(0.0, 0.0));
-    // 偶数の根・整数でない n は主値（前と同じ）
-    assert!(near(value("surd(-4, 2)"), C::new(0.0, 2.0)));
+    // 偶数の根・整数でない n は主値（前と同じ）。実数の式では実数でない値は値なし（文書 22 の D11）なので、主値は i のある行で見る
+    assert!(near(value("surd(-4, 2) + 0i"), C::new(0.0, 2.0)));
+    assert!(value("surd(-4, 2)").re.is_nan());
     assert!(near(value("surd(16, 4)"), C::new(2.0, 0.0)));
-    assert!(value("surd(-16, 4)").im > 1.0);
+    assert!(value("surd(-16, 4) + 0i").im > 1.0);
     assert!(near(value("surd(8, 1.5)"), C::new(4.0, 0.0)));
-    // x^(1/3) は主値のまま
+    // x^(1/3) は主値のまま（実数の式では値なし）
     let principal = C::new(1.0, 3f64.sqrt());
-    assert!(near(value("(-8)^(1/3)"), principal));
+    assert!(near(value("(-8)^(1/3) + 0i"), principal));
+    assert!(value("(-8)^(1/3)").re.is_nan());
 }
 
 #[test]
@@ -47,8 +49,8 @@ fn complex_lines_and_complex_radicands_use_the_principal_value() {
     assert!(near(value("surd(-8 + 0i, 3)"), principal));
     assert!(near(value("surd(-8, 3) + 0i"), principal));
     assert!(near(value("cbrt(-8) + 0 i"), principal));
-    // 中身が実数でない値なら主値
-    assert!(near(value("surd(sqrt(-8), 3)"), C::new(0.0, 8f64.sqrt()).powf(1.0 / 3.0)));
+    // 中身が実数でない値なら主値（実数の式の √−8 は値なし（文書 22 の D11）なので、i のある行で見る）
+    assert!(near(value("surd(sqrt(-8) + 0i, 3)"), C::new(0.0, 8f64.sqrt()).powf(1.0 / 3.0)));
     // 解析の後で i が入った式（写像 z = x + i y など）も主値: 実軸の上で実数の根に飛ばない
     let z = graph_core::diff::add(parse("x").unwrap(), graph_core::diff::mul(parse("i").unwrap(), parse("y").unwrap()));
     let e = graph_core::parser::Expr::Call(graph_core::functions::Func::Surd, vec![z, graph_core::parser::Expr::Num(3.0)]);

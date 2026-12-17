@@ -547,3 +547,153 @@ fn rc10_sin_xy_time() {
     eprintln!("z = sin(xy): 2 段目なし {off:.2} ms、あり {on:.2} ms");
     assert!(on <= 1.2 * off, "2 段目なし {off:.2} ms、あり {on:.2} ms");
 }
+
+// ---- RC11: 実数の式の途中の実数でない値（D11。issue #135 の決め）。i を書かない式では、途中で実数でない値になる点を描かない ----
+
+/// 2D の曲線の頂点（表示範囲 ±3）。`strict` が偽なら実数の式の約束を切って（RC11 の前と同じ道で）描く
+fn rc11_curve(src: &str, strict: bool) -> Vec<[f64; 3]> {
+    let m = graph_core::eval::with_real_strict(strict, || run_2d(src, (-3.0, 3.0)));
+    rc3_vertices(&m)
+}
+
+/// $y = (\sqrt x)^2$・$y = \ln x - \ln x$・$y = (x^{1/3})^3$ は $x \ge 0$ でだけ描く（曲線はそれぞれ $y = x$・$0$・$x$）。
+/// RC11 の前は途中の $\sqrt{-1} = i$・$\ln(-1) = \pi i$・主値の立方根を使って $x < 0$ にも線を描いていた（約束を切ると今もそう描く）
+#[test]
+fn rc11_intermediate_non_real_points_are_not_drawn() {
+    let id = |x: f64| x;
+    let zero = |_: f64| 0.0;
+    let cases: [(&str, &dyn Fn(f64) -> f64); 3] = [("y=(sqrt(x))^(2)", &id), ("y=ln(x)-ln(x)", &zero), ("y=(x^(1/3))^(3)", &id)];
+    for (src, want) in cases {
+        let before = rc11_curve(src, false);
+        assert!(before.iter().any(|p| p[0] < -1.0), "{src}: 約束を切ると x < 0 にも線があるはず");
+        let vs = rc11_curve(src, true);
+        assert!(vs.len() > 50, "{src}: 頂点 {}", vs.len());
+        assert!(vs.iter().all(|p| p[0] >= 0.0), "{src}: x < 0 の頂点 {:?}", vs.iter().find(|p| p[0] < 0.0));
+        assert!(vs.iter().any(|p| p[0] > 2.5), "{src}: x > 0 の線が足りない");
+        let worst = vs.iter().map(|p| (p[1] - want(p[0])).abs()).fold(0.0, f64::max);
+        assert!(worst < 1e-4, "{src}: 曲線からのずれ {worst:e}");
+    }
+}
+
+/// 一覧の 537 $z = \sqrt x\sqrt y$（箱 ±2）: 面の頂点は全部 $x \ge 0, y \ge 0$。前は $x, y < 0$ にも $-\sqrt{xy}$ の面を描いていた
+#[test]
+fn rc11_sqrt_product_surface_is_one_quadrant() {
+    let src = "z=sqrt(x)sqrt(y)";
+    let before = rc3_vertices(&graph_core::eval::with_real_strict(false, || run_3d(src, 2.0)));
+    assert!(before.iter().any(|p| p[0] < -0.5 && p[1] < -0.5), "約束を切ると x, y < 0 にも面があるはず");
+    let vs = rc3_vertices(&run_3d(src, 2.0));
+    assert!(vs.len() > 1000, "頂点 {}", vs.len());
+    assert!(vs.iter().all(|p| p[0] >= 0.0 && p[1] >= 0.0), "x < 0 か y < 0 の頂点 {:?}", vs.iter().find(|p| p[0] < 0.0 || p[1] < 0.0));
+    assert!(vs.iter().any(|p| p[0] > 1.9 && p[1] > 1.9), "x, y > 0 の面が足りない");
+}
+
+/// 定数: `sqrt(-1)sqrt(-1)` は「実数の値になりません」（欄の値・値の行の (NaN, NaN)・厳密値の道）。
+/// ⚙「複素数として評価」の +0i の式（`sqrt(-1+0i)sqrt(-1+0i)`・`(…)+0i`）は −1。もともと定義されない 0/0 は (NaN, 0) のまま。
+/// Re・Im を使う式は値を複素数として考えている式なので、今のまま（Im √−4 = 2）
+#[test]
+fn rc11_constant_rows() {
+    use graph_core::exact::{evaluate, Outcome};
+    let params = Params::new();
+    let _d = expand::install(expand::Defs::parse("", &params));
+    assert_eq!(graph_core::equation::eval_constant("sqrt(-1)sqrt(-1)"), Err("実数の値になりません".to_string()));
+    let v = graph_core::equation::eval_constant("sqrt(-1+0i)sqrt(-1+0i)").unwrap();
+    assert!((v + 1.0).abs() < 1e-12, "sqrt(-1+0i)sqrt(-1+0i) = {v}");
+    let v = graph_core::equation::eval_constant("Im(sqrt(-4))").unwrap();
+    assert!((v - 2.0).abs() < 1e-12, "Im(sqrt(-4)) = {v}");
+    // 値の行（[形, 個数, 長さ, numeric, 全部の個数, re, im]）
+    let value = |src: &str| run_2d(src, (-3.0, 3.0)).values();
+    for src in ["sqrt(-1)sqrt(-1)", "sqrt(-4)", "ln(-1)-ln(-1)", "(-8)^(1/3)"] {
+        let v = value(src);
+        assert!(v.len() == 7 && v[5].is_nan() && v[6].is_nan(), "{src}: {v:?}");
+    }
+    let v = value("0/0");
+    assert!(v.len() == 7 && v[5].is_nan() && v[6] == 0.0, "0/0: {v:?}");
+    for src in ["sqrt(-1+0i)sqrt(-1+0i)", "(sqrt(-1)sqrt(-1))+0i"] {
+        let v = value(src);
+        assert!(v.len() == 7 && (v[5] + 1.0).abs() < 1e-12 && v[6].abs() < 1e-12, "{src}: {v:?}");
+    }
+    let v = value("sqrt(-4)+0i");
+    assert!(v.len() == 7 && v[5].abs() < 1e-12 && (v[6] - 2.0).abs() < 1e-12, "sqrt(-4)+0i: {v:?}");
+    let v = value("surd(-8,3)");
+    assert!(v.len() == 7 && (v[5] + 2.0).abs() < 1e-12 && v[6] == 0.0, "実数の立方根: {v:?}");
+    // 厳密値の道も答えを出さない（+0i の式は −1）
+    match evaluate("sqrt(-1)sqrt(-1)", &params).outcome {
+        Outcome::NotFound(why) => assert!(why.contains("実数の値になりません"), "{why}"),
+        other => panic!("sqrt(-1)sqrt(-1): {other:?}"),
+    }
+    assert!(matches!(evaluate("(sqrt(-1)sqrt(-1))+0i", &params).outcome, Outcome::Found(_)));
+}
+
+/// $y = \sqrt{x^2}$・$y = \sqrt[3]{x}$（#165 の実数の根）・$y = \lvert x\rvert^{1/3}$ は今どおり全部の $x$ で描く
+/// （約束の有無で曲線がビットまで同じ）
+#[test]
+fn rc11_real_valued_forms_cover_every_x() {
+    for src in ["y=sqrt(x^(2))", "y=surd(x,3)", "y=cbrt(x)", "y=abs(x)^(1/3)"] {
+        let strict = rc11_curve(src, true);
+        assert_eq!(strict, rc11_curve(src, false), "{src}: 約束で曲線が変わった");
+        let lo = strict.iter().map(|p| p[0]).fold(f64::INFINITY, f64::min);
+        let hi = strict.iter().map(|p| p[0]).fold(f64::NEG_INFINITY, f64::max);
+        assert!(lo < -2.9 && hi > 2.9, "{src}: x の範囲 {lo}〜{hi}");
+    }
+}
+
+/// 特殊関数（besselK・超幾何関数。中で複素数を使って計算する）と、もともと複素数の値の関数の絶対値（|Y_2^1|・|H_0^{(1)}|）・
+/// 実数でない値になる所のある W の値は、約束の有無でビットまで同じ（同じ実行の中で、約束を切った値と比べる）
+#[test]
+fn rc11_special_functions_are_unchanged() {
+    use num_complex::Complex64 as C;
+    let xs: Vec<f64> = (0..241).map(|k| -6.0 + 0.05 * k as f64).collect();
+    for src in [
+        "besselK(0, x)",
+        "besselK(1/3, x)",
+        "x besselK(2.5, x^(2)+0.1)",
+        "hyp2F1(1/2, 1/3, 3/2, x)",
+        "hyp1F1(1/2, 3/2, x)",
+        "hyp0F1(2, x)",
+        "hypU(1, 2, x)",
+        "abs(sphericalHarmonicY(2, 1, x, 0.4))",
+        "abs(hankelH1(0, x))",
+        "lambertW(x)",
+    ] {
+        let run = |strict: bool| {
+            graph_core::eval::with_real_strict(strict, || {
+                let p = graph_core::equation::compile_vars(src, &["x"], &Params::new()).unwrap();
+                let mut out = vec![C::new(0.0, 0.0); xs.len()];
+                p.eval_batch(&[&xs], &mut out);
+                out
+            })
+        };
+        let (a, b) = (run(true), run(false));
+        let same = |p: f64, q: f64| p.to_bits() == q.to_bits() || (p.is_nan() && q.is_nan());
+        for (k, (u, v)) in a.iter().zip(&b).enumerate() {
+            assert!(same(u.re, v.re) && same(u.im, v.im), "{src} の x = {}: {u} と {v}", xs[k]);
+        }
+    }
+}
+
+/// 領域・集合の条件をまとめる min・max（「かつ」「または」）で、値の無い条件（$x < 0$ の $y \le \sqrt x$・$y \le \ln x$）を外として扱う。
+/// min・max は NaN を引数の順で拾ったり捨てたりするので、RC11 で途中の値が無くなった条件が、順によって「または」のほかの条件
+/// （$y \ge 2$）を消したり、「かつ」のほかの条件だけで中にしたりしないこと（`diff::nan_outside`）
+#[test]
+fn rc11_regions_treat_undefined_conditions_as_outside() {
+    // 「または」: x < 0 でも y ≥ 2 は塗る（どちらの順でも）。y ≤ ln x・y ≤ √x の側は x < 0 で塗らない
+    for src in ["y<=ln(x)∨y>=2", "y>=2∨y<=ln(x)", "y<=sqrt(x)∨y>=2", "y>=2∨y<=sqrt(x)"] {
+        let vs = rc3_vertices(&run_2d(src, (-3.0, 3.0)));
+        assert!(vs.iter().any(|p| p[0] < -1.0 && p[1] > 2.5), "{src}: x < 0 の y ≥ 2 が無い");
+        assert!(!vs.iter().any(|p| p[0] < -0.05 && p[1] < 1.95), "{src}: x < 0 の y < 2 を塗った {:?}", vs.iter().find(|p| p[0] < -0.05 && p[1] < 1.95));
+    }
+    // 集合の上の積分（条件を max_k min_j でまとめる道）: x < 0 は y ≤ √x が成り立たないので領域の外
+    for (src, want) in [
+        ("@intset((x,y), (x,y)∈⦃(x,y)∣0<=y,y<=sqrt(x),x<=1⦄)(1)", 2.0 / 3.0),
+        ("@intset((x,y), (x,y)∈⦃(x,y)∣y<=sqrt(x),0<=y,x<=1⦄)(1)", 2.0 / 3.0),
+        // RC11 の前は x < 0 の −1 ≤ y ≤ 0 も数えて 4.9 だった
+        ("@intset((x,y), (x,y)∈⦃(x,y)∣-1<=y,y<=sqrt(x),x<=1⦄)(1)", 5.0 / 3.0),
+    ] {
+        let v = value_and_notes(src).0.unwrap_or_else(|e| panic!("{src}: {e}"));
+        assert!((v - want).abs() < 1e-8, "{src} = {v}（正解 {want}）");
+    }
+    // 境界の上の積分の自己検査（面積を塗る所の式で求積する相手）も、x < 0 を数えない（√x の縁 x = 0 の線分が境界の候補に無い集合だけ注意）
+    let (v, notes) = value_and_notes("@intset((x,y), (x,y)∈∂⦃(x,y)∣0<=y,y<=sqrt(x),x<=1⦄; {vec})((-y,x))");
+    assert!((v.unwrap() - 4.0 / 3.0).abs() < 1e-8);
+    assert!(!notes.contains("精度に注意"), "{notes}");
+}

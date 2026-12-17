@@ -42,6 +42,9 @@ check('数値でも大きい実部は残す', show(ncplx(1e-6, 1)).includes('10�
 check('式の値（数値の手続きでない）は丸めない', show(cplx(1e-13, 1)) === show(cplx(0, 1)), false)
 check('積分の 2', show(real(2, true)), '≈ 2')
 check('NaN', show(real(NaN)), '定義されません')
+// 実数の式で途中の値が実数でない（√−1 · √−1。エンジンの (NaN, NaN)。文書 22 の D11）
+check('実数でない', show(cplx(NaN, NaN)), '実数の値になりません')
+check('組の成分が実数でない', show({ shape: 'tuple', items: [[{ re: 1, im: 0 }, { re: NaN, im: NaN }]], total: 1, numeric: false }), '= (1, 実数の値になりません)')
 check('√2 を押した後', show(real(Math.SQRT2), true), '≈ 1.4142135623730951')
 // 時間で区切った途中の値（docs/plan-bugfix.md の 2.3。BF16）: 「≈」と「（途中）」
 check('途中の値', show({ ...real(1.6449), partial: true }), '≈ 1.6449（途中）')

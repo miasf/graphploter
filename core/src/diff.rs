@@ -165,6 +165,18 @@ pub fn sub(a: Expr, b: Expr) -> Expr {
     }
 }
 
+/// 領域の条件の不等式 1 本の値 `g`（`inside_le` なら g ≤ 0 が中、でなければ g ≥ 0 が中）を、値の無い所（NaN。実数の式の約束で
+/// 途中の値が実数でない所など。文書 22 の D11）で外になる値（+∞・−∞）にする。min・max は NaN を引数の順で拾ったり捨てたりする
+/// （min(a, b) = b < a ? b : a）ので、「かつ」「または」でまとめる前に包む（x < 0 で y ≤ √x を捨てて、ほかの条件だけで中にしない）
+pub fn nan_outside(g: Expr, inside_le: bool) -> Expr {
+    // min(+∞, g) = g < +∞ ? g : +∞（NaN は +∞）、max(−∞, g) = g > −∞ ? g : −∞（NaN は −∞）
+    if inside_le {
+        Expr::Call(Func::Min, vec![num(f64::INFINITY), g])
+    } else {
+        Expr::Call(Func::Max, vec![num(f64::NEG_INFINITY), g])
+    }
+}
+
 pub fn mul(a: Expr, b: Expr) -> Expr {
     match (as_num(&a), as_num(&b)) {
         (Some(x), Some(y)) => num(x * y),

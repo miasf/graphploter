@@ -192,9 +192,16 @@ struct Builder {
     seen: crate::adaptive::HashMap<OpKey, usize>,
     /// 特殊関数の代理（[`Builder::append_code`] で元の命令列から引き継いだもの。命令の番号と代理）
     proxies: Vec<(usize, Arc<Proxy>)>,
+    /// 実数の式の印（[`Code`] の `strict`。文書 22 の D11）。畳み込む定数にも同じ約束を使う
+    strict: bool,
 }
 
 impl Builder {
+    /// `code` から作る命令列の組み立て（実数の式の印を引き継ぐ）
+    fn like(code: &Code) -> Builder {
+        Builder { strict: code.strict, ..Builder::default() }
+    }
+
     /// 命令を1つ追加して、その番号を返す。引数がすべて定数なら、その場で計算して定数にする。
     /// 同じ命令がすでにあれば、その番号を返す
     fn push(&mut self, op: Op) -> usize {
@@ -228,6 +235,8 @@ impl Builder {
             }
             _ => None,
         };
+        // 実数の式（D11）: 実数の定数から実数でない値を作る命令（√−1 など）は、定数でも値なし
+        let folded = folded.map(|c| if self.strict && leaves_reals(&op, |k| self.const_of(k).unwrap_or(C::new(f64::NAN, f64::NAN)), c) { NOT_REAL } else { c });
         let op = match folded {
             Some(c) => Op::Const(c),
             None => op,
@@ -330,6 +339,107 @@ fn exact_call(op: &Op, get: impl Fn(usize) -> C) -> C {
     }
 }
 
+// ---- 実数の式の約束（文書 22 の RC11・D11。issue #135 の決め）----
+//
+// i を書かず、複素数のパラメータも Re・Im・conj・arg も使わない式（実数の式）では、実数の引数から実数でない値を作る初等関数の
+// 命令（√ と偶数・整数でない根・ln・log・負の底の整数でない累乗・|x| > 1 の arcsin・arccos・x < 1 の arcosh・|x| > 1 の artanh）の
+// 結果を NaN（その点は定義されない）にする。前は値を複素数で計算して最後の値の虚部だけを見ていたので、√−1 · √−1 = −1・
+// (√x)² = x（x < 0 でも）・ln x − ln x = 0 を実数の値として描いていた（GPU（GLSL）の実数の道は前から定義されない点にしていた）。
+// 特殊関数は命令の結果を変えない（|Y_l^m|・|H_ν^{(1)}| のように、もともと複素数の値の関数があり、中で複素数を使う計算もそのまま）。
+// 実数だけの計算（[`Code::chunk_real`]）は定義域の外で複素数の計算に回すので、約束は複素数の計算（[`Code::chunk_complex`]）と
+// 定数の畳み込み（[`Builder::push`]）にだけ入れる（実数で計算できる点の値はビットまで前と同じ）
+
+thread_local! {
+    /// 実数の式の約束を使うか（[`with_real_strict`]。既定は使う）
+    static REAL_STRICT: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+    /// 複素数のスライダーにしたパラメータの名前（[`set_complex_params`]。今の値の虚部が 0 でも、それを使う式は実数の式でない）
+    static COMPLEX_PARAMS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 実数の式の約束で、値なしにした命令の値
+const NOT_REAL: C = C::new(f64::NAN, f64::NAN);
+
+/// 実数の式の約束（D11）を `on` にして `f` を動かし、元に戻す。切った値は前と同じ（途中の値が複素数でも、最後の値の虚部だけを見る）。
+/// 定数の行の値が「途中の値が実数でないので値なし」か「もともと定義されない（0/0）」かを見分けるのと、テストで比べるのに使う
+pub fn with_real_strict<T>(on: bool, f: impl FnOnce() -> T) -> T {
+    let _back = real_strict_scope(on);
+    f()
+}
+
+/// [`with_real_strict`] の、値を落とした所で元に戻す形（[`crate::plot`] が複素数の色分けの行の間だけ約束を切るのに使う）
+pub struct RealStrictScope(bool);
+
+impl Drop for RealStrictScope {
+    fn drop(&mut self) {
+        REAL_STRICT.with(|s| s.set(self.0));
+    }
+}
+
+/// 実数の式の約束を `on` にし、戻り値を落とした所で元に戻す
+pub fn real_strict_scope(on: bool) -> RealStrictScope {
+    RealStrictScope(REAL_STRICT.with(|s| s.replace(on)))
+}
+
+/// 複素数のスライダーにしたパラメータの名前を覚える（[`crate::plot`] の間だけ。終わりに空を渡す）
+pub fn set_complex_params(names: &[String]) {
+    COMPLEX_PARAMS.with(|c| *c.borrow_mut() = names.to_vec());
+}
+
+/// 式 `expr` が実数の式（D11）か: i を書かず、Re・Im・conj・arg を使わず（複素数として考えている式）、
+/// 使うパラメータの値がどれも実数で、複素数のスライダーでもない。約束を切っている間（[`with_real_strict`]）は偽
+pub fn real_expression(expr: &Expr, params: &Params) -> bool {
+    if !REAL_STRICT.with(|s| s.get()) || crate::parser::uses_i(expr) || uses_complex_fn(expr) {
+        return false;
+    }
+    let mut names = Vec::new();
+    expr.collect_vars(&mut names);
+    COMPLEX_PARAMS.with(|cp| {
+        let cp = cp.borrow();
+        names.iter().all(|n| params.get(n).is_none_or(|c| c.im == 0.0 && !cp.contains(n)))
+    })
+}
+
+/// 式が Re・Im・conj・arg を使うか（値を複素数として考えている式。[`real_expression`]）
+fn uses_complex_fn(e: &Expr) -> bool {
+    match e {
+        Expr::Call(Func::Re | Func::Im | Func::Conj | Func::Arg, _) => true,
+        Expr::Num(_) | Expr::Const(_) | Expr::Var(_) | Expr::Prime { .. } | Expr::Cond(_) | Expr::Text(_) => false,
+        Expr::Neg(a) => uses_complex_fn(a),
+        Expr::Bin(_, a, b) => uses_complex_fn(a) || uses_complex_fn(b),
+        Expr::Call(_, v) | Expr::Tuple(v) | Expr::List(v) | Expr::Apply { args: v, .. } | Expr::Op { args: v, .. } | Expr::Matrix { items: v, .. } => v.iter().any(uses_complex_fn),
+        Expr::Index { index, .. } => uses_complex_fn(index),
+        Expr::Binder { args, body, .. } => args.iter().any(uses_complex_fn) || uses_complex_fn(body),
+    }
+}
+
+/// 実数の引数から実数でない値を作りうる初等関数の命令か（D11 の約束で見る命令）
+fn domain_op(op: &Op) -> bool {
+    matches!(
+        op,
+        Op::Bin(BinOp::Pow, ..) | Op::Call1(Func::Sqrt | Func::Ln | Func::Log10 | Func::Asin | Func::Acos | Func::Acosh | Func::Atanh, _) | Op::Call2(Func::Surd, ..)
+    )
+}
+
+/// 値が実数とみなせるか（[`as_real`] と同じ幅）
+#[inline]
+fn real_ish(z: C) -> bool {
+    z.im.abs() <= 1e-9 * z.re.abs().max(1.0)
+}
+
+/// 命令 `op`（`arg(k)` は k 番目の命令の値）が、実数の引数から実数でない値 `r` を作ったか（D11 で値なしにする所）。
+/// 虚部が有限でない値（実数の累乗のあふれ (10²⁰⁰)³ = ∞ + NaN i。値の行は ∞ と読む）・NaN は今のまま
+#[inline]
+fn leaves_reals(op: &Op, arg: impl Fn(usize) -> C, r: C) -> bool {
+    domain_op(op)
+        && r.im.is_finite()
+        && !real_ish(r)
+        && match op {
+            Op::Bin(_, a, b) | Op::Call2(_, a, b) => real_ish(arg(*a)) && real_ish(arg(*b)),
+            Op::Call1(_, a) => real_ish(arg(*a)),
+            _ => false,
+        }
+}
+
 /// 実数だけの計算で扱える命令か（代理を除く）
 fn op_real(op: &Op) -> bool {
     match op {
@@ -401,12 +511,15 @@ struct Code {
     /// 命令そのもの（`ops`）は元のままなので、式の形を調べる所（区間演算・GLSL・因数分け・段差の枝）は代理に気づかない。
     /// 代理を使うのは点の値の計算（[`Code::chunk_real`]・[`Code::chunk_complex`]）だけ
     proxies: Vec<Option<ProxyAt>>,
+    /// 実数の式の印（文書 22 の D11。[`real_expression`]）: 複素数の計算で、実数の引数から実数でない値を作った初等関数の命令の値を NaN にする
+    strict: bool,
 }
 
 impl Code {
     /// 結果に使われない命令（畳み込まれた定数の引数など）を捨てて、命令列を仕上げる
     fn new(b: Builder, outs: Vec<usize>) -> Code {
         let proxied = b.proxies;
+        let strict = b.strict;
         let ops = b.ops;
         let mut used = vec![false; ops.len()];
         for &o in &outs {
@@ -447,7 +560,7 @@ impl Code {
         }
         let real = kept.iter().all(op_real);
         let try_real = kept.iter().all(op_try_real);
-        let mut code = Code { ops: kept, outs: outs.into_iter().map(|o| at[o]).collect(), real, try_real, proxies: Vec::new() };
+        let mut code = Code { ops: kept, outs: outs.into_iter().map(|o| at[o]).collect(), real, try_real, proxies: Vec::new(), strict };
         code.set_proxies(proxied.into_iter().filter(|&(i, _)| at[i] != usize::MAX).map(|(i, p)| (at[i], p)));
         code
     }
@@ -639,6 +752,14 @@ impl Code {
                 }
                 // 式で解けない写像の値: 座標が実数でない点は NaN（同じ塊を実数で計算した後なら、覚えた結果を読むだけ）
                 Op::Root(m, args) => root_complex(m, args, done, w, len, dst),
+            }
+            // 実数の式（D11）: 実数の引数から実数でない値を作った初等関数の命令は、その点で値なし
+            if self.strict && domain_op(op) {
+                for (j, d) in dst.iter_mut().enumerate() {
+                    if leaves_reals(op, |k| done[k * w + j], *d) {
+                        *d = NOT_REAL;
+                    }
+                }
             }
         }
     }
@@ -1162,7 +1283,8 @@ impl Program {
 
     /// パラメータ付きでコンパイルする。`params` にある文字は、その値の定数として扱う。
     pub fn compile_with(expr: &Expr, vars: &[&str], params: &Params) -> Result<Program, String> {
-        let mut c = Compiler { b: Builder::default(), vars, params, used_params: Vec::new(), principal_roots: crate::parser::uses_i(expr), roots: Vec::new(), unknown: None };
+        let b = Builder { strict: real_expression(expr, params), ..Builder::default() };
+        let mut c = Compiler { b, vars, params, used_params: Vec::new(), principal_roots: crate::parser::uses_i(expr), roots: Vec::new(), unknown: None };
         let root = match c.emit(expr) {
             Ok(root) => root,
             Err(err) => {
@@ -1390,7 +1512,7 @@ impl Program {
         if k == 0 {
             return Branches { code: None, k: 0 };
         }
-        let mut b = Builder::default();
+        let mut b = Builder::like(&self.code);
         let at = b.append(&self.code.ops, &|v| Op::Var(v));
         let outs: Vec<usize> = sites
             .iter()
@@ -1446,7 +1568,7 @@ impl Program {
     pub fn frozen(&self, k: &[f64]) -> Program {
         let sites = self.branch_site_ops();
         assert_eq!(sites.len(), k.len());
-        let mut b = Builder::default();
+        let mut b = Builder::like(&self.code);
         let mut at: Vec<usize> = Vec::with_capacity(self.code.ops.len());
         for (i, op) in self.code.ops.iter().enumerate() {
             let new = if let Some(s) = sites.iter().position(|&x| x == i) {
@@ -1551,13 +1673,18 @@ impl Program {
 
     /// 命令 `root` の値の範囲（変数の範囲 `boxes` の上の区間演算）。区間演算が使えない部分（特殊関数など）を含めば None
     fn op_interval(&self, root: usize, boxes: &[Interval]) -> Option<Interval> {
-        let mut b = Builder::default();
+        let mut b = Builder::like(&self.code);
         let at = b.append(&self.code.ops, &Op::Var);
         let code = Code::new(b, vec![at[root]]);
         if !code.real {
             return None;
         }
         code.interval(boxes)
+    }
+
+    /// 実数の式（文書 22 の D11。[`real_expression`]）としてコンパイルしたか: 途中で実数でない値になる点は値なし
+    pub fn is_real_expression(&self) -> bool {
+        self.code.strict
     }
 
     /// 区間演算が使える式か（定数がすべて実数で、関数が初等関数だけ。特殊関数・虚数の定数を使う式は使えない）
@@ -1891,9 +2018,10 @@ pub struct ProgramSet {
 }
 
 impl ProgramSet {
-    /// `progs`（変数の並びが同じ式）を1つにまとめる
+    /// `progs`（変数の並びが同じ式）を1つにまとめる。実数の式の印（D11）は、全部の式が実数の式のときだけ
+    /// （i を書いた成分がある組は複素数の式。命令を成分どうしで共有するので、成分ごとには分けない）
     pub fn new(progs: &[Program]) -> ProgramSet {
-        let mut b = Builder::default();
+        let mut b = Builder { strict: !progs.is_empty() && progs.iter().all(|p| p.code.strict), ..Builder::default() };
         let outs = progs.iter().map(|p| b.append_code(&p.code, &Op::Var)[p.code.outs[0]]).collect();
         ProgramSet { code: Code::new(b, outs), nvars: progs.first().map_or(0, |p| p.vars.len()) }
     }
@@ -1910,7 +2038,7 @@ impl ProgramSet {
     /// いくつかの変数を値に固定した式にする（`fixed` は (変数の番号, 値)）。
     /// 固定した変数だけで決まる部分は、ここで計算して定数にする
     pub fn bind(&self, fixed: &[(usize, f64)]) -> ProgramSet {
-        let mut b = Builder::default();
+        let mut b = Builder::like(&self.code);
         let at = b.append_code(&self.code, &|k| match fixed.iter().find(|(v, _)| *v == k) {
             Some(&(_, x)) => Op::Const(C::new(x, 0.0)),
             None => Op::Var(k),
@@ -2169,10 +2297,11 @@ mod tests {
     fn complex_values() {
         // i^2 = -1
         assert_eq!(eval_xy("i^2", 0.0, 0.0), C::new(-1.0, 0.0));
-        // sqrt(-4) = 2i → 実数としては定義されない
-        let z = eval_xy("sqrt(x)", -4.0, 0.0);
+        // sqrt(-4) = 2i → 実数としては定義されない（i のある式。i の無い実数の式は、途中の値も実数でない所は値なし。文書 22 の D11）
+        let z = eval_xy("sqrt(x+0i)", -4.0, 0.0);
         assert!((z - C::new(0.0, 2.0)).norm() < 1e-12);
         assert!(as_real(z).is_nan());
+        assert!(eval_xy("sqrt(x)", -4.0, 0.0).re.is_nan());
         // (-2)^2 = 4（虚部のゴミが出ない）
         assert_eq!(eval_xy("x^2", -2.0, 0.0), C::new(4.0, 0.0));
         // 負の数の実数乗で絶対値がとても小さいものも、実数の 0 とはみなさない

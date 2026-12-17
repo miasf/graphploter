@@ -83,8 +83,8 @@ fn complex_values() {
     assert_eq!((re, im), (1.0, 2.0));
     let (re, im, _) = scalar("e^(i π/3)", "");
     assert!((re - 0.5).abs() < 1e-15 && (im - 0.8660254037844386).abs() < 1e-15, "{re} {im}");
-    // ln(−1) = πi（実数でないので点にならず、今は何も出ない式）
-    let (re, im, _) = scalar("ln(-1)", "");
+    // ln(−1) + 0i = πi（i を書いた式。ln(−1) だけなら実数の式なので、文書 22 の D11 で実数の値にならない）
+    let (re, im, _) = scalar("ln(-1)+0i", "");
     assert!(re.abs() < 1e-15 && (im - std::f64::consts::PI).abs() < 1e-15, "{re} {im}");
 }
 
@@ -195,9 +195,9 @@ fn infinite_and_undefined_values_are_real() {
         let v = values(src);
         assert!(v.len() == 7 && v[5].is_nan() && v[6] == 0.0, "{src}: {v:?}");
     }
-    // 複素数の値はそのまま
-    let v = values("sqrt(-4)");
-    assert!(v.len() == 7 && v[5] == 0.0 && v[6] == 2.0, "sqrt(-4): {v:?}");
+    // 複素数の値はそのまま（i を書いた式。実数の式の sqrt(-4) は文書 22 の D11 で実数の値にならない）
+    let v = values("sqrt(-4)+0i");
+    assert!(v.len() == 7 && v[5] == 0.0 && v[6] == 2.0, "sqrt(-4)+0i: {v:?}");
 }
 
 /// #263: 等式の行 y = 1/a（a = 0）は値の行が無いので、値がどこでも定義されないことを `undefined_note` で知らせる

@@ -16,6 +16,9 @@ use std::cell::RefCell;
 pub enum Approx {
     Real(f64),
     Complex(f64, f64),
+    /// 実数の式（文書 22 の D11）で、途中の値が実数でないので値が無い（√−1 · √−1）。画面へは (NaN, NaN) で渡す
+    /// （「実数の値になりません」と ⚙「複素数として評価」の案内。もともと定義されない 0/0 は Real(NaN) = (NaN, 0)）
+    NotReal,
 }
 
 impl Approx {
@@ -28,6 +31,7 @@ impl Approx {
         match self {
             Self::Real(v) => (v, 0.0),
             Self::Complex(re, im) => (re, im),
+            Self::NotReal => (f64::NAN, f64::NAN),
         }
     }
 }
@@ -97,6 +101,11 @@ fn number(e: &Expr, params: &Params) -> Option<Shown> {
     let mut out = [C::new(0.0, 0.0)];
     prog.eval_batch(&[], &mut out);
     let z = out[0];
+    // 実数の式（文書 22 の D11）で、途中の値が実数でないので値が無い（√−1 · √−1・√−4）: 「実数の値になりません」（画面は ⚙ の案内も出す）。
+    // 約束を切った値（途中の複素数を使う）が有限なら、もともと定義されない式（0/0）とは分ける
+    if prog.is_real_expression() && z.re.is_nan() && crate::equation::not_real_by_d11(e, params) {
+        return Some(Shown { approx: Approx::NotReal, exact: None });
+    }
     if !(z.re.is_finite() && z.im.is_finite()) {
         // 複素数の道では ±∞ の虚部が NaN になる（Γ(172) = ∞ + NaN i）・1/0 が NaN + NaN i になる。実数の道で ±∞（1/0・Γ(172)・100000!）か
         // 定義されない（0/0）なら実数の値にする（画面が「値が実数になりません。⚙ の複素数の色分けで…」と言わないように。#263）
@@ -172,7 +181,7 @@ pub fn real(v: f64, numeric: bool) -> Values {
 }
 
 /// 画面に渡す並び: `[形 (1 数, 2 組, 3 リスト, 4 組のリスト), 個数, 1 個の長さ, numeric (0/1), 全部の個数, (re, im) × 個数 × 長さ]`。
-/// 値が無ければ空
+/// 値が無ければ空。(NaN, NaN) は [`Approx::NotReal`]（実数の式で途中の値が実数でない）
 pub fn flatten(v: Option<&Values>) -> Vec<f64> {
     let Some(v) = v else { return Vec::new() };
     let len = v.items.first().map_or(0, Vec::len);

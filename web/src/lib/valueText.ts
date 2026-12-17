@@ -35,8 +35,17 @@ export function formatNumber(v: number, digits = 10): string {
   return s.replace('-', '−')
 }
 
+/**
+ * 実数の式で、途中の値が実数でないので値が無い（エンジンの (NaN, NaN)。core/src/value.rs の `Approx::NotReal`。文書 22 の D11）。
+ * もともと定義されない値（0/0）は (NaN, 0)
+ */
+export function notRealValue(z: { re: number; im: number }): boolean {
+  return Number.isNaN(z.re) && Number.isNaN(z.im)
+}
+
 /** 複素数: a + bi・a − bi（虚部が 0 なら実数だけ、実部が 0 なら bi。±1 は i・−i） */
 export function formatApprox(re: number, im: number, digits = 10): string {
+  if (notRealValue({ re, im })) return '実数の値になりません'
   if (!Number.isFinite(im) || im === 0) return formatNumber(re, digits)
   const b = Math.abs(im)
   const bt = b === 1 ? '' : formatNumber(b, digits)
@@ -75,7 +84,7 @@ export function valueText(v: ShownValue, full = false): { relation: '=' | '≈' 
   }
   const one = (z: Z) => formatComplex(snap(z), digits)
   const flat = v.items.flat()
-  if (v.shape === 'scalar' && flat.length > 0 && Number.isNaN(flat[0].re)) return { relation: '', text: '定義されません' }
+  if (v.shape === 'scalar' && flat.length > 0 && Number.isNaN(flat[0].re)) return { relation: '', text: notRealValue(flat[0]) ? '実数の値になりません' : '定義されません' }
   const exact = !v.numeric && !v.partial && flat.every((z) => exactAt10(z.re) && exactAt10(z.im))
   const relation = exact ? '=' : '≈'
   const tuple = (row: Z[]) => `(${row.map(one).join(', ')})`

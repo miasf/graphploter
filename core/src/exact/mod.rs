@@ -382,6 +382,17 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
         rep.outcome = Outcome::NotFound("座標を含む式の厳密値はまだ出しません".into());
         return rep;
     }
+    // 実数の式（文書 22 の D11）で、途中の値が実数でないので値が無いのに、答えが実数（√−1 · √−1 = −1）: 値の行と同じく答えを出さない
+    // （厳密値の道は複素数で計算するので −1 を出してしまい、「実数の値になりません」と食い違う）。答えが実数でない √−4 = 2i・ln(−1) = πi は、
+    // 値が実数にならない理由として今どおり出す。i を書いた式・⚙ の +0i の式は今のまま
+    let real_answer = || ball::value(&t, 64).is_ok_and(|b| {
+        let (re, im) = b.to_f64();
+        im.abs() <= 1e-12 * re.abs().max(1.0)
+    });
+    if items.is_none() && real_answer() && crate::equation::constant_not_real(source, params) {
+        rep.outcome = Outcome::NotFound("実数の値になりません（実数の式で、途中の値が実数でない）".into());
+        return rep;
+    }
     let tol = if c.analytic { check::F64_TOLERANCE } else { check::F64_TOLERANCE_ARITHMETIC };
     // 照らし合わせの相手（計画の 2.4 の 2）: 元の積分・∞ までの和・極限を、規則を使わずに高い精度の数値で計算した値（EX10）が
     // あればそれ（基準 10^{−30}）、無ければ今の f64 の道（基準 10^{−8}）。数値の道の無い記法（微分など）を含む式は f64 の道
