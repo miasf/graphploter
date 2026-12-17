@@ -273,6 +273,12 @@ fn uses_coordinates(e: &Expr) -> bool {
 
 /// 集合の定義の行の左辺の名前（`S`・`{ell}`・添字の数字の付いた `C_1` は `C1`。式の中の `C_1` と同じ名前。2026-12-09 の AB2c）
 pub fn set_def_name(lhs: &str) -> String {
+    // 書体の付いた文字の数字の添字 `{cal_C}_4` は `cal_C4`（parser の字句と同じ名前。文書 21 の RD5）
+    if let Some((inner, digits)) = lhs.trim().strip_prefix('{').and_then(|r| r.split_once("}_")) {
+        if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) && inner.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            return format!("{inner}{digits}");
+        }
+    }
     let name = lhs.trim().trim_start_matches('{').trim_end_matches('}');
     match name.split_once('_') {
         Some((head, digits)) if !head.is_empty() && head.chars().all(|c| c.is_ascii_alphabetic()) && !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) => {

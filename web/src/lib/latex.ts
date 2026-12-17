@@ -229,7 +229,7 @@ type Token = string // "\\name"（コマンド）か 1 文字
 const LIMIT_SCRIPTS = new Set(['_', '^', '\\limits', '\\nolimits', '\\displaylimits'])
 
 function tokenize(src: string): Token[] {
-  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(normalizeStyles(normalizeEllipsis(lsystemStrings(rawTokenize(src)))))))
+  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(rawTokenize(src)))))))))
   return fillUnitIntegrands(normalizeLeadingDifferentials(fractionDifferentials(toks)))
 }
 
@@ -238,6 +238,50 @@ const LSYSTEM_CHARS: Record<string, string> = {
   '\\textbar': '|', '\\vert': '|', '\\mid': '|', '\\lvert': '|', '\\rvert': '|', '\\lbrack': '[', '\\rbrack': ']',
   '\\textendash': '--', '\\textemdash': '---', '\\textminus': '-', '−': '-', '\\textasciicircum': '^', '\\&': '&',
 }
+/**
+ * 引用符の文字列 `\text{"}F\text{"}`・`\text{"F"}`（文書 21 の RD5）: `\operatorname{lsystem}` の後は `\text{F}`（L システムの文字列の道）、
+ * `\operatorname{surface}` の後は中身そのまま（辺の文字の並び）、ほかは文字列の字句 `"…"`（中の `a^{-1}` なども、そのまま文字に）
+ */
+function quotedTexts(toks: Token[]): Token[] {
+  const isText = (k: number) => (toks[k] === '\\text' || toks[k] === '\\textrm') && toks[k + 1] === '{'
+  /** 位置 k が `\text{"}` なら true */
+  const mark = (k: number) => isText(k) && toks[k + 2] === '"' && toks[k + 3] === '}'
+  if (!toks.includes('"')) return toks
+  const out: Token[] = []
+  const after = (name: string, k: number) => toks.slice(0, k).join('').includes(`\\operatorname{${name}}`)
+  const emit = (inner: Token[], k: number) => {
+    if (after('lsystem', k)) out.push('\\text', '{', ...inner, '}')
+    else if (after('surface', k)) out.push(...inner)
+    else out.push(`"${inner.join('')}"`)
+  }
+  for (let k = 0; k < toks.length; k++) {
+    if (mark(k)) {
+      let j = k + 4
+      while (j < toks.length && !mark(j)) j++
+      if (j >= toks.length) throw new LatexError('引用符 \\text{"} が閉じていません')
+      emit(toks.slice(k + 4, j), k)
+      k = j + 3
+      continue
+    }
+    // \text{"F"}: 1 つの \text の中の両端の引用符
+    if (isText(k) && toks[k + 2] === '"') {
+      let depth = 0
+      let j = k + 1
+      for (; j < toks.length; j++) {
+        if (toks[j] === '{') depth++
+        else if (toks[j] === '}' && --depth === 0) break
+      }
+      if (j < toks.length && j - 1 > k + 2 && toks[j - 1] === '"') {
+        emit(toks.slice(k + 3, j - 1), k)
+        k = j
+        continue
+      }
+    }
+    out.push(toks[k])
+  }
+  return out
+}
+
 /** L システムの文字列の中で読み飛ばす空白の命令 */
 const LSYSTEM_SPACES = new Set(['\\ ', '\\,', '\\;', '\\:', '\\!', '\\quad', '\\qquad', '~'])
 
@@ -515,6 +559,65 @@ export function repairSetBraces(toks: Token[]): Token[] {
 
 /** 空白の命令（\, など）か */
 const isSpaceTok = (t: Token | undefined) => t === '\\,' || t === '\\;' || t === '\\:' || t === '\\ ' || t === '\\!' || t === '\\quad' || t === '\\qquad'
+
+const SIZED = /^\\(?:big|Big|bigg|Bigg)[lr]?$/
+const SIZED_SET_PLACE = new Set(['\\in', '\\notin', '\\cup', '\\cap', '\\setminus', '\\times', '\\triangle', '='])
+
+/**
+ * 大きさを指定した括弧（\bigl[ … \bigr]・\Bigl\{ … \Bigr\}）は、手で大きさを合わせた括弧の重ね（文書 21 の RD5）。
+ * ガウス記号 [x]・小数部分 \{x\}（D6）と読まないよう、中身に区切り（カンマ・; ・縦棒・:）が無ければ丸括弧 ( … ) にする。
+ * 角括弧の後に下付きが続くもの（評価 \Bigl[F\Bigr]_a^b）・∈ や集合の演算・= の後の波括弧（有限集合・集合の定義）は今のまま
+ */
+function sizedGroupings(toks: Token[]): Token[] {
+  const out = toks.slice()
+  const opens = new Set(['(', '[', '\\lbrack', '\\{', '\\lbrace'])
+  const closes = new Set([')', ']', '\\rbrack', '\\}', '\\rbrace'])
+  for (let k = 0; k + 1 < out.length; k++) {
+    const kind = out[k + 1]
+    if (!SIZED.test(out[k]) || out[k].endsWith('r') || !['[', '\\lbrack', '\\{', '\\lbrace'].includes(kind)) continue
+    const square = kind === '[' || kind === '\\lbrack'
+    let depth = 0
+    let close = -1
+    for (let j = k + 2; j < out.length; j++) {
+      const t = out[j]
+      if (SIZED.test(t)) continue
+      if (t === '\\left') {
+        depth++
+        j++
+      } else if (t === '\\right') {
+        depth--
+        j++
+      } else if (opens.has(t)) depth++
+      else if (closes.has(t)) {
+        if (depth === 0) {
+          if (SIZED.test(out[j - 1]) && (square ? t === ']' || t === '\\rbrack' : t === '\\}' || t === '\\rbrace')) close = j
+          break
+        }
+        depth--
+      } else if (depth === 0 && [',', ';', '|', '\\vert', '\\mid', ':', '\\colon'].includes(t)) break
+    }
+    if (close < 0) continue
+    let next = close + 1
+    while (out[next] === '^' || isSpaceTok(out[next])) next += out[next] === '^' ? (out[next + 1] === '{' ? closeBraceAt(out, next + 1) - next + 1 : 2) : 1
+    if (square && out[next] === '_') continue
+    let prev = k - 1
+    while (prev >= 0 && isSpaceTok(out[prev])) prev--
+    if (!square && SIZED_SET_PLACE.has(out[prev])) continue
+    out[k + 1] = '('
+    out[close] = ')'
+  }
+  return out
+}
+
+/** toks[at] の { に対応する } の位置（無ければ末尾） */
+function closeBraceAt(toks: Token[], at: number): number {
+  let depth = 0
+  for (let j = at; j < toks.length; j++) {
+    if (toks[j] === '{') depth++
+    else if (toks[j] === '}' && --depth === 0) return j
+  }
+  return toks.length - 1
+}
 
 /**
  * 集合の書き方の揺れをそろえる。MathLive のキーボードで { を打つと \left\lbrace … \right\rbrace、集合の中で | を打つと
@@ -1252,6 +1355,8 @@ class Converter {
     // [ ] はリスト（媒介変数表示の中で、要素ごとに図形をまとめて描く）
     if (t === '[' || t === '\\lbrack') {
       if (this.evaluationBracket(false)) return
+      // ガウス記号 [x]（D6）
+      if (this.gaussBracket(false)) return
       this.out += '['
       return
     }
@@ -1415,6 +1520,12 @@ class Converter {
         const a = this.arg()
         const b = this.arg()
         const d = derivative(a, b)
+        // 帯分数 2\frac{1}{3}（整数のすぐ後ろの、整数どうしの分数。D6）→ @mixed(2,1,3)。計算エンジンが 7/3 にして読み方の行を出す
+        const whole = /(?:^|[^\w.^_)\]}'])(\d+)\s*$/.exec(this.out)
+        if (d === null && whole && /^\d+$/.test(a) && /^\d+$/.test(b)) {
+          this.out = `${this.out.slice(0, this.out.length - whole[0].length + whole[0].indexOf(whole[1]))} @mixed(${whole[1]},${a},${b}) `
+          return
+        }
         this.out += d ?? `((${a})/(${b}))`
         return
       }
@@ -1440,15 +1551,21 @@ class Converter {
         const d = this.toks[this.i++] ?? ''
         if (d === '(' && this.qPochhammer(this.i)) return
         if (OPENERS[d] === '[' && this.evaluationBracket(true)) return
+        // ガウス記号 \left[x\right]（D6）
+        if (OPENERS[d] === '[' && this.gaussBracket(true)) return
         // 内積 ⟨a, b⟩ と、ノルム ‖a‖
-        if (d === '\\langle' || d === '<' || d === '\\Vert' || d === '\\|' || d === '\\lVert') {
+        if (d === '\\langle' || d === '<') {
+          this.angleBrackets(true)
+          return
+        }
+        if (d === '\\Vert' || d === '\\|' || d === '\\lVert') {
           const saved = this.out
           this.out = ''
           this.seq('\\right')
           if (this.toks[this.i] !== '\\right') throw new LatexError('括弧が閉じていません')
           this.i += 2
           const inner = this.out.trim()
-          this.out = `${saved} @${d === '\\langle' || d === '<' ? 'dot' : 'norm'}(${inner}) `
+          this.out = `${saved} @norm(${inner}) `
           return
         }
         // 点での値 \left. 式 \right|_{x=a, y=b} → @at(式, x, a, y, b)
@@ -1490,6 +1607,8 @@ class Converter {
           this.out = `${saved}⦃${inner}⦄`
           return
         }
+        // 小数部分 \left\{x\right\}（D6）
+        if (d === '\\{' && this.fractionalPart('\\right')) return
         this.out += OPENERS[d]
         this.seq('\\right')
         if (this.toks[this.i] !== '\\right') throw new LatexError('括弧が閉じていません')
@@ -1507,6 +1626,8 @@ class Converter {
         if (this.braceList('\\}')) return
         // 条件が無ければ、\left\{ と同じく有限集合または引数の括弧。
         const finiteSet = FINITE_SET_PLACE.test(this.out.trimEnd())
+        // 小数部分 \{x\}（D6。中身が 1 つの項のときだけ）
+        if (!finiteSet && this.fractionalPart('\\}')) return
         this.out += finiteSet ? '⦃' : '('
         this.seq('\\}')
         if (this.peek() !== '\\}') throw new LatexError('括弧が閉じていません')
@@ -1558,6 +1679,10 @@ class Converter {
         this.out += /[⦃∣∪∩∖△∂∁ᶜ∅]|@(cl|interior|ext)\b/.test(inner) ? ` @cl(${inner}) ` : ` conj(${inner}) `
         return
       }
+      case 'langle':
+        // \left の無い ⟨a, b⟩（D16）
+        this.angleBrackets(false)
+        return
       case 'binom':
       case 'dbinom':
       case 'tbinom': {
@@ -1591,6 +1716,11 @@ class Converter {
         // 太字の 1 文字 \mathbf{F} はベクトルの名前（\vec{F} と同じ名前。F とは別）
         if (name === 'mathbf' && /^[A-Za-z]$/.test(s)) {
           this.out += ` {vec_${s}} `
+          return
+        }
+        // 角の単位 \mathrm{rad}・\text{rad} は 1（\frac{\pi}{2}\,\mathrm{rad} = π/2。文書 21 の RD5）
+        if (s === 'rad' && name !== 'mathbf') {
+          this.out += this.afterValue() ? ' ' : ' 1 '
           return
         }
         // 集合の境界・閉包・内部・外部 bd A・cl A・int A・ext A（文書 11 の BD3。int は積分 \int とは別の内部）
@@ -2005,6 +2135,11 @@ class Converter {
             this.out += rows.map((cells) => cells.join('')).join(',')
             return
           }
+          // 1 行だけで & の無い \begin{cases} 1<x^2+y^2<4 \end{cases} は、中身そのまま（文書 21 の RD5）
+          if (rows.length === 1 && rows[0].length === 1 && rows[0][0] !== '') {
+            this.out += ` ${rows[0][0]} `
+            return
+          }
           // 場合分け: 行ごとに「値 & 条件」。条件が空・otherwise・それ以外 なら、それ以外の場合（最後に書く）
           const parts = rows.map((cells) => {
             const value = cells[0] ?? ''
@@ -2020,6 +2155,11 @@ class Converter {
           if (rows.length === 0) throw new LatexError('行列の成分を書いてください')
           const cols = Math.max(...rows.map((r) => r.length))
           const body = rows.map((r) => Array.from({ length: cols }, (_, k) => (r[k] ?? '') || '0').join(',')).join(';')
+          // Vmatrix の縦の並び（列 1 つ）はノルム ‖v‖（文書 21 の RD5。行列のノルムは種類が分かれるので今のまま）
+          if (env.startsWith('Vmatrix') && cols === 1) {
+            this.out += ` @norm(⟦${body}⟧) `
+            return
+          }
           this.out += env.startsWith('v') ? ` @det(⟦${body}⟧) ` : ` ⟦${body}⟧ `
           return
         }
@@ -2029,7 +2169,15 @@ class Converter {
       case 'ddot':
       case 'dddot': {
         // 時間の導関数 \dot{x} → x'、\ddot{x} → x''（常微分方程式。計画 M9）
+        const start = this.i
         const v = this.rawGroup(true)
+        // 循環小数の点 0.\dot{3}・0.\dot{1}4\dot{2}（点はくり返しの最初と最後の数字。文書 21 の RD5）は、上線の形 0.\overline{142} と同じ
+        // 0. conj(142)（計算エンジンの EL7 の道が分数にする）
+        if (name === 'dot' && /^\d$/.test(v) && /(?:\d+\.\d*|\.\d+)$/.test(this.out)) {
+          this.i = start
+          this.out += ` conj(${this.repeatingDots()}) `
+          return
+        }
         if (!/^[A-Za-z]$/.test(v)) throw new LatexError(`\\${name}{ } の中には、文字を 1 つ書いてください`)
         this.out += v + "'".repeat(name === 'dot' ? 1 : name === 'ddot' ? 2 : 3)
         return
@@ -2194,6 +2342,8 @@ class Converter {
     let close = -1
     /** 括弧の外にある裸の縦線（| ・\\vert）の位置。縦線を消して打ち直すと \\mid ではなくこれになる */
     const bars: number[] = []
+    /** 括弧の外のセミコロンの位置 */
+    const semis: number[] = []
     for (let k = this.i; k < this.toks.length; k++) {
       const t = this.toks[k]
       if (t === '{' || t === '\\{' || t === '(' || t === '[' || t === '\\lbrack') depth++
@@ -2209,6 +2359,15 @@ class Converter {
         if (t === '\\right') k++
       } else if (depth === 0 && sep < 0 && (t === '\\mid' || t === '∣' || t === '│' || t === ':' || t === '\\colon')) sep = k
       else if (depth === 0 && (t === '|' || t === '\\vert')) bars.push(k)
+      else if (depth === 0 && t === ';') semis.push(k)
+    }
+    // \{x ; x>0\}（セミコロンの区切り。文書 21 の RD5）は、左が変数 1 つか変数の組のときだけ \{x \mid x>0\} と同じ
+    if (sep < 0 && bars.length === 0 && semis.length === 1) {
+      const head = this.toks.slice(this.i, semis[0]).filter((t) => !isSpaceTok(t))
+      const letter = (t: Token | undefined) => t !== undefined && (/^[A-Za-z]$/.test(t) || PARAM_GREEK.has(t))
+      const tuple = head.length >= 3 && (head[0] === '(' || head[0] === '\\left') &&
+        head.filter((t) => !['(', ')', ',', '\\left', '\\right'].includes(t)).every(letter)
+      if ((head.length === 1 && letter(head[0])) || tuple) sep = semis[0]
     }
     // 裸の縦線が奇数本なら、奇数番目のうち要素と条件を区切れるものを探す。
     if (sep < 0 && bars.length % 2 === 1) {
@@ -2243,6 +2402,180 @@ class Converter {
     }
     this.out += ' '
     return true
+  }
+
+  /**
+   * 角括弧 ⟨…⟩（\langle … \rangle・\left\langle … \right\rangle。this.i は開き括弧の次。D16）:
+   * 2 つ（以上）なら内積 @dot(a,b)、1 つ ⟨X⟩ は誤り。行の全体の V(⟨f₁, f₂, …⟩)（多様体）は、連立 f₁=0,f₂=0,…
+   */
+  private angleBrackets(scalable: boolean): void {
+    let depth = 0
+    let close = -1
+    const commas: number[] = []
+    for (let k = this.i; k < this.toks.length; k++) {
+      const t = this.toks[k]
+      if (t === '\\right') {
+        if (depth === 0) {
+          if (scalable && (this.toks[k + 1] === '\\rangle' || this.toks[k + 1] === '>')) close = k
+          break
+        }
+        depth--
+        k++
+      } else if (t === '\\left') {
+        depth++
+        k++
+      } else if (t === '\\rangle') {
+        if (depth === 0) {
+          if (!scalable) close = k
+          break
+        }
+        depth--
+      } else if (['{', '(', '[', '\\lbrack', '\\{', '\\langle'].includes(t)) depth++
+      else if (['}', ')', ']', '\\rbrack', '\\}'].includes(t)) depth--
+      else if (depth === 0 && t === ',') commas.push(k)
+    }
+    if (close < 0) throw new LatexError('⟨ の閉じ括弧 ⟩ がありません')
+    const items: string[] = []
+    let start = this.i
+    for (const c of [...commas, close]) {
+      items.push(new Converter(this.toks.slice(start, c)).run())
+      start = c + 1
+    }
+    this.i = close + (scalable ? 2 : 1)
+    if (items.some((x) => x === '')) throw new LatexError('⟨ ⟩ の中の項を書いてください')
+    // V(⟨f₁, …⟩): 行の全体のときだけ（V( の後ろに何も無く、⟩ の後が ) で行が終わる）
+    const rest = this.toks.slice(this.i).filter((t) => !isSpaceTok(t))
+    if (this.out.replace(/\s+/g, '') === 'V(' && rest.length === 1 && rest[0] === ')') {
+      this.i = this.toks.length
+      this.out = items.map((x) => `${x}=0`).join(',')
+      return
+    }
+    if (items.length === 1) throw new LatexError('⟨X⟩ は 2 つの内積 ⟨a, b⟩ だけ読めます')
+    this.out += ` @dot(${items.join(',')}) `
+  }
+
+  /**
+   * ガウス記号 [x]・\left[x\right]（D6。this.i は開き括弧の次）: 要素が 1 つだけの角括弧を、式の中（四則・関係の間）に置いたものなら
+   * @gauss(x) を出して true。行の全体の [x]（リスト）・名前の直後の f[A]・f^{-1}[B]（像・逆像）・∈ の後・添字の続く [a]_{\sim}・
+   * 括弧で始まる和の [(x+1)^2+1]（括弧の重ねの外側）は今のまま
+   */
+  private gaussBracket(scalable: boolean): boolean {
+    const open = this.i - (scalable ? 2 : 1)
+    let depth = 0
+    let close = -1
+    for (let k = this.i; k < this.toks.length; k++) {
+      const t = this.toks[k]
+      if (t === '\\left') {
+        depth++
+        k++
+      } else if (t === '\\right') {
+        if (depth === 0) {
+          if (scalable && [']', '\\rbrack'].includes(this.toks[k + 1])) close = k
+          break
+        }
+        depth--
+        k++
+      } else if (['{', '(', '[', '\\lbrack', '\\{'].includes(t)) depth++
+      else if (['}', ')', ']', '\\rbrack', '\\}'].includes(t)) {
+        if (depth === 0) {
+          if (!scalable && (t === ']' || t === '\\rbrack')) close = k
+          break
+        }
+        depth--
+      } else if (depth === 0 && [',', ';', '|', '\\mid', ':', '=', '<', '>', '\\le', '\\leq', '\\ge', '\\geq', '\\in', '\\to'].includes(t)) return false
+      else if (ELLIPSIS.has(t)) return false
+    }
+    if (close < 0) return false
+    const after = close + (scalable ? 2 : 1)
+    const inner = this.toks.slice(this.i, close).filter((t) => !isSpaceTok(t))
+    if (inner.length === 0) return false
+    const rest = this.toks.slice(after).filter((t) => !isSpaceTok(t))
+    const before = this.toks.slice(0, open).filter((t) => !isSpaceTok(t))
+    if (before.length === 0 && rest.length === 0) return false
+    if (rest[0] === '_') return false
+    if (/(?:[A-Za-z}]|\^\(-1\))\s*$/.test(this.out) || /[∈∉]\s*$/.test(this.out)) return false
+    // 大きさを合わせた \left[x+1\right]^2 の、括弧の外の + − のある中身は、括弧の重ね（今のまま）。[x+0.5] はガウス記号
+    if (scalable) {
+      let d = 0
+      for (const t of inner) {
+        if (t === '(' || t === '\\left' || t === '{' || t === '[') d++
+        else if (t === ')' || t === '\\right' || t === '}' || t === ']') d--
+        else if (d === 0 && (t === '+' || t === '-' || t === '−')) return false
+      }
+    }
+    if ((inner[0] === '(' || inner[0] === '\\left') && inner.some((t, k) => k > 0 && (t === '+' || t === '-'))) {
+      // 括弧で始まる和 [(x+1)^2+1] は、括弧の外の + − があるときだけ外側の括弧（中の括弧の中の + − は数えない）
+      let d = 0
+      for (const t of inner) {
+        if (t === '(' || t === '\\left') d++
+        else if (t === ')' || t === '\\right') d--
+        else if (d === 0 && (t === '+' || t === '-')) return false
+      }
+    }
+    const x = new Converter(this.toks.slice(this.i, close)).run().trim()
+    this.i = after
+    this.out += ` @gauss(${x}) `
+    return true
+  }
+
+  /**
+   * 小数部分 \{x\}（D6。this.i は開き括弧の次）: 中身が 1 つの項（括弧の外に + − ± カンマ 縦棒 ; : が無い）なら @fracpart(x) を出して true。
+   * 中身が括弧で始まるもの（\{(x+1)(x+2)\}^2 のような、括弧の重ねの外側）と、1 文字の大文字の名前の定義 A = \{5\} は、今までどおり括弧・集合。
+   * `end` が '\right' なら \right\} まで、'\}' なら \} まで
+   */
+  private fractionalPart(end: '\\right' | '\\}'): boolean {
+    let depth = 0
+    let close = -1
+    for (let k = this.i; k < this.toks.length; k++) {
+      const t = this.toks[k]
+      if (t === '{' || t === '\\{' || t === '(' || t === '[' || t === '\\lbrack') depth++
+      else if (t === '\\left') {
+        depth++
+        k++
+      } else if (t === '}' || t === '\\right' || t === '\\}' || t === ')' || t === ']' || t === '\\rbrack') {
+        if (depth === 0) {
+          if (t === end) close = k
+          break
+        }
+        depth--
+        if (t === '\\right') k++
+      } else if (depth === 0 && ['+', '-', '−', '\\pm', '\\mp', ',', '|', '\\vert', '\\mid', ';', ':', '\\colon', '\\in', '=', '<', '>', '\\le', '\\leq', '\\ge', '\\geq', '\\lt', '\\gt', '\\ne', '\\neq'].includes(t)) return false
+    }
+    const inner = this.toks.slice(this.i, close).filter((t) => !isSpaceTok(t))
+    if (close < 0 || inner.length === 0 || ['(', '\\left', '[', '\\lbrack', '\\{'].includes(inner[0])) return false
+    if (/^\s*[A-Z]\s*=\s*$/.test(this.out)) return false
+    // 関数・名前のすぐ後の波括弧は引数の括弧（\sin^{2}\left\lbrace x\right\rbrace・f^{p+1}\{x\}）
+    if (/[A-Za-z}]\s*(?:\^\([^()]*\))?\s*$/.test(this.out)) return false
+    const saved = this.out
+    this.out = ''
+    this.seq(end)
+    this.i = close + (end === '\\right' ? 2 : 1)
+    const x = this.out.trim()
+    this.out = `${saved} @fracpart(${x}) `
+    return true
+  }
+
+  /**
+   * 循環小数の点（this.i は最初の \dot の引数）: \dot{1}4\dot{2} → "142"、\dot{3} → "3"。点の間は数字だけ。
+   * 2 つ目の点の後に数字が続けば誤り（点はくり返しの最初と最後の数字に付ける。文書 21 の RD5）
+   */
+  private repeatingDots(): string {
+    let digits = this.rawGroup(true)
+    let k = this.i
+    let middle = ''
+    while (/^\d$/.test(this.toks[k] ?? '')) middle += this.toks[k++]
+    if (this.toks[k] === '\\dot') {
+      this.i = k + 1
+      const last = this.rawGroup(true)
+      if (!/^\d$/.test(last)) throw new LatexError('循環小数の \\dot{ } の中には、数字を 1 つ書いてください')
+      digits += middle + last
+    } else if (middle !== '') {
+      throw new LatexError('循環小数の点は、くり返す桁の最初と最後の数字に付けてください（0.\\dot{1}4\\dot{2}）')
+    }
+    if (/^\d$/.test(this.toks[this.i] ?? '')) {
+      throw new LatexError('循環小数の点は、くり返す桁の最初と最後の数字に付けてください（0.\\dot{1}4\\dot{2}）')
+    }
+    return digits
   }
 
   /** 引数 1 つ分（{…} か 1 トークン）を、変換せずにトークンのまま返す */
@@ -2650,10 +2983,23 @@ function formTerms(toks: Token[], start: number, first: string): { terms: { sign
 }
 
 /**
+ * 字句の並び。字句の段で誤りになる式（L システムの文字列の使えない文字など）は空（画面の欄の計算から投げない。
+ * 誤りは式の行の変換が出す。文書 21 の RD5 の 224: 前は捕まえていない例外になった）
+ */
+function tokensOrEmpty(latex: string): Token[] {
+  try {
+    return tokenize(latex)
+  } catch (e) {
+    if (e instanceof LatexError) return []
+    throw e
+  }
+}
+
+/**
  * 式の中の、積分記号の下に直接書いた範囲（集合・区間の直積。名前で書いた範囲と、上下の端のある積分は除く）。出てきた順
  */
 export function inlineRegions(latex: string): string[] {
-  const toks = tokenize(latex)
+  const toks = tokensOrEmpty(latex)
   const out: string[] = []
   for (let i = 0; i < toks.length; i++) {
     if (!INTEGRALS.has(toks[i])) continue
@@ -2981,7 +3327,7 @@ const INTEGRALS = new Set(['\\int', '\\intop', '\\smallint', '\\oint', '\\iint',
  * template は、その範囲の欄に最初に入れておく雛形（積分の種類から決める）
  */
 export function regionsUsed(latex: string): { name: string; template: string }[] {
-  const toks = tokenize(latex)
+  const toks = tokensOrEmpty(latex)
   const out: { name: string; template: string }[] = []
   /** 位置 k から引数 1 つ分（{…} か 1 トークン）を読み、中身と次の位置を返す */
   const group = (k: number): [Token[], number] => {
@@ -5926,7 +6272,81 @@ function convertLatex(latex: string): string {
   // Desmos の範囲の波括弧 y=x^2\{0<x\le1\} は、y=x^2, 0<x<=1（文書 15 の D26。後ろから 1 つずつ外す）
   const ranged = peelRangeBraces(latex)
   if (ranged) return `${convertLatex(ranged.body)}, ${new Converter(tokenize(ranged.cond)).run()}`
-  return new Converter(rowAbbreviations(tokenize(latex))).run()
+  return bigIntervalRow(intervalProductRow(new Converter(rowAbbreviations(tokenize(latex))).run()))
+}
+
+/**
+ * 有限の ⋃・⋂ で区間を組んだ行 `C = ⋂_{n=1}^{4} ⋃_{k=0}^{…} [a, b]`（`C=@bigcap(n; …) @bigcup(k; …) [a,b]`。文書 21 の RD5 の 376）を、
+ * 数直線の集合 `C=⦃x∣@bigcap(n; …) @bigcup(k; …) (a<=x<=b)⦄` にする（x ∈ C と同じ図。名前が無ければ集合だけの行）。
+ * 区間の端の括弧（開・閉）は < と <= に。当てはまらなければ、そのまま返す
+ */
+function bigIntervalRow(text: string): string {
+  const at = text.search(/@big(?:cup|cap)\(/)
+  if (at < 0) return text
+  const prefix = text.slice(0, at)
+  if (!/^\s*(?:(?:[A-Za-z]|\{\w+\})(?:_\(?\w+\)?)?\s*=\s*)?$/.test(prefix)) return text
+  let k = at
+  let heads = ''
+  while (true) {
+    while (text[k] === ' ') k++
+    const m = /^@big(?:cup|cap)\(/.exec(text.slice(k))
+    if (!m) break
+    let depth = 0
+    let j = k + m[0].length - 1
+    for (; j < text.length; j++) {
+      if (text[j] === '(') depth++
+      else if (text[j] === ')' && --depth === 0) break
+    }
+    if (j >= text.length) return text
+    heads += `${text.slice(k, j + 1)} `
+    k = j + 1
+  }
+  const body = text.slice(k).trim()
+  const open = body[0]
+  const shut = body[body.length - 1]
+  if (!(open === '[' || open === '(') || !(shut === ']' || shut === ')')) return text
+  const inner = body.slice(1, -1)
+  let depth = 0
+  let comma = -1
+  for (let i = 0; i < inner.length; i++) {
+    const c = inner[i]
+    if (c === '(' || c === '[') depth++
+    else if (c === ')' || c === ']') depth--
+    else if (c === ',' && depth === 0) {
+      if (comma >= 0) return text
+      comma = i
+    }
+    if (depth < 0) return text
+  }
+  if (comma < 0 || depth !== 0 || /\bx\b/.test(inner)) return text
+  const lo = inner.slice(0, comma).trim()
+  const hi = inner.slice(comma + 1).trim()
+  const cond = `${heads}(${lo}${open === '[' ? '<=' : '<'}x${shut === ']' ? '<=' : '<'}${hi})`
+  return `${prefix.trim()}⦃x∣${cond}⦄`
+}
+
+/**
+ * 区間の直積だけの行 `Q = [-1,1]×[0,2]×[-0.5,1.5]`・`[0,1]×[0,2]`（文書 21 の RD5）を、点の集合
+ * `Q=⦃(x,y,z)∣(x,y,z)∈[-1,1]×[0,2]×[-0.5,1.5]⦄` にする（直積はリストの積ではない。左辺の名前は集合の名前。文書 13）。
+ * 区間 2 つは (x, y)、3 つは (x, y, z)。当てはまらなければ、そのまま返す
+ */
+function intervalProductRow(text: string): string {
+  const m = /^((?:[A-Za-z]|\{\w+\})(?:_\(?\w+\)?)?=)?(\[[^\[\]]*\](?:×\[[^\[\]]*\]){1,2})$/.exec(text.replace(/\s+/g, ''))
+  if (!m) return text
+  const factors = m[2].slice(1, -1).split(']×[')
+  const oneComma = (f: string) => {
+    let depth = 0
+    let commas = 0
+    for (const c of f) {
+      if (c === '(') depth++
+      else if (c === ')') depth--
+      else if (c === ',' && depth === 0) commas++
+    }
+    return commas === 1 && !/[xyz]/.test(f.replace(/[a-z]{2,}/g, ''))
+  }
+  if (!factors.every(oneComma)) return text
+  const point = factors.length === 2 ? '(x,y)' : '(x,y,z)'
+  return `${m[1] ?? ''}⦃${point}∣${point}∈${m[2]}⦄`
 }
 
 /** 写像の宣言の矢印 f: A \to B（文書 13 の RL2） */

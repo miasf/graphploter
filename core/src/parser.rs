@@ -435,6 +435,9 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "logbase" => OpKind::Func,
         // q-ポッホハマー記号 `@qpoch(a, q, n)` = Π_{j=0}^{n-1}(1 − a q^j)（latex.ts が (a;q)_n から作る。文書 19 の EL16・D27）
         "qpoch" => OpKind::Func,
+        // 数の書き方（文書 21 の RD5・D6）: ガウス記号 @gauss(x) = ⌊x⌋（latex.ts が [x] から）・小数部分 @fracpart(x) = x − ⌊x⌋（\{x\} から）・
+        // 帯分数 @mixed(2, 1, 3) = 7/3（2\frac13 から）。どれも読み方の行を出す
+        "gauss" | "fracpart" | "mixed" => OpKind::Func,
         // 閉包・内部・外部 @cl(A)・@interior(A)・@ext(A)（集合の式の中だけ。文書 11 の BD3）
         "cl" | "interior" | "ext" => OpKind::Func,
         // 同値類 @class(a, ∼)（latex.ts が [a]_{\sim}・\left[a\right]_{R} から作る。集合の式の中だけ。文書 13 の QT0）
@@ -1038,8 +1041,22 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
                 return err("{ } の中には名前（英字・数字・_）だけを書いてください", i);
             }
             let name: String = chars[i + 1..end].iter().collect();
-            out.push(Token { tok: Tok::Var(name), pos: i });
+            let start = i;
             i = end + 1;
+            // 書体の付いた文字の数字の添字 `{cal_C}_4`（\mathcal{C}_4）は、1 つの名前 `cal_C4`（集合の名前。C_1 → C1 と同じ。
+            // 成分の取り出しではない。文書 21 の RD5 の 376）
+            let font = ["cal_", "scr_", "frak_", "sf_", "tt_"].iter().any(|p| name.starts_with(p));
+            if font && chars.get(i) == Some(&'_') && chars.get(i + 1).is_some_and(|c| c.is_ascii_digit()) {
+                let mut d = i + 1;
+                while d < chars.len() && chars[d].is_ascii_digit() {
+                    d += 1;
+                }
+                let digits: String = chars[i + 1..d].iter().collect();
+                out.push(Token { tok: Tok::Var(format!("{name}{digits}")), pos: start });
+                i = d;
+                continue;
+            }
+            out.push(Token { tok: Tok::Var(name), pos: start });
             // 添字: `{vec_b}_(k)`・`{vec_b}_2`（成分の取り出し。数字だけでも、名前には足さない）
             if chars.get(i) == Some(&'_') {
                 let mut d = i + 1;
@@ -1761,6 +1778,11 @@ impl Parser<'_> {
             self.expect(Tok::RParen, "閉じ括弧 ')'")?;
             let ln_x = self.call(crate::functions::Func::Ln, pos)?;
             return Ok(Expr::Bin(BinOp::Div, Box::new(ln_x), Box::new(Expr::Call(crate::functions::Func::Ln, vec![base]))));
+        }
+        if matches!(name.as_str(), "gauss" | "fracpart" | "mixed") {
+            self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
+            let args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
+            return crate::ellipsis::number_notation(&name, args).map_err(|m| ParseError { message: m, pos });
         }
         if name == "qpoch" {
             self.expect(Tok::LParen, "@qpoch の後の '('")?;

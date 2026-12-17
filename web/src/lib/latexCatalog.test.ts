@@ -72,7 +72,7 @@ check('RD1 今の名前 iterate', text(raw`\operatorname{iterate}`), '@iterate')
 check('RD1 今の名前 d', text(raw`\operatorname{d}`), 'd')
 check('RD1 今の名前 besselJ', text(raw`\operatorname{besselJ}(0,x)`), 'besselJ(0,x)')
 check('RD1 今の名前 Li', text(raw`\operatorname{Li}(2,x)`), 'Li(2,x)')
-check('RD1 \\mathrm の知らない名前は今まで', text(raw`\mathrm{rad}`), 'rad')
+check('RD1 \\mathrm の知らない名前は今まで（rad は RD5 で角の単位 1）', text(raw`\mathrm{deg}`), 'deg')
 
 // ---- RD1: 知らない名前の追加のボタン・近い名前（params.ts） ----
 check('RD1 定義を追加のボタン', addButtons(missingParams("変数 'area' はここでは使えません"), raw`y=\operatorname{area}\left(x\right)`), [{ label: 'area(x) の定義を追加', names: ['area'] }])
