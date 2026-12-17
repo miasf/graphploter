@@ -6,6 +6,8 @@ import { GROUP as CURVE_IMPLICIT } from './samples/curveImplicit.ts'
 import { GROUP as CURVE_PARAMETRIC } from './samples/curveParametric.ts'
 import { GROUP as GROUP_SURFACES } from './samples/surfaces.ts'
 import { GROUP as GROUP_EXPLICIT } from './samples/explicit.ts'
+import { GROUP as GROUP_MEASURE } from './samples/measure.ts'
+import { GROUP as GROUP_CONVEX } from './samples/convex.ts'
 
 export interface SampleItem {
   /** 数式欄の LaTeX */
@@ -1680,6 +1682,8 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
       },
     ],
   },
+  GROUP_MEASURE,
+  GROUP_CONVEX,
   {
     // 文書 11 の PT4。⚙ の項目（塗り分け setPaint・点を調べる setProbe・位相を調べる topology）を入れた状態で開く。
     // 集合の名前は、ほかの群と被りにくい文字にする（同じ名前は全部の式で同じものになる）。7 の説明（弧状連結）はエンジンが判定しないので、名前に固定の文で書く
