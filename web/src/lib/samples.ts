@@ -18,6 +18,9 @@ import { GROUP as DISCRETE } from './samples/discrete.ts'
 import { GROUP as GROUP_PROBABILITY } from './samples/probability.ts'
 import { GROUP as GROUP_NUMERICS } from './samples/numerics.ts'
 import { GROUP as GROUP_KNOTS } from './samples/knots.ts'
+// 文書 23 の ST15（欄「特殊関数と直交多項式」「数論と保型形式」）
+import { GROUP as GROUP_SPECIAL } from './samples/special.ts'
+import { GROUP as GROUP_NUMBER_THEORY } from './samples/numberTheory.ts'
 
 export interface SampleItem {
   /** 数式欄の LaTeX */
@@ -2975,8 +2978,170 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
           { latex: '\\left(t,\\operatorname{airyBi}\\left(t\\right),0\\right)', options: { color: '#2d70b3', lineWidth: 4, ranges: { t: ['-5', '2'], u: TWO_PI, v: TWO_PI } } },
         ],
       },
+      // 文書 23 の ST15（複素数の点・曲線・方程式の解、複素関数の大きさ・偏角・枝の切れ目、特異点、リーマン面、留数）
+      {
+        label: '複素数 1 + 2i を平面の点 (1, 2) に — 2 乗 (1 + 2i)² = −3 + 4i（青）と共役 1 − 2i（緑）も点で',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 5 },
+        items: [
+          { latex: String.raw`1 + 2i`, options: { color: '#c74440', lineWidth: 4 } },
+          { latex: String.raw`\left(1+2i\right)^2`, options: { color: '#2d70b3', lineWidth: 4 } },
+          { latex: String.raw`\overline{1+2i}`, options: { color: '#388c46', lineWidth: 4 } },
+        ],
+      },
+      {
+        // 2 行目は足した行（比べる単位円）
+        label: '1 の 3 乗根 — (x + iy)³ − 1 = 0 の解は、単位円（灰色）の上に 120° ずつ並ぶ 3 点',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 1.6 },
+        items: [
+          { latex: String.raw`(x + iy)^3 - 1 = 0`, options: { color: '#c74440', lineWidth: 4 } },
+          { latex: 'x^2+y^2=1', options: { color: '#888888', lineWidth: 1.5 } },
+        ],
+      },
+      {
+        label: 'eᶻ = z の解 — 実数の解は無いが、複素平面では共役の組が虚部およそ 2π おきに並び、上下へ無限に続く',
+        flat: true,
+        view: { dims: 3, half: 16, xy: [-6, 8, -16, 16] },
+        items: [{ latex: String.raw`e^{x + iy} - (x + iy) = 0`, options: { color: '#c74440', lineWidth: 4 } }],
+      },
+      {
+        label: '3 つの回る円の和 e^{it} + ½e^{3it} + ¼e^{−5it} — 回る速さ 1, 3, −5 の差がどれも 2 の倍数なので、曲線は原点のまわりに 180° 回しても同じ',
+        flat: true,
+        view: { dims: 3, half: 2 },
+        items: [
+          {
+            latex: String.raw`e^{it} + \frac{1}{2}e^{3it} + \frac{1}{4}e^{-5it}`,
+            options: { color: '#6042a6', lineWidth: 3, ranges: { t: TWO_PI, u: TWO_PI, v: TWO_PI } },
+          },
+        ],
+      },
+      {
+        // 2 行目は足した行（写す前の円）
+        label: 'ジューコフスキーの翼 — 点 1 を通る円 1.1eⁱᵗ − 0.1（灰色）を ζ + 1/ζ で写した曲線（赤）。点 1 の像 2 で後ろの縁がとがる',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 2.5 },
+        items: [
+          {
+            latex: String.raw`\left(1.1 e^{it} - 0.1\right) + \frac{1}{1.1 e^{it} - 0.1}`,
+            options: { color: '#c74440', lineWidth: 3, ranges: { t: TWO_PI, u: TWO_PI, v: TWO_PI } },
+          },
+          { latex: String.raw`1.1e^{it}-0.1`, options: { color: '#888888', lineWidth: 1.5, ranges: { t: TWO_PI, u: TWO_PI, v: TWO_PI } } },
+        ],
+      },
+      {
+        label: '1/(z² + 1) の大きさ |1/((x + iy)² + 1)| — 極 ±i の上で面が細い柱になって伸びる',
+        view: { dims: 3, half: 2.5 },
+        items: [{ latex: String.raw`z = \left| \frac{1}{(x + iy)^2 + 1} \right|`, options: { color: '#2d70b3' } }],
+      },
+      {
+        label: '除ける特異点と極 — (z² − 1)/(z − 1) は z = 1 で式が無いが値は z + 1 のまま続く（−1 を頂点にした円錐）、1/(z − 1) は z = 1 で無限大（1 の上の柱）。高さは大きさ、色は偏角',
+        view: { dims: 3, half: 3 },
+        items: [
+          { latex: String.raw`z=\frac{\left(x+iy\right)^2-1}{\left(x+iy\right)-1}`, options: { color: '#388c46', complexMode: 'abs' } },
+          { latex: String.raw`z=\frac{1}{\left(x+iy\right)-1}`, options: { color: '#c74440', complexMode: 'abs' } },
+        ],
+      },
+      {
+        label: '真性特異点 e^{1/z} の実部の塗り分け — 値が同じ線は原点で虚軸に接する円で、原点に近づくほど段が細かく詰まり、どんな値の近くも通る',
+        flat: true,
+        view: { dims: 3, half: 0.6 },
+        items: [{ latex: String.raw`z = \operatorname{Re}\left(e^{\frac{1}{x+iy}}\right)`, options: { color: '#6042a6', heightColor: 'signed', bands: 12 } }],
+      },
+      {
+        // 2・3 行目は足した行（円環の内と外の極）
+        label: '円環 1 < |z| < 2 — 極 1 と 2（点）の間の帯で、1/((z − 1)(z − 2)) のローラン展開が収束する',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 2.5 },
+        items: [
+          { latex: String.raw`\begin{cases} 1 < x^2 + y^2 < 4 \end{cases}`, options: { color: '#2d70b3' } },
+          { latex: String.raw`\left(1,0\right)`, options: { color: '#c74440', lineWidth: 4 } },
+          { latex: String.raw`\left(2,0\right)`, options: { color: '#c74440', lineWidth: 4 } },
+        ],
+      },
+      {
+        label: 'Re sin z に Arg(z̄ + 1) を足した面 — 偏角の切れ目（実軸の x < −1）で高さが 2π 跳ぶ',
+        view: { dims: 3, half: 4, xy: [-4, 2, -1.5, 1.5] },
+        items: [
+          {
+            latex: String.raw`z = \operatorname{Re}\left(\sin(x + iy)\right) + \operatorname{Arg}\left(\overline{x + iy} + 1\right)`,
+            options: { color: '#fa7e19' },
+          },
+        ],
+      },
+      {
+        label: 'Im √(z² − 1) の塗り分け — 主値の √ の切れ目（実軸の −1 < x < 1 と虚軸）を横切ると、色が反対の符号へ跳ぶ',
+        flat: true,
+        view: { dims: 3, half: 2.5 },
+        items: [{ latex: String.raw`z = \operatorname{Im}\left(\sqrt{(x+iy)^2 - 1}\right)`, options: { color: '#1a9ea0', heightColor: 'signed', bands: 12 } }],
+      },
+      {
+        label: '単位円板のポアソン核 (1 − |z|²)/|1 − z|² — 円の上の点 1 に向かって山が細く高くなる（円の上の他の点では 0、外では負）',
+        view: { dims: 3, half: 3, xy: [-1.5, 1.5, -1.5, 1.5] },
+        items: [{ latex: String.raw`z = \frac{1 - (x^2+y^2)}{1 - 2x + x^2 + y^2}`, options: { color: '#c74440' } }],
+      },
+      {
+        label: '|(z − 1)/(z + 1)| の塗り分け — 色の段の境は、1 と −1 からの距離の比が一定の円（アポロニウスの円）。1 で 0、−1 で無限大',
+        flat: true,
+        view: { dims: 3, half: 3 },
+        items: [{ latex: String.raw`z = \left| \frac{(x+iy) - 1}{(x+iy) + 1} \right|`, options: { color: '#2d70b3', heightColor: 'viridis', bands: 10 } }],
+      },
+      {
+        label: 'ケイリー変換 (z − i)/(z + i) の偏角の塗り分け — 偏角が同じ所は ±i を通る円の弧。上半平面は単位円板へ写る',
+        flat: true,
+        view: { dims: 3, half: 3 },
+        items: [{ latex: String.raw`z = \operatorname{Arg}\left(\frac{(x+iy) - i}{(x+iy) + i}\right)`, options: { color: '#6042a6', heightColor: 'signed', bands: 12 } }],
+      },
+      {
+        label: 'メビウス変換 z ↦ (z − 1)/(z + 1) の格子の像 — 縦と横の直線は、点 1（無限遠の像）を通る円に写る',
+        flat: true,
+        view: { dims: 3, half: 3 },
+        items: [{ latex: String.raw`z\mapsto\frac{z-1}{z+1}`, options: { color: '#2d70b3' } }],
+      },
+      {
+        label: '∮_{|z|=1} dz/(z − a) — 極 a が円の中なら 2πi、a を円の外へ動かすと 0（a のスライダー。▶ で途中までの値）',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 2 },
+        integral: 1,
+        items: [
+          { latex: 'a=0.5', param: 'a', options: { slider: { min: -2, max: 2, complex: false, stack: false } } },
+          { latex: String.raw`\oint_{\left|z\right|=1}\frac{1}{z-a}\,dz`, options: { color: '#c74440' } },
+        ],
+      },
+      {
+        label: '√z のリーマン面を実部で (r cos θ, r sin θ, √r cos(θ/2)) — θ を 0〜4π まで回すと、2 枚の葉が 1 つの面につながる',
+        view: { dims: 3, half: 2 },
+        items: [
+          {
+            latex: String.raw`\left( r\cos\theta, r\sin\theta, \sqrt{r}\cos\frac{\theta}{2} \right)`,
+            options: { color: '#2d70b3', ranges: { r: ['0', '2'], theta: ['0', '4\\pi'] } },
+          },
+        ],
+      },
+      {
+        label: 'log z のリーマン面 (r cos θ, r sin θ, θ) — 高さを偏角にすると、1 周ごとに 2π 上がるらせん階段（ヘリコイド）が上下に続く',
+        view: { dims: 3, half: 6 },
+        items: [
+          {
+            latex: String.raw`\left( r\cos\theta, r\sin\theta, \theta \right)`,
+            options: { color: '#388c46', ranges: { r: ['0', '3'], theta: ['-2\\pi', '2\\pi'] } },
+          },
+        ],
+      },
+      {
+        label: '複素数の円 (x + iw)² + (y + iw₂)² = 1 — 座標を複素数にした 4 次元の面を、縦に w を見る向き（z–w を 90° 回す）・w₂ = 0 で切ると、実の円 x² + y² = 1 と双曲線 y² − w² = 1（x = 0）が (0, ±1) で交わる',
+        view: { dims: 5, half: 2, rotation: { [ZW]: 90 } },
+        items: [{ latex: String.raw`(x + iw)^2 + (y + iw_2)^2 = 1`, options: { color: '#6042a6' } }],
+      },
     ],
   },
+  GROUP_SPECIAL,
+  GROUP_NUMBER_THEORY,
   {
     field: '高次元',
     title: '4次元',
