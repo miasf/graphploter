@@ -88,5 +88,16 @@ check('RD1 近い名前が無い', nearName("変数 'area' はここでは使え
 check('RD1 2 文字は大文字小文字だけ', nearName("変数 'SE' はここでは使えません"), null)
 check('RD1 1 文字の名前には出さない', nearName("変数 'a' はここでは使えません"), null)
 
+// ---- RD8: 主張の行（≈ は計算エンジンの主張の行が許す差で比べる。D9） ----
+check('\\approx', text(raw`\pi\approx3.14`), 'pi≈3.14')
+check('≈ の鎖', text(raw`\sqrt{2}\approx1.414\approx1.41`), 'sqrt(2)≈1.414≈1.41')
+check('≈ とカンマ', text(raw`e\approx2.718,\quad\pi\approx3.14`), 'e≈2.718,pi≈3.14')
+// 898: 極限の主張は = のまま（±∞ も）
+check('極限の主張', text(raw`\lim_{x\to+0}x\ln x=0,\quad\lim_{x\to-0}\frac{1}{x}=-\infty`), '@lim(x,0,1)xlnx=0,@lim(x,0,-1)((1)/(x))=-∞')
+// 923: ÷ は計算エンジンの /
+check('割り算の書き方の並び', text(raw`\frac{a}{b}=a/b=a\div b=ab^{-1}`), '((a)/(b))=a/b=a/b=ab^(-1)')
+// ≠ の主張
+check('\\ne', text(raw`1\ne2`), '1≠2')
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latexCatalog.test.ts: すべて成功')

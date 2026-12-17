@@ -742,7 +742,13 @@ fn parse_expanded_forms(source: &str, params: &Params) -> Result<(Vec<crate::par
     let mut chains = parse_system_with(source, &crate::expand::names()).map_err(|e| e.to_string())?;
     // 2 次形式は、定義を展開する前に置き換える（左右の \vec{x} は束縛する文字。同じ名前のベクトルの定義があっても見ない）
     let found = if source.contains("vec_x") { quadratic_forms(&mut chains, params) } else { Vec::new() };
-    for chain in &mut chains {
+    expand_chains(&mut chains, params)?;
+    Ok((chains, found))
+}
+
+/// 読んだ行の関係の鎖を展開する（[`parse_expanded_forms`] の後半。主張の行の、恒等式を除いた残り（文書 21 の RD8）も同じ道で）
+pub(crate) fn expand_chains(chains: &mut [crate::parser::Chain], params: &Params) -> Result<(), String> {
+    for chain in chains {
         // 逆関数 y = f⁻¹(x) → f(y) = x
         if chain.rels == [Rel::Eq] {
             let (l, r) = (chain.exprs[0].clone(), chain.exprs[1].clone());
@@ -758,7 +764,7 @@ fn parse_expanded_forms(source: &str, params: &Params) -> Result<(Vec<crate::par
             *e = crate::expand::expand(e, params)?;
         }
     }
-    Ok((chains, found))
+    Ok(())
 }
 
 /// 置き換えた 2 次形式 1 つ（[`quadratic_forms`]）
@@ -1182,6 +1188,11 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
     // ∃・∀（計画 M12）。中身の ∧・∨ は作用域の中の論理なので、論理式の道より先に受ける（文書 13 の RL0。#145）
     if let Some(p) = quantified(source, params, space)? {
         return Ok(p);
+    }
+    // 主張の行（定数の関係の真偽・恒等式の並び・≈。文書 21 の RD8）: 連立方程式として解く前に読み分ける。
+    // 定数の ≠（`1 ≠ 2`）も主張なので、論理式の道より先に見る
+    if let Some(p) = crate::claim::claim_row(source, params, space) {
+        return p;
     }
     // 論理・集合の記号があれば、論理式として描く（計画 M11）。
     // ただし積分する領域の条件（@intset(…) の中の ∧・∨・¬）は、その積分の中だけの記号なので数える所に入れない（#114）

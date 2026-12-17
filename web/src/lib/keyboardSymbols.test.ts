@@ -30,9 +30,13 @@ for (const [cmd, example] of Object.entries(KEEP_WITH_EXAMPLE)) {
     console.log(`NG  ${cmd} の例 ${example}: ${e}`)
   }
 }
-// 除外した記号の例（3.7 の (c)）が、キーボードに無い
+// 除外した記号の例（3.7 の (c)）が、キーボードに無い。\approx は文書 21 の D9 で定数どうしの近似の主張に読むので、キーボードに置く
 const all = new Set(SYMBOL_PAGES.flatMap((p) => (p.rows ? p.rows.flat() : (p.keys ?? []))).map((k) => (typeof k === 'string' ? k : k.latex)))
-for (const gone of ['\\approx', '\\subset', '\\otimes', '\\to', '\\therefore', '\\vdots']) {
+if (!all.has('\\approx')) {
+  failures++
+  console.log('NG  \\approx がキーボードに無い')
+}
+for (const gone of ['\\subset', '\\otimes', '\\to', '\\therefore', '\\vdots']) {
   if (all.has(gone)) {
     failures++
     console.log(`NG  ${gone} がキーボードに残っている`)

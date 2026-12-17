@@ -174,6 +174,8 @@ const SYMBOLS: Record<string, string> = {
   owns: '∋',
   ne: '≠',
   neq: '≠',
+  // 近似の主張 π ≈ 3.14（計算エンジンの主張の行。許す差は書いた小数の最後の桁の半分。文書 21 の RD8・D9）
+  approx: '≈',
   emptyset: '∅',
   varnothing: '∅',
   top: '⊤',

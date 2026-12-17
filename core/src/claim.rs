@@ -1,0 +1,616 @@
+//! 主張の行（文書 21 の RD8。`docs/plan-catalog-reading.md` の D7〜D9）。
+//!
+//! 等式の並び（$\lim_{x\downarrow0}x^x = 1,\ \lim_{x\uparrow1}(1-x)^2 = 0$・$e^x = \exp x = \mathrm e^x$・$\pi \fallingdotseq 3.14$）を、
+//! 連立方程式として解かずに確かめる:
+//!
+//! - 座標を使わない関係（定数の関係）は、両辺を計算して比べる（許す差 $10^{-9}(1 + \max(\lvert a\rvert, \lvert b\rvert))$。
+//!   [`crate::equation`] の点の所属の行と同じ）。極限の $\pm\infty$ は $\pm\infty$ と等しい。全部成り立てば「成り立つ（真）」、
+//!   成り立たない関係があれば「成り立たない（偽）」と、何番目の関係かと左右の値（D7）。パラメータを使えば「（n = 3 のとき）」
+//! - 座標を使う等式は、表示範囲の広さの点で両辺を比べて恒等式かを確かめる。全部の関係が恒等式（と成り立つ定数の関係）なら、
+//!   両辺が実数で定義される所の共通部分を塗る（D8。$\cos^{-1}x = \arccos x$ は $\lvert x\rvert \le 1$ の帯。2D 表示だけ）
+//! - 恒等式でない等式が混じれば、恒等式の関係だけを除いて今の道（連立・陰関数）へ渡し、説明に「恒等式: …」
+//! - $\approx$・$\fallingdotseq$（計算エンジンの文字 ≈・≒）の許す差は、書いた小数の最後の桁の半分（$\pi \fallingdotseq 3.14$ は 0.005）。
+//!   小数が無ければ相対 $10^{-3}$（D9）
+//!
+//! 主張の行でないもの（定義の行 `a = 2`・`f(x) = …`・数列・常微分方程式・ベクトル・行列・座標を使う不等式・座標を使う関係が 1 つだけの行・
+//! 論理・集合の記号のある行）は None で、今までの道に任せる。
+
+use crate::equation::{coord_index, flat_view, is_param_var, Plot, Space};
+use crate::eval::{Params, Program};
+use crate::functions::Func;
+use crate::parser::{BinOp, Chain, Expr};
+use num_complex::Complex64 as C;
+
+/// 主張の関係（`=`・`≠`・`<`・`≤`・`>`・`≥`・`≈`（`≒` も））
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rel {
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    Approx,
+}
+
+impl Rel {
+    fn symbol(self) -> &'static str {
+        match self {
+            Rel::Eq => "=",
+            Rel::Ne => "≠",
+            Rel::Lt => "<",
+            Rel::Le => "≤",
+            Rel::Gt => ">",
+            Rel::Ge => "≥",
+            Rel::Approx => "≈",
+        }
+    }
+}
+
+/// 関係 1 つ（鎖 `a = b = c` は関係 2 つ）
+struct Link {
+    /// 何番目の項目（カンマで区切った鎖）か
+    item: usize,
+    /// その鎖の何番目の関係か
+    k: usize,
+    rel: Rel,
+    /// 展開した両辺
+    l: Expr,
+    r: Expr,
+    /// 書いた両辺（計算エンジンの文字。≈ の許す差と「恒等式: …」の文）
+    l_text: String,
+    r_text: String,
+    /// 展開する前の両辺の名前（Σ の上限など、展開で数に畳まれるパラメータも「（n = 3 のとき）」に出すため）
+    names: Vec<String>,
+}
+
+/// 関係の判定
+enum Kind {
+    /// 座標を使わない関係
+    Constant,
+    /// 座標を使う恒等式
+    Identity,
+    /// 座標を使う、恒等式でない等式
+    Other,
+}
+
+/// 「≈ は定数どうし」の誤り（座標を使う行の ≈）
+const APPROX_ONLY: &str = "≈ は、座標を使わない値どうしの比べ（π ≈ 3.14 など）にだけ使えます";
+
+/// 行の頭の名前のうち、その名前の道が読む行（主張の行として読まない）
+const LINE_HEADS: &[&str] = &[
+    "fourier", "cobweb", "orbit", "orbitpoints", "escape", "newton", "iterate", "converge", "ifs", "recurrence", "bifurcation", "apollonius", "menger",
+    "mandelbulb", "weierstrass", "conformal", "linear", "epicycles", "locus", "envelope", "surface", "surfacetext", "tube", "lk", "hline", "hseg",
+    "hpolygon", "hcircle", "tiling", "crit", "orient", "lsystem", "arrow",
+];
+
+/// 主張の行なら、その結果（定数の関係は図形なしで種類に真偽、恒等式の並びは定義される所の塗り）。主張の行でなければ None
+pub(crate) fn claim_row(source: &str, params: &Params, space: &Space) -> Option<Result<Plot, String>> {
+    let chars: Vec<char> = source.chars().collect();
+    if !chars.iter().any(|c| "=＝<＜>＞≤≥≦≧≈≒≠".contains(*c)) {
+        return None;
+    }
+    // 論理・集合の記号（≠ のほか）のある行は論理式の道。2 次形式・± は今の道
+    if chars.iter().any(|&c| c != '≠' && crate::parser::LOGIC_CHARS.contains(c)) || source.contains("vec_x") || chars.iter().any(|&c| c == '±' || c == '∓') {
+        return None;
+    }
+    let head = source.trim_start().strip_prefix('@').map(|s| s.chars().take_while(|c| c.is_ascii_alphanumeric()).collect::<String>());
+    if head.is_some_and(|h| LINE_HEADS.contains(&h.as_str())) {
+        return None;
+    }
+    // 括弧の外の ≈・≒・≠ を = にして読む（どの関係だったかは、元の文字で見る）。括弧の中（Σ の条件など）はそのまま
+    let mut depth = 0i32;
+    let mut approx = false;
+    let text: String = chars
+        .iter()
+        .map(|&c| {
+            match c {
+                '(' | '[' | '{' | '⟦' => depth += 1,
+                ')' | ']' | '}' | '⟧' => depth -= 1,
+                '≈' | '≒' if depth == 0 => {
+                    approx = true;
+                    return '=';
+                }
+                '≠' if depth == 0 => return '=',
+                _ => {}
+            }
+            c
+        })
+        .collect();
+    let not_claim = || approx.then(|| Err(APPROX_ONLY.to_string()));
+    let Ok(chains) = crate::parser::parse_system_with(&text, &crate::expand::names()) else { return not_claim() };
+    let spans = expr_spans(&chars, &chains);
+    let mut links = Vec::new();
+    let mut bare = Vec::new();
+    for (i, chain) in chains.iter().enumerate() {
+        if chain.exprs.iter().any(|e| !claim_shape(e)) {
+            return not_claim();
+        }
+        if chain.rels.is_empty() {
+            bare.push(i);
+            continue;
+        }
+        // 定義の行（左辺が 1 つの名前・数列の項・定義した関数の頭）は主張ではない
+        if is_definition(&chain.exprs[0]) {
+            return not_claim();
+        }
+        for (k, rel) in chain.rels.iter().enumerate() {
+            let at = rel_position(&chars, chain.pos[k], chain.pos[k + 1]);
+            let rel = match (chars.get(at), rel) {
+                (Some('≈' | '≒'), _) => Rel::Approx,
+                (Some('≠'), _) => Rel::Ne,
+                (_, crate::parser::Rel::Eq) => Rel::Eq,
+                (_, crate::parser::Rel::Lt) => Rel::Lt,
+                (_, crate::parser::Rel::Le) => Rel::Le,
+                (_, crate::parser::Rel::Gt) => Rel::Gt,
+                (_, crate::parser::Rel::Ge) => Rel::Ge,
+            };
+            let Ok(l) = crate::expand::expand(&chain.exprs[k], params) else { return not_claim() };
+            let Ok(r) = crate::expand::expand(&chain.exprs[k + 1], params) else { return not_claim() };
+            if !claim_shape(&l) || !claim_shape(&r) {
+                return not_claim();
+            }
+            let piece = |(a, b): (usize, usize)| chars[a..b].iter().collect::<String>();
+            let mut names = Vec::new();
+            chain.exprs[k].collect_vars(&mut names);
+            chain.exprs[k + 1].collect_vars(&mut names);
+            links.push(Link { item: i, k, rel, l, r, l_text: piece(spans[i][k]), r_text: piece(spans[i][k + 1]), names });
+        }
+    }
+    if links.is_empty() {
+        return not_claim();
+    }
+    // 座標を使う関係を分ける。座標を使う関係が 1 つだけの行・座標を使う不等式は、今の道（陰関数・領域）
+    let coordinate = |l: &Link| uses_coordinates(&l.l, params, space) || uses_coordinates(&l.r, params, space);
+    let uses: Vec<bool> = links.iter().map(coordinate).collect();
+    if uses.iter().any(|&u| u) && (links.len() == 1 || links.iter().zip(&uses).any(|(l, &u)| u && l.rel != Rel::Eq)) {
+        return not_claim();
+    }
+    let mut kinds = Vec::with_capacity(links.len());
+    for (link, &u) in links.iter().zip(&uses) {
+        kinds.push(if !u {
+            Kind::Constant
+        } else {
+            match identity(&link.l, &link.r, params, space) {
+                Some(true) => Kind::Identity,
+                Some(false) => Kind::Other,
+                // 計算できない（決めていない名前など）: 今の道が誤りを出す
+                None => return not_claim(),
+            }
+        });
+    }
+    let identities: Vec<usize> = (0..links.len()).filter(|&k| matches!(kinds[k], Kind::Identity)).collect();
+    if kinds.iter().any(|k| matches!(k, Kind::Other)) {
+        // ≈・≠ は、残りを今の道に渡すと = になるので、恒等式を除く読み方をしない
+        if identities.is_empty() || links.iter().any(|l| matches!(l.rel, Rel::Approx | Rel::Ne)) {
+            return not_claim();
+        }
+        // 恒等式の関係だけを除いて、残りを今の道で描く
+        let shown: Vec<String> = identities.iter().map(|&k| format!("{} = {}", links[k].l_text, links[k].r_text)).collect();
+        let rest = without_links(&chains, &links, &identities);
+        return Some((|| {
+            let mut rest = rest;
+            crate::equation::expand_chains(&mut rest, params)?;
+            let plot = crate::equation::compile_chains(rest, params, space)?;
+            crate::expand::add_note(&format!("恒等式: {}", shown.join("、")));
+            Ok(plot)
+        })());
+    }
+    Some(judge(&links, &kinds, &bare, chains.len(), params, space))
+}
+
+/// 座標を使う関係の無い行（定数の関係と恒等式だけ）の判定
+fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &Params, space: &Space) -> Result<Plot, String> {
+    // 定数の関係の値。決めていない名前は、行の全部の名前の誤り（「a, b のスライダーを追加」）
+    let constants: Vec<&Link> = links.iter().zip(kinds).filter(|(_, k)| matches!(k, Kind::Constant)).map(|(l, _)| l).collect();
+    let mut used: Vec<String> = Vec::new();
+    for n in constants.iter().flat_map(|l| &l.names) {
+        if params.contains_key(n) && !used.contains(n) {
+            used.push(n.clone());
+        }
+    }
+    let mut values = Vec::with_capacity(constants.len());
+    for link in &constants {
+        let mut pair = [C::new(0.0, 0.0); 2];
+        for (side, e) in [&link.l, &link.r].into_iter().enumerate() {
+            let prog = match Program::compile_with(e, &[], params) {
+                Ok(p) => p,
+                Err(err) => {
+                    let all = Expr::List(constants.iter().flat_map(|l| [l.l.clone(), l.r.clone()]).collect());
+                    return Err(crate::eval::param_error_in(&all, &[], params).unwrap_or_else(|| crate::eval::param_error(err.clone(), || err)));
+                }
+            };
+            for p in prog.used_params() {
+                if !used.contains(p) {
+                    used.push(p.clone());
+                }
+            }
+            let mut out = [C::new(0.0, 0.0)];
+            prog.eval_batch(&[], &mut out);
+            pair[side] = out[0];
+        }
+        values.push(pair);
+    }
+    let total = links.len();
+    let place = |link: &Link| {
+        let n = links.iter().position(|l| std::ptr::eq(l, link)).unwrap_or(0) + 1;
+        if total == 1 {
+            format!("{} ", link.rel.symbol())
+        } else {
+            format!("{n} つ目の {} ", link.rel.symbol())
+        }
+    };
+    let when = when_text(&used, params);
+    for (&link, [a, b]) in constants.iter().zip(&values) {
+        let tol = link.approx_tolerance();
+        match holds(link.rel, *a, *b, tol) {
+            Ok(true) => {}
+            Ok(false) => {
+                let (ta, tb) = pair_text(*a, *b);
+                let allowed = if link.rel == Rel::Approx { format!("、許す差 {}", short(tol.unwrap_or(1e-3 * a.norm().max(b.norm())))) } else { String::new() };
+                let values = format!("（左 {ta}、右 {tb}{allowed}）");
+                crate::expand::set_kind(if total == 1 {
+                    format!("成り立たない（偽）{values}{when}")
+                } else {
+                    format!("成り立たない（偽）: {}が成り立ちません{values}{when}", place(link))
+                });
+                return Ok(Plot::Multi(Vec::new()));
+            }
+            Err(side) => {
+                let side = if side == 0 { "左" } else { "右" };
+                return Err(if total == 1 {
+                    format!("{side}の値が実数になりません（極限が無い・定義されない所など）")
+                } else {
+                    format!("{}の{side}の値が実数になりません（極限が無い・定義されない所など）", place(link).trim_end())
+                });
+            }
+        }
+    }
+    let rest = if bare.is_empty() || items < 2 {
+        String::new()
+    } else {
+        format!("（{} つ目は式だけ）", bare.iter().map(|i| (i + 1).to_string()).collect::<Vec<_>>().join("・"))
+    };
+    let ids: Vec<&Link> = links.iter().zip(kinds).filter(|(_, k)| matches!(k, Kind::Identity)).map(|(l, _)| l).collect();
+    if ids.is_empty() {
+        crate::expand::set_kind(format!("成り立つ（真）{when}{rest}"));
+        return Ok(Plot::Multi(Vec::new()));
+    }
+    // 恒等式の並び（D8）: 両辺が実数で定義される所の共通部分を塗る。3D 表示では塗らない（立体で箱を埋めて、ほかの図形を隠すため）
+    if !flat_view() {
+        crate::expand::set_kind(format!("恒等式（定義される所の全体。塗るのは 2D 表示だけ）{rest}"));
+        return Ok(Plot::Multi(Vec::new()));
+    }
+    let f = ids.iter().map(|l| domain_marker(&l.l, &l.r)).reduce(|a, b| Expr::Bin(BinOp::Add, Box::new(a), Box::new(b))).unwrap_or(Expr::Num(0.0));
+    let chain = Chain { exprs: vec![f, Expr::Num(0.0)], rels: vec![crate::parser::Rel::Eq], pos: vec![0, 0] };
+    let plot = crate::equation::compile_chains(vec![chain], params, space)?;
+    crate::expand::set_kind(format!("陰関数（恒等式: 定義される所の全体）{rest}"));
+    Ok(plot)
+}
+
+impl Link {
+    /// ≈ の許す差（D9）: 両辺に書いた小数の、最後の桁の半分の大きいほう。小数が無ければ None（相対 10⁻³）
+    fn approx_tolerance(&self) -> Option<f64> {
+        if self.rel != Rel::Approx {
+            return None;
+        }
+        [&self.l_text, &self.r_text].iter().flat_map(|t| decimal_places(t)).map(|d| 0.5 * 10f64.powi(-(d as i32))).reduce(f64::max)
+    }
+}
+
+/// 文字の中の小数 `3.14` の、小数点より下の桁の数（名前の一部の数字は数えない）
+fn decimal_places(text: &str) -> Vec<usize> {
+    let cs: Vec<char> = text.chars().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < cs.len() {
+        let starts = cs[i].is_ascii_digit() && (i == 0 || !(cs[i - 1].is_alphanumeric() || cs[i - 1] == '_' || cs[i - 1] == '.'));
+        if !starts {
+            i += 1;
+            continue;
+        }
+        while i < cs.len() && cs[i].is_ascii_digit() {
+            i += 1;
+        }
+        if i + 1 < cs.len() && cs[i] == '.' && cs[i + 1].is_ascii_digit() {
+            let s = i + 1;
+            i = s;
+            while i < cs.len() && cs[i].is_ascii_digit() {
+                i += 1;
+            }
+            out.push(i - s);
+        }
+    }
+    out
+}
+
+/// 関係が成り立つか。値が数でない（実数でない・定義されない）なら Err（0 なら左、1 なら右）
+fn holds(rel: Rel, a: C, b: C, approx: Option<f64>) -> Result<bool, usize> {
+    // ±∞ は実数の側に数える（極限の値）
+    let real = |z: C| -> Option<f64> {
+        if z.re.is_nan() || z.im.is_nan() {
+            return None;
+        }
+        if z.re.is_infinite() {
+            return (z.im == 0.0).then_some(z.re);
+        }
+        let v = crate::eval::as_real(z);
+        v.is_finite().then_some(v)
+    };
+    let finite = |z: C| z.re.is_finite() && z.im.is_finite();
+    let (ra, rb) = (real(a), real(b));
+    let scale = a.norm().max(b.norm());
+    let base = 1e-9 * (1.0 + scale);
+    let close = |d: f64| match rel {
+        Rel::Approx => d <= base + approx.unwrap_or(1e-3 * scale) * (1.0 + 1e-12),
+        _ => d <= base,
+    };
+    match rel {
+        Rel::Eq | Rel::Ne | Rel::Approx => {
+            let same = match (ra, rb) {
+                (Some(x), Some(y)) if x.is_infinite() || y.is_infinite() => x == y,
+                (Some(x), Some(y)) => close((x - y).abs()),
+                // 複素数の値どうしは複素数で比べる（e^{iπ} = −1 など）
+                _ if finite(a) && finite(b) => close((a - b).norm()),
+                _ => return Err(if ra.is_none() && !finite(a) { 0 } else { 1 }),
+            };
+            Ok(if rel == Rel::Ne { !same } else { same })
+        }
+        Rel::Lt | Rel::Le | Rel::Gt | Rel::Ge => {
+            let x = ra.ok_or(0usize)?;
+            let y = rb.ok_or(1usize)?;
+            let (x, y) = if matches!(rel, Rel::Gt | Rel::Ge) { (y, x) } else { (x, y) };
+            Ok(if x.is_infinite() || y.is_infinite() {
+                if rel == Rel::Lt || rel == Rel::Gt {
+                    x < y
+                } else {
+                    x <= y
+                }
+            } else if rel == Rel::Lt || rel == Rel::Gt {
+                x < y - base
+            } else {
+                x <= y + base
+            })
+        }
+    }
+}
+
+/// 「（n = 3 のとき）」（使ったパラメータの値。無ければ空）
+fn when_text(used: &[String], params: &Params) -> String {
+    let parts: Vec<String> = used.iter().filter_map(|n| params.get(n).map(|v| format!("{n} = {}", value_text(*v, 6)))).collect();
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!("（{} のとき）", parts.join("、"))
+    }
+}
+
+/// 左右の値の文。有効数字 4 桁で切り（「0.3678…」）、左右が同じ文になれば桁を増やす
+fn pair_text(a: C, b: C) -> (String, String) {
+    for sig in 4..=17 {
+        let (ta, tb) = (value_text(a, sig), value_text(b, sig));
+        if ta != tb || sig == 17 {
+            return (ta, tb);
+        }
+    }
+    (value_text(a, 17), value_text(b, 17))
+}
+
+/// 値の文（実数は有効数字 `sig` 桁で切って、切ったら「…」。複素数は「1 + 2i」）
+fn value_text(z: C, sig: usize) -> String {
+    let real = crate::eval::as_real(z);
+    if real.is_finite() || (z.re.is_infinite() && z.im == 0.0) {
+        return real_text(if real.is_finite() { real } else { z.re }, sig);
+    }
+    if !z.re.is_finite() || !z.im.is_finite() {
+        return "（値なし）".into();
+    }
+    let im = real_text(z.im.abs(), sig);
+    let im = if im == "1" { "i".to_string() } else { format!("{im}i") };
+    if z.re == 0.0 {
+        return if z.im < 0.0 { format!("−{im}") } else { im };
+    }
+    format!("{} {} {im}", real_text(z.re, sig), if z.im < 0.0 { "−" } else { "+" })
+}
+
+/// 実数の文（有効数字 `sig` 桁で切る。整数の部分は全部。切ったら「…」）
+fn real_text(v: f64, sig: usize) -> String {
+    if v.is_infinite() {
+        return if v > 0.0 { "∞".into() } else { "−∞".into() };
+    }
+    let s = format!("{}", v.abs());
+    let sign = if v < 0.0 && s != "0" { "−" } else { "" };
+    let (int, frac) = s.split_once('.').unwrap_or((&s, ""));
+    let int_digits = if int == "0" { 0 } else { int.len() };
+    let lead = if int_digits == 0 { frac.chars().take_while(|&c| c == '0').count() } else { 0 };
+    let keep = if int_digits >= sig { 1 } else { (sig - int_digits + lead).max(1) };
+    if frac.len() <= keep {
+        format!("{sign}{s}")
+    } else {
+        format!("{sign}{int}.{}…", &frac[..keep])
+    }
+}
+
+/// 許す差の文（0.005・0.0031416）
+fn short(v: f64) -> String {
+    let s = format!("{v:.8}");
+    s.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// 主張の行に置ける式か（組・リスト・行列・常微分方程式のプライム・条件・文字列は、主張の行にしない）
+fn claim_shape(e: &Expr) -> bool {
+    if matches!(e, Expr::Tuple(_) | Expr::List(_) | Expr::Matrix { .. } | Expr::Text(_)) {
+        return false;
+    }
+    let ok = std::cell::Cell::new(true);
+    e.rewrite(&|node| {
+        if matches!(node, Expr::Prime { .. } | Expr::Text(_)) {
+            ok.set(false);
+        }
+        None
+    });
+    ok.get()
+}
+
+/// 定義の行の左辺か: 座標でない 1 つの名前（パラメータ・点・初項 `a1`）・数列の項 `a_(n+1)`・定義した関数の頭 `f(x)`
+fn is_definition(l: &Expr) -> bool {
+    match l {
+        Expr::Var(name) => coord_index(name).is_none(),
+        Expr::Index { .. } => true,
+        Expr::Apply { primes: 0, .. } => crate::expand::definition_line(l).is_some(),
+        _ => false,
+    }
+}
+
+/// 座標として動かす名前か（表示の座標・媒介変数・座標系の座標の名前・角度）。パラメータ（スライダー）は座標でない
+fn coordinate_name(name: &str, params: &Params, space: &Space) -> bool {
+    !params.contains_key(name)
+        && (coord_index(name).is_some()
+            || is_param_var(name)
+            || matches!(name, "theta" | "phi")
+            || space.coord_names.as_ref().is_some_and(|ns| ns.iter().any(|n| n == name)))
+}
+
+fn uses_coordinates(e: &Expr, params: &Params, space: &Space) -> bool {
+    let mut vars = Vec::new();
+    e.collect_vars(&mut vars);
+    vars.iter().any(|v| coordinate_name(v, params, space))
+}
+
+/// 座標を使う等式 l = r が恒等式か: 表示範囲の広さの箱・原点のまわり・正の側の 80 点で、両辺が数になる所の全部で等しいか
+/// （5 点以上で比べられたとき）。片方だけが実数の点（$\sqrt[3]{x}$ と $x^{1/3}$ の $x < 0$）は比べない。
+/// 式を計算できない（決めていない名前など）なら None
+fn identity(l: &Expr, r: &Expr, params: &Params, space: &Space) -> Option<bool> {
+    let consts = space.with_hidden(params);
+    let mut vars = Vec::new();
+    l.collect_vars(&mut vars);
+    r.collect_vars(&mut vars);
+    vars.retain(|v| coordinate_name(v, params, space) && !consts.contains_key(v));
+    let refs: Vec<&str> = vars.iter().map(String::as_str).collect();
+    let pl = Program::compile_with(l, &refs, &consts).ok()?;
+    let pr = Program::compile_with(r, &refs, &consts).ok()?;
+    let reach = crate::expand::reach();
+    // 決まった点（線形合同法）: 箱 [−R, R]、原点のまわり [−1.2, 1.2]、正の側 [0, 4]
+    let mut seed: u64 = 0x2545_F491_4F6C_DD1D;
+    let mut rnd = || {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        (seed >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let n = 80;
+    let mut cols: Vec<Vec<f64>> = vec![Vec::with_capacity(n); refs.len()];
+    for k in 0..n {
+        let (lo, hi) = match k % 5 {
+            0 | 1 => (-reach, reach),
+            2 | 3 => (-1.2, 1.2),
+            _ => (0.0, 4.0),
+        };
+        for col in cols.iter_mut() {
+            col.push(lo + (hi - lo) * rnd());
+        }
+    }
+    let inputs: Vec<&[f64]> = cols.iter().map(Vec::as_slice).collect();
+    let (mut a, mut b) = (vec![C::new(0.0, 0.0); n], vec![C::new(0.0, 0.0); n]);
+    pl.eval_batch(&inputs, &mut a);
+    pr.eval_batch(&inputs, &mut b);
+    let finite = |z: &C| z.re.is_finite() && z.im.is_finite();
+    let mut compared = 0;
+    for (x, y) in a.iter().zip(&b) {
+        if !finite(x) || !finite(y) || crate::eval::as_real(*x).is_finite() != crate::eval::as_real(*y).is_finite() {
+            continue;
+        }
+        if (x - y).norm() > 1e-9 * (1.0 + x.norm().max(y.norm())) {
+            return Some(false);
+        }
+        compared += 1;
+    }
+    Some(compared >= 5)
+}
+
+/// 恒等式 l = r の、両辺が実数で定義される所で 0、ほかで NaN になる式（D8 の塗り）:
+/// Guard(Guard(0·(l − r), 実数の印(l)), 実数の印(r))。実数の印 m(e) = 10⁻⁹(1 + |e|) − |Im e| は、虚部が丸めの程度なら 0 以上
+fn domain_marker(l: &Expr, r: &Expr) -> Expr {
+    let b = |e: Expr| Box::new(e);
+    let mark = |e: &Expr| {
+        let size = Expr::Bin(BinOp::Mul, b(Expr::Num(1e-9)), b(Expr::Bin(BinOp::Add, b(Expr::Num(1.0)), b(Expr::Call(Func::Abs, vec![e.clone()])))));
+        Expr::Bin(BinOp::Sub, b(size), b(Expr::Call(Func::Abs, vec![Expr::Call(Func::Im, vec![e.clone()])])))
+    };
+    let zero = Expr::Bin(BinOp::Mul, b(Expr::Num(0.0)), b(Expr::Bin(BinOp::Sub, b(l.clone()), b(r.clone()))));
+    Expr::Call(Func::Guard, vec![Expr::Call(Func::Guard, vec![zero, mark(l)]), mark(r)])
+}
+
+/// 恒等式の関係（`drop` の番号）を除いた鎖（展開する前）。鎖 a = b = c の真ん中の関係を除くと a = b と c … に分かれる
+fn without_links(chains: &[Chain], links: &[Link], drop: &[usize]) -> Vec<Chain> {
+    let mut out = Vec::new();
+    for (i, chain) in chains.iter().enumerate() {
+        if chain.rels.is_empty() {
+            out.push(chain.clone());
+            continue;
+        }
+        let dropped = |k: usize| drop.iter().any(|&d| links[d].item == i && links[d].k == k);
+        let mut cur: Option<Chain> = None;
+        for k in 0..chain.rels.len() {
+            if dropped(k) {
+                out.extend(cur.take());
+                continue;
+            }
+            let c = cur.get_or_insert_with(|| Chain { exprs: vec![chain.exprs[k].clone()], rels: Vec::new(), pos: vec![chain.pos[k]] });
+            c.rels.push(chain.rels[k]);
+            c.exprs.push(chain.exprs[k + 1].clone());
+            c.pos.push(chain.pos[k + 1]);
+        }
+        out.extend(cur);
+    }
+    out
+}
+
+/// 関係の記号の位置（式 `from` の始まりから、次の式 `next` の始まりの前までの、最後の空白でない文字）
+fn rel_position(chars: &[char], from: usize, next: usize) -> usize {
+    let mut e = next.min(chars.len());
+    while e > from && chars[e - 1].is_whitespace() {
+        e -= 1;
+    }
+    e.saturating_sub(1)
+}
+
+/// 鎖の式ごとの、書いた文字の範囲 [始まり, 終わり)（前後の空白・関係の記号・カンマを除く）
+fn expr_spans(chars: &[char], chains: &[Chain]) -> Vec<Vec<(usize, usize)>> {
+    let trim = |mut e: usize, lo: usize| {
+        while e > lo && chars[e - 1].is_whitespace() {
+            e -= 1;
+        }
+        e
+    };
+    chains
+        .iter()
+        .enumerate()
+        .map(|(ci, c)| {
+            let chain_end = match chains.get(ci + 1) {
+                Some(next) => {
+                    let e = trim(next.pos[0].min(chars.len()), 0);
+                    if e > 0 && chars[e - 1] == ',' {
+                        e - 1
+                    } else {
+                        e
+                    }
+                }
+                None => chars.len(),
+            };
+            (0..c.exprs.len())
+                .map(|k| {
+                    let start = c.pos[k].min(chars.len());
+                    let end = if k + 1 < c.exprs.len() {
+                        let mut e = rel_position(chars, start, c.pos[k + 1]);
+                        // 2 文字の関係 <=・>=
+                        if e > start && chars[e] == '=' && matches!(chars[e - 1], '<' | '>' | '＜' | '＞') {
+                            e -= 1;
+                        }
+                        e
+                    } else {
+                        chain_end
+                    };
+                    (start, trim(end.max(start), start))
+                })
+                .collect()
+        })
+        .collect()
+}
