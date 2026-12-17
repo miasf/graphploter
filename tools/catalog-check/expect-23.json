@@ -1,11 +1,12 @@
 {
- "note": "文書 23（docs/plan-sample-topics.md の 5 章 ST1〜ST5・ST17）の期待の表。n と状態とステップと正規表現だけ（一覧の式・説明の文は入れない。D17）。形は expect-22.json と同じ（want・steps・done・guards・guardKinds・kind・noErr・noInfo・points・hint）。文書 23 で足したもの: want 'kind'（kind の正規表現が種類に合う行がある。where: 'info' なら説明）。入力は、n 3000〜は shelf23/ext59-tests.json（拡張編と自分たちの式。3700 から足した: 3700 は ½≤⅓、3701〜3703 は span）、それ以外は catalog2.json（ST17 は catalog3.json）。値（$x=1$ で $\\frac13$ など）は表で言えないので、latex.test.ts・core/tests/sample_topics.rs で確かめる。kind・hint・noErr は想定で、ステップの作業者が実際の文に合わせて直してよい。499 は ST2 の原因が違えば後回しにして、この項目を外す。ST17 の判断できない 10 個は、拡大した設定で撮り直して違えば issue にして外す（D18）。ST17 の道具の都合 15 は 13 以上が合えばよい（残りは理由を書いて外す）",
+ "note": "文書 23（docs/plan-sample-topics.md の 5 章 ST1〜ST5・ST17）の期待の表。n と状態とステップと正規表現だけ（一覧の式・説明の文は入れない。D17）。形は expect-22.json と同じ（want・steps・done・guards・guardKinds・kind・noErr・noInfo・points・hint）。文書 23 で足したもの: want 'kind'（kind の正規表現が種類に合う行がある。where: 'info' なら説明）。入力は、n 3000〜は shelf23/ext59-tests.json（拡張編と自分たちの式。3700 から足した: 3700 は ½≤⅓、3701〜3703 は span）、それ以外は catalog2.json（ST17 は catalog3.json）。値（$x=1$ で $\\frac13$ など）は表で言えないので、latex.test.ts・core/tests/sample_topics.rs で確かめる。kind・hint・noErr は想定で、ステップの作業者が実際の文に合わせて直してよい。499 は ST2 の原因が違えば後回しにして、この項目を外す。ST17 の判断できない 10 個は、拡大した設定で撮り直して違えば issue にして外す（D18）。ST17 の道具の都合 15 は 13 以上が合えばよい（残りは理由を書いて外す）。ST17 の結果: 109 は atan2 が 1 引数だけで読めないので外した（一覧の書き方 5 のうち 4 が読める）。判断できない 10 個はどれも違わなかったので issue は無し",
  "done": [
   "ST0",
   "ST1",
   "ST2",
   "ST3",
-  "ST4"
+  "ST4",
+  "ST17"
  ],
  "guards": {
   "ST1": "\\\\mathbf\\{?1|\\\\mathbb\\{?1|\\\\bm\\{?1",
@@ -65,14 +66,13 @@
   "15": { "steps": ["ST17"], "want": "draw", "note": "道具の都合: t の値" },
   "45": { "steps": ["ST17"], "want": "draw", "note": "道具の都合: φ = (1+√5)/2 の行" },
   "327": { "steps": ["ST17"], "want": "draw", "note": "道具の都合: z = の形" },
-  "132": { "steps": ["ST17"], "want": "draw", "note": "道具の都合: c = x + iy" },
+  "132": { "steps": ["ST17"], "want": "draw", "note": "道具の都合: 点 x + iy を c の所に入れた形（c は変数に使えない）" },
   "184": { "steps": ["ST17"], "want": "draw", "note": "道具の都合: 初期値" },
   "89": { "steps": ["ST17"], "want": "read", "note": "一覧の書き方: \\text{@cases} をふつうの LaTeX に" },
   "956": { "steps": ["ST17"], "want": "read", "note": "一覧の書き方: \\text{@sum} をふつうの LaTeX に" },
   "953": { "steps": ["ST17"], "want": "read", "note": "一覧の書き方: \\{alpha\\} を \\alpha に" },
-  "109": { "steps": ["ST17"], "want": "read", "note": "一覧の書き方: 2 行に" },
-  "579": { "steps": ["ST17"], "want": "read", "note": "一覧の書き方: 3 行に" },
-  "476": { "steps": ["ST17"], "want": "draw", "note": "判断できない 10 個（D18）。拡大した設定で撮り直す" },
+  "579": { "steps": ["ST17"], "want": "read", "view": [1.1, -1.5, 0.9], "note": "一覧の書き方: 3 行に。撮る前に 0.5 秒待つため view を既定の向きで入れる" },
+  "476": { "steps": ["ST17"], "want": "kind", "kind": "^極限$", "note": "判断できない 10 個（D18）。値 0（= 0）が出る。数値判定は「判定できません」と控えめ。正しい" },
   "518": { "steps": ["ST17"], "want": "draw", "note": "判断できない 10 個（D18）" },
   "527": { "steps": ["ST17"], "want": "draw", "note": "判断できない 10 個（D18）" },
   "529": { "steps": ["ST17"], "want": "draw", "note": "判断できない 10 個（D18）" },
@@ -80,7 +80,7 @@
   "712": { "steps": ["ST17"], "want": "draw", "note": "判断できない 10 個（D18）" },
   "713": { "steps": ["ST17"], "want": "draw", "note": "判断できない 10 個（D18）" },
   "731": { "steps": ["ST17"], "want": "draw", "note": "判断できない 10 個（D18）" },
-  "804": { "steps": ["ST17"], "want": "draw", "note": "判断できない 10 個（D18）" },
+  "804": { "steps": ["ST17"], "want": "draw", "view": [1.1, -1.5, 0.9], "note": "判断できない 10 個（D18）。正しい（柄は描かない作り）" },
   "880": { "steps": ["ST17"], "want": "draw", "note": "判断できない 10 個（D18）" }
  }
 }
