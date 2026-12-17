@@ -619,6 +619,48 @@ export function keyboardOcclusion(): number {
   return Math.ceil(window.innerHeight - host.bottom + kb.boundingRect.height)
 }
 
+/**
+ * 数式キーボードが覆う高さ（keyboardOcclusion）が変わるたびに onChange を呼ぶ（初めにも 1 回）。止めるときは返した関数を呼ぶ。
+ *
+ * MathLive の geometrychange だけでは足りない（0.111）: キーボードを出したまま layouts を入れ直すと（スマホの向きを変えて
+ * 幅が 560 px をまたいだ・次元が変わった。setKeyboardDims・compactNumeric）、MathLive はキーボードを作り直すが、新しい板
+ * （.MLK__plate）を見張り直さない（rebuild は observe を呼ばない。古い板を見張ったまま）。その後の板の高さの変化
+ * （向き・キーの高さ 6.5dvh）が届かず、シートとグラフの下端（--keyboard-h・--graph-bottom）が前の高さのまま残っていた
+ * （出したまま縦 → 横 → 縦で、キーボードは 306 px なのに 227 px のまま。式の欄がキーボードの下に隠れ、グラフが伸びたまま）。
+ * ここでも今の板を見張り、作り直しで板が替わったら見張り直す。窓の大きさが変わったとき（安全領域の下端など）も測り直す
+ */
+export function watchKeyboardOcclusion(onChange: (height: number) => void): () => void {
+  const kb = window.mathVirtualKeyboard
+  const host = document.getElementById('math-keyboard')
+  const measure = () => onChange(keyboardOcclusion())
+  const sizes = new ResizeObserver(measure)
+  let plate: Element | null = null
+  // 板を見張る相手を今の板にそろえる（見張り始めの 1 回目の知らせでも測る）
+  const track = () => {
+    const now = host?.querySelector('.MLK__plate') ?? null
+    if (now === plate) return
+    if (plate) sizes.unobserve(plate)
+    plate = now
+    if (plate) sizes.observe(plate)
+  }
+  const update = () => {
+    track()
+    measure()
+  }
+  // 作り直し・出し入れでは、キーボードの要素ごと入れ替わる（host の直下）
+  const swaps = new MutationObserver(update)
+  if (host) swaps.observe(host, { childList: true })
+  kb.addEventListener('geometrychange', update)
+  window.addEventListener('resize', measure)
+  update()
+  return () => {
+    sizes.disconnect()
+    swaps.disconnect()
+    kb.removeEventListener('geometrychange', update)
+    window.removeEventListener('resize', measure)
+  }
+}
+
 type KeyboardRow = (string | Partial<VirtualKeyboardKeycap>)[]
 type KeyboardLayout = { label: string; tooltip: string } & (
   { rows: KeyboardRow[]; layers?: never } |
