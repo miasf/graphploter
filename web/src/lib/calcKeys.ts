@@ -290,7 +290,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('inf', '\\inf_{t\\in\\left[#?,#?\\right]}#0', '下限'),
       ],
       [
-        key('Σm', '\\operatorname{minterms}\\left(#?\\right)', '論理回路の最小項（番号をカンマで区切る）'),
+        key('Σm', '\\operatorname{minterms}\\left(#?\\right)', '論理回路の最小項 Σm（番号をカンマで区切る。⚙ を入れなくても読む。論理式を入れると、その式の最小項の番号を出す）'),
         key('ΠM', '\\operatorname{maxterms}\\left(#?\\right)', '論理回路の最大項'),
         key('Σd', '\\operatorname{dontcare}\\left(#?\\right)', '論理回路のドントケア'),
         key('fsm', '\\operatorname{fsm}\\begin{pmatrix}x&0&1\\\\S_0&S_0/0&S_1/0\\\\S_1&S_0/0&S_1/1\\end{pmatrix}', '順序回路の状態遷移表（2 状態の例）'),

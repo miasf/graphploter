@@ -1,5 +1,5 @@
 // 式・概念集の読み取り（文書 21。docs/plan-catalog-reading.md）: LaTeX → 計算エンジンの文。意味は core/tests/catalog_reading.rs。実行: npm test
-import { latexToText } from './latex.ts'
+import { isBooleanNotation, latexToText, looksLikeLogic } from './latex.ts'
 import { addButtons, calledAsFunction, latexName, missingParams, nearName } from './params.ts'
 
 let failures = 0
@@ -311,6 +311,21 @@ check('RD11 括弧が続かなければ今どおり', text(raw`y=\mathcal{L}\{t^
 // newton(式, z) と ∇ × (−y, x, 0) は、読み方は今どおり（計算エンジンが式の形・定数のベクトル場と読む）
 check('RD11 newton(式, z)（#131）', text(raw`\operatorname{newton}(z^3 - 1, z)`), '@newton(z^(3)-1,z)')
 check('RD11 ∇ × (−y, x, 0)（#197）', text(raw`\nabla \times (-y, x, 0)`), '@rot(-y,x,0)')
+
+// ---- RD12: 論理の行（D12）----
+check('RD12 Σm は自動', isBooleanNotation(raw`\sum m(0,1,2,5,8,9,10)`), true)
+check('RD12 Σm left', isBooleanNotation(raw`\sum m\left(1,3\right)`), true)
+check('RD12 ΠM は自動', isBooleanNotation(raw`\prod M(0,2)`), true)
+check('RD12 minterms は自動', isBooleanNotation(raw`\operatorname{minterms}(x_1 \land \neg x_2 \lor x_3)`), true)
+check('RD12 添字のある Σ は読まない', isBooleanNotation(raw`\sum_{k=1}^{n} m(k)`), false)
+check('RD12 ふつうの式は読まない', isBooleanNotation(raw`m(x)+1`), false)
+check('RD12 案内 AB+Ā C', looksLikeLogic(raw`AB+\overline A C`), true)
+check('RD12 案内 AB+Ā C+BC', looksLikeLogic(raw`AB+\overline A C+BC`), true)
+check('RD12 案内 (A+B)\\overline{C}', looksLikeLogic(raw`\left(A+B\right)\overline{C}`), true)
+check('RD12 共役は案内しない', looksLikeLogic(raw`\overline{z}`), false)
+check('RD12 閉包 Ā は案内しない', looksLikeLogic(raw`\overline A`), false)
+check('RD12 小文字・数・関数は案内しない', [raw`xy+1`, raw`A+2B`, raw`\sin A+B`, raw`A=B`, raw`AB^2`, raw`A`].map(looksLikeLogic), [false, false, false, false, false, false])
+check('RD12 minterms の文', text(raw`\operatorname{minterms}(x_1 \land \neg x_2 \lor x_3)`).startsWith('@minterms('), true)
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latexCatalog.test.ts: すべて成功')

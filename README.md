@@ -2763,7 +2763,11 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     - 最小項・最大項の記法: `F(A,B,C,D)=\sum m(0,1,2,5,8,9,10)` → $F = \overline{B}\,\overline{C}+\overline{B}\,\overline{D}+\overline{A}\,\overline{C}D$、
       `F(A,B)=\prod M(0)` → $F = A+B$。ドントケアは `+\sum d(10,11,12,13,14,15)`（`+d(…)` も）で、最小化のときだけ 1 にも 0 にもしてよい組として使う
       （7 セグメントの a: `F(A,B,C,D)=\sum m(0,2,3,5,6,7,8,9)+\sum d(10,\dots,15)` → $F = A+C+BD+\overline{B}\,\overline{D}$）
-    - 変数の順は左辺 `F(A,B,C,D)` の順で、先頭の変数がいちばん上の桁（$m_5 = A\overline{B}C$）。左辺が無い・`F =` だけなら名前の順（番号の記法は左辺が要る）
+    - 変数の順は左辺 `F(A,B,C,D)` の順で、先頭の変数がいちばん上の桁（$m_5 = A\overline{B}C$）。左辺が無い・`F =` だけなら名前の順（番号だけの行は、番号が入る最小の桁数の変数 $A, B, C, \dots$ と読む）
+    - **⚙ を入れなくても読む行**（文書 21 の RD12）: `\sum m(…)`・`\prod M(…)`・`\operatorname{minterms}(…)`・`\operatorname{maxterms}(…)` の行は意味が 1 つなので、自動でブール代数として読む
+      （`\sum m(0,1,2,5,8,9,10)` → 4 変数 $A, B, C, D$。添字のある普通の $\sum$ は変えない）。`\operatorname{minterms}(x_1 \land \neg x_2 \lor x_3)` のように中が論理式なら、
+      その式の最小項の番号を出す（$\sum m(1,3,4,5,7)$。変数は名前の順）。大文字 1 字の変数・積・和・上線だけの論理式らしい行（`AB+\overline{A}C`）は自動では読まず、
+      説明に「論理式なら ⚙「ブール代数として読む」」と、押すと ⚙ の項目を入れるボタンを出す
     - 真理値表は 0・1 で、最小項の番号の順（000 の行から）に番号の列を付けて出す。ドントケアの行は ×
     - **入力の制約**: 式の後ろにカンマで条件を書くと、条件を満たさない入力の組は起こらないものとしてドントケアにする（禁止入力）。
       `f(x,y,z,w)=\overline{x}\cdot w\cdot\overline{y}+y\cdot\overline{z}+\overline{x}\cdot\overline{z},\ x+\overline{y}=1` → $f = \overline{x}\,\overline{z}+\overline{x}w+y\overline{z}$
