@@ -229,3 +229,131 @@ fn st4_span_errors() {
     let m = st4_run("Im {vec_b}", "{vec_b}=(1+i,2,3i)", &[], false);
     assert!(!m.kind().contains("span"), "{}", m.kind());
 }
+
+// ---- ST5: 「または」のかたまりの刈り込みと上限 64（D12）。集合の差の否定がかたまりを掛け算で増やすので、
+// 矛盾するかたまり（y = 0 と y ≠ 0、x ≤ 1/3 と x ≥ 2/3）を捨て、同じかたまりを 1 つにしてから数える ----
+
+/// 立方体から、2 つの座標が真ん中の 3 分の 1（開区間）に入る所を除く（メンガーのスポンジの 1 段目）
+const ST5_SPONGE: &str = "⦃(x,y,z)∣0<=x<=1,0<=y<=1,0<=z<=1⦄ ∖( ⦃(x,y,z)∣1/3<x<2/3,1/3<y<2/3⦄ ∪ ⦃(x,y,z)∣1/3<y<2/3,1/3<z<2/3⦄ ∪ ⦃(x,y,z)∣1/3<z<2/3,1/3<x<2/3⦄ )";
+/// 線分 [0, 1] から開区間を 3 つ除く（カントール集合の 2 段目）
+const ST5_CANTOR: &str = "⦃(x,y)∣y=0,0<=x<=1⦄ ∖( ⦃(x,y)∣y=0,1/3<x<2/3⦄ ∪ ⦃(x,y)∣y=0,1/9<x<2/9⦄ ∪ ⦃(x,y)∣y=0,7/9<x<8/9⦄ )";
+/// 除く長さを変えた 2 段目（真ん中の 1/4、残りの真ん中の 1/16）
+const ST5_FAT: &str = "⦃(x,y)∣y=0,0<=x<=1⦄ ∖( ⦃(x,y)∣y=0,3/8<x<5/8⦄ ∪ ⦃(x,y)∣y=0,5/32<x<7/32⦄ ∪ ⦃(x,y)∣y=0,25/32<x<27/32⦄ )";
+
+fn st5_clauses(src: &str) -> Result<Vec<Vec<graph_core::logic::Lit>>, String> {
+    let f = graph_core::parser::parse_formula(src, &[]).unwrap_or_else(|e| panic!("{src}: {e}"));
+    graph_core::logic::clauses(&f, &["x".into(), "y".into(), "z".into()], &|_: &str| None)
+}
+
+/// 選言標準形での点 (x, y, z) の所属（原子を 1 つずつ計算する）
+fn st5_holds(cs: &[Vec<graph_core::logic::Lit>], p: [f64; 3]) -> bool {
+    use graph_core::logic::Op;
+    let at = |e: &graph_core::parser::Expr| {
+        let prog = graph_core::eval::Program::compile(e, &["x", "y", "z"]).unwrap();
+        let mut out = [0.0];
+        prog.eval_batch_real(&[&[p[0]], &[p[1]], &[p[2]]], &mut out);
+        out[0]
+    };
+    cs.iter().any(|c| {
+        c.iter().all(|l| {
+            let (a, b) = (at(&l.l), at(&l.r));
+            match l.op {
+                Op::Lt => a < b,
+                Op::Le => a <= b,
+                Op::Eq => a == b,
+                Op::Ne => a != b,
+            }
+        })
+    })
+}
+
+/// 刈り込みで答えの集合が変わらない: 1/18 刻みの格子（区間の端 1/3・2/3・1/9 … の上の点と、箱の外を含む）で、
+/// 選言標準形の所属が集合の定義のままの所属と一致する
+#[test]
+fn st5_pruned_sets_keep_their_points() {
+    let mid = |v: f64| 1.0 / 3.0 < v && v < 2.0 / 3.0;
+    let unit = |v: f64| (0.0..=1.0).contains(&v);
+    let cs = st5_clauses(ST5_SPONGE).unwrap();
+    // 刈り込む前は 4³ = 64 個。矛盾を捨てて同じかたまりを 1 つにすると 20 個
+    assert_eq!(cs.len(), 20, "かたまりの数");
+    let grid: Vec<f64> = (-1..=19).map(|k| k as f64 / 18.0).collect();
+    let mut kept = 0;
+    for &x in &grid {
+        for &y in &grid {
+            for &z in &grid {
+                let want = unit(x) && unit(y) && unit(z) && !((mid(x) && mid(y)) || (mid(y) && mid(z)) || (mid(z) && mid(x)));
+                assert_eq!(st5_holds(&cs, [x, y, z]), want, "({x}, {y}, {z})");
+                kept += usize::from(want);
+            }
+        }
+    }
+    assert!(kept > 0);
+    // 27 個の小さな立方体の真ん中: 残るのは 20 個（2 つ以上の座標が真ん中のものが除かれる）
+    let centers = [1.0 / 6.0, 0.5, 5.0 / 6.0];
+    let left = (0..27).map(|k| [centers[k % 3], centers[k / 3 % 3], centers[k / 9]]).filter(|&p| st5_holds(&cs, p)).count();
+    assert_eq!(left, 20);
+    for (src, gaps) in [
+        (ST5_CANTOR, [(1.0, 3.0, 2.0, 3.0), (1.0, 9.0, 2.0, 9.0), (7.0, 9.0, 8.0, 9.0)]),
+        (ST5_FAT, [(3.0, 8.0, 5.0, 8.0), (5.0, 32.0, 7.0, 32.0), (25.0, 32.0, 27.0, 32.0)]),
+    ] {
+        let cs = st5_clauses(src).unwrap();
+        // 刈り込む前は 3³ = 27 個（y ≠ 0 を含む）。残るのは区間 4 本
+        assert_eq!(cs.len(), 4, "{src}: かたまりの数");
+        let xs: Vec<f64> = (-4..=292).map(|k| k as f64 / 288.0).chain(gaps.iter().flat_map(|g| [g.0 / g.1, g.2 / g.3])).collect();
+        for x in xs {
+            for y in [0.0, 1e-9, -0.5] {
+                let want = y == 0.0 && unit(x) && !gaps.iter().any(|g| g.0 / g.1 < x && x < g.2 / g.3);
+                assert_eq!(st5_holds(&cs, [x, y, 0.0]), want, "{src}: ({x}, {y})");
+            }
+        }
+    }
+}
+
+/// 3D の 1 段目は不等式の領域として描け（箱 [0, 1]³ の中）、2D の 2 段目は線分 4 本（点の x の切れ目が取り除く区間の端）。
+/// 十字 1 本だけを取り除く形は矛盾が無いので、かたまりは今までどおり 4 個
+#[test]
+fn st5_sponge_and_cantor_draw() {
+    let m = st4_run(ST5_SPONGE, "", &[], false);
+    assert_eq!(m.kind(), "不等式の領域");
+    assert!(!m.indices().is_empty());
+    let (lo, hi) = st3_extent(&m);
+    assert!(lo > -1e-3 && hi < 1.0 + 1e-3, "箱の外 [{lo}, {hi}]");
+    for (src, ends) in [
+        (ST5_CANTOR, [1.0 / 9.0, 2.0 / 9.0, 1.0 / 3.0, 2.0 / 3.0, 7.0 / 9.0, 8.0 / 9.0]),
+        (ST5_FAT, [5.0 / 32.0, 7.0 / 32.0, 3.0 / 8.0, 5.0 / 8.0, 25.0 / 32.0, 27.0 / 32.0]),
+    ] {
+        let p = st4_run(src, "", &[], true).positions();
+        let mut xs: Vec<f32> = p.chunks(3).filter(|v| v[0].is_finite()).map(|v| v[0]).collect();
+        assert!(!xs.is_empty(), "{src}: 点が無い");
+        xs.sort_by(f32::total_cmp);
+        xs.dedup();
+        assert!(xs[0].abs() < 1e-6 && (xs[xs.len() - 1] - 1.0).abs() < 1e-6, "{src}: 端 {} {}", xs[0], xs[xs.len() - 1]);
+        let jumps: Vec<f32> = xs.windows(2).filter(|w| w[1] - w[0] > 0.02).flat_map(|w| [w[0], w[1]]).collect();
+        assert_eq!(jumps.len(), 6, "{src}: 切れ目 {jumps:?}");
+        assert!(jumps.iter().zip(ends).all(|(a, b)| (*a as f64 - b).abs() < 1e-6), "{src}: 切れ目 {jumps:?}");
+    }
+    let cross = st5_clauses("⦃(x,y,z)∣0<=x<=1,0<=y<=1,0<=z<=1⦄ ∖ ⦃(x,y,z)∣1/3<x<2/3,1/3<y<2/3⦄").unwrap();
+    assert_eq!(cross.iter().map(Vec::len).collect::<Vec<_>>(), vec![7; 4]);
+}
+
+/// 上限 64: 刈り込めない 2 択を 6 つ掛けると 64 個で描け、7 つで 128 個は誤り。文に数の目安が付く
+#[test]
+fn st5_limit_and_count() {
+    let pairs = ["x", "y", "z", "x+y", "x-y", "y+z", "x+z"].map(|e| format!("({e}<1 ∨ {e}>2)"));
+    assert_eq!(st5_clauses(&pairs[..6].join(" ∧ ")).unwrap().len(), 64);
+    let e = st5_clauses(&pairs.join(" ∧ ")).unwrap_err();
+    assert_eq!(e, "条件が複雑すぎます（「または」で分けると約 128 個になり、64 個を超えます）");
+    // 同じかたまりは 1 つ（x < 1 ∨ x < 1）。矛盾しない別の式どうしは捨てない
+    assert_eq!(st5_clauses("x<1 ∨ x<1").unwrap().len(), 1);
+    assert_eq!(st5_clauses("(x<1 ∨ y>2) ∧ (y<3 ∨ x>0)").unwrap().len(), 4);
+    assert_eq!(st5_clauses("(x<1 ∨ y>2) ∧ (y<1 ∨ x>2)").unwrap().len(), 2); // x < 1 ∧ x > 2 と y > 2 ∧ y < 1 を捨てる
+    // 矛盾: 等式と ≠・<、数との比べ（端が同じで片方が厳密）。端が同じで両方 ≤ なら 1 点が残る。
+    // 矛盾するかたまりは「または」のほか（z > 5）だけを残す
+    let left = |c: &str| st5_clauses(&format!("({c}) ∨ z>5")).unwrap().len();
+    for c in ["y=0 ∧ y≠0", "x+y=1 ∧ x+y<1", "x<1/3 ∧ x>=1/3", "x=2 ∧ x<=1", "x^2<y ∧ y<=x^2"] {
+        assert_eq!(left(c), 1, "{c}");
+    }
+    assert_eq!(left("x<=1/3 ∧ x>=1/3"), 2);
+    // 全部が矛盾すれば、空集合の式として 1 つ残す（今までどおり空集合の説明になる）
+    assert_eq!(st5_clauses("x>0 ∧ x<0").unwrap().len(), 1);
+}

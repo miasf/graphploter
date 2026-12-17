@@ -2,14 +2,15 @@
 //!
 //! 1. 集合と ∈ を条件に直す（[`member`]）: {点 | 条件} は点の変数を入れた条件、区間は不等式、ℤ は sin(πp) = 0、名前の集合は定義
 //! 2. 否定を内側へ押し込み（ド・モルガン）、XOR・NAND・NOR・⇒・⇔ を「かつ・または・否定」に書き換える
-//! 3. 「かつ」を「または」の上に分配して、かたまりの並びにする（16 個まで）
+//! 3. 「かつ」を「または」の上に分配して、かたまりの並びにする（64 個まで）。矛盾するかたまり（y = 0 と y ≠ 0、x ≤ 1/3 と x ≥ 2/3）を捨て、
+//!    同じかたまりを 1 つにしてから数える（文書 23 の D12。集合の差の否定がかたまりを掛け算で増やすため）
 //!
 //! 原子は「左 関係 右」（関係は <・≤・=・≠）。原子の否定は、< ↔ ≥、≤ ↔ >、= ↔ ≠
 
 use crate::parser::{Expr, Formula, Rel, SetE};
 
-/// かたまりの数の上限
-pub const MAX_CLAUSES: usize = 16;
+/// かたまりの数の上限（利用者の設定でなく、式の形から 2 の k 乗で増える数を止める守り。文書 23 の D12 で 16 → 64）
+pub const MAX_CLAUSES: usize = 64;
 
 /// 原子の関係
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -800,19 +801,140 @@ fn nnf(f: &Formula, neg: bool) -> Nnf {
     }
 }
 
-/// 選言標準形: かたまり（原子の「かつ」）の並び。空の並びは「偽」、空のかたまりは「真」
-fn dnf(f: &Nnf) -> Result<Vec<Vec<Lit>>, String> {
-    let too_many = || format!("条件が複雑すぎます（「または」で分けると {MAX_CLAUSES} 個を超えます）");
-    Ok(match f {
+/// 「または」のかたまりが多すぎるときの誤りの文。`about` は刈り込んだ後のかたまりの数の目安（[`dnf_size`]）
+pub fn too_many_clauses(about: u64) -> String {
+    format!("条件が複雑すぎます（「または」で分けると約 {about} 個になり、{MAX_CLAUSES} 個を超えます）")
+}
+
+/// 数だけの式の値（四則・整数のべき・π・e。有限のときだけ）。原子の矛盾を見るのに使う
+fn number(e: &Expr) -> Option<f64> {
+    use crate::parser::{BinOp, Constant};
+    let v = match e {
+        Expr::Num(v) => *v,
+        Expr::Const(Constant::Pi) => std::f64::consts::PI,
+        Expr::Const(Constant::E) => std::f64::consts::E,
+        Expr::Neg(a) => -number(a)?,
+        Expr::Bin(op, a, b) => {
+            let (x, y) = (number(a)?, number(b)?);
+            match op {
+                BinOp::Add => x + y,
+                BinOp::Sub => x - y,
+                BinOp::Mul => x * y,
+                BinOp::Div => x / y,
+                BinOp::Pow if y.fract() == 0.0 && y.abs() <= 64.0 => x.powi(y as i32),
+                _ => return None,
+            }
+        }
+        _ => return None,
+    };
+    v.is_finite().then_some(v)
+}
+
+/// 原子を「式 ⋚ 数」と見たときの、式の値の制限
+#[derive(Clone, Copy)]
+enum Bound {
+    /// 数 < 式（`true`）・数 ≤ 式（`false`）
+    Lower(f64, bool),
+    /// 式 < 数（`true`）・式 ≤ 数（`false`）
+    Upper(f64, bool),
+    Eq(f64),
+    Ne(f64),
+}
+
+/// 片方が数の原子の (数でない側の式, 制限)
+fn bound(l: &Lit) -> Option<(&Expr, Bound)> {
+    match (number(&l.l), number(&l.r)) {
+        (None, Some(c)) => Some((
+            &l.l,
+            match l.op {
+                Op::Lt => Bound::Upper(c, true),
+                Op::Le => Bound::Upper(c, false),
+                Op::Eq => Bound::Eq(c),
+                Op::Ne => Bound::Ne(c),
+            },
+        )),
+        (Some(c), None) => Some((
+            &l.r,
+            match l.op {
+                Op::Lt => Bound::Lower(c, true),
+                Op::Le => Bound::Lower(c, false),
+                Op::Eq => Bound::Eq(c),
+                Op::Ne => Bound::Ne(c),
+            },
+        )),
+        _ => None,
+    }
+}
+
+/// 2 つの原子が同時には成り立たないことが、式を見るだけで分かるか（D12。刈り込みで答えの集合を変えないために、確かなときだけ）:
+/// 同じ 2 つの式の 等式と ≠・< 、a < b と b ≤ a（互いの否定）・a < b と b < a、
+/// 同じ式を数と比べる 2 つの原子（y = 0 と y ≠ 0・y < 0、x ≤ 1/3 と x ≥ 2/3）。
+/// 式が定義されない点では両方とも成り立たないので、そこでも答えは変わらない
+fn contradicts(p: &Lit, q: &Lit) -> bool {
+    let same = p.l == q.l && p.r == q.r;
+    let swapped = p.l == q.r && p.r == q.l;
+    let opposed = match (p.op, q.op) {
+        (Op::Eq, Op::Ne) | (Op::Ne, Op::Eq) => same || swapped,
+        (Op::Eq, Op::Lt) | (Op::Lt, Op::Eq) => same || swapped,
+        (Op::Lt, Op::Lt) => swapped,
+        (Op::Lt, Op::Le) | (Op::Le, Op::Lt) => swapped,
+        _ => false,
+    };
+    if opposed {
+        return true;
+    }
+    let (Some((e, a)), Some((f, b))) = (bound(p), bound(q)) else { return false };
+    if e != f {
+        return false;
+    }
+    // 下限と上限が交わらない（区間の 2 つの端）
+    let apart = |lo: f64, lo_strict: bool, hi: f64, hi_strict: bool| lo > hi || (lo == hi && (lo_strict || hi_strict));
+    match (a, b) {
+        (Bound::Eq(u), Bound::Eq(v)) => u != v,
+        (Bound::Eq(u), Bound::Ne(v)) | (Bound::Ne(v), Bound::Eq(u)) => u == v,
+        (Bound::Eq(u), Bound::Lower(c, s)) | (Bound::Lower(c, s), Bound::Eq(u)) => apart(c, s, u, false),
+        (Bound::Eq(u), Bound::Upper(c, s)) | (Bound::Upper(c, s), Bound::Eq(u)) => apart(u, false, c, s),
+        (Bound::Lower(c, s), Bound::Upper(d, t)) | (Bound::Upper(d, t), Bound::Lower(c, s)) => apart(c, s, d, t),
+        _ => false,
+    }
+}
+
+/// かたまり `a` に `b` の原子を足す。矛盾する原子があれば None（そのかたまりは空集合なので捨てる）。同じ原子は 1 つにする
+fn join(a: &[Lit], b: &[Lit]) -> Option<Vec<Lit>> {
+    let mut c = a.to_vec();
+    for l in b {
+        if c.iter().any(|m| contradicts(m, l)) {
+            return None;
+        }
+        if !c.contains(l) {
+            c.push(l.clone());
+        }
+    }
+    Some(c)
+}
+
+/// かたまりの並びに足す（原子の並びだけ違う同じかたまりは 1 つにする。原子は [`join`] で重ならない）
+fn push_clause(out: &mut Vec<Vec<Lit>>, c: Vec<Lit>) {
+    if !out.iter().any(|d| d.len() == c.len() && c.iter().all(|l| d.contains(l))) {
+        out.push(c);
+    }
+}
+
+/// 選言標準形: かたまり（原子の「かつ」）の並び。空の並びは「偽」、空のかたまりは「真」。
+/// かたまりを作るたびに矛盾するかたまりを捨て、同じかたまりを 1 つにする（D12）。`cap` 個を超えれば None
+fn dnf(f: &Nnf, cap: usize) -> Option<Vec<Vec<Lit>>> {
+    Some(match f {
         Nnf::True => vec![Vec::new()],
         Nnf::False => Vec::new(),
         Nnf::Lit(l) => vec![vec![l.clone()]],
         Nnf::Or(v) => {
             let mut out = Vec::new();
             for g in v {
-                out.extend(dnf(g)?);
-                if out.len() > MAX_CLAUSES {
-                    return Err(too_many());
+                for c in dnf(g, cap)? {
+                    push_clause(&mut out, c);
+                }
+                if out.len() > cap {
+                    return None;
                 }
             }
             out
@@ -820,17 +942,17 @@ fn dnf(f: &Nnf) -> Result<Vec<Vec<Lit>>, String> {
         Nnf::And(v) => {
             let mut acc: Vec<Vec<Lit>> = vec![Vec::new()];
             for g in v {
-                let d = dnf(g)?;
+                let d = dnf(g, cap)?;
                 let mut next = Vec::new();
                 for a in &acc {
                     for b in &d {
-                        let mut c = a.clone();
-                        c.extend(b.iter().cloned());
-                        next.push(c);
+                        if let Some(c) = join(a, b) {
+                            push_clause(&mut next, c);
+                            if next.len() > cap {
+                                return None;
+                            }
+                        }
                     }
-                }
-                if next.len() > MAX_CLAUSES {
-                    return Err(too_many());
                 }
                 acc = next;
             }
@@ -839,10 +961,45 @@ fn dnf(f: &Nnf) -> Result<Vec<Vec<Lit>>, String> {
     })
 }
 
+/// 刈り込む前の初めのかたまり（偽なら None）
+fn first_raw(f: &Nnf) -> Option<Vec<Lit>> {
+    match f {
+        Nnf::True => Some(Vec::new()),
+        Nnf::False => None,
+        Nnf::Lit(l) => Some(vec![l.clone()]),
+        Nnf::Or(v) => v.iter().find_map(first_raw),
+        Nnf::And(v) => v.iter().map(first_raw).collect::<Option<Vec<_>>>().map(|cs| cs.concat()),
+    }
+}
+
+/// 刈り込む前のかたまりの数（「または」は和、「かつ」は積。大きすぎれば飽和）
+fn raw_size(f: &Nnf) -> u64 {
+    match f {
+        Nnf::True | Nnf::Lit(_) => 1,
+        Nnf::False => 0,
+        Nnf::Or(v) => v.iter().fold(0u64, |s, g| s.saturating_add(raw_size(g))),
+        Nnf::And(v) => v.iter().fold(1u64, |s, g| s.saturating_mul(raw_size(g))),
+    }
+}
+
+/// 上限を超えた式の、刈り込んだ後のかたまりの数の目安（上限の 16 倍までは数え、それより多ければ刈り込む前の数）
+fn dnf_size(f: &Nnf) -> u64 {
+    match dnf(f, MAX_CLAUSES * 16) {
+        Some(v) => v.len() as u64,
+        None => raw_size(f).max(MAX_CLAUSES as u64 * 16 + 1),
+    }
+}
+
 /// 論理式を選言標準形にする。`coords` は表示中の座標の名前、`sets` は集合の名前の定義
 pub fn clauses(f: &Formula, coords: &[String], sets: SetLookup) -> Result<Vec<Vec<Lit>>, String> {
     let resolved = resolve(f, coords, sets)?;
-    let mut out = dnf(&nnf(&resolved, false))?;
+    let n = nnf(&resolved, false);
+    let mut out = dnf(&n, MAX_CLAUSES).ok_or_else(|| too_many_clauses(dnf_size(&n)))?;
+    // 全部のかたまりが矛盾したら、刈り込む前の初めのかたまりを 1 つ残す（空集合の式として今までどおり描く。
+    // x > 0 ∧ x < 0 の領域の行は、空集合の「開いていて閉じている」の説明になる）
+    if out.is_empty() {
+        out.extend(first_raw(&n));
+    }
     out.iter_mut().flatten().for_each(point_ne);
     Ok(out)
 }
