@@ -671,3 +671,39 @@ fn explicit_cancellation_is_not_silently_zero() {
         assert!(!vs.is_empty() && worst < 1e-3, "{src}: {}・y − x² の最大 {worst:e}（頂点 {}）", m.kind(), vs.len());
     }
 }
+
+// ---------------------------------------------------------------- RC9
+
+/// 3 変数の関数を 3D で（設定の箱 = 表示範囲 ±`half`。画面と同じく home_box を渡す）
+fn rc9_run(src: &str, half: f64) -> MeshResult {
+    graph_core::home_box(&[-half, half, -half, half, -half, half]);
+    run_3d(src, half)
+}
+
+/// 3 変数の関数の伝達関数の値の符号（D9）: 色の範囲を決めた格子の定義される値の 99 % 以上が同じ符号なら ±1、混じれば 0。
+/// 画面は 0 でなければ不透明度の形の既定を「|値| が大きいほど濃い」にする（web の volumeDefaults.test.ts）。
+/// 一覧の 198（$\nabla^2 \frac{1}{\sqrt{r^2+0.1}} = -0.3(r^2+0.1)^{-5/2}$）はどこでも負で、原点の塊が色の範囲の外
+#[test]
+fn rc9_scalar_field_reports_one_sign() {
+    for (src, want) in [
+        ("1-(x^2+y^2+z^2)/4", 0),
+        ("-0.3/(x^2+y^2+z^2+0.1)^(5/2)", -1),
+        ("0.3/(x^2+y^2+z^2+0.1)^(5/2)", 1),
+        ("exp(-(x^2+y^2+z^2))", 1),
+        ("x*y*z", 0),
+        ("x+y*z", 0),
+    ] {
+        let m = rc9_run(src, 2.0);
+        assert!(m.kind().starts_with("3 変数の関数の伝達関数"), "{src}: {}", m.kind());
+        assert!(m.value_paint(), "{src}");
+        assert_eq!(m.value_sign(), want, "{src}");
+        // 色の範囲は今までどおり 1 %〜99 %（塊は範囲の外。画面が端の色で描く）
+        let r = m.value_range();
+        assert!(r.len() == 2 && r[0] < r[1], "{src}: {r:?}");
+        if want == -1 {
+            assert!(r[0] > -94.0, "{src}: 原点の値 −94.87 は範囲の外のはず {r:?}");
+        }
+    }
+    // 伝達関数でない行（陽関数）は 0
+    assert_eq!(rc9_run("z=x^2+y^2", 2.0).value_sign(), 0);
+}

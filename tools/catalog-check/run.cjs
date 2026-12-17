@@ -216,11 +216,13 @@ const numIn = (s) => {
 // 点の行（種類「点」「点 × 4」。三角形も「N 個の点」の説明も無い）も描いたもの（文書 21 の RD5 の 214・451）
 // 画素ごとの図（脱出時間。三角形も点も無い）も描いたと数える（RD6 の D13）
 // 積分だけの行は「∫ 積分を描く」の図の行（integralView）が描いたもの（行そのものは平面を描かない。RD11 の D11）
+// 伝達関数（霧の箱。三角形も点も無い）も描いたと数える。描けたかは ink・inkCenter で見る（文書 22 の RC9 の 198）
 const drawn = (r) =>
   (r.triangles || 0) > 0 ||
   numIn(r.info) > 0 ||
   /^点(?: × \d+)?$/.test(r.kind || '') ||
   /^脱出時間（/.test(r.kind || '') ||
+  /伝達関数（/.test(r.kind || '') ||
   /^ニュートン法（/.test(r.kind || '') ||
   (!!r.integralView && !r.integralView.error && ((r.integralView.triangles || 0) > 0 || numIn(r.integralView.info) > 0))
 

@@ -172,6 +172,9 @@ pub struct MeshResult {
     /// 値の塗り（文書 10 の SL3）: 3 変数の関数・2D の断面の値の塗り（`w = f` の値・陰関数の F の値・3 重積分の図）。
     /// 色の範囲は設定の箱の全体で決めた `value_range`（断面の位置・画面の範囲によらない）。2D の格子用の座標の 3 つ目も値（等値線）
     value_paint: bool,
+    /// 3 変数の関数の伝達関数（文書 22 の RC9・D9）: `value_range` を決めた格子の定義される値の 99 % 以上が正なら 1、負なら −1、ほかは 0。
+    /// 画面は 0 でなければ、不透明度の形の既定を「|値| が大きいほど濃い」にする
+    value_sign: i8,
     /// 断面の積分 A(c)（文書 10 の SL6。[`slice_area_spec`] を呼んだ plot だけ）: [範囲の下, 上, 合計, 近似か, 点の数, c…, A…]
     slice_area: Vec<f64>,
     /// 伝達関数で描くなら、格子（1 辺 n 点。x が最も速く変わる順）での値と n（[`hidden_style`]）。
@@ -442,6 +445,7 @@ impl MeshResult {
             coord: None,
             value_range: None,
             value_paint: false,
+            value_sign: 0,
             slice_area: Vec::new(),
             slice_volume: None,
             volume: None,
@@ -663,6 +667,11 @@ impl MeshResult {
     #[wasm_bindgen(getter)]
     pub fn value_paint(&self) -> bool {
         self.value_paint
+    }
+    /// 3 変数の関数の伝達関数の値の符号（文書 22 の RC9）: 色の範囲を決めた格子の定義される値の 99 % 以上が正なら 1、負なら −1、ほかは 0
+    #[wasm_bindgen(getter)]
+    pub fn value_sign(&self) -> i32 {
+        self.value_sign as i32
     }
     /// 断面の積分 A(c)（文書 10 の SL6。[`slice_area_spec`] を呼んだ plot だけ。無ければ空）:
     /// [範囲の下, 上, 合計, 近似か（1/0）, 点の数 n, c が n 個, A が n 個]。範囲が空（A ≡ 0）なら下・上は NaN で n = 0
@@ -1590,6 +1599,7 @@ pub fn coord_grid(
         coord: None,
         value_range: None,
         value_paint: false,
+        value_sign: 0,
         slice_area: Vec::new(),
         slice_volume: None,
         volume: None,
@@ -3827,6 +3837,7 @@ fn plot_body(
         geodesic_vars,
         value_range: built.value_range,
         value_paint: built.value_paint,
+        value_sign: built.value_sign,
         slice_area: Vec::new(),
         slice_volume: built.slice_volume,
         volume: built.volume,
@@ -7072,13 +7083,21 @@ const VALUE_RANGE_N: usize = 32;
 /// 値の塗りの色の範囲（文書 10 の 2.6・D3）: 箱 `home`（設定の箱）の 32³ の格子の、定義される値の 1 %・99 % の所。
 /// 断面の位置・画面の範囲によらない。全部同じ値なら ±1 広げる。定義される所が無ければ [0, 1]
 fn scalar_range(f: &eval::Program, home: mesh::Domain) -> (f64, f64) {
+    scalar_stats(f, home).0
+}
+
+/// [`scalar_range`] と、同じ格子の定義される値の符号（文書 22 の RC9・D9）: 99 % 以上が正（> 0）なら 1、負（< 0）なら −1、ほかは 0。
+/// 符号がどこでも同じ 3 変数の関数は、画面が不透明度の形の既定を「|値| が大きいほど濃い」にする（範囲の外の塊が端の色で濃く見えるように）
+fn scalar_stats(f: &eval::Program, home: mesh::Domain) -> ((f64, f64), i8) {
     let key = range_key("range", f, home);
-    if let Some(r) = range_cached(&key) {
-        return r;
+    let skey = range_key("sign", f, home);
+    if let (Some(r), Some((s, _))) = (range_cached(&key), range_cached(&skey)) {
+        return (r, s as i8);
     }
-    let r = scalar_range_uncached(f, home);
+    let (r, s) = scalar_stats_uncached(f, home);
     range_store(key, r);
-    r
+    range_store(skey, (s as f64, s as f64));
+    (r, s)
 }
 
 thread_local! {
@@ -7104,15 +7123,30 @@ fn range_store(key: String, r: (f64, f64)) {
     });
 }
 
-fn scalar_range_uncached(f: &eval::Program, home: mesh::Domain) -> (f64, f64) {
+fn scalar_stats_uncached(f: &eval::Program, home: mesh::Domain) -> ((f64, f64), i8) {
     let mut v: Vec<f64> = grid_complex(f, home, VALUE_RANGE_N).into_iter().map(eval::as_real).filter(|v| v.is_finite()).collect();
     if v.is_empty() {
-        return (0.0, 1.0);
+        return ((0.0, 1.0), 0);
     }
     v.sort_by(f64::total_cmp);
     let at = |q: f64| v[((v.len() - 1) as f64 * q).round() as usize];
     let (lo, hi) = (at(0.01), at(0.99));
-    if lo < hi { (lo, hi) } else { (lo - 1.0, hi + 1.0) }
+    let range = if lo < hi { (lo, hi) } else { (lo - 1.0, hi + 1.0) };
+    (range, one_sign(&v))
+}
+
+/// 値の 99 % 以上が正なら 1、負なら −1、ほかは 0（文書 22 の RC9）
+fn one_sign(v: &[f64]) -> i8 {
+    let pos = v.iter().filter(|&&x| x > 0.0).count();
+    let neg = v.iter().filter(|&&x| x < 0.0).count();
+    let need = v.len() as f64 * 0.99;
+    if pos as f64 >= need {
+        1
+    } else if neg as f64 >= need {
+        -1
+    } else {
+        0
+    }
 }
 
 /// 陰関数の F の値の色の範囲の q（[−q, q]）: 箱 `home` の 32³ の格子の |F| の 9 割の点が入る値（見せ方 5 の 3D と同じ決め方）。無ければ 1
@@ -7600,6 +7634,8 @@ struct Built {
     value_range: Option<(f64, f64)>,
     /// 値の塗り（[`MeshResult`] の `value_paint`。文書 10 の SL3）。2D では断面の位置で形が変わる
     value_paint: bool,
+    /// 3 変数の関数の伝達関数の値の符号（[`MeshResult`] の `value_sign`。文書 22 の RC9）
+    value_sign: i8,
     /// 伝達関数の格子の値と、1 辺の点の数
     volume: Option<(Vec<f32>, usize)>,
     /// 2D の値の塗りのためた格子（文書 10 の SL5）
@@ -8577,7 +8613,9 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 b.volume = Some((vals, n));
             } else {
                 b.kind = format!("3 変数の関数の伝達関数（{n}³）");
-                b.value_range = Some(scalar_range(prog, ctx.home));
+                let (range, sign) = scalar_stats(prog, ctx.home);
+                b.value_range = Some(range);
+                b.value_sign = sign;
                 b.value_paint = true;
                 b.volume = Some((grid_values(prog, dom, n), n));
             }
@@ -10219,6 +10257,7 @@ impl Shape {
             coord: None,
             value_range: None,
             value_paint: false,
+            value_sign: 0,
             slice_area: Vec::new(),
             slice_volume: None,
             volume: None,
@@ -10406,6 +10445,7 @@ impl CapSource {
             coord: None,
             value_range: None,
             value_paint: false,
+            value_sign: 0,
             slice_area: Vec::new(),
             slice_volume: None,
             volume: None,

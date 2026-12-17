@@ -78,6 +78,15 @@ export interface HiddenStyle {
 }
 export const DEFAULT_HIDDEN: HiddenStyle = { mode: 'slice', count: 5, colormap: 'viridis', opacity: 'flat', density: 0.5 }
 
+/**
+ * 式の見せ方: ⚙ で選んだもの・保存したもの（`hidden`）があればそれ、無ければ既定。3 変数の関数の伝達関数で値の符号がどこでも同じ
+ * （`valueSign` が 0 でない。計算エンジンが色の範囲を決めた格子の 99 % 以上）なら、不透明度の既定は「|値| が大きいほど濃い」
+ * （文書 22 の RC9・D9。一様だと、範囲の外の塊が端の色の霧と同じ濃さになり、いちばん大事な所が見えない）
+ */
+export function hiddenOf(hidden: HiddenStyle | undefined, valueSign: number | undefined): HiddenStyle {
+  return hidden ?? (valueSign ? { ...DEFAULT_HIDDEN, opacity: 'abs' } : DEFAULT_HIDDEN)
+}
+
 export type ComplexMode = 'off' | 'abs' | 're' | 'im' | 'arg' | 'param'
 /** 計算エンジンに渡す ComplexMode の番号の順 */
 export const COMPLEX_MODE_ORDER: ComplexMode[] = ['off', 'abs', 're', 'im', 'arg', 'param']
@@ -254,6 +263,11 @@ export interface PlotStyle {
    * 無ければ計算エンジンが設定の箱の全体の値の 1 %〜99 % で決めた範囲。計算し直さずに変わる。保存する
    */
   paintRange?: [number, number]
+  /**
+   * 3 変数の関数の伝達関数の値の符号（文書 22 の RC9。計算エンジンの value_sign）: 色の範囲を決めた格子の 99 % 以上が正なら 1、負なら −1。
+   * 無ければ（符号が混じる・伝達関数でない）省略。不透明度の形の既定を決める（`hiddenOf`）。保存しない
+   */
+  valueSign?: number
   /**
    * 断面の積分のグラフ A(c)（文書 10 の SL6・D6。⚙ の入・切）。無ければ既定（3 重積分の行で入、不等式の領域・3 変数の関数で切）。保存する
    */
@@ -1205,6 +1219,8 @@ export interface MeshData {
    * 3 重積分の図）。valueRange は設定の箱の全体で決めた色の範囲（断面の位置・画面の範囲によらない）。2D では格子用の座標の 3 つ目も値（等値線）
    */
   valuePaint?: boolean
+  /** 3 変数の関数の伝達関数の値の符号（文書 22 の RC9）: 99 % 以上が正なら 1、負なら −1。混じるなら省略 */
+  valueSign?: number
   /**
    * 伝達関数で描くなら、格子（1 辺 n 点。x が最も速く変わる）での値。無ければ省略。
    * Uint16Array は実数の伝達関数の (値, x差分, y差分, z差分) の半精度テクスチャ。
