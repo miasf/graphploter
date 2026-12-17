@@ -41,6 +41,7 @@
 | RC11 | まだ | |
 | RC12 | まだ | |
 | RC13 | まだ | |
+| RC14 | まだ（2026-12-17 に本体が足した。#363） | |
 
 ## 1. 範囲と対象外
 
@@ -230,8 +231,9 @@ node tools/catalog-check/run.cjs ../catalog-work/catalog2.json 置き場 --guard
 | RC11 | 実数の式の途中の実数でない値（D11）: 537 | RC3 | 中 | A |
 | RC12 | 2 変数の erf の式の面を調べて直す: 354（半日で区切る） | RC11 | 小 | A |
 | RC13 | 流し直し・README・区切り | 全部 | 小 | C |
+| RC14 | 変数の端の半無限の積分（#363）: $\int_{-\infty}^{x} e^{-t^2}\,dt$ が $x > 0$ で値なし | RC7 | 小 | B |
 
-**おすすめの順番**: RC0 → (RC1・RC2・RC8) → (RC3・RC6・RC7) → (RC4・RC5・RC11) → (RC9・RC10・RC12) → RC13。括弧の中は並べてよい（平均 3 人）。
+**おすすめの順番**: RC0 → (RC1・RC2・RC8) → (RC3・RC6・RC7) → (RC4・RC5・RC11) → (RC9・RC10・RC12) → RC14（#363。RC7 の後、空いた作業者で）→ RC13。括弧の中は並べてよい（平均 3 人）。
 
 - RC0 が先: 期待の表と `ink` が無いと、GPU の側の直し（RC2・RC3）の完了を数で言えない
 - RC3 → RC4: どちらも `lib.rs` の 2D の陰関数の腕と GPU の選びを触る。RC4 はまとめた式を GPU に渡すので、RC3 の判定の後に書く
@@ -481,6 +483,21 @@ node tools/catalog-check/run.cjs ../catalog-work/catalog2.json 置き場 --guard
   2. 2.2 の見込み (a)〜(c) を順に確かめ、原因を 0 章に書く。直せれば直し、半日で直らなければ issue（再現の式・期待と実際・調べたこと）と `#[ignore = "#番号: …"]` のテスト
 - **完了の条件**: catalog-check `--step RC12` で 354（描く。`ink` が今の 2 倍以上）が合うか、issue と ignore のテストがある
 - **壊してはいけないもの**: `--guard RC12`（`\operatorname{erf}`・`\ln` の正しかった行）が 0
+
+### RC14: 変数の端の半無限の積分（issue #363）
+
+2026-12-17 に RC7 の作業者が見つけ、本体が足した（RC13 の前に行う）。
+
+- **担当**: B（理由: 変数の端の積分の展開の、半無限の区間の扱いだけを直す。RC7 の $(-\infty, \infty)$ の分け方と同じ考え）
+- **前提**: RC7（`jump_split_integral`）
+- **目的**: $\int_{-\infty}^{x} e^{-t^2}\,dt$（標準正規分布の累積）が $x > 0.3$ ほどで値なしになり、曲線がとびとびになる。$\int_{x}^{\infty}$ は $x < 0$ が同じ。端が数の積分（$\int_{-\infty}^{1}$）は正しい
+- **触るファイル**: `core/src/expand.rs`（変数の端の積分の展開。`integral_checked` と半無限の区間の変換）、`core/tests/integral_half_infinite.rs`
+- **やること**
+  1. 値なしになる理由（誤差の見積もりが大きい・変換の端・NaN の出所）を確かめて 0 章に書く。見込みは「被積分関数の山が変換した区間の真ん中に来ない」
+  2. 片方の端が $\pm\infty$ で、もう片方が座標の式のとき、0 で 2 つに分ける（$\int_{-\infty}^{x} = \int_{-\infty}^{\min(x,0)} + \int_{\min(x,0)}^{x}$ の形。RC7 のやること 3 と同じ）。原因が違えば、その原因に合う直し
+- **完了の条件**: `integral_half_infinite.rs` の ignore を外して通る（$x = -3, \dots, 3$ の 0.1 刻みで、端が数の積分と $10^{-8}$）。グラフ $y = \int_{-\infty}^{x}\frac{e^{-t^2/2}}{\sqrt{2\pi}}\,dt$ が表示範囲 ±3 の全体で切れない。issue #363 を閉じる
+- **壊してはいけないもの**: RC7 の `rc7_` のテスト（$\int_{-\infty}^{\infty}$ の分け方）・跳びの無い積分の値と節の数（`rc7_smooth_integrals_are_unchanged`）・`--guard RC7`
+- **README**: 無し
 
 ### RC13: 流し直しと README・区切り
 
