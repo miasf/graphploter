@@ -636,11 +636,11 @@ RD14 の後、RD13 の前に行う。
 - **担当**: B（理由: 置き場所（ページ・段・目次）と説明の文を決める仕事が多い。`docs/ui-layout.md` の約束を守る）
 - **目的**: 計算エンジンが読める関数と記法の**全部**（文書 21 で入れたものと、それより前の文書 1〜20 で入れたもの）を、数式キーボードから入れられるようにする。
   利用者の言葉: 「新たに入れた関数や要素はちゃんとキーボードに入れておいてね」「それよりも前のものも。例えばオイラー積の日本語の素数」
-- **触るファイル**: `web/src/lib/mathSetup.ts`（関数・特殊関数のページ）、`web/src/lib/keyboardSymbols.ts`（記号のページ）、そのテスト、README
+- **触るファイル**: `web/src/lib/mathSetup.ts`（関数・特殊関数のページ）、`web/src/lib/calcKeys.ts`（「∑∫∈」の微積・方程式・集合などのページ）、`web/src/lib/keyboardSymbols.ts`（記号のページ）、そのテスト、README
 - **やること**
   1. **関数**: `autoNames.ts` の `ENGINE_NAMES` の名前の全部を、キーのある名前か、別名の表（どの名前の別名か。`asin` → arcsin、`arsinh` → arcsinh など）のどちらかに入れる。
-     2026-12-17 の調べで、キーの無い名前は 49 個（別名を含む）。別名でないものは sech・csch・coth とその逆関数（RD1）、`cbrt`、`heaviside`・`dirac`、`totient`・`modinv`・`stirling`・`isprime`、
-     指数積分 `expIntegralEi`・`expIntegralE`、対数積分 `logIntegral`、`sinIntegral`・`cosIntegral`・`sinhIntegral`・`coshIntegral`、`sphericalBesselJ`・`sphericalBesselY` など（ほかの名前でキーがあるものは別名の表へ）
+     2026-12-17 の調べ（`functions.rs` の名前の組ごと。`calcKeys.ts`「∑∫∈」のページも見る）で、組のどの名前にもキーが無い関数は `cbrt`・`heaviside`・`dirac`（`abs` は $\lvert x\rvert$ のキーで足りる）と、
+     `parser.rs` の `RECIPROCAL_NAMES` で読む sech・csch・coth とその逆関数（RD1）。`asin`・`expIntegralEi` などの別名は、組の名前にキーがあれば別名の表へ
   2. **記法**: README と `latex.ts` の腕から、読めるのに入れ口の無い書き方を集め、0 章の RD15 のメモに表（書き方・入れ口（ページとキー）か「足さない理由」）で残す。少なくとも:
      - Σ・Π の添字の素数 `\prod_{p\ \text{素数}}`・`\sum_{p\ \text{prime}}`（文書 19 の EL14。オイラー積）、`\substack`
      - 評価 `\Bigl[F\Bigr]_a^b`・`\left.F\right|_a^b`、点での値 `F|_{x=a}`、片側の値 `f(a+0)`（RD7）、↘・↗、≒・≔（RD7。記号のページに出ているかの確かめ）
@@ -651,6 +651,7 @@ RD14 の後、RD13 の前に行う。
      - 文書 1〜20 の記法（数列・常微分方程式・∃ ∀・関係・写像・論理回路・積分の図・極限・「…」の略記など）で、キーの無いもの
   3. **置き方**: 1 段 8 個まで（M14 の約束）。新しいページを作るなら目次（分類の一覧）にも。今のキーの位置は動かさない（足すのは後ろか新しいページ）
   4. **今のキーの書き方に合わせる**（2026-12-17 に利用者が決めた）。手で別の形の物を作らない:
+     - 「∑∫∈」のページは `calcKeys.ts` の `key(label, latex, 説明)` と `mathSetup.ts` の `mathLabels`（RD4 の fₓ・(n)ᵣ と同じ）
      - 関数は `mathSetup.ts` の `fn(name, ja, opts)`（ラベルは名前、`class: small`、5 文字以上は幅 2、説明は「日本語の名前\n名前(□)」）か、
        特殊関数のページの `sp(label, name, args, ja, head?)`（ラベルは `<sub>` 付きの表示、幅 2、説明は「日本語の名前\n名前(引数)」。1 ページ 5 個 × 3 段まで）
      - 記号は `keyboardSymbols.ts` の `{ latex, tooltip }`（説明は「日本語の名前 \命令」）、空欄のある形は `tpl(insert, tooltip, label)`（空欄は `#0`・`#?`）
