@@ -38,7 +38,60 @@
 | RD12 | 済み（2026-12-17。ブランチ `rd12`） | **計画との違い**: (1) 案内は `equation.rs` でなく画面側: `latex.ts` の `looksLikeLogic`（大文字 1 字の変数が 2 種類以上・積・和・上線・括弧・`'` だけ。共役・閉包 $\overline A$・小文字・数・関数は除く）で、`ExpressionItem.svelte` の説明の欄に「論理式なら ⚙「ブール代数として読む」」とボタン（`onBoolean(true)`。誤りの有無に関わらず出る。式の欄・⚙ より下で位置は動かない）。(2) Σm・ΠM・minterms・maxterms の行は `latex.ts` の `isBooleanNotation`（`booleanLatex` の後に `\operatorname{minterms|maxterms}` がある）で自動のブール代数に（`App.svelte` の描く道・定義の一覧・厳密値・`ExpressionItem.svelte` の ⚙ のチェックと組の分け）。(3) 番号だけで左辺の無い行は、番号が入る最小の桁数の変数 A, B, … と読む（`bool_notation.rs`。前は誤り。`exact_boolean.rs` の `circuit_errors` の `@minterms(1,3)` を `@minterms(1,3)+A` に変えた）。(4) `minterms(論理式)` は `parse_line` が `minterms_of_formula` で中を式として読み、`CircuitLine.of_formula`。種類は「最小項の番号 Σm(1, 3, 4, 5, 7)（変数 x1, x2, x3）」、答えの式は $\sum m(\dots) = $ 最小積和形。458 は手で確かめた 1, 3, 4, 5, 7（`catalog_reading.rs`）。(5) 6 の期待は「描く」でなく（論理の行は図形が無い）案内として「論理式（変数 A, B, C, D）」に直した。458 は「Σm(1, 3, 4, 5, 7)」。(6) キー: 「∑∫∈」の論理のページに Σm・ΠM・Σd・fsm が既にあり、`\operatorname{minterms}(#?)` を入れる。足さずに Σm の説明だけ直した。(7) 論理回路のサンプルはアプリに無い（`set=samples` に論理の行が無い）ので、`check.cjs` で `AB+\overline A C`・`\sum m(…)`・`minterms(…)` を打って確かめた。結果: `--step RD12` 4 個が合う、`--guard RD12` は 1 個で変わった 0 |
 | RD13 | 未着手 | |
 | RD14 | 済み（2026-12-17。ブランチ `rd14`） | **計画との違い**: (1) 新しいファイルに分けた: `core/src/claim/sets.rs`（包含）・`core/src/claim/limits.rs`（漸近等価・一様収束・→）・`core/src/expand/symbols.rs`（⊗・⊕・⨁・⨂・部分集合を動く和・deg・□・上極限）。`logic.rs`・`limit.rs` は触らず、外から `logic::member`・`limit::sequence`・`limit::analyze` を使った（同時に動く RD9 の `lib.rs` も触らない）。(2) ⊕ の読み分けは値でなく `parser.rs` の字句の段（`matrix_like`: 左が `pmatrix`・行列の名前の定義・⊗ ⊕ ⨁ ⨂ の結果なら直和 `#dsum`、ほかは今の XOR）。計画の「`3 \oplus 5` は今どおり 6」は誤りで、今も前も数どうしの ⊕ は論理式の道の誤り「条件には…」（値は無い）。そのまま。(3) `\Box u` は書き直しの文でなく計算エンジンの演算子 `@dalembert u`（展開で $(1/c^2)\,\partial_t^2 u - \nabla^2 u$。読み方の行を出すため）。テストは書き直した形とメッシュがビットまで同じかで見る。中身は式か、定義した関数に引数を付けた `\Box f(x,y,t)`。名前だけの u（媒介変数で定義できない）・定義の無い名前・引数の無い関数名は誤り（u を定数と見ると 201 の □u の等式の並びが中身の無い「真」になっていた）。(4) `\mathbb 1`・`\not\subset`・`\overline{\lim}`・`\underline{\lim}`・`\varlimsup` は `latex.ts` の字句の段 `symbolNotations` で `\mathbf{1}`・`\nsubset`・`\limsup` に置き換えた。(5) 上極限（数列）は窓の上限 $\max_{N\le k\le 4N}a_k$ を `limit::sequence` にかけ、外挿がそろわなければ（$\sin n$）末尾の上限 $\max_{N\le k\le 16384}a_k$ で同じ道を流し直す（`expand/symbols.rs` の `sequence_limsup`）。関数は穴あきの窓の上限（格子 1024 点と近づく先へ対数の 200 点、上位 4 点を黄金分割）を `limit::analyze` に。±∞ の値は値の欄に出ない（`@lim` と同じ）ので、`\limsup_{n\to\infty} n = \infty` のような主張の行で確かめる。(6) 上極限の中身と極限の主張の行の、定義の無い添字の付いた名前（抽象の `a_n`・`f_n`・`A_n`。数列・定義・リスト・座標・集合でないもの）は、確かめずに「a_n の定義がありません（a_n = … の行で定義してください）」（906・907。⨁・⨂ の中身も: 315）。ほかの行の「a_(…) の添字はまだ使えません」は今のまま（RD3・RD4 の範囲）。(7) `\bigwedge^p`（添字なし）は `@wedgepow` で「⋀^k（外冪）は…計算できません」の誤り（315）。部分集合を動く ∀・∃ は `latex.ts` の量化子の段で誤り（385）。(8) 部分集合を動く和は `@sumset(J; ∅≠J⊆S)` の形（`parser.rs` の `subset_index`）。中身が $\lvert J\rvert$ だけなら二項係数でまとめ、ほかは 2^|S| 通りを数える。(9) 漸近等価・一様収束・→ は `latex.ts` の行の段 `limitClaimRow` が行の全体を `@asymp`・`@unif`・`@tends` にし、`equation.rs` の `compile_plain_row` が `claim::limit_claim_row` へ渡す（1 行にそれだけ。⇔ で 2 つまで）。一様収束は範囲の 401 点、→ の各点は 41 点。(10) deg は `eliminate.rs`・`groebner.rs` でなく `expand` の `polynomial_coefficients`（座標の変数を全部 #deg 倍して #deg の次数）。(11) 数式キーボード（利用者の追加の頼み）: ∑∫∈ タブの微積に □u、集合に ⊆（長押し ⊂・⊊・⊈・⊇）と 𝟙_A、極限・論理に lim sup（長押し lim inf）・∼（x → a の形）・⇉（x ∈ [a, b] の形）・Σ⊆、行列タブの演算に A⊗B（長押し ⊕。段を 5 + 5 に分けて今のキーの位置は同じ）、特殊タブの多項式に deg p（`sp`）。abc タブは ⊂ の仲間・⊗・⇉・□ が自動で出て、名前（⊂・⊕・⊗・∼・⨁・⨂）を意味に合わせた。結果: `--step RD14` は 11 個が合う（201「□u の u は媒介変数の名前です…」、299 は右辺の「@bigcap は条件・集合の中で使ってください」、306 は偽「f/g → +∞（π(x) を π·x と読みました）」、315「V_i の定義がありません」、324 は ⊕ の左が行列でないので今の論理式の誤り「条件には…」、378・434「集合 O_X・I_1 の定義がありません」、385「部分集合を動く ∀・∃ は確かめられません」、443 は latex.ts の「… で並べる要素は数で書いてください（n）」、906・907「a_n・f_n の定義がありません」）。`--guard RD14` は 19 個を比べて変わった 0。**残り**: 集合の列の上極限・下極限 $\limsup A_n$（やること 3 の 3 つ目。299 は読めるまで）はしていない。443 の $\{1,\dots,n\}$（文字の n で終わる並び）は並びの誤りのまま（部分集合を動く和は、要素を数で書いた集合と集合の名前だけ）。324 は ⊕ の左が行列でない（抽象の空間）ので XOR の道の誤り。$\sin(nx)/n$ の一様収束・$\sin n/n \to 0$ は、今の `@lim`（`limit::sequence`）が $\sin n / n$ の収束を確かめられない（「極限の収束を数値計算で確認できません」）のと同じで確かめられない（新しい数値の決まりは足していない）。⊗・⊕ の結果の行列だけの行は今までどおり「4×4 の行列だけの行は描けません」（det・tr などの中で使う） |
-| RD15 | 未着手 | |
+| RD15 | 済み（2026-12-17。ブランチ `rd15`） | **計画との違い**: (1) 「∑∫∈」は前から 8 ページあり、9 ページ目を作ると目次が 5 段になってキーボード全体の高さが変わる（`pagedLayout` の目次は 2 個ずつ。どのタブも 5 段）ので、新しいページは作らず、今の段の後ろ（8 個まで）と、同じ仲間のキーの長押しに足した（下の表）。(2) テストが MathLive を読み込まずに「f(x)」「特殊」のキーを見られるように、`fn`・`sp`・`quickFunctions`・`SPECIAL_PAGES` と「f(x)」の基本・整数・複素数のページ（`FUNCTION_TAB_PAGES`）を `mathSetup.ts` から `calcKeys.ts` へ移した（中身・順番は同じ。`mathSetup.ts` は引数の段をページの名前で付けるだけ）。(3) 関数の機械の確かめ（`keyboardCoverage.test.ts`）は名前の文字列を探すのでなく、全部のキー（長押しの候補も。abc の記号のページも）の入れる式を `latexToText` に通して出てくる名前を集め、`ENGINE_NAMES` のどれもがそこか別名の表 `KEY_ALIASES`（`calcKeys.ts`）にあるかを見る（`\sqrt[3]{x}` は surd、`\operatorname{H}` は heaviside、`\psi` は psi と分かる）。それで計画の「キーの無い heaviside・dirac」は前から「f(x)」の「式変形」の H・δ にあった（キーの名前が違うだけ）。キーが本当に無かったのは sech・csch・coth とその逆関数で、特殊の「その他」の 3 段目に sech・csch・coth（長押しで arcsech・arccsch・arccoth）を足した。cbrt は √ の長押しの ∛（surd(x, 3)）を別名の先にした。別名は 35 個、キーのある名前は 118 個（153 個のうち）。テストは別名の表の古い行（キーができた名前・エンジンに無い名前）も落とす。(4) 記法の新しい入れ口: f(x)「整数」に [x]・{x}・0.3̇（長押し 0.\overline{}）・2⅓・ₙCᵣ（長押し ₙPᵣ・ₙHᵣ）、∑∫∈「極限・論理」2 段目に Π素数（長押し Σ素数）・3 段目に ub・lb・maximal・minimal、「集合」4 段目に f:A→B・epi（長押し hypo）。長押しに: 微積の lim に `\searrow`・`\nearrow` と f(a+0)・f(a−0)、方程式の f\|ₓ に評価 F\|ₐᵇ・[F]ₐᵇ、行列の ‖a‖ に `\begin{Vmatrix}`。説明だけ: 特殊のキーに「J_ν(z) とも書ける」など（RD2 の書き方）、abc の \dot・\overline に循環小数、↓・↑ に極限の読み。(5) 足したキーの説明の文は `key`・`sp` の形（「日本語の名前（補足。長押しで …）」・「日本語の名前\n名前(引数)」）、ラベルの数式は `mathLabels` に（0.3̇・2⅓・{x}・[x]・ₙCᵣ・f:A→B）。記法の表は下の「RD15 の記法の表」（全 45 行: 入れ口を作った 15 行（うち説明だけ 2 行）・前からあった 18 行・足さない 12 行）。確かめ: `npm run check`・`npm test`（108 ファイル）・`scripts/check-keyboard.mjs`（320・390・1280px）。画面は 360・768・1280px で全部の層（62・60・60 個）を開き、外枠が層の間で同じ・キーが外枠からはみ出さないことを見た（abc の 4 ページの下の段のページ名「順序・論理の関係 16/27」などの文字が 360px でボタンより広いのは前から。RD15 では abc のページを変えていない）。足したキーと長押しの候補（360px は指でなぞって）を押して入る式を確かめ、その式を打って描いた（sech・arccoth の曲線、ガウス記号・小数部分、オイラー積 = π²/6、0.3̇ = 1/3、2⅓ = 7/3、₅C₂ = 10、₅H₂ = 15、[x²]₀¹ = 1、g(0+0) = 1、x ↘ 0 の xˣ = 1、maximal(S)、写像 f(2) = 4、hypo f、‖(3, 4)‖ = 5。console の誤り 0） |
+
+### RD15 の記法の表（2026-12-17）
+
+README と `latex.ts` の腕から、計算エンジンが読める書き方を集め、入れ口を確かめた（README の `` `…` `` の中の LaTeX の命令で、どのキーにも無いものを機械で洗い出し、計画の例と合わせた）。
+「新」は RD15 で作った入れ口、「前から」は前からあった入れ口、「足さない」は理由。
+
+| 書き方 | 入れ口（タブ・ページ・キー）か足さない理由 |
+|---|---|
+| `\prod_{p\ \text{素数}}`・`\sum_{p\ \text{prime}}`（文書 19 の EL14。オイラー積） | 新: ∑∫∈「極限・論理」2 段目の末尾の Π素数（長押しで Σ素数）。`\text{prime}` の綴りは説明に |
+| `\substack{p\le 100\\ p\ \text{素数}}` | 足さない: 条件をカンマで並べた `\prod_{p\le 100,\ p\ \text{素数}}` と同じ読み（Π素数・Σ∈ の添字にカンマで足せる。説明に書いた） |
+| 評価 `\Bigl[F\Bigr]_a^b`・`\left.F\right\|_a^b`（RD7） | 新: ∑∫∈「方程式」3 段目の f\|ₓ の長押し（F\|ₐᵇ・[F]ₐᵇ）。`\Bigl`・`\Bigr` は大きさだけで同じ読み |
+| 点での値 `\left.F\right\|_{x=a}` | 前から: ∑∫∈「方程式」の f\|ₓ |
+| 片側の値 `f(a+0)`・`f(a-0)`（RD7） | 新: ∑∫∈「微積」の lim の長押し |
+| `\lim_{x\searrow a}`・`\lim_{x\nearrow a}`（↘・↗。RD7） | 新: lim の長押し。abc の矢印のページには出さない（単独では読めない。`\to` と同じ扱い） |
+| `\lim_{x\downarrow 0}`・`\lim_{x\uparrow 1}`（RD8） | 前から: abc「論理」「矢印」の ↓・↑（説明に極限の読みを足した） |
+| ≒・≔（`\fallingdotseq`・`\coloneqq`・`\coloneq`・`\eqdef`・`\triangleq` など。RD7） | 前から: abc「似ている・定義」（RD7 から出ているのを確かめた） |
+| `\stackrel{\mathrm{def}}{=}`・`\overset{def}{=}` | 足さない: ≔ と同じ読み（abc の ≔） |
+| 循環小数 `0.\dot{3}`・`0.\dot{1}4\dot{2}`・`0.\overline{142857}`（RD5） | 新: f(x)「整数」2 段目の 0.3̇（長押しで上線）。abc「アクセント」の `\dot`・`\overline` の説明にも循環小数 |
+| 循環小数 `0.333\ldots` | 前から: ∑∫∈「微積」の … |
+| 帯分数 `2\frac13`（RD5） | 新: f(x)「整数」2 段目の 2⅓ |
+| 小数部分 `\{x\}`（RD5） | 新: f(x)「整数」1 段目の {x} |
+| ガウス記号 `[x]`（RD5） | 新: f(x)「整数」1 段目の [x] |
+| 区間の直積 `[a,b]\times[c,d]\times[e,f]`（RD5） | 前から: ∑∫∈「範囲」の [a,b]×[c,d] |
+| `\langle a,b\rangle` | 前から: 行列「ベクトル」の ⟨a,b⟩ |
+| `\begin{Vmatrix} x \\ y \end{Vmatrix}`（RD5） | 新: 行列「ベクトル」の ‖a‖ の長押し |
+| 日本式の組合せ `{}_n\mathrm{C}_r`・`{}_n\mathrm{P}_r`・`{}_n\mathrm{H}_r`、$C_n^r$・$A_n^r$（RD2） | 新: f(x)「整数」3 段目の ₙCᵣ（長押しで ₙPᵣ・ₙHᵣ。説明に $C_n^r$） |
+| 前に付ける転置 `{}^t\!A`・`{}^{T}A` | 足さない: Aᵀ のキーと同じ読み |
+| 添字の特殊関数 $J_\nu(x)$・$Y_\nu$・$I_\nu$・$K_\nu$・$T_n$・$U_n$・$H_n$・$L_n$・$P_n$・$Y_l^m$・$W(x)$・$\eta(x)$（RD2） | 新（説明）: 特殊の各キーの説明に「J_ν(z) とも書ける」など。キーは今の `besselJ(ν, z)` などのまま（押すと同じ値） |
+| `{}_2F_1(a,b;c;z)`・`{}_1F_1`・`{}_0F_1`・`\operatorname{Li}_s(z)`・$\Gamma'(x)$（RD2） | 新（説明）: 特殊の ₂F₁・₁F₁・₀F₁・Liₛ(z)・Γ(z) のキーの説明 |
+| `\bm x`（RD3） | 足さない: `\boldsymbol` と同じ読み（abc「書体」の 𝜶。字句の段が置き換える） |
+| `\mathbf 1_A`・`\mathbb 1_A`（RD3・RD14） | 前から: ∑∫∈「集合」の 𝟙_A |
+| 場合分けの `(\text{otherwise})`（RD3） | 前から: ∑∫∈「微積」の {⋮（otherwise 入り） |
+| `=0` の漸化式と初項 `a_{n+2}-a_{n+1}-a_n=0`・`a_0=1`（RD6） | 前から: ∑∫∈「漸化式」の aₙ₊₁・aₙ と数字・= |
+| RD14 の記号（⊂ の仲間・⊗・⊕・`\limsup`・`\deg`・`\Box`・`\mathbb 1`・⇉・`\sim` と `(x\to a)`・Σ⊆） | 前から（RD14）: 集合の ⊆（長押し）・𝟙_A、行列の A⊗B（長押し ⊕）、極限・論理の lim sup・∼・⇉・Σ⊆、微積の □u、特殊の deg p |
+| 写像 `f\colon\mathbb R\to[0,\infty),\ x\mapsto x^2`（文書 13 の RL2） | 新: ∑∫∈「集合」4 段目の f:A→B（`\colon`・`\to` は abc に出ないので、これまで入らなかった） |
+| 順序 `\operatorname{ub}(S)`・`\operatorname{lb}(S)`・`\operatorname{maximal}(S)`・`\operatorname{minimal}(S)`（文書 13 の PO0） | 新: ∑∫∈「極限・論理」3 段目（上限・下限は 2 段目の sup・inf） |
+| `\operatorname{epi}f`・`\operatorname{hypo}f`（文書 13 の PO1） | 新: ∑∫∈「集合」4 段目の epi（長押しで hypo） |
+| 関係 `x\sim y\iff\dots`・`\preceq`・`\prec`（文書 13 の RL1） | 前から: abc「似ている・定義」の ∼、「順序・論理の関係」の ≼・≺、∑∫∈「集合」の ⇔ |
+| `\operatorname{bd}`・`\operatorname{cl}`・`\operatorname{int}` | 足さない: ∂A・Ā・A° のキーと同じ読み |
+| `\operatorname{grad}`・`div`・`rot`・`curl` | 足さない: ∇f・∇·F・∇×F のキーと同じ読み |
+| `\operatorname{im}`・`Image`・`range` | 足さない: 行列の Im と同じ読み |
+| `\lg`・`\operatorname{lb}`（数の引数） | 足さない: log のキーと、f(x)「複素数」の logₐ（底 2） |
+| `\dots`・`\dotsc`・`\dotsb` など、`\lVert\rVert`・`\lbrace`・`\middle\|`・`\bigm\|`・`\leq`・`\rightarrow` | 足さない: 綴り・大きさの違いだけで、同じ読みのキー（…・‖a‖・{ }・∣・≤）がある |
+| `\operatorname{d}t`・`\mathrm{d}t` | 足さない: d と同じ読み |
+| `\mathrm{rad}` | 足さない: 1 と同じ読み（書いても書かなくても同じ値） |
+| `\operatorname{sgn}`・`cth`・`arctg`・`sh`・`ch` など（`\operatorname` の中だけの別名。RD1） | 足さない: 別名の先（sign・coth・arctan・sinh・cosh）のキーがある（README の関数の別名の表） |
+| 数列・常微分方程式（`x'=`・`\dot x`・`y''`。文書 1〜20） | 前から: ∑∫∈「漸化式」「方程式」 |
+| ∃・∀・添字つきの max・min | 前から: ∑∫∈「方程式」 |
+| 論理回路 Σm・ΠM・Σd・fsm、論理式 | 前から: ∑∫∈「極限・論理」・「集合」 |
+| 極限・多変数の極限・数列の極限・Taylor・crit・sup・inf | 前から: ∑∫∈「微積」「極限・論理」 |
+| 「…」の略記（項の並び・連分数・べきの塔） | 前から: ∑∫∈「漸化式」 |
+| 積分（定積分・線積分・面積分・体積分・範囲の集合と媒介変数表示・主値・留数） | 前から: ∑∫∈「微積」「積分」「範囲」、f(x)「式変形」 |
+| 文字列 `\text{"F"}` | 前から: f(x)「フラクタル」の lsystem、abc「書体」の Aa（`\text`） |
 
 ## 1. 調べた結果（2026-12-17。本線 b95daf8）
 

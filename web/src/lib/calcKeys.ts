@@ -1,5 +1,8 @@
-// 数式キーボードの「∑∫∈」のタブのキー（微積・ベクトル・集合と論理の雛形）。
-// MathLive を読み込まない（テスト calcKeys.test.ts から、全部のキーが変換できることを確かめるため）。
+// 数式キーボードの「∑∫∈」「行列」「f(x)」「特殊」のタブのキー（微積・ベクトル・集合と論理の雛形・関数・特殊関数）。
+// MathLive を読み込まない（テスト calcKeys.test.ts・keyboardCoverage.test.ts から、全部のキーが変換できることと、
+// 計算エンジンの関数の名前の全部にキーがあることを確かめるため）。型だけは MathLive のものを使う。
+
+import type { VirtualKeyboardKeycap } from 'mathlive'
 
 export const LIMIT_TEMPLATE = '\\lim_{#?\\to#?}#?'
 
@@ -46,7 +49,11 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key("f′", "#@^{\\prime}", '導関数 f′（定義した関数の後ろに）'),
       ],
       [
-        key('lim', LIMIT_TEMPLATE, '極限（片側極限は近づく先に上付きの + または −）'),
+        // ↘・↗ の片側極限と片側の値 f(a+0)（文書 21 の RD7）は長押しに
+        {
+          ...key('lim', LIMIT_TEMPLATE, '極限（片側極限は近づく先に上付きの + または −。長押しで右から近づく x ↘ a・左から近づく x ↗ a の形と、片側の値 f(a+0)・f(a−0)（f は定義した関数）'),
+          variants: ['\\lim_{#?\\searrow#?}#?', '\\lim_{#?\\nearrow#?}#?', 'f\\left(#?+0\\right)', 'f\\left(#?-0\\right)'],
+        },
         key('Δₓ', '\\Delta_{x}#?', '前進差分 f(x+h) − f(x)（幅は Δ_{x, h}）'),
         key('∇ₓ', '\\nabla_{x}#?', '後退差分 f(x) − f(x−h)'),
         key('δₓ', '\\delta_{x}#?', '中心差分 f(x+h/2) − f(x−h/2)'),
@@ -197,7 +204,11 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('C(n,k)', '\\binom{#?}{#?}', '二項係数'),
       ],
       [
-        key('f|ₓ', '\\left.#?\\right|_{x=#?}', '点での値（x に指定した値を代入する）'),
+        // 評価 F|_a^b・[F]_a^b（文書 21 の RD7）は長押しに
+        {
+          ...key('f|ₓ', '\\left.#?\\right|_{x=#?}', '点での値（x に指定した値を代入する。長押しで評価 F|_a^b・[F]_a^b = F(b) − F(a)）'),
+          variants: ['\\left.#?\\right|_{#?}^{#?}', '\\left[#?\\right]_{#?}^{#?}'],
+        },
         key('φ(n)', '\\operatorname{totient}\\left(#?\\right)', 'オイラーの φ 関数（n 以下で n と互いに素な数の個数）'),
         key('a⁻¹ mod m', '\\operatorname{modinv}\\left(#?,#?\\right)', '合同式の逆元 modinv(a, m)'),
         key('S(n,k)', '\\operatorname{stirling}\\left(#?,#?\\right)', '第 2 種スターリング数'),
@@ -277,6 +288,9 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
           variants: ['\\subset', '\\subsetneq', '\\nsubseteq', '\\supseteq'],
         },
         key('𝟙_A', '\\mathbb{1}_{#?}', '指示関数 𝟙_A（A の中で 1、外で 0。\\mathbf{1}_A と同じ）'),
+        // 写像の矢印の形とエピグラフ（文書 13 の RL2・PO1。文書 21 の RD15 で棚に入れた）
+        key('f:A→B', 'f\\colon #?\\to #?,\\ x\\mapsto #?', '写像の定義 f: A → B, x ↦ 式（f(2)・y = f(x) と関数のように使える。値は x が A に、値が B に入るときだけ）'),
+        { ...key('epi', '\\operatorname{epi}#?', 'エピグラフ epi f = {(x, y) | y ≥ f(x)}（f は 1 変数の関数の名前。長押しでハイポグラフ hypo f）'), variants: ['\\operatorname{hypo}#?'] },
       ],
     ],
   },
@@ -302,12 +316,22 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('inf', '\\inf_{t\\in\\left[#?,#?\\right]}#0', '下限'),
         // 部分集合を動く和（文書 21 の RD14）
         key('Σ⊆', '\\sum_{J\\subseteq#?}#?', '部分集合を動く和 Σ_{J ⊆ S}（S は要素を並べた集合。中の |J| は J の要素の数。∅ ≠ J ⊆ S で空集合を除く）'),
+        // 素数を動く積と和（文書 19 の EL14。オイラー積）
+        {
+          ...key('Π素数', '\\prod_{p\\ \\text{素数}}#?', '素数を動く総積 Π_{p 素数}（オイラー積 Π 1/(1 − p^{−s}) = ζ(s)。\\text{prime} とも書ける。条件はカンマで足せる: Π_{p ≤ 100, p 素数}。長押しで総和 Σ_{p 素数}）'),
+          variants: ['\\sum_{p\\ \\text{素数}}#?'],
+        },
       ],
       [
         key('Σm', '\\operatorname{minterms}\\left(#?\\right)', '論理回路の最小項 Σm（番号をカンマで区切る。⚙ を入れなくても読む。論理式を入れると、その式の最小項の番号を出す）'),
         key('ΠM', '\\operatorname{maxterms}\\left(#?\\right)', '論理回路の最大項'),
         key('Σd', '\\operatorname{dontcare}\\left(#?\\right)', '論理回路のドントケア'),
         key('fsm', '\\operatorname{fsm}\\begin{pmatrix}x&0&1\\\\S_0&S_0/0&S_1/0\\\\S_1&S_0/0&S_1/1\\end{pmatrix}', '順序回路の状態遷移表（2 状態の例）'),
+        // 順序の上界・下界・極大元・極小元（文書 13 の PO0。上限・下限は 2 段目の sup・inf）
+        key('ub', '\\operatorname{ub}\\left(#?\\right)', '上界の集合 ub(S)（順序は定義した ≼。無ければ実数は ≤、平面は成分ごとの ≤）'),
+        key('lb', '\\operatorname{lb}\\left(#?\\right)', '下界の集合 lb(S)（引数が数の式なら log₂）'),
+        key('maximal', '\\operatorname{maximal}\\left(#?\\right)', '極大元 maximal(S)（平面はパレート前線の線）'),
+        key('minimal', '\\operatorname{minimal}\\left(#?\\right)', '極小元 minimal(S)'),
       ],
     ],
   },
@@ -357,7 +381,8 @@ export const MATRIX_ROWS: CalcKey[][] = [
     key('a·b', '\\cdot', '内積・行列の積'),
     key('a×b', '\\times', '外積'),
     key('⟨a,b⟩', '\\left\\langle#?,#?\\right\\rangle', '内積 ⟨a, b⟩'),
-    key('‖a‖', '\\left\\Vert#0\\right\\Vert', 'ノルム（大きさ）', true),
+    // 縦に並べた \begin{Vmatrix}（文書 21 の RD5）は長押しに
+    { ...key('‖a‖', '\\left\\Vert#0\\right\\Vert', 'ノルム（大きさ。長押しで成分を縦に並べた形 \\begin{Vmatrix}）', true), variants: ['\\begin{Vmatrix}#?\\\\#?\\end{Vmatrix}'] },
     key('Aᵢⱼ', '#@_{#?,#?}', '成分 A_{i,j}'),
     key('A†', '#@^{\\dagger}', '共役転置'),
     key('dim', '\\dim #?', '次元 dim ker A など'),
@@ -451,3 +476,232 @@ export const LINEAR_KEYS = [
   [call('gramschmidt', 'A', 'グラム・シュミットの正規直交化'), key('x ↦ Ax', '\\vec{x}\\mapsto #0\\vec{x}', '線形写像（行列 A を入れる）', true)],
   [call('gramschmidt', 'u, v', 'ベクトルを正規直交化', '直交化 (u,v)'), key('Aᵀ', '#@^{T}', '転置'), key('A⁻¹', '#@^{-1}', '逆行列')],
 ]
+
+
+// ---- 「f(x)」「特殊」のタブ（文書 21 の RD15 で mathSetup.ts から移した。MathLive を読み込まずにテストから見るため） ----
+
+type Keycap = Partial<VirtualKeyboardKeycap>
+type KeyRow = (string | Keycap)[]
+
+/** 関数のキー（押すと「関数名(□)」が入る）。ja は長押し・カーソルを当てたときに出す名前 */
+export function fn(name: string, ja: string, opts: { operator?: boolean; args?: number } = {}) {
+  const head = opts.operator ? `\\operatorname{${name}}` : `\\${name}`
+  const n = opts.args ?? 1
+  const args = Array.from({ length: n }, (_, i) => i === 0 ? '#0' : '#?').join(',')
+  const tooltip = `${ja}\n${name}(${Array.from({ length: n }, () => '□').join(', ')})`
+  return {
+    label: name,
+    latex: head,
+    insert: `${head}\\left(${args}\\right)`,
+    class: 'small',
+    ...(name.length >= 5 ? { width: 2 as const } : {}),
+    tooltip,
+  }
+}
+
+// 数字と同じページから入れられる関数。選択範囲があれば最初の引数にする。
+function trigFunctions(): KeyRow {
+  return ['sin', 'cos', 'tan'].map((name, i) => ({
+    ...fn(name, ['正弦', '余弦', '正接'][i]),
+    variants: [fn('arc' + name, '逆三角関数'), fn(name + 'h', '双曲線関数')],
+  }))
+}
+
+export function quickFunctions(): KeyRow {
+  return [
+    ...trigFunctions(),
+    { ...fn('log', '常用対数（底 10）'), variants: [fn('ln', '自然対数'), fn('exp', '指数関数')] },
+  ]
+}
+
+/**
+ * 特殊関数のキー。label はキーの表示、name は計算エンジンでの関数名、args は引数の名前（例: "ν, z"）、
+ * ja は長押し・カーソルを当てたときに出す名前
+ */
+export function sp(label: string, name: string, args: string, ja: string, head?: string) {
+  const h = head ?? `\\operatorname{${name}}`
+  const a = args.split(',').map((_, i) => i === 0 ? '#0' : '#?').join(',')
+  return {
+    label: `<span>${label}</span>`, // 添字（<sub>）を含むので1つにまとめる（キーの中は縦に並ぶため）
+    insert: `${h}\\left(${a}\\right)`,
+    class: 'small',
+    width: 2 as const, // 名前が長いので2個分の幅にする
+    tooltip: `${ja}\n${name}(${args})`,
+  }
+}
+
+type SpecialKey = ReturnType<typeof sp> & { variants?: ReturnType<typeof sp>[] }
+
+/**
+ * 特殊関数のページ。計算エンジンで使えるものをすべて入れる（書き方のヒントの一覧と同じ）。
+ * 1ページは5個 × 3段まで（キーは2個分の幅。幅の狭いスマホでもはみ出さない数）。
+ * 添字で書く教科書の書き方（$J_\nu(x)$・$T_n(x)$ など。文書 21 の RD2）は、説明の「とも書ける」に
+ */
+export const SPECIAL_PAGES: { title: string; keys: SpecialKey[] }[] = [
+  {
+    title: 'ガンマ',
+    keys: [
+      sp('Γ(z)', 'gamma', 'z', 'ガンマ関数（Γ′(z) は導関数 Γ(z)ψ(z)）', '\\Gamma'),
+      sp('Γ(a,z)', 'gamma', 'a, z', '上側不完全ガンマ関数', '\\Gamma'),
+      sp('P(a,z)', 'gammaP', 'a, z', '正則化された下側不完全ガンマ関数'),
+      sp('Q(a,z)', 'gammaQ', 'a, z', '正則化された上側不完全ガンマ関数'),
+      sp('lnΓ(z)', 'loggamma', 'z', '対数ガンマ関数'),
+      sp('ψ(z)', 'digamma', 'z', 'ディガンマ関数', '\\psi'),
+      sp('ψ⁽ⁿ⁾(z)', 'polygamma', 'n, z', 'ポリガンマ関数'),
+      sp('B(a,b)', 'beta', 'a, b', 'ベータ関数'),
+      sp('B(z;a,b)', 'beta', 'z, a, b', '不完全ベータ関数'),
+      sp('I(z;a,b)', 'betaRegularized', 'z, a, b', '正則化された不完全ベータ関数'),
+      sp('(a)ₙ', 'pochhammer', 'a, n', 'ポッホハマー記号（上昇階乗）'),
+      sp('(n k)', 'binomial', 'n, k', '二項係数'),
+    ],
+  },
+  {
+    title: 'ゼータ・erf',
+    keys: [
+      sp('ζ(s)', 'zeta', 's', 'リーマンのゼータ関数', '\\zeta'),
+      sp('ζ(s,a)', 'zeta', 's, a', 'フルヴィッツのゼータ関数', '\\zeta'),
+      sp('Liₛ(z)', 'polylog', 's, z', '多重対数関数（\\operatorname{Li}_s(z) とも書ける）'),
+      sp('η(s)', 'dirichletEta', 's', 'ディリクレのイータ関数（η(s) とも書ける）'),
+      sp('erf', 'erf', 'z', '誤差関数'),
+      sp('erfc', 'erfc', 'z', '相補誤差関数'),
+      sp('erfi', 'erfi', 'z', '虚数誤差関数'),
+      sp('dawson', 'dawson', 'z', 'ドーソン積分'),
+      sp('S(z)', 'fresnelS', 'z', 'フレネル積分 S'),
+      sp('C(z)', 'fresnelC', 'z', 'フレネル積分 C'),
+    ],
+  },
+  {
+    title: '積分',
+    keys: [
+      sp('Ei(z)', 'Ei', 'z', '指数積分 Ei'),
+      sp('Eₙ(z)', 'En', 'n, z', '一般化指数積分 Eₙ'),
+      sp('li(z)', 'li', 'z', '対数積分'),
+      sp('Si(z)', 'Si', 'z', '正弦積分'),
+      sp('Ci(z)', 'Ci', 'z', '余弦積分'),
+      sp('Shi(z)', 'Shi', 'z', '双曲線正弦積分'),
+      sp('Chi(z)', 'Chi', 'z', '双曲線余弦積分'),
+      sp('sinc', 'sinc', 'z', 'sinc 関数（sin z / z）'),
+    ],
+  },
+  {
+    title: 'ベッセル',
+    keys: [
+      sp('J<sub>ν</sub>(z)', 'besselJ', 'ν, z', '第1種ベッセル関数（J_ν(z) とも書ける）'),
+      sp('Y<sub>ν</sub>(z)', 'besselY', 'ν, z', '第2種ベッセル関数（Y_ν(z) とも書ける）'),
+      sp('I<sub>ν</sub>(z)', 'besselI', 'ν, z', '第1種変形ベッセル関数（I_ν(z) とも書ける）'),
+      sp('K<sub>ν</sub>(z)', 'besselK', 'ν, z', '第2種変形ベッセル関数（K_ν(z) とも書ける）'),
+      sp('H<sup>(1)</sup><sub>ν</sub>(z)', 'hankelH1', 'ν, z', '第1種ハンケル関数'),
+      sp('H<sup>(2)</sup><sub>ν</sub>(z)', 'hankelH2', 'ν, z', '第2種ハンケル関数'),
+      sp('jₙ(z)', 'sphericalJ', 'n, z', '第1種球ベッセル関数'),
+      sp('yₙ(z)', 'sphericalY', 'n, z', '第2種球ベッセル関数'),
+      sp('Ai(z)', 'airyAi', 'z', 'エアリー関数 Ai'),
+      sp('Bi(z)', 'airyBi', 'z', 'エアリー関数 Bi'),
+      sp("Ai'(z)", 'airyAiPrime', 'z', 'エアリー関数 Ai の導関数'),
+      sp("Bi'(z)", 'airyBiPrime', 'z', 'エアリー関数 Bi の導関数'),
+    ],
+  },
+  {
+    title: '多項式',
+    keys: [
+      sp('Pₙ(x)', 'legendreP', 'n, x', 'ルジャンドル多項式（P_n(x) とも書ける）'),
+      sp('Pₙᵐ(x)', 'legendreP', 'n, m, x', 'ルジャンドル陪関数'),
+      sp('Hₙ(x)', 'hermiteH', 'n, x', 'エルミート多項式（H_n(x) とも書ける）'),
+      sp('Lₙ(x)', 'laguerreL', 'n, x', 'ラゲール多項式（L_n(x) とも書ける）'),
+      sp('Lₙᵃ(x)', 'laguerreL', 'n, a, x', 'ラゲール陪多項式'),
+      sp('Tₙ(x)', 'chebyshevT', 'n, x', '第1種チェビシェフ多項式（T_n(x) とも書ける）'),
+      sp('Uₙ(x)', 'chebyshevU', 'n, x', '第2種チェビシェフ多項式（U_n(x) とも書ける）'),
+      sp('Cₙᵃ(x)', 'gegenbauerC', 'n, a, x', 'ゲーゲンバウアー多項式'),
+      sp('Pₙ⁽ᵃᵇ⁾(x)', 'jacobiP', 'n, a, b, x', 'ヤコビ多項式'),
+      sp('Yₗᵐ(θ,φ)', 'sphericalHarmonicY', 'l, m, θ, φ', '球面調和関数（Y_l^m(θ, φ) とも書ける）'),
+      // 多項式の次数（文書 21 の RD14）
+      sp('deg p', 'deg', 'p', '多項式の次数（座標の変数の全次数。多項式でなければ誤り）', '\\deg'),
+    ],
+  },
+  {
+    title: '超幾何・楕円',
+    keys: [
+      sp('₀F₁', 'hyp0F1', 'b, z', '合流型超幾何極限関数 ₀F₁（{}_0F_1(; b; z) とも書ける）'),
+      sp('₁F₁', 'hyp1F1', 'a, b, z', 'クンマーの合流型超幾何関数 ₁F₁（{}_1F_1(a; b; z) とも書ける）'),
+      sp('₂F₁', 'hyp2F1', 'a, b, c, z', 'ガウスの超幾何関数 ₂F₁（{}_2F_1(a, b; c; z) とも書ける）'),
+      sp('U(a,b,z)', 'hypU', 'a, b, z', 'トリコミの合流型超幾何関数 U'),
+      sp('K(m)', 'ellipticK', 'm', '第1種完全楕円積分（m = k²）'),
+      sp('E(m)', 'ellipticE', 'm', '第2種完全楕円積分（m = k²）'),
+      sp('E(φ,m)', 'ellipticE', 'φ, m', '第2種不完全楕円積分'),
+      sp('F(φ,m)', 'ellipticF', 'φ, m', '第1種不完全楕円積分'),
+      sp('Π(n,m)', 'ellipticPi', 'n, m', '第3種完全楕円積分'),
+      sp('Π(n,φ,m)', 'ellipticPi', 'n, φ, m', '第3種不完全楕円積分'),
+      sp('sn(u,m)', 'jacobiSN', 'u, m', 'ヤコビの楕円関数 sn'),
+      sp('cn(u,m)', 'jacobiCN', 'u, m', 'ヤコビの楕円関数 cn'),
+      sp('dn(u,m)', 'jacobiDN', 'u, m', 'ヤコビの楕円関数 dn'),
+    ],
+  },
+  {
+    title: 'その他',
+    keys: [
+      sp('W(z)', 'lambertW', 'z', 'ランベルトの W 関数（主枝。W(z) とも書ける）'),
+      sp('W<sub>k</sub>(z)', 'lambertW', 'k, z', 'ランベルトの W 関数（第 k 枝）'),
+      { label: 'γ 定数', insert: '\\operatorname{eulergamma}', tooltip: 'オイラーの定数', width: 2, class: 'small' },
+      { label: 'G 定数', insert: '\\operatorname{catalan}', tooltip: 'カタランの定数', width: 2, class: 'small' },
+      sp('sec', 'sec', 'x', '正割（1 / cos x）', '\\sec'),
+      sp('csc', 'csc', 'x', '余割（1 / sin x）', '\\csc'),
+      sp('cot', 'cot', 'x', '余接（1 / tan x）', '\\cot'),
+      sp('arcsinh', 'arcsinh', 'x', '逆双曲線正弦'),
+      sp('arccosh', 'arccosh', 'x', '逆双曲線余弦'),
+      sp('arctanh', 'arctanh', 'x', '逆双曲線正接'),
+      // 双曲線関数の逆数とその逆関数（文書 21 の RD1・RD15）。逆関数は長押しに
+      { ...sp('sech', 'sech', 'x', '双曲線正割（1 / cosh x。長押しで逆関数 arcsech）'), variants: [sp('arcsech', 'arcsech', 'x', '逆双曲線正割（arccosh(1/x)）')] },
+      { ...sp('csch', 'csch', 'x', '双曲線余割（1 / sinh x。長押しで逆関数 arccsch）'), variants: [sp('arccsch', 'arccsch', 'x', '逆双曲線余割（arcsinh(1/x)）')] },
+      { ...sp('coth', 'coth', 'x', '双曲線余接（1 / tanh x。長押しで逆関数 arccoth）'), variants: [sp('arccoth', 'arccoth', 'x', '逆双曲線余接（arctanh(1/x)）')] },
+    ],
+  },
+]
+
+/** 「f(x)」のタブのページ（引数の段は mathSetup.ts がページの名前で付ける） */
+export const FUNCTION_TAB_PAGES: { title: string; rows: KeyRow[] }[] = [
+  { title: '基本', rows: [
+    [...quickFunctions(), fn('ln', '自然対数'), fn('exp', '指数関数')],
+    [fn('arcsin', '逆正弦'), fn('arccos', '逆余弦'), fn('arctan', '逆正接'), NEWTON],
+    [fn('sinh', '双曲線正弦'), fn('cosh', '双曲線余弦'), fn('tanh', '双曲線正接'),
+      { label: '√', latex: '\\sqrt{#0}', variants: ['\\sqrt[3]{#0}', '\\sqrt[#?]{#0}'] },
+      { label: '|x|', latex: '\\left|#0\\right|' }, { label: 'xⁿ', latex: '#@^{#?}', variants: ['#@^{2}', '#@^{3}'] }],
+  ] },
+  ...FUNCTION_PAGES,
+  { title: '整数', rows: [
+    [fn('floor', '床関数', { operator: true }), fn('ceil', '天井関数', { operator: true }), fn('round', '四捨五入', { operator: true }), fn('sign', '符号', { operator: true }),
+      // 数の書き方（文書 21 の RD5。説明に「読み方:」の行が出る）
+      key('[x]', '\\left[#0\\right]', 'ガウス記号 [x] = ⌊x⌋（式の中に置いた、要素が 1 つの角括弧。行の全体の [x] はリスト）'),
+      key('{x}', '\\left\\{#0\\right\\}', '小数部分 {x} = x − ⌊x⌋（中身が 1 つの項のとき。{2.7} = 0.7）')],
+    [fn('mod', '余り', { operator: true, args: 2 }), fn('min', '最小', { operator: true, args: 2 }), fn('max', '最大', { operator: true, args: 2 }), fn('gcd', '最大公約数', { operator: true, args: 2 }), fn('lcm', '最小公倍数', { operator: true, args: 2 }),
+      { ...key('0.3̇', '0.\\dot{#?}', '循環小数 0.3̇ = 1/3（点はくり返す桁の最初と最後の数字に付ける: 0.\\dot{1}4\\dot{2} = 142/999。長押しで上線の形 0.\\overline{142857}）'), variants: ['0.\\overline{#?}'] },
+      key('2⅓', '#?\\frac{#?}{#?}', '帯分数 2⅓ = 7/3（整数のすぐ後ろの、整数どうしの分数）')],
+    [fn('nCr', '組み合わせ', { operator: true, args: 2 }), fn('nPr', '順列', { operator: true, args: 2 }), '!', { latex: '\\left[#0\\right]', label: '[ ]' },
+      {
+        ...key('ₙCᵣ', '{}_{#?}\\mathrm{C}_{#?}', '組合せ ₙCᵣ = nCr(n, r)（C_n^r とも書ける。長押しで順列 ₙPᵣ・重複組合せ ₙHᵣ）'),
+        variants: ['{}_{#?}\\mathrm{P}_{#?}', '{}_{#?}\\mathrm{H}_{#?}'],
+      }],
+  ] },
+  { title: '複素数', rows: [
+    [fn('Re', '実部', { operator: true }), fn('Im', '虚部', { operator: true }), fn('conj', '共役複素数', { operator: true }), fn('arg', '偏角', { operator: true })],
+    [{ latex: '\\Gamma\\left(#0\\right)', label: 'Γ', tooltip: 'ガンマ関数' }, { latex: '\\imaginaryI', label: 'i' }, { latex: '\\pi' }, 'e', { label: '|z|', latex: '\\left|#0\\right|' }],
+    [{ label: 'z ↦', insert: 'z\\mapsto #0' }, { label: 'eⁱᶿ', insert: 'e^{i#0}' }, { label: 'logₐ', insert: '\\log_{#?}\\left(#0\\right)' }],
+  ] },
+]
+
+/**
+ * 関数の別名の表（文書 21 の RD15）: 計算エンジンの名前（autoNames.ts の ENGINE_NAMES）のうち、その名前のキーが無いもの → キーのある名前。
+ * キーのある名前は、キーの入れる式を latexToText に通して出てくる名前（\sqrt[3]{x} は surd、\operatorname{H} は heaviside）。
+ * 新しい関数を計算エンジンに足したら、キーを作るか、ここに別名として足す（keyboardCoverage.test.ts が確かめる）
+ */
+export const KEY_ALIASES: Record<string, string> = {
+  cosec: 'csc', asin: 'arcsin', acos: 'arccos', atan: 'arctan',
+  asinh: 'arcsinh', arsinh: 'arcsinh', argsh: 'arcsinh',
+  acosh: 'arccosh', arcosh: 'arccosh', argch: 'arccosh',
+  atanh: 'arctanh', artanh: 'arctanh', argth: 'arctanh',
+  arsech: 'arcsech', asech: 'arcsech', arcsch: 'arccsch', acsch: 'arccsch', arcoth: 'arccoth', acoth: 'arccoth',
+  // 実数の立方根は √ の長押しの ∛（surd(x, 3)。中身が実数なら同じ値）
+  cbrt: 'surd',
+  unitstep: 'heaviside', diracdelta: 'dirac',
+  lngamma: 'loggamma', Li: 'polylog', eulerphi: 'totient',
+  expIntegralEi: 'Ei', expIntegralE: 'En', logIntegral: 'li', sinIntegral: 'Si', cosIntegral: 'Ci', sinhIntegral: 'Shi', coshIntegral: 'Chi',
+  sphericalBesselJ: 'sphericalJ', sphericalBesselY: 'sphericalY', productLog: 'lambertW',
+}
