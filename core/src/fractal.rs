@@ -1276,6 +1276,12 @@ pub fn fractal_def(name: &str) -> bool {
     FRACTAL_DEFS.with(|d| d.borrow().iter().any(|n| n == name))
 }
 
+/// 定義 `name` を、ほかの行が使っているか（[`fractal_def`] の名前と、画面が `~名前` で渡した「ほかの行も使う」名前。文書 21 の D13）。
+/// 使われていない、座標を使う漸化式の行だけが、脱出時間の図を自分で描く
+pub fn used_by_other_rows(name: &str) -> bool {
+    FRACTAL_DEFS.with(|d| d.borrow().iter().any(|n| n == name || n.strip_prefix('~') == Some(name)))
+}
+
 /// 次の `plot` で、2 変数のニュートン法の $X = 0$・$Y = 0$ の曲線と根を重ねるか（`lib.rs` の `plot` が毎回入れる）
 pub fn set_newton_curves(on: bool) {
     NEWTON_CURVES.with(|c| c.set(on));

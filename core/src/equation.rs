@@ -1066,6 +1066,12 @@ fn note_row_names(source: &str, err: &str, params: &Params) {
             _ => {}
         }
     }
+    // = 0 の形の漸化式 `a_(n+2) - 5a_(n+1) + 6a_(n) = 0` の添字 n も（文書 21 の RD6。左辺の形と同じ）
+    if let Some(row) = crate::expand::sequence_row(&chains) {
+        if let Expr::Index { index, .. } = &row.lhs {
+            index.collect_vars(&mut bound);
+        }
+    }
     let angles = vars.iter().any(|v| v == "theta" || v == "phi");
     vars.retain(|v| {
         !bound.contains(v)
@@ -1191,6 +1197,15 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
     }
     // 主張の行（定数の関係の真偽・恒等式の並び・≈。文書 21 の RD8）: 連立方程式として解く前に読み分ける。
     // 定数の ≠（`1 ≠ 2`）も主張なので、論理式の道より先に見る
+    // ただし = 0 の形の漸化式・同じ行の初項の行（文書 21 の RD6）は、添字 n と同じ名前のスライダーがあっても数列の定義（主張にしない）
+    if source.contains("_(") {
+        let new_form = parse_system_with(source, &crate::expand::names()).ok().and_then(|c| crate::expand::sequence_row(&c)).is_some_and(|r| r.solved || !r.starts.is_empty());
+        if new_form {
+            if let Some(p) = sequence_line(source, params, space)? {
+                return Ok(p);
+            }
+        }
+    }
     if let Some(p) = crate::claim::claim_row(source, params, space) {
         return p;
     }
@@ -1270,7 +1285,7 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
         }
     }
     // 数列の定義の行（計画 M10）
-    if let Some(p) = sequence_line(source, params)? {
+    if let Some(p) = sequence_line(source, params, space)? {
         return Ok(p);
     }
     // 終わりの無いリストだけの行 [1, 4, 9, …]（文書 19 の D10）
@@ -4021,15 +4036,16 @@ fn perp_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot
 
 /// 数列の定義の行 `a_(n) = …` を、点 (n, aₙ) にする（n は横の表示範囲の中の整数で、初項の添字以上。2,000 点まで）。
 /// 値が実数でない項があれば、複素平面の点 (Re aₙ, Im aₙ) を順に結んだ軌道。項が座標を含めば、図形なし
-fn sequence_line(source: &str, params: &Params) -> Result<Option<Plot>, String> {
+fn sequence_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>, String> {
     if !source.contains("_(") {
         return Ok(None);
     }
     let Ok(chains) = parse_system_with(source, &crate::expand::names()) else { return Ok(None) };
-    let [chain] = chains.as_slice() else { return Ok(None) };
-    let Some(head) = crate::expand::sequence_head(&chain.exprs[0]) else { return Ok(None) };
+    // `= 0` の形の漸化式・同じ行の初項（文書 21 の RD6。[`crate::expand::sequence_row`]）
+    let Some(row) = crate::expand::sequence_row(&chains) else { return Ok(None) };
+    let Some(head) = crate::expand::sequence_head(&row.lhs) else { return Ok(None) };
     let name = &head.name;
-    if chain.rels != [Rel::Eq] || crate::expand::seq_def(name).is_none() {
+    if crate::expand::seq_def(name).is_none() || (row.solved && !crate::expand::solved_seq(name)) {
         return Ok(None);
     }
     if head.uses_principal_root() {
@@ -4039,6 +4055,15 @@ fn sequence_line(source: &str, params: &Params) -> Result<Option<Plot>, String> 
     let first = crate::expand::sequence_start(&head, params);
     let from = (lo.ceil() as i64).max(first);
     let to = hi.floor() as i64;
+    // 座標を使う漸化式だけの行（ほかの行がこの数列を使っていない）は、脱出時間の図 escape(z_0, 100) を描く（文書 21 の D13）。
+    // 表示範囲によらないように、初めの 3 項で座標を使うかを見る
+    if matches!(crate::expand::sequence_terms(&head, first, first.saturating_add(2), params), Ok(None)) {
+        crate::expand::mark_def_line(name, None);
+        if let Some(p) = auto_escape(name, first, params, space) {
+            return Ok(Some(p));
+        }
+        return Ok(Some(Plot::Multi(Vec::new())));
+    }
     crate::expand::mark_def_line(name, Some("数列の点".into()));
     if to < from {
         return Ok(Some(Plot::Multi(Vec::new())));
@@ -4059,6 +4084,24 @@ fn sequence_line(source: &str, params: &Params) -> Result<Option<Plot>, String> 
     }
     Ok(Some(Plot::Points { points, line: complex, sequence: Some(SequencePoints { head, terms }) }))
 }
+
+/// 座標を使う漸化式だけの行の脱出時間の図（文書 21 の D13）: `@escape(name_(first), 100)` の行と同じ図と、読み方の行。
+/// ほかの行がこの数列を使う（画面が `fractal_defs` で知らせる）とき・脱出時間の規則にできない形（項の添字 n を使う・場合分けなど）なら None
+fn auto_escape(name: &str, first: i64, params: &Params, space: &Space) -> Option<Plot> {
+    if crate::fractal::used_by_other_rows(name) {
+        return None;
+    }
+    let plot = crate::fractal::escape_line(&format!("@escape({name}_({first}),{AUTO_ESCAPE_STEPS})"), params, space).ok()?;
+    crate::ellipsis::record(crate::ellipsis::Reading {
+        shape: crate::ellipsis::Shape::Convention,
+        latex: format!(r"\text{{脱出時間の図（{AUTO_ESCAPE_STEPS} 回）として描きました}}"),
+        rewritten: String::new(),
+    });
+    Some(plot)
+}
+
+/// D13 の自動の脱出時間の図の回数（`escape(z_0, 100)` と同じ）
+const AUTO_ESCAPE_STEPS: u32 = 100;
 
 /// 終わりの無いリストだけの行 `[1, 4, 9, …]` を、数列の行と同じ点 (k, a_k) にする（文書 19 の D10。k は横の表示範囲の中の整数で、
 /// 始まりの番号 k₀ 以上。2,000 点まで）。要素が数でない（座標・文字を含む）リストは、ほかの道（誤り）に任せる
@@ -4742,6 +4785,42 @@ fn ode_values(e: &Expr, params: &Params, uses: &mut Vec<String>) -> Result<Vec<f
     Ok(vs)
 }
 
+/// t の形の常微分方程式の、最も高い階について解いていない 1 本の式（`x'' - μ(1 - x²)x' + x = 0`。文書 21 の RD6・#182）を、
+/// (未知関数, 階, 右辺) に解く（右辺の低い階の導関数はプライムのまま。`x'' = 式` と書いた行と同じに扱える）。
+/// プライムの付いた座標が 1 つだけで、最も高い階について 1 次のときだけ（1 次でなければ y の形と同じ誤り）。そうでなければ None
+fn solve_top_derivative(c: &crate::parser::Chain, is_coord: &dyn Fn(&str) -> bool, params: &Params) -> Result<Option<(String, u8, Expr)>, String> {
+    let [lhs, rhs] = c.exprs.as_slice() else { return Ok(None) };
+    if c.rels != [Rel::Eq] {
+        return Ok(None);
+    }
+    let f = Expr::Bin(BinOp::Sub, Box::new(lhs.clone()), Box::new(rhs.clone()));
+    let primes = f.primes();
+    let Some((u, _)) = primes.first() else { return Ok(None) };
+    if primes.iter().any(|(n, _)| n != u) || !is_coord(u) {
+        return Ok(None);
+    }
+    let k = primes.iter().map(|p| p.1).max().unwrap_or(0);
+    let u = u.clone();
+    let f = f.rewrite(&|n| match n {
+        Expr::Prime { name, order } if *name == u => Some(Expr::Var(state_name(&u, *order))),
+        _ => None,
+    });
+    let f = crate::expand::expand(&f, params)?;
+    let s = state_name(&u, k);
+    let ds = crate::diff::diff(&f, &s)?;
+    if ds.uses_var(&s) || matches!(ds, Expr::Num(d) if d == 0.0) {
+        return Err(format!("最も高い階の導関数 {u}{} について解いた形で書いてください", "'".repeat(k as usize)));
+    }
+    let f0 = f.substitute(&|v| (v == s).then_some(Expr::Num(0.0)));
+    let top = crate::diff::neg(crate::diff::div(f0, ds));
+    // 低い階の状態の名前をプライムに戻す（呼び出し元が x' = … の行と同じに状態の名前にする）
+    let top = top.rewrite(&|n| match n {
+        Expr::Var(v) => (1..k).find(|j| *v == state_name(&u, *j)).map(|j| Expr::Prime { name: u.clone(), order: j }),
+        _ => None,
+    });
+    Ok(Some((u, k, top)))
+}
+
 /// 常微分方程式の行（計画 M9）。そうでなければ None
 /// - 連立: 全部の行が「座標′ = 式」（独立変数は t）
 /// - 1 本: 行が 1 つで、プライムの付いた座標が 1 つ（横の座標でない）。独立変数は横の座標。最も高い階の導関数について 1 次式なら解く
@@ -4869,23 +4948,30 @@ fn ode_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>
     } else {
         let mut lines: Vec<(String, u8, Expr)> = Vec::new();
         for c in &chains {
-            let (Expr::Prime { name, order }, [Rel::Eq]) = (&c.exprs[0], c.rels.as_slice()) else {
-                // MathQuill で x^(2) と打つと x^{(2)}（括弧 2 重の x^((2))）で届き、2 階導関数と読む（#330）。累乗のつもりかもしれないので、そう言う
-                let found = std::cell::RefCell::new(None);
-                for e in &c.exprs {
-                    e.rewrite(&|n| {
-                        if let Expr::Prime { name, order } = n {
-                            if source.contains(&format!("^(({order}))")) {
-                                found.borrow_mut().get_or_insert((name.clone(), *order));
+            let solved;
+            let (name, order, rhs) = match (&c.exprs[0], c.rels.as_slice()) {
+                (Expr::Prime { name, order }, [Rel::Eq]) => (name, order, &c.exprs[1]),
+                _ => {
+                    // MathQuill で x^(2) と打つと x^{(2)}（括弧 2 重の x^((2))）で届き、2 階導関数と読む（#330）。累乗のつもりかもしれないので、そう言う
+                    let found = std::cell::RefCell::new(None);
+                    for e in &c.exprs {
+                        e.rewrite(&|n| {
+                            if let Expr::Prime { name, order } = n {
+                                if source.contains(&format!("^(({order}))")) {
+                                    found.borrow_mut().get_or_insert((name.clone(), *order));
+                                }
                             }
-                        }
-                        None
-                    });
+                            None
+                        });
+                    }
+                    if let Some((name, order)) = found.into_inner() {
+                        return Err(format!("{name}^{{({order})}} は {order} 階導関数の書き方です。累乗なら {name}^{order} と書いてください"));
+                    }
+                    // 最高階について解いていない形 `\ddot x - \mu(1 - x^2)\dot x + x = 0`（#182・#183）: 未知関数が 1 つで、
+                    // 最も高い階の導関数について 1 次なら、y の形と同じく解いて x'' = … にする（文書 21 の RD6）
+                    solved = solve_top_derivative(c, &is_coord, params)?.ok_or("連立の常微分方程式は、行ごとに x' = 式 の形で書いてください")?;
+                    (&solved.0, &solved.1, &solved.2)
                 }
-                if let Some((name, order)) = found.into_inner() {
-                    return Err(format!("{name}^{{({order})}} は {order} 階導関数の書き方です。累乗なら {name}^{order} と書いてください"));
-                }
-                return Err("連立の常微分方程式は、行ごとに x' = 式 の形で書いてください".into());
             };
             if !is_coord(name) {
                 return Err(format!("{name}' の {name} は座標ではありません（x, y, z, w, … の導関数を書いてください）"));
@@ -4893,7 +4979,7 @@ fn ode_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>
             if lines.iter().any(|l| l.0 == *name) {
                 return Err(format!("{name} の導関数が 2 回書かれています"));
             }
-            lines.push((name.clone(), *order, c.exprs[1].clone()));
+            lines.push((name.clone(), *order, rhs.clone()));
         }
         let total: usize = lines.iter().map(|l| l.1 as usize).sum();
         if total > 12 {

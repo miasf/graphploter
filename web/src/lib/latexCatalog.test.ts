@@ -99,5 +99,12 @@ check('割り算の書き方の並び', text(raw`\frac{a}{b}=a/b=a\div b=ab^{-1}
 // ≠ の主張
 check('\\ne', text(raw`1\ne2`), '1≠2')
 
+// ---- RD6: 漸化式と常微分方程式の形（計算エンジンが = 0 の形・同じ行の初項・最高階で解いていない形を読む。文は今のまま） ----
+check('RD6 = 0 の漸化式', text(raw`a_{n+2} - 5 a_{n+1} + 6 a_n = 0`), 'a_(n+2)-5a_(n+1)+6a_(n)=0')
+check('RD6 同じ行の初項', text(raw`z_{n+1} = z_n^2 + (x + iy), \quad z_0 = 0`), 'z_(n+1)=z_(n)^(2)+(x+iy),z_0=0')
+check('RD6 同じ行の座標の初項', text(raw`z_{n+1} = z_n^2 + (-0.7 + 0.27015i), \quad z_0 = x + iy`), 'z_(n+1)=z_(n)^(2)+(-0.7+0.27015i),z_0=x+iy')
+check('RD6 \\ddot と \\dot', text(raw`\ddot{x} - \mu(1 - x^2)\dot{x} + x = 0`), "x''-mu(1-x^(2))x'+x=0")
+check('RD6 右辺に t', text(raw`\ddot{x} + \delta\dot{x} - x + x^3 = \gamma \cos(\omega t)`), "x''+{delta}x'-x+x^(3)={gamma}cos({omega}t)")
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latexCatalog.test.ts: すべて成功')

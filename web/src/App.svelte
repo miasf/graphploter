@@ -2719,6 +2719,8 @@
   const FRACTAL_ROW = /\\operatorname\{(?:escape|newton|iterate|converge)\}/
   /** フラクタルの行だけが使う定義の名前（ほかの描く行も使う定義は入れない）。この定義の行は図を描かない（文書 3 の F7 の 2） */
   let fractalOnly = new Set<string>()
+  /** 描く行・パラメータの行・フラクタルの行のどれかが使う定義の名前（文書 21 の D13。座標を使う漸化式の行は、使われていなければ脱出時間の図を自分で描く） */
+  let defsUsed = new Set<string>()
 
   /** 行の使った定義が変わったとき、フラクタルの行だけが使う定義を数え直し、入った・外れた定義の行を描き直す */
   function fractalDefsChanged() {
@@ -2730,10 +2732,22 @@
       else if (!it.def) for (const n of it.usedDefs ?? []) elsewhere.add(n)
     }
     const next = new Set([...fractal].filter((n) => !elsewhere.has(n)))
+    const used = new Set([...fractal, ...elsewhere])
     const moved = [...next].filter((n) => !fractalOnly.has(n)).concat([...fractalOnly].filter((n) => !next.has(n)))
+    const movedUse = [...used].filter((n) => !defsUsed.has(n)).concat([...defsUsed].filter((n) => !used.has(n)))
     fractalOnly = next
-    if (moved.length === 0) return
-    for (const it of items) if (it.def && moved.includes(it.def)) schedule(it, 0)
+    defsUsed = used
+    if (moved.length === 0 && movedUse.length === 0) return
+    for (const it of items) if (it.def && (moved.includes(it.def) || movedUse.includes(it.def))) schedule(it, 0)
+  }
+
+  /**
+   * 数列の定義の行 `name` を、ほかの行が使っているか（文書 21 の D13）。計算した行の使った定義と、
+   * まだ計算していない脱出時間などの行の文字（`\operatorname{escape}(z_0, N)` の `z_`）を見る（開いた直後に自動の図を一度描いてしまわないように）
+   */
+  function sequenceUsedElsewhere(name: string, self: PlotItem): boolean {
+    if (defsUsed.has(name)) return true
+    return items.some((it) => it !== self && FRACTAL_ROW.test(it.latex) && it.latex.includes(`${name}_`))
   }
 
   /** ほかの行で x R y・R⁻¹・S∘R・[a]_R として使われた関係の名前（文書 13 の D3 の (3)。この名前の定義の行は判定を出す） */
@@ -3255,6 +3269,9 @@
     // フラクタルの行だけが使う定義の行は、曲線・面を描かない（文書 3 の F7 の 2。使わない行には付けない: 今までと同じ依頼）
     const defName = item.def ?? sourceDefinitionName(source)
     if (defName && fractalOnly.has(defName)) req.fractalDefs = defName
+    // 座標を使う漸化式の行は、ほかの行が使っていなければ脱出時間の図を自分で描く（文書 21 の D13）。使っていれば `~名前` で知らせる。
+    // 数列の行（`z_(n+1) = …`）だけに付ける（関数の定義の行は今までと同じ依頼）
+    else if (defName && source.includes('_(') && sequenceUsedElsewhere(defName, item)) req.fractalDefs = `~${defName}`
     // 線形写像の行（文書 14 の LX1）: 格子の間隔は 2D の方眼の間隔（3D は 1）。線形写像の行でなければ付けない: 今までと同じ依頼
     if (LINEAR_ROW.test(source)) req.linear = { step: target.linearGridStep(), staged: stagedOn(item.linear) }
     // 座標を使う入れ子の … の段 m（文書 19 の D13。⚙ で数を選んだ行だけ。極限なら付けない: 今までと同じ依頼）

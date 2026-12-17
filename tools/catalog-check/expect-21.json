@@ -2,7 +2,8 @@
  "note": "文書 21（docs/plan-catalog-reading.md の 2.1）の期待の表。n と状態とステップと正規表現だけ（一覧の式・説明の文は入れない。D17）。want: draw 描く・true 真・identity 恒等式・read 読める・hint 案内・notKind 違う種類・mode 道具の直し（RD0）。steps が 2 つ以上の n は、全部のステップが済んでから最終の want（途中のステップでは read まで）。done は済んだステップ。kind・hint・noAdd・noErr は想定で、ステップの作業者が実際の文に合わせて直してよい",
  "done": [
   "RD0",
-  "RD1"
+  "RD1",
+  "RD6"
  ],
  "guards": {
   "RD1": "\\\\operatorname|\\\\mathrm",
@@ -113,13 +114,15 @@
    "steps": [
     "RD6"
    ],
-   "want": "draw"
+   "want": "draw",
+   "kind": "脱出時間"
   },
   "128": {
    "steps": [
     "RD6"
    ],
-   "want": "draw"
+   "want": "draw",
+   "kind": "脱出時間"
   },
   "130": {
    "steps": [
@@ -254,13 +257,15 @@
    "steps": [
     "RD6"
    ],
-   "want": "draw"
+   "want": "draw",
+   "kind": "常微分方程式の解曲線"
   },
   "183": {
    "steps": [
     "RD6"
    ],
-   "want": "draw"
+   "want": "draw",
+   "kind": "常微分方程式の解曲線"
   },
   "185": {
    "steps": [
@@ -466,7 +471,8 @@
    "steps": [
     "RD6"
    ],
-   "want": "draw"
+   "want": "draw",
+   "kind": "数列の点"
   },
   "455": {
    "steps": [

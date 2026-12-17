@@ -127,7 +127,8 @@ const numIn = (s) => {
   const m = /([\d,]+)\s*個の(?:点|三角形)/.exec(s || '')
   return m ? Number(m[1].replace(/,/g, '')) : 0
 }
-const drawn = (r) => (r.triangles || 0) > 0 || numIn(r.info) > 0
+// 画素ごとの図（脱出時間。三角形も点も無い）も描いたと数える（RD6 の D13）
+const drawn = (r) => (r.triangles || 0) > 0 || numIn(r.info) > 0 || /^脱出時間（/.test(r.kind || '')
 
 /**
  * 1 つの n の結果 rec を期待 item と比べる。partial = 全部のステップが済む前の見方（「読める」まで）。
