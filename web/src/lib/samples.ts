@@ -21,6 +21,9 @@ import { GROUP as GROUP_KNOTS } from './samples/knots.ts'
 // 文書 23 の ST15（欄「特殊関数と直交多項式」「数論と保型形式」）
 import { GROUP as GROUP_SPECIAL } from './samples/special.ts'
 import { GROUP as GROUP_NUMBER_THEORY } from './samples/numberTheory.ts'
+import { GROUP as GROUP_PDE } from './samples/pde.ts'
+import { GROUP as GROUP_PHYSICS } from './samples/physics.ts'
+import { GROUP as GROUP_APPLIED } from './samples/applied.ts'
 
 export interface SampleItem {
   /** 数式欄の LaTeX */
@@ -1622,6 +1625,20 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
           },
         ],
       },
+      // 文書 23 の ST14
+      {
+        label: '∫₀^π sin x dx = 2 — 正弦の山 1 つ分の面積（塗った所）',
+        flat: true,
+        view: { dims: 3, half: 2, xy: [-0.5, 3.6, -0.5, 1.5] },
+        integral: 1,
+        items: [{ latex: String.raw`\int_{0}^{\pi} \sin(x)\,dx`, options: { color: '#2d70b3' } }],
+      },
+      {
+        label: '円板の上の ∬(2 − x² − y²) dx dy = 3π/2 — 単位円板に立てた、上が丸い屋根の柱の体積',
+        view: { dims: 3, half: 2.2 },
+        integral: 1,
+        items: [{ latex: String.raw`\iint_{x^2+y^2 \le 1} (2 - x^2 - y^2)\,dx\,dy`, options: { color: '#fa7e19' } }],
+      },
     ],
   },
   {
@@ -2467,6 +2484,51 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         view: { dims: 3, half: 4, xy: [-1, 4, -2.5, 2.5] },
         items: [{ latex: "y''+y=0,\\ y\\left(0\\right)=0,\\ y\\left(\\pi\\right)=1", options: { color: '#2d70b3' } }],
       },
+      // 文書 23 の ST14
+      {
+        label: '傾きの場 dy/dx = x² − y — どの解も、しばらくすると放物線 y = x² − 2x + 2（灰色）に沿う（ずれは e^{−x} で消える）',
+        flat: true,
+        view: { dims: 3, half: 5 },
+        items: [
+          { latex: String.raw`\frac{dy}{dx} = x^2 - y`, options: { color: '#388c46', ode: { init: ['\\left[-4,-2,0,2,4\\right]'] } } },
+          { latex: String.raw`y=x^2-2x+2`, options: { color: '#888888', lineWidth: 6, opacity: 0.5 } },
+        ],
+      },
+      {
+        label: 'ファン・デル・ポール振動子 ẍ − μ(1 − x²)ẋ + x = 0 — 1 本の式の解は x の動く範囲（x 軸の上の赤）。相平面 (x, ẋ)（青）では内側から巻いて 1 つの輪（リミットサイクル）に落ち着き、μ を上げると輪が角ばる（緩和振動）',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 4.5 },
+        items: [
+          { latex: String.raw`\mu=1`, param: 'mu', options: { slider: { min: 0, max: 8, step: 0.1, complex: false, stack: false } } },
+          { latex: String.raw`\ddot{x} - \mu(1 - x^2)\dot{x} + x = 0`, options: { color: '#c74440', lineWidth: 5, ranges: { t: ['0', '40'] }, ode: { init: ['0.5', '0'] } } },
+          { latex: String.raw`x'=y,\ y'=\mu\left(1-x^2\right)y-x`, options: { color: '#2d70b3', ranges: { t: ['0', '40'] }, ode: { init: ['0.5', '0'] } } },
+        ],
+      },
+      {
+        label: '強制ダフィング振動子 ẍ + δẋ − x + x³ = γ cos ωt — 相平面 (x, ẋ)（青）で、x = ±1 の 2 つの井戸の間を不規則に行き来する（赤は x の動く範囲）。γ を 0.2 ほどに下げると片方の井戸で揺れるだけ',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 2.5 },
+        items: [
+          { latex: String.raw`\delta=0.3`, param: 'delta', options: { slider: { min: 0, max: 1, step: 0.01, complex: false, stack: false } } },
+          { latex: String.raw`\gamma=0.5`, param: 'gamma', options: { slider: { min: 0, max: 1, step: 0.01, complex: false, stack: false } } },
+          { latex: String.raw`\omega=1.2`, param: 'omega', options: { slider: { min: 0.5, max: 2, step: 0.01, complex: false, stack: false } } },
+          { latex: String.raw`\ddot{x} + \delta\dot{x} - x + x^3 = \gamma \cos(\omega t)`, options: { color: '#c74440', lineWidth: 5, ranges: { t: ['0', '100'] }, ode: { init: ['1', '0'] } } },
+          { latex: String.raw`x'=y,\ y'=-\delta y+x-x^3+\gamma\cos\left(\omega t\right)`, options: { color: '#2d70b3', lineWidth: 1.5, ranges: { t: ['0', '100'] }, ode: { init: ['1', '0'] } } },
+        ],
+      },
+      {
+        label: '振り子の相図 ẋ = y, ẏ = −sin x — 閉じた輪（左右に揺れる）と、上下に波打って流れる線（回り続ける）。境目の線（セパラトリクス）が (±π, 0) を結ぶ',
+        flat: true,
+        view: { dims: 3, half: 4, xy: [-7, 7, -3.5, 3.5] },
+        items: [
+          {
+            latex: String.raw`\begin{cases} \dot{x} = y \\ \dot{y} = -\sin x \end{cases}`,
+            options: { color: '#2d70b3', ranges: { t: ['0', '20'] }, ode: { init: ['0', '\\left[0.5,1,1.5,1.95,2.05,2.5,-2.05,-2.5\\right]'] } },
+          },
+        ],
+      },
     ],
   },
   {
@@ -2615,8 +2677,17 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
           },
         ],
       },
+      // 文書 23 の ST14
+      {
+        label: '空間のベクトル場 (−y, x, 0.2z) — z 軸のまわりを回りながら、xy 平面から上下へゆっくり離れていく（流線はらせん）',
+        view: { dims: 3, half: 3 },
+        items: [{ latex: String.raw`\bm{F}(x, y, z) = (-y, x, 0.2 z)`, options: { color: '#2d70b3', field: { count: 5 } } }],
+      },
     ],
   },
+  GROUP_PDE,
+  GROUP_PHYSICS,
+  GROUP_APPLIED,
   {
     field: '式と計算',
     title: '連立方程式・不等式',
