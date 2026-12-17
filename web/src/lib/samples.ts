@@ -8,6 +8,9 @@ import { GROUP as GROUP_SURFACES } from './samples/surfaces.ts'
 import { GROUP as GROUP_EXPLICIT } from './samples/explicit.ts'
 import { GROUP as GROUP_MEASURE } from './samples/measure.ts'
 import { GROUP as GROUP_CONVEX } from './samples/convex.ts'
+// 文書 23 の ST13（欄「代数曲線と特異点」「対称性と群」）
+import { GROUP as GROUP_ALGEBRAIC } from './samples/algebraic.ts'
+import { GROUP as GROUP_SYMMETRY } from './samples/symmetry.ts'
 // 文書 23 の ST9（欄「論理」「離散数学」）
 import { GROUP as LOGIC } from './samples/logic.ts'
 import { GROUP as DISCRETE } from './samples/discrete.ts'
@@ -3578,6 +3581,19 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
           { latex: '\\left(x+0.08\\right)^2+\\left(y-0.08\\right)^2=1.08^2+0.08^2', options: { color: '#c74440', lineWidth: 4 }, mapRow: 0 },
         ],
       },
+      // 文書 23 の ST13
+      {
+        label: '単位円での反転 z ↦ z/|z|² — 原点を通る円 (x − 1)² + y² = 1（青）は直線 x = 1/2（灰色）に、反転の式で写した像（赤）も同じ直線',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 2.5 },
+        items: [
+          { latex: String.raw`\left(1+\cos t,\sin t\right)`, options: { color: '#2d70b3', lineWidth: 3 } },
+          { latex: String.raw`\left(\frac{1+\cos t}{\left(1+\cos t\right)^2+\sin^2t},\frac{\sin t}{\left(1+\cos t\right)^2+\sin^2t}\right)`, options: { color: '#c74440', lineWidth: 4 } },
+          { latex: String.raw`x=\frac12`, options: { color: '#9a9aa2', lineWidth: 1.5 } },
+          { latex: 'x^2+y^2=1', options: { color: '#444444', lineWidth: 1, opacity: 0.5 } },
+        ],
+      },
     ],
   },
   {
@@ -3709,8 +3725,94 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         view: DISK_VIEW,
         items: [integerSlider('n', 5, 0, 8), { latex: '\\operatorname{apollonius}\\left(n\\right)', options: { color: '#2d70b3', lineWidth: 1.5 } }],
       },
+      // ---- 文書 23 の ST13: 測地線とホロサイクルを式で・一定の曲率の回転面・上半空間 ----
+      {
+        label: '円板の測地線を円の式で — 中心 (1.5, 1.5)、半径² 3.5 = 1.5² + 1.5² − 1 の円は単位円と直角に交わり、円板の中の弧が測地線',
+        flat: true,
+        openFolder: true,
+        view: DISK_VIEW,
+        items: [RIM, { latex: String.raw`\begin{cases} (x - 1.5)^2 + (y - 1.5)^2 = 3.5 \\ x^2 + y^2 < 1 \end{cases}`, options: { color: '#2d70b3', lineWidth: 3 } }],
+      },
+      {
+        label: 'ホロサイクル (x − 1/2)² + y² = 1/4 — 縁の点 (1, 0) で単位円に内側から接する円（縁の 1 点へ向かう測地線の束に直角）',
+        flat: true,
+        openFolder: true,
+        view: DISK_VIEW,
+        items: [RIM, { latex: String.raw`\left(x - \frac{1}{2}\right)^2 + y^2 = \frac{1}{4}`, options: { color: '#c74440', lineWidth: 3 } }],
+      },
+      {
+        label: 'クラインの円板の測地線はただの弦 — 直線 y = x/2 + 0.2 を円板の中だけで切る（角は正しく見えないが、線はまっすぐ）',
+        flat: true,
+        openFolder: true,
+        view: DISK_VIEW,
+        items: [RIM, { latex: String.raw`\begin{cases} y = 0.5x + 0.2 \\ x^2 + y^2 < 1 \end{cases}`, options: { color: '#388c46', lineWidth: 3 } }],
+      },
+      {
+        label: '上半平面の測地線 (x − 1)² + y² = 4, y > 0 — 中心が実軸の上にある半円',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 3, xy: [-2, 4, -0.5, 3.5] },
+        items: [REAL_AXIS, { latex: String.raw`\begin{cases} (x - 1)^2 + y^2 = 4 \\ y > 0 \end{cases}`, options: { color: '#2d70b3', lineWidth: 3 } }],
+      },
+      {
+        label: '原点からの双曲の距離 z = 2 artanh √(x² + y²) — 円板の縁に近づくと高さが限りなく伸びる（高さ d の等高線は半径 tanh(d/2) の円）',
+        view: { dims: 3, half: 2 },
+        items: [{ latex: String.raw`z = 2\operatorname{artanh}\left(\sqrt{x^2 + y^2}\right)`, options: { color: '#6042a6' } }],
+      },
+      {
+        // 2 行目は足した行（床の平面）
+        label: '上半空間の測地面 x² + y² + z² = 4, z > 0 — 床 z = 0（灰色）に直角に立つ半球',
+        openFolder: true,
+        view: { dims: 3, half: 3 },
+        items: [
+          { latex: String.raw`\begin{cases} x^2 + y^2 + z^2 = 4 \\ z > 0 \end{cases}`, options: { color: '#2d70b3' } },
+          { latex: 'z=0', options: { color: '#9a9aa2', opacity: 0.3 } },
+        ],
+      },
+      {
+        label: '双曲放物面 (u + v, u − v, 4uv) — u 一定・v 一定の線はどちらも面に乗る直線で、曲率が負の面の漸近線になる',
+        view: { dims: 3, half: 3 },
+        items: [
+          {
+            latex: String.raw`(u + v, u - v, 4 u v)`,
+            options: { color: '#1a9ea0', ranges: { u: ['-1', '1'], v: ['-1', '1'] }, grid: { enabled: true, x: 0, y: 0, z: 0, u: 10, v: 10, width: 1 } },
+          },
+        ],
+      },
+      {
+        label: 'ガウス曲率 +1 の紡錘形の回転面 — 球の半径を 0.7 倍に縮めて縦に伸ばした形で、曲率は球と同じまま両極がとがる',
+        view: { dims: 3, half: 2.8 },
+        items: [
+          {
+            latex: String.raw`\left( 0.7\sin u \cos v, 0.7\sin u \sin v, \int_0^u \sqrt{1 - 0.49\cos^2 t}\,dt \right)`,
+            options: { color: '#fa7e19', ranges: { u: ['0', String.raw`\pi`], v: ['0', String.raw`2\pi`] } },
+          },
+        ],
+      },
+      {
+        label: 'ガウス曲率 −1 の回転面（輪の形）— 擬球とは別の形で、上下の縁で面が水平に寝て終わる',
+        view: { dims: 3, half: 2 },
+        items: [
+          {
+            latex: String.raw`\left( 1.2\cosh u \cos v, 1.2\cosh u \sin v, \int_0^u \sqrt{1 - 1.44\sinh^2 t}\,dt \right)`,
+            options: { color: '#c74440', ranges: { u: ['-0.73', '0.73'], v: ['0', String.raw`2\pi`] } },
+          },
+        ],
+      },
+      {
+        label: 'ガウス曲率 −1 の回転面（円錐の形）— 軸の上の点でとがり、外の縁で面が水平に寝る',
+        view: { dims: 3, half: 2 },
+        items: [
+          {
+            latex: String.raw`\left( 0.5\sinh u \cos v, 0.5\sinh u \sin v, \int_0^u \sqrt{1 - 0.25\cosh^2 t}\,dt \right)`,
+            options: { color: '#388c46', ranges: { u: ['-1.31', '1.31'], v: ['0', String.raw`2\pi`] } },
+          },
+        ],
+      },
     ],
   },
+  GROUP_ALGEBRAIC,
+  GROUP_SYMMETRY,
   {
     field: '解析',
     title: 'フーリエ',

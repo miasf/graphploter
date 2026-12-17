@@ -163,5 +163,49 @@ export const GROUP: SampleGroup = {
         { latex: String.raw`y=2ta\sin\left(ax\right)\left\{-\frac{\pi}{a}\le x\le\frac{\pi}{a}\right\}`, options: { color: '#c74440' } },
       ],
     },
+
+    // ---- 補間・制御・画像（文書 23 の ST13） ----
+    {
+      // 2 行目は足した行（11 個の等間隔の点を通る 10 次の補間多項式。係数は手で求めたもの）
+      label: 'ルンゲの関数 1/(1 + 25x²) — [−1, 1] の 11 個の等間隔の点を通る 10 次の多項式（灰色）は、真ん中では合うのに両端で 2 近くまで振れる',
+      flat: true,
+      openFolder: true,
+      view: { dims: 3, half: 1.2, xy: [-1.2, 1.2, -0.6, 2.1] },
+      items: [
+        { latex: String.raw`y = \frac{1}{1 + 25 x^2}`, options: { color: '#c74440', lineWidth: 3 } },
+        {
+          latex: String.raw`y=1+\frac{-29800x^2+218100x^4-674375x^6+875000x^8-390625x^{10}}{1768}\left\{-1\le x\le1\right\}`,
+          options: { color: '#9a9aa2' },
+        },
+      ],
+    },
+    {
+      label: '2 次遅れの系のナイキスト線図 1/((iω)² + 0.5iω + 1)（ω を媒介変数 t に）— ω = 0 の点 1 から出て、ω = 1 で −2i を通り、原点へ巻き込む',
+      flat: true,
+      view: { dims: 3, half: 2.5, xy: [-2, 2.5, -2.5, 1] },
+      items: [{ latex: String.raw`\frac{1}{(i t)^2 + 0.5 i t + 1}`, options: { color: '#2d70b3', lineWidth: 3 } }],
+    },
+    {
+      // 2 行目は足した行（縦を 1/10 にした同じ線。2D は縦横の縮尺が同じなので、そのままでは崖のように見える）
+      label: '同じ 2 次の系のボーデ線図（ゲイン）— 横は log₁₀ω、縦は dB。x = 0 の共振で約 8 dB の山、その先は 1 桁ごとに 40 dB 下がる（赤は縦を 1/10 にした同じ線）',
+      flat: true,
+      openFolder: true,
+      view: { dims: 3, half: 3, xy: [-3, 3, -5, 1.5] },
+      items: [
+        { latex: String.raw`y = -10\log_{10}\left((1 - 10^{2x})^2 + (0.4 \cdot 10^x)^2\right)`, options: { color: '#2d70b3', lineWidth: 2 } },
+        { latex: String.raw`y=-\log_{10}\left(\left(1-10^{2x}\right)^2+\left(0.4\cdot10^x\right)^2\right)`, options: { color: '#c74440', lineWidth: 3 } },
+      ],
+    },
+    {
+      label: '根軌跡を実軸で — x³ + 4x² + 5x + y = 0 の y をゲイン K と読むと、横に引いた線 y = K との交点が s³ + 4s² + 5s + K = 0 の実根',
+      flat: true,
+      view: { dims: 3, half: 3, xy: [-4, 1, -2, 4] },
+      items: [{ latex: String.raw`x^3 + 4x^2 + 5x + y = 0`, options: { color: '#6042a6', lineWidth: 3 } }],
+    },
+    {
+      label: 'ガボールフィルタ e^{−(x² + y²)/2} cos(4x + 2y) — ガウスの山に斜めの縞を掛けた形（縞の向きは (4, 2)、遠くでは平ら）',
+      view: { dims: 3, half: 3 },
+      items: [{ latex: String.raw`z = e^{-(x^2 + y^2)/2} \cos(4x + 2y)`, options: { color: '#1a9ea0' } }],
+    },
   ],
 }

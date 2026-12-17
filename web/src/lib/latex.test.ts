@@ -1894,7 +1894,8 @@ setRegions({})
 {
   const group = SAMPLE_GROUPS.find((g) => g.title === '双曲幾何')
   check('Y3 群がある', !!group, true)
-  const samples = group?.samples ?? []
+  // 初めの 12 個が Y3 の例。文書 23 の ST13 が後ろに足した例（式で書いた測地線・3D の回転面など）は sampleTopics.test.ts で数える
+  const samples = (group?.samples ?? []).slice(0, 12)
   check('Y3 数', samples.length, 12)
   check('Y3 2D・表示範囲', samples.every((s) => s.flat === true && s.view !== undefined), true)
   const texts = samples.map((s) => s.items.map((it) => latexToText(it.latex)))
