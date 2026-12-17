@@ -1719,6 +1719,7 @@
           {#if behavior.kind === 'finite' && conv?.product && behavior.value === 0}
             <!-- 積の「収束」は 0 でない値に近づくこと。部分積が 0 に近づくのは「0 に発散」（文書 19 の D21） -->
             0 に発散
+            <span class="limit-why">積の収束は 0 でない値に近づくことなので、0 に近づく積は発散と言います</span>
           {:else if behavior.kind === 'finite'}
             <span>≈ {limitNumber(behavior.value)}</span>
             <span class="limit-state">収束</span>
@@ -6224,6 +6225,12 @@
   .limit-state {
     color: var(--muted);
     white-space: nowrap;
+  }
+  /* 積が 0 に発散する理由の一言（文書 22 の RC1）。この場合だけ出て、次の行に回る */
+  .limit-why {
+    flex-basis: 100%;
+    color: var(--muted);
+    font-size: 0.85em;
   }
   .limit-formula {
     font-family: var(--mono);

@@ -1116,6 +1116,10 @@ pub fn product_note(prog: &Program, inputs: &[&[f64]], name: Option<&str>, fine:
     if !counted.is_empty() {
         note = format!("{note}。格子の {} 点のうち、{}は描きません", points.len(), counted.join("・"));
     }
+    // 0 に発散する点があれば、理由の一言を最後に 1 回だけ（範囲ごとには繰り返さない。文書 22 の RC1）
+    if count(&|p| matches!(p, Point::ToZero)) > 0 {
+        note = format!("{note}（{}）", crate::product::PROD_ZERO_WHY);
+    }
     note
 }
 
