@@ -628,7 +628,9 @@ fn rc4_combined_keeps_the_domain() {
     let (lo, hi, reading) = range("10^(20)+y+ln(x)=10^(20)+x^(2)+ln(x)");
     let (want_lo, want_hi, _) = range("y+ln(x)=x^(2)+ln(x)");
     assert!(reading.contains("まとめて"), "{reading}");
-    assert!((lo - want_lo).abs() <= 1e-6 && (hi - want_hi).abs() <= 1e-6, "x ∈ [{lo}, {hi}]、10²⁰ の無い式は [{want_lo}, {want_hi}]");
+    // RC11 から、ln x の無い x < 0 はどちらも描かない（前は虚部が打ち消して x < 0 にも描いた）。x = 0 の側の端は、まとめた式のほうが
+    // 0 に近くまで描く（10²⁰ の無い式は、値の無い所との境で格子の 1 マス手前 0.042 で止まる）ので、端は「0 以上で格子の 1 マス以内」で見る
+    assert!(lo >= 0.0 && lo <= want_lo + 1e-6 && want_lo < 0.05 && (hi - want_hi).abs() <= 1e-6, "x ∈ [{lo}, {hi}]、10²⁰ の無い式は [{want_lo}, {want_hi}]");
 }
 
 /// 3D の桁落ち 10²⁰ + (x² + y² + z² − 1) = 10²⁰ は、まとめた式で半径 1 の球（前は「点だけの解」の原点 1 つ）
