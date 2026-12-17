@@ -8,6 +8,7 @@ import { GROUP as GROUP_SURFACES } from './samples/surfaces.ts'
 import { GROUP as GROUP_EXPLICIT } from './samples/explicit.ts'
 import { GROUP as GROUP_MEASURE } from './samples/measure.ts'
 import { GROUP as GROUP_CONVEX } from './samples/convex.ts'
+import { GROUP as GROUP_KNOTS } from './samples/knots.ts'
 
 export interface SampleItem {
   /** 数式欄の LaTeX */
@@ -362,54 +363,6 @@ const surfaceRow = (word: string, model = false): SampleItem => ({
   options: model ? {} : { surfaceModel: false },
 })
 
-// ---- 結び目（文書 1 の U3）: 管 \operatorname{tube}(γ, r) と絡み数 \operatorname{lk}(γ₁, γ₂)。曲線は t ∈ [0, 2π] で閉じる ----
-
-/** 曲線 γ(t) の LaTeX の組 */
-const curve3 = (x: string, y: string, z: string) => tuple(x, y, z)
-/** 管の行。位相を調べる（閉じた曲線の管は χ = 0・縁 0 本）。2D 表示では結び目の図（芯の曲線の下を通る所を切る。U4） */
-const tubeRow = (gamma: string, r: number, color: string): SampleItem => ({
-  latex: `\\operatorname{tube}\\left(${gamma},${r}\\right)`,
-  options: { color, topology: true, knotDiagram: true },
-})
-/** 絡み数の行（2 本の曲線を細い線で描く。管の中に隠れる） */
-const lkRow = (a: string, b: string): SampleItem => ({
-  latex: `\\operatorname{lk}\\left(${a},${b}\\right)`,
-  options: { color: '#444444', lineWidth: 1, knotDiagram: true },
-})
-const TREFOIL = curve3('\\sin t+2\\sin\\left(2t\\right)', '\\cos t-2\\cos\\left(2t\\right)', '-\\sin\\left(3t\\right)')
-const FIGURE_EIGHT = curve3(
-  '\\left(2+\\cos\\left(2t\\right)\\right)\\cos\\left(3t\\right)',
-  '\\left(2+\\cos\\left(2t\\right)\\right)\\sin\\left(3t\\right)',
-  '\\sin\\left(4t\\right)',
-)
-/** トーラス結び目 (p, q): トーラスの穴の周りを p 周、管の周りを q 周 */
-const TORUS_KNOT = curve3(
-  '\\left(2+\\cos\\left(qt\\right)\\right)\\cos\\left(pt\\right)',
-  '\\left(2+\\cos\\left(qt\\right)\\right)\\sin\\left(pt\\right)',
-  '-\\sin\\left(qt\\right)',
-)
-/** (2, 2k) トーラス絡み目の 2 つの成分（穴の周りを 1 周しながら管の周りを k 周する曲線と、管の周りに半周ずらしたもの）。絡み数は k */
-const TORUS_LINK = [
-  curve3('\\left(2+\\cos\\left(kt\\right)\\right)\\cos t', '\\left(2+\\cos\\left(kt\\right)\\right)\\sin t', '-\\sin\\left(kt\\right)'),
-  curve3('\\left(2-\\cos\\left(kt\\right)\\right)\\cos t', '\\left(2-\\cos\\left(kt\\right)\\right)\\sin t', '\\sin\\left(kt\\right)'),
-]
-/** ホップ絡み目: xy 平面の単位円と、その中心を通る xz 平面の円を、全体で回したもの（x 軸の周りに 35°・y 軸の周りに 25°。
- * 2D 表示の結び目の図で、どの輪も真上から見て線にならないように。全体を回すので絡み数は変わらない。2026-12-10 の文書 1 の区切りで決めた） */
-const HOPF = [
-  curve3('0.906\\cos t', '0.242\\cos t+0.819\\sin t', '-0.346\\cos t+0.574\\sin t'),
-  curve3('0.906+0.906\\cos t-0.423\\sin t', '0.242+0.242\\cos t+0.52\\sin t', '-0.346-0.346\\cos t-0.742\\sin t'),
-]
-/** ホワイトヘッド絡み目: 上下に波打つ円と、その円の中を上向き・下向きに 1 回ずつ通る 8 の字の輪（交差 5 個の交代図式） */
-const WHITEHEAD = [
-  curve3('1.2\\cos t', '1.2\\sin t', '0.6\\sin\\left(2t\\right)'),
-  curve3('2\\cos t', '\\sin\\left(2t\\right)', '0.3\\sin t'),
-]
-/** ボロミアン環: 3 つの座標面の楕円（長い軸が x・y・z の順）を、ホップ絡み目と同じく全体で回したもの */
-const BORROMEAN = [
-  curve3('1.813\\cos t', '0.485\\cos t+0.819\\sin t', '-0.692\\cos t+0.574\\sin t'),
-  curve3('0.423\\sin t', '1.638\\cos t-0.52\\sin t', '1.147\\cos t+0.742\\sin t'),
-  curve3('0.845\\cos t+0.906\\sin t', '-1.04\\cos t+0.242\\sin t', '1.485\\cos t-0.346\\sin t'),
-]
 const integerSlider = (name: string, value: number, min: number, max: number): SampleItem => ({
   latex: `${name}=${value}`,
   param: name,
@@ -1799,6 +1752,70 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
           },
         ],
       },
+      // ---- 文書 23 の ST12 で足した例 ----
+      {
+        label: 'ハワイの耳飾り（原点で接する半径 1/n の円を n = 1〜10 まで。原点のどんな近くにも、まるごと入る円がある）',
+        flat: true,
+        view: { dims: 3, half: 1.2, xy: [-0.3, 2.3, -1.2, 1.2] },
+        items: [
+          {
+            latex: String.raw`\bigcup_{n=1}^{10} \left\{ (x, y) \in \mathbb{R}^2 \;\middle|\; \left(x - \frac{1}{n}\right)^2 + y^2 = \frac{1}{n^2} \right\}`,
+            options: { color: '#2d70b3' },
+          },
+        ],
+      },
+      {
+        label: 'x² + y² = sin z の集合（f(x, y) = x² + y² と g(z) = sin z の値がそろう所 = ファイバー積。sin z ≥ 0 の区間ごとに玉が 1 つ）',
+        view: { dims: 3, half: 5 },
+        items: [{ latex: String.raw`\{ (x, y, z) \in \mathbb{R}^3 \mid x^2 + y^2 = \sin z \}`, options: { color: '#fa7e19' } }],
+      },
+      {
+        label: 'なめらかな山 ψ（|x| < 1 で e^(−1/(1−x²))、外では 0。継ぎ目の ±1 でも何回でも微分できる）',
+        flat: true,
+        view: { dims: 3, half: 1.3, xy: [-1.6, 1.6, -0.3, 0.6] },
+        items: [
+          {
+            latex: String.raw`\psi(x) = \begin{cases} e^{-\frac{1}{1 - x^2}} & (|x| < 1) \\ 0 & (|x| \ge 1) \end{cases}`,
+            options: { color: '#c74440' },
+          },
+        ],
+      },
+      {
+        label: 'sin(1/x) のグラフと 0 < x ≤ 1 の部分（x → 0 で振れがいくらでも速くなる。細い線は x < 0 の側も含むグラフで、x = 0 には値が無い）',
+        flat: true,
+        view: { dims: 3, half: 1.3, xy: [-0.6, 1.1, -1.3, 1.3] },
+        items: [
+          { latex: String.raw`y = \sin\left(\frac{1}{x}\right)`, options: { color: '#888888', lineWidth: 1 } },
+          { latex: String.raw`\{(x, \sin(1/x)) \mid 0 < x \le 1\}`, options: { color: '#2d70b3' } },
+        ],
+      },
+      {
+        label: 'リプシッツ条件 |f(x) − f(y)| ≤ L|x − y| が成り立つ (x, y)（f(x) = sin 2x。L を ▶ で上げると、L = 2 で平面が埋まる）',
+        flat: true,
+        play: 'L',
+        openFolder: true,
+        view: { dims: 3, half: 3 },
+        items: [
+          { latex: String.raw`f(x)=\sin(2x)`, options: { color: '#888888' } },
+          { latex: 'L=0.5', param: 'L', options: { slider: { min: 0, max: 3, complex: false, stack: false } } },
+          { latex: String.raw`|f(x) - f(y)| \le L |x - y|`, options: { color: '#2d70b3' } },
+        ],
+      },
+      {
+        label: '円環を円へ縮める変形（s を ▶。1 ≤ r ≤ 2 の環の点が半径の向きにまっすぐ動き、s = 1 で単位円に重なる）',
+        flat: true,
+        play: 's',
+        openFolder: true,
+        view: { dims: 3, half: 2.5 },
+        items: [
+          { latex: 's=0', param: 's', options: { slider: { min: 0, max: 1, complex: false, stack: false } } },
+          {
+            latex: String.raw`\left(\left(\left(1-s\right)+\frac{s}{u}\right)u\cos v,\left(\left(1-s\right)+\frac{s}{u}\right)u\sin v\right)\ \left(1\le u\le2,0\le v\le2\pi\right)`,
+            options: { color: '#2d70b3', opacity: 0.6 },
+          },
+          { latex: String.raw`x^2+y^2=1`, options: { color: '#c74440' } },
+        ],
+      },
     ],
   },
   {
@@ -3130,6 +3147,91 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         ],
         view: { dims: 3, half: 7 },
       },
+      // ---- 文書 23 の ST12 で足した例: 閉じた式の極小曲面と、比べるためのガウス曲率が負で一定の面 ----
+      {
+        label: '同伴族を閉じた式で（a = 0 がカテノイド、a = π/2 がヘリコイド。ガウス曲率の色が、曲げている間も面の同じ点で変わらない = 長さを変えない曲げ。a を ▶）',
+        play: 'a',
+        openFolder: true,
+        view: { dims: 3, half: 3 },
+        items: [
+          { latex: 'a=0', param: 'a', options: { slider: { min: 0, max: 1.5708, complex: false, stack: false } } },
+          {
+            latex: String.raw`(\cos a\cosh v\cos u+\sin a\sinh v\sin u,\cos a\cosh v\sin u-\sin a\sinh v\cos u,\cos a\,v+\sin a\,u)`,
+            options: { color: '#c74440', curvature: 'gauss', ranges: { u: ['-\\pi', '\\pi'], v: ['-1.2', '1.2'] } },
+          },
+        ],
+      },
+      {
+        label: 'ヘリコイド (v cos u, v sin u, u)（u を止めた格子の線はまっすぐな線分。直線を回しながら持ち上げた面）',
+        view: { dims: 3, half: 4 },
+        items: [
+          {
+            latex: String.raw`(v\cos u,v\sin u,u)`,
+            options: { color: '#6042a6', grid: { enabled: true, x: 1, y: 1, z: 0, u: 16, v: 8, w: 8, width: 1.5 }, ranges: { u: ['-2\\pi', '2\\pi'], v: ['-2', '2'] } },
+          },
+        ],
+      },
+      {
+        label: 'エンネパー曲面をガウス曲率で塗る（原点がいちばん強く曲がり、外へ行くほど平らに近づく）',
+        view: { dims: 3, half: 3 },
+        items: [
+          {
+            latex: String.raw`(u-u^3/3+uv^2,v-v^3/3+u^2v,u^2-v^2)`,
+            options: { color: '#2d70b3', curvature: 'gauss', ranges: { u: ['-1.6', '1.6'], v: ['-1.6', '1.6'] } },
+          },
+        ],
+      },
+      {
+        label: 'ヘネベルク曲面を閉じた式で（|u| ≤ 0.9 の全体。自分と交わりながら広がる極小曲面）',
+        view: { dims: 3, half: 6 },
+        items: [
+          {
+            latex: String.raw`(2\sinh u\cos v-2\sinh(3u)\cos(3v)/3,2\sinh u\sin v-2\sinh(3u)\sin(3v)/3,2\cosh(2u)\cos(2v))`,
+            options: { color: '#b5651d', opacity: 0.9, ranges: { u: ['-0.9', '0.9'], v: TWO_PI } },
+          },
+        ],
+      },
+      {
+        label: 'カタランの極小曲面（v = 0 の赤い線はサイクロイドで、面の上の測地線になっている）',
+        view: { dims: 3, half: 7 },
+        items: [
+          {
+            latex: String.raw`(u-\sin u\cosh v,1-\cos u\cosh v,4\sin(u/2)\sinh(v/2))`,
+            options: { color: '#1a9ea0', opacity: 0.85, ranges: { u: ['-2\\pi', '2\\pi'], v: ['-1', '1'] } },
+          },
+          { latex: String.raw`\left(t-\sin t,1-\cos t,0\right)`, options: { color: '#c74440', lineWidth: 4, ranges: { t: ['-2\\pi', '2\\pi'] } } },
+        ],
+      },
+      {
+        label: '擬球 (cos u / cosh v, sin u / cosh v, v − tanh v)（トラクトリクスを回した面。ガウス曲率がどこも −1 で、塗ると 1 色）',
+        view: { dims: 3, half: 2.5 },
+        items: [
+          {
+            latex: String.raw`(\cos u/\cosh v,\sin u/\cosh v,v-\tanh v)`,
+            options: { color: '#1a9ea0', curvature: 'gauss', ranges: { u: TWO_PI, v: ['0.02', '4'] } },
+          },
+        ],
+      },
+      {
+        label: 'ディニの曲面をガウス曲率で塗る（擬球をねじって伸ばしても、曲率は −1/(1 + 0.2²) で一定の 1 色）',
+        view: { dims: 3, half: 3 },
+        items: [
+          {
+            latex: String.raw`(\cos u\sin v,\sin u\sin v,\cos v+\ln(\tan(v/2))+0.2u)`,
+            options: { color: '#388c46', curvature: 'gauss', ranges: { u: ['0', '4\\pi'], v: ['0.03', '1.5'] } },
+          },
+        ],
+      },
+      {
+        label: 'クエンの曲面（ガウス曲率が −1 で一定の面の 1 つ。花びらのように広がり、塗ると 1 色）',
+        view: { dims: 3, half: 2.5 },
+        items: [
+          {
+            latex: String.raw`(\frac{2\cosh v(\cos u+u\sin u)}{\cosh^2v+u^2},\frac{2\cosh v(\sin u-u\cos u)}{\cosh^2v+u^2},v-\frac{2\sinh v\cosh v}{\cosh^2v+u^2})`,
+            options: { color: '#6042a6', curvature: 'gauss', ranges: { u: ['-7', '7'], v: ['-3', '3'] } },
+          },
+        ],
+      },
     ],
   },
   {
@@ -3286,57 +3388,151 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         ],
         view: { dims: 3, half: 3 },
       },
+      // ---- 文書 23 の ST12 で足した例: 高さの関数の停留点・特異点と、名前のある曲面を式で（結び目・絡み目は欄「結び目と絡み目」へ移した） ----
       {
-        label: '三葉結び目（ほどけない輪。管で描く）',
-        items: [tubeRow(TREFOIL, 0.3, '#c74440')],
-        view: { dims: 3, half: 4 },
-      },
-      {
-        label: '8 の字結び目',
-        items: [tubeRow(FIGURE_EIGHT, 0.25, '#388c46')],
-        view: { dims: 3, half: 4 },
-      },
-      {
-        label: 'トーラス結び目 (p, q)（p, q が互いに素なら結び目。(2, 3) は三葉結び目）',
-        openFolder: true,
-        items: [integerSlider('p', 2, 1, 7), integerSlider('q', 3, 1, 9), tubeRow(TORUS_KNOT, 0.2, '#6042a6')],
-        view: { dims: 3, half: 4 },
-      },
-      {
-        label: 'ホップ絡み目（2 つの輪が 1 回からまる。絡み数 lk = 1）',
-        items: [tubeRow(HOPF[0], 0.15, '#c74440'), tubeRow(HOPF[1], 0.15, '#2d70b3'), lkRow(HOPF[0], HOPF[1])],
-        view: { dims: 3, half: 2.5 },
-      },
-      {
-        label: '(2, 2k) トーラス絡み目（絡み数 lk = k。k を変える）',
-        openFolder: true,
+        label: '猿の鞍 z = x³ − 3xy²（谷が 3 つ。原点は 2 次の項が無く det H = 0 なので、crit は極値か鞍かを判定できないと出す）',
+        view: { dims: 3, half: 1 },
         items: [
-          integerSlider('k', 2, 1, 5),
-          tubeRow(TORUS_LINK[0], 0.15, '#c74440'),
-          tubeRow(TORUS_LINK[1], 0.15, '#2d70b3'),
-          lkRow(TORUS_LINK[0], TORUS_LINK[1]),
+          { latex: String.raw`z = x^3 - 3 x y^2`, options: { color: '#b5651d', opacity: 0.85 } },
+          { latex: String.raw`\operatorname{crit}\left(x^3-3xy^2\right)`, options: { color: '#c74440' } },
         ],
-        view: { dims: 3, half: 4 },
       },
       {
-        label: 'ホワイトヘッド絡み目（絡み数 lk = 0 なのに、ほどけない）',
-        items: [tubeRow(WHITEHEAD[0], 0.12, '#c74440'), tubeRow(WHITEHEAD[1], 0.12, '#2d70b3'), lkRow(WHITEHEAD[0], WHITEHEAD[1])],
-        view: { dims: 3, half: 2.5 },
-      },
-      {
-        label: 'ボロミアン環（どの 2 本も lk = 0 で、1 本を外すと残りはほどける。3 本ではほどけない）',
+        label: 'z = Re((x + iy)⁴)（谷が 4 つの鞍。高さ 0 の平面との交わりは原点で交わる 4 本の直線で、45° ごとに上と下が入れ替わる）',
+        view: { dims: 3, half: 1 },
         items: [
-          tubeRow(BORROMEAN[0], 0.15, '#c74440'),
-          tubeRow(BORROMEAN[1], 0.15, '#2d70b3'),
-          tubeRow(BORROMEAN[2], 0.15, '#388c46'),
-          lkRow(BORROMEAN[0], BORROMEAN[1]),
-          lkRow(BORROMEAN[1], BORROMEAN[2]),
-          lkRow(BORROMEAN[0], BORROMEAN[2]),
+          { latex: String.raw`z = \operatorname{Re}\left((x + iy)^4\right)`, options: { color: '#6042a6', opacity: 0.85 } },
+          { latex: 'z=0', options: { color: '#888888', opacity: 0.3 } },
         ],
-        view: { dims: 3, half: 2.5 },
+      },
+      {
+        label: '立てたトーラスの高さ z（平面 z = c を ▶ で動かす。c = ±2.6, ±1.4 の 4 回だけ切り口のつながり方が変わる = 停留点が 4 つ）',
+        play: 'c',
+        openFolder: true,
+        view: { dims: 3, half: 3 },
+        items: [
+          { latex: 'c=0', param: 'c', options: { slider: { min: -3, max: 3, complex: false, stack: false } } },
+          { latex: String.raw`(\sqrt{x^2+z^2} - 2)^2 + y^2 = 0.6^2`, options: { color: '#6042a6', opacity: 0.85 } },
+          { latex: 'z=c', options: { color: '#c74440', opacity: 0.3 } },
+        ],
+      },
+      {
+        label: '立体射影の逆 — 平面の (u, v) を単位球へ送る（範囲 ±R を ▶ で広げると北極のまわりの穴が縮むが、ふさがらない。格子の線は ±5 の方眼の像で、北極に集まる）',
+        play: 'R',
+        openFolder: true,
+        view: { dims: 3, half: 1.5 },
+        items: [
+          { latex: 'R=0.5', param: 'R', options: { slider: { min: 0.2, max: 12, complex: false, stack: false } } },
+          {
+            latex: String.raw`\left( \frac{2u}{u^2+v^2+1}, \frac{2v}{u^2+v^2+1}, \frac{u^2+v^2-1}{u^2+v^2+1} \right)`,
+            options: { color: '#2d70b3', opacity: 0.85, ranges: { u: ['-R', 'R'], v: ['-R', 'R'] } },
+          },
+          {
+            latex: String.raw`(2u/(1+u^2+v^2),2v/(1+u^2+v^2),(u^2+v^2-1)/(1+u^2+v^2))`,
+            options: {
+              color: '#333333',
+              opacity: 0,
+              grid: { enabled: true, x: 1, y: 1, z: 0, u: 20, v: 20, w: 20, width: 1 },
+              ranges: { u: ['-5', '5'], v: ['-5', '5'] },
+            },
+          },
+        ],
+      },
+      {
+        label: '尖り y² − x³ = 0 と、まわりの等高線 y² − x³ = c（c ≠ 0 ならなめらかな曲線で、c = 0 のときだけ原点が尖る。c を ▶）',
+        flat: true,
+        play: 'c',
+        openFolder: true,
+        view: { dims: 3, half: 2 },
+        items: [
+          { latex: 'c=0.3', param: 'c', options: { slider: { min: -1, max: 1, complex: false, stack: false } } },
+          { latex: String.raw`y^2 - x^3 = 0`, options: { color: '#c74440', lineWidth: 3 } },
+          { latex: String.raw`y^2-x^3=c`, options: { color: '#2d70b3' } },
+        ],
+      },
+      {
+        label: '3 次の停留点 z = x³ + xy²（高さ 0 の平面との交わりは x = 0 の 1 本だけ）',
+        view: { dims: 3, half: 2 },
+        items: [
+          { latex: String.raw`z = x^3 + x y^2`, options: { color: '#1a9ea0', opacity: 0.85 } },
+          { latex: 'z=0', options: { color: '#888888', opacity: 0.3 } },
+        ],
+      },
+      {
+        label: '3 次の停留点 z = x³ − xy²（高さ 0 の平面との交わりが x = 0 と y = ±x の 3 本）',
+        view: { dims: 3, half: 2 },
+        items: [
+          { latex: String.raw`z = x^3 - x y^2`, options: { color: '#2d70b3', opacity: 0.85 } },
+          { latex: 'z=0', options: { color: '#888888', opacity: 0.3 } },
+        ],
+      },
+      {
+        label: 'E₆ 型の特異点 x³ + y⁴ + z² = 0（原点で面がつままれて尖る。x ≤ 0 の側にだけ広がる）',
+        view: { dims: 3, half: 2 },
+        items: [{ latex: String.raw`x^3 + y^4 + z^2 = 0`, options: { color: '#fa7e19' } }],
+      },
+      {
+        label: '穴 2 つの閉曲面を 1 本の多項式で ((x² + y²)² − x² + y²)² + z² = 0.04（⚙ 位相を調べると χ = −2）',
+        view: { dims: 3, half: 1.5 },
+        items: [{ latex: String.raw`\left((x^2 + y^2)^2 - x^2 + y^2\right)^2 + z^2 = 0.04`, options: { color: '#388c46', topology: true } }],
+      },
+      {
+        label: 'ベクトル場 F = (2xz, 2yz, z² − x² − y²) と単位球（球の上では F = 2z(x, y, z) − (0, 0, 1)。球に沿った成分は北極と南極だけで 0 になり、指数 1 ずつで和 2 = 球の χ）',
+        view: { dims: 3, half: 1.6 },
+        items: [
+          { latex: String.raw`\bm{F}(x, y, z) = (2xz, 2yz, z^2 - x^2 - y^2)`, options: { color: '#2d70b3', field: { count: 6, unit: true } } },
+          { latex: 'x^2+y^2+z^2=1', options: { color: '#888888', opacity: 0.6 } },
+        ],
+      },
+      {
+        label: 'メビウスの帯を式で（赤い縁をたどると 2 周で元に戻る 1 本の輪。⚙ 位相: χ = 0・縁 1 本・向き付け不可）',
+        view: { dims: 3, half: 1.6 },
+        items: [
+          {
+            latex: String.raw`((1+v\cos(u/2))\cos u,(1+v\cos(u/2))\sin u,v\sin(u/2))`,
+            options: { color: '#1a9ea0', topology: true, ranges: { u: TWO_PI, v: ['-0.45', '0.45'] } },
+          },
+          {
+            latex: String.raw`\left(\left(1+0.45\cos\frac{t}{2}\right)\cos t,\left(1+0.45\cos\frac{t}{2}\right)\sin t,0.45\sin\frac{t}{2}\right)`,
+            options: { color: '#c74440', lineWidth: 4, ranges: { t: ['0', '4\\pi'] } },
+          },
+        ],
+      },
+      {
+        label: '8 の字型のクラインの壺を式で（断面の 8 の字を半回転ねじりながら 1 周させる。⚙ 位相: χ = 0・縁 0 本・向き付け不可）',
+        view: { dims: 3, half: 3.5 },
+        items: [
+          {
+            latex: String.raw`((2+\cos(u/2)\sin v-\sin(u/2)\sin(2v))\cos u,(2+\cos(u/2)\sin v-\sin(u/2)\sin(2v))\sin u,\sin(u/2)\sin v+\cos(u/2)\sin(2v))`,
+            options: { color: '#388c46', opacity: 0.85, topology: true, ranges: { u: TWO_PI, v: TWO_PI } },
+          },
+        ],
+      },
+      {
+        label: 'トーラスの中心の円の半径 a を縮める（a = 1 で真ん中の穴が 1 点に閉じ、a < 1 では内側が自分と交わる。a を ▶）',
+        play: 'a',
+        openFolder: true,
+        view: { dims: 3, half: 3.5 },
+        items: [
+          { latex: 'a=1.3', param: 'a', options: { slider: { min: 0.3, max: 2.5, complex: false, stack: false } } },
+          { latex: String.raw`((a+\cos v)\cos u,(a+\cos v)\sin u,\sin v)`, options: { color: '#fa7e19', opacity: 0.85, ranges: { u: TWO_PI, v: TWO_PI } } },
+        ],
+      },
+      {
+        label: 'S³ の上の平らなトーラス (cos u, sin u, cos v, sin v)/√2（2 つの円の半径が等しい。x–w の回転を ▶）',
+        dims: 4,
+        items: [
+          {
+            latex: String.raw`(\cos u/\sqrt2,\sin u/\sqrt2,\cos v/\sqrt2,\sin v/\sqrt2)`,
+            options: { color: '#6042a6', opacity: 0.7, ranges: { u: TWO_PI, v: TWO_PI } },
+          },
+        ],
+        view: { dims: 4, rotation: { [YZ]: 25 }, perspective: 30, half: 1.2, play: XW },
       },
     ],
   },
+  // 文書 23 の ST12: 欄「結び目と絡み目」（samples/knots.ts。欄「位相幾何」の結び目・絡み目 7 個を移した）
+  GROUP_KNOTS,
   {
     field: '複素解析とフラクタル',
     title: '等角写像',
