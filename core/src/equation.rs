@@ -498,6 +498,9 @@ pub enum Plot {
         /// 論理式・集合の書き方から作った 2D の領域の所属の式（文書 11 の BD2。線の種類はこれで決める。
         /// 原子の変数は `cuts` と同じ表示中の 3 つの座標）。無ければ `lib.rs` が `cuts`・`strict` から作る
         scene: Option<Box<crate::boundary::SetScene>>,
+        /// 等式が 2 本で、片方が「座標 = その座標を使わない式」なら、もう片方へ代入した平面の陰関数（文書 22 の RC5。
+        /// [`crate::system::Substituted`]）。3D の交わる線が描けない・短いときだけ使う
+        subst: Option<Box<crate::system::Substituted>>,
     },
 }
 
@@ -5759,6 +5762,8 @@ fn system_of(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &Space) -> Re
     let (mut eqs, mut cuts, mut strict) = (Vec::new(), Vec::new(), Vec::new());
     let mut faces = Vec::new();
     let mut eq_rows = Vec::new();
+    // 等式の両辺（重根を外し、回した後の表示中の座標の式。代入の道 [`substituted_system`] に使う）
+    let mut eq_sides = Vec::new();
     // 境目の面 G = 0 を、表示中の座標の 1 つについて解く（解が 1 つになる座標を先に。同じなら z を先に）
     let solve_face_with = |a: &Expr, b: &Expr, rot: &Option<Vec<Vec<f64>>>| -> Vec<(usize, Program)> {
         let (a, b) = match rot {
@@ -5792,6 +5797,10 @@ fn system_of(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &Space) -> Re
                 // 重根の因数は外す（z² = 0 → z = 0。集合は同じ。[`zero_set_reduced`]）
                 let (fl, fr) = zero_set_reduced_pair(l, r);
                 eqs.push(diff(&fl, &fr)?);
+                eq_sides.push(match &rot {
+                    Some(m) => (rotate_coords(&fl, m, space), rotate_coords(&fr, m, space)),
+                    None => (fl.clone(), fr.clone()),
+                });
                 eq_rows.push((l.clone(), r.clone()));
                 last.eqs.push(diff_expr(&fl, &fr));
             }
@@ -5868,8 +5877,33 @@ fn system_of(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &Space) -> Re
     } else {
         None
     };
+    let subst = if eq_sides.len() == 2 { substituted_system(&eq_sides, &shown_refs, &consts) } else { None };
     LAST_SYSTEM.with(|s| *s.borrow_mut() = Some(last));
-    Ok(Plot::System { base, eqs, cuts, strict, faces, exact: [exact3, exact2], gpu, local, scene: None })
+    Ok(Plot::System { base, eqs, cuts, strict, faces, exact: [exact3, exact2], gpu, local, scene: None, subst })
+}
+
+/// 3D の連立の 2 本の等式（両辺。表示中の座標の式）の片方が「座標 = その座標を使わない式」なら、もう片方へ代入した
+/// 平面の陰関数 G(u, v) = 0 と座標の式（文書 22 の RC5。[`crate::system::Substituted`]）。代入した式も重根を外す（x⁴ = 0 → x = 0）。
+/// 縦の座標を先に調べ、どちらの式も当たれば書いた順で先の式を代入する
+fn substituted_system(sides: &[(Expr, Expr)], shown: &[&str; 3], consts: &Params) -> Option<Box<crate::system::Substituted>> {
+    for (k, (l, r)) in sides.iter().enumerate() {
+        for axis in [2, 0, 1] {
+            let c = shown[axis];
+            let h = match (l, r) {
+                (Expr::Var(name), e) | (e, Expr::Var(name)) if name == c && !e.uses_var(c) => e,
+                _ => continue,
+            };
+            let (ol, or) = &sides[1 - k];
+            let put = |e: &Expr| e.substitute(&|n: &str| (n == c).then(|| h.clone()));
+            let (gl, gr) = zero_set_reduced_pair(&put(ol), &put(or));
+            let g = Expr::Bin(BinOp::Sub, Box::new(gl), Box::new(gr));
+            let (u, v) = others(axis);
+            let vars = [shown[u], shown[v]];
+            let (Ok(g), Ok(h)) = (Program::compile_with(&g, &vars, consts), Program::compile_with(h, &vars, consts)) else { continue };
+            return Some(Box::new(crate::system::Substituted { axis, g, h }));
+        }
+    }
+    None
 }
 
 /// 連立方程式・不等式の、GPU の描き方の式（[`GpuSystem`]）。どれかの式がコンパイルできなければ None（今までどおり、式に畳み込んだ形で描く）
