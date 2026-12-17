@@ -1046,6 +1046,25 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   範囲（集合 {(x, y) | …}・等式の曲線と曲面・区間の直積・媒介変数表示の曲線・曲面・極座標・立体・円や球面の例）、ベクトル（組・内積・外積・∇・発散の体積分 ∭∇·F）、
   方程式（点での値など）、漸化式（数列の定義・数直線・クモの巣図・軌道・近接網・分岐図）、集合と論理（{ | }・区切りの縦線 ∣・∈（長押しで ∉）・∩・∪・XOR・NAND・NOR・ℝ・区間）の雛形がページにまとまっている（◀ ▶ でめくる。長押しで名前）。
   集合の区切りの縦線を消してしまったら、「∣」のキーか、ふつうの `|` で打ち直せる（括弧の外に 1 本だけある `|` は区切りとして読む）。
+  **計算エンジンが読める関数と記法は、全部キーボードから入る**（文書 21 の RD15 の棚卸し。今のキーの位置は変えず、段の後ろと長押しに足した）:
+  「特殊」の「その他」の 3 段目に sech・csch・coth（長押しで逆関数 arcsech・arccsch・arccoth）、「f(x)」の「整数」にガウス記号 [x]・小数部分 {x}・
+  循環小数 0.3̇（長押しで上線 0.3̄）・帯分数 2⅓・日本式の組合せ ₙCᵣ（長押しで ₙPᵣ・ₙHᵣ）、「∑∫∈」の「極限・論理」に素数を動く積 Π素数
+  （オイラー積 `\prod_{p\ \text{素数}}`。長押しで Σ）と順序の ub・lb・maximal・minimal、「集合」に写像の定義 f: A → B, x ↦ 式と epi（長押しで hypo）。
+  長押しに足したもの: 微積の lim に ↘・↗ の片側極限と片側の値 f(a+0)・f(a−0)、方程式の f|ₓ に評価 F|ₐᵇ・[F]ₐᵇ、行列の ‖a‖ に縦の `\begin{Vmatrix}`。
+  添字で書く特殊関数（$T_n(x)$・$J_\nu(x)$・${}_2F_1$・$\operatorname{Li}_s$ など）は、特殊のキーの説明に「T_n(x) とも書ける」と出る。
+  キーの無い名前の別名は、同じ関数のキーから入れる（`web/src/lib/calcKeys.ts` の `KEY_ALIASES`。新しい関数を計算エンジンに足してキーも別名も無ければ
+  `keyboardCoverage.test.ts` が落ちる）:
+
+  | 名前 | 入れるキー |
+  |---|---|
+  | `asin`・`acos`・`atan`、`cosec` | f(x)「基本」の arcsin・arccos・arctan、特殊「その他」の csc |
+  | `asinh`・`arsinh`・`argsh`（`acosh`・`atanh` の仲間も） | 特殊「その他」の arcsinh・arccosh・arctanh |
+  | `arsech`・`asech`・`arcsch`・`acsch`・`arcoth`・`acoth` | 特殊「その他」の sech・csch・coth の長押し |
+  | `cbrt` | √ の長押しの ∛（`surd(x, 3)`。中身が実数なら同じ値） |
+  | `unitstep`・`diracdelta` | f(x)「式変形」の H・δ（`heaviside`・`dirac`） |
+  | `lngamma`・`Li`・`eulerphi` | 特殊の lnΓ(z)・Liₛ(z)、∑∫∈「方程式」の φ(n) |
+  | `expIntegralEi`・`expIntegralE`・`logIntegral`・`sinIntegral`・`cosIntegral`・`sinhIntegral`・`coshIntegral` | 特殊「積分」の Ei・Eₙ・li・Si・Ci・Shi・Chi |
+  | `sphericalBesselJ`・`sphericalBesselY`・`productLog` | 特殊の jₙ(z)・yₙ(z)・W(z) |
   「123」のタブには関数の名前 f・g がある（長押しで f(x)・g(x)・h。階乗 ! は「xⁿ」の長押しと「f(x)」のタブ）。
   入力欄の指数と下付き（積分の範囲・添字）は、MathLive の標準（本文の 70%）より大きく描く。
   積分の範囲は、積分記号の下に名前（D・C・V・S・Ω など 1 文字。自由）だけを書き、範囲そのものは式のすぐ下に出る「D =」の欄に書く
