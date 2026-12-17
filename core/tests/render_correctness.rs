@@ -658,3 +658,16 @@ fn rc4_identity_in_3d_is_only_explained() {
     assert_eq!(m.kind(), "陰関数");
     assert!(m.ellipsis_reading().is_empty());
 }
+
+/// #367: 陽関数の桁落ち y = 10²⁰ + x² − 10²⁰ は f64 で 0 になり、黙って y = 0 の線を描く（RC4 は陰関数だけをまとめる）。
+/// 曲線は y = x² であるべき（まとめた式で描くか、少なくとも描けないと言う）
+#[test]
+#[ignore = "#367"]
+fn explicit_cancellation_is_not_silently_zero() {
+    for src in ["y=10^(20)+x^(2)-10^(20)", "y=(10^(20)+x^(2))-10^(20)"] {
+        let m = run_2d(src, (-2.0, 2.0));
+        let vs = rc3_vertices(&m);
+        let worst = vs.iter().map(|p| (p[1] - p[0] * p[0]).abs()).fold(0.0, f64::max);
+        assert!(!vs.is_empty() && worst < 1e-3, "{src}: {}・y − x² の最大 {worst:e}（頂点 {}）", m.kind(), vs.len());
+    }
+}
