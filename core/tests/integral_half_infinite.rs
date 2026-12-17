@@ -147,8 +147,8 @@ fn rc14_normal_cdf_curve_is_unbroken() {
 
 /// 区間の中の細い山（#364）: 端が式の有限の区間 [0, x] が広がって山 t = 5 が 15 点の間に落ちると、値を出さなくなる。
 /// 値は端が数の積分（今も正しい道）と比べる
+/// 文書 22 の RC15 で直した: 中身の 2 次式の山の中心 c と、その両側 c ± 8σ で区間を分ける（`breakpoints::quadratic_peaks`）
 #[test]
-#[ignore = "#364: 変数の端の積分で、区間の中の細い山があると x が山を越えた所から値なし"]
 fn narrow_peak_inside_a_variable_interval() {
     let xs: Vec<f64> = (0..=12).map(|k| k as f64).collect();
     for (src, constant_of) in [
@@ -162,4 +162,109 @@ fn narrow_peak_inside_a_variable_interval() {
             assert!((v - want).abs() <= 1e-8, "{src}（x = {x}）: {v}（正しくは {want}）");
         }
     }
+}
+
+/// RC15（#364）: 山の形・向き。Wolfram の値（20 桁）と、端が数の積分（x = −20, …, 25 の 0.5 刻み）と比べる。
+/// $\int_0^x e^{-(t-5)^2/0.01}dt$（狭い山）・$\int_0^x \frac{dt}{0.01 + (t-5)^2}$（裾の長い山）・$\int_0^x e^{-(t-0.3)^2/0.01}dt$（山の片側 c − 8σ が下の端の向こう）
+#[test]
+fn rc15_peaks_against_wolfram() {
+    // (x, ∫_0^x e^{−(t−5)²/0.01}, ∫_0^x 1/(0.01+(t−5)²), ∫_0^x e^{−(t−0.3)²/0.01})。Wolfram
+    let wolfram = [
+        (-2.0, 0.0, -0.05712591385753902624, -1.9577193236779754599e-6),
+        (1.0, 0.0, 0.04997459645769626441, 0.17724342737122792475),
+        (4.9, 0.013940279264033098825, 7.6540082942429777655, 0.17724342737122792475),
+        (5.0, 0.088622692545275801365, 15.507989928217460862, 0.17724342737122792475),
+        (5.05, 0.13475079318655504624, 20.144466018225522024, 0.17724342737122792475),
+        (6.0, 0.17724538509055160273, 30.219266671254806780, 0.17724342737122792475),
+        (12.0, 0.17724538509055160273, 31.073105770292460750, 0.17724342737122792475),
+        (20.0, 0.17724538509055160273, 31.149287517127744763, 0.17724342737122792475),
+    ];
+    let xs: Vec<f64> = wolfram.iter().map(|w| w.0).collect();
+    let forms: [(&str, &str, fn(&(f64, f64, f64, f64)) -> f64); 3] = [
+        ("@int(t,0,x) e^(-(t-5)^2/0.01)", "@int(t,0,{x}) e^(-(t-5)^2/0.01)", |w| w.1),
+        ("@int(t,0,x) 1/(0.01+(t-5)^2)", "@int(t,0,{x}) 1/(0.01+(t-5)^2)", |w| w.2),
+        ("@int(t,0,x) e^(-(t-0.3)^2/0.01)", "@int(t,0,{x}) e^(-(t-0.3)^2/0.01)", |w| w.3),
+    ];
+    let far: Vec<f64> = (-40..=50).map(|k| k as f64 * 0.5).collect();
+    for (src, constant_of, want) in forms {
+        for (w, v) in wolfram.iter().zip(values(src, &xs)) {
+            assert!((v - want(w)).abs() <= 1e-8 * (1.0 + want(w).abs()), "{src}（x = {}）: {v}（Wolfram {}）", w.0, want(w));
+        }
+        for (&x, v) in far.iter().zip(values(src, &far)) {
+            let want = constant(&constant_of.replace("{x}", &format!("({x})")));
+            assert!((v - want).abs() <= 1e-8 * (1.0 + want.abs()), "{src}（x = {x}）: {v}（正しくは {want}）");
+        }
+    }
+}
+
+/// RC15: 端が逆（式が下の端 $\int_x^{10}$）・跳びと山の両方（$\int_0^x e^{-(t-5)^2/0.01}\operatorname{sign}(t-2)\,dt$）・
+/// 端が数で中身が座標を使う（$\int_0^{10} x e^{-(t-5)^2/0.01}dt = 0.1\sqrt\pi\,x$）・下の端より下の山・下の端の両側の山
+#[test]
+fn rc15_other_peak_forms() {
+    let far: Vec<f64> = (-40..=50).map(|k| k as f64 * 0.5).collect();
+    for (src, constant_of) in [
+        ("@int(t,x,10) e^(-(t-5)^2/0.01)", "@int(t,{x},10) e^(-(t-5)^2/0.01)"),
+        ("@int(t,0,x)(e^(-(t-5)^2/0.01) sign(t-2))", "@int(t,0,{x})(e^(-(t-5)^2/0.01) sign(t-2))"),
+        ("@int(t,2,x) e^(-(t+3)^2/0.01)", "@int(t,2,{x}) e^(-(t+3)^2/0.01)"),
+        ("@int(t,0,x)(e^(-(t-3)^2/0.01) + e^(-(t+4)^2/0.01))", "@int(t,0,{x})(e^(-(t-3)^2/0.01) + e^(-(t+4)^2/0.01))"),
+        ("@int(t,-∞,x) e^(-(t-5)^2/0.01)", "@int(t,-∞,{x}) e^(-(t-5)^2/0.01)"),
+        ("@int(t,-∞,x) e^(-(t+5)^2/0.01)", "@int(t,-∞,{x}) e^(-(t+5)^2/0.01)"),
+    ] {
+        for (&x, v) in far.iter().zip(values(src, &far)) {
+            let want = constant(&constant_of.replace("{x}", &format!("({x})")));
+            assert!((v - want).abs() <= 1e-8 * (1.0 + want.abs()), "{src}（x = {x}）: {v}（正しくは {want}）");
+        }
+    }
+    // 0.1 √π（Wolfram）
+    let c = 0.177_245_385_090_551_6;
+    let src = "@int(t,0,10)(x e^(-(t-5)^2/0.01))";
+    for (&x, v) in far.iter().zip(values(src, &far)) {
+        assert!((v - c * x).abs() <= 1e-8 * (1.0 + (c * x).abs()), "{src}（x = {x}）: {v}（正しくは {}）", c * x);
+    }
+}
+
+/// RC15: 山でない 2 乗（多項式の中の $(t-1)^2$）・端と同じ中心（$\int_0^x e^{-t^2}$）は分けない（展開した式の大きさが今までどおり）
+#[test]
+fn rc15_no_split_without_an_inner_peak() {
+    fn nodes(src: &str) -> usize {
+        let params = Params::new();
+        let _d = expand::install(expand::Defs::parse("", &params));
+        let e = graph_core::parser::parse(src).unwrap();
+        expand::expand(&e, &params).unwrap().node_count()
+    }
+    let plain = nodes("@int(t,0,x) t^2");
+    let n = nodes("@int(t,0,x) (t-1)^2");
+    assert!(n < 2 * plain, "(t − 1)²: {n}（t² は {plain}）");
+    let one = nodes("@int(t,0,x) e^(-t)");
+    let n = nodes("@int(t,0,x) e^(-t^2)");
+    assert!(n < 2 * one, "e^(−t²): {n}（e^(−t) は {one}）");
+    let n = nodes("@int(t,0,x) e^(-(t-5)^2)");
+    assert!(n > 2 * one, "e^(−(t − 5)²) は分ける: {n}（e^(−t) は {one}）");
+}
+
+/// RC15（#364）: $y = \int_0^x e^{-(t-5)^2/0.01}dt$ のグラフが、表示範囲 [−5, 25] の全体で切れない
+#[test]
+fn rc15_narrow_peak_curve_is_unbroken() {
+    graph_core::mesh::set_fixed_timing(true);
+    definitions("");
+    let src = "y=@int(t,0,x) e^(-(t-5)^2/0.01)";
+    let m = plot(
+        src, &[-5.0, 25.0, -1.0, 1.0, -3.0, 3.0], 40, 24, "t", &[0.0, 5.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3],
+        &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 1,
+    )
+    .unwrap_or_else(|_| panic!("{src} が描けない"));
+    let pos = m.positions();
+    let pts: Vec<[f32; 3]> = pos.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
+    let finite: Vec<bool> = pts.iter().map(|p| p[0].is_finite() && p[1].is_finite()).collect();
+    let first = finite.iter().position(|&f| f).expect("頂点が無い");
+    let last = finite.iter().rposition(|&f| f).unwrap();
+    let breaks = finite[first..=last].iter().filter(|&&f| !f).count();
+    let xs: Vec<f32> = pts.iter().filter(|p| p[0].is_finite()).map(|p| p[0]).collect();
+    let (xmin, xmax) = xs.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), &x| (a.min(x), b.max(x)));
+    eprintln!("{src}: 頂点 {}、切れ目 {breaks}、x {xmin}〜{xmax}", xs.len());
+    assert_eq!(breaks, 0, "{src}: 線が {breaks} か所で切れている");
+    assert!(xmin <= -4.99 && xmax >= 24.99, "{src}: x が {xmin}〜{xmax} だけ");
+    // x > 6 は 0.1√π（Wolfram）
+    let c = 0.177_245_385_090_551_6f32;
+    assert!(pts[first..=last].iter().filter(|p| p[0] > 6.0).all(|p| (p[1] - c).abs() < 1e-4), "{src}: x > 6 の y が 0.1√π でない");
 }

@@ -185,6 +185,80 @@ pub fn linear_jump_roots(f: &Expr, var: &str, params: &Params) -> Vec<Expr> {
         .collect()
 }
 
+/// 座標を含む積分の中身の、積分の変数 `var` の 2 次式 $q(t)$ が作る山・谷の中心（文書 22 の RC15。#364）。
+/// 指数・関数の引数・分母・整数でない累乗の底・累乗の指数にある 2 次式 $q$ のうち、$\partial_t^2 q$ が $t$ も座標も使わず
+/// （数とパラメータだけで、今の値が 0 でない）、中心 $c = -\partial_t q(0) / \partial_t^2 q$ も座標を使わないもの
+/// （$e^{-(t-5)^2/0.01}$ なら $c = 5$）。見つけた順、同じ中心は 1 つ。
+/// 多項式の中の 2 乗（$(t - 1)^2$ だけの中身）は山にならないので入れない。座標で動く中心（$e^{-(t-x)^2}$ の $t = x$）も入れない
+/// （区間の端が min・max の式になり、描くときの白丸・細い山の探し（`holes.rs`・`add_narrow_extrema`）が重くなる。0 章の RC15）
+pub fn quadratic_peaks(f: &Expr, var: &str, params: &Params) -> Vec<Expr> {
+    fn walk(e: &Expr, var: &str, out: &mut Vec<Expr>) {
+        if out.len() > 64 {
+            return;
+        }
+        let push = |g: &Expr, out: &mut Vec<Expr>| {
+            if g.uses_var(var) && !out.contains(g) {
+                out.push(g.clone());
+            }
+        };
+        match e {
+            Expr::Bin(BinOp::Div, a, b) => {
+                push(b, out);
+                walk(a, var, out);
+                walk(b, var, out);
+            }
+            Expr::Bin(BinOp::Pow, a, c) => {
+                if !matches!(&**c, Expr::Num(n) if *n >= 0.0 && n.fract() == 0.0) {
+                    push(a, out);
+                }
+                push(c, out);
+                walk(a, var, out);
+                walk(c, var, out);
+            }
+            Expr::Bin(_, a, b) => {
+                walk(a, var, out);
+                walk(b, var, out);
+            }
+            Expr::Neg(a) => walk(a, var, out),
+            Expr::Call(_, args) => {
+                for a in args {
+                    push(a, out);
+                    walk(a, var, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut qs = Vec::new();
+    walk(f, var, &mut qs);
+    let only_params = |e: &Expr| {
+        let mut used = Vec::new();
+        e.collect_vars(&mut used);
+        used.iter().all(|v| params.contains_key(v.as_str()))
+    };
+    let mut out: Vec<Expr> = Vec::new();
+    for q in &qs {
+        let Ok(d1) = crate::diff::diff(q, var) else { continue };
+        let Ok(d2) = crate::diff::diff(&d1, var) else { continue };
+        if !only_params(&d2) {
+            continue;
+        }
+        let Ok(p) = Program::compile_with(&d2, &[], params) else { continue };
+        let mut v = [C::new(0.0, 0.0)];
+        p.eval_batch(&[], &mut v);
+        let curve = as_real(v[0]);
+        if !(curve.is_finite() && curve != 0.0) {
+            continue;
+        }
+        let slope0 = d1.substitute(&|v| (v == var).then(|| Expr::Num(0.0)));
+        let center = crate::diff::neg(crate::diff::div(slope0, d2));
+        if only_params(&center) && !out.contains(&center) {
+            out.push(center);
+        }
+    }
+    out
+}
+
 /// 標本の点（`n` 等分。有限の区間は等分、∞ の端は t = a + L s/(1 − s) で写す）
 fn sample_points(a: f64, b: f64, n: usize) -> Vec<f64> {
     match (a.is_finite(), b.is_finite()) {
