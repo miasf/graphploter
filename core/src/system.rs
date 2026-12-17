@@ -524,11 +524,41 @@ pub fn flat_points(f1: &Program, f2: &Program, dom: Domain, n: usize) -> Vec<[f6
     }
     let h = (0..2).map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64).fold(f64::INFINITY, f64::min);
     let g = values_of(f2)(&points);
-    let seeds = sign_changes(&points, &segs, &g);
+    let mut seeds = sign_changes(&points, &segs, &g);
+    seeds.extend(gap_seeds(&points, &segs, &g, h));
     let crossing = newton_onto_in(&[f1, f2], &seeds, h, 2).into_iter().flatten();
     // 接するだけの交点（y = cos x と y = 1 の (0, 1)。#119）: 符号が変わらないので、上の道では見つからない
     let touching = tangent_points(f1, f2, &points, &g, h);
     distinct_inside(crossing.chain(touching), dom, 2, DISTINCT * h)
+}
+
+/// 曲線 F₁ = 0 の切れ目をまたいで F₂ の符号が変わる所の種。F₁ がちょうど 0 になる格子点（`(x + i y)³ − 1` の Re の (1, 0)。
+/// 表示範囲 ±2 の格子に乗る）では、曲線がその点のすぐ脇（10⁻⁶ ほど）で 2 本に切れ、どの線分の上でも F₂ の符号が変わらない（文書 22 の RC2）。
+/// 1 本の線分にしか出てこない端どうしが 10⁻³h より近く、F₂ の符号が違う（か 0）なら、間の点を種にする（寄せた後に F₁ = F₂ = 0 を確かめる）
+fn gap_seeds(points: &[[f64; 3]], segs: &[[usize; 2]], g: &[f64], h: f64) -> Vec<[f64; 3]> {
+    let mut count: crate::adaptive::HashMap<(u64, u64), usize> = Default::default();
+    let key = |p: &[f64; 3]| (p[0].to_bits(), p[1].to_bits());
+    for &[a, b] in segs {
+        *count.entry(key(&points[a])).or_default() += 1;
+        *count.entry(key(&points[b])).or_default() += 1;
+    }
+    let ends: Vec<usize> = segs.iter().flatten().copied().filter(|&k| g[k].is_finite() && count[&key(&points[k])] == 1).collect();
+    // 端が多すぎる（細かく切れた曲線）なら探さない（端どうしを全部比べるので）
+    if ends.len() > 4000 {
+        return Vec::new();
+    }
+    let tol = 1e-3 * h;
+    let mut seeds = Vec::new();
+    for (i, &a) in ends.iter().enumerate() {
+        for &b in &ends[i + 1..] {
+            let (p, q) = (points[a], points[b]);
+            let changes = (g[a] < 0.0) != (g[b] < 0.0) || g[a] == 0.0 || g[b] == 0.0;
+            if changes && (p[0] - q[0]).hypot(p[1] - q[1]) < tol {
+                seeds.push([0, 1, 2].map(|c| 0.5 * (p[c] + q[c])));
+            }
+        }
+    }
+    seeds
 }
 
 /// 2D の曲線 F₁ = 0（頂点 `points`、その上での F₂ の値 `g`）の上で、F₂ が符号を変えずに 0 に接する点（#119・#206）。
