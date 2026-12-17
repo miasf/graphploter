@@ -180,6 +180,8 @@ const SPECIAL_PAGES: { title: string; keys: ReturnType<typeof sp>[] }[] = [
       sp('Cₙᵃ(x)', 'gegenbauerC', 'n, a, x', 'ゲーゲンバウアー多項式'),
       sp('Pₙ⁽ᵃᵇ⁾(x)', 'jacobiP', 'n, a, b, x', 'ヤコビ多項式'),
       sp('Yₗᵐ(θ,φ)', 'sphericalHarmonicY', 'l, m, θ, φ', '球面調和関数'),
+      // 多項式の次数（文書 21 の RD14）
+      sp('deg p', 'deg', 'p', '多項式の次数（座標の変数の全次数。多項式でなければ誤り）', '\\deg'),
     ],
   },
   {

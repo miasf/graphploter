@@ -1289,6 +1289,9 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 - 極限: `\lim_{x\to0}\frac{\sin x}{x}`（`lim` と手入力するか、数式キーボードの「∑∫∈」→「微積」から入力）。`x\to a^{+}` は右から、`x\to a^{-}` は左から近づく。
   `x\downarrow a`・`x\searrow a`・`x\to a+0` は右から、`x\uparrow a`・`x\nearrow a`・`x\to a-0` は左から（日本式の `x\to+0`・`x\to-0` も、0 に右から・左から）。同じ向きは `\lim_{x\to a,\,x>a}` や `\lim_{\substack{x\to a\\x>a}}` のように条件でも書ける。
   矢印を略した `\lim_n a_n`・`\lim_{n}`（下が文字 1 つだけ）は $n \to \infty$。
+  上極限・下極限 `\limsup_{n\to\infty}(-1)^n\left(1+\frac1n\right)`・`\liminf`（`\overline{\lim}`・`\underline{\lim}`・`\varlimsup` も。下付きは `\lim` と同じ）は、
+  数列なら末尾の上限 $s_N = \max_{N \le k \le 4N} a_k$ を $N = 2^j$ で並べて今の極限と同じ外挿で（外挿が決まらなければ $k \le 16384$ までの上限）、
+  関数なら近づく先の穴あきの近傍の上限を狭めて求める（下極限は下限。文書 21 の RD14）。集合の列の上極限 $\limsup A_n$ はまだ使えない。
   片側の値の略記 `f(a+0)`・`f(a-0)`・`f(a+)`・`f(a-)`・`f(a^{+})`・`f(a^{-})`・`f(+0)` は、`\lim_{t\to a+0}f(t)` などと同じ（文書 21 の RD7。
   関数の名前が文字 1 つで、括弧の中の終わりがこの形のときだけ。`f(a+1)`・`f(a+0,b)` は今までどおり）。
   向きを省いた有限点では左右の結果を比べる。`x\to\infty`・`x\to-\infty` も使える。
@@ -1595,6 +1598,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     逆行列 $A^{-1}$、転置 $A^{T}$（`^{\top}` でも。$T$ がスライダーでも、行列の右上の $T$ は転置）、共役転置 $A^{\dagger}$、
     行列式 `\det A`・`\left|A\right|`、トレース `\operatorname{tr} A`、内積 `\left\langle a,b\right\rangle`、ノルム `\left\Vert a\right\Vert`、
     なす角 `@angle(u, v)`（計算エンジンの書き方）。`Re`・`Im`・`conj` は成分ごと。
+    クロネッカー積 `A\otimes B`・その累乗 `A^{\otimes 2}`、直和 `A\oplus B`（ブロック対角）、添字で重ねた `\bigotimes_{i=1}^{k}`・`\bigoplus_{i=1}^{k}`（文書 21 の RD14。
+    結果も 6×6 まで）。⊕ は左が行列（`pmatrix`・行列の名前）のときだけ直和で、数・条件の ⊕ は今までどおり XOR。数どうしの ⊗ は誤り
     成分が全部、整数か有限桁の小数（小数点以下 15 桁まで）の行列式は、10ᵈ 倍した整数で正確に計算する（Bareiss 法。`core/src/linalg.rs` の `exact_det`。
     浮動小数点では $(10^8 + 1)(10^8 - 1) - 10^8 \cdot 10^8 = -1$ が 0 になる）。そうでない成分（$\sqrt 2$ など）で、値が丸め誤差の見積もり
     $4n\varepsilon \sum |a_{1\sigma(1)} \cdots a_{n\sigma(n)}|$ より小さければ、`det ≈ 0（丸め誤差の見積もり … より小さく、0 かどうかは確かめられない。…）` と出す
@@ -1824,7 +1829,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   `A=(-1,0)`、`B=(1,0)` のもとで `\left\{P\mid\angle APB=\frac{\pi}{2}\right\}` は単位円（$\angle APB = \frac{\pi}{2}$ は内積 $(A-P)\cdot(B-P) = 0$ に直して描く。
   本当は $P = A, B$ の 2 点を除くが、除く所の表示はまだ無い）。$P$ を点として定義してあれば、今までどおり「定義した点が条件をみたすか」
 - **キーボードの記号と意味**（計画の 3.7。数式キーボードには、計算エンジン用の式に変換できる記号だけを置いている。
-  描き方として決まった 1 つの意味が無い記号（$\subset$・$\otimes$・矢印・$\therefore$ など）は外した。$\approx$ は定数どうしの主張（下の「主張を確かめる」）に読むので置く）
+  描き方として決まった 1 つの意味が無い記号（$\cong$・$\square$・$\therefore$ など）は外した。$\approx$ は定数どうしの主張（下の「主張を確かめる」）に読むので置く。
+  ⊂ の仲間・⊗・`\limsup`・`\Box`・`\deg`・`\rightrightarrows` は文書 21 の RD14 で意味を付けて置いた）
 
   | 記号 | 意味 |
   |---|---|
@@ -1836,6 +1842,10 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   | `\approx` | 定数どうしの近似の主張（書いた小数の最後の桁の半分まで許す） |
   | `pmatrix`・`vmatrix`・`\det`・`^{T}`・`^{\dagger}`・`\langle\rangle`・`\lVert\rVert`・`\cdot`・`\times`・`\vec`・`\dim`・`\ker`・`\Im` | ベクトル・行列 |
   | `\nabla` | ベクトル場 |
+  | `\subset`・`\subseteq`・`\subsetneq`・`\supset`・`\nsubseteq` など | 集合の包含の主張（⊂ は ⊆ と同じ） |
+  | `\otimes`・`\oplus`・`\bigotimes`・`\bigoplus` | 行列のクロネッカー積・直和（数・条件の ⊕ は XOR） |
+  | `\limsup`・`\liminf`、行の後ろに `(x\to a)` の付いた `\sim`、`\rightrightarrows`、`\lim` の外の `\to` | 上極限・下極限、漸近等価・一様収束・収束の主張 |
+  | `\Box`・`\deg`・`\mathbb 1_A` | ダランベール演算子・多項式の次数・指示関数（`\mathbf 1_A` と同じ） |
   | `\dot`・`\ddot` | 時間の導関数 |
   | 数字でない添字 `a_{n+1}` | 数列の項 |
   | `\{ \mid \}`・`\land`・`\lor`・`\neg`・`\implies`・`\iff`・`\cap`・`\cup`・`\setminus`・`\in`・`\ne`・`\emptyset`・`\mathbb{R}` など | 集合と論理 |
@@ -1916,6 +1926,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   | `x^{\circ}`・`x\degree`、`50\%` | $x \cdot \pi / 180$、$50 / 100$ |
   | `z^{\ast}`・`\overline{z}`・`\bar{z}` | 共役 $\bar z$（行列なら成分ごと） |
   | `\sqrt[3]{x}`・`\sqrt[n]{x}`・`\operatorname{cbrt}\left(x\right)` | $n$ 乗根 `surd(x, n)`・実数の立方根 `cbrt(x)`（#165）。$n$ が奇数で中身が実数なら実数の根（$\sqrt[3]{-8} = -2$、`y=\sqrt[3]{x}` は負の側も描く）。偶数の根・整数でない $n$・中身が実数でない値は主値。$i$ を書いた行（`+0i` を含む）は複素数の式として主値（$\sqrt[3]{-8+0i} = 1 + \sqrt3 i$）。`x^{1/3}` は今までどおり主値（負の $x$ では描かない） |
+  | `\deg(x^3-2x+1)`・`\deg p` | 座標の変数の多項式の全次数（`\deg(xy+x)` = 2。多項式でなければ誤り。文書 21 の RD14） |
   | `\binom{n}{k}`・`\cfrac`・`\gcd`・`\operatorname{lcm}` | `nCr(n, k)`・分数・最大公約数・最小公倍数（引数は四捨五入した整数） |
   | `{}_n\mathrm{C}_r`・`{}_n\mathrm{P}_r`・`{}_n\mathrm{H}_r`（`{}_5C_2` も） | 日本式の組合せ `nCr(n, r)`・順列 `nPr(n, r)`・重複組合せ `nCr(n + r - 1, r)` |
   | `{}^t\!A`・`{}^{T}A` | 転置 $A^{T}$（前に付ける書き方） |
@@ -1941,7 +1952,9 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   有限の `\bigcup`・`\bigcap` で区間を組んだ行 `C = \bigcap_{n=1}^{2}\bigcup_{k=0}^{3^{n-1}-1}\left[\frac{3k}{3^n},\frac{3k+1}{3^n}\right]` は数直線の集合（`x \in` と同じ）。
   `\{x ; x>0\}` は左が変数・組のときだけ `\{x \mid x>0\}` と同じ。1 行だけで `&` の無い `\begin{cases} 1<x^2+y^2<4 \end{cases}` は中身そのまま。
   `\begin{Vmatrix} x \\ y \end{Vmatrix}`（縦の並び）はノルム、`\langle a, b\rangle` は内積（1 つだけの `\langle X\rangle` は誤り）、
-  行の全体の `V(\langle f_1, f_2\rangle)` は連立 $f_1 = 0,\ f_2 = 0$。引用符の文字列 `\text{"}F\text{"}`（`\text{"F"}` も）は文字列（L システム・辺の貼り合わせの引数）
+  行の全体の `V(\langle f_1, f_2\rangle)` は連立 $f_1 = 0,\ f_2 = 0$。引用符の文字列 `\text{"}F\text{"}`（`\text{"F"}` も）は文字列（L システム・辺の貼り合わせの引数）。
+  部分集合を動く和 `\sum_{J\subseteq\{1,2,3\}}(-1)^{\lvert J\rvert-1}`・`\sum_{\emptyset\ne J\subseteq S}`・`\sum_{J\subsetneq S}`（積 `\prod` も）は、
+  有限集合 $S$（16 個まで）の部分集合 $J$ を全部動かす。中の $\lvert J\rvert$ は要素の数、集合の位置の $J$（`\sum_{j\in J}`）はその部分集合（文書 21 の RD14）
 - **数列**: `a_n=1/n^2`（一般項）、`a_{n+1}=a_n^2+a_1` や `a_{n+1}=\log{a_n}+a_1`（漸化式）。
   初項は別の行に `a_1=1` のように書くとスライダーになる。左辺にも `a_{n+1}^2`、`\log{a_{n+1}}`、`\ln{a_{n+1}}` を使える。
   左辺の正の整数乗は根の主値、`\log` は底 10、`\ln` は底 $e$ の逆演算で項を求める。
@@ -2555,6 +2568,16 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   恒等式でない等式が混じれば、恒等式の関係だけを除いて今までどおり描き、説明に「恒等式: x^2 = x*x」を添える（`x^2=x\cdot x=1` は $x = \pm1$ の 2 本の線）。
   関係の無い式の項目は確かめず、説明に「（3 つ目は式だけ）」。座標を使う関係が 1 つだけの行（`e^x=\exp(x)` の恒等式の塗りも）・座標を使う不等式・
   定義の行（`a=2`・`f(x)=\dots`）・数列・常微分方程式とその初期条件・論理と集合の記号のある行は、今までどおり
+- **集合の包含と、極限で確かめる主張**（文書 21 の RD14。`core/src/claim/sets.rs`・`core/src/claim/limits.rs`）: 図形を描かずに、説明に「成り立つ（真）」か「成り立たない（偽）」を出す
+  - 包含 `\{1,2\}\subset\{1,2,3\}`・`[0,1]\subsetneq[0,2]`・`\mathbb N\subseteq\mathbb Z\subseteq\mathbb R`（`\subseteq`・`\supset`・`\supseteq`・`\supsetneq`・`\not\subset`・`\nsubseteq` も。
+    鎖と `=` を混ぜてよい）。**⊂ は ⊆ と同じ（等しくてもよい）**で、読み方の行にそう出す。真部分集合は ⊊。
+    有限集合・区間・数の集合（ℕ ℤ ℚ ℝ ℂ）は正確に、条件の集合 `\{(x,y)\mid x^2+y^2<1\}` は表示範囲の格子（2D は 101 × 101、3D は 41³）で確かめ、説明に「表示範囲の格子で確かめました」
+    （表示範囲の外では言えない）。偽なら反例「4 は左にあって右にありません」（格子なら原点に近い点）。定義の無い名前は確かめず「集合 O_X の定義がありません」。
+    部分集合を動く ∀・∃（`\forall C\subset P`）は誤り
+  - 漸近等価: 行の後ろに `(x\to a)` を付けた `\frac{x^2+1}{x}\sim x\quad(x\to\infty)` は $\lim_{x\to a} f/g = 1$ の主張（説明に「f/g → 1.000」、偽なら極限）。
+    付いていない `x\sim y` は今までどおり関係。$\pi(x)$ は $\pi \cdot x$ と読み、説明にそう書く（素数の個数の関数は無い）
+  - 一様収束 `x^n\rightrightarrows0\quad(x\in[0,0.5])` は $\sup_x \lvert f_n - f\rvert \to 0$（$n \to \infty$。範囲の 401 点。範囲が無ければ表示範囲で、説明に書く）。
+    `\lim` の外の `\frac1n\to0`・`a_n\to a`（左に $n$ のある式）は $n\to\infty$ の極限の主張（座標を使えば範囲の 41 点の各点で。`(\text{unif.})` を付ければ一様）。`\iff` で 2 つを結んでよい
 - **∞ までの総和（座標を含む式）**: `\sum_{n=0}^{\infty}a^n\cos\left(b^n\pi x\right)`（ワイエルシュトラウス関数）のように中身に座標があるときは、
   表示範囲の決まった 257 点で項の大きさを調べ、項の最大がそれまでの和の $10^{-9}$ 倍より小さい項が 4 つ続いた所で打ち切った和を描く
   （説明に「Σ の ∞ は n = 32 までの和」と出す）。小さくならない級数（$\sum \frac{\sin nx}{n}$ など）は上限で打ち切り、そう書く。
@@ -2965,7 +2988,9 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
   上下に端のある縦棒 `\left.F(x)\right|_a^b`・`\left.F\right\vert_{x=a}^{x=b}` は、評価の角括弧 `\Bigl[F(x)\Bigr]_a^b`（$F(b) - F(a)$）と同じ（文書 21 の RD7）
 - ベクトル場の演算子（座標は x, y, z）: 勾配 `\nabla f`、発散 `\nabla\cdot F`、回転 `\nabla\times F`（2 成分なら $\partial_x Q - \partial_y P$）、
   ラプラシアン `\nabla^{2} f`・`\Delta f`。`\operatorname{grad}`・`div`・`rot`・`curl` でもよい。直後の項に掛かる（$\sum$ と同じ）ので、
-  $\nabla f$ と別のベクトルの内積は `\left(\nabla f\right)\cdot v` と括弧で囲む。定義した関数 `F(x, y, z) = (…)` の名前にも使える
+  $\nabla f$ と別のベクトルの内積は `\left(\nabla f\right)\cdot v` と括弧で囲む。定義した関数 `F(x, y, z) = (…)` の名前にも使える。
+  ダランベール演算子 `\Box u` は $\frac{1}{c^2}\frac{\partial^2 u}{\partial t^2} - \nabla^2 u$（$c$ は名前。決めていなければスライダー。中身は式か、定義した関数に引数を付けた `\Box f(x,y,t)`。名前だけの $u$（媒介変数）・定義の無い名前は誤り。読み方の行に出す。
+  `\square` はグラフの直積の記号でもあるので読まない。文書 21 の RD14）
 - 方向微分（計画 `docs/plan-analysis.md` の W0）: `D_{\mathbf{u}} f`・`D_{\vec{u}} f`・`D_{\left(1,2\right)} f`（計算エンジンでは `@ddir(u) f`）。
   $D_{\mathbf u} f$ は、点から向き $\mathbf u$ に進んだときの $f$ の増え方（坂の傾き）で、$\mathbf u = (1, 0)$ なら $\partial f / \partial x$、$\mathbf u = (0, 1)$ なら $\partial f / \partial y$。
   記号微分で $\nabla f \cdot \hat{\mathbf u}$ を作るので、`D_{\left(1,1\right)}\left(x^2y\right)` は曲面 $z = (2xy + x^2)/\sqrt2$ として描ける。

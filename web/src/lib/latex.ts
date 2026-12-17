@@ -197,6 +197,26 @@ const SYMBOLS: Record<string, string> = {
   prec: '≺',
   succeq: '≽',
   succ: '≻',
+  // 集合の包含（文書 21 の RD14・D20。⊂ は ⊆ と同じで等しくてもよい。行の全体の主張は計算エンジンの claim::sets が確かめる）
+  subset: '⊂',
+  subseteq: '⊆',
+  subseteqq: '⊆',
+  subsetneq: '⊊',
+  subsetneqq: '⊊',
+  varsubsetneq: '⊊',
+  varsubsetneqq: '⊊',
+  supset: '⊃',
+  supseteq: '⊇',
+  supseteqq: '⊇',
+  supsetneq: '⊋',
+  supsetneqq: '⊋',
+  varsupsetneq: '⊋',
+  nsubset: '⊄',
+  nsubseteq: '⊈',
+  nsupset: '⊅',
+  nsupseteq: '⊉',
+  // 行列のクロネッカー積 A ⊗ B（文書 21 の RD14・D21。数どうしは計算エンジンが誤りにする）
+  otimes: '⊗',
   // 微分（\frac{d}{dx} などの部品。単独では計算エンジンが読めない）とプライム
   partial: '∂',
   infty: '∞',
@@ -208,6 +228,10 @@ const SYMBOLS: Record<string, string> = {
   det: ' @det ',
   ker: ' @ker ',
   dim: ' @dim ',
+  // 多項式の全次数 \deg p・\deg(…)（文書 21 の RD14。括弧が無ければ直後の 1 つ）と、ダランベール演算子 \Box u（直後の項に掛かる。
+  // \square はグラフの直積の記号でもあるので読まない）
+  deg: ' @deg ',
+  Box: ' @dalembert ',
   prime: "'",
   doubleprime: "''",
   limits: '',
@@ -238,7 +262,7 @@ const LIMIT_SCRIPTS = new Set(['_', '^', '\\limits', '\\nolimits', '\\displaylim
 
 function tokenize(src: string): Token[] {
   const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(rawTokenize(src))))))))))
-  return fillUnitIntegrands(normalizeLeadingDifferentials(fractionDifferentials(limitEvalNotations(toks))))
+  return fillUnitIntegrands(normalizeLeadingDifferentials(fractionDifferentials(limitEvalNotations(symbolNotations(toks)))))
 }
 
 /** L システムの文字列の中で、MathLive が文字の代わりに書き出す命令（文書 3 の I0） */
@@ -869,10 +893,10 @@ function rawTokenize(src: string): Token[] {
 
 /**
  * 波括弧の並びを有限集合 ⦃…⦄ と読む所: ∈・∉ のすぐ後、集合の演算 ∖・∪・∩・△ のすぐ後（A∖\{(1,1)\}。文書 11 の PT5）と、
- * 有限集合の直積の × の後、像・逆像の角括弧のすぐ後（f[\{1, 2\}]・f^{-1}[\{1\}]。要素 1 つでも集合。文書 13 の RL4）
+ * 有限集合の直積の × の後、像・逆像の角括弧のすぐ後（f[\{1, 2\}]・f^{-1}[\{1\}]。要素 1 つでも集合。文書 13 の RL4）、包含の記号 ⊂・⊆ などの後（文書 21 の RD14）
  * （変換した後の文字列の終わり）
  */
-const FINITE_SET_PLACE = /(?:[∈∉∖∪∩△]|⦄\s*×|[A-Za-z]\s*(?:\^\(-1\)\s*)?\[)$/
+const FINITE_SET_PLACE = /(?:[∈∉∖∪∩△⊂⊆⊊⊃⊇⊋⊄⊈⊅⊉]|⦄\s*×|[A-Za-z]\s*(?:\^\(-1\)\s*)?\[)$/
 
 class Converter {
   private i = 0
@@ -1601,6 +1625,9 @@ class Converter {
       const quant = name === 'nexists' ? 'exists' : name
       const not = name === 'nexists' ? ' ¬' : ''
       const usage = () => new LatexError(`${sym} の後には、${sym}a ∈ [0, 1], 中身 の形で変数と範囲と区切りを書いてください（範囲は [0, 1]・(0, 1] のような括弧 1 組か ℝ、区切りは「,」か「:」）`)
+      // 部分集合を動く ∀C ⊂ P（文書 21 の RD14）は確かめられない
+      const comma = this.toks.indexOf(',', this.i)
+      if (this.toks.slice(this.i, comma < 0 ? undefined : comma).some((t) => SUBSET_COMMANDS.has(t))) throw new LatexError('部分集合を動く ∀・∃ は確かめられません')
       const inAt = this.toks.indexOf('\\in', this.i)
       if (inAt < 0) throw usage()
       // 名前を並べた ∃a,b∈[0,1] は、名前ごとの入れ子 @exists(a,0,1) @exists(b,0,1)（2026-12-08 の AB2a。入れ子は文書 13 の RL3 で描ける）
@@ -2121,6 +2148,16 @@ class Converter {
         this.out +=` @${sequence ? 'seqlim' : 'lim'}(${variable},${target}${side ? ',' + side : ''}) `
         return
       }
+      case 'limsup':
+      case 'liminf': {
+        // 上極限・下極限 \limsup_{n\to\infty} a_n → @limsup(n,∞) a_n（\lim と同じ下付き。\overline{\lim}・\varlimsup も。文書 21 の RD14・D22）
+        const { sub, sup, k } = limitsAt(this.toks, this.i - 1)
+        const { variable, target, side } = limitApproach(sub, sup)
+        if (!LIMIT_VARIABLE.test(variable)) throw new LatexError(`${name === 'limsup' ? '上極限' : '下極限'}の下には、n → ∞・x → a の形で 1 つの変数を書いてください`)
+        this.i = k
+        this.out += ` @${name}(${variable},${target}${side ? ',' + side : ''}) `
+        return
+      }
       case 'sum':
       case 'prod':
       case 'bigcup':
@@ -2155,13 +2192,20 @@ class Converter {
           }
           const v =
             (listed && new Set(listed).size === listed.length ? `(${listed.join(',')})` : undefined) ??
-            cond.match(/^\s*(\([^)]*\)|[A-Za-z]\w*)\s*[∈∉∣]/)?.[1] ??
+            cond.match(/^\s*(\([^)]*\)|[A-Za-z]\w*)\s*[∈∉∣⊆⊂⊊]/)?.[1] ??
+            // 空でない部分集合を動く和 \sum_{\emptyset\ne J\subseteq S}（文書 21 の RD14。計算エンジンが部分集合を並べる）
+            cond.match(/^\s*∅\s*≠\s*([A-Za-z]\w*)\s*[⊆⊂⊊]/)?.[1] ??
             cond.match(/^[^,]*?(?:<=|<|>=|>)\s*([A-Za-z]\w*)\s*(?:<=|<|>=|>)/)?.[1] ??
             cond.match(/^\s*([A-Za-z]\w*)\s*(?:<=|<|>=|>)/)?.[1] ??
             // 素数の条件が先の \prod_{p\ \text{素数}}（indexSubscript が isprime(p)=1 にしたもの）
             cond.match(/^\s*isprime\s*\(\s*([A-Za-z]\w*)\s*\)/)?.[1]
           if (!v) throw new LatexError(`${sym} の下に、n ∈ S や 1 ≤ n ≤ 10 のように添字を書いてください`)
           this.out += ` @${op}(${v}; ${cond}) `
+          return
+        }
+        // 外冪 \bigwedge^{p} V（下付きなし。文書 21 の RD14）: 抽象の記号なので、計算エンジンが「計算できません」と言う
+        if (name === 'bigwedge' && lo === null && hi !== null) {
+          this.out += ` @wedgepow(${hi.trim()}) `
           return
         }
         if (big) {
@@ -2174,6 +2218,22 @@ class Converter {
         if (!m) throw new LatexError(`${sym} の下に n=1 の形で書いてください`)
         if (hi === null || hi.trim() === '') throw new LatexError(`${sym} の上に終わりの値を書いてください`)
         for (const v of idx) this.out += ` @${name}(${v},${m[2].trim()},${hi.trim()}) `
+        return
+      }
+      case 'bigoplus':
+      case 'bigotimes': {
+        // 添字で重ねた行列の直和・クロネッカー積 \bigoplus_{i=1}^{3} A_i → @bigoplus(i,1,3) A_i（文書 21 の RD14・D21）
+        const sym = name === 'bigoplus' ? '⨁' : '⨂'
+        let lo: string | null = null
+        let hi: string | null = null
+        while (LIMIT_SCRIPTS.has(this.peek() ?? '')) {
+          const t2 = this.toks[this.i++]
+          if (t2 === '_') lo = this.indexSubscript()
+          else if (t2 === '^') hi = this.arg()
+        }
+        const m = lo?.match(/^\s*([A-Za-z]\w*)\s*=(.+)$/)
+        if (!m || hi === null || hi.trim() === '') throw new LatexError(`${sym} の下と上に、i=1 と 3 のように添字の範囲を書いてください`)
+        this.out += ` @${name}(${m[1]},${m[2].trim()},${hi.trim()}) `
         return
       }
       case 'Delta':
@@ -4307,6 +4367,172 @@ function limitApproach(sub: Token[] | null, sup: Token[] | null) {
   const sides = [arrow, sign(mark?.[1] ?? mark?.[2] ?? ''), sign(zero?.[1] ?? ''), markedSide, restrictedSide].filter(Boolean)
   if ((sequence && sides.length > 0) || sides.some((side) => side !== sides[0])) throw new LatexError('極限の近づく向きが一致していません')
   return { variable: variable.trim(), target, side: sides[0] ?? 0, sequence }
+}
+
+// ---- 意味を付けた記号（文書 21 の RD14。D19〜D23）----
+
+/** 集合の包含の命令（∀・∃ の後なら誤り、有限集合の波括弧の左右） */
+const SUBSET_COMMANDS = new Set([
+  '\\subset', '\\subseteq', '\\subseteqq', '\\subsetneq', '\\subsetneqq', '\\varsubsetneq', '\\varsubsetneqq', '\\supset', '\\supseteq',
+  '\\supseteqq', '\\supsetneq', '\\supsetneqq', '\\varsupsetneq', '\\nsubset', '\\nsubseteq', '\\nsupset', '\\nsupseteq',
+])
+/** \not の後の関係 → 否定の命令 */
+const NEGATED: Record<string, string> = {
+  '\\subset': '\\nsubset', '\\subseteq': '\\nsubseteq', '\\supset': '\\nsupset', '\\supseteq': '\\nsupseteq', '\\in': '\\notin', '=': '\\ne',
+}
+
+/**
+ * 意味を付けた記号の書き換え（文書 21 の RD14）: `\not\subset` → `\nsubset`（`\not\in`・`\not=` も）、
+ * `\overline{\lim}`・`\varlimsup` → `\limsup`、`\underline{\lim}`・`\varliminf` → `\liminf`、
+ * 黒板太字の 1 `\mathbb{1}`・`\mathbb 1`（指示関数）→ `\mathbf{1}`（RD3 の `\mathbf 1_S` と同じ文）
+ */
+function symbolNotations(toks: Token[]): Token[] {
+  if (!toks.some((t) => t === '\\not' || t === '\\overline' || t === '\\underline' || t === '\\varlimsup' || t === '\\varliminf' || t === '\\mathbb')) return toks
+  const out: Token[] = []
+  for (let k = 0; k < toks.length; k++) {
+    const t = toks[k]
+    if (t === '\\not' && NEGATED[toks[k + 1]]) {
+      out.push(NEGATED[toks[++k]])
+      continue
+    }
+    if ((t === '\\overline' || t === '\\underline') && toks[k + 1] === '{' && toks[k + 2] === '\\lim' && toks[k + 3] === '}') {
+      out.push(t === '\\overline' ? '\\limsup' : '\\liminf')
+      k += 3
+      continue
+    }
+    if (t === '\\varlimsup' || t === '\\varliminf') {
+      out.push(t === '\\varlimsup' ? '\\limsup' : '\\liminf')
+      continue
+    }
+    if (t === '\\mathbb' && toks[k + 1] === '{' && toks[k + 2] === '1' && toks[k + 3] === '}') {
+      out.push('\\mathbf', '{', '1', '}')
+      k += 3
+      continue
+    }
+    if (t === '\\mathbb' && toks[k + 1] === '1') {
+      out.push('\\mathbf', '{', '1', '}')
+      k += 1
+      continue
+    }
+    out.push(t)
+  }
+  return out
+}
+
+/** 極限で確かめる主張の記号（行の深さ 0 にあるもの） */
+const CLAIM_ARROWS = new Set(['\\sim', '\\rightrightarrows', '\\to'])
+const CLAIM_IFF = new Set(['\\iff', '\\Leftrightarrow', '\\Longleftrightarrow'])
+/** 一様収束の印 (\text{unif.}) の中身 */
+const UNIFORM_WORDS = new Set(['unif', 'unif.', 'uniformly', 'uniform', '一様'])
+
+/** 深さ 0 の位置（括弧・波括弧・\left \right の外）の印の列 */
+function topLevel(toks: Token[]): boolean[] {
+  let depth = 0
+  return toks.map((t) => {
+    if (t === '{' || t === '(' || t === '[' || t === '\\left' || t === '\\{' || t === '\\lbrack') depth++
+    else if (t === '}' || t === ')' || t === ']' || t === '\\right' || t === '\\}' || t === '\\rbrack') depth--
+    return depth === 0 && !['}', ')', ']', '\\}', '\\rbrack'].includes(t)
+  })
+}
+
+/**
+ * 極限で確かめる主張の行（文書 21 の RD14・D23）。行の後ろの、空白の後の括弧の注釈 `(x \to a)`・`(x \in [a, b])`・`(\text{unif.})` を外し、
+ * 深さ 0 の `\sim`・`\rightrightarrows`・`\to` で左右に分ける:
+ * - `f \sim g \quad (x \to a)` → `@asymp(x,a,(f),(g))`（向きつきは `@asymp(x,a,1,(f),(g))`）。注釈の無い `\sim` は今の関係（null）
+ * - `f_n \rightrightarrows f`・`f_n \to f \; (\text{unif.})` → `@unif((f_n),(f))`（範囲があれば `@unif((f_n),(f),x,a,b)`）
+ * - `a_n \to a`（左に n がある。\lim の外）→ `@tends((a_n),(a))`
+ *
+ * `\iff` で 2 つを結んだ行は ` ⇔ ` でつなぐ。写像の矢印の行（`\colon`・`\mapsto`・`:`）と、当てはまらない行は null
+ */
+function limitClaimRow(latex: string): string | null {
+  if (!/\\(?:sim|rightrightarrows|to)(?![A-Za-z])/.test(latex) || /\\(?:colon|mapsto)(?![A-Za-z])|:/.test(latex)) return null
+  const toks = tokenize(latex)
+  const top = topLevel(toks)
+  const parts: Token[][] = [[]]
+  toks.forEach((t, k) => {
+    if (top[k] && CLAIM_IFF.has(t)) parts.push([])
+    else parts[parts.length - 1].push(t)
+  })
+  if (parts.length > 2) return null
+  const claims = parts.map(limitClaimOf)
+  if (claims.some((c) => c === null)) return null
+  return claims.join(' ⇔ ')
+}
+
+/** 主張 1 つ（[`limitClaimRow`]）。当てはまらなければ null */
+function limitClaimOf(part: Token[]): string | null {
+  let body = part.slice()
+  const trim = () => {
+    while (body.length > 0 && (SPACES.has(body[0]) || body[0] === '~')) body.shift()
+    while (body.length > 0 && (SPACES.has(body[body.length - 1]) || body[body.length - 1] === '~')) body.pop()
+  }
+  trim()
+  let approach: { variable: string; target: string; side: number } | null = null
+  let range = ''
+  let uniform = false
+  // 後ろの注釈の括弧を外す（空白の後の ( … ) だけ）
+  for (;;) {
+    trim()
+    let end = body.length - 1
+    if (body[end] !== ')') break
+    const close = body[end - 1] === '\\right' ? end - 1 : end
+    let depth = 0
+    let open = -1
+    for (let k = end; k >= 0; k--) {
+      if (body[k] === ')') depth++
+      else if (body[k] === '(') {
+        depth--
+        if (depth === 0) {
+          open = k
+          break
+        }
+      }
+    }
+    if (open <= 0) break
+    const start = body[open - 1] === '\\left' ? open - 1 : open
+    if (start <= 0 || !(SPACES.has(body[start - 1]) || body[start - 1] === '~')) break
+    const inner = body.slice(open + 1, close).filter((t) => !SPACES.has(t))
+    const words = inner.filter((t) => /^[A-Za-z.一様]+$/.test(t) && !['\\text', '\\mathrm', '\\textrm'].includes(t)).join('')
+    const innerTop = topLevel(inner)
+    if (inner.some((t, k) => innerTop[k] && LIMIT_ARROWS.has(t))) {
+      const a = limitApproach(inner, null)
+      approach = { variable: a.variable, target: a.target, side: a.side }
+    } else if (inner.some((t, k) => innerTop[k] && t === '\\in')) {
+      const at = inner.indexOf('\\in')
+      const x = new Converter(inner.slice(0, at)).run().replace(/\s+/g, '')
+      const sized = inner[at + 1] === '\\left'
+      const span = bracketSpan(inner, at + (sized ? 2 : 1))
+      if (!/^[A-Za-z]$/.test(x) || !span) return null
+      const ends = splitTop(sized && span.inner.at(-1) === '\\right' ? span.inner.slice(0, -1) : span.inner, (t) => t === ',')
+      if (ends.length !== 2) return null
+      range = `,${x},${ends.map((e) => new Converter(e).run()).join(',')}`
+    } else if (inner.some((t) => t === '\\text' || t === '\\mathrm' || t === '\\textrm') && UNIFORM_WORDS.has(words)) {
+      uniform = true
+    } else break
+    end = start - 1
+    body = body.slice(0, end + 1)
+  }
+  trim()
+  const top = topLevel(body)
+  // 添字の \sim（同値類 [x]_\sim）は関係ではない
+  const arrows = body.map((t, k) => (top[k] && CLAIM_ARROWS.has(t) && body[k - 1] !== '_' && body[k - 1] !== '^' ? k : -1)).filter((k) => k >= 0)
+  if (arrows.length !== 1) return null
+  const at = arrows[0]
+  const op = body[at]
+  const left = body.slice(0, at)
+  const right = body.slice(at + 1)
+  if (left.length === 0 || right.length === 0) return null
+  if (op === '\\sim' && (!approach || range || uniform)) return null
+  if (op === '\\to' && !uniform && !left.includes('n')) return null
+  const l = new Converter(left).run()
+  const r = new Converter(right).run()
+  if (op === '\\sim' && approach) {
+    return `@asymp(${approach.variable},${approach.target}${approach.side ? ',' + approach.side : ''},(${l}),(${r}))`
+  }
+  // ⇉・→ の注釈の (n → ∞) は、書かなくても同じ
+  if (approach && !(approach.variable === 'n' && approach.target === '∞')) return null
+  if (op === '\\rightrightarrows' || uniform) return `@unif((${l}),(${r})${range})`
+  return `@tends((${l}),(${r})${range})`
 }
 
 // ---- 極限・評価・定義の記法（文書 21 の RD7）----
@@ -6632,6 +6858,9 @@ function convertLatex(latex: string): string {
   latex = normalizeExternalLatex(latex)
   // 点の名前の行 \mathrm{A}(1,2) は点の定義 A=(1,2)、図形の名前の行 C: x^2+y^2=1 は集合の定義 C=\{(x,y)\mid …\}（AB2c の Q7・Q10）
   latex = namedFigureLatex(latex) ?? latex
+  // 極限で確かめる主張 f \sim g \quad (x \to a)・f_n \rightrightarrows f・a_n \to a（文書 21 の RD14・D23）
+  const limitClaim = limitClaimRow(latex)
+  if (limitClaim !== null) return limitClaim
   // a ≡ b \pmod{n} は、mod(a − b, n) = 0（計画 M13。行の中・集合の中のどこでも。rowAbbreviations の pmodItems）
   // 矢印の書き方 f\colon\mathbb R\to[0,\infty),\ x\mapsto x^2 は、順序対の集合の定義（文書 13 の RL2。\mapsto の読み分けの「名前つき」で \to があるとき）
   const arrow = arrowRow(latex)
@@ -6731,7 +6960,7 @@ function intervalProductRow(text: string): string {
 /** 写像の宣言の矢印 f: A \to B（文書 13 の RL2） */
 const MAP_ARROWS = new Set(['\\to', '\\rightarrow', '\\longrightarrow'])
 /** 定義域・終域を、直積の前で括弧でくくる集合の演算（直積より弱い） */
-const WEAK_SET_OPS = new Set(['\\cup', '\\cap', '\\setminus', '\\smallsetminus', '\\triangle', '\\backslash', '\\bigtriangleup'])
+const WEAK_SET_OPS = new Set(['\\cup', '\\cap', '\\setminus', '\\smallsetminus', '\\triangle', '\\backslash', '\\bigtriangleup', ...SUBSET_COMMANDS])
 /** 矢印の書き方の、値の新しい変数の候補（式と変数に無い最初のもの） */
 const ARROW_VALUE_VARS = ['y', 'w', 'v', 'u', 's', 'r', 'q', 'p']
 const ARROW_FORM = '写像は f: A → B, x ↦ 式 の形で書いてください（x は 1 文字か (x, y)）'

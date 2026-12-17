@@ -15,6 +15,12 @@
 //! 主張の行でないもの（定義の行 `a = 2`・`f(x) = …`・数列・常微分方程式・ベクトル・行列・座標を使う不等式・座標を使う関係が 1 つだけの行・
 //! 論理・集合の記号のある行）は None で、今までの道に任せる。
 
+mod limits;
+mod sets;
+
+pub(crate) use limits::limit_claim_row;
+pub(crate) use sets::subset_row;
+
 use crate::equation::{coord_index, flat_view, is_param_var, Plot, Space};
 use crate::eval::{Params, Program};
 use crate::functions::Func;

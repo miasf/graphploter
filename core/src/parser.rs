@@ -395,6 +395,28 @@ pub const PLIM_PAIR: &str = "#plim_pair";
 /// 展開（`Expander::preimage_limit_form`）は数えず、「近づける変数が決まりません」にする
 pub const PLIM_NONE: &str = "#plim_none";
 
+/// 行列の直和（ブロック対角）`A ⊕ B` の節 `Op { op: DIRECT_SUM, args: [A, B] }`（文書 21 の RD14・D21。左が行列らしいときだけ。[`matrix_like`]）
+pub const DIRECT_SUM: &str = "#dsum";
+/// クロネッカー積 `A ⊗ B` の節（行列どうしだけ。数どうしは展開で誤り）
+pub const KRONECKER: &str = "#kron";
+/// クロネッカー積の累乗 `A^(⊗n)` の節 `Op { args: [A, n] }`
+pub const KRONECKER_POWER: &str = "#kronpow";
+/// 部分集合を動く和・積の節（`@sumset(J; ∅ ≠ J ⊆ S) 項`。[`Parser::subset_index`]）
+pub const SUBSET_SUM: &str = "#sumsub";
+pub const SUBSET_PRODUCT: &str = "#prodsub";
+
+/// `⊕` を行列の直和と読む左の式か: 行列の括弧・クロネッカー積と直和の結果・⨁・⨂・行列を定義した名前。
+/// 名前の値は定義の表で見る（解析器は値を知らないので、定義の行の右辺が行列の括弧か、展開して行列になるものだけ）
+fn matrix_like(e: &Expr) -> bool {
+    match e {
+        Expr::Matrix { .. } => true,
+        Expr::Op { op, .. } => matches!(op.as_str(), DIRECT_SUM | KRONECKER | KRONECKER_POWER),
+        Expr::Binder { op, .. } => matches!(op.as_str(), "bigoplus" | "bigotimes"),
+        Expr::Var(name) => crate::expand::is_matrix_name(name),
+        _ => false,
+    }
+}
+
 /// 特殊関数と読めるかもしれない呼び出しの節（文書 21 の RD2・D1・D2）: 添字の付いた大文字 1 字 `T_7(x)`・`J_(nu)(x)`・`Y_3^(2)(phi, theta)`・`C_(n)^(r)` と、
 /// 1 文字の名前 `W(x)`・`{eta}(x)`。`Expr::Op { op: SUBCALL, args: [Text(名前), 添字か Text(""), 上付きか Text(""), 引数…] }`。
 /// 利用者が名前を定義しているか（パラメータ・定義・数列）は解析器では分からないので、展開（`Expander::sub_call`）が読み分ける:
@@ -580,6 +602,17 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "grad" | "div" | "rot" | "curl" | "lap" => OpKind::Prefix,
         // 方向微分 `@ddir(u) f`（LaTeX の D_{\mathbf u} f。文書 2 の W0）
         "ddir" => OpKind::Directed,
+        // 文書 21 の RD14（D19〜D23）: ダランベール演算子 `@dalembert u`（\Box u。直後の項に掛かる）
+        "dalembert" => OpKind::Prefix,
+        // 上極限・下極限 `@limsup(n, ∞) a_n`（\lim と同じ引数）、添字で重ねた直和・クロネッカー積 `@bigoplus(i, 1, k) A_i`
+        "limsup" | "liminf" | "bigoplus" | "bigotimes" => OpKind::Binder,
+        // 多項式の全次数 `@deg(p)`・`@deg p`（括弧が無ければ直後の 1 つ）
+        "deg" => OpKind::Func,
+        // 外冪 ⋀^k（\bigwedge^k。抽象のベクトル空間の記号で、展開で「計算できません」の誤り）
+        "wedgepow" => OpKind::Func,
+        // 極限で確かめる主張（1 行にそれだけ。claim::limits が読む）: 漸近等価 `@asymp(x, a, f, g)`・
+        // 一様収束 `@unif(f_n, f)`・`@unif(f_n, f, x, a, b)`・収束 `@tends(a_n, a)`・`@tends(f_n, f, x, a, b)`
+        "asymp" | "unif" | "tends" => OpKind::Func,
         _ => return None,
     })
 }
@@ -1166,6 +1199,9 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
             | 'ℤ' | 'ℕ' | 'ℂ' | 'ℚ' | '⦃' | '∣' | '⦄' | 'ᶜ' | '∁' | '∂' => Tok::Sym(c),
             // 記号の関係 x ∼ y・x ≼ y（LaTeX の \sim・\preceq・\prec・\succeq・\succ。文書 13 の RL1）
             '∼' | '≼' | '≺' | '≽' | '≻' => Tok::Sym(c),
+            // 集合の包含（Σ の添字の条件 J ⊆ S。行の全体の包含の主張は claim::sets が字句の前に読む）と、
+            // 行列のクロネッカー積 A ⊗ B（文書 21 の RD14・D20・D21）
+            c if SUBSET_CHARS.contains(c) || c == '⊗' => Tok::Sym(c),
             // 度 x^(°)・x°（x·π/180。底が集合なら内部。文書 11 の BD3）
             '°' => Tok::Sym(c),
             // 無限大（積分の端など）
@@ -1284,6 +1320,14 @@ impl Parser<'_> {
                     lhs = Expr::Op { op: op.into(), args: vec![lhs, rhs] };
                     continue;
                 }
+                // 行列の直和 A ⊕ B（ブロック対角。文書 21 の RD14・D21）: 左が行列（行列の括弧・行列の名前・⊗・⊕ の結果）のときだけ。
+                // ほかの ⊕ は論理式の XOR（文書 9）のまま、ここでは読まない
+                Tok::Sym('⊕') if matrix_like(&lhs) => {
+                    self.next();
+                    let rhs = self.term()?;
+                    lhs = Expr::Op { op: DIRECT_SUM.into(), args: vec![lhs, rhs] };
+                    continue;
+                }
                 _ => return Ok(lhs),
             };
             self.next();
@@ -1323,6 +1367,13 @@ impl Parser<'_> {
                         }
                         rhs => Expr::Op { op: op.into(), args: vec![lhs, rhs] },
                     };
+                    continue;
+                }
+                // クロネッカー積 A ⊗ B（文書 21 の RD14・D21。行列どうしだけ。値の種類は展開の段で見る）
+                Tok::Sym('⊗') => {
+                    self.next();
+                    let rhs = self.unary()?;
+                    lhs = Expr::Op { op: KRONECKER.into(), args: vec![lhs, rhs] };
                     continue;
                 }
                 // 関係の名前（x R y の R）の前では、掛け算にせず項を終える（文書 13 の RL1）
@@ -1415,6 +1466,25 @@ impl Parser<'_> {
                 self.next();
             }
             base = degrees(base);
+        }
+        // クロネッカー積の累乗 A^(⊗n)（LaTeX の A^{\otimes n}。文書 21 の RD14・D21）
+        if *self.peek() == Tok::Caret {
+            let at = |k: usize| self.toks.get(self.i + k).map(|t| &t.tok);
+            let paren = match (at(1), at(2)) {
+                (Some(Tok::LParen), Some(Tok::Sym('⊗'))) => Some(true),
+                (Some(Tok::Sym('⊗')), _) => Some(false),
+                _ => None,
+            };
+            if let Some(paren) = paren {
+                for _ in 0..if paren { 3 } else { 2 } {
+                    self.next();
+                }
+                let n = if paren { self.expr()? } else { self.unary()? };
+                if paren {
+                    self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+                }
+                return self.after_primary(Expr::Op { op: KRONECKER_POWER.into(), args: vec![base, n] });
+            }
         }
         if *self.peek() == Tok::Caret {
             self.next();
@@ -1705,6 +1775,75 @@ impl Parser<'_> {
         Ok((vars, cond.rewrite_exprs(&imaginary_to_index), true))
     }
 
+    /// 部分集合を動く和・積の頭 `(J; J ⊆ S)`・`(J; ∅ ≠ J ⊆ S)`・`(J; J ⊆ S, J ≠ ∅)`・`(J; J ⊊ S)`（`@sumset` は読んだ後。文書 21 の RD14）。
+    /// 括弧の中の深さ 1 に包含の記号が無ければ、何も読まずに None（ふつうの集合の上の和）。
+    /// `Expr::Op { op: SUBSET_SUM か SUBSET_PRODUCT, args: [Var(J), Cond(Set(S)), 印（1: 空集合を除く、2: S を除く）, 中身] }`
+    fn subset_index(&mut self, name: &str) -> Result<Option<Expr>, ParseError> {
+        if *self.peek() != Tok::LParen {
+            return Ok(None);
+        }
+        let Some(close) = self.matching_close(self.i) else { return Ok(None) };
+        let mut depth = 0;
+        let has_subset = self.toks[self.i..close].iter().any(|t| {
+            match t.tok {
+                Tok::LParen | Tok::LBracket | Tok::LMat => depth += 1,
+                Tok::RParen | Tok::RBracket | Tok::RMat => depth -= 1,
+                _ => {}
+            }
+            depth == 1 && matches!(t.tok, Tok::Sym(c) if SUBSET_CHARS.contains(c))
+        });
+        if !has_subset {
+            return Ok(None);
+        }
+        let pos = self.pos();
+        let usage = || err::<Option<Expr>>("部分集合を動く和は、Σ_{J ⊆ S} か Σ_{∅ ≠ J ⊆ S} の形で書いてください（S は要素を並べた集合か、その名前）", pos);
+        self.next();
+        let Tok::Var(var) = self.next().tok else { return usage() };
+        if *self.peek() != Tok::Semi {
+            return usage();
+        }
+        self.next();
+        let (mut set, mut nonempty, mut proper) = (None, false, false);
+        loop {
+            if self.sym() == Some('∅') {
+                self.next();
+                if self.sym() != Some('≠') {
+                    return usage();
+                }
+                self.next();
+                nonempty = true;
+            }
+            if !matches!(&self.next().tok, Tok::Var(v) if *v == var) {
+                return usage();
+            }
+            match self.sym() {
+                Some('≠') => {
+                    self.next();
+                    if self.sym() != Some('∅') {
+                        return usage();
+                    }
+                    self.next();
+                    nonempty = true;
+                }
+                Some(c @ ('⊆' | '⊂' | '⊊')) if set.is_none() => {
+                    self.next();
+                    set = Some(self.set_expr()?);
+                    proper = c == '⊊';
+                }
+                _ => return usage(),
+            }
+            if *self.peek() != Tok::Comma {
+                break;
+            }
+            self.next();
+        }
+        self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+        let Some(set) = set else { return usage() };
+        let body = self.term()?;
+        let op = if name == "sumset" { SUBSET_SUM } else { SUBSET_PRODUCT };
+        Ok(Some(Expr::Op { op: op.into(), args: vec![Expr::Var(var), Expr::Cond(Box::new(Formula::Set(set))), Expr::Num(f64::from(u8::from(nonempty) + 2 * u8::from(proper))), body] }))
+    }
+
     /// 領域の上の積分 `@intset((x, y), 条件, 条件, …)(中身)`（`@intset(` は読んだ後）。中身は直後の項。
     /// `Expr::Op { op: "intset", args: [変数の組, 関係の連鎖…, 中身] }`
     fn intset(&mut self) -> Result<Expr, ParseError> {
@@ -1923,6 +2062,10 @@ impl Parser<'_> {
             return self.multi_limit(pos);
         }
         if name == "sumset" || name == "prodset" {
+            // 部分集合を動く和・積 `@sumset(J; J ⊆ S)`・`@sumset(J; ∅ ≠ J ⊆ S)`（文書 21 の RD14）
+            if let Some(e) = self.subset_index(&name)? {
+                return Ok(e);
+            }
             // 集合の上の総和・総積 `@sumset(n; 条件) 項`（添字は変数か変数の組）
             let (vars, cond, imaginary) = self.index_set(&name)?;
             let body = self.term()?;
@@ -2004,7 +2147,7 @@ impl Parser<'_> {
                 Ok(Expr::Op { op: name, args: vec![dir, body] })
             }
             // 行列の演算子は、括弧が無ければ直後の 1 つに掛かる（det A・dim ker A。sin x と同じ読み方）
-            Some(OpKind::Func) if matches!(name.as_str(), "det" | "tr" | "ker" | "im" | "dim" | "rank" | "eig" | "diagonalize" | "jordan" | "crit") && *self.peek() != Tok::LParen => {
+            Some(OpKind::Func) if matches!(name.as_str(), "det" | "tr" | "ker" | "im" | "dim" | "rank" | "eig" | "diagonalize" | "jordan" | "crit" | "deg") && *self.peek() != Tok::LParen => {
                 Ok(Expr::Op { op: name, args: vec![self.power()?] })
             }
             Some(OpKind::Func) => {
@@ -2502,6 +2645,9 @@ pub fn parse_system_with(src: &str, names: &[String]) -> Result<Vec<Chain>, Pars
 
 /// 論理・集合の記号（この文字を含む式は、論理式として読む）
 pub const LOGIC_CHARS: &str = "∧∨¬⇒⇐⇔⊕⊼⊽∩∪∖△∈∉∋≠⊤⊥∅ℝℤℕℂℚ⦃⦄ᶜ∁∂∼≼≺≽≻";
+
+/// 集合の包含の記号（文書 21 の RD14・D20）: ⊂ は ⊆ と同じ（等しくてもよい）、⊊ は真部分集合、⊄・⊈ は否定。⊃ の仲間は左右を入れ替えて読む
+pub const SUBSET_CHARS: &str = "⊂⊆⊊⊃⊇⊋⊄⊈⊅⊉";
 
 /// 論理式
 #[derive(Debug, Clone, PartialEq)]
@@ -3553,6 +3699,20 @@ pub fn parse_formula(src: &str, names: &[String]) -> Result<Formula, ParseError>
         return err("ここで式が終わるはずです（余分な文字があります）", p.pos());
     }
     Ok(principal_roots_formula(f))
+}
+
+/// 集合の式を 1 つ読む（∈ の右と同じ書き方。集合の包含の主張の両辺。文書 21 の RD14）
+pub fn parse_set(src: &str, names: &[String]) -> Result<SetE, ParseError> {
+    let toks = tokenize(src)?;
+    let mut p = Parser { toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new() };
+    if *p.peek() == Tok::Eof {
+        return err("式が空です", 0);
+    }
+    let s = p.set_expr()?;
+    if *p.peek() != Tok::Eof {
+        return err("ここで式が終わるはずです（余分な文字があります）", p.pos());
+    }
+    Ok(s)
 }
 
 /// 定義の行の左辺の形 `名前(変数, 変数, …) =` なら、(名前, 変数の並び)。字句だけで決める

@@ -52,6 +52,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('δₓ', '\\delta_{x}#?', '中心差分 f(x+h/2) − f(x−h/2)'),
         key('∬_D', '\\iint_{D}#?\\,dA', '平面の領域 D の上の 2 重積分（D の範囲は式の下の欄に書く。線積分・面積分は「積分」のページ）'),
         key('∭_V', '\\iiint_{V}#?\\,dV', '空間の領域 V の上の 3 重積分（V の範囲は式の下の欄に書く）'),
+        // ダランベール演算子（文書 21 の RD14）
+        key('□u', '\\Box #?', 'ダランベール演算子 □u = (1/c²)∂²u/∂t² − ∇²u（中身は式か、定義した関数 f(x, y, t)。c は名前 c で、定義が無ければスライダー）'),
       ],
       [
         key('{⋮', '\\begin{cases}#? & #?\\\\ #? & \\text{otherwise}\\end{cases}', '場合分け（値 & 条件）'),
@@ -266,6 +268,12 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('Ā', '\\overline{#@}', '閉包 Ā（A に境界を全部足したもの。中が数なら共役）'),
         key('A°', '#@^{\\circ}', '内部 A°（境界を全部除いたもの。底が数なら度）'),
         key('ext', '\\operatorname{ext}#?', '外部 ext A（A とまったく重ならない小さい円板がとれる点の全体）', true),
+        // 集合の包含と指示関数（文書 21 の RD14）
+        {
+          ...key('⊆', '\\subseteq', '部分集合（等しくてもよい。A ⊆ B の行は真偽を確かめる。長押しで ⊂（⊆ と同じ）・⊊ 真部分集合・⊈ 部分集合でない・⊇ 含む）'),
+          variants: ['\\subset', '\\subsetneq', '\\nsubseteq', '\\supseteq'],
+        },
+        key('𝟙_A', '\\mathbb{1}_{#?}', '指示関数 𝟙_A（A の中で 1、外で 0。\\mathbf{1}_A と同じ）'),
       ],
     ],
   },
@@ -277,6 +285,10 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('limₓᵧ', '\\lim_{(x,y)\\to(#?,#?)}#0', '2 変数の極限'),
         key('Tₙ', '\\operatorname{Taylor}\\left(#?,x,0,#?\\right)', 'テイラー多項式 Taylor(f, x, a, n)（中心 a・n 次。多変数は Taylor(f, (x, y), (a, b), n)。説明に多項式が出る。n をスライダーにすると次数を動かせる）'),
         key('crit', '\\operatorname{crit}#?', '停留点 crit f（∇f = 0 の点を探し、ヘッセ行列で極大・極小・鞍点に分ける。1 行にそれだけ。説明に一覧、図に点）'),
+        // 上極限・漸近等価・一様収束（文書 21 の RD14）
+        { ...key('lim sup', '\\limsup_{n\\to\\infty}#0', '上極限 lim sup（数列は n → ∞、関数は x → a。長押しで下極限 lim inf）'), variants: ['\\liminf_{n\\to\\infty}#0'] },
+        key('∼', '#?\\sim #?\\quad\\left(x\\to#?\\right)', '漸近等価 f ∼ g（x → a）: x → a で f/g → 1 かを確かめる'),
+        key('⇉', '#?\\rightrightarrows #?\\quad\\left(x\\in\\left[#?,#?\\right]\\right)', '一様収束 f_n ⇉ f（x ∈ [a, b]）: sup|f_n − f| → 0（n → ∞）かを確かめる'),
       ],
       [
         key('Σ∈', '\\sum_{n\\in#?}#?', '集合の上の総和 Σ_{n ∈ S}（S は {1, 4, 9}・1 ≤ n ≤ 10, …・d ∣ 12 など）'),
@@ -285,6 +297,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('⋀', '\\bigwedge_{k=1}^{#?}#?', '添字で並べた論理積'),
         key('sup', '\\sup_{t\\in\\left[#?,#?\\right]}#0', '上限'),
         key('inf', '\\inf_{t\\in\\left[#?,#?\\right]}#0', '下限'),
+        // 部分集合を動く和（文書 21 の RD14）
+        key('Σ⊆', '\\sum_{J\\subseteq#?}#?', '部分集合を動く和 Σ_{J ⊆ S}（S は要素を並べた集合。中の |J| は J の要素の数。∅ ≠ J ⊆ S で空集合を除く）'),
       ],
       [
         key('Σm', '\\operatorname{minterms}\\left(#?\\right)', '論理回路の最小項（番号をカンマで区切る）'),
@@ -324,6 +338,8 @@ export const MATRIX_ROWS: CalcKey[][] = [
     key('ker', '\\ker #?', '零空間 ker A（1 行にそれだけなら、点・直線・平面。説明に式も出る。固有値 λ の固有空間は ker(A − λI)、I・E は単位行列）'),
     key('Im', '\\operatorname{Im}#?', '像 Im A（列ベクトルが張る空間。1 行にそれだけなら、点・直線・平面。説明に式も出る）'),
     key('eig', '\\operatorname{eig}#?', '固有値と固有空間（1 行にそれだけ。説明に固有値ごとの固有空間の式、図に固有ベクトル）'),
+    // クロネッカー積と直和（文書 21 の RD14。数どうしの ⊕ は排他的論理和のまま）
+    { ...key('A⊗B', '\\otimes', 'クロネッカー積 A ⊗ B（行列どうし。長押しで直和 A ⊕ B（ブロック対角））'), variants: ['\\oplus'] },
   ],
 
   [
