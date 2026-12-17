@@ -749,3 +749,111 @@ fn rd4_permutation_claim() {
     let k = graph_core::equation::compile_with("nPr(n,r) = pochhammer(n,r)", &params, &space).map(|_| graph_core::expand::kind_label().unwrap_or_default());
     assert!(k.as_deref().is_ok_and(|k| k.contains("成り立たない")), "{k:?}");
 }
+
+// ---- RD11: 定数のベクトル場・積分だけの行・ラプラス変換の (s)・先置きの積分・newton(式, z)（文書 21 の RD11。D10・D11）----
+
+/// 表示（flat: 2D か 3D）とパラメータで描く（定義の一覧には、画面と同じく行そのものも入れる）
+fn rd11_plot(src: &str, defs: &str, flat: bool, ps: &[(&str, f64)]) -> MeshResult {
+    graph_core::mesh::set_fixed_timing(true);
+    definitions(&if defs.is_empty() { src.to_string() } else { format!("{defs}\n{src}") });
+    let names: Vec<&str> = ps.iter().map(|(n, _)| *n).collect();
+    let values: Vec<f64> = ps.iter().flat_map(|(_, v)| [*v, 0.0]).collect();
+    plot(src, &[-2.0, 2.0, -2.0, 2.0, -2.0, 2.0], 40, 24, "t", &[0.0, 5.0], &names.join(","), &values, "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, flat, 1, false, 0)
+        .unwrap_or_else(|_| panic!("{src} が描けない"))
+}
+
+/// ∇× を座標を使う場に掛けた行は、値が定数の組 (0, 0, 2) でもベクトル場（#197。前は「点」）。∇ も同じ。
+/// ベクトル場の定義の行 F(x, y, z) = (1, 0, 0) も。座標を使わない組・点での値は今どおり点
+#[test]
+fn rd11_constant_vector_fields() {
+    for flat in [false, true] {
+        for (src, defs) in [("@rot (-y,x,0)", ""), ("@grad (x+2y-z)", ""), ("@rot F", "F(x,y,z)=(-y,x,0)"), ("F(x,y,z)=(1,0,0)", "")] {
+            let m = rd11_plot(src, defs, flat, &[]);
+            // 定義の行は「F の定義（ベクトル場）」
+            assert!(m.kind().starts_with("ベクトル場") || m.kind() == "F の定義（ベクトル場）", "{src} flat={flat}: {}", m.kind());
+            assert!(!m.positions().is_empty(), "{src} flat={flat}: 矢印が無い");
+        }
+        // 座標を使う場はもとからベクトル場
+        assert!(rd11_plot("@rot (-yz,x,0)", "", flat, &[]).kind().starts_with("ベクトル場"));
+    }
+    for src in ["(0,0,2)", "(1,2)", "@at(@rot (-y,x,0),x,1,y,2,z,3)"] {
+        let k = rd11_plot(src, "", false, &[]).kind();
+        assert!(!k.starts_with("ベクトル場"), "{src}: {k}");
+    }
+}
+
+/// 先に dφ を書いた積分の中身は右の全部（D10。latex.ts が ∫_0^{2π} dφ ∫_0^π sin θ dθ ∫_0^R r² φ dr を下の文に書き直す）:
+/// 中身が φ によっても値は 4π²R³/3（R = 1 で 13.15947253478581。Wolfram で確かめた）。後ろに d を並べた明示の形と同じ
+#[test]
+fn rd11_leading_differential_takes_everything_right() {
+    let want = 4.0 * std::f64::consts::PI.powi(2) / 3.0;
+    assert!((want - 13.15947253478581).abs() < 1e-12);
+    let a = value("@int(phi,0,2 pi)(@int(theta,0,pi)(sin theta) @int(r,0,1)(r^(2) phi))");
+    let b = value("@int(phi,0,2 pi)(@int(theta,0,pi)(@int(r,0,1)(r^(2) phi sin theta)))");
+    assert!((a - want).abs() < 1e-9, "{a}");
+    assert!((b - want).abs() < 1e-9, "{b}");
+    // 前の文（右の積分 1 つだけを括弧で包む）も、計算エンジンが続けて書いた積を積分の中身に入れるので値は同じだった（文の形をそろえた）
+    let old = value("@int(phi,0,2 pi)(@int(theta,0,pi)(sin theta)) @int(r,0,1)(r^(2) phi)");
+    assert!((old - want).abs() < 1e-9, "{old}");
+}
+
+/// \mathcal{L}\{f\}(s) の後ろの括弧は「s での値」（latex.ts が @at(@laplace(t)(f),x,s) にする。#399）。
+/// L{t²}(2) = 2/2³ = 1/4、L{sin t}(1) = 1/2。#399 の主張 L{f}(s) = ∫_0^∞ f(t)e^{−st} dt は真
+#[test]
+fn rd11_laplace_value_at_s() {
+    assert!((value("@at(@laplace(t)(t^(2)),x,2)") - 0.25).abs() < 1e-12);
+    assert!((value("@at(@laplace(t)( sin t),x,1)") - 0.5).abs() < 1e-12);
+    for s in [1.0, 2.0, 0.5] {
+        rd7_true("@at(@laplace(t)(f),x,s)= @int(t,0,∞)(f(t)e^(-st))", "f(x)=x", &[("s", s)]);
+        rd7_true("@at(@laplace(t)(f),x,s)= @int(t,0,∞)(f(t)e^(-st))", "f(x)=x^2+1", &[("s", s)]);
+    }
+    rd7_false("@at(@laplace(t)(t),x,2)=1", "", &[]);
+}
+
+/// newton(z^3 - 1, z)（1 つ目が式・2 つ目が変数。#131）は、f(z) = z^3 − 1 と newton(f, 50) と同じ図（根の点・説明の回数）。
+/// 3 つ目に回数・4 つ目に緩和係数。関数の名前の形は今どおり
+#[test]
+fn rd11_newton_written_expression() {
+    let written = rd11_plot("@newton (z^(3)-1,z)", "", true, &[]);
+    let named = rd11_plot("@newton (f,50)", "f(z)=z^3-1", true, &[]);
+    assert_eq!(written.kind(), "ニュートン法（z^(3)-1 = 0・50 回まで・根 3 個）");
+    assert_eq!(named.kind(), "ニュートン法（f(z) = 0・50 回まで・根 3 個）");
+    assert!(bits_equal(&written.positions(), &named.positions()));
+    let k = rd11_plot("@newton (w^(2)+1,w,20,0.5)", "", true, &[]).kind();
+    assert!(k.starts_with("ニュートン法（w^(2)+1 = 0・20 回まで・a = 0.5"), "{k}");
+    // 座標を使う式は誤り（式の文字に (z) を付けない）
+    assert_eq!(error_of("@newton (z^(3)-x,z)", ""), "ニュートン法の z^(3)-x に座標 x・y は使えません（z とスライダーだけの式にしてください）");
+    // 2 つ目が変数でない・式が変数を使わない形は、今どおりの案内
+    for src in ["@newton (z^(3)-1,50)", "@newton (z^(3)-1,w)"] {
+        let e = error_of(src, "");
+        assert!(e.starts_with("ニュートン法は newton(f, 50)"), "{src}: {e}");
+    }
+}
+
+/// 積分で始まる値だけの行は、高さがその値の平面を描かない（D11。種類「積分の値」。画面が「∫ 積分を描く」の図を出して始める）。
+/// 値・使うスライダーは今どおり。積分で始まらない定数の行・x を使う積分は今どおり
+#[test]
+fn rd11_integral_value_rows_draw_no_plane() {
+    for flat in [false, true] {
+        for (src, v) in [("@int(x,0,pi)(sin (x))", 2.0), ("@intset((x,y),x^(2)+y^(2)<=1; {d_x},{d_y})((2-x^(2)-y^(2)))", 1.5 * std::f64::consts::PI)] {
+            let m = rd11_plot(src, "", flat, &[]);
+            assert_eq!(m.kind(), "積分の値", "{src} flat={flat}");
+            assert!(m.positions().is_empty(), "{src} flat={flat}");
+            let vals = m.values();
+            assert!((vals[5] - v).abs() < 1e-6, "{src}: {vals:?}");
+        }
+        let m = rd11_plot("@int(x,0,a)(x)", "", flat, &[("a", 3.0)]);
+        assert_eq!(m.kind(), "積分の値");
+        assert!((m.values()[5] - 4.5).abs() < 1e-9);
+        assert!(m.used_params().split(',').any(|n| n == "a"), "{}", m.used_params());
+    }
+    // 積分で始まらない定数の行は今どおり（3D は平面）
+    let m = rd11_plot("2+@int(x,0,pi)(sin (x))", "", false, &[]);
+    assert_ne!(m.kind(), "積分の値");
+    assert!(!m.positions().is_empty());
+    // x を使う積分（累積関数）も今どおり
+    assert_ne!(rd11_plot("@int(t,0,x)(t)", "", false, &[]).kind(), "積分の値");
+    // 印は行ごと: 積分の行の次に描いた極限の行（行を読む道が違う）は、今どおり値の平面
+    rd11_plot("@int(x,0,pi)(sin (x))", "", false, &[]);
+    assert!(!rd11_plot("@lim(x,1) 2x", "", false, &[]).positions().is_empty());
+}

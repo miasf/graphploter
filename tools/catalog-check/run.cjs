@@ -129,7 +129,14 @@ const numIn = (s) => {
 }
 // 点の行（種類「点」「点 × 4」。三角形も「N 個の点」の説明も無い）も描いたもの（文書 21 の RD5 の 214・451）
 // 画素ごとの図（脱出時間。三角形も点も無い）も描いたと数える（RD6 の D13）
-const drawn = (r) => (r.triangles || 0) > 0 || numIn(r.info) > 0 || /^点(?: × \d+)?$/.test(r.kind || '') || /^脱出時間（/.test(r.kind || '')
+// 積分だけの行は「∫ 積分を描く」の図の行（integralView）が描いたもの（行そのものは平面を描かない。RD11 の D11）
+const drawn = (r) =>
+  (r.triangles || 0) > 0 ||
+  numIn(r.info) > 0 ||
+  /^点(?: × \d+)?$/.test(r.kind || '') ||
+  /^脱出時間（/.test(r.kind || '') ||
+  /^ニュートン法（/.test(r.kind || '') ||
+  (!!r.integralView && !r.integralView.error && ((r.integralView.triangles || 0) > 0 || numIn(r.integralView.info) > 0))
 
 /**
  * 1 つの n の結果 rec を期待 item と比べる。partial = 全部のステップが済む前の見方（「読める」まで）。

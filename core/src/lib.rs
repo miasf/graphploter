@@ -2841,6 +2841,7 @@ fn plot_body(
     LAST_SEQUENCE_TABLE.with(|p| p.borrow_mut().clear());
     let _ = equation::take_last_explicit();
     let _ = value::take();
+    equation::reset_row_marks();
     expand::set_ode_init(ODE_INIT_SRC.with(|s| std::mem::take(&mut *s.borrow_mut())).split('\n').map(String::from).collect());
     expand::set_ode_start_from(ODE_START_SRC.with(|s| std::mem::take(&mut *s.borrow_mut())));
     expand::set_ode_section(ODE_SECTION_SRC.with(|s| s.borrow_mut().take()));
@@ -8434,6 +8435,12 @@ fn measure_dimension(
 
 fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
     use equation::Plot as P;
+    // 積分で始まる値だけの行（文書 21 の D11）: 高さがその値の平面を描かない（画面が「∫ 積分を描く」の図を出して始める。値は行に出す）
+    if let P::Explicit { axis: 2, prog, .. } = plot {
+        if equation::integral_value_row() && !prog.uses_var_index(0) && !prog.uses_var_index(1) {
+            return Ok(Built { kind: "積分の値".into(), ..Default::default() });
+        }
+    }
     if let P::SetImage(image) = plot {
         return set_image::build(image, ctx);
     }

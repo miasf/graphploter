@@ -1101,7 +1101,31 @@ class Converter {
     const inner = new Converter(this.toks.slice(k + 1, end)).run()
     if (!inner) throw new LatexError(inverse ? '逆ラプラス変換の括弧の中に式を書いてください' : 'ラプラス変換の括弧の中に式を書いてください')
     this.i = end + (left ? 2 : 1)
-    return inverse ? ` @ilaplace(s)(${inner}) ` : ` @laplace(t)(${inner}) `
+    const transform = inverse ? `@ilaplace(s)(${inner})` : `@laplace(t)(${inner})`
+    // 後ろの丸括弧 \mathcal{L}\{f\}(s) は「s での値」（文書 21 の RD11）。変換の答えは x の関数なので、x にその値を入れる（掛け算にしない）
+    let p = this.i
+    while (SPACES.has(this.toks[p])) p++
+    const sized = this.toks[p] === '\\left'
+    if (this.toks[p + (sized ? 1 : 0)] === '(') {
+      const open = p + (sized ? 1 : 0)
+      let depth = 0
+      let close = -1
+      for (let j = open + 1; j < this.toks.length; j++) {
+        const t = this.toks[j]
+        if (sized ? t === '\\left' : t === '(') depth++
+        else if ((sized ? t === '\\right' : t === ')') && depth-- === 0) {
+          close = j
+          break
+        }
+      }
+      if (close < 0) throw new LatexError('括弧が閉じていません')
+      const at = new Converter(this.toks.slice(open + 1, close)).run()
+      if (at.trim()) {
+        this.i = close + (sized ? 2 : 1)
+        return ` @at(${transform},x,${at}) `
+      }
+    }
+    return ` ${transform} `
   }
 
   /** surface の括弧の中の辺の文字の並び（a・b^{-1}・b'）を、文字コード（逆向きは負）にする */
@@ -3054,19 +3078,13 @@ function normalizeLeadingDifferentials(toks: Token[]): Token[] {
   return out
 }
 
+/**
+ * 先に d の文字を書いた積分（∫_a^b dφ …）の中身の終わり。中身は右の全部（文書 21 の D10。物理の書き方 ∫_0^{2π} dφ ∫_0^π sin θ dθ ∫_0^R r² f dr）。
+ * 右の積分（上下の端のある 1 重の積分）は、その d まで丸ごと中身に入れて先へ進む（前は右の積分 1 つだけを包んだ。計算エンジンは続けて書いた積も
+ * 中身に入れるので値は同じだったが、「∫ 積分を描く」の図・積分の選び（∫₁ ∫₂）は ∫_0^R … dr を φ の積分の外と見ていた）。
+ * 中身は括弧の外の + −・関係の記号・カンマ・閉じ括弧の手前で終わる（和全体を積分するときは括弧で囲む）
+ */
 function leadingIntegralBodyEnd(toks: Token[], start: number): number {
-  if (SINGLE_INTEGRALS.has(toks[start])) {
-    const head = limitsAt(toks, start)
-    if (!head.sub?.length || !head.sup?.length) return start
-    try {
-      const span = integrandSpan(toks, head.k, 1)
-      return span.vars.length === 1 && !span.vector && span.end > head.k ? span.next : start
-    } catch {
-      return start
-    }
-  }
-  // 微分要素を前に置く式では、括弧外の次の加減算や関係記号で式が切れる。
-  // 和全体を積分する場合は括弧で囲む。
   let depth = 0
   let end = start
   for (; end < toks.length; end++) {
@@ -3080,6 +3098,19 @@ function leadingIntegralBodyEnd(toks: Token[], start: number): number {
       if (depth === 0) break
       depth--
     } else if (depth === 0) {
+      // 右の積分は、その d まで丸ごと中身に入れる（上下の端のある 1 重の積分だけ。ほかの積分があれば今までどおり何もしない）
+      if (SINGLE_INTEGRALS.has(t)) {
+        const head = limitsAt(toks, end)
+        if (!head.sub?.length || !head.sup?.length) return start
+        try {
+          const span = integrandSpan(toks, head.k, 1)
+          if (span.vars.length !== 1 || span.vector || span.end <= head.k) return start
+          end = span.next - 1
+          continue
+        } catch {
+          return start
+        }
+      }
       if (differentialAt(toks, end) || INTEGRALS.has(t)) return start
       // 先頭の + は中身に入れない（∫_0^2 dx+1 は ∫_0^2 dx（= 2）に 1 を足す。AB4 で ∫ dx を 1 と読むので揃える。2026-12-09 に決定）。
       // 先頭の − は今までどおり中身（∫ dx (−x) の意味で書く人がいる）

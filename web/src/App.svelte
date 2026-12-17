@@ -3453,6 +3453,8 @@
     }
     item.paramSpan = res.mesh.paramSpan
     item.kind = res.kind
+    // 積分だけの行の図を出して始める（文書 21 の D11）
+    if (integralAutoPending.has(item.id)) integralAutoShow(item)
     // この結果で種類・使う文字が分かって、出す場所が変わった（最初の結果・式を書き換えた。文書 18 の PP1）: 描かずに新しい場所で頼み直す
     if (placeNow(item) !== where) return replotElsewhere(item)
     // 点の群を動かす見せ方の様子（文書 3 の F5）: 回数 t の上限 N と、GLSL に移せない式か（軌道を Worker で計算する）
@@ -4561,7 +4563,11 @@
     }
     viewerFor(item.id)?.clearRotationTrail(item.id)
     viewerFor(item.id)?.clearParamTrail(item.id)
+    // 積分だけの行になった: 値が届いたら「∫ 積分を描く」の図を出して始める（文書 21 の D11）。積分だけの行でなくなったら取りやめる
+    const wasIntegral = onlyIntegral(item)
     item.latex = latex
+    if (!onlyIntegral(item)) integralAutoPending.delete(item.id)
+    else if (!wasIntegral && !isAux(item) && !integralItem(item)) integralAutoPending.add(item.id)
     item.sequenceTable = undefined
     item.limit = undefined
     item.multiLimit = undefined
@@ -5523,6 +5529,7 @@
 
   /** 「積分を描く」ボタン: 描く・消す */
   function toggleIntegral(item: PlotItem) {
+    integralAutoPending.delete(item.id)
     const view = integralItem(item)
     if (view) {
       removeItem(view)
@@ -5534,10 +5541,32 @@
     // 面積の図とちょうど重なる）。図を出している間は、平面のほうを非表示にする（● でいつでも戻せる。図を消すと表示に戻す）
     // 3D 表示の累積関数の行（y = ∫_0^x …）も同じ: 行は曲面 y = F(x)（縦の壁）で、xz 平面の幕と曲線を隠す（#167）
     // 複素積分（文書 6 の Z4）の行は描く図形が無く、経路と途中までの値・留数の表は行の計算の結果から出すので、隠さない（隠すとスライダーで計算し直さない）
-    if (item.visible && !integralItem(item)?.auxComplex && (onlyIntegral(item) || (!flat && integralItem(item)?.auxAccum !== undefined))) {
+    // 値だけの行（種類「積分の値」）は平面を描かないので隠さない（文書 21 の D11。隠すとスライダーで値を計算し直さない）
+    if (item.visible && !integralItem(item)?.auxComplex && ((onlyIntegral(item) && !integralValueRow(item)) || (!flat && integralItem(item)?.auxAccum !== undefined))) {
       toggle(item)
       hiddenForIntegral.add(item.id)
     }
+  }
+
+  /** 計算エンジンが「積分の値」とした行（積分で始まる値だけの行。高さの平面を描かない。文書 21 の D11） */
+  const integralValueRow = (item: PlotItem) => /^積分の値/.test(item.kind ?? '')
+
+  /**
+   * 「∫ 積分を描く」を押した状態で始める行の id（文書 21 の D11）。行を書き換えて積分だけの行になったときに入れ、
+   * 計算エンジンの結果が「積分の値」で届いたら図を出して外す。ボタンで図を出し消ししたら外す（押して消した図は出し直さない）。
+   * 開いた・サンプルの行は入れない（保存した状態のまま）。保存しない
+   */
+  const integralAutoPending = new Set<number>()
+
+  /** 結果が届いた行 item が、図を出して始める行なら図を出す（図が作れない積分なら出さない） */
+  function integralAutoShow(item: PlotItem) {
+    if (!integralAutoPending.has(item.id) || !integralValueRow(item) || item.error) return
+    integralAutoPending.delete(item.id)
+    if (integralItem(item)) return
+    item.integralProgress = 1
+    showIntegral(item)
+    const view = integralItem(item)
+    if (view?.auxError) removeItem(view)
   }
 
   /** 積分の図を出したときに、図のほうで非表示にした元の式の id（図を消したら、これだけを表示に戻す） */
@@ -8167,6 +8196,8 @@
         async load(lines: string[], opts: { flat: boolean; dims: number; half?: number; center?: [number, number]; budget?: number }) {
           await clear(opts.flat, opts.dims, opts.half ?? 5, opts.center)
           for (const l of lines) pushItem(newItem(l))
+          // 打った行と同じく、積分だけの行は「∫ 積分を描く」の図を出して始める（文書 21 の D11）
+          for (const it of items) if (onlyIntegral(it)) integralAutoPending.add(it.id)
           for (const it of items) schedule(it, 0)
           const until = performance.now() + (opts.budget ?? 30_000)
           const idleBy = async () => {
@@ -8231,6 +8262,13 @@
               total: b?.total ?? null,
               // 誤りの下に出す読み替えのボタン（「x を v と読む」。RD10）
               buttons: [readAsUnused(it.error, it.latex, text)?.label].filter(Boolean),
+              // 「∫ 積分を描く」の図の行（一覧に出ない行。文書 21 の D11）
+              integralView: (() => {
+                const v = integralItem(it)
+                if (!v) return null
+                const vb = lastBreakdown.get(v.id)
+                return { error: v.auxError ?? v.error ?? null, info: v.info ?? null, kind: v.kind ?? null, triangles: vb?.triangles ?? null }
+              })(),
             }
           })
         },

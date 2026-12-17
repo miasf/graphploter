@@ -11,7 +11,8 @@
   "RD3",
   "RD9",
   "RD10",
-  "RD4"
+  "RD4",
+  "RD11"
  ],
  "guards": {
   "RD1": "\\\\operatorname|\\\\mathrm",
@@ -147,7 +148,8 @@
    "steps": [
     "RD11"
    ],
-   "want": "draw"
+   "want": "draw",
+   "kind": "^ニュートン法（"
   },
   "134": {
    "steps": [
@@ -304,19 +306,22 @@
    "steps": [
     "RD11"
    ],
-   "want": "draw"
+   "want": "draw",
+   "kind": "^積分の値$"
   },
   "194": {
    "steps": [
     "RD11"
    ],
-   "want": "draw"
+   "want": "draw",
+   "kind": "^積分の値$"
   },
   "197": {
    "steps": [
     "RD11"
    ],
-   "want": "draw"
+   "want": "draw",
+   "kind": "^ベクトル場"
   },
   "201": {
    "steps": [
@@ -328,7 +333,8 @@
    "steps": [
     "RD11"
    ],
-   "want": "draw"
+   "want": "draw",
+   "kind": "^積分の値$"
   },
   "214": {
    "steps": [

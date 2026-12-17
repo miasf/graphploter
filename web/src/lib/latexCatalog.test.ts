@@ -290,5 +290,27 @@ check('RD4 f\' だけは呼び出しでない', calledAsFunction(raw`f'+1`, 'f')
 check('RD4 f^{2} x は呼び出しでない', calledAsFunction(raw`f^{2}x`, 'f'), false)
 check('RD4 ボタンの文', addButtons(['f'], raw`f'(x)+f''(x)`).map((b) => b.label), ['f(x) の定義を追加'])
 
+// ---- RD11: 先置きの積分（D10）・ラプラス変換の (s)・newton(式, z)・∇× の行（文書 21 の RD11。意味は catalog_reading.rs の rd11_*） ----
+// 先に dφ を書いた積分の中身は右の全部（行の終わり・関係の記号・カンマ・括弧の外の + − まで。#914）
+check('RD11 先置きの積分 3 重（#914 の左辺）', text(raw`\int_0^{2\pi}d\phi\int_0^\pi\sin\theta\,d\theta\int_0^R r^2\phi\,dr`), '@int(phi,0,2pi)(@int(theta,0,pi)(sintheta)@int(r,0,R)(r^(2)phi))')
+check('RD11 #914 の行', text(raw`\int_{0}^{2\pi} d\phi \int_{0}^{\pi} \sin\theta\,d\theta \int_{0}^{R} r^2 f\,dr = \int_{0}^{2\pi} \int_{0}^{\pi} \int_{0}^{R} f\,r^2\sin\theta\,dr\,d\theta\,d\phi`), '@int(phi,0,2pi)(@int(theta,0,pi)(sintheta)@int(r,0,R)(r^(2)f))=@int(phi,0,2pi)(@int(theta,0,pi)(@int(r,0,R)(fr^(2)sintheta)))')
+same('RD11 先置きの積分は後ろに d を並べた形と同じ', raw`\int_0^{2\pi}d\phi\int_0^\pi\sin\theta\,d\theta\int_0^R r^2\phi\,dr`, raw`\int_0^{2\pi}\int_0^\pi\sin\theta\,d\theta\int_0^R r^2\phi\,dr\,d\phi`)
+check('RD11 右の積分の後ろの式も中身', text(raw`\int_0^1 dx\int_0^1 y\,dy\; x^2`), '@int(x,0,1)(@int(y,0,1)(y)x^(2))')
+check('RD11 括弧の外の + で終わる', text(raw`\int_0^1 dx\int_0^1 xy\,dy + 1`), '@int(x,0,1)(@int(y,0,1)(xy))+1')
+check('RD11 = で終わる', text(raw`\int_0^1 dx\int_0^2 dy\,xy = 1`), '@int(x,0,1)(@int(y,0,2)(xy))=1')
+// 今までどおり: 右の積分 1 つ・d の後ろの式・+ の後ろ
+check('RD11 右の積分 1 つは今どおり', text(raw`\int_0^1 dx \int_0^1 x y\, dy`), '@int(x,0,1)(@int(y,0,1)(xy))')
+check('RD11 d の後ろの式は今どおり', text(raw`\int_0^1 dx\, x^2 + 1`), '@int(x,0,1)(x^(2))+1')
+check('RD11 後ろに d を書いた積分は今どおり', text(raw`\int_0^1\int_0^1 xy\,dy\,dx`), '@int(x,0,1)(@int(y,0,1)(xy))')
+// \mathcal{L}\{f\}(s): 後ろの丸括弧は「s での値」（#399）
+check('RD11 ラプラス変換の (s)（#399）', text(raw`\mathcal{L}\{f\}(s) = \int_{0}^{\infty} f(t) e^{-s t}\,dt`), '@at(@laplace(t)(f),x,s)=@int(t,0,∞)(f(t)e^(-st))')
+check('RD11 ラプラス変換の (2)', text(raw`\mathcal{L}\left[t^2\right](2)`), '@at(@laplace(t)(t^(2)),x,2)')
+check('RD11 ラプラス変換の \\left(s\\right)', text(raw`\mathcal{L}\{\sin t\}\left(s+1\right)`), '@at(@laplace(t)(sint),x,s+1)')
+check('RD11 逆ラプラス変換の (t)', text(raw`\mathcal{L}^{-1}\left[\frac{1}{s^2}\right](t)`), '@at(@ilaplace(s)(((1)/(s^(2)))),x,t)')
+check('RD11 括弧が続かなければ今どおり', text(raw`y=\mathcal{L}\{t^2\}`), 'y=@laplace(t)(t^(2))')
+// newton(式, z) と ∇ × (−y, x, 0) は、読み方は今どおり（計算エンジンが式の形・定数のベクトル場と読む）
+check('RD11 newton(式, z)（#131）', text(raw`\operatorname{newton}(z^3 - 1, z)`), '@newton(z^(3)-1,z)')
+check('RD11 ∇ × (−y, x, 0)（#197）', text(raw`\nabla \times (-y, x, 0)`), '@rot(-y,x,0)')
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latexCatalog.test.ts: すべて成功')
