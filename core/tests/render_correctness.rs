@@ -124,3 +124,67 @@ fn rc6_open_parts_keep_their_note() {
         assert!(!m.kind().contains("含"), "{src}: {}", m.kind());
     }
 }
+
+/// RC7: 座標の関数としての式（`x` を変数にして展開・命令列にしたもの）の、x の各点の値と、展開した式の節の数
+fn rc7_values(src: &str, xs: &[f64]) -> (Vec<f64>, usize) {
+    use graph_core::eval::Program;
+    let params = Params::new();
+    let _d = expand::install(expand::Defs::parse("", &params));
+    let e = graph_core::parser::parse(src).unwrap_or_else(|e| panic!("{src}: {e}"));
+    let e = expand::expand(&e, &params).unwrap_or_else(|e| panic!("{src}: {e}"));
+    let p = Program::compile_with(&e, &["x"], &params).unwrap_or_else(|e| panic!("{src}: {e}"));
+    let mut out = vec![num_complex::Complex64::new(0.0, 0.0); xs.len()];
+    p.eval_batch(&[xs], &mut out);
+    (out.iter().map(|c| if c.im == 0.0 { c.re } else { f64::NAN }).collect(), e.node_count())
+}
+
+fn rc7_close(src: &str, xs: &[f64], want: impl Fn(f64) -> f64) {
+    let (vs, _) = rc7_values(src, xs);
+    for (&x, v) in xs.iter().zip(vs) {
+        assert!((v - want(x)).abs() <= 1e-9, "{src}（x = {x}）: {v}（正しくは {}）", want(x));
+    }
+}
+
+/// RC7（D7）: 中身が積分の変数の 1 次式の所で跳ぶ・折れる積分を、その根で分けて計算する（398）。値は Wolfram で確かめた
+#[test]
+fn rc7_moving_jumps_are_split() {
+    // ∫_{−∞}^{∞} e^{−t²} sign(x − t) dt = √π erf x（Wolfram の 20 桁）
+    let erf = [(-2.0, -1.764_162_781_524_843_4), (-0.3, -0.582_475_765_313_931_1), (0.0, 0.0), (1.0, 1.493_648_265_624_854), (2.5, 1.771_732_547_235_062)];
+    let xs: Vec<f64> = erf.iter().map(|p| p.0).collect();
+    rc7_close("@int(t,-∞,∞)(e^(-t^2) sign(x-t))", &xs, |x| erf.iter().find(|p| p.0 == x).unwrap().1);
+    // ∫_0^2 |x − t| dt = x² − 2x + 2（0 ≤ x ≤ 2）、外では 1 次式
+    let xs = [-2.0, -0.3, 0.0, 0.37, 1.0, 1.61, 2.0, 2.5];
+    rc7_close("@int(t,0,2)(abs(x-t))", &xs, |x| if x < 0.0 { 2.0 - 2.0 * x } else if x > 2.0 { 2.0 * x - 2.0 } else { x * x - 2.0 * x + 2.0 });
+    // ∫_{−1}^{1} H(t − x) dt = 1 − x（−1 ≤ x ≤ 1）
+    let xs = [-2.0, -0.97, -0.3, 0.0, 0.41, 0.93, 2.5];
+    rc7_close("@int(t,-1,1)(heaviside(t-x))", &xs, |x| 1.0 - x.clamp(-1.0, 1.0));
+    // 場合分けの条件 t < x
+    rc7_close("@int(t,-1,1)(@cases(1,t<x;0))", &xs, |x| 1.0 + x.clamp(-1.0, 1.0));
+    // 式の端（向きが x で変わる）: ∫_0^x sign(t − 1) dt と ∫_x^0
+    let xs = [-2.0, -0.3, 0.0, 0.6, 1.0, 1.7, 2.5];
+    let f = |x: f64| if x <= 1.0 { -x } else { x - 2.0 };
+    rc7_close("@int(t,0,x)(sign(t-1))", &xs, f);
+    rc7_close("@int(t,x,0)(sign(t-1))", &xs, |x| -f(x));
+    // 根が 2 つ（入れ子の min・max で並べる）: ∫_0^x (|t − 1| + sign(t + 1)) dt（Wolfram の区分の式）
+    rc7_close("@int(t,0,x)(abs(t-1)+sign(t+1))", &xs, |x| {
+        if x < -1.0 { (-4.0 - x * x) / 2.0 } else if x <= 1.0 { (4.0 * x - x * x) / 2.0 } else { (2.0 + x * x) / 2.0 }
+    });
+    // 端と同じ根（t = x）は分けない: ∫_0^x sign(x − t) dt = |x|
+    rc7_close("@int(t,0,x)(sign(x-t))", &xs, f64::abs);
+}
+
+/// RC7: 跳びの無い積分は今までと同じ式（値はビットまで、展開した式の節の数も RC7 の前に測った数と同じ）
+#[test]
+fn rc7_smooth_integrals_are_unchanged() {
+    let xs = [-2.0, -0.3, 0.0, 1.0, 2.5];
+    let (vs, nodes) = rc7_values("@int(t,0,x)(e^(-t^2))", &xs);
+    let before = [-0.8820813907624218, -0.29123788265696554, 0.0, 0.746824132812427, 0.8858662736175308];
+    assert_eq!(vs.iter().map(|v| v.to_bits()).collect::<Vec<_>>(), before.iter().map(|v: &f64| v.to_bits()).collect::<Vec<_>>(), "{vs:?}");
+    assert_eq!(nodes, 5861);
+    // floor のように整数ごとに跳ぶもの・1 次式でない跳び（sign(t² − x)）は分けない（展開した式の大きさが同じ中身の 1 区間ぶん）
+    let (_, plain) = rc7_values("@int(t,0,2)(e^(-t^2) x)", &xs);
+    for src in ["@int(t,0,2)(floor(x-t))", "@int(t,0,2)(sign(t^2-x))"] {
+        let (_, n) = rc7_values(src, &xs);
+        assert!(n < 2 * plain, "{src}: {n}（1 区間 {plain}）");
+    }
+}
