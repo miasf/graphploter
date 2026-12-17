@@ -127,7 +127,8 @@ const numIn = (s) => {
   const m = /([\d,]+)\s*個の(?:点|三角形)/.exec(s || '')
   return m ? Number(m[1].replace(/,/g, '')) : 0
 }
-const drawn = (r) => (r.triangles || 0) > 0 || numIn(r.info) > 0
+// 点の行（種類「点」「点 × 4」。三角形も「N 個の点」の説明も無い）も描いたもの（文書 21 の RD5 の 214・451）
+const drawn = (r) => (r.triangles || 0) > 0 || numIn(r.info) > 0 || /^点(?: × \d+)?$/.test(r.kind || '')
 
 /**
  * 1 つの n の結果 rec を期待 item と比べる。partial = 全部のステップが済む前の見方（「読める」まで）。

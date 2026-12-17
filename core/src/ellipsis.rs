@@ -89,6 +89,51 @@ pub(crate) fn q_pochhammer(a: Expr, q: Expr, n: Expr) -> Expr {
     Expr::Binder { op: "prod".into(), var, args: vec![Expr::Num(0.0), hi], body: Box::new(term(&a, &q)) }
 }
 
+/// 数の書き方（文書 21 の RD5・D6）: ガウス記号 `@gauss(x)` = ⌊x⌋、小数部分 `@fracpart(x)` = x − ⌊x⌋、帯分数 `@mixed(a, b, c)` = a + b/c
+/// （既約分数の字句と同じ形 `p/q`）。latex.ts が `[x]`・`\{x\}`・`2\frac13` から作る。読み方の行を残す（2.3）。
+/// 名前は組み込みの関数と重ならない `@` の演算子なので、利用者の定義とは混ざらない（2.2 は latex.ts の読み分けの側）
+pub(crate) fn number_notation(name: &str, mut args: Vec<Expr>) -> Result<Expr, String> {
+    use crate::functions::Func;
+    let floor = |x: &Expr| Expr::Call(Func::Floor, vec![x.clone()]);
+    let reading = |latex: String| record(Reading { shape: Shape::Convention, latex, rewritten: String::new() });
+    match (name, args.len()) {
+        ("gauss", 1) => {
+            let x = args.remove(0);
+            let t = show::tex(&x);
+            let t = t.trim();
+            reading(format!(r"\left[{t}\right]\ \text{{をガウス記号}}\ \lfloor {t}\rfloor\ \text{{と読みました}}"));
+            Ok(floor(&x))
+        }
+        ("fracpart", 1) => {
+            let x = args.remove(0);
+            let t = show::tex(&x);
+            let t = t.trim();
+            reading(format!(r"\{{{t}\}}\ \text{{を小数部分}}\ {t}-\lfloor {t}\rfloor\ \text{{と読みました}}"));
+            Ok(Expr::Bin(BinOp::Sub, Box::new(x.clone()), Box::new(floor(&x))))
+        }
+        ("mixed", 3) => {
+            let int = |e: &Expr| match e {
+                Expr::Num(v) if v.fract() == 0.0 && *v >= 0.0 && *v < 1e15 => Some(*v as u64),
+                _ => None,
+            };
+            let (Some(a), Some(b), Some(c)) = (int(&args[0]), int(&args[1]), int(&args[2])) else {
+                return Err("帯分数は 2\\frac{1}{3} のように、整数と整数どうしの分数で書いてください".into());
+            };
+            if c == 0 {
+                return Err("帯分数の分母が 0 です".into());
+            }
+            let r = dashu::rational::RBig::from_parts(dashu::integer::IBig::from(a * c + b), dashu::integer::UBig::from(c));
+            let (p, q) = (r.numerator().to_string(), r.denominator().to_string());
+            let value = if q == "1" { p.clone() } else { format!(r"\frac{{{p}}}{{{q}}}") };
+            reading(format!(r"{a}\frac{{{b}}}{{{c}}}\ \text{{を帯分数}}\ {value}\ \text{{と読みました}}"));
+            let p: f64 = p.parse().unwrap_or(f64::NAN);
+            let q: f64 = q.parse().unwrap_or(f64::NAN);
+            Ok(if q == 1.0 { Expr::Num(p) } else { Expr::Bin(BinOp::Div, Box::new(Expr::Num(p)), Box::new(Expr::Num(q))) })
+        }
+        _ => Err(format!("@{name} の引数の数が違います")),
+    }
+}
+
 /// 読み方の文をためておく数の上限（描かない道（厳密値・定数の値）で取り出されないまま増え続けないように）
 const MAX_READINGS: usize = 16;
 

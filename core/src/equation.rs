@@ -2039,6 +2039,13 @@ fn subspace(name: &str, m: &crate::linalg::Matrix, ker: bool, params: &Params, s
     parametric(items, params, space)
 }
 
+/// 集合どうしの等式 `⦃x∣x>0⦄ = ⦃x∣x>0⦄`（集合の書き方を並べた行。文書 21 の RD5 の 937）の誤りの文。
+/// 集合の括弧の閉じ `⦄` のすぐ後に = があり、その右が集合の括弧で始まるときだけ。ほかは None（今の読み取りの誤り）
+fn set_equality_error(source: &str) -> Option<String> {
+    let squashed: String = source.chars().filter(|c| !c.is_whitespace()).collect();
+    squashed.contains("⦄=⦃").then(|| "集合どうしの等式（{…} = {…}）は描けません。それぞれの集合を別の行に書くか、A = {…} と名前を付けてください".into())
+}
+
 /// 論理式・集合（計画 M11）を描く。選言標準形にして、かたまりが 1 つなら今の連立方程式・不等式の道で描く。
 /// 領域（等式の無いかたまり）どうしの「または」は、1 本の不等式 $\min_k \max_j g_{kj} \le 0$ にまとめる
 /// （重なった面を切り取らなくてよい。和集合の角は、格子の細かさの分だけ丸まる）。等式のあるかたまりは、それぞれ描いて重ねる。
@@ -2079,7 +2086,7 @@ fn compile_logic(source: &str, params: &Params, space: &Space) -> Result<Plot, S
         crate::expand::set_kind(format!("命題論理の式（変数 {}）", vars.join(", ")));
         return Ok(Plot::Multi(Vec::new()));
     }
-    let formula = crate::parser::parse_formula(source, &names).map_err(|e| e.to_string())?;
+    let formula = crate::parser::parse_formula(source, &names).map_err(|e| set_equality_error(source).unwrap_or_else(|| e.to_string()))?;
     if let Some(plot) = constant_membership(&formula, params, space) {
         return plot;
     }
@@ -3513,6 +3520,13 @@ fn compile_prepared(mut chains: Vec<crate::parser::Chain>, params: &Params, spac
         flat.flat_slice = false;
         return compile_chains(sliced, params, &flat);
     }
+    // 定数の組だけをカンマで並べた行 (0,0),(1,1),(2,0)（文書 21 の RD5）は、点の並び
+    if chains.len() > 1 && chains.iter().all(|c| c.rels.is_empty()) {
+        let tuples: Vec<Expr> = chains.iter().map(|c| c.exprs[0].clone()).collect();
+        if let Some(p) = point_list(&tuples, params, space)? {
+            return Ok(p);
+        }
+    }
     // 関係が「= 1 つだけ」か「無し」の 1 行の式は、今までの道（陽関数・陰関数・媒介変数表示・パラメータの定義）。それ以外は連立
     let single = chains.len() == 1 && (chains[0].rels.is_empty() || chains[0].rels == [Rel::Eq]);
     if !single {
@@ -3522,6 +3536,12 @@ fn compile_prepared(mut chains: Vec<crate::parser::Chain>, params: &Params, spac
     let (l, r) = match chain.exprs.len() {
         1 => {
             let e = chain.exprs.into_iter().next().unwrap_or(Expr::Num(0.0));
+            // 点の並び [(0,0,0), (1,1,1), …]（文書 21 の RD5）
+            if let Expr::List(items) = &e {
+                if let Some(p) = point_list(items, params, space)? {
+                    return Ok(p);
+                }
+            }
             check_dims(&e, space)?;
             if let Expr::Tuple(items) = e {
                 if is_field(&items, space) {
@@ -6103,6 +6123,33 @@ fn field(mut items: Vec<Expr>, params: &Params, space: &Space) -> Result<Plot, S
             .collect::<Result<Vec<_>, _>>()?
     };
     Ok(Plot::Field { progs, rot, flat, vertical })
+}
+
+/// 点の並び（文書 21 の RD5）: 組だけの並び（成分の数がそろい、媒介変数・座標を使わない）なら、点ごとの組を描く「点 × n」。
+/// 組でないもの・媒介変数を使う組が混じれば None（今の道へ）。リストを成分ごとに展開する道（成分の間は直積）は通さない
+fn point_list(items: &[Expr], params: &Params, space: &Space) -> Result<Option<Plot>, String> {
+    let shown = space.shown();
+    let mut tuples: Vec<Vec<Expr>> = Vec::new();
+    for e in items {
+        let Expr::Tuple(t) = e else { return Ok(None) };
+        let mut vars = Vec::new();
+        e.collect_vars(&mut vars);
+        if t.len() < 2 || vars.iter().any(|v| is_param_var(v) || shown.contains(v) || !params.contains_key(v)) {
+            return Ok(None);
+        }
+        if t.iter().any(|c| matches!(c, Expr::List(_) | Expr::Tuple(_))) {
+            return Ok(None);
+        }
+        tuples.push(t.clone());
+    }
+    let Some(first) = tuples.first() else { return Ok(None) };
+    if tuples.iter().any(|t| t.len() != first.len()) {
+        return Err("点の並びは、成分の数をそろえてください".into());
+    }
+    for e in items {
+        check_dims(e, space)?;
+    }
+    parametric_variants(first.clone(), Some(tuples), params, space).map(Some)
 }
 
 /// 組 (a, b, c, …) を媒介変数表示としてコンパイルする。
