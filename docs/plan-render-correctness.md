@@ -191,7 +191,9 @@ node tools/catalog-check/run.cjs ../catalog-work/catalog2.json 置き場 --guard
 - 画面の側（GLSL・伝達関数・パネルの文）は `web/src/lib/*.test.ts` と、絵は catalog-check の `ink`。`npm run test:gpu` は**同時に 2 つ流さない**（`CLAUDE.md`）
 - 値の正解は Wolfram（`WolframLanguageEvaluator`）か mpmath で確かめる。作業者は触った所のテストだけを流し、全体は最後に 1 回（`CLAUDE.md`）
 
-## 3. 決めてもらうこと（おすすめ付き。**未決定**）
+## 3. 決めてもらうこと（**2026-12-17 に決定**）
+
+**決定（2026-12-17。利用者）**: D1〜D7・D9〜D14 はおすすめどおり。**D8 は誤差も出す形**: 収束と言うときは、値と一緒に、遠くのいちばん最後の区間（$n \approx 2^{47}$）に残る振れ幅を誤差として説明に出す（例「振れ幅は n^(−0.5) ほどで縮みます。n = 2^47 で ±1.2e−7 ほど残るので、値はその桁まで」）。$p \ge 0.25$ の線はおすすめのまま。$n^{-0.25}$ では $\pm 3 \times 10^{-4}$ ほど残り、値が 3〜4 桁しか確かでないことを利用者に隠さないため
 
 | # | 決めること | おすすめ | 理由・ほかの案 |
 |---|---|---|---|
@@ -422,9 +424,9 @@ node tools/catalog-check/run.cjs ../catalog-work/catalog2.json 置き場 --guard
 - **触るファイル**: `core/src/limit.rs`（`sequence_through` の振動の判定 ~946・`far_value` ~893。連続の $x \to \infty$ も同じ所）、`core/tests/limit_oscillating.rs`
 - **やること**
   1. 遠くの添字 $2^k$（$k = 13, \dots, 47$）の区間ごとの振れ幅 $w_k$（区間の最大 − 最小）を求め、$\log w_k$ と $\log n_k$ の傾き $-p$ を 3 つの区間で見る
-  2. D8: 3 つとも $p \ge 0.25$ でそろえば、振れの中心（区間の中央値）の極限に収束と言い、説明に「振れ幅は n^(−p) ほどで縮みます」。そろわなければ「振動」と言わずに今の「確認できません」
+  2. D8: 3 つとも $p \ge 0.25$ でそろえば、振れの中心（区間の中央値）の極限に収束と言い、説明に「振れ幅は n^(−p) ほどで縮みます」と、**最後の区間に残る振れ幅（誤差）「n = 2^47 で ±w ほど残るので、値はその桁まで」**（2026-12-17 に利用者が決めた）。そろわなければ「振動」と言わずに今の「確認できません」
   3. 連続の $\lim_{x\to\infty}\frac{\sin x}{\sqrt x}$ も同じ
-- **完了の条件**: `limit_oscillating.rs` の `slow_decay_is_not_called_oscillation` の ignore を外して通り、$\frac{\sin n}{\sqrt n}$ と $\frac{\sin x}{\sqrt x}$ が 0（$10^{-6}$）。
+- **完了の条件**: `limit_oscillating.rs` の `slow_decay_is_not_called_oscillation` の ignore を外して通り、$\frac{\sin n}{\sqrt n}$ と $\frac{\sin x}{\sqrt x}$ が 0（$10^{-6}$）で、説明に残りの振れ幅（$10^{-7}$ の桁）が出る。
   $(-1)^n$・$\sin n$・$\sin(\ln n)$・$(-1)^n(1 + \frac1n)$ は今どおり振動、$\frac{\sin n}{n}$・$\frac{\cos n}{n^2}$ は今どおり 0、$(-1)^n n^{-0.1}$ は「確認できません」か 0（「振動」でない）。issue #362 を閉じる
 - **壊してはいけないもの**: `--guard RC8`（`\lim` の正しかった行）が 0。`core/tests/` の極限のテスト全部、RD14 の上極限・一様収束
 - **README**: 極限の段落に一言
