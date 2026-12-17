@@ -108,7 +108,7 @@ try {
     }
     assert.deepEqual(state.problems, [], `${label}: ${JSON.stringify(state)}`)
     // 次の操作の前に、動いた配置が落ち着くのを待つ（直後のタップ・クリックは画面全体のタップの守り（ML3）が捨てる）。
-    // キーボードのまま ⚙ を開くと、約 0.45 秒後にキーボードが閉じて設定のカードが跳ぶ（ML2 で直す）ので、それより長く待つ
+    // MathLive がキーボードを閉じる・開くのはフォーカスの 0.3 秒後なので、それより長く待つ
     await page.waitForTimeout(800)
     return state
   }
@@ -230,8 +230,8 @@ try {
   await resize(...PORTRAIT)
   await verify('縦に戻す')
 
-  // 6.（文書 24 の ML0。利用者の手順）マンデルブロのサンプル → 式を開く（キーボード）→ グラフをタップして札が出る（キーボードが閉じる）
-  //    → グラフがシートに追いつく。前は札を出すときに main.viewer へ position: relative を書き、スマホの fixed が負けて、
+  // 6.（文書 24 の ML0。利用者の手順）マンデルブロのサンプル → 式を開く（キーボード）→ グラフをタップして札が出る
+  //    （ML2・D2 からキーボードは閉じない。その後に閉じるキーで閉じる）→ グラフがシートに追いつく。前は札を出すときに main.viewer へ position: relative を書き、スマホの fixed が負けて、
   //    main.viewer の高さがキャンバスの px の高さで決まって固まった（キャンバスと main.viewer は同じ大きさのまま、シートとの間に空白）
   await page.evaluate(() => { for (const d of document.querySelectorAll('details.samples, details.samples details')) d.open = true })
   await page.locator('details.samples button.chip', { hasText: 'マンデルブロ集合（脱出時間' }).first().evaluate((el) => el.click())
@@ -245,8 +245,10 @@ try {
     await page.touchscreen.tap(box.x + box.width * 0.45, box.y + box.height * 0.4)
   }
   await page.locator('.pick-label:not([hidden])').first().waitFor()
-  await page.waitForFunction(() => !window.mathVirtualKeyboard.visible)
-  await verify('グラフをタップして札が出た（キーボードが閉じた）')
+  await verify('グラフをタップして札が出た')
+  assert.ok(await page.evaluate(() => window.mathVirtualKeyboard.visible), 'グラフのタップでキーボードが閉じた（D2）')
+  await closeKeyboard()
+  await verify('札のあとキーボードを閉じた')
   for (const dy of [100, -150]) {
     await dragSheet(dy)
     await verify(`札のあとシートを ${dy > 0 ? '下げた' : '上げた'}`)
