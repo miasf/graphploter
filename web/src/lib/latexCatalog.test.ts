@@ -234,7 +234,9 @@ check('RD3 \\overline{A} のまま', text(raw`\overline{A}`), 'conj(A)')
 check('RD3 \\overline{B}_\\infty', text(raw`\overline{B}_\infty(\bm{0}, 1)`), '{bar_B_infty}(0,1)')
 check('RD3 \\bar{B}_r', text(raw`\bar{B}_r`), '{bar_B_r}')
 check('RD3 指示関数（#308）', text(raw`\mathbf{1}_{[a, b]}(x) = \begin{cases} 1 & (a \le x \le b) \\ 0 & (\text{otherwise}) \end{cases}`), '{one_ab}(x)=@cases(1,(a<=x<=b);0)')
-check('RD3 \\bm{1}_A(x)', text(raw`\bm{1}_A(x)`), '{one_A}(x)')
+// 引数のある指示関数は値（文書 23 の ST1。latex.test.ts）。引数の無い \bm{1}_A は今のまま名前
+check('RD3 \\bm{1}_A(x)（ST1 で値）', text(raw`\bm{1}_A(x)`), '@indicator(@cases(1,x∈A;0))')
+check('RD3 \\bm{1}_A', text(raw`\bm{1}_A`), '{one_A}')
 check('RD3 関数の定義の引数は残す', text(raw`\varphi_1(x)=x^2`), '{phi}_1(x)=x^(2)')
 check('RD3 (otherwise) の括弧', text(raw`\begin{cases} x & (x>0) \\ 0 & (\text{otherwise}) \end{cases}`), '@cases(x,(x>0);0)')
 // 名前の LaTeX（スライダーの行・定義を追加の行）は、読むと同じ名前に戻る

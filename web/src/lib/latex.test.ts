@@ -2126,5 +2126,40 @@ setRegions({})
   check('FN0 4096 個はよい', latexToText(String.raw`A=\{1,\dots,4096\}`).split(',').length, 4096)
 }
 
+// 指示関数の値（文書 23 の ST1・D8）: 引数のある \mathbf{1}_S(x) は「S に入れば 1、それ以外 0」の場合分け（計算エンジンの @indicator が読み方の行を出す）。
+// 値は core/tests/sample_topics.rs（x = 1 で 1/3・∫ = 2・L^p ノルム = 場合分けの形と同じ）
+{
+  const indicatorCases: [string, string][] = [
+    // 区間の直書き（3002・3102）・端の開閉・±∞ の端は無し
+    [String.raw`y=\mathbf{1}_{[0,1)}(x)`, 'y= @indicator( @cases(1, 0<=x<1; 0) )'],
+    [String.raw`y=\mathbf{1}_{\left[0,1\right)}\left(x\right)`, 'y= @indicator( @cases(1, 0<=x<1; 0) )'],
+    [String.raw`y=\mathbb{1}_{[0,\infty)}(x)`, 'y= @indicator( @cases(1, 0<=x; 0) )'],
+    // 集合の名前（3101）・引数 2 つは点の所属・集合の式
+    [String.raw`y=\mathbf{1}_A\left(x\right)`, 'y= @indicator( @cases(1, x∈A; 0) )'],
+    [String.raw`z=\mathbb 1_{A}(x,y)`, 'z= @indicator( @cases(1, (x,y)∈A; 0) )'],
+    [String.raw`y=\mathbf{1}_{\left\{x\mid x>0\right\}}(x)`, 'y= @indicator( @cases(1, x∈ ⦃x∣x>0⦄; 0) )'],
+    // 引数の式は中身ごと（3003 の 3 行目）・積分の中（3010）・係数（3013）
+    [String.raw`\int_{-3}^{3}\mathbf{1}_{[1,4)}\left(x^2\right)\,dx`, '@int(x,-3,3)(@indicator( @cases(1, 1<=x^(2)<4; 0) ))'],
+    [String.raw`y=\int_0^x\mathbf{1}_{\left[\frac13,\frac23\right]}\left(s\right)ds`, 'y= @int(s,0,x)(@indicator( @cases(1, ((1)/(3))<=s<=((2)/(3)); 0) ))'],
+    [String.raw`y=n^{\alpha}\mathbf{1}_{\left(0,\frac1n\right)}\left(x\right)`, 'y=n^({alpha}) @indicator( @cases(1, 0<x<((1)/(n)); 0) )'],
+    // 直積の区間は引数ごと（215 の形）
+    [String.raw`z=h\mathbf{1}_{[0, 1) \times [0, 2)}(x, y)`, 'z=h @indicator( @cases(1, 0<=x<1∧0<=y<2; 0) )'],
+    // 条件の添字（引数なし）・外側の波括弧（448 の形）
+    [String.raw`y=\mathbf 1_{x>0}`, 'y= @indicator( @cases(1, x>0; 0) )'],
+    [String.raw`y=\mathbf 1_{\{x\ge 0\}}`, 'y= @indicator( @cases(1, x>=0; 0) )'],
+    [String.raw`\sum_{i=1}^{n} \mathbf{1}_{u_i \neq v_i}`, '@sum(i,1,n) @indicator( @cases(1, u_(i)≠v_(i); 0) )'],
+    // \bm{1} も同じ。行の頭でも = が続かなければ値
+    [String.raw`\bm{1}_A(x)`, '@indicator( @cases(1, x∈A; 0) )'],
+    [String.raw`f(x)=\mathbf{1}_{A}(x)`, 'f(x)= @indicator( @cases(1, x∈A; 0) )'],
+    // 今のまま名前: 行の頭の定義の左辺（308）・引数の無い集合の添字・条件の添字に引数
+    [String.raw`\mathbf{1}_{[a, b]}(x) = \begin{cases} 1 & (a \le x \le b) \\ 0 & (\text{otherwise}) \end{cases}`, '{one_ab} (x)= @cases(1, (a<=x<=b); 0)'],
+    [String.raw`y=\mathbf{1}_A`, 'y= {one_A}'],
+    [String.raw`y=\mathbf 1_{x>0}(x)`, 'y= {one_x0} (x)'],
+    // RD3 の飾りの付いた名前は今のまま
+    [String.raw`\overline{B}_2(\bm 0)=1`, '{bar_B2} =1'],
+  ]
+  for (const [src, want] of indicatorCases) check(`ST1 ${src}`, latexToText(src), want)
+}
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')

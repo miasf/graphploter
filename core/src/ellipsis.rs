@@ -90,7 +90,8 @@ pub(crate) fn q_pochhammer(a: Expr, q: Expr, n: Expr) -> Expr {
 }
 
 /// 数の書き方（文書 21 の RD5・D6）: ガウス記号 `@gauss(x)` = ⌊x⌋、小数部分 `@fracpart(x)` = x − ⌊x⌋、帯分数 `@mixed(a, b, c)` = a + b/c
-/// （既約分数の字句と同じ形 `p/q`）、下降階乗 `@falling(n, r)` = (n)_r（RD4・D15）。latex.ts が `[x]`・`\{x\}`・`2\frac13`・`(n)_r` から作る。読み方の行を残す（2.3）。
+/// （既約分数の字句と同じ形 `p/q`）、下降階乗 `@falling(n, r)` = (n)_r（RD4・D15）、
+/// 指示関数の値 `@indicator(場合分け)`（文書 23 の ST1。中身のまま）。latex.ts が `[x]`・`\{x\}`・`2\frac13`・`(n)_r` から作る。読み方の行を残す（2.3）。
 /// 名前は組み込みの関数と重ならない `@` の演算子なので、利用者の定義とは混ざらない（2.2 は latex.ts の読み分けの側）
 pub(crate) fn number_notation(name: &str, mut args: Vec<Expr>) -> Result<Expr, String> {
     use crate::functions::Func;
@@ -139,6 +140,11 @@ pub(crate) fn number_notation(name: &str, mut args: Vec<Expr>) -> Result<Expr, S
             reading(format!(r"\left({tn}\right)_{{{tr}}}\ \text{{を下降階乗}}\ {tn}({tn}-1)\cdots({tn}-{tr}+1)\ \text{{と読みました}}"));
             let start = Expr::Bin(BinOp::Add, Box::new(Expr::Bin(BinOp::Sub, Box::new(n), Box::new(r.clone()))), Box::new(Expr::Num(1.0)));
             Ok(Expr::Call(Func::Pochhammer, vec![start, r]))
+        }
+        // 指示関数の値（文書 23 の ST1・D8）: 中身（latex.ts が作った場合分け「S に入れば 1、それ以外 0」）のまま。読み方の行を残す
+        ("indicator", 1) => {
+            reading(r"\mathbf{1}_S(x)\ \text{は}\ x\ \text{が}\ S\ \text{に入れば}\ 1\text{、入らなければ}\ 0".into());
+            Ok(args.remove(0))
         }
         _ => Err(format!("@{name} の引数の数が違います")),
     }

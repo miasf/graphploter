@@ -232,6 +232,8 @@ const SYMBOLS: Record<string, string> = {
   // \square はグラフの直積の記号でもあるので読まない）
   deg: ' @deg ',
   Box: ' @dalembert ',
+  // 指示関数の値の印（indicatorValues が引数のある \mathbf{1}_S(x) の場合分けの前に置く。文書 23 の ST1）。計算エンジンが読み方の行を出す
+  gpindicator: ' @indicator',
   prime: "'",
   doubleprime: "''",
   limits: '',
@@ -262,7 +264,7 @@ const LIMIT_SCRIPTS = new Set(['_', '^', '\\limits', '\\nolimits', '\\displaylim
 
 function tokenize(src: string): Token[] {
   const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(rawTokenize(src))))))))))
-  return fillUnitIntegrands(normalizeLeadingDifferentials(fractionDifferentials(limitEvalNotations(symbolNotations(toks)))))
+  return fillUnitIntegrands(normalizeLeadingDifferentials(fractionDifferentials(limitEvalNotations(indicatorValues(symbolNotations(toks))))))
 }
 
 /** L システムの文字列の中で、MathLive が文字の代わりに書き出す命令（文書 3 の I0） */
@@ -4498,6 +4500,112 @@ function symbolNotations(toks: Token[]): Token[] {
     out.push(t)
   }
   return out
+}
+
+/** 指示関数の添字の条件に使う関係（これが深さ 0 にあれば、添字は集合でなく条件 `\mathbf 1_{x>0}`） */
+const INDICATOR_RELATIONS = new Set([
+  '<', '>', '=', '\\lt', '\\gt', '\\le', '\\leq', '\\leqq', '\\leqslant', '\\ge', '\\geq', '\\geqq', '\\geqslant', '\\ne', '\\neq', '\\in', '\\notin',
+])
+/** 定義の左辺の後ろに来る記号（`\mathbf{1}_{[a,b]}(x) = …`・`:=`） */
+const DEFINE_SIGNS = new Set(['=', ':', '\\coloneqq', '\\coloneq', '\\colonequals', '\\triangleq', '\\eqdef', '\\equiv'])
+
+/**
+ * 指示関数の値（文書 23 の ST1・D8）: 引数のある `\mathbf{1}_S(x)`（`\mathbb{1}` は symbolNotations が、`\bm{1}` は rawTokenize が同じ形にする）を、
+ * 場合分け「S に入れば 1、それ以外 0」`\gpindicator\left(\begin{cases}1&条件\\0\end{cases}\right)` にする
+ * （`\gpindicator` は計算エンジンの `@indicator`。値はそのままで、読み方の行を出す）。S は
+ * - 区間の直書き `[a, b)`・`\left(0,\frac1n\right)` → `a \le x < b`（端が ±∞ ならその側は無し）。直積 `[a,b) \times [c,d)` は引数ごと（215）
+ * - 条件 `x > 0`・`\{X \le t\}`（引数なし）→ その条件
+ * - ほか（集合の名前 `A`・集合の式）→ `x \in A`（引数が 2 つ・3 つなら `(x, y) \in A`）
+ * 引数の無い `\mathbf 1_A`（`\int \mathbf 1_A\,d\mu` の中）と、行の頭の定義の左辺 `\mathbf{1}_{[a,b]}(x) = …`（308）は今のまま名前（RD3 の `{one_S}`）
+ */
+function indicatorValues(toks: Token[]): Token[] {
+  if (!toks.some((t) => t === '\\mathbf' || t === '\\boldsymbol')) return toks
+  const skip = (k: number) => {
+    while (SPACES.has(toks[k] ?? '') || isSpaceTok(toks[k])) k++
+    return k
+  }
+  const out: Token[] = []
+  for (let k = 0; k < toks.length; k++) {
+    const t = toks[k]
+    if (t !== '\\mathbf' && t !== '\\boldsymbol') {
+      out.push(t)
+      continue
+    }
+    // 太字の 1 と添字
+    let j = toks[k + 1] === '{' && toks[k + 2] === '1' && toks[k + 3] === '}' ? k + 4 : toks[k + 1] === '1' ? k + 2 : -1
+    if (j < 0 || toks[j] !== '_') {
+      out.push(t)
+      continue
+    }
+    let sub: Token[]
+    if (toks[j + 1] === '{') {
+      const close = closeBraceAt(toks, j + 1)
+      sub = toks.slice(j + 2, close)
+      j = close + 1
+    } else {
+      sub = toks.slice(j + 1, j + 2)
+      j += 2
+    }
+    const p = skip(j)
+    const paren = bracketSpan(toks, p, ['('])
+    const args = paren ? splitTop(paren.inner, (x) => x === ',').filter((a) => a.some((x) => !SPACES.has(x))) : []
+    const next = paren ? paren.next : j
+    // 行の頭の定義の左辺（308）は名前のまま
+    const lead = toks.slice(0, k).every((x) => SPACES.has(x) || isSpaceTok(x))
+    const cond = lead && paren && DEFINE_SIGNS.has(toks[skip(next)] ?? '') ? null : indicatorCondition(indicatorValues(sub), args.map(indicatorValues))
+    if (cond === null) {
+      out.push(t)
+      continue
+    }
+    out.push('\\gpindicator', '\\left', '(', '\\begin', '{', ...'cases', '}', '1', '&', ...cond, '\\\\', '0', '\\end', '{', ...'cases', '}', '\\right', ')')
+    k = (cond.length > 0 && args.length === 0 ? j : next) - 1
+  }
+  return out
+}
+
+/** 指示関数の添字 `sub` と引数 `args` から、場合分けの条件（LaTeX の字句）。値にしない形なら null */
+function indicatorCondition(sub: Token[], args: Token[][]): Token[] | null {
+  const bare = sub.filter((x) => !SPACES.has(x) && !isSpaceTok(x))
+  if (bare.length === 0) return null
+  const top = topLevel(bare)
+  // 条件の添字（引数なし）。外側の波括弧 \{x > 0\} は外す
+  if (bare.some((x, i) => top[i] && INDICATOR_RELATIONS.has(x)) || (braceSpan(bare, 0)?.next === bare.length && !bare.includes('\\mid'))) {
+    if (args.length > 0) return null
+    const brace = braceSpan(bare, 0)
+    return brace && brace.next === bare.length ? brace.inner : bare
+  }
+  if (args.length === 0) return null
+  // 区間の直書き（直積なら引数ごと）
+  const parts = splitTop(bare, (x) => x === '\\times')
+  const intervals = parts.map(intervalBounds)
+  if (intervals.every((v) => v !== null)) {
+    if (intervals.length !== args.length) return null
+    const out: Token[] = []
+    intervals.forEach((v, i) => {
+      if (i > 0) out.push('\\land')
+      if (v!.lo) out.push(...v!.lo, v!.loOpen ? '<' : '\\le')
+      out.push(...args[i])
+      if (v!.hi) out.push(v!.hiOpen ? '<' : '\\le', ...v!.hi)
+      if (!v!.lo && !v!.hi) out.push('=', ...args[i])
+    })
+    return out
+  }
+  // 集合の名前・集合の式への所属
+  const point = args.length === 1 && args[0].length === 1 ? args[0] : ['\\left', '(', ...args.flatMap((a, i) => (i > 0 ? [',', ...a] : a)), '\\right', ')']
+  return [...point, '\\in', ...bare]
+}
+
+/** 区間の直書き `[a, b)`・`\left(a,b\right]` の端（±∞ の端は null）と開閉。区間でなければ null */
+function intervalBounds(toks: Token[]): { lo: Token[] | null; hi: Token[] | null; loOpen: boolean; hiOpen: boolean } | null {
+  const q = toks.filter((x) => !SPACES.has(x) && !isSpaceTok(x))
+  const span = bracketSpan(q, 0, ['[', '(', '\\lbrack'])
+  if (!span || span.next !== q.length) return null
+  const ends = splitTop(span.inner, (x) => x === ',')
+  if (ends.length !== 2 || ends.some((e) => e.length === 0)) return null
+  const infinite = (e: Token[]) => e.length <= 2 && e[e.length - 1] === '\\infty' && (e.length === 1 || e[0] === '-' || e[0] === '+')
+  const open = q[q[0] === '\\left' ? 1 : 0] === '('
+  const close = q[q.length - 1]
+  return { lo: infinite(ends[0]) ? null : ends[0], hi: infinite(ends[1]) ? null : ends[1], loOpen: open, hiOpen: close === ')' }
 }
 
 /** 極限で確かめる主張の記号（行の深さ 0 にあるもの） */
