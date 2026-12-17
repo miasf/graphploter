@@ -547,6 +547,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "ub" | "lb" | "maximal" | "minimal" | "supof" | "infof" | "maxof" | "minof" => OpKind::Func,
         // ベクトルと行列（計画 M6・M7）
         "det" | "tr" | "inv" | "transpose" | "norm" | "dot" | "cross" | "angle" | "ker" | "im" | "dim" | "rank" | "eig" => OpKind::Func,
+        // 張る空間 @span(v₁, …, v_k)（latex.ts が \operatorname{span}\{…\} から作る。列が v_i の行列の像と同じ。文書 23 の ST4・D11）
+        "span" => OpKind::Func,
         // 図形の関数（L1。expand/geometry.rs）
         "mid" | "divide" | "centroid" | "dist" | "foot" | "reflect" | "rotate" | "meet" | "circumcenter" | "incenter" | "orthocenter" => OpKind::Func,
         // 対角化・ジョルダン標準形・グラム・シュミット（1 行にそれだけ。文書 8 の LA1）

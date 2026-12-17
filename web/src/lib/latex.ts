@@ -2083,6 +2083,18 @@ class Converter {
           this.out += ` ${s} `
           return
         }
+        // 張る空間 span{v₁, …, v_k} → @span(v₁, …, v_k)（文書 23 の ST4・D11）。列が v_i の行列の像と同じ図・説明（1 本でも直線。虚部と読まない）。
+        // 中身は組・ベクトルの名前・スライダーの文字を含む成分。dim span{…} は階数
+        if ((name === 'operatorname' || name === 'mathrm') && (s === 'span' || s === 'Span')) {
+          while (SPACES.has(this.peek() ?? '')) this.i++
+          const brace = braceSpan(this.toks, this.i)
+          if (!brace) throw new LatexError('span の後には、span\\{v_1, v_2\\} のように、ベクトルを波括弧に入れて並べてください')
+          const parts = splitTop(brace.inner, (t) => t === ',').map((p) => new Converter(p).run().trim())
+          if (parts.some((p) => p === '')) throw new LatexError('span\\{…\\} の中に、ベクトルをカンマで区切って書いてください')
+          this.i = brace.next
+          this.out += ` @span(${parts.join(',')}) `
+          return
+        }
         // 像 im A・Image A・range A（Im A と同じ。引数がスカラーなら虚部）
         if (['im', 'Image', 'image', 'Ran', 'ran', 'range'].includes(s)) {
           this.out += ' Im '
