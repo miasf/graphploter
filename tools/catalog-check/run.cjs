@@ -173,6 +173,11 @@ function judge(item, rec, partial) {
       if (!rows.some(drawn)) return { ok: false, why: '三角形も点も無い' }
       if (item.kind && !kindOk(item.kind)) return { ok: false, why: `種類が ${item.kind} に合わない` }
       for (const name of item.noAdd || []) if ((rec.added || []).some((a) => normName(a) === normName(name))) return { ok: false, why: `${name} のスライダーを足した` }
+      // paramRows: LaTeX がこの正規表現に合う行は、パラメータの行（スライダー）になっていること（座標の名前の行 r = 0.5。RD10）
+      for (const p of item.paramRows || []) {
+        const r = (rec.rows || []).find((x) => new RegExp(p).test(x.latex || ''))
+        if (!r || !r.param) return { ok: false, why: `${p} の行がパラメータでない${r ? `: ${r.kind || r.error || ''}` : ''}` }
+      }
       return { ok: true, why: '' }
     }
     case 'true':
@@ -182,7 +187,7 @@ function judge(item, rec, partial) {
       return kindOk('恒等式') ? { ok: true, why: '' } : { ok: false, why: '種類に恒等式が無い' }
     case 'hint': {
       const re = new RegExp(item.hint)
-      const hit = (rec.rows || []).some((r) => re.test(`${r.error || ''}\n${r.info || ''}\n${r.unfinished || ''}`))
+      const hit = (rec.rows || []).some((r) => re.test(`${r.error || ''}\n${r.info || ''}\n${r.unfinished || ''}\n${(r.buttons || []).join('\n')}`))
       return hit ? { ok: true, why: '' } : { ok: false, why: `案内に ${item.hint} が無い` }
     }
     case 'notKind': {

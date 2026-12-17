@@ -1,5 +1,6 @@
 // params.ts のテスト。実行: npm test
-import { addButtons, complexLatex, fitRotation, missingParam, missingParams, formatNumber, formatShown, pairs, plainNumber, prettyName, sequenceDefinitionName, sequenceInitialLatex, sliderValue, stopValue } from './params.ts'
+import { latexToText } from './latex.ts'
+import { addButtons, complexLatex, fitRotation, missingParam, missingParams, formatNumber, formatShown, pairs, plainNumber, prettyName, readAsUnused, sequenceDefinitionName, sequenceInitialLatex, sliderValue, stopValue } from './params.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -92,6 +93,18 @@ check('関数の呼び出しは定義', addButtons(['a', 'g'], 'y=a+g\\left(x\\r
   { label: 'g(x) の定義を追加', names: ['g'] },
 ])
 check('名前なし', addButtons([]), [])
+
+// 「x を v と読む」（文書 21 の RD10）: 組の行で使えない x を、使っていない媒介変数 v と読み替える
+{
+  const err = (name: string, allowed: string) => `変数 '${name}' はここでは使えません（使える変数: ${allowed}）`
+  const read = (latex: string, e: string) => readAsUnused(e, latex, latexToText(latex))
+  check('x を v と読む', read(String.raw`(3u^4 + x u^2, -4u^3 - 2xu, u)`, err('x', 'u, v')), { label: 'x を v と読む', latex: String.raw`(3u^4 + v u^2, -4u^3 - 2vu, u)` })
+  check('命令の中の x は変えない', read(String.raw`\left(u,\exp(x)u,\operatorname{max}(x,u)\right)`, err('x', 'u, v'))?.latex, String.raw`\left(u,\exp(v)u,\operatorname{max}(v,u)\right)`)
+  check('媒介変数を全部使っていれば出さない', read('(u, v, x)', err('x', 'u, v')), null)
+  check('媒介変数を 1 つも使っていなければ出さない', read('(x, x^2)', err('x', 'u, v')), null)
+  check('組でない行は出さない', read('y = xu', err('x', 'u, v')), null)
+  check('ほかの誤りは出さない', read('(u, x)', '変数 x はまだ使えません'), null)
+}
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('params.ts: すべて成功')

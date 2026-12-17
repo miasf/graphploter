@@ -326,6 +326,45 @@ function boundInSets(text: string): Set<string> {
   return bound
 }
 
+/** 自動の座標系の座標の名前（計算エンジン用。直交座標の x・y・z は除く） */
+const COORD_WORDS = ['r', 'theta', 'phi', 'rho']
+
+/**
+ * 座標の名前（r・θ・φ・ρ）を左辺にした定数の行（`r = 0.5`・`phi = (1+sqrt(5))/2`）なら、その名前（計算エンジン用）。
+ * 右辺が座標（x・y・z・r・θ・φ・ρ）を使う・関係が 2 つ以上あるなら null（文書 21 の D14）
+ */
+export function coordConstantName(text: string): string | null {
+  const m = /^\s*([A-Za-zθϑφϕρ]+)\s*=(?!=)(.*)$/s.exec(text)
+  if (!m) return null
+  const name = ALIAS[m[1]] ?? m[1]
+  const rhs = m[2]
+  if (!COORD_WORDS.includes(name) || rhs.trim() === '' || /[=<>≤≥≠∈,;∣⦃]/.test(rhs)) return null
+  return words(rhs).some((w) => ['x', 'y', 'z', ...COORD_WORDS].includes(ALIAS[w] ?? w)) ? null : name
+}
+
+/**
+ * 行（計算エンジン用の式）が座標でない意味で使っている座標の名前（r・θ・φ・ρ。文書 21 の D14）。
+ * 直交座標と一緒に使う（x・y と。φ・ρ は球座標で z も座標でないので z とも）か、組 (…) の成分に使う名前。
+ * 集合の書き方・範囲の括弧で束縛した媒介変数（#282）・関数の定義 f(θ) = … の引数・座標の名前の定数の行そのものは数えない。
+ * ほかの行がこの組の名前を左辺にした定数の行（r = 0.5）は、座標系の自動の判定に使わずにパラメータにする
+ */
+export function nonCoordUses(text: string): Set<string> {
+  const out = new Set<string>()
+  const t = text.trim()
+  if (t === '' || coordConstantName(t)) return out
+  const used = new Set(words(t).map((w) => ALIAS[w] ?? w))
+  const bound = boundInSets(t)
+  const def = /^[A-Za-z]\w*(_\{?\w+\}?)?\s*\(([^()]*)\)\s*=/.exec(t)
+  if (def) for (const w of words(def[2])) bound.add(ALIAS[w] ?? w)
+  const tuple = t.startsWith('(')
+  for (const n of COORD_WORDS) {
+    if (!used.has(n) || bound.has(n)) continue
+    const cartesian = used.has('x') || used.has('y') || ((n === 'phi' || n === 'rho') && used.has('z'))
+    if (cartesian || tuple) out.add(n)
+  }
+  return out
+}
+
 /** 自動の座標系: 座標の名前（計算エンジン用）・写像（変数は x, y, z）・範囲を書く角度 */
 export interface AutoCoord {
   kind: AutoCoordKind
@@ -343,11 +382,15 @@ export interface AutoCoord {
  * 角度の向きは Desmos などと同じく、θ が xy 平面での角（x 軸から）、φ が z 軸からの角。
  * `defined` は、パラメータ・定義の名前（同じ名前があれば自動にしない）。
  * 関係（=・<・≤ など）の無い式・組 (…) の式・関数の定義 f(θ) = … と、
- * 集合の書き方の中で r・θ などが束縛されている（範囲の条件に出る）式（媒介変数の領域。#282）は対象外
+ * 集合の書き方の中で r・θ などが束縛されている（範囲の条件に出る）式（媒介変数の領域。#282）は対象外。
+ * 座標の名前を左辺にした定数の行（r = 0.5）は、ほかの見えている行がその名前を座標でない意味で使っている（`nonCoord`。[`nonCoordUses`]）か、
+ * 「スライダーを追加」で足した行（`addedSlider`）ならパラメータ（対象外。文書 21 の D14）
  */
-export function autoCoord(text: string, flat: boolean, defined: Set<string>): AutoCoord | null {
+export function autoCoord(text: string, flat: boolean, defined: Set<string>, nonCoord: ReadonlySet<string> = new Set(), addedSlider = false): AutoCoord | null {
   const t = text.trim()
   if (t === '' || t.startsWith('(') || !/[=<>≤≥]/.test(t)) return null
+  const own = coordConstantName(t)
+  if (own && (addedSlider || nonCoord.has(own))) return null
   // 左辺が f(…) の形（関数の定義）
   if (/^[A-Za-z]\w*(_\{?\w+\}?)?\s*\([^()]*\)\s*=/.test(t)) return null
   const used = new Set(words(t).map((w) => ALIAS[w] ?? w))

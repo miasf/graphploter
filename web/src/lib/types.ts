@@ -467,6 +467,8 @@ export interface SliderStyle {
   stepExpr?: string
   /** stepExpr の値。値はこの刻みで最小値からそろえる */
   step?: number
+  /** 「スライダーを追加」で足した行。座標の名前の行（r = 1）でも、座標系の自動の判定に使わずパラメータにする（文書 21 の D14。古い保存データには無い） */
+  added?: boolean
 }
 
 /** 点の行の小窓（文書 18 の PP1。lib/paramPane.ts）。古い保存データには無い。無ければ出さない */

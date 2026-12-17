@@ -284,6 +284,54 @@ export function missingParams(error: string | undefined, lookup?: (first: string
   return [...new Set(names)].filter(paramNameOk)
 }
 
+/**
+ * 組の行の誤り「変数 'x' はここでは使えません（使える変数: u, v）」で、使える媒介変数の一部（u）だけを使い、残り（v）を使っていないなら、
+ * 「x を v と読む」ボタン（行の x を v に書き換えた LaTeX。文書 21 の RD10）。`text` は計算エンジン用の式（使っている名前を見る）。
+ * 文字 1 つの名前だけ。行が組 (…) でない・使える媒介変数を 1 つも使っていない・全部使っているなら null
+ */
+export function readAsUnused(error: string | undefined, latex: string, text: string): { label: string; latex: string } | null {
+  const m = error?.match(/変数 '([A-Za-z])' はここでは使えません（使える変数: ([a-z](?:, [a-z])*)）/)
+  if (!m || !/^\s*(\\left\s*)?\(/.test(latex)) return null
+  const from = m[1]
+  const allowed = m[2].split(', ')
+  // 関数の名前（sin など）はそのまま、ほかの文字の並び（続けて書いた積 xu）は 1 文字ずつ
+  const used = new Set(text.match(/[A-Za-z]+/g)?.flatMap((w) => (ENGINE_NAMES.includes(w) ? [w] : [...w])) ?? [])
+  if (!allowed.some((n) => used.has(n))) return null
+  const to = allowed.find((n) => !used.has(n))
+  if (!to || allowed.includes(from)) return null
+  const out = renameLetter(latex, from, to)
+  return out === latex ? null : { label: `${from} を ${to} と読む`, latex: out }
+}
+
+/** LaTeX の中の文字 from（命令の名前・\operatorname{…}・\text{…} の中は除く）を to に書き換える */
+function renameLetter(latex: string, from: string, to: string): string {
+  let out = ''
+  for (let i = 0; i < latex.length; ) {
+    if (latex[i] === '\\') {
+      const cmd = /^\\([A-Za-z]+|.)/.exec(latex.slice(i))?.[0] ?? '\\'
+      out += cmd
+      i += cmd.length
+      // 名前・文字列を書く命令の波括弧は、そのまま写す
+      if (/^\\(operatorname|text|textrm|mathrm|mbox)$/.test(cmd)) {
+        while (latex[i] === ' ') out += latex[i++]
+        if (latex[i] === '{') {
+          let depth = 0
+          do {
+            const c = latex[i++]
+            out += c
+            if (c === '{') depth++
+            else if (c === '}') depth--
+          } while (i < latex.length && depth > 0)
+        }
+      }
+      continue
+    }
+    out += latex[i] === from ? to : latex[i]
+    i++
+  }
+  return out
+}
+
 /** 決めていない名前が、スライダーにできる名前か。座標（x など）・定数（e, i）・内部の名前は除く */
 function paramNameOk(name: string): boolean {
   // 添字の付いた名前 omega0・k_B・bar_B2・bar_B_infty も（文書 21 の RD3。LaTeX の名前が無ければ下で外す）
