@@ -601,7 +601,7 @@ pub(crate) fn cancelled_in_f64(l: &Expr, r: &Expr, vars: &[&str], points: &[Vec<
 /// 桁落ちの物差し（文書 22 の RC4）: f64 の丸め（足し引きする項の大きさの和 Σ|項| の 2⁻⁵² 倍）が、表示範囲の |l − r| の最大の
 /// この倍を超えたら、f64 では桁が足りない（曲線の位置が表示範囲のこの割合より大きく揺れる）。
 /// 10¹⁵ + y = 10¹⁵ + x²（箱 ±2）は 0.02（刻み 0.125 の階段）、10¹⁰ は 2·10⁻⁷（f64 で足りる。曲線の格子の誤差 10⁻⁴ より小さい）
-const CANCEL_RATIO: f64 = 1e-6;
+pub(crate) const CANCEL_RATIO: f64 = 1e-6;
 
 /// 足し引きでつながった項（一番外の和・差・符号だけをほどく）。符号と項
 fn additive_terms<'a>(e: &'a Expr, sign: f64, out: &mut Vec<(f64, &'a Expr)>) {
@@ -622,19 +622,52 @@ fn additive_terms<'a>(e: &'a Expr, sign: f64, out: &mut Vec<(f64, &'a Expr)>) {
 /// 桁落ちを見る格子（今の表示範囲 [`crate::expand::view_box`]。2D は 21 × 21 点で縦の座標は 0、3D は 9³ 点。位置は格子の線からずらす）での `e` の値。
 /// 変数は表示中の 3 つの座標。命令列にできなければ None
 fn on_cancel_grid(e: &Expr, vars: &[&str], consts: &Params) -> Option<Vec<C>> {
-    let prog = Program::compile_with(e, vars, consts).ok()?;
+    on_grid(e, vars, consts, &cancel_grid(None, vars.len()))
+}
+
+/// 桁落ちを見る格子の大きさ（1 つの座標の点の数と、動かす座標の数。[`on_cancel_grid`]）
+fn cancel_grid_size() -> (usize, usize) {
+    if flat_view() {
+        (21, 2)
+    } else {
+        (9, 3)
+    }
+}
+
+/// 桁落ちを見る格子の、座標 `a` の `k` 番目の値（今の表示範囲を n 等分し、格子の線からずらす）
+fn cancel_at(a: usize, k: usize) -> f64 {
+    const SHIFT: [f64; 3] = [0.37, 0.61, 0.29];
     let b = crate::expand::view_box();
-    let (n, dims): (usize, usize) = if flat_view() { (21, 2) } else { (9, 3) };
-    let total = n.pow(dims as u32);
-    let shift = [0.37, 0.61, 0.29];
-    let at = |a: usize, k: usize| b[2 * a] + (b[2 * a + 1] - b[2 * a]) * (k as f64 + shift[a]) / n as f64;
-    let mut cols: Vec<Vec<f64>> = vec![Vec::with_capacity(total); vars.len()];
+    let (n, _) = cancel_grid_size();
+    b[2 * a] + (b[2 * a + 1] - b[2 * a]) * (k as f64 + SHIFT[a]) / n as f64
+}
+
+/// 桁落ちを見る格子の点（`width` 個の列。4 つ目からの列と動かさない座標は 0）。`fixed` の座標は動かさない
+/// （陽関数の値の座標。式が使わないので、残りの座標の格子だけで足りる。文書 22 の RC16）
+fn cancel_grid(fixed: Option<usize>, width: usize) -> Vec<Vec<f64>> {
+    let (n, dims) = cancel_grid_size();
+    let moving: Vec<usize> = (0..dims).filter(|&a| Some(a) != fixed).collect();
+    let total = n.pow(moving.len() as u32);
+    let mut cols: Vec<Vec<f64>> = vec![Vec::with_capacity(total); width];
+    let values: Vec<Vec<f64>> = (0..dims).map(|a| (0..n).map(|k| cancel_at(a, k)).collect()).collect();
     for k in 0..total {
-        let idx = [k % n, (k / n) % n, k / (n * n)];
-        for (a, col) in cols.iter_mut().enumerate().take(3) {
-            col.push(if a < dims { at(a, idx[a]) } else { 0.0 });
+        let mut idx = [None; 3];
+        let mut rest = k;
+        for &a in &moving {
+            idx[a] = Some(rest % n);
+            rest /= n;
+        }
+        for (a, col) in cols.iter_mut().enumerate() {
+            col.push(idx.get(a).copied().flatten().map_or(0.0, |i| values[a][i]));
         }
     }
+    cols
+}
+
+/// 格子の点 `cols` での `e` の値（変数は `vars`）。命令列にできなければ None
+fn on_grid(e: &Expr, vars: &[&str], consts: &Params, cols: &[Vec<f64>]) -> Option<Vec<C>> {
+    let prog = Program::compile_with(e, vars, consts).ok()?;
+    let total = cols.first().map_or(0, Vec::len);
     let inputs: Vec<&[f64]> = cols.iter().map(Vec::as_slice).collect();
     let mut out = vec![C::new(0.0, 0.0); total];
     prog.eval_batch(&inputs, &mut out);
@@ -674,6 +707,43 @@ pub(crate) fn cancels_in_f64(l: &Expr, r: &Expr, vars: &[&str], consts: &Params)
         }
     }
     any && smax > 0.0 && smax * f64::EPSILON / 2.0 > CANCEL_RATIO * fmax
+}
+
+/// 陽関数「表示中の座標 `axis` = f」の f を f64 で計算する丸め（f の足し引きの項の大きさの和の 2⁻⁵³ 倍）の、描く尺度
+/// （桁落ちを見る格子での |座標 − f| の最大）に対する割合（文書 22 の RC16・issue #367）。[`CANCEL_RATIO`] を超えたら桁落ち。
+/// [`cancels_in_f64`] の l = 座標・r = f と同じ格子・同じ物差しだが、f は値の座標を使わないので、残りの座標の格子（2D は 21 点・3D は 9² 点）
+/// だけで f を計算し、値の座標は格子の両端で |座標 − f| を測る（格子の全部で測った最大と同じ）。丸めは f の項だけで数える
+/// （座標そのものの丸めは描き方の誤差で、f をまとめても変わらない）。
+/// y = 10²⁰ + x² − 10²⁰ は f がどこでも 0 で、割合は 10⁴ ほど。f の足し引きの項が 1 つ（打ち消しが無い）・格子で値が無いなら 0（格子も計算しない）
+pub(crate) fn explicit_rounding(axis: usize, f: &Expr, vars: &[&str], consts: &Params) -> f64 {
+    let mut terms = Vec::new();
+    additive_terms(f, 1.0, &mut terms);
+    if terms.len() < 2 {
+        return 0.0;
+    }
+    let abs = |e: &Expr| Expr::Call(Func::Abs, vec![e.clone()]);
+    let size = if terms.len() <= 64 {
+        terms.iter().map(|(_, t)| abs(t)).reduce(|a, t| Expr::Bin(BinOp::Add, Box::new(a), Box::new(t))).unwrap_or(Expr::Num(0.0))
+    } else {
+        abs(f)
+    };
+    let cols = cancel_grid(Some(axis), vars.len());
+    let (Some(s), Some(v)) = (on_grid(&size, vars, consts, &cols), on_grid(f, vars, consts, &cols)) else { return 0.0 };
+    let (n, dims) = cancel_grid_size();
+    let ends: Vec<f64> = if axis < dims { vec![cancel_at(axis, 0), cancel_at(axis, n - 1)] } else { vec![0.0] };
+    let (mut smax, mut fmax) = (0.0f64, 0.0f64);
+    for (s, v) in s.iter().zip(&v) {
+        if finite_c(s) && finite_c(v) {
+            smax = smax.max(s.norm());
+            for &y in &ends {
+                fmax = fmax.max((C::new(y, 0.0) - v).norm());
+            }
+        }
+    }
+    if smax == 0.0 {
+        return 0.0;
+    }
+    smax * f64::EPSILON / 2.0 / fmax
 }
 
 /// `e`（表示中の座標の式）が、`l − r` の値がある格子の点の全部で値を持つか（まとめた式が元の式の定義される所を落とさないか。文書 22 の RC4）
@@ -720,6 +790,29 @@ pub(crate) struct Combined {
 /// 両辺 l, r（座標・パラメータは文字のまま）の差を厳密の道でまとめる（文書 22 の RC4・D4。仕事の上限は RD9 と同じ）。
 /// 差が 0（本当の恒等式）・厳密の道に無い関数・仕事が多すぎる・エンジンの式に戻せないなら None
 pub(crate) fn combined_difference(l: &Expr, r: &Expr, params: &Params) -> Option<Combined> {
+    combine_exactly(l, r, params, false)
+}
+
+/// 陽関数の右辺 f（座標・パラメータは文字のまま）を厳密の道でまとめる（文書 22 の RC16）。[`combined_difference`] の f − 0 と同じだが、
+/// まとめた値が 0（(10²⁰ + x) − 10²⁰ − x。f64 では −x になる）なら、式 0 を返す
+pub(crate) fn combined_value(f: &Expr, params: &Params) -> Option<Combined> {
+    combine_exactly(f, &Expr::Num(0.0), params, true)
+}
+
+/// エンジンの式に書き戻せる形か（[`crate::exact::latex::to_engine`] は、入力の名前の無い関数（場合分けの Piece・定義域の Guard）を書けない。
+/// 10²⁰ + floor(x) − 10²⁰ などの厳密の形に出る。文書 22 の RC16）
+fn engine_writable(t: &crate::exact::term::Term) -> bool {
+    use crate::exact::term::Term;
+    match t {
+        Term::Num(_) | Term::Atom(_) | Term::Sym(_) => true,
+        Term::Pow(a, b) => engine_writable(a) && engine_writable(b),
+        Term::Fn(f, args) => !f.names().is_empty() && args.iter().all(engine_writable),
+        Term::Add(v) | Term::Mul(v) | Term::Tuple(v) | Term::List(v) | Term::Matrix(_, _, v) => v.iter().all(engine_writable),
+    }
+}
+
+/// [`combined_difference`]・[`combined_value`]。`zero_ok` が偽なら、差が 0 のとき None
+fn combine_exactly(l: &Expr, r: &Expr, params: &Params, zero_ok: bool) -> Option<Combined> {
     use crate::exact::term::{self, Term};
     let defs = crate::expand::current_defs();
     let mut parts = Vec::new();
@@ -747,11 +840,16 @@ pub(crate) fn combined_difference(l: &Expr, r: &Expr, params: &Params) -> Option
         Some((diff, pairs, c.decimal))
     });
     let (diff, pairs, decimal) = found?;
-    if diff.is_zero() {
+    let zero = diff.is_zero();
+    if (zero && !zero_ok) || !engine_writable(&diff) {
         return None;
     }
-    let expr = crate::parser::parse(&crate::exact::latex::to_engine(&diff)).ok()?;
-    let expr = crate::expand::expand(&expr, params).ok()?;
+    let expr = if zero {
+        Expr::Num(0.0)
+    } else {
+        let expr = crate::parser::parse(&crate::exact::latex::to_engine(&diff)).ok()?;
+        crate::expand::expand(&expr, params).ok()?
+    };
     let style = crate::exact::latex::Style { decimal, input: false };
     let mut cancelled: Vec<String> = Vec::new();
     for i in pairs {
