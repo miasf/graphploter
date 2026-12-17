@@ -133,7 +133,9 @@ function stepItems(step) {
 async function loadApp() {
   const latex = await import(pathToFileURL(path.join(repo, 'web/src/lib/latex.ts')).href)
   const samples = await import(pathToFileURL(path.join(repo, 'web/src/lib/samples.ts')).href)
-  return { latexToText: latex.latexToText, groups: samples.SAMPLE_GROUPS }
+  // Σm・Σd の行（ブール代数の記法。画面は ⚙ が無くても自動で読む）は、画面と同じく命令の形にしてから変換する（文書 23 の ST9）
+  const latexToText = (l) => latex.latexToText(latex.isBooleanNotation(l) ? latex.booleanLatex(l) : l)
+  return { latexToText, groups: samples.SAMPLE_GROUPS }
 }
 
 async function draft(step) {

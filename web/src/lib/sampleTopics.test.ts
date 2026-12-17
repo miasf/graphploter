@@ -2,7 +2,7 @@
 // 各ステップ（ST4〜ST16）は、自分の塊の行だけを書き換える（塊は空行とコメントで離してある。並べて足してもぶつからないように）。
 // 数は「今ある欄」の数（足したら直す）。新しい欄は、まだ足していないうちは null（欄が無いこと）、足したら数。
 import { SAMPLE_GROUPS } from './samples.ts'
-import { latexToText } from './latex.ts'
+import { sampleRowText } from './sampleChecks.ts'
 
 function check(actual: unknown, expected: unknown, name = '') {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
@@ -32,10 +32,10 @@ const TABLE: Record<string, [string, number] | null> = {
 
   // ---- ST4（span のサンプル 1 つ）・ST9（連立・記法）。ベクトル・行列は ST4 ----
   'ベクトル・行列': ['式と計算', 6],
-  '連立方程式・不等式': ['式と計算', 7],
-  '数学の記法': ['式と計算', 14],
-  '論理': null,
-  '離散数学': null,
+  '連立方程式・不等式': ['式と計算', 15],
+  '数学の記法': ['式と計算', 20],
+  '論理': ['式と計算', 11],
+  '離散数学': ['式と計算', 13],
 
   // ---- ST6（名前のある平面曲線） ----
   '名前のある曲線（陰関数）': ['グラフと座標', 34],
@@ -149,7 +149,7 @@ for (const g of SAMPLE_GROUPS) {
     for (const row of s.items) {
       if (!row.latex.trim()) throw new Error(`「${s.label}」に空の式`)
       try {
-        latexToText(row.latex)
+        sampleRowText(row)
       } catch (e) {
         throw new Error(`「${s.label}」の式が変換できない: ${row.latex}: ${(e as Error).message}`)
       }
