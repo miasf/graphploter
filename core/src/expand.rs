@@ -4906,6 +4906,28 @@ impl<'a> Expander<'a> {
             BinOp::Div => crate::diff::div(x, y),
             BinOp::Pow => crate::diff::pow(x, y),
         };
+        // 片方の端が ±∞ で、もう片方の端が 0 の向こう側に来うる（式か、0 の向こう側の数）なら、0 で 2 つに分ける
+        // （文書 22 の RC14。#363）: (−∞, b] = (−∞, min(b, 0)] + [min(b, 0), b]、[a, ∞) = [a, max(a, 0)] + [max(a, 0), ∞)。
+        // (−∞, b] の変換 t = b − s/(1−s) では、b > 0 のとき中身の山（e^{−t²} の t = 0）が s の区間の真ん中へ動き、
+        // ガウス・クロンロッドの 15 点の和と 7 点の和の差（誤差の見積もり）が許しを超えて値を出さなかった（値そのものは 10⁻⁷ まで合っていた）。
+        // 分ければ、半無限の側の変換の形が b によらず、端の点の集まる s = 0 に山が来る（RC7 の (−∞, ∞) の分け方と同じ考え）。
+        // 半無限の側の端 min(b, 0)・max(a, 0) は、もう分けない（[`surely_signed`]）
+        if self.int_depth == 0 && !has_integral(body) {
+            let split = match (inf(&lo), inf(&hi)) {
+                (Some(-1.0), None) if !surely_signed(&hi, -1.0) => Some(Expr::Call(crate::functions::Func::Min, vec![hi.clone(), num(0.0)])),
+                (None, Some(1.0)) if !surely_signed(&lo, 1.0) => Some(Expr::Call(crate::functions::Func::Max, vec![lo.clone(), num(0.0)])),
+                _ => None,
+            };
+            if let Some(c) = split {
+                let c = match self.constant_value(&c) {
+                    Some(v) if v.im == 0.0 => num(v.re),
+                    _ => c,
+                };
+                let left = self.integral(var, &[lo.clone(), c.clone()], body)?;
+                let right = self.integral(var, &[c, hi.clone()], body)?;
+                return Ok(b(BinOp::Add, left, right));
+            }
+        }
         let s = Expr::Var("#s".into());
         let one_minus_s = b(BinOp::Sub, num(1.0), s.clone());
         // 置き換え: t = φ(s)、dt = φ'(s) ds。s の範囲 [s0, s1]
@@ -9745,6 +9767,21 @@ fn has_integral(e: &Expr) -> bool {
         Expr::Bin(_, a, b) => has_integral(a) || has_integral(b),
         Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args) => args.iter().any(has_integral),
         Expr::Apply { args, .. } => args.iter().any(has_integral),
+        _ => false,
+    }
+}
+
+/// 式の値が、どの座標でも 0 か `sign` の向き（−1 なら 0 以下、1 なら 0 以上）にあると形から分かるか
+/// （数・その向きの数を含む min（0 以下）・max（0 以上）・符号を変えたもの）。分からなければ false（文書 22 の RC14。
+/// 半無限の積分を 0 で分けた後の端 min(b, 0)・max(a, 0)、RC7 の (−∞, 0] の根 min(t₀, 0) をもう一度分けない）
+fn surely_signed(e: &Expr, sign: f64) -> bool {
+    use crate::functions::Func;
+    match e {
+        Expr::Num(v) => v * sign >= 0.0,
+        Expr::Neg(a) => surely_signed(a, -sign),
+        Expr::Call(Func::Min, args) if sign < 0.0 => args.iter().any(|a| surely_signed(a, sign)),
+        Expr::Call(Func::Max, args) if sign > 0.0 => args.iter().any(|a| surely_signed(a, sign)),
+        Expr::Call(Func::Min | Func::Max, args) => args.iter().all(|a| surely_signed(a, sign)),
         _ => false,
     }
 }
