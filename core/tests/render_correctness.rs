@@ -47,3 +47,16 @@ fn rc1_pointwise_note_says_why_once() {
     let m = run_2d("y=@prod(k,1,∞) (1+x/k)", (0.5, 3.0));
     assert!(!m.kind().contains(WHY), "{}", m.kind());
 }
+
+/// RC8（D8・#362）: 極限だけの行の説明（種類の文）に、振れ幅の縮み方と n = 2^47 に残る振れ幅が出る
+#[test]
+fn rc8_limit_row_explains_residual_amplitude() {
+    for (src, var) in [("@lim(n,∞) sin(n)/sqrt(n)", "n"), ("@lim(x,∞) sin(x)/sqrt(x)", "x")] {
+        let m = run_2d(src, (-3.0, 3.0));
+        let kind = m.kind();
+        assert!(kind.contains(&format!("振れ幅は {var}^(−0.5) ほどで縮みます。{var} = 2^47 で ±")) && kind.contains("値はその桁まで"), "{src}: {kind}");
+    }
+    // 振れ幅を見ない（遠くの項の値がそろう）列には出ない
+    let m = run_2d("@lim(n,∞) sin(n)/n", (-3.0, 3.0));
+    assert!(!m.kind().contains("振れ幅"), "{}", m.kind());
+}

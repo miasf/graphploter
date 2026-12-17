@@ -112,7 +112,7 @@ pub(crate) fn analyze(
     let (right, er) = if (finite && (graph || side_ >= 0)) || target == f64::INFINITY { approach(sampler, 1.0)? } else { unknown };
     let mut report = Report {
         variable: variable.to_string(), target, side: side_, left, right, defined: None, sequence: false, lesson: Vec::new(), convergence: None, cycle: Vec::new(),
-        errors: [el, er],
+        errors: [el, er], decay: None,
     };
     if !graph {
         return Ok((report, None));
