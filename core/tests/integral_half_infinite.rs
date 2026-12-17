@@ -144,3 +144,22 @@ fn rc14_normal_cdf_curve_is_unbroken() {
     // y は 0〜1 の中
     assert!(pts[first..=last].iter().all(|p| (-1e-6..=1.0 + 1e-6).contains(&p[1])), "{src}: y が 0〜1 の外");
 }
+
+/// 区間の中の細い山（#364）: 端が式の有限の区間 [0, x] が広がって山 t = 5 が 15 点の間に落ちると、値を出さなくなる。
+/// 値は端が数の積分（今も正しい道）と比べる
+#[test]
+#[ignore = "#364: 変数の端の積分で、区間の中の細い山があると x が山を越えた所から値なし"]
+fn narrow_peak_inside_a_variable_interval() {
+    let xs: Vec<f64> = (0..=12).map(|k| k as f64).collect();
+    for (src, constant_of) in [
+        ("@int(t,0,x) e^(-(t-5)^2/0.01)", "@int(t,0,{x}) e^(-(t-5)^2/0.01)"),
+        ("@int(t,0,x) e^(-(t-5)^2)", "@int(t,0,{x}) e^(-(t-5)^2)"),
+        ("@int(t,-∞,x) e^(-(t-5)^2)", "@int(t,-∞,{x}) e^(-(t-5)^2)"),
+    ] {
+        let vs = values(src, &xs);
+        for (&x, v) in xs.iter().zip(vs) {
+            let want = constant(&constant_of.replace("{x}", &format!("({x})")));
+            assert!((v - want).abs() <= 1e-8, "{src}（x = {x}）: {v}（正しくは {want}）");
+        }
+    }
+}

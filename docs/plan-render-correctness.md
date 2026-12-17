@@ -42,6 +42,7 @@
 | RC12 | まだ | |
 | RC13 | まだ | |
 | RC14 | 済み（2026-12-17。ブランチ rc14。#363） | **原因**（見込みどおり）: $(-\infty, b]$ の変換 $t = b - \frac{s}{1-s}$（`integral` → `integral_checked`）で、$b > 0$ のとき中身の山 $t = 0$ が $s = \frac{b}{1+b}$（$u$ の区間の真ん中の幅 0.25 の区間）へ動き、ガウス・クロンロッドの 15 点の和 K と 7 点の和 G の差（誤差の見積もり）が許し $10^{-5}(1 + \lvert K\rvert)$ を超えて Guard が NaN にしていた。$\int_{-\infty}^{x} e^{-t^2}dt$ の $\lvert K - G\rvert$ は $x = 0$ で $7.3 \times 10^{-6}$（余裕 $1.2 \times 10^{-5}$）、$x = 0.3$ で $2.7 \times 10^{-5}$、$x = 1$ で $2.5 \times 10^{-4}$、$x = 3$ で $7.3 \times 10^{-3}$（K そのものの誤差は $x = 3$ でも $5 \times 10^{-7}$。変換の端や NaN の出所ではなく、見積もりの側）。同じ式の変換を Python で写して確かめた。$\int_{-\infty}^{x}\frac{1}{1+t^2}dt$ も $x \ge 2$ で同じく NaN だった。**直し**: `expand.rs` の `integral` の、いちばん外側の誤差を見積もる道（`int_depth == 0` で中に積分が無い）で、片方の端が ±∞、他方の端が 0 の向こう側に来うる（数でない式か、0 の向こう側の数）なら 0 で分ける: $\int_{-\infty}^{b} = \int_{-\infty}^{\min(b,0)} + \int_{\min(b,0)}^{b}$、$\int_a^\infty = \int_a^{\max(a,0)} + \int_{\max(a,0)}^\infty$。半無限の側の端 $\min(b, 0)$ は形から 0 以下と分かるので、もう分けない（`surely_signed`。数・0 以下の数を含む min・0 以上の数を含む max・符号を変えたもの）。RC7 の跳びで分けた半無限の小区間（$\int_{-\infty}^{x} e^{-t^2}\operatorname{sign}(t-1)\,dt$ の $(-\infty, \min(1, x)]$）もここで分かれる。RC7 の $(-\infty, \infty)$ の小区間 $(-\infty, \min(t_0, 0)]$・$[\max(t_0, 0), \infty)$ は形から分けない（節の数は変わらない）。**テスト**（`integral_half_infinite.rs`）: ignore を外した `half_infinite_integrals_have_values_everywhere`（$x = -3, \dots, 3$ の 0.1 刻みで端が数の積分と $10^{-8}$）、`rc14_other_half_infinite_forms`（$\frac{e^{-t^2/2}}{\sqrt{2\pi}}$・$\frac{1}{1+t^2}$・$\int_x^\infty e^{-t}dt$・$\int_{-\infty}^x e^t dt$ を端が数の積分と、Wolfram の $\frac{1 + \operatorname{erf}(x/\sqrt2)}{2}$・$\frac\pi2 + \arctan x$・$e^{-x}$・$e^x$ の 6 点と）、`rc14_split_pieces_and_constant_ends`（跳び＋半無限 $\int_{-\infty}^{x} e^{-t^2}\operatorname{sign}(t-1)\,dt$ を Wolfram の 6 点と、端が 0 の向こう側の数で中身が座標を使う $\int_{-\infty}^{2} x e^{-t^2}dt$・$\int_{-2}^{\infty}$ を $\frac{\sqrt\pi}{2}(1 + \operatorname{erf}2)\,x$ と）、`rc14_normal_cdf_curve_is_unbroken`（$y = \int_{-\infty}^{x}\frac{e^{-t^2/2}}{\sqrt{2\pi}}dt$ を ±3 で描いて 401 頂点・切れ目 0・隣の頂点の x の間 0.015 以下。前は 293 頂点で $x > 0.5$ は 59）。直しを外すと新しい 4 つが落ちることを確かめた。`rc7_` の 2 つは通る（`rc7_smooth_integrals_are_unchanged` の節の数 5861・値のビットも同じ。$\int_0^x$ は端が数なので変わらない）。画面（5199、`--fast` の WASM）でも ±13 の全体で切れずに 401 個の点、console の誤り 0。`--guard RC7` は表の正規表現に合う正しい行が 0 項目、RC7 の作業者と同じく正規表現を `\int` にした一時の表で 6 個を run21 と比べ、変わった 0。**計画との違い**: (1) 端が数でも 0 の向こう側（$\int_{-\infty}^{2} f(t, x)\,dt$。中身が座標を使うので定数の道に行かないもの）なら分ける（同じ理由で $x \ne 0$ のほぼ全体が値なしだった。Python の写しで確かめた）。(2) $\int_x^\infty e^{-t}dt$ は依頼の「$x \ge 0$ だけ定義」ではなく、Wolfram でもどの実数 $x$ でも $e^{-x}$ なので、$x = -3, \dots, 3$ の全体で比べた。(3) 分ける点は 0 だけで、山の位置は探さない。Python の写しでは、山が 0 から遠い $\int_{-\infty}^{x} e^{-(t-5)^2}dt$ は前は $x \ge 6$ で値なし、分けた後は $x = 8$ まで描け、$x = 10$ で残りの有限の区間 $[0, 10]$ の真ん中に山が来て値なし（端が式の有限の区間 $\int_0^x$ の今までの弱さと同じ。直していない）。座標で動く山 $e^{-(t-x)^2}$ は、分けても分けなくても $10^{-10}$ で合う |
+| RC15 | まだ（2026-12-17 に本体が足した。#364） | |
 
 ## 1. 範囲と対象外
 
@@ -232,8 +233,9 @@ node tools/catalog-check/run.cjs ../catalog-work/catalog2.json 置き場 --guard
 | RC12 | 2 変数の erf の式の面を調べて直す: 354（半日で区切る） | RC11 | 小 | A |
 | RC13 | 流し直し・README・区切り | 全部 | 小 | C |
 | RC14 | 変数の端の半無限の積分（#363）: $\int_{-\infty}^{x} e^{-t^2}\,dt$ が $x > 0$ で値なし | RC7 | 小 | B |
+| RC15 | 変数の端の積分の区間の中の細い山（#364）: $\int_0^x e^{-(t-5)^2/0.01}\,dt$ が $x \ge 6$ で値なし | RC14 | 中 | B |
 
-**おすすめの順番**: RC0 → (RC1・RC2・RC8) → (RC3・RC6・RC7) → (RC4・RC5・RC11) → (RC9・RC10・RC12) → RC14（#363。RC7 の後、空いた作業者で）→ RC13。括弧の中は並べてよい（平均 3 人）。
+**おすすめの順番**: RC0 → (RC1・RC2・RC8) → (RC3・RC6・RC7) → (RC4・RC5・RC11) → (RC9・RC10・RC12) → RC14（#363。RC7 の後、空いた作業者で）→ RC15（#364）→ RC13。括弧の中は並べてよい（平均 3 人）。
 
 - RC0 が先: 期待の表と `ink` が無いと、GPU の側の直し（RC2・RC3）の完了を数で言えない
 - RC3 → RC4: どちらも `lib.rs` の 2D の陰関数の腕と GPU の選びを触る。RC4 はまとめた式を GPU に渡すので、RC3 の判定の後に書く
@@ -497,6 +499,21 @@ node tools/catalog-check/run.cjs ../catalog-work/catalog2.json 置き場 --guard
   2. 片方の端が $\pm\infty$ で、もう片方が座標の式のとき、0 で 2 つに分ける（$\int_{-\infty}^{x} = \int_{-\infty}^{\min(x,0)} + \int_{\min(x,0)}^{x}$ の形。RC7 のやること 3 と同じ）。原因が違えば、その原因に合う直し
 - **完了の条件**: `integral_half_infinite.rs` の ignore を外して通る（$x = -3, \dots, 3$ の 0.1 刻みで、端が数の積分と $10^{-8}$）。グラフ $y = \int_{-\infty}^{x}\frac{e^{-t^2/2}}{\sqrt{2\pi}}\,dt$ が表示範囲 ±3 の全体で切れない。issue #363 を閉じる
 - **壊してはいけないもの**: RC7 の `rc7_` のテスト（$\int_{-\infty}^{\infty}$ の分け方）・跳びの無い積分の値と節の数（`rc7_smooth_integrals_are_unchanged`）・`--guard RC7`
+- **README**: 無し
+
+### RC15: 変数の端の積分の区間の中の細い山（issue #364）
+
+2026-12-17 に RC14 の作業者が見つけ、本体が足した（RC13 の前に行う）。
+
+- **担当**: B（理由: 変数の端の積分の展開で、区間を分ける所を足す。直し方の案を比べて選ぶ）
+- **前提**: RC14（半無限の区間を 0 で分けた。`surely_signed`）
+- **目的**: 端が式の区間 $[a, x]$ が広がって、被積分関数の細い山が 15 点のガウス・クロンロッドの点の間に落ちると、7 点との差が許しを超えて値なしになる。$\int_0^x e^{-(t-5)^2/0.01}\,dt$ は $x \ge 6$ で値なし、$\int_0^x e^{-(t-5)^2}\,dt$・$\int_{-\infty}^x e^{-(t-5)^2}\,dt$ も $x = 10, 12$ で値なし
+- **触るファイル**: `core/src/expand.rs`（変数の端の積分の展開。`integral`・`jump_split_integral`・RC14 の分け方）、`core/tests/integral_half_infinite.rs`
+- **やること**
+  1. 直し方の案を比べて 0 章に書く: (a) 端が式の区間を、x によらない固定の点（被積分関数の中の $t$ の 1 次式の平方の中心 $t = 5$ のような山の候補・整数の点など）で分ける、(b) 区間を等分して足す（命令列が分割の数の倍になる）、(c) 誤差の見積もりで値を捨てず、区間を 2 つに分けて計算し直す段を展開に入れる。時間と展開した式の大きさも比べる
+  2. 選んだ案で直す。山の無い積分の値と展開した式の大きさが今と同じか、増えても理由を書く
+- **完了の条件**: `narrow_peak_inside_a_variable_interval` の ignore を外して通る。RC7・RC14 のテスト（`rc7_`・`rc14_`・`integral_half_infinite.rs` の全部）が通る。issue #364 を閉じる
+- **壊してはいけないもの**: 跳びの無い積分の値（`rc7_smooth_integrals_are_unchanged`）・`--guard RC7`（`\int` の正しかった行。表に無ければ一時の表で）
 - **README**: 無し
 
 ### RC13: 流し直しと README・区切り
