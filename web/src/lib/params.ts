@@ -286,7 +286,8 @@ export function missingParams(error: string | undefined, lookup?: (first: string
 
 /** 決めていない名前が、スライダーにできる名前か。座標（x など）・定数（e, i）・内部の名前は除く */
 function paramNameOk(name: string): boolean {
-  if (!/^([a-zA-Z]\d*|[A-Za-z]+(?:_[A-Za-z]+)?)$/.test(name)) return false
+  // 添字の付いた名前 omega0・k_B・bar_B2・bar_B_infty も（文書 21 の RD3。LaTeX の名前が無ければ下で外す）
+  if (!/^[A-Za-z](?:[A-Za-z_]*[A-Za-z])?\d*$/.test(name)) return false
   // 2 文字以上の名前は、名前に使える文字（\alpha・\hat{x} など。計画 M13）と、\operatorname{名前} の知らない名前（文書 21 の D3）だけ
   if (name.length > 1 && !/^[a-zA-Z]\d+$/.test(name) && nameLatex(name) === null && !operatorName(name)) return false
   return !isReserved(name)
@@ -309,7 +310,12 @@ export function addButtons(names: string[], latex = ''): { label: string; names:
 /** 数式入力欄の LaTeX で、文字 name が関数の呼び出しの形 name(…) で使われているか（name\left( か name( が続く） */
 export function calledAsFunction(latex: string, name: string): boolean {
   const l = latexName(name)
-  const n = l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  // 添字は括弧の有無を問わない（\varphi_1(x) と \phi_{1}）。\phi と \varphi・\overline と \bar は同じ名前（文書 21 の RD3）
+  const n = l
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/_\\\{((?:\\\\)?\w+)\\\}/g, (_, s: string) => `_(?:\\{\\s*${s}\\s*\\}|${s})`)
+    .replace(/^\\\\(phi|theta|rho|sigma)/, '\\\\(?:var)?$1')
+    .replace(/^\\\\overline/, '\\\\(?:overline|bar)')
   // 命令で始まる名前（\alpha・\operatorname{area}）は、前の文字を見ない（\cdot\operatorname{area}(x) の t で外さない）
   const before = l.startsWith('\\') ? '' : '(^|[^a-zA-Z\\\\])'
   return new RegExp(`${before}${n}\\s*(\\\\left\\(|\\()`).test(latex)

@@ -1176,6 +1176,17 @@ fn coordinate_start_line(source: &str) -> Option<Plot> {
 
 /// [`compile_with`] の、極限だけの行より後の道
 fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    let out = compile_plain_row(source, params, space);
+    // 集合の定義の後ろにカンマで式を並べた行 `B_1 = ⦃…⦄, B̄_∞(0, 1)`（文書 21 の RD3 の 369）: 字句の誤り「ここに値が必要です」でなく、行を分ける案内
+    match out {
+        Err(e) if e.starts_with("ここに値が必要") && set_definition_with_items(source) => {
+            Err("集合の定義は、1 行に 1 つだけ書いてください（カンマの後ろの式は、行を分けてください）".into())
+        }
+        out => out,
+    }
+}
+
+fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
     if let Some(p) = coordinate_start_line(source) {
         return Ok(p);
     }
@@ -1362,6 +1373,33 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
         crate::value::remember(vec![e]);
     }
     compile_chains(chains, params, space)
+}
+
+/// 行が「名前 = ⦃…⦄」の後ろに、括弧の外のカンマで式を並べた形か（文書 21 の RD3）
+fn set_definition_with_items(source: &str) -> bool {
+    let Some((lhs, rhs)) = source.split_once('=') else { return false };
+    let lhs = lhs.trim();
+    if lhs.is_empty() || !lhs.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '{' | '}')) {
+        return false;
+    }
+    let rhs = rhs.trim_start();
+    if !rhs.starts_with('⦃') {
+        return false;
+    }
+    let mut depth = 0;
+    for (k, c) in rhs.char_indices() {
+        match c {
+            '⦃' => depth += 1,
+            '⦄' => {
+                depth -= 1;
+                if depth == 0 {
+                    return rhs[k + c.len_utf8()..].trim_start().starts_with(',');
+                }
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 /// 向きの矢印の行 `@orient(範囲; 印)(中身)`（文書 11 の BD7。画面が「∫ 積分を描く」の図に添える行）。`@intset` と同じ式を、

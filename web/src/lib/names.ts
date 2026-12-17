@@ -57,11 +57,47 @@ export function engineNameOf(cmd: string, arg?: string): string | null {
   return null
 }
 
+/** 添字の付いた名前の添字の LaTeX と表示（数字・大文字 1 字・ギリシャ文字・infty。文書 21 の RD3） */
+function subscript(s: string): { latex: string; text: string } | null {
+  if (/^\d+$/.test(s)) return { latex: s, text: s.replace(/\d/g, (d) => '₀₁₂₃₄₅₆₇₈₉'[Number(d)]) }
+  if (/^[A-Za-z]$/.test(s)) return { latex: s, text: `_${s}` }
+  if (s === 'infty') return { latex: '\\infty', text: '_∞' }
+  const g = s === 'delta' ? 'δ' : s === 'zeta' ? 'ζ' : (GREEK_LOWER[s] ?? GREEK_UPPER[s] ?? COORD_GREEK[s])
+  return g ? { latex: `\\${s}`, text: `_${g}` } : null
+}
+
+/**
+ * 添字の付いた名前（文書 21 の RD3）: `omega0`（\omega_0）・`k_B`・`delta_varepsilon`・`bar_B2`（\overline{B}_2）・`bar_B_infty`・`one_A`（\mathbf{1}_A）。
+ * 添字の付いた名前でなければ null
+ */
+function subscripted(name: string): { latex: string; text: string } | null {
+  const bar = /^bar_([A-Za-z])(?:(\d+)|_(\w+))$/.exec(name)
+  if (bar) {
+    const s = subscript(bar[2] ?? bar[3])
+    return s && { latex: `\\overline{${bar[1]}}_{${s.latex}}`, text: `${bar[1]}̄${s.text}` }
+  }
+  const one = /^one(?:(\d+)|_(\w+))$/.exec(name)
+  if (one) {
+    const s = subscript(one[1] ?? one[2])
+    return s && { latex: `\\mathbf{1}_{${s.latex}}`, text: `𝟏${s.text}` }
+  }
+  // 頭はギリシャ文字か英字 1 字（数字の添字は英字 1 字なら t1 のまま。params.ts の latexName）
+  const m = /^([A-Za-z]+?)(?:(\d+)|_(\w+))$/.exec(name)
+  if (!m || (m[2] !== undefined && m[1].length === 1)) return null
+  const head = m[1] === 'delta' ? { latex: '\\delta', text: 'δ' } : m[1] === 'zeta' ? { latex: '\\zeta', text: 'ζ' } : letter(m[1])
+  const s = subscript(m[2] ?? m[3])
+  return head && s ? { latex: `${head.latex}_{${s.latex}}`, text: head.text + s.text } : null
+}
+
 /** 計算エンジンの名前の LaTeX（`alpha` → `\alpha`、`hat_x` → `\hat{x}`、`cal_A` → `\mathcal{A}`）。表に無ければ null */
 export function nameLatex(name: string): string | null {
   if (name === 'delta') return '\\delta'
   // 括弧の続かない \Gamma は変数 Γ（latex.ts が {Gamma} にする。文書 21 の D2）。Γ(x) はガンマ関数なので名前の表（GREEK_UPPER）には入れない
   if (name === 'Gamma') return '\\Gamma'
+  // 括弧の続かない \zeta も変数 ζ（文書 21 の RD3）
+  if (name === 'zeta') return '\\zeta'
+  const sub = subscripted(name)
+  if (sub) return sub.latex
   // 座標の名前にも使うギリシャ文字（θ・τ など。スライダーの τ の行を `tau = 1` と書き戻さない）
   if (name in GREEK_LOWER || name in GREEK_UPPER || name in LETTERLIKE || Object.hasOwn(COORD_GREEK, name)) return `\\${name}`
   const m = /^([a-z]+)_(\\?[A-Za-z]+)$/.exec(name)
@@ -80,6 +116,9 @@ export function nameLatex(name: string): string | null {
 export function nameText(name: string): string | null {
   if (name === 'delta') return 'δ'
   if (name === 'Gamma') return 'Γ'
+  if (name === 'zeta') return 'ζ'
+  const sub = subscripted(name)
+  if (sub) return sub.text
   if (name in GREEK_LOWER) return GREEK_LOWER[name]
   if (name in GREEK_UPPER) return GREEK_UPPER[name]
   if (Object.hasOwn(COORD_GREEK, name)) return COORD_GREEK[name]

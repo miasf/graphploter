@@ -9907,7 +9907,13 @@ fn permutations(v: &[String]) -> Vec<Vec<String>> {
 fn split_subscript(name: &str) -> Option<(&str, &str)> {
     let first = name.chars().next()?;
     let (head, digits) = name.split_at(first.len_utf8());
-    (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) && first.is_alphabetic()).then_some((head, digits))
+    if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) && first.is_alphabetic() {
+        return Some((head, digits));
+    }
+    // 英字の名前の数字の添字 `omega0`（\omega_0。字句が {omega}_0 を 1 つの名前にする。文書 21 の RD3）
+    let cut = name.find(|c: char| c.is_ascii_digit())?;
+    let (head, digits) = name.split_at(cut);
+    (cut > 1 && head.chars().all(|c| c.is_ascii_alphabetic()) && digits.bytes().all(|b| b.is_ascii_digit())).then_some((head, digits))
 }
 
 fn is_ellipsis(e: &Expr) -> bool {

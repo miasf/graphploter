@@ -198,5 +198,60 @@ check('RD7 #935', text(raw`x \leqq 1 \iff x \le 1, \quad \pi \fallingdotseq 3.14
 // 絶対値は今どおり
 check('RD7 絶対値は今どおり', text(raw`\left|x\right|+|y|`), 'abs(x)+abs(y)')
 
+// ---- RD3: 添字・飾りの付いた名前と \bm（文書 21 の RD3） ----
+// \bm は \boldsymbol と同じ（ベクトルの名前。#189・#280）
+same('RD3 \\bm{F} は \\boldsymbol{F}', raw`\bm{F}(x, y, z) = (-y, x, 0.2 z)`, raw`\boldsymbol{F}(x, y, z) = (-y, x, 0.2 z)`)
+check('RD3 \\bm{F}（#189）', text(raw`\bm{F}(x, y, z) = (-y, x, 0.2 z)`), '{vec_F}(x,y,z)=(-y,x,0.2z)')
+check('RD3 \\bm x（括弧なし）', text(raw`\bm x`), '{vec_x}')
+check('RD3 \\bm{x}^*（#472）', text(raw`\bm{x}^* = (A^\top A)^{-1} A^\top \bm{b}`), '{vec_x}^(∗)=(A^(T)A)^(-1)A^(T){vec_b}')
+// \bm{x} \in \mathbb{R}^3 は座標の組、\bm{0} は 0 の組、\|\bm{x}\| はそのノルム（#69）
+check('RD3 閉球（#69）', text(raw`\overline{B}_2(\bm{0}) = \left\{ \bm{x} \in \mathbb{R}^3 \;\middle|\; \|\bm{x}\| \le 2 \right\}`), '{bar_B2}=⦃(x,y,z)∣((x,y,z)∈[-∞,∞]×[-∞,∞]×[-∞,∞])∧(@norm((x,y,z))<=2)⦄')
+check('RD3 \\mathbb{R}^2 の座標の組', text(raw`\{ \bm{x} \in \mathbb{R}^2 \mid \|\bm{x}\| \le 2 \}`), '⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(@norm((x,y))<=2)⦄')
+check('RD3 \\mathbf{x} \\in \\mathbb R^{3}', text(raw`\{\mathbf{x} \in \mathbb R^{3} \mid \|\mathbf{x}-\mathbf{0}\| < 1\}`), '⦃(x,y,z)∣((x,y,z)∈[-∞,∞]×[-∞,∞]×[-∞,∞])∧(@norm((x,y,z)-(0,0,0))<1)⦄')
+check('RD3 \\in \\mathbb{R}^n が無ければベクトルの名前', text(raw`\|\bm{x}\| = 1`), '@norm({vec_x})=1')
+// ギリシャ文字 + 数字は {omega}_0（計算エンジンの字句が名前 omega0 にする。#474）。\zeta は括弧が続かなければ変数
+check('RD3 \\omega_0（#474）', text(raw`y'' + 2\zeta \omega_0 y' + \omega_0^2 y = 0`), "y''+2{zeta}{omega}_0y'+{omega}_0^(2)y=0")
+check('RD3 \\zeta(s) は関数のまま', text(raw`\zeta(s)`), 'zeta(s)')
+check('RD3 \\zeta^2(s) も', text(raw`\zeta^2(s)`), 'zeta^(2)(s)')
+check('RD3 \\zeta_1', text(raw`\zeta_1`), '{zeta}_1')
+check('RD3 \\theta_0（座標の名前の文字）', text(raw`\theta_0 = 1`), '{theta}_0=1')
+check('RD3 \\varphi_1(x)（#909）', text(raw`\int_{a}^{b} dx \int_{\varphi_1(x)}^{\varphi_2(x)} f(x, y)\,dy`), '@int(x,a,b)(@int(y,{phi}_1(x),{phi}_2(x))(f(x,y)))')
+check('RD3 \\psi_{12}', text(raw`\psi_{12}`), '{psi}_12')
+// 名前 + 大文字・ギリシャ文字の添字は 1 つの名前
+check('RD3 k_B', text(raw`k_B T`), '{k_B}T')
+check('RD3 \\omega_\\varepsilon', text(raw`\omega_{\varepsilon}`), '{omega_varepsilon}')
+check('RD3 \\delta_\\varepsilon(x)（#401）', text(raw`\delta_\varepsilon(x) = \frac{1}{\varepsilon\sqrt{\pi}}e^{-(x/\varepsilon)^2}`), '{delta_varepsilon}(x)=((1)/({varepsilon}sqrt(pi)))e^(-(x/{varepsilon})^(2))')
+check('RD3 \\delta_1', text(raw`\delta_1`), '{delta}_1')
+// 今までどおり: 差分 \delta_x・数列の項 a_n・特殊関数 J_\nu(x)・ベクトルの成分 \vec{v}_2・共役と閉包
+check('RD3 差分 \\delta_x のまま', text(raw`\delta_x(x^2)`), '@cdiff(x)(x^(2))')
+check('RD3 差分 \\delta_{x,h} のまま', text(raw`\delta_{x,h}(x^2)`), '@cdiff(x,h)(x^(2))')
+check('RD3 数列の項 a_n のまま', text(raw`a_{n+1}=a_n/2`), 'a_(n+1)=a_(n)/2')
+check('RD3 J_\\nu(x) のまま', text(raw`J_\nu(x)`), 'J_(nu)(x)')
+check('RD3 \\vec{v}_2 のまま', text(raw`\vec{v}_{2}`), '{vec_v}_2')
+check('RD3 \\alpha_{n} のまま', text(raw`\alpha_{n}`), '{alpha}_(n)')
+check('RD3 \\overline{A} のまま', text(raw`\overline{A}`), 'conj(A)')
+// 飾りの付いた名前と、定義の左辺の名前でない引数（中心・半径）は読み飛ばす
+check('RD3 \\overline{B}_\\infty', text(raw`\overline{B}_\infty(\bm{0}, 1)`), '{bar_B_infty}(0,1)')
+check('RD3 \\bar{B}_r', text(raw`\bar{B}_r`), '{bar_B_r}')
+check('RD3 指示関数（#308）', text(raw`\mathbf{1}_{[a, b]}(x) = \begin{cases} 1 & (a \le x \le b) \\ 0 & (\text{otherwise}) \end{cases}`), '{one_ab}(x)=@cases(1,(a<=x<=b);0)')
+check('RD3 \\bm{1}_A(x)', text(raw`\bm{1}_A(x)`), '{one_A}(x)')
+check('RD3 関数の定義の引数は残す', text(raw`\varphi_1(x)=x^2`), '{phi}_1(x)=x^(2)')
+check('RD3 (otherwise) の括弧', text(raw`\begin{cases} x & (x>0) \\ 0 & (\text{otherwise}) \end{cases}`), '@cases(x,(x>0);0)')
+// 名前の LaTeX（スライダーの行・定義を追加の行）は、読むと同じ名前に戻る
+check('RD3 omega0 の LaTeX', latexName('omega0'), '\\omega_{0}')
+check('RD3 phi1 の LaTeX', latexName('phi1'), '\\phi_{1}')
+check('RD3 k_B の LaTeX', latexName('k_B'), 'k_{B}')
+check('RD3 delta_varepsilon の LaTeX', latexName('delta_varepsilon'), '\\delta_{\\varepsilon}')
+check('RD3 bar_B2 の LaTeX', latexName('bar_B2'), '\\overline{B}_{2}')
+check('RD3 zeta の LaTeX', latexName('zeta'), '\\zeta')
+check('RD3 t1 は今のまま', latexName('t1'), 't_{1}')
+check('RD3 名前の LaTeX を読み直す', ['omega0', 'phi1', 'k_B', 'delta_varepsilon', 'bar_B2', 'bar_B_infty', 'one_A', 'zeta'].map((n) => text(`${latexName(n)}=1`)), ['{omega}_0=1', '{phi}_1=1', '{k_B}=1', '{delta_varepsilon}=1', '{bar_B2}=1', '{bar_B_infty}=1', '{one_A}=1', '{zeta}=1'])
+// 足すボタン: 添字の付いた名前はスライダーにでき、括弧が続けば定義（\varphi_1(x) と書いても \phi_{1} の名前）
+check('RD3 スライダーにできる名前', missingParams("変数 'omega0' はここでは使えません", () => ['omega0', 'zeta', 'k_B', 'one_ab']), ['omega0', 'zeta', 'k_B'])
+check('RD3 \\varphi_1(x) は呼び出し', calledAsFunction(raw`\int_{\varphi_1(x)}^{1}f\,dy`, 'phi1'), true)
+check('RD3 \\delta_\\varepsilon(x) は呼び出し', calledAsFunction(raw`\delta_\varepsilon(x)`, 'delta_varepsilon'), true)
+check('RD3 \\omega_0 y は呼び出しでない', calledAsFunction(raw`\omega_0 y`, 'omega0'), false)
+check('RD3 ボタンの文', addButtons(['omega0', 'phi1'], raw`\omega_0\varphi_1(x)`).map((b) => b.label), ['ω₀ のスライダーを追加', 'φ₁(x) の定義を追加'])
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latexCatalog.test.ts: すべて成功')
