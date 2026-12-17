@@ -3,6 +3,7 @@
  "done": [
   "RC0",
   "RC1",
+  "RC6",
   "RC8"
  ],
  "guards": {

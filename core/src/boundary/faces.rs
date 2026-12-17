@@ -63,6 +63,10 @@ fn along(p: P, s: f64, n: P) -> P {
     [p[0] + s * n[0], p[1] + s * n[1], p[2] + s * n[2]]
 }
 
+fn norm(v: P) -> f64 {
+    (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt()
+}
+
 fn unit(n: P) -> Option<P> {
     let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
     (len > 0.0 && len.is_finite()).then(|| n.map(|v| v / len))
@@ -140,15 +144,48 @@ impl FaceTyping {
 
     /// 面 G = 0（`g`）の三角形・頂点の 3 つ組。点を G = 0 の上へ寄せ（ニュートン法 2 回）、そこで 0 にいちばん近い原子
     /// （|g_j| / ε_j が最小）を「ちょうど 0」、ほかの原子は許しの中なら 0 とする。G が原子の min・max（まとめた和集合）でも、
-    /// 0 になっている原子を選べる
+    /// 0 になっている原子を選べる。
+    /// ほかの原子の許しは、稜線の幅だけ広げる（ε_j + (10⁻²·h + 2·|寄せた距離|)·|∇g_j|。文書 22 の RC6）。
+    /// 2 つ以上の面の交わる稜線・角の三角形の点は、ほかの原子の値が ε_j より大きく外に出ることがあり、そのままでは
+    /// 「含まない縁」(1,0,0) になって、閉集合に「境界の一部を含みません」が付いていた。外に出る分は 2 つ:
+    /// (1) 切り取りの誤差。面のメッシュは、重心がほかの面の外 10⁻²·h·|∇g_j| までの三角形を稜線の上として残す
+    /// （`system::drop_outside`）。球 4 つの共通部分（872）の 3 つの球の交わる角 (1, 0, 0) で、重心が g_j = 3.2·10⁻⁵ 外（ε_j = 1.1·10⁻⁵）。
+    /// (2) 寄せた分。G の勾配の向きに寄せると、勾配が斜めに交わるもう片方の原子の値も |寄せた距離|·|∇g_j| まで動く
+    /// （円柱 2 本の共通部分（816）の稜線 y = ±z で、g_j = −3.2·10⁻⁴ → +3.0·10⁻⁵、ε_j = 7·10⁻⁶）。
+    /// 広げるのは ≤ の原子を「成り立つ」、< の原子を「成り立たない」に寄せる向きなので、本当に縁を含まない面（< の面の上では、
+    /// その原子が「ちょうど 0」）の文は消えない
     fn zero_triples(&self, g: &Program, pts: &[P], normals: &[P], h: f64) -> Vec<Triple> {
         if pts.is_empty() {
             return Vec::new();
         }
         // 調べるのは G が 0 に接するだけの所なので、両側は寄せ方によらず同じ側（寄せるのは、0 になる原子を選ぶため）
         let on_pts = onto_surface(g, pts, h);
+        let moved: Vec<f64> = pts.iter().zip(&on_pts).map(|(p, q)| norm(sub(*q, *p))).collect();
         let s = &self.scene;
         let mut on = s.values(&on_pts);
+        // 稜線の幅（原子ごと・点ごと）。許しの外の点だけ勾配を測る
+        let slack: Vec<Vec<f64>> = on
+            .iter()
+            .enumerate()
+            .map(|(j, vs)| {
+                let mut out = vec![0.0; on_pts.len()];
+                if s.relative.contains(&j) {
+                    return out;
+                }
+                let idx: Vec<usize> = (0..on_pts.len()).filter(|&i| vs[i].is_finite() && vs[i].abs() > s.eps[j]).collect();
+                if idx.is_empty() {
+                    return out;
+                }
+                let at: Vec<P> = idx.iter().map(|&i| on_pts[i]).collect();
+                for (d, &i) in gradients(&s.atoms[j].g, &at, 1e-6 * h).iter().zip(&idx) {
+                    let w = (1e-2 * h + 2.0 * moved[i]) * norm(*d);
+                    if w.is_finite() {
+                        out[i] = w;
+                    }
+                }
+                out
+            })
+            .collect();
         for i in 0..on_pts.len() {
             let mut best: Option<(usize, f64)> = None;
             for (j, vs) in on.iter().enumerate() {
@@ -158,7 +195,7 @@ impl FaceTyping {
                 }
             }
             for (j, vs) in on.iter_mut().enumerate() {
-                if best.is_some_and(|b| b.0 == j) || s.relative.contains(&j) || vs[i].abs() <= s.eps[j] {
+                if best.is_some_and(|b| b.0 == j) || s.relative.contains(&j) || vs[i].abs() <= s.eps[j] + slack[j][i] {
                     vs[i] = 0.0;
                 }
             }
