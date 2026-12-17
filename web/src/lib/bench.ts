@@ -671,6 +671,8 @@ export function formatMotion(results: SweepResult[]): string {
 export async function runSampleSweep(host: SweepHost, groups: { title: string; samples: Sample[] }[], show: (text: string) => void): Promise<SweepResult[]> {
   const q = new URLSearchParams(location.search)
   const only = q.get('only')
+  // &group=欄|欄: 欄の名前の完全一致のサンプルだけ（only と両方あれば両方に当たるもの。文書 23 の ST0）
+  const groupOnly = q.get('group')?.split('|').filter(Boolean) ?? null
   const frames = Math.max(30, Number(q.get('frames')) || 60)
   const playSeconds = Math.max(1, Number(q.get('play')) || 3)
   // &motion=0: 回す測り・Q10 の絵の比べを飛ばす速い型（上の説明）
@@ -686,7 +688,9 @@ export async function runSampleSweep(host: SweepHost, groups: { title: string; s
     list.length = Math.min(list.length, keepShots)
   }
   // only は「|」で区切って複数書ける（どれかを名前に含むサンプル）
-  const list = groups.flatMap((g) => g.samples.map((s) => ({ group: g.title, s }))).filter(({ s }) => !only || only.split('|').some((o) => s.label.includes(o)))
+  const list = groups
+    .flatMap((g) => g.samples.map((s) => ({ group: g.title, s })))
+    .filter(({ group, s }) => (!only || only.split('|').some((o) => s.label.includes(o))) && (!groupOnly || groupOnly.includes(group)))
   const results: SweepResult[] = []
   const lt = longTasks()
   for (const [n, { group, s }] of list.entries()) {

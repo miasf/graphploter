@@ -30,7 +30,7 @@
 
 | ステップ | 状態 | メモ（計画との違い） |
 |---|---|---|
-| ST0 | まだ | |
+| ST0 | 済み | `shelf.mjs`（draft・check・`--all`）・`catalog-lib.cjs`（`modeOf`・`settingOf`・`inputOf`・`tupleSize` を `run.cjs` から移した。`run.cjs` は require し、前と同じ結果）・`expect-23.json`（59 項目）・`bench.ts` の `group=`・`check.cjs --group`・`sampleTopics.test.ts`。計画との違い: (1) 下書きの 2D は既存の書き方に合わせて `flat: true` + `view: { dims: 3, half }`（計画の例の `dims: 2` ではない）。範囲は 1 文字の ASCII の名前（$t$・$u$・$v$）だけ `options.ranges`、ギリシャ文字（$\theta$）は行の後ろの括弧のまま。(2) `check --all` が一覧の 958 個で結びつくのは 32 個（計画の「30 個」と違う: 表の「今のサンプルと同じ」30 のうち 29 と、表に無い 3 個（94・204・325）。n 4 は 2 行が別のサンプルに分かれ、結びつかない）。(3) `run.cjs` に期待の状態 `kind`（種類・説明が正規表現に合う行がある。主張の「成り立たない（偽）」用）を足した。(4) `ext59-tests.json`（リポジトリの外）に 3700（$\frac12 \le \frac13$）・3701〜3703（span 3 つ）を足し、`expect-23.json` に使った。(5) `web/src/lib/samples/` は作っていない（空のディレクトリは git に入らず、`./samples` の読み込みと紛らわしい。最初の欄のファイルを置くステップ（ST6）が作る）。(6) D17 の照合の既定の「名前だけの一致」の表は `shelf.mjs` の頭の `EXEMPT`。今ある 317 個の題名では題が同じ 2・文が同じ 2 が出る（元からの題名。新しいステップの題名で 0 を確かめる） |
 | ST1 | まだ | |
 | ST2 | まだ | |
 | ST3 | まだ | |

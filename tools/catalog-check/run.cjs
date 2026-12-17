@@ -24,6 +24,9 @@
 //                   --base（run1 の results.jsonl）と比べて、誤りの有無・種類・三角形の数（±20 %）が変わった n を出す
 //                   （run1 と入力・モードが変わった n は、道具の直しで変わったものとして別に数える）。終わりのコード = 変わった数
 //
+// 文書 23（docs/plan-sample-topics.md の 5 章 ST0）で足した期待: want: 'kind' + kind: 正規表現（+ where: 'info'）= 種類（説明）がそれに合う行がある。
+//   一覧の入力は shelf23/ext59-tests.json（拡張編と自分たちの式。n 3000〜）か catalog2.json。表は expect-23.json（n と状態と正規表現だけ）
+
 // 文書 22（docs/plan-render-correctness.md の 2.4）で足した期待（項目に書く。RC0）:
 //   ink: [min, max]       図の所（いちばん大きい canvas）の画素のうち、背景から RGB の距離 INK_DIST より離れた画素の割合（格子の線は数えない）
 //   inkCenter: [min, max] 同じ割合を、図の中心の 1/3 × 1/3（面積の 1/9）の中だけで数えたもの
@@ -50,95 +53,7 @@ const INK_DIST = 48
 /** 図の背景（明るいテーマ。web/src/lib/Viewer.ts の LIGHT.background = 0xf7f7f4） */
 const INK_BG = [0xf7, 0xf7, 0xf4]
 
-/** 一番外の組の成分の数（(a, b, c) なら 3。組でなければ 0） */
-function tupleSize(latex) {
-  const s = latex.trim().replace(/^\\left\s*/, '')
-  if (!s.startsWith('(')) return 0
-  let depth = 0
-  let commas = 0
-  for (let k = 0; k < s.length; k++) {
-    const c = s[k]
-    if (c === '(' || c === '{' || c === '[') depth++
-    else if (c === ')' || c === '}' || c === ']') {
-      depth--
-      if (depth === 0) return k >= s.length - 8 || /^\s*(\\right\)|\)|\\ |,)/.test(s.slice(k)) ? commas + 1 : 0
-    } else if (c === ',' && depth === 1 && s[k - 1] !== '\\') commas++  // \, は細い空白で、成分の区切りではない
-  }
-  return 0
-}
-
-const GREEK = { ε: '\\varepsilon', π: '\\pi', θ: '\\theta', φ: '\\varphi', λ: '\\lambda', μ: '\\mu', σ: '\\sigma', ω: '\\omega', α: '\\alpha', β: '\\beta', γ: '\\gamma', δ: '\\delta', ρ: '\\rho' }
-const tex = (s) => s.replace(/[επθφλμσωαβγδρ]/g, (c) => GREEK[c] + ' ').replace(/√\(?([\d.]+)\)?/g, '\\sqrt{$1}').trim()
-// 範囲の名前に使える 1 文字（座標 x・y・z・w は範囲ではなく表示の箱なので除く）
-const NAME1 = 'a-vA-Zεπθφλμσωαβγδρ'
-
-/**
- * 設定の欄から: 表示範囲の半分（箱 ±N）、窓の中心（中心 (a,b)）、パラメータの最初の値（n=8,24,64 → n=8 の行）、
- * 範囲（t∈[0,2π]・r∈[-2,2]・0≤t≤1。1 文字の名前ならギリシャ文字も）。w=c=… の断面（4D）は読まない
- */
-function settingOf(e) {
-  const st = e.setting || ''
-  const box = /箱 ?±([\d.]+)/.exec(st)
-  const cm = /中心 ?[(（]\s*([-\d.]+)\s*,\s*([-\d.]+)\s*[)）]/.exec(st)
-  const params = []
-  for (const m of st.matchAll(/(?:^|[・、\s])([a-zA-Zεπθφλμσωαβγδ])=([^・、。]+)/g)) {
-    if (/^[xyzw]$/.test(m[1]) || /=/.test(m[2])) continue
-    const first = m[2].split(',')[0].trim()
-    if (!first || /[[\]∈]/.test(first)) continue
-    params.push(`${tex(m[1])}=${tex(first)}`)
-  }
-  const ranges = []
-  // 「u,v∈[a,b]」の組を先に取り除いてから、1 つずつの「名前∈[a,b]」を読む（カンマの後ろの v∈[…] も読めるように）
-  let rest = st
-  rest = rest.replace(new RegExp(`([${NAME1}]),([${NAME1}])∈\\[([^,\\]]+),([^\\]]+)\\]`, 'g'), (_, a, b, lo, hi) => {
-    for (const v of [a, b]) ranges.push(`${tex(lo)}\\le ${tex(v)}\\le ${tex(hi)}`)
-    return ' '
-  })
-  for (const m of rest.matchAll(new RegExp(`(?<![${NAME1}])([${NAME1}])∈\\[([^,\\]]+),([^\\]]+)\\]`, 'g'))) ranges.push(`${tex(m[2])}\\le ${tex(m[1])}\\le ${tex(m[3])}`)
-  for (const m of rest.matchAll(new RegExp(`([-\\d.π/]+)≤([${NAME1}])≤([-\\d.π/]+)`, 'g'))) ranges.push(`${tex(m[1])}\\le ${tex(m[2])}\\le ${tex(m[3])}`)
-  return {
-    half: box ? Number(box[1]) : 5,
-    center: cm ? [Number(cm[1]), Number(cm[2])] : undefined,
-    params,
-    ranges,
-  }
-}
-
-/** 式の文字だけを残す（命令・\text{…}・\operatorname{…} の中身を除く）。w などの 1 文字の名前を探すため */
-function bareLetters(s) {
-  return s
-    .replace(/\\(?:operatorname|mathrm|text|mathbf|boldsymbol|mathcal)\s*\{[^}]*\}/g, ' ')
-    .replace(/\\[a-zA-Z]+/g, ' ')
-}
-
-function modeOf(e) {
-  const st = (e.setting || '').trim()
-  const m = /^(\d)D/.exec(st)
-  if (m) return { flat: m[1] === '2', dims: Math.max(3, Number(m[1])) }
-  const all = e.lines.join(' ')
-  const complex = /複素/.test(e.chapter + e.section + e.title)
-  const bare = bareLetters(all.replace(/\\(zeta|mathbb\{Z\}|Z)/g, ''))
-  const usesZ = /(^|[^a-zA-Z])z([^a-zA-Z]|$)/.test(bare)
-  // w は、前が i・r などの文字でもよい（(x+iw)）。w_2・w_3 は 5D・6D
-  const usesW = /(^|[^a-vx-zA-Z])w([^a-zA-Z]|$)/.test(bare)
-  const wDims = /w_\{?3\}?/.test(bare) ? 6 : /w_\{?2\}?/.test(bare) ? 5 : usesW ? 4 : 0
-  // 球座標: ρ を使う、または φ を r か θ と一緒に使う（φ だけの行は、群・関数の名前のこともあるので平らのまま。
-  // φ_1(x)・φ(x) のように添字・括弧の続くものは関数の名前なので数えない）
-  const usesRho = /\\(?:rho|varrho)(?![a-zA-Z_(])/.test(all)
-  const usesPhi = /\\(?:phi|varphi)(?![a-zA-Z_(])/.test(all)
-  const usesTheta = /\\theta(?![a-zA-Z_(])/.test(all)
-  const usesR = /(^|[^a-zA-Z\\])r([^a-zA-Z]|$)/.test(bare)
-  const size = Math.max(0, ...e.lines.map(tupleSize))
-  if (size >= 4 || wDims) return { flat: false, dims: Math.max(4, size, wDims) }
-  if (usesRho || (usesPhi && (usesR || usesTheta)) || size >= 3) return { flat: false, dims: 3 }
-  if (!complex && usesZ) return { flat: false, dims: 3 }
-  return { flat: true, dims: 3 }
-}
-
-/** 画面に貼る行（パラメータの行を先に、媒介変数の範囲は組の行の後ろの括弧に） */
-function inputOf(e, set) {
-  return [...set.params, ...e.lines.map((l) => (set.ranges.length && tupleSize(l) >= 2 ? `${l}\\ (${set.ranges.join(',')})` : l))]
-}
+const { tupleSize, settingOf, modeOf, inputOf } = require('./catalog-lib.cjs')
 
 /**
  * 絵（PNG・JPEG のバイト）の塗った画素の割合。page の中で <img> に読み、canvas の getImageData で数える（文書 22 の RC0）。
@@ -323,6 +238,12 @@ function judge(item, rec, partial) {
       const field = item.where === 'info' ? 'info' : 'kind'
       const hit = rows.find((r) => re.test(r[field] || ''))
       return hit ? { ok: false, why: `${field} が ${item.kind} に合う: ${(hit[field] || '').slice(0, 40)}` } : { ok: true, why: '' }
+    }
+    case 'kind': {
+      // 文書 23 の ST0: 種類（既定）か説明（where: 'info'）が正規表現 kind に合う行がある（主張の「成り立たない（偽）」・図の無い行の説明など）
+      const re = new RegExp(item.kind)
+      const field = item.where === 'info' ? 'info' : 'kind'
+      return rows.some((r) => re.test(r[field] || '')) ? { ok: true, why: '' } : { ok: false, why: `${field} が ${item.kind} に合う行が無い` }
     }
     case 'mode': {
       const re = new RegExp(item.noErr || 'すでに定義')
