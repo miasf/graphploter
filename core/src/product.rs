@@ -323,6 +323,9 @@ impl Term<'_> {
     }
 }
 
+/// 0 に発散する積の理由の一言（利用者が決めた文。文書 22 の RC1）
+pub(crate) const PROD_ZERO_WHY: &str = "積の収束は 0 でない値に近づくことなので、0 に近づく積は発散と言います";
+
 /// ∞ までの積の結果（値の型は、EL15 の複素数の項のために、初めから複素数にしておく）
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum ProdOutcome {
@@ -357,7 +360,7 @@ impl ProdOutcome {
                 crate::equation::format_number(modulus)
             )),
             ProdOutcome::Zero { at } => Ok((zero, Some(format!("Π の項が {var} = {at} で 0 なので、積は 0")))),
-            ProdOutcome::ToZero => Ok((zero, Some("Π は 0 に発散します（項の対数の和が −∞ に発散します）".into()))),
+            ProdOutcome::ToZero => Ok((zero, Some(format!("Π は 0 に発散します（項の対数の和が −∞ に発散します。{PROD_ZERO_WHY}）")))),
             ProdOutcome::ToInfinity => Err("Π が ∞ に発散します（項の対数の和が発散します）".into()),
             ProdOutcome::NotToOne => Err("Π の項が 1 に近づかないので、∞ までの積は収束しません".into()),
             ProdOutcome::NotReal => Err("Π の項が実数の値になりません".into()),

@@ -3784,7 +3784,7 @@ impl<'a> Expander<'a> {
             }
             // 0 に発散する積は、今の ∞ までの積と同じく値 0 と注
             Total::NotShrinking { toward: Some(t) } if !sum && t == 0.0 => {
-                add_note("Π は 0 に発散します（素数の項の対数の和が −∞ に発散します）");
+                add_note(&format!("Π は 0 に発散します（素数の項の対数の和が −∞ に発散します。{}）", crate::product::PROD_ZERO_WHY));
                 Ok(0.0)
             }
             Total::NotShrinking { toward: Some(t) } => Err(format!("素数全体の {sym} は {} に発散します", if t > 0.0 { "∞" } else { "−∞" })),
