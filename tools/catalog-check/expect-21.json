@@ -1,0 +1,828 @@
+{
+ "note": "文書 21（docs/plan-catalog-reading.md の 2.1）の期待の表。n と状態とステップと正規表現だけ（一覧の式・説明の文は入れない。D17）。want: draw 描く・true 真・identity 恒等式・read 読める・hint 案内・notKind 違う種類・mode 道具の直し（RD0）。steps が 2 つ以上の n は、全部のステップが済んでから最終の want（途中のステップでは read まで）。done は済んだステップ。kind・hint・noAdd・noErr は想定で、ステップの作業者が実際の文に合わせて直してよい",
+ "done": [
+  "RD0"
+ ],
+ "guards": {
+  "RD1": "\\\\operatorname|\\\\mathrm",
+  "RD2": "_\\{?[0-9a-zA-Z]+\\}?\\s*(\\\\left)?\\(",
+  "RD3": "\\\\bm|\\\\mathbf|\\\\boldsymbol|\\\\vec|\\\\(alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|kappa|lambda|mu|nu|xi|pi|rho|sigma|tau|phi|varphi|chi|psi|omega)_",
+  "RD4": "_[{a-z0-9]|[a-zA-Z]'|\\^\\{\\(\\d|\\)_",
+  "RD5": "\\\\\\{|\\\\\\[|\\[|\\\\times|cases|\\\\text",
+  "RD6": "_\\{n|\\\\ddot|\\\\dot|''",
+  "RD7": "\\\\lim|\\\\right\\||\\\\Bigl\\[|\\\\iint",
+  "RD8": ",|=.*=",
+  "RD9": "=",
+  "RD10": "\\\\(rho|theta|phi|varphi)|(^|[^a-zA-Z\\\\])r([^a-zA-Z]|$)",
+  "RD11": "\\\\int|\\\\nabla|\\\\mathcal\\{L\\}|newton",
+  "RD12": "\\\\overline|\\\\land|\\\\lor|\\\\neg"
+ },
+ "items": {
+  "6": {
+   "steps": [
+    "RD12"
+   ],
+   "want": "draw"
+  },
+  "7": {
+   "steps": [
+    "RD12"
+   ],
+   "want": "hint",
+   "hint": "ブール代数として読む"
+  },
+  "14": {
+   "steps": [
+    "RD10"
+   ],
+   "want": "draw"
+  },
+  "17": {
+   "steps": [
+    "RD12"
+   ],
+   "want": "hint",
+   "hint": "ブール代数として読む"
+  },
+  "69": {
+   "steps": [
+    "RD3"
+   ],
+   "want": "draw"
+  },
+  "70": {
+   "steps": [
+    "RD5"
+   ],
+   "want": "draw"
+  },
+  "95": {
+   "steps": [
+    "RD5"
+   ],
+   "want": "draw"
+  },
+  "102": {
+   "steps": [
+    "RD0"
+   ],
+   "want": "mode",
+   "dims": 3,
+   "flat": false
+  },
+  "103": {
+   "steps": [
+    "RD0"
+   ],
+   "want": "mode",
+   "dims": 3,
+   "flat": false
+  },
+  "120": {
+   "steps": [
+    "RD1"
+   ],
+   "want": "draw"
+  },
+  "122": {
+   "steps": [
+    "RD0"
+   ],
+   "want": "mode",
+   "dims": 5,
+   "flat": false
+  },
+  "123": {
+   "steps": [
+    "RD0"
+   ],
+   "want": "mode",
+   "dims": 3,
+   "flat": false
+  },
+  "124": {
+   "steps": [
+    "RD0"
+   ],
+   "want": "mode",
+   "dims": 3,
+   "flat": false
+  },
+  "127": {
+   "steps": [
+    "RD6"
+   ],
+   "want": "draw"
+  },
+  "128": {
+   "steps": [
+    "RD6"
+   ],
+   "want": "draw"
+  },
+  "130": {
+   "steps": [
+    "RD1"
+   ],
+   "want": "draw"
+  },
+  "131": {
+   "steps": [
+    "RD11"
+   ],
+   "want": "draw"
+  },
+  "134": {
+   "steps": [
+    "RD5"
+   ],
+   "want": "draw"
+  },
+  "143": {
+   "steps": [
+    "RD1"
+   ],
+   "want": "draw"
+  },
+  "144": {
+   "steps": [
+    "RD2"
+   ],
+   "want": "draw",
+   "noAdd": [
+    "J0",
+    "Y1"
+   ]
+  },
+  "145": {
+   "steps": [
+    "RD1"
+   ],
+   "want": "draw"
+  },
+  "146": {
+   "steps": [
+    "RD2"
+   ],
+   "want": "draw"
+  },
+  "148": {
+   "steps": [
+    "RD2"
+   ],
+   "want": "draw",
+   "noAdd": [
+    "H4"
+   ]
+  },
+  "149": {
+   "steps": [
+    "RD2"
+   ],
+   "want": "draw",
+   "noAdd": [
+    "T7"
+   ]
+  },
+  "150": {
+   "steps": [
+    "RD2"
+   ],
+   "want": "draw",
+   "noAdd": [
+    "W"
+   ]
+  },
+  "151": {
+   "steps": [
+    "RD2"
+   ],
+   "want": "draw"
+  },
+  "152": {
+   "steps": [
+    "RD1"
+   ],
+   "want": "draw"
+  },
+  "153": {
+   "steps": [
+    "RD2"
+   ],
+   "want": "draw"
+  },
+  "160": {
+   "steps": [
+    "RD2"
+   ],
+   "want": "draw"
+  },
+  "167": {
+   "steps": [
+    "RD0"
+   ],
+   "want": "mode",
+   "dims": 5,
+   "flat": false
+  },
+  "170": {
+   "steps": [
+    "RD0"
+   ],
+   "want": "mode",
+   "dims": 5,
+   "flat": false
+  },
+  "176": {
+   "steps": [
+    "RD0"
+   ],
+   "want": "mode",
+   "dims": 6,
+   "flat": false
+  },
+  "177": {
+   "steps": [
+    "RD0"
+   ],
+   "want": "mode",
+   "dims": 5,
+   "flat": false
+  },
+  "182": {
+   "steps": [
+    "RD6"
+   ],
+   "want": "draw"
+  },
+  "183": {
+   "steps": [
+    "RD6"
+   ],
+   "want": "draw"
+  },
+  "185": {
+   "steps": [
+    "RD10"
+   ],
+   "want": "notKind",
+   "kind": "^r = "
+  },
+  "189": {
+   "steps": [
+    "RD3"
+   ],
+   "want": "draw"
+  },
+  "190": {
+   "steps": [
+    "RD2"
+   ],
+   "want": "draw"
+  },
+  "193": {
+   "steps": [
+    "RD11"
+   ],
+   "want": "draw"
+  },
+  "194": {
+   "steps": [
+    "RD11"
+   ],
+   "want": "draw"
+  },
+  "197": {
+   "steps": [
+    "RD11"
+   ],
+   "want": "draw"
+  },
+  "205": {
+   "steps": [
+    "RD11"
+   ],
+   "want": "draw"
+  },
+  "214": {
+   "steps": [
+    "RD5"
+   ],
+   "want": "draw"
+  },
+  "224": {
+   "steps": [
+    "RD5"
+   ],
+   "want": "draw"
+  },
+  "228": {
+   "steps": [
+    "RD2"
+   ],
+   "want": "draw",
+   "noAdd": [
+    "T4"
+   ]
+  },
+  "247": {
+   "steps": [
+    "RD0"
+   ],
+   "want": "mode",
+   "noErr": "すでに定義"
+  },
+  "252": {
+   "steps": [
+    "RD1"
+   ],
+   "want": "draw"
+  },
+  "258": {
+   "steps": [
+    "RD2"
+   ],
+   "want": "draw",
+   "noAdd": [
+    "eta"
+   ]
+  },
+  "280": {
+   "steps": [
+    "RD3"
+   ],
+   "want": "draw"
+  },
+  "308": {
+   "steps": [
+    "RD3"
+   ],
+   "want": "draw"
+  },
+  "311": {
+   "steps": [
+    "RD5"
+   ],
+   "want": "read"
+  },
+  "323": {
+   "steps": [
+    "RD0"
+   ],
+   "want": "mode",
+   "noErr": "すでに定義"
+  },
+  "329": {
+   "steps": [
+    "RD2"
+   ],
+   "want": "draw",
+   "noAdd": [
+    "J1"
+   ]
+  },
+  "330": {
+   "steps": [
+    "RD0"
+   ],
+   "want": "mode",
+   "dims": 3,
+   "flat": false
+  },
+  "334": {
+   "steps": [
+    "RD0"
+   ],
+   "want": "mode",
+   "dims": 3,
+   "flat": false
+  },
+  "341": {
+   "steps": [
+    "RD10"
+   ],
+   "want": "hint",
+   "hint": "x を v と読む"
+  },
+  "360": {
+   "steps": [
+    "RD1"
+   ],
+   "want": "draw"
+  },
+  "369": {
+   "steps": [
+    "RD3"
+   ],
+   "want": "read"
+  },
+  "376": {
+   "steps": [
+    "RD5"
+   ],
+   "want": "read"
+  },
+  "399": {
+   "steps": [
+    "RD11",
+    "RD8"
+   ],
+   "want": "true"
+  },
+  "401": {
+   "steps": [
+    "RD3"
+   ],
+   "want": "read"
+  },
+  "415": {
+   "steps": [
+    "RD5"
+   ],
+   "want": "draw"
+  },
+  "431": {
+   "steps": [
+    "RD0"
+   ],
+   "want": "mode",
+   "dims": 5,
+   "flat": false
+  },
+  "447": {
+   "steps": [
+    "RD4"
+   ],
+   "want": "draw"
+  },
+  "451": {
+   "steps": [
+    "RD5"
+   ],
+   "want": "draw"
+  },
+  "454": {
+   "steps": [
+    "RD6"
+   ],
+   "want": "draw"
+  },
+  "455": {
+   "steps": [
+    "RD8"
+   ],
+   "want": "true"
+  },
+  "458": {
+   "steps": [
+    "RD12"
+   ],
+   "want": "hint",
+   "hint": "Σm\\("
+  },
+  "466": {
+   "steps": [
+    "RD2"
+   ],
+   "want": "draw",
+   "noAdd": [
+    "T4"
+   ]
+  },
+  "472": {
+   "steps": [
+    "RD3"
+   ],
+   "want": "read"
+  },
+  "474": {
+   "steps": [
+    "RD3"
+   ],
+   "want": "draw"
+  },
+  "486": {
+   "steps": [
+    "RD9"
+   ],
+   "want": "notKind",
+   "kind": "恒等式"
+  },
+  "542": {
+   "steps": [
+    "RD0"
+   ],
+   "want": "mode",
+   "flat": true,
+   "center": [
+    10000,
+    10000
+   ]
+  },
+  "598": {
+   "steps": [
+    "RD10"
+   ],
+   "want": "draw"
+  },
+  "616": {
+   "steps": [
+    "RD0"
+   ],
+   "want": "mode",
+   "noErr": "すでに定義"
+  },
+  "656": {
+   "steps": [
+    "RD9"
+   ],
+   "want": "notKind",
+   "kind": "恒等式"
+  },
+  "658": {
+   "steps": [
+    "RD9"
+   ],
+   "want": "notKind",
+   "kind": "恒等式"
+  },
+  "800": {
+   "steps": [
+    "RD10"
+   ],
+   "want": "draw"
+  },
+  "803": {
+   "steps": [
+    "RD0",
+    "RD10"
+   ],
+   "want": "draw",
+   "dims": 3,
+   "flat": false,
+   "inputHas": "-2\\\\le r\\\\le 2"
+  },
+  "814": {
+   "steps": [
+    "RD0"
+   ],
+   "want": "mode",
+   "noErr": "すでに定義"
+  },
+  "832": {
+   "steps": [
+    "RD0"
+   ],
+   "want": "mode",
+   "noErr": "すでに定義"
+  },
+  "885": {
+   "steps": [
+    "RD9"
+   ],
+   "want": "notKind",
+   "kind": "孤立した点",
+   "where": "info"
+  },
+  "898": {
+   "steps": [
+    "RD8"
+   ],
+   "want": "true"
+  },
+  "899": {
+   "steps": [
+    "RD8"
+   ],
+   "want": "true"
+  },
+  "900": {
+   "steps": [
+    "RD8"
+   ],
+   "want": "true"
+  },
+  "901": {
+   "steps": [
+    "RD7",
+    "RD8"
+   ],
+   "want": "true"
+  },
+  "902": {
+   "steps": [
+    "RD8"
+   ],
+   "want": "true"
+  },
+  "903": {
+   "steps": [
+    "RD8"
+   ],
+   "want": "true"
+  },
+  "904": {
+   "steps": [
+    "RD7"
+   ],
+   "want": "read"
+  },
+  "905": {
+   "steps": [
+    "RD7"
+   ],
+   "want": "read"
+  },
+  "909": {
+   "steps": [
+    "RD3"
+   ],
+   "want": "read"
+  },
+  "910": {
+   "steps": [
+    "RD3"
+   ],
+   "want": "read"
+  },
+  "911": {
+   "steps": [
+    "RD3"
+   ],
+   "want": "read"
+  },
+  "912": {
+   "steps": [
+    "RD3"
+   ],
+   "want": "read"
+  },
+  "913": {
+   "steps": [
+    "RD3"
+   ],
+   "want": "read"
+  },
+  "914": {
+   "steps": [
+    "RD11",
+    "RD8"
+   ],
+   "want": "true"
+  },
+  "915": {
+   "steps": [
+    "RD7"
+   ],
+   "want": "read"
+  },
+  "916": {
+   "steps": [
+    "RD8"
+   ],
+   "want": "identity"
+  },
+  "918": {
+   "steps": [
+    "RD7",
+    "RD8"
+   ],
+   "want": "true"
+  },
+  "920": {
+   "steps": [
+    "RD7",
+    "RD8"
+   ],
+   "want": "true"
+  },
+  "922": {
+   "steps": [
+    "RD4"
+   ],
+   "want": "read"
+  },
+  "923": {
+   "steps": [
+    "RD8"
+   ],
+   "want": "true"
+  },
+  "924": {
+   "steps": [
+    "RD8"
+   ],
+   "want": "identity"
+  },
+  "925": {
+   "steps": [
+    "RD8"
+   ],
+   "want": "identity"
+  },
+  "926": {
+   "steps": [
+    "RD5",
+    "RD8"
+   ],
+   "want": "identity"
+  },
+  "927": {
+   "steps": [
+    "RD4"
+   ],
+   "want": "read"
+  },
+  "928": {
+   "steps": [
+    "RD8"
+   ],
+   "want": "identity"
+  },
+  "929": {
+   "steps": [
+    "RD8"
+   ],
+   "want": "identity"
+  },
+  "930": {
+   "steps": [
+    "RD1",
+    "RD8"
+   ],
+   "want": "true"
+  },
+  "931": {
+   "steps": [
+    "RD8"
+   ],
+   "want": "identity"
+  },
+  "932": {
+   "steps": [
+    "RD1",
+    "RD8"
+   ],
+   "want": "identity"
+  },
+  "933": {
+   "steps": [
+    "RD1",
+    "RD8"
+   ],
+   "want": "identity"
+  },
+  "934": {
+   "steps": [
+    "RD4",
+    "RD8"
+   ],
+   "want": "true"
+  },
+  "935": {
+   "steps": [
+    "RD7",
+    "RD8"
+   ],
+   "want": "true"
+  },
+  "937": {
+   "steps": [
+    "RD5"
+   ],
+   "want": "read"
+  },
+  "938": {
+   "steps": [
+    "RD3"
+   ],
+   "want": "read"
+  },
+  "940": {
+   "steps": [
+    "RD5",
+    "RD8"
+   ],
+   "want": "true"
+  },
+  "942": {
+   "steps": [
+    "RD10"
+   ],
+   "want": "draw"
+  },
+  "954": {
+   "steps": [
+    "RD4"
+   ],
+   "want": "read"
+  },
+  "955": {
+   "steps": [
+    "RD10"
+   ],
+   "want": "notKind",
+   "kind": "^r = "
+  }
+ }
+}
