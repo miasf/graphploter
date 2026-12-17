@@ -8,6 +8,7 @@
 // 文字が続けて書かれた部分（例: "floor"）はそのまま残し、エンジン側の「関数名の最長一致」で読ませる。
 
 import { engineNameOf, isAccentCommand, isNameCommand } from './names.ts'
+import { ENGINE_NAMES } from './autoNames.ts'
 import { normalizeExternalLatex } from './latexPaste.ts'
 
 /** 変換できない書き方があったときのエラー */
@@ -17,12 +18,25 @@ export class LatexError extends Error {}
 const FUNCTIONS = new Set([
   'sin', 'cos', 'tan', 'sinh', 'cosh', 'tanh', 'arcsin', 'arccos', 'arctan', 'exp', 'ln', 'log',
   // ふつうの LaTeX で関数として書かれるもの（\max{…} ではなく \max\left(…\right) の形で使う）
-  'max', 'min', 'arg', 'Re', 'Im', 'sec', 'csc', 'cot',
+  'max', 'min', 'arg', 'Re', 'Im', 'sec', 'csc', 'cot', 'coth',
 ])
+
+/**
+ * `\operatorname{…}`・`\mathrm{…}` の中だけで読む短い別名（文書 21 の RD1・D4）。文字で打った sh・tg は s·h・t·g のまま
+ * （長い別名 sech・arsinh・cosec などは計算エンジンの関数の表にあり、文字で打っても読む）
+ */
+const OPERATOR_ONLY_ALIASES: Record<string, string> = {
+  sh: 'sinh', ch: 'cosh', th: 'tanh', cth: 'coth', tg: 'tan', ctg: 'cot', cotg: 'cot', arctg: 'atan', sgn: 'sign',
+  Arg: 'arg', Arcsin: 'asin', Arccos: 'acos', Arctan: 'atan', Ai: 'airyAi', Bi: 'airyBi',
+  FresnelC: 'fresnelC', FresnelS: 'fresnelS', sn: 'jacobiSN', cn: 'jacobiCN', dn: 'jacobiDN', lg: 'log',
+}
+
+/** 計算エンジンが 1 つの名前として読む名前（`\operatorname{名前}` の知らない名前を見分ける。D3） */
+const ENGINE_NAME_SET = new Set(ENGINE_NAMES)
 
 /** \sin^{-1} のように -1 乗で書いた逆関数の、計算エンジンの名前（#164） */
 const INVERSE_FUNCTIONS: Record<string, string> = {
-  sin: 'arcsin', cos: 'arccos', tan: 'arctan', sinh: 'arcsinh', cosh: 'arccosh', tanh: 'arctanh',
+  sin: 'arcsin', cos: 'arccos', tan: 'arctan', sinh: 'arcsinh', cosh: 'arccosh', tanh: 'arctanh', coth: 'arcoth',
 }
 
 /** 単純に置き換えるコマンド */
@@ -373,7 +387,9 @@ function normalizeStyles(toks: Token[]): Token[] {
         continue
       }
       const variable = toks[k + 3] ?? ''
-      if ((/^[A-Za-z]$/.test(variable) || DIFF_GREEK.has(variable)) && toks[k + 4] === '}' && t !== '\\text' && t !== '\\textrm' && t !== '\\textup') {
+      // 括弧の続く \operatorname{dn}(u, m) はヤコビの楕円関数 dn（文書 21 の RD1）で、微分記号 d n ではない
+      const jacobiDn = variable === 'n' && (toks[k + 5] === '(' || toks[k + 5] === '\\left')
+      if ((/^[A-Za-z]$/.test(variable) || DIFF_GREEK.has(variable)) && toks[k + 4] === '}' && t !== '\\text' && t !== '\\textrm' && t !== '\\textup' && !jacobiDn) {
         out.push('\\mathrm', '{', 'd', '}', variable)
         k += 4
         continue
@@ -1342,6 +1358,11 @@ class Converter {
       this.out += ` {${n}} `
       return
     }
+    // 常用対数 \lg x = log₁₀ x（文書 21 の RD1。計算エンジンの log は常用対数）
+    if (name === 'lg') {
+      this.out += ' log '
+      return
+    }
     if (FUNCTIONS.has(name)) {
       // 教科書の逆関数の書き方 \sin^{-1} x は arcsin x（逆数 1/sin x ではない。#164）。逆数は (\sin x)^{-1}・\frac{1}{\sin x} と書く
       const inverse = this.peek() === '^' && ((this.toks[this.i + 1] === '{' && this.toks[this.i + 2] === '-' && this.toks[this.i + 3] === '1' && this.toks[this.i + 4] === '}') || (this.toks[this.i + 1] === '-' && this.toks[this.i + 2] === '1'))
@@ -1581,7 +1602,15 @@ class Converter {
         // 順序の集合（文書 13 の PO0）: 上界・下界の集合 ub(S)・lb(S)、極大元・極小元 maximal(S)・minimal(S)。下付きは順序の関係（ub_{R}(S)）
         if ((name === 'operatorname' || name === 'mathrm') && ['ub', 'lb', 'maximal', 'minimal'].includes(s)) {
           const rel = this.orderRelation(`${s}`)
+          // lb は ISO の二進対数 log₂ でもある（D5）。括弧も名前も続かない \operatorname{lb}8 は log₂ 8。
+          // 括弧・名前の引数は、計算エンジンが引数で分ける（集合なら下界、数の式なら ln x / ln 2）
+          const save = this.i
           const arg = this.orderArgument()
+          if (arg === null && s === 'lb' && rel === null) {
+            this.i = save
+            this.out += ' @logbase(2) '
+            return
+          }
           if (arg === null) throw new LatexError(`${s} の後には、${s}(S) のように集合を括弧に入れて書いてください`)
           this.out += ` @${s}(${arg}${rel === null ? '' : `,${rel}`}) `
           return
@@ -1695,6 +1724,17 @@ class Converter {
         // ヘヴィサイド関数 \operatorname{H}(t)（文書 8 の OD1 の続き）。斜体の H(t) は文字 H と括弧の積のまま
         if ((name === 'operatorname' || name === 'mathrm') && s === 'H') {
           this.out += ' heaviside '
+          return
+        }
+        // 短い別名（D4）: \operatorname{sh}・\mathrm{tg}・\operatorname{Arg}・\operatorname{Ai} など
+        if ((name === 'operatorname' || name === 'mathrm') && Object.hasOwn(OPERATOR_ONLY_ALIASES, s)) {
+          this.out += ` ${OPERATOR_ONLY_ALIASES[s]} `
+          return
+        }
+        // 知らない名前（D3）: 2 文字以上で計算エンジンの表に無い \operatorname{名前} は、文字の積に割らずに 1 つの名前 {名前}
+        // （\operatorname{sech} が sec·h になっていた）。定義していなければ「名前(x) の定義を追加」と近い名前の案内（params.ts）
+        if (name === 'operatorname' && /^[A-Za-z][A-Za-z0-9]+$/.test(s) && !ENGINE_NAME_SET.has(s)) {
+          this.out += ` {${s}} `
           return
         }
         this.out += s === 'e' || s === 'i' ? s : ` ${s} `

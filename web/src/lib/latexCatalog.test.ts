@@ -1,0 +1,92 @@
+// 式・概念集の読み取り（文書 21。docs/plan-catalog-reading.md）: LaTeX → 計算エンジンの文。意味は core/tests/catalog_reading.rs。実行: npm test
+import { latexToText } from './latex.ts'
+import { addButtons, calledAsFunction, latexName, missingParams, nearName } from './params.ts'
+
+let failures = 0
+function check(name: string, got: unknown, want: unknown) {
+  if (JSON.stringify(got) !== JSON.stringify(want)) {
+    failures++
+    console.log(`NG  ${name}\n    結果: ${JSON.stringify(got)}\n    期待: ${JSON.stringify(want)}`)
+  }
+}
+const raw = String.raw
+const text = (latex: string) => {
+  try {
+    return latexToText(latex).replace(/\s+/g, '')
+  } catch (e) {
+    return `誤り: ${e instanceof Error ? e.message : String(e)}`
+  }
+}
+/** a と b が同じ文になる */
+const same = (name: string, a: string, b: string) => check(name, text(a), text(b))
+
+// ---- RD1: 表に足した名前（文字で打っても読む長い名前。D4）はそのまま計算エンジンへ ----
+check('RD1 sech', text(raw`y=\operatorname{sech}(x)`), 'y=sech(x)')
+check('RD1 csch', text(raw`y=\operatorname{csch}(x)`), 'y=csch(x)')
+check('RD1 coth（命令）', text(raw`y=\coth x`), 'y=cothx')
+check('RD1 coth^{-1} は arcoth', text(raw`y=\coth^{-1}x`), 'y=arcothx')
+check('RD1 artanh（#252）', text(raw`z = 2\operatorname{artanh}\left(\sqrt{x^2 + y^2}\right)`), 'z=2artanh(sqrt(x^(2)+y^(2)))')
+check('RD1 arsinh', text(raw`\operatorname{arsinh} x`), 'arsinhx')
+check('RD1 argsh', text(raw`\operatorname{argsh} x`), 'argshx')
+check('RD1 cosec', text(raw`y=\operatorname{cosec} x`), 'y=cosecx')
+check('RD1 擬球（#360）', text(raw`\left( \operatorname{sech}(u)\cos(v), \operatorname{sech}(u)\sin(v), u - \tanh(u) \right)`), '(sech(u)cos(v),sech(u)sin(v),u-tanh(u))')
+
+// ---- RD1: \operatorname・\mathrm の中だけの短い別名（D4） ----
+same('RD1 Arg（#130）', raw`z = \operatorname{Arg}\left(\frac{(x+iy) - i}{(x+iy) + i}\right)`, raw`z = \arg\left(\frac{(x+iy) - i}{(x+iy) + i}\right)`)
+same('RD1 Arg（#120）', raw`z = \operatorname{Re}\left(\sin(x + iy)\right) + \operatorname{Arg}\left(\overline{x + iy} + 1\right)`, raw`z = \operatorname{Re}\left(\sin(x + iy)\right) + \arg\left(\overline{x + iy} + 1\right)`)
+check('RD1 Ai（#145）', text(raw`y = \operatorname{Ai}(x)`), 'y=airyAi(x)')
+check('RD1 Bi', text(raw`y = \operatorname{Bi}(x)`), 'y=airyBi(x)')
+check('RD1 FresnelC・FresnelS（#143）', text(raw`(\operatorname{FresnelC}(t), \operatorname{FresnelS}(t), 0.1 t)`), '(fresnelC(t),fresnelS(t),0.1t)')
+check('RD1 sn・cn（#152）', text(raw`z = \operatorname{sn}(x, 0.7) \operatorname{cn}(y, 0.7)`), 'z=jacobiSN(x,0.7)jacobiCN(y,0.7)')
+check('RD1 dn', text(raw`y=\operatorname{dn}(x,0.5)`), 'y=jacobiDN(x,0.5)')
+same('RD1 sh', raw`\operatorname{sh} x`, raw`\sinh x`)
+same('RD1 ch', raw`\operatorname{ch} x`, raw`\cosh x`)
+same('RD1 th（\\mathrm）', raw`\mathrm{th}\, x`, raw`\tanh\, x`)
+same('RD1 tg（#933）', raw`\tan x = \operatorname{tg} x`, raw`\tan x = \tan x`)
+same('RD1 ctg（#933）', raw`\operatorname{ctg} x`, raw`\cot x`)
+same('RD1 cotg', raw`\operatorname{cotg} x`, raw`\cot x`)
+same('RD1 Arcsin', raw`\operatorname{Arcsin}(x)`, raw`\operatorname{asin}(x)`)
+same('RD1 Arccos', raw`\operatorname{Arccos}(x)`, raw`\operatorname{acos}(x)`)
+same('RD1 Arctan', raw`\operatorname{Arctan}(x)`, raw`\operatorname{atan}(x)`)
+same('RD1 sgn', raw`\operatorname{sgn}(x)`, raw`\operatorname{sign}(x)`)
+same('RD1 累乗の付いた sh', raw`\operatorname{sh}^2 x`, raw`\sinh^2 x`)
+same('RD1 \\lg（#930）', raw`\log_{10}(x) = \lg(x)`, raw`\log_{10}(x) = \log(x)`)
+same('RD1 \\operatorname{lg}', raw`\operatorname{lg} x`, raw`\log x`)
+// 文字で打った短い名前は文字の積のまま（D4）
+check('RD1 文字の sh は s·h', text(raw`y=sh`), 'y=sh')
+
+// ---- RD1: lb（D5）。括弧・名前の引数は計算エンジンが分ける（集合なら下界、数の式なら log₂）。数だけなら log₂ ----
+check('RD1 lb(x)（#930）', text(raw`\log_2(x) = \operatorname{lb}(x)`), '@logbase(2)(x)=@lb(x)')
+check('RD1 lb 8', text(raw`\operatorname{lb}8`), '@logbase(2)8')
+check('RD1 lb(S) の集合は今まで', text(raw`\operatorname{lb}\left(S\right)`), '@lb(S)')
+check('RD1 順序の付いた lb', text(raw`\operatorname{lb}_{\preceq}(S)`), '@lb(S,≼)')
+check('RD1 ub は今まで', text(raw`\operatorname{ub}(S)`), '@ub(S)')
+
+// ---- RD1: 知らない \operatorname{名前}（D3）は 1 つの名前 ----
+check('RD1 知らない名前', text(raw`y=\operatorname{area}(x)`), 'y={area}(x)')
+check('RD1 自分の関数の定義', text(raw`\operatorname{area}(r)=\pi r^2`), '{area}(r)=pir^(2)')
+check('RD1 大文字の知らない名前', text(raw`\operatorname{Sin}(x)`), '{Sin}(x)')
+// 今ある名前は今まで（関数の表・@ の演算・1 文字）
+check('RD1 今の名前 rank', text(raw`\operatorname{rank}(A)`), '@rank(A)')
+check('RD1 今の名前 iterate', text(raw`\operatorname{iterate}`), '@iterate')
+check('RD1 今の名前 d', text(raw`\operatorname{d}`), 'd')
+check('RD1 今の名前 besselJ', text(raw`\operatorname{besselJ}(0,x)`), 'besselJ(0,x)')
+check('RD1 今の名前 Li', text(raw`\operatorname{Li}(2,x)`), 'Li(2,x)')
+check('RD1 \\mathrm の知らない名前は今まで', text(raw`\mathrm{rad}`), 'rad')
+
+// ---- RD1: 知らない名前の追加のボタン・近い名前（params.ts） ----
+check('RD1 定義を追加のボタン', addButtons(missingParams("変数 'area' はここでは使えません"), raw`y=\operatorname{area}\left(x\right)`), [{ label: 'area(x) の定義を追加', names: ['area'] }])
+check('RD1 足す行の名前', latexName('area'), raw`\operatorname{area}`)
+check('RD1 足した行は {area}(x)=x', text(`${latexName('area')}\\left(x\\right)=x`), '{area}(x)=x')
+check('RD1 \\cdot の後の呼び出し', calledAsFunction(raw`y=2\cdot\operatorname{area}(x)`, 'area'), true)
+check('RD1 呼び出しでない', calledAsFunction(raw`y=2\operatorname{area}`, 'area'), false)
+check('RD1 今の 1 文字の名前', latexName('a1'), 'a_{1}')
+check('RD1 近い名前（大文字小文字）', nearName("変数 'Sin' はここでは使えません"), 'sin')
+check('RD1 近い名前（1 文字違い）', nearName("変数 'besselj' はここでは使えません"), 'besselJ')
+check('RD1 近い名前（1 文字足りない）', nearName("変数 'erfx' はここでは使えません"), 'erf')
+check('RD1 近い名前が無い', nearName("変数 'area' はここでは使えません"), null)
+check('RD1 2 文字は大文字小文字だけ', nearName("変数 'SE' はここでは使えません"), null)
+check('RD1 1 文字の名前には出さない', nearName("変数 'a' はここでは使えません"), null)
+
+if (failures > 0) throw new Error(`${failures} 件失敗`)
+console.log('latexCatalog.test.ts: すべて成功')

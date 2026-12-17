@@ -321,6 +321,8 @@ pub(crate) enum Tok {
     Var(String),
     Const(Constant),
     Func(Func),
+    /// 関数の表に無い双曲線関数の仲間（[`RECIPROCAL_NAMES`]）: `Recip(f, false)` は 1/f(x)（sech = 1/cosh）、`Recip(f, true)` は f(1/x)（arsech = arcosh(1/x)）
+    Recip(Func, bool),
     Plus,
     Minus,
     Star,
@@ -845,11 +847,26 @@ pub(crate) struct Token {
     pub(crate) pos: usize,
 }
 
+/// 関数の表（`functions.rs`）に無く、読むときに表の関数へ書き換える名前（文書 21 の RD1。D4 で文字で打っても読む）:
+/// (名前, 関数, 引数を逆数にするか)。sech x = 1/cosh x・csch x = 1/sinh x・coth x = 1/tanh x、
+/// arsech x = arcosh(1/x)・arcsch x = arsinh(1/x)・arcoth x = artanh(1/x)（実数の定義域では同じ値。`y=\operatorname{sech}(x)` と `y=1/\cosh(x)` は同じ構文木）
+const RECIPROCAL_NAMES: &[(&[&str], Func, bool)] = &[
+    (&["sech"], Func::Cosh, false),
+    (&["csch"], Func::Sinh, false),
+    (&["coth"], Func::Tanh, false),
+    (&["arsech", "arcsech", "asech"], Func::Acosh, true),
+    (&["arcsch", "arccsch", "acsch"], Func::Asinh, true),
+    (&["arcoth", "arccoth", "acoth"], Func::Atanh, true),
+];
+
 /// 識別子として認識する名前（関数と定数）。長いものを優先して照合する。
 fn named_tokens() -> Vec<(&'static str, Tok)> {
     let mut v: Vec<(&'static str, Tok)> = Func::all()
         .flat_map(|f| f.names().iter().map(move |n| (*n, Tok::Func(f))))
         .collect();
+    for (names, f, inner) in RECIPROCAL_NAMES {
+        v.extend(names.iter().map(|n| (*n, Tok::Recip(*f, *inner))));
+    }
     v.push(("pi", Tok::Const(Constant::Pi)));
     v.push(("π", Tok::Const(Constant::Pi)));
     v.push(("eulergamma", Tok::Const(Constant::EulerGamma)));
@@ -1219,7 +1236,7 @@ impl Parser<'_> {
                 Tok::Var(n) if self.rels.contains(n) => return Ok(lhs),
                 // 次に値が始まるなら暗黙の掛け算
                 // … も値の始まり（並べた積 `((4)/(3))…`・`…x`。文書 19 の EL1）
-                Tok::Num(_) | Tok::Var(_) | Tok::Const(_) | Tok::Func(_) | Tok::LParen | Tok::LBracket | Tok::Op(_) | Tok::LMat | Tok::Ellipsis => {
+                Tok::Num(_) | Tok::Var(_) | Tok::Const(_) | Tok::Func(_) | Tok::Recip(..) | Tok::LParen | Tok::LBracket | Tok::Op(_) | Tok::LMat | Tok::Ellipsis => {
                     BinOp::Mul
                 }
                 _ => return Ok(lhs),
@@ -1387,6 +1404,7 @@ impl Parser<'_> {
             // ψ(x) = … と定義した ψ は、digamma でなく定義の関数（波動関数の書き方。#333）
             Tok::Func(Func::Digamma) if self.names.iter().any(|n| n == PSI) => self.after_name(PSI.into()),
             Tok::Func(f) => self.call(f, t.pos),
+            Tok::Recip(f, inner) => self.reciprocal_call(f, inner, t.pos),
             Tok::Eof => err("式が途中で終わっています", t.pos),
             _ => err("ここに値が必要です", t.pos),
         }
@@ -1774,6 +1792,15 @@ impl Parser<'_> {
         if name == "class" {
             return err(CLASS_AS_VALUE, pos);
         }
+        // lb x（ISO の二進対数 log₂ x。文書 21 の RD1・D5）: 引数が数の式なら ln x / ln 2（`@logbase(2) x` と同じ形）。
+        // 集合（⦃…⦄・集合の記号・集合の名前）か順序の関係を付けたものなら、今までどおり下界の集合（値にならない）
+        if name == "lb" && self.lb_is_number() {
+            self.expect(Tok::LParen, "@lb の後の '('")?;
+            let x = self.expr()?;
+            self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+            let ln = |e: Expr| Expr::Call(crate::functions::Func::Ln, vec![e]);
+            return Ok(Expr::Bin(BinOp::Div, Box::new(ln(x)), Box::new(ln(Expr::Num(2.0)))));
+        }
         // 順序（文書 13 の PO0）: 集合の演算 @ub(S) などは値にならない。@supof(S) などは集合と順序を持つ値の節
         if OrderOp::of(&name).is_some() {
             return err(format!("{}(S) は集合なので、式の値としては使えません（行に {}(S) だけを書くか、x ∈ {}(S)・U = {}(S) の形で使ってください）", name, name, name, name), pos);
@@ -1985,6 +2012,38 @@ impl Parser<'_> {
     }
 
     /// 関数呼び出し。`sin(x)`, `sin x`, `sin^2(x)` の3通りを受け付ける。
+    /// [`RECIPROCAL_NAMES`] の名前の呼び出し（文書 21 の RD1）。引数・累乗（sech^2 x = (sech x)^2）の読み方は [`Parser::call`] と同じ。
+    /// 括弧つきの −1 乗（`sech^((-1))`）は逆関数（arsech）
+    fn reciprocal_call(&mut self, f: Func, inner: bool, pos: usize) -> Result<Expr, ParseError> {
+        if let Some((-1, len)) = self.paren_order() {
+            let inverse = match (f, inner) {
+                (Func::Cosh, false) => (Func::Acosh, true),
+                (Func::Sinh, false) => (Func::Asinh, true),
+                (Func::Tanh, false) => (Func::Atanh, true),
+                (Func::Acosh, true) => (Func::Cosh, false),
+                (Func::Asinh, true) => (Func::Sinh, false),
+                (Func::Atanh, true) => (Func::Tanh, false),
+                _ => (f, inner),
+            };
+            for _ in 0..len {
+                self.next();
+            }
+            return self.reciprocal_call(inverse.0, inverse.1, pos);
+        }
+        let one = || Box::new(Expr::Num(1.0));
+        let wrap = |c: Expr| match c {
+            Expr::Call(g, mut args) if inner && args.len() == 1 => {
+                let a = args.remove(0);
+                Expr::Call(g, vec![Expr::Bin(BinOp::Div, one(), Box::new(a))])
+            }
+            c => Expr::Bin(BinOp::Div, one(), Box::new(c)),
+        };
+        Ok(match self.call(f, pos)? {
+            Expr::Bin(BinOp::Pow, c, p) => Expr::Bin(BinOp::Pow, Box::new(wrap(*c)), p),
+            c => wrap(c),
+        })
+    }
+
     fn call(&mut self, f: Func, pos: usize) -> Result<Expr, ParseError> {
         // 括弧つきの −1 の指数 sin^((-1))(x)（LaTeX の \sin^{(-1)}・MathQuill で打った sin^(-1)）は、
         // 括弧の無い \sin^{-1} と同じ逆関数 arcsin x（#164・#337）。逆数は (sin x)^(-1) と書く
@@ -3032,6 +3091,34 @@ impl Parser<'_> {
 
     /// `(` か `[` の後に、深さ 1 のカンマがあるか（区間）。集合の括弧 ⦃ ⦄ の中のカンマは数えない
     /// （`∂(⦃(x, y, z) ∣ z = 0, x² + y² ≤ 1⦄)` を区間と読まない。文書 11 の BD6）
+    /// `@lb(…)` の括弧の中が数の式か（文書 21 の D5）: 集合の記号・深さ 0 のカンマ（順序の関係）が無く、集合の名前 1 つでもない
+    fn lb_is_number(&self) -> bool {
+        if *self.peek() != Tok::LParen {
+            return false;
+        }
+        let mut depth = 0usize;
+        let mut inner: Vec<&Tok> = Vec::new();
+        for t in &self.toks[self.i..] {
+            match &t.tok {
+                Tok::LParen | Tok::LBracket | Tok::LMat => depth += 1,
+                Tok::RParen | Tok::RBracket | Tok::RMat => {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                Tok::Comma | Tok::Semi if depth == 1 => return false,
+                Tok::Sym(c) if "⦃⦄∣∪∩∖△ℝℤℕℂℚ∅ᶜ∁".contains(*c) => return false,
+                Tok::Eof => return false,
+                _ => {}
+            }
+            if depth >= 1 && !(depth == 1 && t.tok == Tok::LParen && inner.is_empty()) {
+                inner.push(&t.tok);
+            }
+        }
+        !matches!(inner.as_slice(), [Tok::Var(n)] if crate::expand::is_set_name(n))
+    }
+
     fn bracket_has_comma(&self) -> bool {
         let mut depth = 0;
         for t in &self.toks[self.i..] {
@@ -3177,7 +3264,7 @@ fn value_end(t: &Tok) -> bool {
 
 /// 値の始めの字句（中置の関係の名前の後に来る字句）
 fn value_start(t: &Tok) -> bool {
-    matches!(t, Tok::Num(_) | Tok::Var(_) | Tok::Const(_) | Tok::Func(_) | Tok::LParen | Tok::LBracket | Tok::LMat | Tok::Op(_) | Tok::Minus | Tok::Plus)
+    matches!(t, Tok::Num(_) | Tok::Var(_) | Tok::Const(_) | Tok::Func(_) | Tok::Recip(..) | Tok::LParen | Tok::LBracket | Tok::LMat | Tok::Op(_) | Tok::Minus | Tok::Plus)
 }
 
 /// 行の中に、関係の名前 `rels` が中置の位置（前が値の終わり、後ろが値の始め）にあるか（`x R y`。文書 13 の RL1）。字句で見る

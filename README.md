@@ -1205,7 +1205,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 - 関数の定義: `f(x) = x^2`、`g(x, y) = sin(x) y`（名前は x, y, z, w, t, u, v, e, i 以外の1文字）。ほかの式の中で
   `f(2x)`・`g(f(x), y)`・`f(x) + g(x, 1)` のように使える。関数どうしの演算と合成も書ける: `(f + g)(x)`・`(f ∘ g)(x)`（∘ は `\circ`）・`h = f + g`・`h = sin(f)`。∘ の右が定義した関数の呼び出しなら、括弧なしの `f∘g(x)` も `(f∘g)(x)` と同じ。
   `f^{(2)}(x)`・`y^{(4)}` のように括弧で囲んだ整数の指数は n 階導関数（`f^2(x)`・`sin^2(x)` は今までどおり累乗）。
-  `\sin^{(-1)}(x)` は `\arcsin x`（sin・cos・tan・sinh・cosh・tanh だけ。ほかの関数は誤りで知らせる）。
+  `\sin^{(-1)}(x)` は `\arcsin x`（sin・cos・tan・sinh・cosh・tanh・sech・csch・coth だけ。ほかの関数は誤りで知らせる）。
   `5!!` は二重階乗（$5!! = 15$。`(5!)!` は階乗の階乗）。`\psi(x) = …` と書けば ψ も定義できる（定義が無ければ digamma）。
   `y = f^{-1}(x)` は `f(y) = x` として描く（片側がそれだけのときだけ）。
   定義の行そのものも描く（引数 1 つは `y = f(x)`、2 つは `z = f(x, y)`、値が組なら媒介変数表示。引数 3 つ以上は描かない）。
@@ -3489,6 +3489,20 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
 - 定数: `pi`（`π`）, `e`, `i`（虚数単位）
 - `theta`・`θ`, `phi`・`φ`, `rho`・`ρ`, `sigma`・`σ`, `tau`・`τ`, `mu`・`μ`, `nu`・`ν` は 1 つの名前として読む（座標系の座標の名前に使う。前は `theta` を t·h·e·t·a と読んでいた）
 - 関数: `sin cos tan sec csc cot arcsin arccos arctan sinh cosh tanh arcsinh arccosh arctanh exp ln log sqrt abs floor ceil round sign heaviside dirac Re Im conj arg`（heaviside・dirac はヘヴィサイド関数・デルタ関数）
+- 関数の別名（文書 21 の RD1）:
+
+  | 書き方 | 読み方 | 効く所 |
+  |---|---|---|
+  | `sech`・`csch`・`coth` | $1/\cosh x$・$1/\sinh x$・$1/\tanh x$（`\coth^{-1}` は `arcoth`） | 文字で打っても |
+  | `arsech`・`arcsch`・`arcoth`（`arcsech`・`asech` など綴りの揺れも） | $\operatorname{arcosh}(1/x)$・$\operatorname{arsinh}(1/x)$・$\operatorname{artanh}(1/x)$ | 文字で打っても |
+  | `arsinh`・`arcosh`・`artanh`・`argsh`・`argch`・`argth`・`cosec` | `arcsinh`・`arccosh`・`arctanh`・`csc` | 文字で打っても |
+  | `sh`・`ch`・`th`・`cth`・`tg`・`ctg`・`cotg`・`arctg`・`sgn` | `sinh`・`cosh`・`tanh`・`coth`・`tan`・`cot`・`atan`・`sign` | `\operatorname{…}`・`\mathrm{…}` の中だけ（文字の `sh` は $s \cdot h$） |
+  | `Arg`・`Arcsin`・`Arccos`・`Arctan`・`Ai`・`Bi`・`FresnelC`・`FresnelS`・`sn`・`cn`・`dn` | `arg`・`asin`・`acos`・`atan`・`airyAi`・`airyBi`・`fresnelC`・`fresnelS`・`jacobiSN`・`jacobiCN`・`jacobiDN` | 同上 |
+  | `\lg`・`\operatorname{lg}` | `log`（常用対数） | 命令の中だけ |
+  | `\operatorname{lb}` | 引数が数の式なら $\log_2$、集合（`\{…\}`・集合の名前）なら下界の集合（文書 13） | 命令の中だけ |
+
+  ほかの知らない `\operatorname{名前}`（2 文字以上）は文字の積に割らずに 1 つの名前として読む（`\operatorname{area}(r)=\pi r^2` で自分の関数を定義できる）。
+  定義していなければ「名前(x) の定義を追加」のボタンと、大文字小文字だけ違う・1 文字違いの組み込みの名前の案内（「近い名前: sin」）を出す
 - 特殊関数: `gamma`（Γ）, `beta`, `psi`（ψ）, `zeta`（ζ）, `polylog`, `erf`, `erfi`, `Ei`, `Si`, `besselJ`/`besselY`/`besselI`/`besselK`, `airyAi`, `legendreP`, `hermiteH`, `hyp2F1`, `ellipticK`, `jacobiSN`, `lambertW` など（Wolfram の名前の先頭を小文字にした形。一覧はアプリの「書き方のヒント」）
 - 2 つの引数の関数: `mod(a, b)`（余り）, `min(a, b)`, `max(a, b)`, `nCr(n, r)`（二項係数）, `nPr(n, r)`（順列）
 - 整数の関数: `gcd(a, b)`, `lcm(a, b)`, `totient(n)`（オイラーの $\varphi(n)$。`eulerphi` も）, `modinv(a, m)`（$a x \equiv 1 \pmod m$ の $x$。$0 \le x < |m|$）, `stirling(n, k)`（第 2 種スターリング数 $S(n, k)$）, `isprime(n)`（素数なら 1、そうでなければ 0）。引数が整数でなければ値なし。今の近似値の道は $2^{53}$ までの整数（厳密値の道は大きな整数でも正確。`isprime(2^{61}-1)` → 1）
