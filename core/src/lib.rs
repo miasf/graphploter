@@ -18,6 +18,7 @@ pub mod apparent;
 pub mod basin;
 pub mod boundary;
 pub mod branch;
+pub mod claim;
 pub mod coords;
 pub mod convergence;
 pub mod accurate;
