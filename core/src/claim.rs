@@ -598,6 +598,171 @@ pub(crate) fn cancelled_in_f64(l: &Expr, r: &Expr, vars: &[&str], points: &[Vec<
     checked.then_some(false)
 }
 
+/// 桁落ちの物差し（文書 22 の RC4）: f64 の丸め（足し引きする項の大きさの和 Σ|項| の 2⁻⁵² 倍）が、表示範囲の |l − r| の最大の
+/// この倍を超えたら、f64 では桁が足りない（曲線の位置が表示範囲のこの割合より大きく揺れる）。
+/// 10¹⁵ + y = 10¹⁵ + x²（箱 ±2）は 0.02（刻み 0.125 の階段）、10¹⁰ は 2·10⁻⁷（f64 で足りる。曲線の格子の誤差 10⁻⁴ より小さい）
+const CANCEL_RATIO: f64 = 1e-6;
+
+/// 足し引きでつながった項（一番外の和・差・符号だけをほどく）。符号と項
+fn additive_terms<'a>(e: &'a Expr, sign: f64, out: &mut Vec<(f64, &'a Expr)>) {
+    match e {
+        Expr::Bin(BinOp::Add, a, b) => {
+            additive_terms(a, sign, out);
+            additive_terms(b, sign, out);
+        }
+        Expr::Bin(BinOp::Sub, a, b) => {
+            additive_terms(a, sign, out);
+            additive_terms(b, -sign, out);
+        }
+        Expr::Neg(a) => additive_terms(a, -sign, out),
+        _ => out.push((sign, e)),
+    }
+}
+
+/// 桁落ちを見る格子（今の表示範囲 [`crate::expand::view_box`]。2D は 21 × 21 点で縦の座標は 0、3D は 9³ 点。位置は格子の線からずらす）での `e` の値。
+/// 変数は表示中の 3 つの座標。命令列にできなければ None
+fn on_cancel_grid(e: &Expr, vars: &[&str], consts: &Params) -> Option<Vec<C>> {
+    let prog = Program::compile_with(e, vars, consts).ok()?;
+    let b = crate::expand::view_box();
+    let (n, dims): (usize, usize) = if flat_view() { (21, 2) } else { (9, 3) };
+    let total = n.pow(dims as u32);
+    let shift = [0.37, 0.61, 0.29];
+    let at = |a: usize, k: usize| b[2 * a] + (b[2 * a + 1] - b[2 * a]) * (k as f64 + shift[a]) / n as f64;
+    let mut cols: Vec<Vec<f64>> = vec![Vec::with_capacity(total); vars.len()];
+    for k in 0..total {
+        let idx = [k % n, (k / n) % n, k / (n * n)];
+        for (a, col) in cols.iter_mut().enumerate().take(3) {
+            col.push(if a < dims { at(a, idx[a]) } else { 0.0 });
+        }
+    }
+    let inputs: Vec<&[f64]> = cols.iter().map(Vec::as_slice).collect();
+    let mut out = vec![C::new(0.0, 0.0); total];
+    prog.eval_batch(&inputs, &mut out);
+    Some(out)
+}
+
+fn finite_c(z: &C) -> bool {
+    z.re.is_finite() && z.im.is_finite()
+}
+
+/// 等式 l = r（表示中の座標 `vars` の式）を f64 で計算すると、桁落ちで桁が足りないか（文書 22 の RC4・D4。[`CANCEL_RATIO`]）。
+/// 10²⁰ + y = 10²⁰ + x² は差がどこでも 0（文書 21 の RD9）、10¹⁵ + y = 10¹⁵ + x² は差が 0.125 の倍数の階段（RC3 の引き継ぎ）。
+/// 本当の恒等式（sin²x + cos²x = 1）も真になる（呼ぶ側が厳密の道で差が 0 と分かれば、まとめない）。足し引きする項が 1 つだけ・格子で値が無いなら偽
+pub(crate) fn cancels_in_f64(l: &Expr, r: &Expr, vars: &[&str], consts: &Params) -> bool {
+    let mut terms = Vec::new();
+    additive_terms(l, 1.0, &mut terms);
+    additive_terms(r, -1.0, &mut terms);
+    if terms.len() < 2 {
+        return false;
+    }
+    let abs = |e: &Expr| Expr::Call(Func::Abs, vec![e.clone()]);
+    let b = |e: Expr| Box::new(e);
+    // 項の大きさの和（項が多すぎる式は、両辺の大きさで見積もる）
+    let size = if terms.len() <= 64 {
+        terms.iter().map(|(_, t)| abs(t)).reduce(|a, t| Expr::Bin(BinOp::Add, b(a), b(t))).unwrap_or(Expr::Num(0.0))
+    } else {
+        Expr::Bin(BinOp::Add, b(abs(l)), b(abs(r)))
+    };
+    let diff = Expr::Bin(BinOp::Sub, b(l.clone()), b(r.clone()));
+    let (Some(s), Some(f)) = (on_cancel_grid(&size, vars, consts), on_cancel_grid(&diff, vars, consts)) else { return false };
+    let (mut smax, mut fmax, mut any) = (0.0f64, 0.0f64, false);
+    for (s, f) in s.iter().zip(&f) {
+        if finite_c(s) && finite_c(f) {
+            smax = smax.max(s.norm());
+            fmax = fmax.max(f.norm());
+            any = true;
+        }
+    }
+    any && smax > 0.0 && smax * f64::EPSILON / 2.0 > CANCEL_RATIO * fmax
+}
+
+/// `e`（表示中の座標の式）が、`l − r` の値がある格子の点の全部で値を持つか（まとめた式が元の式の定義される所を落とさないか。文書 22 の RC4）
+pub(crate) fn defined_wherever(e: &Expr, l: &Expr, r: &Expr, vars: &[&str], consts: &Params) -> bool {
+    let diff = Expr::Bin(BinOp::Sub, Box::new(l.clone()), Box::new(r.clone()));
+    let (Some(v), Some(f)) = (on_cancel_grid(e, vars, consts), on_cancel_grid(&diff, vars, consts)) else { return false };
+    v.iter().zip(&f).all(|(v, f)| !finite_c(f) || finite_c(v))
+}
+
+/// どの実数でも値を持つ式か（形だけで決める。和・差・積・数で割る・0 以上の整数乗・正の数の累乗・どこでも定義される関数）。
+/// 分からなければ偽（まとめた式を元の式の定義される所で切る。文書 22 の RC4）
+pub(crate) fn defined_everywhere(e: &Expr) -> bool {
+    use crate::parser::Constant;
+    use Func::*;
+    match e {
+        Expr::Num(_) | Expr::Const(_) | Expr::Var(_) => true,
+        Expr::Neg(a) => defined_everywhere(a),
+        Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => defined_everywhere(a) && defined_everywhere(b),
+        Expr::Bin(BinOp::Div, a, b) => defined_everywhere(a) && matches!(**b, Expr::Num(v) if v != 0.0),
+        Expr::Bin(BinOp::Pow, a, b) => match (&**a, &**b) {
+            (_, Expr::Num(k)) if *k >= 0.0 && k.fract() == 0.0 => defined_everywhere(a),
+            (Expr::Num(v), _) if *v > 0.0 => defined_everywhere(b),
+            (Expr::Const(Constant::E | Constant::Pi), _) => defined_everywhere(b),
+            _ => false,
+        },
+        Expr::Call(f, args) => {
+            matches!(f, Sin | Cos | Exp | Sinh | Cosh | Tanh | Atan | Asinh | Abs | Floor | Ceil | Round | Sign | Erf | Erfc | Min | Max)
+                && args.iter().all(defined_everywhere)
+        }
+        _ => false,
+    }
+}
+
+/// 桁落ちした等式 l = r を、厳密の道（[`crate::exact::term::Term`]。数は分数で持つので桁落ちしない）で両辺の差にまとめた式（文書 22 の RC4・D4）
+pub(crate) struct Combined {
+    /// まとめた差 l − r（エンジンの式。座標・パラメータの名前は書いたまま）
+    pub expr: Expr,
+    /// まとめた差の LaTeX（読み方の行）
+    pub tex: String,
+    /// 打ち消し合った項（書いたままの形の LaTeX。足し引きでつながった項のうち、厳密の道で和が 0 になる 2 つ。2 つまで）
+    pub cancelled: Vec<String>,
+}
+
+/// 両辺 l, r（座標・パラメータは文字のまま）の差を厳密の道でまとめる（文書 22 の RC4・D4。仕事の上限は RD9 と同じ）。
+/// 差が 0（本当の恒等式）・厳密の道に無い関数・仕事が多すぎる・エンジンの式に戻せないなら None
+pub(crate) fn combined_difference(l: &Expr, r: &Expr, params: &Params) -> Option<Combined> {
+    use crate::exact::term::{self, Term};
+    let defs = crate::expand::current_defs();
+    let mut parts = Vec::new();
+    additive_terms(l, 1.0, &mut parts);
+    additive_terms(r, -1.0, &mut parts);
+    let (found, _) = crate::exact::with_work_limit(RECHECK_WORK, || {
+        let mut c = crate::exact::convert::Converter::new(&defs, params);
+        c.keep_params = true;
+        let tl = c.term(l).ok()?;
+        let tr = c.term(r).ok()?;
+        let diff = term::sub(tl, tr);
+        // 打ち消し合った項: 符号を付けた項の厳密の形の和が 0 になる 2 つ
+        let signed: Vec<Option<Term>> =
+            parts.iter().map(|(s, e)| c.term(e).ok().map(|t| if *s < 0.0 { term::neg(t) } else { t })).collect();
+        let mut pairs = Vec::new();
+        for i in 0..signed.len() {
+            for j in i + 1..signed.len() {
+                if let (Some(a), Some(b)) = (&signed[i], &signed[j]) {
+                    if !a.is_zero() && term::add(vec![a.clone(), b.clone()]).is_zero() {
+                        pairs.push(i);
+                    }
+                }
+            }
+        }
+        Some((diff, pairs, c.decimal))
+    });
+    let (diff, pairs, decimal) = found?;
+    if diff.is_zero() {
+        return None;
+    }
+    let expr = crate::parser::parse(&crate::exact::latex::to_engine(&diff)).ok()?;
+    let expr = crate::expand::expand(&expr, params).ok()?;
+    let style = crate::exact::latex::Style { decimal, input: false };
+    let mut cancelled: Vec<String> = Vec::new();
+    for i in pairs {
+        let t = crate::ellipsis::tex_of(parts[i].1);
+        if !cancelled.contains(&t) && cancelled.len() < 2 {
+            cancelled.push(t);
+        }
+    }
+    Some(Combined { expr, tex: crate::exact::latex::to_latex(&diff, &style), cancelled })
+}
+
 /// 恒等式 l = r の、両辺が実数で定義される所で 0、ほかで NaN になる式（D8 の塗り）:
 /// Guard(Guard(0·(l − r), 実数の印(l)), 実数の印(r))。実数の印 m(e) = 10⁻⁹(1 + |e|) − |Im e| は、虚部が丸めの程度なら 0 以上
 fn domain_marker(l: &Expr, r: &Expr) -> Expr {

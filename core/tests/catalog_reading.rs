@@ -535,13 +535,13 @@ fn rd9_draw(src: &str, d: f64, ires: u32) -> (String, usize) {
     (m.kind(), dots)
 }
 
-/// 10²⁰ + y = 10²⁰ + x² は f64 で両辺がちょうど同じになるが、恒等式ではない（#486・#656・#658）。高い精度で確かめ直して、
-/// 種類は陰関数のまま「桁落ちで 0 になり、形を描けません」（描くのは文書 22）。本当の恒等式は今どおり（#925）
+/// 10²⁰ + y = 10²⁰ + x² は f64 で両辺がちょうど同じになるが、恒等式ではない（#486・#656・#658）。
+/// 文書 22 の RC4 からは、両辺の差を厳密の道でまとめた式で曲線を描く（前は「桁落ちで 0 になり、形を描けません」）。本当の恒等式は今どおり（#925）
 #[test]
 fn rd9_cancellation_is_not_an_identity() {
     for src in ["10^(20)+(x^(2)+y^(2)-1)=10^(20)", "10^(20)+y=10^(20)+x^(2)", "10^(30)+y=10^(30)+x^(2)"] {
         let (kind, _) = rd9_draw(src, 2.0, 24);
-        assert!(!kind.contains("恒等式") && kind.contains("桁落ち"), "{src}: {kind}");
+        assert_eq!(kind, "陰関数の曲線", "{src}");
     }
     for src in ["x^2+y^2=x^2+y^2", "sin(x)^2+cos(x)^2=1", "e^x=exp(x)", "(2[x+(y-1)^(2)])=(2(x+(y-1)^(2)))", "sqrt(x)=sqrt(x)", "10^(20)+x=x+10^(20)"] {
         let (kind, _) = rd9_draw(src, 3.0, 24);
@@ -550,11 +550,12 @@ fn rd9_cancellation_is_not_an_identity() {
 }
 
 /// 主張の行（RD8）の恒等式の確かめにも同じ確かめ直しが効く: 桁落ちの関係は恒等式から外れ、今の道（陰関数）で描く
+/// （文書 22 の RC4 からは、まとめた式 y − x² = 0 の曲線）
 #[test]
 fn rd9_cancellation_in_claim_rows() {
     // 前は両方を恒等式として塗った
     let (kind, _) = rd9_draw("e^x=exp(x), 10^(20)+y=10^(20)+x^(2)", 3.0, 24);
-    assert!(kind.contains("桁落ち") && !kind.starts_with("陰関数（恒等式"), "{kind}");
+    assert!(kind.starts_with("陰関数の曲線") && kind.contains("恒等式: e^x = exp(x)") && !kind.contains("桁落ち"), "{kind}");
     // 本当の恒等式の並びは今どおり塗る
     let (kind, _) = rd9_draw("e^x=exp(x), 10^(20)+y=y+10^(20)", 3.0, 24);
     assert!(kind.starts_with("陰関数（恒等式"), "{kind}");
@@ -572,7 +573,7 @@ fn rd9_dots_on_the_traced_curve() {
     }
 }
 
-/// 確かめ直しの時間（1 行 5 ms 以下。release の測り。桁落ちの行は格子の判定と確かめ直しだけで、形を作らない）
+/// 確かめ直しの時間（1 行 5 ms 以下。release の測り。文書 22 の RC4 からは、桁落ちの判定・厳密の道でまとめる・まとめた式の曲線を作るまで）
 #[test]
 #[cfg_attr(not(feature = "timing"), ignore = "時間だけを測るテスト（node scripts/timing.mjs で流す）")]
 fn rd9_recheck_is_fast() {

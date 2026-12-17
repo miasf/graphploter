@@ -385,12 +385,13 @@ fn rc3_vertices(m: &MeshResult) -> Vec<[f64; 3]> {
     m.positions().chunks_exact(3).filter(|p| p[0].is_finite()).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect()
 }
 
-/// f32 で桁が足りない 2D の陰関数（一覧の 652・654。箱 ±2）は、GPU の画素ごとの描き方を使わずメッシュの曲線で描き、理由を出す。
+/// f32 で桁が足りない 2D の陰関数（一覧の 652。箱 ±2）は、GPU の画素ごとの描き方を使わずメッシュの曲線で描き、理由を出す。
 /// 曲線は y = x²: 10¹⁰ は打ち消しの無い陰関数 y + 1 = 1 + x² と同じ近さ（頂点の |y − x²| の最大 9.8·10⁻⁵・平均 4.6·10⁻⁶。
-/// 最大は曲線の格子の刻みから来る）。10¹⁵ は f64 の刻みが 0.125 なので、メッシュの曲線もその幅で揺れる（f64 の限り。文書 22 の 0 章）
+/// 最大は曲線の格子の刻みから来る）。10¹⁵（654）は f64 でも刻みが 0.125 の階段になるので、RC4 で両辺の差をまとめた式 y − x² で描く
+/// （まとめた式は f32 で足りるので GPU を使う。`rc4_cancelled_curves_are_drawn_combined`）
 #[test]
 fn rc3_cancellation_in_f32_draws_the_2d_mesh() {
-    for (src, tol) in [("10^(10)+y=10^(10)+x^(2)", 1e-4), ("10^(15)+y=10^(15)+x^(2)", 0.13)] {
+    for (src, tol) in [("10^(10)+y=10^(10)+x^(2)", 1e-4)] {
         let m = run_2d(src, (-2.0, 2.0));
         assert!(m.gpu2d_glsl().is_empty(), "{src}: GPU の画素ごとの描き方が残った");
         assert_eq!(m.gpu_reason(), graph_core::F32_REASON, "{src}");
@@ -482,4 +483,114 @@ fn rc3_judge_is_fast() {
             .fold(f64::INFINITY, f64::min);
         assert!(best < 2.0, "{src}: {best:.3} ms");
     }
+}
+
+// ---------------------------------------------------------------- RC4
+
+/// 2D の曲線の頂点（f32）の差の最大。頂点の数が違えば ∞
+fn rc4_gap(a: &[[f64; 3]], b: &[[f64; 3]]) -> f64 {
+    if a.len() != b.len() {
+        return f64::INFINITY;
+    }
+    a.iter().zip(b).map(|(p, q)| (0..3).map(|k| (p[k] - q[k]).abs()).fold(0.0, f64::max)).fold(0.0, f64::max)
+}
+
+/// f64 でも桁落ちする 2D の陰関数（一覧の 486・656・658 と、RC3 から引き継いだ 654 の 10¹⁵ の階段。箱 ±2）は、両辺の差を厳密の道で
+/// まとめた式で描く（文書 22 の D4）。曲線は、まとめた式を書いた陰関数 x² + y² − 1 = 0・y − x² = 0 と同じ（頂点の差 10⁻⁶ 以内。
+/// 式からの離れは格子の誤差で、どちらも 10⁻⁴ ほど）。読み方の行に、打ち消し合う項とまとめた式。まとめた式は f32 で足りるので GPU で描ける
+#[test]
+fn rc4_cancelled_curves_are_drawn_combined() {
+    let circle = |p: &[f64; 3]| p[0] * p[0] + p[1] * p[1] - 1.0;
+    let parabola = |p: &[f64; 3]| p[1] - p[0] * p[0];
+    let cases: [(&str, &str, &str, &dyn Fn(&[f64; 3]) -> f64); 4] = [
+        ("10^(20)+(x^(2)+y^(2)-1)=10^(20)", "x^(2)+y^(2)-1=0", "10^{20}", &circle),
+        ("10^(20)+y=10^(20)+x^(2)", "y-x^(2)=0", "10^{20}", &parabola),
+        ("10^(30)+y=10^(30)+x^(2)", "y-x^(2)=0", "10^{30}", &parabola),
+        ("10^(15)+y=10^(15)+x^(2)", "y-x^(2)=0", "10^{15}", &parabola),
+    ];
+    for (src, plain, big, f) in cases {
+        let m = run_2d(src, (-2.0, 2.0));
+        assert_eq!(m.kind(), "陰関数の曲線", "{src}");
+        let vs = rc3_vertices(&m);
+        assert!(vs.len() > 100, "{src}: 頂点 {}", vs.len());
+        let worst = vs.iter().map(|p| f(p).abs()).fold(0.0, f64::max);
+        assert!(worst < 1e-4, "{src}: 式からの離れ {worst:e}");
+        let reference = rc3_vertices(&run_2d(plain, (-2.0, 2.0)));
+        let gap = rc4_gap(&vs, &reference);
+        assert!(gap <= 1e-6, "{src}: {plain} の曲線との差 {gap:e}（頂点 {} と {}）", vs.len(), reference.len());
+        let reading = m.ellipsis_reading();
+        assert!(reading.contains("まとめて") && reading.contains(big) && reading.contains("=0"), "{src}: {reading}");
+        assert!(!m.gpu2d_glsl().is_empty(), "{src}: {}", m.gpu_reason());
+    }
+}
+
+/// f64 で足りる式は今のまま: 10¹⁰ は RC3 のメッシュ（読み方の行なし）、ふつうの陰関数・本当の恒等式も読み方の行を出さず、種類も今どおり
+#[test]
+fn rc4_f64_enough_is_unchanged() {
+    let m = run_2d("10^(10)+y=10^(10)+x^(2)", (-2.0, 2.0));
+    assert_eq!(m.gpu_reason(), graph_core::F32_REASON);
+    assert!(m.ellipsis_reading().is_empty(), "{}", m.ellipsis_reading());
+    for (src, kind) in [
+        ("x^(2)+y^(2)=1", "陰関数の曲線"),
+        ("sin(x)=sin(y)", "陰関数の曲線"),
+        ("x^(3)+y^(3)=3x y", "陰関数の曲線"),
+        ("e^(5x)=e^(5y)+1", "陰関数の曲線"),
+        ("sin(x)^(2)+cos(x)^(2)=1", "陰関数（恒等式: 定義される所の全体）"),
+        ("10^(20)+x=x+10^(20)", "陰関数（恒等式: 定義される所の全体）"),
+        ("x^(2)+y^(2)=x^(2)+y^(2)", "陰関数（恒等式: 定義される所の全体）"),
+    ] {
+        let m = run_2d(src, (-2.0, 2.0));
+        assert_eq!(m.kind(), kind, "{src}");
+        assert!(m.ellipsis_reading().is_empty(), "{src}: {}", m.ellipsis_reading());
+    }
+    // 大きな値でも打ち消しの無い式（x⁴⁰ は箱 ±12 で 10⁴³。差も同じ大きさ）
+    let m = run_2d("x^(40)+y^(40)=1", (-12.0, 12.0));
+    assert!(m.ellipsis_reading().is_empty(), "{}", m.ellipsis_reading());
+}
+
+/// まとめた式は元の式の定義される所を広げない・落とさない: 10²⁰ + y + ln x = 10²⁰ + x² + ln x をまとめた y − x² の曲線の x の範囲は、
+/// 10²⁰ を除いた y + ln x = x² + ln x の曲線と同じ（ln x は打ち消すので形からは消えるが、元の式の定義される所で切る。
+/// 実数の式の途中の実数でない値（文書 22 の RC11）の前後で、どちらの曲線も同じ扱いになる）
+#[test]
+fn rc4_combined_keeps_the_domain() {
+    let range = |src: &str| {
+        let m = run_2d(src, (-2.0, 2.0));
+        let vs = rc3_vertices(&m);
+        assert!(!vs.is_empty(), "{src}: {}", m.kind());
+        let lo = vs.iter().map(|p| p[0]).fold(f64::INFINITY, f64::min);
+        let hi = vs.iter().map(|p| p[0]).fold(f64::NEG_INFINITY, f64::max);
+        (lo, hi, m.ellipsis_reading())
+    };
+    let (lo, hi, reading) = range("10^(20)+y+ln(x)=10^(20)+x^(2)+ln(x)");
+    let (want_lo, want_hi, _) = range("y+ln(x)=x^(2)+ln(x)");
+    assert!(reading.contains("まとめて"), "{reading}");
+    assert!((lo - want_lo).abs() <= 1e-6 && (hi - want_hi).abs() <= 1e-6, "x ∈ [{lo}, {hi}]、10²⁰ の無い式は [{want_lo}, {want_hi}]");
+}
+
+/// 3D の桁落ち 10²⁰ + (x² + y² + z² − 1) = 10²⁰ は、まとめた式で半径 1 の球（前は「点だけの解」の原点 1 つ）
+#[test]
+fn rc4_cancelled_sphere_in_3d() {
+    let m = run_3d("10^(20)+(x^(2)+y^(2)+z^(2)-1)=10^(20)", 2.0);
+    assert!(!m.kind().contains("桁落ち") && !m.kind().contains("点"), "{}", m.kind());
+    let vs = rc3_vertices(&m);
+    assert!(vs.len() > 1000, "頂点 {}", vs.len());
+    let worst = vs.iter().map(|p| ((p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt() - 1.0).abs()).fold(0.0, f64::max);
+    assert!(worst < 1e-2, "|r − 1| の最大 {worst:e}");
+    assert!(m.ellipsis_reading().contains("まとめて"), "{}", m.ellipsis_reading());
+    assert!(!m.gpu3d_glsl().is_empty(), "{}", m.gpu_reason());
+}
+
+/// 3D の恒等式は描かずに説明だけ（文書 22 の D5）。光線（GPU）も使わない（前は種類「陰関数」で、光線の GLSL があった）
+#[test]
+fn rc4_identity_in_3d_is_only_explained() {
+    for src in ["x^(2)+y^(2)+z^(2)=x^(2)+y^(2)+z^(2)", "sin(x)^(2)+cos(x)^(2)=1", "10^(20)+z=z+10^(20)"] {
+        let m = run_3d(src, 2.0);
+        assert_eq!(m.kind(), graph_core::IDENTITY_3D_KIND, "{src}");
+        assert!(rc3_vertices(&m).is_empty(), "{src}");
+        assert!(m.gpu3d_glsl().is_empty() && m.gpu_reason().is_empty(), "{src}: {}", m.gpu_reason());
+    }
+    // 3D のふつうの陰関数は今どおり
+    let m = run_3d("x^(2)+y^(2)+z^(2)=1", 2.0);
+    assert_eq!(m.kind(), "陰関数");
+    assert!(m.ellipsis_reading().is_empty());
 }
