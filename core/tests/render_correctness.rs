@@ -945,3 +945,88 @@ fn rc16_uncombinable_cancellation_says_so() {
     assert!(graph_core::equation::compile("y=@int(t,0,x) sin(t^(3))").is_ok());
     let _ = graph_core::ellipsis::take_readings();
 }
+
+// ---- RC12: 2 変数の erf の式（一覧の 354。x > 0, y > 0 でだけ定義）の面 ----
+
+/// 一覧の 354（画面が式の欄から作る文のまま）
+const RC12_SRC: &str = "z=x*((1)/(2))(1+ erf (((ln (x)+0.095y)/(0.3 sqrt(2y)))))-e^(-0.05y)*((1)/(2))(1+ erf (((ln (x)+0.005y)/(0.3 sqrt(2y)))))";
+
+/// 値は Wolfram の 20 桁と合う（$(2, 1)$ など 10 点）。$x \le 0$・$y \le 0$ は値なし
+#[test]
+fn rc12_erf_values_match_wolfram() {
+    use num_complex::Complex64 as C;
+    let p = graph_core::equation::compile_vars(RC12_SRC.trim_start_matches("z="), &["x", "y"], &Params::new()).unwrap();
+    // Wolfram: f[x_, y_] := x (1 + Erf[(Log[x] + 95/1000 y)/(3/10 Sqrt[2 y])])/2 - Exp[-5/100 y] (1 + Erf[(Log[x] + 5/1000 y)/(3/10 Sqrt[2 y])])/2
+    let want = [
+        ((2.0, 1.0), 1.0496522160757941),
+        ((4.0, 4.0), 3.1825991899434143),
+        ((5.0, 5.0), 4.2222542990774649),
+        ((0.5, 0.5), 3.2874437202907929e-5),
+        ((1.0, 0.001), 0.0038096419139524951),
+        ((1.0, 1.0), 0.14231254785985830),
+        ((3.0, 2.5), 2.1186804619228299),
+        ((0.8, 4.0), 0.18163922520368843),
+        ((1.5, 0.1), 0.50498770593257558),
+        ((0.1, 5.0), 5.5067179659688754e-5),
+    ];
+    let pts: Vec<(f64, f64)> = want.iter().map(|w| w.0).chain([(-1.0, 1.0), (1.0, -1.0), (-2.0, -2.0), (3.0, 0.0)]).collect();
+    let xs: Vec<f64> = pts.iter().map(|p| p.0).collect();
+    let ys: Vec<f64> = pts.iter().map(|p| p.1).collect();
+    let mut out = vec![C::new(0.0, 0.0); pts.len()];
+    p.eval_batch(&[&xs, &ys], &mut out);
+    for (k, ((x, y), w)) in want.iter().enumerate() {
+        assert!((out[k].re - w).abs() <= 1e-12 * w.abs().max(1.0) && out[k].im == 0.0, "f({x}, {y}) = {}（Wolfram {w}）", out[k]);
+    }
+    for (k, (x, y)) in pts.iter().enumerate().skip(want.len()) {
+        assert!(out[k].re.is_nan(), "f({x}, {y}) = {} は値なしのはず", out[k]);
+    }
+}
+
+/// 一覧の 354 の面（箱 ±5・細かさ 150）は $x > 0, y > 0$ の 1/4 の全体を覆い（xy への影の面積が 25、1 × 1 のマス 25 個のどれにも三角形がある）、
+/// $x < 0$ か $y < 0$ の頂点は無い。頂点の高さは式の値と f32 の丸めの内で合う。
+/// RC11 の前は途中の $\ln x$（$x < 0$）・$\sqrt{2y}$（$y < 0$）の複素数の値で、erf の引数が大きく erf ≈ ±1 になる所が実数に見え、
+/// $x < 0$ にも面を描いていた（細かさ 150 で 39,489 個のうち 24,372 個が $x < 0$。
+/// 計算も 3.1 秒 → RC11 の後 0.2 秒）。約束を切ると今もそう描く（細かさ 40 で確かめる）。
+/// 画面で「細い帯だけ」に見えたのは、既定の視点（[1.1, −1.5, 0.9]）から面の大部分（$x > 1$ のほぼ平らな斜面）をほぼ真横に見るため
+/// （面積の 71 % が 1° 未満。catalog-check の `view` で別の向きから撮る）
+#[test]
+fn rc12_erf_surface_fills_the_quadrant() {
+    use num_complex::Complex64 as C;
+    let m = run_3d(RC12_SRC, 5.0);
+    let pos = m.positions();
+    let idx = m.indices();
+    let vs: Vec<[f64; 3]> = pos.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect();
+    assert!(vs.len() > 5000, "頂点 {}", vs.len());
+    assert!(vs.iter().all(|v| v[0] >= 0.0 && v[1] >= 0.0), "x < 0 か y < 0 の頂点 {:?}", vs.iter().find(|v| v[0] < 0.0 || v[1] < 0.0));
+    let mut area = 0.0;
+    let mut cells = [[0usize; 5]; 5];
+    for t in idx.chunks_exact(3) {
+        let [a, b, c] = [0, 1, 2].map(|k| vs[t[k] as usize]);
+        area += ((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])).abs() / 2.0;
+        let (cx, cy) = ((a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0);
+        cells[(cx as usize).min(4)][(cy as usize).min(4)] += 1;
+    }
+    assert!((24.99..=25.0 + 1e-4).contains(&area), "xy への影の面積 {area}（1/4 の全体は 25）");
+    assert!(cells.iter().flatten().all(|&c| c >= 100), "1 × 1 のマスの三角形の数 {cells:?}");
+    // 頂点の高さと、頂点の (x, y) での式の値
+    let p = graph_core::equation::compile_vars(RC12_SRC.trim_start_matches("z="), &["x", "y"], &Params::new()).unwrap();
+    let xs: Vec<f64> = vs.iter().map(|v| v[0]).collect();
+    let ys: Vec<f64> = vs.iter().map(|v| v[1]).collect();
+    let mut out = vec![C::new(0.0, 0.0); vs.len()];
+    p.eval_batch(&[&xs, &ys], &mut out);
+    let worst = vs.iter().zip(&out).map(|(v, f)| (v[2] - f.re).abs()).fold(0.0, f64::max);
+    assert!(worst < 1e-5, "頂点の高さと式の値の差の最大 {worst:e}");
+    let top = vs.iter().map(|v| v[2]).fold(f64::NEG_INFINITY, f64::max);
+    assert!((top - 4.2222543).abs() < 1e-4, "高さの最大 {top}（f(5, 5) = 4.2222543）");
+    // 約束を切ると x < 0 にも面がある（RC11 の前の絵）
+    let before = graph_core::eval::with_real_strict(false, || {
+        graph_core::mesh::set_fixed_timing(true);
+        definitions("");
+        plot(
+            RC12_SRC, &[-5.0, 5.0, -5.0, 5.0, -5.0, 5.0], 40, 80, "t", &[0.0, 5.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16,
+            &[0.0; 10], &[0.0; 5], 0.0, 0, false, false, 1, false, 0,
+        )
+        .unwrap_or_else(|_| panic!("{RC12_SRC} が描けない"))
+    });
+    assert!(rc3_vertices(&before).iter().any(|v| v[0] < -1.0), "約束を切ると x < 0 にも面があるはず");
+}
