@@ -52,6 +52,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('δₓ', '\\delta_{x}#?', '中心差分 f(x+h/2) − f(x−h/2)'),
         key('∬_D', '\\iint_{D}#?\\,dA', '平面の領域 D の上の 2 重積分（D の範囲は式の下の欄に書く。線積分・面積分は「積分」のページ）'),
         key('∭_V', '\\iiint_{V}#?\\,dV', '空間の領域 V の上の 3 重積分（V の範囲は式の下の欄に書く）'),
+        key('fₓ', '#@_{x}', '偏微分の添字 f_x = ∂f/∂x（定義した関数の名前の後ろに。f_{yx} は y、x の順に微分。添字は x, y, z）'),
+        key('D₁f', 'D_{1}#?', '1 番目の変数での偏微分 D₁f（f(x, y) なら ∂f/∂x。D₂f は 2 番目）'),
       ],
       [
         key('{⋮', '\\begin{cases}#? & #?\\\\ #? & \\text{otherwise}\\end{cases}', '場合分け（値 & 条件）'),
@@ -198,6 +200,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('a⁻¹ mod m', '\\operatorname{modinv}\\left(#?,#?\\right)', '合同式の逆元 modinv(a, m)'),
         key('S(n,k)', '\\operatorname{stirling}\\left(#?,#?\\right)', '第 2 種スターリング数'),
         key('素数?', '\\operatorname{isprime}\\left(#?\\right)', '素数判定（素数なら 1、そうでなければ 0）'),
+        key('(n)ᵣ', '\\left(#?\\right)_{#?}', '下降階乗 (n)_r = n(n−1)⋯(n−r+1)（上昇階乗は特殊関数の pochhammer）'),
       ],
     ],
   },

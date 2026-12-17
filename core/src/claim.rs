@@ -444,6 +444,15 @@ fn claim_shape(e: &Expr) -> bool {
     }
     let ok = std::cell::Cell::new(true);
     e.rewrite(&|node| {
+        // 添字の付いた特殊関数の節 A_n^r・C_n^r（名前は文字列。文書 21 の RD2）は、添字・引数だけを見る（RD4 の #934）
+        if let Expr::Op { op, args } = node {
+            if op == crate::parser::SUBCALL {
+                if !args.iter().skip(1).filter(|a| !matches!(a, Expr::Text(t) if t.is_empty())).all(claim_shape) {
+                    ok.set(false);
+                }
+                return Some(node.clone());
+            }
+        }
         if matches!(node, Expr::Prime { .. } | Expr::Text(_)) {
             ok.set(false);
         }

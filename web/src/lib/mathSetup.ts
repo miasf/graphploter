@@ -958,6 +958,7 @@ const mathLabels = new Map(Object.entries({
   'd/dx': 'd/dx', 'dx/dt': 'dx/dt', 'd²/dx²': 'd^2/dx^2', 'dⁿ/dxⁿ': 'd^n/dx^n',
   '∂/∂x': '\\partial/\\partial x', '∇²': '\\nabla^2', '∇²f': '\\nabla^2 f',
   'Δₓ': '\\Delta_x', 'δₓ': '\\delta_x', '∇ₓ': '\\nabla_x', 'f|ₓ': 'f|_x',
+  'fₓ': 'f_x', 'D₁f': 'D_1f', '(n)ᵣ': '(n)_r',
   'limₓᵧ': '\\lim_{xy}', 'limₙ': '\\lim_n', 'a⁻¹ mod m': 'a^{-1}\\bmod m',
   'f(x)=': 'f(x)=', 'f(z)=': 'f(z)=', 'f∘g': 'f\\circ g', 'f=': 'f=',
   'x ↦ Ax': 'x\\mapsto Ax', 'z ↦': 'z\\mapsto', 'a·b': 'a\\cdot b', 'a×b': 'a\\times b',

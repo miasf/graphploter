@@ -511,6 +511,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         // 数の書き方（文書 21 の RD5・D6）: ガウス記号 @gauss(x) = ⌊x⌋（latex.ts が [x] から）・小数部分 @fracpart(x) = x − ⌊x⌋（\{x\} から）・
         // 帯分数 @mixed(2, 1, 3) = 7/3（2\frac13 から）。どれも読み方の行を出す
         "gauss" | "fracpart" | "mixed" => OpKind::Func,
+        // 下降階乗 @falling(n, r) = n(n−1)⋯(n−r+1)（latex.ts が (n)_r から作る。文書 21 の RD4・D15）。読み方の行を出す
+        "falling" => OpKind::Func,
         // 閉包・内部・外部 @cl(A)・@interior(A)・@ext(A)（集合の式の中だけ。文書 11 の BD3）
         "cl" | "interior" | "ext" => OpKind::Func,
         // 同値類 @class(a, ∼)（latex.ts が [a]_{\sim}・\left[a\right]_{R} から作る。集合の式の中だけ。文書 13 の QT0）
@@ -580,6 +582,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "grad" | "div" | "rot" | "curl" | "lap" => OpKind::Prefix,
         // 方向微分 `@ddir(u) f`（LaTeX の D_{\mathbf u} f。文書 2 の W0）
         "ddir" => OpKind::Directed,
+        // 引数の番号の偏微分 `@pdiff(k) f`（LaTeX の D_1 f。k 番目の引数で微分する。文書 21 の RD4）
+        "pdiff" => OpKind::Directed,
         _ => return None,
     })
 }
@@ -1905,7 +1909,7 @@ impl Parser<'_> {
             let ln_x = self.call(crate::functions::Func::Ln, pos)?;
             return Ok(Expr::Bin(BinOp::Div, Box::new(ln_x), Box::new(Expr::Call(crate::functions::Func::Ln, vec![base]))));
         }
-        if matches!(name.as_str(), "gauss" | "fracpart" | "mixed") {
+        if matches!(name.as_str(), "gauss" | "fracpart" | "mixed" | "falling") {
             self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
             let args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
             return crate::ellipsis::number_notation(&name, args).map_err(|m| ParseError { message: m, pos });

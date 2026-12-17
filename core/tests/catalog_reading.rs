@@ -590,3 +590,162 @@ fn rd9_recheck_is_fast() {
         assert!(ms[3] <= 5.0, "{src}: {:.2} ms", ms[3]);
     }
 }
+
+// ---- RD4: 偏微分の添字 f_x・f_{yx}・D_k f、下降階乗 (n)_r（D15）、内部の名前 '#1' の漏れ、未定義の f' の案内 ----
+
+/// 定義 `defs` を入れて、定数の式の値
+fn rd4_value(src: &str, defs: &str) -> f64 {
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(defs, &Default::default()));
+    graph_core::equation::eval_constant(src).unwrap_or_else(|e| panic!("{src}: {e}"))
+}
+
+/// 定義 `defs` を入れて、行の種類（誤りなら Err）と読み方の文
+fn rd4_kind(src: &str, defs: &str) -> (Result<String, String>, Vec<String>) {
+    let params = graph_core::eval::Params::new();
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(defs, &params));
+    graph_core::ellipsis::take_readings();
+    let k = graph_core::equation::compile_with(src, &params, &graph_core::equation::Space::standard()).map(|p| p.kind_label());
+    (k, graph_core::ellipsis::take_readings().into_iter().map(|r| r.latex).collect())
+}
+
+const RD4_F: &str = "f(x,y)=x^3 y^2";
+const RD4_POINTS: [(f64, f64); 5] = [(1.5, -0.7), (0.3, 2.0), (-1.2, 0.8), (2.5, 1.1), (-0.4, -1.9)];
+
+/// f(x, y) = x³y² の f_{yx} = ∂/∂x(∂f/∂y) = 6x²y・f_x = 3x²y²・f_{yy} = 2x³・D_2 f = 2x³y（5 点で 1e-12 以内）
+#[test]
+fn rd4_partial_subscripts() {
+    for (x, y) in RD4_POINTS {
+        let at = |e: &str| rd4_value(&format!("@at({e},x,{x},y,{y})"), RD4_F);
+        let close = |got: f64, want: f64, what: &str| assert!((got - want).abs() <= 1e-12 * (1.0 + want.abs()), "{what} ({x}, {y}): {got} と {want}");
+        close(at("f_(yx)"), 6.0 * x * x * y, "f_yx");
+        close(at("f_(y x)"), 6.0 * x * x * y, "f_y x");
+        close(at("f_(xy)"), 6.0 * x * x * y, "f_xy");
+        close(at("f_(x)"), 3.0 * x * x * y * y, "f_x");
+        close(at("f_(yy)"), 2.0 * x * x * x, "f_yy");
+        close(at("@pdiff(2) f"), 2.0 * x * x * x * y, "D_2 f");
+        close(at("@pdiff(1) f"), 3.0 * x * x * y * y, "D_1 f");
+        // D_k f(a, b) は点での値（latex.ts の @at の形）
+        close(rd4_value(&format!("@at(@pdiff(1) f,x,{x},y,{y})"), RD4_F), 3.0 * x * x * y * y, "D_1 f(a, b)");
+    }
+    // 仮引数の名前によらない（D_1 は 1 番目の引数。座標に当てはめる）
+    assert_eq!(rd4_value("@at(f_(x),x,2,y,3)", "f(u,v)=u^2 v"), 12.0);
+    assert_eq!(rd4_value("@at(@pdiff(2) f,x,2,y,3)", "f(u,v)=u^2 v"), 4.0);
+    // 描く行と、明示の形が同じ（f_{yx} は 6x²y の面）
+    same("z=f_(yx)", "z=@diff(x) @diff(y) f(x,y)", RD4_F);
+    // 読み方の行
+    let (k, notes) = rd4_kind("z=f_(yx)", RD4_F);
+    assert!(k.is_ok(), "{k:?}");
+    assert!(notes.iter().any(|n| n.contains("を偏微分") && n.contains(r"\partial^{2} f") && n.contains(r"\partial x\,\partial y")), "{notes:?}");
+    let (_, notes) = rd4_kind("z=@pdiff(1) f", RD4_F);
+    assert!(notes.iter().any(|n| n.contains("1 番目の変数")), "{notes:?}");
+}
+
+/// 未定義の f の f_x・D_1 f・f'(x) は名前の誤り（画面が「f(x) の定義を追加」・「f のスライダーを追加」を出す。#922・#954・#927）。
+/// 未定義の数列の項 a_n は、何を定義すればよいかを言う（#905）
+#[test]
+fn rd4_undefined_names() {
+    for src in ["z=f_(x)", "z=@pdiff(1) f", "y=f'(x)", "y=f'(x)+f''(x)+f^((3))(x)", "y=f^((2))(x)"] {
+        assert!(error_of(src, "").starts_with("変数 'f' はここでは使えません"), "{src}: {}", error_of(src, ""));
+    }
+    assert!(error_of("y=a_(n)", "").contains("a_(…) の添字: a が定義されていません"), "{}", error_of("y=a_(n)", ""));
+    // #922 の行は読める（名前の誤りだけ）
+    let e = error_of("@diff(x) f = @diff(x) f=f_(x)= @pdiff(1) f , @diff(x) @diff(y) f =f_(yx)= @diff(x) @diff(y) f", "");
+    assert!(e.is_empty() || e.starts_with("変数 'f'"), "{e}");
+    // 定義を足せば描ける（f(x) = x³ なら f' + f'' + f''' = 3x² + 6x + 6）
+    same("y=f'(x)+f''(x)+f^((3))(x)", "y=3x^2+6x+6", "f(x)=x^3");
+    // スライダー f は定数（∂f/∂x = 0。∂_x f と同じ）
+    let mut params = graph_core::eval::Params::new();
+    params.insert("f".into(), num_complex::Complex64::new(2.0, 0.0));
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &params));
+    assert_eq!(graph_core::equation::eval_constant_with("f_(x)+f", &params).map(|v| v.0), Ok(2.0));
+}
+
+/// 壊さないもの: 数列の項 a_n・a_(n+1)、ベクトルの成分、添字の付いた名前の関数 f_1(x)（RD3）、座標の名前のプライム、名前 D_1 の定義（2.2）
+#[test]
+fn rd4_keeps_other_subscripts() {
+    assert_eq!(rd4_value("a_(5)", "a_(n)=n^2"), 25.0);
+    same("y=f_1(x)", "y=x^2", "f_1(x)=x^2");
+    // a の添字に座標の名前を書くと今どおり数列の誤り（偏微分にしない）
+    assert!(error_of("y=a_(x)", "a_(n)=n^2").contains("a の添字に x"), "{}", error_of("y=a_(x)", "a_(n)=n^2"));
+    // 名前 D1 をスライダーにしていれば D_1 f は掛け算（D1 · f。2.2）。していなければ偏微分（スライダー f は定数なので 0）
+    let mut params = graph_core::eval::Params::new();
+    params.insert("D1".into(), num_complex::Complex64::new(3.0, 0.0));
+    params.insert("f".into(), num_complex::Complex64::new(2.0, 0.0));
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &params));
+    let e = graph_core::parser::parse("@pdiff(1) f").unwrap();
+    let got = graph_core::expand::expand(&e, &params).unwrap();
+    let mut vars = Vec::new();
+    got.collect_vars(&mut vars);
+    assert_eq!(vars, ["D1", "f"], "{got:?}");
+    params.remove("D1");
+    assert_eq!(graph_core::expand::expand(&e, &params).unwrap(), graph_core::parser::Expr::Num(0.0));
+}
+
+/// 下降階乗 (n)_r = n(n−1)⋯(n−r+1)（D15）: (5)_2 = 20・(7)_3 = 210・(4.5)_2 = 15.75・(x)_3 = x(x−1)(x−2)。読み方の行
+#[test]
+fn rd4_falling_factorial() {
+    assert_eq!(value("@falling(5,2)"), 20.0);
+    assert_eq!(value("@falling(7,3)"), 210.0);
+    assert!((value("@falling(4.5,2)") - 15.75).abs() < 1e-12);
+    assert_eq!(value("@falling(6,0)"), 1.0);
+    for x in [2.5, -1.25, 0.75, 3.0, 10.5] {
+        let got = value(&format!("@falling({x},3)"));
+        let want = x * (x - 1.0) * (x - 2.0);
+        assert!((got - want).abs() <= 1e-12 * (1.0 + want.abs()), "({x})_3: {got} と {want}");
+    }
+    let (k, notes) = rd4_kind("y=@falling(x,3)", "");
+    assert!(k.is_ok(), "{k:?}");
+    assert!(notes.iter().any(|n| n.contains("を下降階乗")), "{notes:?}");
+    // #934 の (n)_r = nPr(n, r)（n = 5, r = 2）
+    assert_eq!(value("@falling(5,2)"), value("nPr(5,2)"));
+}
+
+/// Σ の端が引数の定義（#447 のスターリング数 S(n, k) = (1/k!) Σ_{j=0}^{k} (−1)^{k−j} C(k, j) jⁿ）: 定義の行に内部の名前 '#1' の誤りを出さない
+/// （整数の引数でだけ値があるので描かない）。S(5, 2) = 15・S(7, 3) = 301（Wolfram の StirlingS2）、S(x, 2) = (2^x − 2)/2 は描ける
+#[test]
+fn rd4_sum_bound_argument() {
+    let s = "S(n,k)=((1)/(k!)) @sum(j,0,k) (-1)^(k-j) nCr(k,j) j^(n)";
+    let (k, _) = rd4_kind(s, s);
+    let k = k.unwrap_or_else(|e| panic!("{e}"));
+    assert!(!k.contains('#'), "{k}");
+    assert!(graph_core::expand::def_line_label().is_some_and(|l| l.contains("整数の引数")), "{:?}", graph_core::expand::def_line_label());
+    assert!((rd4_value("S(5,2)", s) - 15.0).abs() < 1e-12);
+    assert!((rd4_value("S(7,3)", s) - 301.0).abs() < 1e-12 * 301.0);
+    assert!((rd4_value("S(5,2)", s) - value("stirling(5,2)")).abs() < 1e-12);
+    for x in [0.5, 1.5, 2.25, 3.0] {
+        let want = (2f64.powf(x) - 2.0) / 2.0;
+        let got = rd4_value(&format!("S({x},2)"), s);
+        assert!((got - want).abs() <= 1e-12 * (1.0 + want.abs()), "S({x}, 2): {got} と {want}");
+    }
+    let (k, _) = rd4_kind("y=S(x,2)", s);
+    assert!(k.is_ok(), "{k:?}");
+    // 1 つの引数の g(n) = Σ_{j=1}^{n} j も同じ（前は '#0'）
+    let g = "g(n)=@sum(j,1,n) j";
+    let (k, _) = rd4_kind(g, g);
+    assert!(k.is_ok(), "{k:?}");
+    assert_eq!(rd4_value("g(10)", g), 55.0);
+    // 座標を Σ の端にした呼び出しは今どおりの誤り（内部の名前を見せない）
+    let e = error_of("y=g(x)", g);
+    assert!(e.contains("Σ の範囲に x は使えません"), "{e}");
+}
+
+/// #934 の主張の行 nCr(n, r) = C_n^r, nPr(n, r) = A_n^r = (n)_r, …（等式 6 本）: n, r を決めていなければ名前の誤り
+/// （前は「等式が多すぎます」で、スライダーを足すボタンが出なかった）、スライダーにすれば「成り立つ（真）」
+#[test]
+fn rd4_permutation_claim() {
+    let row = "nCr(n,r) = nCr(n,r) =C_(n)^(r), nPr(n,r) =A_(n)^(r)= @falling(n,r) , nCr((n)+(r)-1,r) = nCr(n+r-1,r)";
+    let space = graph_core::equation::Space::standard();
+    let mut params = graph_core::eval::Params::new();
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &params));
+    let e = graph_core::equation::compile_with(row, &params, &space).err().unwrap_or_default();
+    assert!(e.starts_with("変数 'n' はここでは使えません"), "{e}");
+    for (n, r) in [(5.0, 2.0), (7.0, 3.0), (4.0, 4.0)] {
+        params.insert("n".into(), num_complex::Complex64::new(n, 0.0));
+        params.insert("r".into(), num_complex::Complex64::new(r, 0.0));
+        let k = graph_core::equation::compile_with(row, &params, &space).map(|_| graph_core::expand::kind_label().unwrap_or_default());
+        assert!(k.as_deref().is_ok_and(|k| k.starts_with("成り立つ（真）")), "n = {n}, r = {r}: {k:?}");
+    }
+    // 偽の並びは偽（(n)_r は上昇階乗ではない）
+    let k = graph_core::equation::compile_with("nPr(n,r) = pochhammer(n,r)", &params, &space).map(|_| graph_core::expand::kind_label().unwrap_or_default());
+    assert!(k.as_deref().is_ok_and(|k| k.contains("成り立たない")), "{k:?}");
+}

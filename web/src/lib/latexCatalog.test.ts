@@ -253,5 +253,42 @@ check('RD3 \\delta_\\varepsilon(x) は呼び出し', calledAsFunction(raw`\delta
 check('RD3 \\omega_0 y は呼び出しでない', calledAsFunction(raw`\omega_0 y`, 'omega0'), false)
 check('RD3 ボタンの文', addButtons(['omega0', 'phi1'], raw`\omega_0\varphi_1(x)`).map((b) => b.label), ['ω₀ のスライダーを追加', 'φ₁(x) の定義を追加'])
 
+// ---- RD4: 偏微分の添字・D_k f・下降階乗 (n)_r・未定義の f' の案内（文書 21 の RD4） ----
+// 偏微分の添字 f_x・f_{yx} は文のまま（計算エンジンが、添字が座標の名前だけのとき偏微分と読む）
+check('RD4 f_x', text(raw`z=f_x`), 'z=f_(x)')
+check('RD4 f_{yx}', text(raw`z=f_{yx}`), 'z=f_(yx)')
+// D_k f は k 番目の引数の偏微分。引数を書けば、その点での値（方向微分 D_u f と同じ形）
+check('RD4 D_1 f', text(raw`z=D_1 f`), 'z=@pdiff(1)f')
+check('RD4 D_{2} f(x,y)', text(raw`z=D_{2} f(x,y)`), 'z=@at(@pdiff(2)f,x,x,y,y)')
+check('RD4 D_1 f(1,2)', text(raw`D_1 f(1,2)`), '@at(@pdiff(1)f,x,1,y,2)')
+check('RD4 #922', text(raw`\frac{\partial f}{\partial x} = \partial_x f = f_x = D_1 f, \quad \frac{\partial^2 f}{\partial x \partial y} = f_{yx} = \partial_x \partial_y f`), '@diff(x)f=@diff(x)f=f_(x)=@pdiff(1)f,@diff(x)@diff(y)f=f_(yx)=@diff(x)@diff(y)f')
+// D_k にしないもの: 数列の項 D_n・4 以上・名前が続かない・e・i・d・前に文字
+check('RD4 D_n f のまま', text(raw`D_n f`), 'D_(n)f')
+check('RD4 D_4 f のまま', text(raw`D_4 f`), 'D_4f')
+check('RD4 D_1=2 のまま', text(raw`D_1=2`), 'D_1=2')
+check('RD4 D_1 e のまま', text(raw`D_1 e`), 'D_1e')
+check('RD4 AD_1 x のまま', text(raw`AD_1 x`), 'AD_1x')
+// 下降階乗 (n)_r（D15）
+check('RD4 (n)_r', text(raw`(n)_r`), '@falling(n,r)')
+check('RD4 \\left(x\\right)_{3}', text(raw`y=\left(x\right)_{3}`), 'y=@falling(x,3)')
+check('RD4 (x+1)_{n+1}', text(raw`(x+1)_{n+1}`), '@falling(x+1,n+1)')
+check('RD4 #934', text(raw`{}_n\mathrm{P}_r = A_n^r = (n)_r`), 'nPr(n,r)=A_(n)^(r)=@falling(n,r)')
+// q-ポッホハマー (a;q)_n は今のまま
+check('RD4 (a;q)_n のまま', text(raw`(a;q)_n`), '@qpoch(a,q,n)')
+// 下降階乗にしないもの（今の誤りのまま）: 正の部分 (x)_+・数列の (a_n)_{n=1}・組 (a,b)_n・上付きもある
+const kept = (latex: string) => text(latex).startsWith('誤り') || !text(latex).includes('@falling')
+check('RD4 (x)_+ のまま', kept(raw`(x)_+`), true)
+check('RD4 (a_n)_{n=1} のまま', kept(raw`(a_n)_{n=1}^{\infty}`), true)
+check('RD4 (a,b)_n のまま', kept(raw`(a,b)_n`), true)
+check('RD4 (n)_r^2 のまま', kept(raw`(n)_r^2`), true)
+check('RD4 (q)_\\infty のまま', kept(raw`(q)_\infty`), true)
+// 未定義の f の f'(x)・f^{(3)}(x) は「f(x) の定義を追加」（#954・#927）
+check('RD4 f\'(x) は呼び出し', calledAsFunction(raw`f'(x)+f''(x)+f^{(3)}(x)`, 'f'), true)
+check('RD4 f^{\\prime}(x) は呼び出し', calledAsFunction(raw`f^{\prime}\left(x\right)`, 'f'), true)
+check('RD4 f^{(2)}(x) は呼び出し', calledAsFunction(raw`f^{(2)}(x)`, 'f'), true)
+check('RD4 f\' だけは呼び出しでない', calledAsFunction(raw`f'+1`, 'f'), false)
+check('RD4 f^{2} x は呼び出しでない', calledAsFunction(raw`f^{2}x`, 'f'), false)
+check('RD4 ボタンの文', addButtons(['f'], raw`f'(x)+f''(x)`).map((b) => b.label), ['f(x) の定義を追加'])
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latexCatalog.test.ts: すべて成功')
