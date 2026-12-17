@@ -5955,6 +5955,11 @@ fn sweep_bounds(f: &Expr, var: &str, (lo, hi): (f64, f64), n: usize, axes: &[&st
 
 /// 左辺 = 右辺（リストを含まない）の式をコンパイルする（陽関数・陰関数・範囲で重ねた立体）
 fn compile_pair(l: Expr, r: Expr, params: &Params, space: &Space) -> Result<Plot, String> {
+    compile_pair_with(l, r, params, space, true)
+}
+
+/// [`compile_pair`]。`combine` が真なら、f64 で桁落ちする陰関数を厳密の道でまとめた式で作り直す（文書 22 の RC4。[`combine_cancelled`]）
+fn compile_pair_with(l: Expr, r: Expr, params: &Params, space: &Space, combine: bool) -> Result<Plot, String> {
     let shown = space.shown();
     let shown_refs: [&str; 3] = [&shown[0], &shown[1], &shown[2]];
     let consts = space.with_hidden(params);
@@ -6042,6 +6047,8 @@ fn compile_pair(l: Expr, r: Expr, params: &Params, space: &Space) -> Result<Plot
         let (fl, fr) = zero_set_reduced_pair(&l, &r);
         gpu_friendly(&fl, &fr)
     };
+    // 回す前の両辺（桁落ちをまとめる式の元。文書 22 の RC4）。回した陽関数は陽関数の形なので、まとめない
+    let unrotated_sides = (combine && from.is_none()).then(|| (l.clone(), r.clone()));
     // 回転していれば、元の座標 p を回転後の座標 q の式に置き換える
     let (l, r) = match &rot {
         Some(m) => (rotate_coords(&l, m, space), rotate_coords(&r, m, space)),
@@ -6078,6 +6085,13 @@ fn compile_pair(l: Expr, r: Expr, params: &Params, space: &Space) -> Result<Plot
     }
     // `sides` は書いたままの両辺（桁落ちの確かめ。文書 21 の RD9）。描く F は、重根の因数の正の整数乗と絶対値を外した形
     // （(x²+y²−1)⁸ = 0 → x²+y²−1 = 0。集合は同じ。文書 22 の RC2・D1）
+    // f64 で桁落ちする式（10²⁰ + y = 10²⁰ + x²）は、両辺の差を厳密の道でまとめた式 y − x² = 0 として作り直す（文書 22 の RC4・D4）
+    if let Some(orig) = &unrotated_sides {
+        if let Some((c, note)) = combine_cancelled(orig, &l, &r, rot.as_deref(), params, space, &shown_refs, &consts) {
+            crate::ellipsis::record_note(note);
+            return compile_pair_with(c, Expr::Num(0.0), params, space, false);
+        }
+    }
     let sides = Some(Box::new([l.clone(), r.clone()]));
     let (l, r) = zero_set_reduced_pair(&l, &r);
     let f = Expr::Bin(BinOp::Sub, Box::new(l), Box::new(r));
@@ -6100,6 +6114,41 @@ fn compile_pair(l: Expr, r: Expr, params: &Params, space: &Space) -> Result<Plot
         Program::compile_with(&unrotated, &vars, &cs).ok().map(|p| Box::new(GpuImplicit { prog: p, params: names, dims: space.dims }))
     };
     Ok(Plot::Implicit { prog, from, local, gpu, slice_source, sides })
+}
+
+/// f64 で桁落ちする等式（文書 22 の RC4・D4）を、両辺の差を厳密の道でまとめた式（回す前の座標の式）にする。読み方の行の文と組で返す。
+/// `orig` は回す前の両辺、`l`・`r` は回した後の表示中の座標の式（桁落ちを見る格子の式）。
+///
+/// - 桁落ちの判定は [`crate::claim::cancels_in_f64`]（10²⁰ + y = 10²⁰ + x² の差がどこでも 0・10¹⁵ の 0.125 の階段）
+/// - まとめるのは [`crate::claim::combined_difference`]。差が 0（本当の恒等式）・厳密の道に無い関数・仕事が多すぎるなら None（今の道のまま）
+/// - まとめた式にも桁落ちが残る・元の式の値がある所でまとめた式に値が無いなら None
+/// - 元の式がどこでも定義されると形から分からなければ、まとめた式に 0·(l − r) を足して、元の式の定義される所で切る
+///   （10²⁰ + y + ln x = 10²⁰ + x² + ln x をまとめた y − x² は、ln x の無い所を落とす）
+#[allow(clippy::too_many_arguments)]
+fn combine_cancelled(
+    orig: &(Expr, Expr), l: &Expr, r: &Expr, rot: Option<&[Vec<f64>]>, params: &Params, space: &Space, shown: &[&str; 3], consts: &Params,
+) -> Option<(Expr, String)> {
+    if !crate::claim::cancels_in_f64(l, r, shown, consts) {
+        return None;
+    }
+    let c = crate::claim::combined_difference(&orig.0, &orig.1, params)?;
+    let seen = match rot {
+        Some(m) => rotate_coords(&c.expr, m, space),
+        None => c.expr.clone(),
+    };
+    let zero = Expr::Num(0.0);
+    if crate::claim::cancels_in_f64(&seen, &zero, shown, consts) || !crate::claim::defined_wherever(&seen, l, r, shown, consts) {
+        return None;
+    }
+    let b = |e: Expr| Box::new(e);
+    let expr = if crate::claim::defined_everywhere(&orig.0) && crate::claim::defined_everywhere(&orig.1) {
+        c.expr
+    } else {
+        let mark = Expr::Bin(BinOp::Mul, b(Expr::Num(0.0)), b(Expr::Bin(BinOp::Sub, b(orig.0.clone()), b(orig.1.clone()))));
+        Expr::Bin(BinOp::Add, b(c.expr), b(mark))
+    };
+    let what = if c.cancelled.is_empty() { r"\text{打ち消し合う大きな項}".to_string() } else { format!(r"\text{{打ち消し合う}}\ {}", c.cancelled.join(r"\text{、}")) };
+    Some((expr, format!(r"{what}\ \text{{を先にまとめて、}}\ {}=0\ \text{{として描きました}}", c.tex)))
 }
 
 /// 式が表示中の 3 つの座標を全部使うか（= の無い式なら 3 変数の関数。[`scalar`]）

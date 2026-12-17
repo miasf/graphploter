@@ -8596,6 +8596,14 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 ctx.refine,
             );
         }
+        // 恒等式（x² + y² + z² = x² + y² + z²）: 3D では描かず、説明だけ（文書 22 の RC4・D5。主張の行の 3D と同じ）。光線（GPU）も使わない
+        // （F がどこでも 0 で、光線は箱の全体を面と見る）。回す前の形も作らない（回す依頼でも、ここで何も作らずに返す）。
+        // f64 で 0 に見えて高い精度では 0 でない式（桁落ち）は、ふつうは式を作るときにまとめてある（`equation.rs` の `combine_cancelled`）。
+        // まとめられなかった式は 2D と同じく「形を描けません」（文書 21 の RD9）
+        P::Implicit { prog, from: None, sides, .. } if identically_zero_3d(prog, dom) => {
+            b.kind = if sides.as_deref().is_some_and(|s| cancelled_at(s, prog, ctx, grid_3d(dom))) { CANCELLED_KIND } else { IDENTITY_3D_KIND }.into();
+            b.gpu3d_off = Some(String::new());
+        }
         // 回転が表示中の座標どうしだけの陰関数の、回す前の形だけを作る依頼（FLAG_LOCAL）: 回す前の F で、回転の中心から表示範囲の角までの
         // 距離 ρ の立方体にメッシュを作る（[`mesh::LocalMesh`]）。表示する面（回した F で表示範囲に作るもの）は作らない（Worker が
         // 先に別の呼び出しで作って返し、その後でこれを呼ぶ）。次に回転を再生・ドラッグするときは、これを描画側で 3D オブジェクトとして
@@ -9562,6 +9570,40 @@ fn cancelled_2d(sides: &[parser::Expr; 2], prog: &eval::Program, ctx: &Ctx) -> b
     let (dom, n) = (ctx.dom, 41);
     let at = |a: usize, t: f64| dom.lo[a] + (dom.hi[a] - dom.lo[a]) * t;
     let pts: Vec<[f64; 3]> = (0..n * n).map(|k| [at(0, ((k % n) as f64 + 0.37) / n as f64), at(1, ((k / n) as f64 + 0.61) / n as f64), 0.0]).collect();
+    cancelled_at(sides, prog, ctx, pts)
+}
+
+/// 3D の陰関数の格子（17³ 点。位置は格子の線からずらす）
+fn grid_3d(dom: mesh::Domain) -> Vec<[f64; 3]> {
+    let n = 17;
+    let shift = [0.37, 0.61, 0.29];
+    let at = |a: usize, k: usize| dom.lo[a] + (dom.hi[a] - dom.lo[a]) * (k as f64 + shift[a]) / n as f64;
+    (0..n * n * n).map(|k| [at(0, k % n), at(1, (k / n) % n), at(2, k / (n * n))]).collect()
+}
+
+/// 3D の式が、表示範囲の格子（17³ 点）の定義される点の全部で 0（|F| ≤ 10⁻¹³）か（恒等式。2D の [`identically_zero_2d`] と同じ。文書 22 の RC4）
+/// ふつうの面の式は、はじめの 1 段（17² 点）で 0 でない値が出るので、残りは計算しない（3D の陰関数のたびに通るので）
+fn identically_zero_3d(prog: &eval::Program, dom: mesh::Domain) -> bool {
+    let pts = grid_3d(dom);
+    let mut values = system::values_of(prog);
+    let (head, rest) = pts.split_at(17 * 17);
+    let mut defined = false;
+    for part in [head, rest] {
+        for v in values(part).into_iter().filter(|v| v.is_finite()) {
+            if v.abs() > 1e-13 {
+                return false;
+            }
+            defined = true;
+        }
+    }
+    defined
+}
+
+/// 3D の恒等式の種類（文書 22 の D5。主張の行の 3D と同じく、塗るのは 2D 表示だけ）
+pub const IDENTITY_3D_KIND: &str = "陰関数（恒等式: 定義される所の全体。3D では描きません）";
+
+/// [`cancelled_2d`] の、点 `pts` の中で F が定義される点から等しい間隔で 5 つを選んで確かめるもの（2D・3D）
+fn cancelled_at(sides: &[parser::Expr; 2], prog: &eval::Program, ctx: &Ctx, pts: Vec<[f64; 3]>) -> bool {
     let vals = system::values_of(prog)(&pts);
     let defined: Vec<[f64; 3]> = pts.into_iter().zip(vals).filter(|(_, v)| v.is_finite()).map(|(p, _)| p).collect();
     if defined.is_empty() {
