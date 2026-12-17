@@ -1497,6 +1497,20 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         items: [{ latex: '\\left(-y,x,0.3\\right)', options: { color: '#2d70b3', field: { stream: 3 } } }],
       },
       { label: '零空間 ker (1 1 1)（平面）', items: [{ latex: '\\ker\\begin{pmatrix}1 & 1 & 1\\end{pmatrix}', options: { color: '#6042a6' } }] },
+      // 張る空間（文書 23 の ST4・D11）: v = u + a(0, 1, a) なので span{u, v} = span{u, (0, 1, a)}（法線 (a, −a, 1)）は a で傾き、
+      // a = 0 で v が u に重なって直線に潰れる。法線が既定の視点の向きとなす内積は 2.6a + 0.9 > 0 で、面を真横から見ない
+      {
+        label: '張る空間 span{u, v} — a で平面が傾き、a = 0（つまみの左端）で v が u に重なって直線に潰れる',
+        play: 'a',
+        openFolder: true,
+        view: { dims: 3, half: 2 },
+        items: [
+          { latex: 'a=1', param: 'a', options: { slider: { min: 0, max: 1, complex: false, stack: false } } },
+          { latex: '\\vec{u}=\\left(1,1,0\\right)', options: { color: '#c74440' } },
+          { latex: '\\vec{v}=\\left(1,1+a,a^2\\right)', options: { color: '#388c46' } },
+          { latex: '\\operatorname{span}\\left\\{\\vec{u},\\vec{v}\\right\\}', options: { color: '#2d70b3', opacity: 0.5 } },
+        ],
+      },
     ],
   },
   {

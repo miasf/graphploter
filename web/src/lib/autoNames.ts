@@ -26,6 +26,8 @@ export const OPERATOR_FUNCTIONS = [
   'legendreP', 'hermiteH', 'laguerreL', 'chebyshevT', 'chebyshevU', 'gegenbauerC', 'jacobiP',
   'hyp0F1', 'hyp1F1', 'hyp2F1', 'hypU',
   'ellipticK', 'ellipticE', 'ellipticF', 'ellipticPi', 'jacobiSN', 'jacobiCN', 'jacobiDN',
+  // 張る空間 span（文書 23 の ST4。latex.ts が \operatorname{span}\{…\} を読む）
+  'span',
   'det', 'rank', 'cobweb', 'orbit', 'orbitpoints', 'recurrence', 'bifurcation', 'lsystem',
   'escape', 'ifs', 'apollonius', 'newton', 'iterate', 'converge', 'menger', 'mandelbulb',
   'hline', 'hseg', 'hpolygon', 'hcircle', 'hdist', 'hangle', 'tiling',

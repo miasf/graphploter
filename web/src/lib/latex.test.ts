@@ -2161,5 +2161,32 @@ setRegions({})
   for (const [src, want] of indicatorCases) check(`ST1 ${src}`, latexToText(src), want)
 }
 
+// 張る空間（文書 23 の ST4・D11）: span{v₁, …, v_k} は @span(v₁, …, v_k)（列が v_i の行列の像と同じ図。1 本でも直線）。
+// 図・説明・dim は core/tests/sample_topics.rs の st4_
+{
+  const spanCases: [string, string][] = [
+    [String.raw`\operatorname{span}\left\{\left(1,0,1\right),\left(0,1,1\right)\right\}`, '@span((1,0,1),(0,1,1))'],
+    [String.raw`\operatorname{span}\left\{\left(1,2\right)\right\}`, '@span((1,2))'],
+    [String.raw`\dim\operatorname{span}\left\{\left(1,2\right),\left(2,4\right)\right\}`, '@dim @span((1,2),(2,4))'],
+    // MathLive の波括弧（\lbrace）・ベクトルの名前・スライダーの文字・\mathrm・大文字の Span・縦のベクトル
+    [String.raw`\operatorname{span}\left\lbrace\vec{v_1},\vec{v_2}\right\rbrace`, '@span({vec_v_1},{vec_v_2})'],
+    [String.raw`\mathrm{span}\{(1,a,0),(0,1,b)\}`, '@span((1,a,0),(0,1,b))'],
+    [String.raw`\operatorname{Span}\{\mathbf{u}\}`, '@span({vec_u})'],
+    [String.raw`\operatorname{span}\left\{\begin{pmatrix}1\\2\end{pmatrix}\right\}`, '@span(⟦1;2⟧)'],
+    // Im は今のまま（行列の像・虚部は計算エンジンが分ける）
+    [String.raw`\operatorname{Im}\begin{pmatrix}1&0\\0&1\\1&1\end{pmatrix}`, 'Im ⟦1,0;0,1;1,1⟧'],
+  ]
+  for (const [src, want] of spanCases) check(`ST4 ${src}`, latexToText(src).trim(), want)
+  const message = (src: string) => {
+    try {
+      latexToText(src)
+      return ''
+    } catch (e) {
+      return (e as Error).message
+    }
+  }
+  check('ST4 波括弧が無い', message(String.raw`\operatorname{span}(1,2)`).includes('波括弧'), true)
+}
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')

@@ -177,7 +177,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('Aᵀ', '#@^{T}', '転置'),
         key('A⁻¹', '#@^{-1}', '逆行列'),
         key('ker', '\\ker', '零空間 ker A（1 行にそれだけなら、点・直線・平面）'),
-        key('Im', '\\operatorname{Im}', '像 Im A（列ベクトルが張る空間）'),
+        // 張る空間 span{v₁, v₂}（文書 23 の ST4）は Im の長押し
+        { ...key('Im', '\\operatorname{Im}', '像 Im A（列ベクトルが張る空間。長押しでベクトルを並べた span{v₁, v₂}）'), variants: ['\\operatorname{span}\\left\\{#?\\right\\}'] },
         key('v⃗', '\\vec{#@}', '直前の文字をベクトルの名前にする（v の後に押すと \\vec{v}。v とは別の名前）'),
       ],
     ],
@@ -367,7 +368,11 @@ export const MATRIX_ROWS: CalcKey[][] = [
     key('A⁻¹', '#@^{-1}', '逆行列'),
     key('Aⁿ', '#@^{#?}', '行列のべき（20 までの整数）'),
     key('ker', '\\ker #?', '零空間 ker A（1 行にそれだけなら、点・直線・平面。説明に式も出る。固有値 λ の固有空間は ker(A − λI)、I・E は単位行列）'),
-    key('Im', '\\operatorname{Im}#?', '像 Im A（列ベクトルが張る空間。1 行にそれだけなら、点・直線・平面。説明に式も出る）'),
+    // 張る空間 span{v₁, v₂}（文書 23 の ST4・D11。列が v_i の行列の Im と同じ図）は Im の長押し
+    {
+      ...key('Im', '\\operatorname{Im}#?', '像 Im A（列ベクトルが張る空間。1 行にそれだけなら、点・直線・平面。説明に式も出る。長押しで張る空間 span{v₁, v₂}（ベクトルをカンマで並べる。1 本なら直線））'),
+      variants: ['\\operatorname{span}\\left\\{#?\\right\\}'],
+    },
     key('eig', '\\operatorname{eig}#?', '固有値と固有空間（1 行にそれだけ。説明に固有値ごとの固有空間の式、図に固有ベクトル）'),
     // クロネッカー積と直和（文書 21 の RD14。数どうしの ⊕ は排他的論理和のまま）
     { ...key('A⊗B', '\\otimes', 'クロネッカー積 A ⊗ B（行列どうし。長押しで直和 A ⊕ B（ブロック対角））'), variants: ['\\oplus'] },

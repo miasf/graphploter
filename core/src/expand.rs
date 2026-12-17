@@ -1600,6 +1600,13 @@ pub fn matrix_value(e: &Expr, params: &Params) -> Result<Option<(usize, usize, V
     })
 }
 
+/// `@span(v₁, …, v_k)` の列が v_i の行列（行・列・成分。文書 23 の ST4・D11）
+pub fn span_value(args: &[Expr], params: &Params) -> Result<(usize, usize, Vec<Expr>), String> {
+    let defs = current();
+    let m = Expander::new(&defs, params).span_columns(args)?;
+    Ok((m.rows, m.cols, m.items))
+}
+
 /// 名前が、2 列以上の行列を値に持つ定義か（`A ⊕ B` の ⊕ を直和と読む左の式。文書 21 の RD14。列ベクトルは数の組と見分けにくいので入れない）
 pub fn is_matrix_name(name: &str) -> bool {
     if !matches!(current().get(name), Some(Def::Value(_))) {
@@ -2939,6 +2946,9 @@ impl<'a> Expander<'a> {
             Expr::Op { op, .. } if matches!(op.as_str(), "ker" | "im") => {
                 return Err(format!("@{op}(A) は、1 行にそれだけを書いてください（式の中では @dim(@{op}(A)) の形で使えます）"))
             }
+            Expr::Op { op, .. } if op == "span" => {
+                return Err("span{…}（張る空間）は、1 行にそれだけを書いてください（式の中では dim span{…} の形で使えます）".into())
+            }
             // 文書 21 の RD14（D19〜D23）: ⊗・⊕・⊗ の累乗・部分集合を動く和・deg・□・上極限・下極限・⨁・⨂
             Expr::Op { op, args } if symbols::is_op(op) => Val::S(self.symbol_op(op, args)?),
             Expr::Binder { op, var, args, body } if symbols::is_binder(op) => Val::S(self.symbol_binder(op, var, args, body)?),
@@ -3038,6 +3048,16 @@ impl<'a> Expander<'a> {
     /// 階数 `@rank(A)` と、次元 `@dim(@ker(A))`・`@dim(Im(A))`。成分を数にして、掃き出しで求める
     fn dimension(&mut self, op: &str, args: &[Expr]) -> Result<usize, String> {
         let [arg] = args else { return Err(format!("@{op} の引数は 1 個です")) };
+        // dim span{v₁, …}・rank span{…}: 列が v_i の行列の階数（文書 23 の ST4・D11）
+        if let Expr::Op { op: o, args: vs } = arg {
+            if o == "span" {
+                let m = self.span_columns(vs)?;
+                let Some(a) = crate::linalg::Matrix::from_items(m.rows, m.cols, &m.items, self.params) else {
+                    return Err("span{…} のベクトルの成分は、数とパラメータだけで書いてください".into());
+                };
+                return Ok(a.rank());
+            }
+        }
         let (kind, inner) = match (op, arg) {
             ("rank", a) => ("rank", a),
             (_, Expr::Op { op: o, args: a }) if (o == "ker" || o == "im") && a.len() == 1 => (o.as_str(), &a[0]),
@@ -3057,6 +3077,27 @@ impl<'a> Expander<'a> {
         };
         let rank = a.rank();
         Ok(if kind == "ker" { m.cols - rank } else { rank })
+    }
+
+    /// `@span(v₁, …, v_k)` の列が v_i の行列（文書 23 の ST4・D11）。v_i は組・列ベクトル・行ベクトル・ベクトルの名前で、成分の数がそろうこと
+    fn span_columns(&mut self, args: &[Expr]) -> Result<Mat, String> {
+        if args.is_empty() {
+            return Err("span{…} の中に、ベクトルを書いてください".into());
+        }
+        let mut columns: Vec<Vec<Expr>> = Vec::with_capacity(args.len());
+        for a in args {
+            let v = self.scalar(a)?;
+            let Some(m) = Mat::of(&v).filter(|m| m.rows == 1 || m.cols == 1) else {
+                return Err("span{…} の中には、(1, 0, 1) のようなベクトルを並べてください（行列 A の列が張る空間は Im A）".into());
+            };
+            columns.push(m.items);
+        }
+        let n = columns[0].len();
+        if columns.iter().any(|c| c.len() != n) {
+            return Err("span{…} のベクトルの成分の数がそろっていません".into());
+        }
+        let items = (0..n).flat_map(|i| columns.iter().map(move |c| c[i].clone())).collect();
+        Ok(Mat { rows: n, cols: args.len(), items })
     }
 
     /// 数列の添字は整数に評価できる式。必要な項と初項だけを参照する。

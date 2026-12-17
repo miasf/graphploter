@@ -1769,7 +1769,12 @@ fn matrix_line(source: &str, params: &Params, space: &Space) -> Result<Option<Pl
         _ => return Ok(None),
     };
     let numeric = |e: &Expr| -> Result<Option<Matrix>, String> {
-        Ok(match crate::expand::matrix_value(e, params)? {
+        // span{v₁, …}（文書 23 の ST4）は、列が v_i の行列
+        let value = match e {
+            Expr::Op { op, args } if op == "span" => Some(crate::expand::span_value(args, params)?),
+            e => crate::expand::matrix_value(e, params)?,
+        };
+        Ok(match value {
             Some((rows, cols, items)) => {
                 crate::expand::note_names(&items);
                 Matrix::from_items(rows, cols, &items, params)
@@ -1790,6 +1795,7 @@ fn matrix_line(source: &str, params: &Params, space: &Space) -> Result<Option<Pl
                 // rank A・dim ker A・dim Im A で、丸め誤差より大きい特異値を 0 とみなしたら「≈」と判定基準（#124）
                 let inner = match (op.as_str(), &args[0]) {
                     ("dim", Expr::Op { op: o, args: a }) if (o == "ker" || o == "im") && a.len() == 1 => Some(&a[0]),
+                    ("dim" | "rank", e @ Expr::Op { op: o, .. }) if o == "span" => Some(e),
                     ("dim", Expr::Call(Func::Im, a)) if a.len() == 1 => Some(&a[0]),
                     ("rank", e) => Some(e),
                     _ => None,
@@ -1866,6 +1872,21 @@ fn matrix_line(source: &str, params: &Params, space: &Space) -> Result<Option<Pl
                 return Err(format!("{name} の行列の成分は、数とパラメータだけで書いてください"));
             };
             subspace(&name, &m, op == "ker", params, space, &dim_word).map(Some)
+        }
+        // 張る空間 span{v₁, …, v_k}（文書 23 の ST4・D11）: 列が v_i の行列の像と同じ図・説明。1 本（列が 1 つ）でも直線
+        Expr::Op { op, args } if op == "span" => {
+            let Some(m) = numeric(expr)? else {
+                return Err("span{…} のベクトルの成分は、数とパラメータだけで書いてください".into());
+            };
+            let names: Vec<String> = args
+                .iter()
+                .enumerate()
+                .map(|(j, a)| match a {
+                    Expr::Var(v) => v.strip_prefix("vec_").unwrap_or(v).to_string(),
+                    _ => vector_text(&(0..m.rows).map(|i| m.at(i, j)).collect::<Vec<_>>()),
+                })
+                .collect();
+            subspace(&format!("span{{{}}}", names.join(", ")), &m, false, params, space, &dim_word).map(Some)
         }
         // 行全体が Im(行列) なら像。像にするのは、列が 2 つ以上で、成分が全部実数の行列だけ。
         // スカラー・ベクトル（列が 1 つ）・複素数の成分がある行列は、今までどおり虚部（成分ごと）
@@ -2171,7 +2192,9 @@ fn span_formula(name: &str, ambient: usize, basis: &[Vec<f64>], eqs: &[Vec<f64>]
         format!("、{point} = {}", basis.iter().zip(ps).map(|(v, p)| format!("{p}{}", vector_text(v))).collect::<Vec<_>>().join(" + "))
     };
     let equations = eqs.iter().map(|c| equation_text(c, &names)).collect::<Vec<_>>().join(", ");
-    format!("{name} = {span}{param}、{equations}")
+    // span{…} の行（文書 23 の ST4）で、張るベクトルが書いたままなら「= span{…}」を繰り返さない
+    let head = if name == span { span } else { format!("{name} = {span}") };
+    format!("{head}{param}、{equations}")
 }
 
 /// 零空間（`ker`）・像（`Im`）を、原点を通る点・直線・平面（表示範囲の箱で切る）・全体として描く。説明には式も出す
@@ -2181,6 +2204,9 @@ fn subspace(name: &str, m: &crate::linalg::Matrix, ker: bool, params: &Params, s
     let formula = subspace_formula(name, m, ker);
     // 次元より小さい空間の集合（2 列の行列の ker など）は、最初の座標の平面・直線の中に描く（2D 表示の平面の中の直線など）
     if ambient > n {
+        if name.starts_with("span") {
+            return Err(format!("{formula}。{ambient} 次元の空間の中の集合なので描けません（ベクトルの成分を {n} つ以下にするか、次元を {ambient} にしてください）"));
+        }
         let side = if ker { "列" } else { "行" };
         let label = name.split(' ').nth(1).unwrap_or("A");
         return Err(format!(

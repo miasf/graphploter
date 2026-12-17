@@ -156,3 +156,76 @@ fn st3_errors_kept() {
         assert!(e.contains(want), "{src}: {e}");
     }
 }
+
+// ---- ST4: 張る空間 span{v₁, …, v_k}（D11）。latex.ts が @span(v₁, …) にし、列が v_i の行列の像（Im）と同じ図・説明にする ----
+
+/// 3D（表示範囲 ±3）で描く。パラメータは (名前, 値)
+fn st4_run(src: &str, defs: &str, params: &[(&str, f64)], flat: bool) -> MeshResult {
+    graph_core::mesh::set_fixed_timing(true);
+    definitions(defs);
+    let names: Vec<&str> = params.iter().map(|p| p.0).collect();
+    let values: Vec<f64> = params.iter().flat_map(|p| [p.1, 0.0]).collect();
+    let m = plot(
+        src, &[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 40, 24, "t", &[0.0, 5.0], &names.join(","), &values, "", 3, &[0, 1, 2], &[0.0; 3],
+        &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, flat, 1, false, 0,
+    )
+    .unwrap_or_else(|_| panic!("{src} が描けない"));
+    definitions("");
+    m
+}
+
+/// span{(1,0,1), (0,1,1)}（3307）は Im of 列が同じ 3×2 の行列と同じメッシュ。説明は 2 次元の平面と x + y − z = 0
+#[test]
+fn st4_span_matches_image() {
+    let a = st4_run("@span((1,0,1),(0,1,1))", "", &[], false);
+    let b = st4_run("Im ⟦1,0;0,1;1,1⟧", "", &[], false);
+    assert!(!a.indices().is_empty(), "span の平面が空");
+    assert_eq!(a.indices(), b.indices(), "span と Im の三角形");
+    assert_eq!(a.positions().len(), b.positions().len(), "span と Im の頂点の数");
+    assert!(a.positions().iter().zip(&b.positions()).all(|(x, y)| (x - y).abs() < 1e-6 || (x.is_nan() && y.is_nan())), "span と Im の頂点");
+    assert_eq!(a.kind(), "span{(1, 0, 1), (0, 1, 1)}、(x, y, z) = s(1, 0, 1) + t(0, 1, 1)、x + y − z = 0（2 次元。平面）");
+    assert!(b.kind().starts_with("Im ") && b.kind().ends_with("x + y − z = 0（2 次元。平面）"), "{}", b.kind());
+}
+
+/// 1 本なら直線（3701。2D の span{(1, 2)} は y = 2x。列が 1 つでも虚部と読まない）。1 次従属なベクトルは階数の次元（3702）
+#[test]
+fn st4_span_line_and_rank() {
+    let m = st4_run("@span((1,2))", "", &[], true);
+    assert_eq!(m.kind(), "span{(1, 2)}、(x, y) = t(1, 2)、2x − y = 0（1 次元。直線）");
+    let p = m.positions();
+    assert!(p.len() >= 6, "直線の頂点が無い");
+    assert!(p.chunks(3).filter(|v| v[0].is_finite()).all(|v| (v[1] - 2.0 * v[0]).abs() < 1e-4 && v[2].abs() < 1e-6), "y = 2x の上に無い頂点");
+    let m = st4_run("@span((1,0,0),(0,1,0),(1,1,0))", "", &[], false);
+    assert_eq!(m.kind(), "span{(1, 0, 0), (0, 1, 0), (1, 1, 0)} = span{(1, 0, 0), (0, 1, 0)}、(x, y, z) = s(1, 0, 0) + t(0, 1, 0)、z = 0（2 次元。平面）");
+    assert!(!m.indices().is_empty());
+}
+
+/// dim span{(1,2), (2,4)} = 1（3703）・rank も同じ。スライダーの文字の成分で、2 本目が 1 本目に重なると直線に潰れる。ベクトルの名前も使える
+#[test]
+fn st4_span_dimension_sliders_and_names() {
+    assert_eq!(value("@dim @span((1,2),(2,4))"), 1.0);
+    assert_eq!(value("@rank(@span((1,0,1),(0,1,1)))"), 2.0);
+    assert!(st4_run("@dim @span((1,2),(2,4))", "", &[], true).kind().starts_with("dim = 1"));
+    let plane = st4_run("@span((1,0,0),(1,a,0))", "", &[("a", 1.0)], false);
+    assert!(plane.kind().ends_with("（2 次元。平面）") && !plane.indices().is_empty(), "{}", plane.kind());
+    let line = st4_run("@span((1,0,0),(1,a,0))", "", &[("a", 0.0)], false);
+    assert!(line.kind().ends_with("（1 次元。直線）") && line.indices().is_empty(), "{}", line.kind());
+    let m = st4_run("@span({vec_u},(0,0,1))", "{vec_u}=(1,2,0)", &[], false);
+    assert!(m.kind().starts_with("span{u, (0, 0, 1)} = span{(1, 2, 0), (0, 0, 1)}、"), "{}", m.kind());
+}
+
+/// 行列・成分の数の違うベクトル・式の中の span は誤りの文。Im のベクトル（虚部）は今のまま
+#[test]
+fn st4_span_errors() {
+    for (src, want) in [
+        ("@span(⟦1,2;3,4⟧)", "ベクトルを並べて"),
+        ("@span((1,2),(1,2,3))", "成分の数がそろって"),
+        ("x+@span((1,2))", "1 行にそれだけ"),
+        ("@span((1,2,3,4))", "4 次元の空間の中の集合なので描けません（ベクトルの成分を 3 つ以下"),
+    ] {
+        let e = graph_core::equation::compile(src).err().unwrap_or_default();
+        assert!(e.contains(want), "{src}: {e}");
+    }
+    let m = st4_run("Im {vec_b}", "{vec_b}=(1+i,2,3i)", &[], false);
+    assert!(!m.kind().contains("span"), "{}", m.kind());
+}
