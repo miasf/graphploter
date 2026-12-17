@@ -1,6 +1,8 @@
 // サンプル（タップすると式が一覧に追加される例）
 
 import type { CoordPreset, CutStyle, PlotItem } from './types'
+// 文書 23 の ST8 の新しい欄（1 欄 1 ファイル。D6）
+import { GROUP as GROUP_EXPLICIT } from './samples/explicit.ts'
 
 export interface SampleItem {
   /** 数式欄の LaTeX */
@@ -609,8 +611,181 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
           { latex: '\\operatorname{locus}\\left(Q,t,-1.5,1.5\\right)', options: { color: '#c74440' } },
         ],
       },
+      // ---- 文書 23 の ST8: 枝を追う曲線・空間曲線と結び目の式・名前のある媒介変数の曲面・媒介変数 3 つ以上 ----
+      {
+        label: '√z の枝を円に沿って追う — z = eⁱᵗ が 1 周しても √z は半周で −1、2 周でやっと 1 に戻る（b を再生）',
+        flat: true,
+        play: 'b',
+        view: { dims: 3, half: 1.5 },
+        items: [
+          { latex: 'b=0.1', param: 'b', options: { slider: { min: 0, max: 12.57, complex: false, stack: false } } },
+          { latex: String.raw`(\cos t,\sin t)`, options: { color: '#888888', lineWidth: 2, ranges: { t: ['0', 'b'], u: TWO_PI, v: TWO_PI } } },
+          { latex: String.raw`(\cos(t/2),\sin(t/2))`, options: { color: '#c74440', lineWidth: 7, ranges: { t: ['0', 'b'], u: TWO_PI, v: TWO_PI } } },
+        ],
+      },
+      {
+        label: '∛z の 3 つの枝 — z = eⁱᵗ が 1 周する間に、どの枝も 1/3 周進んで隣の枝の始まりへ移る（b を再生）',
+        flat: true,
+        play: 'b',
+        view: { dims: 3, half: 1.5 },
+        items: [
+          { latex: 'b=0.1', param: 'b', options: { slider: { min: 0, max: 6.29, complex: false, stack: false } } },
+          { latex: String.raw`(\cos t,\sin t)`, options: { color: '#888888', lineWidth: 2, ranges: { t: ['0', 'b'], u: TWO_PI, v: TWO_PI } } },
+          { latex: String.raw`(\cos(t/3),\sin(t/3))`, options: { color: '#c74440', lineWidth: 7, ranges: { t: ['0', 'b'], u: TWO_PI, v: TWO_PI } } },
+          { latex: String.raw`(\cos((t+2\pi)/3),\sin((t+2\pi)/3))`, options: { color: '#2d70b3', lineWidth: 7, ranges: { t: ['0', 'b'], u: TWO_PI, v: TWO_PI } } },
+          { latex: String.raw`(\cos((t+4\pi)/3),\sin((t+4\pi)/3))`, options: { color: '#388c46', lineWidth: 7, ranges: { t: ['0', 'b'], u: TWO_PI, v: TWO_PI } } },
+        ],
+      },
+      {
+        label: '原点の周りを回る回数 — 円 (a + cos t, sin t) は a < 1 なら原点を 1 回囲み、a > 1 で外れて 0 回（a を動かす）',
+        flat: true,
+        view: { dims: 3, half: 2.5, xy: [-2, 4, -2, 2] },
+        items: [
+          { latex: 'a=0.5', param: 'a', options: { slider: { min: 0, max: 2.5, complex: false, stack: false } } },
+          { latex: String.raw`(a+\cos t,\sin t)`, options: { color: '#2d70b3', lineWidth: 4 } },
+          { latex: '\\left(0,0\\right)', options: { color: '#c74440' } },
+        ],
+      },
+      {
+        label: '単位球面と円柱 x² + y² = r² の交わり — r < 1 で円 2 つ、r = 1 で赤道の 1 つ、r > 1 で無し（r を動かす）',
+        view: { dims: 3, half: 1.5 },
+        items: [
+          { latex: 'r=0.6', param: 'r', options: { slider: { min: 0, max: 1.2, complex: false, stack: false } } },
+          { latex: String.raw`x^2+y^2+z^2=1`, options: { color: '#2d70b3', opacity: 0.5 } },
+          { latex: String.raw`x^2+y^2=r^2`, options: { color: '#fa7e19', opacity: 0.6 } },
+        ],
+      },
+      {
+        label: '三葉結び目を式 1 本で (sin t + 2 sin 2t, cos t − 2 cos 2t, −sin 3t)',
+        view: { dims: 3, half: 3.5 },
+        items: [{ latex: String.raw`\left( \sin t + 2\sin(2t), \cos t - 2\cos(2t), -\sin(3t) \right)`, options: { color: '#c74440', lineWidth: 4 } }],
+      },
+      {
+        label: '8 の字結び目を式 1 本で ((2 + cos 2t) cos 3t, (2 + cos 2t) sin 3t, sin 4t)',
+        view: { dims: 3, half: 3.5 },
+        items: [{ latex: String.raw`\left( (2 + \cos(2t))\cos(3t), (2 + \cos(2t))\sin(3t), \sin(4t) \right)`, options: { color: '#388c46', lineWidth: 4 } }],
+      },
+      {
+        label: '空間のリサージュ曲線 (sin 3t, sin(4t + π/4), sin 5t)（振動数 3・4・5 の 3 つの向きの往復）',
+        view: { dims: 3, half: 1.5 },
+        items: [{ latex: String.raw`(\sin(3t), \sin(4t + \pi/4), \sin(5t))`, options: { color: '#6042a6', lineWidth: 3 } }],
+      },
+      {
+        label: 'リサージュ結び目 (cos 3t, cos(5t + 0.7), cos(7t + 0.2))（位相をずらすと曲線が自分と交わらず、結び目になる）',
+        view: { dims: 3, half: 1.5 },
+        items: [{ latex: String.raw`(\cos(3t), \cos(5t + 0.7), \cos(7t + 0.2))`, options: { color: '#c74440', lineWidth: 3 } }],
+      },
+      {
+        label: '上下に波打つ輪 (cos t, sin t + 0.3 cos 2t, 0.3 sin 3t)（ボロミアン環の 1 本に使う形）',
+        view: { dims: 3, half: 1.5 },
+        items: [{ latex: String.raw`(\cos t, \sin t + 0.3\cos(2t), 0.3\sin(3t))`, options: { color: '#2d70b3', lineWidth: 4 } }],
+      },
+      {
+        label: 'ディニの曲面 — 擬球をねじりながら軸の向きに伸ばす（u で 2 周）',
+        view: { dims: 3, half: 3 },
+        items: [
+          {
+            latex: String.raw`\left( \cos u \sin v, \sin u \sin v, \cos v + \ln\left(\tan\frac{v}{2}\right) + 0.2 u \right)`,
+            options: { color: '#1a9ea0', ranges: { t: TWO_PI, u: ['0', '4\\pi'], v: ['0.05', '2'] } },
+          },
+        ],
+      },
+      {
+        label: 'エンネパー曲面を多項式の式で (u − u³/3 + uv², v − v³/3 + u²v, u² − v²)（範囲を広げると縁が自分と交わる）',
+        view: { dims: 3, half: 5 },
+        items: [
+          {
+            latex: String.raw`\left( u - \frac{u^3}{3} + u v^2, v - \frac{v^3}{3} + u^2 v, u^2 - v^2 \right)`,
+            options: { color: '#2d70b3', ranges: { t: TWO_PI, u: ['-2', '2'], v: ['-2', '2'] } },
+          },
+        ],
+      },
+      {
+        label: '螺旋面から懸垂面へ曲げる — a = 0 でヘリコイド、a = π/2 でカテノイド（面の長さを変えない変形。a を再生）',
+        play: 'a',
+        view: { dims: 3, half: 3 },
+        items: [
+          { latex: 'a=0', param: 'a', options: { slider: { min: 0, max: 1.5708, complex: false, stack: false } } },
+          {
+            latex: String.raw`\left( \cos a \sinh v \sin u + \sin a \cosh v \cos u, -\cos a \sinh v \cos u + \sin a \cosh v \sin u, u \cos a + v \sin a \right)`,
+            options: { color: '#c74440', ranges: { t: TWO_PI, u: ['-\\pi', '\\pi'], v: ['-1.5', '1.5'] } },
+          },
+        ],
+      },
+      {
+        label: 'ボーイ曲面（アペリの式）— 射影平面を自分と交わりながら空間に置いた面',
+        view: { dims: 3, half: 2 },
+        items: [
+          {
+            latex: String.raw`\left( \frac{\sqrt{2}\cos^2 v \cos(2u) + \cos u \sin(2v)}{2 - \sqrt{2}\sin(3u)\sin(2v)}, \frac{\sqrt{2}\cos^2 v \sin(2u) - \sin u \sin(2v)}{2 - \sqrt{2}\sin(3u)\sin(2v)}, \frac{3\cos^2 v}{2 - \sqrt{2}\sin(3u)\sin(2v)} \right)`,
+            options: { color: '#6042a6', ranges: { t: TWO_PI, u: ['0', '\\pi'], v: ['0', '\\pi'] } },
+          },
+        ],
+      },
+      {
+        label: 'クロスキャップ (sin u sin 2v, sin 2u sin²v, cos 2u sin²v) — 自分と交わる線分と、その端のつまんだ点',
+        view: { dims: 3, half: 1.2 },
+        items: [
+          {
+            latex: String.raw`\left( \sin u \sin(2v), \sin(2u) \sin^2 v, \cos(2u) \sin^2 v \right)`,
+            options: { color: '#fa7e19', ranges: { t: TWO_PI, u: ['0', '\\pi'], v: ['0', '\\pi'] } },
+          },
+        ],
+      },
+      {
+        label: 'ねじれた角柱 (u cos t − v sin t, u sin t + v cos t, t) — 正方形の断面を高さ t だけ回す（媒介変数 3 つの立体）',
+        view: { dims: 3, half: 3.5 },
+        items: [
+          {
+            latex: String.raw`(u \cos t - v \sin t, u \sin t + v \cos t, t)`,
+            options: { color: '#388c46', ranges: { t: ['-\\pi', '\\pi'], u: ['-1', '1'], v: ['-1', '1'] } },
+          },
+        ],
+      },
+      {
+        label: '媒介変数 4 つで 3 次元へ (t₁ cos t₂, t₁ sin t₂, t₃ cos t₄ + t₄ sin t₃) — (t₁, t₂) が円板、(t₃, t₄) が高さを受け持って円柱を埋める',
+        view: { dims: 3, half: 2.5 },
+        items: [
+          {
+            latex: String.raw`\left( t_1 \cos t_2, t_1 \sin t_2, t_3 \cos t_4 + t_4 \sin t_3 \right)`,
+            options: { color: '#2d70b3', opacity: 0.6, ranges: { t1: ['0', '2'], t2: TWO_PI, t3: ['0', '1'], t4: ['0', '1'] } },
+          },
+        ],
+      },
+      {
+        label: '符号の市松 (u, v, sign(sin u sin v)) — 値が ±1 で跳ぶ所で面を切り、縦の壁を張らない',
+        view: { dims: 3, half: 6.5 },
+        items: [
+          {
+            latex: String.raw`\left( u, v, \operatorname{sign}(\sin(u)\sin(v)) \right)`,
+            options: { color: '#1a9ea0', ranges: { t: TWO_PI, u: ['-2\\pi', '2\\pi'], v: ['-2\\pi', '2\\pi'] } },
+          },
+        ],
+      },
+      {
+        label: '懸垂面 (cosh u cos v, cosh u sin v, u) — 懸垂線を軸の周りに回した面（平均曲率 0）',
+        view: { dims: 3, half: 2.5 },
+        items: [
+          {
+            latex: String.raw`(\cosh(u)\cos(v), \cosh(u)\sin(v), u)`,
+            options: { color: '#1a9ea0', ranges: { t: TWO_PI, u: ['-1.5', '1.5'], v: TWO_PI } },
+          },
+        ],
+      },
+      {
+        label: 'ガブリエルのラッパ (u, cos v / u, sin v / u) — y = 1/x を x ≥ 1 で回す。中の体積は π なのに、面の広さは限りが無い',
+        view: { dims: 3, half: 4 },
+        items: [
+          {
+            latex: String.raw`\left( u, \frac{\cos v}{u}, \frac{\sin v}{u} \right)`,
+            options: { color: '#fa7e19', ranges: { t: TWO_PI, u: ['1', '8'], v: TWO_PI } },
+          },
+        ],
+      },
     ],
   },
+  // 文書 23 の ST8: 欄「陽関数のグラフと特異点」（samples/explicit.ts）
+  GROUP_EXPLICIT,
   {
     field: 'グラフと座標',
     title: '陰関数',
@@ -2231,6 +2406,56 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         label: '楕円座標の μ = 1 と、曲がった方眼（2D 表示）',
         items: [{ latex: '\\mu=1', options: { color: '#c74440', lineWidth: 4 } }],
         coord: { preset: 'ellipticCylinder', morph: 0, play: true, flat: true },
+      },
+      // ---- 文書 23 の ST8: θ・φ・ρ で自動で極・円柱・球座標になる式と、曲がった方眼の媒介変数の面 ----
+      {
+        label: '5 枚の花びら r = cos 5θ（係数が奇数なら花びらはその数、偶数なら 2 倍）',
+        flat: true,
+        view: { dims: 3, half: 1.2 },
+        items: [{ latex: String.raw`r = \cos(5\theta)`, options: { color: '#c74440', lineWidth: 3 } }],
+      },
+      {
+        label: 'カージオイド r = 1 − cos θ（θ = 0 で r = 0 になり、原点でとがる）',
+        flat: true,
+        view: { dims: 3, half: 2.2, xy: [-2.6, 0.9, -1.6, 1.6] },
+        items: [{ latex: String.raw`r = 1 - \cos\theta`, options: { color: '#2d70b3', lineWidth: 3 } }],
+      },
+      {
+        label: '円柱座標の z = θ — 1 周で高さが 2π 上がる螺旋面（θ を使うと 3D では自動で円柱座標）',
+        view: { dims: 3, half: 6.5 },
+        items: [{ latex: String.raw`z = \theta`, options: { color: '#6042a6' } }],
+      },
+      {
+        label: '円柱座標の z = sin 4θ / (1 + r²) — 1 周で 4 回波打ち、中心から離れるほど平らになる（中心では向きで高さが違い、面がとがる）',
+        view: { dims: 3, half: 3 },
+        items: [{ latex: String.raw`z = \frac{\sin(4\theta)}{1 + r^2}`, options: { color: '#1a9ea0' } }],
+      },
+      {
+        label: '球座標の ρ = sin 2φ — z ≥ 0 の側のドーナツ（φ = 0 の真上と φ = π/2 の水平の向きで ρ = 0。ρ を使うと自動で球座標）',
+        view: { dims: 3, half: 1.2 },
+        items: [{ latex: String.raw`\rho = \sin(2\phi)`, options: { color: '#fa7e19' } }],
+      },
+      {
+        label: '放物線座標の方眼 ((u² − v²)/2, uv) — u 一定の放物線と v 一定の放物線が直角に交わる',
+        flat: true,
+        view: { dims: 3, half: 4 },
+        items: [
+          {
+            latex: String.raw`\left( \frac{u^2 - v^2}{2}, u v, 0 \right)`,
+            options: { color: '#2d70b3', opacity: 0.15, ranges: { t: TWO_PI, u: ['0', '2.5'], v: ['-2.5', '2.5'] }, grid: { enabled: true, x: 0, y: 0, z: 0, u: 10, v: 20, width: 1.5 } },
+          },
+        ],
+      },
+      {
+        label: '楕円座標の方眼 (cosh u cos v, sinh u sin v) — 焦点 (±1, 0) を共有する楕円（u 一定）と双曲線（v 一定）',
+        flat: true,
+        view: { dims: 3, half: 2.5 },
+        items: [
+          {
+            latex: String.raw`\left( \cosh u \cos v, \sinh u \sin v, 0 \right)`,
+            options: { color: '#c74440', opacity: 0.15, ranges: { t: TWO_PI, u: ['0', '1.5'], v: TWO_PI }, grid: { enabled: true, x: 0, y: 0, z: 0, u: 8, v: 24, width: 1.5 } },
+          },
+        ],
       },
     ],
   },
