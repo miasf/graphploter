@@ -88,7 +88,8 @@ async function settle(page, ms) {
         await search.fill(val)
         const btn = page.locator('.samples button.chip', { hasText: val }).first()
         await btn.scrollIntoViewIfNeeded()
-        // 本物のクリックは、動いている一覧の途中で外れて何も足されないことがあった（ST6）ので、DOM のクリックにする
+        // 検索で一覧が並び直した直後は待ち（ST7）、本物のクリックは動いている一覧の途中で外れることがあったので DOM のクリックにする（ST6）
+        await page.waitForTimeout(500)
         await btn.evaluate((el) => el.click())
         await search.fill('')
         await page.waitForTimeout(300)
