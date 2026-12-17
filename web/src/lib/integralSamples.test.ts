@@ -13,7 +13,8 @@ function check(name: string, ok: boolean, detail = '') {
 const group = SAMPLE_GROUPS.find((g) => g.title === '積分の見せ方')
 check('群がある', group !== undefined)
 const samples = group?.samples ?? []
-check('サンプルの数', samples.length === 11, `${samples.length}`)
+// 文書 23 の ST14 で 2 つ足した（∫₀^π sin x dx と円板の上の ∬）
+check('サンプルの数', samples.length === 13, `${samples.length}`)
 
 const unit = (v: number | undefined) => v === undefined || (v >= 0 && v <= 1)
 for (const s of samples) {
