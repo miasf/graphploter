@@ -165,8 +165,14 @@ function judge(item, rec, partial) {
   }
   const kindOk = (re) => rows.some((r) => new RegExp(re).test(r.kind || ''))
   switch (want) {
-    case 'read':
+    case 'read': {
+      // noErr があれば、それに合う誤りも無いこと（447 の定義の行に内部の名前の誤りが無い。文書 21 の RD4）
+      if (item.noErr && !partial) {
+        const e = rows.find((r) => new RegExp(item.noErr).test(r.error || ''))
+        if (e) return { ok: false, why: `誤り: ${e.error.slice(0, 60)}` }
+      }
       return { ok: true, why: '' }
+    }
     case 'draw': {
       const err = rows.find((r) => r.error)
       if (err) return { ok: false, why: `誤り: ${err.error.slice(0, 60)}` }

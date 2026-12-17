@@ -2243,6 +2243,34 @@ fn nested_tuple(e: &Expr, top: bool) -> bool {
 /// 方向微分の座標（向きの成分の数だけ先頭から使う。文書 2 の W0・W1）
 const DIRECTIONAL_XYZ: [&str; 3] = ["x", "y", "z"];
 
+/// 偏微分の添字 `f_(x)`・`f_(yx)`・`f_(xx)`（文書 21 の RD4）: 添字が座標 x, y, z の名前だけ（積 `y x`・つないだ名前 `yx`）なら、
+/// 微分する変数を書いた順に（f_{yx} は y、x の順。∂/∂x(∂f/∂y)）。8 階まで。ほかの添字（数列の項 n・数）は None
+fn partial_subscript(index: &Expr) -> Option<Vec<&'static str>> {
+    fn walk(e: &Expr, out: &mut Vec<&'static str>) -> bool {
+        match e {
+            Expr::Var(v) if !v.is_empty() => v.chars().all(|c| match DIRECTIONAL_XYZ.iter().find(|x| x.starts_with(c)) {
+                Some(x) => {
+                    out.push(x);
+                    true
+                }
+                None => false,
+            }),
+            Expr::Bin(BinOp::Mul, a, b) => walk(a, out) && walk(b, out),
+            _ => false,
+        }
+    }
+    let mut out = Vec::new();
+    (walk(index, &mut out) && (1..=8).contains(&out.len())).then_some(out)
+}
+
+/// 偏微分の読み方の文の式 `\frac{\partial^{2} f}{\partial x\,\partial y}`（`vars` は微分した順。分母は逆の順に書く）
+fn partial_tex(f: &str, vars: &[&str]) -> String {
+    let n = vars.len();
+    let top = if n == 1 { r"\partial".to_string() } else { format!(r"\partial^{{{n}}}") };
+    let bottom: Vec<String> = vars.iter().rev().map(|v| format!(r"\partial {v}")).collect();
+    format!(r"\frac{{{top} {f}}}{{{}}}", bottom.join(r"\,"))
+}
+
 /// 式が、定義された名前を（呼び出しでなく）使っているか
 fn mentions_defs(e: &Expr) -> bool {
     let defs = current();
@@ -2326,6 +2354,72 @@ impl<'a> Expander<'a> {
         self.stack.push(name.to_string());
         note_used(name);
         Ok(())
+    }
+
+    /// 名前が、どの行でも決めていない名前か（定義・スライダー・数列・波括弧の並びのどれでもない）
+    fn undefined_name(&self, name: &str) -> bool {
+        self.defs.get(name).is_none() && !self.params.contains_key(name) && self.defs.seq(name).is_none() && !self.defs.lists.contains_key(name)
+    }
+
+    /// 偏微分の添字・D_k f の中身の名前 `name`（値 `value`）を、座標 x, y, z の式にして `vars` の順に微分する（文書 21 の RD4）。
+    /// 関数 f(x, y) = … は仮引数を座標に当てはめる（方向微分 D_u f と同じ）。値の定義はその式、スライダーは定数。決めていない名前は名前の誤り
+    fn partial_of_name(&mut self, name: &str, value: Option<Val>, vars: &[&str]) -> Result<Expr, String> {
+        let f = match value {
+            Some(Val::Fn { arity, body }) if arity <= 3 => apply_body(&body, &DIRECTIONAL_XYZ[..arity].iter().map(|c| Expr::Var((*c).into())).collect::<Vec<_>>()),
+            Some(Val::Fn { arity, .. }) => return Err(format!("{name} は引数が {arity} 個なので、添字の偏微分は使えません（∂ で書いてください）")),
+            Some(Val::S(s)) => s,
+            None if self.undefined_name(name) => return Err(format!("変数 '{name}' はここでは使えません")),
+            None => Expr::Var(name.into()),
+        };
+        let mut d = f;
+        for v in vars {
+            d = crate::diff::diff_n_marked(&d, v, 1)?;
+        }
+        Ok(d)
+    }
+
+    /// 引数の番号の偏微分 `@pdiff(k) f`（LaTeX の D_k f。文書 21 の RD4）: k 番目の引数で微分する。引数は座標 x, y, z に当てはめる
+    /// （D_1 f = f_x）。名前 D_k（字句の `D1`）を利用者が定義していれば、書いたとおりの掛け算 D_k · f（2.2）
+    fn argument_partial(&mut self, k: &Expr, body: &Expr) -> Result<Val, String> {
+        let k = match k {
+            Expr::Num(v) if v.fract() == 0.0 && (1.0..=3.0).contains(v) => *v as usize,
+            _ => return Err("D_k f の k は 1, 2, 3 のどれかにしてください".into()),
+        };
+        let written = format!("D{k}");
+        if !self.undefined_name(&written) {
+            return self.val(&Expr::Bin(BinOp::Mul, Box::new(Expr::Var(written)), Box::new(body.clone())));
+        }
+        let v = DIRECTIONAL_XYZ[k - 1];
+        let (d, f) = match body {
+            Expr::Var(name) if crate::equation::coord_index(name).is_none() => {
+                let value = self.def_value(name)?;
+                (self.partial_of_name(name, value, &[v])?, name.clone())
+            }
+            _ => (crate::diff::diff_n_marked(&self.scalar(body)?, v, 1)?, crate::ellipsis::tex_of(body).trim().to_string()),
+        };
+        crate::ellipsis::record_note(format!(r"D_{{{k}}} {f}\ \text{{を {k} 番目の変数（{v}）での偏微分}}\ {}\ \text{{と読みました}}", partial_tex(&f, &[v])));
+        Ok(Val::S(d))
+    }
+
+    /// 本体を仮引数の名前のまま展開できない定義（Σ の端が引数 `S(n, k) = Σ_{j=0}^{k} …`）の呼び出し `name(args)`: 引数を本体に入れてから展開する
+    /// （文書 21 の RD4）。関数の定義でなければ None
+    fn apply_by_substitution(&mut self, name: &str, args: &[Expr]) -> Result<Option<Val>, String> {
+        let Some(Def::Function { args: params, body }) = self.defs.get(name).cloned() else { return Ok(None) };
+        let mut vals = args.iter().map(|a| self.scalar(a)).collect::<Result<Vec<_>, _>>()?;
+        if let [Expr::Tuple(items)] = vals.as_slice() {
+            if params.len() > 1 && items.len() == params.len() {
+                vals = items.clone();
+            }
+        }
+        if vals.len() != params.len() {
+            return Err(format!("{name} の引数は {} 個です（{} 個あります）", params.len(), vals.len()));
+        }
+        let renamed = body.substitute(&|v: &str| params.iter().position(|a| a == v).map(|k| Expr::Var(arg_name(k))));
+        let depth = self.stack.len();
+        self.enter(name)?;
+        let out = self.val(&apply_body(&renamed, &vals));
+        self.stack.truncate(depth);
+        out.map(Some)
     }
 
     /// 定義された名前の値（関数）。定義が無ければ None
@@ -2473,6 +2567,10 @@ impl<'a> Expander<'a> {
                         // 引数がほかの定義の引数なら、その定義の呼び出しで数にしてから求め直すので、誤りはそのまま返す
                         if e.contains(PLIM_ARGUMENT) && !args.iter().any(|a| uses_internal_var(a, None)) {
                             return Err(format!("座標を使う、→ の左が式の極限は、まだ書けません（{name} は {name}(2) のように、引数に数を入れて使ってください）"));
+                        }
+                        // Σ の端が引数の定義 S(n, k) = Σ_{j=0}^{k} …: 引数を入れてから展開する（文書 21 の RD4。前は「変数 '#1'」が見えていた）
+                        if let Some(v) = self.apply_by_substitution(name, args)? {
+                            return Ok(v);
                         }
                         return Err(e);
                     }
@@ -2691,6 +2789,8 @@ impl<'a> Expander<'a> {
             Expr::Op { op, args } if matches!(op.as_str(), "grad" | "div" | "rot" | "curl" | "lap") => Val::S(self.vector_operator(op, &args[0])?),
             // 方向微分 `@ddir(u) f`（文書 2 の W0）
             Expr::Op { op, args } if op == "ddir" && args.len() == 2 => Val::S(self.directional(&args[0], &args[1])?),
+            // 引数の番号の偏微分 `@pdiff(k) f`（LaTeX の D_1 f。文書 21 の RD4）
+            Expr::Op { op, args } if op == "pdiff" && args.len() == 2 => self.argument_partial(&args[0], &args[1])?,
             // 点での値 `@at(式, x, a, y, b, …)`（LaTeX の \left.式\right|_{x=a, y=b}）: 式を展開してから、変数に値を一度に入れる
             // （∇ × F⃗ のように、展開してはじめて x, y, z が出てくる式にも効く）
             Expr::Op { op, args } if op == "at" => {
@@ -2830,8 +2930,24 @@ impl<'a> Expander<'a> {
             Expr::Index { name, index } if self.defs.seq(name).is_some() => Val::S(self.term(name, index)?),
             Expr::Index { name, index } => match self.def_value(name)? {
                 Some(Val::S(v)) if Mat::of(&v).is_some() => Val::S(self.component(name, &v, index)?),
+                // 偏微分の添字 f_x・f_{yx}（文書 21 の RD4。数列は上の腕、ベクトル・行列の成分はその上）
+                value if crate::equation::coord_index(name).is_none() && partial_subscript(index).is_some() => {
+                    let vars = partial_subscript(index).unwrap_or_default();
+                    let d = self.partial_of_name(name, value, &vars)?;
+                    let sub: String = vars.concat();
+                    crate::ellipsis::record_note(format!(r"{name}_{{{sub}}}\ \text{{を偏微分}}\ {}\ \text{{と読みました}}", partial_tex(name, &vars)));
+                    Val::S(d)
+                }
+                // 決めていない名前の添字（数列の項 a_n など）: 何を定義すればよいかを言う（文書 21 の RD4。前は「添字はまだ使えません」）
+                None if self.undefined_name(name) => {
+                    return Err(format!("{name}_(…) の添字: {name} が定義されていません（数列なら {name}_(n) = … の行、ベクトル・行列なら {name} = … の行を足してください）"))
+                }
                 _ => return Err(format!("{name}_(…) の添字はまだ使えません")),
             },
+            // 決めていない名前のプライム f'(x)・f^{(3)}(x)（文書 21 の RD4）: 名前の誤りにして、画面が「f(x) の定義を追加」を出す
+            Expr::Prime { name, .. } if crate::equation::coord_index(name).is_none() && self.undefined_name(name) => {
+                return Err(format!("変数 '{name}' はここでは使えません"))
+            }
             Expr::Prime { name, order } => return Err(format!("{name}{} はまだ使えません", "'".repeat(*order as usize))),
         })
     }

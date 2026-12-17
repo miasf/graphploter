@@ -1313,6 +1313,33 @@ class Converter {
     return true
   }
 
+  /**
+   * 引数の番号の偏微分 D_k f → @pdiff(k) f、D_k f(a, b) → @at(@pdiff(k) f,x,a,y,b)（文書 21 の RD4。点の書き方は方向微分 D_u f と同じ）。
+   * k は 1〜3 の数字 1 つ、名前は文字 1 つ（e・i・d を除く）。ほかは何も読まずに false（D_n・D_{u} は数列の項のまま）。
+   * 名前 D_k を利用者が定義していれば、計算エンジンが書いたとおりの掛け算にする（2.2）
+   */
+  private argumentPartial(): boolean {
+    const { sub, sup, k: after } = limitsAt(this.toks, this.i - 1)
+    if (sup) return false
+    const digit = sub?.filter((t) => !SPACES.has(t)) ?? []
+    if (digit.length !== 1 || !/^[1-3]$/.test(digit[0])) return false
+    let k = after
+    while (SPACES.has(this.toks[k] ?? '') || this.toks[k] === '~') k++
+    const name = this.toks[k]
+    if (name === undefined || !/^[A-Za-z]$/.test(name) || 'eid'.includes(name)) return false
+    const args = bracketSpan(this.toks, k + 1, ['('])
+    const parts = args ? splitTop(args.inner, (t) => t === ',') : []
+    if (args && parts.length >= 1 && parts.length <= 3 && parts.every((p) => p.length > 0)) {
+      const point = parts.map((p, j) => `${'xyz'[j]},${new Converter(p).run()}`).join(',')
+      this.out += ` @at(@pdiff(${digit[0]}) ${name},${point}) `
+      this.i = args.next
+      return true
+    }
+    this.out += ` @pdiff(${digit[0]}) ${name} `
+    this.i = k + 1
+    return true
+  }
+
   /** [F]_a^b・\left[F\right]_{x=a}^{x=b} → @evaldiff(F,a,b[,x]) */
   private evaluationBracket(scalable: boolean): boolean {
     const start = this.i
@@ -1392,13 +1419,34 @@ class Converter {
     const closeAt = this.toks[k] === '\\right' ? k + 1 : k
     if (this.toks[closeAt] !== ')') return false
     const parts = splitTop(this.toks.slice(start, k), (t) => t === ';')
-    if (parts.length !== 2 || parts.some((p) => p.every((t) => SPACES.has(t)))) return false
     if (this.toks[closeAt + 1] !== '_') return false
+    if (parts.length === 1) return this.fallingFactorial(start, k, closeAt)
+    if (parts.length !== 2 || parts.some((p) => p.every((t) => SPACES.has(t)))) return false
     const { sub, sup, k: next } = limitsAt(this.toks, closeAt)
     if (!sub || sup || !sub.length) return false
     const [a, q, n] = [parts[0], parts[1], sub].map((p) => new Converter(p).run().trim())
     if (!a || !q || !n) return false
     this.out += ` @qpoch(${a},${q},${n}) `
+    this.i = next
+    return true
+  }
+
+  /**
+   * 下降階乗 (n)_r・\left(x\right)_{3} → @falling(n,r)（文書 21 の RD4・D15）。計算エンジンが pochhammer(n − r + 1, r) にして読み方の行を出す。
+   * 括弧の中が 1 つの式（深さ 0 のカンマ・関係の記号が無い）で、閉じ括弧の後ろに添字だけが付き、添字が式（数・名前・n+1 など）のときだけ。
+   * 正の部分 (x)_+・数列の (a_n)_{n=1}^∞・(a_n)_{n\in\mathbb N}・(q)_∞ は今のまま。`start` は開き括弧の次、`end` は閉じ括弧（か \right）の位置
+   */
+  private fallingFactorial(start: number, end: number, closeAt: number): boolean {
+    const inner = this.toks.slice(start, end)
+    if (inner.every((t) => SPACES.has(t))) return false
+    const rel = (t: Token) => [',', '=', '<', '>', '\\in', '\\le', '\\leq', '\\ge', '\\geq', '\\ne', '\\neq', '\\mid', '|', ':'].includes(t)
+    if (splitTop(inner, rel).length !== 1) return false
+    const { sub, sup, k: next } = limitsAt(this.toks, closeAt)
+    if (!sub || sup || !sub.length || splitTop(sub, rel).length !== 1) return false
+    const [n, r] = [inner, sub].map((p) => new Converter(p).run().trim())
+    // (q)_\infty は q-ポッホハマーの略記（文書 19 の EL16。今の誤りのまま）
+    if (!n || !r || /^[+\-−*]$/.test(r) || r.includes('∞')) return false
+    this.out += ` @falling(${n},${r}) `
     this.i = next
     return true
   }
@@ -1564,6 +1612,8 @@ class Converter {
     }
     // 方向微分 D_{\mathbf u} f・D_{\vec u} f・D_{(1, 2)} f（下付きが太字・矢印・組のときだけ。D_n・D_{u} は数列の項のまま。文書 2 の W0・D5）
     if (t === 'D' && this.peek() === '_' && this.directional()) return
+    // 引数の番号の偏微分 D_1 f・D_2 f(x, y)（下付きが 1〜3 の数字で、直後が文字 1 つの名前のときだけ。文書 21 の RD4）
+    if (t === 'D' && this.peek() === '_' && /(^|[^A-Za-z{\\])$/.test(this.out) && this.argumentPartial()) return
     if (!t.startsWith('\\')) {
       this.out += t
       return

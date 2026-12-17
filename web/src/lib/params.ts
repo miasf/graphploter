@@ -318,7 +318,9 @@ export function calledAsFunction(latex: string, name: string): boolean {
     .replace(/^\\\\overline/, '\\\\(?:overline|bar)')
   // 命令で始まる名前（\alpha・\operatorname{area}）は、前の文字を見ない（\cdot\operatorname{area}(x) の t で外さない）
   const before = l.startsWith('\\') ? '' : '(^|[^a-zA-Z\\\\])'
-  return new RegExp(`${before}${n}\\s*(\\\\left\\(|\\()`).test(latex)
+  // 導関数の形 f'(x)・f''(x)・f^{\prime}(x)・f^{(3)}(x) も呼び出し（文書 21 の RD4。未定義の f に「f(x) の定義を追加」を出す）
+  const primes = String.raw`(?:'|\^\{?\\prime\}?|\^\{\\prime\\prime\}|\^\{\(\d+\)\}|\^\{\\left\(\d+\\right\)\})*`
+  return new RegExp(`${before}${n}\\s*${primes}\\s*(\\\\left\\(|\\()`).test(latex)
 }
 
 /**

@@ -1323,9 +1323,21 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     let chains = match definition {
         // 定義の行: 描く形の式に置き換えて展開する（描けない定義は、図形なし）
         Some(Some(mut chains)) => {
+            // 引数が Σ・Π の範囲に入る定義（S(n, k) = Σ_{j=0}^{k} …）は、整数の引数でしか値が無いので描かない（文書 21 の RD4。
+            // 前は内部の名前の誤り「変数 '#1' はここでは使えません」）。S(5, 2) のように数を入れた呼び出しは、ほかの行で使える
+            let shown = space.shown();
+            let integer_only = |e: &str| shown.iter().any(|c| ["Σ", "Π"].iter().any(|s| e.starts_with(&format!("{s} の範囲に {c} は使えません"))));
             for chain in &mut chains {
                 for e in &mut chain.exprs {
-                    *e = crate::expand::expand(e, params)?;
+                    *e = match crate::expand::expand(e, params) {
+                        Err(err) if integer_only(&err) => {
+                            if let Some(name) = crate::expand::def_line() {
+                                crate::expand::mark_def_line(&name, Some("引数が Σ・Π の範囲なので、整数の引数でだけ使えます。描きません".into()));
+                            }
+                            return Ok(Plot::Multi(Vec::new()));
+                        }
+                        r => r?,
+                    };
                 }
             }
             chains
@@ -5508,6 +5520,13 @@ fn system(chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> 
         return Err("媒介変数表示と等式は、一緒に使えません（不等式で切り取ることはできます）".into());
     }
     if m > MAX_EQUATIONS {
+        // 決めていない名前があれば、先にその名前の誤り（画面が「n, r のスライダーを追加」を出す。スライダーにすれば、
+        // 定数の等式の並び {}_nP_r = A_n^r = (n)_r, … は主張の行として確かめられる。文書 21 の RD4）
+        let all = Expr::List(rels.iter().flat_map(|(l, _, r)| [l.clone(), r.clone()]).collect());
+        let vars: Vec<&str> = shown.iter().map(String::as_str).collect();
+        if let Some(e) = crate::eval::param_error_in(&all, &vars, params) {
+            return Err(e);
+        }
         return Err(format!("等式が多すぎます（{MAX_EQUATIONS} 本まで）"));
     }
     if rels.len() - m > MAX_INEQUALITIES {

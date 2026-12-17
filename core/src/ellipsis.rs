@@ -90,7 +90,7 @@ pub(crate) fn q_pochhammer(a: Expr, q: Expr, n: Expr) -> Expr {
 }
 
 /// 数の書き方（文書 21 の RD5・D6）: ガウス記号 `@gauss(x)` = ⌊x⌋、小数部分 `@fracpart(x)` = x − ⌊x⌋、帯分数 `@mixed(a, b, c)` = a + b/c
-/// （既約分数の字句と同じ形 `p/q`）。latex.ts が `[x]`・`\{x\}`・`2\frac13` から作る。読み方の行を残す（2.3）。
+/// （既約分数の字句と同じ形 `p/q`）、下降階乗 `@falling(n, r)` = (n)_r（RD4・D15）。latex.ts が `[x]`・`\{x\}`・`2\frac13`・`(n)_r` から作る。読み方の行を残す（2.3）。
 /// 名前は組み込みの関数と重ならない `@` の演算子なので、利用者の定義とは混ざらない（2.2 は latex.ts の読み分けの側）
 pub(crate) fn number_notation(name: &str, mut args: Vec<Expr>) -> Result<Expr, String> {
     use crate::functions::Func;
@@ -129,6 +129,16 @@ pub(crate) fn number_notation(name: &str, mut args: Vec<Expr>) -> Result<Expr, S
             let p: f64 = p.parse().unwrap_or(f64::NAN);
             let q: f64 = q.parse().unwrap_or(f64::NAN);
             Ok(if q == 1.0 { Expr::Num(p) } else { Expr::Bin(BinOp::Div, Box::new(Expr::Num(p)), Box::new(Expr::Num(q))) })
+        }
+        // 下降階乗 (n)_r = n(n−1)⋯(n−r+1) = pochhammer(n − r + 1, r)（文書 21 の RD4・D15。上昇階乗は pochhammer(a, n) と書く）
+        ("falling", 2) => {
+            let r = args.pop().unwrap_or(Expr::Num(0.0));
+            let n = args.pop().unwrap_or(Expr::Num(0.0));
+            let (tn, tr) = (show::tex(&n), show::tex(&r));
+            let (tn, tr) = (tn.trim(), tr.trim());
+            reading(format!(r"\left({tn}\right)_{{{tr}}}\ \text{{を下降階乗}}\ {tn}({tn}-1)\cdots({tn}-{tr}+1)\ \text{{と読みました}}"));
+            let start = Expr::Bin(BinOp::Add, Box::new(Expr::Bin(BinOp::Sub, Box::new(n), Box::new(r.clone()))), Box::new(Expr::Num(1.0)));
+            Ok(Expr::Call(Func::Pochhammer, vec![start, r]))
         }
         _ => Err(format!("@{name} の引数の数が違います")),
     }
