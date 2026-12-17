@@ -4522,6 +4522,40 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         10,
         30,
       ),
+      // 集合の差で作る段（文書 23 の ST5）。差の否定は「または」のかたまりを掛け算で増やすが、矛盾するかたまり（y = 0 と y ≠ 0、
+      // x ≤ 1/3 と x ≥ 2/3）を捨ててから数えるので、上限 64 に入る（3D の 1 段目は 64 → 20 個、2D の 2 段目は 27 → 4 個）
+      {
+        label: 'スポンジの 1 段目を集合の差で書く（箱 [0, 1]³ から、2 つの座標が真ん中の 3 分の 1 の開区間に入る点を抜く。小さな立方体 20 個が残る）',
+        view: { dims: 3, half: 1.2 },
+        items: [
+          {
+            latex: String.raw`\left\{\left(x,y,z\right)\mid0\le x\le1,0\le y\le1,0\le z\le1\right\}\setminus\left(\left\{\left(x,y,z\right)\mid\frac13<x<\frac23,\frac13<y<\frac23\right\}\cup\left\{\left(x,y,z\right)\mid\frac13<y<\frac23,\frac13<z<\frac23\right\}\cup\left\{\left(x,y,z\right)\mid\frac13<z<\frac23,\frac13<x<\frac23\right\}\right)`,
+            options: { color: '#b0b8c0' },
+          },
+        ],
+      },
+      {
+        label: 'カントール集合を 2 回削った段（[0, 1] から開区間 (1/3, 2/3) を、残った 2 本から (1/9, 2/9)・(7/9, 8/9) を抜く。端の点は残り、長さの和は 4/9）',
+        flat: true,
+        view: { dims: 3, half: 0.6, xy: [-0.1, 1.1, -0.3, 0.3] },
+        items: [
+          {
+            latex: String.raw`\left\{\left(x,y\right)\mid y=0,0\le x\le1\right\}\setminus\left(\left\{\left(x,y\right)\mid y=0,\frac13<x<\frac23\right\}\cup\left\{\left(x,y\right)\mid y=0,\frac19<x<\frac29\right\}\cup\left\{\left(x,y\right)\mid y=0,\frac79<x<\frac89\right\}\right)`,
+            options: { color: '#2d70b3' },
+          },
+        ],
+      },
+      {
+        label: '削る幅を縮めたカントール集合の 2 回目（まず幅 1/4、次に幅 1/16 を 2 か所。幅を縮め続けると、穴だらけなのに長さ 1/2 が残る）',
+        flat: true,
+        view: { dims: 3, half: 0.6, xy: [-0.1, 1.1, -0.3, 0.3] },
+        items: [
+          {
+            latex: String.raw`\left\{\left(x,y\right)\mid y=0,0\le x\le1\right\}\setminus\left(\left\{\left(x,y\right)\mid y=0,\frac38<x<\frac58\right\}\cup\left\{\left(x,y\right)\mid y=0,\frac{5}{32}<x<\frac{7}{32}\right\}\cup\left\{\left(x,y\right)\mid y=0,\frac{25}{32}<x<\frac{27}{32}\right\}\right)`,
+            options: { color: '#6042a6' },
+          },
+        ],
+      },
     ],
   },
   // 群「パラメータの平面」（文書 18 の PP7）。平面の点 (a, b) を動かす（⚙ の「この点で小窓を動かす」）と、その値のときの図を小窓に出す。

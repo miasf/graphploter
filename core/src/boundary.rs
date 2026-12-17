@@ -342,55 +342,89 @@ fn common_equalities(dnf: &[Vec<Lit>]) -> Vec<usize> {
     out
 }
 
-fn too_many() -> String {
-    format!("条件が複雑すぎます（「または」で分けると {MAX_CLAUSES} 個を超えます）")
+/// かたまりの数が上限を超えた（[`fill`] の中だけ。外へは [`SetScene::fill_clauses`] が数の目安を付けた文にする）
+struct TooMany;
+
+/// 同じ原子の 2 つの条件が同時には成り立たないか（g = 0 と g ≠ 0・±g < 0、s g < 0 と −s g ≤ 0・−s g < 0。文書 23 の D12。
+/// 刈り込みで答えの集合を変えないために、同じ原子だけを見る。数と比べる別の原子どうしは `logic::clauses` が刈り込み済み）
+fn contradicts(p: Lit, q: Lit) -> bool {
+    if p.atom != q.atom {
+        return false;
+    }
+    match (p.rel, q.rel) {
+        (Rel::Eq, Rel::Ne) | (Rel::Ne, Rel::Eq) | (Rel::Eq, Rel::Lt) | (Rel::Lt, Rel::Eq) => true,
+        (Rel::Lt, Rel::Lt) | (Rel::Lt, Rel::Le) | (Rel::Le, Rel::Lt) => p.flip != q.flip,
+        _ => false,
+    }
+}
+
+/// かたまりの並びに足す（矛盾するかたまりは捨て、同じかたまりは 1 つにする）
+fn push_clause(out: &mut Vec<Vec<Lit>>, a: &[Lit], b: &[Lit]) {
+    let mut c = a.to_vec();
+    for &l in b {
+        if c.iter().any(|&m| contradicts(m, l)) {
+            return;
+        }
+        if !c.contains(&l) {
+            c.push(l);
+        }
+    }
+    if !out.iter().any(|d| d.len() == c.len() && c.iter().all(|l| d.contains(l))) {
+        out.push(c);
+    }
 }
 
 /// 選言標準形の「かつ」（かたまりの組み合わせ）
-fn product(parts: Vec<Vec<Vec<Lit>>>) -> Result<Vec<Vec<Lit>>, String> {
+fn product(parts: Vec<Vec<Vec<Lit>>>, cap: usize) -> Result<Vec<Vec<Lit>>, TooMany> {
+    // 全部が矛盾したときに残す、刈り込む前の初めのかたまり（空集合の式として今までどおり。`logic::clauses` と同じ）
+    let first: Option<Vec<Lit>> = parts.iter().map(|d| d.first().cloned()).collect::<Option<Vec<_>>>().map(|cs| cs.concat());
     let mut acc: Vec<Vec<Lit>> = vec![Vec::new()];
     for d in parts {
         let mut next = Vec::with_capacity(acc.len() * d.len());
         for a in &acc {
             for b in &d {
-                let mut c = a.clone();
-                c.extend(b.iter().copied());
-                next.push(c);
+                push_clause(&mut next, a, b);
+                if next.len() > cap {
+                    return Err(TooMany);
+                }
             }
         }
-        if next.len() > MAX_CLAUSES {
-            return Err(too_many());
-        }
         acc = next;
+    }
+    if acc.is_empty() {
+        acc.extend(first);
     }
     Ok(acc)
 }
 
-/// 塗る所の式（`neg` は外側に否定が奇数個あるか）
-fn fill(node: &Node, neg: bool) -> Result<Vec<Vec<Lit>>, String> {
+/// 塗る所の式（`neg` は外側に否定が奇数個あるか）。かたまりが `cap` 個を超えれば誤り
+fn fill(node: &Node, neg: bool, cap: usize) -> Result<Vec<Vec<Lit>>, TooMany> {
     Ok(match node {
         Node::Dnf(cs) => {
             if neg {
                 // ¬(C₁ ∨ C₂ …) = ¬C₁ ∧ ¬C₂ …、¬(l₁ ∧ l₂ …) = ¬l₁ ∨ ¬l₂ …
-                product(cs.iter().map(|c| c.iter().map(|l| vec![l.negate()]).collect()).collect())?
+                product(cs.iter().map(|c| c.iter().map(|l| vec![l.negate()]).collect()).collect(), cap)?
             } else {
                 cs.clone()
             }
         }
-        Node::Not(n) => fill(n, !neg)?,
+        Node::Not(n) => fill(n, !neg, cap)?,
         Node::And(v) | Node::Or(v) => {
-            let parts = v.iter().map(|n| fill(n, neg)).collect::<Result<Vec<_>, _>>()?;
+            let parts = v.iter().map(|n| fill(n, neg, cap)).collect::<Result<Vec<_>, _>>()?;
             if matches!(node, Node::And(_)) != neg {
-                product(parts)?
+                product(parts, cap)?
             } else {
-                let out: Vec<Vec<Lit>> = parts.into_iter().flatten().collect();
-                if out.len() > MAX_CLAUSES {
-                    return Err(too_many());
+                let mut out: Vec<Vec<Lit>> = Vec::new();
+                for c in parts.iter().flatten() {
+                    push_clause(&mut out, c, &[]);
+                }
+                if out.len() > cap {
+                    return Err(TooMany);
                 }
                 out
             }
         }
-        Node::Closure(n) | Node::Interior(n) => fill(n, neg)?,
+        Node::Closure(n) | Node::Interior(n) => fill(n, neg, cap)?,
         Node::Boundary(_) => {
             if neg {
                 vec![Vec::new()]
@@ -398,8 +432,24 @@ fn fill(node: &Node, neg: bool) -> Result<Vec<Vec<Lit>>, String> {
                 Vec::new()
             }
         }
-        Node::Exterior(n) => fill(n, !neg)?,
+        Node::Exterior(n) => fill(n, !neg, cap)?,
     })
+}
+
+/// [`fill`] の、刈り込む前のかたまりの数（大きすぎれば飽和）
+fn fill_raw(node: &Node, neg: bool) -> u64 {
+    let sum = |v: &[Node], neg| v.iter().fold(0u64, |s, n| s.saturating_add(fill_raw(n, neg)));
+    let prod = |v: &[Node], neg| v.iter().fold(1u64, |s, n| s.saturating_mul(fill_raw(n, neg)));
+    match node {
+        Node::Dnf(cs) if neg => cs.iter().fold(1u64, |s, c| s.saturating_mul(c.len() as u64)),
+        Node::Dnf(cs) => cs.len() as u64,
+        Node::Not(n) | Node::Exterior(n) => fill_raw(n, !neg),
+        Node::And(v) if !neg => prod(v, neg),
+        Node::Or(v) if neg => prod(v, neg),
+        Node::And(v) | Node::Or(v) => sum(v, neg),
+        Node::Closure(n) | Node::Interior(n) => fill_raw(n, neg),
+        Node::Boundary(_) => u64::from(neg),
+    }
 }
 
 /// どの候補の上にも無い点での所属（∂ は空、閉包・内部は中身、外部は補集合）
@@ -942,9 +992,16 @@ impl SetScene {
         }
     }
 
-    /// 塗る所の式（∂ → 空、閉包・内部 → 中身、外部 → 補集合 にした選言標準形）。かたまりが 16 個を超えれば誤り
+    /// 塗る所の式（∂ → 空、閉包・内部 → 中身、外部 → 補集合 にした選言標準形）。矛盾するかたまりを捨て、同じかたまりを 1 つにして、
+    /// かたまりが [`MAX_CLAUSES`] 個を超えれば誤り（文は刈り込んだ後の数の目安。上限の 16 倍までは数え、それより多ければ刈り込む前の数）
     pub fn fill_clauses(&self) -> Result<Vec<Vec<Lit>>, String> {
-        fill(&self.root, false)
+        fill(&self.root, false, MAX_CLAUSES).map_err(|TooMany| {
+            let about = match fill(&self.root, false, MAX_CLAUSES * 16) {
+                Ok(v) => v.len() as u64,
+                Err(TooMany) => fill_raw(&self.root, false).max(MAX_CLAUSES as u64 * 16 + 1),
+            };
+            crate::logic::too_many_clauses(about)
+        })
     }
 
     // ---- 相対位相（2.6）。BD1 では形だけ（使うのは BD3・BD6）

@@ -332,9 +332,12 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
                 continue 'clause;
             }
         }
-        for (l, r) in excluded {
+        let total = excluded.len();
+        for (k, (l, r)) in excluded.into_iter().enumerate() {
             if branches.len() * 2 + parts.len() > crate::logic::MAX_CLAUSES {
-                return Err("像集合の条件の分岐が多すぎます".into());
+                // ≠ 1 つごとに枝が 2 倍になる（残りの ≠ の分も入れた目安）
+                let about = (branches.len() as u64).saturating_mul(1u64.checked_shl((total - k) as u32).unwrap_or(u64::MAX)).saturating_add(parts.len() as u64);
+                return Err(format!("像集合の条件の分岐が多すぎます（約 {about} 個。{} 個まで）", crate::logic::MAX_CLAUSES));
             }
             let mut reverse = branches.clone();
             branches.iter_mut().for_each(|cs| cs.push(chain(l.clone(), Rel::Lt, r.clone())));

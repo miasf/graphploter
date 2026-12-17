@@ -42,13 +42,15 @@ check(slices.samples.every((s) => s.slice!.pos === undefined || Math.abs(s.slice
 check(slices.samples[4].slice, { pos: 1, playTilt: true }, '円錐曲線')
 check(slices.samples.map((s) => s.slice!.coord ?? null), [null, null, null, null, null, null, null, null, 'sphere', 'cylinder', 'sphere'], '座標面')
 check([slices.samples[10].view!.half, slices.samples[10].items[0].options?.sliceGraph], [8, true], '電子の雲')
-// 群「フラクタル」（文書 3 の I2）: I2 の 23 個と深い拡大の名所 3 つ（最後）。名前は重ならない。I2 のサンプルはどれも表示範囲を決めて開き、行は全部変換できる
+// 群「フラクタル」（文書 3 の I2）: I2 の 23 個と深い拡大の名所 3 つ（その後）、集合の差で作る段 3 つ（文書 23 の ST5）。名前は重ならない。
+// I2 のサンプルはどれも表示範囲を決めて開き、行は全部変換できる
 const fractal = SAMPLE_GROUPS.find((g) => g.title === 'フラクタル')
 if (!fractal) throw new Error('群「フラクタル」が無い')
-check(fractal.samples.length, 26, 'フラクタルの数')
-check(new Set(fractal.samples.map((s) => s.label)).size, 26, 'フラクタルの名前')
-check(fractal.samples.slice(-3).every((s) => s.label.startsWith('深い拡大')), true, '深い拡大は最後')
-const made = fractal.samples.slice(0, -3)
+check(fractal.samples.length, 29, 'フラクタルの数')
+check(new Set(fractal.samples.map((s) => s.label)).size, 29, 'フラクタルの名前')
+check(fractal.samples.slice(23, 26).every((s) => s.label.startsWith('深い拡大')), true, '深い拡大は I2 の後')
+check(fractal.samples.filter((s) => s.items.some((si) => si.latex.includes(String.raw`\setminus`))).length, 3, '集合の差で作る段')
+const made = fractal.samples.slice(0, 23)
 check(made.every((s) => s.view !== undefined), true, '表示範囲')
 // 3D は表示範囲を図形が収まる大きさに（I3 の 4）、2D は 2D 表示で開く。3D のどれかは F8 の配色で面を塗る
 const solid = made.filter((s) => /\\operatorname\{(menger|mandelbulb)\}/.test(s.items[s.items.length - 1].latex))

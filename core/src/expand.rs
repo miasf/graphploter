@@ -3288,7 +3288,7 @@ impl<'a> Expander<'a> {
                 let mut rest = cases.to_vec();
                 rest.splice(k..=k, split);
                 if rest.len() > 4 * MAX_CASE_PIECES {
-                    return Err("場合分けの条件が多すぎます".into());
+                    return Err(format!("場合分けの条件が多すぎます（約 {} 個。{} 個まで）", rest.len(), 4 * MAX_CASE_PIECES));
                 }
                 return self.cases(&rest);
             }
