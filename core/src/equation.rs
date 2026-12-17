@@ -1036,6 +1036,11 @@ fn check_dims(e: &Expr, space: &Space) -> Result<(), String> {
 
 /// 論理・集合の記号が、`@intset(…)`（積分する領域）・`@sumset(…)`・`@prodset(…)`（Σ・Π の添字の集合）・軌跡の範囲の引数の外にあるか
 fn logic_outside_integrals(source: &str) -> bool {
+    logic_outside(source, false)
+}
+
+/// [`logic_outside_integrals`] と同じ。`cases` なら場合分け `@cases(…)` の中（場合の条件の ≠・∈・∨ など）も飛ばす
+fn logic_outside(source: &str, cases: bool) -> bool {
     let chars: Vec<char> = source.chars().collect();
     let mut i = 0;
     while i < chars.len() {
@@ -1052,7 +1057,7 @@ fn logic_outside_integrals(source: &str) -> bool {
             }
             // 軌跡の範囲 `t ∈ ℝ`（文書 6 の L5）も、その行の中だけの記号。
             // 集合の上の Σ・Π の添字の条件 `@sumset(n; n ∈ ⦃1, 4, 9⦄)` も、その和の中だけの記号（行を論理式にしない。2026-12-09 の AB3）
-            if matches!(name.as_str(), "intset" | "locus" | "envelope" | "sumset" | "prodset") && chars.get(open) == Some(&'(') {
+            if (matches!(name.as_str(), "intset" | "locus" | "envelope" | "sumset" | "prodset") || (cases && name == "cases")) && chars.get(open) == Some(&'(') {
                 // 対応する ')' まで飛ばす
                 let mut depth = 0usize;
                 let mut j = open;
@@ -1097,6 +1102,17 @@ fn direct_sum_row(source: &str) -> bool {
     source.contains('⊕')
         && !source.chars().any(|c| c != '⊕' && crate::parser::LOGIC_CHARS.contains(c))
         && parse_system_with(source, &crate::expand::names()).is_ok_and(|chains| chains.iter().flat_map(|c| &c.exprs).any(has))
+}
+
+/// 場合分けの定義の行 `f(x) = @cases(x^2, x ≠ 0; 1, x = 0)`（文書 23 の ST2・D9）: 論理・集合の記号が場合分けの条件の中だけにある、
+/// 定義した関数・値の定義の行。条件の ≠・= を行の論理式と読むと、定義の行でなく `f(x) = …` の恒等式（平面の全部の塗り）になっていた
+/// （条件が ≥・< だけの場合分けは、前から定義の行）
+fn cases_definition_row(source: &str) -> bool {
+    if !source.contains("@cases") || logic_outside(source, true) {
+        return false;
+    }
+    let Ok(chains) = parse_system_with(source, &crate::expand::names()) else { return false };
+    matches!(chains.as_slice(), [chain] if chain.rels == [Rel::Eq] && crate::expand::definition_line(&chain.exprs[0]).is_some())
 }
 
 /// 論理式として読む行か: 論理・集合の記号がある（[`logic_outside_integrals`]）か、関係の名前が中置の位置にある（`x R y`。文書 13 の RL1）
@@ -1301,7 +1317,7 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     }
     // 論理・集合の記号があれば、論理式として描く（計画 M11）。
     // ただし積分する領域の条件（@intset(…) の中の ∧・∨・¬）は、その積分の中だけの記号なので数える所に入れない（#114）
-    if logic_line(source) && !direct_sum_row(source) {
+    if logic_line(source) && !direct_sum_row(source) && !cases_definition_row(source) {
         return compile_logic(source, params, space);
     }
     // 逆関係・合成・像・逆像の行 R^(-1)・S ∘ R・f[A]・T = S ∘ R（文書 13 の RL4）
