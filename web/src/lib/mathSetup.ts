@@ -600,6 +600,7 @@ export function setupKeyboard() {
       visible = kb.visible
       if (closed && mathFieldFocused()) (document.activeElement as HTMLElement).blur()
     })
+    keepKeyboardUntilClosed()
   }
   setupLabelFit(document.getElementById('math-keyboard')!)
   setupKeyTips()
@@ -902,6 +903,74 @@ function keyboardLayouts(dims: number): typeof window.mathVirtualKeyboard.layout
 /** 指で操作する画面か（MathLive に任せる） */
 const touch = window.matchMedia('(pointer: coarse)').matches
 const mathFieldFocused = () => document.activeElement?.tagName === 'MATH-FIELD'
+
+/** 文字を打つ欄（数式の欄でないもの）か。端末の文字のキーボードが出るので、数式キーボードは閉じる */
+function isTextEntry(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement) || target.tagName === 'MATH-FIELD') return false
+  if (target instanceof HTMLTextAreaElement || target.isContentEditable) return true
+  return target instanceof HTMLInputElement &&
+    !['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'color', 'file', 'image'].includes(target.type)
+}
+
+/** 最後に数式キーボードで打っていた入力欄（指の画面だけ。keepKeyboardUntilClosed） */
+let lastField: HTMLElement | null = null
+
+/**
+ * 指の画面（スマホ）では、数式キーボードを閉じるのは、閉じるキー・入力欄の横のキーボードのボタン・シートのつまみ・
+ * 文字を打つ欄に移ったとき（端末のキーボードが出る）だけにする（文書 24 の D2。キーボードの開閉でシートが動くので、
+ * ほかの操作で閉じるとシートが跳ぶ）。
+ *
+ * MathLive（0.111）は、入力欄からフォーカスが外れると 300 ms 後にキーボードを閉じる（document の focusout）。
+ * グラフ・⚙・設定のボタン・式の設定（パネルにフォーカスを移す）を押すと外れ、約 0.45 秒後にキーボードが閉じて
+ * シートと設定のカードが 306 px 下へ跳んでいた。入力欄の focusout が document に届く前に止める（html の泡の段。
+ * 入力欄自身の blur・focusout は今までどおり届く）。
+ * 外れたままキーを押したときは、最後の入力欄に戻してから打つ（MathLive はフォーカスのある入力欄にだけ打つ）。
+ * 最後の入力欄が見えない（式の設定を開いている・設定のカードに覆われた・消した）ときは戻さない（見えない欄に打たない）
+ */
+function keepKeyboardUntilClosed() {
+  const kb = window.mathVirtualKeyboard
+  document.addEventListener('focusin', (e) => {
+    if (e.target instanceof HTMLElement && e.target.tagName === 'MATH-FIELD') lastField = e.target
+    else if (isTextEntry(e.target) && kb.visible) kb.hide()
+  })
+  document.documentElement.addEventListener('focusout', (e) => {
+    if (e.target instanceof HTMLElement && e.target.tagName === 'MATH-FIELD') e.stopPropagation()
+  })
+  /** このキーの押し始めで戻した入力欄 */
+  let refocused: MathfieldElement | null = null
+  document.getElementById('math-keyboard')!.addEventListener('pointerdown', () => {
+    refocused = null
+    if (mathFieldFocused() || !(lastField instanceof MathfieldElement) || !lastField.isConnected || !fieldShown(lastField)) return
+    lastField.focus() // MathfieldElement.focus は引数を取らない（欄を nearest で見せる。真ん中が見えている欄なので、動いても少し）
+    refocused = lastField
+  }, true)
+  // MathLive は、フォーカスの 60 ms 後に入力欄をキーボードにつなぐ（0.111 の onFocus）。それより速いタップのキーは
+  // どの入力欄にも届かないので、まだつながっていなければここで送る（キーボード自身への命令（タブ・閉じる）は送らない）
+  kb.addEventListener('math-virtual-keyboard-command', (e) => {
+    const field = refocused
+    refocused = null
+    const command = (e as CustomEvent).detail
+    const name = String(Array.isArray(command) ? (command[0] === 'performWithFeedback' ? command[1] : command[0]) : command)
+    if (!field || /VirtualKeyboard|KeyboardLayer/.test(name)) return
+    const inner = (field as unknown as { _mathfield?: { connectedToVirtualKeyboard?: boolean } })._mathfield
+    if (inner?.connectedToVirtualKeyboard === false) field.executeCommand(command)
+  })
+}
+
+/** 入力欄が見えているか（真ん中が、ほかのもの（設定のカード・キーボード）に覆われず、隠されていない。指の板 .tap-cover は欄の一部） */
+function fieldShown(field: HTMLElement): boolean {
+  const r = field.getBoundingClientRect()
+  const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+  return !!hit && (field.contains(hit) || (hit.classList.contains('tap-cover') && hit.parentElement === field.parentElement))
+}
+
+/**
+ * 指の画面で数式を編集している間のグラフのタップ（押した点・札を含む）では、入力欄からフォーカスを外さない
+ * （文書 24 の D2。キーボードは閉じず、カーソルも残る）。グラフの mousedown で呼ぶ。PC の並びは変えない
+ */
+export function keepFieldFocus(e: MouseEvent) {
+  if (touch && mathFieldFocused() && !isTextEntry(e.target)) e.preventDefault()
+}
 
 /** 入力欄に設定するキーボードの出し方 */
 export function keyboardPolicy(): 'auto' | 'manual' {

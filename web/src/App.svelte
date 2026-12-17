@@ -32,7 +32,7 @@
   import { calledAsFunction, complexLatex, coordName, fitRotation, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, stopValue } from './lib/params'
   import { rewriteRow } from './lib/ellipsisRewrite'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
-  import { setKeyboardDims, watchKeyboardOcclusion } from './lib/mathSetup'
+  import { keepFieldFocus, setKeyboardDims, watchKeyboardOcclusion } from './lib/mathSetup'
   import { noteLayoutShift } from './lib/tapGuard'
   import SampleBrowser from './lib/SampleBrowser.svelte'
   import { SAMPLE_GROUPS, type Sample, type SampleItem, type SampleSlice, type SampleView, type IntegralViewSetting } from './lib/samples'
@@ -1791,23 +1791,31 @@
   let preferredSheetExtent = $state<number | null>(null)
   let expandedSheetExtent: number | null = null
   let windowHeight = $state(window.innerHeight)
-  // キーボード使用中の調整は、閉じた後のパネルの高さに持ち越さない。
+  // シートの上端が動くのは、つまみ（ドラッグ・タップ・矢印キー）とキーボードの開閉（と窓の大きさ）だけ（文書 24 の D2）。
+  // キーボードを閉じた時の高さ（preferredSheetExtent。画面の下端から）と、開いた時のシートの高さ（keyboardSheetHeight。
+  // キーボードの上端から）を別々に覚え、開閉のたびに同じ所に止める。開いた時の高さは、つまみで動かすまでは初めて開いた時の高さ
+  // （閉じた時のシートの上端がキーボードより上なら、そこのまま。低ければ入力欄が見える 176 px）で、初めて閉じた時に覚える
+  // （前は閉じるたびに忘れ、閉じた時の高さから決め直していた）
   let keyboardSheetHeight = $state<number | null>(null)
   let keyboardHeight = $state(0)
   // geometrychange だけでは、出したまま向きを変えた後の高さが届かない（watchKeyboardOcclusion の説明）
   onMount(() => watchKeyboardOcclusion((h) => {
+    if (!h && keyboardHeight > 0 && keyboardSheetHeight === null && narrow.matches) keyboardSheetHeight = sheetHeight
     keyboardHeight = h
-    if (!keyboardHeight) keyboardSheetHeight = null
   }))
+  /** キーボードを開いた時のシートの高さの初め・設定のカードの低いほうの限り（入力欄と数行が見える） */
+  const KEYBOARD_SHEET_MIN = 176
   const defaultSheetExtent = $derived(Math.max(64, Math.round(windowHeight * 0.36)))
   const maxSheetExtent = $derived(Math.max(64, windowHeight - 120))
   // 開いた直後は入力欄を見せ、手動ではつまみの高さまで縮められる。
   const normalExtent = $derived(preferredSheetExtent ?? defaultSheetExtent)
   const sheetExtent = $derived(clampSheetExtent(keyboardHeight > 0
-    ? keyboardHeight + (keyboardSheetHeight ?? Math.max(176, normalExtent - keyboardHeight))
+    ? keyboardHeight + (keyboardSheetHeight ?? Math.max(KEYBOARD_SHEET_MIN, normalExtent - keyboardHeight))
     : normalExtent))
   const sheetHeight = $derived(Math.max(0, sheetExtent - keyboardHeight))
-  const settingsHeight = $derived(Math.max(0, Math.min(windowHeight * 0.45, maxSheetExtent - keyboardHeight)))
+  // スマホの設定のカードはシートと同じ所に重ねる（開閉でシート・グラフの下端を動かさない。D2）。
+  // シートが低い（つまみだけに縮めた）ときだけ、KEYBOARD_SHEET_MIN までシートより上に出る
+  const settingsHeight = $derived(Math.max(0, Math.min(Math.max(sheetHeight, KEYBOARD_SHEET_MIN), maxSheetExtent - keyboardHeight)))
 
   const narrow = window.matchMedia('(max-width: 560px), (max-width: 720px) and (min-height: 501px)')
   /** 設定を開いているか */
@@ -1833,7 +1841,12 @@
   }
 
   function toggleSheet() {
-    if (keyboardHeight > 0) window.mathVirtualKeyboard.hide()
+    // キーボードを出しているときのタップは、キーボードを閉じるだけ（シートは閉じた時の覚えた高さへ。D2）。
+    // 前は閉じると同時に、シートをつまみだけに縮める・広げるもしていた（2 つ動いて、どこに止まるか分かりにくい）
+    if (keyboardHeight > 0) {
+      window.mathVirtualKeyboard.hide()
+      return
+    }
     if ((preferredSheetExtent ?? defaultSheetExtent) <= 64) {
       preferredSheetExtent = expandedSheetExtent
     } else {
@@ -10524,7 +10537,9 @@
     ></div>
   </aside>
 
-  <main class="viewer" class:choosing-zoom={!!zoomPicker} bind:clientHeight={viewerH}>
+  <!-- 指で式を編集している間のグラフのタップでは、入力欄からフォーカスを外さない（キーボードを閉じない。文書 24 の D2） -->
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <main class="viewer" class:choosing-zoom={!!zoomPicker} bind:clientHeight={viewerH} onmousedown={keepFieldFocus}>
     <!-- キャンバスの入れ物（Viewer の container）。main.viewer は見えている所（枠・札の置き場）で、スマホではこの入れ物だけが
          シート・⚙・キーボードの下まで伸びて全画面になる（文書 24 の ML1・D1 の重ねる方式。シートが動いてもキャンバスの大きさは変わらない） -->
     <div class="viewer-stage" bind:this={stageEl}></div>
