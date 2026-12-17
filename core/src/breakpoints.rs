@@ -114,6 +114,77 @@ fn collect(e: &Expr, var: &str, out: &mut Vec<(Expr, Kind)>) {
     }
 }
 
+/// 動く跳びを分ける点の上限（文書 22 の D7。小さい順に並べる式を入れ子の min・max で作るので、4 つまで）
+pub const MAX_MOVING_JUMPS: usize = 4;
+
+/// 座標を含む積分の、積分の変数 `var` の 1 次式で跳ぶ・折れる所（文書 22 の RC7・D7）。
+/// 中身の sign・abs・heaviside の引数と、場合分けの条件の余裕 $g(t, x)$ のうち、$\partial_t g$ が $t$ を使わず、
+/// 座標も使わない（数とパラメータだけで、今の値が 0 でない）もの。その根 $t_0(x) = -g(0, x) / \partial_t g$ を式で返す（見つけた順。重なりは除かない）。
+/// floor・ceil・round・mod は整数ごとに跳ぶ（根が無数）ので入れない。√ の中身の 0 は定義の端なので入れない
+pub fn linear_jump_roots(f: &Expr, var: &str, params: &Params) -> Vec<Expr> {
+    fn walk(e: &Expr, var: &str, out: &mut Vec<Expr>) {
+        if out.len() > 64 {
+            return;
+        }
+        let push = |g: &Expr, out: &mut Vec<Expr>| {
+            if g.uses_var(var) && !out.contains(g) {
+                out.push(g.clone());
+            }
+        };
+        match e {
+            Expr::Bin(_, a, b) => {
+                walk(a, var, out);
+                walk(b, var, out);
+            }
+            Expr::Neg(a) => walk(a, var, out),
+            Expr::Call(f, args) => {
+                match f {
+                    Func::Abs | Func::Sign | Func::Heaviside if args.len() == 1 => push(&args[0], out),
+                    Func::Piece => {
+                        // [条件の数 k, 厳密の印, 余裕 m₁, …, m_k, 値] の並び（`collect` と同じ）
+                        let mut pos = 0;
+                        while pos + 2 < args.len() {
+                            let Expr::Num(k) = args[pos] else { break };
+                            let k = k as usize;
+                            for m in args.iter().skip(pos + 2).take(k) {
+                                push(m, out);
+                            }
+                            pos += 3 + k;
+                        }
+                    }
+                    _ => {}
+                }
+                for a in args {
+                    walk(a, var, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut gs = Vec::new();
+    walk(f, var, &mut gs);
+    gs.iter()
+        .filter_map(|g| {
+            let d = crate::diff::diff(g, var).ok()?;
+            let mut used = Vec::new();
+            d.collect_vars(&mut used);
+            if used.iter().any(|v| !params.contains_key(v.as_str())) {
+                return None;
+            }
+            // 傾きの今の値が 0 でない（パラメータが 0 の所では、跳びが無いか、どこでも跳ぶ）
+            let p = Program::compile_with(&d, &[], params).ok()?;
+            let mut out = [C::new(0.0, 0.0)];
+            p.eval_batch(&[], &mut out);
+            let slope = as_real(out[0]);
+            if !(slope.is_finite() && slope != 0.0) {
+                return None;
+            }
+            let g0 = g.substitute(&|v| (v == var).then(|| Expr::Num(0.0)));
+            Some(crate::diff::neg(crate::diff::div(g0, d)))
+        })
+        .collect()
+}
+
 /// 標本の点（`n` 等分。有限の区間は等分、∞ の端は t = a + L s/(1 − s) で写す）
 fn sample_points(a: f64, b: f64, n: usize) -> Vec<f64> {
     match (a.is_finite(), b.is_finite()) {

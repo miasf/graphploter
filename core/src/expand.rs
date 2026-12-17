@@ -1998,6 +1998,8 @@ struct Expander<'a> {
     /// 複素積分の経路の片を積分している間だけ（文書 6 の Z2。[`Expander::contour_integral`] が立て、
     /// [`Expander::closed_integral_value`] の値が複素数の道が読む）
     contour_piece: Option<PieceInfo>,
+    /// 座標を含む積分を、動く跳びで分けた小区間を積分している間だけ true（小区間をもう一度分けない。文書 22 の RC7）
+    jump_split: bool,
 }
 
 /// 積分している経路の片（文書 6 の Z2）
@@ -2351,7 +2353,7 @@ impl<'a> Expander<'a> {
         Self {
             defs, params, int_depth: 0, stack: Vec::new(), memo: HashMap::new(), term_depth: HashMap::new(), term_hit_depth: 0, term_evaluation: None,
             probing_limit: false, limit_sample_depth: 0, limit_samples_left: crate::sampled::ONE_VARIABLE_BUDGET,
-            contour_piece: None,
+            contour_piece: None, jump_split: false,
         }
     }
 
@@ -4880,6 +4882,13 @@ impl<'a> Expander<'a> {
         if let Some(v) = self.closed_integral(var, &lo, &hi, body)? {
             return Ok(if v.im == 0.0 { Expr::Num(v.re) } else { crate::diff::add(Expr::Num(v.re), crate::diff::mul(Expr::Num(v.im), Expr::Const(crate::parser::Constant::I))) });
         }
+        // 座標を含む積分の中身が、積分の変数の 1 次式の所で跳ぶ・折れる（sign(x − t)・|x − t|・場合分けの t < x）なら、
+        // その根で区間を分ける（文書 22 の RC7。決まった点の和では、跳びが点と点の間を動いて誤差の見積もりが大きくなる）
+        if self.int_depth == 0 && !self.jump_split && !has_integral(body) {
+            if let Some(v) = self.jump_split_integral(var, &lo, &hi, body)? {
+                return Ok(v);
+            }
+        }
         let inf = |e: &Expr| match e {
             Expr::Num(v) if v.is_infinite() => Some(v.signum()),
             Expr::Neg(a) => match &**a {
@@ -5062,6 +5071,138 @@ impl<'a> Expander<'a> {
         );
         add_note("変数の端の積分は近似です。誤差の見積もりが大きい点（振動が速い所など）は、値を出さずに描きません");
         Ok(Expr::Call(Func::Guard, vec![k, margin]))
+    }
+
+    /// 座標を含む積分 $\int_a^b f(t, x)\,dt$ を、中身の動く跳び（[`crate::breakpoints::linear_jump_roots`] の根 $t_k(x)$。4 つまで）で
+    /// 小区間に分けた和にする（文書 22 の RC7・D7）。根は入れ子の min・max で小さい順に並べ、区間 [a, b] の中に寄せる
+    /// （$c = \min(\max(t_0, a), b)$。区間の外の根は幅 0 の小区間になる）。端は数・±∞・式のどれでもよい:
+    /// 数の端で a > b なら $-\int_b^a$、式の端で根が 1 つなら $\int_a^c + \int_c^b$（c は a と b の間に寄せる。向きによらず正しい）、
+    /// 根が 2 つ以上なら $\operatorname{sign}(b - a)\int_{\min(a,b)}^{\max(a,b)}$。根が無い（跳びの無い積分）なら None（今までどおり）
+    fn jump_split_integral(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Result<Option<Expr>, String> {
+        use crate::functions::Func;
+        let Ok(g) = self.scalar(body) else { return Ok(None) };
+        let found = crate::breakpoints::linear_jump_roots(&g, var, self.params);
+        if found.is_empty() {
+            return Ok(None);
+        }
+        let ends = (lo.infinity_sign(), hi.infinity_sign());
+        let numeric = |this: &Self, e: &Expr| this.constant_value(e).filter(|v| v.im == 0.0).map(|v| v.re);
+        let (a_num, b_num) = (numeric(self, lo), numeric(self, hi));
+        let mut roots: Vec<Expr> = Vec::new();
+        for t0 in found {
+            if roots.len() >= crate::breakpoints::MAX_MOVING_JUMPS {
+                break;
+            }
+            // 数の根が数の区間の外・端の上なら分けない。端と同じ式（∫_0^x sign(x − t) の t = x）・前の根と同じ式も
+            if let (Some(c), Some(a), Some(b)) = (numeric(self, &t0), a_num, b_num) {
+                if !(c > a.min(b) && c < a.max(b)) {
+                    continue;
+                }
+            }
+            if [lo, hi].iter().any(|e| e.infinity_sign().is_none() && self.same_values(&t0, e)) || roots.iter().any(|r| self.same_values(r, &t0)) {
+                continue;
+            }
+            roots.push(t0);
+        }
+        if roots.is_empty() {
+            return Ok(None);
+        }
+        let call2 = |f: Func, a: Expr, b: Expr| match (&a, &b) {
+            (Expr::Num(x), Expr::Num(y)) => Expr::Num(if f == Func::Min { x.min(*y) } else { x.max(*y) }),
+            _ => Expr::Call(f, vec![a, b]),
+        };
+        // 小さい順に並べる（入れ子の min・max。比べる組は 2・3・4 個の並べ替えの網）
+        let net: &[(usize, usize)] = match roots.len() {
+            1 => &[],
+            2 => &[(0, 1)],
+            3 => &[(0, 1), (1, 2), (0, 1)],
+            _ => &[(0, 1), (2, 3), (0, 2), (1, 3), (1, 2)],
+        };
+        for &(i, j) in net {
+            let (p, q) = (roots[i].clone(), roots[j].clone());
+            roots[i] = call2(Func::Min, p.clone(), q.clone());
+            roots[j] = call2(Func::Max, p, q);
+        }
+        // (下の端, 上の端, 和に掛ける向き)。根は [下, 上] の中に寄せる
+        let (q0, q1, flip): (Expr, Expr, Option<Expr>) = match ends {
+            // (−∞, ∞) は今までの道が (−∞, 0] と [0, ∞) に分け、それぞれがここへ戻って根で分ける
+            // （(−∞, c] の 1 つの変換では、e^{−t²} の山が区間の真ん中に来て誤差の見積もりが大きくなる）
+            (Some(-1), Some(1)) => return Ok(None),
+            (Some(-1), None) => {
+                roots = roots.into_iter().map(|r| call2(Func::Min, r, hi.clone())).collect();
+                (lo.clone(), hi.clone(), None)
+            }
+            (None, Some(1)) => {
+                roots = roots.into_iter().map(|r| call2(Func::Max, r, lo.clone())).collect();
+                (lo.clone(), hi.clone(), None)
+            }
+            (None, None) => {
+                let (q0, q1, flip) = match (a_num, b_num) {
+                    (Some(a), Some(b)) if a <= b => (lo.clone(), hi.clone(), None),
+                    (Some(_), Some(_)) => (hi.clone(), lo.clone(), Some(Expr::Num(-1.0))),
+                    // 式の端で根が 1 つ: ∫_a^c + ∫_c^b（c は a と b の間）は向きによらない
+                    _ if roots.len() == 1 => {
+                        let (l, h) = (call2(Func::Min, lo.clone(), hi.clone()), call2(Func::Max, lo.clone(), hi.clone()));
+                        let c = call2(Func::Min, call2(Func::Max, roots[0].clone(), l), h);
+                        roots = vec![c];
+                        (lo.clone(), hi.clone(), None)
+                    }
+                    _ => (
+                        call2(Func::Min, lo.clone(), hi.clone()),
+                        call2(Func::Max, lo.clone(), hi.clone()),
+                        Some(Expr::Call(Func::Sign, vec![crate::diff::sub(hi.clone(), lo.clone())])),
+                    ),
+                };
+                if flip.is_some() || a_num.is_some() && b_num.is_some() {
+                    roots = roots.into_iter().map(|r| call2(Func::Min, call2(Func::Max, r, q0.clone()), q1.clone())).collect();
+                }
+                (q0, q1, flip)
+            }
+            // 下の端に ∞・上の端に −∞ は、今までの道が誤りにする
+            _ => return Ok(None),
+        };
+        let mut cuts = vec![q0];
+        cuts.extend(roots);
+        cuts.push(q1);
+        let previous = std::mem::replace(&mut self.jump_split, true);
+        let mut sum = Expr::Num(0.0);
+        for w in cuts.windows(2) {
+            match self.integral(var, &[w[0].clone(), w[1].clone()], body) {
+                Ok(v) => sum = crate::diff::add(sum, v),
+                Err(e) => {
+                    self.jump_split = previous;
+                    return Err(e);
+                }
+            }
+        }
+        self.jump_split = previous;
+        Ok(Some(match flip {
+            Some(f) => crate::diff::mul(f, sum),
+            None => sum,
+        }))
+    }
+
+    /// 2 つの式が同じ値か（座標などの変数に決まった数を 3 組入れて比べる。根の重なり・端と同じ根を除くのに使う）
+    fn same_values(&self, a: &Expr, b: &Expr) -> bool {
+        use crate::eval::Program;
+        let d = crate::diff::sub(a.clone(), b.clone());
+        let mut used = Vec::new();
+        d.collect_vars(&mut used);
+        used.retain(|v| !self.params.contains_key(v.as_str()));
+        used.sort();
+        used.dedup();
+        let names: Vec<&str> = used.iter().map(|s| s.as_str()).collect();
+        let Ok(p) = Program::compile_with(&d, &names, self.params) else { return false };
+        let probes = [0.3719, -1.2847, 2.0531];
+        let cols: Vec<Vec<f64>> = (0..names.len()).map(|k| (0..3).map(|j| probes[(j + k) % 3] * (1.0 + 0.17 * k as f64)).collect()).collect();
+        let args: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
+        let mut out = vec![num_complex::Complex64::new(0.0, 0.0); 3];
+        if names.is_empty() {
+            p.eval_batch(&[], &mut out[..1]);
+            return crate::eval::as_real(out[0]).abs() <= 1e-12;
+        }
+        p.eval_batch(&args, &mut out);
+        out.iter().all(|v| crate::eval::as_real(*v).abs() <= 1e-12)
     }
 
     /// 変数の端の積分 $\int_a^x f(t)\,dt$ の、数の端 a で発散しないかを先に確かめる（中身が積分の変数とパラメータだけのとき。
