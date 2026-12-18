@@ -226,6 +226,9 @@ pub struct MeshResult {
     knot_available: bool,
     /// 結び目の図の切れ目の長さ（[`knot_diagram`]。0 なら切らない）。射影し直す形（[`Shape`]）に渡す
     knot_gap: f64,
+    /// 結び目の図で切る前の、射影した曲線の点（表示の座標で 3 つずつ・NaN で切れ目・縦の座標は高さのまま）。
+    /// 行をまたぐ交わりを画面側でまとめて切る（#369。[`knot_cut_rows`]）。切っていなければ空
+    knot_lines: Vec<f32>,
     /// リーマン面にできる行か（文書 1 の R2。複素数の色分けの、多価の陽関数。画面の ⚙ に「全部の枝をつなげて描く」を出す）。
     /// 0: できない、1: できる、2: できて、$\log$ のように枚数を打ち切る関数（⚙ に枚数の欄を出す）
     riemann_available: u8,
@@ -467,6 +470,7 @@ impl MeshResult {
             dimension: Dimension::default(),
             knot_available: false,
             knot_gap: 0.0,
+            knot_lines: Vec::new(),
             riemann_available: 0,
             riemann: Vec::new(),
             gpu_reason: String::new(),
@@ -946,6 +950,12 @@ impl MeshResult {
     #[wasm_bindgen(getter)]
     pub fn knot_available(&self) -> bool {
         self.knot_available
+    }
+
+    /// 結び目の図で切る前の、射影した曲線の点（#369。表示の座標で 3 つずつ・NaN で切れ目・縦の座標は高さのまま）。
+    /// 画面は ⚙「結び目の図」の行をまとめて [`knot_cut_rows`] で切り直す（行をまたぐ交わり）。切っていない行では空。取り出せるのは 1 回だけ
+    pub fn take_knot_lines(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.knot_lines)
     }
 
     /// リーマン面にできる行か（文書 1 の R2。複素数の色分けの陽関数で、値が 2 つ以上あるか、$\log$ のように枚数を打ち切る関数）。
@@ -1621,6 +1631,7 @@ pub fn coord_grid(
         dimension: Dimension::default(),
         knot_available: false,
         knot_gap: 0.0,
+        knot_lines: Vec::new(),
         riemann_available: 0,
         riemann: Vec::new(),
         gpu_reason: String::new(),
@@ -3437,6 +3448,8 @@ fn plot_body(
     // 外側の境界で、説明に足した文（射影し直すときに置き換える）と、閉じた面か（切り口のふたを作れる）
     let mut apparent_note = String::new();
     let mut apparent_closed = false;
+    // 結び目の図で切る前の線（#369。画面が行をまたいで切り直す）
+    let mut knot_lines = Vec::new();
     let mut inner = match &built.shape {
         Some(sh) => {
             let mut m = match &sh.apparent {
@@ -3453,6 +3466,7 @@ fn plot_body(
             if flat {
                 // 結び目の図（文書 1 の U4）: 射影した曲線の、下を通る線を交わる所で切る（縦の座標を 0 にする前に、高さで上下を決める）
                 if knot_available && ctx.knot_gap > 0.0 && built.curve && sh.grid.is_none() {
+                    knot_lines = m.positions.clone();
                     m.positions = tube::diagram_cut(&m.positions, ctx.knot_gap).0;
                 }
                 m = flat_finish(m, built.curve, ctx.flat_slice, ctx.flat_pos());
@@ -3947,6 +3961,7 @@ fn plot_body(
         dimension,
         knot_available,
         knot_gap: ctx.knot_gap,
+        knot_lines,
         riemann_available,
         riemann: riemann_info,
         gpu_reason: gpu3d.1,
@@ -6703,6 +6718,54 @@ pub fn knot_diagram(gap: f64) {
 
 fn take_knot_gap() -> f64 {
     KNOT_GAP.with(|g| g.replace(0.0))
+}
+
+/// 行をまたいで切った結び目の図（#369。[`knot_cut_rows`] の答え）
+#[wasm_bindgen]
+pub struct KnotCut {
+    positions: Vec<f32>,
+    lens: Vec<u32>,
+    cuts: Vec<u32>,
+}
+
+#[wasm_bindgen]
+impl KnotCut {
+    /// 行の線をつないだもの（行ごとの f32 の数は [`KnotCut::lens`]。縦の座標は高さのまま。画面が平面に置く）。取り出せるのは 1 回だけ
+    pub fn take_positions(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.positions)
+    }
+    /// 行ごとの線の f32 の数
+    #[wasm_bindgen(getter)]
+    pub fn lens(&self) -> Vec<u32> {
+        self.lens.clone()
+    }
+    /// 行ごとの切れ目の数
+    #[wasm_bindgen(getter)]
+    pub fn cuts(&self) -> Vec<u32> {
+        self.cuts.clone()
+    }
+}
+
+/// 行をまたぐ結び目の図（#369）: 2D 表示の ⚙「結び目の図」の行の、切る前の線（[`MeshResult::take_knot_lines`]。
+/// 同じ表示・同じ基準点で作ったもの）をつないだ `lines` と、行ごとの f32 の数 `lens`・切れ目の長さ `gaps` から、
+/// 行ごとに切った線を作る（[`tube::diagram_cut_rows`]。同じ行の中の交わりは [`plot`] と同じに切り、別の行との交わりも切る）
+#[wasm_bindgen]
+pub fn knot_cut_rows(lines: &[f32], lens: &[u32], gaps: &[f64]) -> KnotCut {
+    let mut rows = Vec::with_capacity(lens.len());
+    let mut at = 0usize;
+    for (k, &n) in lens.iter().enumerate() {
+        let end = (at + n as usize).min(lines.len());
+        rows.push((&lines[at..end], gaps.get(k).copied().unwrap_or(0.0)));
+        at = end;
+    }
+    let cut = tube::diagram_cut_rows(&rows);
+    let mut out = KnotCut { positions: Vec::with_capacity(lines.len()), lens: Vec::with_capacity(cut.len()), cuts: Vec::with_capacity(cut.len()) };
+    for (p, n) in cut {
+        out.lens.push(p.len() as u32);
+        out.cuts.push(n as u32);
+        out.positions.extend(p);
+    }
+    out
 }
 
 thread_local! {
@@ -10166,8 +10229,10 @@ impl Shape {
             (None, None) => return Err(JsError::new("RECOMPUTE")),
         };
         drop(shape);
+        let mut knot_lines = Vec::new();
         if self.flat {
             if self.knot_available && self.knot_gap > 0.0 && self.curve {
+                knot_lines = inner.positions.clone();
                 inner.positions = tube::diagram_cut(&inner.positions, self.knot_gap).0;
             }
             inner = flat_finish(inner, self.curve, self.flat_slice, pos);
@@ -10190,6 +10255,7 @@ impl Shape {
         let end = timing::now_ms();
         record_stats(&mut inner, start, end, end);
         let mut result = self.result(inner, field, solid && !self.flat, None);
+        result.knot_lines = knot_lines;
         if let Some(note) = note {
             // 作ったときの文（三角形の数など）を、この回転で作った境界の文に置き換える（AC1 の検査の不具合 6）
             if !self.apparent_note.is_empty() {
@@ -10316,6 +10382,7 @@ impl Shape {
             dimension: self.dimension.clone(),
             knot_available: self.knot_available,
             knot_gap: self.knot_gap,
+            knot_lines: Vec::new(),
             riemann_available: self.riemann_available,
             riemann: self.riemann.clone(),
             gpu_reason: String::new(),
@@ -10488,6 +10555,7 @@ impl CapSource {
             dimension: Dimension::default(),
             knot_available: false,
             knot_gap: 0.0,
+            knot_lines: Vec::new(),
             riemann_available: 0,
             riemann: Vec::new(),
             gpu_reason: String::new(),

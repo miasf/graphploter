@@ -1298,6 +1298,11 @@ export interface MeshData {
   ifsShade?: Float32Array
   /** 2D 表示で結び目の図にできる行か（式の ⚙ に「結び目の図」を出す。文書 1 の U4） */
   knotAvailable?: boolean
+  /**
+   * 結び目の図で切る前の、射影した曲線の点（#369。positions と同じ基準点・NaN で切れ目・縦の座標は高さのまま）。
+   * 画面が ⚙「結び目の図」の行をまとめて、行をまたぐ交わりも切り直す（knotLinks.ts）。切っていない行では無し
+   */
+  knotLines?: Float32Array
   /** リーマン面にできる行か（式の ⚙ に「全部の枝をつなげて描く」を出す。文書 1 の R2） */
   riemannSurfaceAvailable?: boolean
   /** リーマン面にできる行で、log のように枚数を打ち切る関数か（⚙ に枚数の欄を出す） */
