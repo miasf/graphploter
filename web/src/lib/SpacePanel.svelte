@@ -1,7 +1,9 @@
 <script lang="ts">
   // 次元の設定: 次元の数、画面の横・奥・縦に表示する座標、表示しない座標の断面の値
   import EditableValue from './EditableValue.svelte'
+  import FieldExprLine from './FieldExprLine.svelte'
   import MathInput from './MathInput.svelte'
+  import type { FieldHost } from './fieldExprs'
   import { addButtons, coordName, formatNumber, niceStep, prettyName, resizeSpace } from './params'
   import { missingOf } from './evalExpr'
   import type { Space } from './types'
@@ -20,10 +22,15 @@
     playing: number[]
     /** 座標 k の断面の値の再生を始める・止める */
     onPlaySlice: (k: number) => void
-    /** 座標 k の断面の値を 0 に戻す（再生も止める） */
+    /** 座標 k の断面の値を 0 に戻す（再生も止める。式で決めていれば外す） */
     onResetSlice: (k: number) => void
+    /**
+     * 断面の値の欄に書いた式（文書 20 の PF1。鍵は 'slice.3'）。式の間は、その座標のスライダーと ▶ を使えなくする（つまみは値に付いていく）。
+     * 無ければ今までどおり数だけ
+     */
+    fields?: FieldHost
   }
-  let { space, onLayout, onSlice, rangeErrors, onAddSlider, playing, onPlaySlice, onResetSlice }: Props = $props()
+  let { space, onLayout, onSlice, rangeErrors, onAddSlider, playing, onPlaySlice, onResetSlice, fields }: Props = $props()
 
   const ROLES = ['横', '奥', '縦'] as const
   const step = $derived(niceStep(space.sliceMax - space.sliceMin, 200))
@@ -119,12 +126,16 @@
           </div>
         {/if}
       {:else if role === FIXED}
+        {@const f = fields?.of(`slice.${k}`)}
+        {@const byExpr = f?.expr !== undefined}
         <input
           type="range"
           min={space.sliceMin}
           max={space.sliceMax}
           {step}
           value={space.slice[k]}
+          disabled={byExpr}
+          title={byExpr ? '欄の式で決めています（欄に数を書くと式が外れます）' : undefined}
           aria-label="{coordName(k)} の値"
           oninput={(e) => onSlice(k, e.currentTarget.valueAsNumber)}
         />
@@ -136,28 +147,42 @@
             format={(v) => formatNumber(v, step)}
             label="{coordName(k)} の値"
             onChange={(v) => onSlice(k, v)}
+            expr={f?.expr}
+            onExpr={f?.onExpr}
+            exprState={f?.state}
           />
         </span>
         <span class="buttons">
           <button
             class="mini"
             class:on={playing.includes(k)}
+            disabled={byExpr}
             onclick={() => onPlaySlice(k)}
             aria-label="{coordName(k)} の値を{playing.includes(k) ? '止める' : '自動で動かす'}"
-            title={playing.includes(k) ? '止める' : '値を自動で動かす（最小値から最大値まで 4 秒）'}
+            title={byExpr ? '欄の式で決めています（欄に数を書くと式が外れます）' : playing.includes(k) ? '止める' : '値を自動で動かす（最小値から最大値まで 4 秒）'}
             >{playing.includes(k) ? '❚❚' : '▶'}</button
           >
           <button
             class="mini"
-            disabled={space.slice[k] === 0 && !playing.includes(k)}
+            disabled={space.slice[k] === 0 && !playing.includes(k) && !byExpr}
             onclick={() => onResetSlice(k)}
             aria-label="{coordName(k)} の値を 0 に戻す"
-            title="0 に戻す（再生も止める）">⟲</button
+            title={byExpr ? '式を外して 0 に戻す' : '0 に戻す（再生も止める）'}>⟲</button
           >
         </span>
       {/if}
     </div>
   {/each}
+  <!--
+    式で決めている断面の値と誤り（文書 20 の D4・D5）。座標の並びの下に置く（誤りの行は狭い幅で 2 行になり、ボタンを押して値の行に
+    なると 1 行に縮むので、座標の行の間に置くと下の座標の行が動く）
+  -->
+  {#if fields}
+    {#each Array.from({ length: space.dims }, (_, k) => k).filter((k) => roleOf(k) === FIXED && fields.of(`slice.${k}`).expr !== undefined) as k (k)}
+      {@const f = fields.of(`slice.${k}`)}
+      <FieldExprLine label="{prettyName(coordName(k))} の値" latex={f.expr ?? ''} state={f.state} onAddSlider={fields.onAddSlider} twoLines />
+    {/each}
+  {/if}
   {#if space.dims > 3}
     <p class="hint">
       「固定」はスライダーの値での断面、「範囲」はその範囲で動かしたときに図形が通る領域（立体）を描きます。

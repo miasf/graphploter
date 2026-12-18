@@ -2,6 +2,7 @@
 
 import type { Cost } from './budget'
 import type { RangeSlider } from './abbrevRows'
+import type { FieldExprs, FieldState } from './fieldExprs'
 
 /** 表示範囲（直方体） */
 export interface Domain {
@@ -664,6 +665,10 @@ export interface PlotItem extends PlotStyle {
   rotation?: number[]
   /** この式だけの回転の中心（rotGroup が無いとき使う。無ければ原点） */
   center?: number[]
+  /** 式ごとの数の欄に書いた式（文書 20。鍵 → LaTeX。'rot.01'・'center.2' など。保存する） */
+  fieldExprs?: FieldExprs
+  /** 式ごとの数の欄の式を計算した結果（保存しない） */
+  fieldState?: Record<string, FieldState>
   /** 媒介変数が4つ以上の図形で、固定する媒介変数の範囲を何等分した所に面を描くか（無い・1 なら両端だけ） */
   layers?: number
   /** 媒介変数が3つ以上の図形を、面ではなく辺だけで描くか（無ければ面） */

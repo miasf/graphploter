@@ -7,6 +7,8 @@
   // 横と奥の入れ替え ⇄ を出す。傾き・面の式の欄は出さない（D20）。
   // 座標面では、位置のスライダーの下にゆがみの 1 行（どの量が正しいか）、長さを保って開ける面（円柱）では ⇄ の横に「長さで開く」（文書 10 の SL13・D24）
   import EditableValue from './EditableValue.svelte'
+  import FieldExprLine from './FieldExprLine.svelte'
+  import type { FieldHost } from './fieldExprs'
   import { FLAT_PLAY_SECONDS, FLAT_SPEEDS, planeName, type FlatPlane } from './flatSlice'
 
   interface Props {
@@ -62,13 +64,20 @@
     onUnroll?: () => void
     /** 狭い画面（スマホ）か。傾き・面の式の 2 行を畳み、位置の行の ∠ で開く（グラフを覆わないように） */
     compact?: boolean
+    /**
+     * 位置の欄に書いた式（文書 20 の PF1。鍵は 'pos'。App が今の平面・座標面の鍵に直す）。式の間は、位置のスライダーと ▶ を使えなくする
+     * （つまみは値に付いていく）。⟲・欄に数を書くと式が外れる
+     */
+    fields?: FieldHost
   }
   let {
     names, plane, pos, range, slice, playing, speed, onPlane, onPos, onPlay, onSpeed, onReset,
     tiltShown, tilt, tiltPlaying, onTilt, onTiltPlay, onTiltReset, planeText, planeTextUser, planeError, onPlaneText,
     coordOptions = [], coordId = null, onCoord, coordNames = null, swapped = false, onSwap, note = '', resetTo = 0,
-    distortion = '', unrollShown = false, unrolled = false, onUnroll, compact = false,
+    distortion = '', unrollShown = false, unrolled = false, onUnroll, compact = false, fields,
   }: Props = $props()
+  const posField = $derived(fields?.of('pos'))
+  const posByExpr = $derived(posField?.expr !== undefined)
   /** 狭い画面で、傾き・面の式の 2 行を開いているか（広い画面では常に出す） */
   let tiltOpen = $state(false)
   const tiltRows = $derived(tiltShown && (!compact || tiltOpen || planeError !== ''))
@@ -131,7 +140,8 @@
   {#if slice}
     <div class="pos">
       <span class="value">
-        <EditableValue value={pos} prefix="{normal} = " chars={Math.max(4, show(range[0]).length, show(range[1]).length)} format={show} label="断面の位置 {normal}" onChange={onPos} />
+        <EditableValue value={pos} prefix="{normal} = " chars={Math.max(4, show(range[0]).length, show(range[1]).length)} format={show} label="断面の位置 {normal}" onChange={onPos}
+          expr={posField?.expr} onExpr={posField?.onExpr} exprState={posField?.state} />
       </span>
       <input
         type="range"
@@ -139,16 +149,18 @@
         max={range[1]}
         step="any"
         value={pos}
+        disabled={posByExpr}
+        title={posByExpr ? '欄の式で決めています（欄に数を書くと式が外れます）' : undefined}
         aria-label="断面の位置 {normal}"
         oninput={(e) => onPos(e.currentTarget.valueAsNumber)}
       />
-      <button class="mini" class:on={playing} onclick={onPlay}
+      <button class="mini" class:on={playing} disabled={posByExpr} onclick={onPlay}
         aria-label="断面の位置を{playing ? '止める' : '自動で動かす'}"
-        title={playing ? '止める' : `位置を自動で動かす（最小 → 最大 → 最小の往復。片道 ${FLAT_PLAY_SECONDS / speed} 秒）`}>{playing ? '❚❚' : '▶'}</button>
+        title={posByExpr ? '欄の式で決めています（欄に数を書くと式が外れます）' : playing ? '止める' : `位置を自動で動かす（最小 → 最大 → 最小の往復。片道 ${FLAT_PLAY_SECONDS / speed} 秒）`}>{playing ? '❚❚' : '▶'}</button>
       <button class="mini speed" onclick={() => onSpeed(nextSpeed)}
         aria-label="再生の速さ（今 {speed} 倍）" title="再生の速さ（押すと {nextSpeed} 倍）">{speed}×</button>
-      <button class="mini" disabled={pos === resetTo && !playing} onclick={onReset}
-        aria-label="断面の位置を {show(resetTo)} に戻す" title="{show(resetTo)} に戻す（再生も止める）">⟲</button>
+      <button class="mini" disabled={pos === resetTo && !playing && !posByExpr} onclick={onReset}
+        aria-label="断面の位置を {show(resetTo)} に戻す" title={posByExpr ? `式を外して ${show(resetTo)} に戻す` : `${show(resetTo)} に戻す（再生も止める）`}>⟲</button>
       {#if compact && tiltShown}
         <!-- 狭い画面: 傾き・面の式の 2 行を開く・畳む（この行の右端に置き、押しても位置が変わらない）。傾けているときは色で知らせる -->
         <button class="mini tilt-toggle" class:on={tiltOpen} class:tilted={tilted && !tiltOpen} aria-expanded={tiltOpen}
@@ -200,6 +212,10 @@
     {#if planeError}
       <div class="plane-error" role="alert">{planeError}</div>
     {/if}
+    {/if}
+    <!-- 位置を式で決めているときの値と誤り（文書 20 の D4・D5）。操作の行より下なので、出入りしても位置・傾き・面の式の欄は動かない -->
+    {#if fields && posField && posByExpr}
+      <div class="field-row"><FieldExprLine label="{normal} の位置" latex={posField.expr ?? ''} state={posField.state} onAddSlider={fields.onAddSlider} /></div>
     {/if}
     {#if note}
       <div class="note">{note}</div>
@@ -299,6 +315,12 @@
   }
   .plane-text input.auto {
     color: var(--muted);
+  }
+  .field-row {
+    max-width: 300px;
+    padding: 0 8px 2px;
+    border-radius: 6px;
+    background: var(--panel);
   }
   .plane-error {
     max-width: 300px;

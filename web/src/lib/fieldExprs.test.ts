@@ -1,5 +1,5 @@
 // fieldExprs.ts のテスト（数だけの欄に書いた式。文書 20 の PF0）。実行: npm test
-import { affected, applyRule, evalField, fieldNumber, FIELD_RULES, ruleOf, validFieldExprs, valueLine, domainKeyOf, type Evaluate, type FieldState } from './fieldExprs.ts'
+import { affected, applyRule, evalField, fieldNumber, FIELD_RULES, ruleOf, validFieldExprs, valueLine, domainKeyOf, flatPosKey, rotKey, rotOwnerKey, rotPartOf, staleLayoutKeys, type Evaluate, type FieldState } from './fieldExprs.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -19,7 +19,7 @@ check('リーマン和の n は式ごと', [ruleOf('riemann.n'), ruleOf('riemann
 check('回転: 全体とグループ', [ruleOf('rot.3')?.label, ruleOf('group.2.rot.0')?.label, ruleOf('group.2.center.1')?.label], ['回転角', '回転角', '回転の中心'])
 check('回転: 式ごと', [ruleOf('rot.0', 'item')?.label, ruleOf('center.2', 'item')?.label], ['回転角', '回転の中心'])
 check('断面: 全体は座標の番号・式ごとは名前', [ruleOf('slice.3')?.label, ruleOf('slice.w'), ruleOf('slice.w', 'item')?.label], ['断面の値', null, '断面の値'])
-check('座標面の 2D 断面', [ruleOf('flatCoord.r.pos')?.label, ruleOf('flat.pos')?.label], ['2D 断面の位置', '2D 断面の位置'])
+check('2D 断面の位置は平面ごと・座標面は座標系の id と固定する座標ごと（PF1）', [ruleOf('flatCoord.3.pos.1')?.label, ruleOf('flat.pos.2')?.label, ruleOf('flat.pos'), ruleOf('flat.pos.3'), ruleOf('flatCoord.r.pos')], ['2D 断面の位置', '2D 断面の位置', null, null, null])
 check('知らない鍵', [ruleOf('domain.wmin'), ruleOf('domain.xmin.extra'), ruleOf('__proto__'), ruleOf('opacity')], [null, null, null, null])
 check('移行 s は 0〜1', ruleOf('coord.4.morph'), { min: 0, max: 1, label: '移行 s' })
 check('止まりの位置は 0〜1', [ruleOf('palette.stop.2', 'item')?.min, ruleOf('palette.stop.2', 'item')?.max], [0, 1])
@@ -100,6 +100,20 @@ for (const bad of [null, undefined, 'a', 3, ['a'], true]) check(`壊れた形 ${
 check('式ごとの鍵は全体に入れない', validFieldExprs({ opacity: '10a', 'domain.xmin': 'a' }, 'global'), { 'domain.xmin': 'a' })
 check('全体の鍵は式ごとに入れない', validFieldExprs({ opacity: '10a', 'domain.xmin': 'a' }, 'item'), { opacity: '10a' })
 check('長すぎる式は捨てる', validFieldExprs({ 'domain.xmin': 'a'.repeat(2001) }, 'global'), undefined)
+
+// ---- パネルの欄の鍵（PF1） ----
+check('回転角の鍵は座標の組 2 桁', [rotKey(0, 1), rotKey(3, 4), rotKey(8, 9)], ['rot.01', 'rot.34', 'rot.89'])
+check('回転角の鍵は表にある（全体・グループ・式ごと）', [ruleOf(rotKey(0, 3))?.label, ruleOf(`group.2.${rotKey(1, 4)}`)?.label, ruleOf(rotKey(2, 3), 'item')?.label], ['回転角', '回転角', '回転角'])
+check('回転の持ち主の鍵', [rotOwnerKey(0, 'rot.01'), rotOwnerKey(3, 'center.2'), rotOwnerKey(-5, 'rot.01')], ['rot.01', 'group.3.center.2', 'rot.01'])
+check('回転の鍵を読む', [rotPartOf('rot.04'), rotPartOf('group.7.rot.12'), rotPartOf('center.3'), rotPartOf('group.1.center.0'), rotPartOf('rot.1'), rotPartOf('slice.3')], [{ pair: [0, 4] }, { pair: [1, 2] }, { center: 3 }, { center: 0 }, null, null])
+check('2D 断面の位置の鍵', [flatPosKey(2), flatPosKey(0, null), flatPosKey(1, 4)], ['flat.pos.2', 'flat.pos.0', 'flatCoord.4.pos.1'])
+// 次元・役割を変えたとき: 「固定」でなくなった座標の断面の値と、回転の次元より先の座標を使う回転の欄を捨てる
+{
+  const keys = ['slice.3', 'slice.4', 'slice.6', 'rot.01', 'rot.45', 'group.2.rot.56', 'center.4', 'group.1.center.5', 'resolution', 'domain.xmin', 'coord.1.morph']
+  check('5 次元・w が固定・w₂ は軸', staleLayoutKeys(keys, (k) => k === 3, 5), ['slice.4', 'slice.6', 'rot.45', 'group.2.rot.56', 'group.1.center.5'])
+  check('7 次元なら回転は残る', staleLayoutKeys(keys, (k) => k >= 3, 7), [])
+  check('式ごとの回転の鍵にも使える', staleLayoutKeys(['rot.04', 'rot.05', 'center.5'], () => true, 5), ['rot.05', 'center.5'])
+}
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('fieldExprs.ts: すべて成功')

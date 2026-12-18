@@ -11,11 +11,13 @@
 //   (6) ボタンを押す前後で、欄と同じまとまりの操作（6 つの欄・リセットのボタン）の位置が同じ（0.5 px 以内）。スマホはシートとカードの上端も
 // ほかに: 表示範囲の -a・a で a を 2 → −2（逆にならない・理由が出る）、数と 2π の欄は結ばない、リセットで外れる、
 // 古い保存（fieldExprs の無い保存）が保存した数で開く、6 つの欄を a で決めて ▶ にした時の updateFieldExprs の時間。
-// PF1〜PF3 は FIELDS に欄を足す（open で欄を出し、read で今の値を読む）。
+// PF1〜PF3 は FIELDS に欄を足す（open で欄を出し、read で今の値を読む）。PF1 の欄（全体の設定の残り A2〜A13）は
+// check-param-fields-pf1.mjs（欄ごとに別の欄のまとまり・パネルを開くので、欄の表と手順を分けた。同じ幅のページをもう 1 つ開いて流す）。
 // ブラウザは自分で起こしたものだけ閉じる（Chrome をまとめて止めない）
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { join } from 'node:path'
+import { checkPanelFields } from './check-param-fields-pf1.mjs'
 
 const args = process.argv.slice(2)
 let url = 'http://localhost:5173/'
@@ -307,6 +309,8 @@ try {
     assert.deepEqual(errors, [], `${mode}: console の誤り`)
     summary.push(`${mode}: console の誤り 0`)
     await page.close()
+    // PF1 の欄（全体の設定の残り A2〜A13）
+    summary.push(...(await checkPanelFields(browser, mode, { url: withStats, shots })))
   }
   for (const s of summary) console.log(s)
   console.log('check-param-fields: すべて通った')

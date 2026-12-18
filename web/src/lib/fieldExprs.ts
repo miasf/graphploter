@@ -4,9 +4,12 @@
 //
 // 鍵の形（全体の欄。App の fieldExprs）:
 //   'domain.xmin' … 'domain.zmax' | 'resolution' | 'implicitResolution' | 'space.samples' | 'space.perspective' | 'perspective' | 'cut.pos'
-//   | `slice.${k}` | `rot.${p}` | `center.${k}` | `group.${id}.rot.${p}` | `group.${id}.center.${k}` | `coord.${id}.morph` | 'flat.pos' | `flatCoord.${名前}.pos`
+//   | `slice.${k}` | `rot.${i}${j}` | `center.${k}` | `group.${id}.rot.${i}${j}` | `group.${id}.center.${k}` | `coord.${id}.morph`
+//   | `flat.pos.${平面}` | `flatCoord.${座標系の id}.pos.${固定する座標}`
+//   回転角は座標の組 (i, j) の番号 2 桁（'rot.01' は xy。次元を変えて回転角の並びが変わっても同じ組を指す。PF1）。
+//   2D 断面の位置は平面ごと（xy・yz・zx と座標面の r・θ… は位置を別々に持つので、欄の式も別々）
 // 鍵の形（式ごとの欄。item.fieldExprs）:
-//   `rot.${p}` | `center.${k}` | `slice.${名前}` | 'lineWidth' | 'opacity' | 'layers' | 'riemann.n' | 'paintRange.0' | 'paintRange.1'
+//   `rot.${i}${j}` | `center.${k}`（その式だけの回転のとき。PF1） | `slice.${名前}` | 'lineWidth' | 'opacity' | 'layers' | 'riemann.n' | 'paintRange.0' | 'paintRange.1'
 //   | `grid.division.${軸}` | `grid.spacing.${軸}` | 'grid.width' | 'fractal.period' | 'fractal.shift' | 'fractal.fade' | 'fractal.edge' | 'fractal.tilePeriod'
 //   | C の欄（PF3）: 'nestStage' | 'conformal.lines' | 'fractal.radius' | 'ifsPoints' | 'setTerms' | 'riemannSheets' | 'basin.time' | 'ftle.time'
 //   | `fractal.box.${0〜3}` | `fractal.grid.${0〜1}` | 'de.period' | 'de.trapBands' | 'de.shift' | 'de.bands' | 'paint.period' | 'paint.bands'
@@ -50,8 +53,8 @@ export const FIELD_RULES: { scope: Scope; pattern: RegExp; rule: FieldRule }[] =
   { scope: 'global', pattern: /^(group\.\d+\.)?rot\.\d+$/, rule: { label: '回転角' } },
   { scope: 'global', pattern: /^(group\.\d+\.)?center\.\d+$/, rule: { label: '回転の中心' } },
   { scope: 'global', pattern: /^coord\.\d+\.morph$/, rule: { min: 0, max: 1, label: '移行 s' } },
-  { scope: 'global', pattern: /^flat\.pos$/, rule: { label: '2D 断面の位置' } },
-  { scope: 'global', pattern: /^flatCoord\.[A-Za-z_]\w*\.pos$/, rule: { label: '2D 断面の位置' } },
+  { scope: 'global', pattern: /^flat\.pos\.[0-2]$/, rule: { label: '2D 断面の位置' } },
+  { scope: 'global', pattern: /^flatCoord\.\d+\.pos\.[0-2]$/, rule: { label: '2D 断面の位置' } },
   // ---- B. 式の ⚙ の EditableValue ----
   { scope: 'item', pattern: /^rot\.\d+$/, rule: { label: '回転角' } },
   { scope: 'item', pattern: /^center\.\d+$/, rule: { label: '回転の中心' } },
@@ -155,6 +158,60 @@ export function validFieldExprs(x: unknown, scope: Scope): FieldExprs | undefine
     (e): e is [string, string] => typeof e[1] === 'string' && e[1].trim() !== '' && e[1].length <= 2000 && ruleOf(e[0], scope) !== null,
   )
   return kept.length > 0 ? Object.fromEntries(kept) : undefined
+}
+
+// ---- パネルの欄（文書 20 の PF1） ----
+
+/** 欄 1 つの結び付け（部品に渡す）: 書いた式・App が計算した結果・式を書いた（latex）／外した（null） */
+export interface FieldBinding {
+  expr?: string
+  state?: FieldState
+  onExpr: (latex: string | null) => void
+}
+
+/**
+ * パネル（次元・回転・座標系・2D 断面）に渡す欄の持ち主。of はパネルの中の鍵（'slice.3'・'rot.01'・'center.2'・'morph'・'pos'）から
+ * 結び付けを返す（App がグループ・式ごと・座標系の本当の鍵に直す）。onAddSlider は「a のスライダーを追加」
+ */
+export interface FieldHost {
+  of: (key: string) => FieldBinding
+  onAddSlider: (name: string) => void
+}
+
+/** 座標の組 (i, j) の回転角の鍵（'rot.01' は xy。番号は 0〜9 なので 2 桁） */
+export function rotKey(i: number, j: number): string {
+  return `rot.${i}${j}`
+}
+
+/** 回転角・中心の鍵 → 回転角の組 [i, j] か中心の座標の番号（グループの前置きは外して見る）。どちらでもなければ null */
+export function rotPartOf(key: string): { pair: [number, number] } | { center: number } | null {
+  const m = /^(?:group\.\d+\.)?(?:rot\.(\d)(\d)|center\.(\d+))$/.exec(key)
+  if (!m) return null
+  return m[3] !== undefined ? { center: Number(m[3]) } : { pair: [Number(m[1]), Number(m[2])] }
+}
+
+/** 回転の持ち主 gid（0: 全体・正: グループ）の欄の、全体の鍵（式だけの回転 gid < 0 は item.fieldExprs にそのままの鍵で持つ） */
+export function rotOwnerKey(gid: number, key: string): string {
+  return gid > 0 ? `group.${gid}.${key}` : key
+}
+
+/** 2D 断面の位置の鍵: 平面（xy・yz・zx）で切るときは平面ごと、座標面（SL12）は座標系と固定する座標ごと */
+export function flatPosKey(plane: number, coord?: number | null): string {
+  return coord === undefined || coord === null ? `flat.pos.${plane}` : `flatCoord.${coord}.pos.${plane}`
+}
+
+/**
+ * 次元・座標の役割を変えたとき、もう無い欄の鍵: 断面の値は「固定」でなくなった座標（軸・範囲にした・次元を減らした）、
+ * 回転角・中心は回転の次元 rotN より先の座標を使うもの。式ごとの回転の鍵（'rot.01'・'center.2'）にも使える
+ */
+export function staleLayoutKeys(keys: string[], fixed: (k: number) => boolean, rotN: number): string[] {
+  return keys.filter((key) => {
+    const s = /^slice\.(\d+)$/.exec(key)
+    if (s) return !fixed(Number(s[1]))
+    const r = rotPartOf(key)
+    if (!r) return false
+    return 'center' in r ? r.center >= rotN : r.pair[1] >= rotN
+  })
 }
 
 /** 鍵が表示範囲の欄か。表示範囲の端の名前（'xmin' など）を返す */

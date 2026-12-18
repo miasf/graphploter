@@ -28,6 +28,7 @@
   import ExactValue from './ExactValue.svelte'
   import ParamControl from './ParamControl.svelte'
   import RotationPanel from './RotationPanel.svelte'
+  import type { FieldHost } from './fieldExprs'
   import SequenceTable from './SequenceTable.svelte'
   import { addButtons, coordName, missingParams, nearName, neededDims, prettyName, readAsUnused } from './params'
   import { missingOf } from './evalExpr'
@@ -170,6 +171,8 @@
       home?: [string, string, string, string]
       axes?: [string, string]
       rangeNote?: string
+      /** 範囲の欄の決めていない名前（「a のスライダーを追加」。文書 20 の PF1） */
+      rangeMissing?: string[]
       size?: 's' | 'm' | 'l'
       narrow?: boolean
     }
@@ -396,6 +399,8 @@
     onClearTrail: () => void
     /** 回転の再生を止める（リセットしたとき） */
     onStopRot: (ks: number[]) => void
+    /** 回転の角・中心の欄に書いた式（文書 20 の PF1。App がこの式の回転の持ち主の鍵に直す） */
+    rotFields?: FieldHost
     /** グループを変える（'new' ならこの式だけの新しいグループ） */
     onGroup: (gid: number | 'new') => void
     /** 座標系の一覧（計画 9 章） */
@@ -596,6 +601,7 @@
     onTrail,
     onClearTrail,
     onStopRot,
+    rotFields,
     onGroup,
     coordSystems,
     onCoord,
@@ -4772,7 +4778,13 @@
                   <MathInput small value={pr[2 * a + 1]} placeholder={ph[2 * a + 1]} label="小窓の {name} の最大" onInput={(v) => onPaneRange(2 * a + 1, v)} />
                 </div>
               {/each}
-              <p class="hint pane-note two">{paneOption.rangeNote ?? ''}</p>
+              <!-- 欄の下の 1 行。a などの決めていない名前なら「a のスライダーを追加」（文書 20 の PF1。BF23 と同じボタン。2 行の高さの中に収める） -->
+              <p class="hint pane-note two">
+                {paneOption.rangeNote ?? ''}
+                {#each addButtons(paneOption.rangeMissing ?? [], pr.join(' ')) as b (b.label)}
+                  <button type="button" class="pane-add" onclick={() => b.names.forEach((n) => onAddSlider(n))}>{b.label}</button>
+                {/each}
+              </p>
               <div class="sliders">
                 <span class="label">小窓の大きさ</span>
                 <select
@@ -4921,7 +4933,7 @@
                 : `「${groupName}」の回転で描いています。同じグループを選んだ式は一緒に回ります（同期）。`}
             <button class="link" onclick={onOpenRotation}>まとめて設定</button>
           </p>
-          <RotationPanel {dims} axes={viewAxes} {rotation} {center} {onRotate} playing={rotPlaying} onPlay={onPlayRot} onStop={onStopRot} {trailEnabled} {onTrail} {onClearTrail} />
+          <RotationPanel {dims} axes={viewAxes} {rotation} {center} {onRotate} playing={rotPlaying} onPlay={onPlayRot} onStop={onStopRot} {trailEnabled} {onTrail} {onClearTrail} fields={rotFields} />
         {:else if tab === 'coord'}
           <div class="group-row">
             <span class="label">座標系</span>
@@ -6254,6 +6266,18 @@
   /* 小窓の範囲の欄の下（PP3）: 範囲の誤りの説明は 2 行になることがあるので、いつも 2 行の高さを取る（書いている間に下の大きさの欄が動かない） */
   .pane-note.two {
     min-height: 2lh;
+  }
+  /* 小窓の範囲の行の「a のスライダーを追加」: 行の高さより低くする（押して誤りの文が消えても、2 行の高さのまま下の大きさの欄が動かない） */
+  .pane-add {
+    margin-left: 6px;
+    padding: 0 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 11px;
+    line-height: 12px;
+    cursor: pointer;
   }
   /* 描き方の説明: どの選び方でも 3 行の高さを取る（切り替えても、下の項目が動かない。docs/ui-layout.md） */
   .draw-hint {

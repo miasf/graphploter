@@ -24,7 +24,7 @@
   import NumberInput from './lib/NumberInput.svelte'
   import EditableValue from './lib/EditableValue.svelte'
   import FieldExprLine from './lib/FieldExprLine.svelte'
-  import { affected, applyRule, domainKeyOf, evalField, ruleOf, validFieldExprs, type Evaluate, type FieldExprs, type FieldState } from './lib/fieldExprs'
+  import { affected, applyRule, domainKeyOf, evalField, flatPosKey, rotOwnerKey, rotPartOf, ruleOf, staleLayoutKeys, validFieldExprs, type Evaluate, type FieldBinding, type FieldExprs, type FieldHost, type FieldState } from './lib/fieldExprs'
   import { DOMAIN_DRAW_MAX, drawableDomain, loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
   import { inlineKey, restoredInlineIndices, restoredSequenceTable, shownInlineIndices } from './lib/shownViews'
   import {
@@ -1425,6 +1425,8 @@
       rotGroup: it.rotGroup,
       rotation: it.rotGroup === undefined ? it.rotation : undefined,
       center: it.rotGroup === undefined ? it.center : undefined,
+      // 式ごとの数の欄の式（文書 20 の D6。数は上の rotation などに今の値で残す）
+      fieldExprs: it.fieldExprs && Object.keys(it.fieldExprs).length > 0 ? it.fieldExprs : undefined,
       folder: it.folder,
       coordSys: coordOf(it) ? it.coordSys : undefined,
       mapCoordRow: savedMapRow(items, it.mapCoord),
@@ -2520,7 +2522,36 @@
       moving: viewMoving,
       ids: items.map((it) => ({ id: it.id, latex: it.latex, gpu: !!viewerFor(it.id)?.gpuShown(it.id) })),
       // 数の欄の式（文書 20 の PF0）: 式・計算した結果・表示範囲の組の理由・updateFieldExprs の時間（ms）
-      fields: { exprs: { ...fieldExprs }, state: $state.snapshot(fieldState), note: domainExprNote, ms: fieldTimes.slice(), domain: { ...domain } },
+      fields: {
+        exprs: { ...fieldExprs },
+        state: $state.snapshot(fieldState),
+        note: domainExprNote,
+        ms: fieldTimes.slice(),
+        domain: { ...domain },
+        // PF1: 全体の設定の欄の今の値・式ごとの欄（id → 式と結果）・速い道を通った数（断面の値の sliceFastSkips・2D 断面の位置の変わった回数）
+        values: $state.snapshot({
+          resolution,
+          implicitResolution,
+          samples: space.samples,
+          spacePerspective: space.perspective,
+          perspective,
+          cutPos: cut.pos,
+          cutAxis: cut.axis,
+          slice: space.slice,
+          rotation: space.rotation,
+          center: space.center,
+          groups: groups.map((g) => ({ id: g.id, rotation: g.rotation, center: g.center })),
+          own: items.filter((it) => it.rotation).map((it) => ({ id: it.id, rotation: it.rotation, center: it.center })),
+          morph: coordSystems.map((c) => ({ id: c.id, morph: c.morph })),
+          flatPos: currentFlatPos(),
+          flatPosAll: positionsOf(space),
+          paneRange: paneRangeNow,
+          playing: { rot: playing, slices: playingSlices, morph: playingMorph, flat: playingFlat },
+        }),
+        items: Object.fromEntries(items.filter((it) => it.fieldExprs).map((it) => [it.id, { exprs: { ...it.fieldExprs }, state: $state.snapshot(it.fieldState ?? {}) }])),
+        sliceFastSkips,
+        flatPosChanges,
+      },
       // パラメータの平面の小窓（文書 18）: 出す点の行・束ねた文字・行ごとの出す場所・小窓の依頼の数・計算する範囲
       // 小窓の欄の範囲（PP3。null なら設定の表示範囲）と、本体の軸の名前を替えた分
       paneSet: { range: paneRangeNow, axes: paneAxes, size: paneHostItem?.pane?.size ?? 's' },
@@ -2956,18 +2987,119 @@
   // 欄に a・2a+1 のような式を書くと、ここで今のパラメータと定義で値にし、欄の今の set 関数で入れる（2.1）。
   // 欄が画面に無くても（設定を閉じていても）付いていく。PF1〜PF3 は globalField（と式ごとの表）に欄を足す
 
-  /** 全体の欄の鍵 → 今の値と set 関数。表示範囲（domain.*）は 6 つを組で入れる（applyDomainExprs）ので、ここには無い */
+  /**
+   * 全体の欄の鍵 → 今の値と set 関数（欄を手で書き換えたときと同じ関数。速い道もそのまま通る）。表示範囲（domain.*）は
+   * 6 つを組で入れる（applyDomainExprs）ので、ここには無い。持ち主（グループ・座標系・座標）が無くなった鍵は null（飛ばす）
+   */
   function globalField(key: string): { get: () => number; set: (v: number) => void } | null {
-    void key
+    // A2〜A7: 設定のカード（細かさ・枚数・遠近感は値が変わったときだけ全部の行。D3）
+    if (key === 'resolution') return { get: () => resolution, set: (v) => { resolution = v; replotAll(0) } }
+    if (key === 'implicitResolution') return { get: () => implicitResolution, set: (v) => { implicitResolution = v; replotAll(0) } }
+    if (key === 'space.samples') return { get: () => space.samples, set: (v) => { space.samples = v; replotAll(0) } }
+    if (key === 'space.perspective') return { get: () => space.perspective, set: (v) => { space.perspective = v; replotAll(0) } }
+    if (key === 'perspective') return { get: () => perspective, set: (v) => { perspective = v; if (!flat) viewer?.setPerspective(v / 100) } }
+    if (key === 'cut.pos') return { get: () => cut.pos, set: (v) => void setCut({ pos: v }) }
+    // A8: 表示しない座標の断面の値（setSlice の GPU の速い道を通る）
+    const sl = /^slice\.(\d+)$/.exec(key)
+    if (sl) {
+      const k = Number(sl[1])
+      return k < space.dims ? { get: () => space.slice[k], set: (v) => setSlice(k, v) } : null
+    }
+    // A9・A10: 全体・グループの回転角と中心（式だけの回転は itemField）
+    const g = /^group\.(\d+)\./.exec(key)
+    const gid = g ? Number(g[1]) : GLOBAL_GROUP
+    if (g && !groups.some((x) => x.id === gid)) return null
+    if (rotPartOf(key)) return rotationField(gid, key)
+    // A11: 座標系の移行 s
+    const mo = /^coord\.(\d+)\.morph$/.exec(key)
+    if (mo) {
+      const c = coordSystems.find((x) => x.id === Number(mo[1]))
+      return c ? { get: () => c.morph, set: (v) => setMorph(c.id, v) } : null
+    }
+    // A12: 2D 断面の位置（今の平面なら setFlatPos の速い道。ほかの平面は位置を覚えるだけ）
+    const fp = /^flat\.pos\.([0-2])$/.exec(key)
+    if (fp) {
+      const p = Number(fp[1]) as FlatPlane
+      const now = () => !surfaceSys() && planeOf(space) === p
+      return {
+        get: () => (now() ? currentFlatPos() : positionsOf(space)[p]),
+        set: (v) => {
+          if (now()) return setFlatPos(v)
+          const pos = positionsOf(space)
+          pos[p] = v
+          space.flatPos = pos
+        },
+      }
+    }
+    const fc = /^flatCoord\.(\d+)\.pos\.([0-2])$/.exec(key)
+    if (fc) {
+      const cid = Number(fc[1])
+      const k = Number(fc[2]) as CoordPlane
+      if (!coordSystems.some((c) => c.id === cid)) return null
+      const now = () => surfaceSys()?.id === cid && coordStateOf(space).plane === k
+      return {
+        get: () => (now() ? currentFlatPos() : coordStateOf(space, cid).pos[k]),
+        set: (v) => {
+          if (now()) return setFlatPos(v)
+          const st = coordStateOf(space, cid)
+          st.pos[k] = v
+          space.flatCoordState = withCoordState(space, cid, st)
+        },
+      }
+    }
+    return null
+  }
+
+  /** 回転 gid の回転角・中心の欄（key は 'rot.01'・'center.2'。グループの前置きは付いていてもよい）。今の次元に無い座標なら null */
+  function rotationField(gid: number, key: string): { get: () => number; set: (v: number) => void } | null {
+    const part = rotPartOf(key)
+    if (!part) return null
+    const n = rotDims(space.dims)
+    if ('center' in part) {
+      const k = part.center
+      if (k >= n) return null
+      return {
+        get: () => rotationIn(gid).center[k] ?? 0,
+        set: (v) => {
+          const r = rotationIn(gid)
+          const center = [...r.center]
+          center[k] = v
+          setRotation(gid, r.rotation, center)
+        },
+      }
+    }
+    const idx = pairs(n).findIndex(([i, j]) => i === part.pair[0] && j === part.pair[1])
+    if (idx < 0) return null
+    return {
+      get: () => rotationIn(gid).rotation[idx] ?? 0,
+      set: (v) => {
+        const r = rotationIn(gid)
+        const rotation = [...r.rotation]
+        rotation[idx] = v
+        setRotation(gid, rotation, r.center)
+      },
+    }
+  }
+
+  /** 式ごとの欄の鍵 → 今の値と set 関数（PF1 はその式だけの回転の角と中心。グループ・全体の回転で描く式なら null） */
+  function itemField(item: PlotItem, key: string): { get: () => number; set: (v: number) => void } | null {
+    if (rotPartOf(key)) return groupIdOf(item) < 0 ? rotationField(-item.id, key) : null
     return null
   }
 
   /** 計算の準備ができたら全部を計算し直す（evalValue の onReady。同じ関数を渡して、待ちを 1 つにまとめる） */
   const refreshFieldExprs = () => updateFieldExprs()
 
-  /** 欄 keys の式を今のパラメータ・定義で計算して入れる。delay は表示範囲を変えたときの描き直しの待ち（a から来たら 0。D3） */
-  function evalFieldKeys(keys: string[], delay = 0) {
+  /**
+   * 欄 keys の式を今のパラメータ・定義で計算して入れる。delay は表示範囲を変えたときの描き直しの待ち（a から来たら 0。D3）。
+   * item があれば、その式の欄（item.fieldExprs・item.fieldState・itemField）
+   */
+  function evalFieldKeys(keys: string[], delay = 0, item?: PlotItem) {
     if (keys.length === 0) return
+    const exprs = item ? (item.fieldExprs ?? {}) : fieldExprs
+    // 式の $state の代理を通して書く（?? = の式の値は代理でない生の {} なので、読み直す）
+    if (item && !item.fieldState) item.fieldState = {}
+    const states = item ? item.fieldState! : fieldState
     const t0 = performance.now()
     const params = currentParams()
     const defs = currentDefinitions({} as PlotItem)
@@ -2978,12 +3110,12 @@
     }
     let domainTouched = false
     for (const key of keys) {
-      const latex = fieldExprs[key]
+      const latex = exprs[key]
       if (latex === undefined) continue
       const s = evalField(latex, evaluate)
       if (!s) continue // 計算エンジンの準備待ち（できたら refreshFieldExprs）
       if ('value' in s) {
-        const rule = ruleOf(key)
+        const rule = ruleOf(key, item ? 'item' : 'global')
         if (rule) {
           const r = applyRule(rule, s.value)
           s.value = r.value
@@ -2991,11 +3123,11 @@
         }
       }
       // 同じ結果なら書き換えない（a を動かすたびに欄と 1 行を描き直さない）
-      if (JSON.stringify(fieldState[key]) !== JSON.stringify(s)) fieldState[key] = s
+      if (JSON.stringify(states[key]) !== JSON.stringify(s)) states[key] = s
       if (!('value' in s)) continue
-      if (domainKeyOf(key)) domainTouched = true
+      if (!item && domainKeyOf(key)) domainTouched = true
       else {
-        const f = globalField(key)
+        const f = item ? itemField(item, key) : globalField(key)
         if (f && f.get() !== s.value) f.set(s.value)
       }
     }
@@ -3010,24 +3142,90 @@
    * （定義が変わった・開いた・計算エンジンの準備ができた）
    */
   function updateFieldExprs(names?: string[]) {
-    if (Object.keys(fieldExprs).length === 0) return
-    evalFieldKeys(names ? affected(fieldExprs, fieldState, names) : Object.keys(fieldExprs))
+    if (Object.keys(fieldExprs).length > 0) evalFieldKeys(names ? affected(fieldExprs, fieldState, names) : Object.keys(fieldExprs))
+    // 式ごとの欄（PF1 はその式だけの回転）
+    for (const it of items) {
+      const ex = it.fieldExprs
+      if (!ex || Object.keys(ex).length === 0) continue
+      evalFieldKeys(names ? affected(ex, it.fieldState ?? {}, names) : Object.keys(ex), 0, it)
+    }
   }
 
-  /** 欄 key を式 latex で決める（null なら外す）。結んだらすぐ 1 回計算して入れる */
-  function bindField(key: string, latex: string | null) {
+  /** 欄 key を式 latex で決める（null なら外す）。結んだらすぐ 1 回計算して入れる。item があれば、その式の欄 */
+  function bindField(key: string, latex: string | null, item?: PlotItem) {
     if (latex === null) {
+      if (item) return dropFieldKeys(item, (k) => k === key)
       if (!(key in fieldExprs)) return
       delete fieldExprs[key]
       delete fieldState[key]
       if (domainKeyOf(key)) domainExprNote = ''
       return
     }
-    if (fieldExprs[key] === latex) return
-    fieldExprs[key] = latex
-    delete fieldState[key]
+    if (item && !item.fieldExprs) item.fieldExprs = {}
+    const exprs = item ? item.fieldExprs! : fieldExprs
+    if (exprs[key] === latex) return
+    exprs[key] = latex
+    if (item) delete item.fieldState?.[key]
+    else delete fieldState[key]
     // 打っている途中も 1 文字ごとに入れる。描き直しは欄に数を打ったとき（setBound）と同じく少し待つ
-    evalFieldKeys([key], 300)
+    evalFieldKeys([key], 300, item)
+  }
+
+  /** 欄の式を外す（持ち主のグループ・座標系・座標が無くなった・回転をリセットした）。item があれば、その式の欄 */
+  function dropFieldKeys(item: PlotItem | undefined, drop: (key: string) => boolean) {
+    const exprs = item ? item.fieldExprs : fieldExprs
+    if (!exprs) return
+    for (const key of Object.keys(exprs)) {
+      if (!drop(key)) continue
+      delete exprs[key]
+      if (item) delete item.fieldState?.[key]
+      else delete fieldState[key]
+    }
+    if (item && Object.keys(exprs).length === 0) item.fieldExprs = undefined
+  }
+
+  /** 全体の欄 key の結び付け（パネルに渡す）。onBind は式を書いた・外したときに先にすること（▶ を止めるなど） */
+  function fieldBinding(key: string, onBind?: (latex: string | null) => void, item?: PlotItem): FieldBinding {
+    return {
+      expr: item ? item.fieldExprs?.[key] : fieldExprs[key],
+      state: item ? item.fieldState?.[key] : fieldState[key],
+      onExpr: (l) => {
+        onBind?.(l)
+        bindField(key, l, item)
+      },
+    }
+  }
+
+  /** 回転 gid（全体・グループ・式だけ）の回転のパネルの欄。式を書いたら、その角の ▶ を止める（欄と ▶ が同じ値を取り合わない） */
+  function rotationFields(gid: number): FieldHost {
+    const item = gid < 0 ? items.find((x) => x.id === -gid) : undefined
+    return {
+      of: (key) =>
+        fieldBinding(
+          gid < 0 ? key : rotOwnerKey(gid, key),
+          (l) => {
+            const part = rotPartOf(key)
+            if (l === null || !part || !('pair' in part)) return
+            const idx = pairs(rotDims(space.dims)).findIndex(([i, j]) => i === part.pair[0] && j === part.pair[1])
+            if ((playing[gid] ?? []).includes(idx)) stopPlay(gid, [idx])
+          },
+          item,
+        ),
+      onAddSlider: addSliderTop,
+    }
+  }
+
+  /** 設定のカードの欄（EditableValue）に渡す式の 3 つ（PF0 の表示範囲と同じ） */
+  function settingField(key: string): { expr?: string; onExpr: (latex: string | null) => void; exprState?: FieldState } {
+    return { expr: fieldExprs[key], onExpr: (l) => bindField(key, l), exprState: fieldState[key] }
+  }
+  /** 式で決めている欄のスライダーの title（D4） */
+  const BOUND_TITLE = '欄の式で決めています（欄に数を書くと式が外れます）'
+
+  /** 2D 断面の位置の、今の平面（座標面なら固定する座標）の欄の鍵 */
+  function flatFieldKey(): string {
+    const sys = surfaceSys()
+    return sys ? flatPosKey(coordStateOf(space).plane, sys.id) : flatPosKey(planeOf(space))
   }
 
   /** 表示範囲の 6 つの式を外す（表示範囲をリセット・今の画面を表示範囲に・サンプルが表示範囲を決めたとき。D4） */
@@ -6415,13 +6613,27 @@
   // ---- 小窓の表示範囲の欄・大きさ・平面の軸の名前（文書 18 の PP3）----
   /** 範囲の欄を読み直す合図（計算エンジンの準備ができたとき） */
   let paneRangeRev = $state(0)
-  /** 範囲の欄 4 つの値。読めなければ理由、計算エンジンの準備待ちなら null */
-  function readPaneRange(r: PaneRange): number[] | { error: string } | null {
+  /**
+   * 範囲の欄 4 つの値。読めなければ理由と決めていない名前（「a のスライダーを追加」）、計算エンジンの準備待ちなら null。
+   * a などの名前を使う欄は、今のパラメータと定義で読む（文書 20 の PF1。式の行と同じ名前。数だけの欄はパラメータを読まないので、
+   * a を動かしても読み直さない。名前を使う欄は currentParams を読むので、a が動くと paneRangeNow が読み直す）
+   */
+  function readPaneRange(r: PaneRange): number[] | { error: string; missing: string[] } | null {
     const out: number[] = []
+    let params: Record<string, ParamValue> | undefined
+    let defs = ''
     for (const text of r) {
-      const v = evalNumber(text, () => paneRangeRev++)
+      let v = evalNumber(text, () => paneRangeRev++)
       if (v === null) return null
-      if ('error' in v) return { error: `小窓の表示範囲: ${v.error}` }
+      if ('error' in v && /変数 '.+?' はここでは使えません/.test(v.error)) {
+        if (!params) {
+          params = currentParams()
+          defs = currentDefinitions({} as PlotItem)
+        }
+        v = evalValue(text, params, () => paneRangeRev++, defs)
+        if (v === null) return null
+      }
+      if ('error' in v) return { error: `小窓の表示範囲: ${v.error}`, missing: missingOf(v.error) }
       out.push(v.value)
     }
     return out
@@ -6431,7 +6643,7 @@
     return !(readPaneRange(r) as { error?: string } | null)?.error
   }
   /** 点の行の小窓の範囲（欄が 4 つとも読めて最小 < 最大なら [横の最小, 横の最大, 縦の最小, 縦の最大]。ほかは null で設定の表示範囲）と、欄の下の 1 行 */
-  function paneRangeState(item: PlotItem): { range: [number, number, number, number] | null; note: string } {
+  function paneRangeState(item: PlotItem): { range: [number, number, number, number] | null; note: string; missing?: string[] } {
     void paneRangeRev
     const r = item.pane?.range
     const keep = '空なら設定の表示範囲。小窓の中で動かした範囲は保存しません（ダブルクリックで欄の範囲）'
@@ -6439,7 +6651,9 @@
     if (!paneRangeFilled(r)) return { range: null, note: '4 つとも書くと小窓の範囲になります（今は設定の表示範囲）' }
     const v = readPaneRange(r)
     if (v === null) return { range: null, note: '' }
-    if (!Array.isArray(v)) return { range: null, note: `${v.error}（今は設定の表示範囲）` }
+    // 決めていない名前があれば、欄の下にボタン（BF23 の addButtons）を出すので、ボタンの言い直しは省く
+    if (!Array.isArray(v))
+      return { range: null, note: `${v.missing.length > 0 ? v.error.replace(/（パラメータとして定義してください）$/, '') : v.error}（今は設定の表示範囲）`, missing: v.missing }
     const out = paneRangeOf(v, [prettyName(screenNames[0]), prettyName(screenNames[1])])
     return 'range' in out ? { range: out.range, note: keep } : { range: null, note: `${out.error}（今は設定の表示範囲）` }
   }
@@ -6524,6 +6738,8 @@
     home?: PaneRange
     axes?: [string, string]
     rangeNote?: string
+    /** 範囲の欄の決めていない名前（「a のスライダーを追加」。文書 20 の PF1） */
+    rangeMissing?: string[]
     size?: 's' | 'm' | 'l'
     narrow?: boolean
   }
@@ -6551,13 +6767,15 @@
     // 範囲の欄・大きさ（PP3）: 欄の空の所には設定の表示範囲を薄く出す
     const d = viewerDomain()
     const home = [d.xmin, d.xmax, d.ymin, d.ymax].map((v) => String(Math.round(v * 1e6) / 1e6)) as PaneRange
+    const rangeState = paneRangeState(item)
     return {
       on,
       note,
       range: item.pane?.range ?? ['', '', '', ''],
       home,
       axes: [prettyName(screenNames[0]), prettyName(screenNames[1])],
-      rangeNote: paneRangeState(item).note,
+      rangeNote: rangeState.note,
+      rangeMissing: rangeState.missing,
       size: item.pane?.size ?? 's',
       narrow: narrowNow,
     }
@@ -7517,6 +7735,16 @@
       resizeRotations(space.dims, next.dims)
     }
     space = next
+    // 数の欄の式（文書 20 の PF1）: 「固定」でなくなった座標の断面の値・回転の次元より先の座標の回転の式は外す
+    // （グループの鍵 group.N.rot.ij も staleLayoutKeys が見る）
+    const stale = (keys: string[]) => new Set(staleLayoutKeys(keys, isFixedCoord, rotDims(next.dims)))
+    const global = stale(Object.keys(fieldExprs))
+    dropFieldKeys(undefined, (k) => global.has(k))
+    for (const it of items) {
+      if (!it.fieldExprs) continue
+      const own = stale(Object.keys(it.fieldExprs))
+      dropFieldKeys(it, (k) => own.has(k))
+    }
     updateSpaceRangeErrors()
     replotAll(0)
   }
@@ -7620,6 +7848,8 @@
       item.rotGroup = to
     }
     if (from < 0) delete playing[from] // この式だけの回転の再生は、ほかの回転に移ったら止める
+    // この式だけの回転の欄の式（文書 20 の PF1）は、ほかの回転に移ったら外す（移った先の回転の値は動かさない）
+    if (from < 0) dropFieldKeys(item, (k) => rotPartOf(k) !== null)
     if (from < 0) trailGroups = trailGroups.filter((id) => id !== from)
     viewerFor(item.id)?.clearRotationTrail(item.id)
     schedule(item, 0)
@@ -7636,6 +7866,8 @@
       if (it.rotGroup === gid) setItemGroup(it, OWN_GROUP)
     }
     groups = groups.filter((g) => g.id !== gid)
+    // グループの回転の欄の式（文書 20 の PF1）も外す
+    dropFieldKeys(undefined, (k) => k.startsWith(`group.${gid}.`))
     delete playing[gid]
     trailGroups = trailGroups.filter((id) => id !== gid)
     if (rotTab === gid) rotTab = GLOBAL_GROUP
@@ -7909,6 +8141,8 @@
     if (space.flatCoord === cid) setFlatCoord(null)
     space.flatCoordState = withoutCoordState(space, cid)
     playingMorph = playingMorph.filter((x) => x !== cid)
+    // 座標系の移行 s・座標面の位置の欄の式（文書 20 の PF1）も外す
+    dropFieldKeys(undefined, (k) => k.startsWith(`coord.${cid}.`) || k.startsWith(`flatCoord.${cid}.`))
     for (const it of items) {
       if (it.coordSys !== cid) continue
       it.coordSys = undefined
@@ -10711,6 +10945,7 @@
             onRotate={(r, c) => setRotation(groupIdOf(item), r, c)}
             onPlayRot={(k) => togglePlay(groupIdOf(item), k)}
             onStopRot={(ks) => stopPlay(groupIdOf(item), ks)}
+            rotFields={rotationFields(groupIdOf(item))}
             trailEnabled={trailGroups.includes(groupIdOf(item))}
             onTrail={(enabled) => setTrail(groupIdOf(item), enabled)}
             onClearTrail={() => clearTrail(groupIdOf(item))}
@@ -10897,6 +11132,14 @@
           <button class="close" onclick={closeSettings} aria-label="設定を閉じる">×</button>
         </div>
         <div class="card-body">
+          <!-- 式で決めている設定の欄の値と誤り（文書 20 の D4・D5）。まとまりの一番下に置く（出入りしても欄・スライダー・ボタンは動かない） -->
+          {#snippet settingLines(keys: string[])}
+            {#each keys as key (key)}
+              {#if fieldExprs[key] !== undefined}
+                <FieldExprLine label={ruleOf(key)?.label ?? key} latex={fieldExprs[key]} state={fieldState[key]} onAddSlider={addSliderTop} twoLines />
+              {/if}
+            {/each}
+          {/snippet}
           {#if !settingsCat}
             <div class="cat-list">
               {#each SETTINGS_CATS as c (c.id)}
@@ -10920,8 +11163,10 @@
               onPlaySlice={togglePlaySlice}
               onResetSlice={(k) => {
                 stopSlice(k)
+                bindField(`slice.${k}`, null)
                 setSlice(k, 0)
               }}
+              fields={{ of: (key) => fieldBinding(key, (l) => { if (l !== null) stopSlice(Number(key.slice('slice.'.length))) }), onAddSlider: addSliderTop }}
             />
 
           {:else if settingsCat === 'rotate'}
@@ -10975,6 +11220,7 @@
               trailEnabled={trailGroups.includes(rotTab)}
               onTrail={(enabled) => setTrail(rotTab, enabled)}
               onClearTrail={() => clearTrail(rotTab)}
+              fields={rotationFields(rotTab)}
             />
           {:else if settingsCat === 'coords'}
             <div class="group-tabs" role="tablist" aria-label="座標系">
@@ -11027,6 +11273,10 @@
                 onMorph={(v) => setMorph(tabCoord.id, v)}
                 playing={playingMorph.includes(tabCoord.id)}
                 onPlay={() => togglePlayMorph(tabCoord.id)}
+                fields={{
+                  of: () => fieldBinding(`coord.${tabCoord.id}.morph`, (l) => { if (l !== null) playingMorph = playingMorph.filter((x) => x !== tabCoord.id) }),
+                  onAddSlider: addSliderTop,
+                }}
               />
             {:else}
               <p class="note">
@@ -11092,11 +11342,13 @@
             <div class="slider">
               <span>
                 曲面の細かさ:
-                <EditableValue value={resolution} label="曲面の細かさ" suffix=" × {resolution}" min={10} max={600} integer
-                  onChange={(v) => { resolution = v; replotAll(0) }} />
+                <EditableValue value={resolution} label="曲面の細かさ" suffix=" × {resolution}" field="resolution"
+                  onChange={(v) => { resolution = v; replotAll(0) }} {...settingField('resolution')} />
               </span>
               <input
                 type="range"
+                disabled={fieldExprs.resolution !== undefined}
+                title={fieldExprs.resolution !== undefined ? BOUND_TITLE : undefined}
                 aria-label="曲面の細かさ"
                 min="20"
                 max="400"
@@ -11108,11 +11360,13 @@
             <div class="slider">
               <span>
                 範囲で重ねる枚数:
-                <EditableValue value={space.samples} label="範囲で重ねる枚数" min={2} integer
-                  onChange={(v) => { space.samples = v; replotAll(0) }} />
+                <EditableValue value={space.samples} label="範囲で重ねる枚数" field="space.samples"
+                  onChange={(v) => { space.samples = v; replotAll(0) }} {...settingField('space.samples')} />
               </span>
               <input
                 type="range"
+                disabled={fieldExprs['space.samples'] !== undefined}
+                title={fieldExprs['space.samples'] !== undefined ? BOUND_TITLE : undefined}
                 aria-label="範囲で重ねる枚数"
                 min="4"
                 max="64"
@@ -11124,11 +11378,13 @@
             <div class="slider">
               <span>
                 陰関数・立体の細かさ:
-                <EditableValue value={implicitResolution} label="陰関数・立体の細かさ" suffix="³（重いので注意）" min={10} max={300} integer
-                  onChange={(v) => { implicitResolution = v; replotAll(0) }} />
+                <EditableValue value={implicitResolution} label="陰関数・立体の細かさ" suffix="³（重いので注意）" field="implicitResolution"
+                  onChange={(v) => { implicitResolution = v; replotAll(0) }} {...settingField('implicitResolution')} />
               </span>
               <input
                 type="range"
+                disabled={fieldExprs.implicitResolution !== undefined}
+                title={fieldExprs.implicitResolution !== undefined ? BOUND_TITLE : undefined}
                 aria-label="陰関数・立体の細かさ"
                 min="20"
                 max="200"
@@ -11142,6 +11398,7 @@
               陰関数の細かい図形を念入りに探す（遅くなる）
             </label>
             <p class="note">格子より小さい図形（小さい球・細い輪など）は、オフでもある程度探して細かく描きます。オンにすると、探す手間と細かさの上限を上げます。</p>
+            {@render settingLines(['resolution', 'space.samples', 'implicitResolution'])}
 
 
           {:else if settingsCat === 'look'}
@@ -11164,10 +11421,12 @@
               <span>
                 4次元の遠近感:
                 <EditableValue value={space.perspective} label="4次元の遠近感" suffix={space.perspective === 0 ? '%（なし: 平行な射影）' : '%'}
-                  min={0} max={100} onChange={(v) => { space.perspective = v; replotAll(0) }} />
+                  field="space.perspective" onChange={(v) => { space.perspective = v; replotAll(0) }} {...settingField('space.perspective')} />
               </span>
               <input
                 type="range"
+                disabled={fieldExprs['space.perspective'] !== undefined}
+                title={fieldExprs['space.perspective'] !== undefined ? BOUND_TITLE : undefined}
                 aria-label="4次元の遠近感"
                 min="0"
                 max="100"
@@ -11180,11 +11439,13 @@
             <div class="slider">
               <span>
                 遠近感:
-                <EditableValue value={perspective} label="遠近感" suffix={perspective === 0 ? '%（平行投影）' : '%'} min={0} max={100}
-                  onChange={(v) => { perspective = v; if (!flat) viewer?.setPerspective(v / 100) }} />
+                <EditableValue value={perspective} label="遠近感" suffix={perspective === 0 ? '%（平行投影）' : '%'} field="perspective"
+                  onChange={(v) => { perspective = v; if (!flat) viewer?.setPerspective(v / 100) }} {...settingField('perspective')} />
               </span>
               <input
                 type="range"
+                disabled={fieldExprs.perspective !== undefined}
+                title={fieldExprs.perspective !== undefined ? BOUND_TITLE : undefined}
                 aria-label="遠近感"
                 min="0"
                 max="100"
@@ -11197,6 +11458,7 @@
               <button class="secondary" onclick={() => viewer?.resetCamera()}>視点をリセット</button>
               <button class="secondary" onclick={() => (dark = !dark)}>{dark ? '明るい背景' : '暗い背景'}</button>
             </div>
+            {@render settingLines(['space.perspective', 'perspective'])}
 
           {:else if settingsCat === 'control'}
             {#snippet modeCard(mode: 'A' | 'B', title: string, rows: [string, string][])}
@@ -11266,7 +11528,10 @@
                         [domain.ymin, domain.ymax],
                         [domain.zmin, domain.zmax],
                       ][k]
-                      setCut({ axis: k, pos: Math.min(hi, Math.max(lo, cut.pos)) })
+                      // 位置を式で決めていれば、同じ式の値を新しい軸の位置にする（外さない。文書 20 の 6 章）。表示範囲の外なら同じくそろえる
+                      const st = fieldState['cut.pos']
+                      const from = fieldExprs['cut.pos'] !== undefined && st && 'value' in st ? st.value : cut.pos
+                      setCut({ axis: k, pos: Math.min(hi, Math.max(lo, from)) })
                     }}>{prettyName(axisNames[k])} = 一定</button
                   >
                 {/each}
@@ -11280,6 +11545,7 @@
                     format={(v) => String(Number(v.toPrecision(4)))}
                     label="切り口の位置"
                     onChange={(v) => setCut({ pos: v })}
+                    {...settingField('cut.pos')}
                   />
                 </span>
                 <input
@@ -11288,6 +11554,8 @@
                   max={cutRange[1]}
                   step={(cutRange[1] - cutRange[0]) / 200}
                   value={cut.pos}
+                  disabled={fieldExprs['cut.pos'] !== undefined}
+                  title={fieldExprs['cut.pos'] !== undefined ? BOUND_TITLE : undefined}
                   aria-label="切り口の位置"
                   oninput={(e) => setCut({ pos: e.currentTarget.valueAsNumber })}
                 />
@@ -11300,6 +11568,7 @@
               <p class="note">
                 立体（陰関数・範囲で重ねた立体・媒介変数3つの立体）の切り口はふたをして塗ります。陰関数は、式の両側のうち表示範囲の中で狭いほうを中身とします
               </p>
+              {@render settingLines(['cut.pos'])}
             {/if}
 
 
@@ -11434,8 +11703,10 @@
       onSpeed={(v) => (flatSpeed = v)}
       onReset={() => {
         stopFlatPlay()
+        bindField(flatFieldKey(), null)
         setFlatPos(surfaceView ? startPosition(flatRangeView) : 0)
       }}
+      fields={{ of: () => fieldBinding(flatFieldKey(), (l) => { if (l !== null) stopFlatPlay() }), onAddSlider: addSliderTop }}
       resetTo={surfaceView ? startPosition(flatRangeView) : 0}
       coordOptions={coordSystems.map((c) => ({ id: c.id, name: c.name }))}
       coordId={surfaceView ? surfaceView.sys.id : null}
