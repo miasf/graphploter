@@ -8,7 +8,8 @@
 //!
 //! 決まり（2.2・2.4）:
 //! - 原子の値が定義されない点（NaN・無限大・虚数）では、その原子の条件は全部「成り立たない」
-//! - 側の点（p ± δn）は、どの候補の上にも無い点として、原子の符号をふつうに計算する
+//! - 側の点（p ± δn）は、どの候補の上にも無い点として、原子の符号をふつうに計算する。ただし 2D の線と境界の上の積分（[`SetScene::triples`]）では、
+//!   点の上で 0 でなく定義される、候補でない原子は、側の点でも点の上の値を使う（δ → 0 の極限。角の δ ほど先の偽の縁を作らない。#371）
 //! - 点の上は、候補を作った原子を計算せずに「ちょうど 0」とし、ほかの原子は、値が許し ε（その原子の、表示範囲での
 //!   |g| の最大の 10⁻⁶ 倍。`lib.rs` の `strict_margin` と同じ）より 0 に近ければ「ちょうど 0」とする。
 //!   「ちょうど 0」は、値を 0 に置き換えるのと同じ（< は偽、≤・= は真、≠ は偽）
@@ -43,6 +44,8 @@ const RETRIES: usize = 2;
 pub const RING: usize = 16;
 /// 点を調べる（PT1）: 候補の線（BD2 の線・印）までの距離がこの倍率 × 対角線より近ければ、候補の上の点として型で決める
 pub const PROBE_NEAR: f64 = 1e-6;
+/// 側の点で符号を固めない原子の、勾配と候補の法線の向きの余弦（これ以上なら同じ線・接する線として、側の点で計算する。#371）
+const PARALLEL: f64 = 0.999;
 
 /// 原子 g（左辺 − 右辺）。変数は表示中の座標
 #[derive(Debug, Clone)]
@@ -861,12 +864,35 @@ impl SetScene {
                 vs.iter_mut().filter(|v| v.abs() <= e).for_each(|v| *v = 0.0);
             }
         }
-        self.triples_on(&on, pts, normals, delta)
+        // 点の上で 0 でない原子は、側の点でも点の上の符号のまま（候補の原子と、0・定義されない原子は側の点で計算する）
+        let keep = match cand {
+            Cand::Jump(k) => Some(k),
+            _ => None,
+        };
+        self.sides_of(&on, pts, normals, delta, keep)
     }
 
     /// [`SetScene::triples`] の、点の上の原子の値（原子ごとに点の数だけ。「ちょうど 0」は 0、定義されないは NaN）を
     /// 先に決めて渡す版（3D の面の三角形の型。文書 11 の BD4）
     pub(crate) fn triples_on(&self, on: &[Vec<f64>], pts: &[[f64; 3]], normals: &[[f64; 3]], delta: f64) -> Vec<Triple> {
+        self.sides_of_with(on, pts, normals, delta, None)
+    }
+
+    /// [`SetScene::triples`] の側の点の計算。点の上で 0 でなく定義される原子（`keep` を除く）は、側の点でも点の上の値を使う（#371）。
+    ///
+    /// 3 つ組は δ → 0 の極限の意味（2.2）なので、点の上で 0 でない連続な原子は、すぐ隣でも同じ符号のはず。それを δ で計算すると、
+    /// 候補の線がほかの原子の線と交わる角の δ ほど手前・先で、側の点だけがもう 1 本の線をまたぐ。閉じた円板 3 つの共通部分
+    /// （ルーローの三角形）では、1 本の円の、角を少し越えた所（両側とも集合の外）が「含まない縁」(1,0,0) の短い破線になり、
+    /// 閉集合が「開でも閉でもない」と判定された。点の上で値が許し ε の中の原子は「ちょうど 0」として、側の点で計算する。
+    /// 勾配が候補の法線とほぼ平行な原子（同じ線を別の式で書いた $y > x^2,\ y < x^2$・接する線）も、前のまま側の点で計算する
+    /// （折れ線の弦のたわみで点の上の値が ε を超えても、2 つの線は同じ所にあるので、符号を固めると片側だけが集合に入ってしまう）
+    fn sides_of(&self, on: &[Vec<f64>], pts: &[[f64; 3]], normals: &[[f64; 3]], delta: f64, keep: Option<usize>) -> Vec<Triple> {
+        let frozen: Vec<bool> = (0..on.len()).map(|j| Some(j) != keep && !self.relative.contains(&j)).collect();
+        self.sides_of_with(on, pts, normals, delta, Some(&frozen))
+    }
+
+    /// `frozen` は原子ごとに、点の上で 0 でない値を側の点でも使うか（`None` は使わない。3D の面の三角形）
+    fn sides_of_with(&self, on: &[Vec<f64>], pts: &[[f64; 3]], normals: &[[f64; 3]], delta: f64, frozen: Option<&[bool]>) -> Vec<Triple> {
         assert_eq!(pts.len(), normals.len());
         let n = pts.len();
         let dirs = if self.relative.is_empty() { normals.to_vec() } else { self.along(pts, normals) };
@@ -881,7 +907,18 @@ impl SetScene {
             let plus = self.side_values(todo.iter().map(|&i| axpy(pts[i], d, dirs[i])).collect());
             let mut again = Vec::new();
             for (s, &i) in todo.iter().enumerate() {
-                let lit = |l: Lit| Triple { minus: l.holds(minus[l.atom][s]), on: l.holds(on[l.atom][i]), plus: l.holds(plus[l.atom][s]) };
+                let at = |l: Lit| on[l.atom][i];
+                // 側の点で符号が変わる原子だけ、横切る線（角）かを調べる（変わらなければ、どちらの値でも同じ）
+                let fixed = |l: Lit| {
+                    let (j, v) = (l.atom, at(l));
+                    if !(frozen.is_some_and(|f| f[j]) && v.is_finite() && v != 0.0) {
+                        return false;
+                    }
+                    let same = |w: f64| w.is_finite() && (w > 0.0) == (v > 0.0);
+                    !(same(minus[j][s]) && same(plus[j][s])) && self.crosses(j, pts[i], dirs[i])
+                };
+                let side = |l: Lit, v: f64| l.holds(if fixed(l) { at(l) } else { v });
+                let lit = |l: Lit| Triple { minus: side(l, minus[l.atom][s]), on: l.holds(at(l)), plus: side(l, plus[l.atom][s]) };
                 let mut unsure = false;
                 let t = triple_of(&self.root, &lit, &mut unsure);
                 out[i] = t;
@@ -973,9 +1010,20 @@ impl SetScene {
 
     /// 原子 j の点 p での勾配の大きさ（中心差分。定義されなければ 0）
     fn slope(&self, j: usize, p: [f64; 3]) -> f64 {
+        let g2: f64 = self.gradient(j, p).iter().map(|d| d * d).sum();
+        if g2.is_finite() {
+            g2.sqrt()
+        } else {
+            0.0
+        }
+    }
+
+    /// 原子 j の点 p での勾配（中心差分。座標の数より先の成分は 0。定義されなければ有限でない成分がある）
+    fn gradient(&self, j: usize, p: [f64; 3]) -> [f64; 3] {
         let h = 1e-6 * self.size;
-        let mut pts = Vec::with_capacity(6);
-        for a in 0..self.dims.min(3) {
+        let d = self.dims.min(3);
+        let mut pts = Vec::with_capacity(2 * d);
+        for a in 0..d {
             let (mut hi, mut lo) = (p, p);
             hi[a] += h;
             lo[a] -= h;
@@ -984,12 +1032,22 @@ impl SetScene {
         }
         let cols: [Vec<f64>; 3] = [0, 1, 2].map(|c| pts.iter().map(|q| q[c]).collect());
         let v = self.atom_values(j, &cols, pts.len());
-        let g2: f64 = v.chunks_exact(2).map(|d| ((d[0] - d[1]) / (2.0 * h)).powi(2)).sum();
-        if g2.is_finite() {
-            g2.sqrt()
-        } else {
-            0.0
+        let mut g = [0.0; 3];
+        for (a, w) in v.chunks_exact(2).enumerate() {
+            g[a] = (w[0] - w[1]) / (2.0 * h);
         }
+        g
+    }
+
+    /// 原子 j の線（面）が、点 p で向き `n`（単位）の候補と横切って交わるか（勾配が `n` とほぼ平行なら、同じ線を別の式で書いたもの・接する線）
+    fn crosses(&self, j: usize, p: [f64; 3], n: [f64; 3]) -> bool {
+        let g = self.gradient(j, p);
+        let len = g.iter().map(|x| x * x).sum::<f64>().sqrt();
+        if !(len.is_finite() && len > 0.0) {
+            return true;
+        }
+        let dot = g[0] * n[0] + g[1] * n[1] + g[2] * n[2];
+        (dot / len).abs() < PARALLEL
     }
 
     /// 塗る所の式（∂ → 空、閉包・内部 → 中身、外部 → 補集合 にした選言標準形）。矛盾するかたまりを捨て、同じかたまりを 1 つにして、
