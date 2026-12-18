@@ -3,7 +3,7 @@
 //! 原子ごとに候補の線（零点 `mesh::implicit_curve_2d`・極と段差 `mesh::jump_curve_2d`・定義域の縁 `mesh::domain_edge_2d`）を作り、
 //! つないだ折れ線の線分の中点で 3 つ組（[`SetScene::triples`]）を調べて、含む縁・薄い部分は実線、含まない縁・切れ目は破線、
 //! 境界でない所は捨てる。隣り合う線分で種類が変わる所は、二分法で変わり目を詰める。
-//! 特別な点（孤立した零点・種類の変わり目・2 つの原子の候補の交点）は、中心とまわりの所属と、来ている線の種類から、
+//! 特別な点（孤立した零点・種類の変わり目・2 つの原子の候補の交点・線の上でほかの原子が符号を変えずに 0 に触れる点）は、中心とまわりの所属と、来ている線の種類から、
 //! 「線と違う側の点」だけに白丸・黒丸を付ける（3 章の D4）。
 //!
 //! 段差・定義域の縁（[`Cand::Jump`]）の点は、飛ぶ所を挟んで二分法で詰め（64 回。浮動小数点の隣どうしまで）、
@@ -407,6 +407,90 @@ fn newton(scene: &SetScene, p: P, ks: &[usize], cell: f64) -> (P, bool) {
     (q, true)
 }
 
+/// 候補の線（原子 `cand` の折れ線）の上で、ほかの原子 j が符号を変えずに 0 に触れる点（#373）。(点, j, (折れ線の番号, 点の載る線分の番号))。
+///
+/// 閉じた正方形の辺の途中の 1 点を $(x-1)^2+(y-0.3)^2 \ne 0$ で除くと、原子 j は線 x = 1 の上で符号を変えず、1 点で 0 に触れるだけなので、
+/// 原子 j の線（零点の線）は無く、線どうしの交点としては見つからない。孤立した零点（[`mesh::implicit_curve_2d`] の点）は、格子の線の
+/// 近くにあるときしか見つからない（表示範囲 x: −0.3〜1.3・y: −0.4〜1.2、細かさ 150 では、x = 1 が格子の線から 1.3 × 10⁻³ 離れて見つからなかった）。
+/// 線の上の見本の点は、横切る原子を本当の値で計算する（[`SetScene::triples`]）ので、そこは線分の種類のまま途切れず、白丸が付かなかった。
+/// 折れ線の頂点ごとに原子 j の |g| の谷を探し（両隣は許し ε の外。3 点を通る放物線の谷が ε 以下）、黄金分割で詰めて（零点の候補なら
+/// 線の上へ寄せながら）、j も候補の原子も ε の中になった点を返す
+fn touches_on_lines(scene: &SetScene, cand: Cand, lines: &[Vec<P>], cell: f64) -> Vec<(P, usize, (usize, Vec<usize>))> {
+    const MAX_TOUCHES: usize = 256;
+    let k = match cand {
+        Cand::Zero(k) | Cand::Jump(k) | Cand::Pole(k) => k,
+    };
+    let others: Vec<usize> = (0..scene.atoms.len()).filter(|&j| j != k && !scene.relative.contains(&j)).collect();
+    let verts: Vec<P> = lines.iter().flatten().copied().collect();
+    if others.is_empty() || verts.is_empty() {
+        return Vec::new();
+    }
+    let vals = scene.values(&verts);
+    let onto = |p: P| if matches!(cand, Cand::Zero(_)) { newton(scene, p, &[k], cell).0 } else { p };
+    let at = |j: usize, p: P| atom_values_at(scene, j, &[p])[0];
+    let mut out: Vec<(P, usize, (usize, Vec<usize>))> = Vec::new();
+    let mut base = 0;
+    for (li, line) in lines.iter().enumerate() {
+        let n = line.len();
+        for &j in &others {
+            let eps = scene.eps[j];
+            let g = &vals[j][base..base + n];
+            for v in 1..n.saturating_sub(1) {
+                let (a, b, c) = (g[v - 1], g[v], g[v + 1]);
+                if !(a.is_finite() && b.is_finite() && c.is_finite()) || a * b < 0.0 || b * c < 0.0 || a * c < 0.0 {
+                    continue;
+                }
+                let (fa, fb, fc) = (a.abs(), b.abs(), c.abs());
+                if !(fb <= fa && fb <= fc && fa.max(fc) > eps) {
+                    continue;
+                }
+                let (d1, d2) = (dist(line[v - 1], line[v]), dist(line[v], line[v + 1]));
+                if !(d1 > 0.0 && d2 > 0.0) {
+                    continue;
+                }
+                // 3 点 (−d1, fa)・(0, fb)・(d2, fc) を通る放物線の谷の値（√ の V 字の谷でも 0 より小さく出る）
+                let q = ((fa - fb) / d1 + (fc - fb) / d2) / (d1 + d2);
+                let p = (fc - fb) / d2 - q * d2;
+                if !(q > 0.0 && fb - p * p / (4.0 * q) <= eps) {
+                    continue;
+                }
+                let path = |s: f64| if s < 0.0 { lerp(line[v], line[v - 1], -s / d1) } else { lerp(line[v], line[v + 1], s / d2) };
+                let f = |s: f64| at(j, onto(path(s))).abs();
+                let r = 0.5 * (5f64.sqrt() - 1.0);
+                let (mut lo, mut hi) = (-d1, d2);
+                let (mut x1, mut x2) = (hi - r * (hi - lo), lo + r * (hi - lo));
+                let (mut f1, mut f2) = (f(x1), f(x2));
+                for _ in 0..60 {
+                    if f1 <= f2 {
+                        hi = x2;
+                        (x2, f2) = (x1, f1);
+                        x1 = hi - r * (hi - lo);
+                        f1 = f(x1);
+                    } else {
+                        lo = x1;
+                        (x1, f1) = (x2, f2);
+                        x2 = lo + r * (hi - lo);
+                        f2 = f(x2);
+                    }
+                }
+                let s = 0.5 * (lo + hi);
+                let pt = onto(path(s));
+                let on_k = !matches!(cand, Cand::Zero(_)) || at(k, pt).abs() <= scene.eps[k];
+                if !(at(j, pt).abs() <= eps && on_k) || out.iter().any(|o| o.1 == j && dist(o.0, pt) <= 1e-3 * cell) {
+                    continue;
+                }
+                let segs = if s.abs() <= 1e-6 * cell { vec![v - 1, v] } else if s < 0.0 { vec![v - 1] } else { vec![v] };
+                out.push((pt, j, (li, segs)));
+                if out.len() >= MAX_TOUCHES {
+                    return out;
+                }
+            }
+        }
+        base += n;
+    }
+    out
+}
+
 /// 2D の線と印を作る（BD2）。`scene` は `dims = 2` で [`SetScene::set_view`] を済ませたもの。`res` は格子のマスの数
 pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
     if !scene.relative.is_empty() {
@@ -572,6 +656,23 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
                     undefined,
                     refine: matches!(cand, Cand::Zero(_)),
                 });
+            }
+            // 線の上で、ほかの原子が符号を変えずに 0 に触れる点（#373）
+            for (p, j, seg) in touches_on_lines(scene, cand, &lines, cell) {
+                let s0 = starts[seg.0];
+                let mut zero = scene.atoms_zero_at(p);
+                let mut undefined = Vec::new();
+                for a in [k, j] {
+                    if !zero.contains(&a) && (a == j || matches!(cand, Cand::Zero(_))) {
+                        zero.push(a);
+                    }
+                }
+                if matches!(cand, Cand::Pole(_)) {
+                    zero.retain(|&a| a != k);
+                    undefined.push(k);
+                }
+                let arms = seg.1.iter().map(|&i| (src.id, kinds[s0 + i])).collect();
+                specials.push(Special { p, arms, zero, undefined, refine: false });
             }
             // ほかの原子の線と重なる線分（`0 ≤ x` の x = 0 と、≠ の式の段差の x = 0 など）は、先に引いた線に任せて引かない
             // 種類の続きごとに実線・破線へ

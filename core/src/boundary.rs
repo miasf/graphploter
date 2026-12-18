@@ -12,7 +12,8 @@
 //!   点の上で 0 でなく定義される、候補でない原子は、側の点でも点の上の値を使う（δ → 0 の極限。角の δ ほど先の偽の縁を作らない。#371）
 //! - 点の上は、候補を作った原子を計算せずに「ちょうど 0」とし、ほかの原子は、値が許し ε（その原子の、表示範囲での
 //!   |g| の最大の 10⁻⁶ 倍。`lib.rs` の `strict_margin` と同じ）より 0 に近ければ「ちょうど 0」とする。
-//!   「ちょうど 0」は、値を 0 に置き換えるのと同じ（< は偽、≤・= は真、≠ は偽）
+//!   「ちょうど 0」は、値を 0 に置き換えるのと同じ（< は偽、≤・= は真、≠ は偽）。ただし 2D の線の上の点（[`SetScene::triples`]）では、
+//!   線を横切る原子は ε で 0 にせず本当の値を使う（線分の種類の見本の点なので。交わる 1 点のまわりの ε の帯を短い線にしない。#373）
 //! - 型が「薄い部分」(0,1,0) か「切れ目」(1,0,1) になったら、δ を 1/100 にして 2 回まで調べ直す（δ より薄い領域を飛び越えない）
 
 use crate::eval::{Params, Program};
@@ -864,12 +865,56 @@ impl SetScene {
                 vs.iter_mut().filter(|v| v.abs() <= e).for_each(|v| *v = 0.0);
             }
         }
+        self.unzero_crossings(cand, pts, normals, &mut on);
         // 点の上で 0 でない原子は、側の点でも点の上の符号のまま（候補の原子と、0・定義されない原子は側の点で計算する）
         let keep = match cand {
             Cand::Jump(k) => Some(k),
             _ => None,
         };
         self.sides_of(&on, pts, normals, delta, keep)
+    }
+
+    /// 2D の線の上の点（[`SetScene::triples`]）で、許し ε の中で「ちょうど 0」にした、候補でない原子のうち、線を横切る（勾配が法線と
+    /// 平行でない）ものは、点の上の本当の値に戻す（#373）。
+    ///
+    /// 線の上の点は、線分の種類を決める見本（ふつうの点）なので、横切る原子が「ちょうど 0」になるのは、交わる 1 点だけのはず。
+    /// ε で 0 にすると、交わる所のまわりの ε の帯（1 次の零点で $\varepsilon/|\nabla g|$、$x^2+y^2$ の孤立した零点で $\sqrt{\varepsilon}$ ほど）が、
+    /// 点の型（交わる 1 点の所属）を持った短い線になる。閉じた三角形から角で触れる閉じた三角形を抜いた (0, 1/2) では、線 x = 0 の上の
+    /// 帯が「含まない縁」の短い破線になり、来ている線に実線と破線が混ざって白丸が付かなかった（$0 \le x,\ 0 \le y,\ x^2+y^2 \ne 0$ の角も同じ）。
+    /// 本当の値を使えば、種類の変わり目は本当の交点に来て、交点の型は特別な点（[`SetScene::point_type_at`]。ε で 0 にする）で決まる。
+    /// 値がちょうど 0（見本が交点の上に落ちた）なら、線に沿って対角線の 10⁻⁹ 倍ずらした点の値を使う（片側の線分の種類）。
+    /// 勾配が法線とほぼ平行な原子（同じ線を別の式で書いた $y > x^2,\ y < x^2$・接する線）は、前のまま ε で 0 にする
+    fn unzero_crossings(&self, cand: Cand, pts: &[[f64; 3]], normals: &[[f64; 3]], on: &mut [Vec<f64>]) {
+        if self.dims != 2 || !self.relative.is_empty() {
+            return;
+        }
+        let own = match cand {
+            Cand::Zero(k) | Cand::Pole(k) | Cand::Jump(k) => k,
+        };
+        let mut raw: Option<Vec<Vec<f64>>> = None;
+        for j in 0..on.len() {
+            if j == own {
+                continue;
+            }
+            for i in 0..pts.len() {
+                if on[j][i] != 0.0 {
+                    continue;
+                }
+                let raw = raw.get_or_insert_with(|| self.values(pts));
+                let v = raw[j][i];
+                if !v.is_finite() || !self.crosses(j, pts[i], normals[i]) {
+                    continue;
+                }
+                on[j][i] = if v != 0.0 {
+                    v
+                } else {
+                    let n = normals[i];
+                    let q = axpy(pts[i], 1e-9 * self.size, [-n[1], n[0], 0.0]);
+                    let w = self.values(&[q])[j][0];
+                    if w.is_finite() { w } else { 0.0 }
+                };
+            }
+        }
     }
 
     /// [`SetScene::triples`] の、点の上の原子の値（原子ごとに点の数だけ。「ちょうど 0」は 0、定義されないは NaN）を

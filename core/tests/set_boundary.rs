@@ -2241,7 +2241,7 @@ fn big_and_or_inside_set_builder() {
 /// PT5 の 2: 点どうしの ≠（`(x,y)≠(1,1)`・定義した点の名前）は、差の長さ ≠ 0 として点を除く。角・辺の途中・円の上・内部の点に
 /// 白丸が 1 つ付き、開閉の判定は「どちらでもない」。前は組のままで原子の式にならず、「閉集合」・白丸なしだった。
 /// 有限集合を引く書き方（LaTeX の `\setminus\left\{\left(1,1\right)\right\}` は `∖⦃(1,1)⦄` になった）も同じ。
-/// 表示範囲は 3 通り（点が格子に乗らないものも。2 乗の和 $(x-1)^2+(y-1)^2 \ne 0$ では、格子に乗らないとき角のまわりが短い破線になり白丸が付かない）
+/// 表示範囲は 3 通り（点が格子に乗らないものも。2 乗の和 $(x-1)^2+(y-1)^2 \ne 0$ は squared_sum_ne_zero_leaves_one_hole。#373）
 #[test]
 fn point_ne_removes_points() {
     let views = [DOM, [-1.5, 1.5, -1.5, 1.5, -1.5, 1.5], [-1.37, 1.61, -1.29, 1.53, -1.5, 1.5]];
@@ -2382,7 +2382,7 @@ fn closed_corners_have_no_holes() {
 
 /// #371 の対照: 開いた円板の共通部分は角も入らないが、線が破線どうしなので印は付かず開集合。
 /// 1 枚だけ開いた円板にすると、破線の弧の両端（実線との角）に白丸が付き、どちらでもない。閉じた角の点を ≠ で除くと白丸
-/// （点どうしの ≠ は差の長さ ≠ 0。2 乗の和 $x^2+y^2 \ne 0$ は細かい格子で角のまわりが短い破線になり白丸が付かない。PT5 の 2 と同じ、前から）
+/// （点どうしの ≠ は差の長さ ≠ 0。2 乗の和 $x^2+y^2 \ne 0$ は squared_sum_ne_zero_leaves_one_hole。#373）
 #[test]
 fn open_and_half_open_corners_keep_their_holes() {
     let open = "⦃(x,y)∣x^2+y^2<1,(x-1)^2+y^2<1,(x-1/2)^2+(y-sqrt(3)/2)^2<1⦄";
@@ -2404,27 +2404,125 @@ fn open_and_half_open_corners_keep_their_holes() {
             let (kind, holes, _) = corners_in(punctured, dom, res);
             assert_eq!(kind, NEITHER, "角を除く {dom:?} {res}");
             assert!(holes.len() == 3 && near(&holes, [0.0, 0.0]), "角を除く {dom:?} {res}: 白丸 {holes:?}");
-            // 閉じた三角形から閉じた三角形を抜くと、抜いた辺は入らない（破線）。角の白丸は #373（細かい格子で 1 つ欠ける）
+            // 閉じた三角形から閉じた三角形を抜くと、抜いた辺は入らない（破線）。角の白丸は touching_closed_triangle_leaves_three_holes（#373）
             let (kind, _, _) = corners_in(tri, dom, res);
             assert_eq!(kind, NEITHER, "閉じた三角形を抜く {dom:?} {res}");
         }
     }
 }
 
+/// #373 の表示範囲（[`CORNER_VIEWS`] に、点が格子の線分の中点・頂点に乗るもの・乗らないものを足す）
+const PUNCTURE_VIEWS: [[f64; 6]; 6] = [
+    CORNER_VIEWS[0],
+    CORNER_VIEWS[1],
+    CORNER_VIEWS[2],
+    CORNER_VIEWS[3],
+    [-1.0, 2.0, -1.0, 2.0, -1.0, 1.0],
+    [-0.23, 1.37, -0.31, 1.13, -1.0, 1.0],
+];
+
+/// 開閉・白丸・黒丸・実線の長さ・破線の長さ（`set_info`）・破線の折れ線
+fn punctured_in(src: &str, dom: &[f64; 6], res: u32) -> (f64, Vec<f32>, Vec<f32>, f64, f64, Vec<f32>) {
+    let mut m = draw_view(src, "", dom, res, 0.0);
+    let info = m.set_info();
+    (info[0], m.take_holes(), m.take_marks(), info[2], info[1] - info[2], m.take_outline_dashed())
+}
+
+/// 破線の線分のうち、直線 $n \cdot p = c$（`n` は単位）の上に沿うもの（両端が 1e-5 より近く、長さ 1e-6 より長く、向きが直線に沿う）の数。
+/// ほかの線の、この直線の上の端で切れた長さの無いかけら（向きが直線に沿わない）は数えない
+fn dashed_along(dashed: &[f32], n: [f64; 2], c: f64) -> usize {
+    let pts: Vec<[f64; 2]> = dashed.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64]).collect();
+    let on = |p: &[f64; 2]| p[0].is_finite() && (n[0] * p[0] + n[1] * p[1] - c).abs() < 1e-5;
+    pts.windows(2)
+        .filter(|w| {
+            let d = [w[1][0] - w[0][0], w[1][1] - w[0][1]];
+            let len = d[0].hypot(d[1]);
+            on(&w[0]) && on(&w[1]) && len > 1e-6 && (n[0] * d[0] + n[1] * d[1]).abs() < 0.01 * len
+        })
+        .count()
+}
+
 /// #373: 閉じた三角形から、各辺に角で触れる閉じた三角形を抜くと、触れる 3 点は集合に入らないので白丸。
-/// 細かさ 150 では (0, 1/2) が、許し ε の帯の中の短い破線になって白丸が付かない（0a1f872 から同じ）
+/// 前は細かさ 150 で (0, 1/2) が白丸にならず、線 x = 0 の上の許し ε の帯（長さ 3 × 10⁻⁶ ほど）が「含まない縁」の短い破線になった
+/// （線の上の見本の点で、横切る原子 y − 1/2・x + y − 1/2 を ε で「ちょうど 0」にして、交わる 1 点の所属を線分の種類にしていた。0a1f872 から同じ）。
+/// 実線は外の三角形の周 2 + √2、破線は抜いた三角形の周 1 + √2/2 だけ
 #[test]
-#[ignore = "#373: 閉じた線の上の 1 点だけを抜いた所が、細かい格子で短い破線になる"]
 fn touching_closed_triangle_leaves_three_holes() {
     let tri = "⦃(x,y)∣x>=0,y>=0,x+y<=1⦄∖⦃(x,y)∣x<=1/2,y<=1/2,x+y>=1/2⦄";
     let near = |pts: &[f32], q: [f64; 2]| pts.chunks_exact(3).any(|p| (p[0] as f64 - q[0]).abs() < 1e-3 && (p[1] as f64 - q[1]).abs() < 1e-3);
-    for dom in &CORNER_VIEWS {
-        for res in [40, 80, 150] {
-            let (kind, holes, _) = corners_in(tri, dom, res);
+    let (solid, dashed) = (2.0 + 2f64.sqrt(), 1.0 + 2f64.sqrt() / 2.0);
+    for dom in &PUNCTURE_VIEWS {
+        for res in [40, 80, 150, 300] {
+            let (kind, holes, marks, s, d, lines) = punctured_in(tri, dom, res);
             assert_eq!(kind, NEITHER, "{dom:?} {res}");
+            assert!(marks.is_empty(), "{dom:?} {res}: 黒丸 {marks:?}");
             assert_eq!(holes.len(), 9, "{dom:?} {res}: 白丸 {holes:?}");
             for q in [[0.5, 0.0], [0.5, 0.5], [0.0, 0.5]] {
                 assert!(near(&holes, q), "{dom:?} {res}: 白丸 {q:?} が無い {holes:?}");
+            }
+            // 外の三角形の辺の上に破線は無い（長さは、角で線が少し短くなる前からのずれがあるので 1% まで）
+            let r = 0.5f64.sqrt();
+            for (name, n, c) in [("x = 0", [1.0, 0.0], 0.0), ("y = 0", [0.0, 1.0], 0.0), ("x + y = 1", [r, r], r)] {
+                assert_eq!(dashed_along(&lines, n, c), 0, "{dom:?} {res}: {name} の上の破線");
+            }
+            assert!(near_len(s, solid) && near_len(d, dashed), "{dom:?} {res}: 実線 {s}（正解 {solid}）・破線 {d}（正解 {dashed}）");
+        }
+    }
+}
+
+/// #373 の 2: 閉じた正方形の角・辺の途中の 1 点を、2 乗の和 ≠ 0 で除く。点のまわりの許し ε の帯は $\sqrt{\varepsilon}$ ほど
+/// （表示範囲 ±3 で 4 × 10⁻³）と広く、前は細かさ 150・300 で角のまわりが短い破線になり白丸が付かなかった。
+/// 白丸は除いた点の 1 つだけ、実線は周 4 の全部、破線は無い。辺の途中の点は、2 乗の和の原子の線が無く（符号を変えずに 0 に触れるだけ）、
+/// 孤立した零点が格子の線から離れると見つからなかった（−0.3〜1.3 × −0.4〜1.2 の細かさ 150）ので、線の上で触れる点を探す（`touches_on_lines`）
+#[test]
+fn squared_sum_ne_zero_leaves_one_hole() {
+    let rows = [
+        ("0<=x<=1,0<=y<=1,x^2+y^2≠0", [0.0, 0.0]),
+        ("0<=x<=1,0<=y<=1,(x-1)^2+(y-1)^2≠0", [1.0, 1.0]),
+        ("0<=x<=1,0<=y<=1,(x-1)^2+(y-0.3)^2≠0", [1.0, 0.3]),
+    ];
+    let near = |pts: &[f32], q: [f64; 2]| pts.chunks_exact(3).any(|p| (p[0] as f64 - q[0]).abs() < 1e-3 && (p[1] as f64 - q[1]).abs() < 1e-3);
+    for (src, p) in rows {
+        for dom in &PUNCTURE_VIEWS {
+            for res in [40, 80, 150, 300] {
+                let (kind, holes, marks, s, d, _) = punctured_in(src, dom, res);
+                assert_eq!(kind, NEITHER, "{src} {dom:?} {res}");
+                assert!(marks.is_empty(), "{src} {dom:?} {res}: 黒丸 {marks:?}");
+                assert!(holes.len() == 3 && near(&holes, p), "{src} {dom:?} {res}: 白丸 {holes:?}（正解 {p:?}）");
+                assert!(near_len(s, 4.0) && d == 0.0, "{src} {dom:?} {res}: 実線 {s}・破線 {d}");
+            }
+        }
+    }
+}
+
+/// #374: 線に接する円の外 $y \ge 0,\ x^2+(y-1)^2 > 1$ の接点 (0, 0) は集合に入らないので白丸 1 つ。
+/// 細かさ 300 では、接する原子の許し ε の帯の両端（−0.3〜1.3 × −0.4〜1.2 で ±1.6 × 10⁻³、±3 で ±3 × 10⁻⁴）に 2 つ付く
+#[test]
+#[ignore = "#374: 線に接する円の外の接点の白丸が、細かい格子で接点の両脇に 2 つ付く"]
+fn tangent_circle_leaves_one_hole_at_touch_point() {
+    let src = "y>=0,x^2+(y-1)^2>1";
+    for dom in &PUNCTURE_VIEWS {
+        for res in [40, 80, 150, 300] {
+            let (kind, holes, marks, _, _, _) = punctured_in(src, dom, res);
+            assert_eq!(kind, NEITHER, "{dom:?} {res}");
+            assert!(marks.is_empty(), "{dom:?} {res}: 黒丸 {marks:?}");
+            assert!(holes.len() == 3 && holes[0].abs() < 1e-6 && holes[1].abs() < 1e-6, "{dom:?} {res}: 白丸 {holes:?}");
+        }
+    }
+}
+
+/// #375: 辺の線は角まで届く（実線の長さが周の長さ）。−0.3〜1.3 × −0.4〜1.2 の細かさ 150 では、y = 0・y = 1 の線が x = 1 の手前
+/// 1.33 × 10⁻³（格子の線 x = 1.00133 との差だけ反対側）で終わり、正方形の周が 3.99733 になる
+#[test]
+#[ignore = "#375: 辺の線が角の手前で格子の端数だけ短く終わる"]
+fn edges_reach_the_corners() {
+    let rows = [("0<=x<=1,0<=y<=1", 4.0), ("⦃(x,y)∣x>=0,y>=0,x+y<=1⦄", 2.0 + 2f64.sqrt())];
+    for (src, want) in rows {
+        for dom in &PUNCTURE_VIEWS {
+            for res in [40, 80, 150, 300] {
+                let (kind, _, _, s, d, _) = punctured_in(src, dom, res);
+                assert_eq!(kind, CLOSED, "{src} {dom:?} {res}");
+                assert!((s - want).abs() < 1e-4 && d == 0.0, "{src} {dom:?} {res}: 実線 {s}（正解 {want}）・破線 {d}");
             }
         }
     }
