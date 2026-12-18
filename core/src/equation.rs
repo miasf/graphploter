@@ -922,6 +922,16 @@ fn definition_source(source: &str, params: &Params, space: &Space) -> Option<Opt
     }
     let (name, arity, tuple) = crate::expand::definition_line(&chain.exprs[0])?;
     let shown = space.shown();
+    // 媒介変数 u, v, t を使う値の定義 `W = u + iv`（#370）: 誤りでなく、使う行で展開する式の定義（描かない）
+    if arity == 0 && !tuple && matches!(chain.exprs[0], Expr::Var(_)) {
+        if let Ok(body) = crate::expand::expand(&chain.exprs[0], params) {
+            let free = crate::expand::free_param_vars(&body, params);
+            if !free.is_empty() && !matches!(body, Expr::Tuple(_)) {
+                crate::expand::mark_def_line(&name, Some(format!("{} を含む式。使う行で展開します", free.join(", "))));
+                return Some(None);
+            }
+        }
+    }
     // フラクタルの行（脱出時間・ニュートン法・収束・iterate）だけが使う定義は描かない（文書 3 の F7 の 2）。
     // y = f(x) の曲線・z = X(x, y) の面・写像の矢印が、フラクタルの図に重なって覆うため。ほかの行も使うなら今までどおり描く（画面が決めて渡す）
     if crate::fractal::fractal_def(&name) {

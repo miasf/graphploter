@@ -269,6 +269,22 @@ fn uses_order_value(e: &Expr) -> bool {
     found.get()
 }
 
+/// 値の定義の右辺 `e` が使う、スライダーでない媒介変数の名前（t, u, v, t₁, …。出てきた順）。座標を使う式は空（#370）。
+///
+/// `W = u + iv` のような式は、スライダー（パラメータ）の値でなく、使う行（曲面の行など）の媒介変数の式なので、
+/// 引数の無い定義にして使う行の中で展開する（関数の定義 `W(u, v) = u + iv` を書かなくてよい）。
+/// - 媒介変数がスライダーなら（`u = 1` の行がある）、今までどおりスライダーの値の式（パラメータの定義。使ったスライダーは `lastUsedParams`）
+/// - 座標を使う式（`R = x^2 + y^2`）は今までどおり方程式（R がスライダーなら陰関数）
+/// - Σ・∫ などが束縛する添字（`a = Σ_{t=1}^{3} t`）は数えない（[`Expr::collect_vars`] が外へ出さない）
+pub fn free_param_vars(e: &Expr, params: &Params) -> Vec<String> {
+    let mut vars = Vec::new();
+    e.collect_vars(&mut vars);
+    if vars.iter().any(|v| crate::equation::coord_index(v).is_some()) {
+        return Vec::new();
+    }
+    vars.into_iter().filter(|v| crate::equation::is_param_var(v) && !params.contains_key(v)).collect()
+}
+
 /// 式が座標（x, y, z, …）を使うか
 fn uses_coordinates(e: &Expr) -> bool {
     let mut vars = Vec::new();
@@ -346,7 +362,12 @@ impl Defs {
                 if !definable(name) || params.contains_key(name) || names.contains(name) {
                     continue;
                 }
-                if uses_function_value(&chain.exprs[1], &names) || has_vector_or_matrix(&chain.exprs[1]) || uses_order_value(&chain.exprs[1]) {
+                // 媒介変数 u, v, t を使う値 `W = u + iv` も、使う行で展開する式の定義（#370）
+                if uses_function_value(&chain.exprs[1], &names)
+                    || has_vector_or_matrix(&chain.exprs[1])
+                    || uses_order_value(&chain.exprs[1])
+                    || !free_param_vars(&chain.exprs[1], params).is_empty()
+                {
                     names.push(name.clone());
                     values.push((k, name.clone()));
                 }
