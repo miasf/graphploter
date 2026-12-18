@@ -191,7 +191,7 @@
   -->
   {#if fields}
     {#each bound as b (b.key)}
-      <FieldExprLine label={b.label} latex={fields.of(b.key).expr ?? ''} state={fields.of(b.key).state} onAddSlider={fields.onAddSlider} twoLines />
+      <FieldExprLine label={b.label} latex={fields.of(b.key).expr ?? ''} state={fields.of(b.key).state} onAddSlider={fields.onAddSlider} listNote={fields.listNote} twoLines />
     {/each}
   {/if}
 </div>

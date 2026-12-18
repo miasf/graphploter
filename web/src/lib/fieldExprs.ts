@@ -176,6 +176,8 @@ export interface FieldBinding {
 export interface FieldHost {
   of: (key: string) => FieldBinding
   onAddSlider: (name: string) => void
+  /** 欄の下の 1 行に「a のスライダーは式の一覧にあります」を足す（式の ⚙ の中のパネル。D10） */
+  listNote?: boolean
 }
 
 /** 座標の組 (i, j) の回転角の鍵（'rot.01' は xy。番号は 0〜9 なので 2 桁） */
@@ -218,4 +220,46 @@ export function staleLayoutKeys(keys: string[], fixed: (k: number) => boolean, r
 export function domainKeyOf(key: string): 'xmin' | 'xmax' | 'ymin' | 'ymax' | 'zmin' | 'zmax' | null {
   const m = /^domain\.([xyz](?:min|max))$/.exec(key)
   return m ? (m[1] as 'xmin') : null
+}
+
+// ---- 式ごとの欄（文書 20 の PF2。式の ⚙ と、行の中の累積関数の x₀・リーマン和の n・この式の断面の値） ----
+
+/** 式ごとの欄のうち、式を保存しない欄（累積関数の x₀。値の item.accumAt を保存しないので、式も保存しない。B1） */
+export const UNSAVED_ITEM_FIELDS: readonly string[] = ['accumAt']
+
+/** 行の fieldExprs のうち保存する分（式を保存しない欄を除く。残らなければ undefined） */
+export function savedItemFieldExprs(x: FieldExprs | undefined): FieldExprs | undefined {
+  if (!x) return undefined
+  const kept = Object.entries(x).filter(([k]) => !UNSAVED_ITEM_FIELDS.includes(k))
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined
+}
+
+/**
+ * 式ごとの欄の下の 1 行を出す所: 行の中（x₀・n・断面の値は、行の中の操作のすぐ下）か ⚙ のタブ（look・grid・rotate）。
+ * C の欄（PF3）は見た目のタブにある
+ */
+export function itemFieldPlace(key: string): 'accum' | 'riemann' | 'slice' | 'look' | 'grid' | 'rotate' {
+  if (key === 'accumAt') return 'accum'
+  if (key === 'riemann.n') return 'riemann'
+  if (/^slice\./.test(key)) return 'slice'
+  if (/^grid\./.test(key)) return 'grid'
+  if (/^(rot|center)\.\d+$/.test(key)) return 'rotate'
+  return 'look'
+}
+
+/**
+ * 式ごとの欄の、欄の下の 1 行に出す名前。gridAxis は格子線の方向の名前（'x' → 画面の横の座標の名前・'u' → 1 つ目の媒介変数の名前。⚙ の欄と同じ名前にする）、
+ * name は断面の座標の名前の出し方（'w_2' → 'w₂'）。知らない鍵は鍵のまま
+ */
+export function itemFieldLabel(key: string, gridAxis: (a: string) => string = (a) => a, name: (n: string) => string = (n) => n): string {
+  if (key === 'paintRange.0') return '色の範囲の最小'
+  if (key === 'paintRange.1') return '色の範囲の最大'
+  if (key === 'grid.division.uv') return '面の分割数'
+  let m = /^grid\.division\.(\w+)$/.exec(key)
+  if (m) return `${gridAxis(m[1])} 方向の分割数`
+  m = /^grid\.spacing\.(\w+)$/.exec(key)
+  if (m) return `${gridAxis(m[1])} 方向の格子線の間隔`
+  m = /^slice\.(.+)$/.exec(key)
+  if (m) return `この式の ${name(m[1])} の値`
+  return ruleOf(key, 'item')?.label ?? key
 }

@@ -2,7 +2,6 @@
 
 import type { Cost } from './budget'
 import type { RangeSlider } from './abbrevRows'
-import type { FieldExprs, FieldState } from './fieldExprs'
 
 /** 表示範囲（直方体） */
 export interface Domain {
@@ -665,10 +664,6 @@ export interface PlotItem extends PlotStyle {
   rotation?: number[]
   /** この式だけの回転の中心（rotGroup が無いとき使う。無ければ原点） */
   center?: number[]
-  /** 式ごとの数の欄に書いた式（文書 20。鍵 → LaTeX。'rot.01'・'center.2' など。保存する） */
-  fieldExprs?: FieldExprs
-  /** 式ごとの数の欄の式を計算した結果（保存しない） */
-  fieldState?: Record<string, FieldState>
   /** 媒介変数が4つ以上の図形で、固定する媒介変数の範囲を何等分した所に面を描くか（無い・1 なら両端だけ） */
   layers?: number
   /** 媒介変数が3つ以上の図形を、面ではなく辺だけで描くか（無ければ面） */
@@ -833,6 +828,13 @@ export interface PlotItem extends PlotStyle {
   pane?: PaneOptions
   /** 小窓を出す点があるときの、この行の出す場所（無ければ自動: 束ねた文字を使う行は小窓。文書 18 の D2）。保存は PP3 */
   place?: 'pane' | 'main'
+  /**
+   * この式の数の欄に書いた式（文書 20 の PF2。鍵 → LaTeX。'opacity' → '10a' など。fieldExprs.ts の FIELD_RULES の item の鍵）。
+   * 値は今の所（opacity など）に入れるので、計算エンジンには今までどおり数を送る。保存する（累積関数の x₀ の 'accumAt' だけは保存しない）
+   */
+  fieldExprs?: Record<string, string>
+  /** fieldExprs を今のパラメータと定義で計算した結果（値と使った名前・誤り。保存しない） */
+  fieldState?: Record<string, import('./fieldExprs').FieldState>
   /** 最後の 2D の結果の、臨界点の案内（文書 3 の F7 の 3。初項がどの臨界点とも違うマンデルブロ集合の形の行だけ。保存しない） */
   criticalHint?: CriticalHint
   /**

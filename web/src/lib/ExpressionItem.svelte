@@ -18,6 +18,8 @@
   import { isQuadraticForm, QUADRATIC_AXES_GROUP } from './linearKeys'
   import ColorPicker from './ColorPicker.svelte'
   import EditableValue from './EditableValue.svelte'
+  import FieldExprLine from './FieldExprLine.svelte'
+  import { itemFieldLabel, itemFieldPlace } from './fieldExprs'
   import MiniGraph from './MiniGraph.svelte'
   import MathInput from './MathInput.svelte'
   import LimitLesson from './LimitLesson.svelte'
@@ -420,6 +422,13 @@
     /** フォルダの一覧と、この式をフォルダに入れる・出す（0 なら外へ、'new' なら新しいフォルダへ） */
     folders: Folder[]
     onFolder: (fid: number | 'new') => void
+    /**
+     * 数の欄にパラメータの式を書いた（latex）・数に戻した（null）（文書 20 の PF2。鍵は fieldExprs.ts の item の鍵）。
+     * 式は App が今のスライダーの値で計算し、今の on… と同じ道で値を入れる（item.fieldExprs・item.fieldState）
+     */
+    onFieldExpr?: (key: string, latex: string | null) => void
+    /** 欄の下の 1 行の「a のスライダーを追加」（inRow: 行の中の欄。行のすぐ上に足す。⚙ の欄は一覧の一番上） */
+    onFieldAddSlider?: (name: string, inRow: boolean) => void
   }
   let {
     item,
@@ -612,7 +621,36 @@
     onMatrixCoord,
     folders,
     onFolder,
+    onFieldExpr,
+    onFieldAddSlider,
   }: Props = $props()
+
+  // ---- 数の欄に書いた式（文書 20 の PF2） ----
+  /** 欄 key が式で決めているか（その欄の range・▶ を止める。D4） */
+  const bound = (key: string) => item.fieldExprs?.[key] !== undefined
+  /** 欄が式の間の range・▶ の説明 */
+  const BOUND_TITLE = '欄に式を書いています（欄に数を書くと式が外れます）'
+  /** EditableValue に渡す、式の欄の props（決まりの表の鍵・式・式を書いた／外した・App が計算した結果） */
+  function fieldProps(key: string) {
+    return {
+      field: key,
+      fieldScope: 'item' as const,
+      expr: item.fieldExprs?.[key],
+      onExpr: onFieldExpr ? (l: string | null) => onFieldExpr(key, l) : undefined,
+      exprState: item.fieldState?.[key],
+    }
+  }
+  /** 欄の下の 1 行に出す、式で決めている欄（place の所の分） */
+  function fieldLines(place: ReturnType<typeof itemFieldPlace>, only?: (key: string) => boolean) {
+    return Object.keys(item.fieldExprs ?? {}).filter((k) => itemFieldPlace(k) === place && (!only || only(k)))
+  }
+  /** 格子線の方向の名前（⚙ の欄と同じ: x・y・z は画面の軸の名前、u・v・w は媒介変数の名前） */
+  function gridAxisName(a: string): string {
+    const k = ['x', 'y', 'z'].indexOf(a)
+    if (k >= 0) return prettyName(axisNames[k])
+    const j = ['u', 'v', 'w'].indexOf(a)
+    return prettyName(j >= 0 ? (item.params[j] ?? a) : a)
+  }
 
   /** フォルダを選ぶ欄を開いているか */
   let choosingFolder = $state(false)
@@ -1249,6 +1287,8 @@
   const groupName = $derived(groups.find((g) => g.id === groupId)?.name)
 
   /** 媒介変数に沿った格子線の分割数を変える。面の集まり（媒介変数4つ以上）は、面の2方向を同じ分割にする */
+  /** 分割数の欄の鍵（面の集まりは u・v を同じ分割にするので 'uv'。App の itemField が同じ道で入れる） */
+  const divisionKey = (axis: 'u' | 'v' | 'w') => `grid.division.${isSheets ? 'uv' : axis}`
   function setDivision(axis: 'u' | 'v' | 'w', n: number) {
     onGrid(isSheets ? { ...item.grid, u: n, v: n } : { ...item.grid, [axis]: n })
   }
@@ -1422,6 +1462,28 @@
   }
   $effect(() => () => clearInterval(riemannTimer))
 </script>
+
+<!--
+  数の欄を式で決めているときの、欄の下の 1 行（文書 20 の PF2。値か、誤りと「a のスライダーを追加」）。
+  inRow: 行の中の欄（x₀・n・断面の値。スライダーは行のすぐ上に足す）。⚙ の欄は一番上に足し、「a のスライダーは式の一覧にあります」（D10）
+-->
+{#snippet fieldLineRows(keys: string[], inRow: boolean)}
+  {#if keys.length > 0}
+    <!-- 誤り（ボタン付き）の行と値の行で折り返しの数が違っても、一度出た高さは下げない（ボタンを押して行が縮むと、
+         下の端まで送った ⚙ の中身が下がる。欄を外したときだけ下げる） -->
+    <div class="field-lines" use:keepTallest={keys.join('|')}>
+      {#each keys as key (key)}
+        <FieldExprLine
+          label={itemFieldLabel(key, gridAxisName, prettyName)}
+          latex={item.fieldExprs?.[key] ?? ''}
+          state={item.fieldState?.[key]}
+          onAddSlider={(n) => onFieldAddSlider?.(n, inRow)}
+          listNote={!inRow}
+        />
+      {/each}
+    </div>
+  {/if}
+{/snippet}
 
 <!-- 値の行（押すと桁が変わる・長押しでコピー）。写し（#281）にも使う -->
 {#snippet valueRow(shown: ShownText)}
@@ -2067,17 +2129,21 @@
             step={(ac.max - ac.min) / 1000}
             value={ac.at}
             aria-label="累積関数の図の x₀"
+            disabled={bound('accumAt')}
+            title={bound('accumAt') ? BOUND_TITLE : undefined}
             oninput={(e) => onAccumAt(e.currentTarget.valueAsNumber)}
           />
-          <EditableValue chars={6} value={Number(ac.at.toPrecision(4))} label="x₀" onChange={(v) => onAccumAt(v)} />
+          <EditableValue chars={6} value={Number(ac.at.toPrecision(4))} label="x₀" onChange={(v) => onAccumAt(v)} {...fieldProps('accumAt')} />
           <button
             class="sweep-play"
             class:on={integralView.playing}
+            disabled={bound('accumAt')}
             onclick={onIntegralPlay}
             aria-label={integralView.playing ? '止める' : 'x₀ を動かす'}
             title={integralView.playing ? '止める' : 'x₀ を横の表示範囲の左の端から右の端まで動かす（6 秒）'}>{integralView.playing ? '❚❚' : '▶'}</button
           >
         </div>
+        {@render fieldLineRows(fieldLines('accum'), true)}
       {/if}
       {#if integralView && !integralView.error && integralView.sweep}
         <!-- 進み具合: 積分の範囲を、下の端から途中までにする（学習用。値は途中までの積分） -->
@@ -2129,17 +2195,34 @@
                 step="1"
                 value={Math.min(64, r.n)}
                 aria-label="分割数 n"
+                disabled={bound('riemann.n')}
+                title={bound('riemann.n') ? BOUND_TITLE : undefined}
                 oninput={(e) => onRiemann(r.method, e.currentTarget.valueAsNumber)}
               />
-              <EditableValue chars={4} value={r.n} label="分割数 n" onChange={(v) => onRiemann(r.method, v)} />
+              <EditableValue
+                chars={4}
+                value={r.n}
+                label="分割数 n"
+                onChange={(v) => onRiemann(r.method, v)}
+                {...fieldProps('riemann.n')}
+                onExpr={onFieldExpr
+                  ? (l) => {
+                      // ▶ で n を増やしている途中に式を書いたら止める（欄と ▶ が同じ値を取り合わない）
+                      if (l !== null && riemannPlaying) toggleRiemannPlay()
+                      onFieldExpr('riemann.n', l)
+                    }
+                  : undefined}
+              />
               <button
                 class="sweep-play"
                 class:on={riemannPlaying}
+                disabled={bound('riemann.n')}
                 onclick={toggleRiemannPlay}
                 aria-label={riemannPlaying ? '止める' : 'n を増やしていく'}
                 title={riemannPlaying ? '止める' : 'n を 1 から 64 まで増やしていく'}>{riemannPlaying ? '❚❚' : '▶'}</button
               >
             </div>
+            {@render fieldLineRows(fieldLines('riemann'), true)}
           {/if}
         </div>
       {/if}
@@ -2455,11 +2538,18 @@
             step={(sliceMax - sliceMin) / 200}
             value={item.slice![name]}
             aria-label="この式の {name} の値"
+            disabled={bound(`slice.${name}`)}
+            title={bound(`slice.${name}`) ? BOUND_TITLE : undefined}
             oninput={(e) => onSlice(name, e.currentTarget.valueAsNumber)}
           />
-          <EditableValue chars={6} value={item.slice![name]} label="この式の {name} の値" onChange={(v) => onSlice(name, v)} />
-          <button class="link" title="次元の設定の値に戻す" aria-label="{name} を全体の値に戻す" onclick={() => onSlice(name, null)}>×</button>
+          <EditableValue chars={6} value={item.slice![name]} label="この式の {name} の値" onChange={(v) => onSlice(name, v)} {...fieldProps(`slice.${name}`)} />
+          <!-- × は式も外す（⟲ と同じ。D4） -->
+          <button class="link" title="次元の設定の値に戻す" aria-label="{name} を全体の値に戻す" onclick={() => {
+            onFieldExpr?.(`slice.${name}`, null)
+            onSlice(name, null)
+          }}>×</button>
         </div>
+        {@render fieldLineRows(fieldLines('slice', (k) => k === `slice.${name}`), true)}
       {/each}
     {:else}
       {#each hiddenCoords.filter((n) => n in item.ranges) as name (name)}
@@ -3233,11 +3323,13 @@
               step="0.5"
               value={item.lineWidth}
               aria-label="線の太さ"
+              disabled={bound('lineWidth')}
+              title={bound('lineWidth') ? BOUND_TITLE : undefined}
               oninput={(e) => onLineWidth(e.currentTarget.valueAsNumber)}
             />
             <span class="value">
               <EditableValue
-                chars={5} value={item.lineWidth} label="線の太さ" suffix=" px" min={0.5} max={20} onChange={onLineWidth} />
+                chars={5} value={item.lineWidth} label="線の太さ" suffix=" px" onChange={onLineWidth} {...fieldProps('lineWidth')} />
             </span>
           </div>
           {@render drawModeRow()}
@@ -3387,6 +3479,8 @@
               step="0.05"
               value={item.opacity}
               aria-label="面の濃さ"
+              disabled={bound('opacity')}
+              title={bound('opacity') ? BOUND_TITLE : undefined}
               oninput={(e) => onOpacity(e.currentTarget.valueAsNumber)}
             />
             <span class="value">
@@ -3396,9 +3490,8 @@
                 label="面の濃さ（%）"
                 suffix="%"
                 format={(v) => String(Math.round(v))}
-                min={0}
-                max={100}
                 onChange={(v) => onOpacity(v / 100)}
+                {...fieldProps('opacity')}
               />
             </span>
           </div>
@@ -3415,12 +3508,13 @@
                 step="1"
                 value={item.layers ?? 1}
                 aria-label="中の面（固定する媒介変数の分割数）"
+                disabled={bound('layers')}
+                title={bound('layers') ? BOUND_TITLE : undefined}
                 oninput={(e) => onLayers(e.currentTarget.valueAsNumber)}
               />
               <span class="value">
                 <EditableValue
-                  chars={5} value={item.layers ?? 1} label="固定する媒介変数の分割数" suffix=" 等分" min={1} max={MAX_LAYERS}
-                  integer onChange={onLayers} />
+                  chars={5} value={item.layers ?? 1} label="固定する媒介変数の分割数" suffix=" 等分" onChange={onLayers} {...fieldProps('layers')} />
               </span>
             </div>
             <p class="hint">
@@ -3664,9 +3758,10 @@
             <div class="sliders">
               <span class="label">色のずれ</span>
               <input type="range" min="0" max="1" step="0.01" value={look.shift} aria-label="色のずれ"
+                disabled={bound('fractal.shift')} title={bound('fractal.shift') ? BOUND_TITLE : undefined}
                 oninput={(e) => onFractal({ shift: e.currentTarget.valueAsNumber })} />
               <span class="value">
-                <EditableValue chars={5} value={look.shift} label="色のずれ" min={0} max={1} onChange={(v) => onFractal({ shift: v })} />
+                <EditableValue chars={5} value={look.shift} label="色のずれ" onChange={(v) => onFractal({ shift: v })} {...fieldProps('fractal.shift')} />
               </span>
             </div>
             {#if iterateMotion}
@@ -3703,9 +3798,10 @@
             <div class="sliders">
               <span class="label">色の周期</span>
               <input type="range" min="2" max="256" step="1" value={look.period} aria-label="色の周期（何回で配色を 1 周するか）"
+                disabled={bound('fractal.period')} title={bound('fractal.period') ? BOUND_TITLE : undefined}
                 oninput={(e) => onFractal({ period: e.currentTarget.valueAsNumber })} />
               <span class="value">
-                <EditableValue chars={5} value={look.period} label="色の周期" suffix=" 回" min={0.1} onChange={(v) => onFractal({ period: v })} />
+                <EditableValue chars={5} value={look.period} label="色の周期" suffix=" 回" onChange={(v) => onFractal({ period: v })} {...fieldProps('fractal.period')} />
               </span>
             </div>
             <div class="row wrap">
@@ -3741,9 +3837,10 @@
             <div class="sliders">
               <span class="label">色のずれ</span>
               <input type="range" min="0" max="1" step="0.01" value={look.shift} aria-label="色のずれ"
+                disabled={bound('fractal.shift')} title={bound('fractal.shift') ? BOUND_TITLE : undefined}
                 oninput={(e) => onFractal({ shift: e.currentTarget.valueAsNumber })} />
               <span class="value">
-                <EditableValue chars={5} value={look.shift} label="色のずれ" min={0} max={1} onChange={(v) => onFractal({ shift: v })} />
+                <EditableValue chars={5} value={look.shift} label="色のずれ" onChange={(v) => onFractal({ shift: v })} {...fieldProps('fractal.shift')} />
               </span>
             </div>
             <div class="row wrap">
@@ -3773,9 +3870,10 @@
             <div class="sliders">
               <span class="label">明るさ</span>
               <input type="range" min="1" max="64" step="1" value={look.fade} aria-label="明るさの減り方（何回で明るさが半分になるか）"
+                disabled={bound('fractal.fade')} title={bound('fractal.fade') ? BOUND_TITLE : undefined}
                 oninput={(e) => onFractal({ fade: e.currentTarget.valueAsNumber })} />
               <span class="value">
-                <EditableValue chars={5} value={look.fade} label="明るさが半分になる回数" suffix=" 回" min={0.1} onChange={(v) => onFractal({ fade: v })} />
+                <EditableValue chars={5} value={look.fade} label="明るさが半分になる回数" suffix=" 回" onChange={(v) => onFractal({ fade: v })} {...fieldProps('fractal.fade')} />
               </span>
             </div>
             <!-- 色の付け方（文書 3 の F8）: 塗り方（根ごと・収束の回数だけ）・配色・写し方・領域の種類 -->
@@ -3800,9 +3898,10 @@
             <div class="sliders">
               <span class="label">色のずれ</span>
               <input type="range" min="0" max="1" step="0.01" value={look.shift} aria-label="色のずれ"
+                disabled={bound('fractal.shift')} title={bound('fractal.shift') ? BOUND_TITLE : undefined}
                 oninput={(e) => onFractal({ shift: e.currentTarget.valueAsNumber })} />
               <span class="value">
-                <EditableValue chars={5} value={look.shift} label="色のずれ" min={0} max={1} onChange={(v) => onFractal({ shift: v })} />
+                <EditableValue chars={5} value={look.shift} label="色のずれ" onChange={(v) => onFractal({ shift: v })} {...fieldProps('fractal.shift')} />
               </span>
             </div>
             {@render motionItems(false)}
@@ -3830,9 +3929,10 @@
             <div class="sliders">
               <span class="label">辺の太さ</span>
               <input type="range" min="0" max="8" step="0.5" value={Math.min(tl.edge, 8)} aria-label="敷き詰めの辺の太さ（px）"
+                disabled={bound('fractal.edge')} title={bound('fractal.edge') ? BOUND_TITLE : undefined}
                 oninput={(e) => onFractal({ edge: e.currentTarget.valueAsNumber })} />
               <span class="value">
-                <EditableValue chars={5} value={tl.edge} label="敷き詰めの辺の太さ（0 で描かない）" suffix=" px" min={0} onChange={(v) => onFractal({ edge: v })} />
+                <EditableValue chars={5} value={tl.edge} label="敷き詰めの辺の太さ（0 で描かない）" suffix=" px" onChange={(v) => onFractal({ edge: v })} {...fieldProps('fractal.edge')} />
               </span>
             </div>
             <PaletteStrip
@@ -3843,17 +3943,19 @@
             <div class="sliders">
               <span class="label">色の周期</span>
               <input type="range" min="1" max="24" step="1" value={tl.period} aria-label="敷き詰めの色の周期（多角形の何層で配色を 1 周するか）"
+                disabled={bound('fractal.tilePeriod')} title={bound('fractal.tilePeriod') ? BOUND_TITLE : undefined}
                 oninput={(e) => onFractal({ tilePeriod: e.currentTarget.valueAsNumber })} />
               <span class="value">
-                <EditableValue chars={5} value={tl.period} label="敷き詰めの色の周期" suffix=" 層" min={0.01} onChange={(v) => onFractal({ tilePeriod: v })} />
+                <EditableValue chars={5} value={tl.period} label="敷き詰めの色の周期" suffix=" 層" onChange={(v) => onFractal({ tilePeriod: v })} {...fieldProps('fractal.tilePeriod')} />
               </span>
             </div>
             <div class="sliders">
               <span class="label">色のずれ</span>
               <input type="range" min="0" max="1" step="0.01" value={tl.shift} aria-label="敷き詰めの色のずれ"
+                disabled={bound('fractal.shift')} title={bound('fractal.shift') ? BOUND_TITLE : undefined}
                 oninput={(e) => onFractal({ shift: e.currentTarget.valueAsNumber })} />
               <span class="value">
-                <EditableValue chars={5} value={tl.shift} label="敷き詰めの色のずれ" min={0} max={1} onChange={(v) => onFractal({ shift: v })} />
+                <EditableValue chars={5} value={tl.shift} label="敷き詰めの色のずれ" onChange={(v) => onFractal({ shift: v })} {...fieldProps('fractal.shift')} />
               </span>
             </div>
             <label class="check">
@@ -4338,11 +4440,16 @@
                 {@const r = paintRange}
                 <div class="paint-range" role="group" aria-label="色の範囲">
                   <span class="label">色の範囲</span>
-                  <EditableValue chars={7} value={r[0]} label="色の範囲の最小" format={rangeText} onChange={(v) => v < r[1] && onPaintRange([v, r[1]])} />
+                  <EditableValue chars={7} value={r[0]} label="色の範囲の最小" format={rangeText} onChange={(v) => v < r[1] && onPaintRange([v, r[1]])} {...fieldProps('paintRange.0')} />
                   <span>〜</span>
-                  <EditableValue chars={7} value={r[1]} label="色の範囲の最大" format={rangeText} onChange={(v) => v > r[0] && onPaintRange([r[0], v])} />
+                  <EditableValue chars={7} value={r[1]} label="色の範囲の最大" format={rangeText} onChange={(v) => v > r[0] && onPaintRange([r[0], v])} {...fieldProps('paintRange.1')} />
                   {#if item.paintRange}
-                    <button class="link" onclick={() => onPaintRange(undefined)}>自動に戻す</button>
+                    <!-- 自動に戻すと、範囲の欄の式も外す（⟲ と同じ。D4） -->
+                    <button class="link" onclick={() => {
+                      onFieldExpr?.('paintRange.0', null)
+                      onFieldExpr?.('paintRange.1', null)
+                      onPaintRange(undefined)
+                    }}>自動に戻す</button>
                   {/if}
                 </div>
               {/if}
@@ -4778,11 +4885,11 @@
                   <MathInput small value={pr[2 * a + 1]} placeholder={ph[2 * a + 1]} label="小窓の {name} の最大" onInput={(v) => onPaneRange(2 * a + 1, v)} />
                 </div>
               {/each}
-              <!-- 欄の下の 1 行。a などの決めていない名前なら「a のスライダーを追加」（文書 20 の PF1。BF23 と同じボタン。2 行の高さの中に収める） -->
+              <!-- 欄の下の 1 行。a などの決めていない名前なら「a のスライダーを追加」（文書 20 の PF1。BF23 と同じボタン。⚙ の欄なので一覧の一番上に足す（D5）。2 行の高さの中に収める） -->
               <p class="hint pane-note two">
                 {paneOption.rangeNote ?? ''}
                 {#each addButtons(paneOption.rangeMissing ?? [], pr.join(' ')) as b (b.label)}
-                  <button type="button" class="pane-add" onclick={() => b.names.forEach((n) => onAddSlider(n))}>{b.label}</button>
+                  <button type="button" class="pane-add" onclick={() => [...b.names].reverse().forEach((n) => (onFieldAddSlider ? onFieldAddSlider(n, false) : onAddSlider(n)))}>{b.label}</button>
                 {/each}
               </p>
               <div class="sliders">
@@ -4821,6 +4928,8 @@
             </div>
             <p class="hint pane-note">{panePlace.why}</p>
           {/if}
+          <!-- 式で決めている欄の値・誤り（文書 20 の PF2。タブの下の端: 出入りしても上の項目は動かない） -->
+          {@render fieldLineRows(fieldLines('look'), false)}
         {:else if tab === 'grid'}
           <label class="check">
             <input
@@ -4842,7 +4951,8 @@
                   max={DIVISIONS.length - 1}
                   step="1"
                   value={k}
-                  disabled={!item.grid.enabled}
+                  disabled={!item.grid.enabled || bound(divisionKey(axis))}
+                  title={bound(divisionKey(axis)) ? BOUND_TITLE : undefined}
                   aria-label="{isSheets ? '面' : `${item.params[n]} 方向`}の分割数"
                   oninput={(e) => setDivision(axis, DIVISIONS[e.currentTarget.valueAsNumber])}
                 />
@@ -4852,10 +4962,8 @@
                     value={item.grid[axis] ?? item.grid.v}
                     label="{isSheets ? '面' : `${item.params[n]} 方向`}の分割数"
                     suffix=" 等分"
-                    min={0}
-                    max={200}
-                    integer
                     onChange={(v) => setDivision(axis, v)}
+                    {...fieldProps(divisionKey(axis))}
                   />
                 </span>
               {/each}
@@ -4870,7 +4978,8 @@
                 max={options.length}
                 step="1"
                 value={index}
-                disabled={!item.grid.enabled}
+                disabled={!item.grid.enabled || bound(`grid.spacing.${axis}`)}
+                title={bound(`grid.spacing.${axis}`) ? BOUND_TITLE : undefined}
                 aria-label="{label}の格子線"
                 oninput={(e) =>
                   onGrid({ ...item.grid, [axis]: indexToSpacing(e.currentTarget.valueAsNumber, options) })}
@@ -4881,10 +4990,10 @@
                 chars={5}
                   value={item.grid[axis]}
                   label="{label}の格子線の間隔"
-                  min={0}
                   onChange={(v) =>
-                    // 0 以下は線なし。細かすぎると線が多くなりすぎるので、範囲の 1/400 までにする
+                    // 0 以下は線なし。細かすぎると線が多くなりすぎるので、範囲の 1/400 までにする（式の値は App の itemField が同じ決まりで入れる）
                     onGrid({ ...item.grid, [axis]: v <= 0 ? 0 : Math.max(v, ranges[axis] / 400) })}
+                  {...fieldProps(`grid.spacing.${axis}`)}
                 />
               </span>
             {/each}
@@ -4895,17 +5004,19 @@
               max="4"
               step="0.25"
               value={item.grid.width}
-              disabled={!item.grid.enabled}
+              disabled={!item.grid.enabled || bound('grid.width')}
+              title={bound('grid.width') ? BOUND_TITLE : undefined}
               aria-label="格子線の太さ"
               oninput={(e) => onGrid({ ...item.grid, width: e.currentTarget.valueAsNumber })}
             />
             <span class="value">
               <EditableValue
-                chars={5} value={item.grid.width} label="格子線の太さ" suffix=" px" min={0.25} max={10}
-                onChange={(v) => onGrid({ ...item.grid, width: v })} />
+                chars={5} value={item.grid.width} label="格子線の太さ" suffix=" px"
+                onChange={(v) => onGrid({ ...item.grid, width: v })} {...fieldProps('grid.width')} />
             </span>
           </div>
           <p class="hint">スライダーを右にするほど線が細かくなります。左端（間隔・分割数 0）で線なし。面の濃さ 0% で格子線だけになります。</p>
+          {@render fieldLineRows(fieldLines('grid'), false)}
         {:else if tab === 'rotate'}
           <div class="group-row">
             <span class="label">回転</span>

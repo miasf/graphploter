@@ -1,6 +1,6 @@
 // 数だけの欄にパラメータの式を書く（文書 20）の確かめ。開発サーバーを立ててから:
 //
-//   node scripts/check-param-fields.mjs [URL] [--shots 絵の置き場] [--only pc|phone]
+//   node scripts/check-param-fields.mjs [URL] [--shots 絵の置き場] [--only pc|phone] [--part a1|b]
 //
 // 欄の表（FIELDS）の欄ごとに、PC（1400×860・マウス）とスマホ（390×844・指）の幅で:
 //   (1) 欄に文字（a など）を書く → 赤い枠と「a のスライダーを追加」。値は前のまま
@@ -11,8 +11,9 @@
 //   (6) ボタンを押す前後で、欄と同じまとまりの操作（6 つの欄・リセットのボタン）の位置が同じ（0.5 px 以内）。スマホはシートとカードの上端も
 // ほかに: 表示範囲の -a・a で a を 2 → −2（逆にならない・理由が出る）、数と 2π の欄は結ばない、リセットで外れる、
 // 古い保存（fieldExprs の無い保存）が保存した数で開く、6 つの欄を a で決めて ▶ にした時の updateFieldExprs の時間。
-// PF1〜PF3 は FIELDS に欄を足す（open で欄を出し、read で今の値を読む）。PF1 の欄（全体の設定の残り A2〜A13）は
-// check-param-fields-pf1.mjs（欄ごとに別の欄のまとまり・パネルを開くので、欄の表と手順を分けた。同じ幅のページをもう 1 つ開いて流す）。
+// PF1〜PF3 は FIELDS に欄を足す（open で欄を出し、read で今の値を読む）。
+// PF2（式の ⚙ と行の中の欄。B の 16 種類）は ITEM_FIELDS（場面を開き直して流す。--part b でそれだけ、--part a1 で表示範囲だけ）。
+// PF1 の欄（全体の設定の残り A2〜A13）は check-param-fields-pf1.mjs（欄ごとに別の欄のまとまり・パネルを開くので、欄の表と手順を分けた。同じ幅のページをもう 1 つ開いて流す）。
 // ブラウザは自分で起こしたものだけ閉じる（Chrome をまとめて止めない）
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
@@ -23,9 +24,14 @@ const args = process.argv.slice(2)
 let url = 'http://localhost:5173/'
 let shots = null
 let only = null
+let part = null
+/** PF2 の欄の表を、この鍵の欄から流す（直している途中の確かめ用） */
+let from = null
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--shots') shots = args[++i]
   else if (args[i] === '--only') only = args[++i]
+  else if (args[i] === '--part') part = args[++i]
+  else if (args[i] === '--from') from = args[++i]
   else url = args[i]
 }
 const withStats = url.includes('?') ? `${url}&framestats=1` : `${url.replace(/\/?$/, '/')}?framestats=1`
@@ -56,6 +62,433 @@ async function openRange(ctx) {
   await page.locator('.settings-card .ranges').waitFor()
 }
 
+// ---- PF2: 式の ⚙ と行の中の数の欄（B の 16 種類） ----
+// 欄ごとに場面（保存の形の行）を開き直して (1)〜(6) を流す。場面は開く前に localStorage の前の版の自動保存（graphploter:state）に入れる
+// （開くと一覧の 1 つ目のグラフになる。library.ts の migrate）。行の値は window.__itemField(行の番号, 鍵) で読む（⚙ の欄と同じ単位）
+
+/** 場面: 保存の形の一部（base に重ねる）。行は書いた順。dims は次元 */
+const SCENES = {
+  accum: { flat: true, items: [{ latex: 'y=\\int_0^x\\sin t\\,dt', color: '#c74440' }], integralsShown: [0] },
+  riemann: { flat: true, items: [{ latex: '\\int_{0}^{3}\\frac{x^2}{3}+1\\,dx', color: '#c74440', riemann: { method: 'left', n: 6 } }], integralsShown: [0] },
+  slice4: { dims: 4, items: [{ latex: 'x^2+y^2+z^2+w^2=40', color: '#2d70b3', slice: { w: 0 } }] },
+  curve: { items: [{ latex: '\\left(t,\\sin t,0\\right)', color: '#2d70b3' }] },
+  surface: { items: [{ latex: 'z=\\frac{x^2+y^2}{10}', color: '#2d70b3' }] },
+  param: { items: [{ latex: '\\left(3\\cos u,3\\sin u,v\\right)', color: '#388c46' }] },
+  sheets: {
+    dims: 4,
+    items: [
+      {
+        latex: '\\left(t_1\\sin t_2\\sin t_3\\cos t_4,t_1\\sin t_2\\sin t_3\\sin t_4,t_1\\sin t_2\\cos t_3,t_1\\cos t_2\\right)',
+        color: '#388c46',
+        ranges: { t1: ['0', '2'], t2: ['0', '\\pi'], t3: ['0', '\\pi'], t4: ['0', '2\\pi'] },
+        grid: { enabled: true, x: 1, y: 1, z: 0, u: 6, v: 6, w: 6, width: 1 },
+      },
+    ],
+  },
+  escape: {
+    flat: true,
+    items: [{ latex: 'z_0=0' }, { latex: 'z_{n+1}=z_n^2+x+iy', color: '#888888' }, { latex: '\\operatorname{escape}\\left(z_0,50\\right)', color: '#2d70b3' }],
+  },
+  newton: { flat: true, items: [{ latex: 'f\\left(z\\right)=z^3-1' }, { latex: '\\operatorname{newton}\\left(f,20\\right)', color: '#2d70b3' }] },
+  tiling: { flat: true, items: [{ latex: '\\operatorname{tiling}\\left(7,3\\right)', color: '#2d70b3' }] },
+  paint: { flat: true, items: [{ latex: 'x^2+y^2+z^2', color: '#2d70b3' }] },
+}
+
+/**
+ * B の欄の表。row は欄のある行の式、tab は ⚙ のタブ（無ければ行の中の欄）、label は欄の aria-label。
+ * expr(L) は (1) で書く式、value(v) は a = v のときの欄の値、moves は (3) で動かす a、number は (5) で書く数（欄の値もそれ）。
+ * saved: false は式を保存しない欄（x₀。(4) で式が無くなる）
+ */
+const ITEM_FIELDS = [
+  { key: 'accumAt', scene: 'accum', label: 'x₀', moves: [2, 3, 4], number: 5, saved: false },
+  { key: 'riemann.n', scene: 'riemann', label: '分割数 n', moves: [2, 3, 4], number: 9 },
+  { key: 'slice.w', scene: 'slice4', label: 'この式の w の値', moves: [2, 3, 4], number: 5 },
+  { key: 'lineWidth', scene: 'curve', tab: '見た目', label: '線の太さ', moves: [2, 3, 4], number: 5 },
+  { key: 'opacity', scene: 'surface', tab: '見た目', label: '面の濃さ（%）', moves: [2, 3, 4], number: 50 },
+  { key: 'layers', scene: 'sheets', tab: '見た目', label: '固定する媒介変数の分割数', moves: [2, 3, 4], number: 5 },
+  { key: 'fractal.period', scene: 'escape', tab: '見た目', label: '色の周期', moves: [2, 3, 4], number: 20 },
+  { key: 'fractal.shift', scene: 'escape', tab: '見た目', label: '色のずれ', expr: (L) => `\\frac{${L}}{10}`, value: (v) => v / 10, moves: [2, 5, 8], number: 0.25 },
+  { key: 'fractal.fade', scene: 'newton', tab: '見た目', label: '明るさが半分になる回数', moves: [2, 3, 4], number: 9 },
+  { key: 'fractal.edge', scene: 'tiling', tab: '見た目', label: '敷き詰めの辺の太さ（0 で描かない）', moves: [2, 3, 4], number: 5 },
+  { key: 'fractal.tilePeriod', scene: 'tiling', tab: '見た目', label: '敷き詰めの色の周期', moves: [2, 3, 4], number: 5 },
+  {
+    key: 'fractal.shift',
+    name: 'fractal.shift（敷き詰め）',
+    scene: 'tiling',
+    tab: '見た目',
+    label: '敷き詰めの色のずれ',
+    expr: (L) => `\\frac{${L}}{10}`,
+    value: (v) => v / 10,
+    moves: [2, 5, 8],
+    number: 0.25,
+  },
+  { key: 'paintRange.0', scene: 'paint', tab: '見た目', label: '色の範囲の最小', moves: [2, 3, 4], number: 5 },
+  { key: 'paintRange.1', scene: 'paint', tab: '見た目', label: '色の範囲の最大', expr: (L) => `100${L}`, value: (v) => 100 * v, moves: [2, 3, 4], number: 500 },
+  { key: 'grid.division.u', scene: 'param', tab: '格子線', label: 'u 方向の分割数', moves: [2, 3, 4], number: 12 },
+  { key: 'grid.spacing.x', scene: 'surface', tab: '格子線', label: 'x 方向の格子線の間隔', moves: [2, 3, 4], number: 5 },
+  { key: 'grid.width', scene: 'surface', tab: '格子線', label: '格子線の太さ', moves: [2, 3, 4], number: 5 },
+]
+
+async function checkItemFields(browser, mode, summary) {
+  const phone = mode === 'phone'
+  const page = await browser.newPage(
+    phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1400, height: 860 } },
+  )
+  const errors = []
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e}`))
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text().slice(0, 300))
+  })
+  // 場面を開く印（sessionStorage の pf2-state）があれば、保存を全部消して前の版の自動保存に入れる
+  await page.addInitScript(() => {
+    const s = sessionStorage.getItem('pf2-state')
+    if (s) {
+      sessionStorage.removeItem('pf2-state')
+      localStorage.clear()
+      localStorage.setItem('graphploter:state', s)
+    }
+  })
+  const press = async (locator) => {
+    await locator.first().scrollIntoViewIfNeeded()
+    await page.waitForTimeout(phone ? 500 : 100)
+    if (phone) {
+      const b = await locator.first().boundingBox()
+      await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2)
+    } else await locator.first().click()
+    await page.waitForTimeout(300)
+  }
+  const open = async () => {
+    await page.goto(withStats)
+    await page.locator('main.viewer canvas').waitFor()
+    await page.waitForFunction(() => !!window.__viewer && !!window.__view2d && !!window.__itemField)
+    await page.waitForTimeout(800)
+  }
+  const stats = () => page.evaluate(() => window.__view2d().fields)
+  /** 式 latex の行の番号（積分の図の行も数える。__itemField の番号） */
+  const rowOf = async (latex) => (await stats()).items.findIndex((x) => x.latex === latex)
+  const valueOf = async (latex, key) => page.evaluate(([k, kk]) => window.__itemField(k, kk), [await rowOf(latex), key])
+  const rowState = async (latex) => (await stats()).items.find((x) => x.latex === latex)
+  const waitFor = async (what, fn, ms = 20000) => {
+    const t0 = Date.now()
+    for (;;) {
+      const r = await fn()
+      if (r) return r
+      if (Date.now() - t0 > ms) throw new Error(`${mode}: ${what} にならない: ${JSON.stringify(await stats().catch(() => null))}`)
+      await page.waitForTimeout(100)
+    }
+  }
+  const slide = async (name, v) => {
+    await page.evaluate(
+      ([n, x]) => {
+        const r = document.querySelector(`input[type="range"][aria-label="${n} の値"]`)
+        r.value = String(x)
+        r.dispatchEvent(new Event('input', { bubbles: true }))
+        r.dispatchEvent(new Event('change', { bubbles: true }))
+      },
+      [name, v],
+    )
+  }
+  /** 欄の行（li）の中の欄（⚙ を開いていれば ⚙ の中） */
+  const field = (f) => page.locator(`math-field[aria-label="${f.label}"]`)
+  const write = async (f, latex) => {
+    await field(f).first().evaluate((mf, l) => {
+      mf.focus()
+      mf.value = l
+      mf.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    }, latex)
+    await page.waitForTimeout(200)
+    await field(f).first().evaluate((mf) => mf.blur())
+    await page.waitForTimeout(400)
+  }
+  const fieldText = (f) => field(f).first().evaluate((mf) => mf.value)
+  const invalid = (f) => field(f).first().evaluate((mf) => !!mf.closest('.num')?.classList.contains('invalid'))
+  /** (6) の位置: 欄と同じまとまりの操作（⚙ のタブ・閉じるボタン・タブの中の欄と range、行の中の欄なら行の中の欄と range と ▶）。スマホはシートの上端も */
+  const positions = (f) =>
+    page.evaluate((f) => {
+      const r = (el) => [Math.round(el.getBoundingClientRect().left * 10) / 10, Math.round(el.getBoundingClientRect().top * 10) / 10]
+      const els = f.tab
+        ? [...document.querySelector('.row-settings').querySelectorAll('.settings-back, [role=tab], .settings-content math-field, .settings-content input[type=range]')]
+        : [...document.querySelector(`math-field[aria-label="${f.label}"]`).closest('li').querySelectorAll(':is(.integral-sweep, .own-slice, .riemann) :is(math-field, input, button)')].filter((e) => !e.closest('.field-line'))
+      return { els: els.map(r), what: els.map((e) => e.getAttribute('aria-label') ?? e.textContent.slice(0, 8)), sheet: r(document.querySelector('aside.panel')) }
+    }, { tab: f.tab ?? null, label: f.label })
+  const samePos = (what, a, b) => {
+    const fa = [...a.els.flat(), ...a.sheet]
+    const fb = [...b.els.flat(), ...b.sheet]
+    assert.equal(fa.length, fb.length, `${what}: 数が違う ${JSON.stringify(a.what)} → ${JSON.stringify(b.what)}`)
+    fa.forEach((v, i) => assert.ok(Math.abs(v - fb[i]) <= 0.5, `${what}: 位置が動いた（${i}）${JSON.stringify(a)} → ${JSON.stringify(b)}`))
+  }
+  const settle = async (f) => {
+    let last = ''
+    for (let same = 0, i = 0; same < 4 && i < 60; i++) {
+      await page.waitForTimeout(80)
+      const now = JSON.stringify(await positions(f))
+      same = now === last ? same + 1 : 0
+      last = now
+    }
+    await page.waitForTimeout(phone ? 500 : 100)
+  }
+  const shot = async (name) => {
+    if (shots) await page.screenshot({ path: join(shots, `${mode}-pf2-${name}.png`) })
+  }
+
+  // 場面の土台: 何も無いページの自動保存（今の版の保存の形）
+  await page.evaluate(() => sessionStorage.clear()).catch(() => {})
+  await page.goto(withStats)
+  await page.evaluate(() => localStorage.clear())
+  await open()
+  await page.evaluate(() => {
+    const mf = [...document.querySelectorAll('aside math-field')].reverse().find((f) => f.value === '')
+    mf.value = 'y=x'
+    mf.dispatchEvent(new InputEvent('input', { bubbles: true }))
+  })
+  await page.waitForTimeout(400)
+  await page.evaluate(() => [...document.querySelectorAll('button.add')].find((b) => b.textContent.includes('式を追加'))?.click())
+  const base = await waitFor('土台の自動保存', () =>
+    page.evaluate(() => {
+      const id = localStorage.getItem('graphploter:current')
+      const raw = id && localStorage.getItem(`graphploter:graph:${id}`)
+      if (!raw) return null
+      const g = JSON.parse(raw)
+      const s = g.state ?? g
+      return s.items?.length ? s : null
+    }),
+  )
+  const sceneState = (name) => {
+    const sc = SCENES[name]
+    const s = structuredClone(base)
+    s.items = sc.items.map((it) => ({ ...structuredClone(base.items[0]), ...it }))
+    s.flat = sc.flat ?? false
+    s.integralsShown = sc.integralsShown
+    delete s.fieldExprs
+    if (sc.dims) {
+      s.space = { ...s.space, dims: sc.dims, axes: [0, 1, 2], slice: Array(sc.dims).fill(0), ranges: Array(sc.dims).fill(null) }
+      delete s.space.rotation
+      delete s.space.center
+    }
+    return s
+  }
+  const openScene = async (name) => {
+    await page.evaluate((s) => sessionStorage.setItem('pf2-state', JSON.stringify(s)), sceneState(name))
+    await open()
+  }
+  /** 欄を出す: ⚙ のタブを開く（行の中の欄は、行が出るのを待つだけ） */
+  const reveal = async (f, latex) => {
+    if (f.tab) {
+      const id = (await rowState(latex)).id
+      // 開き直した直後は行の計算で配置が動き、その直後の押しはタップの守り（ML3）が捨てることがあるので、開くまで押し直す
+      for (let k = 0; k < 5 && !(await page.locator('.row-settings').count()); k++) {
+        await press(page.locator(`li[data-item-id="${id}"] button[aria-label="式の設定"]`))
+        await page.locator('.row-settings').waitFor({ timeout: 2000 }).catch(() => {})
+      }
+      await page.locator('.row-settings').waitFor({ timeout: 1000 })
+      await press(page.locator('.row-settings [role=tab]', { hasText: f.tab }))
+    }
+    await field(f).first().waitFor({ timeout: 30000 })
+  }
+
+  const near = (x, y) => typeof x === 'number' && Math.abs(x - y) <= 1e-9 * Math.max(1, Math.abs(y))
+  const fromIndex = from ? ITEM_FIELDS.findIndex((f) => (f.name ?? f.key) === from) : 0
+  for (const f of ITEM_FIELDS.slice(Math.max(0, fromIndex))) {
+    const L = 'a'
+    const expr = (f.expr ?? ((l) => l))(L)
+    const val = f.value ?? ((v) => v)
+    const tag = `${mode} ${f.name ?? f.key}`
+    const latex = SCENES[f.scene].items.at(-1).latex
+    await openScene(f.scene)
+    await reveal(f, latex)
+    const before = await valueOf(latex, f.key)
+    // (1) 文字を書く → 赤い枠とボタン、値は前のまま
+    await write(f, expr)
+    let st = await waitFor(`${tag} (1) 誤り`, async () => {
+      const r = await rowState(latex)
+      return r?.exprs[f.key] === expr && r.state[f.key] && 'error' in r.state[f.key] ? r : null
+    })
+    assert.deepEqual(await valueOf(latex, f.key), before, `${tag} (1): 値は前のまま`)
+    assert.ok(await invalid(f), `${tag} (1): 赤い枠`)
+    assert.equal(await fieldText(f), expr, `${tag} (1): 欄は式のまま`)
+    const button = page.locator('.field-line.error button', { hasText: `${L} のスライダーを追加` })
+    assert.equal(await button.count(), 1, `${tag} (1): ボタン`)
+    if (f === ITEM_FIELDS[4]) await shot('1-error')
+    // (6) ボタンを押す前後で位置が同じ（押せる所まで送ってから測る）
+    await button.scrollIntoViewIfNeeded()
+    await settle(f)
+    const p0 = await positions(f)
+    // (2) ボタン → a = 1 の行（⚙ の欄は一覧の一番上、行の中の欄は行のすぐ上）、欄の値が a = 1 の値
+    await press(button)
+    await waitFor(`${tag} (2) 値`, async () => near(await valueOf(latex, f.key), val(1)) && (await rowState(latex)).state[f.key]?.value !== undefined)
+    const rowsNow = (await stats()).items.map((x) => x.latex)
+    assert.ok(f.tab ? rowsNow[0] === `${L}=1` : rowsNow[rowsNow.indexOf(latex) - 1] === `${L}=1`, `${tag} (2): a = 1 の行の場所 ${JSON.stringify(rowsNow)}`)
+    assert.ok(!(await invalid(f)), `${tag} (2): 赤い枠が消える`)
+    await settle(f)
+    const p1 = await positions(f)
+    if (f.tab || phone) samePos(`${tag} (6)`, p0, p1)
+    else {
+      // PC の行の中の欄: 一覧が送れないほど短いと、上に足した行の分だけ行が下がる（行のエラーのボタンと同じ）。行の中の並びは同じ
+      const dy = p1.els[0][1] - p0.els[0][1]
+      samePos(`${tag} (6) 行の中`, { ...p0, els: p0.els.map(([x, y]) => [x, y + dy]) }, p1)
+    }
+    const line = await page.locator('.field-line:not(.error)').first().textContent()
+    assert.match(line, new RegExp(`（${L} で動きます）`), `${tag} (2): 欄の下の 1 行`)
+    if (f.tab) assert.match(line, new RegExp(`${L} のスライダーは式の一覧にあります`), `${tag} (2): D10 の文`)
+    if (f === ITEM_FIELDS[4]) await shot('2-value')
+    // (3) スライダーを 3 回動かす → 付いていく
+    for (const v of f.moves) {
+      await slide(L, v)
+      await waitFor(`${tag} (3) ${L} = ${v}`, async () => near(await valueOf(latex, f.key), val(v)))
+      assert.equal(await fieldText(f), expr, `${tag} (3): 欄の文字は式のまま`)
+    }
+    const last = val(f.moves.at(-1))
+    /** (5) 数を書く → 外れる（a を動かしても付いていかない） */
+    const unbind = async () => {
+      await write(f, String(f.number))
+      await waitFor(`${tag} (5) 外れる`, async () => {
+        const r = await rowState(latex)
+        return !(f.key in r.exprs) && near(await valueOf(latex, f.key), f.number)
+      })
+      await slide(L, 1)
+      await page.waitForTimeout(300)
+      assert.ok(near(await valueOf(latex, f.key), f.number), `${tag} (5): 外れたら付いていかない`)
+    }
+    if (f.saved === false) {
+      // 式を保存しない欄（x₀）: 外すのを先に確かめ、もう一度書いてから開き直すと式は無い（値も保存しないので既定の x₀）
+      await unbind()
+      await write(f, expr)
+      await waitFor(`${tag} 書き直し`, async () => near(await valueOf(latex, f.key), val(1)))
+      await page.waitForTimeout(900) // 自動保存（0.5 秒）
+      await open()
+      await waitFor(`${tag} (4) 開き直し`, async () => (await rowState(latex)) !== undefined)
+      assert.equal((await rowState(latex)).exprs[f.key], undefined, `${tag} (4): x₀ の式は保存しない`)
+      summary.push(`${tag}: (1)〜(3)・(5)・(6) 通った（(4) は式を保存しない欄。開き直すと式は無い）`)
+      continue
+    }
+    // (4) 保存して開き直す → 式が残り、値も同じ
+    await page.waitForTimeout(900) // 自動保存（0.5 秒）
+    await open()
+    await waitFor(`${tag} (4) 開き直し`, async () => {
+      const r = await rowState(latex)
+      return r?.exprs[f.key] === expr && near(r.state[f.key]?.value, last) && near(await valueOf(latex, f.key), last)
+    })
+    await reveal(f, latex)
+    assert.equal(await fieldText(f), expr, `${tag} (4): 欄は式`)
+    await unbind()
+    summary.push(`${tag}: (1)〜(6) 通った`)
+  }
+
+  // 面の濃さ 10a: a を 3 → 8 にすると、viewer の材質の不透明度が 0.3 → 0.8
+  const surface = SCENES.surface.items[0].latex
+  // 面の不透明度は、面の材質のシェーダーの uFillOpacity（Viewer.setStyle。1 未満なら半透明の材質にする）
+  const opacityOf = (id) =>
+    page.evaluate((id) => {
+      const p = window.__viewer.plots.get(id)
+      const m = p?.group?.children?.[0]?.material
+      return [p?.grid?.uFillOpacity?.value, m?.transparent]
+    }, id)
+  await openScene('surface')
+  await reveal(ITEM_FIELDS[4], surface)
+  await press(page.locator('.row-settings .settings-back'))
+  await page.evaluate(() => {
+    const mf = [...document.querySelectorAll('aside math-field')].reverse().find((f) => f.value === '')
+    mf.value = 'a=3'
+    mf.dispatchEvent(new InputEvent('input', { bubbles: true }))
+  })
+  await page.waitForTimeout(400)
+  await page.evaluate(() => [...document.querySelectorAll('button.add')].find((b) => b.textContent.includes('式を追加'))?.click())
+  await waitFor('a = 3 の行', async () => (await stats()).items.some((x) => x.latex === 'a=3'))
+  await reveal(ITEM_FIELDS[4], surface)
+  await write(ITEM_FIELDS[4], '10a')
+  const sid = (await rowState(surface)).id
+  await waitFor('10a で 30 %', async () => near(await valueOf(surface, 'opacity'), 30) && near((await opacityOf(sid))[0], 0.3))
+  const op3 = await opacityOf(sid)
+  await slide('a', 8)
+  await waitFor('a = 8 で 80 %', async () => near((await opacityOf(sid))[0], 0.8))
+  const op8 = await opacityOf(sid)
+  summary.push(`${mode}: 面の濃さ 10a で a = 3 → 8、面の不透明度 uFillOpacity ${op3[0]} → ${op8[0]}（半透明の材質 ${op3[1]}・${op8[1]}）`)
+  await shot('3-opacity')
+
+  // 行を消して作り直しても、ほかの行の式が残る（y = x の線の太さを a で決め、面の行を消して元に戻す）
+  await press(page.locator('.row-settings .settings-back'))
+  const del = async (l) => {
+    const id = (await rowState(l)).id
+    await page.evaluate((id) => {
+      const li = document.querySelector(`li[data-item-id="${id}"]`)
+      li.querySelector('button[aria-label="削除"]').click()
+    }, id)
+  }
+  // 面の行の式を残したまま、新しい行を足して消す
+  await page.evaluate(() => {
+    const mf = [...document.querySelectorAll('aside math-field')].reverse().find((f) => f.value === '')
+    mf.value = 'y=2x'
+    mf.dispatchEvent(new InputEvent('input', { bubbles: true }))
+  })
+  await page.waitForTimeout(400)
+  await page.evaluate(() => [...document.querySelectorAll('button.add')].find((b) => b.textContent.includes('式を追加'))?.click())
+  await waitFor('y = 2x の行', async () => (await stats()).items.some((x) => x.latex === 'y=2x'))
+  await del('y=2x')
+  await waitFor('y = 2x を消した', async () => !(await stats()).items.some((x) => x.latex === 'y=2x'))
+  await slide('a', 5)
+  await waitFor('ほかの行の式が残る', async () => (await rowState(surface)).exprs.opacity === '10a' && near(await valueOf(surface, 'opacity'), 50))
+  summary.push(`${mode}: 行を足して消しても、ほかの行の式（面の濃さ 10a）が残り a に付いていく`)
+
+  // そろえ（D5）: リーマン和の n に 100a を書き、a を 3 → 5 にすると n は 400 にそろえ、欄の下の 1 行に理由
+  const riemann = SCENES.riemann.items[0].latex
+  const nField = ITEM_FIELDS.find((f) => f.key === 'riemann.n')
+  await openScene('riemann')
+  await reveal(nField, riemann)
+  await write(nField, '100a')
+  await press(page.locator('.field-line.error button', { hasText: 'a のスライダーを追加' }))
+  await waitFor('n = 100', async () => near(await valueOf(riemann, 'riemann.n'), 100))
+  await slide('a', 3)
+  await waitFor('n = 300', async () => near(await valueOf(riemann, 'riemann.n'), 300))
+  await slide('a', 5)
+  await waitFor('n = 400 と理由', async () => near(await valueOf(riemann, 'riemann.n'), 400) && (await rowState(riemann)).state['riemann.n']?.note === '1〜400 にそろえました')
+  const clampLine = await page.locator('.field-line:not(.error)').first().textContent()
+  assert.match(clampLine, /分割数 n = 400（a で動きます）。1〜400 にそろえました/, `${mode}: そろえた理由の 1 行`)
+  summary.push(`${mode}: リーマン和の n = 100a で a = 5 → 400 にそろえ、1 行「${clampLine.trim()}」`)
+  await shot('4-clamp')
+
+  // 時間: 1 つの行の 10 個の欄を a で決めて ▶（行の欄の計算と値を入れるまで）
+  await openScene('surface')
+  const keys10 = ['opacity', 'grid.width', 'grid.spacing.x', 'grid.spacing.y', 'grid.spacing.z', 'lineWidth', 'fractal.period', 'fractal.shift', 'fractal.fade', 'paintRange.0']
+  await page.evaluate(() => {
+    const mf = [...document.querySelectorAll('aside math-field')].reverse().find((f) => f.value === '')
+    mf.value = 'a=3'
+    mf.dispatchEvent(new InputEvent('input', { bubbles: true }))
+  })
+  await page.waitForTimeout(400)
+  await page.evaluate(() => [...document.querySelectorAll('button.add')].find((b) => b.textContent.includes('式を追加'))?.click())
+  await waitFor('a = 3 の行', async () => (await stats()).items.some((x) => x.latex === 'a=3'))
+  // 画面に出ない欄も、保存の形で入れて開き直す（欄が画面に無くても付いていく。2.1 の 4）
+  await page.waitForTimeout(900)
+  const saved = await page.evaluate(() => {
+    const id = localStorage.getItem('graphploter:current')
+    const g = JSON.parse(localStorage.getItem(`graphploter:graph:${id}`))
+    return g.state ?? g
+  })
+  const target = saved.items.find((x) => x.latex === surface)
+  target.fieldExprs = Object.fromEntries(keys10.map((k, i) => [k, i % 2 ? `a+${i}` : `${i + 1}a`]))
+  target.fieldExprs['fractal.shift'] = '\\frac{a}{10}'
+  await page.evaluate((s) => sessionStorage.setItem('pf2-state', JSON.stringify(s)), saved)
+  await open()
+  await waitFor('10 個の欄', async () => Object.keys((await rowState(surface))?.state ?? {}).length === 10)
+  // 開いた直後は配置が動いて、押しをタップの守りが捨てることがあるので、止めるボタンに替わるまで押し直す
+  for (let k = 0; k < 5 && !(await page.locator('button.play[aria-label="a を止める"]').count()); k++) {
+    await press(page.locator('button.play[aria-label="a を自動で動かす"]'))
+    await page.waitForTimeout(500)
+  }
+  await page.waitForTimeout(4000)
+  await press(page.locator('button.play[aria-label="a を止める"]'))
+  const ms = (await stats()).ms.filter(([n]) => n === 10)
+  const median = (xs) => [...xs].sort((p, q) => p - q)[Math.floor(xs.length / 2)]
+  assert.ok(ms.length >= 10, `${mode}: ▶ で欄が動かない（${ms.length} 回）`)
+  summary.push(
+    `${mode}: 1 つの行の 10 個の欄を ▶ で ${ms.length} 回。1 回の中央値: 計算 ${median(ms.map((r) => r[1])).toFixed(3)} ms・値を入れるまで ${median(ms.map((r) => r[2])).toFixed(3)} ms`,
+  )
+
+  assert.deepEqual(errors, [], `${mode}: console の誤り（PF2）`)
+  summary.push(`${mode}: PF2 の console の誤り 0`)
+  await page.close()
+}
+
 const browser = await chromium.launch({
   ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
   args: ['--enable-unsafe-swiftshader'],
@@ -64,6 +497,7 @@ const summary = []
 try {
   for (const mode of ['pc', 'phone']) {
     if (only && only !== mode) continue
+    if (part === 'b') continue
     const phone = mode === 'phone'
     const page = await browser.newPage(
       phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1400, height: 860 } },
@@ -312,6 +746,8 @@ try {
     // PF1 の欄（全体の設定の残り A2〜A13）
     summary.push(...(await checkPanelFields(browser, mode, { url: withStats, shots })))
   }
+  // PF2: 式の ⚙ と行の中の欄
+  if (part !== 'a1') for (const mode of ['pc', 'phone']) if (!only || only === mode) await checkItemFields(browser, mode, summary)
   for (const s of summary) console.log(s)
   console.log('check-param-fields: すべて通った')
 } catch (e) {
