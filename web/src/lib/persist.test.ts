@@ -116,5 +116,41 @@ const view = { cx: 1.9937718294715, cy: -0.0123456789012345, height: 0.021337000
   ok(isState(badPane), '壊れた pane でも開く')
   check((badPane as SavedState).items.map((it) => [savedPane(it.pane), savedPlace(it.place)]), [[undefined, undefined], [{ on: true }, undefined]])
 
+  // 数の欄の式（文書 20 の D6）: 式は fieldExprs に足し、数は今の所に今の値で残す。共有リンク・保存を往復しても残る
+  const exprState = {
+    ...base(),
+    domain: { xmin: -2, xmax: 2, ymin: -10, ymax: 10, zmin: -6, zmax: 6 },
+    fieldExprs: { 'domain.xmin': '-a', 'domain.xmax': 'a' },
+    items: [{ latex: 'a=2' }, { latex: 'y=x', fieldExprs: { opacity: '10a' } }],
+  } as unknown as SavedState
+  const exprBack = (await decodeState(await encodeState(exprState))) as SavedState
+  ok(isState(exprBack), '式のある共有リンク')
+  check(exprBack.fieldExprs, { 'domain.xmin': '-a', 'domain.xmax': 'a' })
+  check(exprBack.domain.xmin, -2)
+  check(exprBack.items[1].fieldExprs, { opacity: '10a' })
+  ok(saveGraph('g-expr', exprState), '式のある保存')
+  const exprLoaded = loadGraph('g-expr')
+  ok(isState(exprLoaded), '式のある保存を開く')
+  check((exprLoaded as SavedState).fieldExprs, exprState.fieldExprs)
+  // 古い保存（式なし）は足されずにそのまま開く
+  const plain = base()
+  ok(isState(plain) && !('fieldExprs' in plain), '式の無い保存')
+  check(plain, base())
+  // 新しい保存から式を消したもの（古い版で開いたのと同じ）は、保存した数で開く
+  const { fieldExprs: _dropped, ...noExpr } = exprState
+  ok(isState(noExpr), '式を消した保存')
+  check((noExpr as SavedState).domain.xmin, -2)
+  // 壊れた式は捨て、ほかは開く（共有リンクは外から来る）
+  for (const bad of [null, 'a', 3, ['a'], { 'domain.qmin': 'a' }, { 'domain.xmin': 2 }]) {
+    const t = { ...base(), fieldExprs: bad, items: [{ latex: 'y=x', fieldExprs: bad }] } as unknown
+    ok(isState(t), `壊れた fieldExprs でも開く ${JSON.stringify(bad)}`)
+    ok(!('fieldExprs' in (t as object)), `壊れた fieldExprs は捨てる ${JSON.stringify(bad)}`)
+    ok(!('fieldExprs' in (t as SavedState).items[0]), `壊れた式ごとの fieldExprs は捨てる ${JSON.stringify(bad)}`)
+  }
+  // 一部だけ壊れていれば、正しい鍵だけ残す
+  const partly = { ...base(), fieldExprs: { 'domain.xmin': '-a', 'domain.qmin': 'b', resolution: 5 } } as unknown
+  ok(isState(partly), '一部が壊れた fieldExprs')
+  check((partly as SavedState).fieldExprs, { 'domain.xmin': '-a' })
+
   console.log('persist.test.ts: ok')
 }

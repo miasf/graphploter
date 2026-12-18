@@ -3,6 +3,7 @@
   // （スマホでは、こちらから入力を始めると数式の欄がすぐ閉じてしまうので、最初から入力欄にしておき、
   //   ふだんは枠を消して文字のように見せる）
   import NumberInput from './NumberInput.svelte'
+  import { applyRule, ruleOf, type FieldState } from './fieldExprs'
 
   interface Props {
     value: number
@@ -22,11 +23,39 @@
     /** 欄の幅（文字数）を固定する。スライダーと同じ行に置くときに使う
      *  （値の桁数で幅が変わるとスライダーの幅も変わり、指の下の値が変わって数値が揺れ続けるため） */
     chars?: number
+    /**
+     * 欄の鍵（文書 20 の fieldExprs.ts の FIELD_RULES）。あれば丸め・端へのそろえは表の決まりで行う
+     * （欄が画面に無いときに App が式の値を入れる決まりと同じ 1 か所にする）。min・max・integer より先
+     */
+    field?: string
+    fieldScope?: 'global' | 'item'
+    /** 式で決めているときの式・式を書いた／外した・App が計算した結果（NumberInput にそのまま渡す。幅の chars は変えない） */
+    expr?: string
+    onExpr?: (latex: string | null) => void
+    exprState?: FieldState
   }
-  let { value, label, onChange, format, prefix = '', suffix = '', min = -Infinity, max = Infinity, integer = false, chars }: Props =
-    $props()
+  let {
+    value,
+    label,
+    onChange,
+    format,
+    prefix = '',
+    suffix = '',
+    min = -Infinity,
+    max = Infinity,
+    integer = false,
+    chars,
+    field,
+    fieldScope = 'global',
+    expr,
+    onExpr,
+    exprState,
+  }: Props = $props()
+
+  const rule = $derived(field ? ruleOf(field, fieldScope) : null)
 
   function change(v: number) {
+    if (rule) return onChange(applyRule(rule, v).value)
     const r = integer ? Math.round(v) : v
     onChange(Math.min(max, Math.max(min, r)))
   }
@@ -34,7 +63,7 @@
 
 <span class="ev" title="タップして値を入力">
   {#if prefix}<span class="fix">{prefix}</span>{/if}
-  <span class="field" style:--chars={chars ?? String(format ? format(value) : Number(value.toPrecision(6))).length}><NumberInput plain {value} {label} {format} onChange={change} /></span>
+  <span class="field" style:--chars={chars ?? String(format ? format(value) : Number(value.toPrecision(6))).length}><NumberInput plain {value} {label} {format} onChange={change} {expr} {onExpr} {exprState} /></span>
   {#if suffix}<span class="fix">{suffix}</span>{/if}
 </span>
 

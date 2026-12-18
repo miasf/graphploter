@@ -1,0 +1,164 @@
+// 数だけの欄に書いた式（文書 20 の PF0）。表示範囲・細かさ・回転の中心などの数の欄に a・2a+1 のようなパラメータの式を書くと、
+// 画面の側（App）が今のスライダーの値と定義で値にし、欄の今の set 関数で入れる（計算エンジンには今までどおり数を送る。D2）。
+// ここは純粋な所だけ（欄の鍵・丸めと端へのそろえの決まり・名前の重なり・保存の検査）。計算は差し替えられる形にして、node のテストで試す。
+//
+// 鍵の形（全体の欄。App の fieldExprs）:
+//   'domain.xmin' … 'domain.zmax' | 'resolution' | 'implicitResolution' | 'space.samples' | 'space.perspective' | 'perspective' | 'cut.pos'
+//   | `slice.${k}` | `rot.${p}` | `center.${k}` | `group.${id}.rot.${p}` | `group.${id}.center.${k}` | `coord.${id}.morph` | 'flat.pos' | `flatCoord.${名前}.pos`
+// 鍵の形（式ごとの欄。item.fieldExprs）:
+//   `rot.${p}` | `center.${k}` | `slice.${名前}` | 'lineWidth' | 'opacity' | 'layers' | 'riemann.n' | 'paintRange.0' | 'paintRange.1'
+//   | `grid.division.${軸}` | `grid.spacing.${軸}` | 'grid.width' | 'fractal.period' | 'fractal.shift' | 'fractal.fade' | 'fractal.edge' | 'fractal.tilePeriod'
+//   | C の欄（PF3）: 'nestStage' | 'conformal.lines' | 'fractal.radius' | 'ifsPoints' | 'setTerms' | 'riemannSheets' | 'basin.time' | 'ftle.time'
+//   | `fractal.box.${0〜3}` | `fractal.grid.${0〜1}` | 'de.period' | 'de.trapBands' | 'de.shift' | 'de.bands' | 'paint.period' | 'paint.bands'
+//   | `paint.rgb.${0〜2}` | `paint.trap.${0〜1}` | 'paint.trapBands' | 'paint.stripe' | `palette.stop.${k}`
+// PF1〜PF3 の欄は、ここでは決まりの表だけ（まだ保存に書く所が無いので、つなぐステップで鍵の名前を直してよい）。
+
+/** 欄の鍵 → 書いた式（LaTeX） */
+export type FieldExprs = Record<string, string>
+
+/** 欄の値の決まり（今の EditableValue・type=number の min・max・integer を写したもの）。label は欄の下の 1 行に出す名前 */
+export interface FieldRule {
+  min?: number
+  max?: number
+  integer?: boolean
+  label: string
+}
+
+/** 欄の式を計算した結果: 値（決まりでそろえた後）と使ったパラメータの名前 / 誤りと、スライダーにできる決めていない名前 */
+export type FieldState = { value: number; uses: string[]; note?: string } | { error: string; missing: string[] }
+
+/** 式 1 つを今のパラメータと定義で計算する（App では evalExpr.evalValue と lastUsedParams・missingOf を包んだもの）。準備待ちなら null */
+export type Evaluate = (latex: string) => { value: number; uses: string[] } | { error: string; missing: string[] } | null
+
+type Scope = 'global' | 'item'
+
+/** 欄の決まりの表。上から順に見て、最初に合ったもの */
+export const FIELD_RULES: { scope: Scope; pattern: RegExp; rule: FieldRule }[] = [
+  // ---- A. 全体の設定 ----
+  // 表示範囲（A1）: 端の大きさ（10³⁸）と最小 < 最大は App の setDomainExprs が 6 つまとめて確かめる（そろえずに前の組のまま）
+  ...(['x', 'y', 'z'] as const).flatMap((a) => [
+    { scope: 'global' as const, pattern: new RegExp(`^domain\\.${a}min$`), rule: { label: `${a} の最小` } },
+    { scope: 'global' as const, pattern: new RegExp(`^domain\\.${a}max$`), rule: { label: `${a} の最大` } },
+  ]),
+  { scope: 'global', pattern: /^resolution$/, rule: { min: 10, max: 600, integer: true, label: '曲面の細かさ' } },
+  { scope: 'global', pattern: /^implicitResolution$/, rule: { min: 10, max: 300, integer: true, label: '陰関数・立体の細かさ' } },
+  { scope: 'global', pattern: /^space\.samples$/, rule: { min: 2, integer: true, label: '範囲で重ねる枚数' } },
+  { scope: 'global', pattern: /^space\.perspective$/, rule: { min: 0, max: 100, label: '4 次元の遠近感' } },
+  { scope: 'global', pattern: /^perspective$/, rule: { min: 0, max: 100, label: '遠近感' } },
+  { scope: 'global', pattern: /^cut\.pos$/, rule: { label: '切り口の位置' } },
+  { scope: 'global', pattern: /^slice\.\d+$/, rule: { label: '断面の値' } },
+  { scope: 'global', pattern: /^(group\.\d+\.)?rot\.\d+$/, rule: { label: '回転角' } },
+  { scope: 'global', pattern: /^(group\.\d+\.)?center\.\d+$/, rule: { label: '回転の中心' } },
+  { scope: 'global', pattern: /^coord\.\d+\.morph$/, rule: { min: 0, max: 1, label: '移行 s' } },
+  { scope: 'global', pattern: /^flat\.pos$/, rule: { label: '2D 断面の位置' } },
+  { scope: 'global', pattern: /^flatCoord\.[A-Za-z_]\w*\.pos$/, rule: { label: '2D 断面の位置' } },
+  // ---- B. 式の ⚙ の EditableValue ----
+  { scope: 'item', pattern: /^rot\.\d+$/, rule: { label: '回転角' } },
+  { scope: 'item', pattern: /^center\.\d+$/, rule: { label: '回転の中心' } },
+  { scope: 'item', pattern: /^slice\.[A-Za-z_]\w*$/, rule: { label: '断面の値' } },
+  { scope: 'item', pattern: /^accumAt$/, rule: { label: 'x₀' } },
+  { scope: 'item', pattern: /^riemann\.n$/, rule: { min: 1, max: 400, integer: true, label: '分割数 n' } },
+  { scope: 'item', pattern: /^lineWidth$/, rule: { min: 0.5, max: 20, label: '線の太さ' } },
+  { scope: 'item', pattern: /^opacity$/, rule: { min: 0, max: 100, label: '面の濃さ（%）' } },
+  { scope: 'item', pattern: /^layers$/, rule: { min: 1, max: 6, integer: true, label: '分割数' } },
+  { scope: 'item', pattern: /^fractal\.period$/, rule: { min: 0.1, label: '色の周期' } },
+  { scope: 'item', pattern: /^fractal\.shift$/, rule: { min: 0, max: 1, label: '色のずれ' } },
+  { scope: 'item', pattern: /^fractal\.fade$/, rule: { min: 0.1, label: '明るさが半分になる回数' } },
+  { scope: 'item', pattern: /^fractal\.edge$/, rule: { min: 0, label: '敷き詰めの辺の太さ' } },
+  { scope: 'item', pattern: /^fractal\.tilePeriod$/, rule: { min: 0.01, label: '敷き詰めの色の周期' } },
+  { scope: 'item', pattern: /^paintRange\.[01]$/, rule: { label: '色の範囲' } },
+  { scope: 'item', pattern: /^grid\.division\.\w+$/, rule: { min: 0, max: 200, integer: true, label: '格子の分割数' } },
+  { scope: 'item', pattern: /^grid\.spacing\.\w+$/, rule: { min: 0, label: '格子線の間隔' } },
+  { scope: 'item', pattern: /^grid\.width$/, rule: { min: 0.25, max: 10, label: '格子線の太さ' } },
+  // ---- C. type=number の欄（PF3 で NumberInput に替える） ----
+  { scope: 'item', pattern: /^nestStage$/, rule: { min: 0, integer: true, label: '段 m' } },
+  { scope: 'item', pattern: /^conformal\.lines$/, rule: { min: 1, max: 64, integer: true, label: '格子の線の数' } },
+  { scope: 'item', pattern: /^fractal\.radius$/, rule: { min: 2, label: '脱出半径 R' } },
+  { scope: 'item', pattern: /^ifsPoints$/, rule: { min: 1, integer: true, label: 'IFS の点の数' } },
+  { scope: 'item', pattern: /^setTerms$/, rule: { min: 10, max: 100000, integer: true, label: '点の列の項の数' } },
+  { scope: 'item', pattern: /^riemannSheets$/, rule: { min: 1, max: 9, integer: true, label: 'リーマン面の枚数' } },
+  { scope: 'item', pattern: /^basin\.time$/, rule: { min: 0.1, label: '吸引域の時間' } },
+  { scope: 'item', pattern: /^ftle\.time$/, rule: { min: 0.1, label: 'FTLE の時間' } },
+  { scope: 'item', pattern: /^fractal\.box\.[0-3]$/, rule: { label: '始めの点の範囲' } },
+  { scope: 'item', pattern: /^fractal\.grid\.[01]$/, rule: { min: 1, integer: true, label: '始めの点の数' } },
+  { scope: 'item', pattern: /^de\.(period|trapBands)$/, rule: { min: 0, label: '周期・帯の数' } },
+  { scope: 'item', pattern: /^de\.shift$/, rule: { label: '色のずれ' } },
+  { scope: 'item', pattern: /^de\.bands$/, rule: { min: 0, integer: true, label: '段の数' } },
+  { scope: 'item', pattern: /^paint\.(period|trapBands)$/, rule: { min: 0, label: '周期・帯の数' } },
+  { scope: 'item', pattern: /^paint\.bands$/, rule: { min: 0, integer: true, label: '段の数' } },
+  { scope: 'item', pattern: /^paint\.rgb\.[0-2]$/, rule: { min: 0, label: '周期の倍率' } },
+  { scope: 'item', pattern: /^paint\.trap\.[01]$/, rule: { label: '罠の点' } },
+  { scope: 'item', pattern: /^paint\.stripe$/, rule: { label: '縞の密度' } },
+  { scope: 'item', pattern: /^palette\.stop\.\d+$/, rule: { min: 0, max: 1, label: '止まりの位置' } },
+]
+
+/** 欄の鍵の決まり（知らない鍵なら null） */
+export function ruleOf(key: string, scope: Scope = 'global'): FieldRule | null {
+  return FIELD_RULES.find((r) => r.scope === scope && r.pattern.test(key))?.rule ?? null
+}
+
+/** 数を短く書く（−0 は 0、マイナスは −） */
+export function fieldNumber(v: number): string {
+  return String(Number(v.toPrecision(6)) || 0).replace(/-/g, '−')
+}
+
+/** 決まりで丸め・端へそろえた値。値を変えたら、欄の下の 1 行に出す理由（D5「1〜400 にそろえました」） */
+export function applyRule(rule: FieldRule, v: number): { value: number; note?: string } {
+  const lo = rule.min ?? -Infinity
+  const hi = rule.max ?? Infinity
+  const rounded = rule.integer ? Math.round(v) : v
+  const value = Math.min(hi, Math.max(lo, rounded))
+  if (value === v) return { value }
+  if (value !== rounded) {
+    const range =
+      rule.min !== undefined && rule.max !== undefined
+        ? `${fieldNumber(rule.min)}〜${fieldNumber(rule.max)} `
+        : rule.min !== undefined
+          ? `${fieldNumber(rule.min)} 以上`
+          : `${fieldNumber(rule.max!)} 以下`
+    return { value, note: `${range}にそろえました` }
+  }
+  return { value, note: '整数に丸めました' }
+}
+
+/** 欄の式を計算する（evaluate は App が今のパラメータと定義で作る。テストでは偽物）。準備待ちなら null */
+export function evalField(latex: string, evaluate: Evaluate): FieldState | null {
+  if (latex.trim() === '') return { error: '値を入れてください', missing: [] }
+  const r = evaluate(latex)
+  if (r === null) return null
+  if ('error' in r) return { error: r.error, missing: [...new Set(r.missing)] }
+  if (!Number.isFinite(r.value)) return { error: '値が有限ではありません', missing: [] }
+  return { value: r.value, uses: [...new Set(r.uses)] }
+}
+
+/**
+ * パラメータ・定義 names が変わったとき計算し直す鍵: 使った名前が names と重なる欄と、まだ計算していない・誤りの欄
+ * （誤りの欄は、決めていなかった名前が増えたかもしれないので全部）
+ */
+export function affected(exprs: FieldExprs, states: Record<string, FieldState | undefined>, names: string[]): string[] {
+  return Object.keys(exprs).filter((key) => {
+    const s = states[key]
+    return !s || 'error' in s || s.uses.some((n) => names.includes(n))
+  })
+}
+
+/** 欄の下の 1 行の、値の文（「x の最小 = −2（a で動きます）」）。名前は表に出す形（prettyName）で渡す */
+export function valueLine(label: string, state: { value: number; uses: string[]; note?: string }, names: string[] = state.uses): string {
+  const why = names.length > 0 ? `${names.join(', ')} で動きます` : '式で決めています'
+  return `${label} = ${fieldNumber(state.value)}（${why}）${state.note ? `。${state.note}` : ''}`
+}
+
+/** 保存データの検査: 文字の値で、鍵の形がその持ち主（全体・式ごと）の表にあるものだけ残す（無ければ undefined） */
+export function validFieldExprs(x: unknown, scope: Scope): FieldExprs | undefined {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return undefined
+  const kept = Object.entries(x as Record<string, unknown>).filter(
+    (e): e is [string, string] => typeof e[1] === 'string' && e[1].trim() !== '' && e[1].length <= 2000 && ruleOf(e[0], scope) !== null,
+  )
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined
+}
+
+/** 鍵が表示範囲の欄か。表示範囲の端の名前（'xmin' など）を返す */
+export function domainKeyOf(key: string): 'xmin' | 'xmax' | 'ymin' | 'ymax' | 'zmin' | 'zmax' | null {
+  const m = /^domain\.([xyz](?:min|max))$/.exec(key)
+  return m ? (m[1] as 'xmin') : null
+}
