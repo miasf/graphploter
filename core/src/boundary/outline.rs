@@ -321,12 +321,58 @@ fn mids_normals(line: &[P]) -> (Vec<P>, Vec<P>) {
     (mids, normals)
 }
 
-/// 点を零点の原子の上へ寄せる（2 つあれば交点へ 2 元のニュートン法、1 つなら勾配の向きへ。4 回。1 マスより動けばやめる）
+/// 点を零点の原子の上へ寄せる（2 つあれば交点へ 2 元のニュートン法、1 つなら勾配の向きへ。4 回。1 マスより動けばやめる）。
+///
+/// 零点の原子が 1 つだけの点（その原子の線の上の、種類の変わり目）は、ほかの原子の零点の線が 1 マスより近ければ、いちばん近いもの
+/// （[`partner`]）との交点へ寄せる（#371）。変わり目は、側の点（± δ）がもう 1 本の線をまたぐ所で見つかるので、角から δ ほどずれる
+/// （閉じた三角形 $x \ge 0,\ y \ge 0,\ x + y \le 1$ から開いた三角形を抜いた角 $(1/2, 0)$ で、線 $x + y = 1/2$ の上の変わり目は $(0.5006, -0.0006)$）。
+/// ずれた点では、角を作るもう 1 つの原子が許し ε の外で「ちょうど 0」にならず、閉じた角に白丸が付いて「開でも閉でもない」になっていた。
+/// 同じ原子が 2 回並んでも（変わり目の原子が、点の上で 0 の原子にも入る）1 つに数える（前は 2 元の式が退化して、寄せずに止まった）
 fn refine(scene: &SetScene, p: P, zero: &[usize], cell: f64) -> P {
-    let ks: Vec<usize> = zero.iter().copied().filter(|j| !scene.relative.contains(j)).take(2).collect();
+    let mut ks: Vec<usize> = Vec::with_capacity(2);
+    for &j in zero {
+        if !scene.relative.contains(&j) && !ks.contains(&j) && ks.len() < 2 {
+            ks.push(j);
+        }
+    }
     if ks.is_empty() {
         return p;
     }
+    if ks.len() == 1 {
+        if let Some(j) = partner(scene, p, ks[0], cell) {
+            let (q, ok) = newton(scene, p, &[ks[0], j], cell);
+            let vals = scene.values(&[q]);
+            if ok && [ks[0], j].iter().all(|&a| vals[a][0].abs() <= scene.eps[a]) {
+                return q;
+            }
+        }
+    }
+    newton(scene, p, &ks, cell).0
+}
+
+/// 点 p の近くで、原子 k の線と交わる、ほかの原子（零点までの距離の見積もり |g| / |∇g| が `reach` 以下で、いちばん近いもの）
+fn partner(scene: &SetScene, p: P, k: usize, reach: f64) -> Option<usize> {
+    let vals = scene.values(&[p]);
+    let mut best: Option<(f64, usize)> = None;
+    for (j, v) in vals.iter().enumerate() {
+        let v = v[0];
+        if j == k || scene.relative.contains(&j) || !v.is_finite() {
+            continue;
+        }
+        let slope = scene.slope(j, p);
+        if v.abs() > reach * slope {
+            continue;
+        }
+        let d = if v == 0.0 { 0.0 } else { v.abs() / slope };
+        if best.is_none_or(|(b, _)| d < b) {
+            best = Some((d, j));
+        }
+    }
+    best.map(|(_, j)| j)
+}
+
+/// [`refine`] のニュートン法（`ks` は違う原子 1〜2 個）。寄せた点と、途中で止まらずに 4 回回ったか
+fn newton(scene: &SetScene, p: P, ks: &[usize], cell: f64) -> (P, bool) {
     let h = 1e-7 * scene.size;
     let mut q = p;
     for _ in 0..4 {
@@ -337,7 +383,7 @@ fn refine(scene: &SetScene, p: P, zero: &[usize], cell: f64) -> P {
             let (g0, g1) = (grad(&vals[0]), grad(&vals[1]));
             let det = g0[0] * g1[1] - g0[1] * g1[0];
             if !(det.abs() > 1e-12 * (g0[0].hypot(g0[1]) * g1[0].hypot(g1[1])) && det.is_finite()) {
-                return q;
+                return (q, false);
             }
             let (f0, f1) = (vals[0][0], vals[1][0]);
             [(f0 * g1[1] - f1 * g0[1]) / det, (g0[0] * f1 - g1[0] * f0) / det]
@@ -345,20 +391,20 @@ fn refine(scene: &SetScene, p: P, zero: &[usize], cell: f64) -> P {
             let g = grad(&vals[0]);
             let n2 = g[0] * g[0] + g[1] * g[1];
             if !(n2 > 0.0 && n2.is_finite()) {
-                return q;
+                return (q, false);
             }
             [vals[0][0] * g[0] / n2, vals[0][0] * g[1] / n2]
         };
         if !(step[0].is_finite() && step[1].is_finite()) {
-            return q;
+            return (q, false);
         }
         let next = [q[0] - step[0], q[1] - step[1], 0.0];
         if dist(next, p) > cell {
-            return q;
+            return (q, false);
         }
         q = next;
     }
-    q
+    (q, true)
 }
 
 /// 2D の線と印を作る（BD2）。`scene` は `dims = 2` で [`SetScene::set_view`] を済ませたもの。`res` は格子のマスの数
@@ -511,7 +557,8 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
                 let mut zero = scene.atoms_zero_at(pz);
                 let mut undefined = Vec::new();
                 match cand {
-                    Cand::Zero(_) => zero.push(k),
+                    Cand::Zero(_) if !zero.contains(&k) => zero.push(k),
+                    Cand::Zero(_) => {}
                     Cand::Pole(_) => {
                         zero.retain(|&j| j != k);
                         undefined.push(k);

@@ -2335,3 +2335,97 @@ fn neq_plane_in_3d_like_square_positive() {
     let got = area(&solid("z≠0"));
     assert!((got - want).abs() <= 0.01 * want, "z≠0 の面 {got}（z² > 0 は {want}）");
 }
+
+// ---------------------------------------------------------------- #371: 閉じた角の白丸
+
+/// いくつかの表示範囲と細かさで描き、(開閉の判定, 白丸, 黒丸) を返す
+fn corners_in(src: &str, dom: &[f64; 6], res: u32) -> (f64, Vec<f32>, Vec<f32>) {
+    let mut m = draw_view(src, "", dom, res, 0.0);
+    let kind = m.set_info().first().copied().unwrap_or(f64::NAN);
+    (kind, m.take_holes(), m.take_marks())
+}
+
+const CORNER_VIEWS: [[f64; 6]; 4] = [
+    [-3.0, 3.0, -3.0, 3.0, -3.0, 3.0],
+    [-0.3, 1.3, -0.4, 1.2, -1.0, 1.0],
+    [-0.1, 1.1, -0.1, 1.1, -1.0, 1.0],
+    [-2.3, 2.9, -1.7, 2.1, -1.0, 1.0],
+];
+
+/// #371: 閉じた円板・半平面の共通部分の角（2 本の線が交わる所）に白丸を付けず、閉集合と判定する。
+/// 種類の変わり目は、側の点（± δ）がもう 1 本の線をまたぐ所で見つかるので、角から δ ほどずれる。前はそのずれた点のまま印を決め、
+/// 角を作るもう 1 つの原子が許し ε の外で「ちょうど 0」にならずに白丸が付いた（ルーローの三角形の (0, 0)・(1, 0)、
+/// シェルピンスキーの三角形の 1 段目の (1/2, 0)）。また、変わり目の原子が点の上で 0 の原子の並びにも入って 2 回並ぶと、
+/// 交点へのニュートン法が退化して寄せなかった。√3 を含む円・直線の交点、3 つ・4 つの円の共通部分も見る
+#[test]
+fn closed_corners_have_no_holes() {
+    let closed = [
+        // ルーローの三角形（サンプル「凸と不等式」）
+        "⦃(x,y)∣x^2+y^2<=1,(x-1)^2+y^2<=1,(x-1/2)^2+(y-sqrt(3)/2)^2<=1⦄",
+        // シェルピンスキーの三角形の 1 段目（閉じた三角形から開いた三角形を抜く。角 (1/2, 0) などで 3 本の線が交わる）
+        "⦃(x,y)∣x>=0,y>=0,x+y<=1⦄∖⦃(x,y)∣x<1/2,y<1/2,x+y>1/2⦄",
+        // 円と √3 の傾きの直線（角は ±(1/2, √3/2)）
+        "x^2+y^2<=1,y>=sqrt(3)x",
+        // 中心が無理数の 4 つの円板の共通部分
+        "(x-sqrt(2)/4)^2+y^2<=1,(x+sqrt(2)/4)^2+y^2<=1,x^2+(y-sqrt(2)/4)^2<=1,x^2+(y+sqrt(2)/4)^2<=1",
+    ];
+    for src in closed {
+        for dom in &CORNER_VIEWS {
+            for res in [40, 80, 150] {
+                let (kind, holes, marks) = corners_in(src, dom, res);
+                assert!(holes.is_empty() && marks.is_empty(), "{src} {dom:?} {res}: 白丸 {holes:?}・黒丸 {marks:?}");
+                assert_eq!(kind, CLOSED, "{src} {dom:?} {res}: 判定");
+            }
+        }
+    }
+}
+
+/// #371 の対照: 開いた円板の共通部分は角も入らないが、線が破線どうしなので印は付かず開集合。
+/// 1 枚だけ開いた円板にすると、破線の弧の両端（実線との角）に白丸が付き、どちらでもない。閉じた角の点を ≠ で除くと白丸
+/// （点どうしの ≠ は差の長さ ≠ 0。2 乗の和 $x^2+y^2 \ne 0$ は細かい格子で角のまわりが短い破線になり白丸が付かない。PT5 の 2 と同じ、前から）
+#[test]
+fn open_and_half_open_corners_keep_their_holes() {
+    let open = "⦃(x,y)∣x^2+y^2<1,(x-1)^2+y^2<1,(x-1/2)^2+(y-sqrt(3)/2)^2<1⦄";
+    let half = "⦃(x,y)∣x^2+y^2<1,(x-1)^2+y^2<=1,(x-1/2)^2+(y-sqrt(3)/2)^2<=1⦄";
+    let punctured = "⦃(x,y)∣x^2+y^2<=1,(x-1)^2+y^2<=1,(x-1/2)^2+(y-sqrt(3)/2)^2<=1,(x,y)≠(0,0)⦄";
+    let tri = "⦃(x,y)∣x>=0,y>=0,x+y<=1⦄∖⦃(x,y)∣x<=1/2,y<=1/2,x+y>=1/2⦄";
+    let near = |pts: &[f32], q: [f64; 2]| pts.chunks_exact(3).any(|p| (p[0] as f64 - q[0]).abs() < 1e-3 && (p[1] as f64 - q[1]).abs() < 1e-3);
+    let s3 = 3f64.sqrt() / 2.0;
+    for dom in &CORNER_VIEWS {
+        for res in [40, 80, 150] {
+            let (kind, holes, marks) = corners_in(open, dom, res);
+            assert!(holes.is_empty() && marks.is_empty(), "開 {dom:?} {res}: 白丸 {holes:?}・黒丸 {marks:?}");
+            assert_eq!(kind, OPEN, "開 {dom:?} {res}");
+            let (kind, holes, marks) = corners_in(half, dom, res);
+            assert_eq!(kind, NEITHER, "半開 {dom:?} {res}");
+            assert!(marks.is_empty(), "半開 {dom:?} {res}: 黒丸 {marks:?}");
+            assert_eq!(holes.len(), 6, "半開 {dom:?} {res}: 白丸 {holes:?}");
+            assert!(near(&holes, [1.0, 0.0]) && near(&holes, [0.5, s3]), "半開 {dom:?} {res}: 白丸 {holes:?}");
+            let (kind, holes, _) = corners_in(punctured, dom, res);
+            assert_eq!(kind, NEITHER, "角を除く {dom:?} {res}");
+            assert!(holes.len() == 3 && near(&holes, [0.0, 0.0]), "角を除く {dom:?} {res}: 白丸 {holes:?}");
+            // 閉じた三角形から閉じた三角形を抜くと、抜いた辺は入らない（破線）。角の白丸は #373（細かい格子で 1 つ欠ける）
+            let (kind, _, _) = corners_in(tri, dom, res);
+            assert_eq!(kind, NEITHER, "閉じた三角形を抜く {dom:?} {res}");
+        }
+    }
+}
+
+/// #373: 閉じた三角形から、各辺に角で触れる閉じた三角形を抜くと、触れる 3 点は集合に入らないので白丸。
+/// 細かさ 150 では (0, 1/2) が、許し ε の帯の中の短い破線になって白丸が付かない（0a1f872 から同じ）
+#[test]
+#[ignore = "#373: 閉じた線の上の 1 点だけを抜いた所が、細かい格子で短い破線になる"]
+fn touching_closed_triangle_leaves_three_holes() {
+    let tri = "⦃(x,y)∣x>=0,y>=0,x+y<=1⦄∖⦃(x,y)∣x<=1/2,y<=1/2,x+y>=1/2⦄";
+    let near = |pts: &[f32], q: [f64; 2]| pts.chunks_exact(3).any(|p| (p[0] as f64 - q[0]).abs() < 1e-3 && (p[1] as f64 - q[1]).abs() < 1e-3);
+    for dom in &CORNER_VIEWS {
+        for res in [40, 80, 150] {
+            let (kind, holes, _) = corners_in(tri, dom, res);
+            assert_eq!(kind, NEITHER, "{dom:?} {res}");
+            assert_eq!(holes.len(), 9, "{dom:?} {res}: 白丸 {holes:?}");
+            for q in [[0.5, 0.0], [0.5, 0.5], [0.0, 0.5]] {
+                assert!(near(&holes, q), "{dom:?} {res}: 白丸 {q:?} が無い {holes:?}");
+            }
+        }
+    }
+}
