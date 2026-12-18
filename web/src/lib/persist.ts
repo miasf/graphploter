@@ -5,6 +5,7 @@
 import { importGraph, lastGraphId, loadGraph, migrate, newId, setCurrent } from './library.ts'
 import { savedView2d, type View2d } from './view2dSave.ts'
 import { savedDeep, type DeepSaved } from './deepView.ts'
+import { validFieldExprs, type FieldExprs } from './fieldExprs.ts'
 import type { RiemannMethod } from './latex'
 import type { ApparentMode, ComplexMode, FractalOptions, MultiplicityOptions, PaneOptions, CoordSystem, CutStyle, Domain, Folder, GridStyle, HiddenStyle, OdeBasin, FtleOptions, OdeSection, ParamRanges, RotationGroup, SliderStyle, Space } from './types'
 
@@ -160,6 +161,8 @@ export interface SavedItem {
   pane?: PaneOptions
   /** 小窓を出す点があるときの行の出す場所（PP3。選んだときだけ。古い保存データには無い。無ければ自動） */
   place?: 'pane' | 'main'
+  /** この式の ⚙ の数の欄に書いた式（文書 20 の D6。鍵 → LaTeX。数は今の所に今の値で残す。古い保存データには無い） */
+  fieldExprs?: FieldExprs
 }
 
 /** 保存する状態全体 */
@@ -214,6 +217,11 @@ export interface SavedState {
   rotOwn?: boolean
   /** 常微分方程式の初期時刻の欄ができた後の保存データか（#131。古いものは、欄が空なら前の規則で初期時刻を決める） */
   odeT0?: boolean
+  /**
+   * 全体の設定の数の欄に書いた式（文書 20 の D6。'domain.xmin' → '-a' など）。数（domain など）は今の所に今の値で残すので、
+   * 古い版はこれを読まずに保存した時の数で開く。古い保存データには無い
+   */
+  fieldExprs?: FieldExprs
 }
 
 const HASH_PREFIX = '#s='
@@ -276,6 +284,18 @@ export function isState(x: unknown): x is SavedState {
     else delete s.deep
   }
   if ('sliceInset' in s && typeof s.sliceInset !== 'boolean') delete s.sliceInset
+  // 数の欄の式（文書 20 の D6）: 鍵の形が合う文字の式だけ残す（壊れていれば無し。数のほうで開く）
+  if ('fieldExprs' in s) {
+    const f = validFieldExprs(s.fieldExprs, 'global')
+    if (f) s.fieldExprs = f
+    else delete s.fieldExprs
+  }
+  for (const it of s.items) {
+    if (!('fieldExprs' in it)) continue
+    const f = validFieldExprs(it.fieldExprs, 'item')
+    if (f) it.fieldExprs = f
+    else delete it.fieldExprs
+  }
   if ('regions' in s && (typeof s.regions !== 'object' || s.regions === null || Array.isArray(s.regions))) delete s.regions
   if ('reversedRegions' in s) {
     if (Array.isArray(s.reversedRegions)) s.reversedRegions = s.reversedRegions.filter((n) => typeof n === 'string')

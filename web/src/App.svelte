@@ -13,7 +13,7 @@
   import { stagedOn, stagedRankDrop, stagePlayAt, stagePlayTime } from './lib/linearCompose'
   import { linearDetValue } from './lib/linearText'
   import { formatApprox } from './lib/valueText'
-  import { convergePick, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, lastUsedParams, linearKeysNow, newtonPick, pickOnto, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm, knotCutRows } from './lib/evalExpr'
+  import { convergePick, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, lastUsedParams, linearKeysNow, missingOf, newtonPick, pickOnto, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm, knotCutRows } from './lib/evalExpr'
   import { cutAcrossRows, knotKey, type KnotRow } from './lib/knotLinks'
   import { DEEP_HEAVY_DIGITS, deepAbs, deepStep, deepTickText, deepWidthText, rebaseRect, savedDeep, widthParts, type DeepFrame, type DeepSaved } from './lib/deepView'
   import { evalValueOff } from './lib/valueClient'
@@ -23,6 +23,8 @@
   import { boxCenter, composeTilt, isTilted, planeFromCoefficients, planeText as planeTextOf, planeToSpace, slicePolygon, tiltFrameOf, tiltMatrix, tiltOf, tiltRange, wrapDegrees, type TiltFrame, type V3 } from './lib/flatTilt'
   import NumberInput from './lib/NumberInput.svelte'
   import EditableValue from './lib/EditableValue.svelte'
+  import FieldExprLine from './lib/FieldExprLine.svelte'
+  import { affected, applyRule, domainKeyOf, evalField, ruleOf, validFieldExprs, type Evaluate, type FieldExprs, type FieldState } from './lib/fieldExprs'
   import { DOMAIN_DRAW_MAX, drawableDomain, loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
   import { inlineKey, restoredInlineIndices, restoredSequenceTable, shownInlineIndices } from './lib/shownViews'
   import {
@@ -145,6 +147,17 @@
   /** 陰関数で、格子より小さい図形を念入りに探す（⚙ の設定。遅くなる） */
   let findSmall = $state(false)
   let domainError = $state('')
+  /**
+   * 数だけの欄に書いた式（文書 20 の PF0。鍵 → LaTeX。'domain.xmin' → '-a' など）。保存する（D6）。
+   * 値は今の所（domain など）に入れるので、計算エンジンには今までどおり数を送る（D2）
+   */
+  let fieldExprs = $state<FieldExprs>({})
+  /** 欄の式を計算した結果（値と使った名前・誤り。保存しない） */
+  let fieldState = $state<Record<string, FieldState>>({})
+  /** 表示範囲を式で決めた組が入れられない理由（最小 ≥ 最大・10³⁸。D5。前の組のまま） */
+  let domainExprNote = $state('')
+  /** evalFieldKeys の 1 回の [欄の数, 計算の ms, 値を入れるまでの ms]（最後の 200 回。?framestats の __view2d で読む。PF0 の測り） */
+  const fieldTimes: [number, number, number][] = []
   /** 遠近感（0: 平行投影 〜 100: 強い透視投影） */
   let perspective = $state(41)
   /** 2D 表示（縦の座標を 0 にして、横・奥の平面に描く） */
@@ -1488,6 +1501,8 @@
       })(),
       rotOwn: true,
       odeT0: true,
+      // 数の欄の式（文書 20 の D6）。数は上の domain などに今の値で残す（古い版はそれで開く）
+      fieldExprs: Object.keys(fieldExprs).length > 0 ? fieldExprs : undefined,
     })
   }
 
@@ -1523,6 +1538,11 @@
     // 描けない大きさの表示範囲（#268。10³⁸ 以上の端）は、既定の範囲で開いて理由を出す（⚙ の表示範囲の欄の下）
     if (drawableDomain(s.domain)) domain = s.domain
     else domainError = `${domainTooBig()}。既定の範囲で開きました`
+    // 数の欄の式（文書 20 の D6）: 開いた後に計算し直す（パラメータの行が計算されると paramsChanged から値になる。
+    // それまでは保存した数のまま）。古い保存データには無い
+    fieldExprs = validFieldExprs(s.fieldExprs, 'global') ?? {}
+    fieldState = {}
+    domainExprNote = ''
     // 数でない値（壊れた・別の版の保存データ）は、今の値のままにする
     const num = (v: unknown, now: number) => (typeof v === 'number' && Number.isFinite(v) ? v : now)
     resolution = num(s.resolution, resolution)
@@ -1584,6 +1604,8 @@
       const it = items[k]
       if (si.integralAutoHidden === true && it && !it.visible && sources.includes(it)) hiddenForIntegral.add(it.id)
     })
+    // 数の欄の式を計算し直す（パラメータの行がまだ計算されていなければ誤りのまま待ち、計算されたら paramsChanged から値になる）
+    updateFieldExprs()
   }
 
   /** グラフと自分のサンプルで共通の復元処理。 */
@@ -2497,6 +2519,8 @@
       saved: savedView,
       moving: viewMoving,
       ids: items.map((it) => ({ id: it.id, latex: it.latex, gpu: !!viewerFor(it.id)?.gpuShown(it.id) })),
+      // 数の欄の式（文書 20 の PF0）: 式・計算した結果・表示範囲の組の理由・updateFieldExprs の時間（ms）
+      fields: { exprs: { ...fieldExprs }, state: $state.snapshot(fieldState), note: domainExprNote, ms: fieldTimes.slice(), domain: { ...domain } },
       // パラメータの平面の小窓（文書 18）: 出す点の行・束ねた文字・行ごとの出す場所・小窓の依頼の数・計算する範囲
       // 小窓の欄の範囲（PP3。null なら設定の表示範囲）と、本体の軸の名前を替えた分
       paneSet: { range: paneRangeNow, axes: paneAxes, size: paneHostItem?.pane?.size ?? 's' },
@@ -2723,6 +2747,8 @@
 
   /** 定義 names が変わった・増えた・消えたとき、それを使う式と、エラーの式（未定義だった関数が定義されたかもしれない）を計算し直す */
   function defsChanged(names: string[], except?: PlotItem) {
+    // 数の欄の式（文書 20 の PF0）: 使った定義の名前は分からないので全部（定義を書き換えるのは打つときだけ）
+    updateFieldExprs()
     // スライダーの範囲・刻み、座標の範囲の式も定義を使える（#191 #208）
     updateSliderBounds()
     updateSpaceRangeErrors()
@@ -2860,6 +2886,8 @@
    * エラーの式（未定義だった文字が定義されたかもしれない）と、計算中の式（古い値で計算している）も含める
    */
   function paramsChanged(names: string[], except?: PlotItem, skip: PlotItem[] = []) {
+    // 数の欄の式（文書 20 の PF0）: 行を頼む前に欄の値を入れる（表示範囲の replotAll と a を使う行の schedule は同じ行の頼みにまとまる）
+    updateFieldExprs(names)
     updateSliderBounds()
     updateSpaceRangeErrors()
     for (const it of items) {
@@ -2922,6 +2950,127 @@
       }
     }
     if (changed.length > 0) paramsChanged(changed)
+  }
+
+  // ---- 数だけの欄に書いた式（文書 20 の PF0） ----
+  // 欄に a・2a+1 のような式を書くと、ここで今のパラメータと定義で値にし、欄の今の set 関数で入れる（2.1）。
+  // 欄が画面に無くても（設定を閉じていても）付いていく。PF1〜PF3 は globalField（と式ごとの表）に欄を足す
+
+  /** 全体の欄の鍵 → 今の値と set 関数。表示範囲（domain.*）は 6 つを組で入れる（applyDomainExprs）ので、ここには無い */
+  function globalField(key: string): { get: () => number; set: (v: number) => void } | null {
+    void key
+    return null
+  }
+
+  /** 計算の準備ができたら全部を計算し直す（evalValue の onReady。同じ関数を渡して、待ちを 1 つにまとめる） */
+  const refreshFieldExprs = () => updateFieldExprs()
+
+  /** 欄 keys の式を今のパラメータ・定義で計算して入れる。delay は表示範囲を変えたときの描き直しの待ち（a から来たら 0。D3） */
+  function evalFieldKeys(keys: string[], delay = 0) {
+    if (keys.length === 0) return
+    const t0 = performance.now()
+    const params = currentParams()
+    const defs = currentDefinitions({} as PlotItem)
+    const evaluate: Evaluate = (latex) => {
+      const r = evalValue(latex, params, refreshFieldExprs, defs)
+      if (r === null) return null
+      return 'error' in r ? { error: r.error, missing: missingOf(r.error) } : { value: r.value, uses: lastUsedParams() }
+    }
+    let domainTouched = false
+    for (const key of keys) {
+      const latex = fieldExprs[key]
+      if (latex === undefined) continue
+      const s = evalField(latex, evaluate)
+      if (!s) continue // 計算エンジンの準備待ち（できたら refreshFieldExprs）
+      if ('value' in s) {
+        const rule = ruleOf(key)
+        if (rule) {
+          const r = applyRule(rule, s.value)
+          s.value = r.value
+          if (r.note) s.note = r.note
+        }
+      }
+      // 同じ結果なら書き換えない（a を動かすたびに欄と 1 行を描き直さない）
+      if (JSON.stringify(fieldState[key]) !== JSON.stringify(s)) fieldState[key] = s
+      if (!('value' in s)) continue
+      if (domainKeyOf(key)) domainTouched = true
+      else {
+        const f = globalField(key)
+        if (f && f.get() !== s.value) f.set(s.value)
+      }
+    }
+    const t1 = performance.now()
+    if (domainTouched) applyDomainExprs(delay)
+    fieldTimes.push([keys.length, t1 - t0, performance.now() - t0])
+    if (fieldTimes.length > 200) fieldTimes.shift()
+  }
+
+  /**
+   * 数の欄の式を計算し直す。names（変わったパラメータの名前）があれば、それを使う欄と誤りの欄だけ（D3）。無ければ全部
+   * （定義が変わった・開いた・計算エンジンの準備ができた）
+   */
+  function updateFieldExprs(names?: string[]) {
+    if (Object.keys(fieldExprs).length === 0) return
+    evalFieldKeys(names ? affected(fieldExprs, fieldState, names) : Object.keys(fieldExprs))
+  }
+
+  /** 欄 key を式 latex で決める（null なら外す）。結んだらすぐ 1 回計算して入れる */
+  function bindField(key: string, latex: string | null) {
+    if (latex === null) {
+      if (!(key in fieldExprs)) return
+      delete fieldExprs[key]
+      delete fieldState[key]
+      if (domainKeyOf(key)) domainExprNote = ''
+      return
+    }
+    if (fieldExprs[key] === latex) return
+    fieldExprs[key] = latex
+    delete fieldState[key]
+    // 打っている途中も 1 文字ごとに入れる。描き直しは欄に数を打ったとき（setBound）と同じく少し待つ
+    evalFieldKeys([key], 300)
+  }
+
+  /** 表示範囲の 6 つの式を外す（表示範囲をリセット・今の画面を表示範囲に・サンプルが表示範囲を決めたとき。D4） */
+  function dropDomainExprs() {
+    for (const key of Object.keys(fieldExprs)) {
+      if (!domainKeyOf(key)) continue
+      delete fieldExprs[key]
+      delete fieldState[key]
+    }
+    domainExprNote = ''
+  }
+
+  /**
+   * 表示範囲を式で決めた欄の値を、組で入れる（D5）。式の欄は計算した値、ほかの欄は今の値で組を作り、
+   * 端が 10³⁸ 以上・最小 ≥ 最大なら入れずに前の組のまま理由を出す（a が 0 を通る -a・a で範囲が逆にならない）
+   */
+  function applyDomainExprs(delay: number) {
+    const next = { ...domain }
+    for (const key of Object.keys(fieldExprs)) {
+      const k = domainKeyOf(key)
+      const st = fieldState[key]
+      if (k && st && 'value' in st) next[k] = st.value
+    }
+    const ends = [next.xmin, next.xmax, next.ymin, next.ymax, next.zmin, next.zmax]
+    if (ends.some((v) => Math.abs(v) >= DOMAIN_DRAW_MAX)) {
+      domainExprNote = `${domainTooBig()}。前の範囲のままです`
+      return
+    }
+    if (next.xmin >= next.xmax || next.ymin >= next.ymax || next.zmin >= next.zmax) {
+      domainExprNote = '表示範囲: 最小値が最大値以上になるので、前の範囲のままです'
+      return
+    }
+    domainExprNote = ''
+    const changed = (Object.keys(next) as (keyof Domain)[]).filter((k) => next[k] !== domain[k])
+    if (changed.length === 0) return
+    domain = next
+    domainError = ''
+    // 2D で画面の横・縦の範囲が変わったら画面を合わせる（setBound と同じ D12。a が動くたびに合わせる）
+    const fit = flat && changed.some((k) => (screenAxes(planeOf(space)) as string[]).includes(k.slice(0, 1)))
+    viewer?.setDomain(viewerDomain(), fit)
+    if (!flat) viewer?.fitDomainIfNeeded()
+    replotAll(delay)
+    for (const it of items) if (!isAux(it) && integralItem(it)) updateIntegral(it, delay)
   }
 
   /** 座標の「範囲で重ねる」範囲の式の誤り（座標の番号 → 説明）。次元の設定の欄に出す */
@@ -6004,7 +6153,8 @@
     const fractal3d = (it: PlotItem) => /^(メンガーのスポンジ|マンデルバルブ)/.test(it.kind ?? '')
     const others = listed().some((it) => it !== item && it.visible && !it.param && !it.def && !it.error && it.latex.trim() !== '' && !fractal3d(it))
     const next = deFitDomain(domain, half, deFitted, others)
-    if (!next) return
+    // 表示範囲を式で決めている（文書 20 の PF0）なら、利用者が決めた範囲なので合わせない
+    if (!next || Object.keys(fieldExprs).some((k) => domainKeyOf(k))) return
     domain = next
     deFitted = { ...next }
     domainError = ''
@@ -8847,6 +8997,8 @@
     const [xmin, xmax, ymin, ymax] = view.xy ?? [-h, h, -h, h]
     domain = { xmin, xmax, ymin, ymax, zmin: -h, zmax: h }
     domainError = ''
+    // 表示範囲を決める例: 表示範囲の欄の式は外す（読み込んだ範囲になる。文書 20 の D4）
+    dropDomainExprs()
     // 2D の画面も設定の箱の長方形に戻す（VW4。視点のリセットの跳びでも無しになるが、画面の大きさが分からない間も確実に）
     savedView = undefined
     viewer?.setDomain(viewerDomain(), true)
@@ -10139,6 +10291,7 @@
 
   /** 「表示範囲をリセット」: 設定の箱を既定に戻し、画面（2D の拡大・移動、3D の視点）もその範囲に合わせる */
   function resetDomain() {
+    dropDomainExprs()
     domain = { ...HOME_DOMAIN }
     domainError = ''
     savedView = undefined
@@ -10152,6 +10305,7 @@
   function useViewAsDomain() {
     const r = viewer?.flatView() ?? shownRect
     if (!flat || !r) return
+    dropDomainExprs()
     domain = domainWithView(domain, r, planeOf(space))
     domainError = ''
     viewer?.setDomain(viewerDomain())
@@ -10884,16 +11038,23 @@
             <div class="ranges">
               {#each axes as a (a)}
                 <div class="range-row">
+                  <!-- a などのパラメータの式も書ける（文書 20 の PF0。式は欄に出したまま、値は下の 1 行） -->
                   <NumberInput
                     value={domain[`${a}min`]}
                     label="{axisNames[axes.indexOf(a)]} の最小値"
                     onChange={(v) => setBound(`${a}min`, v)}
+                    expr={fieldExprs[`domain.${a}min`]}
+                    onExpr={(l) => bindField(`domain.${a}min`, l)}
+                    exprState={fieldState[`domain.${a}min`]}
                   />
                   <span class="axis">≤ {prettyName(axisNames[axes.indexOf(a)])} ≤</span>
                   <NumberInput
                     value={domain[`${a}max`]}
                     label="{axisNames[axes.indexOf(a)]} の最大値"
                     onChange={(v) => setBound(`${a}max`, v)}
+                    expr={fieldExprs[`domain.${a}max`]}
+                    onExpr={(l) => bindField(`domain.${a}max`, l)}
+                    exprState={fieldState[`domain.${a}max`]}
                   />
                 </div>
               {/each}
@@ -10902,6 +11063,24 @@
             <button class="secondary range-reset" onclick={resetDomain}
               title="表示範囲を既定（横・奥は -10 〜 10、縦は -6 〜 6）に戻し、画面もその範囲に合わせる">表示範囲をリセット</button>
             {#if domainError}<p class="error">{domainError}</p>{/if}
+            <!-- 式で決めている欄の値・誤り（文書 20 の D4・D5）。リセットのボタンより下なので、出入りしてもボタンと欄は動かない -->
+            {#if domainExprNote}<p class="error">{domainExprNote}</p>{/if}
+            {#each axes as a (a)}
+              {#each ['min', 'max'] as const as side (side)}
+                {@const key = `domain.${a}${side}`}
+                {#if fieldExprs[key] !== undefined}
+                  <FieldExprLine
+                    label="{prettyName(axisNames[axes.indexOf(a)])} の{side === 'min' ? '最小' : '最大'}"
+                    latex={fieldExprs[key]}
+                    state={fieldState[key]}
+                    onAddSlider={addSliderTop}
+                  />
+                {/if}
+              {/each}
+            {/each}
+            {#if flat && Object.keys(fieldExprs).some((k) => { const d = domainKeyOf(k); return d !== null && (screenAxes(planeOf(space)) as string[]).includes(d.slice(0, 1)) })}
+              <p class="note">2D の画面は、式のパラメータが動くたびに表示範囲に合わせます</p>
+            {/if}
             {#if flat && shownRect}
               {@const [h, v] = cycle([0, 1, 2] as const, planeOf(space))}
               <p class="view-now">今の画面: {viewText(shownRect, prettyName(axisNames[h]), prettyName(axisNames[v]))}</p>
