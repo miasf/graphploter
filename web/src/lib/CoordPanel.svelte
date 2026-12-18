@@ -1,7 +1,9 @@
 <script lang="ts">
   // 座標系の設定（計画 9 章の S37）: 3 つの式 T、作る範囲、移行のスライダー（直交座標の見え方 ↔ 座標系で移した見え方）
   import EditableValue from './EditableValue.svelte'
+  import FieldExprLine from './FieldExprLine.svelte'
   import MathInput from './MathInput.svelte'
+  import type { FieldHost } from './fieldExprs'
   import { COORD_PRESETS, prettyCoordName } from './coords'
   import type { CoordSystem } from './types'
 
@@ -22,8 +24,12 @@
     /** 移行を再生しているか（1 まで、1 にいるときは 0 まで動かして止まる） */
     playing: boolean
     onPlay: () => void
+    /** 移行の欄に書いた式（文書 20 の PF1。鍵は 'morph'）。式の間は、移行のスライダーと ▶ を使えなくする（つまみは値に付いていく） */
+    fields?: FieldHost
   }
-  let { sys, effective, onFollow, onShape, onNames, onGrid, onMorph, playing, onPlay }: Props = $props()
+  let { sys, effective, onFollow, onShape, onNames, onGrid, onMorph, playing, onPlay, fields }: Props = $props()
+  const morphField = $derived(fields?.of('morph'))
+  const morphByExpr = $derived(morphField?.expr !== undefined)
 
   const grid = $derived(sys.grid ?? { on: true, faces: 4 })
 
@@ -62,20 +68,31 @@
       max="1"
       step="0.01"
       value={sys.morph}
+      disabled={morphByExpr}
+      title={morphByExpr ? '欄の式で決めています（欄に数を書くと式が外れます）' : undefined}
       aria-label="直交座標から座標系への移行"
       oninput={(e) => onMorph(e.currentTarget.valueAsNumber)}
     />
     <span class="value">
-      <EditableValue value={sys.morph} chars={4} min={0} max={1} format={(v) => v.toFixed(2)} label="移行の値（0〜1）" onChange={(v) => onMorph(v)} />
+      <EditableValue value={sys.morph} chars={4} field="coord.0.morph" format={(v) => v.toFixed(2)} label="移行の値（0〜1）" onChange={(v) => onMorph(v)}
+        expr={morphField?.expr} onExpr={morphField?.onExpr} exprState={morphField?.state} />
     </span>
     <button
       class="play"
       class:on={playing}
+      disabled={morphByExpr}
       onclick={onPlay}
       aria-label={playing ? '移行を止める' : '移行を再生する'}
-      title={playing ? '止める' : sys.morph >= 1 ? '0 まで動かす' : '1 まで動かす'}>{playing ? '❚❚' : '▶'}</button
+      title={morphByExpr ? '欄の式で決めています（欄に数を書くと式が外れます）' : playing ? '止める' : sys.morph >= 1 ? '0 まで動かす' : '1 まで動かす'}>{playing ? '❚❚' : '▶'}</button
     >
   </div>
+  <!--
+    式で決めている移行の値と誤り（文書 20 の D4・D5）。移行の行の下。誤りの行は狭い幅で 2 行になり、ボタンを押して値の行になると 1 行に縮むので、
+    式の間は 2 行の高さを取る（下の名前・式・範囲の欄が動かない。ExpressionItem の小窓の範囲の行と同じ）
+  -->
+  {#if fields && morphField && morphByExpr}
+    <FieldExprLine label="移行 s" latex={morphField.expr ?? ''} state={morphField.state} onAddSlider={fields.onAddSlider} twoLines />
+  {/if}
   <p class="hint">0 で直交座標（座標の値をそのまま x, y, z とみなした絵）、1 で座標系で移した絵です。動かしても計算し直しません。</p>
 
   <p class="label">座標の名前（式で x, y, z の代わりに使える。theta・phi・rho はギリシャ文字 θ・φ・ρ）</p>
@@ -237,6 +254,10 @@
     background: #2d70b3;
     border-color: #2d70b3;
     color: #fff;
+  }
+  .play:disabled {
+    opacity: 0.35;
+    cursor: default;
   }
   .hint {
     margin: 0;

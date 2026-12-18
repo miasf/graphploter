@@ -13,10 +13,12 @@
 // 古い保存（fieldExprs の無い保存）が保存した数で開く、6 つの欄を a で決めて ▶ にした時の updateFieldExprs の時間。
 // PF1〜PF3 は FIELDS に欄を足す（open で欄を出し、read で今の値を読む）。
 // PF2（式の ⚙ と行の中の欄。B の 16 種類）は ITEM_FIELDS（場面を開き直して流す。--part b でそれだけ、--part a1 で表示範囲だけ）。
+// PF1 の欄（全体の設定の残り A2〜A13）は check-param-fields-pf1.mjs（欄ごとに別の欄のまとまり・パネルを開くので、欄の表と手順を分けた。同じ幅のページをもう 1 つ開いて流す）。
 // ブラウザは自分で起こしたものだけ閉じる（Chrome をまとめて止めない）
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { join } from 'node:path'
+import { checkPanelFields } from './check-param-fields-pf1.mjs'
 
 const args = process.argv.slice(2)
 let url = 'http://localhost:5173/'
@@ -741,6 +743,8 @@ try {
     assert.deepEqual(errors, [], `${mode}: console の誤り`)
     summary.push(`${mode}: console の誤り 0`)
     await page.close()
+    // PF1 の欄（全体の設定の残り A2〜A13）
+    summary.push(...(await checkPanelFields(browser, mode, { url: withStats, shots })))
   }
   // PF2: 式の ⚙ と行の中の欄
   if (part !== 'a1') for (const mode of ['pc', 'phone']) if (!only || only === mode) await checkItemFields(browser, mode, summary)

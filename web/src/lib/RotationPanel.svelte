@@ -2,7 +2,9 @@
   // 回転の設定: 中心の点と、座標の組 (i, j) ごとの回転角（m = max(次元, 5) として mC2 個）
   // 次元が5未満でも、w, w₂ を使った5次元の回転ができる（次元より先の座標は回転のときだけ使う）
   import EditableValue from './EditableValue.svelte'
+  import FieldExprLine from './FieldExprLine.svelte'
   import NumberInput from './NumberInput.svelte'
+  import { rotKey, type FieldHost } from './fieldExprs'
   import { coordName, prettyName, rotDims } from './params'
 
   interface Props {
@@ -23,8 +25,13 @@
     trailEnabled: boolean
     onTrail: (enabled: boolean) => void
     onClearTrail: () => void
+    /**
+     * 回転角・中心の欄に書いた式（文書 20 の PF1。鍵は 'rot.01'（座標の組）・'center.2'）。式の間は、その角のスライダーと ▶ を使えなくする
+     * （つまみは値に付いていく）。⟲・「回転をリセット」・欄に数を書くと式が外れる。無ければ今までどおり数だけ
+     */
+    fields?: FieldHost
   }
-  let { dims, axes, rotation, center, onRotate, playing, onPlay, onStop, trailEnabled, onTrail, onClearTrail }: Props = $props()
+  let { dims, axes, rotation, center, onRotate, playing, onPlay, onStop, trailEnabled, onTrail, onClearTrail, fields }: Props = $props()
 
   /** 最初から見せる回転の数。これより多い分は折りたたむ */
   const SHOW = 6
@@ -57,14 +64,25 @@
     onRotate(rotation, next)
   }
 
-  /** 1つの回転を 0° に戻す（再生中なら止める） */
-  function resetAngle(k: number) {
-    if (playing.includes(k)) onStop([k])
-    setAngle(k, 0)
+  /** 1つの回転を 0° に戻す（再生中なら止める。式で決めていれば外す） */
+  function resetAngle(p: { i: number; j: number; k: number }) {
+    if (playing.includes(p.k)) onStop([p.k])
+    if (fields?.of(rotKey(p.i, p.j)).expr !== undefined) fields.of(rotKey(p.i, p.j)).onExpr(null)
+    setAngle(p.k, 0)
   }
+
+  /** 式で決めている欄の鍵と名前（欄の下の 1 行。中心 → 回転角の順） */
+  const bound = $derived.by(() => {
+    if (!fields) return []
+    const out: { key: string; label: string }[] = []
+    center.forEach((_, k) => out.push({ key: `center.${k}`, label: `中心の ${prettyName(coordName(k))}` }))
+    for (const p of [...planes].sort((a, b) => a.k - b.k)) out.push({ key: rotKey(p.i, p.j), label: `${prettyName(coordName(p.i))}${prettyName(coordName(p.j))} の回転角` })
+    return out.filter((b) => fields.of(b.key).expr !== undefined)
+  })
 
   function reset() {
     if (playing.length > 0) onStop([...playing]) // リセットしたら再生も止める
+    for (const b of bound) fields?.of(b.key).onExpr(null) // 式で決めている角・中心も外す
     onRotate(
       rotation.map(() => 0),
       center.map(() => 0),
@@ -73,6 +91,8 @@
 </script>
 
 {#snippet plane(p: { i: number; j: number; k: number })}
+  {@const f = fields?.of(rotKey(p.i, p.j))}
+  {@const byExpr = f?.expr !== undefined}
   <div class="plane">
     <span class="name">{prettyName(coordName(p.i))}{prettyName(coordName(p.j))}</span>
     <input
@@ -81,6 +101,8 @@
       max="180"
       step="1"
       value={rotation[p.k]}
+      disabled={byExpr}
+      title={byExpr ? '欄の式で決めています（欄に数を書くと式が外れます）' : undefined}
       aria-label="{coordName(p.i)}{coordName(p.j)} 平面の回転角"
       oninput={(e) => setAngle(p.k, e.currentTarget.valueAsNumber)}
     />
@@ -92,21 +114,25 @@
         format={(v) => String(Number(v.toFixed(1)))}
         label="{coordName(p.i)}{coordName(p.j)} 平面の回転角（度）"
         onChange={(v) => setAngle(p.k, v)}
+        expr={f?.expr}
+        onExpr={f?.onExpr}
+        exprState={f?.state}
       />
     </span>
     <button
       class="play"
       class:on={playing.includes(p.k)}
+      disabled={byExpr}
       onclick={() => onPlay(p.k)}
       aria-label="{coordName(p.i)}{coordName(p.j)} の回転を{playing.includes(p.k) ? '止める' : '再生する'}"
-      title={playing.includes(p.k) ? '止める' : '回し続ける'}>{playing.includes(p.k) ? '❚❚' : '▶'}</button
+      title={byExpr ? '欄の式で決めています（欄に数を書くと式が外れます）' : playing.includes(p.k) ? '止める' : '回し続ける'}>{playing.includes(p.k) ? '❚❚' : '▶'}</button
     >
     <button
       class="play"
-      disabled={rotation[p.k] === 0 && !playing.includes(p.k)}
-      onclick={() => resetAngle(p.k)}
+      disabled={rotation[p.k] === 0 && !playing.includes(p.k) && !byExpr}
+      onclick={() => resetAngle(p)}
       aria-label="{coordName(p.i)}{coordName(p.j)} の回転を 0° に戻す"
-      title="0° に戻す（再生も止める）">⟲</button
+      title={byExpr ? '式を外して 0° に戻す' : '0° に戻す（再生も止める）'}>⟲</button
     >
   </div>
 {/snippet}
@@ -125,9 +151,10 @@
   <div class="center">
     <span class="label">中心</span>
     {#each center as c, k (k)}
+      {@const f = fields?.of(`center.${k}`)}
       <div class="c" class:extra={k >= dims}>
         <span class="cname">{prettyName(coordName(k))}</span>
-        <NumberInput value={c} label="回転の中心の {coordName(k)} 座標" onChange={(v) => setCenter(k, v)} />
+        <NumberInput value={c} label="回転の中心の {coordName(k)} 座標" onChange={(v) => setCenter(k, v)} expr={f?.expr} onExpr={f?.onExpr} exprState={f?.state} />
       </div>
     {/each}
   </div>
@@ -158,6 +185,15 @@
     座標の番号順に回します（回転の順番で結果が変わるため）。
   </p>
   <button class="reset" onclick={reset}>回転をリセット</button>
+  <!--
+    式で決めている角・中心の値と誤り（文書 20 の D4・D5）。パネルの一番下に置く（誤りの行は狭い幅で 2 行になり、ボタンを押して値の行に
+    なると 1 行に縮むので、下に操作があると動く）
+  -->
+  {#if fields}
+    {#each bound as b (b.key)}
+      <FieldExprLine label={b.label} latex={fields.of(b.key).expr ?? ''} state={fields.of(b.key).state} onAddSlider={fields.onAddSlider} listNote={fields.listNote} twoLines />
+    {/each}
+  {/if}
 </div>
 
 <style>
