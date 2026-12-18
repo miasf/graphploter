@@ -207,16 +207,18 @@ pub fn find_with(f: &Expr, vars: &[String], boxes: &[(f64, f64)], params: &Param
     // 最後に動いた長さ（座標の単位）。平坦な停留点（∇f の重根）や丸め誤差で ∇f が 0 に見える所では収束が遅く、
     // 本当の停留点がこの何倍か先にある（x⁶ なら 1 回に 0.8 倍しか近づかないので、残りは 4 倍）
     let mut last = vec![0.0f64; total];
+    // まだ動いている種（止まった種（刻みが範囲の 10⁻¹⁵ 以下）は、その後は計算しない）。
+    // 停留点が線に沿って続く所（同心円に並ぶ J₁(√(x² + y²)) の停留点）では、線の上の種が丸め誤差で少しずつ滑り続けて、
+    // 60 回の全部を回す。止まった種まで毎回計算すると、手間が 5〜8 倍になっていた（#372）
+    let mut active: Vec<usize> = (0..total).collect();
     for _ in 0..60 {
-        let g: Vec<Vec<f64>> = gp.iter().map(|p| real(p, &xs)).collect();
-        let h: Vec<Vec<f64>> = hp.iter().map(|p| real(p, &xs)).collect();
-        let mut moved = false;
-        for i in 0..total {
-            if !alive[i] {
-                continue;
-            }
-            let gi: Vec<f64> = (0..k).map(|a| g[a][i]).collect();
-            let hi: Vec<f64> = (0..k * k).map(|a| h[a][i]).collect();
+        let sub: Vec<Vec<f64>> = (0..k).map(|a| active.iter().map(|&i| xs[a][i]).collect()).collect();
+        let g: Vec<Vec<f64>> = gp.iter().map(|p| real(p, &sub)).collect();
+        let h: Vec<Vec<f64>> = hp.iter().map(|p| real(p, &sub)).collect();
+        let mut still = Vec::with_capacity(active.len());
+        for (j, &i) in active.iter().enumerate() {
+            let gi: Vec<f64> = (0..k).map(|a| g[a][j]).collect();
+            let hi: Vec<f64> = (0..k * k).map(|a| h[a][j]).collect();
             if gi.iter().chain(&hi).any(|v| !v.is_finite()) {
                 alive[i] = false;
                 continue;
@@ -245,15 +247,15 @@ pub fn find_with(f: &Expr, vars: &[String], boxes: &[(f64, f64)], params: &Param
                 xs[a][i] -= d[a];
             }
             last[i] = d.iter().map(|v| v * v).sum::<f64>().sqrt();
-            if len > 1e-15 {
-                moved = true;
-            }
             // 範囲から大きく出たものは捨てる
             if (0..k).any(|a| xs[a][i] < boxes[a].0 - 0.2 * size[a] || xs[a][i] > boxes[a].1 + 0.2 * size[a]) {
                 alive[i] = false;
+            } else if len > 1e-15 {
+                still.push(i);
             }
         }
-        if !moved {
+        active = still;
+        if active.is_empty() {
             break;
         }
     }
@@ -429,22 +431,33 @@ fn polish(found: &mut Vec<(Vec<f64>, f64, f64)>, gp: &[Program], hp: &[Program],
     let n = found.len();
     let start: Vec<Vec<f64>> = found.iter().map(|(p, _, _)| p.clone()).collect();
     let mut xs: Vec<Vec<f64>> = (0..k).map(|a| start.iter().map(|p| p[a]).collect()).collect();
-    let mut active = vec![true; n];
+    // まだ詰めている点（止めた点は、その後は計算しない）
+    let mut active: Vec<usize> = (0..n).collect();
+    // 1 歩前の位置と、そこでの |∇f|。ニュートン法の 1 歩で |∇f| が減らなければ、丸め誤差の中にいる（停留点が線に沿って
+    // 続く所では、線の上を滑り続ける）ので、1 歩前に戻して止める。平坦な停留点（x⁶）でも 1 歩ごとに |∇f| は減る（0.8⁵ 倍）。
+    // 前は 100 回まで全部の点を計算し、(2J₁(r)/r) の同心円の停留点で 0.4 秒かかっていた（#372）
+    let mut before: Vec<(Vec<f64>, f64)> = start.iter().map(|p| (p.clone(), f64::INFINITY)).collect();
     for _ in 0..100 {
-        if !active.iter().any(|&a| a) {
+        if active.is_empty() {
             break;
         }
-        let g: Vec<Vec<f64>> = gp.iter().map(|p| real(p, &xs)).collect();
-        let h: Vec<Vec<f64>> = hp.iter().map(|p| real(p, &xs)).collect();
-        for i in 0..n {
-            if !active[i] {
+        let sub: Vec<Vec<f64>> = (0..k).map(|a| active.iter().map(|&i| xs[a][i]).collect()).collect();
+        let g: Vec<Vec<f64>> = gp.iter().map(|p| real(p, &sub)).collect();
+        let h: Vec<Vec<f64>> = hp.iter().map(|p| real(p, &sub)).collect();
+        let mut still = Vec::with_capacity(active.len());
+        for (j, &i) in active.iter().enumerate() {
+            let gi: Vec<f64> = (0..k).map(|a| g[a][j]).collect();
+            let hi: Vec<f64> = (0..k * k).map(|a| h[a][j]).collect();
+            let gn = gi.iter().map(|v| v * v).sum::<f64>().sqrt();
+            if !(gn < before[i].1) {
+                for a in 0..k {
+                    xs[a][i] = before[i].0[a];
+                }
                 continue;
             }
-            let gi: Vec<f64> = (0..k).map(|a| g[a][i]).collect();
-            let hi: Vec<f64> = (0..k * k).map(|a| h[a][i]).collect();
+            before[i] = ((0..k).map(|a| xs[a][i]).collect(), gn);
             let d = solve(hi, gi).filter(|d| d.iter().all(|v| v.is_finite()));
             let Some(d) = d else {
-                active[i] = false;
                 continue;
             };
             for a in 0..k {
@@ -456,11 +469,11 @@ fn polish(found: &mut Vec<(Vec<f64>, f64, f64)>, gp: &[Program], hp: &[Program],
                 for a in 0..k {
                     xs[a][i] = start[i][a];
                 }
-                active[i] = false;
-            } else if step <= 1e-15 * diag {
-                active[i] = false;
+            } else if step > 1e-15 * diag {
+                still.push(i);
             }
         }
+        active = still;
     }
     // |∇f| が大きくなったものは元に戻す
     let g: Vec<Vec<f64>> = gp.iter().map(|p| real(p, &xs)).collect();

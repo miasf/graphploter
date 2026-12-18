@@ -86,13 +86,22 @@ fn add_factors(expr: &Expr, out: &mut Vec<Expr>) {
     }
 }
 
+/// 指数が正の整数の数（`a^2`・`a^3`）か
+fn positive_integer(exp: &Expr) -> bool {
+    matches!(exp, Expr::Num(k) if *k >= 1.0 && k.fract() == 0.0)
+}
+
 fn boundaries(expr: &Expr) -> Vec<Expr> {
     let guards = std::cell::RefCell::new(Vec::new());
     // Expanded piecewise branches store their comparison margins in the call.
     let _ = expr.rewrite(&|node| {
         let mut out = guards.borrow_mut();
         match node {
-            Expr::Bin(BinOp::Div, _, den) | Expr::Bin(BinOp::Pow, den, _) => add_factors(den, &mut out),
+            Expr::Bin(BinOp::Div, _, den) => add_factors(den, &mut out),
+            // 正の整数乗 a^n は、a が定義される所ではどこでも定義される（境目にならない。a の中の割り算・根は別に拾う）。
+            // 底を境目に入れると、底の零点・停留点を探す手間（[`isolated_zeros`] の停留点探し）が無駄にかかる
+            // （(2J₁(r)/r)² で 3.4 秒。底の停留点が同心円に並んで、ニュートン法が収束しない。#372）
+            Expr::Bin(BinOp::Pow, den, exp) if !positive_integer(exp) => add_factors(den, &mut out),
             Expr::Call(Func::Ln | Func::Sqrt, args) => {
                 for arg in args {
                     add_factors(arg, &mut out);
@@ -343,7 +352,10 @@ fn isolated_zeros<const N: usize>(
     if !vars.iter().all(|var| expr.uses_var(var)) {
         return Vec::new();
     }
-    let Ok(found) = critical::find(expr, vars, bounds, params) else { return Vec::new() };
+    // 停留点を探す段だけ特殊関数を代理で計算する（見つけた点は本物の式で詰め直し、値も本物の式で見る）。
+    // J₀(√(x² + y²)) の境目で 0.7 → 0.1 秒（#372）
+    let opts = critical::FindOpts { proxy: true, ..Default::default() };
+    let Ok(found) = critical::find_with(expr, vars, bounds, params, opts) else { return Vec::new() };
     let names = vars.each_ref().map(String::as_str);
     let Ok(program) = Program::compile_with(expr, &names, params) else { return Vec::new() };
     let steps = bounds.map(|(lo, hi)| (hi - lo) * 1e-3);

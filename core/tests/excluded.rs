@@ -293,3 +293,74 @@ fn tangent_surfaces_meet_on_a_line() {
     let (lo, hi) = pts.iter().fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(v[2]), b.max(v[2])));
     assert!(lo <= -1.99 && hi >= 1.99, "{lo}..{hi}");
 }
+
+/// 3D の既定の表示範囲（細かさ 150）で描いた陽関数の白丸（`take_holes`）
+fn holes_in(src: &str, domain: &[f64; 6]) -> Vec<[f32; 3]> {
+    let mut m = plot(src, domain, 150, 60, "", &[], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, false, 1, false, 0)
+        .unwrap_or_else(|_| panic!("{src} がエラー"));
+    m.take_holes().chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect()
+}
+
+const WIDE: [f64; 6] = [-10.0, 10.0, -10.0, 10.0, -6.0, 6.0];
+
+/// 2 乗した特殊関数の陽関数（#372）: 正の整数乗の底は境目にしない。白丸は割り算の √(x² + y²) = 0 の原点（極限 1）だけで、
+/// 2 乗しない式と同じ。前は底の 2J₁(r)/r・J₁(r) を境目にして停留点を探し（停留点が同心円に並んで収束しない）、
+/// 2 乗しない式の 50〜100 倍遅かった（白丸は同じ）
+#[test]
+fn squared_special_functions_mark_only_the_removable_point() {
+    let near = |marks: &[[f32; 3]], q: [f32; 3]| marks.iter().any(|p| (0..3).all(|i| (p[i] - q[i]).abs() < 1e-4));
+    for (src, expected) in [
+        (r"z=2besselJ(1,sqrt(x^2+y^2))/sqrt(x^2+y^2)", vec![[0.0, 0.0, 1.0]]),
+        (r"z=(2besselJ(1,sqrt(x^2+y^2))/sqrt(x^2+y^2))^2", vec![[0.0, 0.0, 1.0]]),
+        (r"z=(sin(sqrt(x^2+y^2))/sqrt(x^2+y^2))^4", vec![[0.0, 0.0, 1.0]]),
+        (r"z=besselJ(1,sqrt(x^2+y^2))^2", vec![]),
+        (r"z=besselJ(0,x)^2*besselJ(0,y)^2", vec![]),
+    ] {
+        let marks = holes_in(src, &WIDE);
+        assert_eq!(marks.len(), expected.len(), "{src}: {marks:?}");
+        assert!(expected.into_iter().all(|q| near(&marks, q)), "{src}: {marks:?}");
+    }
+}
+
+/// 境目が特殊関数の式（#372 で停留点の探し方を変えた所。止まった種を計算しない・特殊関数の代理で探して本物の式で詰める）:
+/// 孤立した零点の白丸は今までどおり。J₁(x − 1)² + (y − 0.5)² = 0 の (1, 0.5) で 0/0、極限 1
+/// （ほかの零点 x − 1 = ±j₁,ₖ では J₁ が f64 でちょうど 0 にならず、値があるので白丸にしない。前と同じ）。
+/// 同心円に零点が並ぶ 1/J₁(r)・√J₀(r) は白丸なし
+#[test]
+fn special_function_boundaries_keep_isolated_holes() {
+    let marks = holes_in(r"z=(besselJ(1,x-1)^2+(y-0.5)^2)/(besselJ(1,x-1)^2+(y-0.5)^2)", &WIDE);
+    assert_eq!(marks.len(), 1, "{marks:?}");
+    assert!((0..3).all(|i| (marks[0][i] - [1.0, 0.5, 1.0][i]).abs() < 1e-4), "{marks:?}");
+    assert_eq!(holes_in(r"z=(besselJ(1,x)^2+y^2)/(besselJ(1,x)^2+y^2)", &WIDE), [[0.0, 0.0, 1.0]]);
+    for src in [r"z=1/besselJ(1,sqrt(x^2+y^2))", r"z=sqrt(besselJ(0,sqrt(x^2+y^2)))"] {
+        assert!(holes_in(src, &WIDE).is_empty(), "{src}");
+    }
+}
+
+/// #372 の時間: 2 乗した特殊関数の陽関数が、2 乗しない式と同じくらいで描ける（3D の既定の表示範囲・細かさ 150。
+/// 前はネイティブで 3.4 秒・2.4 秒、2 乗しない式は 20 ms ほど）。境目が本当に同心円に零点の並ぶ特殊関数（1/J₁(r)）も、
+/// 停留点探しで止まった種を計算しない・特殊関数を代理で探すので 2.4 秒 → 0.1〜0.3 秒
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "timing")]
+fn squared_special_functions_are_fast() {
+    let best = |src: &str| {
+        (0..3)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                holes_in(src, &WIDE);
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .fold(f64::INFINITY, f64::min)
+    };
+    for (src, limit) in [
+        (r"z=2besselJ(1,sqrt(x^2+y^2))/sqrt(x^2+y^2)", 300.0),
+        (r"z=(2besselJ(1,sqrt(x^2+y^2))/sqrt(x^2+y^2))^2", 300.0),
+        (r"z=besselJ(1,sqrt(x^2+y^2))^2", 300.0),
+        (r"z=1/besselJ(1,sqrt(x^2+y^2))", 1000.0),
+        (r"z=sqrt(besselJ(0,sqrt(x^2+y^2)))", 1000.0),
+    ] {
+        let ms = best(src);
+        eprintln!("{src}: {ms:.1} ms");
+        assert!(ms < limit, "{src}: {ms:.1} ms（上限 {limit} ms）");
+    }
+}
