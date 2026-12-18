@@ -24,7 +24,7 @@
   import NumberInput from './lib/NumberInput.svelte'
   import EditableValue from './lib/EditableValue.svelte'
   import FieldExprLine from './lib/FieldExprLine.svelte'
-  import { affected, applyRule, domainKeyOf, evalField, ruleOf, validFieldExprs, type Evaluate, type FieldExprs, type FieldState } from './lib/fieldExprs'
+  import { affected, applyRule, domainKeyOf, evalField, fieldNumber, ruleOf, savedItemFieldExprs, validFieldExprs, type Evaluate, type FieldExprs, type FieldState } from './lib/fieldExprs'
   import { DOMAIN_DRAW_MAX, drawableDomain, loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
   import { inlineKey, restoredInlineIndices, restoredSequenceTable, shownInlineIndices } from './lib/shownViews'
   import {
@@ -1449,6 +1449,8 @@
       // パラメータの平面の小窓（文書 18 の PP3）: 入れたときだけ。範囲は 4 つとも読めるときだけ。追従か固定か・小窓の中で動かした範囲は持たない（D8・D10）
       pane: savedPane(it.pane, paneRangeReadable),
       place: savedPlace(it.place),
+      // この式の数の欄に書いた式（文書 20 の PF2・D6）。数は上の opacity などに今の値で残す（古い版はそれで開く）。x₀ の式は保存しない
+      fieldExprs: savedItemFieldExprs(it.fieldExprs),
     }
   }
 
@@ -1639,6 +1641,9 @@
       ifsPoints: savedIfsPoints(si.ifsPoints),
       hyperbolicModel: si.hyperbolicModel === 'upper' ? ('upper' as const) : undefined,
       showSequenceTable: restoredSequenceTable(si.showSequenceTable),
+      // この式の数の欄の式（文書 20 の PF2）: 鍵の形が合う文字の式だけ。値は開いた後の updateFieldExprs で計算し直す
+      fieldExprs: validFieldExprs(si.fieldExprs, 'item'),
+      fieldState: undefined,
     }
   }
 
@@ -2497,6 +2502,9 @@
   }
 
   if (new URLSearchParams(location.search).has('framestats')) {
+    // 式ごとの数の欄の今の値（文書 20 の PF2。check-param-fields.mjs が読む。⚙ の欄と同じ単位: 面の濃さは %）
+    ;(window as unknown as { __itemField: (k: number, key: string) => number | undefined }).__itemField = (k, key) =>
+      items[k] ? itemField(items[k], key)?.get() : undefined
     ;(window as unknown as { __view2d: () => unknown }).__view2d = () => ({
       requests: Object.fromEntries(plotRequests),
       movingRequests: Object.fromEntries(plotRequestsMoving),
@@ -2520,7 +2528,15 @@
       moving: viewMoving,
       ids: items.map((it) => ({ id: it.id, latex: it.latex, gpu: !!viewerFor(it.id)?.gpuShown(it.id) })),
       // 数の欄の式（文書 20 の PF0）: 式・計算した結果・表示範囲の組の理由・updateFieldExprs の時間（ms）
-      fields: { exprs: { ...fieldExprs }, state: $state.snapshot(fieldState), note: domainExprNote, ms: fieldTimes.slice(), domain: { ...domain } },
+      fields: {
+        exprs: { ...fieldExprs },
+        state: $state.snapshot(fieldState),
+        note: domainExprNote,
+        ms: fieldTimes.slice(),
+        domain: { ...domain },
+        // 式ごとの欄（PF2）: 行ごとの式・結果（値は window.__itemField(行の番号, 鍵) で読む）
+        items: items.map((it) => ({ id: it.id, latex: it.latex, exprs: { ...(it.fieldExprs ?? {}) }, state: $state.snapshot(it.fieldState ?? {}) })),
+      },
       // パラメータの平面の小窓（文書 18）: 出す点の行・束ねた文字・行ごとの出す場所・小窓の依頼の数・計算する範囲
       // 小窓の欄の範囲（PP3。null なら設定の表示範囲）と、本体の軸の名前を替えた分
       paneSet: { range: paneRangeNow, axes: paneAxes, size: paneHostItem?.pane?.size ?? 's' },
@@ -3010,8 +3026,12 @@
    * （定義が変わった・開いた・計算エンジンの準備ができた）
    */
   function updateFieldExprs(names?: string[]) {
-    if (Object.keys(fieldExprs).length === 0) return
-    evalFieldKeys(names ? affected(fieldExprs, fieldState, names) : Object.keys(fieldExprs))
+    if (Object.keys(fieldExprs).length > 0) evalFieldKeys(names ? affected(fieldExprs, fieldState, names) : Object.keys(fieldExprs))
+    // 式ごとの欄（PF2）: 行ごとに同じく、使った名前が重なる欄と誤りの欄だけ
+    for (const it of items) {
+      const exprs = it.fieldExprs
+      if (exprs && Object.keys(exprs).length > 0) evalItemFieldKeys(it, names ? affected(exprs, it.fieldState ?? {}, names) : Object.keys(exprs))
+    }
   }
 
   /** 欄 key を式 latex で決める（null なら外す）。結んだらすぐ 1 回計算して入れる */
@@ -3028,6 +3048,175 @@
     delete fieldState[key]
     // 打っている途中も 1 文字ごとに入れる。描き直しは欄に数を打ったとき（setBound）と同じく少し待つ
     evalFieldKeys([key], 300)
+  }
+
+  // ---- 式ごとの数の欄に書いた式（文書 20 の PF2。式の ⚙ と、行の中の x₀・n・断面の値） ----
+  // 式は item.fieldExprs（保存する）、結果は item.fieldState（保存しない）。値は今 ⚙ が呼ぶ set 関数で入れる（⚙ を閉じていても付いていく）
+
+  /**
+   * 行の欄の鍵 → 今の値と set 関数（⚙ の on… と同じ道）。set が文を返したら、値を入れなかった・変えた理由（欄の下の 1 行に足す）。
+   * 欄が今の行に無い（近似が「なし」・断面の値を全体に戻した・塗りの無い行）なら何もしない。
+   * states は計算したばかりの結果（色の範囲の両端を同じ a の組で入れる。無ければ it.fieldState）
+   */
+  function itemField(it: PlotItem, key: string, states = it.fieldState): { get: () => number | undefined; set: (v: number) => string | void } | null {
+    switch (key) {
+      case 'accumAt':
+        return { get: () => it.accumAt, set: (v) => setAccumAt(it, v) }
+      case 'riemann.n':
+        return { get: () => it.riemann?.n, set: (v) => void (it.riemann && setRiemann(it, it.riemann.method, v)) }
+      case 'lineWidth':
+        return { get: () => it.lineWidth, set: (v) => setLineWidth(it, v) }
+      case 'opacity':
+        // 欄は %（0〜100）
+        return { get: () => it.opacity * 100, set: (v) => setOpacity(it, v / 100) }
+      case 'layers':
+        return { get: () => it.layers ?? 1, set: (v) => setLayers(it, v) }
+      case 'fractal.period':
+        return { get: () => it.fractal?.period, set: (v) => setFractal(it, { period: v }) }
+      case 'fractal.shift':
+        return { get: () => it.fractal?.shift, set: (v) => setFractal(it, { shift: v }) }
+      case 'fractal.fade':
+        return { get: () => it.fractal?.fade, set: (v) => setFractal(it, { fade: v }) }
+      case 'fractal.edge':
+        return { get: () => it.fractal?.edge, set: (v) => setFractal(it, { edge: v }) }
+      case 'fractal.tilePeriod':
+        return { get: () => it.fractal?.tilePeriod, set: (v) => setFractal(it, { tilePeriod: v }) }
+      case 'grid.width':
+        return { get: () => it.grid.width, set: (v) => setGrid(it, { ...it.grid, width: v }) }
+      case 'paintRange.0':
+      case 'paintRange.1': {
+        const side = key === 'paintRange.0' ? 0 : 1
+        return {
+          get: () => (it.valuePaint ? (it.paintRange ?? it.valuePaint)[side] : undefined),
+          set: (v) => {
+            const r = it.valuePaint ? (it.paintRange ?? it.valuePaint) : undefined
+            if (!r) return
+            // 両端を式で決めていれば、もう一方も式の今の値で組にする（a で両端が一緒に動くとき、途中の古い組で逆にしない。表示範囲と同じ）
+            const other = states?.[`paintRange.${1 - side}`]
+            const o = it.fieldExprs?.[`paintRange.${1 - side}`] !== undefined && other && 'value' in other ? other.value : r[1 - side]
+            const next: [number, number] = side === 0 ? [v, o] : [o, v]
+            if (!(next[0] < next[1])) return '最小値が最大値以上になるので、前の範囲のままです'
+            setPaintRange(it, next)
+          },
+        }
+      }
+    }
+    let m = /^slice\.(.+)$/.exec(key)
+    if (m) {
+      const name = m[1]
+      // × で全体の値に戻した座標は、式があっても足し直さない（× は式も外す）
+      return { get: () => it.slice?.[name], set: (v) => void (it.slice && name in it.slice && setItemSlice(it, name, v)) }
+    }
+    m = /^grid\.division\.(\w+)$/.exec(key)
+    if (m) {
+      const axis = m[1]
+      // 'uv' は面の集まり（u・v を同じ分割にする。ExpressionItem の setDivision と同じ）
+      if (axis === 'uv') return { get: () => it.grid.u, set: (v) => setGrid(it, { ...it.grid, u: v, v }) }
+      if (axis !== 'u' && axis !== 'v' && axis !== 'w') return null
+      return { get: () => it.grid[axis] ?? it.grid.v, set: (v) => setGrid(it, { ...it.grid, [axis]: v }) }
+    }
+    m = /^grid\.spacing\.([xyz])$/.exec(key)
+    if (m) {
+      const axis = m[1] as 'x' | 'y' | 'z'
+      return {
+        get: () => it.grid[axis],
+        set: (v) => {
+          // ⚙ の欄と同じ: 0 以下は線なし。細かすぎると線が多くなりすぎるので、範囲の 1/400 までにする
+          const least = (domain[`${axis}max`] - domain[`${axis}min`]) / 400
+          const w = v <= 0 ? 0 : Math.max(v, least)
+          setGrid(it, { ...it.grid, [axis]: w })
+          if (w !== v && v > 0) return `表示範囲の 1/400（${fieldNumber(least)}）にそろえました`
+        },
+      }
+    }
+    return null
+  }
+
+  /** 行 it の欄 keys の式を、今のパラメータ（自分のパラメータは除く）と定義で計算して入れる */
+  function evalItemFieldKeys(it: PlotItem, keys: string[]) {
+    const exprs = it.fieldExprs
+    if (!exprs || keys.length === 0) return
+    const t0 = performance.now()
+    // 行が自分のパラメータを使う式は誤り（スライダーの範囲と同じく、自分は使えない）
+    const params = currentParams()
+    if (it.param) delete params[it.param.name]
+    const defs = currentDefinitions(it)
+    const evaluate: Evaluate = (latex) => {
+      const r = evalValue(latex, params, refreshFieldExprs, defs)
+      if (r === null) return null
+      return 'error' in r ? { error: r.error, missing: missingOf(r.error) } : { value: r.value, uses: lastUsedParams() }
+    }
+    // 先に全部を計算してから入れる（色の範囲の両端を、同じ a の値の組で入れる）
+    const states: Record<string, FieldState> = { ...(it.fieldState ?? {}) }
+    const values: string[] = []
+    for (const key of keys) {
+      const latex = exprs[key]
+      if (latex === undefined) continue
+      const s = evalField(latex, evaluate)
+      if (!s) continue // 計算エンジンの準備待ち（できたら refreshFieldExprs）
+      if ('value' in s) {
+        const rule = ruleOf(key, 'item')
+        if (rule) {
+          const r = applyRule(rule, s.value)
+          s.value = r.value
+          if (r.note) s.note = r.note
+        }
+        values.push(key)
+      }
+      states[key] = s
+    }
+    const t1 = performance.now()
+    for (const key of values) {
+      const s = states[key]
+      const f = itemField(it, key, states)
+      if (!f || !('value' in s) || f.get() === s.value) continue
+      const why = f.set(s.value)
+      if (why) s.note = s.note ? `${s.note}。${why}` : why
+    }
+    // 同じ結果なら書き換えない（a を動かすたびに欄と 1 行を描き直さない）
+    if (JSON.stringify($state.snapshot(it.fieldState)) !== JSON.stringify(states)) it.fieldState = states
+    fieldTimes.push([keys.length, t1 - t0, performance.now() - t0])
+    if (fieldTimes.length > 200) fieldTimes.shift()
+  }
+
+  /** 行 it の欄 key を式 latex で決める（null なら外す）。結んだらすぐ 1 回計算して入れる */
+  function bindItemField(it: PlotItem, key: string, latex: string | null) {
+    if (latex === null) {
+      if (it.fieldExprs?.[key] === undefined) return
+      const { [key]: _drop, ...rest } = it.fieldExprs
+      it.fieldExprs = Object.keys(rest).length > 0 ? rest : undefined
+      if (it.fieldState) {
+        const { [key]: _old, ...st } = it.fieldState
+        it.fieldState = st
+      }
+      return
+    }
+    if (it.fieldExprs?.[key] === latex) return
+    it.fieldExprs = { ...(it.fieldExprs ?? {}), [key]: latex }
+    if (it.fieldState) {
+      const { [key]: _old, ...st } = it.fieldState
+      it.fieldState = st
+    }
+    // x₀ を ▶ で動かしている途中に式を書いたら止める（欄と ▶ が同じ値を取り合わない）
+    if (key === 'accumAt') playingIntegral = playingIntegral.filter((x) => x !== it.id)
+    evalItemFieldKeys(it, [key])
+  }
+
+  /**
+   * 式ごとの欄の下の 1 行の「a のスライダーを追加」。⚙ の欄は一覧の一番上（D5。⚙ を開いている間、一覧は隠れている）。
+   * 行の中の欄（x₀・n・断面の値）は、行のエラーのボタンと同じく行のすぐ上に足し、押した行が画面の同じ高さに残るように一覧を送る（stepRow と同じ）
+   */
+  async function addFieldSlider(it: PlotItem, name: string, inRow: boolean) {
+    if (!inRow) return addSliderTop(name)
+    const sel = `li[data-item-id="${it.id}"]`
+    const before = listEl?.querySelector<HTMLElement>(sel)?.getBoundingClientRect().top
+    addSlider(it, name)
+    await tick()
+    const after = listEl?.querySelector<HTMLElement>(sel)?.getBoundingClientRect().top
+    if (before !== undefined && after !== undefined && after !== before && panelBodyEl) {
+      panelBodyEl.scrollTop += after - before
+      noteLayoutShift() // 一覧を送った（タップの守り）
+    }
   }
 
   /** 表示範囲の 6 つの式を外す（表示範囲をリセット・今の画面を表示範囲に・サンプルが表示範囲を決めたとき。D4） */
@@ -4021,6 +4210,8 @@
     const copy = newItem(saved.latex, { ...structuredClone(saved), mapCoord: mapOf(item)?.id })
     const k = items.indexOf(item) + 1
     items.splice(k, 0, copy)
+    // 数の欄の式（文書 20 の PF2）も写すので、写した行の結果を作る
+    if (items[k].fieldExprs) evalItemFieldKeys(items[k], Object.keys(items[k].fieldExprs))
     schedule(items[k], 0)
   }
 
@@ -4368,6 +4559,8 @@
     items.splice(next < 0 ? Math.min(last.index, listed().length) : next, 0, row)
     normalizeFolders()
     const restored = items.find(it => it.id === id)!
+    // 数の欄の式（文書 20 の PF2）は消した行と一緒に戻る。結果は作り直す
+    if (restored.fieldExprs) evalItemFieldKeys(restored, Object.keys(restored.fieldExprs))
     const folder = folders.find(f => f.id === restored.folder)
     if (folder) folder.collapsed = false
     for (const name of last.regions) showRegion(name)
@@ -10654,6 +10847,8 @@
             onLinearPath={(p) => setLinearPath(item, p)}
             onLinearRow={() => addLinearRow(item)}
             onGeodesic={(g) => setGeodesic(item, g)}
+            onFieldExpr={(key, l) => bindItemField(item, key, l)}
+            onFieldAddSlider={(name, inRow) => addFieldSlider(item, name, inRow)}
             onSetDims={(n) => { if (n > space.dims) setLayout(resizeSpace(space, n)) }}
           onLineWidth={(w) => setLineWidth(item, w)}
           onRange={(name, side, v) => setRange(item, name, side, v)}

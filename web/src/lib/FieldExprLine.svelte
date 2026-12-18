@@ -11,10 +11,15 @@
     latex: string
     /** App が計算した結果（まだなら無し） */
     state?: FieldState
-    /** 「a のスライダーを追加」: 一覧の一番上に a = 1 の行を足す（App の addSliderTop） */
+    /** 「a のスライダーを追加」: 一覧の一番上に a = 1 の行を足す（App の addSliderTop。式の行の中の欄は行のすぐ上。PF2） */
     onAddSlider: (name: string) => void
+    /**
+     * 値の行の後ろに「a のスライダーは式の一覧にあります」を足す（文書 20 の D10。式の ⚙ の欄: PC でも ⚙ を開くと一覧が隠れ、
+     * ⚙ の中にスライダーは置かないので、動かす所を言う）
+     */
+    listNote?: boolean
   }
-  let { label, latex, state, onAddSlider }: Props = $props()
+  let { label, latex, state, onAddSlider, listNote = false }: Props = $props()
 </script>
 
 {#if state && 'error' in state}
@@ -27,7 +32,9 @@
     {/each}
   </p>
 {:else if state}
-  <p class="field-line">{valueLine(label, state, state.uses.map(prettyName))}</p>
+  <p class="field-line">
+    {valueLine(label, state, state.uses.map(prettyName))}{listNote && state.uses.length > 0 ? `。${state.uses.map(prettyName).join(', ')} のスライダーは式の一覧にあります` : ''}
+  </p>
 {/if}
 
 <style>
