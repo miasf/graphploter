@@ -694,3 +694,106 @@ fn knot_diagram_in_the_flat_view() {
     let m = run_at("(cos(t), sin(2t))", &View { dims: 2, ..KNOT_VIEW }, 0, true);
     assert!(m.is_none_or(|m| !m.knot_available()), "平面の曲線");
 }
+
+/// 2D の結び目の図の行（切れ目の長さ `gap`）の、切る前の線（#369。画面が行をまたいで切り直す元）
+fn knot_lines(src: &str, gap: f64) -> Vec<f32> {
+    let mut m = diagram(src, gap);
+    let lines = m.take_knot_lines();
+    assert!(!lines.is_empty(), "{src} の切る前の線");
+    lines
+}
+
+/// 行ごとの線を [`graph_core::knot_cut_rows`] で切った（行ごとの線, 切れ目の数）
+fn cut_rows(rows: &[(Vec<f32>, f64)]) -> Vec<(Vec<f32>, usize)> {
+    let lines: Vec<f32> = rows.iter().flat_map(|r| r.0.iter().copied()).collect();
+    let lens: Vec<u32> = rows.iter().map(|r| r.0.len() as u32).collect();
+    let gaps: Vec<f64> = rows.iter().map(|r| r.1).collect();
+    let mut cut = graph_core::knot_cut_rows(&lines, &lens, &gaps);
+    let all = cut.take_positions();
+    let mut at = 0;
+    cut.lens().iter().zip(cut.cuts()).map(|(&n, c)| {
+        let p = all[at..at + n as usize].to_vec();
+        at += n as usize;
+        (p, c as usize)
+    }).collect()
+}
+
+/// サンプル「ホップ絡み目」の 2 つの輪（web/src/lib/samples/knots.ts の HOPF）
+const HOPF_A: &str = "(0.906cos(t), 0.242cos(t) + 0.819sin(t), -0.346cos(t) + 0.574sin(t))";
+const HOPF_B: &str = "(0.906 + 0.906cos(t) - 0.423sin(t), 0.242 + 0.242cos(t) + 0.52sin(t), -0.346 - 0.346cos(t) - 0.742sin(t))";
+
+#[test]
+fn knot_diagram_cuts_across_rows() {
+    use graph_core::tube::{diagram_cut, diagram_cut_rows};
+    // #369: 絡み目の成分を別々の行（管）で描くと、行ごとの切り方では行をまたぐ交わりが切れなかった
+    let gap = 0.2;
+    let a = knot_lines(&format!("@tube({HOPF_A}, 0.15)"), gap);
+    let b = knot_lines(&format!("@tube({HOPF_B}, 0.15)"), gap);
+    assert_eq!((diagram_cut(&a, gap).1, diagram_cut(&b, gap).1), (0, 0), "1 行ずつでは交わりが無い");
+    let cut = cut_rows(&[(a.clone(), gap), (b.clone(), gap)]);
+    assert_eq!((cut[0].1, cut[1].1), (1, 1), "ホップ絡み目: 2 か所で、どちらの輪も 1 回ずつ下を通る");
+    assert_eq!((runs(&cut[0].0), runs(&cut[1].0)), (1, 1), "閉じた輪に切れ目 1 つで 1 本の線");
+    // 絡み数の行（同じ 2 つの輪を細い線で。管の行と同じ曲線）を足しても、同じ曲線どうしの所は切らない
+    let lk = knot_lines(&format!("@lk({HOPF_A}, {HOPF_B})"), 0.1);
+    let cut = cut_rows(&[(a.clone(), gap), (b.clone(), gap), (lk.clone(), 0.1)]);
+    assert_eq!(cut.iter().map(|c| c.1).collect::<Vec<_>>(), [1, 1, 2]);
+    // 点の取り方の違う同じ曲線（媒介変数の曲線の行と絡み数の行）: T(2, 4) の絡み目を真上から見ると 4 か所（サンプルと同じ）
+    let t24 = ["((2 + cos(2t)) cos(t), (2 + cos(2t)) sin(t), sin(2t))", "((2 + cos(2t + pi)) cos(t), (2 + cos(2t + pi)) sin(t), sin(2t + pi))"];
+    let rows = [
+        (knot_lines(t24[0], gap), gap),
+        (knot_lines(t24[1], gap), gap),
+        (knot_lines(&format!("@lk({}, {})", t24[0], t24[1]), 0.1), 0.1),
+    ];
+    assert_ne!(rows[0].0.len(), rows[2].0.len() / 2, "点の取り方が違う");
+    let cut = cut_rows(&rows);
+    assert_eq!(cut.iter().map(|c| c.1).collect::<Vec<_>>(), [2, 2, 4], "T(2, 4): 交わり 4 か所");
+    // 1 本の結び目の切れ目は変えない（ほかの行と交わらなければ、1 行で切ったのと同じ点の列）
+    let trefoil_row = knot_lines("(sin(t) + 2sin(2t), cos(t) - 2cos(2t), -sin(3t))", gap);
+    let far = polylines(&[closed_curve(200, |t| [10.0 + t.cos(), t.sin(), 0.0])]);
+    let cut = cut_rows(&[(trefoil_row.clone(), gap), (far.clone(), gap)]);
+    let bits = |c: &(Vec<f32>, usize)| (c.0.iter().map(|v| v.to_bits()).collect::<Vec<_>>(), c.1);
+    assert_eq!(bits(&cut[0]), bits(&diagram_cut(&trefoil_row, gap)), "NaN の切れ目まで同じ点の列");
+    assert_eq!(cut[0].1, 3);
+    assert_eq!(cut[1], (far.clone(), 0));
+    // 同じ結び目を点の数を変えて 2 行で描いても、切れ目は自分の 3 か所だけ（もう一方の行の上の線の所と重なる）
+    let (t1, t2) = (polylines(&[trefoil(400)]), polylines(&[trefoil(1001)]));
+    let cut = diagram_cut_rows(&[(&t1, gap), (&t2, gap)]);
+    assert_eq!((cut[0].1, cut[1].1), (3, 3));
+    // 切るのは下の行（z が小さい側）で、切れ目の長さは 2 つの行の大きいほう。行の順を入れ替えても同じ
+    let over = polylines(&[vec![[-1.0, 0.0, 1.0], [1.0, 0.0, 1.0]]]);
+    let under = polylines(&[vec![[0.0, -1.0, 0.0], [0.0, 1.0, 0.0]]]);
+    for swap in [false, true] {
+        let rows: Vec<(&[f32], f64)> = if swap { vec![(&under, 0.2), (&over, 0.5)] } else { vec![(&over, 0.5), (&under, 0.2)] };
+        let cut = diagram_cut_rows(&rows);
+        let (o, u) = if swap { (&cut[1], &cut[0]) } else { (&cut[0], &cut[1]) };
+        assert_eq!(*o, (over.clone(), 0), "上の行はそのまま");
+        assert_eq!(u.1, 1);
+        let pts: Vec<[f32; 3]> = u.0.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
+        assert_eq!(&pts[..2], &[[0.0, -1.0, 0.0], [0.0, -0.25, 0.0]], "太い（gap の大きい）行の幅で切る");
+        assert!(pts[2][0].is_nan());
+        assert_eq!(&pts[3..5], &[[0.0, 0.25, 0.0], [0.0, 1.0, 0.0]]);
+    }
+    // 切れ目の長さが 0 の行（⚙ を切った行）は切らず、ほかの行も切らない
+    let cut = diagram_cut_rows(&[(&over, 0.0), (&under, 0.2)]);
+    assert_eq!((cut[0].1, cut[1].1), (0, 0));
+    assert_eq!(cut[1].0, under);
+}
+
+#[test]
+fn knot_diagram_across_rows_in_other_planes() {
+    // 2D の別の平面（射影し直した形）でも、切る前の線が返り、行をまたいで切れる（#369。xy の平面は上と同じ 2 か所）
+    let gap = 0.2;
+    let shapes: Vec<_> = [HOPF_A, HOPF_B].iter().map(|s| diagram(&format!("@tube({s}, 0.15)"), gap).take_shape().expect("曲線の形")).collect();
+    for axes in [[0, 1, 2], [1, 2, 0], [2, 0, 1]] {
+        let rows: Vec<(Vec<f32>, f64)> = shapes.iter().map(|sh| {
+            let mut m = sh.project(&[-4.0, 4.0, -4.0, 4.0, -4.0, 4.0], 3, &axes, &[0.0; 10], &[0.0; 5], 0.0).unwrap();
+            let lines = m.take_knot_lines();
+            assert!(!lines.is_empty(), "射影し直しても切る前の線を返す（{axes:?}）");
+            (lines, gap)
+        }).collect();
+        let cut = cut_rows(&rows);
+        // ばらばらにできない絡み目なので、どの成分もどこかで別の成分の下を通る（yz の平面では輪 B がほとんど線に見え、交わりが 4 か所）
+        assert!(cut[0].1 >= 1 && cut[1].1 >= 1, "ホップ絡み目（{axes:?}）: {:?}", (cut[0].1, cut[1].1));
+    }
+}
+

@@ -13,7 +13,8 @@
   import { stagedOn, stagedRankDrop, stagePlayAt, stagePlayTime } from './lib/linearCompose'
   import { linearDetValue } from './lib/linearText'
   import { formatApprox } from './lib/valueText'
-  import { convergePick, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, lastUsedParams, linearKeysNow, newtonPick, pickOnto, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm } from './lib/evalExpr'
+  import { convergePick, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, lastUsedParams, linearKeysNow, newtonPick, pickOnto, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm, knotCutRows } from './lib/evalExpr'
+  import { cutAcrossRows, knotKey, type KnotRow } from './lib/knotLinks'
   import { DEEP_HEAVY_DIGITS, deepAbs, deepStep, deepTickText, deepWidthText, rebaseRect, savedDeep, widthParts, type DeepFrame, type DeepSaved } from './lib/deepView'
   import { evalValueOff } from './lib/valueClient'
   import { complexText, contourDrawing, partialText } from './lib/contourView'
@@ -3653,6 +3654,8 @@
       item.odeFade = false
     }
     if (!res.mesh.transformOnly) target.setPlot(item.id, item.auxFlatten ? flatMesh(item, res.mesh) : res.mesh, item)
+    // 行をまたぐ結び目の図（#369）: この行の切る前の線を覚え、同じ表示の ⚙「結び目の図」の行をまとめて切り直す
+    if (!res.mesh.transformOnly) noteKnotRow(item, req, res.mesh, target)
     // 3D のフラクタル（文書 3 の I3 の 4・I2）: 表示範囲が既定のままなら、図形の箱に合わせる（ほかに描く式があれば変えない）
     if (res.mesh.de && !flat && !res.mesh.transformOnly) fitDe(item, res.mesh.de.half)
     // 点の群の ▶ を、結果が届いたら始めるサンプル（文書 3 の I2）
@@ -7020,6 +7023,63 @@
     const gap = 5 * (item.lineWidth ?? 2) * px
     return gap > 0 && Number.isFinite(gap) ? Number(gap.toPrecision(2)) : 0
   }
+
+  /**
+   * 行をまたぐ結び目の図（#369）: 2D 表示の ⚙「結び目の図」の行の、切る前の線と計算エンジンが返したメッシュ（その行の中だけを切ったもの）。
+   * 計算エンジンは行ごとに計算するので、別の行の線との交わり（絡み目の成分を行に分けた例）は画面がまとめて切る（knotLinks.ts）
+   */
+  const knotRows = new Map<number, KnotRow & { viewer: Viewer }>()
+  /** 行をまたいで切った線で描いている行（行が減ったら、計算エンジンが返したメッシュに戻す） */
+  const knotAcross = new Set<number>()
+
+  /** 行の結果が届いたとき（setPlot の後）: 結び目の図の行なら線を覚え、そうでなくなった行は忘れて、切り直す */
+  function noteKnotRow(item: PlotItem, req: PlotRequest, mesh: MeshData, target: Viewer) {
+    const had = knotRows.has(item.id)
+    if (req.flat && item.knotDiagram && mesh.knotLines && req.knotGap) {
+      knotRows.set(item.id, { key: knotKey(req.space, mesh.origin), mesh, lines: mesh.knotLines, gap: req.knotGap, viewer: target })
+    } else knotRows.delete(item.id)
+    knotAcross.delete(item.id) // setPlot が計算エンジンのメッシュで描き直した
+    if (had || knotRows.has(item.id)) relinkKnots()
+  }
+
+  /** 同じ画面・同じ表示の、見えている結び目の図の行をまとめて切り直す（行が 1 つだけになった行は、計算エンジンのメッシュに戻す） */
+  function relinkKnots() {
+    const byViewer = new Map<Viewer, Map<number, KnotRow>>()
+    for (const [id, row] of knotRows) {
+      const item = items.find((it) => it.id === id)
+      // 消した行・⚙ を切った行・別の画面へ移った行は忘れる
+      if (!item || !item.knotDiagram || viewerFor(id) !== row.viewer) {
+        knotRows.delete(id)
+        knotAcross.delete(id)
+        continue
+      }
+      // 隠した行は、ほかの行を切らない（覚えておき、表示したら切り直す）
+      if (!item.visible) continue
+      let group = byViewer.get(row.viewer)
+      if (!group) byViewer.set(row.viewer, (group = new Map()))
+      group.set(id, row)
+    }
+    for (const [target, group] of byViewer) {
+      const out = cutAcrossRows(group, (lines, lens, gaps) => knotCutRows(lines, lens, gaps, relinkKnots))
+      if (!out) return // 画面のスレッドの WASM を読み込み中（読み終わったら呼び直す）
+      for (const [id, positions] of out) {
+        const row = group.get(id)!
+        const item = items.find((it) => it.id === id)!
+        if (positions !== row.mesh.positions) {
+          target.setPlot(id, { ...row.mesh, positions }, item)
+          knotAcross.add(id)
+        } else if (knotAcross.delete(id)) target.setPlot(id, row.mesh, item)
+      }
+    }
+  }
+
+  // 結び目の図の行を隠した・表示した・消したとき、残りの行を切り直す（#369）
+  $effect(() => {
+    void items.filter((it) => it.knotDiagram).map((it) => `${it.id}:${it.visible}`).join(',')
+    untrack(() => {
+      if (knotRows.size > 0) relinkKnots()
+    })
+  })
 
   /** 結び目の図を描く・やめるとき（文書 1 の U4。計算エンジンが切るので、計算し直す） */
   function setKnotDiagram(item: PlotItem, on: boolean) {

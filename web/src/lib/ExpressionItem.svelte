@@ -4735,7 +4735,7 @@
           {/if}
           {#if onKnotDiagram && flatView && (item.knotAvailable || item.knotDiagram)}
             <p class="hint">
-              結び目の図: 切れ目は線の太さの 3 倍。切るのは同じ行の曲線どうしの交わりだけです（絡み目は、2 本をまとめて描く絡み数の行で見られます）
+              結び目の図: 切れ目は線の太さの 5 倍。⚙ の「結び目の図」を付けたほかの行の曲線との交わりも、下を通る側を切ります（隠した行は切りません）
             </p>
           {/if}
           {#if onComplexEval && showComplexEval && item.complexEval}

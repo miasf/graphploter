@@ -992,6 +992,8 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     const curvatureAvailable = r.curvature_available
     const topologyAvailable = r.topology_available
     const knotAvailable = r.knot_available
+    // 結び目の図で切る前の線（#369。画面が ⚙「結び目の図」の行をまとめて、行をまたぐ交わりも切り直す）
+    const knotLines = r.take_knot_lines()
     // リーマン面にできる行か（0: できない、1: できる、2: できて枚数を打ち切る関数、3: 方程式 {(z, w) | P(z, w) = 0} の行。R4）
     const riemannCode = r.riemann_available
     const riemannSurface = Array.from(r.riemann_info)
@@ -1247,6 +1249,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       ...(curvatureAvailable ? { curvatureAvailable } : {}),
       ...(topologyAvailable ? { topologyAvailable } : {}),
       ...(knotAvailable ? { knotAvailable } : {}),
+      ...(knotLines.length > 0 ? { knotLines } : {}),
       ...(riemannCode > 0 ? { riemannSurfaceAvailable: true } : {}),
       ...(riemannCode === 2 ? { riemannSurfaceTruncated: true } : {}),
       ...(riemannCode === 3 ? { riemannSurfaceEquation: true } : {}),
@@ -1375,6 +1378,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
         ...(res.mesh.extraTarget ? [res.mesh.extraTarget.buffer] : []),
         ...(res.mesh.locus ? [res.mesh.locus.named.buffer, res.mesh.locus.construction.buffer, res.mesh.locus.ts.buffer, ...(res.mesh.locus.excluded ? [res.mesh.locus.excluded.buffer] : [])] : []),
         ...(res.mesh.geodesic ? [res.mesh.geodesic.buffer] : []),
+        ...(res.mesh.knotLines ? [res.mesh.knotLines.buffer as ArrayBuffer] : []),
         ...(res.mesh.linear ? [res.mesh.linear.points.buffer as ArrayBuffer] : []),
         ...(res.mesh.quadraticAxes ? [res.mesh.quadraticAxes.points.buffer as ArrayBuffer] : []),
         // 動きの見せ方の前もって計算した軌道（文書 3 の F5。100 万点を超えると数百 MB になるのでコピーしない）

@@ -221,30 +221,72 @@ pub fn tube_shape(sets: &[Vec<Program>], t: (f64, f64), radius: f64, m: usize) -
 /// 始めと終わりの点が同じ線（閉じた曲線）は、切れ目の後ろから始めて、継ぎ目では切らない。
 /// 戻り値は新しい点の列と、切れ目の数（重なった切れ目は 1 つに数える）
 pub fn diagram_cut(positions: &[f32], gap: f64) -> (Vec<f32>, usize) {
-    // NaN で区切られた線ごとの点
+    diagram_cut_rows(&[(positions, gap)]).pop().unwrap_or_default()
+}
+
+/// 行をまたぐ結び目の図（#369）: 行ごとの点の列と切れ目の長さ `(positions, gap)` を全部まとめて、[`diagram_cut`] と同じく切る。
+/// 同じ行の中の交わりは今までどおり（その行の `gap`）。別の行の線との交わりも、下を通る側を切る（切れ目の長さは 2 つの行の大きいほう。
+/// 太い線の下を細い線がくぐっても、太い線の幅より短くならないように）。
+/// 別の行の線どうしで、交わる所の高さの差が全体の大きさの [`SAME_CURVE`] 倍以下のものは切らない
+/// （同じ曲線を別の行で描いた所。サンプルの絡み数の行は、管の行と同じ曲線を細い線で描く。点の取り方が違うと、ほとんど平行な線が
+/// 高さのほぼ同じ所で何度も交わる）。`gap` が 0 以下の行は切らずにそのまま返し、ほかの行も切らない。
+/// 戻り値は行ごとの新しい点の列と切れ目の数（行が 1 つなら [`diagram_cut`] と同じ）
+pub fn diagram_cut_rows(rows: &[(&[f32], f64)]) -> Vec<(Vec<f32>, usize)> {
+    // NaN で区切られた線ごとの点と、その線の行
     let mut pieces: Vec<Vec<[f64; 3]>> = Vec::new();
-    let mut run: Vec<[f64; 3]> = Vec::new();
-    for p in positions.chunks_exact(3) {
-        if p.iter().all(|v| v.is_finite()) {
-            run.push(crate::origin::abs3(p));
-        } else if !run.is_empty() {
-            pieces.push(std::mem::take(&mut run));
+    let mut row_of: Vec<usize> = Vec::new();
+    for (r, &(positions, gap)) in rows.iter().enumerate() {
+        if !(gap > 0.0) {
+            continue;
+        }
+        let mut run: Vec<[f64; 3]> = Vec::new();
+        for p in positions.chunks_exact(3) {
+            if p.iter().all(|v| v.is_finite()) {
+                run.push(crate::origin::abs3(p));
+            } else if !run.is_empty() {
+                pieces.push(std::mem::take(&mut run));
+                row_of.push(r);
+            }
+        }
+        if !run.is_empty() {
+            pieces.push(run);
+            row_of.push(r);
         }
     }
-    if !run.is_empty() {
-        pieces.push(run);
-    }
-    if !(gap > 0.0) || pieces.is_empty() {
-        return (positions.to_vec(), 0);
+    let unchanged = || rows.iter().map(|&(p, _)| (p.to_vec(), 0)).collect::<Vec<_>>();
+    if pieces.is_empty() {
+        return unchanged();
     }
     let refs: Vec<&[[f64; 3]]> = pieces.iter().map(|p| p.as_slice()).collect();
     let Ok(found) = crate::topology::crossings(&refs, [0.0, 0.0, 1.0], false, true, false) else {
-        return (positions.to_vec(), 0);
+        return unchanged();
     };
+    // 全体の大きさ（箱の対角線）。別の行の同じ曲線を見分ける
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for q in pieces.iter().flatten() {
+        for k in 0..3 {
+            lo[k] = lo[k].min(q[k]);
+            hi[k] = hi[k].max(q[k]);
+        }
+    }
+    let extent = (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f64>().sqrt();
+    let height = |(c, k, t): (usize, usize, f64)| {
+        let (a, b) = (pieces[c][k][2], pieces[c][k + 1][2]);
+        a + (b - a) * t
+    };
+    // 線ごとの切る所（平面の上の位置は後で）: (線分の番号, 線分の中の位置, 切れ目の長さ)
+    let mut under: Vec<Vec<(usize, f64, f64)>> = vec![Vec::new(); pieces.len()];
+    for x in &found {
+        let (ru, ro) = (row_of[x.under.0], row_of[x.over.0]);
+        if ru != ro && height(x.over) - height(x.under) <= SAME_CURVE * extent {
+            continue;
+        }
+        under[x.under.0].push((x.under.1, x.under.2, rows[ru].1.max(rows[ro].1)));
+    }
     let flat_len = |a: [f64; 3], b: [f64; 3]| ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt();
-    let mut out = Vec::with_capacity(positions.len() + 6 * found.len());
-    let mut gaps = 0;
+    let mut outs: Vec<(Vec<f32>, usize)> = rows.iter().map(|&(p, gap)| if gap > 0.0 { (Vec::with_capacity(p.len() + 6 * found.len()), 0) } else { (p.to_vec(), 0) }).collect();
     for (c, p) in pieces.iter().enumerate() {
+        let (out, gaps) = &mut outs[row_of[c]];
         // 平面の上の長さ（点 k までの）
         let mut at = vec![0.0; p.len()];
         for k in 1..p.len() {
@@ -255,8 +297,7 @@ pub fn diagram_cut(positions: &[f32], gap: f64) -> (Vec<f32>, usize) {
         let closed = p.len() > 2 && flat_len(p[0], p[p.len() - 1]) <= 1e-5 * size && total > 0.0;
         // 切る区間（閉じた曲線は 0〜total に折り返す）
         let mut cuts: Vec<(f64, f64)> = Vec::new();
-        for x in found.iter().filter(|x| x.under.0 == c) {
-            let (_, k, t) = x.under;
+        for &(k, t, gap) in &under[c] {
             let s = at[k] + (at[k + 1] - at[k]) * t;
             let (a, b) = (s - gap / 2.0, s + gap / 2.0);
             if closed && gap >= total {
@@ -290,7 +331,7 @@ pub fn diagram_cut(positions: &[f32], gap: f64) -> (Vec<f32>, usize) {
             keep.push((from, total));
         }
         let wraps = closed && keep.len() >= 2 && keep[0].0 == 0.0 && keep[keep.len() - 1].1 == total;
-        gaps += merged.len() - usize::from(closed && merged.len() >= 2 && merged[0].0 <= 0.0 && merged[merged.len() - 1].1 >= total);
+        *gaps += merged.len() - usize::from(closed && merged.len() >= 2 && merged[0].0 <= 0.0 && merged[merged.len() - 1].1 >= total);
         // 点 s（平面の上の長さ）の位置
         let point = |s: f64| -> [f64; 3] {
             let k = at.partition_point(|&v| v <= s).clamp(1, p.len() - 1);
@@ -322,19 +363,22 @@ pub fn diagram_cut(positions: &[f32], gap: f64) -> (Vec<f32>, usize) {
             if i > 0 {
                 out.extend([f32::NAN; 3]);
             }
-            push_run(&mut out, a, b, true);
+            push_run(out, a, b, true);
         }
         if wraps {
             if !runs.is_empty() {
                 out.extend([f32::NAN; 3]);
             }
             let (last, first) = (keep[keep.len() - 1], keep[0]);
-            push_run(&mut out, last.0, last.1, true);
-            push_run(&mut out, first.0, first.1, false);
+            push_run(out, last.0, last.1, true);
+            push_run(out, first.0, first.1, false);
         }
     }
-    (out, gaps)
+    outs
 }
+
+/// 別の行の線どうしの交わりを「同じ曲線」とみなす高さの差（全体の大きさに対する割合。[`diagram_cut_rows`]）
+pub const SAME_CURVE: f64 = 1e-3;
 
 #[cfg(test)]
 mod tests {

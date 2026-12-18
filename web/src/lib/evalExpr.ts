@@ -2,7 +2,7 @@
 // 表示範囲・回転の中心の数値の欄（2π なども書ける）。ただの数値なら JS で読み、式なら WASM の計算エンジンを使う
 // （WASM は式が初めて出てきたときに読み込む）。
 
-import init, { converge_pick, de_ray, deep_format, deep_move, definitions, drag_handles, escape_pick, eval_range, last_used_params, linear_keys_now, missing_names, newton_pick, pick_onto, pick_vars, plane_of, tiling_pick } from '../wasm-core/graph_core.js'
+import init, { converge_pick, de_ray, deep_format, deep_move, definitions, drag_handles, escape_pick, eval_range, knot_cut_rows, last_used_params, linear_keys_now, missing_names, newton_pick, pick_onto, pick_vars, plane_of, tiling_pick } from '../wasm-core/graph_core.js'
 import { latexToText } from './latex'
 import { missingParams } from './params'
 import type { ParamValue } from './types'
@@ -327,6 +327,20 @@ export function evalPlane(text: string, names: readonly [string, string, string]
 }
 
 /** 画面のスレッドの WASM を読み込んでおく（深い拡大に入れる 2D になったとき。止まったときにすぐ中心を動かせるように。文書 3 の K1） */
+/**
+ * 行をまたぐ結び目の図（#369）: ⚙「結び目の図」の行の切る前の線をつないだもの・行ごとの数・切れ目の長さから、行ごとに切った線
+ * （計算エンジンの knot_cut_rows。画面のスレッドの WASM で）。WASM の準備がまだなら null（準備ができたら onReady を呼ぶ）
+ */
+export function knotCutRows(lines: Float32Array, lens: Uint32Array, gaps: Float64Array, onReady: () => void): { positions: Float32Array; lens: Uint32Array } | null {
+  if (!ready(onReady)) return null
+  const cut = knot_cut_rows(lines, lens, gaps)
+  try {
+    return { positions: cut.take_positions(), lens: cut.lens }
+  } finally {
+    cut.free()
+  }
+}
+
 export function warmWasm(onReady: () => void = () => {}) {
   if (ready(onReady)) onReady()
 }
