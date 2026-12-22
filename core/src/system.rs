@@ -498,15 +498,149 @@ pub fn points_mesh(points: &[[f64; 3]]) -> Mesh {
     Mesh { positions: out, ..Default::default() }
 }
 
-/// 点のうち、不等式 `cuts`（G ≤ 0）を全部満たすもの
-pub fn points_inside(points: Vec<[f64; 3]>, cuts: &[Program]) -> Vec<[f64; 3]> {
+/// 点のうち、不等式 `cuts`（G ≤ 0、`strict` なら G < 0）を全部満たすもの。`h` は格子の 1 マス、`dims` は表示の次元。
+/// 縁の上の点（縁までの距離が、寄せた点の位置の誤差ほど）は、値の符号でなく等号の有無で決める（文書 26 の SN8）
+pub fn points_inside(points: Vec<[f64; 3]>, cuts: &[Program], strict: &[bool], h: f64, dims: usize) -> Vec<[f64; 3]> {
     let mut keep = vec![true; points.len()];
-    for g in cuts {
-        for (k, v) in values_of(g)(&points).into_iter().enumerate() {
-            keep[k] &= v <= 0.0;
+    for (i, g) in cuts.iter().enumerate() {
+        let vals = values_of(g)(&points);
+        let slopes = steepness(g, &points, &vals, 1e-4 * h, dims);
+        for (k, v) in vals.into_iter().enumerate() {
+            keep[k] &= if v.abs() <= 1e-6 * h * slopes[k] { strict.get(i) != Some(&true) } else { v <= 0.0 };
         }
     }
     points.into_iter().zip(keep).filter_map(|(p, k)| k.then_some(p)).collect()
+}
+
+/// 点ごとの式 `g` の傾きの大きさ: 座標ごとに ±`d` だけ動かした値の差の最大 ÷ `d`（片側ずつ見るので、$|x - y|$ の折れ目でも 0 にならない）。
+/// `vals` は点での値
+fn steepness(g: &Program, pts: &[[f64; 3]], vals: &[f64], d: f64, dims: usize) -> Vec<f64> {
+    let mut out = vec![0.0f64; pts.len()];
+    for a in 0..dims {
+        for s in [d, -d] {
+            let moved: Vec<[f64; 3]> = pts
+                .iter()
+                .map(|p| {
+                    let mut q = *p;
+                    q[a] += s;
+                    q
+                })
+                .collect();
+            for (k, w) in values_of(g)(&moved).into_iter().enumerate() {
+                let r = (w - vals[k]).abs() / d;
+                if r.is_finite() {
+                    out[k] = out[k].max(r);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// 2D の曲線 `eq` = 0 の折れ線を不等式 `g` で切るときの、点ごとの値（[`clip_segments`] に渡す。文書 26 の SN8）。
+///
+/// 折れ線の頂点は 32 ビットに丸めてあり、線分の途中の点は弦のたわみだけ曲線から離れているので、曲線が不等式の縁の上に乗る所
+/// （$xy = 0,\ y \ge 0$ の線 $y = 0$）では、$g$ の符号は丸めの向きで決まってしまう。縁に近い点（1 マスの 1/20 まで）だけ、倍精度のまま
+/// 曲線の上へ寄せて（ニュートン法）、そこでも $|g| \le \varepsilon |\nabla g|$（$\varepsilon$ は寄せた位置の誤差と倍精度の丸め）なら「縁の上」とし、
+/// 等号つきなら中（−∞）、狭義（`strict`）なら外（+∞）にする。1 点で横切る・接するだけの所は、曲線に沿って 1 マスの 1/20 だけ進めば縁を離れるので、
+/// 縁の上とみなさない。ほかの点の値は、今までと同じ $g$ の値
+pub fn values_on_curve<'a>(eq: &'a Program, g: &'a Program, strict: bool, dom: Domain, n: usize) -> impl FnMut(&[[f64; 3]]) -> Vec<f64> + 'a {
+    let h = (0..2).map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64).fold(f64::INFINITY, f64::min);
+    move |pts: &[[f64; 3]]| {
+        let mut vals = values_of(g)(pts);
+        let slopes = steepness(g, pts, &vals, 1e-4 * h, 2);
+        let close: Vec<usize> = (0..pts.len()).filter(|&k| vals[k].abs() <= 0.05 * h * slopes[k]).collect();
+        if close.is_empty() {
+            return vals;
+        }
+        // 曲線の上へ寄せた点と、そこが縁の上か
+        let on_edge = |pts: &[[f64; 3]]| -> (Vec<[f64; 3]>, Vec<bool>) {
+            let (feet, errors) = onto_curve(eq, pts, h);
+            let at_feet = values_of(g)(&feet);
+            let slopes = steepness(g, &feet, &at_feet, 1e-4 * h, 2);
+            let on = (0..feet.len())
+                .map(|i| {
+                    let size = feet[i][0].abs().max(feet[i][1].abs()).max(h);
+                    at_feet[i].abs() <= (4.0 * errors[i] + 1e-13 * size) * slopes[i]
+                })
+                .collect();
+            (feet, on)
+        };
+        let (feet, on) = on_edge(&close.iter().map(|&k| pts[k]).collect::<Vec<_>>());
+        let (close, feet): (Vec<usize>, Vec<[f64; 3]>) = close.into_iter().zip(feet).zip(on).filter_map(|(p, on)| on.then_some(p)).unzip();
+        // 曲線に沿って両側へ少し進んだ点（向きは不等式の縁の接線 = 曲線の接線。傾きが 0 の式もあるので、縦・横・斜めの 8 方向を曲線へ寄せる）
+        let around: Vec<[f64; 3]> = feet
+            .iter()
+            .flat_map(|p| {
+                (0..8).map(|k| {
+                    let t = f64::from(k) * std::f64::consts::FRAC_PI_4;
+                    [p[0] + 0.05 * h * t.cos(), p[1] + 0.05 * h * t.sin(), p[2]]
+                })
+            })
+            .collect();
+        let (moved, on) = on_edge(&around);
+        for (i, &k) in close.iter().enumerate() {
+            let along = (8 * i..8 * i + 8).any(|j| on[j] && (moved[j][0] - feet[i][0]).hypot(moved[j][1] - feet[i][1]) > 0.02 * h);
+            if along {
+                vals[k] = if strict { f64::INFINITY } else { f64::NEG_INFINITY };
+            }
+        }
+        vals
+    }
+}
+
+/// 2D の点を、曲線 `eq` = 0 の上へ倍精度で寄せる（ニュートン法。1 マスの 1/10 まで）。(寄せた点, 位置の誤差の見積もり = 最後の 1 歩)。
+/// 寄せられない点（段差の線など）は元の点と、32 ビットの丸めの大きさ
+fn onto_curve(eq: &Program, pts: &[[f64; 3]], h: f64) -> (Vec<[f64; 3]>, Vec<f64>) {
+    const ROUNDS: usize = 12;
+    let d = 1e-4 * h;
+    let mut cur = pts.to_vec();
+    let mut step = vec![f64::INFINITY; pts.len()];
+    let mut todo: Vec<usize> = (0..pts.len()).collect();
+    for _ in 0..ROUNDS {
+        if todo.is_empty() {
+            break;
+        }
+        let at: Vec<[f64; 3]> = todo
+            .iter()
+            .flat_map(|&k| {
+                let p = cur[k];
+                [p, [p[0] + d, p[1], p[2]], [p[0] - d, p[1], p[2]], [p[0], p[1] + d, p[2]], [p[0], p[1] - d, p[2]]]
+            })
+            .collect();
+        let v = values_of(eq)(&at);
+        let mut rest = Vec::with_capacity(todo.len());
+        for (i, &k) in todo.iter().enumerate() {
+            let v = &v[5 * i..5 * i + 5];
+            if v[0] == 0.0 {
+                step[k] = 0.0;
+                continue;
+            }
+            let grad = [(v[1] - v[2]) / (2.0 * d), (v[3] - v[4]) / (2.0 * d)];
+            let t = v[0] / (grad[0] * grad[0] + grad[1] * grad[1]);
+            let move_by = [t * grad[0], t * grad[1]];
+            let next = [cur[k][0] - move_by[0], cur[k][1] - move_by[1], cur[k][2]];
+            let gone = (next[0] - pts[k][0]).hypot(next[1] - pts[k][1]);
+            if !(gone <= 0.1 * h) {
+                step[k] = f64::INFINITY;
+                continue;
+            }
+            step[k] = move_by[0].hypot(move_by[1]);
+            cur[k] = next;
+            if step[k] > 1e-16 * (next[0].abs() + next[1].abs()) {
+                rest.push(k);
+            }
+        }
+        todo = rest;
+    }
+    let origin = crate::origin::origin();
+    for k in 0..pts.len() {
+        if !step[k].is_finite() {
+            cur[k] = pts[k];
+            step[k] = f64::from(f32::EPSILON) * (pts[k][0] - origin[0]).abs().max((pts[k][1] - origin[1]).abs());
+        }
+    }
+    (cur, step)
 }
 
 /// 2D 表示の、2 本の式 F_1 = F_2 = 0 の交点（縦の座標は 0）。`implicit_curve_2d(F_1)` の線分の上で F_2 の符号が変わる所を探し、

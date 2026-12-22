@@ -2988,13 +2988,18 @@ fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Sp
     if !images && has_plane && arities.iter().all(|a| matches!(a, Some(0 | 2))) {
         if let Some(set) = crate::logic::as_set(&Formula::Or(parts.clone())) {
             // 2D 表示では、像集合でなく所属の条件の領域として描く（境目の線の種類が付く。文書 11 の BD2・#128）
-            // 等式のある条件（整数の点・曲線と領域の和）は、今までどおり像集合の道（点・曲線の描き方がそちらにある）
+            // 等式だけの条件（整数の点・曲線）は、今までどおり像集合の道（点・曲線の描き方がそちらにある）
             if flat_view() && !space.complex_coords {
                 let condition = planar_condition(&set, space)?;
                 let shown: Vec<String> = space.shown().to_vec();
-                let regions = crate::logic::clauses(&condition, &shown, &lookup).is_ok_and(|cs| cs.iter().flatten().all(|l| l.op != Op::Eq));
-                if regions {
-                    return compile_formula(&condition, params, space);
+                if let Ok(cs) = crate::logic::clauses(&condition, &shown, &lookup) {
+                    if cs.iter().flatten().all(|l| l.op != Op::Eq) {
+                        return compile_formula(&condition, params, space);
+                    }
+                    // 領域と、曲線・点の和（文書 26 の SN8）: 縁の線の種類は和の全体の所属で決める
+                    if let Some(plot) = region_union(&cs, params, space)? {
+                        return Ok(plot);
+                    }
                 }
             }
             return planar_set(&set, params, space);
@@ -3054,6 +3059,124 @@ fn image_closure(formula: &crate::parser::Formula, params: &Params, space: &Spac
     }
 }
 
+/// 2D 表示の、領域と、等式のあるかたまり（曲線・点）の和（文書 26 の SN8）。領域の塗りは領域のかたまりだけで作り（三角形は領域だけの行と同じ）、
+/// 線と印は和の全体の所属の式で決める（`lib.rs` の 2D の不等式の腕）: 縁の開いた所に乗る点・曲線は、そこを閉じる。
+/// 整数の点の列・面積のある等式は、線の候補（等式の零点の線）では描けないので、像集合の道で描いて重ねる。
+/// 和でない・縦の座標を使うなど、当てはまらなければ None
+fn region_union(clauses: &[Vec<crate::logic::Lit>], params: &Params, space: &Space) -> Result<Option<Plot>, String> {
+    use crate::logic::{Lit, Op};
+    use crate::parser::{Chain, Formula};
+    let mixed = |cs: &[Vec<Lit>]| {
+        let curves = cs.iter().filter(|c| c.iter().any(|l| l.op == Op::Eq)).count();
+        curves > 0 && curves < cs.len()
+    };
+    if !flat_view() || space.complex_coords || clauses.len() < 2 || clauses.iter().flatten().all(|l| l.op != Op::Eq) {
+        return Ok(None);
+    }
+    let shown: Vec<String> = space.shown().to_vec();
+    let difference = |l: &Lit| Expr::Bin(BinOp::Sub, Box::new(l.l.clone()), Box::new(l.r.clone()));
+    // (線と印で描くかたまり, 像集合の道で描くかたまり)
+    let (mut plain, mut others) = (Vec::new(), Vec::new());
+    'clause: for c in clauses {
+        let (mut out, mut other) = (Vec::with_capacity(c.len()), false);
+        for l in c {
+            let l = Lit { l: crate::expand::expand(&l.l, params)?, op: l.op, r: crate::expand::expand(&l.r, params)? };
+            let Ok(p) = shown_program(&difference(&l), params, space) else { return Ok(None) };
+            if p.uses_var_index(2) {
+                return Ok(None);
+            }
+            if l.op == Op::Eq {
+                crate::expand::note_params(p.used_params());
+                // 座標の無い等式（a = 1）は、成り立てば外し、成り立たなければかたまりごと外す
+                if !p.uses_var_index(0) && !p.uses_var_index(1) {
+                    if sample_values(&p, 1)[0] == 0.0 {
+                        continue;
+                    }
+                    continue 'clause;
+                }
+                other |= is_integer_condition(&l) || p.has_complex_const() || sample_values(&p, 40).iter().filter(|v| **v == 0.0).count() > 2;
+            }
+            out.push(l);
+        }
+        if other { others.push(out) } else { plain.push(out) }
+    }
+    if others.is_empty() && !mixed(&plain) {
+        // 座標の無い等式を外したら、領域だけになった
+        let regions = !plain.is_empty() && plain.iter().flatten().all(|l| l.op != Op::Eq);
+        return if regions { compile_clauses(plain, params, space).map(Some) } else { Ok(None) };
+    }
+    let regions: Vec<Vec<Lit>> = plain.iter().filter(|c| c.iter().all(|l| l.op != Op::Eq)).cloned().collect();
+    // 像集合の道は座標を x, y と読むので、ほかの座標を表示しているときは使えない
+    if regions.is_empty() || (!others.is_empty() && (shown[0] != coord_name(0) || shown[1] != coord_name(1))) {
+        return Ok(None);
+    }
+    let region = compile_clauses(regions, params, space)?;
+    if !matches!(&region, Plot::System { eqs, base: None, .. } if eqs.is_empty()) {
+        return Ok(None);
+    }
+    let region = if mixed(&plain) {
+        for p in plain.iter().flatten().filter_map(|l| shown_program(&difference(l), params, space).ok()) {
+            crate::expand::note_params(p.used_params());
+        }
+        // 等式のかたまりを先に: 同じ縁を別の式で書いた線が重なるときは、先の原子の線が残る
+        plain.sort_by_key(|c| c.iter().all(|l| l.op != Op::Eq));
+        let mut region = with_scene(region, &plain, params, space, 2);
+        if let Plot::System { local, .. } = &mut region {
+            *local = None;
+        }
+        crate::expand::add_note("領域と、曲線・点の和");
+        region
+    } else {
+        region
+    };
+    if others.is_empty() {
+        return Ok(Some(region));
+    }
+    let formula = |l: &Lit| match l.op {
+        Op::Ne => Formula::Ne(l.l.clone(), l.r.clone()),
+        op => Formula::Chain(Chain {
+            exprs: vec![l.l.clone(), l.r.clone()],
+            rels: vec![match op {
+                Op::Lt => Rel::Lt,
+                Op::Le => Rel::Le,
+                _ => Rel::Eq,
+            }],
+            pos: vec![0, 0],
+        }),
+    };
+    let rest = Formula::Or(others.iter().map(|c| Formula::And(c.iter().map(formula).collect())).collect());
+    let point = Expr::Tuple((0..2).map(|i| Expr::Var(coord_name(i))).collect());
+    Ok(Some(Plot::Multi(vec![region, crate::set_image::compile(&point, &rest, params, space)?])))
+}
+
+/// 表示範囲の、格子の線に乗らない n × n 点での値（面積のある等式の見分け。[`region_union`]）
+fn sample_values(p: &Program, n: usize) -> Vec<f64> {
+    let b = crate::expand::view_box();
+    let at = |a: usize, t: f64| {
+        let (lo, hi) = (b[2 * a], b[2 * a + 1]);
+        if lo.is_finite() && hi.is_finite() && hi > lo { lo + (hi - lo) * t } else { 20.0 * t - 10.0 }
+    };
+    let (mut xs, mut ys) = (Vec::with_capacity(n * n), Vec::with_capacity(n * n));
+    for k in 0..n * n {
+        // 直線の上に並ばないように、行・列ごとに少しずつずらす
+        let (i, j) = ((k % n) as f64, (k / n) as f64);
+        xs.push(at(0, (i + (0.618_033_988_7 * (j + 1.0)).fract()) / n as f64));
+        ys.push(at(1, (j + (0.414_213_562_4 * (i + 1.0)).fract()) / n as f64));
+    }
+    let zs = vec![0.0; n * n];
+    let mut out = vec![0.0; n * n];
+    p.eval_batch_real(&[&xs, &ys, &zs], &mut out);
+    out
+}
+
+/// 整数の条件 $u \in \mathbb Z$ を書き直した $\sin(\pi u) = 0$ か
+fn is_integer_condition(l: &crate::logic::Lit) -> bool {
+    use crate::parser::Constant;
+    let Expr::Call(crate::functions::Func::Sin, args) = &l.l else { return false };
+    let pi = |e: &Expr| matches!(e, Expr::Const(Constant::Pi));
+    matches!(&l.r, Expr::Num(z) if *z == 0.0) && matches!(args.as_slice(), [Expr::Bin(BinOp::Mul, a, b)] if pi(a) || pi(b))
+}
+
 /// 選言標準形の条件（[`crate::logic::clauses`]。左辺・右辺は展開する前でもよい）を描く（[`compile_formula`] の後半）
 fn compile_clauses(clauses: Vec<Vec<crate::logic::Lit>>, params: &Params, space: &Space) -> Result<Plot, String> {
     use crate::logic::{Lit, Op};
@@ -3063,6 +3186,9 @@ fn compile_clauses(clauses: Vec<Vec<crate::logic::Lit>>, params: &Params, space:
     let flat = flat_view() && !space.complex_coords;
     // 3D 表示の不等式と ≠ だけの 1 つのかたまり（z ≠ 0・x ≠ 0 かつ球）では、≠ も塗りに入れる（0 < |左 − 右|）。抜いた面（z = 0・球の中の
     // x = 0 の円板）を、z² > 0・x² > 0 と同じく V から抜いた面として描く（文書 11 の BD4 にそろえる。#270。2026-12-10・12-11 に利用者が決めた）
+    if let Some(plot) = region_union(&clauses, params, space)? {
+        return Ok(plot);
+    }
     let solid_ne = !flat && !space.complex_coords && clauses.len() == 1 && clauses[0].iter().all(|l| l.op != Op::Eq);
     // 原子の式を展開する（関数・Σ など）
     let mut expanded: Vec<Vec<Lit>> = Vec::with_capacity(clauses.len());

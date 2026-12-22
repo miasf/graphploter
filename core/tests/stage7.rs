@@ -216,10 +216,13 @@ fn mixed_dimensions_are_kept() {
     assert!(o.extra.iter().any(|p| p[2] < -5.0) && o.extra.iter().any(|p| p[2] > 5.0));
     // 集合の和: 円板と、点 (3, 0)・縦線 x = 3・横線 y = 0。写像 (x², y) の像では縦線が x = 9
     for flat in [true, false] {
+        // 2D 表示の塗りは、円板だけの図とちょうど同じ三角形（文書 26 の SN8）
+        let disk = draw3("⦃(x,y)∣x^(2)+y^(2)<=1⦄", 6.0, 48, 3, &[0.0; 3], flat).tris;
+        let filled = |tris: usize| if flat { tris == disk && disk > 0 } else { tris > 1000 };
         let o = draw3("⦃(x,y)∣x^(2)+y^(2)<=1∨(x-3)^(2)+y^(2)=0⦄", 6.0, 48, 3, &[0.0; 3], flat);
-        assert!(o.tris > 1000 && near3(&o.extra_dots, [3.0, 0.0, 0.0], 1e-4), "点 (3, 0): {:?}", o.extra_dots);
+        assert!(filled(o.tris) && near3(&o.extra_dots, [3.0, 0.0, 0.0], 1e-4), "点 (3, 0): {:?}", o.extra_dots);
         let o = draw3("⦃(x,y)∣x^(2)+y^(2)<=1∨x=3⦄", 6.0, 48, 3, &[0.0; 3], flat);
-        assert!(o.tris > 1000 && o.extra.len() > 10 && o.extra.iter().all(|p| (p[0] - 3.0).abs() < 1e-4));
+        assert!(filled(o.tris) && o.extra.len() > 10 && o.extra.iter().all(|p| (p[0] - 3.0).abs() < 1e-4));
         let o = draw3("⦃(x^(2),y)∣x^(2)+y^(2)<=1∨x=3⦄", 9.5, 48, 3, &[0.0; 3], flat);
         assert!(o.extra.len() > 10 && o.extra.iter().all(|p| (p[0] - 9.0).abs() < 1e-3));
     }
