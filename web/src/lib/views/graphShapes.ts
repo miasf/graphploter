@@ -59,6 +59,29 @@ export function graphShapes(xs: ArrayLike<number>, series: ArrayLike<number>[], 
   return { lines, zeroY: zero, x: back(x, log[0]), y: back(y, log[1]), px, py }
 }
 
+/** 1 本目 a と 2 本目 b の間を塗る path（値の広がりの帯）。どちらかの値が無い所で切る */
+export function bandPath(shapes: GraphShapes, xs: ArrayLike<number>, a: ArrayLike<number>, b: ArrayLike<number>): string {
+  const f = (v: number) => String(Math.round(v * 100) / 100)
+  let out = ''
+  let top: string[] = []
+  let bottom: string[] = []
+  const flush = () => {
+    if (top.length > 1) out += `M${top.join('L')}L${bottom.reverse().join('L')}Z`
+    top = []
+    bottom = []
+  }
+  for (let k = 0; k < Math.min(xs.length, a.length, b.length); k++) {
+    const [x, p, q] = [shapes.px(xs[k]), shapes.py(a[k]), shapes.py(b[k])]
+    if (x === null || p === null || q === null) flush()
+    else {
+      top.push(`${f(x)},${f(p)}`)
+      bottom.push(`${f(x)},${f(q)}`)
+    }
+  }
+  flush()
+  return out
+}
+
 /** 折れ線の path。点が画素よりずっと多いときは、画素ごとの最小・最大だけをつなぐ（見た目は同じで、文字列が短い） */
 function path(xs: ArrayLike<number>, ys: ArrayLike<number>, px: (v: number) => number | null, py: (v: number) => number | null, w: number): string {
   const n = Math.min(xs.length, ys.length)

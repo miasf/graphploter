@@ -84,9 +84,9 @@ export interface SceneGraph {
 
 /**
  * つかんだ点の座標 1 つの書き込む先: 行の中の k 番目の数・item.view の鍵・スライダーの名前・商の貼った形の上の点のスライダーの名前
- * （つまんだ所を計算エンジンが元の値に戻す。文書 27 の NQ4）・無し
+ * （つまんだ所を計算エンジンが元の値に戻す。文書 27 の NQ4）・無し。share は、鍵と下端・上端（座標でなく、その間の割合 0〜1 を書く。文書 28 の代表点）
  */
-export type SceneWrite = { number: number } | { setting: string } | { param: string } | { turn: string } | null
+export type SceneWrite = { number: number } | { setting: string } | { share: [string, number, number] } | { param: string } | { turn: string } | null
 
 /** 式の下のボタン（どれか 1 つの鍵だけがある。式は LaTeX） */
 export type SceneAction = { label: string } & (
@@ -124,6 +124,8 @@ export interface SceneHead {
   /** ▶ と棒に出さない、前のほうのコマの数（商の行の「貼る」▶ に付いていくためのコマ。文書 27 の NQ4） */
   lead?: number
   graphs: SceneGraph[]
+  /** 小さなグラフの 1 本目と 2 本目の間を塗るか（値の広がりの帯） */
+  band?: boolean
   /** つかめる点（座標は元の座標）。within は書き込む値の下端・上端（null の端は限らない。分割の点が隣を越えないように） */
   handles: { at: [number, number, number]; write: [SceneWrite, SceneWrite, SceneWrite]; within?: [number | null, number | null] | null }[]
   actions: SceneAction[]

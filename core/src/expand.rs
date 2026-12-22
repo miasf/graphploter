@@ -2978,7 +2978,8 @@ impl<'a> Expander<'a> {
                 let f = match as_map {
                     Some(v) => Some(v),
                     None => match self.def_value(name) {
-                    Err(e) if *primes == 0 && e.contains("'#") => {
+                    // 1_ℚ(x) を使う関数は、引数を入れてから有理数かどうかを決める（文書 28 の 2.3a）
+                    Err(e) if *primes == 0 && (e.contains("'#") || e.starts_with(crate::logic::NOT_DRAWN_Q)) => {
                         self.stack.truncate(depth);
                         if let Some(value) = self.apply_at_limit_sample(name, args)? {
                             return Ok(value);
@@ -3430,7 +3431,12 @@ impl<'a> Expander<'a> {
             "inv" => self.mat(&args[0], &what)?.inverse()?.into_expr(),
             "transpose" => self.mat(&args[0], &what)?.transpose().into_expr(),
             "norm" => {
-                let m = self.mat(&args[0], &what)?;
+                let v = self.scalar(&args[0])?;
+                // 数の ‖x‖ は |x|（文書 28 の RL3）。決めていないベクトルの名前は、今までどおり誤り
+                if Mat::of(&v).is_none() && !matches!(v, Expr::List(_)) && !matches!(&v, Expr::Var(n) if n.starts_with("vec_")) {
+                    return Ok(Expr::Call(Func::Abs, vec![v]));
+                }
+                let m = Mat::of(&v).ok_or_else(|| format!("{what} には行列・ベクトルを書いてください"))?;
                 if m.cols != 1 {
                     return Err("@norm にはベクトルを書いてください".into());
                 }

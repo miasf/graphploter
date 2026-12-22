@@ -75,7 +75,8 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   command('分割と測度', 'partition'), command('分割と測度', 'mesh'),
   { group: '分割と測度', feature: 'choice', label: 'ζₖ∈', insert: '\\zeta_k\\in\\left[x_{k-1},x_k\\right]', ja: '小区間ごとに 1 つ選んだ点（代表点）ζ_k' },
   { group: '分割と測度', feature: 'riemann', label: 'R(f,Δ,ζ)', insert: 'R\\left(f,\\Delta,\\zeta\\right)', ja: 'リーマン和 Σ f(ζ_k)Δx_k（関数・分割・代表点）' },
-  { group: '分割と測度', feature: 'netlimit', label: 'lim|Δ|→0', insert: '\\lim_{\\left|\\Delta\\right|\\to0}#?', ja: '一番広い幅を 0 に近づけた極限' },
+  { group: '分割と測度', feature: 'netlimit', label: 'lim q→0', insert: '\\lim_{#?\\to0}#?', ja: '量が 0 に近づく極限（空欄は a_n・x²+y² などの量。長押しで大きさ → ∞）',
+    variants: [{ label: '‖x‖→∞', insert: '\\lim_{\\left\\|#?\\right\\|\\to\\infty}#?', ja: '大きさを限りなく大きくした極限' }] },
   { group: '分割と測度', feature: 'measure', label: 'μ(A)', insert: '\\mu\\left(#?\\right)', ja: '集合の測度（決めていなければ長さ・面積）' },
   { group: '分割と測度', feature: 'measure', label: '∫f dμ', insert: '\\int_{#?}#?\\,d\\mu', ja: '測度 μ での積分（ルベーグ積分）' },
   { group: '分割と測度', feature: 'measure', label: 'δₐ', insert: '\\delta_{a}', ja: '点 a だけに重み 1 を置いた測度' },
@@ -187,9 +188,9 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'family',
   'grid',
   'partition',
-  // 'choice',
+  'choice',
   // 'riemann',
-  // 'netlimit',
+  'netlimit',
   // 'measure',
   'numbers',
   'quotient',
@@ -240,6 +241,19 @@ export function viewDefinitionName(source: string): string | null {
   if (cut) return plainName(cut[1]) + (cut[2] ?? '')
   const chain = /^(?:\{Delta\}(?:_(?:(\d+)|\([A-Za-z]\)))?\s*:\s*)?(?:[^<>=:]+=\s*)?(?:[A-Za-z]|\{\w+\})_0\s*<[^<>=]/.exec(text)
   if (chain && !/<=|[>≤≥,;∣]/.test(text)) return `Delta${chain[1] ?? ''}`
+  // 選んだ元 c∈[0,1]・ζ_k∈[x_(k-1),x_k]（core/src/views/choice.rs の claim。右辺は集合 1 つだけ）
+  const chosen = /^([A-Za-z]|theta|phi|rho|sigma|tau|mu|nu|psi|\{\w+\})(?:_(?:(\d+)|(\([A-Za-z]\))))?\s*∈(.+)$/.exec(text)
+  if (chosen) {
+    // 座標・媒介変数の名前は、番号つき t_k だけ
+    const free = chosen[3] ? !/^[xyzwei]$/.test(chosen[1]) : !/^(?:[xyzwreituv]|theta|phi|rho)$/.test(chosen[1])
+    let set = chosen[4]
+    // 括弧の中を除いて、関係・論理・商・2ℤ が無いか
+    for (let before = ''; before !== set; ) {
+      before = set
+      set = set.replace(/\([^()[\]⦃⦄]*\)|\[[^()[\]⦃⦄]*\]|⦃[^()[\]⦃⦄]*⦄|[[(][^()[\]⦃⦄]*[\])]/g, 'S')
+    }
+    return free && !/[=<>≤≥≠∈∉∋⊂⊆⊊⊃⊇∧∨¬⇒⇐⇔∼,;:/]|[ℤℕℚ]\s*[^\s∩∪∖]|[^\s∩∪∖]\s*[ℤℕℚ]/.test(set) ? plainName(chosen[1]) + (chosen[2] ?? '') : null
+  }
   // 数の並び L = [1, 2, 4]（点の並び P = [(0,1), …] と、座標の名前は別の道）
   const list = /^([A-Za-z]|\{\w+\})(?:_?(\d+))?\s*=\s*\[(?!\s*\()[^\]]*,[^\]]*\]$/.exec(text)
   if (list && !/^[xyzwr]$/.test(list[1])) return plainName(list[1]) + (list[2] ?? '')

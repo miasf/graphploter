@@ -133,6 +133,8 @@ pub fn tex(e: &Expr) -> String {
             let sym = if op == "sum" { "\\sum" } else { "\\prod" };
             format!("{sym}_{{{}={}}}^{{{}}}{}", var_tex(var), tex(&args[0]), tex(&args[1]), tex_at(body, 3))
         }
+        // 分割の幅 Δx_k（文書 28）
+        Expr::Op { op, args } if op == "nodewidth" && args.len() == 1 => format!("\\Delta {}", tex(&args[0])),
         _ => "\\ldots".into(),
     }
 }

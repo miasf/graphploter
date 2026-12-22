@@ -19,7 +19,7 @@
   import { evalValueOff } from './lib/valueClient'
   import { complexText, contourDrawing, partialText } from './lib/contourView'
   import { Generations } from './lib/valueQueue'
-  import { classHandle, complexValueAt, decodeHandles, fieldText, fixedNote, odeFieldHandle, valuesFor, withinRange, type Handle, type Vec3 } from './lib/dragPoints'
+  import { classHandle, complexValueAt, decodeHandles, fieldText, fixedNote, odeFieldHandle, shareOf, valuesFor, withinRange, type Handle, type Vec3 } from './lib/dragPoints'
   import { boxCenter, composeTilt, isTilted, planeFromCoefficients, planeText as planeTextOf, planeToSpace, slicePolygon, tiltFrameOf, tiltMatrix, tiltOf, tiltRange, wrapDegrees, type TiltFrame, type V3 } from './lib/flatTilt'
   import NumberInput from './lib/NumberInput.svelte'
   import EditableValue from './lib/EditableValue.svelte'
@@ -1234,6 +1234,7 @@
       const v = withinRange(Number(fieldText(p[j], span)), h.within)
       if ('number' in w) latex = rewriteNumber(latex, w.number, v) ?? latex
       else if ('setting' in w) patch[w.setting] = v
+      else if ('share' in w) patch[w.share[0]] = shareOf(v, w.share[1], w.share[2])
       else if ('param' in w) {
         const slider = items.find((it) => it.param?.name === w.param && !it.error)
         if (slider && sliderValue(v, slider.slider) !== slider.param!.re) setParam(slider, v, 0)
@@ -1307,6 +1308,8 @@
       const k = items.indexOf(item) + 1
       items.splice(k, 0, ...a.rows.map((latex) => typedItem(latex, { folder: item.folder })))
       for (const it of items.slice(k, k + a.rows.length)) schedule(it, 0)
+      // 選んだ元の名前をスライダーにした: この行は、その範囲の条件になる（文書 28）
+      if (item.scene?.feature === 'choice') schedule(item, 0)
       return
     }
     // 分割の点を足す・消す（文書 28）。行の形が合わなければ何もしない
@@ -3954,6 +3957,11 @@
       item.directional = undefined
       item.contour = undefined
       item.rangeSliders = undefined
+      if (item.scene?.feature === 'choice') {
+        item.scene = undefined
+        item.kind = undefined
+        noteDefinition(item, null, '')
+      }
       refreshConditions()
       return
     }
@@ -4366,9 +4374,10 @@
     const recurrenceRow = !!res.defName && sequenceDefinitionName(source) !== null
     // 常微分方程式の行は、初期値の欄も行の条件として送る（厳密値の道が特殊解を出す。文書 8 の OD0・OD1。2 階以上・連立は全部の成分を同じ点で）
     const exactSource = exactOdeSource(source, inputLatex, res.odeStates, item.ode)
+    // 分野ごとの見方の行は値を出さないが、量が近づく極限の行（文書 28 の RL3）だけは極限の厳密値を出す
     // 「区間」を選んだ (0, 1) も、点の値を求めて場所だけ取る（「点｜区間」を押した前後で下の行が動かない。文書 26 の D5）
     if (item.view?.read === 'interval' && !res.defName && readsAsPair(inputLatex)) scheduleExact(item, latexToText(inputLatex), false)
-    else scheduleExact(item, exactSource, (!!res.defName && !recurrenceRow && !item.boolean && !isBooleanNotation(item.latex)) || !!res.param || !!res.mesh.scene)
+    else scheduleExact(item, exactSource, (!!res.defName && !recurrenceRow && !item.boolean && !isBooleanNotation(item.latex)) || !!res.param || (!!res.mesh.scene && res.mesh.scene.feature !== 'netlimit'))
     item.odeStates = res.odeStates && res.odeStates.length > 0 ? res.odeStates : undefined
     item.odeVar = res.odeVar
     // 行の条件 y(0) = 0.5 を、初期値・初期時刻の欄に写す（#168。計算エンジンは行の条件を欄より優先して解いている）
@@ -5301,6 +5310,9 @@
     if (coordOf(item) || mapOf(item) || autoCoordOf(item)) return null
     // まだ計算の終わっていないスライダーの行（サンプル・開き直した直後）を待つ
     if (missing.some((r) => items.some((it) => it !== item && !it.param && !it.error && pendingParamName(it) === r.name))) return 'wait'
+    // 決めていない名前 1 つの c \in [0, 1] は、「1 つ選ぶ」行（文書 28 の D2。式の下のボタンで、スライダーにもできる）
+    const text = /\\in(?![A-Za-z])/.test(item.latex) ? engineTextOf(item.latex, item.view) : null
+    if (text?.includes('∈') && viewDefinitionName(text) !== null) return null
     const defs = currentDefinitions(item)
     const retry = () => schedule(item, 0)
     const absent: typeof missing = []

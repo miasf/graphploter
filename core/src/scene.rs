@@ -268,6 +268,8 @@ pub enum Write {
     Number(usize),
     /// 行の設定（`view`）の鍵
     Setting(String),
+    /// 行の設定（`view`）の鍵。書き込むのは座標でなく、下端と上端の間の割合（0〜1。範囲が後で変わっても、割合を保つ）
+    Share(String, f64, f64),
     /// スライダーの名前
     Param(String),
     /// スライダーの名前。点は商の貼った形（円・円柱・トーラス）の上にあり、つまんだ所を機能に聞いて元の値に戻す（`views/quotient/moves.rs`）
@@ -334,6 +336,8 @@ pub struct Scene {
     /// ▶ と棒に出さない、前のほうのコマの数（商の曲線の行: 商の行の「貼る」▶ に付いていくためのコマ）
     pub lead: usize,
     pub graphs: Vec<MiniSeries>,
+    /// 小さなグラフの 1 本目と 2 本目の間を塗るか（値の範囲の帯。文書 28 の RL3）
+    pub band: bool,
     pub handles: Vec<InputPoint>,
     pub actions: Vec<Action>,
     /// 行の設定（`view`）に覚えさせる値（鍵, 値）。まだ無い鍵だけに入る（行を作った時の表示範囲・乱数の種）
@@ -485,6 +489,7 @@ impl Scene {
             ("frames", frames),
             ("lead", self.lead.to_string()),
             ("graphs", arr(graphs)),
+            ("band", self.band.to_string()),
             ("handles", arr(handles)),
             ("actions", arr(self.actions.iter().map(action_json))),
             ("keep", obj(&self.keep.iter().map(|(k, v)| (k.as_str(), text(v))).collect::<Vec<_>>())),
@@ -648,6 +653,7 @@ fn write_json(w: &Write) -> String {
         Write::None => "null".into(),
         Write::Number(k) => obj(&[("number", k.to_string())]),
         Write::Setting(s) => obj(&[("setting", text(s))]),
+        Write::Share(s, a, b) => obj(&[("share", arr([text(s), num(*a), num(*b)]))]),
         Write::Param(s) => obj(&[("param", text(s))]),
         Write::Turn(s) => obj(&[("turn", text(s))]),
     }
