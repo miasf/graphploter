@@ -401,7 +401,8 @@ fn operand(text: &str, names: &Names) -> Result<SetE, String> {
     let mut s = set;
     for _ in 0..64 {
         // 点の並びの凸包 hull(P) は、頂点から
-        if let Some(p) = super::data::plane::corners_of(&s) {
+        let hull = matches!(&s, SetE::Named(n) if super::data::plane::is_hull(n));
+        if let Some(p) = hull.then(|| super::data::plane::corners_of(&s)).flatten() {
             let v = p.iter().map(|p| p.map(Num::of)).collect();
             return Ok(Body::hull(v).map_or(SetE::Empty, |b| shape::plane_set(vec![b])));
         }
