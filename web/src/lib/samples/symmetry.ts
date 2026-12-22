@@ -2,6 +2,7 @@
 // 対称な多項式の曲面で見せる。モジュラー群の基本領域、トーラスの上の無理数の傾きの線、SL(2, ℝ) の切り口も。
 // 題名は自分たちの言葉で（文書 23 の 2.5）
 import type { SampleGroup } from '../samples'
+import { FV16C_SYMMETRY } from './fv16c.ts'
 
 const slider = (min: number, max: number, step?: number) => ({
   slider: { min, max, complex: false, stack: false, ...(step ? { step, stepExpr: String(step) } : {}) },
@@ -83,5 +84,6 @@ export const GROUP: SampleGroup = {
         },
       ],
     },
+    ...FV16C_SYMMETRY,
   ],
 }

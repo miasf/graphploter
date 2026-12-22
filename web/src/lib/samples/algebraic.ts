@@ -2,6 +2,7 @@
 // 円錐の頂点）を見せる。交点の数（ベズー）・楕円曲線の 3 点・イデアルの零点・ブローアップ・カタストロフィーの面・包絡線と火線・
 // max と + だけのトロピカルな式も。題名は自分たちの言葉で（文書 23 の 2.5）
 import type { SampleGroup } from '../samples'
+import { FV16C_ALGEBRAIC } from './fv16c.ts'
 
 const slider = (min: number, max: number, step?: number) => ({
   slider: { min, max, complex: false, stack: false, ...(step ? { step, stepExpr: String(step) } : {}) },
@@ -225,5 +226,6 @@ export const GROUP: SampleGroup = {
       view: { dims: 3, half: 3 },
       items: [{ latex: String.raw`\max(0, x, y, 2x-1, x+y-0.5, 2y-1) = \max(x+0.2, y+0.2)`, options: { color: '#fa7e19' } }],
     },
+    ...FV16C_ALGEBRAIC,
   ],
 }
