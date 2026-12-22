@@ -76,8 +76,6 @@ export const SAMPLES: ViewSamples = {
         { latex: 'y=0', options: { color: GRAY } },
       ],
     },
-  ],
-  フラクタル: [
     {
       label: '3 枚の丸い鏡に映す — 互いに接する 3 つの円での反転をくり返すと、真ん中の円板の像が、だんだん小さくなって大きな円の縁へ集まる（▶）',
       flat: true,
