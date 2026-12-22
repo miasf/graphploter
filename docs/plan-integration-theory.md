@@ -21,7 +21,7 @@ $\lvert\Delta\rvert\to0$・$d(\Delta)\to0$ の表記そのものを一般にや�
 | RL1 | 済み（2026-12-22、`claude/rl1`） | 選んだ元 $c\in A$・$\zeta_k\in[x_{k-1},x_k]$、選び方 11 通り、余った番号 $k$ を並べる、任意の選び方の範囲と $\sup_\zeta$。RL4 が引く入口は記録「RL1」 |
 | RL2 | まだ | |
 | RL3 | まだ | |
-| RL4 | まだ | |
+| RL4 | 途中 | 2.7a の道具（上積分・振れ幅・変動・スティルチェス・判定）は済み（2026-12-22、`claude/rl4b`。記録「RL4b」）。$R$・$U$・$L$ と本来の形は `claude/rl4` |
 | RL5 | まだ | |
 | RL6 | まだ | |
 | RL7 | まだ | |
@@ -181,7 +181,53 @@ $\lvert\Delta\rvert\to0$・$d(\Delta)\to0$ の表記そのものを一般にや�
 
 #### RL4
 
-まだ
+**RL4b（2.7a の道具）**
+
+2026-12-22、枝 `claude/rl4b`（リーマン和 $R$・$U$・$L$ と本来の形は別の枝 `claude/rl4`）。
+
+**作ったもの**（`core/src/views/darboux.rs`・`darboux/shape.rs`（関数を連続な区間に分ける）・`darboux/draw.rs`（絵）、テストは `core/tests/view_darboux.rs`、⚙ は `DarbouxSettings.svelte`、機能の名前は `darboux`）
+
+- **判定**: 関数を、折れ目・跳び・値の無い点の間の「連続な区間」に分ける。不連続点が有限個で有界なら、上積分 = 下積分 = ふつうの $\int$。端で限りなく大きくなるなら、その側は $\pm\infty$、もう片方は広義の積分。
+  $\mathbf1_{\mathbb Q}(x)$ を使う関数は「有理数のときの式」「無理数のときの式」に分け、上は大きいほう・下は小さいほうの $\int$。
+  分けきれない関数（$x\lfloor\frac1x\rfloor$）は、差の大きい小区間から半分にしながら、上の和と下の和を区間演算で挟む（差が値の $10^{-4}$ になったら「できる」、縮まなければ「決められません」）
+- **上積分・下積分** $\overline{\int_a^b}f\,dx$・$\inf_\Delta U$・$\sup_\Delta L$・$\inf_\Delta\sup_\zeta R$・$\sup_\Delta\inf_\zeta R$（$\inf_\Delta L$・$\sup_\Delta U$ は分けないときの値）。端に $x$ を使えば曲線。絵は 1〜128 等分の帯（▶）と小さなグラフ
+- **振れ幅** $\omega_f([a,b])$・$\omega_f(p)$・曲線 $y=\omega_f(x)$・$\sum\omega_k\Delta x_k$
+- **変動** $V_a^b(f)$・$\int_a^b\lvert df\rvert$・正の変動 $P_a^b(f)$・負の変動 $N_a^b(f)$、端は $\pm\infty$ でもよい。$y=V_a^x(f)$ は曲線。端の近くで限りなく振動する関数は、幅が半分ずつの殻に分けた合計の減り方で、有限か $\infty$ かを決める（数値）
+- **スティルチェス積分** $\int_a^bf\,dg$ と、$g$ が増えるときの上積分・下積分。$\int fg'dx$ ＋ $f\times$ 跳び。計算できない形は部分積分。同じ所で跳べば「値がありません」と理由（跳ぶ側が左右で違えば、分割に跳びの点を入れるなら決まることも言う）
+- 値の式を、今までの節（$\int$ と数）だけの式に直して厳密値の道へ渡すので、$\frac13$・$\sqrt2$・$4$ の形で出る（`exact/convert.rs` の 1 か所から `exact_form` を呼ぶ）
+- キーは「分割と測度」の頁に 4 個（上積分・$\omega_f$・$V(f)$・$\int f\,d(g)$。長押しで下積分・$P$・$N$ など）、サンプル 5 個（欄「測度とルベーグ積分」）、README「上積分・振れ幅・全変動・スティルチェス積分」
+
+**ほかの機能から引く入口**（`crate::views::darboux::`）
+
+| 入口 | 答え |
+|---|---|
+| `integrable(x, &f, "x", &a, &b)` | `Integrable { upper, lower, upper_form, lower_form, equal, basis, reason }`。f は関数の名前（`Expr::Var`）か式。`upper`・`lower` は $\pm\infty$ もあり、決められなければ `None`。`equal` がリーマン積分できるか、`basis` が `Proven`・`Numeric`・`Unknown`、`*_form` は厳密値の道に渡せる式。`verdict()` が画面の 1 行。時間が足りなければ「計算の途中です」で始まる誤り（続きは次の頼みで進む） |
+| `exact_form(defs, params, 命令, 引数)` | 命令の値になる、$\int$ と数だけの式 |
+| `choice::reach::branches(x, &e, "x")` | x が有理数のとき・無理数のときの、展開した式 |
+| `choice::reach::reach_over(x, &e, "x", &集合)` | 集合の全部で動かした範囲（`reach_on` の、集合を渡せる形） |
+
+**計画との違い**
+
+- $\frac1{\sqrt x}$ のように上に有界でない関数は、下積分に広義の積分の値（$2$）を出す（下の和の上限としては正しい値）。判定は「リーマン積分できない」
+- 値の無い点（$\frac{\sin x}x$ の $0$）は除いて考え、そう書く。値の無い**区間**があれば誤り
+- $V_a^x(f)$ の曲線は $x\ge a$ だけ
+- 名前だけの行 $V_0^{3}(\lfloor x\rfloor)$ のために、`parser/notation.rs` の全変動の読みを、$x$ の式にも広げた（$V$・$V_0$ のスライダーがあれば今までどおり積）。$P_a^b(f)$・$N_a^b(f)$ の読みも同じ所に足した
+- 値の行は「上積分の値」などの説明にし、厳密値も出す（`App.svelte` の、絵のある行は厳密値を出さない決まりから `darboux` を外した。`claude/rl4` の `keepsExact` と同じ行なので、合わせるときは両方を残す）
+
+**足りない口・まだのこと**
+
+- $\int_0^{2\pi}\lvert d\sin x\rvert$・$\int\cos x\,d\sin x$（$d$ の後ろに括弧の無い関数）は `latex.ts` が読まない。$d(\sin x)$・$V_0^{2\pi}(\sin)$ と書く
+- $\int_0^xf\,dg$ のように端が動くスティルチェス積分の曲線、$g$ の跳びが限りなくあるもの、端が $\infty$ のものは、まだ計算しない（誤りで言う）
+- $\mathbf1_{\mathbb Q}(x^2)$ のように、有理数かどうかが式の形から決まらないものは「決められません」
+- `core/tests/view_riemann.rs` の「準備中」のテストから、ここに移した命令の 5 つを消した
+
+**測った数**
+
+@@NUM@@
+
+**手元で見る式**: `f(x)=x\mathbf{1}_{\mathbb{Q}}(x)` と `\overline{\int_0^1}f(x)\,dx`（▶）・`\underline{\int_0^1}f(x)\,dx`、`\overline{\int_0^1}\frac{1}{\sqrt{x}}\,dx`、`\overline{\int_0^1}x\lfloor\frac1x\rfloor\,dx`、
+`\Delta=[0,0.3,0.5,1]` と `\inf_\Delta U(f,\Delta)`・`\sum_{k=1}^{n}\omega_f([x_{k-1},x_k])\Delta x_k`、`y=\omega_f(x)`、`V_0^{2\pi}(\sin)`（⚙「変動の絵」）、`V_0^3(\lfloor x\rfloor)`、`y=V_0^{x}(\sin)`、
+`\int_0^1x\,d(x^2)`、`\int_0^2x\,d\lfloor x\rfloor`（⚙「横の軸」）、`\int_0^2\lfloor x\rfloor\,d\lfloor x\rfloor`（値が無い、と出る）
 
 #### RL5
 

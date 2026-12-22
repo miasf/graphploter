@@ -20,7 +20,7 @@ export const SAMPLES: ViewSamples = {
       view: { dims: 3, half: 2, xy: [-0.25, 3.35, -0.4, 3.1] },
       items: [
         { latex: 'h=1', param: 'h', options: slider(0, 1.5, 0.1) },
-        { latex: String.raw`f\left(x\right)=\frac{x^2}{6}+h\left\lfloor\frac{x}{1.5}\right\rfloor`, options: { color: RED } },
+        { latex: String.raw`f\left(x\right)=\frac{x^2}{6}+h\left\lfloor\frac{x}{1.6}\right\rfloor`, options: { color: RED } },
         { latex: String.raw`\overline{\int_{0}^{3}}f\left(x\right)\,dx`, options: { color: BLUE } },
         { latex: String.raw`\underline{\int_{0}^{3}}f\left(x\right)\,dx`, options: { color: GREEN, visible: false } },
       ],
@@ -33,7 +33,7 @@ export const SAMPLES: ViewSamples = {
       view: { dims: 3, half: 2, xy: [-0.2, 2.3, -0.3, 2.2] },
       items: [
         { latex: 'b=1', param: 'b', options: slider(0.2, 2, 0.1) },
-        { latex: String.raw`f\left(x\right)=x\mathbf{1}_{\mathbb{Q}}\left(x\right)`, options: { color: RED } },
+        { latex: String.raw`f\left(x\right)=x\mathbf{1}_{\mathbb{Q}}\left(x\right)`, options: { color: RED, visible: false } },
         { latex: String.raw`\overline{\int_{0}^{b}}f\left(x\right)\,dx`, options: { color: BLUE } },
         { latex: String.raw`\underline{\int_{0}^{b}}f\left(x\right)\,dx`, options: { color: GREEN, visible: false } },
       ],
@@ -62,9 +62,9 @@ export const SAMPLES: ViewSamples = {
         { latex: String.raw`f\left(x\right)=\sin x`, options: { color: BLUE, visible: false } },
         { latex: String.raw`V_{0}^{b}\left(f\right)`, options: { color: PURPLE, view: { path: 'both' } } },
         { latex: String.raw`g\left(x\right)=x^2\sin\frac{1}{x}`, options: { color: GREEN, visible: false } },
-        { latex: String.raw`V_{0}^{1}\left(g\right)`, options: { color: GREEN, visible: false } },
+        { latex: String.raw`V_{0}^{1}\left(g\right)`, options: { color: GREEN } },
         { latex: String.raw`h\left(x\right)=x\sin\frac{1}{x}`, options: { color: ORANGE, visible: false } },
-        { latex: String.raw`V_{0}^{1}\left(h\right)`, options: { color: ORANGE, visible: false } },
+        { latex: String.raw`V_{0}^{1}\left(h\right)`, options: { color: ORANGE } },
       ],
     },
     {
