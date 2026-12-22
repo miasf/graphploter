@@ -107,7 +107,7 @@ export const SAMPLES: ViewSamples = {
         { latex: String.raw`X_k\sim U\left(0,1\right)`, options: hidden },
         {
           latex: String.raw`a_{n+1}\left(i,j\right)=\begin{cases}\min\left(2,2a_n\left(i,j\right)\right)&a_n\left(i,j\right)>0\\1&\mathbf{1}_{a_n\left(i-1,j\right)=1}+\mathbf{1}_{a_n\left(i+1,j\right)=1}+\mathbf{1}_{a_n\left(i,j-1\right)=1}+\mathbf{1}_{a_n\left(i,j+1\right)=1}>0,X_{i+100j+10000n}<p\\0&\text{otherwise}\end{cases}`,
-          options: square(20, 60),
+          options: square(20, 60, { numbers: false }),
         },
         { latex: String.raw`a_0\left(i,j\right)=\max\left(0,1-\left|i\right|-\left|j\right|\right)`, options: hidden },
       ],

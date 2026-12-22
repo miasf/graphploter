@@ -358,7 +358,11 @@ fn random_numbers_by_cell_and_step() {
     let above = area(Sheet::new(&["X_(k)∼U(0,1)", "b_(n+1)(i)=b_(n)(i)+X_(i)", "b_0(i)=X_(i)"]), 0, 2, 2).scene(1);
     let (a, b) = (at(&above, 1, 0), at(&above, 1, 2));
     assert!(a > 0.0 && (b - 3.0 * a).abs() < 1e-6, "{a} {b}");
-    let table = Sheet::new(&["X_(i,j)∼U(0,1)", "D(i,j)= max (D(i-1,j),D(i,j-1))+X_(i,j)", "D(i,0)=0", "D(0,j)=0"]).set("rows", 4).set("cols", 4).scene(1);
+    // 表は、宣言が下の行のときだけ（上なら、そう知らせる）
+    let rows = ["X_(i,j)∼U(0,1)", "D(i,j)= max (D(i-1,j),D(i,j-1))+X_(i,j)", "D(i,0)=0", "D(0,j)=0"];
+    let e = Sheet::new(&rows).error(1);
+    assert!(e.contains("より下に書いてください"), "{e}");
+    let table = Sheet::new(&[rows[1], rows[2], rows[3], rows[0]]).set("rows", 4).set("cols", 4).scene(0);
     assert!(at(&table, 1, 1) > 0.0 && at(&table, 3, 3) > at(&table, 2, 3));
     // 宣言が無ければ、X が無いと言う
     let e = Sheet::new(&["a_(n+1)(i,j)=X_(i,j)", "a_0(i,j)=0"]).error(0);

@@ -972,6 +972,10 @@ impl Table {
     fn new(row: &Row, name: &str) -> Result<Table, String> {
         let c = row.claim(name).ok_or_else(|| format!("表 {name} の行がありません"))?;
         let l = line_of(&c).ok_or("内部エラー: 表の行の形")?;
+        // 乱数の機能が先に引き受けた表は、端の行が残らない（同じ名前 D の行は 1 つだけ。文書 25 の FV22「足りない口」）
+        if held(&c).is_none() {
+            return Err(format!("表 {name} の右辺で乱数を使うときは、乱数の宣言の行（X ∼ …）を、表と端の行より下に書いてください"));
+        }
         let main = Cell::new(row, &l, text_of(&c), &[])?;
         let mut edges = Vec::new();
         let defs = crate::expand::current_defs();
@@ -1527,7 +1531,7 @@ fn draw_steps(row: &Row, l: &Line) -> Result<Shaped, String> {
     // 端の外を 0 とみなした影響が出る所まで広がったか
     let border = |k: usize| k % w == 0 || k % w == w - 1 || (sys.dims == 2 && (k / w == 0 || k / w == h - 1));
     if sys.edge == Edge::Zero && latest.iter().enumerate().any(|(k, v)| *v != 0.0 && border(k)) {
-        s.note("端の外の升は 0 とみなしています（⚙「端」「広さ」）");
+        s.note("端の外の升は 0 とみなしています（⚙「端の外」「広さ」）");
     }
     if cut {
         s.note(format!("広さは {AUTO_WIDTH} 個まで（⚙「広さ」で、いくつにも広げられます）"));
