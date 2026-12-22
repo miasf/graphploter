@@ -10049,7 +10049,8 @@ fn split_thin_parts(set: &boundary::SetScene, o: &mut boundary::Outline2d, dom: 
 
 /// 標本の間に隠れた細い山・谷（y = 1/(1 + 10²⁰ (x − 0.234567)²) の高さ 1 の山。幅 10⁻¹⁰ で、どの標本にも乗らない。#206）を曲線に足す。
 /// 導関数 f′ を記号微分して 1,000 点で調べ（符号の変わる所が 200 を超える波打つ式は調べない）、符号が変わる所を二分法で詰めて極値の点 x* を求める。そこでの f(x*) が、
-/// 曲線（両隣の頂点を結んだ線分）から `tol` より離れていれば、頂点 (x*, f(x*)) を曲線に差し込む
+/// 曲線（両隣の頂点を結んだ線分）から `tol` より離れていれば、頂点 (x*, f(x*)) を曲線に差し込む。
+/// すぐ隣の値がどちらも f(x*) から離れていれば、1 点だけの値なので差し込まない（曲線とその点が縦線でつながる）
 fn add_narrow_extrema(positions: &mut Vec<f32>, expr: &parser::Expr, prog: &eval::Program, names: &[String; 3], axis: usize, params: &eval::Params, dom: mesh::Domain, tol: f64) {
     let free = usize::from(axis == 0);
     let var = &names[free];
@@ -10106,6 +10107,10 @@ fn add_narrow_extrema(positions: &mut Vec<f32>, expr: &parser::Expr, prog: &eval
         let t = (x - at(k, free)) / (at(k + 1, free) - at(k, free));
         let line = at(k, axis) + t * (at(k + 1, axis) - at(k, axis));
         if (y - line).abs() <= tol {
+            continue;
+        }
+        let near = 4.0 * f64::EPSILON * x.abs().max(1e-3 * (hi - lo));
+        if holes::curve_samples(prog, &[x - near, x + near]).iter().all(|v| (v - y).abs() > 0.5 * (y - line).abs()) {
             continue;
         }
         let mut p = [0.0f32; 3];

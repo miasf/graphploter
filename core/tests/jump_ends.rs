@@ -300,3 +300,15 @@ fn marks_are_counted_and_only_flat() {
     let mut m = mesh("z=floor(x)+floor(y)", &window(5.0));
     assert!(m.take_holes().is_empty() && m.take_marks().is_empty());
 }
+
+#[test]
+fn a_single_value_is_not_joined_to_the_curve() {
+    // x = 1/2 だけ 3/2、ほかは 4x(1 − x)（頂点 (1/2, 1)）。細い山を拾う処理が頂点で 3/2 を拾い、曲線とその点が縦線でつながっていた
+    for h in [10.0, 3.0, 11.3, 1.7] {
+        let o = draw("y=@cases(3/2, x=1/2; 4x(1-x), x≠1/2)", &window(h));
+        assert_eq!(o.runs.len(), 3, "幅 {h}");
+        for run in &o.runs[..2] {
+            assert!(run.iter().all(|p| p[1] <= 1.0), "幅 {h}: 曲線が点 (1/2, 3/2) を通る");
+        }
+    }
+}
