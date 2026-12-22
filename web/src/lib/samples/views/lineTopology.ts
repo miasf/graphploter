@@ -8,6 +8,7 @@ const slider = (min: number, max: number, step = 0.01) => ({
 const RED = '#c74440'
 const BLUE = '#2d70b3'
 const GREEN = '#388c46'
+const GRAY = '#8a8a8a'
 
 export const SAMPLES: ViewSamples = {
   '点集合位相': [
@@ -29,8 +30,8 @@ export const SAMPLES: ViewSamples = {
       view: { dims: 3, half: 2.2, xy: [-2.4, 2.4, -0.8, 2.6] },
       items: [
         { latex: 'h=0.4', param: 'h', options: slider(-0.9, 1.5, 0.05) },
-        { latex: String.raw`Y=\left\{\left(x,y\right)\mid y\ge0\right\}`, options: { color: GREEN, opacity: 0.25 } },
-        { latex: String.raw`A=\left\{\left(x,y\right)\mid x^2+\left(y-h\right)^2<1\right\}\cap Y`, options: { color: BLUE, opacity: 0.4 } },
+        { latex: String.raw`Y=\left\{\left(x,y\right)\mid y\ge0\right\}`, options: { color: GREEN, opacity: 0.12 } },
+        { latex: String.raw`A=\left\{\left(x,y\right)\mid x^2+\left(y-h\right)^2<1\right\}\cap Y`, options: { color: GRAY, opacity: 0.3 } },
         { latex: String.raw`\partial_{Y}A`, options: { color: RED, lineWidth: 5 } },
       ],
     },

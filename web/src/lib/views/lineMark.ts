@@ -66,7 +66,7 @@ export function withLineMark(view: ViewSettings | undefined, before: string, aft
 /** 段に分けて見せられる行か（文書 26 の SN15）: 名前を使って、∪・∩・∖・△・閉包・内部・境界の段が 2 つ以上になる式（定義の行は右辺） */
 export function hasStages(latex: string): boolean {
   const text = attempt(() => latexToSetText(latex))?.replace(/^[^=∈∣⦃]+=/, '')
-  if (!text || /[=<>≤≥∈]/.test(text)) return false
+  if (!text || /[=<>≤≥≠∈∉∋⊂⊆⊊⊃⊇⊋⊄⊈⊅⊉∧∨¬⇒⇐⇔]/.test(text)) return false
   const joins = text.match(/[∪∩∖△]/g)?.length ?? 0
   const steps = joins + (text.match(/@(?:cl|interior|ext)|∂|conj|°/g)?.length ?? 0)
   const names = new Set(text.match(/(?<![A-Za-z{@])[A-Z](?:_?\d+)?(?![A-Za-z(])/g) ?? []).size

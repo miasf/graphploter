@@ -965,6 +965,7 @@ fn relative_parts(s: &SetE) -> Option<(&SetE, &SetE)> {
 pub(super) fn name_of(s: &SetE) -> Option<String> {
     match s {
         SetE::Named(n) => Some(super::written(n)),
+        SetE::Numbers(c) => Some(c.to_string()),
         SetE::Interval { lo, hi, lo_open, hi_open } => {
             let end = |e: &Expr| super::setmath::number(e).map(|v| if v.v < 0.0 { format!("−{}", super::table::number_text(-v.v)) } else { super::table::number_text(v.v) });
             Some(format!("{}{}, {}{}", if *lo_open { '(' } else { '[' }, end(lo)?, end(hi)?, if *hi_open { ')' } else { ']' }))
@@ -977,7 +978,7 @@ pub(super) fn name_of(s: &SetE) -> Option<String> {
 fn relative_note(a: &SetE, y: &SetE) -> Option<String> {
     let (sa, sy) = (read(a, Scope::Everywhere).ok()?.0, read(y, Scope::Everywhere).ok()?.0);
     let (nameless_a, nameless_y) = (name_of(a), name_of(y));
-    let (an, yn) = (nameless_a.as_deref().unwrap_or("この集合"), nameless_y.as_deref().unwrap_or("部分空間"));
+    let (an, yn) = (nameless_a.as_deref().unwrap_or("この集合"), nameless_y.as_deref().unwrap_or("この部分空間"));
     let outside = sa.diff(&sy).ok()?;
     if !outside.plain() || !outside.cells.is_empty() {
         return Some(format!("{an} は {yn} に含まれないので、{yn} との共通部分で考えた"));

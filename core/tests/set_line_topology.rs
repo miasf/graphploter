@@ -232,6 +232,9 @@ fn subspaces_of_the_line() {
     says(&s, "@relcl([0,2)) [1,2)", "[1, 2) は [0, 2) の中で閉");
     says(&s, "@relint([0,3]) [1,2)", "[1, 2) は [0, 3] の中で開でも閉でもない");
     says(&s, "@relint([0,1]∪[2,3]) [0,1]", "の中で開かつ閉");
+    // ℚ の中では、ℚ∩[0,1] は閉じている
+    says(&s.clone().def("A=(ℚ∩[0,1])"), "@relcl(ℚ) A", "A は ℚ の中で閉");
+    line(&s, "@relcl(ℤ) (0,3)", &[1.0, 2.0], &[], &[]);
     // 全体が ℝ なら、ふつうの閉包と同じ
     s.same("@relcl(ℝ) (0,1)", "@cl((0,1))");
     // Y からはみ出す A
@@ -295,7 +298,7 @@ fn results_are_sets() {
         let g = s.shape("⦃(x,y)∣x∈conj(A), 0<=y<=1⦄");
         assert!((g.area - 2.0).abs() < 0.02, "{g:?}");
     }
-    says(&saved(), "{lambda} ( @cl(ℚ∩[0,1]) )=1", "真");
+    says(&saved().def("B=@cl(ℚ∩[0,1])"), "{lambda} ( B )=1", "真");
     says(&saved().def("S=⦃1/n∣n∈ℕ⦄"), "{lambda} ( @cl(S) )=0", "真");
 }
 
