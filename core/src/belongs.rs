@@ -906,7 +906,7 @@ fn is_exact_zero(e: &Expr, params: &Params) -> bool {
 }
 
 /// 計算の途中で丸めた数（有効数字 16 桁以上の小数）か
-fn is_rounded(v: f64) -> bool {
+pub(crate) fn is_rounded(v: f64) -> bool {
     v.fract() != 0.0 && format!("{v:e}").split('e').next().is_some_and(|m| m.bytes().filter(u8::is_ascii_digit).count() >= 16)
 }
 

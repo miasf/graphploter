@@ -68,6 +68,18 @@ impl Members {
         let cond = crate::logic::member(&point, s, &lookup)?;
         let names: Vec<&str> = vars.iter().map(String::as_str).collect();
         let mut out = Members { atoms: Vec::new(), clauses: Vec::new() };
+        // 像（t について解けるもの）は、∃ を正確に消してから（文書 26 の SN12）
+        let cond = if crate::logic::has_quantifier(&cond, &lookup) {
+            let [x0, x1, ..] = crate::expand::view_box();
+            let opts = crate::logic::QuantOptions { samples: 16, view: (x0, x1), coords: vars.clone(), ranges: Vec::new() };
+            let (f, notes) = crate::logic::eliminate(&cond, params, &opts, &lookup)?;
+            if let Some(n) = notes.first() {
+                return Err(format!("集合の条件を正確に解けません（{n}）"));
+            }
+            f
+        } else {
+            cond
+        };
         for clause in crate::logic::clauses(&cond, &[], &lookup)? {
             let mut ids = Vec::new();
             for lit in clause {
@@ -166,6 +178,18 @@ fn values(p: &Program, cols: &[Vec<f64>]) -> Vec<f64> {
 /// 点の並び（点ごと）→ 成分ごとの列
 fn columns(points: &[Vec<f64>], dim: usize) -> Cols {
     (0..dim).map(|k| points.iter().map(|p| p[k]).collect()).collect()
+}
+
+/// 点の並びのうち、左にあって（`left` が None なら、左の点と分かっているもの）右に無い、原点にいちばん近いもの
+pub(super) fn first_missing(left: Option<&Members>, right: &Members, mut points: Vec<Vec<f64>>) -> Option<Vec<f64>> {
+    points.retain(|p| p.iter().all(|v| v.is_finite()));
+    let dim = points.first()?.len();
+    let cols = columns(&points, dim);
+    let covered = right.contains(&cols);
+    let inside = left.map(|l| l.by_clauses(&cols, holds_tightly));
+    let norm = |p: &[f64]| p.iter().map(|v| v * v).sum::<f64>();
+    let missing = (0..points.len()).filter(|&i| !covered[i] && inside.as_ref().is_none_or(|v| v[i]));
+    missing.min_by(|&i, &j| norm(&points[i]).total_cmp(&norm(&points[j]))).map(|i| points[i].clone())
 }
 
 /// 境目・角・孤立した点のうち、左にあって右に無いもの（原点にいちばん近いもの）と、左にある点が 1 つでもあったか

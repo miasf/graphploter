@@ -7335,6 +7335,7 @@ const setTextCache = new Map<string, string | LatexError>()
  * - 区間・有限集合の冪 [0,1]^2 は直積に開く
  * - 波括弧か区間のある定義は `A=(…)`、数 2 つの区間だけの定義は `A=⦃x∣x∈([0,1])⦄`（計算エンジンの views/lines.rs の claim が、
  *   保存した行の定義と見分ける）
+ * - 集合どうしの等式 \{0\}=[0,0] の 1 要素の波括弧も集合（[`setEqualityRow`]。文書 26 の SN12）
  */
 export function latexToSetText(latex: string): string {
   const known = setTextCache.get(latex)
@@ -7343,7 +7344,7 @@ export function latexToSetText(latex: string): string {
   if (setTextCache.size > 2000) setTextCache.clear()
   bracesAreSets = true
   try {
-    const text = lineSetRow(convertLatex(latex))
+    const text = setEqualityRow(lineSetRow(convertLatex(latex)))
     setTextCache.set(latex, text)
     return text
   } catch (e) {
@@ -7394,6 +7395,69 @@ function setRowParts(text: string): { head: string; body: string } | null {
   return bare !== null && bare.length === 1 && body !== '' ? { head, body } : null
 }
 
+/** 区間・有限集合の冪 [0,1]^(2)・⦃0,1⦄^(3) */
+const POWERED = /^([[(⦃].*[\])⦄])\s*\^\(([1-9])\)$/s
+const isListText = (f: string) => /^⦃[^∣]*⦄$/s.test(f)
+
+/** 集合の演算でつないだ `terms`（`body` を分けたもの）の冪を、くり返しの直積に開く */
+function openPowers(body: string, terms: string[]): string {
+  const open = (t: string) =>
+    (splitOutside(t, (c) => c === '×') ?? [t])
+      .map((f) => {
+        const m = POWERED.exec(f.trim())
+        return m && (isListText(m[1].trim()) || isIntervalText(m[1].trim())) ? Array(Number(m[2])).fill(m[1].trim()).join('×') : f.trim()
+      })
+      .join('×')
+  let out = ''
+  let rest = body
+  for (const t of terms) {
+    out += open(t.trim())
+    rest = rest.slice(t.length)
+    out += rest.slice(0, 1)
+    rest = rest.slice(1)
+  }
+  return out
+}
+
+/** 1 要素の波括弧だけの辺（変換では小数部分 @fracpart(0) か ⦃0⦄） */
+const SINGLE_BRACE = /^@fracpart\(([^()]*(?:\([^()]*\)[^()]*)*)\)$/s
+
+/**
+ * 新しい行の、集合どうしの等式 `集合=集合`（計算エンジンの claim::sets が、2 つの包含で確かめる主張と読む。文書 26 の SN12）。
+ * 左辺が名前だけの行 `A=…` は定義なので、そのまま。どれかの辺が集合の記号で書いてあるときだけ、1 要素の波括弧の辺を ⦃…⦄ に直し、冪を開く。
+ * 小数部分の等式 \{a\}=0.5・\{a\}=\{b\} は、集合の記号の辺が無いのでそのまま（数だけの \{0\}=\{1\} は集合）
+ */
+function setEqualityRow(text: string): string {
+  const sides = splitOutside(text, (c) => c === '=')?.map((s) => s.trim())
+  if (!sides || sides.length < 2 || sides.some((s) => s === '') || SET_HEAD.test(text)) return text
+  // `=` のほかの関係・論理の記号が括弧の外にある行は、別の読み
+  if (sides.some((s) => (splitOutside(s, (c) => SET_RELATIONS.test(c) || c === ',')?.length ?? 2) > 1)) return text
+  const single = sides.map((s) => SINGLE_BRACE.exec(s)?.[1].trim())
+  const sure = (s: string) => /[⦃[∪∩∖△∅ℝℤℕℚ]/.test(outsideText(s))
+  const numbers = single.every((e) => e !== undefined && /^-?[\d./]+$/.test(e))
+  if (!numbers && !sides.some(sure)) return text
+  return sides
+    .map((s, k) => {
+      const e = single[k]
+      if (e !== undefined && !usesCoordinate(e)) return `⦃${e}⦄`
+      const terms = splitOutside(s, (c) => SET_SIGNS.includes(c))
+      return terms ? openPowers(s, terms) : s
+    })
+    .join('=')
+}
+
+/** 括弧の外の文字と、いちばん外の開き括弧だけ */
+function outsideText(text: string): string {
+  let depth = 0
+  let out = ''
+  for (const c of text) {
+    if (')]⦄⟧}'.includes(c)) depth--
+    if (depth === 0) out += c
+    if ('([⦃⟦{'.includes(c)) depth++
+  }
+  return out
+}
+
 /** 新しい行の、波括弧と区間だけの集合・直積・演算の行（[`latexToSetText`]）。当てはまらなければ、そのまま返す */
 function lineSetRow(text: string): string {
   const row = setRowParts(text)
@@ -7401,28 +7465,12 @@ function lineSetRow(text: string): string {
   const terms = splitOutside(row.body, (c) => SET_SIGNS.includes(c))
   const factors = terms?.flatMap((t) => splitOutside(t.trim(), (c) => c === '×') ?? []).map((f) => f.trim())
   if (!terms || !factors || factors.some((f) => f === '')) return text
-  const powered = /^([[(⦃].*[\])⦄])\s*\^\(([1-9])\)$/s
-  const base = (f: string) => powered.exec(f)?.[1].trim() ?? f
-  const list = (f: string) => /^⦃[^∣]*⦄$/s.test(f)
+  const base = (f: string) => POWERED.exec(f)?.[1].trim() ?? f
+  const list = isListText
   // 丸括弧の組 (0,1) は、ほかに集合があるときだけ区間（行 (1,2)×(3,4) は今までどおりベクトルの外積）
   const sure = (f: string) => list(f) || (isIntervalText(f) && !/^\(.*\)$/s.test(f))
   if (!factors.map(base).some(sure) && !(terms.length > 1 && factors.map(base).some(isIntervalText))) return text
-  // 冪は、くり返しの直積に
-  const open = (t: string) =>
-    (splitOutside(t, (c) => c === '×') ?? [t])
-      .map((f) => {
-        const m = powered.exec(f.trim())
-        return m && (list(m[1].trim()) || isIntervalText(m[1].trim())) ? Array(Number(m[2])).fill(m[1].trim()).join('×') : f.trim()
-      })
-      .join('×')
-  let body = ''
-  let rest = row.body
-  for (const t of terms) {
-    body += open(t.trim())
-    rest = rest.slice(t.length)
-    body += rest.slice(0, 1)
-    rest = rest.slice(1)
-  }
+  const body = openPowers(row.body, terms)
   // 書体の付いた名前 \mathcal A は、文の形を変えずに今までの定義で渡す（計算エンジンの集合の名前は英数字だけ）
   if (row.head === '') return body
   if (/^\{\w*_\w*\}/.test(row.head)) return text

@@ -14,6 +14,7 @@ fn kind(src: &str) -> Result<String, String> {
 }
 
 const PROVED: &str = "成り立つ（真）";
+const ENDS: &str = "成り立つ（真）（端は数値で確かめました）";
 const SAMPLED: &str = "成り立つ（真）（表示範囲の格子で確かめました。反例は見つからなかったが、証明ではない）";
 
 fn all(rows: &[(&str, &str)], test: fn(&str, &str) -> bool) {
@@ -112,8 +113,9 @@ fn true_claims_are_not_refuted() {
             ("O⊆A", SAMPLED),
             ("A⊆R", SAMPLED),
             ("Q⊆R", SAMPLED),
-            ("⦃x∣x^2≤2⦄⊆⦃x∣abs(x)≤sqrt(2)⦄⊆⦃x∣x^2≤2⦄", SAMPLED),
-            ("⦃x∣x^2<2⦄⊆⦃x∣abs(x)<sqrt(2)⦄⊆⦃x∣x^2<2⦄", SAMPLED),
+            // 数直線の集合は、格子でなく端で比べる（文書 26 の SN12）
+            ("⦃x∣x^2≤2⦄⊆⦃x∣abs(x)≤sqrt(2)⦄⊆⦃x∣x^2≤2⦄", ENDS),
+            ("⦃x∣x^2<2⦄⊆⦃x∣abs(x)<sqrt(2)⦄⊆⦃x∣x^2<2⦄", ENDS),
             ("⦃(x,y)∣y=x^2⦄⊆⦃(x,y)∣y≥0⦄", SAMPLED),
             // 境目の値が 0 からほとんど動かない式（2 乗・4 乗）
             ("⦃(x,y)∣(x^2+y^2-1)^2≤0⦄⊆⦃(x,y)∣x^2+y^2=1⦄", SAMPLED),
