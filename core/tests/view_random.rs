@@ -538,6 +538,16 @@ fn mistakes_say_what_to_do() {
         (&["X∼N(0,1)", "Y=q X"], 1, "変数 'q'"),
         (&["X∼N(0,1)", "q @mean(X^(2))"], 1, "変数 'q'"),
         (&["X∼(1,q)"], 0, "変数 'q'"),
+        (&["X∼N(0,1),Y∼U(0,1)"], 0, "1 行に 1 つずつ"),
+        (&["X∼N(0,1"], 0, "閉じていません"),
+        (&["X∼N(0,1)", "@prob(X)"], 1, "条件にしてください"),
+        (&["X∼N(0,1)", "X<=1"], 1, "P(X ≤ 1)"),
+        (&["X,Y∼N(0,1)", "X^2+Y^2=1"], 1, "P(X ≤ 1)"),
+        (&["K∼ {Poisson} (3)", "X_(k)∼N(0,1)", "S= @sum(k,1,K) X_(k)"], 2, "乱数は書けません"),
+        // 標本から数えた確率を微分しても 0 にしない
+        (&["X∼N(0,1)", "y= @diff(x) @prob(@cases(1,X^2<=x;0))"], 1, "微分できません"),
+        (&["X,Y∼N(0,1)", "F(x)= @prob(@cases(1,x X+Y<=1;0))", "y=F'(x)"], 2, "微分できません"),
+        (&["X_(k)∼N(0,1)", "y= @diff(x) X_(round (x))"], 1, "微分できません"),
     ];
     for (rows, k, word) in cases {
         let e = Sheet::new(rows).error(*k);
@@ -546,6 +556,22 @@ fn mistakes_say_what_to_do() {
     }
     // 同じ名前のスライダーがあれば、知らせる
     assert!(Sheet::new(&["X∼N(0,1)"]).param("X", 1.0).error(0).contains("スライダー"));
+}
+
+#[test]
+fn derivatives_of_smooth_curves_and_of_exact_ones() {
+    // Φ′(1) = 0.241971。E[cos(xX)] の微分は −x e^(−x²/2)（同じ標本のまま滑らか）
+    let s = Sheet::new(&["X∼N(0,1)", "y= @diff(x) @prob(@cases(1,X<=x;0))", "y= @diff(x) @mean( cos (x X))", "y= @diff(x) (X x^2)", "y=X"]);
+    assert!((s.graph(1, &[1.0])[0] - 0.2419707245).abs() < 1e-6);
+    assert!((s.graph(2, &[1.0])[0] + (-0.5f64).exp()).abs() < 0.05);
+    assert!((s.graph(3, &[1.0])[0] - 2.0 * s.graph(4, &[0.0])[0]).abs() < 1e-12);
+}
+
+#[test]
+fn quantities_without_a_mean_are_warned_about() {
+    let rows = ["X∼N(0,1)", "1/X", "@mean(1/X)", "X^2", "@mean(X^2)"];
+    let warns = |k: usize| Sheet::new(&rows).scene(k).notes.iter().any(|n| n.contains("飛び離れた"));
+    assert_eq!([warns(1), warns(2), warns(3), warns(4)], [true, true, false, false]);
 }
 
 #[test]
