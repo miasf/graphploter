@@ -3,6 +3,7 @@
 // 統計力学（速さの分布）、相対論（フラムの放物面・回転するブラックホール）。題名は自分たちの言葉で（文書 23 の 2.5）
 import type { SampleGroup } from '../samples'
 import { FV17B_PHYSICS } from './fv17b.ts'
+import { knob, hidden, RED, BLUE, ORANGE, GRAY, BLACK } from './live.ts'
 
 const slider = (min: number, max: number, step?: number) => ({ slider: { min, max, ...(step ? { step } : {}), complex: false, stack: false } })
 
@@ -53,12 +54,15 @@ export const GROUP: SampleGroup = {
     },
     // ---- 電磁気 ----
     {
-      label: '2 つの点電荷 ±1（点）の電位の等電位面 — 電位 +0.5（青）は正の電荷を、−0.5（赤）は負の電荷を包む閉じた面で、x = 0 の平面について鏡写し',
+      label: '2 つの点電荷 ±1（点）の電位の等電位面 — 電位 +c（青）は正の電荷を、−c（赤）は負の電荷を包む閉じた面で、x = 0 の平面について鏡写し。c を ▶ で下げると、電荷のまわりの小さな球がふくらみ、間の平面に向かってつぶれていく',
+      openFolder: true,
+      play: 'c',
       view: { dims: 3, half: 2.5 },
       items: [
-        { latex: String.raw`\frac{1}{\sqrt{(x-1)^2+y^2+z^2}} - \frac{1}{\sqrt{(x+1)^2+y^2+z^2}} = 0.5`, options: { color: '#2d70b3', opacity: 0.7 } },
-        { latex: String.raw`\frac{1}{\sqrt{(x-1)^2+y^2+z^2}} - \frac{1}{\sqrt{(x+1)^2+y^2+z^2}} = -0.5`, options: { color: '#c74440', opacity: 0.7 } },
-        { latex: String.raw`\left(1,0,0\right),\left(-1,0,0\right)`, options: { color: '#000000', lineWidth: 6 } },
+        knob('c', 0.5, 0.2, 2, 0.01),
+        { latex: String.raw`\frac{1}{\sqrt{(x-1)^2+y^2+z^2}} - \frac{1}{\sqrt{(x+1)^2+y^2+z^2}} = c`, options: { color: BLUE, opacity: 0.5 } },
+        { latex: String.raw`\frac{1}{\sqrt{(x-1)^2+y^2+z^2}} - \frac{1}{\sqrt{(x+1)^2+y^2+z^2}} = -c`, options: { color: RED, opacity: 0.5 } },
+        { latex: String.raw`\left(1,0,0\right),\left(-1,0,0\right)`, options: { color: BLACK, lineWidth: 6 } },
       ],
     },
     {
@@ -80,12 +84,16 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '二重スリットの回折の強さ sinc²(0.8x) cos²(4x) — 細かい干渉の縞の高さを、1 つのスリットの回折の山 sinc²(0.8x)（灰色）が包む',
+      label: '二重スリットの回折の強さ sinc²(0.8x) cos²(4x) — 細かい干渉の縞の高さを、1 つのスリットの回折の山 sinc²(0.8x)（灰色）が包む。光の粒は 1 つずつでたらめな所に当たるのに、▶ で数がたまると縞が現れる',
       flat: true,
-      view: { dims: 3, half: 4, xy: [-4.5, 4.5, -0.3, 1.2] },
+      openFolder: true,
+      playFrames: true,
+      view: { dims: 3, half: 4, xy: [-4.5, 4.5, -2, 3] },
       items: [
-        { latex: String.raw`y = \operatorname{sinc}^2(0.8 x) \cos^2(4 x)`, options: { color: '#2d70b3' } },
-        { latex: String.raw`y=\operatorname{sinc}^2\left(0.8x\right)`, options: { color: '#888888', lineWidth: 1.5 } },
+        { latex: String.raw`f(x)=\operatorname{sinc}^2\left(0.8x\right)\cos^2\left(4x\right)\mathbf{1}_{\left[-4.5,4.5\right]}(x)`, options: hidden },
+        { latex: String.raw`X\sim f`, options: { color: BLUE, view: { random: true, width: 0.1, n: 4000 } } },
+        { latex: String.raw`y = \operatorname{sinc}^2(0.8 x) \cos^2(4 x)`, options: { color: RED } },
+        { latex: String.raw`y=\operatorname{sinc}^2\left(0.8x\right)`, options: { color: GRAY, lineWidth: 1.5 } },
       ],
     },
     {
@@ -101,12 +109,20 @@ export const GROUP: SampleGroup = {
     },
     // ---- 量子と物性 ----
     {
-      label: 'ブロッホ球の上のスピンの歳差運動 — z 軸から 0.3 だけ傾いた向きが軸のまわりを回り、球（薄い灰色）の北極の近くに小さな円を描く',
+      label: 'ブロッホ球の上のスピンの歳差運動 — z 軸から a だけ傾いた向き（赤い矢印）が軸のまわりを回り、球（薄い灰色）の上に円を描く。小窓は、横から見た x 成分の時間の波。傾き a を大きくすると、円も波も大きくなる（▶ で時刻 s）',
+      openFolder: true,
+      play: 's',
       view: { dims: 3, half: 1.3 },
       items: [
-        { latex: String.raw`(\sin(0.3)\cos t, \sin(0.3)\sin t, \cos(0.3))`, options: { color: '#c74440', lineWidth: 4, ranges: { t: ['0', String.raw`2\pi`] } } },
-        { latex: String.raw`x^2+y^2+z^2=1`, options: { color: '#888888', opacity: 0.25 } },
-        { latex: String.raw`\left(0,0,t\right)`, options: { color: '#2d70b3', ranges: { t: ['-1.2', '1.2'] } } },
+        knob('s', 1, 0, 6.28, 0.02),
+        knob('a', 0.6, 0.05, 1.57, 0.01),
+        { latex: String.raw`(\sin a\cos t, \sin a\sin t, \cos a)`, options: { color: ORANGE, lineWidth: 3, ranges: { t: ['0', String.raw`2\pi`] } } },
+        { latex: String.raw`x^2+y^2+z^2=1`, options: { color: GRAY, opacity: 0.2 } },
+        { latex: String.raw`\left(0,0,t\right)`, options: { color: BLUE, ranges: { t: ['-1.2', '1.2'] } } },
+        { latex: String.raw`\left(t\sin a\cos s,t\sin a\sin s,t\cos a\right)`, options: { color: RED, lineWidth: 5, ranges: { t: ['0', '1'] } } },
+        { latex: String.raw`\left(\sin a\cos s,\sin a\sin s,\cos a\right)`, options: { color: RED, lineWidth: 8 } },
+        { latex: String.raw`y=\sin a\cos x\left\{0\le x\le2\pi\right\}`, options: { color: ORANGE, place: 'pane', pane: { range: ['-0.4', '6.6', '-1.5', '1.5'] } } },
+        { latex: String.raw`\left(s,\sin a\cos s\right)`, options: { color: RED, lineWidth: 5, place: 'pane' } },
       ],
     },
     {
@@ -152,12 +168,19 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'レナード＝ジョーンズのポテンシャル 4(1/x¹² − 1/x⁶) — 近いと急に反発し、x = 2^{1/6} で谷の底 −1（点）、遠くでは 0 へ',
+      label: 'レナード＝ジョーンズのポテンシャル 4(1/x¹² − 1/x⁶) — 近いと急に反発し、x = 2^{1/6} で谷の底 −1（点）、遠くでは 0 へ。距離 a で手を離した 2 つの原子の間隔が、▶ で谷の中を行き来する（赤は横が間隔・縦が速さ）。a を大きくすると、伸びすぎてゆっくり戻る',
       flat: true,
-      view: { dims: 3, half: 2, xy: [0, 3.5, -1.5, 2] },
+      openFolder: true,
+      playFrames: true,
+      view: { dims: 3, half: 2, xy: [0, 3.6, -1.7, 1.7] },
       items: [
-        { latex: String.raw`y = 4\left(\frac{1}{x^{12}} - \frac{1}{x^6}\right)`, options: { color: '#2d70b3' } },
-        { latex: String.raw`\left(2^{\frac{1}{6}},-1\right)`, options: { color: '#c74440' } },
+        knob('a', 1.6, 1.13, 2.5, 0.01),
+        { latex: String.raw`\left(t,4\left(\frac{1}{t^{12}} - \frac{1}{t^6}\right)\right)`, options: { color: BLUE, ranges: { t: ['0.9', '6'] } } },
+        { latex: String.raw`\left(2^{\frac{1}{6}},-1\right)`, options: { color: BLACK } },
+        {
+          latex: String.raw`q'=p,p'=24\left(\frac{2}{q^{13}}-\frac{1}{q^{7}}\right),q(0)=a,p(0)=0,0\le t\le12`,
+          options: { color: RED, view: { watch: '((p^(2))/(2))+4(((1)/(q^(12)))-((1)/(q^(6))))', watchLatex: String.raw`\frac{p^2}{2}+4\left(\frac{1}{q^{12}}-\frac{1}{q^{6}}\right)` } },
+        },
       ],
     },
     // ---- 統計力学 ----
@@ -182,11 +205,14 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '回転するブラックホール — エルゴ球 r = 1 + √(1 − 0.81cos²φ)（半透明）— 中の地平面 r = 1 + √0.19（黒）に両極で触れ、赤道では外へふくらむ',
+      label: '回転するブラックホール — エルゴ球 r = 1 + √(1 − a²cos²φ)（青）は、中の地平面 r = 1 + √(1 − a²)（橙）に両極で触れ、赤道では外へふくらむ。回る速さ a を ▶ で上げると、同じ球だった 2 つの面が離れていく',
+      openFolder: true,
+      play: 'a',
       view: { dims: 3, half: 2.2 },
       items: [
-        { latex: String.raw`r = 1 + \sqrt{1 - 0.81 \cos^2\phi}`, options: { color: '#2d70b3', opacity: 0.4 } },
-        { latex: String.raw`x^2+y^2+z^2=\left(1+\sqrt{0.19}\right)^2`, options: { color: '#000000' } },
+        knob('a', 0.9, 0.5, 0.99, 0.01),
+        { latex: String.raw`r = 1 + \sqrt{1 - a^2 \cos^2\phi}`, options: { color: BLUE, opacity: 0.3 } },
+        { latex: String.raw`x^2+y^2+z^2=\left(1+\sqrt{1-a^2}\right)^2`, options: { color: ORANGE } },
       ],
     },
     ...FV17B_PHYSICS,

@@ -3,6 +3,7 @@
 // 題名は自分たちの言葉で（文書 23 の 2.5）
 import type { SampleGroup } from '../samples'
 import { FV17B_APPLIED } from './fv17b.ts'
+import { knob, RED, BLUE, GREEN, PURPLE, ORANGE, GRAY, BLACK } from './live.ts'
 
 const slider = (min: number, max: number, step?: number) => ({ slider: { min, max, ...(step ? { step } : {}), complex: false, stack: false } })
 const hidden = { visible: false }
@@ -69,13 +70,18 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'ロジスティック曲線 10/(1 + 9e^{−x}) — 初めは指数関数のように増え、y = 5 の所（x = ln 9）で増え方がいちばん速く、その後は上限 10（灰色）に近づく',
+      label: 'ロジスティック曲線 10/(1 + 9e^{−x}) — 初めは指数関数のように増え、y = 5 の所（x = ln 9）で増え方がいちばん速く、その後は上限 10 に近づく（灰色）。途中まで測った点から曲線を当てはめ（緑）、上限（紫）を見積もる。最後に測った値 c を少し動かすだけで、見積もりが大きく変わる',
       flat: true,
-      view: { dims: 3, half: 6, xy: [-3, 10, -1, 11] },
+      openFolder: true,
+      play: 'c',
+      view: { dims: 3, half: 6, xy: [-3, 12, -1, 13] },
       items: [
-        { latex: String.raw`y = \frac{10}{1 + 9 e^{-x}}`, options: { color: '#388c46' } },
-        { latex: String.raw`y=10`, options: { color: '#888888', lineWidth: 1.5 } },
-        { latex: String.raw`\left(\ln9,5\right)`, options: { color: '#c74440' } },
+        knob('c', 6.7, 5.9, 7.2, 0.01),
+        { latex: String.raw`y = \frac{10}{1 + 9 e^{-x}}`, options: { color: GRAY, lineWidth: 1.5 } },
+        { latex: String.raw`P=\left[\left(0,1.1\right),\left(0.5,1.5\right),\left(1,2.3\right),\left(1.5,3.4\right),\left(2,4.4\right),\left(2.5,5.8\right),\left(3,c\right)\right]`, options: hidden },
+        { latex: 'P', options: { color: BLUE } },
+        { latex: String.raw`f(x)=\operatorname{fit}\left(P,\frac{K}{1+me^{-kx}}\right)`, options: { color: GREEN } },
+        { latex: String.raw`y=f(60)`, options: { color: PURPLE, lineWidth: 1.5 } },
       ],
     },
     {
@@ -90,22 +96,30 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'SIR モデルの相平面の軌道（R₀ = 2.5。x が未感染の割合、y が感染者の割合）— 感染者は x = 1/2.5 で最も多く（点）、流行が終わっても x は 0 にならず約 0.11 で止まる',
+      label: 'SIR モデルの相平面の軌道（R₀ = b。x が未感染の割合、y が感染者の割合）— ▶ で系を解いた点が、式で書いた曲線（灰色）の上を右下から進む。感染者は x = 1/b で最も多く（黒い点）、流行が終わっても x は 0 にならない。b を 1 に近づけると流行が起きない',
       flat: true,
-      view: { dims: 3, half: 1, xy: [-0.05, 1.05, -0.1, 0.4] },
+      openFolder: true,
+      playFrames: true,
+      view: { dims: 3, half: 1, xy: [-0.05, 1.05, -0.25, 0.65] },
       items: [
-        { latex: String.raw`y = 1 - x + \frac{1}{2.5}\ln(x)`, options: { color: '#c74440' } },
-        { latex: String.raw`\left(0.4,0.6+0.4\ln0.4\right)`, options: { color: '#000000' } },
+        knob('b', 2.5, 1.05, 6, 0.05),
+        { latex: String.raw`y = 1 - x + \frac{1}{b}\ln(x)`, options: { color: GRAY, lineWidth: 5 } },
+        { latex: String.raw`S'=-bSI,I'=bSI-I,S(0)=0.999,I(0)=0.001,0\le t\le30`, options: { color: RED } },
+        { latex: String.raw`\left(\frac1b,1-\frac1b-\frac{\ln b}{b}\right)`, options: { color: BLACK } },
       ],
     },
     {
-      label: 'フィッツヒュー・南雲モデルのヌルクライン — 3 次曲線 y = x − x³/3 + 0.5（青）と直線 y = 1.25x + 0.8（緑）が交わる 1 点（点）が平衡点',
+      label: 'フィッツヒュー・南雲モデルのヌルクライン — 3 次曲線 y = x − x³/3 + c（青）と直線 y = 1.25x + 0.8（緑）が交わる 1 点（黒）が平衡点。刺激 c が小さいと平衡点に戻って静かなまま、c = 0.5 では平衡点に落ち着けずに輪を回り続ける（赤。興奮のくり返し）',
       flat: true,
-      view: { dims: 3, half: 3 },
+      openFolder: true,
+      playFrames: true,
+      view: { dims: 3, half: 3, xy: [-3, 3, -2, 3] },
       items: [
-        { latex: String.raw`\begin{cases} y = x - \frac{x^3}{3} + 0.5 \\ y = 1.25 x + 0.8 \end{cases}`, options: { color: '#000000' } },
-        { latex: String.raw`y=x-\frac{x^3}{3}+0.5`, options: { color: '#2d70b3' } },
-        { latex: String.raw`y=1.25x+0.8`, options: { color: '#388c46' } },
+        knob('c', 0.5, 0, 1.6, 0.01),
+        { latex: String.raw`y=x-\frac{x^3}{3}+c`, options: { color: BLUE } },
+        { latex: String.raw`y=1.25x+0.8`, options: { color: GREEN } },
+        { latex: String.raw`V'=V-\frac{V^3}{3}-W+c,W'=0.08\left(V+0.64-0.8W\right),V(0)=-0.5,W(0)=-0.3,0\le t\le120`, options: { color: RED } },
+        { latex: String.raw`\begin{cases} y = x - \frac{x^3}{3} + c \\ y = 1.25 x + 0.8 \end{cases}`, options: { color: BLACK } },
       ],
     },
     {
@@ -129,10 +143,15 @@ export const GROUP: SampleGroup = {
     },
     // ---- 音と信号 ----
     {
-      label: '周波数変調（FM）の波 sin(10x + 3 sin 2x) — 振幅は変わらず、波の詰まり方だけが周期 π でゆっくり変わる（音の合成に使う）',
+      label: '周波数変調（FM）の波 sin(10x + b sin 2x) — 振幅は変わらず、波の詰まり方だけが周期 π でゆっくり変わる。下の「聞く」で、同じ形を 138 倍速くした音（紫。小窓）になる（b = 0 は笛のような 1 つの音、b を上げると倍音が増えて鐘や金管のような音）',
       flat: true,
-      view: { dims: 3, half: 4, xy: [-4, 4, -1.5, 1.5] },
-      items: [{ latex: String.raw`y = \sin(10x + 3\sin(2x))`, options: { color: '#2d70b3' } }],
+      openFolder: true,
+      view: { dims: 3, half: 4, xy: [-4, 4, -2.5, 2.5] },
+      items: [
+        knob('b', 3, 0, 8, 0.1),
+        { latex: String.raw`f(x)=\sin(10x + b\sin(2x))`, options: { color: BLUE } },
+        { latex: String.raw`y=\frac{f\left(138x\right)}{100}`, options: { color: PURPLE, view: { 'panel.sound': true }, place: 'pane', pane: { range: ['0', '0.05', '-0.02', '0.02'] } } },
+      ],
     },
     {
       label: 'ディリクレ核 sin((N + ½)x)/sin(x/2)（cos kx を k = −N〜N で足したもの）— N を増やすと x = 0 の山は高さ 2N + 1 に伸びて細くなるが、まわりの揺れは小さくならない',
@@ -146,18 +165,38 @@ export const GROUP: SampleGroup = {
     },
     // ---- 暗号 ----
     {
-      label: '楕円曲線 y² = x³ + 7（電子署名に使う曲線と同じ式を、実数の平面で描いたもの）— x 軸について上下対称な 1 本の線で、閉じた輪の部分は無い',
+      label: '楕円曲線 y² = x³ + 7（電子署名に使う曲線と同じ式）— 実数では x 軸について上下対称な 1 本の線（小窓）。署名の計算では p で割った余りの世界で解くので、同じ式が、上下対称な（灰色の線で折り返す）ばらばらの点になる。p を ▶ で変える（素数のときが署名の世界）',
       flat: true,
-      view: { dims: 3, half: 6 },
-      items: [{ latex: String.raw`y^2 - x^3 - 7 = 0`, options: { color: '#2d70b3' } }],
+      openFolder: true,
+      play: 'p',
+      view: { dims: 3, half: 24, xy: [-2, 62, -8, 45] },
+      items: [
+        knob('p', 37, 5, 43, 2),
+        {
+          latex: String.raw`\left\{\left(x,y\right)\in\mathbb{Z}^2\mid\operatorname{mod}\left(y^2-x^3-7,p\right)=0,0\le x<p,0\le y<p\right\}`,
+          options: { color: RED },
+        },
+        { latex: String.raw`y=\frac{p}{2}`, options: { color: GRAY, lineWidth: 1.5 } },
+        { latex: String.raw`y^2 - x^3 - 7 = 0`, options: { color: BLUE, place: 'pane', pane: { range: ['-3', '5', '-6', '6'] } } },
+      ],
     },
     {
-      label: 'エドワーズ曲線 x² + y² = 1 − 30x²y²（電子署名の計算に使う形）— 単位円（灰色）を 4 つの斜めの向きから押しへこませた、星のような閉じた線',
+      label: 'エドワーズ曲線 x² + y² = 1 − c x²y²（電子署名の計算に使う形）— c = 0 の単位円（灰色）を、4 つの斜めの向きから押しへこませた閉じた線。点 P（赤）を足し算の規則で 2 倍した点が 2P（青）で、c = 0 なら上からの角度がちょうど 2 倍になる。▶ で P の向き a を回す',
       flat: true,
+      openFolder: true,
+      play: 'a',
       view: { dims: 3, half: 1.3 },
       items: [
-        { latex: String.raw`x^2 + y^2 = 1 - 30 x^2 y^2`, options: { color: '#c74440' } },
-        { latex: String.raw`x^2+y^2=1`, options: { color: '#888888', lineWidth: 1.5 } },
+        knob('c', 30, 0, 60, 1),
+        knob('a', 0.35, 0, 6.28, 0.01),
+        { latex: String.raw`g(s)=\sqrt{\frac{2}{1+\sqrt{1+c\sin^2\left(2s\right)}}}`, options: hidden },
+        { latex: String.raw`x^2 + y^2 = 1 - c x^2 y^2`, options: { color: ORANGE } },
+        { latex: String.raw`x^2+y^2=1`, options: { color: GRAY, lineWidth: 1.5 } },
+        { latex: String.raw`\left(g(a)\sin a,g(a)\cos a\right)`, options: { color: RED, lineWidth: 5 } },
+        {
+          latex: String.raw`\left(\frac{g(a)^2\sin\left(2a\right)}{1-\frac{c}{4}g(a)^4\sin^2\left(2a\right)},\frac{g(a)^2\cos\left(2a\right)}{1+\frac{c}{4}g(a)^4\sin^2\left(2a\right)}\right)`,
+          options: { color: BLUE, lineWidth: 5 },
+        },
       ],
     },
     ...FV17B_APPLIED,
