@@ -11259,7 +11259,14 @@ pub fn rewrite_inverse(l: Expr, r: Expr) -> (Expr, Expr) {
                 let mut x = Expander::new(&defs, &params);
                 matches!(x.def_value(name), Ok(Some(Val::Fn { arity: 1, .. })))
             }
-            Some(Def::Set(_)) | None => false,
+            // 区間つきの写像 `g: [0,2] → ℝ, x ↦ x³ + x`（#385 の 6）。集合 B の逆像 g⁻¹(B) は、集合の読みのまま
+            Some(Def::Set(_)) => {
+                let set = matches!(&**arg, Expr::Var(b) if matches!(defs.get(b), Some(Def::Set(_))));
+                let params = Params::new();
+                let mut x = Expander::new(&defs, &params);
+                !set && matches!(x.set_function(name), Ok(Val::Fn { arity: 1, .. }))
+            }
+            None => false,
         };
         (k.is_minus_one() && one_arg).then(|| (name.clone(), (**arg).clone()))
     };

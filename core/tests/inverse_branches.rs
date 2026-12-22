@@ -142,6 +142,22 @@ fn inverse_row() {
     assert!(!draw("", "y=sin(x)", true).branches_available());
 }
 
+/// 区間つきの写像の逆関数（#385 の 6）: 縦は定義域 [0, 2] の中だけ（x² の負の枝 −√x は出ない）
+#[test]
+fn inverse_of_a_map_on_an_interval() {
+    for (defs, f) in [
+        ("@arrow g=⦃(x,y)∣((x,y)∈[0,2]×ℝ)∧(y=x^(2))⦄", (|t| t * t) as fn(f64) -> f64),
+        ("@arrow g=⦃(x,y)∣((x,y)∈[0,2]×[0,10])∧(y=x^(3)+x)⦄", |t| t * t * t + t),
+    ] {
+        let m = draw(defs, "y=g^(-1)(x)", false);
+        let at: Vec<[f64; 2]> = m.positions().chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64]).filter(|p| p[0].is_finite() && p[1].is_finite()).collect();
+        assert!(at.len() > 50, "{}", at.len());
+        for p in &at {
+            assert!((-1e-6..=2.0 + 1e-6).contains(&p[1]) && (f(p[1]) - p[0]).abs() < 1e-4, "{defs}: {p:?}");
+        }
+    }
+}
+
 /// 画面 V を渡すと、区間は画面の中で数えて切る（線は計算する範囲の全部）。明暗は計算する範囲の中の番号の偶奇
 #[test]
 fn counted_in_view() {
