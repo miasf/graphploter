@@ -61,8 +61,20 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   { group: '乱数', feature: 'random', label: '𝔼[X]', insert: '\\mathbb{E}\\left[X\\right]', ja: '平均（分散は 𝕍[X]）' },
   command('データ', 'fit'), command('データ', 'interp'), command('データ', 'spline'), command('データ', 'bezier'),
   command('データ', 'hull'), command('データ', 'voronoi'), command('データ', 'delaunay'),
-  { group: '時間発展', feature: 'evolve', label: 'uₜ=uₓₓ', insert: 'u_t=u_{xx},u\\left(x,0\\right)=e^{-x^2}', ja: '熱の広がり（初めの形・端の条件を同じ行に）' },
-  { group: '時間発展', feature: 'evolve', label: 'uₜₜ=uₓₓ', insert: 'u_{tt}=u_{xx},u\\left(x,0\\right)=e^{-x^2}', ja: '波の伝わり' },
+  {
+    group: '時間発展', feature: 'evolve', label: 'uₜ=uₓₓ', insert: 'u_t=u_{xx},u\\left(x,0\\right)=e^{-x^2}', ja: '熱の広がり（初めの形・端の条件を同じ行に。長押しで平面の上の式）',
+    variants: [
+      { label: 'uₜ=Δu', insert: 'u_t=\\Delta u,u\\left(x,y,0\\right)=e^{-x^2-y^2}', ja: '平面の上の熱の広がり（2D は色、3D は面）' },
+      {
+        label: 'uₜ, vₜ', insert: 'u_t=\\Delta u+0.1-u+u^2v,v_t=20\\Delta v+0.9-u^2v,u\\left(x,y,0\\right)=1+0.1\\cos0.6x\\cos0.5y,v\\left(x,y,0\\right)=0.9,0\\le t\\le40',
+        ja: '平面の上の 2 つの物質（反応しながら広がって模様を作る）',
+      },
+    ],
+  },
+  {
+    group: '時間発展', feature: 'evolve', label: 'uₜₜ=uₓₓ', insert: 'u_{tt}=u_{xx},u\\left(x,0\\right)=e^{-x^2}', ja: '波の伝わり（長押しで平面の上の波）',
+    variants: [{ label: 'uₜₜ=Δu', insert: 'u_{tt}=\\Delta u,u\\left(x,y,0\\right)=e^{-x^2-y^2}', ja: '平面の上の波（2D は色、3D は面）' }],
+  },
   command('反復', 'descent'),
   command('作用', 'act'),
   command('標構', 'frame'),

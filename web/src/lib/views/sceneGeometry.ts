@@ -78,6 +78,37 @@ export function smoothNormals(p: ArrayLike<number>, weld: { group: Uint32Array; 
   }
 }
 
+/** 格子の点（横 w × 縦 h。下の行から）に張る三角形の、頂点の番号 */
+export function gridTriangles(w: number, h: number): Uint32Array {
+  const out = new Uint32Array(6 * (w - 1) * (h - 1))
+  let k = 0
+  for (let j = 0; j + 1 < h; j++) {
+    for (let i = 0; i + 1 < w; i++) {
+      const a = j * w + i
+      for (const v of [a, a + 1, a + w + 1, a, a + w + 1, a + w]) out[k++] = v
+    }
+  }
+  return out
+}
+
+/** 格子の点の、面の向き（左右の点の差 × 上下の点の差） */
+export function gridNormals(p: ArrayLike<number>, w: number, h: number, out: Float32Array): void {
+  for (let j = 0; j < h; j++) {
+    const [low, high] = [Math.max(0, j - 1) * w, Math.min(h - 1, j + 1) * w]
+    for (let i = 0; i < w; i++) {
+      const [l, r, d, u] = [3 * (j * w + Math.max(0, i - 1)), 3 * (j * w + Math.min(w - 1, i + 1)), 3 * (low + i), 3 * (high + i)]
+      const [ax, ay, az] = [p[r] - p[l], p[r + 1] - p[l + 1], p[r + 2] - p[l + 2]]
+      const [bx, by, bz] = [p[u] - p[d], p[u + 1] - p[d + 1], p[u + 2] - p[d + 2]]
+      const [nx, ny, nz] = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx]
+      const s = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1)
+      const k = 3 * (j * w + i)
+      out[k] = nx * s
+      out[k + 1] = ny * s
+      out[k + 2] = nz * s
+    }
+  }
+}
+
 /** 頂点 v のかたまりの番号（pieces は始まりの頂点の番号。どのかたまりにも入らなければ −1） */
 export function pieceOf(pieces: readonly number[], v: number): number {
   let lo = 0
@@ -142,7 +173,7 @@ export function trackOf(scene: SceneData, layer: SceneTrack['layer'], index: num
 
 /** 値の範囲を決めるための数の列（初めの絵の値と、全部のコマの値。▶ の間に色の範囲が変わらないように） */
 export function valueLists(scene: SceneData, layer: SceneTrack['layer'], index: number, own: ArrayLike<number> | null): ArrayLike<number>[] {
-  const t = trackOf(scene, layer, index, 'values')
+  const t = trackOf(scene, layer, index, 'values') ?? trackOf(scene, layer, index, 'raised')
   return [...(own ? [own] : []), ...(t ? [part(scene, t)] : [])]
 }
 

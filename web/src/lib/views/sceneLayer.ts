@@ -14,7 +14,7 @@ import { RASTER_COLOR_GLSL, RASTER_MISSING, rasterMaterial, rasterTexture, setRa
 import { RASTER_CLASS, RASTER_VALUE } from '../rasterColor'
 import { GlyphText, type TextRun } from './glyphText'
 import { ARROW_HEAD, COLORED_FILL, copyStyle, FILL_ALPHA, inkOn, LINE_SCALE, PALE, PALE_FILL, paleZero, paletteIndex, paletteTable, POINT_PX, rgbOf, ROLE_ORDER, roleColor, sameStyle, sheetAlpha, valueRange, type Rgb, type SceneStyle as Style } from './sceneColors'
-import { cellAt, cellText, finiteAt, insideTriangle, packSegments, pieceOf, segmentDistance, segmentsBefore, shortNumber, smoothNormals, trackOf, valueLists, weldGroups } from './sceneGeometry'
+import { cellAt, cellText, finiteAt, gridNormals, gridTriangles, insideTriangle, packSegments, pieceOf, segmentDistance, segmentsBefore, shortNumber, smoothNormals, trackOf, valueLists, weldGroups } from './sceneGeometry'
 import { evenRuns } from './labelRuns'
 import { frameCount, frameOf, part, type SceneCells, type SceneData, type SceneLayer, type SceneRole } from './scene'
 
@@ -105,11 +105,13 @@ abstract class LayerPart implements Drawn {
     readonly layer: SceneLayer,
     readonly kind: 'lines' | 'points' | 'fills',
     readonly index: number,
+    /** 基準点の高さ（コマの part: raised は、元の座標の高さで届く） */
+    private readonly base = 0,
   ) {
     this.n = Math.floor(layer.n / 3)
     this.count = this.n
     // コマで動く層だけ写しを持つ（数の列は初めのコマの絵のまま残す）
-    const moving = trackOf(scene, kind, index, 'all') ?? trackOf(scene, kind, index, 'axis')
+    const moving = trackOf(scene, kind, index, 'all') ?? trackOf(scene, kind, index, 'axis') ?? trackOf(scene, kind, index, 'raised')
     this.points = moving ? part(scene, layer).slice() : part(scene, layer)
     this.values = layer.values ? part(scene, layer.values) : null
     const { palette } = layer
@@ -134,6 +136,10 @@ abstract class LayerPart implements Drawn {
       } else if (t.part === 'values') {
         this.values = data
         colored = true
+      } else if (t.part === 'raised') {
+        for (let v = 0; v < this.n; v++) this.points[3 * v + 2] = data[v] - this.base
+        this.values = data
+        moved = colored = true
       } else {
         ;[this.from, this.count] = shownRange(data, this.n)
         shown = true
@@ -321,13 +327,14 @@ class FillPart extends LayerPart {
   private readonly normal: Float32Array | null
   private readonly weld: ReturnType<typeof weldGroups> | null
 
-  constructor(scene: SceneData, layer: SceneLayer, index: number, env: SceneEnv, host: SceneHost) {
-    super(scene, layer, 'fills', index)
+  constructor(scene: SceneData, layer: SceneLayer, index: number, env: SceneEnv, host: SceneHost, base: number) {
+    super(scene, layer, 'fills', index, base)
     const geo = new THREE.BufferGeometry()
     this.pos = new Float32Array(3 * this.n)
     this.col = this.ramp ? new Float32Array(3 * this.n) : null
     this.normal = env.flat ? null : new Float32Array(3 * this.n)
-    this.weld = env.flat ? null : weldGroups(this.points)
+    this.weld = env.flat || layer.grid ? null : weldGroups(this.points)
+    if (layer.grid) geo.setIndex(new THREE.BufferAttribute(gridTriangles(...layer.grid), 1))
     geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3))
     if (this.col) geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3))
     if (this.normal) geo.setAttribute('normal', new THREE.BufferAttribute(this.normal, 3))
@@ -343,7 +350,15 @@ class FillPart extends LayerPart {
   }
 
   protected write(moved: boolean, colored: boolean): void {
-    if (moved) {
+    const { grid } = this.layer
+    if (moved && grid) {
+      this.pos.set(this.points)
+      this.touch('position')
+      if (this.normal) {
+        gridNormals(this.pos, grid[0], grid[1], this.normal)
+        this.touch('normal')
+      }
+    } else if (moved) {
       // 値の無い頂点のある三角形は、つぶして描かない
       for (let v = 0; v + 2 < this.n; v += 3) {
         const ok = finiteAt(this.points, v) && finiteAt(this.points, v + 1) && finiteAt(this.points, v + 2)
@@ -359,7 +374,7 @@ class FillPart extends LayerPart {
       for (let v = 0; v < this.n; v++) this.paint(this.col, 3 * v, v)
       this.touch('color')
     }
-    this.obj.geometry.setDrawRange(this.from, this.count - (this.count % 3))
+    if (!grid) this.obj.geometry.setDrawRange(this.from, this.count - (this.count % 3))
   }
 
   style(s: Style, env: SceneEnv): void {
@@ -674,7 +689,7 @@ class SceneView {
     const env = host.env()
     this.s = style
     if (scene.cells) this.cells = new CellPart(scene, origin, env)
-    scene.fills.forEach((l, k) => l.n > 0 && this.layers.push(new FillPart(scene, l, k, env, host)))
+    scene.fills.forEach((l, k) => l.n > 0 && this.layers.push(new FillPart(scene, l, k, env, host, origin[2])))
     scene.lines.forEach((l, k) => l.n > 0 && this.layers.push(new LinePart(scene, l, k, env)))
     scene.points.forEach((l, k) => l.n > 0 && this.layers.push(new PointPart(scene, l, k, env)))
     if (scene.arrows.items.length > 0) this.arrows = new ArrowPart(scene, env)
