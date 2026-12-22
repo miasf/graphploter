@@ -17,7 +17,7 @@ use crate::views::Row;
 
 pub(super) fn scene(row: &Row, net: &Net, a: &Answer, steps: usize) -> Result<Scene, String> {
     let mut s = Scene::new(kind(a, &net.shells));
-    s.note(format!("数値判定: → の左が {} の δ 以内（ちょうどは除く）に入る所での値の広がりを、δ = 2⁻¹ から {} まで調べました", net.form.target_text(), power(net.shells.last().map_or(1, |l| l.k))));
+    s.note(format!("数値判定: {}での値の広がりを、δ = 2⁻¹ から {} まで調べました", near(net), power(net.shells.last().map_or(1, |l| l.k))));
     for w in &a.why {
         s.note(w.clone());
     }
@@ -68,9 +68,18 @@ pub(super) fn scene(row: &Row, net: &Net, a: &Answer, steps: usize) -> Result<Sc
     Ok(s)
 }
 
-/// 高さに使う値（表示範囲の外は、範囲の端まで）
+/// 段 δ で調べる所の文（$0 < |q - q_0| < \delta$。∞ なら $q > 1/\delta$）
+fn near(net: &Net) -> String {
+    match net.form.targets.as_slice() {
+        [t] if *t == f64::INFINITY => "→ の左が 1/δ より大きい所".into(),
+        [t] if *t == f64::NEG_INFINITY => "→ の左が −1/δ より小さい所".into(),
+        _ => format!("→ の左と {} の差が δ より小さい所（ちょうどは除く）", net.form.target_text()),
+    }
+}
+
+/// 3D の高さに使う値（表示範囲の外は、範囲の端まで。2D の縦の軸の値は、軸の外でもそのまま）
 fn height(row: &Row, e: f64) -> f64 {
-    if e.is_nan() { 0.0 } else { e.clamp(row.view[4].min(row.view[5]), row.view[4].max(row.view[5])) }
+    if e.is_nan() { 0.0 } else if row.flat { e } else { e.clamp(row.view[4].min(row.view[5]), row.view[4].max(row.view[5])) }
 }
 
 /// 平面の点（変数が y・x の順でも、書いた文字の軸に置く）

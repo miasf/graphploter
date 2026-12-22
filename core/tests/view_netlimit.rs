@@ -378,3 +378,16 @@ fn a_body_without_values_is_an_error() {
     let e = Sheet::new(&["@mlim((x^(2)+y^(2)),(0)) sqrt(-1-x^(2))"]).error(0);
     assert!(e.contains("値が見つかりません"), "{e}");
 }
+
+#[test]
+fn the_ends_sit_on_the_points_in_a_thin_box() {
+    // 2D の絵で、奥行きの範囲が狭くても、端の点は値の高さに置く（|a_n| < 1/2 で最大は n = 3 の (−1/3, 27/8)、最小は n = 4）
+    let mut sheet = Sheet::new(&["a_(n)=(((-1)^(n))/(n))", "@mlim((a_(n)),(0)) (1+a_(n))^(((1)/(a_(n))))"]);
+    sheet.view = [-1.0, 1.0, -1.0, 5.0, -2.0, 2.0];
+    let s = sheet.scene(1);
+    let at = |name: &str| s.points.iter().find(|l| l.name == name).map(|l| l.points[..2].to_vec()).unwrap();
+    let near = |a: Vec<f64>, b: [f64; 2]| assert!((a[0] - b[0]).abs() < 1e-9 && (a[1] - b[1]).abs() < 1e-9, "{a:?} {b:?}");
+    near(at("値が最大の所"), [-1.0 / 3.0, 27.0 / 8.0]);
+    near(at("値が最小の所"), [0.25, 1.25f64.powi(4)]);
+    assert!(s.notes.iter().any(|n| n.contains("0 の差が δ より小さい所")), "{:?}", s.notes);
+}
