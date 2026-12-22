@@ -11,7 +11,10 @@ export interface QuotientRow {
 }
 
 /** 数の集合だけでできた左側（`ℝ^(2)`・`(ℝ×ℝ)`・`((ℝ)`）で始まる割り算 */
-const SPACE = /^\(*[ℝℤℚℂ][ℝℤℚℂ()^×\d]*\//
+const GROUP = /^\(*[ℝℤℚℂ][ℝℤℚℂ()^×\d]*\//
+/** 同一視で割った商（`[0,1]×[-1,1]/((0,t)∼(1,-t))`・`S^(2)/(p∼-p)`・`D^(2)/∂D^(2)`・`[0,1]/⦃0,1⦄`。文書 27 の NQ3） */
+const GLUED = /^(?:ℝ|\[[^\]]*\]|[SD]\^)[^/]*\/.*[∼∂⦃]/
+const SPACE = { test: (t: string) => GROUP.test(t) || GLUED.test(t) }
 
 /** 書き方の違いをそろえる: 空白・分数の形 `((ℝ)/(ℤ))`・冪 `ℤ^(2)` */
 function plain(space: string): string {

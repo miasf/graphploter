@@ -91,6 +91,8 @@ export type SceneAction = { label: string } & (
   | { replace: string }
   | { rows: string[] }
   | { set: [string, string] }
+  /** 表示範囲を、中心 (x, y, z)・半分の幅 h にする [x, y, z, h]（ViewNotes が、押した後の「元の範囲に戻す」も同じ場所に出す） */
+  | { zoom: [number, number, number, number] }
 )
 
 /** 見出し（`scene_head`） */

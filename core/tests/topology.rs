@@ -209,7 +209,7 @@ fn measuring_is_fast() {
 
 // ---- U1: 辺の貼り合わせ ----
 
-use graph_core::topology::classify;
+use graph_core::topology::{classify, classify_with_boundary};
 
 /// "aba'b'" の形（' は逆向き）を分類の入力にする
 fn word(w: &str) -> Vec<(char, bool)> {
@@ -249,6 +249,26 @@ fn classify_rejects_letters_not_twice() {
     assert!(classify(&word("aba'")).unwrap_err().contains("b は 1 回"));
     assert!(classify(&word("aaa")).unwrap_err().contains("a は 3 回"));
     assert!(classify(&[]).is_err());
+}
+
+#[test]
+fn letters_written_once_are_the_boundary() {
+    for (w, chi, orientable, boundaries, name) in [
+        ("aba'c", 0, true, 2, "円柱"),
+        ("abac", 0, false, 1, "メビウスの帯"),
+        ("abcd", 1, true, 1, "円板"),
+        ("aa'bc", 1, true, 1, "円板"),
+        // 縁の辺が 2 つに分かれていても、輪の数は同じ
+        ("aba'cd", 0, true, 2, "円柱"),
+        ("aba'b'c", -1, true, 1, "トーラス（穴 1 個）から円板を 1 個除いた形"),
+        ("aabbc", -1, false, 1, "クラインの壺（クロスキャップ 2 個）から円板を 1 個除いた形"),
+        // 縁が無ければ、classify と同じ
+        ("abab'", 0, false, 0, "クラインの壺（クロスキャップ 2 個）"),
+    ] {
+        let g = classify_with_boundary(&word(w)).unwrap_or_else(|e| panic!("{w}: {e}"));
+        assert_eq!((g.chi, g.orientable, g.boundaries, g.name().as_str()), (chi, orientable, boundaries, name), "{w}");
+    }
+    assert!(classify_with_boundary(&word("aaa")).is_err());
 }
 
 #[test]
