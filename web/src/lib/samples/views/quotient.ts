@@ -1,4 +1,4 @@
-// 商と数の集合のサンプル（群で割った商は文書 27 の NQ2、同一視で割った商は NQ3、点をつまむ・平らな距離・商の上の直線は NQ4、伸ばした集合・有理数の像・詰まった商は NQ5）。欄の題名（samples.ts の SAMPLE_GROUPS の title）ごとに書くと、その欄の終わりに足される
+// 商と数の集合のサンプル（群で割った商は文書 27 の NQ2、同一視で割った商は NQ3、点をつまむ・平らな距離・商の上の直線は NQ4、伸ばした集合・有理数の像・詰まった商は NQ5、比べるための 8 つは NQ6）。欄の題名（samples.ts の SAMPLE_GROUPS の title）ごとに書くと、その欄の終わりに足される
 import type { ViewSamples } from './index.ts'
 
 const slider = (min: number, max: number, step = 0.01) => ({
@@ -64,12 +64,11 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '1 組だけ向きを変えると、トーラスがクラインの壺になる — k = 1 は同じ向き、k = −1 は逆向き（▶。壺が自分を通り抜けて見えるのは 3D に入れたから）',
+      label: 'クラインの壺 — 下の辺の点 (c, 0) を、左右が逆の (1 − c, 1) と貼る（▶。赤い 2 点が 1 点になる。壺が自分を通り抜けて見えるのは 3D に入れたから）',
       view: { dims: 3, half: 3.4 },
       items: [
-        { latex: 'k=-1', param: 'k', options: slider(-1, 1, 2) },
         { latex: 'c=0.2', param: 'c', options: slider(0, 1) },
-        { latex: String.raw`K=\left[0,1\right]^2/\left(\left(0,v\right)\sim\left(1,v\right),\left(u,0\right)\sim\left(\frac12+k\left(u-\frac12\right),1\right)\right)`, options: { color: PURPLE } },
+        { latex: String.raw`K=\left[0,1\right]^2/\left(\left(0,v\right)\sim\left(1,v\right),\left(u,0\right)\sim\left(1-u,1\right)\right)`, options: { color: PURPLE } },
         { latex: String.raw`\left[\left(c,0\right)\right]_{K}`, options: { color: RED } },
       ],
     },
@@ -165,6 +164,51 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
+      label: '同じ正方形の 4 通りの貼り方 — j は左右、k は上下の辺の向き（1 で同じ、−1 で逆）。どちらも 1 ならトーラス、片方だけ −1 ならクラインの壺、どちらも −1 なら射影平面（▶ で貼る。名前は行の説明に出る）',
+      view: { dims: 3, half: 3 },
+      items: [
+        { latex: 'j=-1', param: 'j', options: slider(-1, 1, 2) },
+        { latex: 'k=-1', param: 'k', options: slider(-1, 1, 2) },
+        {
+          latex: String.raw`\left[0,1\right]^2/\left(\left(0,v\right)\sim\left(1,\frac12+j\left(v-\frac12\right)\right),\left(u,0\right)\sim\left(\frac12+k\left(u-\frac12\right),1\right)\right)`,
+          options: { color: ORANGE },
+        },
+      ],
+    },
+    {
+      label: '格子の基底を取り替えても、同じトーラス — n を動かすと平行四辺形は傾くのに、格子の点も赤い類の点も動かない。面積もずっと 1',
+      flat: true,
+      play: 'n',
+      view: { dims: 3, half: 3, xy: [-3.2, 3.2, -2.3, 2.3] },
+      items: [
+        { latex: 'n=1', param: 'n', options: slider(-3, 3, 1) },
+        { latex: 'a=0.3', param: 'a', options: slider(-1, 1) },
+        { latex: 'b=0.4', param: 'b', options: slider(-1, 1) },
+        { latex: String.raw`\mathbb{R}^2/\left\langle\left(1,0\right),\left(n,1\right)\right\rangle`, options: { color: BLUE, view: { view: 'cover' } } },
+        { latex: String.raw`\left[\left(a,b\right)\right]_{\mathbb{R}^2/\left\langle\left(1,0\right),\left(n,1\right)\right\rangle}`, options: { color: RED } },
+      ],
+    },
+    {
+      label: 'トーラスの上では、2 本の「直線」が何度も交わる — 傾き n の赤と傾き −1 の緑は、n + 1 か所で出会う（n を動かして数える。辺の上の点は、向かいの辺と合わせて 1 か所）',
+      flat: true,
+      view: { dims: 3, half: 1, xy: [-0.35, 1.35, -0.15, 1.15] },
+      items: [
+        { latex: 'n=2', param: 'n', options: slider(0, 6, 1) },
+        { latex: String.raw`\mathbb{R}^2/\mathbb{Z}^2`, options: { color: BLUE, view: { view: 'domain' } } },
+        { latex: String.raw`\left[\left(t,nt\right)\right]_{\mathbb{R}^2/\mathbb{Z}^2}`, options: { color: RED } },
+        { latex: String.raw`\left[\left(t,-t\right)\right]_{\mathbb{R}^2/\mathbb{Z}^2}`, options: { color: GREEN } },
+      ],
+    },
+    {
+      label: '円柱に巻いたらせんは、広げるとまっすぐ — 1 周ごとに 6k だけ上がる（▶ で帯が丸まり、線が延びる。k = 0 のときだけ、1 周で元に戻る）',
+      view: { dims: 3, half: 3 },
+      items: [
+        { latex: 'k=0.2', param: 'k', options: slider(-1, 1, 0.05) },
+        { latex: String.raw`\mathbb{R}^2/\left(6\mathbb{Z}\times\left\{0\right\}\right)`, options: { color: BLUE } },
+        { latex: String.raw`\left[\left(t,kt\right)\right]_{\mathbb{R}^2/\left(6\mathbb{Z}\times\left\{0\right\}\right)}`, options: { color: RED, lineWidth: 4 } },
+      ],
+    },
+    {
       label: '割る側が詰まっている商 ℝ/ℚ — 青 [0] と橙 [√2] は同じ点を 1 つも持たないのに、どちらもどんな短い区間にも入る（▶ で分母を増やす）。だから円や区間の形にはならない。√2 と 1/2 + √2 は同じ類',
       flat: true,
       view: { dims: 3, half: 1, xy: [-1.1, 1.1, -0.8, 0.8] },
@@ -187,13 +231,61 @@ export const SAMPLES: ViewSamples = {
   ],
   '数論と保型形式': [
     {
-      label: '時計の上の足し算 — n で割った余りの円に +4 の矢印。輪の数は n と 4 の最大公約数（n を ▶）',
+      label: '4 を足し続けると、いくつの輪に分かれるか — n で割った余りの円に +4 の矢印。輪の数は n と 4 の最大公約数（n を ▶）',
       flat: true,
       play: 'n',
       view: { dims: 3, half: 3, xy: [-3.4, 3.4, -3, 3] },
       items: [
-        { latex: 'n=12', param: 'n', options: slider(3, 16, 1) },
+        { latex: 'n=12', param: 'n', options: slider(6, 16, 1) },
         { latex: String.raw`\mathbb{Z}/n\mathbb{Z}`, options: { color: BLUE, view: { step: '4' } } },
+      ],
+    },
+    {
+      label: '時計の針と余りの足し算 — h 時の k 時間後は、12 で割った余り（緑が h、赤が h + k。0 は右端で、左回りに進む。k を 12 増やすと同じ点）',
+      flat: true,
+      play: 'k',
+      view: { dims: 3, half: 2.6, xy: [-3.2, 3.2, -2.4, 2.4] },
+      items: [
+        { latex: 'h=10', param: 'h', options: slider(0, 11, 1) },
+        { latex: 'k=5', param: 'k', options: slider(0, 24, 1) },
+        { latex: String.raw`\mathbb{R}/12\mathbb{Z}`, options: { color: '#aaaaaa' } },
+        { latex: String.raw`\mathbb{Z}/12\mathbb{Z}`, options: { color: BLUE } },
+        { latex: String.raw`\left[h\right]_{\mathbb{Z}/12\mathbb{Z}}`, options: { color: GREEN } },
+        { latex: String.raw`\left[h+k\right]_{\mathbb{Z}/12\mathbb{Z}}`, options: { color: RED } },
+      ],
+    },
+    {
+      label: 'n で割った余りの中で、どの数も割り切れる数（内側に赤い点） — n と 1 のほかに共通の約数が無い数は、何かを掛けると 1 に戻る。n が素数なら 0 のほかは全部（n を ▶）',
+      flat: true,
+      play: 'n',
+      view: { dims: 3, half: 3, xy: [-3.6, 3.6, -2.8, 2.8] },
+      items: [
+        { latex: 'n=12', param: 'n', options: slider(6, 16, 1) },
+        {
+          latex: String.raw`\left\{\frac{0.85n}{2\pi}\left(\cos\frac{2\pi j}{n},\sin\frac{2\pi j}{n}\right)\mid j\in\mathbb{Z},1\le j\le n,\gcd\left(j,n\right)=1\right\}`,
+          options: { color: RED },
+        },
+        { latex: String.raw`\mathbb{Z}/n\mathbb{Z}`, options: { color: BLUE } },
+      ],
+    },
+    {
+      label: '1 で割った余りで見た分数 — 青は分母が 12 までの分数。赤い p/q は、約分した分母の回数だけ足すと 0 に戻る（p と q を動かす）',
+      flat: true,
+      view: { dims: 3, half: 0.22, xy: [-0.28, 0.28, -0.21, 0.21] },
+      items: [
+        { latex: 'p=1', param: 'p', options: slider(-12, 12, 1) },
+        { latex: 'q=6', param: 'q', options: slider(1, 12, 1) },
+        { latex: String.raw`\mathbb{Q}/\mathbb{Z}`, options: { color: BLUE, view: { q: 12 } } },
+        { latex: String.raw`\left[\frac{p}{q}\right]_{\mathbb{Q}/\mathbb{Z}}`, options: { color: RED } },
+      ],
+    },
+    {
+      label: '整数の点を格子で割ると、類の数は平行四辺形の面積 — (m, 1) と (0, 3) なら 3m 個（m を動かす。辺の上の点は、向かいの辺の点と同じ類）',
+      flat: true,
+      view: { dims: 3, half: 5, xy: [-2.5, 6.5, -1, 5.5] },
+      items: [
+        { latex: 'm=3', param: 'm', options: slider(1, 5, 1) },
+        { latex: String.raw`\mathbb{Z}^2/\left\langle\left(m,1\right),\left(0,3\right)\right\rangle`, options: { color: PURPLE, view: { view: 'domain' } } },
       ],
     },
     {
