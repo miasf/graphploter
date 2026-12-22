@@ -1002,6 +1002,7 @@ graphploter/
 │       ├── mesh.rs       曲面のメッシュを作る（陽関数: 格子 / 陰関数: Surface Nets 法）
 │       ├── views/        分野ごとの見方の機能（乱数・時間発展・作用など。足す手順は views/mod.rs の頭）
 │       ├── scene.rs      その機能が返す絵の共通の形（線・点・マス目・▶ のコマ・小さなグラフ）
+│       ├── log_axes.rs   2D の対数の軸（式の置き換え・本当の値で作った形と機能の絵を写す。画面の側は web/src/lib/logAxes.ts）
 │       └── lib.rs        JavaScript から呼ぶ入口
 │   └── fieldnum/         分野ごとの見方の計算の芯（式を知らない純粋な関数。ここだけのテストは数秒）
 └── web/    … 画面（Svelte + TypeScript + Three.js）

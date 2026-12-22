@@ -1089,7 +1089,8 @@ export class Viewer {
       this.dirty = true
       return
     }
-    const shown = list.filter(draggable)
+    // 対数の軸に無い点（x = 0 の初期値など。文書 25 の FV23b）は置かない
+    const shown = list.filter((h) => draggable(h) && this.put(h.at).every(Number.isFinite))
     let dots: THREE.Points | null = null
     if (shown.length > 0) {
       const color = new THREE.Color(this.styles.get(id)?.color ?? '#2b6cb0').getHex()
