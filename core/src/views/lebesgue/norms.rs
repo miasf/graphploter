@@ -233,6 +233,8 @@ fn along(x: &mut Expander, f: &Expr, n: &str, at: &[Expr], ranges: &[(i64, Optio
 
 /// 上限の値を、式の候補の中から探した大きさ
 fn found(v: f64, forms: &[Expr], params: &crate::eval::Params, proven: bool) -> Mass {
+    // 標本で登った値は、近くの短い小数に
+    let v = if proven || !v.is_finite() { v } else { crate::boundary::shortest(v - 1e-8 * (1.0 + v.abs()), v + 1e-8 * (1.0 + v.abs())) };
     let same = |e: &&Expr| exprs::value(e, params).is_some_and(|w| (w - v).abs() <= 1e-12 * (1.0 + v.abs()));
     let expr = forms.iter().find(same).cloned().unwrap_or_else(|| exactly(v));
     let exact = proven && !super::rounded(&expr);

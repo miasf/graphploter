@@ -98,7 +98,15 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   },
   { group: '分割と測度', feature: 'darboux', label: '∫f d(g)', insert: '\\int_{#?}^{#?}#?\\,d\\left(x^2\\right)', ja: 'g の増えた分で重みを付けた積分（スティルチェス積分。g は ⌊x⌋ のように跳んでもよい）' },
   { group: '分割と測度', feature: 'measure', label: 'μ(A)', insert: '\\mu\\left(#?\\right)', ja: '集合の測度（決めていなければ長さ・面積）' },
-  { group: '分割と測度', feature: 'measure', label: '∫f dμ', insert: '\\int_{#?}#?\\,d\\mu', ja: '測度 μ での積分（ルベーグ積分）' },
+  {
+    group: '分割と測度', feature: 'measure', label: '∫f dμ', insert: '\\int_{#?}#?\\,d\\mu', ja: '測度 μ での積分（ルベーグ積分。長押しで L^p ノルム・本質的な上限・a.e.・不連続点の集合）',
+    variants: [
+      { label: '‖f‖_{L^p}', insert: '\\left\\|f\\right\\|_{L^{#?}\\left(\\mu\\right)}', ja: 'L^p ノルム: |f|^p の積分の p 乗根' },
+      { label: 'ess sup', insert: '\\operatorname{ess\\,sup}_{#?}#?', ja: '本質的な上限: 測度 0 の点での値を数えない上限（空欄は範囲と関数）' },
+      { label: 'f=g a.e.', insert: 'f=g\\ \\text{a.e.}', ja: 'ほとんど至る所で等しい: 違う所の測度が 0 か' },
+      { label: 'D_f', insert: 'D_f', ja: 'f の不連続点の集合' },
+    ],
+  },
   { group: '分割と測度', feature: 'measure', label: 'δₐ', insert: '\\delta_{a}', ja: '点 a だけに重み 1 を置いた測度' },
   { group: '分割と測度', feature: 'measure', label: 'f⁻¹(A)', insert: 'f^{-1}\\left(A\\right)', ja: '逆像: f の値が A に入る x の集合' },
   { group: '分割と測度', feature: 'partition', label: '𝟏_A', insert: '\\mathbf{1}_{A}\\left(x\\right)', ja: '指示関数: x が集合 A に入れば 1、入らなければ 0' },
@@ -287,6 +295,19 @@ export function viewDefinitionName(source: string): string | null {
   // 伸ばしてずらした数の集合 A = 2ℤ+1・A = ℤ+iℤ（core/src/views/numbers/scaled.rs の claim。演算の A = 2ℤ∩3ℤ は集合の定義の形）
   const scaled = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*[^=∈∣/]*[ℤℕ][^=∈∣/]*$/.exec(text)
   if (scaled && !/^[xyzwr]$/.test(scaled[1])) return plainName(scaled[1]) + (scaled[2] ?? '')
+  // 測度 dμ = e^{-x}dx・μ((a,b]) = F(b)-F(a)・μ = 2λ+3δ_1（core/src/views/measure/read.rs の held）
+  const measure =
+    /^d\s+([A-Za-z]|mu|nu|\{\w+\})(?:_(\d+))?\s*(?:\(\w\))?\s*=.*d/.exec(text) ??
+    /^([A-Za-z]|mu|nu|\{\w+\})(?:_(\d+))?\s*\(\s*[[(]\s*[a-z]\s*,\s*[a-z]\s*[\])]\s*\)\s*=/.exec(text) ??
+    /^([A-Za-z]|mu|nu|\{\w+\})(?:_(\d+))?\s*=.*(?:\{lambda\}|\{count\}|\{delta\}|@pointmass|@restrict|_\(\*\)|\{P_\w+\})(?!\s*\()/.exec(text)
+  if (measure && !/^[xyzw]$/.test(measure[1])) return plainName(measure[1]) + (measure[2] ?? '')
+  // 区間を使った集合 A = [0,1]∪[2,3]・A = (0,1]・A = [0,1]∖ℚ（core/src/views/measure.rs の of_intervals）
+  const spans = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*([^=<>≤≥∈∣⦃]*)$/.exec(text)
+  if (spans && !/^[xyzwr]$/.test(spans[1])) {
+    const right = spans[3].trim()
+    const joined = /[∪∩∖△]/.test(right) && /[[(][^()[\]]*,[^()[\]]*[\])]/.test(right) && !/×/.test(right)
+    if (joined || /^(?:\([^()[\]]*,[^()[\]]*\]|\[[^()[\]]*,[^()[\]]*\))$/.test(right)) return plainName(spans[1]) + (spans[2] ?? '')
+  }
   // 端の行 D(i,0) = …・D(0,j) = … は、書いたままの D(i,0)
   const edge = /^([A-Za-z]|\{\w+\})\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*=/.exec(text)
   if (edge && [edge[2], edge[3]].some((a) => /^\d+$/.test(a))) return `${plainName(edge[1])}(${edge[2]},${edge[3]})`

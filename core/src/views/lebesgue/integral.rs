@@ -453,8 +453,8 @@ impl<'a> Meter<'_, 'a> {
         let wild = match &found {
             Ok(m) if m.value.is_infinite() => true,
             Ok(_) => !(span.lo.is_finite() && span.hi.is_finite()) || self.tall(h, span),
-            Err(e) if diverges(e) => {
-                if pole(e) {
+            Err(e) if diverges(e) || e.contains("収束するか") => {
+                if pole(e) && diverges(e) && !e.contains("収束するか") {
                     return Ok(endless);
                 }
                 true
@@ -465,7 +465,9 @@ impl<'a> Meter<'_, 'a> {
             return found;
         }
         let whole = Expr::Binder { op: "int".into(), var: "x".into(), args: vec![lo, hi], body: Box::new(h.clone()) };
-        match exprs::proof(&whole, self.x.params) {
+        // 端が数値で求めた数（π/2 の小数）なら、厳密値の道は「端の手前まで」の有限の値を答えてしまう
+        let proof = if exact { exprs::proof(&whole, self.x.params) } else { exprs::Proof::Unknown };
+        match proof {
             exprs::Proof::Value(e) => return if matches!(&found, Ok(m) if m.value.is_finite()) { found } else { self.mass(e, exact) },
             exprs::Proof::Endless => return Ok(endless),
             exprs::Proof::Unknown => {}
@@ -524,9 +526,12 @@ impl<'a> Meter<'_, 'a> {
             }
             let from = if end.is_infinite() && (mid > 0.0) != up { 0.0 } else { from };
             let g = mul(exprs::put(h, "x", &at), grown);
-            let shells: Vec<f64> = (0..9)
+            // 0 でない端のそばは、端からの距離が丸めに埋もれる手前まで（等間隔の殻。べきの大きさなら比は一定）
+            let close = end.is_finite() && end != 0.0;
+            let edge = |k: i32| from + if close { 2.6 * f64::from(k) } else { 2f64.powi(k) - 1.0 };
+            let shells: Vec<f64> = (0..if close { 10 } else { 9 })
                 .map_while(|k| {
-                    let (a, b) = (from + 2f64.powi(k) - 1.0, from + 2f64.powi(k + 1) - 1.0);
+                    let (a, b) = (edge(k), edge(k + 1));
                     let n = 4096;
                     let us: Vec<f64> = (0..n).map(|i| a + (b - a) * (f64::from(i) + 0.5) / f64::from(n)).collect();
                     let v = exprs::values(&g, "u", &us, self.x.params)?;
@@ -538,7 +543,12 @@ impl<'a> Meter<'_, 'a> {
                 Fate::Infinite => return Some(Mass::infinite()),
                 Fate::Unknown => return None,
                 Fate::Finite(v) => {
-                    let m = quiet(|| self.integral(&[("u", num(from), num(f64::INFINITY))], &g, exact)).ok()?;
+                    let m = if close {
+                        let (a, b) = if up { (mid, end) } else { (end, mid) };
+                        quiet(|| self.integral(&[("x", num(a), num(b))], h, exact)).ok()?
+                    } else {
+                        quiet(|| self.integral(&[("u", num(from), num(f64::INFINITY))], &g, exact)).ok()?
+                    };
                     if (m.value.abs() - v).abs() > 0.02 * (1.0 + v) {
                         return None;
                     }

@@ -378,6 +378,13 @@ impl Ask {
         if asks_rational(x, &self.f, self.dim).unwrap_or(false) && self.measure.parts.iter().any(|p| matches!(p.kind, super::mass::Kind::Density(_))) {
             out.notes.push("有理数の点は可算個なので、そこでの値は長さの積分に関わらない".into());
         }
+        if let SetE::Interval { lo, hi, .. } = &self.on {
+            if let (Some(a), Some(b)) = (exprs::value(lo, x.params), exprs::value(hi, x.params)) {
+                if a > b {
+                    out.notes.push(format!("範囲 [{0}, {1}] は空の集合なので 0（∫ の上下を逆にした積分は、[{1}, {0}] の積分に − を付けて書いてください）", short(a), short(b)));
+                }
+            }
+        }
         out.notes.dedup();
         Ok(out)
     }
@@ -392,6 +399,10 @@ pub(crate) fn asked(x: &mut Expander, e: &Expr) -> Option<Result<Ask, String>> {
                 return None;
             }
             let set = super::set_of(set)?;
+            // 端に座標を使う ∫_{[0,x]} は曲線（running）
+            if matches!(set, SetE::Interval { lo, hi, .. } if [lo, hi].iter().any(|e| uses_coords(e, 3))) {
+                return None;
+            }
             Some(super::measure_value(x, m).and_then(|m| Ask::of(x, body, var, set, m)))
         }
         Expr::Op { op, args } if op == "intset" => {
@@ -523,6 +534,10 @@ pub(crate) fn spelled_body(x: &mut Expander, v: &str, body: &Expr) -> Option<Exp
 
 /// 今までの $\int_a^bf\,dx$ が計算できなかった式が $\mathbf1_{\mathbb Q}$ を使うものなら、測度 0 の点を除いた値の式（`expand.rs` の積分から）
 pub(crate) fn rational_integral(x: &mut Expander, v: &str, args: &[Expr], body: &Expr) -> Option<Result<Expr, String>> {
+    // リーマン和の行の「∫ との差」（文字 `#riemann`）には使わない: 比べる相手のリーマン積分の値が無い
+    if v.starts_with('#') {
+        return None;
+    }
     let (form, f) = rational_form(x, v, args, body)?;
     let value = form.and_then(|form| x.scalar(&form));
     if value.is_ok() {
@@ -616,6 +631,20 @@ pub(crate) fn over_line(x: &mut Expander, args: &[Expr]) -> Option<Result<Expr, 
 }
 
 fn line_mass(x: &mut Expander, args: &[Expr]) -> Option<Result<Mass, String>> {
+    let (set, f, letter) = line_range(args)?;
+    Some(match letter {
+        None => line_ask(x, f, "x", &set).and_then(|q| q.value(x)),
+        Some(v) => plain(x, f, &v, &set),
+    })
+}
+
+/// 決めていない μ での積分の頼み
+fn line_ask(x: &mut Expander, f: &Expr, v: &str, set: &SetE) -> Result<Ask, String> {
+    Ask::of(x, f, v, set, Measure { assumed: Some("μ".into()), ..Measure::lebesgue() })
+}
+
+/// `@intset` の範囲が、行で決めた数直線の集合の名前なら、その集合・中身・$dx$ の文字（$d\mu$ なら `None`）
+fn line_range(args: &[Expr]) -> Option<(SetE, &Expr, Option<String>)> {
     let mode = |a: &Expr| match a {
         Expr::Op { op, .. } => op.strip_prefix("mode:").map(String::from),
         _ => None,
@@ -628,16 +657,28 @@ fn line_mass(x: &mut Expander, args: &[Expr]) -> Option<Result<Mass, String>> {
         return None;
     }
     let set = named(&set);
-    if crate::logic::arity(&set, &crate::expand::set_def) != Ok(1) {
-        return None;
+    (crate::logic::arity(&set, &crate::expand::set_def) == Ok(1)).then(|| (set, f, (letter != "A").then(|| letter.to_string())))
+}
+
+/// 塗りを重ねる行（$\int_Af\,d\mu$ と、数直線の集合の上の $\int_Af\,dx$）の、頼みと種類の文
+pub(super) fn painted(x: &mut Expander, e: &Expr) -> Option<(Ask, &'static str)> {
+    const LINE: &str = "数直線の集合の上の積分の値";
+    if let Some(q) = asked(x, e) {
+        return Some((q.ok()?, "ルベーグ積分の値"));
     }
-    Some(if letter == "A" {
-        // 決めていない μ での積分
-        let m = Measure { assumed: Some("μ".into()), ..Measure::lebesgue() };
-        Ask::of(x, f, "x", &set, m).and_then(|q| q.value(x))
-    } else {
-        plain(x, f, letter, &set)
-    })
+    match e {
+        Expr::Binder { op, var, args, body } if op == "lebint" => {
+            let set = super::set_of(args.first()?)?;
+            let moves = matches!(set, SetE::Interval { lo, hi, .. } if [lo, hi].iter().any(|e| uses_coords(e, 3)));
+            if moves { None } else { Some((Ask::of(x, body, var, set, Measure::lebesgue()).ok()?, LINE)) }
+        }
+        Expr::Op { op, args } if op == "intset" => {
+            let (set, f, letter) = line_range(args)?;
+            let kind = if letter.is_some() { LINE } else { "ルベーグ積分の値" };
+            Some((line_ask(x, f, letter.as_deref().unwrap_or("x"), &set).ok()?, kind))
+        }
+        _ => None,
+    }
 }
 
 /// 端に座標を使う $\int_{[0,x]}f\,d\mu$: 密度は ∫、点の重みは越えた所から足す。ほかの形は `None`

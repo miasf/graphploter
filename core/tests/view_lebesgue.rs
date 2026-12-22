@@ -98,6 +98,10 @@ fn integrals_by_hand() {
     let steps = ["F(x)=floor(x)+x", "mu ((a,b])=F(b)-F(a)"];
     close(value(&steps, "@lebint((0,2]; mu)(x)"), 5.0);
     close(value(&steps, "@lebint((0,2); mu)(x)"), 3.0);
+    // 正規分布の x² の平均は 1、|x| の平均は √(2/π)
+    let normal = "X∼N(0,1)";
+    close(value(&[normal], "@lebint(ℝ; {P_X})(x^(2))"), 1.0);
+    close(value(&[normal], "@lebint(ℝ; {P_X})( abs(x))"), (2.0 / PI).sqrt());
     // 集合の区間の端が方程式の解: ∫_{sin x > 1/2} sin x = 2cos(π/6)
     close(length("⦃x∣(x∈[0,2 pi ])∧(sin x>((1)/(2)))⦄", "sin x"), 3f64.sqrt());
 }
@@ -161,6 +165,11 @@ fn slow_tails_are_not_guessed() {
     // ∫_2^∞ dx/(x ln²x) = 1/ln 2（とてもゆっくり落ち着く）。1/(x ln x) は ∞
     close(length("(2,∞)", "1/(x( ln x)^(2))"), 1.0 / 2f64.ln());
     assert_eq!(length("(2,∞)", "1/(x ln x)"), f64::INFINITY);
+    close(length("(0,(1/2))", "1/(x( ln x)^(2))"), 1.0 / 2f64.ln());
+    // tan の π/2 は丸めた小数の端なので、今までの積分は有限の値で通り抜ける
+    assert!(error(&[], &leb("[0, pi ]", "{lambda}", "tan x")).contains(NOT));
+    assert_eq!(length("[0,(( pi )/(2))]", "tan x"), f64::INFINITY);
+    close(length("[1,2]", "1/(sqrt(2-x))"), 2.0);
 }
 
 #[test]
@@ -222,6 +231,13 @@ fn rational_points_do_not_count_for_dx() {
 }
 
 #[test]
+fn riemann_sums_have_no_integral_to_compare() {
+    // 𝟏_ℚ のリーマン和の行に「∫ = 0 との差」を出さない（リーマン積分の値は無い）
+    let s = Sheet::new(&["{Delta}=[0,0.3,0.5,1]", "p_(k)∈ℚ∩[x_(k-1),x_(k)]", "R({one_Q},{Delta},p)"]).over(2);
+    assert!(!s.notes.iter().any(|n| n.contains("∫")), "{:?}", s.notes);
+}
+
+#[test]
 fn usual_integrals_keep_their_words() {
     // ふつうの ∫…dx の値・厳密値・説明の文は変わらない
     for (row, v, e) in [("@int(x,0,3)(x^(2))", 9.0, "9"), ("@int(x,0, pi )(sin x)", 2.0, "2"), ("@int(x,0,1)(1/(sqrt(x)))", 2.0, "2")] {
@@ -274,6 +290,12 @@ fn sets_made_of_intervals_have_names() {
     // ∫_A x² = 1/3 + 19/3
     for text in ["@intset((x,y),(x,y)∈A; {d_x})(x^(2))", "@intset((x,y),(x,y)∈A; {d_A},{by_mu})(f)", "@intset((x,y),(x,y)∈A; {d_A})(f(x))", "@lebint(A; {lambda})(x^(2))", "@lebint(D; {lambda})(x^(2))"] {
         close(value(&rows, text), 20.0 / 3.0);
+    }
+    // 絵は、集合の上だけの塗り。種類の文は「積分の値」で始めない（画面が、描けない幕の図を始めてしまう）
+    for text in ["@intset((x,y),(x,y)∈A; {d_x})(x^(2))", "@intset((x,y),(x,y)∈A; {d_A})(f(x))", "@lebint([0,1]∪[2,3]; {dx}; x)(x^(2))"] {
+        let s = Sheet::new(&with(&rows, text));
+        assert!((spread(&s.over(rows.len()), "正の部分").1 - 3.0).abs() < 1e-3);
+        assert!(!s.kind(rows.len()).starts_with("積分の値"));
     }
     // 名前が数 2 つの並びの行 C=[2,3] も、範囲に書けば区間
     close(value(&rows, "@lebint(C; {lambda})(x)"), 2.5);

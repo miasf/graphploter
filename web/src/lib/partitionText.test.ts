@@ -85,6 +85,12 @@ const texts: [string, string][] = [
   [raw`\|f\|_\infty`, '@lpnorm(f,∞)'],
   [raw`\operatorname*{ess\,sup}_{[0,1]}f`, '@esssup(f,[0,1])'],
   [raw`\operatorname{ess\,sup}f(x)`, '@esssup(f(x))'],
+  // 後ろの 1 つの項の全部（+ と関係の手前まで）
+  [raw`\operatorname{ess\,sup}_{[0,1]}x^2`, '@esssup(x^(2),[0,1])'],
+  [raw`\operatorname{ess\,sup}\sin x+1`, '@esssup(sinx)+1'],
+  [raw`\int_{\mathbb{R}}x^2\,dP_X`, '@lebint(ℝ;{P_X})(x^(2))'],
+  [raw`\left\|f\right\|_{L^2\left(\left[0,1\right]\times\left[0,1\right]\right)}`, '@lpnormon(f,2,[0,1]×[0,1])'],
+  [raw`\operatorname{ess\,inf}_{[0,3]}\left\lfloor x\right\rfloor`, '@essinf(floor(x),[0,3])'],
   // 量が近づく極限
   [raw`\lim_{|\Delta|\to0}R(f,\Delta,\zeta)`, '@mlim((abs({Delta})),(0))R(f,{Delta},{zeta})'],
   [raw`\lim_{d(\Delta)\to0}R(f,\Delta,\zeta)`, '@mlim((d({Delta})),(0))R(f,{Delta},{zeta})'],
@@ -142,6 +148,21 @@ const names: [string, string | null][] = [
   [raw`\Delta:a=x_0<\cdots<x_n=b`, 'Delta'],
   [raw`0<x<1`, null],
 ]
+const measures: [string, string | null][] = [
+  [raw`d\mu=e^{-x}\,dx+\frac12\delta_1,x\ge0`, 'mu'],
+  [raw`d\nu=e^{-x}\,dx`, 'nu'],
+  [raw`\mu=2\lambda+3\delta_1`, 'mu'],
+  [raw`\nu=f_*\left(\lambda|_{\left[0,1\right]}\right)`, 'nu'],
+  [raw`\mu\left((a,b]\right)=F(b)-F(a)`, 'mu'],
+  [raw`A=\left[0,1\right]\cup\left[2,3\right]`, 'A'],
+  [raw`A_1=(0,1]`, 'A1'],
+  [raw`B=\left[0,1\right]\setminus\mathbb{Q}`, 'B'],
+  [raw`c=\lambda\left(\left[0,1\right]\right)`, null],
+  [raw`A=(1,2)`, null],
+  [raw`f=g\ \text{a.e.}`, null],
+  [raw`y=2x+1`, null],
+]
+for (const [latex, want] of measures) check(`名前 ${latex}`, viewDefinitionName(latexToText(latex)), want)
 for (const [latex, want] of names) check(`名前 ${latex}`, viewDefinitionName(latexToText(latex)), want)
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)

@@ -73,6 +73,11 @@ check('C: の行', sheetSetDefinition(raw`C:x^2+y^2=1`), { name: 'C', set: raw`\
 check('C\\colon の行', sheetSetDefinition(raw`C\colon x^2+y^2=1`)?.name, 'C')
 check('C_1: の行', sheetSetDefinition(raw`C_1: y=x^2`)?.name, 'C_1')
 check('D = {…} の行', sheetSetDefinition(raw`D=\left\{\left(x,y\right)\mid x^2+y^2<1\right\}`)?.name, 'D')
+// 区間で書いた数直線の集合（文書 28 の RL5）
+for (const set of [raw`\left[0,1\right]\cup\left[2,3\right]`, raw`(0,1]`, raw`[0,\infty)`, raw`\left[0,1\right]\setminus\mathbb{Q}`, raw`\left[0,1\right]`]) {
+  check(`A=${set}`, sheetSetDefinition(`A=${set}`)?.name, 'A')
+}
+for (const row of [raw`A=(0,1)`, raw`A=[0,0.3,1]`, raw`A=(1,2)+(3,4)`, raw`a=2(x+1)`]) check(`集合でない ${row}`, sheetSetDefinition(row), null)
 check('点の行は集合でない', sheetSetDefinition(raw`\mathrm{A}(1,2)`), null)
 check('パラメータの行', sheetSetDefinition('C=2'), null)
 check('関数の定義', sheetSetDefinition('f(x)=x^2'), null)
