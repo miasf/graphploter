@@ -184,7 +184,8 @@ fn a_quantum_packet_moves_and_spreads() {
     let m = Movie::new(" i {psi}_(t)=-((1)/(2)) {psi}_(xx), psi (x,0)=e^(-x^(2)+4ix),0<=t<=2", (-15.0, 25.0));
     let w = |t: f64| 1.0 + 4.0 * t * t;
     let e = m.error(0, |x, t| (-2.0 * (x - 4.0 * t).powi(2) / w(t)).exp() / w(t).sqrt());
-    assert!(e < 0.04, "{e}");
+    assert!(e < 2e-3, "{e}");
+    assert!(!m.noted("差が大きい"), "{:?}", m.s.notes);
     let p = m.graph("∫|ψ|² dx");
     assert!((p[0] - (PI / 2.0).sqrt()).abs() < 1e-6 && drift(p) < 1e-6, "{}", drift(p));
     // 既定の範囲（端で跳ね返る）でも、ばねの中でも保つ

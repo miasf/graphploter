@@ -1073,7 +1073,8 @@ fn build(row: &Row, raw: &Raw) -> Result<Result<Problem, Scene>, String> {
         unknowns: Vec::new(),
         atoms: b.atoms.len(),
         states,
-        order: highest.max(1),
+        // 複素数の波動は、2 階の差分の誤差を 4 階の差分で打ち消すので、列を 4 階まで取る（[`Problem::spec`]）
+        order: if complex { highest.max(4) } else { highest.max(1) },
         lin: Vec::new(),
         rest: Vec::new(),
         nodes: Vec::new(),
@@ -1362,12 +1363,19 @@ impl Problem {
         let skew = |k: usize, v: Complex64| if k % 2 == 0 { v.re.abs() <= 1e-12 * v.im.abs() } else { v.im.abs() <= 1e-12 * v.re.abs() };
         let still = self.ends.iter().flatten().all(|e| is_zero(&e.1));
         let unitary = T::COMPLEX && !self.lin.is_empty() && self.lin.iter().all(|l| skew(l.2, l.3)) && self.nodes.is_empty() && self.fluxes.iter().all(|x| x.coefs.is_empty()) && still && self.waves.is_empty();
+        let grid = Grid { a: self.range.0, b: self.range.1, n, periodic: self.periodic };
+        let mut lin: Vec<Lin<T>> = self.lin.iter().map(|&(eq, of, order, v)| Lin { eq, of, order, coef: T::from(v) }).collect();
+        if unitary {
+            // 波の位相は誤差がたまりやすい（速さの誤差 ∝ h²）ので、u_xx = δ²u − h²/12 δ⁴u で 4 次の精度に。大きさは変わらないまま
+            let more: Vec<Lin<T>> = lin.iter().filter(|l| l.order == 2).map(|l| Lin { order: 4, coef: l.coef * T::real(-grid.h().powi(2) / 12.0), ..*l }).collect();
+            lin.extend(more);
+        }
         Spec {
             states: self.states,
             order: self.order,
-            grid: Grid { a: self.range.0, b: self.range.1, n, periodic: self.periodic },
+            grid,
             ends: self.ends.iter().map(|s| [s[0].0, s[1].0]).collect(),
-            lin: self.lin.iter().map(|&(eq, of, order, v)| Lin { eq, of, order, coef: T::from(v) }).collect(),
+            lin,
             rest: f.rest.iter().map(Option::is_some).collect(),
             nodes: self.nodes.iter().map(|n| (n.0, n.1, n.2)).collect(),
             fluxes: self
