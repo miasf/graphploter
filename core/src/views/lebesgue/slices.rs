@@ -12,7 +12,7 @@
 
 use std::collections::HashMap;
 
-use super::super::draw::{axis, plane, Line};
+use super::super::draw::{axis, plane, Line, POINTS};
 use super::super::exprs::{self, num, sub};
 use super::super::mass::{Kind, Mass, Measure};
 use super::super::{set_of, short};
@@ -813,7 +813,7 @@ fn picture(row: &Row, x: &mut Expander, q: &Ask, stages: &[Cuts], texts: Vec<Str
     let (dense, bars) = super::draw::gather(&line, x, q);
     let wide = line.hi - line.lo;
     let thick = 0.03 * line.tall;
-    let Some((left, right)) = extent(row, x, q) else { return };
+    let Some((_, right)) = extent(row, x, q) else { return };
     let rib = ribbon(row, x, q);
     let mut spans: Vec<(f64, f64)> = dense.iter().flat_map(|d| d.0.iter().map(|s| (s.lo.max(line.lo), s.hi.min(line.hi)))).filter(|s| s.1 > s.0).collect();
     spans.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -829,9 +829,10 @@ fn picture(row: &Row, x: &mut Expander, q: &Ask, stages: &[Cuts], texts: Vec<Str
     }
     let (mut main, mut pale) = (Paint::default(), Paint::default());
     let (mut tops, mut rules): (Vec<P3>, Vec<P3>) = (Vec::new(), Vec::new());
-    let mut shown: [Vec<f64>; 4] = Default::default();
+    let mut dots: Vec<P3> = Vec::new();
+    let mut shown: [Vec<f64>; 5] = Default::default();
     for cuts in stages {
-        let start = [main.points.len(), pale.points.len(), tops.len(), rules.len()];
+        let start = [main.points.len(), pale.points.len(), tops.len(), rules.len(), dots.len()];
         let level = |s: usize, k: usize| if s == 0 { cuts[s].marks[k].0 } else { -cuts[s].marks[k].0 };
         // 帯の値を取る x の集まり: 軸に沿った色（柱と反対の側に）と、柱
         let column = |main: &mut Paint, x: [f64; 2], s: usize, k: usize| {
@@ -843,25 +844,45 @@ fn picture(row: &Row, x: &mut Expander, q: &Ask, stages: &[Cuts], texts: Vec<Str
             }
         };
         let fine = bands(cuts) <= FINE;
+        let ruled = bands(cuts) <= RULED;
+        // 横の帯: 柱の重ならない所だけに薄く（柱の色が、軸の上の色と同じに見えるように）
+        let across = |pale: &mut Paint, x: [f64; 2], s: usize, k: usize| {
+            for (t, side) in cuts.iter().enumerate().filter(|_| ruled) {
+                for j in (0..side.count()).filter(|j| t != s || *j >= k) {
+                    pale.block(row, x, [level(t, j), level(t, j + 1)], color(cuts, &stages[0], t, j));
+                }
+            }
+        };
+        // 点の重みの所は、柱を細く分けて描く（重ねて塗ると色が変わる）
+        let thin = 0.004 * wide;
+        let atoms: Vec<&(f64, f64, f64)> = bars.iter().filter(|b| !b.1.is_nan() && b.2 != 0.0 && !cuts[usize::from(b.1 < 0.0)].marks.is_empty()).collect();
+        let holes = |a: f64, b: f64| -> Vec<(f64, f64)> {
+            let mut out = vec![(a, b)];
+            for at in &atoms {
+                out = out.into_iter().flat_map(|(p, q)| [(p, q.min(at.0 - thin)), (p.max(at.0 + thin), q)]).filter(|s| s.1 > s.0).collect();
+            }
+            out
+        };
         for (a, b) in &spans {
             for (p, r, s, k) in runs(&f, *a, *b, wide, cuts, fine) {
                 // 書いた和（own でない）は、いちばん上の目盛り以上の所を足さない
                 if !own && k == cuts[s].count() {
                     continue;
                 }
-                column(&mut main, [p, r], s, k);
+                for (p, r) in holes(p, r) {
+                    column(&mut main, [p, r], s, k);
+                }
+                across(&mut pale, [p, r], s, k);
                 let y = level(s, k);
                 tops.extend([row.place(&[p, y, 0.0]), row.place(&[r, y, 0.0]), BREAK]);
             }
         }
-        for (at, v, w) in &bars {
+        for (at, v, _) in &atoms {
             let s = usize::from(*v < 0.0);
-            if v.is_nan() || *w == 0.0 || cuts[s].marks.is_empty() {
-                continue;
-            }
             let k = cuts[s].band(v.abs());
             if own || k < cuts[s].count() {
-                column(&mut main, [at - 0.004 * wide, at + 0.004 * wide], s, k);
+                column(&mut main, [at - thin, at + thin], s, k);
+                dots.push(row.place(&[*at, level(s, k), 0.0]));
             }
         }
         // 縦の目盛りの色と、横の帯
@@ -869,16 +890,15 @@ fn picture(row: &Row, x: &mut Expander, q: &Ask, stages: &[Cuts], texts: Vec<Str
             for k in 0..side.count() {
                 let (c, y) = (color(cuts, &stages[0], s, k), [level(s, k), level(s, k + 1)]);
                 main.block(row, rib, y, c);
-                pale.block(row, [rib[1], right.max(left + 0.008 * wide)], y, c);
             }
-            if bands(cuts) <= RULED {
+            if ruled {
                 for k in 0..side.marks.len() {
                     let y = level(s, k);
                     rules.extend([row.place(&[rib[0], y, 0.0]), row.place(&[right, y, 0.0]), BREAK]);
                 }
             }
         }
-        for ((list, from), to) in shown.iter_mut().zip(start).zip([main.points.len(), pale.points.len(), tops.len(), rules.len()]) {
+        for ((list, from), to) in shown.iter_mut().zip(start).zip([main.points.len(), pale.points.len(), tops.len(), rules.len(), dots.len()]) {
             list.extend([from as f64, (to - from) as f64]);
         }
     }
@@ -888,7 +908,14 @@ fn picture(row: &Row, x: &mut Expander, q: &Ask, stages: &[Cuts], texts: Vec<Str
         Target::Fills(out.fill(one(pale, Role::Faint, ""))),
         Target::Lines(out.line(Layer::new(Role::Main, &tops).named("刻んだ高さの関数"))),
         Target::Lines(out.line(Layer::new(Role::Faint, &rules))),
+        Target::Points(out.point(Layer::new(Role::Main, &dots).named(if dots.is_empty() { "" } else { POINTS }))),
     ];
+    // 重みの札（個数で足すときの 1 は書かない）
+    if bars.len() <= TAGGED {
+        for b in bars.iter().filter(|b| b.2 != 1.0 && !b.1.is_nan()) {
+            out.labels.push(Label { at: row.place(&[b.0, b.1 + 0.03 * line.tall, 0.0]), text: format!("×{}", short(b.2)), role: Role::Main });
+        }
+    }
     if curve.iter().any(|p| !p[0].is_nan()) {
         out.line(Layer::new(Role::Aux, &curve).tone(1).named("積分する関数"));
     }

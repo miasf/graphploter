@@ -185,6 +185,9 @@ fn a_node_can_be_moved() {
 
 #[test]
 fn the_sum_can_be_a_row() {
+    // 点の重みは、柱を細く分けて描き、印と重さの札を付ける
+    let s = sliced(&[MIXED, "@lebint([0,1]; mu)(x^(2))"], "slicen", "4");
+    assert!(s.labels.iter().any(|l| l.text == "×3") && !s.points[0].is_empty());
     let s = sliced(&[SQUARE, "@lebint([0,1]; {lambda})(f)"], "slicen", "4");
     let graph_core::scene::Act::AddRows(rows) = &s.actions[0].what else { panic!("{:?}", s.actions) };
     assert_eq!(rows.len(), 2, "{rows:?}");
@@ -385,8 +388,8 @@ fn modes(rows: &[&str]) -> Scene {
 
 /// 種類の文の答え（各点・一様・a.e.・測度・L^p の順）
 fn says(s: &Scene) -> Vec<&str> {
-    let t = s.kind.split_once("（数値判定）: ").unwrap_or_else(|| panic!("{}", s.kind)).1;
-    t.split('、').map(|p| p.split_once(": ").unwrap().1).collect()
+    assert!(s.kind.contains("収束の種類の表"), "{}", s.kind);
+    s.notes[0].split('、').map(|p| p.split_once(": ").unwrap().1).collect()
 }
 
 const YES: &str = "する";
@@ -463,7 +466,7 @@ fn claims_with_a_range_open_the_table() {
     let plain = sheet(&rows).kind(1);
     let s = sheet(&rows).set("modes", true);
     assert_eq!(s.kind(1), plain);
-    assert!(s.over(1).kind.contains("L^1: する"));
+    assert!(says(&s.over(1))[4] == YES);
     // 関数の列の名前で書いた主張（今までは誤り）
     let k = |t: &str| sheet(&[POWER, t]).kind(1);
     assert!(k("@tends((f_(n)(x)),(0),x,0,1)").contains("（偽）: x = 1 で"));
@@ -475,4 +478,41 @@ fn claims_with_a_range_open_the_table() {
     // 数列の極限の行は、今までどおり何も重ねない
     let s = sheet(&["a=1", "@tends((((1)/(n))),(0))"]);
     assert!(s.read(1).unwrap().over.is_none());
+}
+
+// ---------------------------------------------------------------------------
+// サンプル
+// ---------------------------------------------------------------------------
+
+#[test]
+fn samples_work_over_the_sliders() {
+    // 縦に刻む和と横に刻む和: どの n でも、値は ∫_0^3 (1 + sin(2x − 1)) dx
+    let rows = ["f(x)=1+ sin (2x-1)", "@lebint([4,7]; {lambda})(f(x-4))"];
+    let whole = 3.0 + 0.5 * (1f64.cos() - 5f64.cos());
+    for n in 1..=30 {
+        let mut s = sheet(&rows).set("slice", true).set("slicen", n);
+        s.view = [-0.7, 7.5, -0.6, 2.6, -3.0, 3.0];
+        let o = s.over(1);
+        // 下からの和は ∫ より小さく、差は 1 段の高さ × 幅まで
+        let v = sums(&o)[0];
+        assert!(v <= whole + 1e-9 && whole - v <= 3.0 * 2.0 / f64::from(n) + 1e-9, "{n}: {v} と {whole}");
+    }
+    // 高さごとの長さ: f = 1 − cos π(x − 3) の {f > c} は 2 − (2/π) arccos(1 − c)
+    let level = |c: &str| format!("{{lambda}} (⦃u∣(u∈[3,5])∧(1- cos (pi (u-3))>{c})⦄)");
+    for k in 0..=22 {
+        let c = f64::from(k) * 0.1;
+        let s = sheet(&[&level("c")]).param("c", c);
+        let want = if c >= 2.0 { 0.0 } else { 2.0 - 2.0 / std::f64::consts::PI * (1.0 - c).acos() };
+        let v = s.mesh(0).values();
+        assert!((v[5] - want).abs() < 1e-6, "c = {c}: {v:?} は {want} のはず");
+        assert!(!s.kind(0).is_empty());
+    }
+    close(value(&[&format!("@int(t,0,2)({})", level("t"))]), 2.0);
+    // 重い点: μ = λ + δ_1 + δ_2/2、f = x(4 − x)/2
+    let rows = ["mu = {lambda} + {delta}_1+((1)/(2)) {delta}_2", "f(x)=((x(4-x))/(2))", "@lebint([0,3]; mu)(f)"];
+    let s = sliced(&rows, "slicen", "4");
+    // ∫ = 9/2 + 3/2 + 1。最後の段との差は、刻み 2/512 × 測度 4.5 まで
+    let v = sums(&s);
+    assert!((7.0 - v[v.len() - 1]).abs() < 4.5 * 2.0 / 256.0, "{v:?}");
+    assert_eq!(s.handles.len(), 3);
 }

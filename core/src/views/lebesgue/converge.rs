@@ -412,7 +412,7 @@ fn compare(row: &Row, x: &mut Expander, run: &Run) -> Result<Scene, String> {
     let modes = [("各点", each), ("一様", uniform), ("a.e.（ほとんど至る所）", almost), ("測度", measure)];
     let mut told: Vec<String> = modes.iter().map(|(n, s)| format!("{n}: {}", s.text())).collect();
     told.push(format!("L^{power}: {}", norm.text()));
-    out.kind = format!("収束の種類（数値判定）: {}", told.join("、"));
+    out.kind = "収束の種類の表（数値判定）".into();
     out.note(told.join("、"));
     if let (Says::No, Some(v)) = (each, first(Says::No, 0, many).filter(|_| almost == Says::No).or(first(Says::No, many, all)).or(first(Says::No, 0, all))) {
         out.note(if almost == Says::No {
@@ -439,7 +439,7 @@ fn table(found: &[Numbers], eps: f64, p: &str, out: &mut Scene) {
     let lines: Vec<String> = NUMBERS.iter().zip(found).take(SHOWN).map(|(n, v)| format!("{}&{}&{}&{}", short(*n), cell(v[0]), cell(v[1]), cell(v[2]))).collect();
     let (eps, _) = number_tex(eps);
     out.note(format!(
-        "$\\begin{{array}}{{r|rrr}}n&\\sup\\left|f_n-f\\right|&\\mu\\left(\\left|f_n-f\\right|>{eps}\\right)&\\left\\|f_n-f\\right\\|_{{{p}}}\\\\\\hline {}\\end{{array}}$",
+        "$\\begin{{array}}{{r|rrr}}n&\\sup\\left|f_n-f\\right|&\\mu\\left(\\left|f_n-f\\right|>{eps}\\right)&\\left\\|f_n-f\\right\\|_{{{p}}}\\\\{}\\end{{array}}$",
         lines.join("\\\\ ")
     ));
 }
