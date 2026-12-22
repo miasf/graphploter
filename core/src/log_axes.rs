@@ -13,6 +13,7 @@
 
 use crate::equation::{others, GpuImplicit, GpuSystem, Plot, Space};
 use crate::eval::Program;
+use crate::interval::Interval;
 use crate::mesh::{Domain, Mesh};
 use crate::parser::{BinOp, Expr};
 use crate::raster::Raster;
@@ -27,6 +28,8 @@ pub const REFUSED: &str = "対数の軸では描きません";
 
 thread_local! {
     static NEXT: Cell<[bool; 2]> = const { Cell::new([false; 2]) };
+    /// 今の行を読んでいる間の軸（[`spread`] が見る）
+    static NOW: Cell<[bool; 2]> = const { Cell::new([false; 2]) };
 }
 
 /// 次の [`crate::plot`] だけに効く: 2D 表示の横・縦を対数の軸にするか（渡す表示範囲は $\log_{10}$ の値）
@@ -43,6 +46,29 @@ pub(crate) fn take(flat: bool) -> Logs {
 /// 今の頼み（取り出さない。図を作る途中の状態の鍵と、基準点を決めるのに使う）
 pub(crate) fn peek() -> [bool; 2] {
     NEXT.with(Cell::get)
+}
+
+/// 行を読む間だけ、機能に軸を知らせる（捨てると戻る）
+pub(crate) struct Reading([bool; 2]);
+impl Drop for Reading {
+    fn drop(&mut self) {
+        NOW.with(|n| n.set(self.0));
+    }
+}
+pub(crate) fn reading(l: Logs) -> Reading {
+    Reading(NOW.with(|n| n.replace(l.0)))
+}
+
+/// 今読んでいる行の軸（機能の途中の計算を覚える鍵に使う）
+pub(crate) fn now() -> [bool; 2] {
+    NOW.with(Cell::get)
+}
+
+/// 機能の曲線の標本: 横の範囲 [lo, hi] の n 等分の点（n + 1 個）。横が対数の軸なら、画面で等間隔になるように取る
+pub(crate) fn spread(lo: f64, hi: f64, n: usize) -> Vec<f64> {
+    let geometric = now()[0] && lo > 0.0 && hi > lo;
+    let at = |k: usize| if geometric { lo * (hi / lo).powf(k as f64 / n as f64) } else { lo + (hi - lo) * k as f64 / n as f64 };
+    (0..=n).map(at).collect()
 }
 
 /// 横・縦が対数の軸か
@@ -130,11 +156,14 @@ pub(crate) fn note_lost() {
     crate::expand::add_note(LOST);
 }
 
-/// 式を、画面の座標 $(X, Y)$ の式に置き換える
-pub(crate) fn rewrite(plot: &Plot, l: Logs, space: &Space) -> Drawn {
+/// 式を、画面の座標 $(X, Y)$ の式に置き換える。`dom` は画面の座標の範囲
+pub(crate) fn rewrite(plot: &Plot, l: Logs, space: &Space, dom: Domain) -> Drawn {
     use Plot as P;
+    let boxes: [Interval; 3] = std::array::from_fn(|a| Interval::new(dom.lo[a], dom.hi[a]));
+    // 符号と零点だけを見る式（陰関数・領域）
+    let level = |p: &Program| l.field(p).balanced(&boxes);
     let boxed = |p: &Plot| -> Result<Box<Plot>, Drawn> {
-        match rewrite(p, l, space) {
+        match rewrite(p, l, space, dom) {
             Drawn::Plot(p) => Ok(Box::new(p)),
             other => Err(other),
         }
@@ -145,7 +174,7 @@ pub(crate) fn rewrite(plot: &Plot, l: Logs, space: &Space) -> Drawn {
             let mut out = Vec::with_capacity(ps.len());
             let mut real = false;
             for p in ps {
-                match rewrite(p, l, space) {
+                match rewrite(p, l, space, dom) {
                     Drawn::Plot(p) => out.push(p),
                     Drawn::Real => real = true,
                     other => return other,
@@ -159,12 +188,17 @@ pub(crate) fn rewrite(plot: &Plot, l: Logs, space: &Space) -> Drawn {
         P::Explicit { axis, names, prog, expr, rotated: false } => {
             let e = l.expr(expr, names);
             let e = if l.on(*axis) { Expr::Call(crate::functions::Func::Log10, vec![e]) } else { e };
-            P::Explicit { axis: *axis, names: names.clone(), prog: l.explicit(*axis, prog), expr: Box::new(e), rotated: false }
+            let mut prog = l.explicit(*axis, prog);
+            // 切り口 z = f(x, y) は、曲線 f = 0
+            if *axis == 2 && space.flat_slice {
+                prog = prog.balanced(&boxes[..2]);
+            }
+            P::Explicit { axis: *axis, names: names.clone(), prog, expr: Box::new(e), rotated: false }
         }
         P::Implicit { prog, from, gpu, sides, .. } => {
             let shown = space.shown();
             P::Implicit {
-                prog: l.field(prog),
+                prog: level(prog),
                 from: from.clone(),
                 local: None,
                 gpu: gpu.as_ref().map(|g| Box::new(GpuImplicit { prog: l.gpu(&g.prog, space), params: g.params.clone(), dims: g.dims })),
@@ -178,7 +212,7 @@ pub(crate) fn rewrite(plot: &Plot, l: Logs, space: &Space) -> Drawn {
             gpu: gpu.as_ref().map(|g| Box::new(GpuImplicit { prog: l.gpu(&g.prog, space), params: g.params.clone(), dims: g.dims })),
         },
         // 変数を消した内壁・外壁・正確な判定は、座標をじかに読むので使わない（所属の式だけで塗る）
-        P::Solid { prog, ranges, names, .. } => P::Solid { prog: l.field(prog), ranges: ranges.clone(), names: names.clone(), bounds: None, exact: None },
+        P::Solid { prog, ranges, names, .. } => P::Solid { prog: level(prog), ranges: ranges.clone(), names: names.clone(), bounds: None, exact: None },
         P::Curve { sets, vars } => P::Curve { sets: l.components(sets, space), vars: vars.clone() },
         P::Surface { sets, vars } => P::Surface { sets: l.components(sets, space), vars: vars.clone() },
         P::Volume { sets, vars } => P::Volume { sets: l.components(sets, space), vars: vars.clone() },
@@ -206,7 +240,7 @@ pub(crate) fn rewrite(plot: &Plot, l: Logs, space: &Space) -> Drawn {
                 Ok(b) => b,
                 Err(other) => return other,
             };
-            let all = |ps: &[Program]| ps.iter().map(|p| l.field(p)).collect::<Vec<_>>();
+            let all = |ps: &[Program]| ps.iter().map(level).collect::<Vec<_>>();
             P::System {
                 base,
                 eqs: all(eqs),
@@ -223,7 +257,7 @@ pub(crate) fn rewrite(plot: &Plot, l: Logs, space: &Space) -> Drawn {
                     let mut s = s.clone();
                     let shown = space.shown();
                     for a in &mut s.atoms {
-                        a.g = l.field(&a.g);
+                        a.g = level(&a.g);
                         a.expr = a.expr.as_ref().map(|e| l.expr(e, &shown));
                     }
                     s
@@ -278,6 +312,11 @@ pub(crate) fn loses(plot: &Plot, l: Logs, real: Domain, space: &Space, range: &d
         P::System { base: Some(b), .. } => loses(b, l, real, space, range),
         _ => false,
     }
+}
+
+/// 解曲線を解くときの、誤差の許しの床: 見えている一番小さい値より 4 桁下（`real` は本当の値の範囲）
+pub(crate) fn least(l: Logs, real: &Domain) -> f64 {
+    (0..2).filter(|&a| l.0[a]).map(|a| 1e-4 * real.lo[a]).fold(f64::INFINITY, f64::min).max(1e-300)
 }
 
 /// 解曲線を区切る時刻（`t0` より後、`t1` まで。向きの順）。独立変数の軸 `axis` が対数なら範囲 `span` を対数で等分し、ほかは等分する
@@ -500,7 +539,8 @@ pub(crate) fn map_line(v: &mut Vec<f32>, l: Logs, dom: Domain) {
     }
     let b = Bend::new(l, dom);
     let pts = triples(v);
-    if pts.iter().any(|p| lost(l, p)) {
+    // 0 にとても近い所（画面の下の外）は、計算の誤差で負になっただけのことがあるので数えない
+    if pts.iter().any(|p| lost(l, p) && (0..2).any(|a| l.0[a] && p[a] < -b.floor[a])) {
         note_lost();
     }
     let p = plan(&pts, &|a, c| b.steps(a, c));

@@ -390,7 +390,7 @@ impl Row<'_> {
     /// この行の計算の途中を覚える鍵（`timing::save`・`resume`）。`what` は機能の中の仕事の名前。
     /// 行の文・表示範囲・設定に加えて、頼みの全部の入力（定義・スライダー）が入る
     pub fn key(&self, what: &str) -> String {
-        crate::timing::digest(&[&what, &self.source, &self.view, &self.flat, &self.coarse, &self.settings.text, &self.params, &crate::expand::current_defs()])
+        crate::timing::digest(&[&what, &self.source, &self.view, &self.flat, &self.coarse, &self.settings.text, &self.params, &crate::expand::current_defs(), &crate::log_axes::now()])
     }
 }
 

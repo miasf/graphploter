@@ -3029,7 +3029,9 @@ fn plot_body(
     expand::take_series_stage();
     // 分野ごとの見方の機能（文書 25）に渡すもの。注目する点だけの頼みでは、絵は要らない
     let views_entered = views::enter(real, flat, flags & FLAG_NO_REFINE != 0, !poi_only, &view_settings);
+    let reading = log_axes::reading(logs);
     let compiled = equation::compile_with(source, &consts, &space);
+    drop(reading);
     // 今までの道で描いた絵の上に重ねる絵
     let mut overlay = views::take_overlay();
     equation::mark_value_scene(overlay.as_ref().is_some_and(|s| s.value_only));
@@ -3217,7 +3219,7 @@ fn plot_body(
     }
     let dom = mesh::Domain { lo: [domain[0], domain[2], domain[4]], hi: [domain[1], domain[3], domain[5]] };
     // 対数の軸（文書 25 の FV23b）で描かない種類・設定の行: 図形なしで、説明だけ（値・パラメータの定義はそのまま）
-    let log_drawn = if logs.any() { log_axes::rewrite(&plot, logs, &space) } else { log_axes::Drawn::Keep };
+    let log_drawn = if logs.any() { log_axes::rewrite(&plot, logs, &space, dom) } else { log_axes::Drawn::Keep };
     if logs.any() {
         let settings = space.rotation_matrix().is_some() || !coord_src.trim().is_empty() || surface_drawn || hidden.first().is_some_and(|&m| m == 2.0 || m == 3.0 || m == 5.0);
         let colored = !matches!(complex_mode, mesh::ComplexMode::Off | mesh::ComplexMode::Param) && !matches!(plot, equation::Plot::Param { .. } | equation::Plot::Scene(_));
@@ -3462,7 +3464,7 @@ fn plot_body(
     // 値の塗り（SL4）の式は、はじめからずらす前の式で作ってある（位置 c は uPos）
     if ctx.flat_pos() != 0.0 && built.gpu2d.is_some() && !built.value_paint {
         if let (true, source) = &flat_gpu {
-            built.gpu2d = source.as_ref().and_then(|s| match if logs.any() { log_axes::rewrite(s, logs, &space) } else { log_axes::Drawn::Keep } {
+            built.gpu2d = source.as_ref().and_then(|s| match if logs.any() { log_axes::rewrite(s, logs, &space, dom) } else { log_axes::Drawn::Keep } {
                 log_axes::Drawn::Plot(s) => unshifted_gpu2d(&s, &plot, &ctx),
                 _ => unshifted_gpu2d(s, &plot, &ctx),
             });
@@ -3614,6 +3616,12 @@ fn plot_body(
         }
         None => built.inner,
     };
+    // 対数の軸で、成分がちょうど 0 の点は −∞ になる。線の切れ目にする（描画の側は有限の数か NaN だけを受け取る）
+    if logs.any() {
+        for p in inner.positions.chunks_exact_mut(3).filter(|p| p.iter().any(|v| v.is_infinite())) {
+            p.fill(f32::NAN);
+        }
+    }
     // 2D の切り口で、射影してから線にした媒介変数表示の曲面
     let curve = built.curve || (ctx.flat_slice && built.shape.is_some());
     // 2D の切り口で、形が切り口の位置によるか（点を作ってから切る曲面・縦の座標を使う式）
@@ -6359,10 +6367,11 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
         let mut solve_to = |t1: f64| {
             if (t1 - t0).abs() > 0.0 && ctx.logs.any() {
                 // 対数の軸（文書 25 の FV23b）: 小さい側でも点が足りるように、写した先で等間隔に近い時刻ごとに区切って解く
+                let tol = (log_axes::least(ctx.logs, &dom).min(ode::TOL.0), ode::TOL.1);
                 let mut pts = vec![(t0, init.clone())];
                 for t in log_axes::times(ctx.logs, o.one.and_then(|(x, _)| space.axes.iter().position(|&a| a == x)), (lo, hi), t0, t1) {
                     let (from, y) = pts.last().cloned().expect("始めの点");
-                    let s = ode::solve(&mut f, from, &y, t, ode::Options { max_steps: opt.max_steps.min(left), ..opt });
+                    let s = ode::solve_tol(&mut f, from, &y, t, ode::Options { max_steps: opt.max_steps.min(left), ..opt }, tol);
                     pts.extend(s.points.into_iter().skip(1));
                     truncated |= s.truncated;
                     if pts.last().is_none_or(|p| p.0 != t) {
@@ -6399,7 +6408,11 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
         if !points.is_empty() {
             points.extend(std::iter::repeat_n(f64::NAN, dims));
         }
-        let drawn = &seq[first.saturating_sub(1)..(last + 2).min(seq.len())];
+        // 対数の軸では、始まりの外の点が 0 以下なら入れない（描けない点なので）
+        let before = first.saturating_sub(1);
+        let axis = o.one.and_then(|(x, _)| space.axes.iter().position(|&a| a == x));
+        let first = if axis.is_some_and(|a| ctx.logs.on(a)) && seq[before].0 <= 0.0 { first } else { before };
+        let drawn = &seq[first..(last + 2).min(seq.len())];
         // 厳密解があれば、同じ時刻の点を式の値に置き換える（数値解と合わなければ数値解のまま）
         if !exact_list.is_empty() {
             let found = exact_list.iter().find(|e| close(e.t0, t0) && e.init.iter().zip(init).all(|(a, b)| close(*a, *b))).and_then(|e| {

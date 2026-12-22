@@ -122,9 +122,14 @@ pub(crate) fn floor_scale(y0: &[f64]) -> f64 {
 
 /// `y0` から、時刻 `t0` から `t1` へ（t1 < t0 なら過去へ）解く。`f(t, y, dy)` は dy に右辺を書く
 pub fn solve(f: &mut dyn FnMut(f64, &[f64], &mut [f64]), t0: f64, y0: &[f64], t1: f64, opt: Options) -> Solution {
+    solve_tol(f, t0, y0, t1, opt, TOL)
+}
+
+/// [`solve`] と同じで、1 歩の誤差の許し（絶対, 相対）を変えられる（対数の軸では、小さい値の桁も見えるので床を下げる）
+pub fn solve_tol(f: &mut dyn FnMut(f64, &[f64], &mut [f64]), t0: f64, y0: &[f64], t1: f64, opt: Options, tol: (f64, f64)) -> Solution {
     let n = y0.len();
     let mut points = vec![(t0, y0.to_vec())];
-    let truncated = solve_with(f, t0, y0, t1, opt, &mut |s: &Step| {
+    let truncated = solve_with_tol(f, t0, y0, t1, opt, tol, &mut |s: &Step| {
         // 弦が長ければ、エルミートの 3 次補間で間を埋める
         let chord = (0..opt.arc_dims.min(n)).map(|i| (s.y1[i] - s.y0[i]).powi(2)).sum::<f64>().sqrt();
         if chord > opt.chord && opt.chord > 0.0 {

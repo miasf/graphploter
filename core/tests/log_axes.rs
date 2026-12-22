@@ -219,6 +219,27 @@ fn regions_have_the_right_area_and_edges() {
 }
 
 #[test]
+fn small_values_are_not_lost_beside_huge_ones() {
+    // xy < c は X + Y < log₁₀ c。±5 の正方形（値は 10⁻¹⁰ 〜 10¹⁰）で、対角線の下の面積
+    let v = [-5.0, 5.0, -5.0, 5.0];
+    for (src, want) in [("x y<1", 50.0), ("x y<=1", 50.0), ("x y>1", 50.0), ("x y<0.000001", 8.0), ("x y>1000000", 8.0), ("y<x^2", 50.0), ("y/x>100", 32.0)] {
+        let m = draw(src, BOTH, v);
+        assert!((area(&m) - want).abs() < 0.05, "{src}: {} {}", area(&m), m.kind());
+    }
+    // 小さい円 (x − 0.002)² + (y − 0.003)² = 10⁻⁶ と、大きい円
+    for (src, c, r) in [("(x-0.002)^2+(y-0.003)^2=0.000001", [0.002, 0.003], 0.001), ("(x-5000)^2+(y-9000)^2=16000000", [5000.0, 9000.0], 4000.0)] {
+        let p = xy(&draw(src, BOTH, v).positions());
+        assert!(p.len() > 50, "{src}");
+        assert!(p.iter().all(|q| (((10f64.powf(q[0]) - c[0]).hypot(10f64.powf(q[1]) - c[1])) / r - 1.0).abs() < 0.05), "{src}");
+    }
+    // 触れるだけの零点・両辺が同時に 0 になる点
+    let p = xy(&draw("(x-1)^2=0", BOTH, [-1.0, 1.0, -1.0, 1.0]).positions());
+    assert!(!p.is_empty() && p.iter().all(|q| q[0].abs() < 1e-4), "{p:?}");
+    let mut m = draw("x-1=(y-1)^2", BOTH, [-0.5, 1.0, -1.0, 0.6]);
+    assert!(xy(&m.take_positions()).iter().any(|q| q[0].abs() < 1e-3 && q[1].abs() < 0.05));
+}
+
+#[test]
 fn sets_of_points_by_conditions_are_regions() {
     // {(x, y) ∣ x < y < 10x}: 両対数で幅 1 の斜めの帯。[0, 2] × [0, 3] に全部入る
     let m = draw("⦃(x,y)∣x<y∧y<10x⦄", BOTH, [0.0, 2.0, 0.0, 3.0]);
@@ -286,6 +307,8 @@ fn a_parametric_curve_follows_its_components() {
     let mut m = draw("(t,t^3)", BOTH, WIDE);
     let p = m.take_positions();
     assert!(worst(&p, WIDE, |x| 3.0 * x) < 1e-4);
+    // 無限の点は渡さない
+    assert!(p.iter().all(|v| !v.is_infinite()));
     let r = reach(&p, WIDE);
     assert!(r[0] < -0.6 && xy(&p).iter().any(|q| q[1] < -4.0) && (r[1] - 1.0).abs() < 1e-3, "{r:?}");
 }
@@ -299,12 +322,20 @@ fn solutions_of_equations_are_moved() {
     let mut m = draw("y'=-y,y(0)=100", Y, v);
     let p = m.take_positions();
     assert!(worst(&p, v, |x| 2.0 - x / std::f64::consts::LN_10) < 2e-3, "{}", m.kind());
-    assert!(m.kind().contains("傾きの場は、対数の軸では描きません") && m.kind().starts_with("常微分方程式の解曲線"), "{}", m.kind());
+    assert!(!m.kind().contains(LOST) && m.kind().contains("傾きの場は、対数の軸では描きません") && m.kind().starts_with("常微分方程式の解曲線"), "{}", m.kind());
+    // 10⁻²⁰ まで縮んでも直線のまま（解くときの誤差の床に埋もれない）
+    let v = [0.0, 60.0, -20.0, 1.0];
+    let mut m = draw("y'=-y+0x,y(0)=1", Y, v);
+    assert!(worst(&m.take_positions(), v, |x| -x / std::f64::consts::LN_10) < 5e-3);
     // y′ = 2y/x, y(1) = 1 → y = x²。小さい側でも曲がらない
     let mut m = draw("y'=2y/x,y(1)=1", BOTH, WIDE);
     let p = m.take_positions();
     assert!(worst(&p, WIDE, |x| 2.0 * x) < 2e-3);
-    assert!(reach(&p, WIDE)[0] < -0.98);
+    assert!(reach(&p, WIDE)[0] < -0.98 && !m.kind().contains(LOST));
+    // 始まり x = 0 は対数の軸に無いが、描ける所には影響しない: y′ = −y, y(0) = 500
+    let mut m = draw("y'=-y,y(0)=500", BOTH, WIDE);
+    assert!(!m.kind().contains(LOST), "{}", m.kind());
+    assert!(worst(&m.take_positions(), WIDE, |x| 500f64.log10() - 10f64.powf(x) / std::f64::consts::LN_10) < 5e-3);
 }
 
 #[test]
