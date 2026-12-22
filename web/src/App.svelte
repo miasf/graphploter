@@ -6,7 +6,7 @@
   import { FRACTAL_DEFAULTS, ITERATE_SECONDS_PER_STEP, ZOOM_PLAY_PER_SECOND, fractalRadius, iterateBox, iterateGrid, iterateT, savedFractal, zoomWidth } from './lib/fractalStyle'
   import { requestExact } from './lib/exactClient'
   import { complexEvalSource } from './lib/complexEval'
-  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, isBooleanNotation, looksLikeLogic, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
+  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, isBooleanNotation, offersLogic, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
   import { blankMatrix, linearRowLatex, matrixDefinition, matrixShape, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { LINEAR_ROW, linearHiddenBits, linearInfoTexts, linearLabel, linearPathText, LINEAR_RANK_GROUP, linearRoleBits, linearTexts, linearToggled, swapLinearInfo } from './lib/linearKeys'
   import type { Keys as LinearKeys } from './lib/linearKeys'
@@ -9562,7 +9562,7 @@
               // GPU を使わなかった理由（⚙ の描画の方法の欄と同じ。f32 で桁が足りない式を数える。文書 22 の RC3）
               gpuReason: it.gpuReason || null,
               // 誤りの下に出す読み替えのボタン（「x を v と読む」。RD10）
-              buttons: [readAsUnused(it.error, it.latex, text)?.label, !it.boolean && !it.param && looksLikeLogic(it.latex, it.kind) ? 'ブール代数として読む' : undefined].filter(Boolean),
+              buttons: [readAsUnused(it.error, it.latex, text)?.label, !it.boolean && !it.param && offersLogic(it.latex, it.kind) ? 'ブール代数として読む' : undefined].filter(Boolean),
               // 「∫ 積分を描く」の図の行（一覧に出ない行。文書 21 の D11）
               integralView: (() => {
                 const v = integralItem(it)

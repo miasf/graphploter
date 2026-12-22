@@ -1,6 +1,6 @@
 // 集合の計算（文書 26 の SN18: A + B・dom f・argmin・距離・p ノルム・conv）の書き方が、計算エンジン（core/src/views/setmath.rs。
 // テストは core/tests/set_math.rs）の読む文になること。実行: npm test -- latexSetMath
-import { latexToSetText, latexToText, looksLikeLogic } from './latex.ts'
+import { latexToSetText, latexToText, offersLogic } from './latex.ts'
 import { isSingleSet } from './views/lineMark.ts'
 
 let failures = 0
@@ -53,7 +53,7 @@ for (const [latex, saved, typed] of [
 check('印', ['\\left[0,1\\right]+\\left[2,3\\right]', 'C=\\left[0,1\\right]+\\left[2,3\\right]', '\\left\\{1,2\\right\\}+\\left\\{10,20\\right\\}', 'A+B', 'x+1'].map(isSingleSet), [true, true, true, false, false])
 
 // 集合の和と読めた行には、「ブール代数として読む」の案内を出さない
-check('案内', [looksLikeLogic('A+B', '不等式の領域（2D）'), looksLikeLogic('AB+BC', 'z = f(x, y)')], [false, true])
+check('案内', [offersLogic('A+B', '不等式の領域（2D）'), offersLogic('AB+BC', 'z = f(x, y)')], [false, true])
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latexSetMath: すべて成功')
