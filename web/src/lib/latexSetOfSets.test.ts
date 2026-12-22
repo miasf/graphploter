@@ -1,7 +1,7 @@
 // 集合の集合・行列の集合（文書 26 の SN21）の書き方が、計算エンジン（core/src/views/set_of_sets.rs・matrix_sets.rs。テストは
 // core/tests/set_of_sets.rs）の読む文になること。実行: npm test -- latexSetOfSets
 import { latexToSetText, latexToText } from './latex.ts'
-import { isSingleSet } from './views/lineMark.ts'
+import { isSingleSet, wantsPixel } from './views/lineMark.ts'
 import { neededDims } from './params.ts'
 
 let failures = 0
@@ -50,6 +50,9 @@ for (const [latex, saved, typed] of [
 
 // 打った行の印: 波括弧の読みが変わる行に付く
 check('印', [R`\{\{1,2\},\{3\}\}`, R`F=\{\emptyset,\{0\}\}`, R`\{0\}\in F`, R`y=\{x\}`].map((l) => isSingleSet(l)), [true, true, true, false])
+
+// 札が重なるかを決めるために、1 画素の幅を知らせる行
+check('画素', ['{cal_P} (A)', 'F=⦃∅,⦃0⦄⦄', 'F=⦃X⊆A∣abs(X)=2⦄', 'F', 'y=x^(2)', '⦃(x,y)∣x<1⦄'].map((t) => wantsPixel(t)), [true, true, true, true, false, false])
 
 // 「次元を 4 にする」のボタンは、説明の文でも出る
 check('次元の案内', neededDims('成分が 4 個の点の集合（次元を 4 にしてください。切り口か影を描けます） · 3 ms'), 4)

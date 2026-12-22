@@ -12,6 +12,9 @@ const SINGLE = new RegExp(String.raw`^(?:[^=∈∣]+=)?(?:[ℝℂℤℕℚ]|${HA
 /** 数の集合だけでできた行かもしれない文（名前だけの行も） */
 const NUMBERS = /^(?:[^=∈∣⦃]+=)?[^=∈∣⦃]*[ℝℂℤℕℚ∞][^=∈∣⦃]*$|^[\p{L}\d_{}]+$/u
 
+/** 集合の集合の行かもしれない文（包含の図の札が重なるかを決める。文書 26 の SN21）。名前だけの行は NUMBERS に当たる */
+const FAMILY = /_P\}|\{wp\}|∅|⊆|⦃[^∣⦄]*⦃/
+
 const attempt = (read: () => string) => {
   try {
     return read()
@@ -47,7 +50,7 @@ export function readsAsPair(latex: string): boolean {
 }
 
 /** 画面の 1 画素の幅を知らせる行か（計算エンジンの文。点が詰まりすぎるかを決めるのに使う） */
-export const wantsPixel = (source: string) => NUMBERS.test(source.replace(/\s+/g, ''))
+export const wantsPixel = (source: string) => NUMBERS.test(source.replace(/\s+/g, '')) || FAMILY.test(source)
 
 /**
  * 行の式が before から after に書き換わったときの ⚙ の値。集合の行になれば印を付け、ならなくなれば外す。数 2 つの組でなくなれば「区間」の選択も外す。
