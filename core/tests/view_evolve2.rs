@@ -98,6 +98,7 @@ fn a_heated_bell_spreads() {
     assert!((squares[240] / squares[0] - 1.0 / 9.0).abs() < 1e-3);
     assert!(f.noted("格子の刻みを半分にした差 0.00") && f.noted("64 × 64 と 128 × 128") && f.noted("端は傾き 0"), "{:?}", f.s.notes);
     assert!(f.s.kind.contains("平面の上の時間発展"));
+    assert!(f.noted("色は u の値（0 〜 0.9"), "{:?}", f.s.notes);
 }
 
 #[test]

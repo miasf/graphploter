@@ -12,7 +12,7 @@
     return Number.isFinite(v) ? v : fallback
   }
   /** 平面の上の式か（計算エンジンの種類の文。まだ計算していない行は、u(x, y, 0) があるか） */
-  const plane = $derived(item.scene ? /^平面の上/.test(item.kind ?? '') : /\(x,\s*y,/.test(item.latex.replaceAll('\\left', '')))
+  const plane = $derived(item.scene ? (item.kind ?? '').includes('平面の上の時間発展') : /\(x,\s*y,/.test(item.latex.replaceAll('\\left', '')))
   /** 選んだ値（空なら既定に戻す） */
   const pick = (key: string) => (e: Event & { currentTarget: HTMLSelectElement }) => onView({ [key]: e.currentTarget.value || undefined })
 </script>

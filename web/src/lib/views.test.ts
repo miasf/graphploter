@@ -143,7 +143,7 @@ else {
   for (const t of scene.frames!.tracks) {
     // 1 コマの数は、相手の層の数と合う
     const layer = t.layer === 'lines' || t.layer === 'points' || t.layer === 'fills' ? scene[t.layer][t.index].n : t.layer === 'arrows' ? scene.arrows.n : scene.cells!.n
-    const want = { all: layer, axis: layer / 3, values: t.layer === 'cells' ? layer : layer / 3, shown: 2 }[t.part]
+    const want = { all: layer, axis: layer / 3, values: t.layer === 'cells' ? layer : layer / 3, raised: layer / 3, shown: 2 }[t.part]
     check(`コマ ${t.layer} ${t.part}`, frameOf(scene, t, 4).length, want)
   }
   check('小さなグラフ', [scene.graphs[0].title, part(scene, scene.graphs[0].xs).length, scene.graphs[0].series.map((s) => s.name), scene.graphs[0].follow], ['端の高さ', 5, ['左', '右'], 'frames'])

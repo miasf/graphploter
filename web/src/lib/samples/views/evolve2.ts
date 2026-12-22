@@ -18,7 +18,7 @@ export const SAMPLES: ViewSamples = {
       items: [
         { latex: 'a=1', param: 'a', options: slider(0.3, 2.7, 0.1) },
         {
-          latex: String.raw`u_t=\Delta u,u\left(x,y,0\right)=4e^{-3\left(x-a\right)^2-3\left(y-0.6\right)^2},u\left(0,y,t\right)=0,u\left(3,y,t\right)=0,u\left(x,2,t\right)=0,u_y\left(x,0,t\right)=0,0\le t\le0.4`,
+          latex: String.raw`u_t=\Delta u,u\left(x,y,0\right)=4e^{-4\left(x-a\right)^2-4\left(y-0.6\right)^2},u\left(0,y,t\right)=0,u\left(3,y,t\right)=0,u\left(x,2,t\right)=0,u_y\left(x,0,t\right)=0,0\le t\le0.4`,
           options: { color: RED },
         },
       ],

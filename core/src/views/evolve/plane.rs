@@ -1173,7 +1173,9 @@ fn finish(row: &Row, task: &Task, kind: String) -> Result<Scene, String> {
     let name = pretty(&p.unknowns[which].name);
     let values = &run.frames[which];
     let (low, high) = values.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(l, h), v| (l.min(*v), h.max(*v)));
-    let mut told = format!("色は {name} の値（{} 〜 {}。どの時刻も同じ目盛り）", number(f64::from(low)), number(f64::from(high)));
+    // 幅に比べてとても小さい端は 0 と書く（5.9×10^−9 〜 4 → 0 〜 4）
+    let end = |v: f32| number(if v.abs() < 1e-5 * (high - low) { 0.0 } else { f64::from(v) });
+    let mut told = format!("色は {name} の値（{} 〜 {}。どの時刻も同じ目盛り）", end(low), end(high));
     if p.unknowns.len() > 1 {
         let others: Vec<String> = p.unknowns.iter().enumerate().filter(|u| u.0 != which).map(|u| pretty(&u.1.name)).collect();
         told.push_str(&format!("。{} は ⚙「見る量」で", others.join("・")));
