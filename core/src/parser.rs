@@ -2060,6 +2060,8 @@ impl Parser<'_> {
                     }
                 }
                 if !rels.is_empty() && matches!(self.peek(), Tok::Comma | Tok::Semi | Tok::RParen) {
+                    let kinds: Vec<Rel> = rels.chars().map(|c| match c { '<' => Rel::Lt, '≤' => Rel::Le, '>' => Rel::Gt, '≥' => Rel::Ge, _ => Rel::Eq }).collect();
+                    let exprs = crate::expand::extremum::by_bounds(exprs, &kinds);
                     args.push(Expr::Op { op: format!("rel:{rels}"), args: exprs });
                     continue;
                 }

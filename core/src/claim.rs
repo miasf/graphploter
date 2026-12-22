@@ -98,7 +98,8 @@ pub(crate) fn claim_row(source: &str, params: &Params, space: &Space) -> Option<
         return None;
     }
     // 論理・集合の記号（≠ のほか）のある行は論理式の道。2 次形式・± は今の道
-    if chars.iter().any(|&c| c != '≠' && crate::parser::LOGIC_CHARS.contains(c)) || source.contains("vec_x") || chars.iter().any(|&c| c == '±' || c == '∓') {
+    // （最小・最大の範囲 `@min(t∈(0,1))` の ∈ は数えない。文書 26 の SN13）
+    if crate::expand::extremum::outside_heads(source).chars().any(|c| c != '≠' && crate::parser::LOGIC_CHARS.contains(c)) || source.contains("vec_x") || chars.iter().any(|&c| c == '±' || c == '∓') {
         return None;
     }
     let head = source.trim_start().strip_prefix('@').map(|s| s.chars().take_while(|c| c.is_ascii_alphanumeric()).collect::<String>());
@@ -125,7 +126,10 @@ pub(crate) fn claim_row(source: &str, params: &Params, space: &Space) -> Option<
         })
         .collect();
     let not_claim = || approx.then(|| Err(APPROX_ONLY.to_string()));
-    let Ok(chains) = crate::parser::parse_system_with(&text, &crate::expand::names()) else { return not_claim() };
+    let Ok(mut chains) = crate::parser::parse_system_with(&text, &crate::expand::names()) else { return not_claim() };
+    for c in &mut chains {
+        c.exprs = crate::expand::extremum::by_bounds(std::mem::take(&mut c.exprs), &c.rels);
+    }
     let spans = expr_spans(&chars, &chains);
     let mut links = Vec::new();
     let mut bare = Vec::new();

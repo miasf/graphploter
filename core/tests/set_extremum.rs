@@ -243,3 +243,79 @@ fn through_definitions() {
     let g = s.shape("y=@min(t∈(0,3)) f(t)");
     assert!(g.ends.iter().all(|p| (p[1] + 1.0).abs() < 1e-6) && !g.ends.is_empty(), "{g:?}");
 }
+
+/// 下限・上限の不等式。上限が ∞ でも、どの x も入る
+#[test]
+fn bounds_inside_inequalities() {
+    let s = Sets::new();
+    s.member("⦃x∣@inf(t∈(0,1)) (x+t)<1⦄", &[0.99], &[1.0]);
+    s.member("⦃x∣@inf(t∈(0,1)) (x+t)<=1⦄", &[0.99, 1.0], &[1.01]);
+    s.member("⦃x∣@inf(t∈(0,1)) (x+t)>=1⦄", &[1.0], &[0.99]);
+    s.member("⦃x∣@inf(t∈(0,1)) (x+t)>1⦄", &[1.01], &[1.0]);
+
+    // 値が決まる式は、∃ の等分点の近似でなく値で（16 等分では 1/t は 16 まで）
+    for row in ["⦃x∣x<@max(t∈(0,1]) (1/t)⦄", "⦃x∣x<@sup(t∈(0,1]) (1/t)⦄"] {
+        s.same(row, "⦃x∣x<∞⦄");
+    }
+    s.member("⦃x∣x<=@max(t∈(0,1)) t⦄", &[0.99], &[1.0]);
+    s.same("y>@min(t∈(0,1)) (x+t^2-t)", "y>x-1/4");
+}
+
+/// 場合分けの条件でも、不等式の中の最小は下限で読む
+#[test]
+fn inside_cases() {
+    let s = Sets::new();
+    s.same("y=@cases(2,@min(t∈(0,1)) (x+t)<1;0)", "y=@cases(2,x<1;0)");
+    s.same("y=@cases(2,-1<@max(t∈(0,1)) (x+t);0)", "y=@cases(2,x>-2;0)");
+    assert!(s.error("y=@cases(2,@min(t∈(0,1)) (x+t)<=1;0)").contains("最小値は無い"));
+}
+
+/// 3 次式の全部の端の開閉: 最大は、内側の極大か、閉じた端で取られるときだけある
+#[test]
+fn cubics() {
+    for (b, c) in [(0, -3), (-3, 0), (1, 1), (-1, -5), (2, 0), (0, 0), (3, 3)] {
+        let f = |t: f64| t.powi(3) + b as f64 * t * t + c as f64 * t;
+        // f′ = 3t² + 2bt + c の、符号の変わる根
+        let disc = (4 * b * b - 12 * c) as f64;
+        let roots: Vec<f64> = if disc > 0.0 { [-1.0, 1.0].map(|s| (-2.0 * b as f64 + s * disc.sqrt()) / 6.0).to_vec() } else { vec![] };
+        for (lo, hi) in [(-2, 2), (-1, 3), (0, 1), (-3, -1)] {
+            for (r, lo_open, hi_open) in openings(&lo.to_string(), &hi.to_string()) {
+                let (a, z) = (lo as f64, hi as f64);
+                let inside: Vec<f64> = roots.iter().copied().filter(|t| a < *t && *t < z).collect();
+                let top = |v: &[f64]| v.iter().map(|&t| f(t)).fold(f64::NEG_INFINITY, f64::max);
+                let ends: Vec<f64> = [(a, lo_open), (z, hi_open)].iter().filter(|e| !e.1).map(|e| e.0).collect();
+                let (all, taken) = (top(&[&inside[..], &[a, z]].concat()), top(&[&inside[..], &ends].concat()));
+                let body = format!("(t^3+({b})t^2+({c})t)");
+                // 閉じた範囲も、集合で書いた頭で読む
+                let src = format!("@max(t∈{r}) {body}");
+                if taken >= all - 1e-9 {
+                    is(&src, all);
+                } else {
+                    assert!(value(&src).is_err_and(|e| e.contains("最大値は無い")), "{src}: {:?}（上限 {all} は取られない）", value(&src));
+                }
+                is(&format!("@sup(t∈{r}) {body}"), all);
+            }
+        }
+    }
+}
+
+/// 数だけの主張の行
+#[test]
+fn claims() {
+    let s = Sets::new();
+    for (row, holds) in [
+        ("@inf(t∈(0,1)) t=0", true),
+        ("@sup(t∈[0,1)) t=1", true),
+        ("@inf(t∈(0,1)) t=1", false),
+        ("@min(t∈(0,1)) t<1", true),
+        ("@min(t∈(0,1)) t<0", false),
+        ("@min(t∈(0,1)) t>=0", true),
+        ("-3<@sup(t∈(0,1]) (1/t)", true),
+        ("@min(t∈ℝ) (t^2-2t)=-1", true),
+    ] {
+        let k = s.read(row).unwrap_or_else(|e| panic!("{row}: {e}"));
+        assert!(k.contains(if holds { "成り立つ（真）" } else { "成り立たない（偽）" }), "{row}: {k}");
+    }
+    // 無い最小値は、何とも等しくない。どちらとも言わずに、無いと知らせる
+    assert!(s.error("@min(t∈(0,1)) t=0").contains("最小値は無い（下限は 0。取られない）"));
+}

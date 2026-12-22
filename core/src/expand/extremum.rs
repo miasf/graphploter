@@ -26,6 +26,15 @@ pub(crate) fn is_name(name: &str) -> bool {
     matches!(name, "max" | "min" | "sup" | "inf")
 }
 
+fn is_max(name: &str) -> bool {
+    matches!(name, "max" | "sup")
+}
+
+/// 下限・上限（取られなくてもよいほう）か
+fn is_bound(name: &str) -> bool {
+    matches!(name, "sup" | "inf")
+}
+
 /// 頭 `@min(t∈S)` の S の、節の引数 [下の端, 上の端, 印]。区間と ℝ だけ
 pub(crate) fn range_args(set: SetE) -> Option<Vec<Expr>> {
     let (lo, hi, lo_open, hi_open) = match set {
@@ -48,9 +57,10 @@ fn range_set(args: &[Expr]) -> Option<SetE> {
 // 不等式の中
 // ---------------------------------------------------------------------------
 
-/// 端の開いた最小・最大 1 つ（最大か・文字・範囲・中身）
+/// 端の開いた最小・最大・下限・上限 1 つ（最大・上限か・下限と上限か・文字・範囲・中身）
 struct Open {
     max: bool,
+    bound: bool,
     var: String,
     range: SetE,
     body: Expr,
@@ -64,8 +74,8 @@ fn open_extremum(e: &Expr) -> Option<Open> {
         Some(Open { body: f(m.body.clone(), rest.clone()), ..m })
     };
     match e {
-        Expr::Binder { op, var, args, body } if op == "min" || op == "max" => {
-            Some(Open { max: op == "max", var: var.clone(), range: range_set(args)?, body: (**body).clone() })
+        Expr::Binder { op, var, args, body } if is_name(op) => {
+            Some(Open { max: is_max(op), bound: is_bound(op), var: var.clone(), range: range_set(args)?, body: (**body).clone() })
         }
         Expr::Neg(a) => open_extremum(a).map(|m| Open { max: !m.max, body: neg(m.body), ..m }),
         Expr::Bin(BinOp::Add, a, b) => shifted(a, b, &add).or_else(|| shifted(b, a, &add)),
@@ -99,36 +109,95 @@ impl Open {
     }
 }
 
-/// 不等式の連鎖の、端の開いた最小・最大を片側に持つ所を ∃・∀ に直した論理式（無ければ None）。
+/// 「左 `rel` 右」の片側の最小・最大を量化に直すとき、∃ か（最小が小さい側・最大が大きい側にあれば「どれかの t で」）
+fn some(m: &Open, left: bool, rel: Rel) -> bool {
+    (left == matches!(rel, Rel::Lt | Rel::Le)) != m.max
+}
+
+/// 最小・最大が取られるかによらず、下限・上限で読んで同じになるか（$\min f<c$ と $\min f\ge c$）
+fn by_bound(m: &Open, left: bool, rel: Rel) -> bool {
+    some(m, left, rel) == matches!(rel, Rel::Lt | Rel::Gt)
+}
+
+impl Open {
+    /// 下限・上限の節
+    fn into_bound(self) -> Option<Expr> {
+        let args = range_args(self.range)?;
+        Some(Expr::Binder { op: if self.max { "sup" } else { "inf" }.into(), var: self.var, args, body: Box::new(self.body) })
+    }
+
+    /// 範囲が数だけで、中身の t の項がほかの文字を含まないか（下限・上限が、値として正確に決まる）
+    fn alone(&self) -> bool {
+        let SetE::Interval { lo, hi, .. } = &self.range else { return false };
+        let mut names = Vec::new();
+        [lo, hi, &split(&self.body, &self.var).0].into_iter().for_each(|e| e.collect_vars(&mut names));
+        names.iter().all(|n| *n == self.var)
+    }
+}
+
+/// 不等式の連鎖の、端の開いた最小・最大を片側に持つ所を直した論理式（無ければ None）。
 ///
 /// $\min_{t\in S}f<c$ は $\exists t\in S,\ f<c$、$\min_{t\in S}f>c$ は $\forall t\in S,\ f>c$（最大はその逆）。最小が取られるときは同じ意味で、
-/// 取られないときは下限で読んだ集合になる: $<c$ は下限が c より小さい所、$\le c$ も端で取られないので下限が c より小さい所（SN2 の規則）
+/// 取られないときは下限で読んだ集合になる: $<c$ は下限が c より小さい所、$\le c$ も端で取られないので下限が c より小さい所（SN2 の規則）。
+/// 下限の値が決まる式なら、$<c$・$\ge c$ は ∃・∀ にせず下限の値で
 pub(crate) fn condition(chain: &Chain) -> Option<Formula> {
-    let extrema: Vec<Option<Open>> = chain.exprs.iter().map(open_extremum).collect();
-    if !extrema.iter().any(Option::is_some) || chain.rels.contains(&Rel::Eq) {
+    let extrema: Vec<bool> = chain.exprs.iter().map(|e| open_extremum(e).is_some_and(|m| !m.bound)).collect();
+    if !extrema.contains(&true) || chain.rels.contains(&Rel::Eq) {
         return None;
     }
     let mut parts = Vec::with_capacity(chain.rels.len());
     for (k, rel) in chain.rels.iter().enumerate() {
         let (l, r) = (&chain.exprs[k], &chain.exprs[k + 1]);
         let pair = |l: Expr, r: Expr| Formula::Chain(Chain { exprs: vec![l, r], rels: vec![*rel], pos: vec![chain.pos[k], chain.pos[k + 1]] });
-        let less = matches!(rel, Rel::Lt | Rel::Le);
+        if !extrema[k] && !extrema[k + 1] {
+            parts.push(pair(l.clone(), r.clone()));
+            continue;
+        }
         // 両側にあるときは、右は値のまま（最小が無ければ、その文が誤りに出る）
-        let (left, m, other) = match (extrema[k].as_ref(), extrema[k + 1].as_ref()) {
-            (Some(_), _) => (true, open_extremum(l)?, r),
-            (None, Some(_)) => (false, open_extremum(r)?, l),
-            _ => {
-                parts.push(pair(l.clone(), r.clone()));
-                continue;
-            }
-        };
-        let m = m.apart_from(other);
-        // 最小が小さい側・最大が大きい側にあれば「どれかの t で」、逆なら「どの t でも」
-        let exists = (left == less) != m.max;
-        let body = if left { pair(m.body, other.clone()) } else { pair(other.clone(), m.body) };
-        parts.push(Formula::Quant { exists, var: m.var, range: Some(Box::new(m.range)), body: Box::new(body) });
+        let left = extrema[k];
+        let (side, other) = if left { (l, r) } else { (r, l) };
+        let place = |e: Expr| if left { pair(e, other.clone()) } else { pair(other.clone(), e) };
+        let m = open_extremum(side)?.apart_from(other);
+        parts.push(if by_bound(&m, left, *rel) && m.alone() {
+            place(m.into_bound()?)
+        } else {
+            Formula::Quant { exists: some(&m, left, *rel), var: m.var, range: Some(Box::new(m.range)), body: Box::new(place(m.body)) }
+        });
     }
     Some(if parts.len() == 1 { parts.remove(0) } else { Formula::And(parts) })
+}
+
+/// 関係の連鎖の、取られるかが答えに関わらない最小・最大（$\min f<c$・$\min f\ge c$）を、下限・上限に替える（∃・∀ にできない、場合分けの条件と主張の行）
+pub(crate) fn by_bounds(exprs: Vec<Expr>, rels: &[Rel]) -> Vec<Expr> {
+    let bound = |e: &Expr, k: usize| {
+        let m = open_extremum(e)?;
+        let free = |left: bool, rel: Option<&Rel>| rel.is_none_or(|r| *r != Rel::Eq && by_bound(&m, left, *r));
+        let both = !rels.is_empty() && free(true, rels.get(k)) && free(false, k.checked_sub(1).and_then(|k| rels.get(k)));
+        both.then(|| m.into_bound()).flatten()
+    };
+    exprs.into_iter().enumerate().map(|(k, e)| bound(&e, k).unwrap_or(e)).collect()
+}
+
+/// 行の文から、最小・最大の範囲の頭 `@min(t∈(0,1))` の中身を除いたもの（論理・集合の記号のある行かを見る前に）
+pub(crate) fn outside_heads(source: &str) -> String {
+    let mut out = String::with_capacity(source.len());
+    let mut rest = source;
+    while let Some(at) = rest.find('@') {
+        out.push_str(&rest[..=at]);
+        rest = &rest[at + 1..];
+        let name: String = rest.chars().take_while(char::is_ascii_alphanumeric).collect();
+        if !is_name(&name) || !rest[name.len()..].starts_with('(') {
+            continue;
+        }
+        let mut depth = 0i32;
+        let end = rest.char_indices().find(|&(_, c)| {
+            depth += matches!(c, '(' | '[') as i32 - matches!(c, ')' | ']') as i32;
+            depth == 0 && matches!(c, ')' | ']')
+        });
+        let Some((end, _)) = end else { break };
+        rest = &rest[end + 1..];
+    }
+    out + rest
 }
 
 /// 論理式として読む行か: 端の開いた最小・最大を片側に持つ不等式の行（`logic_line` が、行を論理式の道へ送るか決める）
@@ -170,7 +239,7 @@ impl Expander<'_> {
     /// 範囲を集合で書いた最小・最大・下限・上限。`args` は [`range_args`] の 3 つ
     pub(super) fn open_extremum(&mut self, op: &str, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
         let [lo, hi, Expr::Num(ends)] = args else { return Err("max・min は、max_{t ∈ [0, 1]} の形で範囲を書いてください".into()) };
-        let (max, bound) = (matches!(op, "max" | "sup"), matches!(op, "sup" | "inf"));
+        let (max, bound) = (is_max(op), is_bound(op));
         // 名前を並べた最小 min_{s, t}: 内側の最小がどの s でも無ければ全体の最小も無い。文に出す下限は、全体の下限
         if let (false, Expr::Binder { op: inner, .. }) = (bound, body) {
             if inner == op {
@@ -206,7 +275,7 @@ impl Expander<'_> {
         };
         let span = Span::new(a, b, ends & LO_OPEN != 0, ends & HI_OPEN != 0);
         if span.is_empty() {
-            return Err(format!("{} の範囲が空なので、{} はありません", shown(var), if bound { side } else { word }));
+            return Err(format!("{} の範囲が空なので、{}はありません", shown(var), if bound { side } else { word }));
         }
         if !g.uses_var(var) {
             return Ok(g);
@@ -223,12 +292,12 @@ impl Expander<'_> {
                 return Err(none_text(max, (alone || found.value.is_infinite()).then_some(found.value)));
             }
             if found.value.is_infinite() {
-                add_note(&format!("{side}は {}（{}に限りが無い）", fmt(found.value), words(max).2));
+                add_note(&format!("{side}は {}。{}に限りが無い", fmt(found.value), words(max).2));
             } else if found.taken.is_none() {
                 add_note(&if bound {
-                    format!("{side}は、調べた所までの値（ほかの所でこれを超えるかは確かめられていません）")
+                    format!("{side}は、調べた所までの値。ほかの所にもっと{}値があるかは確かめられていません", if max { "大きい" } else { "小さい" })
                 } else {
-                    format!("{word}として取られるかは確かめられていません（値は{side}の見積もり）")
+                    format!("{word}として取られるかは確かめられていません。値は{side}の見積もり")
                 });
             }
             return Ok(match rest {
@@ -315,7 +384,7 @@ const ENDLESS: &str = "範囲の端が無限で、中身がほかの文字によ
 
 fn note_open_end(max: bool, var: &str) {
     let (word, side, _) = words(max);
-    add_note(&format!("{} の範囲の開いた端でだけ近づく所があれば、そこに{word}は無く、描いているのは{side}（どこかは確かめられていません）", shown(var)));
+    add_note(&format!("{} の範囲の開いた端でだけ近づく所があれば、そこに{word}は無く、描いているのは{side}。どこがそうかは確かめられていません", shown(var)));
 }
 
 /// 入れ子の最小の、内側を下限に替えたもの
@@ -441,6 +510,12 @@ mod tests {
         for s in ["t", "t+sin(t)", "sin(t^2)", "sin(t)+sin(2^(1/2) t)", "sin(1/t)"] {
             assert_eq!(p(s), None, "{s}");
         }
+    }
+
+    #[test]
+    fn heads() {
+        assert_eq!(outside_heads("@min(t∈(0,1]) (t+x)<@sum(k,1,3) k ∧ @max(t∈ℝ) t"), "@ (t+x)<@sum(k,1,3) k ∧ @ t");
+        assert_eq!(outside_heads("x∈A"), "x∈A");
     }
 
     #[test]
