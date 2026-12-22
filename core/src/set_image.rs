@@ -1050,7 +1050,7 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
             set.complete
         };
         if !complete {
-            crate::expand::add_note("ここに描いた点・区間のほかにもあるかもしれません（全部を調べきれませんでした）");
+            crate::expand::add_note("調べきれなかった範囲があるので、描いた点・区間のほかにもあるかもしれません");
         }
     }
     let parts = if image.line.is_some() { &solved } else { &image.parts };
