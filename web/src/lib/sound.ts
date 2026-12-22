@@ -278,7 +278,10 @@ export interface Plan {
   notes: string[]
 }
 
+/** 1 秒にこれより少ない揺れは、波としては聞こえない */
 const FEW = 20
+/** 遅すぎて聞こえないときの知らせの頭（欄にも出す） */
+export const SLOW = '揺れが遅く、波では聞こえません。'
 
 /** 測った結果から、鳴らし方を決める。音にできなければ SoundError */
 export function planOf(stats: Stats, reader: Reader): Plan {
@@ -293,9 +296,10 @@ export function planOf(stats: Stats, reader: Reader): Plan {
   const notes: string[] = cut ? [`初めの ${points.toLocaleString('en-US')} 項までです（${cut}）`] : []
   const slow = (stats.turns / 2 / samples) * RATE
   if (s.mode === 'wave' && slow < FEW) {
-    const often = slow < 0.5 ? 'ほとんど揺れない' : `1 秒に ${Math.round(slow)} 回ほどしか揺れない`
+    // 欄には初めの 30 字ほどしか出ないので、することを先に書く
     const how = s.kind === 'function' ? '「高さとして」にするか、1 秒に進む x を増やしてください' : '「高さとして」にしてください'
-    notes.push(`${often}ので、波としては聞こえないか、ぷつっという音だけです（聞こえるのは 20 回から）。${how}`)
+    const often = slow < 0.5 ? 'ほとんど揺れません' : `1 秒に ${Math.round(slow)} 回ほどの揺れです`
+    notes.push(`${SLOW}${how}（今は${often}。聞こえるのは 1 秒に 20 回から）`)
   }
   if (clipped) notes.push('限りなく大きくなる所は、切りつめて鳴らします')
   if (stats.gaps > 0) notes.push('値の無い所は、音も無くなります')

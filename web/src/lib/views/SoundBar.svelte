@@ -4,10 +4,10 @@
   // 位置を保つ（docs/ui-layout.md）: 欄は高さの決まった 1 行だけで、押しても・鳴っても・理由の文が出ても、高さも中のボタンの位置も変わらない。
   // 設定（聞き方・始まり・長さ・速さ・音量）と長い文は、ブラウザの一番上の層に重ねる札（popover）に出すので、下の行は動かない。
   // 札は PC では欄の右（グラフの上）、スマホでは画面の上の端（シート・数式キーボードと重ならない所）に置く
-  import { onDestroy, untrack } from 'svelte'
+  import { onDestroy, tick, untrack } from 'svelte'
   import NumberInput from '../NumberInput.svelte'
   import {
-    defaultSpeed, fingerprint, getVolume, type Playing, playSound, setVolume, type SoundMode, soundSettings, type SoundState, speedKey,
+    defaultSpeed, fingerprint, getVolume, type Playing, playSound, setVolume, SLOW, type SoundMode, soundSettings, type SoundState, speedKey,
   } from '../sound'
   import { isSequenceRow } from './features'
   import type { ViewPanelProps } from './panels'
@@ -32,9 +32,9 @@
 
   const active = $derived(sound.phase === 'computing' || sound.phase === 'playing')
 
-  function tick() {
+  function follow() {
     at = playing?.position() ?? 0
-    frame = sound.phase === 'playing' ? requestAnimationFrame(tick) : 0
+    frame = sound.phase === 'playing' ? requestAnimationFrame(follow) : 0
   }
 
   function toggle() {
@@ -50,7 +50,7 @@
       if (s.phase === 'playing') {
         heard = s
         cancelAnimationFrame(frame)
-        frame = requestAnimationFrame(tick)
+        frame = requestAnimationFrame(follow)
       }
     })
     print = fingerprint(ask, settings)
@@ -70,6 +70,7 @@
     if (shape === before) return
     before = shape
     untrack(() => {
+      why = ''
       stop('式か設定が変わったので止めました')
       heard = null
       if (sound.phase === 'failed') sound = { phase: 'stopped' }
@@ -119,7 +120,7 @@
   const failed = $derived(sound.phase === 'failed')
   const notes = $derived(sound.phase === 'failed' ? [sound.message] : (heard?.notes ?? []))
   /** 聞こえないかもしれないときは、欄にも出す */
-  const hint = $derived(!failed && !why && sound.phase !== 'computing' ? (heard?.notes.find((n) => n.includes('聞こえない')) ?? '') : '')
+  const hint = $derived(!failed && !why && sound.phase !== 'computing' ? (heard?.notes.find((n) => n.startsWith(SLOW)) ?? '') : '')
 
   const outline = $derived.by(() => {
     const cols = heard?.outline ?? []
@@ -140,13 +141,17 @@
     card.style.left = `${narrow ? Math.max(8, (window.innerWidth - w) / 2) : row.right + 8}px`
     card.style.top = `${narrow ? 8 : Math.max(8, Math.min(row.top, window.innerHeight - h - 8))}px`
   }
-  function toggleCard() {
-    if (open) card.hidePopover()
-    else {
-      volume = getVolume()
-      card.showPopover()
-      place()
+  async function toggleCard() {
+    if (open) {
+      card.hidePopover()
+      return
     }
+    volume = getVolume()
+    // 中身を作って大きさが決まってから、置く所を決めて出す
+    open = true
+    await tick()
+    card.showPopover()
+    place()
   }
   function closeCard() {
     card.hidePopover()

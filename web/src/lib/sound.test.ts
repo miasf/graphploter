@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { latexToText } from './latex.ts'
 import {
-  type Ask, fingerprint, getVolume, HIGH, LOW, Outline, type Plan, planOf, Playing, playSound, RATE, Reader, render, setAudioFactory, setVolume,
+  type Ask, fingerprint, getVolume, HIGH, LOW, Outline, type Plan, planOf, Playing, playSound, RATE, Reader, render, setAudioFactory, SLOW, setVolume,
   type SoundSettings, soundSettings, type SoundState, speedKey, Stats, stopSound,
 } from './sound.ts'
 
@@ -172,12 +172,12 @@ check('丸めの揺れだけ', await failure(sound(askOf((x) => 3 + 1e-9 * Math.
 check('長さ 0', await failure(sound(askOf(Math.sin).ask, wave({ seconds: 0 }))), '長さ（秒）は、0 より大きい数にしてください')
 check('速さが負', await failure(sound(askOf(Math.sin).ask, wave({ speed: -1 }))), '1 秒に進む数は、0 より大きい数にしてください')
 for (const [name, f, want] of [
-  ['x²', (x: number) => x * x, 'ほとんど揺れない'],
-  ['5 Hz', (x: number) => Math.sin(2 * Math.PI * 5 * x), '1 秒に 5 回ほどしか揺れない'],
+  ['x²', (x: number) => x * x, '（今はほとんど揺れません。'],
+  ['5 Hz', (x: number) => Math.sin(2 * Math.PI * 5 * x), '（今は1 秒に 5 回ほどの揺れです。'],
 ] as const) {
   const { y, plan } = await sound(askOf(f).ask, wave())
   safe(name, y)
-  ok(`${name} は聞こえない知らせ`, plan.notes.length === 1 && plan.notes[0].startsWith(want), plan.notes)
+  ok(`${name} は聞こえない知らせ`, plan.notes.length === 1 && plan.notes[0].startsWith(SLOW) && plan.notes[0].includes(want), plan.notes)
 }
 check('25 Hz は知らせない', (await sound(askOf((x) => Math.sin(2 * Math.PI * 25 * x)).ask, wave())).plan.notes, [])
 
