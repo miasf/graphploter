@@ -105,6 +105,9 @@ mod sweep;
 /// 高い精度の数（文書 3 の K1。深い拡大の中心）
 pub mod bigfloat;
 pub mod perturb;
+/// 分野ごとの見方ができる機能（文書 25）: 絵の共通の形と、機能の表（足し方は `views/mod.rs` の頭）
+pub mod scene;
+pub mod views;
 
 use wasm_bindgen::prelude::*;
 
@@ -293,6 +296,8 @@ pub struct MeshResult {
     preimage: Option<(Vec<f64>, String, String)>,
     /// 外側の境界（文書 16）で、射影のときに説明に足した文（三角形の数など）。[`Shape::project`] が、射影し直した文に置き換える
     apparent_note: String,
+    /// 分野ごとの見方の機能の絵（文書 25。[`scene::Scene::pack`]）。機能の行・機能が絵を重ねた行でなければ None
+    scene: Option<scene::Packed>,
 }
 
 /// 軌跡の行（文書 6 の L2）の、曲線のほかに描くもの。座標は表示中の 3 つの座標（2D は縦 0）
@@ -484,6 +489,7 @@ impl MeshResult {
             source_holes: Vec::new(),
             source_dashed: Vec::new(),
             limit: None,
+            scene: None,
         }
     }
 }
@@ -1279,6 +1285,17 @@ impl MeshResult {
         self.diverging
     }
 
+    /// 分野ごとの見方の機能の絵（文書 25）の見出し（JSON。どの層が [`MeshResult::take_scene_data`] のどこから何個か・文・小さなグラフ・
+    /// つかめる点。形は `scene.rs` の `Scene::pack`、読む側は `web/src/lib/views/scene.ts`）。絵が無ければ空
+    pub fn scene_head(&self) -> String {
+        self.scene.as_ref().map_or(String::new(), |s| s.head.clone())
+    }
+
+    /// 同じく、全部の数を並べた 1 本の列
+    pub fn take_scene_data(&mut self) -> Vec<f32> {
+        self.scene.as_mut().map_or(Vec::new(), |s| std::mem::take(&mut s.data))
+    }
+
     /// 測地線の線（計画 N3）
     pub fn take_geodesic(&mut self) -> Vec<f32> {
         std::mem::take(&mut self.geodesic)
@@ -1573,6 +1590,7 @@ pub fn coord_grid(
     let target = c.apply_line(&mut positions, flat);
     let inner = mesh::Mesh { positions, target, ..Default::default() };
     Ok(MeshResult {
+        scene: None,
         locus: LocusMesh::default(),
         unfinished: String::new(),
         inner,
@@ -2665,8 +2683,9 @@ pub fn plot(
     let _slice = timing::begin_slice();
     // 図を作る途中の状態（リストの要素ごとの図形）の鍵: 頼みの全部の入力（画面は続きの頼みを同じ入力で出す）
     let defs = DEFINITIONS.with(|d| d.borrow().clone());
+    let view_settings = VIEW_SETTINGS.with(|s| s.borrow().clone());
     let key = timing::digest(&[
-        &source, &defs, &domain, &resolution, &implicit_resolution, &range_names, &ranges, &param_names, &param_values, &complex_params, &dims, &axes, &slice,
+        &source, &defs, &view_settings, &domain, &resolution, &implicit_resolution, &range_names, &ranges, &param_names, &param_values, &complex_params, &dims, &axes, &slice,
         &coord_ranges, &stack_names, &stack_ranges, &samples, &rotation, &center, &perspective, &complex_mode, &walls, &flat, &layers, &flat_slice, &flags,
     ]);
     let outer_key = timing::set_request_key(Some(key));
@@ -2717,6 +2736,8 @@ fn plot_body(
     let poi_partners = poi_spec.as_ref().filter(|s| s.only).map_or(String::new(), |s| s.partners.clone());
     LAST_USES_VERTICAL.with(|c| c.set(false));
     let hidden = HIDDEN_STYLE.with(|h| std::mem::take(&mut *h.borrow_mut()));
+    // 分野ごとの見方の ⚙ の値（文書 25）。誤りで途中で返っても次の呼び出しに残らないよう、最初に取り出す
+    let view_settings = VIEW_SETTINGS.with(|s| std::mem::take(&mut *s.borrow_mut()));
     // 設定の箱（文書 10 の VW3。その 1 回だけ効く）
     let home = HOME_BOX.with(|h| h.take());
     // 持ち上げの高さの切り詰めの幅（IV3）。誤りで途中で返っても次の呼び出しに残らないよう、最初に取り出す
@@ -2961,7 +2982,12 @@ fn plot_body(
     diagram::set_request(diagram_spec.map(|s| s.0));
     diagram::set_pixels(diagram_spec.and_then(|s| s.1));
     expand::take_series_stage();
+    // 分野ごとの見方の機能（文書 25）に渡すもの。注目する点だけの頼みでは、絵は要らない
+    let views_entered = views::enter(<[f64; 6]>::try_from(domain).expect("範囲は 6 つ"), flat, flags & FLAG_NO_REFINE != 0, !poi_only, &view_settings);
     let compiled = equation::compile_with(source, &consts, &space);
+    // 今までの道で描いた絵の上に重ねる絵
+    let overlay = views::take_overlay();
+    drop(views_entered);
     // 座標を含む ∞ の Σ・Π を展開したか（文書 19 の D28。⚙ の段 m は、曲線・曲面の陽関数の行だけ。入れ子の … の段 m と同じ）
     let series_used = expand::take_series_stage();
     diagram::set_request(None);
@@ -3138,6 +3164,14 @@ fn plot_body(
     if !coord_src.trim().is_empty() && matches!(plot, equation::Plot::Field { .. }) {
         return Err(err("座標系を選んだ式では、ベクトル場は描けません（成分をどの向きで読むかが決まらないため）"));
     }
+    if !coord_src.trim().is_empty() && (overlay.is_some() || matches!(plot, equation::Plot::Scene(_))) {
+        return Err(err("この行には座標系を選べません（⚙ の座標系を直交座標に戻してください）"));
+    }
+    // 分野ごとの見方の機能の絵（文書 25）
+    let scene_out = match &plot {
+        equation::Plot::Scene(s) => Some(s.pack(false)),
+        _ => overlay.map(|s| s.pack(true)),
+    };
     let coord = if coord_src.trim().is_empty() {
         None
     } else {
@@ -3226,7 +3260,7 @@ fn plot_body(
     // 表示していない座標の見せ方（2D 表示では今までどおり断面。ただし値の見せ方（断面の塗り分け・伝達関数・F の値）は、
     // 2D では断面の値の塗り。文書 10 の SL3）。3 変数の関数は見せ方によらず自分の描き方
     let hidden_on = hidden.first().is_some_and(|&m| m >= 1.0 && (!flat || m == 2.0 || m == 3.0 || m == 5.0))
-        && !matches!(plot, equation::Plot::Scalar { .. })
+        && !matches!(plot, equation::Plot::Scalar { .. } | equation::Plot::Scene(_))
         && !surface_drawn;
     if coord.is_some() && hidden_on && hidden.first().is_some_and(|&m| m == 3.0 || m == 5.0 || m == 6.0) {
         return Err(err("座標系を使う式では、伝達関数・霧の見せ方は使えません"));
@@ -3874,12 +3908,13 @@ fn plot_body(
         // 曲率で色分けした式も（射影し直すと、頂点の値と色の範囲が付かない）
         // 軌跡の今の点・作図の線も、射影した後の点なので同じ
         // 2 次形式の主軸（LX10）も、作り直した結果にだけ付くので同じ
-        shape: if trimmed || uncached_exclusion || fully_excluded || has_extra || has_locus || has_quadratic || curvature_on || geodesic_on || multi.is_some() {
+        // 分野ごとの見方の絵（文書 25）も、作り直した結果にだけ付くので同じ
+        shape: if trimmed || uncached_exclusion || fully_excluded || has_extra || has_locus || has_quadratic || curvature_on || geodesic_on || multi.is_some() || scene_out.is_some() {
             None
         } else {
             built.shape
         },
-        local: if coord.is_some() || uncached_exclusion || curvature_on || geodesic_on || has_quadratic { None } else { built.local },
+        local: if coord.is_some() || uncached_exclusion || curvature_on || geodesic_on || has_quadratic || scene_out.is_some() { None } else { built.local },
         transform: None,
         field: (!built.fields.is_empty() && coord.is_none()).then_some((built.fields, dom)),
         explicit_used,
@@ -3930,6 +3965,7 @@ fn plot_body(
             && !geodesic_on
             && !uncached_exclusion
             && coord.is_none()
+            && scene_out.is_none()
             && (matches!(&plot, equation::Plot::Implicit { local: Some(_), .. }) || matches!(&plot, equation::Plot::System { eqs, local: Some(_), .. } if eqs.is_empty())),
         gpu2d: if coord.is_some() || fully_excluded {
             None
@@ -3996,6 +4032,7 @@ fn plot_body(
         vector_source,
         preimage,
         apparent_note,
+        scene: scene_out,
     })
 }
 
@@ -4187,6 +4224,166 @@ thread_local! {
 #[wasm_bindgen]
 pub fn geodesic_spec(src: &str) {
     GEODESIC_SRC.with(|s| *s.borrow_mut() = src.to_string());
+}
+
+// ---- 分野ごとの見方の機能（文書 25。中身は views/・絵の形は scene.rs） ----
+
+thread_local! {
+    static VIEW_SETTINGS: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
+/// 次の [`plot`]・[`view_ask`] だけに効く、分野ごとの見方の ⚙ の値（「鍵=値」の行。ほかの定義の行の値は「@名前 鍵=値」）。
+/// 機能が増えても、この関数の形は変わらない（読む側は [`views::Settings`]）
+#[wasm_bindgen]
+pub fn view_settings(text: &str) {
+    VIEW_SETTINGS.with(|s| *s.borrow_mut() = text.to_string());
+}
+
+/// [`view_ask`] の答え
+#[wasm_bindgen]
+pub struct ViewAnswer {
+    inner: views::Answer,
+}
+
+#[wasm_bindgen]
+impl ViewAnswer {
+    /// 見出し（JSON）
+    pub fn head(&self) -> String {
+        self.inner.head.clone()
+    }
+
+    /// 数の列
+    pub fn take_data(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.inner.data)
+    }
+}
+
+/// 絵でなく数だけの頼み（音の標本など。文書 25 の [`views::ASKS`]）。`what` は頼みの名前、`args` は頼みの引数の文、`source` は行の文、
+/// パラメータは [`plot`] と同じ形。先に [`definitions`]・[`view_settings`] を呼ぶ
+#[wasm_bindgen]
+pub fn view_ask(what: &str, args: &str, source: &str, param_names: &str, param_values: &[f64]) -> Result<ViewAnswer, JsError> {
+    view_answer(what, args, source, param_names, param_values).map(|inner| ViewAnswer { inner }).map_err(|e| JsError::new(&e))
+}
+
+/// [`view_ask`] の中身（テストからも呼ぶ）
+pub fn view_answer(what: &str, args: &str, source: &str, param_names: &str, param_values: &[f64]) -> Result<views::Answer, String> {
+    let settings = VIEW_SETTINGS.with(|s| std::mem::take(&mut *s.borrow_mut()));
+    let names: Vec<&str> = param_names.split(',').filter(|s| !s.is_empty()).collect();
+    if param_values.len() != 2 * names.len() {
+        return Err("内部エラー: 名前と値の数が合っていません".into());
+    }
+    let params: eval::Params = names.iter().enumerate().map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1]))).collect();
+    let _slice = timing::begin_slice();
+    let _defs = take_definitions(&params);
+    equation::set_flat_view(true);
+    equation::reset_row_marks();
+    let _entered = views::enter(expand::view_box(), true, false, true, &settings);
+    views::ask(what, args, source, &params, &equation::Space::standard())
+}
+
+/// 行の文 `source` を描いた形（元の座標 $(x, y, z)$。文書 25 の [`views::figure`]）。範囲・細かさは `row` の表示範囲 `area` と既定の値、
+/// 媒介変数 $t, u, v$ の範囲は `ranges`
+pub(crate) fn figure_of(source: &str, row: &views::Row, area: &[f64; 6], ranges: &[(f64, f64); 3]) -> Result<views::Figure, String> {
+    let space = equation::Space::basic(row.space.dims, [0, 1, 2], row.space.slice.clone());
+    let out = equation::compile_with(source, row.params, &space).and_then(|plot| {
+        expand::note_params(&plot.used_params());
+        figure_built(&plot, row, &space, area, ranges)
+    });
+    // この行のための置き物（定数の値・画素ごとの式・フラクタルの絵など）は、外の行の結果に混ざらないように捨てる
+    let _ = (value::take(), fractal::take_scene(), hyperbolic::take_tiling(), ifs::take_last(), ifs::take_shades());
+    let _ = (equation::take_flat_gpu(), equation::take_last_shape(), equation::take_last_system(), equation::take_last_explicit());
+    let _ = (equation::take_quadratic_form(), relation::class::take(), diagram::take_drawn());
+    equation::reset_row_marks();
+    out
+}
+
+fn figure_built(plot: &equation::Plot, row: &views::Row, space: &equation::Space, area: &[f64; 6], ranges: &[(f64, f64); 3]) -> Result<views::Figure, String> {
+    let mut out = views::Figure { kind: plot.kind_label(), ..Default::default() };
+    if let equation::Plot::Scene(s) = plot {
+        // 機能の行（写したものなど）の形: 本体の層だけ
+        let main = |list: &[scene::Layer]| -> Vec<f64> { list.iter().filter(|l| l.role == scene::Role::Main).flat_map(|l| l.points.iter().copied()).collect() };
+        out.lines = main(&s.lines);
+        out.fills = main(&s.fills);
+        out.points = main(&s.points).chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
+        return Ok(out);
+    }
+    let dom = mesh::Domain { lo: [area[0], area[2], area[4]], hi: [area[1], area[3], area[5]] };
+    let size = (0..3).map(|a| (dom.hi[a] - dom.lo[a]).powi(2)).sum::<f64>().sqrt();
+    let range = |name: &str| {
+        expand::param_range(name).unwrap_or(match name {
+            "u" => ranges[1],
+            "v" => ranges[2],
+            _ => ranges[0],
+        })
+    };
+    let ctx = Ctx {
+        params: row.params,
+        space,
+        dom,
+        size,
+        stop_reach: (0..3).map(|a| dom.lo[a].abs().max(dom.hi[a].abs())).fold(0.0, f64::max),
+        resolution: if row.coarse { 40 } else { 120 },
+        implicit_resolution: if row.coarse { 40 } else { 100 },
+        complex_mode: mesh::ComplexMode::Off,
+        walls: false,
+        flat: row.flat,
+        flat_slice: false,
+        layers: 1,
+        refine: !row.coarse,
+        implicit_refine: if row.coarse { mesh::Refine::Light } else { mesh::Refine::Normal },
+        edges: false,
+        outline: false,
+        section: false,
+        local: false,
+        range: &range,
+        view: space.view(0.0),
+        region_fog: false,
+        tall: 0.0,
+        keep_source: false,
+        set_paint: false,
+        set_components: false,
+        probe: None,
+        set_terms: DEFAULT_TERMS,
+        paint_pos: 0.0,
+        volume: None,
+        home: dom,
+        home_set: false,
+        knot_gap: 0.0,
+        multiplicity: None,
+    };
+    let built = build(plot, &ctx)?;
+    let mesh = match &built.shape {
+        Some(sh) => MultiAcc::project(sh, built.curve, &ctx),
+        None => built.inner,
+    };
+    // 線の点の列（NaN で切れる）を、線と点（全部同じ所の線）に分ける
+    let mut add_lines = |list: &[f32]| {
+        for run in list.chunks_exact(3).collect::<Vec<_>>().split(|p| !p.iter().all(|v| v.is_finite())).filter(|r| !r.is_empty()) {
+            let points: Vec<[f64; 3]> = run.iter().map(|p| origin::abs3(p)).collect();
+            if points.iter().all(|p| *p == points[0]) {
+                out.points.push(points[0]);
+            } else {
+                if !out.lines.is_empty() {
+                    out.lines.extend(scene::BREAK);
+                }
+                out.lines.extend(points.iter().flatten());
+            }
+        }
+    };
+    if built.curve {
+        add_lines(&mesh.positions);
+    }
+    add_lines(&mesh.edge_lines);
+    add_lines(&built.outline.0);
+    add_lines(&built.outline.1);
+    add_lines(&built.extra);
+    if !built.curve {
+        out.fills = mesh.indices.iter().flat_map(|&k| origin::abs3(&mesh.positions[3 * k as usize..3 * k as usize + 3])).collect();
+    }
+    if out.lines.is_empty() && out.fills.is_empty() && out.points.is_empty() {
+        return Err(format!("図形がありません（{}）", out.kind));
+    }
+    Ok(out)
 }
 
 thread_local! {
@@ -6627,6 +6824,8 @@ fn field_built(plot: &equation::Plot, ctx: &Ctx) -> Option<Built> {
             extra: extra.clone(),
             ..Default::default()
         }),
+        // 分野ごとの見方の機能の絵（文書 25）: メッシュは空で、絵は結果の scene に入れて渡す
+        equation::Plot::Scene(_) => Some(Built { curve: true, kind: plot.kind_label(), ..Default::default() }),
         equation::Plot::Limit { graph, report } => Some(Built {
             inner: match graph {
                 limit::Graph::Function(prog) => mesh::limit_curve(prog, report, ctx.dom, ctx.size * 1e-4),
@@ -8899,7 +9098,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         P::Curve { sets, vars } => {
             b.shape = Some(mesh::parametric_curve_nd(sets, (ctx.range)(&vars[0]), 400, ctx.size * 2e-4));
         }
-        P::Param { .. } | P::Multi(_) | P::ComplexPlane { .. } | P::Envelope { .. } | P::Locus(_) | P::Field { .. } | P::Arrows { .. } | P::Oriented { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::MultiLimit(_) | P::VectorLimit(_) | P::PreimageLimit(_) | P::Conformal(_) | P::Linear { .. } | P::Epicycles { .. } | P::Knot(_) | P::Distance(_) => {}
+        P::Param { .. } | P::Multi(_) | P::ComplexPlane { .. } | P::Envelope { .. } | P::Locus(_) | P::Field { .. } | P::Arrows { .. } | P::Oriented { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::MultiLimit(_) | P::VectorLimit(_) | P::PreimageLimit(_) | P::Conformal(_) | P::Linear { .. } | P::Epicycles { .. } | P::Scene(_) | P::Knot(_) | P::Distance(_) => {}
         // 等式 1 本と不等式: 等式の行を今までの道で描き、できたメッシュを不等式ごとに切り取る（system::trim_mesh）。
         // 回した陽関数の点（shape）は射影してメッシュにする（回転が変わるたびに計算し直す）。切り口のふたは作らない
         // 切り取った後の面が表示範囲に比べて小さければ（x² + y² = 1, 0 ≤ z ≤ 1 を ±6 で）、その周りだけで作り直す（fit_to_shape）
@@ -9465,7 +9664,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         }
         P::Weierstrass(w) => b.shape = Some(weierstrass_shape(w, ctx)),
         // 傾いた座標系の陽関数は、上の投影の道で作る
-        P::Param { .. } | P::Multi(_) | P::SetImage(_) | P::ComplexPlane { .. } | P::Envelope { .. } | P::Locus(_) | P::Tilted { .. } | P::Field { .. } | P::Arrows { .. } | P::Oriented { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::MultiLimit(_) | P::VectorLimit(_) | P::PreimageLimit(_) | P::Conformal(_) | P::Linear { .. } | P::Epicycles { .. } | P::Scalar { .. } | P::Knot(_) | P::Distance(_) => {}
+        P::Param { .. } | P::Multi(_) | P::SetImage(_) | P::ComplexPlane { .. } | P::Envelope { .. } | P::Locus(_) | P::Tilted { .. } | P::Field { .. } | P::Arrows { .. } | P::Oriented { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::MultiLimit(_) | P::VectorLimit(_) | P::PreimageLimit(_) | P::Conformal(_) | P::Linear { .. } | P::Epicycles { .. } | P::Scene(_) | P::Scalar { .. } | P::Knot(_) | P::Distance(_) => {}
         // 媒介変数表示を切り取ったもの: 3D で作ってから、切り口の線か、押しつぶした形にする
         P::System { base: Some(base), eqs, .. } if eqs.is_empty() && !base.param_vars().is_empty() => {
             let ctx3 = Ctx { flat: false, flat_slice: false, ..ctx.clone() };
@@ -10322,6 +10521,7 @@ impl Shape {
     ) -> MeshResult {
         let lines = std::mem::take(&mut inner.edge_lines);
         MeshResult {
+            scene: None,
             locus: LocusMesh::default(),
             unfinished: String::new(),
             inner,
@@ -10497,6 +10697,7 @@ impl CapSource {
         let end = timing::now_ms();
         record_stats(&mut inner, start, end, end);
         Ok(MeshResult {
+            scene: None,
             locus: LocusMesh::default(),
             unfinished: String::new(),
             inner,

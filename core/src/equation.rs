@@ -466,6 +466,8 @@ pub enum Plot {
     Linear { map: Box<crate::linear_map::LinearMap>, step: f64 },
     /// 周転円 `@epicycles(γ, N, τ)`（文書 4 の E1）。`curve` は $t \in [0, \tau]$ の曲線、`extra` は全体の曲線・円・腕・ペン先（NaN で区切る。薄い色で描く）
     Epicycles { curve: Vec<f32>, extra: Vec<f32>, label: String },
+    /// 分野ごとの見方の機能が描いた絵（文書 25。[`crate::views`]）。形は `lib.rs` がそのまま画面へ渡す
+    Scene(Box<crate::scene::Scene>),
     /// 複素平面の図形（[`complex_plane`]）。中身は媒介変数表示 (Re f, Im f, 縦の値) で、`label` は画面に出す説明
     ComplexPlane { inner: Box<Plot>, label: String },
     /// 軌跡の行 `@locus(M, t)`（文書 6 の L2。[`crate::locus`]）: 曲線・今の点・作図の線。直線の族の包絡線 `@envelope(F, a)` も（L6）
@@ -581,6 +583,7 @@ impl Plot {
             Plot::Weierstrass(w) if w.label.is_empty() => "極小曲面（ワイエルシュトラス・エンネパー）".into(),
             Plot::Weierstrass(w) => format!("極小曲面（ワイエルシュトラス・エンネパー、{}）", w.label),
             Plot::Epicycles { label, .. } => label.clone(),
+            Plot::Scene(s) => s.kind.clone(),
             Plot::Distance(d) => crate::fractal3d::label(&d.shape),
             Plot::Knot(k) => k.kind_label(),
             Plot::Conformal(c) => {
@@ -685,7 +688,8 @@ impl Plot {
                 return out;
             }
             // 線形写像の行の成分のパラメータは、行列を数にしたときに報告してある（expand::note_names）
-            Plot::Arrows { .. } | Plot::Oriented { .. } | Plot::Points { .. } | Plot::Epicycles { .. } | Plot::Linear { .. } => return Vec::new(),
+            // 機能の絵（文書 25）が使ったパラメータも、読むときに報告してある（views::Row）
+            Plot::Arrows { .. } | Plot::Oriented { .. } | Plot::Points { .. } | Plot::Epicycles { .. } | Plot::Linear { .. } | Plot::Scene(_) => return Vec::new(),
             Plot::Distance(d) => return d.uses.clone(),
             Plot::ComplexPlane { inner, .. } | Plot::Envelope { inner, .. } => return inner.used_params(),
             Plot::Locus(l) => return l.used_params(),
@@ -1227,16 +1231,31 @@ fn compile_row(source: &str, params: &Params, space: &Space) -> Result<Plot, Str
     if source.trim_start().starts_with("@lsystem") {
         return crate::lsystem::lsystem_line(source, params);
     }
-    if let Some(plot) = limit_line(source, params, space)? {
-        return Ok(plot);
-    }
-    match compile_plain(source, params, space) {
-        // 1 行に Σ^∞・広義積分だけを書いて値が出なかった行は、部分和・F(R) の極限として出す（文書 2 の X3。D10）
-        Err(e) => match convergence_line(source, params) {
-            Some(Ok(plot)) => Ok(plot),
-            _ => Err(e),
-        },
-        ok => ok,
+    // 分野ごとの見方の機能（文書 25）。**入口はここ 1 つ**で、どの行をどう読むかは views の表が決める
+    let rest = |source: &str| -> Result<Plot, String> {
+        if let Some(plot) = limit_line(source, params, space)? {
+            return Ok(plot);
+        }
+        match compile_plain(source, params, space) {
+            // 1 行に Σ^∞・広義積分だけを書いて値が出なかった行は、部分和・F(R) の極限として出す（文書 2 の X3。D10）
+            Err(e) => match convergence_line(source, params) {
+                Some(Ok(plot)) => Ok(plot),
+                _ => Err(e),
+            },
+            ok => ok,
+        }
+    };
+    match crate::views::row(source, params, space)? {
+        crate::views::Next::No => rest(source),
+        crate::views::Next::Done(plot) => Ok(plot),
+        crate::views::Next::Pass { text, defines, _passed } => {
+            let plot = rest(&text)?;
+            // 機能が引き受けた行を今までの道で描いた: 定義の行の印が無ければ付ける
+            if let (Some(name), None) = (defines, crate::expand::def_line()) {
+                crate::expand::mark_def_line(&name, Some(plot.kind_label()));
+            }
+            Ok(plot)
+        }
     }
 }
 

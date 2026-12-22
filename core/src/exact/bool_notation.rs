@@ -214,7 +214,7 @@ impl P {
     fn and(&mut self) -> Result<BExpr, String> {
         let mut v = vec![self.unary()?];
         loop {
-            if *self.peek() == Tok::Star || self.sym() == Some('∧') {
+            if matches!(self.peek(), Tok::Star | Tok::Ast) || self.sym() == Some('∧') {
                 self.next();
             } else if !self.starts_atom() {
                 break;
