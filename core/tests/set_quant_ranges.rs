@@ -207,6 +207,9 @@ fn mixed_ranges() {
     let b = Sets::new().slider("b", 2.0);
     b.same("⦃x∣@exists(t∈[0,1]∪[b,b+1]) x=2t⦄", "⦃x∣0<=x<=2∨4<=x<=6⦄");
     dots(&b.shape("⦃x∣@exists(k∈⦃0,b,2b⦄) x=k⦄"), &[0.0, 2.0, 4.0]);
+    b.same("⦃x∣@exists(t) 0<=t∧t<=b∧x=2t⦄", "⦃x∣0<=x<=4⦄");
+    b.same("⦃(x,y)∣@exists(t) 0<=t∧t<=b∧x^2+y^2<=t⦄", "⦃(x,y)∣x^2+y^2<=2⦄");
+    assert!(Sets::new().slider("b", -1.0).shape("⦃(x,y)∣@exists(t) 0<=t∧t<=b∧x^2+y^2<=t⦄").is_empty());
     // 集合の条件の範囲
     s.same("⦃x∣@exists(t∈⦃u∣abs(u)<=1⦄) x=t+1⦄", "⦃x∣0<=x<=2⦄");
     s.same("⦃x∣@exists(t∈⦃u∣u^2>=1∧u<=2⦄) x=t⦄", "⦃x∣x<=-1∨1<=x<=2⦄");
@@ -268,6 +271,9 @@ fn many_values() {
     line(&format!("⦃x∣@exists(k∈{}) x=k/100⦄", upto(1, 200)), &[0.01, 1.37, 2.0], &[0.0, 0.015, 2.01]);
     // 重なる区間 [k/50, k/50 + 1/25] の和は [1/50, 2 + 1/25]
     s.same(&format!("⦃x∣@exists(k∈{}) k/50<=x<=k/50+1/25⦄", upto(1, 100)), "⦃x∣0.02<=x<=2.04⦄");
+    // 整数と区間の共通部分で書いても、終わりまで
+    let g = s.shape("⦃(x,y)∣@exists(k∈ℤ∩[1,200]) y=k/50⦄");
+    assert!(g.ends.len() == 400 && !g.kind.contains("まで"), "{} {}", g.ends.len(), g.kind);
     // ∀ は「かつ」: 上限が 1 つに決まる
     s.same(&format!("⦃x∣@forall(k∈{}) x>=k/(k+1)⦄", upto(1, 200)), "⦃x∣x>=200/201⦄");
     // 横線 81 本
@@ -290,4 +296,34 @@ fn nested() {
     // ε と δ: どの s > 0 でも x < d < s となる d がある x は、x ≤ 0
     line("⦃x∣@forall(s∈(0,∞)) @exists(d∈(0,∞)) d<s∧x<d⦄", &[0.0, -1.0], &[0.1]);
     line("⦃x∣@exists(m∈⦃1,2⦄) @forall(n∈ℕ) x<=m n⦄", &[2.0, -3.0], &[2.1]);
+}
+
+/// 範囲・条件のスライダーは、数になって式から消えても「使った」に数える（動いたら計算し直す）
+#[test]
+fn sliders_in_ranges_are_used() {
+    let s = Sets::new().slider("b", 2.0).slider("c", 7.0);
+    for row in [
+        "⦃x∣@exists(t∈[0,1]∪[b,b+1]) x=2t⦄",
+        "⦃x∣@exists(k∈⦃0,b⦄) x=k⦄",
+        "⦃x∣@exists(t) 0<=t∧t<=b∧x=t^3+t⦄",
+        "⦃x∣@exists(k∈⦃0,1,2⦄) x=k∧k<b⦄",
+        "⦃x∣@exists(n∈ℤ) x=n∧n<=b⦄",
+        "⦃(x,y)∣@exists(t) 0<=t∧t<=b∧x^2+y^2<=t⦄",
+        "@forall(t) (0<=t<=b⇒y>=t x)",
+    ] {
+        assert_eq!(s.mesh(row).used_params(), "b", "{row}");
+    }
+}
+
+/// 3D 表示でも同じ集合
+#[test]
+fn solid_view() {
+    let s = Sets::new().solid();
+    // 球 5 つ（z = −4, −2, …, 4）
+    let g = s.shape("@exists(n∈ℤ) x^2+y^2+(z-2n)^2<=1/4");
+    assert!((g.area - 5.0 * PI).abs() < 0.5, "{g:?}");
+    let g = s.shape(&format!("⦃(x,y,z)∣@exists(k∈{}) (x,y,z)=(k/50,0,k/100)⦄", upto(1, 100)));
+    assert!(g.points.len() == 100 && g.triangles == 0, "{} {}", g.points.len(), g.kind);
+    let g = s.shape(&format!("⦃(x,y)∣@exists(k∈{}) y=k/50⦄", upto(1, 100)));
+    assert!(g.ends.len() == 200 && g.points.is_empty(), "{} {}", g.ends.len(), g.kind);
 }

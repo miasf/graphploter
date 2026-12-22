@@ -1775,10 +1775,19 @@ class Converter {
       const heads = () => not + (pair ? ` @${quant}((${vs.map(plain).join(',')})${span}) ` : vs.map((v) => ` @${quant}(${plain(v)}${span}) `).join(''))
       const setEnd = setRangeEnd(this.toks, inAt + 1, pair)
       if (setEnd !== null) {
-        // 集合の書き方は、所属 k ∈ S の右と同じ
-        const set = new Converter(['k', '\\in', ...this.toks.slice(inAt + 1, setEnd)]).run()
-        span = set.slice(set.indexOf('∈')).trim()
-        this.i = setEnd
+        // 項ごとに、所属 k ∈ S の右と同じ書き方で（× の右の {0, 1} を組 (0, 1) と読まない）
+        const text = (part: Token[]) => {
+          const set = new Converter(['k', '\\in', ...part]).run()
+          return set.slice(set.indexOf('∈') + 1).trim()
+        }
+        let from = inAt + 1
+        span = '∈'
+        for (const at of setEnd.operators) {
+          span += text(this.toks.slice(from, at)) + new Converter([this.toks[at]]).run().trim()
+          from = at + 1
+        }
+        span += text(this.toks.slice(from, setEnd.end))
+        this.i = setEnd.end
       } else if (realsLength > 0) {
         this.i = inAt + 1 + realsLength
       } else {
@@ -4260,10 +4269,10 @@ function bracketSpan(toks: Token[], k: number, opens: Token[] = ['[', '(', '\\lb
 const RANGE_OPERATORS = new Set(['\\cup', '\\cap', '\\setminus', '\\smallsetminus', '\\backslash', '\\times', '\\triangle', '\\bigtriangleup'])
 
 /**
- * toks[k] から始まる量化の範囲が、区間 1 つ・ℝ のほかの集合（{0,1,2}・[0,1]∪[2,3]・ℤ・A・∅・Aᶜ）なら、その終わりの位置。
+ * toks[k] から始まる量化の範囲が、区間 1 つ・ℝ のほかの集合（{0,1,2}・[0,1]∪[2,3]・ℤ・A・∅・Aᶜ）なら、その終わりの位置と、項をつなぐ記号の位置。
  * 項（括弧 1 組・波括弧 1 組・数の集合・名前と上下の添字）を演算の記号でつないだ所まで。区間 1 つ・ℝ（組の変数 `pair` でないとき）・読めない形は null
  */
-function setRangeEnd(toks: Token[], k: number, pair: boolean): number | null {
+function setRangeEnd(toks: Token[], k: number, pair: boolean): { end: number; operators: number[] } | null {
   const skip = (j: number) => {
     while (SPACES.has(toks[j] ?? '') || toks[j] === '~') j++
     return j
@@ -4278,6 +4287,7 @@ function setRangeEnd(toks: Token[], k: number, pair: boolean): number | null {
     return j
   }
   let special = pair
+  const operators: number[] = []
   let at = skip(k)
   for (;;) {
     const t = toks[at] ?? ''
@@ -4299,8 +4309,9 @@ function setRangeEnd(toks: Token[], k: number, pair: boolean): number | null {
       at = toks[at] === "'" ? at + 1 : group(at + 1)
     }
     const next = skip(at)
-    if (!RANGE_OPERATORS.has(toks[next] ?? '')) return special ? at : null
+    if (!RANGE_OPERATORS.has(toks[next] ?? '')) return special ? { end: at, operators } : null
     special = true
+    operators.push(next)
     at = skip(next + 1)
   }
 }

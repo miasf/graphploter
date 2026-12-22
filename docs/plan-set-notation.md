@@ -249,7 +249,78 @@ core 2,570 個が 235 秒で全部通過（飛ばした 123）、fieldnum 22 個
 
 #### SN7
 
-まだ
+2026-12-22・クラウド（ブランチ `claude/sn7`）。手元の確かめ待ち。
+
+**作ったもの**
+
+| もの | 場所 |
+|---|---|
+| 範囲を「区間と点の並び・整数」にする `Domain`（和・共通部分・補集合。整数を抜いた有限の区間も） | 新しい `core/src/logic/ranges.rs` |
+| `over_set`（範囲の種類の振り分け）・`over_domain`（区間・点・整数ごとに消して ∃ は「または」・∀ は「かつ」） | 同上。`logic.rs` の `quant` から |
+| 整数の範囲 `integer_clause`: 表示範囲で成り立ちうる整数を区間演算で漏れなく選んで代入（`possible_integers`）。範囲の分からない変数があれば、等式を解いて「その値が整数」（`integer_roots`） | 同上 |
+| 端が座標の式の区間: 条件 $a\le t\le b$ として消す。近似になるか解けなければ $t=a+s(b-a)$（$s\in[0,1]$）と書き直す（`stretched`） | 同上 |
+| 範囲の吸い上げ: 中身の、量化した変数だけの条件（2 次以下・$\lvert u\rvert$・整数・要素の並び）を範囲に。∃ は `hoist`、∀ は $0\le t\le1\Rightarrow\varphi$ の形を `narrowed` で | 同上。`exists_clause`・`forall` の頭 |
+| 分母を払う `cleared`（$x=\frac t{1+t}$） | 同上 |
+| かたまりが 64 個を超える図 `wide_union`: 数直線は区間と点にまとめ、平面・空間は点・領域・曲線に分けて描く | `equation.rs`（`eliminate_quantifiers` のすぐ後から呼ぶ） |
+| `latex.ts` の `setRangeEnd`: 範囲を「項と演算の記号」の並びとして読み、項ごとに所属の右と同じ書き方で変える。区切りを省いた `\exists k\in\{0,1\}\left(…\right)` も | `latex.ts` の ∃ の頭 |
+
+**計画との違い**
+
+- $\exists n\in\mathbb Z$ は、計画では「等式を解いてその値が整数」だけだった。今の像集合の道は $\sin(\pi(x-1)/2)=0$ の点を描けない（0 点になる）ので、描くときは整数を選んで代入する。所属・合成の中のように
+  変数の範囲が分からない所だけ、計画の形を使う
+- 上限を超えたときは「枝ごとに描く」だったが、領域は 1 つの所属の式のまま描く（枝ごとだと、重なりの中に縁の線が出る）。点は点の並び、曲線は 64 個ずつ
+- 範囲の吸い上げは `line_set::solve`（SN4）を待たずに、2 次以下の範囲だけを自分で解く。$e^t<2$・$\sin t\ge0$ は条件のまま残る（消えなければ今までの誤りか近似の注記）
+- 触った関数は、4 章の行（∃ の頭・`quant`・`finite_domain`）のほかに、`eliminate_one`・`exists_clause`・`forall` の頭の呼び出し、`QuantOptions` の欄 `ranges`（座標ごとの表示範囲）、`compile_formula` の 3 行
+- `MAX_FINITE_EXISTS`（128）は無くした
+- 記録のために: 替えた今までのテストは 3 つ。`set_common.rs` の `other_ranges_are_errors_until_sn7`（読めることのテストに）、`set_quant_ends.rs`・`quantifier_conditions.rs` の「端が座標の範囲は誤り」（正しい答えに）
+
+**足りない口・残り**
+
+- `(@exists(t∈…) (中身))` のように、括弧の中の ∃ の中身が、また括弧で始まる形は、前から誤り（`parser.rs` の `paren_is_formula`）。画面では $x\le4\land(\exists t\in[0,1]\ (x=t))$。中身の括弧を外せば読める
+- $\{x\mid x\in\mathbb Z\land x>0\}$ は、前から 0 の点も描く（$\exists n\in\mathbb Z,\ x=n\land x>0$ は正しい）。SN4 の整数の枝
+- $\exists t\in[0,x],\ y=\sin t$（端が式で、中身も解けない等式）は「解けません」の誤りのまま。$\forall t\in S,\ y=t$ のような ∀ の中の等式も、$S$ が区間なら今の誤り（有限集合・整数なら描ける）
+- 終わりの無い範囲の $\exists n\in\mathbb N,\ x=\frac1n$・$\forall n\in\mathbb N,\ x\le\frac1n$ は、調べた所までの図と注記（極限は取らない。SN17）
+- 重なる円板がたくさんある領域は、描くほうが遅い（重なる 60 個で 0.4 秒・200 個で 0.9 秒。消すほうは 15 ms）
+
+**変わった行**（`sample-rows.mjs --all --tests` の 3,413 行）
+
+- **サンプルの行 1,977: 変わった行 0**。変更前どうしの 2 回でも違う 134 行は、座標のビットだけの違い
+- テストの式は 11 行。前は誤りだったものが 8 行（範囲の種類・端が座標。うち 4 行は定義・スライダーが無い、という正しい誤りの文に）。残りの 3 行:
+
+| 式 | 前 → 後 | 理由 |
+|---|---|---|
+| $\{(x,y)\mid\exists t\in(0,1),\ xt=y\land t>\frac12\}$ | 破線の点 603 → 482（塗り・○ の数は同じ） | $t>\frac12$ が範囲 $(\frac12,1)$ になり、要らない条件 $0<\frac yx$ が消えた |
+| $\{x\mid\forall s\in(0,1)\ \exists t\in(0,2),\ x=st\}$ | 空のまま。近似の注記が消えた | $\forall\neg$ を $\neg\exists$ で正確に消す |
+| $\{x\mid\forall s\in(1,2)\ \exists t\in(0,2),\ x=st\}$ | 「条件が複雑すぎます」→ $(0,2]$ | 同上 |
+
+**手元で見る式**（箱 ±5・2D）
+
+| 式 | 見え方 |
+|---|---|
+| $\exists k\in\{0,1,2\},\ (x-k)^2+y^2\le\frac1{16}$ | 円板 3 つ |
+| $\{x\mid\exists n\in\mathbb Z,\ x=2n+1\}$ | 6 点 |
+| $\{(x,y)\mid\exists t\in[0,2x],\ y=t\}$ | $0\le y\le2x$ のくさび。縁は実線 |
+| $\{x\mid\exists k\in\{1,\dots,200\},\ x=\frac k{100}\}$ | 200 点 |
+| $\exists n\in\mathbb Z,\ y=nx$ | 直線の束。説明に「n は −48 から 48 までの整数を調べた」 |
+| $\{(x,y)\mid\exists t\in[0,x],\ (x-t)^2+y^2\le1\}$ | $x\ge0$ の幅 2 の帯 |
+| スライダー $b$ を動かして $\{x\mid\exists t\in[0,1]\cup[b,b+1],\ x=2t\}$ | 2 本目の線が動く |
+
+**測った時間**（1 行を描く時間。スライダー $a$ を 100 通りに動かした平均の、3 回の最小。1 並び）
+
+| 行 | 前 | 後 |
+|---|---|---|
+| $\forall t\in[0,1],\ (x-at)^2+y^2\le4$ | 6.6 ms | 5.9 ms |
+| $\exists t\in[0,1],\ (x-t)^2+(y-at)^2\le1$ | 6.9 ms | 6.7 ms |
+| $\exists t\in[0,1],\ y<\sin(4t+a)+x$（等分点） | 20.0 ms | 19.8 ms |
+| $\exists t\in(0,1),\ (x-at)^2+y^2\le1$ | 20.1 ms | 18.4 ms |
+| $x>-4\land(\exists t\in[0,1],\ (x-at)^2+y^2\le1)$ | 8.9 ms | 8.7 ms |
+
+差は揺れの中で、描いた結果はビットまで同じ。3,413 行の全部は前 39.2 秒・後 39.9 秒（4 並び）。
+
+**テスト**: `core/tests/set_quant_ranges.rs`（節の表の全部・書き方・名前・空・細かさ・整数・組・端が式・3D・使ったスライダーと、節に無い例）。実装の前は 11 個の全部が落ちた。`latex.test.ts` に範囲の読み 15 個。
+全体: core（nextest）2,723 個通過・飛ばした 123、`fieldnum` 33 個通過、`npm run check` 誤り 0、`npm test` 130 ファイル通過（`curtain.test.ts` も）。
+クラウドの Chrome（SwiftShader）で上の表の 1〜5 行目を開き、図が合っていて console の誤り 0（スライダーを動かす確かめは手元で）
+
 
 #### SN8
 

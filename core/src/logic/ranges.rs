@@ -16,9 +16,10 @@ const TAIL_MS: f64 = 150.0;
 const TAIL_STEPS: usize = 1 << 18;
 /// 動く範囲の分からない変数があるとき、等式を解く前に試す整数の数
 const FIRST_TRY: usize = 256;
-/// 終わりの無い整数の範囲で選ぶ整数の、描く時間の見積もりの上限 [ms]（曲線・領域 1 つ [`BRANCH_MS`]・点 1 つ [`DOT_MS`]）
+/// 終わりの無い整数の範囲で選ぶ整数の、描く時間の見積もりの上限 [ms]（曲線 1 つ [`BRANCH_MS`]・領域 1 つ [`REGION_MS`]・点 1 つ [`DOT_MS`]）
 const TAIL_DRAW_MS: f64 = 400.0;
 const BRANCH_MS: f64 = 4.0;
+const REGION_MS: f64 = 8.0;
 const DOT_MS: f64 = 0.02;
 /// 有限集合の要素ごとの代入の時間の上限 [ms]（過ぎたら、調べた数を注記に出す）
 const VALUES_MS: f64 = 1500.0;
@@ -309,6 +310,18 @@ fn span_formula(s: &Span, v: &Expr) -> Formula {
     if out.is_empty() { Formula::True } else { and_of(out) }
 }
 
+/// 関係 1 つの式なら、その原子
+fn atom(f: &Formula) -> Option<Lit> {
+    match nnf(f, false) {
+        Nnf::Lit(l) => Some(l),
+        Nnf::And(v) => match <[Nnf; 1]>::try_from(v) {
+            Ok([Nnf::Lit(l)]) => Some(l),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// 「または」（`or`）か「かつ」の項を平らに並べ、真・偽を畳み、同じ式を数と比べる項は 1 つにする
 /// （∀k ∈ {1, …, 200}, x ≥ k/(k+1) は x ≥ 200/201 だけ）
 fn combine(parts: Vec<Formula>, or: bool) -> Formula {
@@ -333,15 +346,9 @@ fn combine(parts: Vec<Formula>, or: bool) -> Formula {
             continue;
         }
         let limit = match &f {
-            Formula::Chain(c) if c.rels.len() == 1 && c.rels[0] != Rel::Eq => match nnf(&f, false) {
-                Nnf::And(v) => match v.as_slice() {
-                    [Nnf::Lit(l)] => match bound(l) {
-                        Some((e, Bound::Upper(c, s))) => Some((e.clone(), true, c, s)),
-                        Some((e, Bound::Lower(c, s))) => Some((e.clone(), false, c, s)),
-                        _ => None,
-                    },
-                    _ => None,
-                },
+            Formula::Chain(_) => match atom(&f).as_ref().and_then(bound) {
+                Some((e, Bound::Upper(c, s))) => Some((e.clone(), true, c, s)),
+                Some((e, Bound::Lower(c, s))) => Some((e.clone(), false, c, s)),
                 _ => None,
             },
             _ => None,
@@ -372,14 +379,7 @@ fn combine(parts: Vec<Formula>, or: bool) -> Formula {
     if !or {
         let lits: Vec<Lit> = out
             .iter()
-            .filter_map(|f| match nnf(f, false) {
-                Nnf::Lit(l) => Some(l),
-                Nnf::And(v) => match <[Nnf; 1]>::try_from(v) {
-                    Ok([Nnf::Lit(l)]) => Some(l),
-                    _ => None,
-                },
-                _ => None,
-            })
+            .filter_map(atom)
             .collect();
         // 等式は少ないほうから見れば足りる（2 つの等式の値が違えば偽、同じなら 1 つ目と同じ）
         if lits.iter().filter(|l| l.op == Op::Eq).take(8).any(|p| lits.iter().any(|q| contradicts(p, q))) {
@@ -490,6 +490,36 @@ fn fraction(e: &Expr, var: &str) -> (Expr, Expr) {
 }
 
 impl Eliminator<'_> {
+    /// 数にして式から消えるスライダーを「使った」に数える（動いたら、行を計算し直すため）
+    fn uses<'e>(&self, es: impl IntoIterator<Item = &'e Expr>) {
+        let ps = self.params();
+        let mut names = Vec::new();
+        es.into_iter().for_each(|e| e.collect_vars(&mut names));
+        names.retain(|n| ps.contains_key(n));
+        crate::expand::note_params(&names);
+    }
+
+    /// 「かつ」の、数とスライダーだけの原子（0 ≤ t ≤ b から出る 0 ≤ b）を片付ける。座標の無い原子は、図にできないため
+    pub(super) fn without_sliders(&self, f: Formula) -> Formula {
+        let ps = self.params();
+        let mut out = Vec::new();
+        for g in conjuncts(&f) {
+            let l = match atom(g) {
+                Some(l) => l,
+                None => return f,
+            };
+            match settled(&l, &ps) {
+                Some(true) => self.uses([&l.l, &l.r]),
+                Some(false) => {
+                    self.uses([&l.l, &l.r]);
+                    return Formula::False;
+                }
+                None => out.push(g.clone()),
+            }
+        }
+        if out.is_empty() { Formula::True } else { and_of(out) }
+    }
+
     /// 名前の動く範囲（表示中の座標は表示範囲、ほかは束縛したときに分かった範囲）
     fn range_of_name(&self, name: &str) -> (f64, f64) {
         self.ranges.iter().rev().find(|(n, _)| n == name).map_or(ANYWHERE, |(_, r)| *r)
@@ -587,6 +617,9 @@ impl Eliminator<'_> {
         let own = if inner.iter().any(|n| n == var) { format!("{var}'") } else { var.to_string() };
         let inside = Formula::In(Expr::Var(own.clone()), set.clone());
         let resolved = resolve(&inside, &self.opts.coords, self.sets)?;
+        let mut names = Vec::new();
+        resolved.collect_vars(&mut names);
+        self.uses(&names.into_iter().filter(|n| *n != own).map(Expr::Var).collect::<Vec<_>>());
         let Some(domain) = nnf_domain(&nnf(&resolved, false), &own, &ps) else {
             self.known_names(sym, &resolved, &own, &ps)?;
             let body = if own == var { body.clone() } else { substitute(body, &|v: &str| (v == var).then(|| Expr::Var(own.clone()))) };
@@ -654,6 +687,9 @@ impl Eliminator<'_> {
     fn over_values(&mut self, exists: bool, var: &str, values: &[f64], body: &Formula, depth: usize) -> Result<Formula, String> {
         let ps = self.params();
         let done = if exists { Formula::True } else { Formula::False };
+        let mut names = Vec::new();
+        body.collect_vars(&mut names);
+        self.uses(&names.into_iter().filter(|n| n != var).map(Expr::Var).collect::<Vec<_>>());
         let start = crate::timing::now_ms();
         let mut parts = Vec::with_capacity(values.len());
         for (k, v) in values.iter().enumerate() {
@@ -724,8 +760,9 @@ impl Eliminator<'_> {
                 lits.push(Lit { l: crate::expand::expand(&l.l, &ps)?, op: l.op, r: crate::expand::expand(&l.r, &ps)? });
             }
             let mut lits = split_tuples(lits);
-            // 値を代入した後の、数だけの原子（1 = 1・1 = 2）は片付ける
-            let plain = |l: &Lit| if number(&l.l).is_some() && number(&l.r).is_some() { settled(l, &ps) } else { None };
+            // 数とスライダーだけの原子（値を代入した後の 1 = 2・0 ≤ a）は片付ける
+            let plain = |l: &Lit| settled(l, &ps);
+            lits.iter().filter(|l| plain(l).is_some()).for_each(|l| self.uses([&l.l, &l.r]));
             if lits.iter().any(|l| plain(l) == Some(false)) {
                 continue;
             }
@@ -745,7 +782,10 @@ impl Eliminator<'_> {
         let mut rest = Vec::new();
         for l in with {
             match lit_domain(&l, var, &ps) {
-                Some(d) => domain = domain.inter(&d),
+                Some(d) => {
+                    self.uses([&l.l, &l.r]);
+                    domain = domain.inter(&d);
+                }
                 None => rest.push(l),
             }
         }
@@ -766,9 +806,12 @@ impl Eliminator<'_> {
         // 座標が全部、等式で決まるなら点（描くのが速い）。ほかは、曲線・領域を 1 つずつ描く時間から
         let named = |n: &String, l: &Lit| l.op == Op::Eq && [(&l.l, &l.r), (&l.r, &l.l)].iter().any(|(a, b)| matches!(a, Expr::Var(v) if v == n) && names.iter().all(|m| !b.uses_var(m)));
         let dots = names.iter().all(|n| rest.iter().any(|l| named(n, l)));
-        let limit = (TAIL_DRAW_MS / if dots { DOT_MS } else { BRANCH_MS }) as usize;
+        let region = rest.iter().all(|l| l.op != Op::Eq);
+        let tail = (TAIL_DRAW_MS / if dots { DOT_MS } else if region { REGION_MS } else { BRANCH_MS }) as usize;
         let mut parts = Vec::new();
         for s in domain.ints.clone() {
+            // 並べて調べられる数の整数なら、終わりまで
+            let limit = if listed(&s).is_some() { usize::MAX } else { tail };
             let (mut values, mut upto) = self.possible_integers(var, &s, &rest, &names, if unbounded { FIRST_TRY } else { limit });
             if unbounded && upto.is_some() {
                 if let Some(f) = self.integer_roots(var, &s, &rest, depth)? {
@@ -920,9 +963,12 @@ impl Eliminator<'_> {
         };
         // a ≠ c だけなら、等式を解いてから入れるほうが簡単（解けない等式・不等式のときだけ範囲にする）
         let only_ne = own.iter().all(|(l, _)| l.op == Op::Ne) && rest.iter().any(|l| l.op == Op::Eq && solve_for(l, var, ps).is_some());
-        if !whole && !rest.is_empty() && (rest.iter().any(linear) || only_ne) {
+        // a について 1 次の不等式だけなら、下の限りと上の限りの組で（正確で、範囲の最小・最大の式より速い）
+        let bounds = || with.iter().all(|l| matches!(l.op, Op::Lt | Op::Le)) && !has_open_end(span) && linear_exists(var, span, with, ps).is_some();
+        if !whole && !rest.is_empty() && (rest.iter().any(linear) || only_ne || bounds()) {
             return Ok(None);
         }
+        self.uses(own.iter().flat_map(|(l, _)| [&l.l, &l.r]));
         let domain = own.iter().fold(Domain::of(vec![*span]), |acc, (_, d)| acc.inter(d));
         if rest.is_empty() {
             return Ok(Some(if domain.is_empty() { Formula::False } else { Formula::True }));
@@ -958,7 +1004,10 @@ impl Eliminator<'_> {
         let (mut covered, mut rest) = (Domain::none(), Vec::new());
         for c in cs {
             match own(c).filter(|d| d.ints.is_empty()) {
-                Some(d) => covered = covered.union(d),
+                Some(d) => {
+                    self.uses(c.iter().flat_map(|l| [&l.l, &l.r]));
+                    covered = covered.union(d);
+                }
                 None => rest.push(c.clone()),
             }
         }

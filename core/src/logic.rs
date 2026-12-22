@@ -2201,7 +2201,7 @@ impl Eliminator<'_> {
         }
         // a について 1 次の不等式だけなら、下の限りと上の限りの組で正確に消す（R ∘ R など。文書 13 の RL4）
         if let Some(f) = linear {
-            out.push(f);
+            out.push(self.without_sliders(f));
             return Ok(and_of(out));
         }
         let m = self.extremum(&g, var, (lo, hi), ps, sym, false);
