@@ -22,7 +22,7 @@ pub(crate) const MAX_NESTING: usize = 64;
 const MARK: char = '\u{1}';
 
 /// たどれない集合（理由の文を名前に持つ。どの表にも無い名前なので、使う側は「定義の無い集合」として止まる）
-pub(super) fn broken(reason: &str) -> SetE {
+pub(crate) fn broken(reason: &str) -> SetE {
     SetE::Named(format!("{MARK}{reason}"))
 }
 

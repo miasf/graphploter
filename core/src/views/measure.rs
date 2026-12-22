@@ -358,7 +358,7 @@ fn new_set(text: &str) -> bool {
 }
 
 /// 関係・論理の記号が括弧の外に無いか（集合だけの文か）
-fn alone(text: &str) -> bool {
+pub(super) fn alone(text: &str) -> bool {
     let mut depth = 0i32;
     text.chars().all(|c| {
         match c {
@@ -384,6 +384,16 @@ fn inverted(text: &str) -> Vec<String> {
 
 /// 引き受けた集合の行の右辺の文
 struct SetText(String);
+
+/// 集合の行 `B=F_2` を引き受けるときの中身（族の 1 つを使う行。`families.rs`）
+pub(super) fn set_data(right: &str) -> std::rc::Rc<dyn std::any::Any> {
+    std::rc::Rc::new(SetText(right.into()))
+}
+
+/// 引き受けた集合の行の右辺
+pub(super) fn text_of(c: &Claim) -> Option<String> {
+    c.data.as_ref()?.downcast_ref::<SetText>().map(|t| t.0.clone())
+}
 
 /// 区間を使った集合の書き方 `[0,1]∪[2,3]`・`[0,1]∖ℚ`・`(0,1]`・`B∪C`（C は行 `C=[2,3]`）か。どれも今までは誤りだった
 fn of_intervals(right: &str, known: &Known) -> bool {
@@ -462,6 +472,10 @@ fn not_a_number(_: &mut Expander, _: &Claim, _: &Use) -> Result<Option<Val>, Str
 pub(crate) fn claimed_set(claims: &super::Claims, name: &str, params: &Params) -> Option<SetE> {
     let text = |n: &str| claims.get(n).and_then(|c| c.data.as_ref()).and_then(|d| d.downcast_ref::<SetText>()).map(|t| t.0.clone());
     let first = text(name)?;
+    // 番号・点ごとの集合を通って自分に戻る定義（文書 26 の SN16）
+    if let Some(e) = super::families::looped(name, name) {
+        return Some(crate::expand::cycles::broken(&e));
+    }
     // ほかの集合の行を通って自分に戻る定義は、たどらない
     let mut seen = vec![name.to_string()];
     let mut todo = vec![first.clone()];
@@ -493,25 +507,18 @@ pub(crate) fn is_claimed_set(claims: &super::Claims, name: &str) -> bool {
 
 /// 番号つきの集合 $A_n$ の $n$ 番目（集合の位置の `A_(n)`・`A_3`。解析器から）。行 `A_(n)=[0,1/n)`・`A_(n)=⦃x∣…⦄` があるときだけ
 pub(crate) fn numbered_set(name: &str, index: &Expr) -> Option<SetE> {
-    let defs = crate::expand::current_defs();
-    let put = |s: &SetE, v: &str| s.rewrite_exprs(&|e| matches!(e, Expr::Var(n) if n == v).then(|| index.clone()));
-    if let Some((v, text)) = defs.views.get(name).and_then(|c| super::table::numbered_set(&c.line)) {
-        crate::expand::note_used(name);
-        // 中身の中に自分の番号つきの名前があれば、読まない（終わらないため）
-        if crate::parser::tokenize(&text).ok()?.iter().any(|t| matches!(&t.tok, Tok::Var(n) if n == name || split_subscript(n).is_some_and(|(h, _)| h == name))) {
-            return None;
-        }
-        return crate::parser::parse_set(&text, &crate::expand::names()).ok().map(|s| put(&s, &v));
-    }
     // 角括弧・丸括弧の 2 つの数の列は、区間
-    let seq = crate::expand::seq_def(name)?;
-    let (v, shift, body) = seq.single_step()?;
-    let set = match body {
-        Expr::List(ends) if ends.len() == 2 => SetE::closed(ends[0].clone(), ends[1].clone()),
-        Expr::Tuple(ends) if ends.len() == 2 => SetE::Interval { lo: ends[0].clone(), hi: ends[1].clone(), lo_open: true, hi_open: true },
-        _ => return None,
-    };
-    (shift == 0).then(|| put(&set, v))
+    if let Some(seq) = crate::expand::seq_def(name) {
+        let put = |s: &SetE, v: &str| s.rewrite_exprs(&|e| matches!(e, Expr::Var(n) if n == v).then(|| index.clone()));
+        let (v, shift, body) = seq.single_step()?;
+        let set = match body {
+            Expr::List(ends) if ends.len() == 2 => SetE::closed(ends[0].clone(), ends[1].clone()),
+            Expr::Tuple(ends) if ends.len() == 2 => SetE::Interval { lo: ends[0].clone(), hi: ends[1].clone(), lo_open: true, hi_open: true },
+            _ => return None,
+        };
+        return (shift == 0).then(|| put(&set, v));
+    }
+    super::families::member(name, super::families::Style::Sub, std::slice::from_ref(index))
 }
 
 // ---------------------------------------------------------------------------

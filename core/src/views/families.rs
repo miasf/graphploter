@@ -1,0 +1,719 @@
+//! 番号・点ごとの集合（文書 26 の SN16）: 左辺に添字か引数のある集合の定義 `F_(a)=⦃(x,y)∣y>=a x^2⦄`・`A_(n)=[0,1/n)`・`F(x)=([0,x])`・
+//! 切り口 `S_(x)=⦃y∣(x,y)∈S⦄`・`S^(y)=⦃x∣(x,y)∈S⦄` と、その 1 つ `F_2`・`F_(1/2)`・`F_(b)`・`F(3)`・`S_(0.5)`・`S^(b)`。
+//!
+//! - 定義の行は [`claim`] が引き受ける（中身は [`Family`]）。族の 1 つを右辺に持つ集合の定義 `B=F_2`・`B=A∪F_(b)` も（右辺は使うときに読む）
+//! - 族の 1 つは、**読むときに**文字へ値を入れた集合になる（[`member`]。解析器の `parser/notation.rs` が集合の位置で呼ぶ）。だから所属・∪・
+//!   λ(F(2))・∫・sup・⋃・⋂ は、右辺を直に書いたときと同じ道で計算する。束縛の名前とぶつかれば付け替わる（`logic::substitute`）
+//! - 定義の行の文字がスライダーなら、その値の集合を描く。決まっていなければ「F_a の定義（a ごとの集合）」と言い、スライダーを足すボタンを出す
+//! - `F(x)=[0,x]`（関数の値が並び）・`A_(n)=[0,1/n]`（並びの列）は今までどおり関数・列で、集合の位置でだけ区間。新しく打った行の
+//!   大文字の `F(x)=[0,x]` は、画面が `F(x)=([0,x])` にして送る（集合の印。`latex.ts` の `latexToSetText`）
+//! - 名前: 添字 `F_a` と引数 `F(a)` は `F`、上の添字 `S^y` は `S^y`（画面の `viewNames.ts` の `viewDefinitionName` と同じ）
+//! - 自分を使う定義・輪は、読む前に [`looped`] が見つけて誤りにする
+//! - テストは `core/tests/set_indexed.rs`
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use super::measure;
+use super::{Claim, Claims, Known, Row, Shaped};
+use crate::expand::split_subscript;
+use crate::parser::{Constant, Expr, Formula, SetE, Tok, Token};
+use crate::scene::{Act, Action, Scene};
+
+/// 文字の付け方
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Style {
+    /// 添字 `F_a`
+    Sub,
+    /// 上の添字 `S^y`
+    Sup,
+    /// 引数 `F(x)`
+    Call,
+}
+
+/// 族の定義
+#[derive(Debug, Clone)]
+pub(crate) struct Family {
+    name: String,
+    style: Style,
+    letters: Vec<String>,
+    /// 右辺の文
+    set: String,
+}
+
+/// 引き受けた行の種類の文
+const LABEL: &str = "番号つきの集合";
+const ALIAS: &str = "集合";
+
+impl Family {
+    /// 引き受けた行の代表の名前
+    fn key(&self) -> String {
+        if self.style == Style::Sup { format!("{}^{}", self.name, self.letters[0]) } else { self.name.clone() }
+    }
+
+    /// 説明に出す名前 `F_a`・`F(x)`・`S^y`（`args` は文字か、その値）
+    fn shown(&self, args: &[String]) -> String {
+        let name = crate::expand::pretty_name(&self.name);
+        let args: Vec<String> = args.iter().map(|a| crate::expand::pretty_name(a)).collect();
+        let sign = match self.style {
+            Style::Call => return format!("{name}({})", args.join(", ")),
+            Style::Sub => '_',
+            Style::Sup => '^',
+        };
+        let one = args.len() == 1 && args[0].chars().count() == 1;
+        if one { format!("{name}{sign}{}", args[0]) } else { format!("{name}{sign}{{{}}}", args.join(", ")) }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 行を読む
+// ---------------------------------------------------------------------------
+
+/// 文字の字句（`i` は虚数単位の字句で届く）
+fn letter(t: &Tok) -> Option<String> {
+    match t {
+        Tok::Var(v) if v.chars().count() == 1 || crate::parser::is_greek_letter(v) => Some(v.clone()),
+        Tok::Const(Constant::I) => Some("i".into()),
+        _ => None,
+    }
+}
+
+/// `F_\alpha` は字句では 1 つの名前 `F_alpha`: 名前と添字の文字に分ける
+fn greek(name: &str) -> Option<(&str, &str)> {
+    name.split_once('_').filter(|(h, l)| h.chars().count() == 1 && l.chars().count() > 1 && crate::parser::is_greek_letter(l))
+}
+
+/// 左辺の形: 名前・文字の付け方・文字
+fn head(left: &str) -> Option<(String, Style, Vec<String>)> {
+    // 全部の行で見るので、字の並びで早く返す
+    if !left.contains(['_', '(']) || left.contains(['⦃', '[', '@', ',']) && !left.contains('(') {
+        return None;
+    }
+    let mut toks: Vec<Tok> = crate::parser::tokenize(left).ok()?.into_iter().map(|t| t.tok).collect();
+    if toks.last() == Some(&Tok::Eof) {
+        toks.pop();
+    }
+    let Tok::Var(name) = toks.first()? else { return None };
+    if toks.len() == 1 {
+        let (h, l) = greek(name)?;
+        return Some((h.into(), Style::Sub, vec![l.into()]));
+    }
+    let (style, from) = match (&toks[1], toks.get(2)?) {
+        (Tok::Sub, Tok::LParen) => (Style::Sub, 3),
+        (Tok::Caret, Tok::LParen) => (Style::Sup, 3),
+        (Tok::LParen, _) => (Style::Call, 2),
+        _ => return None,
+    };
+    let mut letters = Vec::new();
+    let mut k = from;
+    loop {
+        let l = letter(toks.get(k)?)?;
+        if letters.contains(&l) || l == *name {
+            return None;
+        }
+        letters.push(l);
+        match toks.get(k + 1)? {
+            Tok::Comma => k += 2,
+            Tok::RParen if k + 2 == toks.len() => break,
+            _ => return None,
+        }
+    }
+    // A^c は補集合、A^T は転置
+    (style != Style::Sup || letters.len() == 1 && letters[0] != "c" && letters[0] != "T").then(|| (name.clone(), style, letters))
+}
+
+/// 右辺が、書き方だけで集合と分かるか
+fn set_text(right: &str) -> bool {
+    if !measure::alone(right) || right.contains("⦄=") || measure::value_row(right) {
+        return false;
+    }
+    let first = right.chars().next().unwrap_or(' ');
+    let command = ["@bigcup", "@bigcap", "@cl(", "@interior(", "@ext("].iter().any(|h| right.starts_with(h));
+    let marked = unmarked(right).is_some();
+    if "⦃∅∁∂ℝℤℕℚℂ".contains(first) || command || marked || half(right) {
+        return true;
+    }
+    let mut depth = 0i32;
+    right.chars().any(|c| {
+        depth += i32::from("([⦃⟦".contains(c)) - i32::from(")]⦄⟧".contains(c));
+        depth == 0 && "∪∩∖△ᶜ".contains(c)
+    })
+}
+
+/// 集合の印の括弧 `([0,x])`（新しく打った行の閉区間）の中身
+pub(super) fn unmarked(right: &str) -> Option<&str> {
+    right.strip_prefix('(').and_then(|r| r.strip_suffix(')')).map(str::trim).filter(|r| r.starts_with('[') && r.ends_with(']') && pair(r).is_some())
+}
+
+/// 端の開閉が違う区間 `[0,x)`・`(0,x]`
+fn half(right: &str) -> bool {
+    matches!((right.chars().next(), right.chars().last()), (Some('['), Some(')')) | (Some('('), Some(']'))) && pair(right).is_some()
+}
+
+/// 数 2 つの括弧 `[p,q]`・`(p,q)`・`[p,q)` の中の 2 つの文（組・並びの入ったものは None）
+fn pair(text: &str) -> Option<[String; 2]> {
+    let chars: Vec<char> = text.chars().collect();
+    if !matches!(chars.first(), Some('[' | '(')) || super::matching(&chars, 0) != Some(chars.len() - 1) {
+        return None;
+    }
+    let inner: String = chars[1..chars.len() - 1].iter().collect();
+    let [a, b] = <[super::Arg; 2]>::try_from(super::split_args(&inner)?).ok()?;
+    let plain = |t: &str| !t.is_empty() && !t.contains(['[', '⟦', '⦃', '∣', '=', '<', '>', '…']);
+    (plain(&a.text) && plain(&b.text)).then_some([a.text, b.text])
+}
+
+/// 行が、書き方だけで族の定義と分かるもの
+fn of(line: &str) -> Option<Family> {
+    let (left, right) = line.split_once('=')?;
+    let right = right.trim();
+    if let Some((letter, set)) = super::table::numbered_set(line) {
+        let name = super::unwritten(left.trim().rsplit_once("_(")?.0);
+        return Some(Family { name, style: Style::Sub, letters: vec![letter], set });
+    }
+    if !set_text(right) {
+        return None;
+    }
+    let (name, style, letters) = head(left.trim())?;
+    Some(Family { name, style, letters, set: right.into() })
+}
+
+/// 引き受けない行 `F(x)=[p,q]`・`F(x)=(p,q)`（大文字の名前だけ）・`A_(n)=[p,q]`: 集合の位置でだけ区間
+fn interval_line(line: &str, name: &str, style: Style) -> Option<Family> {
+    let (left, right) = line.split_once('=')?;
+    let right = right.trim();
+    if style == Style::Sup || !left.trim_start().trim_start_matches('{').starts_with(name.chars().next()?) || !right.starts_with(['[', '(']) {
+        return None;
+    }
+    let (n, s, letters) = head(left.trim())?;
+    let capital = name.starts_with(|c: char| c.is_ascii_uppercase());
+    (n == name && s == style && (capital || style == Style::Sub) && pair(right).is_some()).then(|| Family { name: n, style, letters, set: right.into() })
+}
+
+// ---------------------------------------------------------------------------
+// 引き受ける
+// ---------------------------------------------------------------------------
+
+thread_local! {
+    /// 定義の表を作っている間（まだ [`crate::expand::install`] していない）の、引き受けた行と関数の名前
+    static SCOPE: RefCell<Option<Rc<(Claims, Vec<String>)>>> = const { RefCell::new(None) };
+    /// 今読んでいる族（輪で終わらなくなるのを止める）
+    static OPEN: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+/// [`scope`] の戻り値。捨てると前に戻す
+pub(crate) struct Scope(Option<Rc<(Claims, Vec<String>)>>);
+
+impl Drop for Scope {
+    fn drop(&mut self) {
+        let prev = self.0.take();
+        SCOPE.with(|s| *s.borrow_mut() = prev);
+    }
+}
+
+/// 定義の表を作る間（[`crate::expand::Defs::parse`]）、族の 1 つをこの表から読む
+pub(crate) fn scope(claims: &Claims, names: &[String]) -> Scope {
+    Scope(SCOPE.with(|s| s.borrow_mut().replace(Rc::new((claims.clone(), names.to_vec())))))
+}
+
+/// 今の、引き受けた行の表で調べる
+fn with_claims<T>(f: impl FnOnce(&Claims) -> T) -> T {
+    match SCOPE.with(|s| s.borrow().clone()) {
+        Some(s) => f(&s.0),
+        None => f(&crate::expand::current_defs().views),
+    }
+}
+
+/// 解析器に渡す関数の名前
+fn names() -> Vec<String> {
+    SCOPE.with(|s| s.borrow().clone()).map_or_else(crate::expand::names, |s| s.1.clone())
+}
+
+fn held(c: &Claim) -> Option<&Family> {
+    c.data.as_ref().and_then(|d| d.downcast_ref::<Family>())
+}
+
+/// 名前と文字の付け方から、族の定義
+fn find(name: &str, style: Style) -> Option<Family> {
+    with_claims(|claims| {
+        let own = claims.iter().filter_map(held).find(|f| f.style == style && f.name == name);
+        own.cloned().or_else(|| {
+            let slider = SCOPE.with(|s| s.borrow().is_none()) && crate::expand::is_slider(name);
+            if slider { None } else { claims.lines().iter().find_map(|l| interval_line(l, name, style)) }
+        })
+    })
+}
+
+/// 族の 1 つ `F_2`・`F_(b)`・`F(3)`・`S^(y)` が、字句の `k` 番目から始まるか。始まれば、名前・付け方・終わりの次の位置
+pub(crate) fn member_at(toks: &[Token], k: usize) -> Option<(String, Style, usize)> {
+    let at = |j: usize| toks.get(j).map(|t| &t.tok);
+    let Some(Tok::Var(name)) = at(k) else { return None };
+    let close = |open: usize| {
+        let mut depth = 0i32;
+        (open..toks.len()).find(|&j| {
+            match at(j) {
+                Some(Tok::LParen | Tok::LBracket | Tok::LMat | Tok::Sym('⦃')) => depth += 1,
+                Some(Tok::RParen | Tok::RBracket | Tok::RMat | Tok::Sym('⦄')) => depth -= 1,
+                _ => {}
+            }
+            depth == 0
+        })
+    };
+    let (n, style, end) = match (at(k + 1), at(k + 2)) {
+        (Some(Tok::Sub), Some(Tok::LParen)) => (name.as_str(), Style::Sub, close(k + 2)? + 1),
+        // f^(-1) は逆像、A^(c) は補集合
+        (Some(Tok::Caret), Some(Tok::LParen)) if !matches!(at(k + 3), Some(Tok::Var(v)) if v == "c") && !(at(k + 3) == Some(&Tok::Minus) && at(k + 4) == Some(&Tok::Num(1.0)) && at(k + 5) == Some(&Tok::RParen)) => {
+            (name.as_str(), Style::Sup, close(k + 2)? + 1)
+        }
+        (Some(Tok::Caret), Some(Tok::Num(_))) => (name.as_str(), Style::Sup, k + 3),
+        (Some(Tok::LParen), _) => (name.as_str(), Style::Call, close(k + 1)? + 1),
+        _ => {
+            let (h, _) = split_subscript(name).or_else(|| greek(name)).filter(|_| !crate::expand::is_set_name(name) && !crate::expand::is_slider(name))?;
+            (h, Style::Sub, k + 1)
+        }
+    };
+    find(n, style)?;
+    Some((n.into(), style, end))
+}
+
+/// 字句 1 つの族の 1 つ `F_2`（`F2`）・`F_\alpha`（`F_alpha`）の添字
+pub(crate) fn plain_index(name: &str) -> Option<Expr> {
+    match split_subscript(name) {
+        Some((_, d)) => d.parse().ok().map(Expr::Num),
+        None => greek(name).map(|(_, l)| Expr::Var(l.into())),
+    }
+}
+
+/// 文が、族の 1 つを使っているか
+fn mentions(text: &str) -> bool {
+    crate::parser::tokenize(text).is_ok_and(|toks| (0..toks.len()).any(|k| member_at(&toks, k).is_some()))
+}
+
+/// 族の定義の行と、族の 1 つを右辺に持つ集合の定義の行を引き受ける
+pub fn claim(line: &str, known: &Known) -> Option<Claim> {
+    let (left, right) = line.split_once('=')?;
+    let (left, right) = (left.trim(), right.trim());
+    let family = |f: Family| {
+        let taken = known.params.contains_key(&f.name) || f.style == Style::Call && !crate::expand::definable(&f.name);
+        let mut c = Claim::new(LABEL, line, &[&f.key()]);
+        c.data = Some(Rc::new(f));
+        (!taken).then_some(c)
+    };
+    if let Some(f) = of(line) {
+        return family(f);
+    }
+    // ほかの族を見て決まる行。族が 1 つも無ければ、字の並びも見ない
+    let any = known.claims.iter().any(|c| held(c).is_some()) || known.lines.iter().any(|l| l.split_once('=').is_some_and(|(h, r)| h.contains(['_', '(']) && r.trim_start().starts_with(['[', '('])));
+    if !any || !measure::alone(right) {
+        return None;
+    }
+    let _scope = scope(&Claims { lines: super::Lines(known.lines.iter().map(|l| l.to_string()).collect()), ..known.claims.clone() }, &[]);
+    if !mentions(right) || measure::value_row(right) || crate::parser::parse_set(right, &[]).is_err() {
+        return None;
+    }
+    if let Some((name, style, letters)) = head(left) {
+        return family(Family { name, style, letters, set: right.into() });
+    }
+    let name = crate::expand::set_def_name(left);
+    // F_2 = F_1 は定義でなく、等しさの主張（`claim/sets.rs`）
+    if mentions(left) || name.is_empty() || !name.chars().all(char::is_alphanumeric) || !crate::expand::definable(&name) || known.params.contains_key(&name) {
+        return None;
+    }
+    let mut c = Claim::new(ALIAS, line, &[&name]);
+    c.data = Some(measure::set_data(right));
+    Some(c)
+}
+
+// ---------------------------------------------------------------------------
+// 族の 1 つ
+// ---------------------------------------------------------------------------
+
+/// 族の 1 つの集合（文字に `args` を入れる）。族が無ければ None。読めない・輪になるものは、理由を持つ「たどれない集合」
+pub(crate) fn member(name: &str, style: Style, args: &[Expr]) -> Option<SetE> {
+    let f = find(name, style)?;
+    let key = f.key();
+    crate::expand::note_used(&key);
+    Some(opened(&f, args).unwrap_or_else(|e| crate::expand::cycles::broken(&e)))
+}
+
+/// 族の定義の右辺に、文字の値を入れた集合
+fn opened(f: &Family, args: &[Expr]) -> Result<SetE, String> {
+    if args.len() != f.letters.len() {
+        return Err(format!("{} の文字は {} 個です", f.shown(&f.letters), f.letters.len()));
+    }
+    if let Some(e) = looped(&f.key(), &f.shown(&f.letters)) {
+        return Err(e);
+    }
+    let key = f.key();
+    if OPEN.with(|o| o.borrow().contains(&key)) {
+        return Err(uses_itself(&f.shown(&f.letters), &[]));
+    }
+    OPEN.with(|o| o.borrow_mut().push(key));
+    let read = crate::parser::parse_set(&f.set, &names());
+    OPEN.with(|o| o.borrow_mut().pop());
+    let s = read.map_err(|e| format!("{} の右辺が、集合として読めません: {}", f.shown(&f.letters), e.message))?;
+    // 番号の文字 i は、虚数単位の字句で届く
+    let s = if f.letters.iter().any(|l| l == "i") { s.rewrite_exprs(&|e| matches!(e, Expr::Const(Constant::I)).then(|| Expr::Var("i".into()))) } else { s };
+    let put = |v: &str| f.letters.iter().position(|l| l == v).map(|k| args[k].clone());
+    match crate::logic::substitute(&Formula::Set(s), &put) {
+        Formula::Set(s) => Ok(s),
+        _ => Err("内部エラー: 族の集合の形".into()),
+    }
+}
+
+fn uses_itself(shown: &str, way: &[String]) -> String {
+    let way = if way.len() > 2 { format!("（{}）", way.join(" → ")) } else { String::new() };
+    format!("集合 {shown} の定義が、自分（{shown}）を使っています{way}。右辺から {shown} を外すか、左辺を別の名前にしてください")
+}
+
+/// 引き受けた行の名前 `key` の定義が、ほかの集合の定義を通って自分に戻るなら、その誤りの文
+pub(crate) fn looped(key: &str, shown: &str) -> Option<String> {
+    with_claims(|claims| {
+        // 代表の名前・名前・文字の付け方（ふつうの集合は None）・説明の名前・右辺（集合の定義の行だけ）
+        struct Def {
+            key: String,
+            name: String,
+            style: Option<Style>,
+            shown: String,
+            set: String,
+        }
+        let mut rows: Vec<Def> = Vec::new();
+        for c in claims.iter() {
+            if let Some(f) = held(c) {
+                rows.push(Def { key: f.key(), name: f.name.clone(), style: Some(f.style), shown: f.shown(&f.letters), set: f.set.clone() });
+            }
+        }
+        for l in claims.lines() {
+            let Some((h, r)) = l.split_once('=') else { continue };
+            let name = crate::expand::set_def_name(h);
+            let own = claims.iter().any(|c| c.line == l && held(c).is_some());
+            let set = r.contains(|c| crate::parser::LOGIC_CHARS.contains(c)) || claims.iter().any(|c| c.line == l && c.label == ALIAS);
+            if !own && set && name.chars().all(char::is_alphanumeric) && !measure::value_row(r) {
+                rows.push(Def { key: name.clone(), shown: crate::expand::pretty_name(&name), name, style: None, set: r.trim().into() });
+            }
+        }
+        let uses = |text: &str| -> Vec<usize> {
+            let Ok(toks) = crate::parser::tokenize(text) else { return Vec::new() };
+            (0..toks.len())
+                .filter_map(|k| {
+                    let Tok::Var(v) = &toks[k].tok else { return None };
+                    let next = toks.get(k + 1).map(|t| &t.tok);
+                    let base = split_subscript(v).or_else(|| greek(v)).map(|(h, _)| h);
+                    let style = match next {
+                        Some(Tok::Sub) => Some(Style::Sub),
+                        Some(Tok::Caret) => Some(Style::Sup),
+                        Some(Tok::LParen) => Some(Style::Call),
+                        _ => None,
+                    };
+                    // S_x・S^y は、集合 S とは別の名前
+                    let member = |r: &Def| r.style.is_some() && (r.name == *v && r.style == style || r.style == Some(Style::Sub) && base == Some(r.name.as_str()));
+                    let plain = |r: &Def| r.style.is_none() && r.name == *v && style != Some(Style::Sub);
+                    rows.iter().position(plain).filter(|_| style.is_none()).or_else(|| rows.iter().position(member)).or_else(|| rows.iter().position(plain))
+                })
+                .collect()
+        };
+        let start = rows.iter().position(|r| r.key == key)?;
+        let mut from: Vec<Option<usize>> = vec![None; rows.len()];
+        let mut queue = std::collections::VecDeque::from([start]);
+        while let Some(n) = queue.pop_front() {
+            for m in uses(&rows[n].set) {
+                if m == start {
+                    let mut way = vec![shown.to_string()];
+                    let mut at = n;
+                    while at != start {
+                        way.push(rows[at].shown.clone());
+                        at = from[at]?;
+                    }
+                    way.push(shown.to_string());
+                    way.reverse();
+                    return Some(uses_itself(shown, &way));
+                }
+                if from[m].is_none() {
+                    from[m] = Some(n);
+                    queue.push_back(m);
+                }
+            }
+        }
+        None
+    })
+}
+
+/// 座標の文字を番号にした集合の ⋃・⋂（$\bigcup_{x\in[0,1]}F(x)$）: 描くときの点の座標 x とぶつかるので、番号の名前を付け替える
+pub(crate) fn index_apart(vars: Expr, cond: Formula, body: Formula) -> (Expr, Formula, Formula) {
+    let mut names = Vec::new();
+    vars.collect_vars(&mut names);
+    names.retain(|n| crate::equation::coord_index(n).is_some());
+    if names.is_empty() || crate::logic::as_set(&body).is_none() {
+        return (vars, cond, body);
+    }
+    let put = |v: &str| names.iter().any(|n| n == v).then(|| Expr::Var(format!("{v}'")));
+    (vars.substitute(&put), crate::logic::substitute(&cond, &put), crate::logic::substitute(&body, &put))
+}
+
+/// 族の ⋃・⋂ を、量化で書いた集合 $\{p\mid\exists a\in S,\ p\in F_a\}$・$\forall$ に（文書 26 の SN7・SN10 の道が描く）: 番号の範囲が
+/// 区間・$\mathbb R$（$a\in[0,1]$）のものと、平面・空間の集合の終わりの無い番号（$1\le n\le\infty$・$n\in\mathbb N$）。
+/// 有限個の番号・数直線の終わりの無い番号（端の極限を取る `measure/tail.rs`）は `None`（今までの ⋃・⋂）
+pub(crate) fn quantified(union: bool, vars: &Expr, cond: &Formula, body: &Formula) -> Option<SetE> {
+    let Expr::Var(var) = vars else { return None };
+    let set = crate::logic::as_set(body)?;
+    let size = crate::logic::arity(&set, &crate::expand::set_def).ok()?;
+    let endless = |e: &Expr| e.infinity_sign() == Some(1);
+    // 番号の範囲と、範囲のほかの条件
+    let (range, more) = match cond {
+        Formula::In(Expr::Var(v), s) if v == var => match s {
+            SetE::Numbers('ℕ' | 'ℤ') if size >= 2 => (s.clone(), None),
+            SetE::Numbers('ℕ' | 'ℤ') | SetE::Finite(_) | SetE::Empty => return None,
+            // {1, 2, 3} を名前で決めた範囲などは、今までどおり数え上げる
+            _ if finite(s) => return None,
+            s => (s.clone(), None),
+        },
+        Formula::Chain(c) if size >= 2 => match c.exprs.as_slice() {
+            [from, Expr::Var(v), to] if v == var && endless(to) && matches!(c.rels[0], crate::parser::Rel::Le) => {
+                let first = matches!(from, Expr::Num(n) if *n == 1.0);
+                let after = crate::parser::Chain { exprs: vec![from.clone(), vars.clone()], rels: vec![crate::parser::Rel::Le], pos: vec![0, 0] };
+                (SetE::Numbers(if first { 'ℕ' } else { 'ℤ' }), (!first).then_some(Formula::Chain(after)))
+            }
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let point = crate::logic::standard_point(size.max(1)).ok()?;
+    let inside = Formula::In(point.clone(), set);
+    let inside = match (more, union) {
+        (None, _) => inside,
+        (Some(m), true) => Formula::And(vec![m, inside]),
+        (Some(m), false) => Formula::Implies(Box::new(m), Box::new(inside)),
+    };
+    let cond = Formula::Quant { exists: union, var: var.clone(), range: Some(Box::new(range)), body: Box::new(inside) };
+    Some(SetE::Builder { point, cond: Box::new(cond) })
+}
+
+/// 要素を数え上げる範囲か（名前で決めた有限集合も）
+fn finite(s: &SetE) -> bool {
+    match s {
+        SetE::Finite(_) | SetE::Empty | SetE::Numbers('ℕ' | 'ℤ') => true,
+        SetE::Named(n) => crate::expand::set_def(n).is_some_and(|s| !matches!(s, SetE::Named(_)) && finite(&s)),
+        SetE::Union(a, b) => finite(a) && finite(b),
+        SetE::Inter(a, b) => finite(a) || finite(b),
+        SetE::Diff(a, _) => finite(a),
+        SetE::Builder { point: Expr::Var(v), cond } => {
+            let mut parts = Vec::new();
+            crate::relation::conjuncts(cond, &mut parts);
+            parts.iter().any(|f| matches!(f, Formula::In(Expr::Var(p), s) if p == v && finite(s)))
+        }
+        _ => false,
+    }
+}
+
+/// 式として読んだもの（$F_2$・$F_b$・$F(3)$・$S^{1/2}$）が族の 1 つなら、その集合（`conj(F_2)` の中など）
+pub(crate) fn of_expr(e: &Expr) -> Option<SetE> {
+    use crate::parser::BinOp;
+    let one = |e: &Expr| if let Expr::Tuple(v) = e { v.clone() } else { vec![e.clone()] };
+    match e {
+        Expr::Var(n) => {
+            let (h, _) = split_subscript(n).or_else(|| greek(n)).filter(|_| !crate::expand::is_set_name(n))?;
+            member(h, Style::Sub, &[plain_index(n)?])
+        }
+        Expr::Index { name, index } => member(name, Style::Sub, &one(index)),
+        Expr::Apply { name, primes: 0, args } => member(name, Style::Call, args),
+        Expr::Bin(BinOp::Pow, a, k) if !k.is_minus_one() && !matches!(&**k, Expr::Var(v) if v == "c") => match &**a {
+            Expr::Var(n) => member(n, Style::Sup, &one(k)),
+            _ => None,
+        },
+        Expr::Bin(BinOp::Mul, a, x) => match &**a {
+            Expr::Var(n) => member(n, Style::Call, &one(x)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// 論理・集合の記号の無い行 `F_2`・`F(b)`・`conj(F_2)`・`F_2^(c)` の集合（`equation.rs` の名前だけの行の隣から）
+pub(crate) fn alone(text: &str) -> Option<SetE> {
+    let text = text.trim();
+    // 終わりの無い ⋃・上極限は、測度の機能が区間の和に直す（`measure.rs`）
+    let command = text.match_indices('@').any(|(k, _)| !["@cl(", "@interior(", "@ext("].iter().any(|c| text[k..].starts_with(c)));
+    if command || with_claims(|c| c.lines().is_empty()) || !measure::alone(text) || !mentions(text) {
+        return None;
+    }
+    // 引き受けない行の族 F(x) = [0, x] の F(3) は、今までどおり値の並び
+    let toks = crate::parser::tokenize(text).ok()?;
+    let claimed = (0..toks.len()).filter_map(|k| member_at(&toks, k)).all(|(n, s, _)| with_claims(|c| c.iter().filter_map(held).any(|f| f.name == n && f.style == s)));
+    if !claimed || measure::value_row(text) {
+        return None;
+    }
+    crate::parser::parse_set(text, &names()).ok()
+}
+
+// ---------------------------------------------------------------------------
+// 行
+// ---------------------------------------------------------------------------
+
+/// 集合の文を、今までの道が読む行に: 条件で書いた集合と有限集合はそのまま、ほかは ⦃x∣x∈(…)⦄
+fn drawable(text: &str) -> Result<String, String> {
+    let s = crate::parser::parse_set(text, &names()).map_err(|e| e.message)?;
+    if matches!(&s, SetE::Builder { .. }) {
+        return Ok(text.into());
+    }
+    let k = crate::logic::arity(&s, &crate::expand::set_def)?;
+    let point = ["x", "x", "(x,y)", "(x,y,z)"].get(k).ok_or("4 次元以上の集合は描けません")?;
+    Ok(format!("⦃{point}∣{point}∈({text})⦄"))
+}
+
+/// 足すスライダーの LaTeX での名前
+fn latex(letter: &str) -> String {
+    if letter.chars().count() > 1 { format!("\\{letter}") } else { letter.into() }
+}
+
+/// 族の定義の行・族の 1 つの行・族を使う集合の定義の行
+pub fn row(row: &Row) -> Result<Shaped, String> {
+    let text = row.source;
+    let defs = crate::expand::current_defs();
+    let own = defs.views.iter().find(|c| c.line == text).cloned().or_else(|| {
+        let c = claim(text, &Known { claims: &defs.views, params: row.params, lines: &defs.views.lines() })?;
+        // 同じ名前を、ほかの行が決めている
+        defs.views.get(c.name()).is_none().then_some(c)
+    });
+    if let Some(f) = own.as_ref().and_then(held) {
+        return definition(row, f);
+    }
+    if let Some(c) = own.as_ref().filter(|c| c.label == ALIAS) {
+        if let Some(body) = measure::text_of(c).filter(|b| mentions(b)) {
+            if let Some(e) = looped(c.name(), &crate::expand::pretty_name(c.name())) {
+                return Err(e);
+            }
+            // ⋃・上極限は、測度の機能が描く
+            return if body.contains("@big") || body.contains("@lim") { Ok(Shaped::No) } else { drawable(&body).map(Shaped::Rewrite) };
+        }
+    }
+    // 名前だけの行 B（B = F_2）
+    if text.chars().count() <= 24 {
+        let body = defs.views.get(&crate::expand::set_def_name(text)).filter(|c| c.label == ALIAS).and_then(measure::text_of).filter(|b| mentions(b) && !b.contains("@big") && !b.contains("@lim"));
+        if let Some(body) = body {
+            crate::expand::note_used(&crate::expand::set_def_name(text));
+            return drawable(&body).map(Shaped::Rewrite);
+        }
+    }
+    // 族の ⋃・⋂ だけの行（数直線の、終わりの無い番号のものは `measure.rs`）
+    if (text.starts_with("@bigcup(") || text.starts_with("@bigcap(")) && measure::alone(text) && mentions(text) {
+        if let Ok(s) = crate::parser::parse_set(text, &names()) {
+            if let Some(e) = crate::expand::broken_use(&s) {
+                return Err(e);
+            }
+            let size = crate::logic::arity(&s, &crate::expand::set_def)?;
+            let quantified = matches!(&s, SetE::Builder { cond, .. } if matches!(**cond, Formula::Quant { .. }));
+            let signs = text.contains(|c| crate::parser::LOGIC_CHARS.contains(c));
+            // 論理の記号の無い文（番号が 1 ≤ n ≤ 3）は、条件で書いた集合に直さないと、今までの道が読めない
+            match size {
+                0 | 1 if !quantified && !text.contains("∞)") => return Ok(Shaped::Rewrite(format!("⦃x∣x∈({text})⦄"))),
+                2 if !signs => return Ok(Shaped::Rewrite(format!("⦃(x,y)∣(x,y)∈({text})⦄"))),
+                3 if !signs => return Ok(Shaped::Rewrite(format!("⦃(x,y,z)∣(x,y,z)∈({text})⦄"))),
+                _ => {}
+            }
+        }
+    }
+    if let Some(s) = alone(text) {
+        if let Some(e) = crate::expand::broken_use(&s) {
+            return Err(e);
+        }
+        return drawable_member(text, &s).map(Shaped::Rewrite);
+    }
+    Ok(Shaped::No)
+}
+
+/// 族の 1 つだけの行: 条件で書いた集合は名前のまま（[`alone`] の道）、ほかは ⦃x∣x∈(F_2)⦄
+fn drawable_member(text: &str, s: &SetE) -> Result<String, String> {
+    if matches!(s, SetE::Builder { .. }) {
+        return Ok(text.into());
+    }
+    let k = crate::logic::arity(s, &crate::expand::set_def)?;
+    let point = ["x", "x", "(x,y)", "(x,y,z)"].get(k).ok_or("4 次元以上の集合は描けません")?;
+    Ok(format!("⦃{point}∣{point}∈({text})⦄"))
+}
+
+/// 族の定義の行
+fn definition(row: &Row, f: &Family) -> Result<Shaped, String> {
+    let shown = f.shown(&f.letters);
+    let vars: Vec<Expr> = f.letters.iter().map(|l| Expr::Var(l.clone())).collect();
+    // 輪・読めない右辺
+    let set = opened(f, &vars)?;
+    if let Some(e) = crate::expand::broken_use(&set) {
+        return Err(e);
+    }
+    let size = crate::logic::arity(&set, &crate::expand::set_def)?;
+    let missing: Vec<&String> = f.letters.iter().filter(|l| !row.params.contains_key(*l)).collect();
+    // 文字が全部スライダーなら、その値の集合
+    if missing.is_empty() && !f.letters.iter().any(|l| l == "i") {
+        crate::expand::note_params(&f.letters);
+        let text = drawable(&f.set)?;
+        return Ok(Shaped::Rewrite(text));
+    }
+    let letters = f.letters.iter().map(|l| crate::expand::pretty_name(l)).collect::<Vec<_>>().join(", ");
+    // 1 文字の添字の、数の集合: 段に積む絵（table）がある
+    let numbered = f.style == Style::Sub && f.letters.len() == 1 && size <= 1 && crate::equation::coord_index(&f.letters[0]).is_none();
+    if numbered {
+        // 今までの説明の行（`table.rs` の `lattice_row`。ボタンは [`slider_button`]）
+        return Ok(Shaped::No);
+    }
+    let kind = format!("{letters} ごとの集合");
+    crate::expand::set_kind(format!("{shown} の定義（{kind}）"));
+    let mut s = Scene::new(kind);
+    let example = f.shown(&vec!["2".to_string(); f.letters.len()]);
+    s.note(format!("{letters} に数を入れた {example} が、1 つの集合です（ほかの行で使えます）"));
+    s.actions.extend(button(row, f));
+    Ok(Shaped::Scene(s))
+}
+
+/// 番号つきの集合の定義の行の、スライダーを足すボタン（`table.rs` の説明の行に付ける）
+pub(super) fn slider_button(row: &Row) -> Option<Action> {
+    button(row, &of(row.source)?)
+}
+
+fn button(row: &Row, f: &Family) -> Option<Action> {
+    let missing: Vec<&String> = f.letters.iter().filter(|l| !row.params.contains_key(*l)).collect();
+    if missing.is_empty() {
+        return None;
+    }
+    // 座標の文字はスライダーにできないので、別の文字で 1 つを描く
+    let fixed = |l: &str| crate::equation::coord_index(l).is_some() || matches!(l, "e" | "i" | "r" | "theta" | "phi" | "rho");
+    if missing.iter().any(|l| fixed(l)) {
+        let used: Vec<String> = defs_words(row);
+        let mut free = ["b", "c", "p", "q", "h", "k", "m", "d", "a"].iter().filter(|c| !used.iter().any(|u| u == *c));
+        let picked = f.letters.iter().map(|l| if row.params.contains_key(l) { Some(l.clone()) } else { free.next().map(|c| c.to_string()) }).collect::<Option<Vec<String>>>()?;
+        {
+            let args = picked.iter().map(|l| latex(l)).collect::<Vec<_>>().join(",");
+            let name = latex_name(&f.name);
+            let one = match f.style {
+                Style::Sub => format!("{name}_{{{args}}}"),
+                Style::Sup => format!("{name}^{{{args}}}"),
+                Style::Call => format!("{name}\\left({args}\\right)"),
+            };
+            let new: Vec<String> = picked.iter().filter(|l| !row.params.contains_key(*l)).map(|l| format!("{}=1", latex(l))).collect();
+            let label = format!("{} をスライダーにして {} を描く", picked.join(", "), f.shown(&picked));
+            Some(Action { label, what: Act::AddRows(new.into_iter().chain([one]).collect()) })
+        }
+    } else {
+        let names = missing.iter().map(|l| crate::expand::pretty_name(l)).collect::<Vec<_>>().join(", ");
+        Some(Action { label: format!("{names} をスライダーにして描く"), what: Act::AddRows(missing.iter().map(|l| format!("{}=1", latex(l))).collect()) })
+    }
+}
+
+/// 族の名前の LaTeX
+fn latex_name(name: &str) -> String {
+    match split_subscript(name) {
+        Some((h, d)) => format!("{}_{{{d}}}", latex(h)),
+        None => match name.strip_prefix("cal_") {
+            Some(l) => format!("\\mathcal{{{l}}}"),
+            None => latex(name),
+        },
+    }
+}
+
+/// ほかの行とこの行に出てくる名前（新しいスライダーの名前がぶつからないように）
+fn defs_words(row: &Row) -> Vec<String> {
+    let defs = crate::expand::current_defs();
+    let mut out: Vec<String> = row.params.keys().cloned().collect();
+    for l in defs.views.lines().into_iter().chain([row.source]) {
+        out.extend(crate::parser::tokenize(l).into_iter().flatten().filter_map(|t| if let Tok::Var(v) = t.tok { Some(v) } else { None }));
+    }
+    out
+}

@@ -50,6 +50,7 @@ pub mod choice;
 pub mod darboux;
 pub mod data;
 pub mod evolve;
+pub mod families;
 pub mod family;
 pub mod frame;
 pub mod grid;
@@ -91,6 +92,8 @@ const SHARED: &[&str] = &["orbit"];
 
 /// 形で見つける行（X ∼ N(0,1)・u_t = u_xx・q′ = p・ℤ² の等式・番号で並べた曲線・f(x) = fit(…)）。上から順に試す
 pub const SHAPES: &[(&str, ViewFn)] = &[
+    // 番号・点ごとの集合の定義と、その 1 つの行（文書 26 の SN16）
+    ("families", families::row),
     ("numbers", numbers::row),
     ("quotient", quotient::row),
     ("lines", lines::row),
@@ -128,6 +131,7 @@ pub const CLAIMS: &[(&str, ClaimFn)] = &[
     ("states", states::claim),
     ("grid", grid::claim),
     ("steps", steps::claim),
+    ("families", families::claim),
     ("table", table::claim),
     ("partition", partition::claim),
     ("choice", choice::claim),

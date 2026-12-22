@@ -527,6 +527,8 @@ impl Defs {
         let factors = Rc::new(factor_names(&value_bodies, heads.iter().map(|h| h.1.clone()).collect()));
         drop(unknown_factors);
         let _factors = FactorOverride::set(factors.clone());
+        // 集合・関数の定義の中の、番号・点ごとの集合の 1 つ F_2・F(a) は、この表から読む（文書 26 の SN16）
+        let _families = crate::views::families::scope(&views, &names);
         let mut map = BTreeMap::new();
         let mut iff = BTreeMap::new();
         let mut set_lines = BTreeMap::new();

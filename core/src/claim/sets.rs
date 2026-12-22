@@ -221,7 +221,8 @@ fn equality_row(chars: &[char], params: &Params) -> bool {
     }
     let names = crate::expand::names();
     // `A = B` は、どちらも（ほかの行で）集合と決めてあれば等しさの主張。A が決まっていなければ今までのまま
-    let all_named = sides.iter().all(|t| matches!(parse_set(t.trim(), &names), Ok(SetE::Named(n)) if crate::expand::is_set_name(&n)));
+    // 番号・点ごとの集合の 1 つどうし F_1 = F_2 も（文書 26 の SN16）
+    let all_named = sides.iter().all(|t| matches!(parse_set(t.trim(), &names), Ok(SetE::Named(n)) if crate::expand::is_set_name(&n)) || crate::views::families::alone(t).is_some());
     if all_named || !signs {
         return all_named;
     }
