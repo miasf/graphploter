@@ -2292,6 +2292,11 @@ fn set_equality_error(source: &str) -> Option<String> {
 /// （重なった面を切り取らなくてよい。和集合の角は、格子の細かさの分だけ丸まる）。等式のあるかたまりは、それぞれ描いて重ねる。
 /// ≠ は「かつ」の中では形を変えないので、除いた所（h = 0）を白丸（曲線）・点線（面・領域）で示す
 fn compile_logic(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    crate::bound::with_written_names(|| compile_logic_row(source, params, space))
+}
+
+/// [`compile_logic`] の中身。外の名前とぶつかる束縛の名前は、読んですぐに付け替える（[`crate::bound::freshen`]）
+fn compile_logic_row(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
     let names = crate::expand::names();
     // ⇔ で関係を定義する行 `x ∼ y ⇔ 条件`（文書 13 の RL1）
     if let Some(p) = relation_definition_line(source, params, space) {
@@ -2304,6 +2309,7 @@ fn compile_logic(source: &str, params: &Params, space: &Space) -> Result<Plot, S
         let name = name.as_str();
         if crate::expand::definable(name) && name.chars().all(|c| c.is_alphanumeric() || c == '_') {
             if let Ok(f) = crate::parser::parse_formula(rhs, &names) {
+                let f = crate::bound::freshen(&f, params, space.coord_names.as_ref().map_or(&[][..], |c| c));
                 if let Some(set) = crate::logic::as_set(&f) {
                     if !params.contains_key(name) {
                         crate::expand::mark_def_line(name, None);
@@ -2328,6 +2334,7 @@ fn compile_logic(source: &str, params: &Params, space: &Space) -> Result<Plot, S
         return Ok(Plot::Multi(Vec::new()));
     }
     let formula = crate::parser::parse_formula(source, &names).map_err(|e| set_equality_error(source).unwrap_or_else(|| e.to_string()))?;
+    let formula = crate::bound::freshen(&formula, params, space.coord_names.as_ref().map_or(&[][..], |c| c));
     if let Some(plot) = constant_membership(&formula, params, space) {
         return plot;
     }
@@ -2758,31 +2765,35 @@ fn named_point_set(f: &crate::parser::Formula, params: &Params) -> crate::parser
     Formula::Set(SetE::Builder { point, cond: Box::new(cond) })
 }
 
-/// 像として描く集合の要素式と条件。座標名だけの組は通常の座標条件として扱う。
+/// 像として描く集合の要素式と条件。束縛した名前（[`crate::bound::names`]）だけの組は、通常の座標条件として扱う。
 fn image_builder<'a>(f: &'a crate::parser::Formula, params: &Params) -> Option<(&'a Expr, &'a crate::parser::Formula)> {
     use crate::parser::{Formula, SetE};
     let Formula::Set(SetE::Builder { point, cond }) = f else { return None };
-    let Expr::Tuple(comps) = point else { return Some((point, cond)); };
-    let mut seen: Vec<&str> = Vec::new();
-    let plain = comps.iter().all(|c| match c {
-        Expr::Var(v) if !seen.contains(&v.as_str()) => {
-            seen.push(v);
-            true
-        }
-        _ => false,
-    });
-    let has_slider = seen.iter().any(|n| params.contains_key(*n));
-    let standard = seen.iter().filter(|n| coord_index(n).is_some() || is_param_var(n)).count();
-    if !plain || has_slider || (standard > 0 && standard < seen.len()) {
-        return Some((point, cond));
+    let image = Some((point, &**cond));
+    let Some(seen) = crate::bound::distinct_names(point).filter(|_| matches!(point, Expr::Tuple(_))) else { return image };
+    let bound = crate::bound::names(point, cond, &|n| params.contains_key(n));
+    let is_bound = |n: &&str| bound.iter().any(|b| b == n);
+    // スライダーのままの名前がある
+    if seen.iter().any(|n| params.contains_key(*n) && !is_bound(n)) {
+        return image;
     }
-    if standard == 0 {
-        let mut declared = Vec::new();
-        crate::set_image::declared_inputs(cond, params, &mut declared);
-        let explicit = seen.iter().filter(|n| declared.iter().any(|name| name == **n)).count();
-        if explicit > 0 && explicit < seen.len() {
-            return Some((point, cond));
-        }
+    let coordinate = |n: &&str| coord_index(crate::bound::shown(n)).is_some();
+    let standard = seen.iter().filter(|n| coordinate(n) || is_param_var(crate::bound::shown(n))).count();
+    if standard == seen.len() {
+        return None;
+    }
+    let declares = |f: fn(&Formula, &dyn Fn(&Expr) -> bool, &mut Vec<String>)| {
+        let mut out = Vec::new();
+        f(cond, &|e| Program::compile_with(e, &[], params).is_ok(), &mut out);
+        seen.iter().filter(|n| out.iter().any(|d| d == **n)).count()
+    };
+    if standard > 0 {
+        // 座標の名前の無い組 {(s, t) ∣ s² + t² < 1} は、宣言が足りなくても座標条件。ほかは像
+        let whole = !seen.iter().any(|n| coordinate(&n)) && seen.iter().all(|n| is_bound(&n));
+        return if whole && declares(crate::bound::declared) < seen.len() { None } else { image };
+    }
+    if !seen.iter().all(|n| is_bound(&n)) && declares(crate::bound::ranged) > 0 {
+        return image;
     }
     None
 }

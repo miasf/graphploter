@@ -124,7 +124,9 @@ fn tuple_ranges_become_nested() {
     assert_eq!(heads("@forall((a,b)∈R) x+a+b∈A"), heads("@forall(a) @forall(b) ((a,b)∈R⇒x+a+b∈A)"));
     // 区間どうしの直積は、今の計算でそのまま消える
     Sets::new().same("⦃x∣@exists((a,b)∈[0,1]×[0,1]) x=a+b⦄", "⦃x∣@exists(a,0,1) @exists(b,0,1) x=a+b⦄");
-    for bad in ["@exists((a,b)) x=a", "@exists((a,2)∈R) x=a", "@exists(2∈A) x=1", "@exists(i∈⦃1,2⦄) x=1", "@exists((a,b),0,1) x=a"] {
+    // 変数の i は、虚数単位でなく名前（SN3）
+    assert_eq!(heads("@exists(i∈⦃1,2⦄) x=1").0, [(true, "i".into(), Some(SetE::Finite(vec![num(1.0), num(2.0)])))]);
+    for bad in ["@exists((a,b)) x=a", "@exists((a,2)∈R) x=a", "@exists(2∈A) x=1", "@exists((a,b),0,1) x=a"] {
         assert!(parse_formula(bad, &[]).is_err(), "{bad}");
     }
 }
