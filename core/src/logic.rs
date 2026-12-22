@@ -7,6 +7,7 @@
 //!
 //! 原子は「左 関係 右」（関係は <・≤・=・≠）。原子の否定は、< ↔ ≥、≤ ↔ >、= ↔ ≠
 
+use crate::line_set::Span;
 use crate::parser::{Expr, Formula, Rel, SetE};
 
 /// かたまりの数の上限（利用者の設定でなく、式の形から 2 の k 乗で増える数を止める守り。文書 23 の D12 で 16 → 64）
@@ -1555,7 +1556,7 @@ pub fn eliminate(f: &Formula, params: &crate::eval::Params, opts: &QuantOptions,
     }
     let run = |n: usize| -> Result<(Formula, Vec<String>), String> {
         let mut e = Eliminator { params, opts, sets, n, bound: Vec::new(), notes: Vec::new() };
-        let out = e.formula(f, 0)?;
+        let out = settle_points(e.formula(f, 0)?, params);
         Ok((out, e.notes))
     };
     let (out, notes) = run(opts.samples.max(2))?;
@@ -1563,6 +1564,112 @@ pub fn eliminate(f: &Formula, params: &crate::eval::Params, opts: &QuantOptions,
         0 | 1 => Ok((out, notes)),
         2 => run((opts.samples / 2).max(2)),
         _ => Err("∃・∀ の入れ子は 2 段まで（等分点で近似する ∃・∀ を 3 段以上重ねると、計算が重すぎます）".into()),
+    }
+}
+
+/// 割る式が 0 の枝の点・線（[`zero_lit`] の |e| ≤ 0）を、描ける形にそろえる: 領域と一緒なら |e| ≤ 0 のまま（領域の縁の線と印を作る道が、
+/// 入る点の印にする）、曲線と一緒か、ほかに何も無ければ等式 e = 0（点・曲線として描く）。集合はどちらも同じ
+fn settle_points(f: Formula, ps: &crate::eval::Params) -> Formula {
+    /// 「かつ」でつながる等式の数の最大
+    fn equations(f: &Formula) -> usize {
+        match f {
+            Formula::Chain(c) => c.rels.iter().filter(|r| **r == Rel::Eq).count(),
+            Formula::And(v) => v.iter().map(equations).sum(),
+            Formula::Or(v) => v.iter().map(equations).max().unwrap_or(0),
+            Formula::Set(SetE::Builder { cond, .. }) => equations(cond),
+            _ => 0,
+        }
+    }
+    /// |e| ≤ 0 の付かない枝があるか
+    fn wide(f: &Formula) -> bool {
+        match f {
+            Formula::False => false,
+            Formula::Chain(c) => zero_of(c).is_none(),
+            Formula::And(v) => v.iter().all(wide),
+            Formula::Or(v) => v.iter().any(wide),
+            Formula::Set(SetE::Builder { cond, .. }) => wide(cond),
+            _ => true,
+        }
+    }
+    /// 「かつ」の中の等式を、|e| ≤ 0 のある「または」の枝に配って片付ける（y = x² ∧ (x ≠ 0 ∨ (x = 0 ∧ y = 0)) の点の枝を、
+    /// 等式 3 本の点でなく x = 0 ∧ y = 0 に。円周の上に無い点の枝は消す）
+    fn share(v: Vec<Formula>, ps: &crate::eval::Params) -> Vec<Formula> {
+        let atom = |f: &Formula| match f {
+            Formula::Chain(c) if c.rels.len() == 1 => {
+                let (l, r) = (c.exprs[0].clone(), c.exprs[1].clone());
+                Some(match c.rels[0] {
+                    Rel::Lt => Lit { l, op: Op::Lt, r },
+                    Rel::Le => Lit { l, op: Op::Le, r },
+                    Rel::Gt => Lit { l: r, op: Op::Lt, r: l },
+                    Rel::Ge => Lit { l: r, op: Op::Le, r: l },
+                    Rel::Eq => Lit { l, op: Op::Eq, r },
+                })
+            }
+            Formula::Ne(l, r) => Some(Lit { l: l.clone(), op: Op::Ne, r: r.clone() }),
+            _ => None,
+        };
+        let v: Vec<Formula> = v.iter().flat_map(conjuncts).cloned().collect();
+        let (eqs, mut rest): (Vec<Formula>, Vec<Formula>) = v.into_iter().partition(|f| atom(f).is_some_and(|l| l.op == Op::Eq));
+        let Some(k) = rest.iter().position(|f| matches!(f, Formula::Or(_)) && !matches!(f, Formula::Or(p) if p.iter().all(wide))).filter(|_| !eqs.is_empty()) else {
+            return eqs.into_iter().chain(rest).collect();
+        };
+        let Formula::Or(parts) = rest.remove(k) else { return eqs.into_iter().chain(rest).collect() };
+        let mut out = Vec::new();
+        for p in parts {
+            let all: Vec<Formula> = conjuncts(&p).into_iter().chain(&eqs).cloned().collect();
+            let lits: Option<Vec<Lit>> = if wide(&p) { None } else { all.iter().map(atom).collect() };
+            match lits {
+                Some(lits) => out.extend(tidy_branch(lits, ps).map(|lits| and_of(lits.into_iter().map(lit_formula).collect()))),
+                None => out.push(Formula::And(all)),
+            }
+        }
+        rest.push(or_of(out));
+        rest
+    }
+    fn equal(f: Formula, ps: &crate::eval::Params) -> Formula {
+        let equal = |f| equal(f, ps);
+        let each = |v: Vec<Formula>| v.into_iter().map(equal).collect();
+        match f {
+            Formula::Chain(ref c) => match zero_of(c) {
+                Some(e) => lit_formula(Lit { l: e.clone(), op: Op::Eq, r: Expr::Num(0.0) }),
+                None => f,
+            },
+            Formula::And(v) => and_of(each(share(v, ps))),
+            Formula::Or(v) => Formula::Or(each(v)),
+            Formula::Not(a) => Formula::Not(Box::new(equal(*a))),
+            Formula::Set(SetE::Builder { point, cond }) => Formula::Set(SetE::Builder { point, cond: Box::new(equal(*cond)) }),
+            f => f,
+        }
+    }
+    // 曲線になる等式の数（2D 表示なら 1 本、3D 表示なら 2 本。1 本は曲面）
+    let curve = if crate::equation::flat_view() { 1 } else { 2 };
+    if equations(&f) >= curve || !wide(&f) { equal(f, ps) } else { f }
+}
+
+/// 条件 e = 0 を、不等式の原子 |e| ≤ 0 で（[`settle_points`] が描く形を決める）
+fn zero_lit(e: Expr) -> Lit {
+    let e = match e {
+        Expr::Neg(a) => *a,
+        e => e,
+    };
+    Lit { l: Expr::Call(crate::functions::Func::Abs, vec![e]), op: Op::Le, r: Expr::Num(0.0) }
+}
+
+/// 条件 e ≠ 0 の枝。3D 表示では e < 0 と e > 0 の 2 つ（「または」の中の ≠ は抜いた面を描かないため）
+fn nonzero(e: &Expr) -> Vec<Vec<Lit>> {
+    let zero = || Expr::Num(0.0);
+    if crate::equation::flat_view() {
+        vec![vec![Lit { l: e.clone(), op: Op::Ne, r: zero() }]]
+    } else {
+        vec![vec![Lit { l: e.clone(), op: Op::Lt, r: zero() }], vec![Lit { l: zero(), op: Op::Lt, r: e.clone() }]]
+    }
+}
+
+/// 原子 |e| ≤ 0（[`zero_lit`]）の e
+fn zero_of(c: &crate::parser::Chain) -> Option<&Expr> {
+    match (c.exprs.as_slice(), c.rels.as_slice()) {
+        ([Expr::Call(crate::functions::Func::Abs, a), Expr::Num(z)], [Rel::Le]) if *z == 0.0 && a.len() == 1 => Some(&a[0]),
+        _ => None,
     }
 }
 
@@ -1729,14 +1836,14 @@ impl Eliminator<'_> {
         })
     }
 
-    /// ∃・∀ 1 つ（中身の ∃・∀ を先に消す）。範囲は区間と ℝ（None）だけを受ける。区間の開閉はまだ見ず、閉じて扱う（文書 26 の SN2・SN7 が広げる）
+    /// ∃・∀ 1 つ（中身の ∃・∀ を先に消す）。範囲は区間（端の開閉のとおり。文書 26 の 2.2）と ℝ（None）だけを受ける（ほかは SN7 が広げる）
     fn quant(&mut self, exists: bool, var: &str, range: Option<&SetE>, body: &Formula, depth: usize) -> Result<Formula, String> {
         let sym = if exists { "∃" } else { "∀" };
         if crate::equation::coord_index(var).is_some() || self.opts.coords.iter().any(|c| c == var) {
             return Err(format!("{sym} の変数に座標 {var} は使えません"));
         }
-        let (lo, hi) = match range {
-            Some(SetE::Interval { lo, hi, .. }) => {
+        let span = match range {
+            Some(SetE::Interval { lo, hi, lo_open, hi_open }) => {
                 let ps = self.params();
                 let value = |e: &Expr| {
                     let e = crate::expand::expand(e, &ps).ok();
@@ -1745,16 +1852,17 @@ impl Eliminator<'_> {
                         e.as_ref().and_then(|e| crate::eval::param_error_in(e, &[], &ps)).unwrap_or_else(|| format!("{sym} の範囲は、数とパラメータで書いてください"))
                     })
                 };
-                (value(lo)?, value(hi)?)
+                Span::new(value(lo)?, value(hi)?, *lo_open, *hi_open)
             }
             Some(_) => return Err(format!("{sym} の範囲は、数とパラメータで書いてください")),
-            None => (f64::NEG_INFINITY, f64::INFINITY),
+            None => Span::new(f64::NEG_INFINITY, f64::INFINITY, true, true),
         };
+        let (lo, hi) = (span.lo, span.hi);
         if lo == f64::INFINITY || hi == f64::NEG_INFINITY {
             return Err(format!("{sym} の範囲の端が正しくありません"));
         }
-        // 範囲が空: ∃ は偽、∀ は真
-        if lo > hi {
+        // 範囲が空（1 点で、どちらかの端が開いているときも）: ∃ は偽、∀ は真
+        if span.is_empty() {
             self.note(format!("{sym}{var} の範囲が空なので{}", if exists { "偽" } else { "真" }));
             return Ok(if exists { Formula::False } else { Formula::True });
         }
@@ -1773,7 +1881,7 @@ impl Eliminator<'_> {
                 // 代入した後の、数だけの点の所属（1 ∈ A など）は真・偽にする（選言標準形を小さく）
                 let alts: Vec<Formula> = values
                     .into_iter()
-                    .filter(|v| lo <= *v && *v <= hi)
+                    .filter(|v| span.contains(*v))
                     .map(|v| fold_known(&substitute(&rest, &|n: &str| (n == var).then_some(Expr::Num(v))), &ps, self.sets, 0))
                     .filter(|f| *f != Formula::False)
                     .collect();
@@ -1784,13 +1892,13 @@ impl Eliminator<'_> {
             }
         }
         self.bound.push(var.to_string());
-        let out = self.formula(body, depth).and_then(|b| self.eliminate_one(exists, var, (lo, hi), &b));
+        let out = self.formula(body, depth).and_then(|b| self.eliminate_one(exists, var, span, &b));
         self.bound.pop();
         out
     }
 
     /// 中身に ∃・∀ が残っていない量化 1 つを消す
-    fn eliminate_one(&mut self, exists: bool, var: &str, range: (f64, f64), body: &Formula) -> Result<Formula, String> {
+    fn eliminate_one(&mut self, exists: bool, var: &str, span: Span, body: &Formula) -> Result<Formula, String> {
         let ps = self.params();
         let mut cs = Vec::new();
         for clause in clauses(body, &self.opts.coords, self.sets)? {
@@ -1801,17 +1909,28 @@ impl Eliminator<'_> {
             cs.push(split_tuples(lits));
         }
         if exists {
-            let parts = cs.into_iter().map(|c| self.exists_clause(var, range, c, &ps, "∃")).collect::<Result<Vec<_>, _>>()?;
+            let parts = cs.into_iter().map(|c| self.exists_clause(var, span, c, &ps, "∃", false)).collect::<Result<Vec<_>, _>>()?;
             Ok(or_of(parts))
         } else {
-            self.forall(var, range, cs, &ps)
+            self.forall(var, span, cs, &ps)
         }
     }
 
-    /// ∃a（かたまり 1 つ）
-    fn exists_clause(&mut self, var: &str, (lo, hi): (f64, f64), clause: Vec<Lit>, ps: &crate::eval::Params, sym: &str) -> Result<Formula, String> {
+    /// ∃a（かたまり 1 つ）。`solved` は、等式を解いた後の「どの a でもよい」枝の残りの条件か（≠ も受ける）
+    fn exists_clause(&mut self, var: &str, span: Span, clause: Vec<Lit>, ps: &crate::eval::Params, sym: &str, solved: bool) -> Result<Formula, String> {
         use crate::diff::{neg, sub};
-        let (with, free): (Vec<Lit>, Vec<Lit>) = clause.into_iter().partition(|l| lit_uses(l, var));
+        let (lo, hi) = (span.lo, span.hi);
+        // 有限の端が開いている: 端の値が取られるかを見る（閉じた端だけなら、今までの式のまま）
+        let open = has_open_end(&span);
+        let (mut with, free): (Vec<Lit>, Vec<Lit>) = clause.into_iter().partition(|l| lit_uses(l, var));
+        // 内側の量化が残した |e| ≤ 0 は、等式 e = 0 として解く
+        for l in &mut with {
+            if let (Expr::Call(crate::functions::Func::Abs, a), Op::Le, Expr::Num(z)) = (&l.l, l.op, &l.r) {
+                if *z == 0.0 && a.len() == 1 {
+                    *l = Lit { l: a[0].clone(), op: Op::Eq, r: Expr::Num(0.0) };
+                }
+            }
+        }
         let mut out: Vec<Formula> = free.into_iter().map(lit_formula).collect();
         if with.is_empty() {
             return Ok(and_of(out));
@@ -1822,7 +1941,30 @@ impl Eliminator<'_> {
             // 等式 1 本だけで a について 2 次以下: 中間値の定理（正確）
             if let [l] = with.as_slice() {
                 let f = sub(l.l.clone(), l.r.clone());
-                if finite && l.op == Op::Eq && crate::sweep::degree(&f, var).is_some() {
+                if open {
+                    if let Some(f) = polynomial_image(l, var, &span, ps) {
+                        out.push(f);
+                        return Ok(and_of(out));
+                    }
+                }
+                if open || !finite {
+                    if let Some(f) = quadratic_equation(&f, var, &span, ps) {
+                        out.push(f);
+                        return Ok(and_of(out));
+                    }
+                }
+                if finite && !open && crate::sweep::degree(&f, var).is_some() {
+                    // a の係数の分母（a/x = y の x）が 0 なら、値が無い
+                    let mut poles = Vec::new();
+                    coefficient_poles(&f, var, ps, &mut poles);
+                    for (e, c) in poles {
+                        let l = cond_lit(e, c);
+                        match settled(&l, ps) {
+                            Some(false) => return Ok(Formula::False),
+                            Some(true) => {}
+                            None => out.push(lit_formula(l)),
+                        }
+                    }
                     let below = crate::sweep::minimum(&f, var, (lo, hi), self.n, ps);
                     let above = crate::sweep::minimum(&neg(f), var, (lo, hi), self.n, ps);
                     if !(below.exact && above.exact) {
@@ -1844,7 +1986,7 @@ impl Eliminator<'_> {
                 // 等式 1 本で、片側が a だけの連続な式 h(a)（もう片側は a を含まない）: 中間値の定理で min h ≤ 他方 ≤ max h（#286。y ∈ sin[A]）
                 if let [l] = with.as_slice() {
                     if finite {
-                        if let Some(f) = self.continuous_image(var, l, (lo, hi), ps, sym) {
+                        if let Some(f) = self.continuous_image(var, l, &span, ps, sym) {
                             out.push(f);
                             return Ok(and_of(out));
                         }
@@ -1857,23 +1999,52 @@ impl Eliminator<'_> {
             let rest: Vec<&Lit> = with.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, l)| l).collect();
             let mut alts = Vec::with_capacity(roots.len());
             for root in roots {
-                let put = |e: &Expr| e.substitute(&|v: &str| (v == var).then(|| root.value.clone()));
+                let conds: Vec<Lit> = root.conds.into_iter().map(|(e, c)| cond_lit(e, c)).collect();
+                // 数だけで偽と分かる条件のある枝は無い（値の無い解を残さない）
+                if conds.iter().any(|l| settled(l, ps) == Some(false)) {
+                    continue;
+                }
+                let Some(value) = root.value else {
+                    // どの a でもよい枝: 残りの条件（と、a を含む条件）を満たす a があるか
+                    let Some(left) = tidy_branch(conds.into_iter().chain(rest.iter().map(|l| (*l).clone())).collect(), ps) else { continue };
+                    alts.push(self.exists_clause(var, span, left, ps, sym, true)?);
+                    continue;
+                };
+                let put = |e: &Expr| e.substitute(&|v: &str| (v == var).then(|| value.clone()));
+                let below = |strict: bool| if strict { Op::Lt } else { Op::Le };
                 let mut c = Vec::new();
                 if lo.is_finite() {
-                    c.push(lit_formula(Lit { l: Expr::Num(lo), op: Op::Le, r: root.value.clone() }));
+                    c.push(lit_formula(Lit { l: Expr::Num(lo), op: below(span.lo_open), r: value.clone() }));
                 }
                 if hi.is_finite() {
-                    c.push(lit_formula(Lit { l: root.value.clone(), op: Op::Le, r: Expr::Num(hi) }));
+                    c.push(lit_formula(Lit { l: value.clone(), op: below(span.hi_open), r: Expr::Num(hi) }));
                 }
-                for (e, strict) in &root.conds {
-                    c.push(lit_formula(Lit { l: Expr::Num(0.0), op: if *strict { Op::Lt } else { Op::Le }, r: e.clone() }));
+                c.extend(conds.into_iter().map(lit_formula));
+                let mut lits: Vec<Lit> = rest.iter().map(|l| Lit { l: put(&l.l), op: l.op, r: put(&l.r) }).collect();
+                // 数だけで偽と分かる条件のある枝は無い（x a = x の x ≠ 0 では a = 1）
+                if lits.iter().any(|l| decided(l, ps) == Some(false)) {
+                    continue;
                 }
-                for l in &rest {
-                    c.push(lit_formula(Lit { l: put(&l.l), op: l.op, r: put(&l.r) }));
-                }
+                c.extend(lits.drain(..).map(lit_formula));
                 alts.push(and_of(c));
             }
             out.push(or_of(alts));
+            return Ok(and_of(out));
+        }
+        if let Some(k) = with.iter().position(|l| l.op == Op::Ne).filter(|_| solved) {
+            // u ≠ v は u < v ∨ u > v
+            let mut parts = Vec::with_capacity(2);
+            for flip in [false, true] {
+                let mut c = with.clone();
+                let Lit { l, r, .. } = c[k].clone();
+                c[k] = if flip { Lit { l: r, op: Op::Lt, r: l } } else { Lit { l, op: Op::Lt, r } };
+                match self.exists_clause(var, span, c, ps, sym, true)? {
+                    Formula::True => return Ok(and_of(out)),
+                    Formula::False => {}
+                    f => parts.push(f),
+                }
+            }
+            out.push(or_of(parts));
             return Ok(and_of(out));
         }
         if with.iter().any(|l| l.op == Op::Ne) {
@@ -1881,9 +2052,23 @@ impl Eliminator<'_> {
         }
         // 不等式だけ: min_a max_j g_j ≤ 0
         let strict = with.iter().all(|l| l.op == Op::Lt);
-        let linear = linear_exists(var, (lo, hi), &with, ps);
+        // 開いた端は、< だけなら閉じた端と同じ（g < 0 の所は端の近くまで続く）。≤ があれば、最小が開いた端でだけ取られるかを見る
+        let unsure = open && !strict;
+        if let ([l], true) = (with.as_slice(), unsure) {
+            if let Some(f) = quadratic_exists(l, var, &span, ps) {
+                out.push(f);
+                return Ok(and_of(out));
+            }
+            if finite {
+                if let Some(f) = self.continuous_image(var, l, &span, ps, sym) {
+                    out.push(f);
+                    return Ok(and_of(out));
+                }
+            }
+        }
+        let linear = linear_exists(var, &span, &with, ps);
         let g = with.into_iter().map(|l| sub(l.l, l.r)).reduce(|a, b| Expr::Call(crate::functions::Func::Max, vec![a, b])).unwrap_or(Expr::Num(0.0));
-        if finite {
+        if finite && !unsure {
             let m = crate::sweep::minimum(&g, var, (lo, hi), self.n, ps);
             if m.exact {
                 out.push(le0(m.expr, strict));
@@ -1896,19 +2081,25 @@ impl Eliminator<'_> {
             return Ok(and_of(out));
         }
         let m = self.extremum(&g, var, (lo, hi), ps, sym, false);
+        if unsure {
+            self.note(format!("{sym}{var} の範囲の開いた端でだけ成り立つ点は確かめられていません"));
+        }
         out.push(le0(m, strict));
         Ok(and_of(out))
     }
 
     /// 等式 h(a) = g（h は a だけの式、g は a を含まない）の ∃a ∈ [lo, hi] を、h が [lo, hi] で連続なら
-    /// 中間値の定理で $\min h \le g \le \max h$ にする（#286）。連続は飾り付きの区間演算で確かめる（確かめられなければ None）。
-    /// 最小・最大は等分点の値を、区間演算の分枝限定で囲い込んだもの（囲い込めなければ等分点の値で、注記に近似と書く）
-    fn continuous_image(&mut self, var: &str, l: &Lit, (lo, hi): (f64, f64), ps: &crate::eval::Params, sym: &str) -> Option<Formula> {
-        let (h, g) = match (l.l.uses_var(var), l.r.uses_var(var)) {
-            (true, false) => (&l.l, &l.r),
-            (false, true) => (&l.r, &l.l),
+    /// 中間値の定理で $\min h \le g \le \max h$ にする（#286。不等式 h(a) ≤ g・g ≤ h(a) なら、その片側だけ）。
+    /// 連続は飾り付きの区間演算で確かめる（確かめられなければ None）。
+    /// 最小・最大は等分点の値を、区間演算の分枝限定で囲い込んだもの（囲い込めなければ等分点の値で、注記に近似と書く）。
+    /// 開いた端でだけ取られる最小・最大は < にする（[`taken_inside`]）
+    fn continuous_image(&mut self, var: &str, l: &Lit, span: &Span, ps: &crate::eval::Params, sym: &str) -> Option<Formula> {
+        let (h, g, left) = match (l.l.uses_var(var), l.r.uses_var(var)) {
+            (true, false) => (&l.l, &l.r, true),
+            (false, true) => (&l.r, &l.l, false),
             _ => return None,
         };
+        let (lo, hi) = (span.lo, span.hi);
         let prog = crate::eval::Program::compile_with(h, &[var], ps).ok()?;
         if !prog.supports_interval() {
             return None;
@@ -1923,17 +2114,36 @@ impl Eliminator<'_> {
         let (min, min_sure) = enclose_extreme(&prog, (lo, hi), n, false)?;
         let (max, max_sure) = enclose_extreme(&prog, (lo, hi), n, true)?;
         let (a, b) = (crate::critical::num_text(lo), crate::critical::num_text(hi));
+        let (open, close) = (if span.lo_open { '(' } else { '[' }, if span.hi_open { ')' } else { ']' });
         self.note(if min_sure && max_sure {
-            format!("{sym}{var} は中間値の定理（{var} ∈ [{a}, {b}] での最小・最大は、区間演算で囲い込んだ値）")
+            format!("{sym}{var} は中間値の定理（{var} ∈ {open}{a}, {b}{close} での最小・最大は、区間演算で囲い込んだ値）")
         } else {
-            format!("{sym}{var} は中間値の定理（{var} ∈ [{a}, {b}] での最小・最大は、{n} 等分した点での近似）")
+            format!("{sym}{var} は中間値の定理（{var} ∈ {open}{a}, {b}{close} での最小・最大は、{n} 等分した点での近似）")
         });
-        let le = |x: Expr, y: Expr| lit_formula(Lit { l: x, op: Op::Le, r: y });
-        Some(Formula::And(vec![le(Expr::Num(min), g.clone()), le(g.clone(), Expr::Num(max))]))
+        // 等式なら両側、h ≤ g なら下だけ、g ≤ h なら上だけ
+        let mut out = Vec::new();
+        for (is_max, value) in [(false, min), (true, max)] {
+            if l.op != Op::Eq && is_max == left {
+                continue;
+            }
+            let taken = if has_open_end(span) {
+                let slope = crate::diff::diff(h, var).ok().and_then(|d| crate::eval::Program::compile_with(&d, &[var], ps).ok());
+                taken_inside(&prog, slope.as_ref(), span, value, n, is_max).unwrap_or_else(|| {
+                    self.note(format!("{var} の範囲の開いた端での値 {} が入るかは確かめられていません", crate::critical::num_text(value)));
+                    false
+                })
+            } else {
+                true
+            };
+            let op = if taken && l.op != Op::Lt { Op::Le } else { Op::Lt };
+            let (x, y) = if is_max { (g.clone(), Expr::Num(value)) } else { (Expr::Num(value), g.clone()) };
+            out.push(lit_formula(Lit { l: x, op, r: y }));
+        }
+        Some(and_of(out))
     }
 
     /// ∀a（かたまりの並び）
-    fn forall(&mut self, var: &str, range: (f64, f64), cs: Vec<Vec<Lit>>, ps: &crate::eval::Params) -> Result<Formula, String> {
+    fn forall(&mut self, var: &str, span: Span, cs: Vec<Vec<Lit>>, ps: &crate::eval::Params) -> Result<Formula, String> {
         use crate::diff::sub;
         let (with, free): (Vec<Vec<Lit>>, Vec<Vec<Lit>>) = cs.into_iter().partition(|c| c.iter().any(|l| lit_uses(l, var)));
         let mut out: Vec<Formula> = free.into_iter().map(|c| and_of(c.into_iter().map(lit_formula).collect())).collect();
@@ -1943,7 +2153,9 @@ impl Eliminator<'_> {
         if with.iter().flatten().any(|l| l.op == Op::Eq && lit_uses(l, var)) {
             return Err(format!("∀{var} の作用域の中の等式は、まだ描けません（∀ の中身は、不等式だけにしてください）"));
         }
-        if with.iter().flatten().all(|l| matches!(l.op, Op::Lt | Op::Le)) {
+        // 開いた端で < があるときは、端の値だけが境目に乗ってもよい（∀a ∈ (0, 1), x > a は x ≥ 1）ので、下の ¬∃a ¬P で
+        let unsure = has_open_end(&span) && with.iter().flatten().any(|l| l.op == Op::Lt);
+        if !unsure && with.iter().flatten().all(|l| matches!(l.op, Op::Lt | Op::Le)) {
             // 不等式だけ: G = min_c max_j g_cj、max_a G ≤ 0
             let strict = with.iter().flatten().all(|l| l.op == Op::Lt);
             let max = |a: Expr, b: Expr| Expr::Call(crate::functions::Func::Max, vec![a, b]);
@@ -1953,16 +2165,16 @@ impl Eliminator<'_> {
                 .filter_map(|c| c.into_iter().map(|l| sub(l.l, l.r)).reduce(max))
                 .reduce(min)
                 .unwrap_or(Expr::Num(0.0));
-            let m = self.extremum(&g, var, range, ps, "∀", true);
+            let m = self.extremum(&g, var, (span.lo, span.hi), ps, "∀", true);
             out.push(lit_formula(Lit { l: m, op: if strict { Op::Lt } else { Op::Le }, r: Expr::Num(0.0) }));
             return Ok(or_of(out));
         }
-        // ≠ を含む: ∀a P = ¬∃a ¬P（≠ の否定の等式を代入で消す）
+        // ≠・開いた端の < を含む: ∀a P = ¬∃a ¬P（≠ の否定の等式を代入で消す）
         let p = or_of(with.into_iter().map(|c| and_of(c.into_iter().map(lit_formula).collect())).collect());
         let negated = clauses(&Formula::Not(Box::new(p)), &self.opts.coords, self.sets)?;
         let parts = negated
             .into_iter()
-            .map(|c| self.exists_clause(var, range, c, ps, "∀"))
+            .map(|c| self.exists_clause(var, span, c, ps, "∀", false))
             .collect::<Result<Vec<_>, _>>()
             .map_err(|_| format!("∀{var} の作用域の中の ≠ は、{var} について解ける形（{var} = … にできる式）のときだけ描けます"))?;
         out.push(Formula::Not(Box::new(or_of(parts))));
@@ -2221,7 +2433,7 @@ fn finite_domain(var: &str, body: &Formula, params: &crate::eval::Params) -> Opt
 /// ∃a（a について 1 次の不等式だけのかたまり）を、下からの限り L と上からの限り U の組ごとの L ≤ U にして消す
 /// （Fourier–Motzkin。正確。文書 13 の RL4 の R ∘ R）。|e| ≤ r は e ≤ r ∧ −e ≤ r に分ける。範囲の端も限りに入れる。
 /// 係数が数でない原子・1 次でない原子があるか、組が多すぎれば None
-fn linear_exists(var: &str, (lo, hi): (f64, f64), with: &[Lit], ps: &crate::eval::Params) -> Option<Formula> {
+fn linear_exists(var: &str, span: &Span, with: &[Lit], ps: &crate::eval::Params) -> Option<Formula> {
     use crate::diff::{div, neg, sub};
     const MAX_PAIRS: usize = 64;
     let mut gs: Vec<(Expr, bool)> = Vec::new();
@@ -2241,11 +2453,11 @@ fn linear_exists(var: &str, (lo, hi): (f64, f64), with: &[Lit], ps: &crate::eval
     }
     let mut lower: Vec<(Expr, bool)> = Vec::new();
     let mut upper: Vec<(Expr, bool)> = Vec::new();
-    if lo.is_finite() {
-        lower.push((Expr::Num(lo), false));
+    if span.lo.is_finite() {
+        lower.push((Expr::Num(span.lo), span.lo_open));
     }
-    if hi.is_finite() {
-        upper.push((Expr::Num(hi), false));
+    if span.hi.is_finite() {
+        upper.push((Expr::Num(span.hi), span.hi_open));
     }
     for (g, strict) in gs {
         let mut names = Vec::new();
@@ -2298,32 +2510,503 @@ fn constant_value(g: &Expr, ps: &crate::eval::Params) -> Option<f64> {
 /// 等式 `l = r` を var について解いた解（[`crate::solve::isolate`]。だめなら 2 次以下の根の公式）。解けなければ None
 fn solve_for(l: &Lit, var: &str, ps: &crate::eval::Params) -> Option<Vec<crate::solve::Root>> {
     use crate::diff::{add, div, mul, neg, sub};
-    use crate::solve::Root;
+    use crate::solve::{Root, RootCond};
     let isolated = match (l.l.uses_var(var), l.r.uses_var(var)) {
-        (true, false) => crate::solve::isolate(&l.l, l.r.clone(), var),
-        (false, true) => crate::solve::isolate(&l.r, l.l.clone(), var),
-        _ => crate::solve::isolate(&sub(l.l.clone(), l.r.clone()), Expr::Num(0.0), var),
+        (true, false) => crate::solve::isolate(&l.l, l.r.clone(), var, ps),
+        (false, true) => crate::solve::isolate(&l.r, l.l.clone(), var, ps),
+        _ => crate::solve::isolate(&sub(l.l.clone(), l.r.clone()), Expr::Num(0.0), var, ps),
     };
-    if let Some(roots) = isolated.filter(|r| !r.is_empty()) {
-        return Some(roots);
+    if isolated.is_some() {
+        return isolated;
     }
-    // 2 次以下: a v² + b v + c = 0（a が 0 でない定数のときだけ根の公式。1 次なら −c / b）
+    // 2 次以下: a v² + b v + c = 0（a が 0 でなければ根の公式、0 で b が 0 でなければ −c / b、全部 0 ならどの v でもよい。
+    // 0 になりうるのは、座標による係数だけ）
     let g = sub(l.l.clone(), l.r.clone());
     let mut names = Vec::new();
     g.collect_vars(&mut names);
     let names: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
-    let (a, b, c, a_const, _) = crate::solve::quadratic(&g, var, &names, ps)?;
-    match a_const {
-        Some(k) if k.abs() <= 1e-12 => Some(vec![Root { value: div(neg(c), b), conds: Vec::new() }]),
-        Some(_) => {
-            let disc = sub(mul(b.clone(), b.clone()), mul(mul(Expr::Num(4.0), a.clone()), c));
-            let root = Expr::Call(crate::functions::Func::Sqrt, vec![disc.clone()]);
-            let two_a = mul(Expr::Num(2.0), a);
-            Some(vec![
-                Root { value: div(add(neg(b.clone()), root.clone()), two_a.clone()), conds: vec![(disc.clone(), false)] },
-                Root { value: div(sub(neg(b), root), two_a), conds: vec![(disc, false)] },
-            ])
+    let (a, b, c, a_const, b_const) = crate::solve::quadratic(&g, var, &names, ps)?;
+    let is_zero = |k: Option<f64>| k.map(|k| k.abs() <= 1e-12);
+    let mut out = Vec::new();
+    if is_zero(a_const) != Some(true) {
+        let disc = sub(mul(b.clone(), b.clone()), mul(mul(Expr::Num(4.0), a.clone()), c.clone()));
+        let root = Expr::Call(crate::functions::Func::Sqrt, vec![disc.clone()]);
+        let two_a = mul(Expr::Num(2.0), a.clone());
+        let mut conds = vec![(disc, RootCond::Ge0)];
+        if a_const.is_none() {
+            conds.push((tidy(&a), RootCond::Ne0));
         }
-        None => None,
+        out.push(Root { value: Some(div(add(neg(b.clone()), root.clone()), two_a.clone())), conds: conds.clone() });
+        out.push(Root { value: Some(div(sub(neg(b.clone()), root), two_a)), conds });
     }
+    if is_zero(a_const) != Some(false) {
+        let flat = if a_const.is_none() { vec![(tidy(&a), RootCond::Eq0)] } else { Vec::new() };
+        if is_zero(b_const) != Some(true) {
+            let mut conds = flat.clone();
+            if b_const.is_none() {
+                conds.push((tidy(&b), RootCond::Ne0));
+            }
+            out.push(Root { value: Some(div(neg(c.clone()), b.clone())), conds });
+        }
+        if is_zero(b_const) != Some(false) {
+            let mut conds = flat;
+            if b_const.is_none() {
+                conds.push((tidy(&b), RootCond::Eq0));
+            }
+            conds.push((tidy(&c), RootCond::Eq0));
+            out.push(Root { value: None, conds });
+        }
+    }
+    Some(out)
+}
+
+/// 有限の端が開いているか（無限の端は、いつも端の値が無い）
+fn has_open_end(s: &Span) -> bool {
+    (s.lo_open && s.lo.is_finite()) || (s.hi_open && s.hi.is_finite())
+}
+
+/// 解の条件を原子に
+fn cond_lit(e: Expr, c: crate::solve::RootCond) -> Lit {
+    use crate::solve::RootCond;
+    let zero = Expr::Num(0.0);
+    match c {
+        RootCond::Ge0 => Lit { l: zero, op: Op::Le, r: e },
+        RootCond::Gt0 => Lit { l: zero, op: Op::Lt, r: e },
+        RootCond::Ne0 => Lit { l: e, op: Op::Ne, r: zero },
+        RootCond::Eq0 => zero_lit(e),
+    }
+}
+
+/// 数とパラメータだけの原子の真偽（座標などを含めば None。値が無ければ偽）
+fn settled(l: &Lit, ps: &crate::eval::Params) -> Option<bool> {
+    let mut vars = Vec::new();
+    l.l.collect_vars(&mut vars);
+    l.r.collect_vars(&mut vars);
+    if vars.iter().any(|v| !ps.contains_key(v)) {
+        return None;
+    }
+    let (Some(a), Some(b)) = (known_number(&l.l, ps), known_number(&l.r, ps)) else { return Some(false) };
+    let near = (a - b).abs() <= 1e-12 * (1.0 + a.abs().max(b.abs()));
+    Some(match l.op {
+        Op::Lt => a < b && !near,
+        Op::Le => a < b || near,
+        Op::Eq => near,
+        Op::Ne => !near,
+    })
+}
+
+/// 0 を足す・0 や 1 を掛けるなどを片付ける（代入で作った係数の式を、縁や点の式に使うとき）
+fn tidy(e: &Expr) -> Expr {
+    use crate::diff::{add, div, mul, neg, sub};
+    use crate::parser::BinOp;
+    match e {
+        Expr::Neg(a) => neg(tidy(a)),
+        Expr::Bin(op, a, b) => {
+            let (a, b) = (tidy(a), tidy(b));
+            match op {
+                BinOp::Add => add(a, b),
+                BinOp::Sub => sub(a, b),
+                BinOp::Mul => mul(a, b),
+                BinOp::Div => div(a, b),
+                BinOp::Pow => match (&a, &b) {
+                    (Expr::Num(x), Expr::Num(k)) if x.powf(*k).is_finite() => Expr::Num(x.powf(*k)),
+                    _ => Expr::Bin(BinOp::Pow, Box::new(a), Box::new(b)),
+                },
+            }
+        }
+        _ => e.clone(),
+    }
+}
+
+/// a の係数（a を含む項の、a を含まない因子・分母）が値を失う所の条件（a/x = y の x ≠ 0）
+fn coefficient_poles(e: &Expr, var: &str, ps: &crate::eval::Params, out: &mut Vec<(Expr, crate::solve::RootCond)>) {
+    use crate::parser::BinOp;
+    if !e.uses_var(var) {
+        return;
+    }
+    match e {
+        Expr::Neg(a) => coefficient_poles(a, var, ps, out),
+        Expr::Bin(op, a, b) => {
+            if matches!(op, BinOp::Mul | BinOp::Div) {
+                for k in [a, b].into_iter().filter(|k| !k.uses_var(var)) {
+                    crate::solve::poles(k, ps, out);
+                }
+                if *op == BinOp::Div && crate::solve::coefficient(b, ps) != crate::solve::Coef::NonZero {
+                    out.push(((**b).clone(), crate::solve::RootCond::Ne0));
+                }
+            }
+            coefficient_poles(a, var, ps, out);
+            coefficient_poles(b, var, ps, out);
+        }
+        _ => {}
+    }
+}
+
+/// a について 2 次以下で、a² と a の係数が数の等式 p(a) + c = 0 の ∃a ∈ span: p の値域（取られる端は ≤、取られない端は <）に −c が入る。
+/// 当てはまらなければ None
+fn polynomial_image(l: &Lit, var: &str, span: &Span, ps: &crate::eval::Params) -> Option<Formula> {
+    use crate::diff::{neg, sub};
+    // 片側が a だけの式なら、もう片側をそのまま使う
+    let (h, target) = match (l.l.uses_var(var), l.r.uses_var(var)) {
+        (true, false) if only(&l.l, var, ps) => (l.l.clone(), l.r.clone()),
+        (false, true) if only(&l.r, var, ps) => (l.r.clone(), l.l.clone()),
+        _ => {
+            let f = sub(l.l.clone(), l.r.clone());
+            let rest = f.substitute(&|v: &str| (v == var).then_some(Expr::Num(0.0)));
+            (f, neg(tidy(&rest)))
+        }
+    };
+    crate::sweep::degree(&h, var)?;
+    let mut names = Vec::new();
+    h.collect_vars(&mut names);
+    let names: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
+    let (_, _, c, a, b) = crate::solve::quadratic(&h, var, &names, ps)?;
+    let (a, b) = (a?, b?);
+    // 片側だけの式の定数の項（ほかの形では target に入れてある）
+    let c = if only(&h, var, ps) { known_number(&c, ps)? } else { 0.0 };
+    let value = |t: f64| {
+        if t.is_infinite() {
+            let lead = if a != 0.0 { a } else { b * t.signum() };
+            if lead == 0.0 { c } else { lead * f64::INFINITY }
+        } else {
+            (a * t + b) * t + c
+        }
+    };
+    let still = a == 0.0 && b == 0.0;
+    let mut seen = vec![(value(span.lo), still || !span.lo_open), (value(span.hi), still || !span.hi_open)];
+    if a != 0.0 {
+        let t = -b / (2.0 * a);
+        if span.lo < t && t < span.hi {
+            seen.push((value(t), true));
+        }
+    }
+    let mut out = Vec::new();
+    for max in [false, true] {
+        let v = seen.iter().map(|s| s.0).fold(if max { f64::NEG_INFINITY } else { f64::INFINITY }, |x, y| if max { x.max(y) } else { x.min(y) });
+        if v.is_infinite() {
+            continue;
+        }
+        let taken = seen.iter().any(|s| s.1 && (s.0 - v).abs() <= 1e-12 * (1.0 + v.abs()));
+        let op = if taken { Op::Le } else { Op::Lt };
+        let (x, y) = if max { (target.clone(), Expr::Num(v)) } else { (Expr::Num(v), target.clone()) };
+        out.push(lit_formula(Lit { l: x, op, r: y }));
+    }
+    Some(if out.is_empty() { Formula::True } else { and_of(out) })
+}
+
+/// a について 2 次以下の等式 F(a) = p a² + q a + c = 0（係数は座標によってよい）の ∃a ∈ span を、根の √ と割り算を使わずに（正確）:
+/// - 端で符号が変わる: F(lo) < 0 < F(hi) か、その逆（閉じた端は 0 も。中間値の定理。無限の端の符号は、いちばん高い次数の係数の符号）
+/// - 谷か山の底 a* が範囲の中にあり、底の値が 0 か反対の符号で、端のどちらかが谷・山の外側の符号
+/// - F が a によらず 0（どの a でもよい）
+///
+/// 範囲が ℝ なら、p ≠ 0 で判別式 ≥ 0・p = 0 で q ≠ 0・全部 0。係数に値の無い所があるもの、係数が数で範囲に有限の開いた端の無いものは None
+/// （今までどおり根で解く）
+fn quadratic_equation(f: &Expr, var: &str, span: &Span, ps: &crate::eval::Params) -> Option<Formula> {
+    use crate::diff::{div, mul, neg, sub};
+    crate::sweep::degree(f, var)?;
+    let everywhere = span.lo.is_infinite() && span.hi.is_infinite();
+    let mut poles = Vec::new();
+    coefficient_poles(f, var, ps, &mut poles);
+    if !poles.is_empty() {
+        return None;
+    }
+    let mut names = Vec::new();
+    f.collect_vars(&mut names);
+    let names: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
+    let (.., a_const, b_const) = crate::solve::quadratic(f, var, &names, ps)?;
+    let snap = |k: Option<f64>| k.map(|k| if k.abs() <= 1e-12 { 0.0 } else { k });
+    let (a_const, b_const) = (snap(a_const), snap(b_const));
+    let at = |t: &Expr| tidy(&f.substitute(&|v: &str| (v == var).then(|| t.clone())));
+    let origin = |e: &Expr| tidy(&e.substitute(&|v: &str| (v == var).then_some(Expr::Num(0.0))));
+    let slope = crate::diff::diff(f, var).ok()?;
+    let (a, b, c) = (tidy(&div(origin(&crate::diff::diff(&slope, var).ok()?), Expr::Num(2.0))), origin(&slope), at(&Expr::Num(0.0)));
+    let zero = || Expr::Num(0.0);
+    let lit = |l: Expr, op: Op, r: Expr| Lit { l, op, r };
+    if !has_open_end(span) && a_const.is_some_and(|k| k != 0.0 || b_const.is_some()) {
+        return None;
+    }
+    if everywhere {
+        let disc = lit(zero(), Op::Le, tidy(&sub(mul(b.clone(), b.clone()), mul(mul(Expr::Num(4.0), a.clone()), c.clone()))));
+        let with = |e: &Expr, more: Lit| nonzero(e).into_iter().map(move |mut v| { v.push(more.clone()); v });
+        let mut alts: Vec<Vec<Lit>> = Vec::new();
+        if a_const.is_none() {
+            alts.extend(with(&a, disc));
+        }
+        alts.extend(with(&b, zero_lit(a.clone())));
+        alts.push(vec![zero_lit(a), zero_lit(b), zero_lit(c)]);
+        return Some(alternatives(alts, ps));
+    }
+    // 端の値の符号の条件（「または」の並び。原子の「かつ」）
+    let sign = |t: f64, open: bool, positive: bool| -> Vec<Vec<Lit>> {
+        let of = |e: Expr, op: Op, positive: bool| if positive { lit(zero(), op, e) } else { lit(e, op, zero()) };
+        if t.is_infinite() {
+            // p ≠ 0 なら p の符号、p = 0 なら q の符号（−∞ では逆）
+            let slope = vec![zero_lit(a.clone()), of(b.clone(), Op::Lt, positive == (t > 0.0))];
+            return vec![vec![of(a.clone(), Op::Lt, positive)], slope];
+        }
+        vec![vec![of(at(&Expr::Num(t)), if open { Op::Lt } else { Op::Le }, positive)]]
+    };
+    let (lo, hi) = (|p| sign(span.lo, span.lo_open, p), |p| sign(span.hi, span.hi_open, p));
+    let mut alts: Vec<Vec<Lit>> = Vec::new();
+    for up in [true, false] {
+        for l in lo(!up) {
+            alts.extend(hi(up).into_iter().map(|h| l.iter().cloned().chain(h).collect()));
+        }
+    }
+    // 谷（a > 0）と山（a < 0）
+    for valley in [true, false] {
+        let size = match a_const {
+            Some(k) if (k > 0.0) != valley || k == 0.0 => continue,
+            Some(_) => None,
+            None => Some(if valley { a.clone() } else { tidy(&neg(a.clone())) }),
+        };
+        let mut inside = Vec::new();
+        match &size {
+            // 底 a* = −b / 2a（a は数）
+            None => {
+                let t = tidy(&div(neg(b.clone()), mul(Expr::Num(2.0), a.clone())));
+                if span.lo.is_finite() {
+                    inside.push(lit(Expr::Num(span.lo), Op::Lt, t.clone()));
+                }
+                if span.hi.is_finite() {
+                    inside.push(lit(t.clone(), Op::Lt, Expr::Num(span.hi)));
+                }
+                let bottom = at(&t);
+                inside.push(if valley { lit(bottom, Op::Le, zero()) } else { lit(zero(), Op::Le, bottom) });
+            }
+            // a が座標による: |2a| を掛ける。底の値の符号は判別式 b² − 4ac ≥ 0
+            Some(size) => {
+                let twice = tidy(&mul(Expr::Num(2.0), size.clone()));
+                let top = if valley { tidy(&neg(b.clone())) } else { b.clone() };
+                inside.push(lit(zero(), Op::Lt, size.clone()));
+                if span.lo.is_finite() {
+                    inside.push(lit(mul(Expr::Num(span.lo), twice.clone()), Op::Lt, top.clone()));
+                }
+                if span.hi.is_finite() {
+                    inside.push(lit(top, Op::Lt, mul(Expr::Num(span.hi), twice)));
+                }
+                inside.push(lit(zero(), Op::Le, sub(mul(b.clone(), b.clone()), mul(mul(Expr::Num(4.0), a.clone()), c.clone()))));
+            }
+        }
+        for end in lo(valley).into_iter().chain(hi(valley)) {
+            alts.push(inside.iter().cloned().chain(end).collect());
+        }
+    }
+    // a によらず 0
+    if a_const.is_none_or(|k| k == 0.0) && b_const.is_none_or(|k| k == 0.0) {
+        let mut flat = Vec::new();
+        if a_const.is_none() {
+            flat.push(zero_lit(a));
+        }
+        if b_const.is_none() {
+            flat.push(zero_lit(b));
+        }
+        flat.push(zero_lit(c));
+        alts.push(flat);
+    }
+    Some(alternatives(alts, ps))
+}
+
+/// 枝（原子の「かつ」）を片付ける: 割る式が 0 の条件 |e| ≤ 0 を座標について解いてほかの原子に入れ（x = 0 ∧ y = x² は x = 0 ∧ y = 0。
+/// 同じ点を 3 本の等式で書くと、連立方程式として描けない）、いつも成り立つ原子を省く。成り立たない原子があれば None
+fn tidy_branch(mut lits: Vec<Lit>, ps: &crate::eval::Params) -> Option<Vec<Lit>> {
+    use crate::diff::{div, neg};
+    let mut used: Vec<String> = Vec::new();
+    for i in 0..lits.len() {
+        let (Expr::Call(crate::functions::Func::Abs, a), Op::Le, Expr::Num(z)) = (&lits[i].l, lits[i].op, &lits[i].r) else { continue };
+        let [e] = a.as_slice() else { continue };
+        if *z != 0.0 {
+            continue;
+        }
+        let mut vars = Vec::new();
+        e.collect_vars(&mut vars);
+        let found = vars.into_iter().filter(|v| !ps.contains_key(v) && !used.contains(v)).find_map(|v| {
+            if crate::sweep::degree(e, &v)? != 1 {
+                return None;
+            }
+            let k = tidy(&crate::diff::diff(e, &v).ok()?);
+            let value = known_number(&k, ps).filter(|k| *k != 0.0)?;
+            let rest = tidy(&e.substitute(&|n: &str| (n == v).then_some(Expr::Num(0.0))));
+            Some((v, tidy(&div(neg(rest), Expr::Num(value)))))
+        });
+        let Some((v, value)) = found else { continue };
+        let put = |e: &Expr| tidy(&e.substitute(&|n: &str| (n == v).then(|| value.clone())));
+        for (j, l) in lits.iter_mut().enumerate() {
+            if j != i && lit_uses(l, &v) {
+                *l = Lit { l: put(&l.l), op: l.op, r: put(&l.r) };
+            }
+        }
+        used.push(v);
+    }
+    let mut out: Vec<Lit> = Vec::new();
+    for l in lits {
+        match decided(&l, ps) {
+            Some(true) => {}
+            Some(false) => return None,
+            None if out.contains(&l) => {}
+            None => out.push(l),
+        }
+    }
+    Some(out)
+}
+
+/// いつも同じ真偽の原子か: 数だけの原子（[`settled`]）と、差が座標によらない多項式（x < x・x ≤ x + 1）
+fn decided(l: &Lit, ps: &crate::eval::Params) -> Option<bool> {
+    if let Some(t) = settled(l, ps) {
+        return Some(t);
+    }
+    let g = crate::diff::sub(l.l.clone(), l.r.clone());
+    let mut vars = Vec::new();
+    g.collect_vars(&mut vars);
+    vars.retain(|v| !ps.contains_key(v));
+    if !vars.iter().all(|v| crate::sweep::degree(&g, v).is_some()) {
+        return None;
+    }
+    settled(&Lit { l: Expr::Num(constant_value(&g, ps)?), op: l.op, r: Expr::Num(0.0) }, ps)
+}
+
+/// 原子の「かつ」の並びの「または」。いつも同じ真偽の原子は片付ける
+fn alternatives(alts: Vec<Vec<Lit>>, ps: &crate::eval::Params) -> Formula {
+    let mut out: Vec<Formula> = Vec::new();
+    for lits in alts {
+        let Some(lits) = tidy_branch(lits, ps) else { continue };
+        let left: Vec<Formula> = lits.into_iter().map(lit_formula).collect();
+        if left.is_empty() {
+            return Formula::True;
+        }
+        let f = and_of(left);
+        if !out.contains(&f) {
+            out.push(f);
+        }
+    }
+    or_of(out)
+}
+
+/// 式の変数が、var とパラメータだけか
+fn only(e: &Expr, var: &str, ps: &crate::eval::Params) -> bool {
+    let mut vars = Vec::new();
+    e.collect_vars(&mut vars);
+    vars.iter().all(|v| v == var || ps.contains_key(v))
+}
+
+/// g(a) ≤ 0（g は a について 2 次以下。係数は座標によってよい）の ∃a ∈ span。端のどちらかが開いているときに使う（正確）:
+/// g(lo) < 0 ∨ g(hi) < 0（閉じた端は ≤）と、谷の底が範囲の中にある lo < a* < hi ∧ g(a*) ≤ 0、g が a によらず 0 の所。
+/// 無限の端は、そこで g → −∞ になる条件。当てはまらなければ None
+fn quadratic_exists(l: &Lit, var: &str, span: &Span, ps: &crate::eval::Params) -> Option<Formula> {
+    use crate::diff::{div, mul, neg, sub};
+    let g = sub(l.l.clone(), l.r.clone());
+    crate::sweep::degree(&g, var)?;
+    let mut names = Vec::new();
+    g.collect_vars(&mut names);
+    let names: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
+    let (.., a_const, b_const) = crate::solve::quadratic(&g, var, &names, ps)?;
+    let slope = crate::diff::diff(&g, var).ok()?;
+    let origin = |e: &Expr| tidy(&e.substitute(&|v: &str| (v == var).then_some(Expr::Num(0.0))));
+    let (a, b, c) = (tidy(&div(origin(&crate::diff::diff(&slope, var).ok()?), Expr::Num(2.0))), origin(&slope), origin(&g));
+    let snap = |k: Option<f64>| k.map(|k| if k.abs() <= 1e-12 { 0.0 } else { k });
+    let (a_const, b_const) = (snap(a_const), snap(b_const));
+    let lit = |l: Expr, op: Op, r: Expr| lit_formula(Lit { l, op, r });
+    let zero = || Expr::Num(0.0);
+    let at = |t: &Expr| tidy(&g.substitute(&|v: &str| (v == var).then(|| t.clone())));
+    let end = |t: f64, open: bool| lit(at(&Expr::Num(t)), if open { Op::Lt } else { Op::Le }, zero());
+    let mut alts: Vec<Formula> = Vec::new();
+    // 底 a* が数なら、最小の場所は 1 つに決まる
+    let bottom = match (a_const, b_const) {
+        (Some(k), Some(m)) if k > 0.0 => Some(-m / (2.0 * k)),
+        (Some(k), Some(m)) if k == 0.0 && m > 0.0 => Some(f64::NEG_INFINITY),
+        (Some(k), Some(m)) if k == 0.0 && m < 0.0 => Some(f64::INFINITY),
+        (Some(k), Some(_)) if k == 0.0 => return Some(lit(c, Op::Le, zero())),
+        _ => None,
+    };
+    if let Some(t) = bottom {
+        let (t, open) = if t <= span.lo { (span.lo, span.lo_open) } else if t >= span.hi { (span.hi, span.hi_open) } else { (t, false) };
+        return Some(if t.is_infinite() { Formula::True } else { end(t, open) });
+    }
+    for (t, open, down) in [(span.lo, span.lo_open, false), (span.hi, span.hi_open, true)] {
+        if t.is_finite() {
+            alts.push(end(t, open));
+            continue;
+        }
+        // 無限の端: a² の係数が負、または 0 で、a の係数が端に向かって下がる向き
+        let slope = if down { lit(b.clone(), Op::Lt, zero()) } else { lit(zero(), Op::Lt, b.clone()) };
+        match a_const {
+            Some(k) if k < 0.0 => return Some(Formula::True),
+            Some(k) if k > 0.0 => {}
+            Some(_) => alts.push(slope),
+            None => {
+                alts.push(lit(a.clone(), Op::Lt, zero()));
+                alts.push(Formula::And(vec![lit_formula(zero_lit(a.clone())), slope]));
+            }
+        }
+    }
+    // 谷の底 a* = −b / 2a
+    if !a_const.is_some_and(|k| k <= 0.0) {
+        let mut inside = Vec::new();
+        if a_const.is_none() {
+            inside.push(lit(zero(), Op::Lt, a.clone()));
+        }
+        let t = tidy(&div(neg(b.clone()), mul(Expr::Num(2.0), a.clone())));
+        if span.lo.is_finite() {
+            inside.push(lit(Expr::Num(span.lo), Op::Lt, t.clone()));
+        }
+        if span.hi.is_finite() {
+            inside.push(lit(t.clone(), Op::Lt, Expr::Num(span.hi)));
+        }
+        inside.push(lit(at(&t), Op::Le, zero()));
+        alts.push(and_of(inside));
+    }
+    // g が a によらず 0（閉じた端があれば、その端の条件に入っている）
+    let closed = (span.lo.is_finite() && !span.lo_open) || (span.hi.is_finite() && !span.hi_open);
+    if !closed && b_const.is_none_or(|k| k == 0.0) && a_const.is_none_or(|k| k == 0.0) {
+        let mut flat = vec![zero_lit(c)];
+        if b_const.is_none() {
+            flat.insert(0, zero_lit(b));
+        }
+        if a_const.is_none() {
+            flat.insert(0, zero_lit(a));
+        }
+        if let Some(flat) = tidy_branch(flat, ps) {
+            alts.push(and_of(flat.into_iter().map(lit_formula).collect()));
+        }
+    }
+    Some(or_of(alts))
+}
+
+/// 連続な h の [lo, hi] での最小（`max` なら最大）`value` が、開いた端のほか（範囲の内側・閉じた端）でも取られるか。
+/// 開いた端で取るときは、その端の近くで h が単調なこと（微分の区間演算）を確かめ、残りの範囲の最小と比べる。確かめられなければ None
+fn taken_inside(h: &crate::eval::Program, slope: Option<&crate::eval::Program>, span: &Span, value: f64, n: usize, max: bool) -> Option<bool> {
+    use crate::interval::{Interval, Range};
+    let tol = 1e-9 * (1.0 + value.abs());
+    let at = |x: f64| {
+        let mut out = [0.0];
+        h.eval_batch_real(&[&[x]], &mut out);
+        out[0]
+    };
+    let (mut lo, mut hi) = (span.lo, span.hi);
+    let width = hi - lo;
+    for lower in [true, false] {
+        let (end, open) = if lower { (span.lo, span.lo_open) } else { (span.hi, span.hi_open) };
+        if !open || (at(end) - value).abs() > tol {
+            continue;
+        }
+        // 端から離れると値が悪くなる向き（下の端の最小なら増える向き）だけの幅
+        let rising = lower != max;
+        let mut d = width / 4.0;
+        loop {
+            let near = if lower { Interval::new(end, end + d) } else { Interval::new(end - d, end) };
+            if let Range::Known(i) = slope?.eval_interval(&[near]) {
+                let slack = 1e-12 * (1.0 + i.lo.abs().max(i.hi.abs()));
+                if (rising && i.lo >= -slack) || (!rising && i.hi <= slack) {
+                    break;
+                }
+            }
+            d /= 2.0;
+            if d < width * 1e-6 {
+                return None;
+            }
+        }
+        if lower { lo += d } else { hi -= d }
+    }
+    let (best, _) = enclose_extreme(h, (lo, hi), n, max)?;
+    Some((best - value).abs() <= tol)
 }

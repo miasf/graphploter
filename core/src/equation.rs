@@ -3984,11 +3984,11 @@ fn quantified(source: &str, params: &Params, space: &Space) -> Result<Option<Plo
         depth == 0
     });
     let Some((close, _)) = close else { return Err(format!("{sym} の括弧が閉じていません")) };
-    // 範囲を集合で書いた頭 (a∈S): 区間なら、端の開閉をまだ見ずに (a, lo, hi) と同じに扱う（文書 26 の SN2 が開閉を見る）。ほかは論理式の道で
-    let (var, lo, hi) = if let Some((name, set)) = inner[..close].split_once('∈') {
+    // 範囲を集合で書いた頭 (a∈S): 区間なら (a, lo, hi) と端の開閉。ほかは論理式の道で
+    let (var, lo, hi, ends) = if let Some((name, set)) = inner[..close].split_once('∈') {
         match crate::parser::parse_set(set, &crate::expand::names()) {
-            Ok(crate::parser::SetE::Interval { lo, hi, .. }) if !name.contains('(') => {
-                (parse_at(name, 0, params)?, crate::expand::expand(&lo, params)?, crate::expand::expand(&hi, params)?)
+            Ok(crate::parser::SetE::Interval { lo, hi, lo_open, hi_open }) if !name.contains('(') => {
+                (parse_at(name, 0, params)?, crate::expand::expand(&lo, params)?, crate::expand::expand(&hi, params)?, (lo_open, hi_open))
             }
             _ => return Ok(None),
         }
@@ -4000,7 +4000,7 @@ fn quantified(source: &str, params: &Params, space: &Space) -> Result<Option<Plo
         }
         let Expr::Tuple(h) = head else { return Err(format!("{sym} の範囲を書いてください（{sym}a ∈ [0, 1], …）")) };
         let Ok([var, lo, hi]) = <[Expr; 3]>::try_from(h) else { return Err(format!("{sym} の範囲を書いてください（{sym}a ∈ [0, 1], …）")) };
-        (var, lo, hi)
+        (var, lo, hi, (false, false))
     };
     let Expr::Var(var) = &var else { return Err(format!("{sym} の範囲を書いてください（{sym}a ∈ [0, 1], …）")) };
     let value = |e: &Expr| crate::expand::numbers(std::slice::from_ref(e), params).map(|v| v[0]);
@@ -4010,11 +4010,13 @@ fn quantified(source: &str, params: &Params, space: &Space) -> Result<Option<Plo
     if body.is_empty() {
         return Err(format!("{sym} の後に、条件を書いてください"));
     }
+    // 座標と同じ名前は、論理式の道で（今はそちらの誤り。名前の付け替えは文書 26 の SN3）
     if coord_index(var).is_some() {
-        return Err(format!("{sym} の変数に座標 {var} は使えません"));
+        return Ok(None);
     }
+    let span = crate::line_set::Span::new(lo, hi, ends.0, ends.1);
     // 範囲が 1 点 [c, c] なら、∃・∀ とも中身の a に c を入れたもの（1 つの値の断面）
-    if lo == hi {
+    if span.is_point() {
         let mut ps = params.clone();
         ps.insert(var.clone(), C::new(lo, 0.0));
         return compile_plain(body, &ps, space).map(Some);
@@ -4022,8 +4024,8 @@ fn quantified(source: &str, params: &Params, space: &Space) -> Result<Option<Plo
     let mut ps = params.clone();
     ps.remove(var);
     let logic = logic_line(body);
-    // 範囲が空（lo > hi）: ∃ は空集合、∀ はどこでも成り立つ（全体）。中身の書き間違いは知らせる
-    if lo > hi {
+    // 範囲が空（lo > hi・端の開いた 1 点）: ∃ は空集合、∀ はどこでも成り立つ（全体）。中身の書き間違いは知らせる
+    if span.is_empty() {
         if logic {
             crate::parser::parse_formula(body, &crate::expand::names()).map_err(|e| e.to_string())?;
         } else {
@@ -4041,6 +4043,25 @@ fn quantified(source: &str, params: &Params, space: &Space) -> Result<Option<Plo
         return Ok(None);
     }
     let q = Quantifier { exists, sym, var: var.as_str(), lo, hi };
+    // 開いた端は、端の値が取られるかを見る論理式の道で（文書 26 の 2.2）。そちらで a を消せない曲線・範囲で重ねる図形だけは、
+    // 今までの道で描いて、端の点を描き分けていないことを知らせる
+    if ends.0 || ends.1 {
+        let formula = crate::parser::parse_formula(source, &crate::expand::names()).map_err(|e| e.to_string())?;
+        let formula = crate::expand::expand_big(&formula, params)?;
+        if !exists || crate::logic::eliminate(&formula, params, &quant_options(space), &crate::expand::set_def).is_ok() {
+            return Ok(None);
+        }
+        let plot = if logic {
+            quantified_formula(body, &q, &ps, space)
+        } else {
+            let chains = parse_expanded(body, &ps)?;
+            if !rl0_shape(&chains, exists, var, space) {
+                return Ok(None);
+            }
+            quantified_block(chains, &q, &ps, space).map(|b| if let QuantBlock::Plot(p) = b { Some(p) } else { None })
+        };
+        return Ok(plot.ok().flatten().inspect(|_| crate::expand::add_note(&format!("{var} の範囲の開いた端の点は描き分けていない"))));
+    }
     // 中身に論理の記号（∧・∨・¬・∈ など）があれば論理式として読み、選言標準形のかたまりごとに描く（文書 13 の RL0。#145）。
     // 作用域は行の終わりまで（中身全体）。論理式の道（compile_logic）へ行く前にここで受けるので、∧・∨ は作用域の中で閉じる
     if logic {

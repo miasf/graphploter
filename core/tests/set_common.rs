@@ -59,14 +59,14 @@ fn closed_intervals_read_the_same_both_ways() {
     s.same_at("A", "B", &[-1.0, 0.0, 1.0, 1.5, 2.0]);
 }
 
-/// 開いた端は、SN2 まで閉じた端と同じに扱う（SN2 がこのテストを正しい答えに替える）
+/// 端の開閉は、縁の線の種類と ○ だけを変える（くわしくは `set_quant_ends.rs`）
 #[test]
-fn open_ends_are_still_closed() {
+fn open_ends_change_only_the_edge() {
     let s = Sets::new();
-    for (range, ..) in openings("0", "1") {
-        for row in ["@exists(t,0,1) x^2+y^2<=t", "⦃x∣@exists(t,0,1) x=t^2⦄"] {
-            assert_eq!(s.shape(row), s.shape(&row.replace("t,0,1", &format!("t∈{range}"))), "{range} {row}");
-        }
+    let lt = |open: bool| if open { "<" } else { "<=" };
+    for (range, lo_open, hi_open) in openings("0", "1") {
+        s.same(&format!("@exists(t∈{range}) x^2+y^2<=t"), &format!("x^2+y^2{}1", lt(hi_open)));
+        s.same(&format!("⦃x∣@exists(t∈{range}) x=t^2⦄"), &format!("⦃x∣0{}x{}1⦄", lt(lo_open), lt(hi_open)));
     }
 }
 

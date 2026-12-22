@@ -78,32 +78,167 @@ pub fn roots(g: &Expr, v: &str, names: &[&str], params: &Params) -> Option<Vec<E
     Some(out)
 }
 
-/// 解と、その解が本物になる条件（[`isolate`]）。条件 `(e, 厳密)` は e ≥ 0（厳密なら e > 0）
+/// 解の条件: 式が 0 以上・正・0 でない・0
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RootCond {
+    Ge0,
+    Gt0,
+    Ne0,
+    Eq0,
+}
+
+/// 解と、その解が本物になる条件（[`isolate`]）。
+/// `value` が None の枝は「条件を満たすどの v でもよい」（x·v = y の x = 0 ∧ y = 0）。この枝の条件だけは v を含みうる（x ln v = y なら v > 0）
 #[derive(Debug, Clone)]
 pub struct Root {
-    pub value: Expr,
-    pub conds: Vec<(Expr, bool)>,
+    pub value: Option<Expr>,
+    pub conds: Vec<(Expr, RootCond)>,
+}
+
+/// v を含まない係数が 0 になりうるか（[`coefficient`]）
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Coef {
+    /// いつも 0
+    Zero,
+    /// 0 にならない（値のある所で）
+    NonZero,
+    /// 座標などによる
+    Unknown,
+}
+
+/// 係数 e が 0 になりうるか: 数とパラメータだけならその値、ほかは式の形で正と分かるか（eˣ・x² + 1）
+pub fn coefficient(e: &Expr, params: &Params) -> Coef {
+    let mut vars = Vec::new();
+    e.collect_vars(&mut vars);
+    if vars.iter().all(|v| params.contains_key(v)) {
+        if let Ok(p) = Program::compile_with(e, &[], params) {
+            let mut out = [C::new(0.0, 0.0)];
+            p.eval_batch(&[], &mut out);
+            return if out[0] == C::new(0.0, 0.0) { Coef::Zero } else { Coef::NonZero };
+        }
+    }
+    if positive(e) == Some(true) { Coef::NonZero } else { Coef::Unknown }
+}
+
+/// 値のある所で、いつも正（true）・いつも 0 以上（false）と式の形で分かるか。分からなければ None
+fn positive(e: &Expr) -> Option<bool> {
+    use crate::parser::Constant;
+    match e {
+        Expr::Num(k) if *k >= 0.0 => Some(*k > 0.0),
+        Expr::Const(Constant::Pi | Constant::E) => Some(true),
+        Expr::Bin(BinOp::Add, a, b) => Some(positive(a)? | positive(b)?),
+        Expr::Bin(BinOp::Mul, a, b) => Some(positive(a)? & positive(b)?),
+        // 分母は 0 なら値が無いので、0 以上なら正
+        Expr::Bin(BinOp::Div, a, b) => positive(b).and_then(|_| positive(a)),
+        Expr::Bin(BinOp::Pow, b, k) => match (positive(b), number(k)) {
+            (Some(true), _) => Some(true),
+            (_, Some(k)) if k.rem_euclid(2.0) == 0.0 => Some(k <= 0.0),
+            _ => None,
+        },
+        Expr::Call(Func::Exp, _) => Some(true),
+        Expr::Call(Func::Sqrt | Func::Abs, a) if a.len() == 1 => Some(positive(&a[0]) == Some(true)),
+        _ => None,
+    }
+}
+
+/// e の中の、0 だと値が無くなる分母（割り算の分母・負のべきの底）のうち、座標などによるものを「≠ 0」の条件に足す
+pub fn poles(e: &Expr, params: &Params, out: &mut Vec<(Expr, RootCond)>) {
+    let mut ne = |d: &Expr| {
+        if coefficient(d, params) != Coef::NonZero && !out.iter().any(|(x, c)| x == d && *c == RootCond::Ne0) {
+            out.push((d.clone(), RootCond::Ne0));
+        }
+    };
+    match e {
+        Expr::Bin(BinOp::Div, _, d) => ne(d),
+        Expr::Bin(BinOp::Pow, b, k) if number(k).is_some_and(|k| k < 0.0) => ne(b),
+        _ => {}
+    }
+    match e {
+        Expr::Neg(a) => poles(a, params, out),
+        Expr::Bin(_, a, b) => {
+            poles(a, params, out);
+            poles(b, params, out);
+        }
+        Expr::Call(_, args) => args.iter().for_each(|a| poles(a, params, out)),
+        _ => {}
+    }
+}
+
+/// e に値がある条件を足す（v を含む条件も）。v を含む所が、値のある範囲の分からない関数なら None
+fn defined(e: &Expr, v: &str, params: &Params, out: &mut Vec<(Expr, RootCond)>) -> Option<()> {
+    match e {
+        Expr::Num(_) | Expr::Const(_) | Expr::Var(_) => Some(()),
+        Expr::Neg(a) => defined(a, v, params, out),
+        Expr::Bin(op, a, b) => {
+            defined(a, v, params, out)?;
+            defined(b, v, params, out)?;
+            match (op, number(b)) {
+                (BinOp::Add | BinOp::Sub | BinOp::Mul, _) => {}
+                (BinOp::Div, _) if coefficient(b, params) != Coef::NonZero => out.push(((**b).clone(), RootCond::Ne0)),
+                (BinOp::Div, _) => {}
+                (BinOp::Pow, Some(k)) if k.fract() == 0.0 => {
+                    if k <= 0.0 && coefficient(a, params) != Coef::NonZero {
+                        out.push(((**a).clone(), RootCond::Ne0));
+                    }
+                }
+                (BinOp::Pow, Some(k)) => out.push(((**a).clone(), if k < 0.0 { RootCond::Gt0 } else { RootCond::Ge0 })),
+                (BinOp::Pow, None) if positive(a) == Some(true) || !e.uses_var(v) => {}
+                _ => return None,
+            }
+            Some(())
+        }
+        Expr::Call(f, args) => {
+            args.iter().try_for_each(|a| defined(a, v, params, out))?;
+            match f {
+                Func::Sqrt if args.len() == 1 && positive(&args[0]).is_none() => out.push((args[0].clone(), RootCond::Ge0)),
+                Func::Ln if args.len() == 1 && positive(&args[0]) != Some(true) => out.push((args[0].clone(), RootCond::Gt0)),
+                Func::Sqrt | Func::Ln | Func::Abs | Func::Exp | Func::Sin | Func::Cos | Func::Sign | Func::Floor | Func::Ceil | Func::Min | Func::Max => {}
+                _ if !e.uses_var(v) => {}
+                _ => return None,
+            }
+            Some(())
+        }
+        _ => (!e.uses_var(v)).then_some(()),
+    }
 }
 
 /// u = rhs を v について孤立法で解いた解の並び（v が 1 か所にしか出てこないとき）。[`roots`] と違って余分な解を含まない:
 /// √・絶対値・偶数乗・指数を外すときに、解が本物になる条件（√w = r なら r ≥ 0 など）を付ける（文書 13 の RL3。否定の下でも、
-/// 解が無い所を NaN でなく条件の偽で表す）。解が無限にある関数（三角関数など）は解かない。解けなければ None
-pub fn isolate(u: &Expr, rhs: Expr, v: &str) -> Option<Vec<Root>> {
+/// 解が無い所を NaN でなく条件の偽で表す）。割るときは「割る式 ≠ 0」を付け、割る式が 0 の枝（どの v でもよい）も足す
+/// （文書 26 の 2.2。0 にならない係数なら足さない）。解が無限にある関数（三角関数など）は解かない。解けなければ None（解が無ければ空の並び）
+pub fn isolate(u: &Expr, rhs: Expr, v: &str, params: &Params) -> Option<Vec<Root>> {
     let mut out = Vec::new();
-    isolate_into(u, rhs, v, Vec::new(), &mut out)?;
+    isolate_into(u, rhs, v, params, Vec::new(), &mut out)?;
     Some(out)
 }
 
-fn isolate_into(u: &Expr, rhs: Expr, v: &str, conds: Vec<(Expr, bool)>, out: &mut Vec<Root>) -> Option<()> {
+fn isolate_into(u: &Expr, rhs: Expr, v: &str, params: &Params, conds: Vec<(Expr, RootCond)>, out: &mut Vec<Root>) -> Option<()> {
     let neg = |e: Expr| Expr::Neg(Box::new(e));
     let pow = |b: Expr, k: f64| Expr::Bin(BinOp::Pow, Box::new(b), Box::new(Expr::Num(k)));
-    let and = |e: &Expr, strict: bool| {
+    let and = |e: &Expr, cond: RootCond| {
         let mut c = conds.clone();
-        c.push((e.clone(), strict));
+        c.push((e.clone(), cond));
         c
     };
+    // 0 でないことの条件（0 にならないと分かっていれば足さない）
+    let nonzero = |e: &Expr| if coefficient(e, params) == Coef::NonZero { conds.clone() } else { and(e, RootCond::Ne0) };
+    // `zero` の全部が 0 のときの「どの v でもよい」枝（`extra` と、w に値がある条件つき）。0 にならない式があれば無い
+    let free = |zero: &[&Expr], w: &Expr, extra: Option<&Expr>, out: &mut Vec<Root>| -> Option<()> {
+        let mut c = conds.clone();
+        for e in zero {
+            match coefficient(e, params) {
+                Coef::NonZero => return Some(()),
+                Coef::Zero => {}
+                Coef::Unknown => c.push(((*e).clone(), RootCond::Eq0)),
+            }
+        }
+        c.extend(extra.map(|e| (e.clone(), RootCond::Ne0)));
+        defined(w, v, params, &mut c)?;
+        out.push(Root { value: None, conds: c });
+        Some(())
+    };
     if matches!(u, Expr::Var(n) if n == v) {
-        out.push(Root { value: rhs, conds });
+        out.push(Root { value: Some(rhs), conds });
         return Some(());
     }
     match u {
@@ -119,52 +254,78 @@ fn isolate_into(u: &Expr, rhs: Expr, v: &str, conds: Vec<(Expr, bool)>, out: &mu
             for (s, t) in terms.iter().filter(|t| !t.1.uses_var(v)) {
                 rest = if *s > 0.0 { sub(rest, t.clone()) } else { add(rest, t.clone()) };
             }
-            isolate_into(&w, if sigma > 0.0 { rest } else { neg(rest) }, v, conds, out)
+            isolate_into(&w, if sigma > 0.0 { rest } else { neg(rest) }, v, params, conds, out)
         }
-        Expr::Bin(BinOp::Mul, a, b) if !a.uses_var(v) => isolate_into(b, div(rhs, (**a).clone()), v, conds, out),
-        Expr::Bin(BinOp::Mul, a, b) if !b.uses_var(v) => isolate_into(a, div(rhs, (**b).clone()), v, conds, out),
-        Expr::Bin(BinOp::Div, a, b) if !b.uses_var(v) => isolate_into(a, mul(rhs, (**b).clone()), v, conds, out),
-        Expr::Bin(BinOp::Div, a, b) if !a.uses_var(v) => isolate_into(b, div((**a).clone(), rhs), v, conds, out),
+        // k w = r: k ≠ 0 なら w = r / k、k = 0 ∧ r = 0 ならどの v でもよい
+        Expr::Bin(BinOp::Mul, a, b) if !a.uses_var(v) || !b.uses_var(v) => {
+            let (k, w) = if a.uses_var(v) { (b, a) } else { (a, b) };
+            if coefficient(k, params) != Coef::Zero {
+                let mut c = nonzero(k);
+                poles(k, params, &mut c);
+                isolate_into(w, div(rhs.clone(), (**k).clone()), v, params, c, out)?;
+            }
+            free(&[&**k, &rhs], w, None, out)
+        }
+        // w / d = r: d ≠ 0 で w = r d
+        Expr::Bin(BinOp::Div, a, b) if !b.uses_var(v) => {
+            if coefficient(b, params) == Coef::Zero {
+                return Some(());
+            }
+            isolate_into(a, mul(rhs, (**b).clone()), v, params, nonzero(b), out)
+        }
+        // k / w = r（w ≠ 0）: k ≠ 0 ∧ r ≠ 0 なら w = k / r、k = 0 ∧ r = 0 なら w ≠ 0 のどの v でもよい
+        Expr::Bin(BinOp::Div, a, b) if !a.uses_var(v) => {
+            if coefficient(a, params) != Coef::Zero && coefficient(&rhs, params) != Coef::Zero {
+                let mut c = nonzero(&rhs);
+                if coefficient(a, params) != Coef::NonZero {
+                    c.push(((**a).clone(), RootCond::Ne0));
+                }
+                isolate_into(b, div((**a).clone(), rhs.clone()), v, params, c, out)?;
+            }
+            free(&[&**a, &rhs], b, Some(b), out)
+        }
         // √w = r: w = r²（r ≥ 0）
         Expr::Call(Func::Sqrt, args) if args.len() == 1 => {
-            let c = and(&rhs, false);
-            isolate_into(&args[0], mul(rhs.clone(), rhs), v, c, out)
+            let c = and(&rhs, RootCond::Ge0);
+            isolate_into(&args[0], mul(rhs.clone(), rhs), v, params, c, out)
         }
         // |w| = r: w = ±r（r ≥ 0）
         Expr::Call(Func::Abs, args) if args.len() == 1 => {
-            let c = and(&rhs, false);
-            isolate_into(&args[0], rhs.clone(), v, c.clone(), out)?;
-            isolate_into(&args[0], neg(rhs), v, c, out)
+            let c = and(&rhs, RootCond::Ge0);
+            isolate_into(&args[0], rhs.clone(), v, params, c.clone(), out)?;
+            isolate_into(&args[0], neg(rhs), v, params, c, out)
         }
         // eʷ = r: w = ln r（r > 0）
         Expr::Call(Func::Exp, args) if args.len() == 1 => {
-            let c = and(&rhs, true);
-            isolate_into(&args[0], Expr::Call(Func::Ln, vec![rhs]), v, c, out)
+            let c = and(&rhs, RootCond::Gt0);
+            isolate_into(&args[0], Expr::Call(Func::Ln, vec![rhs]), v, params, c, out)
         }
-        Expr::Call(Func::Ln, args) if args.len() == 1 => isolate_into(&args[0], Expr::Call(Func::Exp, vec![rhs]), v, conds, out),
+        Expr::Call(Func::Ln, args) if args.len() == 1 => isolate_into(&args[0], Expr::Call(Func::Exp, vec![rhs]), v, params, conds, out),
         // 実数の奇数乗根 surd(w, n) = r: w = rⁿ
         Expr::Call(Func::Surd, args) if args.len() == 2 && number(&args[1]).is_some_and(|n| crate::functions::real_surd(1.0, n).is_some()) => {
-            isolate_into(&args[0], Expr::Bin(BinOp::Pow, Box::new(rhs), Box::new(args[1].clone())), v, conds, out)
+            isolate_into(&args[0], Expr::Bin(BinOp::Pow, Box::new(rhs), Box::new(args[1].clone())), v, params, conds, out)
         }
         Expr::Bin(BinOp::Pow, w, e) if !e.uses_var(v) => {
             let k = number(e)?;
             if k == 0.0 {
                 return None;
             }
+            let sign = if k < 0.0 { RootCond::Gt0 } else { RootCond::Ge0 };
             if k.fract() == 0.0 && k.rem_euclid(2.0) == 1.0 {
-                // 奇数乗: 実数の k 乗根（符号を保つ）sign(r) |r|^(1/k)
+                // 奇数乗: 実数の k 乗根（符号を保つ）sign(r) |r|^(1/k)。負のべきは 0 にならない
+                let c = if k < 0.0 { nonzero(&rhs) } else { conds.clone() };
                 let root = mul(Expr::Call(Func::Sign, vec![rhs.clone()]), pow(Expr::Call(Func::Abs, vec![rhs]), 1.0 / k));
-                isolate_into(w, root, v, conds, out)
+                isolate_into(w, root, v, params, c, out)
             } else if k.fract() == 0.0 {
-                // 偶数乗: w = ±r^(1/k)（r ≥ 0）
-                let c = and(&rhs, false);
+                // 偶数乗: w = ±r^(1/k)（r ≥ 0。負のべきなら r > 0）
+                let c = and(&rhs, sign);
                 let r = if k == 2.0 { Expr::Call(Func::Sqrt, vec![rhs]) } else { pow(rhs, 1.0 / k) };
-                isolate_into(w, r.clone(), v, c.clone(), out)?;
-                isolate_into(w, neg(r), v, c, out)
+                isolate_into(w, r.clone(), v, params, c.clone(), out)?;
+                isolate_into(w, neg(r), v, params, c, out)
             } else {
-                // 整数でない k: 実数の wᵏ は w ≥ 0 だけで、値も 0 以上。w = r^(1/k)（r ≥ 0）
-                let c = and(&rhs, false);
-                isolate_into(w, pow(rhs, 1.0 / k), v, c, out)
+                // 整数でない k: 実数の wᵏ は w ≥ 0 だけで、値も 0 以上。w = r^(1/k)（r ≥ 0。負のべきなら r > 0）
+                let c = and(&rhs, sign);
+                isolate_into(w, pow(rhs, 1.0 / k), v, params, c, out)
             }
         }
         // 正の定数の累乗 cʷ = r: w = ln r / ln c（r > 0）
@@ -176,8 +337,8 @@ fn isolate_into(u: &Expr, rhs: Expr, v: &str, conds: Vec<(Expr, bool)>, out: &mu
             if !(base > 0.0 && base != 1.0) {
                 return None;
             }
-            let cc = and(&rhs, true);
-            isolate_into(w, div(Expr::Call(Func::Ln, vec![rhs]), Expr::Num(base.ln())), v, cc, out)
+            let cc = and(&rhs, RootCond::Gt0);
+            isolate_into(w, div(Expr::Call(Func::Ln, vec![rhs]), Expr::Num(base.ln())), v, params, cc, out)
         }
         _ => None,
     }
@@ -318,5 +479,30 @@ mod tests {
         check("z^(-2) - x - 1", "z", 2);
         check("2 x z - 1", "z", 1);
         assert!(roots(&parse("sin(z) - x").unwrap(), "z", &["x", "y", "z"], &Params::new()).is_none());
+    }
+
+    /// 割る式が 0 になりうるときだけ、条件と「どの v でもよい」枝が付く
+    #[test]
+    fn branches_where_the_divisor_vanishes() {
+        let count = |u: &str, rhs: &str| {
+            let roots = isolate(&parse(u).unwrap(), parse(rhs).unwrap(), "t", &Params::new()).unwrap_or_else(|| panic!("{u} = {rhs}"));
+            let free = roots.iter().filter(|r| r.value.is_none()).count();
+            (roots.len() - free, free, roots.iter().map(|r| r.conds.len()).sum::<usize>())
+        };
+        // (解の枝, どの t でもよい枝, 条件の数)
+        assert_eq!(count("2 t", "x"), (1, 0, 0));
+        assert_eq!(count("(x^2+1) t", "y"), (1, 0, 0));
+        assert_eq!(count("x t", "2"), (1, 0, 1));
+        assert_eq!(count("x t", "y"), (1, 1, 3));
+        assert_eq!(count("0 t", "y"), (0, 1, 1));
+        assert_eq!(count("t/x", "y"), (1, 0, 1));
+        assert_eq!(count("1/t", "x"), (1, 0, 1));
+        assert_eq!(count("x/t", "y"), (1, 1, 5));
+        assert_eq!(count("1/t", "0"), (0, 0, 0));
+        // x ln t = y の x = y = 0 は t > 0 だけ
+        let r = isolate(&parse("x ln(t)").unwrap(), parse("y").unwrap(), "t", &Params::new()).unwrap();
+        assert!(r[1].value.is_none() && r[1].conds.iter().any(|(e, c)| *c == RootCond::Gt0 && e.uses_var("t")), "{r:?}");
+        // 値のある範囲の分からない関数は解かない
+        assert!(isolate(&parse("x t tan(t)").unwrap(), parse("y").unwrap(), "t", &Params::new()).is_none());
     }
 }
