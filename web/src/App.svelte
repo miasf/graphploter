@@ -24,7 +24,9 @@
   import NumberInput from './lib/NumberInput.svelte'
   import EditableValue from './lib/EditableValue.svelte'
   import FieldExprLine from './lib/FieldExprLine.svelte'
-  import { affected, applyRule, domainKeyOf, evalField, fieldNumber, flatPosKey, rotOwnerKey, rotPartOf, ruleOf, savedItemFieldExprs, staleLayoutKeys, validFieldExprs, type Evaluate, type FieldBinding, type FieldExprs, type FieldHost, type FieldState } from './lib/fieldExprs'
+  import { affected, applyRule, domainKeyOf, evalField, fieldNumber, flatPosKey, moveKeys, POSITIVE_ONLY, rotOwnerKey, rotPartOf, ruleOf, savedItemFieldExprs, sortStops, staleLayoutKeys, stopKey, validFieldExprs, type Evaluate, type FieldBinding, type FieldExprs, type FieldHost, type FieldState } from './lib/fieldExprs'
+  import { PAINT_DEFAULTS, paintLook, specStops } from './lib/fractalColor'
+  import { DE_STEPS_PERIOD } from './lib/deMaterial'
   import { DOMAIN_DRAW_MAX, drawableDomain, loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
   import { inlineKey, restoredInlineIndices, restoredSequenceTable, shownInlineIndices } from './lib/shownViews'
   import {
@@ -3234,6 +3236,14 @@
    * states は計算したばかりの結果（色の範囲の両端を同じ a の組で入れる。無ければ it.fieldState）
    */
   function itemField(it: PlotItem, key: string, states = it.fieldState): { get: () => number | undefined; set: (v: number) => string | void } | null {
+    /** 成分ごとの欄（prefix.0, prefix.1, …）の組: 式で決めているほかの成分は計算したばかりの値（a で一緒に動くとき、途中の古い組で入れない。色の範囲と同じ） */
+    const combine = (prefix: string, base: readonly number[], k: number, v: number) =>
+      base.map((x, i) => {
+        if (i === k) return v
+        const st = states?.[`${prefix}.${i}`]
+        return it.fieldExprs?.[`${prefix}.${i}`] !== undefined && st && 'value' in st ? st.value : x
+      })
+    const look = () => paintLook(it.fractal)
     switch (key) {
       case 'accumAt':
         return { get: () => it.accumAt, set: (v) => setAccumAt(it, v) }
@@ -3258,6 +3268,48 @@
         return { get: () => it.fractal?.tilePeriod, set: (v) => setFractal(it, { tilePeriod: v }) }
       case 'grid.width':
         return { get: () => it.grid.width, set: (v) => setGrid(it, { ...it.grid, width: v }) }
+      // ---- C の欄（PF3。もと type=number の欄。今の ⚙ の on… と同じ道） ----
+      case 'nestStage':
+        return { get: () => it.nestStage, set: (v) => setNestStage(it, v) }
+      case 'conformal.lines':
+        return { get: () => it.conformal?.lines ?? 16, set: (v) => setConformalGrid(it, { lines: v }) }
+      case 'fractal.radius':
+        return { get: () => fractalRadius(it.fractal), set: (v) => setFractal(it, { radius: v }) }
+      case 'ifsPoints':
+        return { get: () => it.ifsPoints ?? 100_000, set: (v) => setIfsPoints(it, v) }
+      case 'setTerms':
+        return { get: () => it.setTerms ?? 2000, set: (v) => setSetTerms(it, v) }
+      case 'riemannSheets':
+        return { get: () => it.riemannSheets ?? RIEMANN_SHEETS_DEFAULT, set: (v) => setRiemannSheets(it, v) }
+      case 'basin.time':
+        // 吸引域を外した行は何もしない（式は残す。もう一度入れると付いていく）
+        return { get: () => (it.basin ? (it.basin.time ?? 50) : undefined), set: (v) => void (it.basin && setBasin(it, { time: v })) }
+      case 'ftle.time':
+        return { get: () => (it.ftle ? (it.ftle.time ?? 10) : undefined), set: (v) => void (it.ftle && setFtle(it, { time: v })) }
+      case 'de.period':
+        return {
+          get: () => (typeof it.fractal?.period === 'number' && it.fractal.period > 0 ? it.fractal.period : DE_STEPS_PERIOD),
+          set: (v) => setFractal(it, { period: v === DE_STEPS_PERIOD ? undefined : v }),
+        }
+      case 'paint.period':
+        return { get: () => look().period, set: (v) => setFractal(it, { period: v }) }
+      case 'de.bands':
+      case 'paint.bands':
+        return { get: () => look().bands, set: (v) => setFractal(it, { bands: v === PAINT_DEFAULTS.bands ? undefined : v }) }
+      case 'de.shift':
+        // 0〜1 に回す（DePaint の欄と同じ）。回した値が今と同じなら入れない
+        return {
+          get: () => look().shift,
+          set: (v) => {
+            const w = v - Math.floor(v)
+            if (w !== look().shift) setFractal(it, { shift: w || undefined })
+          },
+        }
+      case 'de.steps':
+      case 'paint.steps':
+        return { get: () => look().steps, set: (v) => setFractal(it, { steps: v >= 1 ? v : undefined }) }
+      case 'paint.stripe':
+        return { get: () => look().stripe, set: (v) => setFractal(it, { stripe: v === PAINT_DEFAULTS.stripe ? undefined : v }) }
       case 'paintRange.0':
       case 'paintRange.1': {
         const side = key === 'paintRange.0' ? 0 : 1
@@ -3278,7 +3330,61 @@
     }
     // その式だけの回転の角と中心（PF1。鍵は全体と同じ rot.ij・center.k）。グループ・全体の回転で描く式なら無い
     if (rotPartOf(key)) return groupIdOf(it) < 0 ? rotationField(-it.id, key) : null
-    let m = /^slice\.(.+)$/.exec(key)
+    // C の成分ごとの欄（PF3）: RGB の周期の倍率・罠の点・始めの点の範囲と数
+    let m = /^(paint\.rgb|paint\.trap|fractal\.box|fractal\.grid)\.(\d)$/.exec(key)
+    if (m) {
+      const prefix = m[1]
+      const k = Number(m[2])
+      if (prefix === 'paint.rgb')
+        return {
+          get: () => look().rgb[k],
+          set: (v) => {
+            const rgb = combine(prefix, look().rgb, k, v) as [number, number, number]
+            if (!rgb.every((x) => x > 0)) return '倍率は 0 より大きい値にしてください。前の倍率のままです'
+            setFractal(it, { rgb })
+          },
+        }
+      if (prefix === 'paint.trap') return { get: () => look().trapPoint[k], set: (v) => setFractal(it, { trapPoint: combine(prefix, look().trapPoint, k, v) as [number, number] }) }
+      if (prefix === 'fractal.grid') return { get: () => iterateGrid(it.fractal?.grid)[k], set: (v) => setFractal(it, { grid: combine(prefix, iterateGrid(it.fractal?.grid), k, v) as [number, number] }) }
+      // 始めの点の範囲: 「表示範囲に入る正方形」（自動）の間は何もしない（チェックを外すと付いていく）。x₀ < x₁・y₀ < y₁ でなければ前の範囲のまま
+      return {
+        get: () => iterateBox(it.fractal?.box)?.[k],
+        set: (v) => {
+          const box = iterateBox(it.fractal?.box)
+          if (!box) return
+          const next = combine(prefix, box, k, v) as [number, number, number, number]
+          if (!(next[1] > next[0] && next[3] > next[2])) return '範囲の始めが終わり以上になるので、前の範囲のままです'
+          setFractal(it, { box: next })
+        },
+      }
+    }
+    // 配色の色の止まりの位置（PF3）。並べ直して番号が変わったら、式の鍵も付け替える（式が同じ止まりに付いていく）
+    m = /^(palette|insidePalette|divergePalette)\.stop\.(\d+)$/.exec(key)
+    if (m) {
+      const prefix = m[1] as 'palette' | 'insidePalette' | 'divergePalette'
+      const k = Number(m[2])
+      return {
+        get: () => {
+          const sp = it.fractal?.[prefix]
+          return sp === undefined ? undefined : specStops(sp)[k]?.[0]
+        },
+        set: (v) => {
+          // 式を書いたとき部品が配色をこの式に書くので、書いていない（既定の）配色は無い。止まりが減っていれば何もしない
+          const sp = it.fractal?.[prefix]
+          if (sp === undefined) return
+          const stops = specStops(sp)
+          if (k >= stops.length) return
+          const next = stops.map(([p, c], i) => {
+            const st = states?.[stopKey(prefix, i)]
+            return [i === k ? v : it.fieldExprs?.[stopKey(prefix, i)] !== undefined && st && 'value' in st ? st.value : p, c] as [number, string]
+          })
+          const { stops: sorted, moves } = sortStops(prefix, next, next.map((_, i) => i), stops.length)
+          if (Object.keys(moves).length > 0) moveItemFields(it, moves, states)
+          setFractal(it, { [prefix]: typeof sp === 'object' && sp.name ? { name: sp.name, stops: sorted } : { stops: sorted } })
+        },
+      }
+    }
+    m = /^slice\.(.+)$/.exec(key)
     if (m) {
       const name = m[1]
       // × で全体の値に戻した座標は、式があっても足し直さない（× は式も外す）
@@ -3345,6 +3451,12 @@
     const t1 = performance.now()
     for (const key of values) {
       const s = states[key]
+      if (!s) continue // 配色の止まりの並べ直しで鍵が付け替わった（付け替えた先で入れた）
+      if (POSITIVE_ONLY.test(key) && 'value' in s && !(s.value > 0)) {
+        // もとの欄と同じく 0 以下は受けない（PF3）
+        s.note = s.note ? `${s.note}。0 より大きい値にしてください（前の値のままです）` : '0 より大きい値にしてください（前の値のままです）'
+        continue
+      }
       const f = itemField(it, key, states)
       if (!f || !('value' in s) || f.get() === s.value) continue
       const why = f.set(s.value)
@@ -3374,9 +3486,25 @@
       const { [key]: _old, ...st } = it.fieldState
       it.fieldState = st
     }
-    // x₀ を ▶ で動かしている途中に式を書いたら止める（欄と ▶ が同じ値を取り合わない）
+    // x₀・段 m を ▶ で動かしている途中に式を書いたら止める（欄と ▶ が同じ値を取り合わない）
     if (key === 'accumAt') playingIntegral = playingIntegral.filter((x) => x !== it.id)
+    if (key === 'nestStage') playingNestStage = playingNestStage.filter((x) => x !== it.id)
     evalItemFieldKeys(it, [key])
+  }
+
+  /**
+   * 行 it の欄の鍵を付け替える（前の鍵 → 新しい鍵、null は外す。配色の止まりを並べ直した・消した・別の配色を選んだとき。PF3）。
+   * states は計算している途中の結果（evalItemFieldKeys の中から呼ぶとき。その場で付け替える）
+   */
+  function moveItemFields(it: PlotItem, moves: Record<string, string | null>, states?: Record<string, FieldState>) {
+    if (!it.fieldExprs || !Object.keys(moves).some((k) => k in it.fieldExprs!)) return
+    it.fieldExprs = moveKeys(it.fieldExprs, moves)
+    it.fieldState = moveKeys(it.fieldState, moves) ?? {}
+    if (states) {
+      const moved = moveKeys(states, moves) ?? {}
+      for (const k of Object.keys(states)) delete states[k]
+      Object.assign(states, moved)
+    }
   }
 
   /**
@@ -11062,6 +11190,7 @@
             onGeodesic={(g) => setGeodesic(item, g)}
             onFieldExpr={(key, l) => bindItemField(item, key, l)}
             onFieldAddSlider={(name, inRow) => addFieldSlider(item, name, inRow)}
+            onFieldMove={(moves) => moveItemFields(item, moves)}
             onSetDims={(n) => { if (n > space.dims) setLayout(resizeSpace(space, n)) }}
           onLineWidth={(w) => setLineWidth(item, w)}
           onRange={(name, side, v) => setRange(item, name, side, v)}

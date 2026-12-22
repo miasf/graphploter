@@ -1,7 +1,10 @@
 <script lang="ts">
   // 配色の色見本の帯（文書 3 の F8 の 7）。用意した配色と、ブラウザに保存した自分の配色を帯で並べ、押して選ぶ（名前の一覧にしない）。
   // 「✎ 作る・変える」で、今の配色から始める色の止まりの編集を、帯のすぐ下に開く（押しても帯とこのボタンの位置は動かない）
+  // 止まりの位置の欄には a などのパラメータの式も書ける（文書 20 の PF3。鍵は `${fieldPrefix}.stop.${番号}`。並べ直すと式も同じ止まりに付いていく）
   import ColorPicker from './ColorPicker.svelte'
+  import EditableValue from './EditableValue.svelte'
+  import { sortStops, stopKey, type ItemFieldHost } from './fieldExprs'
   import {
     PALETTE_PRESETS,
     loadPalettes,
@@ -21,12 +24,18 @@
     value,
     label,
     onChange,
+    fields,
+    fieldPrefix,
   }: {
     /** 今の配色（用意した名前か、自分で作った止まり） */
     value: PaletteSpec
     /** 読み上げの名前（「外側の配色」など） */
     label: string
     onChange: (spec: PaletteSpec) => void
+    /** 止まりの位置の欄の式（式の ⚙ の欄の持ち主。文書 20 の PF3） */
+    fields?: ItemFieldHost
+    /** 止まりの欄の鍵の頭（FractalOptions の配色の名前: 'palette'・'insidePalette'・'divergePalette'）。無ければ式は書けない */
+    fieldPrefix?: string
   } = $props()
 
   let saved = $state<SavedPalette[]>(loadPalettes())
@@ -41,12 +50,42 @@
 
   const hex2 = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')
 
-  /** 止まりを変えて、自分の配色にする（名前は残す） */
-  function setStops(next: PaletteStop[]) {
-    const sorted = next.map(([p, c]) => [Math.min(1, Math.max(0, p)), c] as PaletteStop).sort((a, b) => a[0] - b[0])
+  /**
+   * 止まりを変えて、自分の配色にする（名前は残す）。from[i] は next[i] が前の何番目の止まりか（足した止まりは −1。無ければ同じ番号）。
+   * 並べ直して番号が変わった・消えた止まりの欄の式は、鍵を付け替える・外す（式が別の止まりを動かさないように）
+   */
+  function setStops(next: PaletteStop[], from: number[] = next.map((_, i) => i)) {
+    const clamped = next.map(([p, c]) => [Math.min(1, Math.max(0, p)), c] as PaletteStop)
+    const { stops: sorted, moves } = sortStops(fieldPrefix ?? '', clamped, from, stops.length)
+    if (fields && fieldPrefix && Object.keys(moves).length > 0) fields.move(moves)
     message = ''
     onChange(typeof value === 'object' && value.name ? { name: value.name, stops: sorted } : { stops: sorted })
   }
+
+  /** 別の配色を選んだ: 止まりの欄の式は全部外す（前の配色の止まりの式で、選んだ配色を変えない） */
+  function choose(spec: PaletteSpec) {
+    if (fields && fieldPrefix) fields.move(Object.fromEntries(stops.map((_, k) => [stopKey(fieldPrefix, k), null])))
+    onChange(spec)
+  }
+
+  /**
+   * 止まり k の位置の欄の props。式を書いたときは、先に今の配色をこの式の配色として書く（用意した名前・既定・ほかの配色を借りている
+   * 内側の配色なら、今の止まりで自分の配色にする。App は式の値を、この式の FractalOptions に書いた配色の止まりに入れる）
+   */
+  function stopField(k: number) {
+    if (!fields || !fieldPrefix) return {}
+    const p = fields.props(stopKey(fieldPrefix, k))
+    return {
+      ...p,
+      onExpr: p.onExpr
+        ? (l: string | null) => {
+            if (l !== null) onChange(typeof value === 'object' ? value : { stops: stops.map(([q, c]) => [q, c] as PaletteStop) })
+            p.onExpr?.(l)
+          }
+        : undefined,
+    }
+  }
+  const stopBound = (k: number) => !!fields && !!fieldPrefix && fields.props(stopKey(fieldPrefix, k)).expr !== undefined
 
   /** いちばん広い間の真ん中に、そこの色で止まりを足す（数の上限は置かない） */
   function addStop() {
@@ -54,7 +93,7 @@
     for (let i = 1; i < stops.length - 1; i++) if (stops[i + 1][0] - stops[i][0] > stops[k + 1][0] - stops[k][0]) k = i
     const p = (stops[k][0] + stops[k + 1][0]) / 2
     const c = stopsColor(stops, p)
-    setStops([...stops, [p, `#${c.map(hex2).join('')}`]])
+    setStops([...stops, [p, `#${c.map(hex2).join('')}`]], [...stops.map((_, i) => i), -1])
   }
 
   function save() {
@@ -81,7 +120,7 @@
       title={p.name}
       aria-label="{label}: {p.name}"
       aria-pressed={sameSpec(value, p.id)}
-      onclick={() => onChange(p.id)}
+      onclick={() => choose(p.id)}
     ></button>
   {/each}
   {#each saved as p (p.name)}
@@ -93,7 +132,7 @@
       title="{p.name}（自分の配色）"
       aria-label="{label}: {p.name}（自分の配色）"
       aria-pressed={sameSpec(value, p)}
-      onclick={() => onChange({ name: p.name, stops: p.stops })}
+      onclick={() => choose({ name: p.name, stops: p.stops })}
     ></button>
   {/each}
   <button type="button" class="edit" class:on={editing} aria-expanded={editing} onclick={openEditor}>✎ 作る・変える</button>
@@ -110,21 +149,20 @@
           max="1"
           step="0.001"
           value={s[0]}
+          disabled={stopBound(k)}
+          title={stopBound(k) ? '欄に式を書いています（欄に数を書くと式が外れます）' : undefined}
           aria-label="止まり {k + 1} の位置"
           oninput={(e) => setStops(stops.map((t, j) => (j === k ? [e.currentTarget.valueAsNumber, t[1]] : t)))}
         />
-        <input
-          class="pos"
-          type="number"
-          min="0"
-          max="1"
-          step="0.01"
+        <!-- 位置の欄（文書 20 の PF3。もとは端末の数字キーボードの欄。0〜1 にそろえる） -->
+        <EditableValue
+          chars={4}
           value={Number(s[0].toFixed(3))}
-          aria-label="止まり {k + 1} の位置（0〜1）"
-          onchange={(e) => {
-            const v = e.currentTarget.valueAsNumber
-            if (Number.isFinite(v)) setStops(stops.map((t, j) => (j === k ? [v, t[1]] : t)))
-          }}
+          label="止まり {k + 1} の位置（0〜1）"
+          min={0}
+          max={1}
+          onChange={(v) => setStops(stops.map((t, j) => (j === k ? [v, t[1]] : t)))}
+          {...stopField(k)}
         />
         <ColorPicker value={s[1]} onChange={(c) => setStops(stops.map((t, j) => (j === k ? [t[0], c] : t)))} />
         <button
@@ -132,7 +170,7 @@
           class="del"
           disabled={stops.length <= 2}
           aria-label="止まり {k + 1} を消す"
-          onclick={() => setStops(stops.filter((_, j) => j !== k))}>✕</button
+          onclick={() => setStops(stops.filter((_, j) => j !== k), stops.map((_, j) => j).filter((j) => j !== k))}>✕</button
         >
       </div>
     {/each}

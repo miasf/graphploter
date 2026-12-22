@@ -2,7 +2,10 @@
   // 3D のフラクタル（メンガーのスポンジ・マンデルバルブ）の行の ⚙ の「面の塗り方」（文書 3 の I2。deMaterial.ts の setDePaint）。
   // 既定は式の色を光線の歩数で暗くする（I3）。歩数か軌道の罠の値を、F8 の共通の配色の表（fractalColor.ts）に写して塗れる。
   // 塗り方を切り替えても下の項目の位置が動かないように、配色・写し方の項目は塗り方にかかわらずいつも出す（docs/ui-layout.md）
+  // 数の欄には a などのパラメータの式も書ける（文書 20 の PF3。鍵は fieldExprs.ts の de.*。値は App が今の on… と同じ道で入れる）
+  import EditableValue from './EditableValue.svelte'
   import PaletteStrip from './PaletteStrip.svelte'
+  import type { ItemFieldHost } from './fieldExprs'
   import { DE_STEPS_PERIOD } from './deMaterial'
   import { PAINT_DEFAULTS, paintLook } from './fractalColor'
   import type { FractalOptions, PaletteSpec } from './types'
@@ -10,16 +13,21 @@
   let {
     fractal,
     onFractal,
+    fields,
   }: {
     fractal: FractalOptions | undefined
     onFractal: (patch: FractalOptions) => void
+    /** 数の欄の式（式の ⚙ の欄の持ち主。文書 20 の PF3） */
+    fields?: ItemFieldHost
   } = $props()
+
+  /** 欄 key の EditableValue の props（持ち主が無ければ決まりの表だけ） */
+  const fp = (key: string) => fields?.props(key) ?? { field: key, fieldScope: 'item' as const }
 
   const look = $derived(paintLook(fractal))
   const main = $derived<PaletteSpec>(fractal?.palette ?? 'hue')
   const mode = $derived(fractal?.paint3d ?? 'solid')
   const period = $derived(typeof fractal?.period === 'number' && fractal.period > 0 ? fractal.period : DE_STEPS_PERIOD)
-  const num = (v: number) => Number.isFinite(v)
 </script>
 
 <div class="paint">
@@ -40,7 +48,7 @@
   </div>
   <div class="label">配色</div>
   <!-- 式の色のまま配色を選んだら、歩数で塗る（選んだ色がすぐ見えるように。IFS の点の配色と同じ） -->
-  <PaletteStrip value={main} label="3D のフラクタルの面の配色" onChange={(s) => onFractal({ palette: s === 'hue' ? undefined : s, paint3d: fractal?.paint3d ?? 'steps' })} />
+  <PaletteStrip value={main} label="3D のフラクタルの面の配色" onChange={(s) => onFractal({ palette: s === 'hue' ? undefined : s, paint3d: fractal?.paint3d ?? 'steps' })} {fields} fieldPrefix="palette" />
   <div class="checks">
     <label class="check">
       <input type="checkbox" checked={fractal?.reverse === true} onchange={(e) => onFractal({ reverse: e.currentTarget.checked ? true : undefined })} />
@@ -58,59 +66,20 @@
   <div class="grid2">
     <label>
       <span>歩数の周期</span>
-      <input
-        type="number"
-        min="0"
-        step="any"
-        value={period}
-        aria-label="歩数の周期（何歩で配色を 1 周するか）"
-        onchange={(e) => {
-          const v = e.currentTarget.valueAsNumber
-          if (num(v) && v > 0) onFractal({ period: v === DE_STEPS_PERIOD ? undefined : v })
-        }}
-      />
+      <EditableValue chars={5} value={period} label="歩数の周期（何歩で配色を 1 周するか）" onChange={(v) => v > 0 && onFractal({ period: v === DE_STEPS_PERIOD ? undefined : v })} {...fp('de.period')} />
       <span>歩</span>
     </label>
     <label>
       <span>罠の帯の数</span>
-      <input
-        type="number"
-        min="0"
-        step="any"
-        value={look.bands}
-        aria-label="罠の帯の数（距離 1 あたり）"
-        onchange={(e) => {
-          const v = e.currentTarget.valueAsNumber
-          if (num(v) && v > 0) onFractal({ bands: v === PAINT_DEFAULTS.bands ? undefined : v })
-        }}
-      />
+      <EditableValue chars={5} value={look.bands} label="罠の帯の数（距離 1 あたり）" onChange={(v) => v > 0 && onFractal({ bands: v === PAINT_DEFAULTS.bands ? undefined : v })} {...fp('de.bands')} />
     </label>
     <label>
       <span>色のずれ</span>
-      <input
-        type="number"
-        step="0.05"
-        value={look.shift}
-        aria-label="色のずれ（0〜1）"
-        onchange={(e) => {
-          const v = e.currentTarget.valueAsNumber
-          if (num(v)) onFractal({ shift: v - Math.floor(v) || undefined })
-        }}
-      />
+      <EditableValue chars={5} value={look.shift} label="色のずれ（0〜1）" onChange={(v) => onFractal({ shift: v - Math.floor(v) || undefined })} {...fp('de.shift')} />
     </label>
     <label>
       <span>段の数</span>
-      <input
-        type="number"
-        min="0"
-        step="1"
-        value={look.steps}
-        aria-label="段の数（0 でなめらか）"
-        onchange={(e) => {
-          const v = Math.round(e.currentTarget.valueAsNumber)
-          if (num(v)) onFractal({ steps: v >= 1 ? v : undefined })
-        }}
-      />
+      <EditableValue chars={5} value={look.steps} label="段の数（0 でなめらか）" onChange={(v) => onFractal({ steps: v >= 1 ? v : undefined })} {...fp('de.steps')} />
     </label>
   </div>
   <p class="hint">
@@ -172,9 +141,6 @@
   }
   .grid2 span {
     color: var(--muted);
-  }
-  .grid2 input[type='number'] {
-    width: 5em;
   }
   .hint {
     margin: 0;

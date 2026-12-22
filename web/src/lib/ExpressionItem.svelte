@@ -30,7 +30,7 @@
   import ExactValue from './ExactValue.svelte'
   import ParamControl from './ParamControl.svelte'
   import RotationPanel from './RotationPanel.svelte'
-  import type { FieldHost } from './fieldExprs'
+  import type { FieldHost, ItemFieldHost } from './fieldExprs'
   import SequenceTable from './SequenceTable.svelte'
   import { addButtons, coordName, missingParams, nearName, neededDims, prettyName, readAsUnused } from './params'
   import { missingOf } from './evalExpr'
@@ -48,7 +48,7 @@
   import { accumulationText, isSetRow, setText, PROBE_METRICS } from './setText'
   import { CLASS_COLORS, OTHER_COLOR } from './rasterColor'
   import ZoomTarget from './ZoomTarget.svelte'
-  import { FRACTAL_RADIUS_MIN, FRACTAL_RADIUS_SMOOTH, IFS_WARN_POINTS, ITERATE_WARN_POINTS, defaultIterateBox, fractalLook, fractalRadius, iterateBox, iterateGrid, iterateT } from './fractalStyle'
+  import { FRACTAL_RADIUS_SMOOTH, IFS_WARN_POINTS, ITERATE_WARN_POINTS, defaultIterateBox, fractalLook, fractalRadius, iterateBox, iterateGrid, iterateT } from './fractalStyle'
   import FractalPaint from './FractalPaint.svelte'
   import DePaint from './DePaint.svelte'
   import PaletteStrip from './PaletteStrip.svelte'
@@ -429,6 +429,8 @@
     onFieldExpr?: (key: string, latex: string | null) => void
     /** 欄の下の 1 行の「a のスライダーを追加」（inRow: 行の中の欄。行のすぐ上に足す。⚙ の欄は一覧の一番上） */
     onFieldAddSlider?: (name: string, inRow: boolean) => void
+    /** 式ごとの欄の鍵を付け替える（配色の止まりを並べ直した・消したとき。前の鍵 → 新しい鍵、null は外す。文書 20 の PF3） */
+    onFieldMove?: (moves: Record<string, string | null>) => void
   }
   let {
     item,
@@ -623,6 +625,7 @@
     onFolder,
     onFieldExpr,
     onFieldAddSlider,
+    onFieldMove,
   }: Props = $props()
 
   // ---- 数の欄に書いた式（文書 20 の PF2） ----
@@ -640,6 +643,8 @@
       exprState: item.fieldState?.[key],
     }
   }
+  /** 式の ⚙ の中の部品（色・面の塗り方・配色の帯）に渡す欄の持ち主（PF3） */
+  const itemFields: ItemFieldHost = { props: fieldProps, move: (m) => onFieldMove?.(m) }
   /** 欄の下の 1 行に出す、式で決めている欄（place の所の分） */
   function fieldLines(place: ReturnType<typeof itemFieldPlace>, only?: (key: string) => boolean) {
     return Object.keys(item.fieldExprs ?? {}).filter((k) => itemFieldPlace(k) === place && (!only || only(k)))
@@ -1548,10 +1553,14 @@
     </div>
   {/if}
   <label class="check">
+    <!-- 表示範囲に合わせる（自動）に戻すと、範囲の欄の式も外す（⟲ と同じ。文書 20 の PF3） -->
     <input
       type="checkbox"
       checked={!box}
-      onchange={(e) => onFractal?.({ box: e.currentTarget.checked ? undefined : shown })}
+      onchange={(e) => {
+        if (e.currentTarget.checked) for (let k = 0; k < 4; k++) onFieldExpr?.(`fractal.box.${k}`, null)
+        onFractal?.({ box: e.currentTarget.checked ? undefined : shown })
+      }}
     />
     始めの点の範囲を表示範囲に入る正方形にする
   </label>
@@ -1559,19 +1568,17 @@
     {#each [['x₀', 0], ['x₁', 1], ['y₀', 2], ['y₁', 3]] as [name, k] (k)}
       <label>
         <span>{name}</span>
-        <input
-          type="number"
-          step="any"
+        <EditableValue
+          chars={5}
           value={Number(shown[k as number].toPrecision(6))}
           disabled={!box}
-          aria-label="始めの点の範囲の {name}"
-          onchange={(e) => {
-            const v = e.currentTarget.valueAsNumber
-            if (!Number.isFinite(v)) return
+          label="始めの点の範囲の {name}"
+          onChange={(v) => {
             const next = [...shown] as [number, number, number, number]
             next[k as number] = v
             if (next[1] > next[0] && next[3] > next[2]) onFractal?.({ box: next })
           }}
+          {...fieldProps(`fractal.box.${k}`)}
         />
       </label>
     {/each}
@@ -1580,19 +1587,16 @@
     {#each [['横', 0], ['縦', 1]] as [name, k] (k)}
       <label>
         <span>{name}</span>
-        <input
-          type="number"
-          min="1"
-          step="1"
+        <EditableValue
+          chars={5}
           value={grid[k as number]}
-          aria-label="始めの点の{name}の数"
-          onchange={(e) => {
-            const v = Math.round(e.currentTarget.valueAsNumber)
-            if (!Number.isFinite(v) || v < 1) return
+          label="始めの点の{name}の数"
+          onChange={(v) => {
             const next = [...grid] as [number, number]
             next[k as number] = v
             onFractal?.({ grid: next })
           }}
+          {...fieldProps(`fractal.grid.${k}`)}
         />
       </label>
     {/each}
@@ -3201,7 +3205,11 @@
           {#if onNestStage && (item.nestStageAvailable || item.nestStage !== undefined)}
             <div class="nest-stage" role="group" aria-label="入れ子の段 m">
               <label class="check">
-                <input type="checkbox" checked={item.nestStage !== undefined} onchange={(e) => onNestStage(e.currentTarget.checked ? 1 : undefined)} />
+                <!-- 外す（極限に戻す）と、欄の式も外す（⟲ と同じ。文書 20 の PF3） -->
+                <input type="checkbox" checked={item.nestStage !== undefined} onchange={(e) => {
+                  if (!e.currentTarget.checked) onFieldExpr?.('nestStage', null)
+                  onNestStage(e.currentTarget.checked ? 1 : undefined)
+                }} />
                 段 m で打ち切る
               </label>
               <span class="nest-stage-row">
@@ -3211,28 +3219,27 @@
                   max={Math.max(NEST_STAGE_SLIDER, item.nestStage ?? 0)}
                   step="1"
                   value={item.nestStage ?? 1}
-                  disabled={item.nestStage === undefined}
+                  disabled={item.nestStage === undefined || bound('nestStage')}
+                  title={bound('nestStage') ? BOUND_TITLE : undefined}
                   aria-label="段 m"
                   oninput={(e) => onNestStage(e.currentTarget.valueAsNumber)}
                 />
-                <input
-                  type="number"
-                  min="0"
-                  step="1"
-                  value={item.nestStage ?? ''}
-                  placeholder="極限"
-                  aria-label="段 m（0 以上の整数。空なら極限）"
-                  onchange={(e) => {
-                    const n = e.currentTarget.valueAsNumber
-                    onNestStage(Number.isFinite(n) && n >= 0 ? Math.floor(n) : undefined)
-                  }}
+                <!-- 数の欄（文書 20 の PF3。もとは端末の数字キーボードの欄で、空なら極限だった。極限は左のチェックで選ぶ。極限の間は薄くして押せない） -->
+                <EditableValue
+                  chars={5}
+                  value={item.nestStage ?? 1}
+                  label="段 m（0 以上の整数）"
+                  disabled={item.nestStage === undefined}
+                  onChange={(v) => onNestStage(v)}
+                  {...fieldProps('nestStage')}
                 />
                 <button
                   class="sweep-play"
                   class:on={playingNestStage}
+                  disabled={bound('nestStage')}
                   onclick={() => onPlayNestStage?.()}
                   aria-label={playingNestStage ? '止める' : '段を 1 つずつ増やす'}
-                  title={playingNestStage ? '止める' : '段を 1 つずつ増やす'}>{playingNestStage ? '❚❚' : '▶'}</button
+                  title={bound('nestStage') ? BOUND_TITLE : playingNestStage ? '止める' : '段を 1 つずつ増やす'}>{playingNestStage ? '❚❚' : '▶'}</button
                 >
               </span>
             </div>
@@ -3362,17 +3369,12 @@
             </label>
             <label class="check">
               線の本数
-              <input
-                type="number"
-                min="1"
-                max="64"
-                step="1"
+              <EditableValue
+                chars={4}
                 value={item.conformal?.lines ?? 16}
-                aria-label="写像の格子の、範囲を何等分するか"
-                onchange={(e) => {
-                  const n = Math.round(e.currentTarget.valueAsNumber)
-                  if (Number.isFinite(n)) onConformalGrid({ lines: Math.min(64, Math.max(1, n)) })
-                }}
+                label="写像の格子の、範囲を何等分するか"
+                onChange={(n) => onConformalGrid({ lines: n })}
+                {...fieldProps('conformal.lines')}
               />
               等分（族ごとに 1 本多く引きます）
             </label>
@@ -3750,7 +3752,7 @@
                長い説明は最後 -->
           {#if onFractal && fractal3d}
             <!-- 3D のフラクタルの面の塗り方（文書 3 の I2。歩数・軌道の罠を F8 の配色で） -->
-            <DePaint fractal={item.fractal} {onFractal} />
+            <DePaint fractal={item.fractal} {onFractal} fields={itemFields} />
           {/if}
           {#if onFractal && /^脱出時間/.test(item.kind ?? '')}
             {@const look = fractalLook(item.fractal)}
@@ -3766,7 +3768,7 @@
             </div>
             {#if iterateMotion}
               {@render motionItems(false)}
-              <FractalPaint kind="escape" fractal={item.fractal} {onFractal} motion />
+              <FractalPaint kind="escape" fractal={item.fractal} {onFractal} motion fields={itemFields} />
               <p class="hint">
                 並べた点 q ごとに、初項から漸化式で z₀, z₁, … と動かします（マンデルブロ集合の形なら z₀ = 0 から、ジュリア集合の形なら q から）。
                 色は始めの点の向き（範囲の中心から見た偏角）。飛んでいく点は表示範囲の 4 倍の外で消えます
@@ -3774,17 +3776,7 @@
             {:else}
             <div class="sliders">
               <span class="label">脱出半径</span>
-              <input
-                type="number"
-                min={FRACTAL_RADIUS_MIN}
-                step="any"
-                value={fractalRadius(item.fractal)}
-                aria-label="脱出半径 R"
-                onchange={(e) => {
-                  const r = e.currentTarget.valueAsNumber
-                  if (Number.isFinite(r)) onFractal({ radius: Math.max(FRACTAL_RADIUS_MIN, r) })
-                }}
-              />
+              <EditableValue chars={5} value={fractalRadius(item.fractal)} label="脱出半径 R" onChange={(r) => onFractal({ radius: r })} {...fieldProps('fractal.radius')} />
             </div>
 
             <label class="check">
@@ -3816,7 +3808,7 @@
               </label>
             {/if}
             <!-- 色の付け方（文書 3 の F8）: 塗り方・配色・写し方・内側。塗り方ごとの項目はこの中のいちばん下 -->
-            <FractalPaint kind="escape" fractal={item.fractal} {onFractal} cpu={item.iterateState?.cpu === true} deep={item.iterateState?.raster === true} />
+            <FractalPaint kind="escape" fractal={item.fractal} {onFractal} cpu={item.iterateState?.cpu === true} deep={item.iterateState?.raster === true} fields={itemFields} />
             <p class="hint">
               色は、飛んでいくまでの回数 ν を周期で割った小数部で配色（既定は紺 → 青 → 白 → 橙の環）を回します（周期 32 なら 32 回で 1 周）。いつまでも飛ばない点は内側の色。
               脱出半径 R を大きくすると色のむらが減ります（回数は R = 2 で数えるより少し多くなります）。点を押すと、その点の回数を出します。
@@ -3855,7 +3847,7 @@
             {/if}
             {#if iterateMotion}
               {@render motionItems(true)}
-              <FractalPaint kind="newton" {conv} fractal={item.fractal} {onFractal} motion />
+              <FractalPaint kind="newton" {conv} fractal={item.fractal} {onFractal} motion fields={itemFields} />
               {#if conv}
               <p class="hint">
                 並べた点を初項の点にして漸化式で z₀, z₁, … と動かします。点は吸い込まれる点・周期軌道へ集まります。表示範囲の 4 倍の外に出た点は描きません
@@ -3877,7 +3869,7 @@
               </span>
             </div>
             <!-- 色の付け方（文書 3 の F8）: 塗り方（根ごと・収束の回数だけ）・配色・写し方・領域の種類 -->
-            <FractalPaint kind="newton" {conv} fractal={item.fractal} {onFractal} cpu={item.iterateState?.cpu === true} deep={item.iterateState?.raster === true} />
+            <FractalPaint kind="newton" {conv} fractal={item.fractal} {onFractal} cpu={item.iterateState?.cpu === true} deep={item.iterateState?.raster === true} fields={itemFields} />
             {#if conv}
             <p class="hint">
               画素の点から漸化式をくり返し、着いた収束先（吸い込まれる点・周期軌道）で色相を分けます（同じ軌道の点は同じ色）。着くまでの回数が多いほど暗く、
@@ -3905,7 +3897,7 @@
               </span>
             </div>
             {@render motionItems(false)}
-            <FractalPaint kind="escape" fractal={item.fractal} {onFractal} motion />
+            <FractalPaint kind="escape" fractal={item.fractal} {onFractal} motion fields={itemFields} />
             <p class="hint">
               並べた点 q を始めの点にして、定義した写像 g で q, g(q), g(g(q)), … と動かします（orbit は 1 つの初項の軌道、iterate は範囲いっぱいの初項の群）。
               色は始めの点の向き（範囲の中心から見た偏角）。表示範囲の 4 倍の外に出た点・値が無限大になった点は描きません
@@ -3938,6 +3930,8 @@
             <PaletteStrip
               value={item.fractal?.palette ?? 'hue'}
               label="敷き詰めの配色"
+              fields={itemFields}
+              fieldPrefix="palette"
               onChange={(sp) => onFractal({ palette: sp === 'hue' ? undefined : sp, tileFill: 'palette' })}
             />
             <div class="sliders">
@@ -3972,17 +3966,7 @@
             <!-- IFS のカオス・ゲームの点の数（文書 3 の I1） -->
             <label class="check">
               点の数
-              <input
-                type="number"
-                min="1"
-                step="10000"
-                value={item.ifsPoints ?? 100000}
-                aria-label="IFS のカオス・ゲームの点の数"
-                onchange={(e) => {
-                  const n = Math.round(e.currentTarget.valueAsNumber)
-                  if (Number.isFinite(n) && n >= 1) onIfsPoints(n)
-                }}
-              />
+              <EditableValue chars={8} value={item.ifsPoints ?? 100000} label="IFS のカオス・ゲームの点の数" onChange={(n) => onIfsPoints(n)} {...fieldProps('ifsPoints')} />
             </label>
             <p class="hint">
               写像を、ヤコビ行列式の大きさに比例した確率（最小 1%）で選んでは当てた点を何個描くか（既定 100,000。上限はありません）。
@@ -4001,6 +3985,8 @@
               <PaletteStrip
                 value={item.fractal?.palette ?? 'hue'}
                 label="IFS の点の配色"
+                fields={itemFields}
+                fieldPrefix="palette"
                 onChange={(sp) => onFractal({ palette: sp === 'hue' ? undefined : sp, ifsPaint: true })}
               />
               <label class="check">
@@ -4071,18 +4057,7 @@
             <!-- 点の列の項の数（文書 11 の PT3） -->
             <label class="check">
               項の数
-              <input
-                type="number"
-                min="10"
-                max="100000"
-                step="1000"
-                value={item.setTerms ?? 2000}
-                aria-label="点の列の項の数"
-                onchange={(e) => {
-                  const n = Math.round(e.currentTarget.valueAsNumber)
-                  if (Number.isFinite(n)) onSetTerms(Math.min(100000, Math.max(10, n)))
-                }}
-              />
+              <EditableValue chars={7} value={item.setTerms ?? 2000} label="点の列の項の数" onChange={(n) => onSetTerms(n)} {...fieldProps('setTerms')} />
             </label>
             <p class="hint">
               条件に上の端が無い点の列（n ∈ ℕ）を何項まで描くか（10〜100,000。既定 2,000）。集積点は、後ろの半分の項の集まり方と、
@@ -4566,17 +4541,12 @@
                   {#if onRiemannSheets && item.riemannSurfaceTruncated}
                     <label class="check">
                       枚数
-                      <input
-                        type="number"
-                        min="1"
-                        max={RIEMANN_SHEETS_MAX}
-                        step="1"
+                      <EditableValue
+                        chars={3}
                         value={item.riemannSheets ?? RIEMANN_SHEETS_DEFAULT}
-                        aria-label="リーマン面の枚数"
-                        onchange={(e) => {
-                          const n = Math.round(e.currentTarget.valueAsNumber)
-                          if (Number.isFinite(n)) onRiemannSheets(Math.min(RIEMANN_SHEETS_MAX, Math.max(1, n)))
-                        }}
+                        label="リーマン面の枚数"
+                        onChange={(n) => onRiemannSheets(n)}
+                        {...fieldProps('riemannSheets')}
                       />
                       枚（log のように枚数が無限の関数を、主値から何枚まで描くか。1〜{RIEMANN_SHEETS_MAX}）
                     </label>
@@ -4688,17 +4658,8 @@
             {#if item.basin}
               <label class="check">
                 時間 T =
-                <input
-                  type="number"
-                  min="0.1"
-                  step="10"
-                  value={item.basin.time ?? 50}
-                  aria-label="吸引域の、解を流す時間"
-                  onchange={(e) => {
-                    const t = e.currentTarget.valueAsNumber
-                    if (Number.isFinite(t) && t > 0) onBasin({ time: t })
-                  }}
-                />
+                <!-- 0 以下は前の値のまま（もとの欄と同じ。式のときは App が理由を出す） -->
+                <EditableValue chars={6} value={item.basin.time ?? 50} label="吸引域の、解を流す時間" onChange={(t) => t > 0 && onBasin({ time: t })} {...fieldProps('basin.time')} />
               </label>
               <div class="param-range">
                 <span>行き先</span>
@@ -4722,17 +4683,7 @@
             {#if item.ftle}
               <label class="check">
                 時間 T =
-                <input
-                  type="number"
-                  min="0.1"
-                  step="1"
-                  value={item.ftle.time ?? 10}
-                  aria-label="FTLE の、点を流す時間"
-                  onchange={(e) => {
-                    const t = e.currentTarget.valueAsNumber
-                    if (Number.isFinite(t) && t > 0) onFtle({ time: t })
-                  }}
-                />
+                <EditableValue chars={6} value={item.ftle.time ?? 10} label="FTLE の、点を流す時間" onChange={(t) => t > 0 && onFtle({ time: t })} {...fieldProps('ftle.time')} />
               </label>
               <div class="sliders">
                 <span class="label">向き</span>
@@ -5943,9 +5894,6 @@
     align-items: center;
     gap: 4px;
   }
-  .iterate-box input {
-    width: 4.6em;
-  }
   .iterate-count {
     font: 12px var(--mono);
     color: var(--muted);
@@ -5999,9 +5947,6 @@
   }
   .nest-stage-row input[type='range'] {
     width: 120px;
-  }
-  .nest-stage-row input[type='number'] {
-    width: 5em;
   }
   .integral-value {
     font-size: 12px;
