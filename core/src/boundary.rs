@@ -47,6 +47,8 @@ pub const RING: usize = 16;
 pub const PROBE_NEAR: f64 = 1e-6;
 /// 側の点で符号を固めない原子の、勾配と候補の法線の向きの余弦（これ以上なら同じ線・接する線として、側の点で計算する。#371）
 const PARALLEL: f64 = 0.999;
+/// 勾配が法線とほぼ平行な原子が、候補の線に接するだけか（同じ線を別の式で書いたものでないか）を見るとき、線に沿って動かす長さ（対角線に掛ける。#374）
+const TOUCH_REACH: f64 = 1e-2;
 
 /// 原子 g（左辺 − 右辺）。変数は表示中の座標
 #[derive(Debug, Clone)]
@@ -871,7 +873,7 @@ impl SetScene {
             Cand::Jump(k) => Some(k),
             _ => None,
         };
-        self.sides_of(&on, pts, normals, delta, keep)
+        self.sides_of(&on, pts, normals, delta, keep, cand)
     }
 
     /// 2D の線の上の点（[`SetScene::triples`]）で、許し ε の中で「ちょうど 0」にした、候補でない原子のうち、線を横切る（勾配が法線と
@@ -883,7 +885,7 @@ impl SetScene {
     /// 帯が「含まない縁」の短い破線になり、来ている線に実線と破線が混ざって白丸が付かなかった（$0 \le x,\ 0 \le y,\ x^2+y^2 \ne 0$ の角も同じ）。
     /// 本当の値を使えば、種類の変わり目は本当の交点に来て、交点の型は特別な点（[`SetScene::point_type_at`]。ε で 0 にする）で決まる。
     /// 値がちょうど 0（見本が交点の上に落ちた）なら、線に沿って対角線の 10⁻⁹ 倍ずらした点の値を使う（片側の線分の種類）。
-    /// 勾配が法線とほぼ平行な原子（同じ線を別の式で書いた $y > x^2,\ y < x^2$・接する線）は、前のまま ε で 0 にする
+    /// 勾配が法線とほぼ平行な原子（同じ線を別の式で書いた $y > x^2,\ y < x^2$）は、前のまま ε で 0 にする。ただし 2D の零点の線に接するだけの原子（[`SetScene::touches`]）は横切るものと同じく本当の値に戻す（#374）
     fn unzero_crossings(&self, cand: Cand, pts: &[[f64; 3]], normals: &[[f64; 3]], on: &mut [Vec<f64>]) {
         if self.dims != 2 || !self.relative.is_empty() {
             return;
@@ -902,10 +904,19 @@ impl SetScene {
                 }
                 let raw = raw.get_or_insert_with(|| self.values(pts));
                 let v = raw[j][i];
-                if !v.is_finite() || !self.crosses(j, pts[i], normals[i]) {
+                let cross = self.crosses(j, pts[i], normals[i]);
+                let touch = if cross { None } else { self.touches(cand, j, pts[i], normals[i]) };
+                if !v.is_finite() || !(cross || touch.is_some()) {
                     continue;
                 }
-                on[j][i] = if v != 0.0 {
+                on[j][i] = if let (Some(side), Cand::Zero(k)) = (touch, cand) {
+                    // 接するだけの原子は、見本の点（折れ線の弦の上。線 k から丸めの分ずれる）を線 k の上へ寄せた所の値。
+                    // 接する原子は線から離れる向きに 1 次で変わるので、弦のずれ（−0.23〜1.37 × −0.31〜1.13 の y = 1.2 × 10⁻⁸）だけで
+                    // 接点のまわり（|x| ≤ 1.6 × 10⁻⁴）が円の内に入り、線が途切れた。寄せた所でほぼ 0（接点の上）なら、離れた側の値の符号
+                    let q = self.onto_zero(k, &pts[i..=i])[0];
+                    let w = self.values(&[q])[j][0];
+                    if w.is_finite() && w.abs() > 1e-6 * self.eps[j] { w } else { side }
+                } else if v != 0.0 {
                     v
                 } else {
                     let n = normals[i];
@@ -920,7 +931,7 @@ impl SetScene {
     /// [`SetScene::triples`] の、点の上の原子の値（原子ごとに点の数だけ。「ちょうど 0」は 0、定義されないは NaN）を
     /// 先に決めて渡す版（3D の面の三角形の型。文書 11 の BD4）
     pub(crate) fn triples_on(&self, on: &[Vec<f64>], pts: &[[f64; 3]], normals: &[[f64; 3]], delta: f64) -> Vec<Triple> {
-        self.sides_of_with(on, pts, normals, delta, None)
+        self.sides_of_with(on, pts, normals, delta, None, None)
     }
 
     /// [`SetScene::triples`] の側の点の計算。点の上で 0 でなく定義される原子（`keep` を除く）は、側の点でも点の上の値を使う（#371）。
@@ -929,15 +940,17 @@ impl SetScene {
     /// 候補の線がほかの原子の線と交わる角の δ ほど手前・先で、側の点だけがもう 1 本の線をまたぐ。閉じた円板 3 つの共通部分
     /// （ルーローの三角形）では、1 本の円の、角を少し越えた所（両側とも集合の外）が「含まない縁」(1,0,0) の短い破線になり、
     /// 閉集合が「開でも閉でもない」と判定された。点の上で値が許し ε の中の原子は「ちょうど 0」として、側の点で計算する。
-    /// 勾配が候補の法線とほぼ平行な原子（同じ線を別の式で書いた $y > x^2,\ y < x^2$・接する線）も、前のまま側の点で計算する
-    /// （折れ線の弦のたわみで点の上の値が ε を超えても、2 つの線は同じ所にあるので、符号を固めると片側だけが集合に入ってしまう）
-    fn sides_of(&self, on: &[Vec<f64>], pts: &[[f64; 3]], normals: &[[f64; 3]], delta: f64, keep: Option<usize>) -> Vec<Triple> {
+    /// 勾配が候補の法線とほぼ平行な原子（同じ線を別の式で書いた $y > x^2,\ y < x^2$）も、前のまま側の点で計算する
+    /// （折れ線の弦のたわみで点の上の値が ε を超えても、2 つの線は同じ所にあるので、符号を固めると片側だけが集合に入ってしまう）。
+    /// 2D の零点の線に接するだけの原子（[`SetScene::touches`]）は、横切るものと同じく固める（#374。接点のまわりの、δ より薄い所が「薄い部分」にならない）
+    fn sides_of(&self, on: &[Vec<f64>], pts: &[[f64; 3]], normals: &[[f64; 3]], delta: f64, keep: Option<usize>, cand: Cand) -> Vec<Triple> {
         let frozen: Vec<bool> = (0..on.len()).map(|j| Some(j) != keep && !self.relative.contains(&j)).collect();
-        self.sides_of_with(on, pts, normals, delta, Some(&frozen))
+        self.sides_of_with(on, pts, normals, delta, Some(&frozen), Some(cand))
     }
 
-    /// `frozen` は原子ごとに、点の上で 0 でない値を側の点でも使うか（`None` は使わない。3D の面の三角形）
-    fn sides_of_with(&self, on: &[Vec<f64>], pts: &[[f64; 3]], normals: &[[f64; 3]], delta: f64, frozen: Option<&[bool]>) -> Vec<Triple> {
+    /// `frozen` は原子ごとに、点の上で 0 でない値を側の点でも使うか（`None` は使わない。3D の面の三角形）。
+    /// `cand` は線の候補（接するだけの原子も固める。[`SetScene::touches`]。#374）
+    fn sides_of_with(&self, on: &[Vec<f64>], pts: &[[f64; 3]], normals: &[[f64; 3]], delta: f64, frozen: Option<&[bool]>, cand: Option<Cand>) -> Vec<Triple> {
         assert_eq!(pts.len(), normals.len());
         let n = pts.len();
         let dirs = if self.relative.is_empty() { normals.to_vec() } else { self.along(pts, normals) };
@@ -960,7 +973,8 @@ impl SetScene {
                         return false;
                     }
                     let same = |w: f64| w.is_finite() && (w > 0.0) == (v > 0.0);
-                    !(same(minus[j][s]) && same(plus[j][s])) && self.crosses(j, pts[i], dirs[i])
+                    !(same(minus[j][s]) && same(plus[j][s]))
+                        && (self.crosses(j, pts[i], dirs[i]) || cand.is_some_and(|c| self.touches(c, j, pts[i], dirs[i]).is_some()))
                 };
                 let side = |l: Lit, v: f64| l.holds(if fixed(l) { at(l) } else { v });
                 let lit = |l: Lit| Triple { minus: side(l, minus[l.atom][s]), on: l.holds(at(l)), plus: side(l, plus[l.atom][s]) };
@@ -1093,6 +1107,50 @@ impl SetScene {
         }
         let dot = g[0] * n[0] + g[1] * n[1] + g[2] * n[2];
         (dot / len).abs() < PARALLEL
+    }
+
+    /// 勾配が向き `n` とほぼ平行な原子 j（[`SetScene::crosses`] が偽）の線が、2D の零点の候補 `cand`（原子 k の線）に点 p で接するだけか（#374）。
+    /// 接するだけなら、離れた側の j の値（0 でない）。
+    ///
+    /// 線 k に沿って両側へ対角線の 1/100 だけ動かし（k の零点の上へ寄せる。[`SetScene::onto_zero`]）、寄せられた側のどちらかで |g_j| が許し ε を超えれば、
+    /// j は線 k の上で 0 になる点が離れている（接するだけ）。両側とも ε の中なら、同じ線を別の式で書いたもの。
+    /// 線に接する円の外 $y \ge 0,\ x^2+(y-1)^2 > 1$ の円の原子は、線 y = 0 の上で $x^2$ なので、接点のまわり $|x| \le \sqrt{\varepsilon}$ で ε の中になる。
+    /// 前は同じ線と区別せずに「ちょうど 0」のままにしたので、その帯が接点の所属（集合の外）を持つ線になり、帯の両端の変わり目に白丸が 2 つ付いた。
+    /// 段差・極の候補・3D・相対位相では見ない（`None`）
+    fn touches(&self, cand: Cand, j: usize, p: [f64; 3], n: [f64; 3]) -> Option<f64> {
+        let Cand::Zero(k) = cand else { return None };
+        if self.dims != 2 || !self.relative.is_empty() || j == k {
+            return None;
+        }
+        let h = TOUCH_REACH * self.size;
+        let t = [-n[1], n[0], 0.0];
+        let q = self.onto_zero(k, &[axpy(p, h, t), axpy(p, -h, t)]);
+        let cols: [Vec<f64>; 3] = [0, 1, 2].map(|a| q.iter().map(|c| c[a]).collect());
+        let (vk, vj) = (self.atom_values(k, &cols, 2), self.atom_values(j, &cols, 2));
+        (0..2).find(|&s| vk[s].abs() <= self.eps[k] && vj[s].is_finite() && vj[s].abs() > self.eps[j]).map(|s| vj[s])
+    }
+
+    /// 2D の点を原子 k の零点の上へ寄せる（勾配の向きのニュートン法 4 回。勾配が無い・定義されない点はそこで止める）
+    fn onto_zero(&self, k: usize, pts: &[[f64; 3]]) -> Vec<[f64; 3]> {
+        let e = 1e-7 * self.size;
+        let mut q = pts.to_vec();
+        let mut live = vec![true; q.len()];
+        for _ in 0..4 {
+            let st: Vec<[f64; 3]> = q.iter().flat_map(|c| [*c, [c[0] + e, c[1], 0.0], [c[0] - e, c[1], 0.0], [c[0], c[1] + e, 0.0], [c[0], c[1] - e, 0.0]]).collect();
+            let cols: [Vec<f64>; 3] = [0, 1, 2].map(|a| st.iter().map(|c| c[a]).collect());
+            let v = self.atom_values(k, &cols, st.len());
+            for (s, c) in q.iter_mut().enumerate() {
+                let w = &v[5 * s..5 * s + 5];
+                let g = [(w[1] - w[2]) / (2.0 * e), (w[3] - w[4]) / (2.0 * e)];
+                let n2 = g[0] * g[0] + g[1] * g[1];
+                if !live[s] || !(n2 > 0.0 && n2.is_finite() && w[0].is_finite()) || w[0] == 0.0 {
+                    live[s] = false;
+                    continue;
+                }
+                *c = [c[0] - w[0] * g[0] / n2, c[1] - w[0] * g[1] / n2, c[2]];
+            }
+        }
+        q
     }
 
     /// 塗る所の式（∂ → 空、閉包・内部 → 中身、外部 → 補集合 にした選言標準形）。矛盾するかたまりを捨て、同じかたまりを 1 つにして、
