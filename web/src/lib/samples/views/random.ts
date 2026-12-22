@@ -36,6 +36,30 @@ export const SAMPLES: ViewSamples = {
         { latex: String.raw`P\left(X\le2\right)`, options: { color: '#6042a6' } },
       ],
     },
+    {
+      label: '引き戻されるふらつき — 遠くから始めても、広がりは ±1/√(1 − k²)（灰色の線）で止まる。k を 1 にすると止まらずに広がり続ける',
+      flat: true,
+      view: { dims: 3, half: 32, xy: [-5, 79, -20, 20] },
+      items: [
+        { latex: 'k=0.9', param: 'k', options: { slider: { min: 0, max: 1, step: 0.01, complex: false, stack: false } } },
+        { latex: String.raw`\varepsilon_n\sim N\left(0,1\right)`, options: hidden },
+        { latex: 'S_0=15', param: 'S0', options: { slider: { min: -20, max: 20, step: 1, complex: false, stack: false } } },
+        { latex: String.raw`S_{n+1}=kS_n+\varepsilon_n`, options: { color: '#2d70b3', view: { steps: 55 } } },
+        { latex: String.raw`y^2=\frac{1}{1-k^2}`, options: { color: '#888888' } },
+      ],
+    },
+    {
+      label: '手持ち 10 の賭け — 1 回ごとに確率 p で 1 増え、外れると 1 減り、0 になったらおしまい。▶ で、0 に立つ棒が伸びていく',
+      flat: true,
+      view: { dims: 3, half: 32, xy: [-6, 84, -6, 40] },
+      items: [
+        { latex: 'p=0.48', param: 'p', options: { slider: { min: 0.3, max: 0.7, step: 0.01, complex: false, stack: false } } },
+        { latex: String.raw`U_n\sim U\left(0,1\right)`, options: hidden },
+        { latex: 'S_0=10', param: 'S0', options: { slider: { min: 1, max: 30, step: 1, complex: false, stack: false } } },
+        { latex: String.raw`S_{n+1}=\begin{cases}0&S_n\le0\\S_n+1&U_n<p\\S_n-1&\text{otherwise}\end{cases}`, options: { color: '#388c46', view: { steps: 60 } } },
+        { latex: String.raw`P\left(S_{60}=0\right)`, options: { color: '#c74440' } },
+      ],
+    },
   ],
   '数値計算と信号': [
     {
@@ -60,7 +84,32 @@ export const SAMPLES: ViewSamples = {
       ],
     },
   ],
+  '金融・生物・音・暗号': [
+    {
+      label: '同じ決まりで動く 20 本の値段 — 揺れ a を大きくすると扇が開く。平均（橙）は式どおりの曲線（赤）に乗るのに、多くの道すじはその下にいる',
+      flat: true,
+      view: { dims: 3, half: 32, xy: [-5, 71, -4, 44] },
+      items: [
+        { latex: 'a=0.08', param: 'a', options: { slider: { min: 0, max: 0.3, step: 0.01, complex: false, stack: false } } },
+        { latex: String.raw`\varepsilon_n\sim N\left(0,1\right)`, options: hidden },
+        { latex: 'S_0=10', param: 'S0', options: { slider: { min: 1, max: 20, step: 1, complex: false, stack: false } } },
+        { latex: String.raw`S_{n+1}=S_ne^{0.01+a\varepsilon_n}`, options: { color: '#2d70b3', view: { steps: 50 } } },
+        { latex: String.raw`y=S_0e^{\left(0.01+\frac{a^2}{2}\right)x}`, options: { color: '#c74440' } },
+      ],
+    },
+  ],
   '物理': [
+    {
+      label: '水の中の粒のふらつき — 縦と横に独立な 1 歩を 100 回。▶ で 1000 個の粒の雲が √n の速さで広がり、円は 100 歩目の広がり',
+      flat: true,
+      view: { dims: 3, half: 24 },
+      items: [
+        { latex: String.raw`X_n,Y_n\sim N\left(0,1\right)`, options: hidden },
+        { latex: String.raw`P_0=\left(0,0\right)`, options: { color: '#888888' } },
+        { latex: String.raw`P_{n+1}=P_n+\left(X_n,Y_n\right)`, options: { color: '#2d70b3', view: { steps: 100, copies: 6 } } },
+        { latex: String.raw`x^2+y^2=200`, options: { color: '#c74440' } },
+      ],
+    },
     {
       label: 'でたらめな向きに 1 歩ずつ n 歩進んだ所（1000 人分。広がりは √n の円くらい）',
       flat: true,

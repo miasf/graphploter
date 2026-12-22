@@ -776,6 +776,11 @@ fn a_random_start() {
         let (a, b) = pairs(&sheet.scene(5));
         assert!((correlation(&a, &b) - 2.0 / 3.0).abs() < 0.03);
     }
+    // 数だけの初めの項の行は、画面と同じくスライダー S0 になる（乱数の条件の行と読まない）。点なら点の行
+    let sheet = Sheet::new(&[NOISE, WALK, "S_0=15", "P_(n+1)=P_(n)+( {varepsilon}_(n),1)", "P_0=(0,2)"]);
+    let m = sheet.mesh(2);
+    assert_eq!((m.param_name().as_str(), m.param_value()), ("S0", vec![15.0, 0.0]));
+    assert!(!sheet.kind(4).is_empty() && !sheet.mesh(4).positions().is_empty());
     // 同じ行に書いた初めの項
     let sheet = Sheet::new(&[NOISE, "S_(n+1)=S_(n)+ {varepsilon}_(n),S_0=7", "y=S_0", "y=S_1- {varepsilon}_0"]);
     assert_eq!(sheet.graph(2, &[0.0]), [7.0]);

@@ -1045,6 +1045,12 @@ pub(super) fn step_rule(line: &str) -> Option<StepRule> {
         starts.push((digits.parse().ok()?, args, body.to_string()));
         head.contains('(').then_some(())?;
     }
+    // 右辺が自分の段を使わない行は、P_n(x) = 0・P_n(x) = x + n のような特殊関数の方程式かもしれない: 番号が n のままの行と、
+    // 特殊関数の名前の行は、引き受けない（今までの道）
+    let own = format!("{}_", super::written(&name));
+    if !right.text.contains(&own) && (shift == 0 || matches!(name.as_str(), "J" | "Y" | "I" | "K" | "T" | "U" | "H" | "L" | "P" | "C" | "A")) {
+        return None;
+    }
     (!right.text.is_empty() && !right.text.starts_with('=')).then(|| StepRule { name, var, shift, args, right: right.text.clone(), starts })
 }
 

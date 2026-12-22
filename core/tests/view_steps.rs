@@ -716,6 +716,11 @@ fn other_recurrences_are_read_as_before() {
     for k in 0..rows.len() {
         assert_eq!(make(&rows).kind(k), make(&more).kind(k), "{}", rows[k]);
     }
+    // 特殊関数の方程式 P₃(x) = 0・P₃(x) = x + 3 は、方程式のまま
+    for row in ["P_(n)(x)=0", "P_(n)(x)=x+n", "P_(n+1)(x)=0"] {
+        let s = Sheet::new(&[row]).param("n", 3.0);
+        assert!(!matches!(s.read(0).map(|l| l.plot), Ok(Plot::Scene(_))) && s.mesh(0).positions().len() + s.mesh(0).take_outline().len() > 0, "{row}");
+    }
     // 引数が番号の行（格子の漸化式）は、関数の列にしない
     let grid = Sheet::new(&["b_0(i)=i", "b_(n+1)(i)=b_(n)(i-1)+b_(n)(i+1)"]);
     assert!(!matches!(grid.read(1).map(|l| l.plot), Ok(Plot::Scene(s)) if s.feature == "steps"));

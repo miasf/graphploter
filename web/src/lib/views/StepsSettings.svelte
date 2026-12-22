@@ -1,4 +1,5 @@
 <script lang="ts">
+  // 関数の列 F_{n+1}(x) = …（FV11）は、見せる段の数と、前の段をうすく残すか。
   // 反復の歩みの ⚙ の項目（文書 25 の FV4）: 方法（descent は重ねる・orbit は選ぶ）・等高線・番号・小さなグラフの量
   // 値は item.view に入れる（onView({ 鍵: 値 })。計算エンジンには「鍵=値」の行で届く）。出す行は features.ts が決める
   // 項目は、ほかの項目の値で出し入れしない（押した所の位置が動かないように。docs/ui-layout.md）
@@ -8,6 +9,8 @@
   let { item, onView }: ViewPanelProps = $props()
 
   const descent = $derived(/\\operatorname\{descent\}/.test(item.latex))
+  /** 関数の列の行（引数 2 つの列は、面の行に重ねる絵として届く） */
+  const functions = $derived(/関数の列/.test(item.kind ?? '') || item.scene?.over === true)
   /** 入り切り（既定の値と同じなら消す） */
   const on = (key: string, initial: boolean) => (item.view?.[key] === undefined ? initial : item.view[key] === true || item.view[key] === 'true')
   const put = (key: string, value: boolean, initial: boolean) => onView({ [key]: value === initial ? undefined : value })
@@ -29,6 +32,15 @@
   </label>
 {/snippet}
 
+{#if functions}
+<div class="steps-settings">
+  <div class="line">
+    <span class="label">見せる段の数</span>
+    <NumberInput value={Number(item.view?.stages ?? 8)} label="見せる段の数" onChange={(v) => onView({ stages: Math.max(1, Math.floor(v)) === 8 ? undefined : Math.max(1, Math.floor(v)) })} />
+  </div>
+  {@render check('faint', 'これまでの段をうすく残す', true)}
+</div>
+{:else}
 <div class="steps-settings">
   {#if descent}
     <div role="group" aria-label="方法を重ねる">
@@ -64,6 +76,7 @@
   </label>
   {@render check('log', '小さなグラフの縦を対数にする', false)}
 </div>
+{/if}
 
 <style>
   .steps-settings {

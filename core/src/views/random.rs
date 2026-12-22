@@ -1359,6 +1359,12 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         return Ok(Shaped::No);
     }
     let taken = |n: &str| row.params.contains_key(n) || defs.get(n).is_some();
+    // 道すじの初めの項の行 S_0 = 1・P_0 = (0, 0)（右辺に乱数が無い）は、今までどおりスライダー・点の行
+    if let Some((left, right)) = row.source.split_once('=') {
+        if named(left).is_some_and(|(n, index)| index.is_empty() && starts_walk(&n)) && !mentions(right, &defs.views) {
+            return Ok(Shaped::No);
+        }
+    }
     if let Some(shaped) = walk_row(row)? {
         return Ok(shaped);
     }
