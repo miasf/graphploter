@@ -7787,11 +7787,25 @@ fn explicit_curve_ends(expr: &parser::Expr, prog: &eval::Program, names: &[Strin
     holes::jumps(&section, &names[free], params, (dom.lo[free], dom.hi[free]), breaks, |xs| holes::curve_samples(prog, xs))
 }
 
-/// 跳びの端の丸を、図形の ○ と ● に足す（表示範囲の中だけ）。`keep` は描く跳びか（条件つきの行で、条件の外の跳びを落とす）
-fn curve_ends(b: &mut Built, breaks: &[holes::Break], axis: usize, ctx: &Ctx, keep: impl Fn(&holes::Break) -> bool) {
+/// 跳びの端の丸を、図形の ○ と ● に足す（表示範囲の中だけ）。`keep` は、条件つきの行で [左のすぐ隣, その点, 右のすぐ隣] が条件の中か
+fn curve_ends(b: &mut Built, breaks: &[holes::Break], axis: usize, ctx: &Ctx, keep: impl Fn(&holes::Break) -> [bool; 3]) {
     let point = |x: f64, y: f64| if axis == 1 { [x, y, 0.0] } else { [y, x, 0.0] };
     let (mut open, mut closed) = (Vec::new(), Vec::new());
-    for br in breaks.iter().filter(|br| (br.ends.is_some() || br.dot) && keep(br)) {
+    for br in breaks.iter().filter(|br| br.ends.is_some() || br.dot) {
+        let side = match keep(br) {
+            [true, true, true] => None,
+            [true, true, false] => Some(0),
+            [false, true, true] => Some(1),
+            _ => continue,
+        };
+        // 閉じた定義域の端にある跳び（y = 2x mod 1, 0 ≤ x ≤ 1 の x = 1）: 曲線の端は ○、離れて残るその点の値が ●
+        if let Some(k) = side {
+            if let (Some(ends), Some(y)) = (br.ends.filter(|e| !e[k]), br.sides[k]) {
+                open.push(point(br.x, y));
+                closed.extend(if ends[1 - k] { br.sides[1 - k] } else { br.value }.map(|y| point(br.x, y)));
+            }
+            continue;
+        }
         for (y, filled) in br.sides.into_iter().flatten().zip(br.ends.into_iter().flatten()) {
             if filled { &mut closed } else { &mut open }.push(point(br.x, y));
         }
@@ -9695,7 +9709,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 mesh::explicit_curve_with_holes(prog, *axis, dom, ctx.size * 1e-4, &breaks)
             };
             add_narrow_extrema(&mut b.inner.positions, expr, prog, names, *axis, &space.with_hidden(ctx.params), dom, ctx.size * 1e-4);
-            curve_ends(&mut b, &breaks, *axis, ctx, |_| true);
+            curve_ends(&mut b, &breaks, *axis, ctx, |_| [true; 3]);
         }
         // 複素数の陰関数の 2D 表示: Re F = Im F = 0 の交点
         P::Implicit { prog, .. } if system::is_complex_valued(prog, dom) => {
@@ -9889,16 +9903,20 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                     }
                     b.extra.extend(system::points_mesh(&touches).positions);
                 }
-                // 定義域つきの陽関数の跳びの端（文書 25 の FV20）: 跳びの点と、そのすぐ両側が、全部の条件を満たす所だけ
-                // （条件の境目にある跳びは、片側に曲線が無いので跳びではない）
+                // 定義域つきの陽関数の跳びの端（文書 25 の FV20）: 跳びの点と、そのすぐ両側が、全部の条件を満たすか
                 if let Some(P::Explicit { axis: axis @ (0 | 1), prog, names, expr, rotated: false }) = base.as_deref() {
                     let breaks = if ctx.jump_ends { explicit_curve_ends(expr, prog, names, *axis, ctx) } else { Vec::new() };
                     let step = 1e-6 * (dom.hi[1 - *axis] - dom.lo[1 - *axis]);
                     curve_ends(&mut b, &breaks, *axis, ctx, |br| {
-                        let sides = [(br.x - step, br.sides[0]), (br.x + step, br.sides[1])].into_iter().filter_map(|(x, y)| Some((x, y?)));
-                        let points: Vec<[f64; 3]> =
-                            sides.chain(br.value.map(|y| (br.x, y))).map(|(x, y)| if *axis == 1 { [x, y, 0.0] } else { [y, x, 0.0] }).collect();
-                        cuts.iter().zip(strict).all(|(g, &strict)| system::values_of(g)(&points).iter().all(|&v| if strict { v < 0.0 } else { v <= 0.0 }))
+                        // その点の値（無ければ、どちらかの端の高さで条件の中かを見る）
+                        let own = br.ends.and_then(|e| (0..2).find(|&k| e[k])).and_then(|k| br.sides[k]).or(br.value);
+                        let at = [(br.x - step, br.sides[0]), (br.x, own.or(br.sides[0]).or(br.sides[1])), (br.x + step, br.sides[1])];
+                        at.map(|(x, y)| {
+                            y.is_none_or(|y| {
+                                let p = [if *axis == 1 { [x, y, 0.0] } else { [y, x, 0.0] }];
+                                cuts.iter().zip(strict).all(|(g, &strict)| system::values_of(g)(&p).iter().all(|&v| if strict { v < 0.0 } else { v <= 0.0 }))
+                            })
+                        })
                     });
                     // 陰関数の格子の線・画素ごとの線は、跳びの 1 マスほど手前で切れる（傾いた段 mod(2x, 1)）。丸を付けた行は、
                     // 条件の無いときと同じ陽関数の線（端がちょうど丸の所）を切り取って描く

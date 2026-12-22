@@ -151,9 +151,12 @@ fn rd5_big_union_of_intervals() {
     assert!(kind("⦃x∣@bigcup(k; 0<=k<=3) (k<=x<k+0.5)⦄").is_ok());
 }
 
-/// 集合の書き方を = で並べた行（937）は、集合どうしの等式と分かる誤り（読み取りの誤りではない）
+/// 集合の書き方を = で並べた行（937）は、2 つの包含で確かめる主張（文書 26 の SN12。前は誤り「集合どうしの等式は描けません」）。
+/// 集合として読めない辺があれば、今までの誤りの文
 #[test]
 fn rd5_set_equality_message() {
-    let e = kind("⦃x∣x>0⦄ = ⦃x∣x>0⦄ = ⦃x∣x>0⦄").unwrap_err();
+    assert!(kind("⦃x∣x>0⦄ = ⦃x∣x>0⦄ = ⦃x∣x>0⦄").is_ok());
+    assert_eq!(graph_core::expand::kind_label().as_deref(), Some("成り立つ（真）"));
+    let e = kind("⦃x∣x>0⦄ = ⦃x∣x>0⦄ + 1").unwrap_err();
     assert!(e.starts_with("集合どうしの等式"), "{e}");
 }

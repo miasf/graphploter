@@ -3,6 +3,10 @@
 //!
 //! - 有限集合・区間・数の集合（ℕ ⊆ ℤ ⊆ ℚ ⊆ ℝ ⊆ ℂ。ℕ は 1 から）・空集合は正確に、条件の集合は表示範囲の格子
 //!   （1 次元は 1001 点、2 次元は 101 × 101、3 次元は 41³）と、条件の境目・角・孤立した点（[`points`]。#387）で確かめる
+//! - 数直線の集合（文書 26 の SN12。[`line`]）は、点と区間の並びにして端の開閉まで比べる。数直線の全体で解けたら何も付けず、端が √2 のような
+//!   丸めた数なら「（端は数値で確かめました）」、見えている範囲だけなら「（見えている範囲で確かめました）」。整数・有理数・像の点は所属の判定
+//!   （[`crate::belongs`]）で確かめ、決まらなければ「真偽は決められません（理由）」
+//! - 行の全体が「集合 = 集合」（[`equality_row`]）なら、2 つの包含で確かめる
 //! - 式の形だけで分かる包含（$A \subseteq A \cup B$・$A \cap B \subseteq A$・$A \setminus B \subseteq A$・$A \subseteq A$）は正確。左の和集合は 1 つずつ調べる
 //!   （$A \cup \{(2, 0)\} \subseteq A$ の孤立した点は、有限集合として正確に調べる）
 //! - 文の使い分け: 正確に確かめた「成り立つ（真）」には何も付けない。標本に反例が無かっただけの「成り立つ（真）」には
@@ -13,6 +17,7 @@
 use crate::equation::{coord_index, Plot};
 use crate::eval::{Params, Program};
 use crate::parser::{parse_set, parse_system_with, Expr, SetE, SUBSET_CHARS};
+use super::line::{self, Outcome, Reach};
 use super::points::{self, Members};
 use num_complex::Complex64 as C;
 
@@ -53,12 +58,35 @@ impl SetRel {
 /// どうやって確かめたか
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum How {
-    /// 正確（有限集合・区間・式の形）
+    /// 正確（有限集合・区間・数直線の集合・式の形）
     Exact,
+    /// 数直線の集合で、端の値は数値で比べた
+    Numeric,
+    /// 数直線の集合の、見えている範囲
+    Seen,
     /// 表示範囲の格子（整数）
     Grid,
     /// 条件の境目・角・孤立した点
     Edge,
+}
+
+impl How {
+    /// 標本に反例が無かっただけ（真のときに「証明ではない」と書く）
+    fn sampled(self) -> bool {
+        matches!(self, How::Grid | How::Edge)
+    }
+
+    /// 2 つの「真」を合わせたときの確かめ方（弱いほう）
+    fn weaker(self, o: How) -> How {
+        let order = |h: How| match h {
+            How::Exact => 0,
+            How::Numeric => 1,
+            How::Seen => 2,
+            How::Grid | How::Edge => 3,
+        };
+        let h = if order(o) > order(self) { o } else { self };
+        if h == How::Edge { How::Grid } else { h }
+    }
 }
 
 /// 一方が他方に含まれるかの答え
@@ -73,15 +101,40 @@ struct Check {
     empty: bool,
     /// 左の和集合の一部に、調べる点が無かった
     skipped: bool,
+    /// 決められない理由（`holds` は真にしておく: 反例は見つかっていない）
+    unsure: Option<String>,
 }
 
 impl Check {
     fn exact(holds: bool, witness: Option<String>) -> Check {
-        Check { holds, witness: if holds { None } else { witness }, point: Vec::new(), how: How::Exact, empty: false, skipped: false }
+        Check { holds, witness: if holds { None } else { witness }, point: Vec::new(), how: How::Exact, empty: false, skipped: false, unsure: None }
+    }
+
+    fn unsure(why: String) -> Check {
+        Check { unsure: Some(why), ..Check::exact(true, None) }
+    }
+
+    fn line(o: Outcome) -> Check {
+        match o {
+            Outcome::Holds { reach, empty } => {
+                let how = match reach {
+                    Reach::Exact => How::Exact,
+                    Reach::Numeric => How::Numeric,
+                    Reach::Seen => How::Seen,
+                };
+                Check { how, empty, ..Check::exact(true, None) }
+            }
+            Outcome::Fails(None) => Check::exact(false, Some("左の集合の無理数".into())),
+            Outcome::Fails(Some(x)) => {
+                let how = if crate::belongs::is_rounded(x) { How::Edge } else { How::Exact };
+                Check { point: vec![x], how, ..Check::exact(false, Some(point_text(&[x]))) }
+            }
+            Outcome::Unsure(why) => Check::unsure(why),
+        }
     }
 
     fn sampled(point: Option<Vec<f64>>, how: How) -> Check {
-        Check { holds: point.is_none(), witness: point.as_deref().map(point_text), point: point.unwrap_or_default(), how, empty: false, skipped: false }
+        Check { holds: point.is_none(), witness: point.as_deref().map(point_text), point: point.unwrap_or_default(), how, empty: false, skipped: false, unsure: None }
     }
 
     /// 左の和集合の 2 つの答えを合わせる（偽なら、原点に近い反例）
@@ -92,9 +145,10 @@ impl Check {
             (false, true) => self,
             (true, false) => other,
             (true, true) => Check {
-                how: if self.how == How::Exact && other.how == How::Exact { How::Exact } else { How::Grid },
+                how: self.how.weaker(other.how),
                 empty: self.empty && other.empty,
                 skipped: self.skipped || other.skipped || self.empty != other.empty,
+                unsure: self.unsure.or(other.unsure),
                 ..Check::exact(true, None)
             },
         }
@@ -110,6 +164,8 @@ struct Verdict {
     /// 標本に反例が無かったことだけが理由か（証明ではない）
     unproven: bool,
     skipped: bool,
+    /// 決められない理由
+    unsure: Option<String>,
 }
 
 /// 括弧の外に包含の記号がある行なら、包含の主張として確かめた結果。そうでなければ None
@@ -125,10 +181,73 @@ pub(crate) fn subset_row(source: &str, params: &Params) -> Option<Result<Plot, S
             _ => {}
         }
     }
-    if !found {
+    if !found && !equality_row(&chars, params) {
         return None;
     }
+    crate::views::note_sliders(source, params);
     Some(subset_claim(&chars, source, params))
+}
+
+/// 行 `source` が、集合どうしの等しさの主張か（新しい行の波括弧を、集合の行の道 `views/lines.rs` より先に受けるため）
+pub(crate) fn is_set_equality(source: &str, params: &Params) -> bool {
+    source.contains('=') && equality_row(&source.chars().collect::<Vec<char>>(), params)
+}
+
+/// 行の全体が「集合 = 集合（= 集合 …）」か（文書 26 の SN12）。両辺が集合として読めて、どれかが集合の記号（`⦃`・`[`・∪・ℤ など）で
+/// 書いてあるもの。左辺が名前・数の集合の記号だけの行 `A = …`・`ℕ = …` は定義、座標などの文字のある `[x, y] = [1, 2]` は今までのまま
+fn equality_row(chars: &[char], params: &Params) -> bool {
+    let mut depth = 0i32;
+    let mut sides = vec![String::new()];
+    let mut signs = false;
+    for &c in chars {
+        let open = "([{⟦⦃".contains(c);
+        if depth == 0 {
+            signs |= "⦃[∪∩∖△∁ᶜ∅ℝℤℕℚℂ".contains(c);
+            if c == '=' {
+                sides.push(String::new());
+                continue;
+            }
+            if ",;:<>≤≥≠≈≒∈∉∋∣∧∨¬⇒⇐⇔∼@".contains(c) {
+                return false;
+            }
+        }
+        depth += i32::from(open) - i32::from(")]}⟧⦄".contains(c));
+        if let Some(s) = sides.last_mut() {
+            s.push(c);
+        }
+    }
+    if sides.len() < 2 || !signs {
+        return false;
+    }
+    let names = crate::expand::names();
+    let known = |e: &Expr| {
+        let mut vars = Vec::new();
+        e.collect_vars(&mut vars);
+        vars.iter().all(|v| params.contains_key(v) || crate::expand::is_defined(v))
+    };
+    fn ends<'a>(s: &'a SetE, out: &mut Vec<&'a Expr>) {
+        match s {
+            SetE::Interval { lo, hi, .. } => out.extend([lo, hi]),
+            SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => {
+                ends(a, out);
+                ends(b, out);
+            }
+            SetE::Complement(a) => ends(a, out),
+            SetE::Product(v) => v.iter().for_each(|a| ends(a, out)),
+            _ => {}
+        }
+    }
+    sides.iter().enumerate().all(|(k, text)| match parse_set(text.trim(), &names) {
+        Ok(SetE::Named(n)) => k > 0 && crate::expand::is_set_name(&n),
+        // ℕ = {0, 1, 2, …} は、記号の決め直し（今までの定義の行）
+        Ok(SetE::Numbers(_)) => k > 0,
+        Ok(s) => {
+            let mut at = Vec::new();
+            ends(&s, &mut at);
+            at.into_iter().all(known)
+        }
+        Err(_) => false,
+    })
 }
 
 fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, String> {
@@ -187,10 +306,13 @@ fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, S
     }
     let total = relations.len();
     let (mut grid, mut unproven, mut skipped) = (false, false, false);
+    let (mut how, mut unsure) = (How::Exact, None);
     let note = |how: How, grid: bool, unproven: bool, skipped: bool| {
         let base = match how {
             How::Edge if !unproven => "条件の境目の点で確かめました",
             _ if grid || unproven => "表示範囲の格子で確かめました",
+            How::Seen => "見えている範囲で確かめました",
+            How::Numeric => "端は数値で確かめました",
             _ => return String::new(),
         };
         let doubt = if unproven { "。反例は見つからなかったが、証明ではない" } else { "" };
@@ -200,6 +322,10 @@ fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, S
     for (k, (c, a, b)) in relations.iter().enumerate() {
         let rel = SetRel::of(*c).unwrap();
         let v = relation(rel, a, b, params)?;
+        if v.unsure.is_some() {
+            unsure = unsure.or(v.unsure);
+            continue;
+        }
         grid |= v.how == How::Grid;
         if !v.holds {
             let place = if total == 1 { String::new() } else { format!("{} つ目の {c} が成り立ちません", k + 1) };
@@ -214,8 +340,14 @@ fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, S
         }
         unproven |= v.unproven;
         skipped |= v.skipped;
+        if matches!(v.how, How::Numeric | How::Seen) {
+            how = how.weaker(v.how);
+        }
     }
-    crate::expand::set_kind(format!("成り立つ（真）{}", note(if grid { How::Grid } else { How::Exact }, grid, unproven, skipped)));
+    crate::expand::set_kind(match unsure {
+        Some(why) => format!("真偽は決められません（{why}）"),
+        None => format!("成り立つ（真）{}", note(if grid { How::Grid } else { how }, grid, unproven, skipped)),
+    });
     Ok(Plot::Multi(Vec::new()))
 }
 
@@ -231,7 +363,7 @@ fn relation(rel: SetRel, a: &SetE, b: &SetE, params: &Params) -> Result<Verdict,
     let left_not_right = |c: &Check| c.witness.as_ref().map(|w| format!("{w} は左にあって右にありません"));
     let right_not_left = |c: &Check| c.witness.as_ref().map(|w| format!("{w} は右にあって左にありません"));
     // 「含まれる」という答え c を使った判定（標本だけなら証明ではない）
-    let by = |holds: bool, why: Option<String>, c: &Check| Verdict { holds, why, how: c.how, unproven: c.holds && c.how != How::Exact, skipped: c.skipped };
+    let by = |holds: bool, why: Option<String>, c: &Check| Verdict { holds, why, how: c.how, unproven: c.holds && c.how.sampled(), skipped: c.skipped, unsure: c.unsure.clone() };
     Ok(match rel {
         SetRel::SubEq => {
             let c = sub(a, b)?;
@@ -249,12 +381,15 @@ fn relation(rel: SetRel, a: &SetE, b: &SetE, params: &Params) -> Result<Verdict,
                 return Ok(by(false, why, &c));
             }
             let back = sub(y, x)?;
+            if c.unsure.is_some() || back.unsure.is_some() {
+                return Ok(by(true, None, &c.both(back)));
+            }
             if back.holds {
                 let both = c.both(back);
                 return Ok(by(false, Some("左と右が等しい集合です（真部分集合ではありません）".to_string()), &both));
             }
-            let sampled = c.how != How::Exact || back.how == How::Grid;
-            Verdict { how: if sampled { How::Grid } else { How::Exact }, ..by(true, None, &c) }
+            let sampled = c.how.sampled() || back.how == How::Grid;
+            Verdict { how: if sampled { How::Grid } else { c.how }, ..by(true, None, &c) }
         }
         SetRel::NotSub => {
             let c = sub(a, b)?;
@@ -280,7 +415,7 @@ fn relation(rel: SetRel, a: &SetE, b: &SetE, params: &Params) -> Result<Verdict,
 }
 
 /// 名前の定義を開く段の上限（輪は定義を読む所で止めてある。#387）
-const MAX_NAMES: usize = crate::expand::cycles::MAX_NESTING;
+pub(super) const MAX_NAMES: usize = crate::expand::cycles::MAX_NESTING;
 
 /// 集合の形（正確に比べられるもの）
 enum Shape {
@@ -298,7 +433,8 @@ fn shape(s: &SetE, params: &Params, depth: usize) -> Shape {
             Some(d) => shape(&d, params, depth + 1),
             None => Shape::Other,
         },
-        SetE::Finite(_) => match crate::relation::enumerate(s, params) {
+        // 有限集合の直積 {0, 1} × {0, 1} も
+        SetE::Finite(_) | SetE::Product(_) => match crate::relation::enumerate(s, params) {
             Some(v) => Shape::Finite(v),
             None => Shape::Other,
         },
@@ -315,8 +451,18 @@ fn shape(s: &SetE, params: &Params, depth: usize) -> Shape {
     }
 }
 
+/// 式を展開し、残ったスライダーを「使った」に数える（動かしたら、画面が主張の行を計算し直すように）
+pub(super) fn expanded(e: &Expr, params: &Params) -> Result<Expr, String> {
+    let e = crate::expand::expand(e, params)?;
+    let mut vars = Vec::new();
+    e.collect_vars(&mut vars);
+    vars.retain(|v| params.contains_key(v));
+    crate::expand::note_params(&vars);
+    Ok(e)
+}
+
 /// 数とパラメータの式の値（±∞ も）
-fn numbers(items: &[Expr], params: &Params) -> Option<Vec<f64>> {
+pub(super) fn numbers(items: &[Expr], params: &Params) -> Option<Vec<f64>> {
     items
         .iter()
         .map(|e| {
@@ -329,7 +475,7 @@ fn numbers(items: &[Expr], params: &Params) -> Option<Vec<f64>> {
 }
 
 /// 数の集合の包含の順（ℕ ⊆ ℤ ⊆ ℚ ⊆ ℝ ⊆ ℂ）
-fn rank(c: char) -> usize {
+pub(super) fn rank(c: char) -> usize {
     "ℕℤℚℝℂ".chars().position(|x| x == c).unwrap_or(4)
 }
 
@@ -339,7 +485,7 @@ fn in_interval(x: f64, lo: f64, hi: f64, lo_open: bool, hi_open: bool) -> bool {
 }
 
 /// 名前だけの集合を、定義の中身に開く
-fn open(s: &SetE) -> SetE {
+pub(super) fn open(s: &SetE) -> SetE {
     let mut s = s.clone();
     for _ in 0..MAX_NAMES {
         let SetE::Named(n) = &s else { break };
@@ -360,7 +506,7 @@ fn proves(x: &SetE, y: &SetE, params: &Params, budget: &mut usize) -> bool {
         return true;
     }
     if let Ok(Some(c)) = exact_subset(x, y, params) {
-        return c.holds;
+        return c.holds && c.unsure.is_none();
     }
     let mut go = |a: &SetE, b: &SetE| proves(a, b, params, budget);
     match x {
@@ -394,6 +540,19 @@ fn subset(x: &SetE, y: &SetE, params: &Params) -> Result<Check, String> {
     if let Some(c) = exact_subset(x, y, params)? {
         return Ok(c);
     }
+    let one_dim = |s: &SetE| matches!(crate::logic::arity(s, &lookup), Ok(0 | 1));
+    if one_dim(x) && one_dim(y) {
+        if let Some(o) = line::subset(x, y, params) {
+            return Ok(Check::line(o));
+        }
+        if let Some(c) = visible_integers(x, y, params) {
+            return Ok(c);
+        }
+    }
+    // 平面の集合と空集合: 空集合を、左と同じ成分の数の空の集合に
+    if matches!(shape(y, params, 0), Shape::Empty) && !one_dim(x) {
+        return subset(x, &SetE::Diff(Box::new(x.clone()), Box::new(x.clone())), params);
+    }
     // 左の和集合は 1 つずつ（孤立した点・曲線だけの部分を、それぞれの調べ方で見る）
     if let SetE::Union(a, b) = open(x) {
         let sizes = (crate::logic::arity(&a, &lookup)?, crate::logic::arity(&b, &lookup)?);
@@ -410,12 +569,19 @@ fn exact_subset(x: &SetE, y: &SetE, params: &Params) -> Result<Option<Check>, St
     match (shape(x, params, 0), shape(y, params, 0)) {
         (Shape::Empty, _) => exact(true, None),
         (Shape::Finite(items), _) => {
-            for p in &items {
-                if !point_in(p, y, params)? {
-                    return Ok(Some(Check { point: p.clone(), ..Check::exact(false, Some(point_text(p))) }));
+            let written = match open(x) {
+                SetE::Finite(v) if v.len() == items.len() => Some(v),
+                _ => None,
+            };
+            let mut unsure = None;
+            for (k, p) in items.iter().enumerate() {
+                match element_in(p, written.as_ref().map(|v| &v[k]), y, params)? {
+                    Ok(true) => {}
+                    Ok(false) => return Ok(Some(Check { point: p.clone(), ..Check::exact(false, Some(point_text(p))) })),
+                    Err(why) => unsure = Some(why),
                 }
             }
-            exact(true, None)
+            Ok(Some(unsure.map_or_else(|| Check::exact(true, None), Check::unsure)))
         }
         (Shape::Interval { lo, hi, lo_open, hi_open }, _) if !(lo < hi || (lo == hi && !lo_open && !hi_open)) => {
             let _ = (lo_open, hi_open);
@@ -473,22 +639,67 @@ fn exact_subset(x: &SetE, y: &SetE, params: &Params) -> Result<Option<Check>, St
             let _ = a;
             exact(false, Some(point_text(&[w])))
         }
-        (Shape::Numbers(a), _) if a == 'ℕ' || a == 'ℤ' => {
-            // 表示範囲の整数で確かめる
-            let [x0, x1, ..] = crate::expand::view_box();
-            let from = if a == 'ℕ' { 1.0f64.max(x0.ceil()) } else { x0.ceil() };
-            let mut v = from;
-            while v <= x1 {
-                if !point_in(&[v], y, params)? {
-                    return Ok(Some(Check::sampled(Some(vec![v]), How::Grid)));
-                }
-                v += 1.0;
-            }
-            Ok(Some(Check::sampled(None, How::Grid)))
-        }
         (Shape::Numbers('ℂ'), _) => Err("ℂ との包含は確かめられません".into()),
         _ => Ok(None),
     }
+}
+
+/// 有限集合の要素が y に入るか。中の Err は、決められない理由
+fn element_in(p: &[f64], written: Option<&Expr>, y: &SetE, params: &Params) -> Result<Result<bool, String>, String> {
+    use crate::belongs::Answer;
+    let num = |v: &f64| Expr::Num(*v);
+    let value = || if let [v] = p { num(v) } else { Expr::Tuple(p.iter().map(num).collect()) };
+    let at = written.cloned().unwrap_or_else(value);
+    if crate::logic::arity(y, &crate::expand::set_def).is_ok_and(|k| k == p.len()) {
+        match line::belongs(&at, y, params) {
+            // 数値の近さで「入る」と答えた数は、数直線の計算で取られない端でないかを見る（1 と t/√(1+t²)）
+            Some((Answer::Yes, true)) if p.len() == 1 => match line::subset(&SetE::Finite(vec![at]), y, params) {
+                Some(Outcome::Fails(_)) => return Ok(Ok(false)),
+                Some(Outcome::Unsure(why)) => return Ok(Err(why)),
+                _ => return Ok(Ok(true)),
+            },
+            Some((Answer::Yes, _)) => return Ok(Ok(true)),
+            Some((Answer::No, _)) => return Ok(Ok(false)),
+            // 所属の判定で決められなくても、数直線の計算（像の取られない端）で決まることがある
+            Some((Answer::Unsure(why), _)) => {
+                return Ok(match if p.len() == 1 { line::subset(&SetE::Finite(vec![at]), y, params) } else { None } {
+                    Some(Outcome::Fails(_)) => Ok(false),
+                    Some(Outcome::Holds { reach: Reach::Exact, .. }) => Ok(true),
+                    _ => Err(why),
+                })
+            }
+            None => {}
+        }
+    }
+    point_in(p, y, params).map(Ok)
+}
+
+/// 左が ℕ・ℤ で、右が数直線の計算で読めないとき（分母に限りの無い分数など）: 表示範囲の整数を、所属の判定で 1 つずつ
+fn visible_integers(x: &SetE, y: &SetE, params: &Params) -> Option<Check> {
+    let Shape::Numbers(a @ ('ℕ' | 'ℤ')) = shape(x, params, 0) else { return None };
+    let [x0, x1, ..] = crate::expand::view_box();
+    let from = if a == 'ℕ' { 1.0f64.max(x0.ceil()) } else { x0.ceil() };
+    let until = crate::timing::now_ms() + 1000.0;
+    let mut all: Vec<f64> = Vec::new();
+    let mut v = from;
+    while v <= x1 && all.len() < 1_000_000 {
+        all.push(v);
+        v += 1.0;
+    }
+    let mut cut = v <= x1;
+    all.sort_by(|a, b| a.abs().total_cmp(&b.abs()).then(b.total_cmp(a)));
+    for v in all {
+        if !crate::mesh::fixed_timing() && crate::timing::now_ms() > until {
+            cut = true;
+            break;
+        }
+        match element_in(&[v], None, y, params).ok()? {
+            Ok(true) => {}
+            Ok(false) => return Some(Check { point: vec![v], ..Check::exact(false, Some(point_text(&[v]))) }),
+            Err(why) => return Some(Check::unsure(why)),
+        }
+    }
+    if cut { Some(Check::unsure("表示範囲の整数が多く、全部は調べきれません".into())) } else { Some(Check::sampled(None, How::Grid)) }
 }
 
 /// [lo, hi] の中の整数でない数
@@ -509,7 +720,22 @@ fn grid_subset(x: &SetE, y: &SetE, params: &Params) -> Result<Check, String> {
         return Err(format!("{da} 成分の点の集合の包含は確かめられません（3 成分まで）"));
     }
     let cols = grid(da);
-    let (left, right) = (Members::new(x, da, params)?, Members::new(y, da, params)?);
+    let right = match Members::new(y, da, params) {
+        Ok(m) => m,
+        // 右の像の条件が解けない: 確かめる道が無い
+        Err(_) if super::images::has_image(y) => return Ok(Check::unsure("右の集合の条件を解けません".into())),
+        Err(e) => return Err(e),
+    };
+    // 像の点・書いてある有限集合の点（文書 26 の SN12）
+    let written = super::images::points(x, y, da, params);
+    let left = match Members::new(x, da, params) {
+        Ok(m) => m,
+        Err(_) if !written.image.is_empty() => {
+            let found = points::first_missing(None, &right, written.image);
+            return Ok(Check::sampled(found, How::Edge));
+        }
+        Err(e) => return Err(e),
+    };
     let in_x = left.contains(&cols);
     let in_y = right.contains(&cols);
     // 反例は、原点にいちばん近いもの（表示範囲の端の点より分かりやすい）
@@ -522,6 +748,10 @@ fn grid_subset(x: &SetE, y: &SetE, params: &Params) -> Result<Check, String> {
     let (found, any) = points::search(&left, &right, &cols, grid_size(da));
     if found.is_some() {
         return Ok(Check::sampled(found, How::Edge));
+    }
+    let more = points::first_missing(Some(&left), &right, written.listed).or_else(|| points::first_missing(None, &right, written.image));
+    if more.is_some() {
+        return Ok(Check::sampled(more, How::Edge));
     }
     Ok(Check { empty: !any && !in_x.contains(&true), ..Check::sampled(None, How::Grid) })
 }

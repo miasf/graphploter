@@ -777,14 +777,28 @@ impl Judge<'_> {
     /// 変数 1 つの ∃ を数直線の計算で決める。見つからず、見落としが無いと言えなければ Unsure
     fn on_line(&self, v: &str, body: &Formula, depth: usize) -> Result<Option<Answer>, Stop> {
         let Some(found) = self.line(v, body, true) else { return Ok(None) };
-        // 整数の答えは、代入してちょうど確かめる
-        for s in found.spans.iter().filter(|s| s.is_point() && s.lo.fract() == 0.0).take(8) {
-            let put = crate::logic::substitute(body, &|n: &str| (n == v).then_some(Expr::Num(s.lo)));
+        // 代入してちょうど確かめる: 整数の点と、幅のある答えの中の数
+        let exact = |x: f64| -> Result<Answer, Stop> {
+            let put = crate::logic::substitute(body, &|n: &str| (n == v).then_some(Expr::Num(x)));
             let before = self.numeric.get();
-            if self.formula(&put, depth + 1)? == Answer::Yes {
-                return Ok(Some(Answer::Yes));
+            let answer = self.formula(&put, depth + 1)?;
+            if answer != Answer::Yes {
+                self.numeric.set(before);
             }
-            self.numeric.set(before);
+            Ok(answer)
+        };
+        let whole = |s: &line_set::Span| s.is_point() && s.lo.fract() == 0.0;
+        // 丸めで等しく見えただけの答えか: 幅のある答えの中の数か、調べる範囲の端の点が、代入すると違う（1 = t/√(1+t²) は t = 10⁹ で差が消える）
+        let mut near = 0;
+        for s in found.spans.iter().filter(|s| whole(s)).take(8).chain(found.spans.iter().filter(|s| !s.is_point()).take(8)) {
+            match exact(if s.is_point() { s.lo } else { inside(s) })? {
+                Answer::Yes => return Ok(Some(Answer::Yes)),
+                Answer::No if !s.is_point() || s.lo.abs() >= line_set::image::FAR => near += 1,
+                _ => {}
+            }
+        }
+        if near > 0 && near == found.spans.len() {
+            return Ok(Some(Answer::Unsure("限りなく近づきますが、ちょうどその値になるかは数値では分かりません".into())));
         }
         self.note_numeric();
         Ok(Some(if !found.spans.is_empty() {
@@ -906,7 +920,7 @@ fn is_exact_zero(e: &Expr, params: &Params) -> bool {
 }
 
 /// 計算の途中で丸めた数（有効数字 16 桁以上の小数）か
-fn is_rounded(v: f64) -> bool {
+pub(crate) fn is_rounded(v: f64) -> bool {
     v.fract() != 0.0 && format!("{v:e}").split('e').next().is_some_and(|m| m.bytes().filter(u8::is_ascii_digit).count() >= 16)
 }
 
@@ -1116,4 +1130,14 @@ fn log_ratio(v: &[Term]) -> Option<Kind> {
     let (a, b) = (exponents(&up?)?, exponents(&down?)?);
     let same = a.len() == b.len() && a.iter().zip(&b).all(|(x, y)| x.0 == y.0 && x.1 * b[0].1 == y.1 * a[0].1);
     Some(if same { Kind::Rational } else { Kind::Transcendental })
+}
+
+/// 幅のある区間の中の数（あれば 0 に近い整数、無ければ真ん中）
+fn inside(s: &line_set::Span) -> f64 {
+    let whole = 0.0f64.clamp((s.lo + 1e-9).ceil(), (s.hi - 1e-9).floor().max((s.lo + 1e-9).ceil()));
+    if whole > s.lo && whole < s.hi {
+        whole
+    } else {
+        s.lo + (s.hi - s.lo) / 2.0
+    }
 }

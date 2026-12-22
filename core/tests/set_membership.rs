@@ -311,3 +311,15 @@ fn a_partial_search_never_says_false() {
     }
     s.member("⦃a+b*sqrt(3)∣a∈ℤ, b∈ℤ⦄", &["5-2sqrt(3)"], &[]);
 }
+
+/// 限りなく近づくだけの値を、丸めで「入る」と言わない
+#[test]
+fn a_limit_is_not_a_member() {
+    let s = Sets::new();
+    for row in ["1∈⦃t/sqrt(1+t^2)∣t∈ℝ⦄", "0∈⦃e^(-t^2)∣t∈ℝ⦄", "1∈⦃t^2/(1+t^2)∣t>0⦄"] {
+        let k = s.read(row).unwrap();
+        assert!(!k.contains("成り立つ（真）"), "{row}: {k}");
+    }
+    s.member("⦃t/sqrt(1+t^2)∣t∈ℝ⦄", &["1/2", "-3/5", "0"], &[] as &[&str]);
+    s.member("⦃floor(t)∣0<t<1⦄", &["0"], &["1"]);
+}

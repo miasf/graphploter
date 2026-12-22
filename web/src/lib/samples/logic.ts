@@ -3,6 +3,7 @@
 // AB + ĀC のような回路の記法は、⚙「ブール代数として読む」を入れて開く（入れないと A・B・C のスライダーの積になる）。
 import type { SampleGroup } from '../samples'
 import { FV16C_LOGIC } from './fv16c.ts'
+import { BLUE, GRAY, RED, knob } from './live.ts'
 
 export const GROUP: SampleGroup = {
   field: '式と計算',
@@ -88,6 +89,30 @@ export const GROUP: SampleGroup = {
       flat: true,
       view: { dims: 3, half: 3 },
       items: [{ latex: String.raw`(x > 0 \land y > 0) \lor (x > 0 \land y \le 0)`, options: { color: '#2d70b3' } }],
+    },
+    // 集合の包含と等しさ（文書 26 の SN12）
+    {
+      label: '影が [0, 4] とちょうど重なるのはいつ — y = t² の弧を t = a まで描いた影（赤）と [0, 4]（灰）。上の行の真偽は a = 2 だけ真（a を動かす）',
+      flat: true,
+      view: { dims: 3, half: 5, xy: [-3.2, 4.2, -0.6, 6.8] },
+      items: [
+        knob('a', 1.5, 0, 2.5, 0.1),
+        { latex: String.raw`\left\{t^2\mid t\in\left[-1,a\right]\right\}=\left[0,4\right]` },
+        { latex: String.raw`\left\{\left(t,t^2\right)\mid-1\le t\le a\right\}`, options: { color: BLUE, lineWidth: 4 } },
+        { latex: String.raw`\left\{\left(-2,t^2\right)\mid-1\le t\le a\right\}`, options: { color: RED, lineWidth: 8 } },
+        { latex: String.raw`\left\{\left(-2.5,s\right)\mid0\le s\le4\right\}`, options: { color: GRAY, lineWidth: 8 } },
+      ],
+    },
+    {
+      label: '円板はいつまでひし形に収まるか — 半径 r が √2 を超えると、上の行の包含が偽になり、はみ出した点が出る（r を動かす）',
+      flat: true,
+      view: { dims: 3, half: 2.5 },
+      items: [
+        knob('r', 1.2, 0.5, 2.3, 0.1),
+        { latex: String.raw`\left\{\left(x,y\right)\mid x^2+y^2\le r^2\right\}\subseteq\left\{\left(x,y\right)\mid\left|x\right|+\left|y\right|\le2\right\}` },
+        { latex: String.raw`\left|x\right|+\left|y\right|\le2`, options: { color: GRAY, opacity: 0.25 } },
+        { latex: String.raw`x^2+y^2\le r^2`, options: { color: BLUE, opacity: 0.35 } },
+      ],
     },
     ...FV16C_LOGIC,
   ],
