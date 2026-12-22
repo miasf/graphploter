@@ -39,7 +39,7 @@ export const SAMPLES: ViewSamples = {
       items: [
         { latex: 'p=3', param: 'p', options: slider(1, 8) },
         {
-          latex: String.raw`D\left(i,j\right)=\begin{cases}0&i=p,j=3\\D\left(i-1,j\right)+D\left(i,j-1\right)\end{cases}`,
+          latex: String.raw`D\left(i,j\right)=\begin{cases}0&i=p,j=3\\D\left(i-1,j\right)+D\left(i,j-1\right)&\text{otherwise}\end{cases}`,
           options: { view: { rows: 9, cols: 9, color: 'log', play: 'none' } },
         },
         { latex: String.raw`D\left(i,0\right)=1`, options: hidden },
@@ -52,11 +52,11 @@ export const SAMPLES: ViewSamples = {
       view: { dims: 3, half: 9, xy: [-9, 9, -9, 9] },
       items: [
         {
-          latex: String.raw`a_{n+1}\left(i,j\right)=\begin{cases}1&\sum_{p=-1}^{1}\sum_{q=-1}^{1}a_n\left(i+p,j+q\right)=3\\a_n\left(i,j\right)&\sum_{p=-1}^{1}\sum_{q=-1}^{1}a_n\left(i+p,j+q\right)=4\\0\end{cases}`,
+          latex: String.raw`a_{n+1}\left(i,j\right)=\begin{cases}1&\sum_{p=-1}^{1}\sum_{q=-1}^{1}a_n\left(i+p,j+q\right)=3\\a_n\left(i,j\right)&\sum_{p=-1}^{1}\sum_{q=-1}^{1}a_n\left(i+p,j+q\right)=4\\0&\text{otherwise}\end{cases}`,
           options: square(8, 68, { edge: 'wrap' }),
         },
         {
-          latex: String.raw`a_0\left(i,j\right)=\begin{cases}1&j=0,-1\le i\le1\\1&i=1,j=1\\1&i=0,j=2\\0\end{cases}`,
+          latex: String.raw`a_0\left(i,j\right)=\begin{cases}1&j=0,-1\le i\le1\\1&i=1,j=1\\1&i=0,j=2\\0&\text{otherwise}\end{cases}`,
           options: hidden,
         },
       ],
@@ -106,7 +106,7 @@ export const SAMPLES: ViewSamples = {
         { latex: 'p=0.6', param: 'p', options: slider(0, 1, 0.05) },
         { latex: String.raw`X_{i,j}\sim U\left(0,1\right)`, options: hidden },
         {
-          latex: String.raw`a_{n+1}\left(i,j\right)=\begin{cases}\min\left(2,2a_n\left(i,j\right)\right)&a_n\left(i,j\right)>0\\1&\mathbf{1}_{a_n\left(i-1,j\right)=1}+\mathbf{1}_{a_n\left(i+1,j\right)=1}+\mathbf{1}_{a_n\left(i,j-1\right)=1}+\mathbf{1}_{a_n\left(i,j+1\right)=1}>0,X_{i,j+100n}<p\\0\end{cases}`,
+          latex: String.raw`a_{n+1}\left(i,j\right)=\begin{cases}\min\left(2,2a_n\left(i,j\right)\right)&a_n\left(i,j\right)>0\\1&\mathbf{1}_{a_n\left(i-1,j\right)=1}+\mathbf{1}_{a_n\left(i+1,j\right)=1}+\mathbf{1}_{a_n\left(i,j-1\right)=1}+\mathbf{1}_{a_n\left(i,j+1\right)=1}>0,X_{i,j+100n}<p\\0&\text{otherwise}\end{cases}`,
           options: square(20, 60),
         },
         { latex: String.raw`a_0\left(i,j\right)=\max\left(0,1-\left|i\right|-\left|j\right|\right)`, options: hidden },

@@ -366,7 +366,8 @@ impl Gather<'_> {
                 let join = if sum { BinOp::Add } else { BinOp::Mul };
                 Some(terms.reduce(|a, b| Expr::Bin(join, Box::new(a), Box::new(b))).unwrap_or(Expr::Num(first)))
             }
-            Expr::Index { name, index } if self.lists => {
+            // 乱数 X_(i,j) は、番号が文字のままで値にできる（機能が引き受けた名前）
+            Expr::Index { name, index } if self.lists && crate::expand::current_defs().views.get(name).is_none() => {
                 let mut used = Vec::new();
                 index.collect_vars(&mut used);
                 if !used.iter().any(|v| VARS.contains(&v.as_str())) {

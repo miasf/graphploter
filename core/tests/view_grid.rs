@@ -333,6 +333,27 @@ fn two_grids_feed_each_other() {
 }
 
 #[test]
+fn random_numbers_by_cell_and_step() {
+    // 感染: 0 → 1 → 2。うつる確率 1 なら n 段目の縁は |i| + |j| = n、確率 0 なら広がらない
+    let rule = "a_(n+1)(i,j)= @cases( min (2,2a_(n)(i,j)), a_(n)(i,j)>0; 1,  @indicator( @cases(1, a_(n)(i-1,j)=1; 0) )+ @indicator( @cases(1, a_(n)(i+1,j)=1; 0) )+ @indicator( @cases(1, a_(n)(i,j-1)=1; 0) )+ @indicator( @cases(1, a_(n)(i,j+1)=1; 0) )>0,X_(i,j+100n)<p; 0)";
+    let s = area(Sheet::new(&[rule, "a_0(i,j)= max (0,1- abs(i)- abs(j))", "X_(i,j)∼U(0,1)"]), -6, 6, 4);
+    let all = s.clone().param("p", 1.0).scene(0);
+    for i in -6..=6i64 {
+        for j in -6..=6i64 {
+            let r = i.abs() + j.abs();
+            assert_eq!(at(&all, i, j), if r < 4 { 2.0 } else { f64::from(r == 4) }, "({i}, {j})");
+        }
+    }
+    let none = s.clone().param("p", 0.0).scene(0);
+    assert_eq!(none.graphs[0].series[0].ys, [1., 2., 2., 2., 2.]);
+    // 同じ種なら、いつも同じ絵
+    let half = s.param("p", 0.5);
+    let ys = |s: Scene| s.graphs[0].series[0].ys.clone();
+    assert_eq!(ys(half.scene(0)), ys(half.scene(0)));
+    assert!(half.read(0).unwrap().used.contains(&"X".to_string()));
+}
+
+#[test]
 fn it_stops_when_nothing_changes() {
     // 隣が 1 なら 1 になる: −4..4 が全部 1 になるのは 4 段目。5 段目で変わらないと分かる
     let rule = "b_(n+1)(i)= max (b_(n)(i-1),b_(n)(i),b_(n)(i+1))";
