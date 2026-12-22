@@ -663,7 +663,7 @@ pub(crate) fn map_built(b: &mut Built, l: Logs, ctx: &Ctx, real: Domain) {
 // ---- 機能の絵（Scene）を写す ----
 
 /// 絵の全部を写す。`dom` は画面の座標の範囲。写せない部分（字や番号のあるマス目）は消して、説明に足す
-pub(crate) fn scene(s: &mut Scene, l: Logs, dom: Domain) {
+pub fn scene(s: &mut Scene, l: Logs, dom: Domain) {
     let b = Bend::new(l, dom);
     let mut missing = false;
     let mut tracks = s.frames.as_mut().map(|f| std::mem::take(&mut f.tracks)).unwrap_or_default();

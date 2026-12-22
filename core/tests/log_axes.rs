@@ -4,7 +4,12 @@
 //!
 //! 正解は x = 10^X の置き換えで手計算したもの: y = x^k は両対数で傾き k の直線、y = a·b^x は縦だけの対数で傾き log₁₀ b の直線
 
-use graph_core::{definitions, flat_log, mesh, ode_init, plot, poi_spec, view_settings, MeshResult};
+#[path = "common/view.rs"]
+mod view;
+
+use graph_core::equation::Plot;
+use graph_core::{definitions, flat_log, log_axes, mesh, ode_init, plot, poi_spec, view_settings, MeshResult};
+use view::Sheet;
 
 const BOTH: [bool; 2] = [true, true];
 const X: [bool; 2] = [true, false];
@@ -393,8 +398,82 @@ fn bars_reach_the_bottom_and_curves_bend() {
     assert!(worst(&m.take_positions(), WIDE, |x| x + 3f64.log10()) < 1e-5, "{}", m.kind());
     // ヒストグラム: 棒の底 0 は、画面の下の外まで届く（切れて消えない）
     let m = Fig::new(&["X∼U(1,10)"], BOTH, [-0.5, 1.5, -3.0, 0.5]).draw();
+    let mut m = m;
+    let (tops, bottoms): (Vec<f64>, Vec<f64>) = {
+        let ys: Vec<f64> = fills(&mut m).iter().map(|p| p[1]).collect();
+        (ys.iter().copied().filter(|y| *y > -2.0).collect(), ys.iter().copied().filter(|y| *y <= -2.0).collect())
+    };
+    // 密度 1/9 の棒の上は log₁₀(1/9) = −0.954（端の束は低い）、底は画面の下（−3）より下
+    assert!(tops.iter().any(|y| (y + 0.954).abs() < 0.05), "{tops:?}");
+    assert!(!bottoms.is_empty() && bottoms.iter().any(|y| *y < -4.0) && bottoms.iter().all(|y| y.is_finite()));
+}
+
+/// どの機能の絵も、写した後も層・コマ・値の数がそろっている（`Scene::check`）。▶ のコマの端の絵は、層に入れた絵と同じ
+#[test]
+fn moving_pictures_keep_their_counts() {
+    let dom = mesh::Domain { lo: [-2.0, -3.0, -6.0], hi: [3.0, 3.0, 6.0] };
+    let rows: [&[&str]; 6] = [
+        &["X_(k)∼U(0,1)", "M=((1)/(30)) @sum(k,1,30) X_(k)"],
+        &["X∼N(5,1)"],
+        &["S=⦃(x,y)∣(x-3)^2+4(y-2)^2<=1/4⦄", "r(x,y)=(2x,y+1)", "{act}(S,r)"],
+        &["{table}(c,12,12)", "c(i,j)=mod(ij,7)"],
+        &["P=[(1,2),(2,1),(5,7),(9,3)]", "{hull}(P)"],
+        &["P=[(1,3),(10,30),(100,250)]", "f(x)={fit}(P,a x)"],
+    ];
+    let mut moving = 0;
+    for r in rows {
+        for k in 0..r.len() {
+            let look = Sheet::new(r).read(k).unwrap_or_else(|e| panic!("{}: {e}", r[k]));
+            let scene = match look.plot {
+                Plot::Scene(s) => Some(*s),
+                _ => look.over,
+            };
+            let Some(mut s) = scene else { continue };
+            s.check().unwrap();
+            for l in [BOTH, X, Y] {
+                let mut t = s.clone();
+                log_axes::scene(&mut t, log_axes::Logs(l), dom);
+                t.check().unwrap_or_else(|e| panic!("{} {l:?}: {e}", r[k]));
+                let bad = t.lines.iter().chain(&t.points).chain(&t.fills).flat_map(|l| &l.points).any(|v| v.is_infinite());
+                assert!(!bad, "{} {l:?}", r[k]);
+                moving += usize::from(t.frames.as_ref().is_some_and(|f| !f.tracks.is_empty()));
+            }
+            // どちらもふつうの軸なら、点の場所は変わらない
+            let mut t = s.clone();
+            log_axes::scene(&mut t, log_axes::Logs([false; 2]), dom);
+            assert!(t.points.iter().zip(&s.points).all(|(a, b)| a.points.iter().zip(&b.points).all(|(p, q)| p == q || p.is_nan() && q.is_nan())));
+            s.frames = None;
+        }
+    }
+    assert!(moving >= 3, "{moving}");
+}
+
+/// 絵の 1 つ目の塗りの頂点
+fn fills(m: &mut MeshResult) -> Vec<[f64; 2]> {
     let head = m.scene_head();
-    assert!(head.contains("\"fills\""), "{head}");
+    let data = m.take_scene_data();
+    let part = &head[head.find("\"fills\":[").expect("塗り")..];
+    let number = |key: &str| -> usize {
+        let at = part.find(key).unwrap() + key.len();
+        part[at..].chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap()
+    };
+    let (at, n) = (number("\"at\":"), number("\"n\":"));
+    xy(&data[at..at + n])
+}
+
+#[test]
+fn the_three_ways_of_scenes_agree_on_where_things_are() {
+    // 当てはめのずれの線: 点 (1, 2) と式 f(1) の間。点と式の上の端が、写した所にある
+    let rows = ["P=[(1,2),(10,10),(100,200)]", "f(x)={fit}(P,a x)"];
+    let mut m = Fig::new(&rows, BOTH, WIDE).draw();
+    let data = m.take_scene_data();
+    let p = xy(&data);
+    for want in [[0.0, 2f64.log10()], [1.0, 1.0], [2.0, 200f64.log10()]] {
+        assert!(p.iter().any(|q| (q[0] - want[0]).abs() < 1e-5 && (q[1] - want[1]).abs() < 1e-5), "{want:?} {p:?}");
+    }
+    // 集合の段・番号の並びなど、機能の絵が 0 以下にあれば、そう言う
+    let m = Fig::new(&["P=[(-1,2),(1,1)]", "f(x)={fit}(P,a x+b)"], BOTH, WIDE).draw();
+    assert!(m.kind().contains(LOST), "{}", m.kind());
 }
 
 // ---- 注目する点 ----
