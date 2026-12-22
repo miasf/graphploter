@@ -16,6 +16,7 @@ import init, {
   take_raster_out,
   hidden_style,
   field_style,
+  flat_aspect,
   home_box,
   ode_init,
   geodesic_spec,
@@ -260,6 +261,8 @@ function shapeKey(req: PlotRequest, view: boolean, slice: number[], coordRanges:
   if (req.convex) (base as unknown[]).push(req.convex)
   // 分野ごとの見方の ⚙ の値（文書 25）。無い式は今までと同じ鍵
   if (req.view) (base as unknown[]).push(req.view)
+  // 2D の縦の倍率（文書 25 の FV23a。矢印の間隔・形、画像の画素の形が変わる）。1 なら今までと同じ鍵
+  if (req.aspect) (base as unknown[]).push({ aspect: req.aspect })
   // 2D の切り口の位置（SL2）は射影し直す側: 覚えた媒介変数表示の形は、式を計算し直さずに新しい位置で切り直す（Shape::project）
   return JSON.stringify(view ? [...base, space.axes, slice, coordRanges, space.center, req.flatPos ?? 0] : base)
 }
@@ -584,6 +587,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     /** `only` を渡すと、注目する点だけを求める（その画面 V。図形は作らない。PI2）。`partners` は交点の相手の行（PI4。poi_spec の形） */
     const callPlot = (flags = req.flags & ~PLOT_LOCAL, only?: [number, number, number, number], partners = '', area?: { lo: number; hi: number; n: number }, volume?: { n: number; z0: number; z1: number }) => {
       hidden_style(hiddenStyle)
+      flat_aspect(req.aspect ?? 1)
       field_style(req.arrows?.count ?? 0, req.arrows?.unit ?? false, req.arrows?.stream ?? 0, req.arrows?.view ?? 0, req.arrows?.normal ?? true)
       // 設定の箱（文書 10 の VW3。止める箱に使う）。座標系の式は domain の代わりに座標の値の範囲で作るので渡さない
       const h = req.home

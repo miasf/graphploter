@@ -492,6 +492,11 @@ export class Viewer {
   private frame = new THREE.Group() // 軸・目盛り・枠
   /** 図形を置く入れ物（2D の長さで開く倍率を持つ。文書 10 の SL13。3D・ふつうの 2D では倍率 1 で、何も変えない） */
   private root = new THREE.Group()
+  /**
+   * 式の計算の結果でない、図の座標に置く物（取っ手・手描きの途中の線・軌跡の印と残像・切り替えの残像・点を調べる図など）。
+   * 倍率はいつも root と同じ（長さで開く・縦の倍率・上下の反転。文書 25 の FV23a）。視点を合わせる・押した点を探すときの対象には入らない
+   */
+  private marks = new THREE.Group()
   private plots = new Map<number, PlotObject>() // 式ごとの曲面・曲線
   private rotationTrails = new Map<number, RotationTrail>()
   /**
@@ -571,7 +576,7 @@ export class Viewer {
    */
   private readonly view2dCompute = view2dRecompute()
   /** 2D の枠（方眼・軸）を作ったときの目盛りの間隔と、線を引いた範囲（画面の 1.5 倍）。null なら次に描く前に作る */
-  private flatFrame: { step: number; drawn: Rect } | null = null
+  private flatFrame: { step: number; stepY: number; up: number; drawn: Rect } | null = null
   /** 今の 2D の数字・軸の名前 */
   private flatLabels: FlatLabel[] = []
   /** 2D の数字（種類と文字 → 数字）。枠を作り直しても、同じ文字はテクスチャを作り直さずに使い回す（置いた位置の記憶も残るので点滅しない） */
@@ -776,7 +781,7 @@ export class Viewer {
     head.target.position.set(0, 0, -10)
     this.camera.add(head, head.target)
     // 図形は root の下に置く（2D の「長さで開く」（文書 10 の SL13）で、図形だけを横・奥に伸ばす。ほかのときは倍率 1）
-    this.scene.add(this.camera, this.frame, this.root)
+    this.scene.add(this.camera, this.frame, this.root, this.marks)
     // 確かめる用の window の口は本体だけ（小窓が本体の口を上書きしない。文書 18 の PP0 の一覧）
     if (!this.pane && typeof location !== 'undefined' && new URLSearchParams(location.search).has('framestats')) {
       ;(window as unknown as { __flatFrame: () => unknown }).__flatFrame = () => this.flatFrameStats()
@@ -963,7 +968,7 @@ export class Viewer {
     const f = this.freehand
     if (!f) return
     if (f.line) {
-      this.scene.remove(f.line)
+      this.marks.remove(f.line)
       f.line.geometry.dispose()
       ;(f.line.material as THREE.Material).dispose()
     }
@@ -996,7 +1001,7 @@ export class Viewer {
         f.line = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: this.theme.text, depthTest: false }))
         f.line.renderOrder = 10
         f.line.frustumCulled = false
-        this.scene.add(f.line)
+        this.marks.add(f.line)
       }
       f.line.geometry.dispose()
       f.line.geometry = new THREE.BufferGeometry().setFromPoints(pts)
@@ -1067,7 +1072,7 @@ export class Viewer {
   setHandles(id: number, list: Handle[]) {
     const old = this.handleSets.get(id)
     if (old?.dots) {
-      this.scene.remove(old.dots)
+      this.marks.remove(old.dots)
       old.dots.geometry.dispose()
       // 材質は次に描いた後で捨てる（retired。結果が届くたびに作り直すので、シェーダーを組み立て直さないように）
       this.retired.push(old.dots.material as THREE.Material)
@@ -1087,7 +1092,7 @@ export class Viewer {
         1e6 + 1,
       )
       dots.visible = this.styles.get(id)?.visible !== false
-      this.scene.add(dots)
+      this.marks.add(dots)
     }
     this.handleSets.set(id, { list, dots })
     this.dirty = true
@@ -3315,11 +3320,14 @@ export class Viewer {
       return
     }
     this.flat = on
+    if (on) this.applyFlatScale(false) // 縦の倍率（視点を合わせる前に）
     // 長さで開く倍率は 2D の座標面だけ（App が毎回渡し直す）
     if (!on) {
       this.flatScale = [1, 1]
+      this.unrollScale = [1, 1]
       this.flatFlip = false
       this.root.scale.set(1, 1, 1)
+      this.marks.scale.set(1, 1, 1)
     }
     // 計算する範囲は 2D に入るたびに画面から決め直す（App が resetCamera の知らせで決める。VW2）
     this.flatCompute = null
@@ -3407,7 +3415,9 @@ export class Viewer {
       const [hu, hv] = this.flatScale
       const c = new THREE.Vector3(((d.xmin + d.xmax) / 2) * hu, ((d.ymin + d.ymax) / 2) * this.worldScale()[1], 0)
       // 収めるのは見えている所（スマホでシートの下に隠れた所は入れない。文書 24 の ML1）
-      const half = Math.max(((d.ymax - d.ymin) / 2) * hv, ((d.xmax - d.xmin) / 2) * hu / this.shownAspect()) * 1.12
+      // 縦の倍率を決めた図（文書 25 の FV23a）は、横の範囲だけを収める（縦 ±10 の箱を縦 20 倍のまま収めると、横が 20 倍に広がる）
+      const tall = this.tickScale() === 1 ? ((d.ymax - d.ymin) / 2) * hv : 0
+      const half = Math.max(tall, ((d.xmax - d.xmin) / 2) * hu / this.shownAspect()) * 1.12
       this.controls.target.copy(c)
       this.camera.position.copy(c).add(new THREE.Vector3(0, 0, half / this.shownHalfTan()))
       this.camera.lookAt(c)
@@ -3504,6 +3514,13 @@ export class Viewer {
 
   /** 2D の図形の横・奥の倍率（長さで開く。1, 1 なら今までと同じ） */
   private flatScale: [number, number] = [1, 1]
+  /** 座標面を長さで開く倍率だけ（1, 1 なら開いていない）。flatScale は、開いていればこれ、いなければ縦の倍率 aspectY */
+  private unrollScale: [number, number] = [1, 1]
+  /**
+   * 利用者が決めた縦の倍率（文書 25 の FV23a。縦の 1 目盛りが横の何倍の長さに映るか）。長さで開いた座標面では使わない
+   * （2 つの倍率を掛けない）。3D では使わない（値は持ったまま、2D に戻ると効く）
+   */
+  private aspectY = 1
   /**
    * 2D の図形の奥（画面の縦）を上下に反転するか（座標面の地図で、奥の座標が上から下へ増える。球座標の θ: 北極 θ = 0 を上に。
    * flatCoord.ts の surfaceFlip）。図形の座標はそのままで、世界の座標の奥が −倍になる。目盛りの数字は反転を戻した値
@@ -3535,13 +3552,44 @@ export class Viewer {
    */
   setFlatScale(hu: number, hv: number, flip = false) {
     const ok = (v: number) => Number.isFinite(v) && v > 0
-    const s: [number, number] = this.flat && ok(hu) && ok(hv) ? [hu, hv] : [1, 1]
-    const f = this.flat && flip
+    this.unrollScale = this.flat && ok(hu) && ok(hv) ? [hu, hv] : [1, 1]
+    this.applyFlatScale(this.flat && flip)
+  }
+
+  /** 縦の倍率（文書 25 の FV23a）。画面の中心の座標と横の幅は保つ。毎コマ呼んでよい */
+  setAspect(a: number) {
+    const v = Number.isFinite(a) && a > 0 ? a : 1
+    if (v === this.aspectY) return
+    this.aspectY = v
+    if (!this.flat) return
+    const before = this.worldScale()[1]
+    this.applyFlatScale(this.flatFlip)
+    const k = this.worldScale()[1] / before
+    if (k === 1) return
+    const t = this.controls.target
+    this.camera.position.y += t.y * (k - 1)
+    t.y *= k
+    this.camera.lookAt(t)
+    this.updateClipRange()
+    this.viewJump()
+  }
+
+  /** 縦の目盛りの値 → 世界の座標の倍率（利用者の縦の倍率。長さで開いた図の目盛りは、倍率を掛けた長さなので 1） */
+  private tickScale(): number {
+    const [hu, hv] = this.unrollScale
+    return this.flat && hu === 1 && hv === 1 ? this.aspectY : 1
+  }
+
+  /** 開く倍率・縦の倍率・反転を、図形の親に入れる */
+  private applyFlatScale(f: boolean) {
+    const [uu, uv] = this.unrollScale
+    const s: [number, number] = [uu, this.flat && uu === 1 && uv === 1 ? this.aspectY : uv]
     if (s[0] === this.flatScale[0] && s[1] === this.flatScale[1] && f === this.flatFlip) return
     const flipped = f !== this.flatFlip
     this.flatScale = s
     this.flatFlip = f
     this.root.scale.set(s[0], f ? -s[1] : s[1], 1)
+    this.marks.scale.copy(this.root.scale)
     if (flipped) {
       // 目盛りの数字（反転した値）を作り直す
       this.flatFrame = null
@@ -3558,9 +3606,54 @@ export class Viewer {
     this.dirty = true
   }
 
-  /** 今の長さで開く倍率（確かめる用） */
+  /** 今の長さで開く倍率（縦の倍率は入れない） */
   flatScaleNow(): [number, number] {
-    return [...this.flatScale]
+    return [...this.unrollScale]
+  }
+
+  /** 今の図に効いている縦の倍率（長さで開いた座標面・3D では 1） */
+  aspectNow(): number {
+    return this.tickScale()
+  }
+
+  /**
+   * 横の範囲 [x0, x1] に入る図形の縦の範囲（「合わせる」ボタン。文書 25 の FV23a）。見えている行の頂点から。無ければ null。
+   * 極のように一部の点だけが遠くへ飛ぶ図形では、端の 2 % を除いた範囲
+   */
+  heightOfPlots(x0: number, x1: number): [number, number] | null {
+    const ys: number[] = []
+    const p = new THREE.Vector3()
+    this.root.updateMatrixWorld()
+    const inv = this.root.matrixWorld.clone().invert()
+    for (const [id, plot] of this.plots) {
+      if (!mainPlotVisible(plot, this.styles.get(id))) continue
+      const top: THREE.Object3D = plot.kind === 'surface' ? plot.group : plot.line
+      top.traverse((o) => {
+        const geo = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined
+        if (!geo || !o.visible) return
+        // 太い線（LineSegmentsGeometry）は、両端の点が instanceStart・instanceEnd にある
+        const at = ['instanceStart', 'instanceEnd'].map((n) => geo.getAttribute(n)).filter(Boolean)
+        const attrs = at.length ? at : [geo.getAttribute('position')].filter(Boolean)
+        const m = inv.clone().multiply(o.matrixWorld)
+        for (const a of attrs) {
+          const every = Math.max(1, Math.floor(a.count / 20000))
+          for (let k = 0; k < a.count; k += every) {
+            p.fromBufferAttribute(a as THREE.BufferAttribute, k).applyMatrix4(m)
+            if (p.x >= x0 && p.x <= x1 && Number.isFinite(p.y)) ys.push(p.y)
+          }
+        }
+      })
+    }
+    // 分野ごとの見方の絵
+    this.scenes.eachPoint((x, y) => {
+      if (x >= x0 && x <= x1 && Number.isFinite(y)) ys.push(y)
+    })
+    if (!ys.length) return null
+    ys.sort((a, b) => a - b)
+    const q = (t: number) => ys[Math.min(ys.length - 1, Math.max(0, Math.round(t * (ys.length - 1))))]
+    const [lo, hi] = [ys[0], ys[ys.length - 1]]
+    const [a, b] = [q(0.02), q(0.98)]
+    return hi - lo > 4 * (b - a) && b > a ? [a, b] : [lo, hi]
   }
 
   /** 奥を上下に反転して表示しているか（確かめる用） */
@@ -4582,9 +4675,12 @@ export class Viewer {
     const c = this.flatCanvasRect()
     if (v.x1 > v.x0 && v.y1 > v.y0 && Number.isFinite(v.x0 + v.x1 + v.y0 + v.y1 + c.y0)) {
       const ticks = viewTicks(v.x0, v.x1, width)
+      // 縦の倍率（文書 25 の FV23a）が 1 でなければ、縦の間隔は縦の値で決める
+      const up = this.tickScale()
+      const ups = up === 1 ? ticks : viewTicks(v.y0 / up, v.y1 / up, this.shownH())
       const f = this.flatFrame
       const inside = f && c.x0 >= f.drawn.x0 && c.x1 <= f.drawn.x1 && c.y0 >= f.drawn.y0 && c.y1 <= f.drawn.y1
-      if (!f || ticks.step !== f.step || !inside) this.buildFlatFrame(c, ticks)
+      if (!f || ticks.step !== f.step || ups.step !== f.stepY || up !== f.up || !inside) this.buildFlatFrame(c, ticks, ups)
       this.placeFlatLabels(v, width, this.shownH())
     }
     this.flatStats.ms += performance.now() - t0
@@ -4593,9 +4689,9 @@ export class Viewer {
 
   /**
    * 2D の方眼（主線・補助線）・軸・数字を作る（D13）。線は画面の 1.5 倍の範囲に引いておく（少し動かすたびに作り直さない）。
-   * 設定の箱の外枠は描かない。横・縦の間隔は同じ（画素は正方形）
+   * 設定の箱の外枠は描かない。横・縦の間隔は同じ（画素は正方形）。縦の倍率（FV23a）があれば、縦は縦の値の間隔 ups
    */
-  private buildFlatFrame(v: Rect, ticks: ViewTicks) {
+  private buildFlatFrame(v: Rect, ticks: ViewTicks, ups: ViewTicks) {
     this.flatStats.builds++
     this.clearFrame(false)
     const t = this.theme
@@ -4607,7 +4703,10 @@ export class Viewer {
     const step = ticks.step
     const divisions = Math.round(step / ticks.minor)
     const xs = tickLines(drawn.x0, drawn.x1, step, divisions)
-    const ys = tickLines(drawn.y0, drawn.y1, step, divisions)
+    // 縦の倍率があるときの線・数字の位置は、縦の値 × 倍率
+    const up = this.tickScale()
+    const ys = tickLines(drawn.y0 / up, drawn.y1 / up, ups.step, Math.round(ups.step / ups.minor))
+    if (up !== 1) for (const l of [ys.major, ys.minorLines]) l.forEach((y, k) => (l[k] = y * up))
 
     // 線の頂点は (cx, cy) からの差で持つ（頂点は 32 ビットなので、原点から遠い所を深く拡大しても線がずれないように）
     const lines = (pts: number[], color: number, order: number) => {
@@ -4662,7 +4761,7 @@ export class Viewer {
       used.push(e)
     }
     // 深い拡大の間（K1）: 数字は中心からのずれ（+3.2 × 10⁻⁴⁰）、軸の名前は Δx・Δy
-    const tickText = (v: number) => (deepK !== null ? deepTickText(v, step, deepK) : axisTickText(v, step))
+    const tickText = (v: number, s = step) => (deepK !== null ? deepTickText(v, s, deepK) : axisTickText(v, s))
     take('xname', 0, deepK !== null ? `Δ${this.axisNames[0]}` : this.axisNames[0])
     take('yname', 0, deepK !== null ? `Δ${this.axisNames[1]}` : this.axisNames[1])
     let zero = false
@@ -4674,7 +4773,7 @@ export class Viewer {
     const ySign = this.flatFlip ? -1 : 1
     for (const y of ys.major) {
       if (y === 0) zero = true
-      else take('y', y, tickText(ySign * y))
+      else take('y', y, tickText((ySign * y) / up, ups.step))
     }
     if (zero) take('zero', 0, '0')
     this.flatLabels = used
@@ -4690,7 +4789,7 @@ export class Viewer {
         this.flatLabelCache.delete(key)
       }
     }
-    this.flatFrame = { step, drawn }
+    this.flatFrame = { step, stepY: ups.step, up, drawn }
     this.applyLineScale(this.pixelScale.value)
   }
 
@@ -4720,6 +4819,8 @@ export class Viewer {
     return {
       ...this.flatStats,
       step: this.flatFrame?.step ?? null,
+      stepY: this.flatFrame?.stepY ?? null,
+      aspect: this.tickScale(),
       view: this.flat ? this.flatViewRect() : null,
       visible: this.flatLabels
         .filter((e) => e.label.sprite.visible)
@@ -4912,7 +5013,7 @@ export class Viewer {
       if (this.fades.get(id) !== fade) return
       const now = this.plots.get(id)
       if (now?.kind !== 'curve') return this.endFade(id)
-      this.scene.add(ghost)
+      this.marks.add(ghost)
       const m = now.line.material as LineMaterial
       m.transparent = true
       m.opacity = 0
@@ -4946,7 +5047,7 @@ export class Viewer {
     const f = this.fades.get(id)
     if (!f) return
     this.fades.delete(id)
-    this.scene.remove(f.ghost)
+    this.marks.remove(f.ghost)
     f.ghost.geometry.dispose()
     this.retired.push(f.ghost.material as THREE.Material)
     const p = this.plots.get(id)
@@ -7877,12 +7978,12 @@ export class Viewer {
       // 材質は次に描いた後で捨てる（retired。▶ で結果が届くたびにシェーダーを組み立て直さないように）
       for (const d of [old.now, old.named]) {
         if (!d) continue
-        this.scene.remove(d)
+        this.marks.remove(d)
         this.disposeDots(d, this.retired)
       }
       for (const l of [old.lines, old.excluded]) {
         if (!l) continue
-        this.scene.remove(l)
+        this.marks.remove(l)
         l.geometry.dispose()
         this.retired.push(l.material as THREE.Material)
       }
@@ -7907,7 +8008,7 @@ export class Viewer {
         marks.now.position.set(a[0], a[1], a[2])
         marks.now.userData.origin = a
       }
-      this.scene.add(marks.now)
+      this.marks.add(marks.now)
     }
     if (locus.named.length > 0) {
       marks.named = this.makeDotsAt(Array.from(locus.named), () => {
@@ -7916,7 +8017,7 @@ export class Viewer {
         return m
       }, 1.1, LOCUS_GRAY)
       this.atOrigin(id, marks.named)
-      this.scene.add(marks.named)
+      this.marks.add(marks.named)
     }
     if (locus.construction.length > 0) {
       const mat = lineMaterial({ linewidth: 1.5, color: LOCUS_GRAY, clippingPlanes: this.clipPlanes })
@@ -7927,7 +8028,7 @@ export class Viewer {
       marks.lines.frustumCulled = false
       marks.lines.raycast = () => {}
       this.atOrigin(id, marks.lines)
-      this.scene.add(marks.lines)
+      this.marks.add(marks.lines)
     }
     if (locus.excluded && locus.excluded.length > 0) {
       // 除く所の部分（文書 6 の L5）: 式の色の点線。点線の長さは表示範囲の大きさに合わせる（setOutlines と同じ）
@@ -7941,7 +8042,7 @@ export class Viewer {
       marks.excluded.frustumCulled = false
       marks.excluded.raycast = () => {}
       this.atOrigin(id, marks.excluded)
-      this.scene.add(marks.excluded)
+      this.marks.add(marks.excluded)
     }
     this.locusMarks.set(id, marks)
     if (style) this.styleLocus(id, style)
@@ -7988,7 +8089,7 @@ export class Viewer {
     let group = old?.group
     if (!group) {
       group = new THREE.Group()
-      this.scene.add(group)
+      this.marks.add(group)
     }
     for (const o of [...group.children]) {
       group.remove(o)
@@ -8020,7 +8121,7 @@ export class Viewer {
   clearParamTrail(id: number) {
     const t = this.paramTrails.get(id)
     if (!t) return
-    this.scene.remove(t.group)
+    this.marks.remove(t.group)
     for (const o of t.group.children) {
       const p = o as THREE.Points
       p.geometry.dispose()
@@ -8155,7 +8256,7 @@ export class Viewer {
     // 作り直して（getProgramInfoLog で待つ）、▶ の 1 コマが 36 ms ほどに延びていた
     let mat: LineMaterial | null = null
     if (old) {
-      this.scene.remove(old)
+      this.marks.remove(old)
       old.geometry.dispose()
       mat = old.material as LineMaterial
       this.multiPaths.delete(id)
@@ -8194,7 +8295,7 @@ export class Viewer {
     line.renderOrder = 1e6 - 4
     this.atOrigin(id, line)
     this.multiPaths.set(id, line)
-    this.scene.add(line)
+    this.marks.add(line)
     this.dirty = true
   }
 
@@ -8209,7 +8310,7 @@ export class Viewer {
     let l = this.lessons.get(id)
     if (!spec) {
       if (!l) return
-      this.scene.remove(l.group)
+      this.marks.remove(l.group)
       for (const o of [l.plane, l.curve, l.tangent]) {
         o.geometry.dispose()
         ;(o.material as THREE.Material).dispose()
@@ -8242,7 +8343,7 @@ export class Viewer {
       const group = new THREE.Group()
       for (const o of [plane, curve, tangent, point]) o.raycast = () => {}
       group.add(plane, curve, tangent, point)
-      this.scene.add(group)
+      this.marks.add(group)
       l = { group, plane, curve, tangent, point }
       this.lessons.set(id, l)
     }
@@ -8286,7 +8387,7 @@ export class Viewer {
   private setNeighborhood(id: number, mesh?: MeshData) {
     const old = this.neighborhoods.get(id)
     if (old) {
-      this.scene.remove(old)
+      this.marks.remove(old)
       old.traverse((o) => {
         const m = o as THREE.Mesh
         if (m.geometry) m.geometry.dispose()
@@ -8371,7 +8472,7 @@ export class Viewer {
     group.add(marker)
     group.visible = style?.visible ?? true
     this.neighborhoods.set(id, group)
-    this.scene.add(group)
+    this.marks.add(group)
     this.dirty = true
   }
 

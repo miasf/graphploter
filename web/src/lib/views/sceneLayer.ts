@@ -142,6 +142,12 @@ abstract class LayerPart implements Drawn {
     return moved || colored || shown
   }
 
+  /** 今見せている点（層の座標。切れ目の NaN は除く。多ければ間を飛ばす） */
+  eachShown(visit: (x: number, y: number) => void): void {
+    const every = Math.max(1, Math.floor(this.count / 20000))
+    for (let v = this.from; v < this.from + this.count; v += every) if (finiteAt(this.points, v)) visit(this.points[3 * v], this.points[3 * v + 1])
+  }
+
   /** 変わった数を GPU の並びに写す */
   protected abstract write(moved: boolean, colored: boolean): void
   abstract style(s: Style, env: SceneEnv): void
@@ -723,6 +729,13 @@ class SceneView {
     this.text.refresh()
   }
 
+  /** 見せている点を順に渡す（図の座標）。画面いっぱいに引く補助の線・点は、ほかの層があれば除く */
+  eachPoint(visit: (x: number, y: number) => void): void {
+    const quiet = (p: LayerPart) => p.layer.role === 'aux' || p.layer.role === 'faint'
+    const own = this.layers.filter((p) => !quiet(p))
+    for (const p of own.length ? own : this.layers) p.eachShown((x, y) => visit(x + this.origin[0], y + this.origin[1]))
+  }
+
   clip(planes: THREE.Plane[]): void {
     for (const { obj } of this.all) (obj.material as THREE.Material).clippingPlanes = planes
     this.text.setClipping(planes)
@@ -836,6 +849,11 @@ export class SceneLayers {
     v.dispose()
     this.views.delete(id)
     this.host.changed()
+  }
+
+  /** 見えている絵の点を順に渡す（図の座標） */
+  eachPoint(visit: (x: number, y: number) => void): void {
+    for (const v of this.views.values()) if (v.group.visible) v.eachPoint(visit)
   }
 
   /** 色・太さ・濃さ・隠すを変える（同じなら何もしない。計算のたびに Viewer の setStyle から呼ばれる） */

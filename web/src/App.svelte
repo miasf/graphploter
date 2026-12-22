@@ -103,7 +103,7 @@
   import { Viewer, type PickResult } from './lib/Viewer'
   import { FlatCompute, marginResolution, planeDomain, view2dRecompute, type Rect, type ViewItem } from './lib/flatView'
   import { bounceStep, cycle, cycleDomain, flatRequestSpace, planeOf, planeRange, playStep, positionOf, positionsOf, uncycle, type FlatPlane } from './lib/flatSlice'
-  import { domainWithView, sameView2d, savedView2d, screenAxes, view2dOf, viewText, type View2d } from './lib/view2dSave'
+  import { domainWithView, fitAspect, sameView2d, savedAspect, savedView2d, screenAxes, view2dOf, viewText, type View2d } from './lib/view2dSave'
   import FlatSliceBar from './lib/FlatSliceBar.svelte'
   import { nextStage, readSliceArea, sliceAreaKey, type SliceAreaData } from './lib/sliceArea'
   import { INSET_MARGIN, INSET_SHAPE_BUDGET_MS, insetKey, insetRequest, insetSize } from './lib/sliceInset'
@@ -356,6 +356,7 @@
       }
       viewer?.setDark(dark)
       viewer?.setPerspective(flat ? 0 : perspective / 100)
+      viewer?.setAspect(aspect2d)
       viewer?.setFlat(flat, viewerDomain())
       // 保存した 2D の画面（VW4）: 設定の箱 → 2D → カメラの順に置く（setDomain の視点のリセットの後で、跳びとして。R もここで決まる）
       if (flat && restoredView) viewer?.setFlatView(restoredView, true)
@@ -1659,6 +1660,7 @@
       flat,
       // 2D で拡大・移動した画面（VW4。設定の箱の長方形のままなら無し）
       view2d: flat && savedView ? savedView : undefined,
+      aspect2d: aspect2d === 1 ? undefined : aspect2d,
       // 深い拡大（文書 3 の K1）: 中心の文字列と画面の高さ（view2d はその f64 の近似。古い版はそれで開く）
       deep: flat ? deepSaved() : undefined,
       flatSlice,
@@ -1766,6 +1768,7 @@
     flat = s.flat ?? false
     // 2D の画面（VW4）は、Viewer に設定の箱と 2D を渡した後で置く（開くときの処理の最後）。無ければ設定の箱の長方形
     restoredView = flat ? savedView2d(s.view2d) : undefined
+    aspect2d = savedAspect(s.aspect2d)
     restoredDeep = flat ? savedDeep(s.deep) : undefined
     flatSlice = s.flatSlice ?? false
     insetOpen = s.sliceInset !== false
@@ -2265,6 +2268,48 @@
    * （無しなら設定の箱の長方形で開く）。開き直したときは保存したものをそのまま使い、測り直した最後の桁のずれでは書き換えない
    */
   let savedView = $state.raw<View2d | undefined>(undefined)
+  /** 2D の縦の倍率（文書 25 の FV23a）。縦の 1 目盛りが、横の 1 目盛りの何倍の長さに映るか。長さで開いた座標面と 3D では使わない */
+  let aspect2d = $state(1)
+  /** 「合わせる」が何もできなかった理由 */
+  let aspectNote = $state('')
+
+  /** 縦の倍率を変える（画面の中心と横の幅はそのまま） */
+  function setAspect2d(a: number) {
+    if (!Number.isFinite(a) || a <= 0) {
+      aspectNote = '倍率は 0 より大きい数にしてください'
+      return
+    }
+    aspectNote = ''
+    if (a === aspect2d) return
+    // 動かして保存してある画面は、同じ所・同じ横の幅のまま縦の長さだけが変わる
+    const kept = savedView && { ...savedView, height: (savedView.height * aspect2d) / a }
+    aspect2d = a
+    if (flat && deepFrame) setDeepFrame(null) // 深い拡大は縦横が同じときだけ
+    // 縦の範囲だけが変わる。計算する範囲は横の幅で見ているので、必ず作り直す
+    flatCompute.reset()
+    viewer?.setAspect(a)
+    if (kept) savedView = kept
+    if (flat) replotAll(0)
+  }
+
+  /** 今の横の範囲に映っている図形が縦いっぱいに入るように、縦の倍率と表示範囲を決める */
+  function fitAspect2d() {
+    const r = viewer?.flatView()
+    const ys = r && viewer?.heightOfPlots(r.x0, r.x1)
+    const to = ys ? fitAspect(r, viewer!.aspectNow(), ys[0], ys[1]) : null
+    if (!to) {
+      aspectNote = ys ? '図形に縦の幅がないので、合わせられません' : '今の画面に、合わせる図形がありません'
+      return
+    }
+    setAspect2d(to.aspect)
+    dropDomainExprs()
+    domain = domainWithView(domain, to.view, planeOf(space))
+    domainError = ''
+    viewer?.setDomain(viewerDomain(), true)
+    replotAll(0)
+    for (const it of items) if (!isAux(it) && integralItem(it)) updateIntegral(it, 0)
+  }
+
   /** 開くときに読んだ 2D の画面（restore → 開く処理の最後で Viewer に置く） */
   let restoredView: View2d | undefined
 
@@ -2306,7 +2351,7 @@
    * 行の誤りは見ない（開いた直後、定義の行の計算を待つ間の一瞬の誤りで、深い拡大から出ないように）
    */
   function deepCapable(): boolean {
-    return flat && VIEW2D && planeOf(space) === 2 && !surfaceSys() && items.some((it) => it.visible && (escapeIds.has(it.id) || isEscapeLine(it)) && !noDeepIds.has(it.id))
+    return flat && VIEW2D && aspect2d === 1 && planeOf(space) === 2 && !surfaceSys() && items.some((it) => it.visible && (escapeIds.has(it.id) || isEscapeLine(it)) && !noDeepIds.has(it.id))
   }
   /** 深い拡大の間も計算する行（脱出時間の行・スライダーの行・定義の行。描くのは脱出時間の行だけ） */
   function deepComputes(it: PlotItem): boolean {
@@ -4089,6 +4134,9 @@
       homeFor(ctx),
       tallFor(item, flat),
     )
+    // 縦の倍率（文書 25 の FV23a）: 矢じり・画像の画素の形だけに効く
+    const up = flat && !ctx ? (viewer?.aspectNow() ?? 1) : 1
+    if (up !== 1) req.aspect = up
     // 設定だけ後で変えた場合も、差分のない格子では従来どおり描画時に勾配を計算できる。
     const fog = item.hidden
     if (fog && ((fog.blend ?? 'over') !== 'over' || (fog.lit === false && fog.opacity !== 'zero'))) req.skipVolumeGradient = true
@@ -9729,7 +9777,10 @@
       added.set(si, row)
       if (!view) schedule(row, 0)
     }
-    if (view) applyView(view)
+    if (view) {
+      setAspect2d(sample.aspect ?? 1)
+      applyView(view)
+    }
     if (view || sample.slice) finishSampleSlice(sample.slice)
     // 積分の図を出す例（学習用。進み具合を途中にしておく）。integralView は、見せ方の設定（文書 12 の IV9）も開いたときの値にする
     if (sample.integral !== undefined || sample.integralView) {
@@ -11223,6 +11274,7 @@
     dropDomainExprs()
     domain = { ...HOME_DOMAIN }
     domainError = ''
+    setAspect2d(1)
     savedView = undefined
     viewer?.setDomain(viewerDomain(), true)
     updateSpaceRangeErrors()
@@ -12026,6 +12078,17 @@
             <!-- 理由や「今の画面」の行より上に置く（出入りしてもボタンが動かない。docs/ui-layout.md） -->
             <button class="secondary range-reset" onclick={resetDomain}
               title="表示範囲を既定（横・奥は -10 〜 10、縦は -6 〜 6）に戻し、画面もその範囲に合わせる">表示範囲をリセット</button>
+            {#if flat}
+              <!-- 縦の倍率（文書 25 の FV23a） -->
+              <div class="range-row aspect-row">
+                <span class="axis">縦の倍率 ×</span>
+                <NumberInput value={aspect2d} label="縦の倍率" onChange={setAspect2d} />
+                <button class="secondary" onclick={fitAspect2d}
+                  title="今の横の範囲に映っている図形が、画面の縦いっぱいに入るようにする（表示範囲もその範囲になる）">図形に合わせる</button>
+              </div>
+              <p class="note">縦の 1 目盛りを、横の何倍の長さで描くか。1 でないときは、円は楕円に、直角は直角でなく見えます</p>
+              {#if aspectNote}<p class="error">{aspectNote}</p>{/if}
+            {/if}
             {#if domainError}<p class="error">{domainError}</p>{/if}
             <!-- 式で決めている欄の値・誤り（文書 20 の D4・D5）。リセットのボタンより下なので、出入りしてもボタンと欄は動かない -->
             {#if domainExprNote}<p class="error">{domainExprNote}</p>{/if}
@@ -12971,6 +13034,10 @@
     grid-template-columns: 1fr auto 1fr;
     align-items: center;
     gap: 8px;
+  }
+  .aspect-row {
+    grid-template-columns: auto 1fr auto;
+    margin-top: 10px;
   }
   .axis {
     font: 14px var(--mono);

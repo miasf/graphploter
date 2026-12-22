@@ -1553,6 +1553,8 @@ export interface PlotRequest {
    * normal は 2D で面に垂直な成分を色にするか（文書 10 の SL8。無ければ入）
    */
   arrows?: { count: number; unit: boolean; stream: number; view?: number; normal?: boolean }
+  /** 2D の縦の倍率（文書 25 の FV23a。1 なら無し）。矢じり・矢印の間隔・画像の画素の数だけに効く */
+  aspect?: number
   /**
    * 設定の箱（文書 10 の VW3。2D で domain が画面に合わせた計算する範囲のときだけ）。常微分方程式の解・流れの絵の
    * 「止める箱」を、この箱と domain を合わせた箱から決める（拡大しても解曲線が途中で切れない）

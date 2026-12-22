@@ -48,7 +48,9 @@ else {
       const { kind, scene } = draw(rows.map((i) => i.latex), k, item.options?.view, sliders)
       if (!item.latex.includes("'")) return
       systems++
-      if (scene?.feature !== 'states' || !scene.frames || scene.graphs.length < 2 || !said(kind, scene).includes('は保存')) throw new Error(`${item.latex}: ${said(kind, scene)}`)
+      // 状態が 1 つの系（頭打ちになる増え方）には、保存する量が無い
+      const one = /状態 [^,]*（/.test(said(kind, scene))
+      if (scene?.feature !== 'states' || !scene.frames || scene.graphs.length < (one ? 1 : 2) || (!one && !said(kind, scene).includes('は保存'))) throw new Error(`${item.latex}: ${said(kind, scene)}`)
       console.log(`  ${said(kind, scene)}`)
     })
     const ms = performance.now() - from

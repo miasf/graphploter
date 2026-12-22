@@ -2,8 +2,7 @@
 import { visibleRect, type Rect } from './flatView.ts'
 import { cycleDomain, flatRequestSpace, type FlatPlane } from './flatSlice.ts'
 import {
-  domainWithView, endText, flatCameraDistance, flatViewHeight, roundEnd, sameView2d, savedView2d, screenAxes, view2dOf, viewDecimals, viewText,
-} from './view2dSave.ts'
+  domainWithView, endText, flatCameraDistance, flatViewHeight, roundEnd, sameView2d, savedView2d, screenAxes, view2dOf, viewDecimals, viewText, fitAspect, niceAspect, savedAspect } from './view2dSave.ts'
 import type { Domain } from './types.ts'
 
 function ok(cond: boolean, msg: string) {
@@ -100,6 +99,19 @@ check(viewText(view, 'x', 'y'), '−3.214 ≤ x ≤ 4.071、−1.100 ≤ y ≤ 5
 for (const r of rects) {
   const d = domainWithView(home, r, 2)
   ok(d.xmin < d.xmax && d.ymin < d.ymax, `最小 < 最大 ${JSON.stringify(d)}`)
+}
+
+// 縦の倍率（文書 25 の FV23a）
+for (const [x, want] of [[20, 20], [0.05, 0.05], [0, 1], [-3, 1], [NaN, 1], ['2', 1], [undefined, 1], [Infinity, 1]] as const) ok(savedAspect(x) === want, `savedAspect ${x}`)
+for (const [x, want] of [[1, 1], [123.4, 120], [0.0379, 0.037], [9.99, 9.9], [20, 20], [0, 1], [NaN, 1]] as const) ok(niceAspect(x) === want, `niceAspect ${x} → ${niceAspect(x)}`)
+{
+  // 横 0〜100・縦 60 の画面に、高さ 0〜1 の図形: 60 / 1.2 = 50 倍。画面の縦は 60 / 50 = 1.2 で、真ん中は 0.5
+  const f = fitAspect({ x0: 0, x1: 100, y0: -30, y1: 30 }, 1, 0, 1)!
+  ok(f.aspect === 50 && Math.abs(f.view.y0 + 0.1) < 1e-12 && Math.abs(f.view.y1 - 1.1) < 1e-12 && f.view.x0 === 0 && f.view.x1 === 100, JSON.stringify(f))
+  // 合わせた後にもう一度押しても変わらない
+  const g = fitAspect(f.view, f.aspect, 0, 1)!
+  ok(g.aspect === 50 && Math.abs(g.view.y1 - 1.1) < 1e-9, JSON.stringify(g))
+  ok(fitAspect({ x0: 0, x1: 1, y0: 0, y1: 1 }, 1, 2, 2) === null, '水平な線')
 }
 
 console.log('view2dSave.test.ts: ok')
