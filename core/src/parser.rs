@@ -3159,6 +3159,28 @@ impl SetE {
         }
     }
 
+    /// ⋃・⋂ を含むか（名前の集合の定義はたどらない）
+    pub fn has_big(&self) -> bool {
+        fn formula(f: &Formula) -> bool {
+            match f {
+                Formula::Big { .. } => true,
+                Formula::True | Formula::False | Formula::Chain(_) | Formula::Ne(..) => false,
+                Formula::Not(a) | Formula::Quant { body: a, .. } => formula(a),
+                Formula::And(v) | Formula::Or(v) => v.iter().any(formula),
+                Formula::Xor(a, b) | Formula::Iff(a, b) | Formula::Implies(a, b) | Formula::Nand(a, b) | Formula::Nor(a, b) => formula(a) || formula(b),
+                Formula::In(_, s) | Formula::Set(s) => s.has_big(),
+            }
+        }
+        match self {
+            SetE::Builder { cond, .. } => formula(cond),
+            SetE::Named(_) | SetE::Numbers(_) | SetE::Empty | SetE::Finite(_) | SetE::Interval { .. } | SetE::Class(..) => false,
+            SetE::Product(parts) => parts.iter().any(SetE::has_big),
+            SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) | SetE::Compose(a, b) => a.has_big() || b.has_big(),
+            SetE::Complement(a) | SetE::Boundary(a) | SetE::Closure(a) | SetE::Interior(a) | SetE::Exterior(a) => a.has_big(),
+            SetE::Inverse(a) | SetE::Image(_, a) | SetE::Preimage(_, a) | SetE::Order(_, a, _) => a.has_big(),
+        }
+    }
+
     fn collect_vars(&self, out: &mut Vec<String>) {
         match self {
             SetE::Builder { point, cond } => {
@@ -3909,6 +3931,14 @@ impl Parser<'_> {
                 }
             }
             (Tok::Op(name), _) if name == "class" => self.class_set()?,
+            // ⋃_k {…}・⋂_k {…} を集合として（p ∈ ⋃_k {…}。文書 26 の SN6）
+            (Tok::Op(name), _) if matches!(name.as_str(), "bigcup" | "bigcap") => {
+                let f = self.logic_atom()?;
+                match crate::logic::as_set(&f) {
+                    Some(s) => s,
+                    None => return err("⋃・⋂ の中身は、{(x, y) | 条件} のような集合で書いてください", pos),
+                }
+            }
             (Tok::Op(name), _) if OrderOp::of(&name).is_some() => {
                 let op = OrderOp::of(&name).unwrap_or(OrderOp::Ub);
                 self.next();
@@ -3949,8 +3979,25 @@ impl Parser<'_> {
                 s = SetE::Complement(Box::new(s));
                 continue;
             }
-            // 括弧でくくった集合の逆関係 (S ∘ R)^(-1)（文書 13 の RL4）
             let at = |k: usize| self.toks.get(self.i + k).map(|t| &t.tok);
+            // 直積の冪 ℚ^(2)・[0, 1]^(3)（文書 26 の SN6）
+            let times = |t: Option<&Tok>| match t {
+                Some(Tok::Num(n)) if *n >= 1.0 && *n <= 64.0 && n.fract() == 0.0 => Some(*n as usize),
+                _ => None,
+            };
+            let power = match (at(0), at(1)) {
+                (Some(Tok::Caret), Some(Tok::LParen)) if at(3) == Some(&Tok::RParen) => times(at(2)).map(|n| (n, 4)),
+                (Some(Tok::Caret), t) => times(t).map(|n| (n, 2)),
+                _ => None,
+            };
+            if let Some((n, skip)) = power {
+                for _ in 0..skip {
+                    self.next();
+                }
+                s = if n == 1 { s } else { SetE::Product(vec![s; n]) };
+                continue;
+            }
+            // 括弧でくくった集合の逆関係 (S ∘ R)^(-1)（文書 13 の RL4）
             let one = |t: Option<&Tok>| matches!(t, Some(Tok::Num(n)) if *n == 1.0);
             let skip = match (at(0), at(1), at(2)) {
                 (Some(Tok::Caret), Some(Tok::LParen), Some(Tok::Minus)) if one(at(3)) && at(4) == Some(&Tok::RParen) => 5,

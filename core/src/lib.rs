@@ -16,6 +16,7 @@ pub mod affine;
 pub mod apollonius;
 pub mod apparent;
 pub mod basin;
+pub(crate) mod belongs;
 pub mod bound;
 pub mod boundary;
 pub mod branch;

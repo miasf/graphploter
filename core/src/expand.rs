@@ -191,6 +191,23 @@ pub struct Defs {
     set_lines: BTreeMap<String, String>,
     /// 数・関数の定義として読ませず、分野ごとの見方の機能が引き受けた行（乱数の宣言・時間発展・系など。文書 25 の 2.1）
     pub views: crate::views::Claims,
+    /// 定義を集めたときのスライダーの値（集合の所属で、要素の名前がスライダーかを見る。文書 26 の SN6）
+    sliders: Params,
+}
+
+/// 今の行のスライダー（[`Defs::parse`] に渡した値）
+pub(crate) fn sliders() -> Params {
+    current().sliders.clone()
+}
+
+/// スライダーの名前か
+pub(crate) fn is_slider(name: &str) -> bool {
+    current().sliders.contains_key(name)
+}
+
+/// 定義した名前か（[`names`] の表を作らずに見る）
+pub(crate) fn is_defined(name: &str) -> bool {
+    current().map.contains_key(name)
 }
 
 thread_local! {
@@ -686,7 +703,7 @@ impl Defs {
             .filter(|(name, _, _)| definable(name) && !params.contains_key(name) && !matches!(map.get(name), Some(Def::Set(_) | Def::Function { .. })))
             .map(|(name, _, set)| (name, set))
             .collect();
-        let mut out = Defs { map, seqs, starts, rels, iff, arrows, lists, solved, factors, broken: BTreeMap::new(), set_lines, views };
+        let mut out = Defs { map, seqs, starts, rels, iff, arrows, lists, solved, factors, broken: BTreeMap::new(), set_lines, views, sliders: params.clone() };
         out.open_capital_terms(params);
         out.broken = cycles::find(&out.map, &out.lists);
         out
@@ -1932,6 +1949,13 @@ pub fn set_def(name: &str) -> Option<crate::parser::SetE> {
     match defs.get(name) {
         Some(Def::Set(s)) => {
             note_used(name);
+            // 定義の中の ⋃・⋂ は、使う所で展開する（端のスライダーを、使う行のスライダーに数える）。多すぎて展開できなければ
+            // そのまま返し、誤りは使う側が出す（所属は番号の式から決める。crate::belongs）
+            if s.has_big() {
+                if let Ok(crate::parser::Formula::Set(open)) = expand_big(&crate::parser::Formula::Set(s.clone()), &defs.sliders) {
+                    return Some(open);
+                }
+            }
             Some(s.clone())
         }
         // 波括弧の並びで定義した名前は、集合の位置でだけ有限集合（文書 13 の FN0・D2）

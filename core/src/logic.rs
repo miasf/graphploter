@@ -251,16 +251,7 @@ pub fn member(p: &Expr, s: &SetE, sets: SetLookup) -> Result<Formula, String> {
             if ps.len() != qs.len() {
                 return Err(format!("点の成分の数（{}）が、集合の点の成分の数（{}）と違います", ps.len(), qs.len()));
             }
-            let mut names = Vec::new();
-            qs.iter().for_each(|q| q.collect_vars(&mut names));
-            let values = if qs.iter().zip(&names).all(|(q, n)| matches!(q, Expr::Var(v) if v == n)) && qs.len() == names.len() {
-                ps
-            } else {
-                inverse_affine(&qs, &names, &ps).ok_or_else(|| {
-                    "式で書いた像集合の ∈・∩・差集合には、逆変換できる同じ次元の一次・アフィン変換が必要です".to_string()
-                })?
-            };
-            substitute(cond, &|v: &str| names.iter().position(|n| n == v).map(|k| values[k].clone()))
+            builder_member(&ps, &qs, point, cond, sets, true)
         }
         SetE::Named(n) => {
             let s = sets(n).ok_or_else(|| undefined_set(n))?;
@@ -307,7 +298,7 @@ pub fn member(p: &Expr, s: &SetE, sets: SetLookup) -> Result<Formula, String> {
             if !infinite(hi) {
                 parts.push(chain(vec![p.clone(), hi.clone()], vec![rel(*hi_open)]));
             }
-            if parts.is_empty() { Formula::True } else { Formula::And(parts) }
+            if parts.is_empty() { defined(p, false) } else { Formula::And(parts) }
         }
         SetE::Numbers(c) => {
             if matches!(p, Expr::Tuple(_)) {
@@ -316,10 +307,14 @@ pub fn member(p: &Expr, s: &SetE, sets: SetLookup) -> Result<Formula, String> {
             let pi_p = Expr::Bin(crate::parser::BinOp::Mul, Box::new(Expr::Const(crate::parser::Constant::Pi)), Box::new(p.clone()));
             let integer = chain(vec![Expr::Call(crate::functions::Func::Sin, vec![pi_p]), Expr::Num(0.0)], vec![Rel::Eq]);
             match c {
-                'ℝ' | 'ℂ' => Formula::True,
+                'ℝ' | 'ℂ' => defined(p, *c == 'ℂ'),
                 'ℤ' => integer,
                 'ℕ' => Formula::And(vec![integer, chain(vec![p.clone(), Expr::Num(1.0)], vec![Rel::Ge])]),
-                _ => return Err("有理数の集合 ℚ は描けません（どの区間にも詰まっていて、線や面になりません）".into()),
+                // 数 1 つなら、元の式から決める（√2 の近くの小数かどうかでなく）
+                _ => match crate::belongs::rational(p) {
+                    Some(answer) => if answer? { Formula::True } else { Formula::False },
+                    None => return Err("有理数の集合 ℚ は描けません（どの区間にも詰まっていて、線や面になりません）".into()),
+                },
             }
         }
         SetE::Product(parts) => {
@@ -472,7 +467,7 @@ pub fn point_var_dim(v: &str, cond: &Formula, sets: SetLookup) -> Option<usize> 
 }
 
 /// 点の成分（組でなければ 1 つ）
-fn components(e: &Expr) -> Vec<Expr> {
+pub(crate) fn components(e: &Expr) -> Vec<Expr> {
     match e {
         Expr::Tuple(items) => items.clone(),
         _ => vec![e.clone()],
@@ -642,6 +637,343 @@ fn inverse_affine(items: &[Expr], names: &[String], target: &[Expr]) -> Option<V
     }).collect())
 }
 
+/// 点 `ps` が内包 {`point` ∣ `cond`}（成分は `qs`）に属する条件（文書 26 の 2.3）。束縛の名前は [`crate::bound::names`] の決まりで、
+/// 束縛でない名前（スライダー・定義）は外の値のまま、成分どうしの等式にする。
+/// - 要素が束縛の名前の並び: 条件の名前を点の成分に替える
+/// - 可逆な 1 次式（`affine` のとき）: 逆に解いて替える
+/// - ほか: 名前 1 つだけの成分は替え、残りは ∃t (p = f(t) ∧ 条件)（∃ は [`eliminate`] が消す）
+pub(crate) fn builder_member(ps: &[Expr], qs: &[Expr], point: &Expr, cond: &Formula, sets: SetLookup, affine: bool) -> Formula {
+    let mut elements = Vec::new();
+    qs.iter().for_each(|q| q.collect_vars(&mut elements));
+    let (names, inner) = bound_names(point, cond, &elements);
+    let plain = qs.len() == names.len() && qs.iter().zip(&names).all(|(q, n)| matches!(q, Expr::Var(v) if v == n));
+    let values = if plain {
+        Some(ps.to_vec())
+    } else if affine && names.len() == elements.len() {
+        inverse_affine(qs, &names, ps)
+    } else {
+        None
+    };
+    if let Some(values) = values {
+        return substitute(cond, &|v: &str| names.iter().position(|n| n == v).map(|k| values[k].clone()));
+    }
+    let mut put: Vec<(String, Expr)> = Vec::new();
+    let mut rest: Vec<(&Expr, &Expr)> = Vec::new();
+    for (p, q) in ps.iter().zip(qs) {
+        match q {
+            Expr::Var(v) if names.contains(v) && !put.iter().any(|(n, _)| n == v) => put.push((v.clone(), p.clone())),
+            _ => rest.push((p, q)),
+        }
+    }
+    let left: Vec<String> = names.iter().chain(&inner).filter(|n| !put.iter().any(|(m, _)| m == *n)).cloned().collect();
+    let holes = placeholders(left.len());
+    put.extend(left.iter().cloned().zip(holes.iter().cloned()));
+    let at = |v: &str| put.iter().find(|(n, _)| n == v).map(|(_, e)| e.clone());
+    let equal = |p: &Expr, q: &Expr| lit_formula(Lit { l: p.clone(), op: Op::Eq, r: q.substitute(&at) });
+    let mut parts: Vec<Formula> = rest.iter().map(|(p, q)| equal(p, q)).collect();
+    // t について解けない等式 1 本（x = t + sin t）は、条件が区間なら、それを ∃ の範囲にする（中間値の定理で消せる）
+    let mut range = None;
+    if let ([name], [(p, q)]) = (left.as_slice(), rest.as_slice()) {
+        let var = holes[0].clone();
+        let Expr::Var(hole) = &var else { return Formula::False };
+        let lit = Lit { l: (*p).clone(), op: Op::Eq, r: q.substitute(&at) };
+        let expanded = |e: &Expr| crate::expand::expand(e, &crate::expand::sliders()).unwrap_or_else(|_| e.clone());
+        let lit = Lit { l: expanded(&lit.l), op: Op::Eq, r: expanded(&lit.r) };
+        if solve_for(&lit, hole, &crate::eval::Params::new()).is_none() {
+            range = interval_of(name, cond, sets);
+        }
+    }
+    if range.is_none() {
+        parts.push(substitute(cond, &at));
+    }
+    exists_named(&left, &holes, range, and_of(parts))
+}
+
+/// 内包 {`point` ∣ `cond`} の束縛の名前: 要素に出るもの（`elements` の順）と、条件だけに出る宣言した名前（{2s ∣ s = k², k ∈ [0, 1]} の k）
+fn bound_names(point: &Expr, cond: &Formula, elements: &[String]) -> (Vec<String>, Vec<String>) {
+    let bound = crate::bound::names(point, cond, &crate::expand::is_slider);
+    let coordinate = |n: &String| crate::equation::coord_index(crate::bound::shown(n)).is_some();
+    let any_coordinate = elements.iter().any(coordinate);
+    // スライダー・定義か、座標と並ぶ名前（{(a, y) ∣ …} の a）は外の名前
+    let free = |n: &String| !bound.contains(n) && (any_coordinate || crate::expand::is_slider(n) || crate::expand::is_defined(n));
+    let names: Vec<String> = elements.iter().filter(|n| !free(n)).cloned().collect();
+    let mut declared = Vec::new();
+    if crate::bound::distinct_names(point).is_none() {
+        crate::bound::declared(cond, &|e| !elements.iter().any(|n| e.uses_var(n)), &mut declared);
+        declared.retain(|n| bound.contains(n) && !elements.contains(n) && !coordinate(n));
+        declared.dedup();
+    }
+    (names, declared)
+}
+
+/// 条件が、名前 `name` の区間（端は数とパラメータ）だけを言っているなら、その区間
+fn interval_of(name: &str, cond: &Formula, sets: SetLookup) -> Option<SetE> {
+    let var = Expr::Var(name.to_string());
+    let (set, open) = match cond {
+        Formula::In(p, s) if *p == var => {
+            let mut s = s.clone();
+            for _ in 0..MAX_SET_DEPTH {
+                match &s {
+                    SetE::Named(n) => s = sets(n)?,
+                    _ => break,
+                }
+            }
+            let open = match &s {
+                SetE::Interval { lo_open, hi_open, .. } => Some((*lo_open, *hi_open)),
+                _ => None,
+            };
+            (s, open)
+        }
+        Formula::Chain(c) => {
+            let strict = |r: &Rel| matches!(r, Rel::Lt | Rel::Gt);
+            let open = match c.rels.as_slice() {
+                [a @ (Rel::Lt | Rel::Le), b] => Some((strict(a), strict(b))),
+                [a, b] => Some((strict(b), strict(a))),
+                _ => None,
+            };
+            (SetE::Builder { point: var, cond: Box::new(cond.clone()) }, open)
+        }
+        _ => return None,
+    };
+    let (lo_open, hi_open) = open?;
+    let (lo, hi, _) = exact_interval(&set, sets)?;
+    if lo.infinity_sign().is_some() || hi.infinity_sign().is_some() {
+        return None;
+    }
+    Some(SetE::Interval { lo, hi, lo_open, hi_open })
+}
+
+/// 仮の名前 `holes` を ∃ で束縛する。名前は、元の名前（`names`）が中身・座標・定義とぶつからなければそのまま、ぶつかれば [`exists_over`] と同じく別の文字
+fn exists_named(names: &[String], holes: &[Expr], range: Option<SetE>, body: Formula) -> Formula {
+    let mut taken = Vec::new();
+    body.collect_vars(&mut taken);
+    let mut out = body;
+    for (name, hole) in names.iter().zip(holes).rev() {
+        let Expr::Var(hole) = hole else { continue };
+        let original = crate::bound::shown(name).to_string();
+        let usable = |n: &str| !taken.iter().any(|t| t == n) && crate::equation::coord_index(n).is_none() && !crate::expand::is_defined(n);
+        let mut fresh = std::iter::once(original.as_str())
+            .chain(["t", "s", "q", "p", "k", "m", "n", "b", "c", "d", "g", "h"])
+            .find(|n| usable(n))
+            .map_or_else(|| "q'".to_string(), str::to_string);
+        while taken.contains(&fresh) {
+            fresh.push('\'');
+        }
+        taken.push(fresh.clone());
+        out = substitute(&out, &|v: &str| (v == hole).then(|| Expr::Var(fresh.clone())));
+        out = Formula::Quant { exists: true, var: fresh, range: range.clone().map(Box::new), body: Box::new(out) };
+    }
+    out
+}
+
+/// 式 `e` に（実数の。`complex` なら複素数の）値がある条件（文書 26 の 2.3）: √u は u ≥ 0、ln u は u > 0、1/u は u ≠ 0 など。
+/// 関数の定義は開いてから調べる。値のある範囲の分からない関数は、値があるものとして注記する
+pub fn defined(e: &Expr, complex: bool) -> Formula {
+    if matches!(e, Expr::Num(v) if v.is_finite()) || matches!(e, Expr::Var(n) if !crate::expand::is_defined(n)) {
+        return Formula::True;
+    }
+    let sliders = crate::expand::sliders();
+    let e = crate::expand::expand(e, &sliders).unwrap_or_else(|_| e.clone());
+    let mut out = Vec::new();
+    if !defined_into(&e, complex, &sliders, &mut out) {
+        crate::expand::add_note("値のある範囲の分からない関数は、どこでも値があるものとした");
+    }
+    match out.len() {
+        0 => Formula::True,
+        _ => and_of(out),
+    }
+}
+
+/// [`defined`] の中身。分からない関数があれば偽
+fn defined_into(e: &Expr, complex: bool, ps: &crate::eval::Params, out: &mut Vec<Formula>) -> bool {
+    use crate::functions::Func as F;
+    use crate::parser::BinOp;
+    use crate::solve::{coefficient, Coef};
+    let zero = || Expr::Num(0.0);
+    let call = |f: F, a: &Expr| Expr::Call(f, vec![a.clone()]);
+    let mut add = |f: Formula| {
+        if !out.contains(&f) {
+            out.push(f);
+        }
+    };
+    let lit = |l: Expr, op: Op, r: Expr| lit_formula(Lit { l, op, r });
+    let nonzero = |a: &Expr| (coefficient(a, ps) != Coef::NonZero).then(|| lit(a.clone(), Op::Ne, zero()));
+    let mut known = true;
+    match e {
+        Expr::Num(v) if !v.is_finite() => add(Formula::False),
+        Expr::Num(_) | Expr::Const(_) | Expr::Var(_) => {}
+        Expr::Neg(a) => return defined_into(a, complex, ps, out),
+        Expr::Bin(op, a, b) => {
+            match op {
+                BinOp::Add | BinOp::Sub | BinOp::Mul => {}
+                BinOp::Div => nonzero(b).into_iter().for_each(&mut add),
+                BinOp::Pow => {
+                    let positive = || lit(zero(), Op::Lt, (**a).clone());
+                    match known_number(b, ps) {
+                        Some(k) if complex || k.fract() == 0.0 => {
+                            if k < 0.0 {
+                                nonzero(a).into_iter().for_each(&mut add);
+                            }
+                        }
+                        Some(k) if k > 0.0 => add(lit(zero(), Op::Le, (**a).clone())),
+                        Some(_) => add(positive()),
+                        // 指数が文字: 底が正か、0 の正の数乗か、整数乗
+                        None if complex => {}
+                        None => {
+                            let base = if matches!(**a, Expr::Const(crate::parser::Constant::E)) { Some(1.0) } else { known_number(a, ps) };
+                            let whole = |b: &Expr| lit(call(F::Sin, &Expr::Bin(BinOp::Mul, Box::new(Expr::Const(crate::parser::Constant::Pi)), Box::new(b.clone()))), Op::Eq, zero());
+                            match base {
+                                Some(c) if c > 0.0 => {}
+                                Some(c) if c < 0.0 => add(whole(b)),
+                                Some(_) => add(lit(zero(), Op::Lt, (**b).clone())),
+                                None => add(Formula::Or(vec![
+                                    positive(),
+                                    Formula::And(vec![lit((**a).clone(), Op::Eq, zero()), lit(zero(), Op::Lt, (**b).clone())]),
+                                    Formula::And(vec![lit((**a).clone(), Op::Lt, zero()), whole(b)]),
+                                ])),
+                            }
+                        }
+                    }
+                }
+            }
+            known &= defined_into(a, complex, ps, out);
+            known &= defined_into(b, complex, ps, out);
+        }
+        Expr::Call(f, args) => {
+            let one = || Expr::Num(1.0);
+            let minus = || Expr::Neg(Box::new(one()));
+            match (f, args.as_slice()) {
+                (F::Sqrt, [_]) if complex => {}
+                (F::Sqrt, [u]) => add(lit(zero(), Op::Le, u.clone())),
+                (F::Surd, [_, n]) if known_number(n, ps).is_some_and(|n| crate::functions::real_surd(1.0, n).is_some()) => {}
+                (F::Surd, [u, _]) if !complex => add(lit(zero(), Op::Le, u.clone())),
+                (F::Ln | F::Log10, [u]) if complex => nonzero(u).into_iter().for_each(&mut add),
+                (F::Ln | F::Log10, [u]) => add(lit(zero(), Op::Lt, u.clone())),
+                (F::Asin | F::Acos, [u]) if !complex => {
+                    add(lit(minus(), Op::Le, u.clone()));
+                    add(lit(u.clone(), Op::Le, one()));
+                }
+                (F::Acosh, [u]) if !complex => add(lit(one(), Op::Le, u.clone())),
+                (F::Atanh, [u]) if !complex => {
+                    add(lit(minus(), Op::Lt, u.clone()));
+                    add(lit(u.clone(), Op::Lt, one()));
+                }
+                (F::Tan | F::Sec, [u]) => add(lit(call(F::Cos, u), Op::Ne, zero())),
+                (F::Cot | F::Csc, [u]) => add(lit(call(F::Sin, u), Op::Ne, zero())),
+                (F::Mod, [_, m]) => nonzero(m).into_iter().for_each(&mut add),
+                (
+                    F::Sin | F::Cos | F::Atan | F::Sinh | F::Cosh | F::Tanh | F::Asinh | F::Exp | F::Abs | F::Sinc | F::Floor | F::Ceil | F::Round | F::Sign
+                    | F::Heaviside | F::Min | F::Max | F::Re | F::Im | F::Conj | F::Erf | F::Erfc | F::Erfi | F::Dawson | F::FresnelS | F::FresnelC | F::SinInt
+                    | F::AiryAi | F::AiryBi,
+                    _,
+                ) => {}
+                // 数だけの引数なら、値を計算して決める所（[`crate::belongs`]）で分かる
+                _ => known = args.iter().all(|a| known_number(a, ps).is_some()),
+            }
+            for a in args {
+                known &= defined_into(a, complex, ps, out);
+            }
+        }
+        _ => known = false,
+    }
+    known
+}
+
+/// 像の内包（∃ を使う所属になるもの）を、描く道でも使えるように {標準の点 ∣ ∃t …} に開く。行の全体・∪ の項の像は、像として描くので
+/// そのまま。∩・差・補集合・直積・∈ の中だけ（文書 26 の SN6）。変わらなければ None
+pub(crate) fn open_images(f: &Formula, sets: SetLookup) -> Option<Formula> {
+    let both = |a: &Formula, b: &Formula| -> Option<(Box<Formula>, Box<Formula>)> {
+        let (x, y) = (open_images(a, sets), open_images(b, sets));
+        (x.is_some() || y.is_some()).then(|| (Box::new(x.unwrap_or_else(|| a.clone())), Box::new(y.unwrap_or_else(|| b.clone()))))
+    };
+    let all = |v: &[Formula]| -> Option<Vec<Formula>> {
+        let new: Vec<Option<Formula>> = v.iter().map(|g| open_images(g, sets)).collect();
+        new.iter().any(Option::is_some).then(|| new.into_iter().zip(v).map(|(n, g)| n.unwrap_or_else(|| g.clone())).collect())
+    };
+    Some(match f {
+        Formula::In(p, s) => Formula::In(p.clone(), open_set(s, sets, 0, false)?),
+        Formula::Set(s) => Formula::Set(open_set(s, sets, 0, true)?),
+        Formula::Not(a) => Formula::Not(Box::new(match &**a {
+            Formula::Set(s) => Formula::Set(open_set(s, sets, 0, false)?),
+            g => open_images(g, sets)?,
+        })),
+        Formula::And(v) => {
+            let inner = |g: &Formula| match g {
+                Formula::Set(s) if v.len() > 1 => open_set(s, sets, 0, false).map(Formula::Set),
+                g => open_images(g, sets),
+            };
+            let new: Vec<Option<Formula>> = v.iter().map(inner).collect();
+            if new.iter().all(Option::is_none) {
+                return None;
+            }
+            Formula::And(new.into_iter().zip(v).map(|(n, g)| n.unwrap_or_else(|| g.clone())).collect())
+        }
+        Formula::Or(v) => Formula::Or(all(v)?),
+        Formula::Xor(a, b) => both(a, b).map(|(a, b)| Formula::Xor(a, b))?,
+        Formula::Iff(a, b) => both(a, b).map(|(a, b)| Formula::Iff(a, b))?,
+        Formula::Implies(a, b) => both(a, b).map(|(a, b)| Formula::Implies(a, b))?,
+        Formula::Nand(a, b) => both(a, b).map(|(a, b)| Formula::Nand(a, b))?,
+        Formula::Nor(a, b) => both(a, b).map(|(a, b)| Formula::Nor(a, b))?,
+        Formula::Quant { exists, var, range, body } => {
+            Formula::Quant { exists: *exists, var: var.clone(), range: range.clone(), body: Box::new(open_images(body, sets)?) }
+        }
+        Formula::True | Formula::False | Formula::Chain(_) | Formula::Ne(..) | Formula::Big { .. } => return None,
+    })
+}
+
+/// [`open_images`] の集合の側。`top` は、像として描く所（行の全体・∪ の項）か
+fn open_set(s: &SetE, sets: SetLookup, depth: usize, top: bool) -> Option<SetE> {
+    if depth > MAX_SET_DEPTH {
+        return None;
+    }
+    let two = |a: &SetE, b: &SetE, top: bool| -> Option<(Box<SetE>, Box<SetE>)> {
+        let (x, y) = (open_set(a, sets, depth, top), open_set(b, sets, depth, top));
+        (x.is_some() || y.is_some()).then(|| (Box::new(x.unwrap_or_else(|| a.clone())), Box::new(y.unwrap_or_else(|| b.clone()))))
+    };
+    Some(match s {
+        SetE::Builder { point, cond } => {
+            let opened = open_images(cond, sets);
+            let cond = opened.as_ref().unwrap_or(cond);
+            if !top {
+                let qs = components(point);
+                if let Ok(at) = standard_point(qs.len()) {
+                    if point_var_dim_of(point, cond, sets).is_none() {
+                        let member = builder_member(&components(&at), &qs, point, cond, sets, true);
+                        if matches!(member, Formula::Quant { .. }) {
+                            return Some(SetE::Builder { point: at, cond: Box::new(member) });
+                        }
+                    }
+                }
+            }
+            SetE::Builder { point: point.clone(), cond: Box::new(opened?) }
+        }
+        // 行の全体の名前は、定義が像・∪ なら像として描く。中に ∩ などがあれば開く
+        SetE::Named(n) => return open_set(&sets(n)?, sets, depth + 1, top),
+        SetE::Union(a, b) => two(a, b, top).map(|(a, b)| SetE::Union(a, b))?,
+        SetE::Inter(a, b) => two(a, b, false).map(|(a, b)| SetE::Inter(a, b))?,
+        SetE::Diff(a, b) => two(a, b, false).map(|(a, b)| SetE::Diff(a, b))?,
+        SetE::SymDiff(a, b) => two(a, b, false).map(|(a, b)| SetE::SymDiff(a, b))?,
+        SetE::Complement(a) => SetE::Complement(Box::new(open_set(a, sets, depth, false)?)),
+        SetE::Product(parts) => {
+            let new: Vec<Option<SetE>> = parts.iter().map(|p| open_set(p, sets, depth, false)).collect();
+            if new.iter().all(Option::is_none) {
+                return None;
+            }
+            SetE::Product(new.into_iter().zip(parts).map(|(n, p)| n.unwrap_or_else(|| p.clone())).collect())
+        }
+        // 位相の演算の中の像は、像の閉包の道（文書 11 の PT3）。逆関係・合成・像・逆像は、消すときに [`member`] が開く
+        _ => return None,
+    })
+}
+
+/// 点の名前 1 つで平面の点の集合（{p ∣ a ≼ p}）なら、その成分の数
+fn point_var_dim_of(point: &Expr, cond: &Formula, sets: SetLookup) -> Option<usize> {
+    match point {
+        Expr::Var(v) => point_var_dim(v, cond, sets),
+        _ => None,
+    }
+}
+
 /// 論理式の式に変数の置き換えをする（{点 | 条件} の点の変数は、中で外の同じ名前を隠す）
 pub fn substitute(f: &Formula, s: &dyn Fn(&str) -> Option<Expr>) -> Formula {
     let b = |g: &Formula| Box::new(substitute(g, s));
@@ -773,7 +1105,8 @@ fn resolve(f: &Formula, coords: &[String], sets: SetLookup) -> Result<Formula, S
         Formula::Nand(x, y) => Formula::Nand(r(x)?, r(y)?),
         Formula::Nor(x, y) => Formula::Nor(r(x)?, r(y)?),
         Formula::True | Formula::False | Formula::Chain(_) | Formula::Ne(..) => f.clone(),
-        Formula::Big { .. } => return Err("内部エラー: ⋃・⋂ が展開されていません".into()),
+        // 名前の定義の中・∈ の右に残った ⋃・⋂（描く道の行の ⋃・⋂ は先に展開してある）
+        Formula::Big { .. } => resolve(&crate::expand::expand_big(f, &crate::expand::sliders())?, coords, sets)?,
         // 描く道では [`eliminate`] が先に消す。ここに残るのは、積分の範囲・和の添字の条件など
         Formula::Quant { exists, .. } => {
             let sym = if *exists { "∃" } else { "∀" };
@@ -1349,6 +1682,16 @@ pub fn as_set(f: &Formula) -> Option<SetE> {
         Formula::Not(a) => SetE::Complement(Box::new(as_set(a)?)),
         Formula::Xor(a, b) => SetE::SymDiff(Box::new(as_set(a)?), Box::new(as_set(b)?)),
         Formula::False => SetE::Empty,
+        // ⋃_k {…}・⋂_k {…}: 標準の点の {x ∣ ⋃_k (x ∈ {…})}。番号の名前が点の名前なら読まない（文書 26 の SN6）
+        Formula::Big { or, vars, cond, body } => {
+            let body = as_set(body)?;
+            let point = standard_point(arity(&body, &|_| None).ok().filter(|k| *k > 0)?).ok()?;
+            if components(&point).iter().any(|c| matches!(c, Expr::Var(v) if vars.uses_var(v))) {
+                return None;
+            }
+            let cond = Formula::Big { or: *or, vars: vars.clone(), cond: cond.clone(), body: Box::new(Formula::In(point.clone(), body)) };
+            SetE::Builder { point, cond: Box::new(cond) }
+        }
         _ => return None,
     })
 }
@@ -1581,6 +1924,8 @@ pub fn derived_operands(s: &SetE, is_set: &dyn Fn(&str) -> bool, is_map: &dyn Fn
 ///
 /// 等分点で近似する ∃・∀ が 2 段重なれば、等分の数を半分にして作り直す。3 段以上は誤り
 pub fn eliminate(f: &Formula, params: &crate::eval::Params, opts: &QuantOptions, sets: SetLookup) -> Result<(Formula, Vec<String>), String> {
+    let opened = open_images(f, sets);
+    let f = opened.as_ref().unwrap_or(f);
     if !has_quantifier(f, sets) {
         return Ok((f.clone(), Vec::new()));
     }
@@ -1742,7 +2087,7 @@ fn sweep_depth(e: &Expr) -> usize {
 }
 
 /// 原子を論理式に
-fn lit_formula(l: Lit) -> Formula {
+pub(crate) fn lit_formula(l: Lit) -> Formula {
     let rel = match l.op {
         Op::Lt => Rel::Lt,
         Op::Le => Rel::Le,
@@ -2441,7 +2786,7 @@ fn known_number(e: &Expr, params: &crate::eval::Params) -> Option<f64> {
 }
 
 /// 「かつ」の項（入れ子の「かつ」も開く）
-fn conjuncts(f: &Formula) -> Vec<&Formula> {
+pub(crate) fn conjuncts(f: &Formula) -> Vec<&Formula> {
     match f {
         Formula::And(v) => v.iter().flat_map(conjuncts).collect(),
         f => vec![f],
@@ -2571,7 +2916,7 @@ fn constant_value(g: &Expr, ps: &crate::eval::Params) -> Option<f64> {
 }
 
 /// 等式 `l = r` を var について解いた解（[`crate::solve::isolate`]。だめなら 2 次以下の根の公式）。解けなければ None
-fn solve_for(l: &Lit, var: &str, ps: &crate::eval::Params) -> Option<Vec<crate::solve::Root>> {
+pub(crate) fn solve_for(l: &Lit, var: &str, ps: &crate::eval::Params) -> Option<Vec<crate::solve::Root>> {
     use crate::diff::{add, div, mul, neg, sub};
     use crate::solve::{Root, RootCond};
     let isolated = match (l.l.uses_var(var), l.r.uses_var(var)) {
@@ -2629,7 +2974,7 @@ fn has_open_end(s: &Span) -> bool {
 }
 
 /// 解の条件を原子に
-fn cond_lit(e: Expr, c: crate::solve::RootCond) -> Lit {
+pub(crate) fn cond_lit(e: Expr, c: crate::solve::RootCond) -> Lit {
     use crate::solve::RootCond;
     let zero = Expr::Num(0.0);
     match c {
