@@ -181,13 +181,15 @@ export function panePending(items: readonly PlotItem[]): boolean {
 }
 
 /**
- * 点の行が無いとき、小窓の範囲・大きさの欄を持つ行（inPane が真の行から選ぶ）: 範囲か大きさを書いてある最初の行、無ければ見えている最初の行。
- * 書いてある行を先にするので、行の順を替えても・その行を隠しても、小窓の範囲は変わらない。見えている行が無ければ undefined（小窓を出さない）
+ * 点の行が無いとき、小窓の範囲・大きさの欄を持つ行（inPane が真の行から選ぶ）: 範囲か大きさを書いてある見えている最初の行、無ければ見えている最初の行。
+ * 書いてある行を先にするので、行の順を替えても小窓の範囲は変わらない。書いてある行を隠したときも、同じフォルダの行が残っていればその範囲のまま
+ * （別のフォルダの隠した行は見ない: 次のサンプルを開いて隠れた、前のサンプルの範囲を使わないように）。見えている行が無ければ undefined（小窓を出さない）
  */
 export function paneSettingsRow(items: readonly PlotItem[], inPane: (item: PlotItem) => boolean): PlotItem | undefined {
   const rows = items.filter(inPane)
   const shown = rows.find((it) => it.visible)
-  return shown && (rows.find((it) => it.pane?.range !== undefined || it.pane?.size !== undefined) ?? shown)
+  const written = rows.filter((it) => it.pane?.range !== undefined || it.pane?.size !== undefined)
+  return shown && (written.find((it) => it.visible) ?? written.find((it) => it.folder === shown.folder) ?? shown)
 }
 
 /**
@@ -198,10 +200,9 @@ export function paneReady(rows: readonly PlotItem[], state: PlaceState): boolean
   return !state.view3d || rows.some((it) => paneKind(it.kind2d?.kind))
 }
 
-/** 点の行が無い小窓の値の札に出す文字: 小窓の行が使うスライダー（sliders）。2 つまで（3 つ以上は札に収まらないので出さない） */
+/** 点の行が無い小窓の値の札に出す文字: 小窓の行が使うスライダー（sliders の順）。2 つまで（3 つ以上は札に収まらないので出さない） */
 export function paneLabelNames(rows: readonly PlotItem[], sliders: readonly string[]): string[] {
-  const out: string[] = []
-  for (const it of rows) for (const n of [...it.usedParams, ...it.params]) if (sliders.includes(n) && !out.includes(n)) out.push(n)
+  const out = sliders.filter((n) => rows.some((it) => it.usedParams.includes(n) || it.params.includes(n)))
   return out.length <= 2 ? out : []
 }
 

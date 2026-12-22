@@ -2065,6 +2065,8 @@
   let lastPlotActivity = 0
   /** 計算を頼む予定があって、まだ始まっていない式（通して再生（IV6）が、図が描けるのを待つのに使う） */
   const pendingPlot = new Set<number>()
+  /** 待ち時間 0 のタイマーが待っている行 */
+  const soonTimers = new Set<number>()
 
   /**
    * keepVolume: 鍵（式・パラメータ・設定の箱など。SL5）を変えない頼み直し（断面の位置・画面の範囲・止まったときの細かい描き直し）。
@@ -2081,9 +2083,17 @@
       flowSuspect.add(item.id)
       viewerFor(item.id)?.showFlowStack(item.id, false)
     }
-    clearTimeout(timers.get(item.id))
     pendingPlot.add(item.id)
-    timers.set(item.id, setTimeout(() => replot(item), delay))
+    // すぐ（0 ms）の頼みがもう待っているなら付け直さない（計算は始めるときの値を使うので、早い方で足りる）。付け直すと、▶ を 3 つ動かして
+    // いる間に誤りの行が何度も頼まれて、いつまでも計算されなかった（s の行を足しても「変数 's' はここでは使えません」が残った）
+    if (delay === 0 && soonTimers.has(item.id)) return
+    clearTimeout(timers.get(item.id))
+    if (delay === 0) soonTimers.add(item.id)
+    else soonTimers.delete(item.id)
+    timers.set(item.id, setTimeout(() => {
+      soonTimers.delete(item.id)
+      replot(item)
+    }, delay))
   }
 
   // ---- 操作中は粗く計算する ----
@@ -2103,6 +2113,7 @@
   function releaseItemCaches(id: number) {
     clearTimeout(timers.get(id))
     timers.delete(id)
+    soonTimers.delete(id)
     pendingPlot.delete(id)
     latest.delete(id)
     again.delete(id)
@@ -2785,6 +2796,7 @@
     }
     for (const t of timers.values()) clearTimeout(t)
     timers.clear()
+    soonTimers.clear()
     running.clear()
     again.clear()
     fineNext.clear()

@@ -174,12 +174,14 @@ check('欄の行: 最初の行が隠れていれば次', pick([{ ...area, visibl
 check('欄の行: 範囲を書いた行が先', pick([area, ranged]), 22)
 check('欄の行: 順を替えても範囲を書いた行', pick([ranged, area]), 22)
 check('欄の行: 範囲を書いた行を隠しても、小窓の範囲は変わらない', pick([area, { ...ranged, visible: false }]), 22)
+check('欄の行: 見えている行に範囲があればそれが先（隠した前のサンプルの範囲を使わない）', pick([{ ...ranged, visible: false }, { ...area, pane: { size: 'm' as const } }]), 21)
+check('欄の行: 別のフォルダの隠した行の範囲は使わない', pick([{ ...ranged, visible: false, folder: 1 }, { ...area, folder: 2 }]), 21)
 check('欄の行: 大きさだけでも', pick([area, { ...spot, pane: { size: 'm' as const } }]), 22)
 check('欄の行: 小窓の行を消した・全部隠したら無い（小窓を閉じる）', [pick([ball]), pick([{ ...area, visible: false }, { ...ranged, visible: false }]), pick([])], [undefined, undefined, undefined])
 // 値の札: 小窓の行が使うスライダー（2 つまで。3 つ以上は札に収まらないので出さない）
 check('札の文字: 使うスライダー', paneLabelNames([area, spot], ['a', 's']), ['s'])
 check('札の文字: スライダーでない文字（媒介変数など）は出さない', paneLabelNames([row(30, { usedParams: ['s'], params: ['t'] })], ['s']), ['s'])
-check('札の文字: 2 つは行の順', paneLabelNames([row(30, { usedParams: ['b'] }), row(31, { usedParams: ['a', 'b'] })], ['a', 'b']), ['b', 'a'])
+check('札の文字: 2 つはスライダーの順', paneLabelNames([row(30, { usedParams: ['b'] }), row(31, { usedParams: ['a', 'b'] })], ['a', 'b']), ['a', 'b'])
 check('札の文字: 3 つ以上・0 は出さない', [paneLabelNames([row(30, { usedParams: ['a', 'b', 'c'] })], ['a', 'b', 'c']), paneLabelNames([area], ['a'])], [[], []])
 
 // ---- 位置（右下に積む・収まらなければ左下）----
