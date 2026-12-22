@@ -20,7 +20,8 @@
 // 接着コード（graph_core.js）は SIMD 版のものだけを使うので、SIMD 無し版を作ったら、2 つの graph_core.js が同じかを確かめる。
 // RUSTFLAGS は npm のスクリプトから渡す（.cargo/config.toml にすると、ネイティブのテストまで変わるので作らない）。
 import { execSync, spawn } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { withoutNames } from './wasmNames.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -28,6 +29,8 @@ const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const core = path.resolve(web, '../core')
 const both = process.argv.includes('--both')
 const fast = process.argv.includes('--fast')
+// 公開の版は関数の名前の表を外す（--names で残す。Chrome の Performance で関数の名前を見るとき）。--fast は残す
+const names = fast || process.argv.includes('--names')
 const kinds = both ? [false, true] : [process.argv.includes('--nosimd')]
 
 /** SIMD 版・SIMD 無し版の環境（RUSTFLAGS と置き場） */
@@ -70,6 +73,13 @@ for (const nosimd of kinds) {
   const profile = fast ? '--profile wasm-fast --no-opt' : ''
   // シェル経由で呼ぶ（Windows で wasm-pack が .cmd のときも動くように）。パスは引用符で囲む
   execSync(`wasm-pack build "${core}" --target web --out-dir "${outDir}" --no-pack ${profile}`, { env: envFor(nosimd), stdio: 'inherit' })
+  if (!names) {
+    const file = path.join(outDir, 'graph_core_bg.wasm')
+    const before = readFileSync(file)
+    const after = withoutNames(before)
+    writeFileSync(file, after)
+    console.log(`関数の名前の表を外した: ${before.length} → ${after.length} バイト`)
+  }
 }
 
 if (kinds.includes(true)) {
