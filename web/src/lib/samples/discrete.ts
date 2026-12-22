@@ -11,18 +11,19 @@ export const GROUP: SampleGroup = {
   title: '離散数学',
   samples: [
     {
-      label: 'カタラン数を Γ でつないだ曲線 Γ(2x+1)/(Γ(x+2)Γ(x+1))（整数の所の点が 1, 1, 2, 5。小窓）— 斜めの線を越えないように右か下へ進む道の数を、左上から順に足して埋める（▶）。斜めの線の上の升に 1, 1, 2, 5, 14, 42, … が並ぶ',
+      label: 'カタラン数を Γ でつないだ曲線 Γ(2x+1)/(Γ(x+2)Γ(x+1))（整数の所の点が 1, 1, 2, 5。小窓）— 右か下へ進む道の数を、斜めの線を越えないように数えると（k = 0）、斜めの線の上の升に 1, 1, 2, 5, 14, 42, … が並ぶ。▶ で線を k 升だけ越えてよいことにすると、二項係数の表に近づく',
       flat: true,
       openFolder: true,
-      playFrames: true,
+      play: 'k',
       view: { dims: 3, half: 6, xy: [-0.9, 10.6, -8.6, 1] },
       items: [
+        knob('k', 0, 0, 7, 1),
         {
-          latex: String.raw`D\left(i,j\right)=\begin{cases}0&j>i\\D\left(i-1,j\right)+D\left(i,j-1\right)&\text{otherwise}\end{cases}`,
-          options: { view: { rows: 8, cols: 8, color: 'log' } },
+          latex: String.raw`D\left(i,j\right)=\begin{cases}0&j>i+k\\D\left(i-1,j\right)+D\left(i,j-1\right)&\text{otherwise}\end{cases}`,
+          options: { view: { rows: 8, cols: 8, color: 'log', play: 'none' } },
         },
         { latex: String.raw`D\left(i,0\right)=1`, options: hidden },
-        { latex: String.raw`D\left(0,j\right)=\mathbf{1}_{j=0}`, options: hidden },
+        { latex: String.raw`D\left(0,j\right)=\mathbf{1}_{j\le k}`, options: hidden },
         { latex: String.raw`\left(t,\frac{\Gamma(2t + 1)}{\Gamma(t + 2)\Gamma(t + 1)}\right)`, options: { color: RED, ranges: { t: ['-0.4', '4'] }, place: 'pane', pane: { range: ['-1', '4.5', '-0.5', '6'] } } },
         { latex: String.raw`\left[\left(0,1\right),\left(1,1\right),\left(2,2\right),\left(3,5\right)\right]`, options: { color: BLUE, place: 'pane' } },
       ],
