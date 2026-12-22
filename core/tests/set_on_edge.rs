@@ -264,6 +264,14 @@ fn regions_and_curves() {
     near(g.solid, 5.0, 1e-3);
     near(g.dashed, 5.0, 1e-3);
     s.member(row, &[(0.0, 1.0), (1.0, -1.0)], &[(0.0, 0.0), (0.0, -1.0)]);
+    // 2 つのくさび（縁は y = x が実線、y = 0 が破線）に原点を足す: 実線の途中でも、破線も来ているので ●
+    let wedge = "0<y∧y<=x∨x<=y∧y<0";
+    for origin in ["x=0∧y=0", "x^2+y^2=0", "abs(x)<=0∧abs(y)<=0"] {
+        let g = s.shape(&format!("⦃(x,y)∣{wedge}∨{origin}⦄"));
+        assert!(same_points(&g.marks, &[[0.0; 3]]) && g.holes.is_empty() && g.points.is_empty(), "{origin}: {g:?}");
+        near(g.solid, 10.0 * 2f64.sqrt(), 1e-3);
+        near(g.dashed, 10.0, 1e-3);
+    }
     // 上の半円だけ足すと、上が実線・下が破線。端 (±1, 0) は入る
     let g = s.shape(&format!("{DISK}∪⦃(x,y)∣x^2+y^2=1,y>=0⦄"));
     near(g.solid, PI, 1e-2);
@@ -303,4 +311,7 @@ fn unions_are_steady() {
     }
     let t = s.clone().slider("a", 3.0).slider("b", 1.0);
     t.same(&format!("{SQUARE}∪⦃(a,b)⦄"), &format!("{SQUARE}∪⦃(3,1)⦄"));
+    // 点だけに出るスライダーも「使った名前」に入る（動かすと描き直す）
+    let used = t.mesh(&format!("{SQUARE}∪⦃(a,b)⦄")).used_params();
+    assert!(["a", "b"].iter().all(|n| used.split(',').any(|u| u == *n)), "{used}");
 }

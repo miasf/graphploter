@@ -9867,21 +9867,21 @@ fn has_equation(set: &boundary::SetScene) -> bool {
 
 /// 領域と曲線・点の和（文書 26 の SN8）の線と印から、領域の外の曲線と、離れた点を取り出して、添えの線・点にする（#121 と同じ見せ方）。
 /// 残るのは領域の縁の線と、縁の開いた所に乗る点。両側（点はまわり 8 方向）が集合の外なら、領域の縁ではない。
-/// 実線の途中の点の印は捨てる（同じ縁を 2 つの式で書いた和 $x^2 + y^2 = 1$・$\sqrt{x^2 + y^2} < 1$ で、弦のたわみのために付く）
+/// 実線の途中にあって、破線は来ていない点の印は捨てる（同じ縁を 2 つの式で書いた和 $x^2 + y^2 = 1$・$\sqrt{x^2 + y^2} < 1$ で、弦のたわみのために付く）
 fn split_thin_parts(set: &boundary::SetScene, o: &mut boundary::Outline2d, dom: mesh::Domain, n: usize) -> Vec<f32> {
     let delta = 1e-4 * set.size;
     let near = 0.05 * (0..2).map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64).fold(f64::INFINITY, f64::min);
     let mut parts: Vec<Vec<f32>> = Vec::new();
     let lines = std::mem::take(&mut o.solid);
     let xs: Vec<&[f32]> = lines.chunks_exact(3).collect();
-    // 点が、実線の途中（端でない所）にあるか
-    let inside_line = |c: [f64; 2]| {
-        xs.split(|p| !p[0].is_finite()).filter(|r| r.len() > 1).any(|run| {
+    // 点が、折れ線の上（`middle` なら、端でない所）にあるか
+    let on_line = |line: &[&[f32]], c: [f64; 2], middle: bool| {
+        line.split(|p| !p[0].is_finite()).filter(|r| r.len() > 1).any(|run| {
             let at = |p: &[f32]| [origin::abs64(p[0], 0), origin::abs64(p[1], 1)];
             let far = |p: [f64; 2]| (p[0] - c[0]).hypot(p[1] - c[1]) > near;
             let (first, last) = (at(run[0]), at(run[run.len() - 1]));
             let closed = (first[0] - last[0]).hypot(first[1] - last[1]) <= near;
-            (closed || (far(first) && far(last)))
+            (!middle || closed || (far(first) && far(last)))
                 && run.windows(2).any(|w| {
                     let (a, b) = (at(w[0]), at(w[1]));
                     let d = [b[0] - a[0], b[1] - a[1]];
@@ -9890,6 +9890,7 @@ fn split_thin_parts(set: &boundary::SetScene, o: &mut boundary::Outline2d, dom: 
                 })
         })
     };
+    let dashed: Vec<&[f32]> = o.dashed.chunks_exact(3).collect();
     for run in xs.split(|p| !p[0].is_finite()).filter(|r| r.len() > 1) {
         // 折れ線は 1 つの種類なので、いちばん長い線分の中点の両側で見る
         let at = |p: &[f32]| [origin::abs64(p[0], 0), origin::abs64(p[1], 1), 0.0];
@@ -9912,7 +9913,7 @@ fn split_thin_parts(set: &boundary::SetScene, o: &mut boundary::Outline2d, dom: 
     }
     for p in std::mem::take(&mut o.marks).chunks_exact(3) {
         let c = [origin::abs64(p[0], 0), origin::abs64(p[1], 1)];
-        if inside_line(c) {
+        if on_line(&xs, c, true) && !on_line(&dashed, c, false) {
             continue;
         }
         let ring: Vec<[f64; 3]> = (0..8)
