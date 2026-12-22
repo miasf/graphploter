@@ -98,13 +98,14 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("grid", grid::row),
     ("evolve", evolve::row),
     ("states", states::row),
+    // 選んだ元・余った番号 k を並べる行（文書 28）。点の並びを受け取る命令 interp((ζ_k, f(ζ_k))) の k を、data より先に並べる
+    ("choice", choice::row),
     ("data", data::row),
     ("signal", signal::row),
     ("steps", steps::row),
     ("random", random::row),
     // 分割・選んだ元・リーマン和・測度・量が近づく極限（文書 28）
     ("partition", partition::row),
-    ("choice", choice::row),
     ("riemann", riemann::row),
     ("measure", measure::row),
     ("netlimit", crate::netlimit::row),
@@ -179,6 +180,11 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("lpnormon", measure::lpnormon),
     ("esssup", measure::esssup),
     ("essinf", measure::essinf),
+    // 選んだ元の上限・下限・最大・最小 sup_ζ（引数は [名前, 集合か空の文, 中身]。解析器の `notation_op` が作る）
+    ("choicesup", choice::choicesup),
+    ("choiceinf", choice::choiceinf),
+    ("choicemax", choice::choicemax),
+    ("choicemin", choice::choicemin),
 ];
 
 /// 変数を束縛する命令: `@upint(x,a,b)(f)`・`@stieltjes(x,a,b)(f,g(x))`・`@lebint(集合; 測度; x)(f)`（[`SIGNS`] の関数が受ける）
@@ -210,6 +216,8 @@ pub enum Shaped {
     Scene(Scene),
     /// 今までの道で描いて、その上に重ねる（当てはめの残差・畳み込みの窓）。`Scene::kind` は使わない
     Over(Scene),
+    /// 書き直した文の全部を今までの道へ渡し、重ねて描く（番号 k ごとの線 `x=ζ_k`。文書 28 の 2.3）
+    Each(Vec<String>),
     /// 書き直した文を今までの道へ（引数を省いた ∂H/∂p を補った常微分方程式・乱数を番号の値にした漸化式）。知らせは [`crate::expand::add_note`]
     Rewrite(String),
 }
@@ -561,7 +569,7 @@ pub(crate) fn claims(lines: &[&str], params: &Params) -> Claims {
         rest.retain(|line| {
             let found = claimed_by(line, &Known { claims: &out, params });
             // 同じ名前の行が 2 つあれば、上の行だけ
-            let fresh = found.filter(|c| !c.names.iter().any(|n| out.get(n).is_some()));
+            let fresh = found.filter(|c| !c.names.iter().any(|n| out.get(n).is_some()) && !choice::elsewhere(c, lines));
             let taken = fresh.is_some();
             out.list.extend(fresh);
             !taken
@@ -574,6 +582,15 @@ pub(crate) fn claims(lines: &[&str], params: &Params) -> Claims {
 
 /// 式の節が、引き受けた名前（`X`・`X_1`・`X_(k)`・`D(2, 3)`・`F_(5)(x)`）なら、その値。スライダーに同じ名前があれば、そちらが勝つ
 pub(crate) fn claimed_value(x: &mut Expander, e: &Expr) -> Result<Option<Val>, String> {
+    // ∫ c² dc・Σ_c などが束縛する文字は、選んだ元 c とは別のもの
+    if let Expr::Binder { op, var, args, body } = e {
+        if x.defs.views.get(var).is_some_and(choice::is_choice) {
+            let own = format!("choicebound{}", var);
+            let body = body.substitute(&|v| (v == var).then(|| Expr::Var(own.clone())));
+            return x.val(&Expr::Binder { op: op.clone(), var: own, args: args.clone(), body: Box::new(body) }).map(Some);
+        }
+        return Ok(None);
+    }
     let digits;
     let (name, index, args): (&str, Option<&Expr>, &[Expr]) = match e {
         Expr::Var(v) if x.defs.views.get(v).is_some() => (v, None, &[]),
@@ -655,6 +672,7 @@ impl Drop for Entered {
 
 /// 行を読む前に、表示範囲・⚙ の値などを置く
 pub(crate) fn enter(view: [f64; 6], flat: bool, coarse: bool, draw: bool, settings: &str) -> Entered {
+    choice::forget();
     CONTEXT.with(|c| *c.borrow_mut() = Some(Context { view, flat, coarse, draw, settings: Settings::parse(settings), over: None }));
     PASSED.with(|p| p.set(false));
     Entered(())
@@ -678,6 +696,8 @@ pub(crate) enum Next {
     Done(Plot),
     /// この文を今までの道へ（引き受けた行なら、その名前の定義の行にする）
     Pass { text: String, defines: Option<String>, _passed: Passed },
+    /// この文の全部を今までの道へ（[`Shaped::Each`]）
+    Each { texts: Vec<String>, _passed: Passed },
 }
 
 /// 今までの道へ渡している印（捨てると外れる）
@@ -713,7 +733,7 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
     // 引き受けた行（定義に自分の行が入っていない頼みでは、ここで調べる）
     let own = defs.views.iter().find(|c| c.line == text).cloned().or_else(|| {
         let known = Known { claims: &defs.views, params };
-        claimed_by(text, &known).filter(|c| !c.names.iter().any(|n| defs.views.get(n).is_some()))
+        claimed_by(text, &known).filter(|c| !c.names.iter().any(|n| defs.views.get(n).is_some()) && !choice::decided(c, &defs))
     });
     let (view, flat, coarse, draw, settings) = CONTEXT.with(|c| match &*c.borrow() {
         Some(c) => (c.view, c.flat, c.coarse, c.draw, c.settings.clone()),
@@ -763,6 +783,10 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
             scene.check()?;
             overlay(scene);
             Ok(pass(source.to_string(), defines))
+        }
+        Shaped::Each(texts) => {
+            overlay(Scene::default());
+            Ok(Next::Each { texts, _passed: Passed(PASSED.with(|p| p.replace(true))) })
         }
         Shaped::Rewrite(text) => {
             overlay(Scene::default());

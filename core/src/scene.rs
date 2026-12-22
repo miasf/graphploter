@@ -268,6 +268,8 @@ pub enum Write {
     Number(usize),
     /// 行の設定（`view`）の鍵
     Setting(String),
+    /// 行の設定（`view`）の鍵。書き込むのは座標でなく、下端と上端の間の割合（0〜1。範囲が後で変わっても、割合を保つ）
+    Share(String, f64, f64),
     /// スライダーの名前
     Param(String),
     /// スライダーの名前。点は商の貼った形（円・円柱・トーラス）の上にあり、つまんだ所を機能に聞いて元の値に戻す（`views/quotient/moves.rs`）
@@ -648,6 +650,7 @@ fn write_json(w: &Write) -> String {
         Write::None => "null".into(),
         Write::Number(k) => obj(&[("number", k.to_string())]),
         Write::Setting(s) => obj(&[("setting", text(s))]),
+        Write::Share(s, a, b) => obj(&[("share", arr([text(s), num(*a), num(*b)]))]),
         Write::Param(s) => obj(&[("param", text(s))]),
         Write::Turn(s) => obj(&[("turn", text(s))]),
     }

@@ -258,6 +258,11 @@ impl Nodes {
         self.n
     }
 
+    /// 等分なら、両端の式と区間の数（一般項 $a+\frac{k(b-a)}n$ を作るとき）
+    pub fn even(&self) -> Option<(Expr, Expr, usize)> {
+        if let Make::Even(a, b) = &self.make { Some((a.clone(), b.clone(), self.n)) } else { None }
+    }
+
     /// 端 $(a, b)$
     pub fn ends(&self) -> (f64, f64) {
         (self.a, self.b)
@@ -338,7 +343,7 @@ fn sub(a: Expr, b: Expr) -> Expr {
 }
 
 /// 数を短く書く（0.1 + 0.2 を 0.30000000000000004 と書かない）
-fn plain(v: f64) -> String {
+pub(super) fn plain(v: f64) -> String {
     if v == 0.0 {
         return "0".into();
     }
@@ -348,7 +353,7 @@ fn plain(v: f64) -> String {
 }
 
 /// 説明の文に出す数（6 桁）
-fn short(v: f64) -> String {
+pub(super) fn short(v: f64) -> String {
     if v == 0.0 || !v.is_finite() {
         return plain(v);
     }
@@ -742,6 +747,11 @@ fn by_letter(claims: &Claims, letter: &str) -> Result<Option<String>, String> {
     }
 }
 
+/// 文字が、分割の点の文字か（$x_k$ の x）
+pub(super) fn is_letter(x: &Expander, letter: &str) -> bool {
+    x.defs.seq(letter).is_none() && x.defs.get(letter).is_none() && by_letter(&x.defs.views, letter).is_ok_and(|f| f.is_some())
+}
+
 /// 分割の名前の値: 点の並び
 fn value(x: &mut Expander, claim: &Claim, of: &Use) -> Result<Option<Val>, String> {
     if !of.args.is_empty() {
@@ -810,7 +820,7 @@ fn uses(x: &Expander, e: &Expr) -> Option<Expr> {
         let letter = matches!(node, Expr::Index { .. }) || matches!(node, Expr::Var(v) if v != name);
         let of = match feature {
             Some("partition") => Some(name.to_string()),
-            Some("choice") => Some(LETTER.to_string()),
+            Some("choice") => claims.get(name).and_then(super::choice::letter_of).filter(|l| by_letter(claims, l).is_ok_and(|f| f.is_some())),
             _ if letter && x.defs.seq(name).is_none() => by_letter(claims, name).ok().flatten().map(|_| name.to_string()),
             _ => None,
         };
@@ -883,7 +893,7 @@ pub(crate) fn nodewidth(x: &mut Expander, args: &[Expr]) -> Result<Val, String> 
 // ---------------------------------------------------------------------------
 
 /// 画面に出す名前（`Delta1` → `Δ_1`）
-fn shown_name(name: &str) -> String {
+pub(super) fn shown_name(name: &str) -> String {
     match split_subscript(name) {
         Some(("Delta", d)) => format!("Δ_{d}"),
         _ if name == "Delta" => "Δ".into(),
@@ -892,7 +902,7 @@ fn shown_name(name: &str) -> String {
     }
 }
 
-fn subscript(k: usize) -> String {
+pub(super) fn subscript(k: usize) -> String {
     k.to_string().chars().map(|c| char::from_u32('₀' as u32 + c as u32 - '0' as u32).unwrap_or(c)).collect()
 }
 

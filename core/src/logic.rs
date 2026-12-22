@@ -212,6 +212,9 @@ fn undefined_set(n: &str) -> String {
     format!("集合 {n} は定義されていません（{n} = {{(x, y) | …}} の行を足してください）")
 }
 
+/// 座標が有理数かどうかを式にできないときの誤りの頭
+pub(crate) const NOT_DRAWN_Q: &str = "有理数の集合 ℚ は描けません";
+
 /// 点 p が集合 s に属するという条件
 pub fn member(p: &Expr, s: &SetE, sets: SetLookup) -> Result<Formula, String> {
     // 点の名前（定義 A = (1, 2)）は、その組の所属（A ∈ C。2026-12-09 の AB2c）
@@ -316,7 +319,7 @@ pub fn member(p: &Expr, s: &SetE, sets: SetLookup) -> Result<Formula, String> {
                 // 数 1 つなら、元の式から決める（√2 の近くの小数かどうかでなく）
                 _ => match crate::belongs::rational(p) {
                     Some(answer) => if answer? { Formula::True } else { Formula::False },
-                    None => return Err("有理数の集合 ℚ は描けません（どの区間にも詰まっていて、線や面になりません）".into()),
+                    None => return Err(format!("{NOT_DRAWN_Q}（どの区間にも詰まっていて、線や面になりません）")),
                 },
             }
         }

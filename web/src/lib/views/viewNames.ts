@@ -187,7 +187,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'family',
   'grid',
   'partition',
-  // 'choice',
+  'choice',
   // 'riemann',
   // 'netlimit',
   // 'measure',
@@ -240,6 +240,19 @@ export function viewDefinitionName(source: string): string | null {
   if (cut) return plainName(cut[1]) + (cut[2] ?? '')
   const chain = /^(?:\{Delta\}(?:_(?:(\d+)|\([A-Za-z]\)))?\s*:\s*)?(?:[^<>=:]+=\s*)?(?:[A-Za-z]|\{\w+\})_0\s*<[^<>=]/.exec(text)
   if (chain && !/<=|[>≤≥,;∣]/.test(text)) return `Delta${chain[1] ?? ''}`
+  // 選んだ元 c∈[0,1]・ζ_k∈[x_(k-1),x_k]（core/src/views/choice.rs の claim。右辺は集合 1 つだけ）
+  const chosen = /^([A-Za-z]|theta|phi|rho|sigma|tau|mu|nu|psi|\{\w+\})(?:_(?:(\d+)|(\([A-Za-z]\))))?\s*∈(.+)$/.exec(text)
+  if (chosen) {
+    // 座標・媒介変数の名前は、番号つき t_k だけ
+    const free = chosen[3] ? !/^[xyzwei]$/.test(chosen[1]) : !/^(?:[xyzwreituv]|theta|phi|rho)$/.test(chosen[1])
+    let set = chosen[4]
+    // 括弧の中を除いて、関係・論理・商・2ℤ が無いか
+    for (let before = ''; before !== set; ) {
+      before = set
+      set = set.replace(/\([^()[\]⦃⦄]*\)|\[[^()[\]⦃⦄]*\]|⦃[^()[\]⦃⦄]*⦄|[[(][^()[\]⦃⦄]*[\])]/g, 'S')
+    }
+    return free && !/[=<>≤≥≠∈∉∋⊂⊆⊊⊃⊇∧∨¬⇒⇐⇔∼,;:/]|[ℤℕℚ]\s*[^\s∩∪∖]|[^\s∩∪∖]\s*[ℤℕℚ]/.test(set) ? plainName(chosen[1]) + (chosen[2] ?? '') : null
+  }
   // 数の並び L = [1, 2, 4]（点の並び P = [(0,1), …] と、座標の名前は別の道）
   const list = /^([A-Za-z]|\{\w+\})(?:_?(\d+))?\s*=\s*\[(?!\s*\()[^\]]*,[^\]]*\]$/.exec(text)
   if (list && !/^[xyzwr]$/.test(list[1])) return plainName(list[1]) + (list[2] ?? '')

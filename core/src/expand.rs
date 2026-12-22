@@ -2978,7 +2978,8 @@ impl<'a> Expander<'a> {
                 let f = match as_map {
                     Some(v) => Some(v),
                     None => match self.def_value(name) {
-                    Err(e) if *primes == 0 && e.contains("'#") => {
+                    // 1_ℚ(x) を使う関数は、引数を入れてから有理数かどうかを決める（文書 28 の 2.3a）
+                    Err(e) if *primes == 0 && (e.contains("'#") || e.starts_with(crate::logic::NOT_DRAWN_Q)) => {
                         self.stack.truncate(depth);
                         if let Some(value) = self.apply_at_limit_sample(name, args)? {
                             return Ok(value);

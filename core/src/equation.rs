@@ -1072,8 +1072,8 @@ fn logic_outside(source: &str, cases: bool) -> bool {
             }
             // 軌跡の範囲 `t ∈ ℝ`（文書 6 の L5）も、その行の中だけの記号。
             // 集合の上の Σ・Π の添字の条件 `@sumset(n; n ∈ ⦃1, 4, 9⦄)` も、その和の中だけの記号（行を論理式にしない。2026-12-09 の AB3）。
-            // 最小・最大の範囲 `@min(t∈(0,1)) f` も（文書 26 の SN13）
-            if (matches!(name.as_str(), "intset" | "locus" | "envelope" | "sumset" | "prodset" | "max" | "min" | "sup" | "inf") || (cases && name == "cases")) && chars.get(open) == Some(&'(') {
+            // 最小・最大の範囲 `@min(t∈(0,1)) f` も（文書 26 の SN13）。指示関数 1_ℚ(ζ_k) は数で、選んだ元の上限の下の集合 `@choicesup(c∈A)` も（文書 28）
+            if (matches!(name.as_str(), "intset" | "locus" | "envelope" | "sumset" | "prodset" | "max" | "min" | "sup" | "inf" | "indicator") || name.starts_with("choice") || (cases && name == "cases")) && chars.get(open) == Some(&'(') {
                 // 対応する ')' まで飛ばす
                 let mut depth = 0usize;
                 let mut j = open;
@@ -1256,6 +1256,8 @@ fn compile_row(source: &str, params: &Params, space: &Space) -> Result<Plot, Str
     match crate::views::row(source, params, space)? {
         crate::views::Next::No => rest(source),
         crate::views::Next::Done(plot) => Ok(plot),
+        // 番号ごとの線（文書 28 の 2.3）
+        crate::views::Next::Each { texts, _passed } => texts.iter().map(|t| rest(t)).collect::<Result<_, _>>().map(Plot::Multi),
         crate::views::Next::Pass { text, defines, _passed } => {
             let plot = rest(&text)?;
             // 機能が引き受けた行を今までの道で描いた: 定義の行の印が無ければ付ける

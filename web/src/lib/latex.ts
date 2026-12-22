@@ -1747,12 +1747,50 @@ class Converter {
   }
 
   /**
+   * 選んだ元の上限・下限・最大・最小（文書 28 の 2.3a）: `\sup_\zeta E`・`\max_c E`・`\sup_{\zeta_k\in[x_{k-1},x_k]}E`・`\inf_{c\in A}E` →
+   * `@choicesup({zeta}) E`・`@choicesup({zeta}_(k)∈[…]) E`・`@choiceinf(c∈A) E`。どれも今までは誤りだった形だけ。区間 1 つか ℝ の `\sup_{t\in[0,1]}` と、
+   * 順序の関係を付けた `\sup_R S`（後ろに R が出てこない）は今までの道。当てはまらなければ何も読まずに false
+   */
+  private choiceExtreme(t: Token): boolean {
+    if (!['\\sup', '\\inf', '\\max', '\\min'].includes(t) || this.peek() !== '_') return false
+    const save = this.i
+    this.i++
+    const sub = this.rawTokens().filter((x) => !SPACES.has(x))
+    const inAt = sub.indexOf('\\in')
+    const head = inAt < 0 ? sub : sub.slice(0, inAt)
+    const greek = /^\\(?:alpha|beta|gamma|delta|(?:var)?epsilon|zeta|eta|kappa|lambda|mu|nu|xi|sigma|tau|chi|psi|omega|theta|phi)$/.test(head[0] ?? '')
+    const latin = /^[A-Za-z]$/.test(head[0] ?? '')
+    const numbered = head[1] === '_'
+    const read = () => {
+      if (!(greek || latin) || !(head.length === 1 || numbered)) return null
+      if (inAt < 0) {
+        // \max_k Δx_k は幅。\sup_R S の R は順序の関係
+        if (t === '\\max' && this.toks[this.skipSpaces()] === '\\Delta') return null
+        if (latin && (t === '\\sup' || t === '\\inf') && !this.toks.slice(this.i).includes(head[0])) return null
+        return new Converter([head[0]]).run().trim()
+      }
+      const set = new Converter(['k', '\\in', ...sub.slice(inAt + 1)]).run()
+      const text = set.slice(set.indexOf('∈') + 1).trim()
+      if (!numbered && (text === 'ℝ' || (/^[[(].*[\])]$/.test(text) && !/[∪∩∖⦃ℚℤℕ]/.test(text)))) return null
+      return `${new Converter(head).run().trim()}∈${text}`
+    }
+    const of = read()
+    if (of === null) {
+      this.i = save
+      return false
+    }
+    this.out += ` @choice${t.slice(1)}(${of}) `
+    return true
+  }
+
+  /**
    * 測度・分割の、名前と括弧の書き方。当てはまらなければ何も読まずに false:
    * - 数える測度 `\#` → `{count}`、`\#A`・`\#\{1,2,5\}` → `{count}(⦃1,2,5⦄)`
    * - 測度の引数の波括弧 `\mu(\{0\})`・`\mu^*(\{1,2\})` は有限集合 `mu (⦃0⦄)`
    * - `\inf_\Delta U(f,\Delta)` → `@infpart U(f,{Delta})`（`\sup` は `@suppart`）、`\max_k\Delta x_k` → `@mesh(x)`
    */
   private measureNotation(t: Token): boolean {
+    if (this.choiceExtreme(t)) return true
     if ((t === '\\inf' || t === '\\sup' || t === '\\max') && this.peek() === '_') {
       const save = this.i
       this.i++
