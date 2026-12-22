@@ -551,7 +551,7 @@ $\lvert\Delta\rvert\to0$・$d(\Delta)\to0$ の表記そのものを一般にや�
 
 2026-12-23、枝 `claude/rl9`（$n$ 重・線・面・流束・$m$ 次元のリーマン和）。
 
-**作ったもの**（`core/src/views/riemann/pieces.rs` と `pieces/form.rs`・`read.rs`・`rows.rs`・`draw.rs`、テストは `core/tests/view_riemann_pieces.rs` 27 個・`web/src/lib/riemannView.test.ts`）
+**作ったもの**（`core/src/views/riemann/pieces.rs` と `pieces/form.rs`・`read.rs`・`rows.rs`・`draw.rs`、テストは `core/tests/view_riemann_pieces.rs` 28 個・`web/src/lib/riemannView.test.ts`）
 
 - **1 つの作り** `Pieces`: 写像 $\Phi$（書かなければ恒等）・分割ごとの点と代表点（1 変数の `Sum` をそのまま使う）・足す関数。小片は $m$ 本の辺のベクトルを持ち（恒等なら座標の幅、$m=1$ なら弦、$m\ge2$ なら $\Phi_{u_d}\Delta u_d$）、
   数の関数は 値 × $\sqrt{\det(e_a\cdot e_b)}$、ベクトルの関数は $F\cdot e_1$ か $\det(F,e_1,\ldots,e_m)$。種類 `Sort` は名前と絵だけを分ける
@@ -587,7 +587,7 @@ $\lvert\Delta\rvert\to0$ の分割の組は、分割ごとに `spread::Nearby` �
 - 「この和を行にする」の代表点は真ん中、区間の数は線 12・2 重 8 × 8・3 重 4 × 4 × 4
 
 **口を足した所**（どれも、今まで誤りだった形だけ）: `latex.ts`（`\Delta_1\times`）・`parser.rs`（$S_u(a,b)$ の引数の名前での偏微分。印 `S%by:u`）・`parser/notation.rs`（括弧で包んだ $(\Delta_1\times\Delta_2)$）・`expand.rs`（その値）・
-`views/mod.rs`（`Shaped::Recast`: 書き直した文を描いて絵を重ねる・`ASKS` の `sumrows`）・`partition.rs`（文字の決まり、$\sum_{j=1}^n$ の $n$ は $j$ の付いた点の分割の数）・`choice/reach.rs` の `reach_box`・`choice/place.rs` の `box_of`
+`views/mod.rs`（`Shaped::Recast`: 書き直した文を描いて絵を重ねる・`ASKS` の `sumrows`）・`scene.rs` の `Scene::value_only`（高さが和の値の平面 $z=$ 定数 を描かない。3D で柱を隠すため。1 変数の和の行は今までどおり描く）・`partition.rs`（文字の決まり、$\sum_{j=1}^n$ の $n$ は $j$ の付いた点の分割の数）・`choice/reach.rs` の `reach_box`・`choice/place.rs` の `box_of`
 
 **直した不具合**
 
@@ -607,7 +607,7 @@ $\lvert\Delta\rvert\to0$ の分割の組は、分割ごとに `spread::Nearby` �
 - 答えの表（2.5a (c)）の値は全部合う。自分で手計算した例は 30 ほど（折れ線・平らな板・円環・$x-y$ の任意の代表点・場合分けの円板など。テストの中に計算を書いた）
 - 1 行の計算（クラウドの 4 コア・ネイティブの fasttest。値・本来の形・絵・小さなグラフ・∫ との差まで）: 2 重 40 ms ほど・線 15〜60 ms・面 0.05〜0.33 秒（厳密値と、大きさの簡約がほとんど）・$S^3$ の 8 個 0.7 秒・600 万個の 2 重の和 0.5 秒
 - 行の比べ（`row_digest`。サンプルの全部の 2,398 行を、始めの `c435474` とこの枝で）: 種類の文が変わった行は 0。違うのは、同じ版を 2 回流しても違う 137 行とちょうど同じ行だけ。**今までのサンプルの $\sum$ の行で、絵が新しく付いたものは無い**
-- core の全体（nextest）: 3,343 個通過・落ちた 0・飛ばした 124（ignore の印）。web: `npm run check` 誤り 0、`npm test` 137 ファイル通過
+- core の全体（nextest）: 3,344 個通過・落ちた 0・飛ばした 124（ignore の印）。web: `npm run check` 誤り 0、`npm test` 137 ファイル通過
 - サンプル 4 個を、スライダーの全部の値（144 通り）で描いて誤り 0
 - 画面（クラウドの Chrome・ソフトウェアの描画）: サンプル 4 個と「この和を行にする」5 通り（円板・端が動く累次積分・円・球面の流束・限りの無い範囲）で console の誤り 0。押したボタンも、⚙ の 4 項目も、前後で位置が同じ。幅 390 で横にはみ出さない
 - 直した期待: `view_partition.rs` の「$\Delta_1$・$\Delta_2$ があると $x_1$ は決まらない」（$\Delta_1$ の点になった。ほかの名前の分割が 2 つなら、今までどおり誤り）、`views.test.ts` の機能の行の一覧（$\tau_k$・$\sigma_i$・$\zeta_i$ を足した）
