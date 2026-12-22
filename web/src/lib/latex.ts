@@ -1693,7 +1693,8 @@ class Converter {
     const p = new Converter(sup).run()
     const over = bracketSpan(sub, k, ['('])
     if (!over) return ` @lpnorm(${inner},${p}) `
-    const set = lineSetText(over.inner, false)
+    // 平面の L^2([0,1]×[0,1]) は、区間の直積
+    const set = lineSetText(over.inner, false) ?? (over.inner.includes('\\times') && over.inner.includes('[') ? setText(over.inner) : null)
     return set !== null ? ` @lpnormon(${inner},${p},${set}) ` : ` @lpnorm(${inner},${p},${new Converter(over.inner).run()}) `
   }
 
@@ -1710,6 +1711,36 @@ class Converter {
     return true
   }
 
+  /** 位置 k から始まる項の終わり（括弧の外の +・−・関係・カンマ・閉じ括弧の手前） */
+  private termEnd(k: number): number {
+    const open = new Set(['{', '(', '[', '\\{', '\\lfloor', '\\lceil', '\\lvert', '\\lVert', '\\langle'])
+    const close = new Set(['}', ')', ']', '\\}', '\\rfloor', '\\rceil', '\\rvert', '\\rVert', '\\rangle'])
+    const stop = new Set(['+', '-', '=', '<', '>', ',', ';', '&', '\\\\', '\\le', '\\leq', '\\ge', '\\geq', '\\lt', '\\gt', '\\ne', '\\neq', '\\pm', '\\mp', '\\to', '\\in', '\\quad', '\\qquad'])
+    let depth = 0
+    let bars = 0
+    let j = k
+    for (; j < this.toks.length; j++) {
+      const t = this.toks[j]
+      if (t === '\\left') {
+        depth++
+        j++
+      } else if (t === '\\right') {
+        if (depth === 0) break
+        depth--
+        j++
+      } else if (open.has(t)) depth++
+      else if (close.has(t)) {
+        if (depth === 0) break
+        depth--
+      } else if (depth === 0 && t === '|') {
+        // 中で始まった |f| の終わりでなければ、外の | の閉じ
+        if (bars === 0 && j > k) break
+        bars = 1 - bars
+      } else if (depth === 0 && bars === 0 && stop.has(t) && !(t === '-' && j === k)) break
+    }
+    return j
+  }
+
   /** 本質的な上限・下限（名前は読んだ後）→ `@esssup(f)`・`@esssup(f,集合)` */
   private essential(op: string) {
     let set = ''
@@ -1719,30 +1750,13 @@ class Converter {
       const parts = splitTop(sub, (t) => t === '\\in')
       set = `,${setText(parts.length === 2 ? parts[1] : sub)}`
     }
+    // 関数は、後ろの 1 つの項（ess sup x²・ess sup ⌊x⌋ sin x。+ と関係の手前まで）。(f) だけなら括弧の中
     const k = this.skipSpaces()
+    const end = this.termEnd(k)
     const paren = bracketSpan(this.toks, k, ['('])
-    let f = ''
-    if (paren) {
-      this.i = paren.next
-      f = new Converter(paren.inner).run()
-    } else {
-      this.i = k
-      f = k < this.toks.length ? this.arg() : ''
-      // f(x)・\mathbf 1_A(x) の続き
-      while (f !== '' && ['_', '(', '\\left'].includes(this.peek() ?? '')) {
-        const saved = this.out
-        this.out = f
-        const next = this.toks[this.i++]
-        this.token(next)
-        if (next === '(') {
-          this.seq(')')
-          this.i++
-          this.out += ')'
-        }
-        f = this.out
-        this.out = saved
-      }
-    }
+    const alone = paren !== null && this.skipSpaces(paren.next) >= end
+    const f = new Converter(alone ? paren.inner : this.toks.slice(k, end)).run()
+    this.i = Math.max(end, k)
     if (f.trim() === '') throw new LatexError(`${op === 'esssup' ? 'ess sup' : 'ess inf'} の後には、関数を書いてください`)
     this.out += ` @${op}(${f.trim()}${set}) `
   }
@@ -3842,7 +3856,8 @@ function measureDifferentialAfter(toks: Token[], start: number): MeasureDifferen
       const inner = span?.inner.filter((x) => !SPACES.has(x)) ?? []
       return inner.length === 1 && (/^[a-z]$/.test(inner[0]) || DIFF_GREEK.has(inner[0])) ? inner[0] : null
     }
-    if (MEASURE_LETTERS.has(head)) {
+    // 乱数の分布 dP_X も
+    if (MEASURE_LETTERS.has(head) || (head === 'P' && toks[q + 1] === '_')) {
       const after = head === '\\#' ? q + 1 : limitsAt(toks, q).k
       const span = bracketSpan(toks, after, ['('])
       const v = single(span)
@@ -9116,6 +9131,20 @@ export function namedFigureLatex(latex: string): string | null {
 }
 
 /**
+ * 右辺が、区間で書いた数直線の集合か: `[0,1]\cup[2,3]`・`(0,1]`・`[0,1]\setminus\mathbb{Q}` と、∫_A の範囲に使える数 2 つの並び `[0,1]`
+ * （文書 28 の RL5。計算エンジンの `measure.rs` の `of_intervals`・`lebesgue.rs` の `interval_row` と同じ形）
+ */
+function writtenLineSet(rest: Token[]): boolean {
+  const toks = rest.filter((t) => t !== '\\left' && t !== '\\right')
+  if (toks.some((t) => ['\\cup', '\\cap', '\\setminus'].includes(t))) return lineSetText(rest, false) !== null
+  if (toks[0] !== '[' && toks[0] !== '(') return false
+  // 括弧 1 組だけ: (0,1) は点なので、丸括弧どうしは除く
+  const last = toks[toks.length - 1]
+  const one = splitTop(rest.slice(rest[0] === '\\left' ? 2 : 1, rest[0] === '\\left' ? -2 : -1), (t) => t === ',').length === 2
+  return one && ((toks[0] === '[' && (last === ']' || last === ')')) || last === ']')
+}
+
+/**
  * 行が集合の定義（図形の名前の行 `C: x^2+y^2=1`・`C = \{(x,y)\mid …\}`）なら、範囲の名前（[`regionNameOf`] の形 C・C_1）と集合の LaTeX。
  * 範囲の欄が空の ∮_C は、計算エンジンがこの定義を引く（AB2c）。画面は、この名前の欄を隠し、積分の分類にこの集合を使う（2026-12-09 の AB4）
  */
@@ -9126,8 +9155,9 @@ export function sheetSetDefinition(latex: string): { name: string; set: string }
     if (eq <= 0) return null
     const name = regionNameOf(toks[0] === '{' && toks[eq - 1] === '}' ? toks.slice(1, eq - 1) : toks.slice(0, eq))
     const rest = toks.slice(eq + 1)
-    if (name === null || !(rest[0] === '\\{' || (rest[0] === '\\left' && rest[1] === '\\{'))) return null
-    return { name, set: joinToks(rest) }
+    if (name === null) return null
+    const braces = rest[0] === '\\{' || (rest[0] === '\\left' && rest[1] === '\\{')
+    return braces || writtenLineSet(rest) ? { name, set: joinToks(rest) } : null
   } catch {
     return null
   }

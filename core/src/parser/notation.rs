@@ -127,6 +127,9 @@ impl Parser<'_> {
         }
         match self.at(k + 1) {
             Some(Tok::Var(n)) if end == k + 2 => return crate::expand::is_set_name(n) || numbered(n).is_some(),
+            // 不連続点の集合 D_(f)・{disc}(f)
+            Some(Tok::Var(n)) if n == "D" && self.at(k + 2) == Some(&Tok::Sub) && self.close_of(k + 3) == Some(end - 1) && self.function_name(k + 4).is_some() => return end == k + 6,
+            Some(Tok::Var(n)) if n == "disc" && self.close_of(k + 2) == Some(end - 1) && self.function_name(k + 3).is_some() => return end == k + 5,
             // 番号つきの集合 A_(n)
             Some(Tok::Var(n)) if self.at(k + 2) == Some(&Tok::Sub) && self.close_of(k + 3) == Some(end - 1) => {
                 return crate::views::measure::numbered_set(n, &Expr::Num(1.0)).is_some();

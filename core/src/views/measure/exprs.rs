@@ -132,6 +132,28 @@ fn term(e: &Expr, free: &str, params: &Params) -> Option<Term> {
     .0
 }
 
+/// 厳密値の道の答え
+pub(super) enum Proof {
+    Value(Expr),
+    /// 発散すると示せた
+    Endless,
+    Unknown,
+}
+
+/// 数だけの式（広義の積分）が、厳密値の道で値を持つか、発散と示せるか
+pub(super) fn proof(e: &Expr, params: &Params) -> Proof {
+    let defs = crate::expand::current_defs();
+    let (found, _) = crate::exact::with_work_limit(WORK, || {
+        let t = Converter::new(&defs, params).term(e);
+        if crate::exact::exhausted() { Err(crate::exact::Stop::TimeUp) } else { t }
+    });
+    match found {
+        Ok(t) if t.is_number() => back(&t).map_or(Proof::Unknown, Proof::Value),
+        Err(crate::exact::Stop::NotExist(why)) if why.contains("発散") => Proof::Endless,
+        _ => Proof::Unknown,
+    }
+}
+
 fn back(t: &Term) -> Option<Expr> {
     crate::parser::parse(&latex::to_engine(t)).ok()
 }

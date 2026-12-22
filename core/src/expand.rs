@@ -3164,7 +3164,15 @@ impl<'a> Expander<'a> {
                 Some(args) => Val::S(self.sum_or_prod(op == "sum", var, &args, body)?),
                 None => Val::S(self.sum_or_prod(op == "sum", var, args, body)?),
             },
-            Expr::Binder { op, var, args, body } if op == "int" => Val::S(self.integral(var, args, body)?),
+            // 𝟏_ℚ を使う関数は、測度 0 の点を除いた値にする（今までは誤り。文書 28 の D3）
+            Expr::Binder { op, var, args, body } if op == "int" => {
+                let spelled = crate::views::measure::lebesgue::spelled_body(self, var, body);
+                let body = spelled.as_ref().unwrap_or(body);
+                Val::S(match self.integral(var, args, body) {
+                    Err(e) => crate::views::measure::lebesgue::rational_integral(self, var, args, body).unwrap_or(Err(e))?,
+                    v => v?,
+                })
+            }
             Expr::Binder { op, var, args, body } if op == "laplace" || op == "ilaplace" => Val::S(self.laplace(op == "ilaplace", var, args, body)?),
             Expr::Binder { op, var, args, body } if op == "evaldiff" => {
                 let [lo, hi] = args.as_slice() else { return Err("評価の角括弧に下端と上端を付けてください".into()) };
@@ -8709,6 +8717,10 @@ impl<'a> Expander<'a> {
             } else {
                 return Err(format!("; の後の {m} は使えません（{{vec}} か {{d_s}} のように書いてください）"));
             }
+        }
+        // 数直線の集合を決めた名前 A の ∫_A f dx（文書 28 の RL5。平面の範囲として読むと、いつも誤り）
+        if let Some(v) = crate::views::measure::lebesgue::over_line(self, args) {
+            return v;
         }
         let chains: Vec<Expr> = args[1..args.len() - 1].iter().filter(|a| !matches!(a, Expr::Op { op, .. } if op.starts_with("mode:"))).cloned().collect();
         // 複素積分 ∫_C f(z) dz（文書 6 の Z1）: d の文字が z だけで、経路が複素数の経路の書き方のどれかに当たるときだけ。

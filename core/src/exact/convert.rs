@@ -205,7 +205,14 @@ impl<'a> Converter<'a> {
             }
             Expr::Op { op, args } if crate::views::has(op) => self.view_form(op, args)?,
             Expr::Binder { op, var, args, body } => match handler(op) {
-                Some(h) => h(self, var, args, body)?,
+                Some(h) => match h(self, var, args, body) {
+                    // 𝟏_ℚ を使う積分は、測度 0 の点を除いた式で（文書 28 の D3）
+                    Err(Stop::NotFound(why)) if op == "int" => match crate::views::measure::lebesgue::exact_integral(var, args, body, self.params) {
+                        Some(e) => self.term(&e)?,
+                        None => return Err(Stop::NotFound(why)),
+                    },
+                    r => r?,
+                },
                 None => return Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
             },
             Expr::Op { op, args } if op == "at" => self.at(args)?,
@@ -213,6 +220,9 @@ impl<'a> Converter<'a> {
             Expr::Op { op, args } if op == "intset" => {
                 if matches!(args.get(2), Some(Expr::Op { op: mode, .. }) if mode == "mode:d_z") {
                     super::residue::contour_handler(self, args)?
+                } else if let Some(form) = crate::views::measure::exact_form(op, args, self.params) {
+                    // 測度 μ での積分・数直線の集合の上の積分（文書 28 の RL5）
+                    self.term(&form.map_err(Stop::NotFound)?)?
                 } else {
                     super::multiple::region(self, args)?
                 }

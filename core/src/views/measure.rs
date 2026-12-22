@@ -40,15 +40,18 @@
 
 mod draw;
 mod exprs;
+#[path = "lebesgue.rs"]
+pub(crate) mod lebesgue;
 mod mass;
 mod read;
 mod sets;
 mod tail;
 
-use super::{soon, Claim, Known, Row, Shaped, Use};
+use super::{Claim, Known, Row, Shaped, Use};
 use crate::eval::Params;
 use crate::expand::{split_subscript, Expander, Val};
 use crate::parser::{BinOp, Expr, Formula, SetE, Tok, MEASURE};
+use crate::scene::Scene;
 pub use mass::{Kind, Mass, Measure, Part};
 pub(crate) use mass::Meter;
 use read::Held;
@@ -199,19 +202,25 @@ fn command(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Val, String> {
 
 /// 厳密値の道に渡す、命令の値の式。命令でなければ None、数値でしか決まらなければ理由
 pub(crate) fn exact_form(op: &str, args: &[Expr], params: &Params) -> Option<Result<Expr, String>> {
-    if !matches!(op, "measure" | "outermeasure" | "innermeasure" | "outercontent" | "innercontent" | "length" | "area" | "volume" | "size") {
-        return None;
-    }
+    let own = matches!(op, "measure" | "outermeasure" | "innermeasure" | "outercontent" | "innercontent" | "length" | "area" | "volume" | "size");
     let defs = crate::expand::current_defs();
     let mut x = Expander::new(&defs, params);
+    if !own {
+        return lebesgue::exact_form(&mut x, op, args).map(ready);
+    }
     if taken(&mut x, args).is_some() {
         return None;
     }
-    Some(mass(&mut x, op, args).and_then(|m| match m {
+    Some(ready(mass(&mut x, op, args)))
+}
+
+/// 厳密値の道に渡せる大きさの式
+fn ready(m: Result<Mass, String>) -> Result<Expr, String> {
+    match m? {
         m if m.value.is_infinite() => Err("値が ∞ です".into()),
         m if !m.exact => Err("集合の端か、和が数値でしか決まりません".into()),
         m => Ok(m.expr),
-    }))
+    }
 }
 
 /// $\mu(A)$
@@ -277,47 +286,50 @@ pub(crate) fn pointmass(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
     Err(NOT_A_NUMBER.into())
 }
 
-/// $\int_A f\,d\mu$
-pub(crate) fn lebint(_: &mut Expander, args: &[Expr]) -> Result<Val, String> {
-    // dx と書いた区間の和・ℝ の上の積分は、測度の言葉を出さない
-    let plain = matches!(args.get(2), Some(Expr::Var(m)) if m == "dx");
-    Err(soon(if plain { "区間の和・ℝ・有限集合の上の積分" } else { "測度の積分 ∫ f dμ" }))
+/// $\int_A f\,d\mu$（計算は `lebesgue.rs`）
+pub(crate) fn lebint(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    lebesgue::lebint(x, args)
 }
 
 /// 測度 μ を決めた図の、平面の集合・名前の集合の上の $\int_A f\,d\mu$。`args` は `@intset` の引数（[変数の組, 条件…, 印 `mode:…`…, 中身]。
 /// 印 `mode:by_mu` の名前が測度）
-pub(crate) fn over_region(_: &mut Expander, _: &[Expr]) -> Result<Expr, String> {
-    Err(soon("測度の積分 ∫_A f dμ"))
+pub(crate) fn over_region(x: &mut Expander, args: &[Expr]) -> Result<Expr, String> {
+    lebesgue::over_region(x, args)
+}
+
+/// ノルム・本質的な上限の値
+fn essential(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Val, String> {
+    let m = lebesgue::norms::mass(x, op, args)?;
+    lebesgue::told(x, m)
 }
 
 /// $\lVert f\rVert_p$・$\lVert f\rVert_{L^p(\mu)}$
-pub(crate) fn lpnorm(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("L^p ノルム"))
+pub(crate) fn lpnorm(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    essential(x, "lpnorm", args)
 }
 
 /// $\lVert f\rVert_{L^p(A)}$
-pub(crate) fn lpnormon(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("L^p ノルム"))
+pub(crate) fn lpnormon(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    essential(x, "lpnormon", args)
 }
 
 /// 本質的な上限
-pub(crate) fn esssup(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("本質的な上限 ess sup"))
+pub(crate) fn esssup(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    essential(x, "esssup", args)
 }
 
 /// 本質的な下限
-pub(crate) fn essinf(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("本質的な下限 ess inf"))
+pub(crate) fn essinf(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    essential(x, "essinf", args)
 }
 
 // ---------------------------------------------------------------------------
 // 集合の行（逆像・上極限）と、番号つきの集合
 // ---------------------------------------------------------------------------
 
-/// 名前で運ぶ集合（[`crate::expand::set_def`] から）: 不連続点の集合。中身は RL5（今は無いので、使う所が「集合ではありません」と言う）
+/// 名前で運ぶ集合（[`crate::expand::set_def`] から）: 不連続点の集合。決められなければ `None`（使う所が「決められません」と言う）
 pub(crate) fn named_set(name: &str) -> Option<SetE> {
-    let _function = name.strip_prefix(DISCONTINUITIES)?;
-    None
+    lebesgue::almost::discontinuities(name.strip_prefix(DISCONTINUITIES)?).ok()
 }
 
 /// 文が、今まで行として読めなかった集合（逆像・上極限・下極限）を使っているか
@@ -353,11 +365,29 @@ fn inverted(text: &str) -> Vec<String> {
 /// 引き受けた集合の行の右辺の文
 struct SetText(String);
 
-/// 集合の行 `S=f^(-1)([1,4])`・`S=@limsup(n,∞) A_(n)` の名前と右辺
+/// 区間を使った集合の書き方 `[0,1]∪[2,3]`・`[0,1]∖ℚ`・`(0,1]`・`B∪C`（C は行 `C=[2,3]`）か。どれも今までは誤りだった
+fn of_intervals(right: &str, known: &Known) -> bool {
+    let half = |t: &str| t.starts_with('(') && t.ends_with(']') || t.starts_with('[') && t.ends_with(')') && !t.contains(['∪', '∩', '∖', '△']);
+    if !right.contains(['∪', '∩', '∖', '△']) && !half(right) {
+        return false;
+    }
+    fn uses(s: &SetE, known: &Known) -> bool {
+        match s {
+            SetE::Interval { .. } => true,
+            SetE::Named(n) => known.lines.iter().any(|l| l.split_once('=').is_some_and(|(h, r)| crate::expand::set_def_name(h) == *n && r.trim().starts_with('[') && r.trim().ends_with(']') && !r.contains(['∪', '∩', '∖', '△']))),
+            SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => uses(a, known) || uses(b, known),
+            SetE::Complement(a) => uses(a, known),
+            _ => false,
+        }
+    }
+    crate::parser::parse_set(right, &[]).is_ok_and(|s| uses(&s, known))
+}
+
+/// 集合の行 `S=f^(-1)([1,4])`・`S=@limsup(n,∞) A_(n)`・`A=[0,1]∪[2,3]` の名前と右辺
 fn set_line<'l>(line: &'l str, known: &Known) -> Option<(String, &'l str)> {
     let (left, right) = line.split_once('=')?;
     let right = right.trim();
-    if !new_set(right) || !alone(right) {
+    if !new_set(right) && !of_intervals(right, known) || !alone(right) {
         return None;
     }
     let name = crate::expand::set_def_name(left);
@@ -427,7 +457,7 @@ pub(crate) fn claimed_set(claims: &super::Claims, name: &str, params: &Params) -
             }
         }
     }
-    let s = crate::parser::parse_set(&first, &crate::expand::names()).ok()?;
+    let s = lebesgue::named(&crate::parser::parse_set(&first, &crate::expand::names()).ok()?);
     Some(tail::open(&s, params).unwrap_or(s))
 }
 
@@ -467,6 +497,25 @@ pub(crate) fn numbered_set(name: &str, index: &Expr) -> Option<SetE> {
 // ---------------------------------------------------------------------------
 // 行
 // ---------------------------------------------------------------------------
+
+/// 区間を使った集合の行 `A=[0,1]∪[2,3]`: 今までの数直線の集合の絵。ℚ のあるもの（どの区間にも詰まっている）は、軸の上の線と説明
+fn interval_row(row: &Row, head: &str, body: &str) -> Result<Shaped, String> {
+    let s = lebesgue::named(&crate::parser::parse_set(body, &crate::expand::names()).map_err(|e| e.to_string())?);
+    if !sets::rational_inside(&Formula::Set(s.clone()), 0) {
+        let text = written(&s, row.params).ok_or("この集合は、まだ描けません")?;
+        return set_row(row, &format!("{head}="), &text);
+    }
+    let c = sets::Sets::new(row.params);
+    let c = c.line(&s).ok_or_else(|| c.unknown(&s))?;
+    let mut scene = Scene::new(if c.countable() { "有理数だけの集合（どの区間にも詰まっていて、長さは 0）" } else { "有理数を除いた集合（長さは、除く前と同じ）" });
+    if row.draw {
+        let line = draw::axis(row);
+        if let Some(spans) = mass::seen(&s, row.params, line.lo, line.hi) {
+            draw::set_on_axis(&mut scene, &line, &spans);
+        }
+    }
+    Ok(Shaped::Scene(scene))
+}
 
 /// 集合だけの行を、今までの道が読む形 `⦃x∣x∈(…)⦄` に
 fn set_row(row: &Row, head: &str, text: &str) -> Result<Shaped, String> {
@@ -561,6 +610,29 @@ fn last_group(text: &str) -> Option<String> {
     Some(chars[open + 1..chars.len() - 1].iter().collect())
 }
 
+/// $\int_Af\,d\mu$ だけの行に、A の上だけの塗りを重ねる。ノルム・ess sup だけの行は、説明の文だけ
+fn lebesgue_row(row: &Row) -> Option<Shaped> {
+    let text = row.source;
+    for (head, word) in [("@lpnorm", "L^p ノルムの値"), ("@esssup(", "本質的な上限の値"), ("@essinf(", "本質的な下限の値")] {
+        if text.starts_with(head) {
+            let e = crate::parser::parse_with(text, &crate::expand::names()).ok()?;
+            if matches!(&e, Expr::Op { op, .. } if head.contains(op.as_str().trim_end_matches("on"))) {
+                crate::expand::set_kind(word.into());
+            }
+            return None;
+        }
+    }
+    if !row.draw || !text.starts_with("@lebint(") && !text.starts_with("@intset(") {
+        return None;
+    }
+    let e = crate::parser::parse_with(text, &crate::expand::names()).ok()?;
+    let defs = crate::expand::current_defs();
+    let mut x = Expander::new(&defs, row.params);
+    let (q, kind) = lebesgue::painted(&mut x, &e)?;
+    crate::expand::set_kind(kind.into());
+    Some(Shaped::Over(lebesgue::draw::scene(row, &mut x, &q)))
+}
+
 /// 測度の行・$\mu(A)$ の行の絵
 pub fn row(row: &Row) -> Result<Shaped, String> {
     let text = row.source;
@@ -576,9 +648,22 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         }
         if let Some(SetText(body)) = data.and_then(|d| d.downcast_ref::<SetText>()) {
             let head = text.split_once('=').map_or("", |(l, _)| l);
+            if !new_set(body) {
+                return interval_row(row, head.trim(), body);
+            }
             return set_row(row, &format!("{}=", head.trim()), body);
         }
         return Ok(Shaped::No);
+    }
+    if let Some(r) = lebesgue::almost::row(row).or_else(|| lebesgue::almost::disc_row(row)) {
+        return r;
+    }
+    if let Some(shaped) = lebesgue::almost::split_row(row) {
+        return Ok(shaped);
+    }
+    lebesgue::almost::riemann_note(text, row.params);
+    if let Some(shaped) = lebesgue_row(row) {
+        return Ok(shaped);
     }
     if let Some(shaped) = endless_row(row) {
         return Ok(shaped);

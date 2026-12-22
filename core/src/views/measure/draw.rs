@@ -28,16 +28,16 @@ const DRAWN: f64 = 4096.0;
 const COVERED: usize = 60;
 
 const DENSITY: &str = "密度";
-const POINTS: &str = "点の重み";
+pub(super) const POINTS: &str = "点の重み";
 const ABOVE: &str = "集合の上の部分";
 
 /// 数直線の密度を、x の並びで計算する道具
-struct Line<'a, 'r> {
-    row: &'a Row<'r>,
-    lo: f64,
-    hi: f64,
+pub(super) struct Line<'a, 'r> {
+    pub row: &'a Row<'r>,
+    pub lo: f64,
+    pub hi: f64,
     /// 表示範囲の高さ
-    tall: f64,
+    pub tall: f64,
 }
 
 /// ⚙ の段の数
@@ -46,7 +46,7 @@ fn stages(row: &Row) -> u32 {
 }
 
 /// ⚙ で、点の重み・塗りを描くか
-fn shows(row: &Row, key: &str) -> bool {
+pub(super) fn shows(row: &Row, key: &str) -> bool {
     row.settings.on(key, true)
 }
 
@@ -240,6 +240,16 @@ fn painted(scene: &mut Scene, row: &Row, fills: &[P3], role: Role, name: &str) {
     }
 }
 
+/// [`painted`] の、名前・色の付いた層のもの
+pub(super) fn painted_named(scene: &mut Scene, row: &Row, layer: Layer) {
+    let points: Vec<P3> = layer.points.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
+    if shows(row, "paint") {
+        scene.fill(layer);
+    } else if let (Some(p), true) = (points.first(), scene.fills.is_empty()) {
+        scene.fill(Layer::new(layer.role, &[*p; 3]));
+    }
+}
+
 fn layers(scene: &mut Scene, line: &Line, atoms: &[Atom], role: Role) {
     if atoms.is_empty() || !shows(line.row, "atoms") {
         return;
@@ -274,7 +284,7 @@ fn line_parts(line: &Line, m: &Measure, x: &mut Expander) -> (Vec<Vec<[f64; 2]>>
     (curves, gathered(atoms))
 }
 
-fn axis<'a, 'r>(row: &'a Row<'r>) -> Line<'a, 'r> {
+pub(super) fn axis<'a, 'r>(row: &'a Row<'r>) -> Line<'a, 'r> {
     Line { row, lo: row.view[0], hi: row.view[1], tall: (row.view[3] - row.view[2]).abs() }
 }
 
@@ -380,7 +390,7 @@ fn mask(s: &SetE, xs: &[f64], ys: &[f64], row: &Row) -> Option<Vec<bool>> {
 }
 
 /// 平面の測度: 密度は色のマス、点の重みは ●、点 × 長さは線。`within` があれば、その集合の中だけ
-fn plane(scene: &mut Scene, row: &Row, m: &Measure, within: Option<&SetE>) {
+pub(super) fn plane(scene: &mut Scene, row: &Row, m: &Measure, within: Option<&SetE>) {
     let (x0, x1, y0, y1) = (row.view[0], row.view[1], row.view[2], row.view[3]);
     let (dx, dy) = ((x1 - x0) / GRID as f64, (y1 - y0) / GRID as f64);
     let cell = |k: usize| (x0 + dx * (k % GRID) as f64, y0 + dy * (k / GRID) as f64);
@@ -455,7 +465,7 @@ fn plane(scene: &mut Scene, row: &Row, m: &Measure, within: Option<&SetE>) {
 }
 
 /// 数直線の集合を軸の上に（区間は太い線、点と端は ● ○）
-fn set_on_axis(scene: &mut Scene, line: &Line, spans: &[Span]) {
+pub(super) fn set_on_axis(scene: &mut Scene, line: &Line, spans: &[Span]) {
     let at = |x: f64| line.row.place(&[x, 0.0, 0.0]);
     let thick: Vec<P3> = spans.iter().filter(|s| s.hi > s.lo).flat_map(|s| [at(s.lo), at(s.hi), BREAK]).collect();
     if !thick.is_empty() {

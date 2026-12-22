@@ -17,7 +17,7 @@ pub const COORDS: [&str; 3] = ["x", "y", "z"];
 /// 直積の積分を、箱ごとの累次積分にする箱の数の上限（これより多ければ、今までの重積分の道）
 const BOXES: usize = 16;
 /// 1 つずつ書き並べる項の数（これより多ければ Σ の式のまま）
-const LISTED: i64 = 64;
+pub(super) const LISTED: i64 = 64;
 /// 分布関数の跳びを調べる、近づき方の段
 const STEPS: std::ops::RangeInclusive<i32> = 10..=36;
 
@@ -121,7 +121,7 @@ pub struct Mass {
 }
 
 impl Mass {
-    fn zero() -> Mass {
+    pub(super) fn zero() -> Mass {
         Mass { expr: num(0.0), value: 0.0, exact: true, notes: Vec::new() }
     }
 
@@ -129,12 +129,12 @@ impl Mass {
         Mass { expr: num(f64::INFINITY), value: f64::INFINITY, ..Mass::zero() }
     }
 
-    fn noted(mut self, note: impl Into<String>) -> Mass {
+    pub(super) fn noted(mut self, note: impl Into<String>) -> Mass {
         self.notes.push(note.into());
         self
     }
 
-    fn plus(mut self, o: Mass) -> Mass {
+    pub(super) fn plus(mut self, o: Mass) -> Mass {
         self.value += o.value;
         self.expr = if self.value.is_infinite() { num(self.value) } else { add(self.expr, o.expr) };
         self.exact &= o.exact;
@@ -147,7 +147,7 @@ impl Mass {
     }
 
     /// 掛け算（$0 \cdot \infty = 0$）
-    fn times(self, o: Mass) -> Mass {
+    pub(super) fn times(self, o: Mass) -> Mass {
         if self.value == 0.0 || o.value == 0.0 {
             return Mass { notes: self.notes.into_iter().chain(o.notes).collect(), ..Mass::zero() };
         }
@@ -176,7 +176,7 @@ impl<'a> Meter<'_, 'a> {
     }
 
     /// 式の値（今までの積分・和の道）。発散する積分は、0 以上の中身なら ∞
-    fn mass(&mut self, expr: Expr, exact: bool) -> Result<Mass, String> {
+    pub(super) fn mass(&mut self, expr: Expr, exact: bool) -> Result<Mass, String> {
         if let Expr::Num(value) = expr {
             return Ok(Mass { expr, value, exact, notes: Vec::new() });
         }
@@ -212,7 +212,7 @@ impl<'a> Meter<'_, 'a> {
         Ok(out)
     }
 
-    fn part(&mut self, p: &Part, s: &SetE, dim: usize) -> Result<Mass, String> {
+    pub(super) fn part(&mut self, p: &Part, s: &SetE, dim: usize) -> Result<Mass, String> {
         let s = meet(s, p.on.as_ref());
         let size = match &p.kind {
             Kind::Density(g) if dim == 1 => self.line(g, &s)?,
@@ -238,7 +238,7 @@ impl<'a> Meter<'_, 'a> {
     }
 
     /// 点が集合に入るか
-    fn inside(&self, at: &[Expr], s: &SetE) -> Result<bool, String> {
+    pub(super) fn inside(&self, at: &[Expr], s: &SetE) -> Result<bool, String> {
         let p = if let [one] = at { one.clone() } else { Expr::Tuple(at.to_vec()) };
         match crate::claim::line::belongs(&p, &sets::opened(s, self.x.params), self.x.params) {
             Some((Answer::Yes, _)) => Ok(true),
@@ -260,6 +260,9 @@ impl<'a> Meter<'_, 'a> {
         let Some(c) = sets.line(s) else {
             if let Some(a) = tail::apart(&sets::resolved(s, self.x.params), self.x.params) {
                 return self.apart(g, &a);
+            }
+            if sets.discrete(s) {
+                return Ok(Mass::zero().noted(COUNTABLE));
             }
             return Err(sets.unknown(s));
         };
@@ -288,7 +291,7 @@ impl<'a> Meter<'_, 'a> {
     }
 
     /// 累次積分 $\int \cdots \int g$（`vars` は外側から）
-    fn integral(&mut self, vars: &[(&str, Expr, Expr)], g: &Expr, exact: bool) -> Result<Mass, String> {
+    pub(super) fn integral(&mut self, vars: &[(&str, Expr, Expr)], g: &Expr, exact: bool) -> Result<Mass, String> {
         let nest = |vars: &[(&str, Expr, Expr)]| {
             vars.iter().rev().fold(g.clone(), |body, (v, lo, hi)| Expr::Binder { op: "int".into(), var: (*v).into(), args: vec![lo.clone(), hi.clone()], body: Box::new(body) })
         };
@@ -347,7 +350,7 @@ impl<'a> Meter<'_, 'a> {
     }
 
     /// 重ならない区間の列 $\bigcup_n [a_n, b_n]$ の大きさ $\sum_n \int_{a_n}^{b_n} g$
-    fn apart(&mut self, g: &Expr, a: &Apart) -> Result<Mass, String> {
+    pub(super) fn apart(&mut self, g: &Expr, a: &Apart) -> Result<Mass, String> {
         if g.uses_var("x") {
             return Err(format!("{UNKNOWN}（区間が無限個あるので、端を区切ると決まることがあります）"));
         }
@@ -367,7 +370,7 @@ impl<'a> Meter<'_, 'a> {
     // ------------------------------------------------------------ 平面・空間の密度
 
     /// 平面・空間の集合の上の密度の積分
-    fn region(&mut self, g: &Expr, s: &SetE, dim: usize) -> Result<Mass, String> {
+    pub(super) fn region(&mut self, g: &Expr, s: &SetE, dim: usize) -> Result<Mass, String> {
         let s = sets::opened(s, self.x.params);
         if let Some(sides) = self.sides(&s, dim) {
             return self.over_box(g, &sides);
@@ -471,7 +474,7 @@ impl<'a> Meter<'_, 'a> {
     }
 
     /// 直積の、辺ごとの数直線の集合（どの因子も 1 次元のとき）
-    fn sides(&self, s: &SetE, dim: usize) -> Option<Vec<SetE>> {
+    pub(super) fn sides(&self, s: &SetE, dim: usize) -> Option<Vec<SetE>> {
         let s = match s {
             SetE::Named(n) => sets::opened(&crate::expand::set_def(n)?, self.x.params),
             s => s.clone(),
@@ -554,28 +557,15 @@ impl<'a> Meter<'_, 'a> {
             return self.mass(total(terms), true);
         }
         // 入る番号の範囲を、数直線の計算で
-        if let [e] = at {
-            let k = var(VAR);
-            let mut range = vec![Formula::In(k.clone(), SetE::Numbers('ℤ')), chain(num(from as f64), k.clone())];
-            range.extend(to.map(|t| chain(k.clone(), num(t as f64))));
-            range.push(Formula::In(exprs::put(e, n, &k), sets::opened(s, self.x.params)));
-            let set = SetE::Builder { point: k, cond: Box::new(Formula::And(range)) };
-            if let Some(c) = self.sets().line(&set) {
-                let mut terms = Vec::new();
-                for s in &c.whole.spans {
-                    let first = if s.lo_open && s.lo.fract() == 0.0 { s.lo + 1.0 } else { s.lo.ceil() };
-                    let last = if s.hi_open && s.hi.fract() == 0.0 { s.hi - 1.0 } else { s.hi.floor() };
-                    if first > last {
-                        continue;
-                    }
-                    let first = first as i64;
-                    match last.is_finite().then_some(last as i64) {
-                        Some(last) if last - first < LISTED => terms.extend((first..=last).map(term)),
-                        last => terms.push(sum(first, last)),
-                    }
+        if let Some(ranges) = self.ranges(n, from, to, at, s) {
+            let mut terms = Vec::new();
+            for (first, last) in ranges {
+                match last {
+                    Some(last) if last - first < LISTED => terms.extend((first..=last).map(term)),
+                    last => terms.push(sum(first, last)),
                 }
-                return self.mass(total(terms), true);
             }
+            return self.mass(total(terms), true);
         }
         // 1 つずつ確かめる。残りの重みが見えなくなれば終わり
         let whole = self.mass(sum(from, to), true)?.value;
@@ -599,6 +589,18 @@ impl<'a> Meter<'_, 'a> {
                 return Err(format!("{UNKNOWN}（番号 {k} まで調べて {} から {} の間）", super::short(inside), super::short(inside + (whole - seen).max(0.0))));
             }
         }
+    }
+
+    /// 番号の列の点が集合に入る、番号の範囲の並び（数直線の計算で。決められなければ `None`）
+    pub(super) fn ranges(&self, n: &str, from: i64, to: Option<i64>, at: &[Expr], s: &SetE) -> Option<Vec<(i64, Option<i64>)>> {
+        let [e] = at else { return None };
+        let k = var(VAR);
+        let mut range = vec![Formula::In(k.clone(), SetE::Numbers('ℤ')), chain(num(from as f64), k.clone())];
+        range.extend(to.map(|t| chain(k.clone(), num(t as f64))));
+        range.push(Formula::In(exprs::put(e, n, &k), sets::opened(s, self.x.params)));
+        let set = SetE::Builder { point: k, cond: Box::new(Formula::And(range)) };
+        let c = self.sets().line(&set)?;
+        Some(c.whole.spans.iter().map(whole_range).filter(|(a, b)| a <= b).map(|(a, b)| (a as i64, b.is_finite().then_some(b as i64))).collect())
     }
 
     // ------------------------------------------------------------ 数える測度
@@ -882,7 +884,7 @@ impl<'a> Meter<'_, 'a> {
 }
 
 /// 分布関数が測度になるか: 足し算が合う・減らない（標本で）
-fn check_cdf(size: &dyn Fn(f64, f64) -> f64) -> Result<(), String> {
+pub(super) fn check_cdf(size: &dyn Fn(f64, f64) -> f64) -> Result<(), String> {
     let at: Vec<f64> = (0..=80).map(|k| f64::from(k) * 0.25 - 10.0).collect();
     let mut sum = 0.0;
     for w in at.windows(2) {
@@ -901,6 +903,26 @@ fn check_cdf(size: &dyn Fn(f64, f64) -> f64) -> Result<(), String> {
     }
 }
 
+/// 区間の中の、初めの整数と終わりの整数（無ければ、初めのほうが大きい）
+pub(super) fn whole_range(s: &Span) -> (f64, f64) {
+    let first = if s.lo_open && s.lo.fract() == 0.0 { s.lo + 1.0 } else { s.lo.ceil() };
+    let last = if s.hi_open && s.hi.fract() == 0.0 { s.hi - 1.0 } else { s.hi.floor() };
+    (first, last)
+}
+
+/// 整数の点を、0 に近いほうから `count` 個まで
+pub(super) fn whole_points(c: &Classes, count: usize) -> Vec<f64> {
+    let half = count as f64;
+    let mut out: Vec<f64> = c.whole.spans.iter().map(whole_range).flat_map(|(a, b)| {
+        let from = if a.is_finite() { a } else if b.is_finite() { b - half } else { -half };
+        (0..=2 * count).map(move |k| from + k as f64).take_while(move |v| *v <= b).collect::<Vec<_>>()
+    }).collect();
+    out.sort_by(|a, b| a.abs().total_cmp(&b.abs()));
+    out.dedup();
+    out.truncate(count);
+    out
+}
+
 const UNBOUNDED: &str = "限りなく広がる集合は、有限個の区間では覆えません";
 
 fn chain(a: Expr, b: Expr) -> Formula {
@@ -908,7 +930,7 @@ fn chain(a: Expr, b: Expr) -> Formula {
 }
 
 /// 写像の逆像 $\{p \mid f(p) \in S\}$（`k` は、もとの次元）
-fn pulled(map: &[Expr], s: &SetE, k: usize) -> SetE {
+pub(super) fn pulled(map: &[Expr], s: &SetE, k: usize) -> SetE {
     let names = &COORDS[..k.min(3)];
     let image = if let [one] = map { one.clone() } else { Expr::Tuple(map.to_vec()) };
     if k == 1 {

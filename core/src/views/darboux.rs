@@ -29,7 +29,7 @@ use crate::parser::{Expr, Formula, SetE};
 use crate::timing::{job, note_unfinished, resume, save, Resumed};
 
 mod draw;
-mod shape;
+pub(super) mod shape;
 
 pub use draw::row;
 use shape::{blows_up, rises, shape, tiny, Gap, Node, Run, Shape};
