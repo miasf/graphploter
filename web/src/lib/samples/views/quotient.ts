@@ -15,7 +15,7 @@ export const SAMPLES: ViewSamples = {
     {
       label: '数直線を長さ L で割ると円 — 区間 [0, L) が丸まって、両端が 1 点になる（▶。L で周の長さが変わる。赤は a と a + L の類）',
       flat: true,
-      view: { dims: 3, half: 5, xy: [-2, 5.5, -2.5, 2.5] },
+      view: { dims: 3, half: 4, xy: [-1.4, 5.4, -2.2, 2.2] },
       items: [
         { latex: 'L=5', param: 'L', options: slider(1, 10, 0.1) },
         { latex: 'a=1', param: 'a', options: slider(-10, 10, 0.1) },

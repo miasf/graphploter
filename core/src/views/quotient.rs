@@ -28,8 +28,8 @@ use crate::scene::{Arrow, Frames, Label, Layer, Palette, Part, Role, Scene, Targ
 /// 貼る動きのコマの数（スライダーで計算し直しても同じ数。変えると、進み具合が戻る）
 const FRAMES: usize = 49;
 /// トーラスの大きさ（ℝ³ の中では長さを保てないので、見やすい大きさに決める）: 真ん中の輪と管の半径・平らなときの長い辺
-const RING: f64 = 2.0;
-const TUBE: f64 = 0.9;
+const RING: f64 = 2.2;
+const TUBE: f64 = 0.8;
 const SHEET: f64 = 5.0;
 /// ▶ を付ける点の数（これより多いと、コマの全部の数が大きくなりすぎる）
 const MOVING: usize = 20_000;
@@ -239,6 +239,16 @@ const LATER_GLUE: &str = "同一視（x ∼ −x・辺の貼り合わせ）で�
 /// 実部と虚部
 type Pair = (Term, Term);
 
+/// 小数で書いた（か、小数のスライダーを使った）文か。答えも小数で書く
+fn decimal(row: &Row, text: &str) -> bool {
+    let Ok(toks) = crate::parser::tokenize(text) else { return false };
+    toks.iter().any(|t| match &t.tok {
+        crate::parser::Tok::Num(v) => v.fract() != 0.0,
+        crate::parser::Tok::Var(v) => row.params.get(v).is_some_and(|z| z.re.fract() != 0.0 || z.im.fract() != 0.0),
+        _ => false,
+    })
+}
+
 /// 式の文の値（組なら成分ごと）と、小数で代えたものがあるか
 fn values(row: &Row, text: &str, what: &str) -> Result<(Vec<Pair>, bool), String> {
     let near: Vec<num_complex::Complex64> = row
@@ -320,8 +330,20 @@ fn rational(t: &Term) -> Result<Option<Rat>, ()> {
     }
 }
 
-/// 画面に書く数（分数・π・根号のまま）
-fn term_text(t: &Term) -> String {
+/// 画面に書く数（分数・π・根号のまま。小数で書いた数は小数で）
+fn term_text(t: &Term, decimal: bool) -> String {
+    let short = t.as_rat().filter(|_| decimal).and_then(crate::exact::latex::decimal_text).filter(|t| t.len() <= 12);
+    if let Some(text) = short {
+        return text.replace('-', "−");
+    }
+    // 10⁻²⁰
+    if let Some(q) = t.as_rat().filter(|q| !q.is_zero()) {
+        let (n, d) = (q.numerator().to_string(), q.denominator().to_string());
+        if n.trim_start_matches('-') == "1" && d.len() > 5 && d[1..].bytes().all(|b| b == b'0') && d.starts_with('1') {
+            let up: String = (d.len() - 1).to_string().chars().filter_map(|c| "⁰¹²³⁴⁵⁶⁷⁸⁹".chars().nth(c.to_digit(10)? as usize)).collect();
+            return format!("{}10⁻{up}", if n.starts_with('-') { "−" } else { "" });
+        }
+    }
     match t.as_rat() {
         Some(q) if *q.denominator() == Nat::ONE => format!("{}", q.numerator()).replace('-', "−"),
         Some(q) => format!("{}/{}", q.numerator(), q.denominator()).replace('-', "−"),
@@ -701,15 +723,15 @@ impl Quot {
     }
 
     /// 点を画面に書く文
-    fn text(&self, p: &[Term]) -> String {
+    fn text(&self, p: &[Term], decimal: bool) -> String {
         match p {
-            [x] => term_text(x),
+            [x] => term_text(x, decimal),
             [x, y] if self.complex => match (zero(x), zero(y)) {
-                (_, true) => term_text(x),
-                (true, _) => imaginary(y),
-                _ => format!("{} + {}", term_text(x), imaginary(y)).replace("+ −", "− "),
+                (_, true) => term_text(x, decimal),
+                (true, _) => imaginary(y, decimal),
+                _ => format!("{} + {}", term_text(x, decimal), imaginary(y, decimal)).replace("+ −", "− "),
             },
-            p => format!("({})", p.iter().map(term_text).collect::<Vec<_>>().join(", ")),
+            p => format!("({})", p.iter().map(|x| term_text(x, decimal)).collect::<Vec<_>>().join(", ")),
         }
     }
 
@@ -769,8 +791,8 @@ impl Quot {
     }
 }
 
-fn imaginary(y: &Term) -> String {
-    match term_text(y).as_str() {
+fn imaginary(y: &Term, decimal: bool) -> String {
+    match term_text(y, decimal).as_str() {
         "1" => "i".into(),
         "−1" => "−i".into(),
         t => match t.split_once('/') {
@@ -786,9 +808,9 @@ fn imaginary(y: &Term) -> String {
 fn contained(p: &[Term], axes: &[Axis], what: &str) -> Result<(), String> {
     for (x, a) in p.iter().zip(axes) {
         match a {
-            Axis::Whole if !whole(x) => return Err(format!("{what} {} が整数でないので、ℤ に入っていません", term_text(x))),
+            Axis::Whole if !whole(x) => return Err(format!("{what} {} が整数でないので、ℤ に入っていません", term_text(x, true))),
             Axis::Rational if rational(x) != Ok(rational(x).ok().flatten()) || rational(x).ok().flatten().is_none() => {
-                return Err(format!("{what} {} が有理数でないので、ℚ に入っていません", term_text(x)));
+                return Err(format!("{what} {} が有理数でないので、ℚ に入っていません", term_text(x, true)));
             }
             _ => {}
         }
@@ -859,7 +881,39 @@ fn pretty(text: &str) -> String {
         t = t.replace(from, to);
     }
     let mut c: Vec<char> = t.chars().filter(|c| *c != ' ').collect();
-    // 冪の数字を上付きに、1 つの数・文字だけの括弧 (1)/(2) を外す
+    // 冪の数字を上付きに、1 つの数・文字だけの括弧 (1)/(2) を外す（外すと、外側も 1 つの文字になることがあるので 2 回）
+    unwrap_words(&mut c);
+    unwrap_words(&mut c);
+    let mut t: String = c.into_iter().collect();
+    // ((1/2)) → (1/2)
+    while t.contains("((") && t.contains("))") {
+        let next = double_parens(&t);
+        if next == t {
+            break;
+        }
+        t = next;
+    }
+    fractions_in_tuples(&t).replace("(ℤ×ℤ)", "ℤ²").replace(',', ", ").replace('-', "−")
+}
+
+/// 組の成分の、分数だけの括弧を外す: ((1/2),(3/2)) → (1/2,3/2)
+fn fractions_in_tuples(t: &str) -> String {
+    let c: Vec<char> = t.chars().collect();
+    let mut drop = vec![false; c.len()];
+    for k in 1..c.len() {
+        if c[k] != '(' || !matches!(c[k - 1], '(' | ',' | '[') {
+            continue;
+        }
+        if let Some(end) = (k + 1..c.len()).find(|&j| !(c[j].is_alphanumeric() || c[j] == '/')) {
+            if c[end] == ')' && c.get(end + 1).is_some_and(|n| matches!(n, ')' | ',' | ']')) && c[k + 1..end].contains(&'/') {
+                (drop[k], drop[end]) = (true, true);
+            }
+        }
+    }
+    c.iter().zip(drop).filter(|(_, d)| !d).map(|(c, _)| c).collect()
+}
+
+fn unwrap_words(c: &mut Vec<char>) {
     let mut k = 0;
     while k < c.len() {
         if c[k] == '(' {
@@ -880,16 +934,6 @@ fn pretty(text: &str) -> String {
         }
         k += 1;
     }
-    let mut t: String = c.into_iter().collect();
-    // ((1/2)) → (1/2)
-    while t.contains("((") && t.contains("))") {
-        let next = double_parens(&t);
-        if next == t {
-            break;
-        }
-        t = next;
-    }
-    t.replace(',', ", ").replace('-', "−")
 }
 
 /// 二重の括弧を 1 つ外す
@@ -1214,7 +1258,7 @@ fn space_row(row: &Row, w: &Written) -> Result<Scene, String> {
     let view = usable(row, &g, asked);
     if view != asked {
         let shape = if g.torus() { "トーラス" } else { "円柱" };
-        s.note(format!("2D 表示なので、貼った形（{shape}）の代わりに基本の領域を出しています。3D にすると {shape} が出ます"));
+        s.note(format!("2D 表示なので、貼った形（{shape}）の代わりに基本の領域を出しています。3D にすると、{shape}が出ます"));
     }
     let mut d = Drawing::new(row, &g);
     match view {
@@ -1225,10 +1269,11 @@ fn space_row(row: &Row, w: &Written) -> Result<Scene, String> {
     if let Some(text) = a {
         match g.point(row, text) {
             Ok((p, rough)) => {
-                if !mark(&mut d, &[view], &p, &Layer { role: Role::Result, name: format!("[{}] の類", g.text(&p)), ..Default::default() }) {
+                let dec = decimal(row, text);
+                if !mark(&mut d, &[view], &p, &Layer { role: Role::Result, name: format!("[{}] の類", g.text(&p, dec)), ..Default::default() }) {
                     s.note("類の点の間隔が画面より細かいので、点は描いていません（拡大すると出ます）");
                 }
-                s.note(format!("点 a = {} の類の代表は {}{}", g.text(&p), g.text(&g.representative(&p)), rough_note(rough || g.rough)));
+                s.note(format!("点 a = {} の類の代表は {}{}", g.text(&p, dec), g.text(&g.representative(&p), dec), rough_note(rough || g.rough)));
             }
             Err(e) => s.note(format!("点 a: {e}")),
         }
@@ -1247,7 +1292,7 @@ fn rough_note(rough: bool) -> &'static str {
 fn explain(g: &Quot, view: View, s: &mut Scene) {
     let l = number_text(g.around());
     match (g.axes.len(), view) {
-        (1, View::Glued) if g.all(Axis::Real) => s.note(format!("数 x の類は、角 2πx/{l} の所。x と x + {l} は同じ点")),
+        (1, View::Glued) if g.all(Axis::Real) => s.note(format!("数 x の類は、角 2πx{} の所。x と x + {l} は同じ点", if l == "1" { String::new() } else { format!("/{l}") })),
         (1, View::Domain) if g.all(Axis::Real) => s.note(format!("区間 [0, {l})。右の端 {l} は 0 と同じ点")),
         (1, View::Cover) => s.note(format!("{l} ずつ離れた点が、同じ類")),
         (2, View::Glued) if g.torus() => s.note("トーラスの大きさは見やすく決めたもの。長さは、平らな平行四辺形で測ります"),
@@ -1329,6 +1374,16 @@ fn shape(d: &mut Drawing, s: &mut Scene, view: View) -> Result<(), String> {
         _ => Role::Faint,
     };
     d.fills.push(Piece { view, layer: Layer { role, ..Default::default() }, at });
+    if real && view == View::Glued {
+        // 平らなときの升目（貼ると、曲がり方が見える）
+        let mut at = Vec::new();
+        for k in 1..8 {
+            let u = f64::from(k) / 8.0;
+            fine(&mut at, ([u, lo], [u, hi]), view, g.tube());
+            fine(&mut at, ([0.0, lo + (hi - lo) * u], [1.0, lo + (hi - lo) * u]), view, g.tube());
+        }
+        d.line(view, faint(""), at);
+    }
     edges(d, view, (lo, hi));
     if g.all(Axis::Whole) {
         grid_points(d, s, view, (lo, hi));
@@ -1664,7 +1719,8 @@ fn class_row(row: &Row, list: &[(String, Written)]) -> Result<Scene, String> {
         rough |= r;
         points.push(p);
     }
-    let name = |p: &[Term]| format!("[{}]", g.text(p));
+    let dec = list.iter().any(|c| decimal(row, &c.0));
+    let name = |p: &[Term]| format!("[{}]", g.text(p, dec));
     let mut s = match points.as_slice() {
         [p, q] => {
             let same = g.same(p, q);
@@ -1672,7 +1728,7 @@ fn class_row(row: &Row, list: &[(String, Written)]) -> Result<Scene, String> {
             let far = if !same && g.all(Axis::Real) { format!("。平らな距離 {}", number_text(g.distance(p, q))) } else { String::new() };
             Scene::new(format!("{}（{} {sign} {}{far}）{}", if same { "同じ類" } else { "違う類" }, name(p), name(q), rough_note(rough)))
         }
-        _ => Scene::new(format!("{} の類（{} の点。代表 {}）{}", name(&points[0]), g.label, g.text(&g.representative(&points[0])), rough_note(rough))),
+        _ => Scene::new(format!("{} の類（{} の点。代表 {}）{}", name(&points[0]), g.label, g.text(&g.representative(&points[0]), dec), rough_note(rough))),
     };
     if !row.draw {
         return Ok(s);
@@ -1686,7 +1742,11 @@ fn class_row(row: &Row, list: &[(String, Written)]) -> Result<Scene, String> {
     }
     let mut d = Drawing::new(row, &g);
     for (k, p) in points.iter().enumerate() {
-        let look = Layer { role: Role::Closed, tone: 2 * k as u8, name: if points.len() > 1 { name(p) } else { String::new() }, ..Default::default() };
+        // 同じ類なら 1 つだけ。画面で重なる違う類は、大きい点の中に小さい点
+        if k > 0 && g.same(&points[0], p) {
+            break;
+        }
+        let look = Layer { role: if k == 0 { Role::Closed } else { Role::Aux }, tone: k as u8, name: if points.len() > 1 { name(p) } else { String::new() }, ..Default::default() };
         if !mark(&mut d, &views, p, &look) {
             s.note("類の点の間隔が画面より細かいので、点は描いていません（拡大すると出ます）");
         }
@@ -1722,6 +1782,8 @@ mod tests {
         assert_eq!(pretty("ℝ^(2)/⟨(1,0),(((1)/(2)),1)⟩"), "ℝ²/⟨(1, 0), (1/2, 1)⟩");
         assert_eq!(pretty("ℝ/2 pi ℤ"), "ℝ/2πℤ");
         assert_eq!(pretty("ℝ/((1)/(2))ℤ"), "ℝ/(1/2)ℤ");
+        assert_eq!(pretty("ℝ^(2)/⟨(2,0),(((1)/(2)),((3)/(2)))⟩"), "ℝ²/⟨(2, 0), (1/2, 3/2)⟩");
+        assert_eq!(pretty("(ℝ^(2))/(ℤ×ℤ)"), "ℝ²/ℤ²");
         assert_eq!(pretty("ℝ/ sqrt(2)ℤ"), "ℝ/√(2)ℤ");
     }
 
