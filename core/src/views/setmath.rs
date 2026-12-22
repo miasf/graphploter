@@ -533,7 +533,9 @@ fn note_sliders(e: &Expr) {
 fn convex_hull(text: &str, names: &Names) -> Result<SetE, String> {
     const ONLY: &str = "conv は、数直線か平面の、有限個の点・線分・多角形・同じ半径の円板の凸包だけを計算できます";
     let chars: Vec<char> = text.chars().collect();
-    let set = if names.kind(&chars) != Kind::No || names.arithmetic(&chars, Place::Set).is_some() {
+    // 数の波括弧の並び {1,3} は丸括弧 (1,3) で届くので、開区間とは読まない
+    let numbers = names.kind(&chars) == Kind::Maybe && text.trim_start().starts_with('(') && !text.contains(['[', ']']) && mark::listed_points(&chars).is_none();
+    let set = if !numbers && names.kind(&chars) != Kind::No || names.arithmetic(&chars, Place::Set).is_some() {
         operand(text, names)?
     } else {
         // 点の並び P=[(0,0),(1,2)]・波括弧の並び（保存した行では丸括弧で届く）

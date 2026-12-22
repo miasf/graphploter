@@ -65,6 +65,12 @@ fn to_segment(p: &[Expr; 2], a: &P2, b: &P2) -> Expr {
     length(&[0, 1].map(|k| diff::sub(from[k].clone(), diff::mul(d[k].expr(), t.clone()))))
 }
 
+/// 多角形の辺までの最小
+pub fn to_edges(p: &[Expr; 2], b: &Body) -> Expr {
+    let n = b.v.len();
+    least((0..n).map(|k| to_segment(p, &b.v[k], &b.v[(k + 1) % n])).collect()).unwrap_or(num(0.0))
+}
+
 pub fn to_body(p: &[Expr; 2], b: &Body) -> Expr {
     let core = match b.v.as_slice() {
         [a] => length(&[0, 1].map(|k| diff::sub(p[k].clone(), a[k].expr()))),
@@ -74,7 +80,7 @@ pub fn to_body(p: &[Expr; 2], b: &Body) -> Expr {
             None => {
                 // 中（どの辺の内側でもある）なら 0、外なら辺までの最小
                 let n = b.v.len();
-                let edges = least((0..n).map(|k| to_segment(p, &b.v[k], &b.v[(k + 1) % n])).collect()).unwrap_or(num(0.0));
+                let edges = to_edges(p, b);
                 let mut args = vec![num(n as f64), num(0.0)];
                 args.extend(b.halves().iter().map(|h| diff::sub(h.c.expr(), diff::add(diff::mul(h.n[0].expr(), p[0].clone()), diff::mul(h.n[1].expr(), p[1].clone())))));
                 args.extend([num(0.0), num(0.0), num(0.0), edges]);

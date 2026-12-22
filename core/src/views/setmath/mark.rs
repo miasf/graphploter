@@ -334,6 +334,12 @@ impl Names<'_> {
         if !(sure || place == Place::Set && written) {
             return None;
         }
+        // 保存した行の {0,2}+[0,1) は (0,2)+[0,1) と届き、開区間 (0,2) と見分けられないので読まない（新しく打った行は印が付く）
+        let bracket = |t: &String| t.starts_with(['(', '[']);
+        let braces = |t: &String| t.starts_with('(') && listed_points(&t.chars().collect::<Vec<_>>()).is_none();
+        if place == Place::Row && !self.marked && texts.iter().zip(&kinds).any(|(t, k)| *k == Kind::Maybe && braces(t)) && texts.iter().all(bracket) {
+            return None;
+        }
         // 1 つの集合だけ
         if let [Term::Set { minus: false, by, set }] = terms.as_slice() {
             if by.is_empty() {
@@ -375,6 +381,9 @@ impl Names<'_> {
     pub(super) fn dims_of(&self, t: &str) -> Option<usize> {
         let c: Vec<char> = t.chars().collect();
         let c = trimmed(&c);
+        if let Some(list) = listed_points(c) {
+            return self.dims(&crate::parser::parse_set(&list, &[]).ok()?);
+        }
         if let Some((k, rest)) = keyword(c, self) {
             let inner = unwrapped(rest, '(').unwrap_or(rest);
             return match k {
@@ -524,7 +533,7 @@ impl Names<'_> {
         }
         let args = split(body, ",");
         let [p, s] = args.as_slice() else { return Ok(None) };
-        let set = self.kind(s) == Kind::Sure || self.arithmetic(s, Place::Set).is_some() || self.kind(s) == Kind::Maybe && s.first() != Some(&'(');
+        let set = self.kind(s) == Kind::Sure || self.arithmetic(s, Place::Set).is_some() || self.kind(s) == Kind::Maybe && (s.first() != Some(&'(') || listed_points(s).is_some());
         if !set {
             return Ok(None);
         }

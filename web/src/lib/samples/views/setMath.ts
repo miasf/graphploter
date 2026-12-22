@@ -37,10 +37,10 @@ export const SAMPLES: ViewSamples = {
       label: '円板の幅だけ太らせる — 四角形 K（橙）の点の 1 つずつに半径 r の円板を置いて集めると、角の丸い K + D（青）。その縁は、K からの距離がちょうど r の線（赤）と重なる（r を ▶。頂点は P を書き換える）',
       flat: true,
       openFolder: true,
-      play: 'r_0',
+      play: 'r0',
       view: { dims: 3, half: 3.4, xy: [-4.2, 4.2, -3.2, 3.4] },
       items: [
-        { latex: 'r_0=0.8', param: 'r0', options: slider(0.1, 1.4, 0.05) },
+        { latex: 'r_0=0.8', param: 'r0', options: slider(0.3, 1.4, 0.05) },
         { latex: R`P=\left[\left(-2,-1.5\right),\left(1.5,-1.2\right),\left(2.2,0.6\right),\left(-0.6,1.7\right)\right]`, options: { visible: false } },
         { latex: R`K=\operatorname{conv}P`, options: { color: ORANGE, opacity: 0.55 } },
         { latex: R`D=\left\{\left(x,y\right)\mid x^2+y^2\le r_0^2\right\}`, options: { visible: false } },

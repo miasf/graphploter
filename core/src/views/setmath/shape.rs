@@ -572,10 +572,15 @@ fn conditions(b: &Body) -> Vec<Formula> {
     if b.r.is_zero() {
         return vec![Formula::And(b.halves().iter().map(half_condition).collect())];
     }
-    // 縁の全部が入るか・全部入らないなら、多角形までの距離の不等式 1 本（式が軽く、縁の継ぎ目も出ない）
+    // 縁の全部が入るか・全部入らないなら、多角形までの距離の不等式（式が軽く、縁の継ぎ目も出ない）。長方形・線分のほかは、辺までの距離と中の多角形
+    let inner = || Formula::And(b.halves().into_iter().map(|h| half_condition(&Half { strict: false, ..h })).collect());
     if let Some(rim) = b.uniform() {
         let core = Body { r: Num::whole(0), rim: true, ..b.clone() };
-        return vec![compare(super::dist::to_body(&[x(), y()], &core), !rim, b.r.expr())];
+        let at = [x(), y()];
+        if n == 2 || b.axis_box().is_some() {
+            return vec![compare(super::dist::to_body(&at, &core), !rim, b.r.expr())];
+        }
+        return vec![compare(super::dist::to_edges(&at, &core), !rim, b.r.expr()), inner()];
     }
     let mut out = Vec::new();
     for h in 0..n {
@@ -596,8 +601,7 @@ fn conditions(b: &Body) -> Vec<Formula> {
     }
     out.extend(b.v.iter().zip(&b.vin).map(|(v, inside)| disk_condition(v, &b.r, !(*inside && b.rim))));
     if n > 2 {
-        let halves: Vec<Half> = b.halves().into_iter().map(|h| Half { strict: false, ..h }).collect();
-        out.push(Formula::And(halves.iter().map(half_condition).collect()));
+        out.push(inner());
     }
     out
 }

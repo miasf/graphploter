@@ -7992,10 +7992,10 @@ function outsideText(text: string): string {
   return out
 }
 
-/** 閉区間だけの和・差 [0,1]+[2,3]（文書 26 の SN18）。保存した行では、数の並びの足し算のまま */
+/** 区間だけの和・差 [0,1]+[2,3]・(0,1)+[2,3)（文書 26 の SN18）。保存した行では、閉区間は数の並びの足し算、丸括弧は波括弧の並びかもしれない */
 function isIntervalSum(body: string): boolean {
   const terms = splitOutside(body, (c) => c === '+' || c === '-' || c === '−')?.map((t) => t.trim())
-  return terms !== undefined && terms.length > 1 && terms.every((t) => t.startsWith('[') && t.endsWith(']') && isIntervalText(t))
+  return terms !== undefined && terms.length > 1 && terms.every(isIntervalText) && terms.some((t) => !/^\(.*\)$/s.test(t))
 }
 
 /** 新しい行の、波括弧と区間だけの集合・直積・演算の行（[`latexToSetText`]）。当てはまらなければ、そのまま返す */

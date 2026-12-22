@@ -26,6 +26,9 @@ for (const [latex, saved, typed] of [
   // 閉区間だけの和の定義は、括弧を 2 重にして見分ける（保存した行は、並びの足し算のまま）
   ['C=\\left[0,1\\right]+\\left[2,3\\right]', 'C=[0,1]+[2,3]', 'C=(([0,1]+[2,3]))'],
   ['C=\\left[0,1\\right]-\\left[2,3\\right]', 'C=[0,1]-[2,3]', 'C=(([0,1]-[2,3]))'],
+  ['C=\\left(0,1\\right)+\\left[2,3\\right)', 'C=(0,1)+[2,3)', 'C=(((0,1)+[2,3)))'],
+  // 丸括弧だけは、点の足し算のまま
+  ['C=\\left(0,1\\right)+\\left(2,3\\right)', 'C=(0,1)+(2,3)'],
   ['\\left\\{1,2\\right\\}+\\left\\{10,20\\right\\}', '(1,2)+(10,20)', '⦃1,2⦄+⦃10,20⦄'],
   ['\\left\\{(0,0),(2,0)\\right\\}+\\left\\{(x,y)\\mid x^2+y^2\\le1\\right\\}', '((0,0),(2,0))+⦃(x,y)∣x^(2)+y^(2)<=1⦄', '⦃(0,0),(2,0)⦄+⦃(x,y)∣x^(2)+y^(2)<=1⦄'],
   ['d\\left(p,A\\right)', 'd(p,A)'],
@@ -49,8 +52,5 @@ for (const [latex, saved, typed] of [
 // 新しく打った行の印: 閉区間の和は、保存した行（並びの足し算）と読みが違うので要る。集合の名前の和は要らない
 check('印', ['\\left[0,1\\right]+\\left[2,3\\right]', 'C=\\left[0,1\\right]+\\left[2,3\\right]', '\\left\\{1,2\\right\\}+\\left\\{10,20\\right\\}', 'A+B', 'x+1'].map(isSingleSet), [true, true, true, false, false])
 
-if (failures > 0) {
-  console.log(`\n${failures} 個失敗`)
-  process.exit(1)
-}
-console.log('集合の計算の書き方: 全部通過')
+if (failures > 0) throw new Error(`${failures} 件失敗`)
+console.log('latexSetMath: すべて成功')

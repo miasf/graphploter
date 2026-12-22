@@ -125,6 +125,10 @@ fn sums_of_intervals() {
     line(&s, "[0,1]+[2,3]", &[], &[2.0, 4.0], &[]);
     line(&s, "(0,1]+[2,3]", &[], &[2.0, 4.0], &[2.0]);
     says(&s, "[0,∞)+(1,2)", "(1, ∞)");
+    // 保存した行の (0,2) は、波括弧の {0,2} かもしれないので読まない
+    refuses(&saved(), "(0,2)+[0,1)", "");
+    says(&s, "(0,2)+[0,1)", "(0, 3)");
+    typed().def("C=(((0,2)+[0,1)))").member("C", &[1.0, 2.5], &[0.0, 3.0]);
     says(&s, "[0,1)-[0,1)", "(−1, 1)");
     says(&s, "2[0,1)", "[0, 2)");
     says(&s, "-[0,1)", "(−1, 0]");
@@ -426,7 +430,9 @@ fn convex_hulls() {
     // 保存した行では、波括弧の並びが丸括弧の組で届く
     region(&saved(), "{conv} (((0,0),(2,0),(1,2)))", 2.0, 2.0 + 2.0 * 5f64.sqrt(), 0.0);
     region(&saved().def("P=[(0,0),(2,0),(2,2),(0,2),(1,1)]"), "{conv} P", 4.0, 8.0, 0.0);
-    line(&typed(), "{conv} (⦃1,3,2⦄)", &[], &[1.0, 3.0], &[]);
+    for row in ["{conv} (⦃1,3,2⦄)", "{conv} ((1,3,2))", "{conv} ((1,3))"] {
+        line(&typed(), row, &[], &[1.0, 3.0], &[]);
+    }
     // 一直線の点は線分
     let g = saved().shape("{conv} (⦃(0,0),(1,1),(3,3)⦄)");
     assert_eq!((g.triangles, xs(&g.ends)), (0, vec![0.0, 3.0]));
@@ -445,4 +451,47 @@ fn sums_are_used_by_other_rows() {
     let s = saved().def(DISK).def("Q=⦃(x,y)∣0<=x<=1,0<=y<=1⦄");
     region(&s, "(Q+D)∩⦃(x,y)∣x>=0,y>=0,x<=1⦄", 2.0, 6.0, 0.0);
     region(&s, "(Q+D)∖Q", 4.0 + PI, 4.0 + 2.0 * PI, 4.0);
+}
+
+/// サンプル（`web/src/lib/samples/views/setMath.ts`）の行が、スライダーの動く範囲の全部で描ける
+#[test]
+fn samples_are_drawn_over_their_sliders() {
+    let grid = |a: f64, b: f64| (0..=12).map(move |k| a + (b - a) * f64::from(k) / 12.0);
+    for a in grid(0.2, 3.5) {
+        let s = saved().half(10.0).slider("a", a).def("A= ⦃x∣0<=x<a⦄").def("B= ⦃x∣x∈⦃0,2,5⦄⦄");
+        // 写しは [0,a)・[2,2+a)・[5,5+a)。重なる分はつながる
+        let g = s.shape("⦃(x,1)∣x∈A+B⦄");
+        let length = a.min(2.0) + a.min(3.0) + a;
+        assert!((g.solid - length).abs() < 0.01, "a = {a}: {g:?}");
+        s.read("⦃(x,3)∣x∈A⦄").unwrap();
+        says(&s, "3∈A+B", if a > 1.0 { "真" } else { "偽" });
+    }
+    let quad = saved().def("P=[(-2,-1.5),(1.5,-1.2),(2.2,0.6),(-0.6,1.7)]").def("K= {conv} P").def("D= ⦃(x,y)∣x^(2)+y^(2)<=r_0^(2)⦄");
+    let g = quad.clone().slider("r0", 0.5).shape("K");
+    let (area, edge) = (g.area, g.solid);
+    for r in grid(0.3, 1.4) {
+        let s = quad.clone().slider("r0", r);
+        region(&s, "K+D", area + edge * r + PI * r * r, edge + 2.0 * PI * r, 0.0);
+        let g = s.shape("@dist ((x,y),K)=r_0");
+        assert!((g.solid - edge - 2.0 * PI * r).abs() < 0.05, "r = {r}: {g:?}");
+    }
+    for p in grid(1.0, 8.0) {
+        let s = saved().slider("p", p).slider("s", p);
+        let g = s.shape("⦃(x,y)∣@lpnorm((x,y),p) <=1⦄");
+        assert!(g.area > 1.99 && g.area < 4.0, "p = {p}: {g:?}");
+        assert_eq!(s.shape("((( cos s, sin s))/(@lpnorm(( cos s, sin s),p)))").points.len(), 1);
+    }
+    says(&saved(), "@lpnorm((x,y),∞) =1", "");
+}
+
+/// キーの長押しで入る式の空欄を埋めたもの
+#[test]
+fn keys_draw_their_rows() {
+    let s = typed().def("A=⦃x∣x∈([0,2])⦄").def(DISK).def("f(x)=x^2-2x");
+    for row in ["A+[0,1)", "D+D", "⦃p∣d(p,D)<1⦄", "⦃p∣d(p,A)<1⦄", "{conv} (((0,0),(2,0),(1,2)))", "{conv} ((1,3,2))", "{dom} f", "Im f", "{argmin}_(x∈[0,3])(x-1)^(2)", "{argmin}_(x∈[0,3])f(x)", "{argmax}_(x∈[0,3])x^(2)"] {
+        let g = s.shape(row);
+        assert!(!g.is_empty(), "{row}: {g:?}");
+    }
+    // 点の並びまでの距離は、保存した行の形でも
+    region(&saved(), "⦃p∣d(p,((-2,0),(2,0)))<1⦄", 2.0 * PI, 0.0, 4.0 * PI);
 }
