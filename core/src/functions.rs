@@ -142,6 +142,9 @@ pub enum Func {
     /// 変数の端の積分の、誤差の見積もりが大きい点を描かないのに使う（計画 stage2b の 2.5）。
     /// 場合分けと違って、値が飛ぶ所としては扱わない（描く途中で段差を探さない）。微分は v だけを微分する
     Guard,
+    /// 番号で引く乱数（文書 25 の FV1。種・名前・番号・標本の番号から直に決まる値。中身と引数は [`crate::views::random`]）。
+    /// 利用者は名前で呼べない（乱数の名前 `X_(k)` を展開して作る）。GPU では描かず、CPU で計算する
+    RandAt,
 }
 
 /// 場合分け [`Func::Piece`] の引数（`n` 個。`get(i)` は i 番目の引数の実部）のうち、選ばれた値の番号。どの場合も成り立たなければ None
@@ -273,6 +276,7 @@ const TABLE: &[(Func, &[&str], &[usize])] = &[
     (Func::LambertW, &["lambertW", "productLog"], &[1, 2]),
     (Func::Piece, &[], &[]),
     (Func::Guard, &[], &[2]),
+    (Func::RandAt, &[], &[]),
 ];
 
 impl Func {
@@ -497,6 +501,7 @@ impl Func {
             (Func::JacobiCN, 2) => sp::jacobi_elliptic(x[0], x[1]).1,
             (Func::JacobiDN, 2) => sp::jacobi_elliptic(x[0], x[1]).2,
             (Func::LambertW, 1) => sp::lambert_w(0.0, x[0]),
+            (Func::RandAt, 7) => crate::views::random::rand_at(x),
             (Func::Guard, 2) => if x[1].re >= 0.0 { x[0] } else { nan },
             (Func::Piece, n) => match piece_index(n, |i| x[i].re) {
                 Some(i) => x[i],
