@@ -39,6 +39,7 @@
   import ViewPanel from './views/ViewPanel.svelte'
   import ViewSettings from './views/ViewSettings.svelte'
   import SequenceTable from './SequenceTable.svelte'
+  import { readAsComplex } from './views/complexSet'
   import { addButtons, coordName, missingParams, nearName, neededDims, prettyName, readAsUnused } from './params'
   import { missingOf } from './evalExpr'
   import { rangeLabel, splitDefinitions, usesCommonLog, type RangeSlider } from './abbrevRows'
@@ -753,6 +754,8 @@
       return null
     }
   })
+  /** 名前が z・w・ζ の集合で ℂ を書いていない行を、複素数の集合に書き換えるボタン（文書 26 の SN19） */
+  const asComplex = $derived(item.param || item.boolean || item.slider ? null : readAsComplex(item.latex))
   /** 名前を全部足す。どれも行のすぐ上に足す（足した行の下に行がずれる）ので、前の名前から足すと、上から書いた順に並ぶ */
   function addAll(names: string[]) {
     for (const n of names) onAddSlider(n)
@@ -2954,6 +2957,10 @@
       {/if}
     {/if}
     <ViewNotes {item} onAction={onSceneAction} />
+    {#if asComplex}
+      <!-- \{z\mid z^4=1\} の図は実数の集合のまま。押すと z\in\mathbb{C} を足す（式の欄より下なので、出ても欄・⚙ は動かない） -->
+      <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => asComplex && onInput(asComplex.latex)}>{asComplex.label}</button>
+    {/if}
     {#if onSetFlat && (item.error ?? item.info)?.includes(flatView ? '3D 表示で描きます' : '2D 表示で描きます')}
       <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => onSetFlat?.(!flatView)}>
         {flatView ? '3D' : '2D'} 表示に切り替える

@@ -375,6 +375,7 @@ impl Judge<'_> {
             SetE::Diff(a, b) => self.all(&[(a, true), (b, false)], |(t, yes)| sub(t).map(|x| if *yes { x } else { x.not() })),
             SetE::SymDiff(a, b) => Ok(xor(sub(a)?, sub(b)?)),
             SetE::Complement(a) => Ok(sub(a)?.not()),
+            SetE::Numbers('ℂ') if crate::views::complex_sets::is_mark(p) => Ok(Answer::Yes),
             SetE::Numbers(c) if !matches!(p, Expr::Tuple(_)) => self.numbers(p, *c),
             // 名前の定義。点の成分の数が合わない・点の中の点などは、下の [`crate::logic::member`] が見る
             SetE::Named(n) if self.same_size(p, s) => match lookup(n) {
@@ -382,7 +383,16 @@ impl Judge<'_> {
                 None => self.formula(&self.condition(p, s)?, depth + 1),
             },
             SetE::Product(parts) if self.same_size(p, s) => self.product(p, parts, depth),
-            SetE::Builder { .. } => self.formula(&self.condition(p, s)?, depth + 1),
+            // 複素数の像 {f(z) ∣ z ∈ A} は、f(z) = p の解ごとに（文書 26 の SN19）
+            SetE::Builder { cond, .. } => {
+                if let Some((conds, complete)) = crate::views::complex_sets::preimages(p, cond, self.params) {
+                    let answer = self.any(&conds, |f| self.formula(f, depth + 1))?;
+                    if complete || answer == Answer::Yes {
+                        return Ok(answer);
+                    }
+                }
+                self.formula(&self.condition(p, s)?, depth + 1)
+            }
             _ => self.formula(&self.condition(p, s)?, depth + 1),
         }
     }
@@ -392,7 +402,8 @@ impl Judge<'_> {
     fn condition(&self, p: &Expr, s: &SetE) -> Result<Formula, Stop> {
         let lookup = crate::expand::set_def;
         if let SetE::Builder { point, cond } = s {
-            if self.same_size(p, s) && !matches!((p, point), (Expr::Tuple(_), Expr::Var(_))) {
+            let sizes = |e: &Expr| crate::logic::components(e).len();
+            if self.same_size(p, s) && sizes(p) == sizes(point) && !matches!((p, point), (Expr::Tuple(_), Expr::Var(_))) {
                 return Ok(crate::logic::builder_member(&crate::logic::components(p), &crate::logic::components(point), point, cond, &lookup, false));
             }
         }
@@ -1004,7 +1015,7 @@ fn exact(e: &Expr, params: &Params) -> Option<Term> {
     .0
 }
 
-fn is_exact_zero(e: &Expr, params: &Params) -> bool {
+pub(crate) fn is_exact_zero(e: &Expr, params: &Params) -> bool {
     exact(e, params).is_some_and(|t| t.is_zero())
 }
 

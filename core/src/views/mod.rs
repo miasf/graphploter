@@ -47,6 +47,7 @@ use crate::scene::{InputPoint, Scene, Write, P3};
 pub mod act;
 pub mod cells;
 pub mod choice;
+pub(crate) mod complex_sets;
 pub mod darboux;
 pub mod data;
 pub mod evolve;

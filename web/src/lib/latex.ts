@@ -1761,6 +1761,16 @@ class Converter {
     this.out += ` @${op}(${f.trim()}${set}) `
   }
 
+  /** `at` の開き波括弧に対応する閉じ波括弧の位置（無ければ終わり） */
+  private closingBrace(at: number): number {
+    let depth = 0
+    for (let k = at; k < this.toks.length; k++) {
+      if (this.toks[k] === '{') depth++
+      else if (this.toks[k] === '}' && --depth === 0) return k
+    }
+    return this.toks.length
+  }
+
   /**
    * 選んだ元の上限・下限・最大・最小（文書 28 の 2.3a）: `\sup_\zeta E`・`\max_c E`・`\sup_{\zeta_k\in[x_{k-1},x_k]}E`・`\inf_{c\in A}E` →
    * `@choicesup({zeta}) E`・`@choicesup({zeta}_(k)∈[…]) E`・`@choiceinf(c∈A) E`。どれも今までは誤りだった形だけ。区間 1 つか ℝ の `\sup_{t\in[0,1]}` と、
@@ -2233,6 +2243,11 @@ class Converter {
     if (name === 'Gamma' || name === 'zeta') {
       let k = this.i
       while (SPACES.has(this.toks[k] ?? '')) k++
+      // 累乗 \zeta^3 は、後ろに括弧が続けば関数の累乗 ζ³(s)、続かなければ変数（文書 26 の SN19）
+      if (this.toks[k] === '^') {
+        k = this.toks[k + 1] === '{' ? this.closingBrace(k + 1) + 1 : k + 2
+        while (SPACES.has(this.toks[k] ?? '')) k++
+      }
       if (!['(', '\\left', '\\bigl', '\\Bigl', '\\big', '\\Big', '^', "'", '\\prime'].includes(this.toks[k] ?? '')) {
         this.out += ` {${name}} `
         return

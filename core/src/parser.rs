@@ -2815,7 +2815,7 @@ fn principal_roots_formula(f: Formula) -> Formula {
 }
 
 /// `surd(x, n)` の節を x^(1/n) に（中の式も）
-fn principal_root(e: &Expr) -> Option<Expr> {
+pub(crate) fn principal_root(e: &Expr) -> Option<Expr> {
     match e {
         Expr::Call(Func::Surd, args) if args.len() == 2 => {
             let x = args[0].rewrite(&principal_root);
@@ -3595,6 +3595,12 @@ impl Parser<'_> {
         if matches!(self.peek(), Tok::Op(n) if TOPOLOGY_OPS.contains(&n.as_str()) || n == "class" || OrderOp::of(n).is_some()) {
             return Ok(Formula::Set(self.set_factor()?));
         }
+        // 複素数の集合と並ぶ区間 A ∪ [2, 3]・ℂ ∖ (−∞, 0]（文書 26 の SN19）
+        if matches!(self.peek(), Tok::LBracket | Tok::LParen) && crate::views::complex_sets::beside(&self.toks, self.i) {
+            if let Some(s) = self.plain_set_body() {
+                return Ok(Formula::Set(s));
+            }
+        }
         if *self.peek() == Tok::LParen && self.paren_is_formula() {
             self.next();
             let f = self.formula()?;
@@ -4277,10 +4283,9 @@ pub fn parse_formula(src: &str, names: &[String]) -> Result<Formula, ParseError>
         return err("ここで式が終わるはずです（余分な文字があります）", p.pos());
     }
     crate::bound::family::finish(src);
-    if crate::bound::only_bound_i(&p.toks, &p.bound) {
-        return Ok(f);
-    }
-    Ok(principal_roots_formula(f))
+    let f = if crate::bound::only_bound_i(&p.toks, &p.bound) { f } else { principal_roots_formula(f) };
+    // 複素数の集合 {z ∈ ℂ ∣ …} は、複素平面の点の集合に（文書 26 の SN19）
+    Ok(crate::views::complex_sets::lift(&f).unwrap_or(f))
 }
 
 /// 集合の式を 1 つ読む（∈ の右と同じ書き方。集合の包含の主張の両辺。文書 21 の RD14）
@@ -4296,7 +4301,7 @@ pub fn parse_set(src: &str, names: &[String]) -> Result<SetE, ParseError> {
     if *p.peek() != Tok::Eof {
         return err("ここで式が終わるはずです（余分な文字があります）", p.pos());
     }
-    Ok(s)
+    Ok(crate::views::complex_sets::lift_set(&s).unwrap_or(s))
 }
 
 /// 定義の行の左辺の形 `名前(変数, 変数, …) =` なら、(名前, 変数の並び)。字句だけで決める

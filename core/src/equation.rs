@@ -2553,6 +2553,8 @@ fn derived_set_line(source: &str, params: &Params, space: &Space) -> Result<Opti
     let read = |src: &str| -> Option<SetE> {
         match crate::parser::parse_formula(src, &names).ok()? {
             Formula::Set(s) if s.has_derived() && crate::logic::derived_operands(&s, &is_set, &is_map) => Some(s),
+            // 複素数の集合の像・逆像 f(A) は、読んだときに {f(z) ∣ z ∈ A} に直してある（文書 26 の SN19）
+            Formula::Set(s) if !src.contains(|c| crate::parser::LOGIC_CHARS.contains(c)) && crate::views::complex_sets::is_complex(&s) => Some(s),
             _ => None,
         }
     };
@@ -3030,6 +3032,9 @@ fn compile_solved(formula: &crate::parser::Formula, params: &Params, space: &Spa
     }
     // ⋃・⋂ の各項にも、通常の集合と同じ次元の扱いを適用する。
     let formula = crate::expand::expand_big(formula, params)?;
+    // 複素数の方程式のある集合は、解の点に（文書 26 の SN19）
+    crate::views::complex_sets::note(&formula);
+    let formula = crate::views::complex_sets::points(&formula, params).unwrap_or(formula);
     // 行に書いた逆関係・合成・像・逆像（文書 13 の RL4）: 写像の像は像集合、ほかは標準の点の {点 ∣ 条件}
     let formula = open_derived(&formula, params)?;
     // 条件の途中・集合の中・入れ子の ∃・∀ を、代入・中間値の定理・等分点の最小と最大で消す（文書 13 の RL3）

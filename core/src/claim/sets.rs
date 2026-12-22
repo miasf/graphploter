@@ -366,6 +366,9 @@ fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, S
 
 /// 関係 1 つの真偽と、偽のときの説明
 fn relation(rel: SetRel, a: &SetE, b: &SetE, params: &Params) -> Result<Verdict, String> {
+    // 複素数の集合は、平面の集合どうしで比べる（文書 26 の SN19）
+    let plane = crate::views::complex_sets::pair(a, b, params);
+    let (a, b) = plane.as_ref().map_or((a, b), |(p, q)| (p, q));
     let sub = |x: &SetE, y: &SetE| -> Result<Check, String> {
         let c = subset(x, y, params)?;
         if c.empty {

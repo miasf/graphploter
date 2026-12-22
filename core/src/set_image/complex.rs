@@ -115,16 +115,16 @@ fn real_condition(f: &Formula, real: &dyn Fn(&str) -> bool) -> Formula {
     }
 }
 
-const ZERO: Expr = Expr::Num(0.0);
+pub(crate) const ZERO: Expr = Expr::Num(0.0);
 /// 式のまま展開する整数乗の上限（1 回掛けるごとに式の長さが 2 倍になる）
 const POWER: f64 = 4.0;
 
-fn is(e: &Expr, v: f64) -> bool {
+pub(crate) fn is(e: &Expr, v: f64) -> bool {
     matches!(e, Expr::Num(n) if *n == v)
 }
 
 /// 0・1 を畳んだ四則
-fn bin(op: BinOp, a: Expr, b: Expr) -> Expr {
+pub(crate) fn bin(op: BinOp, a: Expr, b: Expr) -> Expr {
     match op {
         BinOp::Add if is(&a, 0.0) => b,
         BinOp::Add | BinOp::Sub if is(&b, 0.0) => a,
@@ -141,7 +141,7 @@ fn bin(op: BinOp, a: Expr, b: Expr) -> Expr {
     }
 }
 
-fn neg(e: Expr) -> Expr {
+pub(crate) fn neg(e: Expr) -> Expr {
     match e {
         Expr::Num(v) if v == 0.0 => ZERO,
         Expr::Neg(a) => *a,
@@ -149,7 +149,7 @@ fn neg(e: Expr) -> Expr {
     }
 }
 
-fn call(f: Func, e: Expr) -> Expr {
+pub(crate) fn call(f: Func, e: Expr) -> Expr {
     Expr::Call(f, vec![e])
 }
 
@@ -158,7 +158,7 @@ fn square(e: &Expr) -> Expr {
 }
 
 /// 値がいつも実数と分かる式か（`real`: 名前の値が実数か）
-fn always_real(e: &Expr, real: &dyn Fn(&str) -> bool) -> bool {
+pub(crate) fn always_real(e: &Expr, real: &dyn Fn(&str) -> bool) -> bool {
     use Func::*;
     match e {
         Expr::Num(_) => true,
@@ -186,7 +186,7 @@ fn positive(e: &Expr) -> bool {
 }
 
 /// 式の (実部, 虚部)
-fn parts(e: &Expr, real: &dyn Fn(&str) -> bool) -> (Expr, Expr) {
+pub(crate) fn parts(e: &Expr, real: &dyn Fn(&str) -> bool) -> (Expr, Expr) {
     use BinOp::{Add, Div, Mul, Pow, Sub};
     let go = |e: &Expr| parts(e, real);
     let times = |(a, b): (Expr, Expr), (c, d): (Expr, Expr)| {

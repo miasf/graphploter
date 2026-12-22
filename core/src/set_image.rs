@@ -11,7 +11,7 @@ use crate::parser::{BinOp, Chain, Expr, Formula, Rel};
 use crate::{Built, Ctx};
 use num_complex::Complex64;
 
-mod complex;
+pub(crate) mod complex;
 mod discrete;
 mod ends;
 mod fraction;
