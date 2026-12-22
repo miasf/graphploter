@@ -8822,7 +8822,11 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         let parts = ps.iter().map(|p| build(p, ctx).map(Built::settle)).collect::<Result<Vec<_>, _>>()?;
         let curve = parts.first().is_some_and(|b| MultiAcc::line(b, ctx));
         if parts.iter().any(|b| MultiAcc::line(b, ctx) != curve) {
-            return Ok(set_image::merge_union(parts, ctx));
+            // 領域の縁の開いた所に乗る点の印（文書 26 の SN8）
+            let marks: Vec<f32> = parts.iter().flat_map(|b| b.marks.1.iter().copied()).collect();
+            let mut b = set_image::merge_union(parts, ctx);
+            b.marks = (marks.clone(), marks);
+            return Ok(b);
         }
         let mut acc = MultiAcc::new();
         for b in parts {
@@ -9240,11 +9244,12 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             }
         }
         // 等式 3 本の点: 2 本の交わる線の上で 3 本目の符号が変わる所から寄せる。不等式を満たす点だけ残す
-        P::System { eqs, cuts, exact, .. } if eqs.len() == 3 => {
+        P::System { eqs, cuts, strict, exact, .. } if eqs.len() == 3 => {
             let pts = system::points_on_curve(eqs, dom, ctx.implicit_resolution, ctx.implicit_refine);
             // 多項式なら、グレブナー基底で求めた解（接するだけの交点も）を合わせる
             let pts = system::with_exact(pts, exact[0].as_deref(), dom, 3);
-            let pts = system::points_inside(pts, cuts);
+            let h = (0..3).map(|a| (dom.hi[a] - dom.lo[a]) / ctx.implicit_resolution.max(2) as f64).fold(f64::INFINITY, f64::min);
+            let pts = system::points_inside(pts, cuts, strict, h, 3);
             b.curve = true;
             b.kind = format!("連立方程式の点（{} 個）", pts.len());
             b.inner = system::points_mesh(&pts);
@@ -9774,14 +9779,20 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                     }
                 }
                 // 連結成分（文書 11 の PT2）: 升で数え、成分ごとの色の画像を塗りの代わりに置く（曲線の集合・境界だけの行は数えない）
-                b.components_available = set.relative.is_empty() && !matches!(set.root, boundary::Node::Boundary(_));
+                // 等式のかたまり（曲線・点）との和も数えない（升では、面積の無い部分が見えない）
+                let mixed = set.relative.is_empty() && has_equation(&set);
+                b.components_available = set.relative.is_empty() && !mixed && !matches!(set.root, boundary::Node::Boundary(_));
                 if ctx.set_components && b.components_available {
                     (b.set_components, b.set_raster) = components_picture(&set, dom, &o.cracks, ctx.refine);
+                }
+                b.set_info = o.info.to_vec();
+                let mut o = o;
+                if mixed {
+                    b.extra = split_thin_parts(&set, &mut o, dom, res2);
                 }
                 b.outline = (o.solid, o.dashed);
                 b.holes = o.holes;
                 b.marks = (o.marks.clone(), o.marks);
-                b.set_info = o.info.to_vec();
                 // 外部の塗り（文書 11 の PT0）: 塗りの不等式の「かつ」の補集合を、重ならない部分に分けて作る
                 // （部分 i = 不等式 1〜i−1 を満たし、i を満たさない所。i の向きを逆にし、厳密かどうかも入れ替える）
                 // （線の下に隠れる外の縁は粗くてよいので、塗りの半分の細かさ。三角形の数は塗りの 1/4 ほど）
@@ -9800,9 +9811,11 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 (b.inner, b.extra) = mesh::implicit_curve_2d_parts(&eqs[0], dom, res2);
                 b.gpu2d = system_gpu(eqs, cuts, strict, gpu, space);
                 let whole = b.inner.positions.clone();
-                for g in cuts {
-                    system::clip_segments(&mut b.inner.positions, &mut system::values_of(g), 12);
-                    system::clip_segments(&mut b.extra, &mut system::values_of(g), 12);
+                for (i, g) in cuts.iter().enumerate() {
+                    // 曲線が不等式の縁の上に乗る所は、等号の有無で残すか決める（文書 26 の SN8）
+                    let mut value = system::values_on_curve(&eqs[0], g, strict.get(i) == Some(&true), dom, res2);
+                    system::clip_segments(&mut b.inner.positions, &mut value, 12);
+                    system::clip_segments(&mut b.extra, &mut value, 12);
                 }
                 // 切り取りで残った、マスの 1/100 より短い切れ端（接する点のすぐ脇で、折れ線が境目を少しはみ出した所）は捨てる
                 let h = (0..2).map(|a| (dom.hi[a] - dom.lo[a]) / res2.max(2) as f64).fold(f64::INFINITY, f64::min);
@@ -9823,9 +9836,10 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                     let (mut line, mut extra) = mesh::implicit_curve_2d_parts(&eqs[first], dom, res2);
                     let whole = mesh::Mesh { positions: [line.positions.clone(), extra.clone()].concat(), ..Default::default() };
                     if !whole.positions.is_empty() && system::vanishes_on(&eqs[first], &eqs[second], &whole, dom) {
-                        for g in cuts {
-                            system::clip_segments(&mut line.positions, &mut system::values_of(g), 12);
-                            system::clip_segments(&mut extra, &mut system::values_of(g), 12);
+                        for (i, g) in cuts.iter().enumerate() {
+                            let mut value = system::values_on_curve(&eqs[first], g, strict.get(i) == Some(&true), dom, res2);
+                            system::clip_segments(&mut line.positions, &mut value, 12);
+                            system::clip_segments(&mut extra, &mut value, 12);
                         }
                         b.curve = true;
                         b.kind = "連立方程式の曲線（2 本の式が同じ曲線）".into();
@@ -9834,7 +9848,8 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                     }
                 }
                 let pts = system::with_exact(system::flat_points(&eqs[0], &eqs[1], dom, res2), exact[1].as_deref(), dom, 2);
-                let pts = system::points_inside(pts, cuts);
+                let h = (0..2).map(|a| (dom.hi[a] - dom.lo[a]) / res2.max(2) as f64).fold(f64::INFINITY, f64::min);
+                let pts = system::points_inside(pts, cuts, strict, h, 2);
                 b.curve = true;
                 b.kind = format!("連立方程式の点（{} 個）", pts.len());
                 b.inner = system::points_mesh(&pts);
@@ -9843,6 +9858,76 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         },
     }
     Ok(b)
+}
+
+/// 所属の式に、等式のかたまり（曲線・点）があるか（位相の演算の木は含めない）
+fn has_equation(set: &boundary::SetScene) -> bool {
+    matches!(&set.root, boundary::Node::Dnf(cs) if cs.iter().flatten().any(|l| l.rel == logic::Op::Eq))
+}
+
+/// 領域と曲線・点の和（文書 26 の SN8）の線と印から、領域の外の曲線と、離れた点を取り出して、添えの線・点にする（#121 と同じ見せ方）。
+/// 残るのは領域の縁の線と、縁の開いた所に乗る点。両側（点はまわり 8 方向）が集合の外なら、領域の縁ではない。
+/// 実線の途中の点の印は捨てる（同じ縁を 2 つの式で書いた和 $x^2 + y^2 = 1$・$\sqrt{x^2 + y^2} < 1$ で、弦のたわみのために付く）
+fn split_thin_parts(set: &boundary::SetScene, o: &mut boundary::Outline2d, dom: mesh::Domain, n: usize) -> Vec<f32> {
+    let delta = 1e-4 * set.size;
+    let near = 0.05 * (0..2).map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64).fold(f64::INFINITY, f64::min);
+    let mut parts: Vec<Vec<f32>> = Vec::new();
+    let lines = std::mem::take(&mut o.solid);
+    let xs: Vec<&[f32]> = lines.chunks_exact(3).collect();
+    // 点が、実線の途中（端でない所）にあるか
+    let inside_line = |c: [f64; 2]| {
+        xs.split(|p| !p[0].is_finite()).filter(|r| r.len() > 1).any(|run| {
+            let at = |p: &[f32]| [origin::abs64(p[0], 0), origin::abs64(p[1], 1)];
+            let far = |p: [f64; 2]| (p[0] - c[0]).hypot(p[1] - c[1]) > near;
+            let (first, last) = (at(run[0]), at(run[run.len() - 1]));
+            let closed = (first[0] - last[0]).hypot(first[1] - last[1]) <= near;
+            (closed || (far(first) && far(last)))
+                && run.windows(2).any(|w| {
+                    let (a, b) = (at(w[0]), at(w[1]));
+                    let d = [b[0] - a[0], b[1] - a[1]];
+                    let t = (((c[0] - a[0]) * d[0] + (c[1] - a[1]) * d[1]) / (d[0] * d[0] + d[1] * d[1]).max(1e-300)).clamp(0.0, 1.0);
+                    !far([a[0] + t * d[0], a[1] + t * d[1]])
+                })
+        })
+    };
+    for run in xs.split(|p| !p[0].is_finite()).filter(|r| r.len() > 1) {
+        // 折れ線は 1 つの種類なので、いちばん長い線分の中点の両側で見る
+        let at = |p: &[f32]| [origin::abs64(p[0], 0), origin::abs64(p[1], 1), 0.0];
+        let longest = run.windows(2).map(|w| (at(w[0]), at(w[1]))).max_by(|a, b| {
+            let len = |s: &([f64; 3], [f64; 3])| (s.1[0] - s.0[0]).hypot(s.1[1] - s.0[1]);
+            len(a).total_cmp(&len(b))
+        });
+        let Some((a, b)) = longest else { continue };
+        let (d, len) = ([b[0] - a[0], b[1] - a[1]], (b[0] - a[0]).hypot(b[1] - a[1]).max(1e-300));
+        let side = |s: f64| [0.5 * (a[0] + b[0]) - s * d[1] / len, 0.5 * (a[1] + b[1]) + s * d[0] / len, 0.0];
+        let flat: Vec<f32> = run.iter().flat_map(|p| p.iter().copied()).collect();
+        if set.member(&[side(delta), side(-delta)]).contains(&true) {
+            if !o.solid.is_empty() {
+                o.solid.extend_from_slice(&[f32::NAN; 3]);
+            }
+            o.solid.extend(flat);
+        } else {
+            parts.push(flat);
+        }
+    }
+    for p in std::mem::take(&mut o.marks).chunks_exact(3) {
+        let c = [origin::abs64(p[0], 0), origin::abs64(p[1], 1)];
+        if inside_line(c) {
+            continue;
+        }
+        let ring: Vec<[f64; 3]> = (0..8)
+            .map(|k| {
+                let t = (k as f64 + 0.37) * std::f64::consts::FRAC_PI_4;
+                [c[0] + delta * t.cos(), c[1] + delta * t.sin(), 0.0]
+            })
+            .collect();
+        if set.member(&ring).contains(&true) {
+            o.marks.extend_from_slice(p);
+        } else {
+            parts.push([p, p].concat());
+        }
+    }
+    parts.join(&[f32::NAN; 3][..])
 }
 
 /// 標本の間に隠れた細い山・谷（y = 1/(1 + 10²⁰ (x − 0.234567)²) の高さ 1 の山。幅 10⁻¹⁰ で、どの標本にも乗らない。#206）を曲線に足す。
