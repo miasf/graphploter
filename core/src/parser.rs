@@ -326,6 +326,8 @@ pub(crate) enum Tok {
     Plus,
     Minus,
     Star,
+    /// ⊛（LaTeX の `\ast`。両側が関数なら畳み込み、ほかは積。文書 25 の D6。[`Parser::term`]）
+    Ast,
     Slash,
     Caret,
     Bang,
@@ -621,6 +623,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         // 極限で確かめる主張（1 行にそれだけ。claim::limits が読む）: 漸近等価 `@asymp(x, a, f, g)`・
         // 一様収束 `@unif(f_n, f)`・`@unif(f_n, f, x, a, b)`・収束 `@tends(a_n, a)`・`@tends(f_n, f, x, a, b)`
         "asymp" | "unif" | "tends" => OpKind::Func,
+        // 分野ごとの見方の命令 @fit(P, ax+b)・@table(c, m, n)・@prob(…) など（文書 25。名前の表は views。ここには足さない）
+        _ if crate::views::has(name) => OpKind::Func,
         _ => return None,
     })
 }
@@ -1199,6 +1203,7 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
             '+' => Tok::Plus,
             '-' | '−' => Tok::Minus,
             '*' | '·' => Tok::Star,
+            '⊛' => Tok::Ast,
             '×' => Tok::Cross,
             '∘' => Tok::Compose,
             // 貼り付けた ⋯（U+22EF）・⋱（U+22F1）も同じ …（文書 19 の D1）
@@ -1352,6 +1357,21 @@ impl Parser<'_> {
                     self.next();
                     BinOp::Mul
                 }
+                // f ∗ g（文書 25 の D6）: 両側が関数の名前・畳み込みの結果なら畳み込みの節、ほかは * と同じ積
+                // （積と読んだ印は、行の文に ⊛ があることから views::signal::star_note が出す）
+                Tok::Ast => {
+                    self.next();
+                    if self.names_function(&lhs) {
+                        let rhs = self.unary()?;
+                        lhs = if self.names_function(&rhs) {
+                            Expr::Op { op: CONVOLVE.into(), args: vec![lhs, rhs] }
+                        } else {
+                            Expr::Bin(BinOp::Mul, Box::new(lhs), Box::new(rhs))
+                        };
+                        continue;
+                    }
+                    BinOp::Mul
+                }
                 Tok::Slash => {
                     self.next();
                     BinOp::Div
@@ -1403,6 +1423,16 @@ impl Parser<'_> {
                 }
             }
             lhs = Expr::Bin(op, Box::new(lhs), Box::new(rhs));
+        }
+    }
+
+    /// `⊛` の片側が関数そのもの（呼び出しの値でなく）か: 定義した名前・その導関数・畳み込みの結果・引数の無い指示関数 `{one_A}`。
+    /// 数・スライダー・`f(x)` は関数でない（積のまま）。値が本当に関数かは、展開の段（`views::signal::convolve`）が見る
+    fn names_function(&self, e: &Expr) -> bool {
+        match e {
+            Expr::Var(n) | Expr::Prime { name: n, .. } => self.names.contains(n) || n.starts_with("one_"),
+            Expr::Op { op, .. } => op == CONVOLVE,
+            _ => false,
         }
     }
 
@@ -1650,6 +1680,13 @@ impl Parser<'_> {
             }
             return Ok(Expr::Apply { name, primes, args });
         }
+        // 分野ごとの見方の命令 `{fit}(P, ax+b)`（latex.ts は知らない \operatorname{fit} を {fit} にする。文書 25）。
+        // 利用者が同じ名前の関数を定義していれば、上の呼び出しが先に勝つ。同じ名前のスライダーは views::call が積に戻す
+        if primes == 0 && *self.peek() == Tok::LParen && crate::views::has(&name) {
+            self.next();
+            let args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
+            return Ok(Expr::Op { op: name, args });
+        }
         if primes > 0 {
             return Ok(Expr::Prime { name, order: primes });
         }
@@ -1659,6 +1696,10 @@ impl Parser<'_> {
             // 添字が 2 つなら組（行列の成分 A_(1, 2)）
             let mut ix = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
             let index = if ix.len() == 1 { ix.remove(0) } else { Expr::Tuple(ix) };
+            // 番号つきの関数・格子 F_(n)(x)・a_(n)(i, j)（文書 25）: 機能が引き受けた名前だけ
+            if let Some(call) = self.indexed_call(&name, &index)? {
+                return Ok(call);
+            }
             // 添字の付いた特殊関数 J_(nu)(x)・C_(n)^(r)（RD2。組の添字は行列の成分のまま）
             if !matches!(index, Expr::Tuple(_)) {
                 if let Some(call) = self.special_sub_call(&name, Some(index.clone())) {
@@ -1686,6 +1727,12 @@ impl Parser<'_> {
         // C_1^2・A_1^2 は定数 C₁ の 2 乗のことが多いので、組合せ・順列は文字の添字 C_n^r だけ
         let mut chars = name.chars();
         if let (Some(head), digits) = (chars.next(), chars.as_str()) {
+            // 番号が数の F_5(x)・a_5(2, 3) も（字句は F5・a5 の 1 つの名前にする）
+            if !digits.is_empty() && digits.len() < 15 && digits.bytes().all(|b| b.is_ascii_digit()) {
+                if let Some(call) = self.indexed_call(&head.to_string(), &Expr::Num(digits.parse::<u64>().unwrap_or(0) as f64))? {
+                    return Ok(call);
+                }
+            }
             if head.is_ascii_uppercase() && head != 'C' && head != 'A' && !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()) && digits.len() < 15 {
                 if let Some(call) = self.special_sub_call(&head.to_string(), Some(Expr::Num(digits.parse::<u64>().unwrap_or(0) as f64))) {
                     return Ok(call);
@@ -1699,6 +1746,18 @@ impl Parser<'_> {
             }
         }
         Ok(Expr::Var(name))
+    }
+
+    /// 番号つきの関数の呼び出し `F_(n)(x)`・`a_(5)(2, 3)`（文書 25）。機能が「番号と引数を取る」と引き受けた名前
+    /// （定義の名前の並びに印 `F_` がある。[`crate::views::Claims::parser_names`]）の後ろに括弧があるときだけ読む
+    fn indexed_call(&mut self, name: &str, index: &Expr) -> Result<Option<Expr>, ParseError> {
+        if *self.peek() != Tok::LParen || !self.names.iter().any(|n| n.strip_suffix('_') == Some(name)) {
+            return Ok(None);
+        }
+        self.next();
+        let mut args = vec![Expr::Var(name.into()), index.clone()];
+        args.extend(self.args_until(Tok::RParen, "閉じ括弧 ')'")?);
+        Ok(Some(Expr::Op { op: INDEXED.into(), args }))
     }
 
     /// 特殊関数と読めるかもしれない呼び出し（[`SUBCALL`]。RD2・D1・D2）。名前と添字を読んだ後の、上付き `^(m)` と括弧の引数を読む。
@@ -2721,9 +2780,76 @@ pub fn parse_system(src: &str) -> Result<Vec<Chain>, ParseError> {
     parse_system_with(src, &[])
 }
 
+/// 関数どうしの畳み込みの節 `f ⊛ g`（引数 2 つ。文書 25 の D6）
+pub const CONVOLVE: &str = "convolve";
+
+/// 番号つきの関数の呼び出しの節 `F_(n)(x)`: 引数は [名前（Var）, 番号, 引数…]（文書 25。[`Parser::indexed_call`]）
+pub const INDEXED: &str = "#indexed";
+
+/// 定義の左辺 `c(i, j) =` の引数に i があれば、(名前, 引数の並び)。引数が名前か i でない・重なる形は None（文書 25 の FV0）
+fn index_head(toks: &[Token]) -> Option<(String, Vec<String>)> {
+    let Tok::Var(name) = &toks.first()?.tok else { return None };
+    if toks.get(1)?.tok != Tok::LParen {
+        return None;
+    }
+    let mut args: Vec<String> = Vec::new();
+    let mut k = 2;
+    loop {
+        let a = match &toks.get(k)?.tok {
+            Tok::Var(a) => a.clone(),
+            Tok::Const(Constant::I) => "i".to_string(),
+            _ => return None,
+        };
+        if args.contains(&a) || a == *name {
+            return None;
+        }
+        args.push(a);
+        match &toks.get(k + 1)?.tok {
+            Tok::Comma => k += 2,
+            Tok::RParen => break,
+            _ => return None,
+        }
+    }
+    (args.iter().any(|a| a == "i") && toks.get(k + 2)?.tok == Tok::Rel(Rel::Eq)).then(|| (name.clone(), args))
+}
+
+/// 字句の虚数単位 i を、番号の名前 i にする
+fn index_letters(toks: &mut [Token]) {
+    for t in toks {
+        if t.tok == Tok::Const(Constant::I) {
+            t.tok = Tok::Var("i".into());
+        }
+    }
+}
+
+/// 番号 i を引数に持つ関数の定義の左辺 `c(i, j) = …` なら、(名前, 引数の並び)。[`definition_head`] は i を虚数単位と見て受けない形
+/// （文書 25 の FV0。定義にするかは [`crate::expand::Defs::parse`] が決める）
+pub fn definition_head_indexed(src: &str) -> Option<(String, Vec<String>)> {
+    index_head(&tokenize(src).ok()?)
+}
+
+/// 行が、名前 `name` の値の定義 `name = …` の形か（字句だけで見る）
+pub(crate) fn assigns(src: &str, name: &str) -> bool {
+    tokenize(src).is_ok_and(|t| matches!(t.as_slice(), [a, b, ..] if a.tok == Tok::Var(name.into()) && b.tok == Tok::Rel(Rel::Eq)))
+}
+
 /// 定義された関数の名前 `names` を知った上で、連立の式を解析する（[`parse_system`]）
 pub fn parse_system_with(src: &str, names: &[String]) -> Result<Vec<Chain>, ParseError> {
+    parse_system_reading(src, names, false)
+}
+
+/// [`parse_system_with`] と同じだが、行の i を全部、虚数単位でなく番号の名前（変数 `i`）と読む（文書 25。
+/// 番号で引く行 `a_(n+1)(i, j) = …` を機能が自分で読むとき）
+pub fn parse_system_indexed(src: &str, names: &[String]) -> Result<Vec<Chain>, ParseError> {
+    parse_system_reading(src, names, true)
+}
+
+fn parse_system_reading(src: &str, names: &[String], index: bool) -> Result<Vec<Chain>, ParseError> {
     let mut toks = tokenize(src)?;
+    // c(i, j) = … の行（c が i を引数に持つ関数の定義のときだけ）は、右辺の i も番号（Σ_{i=1}^{n} の添字と同じ）
+    if index || index_head(&toks).is_some_and(|(name, _)| crate::expand::index_defined(&name)) {
+        index_letters(&mut toks);
+    }
     let dots = ellipsis_positions(src, &mut toks)?;
     let mut p = Parser { toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new() };
     if *p.peek() == Tok::Eof {

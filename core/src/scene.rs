@@ -1,0 +1,712 @@
+//! 機能が返す絵の共通の形（文書 25 の 2.1・FV0）。
+//!
+//! `views/` の機能は、線・点・三角形・矢印・マス目・札・コマ・小さなグラフ・つかめる点を [`Scene`] に入れて返すだけで、
+//! `lib.rs`・Worker・画面には触らない。`lib.rs` は [`Scene::pack`] で「見出し（JSON）」と「数の列（`Float32Array` 1 本）」にして渡す
+//! （読む側は `web/src/lib/views/scene.ts`。**ここの鍵の名前を変えたら、そちらも直す**）。
+//!
+//! - 座標は全部 `f64` で入れる。渡すときに、ほかの図形と同じ基準点を引いて `f32` にする（文書 3 の K0。拡大しても線が崩れない）
+//! - 点は 3 つずつ $(x, y, z)$。2D 表示では $z = 0$ にする（[`crate::views::Row::place`] が画面の軸に合わせる）
+//! - 線は点の列で、`NaN` を 3 つ入れた所で切れる。三角形は頂点 3 つずつ
+//! - 色と太さは画面が決める。機能は役目（[`Role`]）と色の番号（`tone`）だけを書く
+
+use crate::raster::{Raster, RasterKind};
+
+/// 点 $(x, y, z)$
+pub type P3 = [f64; 3];
+
+/// 線の切れ目
+pub const BREAK: P3 = [f64::NAN; 3];
+
+/// 役目（色・太さ・丸の塗りは画面が決める）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Role {
+    /// 本体（行の色）
+    #[default]
+    Main,
+    /// 補助（細い・うすい色。残差の線・等高線・窓）
+    Aux,
+    /// 前の段・初めの形（とてもうすい色）
+    Faint,
+    /// 結果（目立つ色。面積・行き着いた点）
+    Result,
+    /// 注意（発散した所・まだ正しくない所）
+    Warn,
+    /// 含む端の点 ●（点の層だけ）
+    Closed,
+    /// 含まない端の点 ○（点の層だけ）
+    Open,
+}
+
+impl Role {
+    fn name(self) -> &'static str {
+        match self {
+            Role::Main => "main",
+            Role::Aux => "aux",
+            Role::Faint => "faint",
+            Role::Result => "result",
+            Role::Warn => "warn",
+            Role::Closed => "closed",
+            Role::Open => "open",
+        }
+    }
+}
+
+/// 頂点ごとの値の塗り方
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Palette {
+    /// 値の小さい順の色の帯
+    #[default]
+    Value,
+    /// 0 を中心にした 2 色（正と負）
+    Diverging,
+    /// 番号ごとの色（値は 0, 1, 2, …。写しの語の長さ・曲線の番号）
+    Class,
+}
+
+impl Palette {
+    fn name(self) -> &'static str {
+        match self {
+            Palette::Value => "value",
+            Palette::Diverging => "diverging",
+            Palette::Class => "class",
+        }
+    }
+}
+
+/// 線・点・三角形の 1 層
+#[derive(Debug, Clone, Default)]
+pub struct Layer {
+    pub role: Role,
+    /// 色の番号。0 なら行の色、1, 2, … は行の色と違う色（方法ごと・名前ごとの色分け。小さなグラフの系列の番号と同じ色）
+    pub tone: u8,
+    /// 層の名前（「慣性つき」など。凡例に出す。空なら出さない）
+    pub name: String,
+    /// 3 つずつの座標。線は [`BREAK`] で切る
+    pub points: Vec<f64>,
+    /// 頂点ごとの値（空なら 1 色）
+    pub values: Vec<f32>,
+    /// 値の色の範囲（`None` なら、画面が値の最小〜最大にする）
+    pub range: Option<(f64, f64)>,
+    pub palette: Palette,
+    /// かたまりの始まりの頂点の番号（小さい順。写し 1 枚ごと・三角形 1 つごと）。空なら分けない
+    pub pieces: Vec<u32>,
+    /// かたまりごとの札（たたくと出る。「f g f」）。空か、`pieces` と同じ数
+    pub tags: Vec<String>,
+    /// たたいたかたまりの番号を書き込む設定（`view`）の鍵（たたいた三角形の外接円など）。空なら書き込まない
+    pub pick: String,
+}
+
+impl Layer {
+    pub fn new(role: Role, points: &[P3]) -> Layer {
+        Layer { role, points: points.iter().flatten().copied().collect(), ..Default::default() }
+    }
+
+    /// 頂点の数（切れ目も 1 つに数える）
+    pub fn len(&self) -> usize {
+        self.points.len() / 3
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.points.is_empty()
+    }
+
+    /// 色の番号を付ける
+    pub fn tone(mut self, tone: u8) -> Layer {
+        self.tone = tone;
+        self
+    }
+
+    /// 層の名前を付ける
+    pub fn named(mut self, name: &str) -> Layer {
+        self.name = name.into();
+        self
+    }
+
+    /// 頂点ごとの値を付ける
+    pub fn colored(mut self, values: Vec<f32>, palette: Palette) -> Layer {
+        self.values = values;
+        self.palette = palette;
+        self
+    }
+}
+
+/// 矢印 1 本（矢じりの大きさは画面が決める）
+#[derive(Debug, Clone, Default)]
+pub struct Arrow {
+    pub role: Role,
+    pub tone: u8,
+    pub from: P3,
+    pub to: P3,
+    /// 矢印のそばに出す短い字（「T」「N」）。空なら出さない
+    pub tag: String,
+}
+
+/// マス目・塗り。色は `raster.kind`（[`RasterKind::Value`] は値の帯、[`RasterKind::Class`]・[`RasterKind::Count`] は番号ごと）
+#[derive(Debug, Clone)]
+pub struct Cells {
+    pub raster: Raster,
+    /// マスが大きく見えるとき、値を数で書くか
+    pub numbers: bool,
+    /// マスの短い字（数の代わりに書く。空か、マスの数。並びは `raster.data` と同じ、下の行から）
+    pub texts: Vec<String>,
+    /// 左下のマスの番号 $(i, j)$ と、横・縦に 1 マス進んだときの番号の増え（カーソルの札「(3, 5): 1」）。使わなければ `None`
+    pub index: Option<CellIndex>,
+}
+
+/// マスの番号の付け方（[`Cells::index`]）
+#[derive(Debug, Clone, PartialEq)]
+pub struct CellIndex {
+    /// 左下のマスの番号
+    pub first: [i64; 2],
+    /// 横に 1 マス進んだときの増え
+    pub right: [i64; 2],
+    /// 縦に 1 マス上がったときの増え
+    pub up: [i64; 2],
+}
+
+/// 図の中の札
+#[derive(Debug, Clone, Default)]
+pub struct Label {
+    pub at: P3,
+    pub text: String,
+    pub role: Role,
+}
+
+/// 層の番号
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    Lines(usize),
+    Points(usize),
+    Fills(usize),
+    /// 矢印の全部（1 本 = 始点と終点の 6 個）
+    Arrows,
+    Cells,
+}
+
+/// コマごとに変わるもの
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    /// 座標の全部（層の頂点の数 × 3。矢印は本数 × 6）
+    All,
+    /// 1 つの座標だけ（0: x、1: y、2: z。層の頂点の数）。曲線の高さだけが動くとき。残りの座標は層のまま
+    Axis(u8),
+    /// 頂点ごとの値（層の頂点の数。マス目はマスの数）
+    Values,
+    /// 見せる頂点の範囲 [始まり, 数]（2 個）。1 歩ずつ・1 本ずつ増やす、尾を引く、標本を増やす
+    Shown,
+}
+
+/// 1 つの層の、全部のコマの数
+#[derive(Debug, Clone)]
+pub struct Track {
+    pub target: Target,
+    pub part: Part,
+    /// コマの数 × 1 コマの数（[`Part`] の説明の数）。初めのコマから順に
+    pub data: Vec<f64>,
+}
+
+/// 時間か段の ▶（最初に全部のコマを渡し、動かすのは画面だけ）。▶ を押す前の絵は、層に入れておいたもの
+#[derive(Debug, Clone, Default)]
+pub struct Frames {
+    /// 何が動くか（「t」「歩」「N」。▶ の棒のそばに出す）
+    pub name: String,
+    /// コマごとの、時刻か段の番号
+    pub times: Vec<f64>,
+    /// 層に入れておいた絵が何番目のコマか（▶ の棒の初めの位置）
+    pub at: usize,
+    pub tracks: Vec<Track>,
+    /// コマごとの文（「中 2.98 ≤ 面積 ≤ 3.31」）。空か、コマの数
+    pub texts: Vec<String>,
+}
+
+/// 小さなグラフの今の位置の線
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum Follow {
+    /// 線を引かない
+    #[default]
+    None,
+    /// ▶ のコマの時刻（[`Frames::times`]）
+    Frames,
+    /// 決まった位置（スライダー $a$ の今の値）
+    At(f64),
+}
+
+/// 小さなグラフの折れ線 1 本（値の無い所は `NaN`）
+#[derive(Debug, Clone, Default)]
+pub struct Series {
+    pub name: String,
+    pub ys: Vec<f64>,
+}
+
+/// 式の下の小さなグラフ
+#[derive(Debug, Clone, Default)]
+pub struct MiniSeries {
+    pub title: String,
+    pub xs: Vec<f64>,
+    /// 色は順に、層の `tone` の 0, 1, 2, … と同じ
+    pub series: Vec<Series>,
+    /// 横・縦を対数の目盛りで始めるか
+    pub log: [bool; 2],
+    pub follow: Follow,
+}
+
+/// つかんだ点の座標 1 つの、書き込む先
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum Write {
+    /// 書き込まない（その向きには動かない）
+    #[default]
+    None,
+    /// 行の中の $k$ 番目の数（0 から。計算エンジンの式の文に出る順。[`crate::views::Row::numbers_in`]）
+    Number(usize),
+    /// 行の設定（`view`）の鍵
+    Setting(String),
+    /// スライダーの名前
+    Param(String),
+}
+
+/// つかめる点（式の中の数・設定・スライダーに書き戻す）
+#[derive(Debug, Clone, Default)]
+pub struct InputPoint {
+    pub at: P3,
+    /// $x, y, z$ のそれぞれの書き込む先
+    pub write: [Write; 3],
+}
+
+/// 式の下のボタン 1 つ
+#[derive(Debug, Clone, PartialEq)]
+pub struct Action {
+    /// ボタンの文（「決まった値をスライダーにする」）
+    pub label: String,
+    pub what: Act,
+}
+
+/// ボタンを押したときにすること（式は LaTeX で書く）
+#[derive(Debug, Clone, PartialEq)]
+pub enum Act {
+    /// 行の後ろに足す（`,u(x,0)=e^{-x^2}`）
+    Append(String),
+    /// この行を書き換える
+    Replace(String),
+    /// 下に行を足す（`a=2`・`b=1`）
+    AddRows(Vec<String>),
+    /// 設定（`view`）を書き換える（「引き直す」の種）
+    Set(String, String),
+}
+
+/// 機能が返す絵。空のままの欄は、画面に何も出さない
+#[derive(Debug, Clone, Default)]
+pub struct Scene {
+    /// 描いた機能の名前（`views/` のファイルの名前。画面が ⚙ の項目を選ぶ）。[`crate::views`] の入口が入れるので、機能は書かない
+    pub feature: &'static str,
+    /// 種類の文（「反復の歩み（20 歩）」）
+    pub kind: String,
+    /// 式の下の 1〜2 行（読み方・分かったこと・近似か）
+    pub notes: Vec<String>,
+    /// 誤りの文。ボタン（[`Scene::actions`]）の付いた誤りを出すとき（「u(x,0) = … を足してください」）。ふつうの誤りは `Err` で返す
+    pub problem: Option<String>,
+    pub lines: Vec<Layer>,
+    pub points: Vec<Layer>,
+    pub fills: Vec<Layer>,
+    pub arrows: Vec<Arrow>,
+    pub cells: Option<Cells>,
+    pub labels: Vec<Label>,
+    pub frames: Option<Frames>,
+    pub graphs: Vec<MiniSeries>,
+    pub handles: Vec<InputPoint>,
+    pub actions: Vec<Action>,
+    /// 行の設定（`view`）に覚えさせる値（鍵, 値）。まだ無い鍵だけに入る（行を作った時の表示範囲・乱数の種）
+    pub keep: Vec<(String, String)>,
+}
+
+impl Scene {
+    /// 種類の文だけの絵（計算しない頼み [`crate::views::Row::draw`] の答えにも使う）
+    pub fn new(kind: impl Into<String>) -> Scene {
+        Scene { kind: kind.into(), ..Default::default() }
+    }
+
+    pub fn note(&mut self, text: impl Into<String>) {
+        self.notes.push(text.into());
+    }
+
+    /// 線の層を足す（番号を返す。[`Target::Lines`] に使う）
+    pub fn line(&mut self, layer: Layer) -> usize {
+        self.lines.push(layer);
+        self.lines.len() - 1
+    }
+
+    /// 点の層を足す
+    pub fn point(&mut self, layer: Layer) -> usize {
+        self.points.push(layer);
+        self.points.len() - 1
+    }
+
+    /// 三角形の層を足す
+    pub fn fill(&mut self, layer: Layer) -> usize {
+        self.fills.push(layer);
+        self.fills.len() - 1
+    }
+
+    /// 1 コマの数（層が無ければ `None`）
+    fn unit(&self, target: Target, part: Part) -> Option<usize> {
+        let layer = match target {
+            Target::Lines(k) => self.lines.get(k)?.len(),
+            Target::Points(k) => self.points.get(k)?.len(),
+            Target::Fills(k) => self.fills.get(k)?.len(),
+            Target::Arrows => {
+                return match part {
+                    Part::All => Some(6 * self.arrows.len()),
+                    Part::Shown => Some(2),
+                    _ => None,
+                }
+            }
+            Target::Cells => {
+                return match part {
+                    Part::Values => Some(self.cells.as_ref()?.raster.data.len()),
+                    _ => None,
+                }
+            }
+        };
+        match part {
+            Part::All => Some(3 * layer),
+            Part::Axis(a) if a < 3 => Some(layer),
+            Part::Axis(_) => None,
+            Part::Values => Some(layer),
+            Part::Shown => Some(2),
+        }
+    }
+
+    /// 長さの食い違いを調べる（機能の作り間違いを、画面でなくテストで見つけるため。[`crate::views`] が必ず通す）
+    pub fn check(&self) -> Result<(), String> {
+        let bad = |what: &str| Err(format!("内部エラー: 絵の{what}"));
+        let layers = [("線", &self.lines), ("点", &self.points), ("三角形", &self.fills)];
+        for (what, list) in layers {
+            for l in list {
+                if l.points.len() % 3 != 0 || (what == "三角形" && l.points.len() % 9 != 0) {
+                    return bad(&format!("{what}の座標の数が合いません（{} 個）", l.points.len()));
+                }
+                if !l.values.is_empty() && l.values.len() != l.len() {
+                    return bad(&format!("{what}の値の数が、頂点の数と違います（{} と {}）", l.values.len(), l.len()));
+                }
+                if !l.tags.is_empty() && l.tags.len() != l.pieces.len() {
+                    return bad(&format!("{what}の札の数が、かたまりの数と違います（{} と {}）", l.tags.len(), l.pieces.len()));
+                }
+                if l.pieces.windows(2).any(|w| w[0] > w[1]) || l.pieces.last().is_some_and(|&k| k as usize > l.len()) {
+                    return bad(&format!("{what}のかたまりの番号が、順になっていません"));
+                }
+            }
+        }
+        if let Some(c) = &self.cells {
+            if c.raster.data.len() != c.raster.w * c.raster.h * c.raster.channels {
+                return bad("マス目の数が合いません");
+            }
+            if !c.texts.is_empty() && c.texts.len() != c.raster.w * c.raster.h {
+                return bad("マス目の字の数が、マスの数と違います");
+            }
+        }
+        if let Some(f) = &self.frames {
+            let n = f.times.len();
+            if n == 0 || f.at >= n {
+                return bad("コマの数か、初めのコマの番号が合いません");
+            }
+            if !f.texts.is_empty() && f.texts.len() != n {
+                return bad("コマごとの文の数が、コマの数と違います");
+            }
+            for t in &f.tracks {
+                match self.unit(t.target, t.part) {
+                    None => return bad(&format!("コマの相手 {:?}・{:?} がありません", t.target, t.part)),
+                    Some(u) if u * n != t.data.len() => {
+                        return bad(&format!("コマの数が合いません（{:?}・{:?}: {} 個 × {n} コマのはずが {} 個）", t.target, t.part, u, t.data.len()));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        for g in &self.graphs {
+            if g.series.iter().any(|s| s.ys.len() != g.xs.len()) {
+                return bad(&format!("小さなグラフ「{}」の横と縦の数が違います", g.title));
+            }
+            if g.follow == Follow::Frames && self.frames.is_none() {
+                return bad(&format!("小さなグラフ「{}」が追うコマがありません", g.title));
+            }
+        }
+        Ok(())
+    }
+
+    /// 見出し（JSON）と数の列にする。`over` はふつうの図形の上に重ねる絵か（[`crate::views::Shaped::Over`]）。
+    /// 座標は今の基準点（[`crate::origin`]）を引いて `f32` にする
+    pub fn pack(&self, over: bool) -> Packed {
+        let mut p = Packer::default();
+        let lines = self.lines.iter().map(|l| p.layer(l)).collect::<Vec<_>>();
+        let points = self.points.iter().map(|l| p.layer(l)).collect::<Vec<_>>();
+        let fills = self.fills.iter().map(|l| p.layer(l)).collect::<Vec<_>>();
+        let arrows = {
+            let (at, n) = p.coords(self.arrows.iter().flat_map(|a| [a.from, a.to]).flatten());
+            let items = self.arrows.iter().map(|a| obj(&[("role", text(a.role.name())), ("tone", a.tone.to_string()), ("tag", text(&a.tag))]));
+            obj(&[("at", at.to_string()), ("n", n.to_string()), ("items", arr(items))])
+        };
+        let cells = self.cells.as_ref().map_or("null".into(), |c| p.cells(c));
+        let frames = self.frames.as_ref().map_or("null".into(), |f| p.frames(f));
+        let graphs = self.graphs.iter().map(|g| p.graph(g)).collect::<Vec<_>>();
+        let labels = self.labels.iter().map(|l| obj(&[("at", nums(&l.at)), ("text", text(&l.text)), ("role", text(l.role.name()))]));
+        let handles = self.handles.iter().map(|h| obj(&[("at", nums(&h.at)), ("write", arr(h.write.iter().map(write_json)))]));
+        let head = obj(&[
+            ("feature", text(self.feature)),
+            ("over", over.to_string()),
+            ("notes", arr(self.notes.iter().map(|s| text(s)))),
+            ("problem", self.problem.as_deref().map_or("null".into(), text)),
+            ("lines", arr(lines)),
+            ("points", arr(points)),
+            ("fills", arr(fills)),
+            ("arrows", arrows),
+            ("cells", cells),
+            ("labels", arr(labels)),
+            ("frames", frames),
+            ("graphs", arr(graphs)),
+            ("handles", arr(handles)),
+            ("actions", arr(self.actions.iter().map(action_json))),
+            ("keep", obj(&self.keep.iter().map(|(k, v)| (k.as_str(), text(v))).collect::<Vec<_>>())),
+        ]);
+        Packed { head, data: p.data }
+    }
+}
+
+/// 画面へ渡す形（[`Scene::pack`]）: 見出しの JSON と、全部の数を並べた 1 本の列（見出しの `at`・`n` が、その中の始まりと数）
+#[derive(Debug, Clone, Default)]
+pub struct Packed {
+    pub head: String,
+    pub data: Vec<f32>,
+}
+
+#[derive(Default)]
+struct Packer {
+    data: Vec<f32>,
+}
+
+impl Packer {
+    /// 座標（基準点を引く）。始まりと数
+    fn coords(&mut self, v: impl Iterator<Item = f64>) -> (usize, usize) {
+        let at = self.data.len();
+        self.data.extend(v.enumerate().map(|(k, x)| crate::origin::pos32(x, k % 3)));
+        (at, self.data.len() - at)
+    }
+
+    /// 座標でない数
+    fn plain(&mut self, v: impl Iterator<Item = f64>) -> (usize, usize) {
+        let at = self.data.len();
+        self.data.extend(v.map(|x| x as f32));
+        (at, self.data.len() - at)
+    }
+
+    fn layer(&mut self, l: &Layer) -> String {
+        let (at, n) = self.coords(l.points.iter().copied());
+        let (vat, vn) = self.plain(l.values.iter().map(|&v| f64::from(v)));
+        obj(&[
+            ("role", text(l.role.name())),
+            ("tone", l.tone.to_string()),
+            ("name", text(&l.name)),
+            ("at", at.to_string()),
+            ("n", n.to_string()),
+            ("values", if vn == 0 { "null".into() } else { span(vat, vn) }),
+            ("range", l.range.map_or("null".into(), |(a, b)| nums(&[a, b]))),
+            ("palette", text(l.palette.name())),
+            ("pieces", arr(l.pieces.iter().map(u32::to_string))),
+            ("tags", arr(l.tags.iter().map(|s| text(s)))),
+            ("pick", text(&l.pick)),
+        ])
+    }
+
+    fn cells(&mut self, c: &Cells) -> String {
+        let r = &c.raster;
+        let (at, n) = self.plain(r.data.iter().map(|&v| f64::from(v)));
+        let kind = match r.kind {
+            RasterKind::Value | RasterKind::Streak => "value",
+            RasterKind::Class | RasterKind::Quotient => "class",
+            RasterKind::Count => "count",
+        };
+        obj(&[
+            ("kind", text(kind)),
+            ("w", r.w.to_string()),
+            ("h", r.h.to_string()),
+            ("rect", nums(&r.rect)),
+            ("channels", r.channels.to_string()),
+            ("at", at.to_string()),
+            ("n", n.to_string()),
+            ("labels", arr(r.labels.iter().map(|s| text(s)))),
+            ("numbers", c.numbers.to_string()),
+            ("texts", arr(c.texts.iter().map(|s| text(s)))),
+            (
+                "index",
+                c.index.as_ref().map_or("null".into(), |i| {
+                    let pair = |p: &[i64; 2]| arr(p.iter().map(i64::to_string));
+                    obj(&[("first", pair(&i.first)), ("right", pair(&i.right)), ("up", pair(&i.up))])
+                }),
+            ),
+        ])
+    }
+
+    fn frames(&mut self, f: &Frames) -> String {
+        let (at, n) = self.plain(f.times.iter().copied());
+        let tracks = f
+            .tracks
+            .iter()
+            .map(|t| {
+                let (layer, index) = match t.target {
+                    Target::Lines(k) => ("lines", k),
+                    Target::Points(k) => ("points", k),
+                    Target::Fills(k) => ("fills", k),
+                    Target::Arrows => ("arrows", 0),
+                    Target::Cells => ("cells", 0),
+                };
+                let (part, axis) = match t.part {
+                    Part::All => ("all", 0),
+                    Part::Axis(a) => ("axis", a),
+                    Part::Values => ("values", 0),
+                    Part::Shown => ("shown", 0),
+                };
+                // 動く座標も基準点を引く
+                let (at, n) = match t.part {
+                    Part::All => self.coords(t.data.iter().copied()),
+                    Part::Axis(a) => {
+                        let at = self.data.len();
+                        self.data.extend(t.data.iter().map(|&x| crate::origin::pos32(x, a as usize)));
+                        (at, t.data.len())
+                    }
+                    Part::Values | Part::Shown => self.plain(t.data.iter().copied()),
+                };
+                obj(&[
+                    ("layer", text(layer)),
+                    ("index", index.to_string()),
+                    ("part", text(part)),
+                    ("axis", axis.to_string()),
+                    ("at", at.to_string()),
+                    ("n", n.to_string()),
+                ])
+            })
+            .collect::<Vec<_>>();
+        obj(&[
+            ("name", text(&f.name)),
+            ("times", span(at, n)),
+            ("start", f.at.to_string()),
+            ("tracks", arr(tracks)),
+            ("texts", arr(f.texts.iter().map(|s| text(s)))),
+        ])
+    }
+
+    fn graph(&mut self, g: &MiniSeries) -> String {
+        let (at, n) = self.plain(g.xs.iter().copied());
+        let series = g
+            .series
+            .iter()
+            .map(|s| {
+                let (at, n) = self.plain(s.ys.iter().copied());
+                obj(&[("name", text(&s.name)), ("ys", span(at, n))])
+            })
+            .collect::<Vec<_>>();
+        obj(&[
+            ("title", text(&g.title)),
+            ("xs", span(at, n)),
+            ("series", arr(series)),
+            ("log", arr(g.log.iter().map(bool::to_string))),
+            (
+                "follow",
+                match g.follow {
+                    Follow::None => "null".into(),
+                    Follow::Frames => text("frames"),
+                    Follow::At(x) => num(x),
+                },
+            ),
+        ])
+    }
+}
+
+fn write_json(w: &Write) -> String {
+    match w {
+        Write::None => "null".into(),
+        Write::Number(k) => obj(&[("number", k.to_string())]),
+        Write::Setting(s) => obj(&[("setting", text(s))]),
+        Write::Param(s) => obj(&[("param", text(s))]),
+    }
+}
+
+fn action_json(a: &Action) -> String {
+    let (what, value) = match &a.what {
+        Act::Append(s) => ("append", text(s)),
+        Act::Replace(s) => ("replace", text(s)),
+        Act::AddRows(v) => ("rows", arr(v.iter().map(|s| text(s)))),
+        Act::Set(k, v) => ("set", arr([text(k), text(v)])),
+    };
+    obj(&[("label", text(&a.label)), (what, value)])
+}
+
+/// JSON の数（有限でなければ `null`）
+fn num(v: f64) -> String {
+    if v.is_finite() {
+        format!("{v}")
+    } else {
+        "null".into()
+    }
+}
+
+fn nums(v: &[f64]) -> String {
+    arr(v.iter().map(|&x| num(x)))
+}
+
+fn span(at: usize, n: usize) -> String {
+    format!("[{at},{n}]")
+}
+
+fn arr(items: impl IntoIterator<Item = String>) -> String {
+    format!("[{}]", items.into_iter().collect::<Vec<_>>().join(","))
+}
+
+fn obj(fields: &[(&str, String)]) -> String {
+    let inner = fields.iter().map(|(k, v)| format!("{}:{v}", text(k))).collect::<Vec<_>>();
+    format!("{{{}}}", inner.join(","))
+}
+
+/// JSON の文字列
+fn text(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn json_text_is_escaped() {
+        assert_eq!(text("a\"b\\c\nd\u{1}"), "\"a\\\"b\\\\c\\nd\\u0001\"");
+        assert_eq!(num(f64::NAN), "null");
+        assert_eq!(num(1.5), "1.5");
+    }
+
+    #[test]
+    fn check_finds_wrong_lengths() {
+        let mut s = Scene::new("試し");
+        assert!(s.check().is_ok());
+        let k = s.line(Layer::new(Role::Main, &[[0.0; 3], [1.0; 3]]));
+        assert!(s.check().is_ok());
+        s.frames = Some(Frames { times: vec![0.0, 1.0], tracks: vec![Track { target: Target::Lines(k), part: Part::Axis(1), data: vec![0.0; 4] }], ..Default::default() });
+        assert!(s.check().is_ok());
+        s.frames.as_mut().unwrap().tracks[0].data.pop();
+        assert!(s.check().unwrap_err().contains("コマの数"));
+        s.frames = None;
+        s.lines[0].values = vec![0.0; 3];
+        assert!(s.check().is_err());
+        s.lines[0].values.clear();
+        s.fill(Layer::new(Role::Main, &[[0.0; 3]; 4]));
+        assert!(s.check().unwrap_err().contains("三角形"));
+    }
+}

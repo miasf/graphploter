@@ -45,6 +45,11 @@ jobs:
         run: cargo nextest run --cargo-profile fasttest --no-fail-fast
         working-directory: core
 
+      - name: 計算の芯（core/fieldnum）のテスト
+        # 分野ごとの見方の純粋な関数（docs/plan-field-features.md の D11）。core のテストには入らない
+        run: cargo test
+        working-directory: core/fieldnum
+
   web:
     runs-on: ubuntu-latest
     steps:

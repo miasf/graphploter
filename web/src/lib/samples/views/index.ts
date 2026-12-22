@@ -1,0 +1,34 @@
+// 分野ごとの見方（文書 25）のサンプル。機能ごとのファイルに「欄の題名 → サンプル」を書くと、samples.ts がその欄の終わりに足す
+// （samples.ts とこのファイルは触らない）
+import type { Sample, SampleGroup } from '../../samples.ts'
+import { SAMPLES as RANDOM } from './random.ts'
+import { SAMPLES as DATA } from './data.ts'
+import { SAMPLES as EVOLVE } from './evolve.ts'
+import { SAMPLES as STEPS } from './steps.ts'
+import { SAMPLES as TABLE } from './table.ts'
+import { SAMPLES as ACT } from './act.ts'
+import { SAMPLES as STATES } from './states.ts'
+import { SAMPLES as SIGNAL } from './signal.ts'
+import { SAMPLES as SOUND } from './sound.ts'
+import { SAMPLES as FRAME } from './frame.ts'
+import { SAMPLES as CELLS } from './cells.ts'
+import { SAMPLES as FAMILY } from './family.ts'
+import { SAMPLES as GRID } from './grid.ts'
+
+/** 欄の題名（SAMPLE_GROUPS の title）→ 足すサンプル */
+export type ViewSamples = Record<string, Sample[]>
+
+const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, STATES, SIGNAL, SOUND, FRAME, CELLS, FAMILY, GRID]
+
+/** 今の欄の終わりに、機能のサンプルを足した欄の並び */
+export function withViewSamples(groups: SampleGroup[]): SampleGroup[] {
+  return groups.map((g) => {
+    const more = ALL.flatMap((s) => s[g.title] ?? [])
+    return more.length > 0 ? { ...g, samples: [...g.samples, ...more] } : g
+  })
+}
+
+/** 欄の題名の書き間違い（どの欄にも入らないサンプル。views.test.ts が空かを見る） */
+export function strayTitles(groups: SampleGroup[]): string[] {
+  return ALL.flatMap((s) => Object.keys(s)).filter((t) => !groups.some((g) => g.title === t))
+}

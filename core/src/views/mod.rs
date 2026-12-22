@@ -1,0 +1,1008 @@
+//! 分野ごとの見方ができる汎用の機能（文書 25 `docs/plan-field-features.md`）の、共通のつなぎ。
+//!
+//! # 機能を 1 つ足す手順（ここと、文書 25 の 2 章・5 章の自分の節だけを読めば始められる）
+//!
+//! 1. **触るファイル**は文書 25 の 5 章 FV0 の表 (2) の自分の行だけ。計算エンジンは `core/src/views/<機能>.rs`・`core/fieldnum/src/<計算>.rs`・
+//!    `core/tests/view_<機能>.rs`、画面は `web/src/lib/views/<機能>Settings.svelte`・`web/src/lib/samples/views/<機能>.ts`。
+//!    どれも空の形がもうある。**`parser.rs`・`equation.rs`・`expand.rs`・`lib.rs`・`latex.ts`・Worker・`App.svelte` は触らない**。
+//!    下の表（[`VIEWS`]・[`SHAPES`]・[`CLAIMS`]・[`CALLS`]・[`ASKS`]）の自分の行ももうある。中身の関数を差し替えるだけで動く
+//! 2. **行の見分け**は 4 通り。名前で始まる行 `act(S, f)` は [`VIEWS`]、形で見つける行 `X ∼ N(0,1)` は [`SHAPES`]、
+//!    ほかの行から名前で使われる行（乱数の宣言・番号つきの集合）は [`CLAIMS`] にも、式の中の関数 `fit(P, ax+b)` は [`CALLS`]。
+//!    `SHAPES`・`CLAIMS` は**全部の行で呼ばれる**ので、文字の並びを見ただけで早く [`Shaped::No`]・`None` を返す（先に解析しない）
+//! 3. 行は**計算エンジンの文**で届く（LaTeX ではない）。どんな文かは
+//!    `cd web && node --experimental-strip-types -e "import('./src/lib/latex.ts').then(m => console.log(m.latexToText(String.raw\`式\`)))"`。
+//!    `\operatorname{act}(S,f)` は `{act}(S,f)`、`X\sim N(0,1)` は `X∼N(0,1)`、$X_k$ は `X_(k)`、$X_1$ は `X_1`、集合は `⦃(x,y)∣…⦄`
+//! 4. 関数は [`Row`] を受けて [`Shaped`] を返す。引数は [`Row::args`]、数は [`Row::number`]、式は [`Row::program`]（まとめて計算する
+//!    `eval_batch_real`）、微分などの記号の計算は [`Row::exprs`]（展開した `Expr`。`crate::diff`）、名前の行の図形は [`figure`]、
+//!    ⚙ の値は [`Row::settings`]。使ったスライダーと定義は、これらを通せば自動で数える（値が変わると計算し直される）
+//! 5. 絵は [`crate::scene::Scene`] に入れる（線・点・三角形・矢印・マス目・札・▶ のコマ・小さなグラフ・つかめる点・ボタン）。
+//!    全部の部品を使う見本は `views/probe.rs`（行 `@viewprobe(…)`）。色と太さは書かず、役目と番号だけ
+//! 6. **計算の芯**（式を知らない純粋な関数）は `core/fieldnum/` に置く。テストは `cd core/fieldnum && cargo test` だけで数秒
+//! 7. 止まらない守り: 数に上限を付けない。長い計算は小分けにし、`let job = crate::timing::job();` の `job.out_of_time()` で止めて
+//!    `crate::timing::note_unfinished("標本 38,000 個まで")` と知らせ、途中の状態は `timing::save`・`timing::resume`（鍵は
+//!    [`Row::key`]）に覚える（画面が同じ頼みを続けて出すので、最後まで進む）。[`Row::coarse`]（動かしている間）は 1/8 ほどに粗く
+//! 8. [`Row::draw`] が偽（絵の要らない頼み）なら、重い計算をせずに `Shaped::Scene(Scene::new("種類の文"))` を返す
+//! 9. テストは `core/tests/view_<機能>.rs`（見本 `core/tests/view_probe.rs`。図を文の並びで書く `Sheet` は `core/tests/common/view.rs`）。流すのは
+//!    `cd core && cargo nextest run --cargo-profile fasttest -E 'binary(view_<機能>)' < /dev/null`。画面の側は `web/src/lib/*.test.ts` を置くだけで `npm test` が拾う
+//! 10. 手元で見る: `cd web && npm run wasm -- --fast && npx vite`、式を貼って ⚙ と図を見る
+//! 11. ⚙ の項目は `web/src/lib/views/<機能>Settings.svelte` に書く（値は `onView({ 鍵: 値 })` で `item.view` に入り、[`Row::settings`] に届く）。
+//!     どの行に出すかは、表の機能の名前（[`Scene::feature`]）で決まる。名前のキー・説明は `viewNames.ts`、部品の表は `panels.ts`（自分の行はもうある）
+//! 12. **上のファイルで足りなくなったら、口が足りない合図**。自分の枝では共有のファイルを直さず、文書 25 の 0 章「記録」の自分の見出しの下に「足りない口」を 1 行書いて知らせる
+//!
+//! # 行が通る順（`equation.rs` の `compile_row` から [`row`] だけが呼ばれる）
+//!
+//! 利用者の定義と同じ名前なら今までの道 → `VIEWS` → `SHAPES`（上から順）→ どれも `No` なら今までの道。
+//! [`Shaped::Rewrite`] は書き直した文を、[`Shaped::Over`] は元の文を、今までの道で描く（`Over` の絵は後から重ねる）。
+//! [`CLAIMS`] が引き受けた行は、描いたときに自動で「X の定義」の行になり、ほかの行から名前で使える（その行が変わると、使う行も計算し直される）
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use crate::equation::{Plot, Space};
+use crate::eval::{Params, Program};
+use crate::expand::{Expander, Val};
+use crate::parser::{BinOp, Expr, INDEXED};
+use crate::scene::{InputPoint, Scene, Write, P3};
+
+pub mod act;
+pub mod cells;
+pub mod data;
+pub mod evolve;
+pub mod family;
+pub mod frame;
+pub mod grid;
+pub mod probe;
+pub mod random;
+pub mod samples;
+pub mod signal;
+pub mod states;
+pub mod steps;
+pub mod table;
+
+// ---------------------------------------------------------------------------
+// 機能の表（自分の行の関数の中身を書く。行を足すのは FV0a だけ）
+// ---------------------------------------------------------------------------
+
+/// 名前で始まる行 `act(S, f)`（行の全体がこの形のとき）: 名前, 機能（ファイルの名前。[`Scene::feature`]）, 関数。`No` なら今までの道
+pub const VIEWS: &[(&str, &str, ViewFn)] = &[
+    ("viewprobe", "probe", probe::row),
+    ("orbit", "steps", steps::orbit),
+    ("descent", "steps", steps::descent),
+    ("act", "act", act::row),
+    ("frame", "frame", frame::row),
+    ("cells", "cells", cells::row),
+    ("table", "table", table::row),
+    ("spectrum", "signal", signal::spectrum),
+    ("hull", "data", data::hull),
+    ("voronoi", "data", data::voronoi),
+    ("delaunay", "data", data::delaunay),
+];
+
+/// 今までの道にも同じ名前の命令があるもの（[`VIEWS`] の関数が先に見て、`No` なら今までの道が読む）
+const SHARED: &[&str] = &["orbit"];
+
+/// 形で見つける行（X ∼ N(0,1)・u_t = u_xx・q′ = p・ℤ² の等式・番号で並べた曲線・f(x) = fit(…)）。上から順に試す
+pub const SHAPES: &[(&str, ViewFn)] = &[
+    ("table", table::lattice_row),
+    ("family", family::row),
+    ("grid", grid::row),
+    ("evolve", evolve::row),
+    ("states", states::row),
+    ("data", data::row),
+    ("signal", signal::row),
+    ("steps", steps::row),
+    ("random", random::row),
+    ("probe", probe::shape),
+];
+
+/// 数・関数の定義として読ませない行（乱数の宣言・時間発展・系・格子の漸化式・関数の列・番号つきの集合）。上から順に試す。
+/// ほかの行が引き受けられるのを見て決めてもよい（`Y = X² + 1` は X が乱数なら乱数。[`Known::claims`]。増えなくなるまで何度も試す）
+pub const CLAIMS: &[(&str, ClaimFn)] = &[
+    ("random", random::claim),
+    ("evolve", evolve::claim),
+    ("states", states::claim),
+    ("grid", grid::claim),
+    ("steps", steps::claim),
+    ("table", table::claim),
+    ("probe", probe::claim),
+];
+
+/// 式の中で値か関数になる名前（`fit(P, ax + b)`・`f ⊛ g`・`@prob(…)`）
+pub(crate) const CALLS: &[(&str, CallFn)] = &[
+    ("fit", data::fit),
+    ("interp", data::interp),
+    ("spline", data::spline),
+    ("bezier", data::bezier),
+    (crate::parser::CONVOLVE, signal::convolve),
+    ("prob", random::prob),
+    ("mean", random::mean),
+    ("var", random::var),
+    ("viewprobe", probe::call),
+];
+
+/// 絵でなく数だけを頼む口（画面の `askView(…)`。名前, 関数）。音の標本など、行の式の値をまとめて欲しいとき
+pub const ASKS: &[(&str, AskFn)] = &[("samples", samples::answer)];
+
+/// 行を見て答える関数
+pub type ViewFn = fn(&Row) -> Result<Shaped, String>;
+/// 行を引き受けるかを決める関数
+pub type ClaimFn = fn(line: &str, known: &Known) -> Option<Claim>;
+/// 式の中の命令の値を作る関数。引数は展開する前の式（`x.val(…)`・`x.scalar(…)` で展開する）
+pub(crate) type CallFn = fn(&mut Expander, &[Expr]) -> Result<Val, String>;
+/// 引き受けた名前の、式の中での値を作る関数。`None` なら、ふつうの文字のまま
+pub(crate) type ValueFn = fn(&mut Expander, &Claim, &Use) -> Result<Option<Val>, String>;
+/// 数だけの頼みに答える関数（2 つ目は頼みの引数の文）
+pub type AskFn = fn(&Row, &str) -> Result<Answer, String>;
+
+/// 行を見た機能の答え
+#[derive(Debug)]
+pub enum Shaped {
+    /// 自分の行でない。今までの道へ
+    No,
+    /// 自分が描く
+    Scene(Scene),
+    /// 今までの道で描いて、その上に重ねる（当てはめの残差・畳み込みの窓）。`Scene::kind` は使わない
+    Over(Scene),
+    /// 書き直した文を今までの道へ（引数を省いた ∂H/∂p を補った常微分方程式・乱数を番号の値にした漸化式）。知らせは [`crate::expand::add_note`]
+    Rewrite(String),
+}
+
+/// 機能の名前の命令で、まだ中身が無いときの誤り
+pub fn soon(name: &str) -> String {
+    format!("{name} は準備中です")
+}
+
+/// 今度の機能の名前か（今までの命令と同じ名前は入れない）。解析器が `@名前(…)`・`{名前}(…)` を命令と読むのに使う
+pub fn has(name: &str) -> bool {
+    name.len() >= 3 && !SHARED.contains(&name) && (VIEWS.iter().any(|v| v.0 == name) || CALLS.iter().any(|c| c.0 == name))
+}
+
+// ---------------------------------------------------------------------------
+// 行（機能の関数が受け取るもの）
+// ---------------------------------------------------------------------------
+
+/// 機能に渡す、行 1 つ
+pub struct Row<'a> {
+    /// 行の文（計算エンジンの式。前後の空白は無い）
+    pub source: &'a str,
+    /// スライダーの値（機能が使った名前は [`Row::program`] などが数える）
+    pub params: &'a Params,
+    pub space: &'a Space,
+    /// 表示範囲（横・奥（2D は縦）・縦の順に下端・上端。2D は初めの 4 つだけ使う）
+    pub view: [f64; 6],
+    /// 2D 表示か
+    pub flat: bool,
+    /// 動かしている間・再生中か（粗くてよい）
+    pub coarse: bool,
+    /// 絵が要るか。偽（関係の判定・交点の相手の行など）なら種類の文だけでよい
+    pub draw: bool,
+    /// ⚙ の値（画面の `item.view`）
+    pub settings: &'a Settings,
+}
+
+/// 引数 1 つ（[`Row::args`]）
+#[derive(Debug, Clone, PartialEq)]
+pub struct Arg {
+    pub text: String,
+    /// 行の文の中の始まり（文字単位）
+    pub at: usize,
+}
+
+impl Row<'_> {
+    /// `名前(引数, …)` の行の引数の文（いちばん外のカンマで分ける）。行の全体がこの形でなければ空
+    pub fn args(&self) -> Vec<Arg> {
+        head(self.source).and_then(|h| h.args).unwrap_or_default()
+    }
+
+    /// 式の文を読んで展開した式（組 $(a, b)$ なら成分ごと）。変数は残る。定義の名前・引き受けた名前も使える
+    pub fn exprs(&self, text: &str) -> Result<Vec<Expr>, String> {
+        let e = crate::parser::parse_with(text, &crate::expand::names()).map_err(|e| e.to_string())?;
+        self.expanded(&e)
+    }
+
+    /// 解析した式を展開した式（組なら成分ごと）
+    pub fn expanded(&self, e: &Expr) -> Result<Vec<Expr>, String> {
+        Ok(match crate::expand::expand(e, self.params)? {
+            Expr::Tuple(items) => items,
+            e => vec![e],
+        })
+    }
+
+    /// 式の文（組なら成分ごと）を、変数 `vars` の計算する命令にする。ほかの文字はスライダー（使ったものは数える）
+    pub fn program(&self, text: &str, vars: &[&str]) -> Result<Vec<Program>, String> {
+        self.exprs(text)?.iter().map(|e| self.compile(e, vars)).collect()
+    }
+
+    /// 展開した式を、変数 `vars` の計算する命令にする
+    pub fn compile(&self, e: &Expr, vars: &[&str]) -> Result<Program, String> {
+        let p = Program::compile_with(e, vars, self.params)?;
+        crate::expand::note_params(p.used_params());
+        Ok(p)
+    }
+
+    /// 数とスライダーだけの式の文の値（組なら成分ごと）。`what` は誤りの文の頭（「歩みの初めの点」）
+    pub fn numbers(&self, text: &str, what: &str) -> Result<Vec<f64>, String> {
+        self.exprs(text)?
+            .iter()
+            .map(|e| {
+                let p = self.compile(e, &[]).map_err(|_| format!("{what}は、数とスライダーだけで書いてください"))?;
+                let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+                p.eval_batch(&[], &mut out);
+                let v = crate::eval::as_real(out[0]);
+                if v.is_finite() { Ok(v) } else { Err(format!("{what}は、有限の実数にしてください")) }
+            })
+            .collect()
+    }
+
+    /// [`Row::numbers`] で、数 1 つ
+    pub fn number(&self, text: &str, what: &str) -> Result<f64, String> {
+        match self.numbers(text, what)?.as_slice() {
+            [v] => Ok(*v),
+            _ => Err(format!("{what}は、数 1 つにしてください")),
+        }
+    }
+
+    /// 画面の軸に合わせた点（表示の設定の回転・表示する座標。2D では $z = 0$）。`p` は元の座標（x, y, z, …。足りない成分は 0）
+    pub fn place(&self, p: &[f64]) -> P3 {
+        let mut out = self.space.view_rows().map(|(c, k)| c + k.iter().zip(p).map(|(k, v)| if *k == 0.0 { 0.0 } else { k * v }).sum::<f64>());
+        if self.flat {
+            out[2] = 0.0;
+        }
+        out
+    }
+
+    /// 行の文に出る数（値, 文字の位置）。並びの番号が、つかめる点の書き戻し先 [`Write::Number`]
+    pub fn numbers_in(&self) -> Vec<(f64, usize)> {
+        let Ok(toks) = crate::parser::tokenize(self.source) else { return Vec::new() };
+        toks.iter().filter_map(|t| if let crate::parser::Tok::Num(v) = t.tok { Some((v, t.pos)) } else { None }).collect()
+    }
+
+    /// 引数 `arg`（`(4, 1)`・`a`・`(a, 2)`）の点を、つかめる点にする。数で書いた成分はその数に、スライダー 1 つの成分はそのスライダーに書き戻す。
+    /// どの成分も式（`2a + 1`）なら `None`
+    pub fn handle(&self, arg: &Arg, at: P3) -> Option<InputPoint> {
+        let chars: Vec<char> = arg.text.chars().collect();
+        let inner = if chars.first() == Some(&'(') && chars.last() == Some(&')') { 1..chars.len() - 1 } else { 0..chars.len() };
+        let start = inner.start;
+        let text: String = chars[inner].iter().collect();
+        let numbers = self.numbers_in();
+        let mut write = [Write::None, Write::None, Write::None];
+        for (k, part) in split_args(&text)?.into_iter().enumerate().take(3) {
+            let (from, len) = (arg.at + start + part.at, part.text.chars().count());
+            let word = part.text.trim().trim_start_matches(['-', '−']).trim();
+            write[k] = if word.parse::<f64>().is_ok() {
+                numbers.iter().position(|(_, p)| (from..from + len).contains(p)).map_or(Write::None, Write::Number)
+            } else {
+                let name = unwritten(part.text.trim());
+                if self.params.contains_key(&name) { Write::Param(name) } else { Write::None }
+            };
+        }
+        write.iter().any(|w| *w != Write::None).then_some(InputPoint { at, write })
+    }
+
+    /// ほかの行が引き受けられた名前（乱数の宣言など。[`CLAIMS`]）。使ったと数えるので、その行が変わると計算し直される
+    pub fn claim(&self, name: &str) -> Option<Claim> {
+        crate::expand::current_defs().views.used(name, self.params)
+    }
+
+    /// 名前の、ほかの行の ⚙ の値（X の行の種など。[`Settings::of`]）
+    pub fn settings_of(&self, name: &str) -> Settings {
+        self.settings.of(name)
+    }
+
+    /// この行の計算の途中を覚える鍵（`timing::save`・`resume`）。`what` は機能の中の仕事の名前。
+    /// 行の文・表示範囲・設定に加えて、頼みの全部の入力（定義・スライダー）が入る
+    pub fn key(&self, what: &str) -> String {
+        crate::timing::digest(&[&what, &self.source, &self.view, &self.flat, &self.coarse, &self.settings.text, &self.params, &crate::expand::current_defs().views])
+    }
+}
+
+/// ⚙ の値（画面が「鍵=値」の行で送る。[`crate::view_settings`]）。真偽は `true`・`false`
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Settings {
+    /// 送られたままの文
+    text: String,
+    own: Vec<(String, String)>,
+    /// ほかの定義の行の値（名前, 鍵, 値）
+    others: Vec<(String, String, String)>,
+}
+
+impl Settings {
+    /// 「鍵=値」の行を読む。ほかの行の値は「@名前 鍵=値」
+    pub fn parse(text: &str) -> Settings {
+        let mut out = Settings { text: text.into(), ..Default::default() };
+        for line in text.lines() {
+            let Some((key, value)) = line.split_once('=') else { continue };
+            match key.strip_prefix('@').and_then(|k| k.split_once(' ')) {
+                Some((name, key)) => out.others.push((name.into(), key.trim().into(), value.into())),
+                None => out.own.push((key.trim().into(), value.into())),
+            }
+        }
+        out
+    }
+
+    /// 値の文（無ければ `None`）
+    pub fn text(&self, key: &str) -> Option<&str> {
+        self.own.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
+    }
+
+    /// 数の値（無いか、数でなければ `default`）
+    pub fn number(&self, key: &str, default: f64) -> f64 {
+        self.text(key).and_then(|v| v.trim().parse::<f64>().ok()).filter(|v| v.is_finite()).unwrap_or(default)
+    }
+
+    /// 入り切りの値（無ければ `default`）
+    pub fn on(&self, key: &str, default: bool) -> bool {
+        self.text(key).map_or(default, |v| matches!(v.trim(), "true" | "1"))
+    }
+
+    /// ほかの定義の行 `name` の値
+    pub fn of(&self, name: &str) -> Settings {
+        let own: Vec<(String, String)> = self.others.iter().filter(|(n, _, _)| n == name).map(|(_, k, v)| (k.clone(), v.clone())).collect();
+        let text = own.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("\n");
+        Settings { text, own, others: Vec::new() }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 引き受けた行（CLAIMS）
+// ---------------------------------------------------------------------------
+
+/// 行を引き受けるかを決めるときに、もう分かっていること
+pub struct Known<'a> {
+    /// 今までに引き受けた行
+    pub claims: &'a Claims,
+    /// スライダーの値
+    pub params: &'a Params,
+}
+
+/// 機能が引き受けた行 1 つ。この行は数・関数の定義として読まれず、名前は [`Claim::value`] が値にする
+#[derive(Clone)]
+pub struct Claim {
+    /// 行が決める名前（1 つ目が行の代表。`X_1` は `X1`、`{alpha}` は `alpha`、`X_(k)` は `X`。[`unwritten`]）。
+    /// 2 行以上で 1 つのもの（格子・関数の列）は、段の行 `a_(n+1)(i,j) = …` が `a`、初めの行 `a_0(i,j) = …` が `a0`、端の行 `D(i,0) = …` が
+    /// `D(i,0)`（同じ代表の行は上の 1 行しか引き受けないため）。**画面の `viewNames.ts` の `viewDefinitionName` と同じ名前にする**
+    /// （食い違うと、その行を直しても、使う行が計算し直されない）。段の行の値を作るときは、初めの行も [`crate::expand::note_used`] で数える
+    pub names: Vec<String>,
+    /// 何の行か（「乱数」「時間発展」。値にできない所で使ったときの誤りの文と、描く関数の無い行の種類の文に出す）
+    pub label: &'static str,
+    /// 引き受けた機能の名前（[`CLAIMS`]。入口が入れる）
+    feature: &'static str,
+    /// 行の文
+    pub line: String,
+    /// 式の中での値（`X_(k)` を番号の乱数に、`F_(5)(x)` を 5 段目の値に）。`None` なら、式の中で使うと誤り
+    pub(crate) value: Option<ValueFn>,
+    /// 代わりに数・関数の定義として読ませる文（漸化式の乱数を番号の値に置き換えたもの）。`None` なら読ませない
+    pub instead: Option<String>,
+    /// 名前の後ろの括弧を呼び出しと読むか: 引数だけの `D(2, 3)`
+    pub callable: bool,
+    /// 番号と引数の `F_(n)(x)`・`a_(5)(2, 3)` を呼び出しと読むか
+    pub indexed: bool,
+    /// 読んだ中身（機能が自分で使う。読み直さないため）
+    pub data: Option<Rc<dyn std::any::Any>>,
+}
+
+impl std::fmt::Debug for Claim {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}:{}", self.label, self.line)
+    }
+}
+
+impl Claim {
+    pub fn new(label: &'static str, line: &str, names: &[&str]) -> Claim {
+        Claim {
+            names: names.iter().map(|n| n.to_string()).collect(),
+            label,
+            feature: "",
+            line: line.into(),
+            value: None,
+            instead: None,
+            callable: false,
+            indexed: false,
+            data: None,
+        }
+    }
+
+    /// 行の代表の名前
+    pub fn name(&self) -> &str {
+        self.names.first().map_or("", String::as_str)
+    }
+}
+
+/// 引き受けた名前の使い方（[`ValueFn`]）
+pub struct Use<'a> {
+    pub name: &'a str,
+    /// 番号（`X_(k)` の k・`X_1` の 1）
+    pub index: Option<&'a Expr>,
+    /// 括弧の引数（`F_(5)(x)` の x）
+    pub args: &'a [Expr],
+}
+
+/// 引き受けた行の表（[`crate::expand::Defs::views`]）
+#[derive(Debug, Clone, Default)]
+pub struct Claims {
+    list: Vec<Claim>,
+}
+
+impl Claims {
+    pub fn is_empty(&self) -> bool {
+        self.list.is_empty()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &Claim> {
+        self.list.iter()
+    }
+
+    /// 名前を決めた行
+    pub fn get(&self, name: &str) -> Option<&Claim> {
+        self.list.iter().find(|c| c.names.iter().any(|n| n == name))
+    }
+
+    /// 名前を決めた行（使った定義・スライダーに数える）
+    fn used(&self, name: &str, params: &Params) -> Option<Claim> {
+        let c = self.get(name)?;
+        crate::expand::note_used(c.name());
+        note_sliders(&c.line, params);
+        Some(c.clone())
+    }
+
+    /// 変数の名前 `X`・`X1`（X の 1 番）が、引き受けた名前か
+    pub(crate) fn mentions(&self, var: &str) -> bool {
+        !self.list.is_empty() && (self.get(var).is_some() || crate::expand::split_subscript(var).is_some_and(|(h, _)| self.get(h).is_some()))
+    }
+
+    /// 解析器に知らせる名前: 呼び出しの名前 `D` と、番号つきの呼び出しの印 `F_`
+    pub(crate) fn parser_names(&self) -> Vec<String> {
+        let called = self.list.iter().filter(|c| c.callable).flat_map(|c| c.names.iter().cloned());
+        called.chain(self.list.iter().filter(|c| c.indexed).flat_map(|c| c.names.iter().map(|n| format!("{n}_")))).collect()
+    }
+
+    /// 定義の行から、引き受けた行を外したもの（[`Claim::instead`] があれば、その文に替える）
+    pub(crate) fn leave(&self, lines: &[&str]) -> Vec<String> {
+        lines
+            .iter()
+            .filter_map(|l| match self.list.iter().find(|c| c.line == *l) {
+                Some(c) => c.instead.clone(),
+                None => Some(l.to_string()),
+            })
+            .collect()
+    }
+}
+
+/// 行を機能に順に見せて、引き受けた機能の答え
+fn claimed_by(line: &str, known: &Known) -> Option<Claim> {
+    CLAIMS.iter().find_map(|(feature, f)| f(line, known).map(|c| Claim { feature, ..c }))
+}
+
+/// 定義の行を機能に見せて、引き受けた行を集める（[`crate::expand::Defs::parse`]）
+pub(crate) fn claims(lines: &[&str], params: &Params) -> Claims {
+    let mut out = Claims::default();
+    let mut rest: Vec<&str> = lines.to_vec();
+    // 引き受けた行を見て決まる行（Y = X² + 1）があるので、増えなくなるまで繰り返す
+    loop {
+        let before = rest.len();
+        rest.retain(|line| {
+            let found = claimed_by(line, &Known { claims: &out, params });
+            // 同じ名前の行が 2 つあれば、上の行だけ
+            let fresh = found.filter(|c| !c.names.iter().any(|n| out.get(n).is_some()));
+            let taken = fresh.is_some();
+            out.list.extend(fresh);
+            !taken
+        });
+        if rest.len() == before || out.is_empty() {
+            return out;
+        }
+    }
+}
+
+/// 式の節が、引き受けた名前（`X`・`X_1`・`X_(k)`・`D(2, 3)`・`F_(5)(x)`）なら、その値。スライダーに同じ名前があれば、そちらが勝つ
+pub(crate) fn claimed_value(x: &mut Expander, e: &Expr) -> Result<Option<Val>, String> {
+    let digits;
+    let (name, index, args): (&str, Option<&Expr>, &[Expr]) = match e {
+        Expr::Var(v) if x.defs.views.get(v).is_some() => (v, None, &[]),
+        Expr::Var(v) => match crate::expand::split_subscript(v) {
+            Some((head, d)) => {
+                digits = Expr::Num(d.parse().unwrap_or(f64::NAN));
+                (head, Some(&digits), &[])
+            }
+            None => return Ok(None),
+        },
+        Expr::Index { name, index } => (name, Some(index), &[]),
+        Expr::Apply { name, primes: 0, args } => (name, None, args),
+        Expr::Op { op, args } if op == INDEXED => match args.as_slice() {
+            [Expr::Var(n), index, rest @ ..] => (n, Some(index), rest),
+            _ => return Err("内部エラー: 番号つきの呼び出しの形".into()),
+        },
+        _ => return Ok(None),
+    };
+    if matches!(e, Expr::Var(v) if x.params.contains_key(v)) {
+        return Ok(None);
+    }
+    let Some(claim) = x.defs.views.used(name, x.params) else { return Ok(None) };
+    match claim.value {
+        Some(f) => f(x, &claim, &Use { name, index, args }),
+        // 書き直した文が、ふつうの定義になっている
+        None if claim.instead.is_some() => Ok(None),
+        None => Err(format!("{name}（{}の行の名前）は、この式の中ではまだ使えません", claim.label)),
+    }
+}
+
+/// 式の中の命令の値（[`CALLS`]）
+pub(crate) fn call(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Val, String> {
+    // 同じ名前のスライダーがあれば、今までどおり掛け算（`table (x + 1)`）
+    if x.params.contains_key(op) {
+        let arg = if let [a] = args { a.clone() } else { Expr::Tuple(args.to_vec()) };
+        return x.val(&Expr::Bin(BinOp::Mul, Box::new(Expr::Var(op.into())), Box::new(arg)));
+    }
+    match CALLS.iter().find(|c| c.0 == op) {
+        Some((_, f)) => f(x, args),
+        None => Err(format!("{op}(…) は、1 行にそれだけを書いてください")),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 行の入口（equation.rs の compile_row から）
+// ---------------------------------------------------------------------------
+
+/// 今の頼みの、行に渡すもの（`lib.rs` の `plot` が、行を読む間だけ置く）
+struct Context {
+    view: [f64; 6],
+    flat: bool,
+    coarse: bool,
+    draw: bool,
+    settings: Settings,
+    /// 今までの道の絵に重ねる絵（[`Shaped::Over`]）
+    over: Option<Scene>,
+}
+
+thread_local! {
+    static CONTEXT: RefCell<Option<Context>> = const { RefCell::new(None) };
+    /// 書き直した文・重ねる行の元の文を、今までの道で読んでいる間（機能に二度見せない）
+    static PASSED: Cell<bool> = const { Cell::new(false) };
+    /// [`figure`] の入れ子の深さ
+    static DEPTH: Cell<u32> = const { Cell::new(0) };
+}
+
+/// [`enter`] の戻り値。捨てると片付ける
+pub(crate) struct Entered(());
+
+impl Drop for Entered {
+    fn drop(&mut self) {
+        CONTEXT.with(|c| *c.borrow_mut() = None);
+        PASSED.with(|p| p.set(false));
+    }
+}
+
+/// 行を読む前に、表示範囲・⚙ の値などを置く
+pub(crate) fn enter(view: [f64; 6], flat: bool, coarse: bool, draw: bool, settings: &str) -> Entered {
+    CONTEXT.with(|c| *c.borrow_mut() = Some(Context { view, flat, coarse, draw, settings: Settings::parse(settings), over: None }));
+    PASSED.with(|p| p.set(false));
+    Entered(())
+}
+
+/// 今までの道で描いた図の上に重ねる絵（[`Shaped::Over`]。無ければ `None`）
+pub(crate) fn take_overlay() -> Option<Scene> {
+    CONTEXT.with(|c| c.borrow_mut().as_mut().and_then(|c| c.over.take()))
+}
+
+/// 今の行の ⚙ の値（`holes.rs` など、`views/` の外の道が自分の項目を読むとき）
+pub fn settings() -> Settings {
+    CONTEXT.with(|c| c.borrow().as_ref().map(|c| c.settings.clone())).unwrap_or_default()
+}
+
+/// [`row`] の答え
+pub(crate) enum Next {
+    /// 今までの道へ
+    No,
+    /// 描けた
+    Done(Plot),
+    /// この文を今までの道へ（引き受けた行なら、その名前の定義の行にする）
+    Pass { text: String, defines: Option<String>, _passed: Passed },
+}
+
+/// 今までの道へ渡している印（捨てると外れる）
+pub(crate) struct Passed(bool);
+
+impl Drop for Passed {
+    fn drop(&mut self) {
+        PASSED.with(|p| p.set(self.0));
+    }
+}
+
+fn pass(text: String, defines: Option<String>) -> Next {
+    Next::Pass { text, defines, _passed: Passed(PASSED.with(|p| p.replace(true))) }
+}
+
+/// 行を機能に見せる（**`equation.rs` の `compile_row` だけが呼ぶ、唯一の入口**）
+pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, String> {
+    if PASSED.with(|p| p.get()) {
+        return Ok(Next::No);
+    }
+    let text = source.trim();
+    // ∗ をどう読んだか（積か畳み込みか。文書 25 の D6）の 1 行
+    if let Some(note) = signal::star_note(text) {
+        crate::expand::add_note(&note);
+    }
+    let defs = crate::expand::current_defs();
+    // 引き受けた行（定義に自分の行が入っていない頼みでは、ここで調べる）
+    let own = defs.views.iter().find(|c| c.line == text).cloned().or_else(|| {
+        let known = Known { claims: &defs.views, params };
+        claimed_by(text, &known).filter(|c| !c.names.iter().any(|n| defs.views.get(n).is_some()))
+    });
+    let (view, flat, coarse, draw, settings) = CONTEXT.with(|c| match &*c.borrow() {
+        Some(c) => (c.view, c.flat, c.coarse, c.draw, c.settings.clone()),
+        None => (crate::expand::view_box(), space.flat_slice, false, false, Settings::default()),
+    });
+    let row = Row { source: text, params, space, view, flat, coarse, draw, settings: &settings };
+    let named = head(text).filter(|h| h.args.is_some()).and_then(|h| {
+        // 利用者が同じ名前の関数・スライダーを持っていれば、いつもそちらが勝つ
+        let mine = defs.get(&h.name).is_some() || params.contains_key(&h.name);
+        VIEWS.iter().find(|v| v.0 == h.name && !mine)
+    });
+    let (mut feature, mut shaped) = match named {
+        Some((_, feature, f)) => (*feature, f(&row)?),
+        None => ("", Shaped::No),
+    };
+    if matches!(shaped, Shaped::No) {
+        for (name, f) in SHAPES {
+            (feature, shaped) = (*name, f(&row)?);
+            if !matches!(shaped, Shaped::No) {
+                break;
+            }
+        }
+    }
+    // 今までの道の絵に重ねる絵を置く（書き直した行は、機能の名前だけの絵。画面が ⚙ の項目を選べるように）
+    let overlay = |scene: Scene| {
+        CONTEXT.with(|c| {
+            if let Some(c) = c.borrow_mut().as_mut() {
+                c.over = Some(Scene { feature, ..scene });
+            }
+        });
+    };
+    let defines = own.as_ref().map(|c| c.name().to_string());
+    if !matches!(shaped, Shaped::No) || own.is_some() {
+        note_sliders(text, params);
+    }
+    match shaped {
+        Shaped::Scene(scene) => {
+            scene.check()?;
+            if let Some(name) = defines {
+                crate::expand::mark_def_line(&name, Some(scene.kind.clone()));
+            }
+            Ok(Next::Done(Plot::Scene(Box::new(Scene { feature, ..scene }))))
+        }
+        Shaped::Over(scene) => {
+            scene.check()?;
+            overlay(scene);
+            Ok(pass(source.to_string(), defines))
+        }
+        Shaped::Rewrite(text) => {
+            overlay(Scene::default());
+            Ok(pass(text, defines))
+        }
+        // 引き受けたのに誰も描かない行（番号つきの集合の定義など）: 種類の文だけの定義の行
+        Shaped::No => match own {
+            Some(c) if c.instead.is_none() => {
+                crate::expand::mark_def_line(c.name(), Some(c.label.into()));
+                Ok(Next::Done(Plot::Scene(Box::new(Scene { feature: c.feature, ..Scene::new(c.label) }))))
+            }
+            Some(_) => Ok(pass(source.to_string(), defines)),
+            None => Ok(Next::No),
+        },
+    }
+}
+
+/// 行の文に出るスライダーを「使った」に数える（値が変わったら計算し直すため）
+fn note_sliders(text: &str, params: &Params) {
+    let Ok(toks) = crate::parser::tokenize(text) else { return };
+    let used: Vec<String> = toks.into_iter().filter_map(|t| if let crate::parser::Tok::Var(v) = t.tok { Some(v) } else { None }).filter(|v| params.contains_key(v)).collect();
+    crate::expand::note_params(&used);
+}
+
+// ---------------------------------------------------------------------------
+// 文字の並びを見る道具（SHAPES・CLAIMS が早く No を返すため）
+// ---------------------------------------------------------------------------
+
+/// 行の頭の `名前(`
+pub struct Head {
+    pub name: String,
+    /// 括弧が行の終わりで閉じていれば、引数の文
+    pub args: Option<Vec<Arg>>,
+}
+
+/// 行が `@名前(…)`・`{名前}(…)` で始まれば、その名前と引数
+pub fn head(source: &str) -> Option<Head> {
+    let chars: Vec<char> = source.chars().collect();
+    let close = match chars.first()? {
+        '@' => None,
+        '{' => Some('}'),
+        _ => return None,
+    };
+    let mut k = 1;
+    while chars.get(k).is_some_and(|c| c.is_ascii_alphanumeric() || *c == '_') {
+        k += 1;
+    }
+    let name: String = chars[1..k].iter().collect();
+    if let Some(c) = close {
+        if chars.get(k) != Some(&c) {
+            return None;
+        }
+        k += 1;
+    }
+    while chars.get(k) == Some(&' ') {
+        k += 1;
+    }
+    if name.is_empty() || chars.get(k) != Some(&'(') {
+        return None;
+    }
+    // 行の終わりが、この括弧の閉じる所か
+    let end = matching(&chars, k)?;
+    let args = chars[end + 1..].iter().all(|c| c.is_whitespace()).then(|| {
+        let inner: String = chars[k + 1..end].iter().collect();
+        split_args(&inner).map(|v| v.into_iter().map(|a| Arg { at: a.at + k + 1, ..a }).collect::<Vec<_>>())
+    });
+    Some(Head { name, args: args.flatten() })
+}
+
+/// `(` の位置 `open` に合う閉じ括弧の位置
+fn matching(chars: &[char], open: usize) -> Option<usize> {
+    let mut depth = 0i32;
+    for (k, c) in chars.iter().enumerate().skip(open) {
+        match c {
+            '(' | '[' | '⟦' | '⦃' => depth += 1,
+            ')' | ']' | '⟧' | '⦄' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(k);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// 括弧の外の区切り `,` で分けた文と位置（前後の空白は除く。括弧が合わなければ `None`、空の文なら空の並び）
+pub fn split_args(text: &str) -> Option<Vec<Arg>> {
+    split_outside(text, ',')
+}
+
+/// 括弧の外の文字 `by` で分ける（条件の並び・`∣` の左右など）
+pub fn split_outside(text: &str, by: char) -> Option<Vec<Arg>> {
+    if text.trim().is_empty() {
+        return Some(Vec::new());
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = Vec::new();
+    let (mut depth, mut from) = (0i32, 0usize);
+    let mut push = |a: usize, b: usize| {
+        let lead = chars[a..b].iter().take_while(|c| c.is_whitespace()).count();
+        let s: String = chars[a..b].iter().collect();
+        out.push(Arg { text: s.trim().into(), at: a + lead });
+    };
+    for (k, c) in chars.iter().enumerate() {
+        match c {
+            _ if *c == by && depth == 0 => {
+                push(from, k);
+                from = k + 1;
+            }
+            '(' | '[' | '⟦' | '⦃' => depth += 1,
+            ')' | ']' | '⟧' | '⦄' => depth -= 1,
+            _ => {}
+        }
+        if depth < 0 {
+            return None;
+        }
+    }
+    if depth != 0 {
+        return None;
+    }
+    push(from, chars.len());
+    Some(out)
+}
+
+/// 計算エンジンの文での名前の書き方: `X` → `X`、`X1` → `X_1`、`alpha` → `{alpha}`、`omega0` → `{omega}_0`、`theta` → `theta`
+pub fn written(name: &str) -> String {
+    let base = |n: &str| {
+        let plain = n.chars().count() == 1 || matches!(n, "theta" | "phi" | "rho" | "sigma" | "tau" | "mu" | "nu" | "psi");
+        if plain { n.to_string() } else { format!("{{{n}}}") }
+    };
+    match crate::expand::split_subscript(name) {
+        Some((h, d)) => format!("{}_{d}", base(h)),
+        None => base(name),
+    }
+}
+
+/// [`written`] の逆（名前でなければ、文のまま）: `X_1` → `X1`、`{alpha}` → `alpha`。`X_(k)` は番号を外して `X`
+pub fn unwritten(text: &str) -> String {
+    let t = text.trim();
+    let (base, sub) = match t.split_once('_') {
+        Some((b, s)) if !t.starts_with('{') => (b, s),
+        _ => match t.split_once("}_") {
+            Some((b, s)) => (b, s),
+            None => (t, ""),
+        },
+    };
+    let base = base.trim_start_matches('{').trim_end_matches('}');
+    if sub.is_empty() || sub.starts_with('(') {
+        base.to_string()
+    } else {
+        format!("{base}{sub}")
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 名前の行の形・数だけの頼み
+// ---------------------------------------------------------------------------
+
+/// 名前の行を描いた形（元の座標を 3 つずつ。2D では z = 0）
+#[derive(Debug, Clone, Default)]
+pub struct Figure {
+    /// 線（`NaN` 3 つで切る）
+    pub lines: Vec<f64>,
+    /// 三角形（頂点 3 つずつ）
+    pub fills: Vec<f64>,
+    pub points: Vec<P3>,
+    /// 行の種類の文
+    pub kind: String,
+}
+
+/// 名前の行（集合 `S`・曲線 `γ(t)`・面 `S(u, v)`・関数のグラフ・点の並び `P`）を描いた形。写す・測る機能が使う。
+/// 座標は元の座標 $(x, y, z)$（画面の軸には [`Row::place`] で移す）。無限に広がる図形・関数のグラフは表示範囲の中だけ
+/// （範囲を自分で決めるときは [`figure_in`]）。媒介変数の範囲は、その行の範囲の欄（画面が送ったもの）、無ければ $0 \le t \le 2\pi$
+pub fn figure(name: &str, row: &Row) -> Result<Figure, String> {
+    figure_in(name, row, &row.view)
+}
+
+/// [`figure`] を、範囲 `area`（横・奥・縦の下端・上端）で作る。写した先に合わせて画面を動かしても、もとの図形が欠けないようにするときなど
+pub fn figure_in(name: &str, row: &Row, area: &[f64; 6]) -> Result<Figure, String> {
+    if DEPTH.with(|d| d.get()) >= 8 {
+        return Err(format!("{name} の図形が、自分自身を使っています"));
+    }
+    let text = written(name);
+    let source = match crate::expand::function_sides(name) {
+        Some((1, 1)) => format!("y = {text}(x)"),
+        Some((1, _)) => format!("{text}(t)"),
+        Some((2, 1)) => format!("z = {text}(x, y)"),
+        Some((2, _)) => format!("{text}(u, v)"),
+        Some((n, _)) => return Err(format!("{name} は引数が {n} 個の関数なので、図形として使えません")),
+        None if crate::expand::is_set_name(name) || crate::expand::current_defs().get(name).is_some() || row.claim(name).is_some() => text,
+        None => return Err(format!("図形 {name} がありません（{name} = … の行を足してください）")),
+    };
+    // 引数の無い定義は、曲線・点・集合の行として描く。使ったと数える
+    crate::expand::note_used(name);
+    let own = row.settings.of(name);
+    let range = |v: &str| {
+        own.text(&format!("range.{v}"))
+            .and_then(split_args)
+            .and_then(|ends| match ends.as_slice() {
+                [a, b] => Some((row.number(&a.text, "範囲").ok()?, row.number(&b.text, "範囲").ok()?)),
+                _ => None,
+            })
+            .filter(|(a, b)| a < b)
+    };
+    let ranges = ["t", "u", "v"].map(|v| range(v).unwrap_or((0.0, std::f64::consts::TAU)));
+    // 名前の行の中では、機能をもう一度見る（写したものをさらに写せる）。⚙ の値はその行のもの
+    let saved = CONTEXT.with(|c| {
+        let mut c = c.borrow_mut();
+        c.as_mut().map(|c| (std::mem::replace(&mut c.settings, own.clone()), c.over.take()))
+    });
+    let passed = PASSED.with(|p| p.replace(false));
+    DEPTH.with(|d| d.set(d.get() + 1));
+    let out = crate::expand::isolated(|| crate::figure_of(&source, row, area, &ranges));
+    DEPTH.with(|d| d.set(d.get() - 1));
+    PASSED.with(|p| p.set(passed));
+    CONTEXT.with(|c| {
+        if let (Some(c), Some((settings, over))) = (c.borrow_mut().as_mut(), saved) {
+            c.settings = settings;
+            c.over = over;
+        }
+    });
+    out
+}
+
+/// 行を 1 つ読んだ結果（[`look`]）
+pub struct Look {
+    /// 機能が描いた行なら [`Plot::Scene`]
+    pub plot: Plot,
+    /// 今までの道の絵に重ねる絵（[`Shaped::Over`]）
+    pub over: Option<Scene>,
+    /// 種類の文（注記つき）
+    pub kind: String,
+    /// 定義の行なら、その名前
+    pub def: Option<String>,
+    /// 使った定義とスライダーの名前（ここに無いと、その値が変わっても計算し直されない）
+    pub used: Vec<String>,
+    pub used_params: Vec<String>,
+}
+
+/// 行を 1 つ読む（**テスト用**。`core/tests/common/view.rs` の `Sheet` から使う。画面は `lib.rs` の `plot` を通る）。
+/// 定義は先に [`crate::expand::install`] で入れておく
+pub fn look(source: &str, params: &Params, space: &Space, view: [f64; 6], flat: bool, settings: &str) -> Result<Look, String> {
+    crate::equation::set_flat_view(flat);
+    crate::equation::reset_row_marks();
+    crate::expand::set_view_x(view[0], view[1]);
+    crate::expand::set_view_box(view);
+    let _entered = enter(view, flat, false, true, settings);
+    let plot = crate::equation::compile_with(source, params, space)?;
+    let mut kind = crate::expand::kind_label().or_else(crate::expand::def_line_label).unwrap_or_else(|| plot.kind_label());
+    for n in crate::expand::notes() {
+        kind.push_str(&format!("（{n}）"));
+    }
+    let mut used_params = plot.used_params();
+    used_params.extend(crate::expand::used_params());
+    used_params.sort_unstable();
+    used_params.dedup();
+    Ok(Look { plot, over: take_overlay(), kind, def: crate::expand::def_line(), used: crate::expand::used(), used_params })
+}
+
+/// 数だけの頼みの答え
+#[derive(Debug, Clone, Default)]
+pub struct Answer {
+    /// 見出し（JSON の 1 つ）
+    pub head: String,
+    pub data: Vec<f32>,
+}
+
+/// 数だけの頼み（[`ASKS`]）に答える。`source` は行の文
+pub(crate) fn ask(what: &str, args: &str, source: &str, params: &Params, space: &Space) -> Result<Answer, String> {
+    let Some((_, f)) = ASKS.iter().find(|a| a.0 == what) else { return Err(format!("内部エラー: 頼み {what} がありません")) };
+    let settings = settings();
+    f(&Row { source: source.trim(), params, space, view: crate::expand::view_box(), flat: true, coarse: false, draw: true, settings: &settings }, args)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn heads_and_arguments() {
+        let h = head("{orbit}(G, (4, 1), 20)").unwrap();
+        assert_eq!(h.name, "orbit");
+        let args = h.args.unwrap();
+        assert_eq!(args.iter().map(|a| a.text.as_str()).collect::<Vec<_>>(), ["G", "(4, 1)", "20"]);
+        assert_eq!(args.iter().map(|a| a.at).collect::<Vec<_>>(), [8, 11, 19]);
+        assert_eq!(head("@table(c,3,3)").unwrap().name, "table");
+        // 後ろに続きがあれば、行の全体の命令ではない
+        assert!(head("{fit}(P)+1").unwrap().args.is_none());
+        assert!(head("f(x)=x").is_none());
+        assert!(head("{alpha}=1").is_none());
+        assert_eq!(head("@viewprobe()").unwrap().args.unwrap(), []);
+    }
+
+    #[test]
+    fn names_are_written_and_read_back() {
+        for (name, text) in [("X", "X"), ("X1", "X_1"), ("alpha", "{alpha}"), ("omega0", "{omega}_0"), ("theta", "theta"), ("cal_A", "{cal_A}")] {
+            assert_eq!(written(name), text);
+            assert_eq!(unwritten(text), name);
+        }
+        assert_eq!(unwritten("X_(k)"), "X");
+        assert_eq!(unwritten("{varepsilon}_(n)"), "varepsilon");
+    }
+
+    #[test]
+    fn settings_are_read() {
+        let s = Settings::parse("n=100\nshow=true\nkind=上側\n@X seed=7\n@X n=5");
+        assert_eq!(s.number("n", 1.0), 100.0);
+        assert_eq!(s.number("m", 1.5), 1.5);
+        assert!(s.on("show", false) && s.on("other", true));
+        assert_eq!(s.text("kind"), Some("上側"));
+        assert_eq!(s.of("X").number("seed", 0.0), 7.0);
+        assert_eq!(s.of("Y"), Settings::default());
+    }
+
+    #[test]
+    fn names_are_not_repeated() {
+        let views: Vec<&str> = VIEWS.iter().map(|v| v.0).collect();
+        let calls: Vec<&str> = CALLS.iter().map(|c| c.0).collect();
+        for list in [&views, &calls] {
+            let mut once = list.clone();
+            once.sort_unstable();
+            once.dedup();
+            assert_eq!(once.len(), list.len());
+        }
+        for name in views.into_iter().chain(calls).filter(|n| !SHARED.contains(n)) {
+            assert!(has(name), "{name}");
+        }
+        assert!(!has("orbit") && !has("ab"));
+    }
+}

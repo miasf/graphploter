@@ -979,7 +979,10 @@ graphploter/
 │       ├── expand.rs     数学の記法（関数の定義など）を今までの式に直す（展開の段）
 │       ├── equation.rs   式の種類（陽関数・陰関数）の判定
 │       ├── mesh.rs       曲面のメッシュを作る（陽関数: 格子 / 陰関数: Surface Nets 法）
+│       ├── views/        分野ごとの見方の機能（乱数・時間発展・作用など。足す手順は views/mod.rs の頭）
+│       ├── scene.rs      その機能が返す絵の共通の形（線・点・マス目・▶ のコマ・小さなグラフ）
 │       └── lib.rs        JavaScript から呼ぶ入口
+│   └── fieldnum/         分野ごとの見方の計算の芯（式を知らない純粋な関数。ここだけのテストは数秒）
 └── web/    … 画面（Svelte + TypeScript + Three.js）
     └── src/
         ├── App.svelte               画面全体
@@ -1015,6 +1018,8 @@ graphploter/
             ├── samples/applied.ts     欄「金融・生物・音・暗号」
             ├── samples/special.ts     欄「特殊関数と直交多項式」
             ├── samples/numberTheory.ts 欄「数論と保型形式」
+            ├── samples/views/         分野ごとの見方のサンプル（機能ごと。欄の題名を書くと、その欄の終わりに足される）
+            ├── views/                 分野ごとの見方（名前とキーの表・⚙ の項目・絵の読み方）
             ├── samples.test.ts        サンプル全部の共通の検査（題名の重なりなど）
             ├── sampleTopics.test.ts   大分類の名前・欄ごとの数
             ├── Viewer.ts              3D 表示（Three.js）
@@ -1069,6 +1074,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 | 場所 | コマンド | 内容 |
 |---|---|---|
 | `core/` | `cargo test` | Rust 側のテストを実行 |
+| `core/fieldnum/` | `cargo test` | 分野ごとの見方の計算の芯だけのテスト（core を組み立てないので数秒） |
 | `web/` | `npm run dev` | 開発用サーバーを起動 |
 | `web/` | `npm run check` | 画面側の型チェック |
 | `web/` | `npm test` | 数式の変換（latex.ts）・パラメータ（params.ts）・動かしている間の描き方（motionQuality.ts）のテスト |
@@ -3755,6 +3761,67 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
 - 整数の関数: `gcd(a, b)`, `lcm(a, b)`, `totient(n)`（オイラーの $\varphi(n)$。`eulerphi` も）, `modinv(a, m)`（$a x \equiv 1 \pmod m$ の $x$。$0 \le x < |m|$）, `stirling(n, k)`（第 2 種スターリング数 $S(n, k)$）, `isprime(n)`（素数なら 1、そうでなければ 0）。引数が整数でなければ値なし。今の近似値の道は $2^{53}$ までの整数（厳密値の道は大きな整数でも正確。`isprime(2^{61}-1)` → 1）
 - 階乗: `n!`（= Γ(n + 1) なので整数でなくてもよい）。数どうしの比 `172!/171!`・`5!/3!` は、それぞれがあふれても比を直接計算する（差が 1000 以下の整数なら掛け算で正確に）
 - 結果が実数にならない点（例: `x < 0` での `sqrt(x)`）は描かれない
+
+### 分野ごとの見方
+
+確率・データ・時間発展などの、分野ごとの見方の機能（[文書 25](docs/plan-field-features.md)）。まだ中身の無いものは「準備中です」と出る（同じ名前の自分の関数を定義していれば、そちらが勝つ）。
+機能を足す手順は `core/src/views/mod.rs` の頭にある。
+
+#### 乱数の標本
+
+$X \sim N(0, 1)$・$P(X \le 1)$・$\mathbb{E}[X]$（FV1・FV11。準備中）
+
+#### データの点と当てはめ・補間
+
+$\operatorname{fit}(P, ax + b)$・$\operatorname{interp}(P)$・$\operatorname{spline}(P)$・$\operatorname{bezier}(P)$（FV2。準備中）
+
+#### 時間発展
+
+$u_t = u_{xx},\ u(x, 0) = e^{-x^2}$（FV3。準備中）
+
+#### 反復の歩み
+
+$\operatorname{orbit}(G, (4, 1), 20)$・$\operatorname{descent}(f, (4, 1), 0.1, 20)$（FV4。準備中）
+
+#### 格子の絵と表
+
+$\operatorname{table}(c, m, n)$・$\{(x, y) \in \mathbb{Z}^2 \mid \gcd(x, y) = 1\}$（FV5。準備中）
+
+#### 作用で写す
+
+$\operatorname{act}(S, f, g)$（FV6。準備中）
+
+#### 名前の自由な系と見張る量
+
+$q' = p,\ p' = -\sin q$（FV7。準備中）
+
+#### 畳み込みとスペクトル
+
+$(f \ast g)(x)$・$\operatorname{spectrum}(f)$（FV8。準備中）
+
+#### 音で聞く
+
+1 変数の関数の行・数列の行（FV9。準備中）
+
+#### 動く標構
+
+$\operatorname{frame}(\gamma, a)$（FV10。準備中）
+
+#### セルで測る
+
+$\operatorname{cells}(S, h)$（FV13。準備中）
+
+#### 跳びの端の ○●
+
+場合分け・床関数などのグラフ（FV20。準備中）
+
+#### 番号で並べる族
+
+$\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$（FV21。準備中）
+
+#### 格子の漸化式
+
+$a_{n+1}(i, j) = \dots a_n(i - 1, j) \dots$（FV22。準備中）
 
 ## 今後の予定
 

@@ -67,7 +67,8 @@ const SYMBOLS: Record<string, string> = {
   cdot: '*',
   // 外積（スカラーどうしなら、計算エンジンが掛け算にする）
   times: '×',
-  ast: '*',
+  // 両側が関数の名前なら畳み込み、ほかは積（計算エンジンの解析器が読み分ける。文書 25 の D6）。上付きの ^{\ast} は共役（superscript）
+  ast: ' ⊛ ',
   div: '/',
   ',': ' ',
   ';': ' ',
@@ -1342,7 +1343,7 @@ class Converter {
     }
     const exp = this.arg()
     // 共役・補集合・転置・導関数の上付き記号
-    if (exp === '*' || exp === '∗') return '^(∗)'
+    if (exp === '*' || exp === '∗' || exp.trim() === '⊛') return '^(∗)'
     if (exp === '∁') return 'ᶜ'
     if (exp === '⊤' || exp === '⊺') return '^(T)'
     const primes = exp.replace(/\s+/g, '')
@@ -1552,6 +1553,27 @@ class Converter {
     return true
   }
 
+  /**
+   * 確率 `P(X\le1)`・`\Pr(X\le1,Y\le1)`（文書 25 の FV0。名前は読んだ後）→ `@prob(@cases(1,X<=1;0))`（関係は引数にできないので、条件の指示関数にして渡す）。
+   * 条件のカンマは「かつ」、`\mid` の後ろは条件つき確率の条件（2 つ目の引数）。`any` でなければ、括弧の中が乱数の条件（[`isEvent`]）のときだけ
+   */
+  private probability(any: boolean): boolean {
+    let k = this.i
+    while (SPACES.has(this.toks[k] ?? '')) k++
+    const paren = bracketSpan(this.toks, k, ['('])
+    if (!paren) return false
+    const sides = splitTop(paren.inner, (t) => t === '\\mid')
+    if (!any && !isEvent(sides[0])) return false
+    this.i = paren.next
+    const args = sides.map((side) => {
+      const parts = splitTop(side, (t) => t === ',').map((p) => new Converter(p).run().trim())
+      const cond = parts.length === 1 ? parts[0] : parts.map((p) => `(${p})`).join('∧')
+      return topTokens(side).some(isRelationTok) ? `@cases(1,${cond};0)` : cond
+    })
+    this.out += ` @prob(${args.join(',')}) `
+    return true
+  }
+
   /** 添字の付いた飾りの名前 `\overline{B}_2`・`\bar{B}_\infty` → `{bar_B2}`・`{bar_B_infty}`（閉球の名前など。文書 21 の RD3）。名前にしたら true */
   private barName(): boolean {
     const save = this.i
@@ -1651,6 +1673,9 @@ class Converter {
       if (this.subscriptName()) return
       // 添字: w_{2} → w_2、t_1 → t_1（文字の後ろに数字だけを付けられる）
       const sub = this.arg()
+      // 名前で書くギリシャ文字の添字 \psi_t・\rho_{xx}・\sigma_n: 座標の名前 psi には添字を付けられないので、名前の形 {psi}_(t) にする（文書 25 の FV0）
+      const greek = / (theta|phi|rho|sigma|tau|mu|nu|psi) $/.exec(this.out)
+      if (greek) this.out = `${this.out.slice(0, greek.index)} {${greek[1]}}`
       // \vec{v}_{2}: 名前 {vec_v} の後の空白を詰める
       if (/\}\s+$/.test(this.out)) this.out = this.out.trimEnd()
       if (!/[a-zA-Z}]$/.test(this.out)) throw new LatexError('添字は文字の後ろに付けてください（例: w₂）')
@@ -1686,6 +1711,8 @@ class Converter {
     if (t === 'D' && this.peek() === '_' && this.directional()) return
     // 引数の番号の偏微分 D_1 f・D_2 f(x, y)（下付きが 1〜3 の数字で、直後が文字 1 つの名前のときだけ。文書 21 の RD4）
     if (t === 'D' && this.peek() === '_' && /(^|[^A-Za-z{\\])$/.test(this.out) && this.argumentPartial()) return
+    // 確率 P(X\le1)（括弧の中が乱数の条件のときだけ。P(x)・P(1,2) は今までどおり。文書 25 の FV0）
+    if (t === 'P' && this.probability(false)) return
     if (!t.startsWith('\\')) {
       this.out += t
       return
@@ -1768,6 +1795,11 @@ class Converter {
       }
       this.out += heads()
       return
+    }
+    // 確率 \Pr(X\le1)（文書 25 の FV0）
+    if (name === 'Pr') {
+      if (this.probability(true)) return
+      throw new LatexError('\\Pr の後には、\\Pr(X\\le1) のように条件を括弧に入れて書いてください')
     }
     // 名前に使える文字（ギリシャ文字・文字の形の記号。計画 M13）。計算エンジンでは {alpha} の形
     if (isNameCommand(name)) {
@@ -1976,6 +2008,18 @@ class Converter {
         if (c in sets) {
           this.out += this.restrictedSet(c, sets[c]) ?? sets[c]
           return
+        }
+        // 平均 \mathbb{E}[X]・分散 \mathbb{V}[X]・確率 \mathbb{P}(X\le1)（文書 25 の FV0）
+        if (c === 'P' && this.probability(false)) return
+        if (c === 'E' || c === 'V') {
+          let k = this.i
+          while (SPACES.has(this.toks[k] ?? '')) k++
+          const span = bracketSpan(this.toks, k, ['[', '\\lbrack'])
+          if (span) {
+            this.i = span.next
+            this.out += ` @${c === 'E' ? 'mean' : 'var'}(${new Converter(span.inner).run().trim()}) `
+            return
+          }
         }
         // そのほかの 1 文字は、ベクトルの名前（\vec{F}・\mathbf{F} と同じ名前。黒板太字は、手書きの太字の書き方）
         if (/^[A-Za-z]$/.test(c)) {
@@ -2751,6 +2795,15 @@ class Converter {
       if (this.toks[this.i] !== end) throw new LatexError('括弧が閉じていません')
       this.i = after
       this.out = `${saved}${open}${this.out.trim()}${shut}`
+      return true
+    }
+    // 終わりが文字の式の番号の並び k\in\{0,\dots,n-1\} は、整数の範囲の条件 (k∈ℤ)∧(0<=k<=n-1)（文書 25 の FV0。n はスライダーでよい）
+    const index = /([A-Za-z]|\{\w+\})∈$/.exec(before)
+    const range = index && integerRange(items, isDots)
+    if (index && range) {
+      this.out = this.out.trimEnd().slice(0, -1).trimEnd().slice(0, -index[1].length)
+      this.out += `(${index[1]}∈ℤ)∧(${range[0]}<=${index[1]}<=${range[1]})`
+      this.i = after
       return true
     }
     this.out += `${open}${expandEllipsis(items, isDots).join(',')}${shut}`
@@ -7442,6 +7495,20 @@ const isRelationTok = (t: Token) => t === '=' || PAREN_CONDITION.has(t)
 /** 名前の関数の引数の括弧の前に来る書体の命令（`\operatorname{locus}(…)` の括弧は条件にしない） */
 const NAME_FONTS = new Set(['\\operatorname', '\\mathrm', '\\text', '\\mathit', '\\textrm', '\\mathbb', '\\mathcal', '\\mathsf', '\\mathscr', '\\mathfrak', '\\mathtt'])
 
+/** 乱数の名前になりうる字句か: 大文字・座標でないギリシャ文字 */
+const isRandomLetter = (t: Token) => /^[A-Z]$/.test(t) || (t.startsWith('\\') && isNameCommand(t.slice(1)))
+
+/**
+ * `P(…)` の括弧の中が、確率の条件か（文書 25 の FV0）: カンマで分けたどれもが関係で、比べているものに乱数の名前（大文字・ギリシャ文字）がある。
+ * 後ろの括弧の範囲 `(1-t)A+tP\ (0\le t\le1)`（J4）は、真ん中が媒介変数・座標なので条件のまま。関係の無い `P(x)`・`P(1,2)` も今までどおり
+ */
+function isEvent(inner: Token[]): boolean {
+  return splitTop(inner, (t) => t === ',').every((part) => {
+    const sides = splitTop(part, isRelationTok)
+    return sides.length > 1 && (sides.length === 3 ? [sides[1]] : sides).some((side) => side.some(isRandomLetter))
+  })
+}
+
 /** 深さ 0 の字句（括弧の中を除く） */
 function topTokens(toks: Token[]): Token[] {
   const out: Token[] = []
@@ -7498,6 +7565,8 @@ function trailingCondition(toks: Token[]): { body: Token[]; cond: Token[] } | nu
   while (b >= 0 && SPACES.has(toks[b])) b--
   if (b < 0) return null
   const before = toks[b]
+  // P(X\le1) は確率（文書 25 の FV0。Converter.probability が読む）
+  if (before === 'P' && isEvent(splitTop(cond, (t) => t === '\\mid')[0])) return null
   // 括弧の前が値の終わり（数・文字 1 つ・閉じ括弧・名前の命令）のときだけ。演算・関係・\neg の後や、続けて書いた名前 @cases(…)・f o r(…) の引数は条件にしない
   const valueEnd = /^[A-Za-z0-9.'!|)\]}]$/.test(before) ||
     (before.startsWith('\\') && (isNameCommand(before.slice(1)) || ['\\pi', '\\infty', '\\prime', '\\rvert', '\\vert', '\\rfloor', '\\rceil', '\\rbrack', '\\rVert', '\\Vert'].includes(before)))
@@ -7735,6 +7804,22 @@ function expandEllipsis(items: Token[][], isDots: (item: Token[]) => boolean): s
   const out = head.map((v) => String(v))
   for (let j = 1; j <= n; j++) out.push(String(+(a + j * step).toPrecision(15)))
   return out
+}
+
+/**
+ * 1 ずつ増える番号の並び `0,\dots,n-1`・`1,2,\dots,n` で、終わり（か始まり）が文字の式のときの、始まりと終わりの式（文書 25 の FV0）。
+ * 両方が数の並び・差が 1 でない並びは null（[`expandEllipsis`] が広げる）
+ */
+function integerRange(items: Token[][], isDots: (item: Token[]) => boolean): [string, string] | null {
+  const at = items.findIndex(isDots)
+  if (items.filter(isDots).length !== 1 || at < 1 || at !== items.length - 2 || items.some((it) => it.length === 0)) return null
+  const texts = items.map((it) => (isDots(it) ? '' : new Converter(it).run().trim()))
+  const letters = (t: string) => !Number.isFinite(Number(t.replace(/^\((.*)\)$/, '$1')))
+  const last = texts[texts.length - 1]
+  if (!letters(texts[0]) && !letters(last)) return null
+  const head = texts.slice(0, at).map(Number)
+  if (at > 1 && !head.every((v, k) => Number.isInteger(v) && (k === 0 || v === head[k - 1] + 1))) return null
+  return [texts[0], last]
 }
 
 /** 裸の値（数・π・e と演算だけの式）か */

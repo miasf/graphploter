@@ -3,6 +3,8 @@
 // 1 文字ずつ insertText が来るときは変わらない（sin が斜体の s·i·n のまま）。そこで入力のたびに、カーソルの直前の文字の並びを
 // 調べて、こちらでも置き換える。物理キーボードでは MathLive が先に変えるので、ここでは何もしない（直前が 1 つの命令になっている）
 
+import { TYPED_VIEW_NAMES } from './views/viewNames.ts'
+
 /** \sin のように、MathLive・LaTeX に命令がある関数（立体で表示される） */
 export const BUILTIN_FUNCTIONS = ['sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'sinh', 'cosh', 'tanh', 'arcsin', 'arccos', 'arctan', 'exp', 'ln', 'log']
 
@@ -31,6 +33,8 @@ export const OPERATOR_FUNCTIONS = [
   'det', 'rank', 'cobweb', 'orbit', 'orbitpoints', 'recurrence', 'bifurcation', 'lsystem',
   'escape', 'ifs', 'apollonius', 'newton', 'iterate', 'converge', 'menger', 'mandelbulb',
   'hline', 'hseg', 'hpolygon', 'hcircle', 'hdist', 'hangle', 'tiling',
+  // 分野ごとの見方の命令（文書 25。views/viewNames.ts の 4 文字以上の名前）
+  ...TYPED_VIEW_NAMES,
 ]
 
 /**

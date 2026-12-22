@@ -27,6 +27,9 @@
   import { affected, applyRule, domainKeyOf, evalField, fieldNumber, flatPosKey, moveKeys, POSITIVE_ONLY, rotOwnerKey, rotPartOf, ruleOf, savedItemFieldExprs, sortStops, staleLayoutKeys, stopKey, validFieldExprs, type Evaluate, type FieldBinding, type FieldExprs, type FieldHost, type FieldState } from './lib/fieldExprs'
   import { PAINT_DEFAULTS, paintLook, specStops } from './lib/fractalColor'
   import { DE_STEPS_PERIOD } from './lib/deMaterial'
+  import { kindWithNotes } from './lib/views/scene'
+  import { keepView, savedViewSettings, takesFigures, viewRequest, type OtherRow } from './lib/views/settings'
+  import { viewDefinitionName } from './lib/views/viewNames'
   import { DOMAIN_DRAW_MAX, drawableDomain, loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
   import { inlineKey, restoredInlineIndices, restoredSequenceTable, shownInlineIndices } from './lib/shownViews'
   import {
@@ -1406,6 +1409,8 @@
       setTerms: it.setTerms,
       weierstrassPolar: it.weierstrassPolar || undefined,
       epicyclesByK: it.epicyclesByK || undefined,
+      view: savedViewSettings(it.view),
+      viewDef: it.scene ? it.def : undefined,
       fractal: savedFractal(it.fractal),
       ifsPoints: it.ifsPoints,
       hyperbolicModel: it.hyperbolicModel === 'upper' ? ('upper' as const) : undefined,
@@ -1642,6 +1647,8 @@
       complexZ: si.complexZ === true ? true : undefined,
       riemannSheets: savedRiemannSheets(si.riemannSheets),
       ifsPoints: savedIfsPoints(si.ifsPoints),
+      view: savedViewSettings(si.view),
+      def: typeof si.viewDef === 'string' ? si.viewDef : undefined,
       hyperbolicModel: si.hyperbolicModel === 'upper' ? ('upper' as const) : undefined,
       showSequenceTable: restoredSequenceTable(si.showSequenceTable),
       // この式の数の欄の式（文書 20 の PF2）: 鍵の形が合う文字の式だけ。値は開いた後の updateFieldExprs で計算し直す
@@ -2721,7 +2728,7 @@
   function sourceDefinitionName(source: string): string | null {
     const list = POINT_LIST_HEAD.exec(source)
     if (list) return list[1] + list[2]
-    return (source.match(DEF_HEAD) ?? source.match(SET_DEF_HEAD))?.[1].replace(/^([A-Za-z])_(?=\d)/, '$1') ?? sequenceDefinitionName(source)
+    return (source.match(DEF_HEAD) ?? source.match(SET_DEF_HEAD))?.[1].replace(/^([A-Za-z])_(?=\d)/, '$1') ?? sequenceDefinitionName(source) ?? viewDefinitionName(source)
   }
 
   /** 式の欄の LaTeX → 計算エンジン用の式（変換できなければ null）の覚え（同じ名前の定義を探すたびに全部の行を変換しないように） */
@@ -2773,6 +2780,21 @@
     })
     return out
   })
+
+  /**
+   * 分野ごとの見方の頼みに添える、ほかの定義の行（文書 25）: ⚙ の値のある行と、図形の名前を使う命令なら定義の行の全部（媒介変数の範囲も）
+   */
+  function viewOthers(item: PlotItem, source: string): OtherRow[] {
+    const figures = takesFigures(source)
+    return items.flatMap((it) => {
+      const name = it !== item && !isAux(it) && (it.view || figures) ? defNameOf(it) : null
+      if (!name) return []
+      const ranges = figures
+        ? Object.entries(it.ranges).map(([v, [a, b]]) => [v, engineTextOf(a), engineTextOf(b)] as const).filter(([, a, b]) => a && b)
+        : []
+      return [{ name, view: it.view, ranges: ranges as OtherRow['ranges'] }]
+    })
+  }
 
   /** 行が定義の行か（計算エンジンが定義の行と答えた行と、関数の定義の左辺の形の行）。定義の名前か null */
   function defNameOf(it: PlotItem): string | null {
@@ -3848,6 +3870,9 @@
     if (riemannOn(item, flat) && item.riemannSheets) req.riemannSheets = item.riemannSheets
     // IFS のカオス・ゲームの点の数（文書 3 の I1。既定の 10 万なら付けない）
     if (item.ifsPoints) req.ifsPoints = item.ifsPoints
+    // 分野ごとの見方の ⚙ の値（文書 25。ほかの定義の行の種などは「@名前 鍵=値」）
+    const view = viewRequest(item.view, viewOthers(item, source))
+    if (view) req.view = view
     // 双曲平面の模型（文書 3 の Y0。既定の円板なら付けない）
     if (item.hyperbolicModel === 'upper') req.hyperbolicModel = 1
     // 内部・境界・外部の塗り分け（文書 11 の PT0。2D の領域の行だけ。計算エンジンが外部の三角形も作る）
@@ -4008,6 +4033,7 @@
       item.ellipsisCandidates = res.candidates?.flatMap((_, k, a) => (k % 2 === 0 ? [[a[k], a[k + 1]] as [string, string]] : []))
       // 決めていない名前の全部（BF23）。行は、誤りの文の最初の名前と合うときだけ使う（古い一覧を出さない）
       item.missing = res.missing
+      item.scene = undefined
       item.ellipsisRewritten = undefined
       // 1 行に 2 つ以上の定義（a, b = 1・f(x) = …, g(x) = …）は、分けた行を出す文にする（「N 行に分ける」のボタン。Q1）。
       // y を x の関数とみなす dy/dx は、f'(x) の書き方を出す（Q8）
@@ -4017,7 +4043,7 @@
       // パラメータの行が誤りになったら、それを待っていた式を計算し直す（今度は誤りを出す）
       if (looksLikeParam(item.latex)) for (const id of awaitingParam) retryAwaiting(id)
       // 誤りのある定義の行も定義の行のまま（左辺の形で決める）。定義が消えた・変わったら、使う式を計算し直す
-      noteDefinition(item, source.match(DEF_HEAD)?.[1] ?? sequenceDefinitionName(source), source)
+      noteDefinition(item, source.match(DEF_HEAD)?.[1] ?? sequenceDefinitionName(source) ?? viewDefinitionName(source), source)
       dropPartner(item)
       return
     }
@@ -4048,7 +4074,7 @@
     const recurrenceRow = !!res.defName && sequenceDefinitionName(source) !== null
     // 常微分方程式の行は、初期値の欄も行の条件として送る（厳密値の道が特殊解を出す。文書 8 の OD0・OD1。2 階以上・連立は全部の成分を同じ点で）
     const exactSource = exactOdeSource(source, inputLatex, res.odeStates, item.ode)
-    scheduleExact(item, exactSource, (!!res.defName && !recurrenceRow && !item.boolean && !isBooleanNotation(item.latex)) || !!res.param)
+    scheduleExact(item, exactSource, (!!res.defName && !recurrenceRow && !item.boolean && !isBooleanNotation(item.latex)) || !!res.param || !!res.mesh.scene)
     item.odeStates = res.odeStates && res.odeStates.length > 0 ? res.odeStates : undefined
     item.odeVar = res.odeVar
     // 行の条件 y(0) = 0.5 を、初期値・初期時刻の欄に写す（#168。計算エンジンは行の条件を欄より優先して解いている）
@@ -4132,6 +4158,10 @@
     }
     item.paramSpan = res.mesh.paramSpan
     item.kind = res.kind
+    // 分野ごとの見方の絵（文書 25）。計算エンジンが覚えさせたい値は、⚙ にまだ無い鍵だけに入れる
+    item.scene = res.mesh.scene
+    item.view = keepView(item.view, item.scene?.keep)
+    if (item.scene?.problem) item.error = item.scene.problem
     // 積分だけの行の図を出して始める（文書 21 の D11）
     if (integralAutoPending.has(item.id)) integralAutoShow(item)
     // この結果で種類・使う文字が分かって、出す場所が変わった（最初の結果・式を書き換えた。文書 18 の PP1）: 描かずに新しい場所で頼み直す
@@ -4391,8 +4421,8 @@
     // 複素平面の点は値を書く（回転・表示する座標の入れ替えで、画面の位置が値と違うときは書かない）
     const plain = space.axes.every((a, k) => a === k) && space.rotation.every((a) => a === 0)
     // 漸化式の図は種類の欄で反復数や点・辺の数を示す。描画用の補間点と区切りは数えない。
-    // 線形写像の行（文書 14 の LX1）は本体のメッシュが空（部品は別の層）なので、点・三角形の数を出さない
-    const size = /^@(cobweb|orbit|orbitpoints|recurrence|bifurcation)\s*\(/.test(source) || /^@surface\s*\(/.test(source) || LINEAR_ROW.test(source)
+    // 線形写像の行（文書 14 の LX1）は本体のメッシュが空（部品は別の層）なので、点・三角形の数を出さない（分野ごとの見方の絵だけの行も）
+    const size = /^@(cobweb|orbit|orbitpoints|recurrence|bifurcation)\s*\(/.test(source) || /^@surface\s*\(/.test(source) || LINEAR_ROW.test(source) || res.mesh.scene?.over === false
       ? ''
       : /^複素平面の点/.test(res.kind) && plain && res.value
       ? '' // 値は式の行の右下に出す（V1）
@@ -4413,7 +4443,7 @@
     // 回転だけを変えた（形はそのまま）なら、三角形の数は前の表示のまま
     if (res.mesh.transformOnly) {
       if (item.info) item.info = item.info.replace(/ · [\d.]+ ms/, ` · ${res.ms.toFixed(0)} ms`)
-    } else item.info = [res.kind, ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path }, res.mesh.linear.stages)] : []), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
+    } else item.info = [kindWithNotes(res.kind, res.mesh.scene), ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path }, res.mesh.linear.stages)] : []), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
     if (res.mesh.linear) linearTextsById.set(item.id, res.mesh.linear.texts)
     // 断面の積分のグラフ（SL6）: 式・パラメータ・平面などが変わっていれば頼み直す（位置・画面だけなら頼まない）
     refreshSliceArea(item)

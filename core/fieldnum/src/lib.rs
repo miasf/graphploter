@@ -1,0 +1,18 @@
+//! 分野ごとの見方（文書 25 `docs/plan-field-features.md`）の**計算の芯**。式（`Expr`）も画面も知らない、数だけの純粋な関数を置く。
+//!
+//! - テストは同じファイルの `#[cfg(test)]` に書く。流すのは `cd core/fieldnum && cargo test`（core を組み立てないので数秒。
+//!   重い計算なら `cargo test --release`）
+//! - 使う側は `core/src/views/<機能>.rs`（`fieldnum::rng::…` と書くだけ。`core/Cargo.toml` はもうつないである）
+//! - 依存は足さない。関数の値が要るときは、`&dyn Fn(&[f64], &mut [f64])`（まとめて計算する関数）を引数でもらう
+//! - 長い計算は、途中の状態を構造体に持ち、1 歩ずつ進める関数にする（「時間が来たら止める・続きから進める」は使う側が
+//!   `crate::timing` でやる。ここで時計は読まない）
+//! - 結果は機械・`HashMap` の順番に依らないこと（同じ入力なら、いつでも同じ数）
+
+pub mod closure;
+pub mod dist;
+pub mod lsq;
+pub mod pde1;
+pub mod pde2;
+pub mod plane;
+pub mod rng;
+pub mod spline;

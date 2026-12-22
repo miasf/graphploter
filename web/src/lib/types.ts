@@ -2,6 +2,7 @@
 
 import type { Cost } from './budget'
 import type { RangeSlider } from './abbrevRows'
+import type { SceneData } from './views/scene'
 
 /** 表示範囲（直方体） */
 export interface Domain {
@@ -681,6 +682,10 @@ export interface PlotItem extends PlotStyle {
   weierstrassPolar?: boolean
   /** 周転円 epicycles(γ, N, τ) を k = 1, −1, 2, −2, … の順に並べるか（文書 4 の E1・D14。無ければ半径の大きい順） */
   epicyclesByK?: boolean
+  /** 分野ごとの見方の ⚙ の値（文書 25。鍵は機能が決める。views/settings.ts）。保存する */
+  view?: Record<string, number | string | boolean>
+  /** 最後の結果の、分野ごとの見方の絵（文書 25。views/scene.ts。保存しない） */
+  scene?: SceneData
   /** IFS ifs(f, g, h) のカオス・ゲームの点の数（文書 3 の I1。⚙。1 以上で上限なし。無ければ既定の 100,000）。保存する */
   ifsPoints?: number
   /** IFS の点の数を前の値に戻したときの理由（入れる場所が取れない・WebGL の文脈が失われた。保存しない） */
@@ -1324,6 +1329,8 @@ export interface MeshData {
   riemannSurface?: number[]
   /** 測地線の線（点の列、切れ目は NaN。計画 N3）。式の色を暗くした色で描く */
   geodesic?: Float32Array
+  /** 分野ごとの見方の絵（文書 25。over でなければ、ほかの配列は空） */
+  scene?: SceneData
   /** 測地線の始点の欄の名前（使えない図形なら省略） */
   geodesicVars?: string[]
   /** 同じく、厳密な不等式（`<`・`>`）の境目の線（点線で描く） */
@@ -1583,6 +1590,8 @@ export interface PlotRequest {
   weierstrassPolar?: boolean
   /** 周転円を k の順に並べるか（文書 4 の E1。無ければ半径の大きい順） */
   epicyclesByK?: boolean
+  /** 分野ごとの見方の ⚙ の値（文書 25。「鍵=値」の行。views/settings.ts の viewRequest） */
+  view?: string
   /** 脱出時間の図の脱出半径（文書 3 の F2・D3。無ければ既定の 256） */
   fractal?: { radius: number }
   /**
@@ -1866,6 +1875,24 @@ export interface SurfaceShapeRequest {
 
 /** 座標面の形の返事: info は c ごとに 13 個（surfaceShape.ts の readSurfaceInfo）、layers は 17 × 33 × 33 × 3 */
 export type SurfaceShapeResponse = { requestId: number; ok: true; info: Float64Array; layers: Float32Array } | { requestId: number; ok: false; error: string }
+
+/**
+ * 絵でなく数だけの頼み（文書 25。計算担当の 'view'）: what は頼みの名前（core/src/views/mod.rs の ASKS。'samples' は式の値の標本）、
+ * args は頼みの引数の文。式・定義・スライダー・⚙ の値は、行の最後の描く依頼のもの
+ */
+export interface ViewAskRequest {
+  type: 'view'
+  requestId: number
+  what: string
+  args: string
+  source: string
+  params: Record<string, ParamValue>
+  definitions: string
+  view: string
+}
+
+/** 数だけの頼みの返事: head は見出しの JSON（'samples' なら { kind, from, to, n }）、data は数の列 */
+export type ViewAskResponse = { requestId: number; ok: true; head: string; data: Float32Array } | { requestId: number; ok: false; error: string }
 
 /** 断面の積分の返事（data は計算エンジンの列 [範囲の下, 上, 合計, 近似か, 点の数, c…, A…]。sliceArea.ts の readSliceArea で読む） */
 export type SliceAreaResponse = { requestId: number; ok: true; data: Float64Array; ms: number } | { requestId: number; ok: false; error: string }

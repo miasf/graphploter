@@ -184,11 +184,39 @@ pub struct Defs {
     solved: BTreeSet<String>,
     /// 引数の無い定義のうち、値が関数でないもの（行列・ベクトル・数）。後ろの括弧は呼び出しでなく積（#382。[`is_factor_name`]）
     factors: Rc<Vec<String>>,
+    /// 数・関数の定義として読ませず、分野ごとの見方の機能が引き受けた行（乱数の宣言・時間発展・系など。文書 25 の 2.1）
+    pub views: crate::views::Claims,
 }
 
 thread_local! {
     /// [`Defs::parse`] の間だけ使う関係の名前（定義を集めている途中なので、入れた定義の表からは引けない）
     static RELATION_OVERRIDE: RefCell<Option<Rc<Vec<String>>>> = const { RefCell::new(None) };
+    /// [`Defs::parse`] の間だけ使う、番号 i を引数に持つ関数の名前（[`index_defined`]。理由は上と同じ）
+    static INDEX_OVERRIDE: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
+}
+
+/// [`INDEX_OVERRIDE`] を入れ、捨てると前に戻す
+struct IndexOverride(Option<Vec<String>>);
+
+impl IndexOverride {
+    fn set(names: Vec<String>) -> IndexOverride {
+        IndexOverride(INDEX_OVERRIDE.with(|o| o.borrow_mut().replace(names)))
+    }
+}
+
+impl Drop for IndexOverride {
+    fn drop(&mut self) {
+        let prev = self.0.take();
+        INDEX_OVERRIDE.with(|o| *o.borrow_mut() = prev);
+    }
+}
+
+/// 番号 i を引数に持つ関数の定義 `c(i, j) = …` がある名前か（解析器が、その行の i を虚数単位でなく番号と読む。文書 25 の FV0）
+pub fn index_defined(name: &str) -> bool {
+    if let Some(found) = INDEX_OVERRIDE.with(|o| o.borrow().as_ref().map(|v| v.iter().any(|n| n == name))) {
+        return found;
+    }
+    matches!(current().get(name), Some(Def::Function { args, .. }) if args.iter().any(|a| a == "i"))
 }
 
 /// [`RELATION_OVERRIDE`] を入れ、捨てると前に戻す
@@ -372,6 +400,10 @@ impl Defs {
         // ⚙「ブール代数として読む」の定義の行（`@boolean(…)`）は数の定義ではない（exact::bool_notation が読む。文書 9 の BL6）
         // L システムの行（`@lsystem(…)`）は、規則の文字列の中の = を定義と読まないよう外す（文書 3 の I0）
         let lines: Vec<&str> = src.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("@boolean(") && !l.starts_with("@lsystem")).collect();
+        // 分野ごとの見方の機能が引き受ける行（X ∼ N(0,1)・u_t = u_xx など）は、数・関数の定義から外す（文書 25 の 2.1。表は views::CLAIMS）
+        let views = crate::views::claims(&lines, params);
+        let kept = views.leave(&lines);
+        let lines: Vec<&str> = kept.iter().map(String::as_str).collect();
         // 矢印の書き方の行 `@arrow f = ⦃…⦄` は、頭を外した集合の定義（文書 13 の RL2）
         let arrow_names: Vec<String> = lines.iter().filter_map(|l| arrow_body(l)?.split_once('=')).map(|(name, _)| set_def_name(name)).collect();
         let lines: Vec<&str> = lines.into_iter().map(|l| arrow_body(l).unwrap_or(l)).collect();
@@ -391,7 +423,18 @@ impl Defs {
                 }
             }
         }
-        let mut names: Vec<String> = heads.iter().map(|h| h.1.clone()).collect();
+        // 番号 i を引数に持つ定義 `c(i, j) = …`（文書 25 の FV0）: 同じ名前をほかの行が定義していれば、i は虚数単位のまま
+        // （f(z) = z² と f(i) = −1 が並ぶ図は今までどおり）
+        for (k, line) in lines.iter().enumerate() {
+            let Some((name, args)) = crate::parser::definition_head_indexed(line) else { continue };
+            let taken = heads.iter().any(|h| h.1 == name) || lines.iter().enumerate().any(|(j, l)| j != k && crate::parser::assigns(l, &name));
+            if definable(&name) && !params.contains_key(&name) && !taken {
+                heads.push((k, name, args));
+            }
+        }
+        let _indexed = IndexOverride::set(heads.iter().filter(|h| h.2.iter().any(|a| a == "i")).map(|h| h.1.clone()).collect());
+        // 機能が引き受けた、引数を取る名前（格子 D(i, j)・関数の列 F_n(x)）も、呼び出しとして読む
+        let mut names: Vec<String> = heads.iter().map(|h| h.1.clone()).chain(views.parser_names()).collect();
         // 引数の無い定義 `h = f + g`: 右辺が関数の名前を（呼び出さずに）使う行。h もほかの行から使えるので、増えなくなるまで繰り返す
         let mut values: Vec<(usize, String)> = Vec::new();
         let mut value_bodies: Vec<(String, Expr)> = Vec::new();
@@ -624,7 +667,7 @@ impl Defs {
             .filter(|(name, _, _)| definable(name) && !params.contains_key(name) && !matches!(map.get(name), Some(Def::Set(_) | Def::Function { .. })))
             .map(|(name, _, set)| (name, set))
             .collect();
-        let mut out = Defs { map, seqs, starts, rels, iff, arrows, lists, solved, factors };
+        let mut out = Defs { map, seqs, starts, rels, iff, arrows, lists, solved, factors, views };
         out.open_capital_terms(params);
         out
     }
@@ -695,7 +738,7 @@ impl Defs {
 
     /// 定義された名前（解析器に渡して `f(x)` を呼び出しとして読ませる）
     pub fn names(&self) -> Vec<String> {
-        self.map.keys().cloned().collect()
+        self.map.keys().cloned().chain(self.views.parser_names()).collect()
     }
 
     pub fn get(&self, name: &str) -> Option<&Def> {
@@ -707,7 +750,7 @@ impl Defs {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.map.is_empty() && self.seqs.is_empty()
+        self.map.is_empty() && self.seqs.is_empty() && self.views.is_empty()
     }
 }
 
@@ -1820,6 +1863,35 @@ fn current() -> Rc<Defs> {
     CURRENT.with(|c| c.borrow().clone())
 }
 
+/// 今の行の途中で、ほかの行を 1 つ読んで図形を作る（文書 25 の `views::figure`）。種類の文・注記・定義の行の印・媒介変数の範囲などの
+/// 「行に 1 つの記録」を取っておいて空にし、終わったら戻す。使った定義とスライダーの記録（[`used`]・[`used_params`]）は、そのまま足していく
+pub(crate) fn isolated<T>(f: impl FnOnce() -> T) -> T {
+    let (kind, def, notes, excluded) = (KIND.take(), DEF_LINE.take(), NOTES.take(), EXCLUDED.take());
+    let (ranges, approx, numeric, stage) = (PARAM_RANGES.take(), APPROX.take(), NUMERIC.take(), SERIES_STAGE.take());
+    let (directional, orient, contour, trim) = (DIRECTIONAL.take(), ORIENT.take(), CONTOUR.take(), TRIM.take());
+    let (init, states, start, section) = (ODE_INIT.take(), ODE_STATES.take(), ODE_START.take(), ODE_SECTION.take());
+    let solved = ODE_SOLVED.replace((String::new(), f64::NAN));
+    let out = f();
+    KIND.set(kind);
+    DEF_LINE.set(def);
+    NOTES.set(notes);
+    EXCLUDED.set(excluded);
+    PARAM_RANGES.set(ranges);
+    APPROX.set(approx);
+    NUMERIC.set(numeric);
+    SERIES_STAGE.set(stage);
+    DIRECTIONAL.set(directional);
+    ORIENT.set(orient);
+    CONTOUR.set(contour);
+    TRIM.set(trim);
+    ODE_INIT.set(init);
+    ODE_STATES.set(states);
+    ODE_START.set(start);
+    ODE_SECTION.set(section);
+    ODE_SOLVED.set(solved);
+    out
+}
+
 /// 今の定義の表（厳密値の道 `exact::convert` が、展開の段を通らずに定義を読むため）
 pub(crate) fn current_defs() -> Rc<Defs> {
     current()
@@ -2085,7 +2157,7 @@ pub(crate) fn note_used(name: &str) {
 
 /// 展開の途中の値の形
 #[derive(Debug, Clone)]
-enum Val {
+pub(crate) enum Val {
     /// ふつうの式（スカラー。組・リストもここ）
     S(Expr),
     /// 関数。仮引数は `#0`, `#1`, …（利用者が書けない名前なので、本体の中の外の名前とぶつからない）
@@ -2093,12 +2165,12 @@ enum Val {
 }
 
 /// 仮引数の名前
-fn arg_name(k: usize) -> String {
+pub(crate) fn arg_name(k: usize) -> String {
     format!("#{k}")
 }
 
 /// 関数の本体の仮引数 `#k` に、式 `args[k]` を一度に代入する
-fn apply_body(body: &Expr, args: &[Expr]) -> Expr {
+pub(crate) fn apply_body(body: &Expr, args: &[Expr]) -> Expr {
     body.substitute(&|v: &str| v.strip_prefix('#').and_then(|k| k.parse::<usize>().ok()).and_then(|k| args.get(k).cloned()))
 }
 
@@ -2109,9 +2181,9 @@ enum TermEvaluation {
     Needs(TermKey),
 }
 
-struct Expander<'a> {
-    defs: &'a Defs,
-    params: &'a Params,
+pub(crate) struct Expander<'a> {
+    pub(crate) defs: &'a Defs,
+    pub(crate) params: &'a Params,
     /// 積分の入れ子の深さ（2 重まで）
     int_depth: usize,
     /// 展開中の定義の名前（自分自身を使う定義を見つける）
@@ -2435,7 +2507,7 @@ fn mentions_defs(e: &Expr) -> bool {
     }
     let mut vs = Vec::new();
     e.collect_vars(&mut vs);
-    vs.iter().any(|v| defs.get(v).is_some() || split_subscript(v).is_some_and(|(h, _)| defs.get(h).is_some() || defs.seq(h).is_some()))
+    vs.iter().any(|v| defs.get(v).is_some() || defs.views.mentions(v) || split_subscript(v).is_some_and(|(h, _)| defs.get(h).is_some() || defs.seq(h).is_some()))
 }
 
 /**
@@ -2492,7 +2564,7 @@ impl crate::sampled::Sampler for BodySampler<'_, '_> {
 }
 
 impl<'a> Expander<'a> {
-    fn new(defs: &'a Defs, params: &'a Params) -> Self {
+    pub(crate) fn new(defs: &'a Defs, params: &'a Params) -> Self {
         Self {
             defs, params, int_depth: 0, stack: Vec::new(), memo: HashMap::new(), term_depth: HashMap::new(), term_hit_depth: 0, term_evaluation: None,
             probing_limit: false, limit_sample_depth: 0, limit_samples_left: crate::sampled::ONE_VARIABLE_BUDGET,
@@ -2579,7 +2651,7 @@ impl<'a> Expander<'a> {
     }
 
     /// 定義された名前の値（関数）。定義が無ければ None
-    fn def_value(&mut self, name: &str) -> Result<Option<Val>, String> {
+    pub(crate) fn def_value(&mut self, name: &str) -> Result<Option<Val>, String> {
         let Some(def) = self.defs.get(name).cloned() else { return Ok(None) };
         self.enter(name)?;
         let v = match def {
@@ -2668,7 +2740,7 @@ impl<'a> Expander<'a> {
     }
 
     /// スカラーでなければならない所の値
-    fn scalar(&mut self, e: &Expr) -> Result<Expr, String> {
+    pub(crate) fn scalar(&mut self, e: &Expr) -> Result<Expr, String> {
         match self.val(e)? {
             Val::S(s) => Ok(s),
             Val::Fn { arity, body } => field_at_xyz(arity, &body).ok_or_else(|| fn_as_value_error(e)),
@@ -2676,7 +2748,7 @@ impl<'a> Expander<'a> {
     }
 
     /// 関数を引数に当てはめる
-    fn apply(&self, name: &str, arity: usize, body: &Expr, args: Vec<Expr>) -> Result<Expr, String> {
+    pub(crate) fn apply(&self, name: &str, arity: usize, body: &Expr, args: Vec<Expr>) -> Result<Expr, String> {
         // 引数が組 1 つで、関数の引数が 2 つ以上なら、組の成分を引数にする（(f + g)((x, y)) の形）
         let args = match args.as_slice() {
             [Expr::Tuple(items)] if arity > 1 && items.len() == arity => items.clone(),
@@ -2692,7 +2764,13 @@ impl<'a> Expander<'a> {
         Ok(out)
     }
 
-    fn val(&mut self, e: &Expr) -> Result<Val, String> {
+    pub(crate) fn val(&mut self, e: &Expr) -> Result<Val, String> {
+        // 分野ごとの見方の機能が引き受けた名前の値（X・X_(k)・F_(5)(x)。文書 25）。引き受けた行が無ければ見ない
+        if !self.defs.views.is_empty() {
+            if let Some(v) = crate::views::claimed_value(self, e)? {
+                return Ok(v);
+            }
+        }
         Ok(match e {
             Expr::Num(_) | Expr::Const(_) => Val::S(e.clone()),
             Expr::Var(name) => match self.def_value(name)? {
@@ -3006,6 +3084,8 @@ impl<'a> Expander<'a> {
             Expr::Op { op, args } if op == "taylor" => Val::S(self.taylor(args)?),
             // フーリエ級数の部分和 `@fourier(f, N)`・`@fourier(f, N, P)`（文書 4 の E0）
             Expr::Op { op, args } if op == "fourier" => Val::S(self.fourier(args)?),
+            // 分野ごとの見方の命令 fit(P, ax+b)・f ⊛ g・@prob(…) など（文書 25。表は views::CALLS）
+            Expr::Op { op, args } if crate::views::has(op) => crate::views::call(self, op, args)?,
             Expr::Op { op, args } if op == "compose" => {
                 let (f, g) = (self.val(&args[0])?, self.val(&args[1])?);
                 match (f, g) {
@@ -9105,7 +9185,7 @@ impl<'a> Expander<'a> {
     }
 
     /// 数とパラメータだけの式の値（変数を含めば None）。使ったパラメータを覚える
-    fn constant_value(&self, e: &Expr) -> Option<num_complex::Complex64> {
+    pub(crate) fn constant_value(&self, e: &Expr) -> Option<num_complex::Complex64> {
         self.numeric_value(e).filter(|v| v.re.is_finite() && v.im.is_finite())
     }
 
@@ -9238,7 +9318,7 @@ impl<'a> Expander<'a> {
         Some(out[0])
     }
 
-    fn integer(&mut self, e: &Expr, what: &str) -> Result<i64, String> {
+    pub(crate) fn integer(&mut self, e: &Expr, what: &str) -> Result<i64, String> {
         let v = self.number(e, what)?;
         let r = v.round();
         if (v - r).abs() > 1e-9 {
@@ -9824,7 +9904,7 @@ impl<'a> Expander<'a> {
     }
 
     /// 2 項の演算。関数どうしは点ごと、関数 × 式は当てはめ（`(f + g)(x)`・`f x`）
-    fn bin(&mut self, op: BinOp, a: Val, b: Val, whole: &Expr) -> Result<Val, String> {
+    pub(crate) fn bin(&mut self, op: BinOp, a: Val, b: Val, whole: &Expr) -> Result<Val, String> {
         let mk = |a: Expr, b: Expr| Expr::Bin(op, Box::new(a), Box::new(b));
         Ok(match (a, b) {
             (Val::S(a), Val::S(b)) => match linalg::binary(op, &a, &b)? {
@@ -10731,7 +10811,7 @@ fn permutations(v: &[String]) -> Vec<Vec<String>> {
 }
 
 /// 数字の添字の付いた名前 `v1` を、(v, 1) に分ける（頭は 1 文字）
-fn split_subscript(name: &str) -> Option<(&str, &str)> {
+pub(crate) fn split_subscript(name: &str) -> Option<(&str, &str)> {
     let first = name.chars().next()?;
     let (head, digits) = name.split_at(first.len_utf8());
     if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) && first.is_alphabetic() {

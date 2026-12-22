@@ -98,6 +98,10 @@ export interface SavedItem {
   weierstrassPolar?: boolean
   /** 周転円を k の順に並べるか（文書 4 の E1。古い保存データには無い。無ければ半径の大きい順） */
   epicyclesByK?: boolean
+  /** 分野ごとの見方の ⚙ の値（文書 25。古い保存データには無い。views/settings.ts の savedViewSettings で読む） */
+  view?: Record<string, number | string | boolean>
+  /** 分野ごとの見方の定義の行の名前（文書 25。隠したまま開いても、使う行に渡せるように） */
+  viewDef?: string
   /** 脱出時間の図の脱出半径・色の周期・ずれ・内側の色（文書 3 の F2。古い保存データには無い。無い項目は既定） */
   fractal?: FractalOptions
   /** IFS のカオス・ゲームの点の数（文書 3 の I1。古い保存データには無い。無ければ既定の 100,000） */

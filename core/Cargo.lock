@@ -105,10 +105,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fieldnum"
+version = "0.1.0"
+
+[[package]]
 name = "graph-core"
 version = "0.1.0"
 dependencies = [
  "dashu",
+ "fieldnum",
  "num-complex",
  "wasm-bindgen",
 ]
