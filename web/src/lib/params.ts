@@ -153,7 +153,7 @@ function sequenceHeadName(lhs: string): string | null {
     let start = 0
     for (let i = 0; i < lhs.length; i++) {
       if ((lhs[i] === '+' || lhs[i] === '-') && /[\w)]\s*$/.test(lhs.slice(0, i))) return null
-      if (lhs[i] === '*' || lhs[i] === '/') {
+      if (lhs[i] === '*' || lhs[i] === '⊛' || lhs[i] === '/') {
         factors.push(lhs.slice(start, i).trim())
         start = i + 1
       } else if (lhs[i] === '(') {

@@ -2189,5 +2189,50 @@ setRegions({})
   check('ST4 波括弧が無い', message(String.raw`\operatorname{span}(1,2)`).includes('波括弧'), true)
 }
 
+// 分野ごとの見方の書き方（文書 25 の FV0a）: 確率・平均・∗・ギリシャ文字の添字・終わりが文字の番号の並び
+{
+  const viewCases: [string, string][] = [
+    // 確率: 条件は指示関数の平均の形で渡す（関係は引数にできないため）。カンマは「かつ」、∣ は条件つき（引数 2 つ）
+    [String.raw`P\left(X\le1\right)`, '@prob(@cases(1,X<=1;0))'],
+    [String.raw`\Pr(X\le1)`, '@prob(@cases(1,X<=1;0))'],
+    [String.raw`\mathbb{P}(X\le1)`, '@prob(@cases(1,X<=1;0))'],
+    [String.raw`P(X\le1,Y\le1)`, '@prob(@cases(1,(X<=1)∧(Y<=1);0))'],
+    [String.raw`P(X\le1\mid Y>0)`, '@prob(@cases(1,X<=1;0),@cases(1,Y>0;0))'],
+    [String.raw`4P(U^2+V^2\le1)`, '4 @prob(@cases(1,U^(2)+V^(2)<=1;0))'],
+    [String.raw`y=P(Y>x)`, 'y= @prob(@cases(1,Y>x;0))'],
+    [String.raw`P(\varepsilon_1>0)`, '@prob(@cases(1,{varepsilon}_1>0;0))'],
+    [String.raw`\mathbb{E}\left[X^2\right]`, '@mean(X^(2))'],
+    [String.raw`\mathbb{V}[X]`, '@var(X)'],
+    // 自分の関数・点・範囲の条件は、今までどおり
+    [String.raw`P(x)=x^2`, 'P(x)=x^(2)'],
+    [String.raw`P(x)\le 3`, 'P(x)<=3'],
+    [String.raw`P(1,2)`, 'P(1,2)'],
+    [String.raw`X\le1,Y\le1`, 'X<=1,Y<=1'],
+    [String.raw`y=x^2 (0\le x\le2)`, 'y=x^(2),0<=x<=2'],
+    [String.raw`(1-t)A+tP (0\le t\le1)`, '(1-t)A+tP(0<=t<=1)'],
+    [String.raw`E[X]`, 'E[X]'],
+    // ∗ は ⊛（関数どうしなら畳み込み、ほかは積。計算エンジンが分ける）。上付きは共役のまま
+    [String.raw`y=(f\ast g)(x)`, 'y=(f ⊛ g)(x)'],
+    [String.raw`2\ast3`, '2 ⊛ 3'],
+    [String.raw`z^{\ast}`, 'z^(∗)'],
+    [String.raw`z^\ast`, 'z^(∗)'],
+    ['x*y', 'x*y'],
+    // ギリシャ文字の添字
+    [String.raw`\psi_t`, '{psi}_(t)'],
+    [String.raw`\rho_{xx}`, '{rho}_(xx)'],
+    [String.raw`\varepsilon_n`, '{varepsilon}_(n)'],
+    [String.raw`\mu_{n+1}`, '{mu}_(n+1)'],
+    [String.raw`\omega_0`, '{omega}_0'],
+    [String.raw`X_k\sim U(0,1)`, 'X_(k)∼U(0,1)'],
+    // 終わりが文字の番号の並び
+    [String.raw`\{(k,k^2)\mid k\in\{0,\dots,n-1\}\}`, '⦃(k,k^(2))∣(k∈ℤ)∧(0<=k<=n-1)⦄'],
+    [String.raw`\{(k,k^2)\mid k\in\{m,\dots,n\}\}`, '⦃(k,k^(2))∣(k∈ℤ)∧(m<=k<=n)⦄'],
+    // 命令は 1 つの名前のまま届く（計算エンジンの core/src/views/mod.rs が読む）
+    [String.raw`\operatorname{act}(S,r,s)`, '{act} (S,r,s)'],
+    [String.raw`X\sim\operatorname{viewprobe}(2)`, 'X∼ {viewprobe} (2)'],
+  ]
+  for (const [src, want] of viewCases) check(`FV0 ${src}`, latexToText(src).trim(), want)
+}
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')
