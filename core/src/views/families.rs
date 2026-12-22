@@ -39,6 +39,8 @@ pub(crate) struct Family {
     letters: Vec<String>,
     /// 右辺の文
     set: String,
+    /// 同じ文字の、付け方の違う族（F_a と F(x)）がほかの行にある: 代表の名前を `F()`・`F_()` にして分ける
+    second: bool,
 }
 
 /// 引き受けた行の種類の文
@@ -48,7 +50,12 @@ const ALIAS: &str = "集合";
 impl Family {
     /// 引き受けた行の代表の名前
     fn key(&self) -> String {
-        if self.style == Style::Sup { format!("{}^{}", self.name, self.letters[0]) } else { self.name.clone() }
+        match self.style {
+            Style::Sup => format!("{}^{}", self.name, self.letters[0]),
+            Style::Sub if self.second => format!("{}_()", self.name),
+            Style::Call if self.second => format!("{}()", self.name),
+            _ => self.name.clone(),
+        }
     }
 
     /// 説明に出す名前 `F_a`・`F(x)`・`S^y`（`args` は文字か、その値）
@@ -168,13 +175,17 @@ fn of(line: &str) -> Option<Family> {
     let right = right.trim();
     if let Some((letter, set)) = super::table::numbered_set(line) {
         let name = super::unwritten(left.trim().rsplit_once("_(")?.0);
-        return Some(Family { name, style: Style::Sub, letters: vec![letter], set });
+        return Some(Family { name, style: Style::Sub, letters: vec![letter], set, second: false });
     }
     if !set_text(right) {
         return None;
     }
     let (name, style, letters) = head(left.trim())?;
-    Some(Family { name, style, letters, set: right.into() })
+    // 小文字の関数 f(x)={1,2} は、ベクトルを波括弧で書いたもの（案内の誤り。`lines.rs`）
+    if style == Style::Call && name.starts_with(|c: char| c.is_ascii_lowercase()) && right.starts_with('⦃') && !right.contains('∣') {
+        return None;
+    }
+    Some(Family { name, style, letters, set: right.into(), second: false })
 }
 
 /// 引き受けない行 `F(x)=[p,q]`・`F(x)=(p,q)`（大文字の名前だけ）・`A_(n)=[p,q]`: 集合の位置でだけ区間
@@ -186,7 +197,7 @@ fn interval_line(line: &str, name: &str, style: Style) -> Option<Family> {
     }
     let (n, s, letters) = head(left.trim())?;
     let capital = name.starts_with(|c: char| c.is_ascii_uppercase());
-    (n == name && s == style && (capital || style == Style::Sub) && pair(right).is_some()).then(|| Family { name: n, style, letters, set: right.into() })
+    (n == name && s == style && (capital || style == Style::Sub) && pair(right).is_some()).then(|| Family { name: n, style, letters, set: right.into(), second: false })
 }
 
 // ---------------------------------------------------------------------------
@@ -292,7 +303,8 @@ fn mentions(text: &str) -> bool {
 pub fn claim(line: &str, known: &Known) -> Option<Claim> {
     let (left, right) = line.split_once('=')?;
     let (left, right) = (left.trim(), right.trim());
-    let family = |f: Family| {
+    let family = |mut f: Family| {
+        f.second = known.claims.get(&f.key()).and_then(held).is_some_and(|g| g.style != f.style);
         let taken = known.params.contains_key(&f.name) || f.style == Style::Call && !crate::expand::definable(&f.name);
         let mut c = Claim::new(LABEL, line, &[&f.key()]);
         c.data = Some(Rc::new(f));
@@ -311,7 +323,7 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
         return None;
     }
     if let Some((name, style, letters)) = head(left) {
-        return family(Family { name, style, letters, set: right.into() });
+        return family(Family { name, style, letters, set: right.into(), second: false });
     }
     let name = crate::expand::set_def_name(left);
     // F_2 = F_1 は定義でなく、等しさの主張（`claim/sets.rs`）
@@ -330,8 +342,11 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
 /// 族の 1 つの集合（文字に `args` を入れる）。族が無ければ None。読めない・輪になるものは、理由を持つ「たどれない集合」
 pub(crate) fn member(name: &str, style: Style, args: &[Expr]) -> Option<SetE> {
     let f = find(name, style)?;
-    let key = f.key();
-    crate::expand::note_used(&key);
+    crate::expand::note_used(&f.key());
+    // 画面は、式の形から F_a・F(x) の行の名前をどちらも F と決める
+    if f.second {
+        crate::expand::note_used(&f.name);
+    }
     Some(opened(&f, args).unwrap_or_else(|e| crate::expand::cycles::broken(&e)))
 }
 
@@ -350,7 +365,7 @@ fn opened(f: &Family, args: &[Expr]) -> Result<SetE, String> {
     OPEN.with(|o| o.borrow_mut().push(key));
     let read = crate::parser::parse_set(&f.set, &names());
     OPEN.with(|o| o.borrow_mut().pop());
-    let s = read.map_err(|e| format!("{} の右辺が、集合として読めません: {}", f.shown(&f.letters), e.message))?;
+    let s = read.map_err(|e| format!("{} の右辺が読めません: {}", f.shown(&f.letters), e.message))?;
     // 番号の文字 i は、虚数単位の字句で届く
     let s = if f.letters.iter().any(|l| l == "i") { s.rewrite_exprs(&|e| matches!(e, Expr::Const(Constant::I)).then(|| Expr::Var("i".into()))) } else { s };
     let put = |v: &str| f.letters.iter().position(|l| l == v).map(|k| args[k].clone());
@@ -641,9 +656,10 @@ fn definition(row: &Row, f: &Family) -> Result<Shaped, String> {
     }
     let size = crate::logic::arity(&set, &crate::expand::set_def)?;
     let missing: Vec<&String> = f.letters.iter().filter(|l| !row.params.contains_key(*l)).collect();
+    // まだ無いスライダーも「使った」に数える: ボタンか行で足したら、この行を描き直すため
+    crate::expand::note_params(&f.letters.iter().filter(|l| crate::equation::coord_index(l).is_none()).cloned().collect::<Vec<_>>());
     // 文字が全部スライダーなら、その値の集合
     if missing.is_empty() && !f.letters.iter().any(|l| l == "i") {
-        crate::expand::note_params(&f.letters);
         let text = drawable(&f.set)?;
         return Ok(Shaped::Rewrite(text));
     }

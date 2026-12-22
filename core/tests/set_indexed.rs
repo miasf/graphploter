@@ -128,6 +128,19 @@ fn numbered_intervals() {
     Sets::new().def("B_(n)=[0,1/n]").member("B_2", &["1/2"], &["0.51"]);
 }
 
+/// 同じ文字の F_a と F(x) は、付け方が違えば別の族
+#[test]
+fn the_same_letter_with_two_styles() {
+    let s = parabolas().def("F(x)=([0,x])");
+    s.member("F_2", &[(1.0, 2.0)], &[(1.0, 1.0)]);
+    s.member("F(2)", &[1.0, 2.0], &[2.1]);
+    assert!(s.read("F(x)=([0,x])").unwrap().starts_with("F(x) の定義"));
+    assert!(s.read(PARABOLAS).unwrap().starts_with("F_a の定義"));
+    // 画面は、自分の行を除いた定義を渡す
+    assert!(parabolas().read("F(x)=([0,x])").unwrap().starts_with("F(x) の定義"));
+    assert!(s.mesh("F(2)").used_defs().split(',').any(|n| n == "F"));
+}
+
 /// 円板の切り口: S_x は縦、S^y は横。|x| ≤ 2 で長さ 2√(4 − x²)
 #[test]
 fn sections_of_a_disk() {
@@ -419,6 +432,8 @@ fn loops_are_errors() {
 fn unreadable_members_say_why() {
     let e = Sets::new().def("F_(a)=⦃(x,y)∣(x,y)∈Q⦄").error("F_1");
     assert!(e.contains('Q'), "{e}");
+    // 前は「使えるのは数の集合だけ」の誤りだった、番号つきの平面の集合
+    assert!(Sets::new().read("C_(n)=⦃(x,y)∣x>n⦄").unwrap().starts_with("C_n の定義（n ごとの集合）"));
     let e = Sets::new().def("F_(a)=⦃(x,y)∣y>=⦄").error("(1,1)∈F_1");
     assert!(e.contains("F_a の右辺"), "{e}");
 }

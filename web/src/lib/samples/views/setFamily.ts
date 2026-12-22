@@ -28,16 +28,17 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '図形を縦に切ると、切り口は区間になる — 切り口 S_x と、その長さのグラフ。上の図形の c での切り口（赤）が長い所ほど、下のグラフが高い（c を ▶）',
+      label: '図形を縦に切った、切り口の長さ — S_c（赤）は c での切り口。その長さを高さにした点（オレンジ）は、縁の差のグラフ（緑）の上を動き、いちばん長い所で頂上に来る（c を ▶）',
       flat: true,
       play: 'c',
       view: { dims: 3, half: 4, xy: [-3.2, 3.2, -2.2, 4.4] },
       items: [
-        { latex: 'c=0.6', param: 'c', options: slider(-1.9, 1.9) },
+        { latex: 'c=0.6', param: 'c', options: slider(-1.5, 1.5) },
         { latex: String.raw`S=\left\{\left(x,y\right)\mid x^2-1\le y\le3-\left|x\right|\right\}`, options: { color: BLUE, opacity: 0.35 } },
         { latex: String.raw`S_x=\left\{y\mid\left(x,y\right)\in S\right\}`, options: { color: GRAY } },
         { latex: String.raw`\left\{\left(c,y\right)\mid y\in S_c\right\}`, options: { color: RED, lineWidth: 5 } },
-        { latex: String.raw`\lambda\left(S_c\right)`, options: { color: ORANGE } },
+        { latex: String.raw`y=4-x^2-\left|x\right|\left\{y\ge0\right\}`, options: { color: GREEN } },
+        { latex: String.raw`\left(c,\lambda\left(S_c\right)\right)`, options: { color: ORANGE } },
       ],
     },
     {

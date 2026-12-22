@@ -84,7 +84,7 @@ same('F(x)=[0,x] の印', isSingleSet('F(x)=[0,x]'), true)
 same('f(x)=[0,x] の印', isSingleSet('f(x)=[0,x]'), false)
 
 // ---- キー: 集合の頁の長押しに、族の定義と切り口がある ----
-const inserts = CALC_PAGES.flatMap((p) => p.rows.flat()).flatMap((k) => ('variants' in k && k.variants ? k.variants.map((v) => (typeof v === 'string' ? v : v.insert)) : []))
+const inserts = CALC_PAGES.flatMap((p) => p.rows.flat()).flatMap((k) => ('variants' in k && k.variants ? k.variants.map((v) => String(v)) : []))
 for (const start of ['F_a=', String.raw`F\left(x\right)=`, 'S_x=', 'S^y=']) {
   const found = inserts.find((s) => s.startsWith(start))
   same(`キー ${start}`, found !== undefined, true)
