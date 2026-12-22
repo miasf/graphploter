@@ -1420,7 +1420,7 @@ impl Program {
         self.code.ops.iter().any(|op| matches!(op, Op::Limit(l, _) if l.is_product()))
     }
 
-    /// 点ごとの極限の命令が全部、項の多い有限の Σ・Π（BF17）か（極限でないので、点ごとの極限の説明を出さない）
+    /// 点ごとの極限の命令が全部、項の多い有限の Σ・Π（BF17）・点ごとに積む積分（#378）か（極限でないので、点ごとの極限の説明を出さない）
     pub fn pointwise_series(&self) -> bool {
         let mut limits = self.code.ops.iter().filter_map(|op| if let Op::Limit(l, _) = op { Some(l) } else { None }).peekable();
         limits.peek().is_some() && limits.all(|l| l.is_series())
@@ -1890,6 +1890,43 @@ impl Compiler<'_> {
         Ok(self.b.push(Op::Limit(Arc::new(limit), ids)))
     }
 
+    /// 点ごとに積む積分の節（`expand.rs` が作る。[`crate::pointwise::integral::OP`]。#378）: 端は [座標…]、中身・変わり目のもとになる式は
+    /// [座標…, 積分の変数] の式にして、1 つの命令にする。積分の変数は `#` で始まる名前なので、座標と重ならない
+    fn pointwise_integral(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<usize, String> {
+        use crate::pointwise::integral::{End, PointIntegral};
+        let [lo, hi] = args else { return Err("内部エラー: 点ごとに積む積分の形".into()) };
+        let mut names = Vec::new();
+        body.collect_vars(&mut names);
+        names.retain(|n| n != var);
+        [lo, hi].iter().for_each(|e| e.collect_vars(&mut names));
+        for name in &names {
+            self.emit(&Expr::Var(name.clone()))?;
+        }
+        let coords: Vec<&str> = self.vars.iter().copied().filter(|v| names.iter().any(|n| n == v)).collect();
+        let ids: Vec<usize> = coords.iter().map(|c| self.emit(&Expr::Var((*c).to_string()))).collect::<Result<_, _>>()?;
+        let mut inner = coords.clone();
+        inner.push(var);
+        let end = |e: &Expr| match e.infinity_sign() {
+            Some(s) => Ok(End::Infinite(f64::from(s) * f64::INFINITY)),
+            None => Program::compile_with(e, &coords, self.params).map(End::At),
+        };
+        let mut parts = Vec::new();
+        crate::breakpoints::collect(body, var, &mut parts);
+        let integral = PointIntegral {
+            lo: end(lo)?,
+            hi: end(hi)?,
+            body: Program::compile_with(body, &inner, self.params)?,
+            parts: parts.iter().map(|(g, k)| Ok((Program::compile_with(g, &inner, self.params)?, *k))).collect::<Result<_, String>>()?,
+            peaks: crate::breakpoints::quadratic_peaks(body, var, self.params)
+                .into_iter()
+                .filter_map(|p| Some((Program::compile_with(&p.center, &coords, self.params).ok()?, p.width)))
+                .collect(),
+        };
+        let target = Program::compile_with(&Expr::Num(0.0), &coords, self.params)?;
+        let limit = crate::pointwise::PointwiseLimit::new_integral(integral, target);
+        Ok(self.b.push(Op::Limit(Arc::new(limit), ids)))
+    }
+
     /// 点ごとの多変数の極限の節（`expand.rs` が作る。[`crate::pointwise::OP_MULTI`]。文書 2 の X0・X7 の 5）: 中身は [座標…, 極限の変数…]、
     /// 近づく先は変数ごとに [座標…] の式にして、1 つの命令にする。極限の変数は `#` で始まる名前なので、座標と重ならない
     fn pointwise_multi(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<usize, String> {
@@ -2045,6 +2082,7 @@ impl Compiler<'_> {
             }
             Expr::Binder { op, var, args, body } if op == crate::pointwise::OP => return self.pointwise(var, args, body),
             Expr::Binder { op, var, args, body } if op == crate::pointwise::OP_MULTI => return self.pointwise_multi(var, args, body),
+            Expr::Binder { op, var, args, body } if op == crate::pointwise::integral::OP => return self.pointwise_integral(var, args, body),
             Expr::Binder { op, var, args, body } if op == crate::sweep::OP => return self.sweep(var, args, body),
             Expr::Binder { op, var, args, body } if op == crate::relation::implicit::OP => return self.implicit_root(e, var, args, body),
             Expr::Tuple(_) => return Err("組 (a, b, c) は式の中では使えません".into()),

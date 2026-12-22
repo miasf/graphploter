@@ -2797,6 +2797,8 @@ impl<'a> Expander<'a> {
             Expr::Op { op, .. } if op == crate::parser::PLIM_PAIR => return Err("内部エラー: → の左が式の極限の形".into()),
             // 展開した点ごとの極限の節（もう一度展開されたとき）は、そのまま
             Expr::Binder { op, .. } if op == crate::pointwise::OP || op == crate::pointwise::OP_MULTI => Val::S(e.clone()),
+            // 展開した点ごとに積む積分の節（#378）も、そのまま
+            Expr::Binder { op, .. } if op == crate::pointwise::integral::OP => Val::S(e.clone()),
             // ∃・∀ を消した範囲の最小の節（crate::sweep::OP。中身は展開済み）も、そのまま（文書 13 の RL3）
             Expr::Binder { op, .. } if op == crate::sweep::OP => Val::S(e.clone()),
             // 式で解けない写像の値の節（文書 13 の RL9。中身は展開済み）も、そのまま
@@ -4956,6 +4958,9 @@ impl<'a> Expander<'a> {
         // 座標を含む積分の中身が、積分の変数の 1 次式の所で跳ぶ・折れる（sign(x − t)・|x − t|・場合分けの t < x）なら、
         // その根で区間を分ける（文書 22 の RC7。決まった点の和では、跳びが点と点の間を動いて誤差の見積もりが大きくなる）
         if self.int_depth == 0 && !self.jump_split && !has_integral(body) {
+            if let Some(v) = self.pointwise_integral(var, &lo, &hi, body)? {
+                return Ok(v);
+            }
             if let Some(v) = self.jump_split_integral(var, &lo, &hi, body)? {
                 return Ok(v);
             }
@@ -5178,6 +5183,40 @@ impl<'a> Expander<'a> {
         );
         add_note("変数の端の積分は近似です。誤差の見積もりが大きい点（振動が速い所など）は、値を出さずに描きません");
         Ok(Expr::Call(Func::Guard, vec![k, margin]))
+    }
+
+    /// 座標を含む積分の中身に、根を式で書いて分けられない折れ目・跳びがあれば（[`crate::breakpoints::needs_pointwise`]。
+    /// $\int_0^1 \mathbf 1_{[0,x]}(f(s))\,ds$・$\int_0^x \max(\sin s, 0)\,ds$・$\int_0^x\lfloor s\rfloor ds$）、座標の値ごとに折れ目を探して積む節にする（#378。
+    /// [`crate::pointwise::integral`]）。複素数の中身・もとになる式が多すぎる中身は、今までの道のまま
+    fn pointwise_integral(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Result<Option<Expr>, String> {
+        if self.contour_piece.is_some() {
+            return Ok(None);
+        }
+        let Ok(g) = self.scalar(body) else { return Ok(None) };
+        if !crate::breakpoints::needs_pointwise(&g, var, self.params) || !crate::eval::real_expression(&g, self.params) {
+            return Ok(None);
+        }
+        // 下の端に ∞・上の端に −∞ は、今までの道が誤りにする
+        if lo.infinity_sign() == Some(1) || hi.infinity_sign() == Some(-1) {
+            return Ok(None);
+        }
+        let mut parts = Vec::new();
+        crate::breakpoints::collect(&g, var, &mut parts);
+        if parts.len() > crate::breakpoints::MAX_PARTS {
+            return Ok(None);
+        }
+        self.end_checks(var, lo, hi, body)?;
+        // 積分の変数は内部の名前にする（端の x・中身の x と重ならない）。中身に同じ種類の節があれば、別の名前にする
+        let mut used = Vec::new();
+        [lo, hi, &g].iter().for_each(|e| e.collect_vars(&mut used));
+        let shown = format!("{g:?}");
+        let mut local = "#int".to_string();
+        while used.contains(&local) || shown.contains(&format!("{local:?}")) {
+            local.push('#');
+        }
+        let inner = g.substitute(&|v: &str| (v == var).then(|| Expr::Var(local.clone())));
+        add_note("折れ目・跳びのある積分は、点ごとに折れ目を探して分けた近似です。折れ目の数や誤差を確かめられない点は、値を出さずに描きません");
+        Ok(Some(Expr::Binder { op: crate::pointwise::integral::OP.into(), var: local, args: vec![lo.clone(), hi.clone()], body: Box::new(inner) }))
     }
 
     /// 座標を含む積分 $\int_a^b f(t, x)\,dt$ を、中身の動く跳び（[`crate::breakpoints::linear_jump_roots`] の根 $t_k(x)$。4 つまで）で
