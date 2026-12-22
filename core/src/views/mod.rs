@@ -51,6 +51,7 @@ pub mod evolve;
 pub mod family;
 pub mod frame;
 pub mod grid;
+pub mod lines;
 pub mod numbers;
 pub mod probe;
 pub mod quotient;
@@ -87,6 +88,7 @@ const SHARED: &[&str] = &["orbit"];
 pub const SHAPES: &[(&str, ViewFn)] = &[
     ("numbers", numbers::row),
     ("quotient", quotient::row),
+    ("lines", lines::row),
     ("table", table::lattice_row),
     ("family", family::row),
     ("grid", grid::row),
@@ -104,6 +106,7 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
 pub const CLAIMS: &[(&str, ClaimFn)] = &[
     ("numbers", numbers::claim),
     ("quotient", quotient::claim),
+    ("lines", lines::claim),
     ("random", random::claim),
     ("evolve", evolve::claim),
     ("states", states::claim),

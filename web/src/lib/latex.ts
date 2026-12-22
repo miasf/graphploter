@@ -907,6 +907,20 @@ function rawTokenize(src: string): Token[] {
  */
 const FINITE_SET_PLACE = /(?:[∈∉∖∪∩△⊂⊆⊊⊃⊇⊋⊄⊈⊅⊉]|⦄\s*×|[A-Za-z]\s*(?:\^\(-1\)\s*)?\[)$/
 
+/** 新しく打った行か（波括弧の並びをいつも集合と読む。文書 26 の D2。[`latexToSetText`] だけが立てる） */
+let bracesAreSets = false
+
+/** 1 要素の集合 \{2\} の右に来てよいもの（行の終わりか、集合の演算・直積） */
+const afterSingleSet = (t: Token | undefined) => t === undefined || t === '\\times' || WEAK_SET_OPS.has(t)
+/** 集合 1 つだけの前: 行の頭・定義の `A=`・集合の演算・直積の後 */
+const BEFORE_SINGLE_SET = /^$|^(?![xyzwrteiuv]=)(?:[A-Za-z](?:_\(?\d+\)?)?|\{\w+\})=$|[∖∪∩△×]$/
+/** 波括弧の並びを集合にしない前: 関数の名前・引数の途中（\max\{a,b\}・`{hull}(`）。1 つの数の関数（f(\{1,2\})・\sin\{1,2\}・絶対値）は、要素ごとの像 */
+const BRACE_ARGUMENT = /[A-Za-z]{2,}\d*\(?$|\}(?:_\w+)?\(?$|[,;[]$/
+const EACH_ARGUMENT = /(?:^|[^A-Za-z@])(?:a?(?:rc)?(?:sin|cos|tan|cot|sec|csc)h?|exp|ln|log|sqrt|abs|floor|ceil)\(?$/
+const newSetPlace = (before: string) => !BRACE_ARGUMENT.test(before) || EACH_ARGUMENT.test(before)
+/** 波括弧の中の関係・条件（Desmos の範囲・場合分け）: 集合の並びではない */
+const BRACE_CONDITION = new Set(['<', '>', '=', ':', '\\lt', '\\gt', '\\le', '\\ge', '\\leq', '\\geq', '\\leqslant', '\\geqslant', '\\ne', '\\neq', '\\in', '\\colon'])
+
 class Converter {
   private i = 0
   private out = ''
@@ -937,7 +951,7 @@ class Converter {
   /** 直前に出力したものが「値の終わり」か（| が開きか閉じかの判定に使う） */
   private afterValue(): boolean {
     const t = this.out.trimEnd()
-    return /[\w)!.]$/.test(t)
+    return /[\w)!.]$/.test(t) || (bracesAreSets && t.endsWith('⦄'))
   }
 
   /**
@@ -2797,8 +2811,23 @@ class Converter {
         if (t === '\\right') k++
       } else if (depth === 0 && t === ',') commas.push(k)
     }
-    if (close < 0 || commas.length === 0) return false
+    if (close < 0) return false
     const after = close + (end === '\\right' ? 2 : 1)
+    const newSet = bracesAreSets && !this.toks.slice(this.i, close).some((t) => BRACE_CONDITION.has(t))
+    if (commas.length === 0) {
+      // 1 要素の集合 \{2\}・\{(0,0)\}（新しい行だけ。文書 26 の SN5）。2\{x\} のような括弧の代わり・小数部分は今までどおり
+      let next = after
+      while (next < this.toks.length && SPACES.has(this.toks[next])) next++
+      const inner = this.toks.slice(this.i, close).filter((t) => !SPACES.has(t))
+      // 座標の入る \{x\} は小数部分・括弧の代わり
+      if (!newSet || inner.length === 0 || inner.some((t) => /^[xyzwtuv]$/.test(t)) || !BEFORE_SINGLE_SET.test(this.out.replace(/\s+/g, '')) || !afterSingleSet(this.toks[next])) return false
+      const saved = this.out
+      this.out = ''
+      this.seq(end)
+      this.i = after
+      this.out = `${saved}⦃${this.out.trim()}⦄`
+      return true
+    }
     const items: Token[][] = []
     let start = this.i
     for (const c of [...commas, close]) {
@@ -2812,7 +2841,7 @@ class Converter {
     while (next < this.toks.length && SPACES.has(this.toks[next])) next++
     const rest = this.toks[next]
     const definition = /^(?:[A-Za-z](?:_\(?\d+\)?)?|\{\w+\})=$/.test(before) && next >= this.toks.length
-    const finite = FINITE_SET_PLACE.test(this.out.trimEnd()) || definition || (rest !== undefined && WEAK_SET_OPS.has(rest))
+    const finite = FINITE_SET_PLACE.test(this.out.trimEnd()) || definition || (rest !== undefined && WEAK_SET_OPS.has(rest)) || (newSet && newSetPlace(before))
     if (!dots && !(finite && !FINITE_SET_PLACE.test(this.out.trimEnd()))) return false
     const [open, shut] = finite ? ['⦃', '⦄'] : ['(', ')']
     if (!dots) {
@@ -2888,7 +2917,7 @@ class Converter {
     // 教科書の {x ∈ A | P(x)} は、所属を条件の一部にする。
     const domain = splitTop(head, (t) => t === '\\in' || t === '∈')
     const point = new Converter(domain[0]).run()
-    const condToks = this.toks.slice(sep + 1, close)
+    const condToks = expandListedMembers(this.toks.slice(sep + 1, close))
     // 条件の値の並び n=1,2,3,…  は所属（2026-12-08 の Q11）
     const cond = condToks.length === 0 ? '' : new Converter(expandListedRanges(listedValues(condToks, true))).run()
     if (point === '' || cond === '') throw new LatexError('集合は {(x, y) | 条件} の形で、点と条件を書いてください')
@@ -4061,6 +4090,32 @@ export function expandListedRanges(cond: Token[]): Token[] {
       }
     }
     out.push(raw[k])
+  }
+  return out.reduce((a, b) => [...a, ',', ...b])
+}
+
+/**
+ * 集合の条件の、並べた所属と ∧ `m,n\in S\land m\ne n` を `m\in S\land n\in S\land m\ne n` に（文書 26 の SN5・#385）。
+ * 後ろが `,` だけの `m,n\in S,\ m\ne n` は、計算エンジンがそのまま読む
+ */
+function expandListedMembers(cond: Token[]): Token[] {
+  const items = splitTop(cond, (t) => t === ',')
+  const bare = items.map((it) => it.filter((t) => !SPACES.has(t)))
+  const and = (t: Token) => t === '\\land' || t === '\\wedge' || t === '∧'
+  const out: Token[][] = []
+  for (let k = 0; k < items.length; k++) {
+    let j = k
+    while (j < items.length && isNameToks(bare[j])) j++
+    const parts = j > k && j < items.length ? splitTop(bare[j], and) : []
+    const at = parts.length > 1 ? parts[0].findIndex((t) => t === '\\in' || t === '∈') : -1
+    const other = bare[j]?.some((t) => ['\\lor', '\\vee', '\\Rightarrow', '\\implies', '\\Leftrightarrow', '\\iff'].includes(t))
+    if (at < 1 || other || !isNameToks(parts[0].slice(0, at))) {
+      out.push(items[k])
+      continue
+    }
+    const names = [...bare.slice(k, j), parts[0].slice(0, at)]
+    out.push([...names.map((n) => [...n, ...parts[0].slice(at)]), ...parts.slice(1)].reduce((a, b) => [...a, '\\land', ...b]))
+    k = j
   }
   return out.reduce((a, b) => [...a, ',', ...b])
 }
@@ -7272,6 +7327,125 @@ export function latexToText(latex: string): string {
   }
 }
 
+const setTextCache = new Map<string, string | LatexError>()
+
+/**
+ * 新しく打った行（印 `view.line` のある行。views/lineMark.ts）の、計算エンジンの文（文書 26 の SN5）。保存した行は今までの [`latexToText`]:
+ * - 波括弧の並び \{1,2,3\}・1 要素の \{2\} は、いつも有限集合 ⦃…⦄（関数の引数 \max\{a,b\} と、条件の入る波括弧は今までどおり）
+ * - 区間・有限集合の冪 [0,1]^2 は直積に開く
+ * - 波括弧か区間のある定義は `A=(…)`、数 2 つの区間だけの定義は `A=⦃x∣x∈([0,1])⦄`（計算エンジンの views/lines.rs の claim が、
+ *   保存した行の定義と見分ける）
+ */
+export function latexToSetText(latex: string): string {
+  const known = setTextCache.get(latex)
+  if (known instanceof LatexError) throw known
+  if (known !== undefined) return known
+  if (setTextCache.size > 2000) setTextCache.clear()
+  bracesAreSets = true
+  try {
+    const text = lineSetRow(convertLatex(latex))
+    setTextCache.set(latex, text)
+    return text
+  } catch (e) {
+    if (e instanceof LatexError) setTextCache.set(latex, e)
+    throw e
+  } finally {
+    bracesAreSets = false
+  }
+}
+
+/** 括弧の外で `at` に当たる所で分ける。括弧が合わなければ null */
+function splitOutside(text: string, at: (c: string) => boolean): string[] | null {
+  const out = ['']
+  let depth = 0
+  for (const c of text) {
+    if ('([⦃⟦{'.includes(c)) depth++
+    else if (')]⦄⟧}'.includes(c)) depth--
+    if (depth < 0) return null
+    if (depth === 0 && at(c)) out.push('')
+    else out[out.length - 1] += c
+  }
+  return depth === 0 ? out : null
+}
+
+/** 座標・媒介変数を使う式（区間の端・要素にすると、曲線や場になるもの） */
+const usesCoordinate = (text: string) => /[xyzwtuv]|theta|phi|rho/.test(text.replace(/(?!theta|phi|rho)[a-z]{2,}/g, ' '))
+
+/** 数 2 つの括弧 [a,b]・(a,b]（端の式は文のまま）なら true。点の並び [(0,0),(1,1)]・省略の並び・座標の式は区間でない */
+export function isIntervalText(text: string): boolean {
+  if (!/^[[(].*[\])]$/s.test(text)) return false
+  const ends = splitOutside(text.slice(1, -1), (c) => c === ',')
+  return ends !== null && ends.length === 2 && ends.every((e) => e.trim() !== '' && !/[[⦃⟦…∣=<>≤≥]/.test(e) && !/^\(.*,.*\)$/s.test(e.trim())) && !usesCoordinate(ends.join(' '))
+}
+
+const SET_SIGNS = '∪∩∖△'
+const SET_RELATIONS = /[=<>≤≥≠∈∉∋⊂⊆⊊⊃⊇⊋⊄⊈⊅⊉∧∨¬⇒⇐⇔∼≈;…]/
+/** 定義の頭 `A=`・`A_1=`・`{alpha}=`（座標・定数・媒介変数の名前は除く） */
+const SET_HEAD = /^\s*(?![xyzwreituv]\s*=)((?:[A-Za-z](?:_\(?\d+\)?)?|\{\w+\})\s*=)(.+)$/s
+
+/** 行を、定義の頭と右辺に分ける。右辺に関係・論理の記号が括弧の外にあれば null */
+function setRowParts(text: string): { head: string; body: string } | null {
+  const m = SET_HEAD.exec(text)
+  const head = m ? m[1].replace(/\s+/g, '') : ''
+  const body = (m ? m[2] : text).trim()
+  const bare = splitOutside(body, (c) => SET_RELATIONS.test(c))
+  return bare !== null && bare.length === 1 && body !== '' ? { head, body } : null
+}
+
+/** 新しい行の、波括弧と区間だけの集合・直積・演算の行（[`latexToSetText`]）。当てはまらなければ、そのまま返す */
+function lineSetRow(text: string): string {
+  const row = setRowParts(text)
+  if (!row) return text
+  const terms = splitOutside(row.body, (c) => SET_SIGNS.includes(c))
+  const factors = terms?.flatMap((t) => splitOutside(t.trim(), (c) => c === '×') ?? []).map((f) => f.trim())
+  if (!terms || !factors || factors.some((f) => f === '')) return text
+  const powered = /^([[(⦃].*[\])⦄])\s*\^\(([1-9])\)$/s
+  const base = (f: string) => powered.exec(f)?.[1].trim() ?? f
+  const list = (f: string) => /^⦃[^∣]*⦄$/s.test(f)
+  // 丸括弧の組 (0,1) は、ほかに集合があるときだけ区間（行 (1,2)×(3,4) は今までどおりベクトルの外積）
+  const sure = (f: string) => list(f) || (isIntervalText(f) && !/^\(.*\)$/s.test(f))
+  if (!factors.map(base).some(sure) && !(terms.length > 1 && factors.map(base).some(isIntervalText))) return text
+  // 冪は、くり返しの直積に
+  const open = (t: string) =>
+    (splitOutside(t, (c) => c === '×') ?? [t])
+      .map((f) => {
+        const m = powered.exec(f.trim())
+        return m && (list(m[1].trim()) || isIntervalText(m[1].trim())) ? Array(Number(m[2])).fill(m[1].trim()).join('×') : f.trim()
+      })
+      .join('×')
+  let body = ''
+  let rest = row.body
+  for (const t of terms) {
+    body += open(t.trim())
+    rest = rest.slice(t.length)
+    body += rest.slice(0, 1)
+    rest = rest.slice(1)
+  }
+  // 書体の付いた名前 \mathcal A は、文の形を変えずに今までの定義で渡す（計算エンジンの集合の名前は英数字だけ）
+  if (row.head === '') return body
+  if (/^\{\w*_\w*\}/.test(row.head)) return text
+  return isIntervalText(body) ? `${row.head}⦃x∣x∈(${body})⦄` : `${row.head}(${body})`
+}
+
+/** 新しい行なら、集合の図を数直線に描くかもしれない行か（集合の演算・補集合・区間・波括弧だけの行とその定義。名前だけの行は、定義の行に従う） */
+export function isSetRowText(text: string): boolean {
+  const row = setRowParts(text)
+  if (!row) return false
+  const terms = splitOutside(row.body, (c) => SET_SIGNS.includes(c))
+  if (terms === null) return false
+  if (terms.length > 1 || /ᶜ$|\^\(c\)$|^∁/.test(row.body)) return true
+  const factors = (splitOutside(row.body, (c) => c === '×') ?? []).map((f) => f.trim())
+  // 組 (0,1) だけの行は、はじめは点（文書 26 の D5）。(1,2)×(3,4) はベクトルの外積
+  const sure = (f: string) => /^⦃[^∣]*⦄$/s.test(f) || (isIntervalText(f) && !/^\(.*\)$/s.test(f))
+  return factors.some(sure) || (factors.length > 1 && factors.some((f) => /^[A-Z](?:_?\d+)?$/.test(f)))
+}
+
+/** 数 2 つの組だけの行 (0,1)・その定義 A=(0,1) なら、頭と組（「点｜区間」を選べる行。文書 26 の D5） */
+export function numberPair(text: string): { head: string; pair: string } | null {
+  const row = setRowParts(text)
+  return row && /^\(.*\)$/s.test(row.body) && isIntervalText(row.body) ? { head: row.head, pair: row.body.replace(/\s+/g, ' ') } : null
+}
+
 function convertLatex(latex: string): string {
   latex = normalizeExternalLatex(latex)
   // 点の名前の行 \mathrm{A}(1,2) は点の定義 A=(1,2)、図形の名前の行 C: x^2+y^2=1 は集合の定義 C=\{(x,y)\mid …\}（AB2c の Q7・Q10）
@@ -8331,8 +8505,49 @@ const BARE_FENCES: Record<string, string> = { '\\lfloor': '\\rfloor', '\\lceil':
  * MathLive は裸の ⌊ ⌋ を1組の括弧として扱わないので、その後ろで / を打つと、分子に式の先頭（z= など）まで入ってしまう。
  * 同じ { } の中で対になっているものだけを直し、対にならないものはそのまま残す。
  * 例) "z=\lfloor x\rfloor" → "z=\left\lfloor x\right\rfloor"
+ *
+ * 中に括弧のある裸の丸括弧も直す: MathLive は関数の名前の後ろの \sin(2(x-s)) の内側の括弧を捨てて「sin(2x−s))」と見せる（値は変わらない）。
+ * 例) "\sin(2(x-s))" → "\sin\left(2(x-s)\right)"
  */
 export function fenceBareDelimiters(latex: string): string {
+  return fenceNestedParens(fenceBareFloors(latex))
+}
+
+/** 中に丸括弧のある裸の ( … ) を \left( … \right) に。対が合わない式（(0, 1] など）は 1 つも変えない */
+function fenceNestedParens(latex: string): string {
+  const inserts = new Map<number, string>()
+  const stack: { close: string; at: number; nested: boolean }[] = []
+  for (const m of latex.matchAll(/\\(?:left|right)(?![a-zA-Z])\s*(?:\\[a-zA-Z]+|\\.|.)|\\.|[{}()[\]]/g)) {
+    const t = m[0]
+    const top = stack[stack.length - 1]
+    if (t.startsWith('\\left')) {
+      if (t.endsWith('(') && top) top.nested = true
+      stack.push({ close: '\\right', at: -1, nested: false })
+    } else if (t.startsWith('\\right') && t.length > 6) {
+      if (stack.pop()?.close !== '\\right') return latex
+    } else if (t === '{' || t === '[') stack.push({ close: t === '{' ? '}' : ']', at: -1, nested: false })
+    else if (t === '(') {
+      if (top) top.nested = true
+      stack.push({ close: ')', at: m.index, nested: false })
+    } else if (t === '}' || t === ']' || t === ')') {
+      const open = stack.pop()
+      if (open?.close !== t) return latex
+      if (t === ')' && open.nested) {
+        inserts.set(open.at, '\\left')
+        inserts.set(m.index, '\\right')
+      }
+      // 分数・根号などの中の括弧も、外の丸括弧から見れば中の括弧
+      if (open.nested && stack.length) stack[stack.length - 1].nested = true
+    }
+  }
+  if (stack.length > 0 || inserts.size === 0) return latex
+  let out = ''
+  for (let i = 0; i < latex.length; i++) out += (inserts.get(i) ?? '') + latex[i]
+  return out
+}
+
+/** [`fenceBareDelimiters`] の床・天井の分 */
+function fenceBareFloors(latex: string): string {
   /** 直す所（文字の位置 → 前に入れる \left / \right） */
   const inserts = new Map<number, string>()
   /** 開いている { と裸の開き括弧（{ は null） */

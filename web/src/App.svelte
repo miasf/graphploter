@@ -31,7 +31,7 @@
   import { nearestFrame } from './lib/views/graphShapes'
   import { rewriteNumber } from './lib/views/rewrite'
   import { withPoint } from './lib/pointInput'
-  import { wantsPixel, withLineMark } from './lib/views/lineMark'
+  import { readsAsPair, rowText, wantsPixel, withLineMark } from './lib/views/lineMark'
   import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
   import { followedViews, sameQuotient } from './lib/views/quotientFollow'
@@ -93,7 +93,7 @@
     RelationView,
 } from './lib/types'
   import { validRange } from './lib/valueColor'
-  import { valueDefinitionNames } from './lib/valueDefs'
+  import { dependentParamNames, valueDefinitionNames } from './lib/valueDefs'
   import { savedMultiplicity } from './lib/multiplicityText'
   import { savedRelation, usesAsRelation } from './lib/relationText'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, hiddenOf, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, type DrawMode, type FractalOptions, type FractalZoom, drawModeFlags, PLOT_DIRECTIONAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_LOCUS_EQUATION, PLOT_RIEMANN, PLOT_DIMENSION, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX } from './lib/types'
@@ -2253,7 +2253,7 @@
   function deepComputes(it: PlotItem): boolean {
     if (escapeIds.has(it.id) || isEscapeLine(it) || it.param || looksLikeParam(it.latex)) return true
     try {
-      return !!sourceDefinitionName(latexToText(it.latex))
+      return !!sourceDefinitionName(rowText(it.latex, it.view))
     } catch {
       return false
     }
@@ -2764,14 +2764,14 @@
     // （item.param は計算した後に入るので、保存から開いた直後の非表示のスライダーの行は、文字の形で見分ける。
     // 見分けないと、一度も計算されず、そのパラメータを使う式が「変数 'c' はここでは使えません」になる）。
     // 被積分関数の曲面の行（IV6）は、濃さ 0 で隠している間も計算しておく（濃さを上げたときに作り直さない）
-    if (!item.visible && !item.param && !looksLikeParam(item.latex) && !item.auxSurfaceRow) {
+    if (!item.visible && !item.param && pendingParamName(item) === undefined && !item.auxSurfaceRow) {
       item.stale = true
       item.sequenceTable = undefined
       const previous = lastDefSource.has(item.id)
       // 計算はしないが、式の書き方の誤りだけは今の式で調べ直す（範囲の欄を直したのに、前の誤りが残って見えないように）。
       // 計算の誤りは分からないので、表示したときに計算し直すまで出さない
       try {
-        const source = latexToText(item.latex)
+        const source = rowText(item.latex, item.view)
         const definition = sourceDefinitionName(source) ?? valueDefs.get(item.id) ?? null
         if (definition || previous) noteDefinition(item, definition, source)
         item.error = undefined
@@ -2869,16 +2869,18 @@
 
   /** 式の欄の LaTeX → 計算エンジン用の式（変換できなければ null）の覚え（同じ名前の定義を探すたびに全部の行を変換しないように） */
   const engineText = new Map<string, string | null>()
-  function engineTextOf(latex: string): string | null {
-    let t = engineText.get(latex)
+  function engineTextOf(latex: string, view?: ViewSettings): string | null {
+    // 集合の行の印・「区間」の選択で文が変わる（文書 26 の SN5）
+    const key = `${view?.line === true ? 1 : 0}${view?.read ?? ''} ${latex}`
+    let t = engineText.get(key)
     if (t === undefined) {
       try {
-        t = latexToText(latex)
+        t = rowText(latex, view)
       } catch {
         t = null
       }
       if (engineText.size > 2000) engineText.clear()
-      engineText.set(latex, t)
+      engineText.set(key, t)
     }
     return t
   }
@@ -2889,12 +2891,35 @@
    */
   const valueDefs = $derived.by(() => {
     const rows = items.filter((it) => !isAux(it) && !it.param)
-    const sources = rows.map((it) => engineTextOf(it.latex))
+    const sources = rows.map((it) => engineTextOf(it.latex, it.view))
     const heads = sources.map((s) => (s === null ? null : sourceDefinitionName(s)))
     const plain = sources.map((s, k) => (heads[k] === null ? s : null))
     const functions = heads.flatMap((n) => (n === null ? [] : [n.replace(/^\{|\}$/g, '')]))
     return new Map(valueDefinitionNames(plain, functions).flatMap((n, k): [number, string][] => (n === null ? [] : [[rows[k].id, n]])))
   })
+
+  /**
+   * ほかのスライダーから値の決まる、まだ計算していない行 `q = a + 1`: 行の id → 名前。スライダーと同じに扱わないと、
+   * 隠した行は一度も計算されず、q を使う式が「変数 'q' はここでは使えません」になる（文書 25 の FV18 で見つけた）
+   */
+  const dependentParams = $derived.by(() => {
+    const rows = items.filter((it) => !isAux(it))
+    const known = rows.flatMap((it) => {
+      const n = it.param?.name ?? (looksLikeParam(it.latex) ? latexParamName(it.latex) : undefined)
+      return n === undefined ? [] : [n]
+    })
+    const sources = rows.map((it) => {
+      if (it.param || valueDefs.has(it.id) || looksLikeParam(it.latex)) return null
+      const s = engineTextOf(it.latex, it.view)
+      return s === null || sourceDefinitionName(s) ? null : s
+    })
+    return new Map(dependentParamNames(sources, known).flatMap((n, k): [number, string][] => (n === null ? [] : [[rows[k].id, n]])))
+  })
+
+  /** まだ計算していない行の、スライダー（値の決まる行も）としての名前。ちがう行は undefined */
+  function pendingParamName(it: PlotItem): string | undefined {
+    return dependentParams.get(it.id) ?? (looksLikeParam(it.latex) ? latexParamName(it.latex) : undefined)
+  }
 
   /**
    * 同じ名前の定義が上の行にある行（文書 3 の Y3 で見つけた）: 行の id → 名前と、上の行の番号（0 から）。
@@ -2906,7 +2931,7 @@
     const seen = new Map<string, number>()
     items.forEach((it, k) => {
       if (isAux(it) || it.param) return
-      const src = engineTextOf(it.latex)
+      const src = engineTextOf(it.latex, it.view)
       if (src === null || sequenceDefinitionName(src)) return
       const name = it.def ?? sourceDefinitionName(src)
       if (!name) return
@@ -2936,7 +2961,7 @@
   function defNameOf(it: PlotItem): string | null {
     if (it.def) return it.def
     try {
-      return sourceDefinitionName(latexToText(it.latex)) ?? valueDefs.get(it.id) ?? null
+      return sourceDefinitionName(rowText(it.latex, it.view)) ?? valueDefs.get(it.id) ?? null
     } catch {
       return null
     }
@@ -2949,7 +2974,7 @@
       if (it === except || !defNameOf(it)) continue
       try {
         // ⚙「ブール代数として読む」の定義の行は、描くときと同じ @boolean(…) の形で渡す（文書 9 の BL6）
-        out.push(it.boolean || isBooleanNotation(it.latex) ? `@boolean(${latexToText(booleanLatex(it.latex))})` : latexToText(it.latex))
+        out.push(it.boolean || isBooleanNotation(it.latex) ? `@boolean(${latexToText(booleanLatex(it.latex))})` : rowText(it.latex, it.view))
       } catch {
         // 変換できない行は使わない
       }
@@ -3024,7 +3049,7 @@
       if (!memo || memo.latex !== it.latex || memo.defs !== key) {
         let text = ''
         try {
-          text = latexToText(it.latex)
+          text = rowText(it.latex, it.view)
         } catch {
           // 変換できない行は数えない
         }
@@ -3914,7 +3939,7 @@
       // ブール代数として読む行（文書 9 の BL1）: Σm・ΠM・d を命令にしてから変換し、行を @boolean(…) で包む（描く道・厳密値の道の両方）
       // ⚙「z を複素数として読む」（文書 6 の Z6）: f(z) の行を z = f(x + iy) にして渡す（式の欄の文字は変えない。効かない行はそのまま）
       const zLatex = item.complexZ && !asBoolean && !rangeRow ? complexZLatex(initialLatex) : null
-      source = latexToText(asBoolean ? booleanLatex(initialLatex) : rangeRow ? rangeRow.body : (zLatex ?? initialLatex))
+      source = asBoolean || rangeRow || zLatex ? latexToText(asBoolean ? booleanLatex(initialLatex) : rangeRow ? rangeRow.body : (zLatex ?? '')) : rowText(initialLatex, item.view)
       if (asBoolean && source.trim() !== '') source = `@boolean(${source})`
       // 境界・縁の向きの矢印の行（文書 11 の BD7）: 同じ積分を、計算エンジンが点と向きを集める @orient で送る
       else if (item.integralRole === 'orientation') source = source.replace(/^\s*@intset\(/, '@orient(')
@@ -4034,7 +4059,7 @@
     if (follow) req.view = `${view ? `${view}\n` : ''}follow=${follow}`
     // 数の集合だけの行（文書 26 の SN5a）: 点の間隔が画素より詰まるかを決める、1 画素の幅
     const shownWidth = flat && VIEW2D ? (ctx ? ctx.compute : flatCompute).viewWidth : null
-    if (shownWidth && target && wantsPixel(source)) req.view = `${req.view ? `${req.view}\n` : ''}px=${shownWidth / Math.max(1, target.viewSize()[0])}`
+    if (shownWidth && target && (wantsPixel(source) || item.view?.line === true)) req.view = `${req.view ? `${req.view}\n` : ''}px=${shownWidth / Math.max(1, target.viewSize()[0])}`
     // 双曲平面の模型（文書 3 の Y0。既定の円板なら付けない）
     if (item.hyperbolicModel === 'upper') req.hyperbolicModel = 1
     // 内部・境界・外部の塗り分け（文書 11 の PT0。2D の領域の行だけ。計算エンジンが外部の三角形も作る）
@@ -4170,7 +4195,7 @@
       // まだ計算の終わっていないパラメータの行（サンプルを足した直後・開き直した直後）の名前が使えないだけなら、誤りを出さずに待つ
       // （その行の計算が終わると paramsChanged で計算し直す。待たないと、一瞬だけ「変数 'c' はここでは使えません」が赤く出る）
       const missing = /変数 '(\w+)' はここでは使えません/.exec(res.error)?.[1]
-      if (missing && items.some((it) => it !== item && !it.param && !it.error && looksLikeParam(it.latex) && latexParamName(it.latex) === missing)) {
+      if (missing && items.some((it) => it !== item && !it.param && !it.error && pendingParamName(it) === missing)) {
         awaitingParam.add(item.id)
         return
       }
@@ -4206,7 +4231,7 @@
       item.info = undefined
       dropParam(item)
       // パラメータの行が誤りになったら、それを待っていた式を計算し直す（今度は誤りを出す）
-      if (looksLikeParam(item.latex)) for (const id of awaitingParam) retryAwaiting(id)
+      if (pendingParamName(item) !== undefined) for (const id of awaitingParam) retryAwaiting(id)
       // 誤りのある定義の行も定義の行のまま（左辺の形で決める）。定義が消えた・変わったら、使う式を計算し直す
       noteDefinition(item, source.match(DEF_HEAD)?.[1] ?? sequenceDefinitionName(source) ?? viewDefinitionName(source), source)
       dropPartner(item)
@@ -4239,7 +4264,9 @@
     const recurrenceRow = !!res.defName && sequenceDefinitionName(source) !== null
     // 常微分方程式の行は、初期値の欄も行の条件として送る（厳密値の道が特殊解を出す。文書 8 の OD0・OD1。2 階以上・連立は全部の成分を同じ点で）
     const exactSource = exactOdeSource(source, inputLatex, res.odeStates, item.ode)
-    scheduleExact(item, exactSource, (!!res.defName && !recurrenceRow && !item.boolean && !isBooleanNotation(item.latex)) || !!res.param || !!res.mesh.scene)
+    // 「区間」を選んだ (0, 1) も、点の値を求めて場所だけ取る（「点｜区間」を押した前後で下の行が動かない。文書 26 の D5）
+    if (item.view?.read === 'interval' && !res.defName && readsAsPair(inputLatex)) scheduleExact(item, latexToText(inputLatex), false)
+    else scheduleExact(item, exactSource, (!!res.defName && !recurrenceRow && !item.boolean && !isBooleanNotation(item.latex)) || !!res.param || !!res.mesh.scene)
     item.odeStates = res.odeStates && res.odeStates.length > 0 ? res.odeStates : undefined
     item.odeVar = res.odeVar
     // 行の条件 y(0) = 0.5 を、初期値・初期時刻の欄に写す（#168。計算エンジンは行の条件を欄より優先して解いている）
@@ -5171,7 +5198,7 @@
     // 座標系の座標の名前（極座標の r < 2・0 \le \theta \le \pi）は、領域の式なので今までどおり描く
     if (coordOf(item) || mapOf(item) || autoCoordOf(item)) return null
     // まだ計算の終わっていないスライダーの行（サンプル・開き直した直後）を待つ
-    if (missing.some((r) => items.some((it) => it !== item && !it.param && !it.error && looksLikeParam(it.latex) && latexParamName(it.latex) === r.name))) return 'wait'
+    if (missing.some((r) => items.some((it) => it !== item && !it.param && !it.error && pendingParamName(it) === r.name))) return 'wait'
     const defs = currentDefinitions(item)
     const retry = () => schedule(item, 0)
     const absent: typeof missing = []
@@ -8491,7 +8518,7 @@
     if (item.param && !COORD_PARAM_NAMES.has(item.param.name)) return null
     let text: string
     try {
-      text = latexToText(item.latex)
+      text = rowText(item.latex, item.view)
     } catch {
       return null
     }
@@ -8508,7 +8535,7 @@
       if (it.param) defined.add(it.param.name)
       if (own && it.visible && !it.param && !isAux(it)) {
         try {
-          for (const n of nonCoordUses(latexToText(it.latex))) nonCoord.add(n)
+          for (const n of nonCoordUses(rowText(it.latex, it.view))) nonCoord.add(n)
         } catch {
           // 変換できない行は使わない
         }
@@ -8539,7 +8566,7 @@
     if (own) return own
     let text = ''
     try {
-      text = latexToText(item.latex)
+      text = rowText(item.latex, item.view)
     } catch {
       // 初期値は 0〜2π
     }
@@ -8852,7 +8879,7 @@
     if (!base || sig === undefined) return false
     let source: string
     try {
-      source = latexToText(item.latex)
+      source = rowText(item.latex, item.view)
     } catch {
       return false
     }
@@ -9295,7 +9322,7 @@
             if (d) defined.add(d)
             // 誤りで定義になれなかった行（A = π − (α + β + γ) の A など）も、左辺の名前（名前 =・名前(…) =・名前_{…} =）は定義とみなす
             try {
-              const m = /^\s*([A-Za-z][A-Za-z0-9]*(?:_\(?[^=()]*\)?)?)\s*(?:\([^()=]*\))?\s*=(?!=)/.exec(latexToText(it.latex))
+              const m = /^\s*([A-Za-z][A-Za-z0-9]*(?:_\(?[^=()]*\)?)?)\s*(?:\([^()=]*\))?\s*=(?!=)/.exec(rowText(it.latex, it.view))
               if (m) defined.add(m[1])
             } catch {
               // 変換できない行は使わない
@@ -9322,7 +9349,7 @@
             const b = lastBreakdown.get(it.id)
             let text = ''
             try {
-              text = latexToText(it.latex)
+              text = rowText(it.latex, it.view)
             } catch (e) {
               text = `!${(e as Error).message}`
             }

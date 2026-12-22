@@ -400,7 +400,7 @@ fn describe(axes: &[Axis]) -> String {
 
 /// 座標 1 つの、描くもの
 #[derive(Debug, Clone)]
-enum Slot {
+pub(super) enum Slot {
     /// 決まった値（余った軸の 0・2D の切り口）
     At(f64),
     /// 区間と、その中にある集合の端
@@ -410,21 +410,21 @@ enum Slot {
 }
 
 /// 層の見た目
-struct Look {
-    fill: Role,
-    line: Role,
-    name: String,
+pub(super) struct Look {
+    pub(super) fill: Role,
+    pub(super) line: Role,
+    pub(super) name: String,
     /// 端の印・縁を描くか
-    ends: bool,
+    pub(super) ends: bool,
 }
 
 /// 座標ごとの範囲。2D 表示で固定されている座標は、その値
-enum Reach {
+pub(super) enum Reach {
     Range(f64, f64),
     Slice(f64),
 }
 
-fn reaches(row: &Row) -> [Reach; 3] {
+pub(super) fn reaches(row: &Row) -> [Reach; 3] {
     let rows = row.space.view_rows();
     // 画面の軸 a がそのまま表す座標（回していれば `None`）
     let shows = |a: usize| {
@@ -447,13 +447,25 @@ fn reaches(row: &Row) -> [Reach; 3] {
     })
 }
 
+/// 1 画素の幅。画面が知らせなければ、図の幅を 900 画素（2D。計算する範囲は画面の 1.5 倍）・400 画素（3D の箱の辺。遠近と傾きで縮む分も）とみなす
+pub(super) fn pixel(row: &Row) -> f64 {
+    let view = &row.view;
+    let wide = |a: usize| view[2 * a + 1] - view[2 * a];
+    let px = row.settings.number("px", 0.0);
+    if px > 0.0 {
+        px
+    } else if row.flat {
+        wide(0) / 1350.0
+    } else {
+        wide(0).max(wide(1)).max(wide(2)) / 400.0
+    }
+}
+
 fn draw(row: &Row, axes: &[Axis], s: &mut Scene) {
     let view = &row.view;
     let wide = |a: usize| view[2 * a + 1] - view[2 * a];
-    // 1 画素の幅。画面が知らせなければ、図の幅を 900 画素（2D。計算する範囲は画面の 1.5 倍）・400 画素（3D の箱の辺。遠近と傾きで縮む分も）とみなす
     let largest = wide(0).max(wide(1)).max(wide(2));
-    let px = row.settings.number("px", 0.0);
-    let px = if px > 0.0 { px } else if row.flat { wide(0) / 1350.0 } else { largest / 400.0 };
+    let px = pixel(row);
     let pixels = if row.flat { wide(0) / px * (wide(1) / px) } else { (largest / px).powi(2) };
     let rationals = axes.iter().filter(|a| a.class == Class::Rational).count();
     // はじめの分母: 分母 q 以下の分数の間隔は平均 π²/(3q²)。奥に重なるほど広くあける（軸の上の点は 5 画素、平面の点は 9 画素、線は 12 画素、面と空間の点は 20 画素ほど）
@@ -558,7 +570,7 @@ fn draw(row: &Row, axes: &[Axis], s: &mut Scene) {
 }
 
 /// 形の積を描く
-fn paint(row: &Row, s: &mut Scene, slots: &[Slot], px: f64, look: &Look) {
+pub(super) fn paint(row: &Row, s: &mut Scene, slots: &[Slot], px: f64, look: &Look) {
     let spans: Vec<(usize, f64, f64, &[(f64, bool)])> =
         slots.iter().enumerate().filter_map(|(k, s)| if let Slot::Span { lo, hi, ends } = s { Some((k, *lo, *hi, ends.as_slice())) } else { None }).collect();
     // 線・面でない座標の、値の組の全部

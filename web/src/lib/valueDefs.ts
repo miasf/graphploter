@@ -80,3 +80,24 @@ export function valueDefinitionNames(sources: readonly (string | null)[], define
   }
   return out
 }
+
+/**
+ * 行ごとの、ほかのスライダーから値の決まる行 `q = a + 1`・`c = 2q` の名前（ちがう行は null）。右辺の名前が全部、`known`（スライダーの名前）か、
+ * この種類の行の名前か、定数のとき。隠した行は計算しないので、形だけで見分ける。`sources` は計算エンジン用の文（定義・スライダーの行は null）
+ */
+export function dependentParamNames(sources: readonly (string | null)[], known: Iterable<string>): (string | null)[] {
+  const names = new Set(known)
+  const rows = sources.map((s) => (s === null ? null : plainEquation(s)))
+  const uses = rows.map((r) => (r ? [...namesUsed(r.rhs)].filter((n) => !/^(?:e|i|pi)$/.test(n)) : []))
+  const out: (string | null)[] = rows.map(() => null)
+  for (let more = true; more; ) {
+    more = false
+    rows.forEach((r, k) => {
+      if (!r || out[k] || uses[k].length === 0 || !uses[k].every((n) => n !== r.name && names.has(n))) return
+      out[k] = r.name
+      names.add(r.name)
+      more = true
+    })
+  }
+  return out
+}

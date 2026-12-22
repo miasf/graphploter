@@ -1,6 +1,6 @@
 // 引数の無い定義の行（行列・ベクトルなど）の見分け（#384）。実行: npm test
 import { latexToText } from './latex.ts'
-import { valueDefinitionNames } from './valueDefs.ts'
+import { dependentParamNames, valueDefinitionNames } from './valueDefs.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -31,6 +31,13 @@ check(
 )
 check('変換できない行', valueDefinitionNames([null, latexToText(A)], []), [null, 'A'])
 check('自分だけを使う行', names(['a=2a']), [null])
+
+// ほかのスライダーから値の決まる行（隠した行も計算する）
+const dependent = (rows: string[], known: string[]) => dependentParamNames(rows.map((r) => latexToText(r)), known)
+check('スライダーを使う値', dependent(['q=a+1', 'c=2q', raw`k=\sqrt{1+a^2}\sin(2a)`], ['a']), ['q', 'c', 'k'])
+check('下の行を使う値', dependent(['c=2q', 'q=a+1'], ['a']), ['c', 'q'])
+check('添字・定数', dependent([raw`r_1=e^{a}+\pi`, raw`q=\pi a`], ['a']), ['r1', 'q'])
+check('スライダーでない行', dependent(['q=x+a', 'q=b+a', 'y=a', 'q=a+q', 'q=2', 'c=d', 'd=c', 'q>a'], ['a']), Array(8).fill(null))
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('valueDefs.ts: すべて成功')

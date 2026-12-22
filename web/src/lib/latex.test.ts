@@ -429,6 +429,24 @@ check('split 入れ子のカンマ', splitTuple('\\left(\\operatorname{max}\\lef
 // 裸の床・天井の括弧を \left … \right の形に直す
 check('fence floor', fenceBareDelimiters('z=\\lfloor x\\rfloor'), 'z=\\left\\lfloor x\\right\\rfloor')
 check('fence 入れ子', fenceBareDelimiters('\\lceil \\lfloor x\\rfloor /2\\rceil'), '\\left\\lceil \\left\\lfloor x\\right\\rfloor /2\\right\\rceil')
+for (const [from, to] of [
+  // MathLive が内側の括弧を捨てる、関数の後ろの入れ子の丸括弧
+  ['y=\\tanh(2(x-s))', 'y=\\tanh\\left(2(x-s)\\right)'],
+  ['\\sin(x(x+1)+2)', '\\sin\\left(x(x+1)+2\\right)'],
+  ['\\sin(2\\left(x-s\\right))', '\\sin\\left(2\\left(x-s\\right)\\right)'],
+  ['\\sin(\\cos(\\sin(x)))', '\\sin\\left(\\cos\\left(\\sin(x)\\right)\\right)'],
+  ['\\sin(\\frac{(x+1)}{2})', '\\sin\\left(\\frac{(x+1)}{2}\\right)'],
+  ['\\left(2(x(y+1))\\right)', '\\left(2\\left(x(y+1)\\right)\\right)'],
+  // そのまま
+  ['\\sin(x)+\\cos(x)', '\\sin(x)+\\cos(x)'],
+  ['\\left(\\cos t,\\sin t\\right)', '\\left(\\cos t,\\sin t\\right)'],
+  ['f((0,1])', 'f((0,1])'],
+  ['\\sin(2(x', '\\sin(2(x'],
+  ['\\sqrt[3]{(x+1)}(2)', '\\sqrt[3]{(x+1)}(2)'],
+]) {
+  check(`fence 入れ子の丸括弧 ${from}`, fenceBareDelimiters(from), to)
+  if (from.split('(').length === from.split(')').length) check(`fence 計算の文は同じ ${from}`, latexToText(fenceBareDelimiters(from)), latexToText(from))
+}
 check('fence 分数の中', fenceBareDelimiters('z=\\frac{\\lfloor x\\rfloor}{2}'), 'z=\\frac{\\left\\lfloor x\\right\\rfloor}{2}')
 check('fence 済みはそのまま', fenceBareDelimiters('\\left\\lfloor x\\right\\rfloor'), '\\left\\lfloor x\\right\\rfloor')
 check('fence 対にならない', fenceBareDelimiters('\\lfloor x\\rceil'), '\\lfloor x\\rceil')
