@@ -2205,6 +2205,8 @@ pub(crate) struct Expander<'a> {
     contour_piece: Option<PieceInfo>,
     /// 座標を含む積分を、動く跳びで分けた小区間を積分している間だけ true（小区間をもう一度分けない。文書 22 の RC7）
     jump_split: bool,
+    /// 相手が 2 成分のベクトルの間だけ true: 2 変数の $\nabla f$ を 2 成分にする（[`Expander::bin_flat`]。文書 25 の FV4）
+    flat_gradient: bool,
 }
 
 /// 積分している経路の片（文書 6 の Z2）
@@ -2568,7 +2570,7 @@ impl<'a> Expander<'a> {
         Self {
             defs, params, int_depth: 0, stack: Vec::new(), memo: HashMap::new(), term_depth: HashMap::new(), term_hit_depth: 0, term_evaluation: None,
             probing_limit: false, limit_sample_depth: 0, limit_samples_left: crate::sampled::ONE_VARIABLE_BUDGET,
-            contour_piece: None, jump_split: false,
+            contour_piece: None, jump_split: false, flat_gradient: false,
         }
     }
 
@@ -2882,7 +2884,12 @@ impl<'a> Expander<'a> {
             }
             Expr::Bin(op, a, b) => {
                 let (va, vb) = (self.val(a)?, self.val(b)?);
-                self.bin(*op, va, vb, e)?
+                let deep = |v: &Val| matches!(v, Val::S(Expr::Tuple(t)) if t.len() == 3);
+                let retry = !self.flat_gradient && deep(&va) != deep(&vb);
+                match self.bin(*op, va, vb, e) {
+                    Err(err) if retry => self.bin_flat(*op, a, b, e).ok_or(err)?,
+                    v => v?,
+                }
             }
             Expr::Call(f, args) => {
                 let vals = args.iter().map(|a| self.val(a)).collect::<Result<Vec<_>, _>>()?;
@@ -6403,6 +6410,80 @@ impl<'a> Expander<'a> {
     /// 領域の上の重積分 `@intset((x, y), 条件…)(中身)`。条件を「変数 ≤ 式」の形の範囲に分け、
     /// 内側の変数の範囲が外側の変数だけで決まる順番を探して、累次積分にする。範囲の形にならない条件（x² + y² ≤ 1 など）は、
     /// 中身に「条件の外では 0」を掛けた近似にする（境目で値が飛ぶので、誤差は 10⁻² ほど）
+    /// 今展開している関数の定義の、引数の名前（定義の外・引数の無い定義では None）
+    fn formal_args(&self) -> Option<&'a [String]> {
+        match self.defs.get(self.stack.last()?) {
+            Some(Def::Function { args, .. }) => Some(args),
+            _ => None,
+        }
+    }
+
+    /// 勾配の座標の、今の式の中での名前: ふつうは x, y, z。写像の定義 $G(x, y) = (x, y) - h\nabla f(x, y)$ の中では、引数の x, y は
+    /// 内部の名前 `#0`, `#1` になっている（そのまま x で微分すると、黙って 0 になる）。引数が x, y, z のどれでもない定義（$G(a, b)$）で、
+    /// 引数の数が `arity` と同じなら、引数を順に座標と読む
+    fn coordinates(&self, arity: usize) -> Vec<String> {
+        const XYZ: [&str; 3] = ["x", "y", "z"];
+        let formal = self.formal_args().unwrap_or_default();
+        if formal.len() == arity && arity <= 3 && !formal.iter().any(|a| XYZ.contains(&a.as_str())) {
+            return (0..arity).map(arg_name).chain(XYZ[arity..].iter().map(|c| c.to_string())).collect();
+        }
+        XYZ.iter().map(|c| formal.iter().position(|a| a == c).map_or(c.to_string(), arg_name)).collect()
+    }
+
+    /// 勾配（文書 25 の FV4）。`v` は `arg` を展開したスカラーの式。成分は 3 つ。ただし相手が 2 成分のベクトルのとき
+    /// （[`Expander::bin_flat`]）は、2 変数の式なら 2 つ
+    fn gradient(&mut self, arg: &Expr, v: &Expr) -> Result<Expr, String> {
+        use crate::diff::diff;
+        // 引数が x, y, z のどれでもない定義の中の ∇L(a, b)・∇f(r(t), s(t)): L の勾配に、書いた引数を入れる
+        let own = self.formal_args().is_some_and(|f| !f.iter().any(|a| matches!(a.as_str(), "x" | "y" | "z")));
+        let (mut items, arity) = match arg {
+            Expr::Apply { name, primes: 0, args } if own && args.len() <= 3 && matches!(self.defs.get(name), Some(Def::Function { .. })) => {
+                let args = args.iter().map(|a| self.scalar(a)).collect::<Result<Vec<_>, _>>()?;
+                match self.def_value(name)? {
+                    Some(Val::Fn { arity, body }) if arity == args.len() => {
+                        let parts = (0..3).map(|k| if k < arity { Ok(apply_body(&diff(&body, &arg_name(k))?, &args)) } else { Ok(Expr::Num(0.0)) });
+                        (parts.collect::<Result<Vec<_>, String>>()?, arity)
+                    }
+                    _ => return Err(fn_as_value_error(arg)),
+                }
+            }
+            _ => {
+                let formal = self.formal_args().map_or(3, |f| f.len());
+                let arity = match arg {
+                    Expr::Apply { args, .. } => args.len(),
+                    Expr::Var(name) => function_arity_in(self.defs, name).unwrap_or(formal),
+                    _ => formal,
+                };
+                let free = ["x", "y", "z"].iter().any(|c| v.uses_var(c));
+                let coords = self.coordinates(if free { 0 } else { arity });
+                let arity = match arg {
+                    Expr::Apply { .. } | Expr::Var(_) => arity,
+                    _ if v.uses_var(&coords[2]) => 3,
+                    _ => 2,
+                };
+                (coords.iter().map(|c| diff(v, c)).collect::<Result<Vec<_>, _>>()?, arity)
+            }
+        };
+        if self.flat_gradient && arity <= 2 {
+            items.truncate(2);
+        }
+        Ok(Expr::Tuple(items))
+    }
+
+    /// 2 成分と 3 成分で合わなかった二項演算を、2 変数の $\nabla f$ を 2 成分にして計算し直す（$(x, y) - h\nabla f(x, y)$・
+    /// $H^{-1}\nabla f(x, y)$。文書 25 の FV4）。それでも合わなければ None（元の誤りを出す）
+    fn bin_flat(&mut self, op: BinOp, a: &Expr, b: &Expr, whole: &Expr) -> Option<Val> {
+        let depth = self.stack.len();
+        self.flat_gradient = true;
+        let out = (|| {
+            let (va, vb) = (self.val(a)?, self.val(b)?);
+            self.bin(op, va, vb, whole)
+        })();
+        self.flat_gradient = false;
+        self.stack.truncate(depth);
+        out.ok()
+    }
+
     /// 勾配・発散・回転・ラプラシアン（座標は x, y, z）。中身が関数の名前なら、座標に当てはめる
     fn vector_operator(&mut self, op: &str, arg: &Expr) -> Result<Expr, String> {
         use crate::diff::{add, diff, sub};
@@ -6410,10 +6491,14 @@ impl<'a> Expander<'a> {
         let v = match self.val(arg)? {
             Val::S(s) => s,
             Val::Fn { arity, body } if arity <= 3 => {
-                apply_body(&body, &XYZ[..arity].iter().map(|c| Expr::Var((*c).into())).collect::<Vec<_>>())
+                let coords = if op == "grad" { self.coordinates(arity) } else { XYZ.map(String::from).to_vec() };
+                apply_body(&body, &coords.into_iter().take(arity).map(Expr::Var).collect::<Vec<_>>())
             }
             Val::Fn { .. } => return Err(fn_as_value_error(arg)),
         };
+        if op == "grad" && !matches!(v, Expr::Tuple(_)) {
+            return self.gradient(arg, &v);
+        }
         let name = match op {
             "grad" => "∇（勾配）",
             "div" => "∇·（発散）",
@@ -6423,7 +6508,6 @@ impl<'a> Expander<'a> {
         let d = |e: &Expr, c: &str| diff(e, c);
         Ok(match (op, &v) {
             ("grad", Expr::Tuple(_)) | ("lap", Expr::Tuple(_)) => return Err(format!("{name} はスカラーの式に使ってください")),
-            ("grad", _) => Expr::Tuple(XYZ.iter().map(|c| d(&v, c)).collect::<Result<_, _>>()?),
             ("lap", _) => {
                 let mut s = Expr::Num(0.0);
                 for c in XYZ {
@@ -10956,6 +11040,14 @@ pub fn function_arity(name: &str) -> Option<usize> {
                 _ => None,
             }
         }
+        _ => None,
+    }
+}
+
+/// 関数の定義 `f(x, y) = …` の引数の数（ほかの定義なら None）
+fn function_arity_in(defs: &Defs, name: &str) -> Option<usize> {
+    match defs.get(name) {
+        Some(Def::Function { args, .. }) => Some(args.len()),
         _ => None,
     }
 }

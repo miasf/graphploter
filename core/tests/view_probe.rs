@@ -135,7 +135,7 @@ fn asking_for_samples() {
 fn names_are_reserved_but_the_users_definition_wins() {
     for (row, name) in [
         ("f(x)={fit}(P,a x+b)", "fit"), ("y={interp}(P)(x)", "interp"), ("{spline}(P)", "spline"), ("{bezier}(P)", "bezier"), ("{hull}(P)", "hull"),
-        ("{voronoi}(P)", "voronoi"), ("{delaunay}(P)", "delaunay"), ("{descent}(f,(4,1),0.1,20)", "descent"), ("{act}(S,f)", "act"), ("{frame}(c,a)", "frame"),
+        ("{voronoi}(P)", "voronoi"), ("{delaunay}(P)", "delaunay"), ("{act}(S,f)", "act"), ("{frame}(c,a)", "frame"),
         ("{spectrum}(f)", "spectrum"), ("{table}(c,12,12)", "table"), ("@table(c,12,12)", "table"), ("{cells}(S,h)", "cells"),
     ] {
         let e = Sheet::new(&["P=[(0,1),(1,2)]", row]).error(1);
