@@ -17,11 +17,16 @@ import { SAMPLES as GRID } from './grid.ts'
 import { SAMPLES as FIGURE } from './figure.ts'
 import { SAMPLES as QUOTIENT } from './quotient.ts'
 import { SAMPLES as CURVE_ENDS } from './curveEnds.ts'
+import { SAMPLES as PARTITION } from './partition.ts'
+import { SAMPLES as CHOICE } from './choice.ts'
+import { SAMPLES as RIEMANN } from './riemann.ts'
+import { SAMPLES as MEASURE } from './measure.ts'
+import { SAMPLES as NETLIMIT } from './netlimit.ts'
 
 /** 欄の題名（SAMPLE_GROUPS の title）→ 足すサンプル */
 export type ViewSamples = Record<string, Sample[]>
 
-const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, STATES, SIGNAL, SOUND, FRAME, CELLS, FAMILY, GRID, FIGURE, QUOTIENT, CURVE_ENDS]
+const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, STATES, SIGNAL, SOUND, FRAME, CELLS, FAMILY, GRID, FIGURE, QUOTIENT, CURVE_ENDS, PARTITION, CHOICE, RIEMANN, MEASURE, NETLIMIT]
 
 /** 今の欄の終わりに、機能のサンプルを足した欄の並び */
 export function withViewSamples(groups: SampleGroup[]): SampleGroup[] {

@@ -280,6 +280,8 @@ pub struct InputPoint {
     pub at: P3,
     /// $x, y, z$ のそれぞれの書き込む先
     pub write: [Write; 3],
+    /// 書き込む値の下端・上端（無限なら限らない。分割の点が隣の点を越えないように）。`None` ならどこへでも
+    pub within: Option<[f64; 2]>,
 }
 
 /// 式の下のボタン 1 つ
@@ -299,6 +301,12 @@ pub enum Act {
     Replace(String),
     /// 下に行を足す（`a=2`・`b=1`）
     AddRows(Vec<String>),
+    /// 行の並び `[…]`・`partition(…)` の $k$ 番目（0 から）の前に、数を入れる（「点を足す」）
+    PutItem(usize, String),
+    /// 並びの $k$ 番目を消す
+    DropItem(usize),
+    /// 行の中の $k$ 番目の数を書き換える（[`Write::Number`] と同じ数え方）
+    Number(usize, f64),
     /// 設定（`view`）を書き換える（「引き直す」の種）
     Set(String, String),
     /// 表示範囲を、中心 $(x, y, z)$・半分の幅 $h$ にする $[x, y, z, h]$（「図に合わせて拡大」）
@@ -462,7 +470,7 @@ impl Scene {
         let frames = self.frames.as_ref().map_or("null".into(), |f| p.frames(f));
         let graphs = self.graphs.iter().map(|g| p.graph(g)).collect::<Vec<_>>();
         let labels = self.labels.iter().map(|l| obj(&[("at", nums(&l.at)), ("text", text(&l.text)), ("role", text(l.role.name()))]));
-        let handles = self.handles.iter().map(|h| obj(&[("at", nums(&h.at)), ("write", arr(h.write.iter().map(write_json)))]));
+        let handles = self.handles.iter().map(|h| obj(&[("at", nums(&h.at)), ("write", arr(h.write.iter().map(write_json))), ("within", h.within.map_or("null".into(), |w| nums(&w)))]));
         let head = obj(&[
             ("feature", text(self.feature)),
             ("over", over.to_string()),
@@ -651,6 +659,9 @@ fn action_json(a: &Action) -> String {
         Act::Replace(s) => ("replace", text(s)),
         Act::AddRows(v) => ("rows", arr(v.iter().map(|s| text(s)))),
         Act::Set(k, v) => ("set", arr([text(k), text(v)])),
+        Act::PutItem(k, v) => ("put", arr([k.to_string(), text(v)])),
+        Act::DropItem(k) => ("drop", k.to_string()),
+        Act::Number(k, v) => ("number", nums(&[*k as f64, *v])),
         Act::Zoom(z) => ("zoom", nums(z)),
     };
     obj(&[("label", text(&a.label)), (what, value)])

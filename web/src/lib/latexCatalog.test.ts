@@ -179,9 +179,10 @@ check('RD7 同値類は今どおり', text(raw`[a]_{\sim}`), '@class(a,∼)')
 same('RD7 d(x,y)', raw`\iint_{[0,1]\times[0,1]} xy\,d(x,y)`, raw`\iint_{[0,1]\times[0,1]} xy\,dx\,dy`)
 same('RD7 d(x,y,z)', raw`\iiint_{[0,1]\times[0,1]\times[0,1]} xyz\,d(x,y,z)`, raw`\iiint_{[0,1]\times[0,1]\times[0,1]} xyz\,dx\,dy\,dz`)
 same('RD7 \\mathrm{d}(x,y)', raw`\iint_{D} f(x,y)\,\mathrm{d}(x,y)`, raw`\iint_{D} f(x,y)\,\mathrm{d}x\,\mathrm{d}y`)
-same('RD7 dμ', raw`\int_{D} f\,d\mu`, raw`\int_{D} f\,dA`)
+// 印 {by_mu} は、測度 μ を決めた行がある図だけで効く（ほかでは計算エンジンが読み飛ばす。文書 28 の RL0）
+check('RD7 dμ', text(raw`\int_{D} f\,d\mu`), text(raw`\int_{D} f\,dA`).replace('{d_A}', '{d_A},{by_mu}'))
 check('RD7 #915', text(raw`\iint_{D} f(x,y)\,dx\,dy = \iint_{D} f(x,y)\,d(x,y) = \iint_{D} f\,dA = \int_{D} f\,d\mu`),
-  '@intset((x,y),(x,y)∈D;{d_x},{d_y})(f(x,y))=@intset((x,y),(x,y)∈D;{d_x},{d_y})(f(x,y))=@intset((x,y),(x,y)∈D;{d_A})(f)=@intset((x,y),(x,y)∈D;{d_A})(f)')
+  '@intset((x,y),(x,y)∈D;{d_x},{d_y})(f(x,y))=@intset((x,y),(x,y)∈D;{d_x},{d_y})(f(x,y))=@intset((x,y),(x,y)∈D;{d_A},{by_mu})(f)=@intset((x,y),(x,y)∈D;{d_A},{by_mu})(f)')
 // 積分の外・分母の d(…)・d\mu は今どおり
 check('RD7 積分の無い d(x,y)', text(raw`d(x,y)`), 'd(x,y)')
 check('RD7 分母の dμ', text(raw`\int_{A}\frac{d\nu}{d\mu}\,d\mu`).includes('@diff(mu)'), true)

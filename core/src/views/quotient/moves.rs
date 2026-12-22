@@ -101,7 +101,7 @@ pub(super) fn handles(d: &Drawing, views: &[View], text: &str, p: &[Term]) -> Ve
             // 辺の上の点は、貼ると同じ所になる
             let seen = turn && out.iter().any(|h| (0..3).all(|k| (h.at[k] - at[k]).abs() < 1e-9));
             if !seen {
-                out.push(InputPoint { at, write: [write(0), write(1), Write::None] });
+                out.push(InputPoint { at, write: [write(0), write(1), Write::None], within: None });
             }
         }
     }

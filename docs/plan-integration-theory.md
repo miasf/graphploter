@@ -17,7 +17,7 @@ $\lvert\Delta\rvert\to0$・$d(\Delta)\to0$ の表記そのものを一般にや�
 
 | ステップ | 状態 | メモ |
 |---|---|---|
-| RL0 | まだ | |
+| RL0 | 済み | 分割の値・読み・4 つの空の形。文の表は記録「RL0」。後の作業者は `parser/notation.rs`・`latex.ts` を触らずに、自分のファイルの関数の中身を書く |
 | RL1 | まだ | |
 | RL2 | まだ | |
 | RL3 | まだ | |
@@ -31,7 +31,86 @@ $\lvert\Delta\rvert\to0$・$d(\Delta)\to0$ の表記そのものを一般にや�
 
 #### RL0
 
-まだ
+2026-12-22、枝 `claude/rl0`。
+
+**決めた読み方**（計画の 2.2 との違いもここ）
+
+- `latex.ts` は、図の中に Δ の行があるかを見ない。$\Delta$ を名前にするのは、**掛かる相手が後ろに無い所**（`)`・`,`・`|`・`=`・`:`・`→`・式の終わりなど）だけ。
+  この位置の $\Delta$ は今まで必ず誤りだったので、読みが変わる式は無い。相手のある $\Delta u$・$\Delta_xf$ の文は 1 文字も変わらない。
+  Δ を決める行があるかは**計算エンジン**が見て、無ければ「Δ を決める行がありません」と誤りにする（どの行を足し引きしても、文の作り直しが要らない。`App.svelte` に状態を増やさずに済む）
+- $\Delta x_k$ の文は今までどおり `@lap x_(k)`。$x$ が分割の点の文字のときだけ、解析器が幅（`nodewidth`）にする
+- $d\mu$ は、範囲が平面の集合・名前のときは今までの面積 `{d_A}` に印 `{by_mu}` を足した文にする。測度 μ の行（`Claim::marks` の `mu%measure`）が無い図では、解析器が印を捨てる（節は前とまったく同じ）
+- 行 $0=x_0<x_1<x_2<1$ の分割の名前は Δ。点の文字は、鎖に書いた文字（$y_0<\cdots$ なら $y$）、書いていなければ $x$。分割が 2 つ以上あって文字も書いていなければ、名前がちょうど Δ のもの、それも無ければ誤り
+- 決めていない $n$ が区間の数になるのは、$\sum_{k=1}^n$ の端（中身が分割の点・幅を使うとき）・$x_n$・$\Delta x_n$ の番号・行 `n` だけ。$S_n=\sum_{k=1}^n\cdots$ の行の $n$ は項の番号のまま
+
+**計算エンジンに届く文と、命令の引数**（空白は除いてある。集合の引数は `Expr::Cond(Formula::Set(…))`、省いた引数は `Expr::Text("")`。
+解析器は `core/src/parser/notation.rs`、命令の表は `core/src/views/mod.rs` の `CALLS`・`SIGNS`・`BINDERS`・`PREFIXES`）
+
+| 書き方 | 届く文 | 命令（ファイル）と引数 |
+|---|---|---|
+| $\Delta=[0,0.3,1]$・$\Delta_1=[\ldots]$ | `{Delta}=[0,0.3,1]`・`{Delta}_1=[…]` | 行（`partition::claim`）。名前は `Delta`・`Delta1` |
+| $\Delta=\{x_k\}_{k=0}^n$ | `{Delta}=@nodes(x_(k),k,0,n)` | 同上（式の中の `@nodes` は値の並び） |
+| $0=x_0<x_1<x_2<1$・$\Delta:a=x_0<\cdots<x_n=b$ | `0=x_0<x_1<x_2<1`・`{Delta}:a=x_0<…<x_(n)=b` | 同上（名前は `Delta`） |
+| $P=\operatorname{partition}([0,1],n)$・$\Delta_n=\ldots$ | `P={partition}([0,1],n)`・`{Delta}_(n)={partition}([0,1],n)` | 同上（$\Delta_n$ は番号で変わる分割。$\Delta_4$ は `{Delta}_4`） |
+| $x_k$・$x_2$・$\Delta x_k$ | `x_(k)`・`x_2`・`@lap x_(k)` | 値（`partition::node`・`nodewidth`） |
+| $\lvert\Delta\rvert$・$\lVert\Delta\rVert$・$d(\Delta)$・$\operatorname{mesh}(\Delta)$・$\max_k\Delta x_k$ | `abs({Delta})`・`@norm({Delta})`・`d({Delta})`・`{mesh}({Delta})`・`@mesh(x)` | `mesh`（分割） |
+| $R(f,\Delta,\zeta)$・$S(f,\Delta,\zeta)$・$R(f,\Delta,\zeta;g)$ | `R(f,{Delta},{zeta})`・`R(f,{Delta},{zeta};g)` | `rsum`（riemann）: 名前, f, Δ, ζ, g |
+| $U(f,\Delta)$・$S(f,\Delta)$・$\overline S(f,\Delta)$ | `U(f,{Delta})`・`conj(S)(f,{Delta})` | `upsum`: 名前（`U`・`S`・`bar_S`）, f, Δ |
+| $L(f,\Delta)$・$s(f,\Delta)$・$\underline S(f,\Delta)$ | `L(f,{Delta})`・`{under_S}(f,{Delta})` | `downsum`: 名前, f, Δ |
+| $\overline{\int_a^b}f\,dx$・$\overline{\int}_a^b$・$\underline{\int_a^b}f\,dx$ | `@upint(x,a,b)(f)`・`@lowint(x,a,b)(f)` | `upint`・`lowint`: x, a, b, f（$dg(x)$ なら組 (f, g(x))） |
+| $\inf_\Delta U(f,\Delta)$・$\sup_\Delta L(f,\Delta)$ | `@infpart U(f,{Delta})`・`@suppart L(f,{Delta})` | `infpart`・`suppart`: 和の式 |
+| $\int_0^1x\,d(x^2)$・$\int_a^bf(x)\,dg(x)$・$d\lfloor x\rfloor$ | `@stieltjes(x,0,1)(x,x^(2))` | `stieltjes`: x, a, b, 組 (f, g) |
+| $\int_a^bf\,dg$ | `@int(g,a,b)(f)`（今までどおり） | g が関数の定義で中身に数の g が無ければ、解析器が `stieltjes` にする（g は f・g・h・F・G・H） |
+| $V_a^b(f)$・$\int_a^b\lvert df\rvert$ | `V_(a)^(b)(f)`・`@variation(f,a,b)` | `variation`: f, a, b |
+| $\omega_f([a,b])$・$\omega_f(x)$ | `{omega}_(f)([a,b])`・`{omega}_(f)(x)` | `oscillation`: f, 集合か点 |
+| $c\in A$・$\zeta_k\in[x_{k-1},x_k]$ | `c∈A`・`{zeta}_(k)∈[x_(k-1),x_(k)]` | 行（`choice::claim`・`choice::row`） |
+| $\mu(A)$・$\lambda([0,2]\cup[3,4])$・$\mu(\{0\})$・$\#A$ | `mu(A)`・`{lambda}([0,2]∪[3,4])`・`mu(⦃0⦄)`・`{count}(A)` | `measure`（measure）: 測度の式, 集合 |
+| $\mu^*(A)$・$\mu_*(A)$ | `mu^(∗)(A)`・`{mu}_(*)(A)` | `outermeasure`・`innermeasure`: 測度の名前, 集合 |
+| $\overline J(A)$・$\underline J(A)$・$\operatorname{outercontent}(A)$ | `conj(J)(A)`・`{under_J}(A)`・`{outercontent}(A)` | `outercontent`・`innercontent`: 集合 |
+| $\lvert A\rvert$・$\operatorname{length}(A)$・$\operatorname{area}(A)$・$\operatorname{volume}(A)$ | `abs(A)`・`{length}(A)`・… | `size`・`length`・`area`・`volume`: 集合（$\lvert A\rvert$ は、条件・区間で決めた集合だけ。`A=\{3,4\}` は今までどおりベクトルの大きさ） |
+| $\mu=2\lambda+3\delta_1$・$d\mu=e^{-x}dx$・$\mu((a,b])=F(b)-F(a)$ | `mu=2{lambda}+3{delta}_1`・`d mu=e^(-x)dx`・`mu((a,b])=F(b)-F(a)` | 行（`measure::claim`） |
+| $\delta_a$・$\delta_{1/n}$・$\delta_{(0,1)}$（$\delta_1$ は `{delta}_1`） | `@pointmass(a)`・`@pointmass(1/n)`・`@pointmass((0,1))` | `pointmass`: 点。**$\delta_x f$・$\delta_{ij}$ は今までどおり** |
+| $f_*\mu$・$\mu\circ f^{-1}$・$\mu\vert_A$・$\mu\times\nu$ | `f_(*)mu`・`mu∘f^(-1)`・`@restrict(mu,A)`・`mu×nu` | `pushforward`: f, 測度／今までの合成・外積の節／`restrict`: 測度, 集合 |
+| $f^{-1}(B)$・$f^{-1}([1,4])$ | `f^(-1)(B)`・`f^(-1)([1,4])` | 集合の位置で `SetE::Preimage`。$f^{-1}(x)$ は今までどおり |
+| $\int_{[0,1]}f\,d\mu$・$\int f\,d\lambda$・$\int_{\mathbb N}\cdots d\#$・$d(f_*\mu)$・$d\mu(x)$ | `@lebint([0,1];mu)(f)`・`@lebint(ℝ;{lambda})(f)`・`@lebint([0,1];mu;x)(f(x))` | `lebint`: 動く文字, 集合, 測度の式, f |
+| $\int_Af\,d\mu$（A は名前・平面の集合） | `@intset((x,y),(x,y)∈A;{d_A},{by_mu})(f)` | μ の行があれば `measure::over_region`、無ければ今までの面積 |
+| $\int_{[0,1]\cup[2,3]}x^2dx$・$\int_{\mathbb R}\cdots dx$ のうち今まで誤りだったもの | `@lebint([0,1]∪[2,3];{dx};x)(x^(2))` | `lebint`（測度の式が `{dx}`） |
+| $\lVert f\rVert_{L^p(\mu)}$・$\lVert f\rVert_p$・$\lVert f\rVert_{L^2([0,1])}$ | `@lpnorm(f,p,mu)`・`@lpnorm(f,p)`・`@lpnormon(f,2,[0,1])` | `lpnorm`・`lpnormon`: f, p, 測度・集合 |
+| $\operatorname{ess\,sup}f$・$\operatorname{ess\,sup}_{[0,1]}f$ | `@esssup(f)`・`@esssup(f,[0,1])` | `esssup`・`essinf`: f, 集合 |
+| $D_f$・$\operatorname{disc}(f)$ | `D_(f)`・`{disc}(f)` | 集合の位置で `SetE::Named("disc of f")` → `measure::named_set` |
+| $\limsup_{n\to\infty}A_n$・$\liminf$ | `@limsup(n,∞)A_(n)` | 集合の位置で $\bigcap_n\bigcup_{k\ge n}$ の `Formula::Big`（中身が区間・波括弧のとき） |
+| $\lim_{\lvert\Delta\rvert\to0}$・$\lim_{d(\Delta)\to0}$ | `@mlim((abs({Delta})),(0))…`・`@mlim((d({Delta})),(0))…` | `netlimit::row`（行）・`netlimit::value`（式の中）。→ の左は `mesh` の命令になっている |
+| $\lim_{a_n\to0}$・$\lim_{x^2+y^2\to0}$・$\lim_{\lVert x\rVert\to\infty}$ | `@mlim((a_(n)),(0))…`・`@mlim((x^(2)+y^(2)),(0))…`・`@mlim((@norm(x)),(∞))…`（今までどおり） | 同上 |
+
+**作ったもの**
+
+- 分割の値（`core/src/views/partition.rs`・`core/tests/view_partition.rs` 14 個）: 書き方 (a)〜(d)、点・幅・一番広い幅・区間の数、軸の上の絵（一番広い区間を太く示す $\lvert\Delta\rvert$ の行も）、
+  点をつかむ（隣の点の手前まで。`InputPoint::within`）、ボタン「点を足す」「点を消す」（`Act::PutItem`・`DropItem` と `web/src/lib/views/partitionText.ts`）、⚙「点を足す」で図をたたいた所に足す、
+  ⚙（自分で・等分・等比・片寄せ・乱数・n・比・強さ・種・置く軸）。$\Delta_n$ は $n=1,2,4,\ldots,64$ の ▶
+- **ほかの機能から使う入口は `partition::nodes_of(x, e)`**（`Nodes` の `count`・`at(k)`・`expr(k)`・`width(k)`・`widest`・`mesh`・`ends`）。等分・等比・片寄せは番号から直に計算するので、$n=10^9$ でも止まらない
+- 空の形: `views/choice.rs`・`riemann.rs`・`measure.rs`・`netlimit.rs` と、テスト・⚙（`ChoiceSettings` など 4 つ）・サンプルのファイル 4 つ。表の行・`features.ts`・`panels.ts`・キー・サンプルの並びもつないである
+- キーの頁「分割と測度」（「f(x)」のタブ）。今出るのは Δ・partition・mesh・𝟏_A。ほかの 7 個は、機能が入ったら `viewNames.ts` の `READY_FEATURES` の `//` を外す（文書 25 と同じ決まり）
+- サンプル 2 個（「測度とルベーグ積分」・「数値計算と信号」）
+
+**後の作業者への口**
+
+- RL1: 選んだ元を `choice::claim` で引き受け、`value` で値を返す。$\sum_{k=1}^n$ の決めていない $n$ は、機能 `choice` の番号つきの名前を使う Σ でも区間の数になる
+- RL2: 測度の行の `Claim` に `marks: vec!["mu%measure"]` を入れると、`mu(…)` の括弧がいつも集合になり、`{by_mu}` の印が残る
+- 名前 R・U・μ などのスライダーが勝つ道は、`riemann::taken`・`measure::taken` にある（中身を書くときも、初めに呼ぶ）
+
+**足りない口・まだのこと**
+
+- 範囲の名前 $\int_Af\,d\mu$ で、`A=[0,1]\cup[2,3]` のように波括弧で始まらない集合の行は、画面が「範囲の欄」を隠さない（`sheetSetDefinition` が波括弧だけを見る）。計算には関係しない（RL5 で見る）
+- 今の ⚙「∫ 積分を描く」の「この和を行にする」ボタン（2.5）は `ExpressionItem.svelte` に足す（RL4）
+- $\limsup A_n$ の中身が番号つきの名前 `A_(n)` のとき（集合の位置に番号つきの名前が書けない）と、$\delta_a(A)$ で A が名前のとき（今までの差分の文）は、まだ読めない（RL2）
+- 点の番号の余った文字 $k$ を並べるのは RL1。今は「変数 'k' はここでは使えません」のまま
+
+**測った数**
+
+@@NUMBERS@@
+
+**手元で見る式**: `\Delta=[0,0.3,0.5,1]` の点をつかむ・ボタンを押す・⚙ の刻み方を変える。`|\Delta|`、`\sum_{k=1}^{n}x_k^2\Delta x_k`（0.577）、`0=x_0<x_1<x_2<1`、`\Delta_n=\operatorname{partition}([0,1],n)`（▶）、
+`\Delta=[0,0.5,0.3]`（誤りの文）、Δ の行を消した `|\Delta|`（誤りの文）、`\mu([0,1])`（準備中）
 
 #### RL1
 

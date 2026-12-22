@@ -20,6 +20,10 @@
 use crate::functions::Func;
 use std::fmt;
 
+/// 分割・リーマン和・測度の書き方（文書 28 の RL0）
+mod notation;
+pub use notation::{MEASURE, NODE, PARTITION};
+
 /// 構文木のノード
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
@@ -623,6 +627,9 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         // 極限で確かめる主張（1 行にそれだけ。claim::limits が読む）: 漸近等価 `@asymp(x, a, f, g)`・
         // 一様収束 `@unif(f_n, f)`・`@unif(f_n, f, x, a, b)`・収束 `@tends(a_n, a)`・`@tends(f_n, f, x, a, b)`
         "asymp" | "unif" | "tends" => OpKind::Func,
+        // 分割・測度の、変数を束縛する命令と、直後の項に掛かる命令（文書 28。表は views::BINDERS・PREFIXES）
+        _ if crate::views::BINDERS.contains(&name) => OpKind::Binder,
+        _ if crate::views::PREFIXES.contains(&name) => OpKind::Prefix,
         // 分野ごとの見方の命令 @fit(P, ax+b)・@table(c, m, n)・@prob(…) など（文書 25。名前の表は views。ここには足さない）
         _ if crate::views::has(name) => OpKind::Func,
         _ => return None,
@@ -1612,7 +1619,10 @@ impl Parser<'_> {
             }
             // ψ(x) = … と定義した ψ は、digamma でなく定義の関数（波動関数の書き方。#333）
             Tok::Func(Func::Digamma) if self.names.iter().any(|n| n == PSI) => self.after_name(PSI.into()),
-            Tok::Func(f) => self.call(f, t.pos),
+            Tok::Func(f) => match self.notation_call(f)? {
+                Some(e) => Ok(e),
+                None => self.call(f, t.pos),
+            },
             Tok::Recip(f, inner) => self.reciprocal_call(f, inner, t.pos),
             Tok::Eof => err("式が途中で終わっています", t.pos),
             _ => err("ここに値が必要です", t.pos),
@@ -1682,9 +1692,21 @@ impl Parser<'_> {
             }
             return Ok(Expr::Apply { name, primes, args });
         }
+        // 分割・測度の書き方 R(f, Δ, ζ)・μ([0, 1])・f_*μ（文書 28）
+        if primes == 0 && (!self.names.contains(&name) || self.pushes_forward()) {
+            if let Some(e) = self.notation_after(&name)? {
+                return Ok(e);
+            }
+            // 集合を取る名前 length(A)・area(A)・outercontent(A)（数の引数なら、今までどおり決めていない名前）
+            if self.takes_set(&name) && self.set_like(self.i) {
+                if let Some(e) = self.notation_op(&name)? {
+                    return Ok(e);
+                }
+            }
+        }
         // 分野ごとの見方の命令 `{fit}(P, ax+b)`（latex.ts は知らない \operatorname{fit} を {fit} にする。文書 25）。
         // 利用者が同じ名前の関数を定義していれば、上の呼び出しが先に勝つ。同じ名前のスライダーは views::call が積に戻す
-        if primes == 0 && *self.peek() == Tok::LParen && crate::views::has(&name) {
+        if primes == 0 && *self.peek() == Tok::LParen && crate::views::named(&name) {
             self.next();
             let args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
             return Ok(Expr::Op { op: name, args });
@@ -1951,6 +1973,8 @@ impl Parser<'_> {
             self.next();
             loop {
                 match self.next().tok {
+                    // d\mu で書いた面積の印: 測度 μ を決めた行があるときだけ残す（文書 28 の 2.7）
+                    Tok::Var(m) if m.strip_prefix("by_").is_some_and(|n| !self.names.iter().any(|x| x.strip_suffix(MEASURE) == Some(n))) => {}
                     Tok::Var(m) => args.push(Expr::Op { op: format!("mode:{m}"), args: Vec::new() }),
                     _ => return err("; の後には {vec} か {d_s} のように書いてください", self.pos()),
                 }
@@ -2105,6 +2129,10 @@ impl Parser<'_> {
             self.expect(Tok::LParen, "@ind の後の '('")?;
             return self.winding_number();
         }
+        // 分割・測度の書き方（文書 28）
+        if let Some(e) = self.notation_op(&name)? {
+            return Ok(e);
+        }
         // 評価の角括弧 [F]_a^b。端点の外側の変数と、中身の変数を区別する。
         if name == "evaldiff" {
             self.expect(Tok::LParen, "@evaldiff の後の '('")?;
@@ -2243,6 +2271,12 @@ impl Parser<'_> {
                 let body = self.term()?;
                 // 添字が i なら、中身の i は虚数単位でなく添字（範囲と、この項の外の i は虚数単位のまま）
                 let body = if imaginary { body.rewrite(&|e| matches!(e, Expr::Const(Constant::I)).then(|| Expr::Var("i".into()))) } else { body };
+                // ∫_a^b f dg（g は定義した関数。文書 28 の 2.5）
+                if name == "int" {
+                    if let Some(e) = self.stieltjes(&var, &args, &body) {
+                        return Ok(e);
+                    }
+                }
                 Ok(Expr::Binder { op: name, var, args, body: Box::new(body) })
             }
             Some(OpKind::Prefix) => Ok(Expr::Op { op: name, args: vec![self.term()?] }),
@@ -4004,7 +4038,7 @@ impl Parser<'_> {
                 self.expect(Tok::RParen, "閉じ括弧 ')'")?;
                 s
             }
-            _ => match self.image_or_preimage()? {
+            _ => match self.notation_set()?.map_or_else(|| self.image_or_preimage(), |s| Ok(Some(s)))? {
                 // 像・逆像 f[A]・f(A)・f^(-1)[B]（文書 13 の RL4）
                 Some(s) => s,
                 None => {
