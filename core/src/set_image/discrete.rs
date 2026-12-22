@@ -7,7 +7,7 @@
 //! 条件と点は、分数で書ける間は分数のまま計算する（[`super::fraction`]）。同じ値の点は 1 つにする: 分数どうしは分数で比べ、√ や三角関数の値は、
 //! 近い組だけを厳密値の道の高い精度の差で確かめる（√2·√3 と √6 は同じ点、10⁻¹² だけ離れた 2 つの分数は別の点）。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::fraction::{Node, Range, Value, Q};
 use crate::equation::{Plot, Space};
@@ -529,6 +529,7 @@ impl Plan {
             later: Vec::new(),
             block: Vec::new(),
             out: Search { found: Vec::new(), inputs: 0, total, seen: None, near: 0 },
+            seen: HashSet::new(),
             deadline: start + MEMBERS_BUDGET_MS,
             steps: 0,
         };
@@ -536,7 +537,7 @@ impl Plan {
         let done = self.factors.iter().all(|f| f.len() > 0) && !walk.go(0);
         walk.flush();
         if done {
-            walk.out.seen = Some(walk.seen());
+            walk.out.seen = Some(walk.position());
         }
         if !items.is_empty() {
             walk.merge();
@@ -672,7 +673,7 @@ fn rows(s: &SetE, k: usize, params: &Params, depth: usize) -> Option<Vec<Vec<Giv
         _ => return None,
     };
     // 同じ要素は 1 つ
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::new();
     let key = |r: &[Given]| r.iter().map(|g| (g.q, if g.q.is_some() { 0 } else { g.f.to_bits() })).collect::<Vec<_>>();
     Some(list.into_iter().filter(|r| seen.insert(key(r))).collect())
 }
@@ -723,6 +724,8 @@ struct Walk<'a> {
     /// (因子の番号, 名前ごとの値, 後で調べる条件)
     block: Vec<(Box<[u64]>, Vec<f64>, Vec<usize>, Vec<Value>)>,
     out: Search,
+    /// 今までに出た点
+    seen: HashSet<Vec<(Option<Q>, u64)>>,
     deadline: f64,
     steps: u64,
 }
@@ -780,7 +783,7 @@ impl Walk<'_> {
     }
 
     /// 調べ終えた組の数（後ろの因子ほど速く動く）
-    fn seen(&self) -> f64 {
+    fn position(&self) -> f64 {
         self.plan.factors.iter().zip(&self.rows).fold(0.0, |n, (f, &k)| n * f.len() as f64 + k as f64)
     }
 
@@ -842,21 +845,21 @@ impl Walk<'_> {
             }
             if at.iter().all(|v| v.is_finite()) {
                 self.out.inputs += 1;
-                self.out.found.push(Point { rows: rows.clone(), at, q });
+                // 分数どうし・ビットまで同じ値の点は、ここで 1 つにする（初めに出てきたものを残す）
+                let key = q.iter().zip(&at).map(|(q, v)| (*q, if q.is_some() { 0 } else { (v + 0.0f64).to_bits() })).collect::<Vec<_>>();
+                if d == 0 || self.seen.insert(key) {
+                    self.out.found.push(Point { rows: rows.clone(), at, q });
+                }
             }
         }
     }
 
-    /// 同じ点を 1 つにする（初めに出てきたものを残す）
+    /// 分数でない値で同じ点を 1 つにする（初めに出てきたものを残す）
     fn merge(&mut self) {
-        // 分数どうし・ビットまで同じ値
-        let mut seen = std::collections::HashSet::new();
-        let key = |p: &Point| p.q.iter().zip(&p.at).map(|(q, v)| (*q, if q.is_some() { 0 } else { (v + 0.0).to_bits() })).collect::<Vec<_>>();
-        self.out.found.retain(|p| seen.insert(key(p)));
         if self.out.found.iter().all(|p| p.q.iter().all(Option::is_some)) {
             return;
         }
-        // 分数でない値: 近い点だけを、升目で探して確かめる
+        // 近い点だけを、升目で探して確かめる
         let size = self.out.found.iter().flat_map(|p| &p.at).fold(0.0f64, |m, v| m.max(v.abs())).max(f64::MIN_POSITIVE);
         let cell = 1e-9 * size;
         let near = |a: f64, b: f64| (a - b).abs() <= 1e-12 * size;

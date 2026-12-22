@@ -206,6 +206,9 @@ fn complex_inputs() {
     let g = s.shape(row);
     assert!(close(g.area, 2.0 * PI, 5e-3), "{g:?}");
     assert!(covered(&s, row, (1.0, 1.4)) && !covered(&s, row, (1.0, 1.43)) && !covered(&s, row, (-0.45, 0.0)));
+    // z² = i の解は ±(1 + i)/√2
+    let h = 0.5f64.sqrt();
+    only_points(&s, "⦃z∣z∈ℂ,z^2=i⦄", &at(&[(h, h), (-h, -h)]));
     // 値が実数の式は数直線: |z| は 0 から 1
     s.same("⦃abs(z)∣z∈ℂ,abs(z)<=1⦄", "⦃x∣0<=x<=1⦄");
 }
@@ -280,8 +283,22 @@ fn large_inputs_say_how_far_they_went() {
     let evens = format!("⦃{}⦄", (1..=5000).map(|k| (2 * k).to_string()).collect::<Vec<_>>().join(","));
     counts(&Sets::new().shape(&format!("⦃(k/2000,mod(k,3))∣k∈{evens},k≠1⦄")), 5000, 5000);
     // 10¹² 組は時間で区切り、どこまで調べたかを書く
-    let g = Sets::new().shape("⦃(mod(a,7),mod(b,5))∣a∈ℤ,b∈ℤ,1<=a<=10^6,1<=b<=10^6,a+b>0⦄");
-    assert!(g.kind.contains("まで") && g.kind.contains("調べた"), "{}", g.kind);
+    let kind = Sets::new().read("⦃(mod(a,7),mod(b,5))∣a∈ℤ,b∈ℤ,1<=a<=10^6,1<=b<=10^6,a+b>0⦄").unwrap();
+    // b が先に一回りするので、時間の中で a = 1 の 5 点は必ず出る
+    assert!(kind.contains("まで") && kind.contains("調べた") && kind.contains("点 5 個"), "{kind}");
+}
+
+/// 時間（区切りで測る）: 100³ 組のピタゴラスの組が 1.5 秒以内（クラウドの実測は記録に）
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで node scripts/timing.mjs")]
+fn a_million_inputs_are_fast() {
+    let l = "∈ℤ,1<=";
+    let row = format!("⦃(a,a+b)∣a{l}a<=100,b{l}b<=100,c{l}c<=100,a^2+b^2=c^2⦄");
+    let start = std::time::Instant::now();
+    let kind = Sets::new().read(&row).unwrap();
+    println!("{} ms {kind}", start.elapsed().as_millis());
+    // 斜辺が 100 以下の直角三角形は 52 個、向きを分けて 104 組
+    assert!(kind.contains("入力 104 組 → 点 104 個") && start.elapsed().as_millis() < 1500, "{kind}");
 }
 
 // ---------------------------------------------------------------------------

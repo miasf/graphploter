@@ -15,23 +15,28 @@ pub(super) struct Real {
     pub plane: bool,
 }
 
-/// 要素が虚数単位を含む式 1 つなら (Re, Im) の 2 成分に、条件 $z \in \mathbb C$ の入力は実部と虚部の 2 つの入力にする。
+/// 要素が虚数単位（か、値が実数でないスライダー）を含む式 1 つなら (Re, Im) の 2 成分に、条件 $z \in \mathbb C$ の入力は実部と虚部の 2 つの入力にする。
 /// どちらでもなければ None
 pub(super) fn real(items: &[Expr], cond: &Formula, params: &Params) -> Option<Real> {
     let mut inputs = Vec::new();
     complex_inputs(cond, &mut inputs);
-    let given = matches!(items, [z] if uses_i(z));
+    let real = |n: &str| params.get(n).is_none_or(|v| v.im == 0.0);
+    let imaginary = |e: &Expr| {
+        let mut names = Vec::new();
+        e.collect_vars(&mut names);
+        uses_i(e) || names.iter().any(|n| !real(n))
+    };
+    let given = matches!(items, [z] if imaginary(z));
     if !given && inputs.is_empty() {
         return None;
     }
-    let real = |n: &str| params.get(n).is_none_or(|v| v.im == 0.0);
     let var = |z: &str, part: &str| Expr::Var(format!(" {part} {z}"));
     let put = |n: &str| inputs.iter().any(|z| z == n).then(|| bin(BinOp::Add, var(n, "Re"), bin(BinOp::Mul, Expr::Const(Constant::I), var(n, "Im"))));
     let mut out = Vec::new();
     let mut plane = false;
     for e in items {
         let e = if inputs.is_empty() { e.clone() } else { e.substitute(&put) };
-        let (re, im) = if uses_i(&e) { parts(&e, &real) } else { (e, ZERO) };
+        let (re, im) = if imaginary(&e) { parts(&e, &real) } else { (e, ZERO) };
         if items.len() == 1 && (given || !is(&im, 0.0)) {
             out = vec![re, im];
             plane = true;
