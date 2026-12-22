@@ -14,7 +14,7 @@ use std::rc::Rc;
 
 use super::numbers::{paint, pixel, reaches, Look, Reach, Slot};
 use super::table::number_text;
-use super::{Claim, Known, Row, Shaped, Use};
+use super::{Claim, Known, Row, Settings, Shaped, Use};
 use crate::expand::{Expander, Val};
 use crate::groebner::Rat;
 use crate::parser::{BinOp, Expr, Formula, SetE, Tok, LOGIC_CHARS};
@@ -119,13 +119,15 @@ fn plain(point: &Expr, cond: &Formula) -> Option<SetE> {
     (distinct && p == point && !names.iter().any(|n| inner.contains(n))).then(|| s.clone())
 }
 
+/// 新しい行の印か「区間」の選択のある行か
+pub fn marked(s: &Settings) -> bool {
+    s.on("line", false) || s.text("read") == Some("interval")
+}
+
 /// 行の全体が集合の行・その定義の行・名前だけの行と、要素ごとの計算の行
 pub fn row(row: &Row) -> Result<Shaped, String> {
     let text = row.source;
-    if text.contains("{cal_P}") {
-        power_set(row)?;
-    }
-    let marked = row.settings.on("line", false) || row.settings.text("read") == Some("interval");
+    let marked = marked(row.settings);
     // 印の無い行の波括弧は、今までの道が読む（⦃…⦄ は集合の位置にしか出てこない）
     let braces = marked && text.contains('⦃');
     let Some((name, body)) = sides(text) else {
@@ -133,12 +135,15 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         let misplaced = braces && !counted(text).is_empty();
         return if misplaced { Err(GUIDE.into()) } else { Ok(Shaped::No) };
     };
+    if body.contains("{cal_P}") {
+        power_set(row)?;
+    }
     if marked && name.as_ref().is_some_and(|n| n.starts_with("vec_")) && braces {
         return Err(GUIDE.into());
     }
-    let written = if braces { lists(body) } else { Vec::new() };
     let head = head(text, body);
     let body = &*if marked { complemented(body) } else { body.into() };
+    let written = if braces { lists(body) } else { Vec::new() };
     if let Ok(set) = crate::parser::parse_set(body, &crate::expand::names()) {
         // 名前だけの行は、定義の行の印に従う
         let marked = marked || matches!(&set, SetE::Named(n) if name.is_none() && by_name(row, n));
@@ -151,31 +156,43 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     each(row, name, head, body, &written)
 }
 
-/// 補集合 `A^(c)`・`⦃1,2⦄^(c)`・`[0,1]^(c)`（集合の肩の c）を `Aᶜ` に。集合でない名前の肩は、そのまま（累乗）
+/// 補集合 `A^(c)`・`⦃1,2⦄^(c)`・`[0,1]^(c)`（集合の肩の c）を `Aᶜ` に。集合でない名前の肩は、そのまま（累乗）。
+/// 解析器は並び ⦃1,2⦄ のすぐ後ろの ᶜ を読まないので、丸括弧でくくる
 fn complemented(body: &str) -> std::borrow::Cow<'_, str> {
-    if !body.contains("^(c)") {
+    if !body.contains("^(c)") && !body.contains('ᶜ') {
         return body.into();
     }
     let defs = crate::expand::current_defs();
-    let mut parts = body.split("^(c)");
-    let mut out = parts.next().unwrap_or("").to_string();
-    for next in parts {
-        let base = out.trim_end();
-        let from = base.rfind(|c: char| !(c.is_alphanumeric() || c == '_')).map_or(0, |k| k + base[k..].chars().next().map_or(1, char::len_utf8));
-        let name = crate::expand::set_def_name(&base[from..]);
-        let set = base.ends_with(['⦄', ']']) || (!name.is_empty() && matches!(defs.get(&name), Some(crate::expand::Def::Set(_))));
-        out = format!("{}{next}", if set { format!("{base}ᶜ") } else { format!("{out}^(c)") });
+    let mut out = String::new();
+    let mut rest = body;
+    while let Some((at, mark)) = ["^(c)", "ᶜ"].iter().filter_map(|m| Some((rest.find(m)?, *m))).min() {
+        out.push_str(&rest[..at]);
+        rest = &rest[at + mark.len()..];
+        let base = out.trim_end().len();
+        if out[..base].ends_with('⦄') {
+            // 対になる ⦃ から
+            let mut depth = 0;
+            let from = out[..base].char_indices().rev().find_map(|(k, c)| {
+                depth += i32::from(c == '⦄') - i32::from(c == '⦃');
+                (depth == 0).then_some(k)
+            });
+            out = format!("{}({})ᶜ", &out[..from.unwrap_or(0)], &out[from.unwrap_or(0)..base]);
+            continue;
+        }
+        let name: String = out[..base].chars().rev().take_while(|c| c.is_alphanumeric() || *c == '_').collect::<Vec<_>>().into_iter().rev().collect();
+        let set = mark == "ᶜ" || out[..base].ends_with(']') || matches!(defs.get(&crate::expand::set_def_name(&name)), Some(crate::expand::Def::Set(_)));
+        if set {
+            out.truncate(base);
+        }
+        out.push_str(if set { "ᶜ" } else { mark });
     }
+    out.push_str(rest);
     out.into()
 }
 
-/// 名前だけの行の、定義の行に印があるか
+/// 名前だけの行の、定義の行に印があるか（画面が `@名前 line=true` で添える）
 fn by_name(row: &Row, name: &str) -> bool {
-    if row.params.contains_key(name) {
-        return false;
-    }
-    let s = row.settings_of(name);
-    s.on("line", false) || s.text("read") == Some("interval") || crate::expand::current_defs().views.get(name).is_some_and(|c| c.label == LABEL)
+    !row.params.contains_key(name) && marked(&row.settings_of(name))
 }
 
 /// 集合の集合 $\mathcal P(A)$ は、点の図にできない（`cal_P` を定義していなければ）
@@ -212,9 +229,10 @@ fn set_row(row: &Row, name: Option<String>, head: &str, body: &str, set: &SetE) 
     if matches!(set, SetE::Interval { lo_open: true, hi_open: true, .. }) && body.starts_with('(') && row.settings.text("read") != Some("interval") && !infinite(set) {
         return Ok(Shaped::No);
     }
-    // 要素の数だけが要る有限集合（成分 2 つ以上の点の並び）
+    // 書いたままの {(x, y) | (x, y) ∈ …} は、今までの道
+    let builder = matches!(set, SetE::Builder { .. });
     let set = open_builder(set);
-    if let Some(points) = tuples(row, &set) {
+    if let Some(points) = tuples(row, &set).filter(|_| !builder) {
         return Ok(Shaped::Scene(finish(name, point_scene(row, &points))));
     }
     let Ok(dims) = crate::logic::arity(&set, &crate::expand::set_def) else { return Ok(Shaped::No) };
@@ -226,11 +244,11 @@ fn set_row(row: &Row, name: Option<String>, head: &str, body: &str, set: &SetE) 
             set,
             SetE::Union(..) | SetE::Inter(..) | SetE::Diff(..) | SetE::SymDiff(..) | SetE::Complement(_) | SetE::Interval { .. } | SetE::Numbers(_)
         );
-        return Ok(if combined && !body.starts_with("⦃x∣") { Shaped::Rewrite(format!("{head}⦃x∣x∈({body})⦄")) } else { Shaped::No });
+        return Ok(if combined && !builder { Shaped::Rewrite(format!("{head}⦃x∣x∈({body})⦄")) } else { Shaped::No });
     }
     // 直積: 点の混ざる退化した形（線・点）はここで、区間だけの長方形・直方体は今までの領域の道で
     let mut factors = Vec::new();
-    if dims > 3 || !matches!(set, SetE::Product(_)) {
+    if dims > 3 || builder || !matches!(set, SetE::Product(_)) {
         return Ok(Shaped::No);
     }
     if !factor(row, &set, &mut factors, 0) || factors.iter().all(Tree::solid) {
@@ -566,7 +584,8 @@ fn line_scene(row: &Row, factors: &[Tree], set: &SetE) -> Result<Scene, String> 
         }
     });
     if let (SetE::Interval { .. }, [Tree::Span(Some(a), Some(b))], "空集合") = (set, factors, s.kind.as_str()) {
-        s.note(format!("区間の左の端 {} が右の端 {} より小さくないので、空集合です", a.0.text(), b.0.text()));
+        // 説明の行数が変わらないように（「点｜区間」を押した前後で、下の行が動かない）、注でなく種類の文に入れる
+        s.kind = format!("空集合（左の端 {} ≥ 右の端 {}）", a.0.text(), b.0.text());
     }
     if !row.draw {
         return Ok(s);
@@ -626,7 +645,7 @@ fn line_scene(row: &Row, factors: &[Tree], set: &SetE) -> Result<Scene, String> 
         choices.push(options);
     }
     if choices.iter().any(Vec::is_empty) {
-        if s.kind != "空集合" && !factors.iter().any(|f| !f.whole() && f.pieces(None).0.is_empty()) {
+        if !factors.iter().any(|f| !f.whole() && f.pieces(None).0.is_empty()) {
             s.note("表示範囲には、この集合の点がありません");
         }
         return Ok(s);
@@ -771,6 +790,20 @@ fn measured(e: &Expr, var: &str) -> bool {
     found.get()
 }
 
+/// 集合が、数の計算の中だけにあるか。集合を引数に取る命令（sup S・Σ_{n ∈ S}・mean(S)）は、要素ごとの計算ではない
+fn arithmetic(e: &Expr, var: &str) -> bool {
+    let all = |items: &[Expr]| items.iter().all(|x| arithmetic(x, var));
+    !e.uses_var(var)
+        || match e {
+            Expr::Var(_) => true,
+            Expr::Neg(a) => arithmetic(a, var),
+            Expr::Bin(_, a, b) => arithmetic(a, var) && arithmetic(b, var),
+            Expr::Call(_, args) | Expr::Tuple(args) | Expr::Apply { args, .. } => all(args),
+            Expr::Op { op, args } => matches!(op.as_str(), "dot" | "cross" | "norm") && all(args),
+            _ => false,
+        }
+}
+
 /// 要素ごとの計算の行 `A+1`・`2A`・`⦃1,2,3⦄+1`・`B=A+1`: 式に集合がちょうど 1 つあるとき、像 {式 | t ∈ A}
 fn each(row: &Row, name: Option<String>, head: &str, body: &str, written: &[(usize, usize)]) -> Result<Shaped, String> {
     let stop = || if written.is_empty() { Ok(Shaped::No) } else { Err(GUIDE.to_string()) };
@@ -794,8 +827,12 @@ fn each(row: &Row, name: Option<String>, head: &str, body: &str, written: &[(usi
     if single || vars.iter().any(|v| v != var && (crate::equation::coord_index(v).is_some() || crate::equation::is_param_var(v))) {
         return stop();
     }
+    if !e.uses_var(var) || !arithmetic(&e, var) {
+        return stop();
+    }
     if measured(&e, var) {
-        return Err(SIZE.into());
+        let new = !written.is_empty() || matches!(&set, SetE::Named(n) if defs.views.get(n).is_some_and(|c| c.label == LABEL));
+        return if new { Err(SIZE.into()) } else { Ok(Shaped::No) };
     }
     let Some(items) = elements(row, &resolved) else {
         // 区間・ℤ・条件で書いた集合は、今までの像集合の道で

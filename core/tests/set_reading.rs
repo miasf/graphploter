@@ -22,7 +22,9 @@ fn close(a: &[P3], b: &[P3]) -> bool {
 #[track_caller]
 fn line(s: &Sets, row: &str, points: &[f64], spans: &[(f64, f64)], holes: &[f64]) -> Shape {
     let g = s.shape(row);
-    let ends: Vec<f64> = spans.iter().flat_map(|(a, b)| [*a, *b]).collect();
+    // ○ をはさんで隣り合う 2 本の線は、つながった線の端として数えない
+    let all: Vec<f64> = spans.iter().flat_map(|(a, b)| [*a, *b]).collect();
+    let ends: Vec<f64> = all.iter().copied().filter(|v| all.iter().filter(|w| *w == v).count() == 1).collect();
     let long: f64 = spans.iter().map(|(a, b)| b - a).sum();
     assert!(close(&g.points, &on_line(points)), "{row} の点: {g:?}");
     assert!(close(&g.ends, &on_line(&ends)), "{row} の線の端: {g:?}");
@@ -93,6 +95,9 @@ fn intervals_and_operations() {
     for row in ["Aᶜ", "A^(c)", "∁A"] {
         line(&s, row, &[], &[(-5.0, 0.0), (2.0, 5.0)], &[0.0, 2.0]);
     }
+    line(&s, "⦃0,1⦄^(c)∩[0,2]", &[], &[(0.0, 1.0), (1.0, 2.0)], &[0.0, 1.0]);
+    s.same("⦃0,1⦄ᶜ∩[0,2]", "[0,2]∖⦃0,1⦄");
+    line(&s, "[1,2]^(c)∩A", &[], &[(0.0, 1.0)], &[1.0]);
     line(&s, "(Aᶜ)ᶜ", &[], &[(0.0, 2.0)], &[]);
     // ド・モルガン・並べる順
     s.same("(A∪B)ᶜ", "Aᶜ∩Bᶜ");
@@ -182,8 +187,8 @@ fn definitions_are_sets() {
     line(&s, "B=([0,1]∪⦃3⦄)", &[3.0], &[(0.0, 1.0)], &[]);
     // 名前だけの行は、定義の行に従う（自分の印は要らない）
     let mut plain = Sets::new();
-    for d in ["B=([0,1]∪⦃3⦄)", "D=(⦃1,2,3⦄)"] {
-        plain = plain.def(d);
+    for (n, d) in [("B", "B=([0,1]∪⦃3⦄)"), ("D", "D=(⦃1,2,3⦄)")] {
+        plain = plain.def(d).set(&format!("@{n} line=true"));
     }
     line(&plain, "B", &[3.0], &[(0.0, 1.0)], &[]);
     line(&plain, "D", &[1.0, 2.0, 3.0], &[], &[]);
@@ -207,6 +212,14 @@ fn arithmetic_is_done_for_each_element() {
     assert!(s.read("3⦃1/3,1/3+10^(-18)⦄").unwrap().contains("2 個"));
     // 点の集合の平行移動
     assert_eq!(s.shape("P+(1,1)").points, [[1.0, 1.0, 0.0], [2.0, 1.0, 0.0]]);
+    // 集合を引数に取る命令は、要素ごとの計算にしない（印の有無・定義の書き方によらない）
+    for d in ["S=⦃x∣0<=x<1⦄", "S=(⦃0,1/2⦄)", "S=⦃x∣x∈([0,1])⦄"] {
+        for s in [Sets::new().def(d), new_row().def(d)] {
+            assert!(s.read("@supof(S)").unwrap().contains("sup S"), "{d}");
+            assert!(s.read("@ub(S)").is_ok(), "{d}");
+        }
+    }
+    assert!(s.read("@sumset(n; n∈A) n^2").is_ok());
     // 定義 B = A + 1 も集合
     line(&s, "B", &[2.0, 3.0, 4.0], &[], &[]);
     s.member("B", &[2.0, 4.0], &[1.0]);
@@ -225,7 +238,7 @@ fn vectors_are_written_with_parentheses() {
     }
     assert!(s.error("abs(A)").contains("集合の大きさ"));
     // 集合の集合
-    for row in ["{cal_P}(A)", "{cal_P} (⦃1,2⦄)"] {
+    for row in ["{cal_P}(A)", "{cal_P} (⦃1,2⦄)", "C={cal_P}(A)"] {
         assert!(s.error(row).contains("点の図にできません"), "{row}");
     }
 }
@@ -238,7 +251,7 @@ fn a_pair_is_a_point_until_interval_is_chosen() {
     let g = line(&s, "⦃x∣x∈(0,1)⦄", &[], &[(0.0, 1.0)], &[0.0, 1.0]);
     assert!(g.kind.contains("(0, 1)"), "{}", g.kind);
     let g = line(&s, "⦃x∣x∈(3,1)⦄", &[], &[], &[]);
-    assert!(g.kind.contains("空集合") && g.kind.contains("左の端 3 が右の端 1 より小さくない"), "{}", g.kind);
+    assert!(g.kind.contains("空集合（左の端 3 ≥ 右の端 1）"), "{}", g.kind);
     let s = s.def("A=⦃x∣x∈((0,1))⦄");
     s.member("A", &[0.5], &[0.0, 1.0]);
     line(&s, "A", &[], &[(0.0, 1.0)], &[0.0, 1.0]);
@@ -273,6 +286,10 @@ fn saved_rows_keep_their_pictures() {
     assert!(v.read(d).unwrap().contains("ベクトル") && v.shape(d).solid > 1.0);
     assert_eq!(v.shape("2A").points, [[2.0, 4.0, 0.0]]);
     assert!(s.clone().def("A=[0,2]").read("A=[0,2]").unwrap().contains("数の並び"));
+    // 括弧でくくった保存した定義と、名前だけの行（印が無いので帯のまま）
+    let g = s.clone().def("A=⦃x∣0<=x<=2⦄").def("S=(A∪⦃x∣x>=3⦄)").shape("S");
+    assert_eq!(g.kind, s.clone().def("A=⦃x∣0<=x<=2⦄").def("S=A∪⦃x∣x>=3⦄").shape("S").kind);
+    assert!(!g.kind.contains("数直線の集合"), "{}", g.kind);
     // 平面の帯・縦線
     let band = s.clone().def("A=⦃x∣0<=x<=2⦄").def("B=⦃x∣1<=x<=3⦄");
     let g = band.shape("A∖B");

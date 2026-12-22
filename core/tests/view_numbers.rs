@@ -406,8 +406,8 @@ fn saved_rows_keep_their_picture() {
 fn other_rows_are_left_alone() {
     // 似ているが、数の集合だけではない行（印があっても、今までの道と同じ答え）
     for row in [
-        "x∈ℝ", "x∈ℤ", "⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(x<y)⦄", "⦃(x,y)∣(x,y)∈ℝ×ℤ⦄", "A=⦃(x,y)∣(x,y)∈ℝ×ℤ⦄", "ℝ/ℤ", "ℝ^(2)/ℤ×ℤ", "ℝ∖ℤ", "ℝ∖⦃0⦄", "ℕ⊆ℤ", "1∈ℕ",
-        "(0,1)", "[0,1]", "[0,1]×[0,1]", "ℝ×(0,1)", "(1,2,3)", "y=x^(2)", "a×b", "ℤ∪[0,1]", "x=ℝ",
+        "x∈ℝ", "x∈ℤ", "⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(x<y)⦄", "⦃(x,y)∣(x,y)∈ℝ×ℤ⦄", "A=⦃(x,y)∣(x,y)∈ℝ×ℤ⦄", "ℝ/ℤ", "ℝ^(2)/ℤ×ℤ", "ℕ⊆ℤ", "1∈ℕ",
+        "(0,1)", "(1,2,3)", "y=x^(2)", "a×b", "x=ℝ",
     ] {
         for (new, old) in both(&cube(&[row], 3.0)).iter().zip(both(&saved(&[row], 3.0))) {
             match (new.read(0), old.read(0)) {
@@ -419,6 +419,19 @@ fn other_rows_are_left_alone() {
                 (a, b) => panic!("{row}: {:?} {:?}", a.map(|l| l.kind), b.map(|l| l.kind)),
             }
         }
+    }
+    // 区間・集合の演算は、印があれば数直線の集合（views/lines.rs。文書 26 の SN5）、区間どうしの直積は平面の領域
+    for (row, kind) in [
+        ("ℝ∖ℤ", "数直線の集合（整数の条件つき）"),
+        ("ℝ∖⦃0⦄", "数直線の集合 (−∞, 0) ∪ (0, ∞)"),
+        ("[0,1]", "数直線の集合 [0, 1]"),
+        ("ℤ∪[0,1]", "数直線の集合（整数の条件つき）"),
+    ] {
+        let s = cube(&[row], 3.0);
+        assert_eq!((s.kind(0).as_str(), s.scene(0).feature), (kind, "lines"), "{row}");
+    }
+    for row in ["[0,1]×[0,1]", "ℝ×(0,1)"] {
+        assert!(cube(&[row], 3.0).kind(0).contains("不等式の領域"), "{row}: {}", cube(&[row], 3.0).kind(0));
     }
     // 名前がスライダーなら、定義にしない（今までの道と同じ）
     assert_eq!(cube(&["A=ℝ^(2)", "A"], 3.0).param("A", 1.0).read(1).unwrap().kind, saved(&["A"], 3.0).param("A", 1.0).read(0).unwrap().kind);

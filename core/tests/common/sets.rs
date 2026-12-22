@@ -366,6 +366,11 @@ fn shape_of(m: MeshResult) -> Shape {
 
 /// 機能の絵を、計算エンジンの頂点の並びの形（点は同じ点 2 つ・線は NaN で切る・塗りは三角形）に直して測る
 fn scene_shape(m: MeshResult, s: &Scene) -> Shape {
+    let shape = scene_layers(m, s);
+    Shape { kind: std::iter::once(shape.kind.as_str()).chain(s.notes.iter().map(String::as_str)).collect::<Vec<_>>().join(" · "), ..shape }
+}
+
+fn scene_layers(m: MeshResult, s: &Scene) -> Shape {
     let flat = |v: &[f64]| v.iter().map(|&c| c as f32).collect::<Vec<f32>>();
     let mut lines: Vec<f32> = Vec::new();
     for l in &s.lines {

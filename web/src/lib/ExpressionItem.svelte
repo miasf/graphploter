@@ -35,7 +35,7 @@
   import type { SceneAction } from './views/scene'
   import ViewNotes from './views/ViewNotes.svelte'
   import PairChoice from './views/PairChoice.svelte'
-  import { rowText } from './views/lineMark'
+  import { readsAsPair, rowText } from './views/lineMark'
   import ViewPanel from './views/ViewPanel.svelte'
   import ViewSettings from './views/ViewSettings.svelte'
   import SequenceTable from './SequenceTable.svelte'
@@ -983,6 +983,17 @@
     valueReserveSeen = nextValueReserve(valueReserveSeen, { latex: item.latex, usedParams: item.usedParams, exact: item.exact, value: v ? valueText(v, valueLevel >= 1) : null })
     return item.error || item.param || exactReserve || item.directional || item.contour?.rows ? null : valueReserveSeen
   })
+  /** 「点｜区間」を選べる行 (0, 1)（文書 26 の D5） */
+  const pairRow = $derived(readsAsPair(item.latex))
+  /** 「区間」を選んでいる行: 点の値「= (0, 1)」は見せずに、場所だけ残す（押した前後で下の行が動かない） */
+  const asInterval = $derived(pairRow && item.view?.read === 'interval')
+  /** その行の、最後に出た点の厳密値 */
+  let pairExact = $state.raw<{ latex: string; exact: NonNullable<PlotItem['exact']> } | undefined>()
+  $effect.pre(() => {
+    if (pairRow && item.exact && item.exact.kind !== 'computing') pairExact = { latex: item.latex, exact: item.exact }
+  })
+  /** 値の行の写し。「区間」の (a, 2a) を開いた直後は点の値の文がまだ無いので、代わりの文で場所を取る（高さは文によらない） */
+  const valueGhost = $derived(valueReserve?.value ?? (asInterval ? { relation: '=', text: '(0, 0)' } : null))
   const isComplexPoint = $derived(/^複素平面の点/.test(item.kind ?? ''))
   /**
    * 媒介変数を使わない組 (p, q)・(1, 2) の点の行（文書 18 の区切りの決めごと 10）。計算エンジンは範囲の欄（params）を出さないが、
@@ -1219,13 +1230,14 @@
   // ⚙ を開いている間は、式の下の説明（計算の結果の文・誤り）の高さを縮めない。⚙ の項目を変えると文がすぐ短くなり
   // （FTLE を外すと 3 行）、下の ⚙ の欄が上へずれて、続けて押した指が別の項目に当たった。計算の後で伸びるときも、
   // 前の高さまでは場所が残っているので、ずれない。⚙ を閉じたとき・式を書き換えたときに戻す
+  // 「点｜区間」を選べる行も同じ（式を書き換えるまで縮めない）
   let statusEl = $state<HTMLElement>()
   let statusMin = $state(0)
   $effect(() => {
     const el = statusEl
     void item.latex
     statusMin = 0
-    if (!el || !item.showSettings) return
+    if (!el || !(item.showSettings || pairRow)) return
     const ro = new ResizeObserver(() => {
       const h = el.getBoundingClientRect().height
       if (h > statusMin) statusMin = h
@@ -3171,12 +3183,18 @@
     {:else if valueReserve}
       <!-- パラメータを使う行（#281）: 値の行と最後に出た厳密値の写しを、本物と同じ升に重ね、高さは高いほう（動かしている間と止まった後で下の行が動かない）。一度出た高さは下げない（keepTallest） -->
       <div class="value-reserve" use:keepTallest={item.latex}>
-        {#if valueReserve.value}<div class="value-ghost" aria-hidden="true" inert>{@render valueRow(valueReserve.value)}</div>{/if}
+        {#if valueGhost}<div class="value-ghost" aria-hidden="true" inert>{@render valueRow(valueGhost)}</div>{/if}
         {#if valueReserve.exact}<div class="value-ghost" aria-hidden="true" inert><ExactValue exact={valueReserve.exact} {onAddRow} /></div>{/if}
         <div class="value-real">
           {#if shownValue}{@render valueRow(shownValue)}{/if}
-          {#if item.exact}<ExactValue exact={item.exact} {onAddRow} drawn={exactDrawn} />{/if}
+          {#if item.exact && !asInterval}<ExactValue exact={item.exact} {onAddRow} drawn={exactDrawn} />{/if}
         </div>
+      </div>
+    {:else if pairRow && pairExact?.latex === item.latex}
+      <!-- 「点｜区間」の行: 点の厳密値の写しを同じ升に重ね、区間のとき・頼み直している間も場所を残す -->
+      <div class="value-reserve">
+        <div class="value-ghost" aria-hidden="true" inert><ExactValue exact={pairExact.exact} {onAddRow} /></div>
+        {#if item.exact && !asInterval && !item.error}<div class="value-real"><ExactValue exact={item.exact} {onAddRow} drawn={exactDrawn} /></div>{/if}
       </div>
     {:else if item.exact && !item.error && !item.param}
       <ExactValue exact={item.exact} {onAddRow} drawn={exactDrawn} />
