@@ -20,9 +20,9 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'interp', feature: 'data', args: ['P'], ja: '点を全部通る多項式' },
   { name: 'spline', feature: 'data', args: ['P'], ja: '点を滑らかに通る 3 次スプライン' },
   { name: 'bezier', feature: 'data', args: ['P'], ja: 'ベジエ曲線（点は制御点）' },
-  { name: 'hull', feature: 'data', args: ['P'], ja: '点を囲む凸包' },
-  { name: 'voronoi', feature: 'data', args: ['P'], ja: 'いちばん近い点ごとの領分（ボロノイ図）' },
-  { name: 'delaunay', feature: 'data', args: ['P'], ja: '点を結ぶ三角形分割（ドロネー）' },
+  { name: 'hull', feature: 'data', args: ['P'], ja: '点を全部囲む、いちばん小さい凸な形（凸包。area(hull(P)) のように集合としても使える）' },
+  { name: 'voronoi', feature: 'data', args: ['P'], ja: 'いちばん近い点ごとに平面を分ける（ボロノイ図）' },
+  { name: 'delaunay', feature: 'data', args: ['P'], ja: '点を結ぶ三角形分割（ドロネー。⚙ で外接円・最小全域木）' },
   { name: 'descent', feature: 'steps', args: ['f', '(4,1)', '0.1', '20'], ja: '勾配降下の歩み（関数・初めの点・歩幅・歩数）' },
   { name: 'act', feature: 'act', args: ['S', 'f', 'g'], ja: '図形 S を写像 f, g とその逆で何回でも写す' },
   { name: 'frame', feature: 'frame', args: ['\\gamma', 'a'], ja: '曲線 γ の t = a での動く標構と接触円' },
@@ -355,6 +355,9 @@ export function viewDefinitionName(source: string): string | null {
     const joined = /[∪∩∖△]/.test(right) && /[[(][^()[\]]*,[^()[\]]*[\])]/.test(right) && !/×/.test(right)
     if (joined || /^(?:\([^()[\]]*,[^()[\]]*\]|\[[^()[\]]*,[^()[\]]*\))$/.test(right)) return plainName(spans[1]) + (spans[2] ?? '')
   }
+  // 点の並びの凸包に付けた名前 A = hull(P)・A = hull(P)∪hull(Q)（core/src/views/measure.rs の set_line）
+  const hull = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=(?=.*\{hull\}\s*\()[^=<>≤≥∈]*$/.exec(text)
+  if (hull && !/^[xyzwr]$/.test(hull[1])) return plainName(hull[1]) + (hull[2] ?? '')
   // 端の行 D(i,0) = …・D(0,j) = … は、書いたままの D(i,0)
   const edge = /^([A-Za-z]|\{\w+\})\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*=/.exec(text)
   if (edge && [edge[2], edge[3]].some((a) => /^\d+$/.test(a))) return `${plainName(edge[1])}(${edge[2]},${edge[3]})`

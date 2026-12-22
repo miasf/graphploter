@@ -1147,6 +1147,19 @@ fn columns(exprs: &[Expr], params: &Params, n: usize) -> Result<(Rc<Vec<Vec<f64>
     Ok((out, done))
 }
 
+/// 乱数の組 $(X, Y)$・組で作った量 `Z` の標本（値の無い標本は除く）。乱数の入らない式・組でない式なら `None`（文書 25 の FV12）
+pub(super) fn cloud_of(e: &Expr, params: &Params) -> Result<Option<Vec<Vec<f64>>>, String> {
+    if !crate::expand::current_defs().views.iter().any(|c| held(c).is_some()) {
+        return Ok(None);
+    }
+    let Ok(Expr::Tuple(parts)) = reading(Which::All, || crate::expand::expand(e, params)) else { return Ok(None) };
+    if !parts.iter().any(random) || parts.iter().any(|p| matches!(p, Expr::Tuple(_))) {
+        return Ok(None);
+    }
+    let (cols, done) = columns(&parts, params, count(DRAWN))?;
+    Ok(Some((0..done).map(|k| cols.iter().map(|c| c[k]).collect::<Vec<f64>>()).filter(|p| p.iter().all(|v| v.is_finite())).collect()))
+}
+
 /// 座標の入った平均（$\mathbb{E}[\cos(xX)]$・$P(xX + Y > 0)$）: 乱数だけの部分を先に列にしておき、点ごとに平均を取る関数
 fn average_curve(parts: Vec<Expr>, what: Statistic, free: Vec<String>, params: &Params) -> Result<Expr, String> {
     if free.len() > 5 {

@@ -59,6 +59,9 @@ const names: [string, string | null][] = [
   [String.raw`L=[1,2,4]`, 'L'],
   [String.raw`L_2=\left[1,2,4\right]`, 'L2'],
   [String.raw`P=[(0,1),(1,2)]`, null],
+  [String.raw`A=\operatorname{hull}(P)`, 'A'],
+  [String.raw`A_1=\operatorname{hull}(P)\cup\operatorname{hull}(Q)`, 'A1'],
+  [String.raw`y=\operatorname{area}(\operatorname{hull}(P))`, null],
   [String.raw`X_{i,j}\sim U(0,1)`, 'X'],
   // 関係・漸近・今までの書き方は、機能の名前でない
   [String.raw`x\sim y`, null],

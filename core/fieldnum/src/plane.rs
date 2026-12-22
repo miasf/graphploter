@@ -515,6 +515,18 @@ impl Delaunay {
         self.tri.iter().filter(|t| t.contains(&FAR)).count()
     }
 
+    /// 点ごとに、外の縁の上か（領分が限りなく広がる点。一直線なら全部）
+    pub fn outer(&self) -> Vec<bool> {
+        let mut out = vec![false; self.p.len()];
+        if self.flat {
+            self.sites().iter().for_each(|&k| out[k as usize] = true);
+        }
+        for v in self.tri.iter().filter(|t| t.contains(&FAR)) {
+            v.iter().filter(|k| **k != FAR).for_each(|&k| out[k as usize] = true);
+        }
+        out
+    }
+
     /// 辺（小さい番号, 大きい番号）。一直線なら、隣どうし
     pub fn edges(&self) -> Vec<[u32; 2]> {
         if self.flat {

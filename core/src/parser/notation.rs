@@ -142,6 +142,9 @@ impl Parser<'_> {
             // 不連続点の集合 D_(f)・{disc}(f)
             Some(Tok::Var(n)) if n == "D" && self.at(k + 2) == Some(&Tok::Sub) && self.close_of(k + 3) == Some(end - 1) && self.function_name(k + 4).is_some() => return end == k + 6,
             Some(Tok::Var(n)) if n == "disc" && self.close_of(k + 2) == Some(end - 1) && self.function_name(k + 3).is_some() => return end == k + 5,
+            // 点の並びの凸包 {hull}(P) と、その境界 ∂{hull}(P)（文書 25 の FV12）
+            Some(Tok::Sym('∂')) if self.at(k + 2) == Some(&Tok::Var("hull".into())) && !self.names.iter().any(|n| n == "hull") => return true,
+            Some(Tok::Var(n)) if n == "hull" && self.close_of(k + 2) == Some(end - 1) && !self.names.contains(n) => return true,
             // 番号つきの集合 A_(n)
             Some(Tok::Var(n)) if self.at(k + 2) == Some(&Tok::Sub) && self.close_of(k + 3) == Some(end - 1) => {
                 return crate::views::measure::numbered_set(n, &Expr::Num(1.0)).is_some();
@@ -447,6 +450,10 @@ impl Parser<'_> {
                 self.expect(Tok::RParen, "閉じ括弧 ')'")?;
                 return Ok(Some(op("mesh", vec![p])));
             }
+            // 点の並びの凸包 |hull(P)|（文書 25 の FV12）
+            if self.at(i + 1) == Some(&Tok::Var("hull".into())) && self.set_like(i) {
+                return Ok(Some(op("size", vec![self.set_in_parens()?])));
+            }
             // その場に書いた集合 |[0,1]∪[2,3]|（区間 1 つの [0,1] は、今までどおり数の並び）
             if self.set_like(i) && !matches!((self.at(i + 1), self.close_of(i + 1), self.close_of(i)), (_, Some(a), Some(b)) if a + 1 == b) && !matches!(self.at(i + 1), Some(Tok::Var(_))) {
                 return Ok(Some(op("size", vec![self.set_in_parens()?])));
@@ -618,6 +625,20 @@ impl Parser<'_> {
                 let Some(f) = self.function_name(i + 2).filter(|_| self.at(i + 3) == Some(&Tok::RParen)) else { return Ok(None) };
                 self.i += 4;
                 Ok(Some(SetE::Named(format!("{}{f}", crate::views::measure::DISCONTINUITIES))))
+            }
+            // 点の並びの凸包 hull(P)（文書 25 の FV12）
+            Tok::Var(name) if name == "hull" && self.at(i + 1) == Some(&Tok::LParen) && !self.names.contains(&name) && !crate::expand::is_slider(&name) => {
+                self.i += 2;
+                let mut args = vec![self.expr()?];
+                while *self.peek() == Tok::Comma {
+                    self.next();
+                    args.push(self.expr()?);
+                }
+                self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+                match crate::views::data::plane::named(&args) {
+                    Some(n) => Ok(Some(SetE::Named(n))),
+                    None => err("集合にする hull( ) の中は、点の並びの名前か、数で書いた点の並びにしてください（ほかの式は、先に P = … の行にしてください）", self.pos()),
+                }
             }
             Tok::Var(name) if name == "D" && self.at(i + 1) == Some(&Tok::Sub) && self.at(i + 4) == Some(&Tok::RParen) => {
                 let Some(f) = self.function_name(i + 3) else { return Ok(None) };
