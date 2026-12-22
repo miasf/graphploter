@@ -167,6 +167,24 @@ impl Form {
         }
     }
 
+    /// δ の近くの文（「→ の左が 0 の δ 以内（ちょうどは除く）に入る所」「→ の左が 1/δ より大きい所」）
+    fn near_text(&self) -> String {
+        match self.targets.as_slice() {
+            [v] if v.is_infinite() && *v > 0.0 => "→ の左が 1/δ より大きい所".into(),
+            [v] if v.is_infinite() => "→ の左が −1/δ より小さい所".into(),
+            _ => format!("→ の左が {} の δ 以内（ちょうどは除く）に入る所", self.target_text()),
+        }
+    }
+
+    /// 図の線の名前
+    fn line_text(&self) -> &'static str {
+        match self.targets.as_slice() {
+            [v] if v.is_infinite() && *v > 0.0 => "→ の左 = 1/δ",
+            [v] if v.is_infinite() => "→ の左 = −1/δ",
+            _ => "→ の左 = 近づく先 ± δ",
+        }
+    }
+
     fn target_text(&self) -> String {
         let t: Vec<String> = self.targets.iter().map(|v| number(*v)).collect();
         let mark = ["⁻", "", "⁺"][(self.side + 1) as usize];

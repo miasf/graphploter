@@ -527,8 +527,11 @@ impl Points {
         out.iter().map(|u| unit(u)).collect()
     }
 
-    /// 値のある標本の 3/4 以上が、丸めに埋もれていないか（24 個で見る）
+    /// 値のある標本の 3/4 以上が、丸めに埋もれていないか（24 個で見る）。軸のすぐそばの向きは、$\frac{1-\cos xy}{x^2y^2}$ のように
+    /// いつも桁落ちしやすいので、ほかの向きがあれば数えない
     fn clear(&self, c: &Center, list: &[(Point, f64)]) -> bool {
+        let broad: Vec<&(Point, f64)> = list.iter().filter(|(u, _)| u.iter().all(|v| v.abs() >= 0.02)).collect();
+        let list = if broad.is_empty() { list.iter().collect() } else { broad };
         let at: Vec<Point> = list.iter().step_by(list.len().div_ceil(24).max(1)).map(|(u, t)| step(&c.z, u, *t)).collect();
         let e: Vec<(usize, f64)> = self.bodies(&at).into_iter().enumerate().filter(|(_, e)| !e.is_nan()).collect();
         let good = e.iter().filter(|(i, e)| self.usable(&at[*i], *e).is_some()).count();
@@ -668,7 +671,8 @@ impl Points {
         (out, pole)
     }
 
-    /// 向き `a`・`b` の間で分母が 0 に近い向きを詰め、そのそばの点を足す。近づくほど大きくなり続けるなら `pole`
+    /// 向き `a`・`b` の間で分母が 0 に近い向きを詰め、そのそばの点を足す。分母の符号が変わり（本当に 0 になる）、近づくほど大きくなり続けるなら
+    /// `pole`。符号が変わらない極小は、ごく小さい正の値で止まることがある（$(x-y^2)^2+x^4$）ので、足した点の値だけで決める
     #[allow(clippy::too_many_arguments)]
     fn beside(&self, c: &Center, den: &Program, (a, b): (&(Point, f64), &(Point, f64)), crossing: bool, d: f64, out: &mut Vec<(Point, f64)>, pole: &mut [bool; 2]) {
         let between = |s: f64| -> Point { a.0.iter().zip(&b.0).map(|(p, q)| p + s * (q - p)).collect() };
@@ -691,6 +695,8 @@ impl Points {
             }
         }
         let root = 0.5 * (lo + hi);
+        // 尾根がごく細いとき（$\frac{x^4}{(x-y^2)^2+x^4}$ の幅は $x^2$）は、底そのものだけが当たる
+        out.extend(at(&[root]).into_iter().flatten());
         for side in [1.0, -1.0] {
             // 向きの差が 2^{-40} より近い所は、座標の丸めで飛び飛びになる
             let points: Vec<(usize, Point, f64)> = at(&(0..=40).map(|j| root + side * f64::from(-j).exp2()).collect::<Vec<_>>())
@@ -706,7 +712,7 @@ impl Points {
                 let tail: Vec<f64> = run.iter().rev().take(9).rev().map(|r| r.1.abs()).collect();
                 let up: Vec<f64> = tail.windows(2).map(|w| w[1] - w[0]).collect();
                 // 半分ずつ近づくごとの増え方が衰えない（ln も）。0 でない有限の値に落ち着くものは衰える
-                if tail.len() == 9 && *far >= 18 && up.iter().all(|u| *u > 1e-9 * tail[8]) && up.windows(2).all(|w| w[1] >= 0.8 * w[0]) {
+                if crossing && tail.len() == 9 && *far >= 18 && up.iter().all(|u| *u > 1e-9 * tail[8]) && up.windows(2).all(|w| w[1] >= 0.8 * w[0]) {
                     pole[usize::from(run[run.len() - 1].1 < 0.0)] = true;
                 }
             }
@@ -768,26 +774,48 @@ impl Points {
         let before = self.walker[which].clone().and_then(|(w, stride)| try_at(&w, found.t).map(|(z, f)| (stride, z, f)));
         let better = |a: &f64, b: &f64| (sign * a).total_cmp(&(sign * b));
         let Some((mut h, mut z, mut now)) = here.into_iter().chain(before).max_by(|a, b| better(&a.2.end.e, &b.2.end.e)) else { return found };
-        let mut left = 80;
-        let mut widest = 0.0f64;
-        while left > 0 && h > 1e-9 * size(&z) {
-            left -= 1;
-            let best = (0..self.n)
-                .flat_map(|i| [h, -h].map(|s| { let mut y = z.clone(); y[i] += s; y }))
-                .filter_map(|y| try_at(&y, now.t))
-                .max_by(|a, b| better(&a.1.end.e, &b.1.end.e));
-            match best.filter(|(_, f)| sign * (f.end.e - now.end.e) > 1e-12 * now.end.e.abs()) {
-                Some((y, f)) => {
-                    (z, now) = (y, f);
-                    h *= 2.0;
-                    widest = widest.max(h);
-                }
-                None => h *= 0.5,
-            }
-            // どこまでも歩けて、値も大きくなり続ける
-            if size(&z) > 1e9 && widest >= size(&z) * 0.1 {
-                now.end.e = sign * f64::INFINITY;
+        // 歩幅を倍にしながら続けて良くなった値と、その向き
+        let mut run = vec![now.end.e];
+        let mut began = size(&z);
+        let mut ahead = None;
+        for _ in 0..80 {
+            if h <= 1e-9 * size(&z) {
                 break;
+            }
+            let moves: Vec<(usize, Option<(Point, Found)>)> = (0..2 * self.n)
+                .map(|m| {
+                    let mut y = z.clone();
+                    y[m / 2] += if m % 2 == 0 { h } else { -h };
+                    (m, try_at(&y, now.t))
+                })
+                .collect();
+            // 前と同じ向きの先が、座標の丸めで段に入れなくなった
+            let wall = ahead.is_some_and(|a: usize| moves[a].1.is_none());
+            let best = moves.into_iter().filter_map(|(m, f)| Some((m, f?))).max_by(|a, b| better(&a.1.1.end.e, &b.1.1.end.e));
+            let best = best.filter(|(_, (_, f))| sign * (f.end.e - now.end.e) > 1e-12 * now.end.e.abs());
+            // 倍々に歩いて、値の増え方が衰えない（x や ln x。arctan x は衰える）まま外へ出て行き止まりなら、限りなく大きい。
+            // 遠くから戻る途中（−x² が 0 に近づく）は、行き止まりでも言わない
+            let up: Vec<f64> = run.windows(2).map(|w| sign * (w[1] - w[0])).collect();
+            let rising = up.len() >= 5 && up[up.len() - 4..].windows(2).all(|w| w[1] >= 0.8 * w[0]);
+            let outward = size(&z) >= 8.0 * began && sign * now.end.e > 0.0;
+            if rising && outward && ((wall && best.is_none()) || size(&z) > 1e9) {
+                now.end.e = sign * f64::INFINITY;
+                self.walker[which] = None;
+                return now;
+            }
+            match best {
+                Some((m, (y, f))) => {
+                    (z, now) = (y, f);
+                    run.push(now.end.e);
+                    ahead = Some(m);
+                    h *= 2.0;
+                }
+                None => {
+                    h *= 0.5;
+                    run = vec![now.end.e];
+                    began = size(&z);
+                    ahead = None;
+                }
             }
         }
         self.walker[which] = Some((z.clone(), (h * 64.0).min(size(&z))));
@@ -856,7 +884,14 @@ impl Nearby for Points {
                 // 線・面に並ぶ: 一番良い中心だけから登り、中心も動かす
                 let Some((j, l)) = seen.max_by(|(_, a), (_, b)| a.pole[which].cmp(&b.pole[which]).then(better(&a.first[which], &b.first[which]))) else { return Ok(None) };
                 let found = self.refine(j, l, which, d);
-                if found.end.e.is_infinite() || self.centers[j].far { found } else { self.walk(self.centers[j].z.clone(), found, which, d) }
+                if found.end.e.is_infinite() || self.centers[j].far {
+                    found
+                } else {
+                    // 一番良い中心からと、原点に近い中心から（遠くまで歩く余地がある）
+                    let near = self.centers[0].z.clone();
+                    let found = self.walk(self.centers[j].z.clone(), found, which, d);
+                    if found.end.e.is_infinite() || j == 0 { found } else { self.walk(near, found, which, d) }
+                }
             } else {
                 let all: Vec<Found> = seen.collect::<Vec<_>>().into_iter().map(|(j, l)| self.refine(j, l, which, d)).collect();
                 let Some(f) = all.into_iter().max_by(better) else { return Ok(None) };
