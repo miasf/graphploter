@@ -46,7 +46,64 @@
 
 #### SN1
 
-まだ
+2026-12-22・クラウド。型と口だけで、図も文も変わっていない（下の「比べた数」）。
+
+**できた口**
+
+| 口 | 場所 | 使う人 |
+|---|---|---|
+| `Formula::Quant { exists, var, range: Option<Box<SetE>>, body }`（`None` は $\mathbb R$）。範囲の中の名前は量化の**外**の名前（$t$ の作用域は中身だけ） | `parser.rs` | 全員 |
+| 文 `@exists(t∈S) 中身`。$S$ は `∈` の右と同じ書き方: `(0,1]`・`[0,∞)`・`⦃0,1,2⦄`・`[0,1]∪(2,3)`・`ℤ`・`ℤ∩[0,5]`・`A`・`∅`・`⦃t∣…⦄`・`[0,2x]`。今までの `@exists(t,0,1)`・`@exists(t)` もそのまま | `Parser::quantifier` | SN2・SN7（`latex.ts` はこの文を出すだけ） |
+| 組の範囲 `@exists((a,b)∈S) 中身`。直積なら名前ごとの入れ子、分けられない集合（関係の名前など）は $\exists a\,\exists b\,((a,b)\in S\land\varphi)$・$\forall a\,\forall b\,((a,b)\in S\Rightarrow\varphi)$ に直す | 同上 | SN7 |
+| `SetE::closed(lo, hi)`、`Eliminator::quant(…, range: Option<&SetE>, …)` | `parser.rs`・`logic.rs` | SN2・SN7 |
+| `bound::names(point, cond, outer)`・`bound::declared(cond, known, out)`（中は今の決まり）・`bound::fresh(k, name)`（` 3:t`）・`bound::shown(name)`（文に出す元の名前） | `bound.rs` | SN3・SN6・SN9・SN10 |
+| `Span`（`is_empty`・`is_point`・`contains`）・`LineSet`（`empty`・`contains`） | `line_set.rs` | SN2・SN4・SN7・SN11・SN12 |
+
+**計画との違い**
+
+- 組の範囲は、計画では `latex.ts` が入れ子にすることになっていた。直積に分けられない集合（$\exists(a,b)\in R$）も同じ文で書けるように、計算エンジンの読み方に入れた。`latex.ts` は組のまま渡せばよい
+- `bound.rs` に、計画の `names` のほかに `declared`・`fresh`・`shown` を足した。`declared` は `set_image.rs` の `declared_inputs` の中身を移したもの（呼ぶ側はそのまま）。SN10 の族は要素の式が無いので、`names` でなく `declared` を使う
+- `names` を呼ぶ所はまだ無い（`substitute_set`・`image_builder` につなぐのは SN3）
+- `line_set.rs` は型と、端の開閉どおりの所属だけ。`solve`・`union`・`inter`・`complement`・`map` は無い（SN4）。`complement` と `solve` には範囲 `dom` が要る
+
+**後の人への注意**
+
+- 開いた端は、まだ閉じた端と同じ図になる。`latex.ts` がまだこの文を出さないので、画面からは届かない。`set_common.rs` の `open_ends_are_still_closed`（SN2）と `other_ranges_are_errors_until_sn7`（SN7）は**今の動きを留めているだけ**なので、直したら正しい答えのテストに替える
+- 範囲を開閉どおりに見る所は 2 つ: `Eliminator::quant`（`logic.rs`）と `quantified`（`equation.rs`。行の先頭の量化）。`quantified` は `compile_logic` より先に**行の文のまま**受けるので、SN3 の付け替えを `compile_logic` の初めだけに入れると、行の先頭の量化に効かない
+- `@exists(i∈⦃1,2⦄)` は誤り（$i$ は虚数単位の字句）。直すなら `Parser::quantifier`（SN3。SN2 も同じ関数を触るので、小さく）
+- `exists_over`（合成・像）は、$A$ が開区間でも閉じた範囲を渡す。所属の条件を中身に入れてあるので、答えは正しい
+
+**テストの道具**（`core/tests/common/sets.rs`。例は `core/tests/set_common.rs` の終わり）
+
+```rust
+#[path = "common/sets.rs"]
+mod sets;
+let s = Sets::new();                                  // 箱 ±5・2D。.half(12.0)・.def("A=⦃…⦄")・.slider("a", 2.0)・.solid()・.fineness(60)
+s.member("⦃x∣x^2<4⦄", &[0.0, 1.9], &[2.0]);          // 入る点・入らない点（数・組 (x, y)・文字列 "1/3"）
+s.same("⦃x∣@exists(t,0,2) x=t^2⦄", "⦃x∣0<=x<=4⦄");   // 描いた形が同じ（点・線の端・○●・長さ・面積）
+s.same_at("A∖B", "⦃x∣0<=x<1⦄", &[0.0, 1.0]);         // 点ごとの所属が同じ
+s.names("⦃($,$^2)∣0<=$<=1⦄", &["t", "s", "k"]);      // 名前を替えてもビットまで同じ
+s.steady("⦃(k,k^2)∣k∈⦃0,1,2⦄⦄");                    // 細かさ 6 通りで、点・線の端・○● の数が同じ
+for (range, lo_open, hi_open) in openings("0", "1") {} // 端の開閉の 4 通り
+let g = s.shape("⦃x∣0<x<=1⦄");                       // g.points・g.ends・g.holes・g.marks・g.solid・g.dashed・g.area・g.kind
+```
+
+所属は、画面と同じ「点 ∈ 集合」の行の答えで見る（消せない量化のある集合は誤りの文で落ちる）。
+
+**比べた数**（変更前後の図の比べ。`core/examples/row_digest.rs` と `web/scripts/sample-rows.mjs`。後の人も使える）
+
+| 比べた行 | 数 | 変わった行（文・点・三角形・線・○ の数） | 座標のビットまでの違い |
+|---|---|---|---|
+| 集合・量化・関係・論理のサンプル（同じサンプルのほかの行も） | 178 | **0** | 変更前どうしでも違う 1 行だけ（「粗い升で解いたポアソン方程式」の 2 行目 $z=g(x,y)$） |
+| `core/tests` に書いてある集合・論理の式（誤りの文も） | 826 | **0** | 0 |
+| 全部のサンプルの全部の行（上の 178 を含む） | 1,533 | **0** | 変更前どうしでも違う 124 行だけ（3D の面が多い。変更の前後で違う行も、この同じ 124 行） |
+
+サンプルのうち論理の 3 行（`minterms`・全加算器）は、この台本では読めず、前後の誤りの文が同じことだけを見た（画面では別の道で描く行）。
+
+```sh
+cd web && node --experimental-strip-types --no-warnings scripts/sample-rows.mjs rows.tsv --tests   # --all で全部の行
+cd core && cargo run --profile fasttest --example row_digest -- rows.tsv 出力.tsv                   # 前と後で流して diff。1,004 行で 10〜20 秒
+```
 
 #### SN2
 

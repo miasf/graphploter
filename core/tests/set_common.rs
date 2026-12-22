@@ -124,7 +124,7 @@ fn tuple_ranges_become_nested() {
     assert_eq!(heads("@forall((a,b)∈R) x+a+b∈A"), heads("@forall(a) @forall(b) ((a,b)∈R⇒x+a+b∈A)"));
     // 区間どうしの直積は、今の計算でそのまま消える
     Sets::new().same("⦃x∣@exists((a,b)∈[0,1]×[0,1]) x=a+b⦄", "⦃x∣@exists(a,0,1) @exists(b,0,1) x=a+b⦄");
-    for bad in ["@exists((a,b)) x=a", "@exists((a,2)∈R) x=a", "@exists(2∈A) x=1", "@exists((a,b),0,1) x=a"] {
+    for bad in ["@exists((a,b)) x=a", "@exists((a,2)∈R) x=a", "@exists(2∈A) x=1", "@exists(i∈⦃1,2⦄) x=1", "@exists((a,b),0,1) x=a"] {
         assert!(parse_formula(bad, &[]).is_err(), "{bad}");
     }
 }
@@ -190,6 +190,9 @@ fn tools_see_points_lines_and_membership() {
     s.same("⦃(x,y)∣x^2+y^2<=1⦄", "⦃(x,y)∣1>=y^2+x^2⦄");
     let ab = Sets::new().def("A=⦃x∣0<=x<=2⦄").def("B=⦃x∣x>=1⦄");
     ab.same_at("A∖B", "⦃x∣0<=x<1⦄", &[-1.0, 0.0, 0.5, 1.0, 2.0]);
+    s.same("⦃x∣@exists(t,0,2) x=t^2⦄", "⦃x∣0<=x<=4⦄");
+    let half = s.shape("⦃x∣0<x<=1⦄");
+    assert!(sets::same_points(&half.holes, &[[0.0; 3]]) && sets::same_points(&half.ends, &[[0.0; 3], [1.0, 0.0, 0.0]]) && (half.solid - 1.0).abs() < 1e-3, "{half:?}");
     s.names("⦃($,$^2)∣0<=$<=1⦄", &["t", "s", "k"]);
     s.steady("⦃(k,k^2)∣k∈⦃0,1,2⦄⦄");
 }
