@@ -9266,6 +9266,50 @@ fn unshifted_gpu2d(source: &equation::Plot, shifted: &equation::Plot, ctx: &Ctx)
     }
 }
 
+/// 値で塗り分ける条件つきの行 z = f(x, y){条件}（#383）なら、その陽関数。
+/// 横・奥の座標を使わない式（定数の平面 z = 1）は、塗り分ける値が 1 つなので入れない（切り取った形の影のまま）
+fn conditional_paint(plot: &equation::Plot) -> Option<&equation::Plot> {
+    use equation::Plot as P;
+    match plot {
+        P::System { base: Some(base), eqs, cuts, .. } if eqs.len() == 1 && !cuts.is_empty() => match &**base {
+            e @ P::Explicit { axis: 2, prog, .. } if prog.uses_var_index(0) || prog.uses_var_index(1) => Some(e),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// z = f(x, y){条件} の 2D の塗り分け（#383）: 条件の無い式と同じ格子の塗り（[`mesh::flat_map`]）を、条件ごとに切り取る。
+/// 条件が縦の座標を使えば（z ≤ 4）、その点の高さ f(x, y) を入れて決める。
+/// 条件の中が表示範囲に比べて小さければ、その周りだけで作り直す（3D の切り取った面と同じ [`fit_to_shape`]）
+fn cut_flat_map(prog: &eval::Program, names: &[String; 3], expr: &parser::Expr, cuts: &[eval::Program], ctx: &Ctx) -> Built {
+    let cut = |g: &eval::Program, pts: &[[f64; 3]]| {
+        if !g.uses_var_index(2) {
+            return system::values_of(g)(pts);
+        }
+        let (xs, ys): (Vec<f64>, Vec<f64>) = pts.iter().map(|p| (p[0], p[1])).unzip();
+        let mut z = vec![num_complex::Complex64::new(0.0, 0.0); pts.len()];
+        prog.eval_batch(&[&xs, &ys], &mut z);
+        let on: Vec<[f64; 3]> = pts.iter().zip(z).map(|(p, z)| [p[0], p[1], eval::as_real(z)]).collect();
+        system::values_of(g)(&on)
+    };
+    let inner = fit_to_shape(ctx.dom, ctx.resolution, |d| {
+        let mut m = mesh::flat_map(prog, d, ctx.resolution, ctx.complex_mode);
+        for g in cuts {
+            system::trim_mesh(&mut m, &mut |pts| cut(g, pts), 12);
+        }
+        m
+    });
+    let mut b = Built { kind: format!("{} の値で塗り分け（不等式で切り取り）", names[2]), inner, ..Default::default() };
+    if ctx.complex_mode == mesh::ComplexMode::Off {
+        b.outline.1 = holes::extruded_lines(expr, prog, names, 2, &ctx.space.with_hidden(ctx.params), ctx.dom, true);
+        for g in cuts {
+            system::clip_segments(&mut b.outline.1, &mut |pts| cut(g, pts), 12);
+        }
+    }
+    b
+}
+
 fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
     use equation::Plot as P;
     // 3 変数の関数は、投影・切り口によらず断面（縦の座標 = 位置 c）の値の塗り（文書 10 の 2.4・SL3）
@@ -9307,11 +9351,20 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             ..Default::default()
         });
     }
+    // 条件つきの z = f(x, y){条件}（#383）: 条件の無い式と同じく値で塗り分け、条件の外だけを塗らない
+    let painted = conditional_paint(plot).filter(|_| !ctx.flat_slice);
+    if let (Some(P::Explicit { prog, names, expr, rotated: false, .. }), P::System { cuts, .. }) = (painted, plot) {
+        return Ok(cut_flat_map(prog, names, expr, cuts, ctx));
+    }
     // 投影: 3次元の図形を作ってから、縦の座標を 0 にする（z = f(x, y) は値で塗り分ける）
     if !ctx.flat_slice && uses_vertical && !matches!(plot, P::Explicit { axis: 2, .. }) {
         let ctx3 = Ctx { flat: false, flat_slice: false, ..ctx.clone() };
         let mut b = build(plot, &ctx3)?.settle();
-        b.kind = format!("{}の投影", b.kind);
+        // 回した z = f(x, y){条件} は、条件の無いときと同じく、回した後の高さ（格子線用の座標の 3 つ目）で塗り分ける
+        b.kind = match painted {
+            Some(P::Explicit { names, .. }) => format!("{} の値で塗り分け（不等式で切り取り）", names[2]),
+            _ => format!("{}の投影", b.kind),
+        };
         // 不等式の領域は、境目の面と表示範囲の端のふたをまとめて平らにする（端で切れた所も塗る）
         if let P::System { eqs, cuts, strict, .. } = plot {
             if eqs.is_empty() {

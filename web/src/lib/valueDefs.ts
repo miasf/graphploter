@@ -1,0 +1,82 @@
+// 引数の無い定義 `A = (行列)`・`\vec b = (1, 2)`・`C = AB`・`h = f \circ g` の行を、計算エンジン用の文の形だけで見分ける（#384）。
+// 隠した行は計算しないので、計算エンジンの答え（defName）が無い。関数・集合・数列の定義は左辺の形で分かるが、
+// この種類は右辺を見ないとパラメータ `a = 2b` や方程式 `y = x^2` と区別できない。
+// 決まりは計算エンジンの `Defs::parse`（core/src/expand.rs）の「引数の無い定義」と同じ: 右辺が行列・組を含むか、
+// ほかの定義の名前を（呼び出さずに）使う。
+
+import { ENGINE_NAMES } from './autoNames.ts'
+
+const ENGINE_NAME_SET = new Set(ENGINE_NAMES)
+
+/** 定義にできない名前（座標・定数・媒介変数・座標系の名前。計算エンジンの definable と同じ） */
+const NOT_DEFINABLE = /^(?:[xyzweituv]|w\d+|t\d+|theta|phi|rho)$/
+
+/** 行が `名前 = 右辺`（関係は = 1 つだけ）なら、名前（A_1 → A1、{vec_b} → vec_b。計算エンジンの名前）と右辺 */
+function plainEquation(source: string): { name: string; rhs: string } | null {
+  const m = /^\s*(?:([A-Za-z])_?(\d*)|\{(\w+)\})\s*=([^=<>≠∈∉⇔⇒]+)$/.exec(source)
+  if (!m) return null
+  const name = m[3] ?? m[1] + m[2]
+  return NOT_DEFINABLE.test(name) ? null : { name, rhs: m[4] }
+}
+
+/** 式が行列 ⟦…⟧ か組 (1, 2) を含むか（関数の引数の括弧 f(1, 2) のカンマは組でない） */
+function hasVectorOrMatrix(text: string): boolean {
+  if (text.includes('⟦')) return true
+  // 開いている括弧ごとに、組の括弧になりうるか（名前の後の括弧は引数）
+  const open: boolean[] = []
+  for (let k = 0; k < text.length; k++) {
+    const c = text[k]
+    if (c === '(') open.push(!/[A-Za-z}'](?:_?\d+)?\s*$/.test(text.slice(0, k)))
+    else if (c === '[') open.push(false)
+    else if (c === ')' || c === ']') open.pop()
+    else if (c === ',') {
+      if (open.length === 0) return false // 1 行に 2 つ以上の式
+      if (open[open.length - 1]) return true
+    }
+  }
+  return false
+}
+
+/** 式が、呼び出さずに使っている名前（`AB` は A と B、`f(x)` の f は入らない。計算エンジンの名前） */
+function namesUsed(text: string): Set<string> {
+  const out = new Set<string>()
+  const add = (name: string, end: number) => {
+    if (!/^\s*\(/.test(text.slice(end))) out.add(name)
+  }
+  for (const m of text.matchAll(/@\w+|\{(\w+)\}|[A-Za-z]+(?:_?\d+)?/g)) {
+    const end = m.index + m[0].length
+    if (m[0].startsWith('@')) continue
+    if (m[1] !== undefined) {
+      add(m[1], end)
+      continue
+    }
+    const word = m[0].replace(/_?\d+$/, '')
+    if (word.length > 1 && ENGINE_NAME_SET.has(word)) continue
+    // 続けて書いた文字は 1 文字ずつの積。数字は最後の文字の添字
+    for (let k = 0; k < word.length - 1; k++) out.add(word[k])
+    add(word[word.length - 1] + m[0].slice(word.length).replace('_', ''), end)
+  }
+  return out
+}
+
+/**
+ * 行ごとの、引数の無い定義の名前（定義でない行は null）。`sources` は計算エンジン用の文（変換できない行・パラメータの行は null）、
+ * `defined` はほかの種類の定義（関数）の名前。`C = AB` は A か B が定義のとき定義なので、増えなくなるまで繰り返す
+ */
+export function valueDefinitionNames(sources: readonly (string | null)[], defined: Iterable<string>): (string | null)[] {
+  const rows = sources.map((s) => (s === null ? null : plainEquation(s)))
+  const uses = rows.map((r) => (r ? namesUsed(r.rhs) : new Set<string>()))
+  const known = new Set(defined)
+  const out = rows.map((r) => (r && hasVectorOrMatrix(r.rhs) ? r.name : null))
+  for (const n of out) if (n) known.add(n)
+  for (let more = true; more; ) {
+    more = false
+    rows.forEach((r, k) => {
+      if (!r || out[k] || ![...uses[k]].some((n) => n !== r.name && known.has(n))) return
+      out[k] = r.name
+      known.add(r.name)
+      more = true
+    })
+  }
+  return out
+}

@@ -1493,6 +1493,24 @@ check('D26 範囲の波括弧', latexToText(String.raw`y=x^2\{0<x\le1\}`), 'y=x^
 check('D26 left-right つきの波括弧', latexToText(String.raw`y=x^2\left\{0<x\le1\right\}`), 'y=x^(2), 0<x<=1')
 check('D26 続けた波括弧', latexToText(String.raw`y=x\{x>0\}\{y<2\}`), 'y=x, x>0, y<2')
 check('D26 lbrace の波括弧', latexToText(String.raw`y=x\left\lbrace x\ge0\right\rbrace`), 'y=x, x>=0')
+// #383: 左辺の無い f(x, y)\{条件\} は、条件の無い f(x, y) と同じく z = f(x, y)（`式, 条件` のままだと、|x|, |y| ≤ 1 の略記の読みで「式 ≤ 1」になる）
+for (const [latex, want] of [
+  [String.raw`\left\lfloor m\left(1-x^2-y^2\right)\right\rfloor\left\{x^2+y^2\le1\right\}`, 'z=floor(m(1-x^(2)-y^(2))), x^(2)+y^(2)<=1'],
+  [String.raw`\sin(3x)y\{x^2+y^2\le1\}`, 'z=sin (3x)y, x^(2)+y^(2)<=1'],
+  [String.raw`xy\{x>0\}\{y<2\}`, 'z=xy, x>0, y<2'],
+  [String.raw`f(x,y)\{x>0\}`, 'z=f(x,y), x>0'],
+  [String.raw`x^2\{0\le x\le1\}`, 'z=x^(2), 0<=x<=1'],
+  // 変えないもの: 関係のある式・組（媒介変数・ベクトル場）・z や媒介変数を使う式・座標を使わない式・波括弧でない略記
+  [String.raw`x^2+y^2=1\{x>0\}`, 'x^(2)+y^(2)=1, x>0'],
+  [String.raw`xy<1\{x>0\}`, 'xy<1, x>0'],
+  [String.raw`(\cos t,\sin t)\{x>0\}`, '( cos t, sin t), x>0'],
+  [String.raw`(-y,x)\{x>0\}`, '(-y,x), x>0'],
+  [String.raw`2(-y,x)\{x>0\}`, '2(-y,x), x>0'],
+  [String.raw`xyz\{x>0\}`, 'xyz, x>0'],
+  [String.raw`tx\{x>0\}`, 'tx, x>0'],
+  [String.raw`a\exp(2)\{x>0\}`, 'a exp (2), x>0'],
+  [String.raw`\left|x\right|,\left|y\right|\le1`, 'abs(x), abs(y)<=1'],
+] as const) check(`#383 ${latex}`, latexToText(latex), want)
 check('D26 陰関数の範囲', latexToText(String.raw`x^2+y^2=4\{y\ge0\}`), 'x^(2)+y^(2)=4, y>=0')
 // 読み替えない物（中身が条件でない・前が関係の記号）
 // 波括弧の並びの定義の行は、有限集合の印 ⦃…⦄（文書 13 の FN0。計算エンジンは式の位置では v=(1,2,3) と同じベクトルに読む）

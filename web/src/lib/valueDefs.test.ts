@@ -1,0 +1,36 @@
+// 引数の無い定義の行（行列・ベクトルなど）の見分け（#384）。実行: npm test
+import { latexToText } from './latex.ts'
+import { valueDefinitionNames } from './valueDefs.ts'
+
+let failures = 0
+function check(name: string, got: unknown, want: unknown) {
+  if (JSON.stringify(got) !== JSON.stringify(want)) {
+    failures++
+    console.log(`NG  ${name}\n    結果: ${JSON.stringify(got)}\n    期待: ${JSON.stringify(want)}`)
+  }
+}
+const raw = String.raw
+const names = (rows: string[], defined: string[] = []) => valueDefinitionNames(rows.map((r) => latexToText(r)), defined)
+
+const A = raw`A=\begin{pmatrix}1&1\\0&1\end{pmatrix}`
+const B = raw`B=\begin{pmatrix}2&0\\0&1\end{pmatrix}`
+
+check('行列', names([A, raw`\vec x^TA\vec x=1`, raw`A(\cos t,\sin t)`]), ['A', null, null])
+check('添字・書体の名前', names([raw`A_1=\begin{pmatrix}1&1\\0&1\end{pmatrix}`, raw`\mathcal{M}=\begin{bmatrix}1&0\\0&2\end{bmatrix}`]), ['A1', 'cal_M'])
+check('ベクトル', names([raw`\vec{b}=\left(1,2,4\right)`, raw`c=2(1,0)`]), ['vec_b', 'c'])
+check('成分がスライダーの行列', names([raw`R=\begin{pmatrix}\cos a&-\sin a\\\sin a&\cos a\end{pmatrix}`, 'a=1']), ['R', null])
+// 行列の名前を使う式（使う行が上にあっても）
+check('行列の積・逆行列', names([raw`P=X(X^TX)^{-1}X^T`, 'C=AB', A, B, raw`X=\begin{pmatrix}1&0\\1&1\\1&2\end{pmatrix}`, 'D=C^{-1}']), ['P', 'C', 'A', 'B', 'X', 'D'])
+check('関数の合成', names([raw`h=f\circ g`, 'k=2h'], ['f', 'g']), ['h', 'k'])
+
+// 定義でないもの: 方程式・パラメータ・関数の呼び出しだけの式・座標と媒介変数の名前・1 行に 2 つ以上の式
+check(
+  '定義でない行',
+  names(['y=x^2', 'a=2b', 'c=f(2)', raw`d=\max(1,2)`, 'R=x^2+y^2', 'x=(1,2)', 't=(1,2)', 'a=1,b=2', raw`(x,y)=(1,2)`, 'AB=C', raw`m=\sin 2`, raw`\theta=(1,2)`], ['f']),
+  Array(12).fill(null),
+)
+check('変換できない行', valueDefinitionNames([null, latexToText(A)], []), [null, 'A'])
+check('自分だけを使う行', names(['a=2a']), [null])
+
+if (failures > 0) throw new Error(`${failures} 件失敗`)
+console.log('valueDefs.ts: すべて成功')

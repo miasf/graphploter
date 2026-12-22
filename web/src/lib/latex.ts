@@ -7168,7 +7168,7 @@ function convertLatex(latex: string): string {
   const curve = bracedCurveRange(latex)
   if (curve !== null) return convertLatex(curve)
   const ranged = peelRangeBraces(latex)
-  if (ranged) return `${convertLatex(ranged.body)}, ${new Converter(tokenize(ranged.cond)).run()}`
+  if (ranged) return `${explicitHeight(convertLatex(ranged.body))}, ${new Converter(tokenize(ranged.cond)).run()}`
   return bigIntervalRow(intervalProductRow(new Converter(rowAbbreviations(tokenize(latex))).run()))
 }
 
@@ -7393,6 +7393,42 @@ function peelRangeBraces(latex: string): { body: string; cond: string } | null {
   if (b < 0 || RANGE_BEFORE.has(toks[b].t)) return null
   const innerEnd = toks[n - (lr ? 2 : 1)].at
   return { body: latex.slice(0, toks[start].at), cond: latex.slice(toks[k].at + toks[k].t.length, innerEnd) }
+}
+
+/**
+ * 範囲の波括弧の付いた、左辺の無い式 `f(x,y)\{条件\}` の本体（計算エンジンの文）に `z=` を付ける（#383）。
+ * 条件の無い `f(x,y)` は計算エンジンが z = f(x, y) と読むが、`f(x,y), 条件` の並びは `|x|, |y| ≤ 1` と同じ略記（どちらも ≤ 1）に読まれるため。
+ * 付けるのは x か y を使う 1 つの式だけ。関係・カンマ・集合の記号のある式、組（媒介変数表示・ベクトル場）、z・w・媒介変数を使う式、
+ * 積分・極限など文字を束縛する命令（Σ・Π・場合分けは除く）を使う式は、そのまま返す
+ */
+function explicitHeight(text: string): string {
+  let depth = 0
+  for (let k = 0; k < text.length; k++) {
+    const c = text[k]
+    if (c === '(' || c === '[') {
+      // 名前（f・f_1・{name}・f'・@sum）の後でない括弧の中のカンマは、引数でなく組 (−y, x)
+      if (c === '(' && !/[A-Za-z}'](?:_?\d+)?\s*$/.test(text.slice(0, k)) && splitsAtTop(text, k)) return text
+      depth++
+    } else if (c === ')' || c === ']') depth--
+    else if (depth === 0 && /[=<>,;:"…≠∈∉⊆⊂⊇⊃⊊∣⇒⇔¬∧∨∪∩∖△∀∃⦃⦄⟦⟧°]/.test(c)) return text
+  }
+  if (/@(?!(?:sum|prod|cases)\b)/.test(text)) return text
+  // 関数の名前・{名前} を除いた、1 文字ずつの名前
+  const letters = text.replace(/@\w+|\{\w+\}/g, ' ').replace(/[A-Za-z]{2,}/g, (w) => (ENGINE_NAME_SET.has(w) ? ' ' : w))
+  return /[xy]/.test(letters) && !/[zwtuv]/.test(letters) ? `z=${text.trimStart()}` : text
+}
+
+/** `text[open]` の括弧の中の、いちばん外側にカンマがあるか */
+function splitsAtTop(text: string, open: number): boolean {
+  let depth = 0
+  for (let k = open; k < text.length; k++) {
+    const c = text[k]
+    if (c === '(' || c === '[' || c === '⟦') depth++
+    else if (c === ')' || c === ']' || c === '⟧') {
+      if (--depth === 0) return false
+    } else if (c === ',' && depth === 1) return true
+  }
+  return false
 }
 
 // ---- 略した書き方の読み替え（2026-12-08 の AB2a。調べた表は「略した書き方の調査」）----
