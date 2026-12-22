@@ -456,7 +456,7 @@ fn magnify(h: &Expr, var: &str, span: &Span, params: &Params) -> f64 {
 }
 
 /// t の周期（t によらなければ 0、周期が分からなければ None）。sin・cos・tan の中の 1 次式から、部分の周期の公倍数を取る
-fn period(e: &Expr, var: &str, params: &Params) -> Option<f64> {
+pub(crate) fn period(e: &Expr, var: &str, params: &Params) -> Option<f64> {
     if !e.uses_var(var) {
         return Some(0.0);
     }

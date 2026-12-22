@@ -157,6 +157,9 @@ fn rd5_big_union_of_intervals() {
 fn rd5_set_equality_message() {
     assert!(kind("⦃x∣x>0⦄ = ⦃x∣x>0⦄ = ⦃x∣x>0⦄").is_ok());
     assert_eq!(graph_core::expand::kind_label().as_deref(), Some("成り立つ（真）"));
-    let e = kind("⦃x∣x>0⦄ = ⦃x∣x>0⦄ + 1").unwrap_err();
-    assert!(e.starts_with("集合どうしの等式"), "{e}");
+    // 右の辺は、1 だけずらした集合（文書 26 の SN18。前は「集合どうしの等式は描けません」の誤り）
+    assert!(kind("⦃x∣x>0⦄ = ⦃x∣x>0⦄ + 1").is_ok());
+    assert!(graph_core::expand::kind_label().is_some_and(|k| k.starts_with("成り立たない（偽）")));
+    let e = kind("⦃x∣x>0⦄ = ⦃x∣x>0⦄ + ⦃x∣").unwrap_err();
+    assert!(!e.is_empty());
 }

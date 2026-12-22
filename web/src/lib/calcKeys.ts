@@ -255,7 +255,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         { ...key('∈', '\\in', '属する（長押しで ∉ 属さない）'), variants: ['\\notin'] },
         key('∣', '\\mid', '集合の区切りの縦線 {点 ∣ 条件}（消してしまったときに。約数 d ∣ 12 にも）'),
         key('∩', '\\cap', '共通部分'),
-        key('∪', '\\cup', '和集合'),
+        // 集合の計算 A + B・近傍・凸包（文書 26 の SN18）は長押し
+        { ...key('∪', '\\cup', '和集合（長押しで、点どうしを足した全部 A + B・集合までの距離が r より小さい所・有限個の点の凸包）'), variants: ['#?+#?', '\\left\\{p\\mid d\\left(p,#?\\right)<#?\\right\\}', '\\operatorname{conv}\\left(\\left\\{#?,#?,#?\\right\\}\\right)'] },
         key('∖', '\\setminus', '差集合'),
         key('Aᶜ', '#@^{c}', '補集合'),
       ],
@@ -297,7 +298,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
           variants: ['\\mathbb{1}_{#?}'],
         },
         // 写像の矢印の形とエピグラフ（文書 13 の RL2・PO1。文書 21 の RD15 で棚に入れた）
-        key('f:A→B', 'f\\colon #?\\to #?,\\ x\\mapsto #?', '写像の定義 f: A → B, x ↦ 式（f(2)・y = f(x) と関数のように使える。値は x が A に、値が B に入るときだけ）'),
+        { ...key('f:A→B', 'f\\colon #?\\to #?,\\ x\\mapsto #?', '写像の定義 f: A → B, x ↦ 式（f(2)・y = f(x) と関数のように使える。値は x が A に、値が B に入るときだけ。長押しで定義域 dom f・値域 ran f・最小や最大を取る点の集合 argmin・argmax）'), variants: ['\\operatorname{dom}#?', '\\operatorname{ran}#?', '\\operatorname{argmin}_{x\\in\\left[#?,#?\\right]}#?', '\\operatorname{argmax}_{x\\in\\left[#?,#?\\right]}#?'] },
         { ...key('epi', '\\operatorname{epi}#?', 'エピグラフ epi f = {(x, y) | y ≥ f(x)}（f は 1 変数の関数の名前。長押しでハイポグラフ hypo f）'), variants: ['\\operatorname{hypo}#?'] },
       ],
     ],

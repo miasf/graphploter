@@ -1139,6 +1139,13 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
             i += len + 2;
             continue;
         }
+        // 集合の計算 `⟪A+B⟫`（views/setmath が包む。文書 26 の SN18）は、集合の名前 1 つ
+        if matches!(c, '⟪' | '⟬') {
+            let Some((name, end)) = crate::views::setmath::token(&chars, i) else { return err("集合の計算の括弧が閉じていません", i) };
+            out.push(Token { tok: Tok::Var(name), pos: i });
+            i = end + 1;
+            continue;
+        }
         // `@名前`（新しい演算子）。名前は英字の並び全部
         if c == '@' {
             let mut end = i + 1;
@@ -3065,7 +3072,7 @@ fn parse_system_reading(src: &str, names: &[String], index: bool) -> Result<Vec<
 // ---------------------------------------------------------------------------
 
 /// 論理・集合の記号（この文字を含む式は、論理式として読む）
-pub const LOGIC_CHARS: &str = "∧∨¬⇒⇐⇔⊕⊼⊽∩∪∖△∈∉∋≠⊤⊥∅ℝℤℕℂℚ⦃⦄ᶜ∁∂∼≼≺≽≻";
+pub const LOGIC_CHARS: &str = "⟪⟫∧∨¬⇒⇐⇔⊕⊼⊽∩∪∖△∈∉∋≠⊤⊥∅ℝℤℕℂℚ⦃⦄ᶜ∁∂∼≼≺≽≻";
 
 /// 集合の包含の記号（文書 21 の RD14・D20）: ⊂ は ⊆ と同じ（等しくてもよい）、⊊ は真部分集合、⊄・⊈ は否定。⊃ の仲間は左右を入れ替えて読む
 pub const SUBSET_CHARS: &str = "⊂⊆⊊⊃⊇⊋⊄⊈⊅⊉";

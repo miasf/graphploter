@@ -1,0 +1,609 @@
+//! 集合の計算（文書 26 の SN18）: 定義域 $\operatorname{dom}f$・値域 $\operatorname{ran}f$、和 $A+B=\{a+b\}$・差・倍・ずらし、
+//! 点と集合の距離 $d(p,A)$、$\operatorname{argmin}$・$\operatorname{argmax}$、有限個の点の凸包 $\operatorname{conv}$。
+//!
+//! - 行と定義の文の中の計算を、`setmath/mark.rs` が名前 1 つ `⟪A+B⟫` に包む（距離は `@setdist(p,⟪A⟫)`）。包んだ名前は、集合の名前の
+//!   来る所ならどこでも使え（∈・∩・∂・測度）、中身は使う所で [`calc`] が今の定義とスライダーから計算する
+//! - 数直線の区間と有限集合は端どうしの和（開閉も）。平面は、凸多角形を円板の幅だけ太らせた形（`setmath/convex.rs`）の合併どうしなら閉じた形、
+//!   どちらかが有限集合ならずらした写しの合併（どんな集合でも正確）、ほかは $\{p\mid\exists q\in B,\ p-q\in A\}$ を ∃ を消す道へ渡す
+//! - 倍とずらしは、どんな集合でも、所属の式の代入（曲線は像の式）で正確
+//! - テストは `core/tests/set_math.rs`
+
+use std::cell::{Cell, RefCell};
+
+use super::{Row, Shaped};
+use crate::expand::{Def, Expander, Val};
+use crate::functions::Func;
+use crate::logic::{Lit, Op};
+use crate::parser::{BinOp, Expr, Formula, SetE};
+
+mod argmin;
+mod convex;
+mod dist;
+mod mark;
+mod shape;
+
+use convex::{Body, Num};
+use mark::{Kind, Names, Place, Term};
+use shape::Seg;
+
+/// 集合の計算を包む括弧（解析器は、中身ごと名前 1 つと読む）。中の字は、行の文を字の並びで見る所（= や ∣ で分けるなど）に
+/// 見えないように、使わない字の番号（[`HIDDEN`] だけずらしたもの）で書く
+const OPEN: char = '⟪';
+const CLOSE: char = '⟫';
+/// 距離の相手の集合を包む括弧。名前は ⟪…⟫ と同じになる（数の行 $d(p,A)$ が、集合の記号のある行と読まれないように、文字だけ変える）
+const OPEN_VALUE: char = '⟬';
+const CLOSE_VALUE: char = '⟭';
+
+/// `chars[at]` が集合の計算の開き括弧なら、その名前と、閉じ括弧の位置（解析器の字句から）
+pub(crate) fn token(chars: &[char], at: usize) -> Option<(String, usize)> {
+    let mut depth = 0;
+    let end = (at..chars.len()).find(|&k| {
+        depth += i32::from(matches!(chars[k], OPEN | OPEN_VALUE)) - i32::from(matches!(chars[k], CLOSE | CLOSE_VALUE));
+        depth == 0
+    })?;
+    let inner = chars[at + 1..end].iter().map(|c| (*c as u32).checked_sub(HIDDEN).and_then(char::from_u32).unwrap_or(*c));
+    (end > at).then(|| (format!("{OPEN}{}{CLOSE}", inner.collect::<String>()), end))
+}
+
+/// 包んだ中の字のずらし（私用の面）
+const HIDDEN: u32 = 0xF0000;
+
+/// 文を包む（`value` なら、式の中の距離の相手）
+fn wrapped(text: &str, value: bool) -> String {
+    let inner: String = text.chars().map(|c| char::from_u32(c as u32 + HIDDEN).unwrap_or(c)).collect();
+    if value { format!("{OPEN_VALUE}{inner}{CLOSE_VALUE}") } else { format!("{OPEN}{inner}{CLOSE}") }
+}
+
+/// 包んだ名前（集合の計算）か
+pub(crate) fn is_made(name: &str) -> bool {
+    content(name).is_some()
+}
+
+/// 包んだ名前の中身
+fn content(name: &str) -> Option<&str> {
+    name.strip_prefix(OPEN)?.strip_suffix(CLOSE)
+}
+
+thread_local! {
+    /// 計算の入れ子の深さ（自分自身を使う定義で終わらなくなるのを止める）
+    static DEPTH: Cell<u32> = const { Cell::new(0) };
+    /// 計算できなかった名前と、その理由
+    static REASON: RefCell<Option<(String, String)>> = const { RefCell::new(None) };
+}
+
+/// 包んだ名前の集合（[`crate::expand::set_def`] から）。計算できなければ None（理由は [`reason`]）
+pub(crate) fn named_set(name: &str) -> Option<SetE> {
+    match calc(content(name)?) {
+        Ok(s) => Some(s),
+        Err(e) => {
+            REASON.with(|r| *r.borrow_mut() = Some((name.into(), e)));
+            None
+        }
+    }
+}
+
+/// 包んだ名前が計算できなかった理由
+pub(crate) fn reason(name: &str) -> Option<String> {
+    content(name)?;
+    let known = REASON.with(|r| r.borrow().as_ref().filter(|r| r.0 == name).map(|r| r.1.clone()));
+    known.or_else(|| Some(format!("{} を計算できません", mark::shown(content(name)?))))
+}
+
+// ---------------------------------------------------------------------------
+// 文を見る
+// ---------------------------------------------------------------------------
+
+/// 今の定義での、名前の見分け
+fn with_names<T>(marked: bool, f: impl FnOnce(&Names) -> T) -> T {
+    let defs = crate::expand::current_defs();
+    let sliders = crate::expand::sliders();
+    let set = |n: &str| match defs.get(n) {
+        Some(Def::Set(s)) => Some(s.clone()),
+        _ => defs.lists.get(n).cloned(),
+    };
+    let listed = |n: &str| defs.lists.contains_key(n);
+    let known = |n: &str| sliders.contains_key(n) || matches!(defs.get(n), Some(Def::Value(_)));
+    let function = |n: &str| match defs.get(n) {
+        Some(Def::Function { args, .. }) => Some(args.len()),
+        _ => None,
+    };
+    f(&Names { set: &set, known: &known, function: &function, listed: &listed, marked })
+}
+
+/// 集合の計算・距離のある行
+pub fn row(row: &Row) -> Result<Shaped, String> {
+    // 計算で決めた集合の名前だけの行（`C=A+B` の C）も、集合の行の道で
+    let made = |n: &str| matches!(crate::expand::current_defs().get(n), Some(Def::Set(SetE::Named(c))) if content(c).is_some());
+    if made(&super::unwritten(row.source)) {
+        return super::lines::read_row(row, true);
+    }
+    if !mark::maybe(row.source) {
+        return Ok(Shaped::No);
+    }
+    let Some((text, set)) = with_names(super::lines::marked(row.settings), |n| mark::line(row.source, n))? else { return Ok(Shaped::No) };
+    // 誤りは、書いた式の言葉で先に出す
+    let chars: Vec<char> = text.chars().collect();
+    let mut k = 0;
+    while let Some(at) = (k..chars.len()).find(|&j| matches!(chars[j], OPEN | OPEN_VALUE)) {
+        let Some((name, end)) = token(&chars, at) else { break };
+        calc(content(&name).unwrap_or_default())?;
+        k = end + 1;
+    }
+    if !set {
+        return Ok(Shaped::Rewrite(text));
+    }
+    let new = Row { source: &text, params: row.params, space: row.space, view: row.view, flat: row.flat, coarse: row.coarse, draw: row.draw, settings: row.settings };
+    // 数直線の集合・点の集合は、集合の行の道（views/lines.rs）で
+    Ok(match super::lines::read_row(&new, true)? {
+        Shaped::No => Shaped::Rewrite(text),
+        s => s,
+    })
+}
+
+/// 定義の行の中の集合の計算・距離を書き直す（[`crate::expand::Defs::parse`] から）。`C=A+B` は `C=⟪A+B⟫`（集合の定義）になる
+pub(crate) fn definitions(lines: Vec<String>, params: &crate::eval::Params) -> Vec<String> {
+    if !lines.iter().any(|l| mark::maybe(l)) {
+        return lines;
+    }
+    let heads: Vec<(String, usize)> = lines.iter().filter_map(|l| crate::parser::definition_head(l)).map(|(n, a)| (n, a.len())).collect();
+    // 定義の行の名前と右辺（集合でない行も）
+    let parts = |l: &str| -> Option<(String, String)> {
+        let (left, right) = l.split_once('=')?;
+        let name = crate::expand::set_def_name(left);
+        (!name.is_empty() && name.chars().all(char::is_alphanumeric) && crate::expand::definable(&name) && !params.contains_key(&name)).then(|| (name, right.trim().to_string()))
+    };
+    let mut lines = lines;
+    let mut sets: std::collections::BTreeMap<String, SetE> = Default::default();
+    let mut lists: std::collections::BTreeSet<String> = Default::default();
+    for round in 0.. {
+        let before = sets.len();
+        let mut values: Vec<String> = Vec::new();
+        for l in &lines {
+            let Some((name, right)) = parts(l) else { continue };
+            let list = crate::expand::brace_list_line(l).is_some();
+            if list {
+                lists.insert(name.clone());
+            }
+            if right.chars().any(|c| crate::parser::LOGIC_CHARS.contains(c)) {
+                if let Some(s) = crate::parser::parse_formula(&right, &[]).ok().as_ref().and_then(crate::logic::as_set) {
+                    sets.entry(name).or_insert(s);
+                    continue;
+                }
+            }
+            values.push(name);
+        }
+        if round > 0 && sets.len() == before {
+            break;
+        }
+        let set = |n: &str| sets.get(n).cloned();
+        let known = |n: &str| params.contains_key(n) || values.iter().any(|v| v == n);
+        let function = |n: &str| heads.iter().find(|h| h.0 == n).map(|h| h.1);
+        let listed = |n: &str| lists.contains(n);
+        let names = Names { set: &set, known: &known, function: &function, listed: &listed, marked: false };
+        let new: Vec<String> = lines
+            .iter()
+            .map(|l| if mark::maybe(l) { mark::line(l, &names).ok().flatten().map_or_else(|| l.clone(), |(t, _)| t) } else { l.clone() })
+            .collect();
+        if new == lines {
+            break;
+        }
+        lines = new;
+    }
+    lines
+}
+
+// ---------------------------------------------------------------------------
+// 計算
+// ---------------------------------------------------------------------------
+
+/// 数とスライダーだけの式の値
+fn number(e: &Expr) -> Option<Num> {
+    let sliders = crate::expand::sliders();
+    let e = crate::expand::expand(e, &sliders).ok()?;
+    let p = crate::eval::Program::compile_with(&e, &[], &sliders).ok()?;
+    crate::expand::note_params(p.used_params());
+    let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+    p.eval_batch(&[], &mut out);
+    let v = crate::eval::as_real(out[0]);
+    let q = crate::linalg::rational_value(&e, &sliders);
+    let e = e.substitute(&|n: &str| sliders.get(n).map(|c| Expr::Num(c.re)));
+    v.is_finite().then(|| Num::new(e, v, q))
+}
+
+/// 点か数の文の、成分の値
+fn point(text: &str) -> Result<Vec<Num>, String> {
+    let e = crate::parser::parse_with(text, &crate::expand::names()).map_err(|e| e.to_string())?;
+    let sliders = crate::expand::sliders();
+    let e = crate::expand::expand(&e, &sliders)?;
+    let parts = match e {
+        Expr::Tuple(v) => v,
+        e => vec![e],
+    };
+    parts
+        .iter()
+        .map(|e| {
+            if let Some(e) = crate::eval::param_error_in(e, &[], &sliders) {
+                return Err(e);
+            }
+            number(e).ok_or_else(|| format!("{} の値が決まりません", mark::shown(text)))
+        })
+        .collect()
+}
+
+/// 包んだ中身の集合
+fn calc(text: &str) -> Result<SetE, String> {
+    if DEPTH.with(Cell::get) > 32 {
+        return Err("集合の計算が、自分自身を使っています".into());
+    }
+    DEPTH.with(|d| d.set(d.get() + 1));
+    let out = with_names(true, |n| evaluate(text, n));
+    DEPTH.with(|d| d.set(d.get() - 1));
+    let s = out?;
+    // 区間の並びに読めれば、端のはっきりした区間に（dom √(x − 1) は [1, ∞)）
+    Ok(match &s {
+        SetE::Builder { .. } if dims(&s)? == 1 => shape::segments(&s).map_or(s, shape::line_set),
+        _ => s,
+    })
+}
+
+fn dims(s: &SetE) -> Result<usize, String> {
+    crate::logic::arity(s, &crate::expand::set_def)
+}
+
+fn evaluate(text: &str, names: &Names) -> Result<SetE, String> {
+    let chars: Vec<char> = text.chars().collect();
+    let Some(terms) = names.arithmetic(&chars, Place::Set) else { return operand(text, names) };
+    let single = matches!(terms.as_slice(), [Term::Set { .. }]);
+    let mut total: Option<SetE> = None;
+    let mut shift: Vec<(bool, String)> = Vec::new();
+    // 点の成分の数は集合に合わせるので、(0,1) は集合の成分の数で点か区間かを決める
+    let mut unsure: Vec<Term> = Vec::new();
+    for t in terms {
+        match &t {
+            Term::Point { minus, text } => shift.push((*minus, text.clone())),
+            Term::Set { set, .. } if !single && set.starts_with('(') && mark::listed_points(&set.chars().collect::<Vec<_>>()).is_none() && names.kind(&set.chars().collect::<Vec<_>>()) == Kind::Maybe => unsure.push(t),
+            Term::Set { minus, by, set } => {
+                let s = scaled(operand(set, names)?, *minus, by)?;
+                total = Some(match total {
+                    Some(a) => sum(&a, &s, text)?,
+                    None => s,
+                });
+            }
+        }
+    }
+    let mut total = match total {
+        Some(t) => t,
+        // 区間だけの和 (0,1)+(2,3)（集合の位置）
+        None => SetE::Finite(vec![Expr::Num(0.0)]),
+    };
+    let k = dims(&total)?;
+    for t in unsure {
+        let Term::Set { minus, by, set } = t else { continue };
+        if k == 1 {
+            total = sum(&total, &scaled(operand(&set, names)?, minus, &by)?, text)?;
+            continue;
+        }
+        let c = factor(minus, &by)?;
+        let p: Vec<Num> = point(&set)?.iter().map(|v| v.mul(&c)).collect();
+        total = moved_by(&total, &p, k, text)?;
+    }
+    for (minus, p) in shift {
+        let p: Vec<Num> = point(&p)?.into_iter().map(|v| if minus { v.neg() } else { v }).collect();
+        total = moved_by(&total, &p, k, text)?;
+    }
+    Ok(total)
+}
+
+fn moved_by(s: &SetE, p: &[Num], k: usize, text: &str) -> Result<SetE, String> {
+    if p.len() != k && k > 0 {
+        return Err(format!("{} は、成分の数が違うので計算できません（集合の点は {k} 個、足す点は {} 個）", mark::shown(text), p.len()));
+    }
+    Ok(shape::moved(s, &Num::whole(1), p))
+}
+
+fn factor(minus: bool, by: &[(String, bool)]) -> Result<Num, String> {
+    let mut c = Num::whole(if minus { -1 } else { 1 });
+    for (text, divide) in by {
+        let p = point(text)?;
+        let [v] = p.as_slice() else { return Err(format!("集合に掛ける {} は、数にしてください", mark::shown(text))) };
+        if *divide && v.is_zero() {
+            return Err(format!("{} が 0 なので、集合を割れません", mark::shown(text)));
+        }
+        c = if *divide { c.div(v) } else { c.mul(v) };
+    }
+    Ok(c)
+}
+
+fn scaled(s: SetE, minus: bool, by: &[(String, bool)]) -> Result<SetE, String> {
+    if !minus && by.is_empty() {
+        return Ok(s);
+    }
+    let c = factor(minus, by)?;
+    let k = dims(&s)?;
+    if k == 0 {
+        return Ok(s);
+    }
+    let zero = vec![Num::whole(0); k];
+    if c.is_zero() {
+        // 0 倍は原点だけ（空集合なら空）
+        return match shape::is_empty(&s) {
+            Some(true) => Ok(SetE::Empty),
+            Some(false) => Ok(SetE::Finite(vec![crate::logic::tuple_of(vec![Expr::Num(0.0); k])])),
+            None => Err("0 倍にした集合が空かどうかは、数値では決められません".into()),
+        };
+    }
+    Ok(shape::moved(&s, &c, &zero))
+}
+
+/// 演算の相手 1 つ（`A`・`[0,1)`・`(A∪B)`・`{dom} f`）
+fn operand(text: &str, names: &Names) -> Result<SetE, String> {
+    let chars: Vec<char> = text.chars().collect();
+    if let Some((k, rest)) = mark::keyword(&chars, names) {
+        let rest: String = rest.iter().collect();
+        return match k {
+            "dom" => domain(&rest),
+            "ran" => range(&rest),
+            "conv" => convex_hull(&rest, names),
+            k => argmin::set(k == "argmax", &rest, names),
+        };
+    }
+    let marked = match mark::listed_points(&chars) {
+        Some(list) => list,
+        None => names.mark(&chars, Place::Set, &[])?,
+    };
+    let set = crate::parser::parse_set(&marked, &crate::expand::names()).map_err(|e| e.to_string())?;
+    // (0,1) のような括弧だけの集合の計算は、そのまま
+    let mut s = set;
+    for _ in 0..64 {
+        match &s {
+            SetE::Named(n) => s = crate::expand::set_def(n).ok_or_else(|| reason(n).unwrap_or_else(|| format!("集合 {n} は定義されていません")))?,
+            _ => break,
+        }
+    }
+    dims(&s)?;
+    Ok(s)
+}
+
+/// A + B
+fn sum(a: &SetE, b: &SetE, text: &str) -> Result<SetE, String> {
+    let (k, l) = (dims(a)?, dims(b)?);
+    if k == 0 || l == 0 {
+        return Ok(SetE::Empty);
+    }
+    if k != l {
+        return Err(format!("{} は、点の成分の数が {k} 個と {l} 個で違うので計算できません", mark::shown(text)));
+    }
+    if k == 1 {
+        if let (Some(a), Some(b)) = (shape::segments(a), shape::segments(b)) {
+            return Ok(shape::line_set(a.iter().flat_map(|p| b.iter().map(|q| p.sum(q))).collect()));
+        }
+    }
+    if k == 2 {
+        if let (Some(a), Some(b)) = (shape::bodies(a), shape::bodies(b)) {
+            return Ok(shape::plane_set(a.iter().flat_map(|p| b.iter().map(|q| p.sum(q))).collect()));
+        }
+    }
+    // 直積どうしは、軸ごとの和
+    if let (Some(p), Some(q)) = (shape::factors(a), shape::factors(b)) {
+        if p.len() == k && q.len() == k {
+            return p.iter().zip(&q).map(|(p, q)| sum(p, q, text)).collect::<Result<_, _>>().map(SetE::Product);
+        }
+    }
+    // 有限集合: ずらした写しの合併
+    for (few, other) in [(a, b), (b, a)] {
+        if let Some(points) = shape::points(few) {
+            let copies: Vec<SetE> = points.iter().map(|p| shape::moved(other, &Num::whole(1), p)).collect();
+            return Ok(shape::union(copies));
+        }
+    }
+    if k == 2 {
+        for (half, other) in [(a, b), (b, a)] {
+            if let (Some(h), Some(v)) = (shape::half_plane(half), shape::bodies(other)) {
+                return Ok(shape::union(v.iter().map(|b| shape::half_plane_sum(&h, b)).collect()));
+            }
+        }
+    }
+    shape::swept(a, b, k, text)
+}
+
+// ---------------------------------------------------------------------------
+// 定義域・値域・凸包
+// ---------------------------------------------------------------------------
+
+/// 関数の名前か式の、値の式と、変数の数
+fn function(text: &str) -> Result<(Expr, usize), String> {
+    let chars: Vec<char> = text.chars().collect();
+    let sliders = crate::expand::sliders();
+    let e = crate::parser::parse_with(text, &crate::expand::names()).map_err(|e| e.to_string())?;
+    if let Expr::Var(f) = &e {
+        if let Some((k, _)) = crate::expand::function_sides(f) {
+            crate::expand::note_used(f);
+            let at = crate::logic::components(&crate::logic::standard_point(k)?);
+            return Ok((crate::expand::expand(&Expr::Apply { name: f.clone(), primes: 0, args: at }, &sliders)?, k));
+        }
+    }
+    let _ = chars;
+    let mut vars = Vec::new();
+    e.collect_vars(&mut vars);
+    let k = vars.iter().filter_map(|v| crate::equation::coord_index(v)).map(|k| k + 1).max();
+    match k {
+        Some(k @ 1..=3) => Ok((crate::expand::expand(&e, &sliders)?, k)),
+        _ => Err(format!("{0} は関数として決めてください（{0}(x) = … の行）。式なら x の式で書きます", mark::shown(text.trim()))),
+    }
+}
+
+/// 値のある条件（場合分けは、合う場合の条件と、その式の値のある条件）
+fn defined(e: &Expr) -> Option<Formula> {
+    if let Some(f) = crate::logic::domain(e) {
+        return Some(f);
+    }
+    match e {
+        Expr::Neg(a) => defined(a),
+        Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => Some(Formula::And(vec![defined(a)?, defined(b)?])),
+        // 場合分けの節: [条件の数, 狭い不等号の印, 条件…, 値] の並び
+        Expr::Call(Func::Piece, args) => {
+            let (mut out, mut passed) = (Vec::new(), Vec::new());
+            let mut rest = args.as_slice();
+            while let [Expr::Num(n), Expr::Num(strict), more @ ..] = rest {
+                let (conds, more) = more.split_at_checked(*n as usize)?;
+                let (value, more) = more.split_first()?;
+                let lit = |(k, m): (usize, &Expr)| {
+                    let op = if *strict as u64 >> k & 1 == 1 { Op::Lt } else { Op::Le };
+                    crate::logic::lit_formula(Lit { l: Expr::Num(0.0), op, r: m.clone() })
+                };
+                let here = Formula::And(conds.iter().enumerate().map(lit).collect());
+                let mut all: Vec<Formula> = passed.clone();
+                all.push(here.clone());
+                all.push(defined(value)?);
+                out.push(Formula::And(all));
+                passed.push(Formula::Not(Box::new(here)));
+                rest = more;
+            }
+            Some(Formula::Or(out))
+        }
+        _ => None,
+    }
+}
+
+const NO_DOMAIN: &str = "値のある範囲の分からない関数が入っているので、定義域は数値では決められません";
+
+/// 関係（集合で書いた写像）の、左の側・右の側の点
+fn side_of(text: &str, left: bool) -> Option<Result<SetE, String>> {
+    let Ok(Expr::Var(r)) = crate::parser::parse_with(text, &[]) else { return None };
+    let s = crate::expand::set_def(&r)?;
+    let make = || {
+        let (l, k) = crate::logic::sides(&s, &crate::expand::set_def)?;
+        let n = if left { l } else { k };
+        let holes = crate::logic::placeholders(l + k - n);
+        let at = crate::logic::standard_point(n)?;
+        let shown = crate::logic::components(&at);
+        let all: Vec<Expr> = if left { shown.into_iter().chain(holes.clone()).collect() } else { holes.iter().cloned().chain(shown).collect() };
+        let cond = crate::logic::exists_over(&holes, None, Formula::In(crate::logic::tuple_of(all), s.clone()))?;
+        Ok(SetE::Builder { point: at, cond: Box::new(cond) })
+    };
+    Some(make())
+}
+
+/// 定義域
+fn domain(text: &str) -> Result<SetE, String> {
+    if let Some(s) = side_of(text, true) {
+        return s;
+    }
+    let (e, k) = function(text)?;
+    let parts = crate::logic::components(&e);
+    let conds: Vec<Formula> = parts.iter().map(defined).collect::<Option<_>>().ok_or(NO_DOMAIN)?;
+    if conds.iter().all(|c| *c == Formula::True) {
+        return Ok(if k == 1 { SetE::Numbers('ℝ') } else { SetE::Product(vec![SetE::Numbers('ℝ'); k]) });
+    }
+    Ok(SetE::Builder { point: crate::logic::standard_point(k)?, cond: Box::new(Formula::And(conds)) })
+}
+
+/// 値域。1 変数で、定義域の全部での像の端が決まるときだけ
+fn range(text: &str) -> Result<SetE, String> {
+    if let Some(s) = side_of(text, false) {
+        return s;
+    }
+    let (e, k) = function(text)?;
+    let undecided = || format!("{} の値域は、数値では決められません", mark::shown(text.trim()));
+    if k != 1 || matches!(e, Expr::Tuple(_)) {
+        return Err(format!("{}（数を 1 つ入れて数が 1 つ出る関数だけ）", undecided()));
+    }
+    let sliders = crate::expand::sliders();
+    note_sliders(&e);
+    let cond = defined(&e).ok_or_else(undecided)?;
+    let mut on = argmin::solved(&cond, "x")?.filter(|s| s.complete).ok_or_else(undecided)?;
+    on = argmin::one_period(on, &e, "x");
+    let image = on.map(&e, "x", &sliders);
+    if !image.complete {
+        return Err(undecided());
+    }
+    Ok(shape::line_set(image.spans.iter().map(Seg::of_span).collect()))
+}
+
+/// 式に出るスライダーを「使った」に数える
+fn note_sliders(e: &Expr) {
+    let sliders = crate::expand::sliders();
+    let mut vars = Vec::new();
+    e.collect_vars(&mut vars);
+    vars.retain(|v| sliders.contains_key(v));
+    crate::expand::note_params(&vars);
+}
+
+/// 有限個の点（同じ半径の円板も）の凸包
+fn convex_hull(text: &str, names: &Names) -> Result<SetE, String> {
+    const ONLY: &str = "conv は、数直線か平面の、有限個の点・線分・多角形・同じ半径の円板の凸包だけを計算できます";
+    let chars: Vec<char> = text.chars().collect();
+    let set = if names.kind(&chars) != Kind::No || names.arithmetic(&chars, Place::Set).is_some() {
+        operand(text, names)?
+    } else {
+        // 点の並び P=[(0,0),(1,2)]・波括弧の並び（保存した行では丸括弧で届く）
+        let sliders = crate::expand::sliders();
+        let e = crate::parser::parse_with(text, &crate::expand::names()).map_err(|e| e.to_string())?;
+        match crate::expand::expand(&e, &sliders)? {
+            Expr::Tuple(v) | Expr::List(v) => SetE::Finite(v),
+            _ => return Err(ONLY.into()),
+        }
+    };
+    match dims(&set)? {
+        0 => Ok(SetE::Empty),
+        1 => {
+            let segs = shape::segments(&set).ok_or(ONLY)?;
+            Ok(Seg::hull(&segs).map_or(SetE::Empty, |s| shape::line_set(vec![s])))
+        }
+        2 => {
+            let bodies = shape::bodies(&set).ok_or(ONLY)?;
+            let Some(first) = bodies.first() else { return Ok(SetE::Empty) };
+            let same = bodies.iter().all(|b| b.r.cmp(&first.r) == std::cmp::Ordering::Equal && b.uniform() == Some(true));
+            if !same {
+                return Err(ONLY.into());
+            }
+            let hull = Body::hull(bodies.iter().flat_map(|b| b.v.clone()).collect()).ok_or(ONLY)?;
+            Ok(shape::plane_set(vec![Body { r: first.r.clone(), ..hull }]))
+        }
+        _ => Err(ONLY.into()),
+    }
+}
+
+/// 点の p ノルム $\lVert(x,y)\rVert_p$（座標などの文字の入った組。数だけの組・関数のノルムは今までの道で、ここは None）
+pub(super) fn point_norm(x: &mut Expander, args: &[Expr]) -> Result<Option<Val>, String> {
+    let [p, power] = args else { return Ok(None) };
+    let Ok(Val::S(Expr::Tuple(parts))) = crate::expand::isolated(|| Expander::new(x.defs, x.params).val(p)) else { return Ok(None) };
+    let mut vars = Vec::new();
+    parts.iter().for_each(|e| e.collect_vars(&mut vars));
+    if vars.iter().all(|v| x.params.contains_key(v)) {
+        return Ok(None);
+    }
+    let Val::S(Expr::Tuple(parts)) = x.val(p)? else { return Ok(None) };
+    let k = x.scalar(power)?;
+    let size = |e: &Expr| Expr::Call(Func::Abs, vec![e.clone()]);
+    let sum = |v: Vec<Expr>| v.into_iter().reduce(crate::diff::add).unwrap_or(Expr::Num(0.0));
+    let pow = |a: Expr, b: Expr| Expr::Bin(BinOp::Pow, Box::new(a), Box::new(b));
+    if k.infinity_sign() == Some(1) {
+        let largest = parts.iter().map(size).reduce(|a, b| Expr::Call(Func::Max, vec![a, b]));
+        return Ok(Some(Val::S(largest.unwrap_or(Expr::Num(0.0)))));
+    }
+    if let Some(e) = crate::eval::param_error_in(&k, &[], x.params) {
+        return Err(e);
+    }
+    let v = number(&k).map_or(f64::NAN, |v| v.v);
+    if !(v > 0.0) {
+        return Err("ノルムの p は、正の数か ∞ にしてください".into());
+    }
+    if v < 1.0 {
+        crate::expand::add_note("p < 1 なので、三角不等式が成り立たず、ノルムではありません");
+    }
+    Ok(Some(Val::S(if v == 1.0 {
+        sum(parts.iter().map(size).collect())
+    } else if v == 2.0 {
+        Expr::Call(Func::Sqrt, vec![sum(parts.iter().map(|e| pow(e.clone(), Expr::Num(2.0))).collect())])
+    } else {
+        pow(sum(parts.iter().map(|e| pow(size(e), k.clone())).collect()), Expr::Bin(BinOp::Div, Box::new(Expr::Num(1.0)), Box::new(k.clone())))
+    })))
+}
+
+pub(crate) use dist::clamped as clamped_minimum;
+
+/// 式の中の距離 `@setdist(p,⟪A⟫)`
+pub(super) fn distance(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    dist::value(x, args)
+}

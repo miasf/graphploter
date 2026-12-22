@@ -7992,10 +7992,18 @@ function outsideText(text: string): string {
   return out
 }
 
+/** 閉区間だけの和・差 [0,1]+[2,3]（文書 26 の SN18）。保存した行では、数の並びの足し算のまま */
+function isIntervalSum(body: string): boolean {
+  const terms = splitOutside(body, (c) => c === '+' || c === '-' || c === '−')?.map((t) => t.trim())
+  return terms !== undefined && terms.length > 1 && terms.every((t) => t.startsWith('[') && t.endsWith(']') && isIntervalText(t))
+}
+
 /** 新しい行の、波括弧と区間だけの集合・直積・演算の行（[`latexToSetText`]）。当てはまらなければ、そのまま返す */
 function lineSetRow(text: string): string {
   const row = setRowParts(text)
   if (!row) return text
+  // 定義は、保存した行の並びの足し算と見分けられるように、括弧を 2 重にする（views/setmath/mark.rs）
+  if (row.head !== '' && isIntervalSum(row.body)) return `${row.head}((${row.body}))`
   const terms = splitOutside(row.body, (c) => SET_SIGNS.includes(c))
   const factors = terms?.flatMap((t) => splitOutside(t.trim(), (c) => c === '×') ?? []).map((f) => f.trim())
   if (!terms || !factors || factors.some((f) => f === '')) return text
@@ -8019,7 +8027,7 @@ export function isSetRowText(text: string): boolean {
   if (!row) return false
   const terms = splitOutside(row.body, (c) => SET_SIGNS.includes(c))
   if (terms === null) return false
-  if (terms.length > 1 || /ᶜ$|\^\(c\)$|^∁/.test(row.body)) return true
+  if (terms.length > 1 || /ᶜ$|\^\(c\)$|^∁/.test(row.body) || isIntervalSum(row.body)) return true
   const factors = (splitOutside(row.body, (c) => c === '×') ?? []).map((f) => f.trim())
   // 組 (0,1) だけの行は、はじめは点（文書 26 の D5）。(1,2)×(3,4) はベクトルの外積
   const sure = (f: string) => /^⦃[^∣]*⦄$/s.test(f) || (isIntervalText(f) && !/^\(.*\)$/s.test(f))
@@ -8036,6 +8044,8 @@ function convertLatex(latex: string): string {
   latex = normalizeExternalLatex(latex)
   // 点の名前の行 \mathrm{A}(1,2) は点の定義 A=(1,2)、図形の名前の行 C: x^2+y^2=1 は集合の定義 C=\{(x,y)\mid …\}（AB2c の Q7・Q10）
   latex = namedFigureLatex(latex) ?? latex
+  // 最小・最大を取る点 \arg\min_{x\in A}f(x) は \operatorname{argmin} と同じ（文書 26 の SN18）
+  latex = latex.replace(/\\arg\s*(?:\\[,!;:]\s*)?\\(min|max)(?![a-zA-Z])/g, '\\operatorname{arg$1}')
   // 極限で確かめる主張 f \sim g \quad (x \to a)・f_n \rightrightarrows f・a_n \to a（文書 21 の RD14・D23）
   const limitClaim = limitClaimRow(latex)
   if (limitClaim !== null) return limitClaim
