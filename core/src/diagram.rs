@@ -561,6 +561,17 @@ fn hasse_frame(frame: [f64; 4]) -> ([f64; 2], f64, f64, f64) {
     (center, radius, 0.72 * (frame[1] - frame[0]), 0.6 * (frame[3] - frame[2]))
 }
 
+/// ハッセ図を置く所: (中心, 使う幅, 使う高さ)（集合の集合の図。文書 26 の SN21）
+pub(crate) fn hasse_room(frame: [f64; 4]) -> (P, f64, f64) {
+    let (center, _, w, h) = hasse_frame(frame);
+    (center, w, h)
+}
+
+/// 被覆関係 `cov`（(下, 上)）と段 `levels` の、点の位置（交差を減らす並べ替えの後。文書 26 の SN21）
+pub(crate) fn hasse_places(n: usize, cov: &[(usize, usize)], levels: &[usize], frame: [f64; 4]) -> Vec<P> {
+    hasse_place(n, &arrange(n, cov, levels, frame, 4), frame)
+}
+
 /// 段の並びから点の位置（段の中は等間隔で中央に寄せる）
 fn hasse_place(n: usize, layers: &[Vec<usize>], frame: [f64; 4]) -> Vec<P> {
     let (center, _, bw, bh) = hasse_frame(frame);

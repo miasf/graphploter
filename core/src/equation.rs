@@ -2746,7 +2746,7 @@ fn relation_definition_line(source: &str, params: &Params, space: &Space) -> Opt
 
 /// 座標を使わない点の所属の行 `A ∈ C`・`(1, 0) ∈ C`・`A ∉ C`（A は点の定義。2026-12-09 の AB2c の Q7・Q10）:
 /// 成り立つかを説明に出し、図形は描かない（点 A・図形 C はそれぞれの行が描く）。当てはまらなければ None。計算は [`crate::belongs`]
-fn constant_membership(f: &crate::parser::Formula, params: &Params, space: &Space) -> Option<Result<Plot, String>> {
+pub(crate) fn constant_membership(f: &crate::parser::Formula, params: &Params, space: &Space) -> Option<Result<Plot, String>> {
     use crate::parser::Formula;
     let (p, set, negated) = match f {
         Formula::In(p, s) => (p, s, false),

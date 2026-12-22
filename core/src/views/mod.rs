@@ -55,6 +55,7 @@ pub mod family;
 pub mod frame;
 pub mod grid;
 pub mod lines;
+pub(crate) mod matrix_sets;
 pub mod measure;
 pub mod numbers;
 pub mod partition;
@@ -63,6 +64,7 @@ pub mod quotient;
 pub mod random;
 pub mod riemann;
 pub mod samples;
+pub(crate) mod set_of_sets;
 pub(crate) mod setmath;
 pub mod signal;
 pub mod states;
@@ -93,6 +95,10 @@ const SHARED: &[&str] = &["orbit"];
 
 /// 形で見つける行（X ∼ N(0,1)・u_t = u_xx・q′ = p・ℤ² の等式・番号で並べた曲線・f(x) = fit(…)）。上から順に試す
 pub const SHAPES: &[(&str, ViewFn)] = &[
+    // 冪集合・集合の集合と、その ∈・⊆・= の主張（文書 26 の SN21）
+    ("set_of_sets", set_of_sets::row),
+    // 行列の集合・成分が 4 つ以上の点の集合（文書 26 の SN21・SN20）
+    ("matrix_sets", matrix_sets::row),
     // 番号・点ごとの集合の定義と、その 1 つの行（文書 26 の SN16）
     ("families", families::row),
     // 集合の計算 A+B・dom f・argmin と、距離 d(p,A)（文書 26 の SN18）。集合の行の道へ書き直す
@@ -126,6 +132,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
 /// 数・関数の定義として読ませない行（乱数の宣言・時間発展・系・格子の漸化式・関数の列・番号つきの集合）。上から順に試す。
 /// ほかの行が引き受けられるのを見て決めてもよい（`Y = X² + 1` は X が乱数なら乱数。[`Known::claims`]。増えなくなるまで何度も試す）
 pub const CLAIMS: &[(&str, ClaimFn)] = &[
+    ("set_of_sets", set_of_sets::claim),
+    ("matrix_sets", matrix_sets::claim),
     ("numbers", numbers::claim),
     ("quotient", quotient::claim),
     ("lines", lines::claim),
@@ -201,6 +209,8 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("choicemin", choice::choicemin),
     // 点と集合の距離（`setmath` が d(p,A) を書き直す。文書 26 の SN18）
     ("setdist", setmath::distance),
+    // 集合の集合の個数（`set_of_sets::counted` が字句の頭で替える。文書 26 の SN21）
+    ("setcount", set_of_sets::count),
 ];
 
 /// 変数を束縛する命令: `@upint(x,a,b)(f)`・`@stieltjes(x,a,b)(f,g(x))`・`@lebint(集合; 測度; x)(f)`（[`SIGNS`] の関数が受ける）

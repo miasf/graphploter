@@ -23,9 +23,10 @@ mod dist;
 mod mark;
 mod shape;
 
-use convex::{Body, Num};
+use convex::Body;
+pub(super) use convex::Num;
 use mark::{Kind, Names, Place, Term};
-use shape::Seg;
+pub(super) use shape::{points, segments, Seg};
 
 /// 集合の計算を包む括弧（解析器は、中身ごと名前 1 つと読む）。中の字は、行の文を字の並びで見る所（= や ∣ で分けるなど）に
 /// 見えないように、使わない字の番号（[`HIDDEN`] だけずらしたもの）で書く
@@ -53,6 +54,21 @@ const HIDDEN: u32 = 0xF0000;
 fn wrapped(text: &str, value: bool) -> String {
     let inner: String = text.chars().map(|c| char::from_u32(c as u32 + HIDDEN).unwrap_or(c)).collect();
     if value { format!("{OPEN_VALUE}{inner}{CLOSE_VALUE}") } else { format!("{OPEN}{inner}{CLOSE}") }
+}
+
+/// 命令の引数にする文を、名前 1 つに包む（`@setcount(⟬…⟭)`。文書 26 の SN21）
+pub(super) fn hidden(text: &str) -> String {
+    wrapped(text, true)
+}
+
+/// 集合の位置に置く文を、名前 1 つに包む（`⟪…⟫`。中身は [`evaluate`] が読む）
+pub(super) fn carried(text: &str) -> String {
+    wrapped(text, false)
+}
+
+/// [`hidden`] で包んだ名前の、もとの文
+pub(super) fn shown_text(name: &str) -> Option<String> {
+    content(name).map(String::from)
 }
 
 /// 包んだ名前（集合の計算）か
@@ -226,7 +242,7 @@ pub(crate) fn definitions(lines: Vec<String>, views: &super::Claims, params: &cr
 // ---------------------------------------------------------------------------
 
 /// 数とスライダーだけの式の値
-fn number(e: &Expr) -> Option<Num> {
+pub(super) fn number(e: &Expr) -> Option<Num> {
     let sliders = crate::expand::sliders();
     let e = crate::expand::expand(e, &sliders).ok()?;
     let p = crate::eval::Program::compile_with(&e, &[], &sliders).ok()?;
@@ -296,6 +312,13 @@ fn dims(s: &SetE) -> Result<usize, String> {
 }
 
 fn evaluate(text: &str, names: &Names) -> Result<SetE, String> {
+    // 行列の集合の、動く成分だけの集合（views/matrix_sets.rs。文書 26 の SN21）
+    if let Some(text) = text.strip_prefix(super::matrix_sets::MARK) {
+        return super::matrix_sets::plane(text);
+    }
+    if let Some(text) = text.strip_prefix(super::matrix_sets::PAIR) {
+        return super::matrix_sets::side(text);
+    }
     let chars: Vec<char> = text.chars().collect();
     let Some(terms) = names.arithmetic(&chars, Place::Set) else { return operand(text, names) };
     let single = matches!(terms.as_slice(), [Term::Set { .. }]);
