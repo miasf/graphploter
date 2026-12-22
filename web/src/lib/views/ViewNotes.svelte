@@ -8,6 +8,16 @@
 
   let { item, onAction }: { item: PlotItem; onAction: (a: SceneAction) => void } = $props()
   const scene = $derived(item.param ? null : (item.scene ?? null))
+  const actions = $derived((scene?.actions ?? []).filter((a) => !('zoom' in a)))
+  /**
+   * 「図に合わせて拡大」（計算エンジンは、図が表示範囲より小さすぎるときだけ付ける）。押すと図が小さくなくなって届かなくなるので、
+   * 押した行では、同じ場所・同じ幅のボタンを「元の範囲に戻す」にして残す（下の部品が動かないように。docs/ui-layout.md）
+   */
+  const zoom = $derived.by((): { action: SceneAction | null; back: boolean } | null => {
+    const found = scene?.actions.find((a) => 'zoom' in a) ?? null
+    if (item.zoomed?.back) return { action: { label: '元の範囲に戻す', zoom: [0, 0, 0, 0] }, back: true }
+    return found || (scene && item.zoomed) ? { action: found, back: false } : null
+  })
 
   /** 凡例: 名前の付いた層と、番号の色の名前 */
   const legend = $derived.by(() => {
@@ -40,9 +50,14 @@
       </p>
     {/if}
   {/if}
-  {#if scene.actions.length > 0}
+  {#if actions.length > 0 || zoom}
     <p class="actions">
-      {#each scene.actions as a, n (n)}
+      {#if zoom}
+        <button type="button" class="action zoom" disabled={!zoom.action} onmousedown={(e) => e.preventDefault()} onclick={() => zoom.action && onAction(zoom.action)}>
+          {zoom.back ? '元の範囲に戻す' : '図に合わせて拡大'}
+        </button>
+      {/if}
+      {#each actions as a, n (n)}
         <!-- 押した瞬間に入力欄からフォーカスが外れると配置が動いて押せなくなるので、フォーカスは動かさない（誤りのボタンと同じ） -->
         <button type="button" class="action" onmousedown={(e) => e.preventDefault()} onclick={() => onAction(a)}>{a.label}</button>
       {/each}
@@ -93,5 +108,12 @@
     color: #2d70b3;
     font-size: 13px;
     cursor: pointer;
+  }
+  .zoom {
+    min-width: 11em;
+  }
+  .action:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
 </style>

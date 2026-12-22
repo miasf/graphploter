@@ -134,6 +134,9 @@ export function viewDefinitionName(source: string): string | null {
   // 名前つきの商 T = ℝ/ℤ（core/src/views/quotient.rs の claim）
   const quotient = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*\(*[ℝℤℚℂ][ℝℤℚℂ()^×\d\s]*\//.exec(text)
   if (quotient) return plainName(quotient[1]) + (quotient[2] ?? '')
+  // 同一視で割った商 M = [0,1]×[-1,1]/((0,t)∼(1,-t))（core/src/views/quotient/identify.rs）
+  const glued = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*(?:ℝ|\[[^\]=]*\]|[SD]\^)[^=/]*\/[^=]*[∼∂⦃][^=]*$/.exec(text)
+  if (glued) return plainName(glued[1]) + (glued[2] ?? '')
   // 端の行 D(i,0) = …・D(0,j) = … は、書いたままの D(i,0)
   const edge = /^([A-Za-z]|\{\w+\})\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*=/.exec(text)
   if (edge && [edge[2], edge[3]].some((a) => /^\d+$/.test(a))) return `${plainName(edge[1])}(${edge[2]},${edge[3]})`

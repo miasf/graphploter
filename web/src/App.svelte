@@ -1111,7 +1111,9 @@
     }
     const list: Handle[] = []
     const req = poiBase.get(item.id)
-    if (req && !item.param && !isAux(item) && HANDLE_ROW.test(req.source)) {
+    // 商の類の行を貼った形で見ているとき（▶ のコマがある）は、行の座標 (0, b) が図の場所ではないので、取っ手を出さない（文書 27 の NQ3）
+    const glued = item.scene?.feature === 'quotient' && !!item.scene.frames
+    if (req && !item.param && !isAux(item) && !glued && HANDLE_ROW.test(req.source)) {
       const view = pickView(item, () => refreshHandles(item))
       if (view === 'wait') return
       const sliders = dragSliders()
@@ -1262,6 +1264,7 @@
   /** 式の下のボタン（計算エンジンが絵に付けたもの） */
   function runSceneAction(item: PlotItem, a: SceneAction) {
     if ('set' in a) return setViewByHand(item, { [a.set[0]]: viewValue(a.set[1]) })
+    if ('zoom' in a) return zoomToFigure(item, a.zoom)
     if ('rows' in a) {
       const k = items.indexOf(item) + 1
       items.splice(k, 0, ...a.rows.map((latex) => typedItem(latex, { folder: item.folder })))
@@ -1270,6 +1273,19 @@
     }
     setLatex(item, 'append' in a ? item.latex + a.append : a.replace)
     schedule(item, 0)
+  }
+
+  /** 「図に合わせて拡大」: 表示範囲を図の大きさにする。もう一度押すと、押す前の範囲に戻す（文書 27 の NQ3） */
+  function zoomToFigure(item: PlotItem, [x, y, z, h]: [number, number, number, number]) {
+    const back = item.zoomed?.back
+    item.zoomed = back ? {} : { back: { ...domain } }
+    domain = back ?? { xmin: x - h, xmax: x + h, ymin: y - h, ymax: y + h, zmin: z - h, zmax: z + h }
+    domainError = ''
+    dropDomainExprs()
+    savedView = undefined
+    viewer?.setDomain(viewerDomain(), true)
+    updateSpaceRangeErrors()
+    replotAll(0)
   }
 
   // ---- 保存・共有 ----
@@ -5487,6 +5503,7 @@
     const wasIntegral = onlyIntegral(item)
     // 数の集合 1 つだけの行（ℝ・ℤ・ℝ_{>0}）になったら、集合の絵の印を付ける（文書 26 の SN5a。前に保存した行は、書き換えるまで今までの絵）
     item.view = withLineMark(item.view, item.latex, latex)
+    if (item.latex !== latex) item.zoomed = undefined
     item.latex = latex
     if (!onlyIntegral(item)) integralAutoPending.delete(item.id)
     else if (!wasIntegral && !isAux(item) && !integralItem(item)) integralAutoPending.add(item.id)

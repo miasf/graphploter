@@ -2,6 +2,7 @@
 // 1. 入力欄の書き方が、計算エンジン（core/src/views/numbers.rs）の読む文になること 2. 新しく打った行の印（views/lineMark.ts）
 import { latexToText } from './latex.ts'
 import { followedViews, sameQuotient } from './views/quotientFollow.ts'
+import { viewDefinitionName } from './views/viewNames.ts'
 import { isSingleSet, wantsPixel, withLineMark } from './views/lineMark.ts'
 
 let failures = 0
@@ -54,6 +55,28 @@ for (const [latex, text, single] of [
   ['T=\\mathbb{R}/\\mathbb{Z}', 'T=ℝ/ℤ', false],
   ['\\left[\\frac14\\right]_{\\mathbb{R}/\\mathbb{Z}}', '[((1)/(4))]_(ℝ/ℤ)', false],
   ['\\left[0\\right]_{\\mathbb{R}/\\mathbb{Z}}=\\left[10^{-20}\\right]_{\\mathbb{R}/\\mathbb{Z}}', '[0]_(ℝ/ℤ)=[10^(-20)]_(ℝ/ℤ)', false],
+  // 同一視で割った商（文書 27 の NQ3。core/src/views/quotient/identify.rs）。波括弧の {0, 1} は組と読まない
+  ['\\left[0,1\\right]\\times\\left[-1,1\\right]/\\left(\\left(0,t\\right)\\sim\\left(1,-t\\right)\\right)', '[0,1]×[-1,1]/((0,t)∼(1,-t))', false],
+  ['[0,1]^2/((0,v)\\sim(1,v),(u,0)\\sim(1-u,1))', '[0,1]^(2)/((0,v)∼(1,v),(u,0)∼(1-u,1))', false],
+  ['\\mathbb{R}/\\left(x\\sim-x\\right)', 'ℝ/(x∼-x)', false],
+  ['\\mathbb{R}/\\left\\{x\\sim-x\\right\\}', 'ℝ/(x∼-x)', false],
+  ['S^2/\\left(p\\sim-p\\right)', 'S^(2)/(p∼-p)', false],
+  ['S^{1}/\\left(p\\sim-p\\right)', 'S^(1)/(p∼-p)', false],
+  ['\\frac{S^2}{p\\sim-p}', 'S^(2)/(p∼-p)', false],
+  ['D^2/\\partial D^2', 'D^(2)/∂D^(2)', false],
+  ['\\frac{D^2}{\\partial D^2}', 'D^(2)/∂D^(2)', false],
+  ['\\left[0,1\\right]/\\left\\{0,1\\right\\}', '[0,1]/⦃0,1⦄', false],
+  ['\\left[0,1\\right]^2/\\partial\\left[0,1\\right]^2', '[0,1]^(2)/∂[0,1]^(2)', false],
+  ['M=\\left[0,1\\right]\\times\\left[-1,1\\right]/\\left(\\left(0,t\\right)\\sim\\left(1,-t\\right)\\right)', 'M=[0,1]×[-1,1]/((0,t)∼(1,-t))', false],
+  ['\\left[\\left(0,b\\right)\\right]_{\\left[0,1\\right]^2/\\left(\\left(0,v\\right)\\sim\\left(1,v\\right)\\right)}', '[(0,b)]_([0,1]^(2)/((0,v)∼(1,v)))', false],
+  ['\\left[p\\right]_{\\frac{S^2}{p\\sim-p}}', '[p]_(S^(2)/(p∼-p))', false],
+  ['S^1', 'S^(1)', false],
+  ['S^1\\times S^1', 'S^(1)×S^(1)', false],
+  ['D^2', 'D^(2)', false],
+  // 同一視ではない行
+  ['x\\sim y', 'x∼y', false],
+  ['\\frac{\\partial f}{\\partial x}', latexToText('\\frac{\\partial}{\\partial x}f'), false],
+  ['S^2/2', 'S^(2)/2', false],
   // 変えない行: 分数・ふつうの割り算・関係の類
   ['\\frac{\\mathbb{R}}{\\mathbb{Z}}', '((ℝ)/(ℤ))', false],
   ['x\\in\\mathbb{R}/2', 'x∈ℝ/2', false],
@@ -92,6 +115,12 @@ check('画素の幅を知らせる行', ['ℤ', 'ℤ×ℤ', 'A=ℚ', 'A', '(0,�
   check('名前つき', follow(named), [[2, 'domain'], [3, 'domain']])
   check('一緒に進む行', sameQuotient(named, 1), [2, 3])
   check('商でない行', sameQuotient(named, 4), [])
+  // 同一視で割った商も同じ（文書 27 の NQ3）
+  const band = '\\left[0,1\\right]\\times\\left[-1,1\\right]/\\left(\\left(0,t\\right)\\sim\\left(1,-t\\right)\\right)'
+  const glued = [row(1, `M=${band}`, 'domain'), row(2, `\\left[\\left(0,b\\right)\\right]_{${band}}`), row(3, '\\left[\\left(0,b\\right)\\right]_{M}'), row(4, 'D^2/\\partial D^2')]
+  check('同一視の類', follow(glued), [[2, 'domain'], [3, 'domain']])
+  check('同一視の仲間', sameQuotient(glued, 1), [2, 3])
+  check('名前', ['M=[0,1]×[-1,1]/((0,t)∼(1,-t))', 'P_1=S^(2)/(p∼-p)', 'T=ℝ/(x∼-x)', 'a=1/2'].map(viewDefinitionName), ['M', 'P1', 'T', null])
 }
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)

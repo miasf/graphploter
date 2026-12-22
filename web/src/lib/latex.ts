@@ -7433,31 +7433,77 @@ function bracesAt(toks: Token[], k: number): { inner: Token[]; next: number } | 
   return null
 }
 
+/** 同一視で割る前の集合（ℝ・区間 `[0,1]` とその積・`S^n`・`D^n`）の文。ほかの字があれば null（文書 27 の NQ3） */
+function gluedSpace(toks: Token[]): string | null {
+  const parts = splitTop(toks, (t) => t === '\\times').map((p) => {
+    const set = numberSetProduct(p)
+    if (set) return set
+    const ball = /^([SD])\^(?:([A-Za-z\d])|\{([A-Za-z]|\d+)\})$/.exec(p.join(''))
+    if (ball) return `${ball[1]}^(${ball[2] ?? ball[3]})`
+    const span = bracketSpan(p, 0)
+    const ends = span ? splitTop(span.inner, (t) => t === ',') : []
+    const power = span && wholePower(p, span.next)
+    if (!span || power === null || ends.length !== 2 || ends.some((e) => e.length === 0)) return null
+    const [open, close] = [p[p[0] === '\\left' ? 1 : 0], p[span.next - 1]].map((t) => (t === '\\lbrack' ? '[' : t === '\\rbrack' ? ']' : t))
+    return `${open}${ends.map(convertPiece).join(',')}${close}${power}`
+  })
+  return parts.includes(null) ? null : parts.join('×')
+}
+
+/**
+ * 同一視で割った商の文: `[0,1]×[-1,1]/((0,t)∼(1,-t))`・`S^(2)/(p∼-p)`・`D^(2)/∂D^(2)`・`[0,1]/⦃0,1⦄`（分数の形も同じ文にする）。
+ * 波括弧の `\{0,1\}` を組と読まないこと・類の下付きの中でも読めることだけが、ふつうの変換と違う。当てはまらなければ null
+ */
+function gluedText(toks: Token[]): string | null {
+  let [left, right] = splitTop(toks, (t) => t === '/') as [Token[], Token[] | undefined]
+  if (toks[0] === '\\frac' && toks[1] === '{') {
+    const a = bracesAt(toks, 1)
+    const b = a && toks[a.next] === '{' ? bracesAt(toks, a.next) : null
+    if (!a || b?.next !== toks.length) return null
+    ;[left, right] = [a.inner, b.inner]
+  } else if (!right || left.length + right.length + 1 !== toks.length) return null
+  const space = gluedSpace(wholeParens(left, 0) ?? left)
+  if (space === null) return null
+  if (right[0] === '\\partial') {
+    const edge = gluedSpace(wholeParens(right, 1) ?? right.slice(1))
+    return edge === null ? null : `${space}/∂${edge.includes('×') ? `(${edge})` : edge}`
+  }
+  const braces = braceSpan(right, 0)
+  const set = braces?.next === right.length ? braces.inner : null
+  const inner = set ?? wholeParens(right, 0) ?? right
+  const items = splitTop(inner, (t) => t === ',').map((p) => splitTop(p, (t) => t === '\\sim'))
+  if (items.every((p) => p.length === 2 && p.every((e) => e.length > 0))) return `${space}/(${items.map((p) => p.map(convertPiece).join('∼')).join(',')})`
+  return set && items.every((p) => p.length === 1 && p[0].length > 0) && !space.startsWith('ℝ') ? `${space}/⦃${items.map((p) => convertPiece(p[0])).join(',')}⦄` : null
+}
+
 /** 類 `\left[a\right]_{\mathbb{R}/\mathbb{Z}}` だけの字句 → `[a]_(ℝ/ℤ)`。下付きが数の集合の商でなければ null（関係の類 `[a]_\sim` は今までの道） */
 function quotientClass(toks: Token[]): string | null {
   const span = bracketSpan(toks, 0, ['[', '\\lbrack'])
   if (!span || span.inner.length === 0) return null
   const { sub, sup, k } = limitsAt(toks, span.next - 1)
   if (!sub?.length || sup || k !== toks.length) return null
-  const space = quotientText(sub, true)
+  const space = gluedText(sub) ?? quotientText(sub, true)
   return space === null ? null : `[${convertPiece(span.inner)}]_(${space})`
 }
 
 /**
  * 数の集合を群で割った商の行（文書 27 の NQ2）: `\mathbb{R}/2\mathbb{Z}`・`\mathbb{R}^2/\mathbb{Z}^2`・`\mathbb{Z}/4\mathbb{Z}\times\mathbb{Z}/5\mathbb{Z}`・
  * 名前つきの `T=\mathbb{R}/\mathbb{Z}`・類 `[a]_{\mathbb{R}/\mathbb{Z}}`・2 つの類の比べ `[a]_{…}=[b]_{…}`。
- * `/` の左が数の集合・その冪と積のときだけ（f/g の割り算・分数・ほかの行は null で、今までの道）。読む側は core/src/views/quotient.rs
+ * `/` の左が数の集合・その冪と積のときだけ（f/g の割り算・分数・ほかの行は null で、今までの道）。読む側は core/src/views/quotient.rs。
+ * 同一視で割った商（gluedText。文書 27 の NQ3）も、同じ 3 つの形で読む
  */
 function quotientRow(latex: string): string | null {
-  if (!latex.includes('\\mathbb') || !(latex.includes('/') || latex.includes(']'))) return null
+  const glued = /\\sim|\\partial|\\\{/.test(latex)
+  if (!(latex.includes('\\mathbb') || glued) || !(latex.includes('/') || latex.includes(']') || latex.includes('\\frac'))) return null
   const toks = rawTokenize(latex).filter((t) => !SPACES.has(t))
   const sides = splitTop(toks, (t) => t === '=')
   if (sides.length > 2) return null
   const classes = sides.map(quotientClass)
   if (!classes.includes(null)) return classes.join('=')
-  if (sides.length === 1) return quotientText(toks)
+  const space = (side: Token[]) => (glued ? gluedText(side) : null) ?? quotientText(side)
+  if (sides.length === 1) return space(toks)
   if (!/^(?:[A-Za-z]|\\[A-Za-z]+)(?:_(?:\d|\{\d+\}))?$/.test(sides[0].join(''))) return null
-  const right = quotientText(sides[1])
+  const right = space(sides[1])
   return right === null ? null : `${convertPiece(sides[0])}=${right}`
 }
 

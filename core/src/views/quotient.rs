@@ -9,7 +9,8 @@
 //! - 絵の座標・平らな距離・整数の格子は `fieldnum::lattice`
 //! - ⚙: `view`（`domain`・`cover`。無ければ貼った形）・`a`（強調する点）・`step`（ℤ/nℤ の +k の矢印）・`q`（ℚ の分母の上限）。
 //!   類の行には、画面が同じ図の商の行の見方を `follow`（`glued,domain`）で送る
-//! - 詰まった商（ℝ/ℚ）は NQ5、同一視 (x ∼ −x) は NQ3。ここでは「まだ描けません」の文だけ
+//! - 同一視で割った商（辺の貼り合わせ・x ∼ −x・∂D^2 を 1 点に）と、S^n・D^n の行（NQ3）は、読むのが `quotient/identify.rs`、
+//!   貼る途中の形が `quotient/shapes.rs`、絵が `quotient/glued.rs`。詰まった商（ℝ/ℚ）は NQ5 で、「まだ描けません」の文だけ
 
 use std::f64::consts::{PI, TAU};
 use std::rc::Rc;
@@ -23,7 +24,11 @@ use crate::exact::algebraic::of_term;
 use crate::exact::num::{rat_of_literal, Int, Nat, Rat};
 use crate::exact::term::{add, div, mul, neg, re_im, split_coeff, sub, Atom, Term};
 use crate::exact::{ball, convert_source_with};
-use crate::scene::{Arrow, Frames, Label, Layer, Palette, Part, Role, Scene, Target, Track, BREAK, P3};
+use crate::scene::{Act, Action, Arrow, Frames, Label, Layer, Palette, Part, Role, Scene, Target, Track, BREAK, P3};
+
+mod glued;
+mod identify;
+mod shapes;
 
 /// 貼る動きのコマの数（スライダーで計算し直しても同じ数。変えると、進み具合が戻る）
 const FRAMES: usize = 49;
@@ -61,9 +66,20 @@ struct Written {
 /// 行の形
 #[derive(Debug, Clone, PartialEq)]
 enum Line {
-    Space(Written),
+    Space(Quotient),
     /// 類の点の文（1 つか、`=` で比べる 2 つ）
-    Class(Vec<(String, Written)>),
+    Class(Vec<(String, Quotient)>),
+}
+
+/// 商の書き方: 群で割った商か、同一視で割った商（読めない同一視は、その理由）
+#[derive(Debug, Clone, PartialEq)]
+enum Quotient {
+    Group(Written),
+    Sewn(Box<Result<identify::Sewn, String>>),
+}
+
+fn quotient(text: &str) -> Option<Quotient> {
+    identify::read(text).map(|s| Quotient::Sewn(Box::new(s))).or_else(|| written(text).map(Quotient::Group))
 }
 
 /// 全体が 1 組の括弧なら、その中身
@@ -122,7 +138,7 @@ fn written(text: &str) -> Option<Written> {
 }
 
 /// 行の初めの類 `[a]_(X)` と、残りの文
-fn class_head(text: &str) -> Option<(String, Written, &str)> {
+fn class_head(text: &str) -> Option<(String, Quotient, &str)> {
     let mut depth = 0;
     let end = text.char_indices().find(|(_, c)| {
         depth += match c {
@@ -143,7 +159,7 @@ fn class_head(text: &str) -> Option<(String, Written, &str)> {
         };
         depth == 0
     })?;
-    Some((body.trim().into(), written(&rest[..close.0])?, rest[close.0 + 1..].trim()))
+    Some((body.trim().into(), quotient(&rest[..close.0])?, rest[close.0 + 1..].trim()))
 }
 
 fn line(text: &str) -> Option<Line> {
@@ -155,18 +171,18 @@ fn line(text: &str) -> Option<Line> {
         let (b, other, rest) = class_head(rest.strip_prefix('=')?.trim())?;
         return rest.is_empty().then(|| Line::Class(vec![(a, space), (b, other)]));
     }
-    written(text).map(Line::Space)
+    quotient(text).map(Line::Space)
 }
 
 /// 定義の行 `T=ℝ/ℤ` の名前と右辺
-fn definition(text: &str) -> Option<(String, Written)> {
+fn definition(text: &str) -> Option<(String, Quotient)> {
     let (left, right) = text.split_once('=')?;
     if !right.contains('/') {
         return None;
     }
     let name = crate::expand::set_def_name(left);
     (crate::expand::definable(&name) && name.chars().all(char::is_alphanumeric)).then_some(())?;
-    written(right).map(|w| (name, w))
+    quotient(right.trim()).map(|w| (name, w))
 }
 
 /// 名前つきの商 `T=ℝ/ℤ` を引き受ける（`T` の行と `[a]_T` に使う。式の中の値にはしない）
@@ -181,22 +197,12 @@ pub fn claim(text: &str, known: &Known) -> Option<Claim> {
 }
 
 /// 名前つきの商
-fn by_name(row: &Row, name: &str) -> Option<Written> {
+fn by_name(row: &Row, name: &str) -> Option<Quotient> {
     let name = unwritten(name);
     let defs = crate::expand::current_defs();
-    let space = defs.views.get(&name)?.data.as_ref()?.downcast_ref::<Written>()?.clone();
+    let space = defs.views.get(&name)?.data.as_ref()?.downcast_ref::<Quotient>()?.clone();
     row.claim(&name);
     Some(space)
-}
-
-/// 同一視・部分をつぶす商（NQ3）か。左は数の集合でなくてよい
-fn glued_by_hand(text: &str) -> bool {
-    let Some(sides) = split_outside(text, '/') else { return false };
-    let [left, right] = sides.as_slice() else { return false };
-    if right.text.strip_prefix('∂') == Some(&left.text) {
-        return true;
-    }
-    right.text.starts_with('(') && right.text.ends_with(')') && right.text.contains('∼')
 }
 
 /// 商の行・類の行・その名前の行
@@ -209,8 +215,10 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     };
     let read = match read {
         Some(l) => l,
-        None if text.contains('/') && glued_by_hand(text) => return Err(LATER_GLUE.into()),
         None => {
+            if let Some(ball) = glued::ball_row(row) {
+                return ball.map(Shaped::Scene);
+            }
             let class = text.strip_prefix("@class(").and_then(|t| t.strip_suffix(')')).and_then(|t| t.rsplit_once(','));
             let name = class.map_or(text, |(_, name)| name);
             if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '{' | '}')) {
@@ -224,13 +232,21 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         }
     };
     match read {
-        Line::Space(w) => space_row(row, &w),
-        Line::Class(list) => class_row(row, &list),
+        Line::Space(Quotient::Group(w)) => space_row(row, &w),
+        Line::Space(Quotient::Sewn(w)) => glued::space_row(row, &(*w)?),
+        Line::Class(list) => {
+            let sewn = list.iter().filter_map(|(a, q)| if let Quotient::Sewn(s) = q { Some(s.as_ref().as_ref().map(|s| (a.as_str(), s))) } else { None });
+            let sewn = sewn.collect::<Result<Vec<_>, _>>().map_err(String::clone)?;
+            let group: Vec<(String, Written)> = list.iter().filter_map(|(a, q)| if let Quotient::Group(w) = q { Some((a.clone(), w.clone())) } else { None }).collect();
+            match (sewn.is_empty(), group.is_empty()) {
+                (true, _) => class_row(row, &group),
+                (_, true) => glued::class_row(row, &sewn),
+                _ => Err("違う商の類どうしは比べられません。下付きを同じ商にしてください".into()),
+            }
+        }
     }
     .map(Shaped::Scene)
 }
-
-const LATER_GLUE: &str = "同一視（x ∼ −x・辺の貼り合わせ）で割った商は、まだ描けません。群で割った商（ℝ/ℤ・ℝ^2/ℤ^2・ℤ/12ℤ）は描けます";
 
 // ---------------------------------------------------------------------------
 // 数（元の値のまま）
@@ -408,7 +424,7 @@ impl Reader<'_> {
     fn group(&mut self, text: &str) -> Result<Block, String> {
         let text = text.trim();
         if text.contains('∼') || text.contains('∂') {
-            return Err(LATER_GLUE.into());
+            return Err("同一視（∼）で割った商は、[0, 1]×[−1, 1]/((0, t) ∼ (1, −t)) や ℝ/(x ∼ −x) のように、1 つの集合を 1 つの同一視で割る形で書いてください".into());
         }
         // 生成元の並び ⟨a, b⟩（分数の形の中では、内積の読みで届く）
         let list = text.strip_prefix('⟨').and_then(|t| t.strip_suffix('⟩')).or_else(|| text.strip_prefix("@dot(").and_then(|t| t.strip_suffix(')')));
@@ -1026,34 +1042,45 @@ struct Piece {
     at: Vec<Option<V2>>,
 }
 
+/// 絵の座標 $(s, t)$ を場所にするもの
+trait Body {
+    /// 見方 view の、貼る進み具合 q（0 で平ら、1 で貼り終わり）の場所
+    fn stage<'s>(&'s self, view: View, q: f64) -> Box<dyn Fn(V2) -> P3 + 's>;
+}
+
+impl Body for Quot {
+    fn stage<'s>(&'s self, view: View, q: f64) -> Box<dyn Fn(V2) -> P3 + 's> {
+        match view {
+            View::Glued if self.torus() => Box::new(move |at| torus(self.near[0], self.near[1], at, q)),
+            View::Glued => Box::new(move |at| {
+                let [x, y] = arc(self.around(), at[0], q);
+                [x, y, at[1]]
+            }),
+            _ => Box::new(|at| {
+                let [x, y] = self.plane(at);
+                [x, y, 0.0]
+            }),
+        }
+    }
+}
+
 /// 組み立て中の絵
-struct Drawing<'a> {
+struct Drawing<'a, G = Quot> {
     row: &'a Row<'a>,
-    quot: &'a Quot,
+    quot: &'a G,
     lines: Vec<Piece>,
     points: Vec<Piece>,
     fills: Vec<Piece>,
     arrows: Vec<(View, Arrow, V2, V2)>,
 }
 
-impl<'a> Drawing<'a> {
-    fn new(row: &'a Row<'a>, quot: &'a Quot) -> Self {
+impl<'a, G: Body> Drawing<'a, G> {
+    fn new(row: &'a Row<'a>, quot: &'a G) -> Self {
         Drawing { row, quot, lines: Vec::new(), points: Vec::new(), fills: Vec::new(), arrows: Vec::new() }
     }
 
     fn place(&self, view: View, at: V2, q: f64) -> P3 {
-        let g = self.quot;
-        self.row.place(&match view {
-            View::Glued if g.torus() => torus(g.near[0], g.near[1], at, q),
-            View::Glued => {
-                let [x, y] = arc(g.around(), at[0], q);
-                [x, y, at[1]]
-            }
-            _ => {
-                let [x, y] = g.plane(at);
-                [x, y, 0.0]
-            }
-        })
+        self.row.place(&self.quot.stage(view, q)(at))
     }
 
     fn line(&mut self, view: View, layer: Layer, at: Vec<Option<V2>>) {
@@ -1074,7 +1101,10 @@ impl<'a> Drawing<'a> {
         let (lines, points, fills) = (std::mem::take(&mut self.lines), std::mem::take(&mut self.points), std::mem::take(&mut self.fills));
         for (list, kind) in [(lines, 0), (points, 1), (fills, 2)] {
             for p in list.into_iter().filter(|p| !p.at.is_empty()) {
-                let put = |q: f64| p.at.iter().flat_map(|a| a.map_or(BREAK, |a| self.place(p.view, a, q))).collect::<Vec<f64>>();
+                let put = |q: f64| {
+                    let stage = self.quot.stage(p.view, q);
+                    p.at.iter().flat_map(|a| a.map_or(BREAK, |a| self.row.place(&stage(a)))).collect::<Vec<f64>>()
+                };
                 let layer = Layer { points: put(1.0), ..p.layer.clone() };
                 let target = match kind {
                     0 => Target::Lines(s.line(layer)),
@@ -1281,7 +1311,25 @@ fn space_row(row: &Row, w: &Written) -> Result<Scene, String> {
     explain(&g, view, &mut s);
     let texts = stages(&g);
     d.finish(&mut s, &*texts);
+    offer_zoom(row, &mut s);
     Ok(s)
+}
+
+/// 図の大きさが表示範囲の 1/20 より小さければ、「図に合わせて拡大」のボタンを付ける（ℝ/ℤ の円は直径 0.32 で、はじめの表示範囲では点に見える）
+fn offer_zoom(row: &Row, s: &mut Scene) {
+    let mut ends = [[f64::INFINITY, f64::NEG_INFINITY]; 3];
+    for p in s.lines.iter().chain(&s.fills).chain(&s.points).flat_map(|l| l.points.chunks_exact(3)).filter(|p| p[0].is_finite()) {
+        for (e, v) in ends.iter_mut().zip(p) {
+            *e = [e[0].min(*v), e[1].max(*v)];
+        }
+    }
+    let axes = if row.flat { 2 } else { 3 };
+    let long = ends[..axes].iter().map(|e| e[1] - e[0]).fold(0.0, f64::max);
+    let small = (0..axes).all(|k| ends[k][1] - ends[k][0] < 0.05 * (row.view[2 * k + 1] - row.view[2 * k]));
+    if long > 0.0 && long.is_finite() && small {
+        let mid = |k: usize| 0.5 * (ends[k][0] + ends[k][1]);
+        s.actions.push(Action { label: "図に合わせて拡大".into(), what: Act::Zoom([mid(0), mid(1), mid(2), 0.65 * long]) });
+    }
 }
 
 fn rough_note(rough: bool) -> &'static str {

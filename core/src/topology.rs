@@ -570,11 +570,23 @@ pub struct Glued {
     pub f: usize,
     pub chi: i64,
     pub orientable: bool,
+    /// 縁の輪の数（[`classify`] ではいつも 0）
+    pub boundaries: usize,
 }
 
 impl Glued {
-    /// 分類の名前（閉曲面の分類定理: 球・穴 g 個のトーラス・射影平面 k 個の連結和）
+    /// 分類の名前（閉曲面の分類定理: 球・穴 g 個のトーラス・射影平面 k 個の連結和）。縁があれば、円板・円柱・メビウスの帯か、「…から円板を b 個除いた形」
     pub fn name(&self) -> String {
+        match (self.boundaries, self.chi, self.orientable) {
+            (0, ..) => {}
+            (1, 1, true) => return "円板".into(),
+            (2, 0, true) => return "円柱".into(),
+            (1, 0, false) => return "メビウスの帯".into(),
+            (b, chi, orientable) => {
+                let closed = Glued { chi: chi + b as i64, boundaries: 0, orientable, ..*self };
+                return format!("{}から円板を {b} 個除いた形", closed.name());
+            }
+        }
         if self.orientable {
             match (2 - self.chi) / 2 {
                 0 => "球".into(),
@@ -595,6 +607,15 @@ impl Glued {
 /// 頂点は多角形の角 n 個を、貼り合わせで同じになる組に union-find でまとめた数。
 /// 各文字はちょうど 2 回（縁の無い閉曲面）。そうでなければ誤り
 pub fn classify(word: &[(char, bool)]) -> Result<Glued, String> {
+    glue_word(word, false)
+}
+
+/// [`classify`] で、1 回だけの文字を縁として数える（円柱 `a b a⁻¹ c`・メビウスの帯 `a b a c`。文書 27 の NQ3）
+pub fn classify_with_boundary(word: &[(char, bool)]) -> Result<Glued, String> {
+    glue_word(word, true)
+}
+
+fn glue_word(word: &[(char, bool)], open: bool) -> Result<Glued, String> {
     let n = word.len();
     if n == 0 {
         return Err("surface の中に、辺の文字（a や b⁻¹）を書いてください".into());
@@ -607,8 +628,13 @@ pub fn classify(word: &[(char, bool)]) -> Result<Glued, String> {
     }
     let mut dsu = Dsu::new(n);
     let mut orientable = true;
+    let mut free = Vec::new();
     for &c in &letters {
         let at: Vec<usize> = (0..n).filter(|&i| word[i].0 == c).collect();
+        if open && at.len() == 1 {
+            free.push(at[0]);
+            continue;
+        }
         if at.len() != 2 {
             return Err(format!("surface の各文字は 2 回ずつ書いてください（{c} は {} 回）", at.len()));
         }
@@ -624,5 +650,12 @@ pub fn classify(word: &[(char, bool)]) -> Result<Glued, String> {
     }
     let v = (0..n as u32).filter(|&i| dsu.find(i) == i).count();
     let (e, f) = (letters.len(), 1);
-    Ok(Glued { v, e, f, chi: v as i64 - e as i64 + f as i64, orientable })
+    // 縁の頂点には縁の辺の端がちょうど 2 つ集まるので、縁の辺だけのグラフの連結成分が、縁の輪
+    let mut ring = Dsu::new(n);
+    let ends: Vec<(u32, u32)> = free.iter().map(|&i| (dsu.find(i as u32), dsu.find(((i + 1) % n) as u32))).collect();
+    ends.iter().for_each(|&(a, b)| ring.union(a, b));
+    let mut roots: Vec<u32> = ends.iter().map(|&(a, _)| ring.find(a)).collect();
+    roots.sort_unstable();
+    roots.dedup();
+    Ok(Glued { v, e, f, chi: v as i64 - e as i64 + f as i64, orientable, boundaries: roots.len() })
 }

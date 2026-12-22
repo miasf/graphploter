@@ -1,5 +1,5 @@
 <script lang="ts">
-  // 群で割った商の行（文書 27 の NQ2）の ⚙ の項目: 見方・強調する点 a・ℤ/nℤ の +k の矢印・ℚ の分母の上限
+  // 商の行（群で割った商は文書 27 の NQ2、同一視で割った商は NQ3）の ⚙ の項目: 見方・強調する点 a・ℤ/nℤ の +k の矢印・ℚ の分母の上限
   // 鍵と既定の値は core/src/views/quotient.rs（view・a・step・q）と同じ。選んでも項目の位置が動かないよう、使えない項目は薄くするだけにする
   import NumberInput from '../NumberInput.svelte'
   import type { ViewPanelProps } from './panels'
@@ -11,14 +11,16 @@
   /** 類の行（点は行に書いてある） */
   const point = $derived(/の類（|^(?:同じ|違う)類/.test(kind))
   const clock = $derived(/円周の上の点/.test(kind) && !point)
+  /** 商でない S^n・D^n の行（見方は無い） */
+  const plain = $derived(/^[SD][¹²]（/.test(kind))
   const rational = $derived(/有理数の点/.test(kind) && !point)
 </script>
 
 <div class="quotient">
   <label class="line">
     <span class="name">見方</span>
-    <select value={String(view.view ?? '')} onchange={(e) => onView({ view: e.currentTarget.value || undefined })}>
-      <option value="">貼った形（円・トーラス）</option>
+    <select value={String(view.view ?? '')} disabled={plain} onchange={(e) => onView({ view: e.currentTarget.value || undefined })}>
+      <option value="">貼った形（円・トーラスなど）</option>
       <option value="domain">基本の領域（貼る前）</option>
       <option value="cover">元の点（割る前）</option>
     </select>
@@ -32,6 +34,7 @@
         type="text"
         value={String(view.a ?? '')}
         placeholder="例: 1/4・(1/4, 0)・スライダーの名前"
+        disabled={plain}
         onchange={(e) => onView({ a: e.currentTarget.value.trim() || undefined })}
       />
     </label>

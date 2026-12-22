@@ -482,9 +482,9 @@ fn quotients_of_later_steps_say_so() {
     for row in ["ℝ/ℚ", "ℝ/(ℤ+ sqrt(2)ℤ)"] {
         has(&error(row), &["詰まって", "まだ描けません"]);
     }
-    for row in ["ℝ/(x∼-x)", "ℝ/(∼)", "[0,1]/(0∼1)", "S^(2)/(p∼-p)", "D^(2)/∂D^(2)", "[0,1]×[-1,1]/((0,t)∼(1,-t))"] {
-        has(&error(row), &["同一視", "まだ描けません"]);
-    }
+    // 同一視で割った商は view_quotient_glue.rs
+    has(&error("ℝ^(2)/((x,y)∼(-x,-y))"), &["同一視", "まだ描けません"]);
+    has(&error("ℝ/(∼)"), &["同一視", "∼ の左右"]);
 }
 
 #[test]

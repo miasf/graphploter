@@ -1,4 +1,4 @@
-// 群で割った商のサンプル（文書 27 の NQ2）。欄の題名（samples.ts の SAMPLE_GROUPS の title）ごとに書くと、その欄の終わりに足される
+// 商のサンプル（群で割った商は文書 27 の NQ2、同一視で割った商は NQ3）。欄の題名（samples.ts の SAMPLE_GROUPS の title）ごとに書くと、その欄の終わりに足される
 import type { ViewSamples } from './index.ts'
 
 const slider = (min: number, max: number, step = 0.01) => ({
@@ -50,6 +50,65 @@ export const SAMPLES: ViewSamples = {
         { latex: 'c=1', param: 'c', options: slider(-3, 3, 0.1) },
         { latex: String.raw`\mathbb{R}^2/\left(6\mathbb{Z}\times\left\{0\right\}\right)`, options: { color: GREEN } },
         { latex: String.raw`\left[\left(0,c\right)\right]_{\mathbb{R}^2/\left(6\mathbb{Z}\times\left\{0\right\}\right)}`, options: { color: RED } },
+      ],
+    },
+    {
+      label: '帯の両端の貼り方を比べる — k = 1 なら円柱で縁は 2 本、k = −1 なら半回転ねじれたメビウスの帯で縁は 1 本（▶ で貼る。赤は (0, b) とその相手）',
+      view: { dims: 3, half: 3.4 },
+      items: [
+        { latex: 'k=-1', param: 'k', options: slider(-1, 1, 2) },
+        { latex: 'b=0.6', param: 'b', options: slider(-1, 1) },
+        { latex: String.raw`M=\left[0,1\right]\times\left[-1,1\right]/\left(\left(0,t\right)\sim\left(1,kt\right)\right)`, options: { color: GREEN } },
+        { latex: String.raw`\left[\left(0,b\right)\right]_{M}`, options: { color: RED } },
+      ],
+    },
+    {
+      label: '1 組だけ向きを変えると、トーラスがクラインの壺になる — k = 1 は同じ向き、k = −1 は逆向き（▶。壺が自分を通り抜けて見えるのは 3D に入れたから）',
+      view: { dims: 3, half: 3.4 },
+      items: [
+        { latex: 'k=-1', param: 'k', options: slider(-1, 1, 2) },
+        { latex: 'c=0.2', param: 'c', options: slider(0, 1) },
+        { latex: String.raw`K=\left[0,1\right]^2/\left(\left(0,v\right)\sim\left(1,v\right),\left(u,0\right)\sim\left(\frac12+k\left(u-\frac12\right),1\right)\right)`, options: { color: PURPLE } },
+        { latex: String.raw`\left[\left(c,0\right)\right]_{K}`, options: { color: RED } },
+      ],
+    },
+    {
+      label: '球面の向かい合う点を同じ点にすると射影平面 — 上の半球だけ残し、赤道の向かい合う点を貼る（▶。c = 0 で赤い 2 点が赤道に乗る）',
+      view: { dims: 3, half: 2.6 },
+      items: [
+        { latex: 'c=0', param: 'c', options: slider(0, 1.5) },
+        { latex: String.raw`P=S^2/\left(p\sim-p\right)`, options: { color: BLUE } },
+        { latex: String.raw`\left[\left(0,\cos c,\sin c\right)\right]_{P}`, options: { color: RED } },
+      ],
+    },
+    {
+      label: '円板の縁を 1 点にすると球面 — 巾着のように縁をしぼる（▶。d = 1 では、縁の全部が赤い 1 つの類）',
+      view: { dims: 3, half: 2.6 },
+      items: [
+        { latex: 'd=1', param: 'd', options: slider(0, 1) },
+        { latex: String.raw`D^2/\partial D^2`, options: { color: GREEN } },
+        { latex: String.raw`\left[\left(d,0\right)\right]_{D^2/\partial D^2}`, options: { color: RED } },
+      ],
+    },
+    {
+      label: '数直線を 0 で折ると半直線 — x と −x が同じ点。0 だけは相手がいない（a を ▶。弧で結んだ 2 点が 1 つの類）',
+      flat: true,
+      play: 'a',
+      view: { dims: 3, half: 4, xy: [-4, 4, -1.6, 3.4] },
+      items: [
+        { latex: 'a=2', param: 'a', options: slider(-3.5, 3.5) },
+        { latex: String.raw`\mathbb{R}/\left(x\sim-x\right)`, options: { color: BLUE, lineWidth: 4, view: { view: 'cover' } } },
+        { latex: String.raw`\left[a\right]_{\mathbb{R}/\left(x\sim-x\right)}`, options: { color: RED } },
+      ],
+    },
+    {
+      label: '円周の向かい合う点を同じ点にしても円 — 2 回巻いた円に重なり、周の長さが半分になる（▶。赤は向かい合う 2 点）',
+      flat: true,
+      view: { dims: 3, half: 1.5, xy: [-1.6, 1.6, -1.25, 1.25] },
+      items: [
+        { latex: 'b=0.7', param: 'b', options: slider(0, 3.14) },
+        { latex: String.raw`S^1/\left(p\sim-p\right)`, options: { color: PURPLE, lineWidth: 4 } },
+        { latex: String.raw`\left[\left(\cos b,\sin b\right)\right]_{S^1/\left(p\sim-p\right)}`, options: { color: RED } },
       ],
     },
   ],

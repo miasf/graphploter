@@ -299,6 +299,8 @@ pub enum Act {
     AddRows(Vec<String>),
     /// 設定（`view`）を書き換える（「引き直す」の種）
     Set(String, String),
+    /// 表示範囲を、中心 $(x, y, z)$・半分の幅 $h$ にする $[x, y, z, h]$（「図に合わせて拡大」）
+    Zoom([f64; 4]),
 }
 
 /// 機能が返す絵。空のままの欄は、画面に何も出さない
@@ -643,6 +645,7 @@ fn action_json(a: &Action) -> String {
         Act::Replace(s) => ("replace", text(s)),
         Act::AddRows(v) => ("rows", arr(v.iter().map(|s| text(s)))),
         Act::Set(k, v) => ("set", arr([text(k), text(v)])),
+        Act::Zoom(z) => ("zoom", nums(z)),
     };
     obj(&[("label", text(&a.label)), (what, value)])
 }
