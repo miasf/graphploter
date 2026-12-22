@@ -28,6 +28,8 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'frame', feature: 'frame', args: ['\\gamma', 'a'], ja: '曲線 γ の t = a での動く標構と接触円' },
   { name: 'spectrum', feature: 'signal', args: ['f'], ja: '関数 f のスペクトル（周波数ごとの大きさ）' },
   { name: 'table', feature: 'table', args: ['c', 'm', 'n'], ja: '番号の関数 c(i, j) の表を色のマス目で（table(f, N) は 1〜N を並べる）' },
+  { name: 'partition', feature: 'partition', args: ['[0,1]', 'n'], ja: '区間を n 個に等分した分割（partition(0, 0.3, 1) は点を並べたもの）' },
+  { name: 'mesh', feature: 'partition', args: ['\\Delta'], ja: '分割 Δ の一番広い幅（|Δ|・‖Δ‖・d(Δ) と同じ）' },
   { name: 'cells', feature: 'cells', args: ['S', 'h'], ja: '図形 S を 1 辺 h のマスで測る（中のマスと境目のマス）' },
 ]
 
@@ -67,6 +69,16 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   command('表', 'table'), command('表', 'cells'),
   { group: '表', feature: 'table', label: 'ℤ²の点', insert: '\\left\\{\\left(x,y\\right)\\in\\mathbb{Z}^2\\mid x^2+y^2=25\\right\\}', ja: '条件に合う整数の点' },
   { group: '表', feature: 'grid', label: 'aₙ₊₁(i,j)', insert: 'a_{n+1}\\left(i,j\\right)=a_n\\left(i-1,j\\right)+a_n\\left(i+1,j\\right)', ja: '格子の漸化式（初めの段は a_0(i, j) = …）' },
+  { group: '分割と測度', feature: 'partition', label: 'Δ', insert: '\\Delta', ja: '分割の名前 Δ（Δ=[0,0.3,1] で決める。点は x_k、幅は Δx_k）' },
+  command('分割と測度', 'partition'), command('分割と測度', 'mesh'),
+  { group: '分割と測度', feature: 'choice', label: 'ζₖ∈', insert: '\\zeta_k\\in\\left[x_{k-1},x_k\\right]', ja: '小区間ごとに 1 つ選んだ点（代表点）ζ_k' },
+  { group: '分割と測度', feature: 'riemann', label: 'R(f,Δ,ζ)', insert: 'R\\left(f,\\Delta,\\zeta\\right)', ja: 'リーマン和 Σ f(ζ_k)Δx_k（関数・分割・代表点）' },
+  { group: '分割と測度', feature: 'netlimit', label: 'lim|Δ|→0', insert: '\\lim_{\\left|\\Delta\\right|\\to0}#?', ja: '一番広い幅を 0 に近づけた極限' },
+  { group: '分割と測度', feature: 'measure', label: 'μ(A)', insert: '\\mu\\left(#?\\right)', ja: '集合の測度（決めていなければ長さ・面積）' },
+  { group: '分割と測度', feature: 'measure', label: '∫f dμ', insert: '\\int_{#?}#?\\,d\\mu', ja: '測度 μ での積分（ルベーグ積分）' },
+  { group: '分割と測度', feature: 'measure', label: 'δₐ', insert: '\\delta_{a}', ja: '点 a だけに重み 1 を置いた測度' },
+  { group: '分割と測度', feature: 'measure', label: 'f⁻¹(A)', insert: 'f^{-1}\\left(A\\right)', ja: '逆像: f の値が A に入る x の集合' },
+  { group: '分割と測度', feature: 'partition', label: '𝟏_A', insert: '\\mathbf{1}_{A}\\left(x\\right)', ja: '指示関数: x が集合 A に入れば 1、入らなければ 0' },
   { group: '系', feature: 'states', label: "q′,p′", insert: "q'=p,p'=-\\sin q", ja: '好きな文字の微分方程式の系' },
   { group: '系', feature: 'family', label: '族', insert: '\\left\\{\\left(t,kt\\right)\\mid0\\le t\\le1,k\\in\\left\\{0,\\dots,12\\right\\}\\right\\}', ja: '番号 k で並べた曲線の族' },
 ]
@@ -88,6 +100,11 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'cells',
   'family',
   'grid',
+  'partition',
+  // 'choice',
+  // 'riemann',
+  // 'netlimit',
+  // 'measure',
 ]
 
 /** 数式キーボードの「f(x)」のタブに足す分野の頁（まとまりの並び。calcKeys.ts の viewPages が 1 頁 3 段までに並べる） */
@@ -95,6 +112,7 @@ export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[]
   { title: '乱数・データ', groups: ['乱数', 'データ'] },
   { title: '発展・作用', groups: ['時間発展', '反復', '作用', '標構', '信号'] },
   { title: '表・系', groups: ['表', '系'] },
+  { title: '分割と測度', groups: ['分割と測度'] },
 ]
 
 /** 打った字を立体の名前に変える命令（4 文字以上。autoNames.ts の OPERATOR_FUNCTIONS） */
@@ -128,6 +146,11 @@ export function viewDefinitionName(source: string): string | null {
   // 段の行 a_(n+1)(i,j) = …・F_(n+1)(x) = … は a・F。初めの行 a_0(i,j) = … は f_0(x) = … と同じ形なので sourceDefinitionName が a0 とする
   const step = /^([A-Za-z]|\{\w+\})_\([A-Za-z]\+\d+\)\s*\([^()=]*\)\s*=/.exec(text)
   if (step) return plainName(step[1])
+  // 分割 Δ = partition([0,1],n)・Δ_n = …・Δ = {x_k}・Δ: a = x_0 < … < x_n = b（core/src/views/partition.rs の claim）
+  const cut = /^([A-Za-z]|\{\w+\})(?:_(?:(\d+)|\([A-Za-z]\)))?\s*=\s*(?:\{partition\}|@nodes)\s*\(/.exec(text)
+  if (cut) return plainName(cut[1]) + (cut[2] ?? '')
+  const chain = /^(?:\{Delta\}(?:_(?:(\d+)|\([A-Za-z]\)))?\s*:\s*)?(?:[^<>=:]+=\s*)?(?:[A-Za-z]|\{\w+\})_0\s*<[^<>=]/.exec(text)
+  if (chain && !/<=|[>≤≥,;∣]/.test(text)) return `Delta${chain[1] ?? ''}`
   // 数の並び L = [1, 2, 4]（点の並び P = [(0,1), …] と、座標の名前は別の道）
   const list = /^([A-Za-z]|\{\w+\})(?:_?(\d+))?\s*=\s*\[(?!\s*\()[^\]]*,[^\]]*\]$/.exec(text)
   if (list && !/^[xyzwr]$/.test(list[1])) return plainName(list[1]) + (list[2] ?? '')

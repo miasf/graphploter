@@ -3,9 +3,10 @@
 import type { PlotItem } from '../types'
 import { VIEW_NAMES } from './viewNames.ts'
 
-/** 機能の名前（core/src/views/ のファイルの名前と同じ。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能 */
+/** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能 */
 export const VIEW_FEATURES = [
-  'random', 'data', 'evolve', 'steps', 'table', 'act', 'states', 'signal', 'frame', 'cells', 'family', 'grid', 'numbers', 'quotient', 'sound', 'jumps',
+  'random', 'data', 'evolve', 'steps', 'table', 'act', 'states', 'signal', 'frame', 'cells', 'family', 'grid', 'numbers', 'quotient',
+  'partition', 'choice', 'riemann', 'measure', 'netlimit', 'sound', 'jumps',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 

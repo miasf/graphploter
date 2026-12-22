@@ -94,6 +94,11 @@ export type SceneAction = { label: string } & (
   | { replace: string }
   | { rows: string[] }
   | { set: [string, string] }
+  /** 行の点の並び `[…]` の k 番目（0 から）の前に数を入れる・k 番目を消す（views/partitionText.ts） */
+  | { put: [number, string] }
+  | { drop: number }
+  /** 行の中の k 番目の数（計算エンジンの数え方）を書き換える */
+  | { number: [number, number] }
   /** 表示範囲を、中心 (x, y, z)・半分の幅 h にする [x, y, z, h]（ViewNotes が、押した後の「元の範囲に戻す」も同じ場所に出す） */
   | { zoom: [number, number, number, number] }
 )
@@ -119,8 +124,8 @@ export interface SceneHead {
   /** ▶ と棒に出さない、前のほうのコマの数（商の行の「貼る」▶ に付いていくためのコマ。文書 27 の NQ4） */
   lead?: number
   graphs: SceneGraph[]
-  /** つかめる点（座標は元の座標） */
-  handles: { at: [number, number, number]; write: [SceneWrite, SceneWrite, SceneWrite] }[]
+  /** つかめる点（座標は元の座標）。within は書き込む値の下端・上端（null の端は限らない。分割の点が隣を越えないように） */
+  handles: { at: [number, number, number]; write: [SceneWrite, SceneWrite, SceneWrite]; within?: [number | null, number | null] | null }[]
   actions: SceneAction[]
   /** item.view にまだ無ければ入れる値（行を作った時の表示範囲・乱数の種） */
   keep: Record<string, string>
