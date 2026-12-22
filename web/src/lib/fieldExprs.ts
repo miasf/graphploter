@@ -345,5 +345,7 @@ export function itemFieldLabel(key: string, gridAxis: (a: string) => string = (a
   if (m) return `${'RGB'[Number(m[1])]} の周期の倍率`
   m = /^paint\.trap\.([01])$/.exec(key)
   if (m) return `罠の点 d の ${['Re', 'Im'][Number(m[1])]}`
+  // 分野ごとの見方の ⚙（文書 25）: 名前は機能ごとの部品が持つので、鍵を添えて見分ける
+  if (key.startsWith('view.')) return `⚙ の値 ${key.slice(5)}`
   return ruleOf(key, 'item')?.label ?? key
 }

@@ -114,10 +114,12 @@ function pagedLayout(prefix: string, label: string, pages: { title: string; rows
     if (rows.length < 4) rows.push(page.arguments ?? argumentKeys())
     return { id: id(k), rows: [...rows, nav(k)] }
   })
+  // 目次は 4 段まで（段が増えるとキーボードの高さが変わる）: 8 頁までは 1 段 2 つ、それより多ければ 4 つ
+  const perRow = n <= 8 ? 2 : 4
   const contents: KeyboardRow[] = []
   pages.forEach((page, k) => {
-    if (k % 2 === 0) contents.push([])
-    contents[contents.length - 1].push(jump(page.title, id(k), page.title, 5))
+    if (k % perRow === 0) contents.push([])
+    contents[contents.length - 1].push(jump(page.title, id(k), page.title, perRow === 2 ? 5 : 2))
   })
   layers.push({ id: index, rows: [...contents, nav(null)] })
   return { label, tooltip: label + '（ページ名を押すと目次）', layers }

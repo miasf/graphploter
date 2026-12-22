@@ -49,6 +49,18 @@ export function roleColor(role: SceneRole, tone: number, row: Rgb, background: R
   }
 }
 
+/** 行の見た目のうち、絵の層が使うもの */
+export interface SceneStyle {
+  color: string
+  lineWidth: number
+  opacity: number
+  visible?: boolean
+}
+/** 見た目の写し。渡されるのは行（item）そのもので、その場で書き換わる: 覚えたままだと、次に比べたときいつも同じになり、隠す・色が効かない */
+export const copyStyle = ({ color, lineWidth, opacity, visible }: SceneStyle): SceneStyle => ({ color, lineWidth, opacity, visible })
+export const sameStyle = (a: SceneStyle, b: SceneStyle): boolean =>
+  a.color === b.color && a.lineWidth === b.lineWidth && a.opacity === b.opacity && (a.visible !== false) === (b.visible !== false)
+
 /** 線の太さ（行の線の太さに掛ける） */
 export const LINE_SCALE: Record<SceneRole, number> = { main: 1, aux: 0.55, faint: 0.6, result: 1.25, warn: 1, closed: 1, open: 1 }
 /** 点の直径（CSS の画素。行の線の太さで決まる倍率を掛ける前） */

@@ -7523,7 +7523,8 @@ export class Viewer {
     dots.userData.scale = scale
     this.placeDots(dots)
     // 視点が動いたら、画面の上の大きさの上限に合わせて置き直す（点が少ないときだけ。多い点の集まりは空間の大きさのまま）
-    if (count <= 4096) {
+    // 点の無い曲線（分野ごとの見方の絵だけの行も）には要らない: 置き直すと描き直しを頼むので、止まっていても毎コマ描き続けることがある
+    if (count > 0 && count <= 4096) {
       dots.onBeforeRender = (_r, _s, camera) => {
         const c = camera as THREE.PerspectiveCamera
         // 基準点（文書 3 の K0）が付いた・変わったときも置き直す（曲線に付ける前に作った点は、付けた後で基準点が分かる）

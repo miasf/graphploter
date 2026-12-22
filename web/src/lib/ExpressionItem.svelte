@@ -1300,11 +1300,13 @@
   }
   /** 3D のフラクタルの行（文書 3 の I3。menger・mandelbulb）。光線で描く不透明な面なので、格子線・面の濃さは使わない */
   const fractal3d = $derived(/^(メンガーのスポンジ|マンデルバルブ)/.test(item.kind ?? ''))
+  /** 分野ごとの見方の絵だけの行（文書 25）: 線の太さと、三角形があれば面の濃さを出す。格子線は無い */
+  const sceneOnly = $derived(item.scene?.over === false)
   const tabs = $derived(
     [
       { id: 'look' as const, label: '見た目' },
       // 3D のフラクタル（文書 3 の I3）は光線で描くので、格子線は引かない
-      { id: 'grid' as const, label: '格子線', disabled: isCurve || fractal3d },
+      { id: 'grid' as const, label: '格子線', disabled: isCurve || fractal3d || sceneOnly },
       // 回転・座標系も、光線は表示中の x, y, z にそのまま描くので使わない（I3）
       { id: 'rotate' as const, label: groupId > 0 ? '回転 ●' : '回転', disabled: fractal3d },
       ...(item.param ? [] : [{ id: 'coord' as const, label: coordSys || mapRow ? '座標系 ●' : '座標系', disabled: fractal3d }]),
@@ -1492,6 +1494,28 @@
   }
   $effect(() => () => clearInterval(riemannTimer))
 </script>
+
+<!-- 線の太さ（点は点の大きさ）。線の行と、分野ごとの見方の絵だけの行 -->
+{#snippet lineWidthRow()}
+  <div class="sliders">
+    <span class="label">{isComplexPoint || isRealPoint ? "点の大きさ" : "線の太さ"}</span>
+    <input
+      type="range"
+      min="1"
+      max="10"
+      step="0.5"
+      value={item.lineWidth}
+      aria-label="線の太さ"
+      disabled={bound('lineWidth')}
+      title={bound('lineWidth') ? BOUND_TITLE : undefined}
+      oninput={(e) => onLineWidth(e.currentTarget.valueAsNumber)}
+    />
+    <span class="value">
+      <EditableValue
+        chars={5} value={item.lineWidth} label="線の太さ" suffix=" px" onChange={onLineWidth} {...fieldProps('lineWidth')} />
+    </span>
+  </div>
+{/snippet}
 
 <!--
   数の欄を式で決めているときの、欄の下の 1 行（文書 20 の PF2。値か、誤りと「a のスライダーを追加」）。
@@ -3352,24 +3376,7 @@
             </p>
           {/if}
           {#if isCurve}
-          <div class="sliders">
-            <span class="label">{isComplexPoint || isRealPoint ? "点の大きさ" : "線の太さ"}</span>
-            <input
-              type="range"
-              min="1"
-              max="10"
-              step="0.5"
-              value={item.lineWidth}
-              aria-label="線の太さ"
-              disabled={bound('lineWidth')}
-              title={bound('lineWidth') ? BOUND_TITLE : undefined}
-              oninput={(e) => onLineWidth(e.currentTarget.valueAsNumber)}
-            />
-            <span class="value">
-              <EditableValue
-                chars={5} value={item.lineWidth} label="線の太さ" suffix=" px" onChange={onLineWidth} {...fieldProps('lineWidth')} />
-            </span>
-          </div>
+          {@render lineWidthRow()}
           {@render drawModeRow()}
           {#if onLocusTrail && /^(軌跡|包絡線)/.test(item.kind ?? '')}
             <label class="check">
@@ -3502,7 +3509,8 @@
           {:else}
           <!-- 脱出時間の図（文書 3 の F2）・ニュートン法の図（F3）・敷き詰め（Y1）は不透明な画素ごとの塗りなので、面の濃さは出さない（下の ⚙ の色の項目で見た目を変える）。
                3D のフラクタル（I3）も不透明な光線の面 -->
-          {#if !/^(脱出時間|ニュートン法|敷き詰め)/.test(item.kind ?? '') && !fractal3d}
+          {#if sceneOnly}{@render lineWidthRow()}{/if}
+          {#if !/^(脱出時間|ニュートン法|敷き詰め)/.test(item.kind ?? '') && !fractal3d && !(sceneOnly && item.scene?.fills.length === 0)}
           <div class="sliders">
             <span class="label">面の濃さ</span>
             <input

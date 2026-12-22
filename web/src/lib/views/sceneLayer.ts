@@ -9,17 +9,15 @@ import * as THREE from 'three'
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
-import type { PlotStyle } from '../types'
 import { DENSE_DOTS, dotScaleFor, makeFlatDots, pointDotPx } from '../flatDots'
 import { RASTER_COLOR_GLSL, RASTER_MISSING, rasterMaterial, rasterTexture, setRasterOptions } from '../rasterMaterial'
 import { RASTER_CLASS, RASTER_VALUE } from '../rasterColor'
 import { GlyphText, type TextRun } from './glyphText'
-import { ARROW_HEAD, COLORED_FILL, FILL_ALPHA, inkOn, LINE_SCALE, paletteIndex, paletteTable, POINT_PX, rgbOf, ROLE_ORDER, roleColor, valueRange, type Rgb } from './sceneColors'
+import { ARROW_HEAD, COLORED_FILL, copyStyle, FILL_ALPHA, inkOn, LINE_SCALE, paletteIndex, paletteTable, POINT_PX, rgbOf, ROLE_ORDER, roleColor, sameStyle, valueRange, type Rgb, type SceneStyle as Style } from './sceneColors'
 import { cellAt, cellText, finiteAt, insideTriangle, packSegments, pieceOf, segmentDistance, segmentsBefore, shortNumber, smoothNormals, trackOf, valueLists, weldGroups } from './sceneGeometry'
 import { frameCount, frameOf, part, type SceneCells, type SceneData, type SceneLayer, type SceneRole } from './scene'
 
 type P3 = readonly [number, number, number]
-type Style = Pick<PlotStyle, 'color' | 'lineWidth' | 'opacity' | 'visible'>
 
 export interface SceneEnv {
   flat: boolean
@@ -682,8 +680,8 @@ class SceneView {
     this.style(style)
   }
 
-  style(s: Style): void {
-    this.s = s
+  style(style: Style): void {
+    const s = (this.s = copyStyle(style))
     const env = this.host.env()
     this.group.visible = s.visible !== false
     for (const p of this.all) p.style(s, env)
@@ -691,7 +689,7 @@ class SceneView {
   }
 
   sameStyle(s: Style): boolean {
-    return s.color === this.s.color && s.lineWidth === this.s.lineWidth && s.opacity === this.s.opacity && (s.visible !== false) === (this.s.visible !== false)
+    return sameStyle(s, this.s)
   }
 
   frame(k: number): void {

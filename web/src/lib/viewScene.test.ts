@@ -1,7 +1,7 @@
 // 分野ごとの見方の絵の、数の並びの計算（文書 25 の FV0b。views/sceneGeometry.ts・sceneColors.ts・graphShapes.ts）のテスト。実行: npm test
 import { graphShapes, nearestFrame, valueAt } from './views/graphShapes.ts'
 import { cellAt, cellText, insideTriangle, packSegments, pieceOf, playInterval, segmentDistance, segmentsBefore, smoothNormals, weldGroups } from './views/sceneGeometry.ts'
-import { cssOf, inkOn, paletteIndex, paletteTable, rgbOf, roleColor, toneColor, valueRange } from './views/sceneColors.ts'
+import { copyStyle, cssOf, inkOn, paletteIndex, paletteTable, rgbOf, roleColor, sameStyle, toneColor, valueRange } from './views/sceneColors.ts'
 import type { SceneCells } from './views/scene.ts'
 
 let failures = 0
@@ -44,6 +44,15 @@ const ok = (name: string, cond: boolean) => check(name, cond, true)
   const q = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 0, 1, 0])
   smoothNormals(q, weldGroups(q), out)
   ok('逆回りでも平らなら平ら', [0, 1, 2, 3, 4, 5].every((v) => Math.abs(Math.abs(out[3 * v + 2]) - 1) < 1e-6))
+}
+
+// 見た目の比べ方: 覚えるのは写し（行はその場で書き換わる）
+{
+  const item = { color: '#2d70b3', lineWidth: 3, opacity: 1, visible: true }
+  const kept = copyStyle(item)
+  ok('同じ見た目', sameStyle(kept, item))
+  item.visible = false
+  ok('その場で隠しても分かる', !sameStyle(kept, item))
 }
 
 // かたまりの番号・当たり判定
