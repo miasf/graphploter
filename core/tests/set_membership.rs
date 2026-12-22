@@ -323,3 +323,23 @@ fn a_limit_is_not_a_member() {
     s.member("⦃t/sqrt(1+t^2)∣t∈ℝ⦄", &["1/2", "-3/5", "0"], &[] as &[&str]);
     s.member("⦃floor(t)∣0<t<1⦄", &["0"], &["1"]);
 }
+
+/// 番号に限りのない k/2ⁿ の集合: 大きな n では、丸めた値がどれも整数に見える。それで「真」と言わない（文書 26 の SN14）
+#[test]
+fn large_rounded_numbers_are_not_integers() {
+    let s = Sets::new();
+    let no = |q: &str| assert!(s.read(q).unwrap().contains("成り立たない（偽）"), "{q}: {:?}", s.read(q));
+    let yes = |q: &str| assert!(s.read(q).unwrap().contains("成り立つ（真）"), "{q}: {:?}", s.read(q));
+    // 分母の素因数から決まる
+    for q in ["1/3∈⦃k/2^n∣n∈ℕ, k∈ℤ⦄", "1/7∈⦃k/10^n∣n∈ℕ, k∈ℤ⦄", "π∈⦃k/10^n∣n∈ℕ, k∈ℤ⦄", "sqrt(2)∈⦃k/2^n∣n∈ℕ, k∈ℤ⦄", "10^20/3∈ℤ"] {
+        no(q);
+    }
+    for q in ["1/8∈⦃k/10^n∣n∈ℕ, k∈ℤ⦄", "5/12∈⦃k/6^n∣n∈ℕ, k∈ℤ⦄", "1/2^70∈⦃k/2^n∣n∈ℕ, k∈ℤ⦄", "1/11∈⦃k/(2^n+1)∣n∈ℕ, k∈ℤ⦄", "π∈⦃kπ/2^n∣n∈ℕ, k∈ℤ⦄", "10^20/5∈ℤ"] {
+        yes(q);
+    }
+    // 形から決まらないものは、見つからなければ「決められない」
+    for q in ["π∈⦃k/(2^n+1)∣n∈ℕ, k∈ℤ⦄", "1/3∈⦃k/(n^2+1)∣n∈ℕ, k∈ℤ⦄", "π*10^20∈ℤ"] {
+        let text = s.read(q).unwrap();
+        assert!(text.contains("決められません"), "{q}: {text}");
+    }
+}

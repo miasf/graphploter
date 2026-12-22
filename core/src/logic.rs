@@ -2812,6 +2812,11 @@ fn fold_known(f: &Formula, params: &crate::eval::Params, sets: SetLookup, depth:
         // 数だけの比べ（代入した後の 0 = 1 など）
         Formula::Chain(c) => {
             let Some(vals) = c.exprs.iter().map(|e| known_number(e, params)).collect::<Option<Vec<f64>>>() else { return f.clone() };
+            if let ([Rel::Eq], [l, r]) = (c.rels.as_slice(), c.exprs.as_slice()) {
+                if let Some(whole) = large_integer(&Lit { l: l.clone(), op: Op::Eq, r: r.clone() }, params) {
+                    return if whole { Formula::True } else { Formula::False };
+                }
+            }
             let holds = c.rels.iter().zip(vals.windows(2)).all(|(r, w)| match r {
                 Rel::Eq => (w[0] - w[1]).abs() <= 1e-12 * (1.0 + w[0].abs().max(w[1].abs())),
                 Rel::Lt => w[0] < w[1],
@@ -3060,6 +3065,15 @@ pub(crate) fn cond_lit(e: Expr, c: crate::solve::RootCond) -> Lit {
     }
 }
 
+/// 「p が整数」（sin(πp) = 0）の p が大きな数のときの真偽（ほかは None）。倍精度は 2⁵³ から先がどれも整数なので、
+/// 厳密な有理数で確かめる。できなければ、成り立つとは言わない
+fn large_integer(l: &Lit, ps: &crate::eval::Params) -> Option<bool> {
+    let p = ranges::integer_term(l)?;
+    known_number(p, ps).filter(|p| p.abs() > 1e11)?;
+    // 1 つの数になっているのは、代入して計算した倍精度の値かもしれない（π·(2ⁿ + 1) など）
+    Some(!matches!(p, Expr::Num(_)) && crate::belongs::exact_rational(p, ps).is_some_and(|q| crate::exact::num::as_int(&q).is_some()))
+}
+
 /// 数とパラメータだけの原子の真偽（座標などを含めば None。値が無ければ偽）
 fn settled(l: &Lit, ps: &crate::eval::Params) -> Option<bool> {
     let mut vars = Vec::new();
@@ -3067,6 +3081,9 @@ fn settled(l: &Lit, ps: &crate::eval::Params) -> Option<bool> {
     l.r.collect_vars(&mut vars);
     if vars.iter().any(|v| !ps.contains_key(v)) {
         return None;
+    }
+    if let Some(whole) = large_integer(l, ps) {
+        return Some(whole);
     }
     let (Some(a), Some(b)) = (known_number(&l.l, ps), known_number(&l.r, ps)) else { return Some(false) };
     let near = (a - b).abs() <= 1e-12 * (1.0 + a.abs().max(b.abs()));

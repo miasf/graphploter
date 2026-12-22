@@ -249,7 +249,7 @@ fn lit_domain(l: &Lit, var: &str, ps: &Params) -> Option<Domain> {
 }
 
 /// 整数の条件 sin(π p) = 0（[`member`] の ℤ）の p
-fn integer_term(l: &Lit) -> Option<&Expr> {
+pub(super) fn integer_term(l: &Lit) -> Option<&Expr> {
     use crate::parser::{BinOp, Constant};
     match (&l.l, l.op, &l.r) {
         (Expr::Call(crate::functions::Func::Sin, a), Op::Eq, Expr::Num(z)) if *z == 0.0 => match a.as_slice() {
@@ -835,7 +835,18 @@ impl Eliminator<'_> {
                 Some(f) if rest.iter().any(|l| integer_term(l).is_some()) => f.clone(),
                 _ => and_of(rest.iter().cloned().map(lit_formula).collect()),
             };
-            let part = self.over_values(true, var, &values, &body, depth)?;
+            // 大きな整数で等式が合うのは、近似の偶然かもしれない（10¹² 個も試せば、log₂(k/π − 1) が 10⁻¹³ の差で整数になる k がある）。
+            // それだけで「ある」とは言わない
+            let (sure, large): (Vec<f64>, Vec<f64>) = if region { (values, Vec::new()) } else { values.into_iter().partition(|v| v.abs() <= 1e9) };
+            let mut part = self.over_values(true, var, &sure, &body, depth)?;
+            if part != Formula::True && !large.is_empty() {
+                let more = self.over_values(true, var, &large, &body, depth)?;
+                if more == Formula::True {
+                    self.note(format!("{} = {} あたりの大きな整数は、近似では確かめられない（その分{PARTIAL_NOTE}）", crate::bound::shown(var), crate::critical::num_text(large[0])));
+                } else {
+                    part = combine(vec![part, more], true);
+                }
+            }
             if let Some((a, b)) = upto.filter(|_| part != Formula::True) {
                 let (a, b) = (crate::critical::num_text(a), crate::critical::num_text(b));
                 self.note(format!("{} は {a} から {b} までの整数を調べた（ほかの整数の分{PARTIAL_NOTE}）", crate::bound::shown(var)));
