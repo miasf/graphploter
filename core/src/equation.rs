@@ -1071,8 +1071,9 @@ fn logic_outside(source: &str, cases: bool) -> bool {
                 open += 1;
             }
             // 軌跡の範囲 `t ∈ ℝ`（文書 6 の L5）も、その行の中だけの記号。
-            // 集合の上の Σ・Π の添字の条件 `@sumset(n; n ∈ ⦃1, 4, 9⦄)` も、その和の中だけの記号（行を論理式にしない。2026-12-09 の AB3）
-            if (matches!(name.as_str(), "intset" | "locus" | "envelope" | "sumset" | "prodset") || (cases && name == "cases")) && chars.get(open) == Some(&'(') {
+            // 集合の上の Σ・Π の添字の条件 `@sumset(n; n ∈ ⦃1, 4, 9⦄)` も、その和の中だけの記号（行を論理式にしない。2026-12-09 の AB3）。
+            // 最小・最大の範囲 `@min(t∈(0,1)) f` も（文書 26 の SN13）
+            if (matches!(name.as_str(), "intset" | "locus" | "envelope" | "sumset" | "prodset" | "max" | "min" | "sup" | "inf") || (cases && name == "cases")) && chars.get(open) == Some(&'(') {
                 // 対応する ')' まで飛ばす
                 let mut depth = 0usize;
                 let mut j = open;
@@ -1132,7 +1133,7 @@ fn cases_definition_row(source: &str) -> bool {
 
 /// 論理式として読む行か: 論理・集合の記号がある（[`logic_outside_integrals`]）か、関係の名前が中置の位置にある（`x R y`。文書 13 の RL1）
 fn logic_line(source: &str) -> bool {
-    logic_outside_integrals(source) || crate::parser::relation_infix(source, &crate::expand::relation_names())
+    logic_outside_integrals(source) || crate::expand::extremum::condition_row(source) || crate::parser::relation_infix(source, &crate::expand::relation_names())
 }
 
 /// パラメータなし・ふつうの3次元でコンパイルする
