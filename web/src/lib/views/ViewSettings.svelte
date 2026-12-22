@@ -1,0 +1,110 @@
+<script lang="ts">
+  // 分野ごとの見方の ⚙ の差し込み口（文書 25 の FV0b）。「見た目」のタブの下の端に出す: 機能の項目（panels.ts の settings）→ 点を足す → 式の下の欄のスイッチ。
+  // 式の下の欄を消すスイッチは、いちばん下（押しても上の項目は動かない。docs/ui-layout.md）
+  import type { ViewPanelProps } from './panels'
+  import { panelsOf } from './panels'
+  import { frameCount } from './scene'
+  import { withPoint } from '../pointInput'
+  import { PANEL_HIDDEN } from './settings'
+
+  let {
+    item,
+    onView,
+    ask,
+    field,
+    addable,
+    adding,
+    onAddPoints,
+  }: ViewPanelProps & {
+    /** 図をたたいて点を足せる表示か（xy 平面の 2D） */
+    addable: boolean
+    /** 図をたたいて点を足している間か */
+    adding: boolean
+    onAddPoints?: () => void
+  } = $props()
+
+  const shown = $derived(panelsOf(item).filter((p) => p.settings))
+  /** 点の並びの行か（withPoint が受け取る行だけ） */
+  const list = $derived(!item.param && withPoint(item.latex, [0, 0]) !== null)
+  const hasPanel = $derived(!!item.scene && (frameCount(item.scene) > 1 || item.scene.graphs.length > 0))
+</script>
+
+{#if shown.length > 0 || list || hasPanel}
+  <div class="view-settings">
+    {#each shown as p (p.feature)}
+      {@const Settings = p.settings!}
+      <Settings {item} {onView} {ask} {field} />
+    {/each}
+    {#if list && onAddPoints}
+      <div class="sliders">
+        <button type="button" class="add" class:on={adding} aria-pressed={adding} disabled={!addable} onclick={onAddPoints}>点を足す</button>
+      </div>
+      <!-- 文の長さが変わっても、上の項目・ボタンは動かない（下に項目があるので、行の数はどちらも 1 段落） -->
+      <p class="hint">{!addable ? 'xy 平面の 2D 表示にすると、図をたたいて並びに点を足せます' : adding ? '図をたたいた所が並びの終わりに加わります。もう一度押すと終わります' : '押してから図をたたくと、その所が並びの終わりに加わります'}</p>
+    {/if}
+    {#if hasPanel}
+      <label class="check">
+        <input type="checkbox" checked={item.view?.[PANEL_HIDDEN] !== true} onchange={(e) => onView({ [PANEL_HIDDEN]: e.currentTarget.checked ? undefined : true })} />
+        式の下に ▶ と小さなグラフを出す
+      </label>
+    {/if}
+  </div>
+{/if}
+
+<style>
+  /* 機能の項目（XxxSettings.svelte）にも同じ見た目を付ける。クラスの名前は式の ⚙ と同じ: 1 行は .sliders（.label・入力・.value）か .check、説明は .hint */
+  .view-settings > :global(*) {
+    margin-top: 8px;
+  }
+  .view-settings :global(.sliders) {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 6px 8px;
+  }
+  .view-settings :global(.label) {
+    font-size: 13px;
+  }
+  .view-settings :global(.value) {
+    font: 12px var(--mono);
+    color: var(--muted);
+    text-align: right;
+  }
+  .view-settings :global(.sliders select) {
+    grid-column: 2 / -1;
+    min-width: 0;
+  }
+  .view-settings :global(input[type='range']) {
+    width: 100%;
+    min-width: 0;
+  }
+  .view-settings :global(.check) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+  }
+  .view-settings :global(.hint) {
+    margin: 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .add {
+    justify-self: start;
+    padding: 4px 10px;
+    border: 1px solid #2d70b3;
+    border-radius: 999px;
+    background: none;
+    color: #2d70b3;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .add.on {
+    background: #2d70b3;
+    color: #fff;
+  }
+  .add:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+</style>

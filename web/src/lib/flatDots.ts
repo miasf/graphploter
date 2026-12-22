@@ -77,6 +77,11 @@ const vertexShader = `
   #include <clipping_planes_pars_vertex>
   void main() {
     vSize = aSize * uPixelRatio;
+    if (aSize <= 0.0) {
+      // 大きさ 0 は描かない（分野ごとの見方の絵の、値の無い点・まだ見せない点）
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
     vFilled = aFilled;
     vColor = aColor;
     vRing = aRing;

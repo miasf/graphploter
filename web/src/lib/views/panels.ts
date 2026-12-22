@@ -4,6 +4,7 @@
 import type { Component } from 'svelte'
 import type { PlotItem } from '../types'
 import type { ViewAnswer } from '../plotClient'
+import type { ItemFieldProps } from '../fieldExprs'
 import { hasFeature, type ViewFeature } from './features.ts'
 import ActSettings from './ActSettings.svelte'
 import CellsSettings from './CellsSettings.svelte'
@@ -31,6 +32,8 @@ export interface ViewPanelProps {
   onView: (patch: Record<string, ViewValue | undefined>) => void
   /** 絵でなく数だけを頼む（core/src/views/mod.rs の ASKS。音の標本は `ask('samples', '0,2,88201')`） */
   ask: (what: string, args: string) => Promise<ViewAnswer>
+  /** 数の欄（EditableValue）に渡す、パラメータの式の props（文書 20）。鍵は `view.<item.view の鍵>`（`{...field('view.n')}`） */
+  field: (key: string) => ItemFieldProps
 }
 
 export interface ViewPanels {

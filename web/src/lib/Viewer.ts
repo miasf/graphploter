@@ -56,6 +56,7 @@ import { linearHiddenBits, quadraticLayerData } from './linearKeys'
 import { deepTickText, deepZoomLimits, rebasePoint, rebaseRect, type Rebase } from './deepView.ts'
 import { DeepGpu, PLAIN_PROGRESSIVE_ITER, type DeepStats, type PixelMap } from './deepGpu.ts'
 import { createDeUniforms, deBox, deMaterial, deMesh, dePixel, deRayRange, DE_MOVING, DE_STILL, setDeInfo, setDePaint, type DeInfo, type DeUniforms } from './deMaterial'
+import { SceneLayers, type SceneHit } from './views/sceneLayer'
 
 /** 線積分の幕の節と、今の組み立て方（IV4・IV5） */
 interface CurtainState {
@@ -200,6 +201,8 @@ export interface PickResult {
   filled?: boolean
   /** 交点の相手の行の id（同じ点の交点の全部。文書 15 の PI4） */
   partners?: number[]
+  /** 分野ごとの見方の絵の、札の付いたかたまり・マス（文書 25）: 札の文と、設定（item.view）への書き込み */
+  scene?: { text: string; set?: [string, number] }
   /** 押した所（clientX, clientY）。選んでいない行を押したとき、点が届いた後で近くの注目する点へ札を寄せる（D11） */
   screen?: [number, number]
   /** 脱出時間の図（文書 3 の F2）の平面を押した（札に、その点の回数を出す） */
@@ -1132,7 +1135,7 @@ export class Viewer {
   }
 
   /** 表示範囲の幅（欄に書く刻みの元。2D は今の画面の横の幅） */
-  private viewSpan(): number {
+  viewSpan(): number {
     const d = this.domain
     if (this.flat) return this.pixelSizeAt([0, 0, 0]) * this.viewW
     return d ? Math.max(d.xmax - d.xmin, d.ymax - d.ymin, d.zmax - d.zmin) : 10
@@ -1254,6 +1257,33 @@ export class Viewer {
     if (!o) return
     obj.position.set(o[0], o[1], o[2])
     obj.userData.origin = o
+  }
+
+  /** 分野ごとの見方の絵（文書 25 の Scene。views/sceneLayer.ts） */
+  private scenes = new SceneLayers({
+    add: (id, obj) => {
+      this.atOrigin(id, obj)
+      this.root.add(obj)
+    },
+    remove: (obj) => this.root.remove(obj),
+    retire: (m) => this.retired.push(m),
+    blend: (m) => this.transparency.register(m),
+    changed: () => {
+      this.dirty = true
+    },
+    env: () => ({
+      flat: this.flat,
+      clip: this.clipPlanes,
+      size: [this.viewW, this.viewH],
+      background: this.theme.background,
+      text: this.theme.text,
+      floatLinear: this.renderer.extensions.has('OES_texture_float_linear'),
+    }),
+  })
+
+  /** 式の下の ▶ のコマ（null は絵の初めのコマ）。計算エンジンには頼まない（文書 25 の FV0b） */
+  setSceneFrame(id: number, k: number | null) {
+    this.scenes.frame(id, k)
   }
 
   /**
@@ -1432,7 +1462,13 @@ export class Viewer {
       const p = at
       const busy = this.interacting || this.wheelPending !== 0 || this.drawing
       const r = p && this.flat && this.onPoiHover && !busy ? this.poiAt(p.x, p.y, 12) : null
-      if (!r) return this.clearHover()
+      if (!r) {
+        this.clearHover()
+        // 分野ごとの見方の表のマス（文書 25）: 番号と値の札
+        const cell = p && !busy ? this.cellAt(p.x, p.y) : null
+        if (cell) this.showHover(cell.id, new THREE.Vector3(cell.point[0], cell.point[1], 0.001), cell.text)
+        return
+      }
       if (r.index === this.hoverIndex) return
       this.clearHover()
       // 押した点の上では、押した札がもう出ているので、大きさも札も変えない
@@ -1443,12 +1479,7 @@ export class Viewer {
       if (this.poiDots instanceof THREE.Points) setDotSize(this.poiDots, r.index!, DOT_PX.active)
       this.dirty = true
       if (text === null) return
-      this.hoverAt = new THREE.Vector3(r.point[0], r.point[1], this.flat ? 0.001 : r.point[2])
-      const l = (this.hoverLabel ??= this.makeLabel(true))
-      l.textContent = text
-      l.style.borderLeft = `4px solid ${this.pickColorOf(r.id)}`
-      l.hidden = false
-      this.placeLabel(l, this.hoverAt)
+      this.showHover(r.id, new THREE.Vector3(r.point[0], r.point[1], this.flat ? 0.001 : r.point[2]), text)
     }
     el.addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'mouse' || e.buttons !== 0) {
@@ -1467,6 +1498,16 @@ export class Viewer {
       at = null
       this.clearHover()
     })
+  }
+
+  /** マウスで乗ったときの薄い札を、式 id の色の縁で出す */
+  private showHover(id: number, at: THREE.Vector3, text: string) {
+    this.hoverAt = at
+    const l = (this.hoverLabel ??= this.makeLabel(true))
+    l.textContent = text
+    l.style.borderLeft = `4px solid ${this.pickColorOf(id)}`
+    l.hidden = false
+    this.placeLabel(l, at)
   }
 
   /** 式の線の色（札の左の縁。式の styles に無ければ濃い灰色） */
@@ -1549,6 +1590,13 @@ export class Viewer {
       }
     }
     if (best) return best.r
+    // 分野ごとの見方の絵（文書 25）の札: 点・線は曲線の前、塗りは曲線の後、マスは最後
+    const inScene = (kinds: ('points' | 'lines' | 'fills')[]): PickResult | null => {
+      const h = this.scenes.hit(sx, sy, this.camera, [this.viewW, this.viewH], kinds)
+      return h && { id: h.id, point: h.point, scene: { text: h.text, set: h.set } }
+    }
+    const thin = inScene(['points', 'lines'])
+    if (thin) return thin
     // 曲線（10 画素以内の、一番近い線分の上の点）。選んだ行は 2 画素ひいきする（重なった 2 本の線の上で、選んだ行のまま「重なっている」と出す。PI4）
     for (const id of this.curvePts.keys()) {
       if (!shown(id)) continue
@@ -1558,6 +1606,8 @@ export class Viewer {
       if (!best || d < best.d) best = { r: { id, point: hit.point }, d }
     }
     if (best) return best.r
+    const fill = inScene(['fills'])
+    if (fill) return fill
     // 曲面（視線と三角形の交点のうち、表示範囲の中で一番手前）
     const ray = this.rayAt(clientX, clientY)
     const meshes: THREE.Object3D[] = []
@@ -1594,8 +1644,16 @@ export class Viewer {
           if (q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1) return { id, point: [q.x, q.y, 0], fractal: true }
         }
       }
+      const cell = this.cellAt(clientX, clientY)
+      if (cell) return { id: cell.id, point: cell.point, scene: { text: cell.text, set: cell.set } }
     }
     return null
+  }
+
+  /** 2D の画面の点にある、分野ごとの見方の表のマス（文書 25） */
+  private cellAt(clientX: number, clientY: number): SceneHit | null {
+    const q = this.flat ? this.flatPoint(clientX, clientY) : null
+    return q && this.scenes.hover(q)
   }
 
   /** 式 `id` の曲線の、画面の点 (sx, sy)（描く所の左上から）に一番近い線分の上の点と距離（CSS ピクセル）。曲線でなければ null */
@@ -2349,6 +2407,7 @@ export class Viewer {
     for (const l of this.lessons.values()) for (const o of [l.curve, l.tangent]) (o.material as LineMaterial).resolution.set(w, h)
     for (const g of this.neighborhoods.values()) for (const o of g.children) if (o instanceof LineSegments2) o.material.resolution.set(w, h)
     for (const layer of this.linearLayers.values()) layer.setResolution(w, h)
+    this.scenes.resize(w, h)
     this.updateProjection()
   }
 
@@ -2566,6 +2625,7 @@ export class Viewer {
    * 隅の図は本体の描画（3D なら SurfaceTransparency の重ね方）がすべて終わった後に、画面へ直接描く
    */
   private renderScene(withInset = false) {
+    this.scenes.beforeRender()
     if (this.flat) {
       this.updateBoxOutlineDash()
       this.updateSurfaceMarks()
@@ -3188,6 +3248,7 @@ export class Viewer {
     this.scene.traverse((o) => {
       if (o.userData.flatDots) ((o as THREE.Points).material as THREE.ShaderMaterial).uniforms.uBg.value.set(this.theme.background)
     })
+    this.scenes.theme((id) => this.styles.get(id))
     if (this.domain) this.buildFrame(this.domain)
     for (const g of this.coordGrids.values()) (g.line.material as THREE.LineBasicMaterial).color.set(this.theme.box)
     for (const [id, layer] of this.linearLayers) {
@@ -5568,6 +5629,7 @@ export class Viewer {
     this.setLocus(id, mesh.locus, style)
     this.setMultiPaths(id, mesh.multiPaths, mesh.multiPathValues)
     this.setGeodesics(id, mesh.geodesic)
+    this.scenes.set(id, mesh.scene, this.plotOrigins.get(id), style)
     this.setNeighborhood(id, mesh)
     // 描画の方法（式の ⚙。自動なら端末で決める）で、GPU の描き方を使うか
     this.syncGpu2d(id, mesh, wantGpu(style.render, '2d'), style.render === 'gpu')
@@ -6815,6 +6877,7 @@ export class Viewer {
       ;(e.dots.material as THREE.Material).clippingPlanes = this.clipPlanes
     }
     for (const layer of this.linearLayers.values()) layer.setClipping(this.clipPlanes)
+    this.scenes.clip(this.clipPlanes)
     for (const m of this.locusMarks.values()) {
       for (const o of [m.now, m.named, m.lines, m.excluded]) if (o) (o.material as THREE.Material).clippingPlanes = this.clipPlanes
     }
@@ -8505,6 +8568,7 @@ export class Viewer {
     // 深い拡大の間は、フラクタルの式（と App が残すと決めた式）だけを描く（文書 3 の K1・D8）
     if (this.deepKeep && !this.deepKeep.has(id) && style.visible !== false) style = { ...style, visible: false }
     this.setStyleInner(id, style)
+    this.scenes.style(id, style)
     // 図の中の札（FN1）は、見せる・隠すで置き直す
     if (this.plotLabels.has(id)) this.labelLayoutWidth = 0
     const layer = this.linearLayers.get(id)
@@ -8728,6 +8792,7 @@ export class Viewer {
     this.linearMorphs.delete(id)
     this.setMultiPaths(id)
     this.setGeodesics(id)
+    this.scenes.remove(id)
     this.setDirectionalLesson(id, null)
     this.setNeighborhood(id)
     this.setPoi(id, undefined)

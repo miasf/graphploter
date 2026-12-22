@@ -3,6 +3,8 @@
 // 常微分方程式の初期値の欄の取っ手（D5 の (3)）だけは、欄の文字と状態の名前からここで作る。
 // 座標は全部「表示中の座標」（画面の横・奥・縦。2D は縦 0）
 
+import type { SceneWrite } from './views/scene.ts'
+
 export type Vec3 = [number, number, number]
 
 /** ドラッグの取っ手 */
@@ -19,6 +21,8 @@ export type Handle =
   | { kind: 'julia'; at: Vec3 }
   /** 複素数のスライダーそのものの点（行が `c` だけ）。動かすと c = 横 + 奥 i（文書 3 の Y3 で見つけた。前はつかめなかった） */
   | { kind: 'complex'; param: string; at: Vec3 }
+  /** 分野ごとの見方の点（文書 25 の FV0b）: 座標ごとに、行の中の k 番目の数・⚙ の値・スライダーへ書き戻す（App の moveSceneHandle） */
+  | { kind: 'text'; at: Vec3; write: readonly SceneWrite[] }
 
 /** 取っ手の輪の当たり判定（CSS の画素。D6。タッチは指が太いので広く） */
 export const HANDLE_HIT_PX = { mouse: 12, touch: 20 } as const
@@ -181,6 +185,7 @@ export function valuesFor(h: Handle, p: Vec3, now: Record<string, number>, pixel
     case 'fixed':
     case 'julia':
     case 'complex':
+    case 'text':
       return null
   }
 }

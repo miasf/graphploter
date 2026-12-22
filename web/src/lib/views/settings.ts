@@ -4,6 +4,13 @@ import { VIEW_NAMES } from './viewNames.ts'
 /** ⚙ の値 */
 export type ViewSettings = Record<string, number | string | boolean>
 
+/**
+ * 画面だけが使う鍵（計算エンジンへ送らない。変えても計算し直さない）: 式の下の ▶ と小さなグラフを消す、小さなグラフ k の対数の目盛り（'x'・'y'・'xy'・''）
+ */
+const SCREEN = 'panel.'
+export const PANEL_HIDDEN = `${SCREEN}hidden`
+export const GRAPH_LOG = `${SCREEN}log`
+
 /** 鍵に使える形（計算エンジンへは「鍵=値」の行で送るので、= と空白は使えない） */
 const KEY = /^[A-Za-z][\w.]*$/
 
@@ -27,9 +34,15 @@ export function keepView(view: ViewSettings | undefined, keep: Record<string, st
   return keep && Object.keys(keep).length > 0 ? { ...keep, ...view } : view
 }
 
-/** 「鍵=値」の行。改行は空白にする */
+/** 「鍵=値」の行（画面だけの鍵は除く）。改行は空白にする */
 function lines(view: ViewSettings | undefined, head = ''): string[] {
-  return Object.entries(view ?? {}).map(([k, v]) => `${head}${k}=${String(v).replace(/\s*\n\s*/g, ' ')}`)
+  return Object.entries(view ?? {}).filter(([k]) => !k.startsWith(SCREEN)).map(([k, v]) => `${head}${k}=${String(v).replace(/\s*\n\s*/g, ' ')}`)
+}
+
+/** 式の下のボタン（SceneAction の set）の値の文を、⚙ の値（数・真偽・文）に */
+export function viewValue(text: string): number | string | boolean {
+  if (text === 'true' || text === 'false') return text === 'true'
+  return text.trim() !== '' && Number.isFinite(Number(text)) ? Number(text) : text
 }
 
 /** ほかの行（定義の行）: 名前・⚙ の値・媒介変数の範囲（名前, 始まりと終わりの計算エンジンの文） */

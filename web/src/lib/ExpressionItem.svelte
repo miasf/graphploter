@@ -31,6 +31,11 @@
   import ParamControl from './ParamControl.svelte'
   import RotationPanel from './RotationPanel.svelte'
   import type { FieldHost, ItemFieldHost } from './fieldExprs'
+  import type { ViewPanelProps } from './views/panels'
+  import type { SceneAction } from './views/scene'
+  import ViewNotes from './views/ViewNotes.svelte'
+  import ViewPanel from './views/ViewPanel.svelte'
+  import ViewSettings from './views/ViewSettings.svelte'
   import SequenceTable from './SequenceTable.svelte'
   import { addButtons, coordName, missingParams, nearName, neededDims, prettyName, readAsUnused } from './params'
   import { missingOf } from './evalExpr'
@@ -431,6 +436,19 @@
     onFieldAddSlider?: (name: string, inRow: boolean) => void
     /** 式ごとの欄の鍵を付け替える（配色の止まりを並べ直した・消したとき。前の鍵 → 新しい鍵、null は外す。文書 20 の PF3） */
     onFieldMove?: (moves: Record<string, string | null>) => void
+    // ---- 分野ごとの見方（文書 25。views/） ----
+    /** ⚙ の値（item.view）を書き換える（undefined は既定に戻す） */
+    onView: ViewPanelProps['onView']
+    /** 絵でなく数だけを頼む（音の標本など） */
+    onAskView: ViewPanelProps['ask']
+    /** 式の下の ▶ のコマを選ぶ */
+    onViewFrame: (k: number) => void
+    /** 計算エンジンが付けた、式の下のボタンを押した */
+    onSceneAction: (a: SceneAction) => void
+    /** 図をたたいて点を足せる表示か・今この行に足している間か・⚙「点を足す」を押した */
+    pointsAddable: boolean
+    addingPoints: boolean
+    onAddPoints: () => void
   }
   let {
     item,
@@ -626,6 +644,13 @@
     onFieldExpr,
     onFieldAddSlider,
     onFieldMove,
+    onView,
+    onAskView,
+    onViewFrame,
+    onSceneAction,
+    pointsAddable,
+    addingPoints,
+    onAddPoints,
   }: Props = $props()
 
   // ---- 数の欄に書いた式（文書 20 の PF2） ----
@@ -2769,6 +2794,11 @@
         <button class="add-slider" onclick={onZoomSettings}>拡大の中心を設定</button>
       {/if}
     {/if}
+    {#if !draft}
+      <!-- 分野ごとの見方の ▶・小さなグラフ・機能だけの欄（文書 25）: 高さは行の絵が届いた時から変わらない。出入りする説明の欄より上 -->
+      <ViewPanel {item} {onView} ask={onAskView} field={fieldProps} onFrame={onViewFrame} />
+      {@render fieldLineRows(fieldLines('frames'), true)}
+    {/if}
     <div class="status" bind:this={statusEl} style:min-height={statusMin > 0 ? `${statusMin}px` : null}>
     {#if item.error}
       <p class="error">{item.error}{nearHint ? `（近い名前: ${nearHint}）` : ''}</p>
@@ -2833,6 +2863,7 @@
         </p>
       {/if}
     {/if}
+    <ViewNotes {item} onAction={onSceneAction} />
     {#if onSetFlat && (item.error ?? item.info)?.includes(flatView ? '3D 表示で描きます' : '2D 表示で描きます')}
       <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => onSetFlat?.(!flatView)}>
         {flatView ? '3D' : '2D'} 表示に切り替える
@@ -4879,6 +4910,8 @@
             </div>
             <p class="hint pane-note">{panePlace.why}</p>
           {/if}
+          <!-- 分野ごとの見方の項目（文書 25。機能の ⚙・点を足す・式の下の欄のスイッチ）。そのスイッチは押しても動かない下の端 -->
+          <ViewSettings {item} {onView} ask={onAskView} field={fieldProps} addable={pointsAddable} adding={addingPoints} {onAddPoints} />
           <!-- 式で決めている欄の値・誤り（文書 20 の PF2。タブの下の端: 出入りしても上の項目は動かない） -->
           {@render fieldLineRows(fieldLines('look'), false)}
         {:else if tab === 'grid'}

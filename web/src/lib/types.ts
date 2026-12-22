@@ -686,6 +686,8 @@ export interface PlotItem extends PlotStyle {
   view?: Record<string, number | string | boolean>
   /** 最後の結果の、分野ごとの見方の絵（文書 25。views/scene.ts。保存しない） */
   scene?: SceneData
+  /** 式の下の ▶ で選んだコマの番号（無ければ絵の初めのコマ。保存しない。計算し直しても、コマの数が同じ間は残す） */
+  viewFrame?: number
   /** IFS ifs(f, g, h) のカオス・ゲームの点の数（文書 3 の I1。⚙。1 以上で上限なし。無ければ既定の 100,000）。保存する */
   ifsPoints?: number
   /** IFS の点の数を前の値に戻したときの理由（入れる場所が取れない・WebGL の文脈が失われた。保存しない） */
