@@ -2981,6 +2981,12 @@ impl<'a> Expander<'a> {
                     // 1_ℚ(x) を使う関数は、引数を入れてから有理数かどうかを決める（文書 28 の 2.3a）
                     Err(e) if *primes == 0 && (e.contains("'#") || e.starts_with(crate::logic::NOT_DRAWN_Q)) => {
                         self.stack.truncate(depth);
+                        // 有理数かどうかは、書いた引数から決める（下の道は引数を小数にするので、f(1/3) の 1/3 が丸めた数になる）
+                        if e.starts_with(crate::logic::NOT_DRAWN_Q) {
+                            if let Some(v) = self.apply_by_substitution(name, args)? {
+                                return Ok(v);
+                            }
+                        }
                         if let Some(value) = self.apply_at_limit_sample(name, args)? {
                             return Ok(value);
                         }

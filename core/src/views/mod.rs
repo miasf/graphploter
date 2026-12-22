@@ -98,6 +98,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("grid", grid::row),
     ("evolve", evolve::row),
     ("states", states::row),
+    // リーマン和（文書 28）。任意の代表点の和 R(f,Δ,ζ) も、choice の「任意の選び方で動く値」より先に見る
+    ("riemann", riemann::row),
     // 選んだ元・余った番号 k を並べる行（文書 28）。点の並びを受け取る命令 interp((ζ_k, f(ζ_k))) の k を、data より先に並べる
     ("choice", choice::row),
     ("data", data::row),
@@ -106,7 +108,6 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("random", random::row),
     // 分割・選んだ元・リーマン和・測度・量が近づく極限（文書 28）
     ("partition", partition::row),
-    ("riemann", riemann::row),
     ("measure", measure::row),
     ("netlimit", crate::netlimit::row),
     ("probe", probe::shape),

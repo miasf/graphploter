@@ -107,6 +107,8 @@
     partner?: { name: string; latex: string; value?: number; own?: number; error?: string; stale: boolean }
     /** 定理の相手側の「行に追加」 */
     onAddPartner?: () => void
+    /** 近似の和を、分割・代表点・リーマン和の 3 行にして足す（文書 28） */
+    onRiemannRows?: () => void
     /** 積分の図の、境界・縁の向きの矢印を出す・消す（BD7 の D10） */
     onIntegralArrows?: (on: boolean) => void
     /** この式の積分を描いていれば、その色・説明・誤り（描いていなければ undefined） */
@@ -459,6 +461,7 @@
     onRegionReverse,
     partner,
     onAddPartner,
+    onRiemannRows,
     onIntegralArrows,
     integralView,
     onIntegralShow,
@@ -2314,6 +2317,15 @@
               >
             </div>
             {@render fieldLineRows(fieldLines('riemann'), true)}
+            {#if onRiemannRows}
+              <!-- 和を行にする（文書 28 の 2.5）。代表点の無い方法では薄くするだけ（n のつまみの下の場所は変わらない） -->
+              <button
+                type="button"
+                class="region-show"
+                disabled={r.method === 'trap' || r.method === 'simpson'}
+                title={r.method === 'trap' || r.method === 'simpson' ? '左端・右端・中点の和だけを行にできます' : '分割 Δ・代表点 ζ・リーマン和 R の 3 行を、この行の下に足す（分割も代表点も動かせる）'}
+                onclick={onRiemannRows}>この和を行にする</button>
+            {/if}
           {/if}
         </div>
       {/if}

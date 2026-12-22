@@ -19,6 +19,7 @@
   import { evalValueOff } from './lib/valueClient'
   import { complexText, contourDrawing, partialText } from './lib/contourView'
   import { Generations } from './lib/valueQueue'
+  import { keepsExact, sumRows } from './lib/views/riemannRows'
   import { classHandle, complexValueAt, decodeHandles, fieldText, fixedNote, odeFieldHandle, shareOf, valuesFor, withinRange, type Handle, type Vec3 } from './lib/dragPoints'
   import { boxCenter, composeTilt, isTilted, planeFromCoefficients, planeText as planeTextOf, planeToSpace, slicePolygon, tiltFrameOf, tiltMatrix, tiltOf, tiltRange, wrapDegrees, type TiltFrame, type V3 } from './lib/flatTilt'
   import NumberInput from './lib/NumberInput.svelte'
@@ -1233,7 +1234,13 @@
       const v = withinRange(Number(fieldText(p[j], span)), h.within)
       if ('number' in w) latex = rewriteNumber(latex, w.number, v) ?? latex
       else if ('setting' in w) patch[w.setting] = v
-      else if ('share' in w) patch[w.share[0]] = shareOf(v, w.share[1], w.share[2])
+      else if ('share' in w) {
+        const share = { [w.share[0]]: shareOf(v, w.share[1], w.share[2]) }
+        // 短冊の上の代表点は、代表点を決める行の割合を変える（文書 28）
+        const owner = w.of === undefined ? item : items.find((it) => !it.error && defNameOf(it) === w.of)
+        if (owner && owner !== item) setViewByHand(owner, share)
+        else if (owner) Object.assign(patch, share)
+      }
       else if ('param' in w) {
         const slider = items.find((it) => it.param?.name === w.param && !it.error)
         if (slider && sliderValue(v, slider.slider) !== slider.param!.re) setParam(slider, v, 0)
@@ -1303,6 +1310,7 @@
   function runSceneAction(item: PlotItem, a: SceneAction) {
     if ('set' in a) return setViewByHand(item, { [a.set[0]]: viewValue(a.set[1]) })
     if ('zoom' in a) return zoomToFigure(item, a.zoom)
+    if ('copy' in a) return void navigator.clipboard?.writeText(a.copy).catch(() => {})
     if ('rows' in a) {
       const k = items.indexOf(item) + 1
       items.splice(k, 0, ...a.rows.map((latex) => typedItem(latex, { folder: item.folder })))
@@ -1316,6 +1324,16 @@
     if (latex === null) return
     setLatex(item, latex)
     schedule(item, 0)
+  }
+
+  /** ⚙「∫ 積分を描く」の「この和を行にする」: 分割・代表点・リーマン和の 3 行を、この行の下に足す（文書 28 の 2.5） */
+  function addRiemannRows(item: PlotItem) {
+    const v = item.riemann && riemannDisplay(item.latex, item.riemann.method, item.riemann.n, item.integralTarget ?? 0, accumAt(item))
+    const rows = v && !('error' in v) ? sumRows(v, item.riemann!.method, items.map((it) => defNameOf(it) ?? it.param?.name ?? '')) : null
+    if (!rows) return
+    const k = items.indexOf(item) + 1
+    items.splice(k, 0, ...rows.map((r) => typedItem(r.latex, { folder: item.folder, ...(r.view ? { view: r.view } : {}) })))
+    for (const it of items.slice(k, k + rows.length)) schedule(it, 0)
   }
 
   /** 「図に合わせて拡大」: 表示範囲を図の大きさにする。もう一度押すと、押す前の範囲に戻す（文書 27 の NQ3） */
@@ -4333,7 +4351,7 @@
     const exactSource = exactOdeSource(source, inputLatex, res.odeStates, item.ode)
     // 「区間」を選んだ (0, 1) も、点の値を求めて場所だけ取る（「点｜区間」を押した前後で下の行が動かない。文書 26 の D5）
     if (item.view?.read === 'interval' && !res.defName && readsAsPair(inputLatex)) scheduleExact(item, latexToText(inputLatex), false)
-    else scheduleExact(item, exactSource, (!!res.defName && !recurrenceRow && !item.boolean && !isBooleanNotation(item.latex)) || !!res.param || !!res.mesh.scene)
+    else scheduleExact(item, exactSource, (!!res.defName && !recurrenceRow && !item.boolean && !isBooleanNotation(item.latex)) || !!res.param || (!!res.mesh.scene && !keepsExact(res.mesh.scene, exactSource)))
     item.odeStates = res.odeStates && res.odeStates.length > 0 ? res.odeStates : undefined
     item.odeVar = res.odeVar
     // 行の条件 y(0) = 0.5 を、初期値・初期時刻の欄に写す（#168。計算エンジンは行の条件を欄より優先して解いている）
@@ -11419,6 +11437,7 @@
             }}
             integralView={integralViews[item.id]}
             onIntegralShow={() => toggleIntegral(item)}
+            onRiemannRows={() => addRiemannRows(item)}
             onIntegralProgress={(v) => {
               playingIntegral = playingIntegral.filter((x) => x !== item.id)
               stopStory(item)

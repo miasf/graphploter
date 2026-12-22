@@ -845,6 +845,10 @@ fn split(x: &mut Expander, e: &Expr, mode: Mode) -> Result<Option<(Reach, Vec<Gr
             let (a, b) = (x.integer(lo, "Σ の範囲")?, x.integer(hi, "Σ の範囲")?);
             parts.extend((a..=b).map(|k| body.substitute(&|v| (v == var).then_some(num(k as f64)))));
         }
+        // R(f, Δ, ζ) は、書いた形の項に（文書 28 の RL4）
+        Expr::Op { op, args } if op == "rsum" => {
+            parts = super::super::riemann::Sum::of(x, op, args)?.named_terms(x).ok_or_else(stuck)?;
+        }
         _ => return Err(stuck()),
     }
     if parts.len() < 2 {

@@ -188,7 +188,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'grid',
   'partition',
   'choice',
-  // 'riemann',
+  'riemann',
   // 'netlimit',
   // 'measure',
   'numbers',
