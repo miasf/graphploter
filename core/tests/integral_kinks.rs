@@ -220,13 +220,13 @@ fn curves_are_unbroken() {
     }
 }
 
-/// 折れ目の無い積分・1 次式の折れ目だけの積分の、展開した式の大きさ（#378 の前と同じ）
+/// 折れ目の無い積分の、展開した式の大きさ（#378 では変わらない。5861・5029・24227 だったのは #376 で端の寄せ方と誤差の余裕の式を短くして減った）
 #[test]
 fn smooth_integrals_keep_their_size() {
     for (src, before) in [
-        ("@int(t,0,x) e^(-t^2)", 5861),
-        ("@int(t,0,x) sin(t^2)", 5029),
-        ("@int(t,-∞,x) e^(-t^2/2)/sqrt(2π)", 24227),
+        ("@int(t,0,x) e^(-t^2)", 5693),
+        ("@int(t,0,x) sin(t^2)", 4261),
+        ("@int(t,-∞,x) e^(-t^2/2)/sqrt(2π)", 21227),
     ] {
         let n = expanded(src).node_count();
         assert_eq!(n, before, "{src}");
