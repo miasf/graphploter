@@ -1641,6 +1641,19 @@ fn settle_points(f: Formula, ps: &crate::eval::Params) -> Formula {
             f => f,
         }
     }
+    /// |e| ≤ 0 があるか
+    fn has_zero(f: &Formula) -> bool {
+        match f {
+            Formula::Chain(c) => zero_of(c).is_some(),
+            Formula::And(v) | Formula::Or(v) => v.iter().any(has_zero),
+            Formula::Not(a) => has_zero(a),
+            Formula::Set(SetE::Builder { cond, .. }) => has_zero(cond),
+            _ => false,
+        }
+    }
+    if !has_zero(&f) {
+        return f;
+    }
     // 曲線になる等式の数（2D 表示なら 1 本、3D 表示なら 2 本。1 本は曲面）
     let curve = if crate::equation::flat_view() { 1 } else { 2 };
     if equations(&f) >= curve || !wide(&f) { equal(f, ps) } else { f }
@@ -2020,12 +2033,12 @@ impl Eliminator<'_> {
                     c.push(lit_formula(Lit { l: value.clone(), op: below(span.hi_open), r: Expr::Num(hi) }));
                 }
                 c.extend(conds.into_iter().map(lit_formula));
-                let mut lits: Vec<Lit> = rest.iter().map(|l| Lit { l: put(&l.l), op: l.op, r: put(&l.r) }).collect();
+                let lits: Vec<Lit> = rest.iter().map(|l| Lit { l: put(&l.l), op: l.op, r: put(&l.r) }).collect();
                 // 数だけで偽と分かる条件のある枝は無い（x a = x の x ≠ 0 では a = 1）
                 if lits.iter().any(|l| decided(l, ps) == Some(false)) {
                     continue;
                 }
-                c.extend(lits.drain(..).map(lit_formula));
+                c.extend(lits.into_iter().map(lit_formula));
                 alts.push(and_of(c));
             }
             out.push(or_of(alts));
@@ -2054,6 +2067,26 @@ impl Eliminator<'_> {
         let strict = with.iter().all(|l| l.op == Op::Lt);
         // 開いた端は、< だけなら閉じた端と同じ（g < 0 の所は端の近くまで続く）。≤ があれば、最小が開いた端でだけ取られるかを見る
         let unsure = open && !strict;
+        if unsure {
+            // |a − x| ≤ 1・min(…) ≤ 0 は、「かつ」「または」に分けてから（分けた不等式ごとに、端の値が取られるかを正確に決められる）
+            let found = with.iter().enumerate().find_map(|(k, l)| split_extreme(l, var).map(|s| (k, s)));
+            if let Some((k, (both, pair))) = found {
+                let mut others = with;
+                others.remove(k);
+                if both {
+                    others.extend(pair);
+                    out.push(self.exists_clause(var, span, others, ps, sym, solved)?);
+                } else {
+                    let mut parts = Vec::with_capacity(2);
+                    for l in pair {
+                        let c = others.iter().cloned().chain([l]).collect();
+                        parts.push(self.exists_clause(var, span, c, ps, sym, solved)?);
+                    }
+                    out.push(or_of(parts));
+                }
+                return Ok(and_of(out));
+            }
+        }
         if let ([l], true) = (with.as_slice(), unsure) {
             if let Some(f) = quadratic_exists(l, var, &span, ps) {
                 out.push(f);
@@ -2593,6 +2626,35 @@ fn settled(l: &Lit, ps: &crate::eval::Params) -> Option<bool> {
         Op::Eq => near,
         Op::Ne => !near,
     })
+}
+
+/// 不等式 g ≤ 0（< 0）の和・差の項に、a を含む |u|・max(u, v)・min(u, v) があれば、それを片方ずつに替えた 2 つの不等式。
+/// 真なら「かつ」（足している |u| = max(u, −u)・max、引いている min）、偽なら「または」。無ければ None
+fn split_extreme(l: &Lit, var: &str) -> Option<(bool, [Lit; 2])> {
+    use crate::functions::Func;
+    use crate::parser::BinOp;
+    /// `plus` は、項が足されているか。返すのは (上に大きい側か, 2 つの式)
+    fn split(e: &Expr, var: &str, plus: bool) -> Option<(bool, Expr, Expr)> {
+        if !e.uses_var(var) {
+            return None;
+        }
+        let bin = |op: BinOp, a: Expr, b: Expr| Expr::Bin(op, Box::new(a), Box::new(b));
+        match e {
+            Expr::Neg(a) => split(a, var, !plus).map(|(m, x, y)| (m, crate::diff::neg(x), crate::diff::neg(y))),
+            Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) => match split(a, var, plus) {
+                Some((m, x, y)) => Some((m, bin(*op, x, (**b).clone()), bin(*op, y, (**b).clone()))),
+                None => split(b, var, plus == (*op == BinOp::Add)).map(|(m, x, y)| (m, bin(*op, (**a).clone(), x), bin(*op, (**a).clone(), y))),
+            },
+            Expr::Call(Func::Abs, a) if a.len() == 1 => Some((plus, a[0].clone(), crate::diff::neg(a[0].clone()))),
+            Expr::Call(f @ (Func::Max | Func::Min), a) if a.len() == 2 => Some((plus == (*f == Func::Max), a[0].clone(), a[1].clone())),
+            _ => None,
+        }
+    }
+    if !matches!(l.op, Op::Lt | Op::Le) {
+        return None;
+    }
+    let (both, x, y) = split(&crate::diff::sub(l.l.clone(), l.r.clone()), var, true)?;
+    Some((both, [x, y].map(|g| Lit { l: tidy(&g), op: l.op, r: Expr::Num(0.0) })))
 }
 
 /// 0 を足す・0 や 1 を掛けるなどを片付ける（代入で作った係数の式を、縁や点の式に使うとき）
