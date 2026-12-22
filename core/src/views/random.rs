@@ -2386,6 +2386,18 @@ struct Moment {
     n: i64,
     mean: Vec<f64>,
     sd: f64,
+    /// 値が数 1 つのとき: 標本の 16 %・50 %・84 % の所（正規分布なら 平均 ∓ 標準偏差 と平均）
+    marks: [f64; 3],
+}
+
+/// 標準偏差が、標本の真ん中の 68 % の幅の半分の何倍を超えたら「裾が重い」とするか（正規分布で 1、指数分布で 1.2、対数正規分布 σ = 1 で 1.8。
+/// 平均の無いコーシー分布では、標本 1,000 個で 10 倍ほど、標本を増やすほど大きい）
+const HEAVY_TAIL: f64 = 6.0;
+
+impl Moment {
+    fn heavy(&self) -> bool {
+        self.sd > HEAVY_TAIL * 0.5 * (self.marks[2] - self.marks[0]) && self.marks[2] > self.marks[0]
+    }
 }
 
 /// 進めている途中の道すじ
@@ -2416,8 +2428,13 @@ fn side_bins(values: &[f64], thin: f64) -> Vec<[f64; 3]> {
         let half = if gap.is_finite() { 0.4 * gap } else { 0.5 * thin };
         runs.iter().map(|r| [r.0 - half, r.0 + half, (r.2 - r.1) as f64]).collect()
     } else {
-        let iqr = v[3 * n / 4] - v[n / 4];
-        let range = v[n - 1] - v[0];
+        let (low, high) = (v[n / 4], v[3 * n / 4]);
+        let iqr = high - low;
+        // 飛び離れた値（真ん中の半分から、その幅の 6 倍より遠い）は束に入れない（入れると、束が 2〜3 本の大きな長方形になる）
+        if iqr > 0.0 {
+            v.retain(|x| (low - 6.0 * iqr..=high + 6.0 * iqr).contains(x));
+        }
+        let range = v[v.len() - 1] - v[0];
         let width = (2.0 * iqr / (n as f64).cbrt()).max(range / (SIDE_BINS - 1) as f64).max(1e-300);
         let first = (v[0] / width).floor();
         let mut bins: Vec<[f64; 3]> = Vec::new();
@@ -2507,7 +2524,14 @@ fn walk_scene(row: &Row, id: u64, w: &Walks, first: i64, last: i64) -> Result<Sc
                 let m = good.len() as f64;
                 let mean: Vec<f64> = (0..size).map(|k| good.iter().map(|&i| column(k)[i]).sum::<f64>() / m).collect();
                 let var = (0..size).map(|k| good.iter().map(|&i| (column(k)[i] - mean[k]).powi(2)).sum::<f64>() / m).sum::<f64>();
-                c.moments.push(Moment { n: j, mean, sd: var.sqrt() });
+                let marks = if size == 1 && !good.is_empty() {
+                    let mut v: Vec<f64> = good.iter().map(|&i| column(0)[i]).collect();
+                    let last = (v.len() - 1) as f64;
+                    [0.16, 0.5, 0.84].map(|p| *v.select_nth_unstable_by((last * p).round() as usize, f64::total_cmp).1)
+                } else {
+                    [0.0; 3]
+                };
+                c.moments.push(Moment { n: j, mean, sd: var.sqrt(), marks });
             }
             if frame {
                 let shape = if size > 1 {
@@ -2559,14 +2583,19 @@ fn draw_course(row: &Row, s: &mut Scene, w: &Walks, c: &Course, copies: usize, s
     }
     s.line(Layer::new(Role::Main, &path(0)).named("道すじ"));
     let Some(end) = c.moments.last() else { return };
+    // 裾が重い（標準偏差が、少しの飛び離れた値だけで決まる）時刻が半分より多ければ、帯は標本の真ん中の 68 %（道すじの全部で同じ描き方）
+    let heavy = size == 1 && 2 * c.moments.iter().filter(|m| m.heavy()).count() > c.moments.len();
     let mut tracks = Vec::new();
     if size == 1 {
-        let side = |z: f64| -> Vec<P3> { c.moments.iter().map(|m| place(m.n, &|_| m.mean[0] + z * m.sd)).collect() };
-        s.line(Layer::new(Role::Result, &side(0.0)).named("平均"));
-        let mut band = side(1.0);
+        // `z` は −1・0・1: 平均 + z × 標準偏差。裾が重ければ、標本の 16 %・50 %・84 % の所
+        let side = |z: i32| -> Vec<P3> {
+            c.moments.iter().map(|m| place(m.n, &|_| if heavy { m.marks[(z + 1) as usize] } else { m.mean[0] + f64::from(z) * m.sd })).collect()
+        };
+        s.line(Layer::new(Role::Result, &side(0)).named(if heavy { "中央値" } else { "平均" }));
+        let mut band = side(1);
         band.push(BREAK);
-        band.extend(side(-1.0));
-        s.line(Layer::new(Role::Aux, &band).tone(1).named("平均 ± 標準偏差"));
+        band.extend(side(-1));
+        s.line(Layer::new(Role::Aux, &band).tone(1).named(if heavy { "標本の 16 % と 84 %" } else { "平均 ± 標準偏差" }));
         if spread {
             // 縦のヒストグラム: 時刻 n の所から右へ（右に入らなければ左へ）。長さは画面の幅の 1/6 まで
             let long = (row.view[1] - row.view[0]) / 6.0;
@@ -2602,21 +2631,34 @@ fn draw_course(row: &Row, s: &mut Scene, w: &Walks, c: &Course, copies: usize, s
         tracks.push(Track { target: Target::Points(at), part: Part::All, data: c.frames.iter().flat_map(|f| f.1.iter().map(show)).flatten().collect() });
     }
     let of = |m: &Moment| {
+        if heavy {
+            return format!("中央値 {}、16〜84 % は {} 〜 {}", short(m.marks[1]), short(m.marks[0]), short(m.marks[2]));
+        }
         let mean = m.mean.iter().map(|v| short(*v)).collect::<Vec<_>>().join(", ");
         if size == 1 { format!("平均 {mean}、標準偏差 {}", short(m.sd)) } else { format!("平均 ({mean})、平均からの遠さ {}（2 乗の平均の √）", short(m.sd)) }
     };
-    s.note(format!("n = {} では {}、分散 {}（標本 {} 個から）", timing::count_text(end.n as f64), of(end), short(end.sd * end.sd), timing::count_text(count(DRAWN) as f64)));
+    let var = if heavy { String::new() } else { format!("、分散 {}", short(end.sd * end.sd)) };
+    s.note(format!("n = {} では {}{var}（標本 {} 個から）", timing::count_text(end.n as f64), of(end), timing::count_text(count(DRAWN) as f64)));
+    if heavy {
+        s.note("裾が重く、平均と標準偏差は少しの飛び離れた値で決まってしまうので、線は中央値、帯は標本の 16 % から 84 % までの所です");
+    }
     if c.frames.len() > 1 {
         let texts = c.frames.iter().map(|(n, _)| c.moments.iter().find(|m| m.n == *n).map_or(String::new(), |m| format!("n = {}：{}", timing::count_text(*n as f64), of(m)))).collect();
         s.frames = Some(Frames { name: "n".into(), times: c.frames.iter().map(|f| f.0 as f64).collect(), at: c.frames.len() - 1, tracks, texts });
     }
     let mut series = Vec::new();
-    if size == 1 {
+    if heavy {
+        for (k, name) in ["16 %", "中央値", "84 %"].into_iter().enumerate() {
+            series.push(Series { name: name.into(), ys: c.moments.iter().map(|m| m.marks[k]).collect() });
+        }
+    } else if size == 1 {
         series.push(Series { name: "平均".into(), ys: c.moments.iter().map(|m| m.mean[0]).collect() });
     }
-    series.push(Series { name: if size == 1 { "標準偏差" } else { "平均からの遠さ" }.into(), ys: c.moments.iter().map(|m| m.sd).collect() });
+    if !heavy {
+        series.push(Series { name: if size == 1 { "標準偏差" } else { "平均からの遠さ" }.into(), ys: c.moments.iter().map(|m| m.sd).collect() });
+    }
     s.graphs.push(MiniSeries {
-        title: if size == 1 { "平均と標準偏差の移り変わり" } else { "広がりの移り変わり" }.into(),
+        title: if heavy { "中央値と 16 %・84 % の所の移り変わり" } else if size == 1 { "平均と標準偏差の移り変わり" } else { "広がりの移り変わり" }.into(),
         xs: c.moments.iter().map(|m| m.n as f64).collect(),
         series,
         log: [false, false],

@@ -2555,3 +2555,32 @@ fn edges_reach_the_corners() {
         }
     }
 }
+
+/// 粗い格子（▶ の間の下書き）でも、縁は途切れない 1 本の線。弦のたわみが側の点の幅を超えると、両側とも集合の内と読まれて縁が消えていた
+/// （x² + y² ≤ 0.2 の円を ±12・細かさ 10 で描くと、実線の長さが 0）
+#[test]
+fn coarse_grids_keep_curved_edges() {
+    definitions("");
+    // (式, 含む縁か, 縁の長さ)
+    let rows = [
+        ("(x-0.1)^2+(y-1.17)^2 <= 0.2", true, 2.0 * PI * 0.2f64.sqrt()),
+        ("(x-0.1)^2+(y-1.17)^2 < 0.2", false, 2.0 * PI * 0.2f64.sqrt()),
+        ("⦃(x,y)∣@exists(t∈[0,1.7]) (x-t)^2+y^2<=1⦄", true, 2.0 * PI + 3.4),
+    ];
+    for (src, closed, want) in rows {
+        for half in [3.0, 12.0] {
+            for res in [10u32, 14, 24, 40, 60] {
+                let dom = [-half, half, -half, half, -half, half];
+                let mut m = plot(src, &dom, 150, res, "t", &[0.0, 5.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0)
+                    .unwrap_or_else(|_| panic!("{src} が描けない"));
+                let (solid, dashed) = (m.take_outline(), m.take_outline_dashed());
+                let (line, other) = if closed { (&solid, &dashed) } else { (&dashed, &solid) };
+                // 粗い折れ線は弦の分だけ短い（いちばん粗いもので 11 %）
+                let got = length(line);
+                assert!(got > 0.88 * want && got < 1.001 * want, "{src} ±{half} 細かさ {res}: {got}（正しくは {want}）");
+                assert_eq!(length(other), 0.0, "{src} ±{half} 細かさ {res}: 逆の縁がある");
+                assert_eq!(line.chunks_exact(3).filter(|c| c[0].is_nan()).count(), 0, "{src} ±{half} 細かさ {res}: 縁が途切れている");
+            }
+        }
+    }
+}

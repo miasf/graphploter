@@ -119,6 +119,11 @@ fn a_table_filled_from_its_edges_is_the_binomials() {
     assert_eq!((f.times[0], f.times.len()), (0.0, 21));
     assert_eq!(f.tracks[0].data[..121].iter().filter(|v| v.is_finite()).count(), 1);
     assert_eq!(f.tracks[0].data[121..242].iter().filter(|v| v.is_finite()).count(), 3);
+    // 色が桁の大きさでも、升の数は ▶ の間も元の値の字（左下の升は D(10, 0) = 1、右下は D(10, 10) = 184756）
+    let scene = s.clone().set("color", "log").scene(0);
+    let cells = scene.cells.as_ref().unwrap();
+    assert!(scene.frames.is_some() && scene.notes.iter().any(|n| n.contains("桁の大きさ")), "{:?}", scene.notes);
+    assert_eq!((cells.texts[0].as_str(), cells.texts[10].as_str()), ("1", "184756"));
     // 端の行は種類の文だけ
     assert!(s.kind(1).contains("端の行") && s.scene(1).cells.is_none());
 }

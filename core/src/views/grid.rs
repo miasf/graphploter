@@ -1509,7 +1509,8 @@ fn draw_steps(row: &Row, l: &Line) -> Result<Shaped, String> {
             index: Some(CellIndex { first: [lo[0], bottom], right: [1, 0], up: [0, if up { 1 } else { -1 }] }),
         };
         let play = settings.on("play", true) && last > 1;
-        let cells = dye.board(&all, &place, write(&dye), play);
+        // 順に見せる ▶ では升の数は変わらないので、字を渡しておける（色が桁の大きさの表でも、▶ の間に数が出る）
+        let cells = dye.board(&all, &place, write(&dye), false);
         if play {
             let ranks: Vec<usize> = order.iter().flat_map(|k| std::iter::repeat_n(*k, w)).collect();
             frames = Some(table::reveal(&cells, &ranks, last, sys.first, "n"));
@@ -1606,7 +1607,7 @@ fn draw_table(row: &Row, l: &Line) -> Result<Shaped, String> {
     let place = Place::matrix(t.lo, rows, cols);
     let play = settings.text("play").unwrap_or("auto");
     let moving = play != "none" && rows * cols > 1;
-    let cells = dye.board(&values, &place, settings.on("numbers", true), moving);
+    let cells = dye.board(&values, &place, settings.on("numbers", true), false);
     if moving {
         let [a, b] = match (play, t.order.0) {
             ("rows", _) | (_, None) => [1, 0],

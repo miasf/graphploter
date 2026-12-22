@@ -981,6 +981,7 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
                     // ほかの原子の段差が同じ線の上にあることがある（⌈y⌉ と y ≥ −2 の y = −2）。線の点（f32）のずれで段差のどちらの値になるかが
                     // 変わらないように、零点のちょうど上へ寄せる（#386）
                     Cand::Zero(_) if stepped => scene.onto_zero(k, pts),
+                    Cand::Zero(_) => scene.chord_onto_zero(k, pts, 0.1 * delta, 0.5 * cell),
                     _ => pts.to_vec(),
                 };
                 // 段差の線の点は飛ぶ所のちょうど上なので、側の点はすぐ隣でよい（#386。角のすぐ手前でもう 1 本の線をまたがない）

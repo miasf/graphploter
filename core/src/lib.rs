@@ -4004,7 +4004,7 @@ fn plot_body(
         } else {
             // uniform にしたパラメータの今の値
             built.gpu2d.map(|mut s| {
-                s.values = s.params.iter().map(|n| consts.get(n).map_or(0.0, |c| c.re)).collect();
+                s.values = s.params.iter().map(|n| equation::loose_value(n).unwrap_or_else(|| consts.get(n).map_or(0.0, |c| c.re))).collect();
                 s
             })
         },

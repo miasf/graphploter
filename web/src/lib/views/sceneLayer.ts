@@ -555,13 +555,15 @@ class CellPart implements Drawn {
   readonly obj: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
   readonly cells: SceneCells
   private data: Float32Array
+  /** 動かす前の値（▶ でまだ見せていない升の字を隠すため） */
+  private readonly rest: Float32Array
   private readonly tex: THREE.DataTexture
   private readonly range: [number, number]
 
   constructor(private readonly scene: SceneData, private readonly origin: P3, env: SceneEnv) {
     const cells = scene.cells!
     this.cells = cells
-    this.data = part(scene, cells)
+    this.data = this.rest = part(scene, cells)
     const value = cells.kind === 'value'
     const smooth = value && !cells.numbers && !cells.index && cells.texts.length === 0
     this.range = value ? valueRange(null, 'value', valueLists(scene, 'cells', 0, this.data)) : [0, 1]
@@ -627,6 +629,7 @@ class CellPart implements Drawn {
     const runs: TextRun[] = []
     for (let k = 0; k < w * h; k++) {
       const v = this.data[k * channels]
+      if (Number.isNaN(v) && !Number.isNaN(this.rest[k * channels])) continue
       const text = texts[k] || (numbers && Number.isFinite(v) ? shortNumber(v, 4) : '')
       if (!text) continue
       const c = this.center(k)

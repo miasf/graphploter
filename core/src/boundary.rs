@@ -1196,6 +1196,33 @@ impl SetScene {
         q
     }
 
+    /// 折れ線の弦の上の点のうち、原子 k の零点の線から `tol` より離れたものだけを線の上へ寄せる。
+    /// 格子が粗いと（▶ の間の下書き・小さな円）、弦のたわみが側の点の幅 δ を超え、縁の両側が同じ側に落ちて縁が消える。
+    /// 寄せる先が `reach` より遠い点（つぶれた零点の近く）と、`tol` より近い点はそのまま
+    fn chord_onto_zero(&self, k: usize, pts: &[[f64; 3]], tol: f64, reach: f64) -> Vec<[f64; 3]> {
+        let e = 1e-7 * self.size;
+        let st: Vec<[f64; 3]> = pts.iter().flat_map(|c| [*c, [c[0] + e, c[1], 0.0], [c[0] - e, c[1], 0.0], [c[0], c[1] + e, 0.0], [c[0], c[1] - e, 0.0]]).collect();
+        let cols: [Vec<f64>; 3] = [0, 1, 2].map(|a| st.iter().map(|c| c[a]).collect());
+        let v = self.atom_values(k, &cols, st.len());
+        let far: Vec<usize> = (0..pts.len())
+            .filter(|&s| {
+                let w = &v[5 * s..5 * s + 5];
+                w[0].abs() > tol * ((w[1] - w[2]) / (2.0 * e)).hypot((w[3] - w[4]) / (2.0 * e))
+            })
+            .collect();
+        let mut out = pts.to_vec();
+        if far.is_empty() {
+            return out;
+        }
+        let moved = self.onto_zero(k, &far.iter().map(|&s| pts[s]).collect::<Vec<_>>());
+        for (&s, q) in far.iter().zip(moved) {
+            if (q[0] - pts[s][0]).hypot(q[1] - pts[s][1]) <= reach {
+                out[s] = q;
+            }
+        }
+        out
+    }
+
     /// 塗る所の式（∂ → 空、閉包・内部 → 中身、外部 → 補集合 にした選言標準形）。矛盾するかたまりを捨て、同じかたまりを 1 つにして、
     /// かたまりが [`MAX_CLAUSES`] 個を超えれば誤り（文は刈り込んだ後の数の目安。上限の 16 倍までは数え、それより多ければ刈り込む前の数）
     pub fn fill_clauses(&self) -> Result<Vec<Vec<Lit>>, String> {

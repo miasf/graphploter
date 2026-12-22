@@ -863,3 +863,26 @@ fn a_long_walk_is_cut_by_time() {
     assert!(left.is_empty() && head.contains("300,000"), "{left}（{} 回）", parts.len());
     assert!(parts[..parts.len() - 1].iter().all(|p| p.0.contains("n = ")), "{:?}", parts[0].0);
 }
+
+/// 平均の無い分布（コーシー分布の標本平均。いつも標準コーシー分布）の道すじ: 帯は標本の 16 % 〜 84 %（±tan(0.34π) = ±1.8190）で、
+/// 縦のヒストグラムも飛び離れた値につぶされない。裾の軽い道すじは今までどおり 平均 ± 標準偏差
+#[test]
+fn heavy_tails_use_the_middle_of_the_sample() {
+    let rows = ["{U}_(n)∼U(0,1)", "S_(n+1)=S_(n)+(tan(pi*({U}_(n)-1/2))-S_(n))/(n+1)"];
+    let s = walk_sheet(&rows, 40.0).set("n", 4000.0).over(1);
+    let band = s.lines.iter().find(|l| l.name == "標本の 16 % と 84 %").expect("帯");
+    let q = (0.34 * std::f64::consts::PI).tan();
+    let ends: Vec<f64> = points(band).iter().filter(|p| p[0] == 40.0).map(|p| p[1]).collect();
+    assert_eq!(ends.len(), 2);
+    for (y, want) in ends.iter().zip([q, -q]) {
+        // 標準誤差は √(p(1−p)/N)/密度 = 0.00580/0.0739 = 0.0784
+        assert!((y - want).abs() < 4.0 * 0.0784, "{y}（正しくは {want}）");
+    }
+    assert!(s.lines.iter().all(|l| l.name != "平均") && s.notes.iter().any(|n| n.contains("裾が重く")), "{:?}", s.notes);
+    // 分布の束: 高さ（縦の範囲）は四分位の幅 2 の 6 倍まで、いちばん長い束の幅は 1 より細い
+    let fill = s.fills.iter().find(|f| f.name == "この時刻の分布").unwrap();
+    let ys: Vec<f64> = fill.points.iter().skip(1).step_by(3).map(|v| f64::from(*v)).collect();
+    assert!(ys.iter().all(|y| y.abs() < 16.0));
+    let plain = walk_sheet(&[NOISE, WALK], 40.0).set("n", 4000.0).over(1);
+    assert!(plain.lines.iter().any(|l| l.name == "平均 ± 標準偏差"));
+}

@@ -3031,6 +3031,7 @@ fn compile_solved(formula: &crate::parser::Formula, params: &Params, space: &Spa
     // 条件の途中・集合の中・入れ子の ∃・∀ を、代入・中間値の定理・等分点の最小と最大で消す（文書 13 の RL3）
     // 条件の中の像の所属（x ∈ {1/n ∣ n ∈ ℕ}）も、消すときに ∃ に開く
     let quantified = crate::logic::has_quantifier(&formula, &lookup) || crate::logic::open_images(&formula, &lookup).is_some();
+    let _loose = LooseNumbers::enter(quantified && !params.is_empty());
     let formula = eliminate_quantifiers(&formula, params, space)?;
     if quantified {
         if let Some(mut plot) = wide_union(&formula, params, space)? {
@@ -6481,6 +6482,53 @@ fn substituted_system(sides: &[(Expr, Expr)], shown: &[&str; 3], consts: &Params
     None
 }
 
+thread_local! {
+    static LOOSE_NUMBERS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// ∃・∀ を消した式を組み立てている間の印。∃t ∈ [0, k] を消すと、k の今の値が数として式に入る。そのまま GLSL にすると、k を動かすたびに
+/// シェーダーを組み立て直す（▶ が 0.1〜1 秒ずつ止まった）ので、[`gpu_system`] が式の中の数も uniform にする
+struct LooseNumbers(bool);
+
+impl LooseNumbers {
+    fn enter(on: bool) -> LooseNumbers {
+        LooseNumbers(LOOSE_NUMBERS.with(|c| c.replace(c.get() || on)))
+    }
+}
+
+impl Drop for LooseNumbers {
+    fn drop(&mut self) {
+        LOOSE_NUMBERS.with(|c| c.set(self.0));
+    }
+}
+
+/// uniform にする数の個数の上限（超えたら、今までどおり式に入れたまま）
+const MAX_LOOSE: usize = 64;
+
+/// 式の中の数を、uniform の名前 `#値`（値は [`loose_value`] で読む）に替える。冪の指数と、式の形を決める小さな数（0・1/2・1・2）は残す
+fn loosen(e: &Expr, names: &mut Vec<String>) -> Expr {
+    let mut go = |e: &Expr| Box::new(loosen(e, names));
+    match e {
+        Expr::Num(v) if v.is_finite() && ![0.0, 0.5, 1.0, 2.0].contains(&v.abs()) => {
+            let name = format!("#{v:?}");
+            if !names.contains(&name) {
+                names.push(name.clone());
+            }
+            Expr::Var(name)
+        }
+        Expr::Neg(a) => Expr::Neg(go(a)),
+        Expr::Bin(BinOp::Pow, a, b) => Expr::Bin(BinOp::Pow, go(a), b.clone()),
+        Expr::Bin(op, a, b) => Expr::Bin(*op, go(a), go(b)),
+        Expr::Call(f, args) => Expr::Call(*f, args.iter().map(|a| loosen(a, names)).collect()),
+        _ => e.clone(),
+    }
+}
+
+/// [`loosen`] が作った名前の値
+pub fn loose_value(name: &str) -> Option<f64> {
+    name.strip_prefix('#')?.parse().ok()
+}
+
 /// 連立方程式・不等式の、GPU の描き方の式（[`GpuSystem`]）。どれかの式がコンパイルできなければ None（今までどおり、式に畳み込んだ形で描く）
 fn gpu_system(rels: &[(Expr, Rel, Expr)], params: &Params, space: &Space) -> Option<Box<GpuSystem>> {
     let sides: Vec<(bool, Expr)> = rels
@@ -6504,14 +6552,26 @@ fn gpu_system(rels: &[(Expr, Rel, Expr)], params: &Params, space: &Space) -> Opt
     for n in names.iter().chain(&coords) {
         cs.remove(n);
     }
-    let mut vars: Vec<&str> = coords.iter().map(String::as_str).collect();
-    vars.extend(names.iter().map(String::as_str));
-    let (mut eqs, mut cuts) = (Vec::new(), Vec::new());
-    for (is_eq, e) in &sides {
-        let p = Program::compile_with(e, &vars, &cs).ok()?;
-        if *is_eq { eqs.push(p) } else { cuts.push(p) }
+    let build = |sides: &[(bool, Expr)], names: Vec<String>| {
+        let mut vars: Vec<&str> = coords.iter().map(String::as_str).collect();
+        vars.extend(names.iter().map(String::as_str));
+        let (mut eqs, mut cuts) = (Vec::new(), Vec::new());
+        for (is_eq, e) in sides {
+            let p = Program::compile_with(e, &vars, &cs).ok()?;
+            if *is_eq { eqs.push(p) } else { cuts.push(p) }
+        }
+        Some(Box::new(GpuSystem { eqs, cuts, params: names, dims: space.dims }))
+    };
+    if LOOSE_NUMBERS.with(std::cell::Cell::get) {
+        let mut loose = names.clone();
+        let open: Vec<(bool, Expr)> = sides.iter().map(|(is_eq, e)| (*is_eq, loosen(e, &mut loose))).collect();
+        if loose.len() <= names.len() + MAX_LOOSE {
+            if let Some(g) = build(&open, loose) {
+                return Some(g);
+            }
+        }
     }
-    Some(Box::new(GpuSystem { eqs, cuts, params: names, dims: space.dims }))
+    build(&sides, names)
 }
 
 /// 1 つの文字 `var` を [lo, hi] で動かした F = 0 の通過領域の、min F と −max F の陰関数（両方が非正の所が通過領域）。

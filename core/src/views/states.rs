@@ -1406,6 +1406,11 @@ fn graphs(row: &Row, s: &mut Scene, names: &Names, watches: &[Watch], paths: &[P
             let vs = p.values(&w.program);
             series.push(Series { name: p.method.name().into(), ys: xs.iter().map(|t| p.at(&vs, *t).unwrap_or(f64::NAN)).collect() });
         }
+        // ずっと 0 の量（E = 0 の振り子など）に残る丸めの誤差は、0 として描く（縦の範囲が 10⁻¹⁶ になり、雑音が大きな波に見えていた）
+        let size = w.terms.iter().flat_map(|p| main.values(p)).filter(|v| v.is_finite()).fold(0.0f64, |m, v| m.max(v.abs()));
+        if series.iter().flat_map(|l| &l.ys).filter(|v| v.is_finite()).all(|v| v.abs() <= 1e-7 * size) {
+            series.iter_mut().flat_map(|l| &mut l.ys).filter(|v| v.is_finite()).for_each(|v| *v = 0.0);
+        }
         s.graphs.push(MiniSeries { title: format!("見張る量 {}", w.name), xs: xs.clone(), series, log: [false, false], follow: Follow::Frames });
     }
 }

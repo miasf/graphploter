@@ -327,3 +327,23 @@ fn solid_view() {
     let g = s.shape(&format!("⦃(x,y)∣@exists(k∈{}) y=k/50⦄", upto(1, 100)));
     assert!(g.ends.len() == 200 && g.points.is_empty(), "{} {}", g.ends.len(), g.kind);
 }
+
+/// ∃t ∈ [0, k] を消した式の数（k の今の値）は GLSL に入れず uniform で渡す: k を動かしてもシェーダーを組み立て直さない
+/// （▶ の 6 秒で 32 回組み立て直し、1 コマが 0.1〜1 秒止まっていた）
+#[test]
+fn the_ends_of_a_range_do_not_rebuild_the_shader() {
+    let at = |src: &str, k: f64| {
+        graph_core::definitions("");
+        graph_core::plot(src, &[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 60, 40, "t", &[0.0, 5.0], "k", &[k, 0.0], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0)
+            .unwrap_or_else(|_| panic!("{src} が描けない"))
+    };
+    for src in ["⦃(x,y)∣@exists(t∈[0,k]) (x-t)^2+y^2<=1⦄", "⦃(x,y)∣@forall(t∈[0,k]) (x-t)^2+y^2<=9⦄", "⦃(x,y)∣@forall(t∈[-k,k]) t*x+y<=k⦄"] {
+        let (a, b) = (at(src, 1.1), at(src, 1.7));
+        assert!(!a.gpu2d_glsl().is_empty(), "{src}");
+        assert_eq!(a.gpu2d_glsl(), b.gpu2d_glsl(), "{src}: k で GLSL が変わる");
+        let (n, m) = (a.gpu2d_params().split(',').count(), a.gpu2d_values());
+        assert_eq!(n, m.len(), "{src}");
+        assert_ne!(m, b.gpu2d_values(), "{src}: k の値が渡っていない");
+        assert!(m.contains(&1.1) && b.gpu2d_values().contains(&1.7), "{src}: {m:?}");
+    }
+}

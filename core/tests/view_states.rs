@@ -74,6 +74,9 @@ fn free_letters_agree_with_coordinates() {
 fn a_watched_zero_reads_as_zero() {
     let s = Sheet::new(&["q'=p,p'=- sin q,q(0)= pi /2,p(0)=0"]).set("watch", "((p^(2))/(2))- cos q").scene(0);
     assert!(notes(&s).contains("見張る量 p²/2−cos q = 0 は保存"), "{}", notes(&s));
+    // 小さなグラフも、丸めの誤差を大きな波に見せない
+    let g = s.graphs.iter().find(|g| g.title.starts_with("見張る量")).unwrap();
+    assert!(g.series[0].ys.iter().all(|v| *v == 0.0), "{:?}", &g.series[0].ys[..5]);
 }
 
 #[test]

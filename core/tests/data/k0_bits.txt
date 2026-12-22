@@ -49,4 +49,4 @@
 2D	f31a94736c5bc991	x^2+y^2+z^2=4
 2D	94482e4d430b678c	⦃(cos t, sin t)∣0<=t<=2 pi⦄
 2D	252235ebfd8781ad	y = abs(x) + floor(x)
-2D	8bbe150d359df0d8	y < x^2, y > -1
+2D	c16be499d5d5ea8c	y < x^2, y > -1
