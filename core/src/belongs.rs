@@ -23,10 +23,10 @@ use std::cell::{Cell, RefCell};
 /// 数の式 1 つを厳密値の道にする仕事の量の上限（打つたびに計算するので小さく）
 const WORK: u64 = 300_000;
 /// 整数の変数を順に調べる時間 [ms] と、時間を固定したテストでの個数
-const SEARCH_MS: f64 = 300.0;
+const SEARCH_MS: f64 = 200.0;
 const SEARCH_STEPS: usize = 4_000;
-/// 集合の定義の入れ子の深さ（自分自身を使う定義で止まらないように）
-const MAX_DEPTH: usize = 64;
+/// 集合の定義・∃ の入れ子の深さ（自分自身を使う定義で止まらないように。定義 1 段で、名前と中身の 2 つ進む）
+const MAX_DEPTH: usize = 4 * crate::expand::cycles::MAX_NESTING;
 
 /// 所属の答え。`Unsure` は、その理由
 #[derive(Debug, Clone, PartialEq)]
@@ -85,6 +85,8 @@ pub fn judge(p: &Expr, set: &SetE, params: &Params, eliminate: Eliminate) -> Opt
                 return Some(Ok(Answer::No));
             }
             Ok(_) => {}
+            // 1 文字の名前だけの左辺は、点の定義の忘れかもしれないので、集合の側の誤りに任せる
+            Err(Stop::Fail(e)) if e.starts_with("変数 '") && !matches!(p, Expr::Var(_)) => return Some(Err(e)),
             Err(_) => return None,
         }
     }
@@ -160,6 +162,15 @@ fn integer_argument<'a>(l: &'a Expr, r: &Expr) -> Option<&'a Expr> {
     }
 }
 
+/// 「かつ」の項が、変数 v は整数と言っているか
+fn is_whole(terms: &[Formula], v: &str) -> bool {
+    terms.iter().any(|t| match t {
+        Formula::In(Expr::Var(n), SetE::Numbers('ℤ' | 'ℕ')) => n == v,
+        Formula::Chain(c) => c.rels == [Rel::Eq] && matches!(integer_argument(&c.exprs[0], &c.exprs[1]), Some(Expr::Var(n)) if n == v),
+        _ => false,
+    })
+}
+
 impl Judge<'_> {
     fn note_numeric(&self) {
         self.numeric.set(true);
@@ -172,7 +183,12 @@ impl Judge<'_> {
         let mut vars = Vec::new();
         open.collect_vars(&mut vars);
         if vars.iter().any(|v| !self.params.contains_key(v)) {
-            return Err(Stop::Free);
+            // 座標でも束縛でもない、決めていない名前: その名前の誤り（画面が「スライダーを追加」を出す）
+            let unknown = vars.iter().all(|v| self.params.contains_key(v) || !(crate::equation::coord_index(v).is_some() || crate::equation::is_param_var(v) || v.starts_with(['#', ' '])));
+            return Err(match crate::eval::param_error_in(&open, &[], self.params) {
+                Some(e) if unknown => Stop::Fail(e),
+                _ => Stop::Free,
+            });
         }
         // 使ったスライダーを数える
         crate::expand::numbers(std::slice::from_ref(&open), self.params);
@@ -192,7 +208,8 @@ impl Judge<'_> {
             Some(_) if term.is_none() && !self.has_value(&open) => None,
             v => v,
         };
-        Ok(Number { term, value, rounded: has_rounded_number(&open) })
+        let rounded = has_rounded_number(&open) || vars.iter().any(|v| self.params.get(v).is_some_and(|c| is_rounded(c.re) || is_rounded(c.im)));
+        Ok(Number { term, value, rounded })
     }
 
     /// 割る数・対数の中・極などが 0 でないか（ちょうど 0 と分かるときだけ偽）
@@ -305,6 +322,8 @@ impl Judge<'_> {
             'ℝ' => Answer::Yes,
             'ℤ' => Answer::of(self.integer(&n)),
             'ℕ' => Answer::of(self.integer(&n) && v.re > 0.5),
+            // 途中で丸めた小数（スライダー c = √2 の値など）からは、元の数が分からない
+            _ if n.rounded => Answer::Unsure(ROUNDED.into()),
             _ => match rational_term(n.term.as_ref()) {
                 Ok(b) => Answer::of(b),
                 Err(why) => Answer::Unsure(why.into()),
@@ -316,7 +335,7 @@ impl Judge<'_> {
 
     fn set(&self, p: &Expr, s: &SetE, depth: usize) -> Result<Answer, Stop> {
         if depth > MAX_DEPTH {
-            return Err(Stop::Fail("集合の定義が深すぎます（自分自身を使っていませんか）".into()));
+            return Err(Stop::Fail("集合の定義の入れ子が深すぎます（自分自身を使っていませんか）".into()));
         }
         let lookup = crate::expand::set_def;
         let sub = |t: &SetE| self.set(p, t, depth);
@@ -330,25 +349,38 @@ impl Judge<'_> {
             // 名前の定義。点の成分の数が合わない・点の中の点などは、下の [`crate::logic::member`] が見る
             SetE::Named(n) if self.same_size(p, s) => match lookup(n) {
                 Some(d) => self.set(p, &d, depth + 1),
-                None => self.formula(&crate::logic::member(p, s, &lookup)?, depth + 1),
+                None => self.formula(&self.condition(p, s)?, depth + 1),
             },
-            SetE::Product(parts) if self.same_size(p, s) => {
-                let ps = crate::logic::components(p);
-                let mut k = 0;
-                let mut pairs = Vec::new();
-                for part in parts {
-                    let n = crate::logic::arity(part, &lookup)?;
-                    pairs.push((if n == 1 { ps[k].clone() } else { Expr::Tuple(ps[k..k + n].to_vec()) }, part));
-                    k += n;
-                }
-                self.all(&pairs, |(q, part)| self.set(q, part, depth))
-            }
-            SetE::Builder { point, cond } if self.same_size(p, s) && !matches!((p, point), (Expr::Tuple(_), Expr::Var(_))) => {
-                let f = crate::logic::builder_member(&crate::logic::components(p), &crate::logic::components(point), point, cond, &lookup, false);
-                self.formula(&f, depth + 1)
-            }
-            _ => self.formula(&crate::logic::member(p, s, &lookup)?, depth + 1),
+            SetE::Product(parts) if self.same_size(p, s) => self.product(p, parts, depth),
+            SetE::Builder { .. } => self.formula(&self.condition(p, s)?, depth + 1),
+            _ => self.formula(&self.condition(p, s)?, depth + 1),
         }
+    }
+
+    /// 所属の条件。内包は、式を展開・逆行列で丸めずに開く
+    #[inline(never)]
+    fn condition(&self, p: &Expr, s: &SetE) -> Result<Formula, Stop> {
+        let lookup = crate::expand::set_def;
+        if let SetE::Builder { point, cond } = s {
+            if self.same_size(p, s) && !matches!((p, point), (Expr::Tuple(_), Expr::Var(_))) {
+                return Ok(crate::logic::builder_member(&crate::logic::components(p), &crate::logic::components(point), point, cond, &lookup, false));
+            }
+        }
+        Ok(crate::logic::member(p, s, &lookup)?)
+    }
+
+    #[inline(never)]
+    fn product(&self, p: &Expr, parts: &[SetE], depth: usize) -> Result<Answer, Stop> {
+        let lookup = crate::expand::set_def;
+        let ps = crate::logic::components(p);
+        let mut k = 0;
+        let mut pairs = Vec::new();
+        for part in parts {
+            let n = crate::logic::arity(part, &lookup)?;
+            pairs.push((if n == 1 { ps[k].clone() } else { Expr::Tuple(ps[k..k + n].to_vec()) }, part));
+            k += n;
+        }
+        self.all(&pairs, |(q, part)| self.set(q, part, depth))
     }
 
     fn same_size(&self, p: &Expr, s: &SetE) -> bool {
@@ -380,37 +412,8 @@ impl Judge<'_> {
         Ok(match f {
             Formula::True => Answer::Yes,
             Formula::False => Answer::No,
-            Formula::Chain(c) => {
-                let pairs: Vec<usize> = (0..c.rels.len()).collect();
-                self.all(&pairs, |&k| {
-                    let (l, r) = (&c.exprs[k], &c.exprs[k + 1]);
-                    if let (Rel::Eq, Expr::Tuple(a), Expr::Tuple(b)) = (c.rels[k], l, r) {
-                        let pairs: Vec<(&Expr, &Expr)> = a.iter().zip(b).collect();
-                        return if a.len() == b.len() { self.all(&pairs, |(a, b)| self.holds(a, Op::Eq, b).map(Answer::of)) } else { Ok(Answer::No) };
-                    }
-                    match c.rels[k] {
-                        Rel::Lt => self.holds(l, Op::Lt, r),
-                        Rel::Le => self.holds(l, Op::Le, r),
-                        Rel::Gt => self.holds(r, Op::Lt, l),
-                        Rel::Ge => self.holds(r, Op::Le, l),
-                        Rel::Eq => self.holds(l, Op::Eq, r),
-                    }
-                    .map(Answer::of)
-                })?
-            }
-            Formula::Ne(a, b) => {
-                let open = |e: &Expr| match e {
-                    Expr::Var(n) => crate::expand::defined_point(n).unwrap_or_else(|| e.clone()),
-                    e => e.clone(),
-                };
-                match (open(a), open(b)) {
-                    (Expr::Tuple(a), Expr::Tuple(b)) => {
-                        let pairs: Vec<(Expr, Expr)> = a.into_iter().zip(b).collect();
-                        self.any(&pairs, |(a, b)| self.holds(a, Op::Ne, b).map(Answer::of))?
-                    }
-                    (a, b) => Answer::of(self.holds(&a, Op::Ne, &b)?),
-                }
-            }
+            Formula::Chain(c) => self.chain(c)?,
+            Formula::Ne(a, b) => self.differ(a, b)?,
             Formula::Not(a) => go(a)?.not(),
             Formula::And(v) => self.all(v, go)?,
             Formula::Or(v) => self.any(v, go)?,
@@ -424,39 +427,86 @@ impl Judge<'_> {
                 _ => self.set(p, s, depth)?,
             },
             Formula::Set(_) => return Err(Stop::Free),
-            Formula::Big { or, vars, cond, body } => match crate::expand::expand_big(f, self.params) {
-                Ok(g) => self.formula(&g, depth + 1)?,
-                // 番号が多すぎて並べられない・終わりが無い: 番号を整数の変数とする ∃・∀
-                Err(e) => {
-                    if **cond == Formula::True {
-                        return Err(e.into());
-                    }
-                    let mut names = Vec::new();
-                    vars.collect_vars(&mut names);
-                    let whole = names.iter().map(|n| Formula::In(Expr::Var(n.clone()), SetE::Numbers('ℤ')));
-                    let inner = if *or { (**body).clone() } else { negate(body) };
-                    let mut g = Formula::And(whole.chain([(**cond).clone(), inner]).collect());
-                    for n in names.iter().rev() {
-                        g = Formula::Quant { exists: true, var: n.clone(), range: None, body: Box::new(g) };
-                    }
-                    let a = self.formula(&g, depth + 1)?;
-                    if *or { a } else { a.not() }
-                }
-            },
-            Formula::Quant { exists, .. } => {
-                if depth > MAX_DEPTH {
-                    return Err(Stop::Fail("∃・∀ の入れ子が深すぎます".into()));
-                }
-                let mut vars = Vec::new();
-                if *exists {
-                    let body = self.prefix(f, &mut vars);
-                    self.exists(&vars, &body, depth + 1)?
-                } else {
-                    let body = self.prefix(&negate(f), &mut vars);
-                    self.exists(&vars, &body, depth + 1)?.not()
-                }
-            }
+            Formula::Big { .. } => self.big(f, depth)?,
+            Formula::Quant { exists, .. } => self.quantified(*exists, f, depth)?,
         })
+    }
+
+    // 入れ子の深い定義でスタックを使いすぎないように、重い所は [`Self::formula`]・[`Self::set`] の外に分ける
+    #[inline(never)]
+    fn chain(&self, c: &Chain) -> Result<Answer, Stop> {
+        let pairs: Vec<usize> = (0..c.rels.len()).collect();
+        self.all(&pairs, |&k| {
+            let (l, r) = (&c.exprs[k], &c.exprs[k + 1]);
+            if let (Rel::Eq, Expr::Tuple(a), Expr::Tuple(b)) = (c.rels[k], l, r) {
+                let pairs: Vec<(&Expr, &Expr)> = a.iter().zip(b).collect();
+                return if a.len() == b.len() { self.all(&pairs, |(a, b)| self.holds(a, Op::Eq, b).map(Answer::of)) } else { Ok(Answer::No) };
+            }
+            match c.rels[k] {
+                Rel::Lt => self.holds(l, Op::Lt, r),
+                Rel::Le => self.holds(l, Op::Le, r),
+                Rel::Gt => self.holds(r, Op::Lt, l),
+                Rel::Ge => self.holds(r, Op::Le, l),
+                Rel::Eq => self.holds(l, Op::Eq, r),
+            }
+            .map(Answer::of)
+        })
+    }
+
+    #[inline(never)]
+    fn differ(&self, a: &Expr, b: &Expr) -> Result<Answer, Stop> {
+        let open = |e: &Expr| match e {
+            Expr::Var(n) => crate::expand::defined_point(n).unwrap_or_else(|| e.clone()),
+            e => e.clone(),
+        };
+        match (open(a), open(b)) {
+            (Expr::Tuple(a), Expr::Tuple(b)) => {
+                let pairs: Vec<(Expr, Expr)> = a.into_iter().zip(b).collect();
+                self.any(&pairs, |(a, b)| self.holds(a, Op::Ne, b).map(Answer::of))
+            }
+            (a, b) => self.holds(&a, Op::Ne, &b).map(Answer::of),
+        }
+    }
+
+    #[inline(never)]
+    fn big(&self, f: &Formula, depth: usize) -> Result<Answer, Stop> {
+        let Formula::Big { or, vars, cond, body } = f else { return Err(Stop::Free) };
+        match crate::expand::expand_big(f, self.params) {
+            Ok(g) => self.formula(&g, depth + 1),
+            // 番号が多すぎて並べられない・終わりが無い: 番号を整数の変数とする ∃・∀
+            Err(e) => {
+                if **cond == Formula::True {
+                    return Err(e.into());
+                }
+                let mut names = Vec::new();
+                vars.collect_vars(&mut names);
+                let whole = names.iter().map(|n| Formula::In(Expr::Var(n.clone()), SetE::Numbers('ℤ')));
+                let inner = if *or { (**body).clone() } else { negate(body) };
+                let mut g = Formula::And(whole.chain([(**cond).clone(), inner]).collect());
+                for n in names.iter().rev() {
+                    g = Formula::Quant { exists: true, var: n.clone(), range: None, body: Box::new(g) };
+                }
+                let a = self.formula(&g, depth + 1)?;
+                Ok(if *or { a } else { a.not() })
+            }
+        }
+    }
+
+    #[inline(never)]
+    fn quantified(&self, exists: bool, f: &Formula, depth: usize) -> Result<Answer, Stop> {
+        if depth > MAX_DEPTH {
+            return Err(Stop::Fail("∃・∀ の入れ子が深すぎます".into()));
+        }
+        let before = self.numeric.get();
+        let answer = if exists { self.exists(&[], f, depth + 1)? } else { self.exists(&[], &negate(f), depth + 1)?.not() };
+        if !matches!(answer, Answer::Unsure(_)) {
+            return Ok(answer);
+        }
+        // 決まらなければ、描く道と同じ消去の答え（近似なら注記つきで）
+        let Ok((g, notes)) = (self.eliminate)(f) else { return Ok(answer) };
+        self.numeric.set(before || !notes.is_empty());
+        notes.iter().filter(|n| !n.contains('#')).for_each(|n| crate::expand::add_note(n));
+        self.formula(&g, depth + 1)
     }
 
     /// 重なった ∃ をまとめて外し、変数（ほかとぶつからない名前に付け替える）と中身にする。範囲は中身の条件に
@@ -486,15 +536,17 @@ impl Judge<'_> {
         if depth > 4 * MAX_DEPTH {
             return Ok(Answer::Unsure("∃ の計算が深すぎます".into()));
         }
+        let mut vars = vars.to_vec();
+        let body = self.prefix(body, &mut vars);
         let mut terms = Vec::new();
-        flatten(body, &mut terms);
+        flatten(&body, &mut terms);
         // 変数を使わない条件を先に: 偽ならそこで決まる
         let (free, terms): (Vec<Formula>, Vec<Formula>) = terms.into_iter().partition(|t| !vars.iter().any(|v| uses(t, v)));
         let first = self.all(&free, |g| self.formula(g, depth))?;
         if first == Answer::No || terms.is_empty() {
             return Ok(first);
         }
-        let rest = self.exists_in(vars, terms, depth)?;
+        let rest = self.exists_in(&vars, terms, depth)?;
         self.all(&[first, rest], |a| Ok(a.clone()))
     }
 
@@ -552,11 +604,12 @@ impl Judge<'_> {
             if c.rels != [Rel::Eq] || integer_argument(&c.exprs[0], &c.exprs[1]).is_some() {
                 continue;
             }
-            let (Ok(l), Ok(r)) = (crate::expand::expand(&c.exprs[0], self.params), crate::expand::expand(&c.exprs[1], self.params)) else { continue };
-            // 展開で変わらない式は、元の式のまま（丸めた数を入れない）
-            let lit = Lit { l, op: Op::Eq, r };
-            for v in vars.iter().filter(|v| lit.l.uses_var(v) || lit.r.uses_var(v)) {
-                if let Some(roots) = crate::logic::solve_for(&lit, v, self.params) {
+            // 書いたままの式で解けなければ、定義を展開してから（展開は 1/3 などを丸めた小数にする）
+            let written = Lit { l: c.exprs[0].clone(), op: Op::Eq, r: c.exprs[1].clone() };
+            let open = || Some(Lit { l: crate::expand::expand(&written.l, self.params).ok()?, op: Op::Eq, r: crate::expand::expand(&written.r, self.params).ok()? });
+            for v in vars.iter().filter(|v| uses(t, v)) {
+                let solve = |lit: &Lit| crate::logic::solve_for(lit, v, self.params);
+                if let Some(roots) = solve(&written).or_else(|| solve(&open()?)) {
                     if best.as_ref().is_none_or(|b| roots.len() < b.2.len()) {
                         best = Some((k, v.clone(), roots));
                     }
@@ -571,8 +624,17 @@ impl Judge<'_> {
                 match &root.value {
                     // 変数は実数を動く: 解が数なら、実数かも見る
                     Some(value) => {
-                        if self.number(value).is_ok_and(|n| n.value.is_none_or(|z| !crate::eval::as_real(z).is_finite())) {
-                            return Ok(Answer::No);
+                        if let Ok(n) = self.number(value) {
+                            let Some(x) = n.value.map(crate::eval::as_real).filter(|x| x.is_finite()) else { return Ok(Answer::No) };
+                            // 丸めた解（ln 8 / 0.693…）が整数に近ければ、その整数を元の条件に入れてちょうど確かめる
+                            let k = x.round();
+                            if n.rounded && (x - k).abs() <= 1e-9 * (1.0 + x.abs()) {
+                                let put = crate::logic::substitute(&Formula::And(terms.clone()), &|n: &str| (n == v).then_some(Expr::Num(k + 0.0)));
+                                let answer = self.exists(&vars, &put, depth + 1)?;
+                                if answer == Answer::Yes || is_whole(&terms, &v) {
+                                    return Ok(answer);
+                                }
+                            }
                         }
                         self.exists(&vars, &crate::logic::substitute(&all, &|n: &str| (n == v).then(|| value.clone())), depth + 1)
                     }
@@ -591,14 +653,14 @@ impl Judge<'_> {
         for v in vars.iter().rev() {
             quantified = Formula::Quant { exists: true, var: v.clone(), range: None, body: Box::new(quantified) };
         }
-        // 正確な消去（注記の付かないもの）
-        let eliminated = (self.eliminate)(&quantified).ok();
-        if let Some((g, notes)) = &eliminated {
-            if notes.is_empty() {
-                return self.formula(g, depth + 1);
-            }
+        // 残りの条件の正確な消去
+        if let Some((g, _)) = (self.eliminate)(&quantified).ok().filter(|(_, notes)| notes.is_empty()) {
+            return self.formula(&g, depth + 1);
         }
         if let [v] = vars.as_slice() {
+            if let Some(a) = self.integers(v, &terms, depth)? {
+                return Ok(a);
+            }
             if let Some(a) = self.on_line(v, &body, depth)? {
                 return Ok(a);
             }
@@ -606,16 +668,11 @@ impl Judge<'_> {
         if let Some(a) = self.search(&vars, &terms, depth)? {
             return Ok(a);
         }
-        if let Some((g, notes)) = eliminated {
-            self.note_numeric();
-            notes.iter().filter(|n| !n.contains('#')).for_each(|n| crate::expand::add_note(n));
-            return self.formula(&g, depth + 1);
-        }
         Ok(Answer::Unsure("∃ の変数について解けず、数値でも確かめられません".into()))
     }
 
-    /// 変数 1 つの条件の成り立つ所（数直線の計算が使えなければ None）
-    fn line(&self, v: &str, body: &Formula) -> Option<LineSet> {
+    /// 変数 1 つの条件の成り立つ所（数直線の計算が使えなければ None）。`turn` なら、三角関数の中にだけ出る変数は 1 周期だけを調べる
+    fn line(&self, v: &str, body: &Formula, turn: bool) -> Option<LineSet> {
         let clauses = crate::logic::clauses(body, &[], &crate::expand::set_def).ok()?;
         let mut open = Vec::with_capacity(clauses.len());
         for c in clauses {
@@ -626,12 +683,91 @@ impl Judge<'_> {
             }
             open.push(out);
         }
-        Some(line_set::solve_all(&open, v, self.params))
+        let sides = open.iter().flatten().flat_map(|l| [&l.l, &l.r]);
+        let period = if turn { self.period(sides, v).map(|p| (0.0, p)) } else { None };
+        Some(line_set::solve_all(&open, v, self.params, period))
+    }
+
+    /// 変数 v が sin・cos・tan などの中に a·v + b の形でだけ出て、a の比がどれも有理数なら、共通の周期
+    fn period<'e>(&self, exprs: impl Iterator<Item = &'e Expr>, v: &str) -> Option<f64> {
+        fn slopes(e: &Expr, v: &str, out: &mut Vec<Expr>) -> Option<()> {
+            if !e.uses_var(v) {
+                return Some(());
+            }
+            match e {
+                Expr::Neg(a) => slopes(a, v, out),
+                Expr::Bin(_, a, b) => slopes(a, v, out).and_then(|()| slopes(b, v, out)),
+                Expr::Call(Func::Sin | Func::Cos | Func::Tan | Func::Sec | Func::Csc | Func::Cot, a) => {
+                    let d = crate::diff::diff(&a[0], v).ok().filter(|d| !d.uses_var(v))?;
+                    out.push(d);
+                    Some(())
+                }
+                Expr::Call(_, a) => a.iter().try_for_each(|a| slopes(a, v, out)),
+                _ => None,
+            }
+        }
+        let mut found = Vec::new();
+        for e in exprs {
+            slopes(e, v, &mut found)?;
+        }
+        let terms: Vec<Term> = found.iter().map(|e| exact(e, self.params)).collect::<Option<_>>()?;
+        let first = terms.first().filter(|t| nonzero(t))?;
+        let mut times = Int::ONE;
+        for t in &terms {
+            let q = crate::exact::term::div(t.clone(), first.clone()).as_rat()?.clone();
+            times = num::lcm(&times, &Int::from(q.denominator().clone()));
+        }
+        let (a, _) = ball::value(first, 64).ok()?.to_f64();
+        let period = std::f64::consts::TAU * times.to_f64().value() / a.abs();
+        (period < 1e6).then_some(period)
+    }
+
+    /// 整数の変数 1 つの ∃: ほかの条件の成り立つ範囲（7 − b² ≥ 0 など）が限られていれば、その中の整数を全部代入してちょうど決める。
+    /// 整数の条件が無い・範囲が限られないなら None
+    fn integers(&self, v: &str, terms: &[Formula], depth: usize) -> Result<Option<Answer>, Stop> {
+        if !is_whole(terms, v) {
+            return Ok(None);
+        }
+        let plain = |t: &&Formula| match t {
+            Formula::Chain(c) => !(c.rels == [Rel::Eq] && integer_argument(&c.exprs[0], &c.exprs[1]).is_some()),
+            Formula::Ne(..) => true,
+            _ => false,
+        };
+        let bounds: Vec<Formula> = terms.iter().filter(plain).cloned().collect();
+        let Some(found) = self.line(v, &Formula::And(bounds), false).filter(|l| l.complete) else { return Ok(None) };
+        const FAR: f64 = 1e15;
+        if found.spans.iter().any(|s| s.lo.abs() > FAR || s.hi.abs() > FAR) {
+            return Ok(None);
+        }
+        let body = Formula::And(terms.to_vec());
+        let until = crate::timing::now_ms() + SEARCH_MS;
+        let (mut steps, mut unsure) = (0usize, None);
+        for s in &found.spans {
+            // 端は丸めの幅だけ広げ、代入で確かめる
+            let slack = 1e-9 * (1.0 + s.lo.abs().max(s.hi.abs()));
+            let (mut k, last) = ((s.lo - slack).ceil(), (s.hi + slack).floor());
+            while k <= last {
+                steps += 1;
+                if if crate::mesh::fixed_timing() { steps > SEARCH_STEPS } else { crate::timing::now_ms() > until } {
+                    return Ok(None);
+                }
+                let put = crate::logic::substitute(&body, &|n: &str| (n == v).then_some(Expr::Num(k + 0.0)));
+                match self.formula(&put, depth + 1)? {
+                    Answer::Yes => return Ok(Some(Answer::Yes)),
+                    Answer::Unsure(why) => {
+                        unsure.get_or_insert(why);
+                    }
+                    Answer::No => {}
+                }
+                k += 1.0;
+            }
+        }
+        Ok(Some(unsure.map_or(Answer::No, Answer::Unsure)))
     }
 
     /// 変数 1 つの ∃ を数直線の計算で決める。見つからず、見落としが無いと言えなければ Unsure
     fn on_line(&self, v: &str, body: &Formula, depth: usize) -> Result<Option<Answer>, Stop> {
-        let Some(found) = self.line(v, body) else { return Ok(None) };
+        let Some(found) = self.line(v, body, true) else { return Ok(None) };
         // 整数の答えは、代入してちょうど確かめる
         for s in found.spans.iter().filter(|s| s.is_point() && s.lo.fract() == 0.0).take(8) {
             let put = crate::logic::substitute(body, &|n: &str| (n == v).then_some(Expr::Num(s.lo)));
@@ -653,21 +789,14 @@ impl Judge<'_> {
 
     /// 整数の変数に 0 に近い順の値を入れて、残りの変数の ∃ を調べる。整数の変数が無ければ None
     fn search(&self, vars: &[String], terms: &[Formula], depth: usize) -> Result<Option<Answer>, Stop> {
-        let whole = |v: &String| {
-            terms.iter().any(|t| match t {
-                Formula::In(Expr::Var(n), SetE::Numbers('ℤ' | 'ℕ')) => n == v,
-                Formula::Chain(c) => c.rels == [Rel::Eq] && matches!(integer_argument(&c.exprs[0], &c.exprs[1]), Some(Expr::Var(n)) if n == v),
-                _ => false,
-            })
-        };
         if vars.len() < 2 {
             return Ok(None);
         }
-        let Some(v) = vars.iter().find(|v| whole(v)) else { return Ok(None) };
+        let Some(v) = vars.iter().find(|v| is_whole(terms, v)) else { return Ok(None) };
         // この変数だけの条件の範囲
         let own: Vec<Formula> = terms.iter().filter(|t| uses(t, v) && !vars.iter().any(|w| w != v && uses(t, w))).cloned().collect();
         let bounds: Vec<Formula> = own.iter().filter(|t| matches!(t, Formula::Chain(c) if c.rels != [Rel::Eq])).cloned().collect();
-        let (lo, hi) = match self.line(v, &Formula::And(bounds)) {
+        let (lo, hi) = match self.line(v, &Formula::And(bounds), false) {
             Some(l) if l.complete && !l.spans.is_empty() => (l.spans[0].lo.ceil(), l.spans[l.spans.len() - 1].hi.floor()),
             Some(l) if l.complete => return Ok(Some(Answer::No)),
             _ => (f64::NEG_INFINITY, f64::INFINITY),
@@ -761,15 +890,15 @@ fn is_exact_zero(e: &Expr, params: &Params) -> bool {
     exact(e, params).is_some_and(|t| t.is_zero())
 }
 
-/// 計算の途中で丸めた数（有効数字 16 桁以上の小数）があるか
+/// 計算の途中で丸めた数（有効数字 16 桁以上の小数）か
+fn is_rounded(v: f64) -> bool {
+    v.fract() != 0.0 && format!("{v:e}").split('e').next().is_some_and(|m| m.bytes().filter(u8::is_ascii_digit).count() >= 16)
+}
+
 fn has_rounded_number(e: &Expr) -> bool {
     let found = Cell::new(false);
     e.rewrite(&|x| {
-        if let Expr::Num(v) = x {
-            if v.fract() != 0.0 && format!("{v:e}").split('e').next().is_some_and(|m| m.bytes().filter(u8::is_ascii_digit).count() >= 16) {
-                found.set(true);
-            }
-        }
+        found.set(found.get() || matches!(x, Expr::Num(v) if is_rounded(*v)));
         None
     });
     found.get()
@@ -784,10 +913,14 @@ pub fn rational(p: &Expr) -> Option<Result<bool, String>> {
     if vars.iter().any(|v| !sliders.contains_key(v)) {
         return None;
     }
+    if has_rounded_number(&open) || vars.iter().any(|v| sliders.get(v).is_some_and(|c| is_rounded(c.re))) {
+        return Some(Err(ROUNDED.into()));
+    }
     let value = crate::expand::numbers(&[open], &sliders);
     Some(if value.is_none() { Ok(false) } else { rational_term(exact(p, &sliders).as_ref()).map_err(String::from) })
 }
 
+const ROUNDED: &str = "丸めた小数なので、元の数が有理数かどうかは分かりません";
 const UNKNOWN: &str = "有理数かどうかが、式からは分かりません";
 
 fn rational_term(t: Option<&Term>) -> Result<bool, &'static str> {
@@ -911,6 +1044,8 @@ fn kind_of(t: &Term) -> Kind {
                 Func::Sin | Func::Cos | Func::Tan if crate::exact::values::as_pi_multiple(a).is_some() => Irrational,
                 Func::Sin | Func::Cos | Func::Tan | Func::Sinh | Func::Cosh | Func::Tanh if k.algebraic() && nonzero(a) => Transcendental,
                 Func::Ln | Func::Asin | Func::Acos | Func::Atan | Func::Asinh | Func::Acosh | Func::Atanh if k.algebraic() && nonzero(t) => Transcendental,
+                // 10 の整数乗は、式を作るときに整数になっている
+                Func::Log10 if k == Rational && nonzero(t) => Transcendental,
                 Func::Abs if k == Rational || k == Transcendental || k == Irrational => k,
                 Func::Floor | Func::Ceil | Func::Round | Func::Sign => Rational,
                 _ => Unknown,

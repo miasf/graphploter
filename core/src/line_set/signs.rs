@@ -366,6 +366,11 @@ impl<'a> Solver<'a> {
         out.into_iter().map(as_real).collect()
     }
 
+    /// 有理数の係数の多項式・分数式か（符号を根からすぐに決められる）
+    pub fn is_fraction(&self, e: &Expr) -> bool {
+        self.fraction(e).is_some()
+    }
+
     // ---------------------------------------------------------------- 符号
 
     /// 式の符号で [lo, hi] を分ける

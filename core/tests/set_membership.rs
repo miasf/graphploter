@@ -48,6 +48,39 @@ fn image_of_integers() {
 }
 
 #[test]
+fn integers_with_a_curved_range() {
+    let s = Sets::new();
+    // 2 つの平方数の和: 13 = 4 + 9、7 は 0・1・4 の 2 つの和にならない
+    s.member("⦃a^2+b^2∣a∈ℤ, b∈ℤ⦄", &[13.0, 0.0, 1000.0], &[7.0, 1003.0, -1.0]);
+    assert!(!s.read("7∈⦃a^2+b^2∣a∈ℤ, b∈ℤ⦄").unwrap().contains("数値"));
+    // 数え終わらないものは、そう書く（√2 は有理数でないが、分母に限りが無い）
+    s.member("⦃a/b∣a∈ℤ, b∈ℕ⦄", &["22/7"], &[]);
+    assert!(s.read("sqrt(2)∈⦃a/b∣a∈ℤ, b∈ℕ⦄").unwrap().contains("決められません"));
+    // 点の列 1/n は、0 の近くまで描く
+    let xs = s.shape("⦃x∣x∈⦃1/n∣n∈ℕ⦄⦄").xs();
+    assert!([1.0, 0.5, 1.0 / 3.0, 0.1].iter().all(|w| xs.iter().any(|x| (x - w).abs() < 1e-6)) && xs.iter().all(|x| *x > 0.0));
+}
+
+/// 三角関数の 1 周期でずらすと、整数でなくなる
+#[test]
+fn integers_do_not_turn() {
+    let s = Sets::new();
+    assert!(!s.read("sin(10)∈⦃sin(n)∣n∈ℤ⦄").unwrap().contains("成り立たない"));
+    s.member("⦃sin(π*n/6)∣n∈ℤ⦄", &["1/2", "-1"], &["1/3"]);
+    // 2¹⁰⁰ + 1 は 2 の累乗でない（f64 では 2¹⁰⁰ と同じ数）
+    s.member("⦃2^n∣n∈ℕ⦄", &["2^100"], &["2^100+1"]);
+}
+
+#[test]
+fn a_whole_turn() {
+    let s = Sets::new();
+    // 1 周期だけ調べれば、見つからないことも言える
+    s.member("⦃(cos(t),sin(t))∣t∈ℝ⦄", &["(3/5,4/5)", "(-1,0)", "(0,-1)"], &["(1,1)", "(3/5,3/5)"]);
+    s.member("⦃(cos(3t),sin(2t))∣t∈ℝ⦄", &["(1,0)", "(0,sqrt(3)/2)"], &["(1,1)", "(0,1)"]);
+    s.member("⦃sin(t)∣t∈ℝ⦄", &["1", "-1/2"], &["2"]);
+}
+
+#[test]
 fn image_meets_an_interval() {
     let s = Sets::new();
     s.member("⦃t^2∣t∈[0,2]⦄∩[1,9]", &[1.0, 2.5, 4.0], &[0.5, 4.5]);
@@ -120,7 +153,7 @@ fn numbers_without_a_value() {
 #[test]
 fn rational_numbers() {
     let s = Sets::new();
-    s.member("ℚ", &["1", "-3/7", "0.125", "sqrt(4)", "sqrt(2)*sqrt(8)", "cos(π/3)", "ln(e^2)", "(1+sqrt(2))^2-2sqrt(2)"], &["sqrt(2)", "π", "e", "sqrt(2)+sqrt(3)", "2^(1/3)", "ln(2)", "cos(1)", "cos(π/7)", "i", "π^2+1", "1/0"]);
+    s.member("ℚ", &["1", "-3/7", "0.125", "sqrt(4)", "sqrt(2)*sqrt(8)", "cos(π/3)", "ln(e^2)", "log(1000)", "ln(8)/ln(2)", "(1+sqrt(2))^2-2sqrt(2)"], &["sqrt(2)", "π", "e", "sqrt(2)+sqrt(3)", "2^(1/3)", "ln(2)", "cos(1)", "cos(π/7)", "log(2)", "ln(3)/ln(2)", "i", "π^2+1", "1/0"]);
     s.member("ℚ×ℚ", &["(1,2)"], &["(1,sqrt(2))"]);
     s.member("ℚ^(2)", &["(1,2)", "(1/3,-2)"], &["(1,sqrt(2))", "(π,1)"]);
     s.member("ℝ^(2)", &["(1,2)", "(1,sqrt(2))"], &["(1,1/0)"]);
@@ -139,6 +172,10 @@ fn undecided_is_said() {
     let s = Sets::new();
     let k = s.read("π+e∈ℚ").unwrap();
     assert!(k.contains("決められません") && !k.contains("成り立"), "{k}");
+    // スライダーの丸めた値からは、元の数が分からない。短い小数なら有理数
+    let c = Sets::new().slider("c", 2.0f64.sqrt()).slider("d", 0.75);
+    assert!(c.read("c∈ℚ").unwrap().contains("決められません"));
+    c.member("ℚ", &["d", "1/d"], &[]);
     // 片方で決まれば答える
     s.member("ℚ×ℚ", &[] as &[&str], &["(π+e,sqrt(2))"]);
 }
@@ -255,6 +292,9 @@ fn other_examples() {
     s.member("⦃a/b∣a∈ℤ, b∈⦃1,2,3,4,5,6,7,8,9⦄⦄", &["5/7", "-2"], &["1/11"]);
     // 等式がちょうど成り立つか（丸めの近さでない）
     s.member("⦃(x,y)∣x^2+y^2=1⦄", &["(cos(1),sin(1))", "(3/5,4/5)", "(sqrt(2)/2,sqrt(2)/2)"], &["(3/5,0.8000000001)"]);
+    // 像の和の像・∀ のある条件: {2s ∣ s ∈ {t² ∣ 0 ≤ t ≤ 1} ∪ {t² + 5 ∣ 0 ≤ t ≤ 1}} = [0, 2] ∪ [10, 12]
+    s.member("⦃2s∣s∈⦃t^2∣t∈[0,1]⦄∪⦃t^2+5∣t∈[0,1]⦄⦄", &[0.0, 2.0, 11.0], &[3.0, 13.0]);
+    s.member("⦃x∣@forall(t∈[0,1]) x>=t^2⦄", &["1", "2"], &["1/2"]);
     // 補集合・対称差
     s.member("(⦃t^2∣t∈[0,2]⦄)ᶜ", &[-1.0, 5.0], &[0.0, 4.0]);
     s.member("⦃t^2∣t∈[0,2]⦄△[1,9]", &[0.5, 9.0], &[1.0, 4.0]);
