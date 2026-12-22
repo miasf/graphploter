@@ -98,10 +98,15 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
                 let end = s.share().map_or("", |t| if t == 0.0 { "左端" } else if t == 1.0 { "右端" } else { "真ん中" });
                 let f = form::integrand_tex(&s);
                 out.note(format!("$\\left[0,1\\right]$ の ${f}$ のリーマン和とも読めます（{} 等分の{end}）", s.nodes.count()));
+                let v = number(x, &e).ok();
+                measured(x, &s, v, &mut out);
                 if on {
                     picture(row, x, &s, &mut out)?;
-                    let v = number(x, &e).ok();
-                    measured(x, &s, v, &mut out);
+                    // 押したボタンの場所が動かないように、注より前に入る凡例は出さない（小さなグラフも、⚙ で入れたときだけ）
+                    out.fills.iter_mut().chain(&mut out.points).for_each(|l| l.name.clear());
+                    if row.settings.text("graph") != Some("true") {
+                        out.graphs.clear();
+                    }
                 }
                 let (label, to) = if on { ("短冊を消す", "false") } else { ("短冊を描く", "true") };
                 out.actions.push(Action { label: label.into(), what: Act::Set("read".into(), to.into()) });

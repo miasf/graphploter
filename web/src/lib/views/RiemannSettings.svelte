@@ -9,6 +9,8 @@
   /** 任意の代表点の行は、帯が初めから入 */
   const any = $derived(/^任意の代表点/.test(item.kind ?? ''))
   const on = (key: string, usual: boolean) => (typeof item.view?.[key] === 'boolean' ? (item.view[key] as boolean) : usual)
+  /** 関数を書いていない和（「短冊を描く」を押した行）は、小さなグラフが初めは切 */
+  const suggested = $derived(!!item.scene?.actions.some((a) => a.label === '短冊を消す'))
   /** 絵の無い行（リーマン和とも読めると勧めているだけ・極限の行） */
   const blank = $derived(!!item.scene && item.scene.fills.length === 0 && on('bars', true) && item.scene.graphs.length === 0)
 </script>
@@ -22,7 +24,7 @@
 
 {@render check('bars', '短冊を描く', true)}
 {@render check('band', '下の和から上の和までの帯', any)}
-{@render check('graph', '幅 |Δ| を細かくしたときの小さなグラフ', true)}
+{@render check('graph', '幅 |Δ| を細かくしたときの小さなグラフ', !suggested)}
 
 <style>
   .row {

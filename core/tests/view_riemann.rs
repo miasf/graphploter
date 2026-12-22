@@ -402,7 +402,11 @@ fn sums_without_a_function_are_only_suggested() {
     assert!(o.fills.is_empty());
     has(&o, r"$\left[0,1\right]$ の $x^{2}$ のリーマン和とも読めます");
     assert!(matches!(action(&o, "短冊を描く"), Act::Set(k, v) if k == "read" && v == "true"));
+    let drawn = s.clone().set("read", "true").over(0);
     assert_eq!(bars(&s.clone().set("read", "true"), 0), Some(4));
+    // 押しても、注の行・ボタンの数・凡例が変わらない（ボタンの場所が動かない）
+    assert_eq!((drawn.notes, drawn.actions.len(), drawn.graphs.len()), (o.notes.clone(), o.actions.len(), 0));
+    assert!(drawn.fills.iter().chain(&drawn.points).all(|l| l.name.is_empty()));
     // n/(n² + k²) は 1/(1 + x²)
     has(&sheet("@sum(k,1,n) ((n)/(n^(2)+k^(2)))").over(0), r"$\frac{1}{1+x^{2}}$");
     // 数で書いた個数
