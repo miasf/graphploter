@@ -391,7 +391,7 @@ impl<'a> Meter<'_, 'a> {
         }
         let expr = region_expr(g, &f, names);
         let curve = |e: &str| e.contains("範囲は曲線");
-        let full = |e: &str| e.contains("どこまでも") || e.contains("有限") || e.contains("広が") || e.contains("表示範囲") || e.contains("囲まれ") || e.contains("収束しない");
+        let full = |e: &str| e.contains("どこまでも") || e.contains("有限") || e.contains("広が") || e.contains("表示範囲") || e.contains("囲まれ") || e.contains("収束しない") || e.contains("値を確かめられません");
         // 終わりの無い領域: 1 辺 2R の箱で切って、R を 4 倍ずつ伸ばす
         let boxed = |me: &mut Self, r: f64| -> Result<f64, String> {
             let within = names.iter().map(|n| Formula::Chain(Chain { exprs: vec![num(-r), var(n), num(r)], rels: vec![Rel::Le, Rel::Le], pos: vec![0; 3] }));

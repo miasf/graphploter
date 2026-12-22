@@ -633,6 +633,15 @@ fn region_integrals() {
     close("@intset((x, y), -100 ≤ x ≤ 100, x^2 ≤ y ≤ x)(1)", 1.0 / 6.0, 1e-12);
     close("@intset((x, y), -1000 ≤ x ≤ 1000, x^2 ≤ y ≤ x + 2)(y)", 7.2, 1e-10);
     close("@intset((x, y), 0 ≤ x ≤ 1000, 0 ≤ y ≤ 1 - x)(1)", 0.5, 1e-12);
+    // 端の書かれていない外側の変数は、内側の範囲から決まるか、±∞ までの広義積分
+    close("@intset((x, y), x^2 ≤ y ≤ x)(1)", 1.0 / 6.0, 1e-12);
+    close("@intset((x, y), x > 1, 0 < y < 1/x^2)(1)", 1.0, 1e-9);
+    close("@intset((x, y), 0 < y < e^(-x^2))(1)", std::f64::consts::PI.sqrt(), 1e-9);
+    // とても遅い裾を途中で切った値（3.66・1.41）を出さない。1 つ目は ∞、2 つ目は 1/ln 2 = 1.4427 だが数値では確かめられない
+    for text in ["x > 2, 0 < y < 1/(x ln(x))", "x > 2, 0 < y < 1/(x (ln(x))^2)", "x > 1, 0 < y < 1/x"] {
+        let e = graph_core::equation::eval_constant(&format!("@intset((x, y), {text})(1)")).err().unwrap_or_default();
+        assert!(["収束しない", "確かめられません", "どこまでも"].iter().any(|w| e.contains(w)), "{text}: {e}");
+    }
     // 条件の全部が成り立つ所が無ければ 0
     close("@intset((x, y), -100 ≤ x ≤ 100, x^2 + 1 ≤ y ≤ x)(1)", 0.0, 0.0);
     // 穴の端・角（切り口の長さが折れる所）で分ける

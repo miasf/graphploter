@@ -8770,6 +8770,8 @@ impl<'a> Expander<'a> {
         // 順番（外側から内側）ごとに、範囲に使える組を内側の変数から順に割り当てる
         let is_var = |e: &Expr, v: &str| matches!(e, Expr::Var(n) if n == v);
         let mut best: Option<(Vec<String>, Vec<(Vec<Expr>, Vec<Expr>)>, Vec<usize>)> = None;
+        // 一番外側の変数の端だけが書かれていない領域（x² ≤ y ≤ x・x > 2, 0 < y < 1/x²）: 端を ±∞ にした順番
+        let mut open: Option<(Vec<String>, Vec<(Vec<Expr>, Vec<Expr>)>)> = None;
         for order in permutations(&vars) {
             let mut used = vec![false; pairs.len()];
             let mut bounds: Vec<(Vec<Expr>, Vec<Expr>)> = vec![(Vec::new(), Vec::new()); order.len()];
@@ -8806,6 +8808,15 @@ impl<'a> Expander<'a> {
                 }
             }
             if bounds.iter().any(|(lo, hi)| lo.is_empty() || hi.is_empty()) {
+                if open.is_none() && used.iter().all(|u| *u) && bounds[1..].iter().all(|(lo, hi)| !lo.is_empty() && !hi.is_empty()) {
+                    let ends = &mut bounds[0];
+                    for (end, r) in [(&mut ends.0, f64::NEG_INFINITY), (&mut ends.1, f64::INFINITY)] {
+                        if end.is_empty() {
+                            end.push(Expr::Num(r));
+                        }
+                    }
+                    open = Some((order, bounds));
+                }
                 continue;
             }
             let rest: Vec<usize> = (0..pairs.len()).filter(|&k| !used[k]).collect();
@@ -8818,7 +8829,18 @@ impl<'a> Expander<'a> {
             if let Some(e) = self.linear_change(&vars, &pairs, body)? {
                 return Ok(e);
             }
-            // 累次積分の形に書けない領域（x² + y² ≤ 1・x² ≤ y ≤ x + 2）: 領域の境目を数値で探して、点を置く
+            if let Some((order, mut bounds)) = open {
+                self.narrow_outer(&order, &mut bounds);
+                let ends = [&bounds[0].0[0], &bounds[0].1[0]].map(|e| e.infinity_sign().is_none());
+                let nested = self.nested_integral(&order, &bounds, body.clone());
+                // 外側の端が決まった（x² ≤ y ≤ x + 2 の −1 ≤ x ≤ 2）
+                if ends == [true, true] {
+                    return nested;
+                }
+                let far = self.reaches_far(&order, &bounds);
+                return self.open_region(&vars, &pairs, body, nested, far);
+            }
+            // 累次積分の形に書けない領域（x² + y² ≤ 1）: 領域の境目を数値で探して、点を置く
             if let Some(e) = self.general_region(&vars, &pairs, body)? {
                 return Ok(e);
             }
@@ -8851,11 +8873,54 @@ impl<'a> Expander<'a> {
         }
         let mut bounds = bounds;
         self.narrow_outer(&order, &mut bounds);
+        self.nested_integral(&order, &bounds, f)
+    }
+
+    /// 限りなく広がるかもしれない領域の積分。`nested` は、外側の端を ±∞ にした累次積分。
+    /// 点を探して置く道（[`Self::general_region`]）は、細く長い裾（x > 2, 0 < y < 1/(x ln x)。面積は ∞）を途中で切って、有限の値を出すことがある。
+    /// 遠くまで中身がある（`far`）なら 2 つを比べて、合わなければ累次積分の答え（発散・確かめられないの知らせも）にする
+    fn open_region(&mut self, vars: &[String], pairs: &[(Expr, bool, Expr)], body: &Expr, nested: Result<Expr, String>, far: bool) -> Result<Expr, String> {
+        let found = self.general_region(vars, pairs, body);
+        let real = |e: &Expr| self.constant_value(e).filter(|v| v.im == 0.0 && v.re.is_finite()).map(|v| v.re);
+        match (found, nested) {
+            (Ok(Some(e)), Ok(n)) => match (real(&e), real(&n)) {
+                (Some(a), Some(b)) if far && (a - b).abs() > 1e-6 * (1.0 + b.abs()) => Ok(n),
+                _ => Ok(e),
+            },
+            (Ok(Some(_)), Err(why)) if far && (why.contains("収束しない") || why.contains("確かめられません")) => Err(why),
+            (Ok(Some(e)), Err(_)) => Ok(e),
+            (Ok(None) | Err(_), Ok(n)) => Ok(n),
+            (Err(e), Err(_)) | (Ok(None), Err(e)) => Err(e),
+        }
+    }
+
+    /// 平面の領域が、外側の変数のとても遠い所（10²〜10⁶ の標本）にも中身を持つか
+    fn reaches_far(&self, order: &[String], bounds: &[(Vec<Expr>, Vec<Expr>)]) -> bool {
+        let [v, _] = order else { return false };
+        let ends = |es: &[Expr]| es.iter().map(|e| crate::eval::Program::compile_with(e, &[v.as_str()], self.params).ok()).collect::<Option<Vec<_>>>();
+        let (Some(lows), Some(highs)) = (ends(&bounds[1].0), ends(&bounds[1].1)) else { return false };
+        let at: Vec<f64> = (0..240).map(|i| 10f64.powf(2.0 + 4.0 * (f64::from(i / 2) + 0.37) / 120.0) * if i % 2 == 0 { 1.0 } else { -1.0 }).collect();
+        let values = |ps: &[crate::eval::Program], pick: fn(f64, f64) -> f64, from: f64| {
+            let mut all = vec![from; at.len()];
+            for p in ps {
+                let mut out = vec![0.0; at.len()];
+                p.eval_batch_real(&[&at], &mut out);
+                all.iter_mut().zip(&out).for_each(|(a, o)| *a = if o.is_nan() { f64::NAN } else { pick(*a, *o) });
+            }
+            all
+        };
+        let (lo, hi) = (values(&lows, f64::max, f64::NEG_INFINITY), values(&highs, f64::min, f64::INFINITY));
+        let within = |x: f64| [(&bounds[0].0, 1.0), (&bounds[0].1, -1.0)].iter().all(|(es, s)| es.iter().all(|e| self.constant_value(e).is_none_or(|c| (x - c.re) * s >= 0.0)));
+        at.iter().zip(lo.iter().zip(&hi)).any(|(x, (l, h))| l < h && within(*x))
+    }
+
+    /// 変数の順番（外側から）と端の候補から、累次積分を作る
+    fn nested_integral(&mut self, order: &[String], bounds: &[(Vec<Expr>, Vec<Expr>)], mut f: Expr) -> Result<Expr, String> {
         // 内側から積分で包む。下の端は max、上の端は min
         let fold = |es: &[Expr], g: Func| {
             es[1..].iter().fold(es[0].clone(), |acc, e| Expr::Call(g, vec![acc, e.clone()]))
         };
-        for (v, (lo, hi)) in order.iter().zip(&bounds).rev() {
+        for (v, (lo, hi)) in order.iter().zip(bounds).rev() {
             let (lo, mut hi) = (fold(lo, Func::Max), fold(hi, Func::Min));
             // 端が外側の変数の式なら、下の端 > 上の端になる所（0 ≤ y ≤ sin x の sin x < 0 の所）は空。逆向きの積分（負の値）にしない
             if order.iter().any(|w| lo.uses_var(w) || hi.uses_var(w)) {
