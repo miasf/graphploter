@@ -5,7 +5,8 @@
   import { panelsOf } from './panels'
   import { frameCount } from './scene'
   import { withPoint } from '../pointInput'
-  import { PANEL_HIDDEN } from './settings'
+  import { hasFeature } from './features'
+  import { PANEL_HIDDEN, SOUND_SHOWN } from './settings'
 
   let {
     item,
@@ -27,9 +28,11 @@
   /** 点の並びの行か（withPoint が受け取る行だけ） */
   const list = $derived(!item.param && withPoint(item.latex, [0, 0]) !== null)
   const hasPanel = $derived(!!item.scene && (frameCount(item.scene) > 1 || item.scene.graphs.length > 0))
+  /** 音にできる行か（1 変数の関数・数列） */
+  const canHear = $derived(!item.param && hasFeature(item, 'sound'))
 </script>
 
-{#if shown.length > 0 || list || hasPanel}
+{#if shown.length > 0 || list || hasPanel || canHear}
   <div class="view-settings">
     {#each shown as p (p.feature)}
       {@const Settings = p.settings!}
@@ -41,6 +44,12 @@
       </div>
       <!-- 文の長さが変わっても、上の項目・ボタンは動かない（下に項目があるので、行の数はどちらも 1 段落） -->
       <p class="hint">{!addable ? 'xy 平面の 2D 表示にすると、図をたたいて並びに点を足せます' : adding ? '図をたたいた所が並びの終わりに加わります。もう一度押すと終わります' : '押してから図をたたくと、その所が並びの終わりに加わります'}</p>
+    {/if}
+    {#if canHear}
+      <label class="check">
+        <input type="checkbox" checked={item.view?.[SOUND_SHOWN] === true} onchange={(e) => onView({ [SOUND_SHOWN]: e.currentTarget.checked || undefined })} />
+        音で聞く（式の下に「聞く」を出す）
+      </label>
     {/if}
     {#if hasPanel}
       <label class="check">

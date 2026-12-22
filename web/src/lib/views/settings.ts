@@ -10,6 +10,8 @@ export type ViewSettings = Record<string, number | string | boolean>
 const SCREEN = 'panel.'
 export const PANEL_HIDDEN = `${SCREEN}hidden`
 export const GRAPH_LOG = `${SCREEN}log`
+/** 式の下に「聞く」の欄を出す（文書 25 の D9。⚙「音で聞く」を入れた行だけ） */
+export const SOUND_SHOWN = `${SCREEN}sound`
 
 /** 鍵に使える形（計算エンジンへは「鍵=値」の行で送るので、= と空白は使えない） */
 const KEY = /^[A-Za-z][\w.]*$/

@@ -4,8 +4,12 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { latexToText } from './latex.ts'
 import { SAMPLES } from './samples/views/states.ts'
-import { kindWithNotes, part, readScene } from './views/scene.ts'
+import { part, readScene, type SceneData } from './views/scene.ts'
+
 import { savedViewSettings, viewRequest, type ViewSettings } from './views/settings.ts'
+
+/** 種類の文と注を 1 行に（画面は別々に出す） */
+const said = (kind: string, scene: SceneData | null) => [kind, ...(scene?.notes ?? [])].join(' · ')
 
 // 1. ⚙ の式: 欄の LaTeX を変換したものが、計算エンジンに送る文（サンプルに書いたもの）と同じ。保存しても残る
 for (const item of Object.values(SAMPLES).flat().flatMap((s) => s.items)) {
@@ -44,8 +48,8 @@ else {
       const { kind, scene } = draw(rows.map((i) => i.latex), k, item.options?.view, sliders)
       if (!item.latex.includes("'")) return
       systems++
-      if (scene?.feature !== 'states' || !scene.frames || scene.graphs.length < 2 || !kindWithNotes(kind, scene).includes('は保存')) throw new Error(`${item.latex}: ${kindWithNotes(kind, scene)}`)
-      console.log(`  ${kindWithNotes(kind, scene)}`)
+      if (scene?.feature !== 'states' || !scene.frames || scene.graphs.length < 2 || !said(kind, scene).includes('は保存')) throw new Error(`${item.latex}: ${said(kind, scene)}`)
+      console.log(`  ${said(kind, scene)}`)
     })
     const ms = performance.now() - from
     if (ms > 3000) throw new Error(`${sample.label}: ${ms} ms`)

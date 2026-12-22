@@ -10,7 +10,7 @@
   import { frameCount, part, type SceneData } from './scene'
   import { playInterval, shortNumber } from './sceneGeometry'
   import { nearestFrame } from './graphShapes'
-  import { GRAPH_LOG, PANEL_HIDDEN } from './settings'
+  import { GRAPH_LOG, PANEL_HIDDEN, SOUND_SHOWN } from './settings'
   import ViewGraph from './ViewGraph.svelte'
 
   let {
@@ -26,7 +26,7 @@
 
   // item はスライダーのたびに書き換わるので、要る所だけを取り出す
   const scene = $derived<SceneData | null>(item.param ? null : (item.scene ?? null))
-  const extras = $derived(panelsOf(item).filter((p) => p.panel))
+  const extras = $derived(panelsOf(item).filter((p) => p.panel && (p.feature !== 'sound' || item.view?.[SOUND_SHOWN] === true)))
   const open = $derived(item.view?.[PANEL_HIDDEN] !== true)
 
   const count = $derived(scene ? frameCount(scene) : 0)

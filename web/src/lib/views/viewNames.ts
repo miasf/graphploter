@@ -82,7 +82,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'steps',
   'table',
   // 'act',
-  // 'states',
+  'states',
   // 'signal',
   // 'frame',
   // 'cells',
