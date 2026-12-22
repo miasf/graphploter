@@ -87,7 +87,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   // 'frame',
   // 'cells',
   'family',
-  // 'grid',
+  'grid',
 ]
 
 /** 数式キーボードの「f(x)」のタブに足す分野の頁（まとまりの並び。calcKeys.ts の viewPages が 1 頁 3 段までに並べる） */
