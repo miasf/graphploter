@@ -3,7 +3,9 @@
 //    （新しい関数を計算エンジンに足してキーを忘れると落ちる）。キーのある名前は、キーの入れる式を latexToText に通して出てくる名前
 // 2. 「f(x)」「特殊」のタブのキーも、空欄を埋めると計算エンジン用の式に変換できる（「∑∫∈」「行列」は calcKeys.test.ts）
 // 3. 置き方の約束（特殊関数は 1 ページ 5 個 × 3 段まで、「∑∫∈」の段は 9 個まで）と、RD15 で足した記法のキーの読み方
-import { CALC_PAGES, FUNCTION_TAB_PAGES, KEY_ALIASES, LINEAR_KEYS, MATRIX_ROWS, SPECIAL_PAGES } from './calcKeys.ts'
+import { CALC_PAGES, FUNCTION_TAB_PAGES, KEY_ALIASES, LINEAR_KEYS, MATRIX_ROWS, SPECIAL_PAGES, viewPages } from './calcKeys.ts'
+import { VIEW_FEATURES } from './views/features.ts'
+import { READY_FEATURES, VIEW_KEYS } from './views/viewNames.ts'
 import { SYMBOL_PAGES, keyInsert } from './keyboardSymbols.ts'
 import { ENGINE_NAMES } from './autoNames.ts'
 import { latexToText, setRegions } from './latex.ts'
@@ -85,6 +87,17 @@ if (CALC_PAGES.length > 8) fail(`∑∫∈ のページが ${CALC_PAGES.length} 
 for (const page of CALC_PAGES) {
   page.rows.forEach((row, i) => { if (row.length > 9) fail(`∑∫∈ の ${page.title} の ${i + 1} 段目: ${row.length} 個`) })
 }
+
+// 分野ごとの見方（文書 25）の頁: 全部の機能が入ったときに、キーが 1 つも漏れず、1 頁 3 段・1 段の幅 9・「f(x)」の目次 4 段（16 頁）に収まる
+const viewAll = viewPages(VIEW_FEATURES)
+const viewLabels = viewAll.flatMap((p) => p.rows.flat()).map((k) => k.label)
+for (const k of VIEW_KEYS) if (!viewLabels.includes(k.label)) fail(`分野の頁に ${k.label} のキーが無い（viewNames.ts の VIEW_KEY_PAGES にまとまり「${k.group}」を足す）`)
+for (const page of viewAll) {
+  if (page.rows.length > 3) fail(`分野の頁 ${page.title}: ${page.rows.length} 段（3 段まで）`)
+  for (const row of page.rows) if (row.reduce((s, k) => s + (k.width ?? 1), 0) > 9) fail(`分野の頁 ${page.title} の段が幅 9 を超える`)
+}
+if (FUNCTION_TAB_PAGES.length + viewAll.length > 16) fail('f(x) のページが多すぎる（目次が 4 段を超えて、キーボードの高さが変わる）')
+for (const k of VIEW_KEYS) if (READY_FEATURES.includes(k.feature) && !allKeys.some((a) => typeof a !== 'string' && a.label === k.label)) fail(`中身のある機能のキー ${k.label} が「f(x)」に出ていない`)
 
 // RD15 で足した記法のキー: 押して（長押しの候補は何番目か）空欄を埋めた式の読み方
 const keysWithLabel: AnyKey[] = [...CALC_PAGES.flatMap((p) => p.rows.flat()), ...FUNCTION_TAB_PAGES.flatMap((p) => p.rows.flat())]

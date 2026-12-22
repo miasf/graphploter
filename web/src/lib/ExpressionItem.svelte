@@ -31,6 +31,11 @@
   import ParamControl from './ParamControl.svelte'
   import RotationPanel from './RotationPanel.svelte'
   import type { FieldHost, ItemFieldHost } from './fieldExprs'
+  import type { ViewPanelProps } from './views/panels'
+  import type { SceneAction } from './views/scene'
+  import ViewNotes from './views/ViewNotes.svelte'
+  import ViewPanel from './views/ViewPanel.svelte'
+  import ViewSettings from './views/ViewSettings.svelte'
   import SequenceTable from './SequenceTable.svelte'
   import { addButtons, coordName, missingParams, nearName, neededDims, prettyName, readAsUnused } from './params'
   import { missingOf } from './evalExpr'
@@ -431,6 +436,19 @@
     onFieldAddSlider?: (name: string, inRow: boolean) => void
     /** 式ごとの欄の鍵を付け替える（配色の止まりを並べ直した・消したとき。前の鍵 → 新しい鍵、null は外す。文書 20 の PF3） */
     onFieldMove?: (moves: Record<string, string | null>) => void
+    // ---- 分野ごとの見方（文書 25。views/） ----
+    /** ⚙ の値（item.view）を書き換える（undefined は既定に戻す） */
+    onView: ViewPanelProps['onView']
+    /** 絵でなく数だけを頼む（音の標本など） */
+    onAskView: ViewPanelProps['ask']
+    /** 式の下の ▶ のコマを選ぶ */
+    onViewFrame: (k: number) => void
+    /** 計算エンジンが付けた、式の下のボタンを押した */
+    onSceneAction: (a: SceneAction) => void
+    /** 図をたたいて点を足せる表示か・今この行に足している間か・⚙「点を足す」を押した */
+    pointsAddable: boolean
+    addingPoints: boolean
+    onAddPoints: () => void
   }
   let {
     item,
@@ -626,6 +644,13 @@
     onFieldExpr,
     onFieldAddSlider,
     onFieldMove,
+    onView,
+    onAskView,
+    onViewFrame,
+    onSceneAction,
+    pointsAddable,
+    addingPoints,
+    onAddPoints,
   }: Props = $props()
 
   // ---- 数の欄に書いた式（文書 20 の PF2） ----
@@ -1275,11 +1300,13 @@
   }
   /** 3D のフラクタルの行（文書 3 の I3。menger・mandelbulb）。光線で描く不透明な面なので、格子線・面の濃さは使わない */
   const fractal3d = $derived(/^(メンガーのスポンジ|マンデルバルブ)/.test(item.kind ?? ''))
+  /** 分野ごとの見方の絵だけの行（文書 25）: 線の太さと、三角形があれば面の濃さを出す。格子線は無い */
+  const sceneOnly = $derived(item.scene?.over === false)
   const tabs = $derived(
     [
       { id: 'look' as const, label: '見た目' },
       // 3D のフラクタル（文書 3 の I3）は光線で描くので、格子線は引かない
-      { id: 'grid' as const, label: '格子線', disabled: isCurve || fractal3d },
+      { id: 'grid' as const, label: '格子線', disabled: isCurve || fractal3d || sceneOnly },
       // 回転・座標系も、光線は表示中の x, y, z にそのまま描くので使わない（I3）
       { id: 'rotate' as const, label: groupId > 0 ? '回転 ●' : '回転', disabled: fractal3d },
       ...(item.param ? [] : [{ id: 'coord' as const, label: coordSys || mapRow ? '座標系 ●' : '座標系', disabled: fractal3d }]),
@@ -1467,6 +1494,28 @@
   }
   $effect(() => () => clearInterval(riemannTimer))
 </script>
+
+<!-- 線の太さ（点は点の大きさ）。線の行と、分野ごとの見方の絵だけの行 -->
+{#snippet lineWidthRow()}
+  <div class="sliders">
+    <span class="label">{isComplexPoint || isRealPoint ? "点の大きさ" : "線の太さ"}</span>
+    <input
+      type="range"
+      min="1"
+      max="10"
+      step="0.5"
+      value={item.lineWidth}
+      aria-label="線の太さ"
+      disabled={bound('lineWidth')}
+      title={bound('lineWidth') ? BOUND_TITLE : undefined}
+      oninput={(e) => onLineWidth(e.currentTarget.valueAsNumber)}
+    />
+    <span class="value">
+      <EditableValue
+        chars={5} value={item.lineWidth} label="線の太さ" suffix=" px" onChange={onLineWidth} {...fieldProps('lineWidth')} />
+    </span>
+  </div>
+{/snippet}
 
 <!--
   数の欄を式で決めているときの、欄の下の 1 行（文書 20 の PF2。値か、誤りと「a のスライダーを追加」）。
@@ -2769,6 +2818,11 @@
         <button class="add-slider" onclick={onZoomSettings}>拡大の中心を設定</button>
       {/if}
     {/if}
+    {#if !draft}
+      <!-- 分野ごとの見方の ▶・小さなグラフ・機能だけの欄（文書 25）: 高さは行の絵が届いた時から変わらない。出入りする説明の欄より上 -->
+      <ViewPanel {item} {onView} ask={onAskView} field={fieldProps} onFrame={onViewFrame} />
+      {@render fieldLineRows(fieldLines('frames'), true)}
+    {/if}
     <div class="status" bind:this={statusEl} style:min-height={statusMin > 0 ? `${statusMin}px` : null}>
     {#if item.error}
       <p class="error">{item.error}{nearHint ? `（近い名前: ${nearHint}）` : ''}</p>
@@ -2833,6 +2887,7 @@
         </p>
       {/if}
     {/if}
+    <ViewNotes {item} onAction={onSceneAction} />
     {#if onSetFlat && (item.error ?? item.info)?.includes(flatView ? '3D 表示で描きます' : '2D 表示で描きます')}
       <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => onSetFlat?.(!flatView)}>
         {flatView ? '3D' : '2D'} 表示に切り替える
@@ -3321,24 +3376,7 @@
             </p>
           {/if}
           {#if isCurve}
-          <div class="sliders">
-            <span class="label">{isComplexPoint || isRealPoint ? "点の大きさ" : "線の太さ"}</span>
-            <input
-              type="range"
-              min="1"
-              max="10"
-              step="0.5"
-              value={item.lineWidth}
-              aria-label="線の太さ"
-              disabled={bound('lineWidth')}
-              title={bound('lineWidth') ? BOUND_TITLE : undefined}
-              oninput={(e) => onLineWidth(e.currentTarget.valueAsNumber)}
-            />
-            <span class="value">
-              <EditableValue
-                chars={5} value={item.lineWidth} label="線の太さ" suffix=" px" onChange={onLineWidth} {...fieldProps('lineWidth')} />
-            </span>
-          </div>
+          {@render lineWidthRow()}
           {@render drawModeRow()}
           {#if onLocusTrail && /^(軌跡|包絡線)/.test(item.kind ?? '')}
             <label class="check">
@@ -3471,7 +3509,8 @@
           {:else}
           <!-- 脱出時間の図（文書 3 の F2）・ニュートン法の図（F3）・敷き詰め（Y1）は不透明な画素ごとの塗りなので、面の濃さは出さない（下の ⚙ の色の項目で見た目を変える）。
                3D のフラクタル（I3）も不透明な光線の面 -->
-          {#if !/^(脱出時間|ニュートン法|敷き詰め)/.test(item.kind ?? '') && !fractal3d}
+          {#if sceneOnly}{@render lineWidthRow()}{/if}
+          {#if !/^(脱出時間|ニュートン法|敷き詰め)/.test(item.kind ?? '') && !fractal3d && !(sceneOnly && item.scene?.fills.length === 0)}
           <div class="sliders">
             <span class="label">面の濃さ</span>
             <input
@@ -4879,6 +4918,8 @@
             </div>
             <p class="hint pane-note">{panePlace.why}</p>
           {/if}
+          <!-- 分野ごとの見方の項目（文書 25。機能の ⚙・点を足す・式の下の欄のスイッチ）。そのスイッチは押しても動かない下の端 -->
+          <ViewSettings {item} {onView} ask={onAskView} field={fieldProps} addable={pointsAddable} adding={addingPoints} {onAddPoints} />
           <!-- 式で決めている欄の値・誤り（文書 20 の PF2。タブの下の端: 出入りしても上の項目は動かない） -->
           {@render fieldLineRows(fieldLines('look'), false)}
         {:else if tab === 'grid'}

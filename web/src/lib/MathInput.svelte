@@ -4,6 +4,7 @@
   import { onMount, tick } from 'svelte'
   import { fenceBareDelimiters } from './latex'
   import { clipboardLatex, formatBracedArraySystem, isMathPasteTooLarge, MAX_MATH_PASTE_LENGTH } from './latexPaste'
+  import { pointsFromTable } from './pointInput'
   import { findShortcut, reverseShortcuts } from './autoNames'
   import { colBlank, colsOf, editWithMemory, formatMatrix, isBlank, MAX_SIZE, parseMatrix, rowBlank, rowsOf, type Matrix, type MatrixOp } from './matrixEdit'
   import { FIELD_MACROS, keyboardOcclusion, keyboardOnBlur, keyboardPolicy, MATH_DISPLAY_SHEET, SHORTCUTS } from './mathSetup'
@@ -625,7 +626,8 @@
       return
     }
     if (el.mode !== 'math') return
-    const latex = clipboardLatex(e.clipboardData, null)
+    // 数の表（表計算のコピー・CSV）なら点の並びに（文書 25）。小さな欄（スライダーの範囲など）では、ふつうの貼り付け
+    const latex = (small ? null : pointsFromTable(e.clipboardData?.getData('text/plain') ?? '')) ?? clipboardLatex(e.clipboardData, null)
     if (latex === null) return
     const [origin] = e.composedPath()
     const target = origin === el ? el.shadowRoot?.activeElement : origin
@@ -642,7 +644,7 @@
       if (e.defaultPrevented || !el.isSelectionEditable) return
       if (rejectOversizedPaste(e, e.dataTransfer, e.data) || el.mode !== 'math') return
       const target = el.shadowRoot?.activeElement
-      const latex = clipboardLatex(e.dataTransfer, e.data)
+      const latex = (small ? null : pointsFromTable(e.dataTransfer?.getData('text/plain') || e.data || '')) ?? clipboardLatex(e.dataTransfer, e.data)
       if (!target || latex === null) return
       e.preventDefault()
       queueMicrotask(() => pasteNormalized(target, latex))

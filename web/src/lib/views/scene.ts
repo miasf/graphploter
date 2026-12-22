@@ -154,8 +154,3 @@ export function isBlank(scene: SceneData): boolean {
     scene.cells === null
   )
 }
-
-/** 種類の文に、機能の注の行をつなぐ（FV0b で式の下の欄に出すまでは、これが画面に出る全部） */
-export function kindWithNotes(kind: string, scene: SceneData | null | undefined): string {
-  return scene && scene.notes.length > 0 ? `${kind} · ${scene.notes.join(' · ')}` : kind
-}

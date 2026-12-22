@@ -98,6 +98,9 @@ export const FIELD_RULES: { scope: Scope; pattern: RegExp; rule: FieldRule }[] =
   { scope: 'item', pattern: /^paint\.trap\.[01]$/, rule: { label: '罠の点' } },
   { scope: 'item', pattern: /^paint\.bands$/, rule: { label: '罠の帯の数' } },
   { scope: 'item', pattern: /^paint\.stripe$/, rule: { label: '縞の密度 s' } },
+  // 分野ごとの見方（文書 25）: ⚙ の値（item.view の鍵）と、式の下の ▶ のコマ。端は機能が決める（ここではそろえない）
+  { scope: 'item', pattern: /^view\.[A-Za-z][\w.]*$/, rule: { label: '⚙ の値' } },
+  { scope: 'item', pattern: /^viewFrame$/, rule: { label: '▶ の位置' } },
   // 配色の色の止まりの位置（PaletteStrip）。配色ごと（主の配色・内側・発散した点）に、止まりの番号で持つ
   { scope: 'item', pattern: /^(palette|insidePalette|divergePalette)\.stop\.\d+$/, rule: { min: 0, max: 1, label: '止まりの位置' } },
 ]
@@ -307,7 +310,8 @@ export function savedItemFieldExprs(x: FieldExprs | undefined): FieldExprs | und
  * 式ごとの欄の下の 1 行を出す所: 行の中（x₀・n・断面の値は、行の中の操作のすぐ下）か ⚙ のタブ（look・grid・rotate）。
  * C の欄（PF3）は見た目のタブにある
  */
-export function itemFieldPlace(key: string): 'accum' | 'riemann' | 'slice' | 'look' | 'grid' | 'rotate' {
+export function itemFieldPlace(key: string): 'accum' | 'riemann' | 'slice' | 'frames' | 'look' | 'grid' | 'rotate' {
+  if (key === 'viewFrame') return 'frames'
   if (key === 'accumAt') return 'accum'
   if (key === 'riemann.n') return 'riemann'
   if (/^slice\./.test(key)) return 'slice'
@@ -341,5 +345,7 @@ export function itemFieldLabel(key: string, gridAxis: (a: string) => string = (a
   if (m) return `${'RGB'[Number(m[1])]} の周期の倍率`
   m = /^paint\.trap\.([01])$/.exec(key)
   if (m) return `罠の点 d の ${['Re', 'Im'][Number(m[1])]}`
+  // 分野ごとの見方の ⚙（文書 25）: 名前は機能ごとの部品が持つので、鍵を添えて見分ける
+  if (key.startsWith('view.')) return `⚙ の値 ${key.slice(5)}`
   return ruleOf(key, 'item')?.label ?? key
 }

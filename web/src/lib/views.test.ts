@@ -7,7 +7,7 @@ import { keyInsert } from './keyboardSymbols.ts'
 import { SAMPLE_GROUPS } from './samples.ts'
 import { strayTitles } from './samples/views/index.ts'
 import { hasFeature, VIEW_FEATURES } from './views/features.ts'
-import { frameCount, frameOf, isBlank, kindWithNotes, part, readScene } from './views/scene.ts'
+import { frameCount, frameOf, isBlank, part, readScene } from './views/scene.ts'
 import { keepView, patchView, savedViewSettings, takesFigures, viewRequest } from './views/settings.ts'
 import { VIEW_KEYS, VIEW_NAMES, viewDefinitionName } from './views/viewNames.ts'
 
@@ -142,12 +142,12 @@ else {
   check('つかめる点', scene.handles[0], { at: [1, 2, 0], write: [{ number: 0 }, { number: 1 }, null] })
   check('ボタン', scene.actions, [{ label: '点の数を 2 倍にする', set: ['points', '18'] }])
   check('覚えさせる値', keepView({ points: 9 }, scene.keep), { left: '-10', points: 9 })
-  check('種類の文と注', kindWithNotes(kind, scene), '部品の見本 · 線の点は 9 個')
+  check('種類の文と注', [kind, scene.notes], ['部品の見本', ['線の点は 9 個']])
   // 今までの道の絵に重ねる行・機能でない行
   const over = draw(String.raw`y=x+\operatorname{viewprobe}(2)`, '')
   check('重ねる絵', [over.scene?.over, over.scene?.lines.length, over.positions > 0], [true, 1, true])
   const plain = draw('y=x^2', '')
-  check('ふつうの行', [plain.scene, kindWithNotes(plain.kind, plain.scene)], [null, 'y = f(x)'])
+  check('ふつうの行', [plain.scene, plain.kind], [null, 'y = f(x)'])
   // 書き直した行は、機能の名前だけの絵（⚙ を出すため）
   const rewritten = draw(String.raw`X\sim\operatorname{viewprobe}(2,1)`, '')
   check('書き直した行', [rewritten.scene?.feature, rewritten.scene?.over, rewritten.scene && isBlank(rewritten.scene)], ['probe', true, true])

@@ -27,8 +27,11 @@
   import { affected, applyRule, domainKeyOf, evalField, fieldNumber, flatPosKey, moveKeys, POSITIVE_ONLY, rotOwnerKey, rotPartOf, ruleOf, savedItemFieldExprs, sortStops, staleLayoutKeys, stopKey, validFieldExprs, type Evaluate, type FieldBinding, type FieldExprs, type FieldHost, type FieldState } from './lib/fieldExprs'
   import { PAINT_DEFAULTS, paintLook, specStops } from './lib/fractalColor'
   import { DE_STEPS_PERIOD } from './lib/deMaterial'
-  import { kindWithNotes } from './lib/views/scene'
-  import { keepView, savedViewSettings, takesFigures, viewRequest, type OtherRow } from './lib/views/settings'
+  import { frameCount, part, type SceneAction } from './lib/views/scene'
+  import { nearestFrame } from './lib/views/graphShapes'
+  import { rewriteNumber } from './lib/views/rewrite'
+  import { withPoint } from './lib/pointInput'
+  import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
   import { DOMAIN_DRAW_MAX, drawableDomain, loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
   import { inlineKey, restoredInlineIndices, restoredSequenceTable, shownInlineIndices } from './lib/shownViews'
@@ -50,7 +53,7 @@
   import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, coordConstantName, nonCoordUses, defaultAngleRange, effectiveRanges, engineName, linearCoordLabel, linearCoordRequest, mapCoordLabel, prettyCoordName, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
   import { clipToDomain, coordStateOf, coordStatesOf, startPosition, surfaceDomain, surfaceFlip, surfaceOrder, withCoordState, withoutCoordState, type CoordPlane } from './lib/flatCoord'
   import SpacePanel from './lib/SpacePanel.svelte'
-  import { buildPlotRequest, perspectiveDistance, releasePlot, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSliceArea, restartWorkers, sendPlotRequest, workersBroken, requestSliceVolume, whenIdle, requestFlowStack, requestSurfaceShape } from './lib/plotClient'
+  import { buildPlotRequest, perspectiveDistance, releasePlot, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSliceArea, restartWorkers, sendPlotRequest, workersBroken, requestSliceVolume, whenIdle, requestFlowStack, requestSurfaceShape, askView } from './lib/plotClient'
   import { distortionText, infoAt, readSurfaceInfo, surfaceMarks, surfaceNodes, surfaceShapeKey, unrollable, unrolledName, unrollScale, type SurfaceShapeData } from './lib/surfaceShape'
   import { PICK_KEY_2D, PICK_KEY_3D, POI_CUT_NOTE, flatCoords, loadPickSetting, nearestSameKinds, overlapNote, partnerKind, pickNum, poiLabel, readPoiInfo, samePlane, type PoiPartnerInfo } from './lib/poiText'
   import { lastBreakdown, recordBreakdown } from './lib/timings'
@@ -268,6 +271,7 @@
     }
     viewer.onPick = handlePick
     viewer.onZoomPoint = (point) => {
+      if (pointAdder) return addPointAt(pointAdder, point)
       const item = zoomPicker
       if (!item) return false
       zoomHere(item, undefined, point)
@@ -849,7 +853,12 @@
    * 2D で選んでいない行を押したら、その行を選んで注目する点を頼み、届いたら押した所の近くの点へ札を寄せる（D11）
    */
   function handlePick(r: PickResult | null) {
-    if (!pickOn()) return
+    if (r?.scene) return pickScene(r)
+    if (!pickOn()) {
+      // 分野ごとの見方の札（下の pickScene）だけが出ている
+      if (viewer?.pickShown) clearPick()
+      return
+    }
     if (!r) {
       clearPick()
       return
@@ -997,6 +1006,20 @@
     onto()
   }
 
+  /**
+   * 分野ごとの見方の絵の、札の付いたかたまり・マスを押した（文書 25）: 札を出し、番号を書き込む設定があれば入れる。
+   * 札は、「押したら値を出す」を切っていても 3D では出す（3D は既定で切。機能がたたける所にだけ付けた文なので）
+   */
+  function pickScene(r: PickResult) {
+    const item = items.find((it) => it.id === r.id)
+    clearPick()
+    if (!item || !r.scene) return
+    if (r.scene.set) setViewByHand(item, { [r.scene.set[0]]: r.scene.set[1] })
+    if (!r.scene.text || (flat && !pickOn())) return
+    viewer?.showPick([...r.point], r.scene.text, item.color, item.id, null)
+    pickLabelFor = { id: item.id, key: pickKey(item, poiBase.get(item.id)) }
+  }
+
   /** 押した点の縦の座標を、陽関数の行なら式から計算し直す（handlePick の後半。2D の z = f(x, y) の塗り分けは、押した所の z の値を札の次の行に） */
   function explicitPick(item: PlotItem, seq: number, pt: [number, number, number], heat: boolean, show: () => void, setZ: (v: number) => void) {
     const names = screenNames
@@ -1100,6 +1123,13 @@
       if (h) list.push(h)
     }
     // 複素数のスライダーそのものの点（行が `c` だけ）。複素平面の横・奥がそのまま実部・虚部の画面（回していない・軸を入れ替えていない）だけ
+    // 分野ごとの見方の点（文書 25）: 行の中の数・⚙ の値・スライダーへ書き戻す。元の座標のままの画面（軸を入れ替えていない・回していない）だけ
+    if (item.scene && !item.error && (flat ? pointsAddable && !tiltActive() : plain && space.axes.every((a, k) => a === k))) {
+      for (const h of item.scene.handles) {
+        const write = flat ? [h.write[0], h.write[1], null] : [...h.write]
+        if (write.some((w) => w !== null)) list.push({ kind: 'text', at: flat ? [h.at[0], h.at[1], 0] : [...h.at], write })
+      }
+    }
     const cs = req && !item.param && !isAux(item) ? items.find((it) => it.param && !it.error && it.slider.complex && !it.slider.stack && it.param.name === req.source.trim()) : undefined
     const cAt = complexPointAt.get(item.id)
     if (cs && cAt && space.axes.every((a, k) => a === k) && space.rotation.every((a) => a === 0)) list.push({ kind: 'complex', param: cs.param!.name, at: cAt })
@@ -1137,6 +1167,7 @@
 
   /** 取っ手 h を点 p へ動かす: 点 → スライダー（欄）の値にして、今の入口から動かす（刻み・条件で止める所も同じ）。点のドラッグと、小窓の点の追従（文書 18 の PP2）から */
   function moveHandleTo(item: PlotItem, h: Handle, p: Vec3, pixel: number, span: number) {
+    if (h.kind === 'text') return moveSceneHandle(item, h, p, span)
     const now = Object.fromEntries(Object.entries(currentParams()).map(([n, v]) => [n, v.re]))
     const v = valuesFor(h, p, now, pixel, span)
     if (!v) return
@@ -1153,6 +1184,66 @@
       // 刻みにそろえて今の値と同じなら動かさない（小窓の点の追従は 1 コマごとに来るので、同じ値で頼み直さない）
       if (slider && Number.isFinite(x) && sliderValue(x, slider.slider) !== slider.param!.re) setParam(slider, x, 0)
     }
+  }
+
+  /** 分野ごとの見方の点を p へ（文書 25）: 座標ごとに、行の中の k 番目の数・⚙ の値・スライダーを書き換える（表示範囲の幅の 10⁻³ の刻みに丸める） */
+  function moveSceneHandle(item: PlotItem, h: Extract<Handle, { kind: 'text' }>, p: Vec3, span: number) {
+    let latex = item.latex
+    const patch: ViewSettings = {}
+    h.write.forEach((w, j) => {
+      if (!w || !Number.isFinite(p[j])) return
+      const v = Number(fieldText(p[j], span))
+      if ('number' in w) latex = rewriteNumber(latex, w.number, v) ?? latex
+      else if ('setting' in w) patch[w.setting] = v
+      else {
+        const slider = items.find((it) => it.param?.name === w.param && !it.error)
+        if (slider && sliderValue(v, slider.slider) !== slider.param!.re) setParam(slider, v, 0)
+      }
+    })
+    if (Object.keys(patch).length > 0) setViewByHand(item, patch)
+    if (latex !== item.latex) {
+      setLatex(item, latex)
+      schedule(item, 0)
+    }
+  }
+
+  // ---- 分野ごとの見方（文書 25）: ⚙ の値・▶ のコマ・式の下のボタン ----
+
+  /**
+   * ⚙ の値（item.view）を書き換える（undefined は既定に戻す）。計算エンジンに送る文が変わったら、この行と、この行を定義として使う行を
+   * 計算し直す（画面だけの鍵 `panel.…` は計算し直さない）
+   */
+  function setView(item: PlotItem, patch: Record<string, number | string | boolean | undefined>) {
+    const before = viewRequest(item.view, [])
+    item.view = patchView(item.view, patch)
+    if (viewRequest(item.view, []) === before) return
+    schedule(item, 0)
+    const name = defNameOf(item)
+    if (name) defsChanged([name], item)
+  }
+  /** 図の上・ボタンから ⚙ の値を書き換えた: 欄に式が書いてあれば外す（式の値ですぐ戻らないように） */
+  function setViewByHand(item: PlotItem, patch: ViewSettings) {
+    for (const key of Object.keys(patch)) bindItemField(item, `view.${key}`, null)
+    setView(item, patch)
+  }
+
+  /** ▶ のコマを選ぶ（図は、できてある絵の数を差し替えるだけ。計算し直さない） */
+  function setViewFrame(item: PlotItem, k: number) {
+    item.viewFrame = k
+    viewerFor(item.id)?.setSceneFrame(item.id, k)
+  }
+
+  /** 式の下のボタン（計算エンジンが絵に付けたもの） */
+  function runSceneAction(item: PlotItem, a: SceneAction) {
+    if ('set' in a) return setViewByHand(item, { [a.set[0]]: viewValue(a.set[1]) })
+    if ('rows' in a) {
+      const k = items.indexOf(item) + 1
+      items.splice(k, 0, ...a.rows.map((latex) => newItem(latex, { folder: item.folder })))
+      for (const it of items.slice(k, k + a.rows.length)) schedule(it, 0)
+      return
+    }
+    setLatex(item, 'append' in a ? item.latex + a.append : a.replace)
+    schedule(item, 0)
   }
 
   // ---- 保存・共有 ----
@@ -3283,6 +3374,13 @@
     switch (key) {
       case 'accumAt':
         return { get: () => it.accumAt, set: (v) => setAccumAt(it, v) }
+      case 'viewFrame': {
+        // ▶ の欄は目盛り（時刻・段）の値。いちばん近いコマにする（文書 25）
+        const f = it.scene?.frames
+        if (!f || f.times[1] === 0) return null
+        const times = part(it.scene!, f.times)
+        return { get: () => times[it.viewFrame ?? f.start], set: (v) => setViewFrame(it, nearestFrame(times, v)) }
+      }
       case 'riemann.n':
         return { get: () => it.riemann?.n, set: (v) => void (it.riemann && setRiemann(it, it.riemann.method, v)) }
       case 'lineWidth':
@@ -3425,6 +3523,18 @@
       const name = m[1]
       // × で全体の値に戻した座標は、式があっても足し直さない（× は式も外す）
       return { get: () => it.slice?.[name], set: (v) => void (it.slice && name in it.slice && setItemSlice(it, name, v)) }
+    }
+    // 分野ごとの見方の ⚙ の値（文書 25。鍵は機能が決める）
+    m = /^view\.(.+)$/.exec(key)
+    if (m) {
+      const name = m[1]
+      return {
+        get: () => {
+          const v = it.view?.[name]
+          return typeof v === 'number' ? v : undefined
+        },
+        set: (v) => setView(it, { [name]: v }),
+      }
     }
     m = /^grid\.division\.(\w+)$/.exec(key)
     if (m) {
@@ -4159,8 +4269,15 @@
     item.paramSpan = res.mesh.paramSpan
     item.kind = res.kind
     // 分野ごとの見方の絵（文書 25）。計算エンジンが覚えさせたい値は、⚙ にまだ無い鍵だけに入れる
-    item.scene = res.mesh.scene
-    item.view = keepView(item.view, item.scene?.keep)
+    // ▶ のコマは、コマの数が同じ間は残す（スライダーで計算し直しても進み具合が戻らない）。欄の式で決めていれば、その値に近いコマ
+    const next = res.mesh.scene
+    const frames = next ? frameCount(next) : 0
+    if (next?.feature !== item.scene?.feature || frames !== (item.scene ? frameCount(item.scene) : 0)) item.viewFrame = undefined
+    const bound = item.fieldExprs?.viewFrame !== undefined ? item.fieldState?.viewFrame : undefined
+    if (next?.frames && bound && 'value' in bound) item.viewFrame = nearestFrame(part(next, next.frames.times), bound.value)
+    item.scene = next
+    if (frames > 0) target.setSceneFrame(item.id, item.viewFrame ?? null)
+    if (next) item.view = keepView(item.view, next.keep)
     if (item.scene?.problem) item.error = item.scene.problem
     // 積分だけの行の図を出して始める（文書 21 の D11）
     if (integralAutoPending.has(item.id)) integralAutoShow(item)
@@ -4443,7 +4560,7 @@
     // 回転だけを変えた（形はそのまま）なら、三角形の数は前の表示のまま
     if (res.mesh.transformOnly) {
       if (item.info) item.info = item.info.replace(/ · [\d.]+ ms/, ` · ${res.ms.toFixed(0)} ms`)
-    } else item.info = [kindWithNotes(res.kind, res.mesh.scene), ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path }, res.mesh.linear.stages)] : []), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
+    } else item.info = [res.kind, ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path }, res.mesh.linear.stages)] : []), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
     if (res.mesh.linear) linearTextsById.set(item.id, res.mesh.linear.texts)
     // 断面の積分のグラフ（SL6）: 式・パラメータ・平面などが変わっていれば頼み直す（位置・画面だけなら頼まない）
     refreshSliceArea(item)
@@ -8054,6 +8171,31 @@
    */
   const screenNames = $derived((flat ? cycle(space.axes, planeOf(space)) : space.axes).map(coordName))
 
+  /** 図をたたいて点を足している行（⚙「点を足す」。いなければ null） */
+  let addingPointsId = $state<number | null>(null)
+  /** 点を足せる表示か: 元の座標のままの、xy 平面の 2D */
+  const pointsAddable = $derived(flat && planeOf(space) === 2 && space.flatCoord === undefined && space.axes.every((a, k) => a === k) && space.rotation.every((a) => a === 0))
+  const pointAdder = $derived(pointsAddable && addingPointsId !== null ? items.find((it) => it.id === addingPointsId) : undefined)
+  $effect(() => {
+    if (addingPointsId !== null && !pointAdder) addingPointsId = null
+  })
+  function toggleAddPoints(item: PlotItem) {
+    zoomPickId = null
+    addingPointsId = addingPointsId === item.id ? null : item.id
+  }
+  /** たたいた所を、行の点の並びの終わりに足す（表示範囲の幅の 10⁻³ の刻みに丸める） */
+  function addPointAt(item: PlotItem, p: [number, number]): boolean {
+    const span = viewer?.viewSpan() ?? 20
+    const latex = withPoint(item.latex, [Number(fieldText(p[0], span)), Number(fieldText(p[1], span))])
+    if (latex === null) {
+      addingPointsId = null
+      return false
+    }
+    setLatex(item, latex)
+    schedule(item, 0)
+    return true
+  }
+
   // 数式キーボードの「変数」のタブに、今の次元の座標を並べる
   $effect(() => setKeyboardDims(space.dims))
 
@@ -10901,6 +11043,7 @@
   onkeydown={(e) => {
     if (e.key !== 'Escape') return
     if (zoomPicker) zoomPickId = null
+    if (pointAdder) addingPointsId = null
     else if (settingsOpen) closeSettings()
   }}
 />
@@ -11237,6 +11380,16 @@
             onLinearRow={() => addLinearRow(item)}
             onGeodesic={(g) => setGeodesic(item, g)}
             onFieldExpr={(key, l) => bindItemField(item, key, l)}
+            onView={(patch) => setView(item, patch)}
+            onAskView={(what, args) => {
+              const base = poiBase.get(item.id)
+              return base ? askView(base, what, args) : Promise.reject(new Error('まだ計算していません'))
+            }}
+            onViewFrame={(k) => setViewFrame(item, k)}
+            onSceneAction={(a) => runSceneAction(item, a)}
+            {pointsAddable}
+            addingPoints={pointAdder?.id === item.id}
+            onAddPoints={() => toggleAddPoints(item)}
             onFieldAddSlider={(name, inRow) => addFieldSlider(item, name, inRow)}
             onFieldMove={(moves) => moveItemFields(item, moves)}
             onSetDims={(n) => { if (n > space.dims) setLayout(resizeSpace(space, n)) }}
@@ -11357,7 +11510,7 @@
 
   <!-- 指で式を編集している間のグラフのタップでは、入力欄からフォーカスを外さない（キーボードを閉じない。文書 24 の D2） -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <main class="viewer" class:choosing-zoom={!!zoomPicker} bind:clientHeight={viewerH} onmousedown={keepFieldFocus}>
+  <main class="viewer" class:choosing-zoom={!!zoomPicker || !!pointAdder} bind:clientHeight={viewerH} onmousedown={keepFieldFocus}>
     <!-- キャンバスの入れ物（Viewer の container）。main.viewer は見えている所（枠・札の置き場）で、スマホではこの入れ物だけが
          シート・⚙・キーボードの下まで伸びて全画面になる（文書 24 の ML1・D1 の重ねる方式。シートが動いてもキャンバスの大きさは変わらない） -->
     <div class="viewer-stage" bind:this={stageEl}></div>
@@ -11365,6 +11518,11 @@
       <div class="zoom-prompt" role="status">
         拡大したい点をタップ
         <button onclick={() => (zoomPickId = null)}>取消</button>
+      </div>
+    {:else if pointAdder}
+      <div class="zoom-prompt" role="status">
+        足す点をタップ
+        <button onclick={() => (addingPointsId = null)}>終わる</button>
       </div>
     {/if}
     {#if viewerError}

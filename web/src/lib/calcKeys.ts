@@ -3,6 +3,8 @@
 // 計算エンジンの関数の名前の全部にキーがあることを確かめるため）。型だけは MathLive のものを使う。
 
 import type { VirtualKeyboardKeycap } from 'mathlive'
+import { READY_FEATURES, VIEW_KEY_PAGES, VIEW_KEYS } from './views/viewNames.ts'
+import type { ViewFeature } from './views/features.ts'
 
 export const LIMIT_TEMPLATE = '\\lim_{#?\\to#?}#?'
 
@@ -665,6 +667,28 @@ export const SPECIAL_PAGES: { title: string; keys: SpecialKey[] }[] = [
   },
 ]
 
+/**
+ * 分野ごとの見方（文書 25）の頁。キーの表は views/viewNames.ts の VIEW_KEYS で、ready の機能のキーだけを、1 段の幅 9 まで詰めて並べる
+ * （キーの無い頁は出さない）
+ */
+export function viewPages(ready: readonly ViewFeature[]): { title: string; rows: CalcKey[][] }[] {
+  return VIEW_KEY_PAGES.map(({ title, groups }) => {
+    const rows: CalcKey[][] = []
+    let room = 0
+    for (const v of groups.flatMap((g) => VIEW_KEYS.filter((k) => k.group === g && ready.includes(k.feature)))) {
+      const cap = key(v.label, v.insert, v.ja)
+      const width = cap.width ?? 1
+      if (width > room) {
+        rows.push([])
+        room = 9
+      }
+      rows[rows.length - 1].push(cap)
+      room -= width
+    }
+    return { title, rows }
+  }).filter((p) => p.rows.length > 0)
+}
+
 /** 「f(x)」のタブのページ（引数の段は mathSetup.ts がページの名前で付ける） */
 export const FUNCTION_TAB_PAGES: { title: string; rows: KeyRow[] }[] = [
   { title: '基本', rows: [
@@ -694,6 +718,7 @@ export const FUNCTION_TAB_PAGES: { title: string; rows: KeyRow[] }[] = [
     [{ latex: '\\Gamma\\left(#0\\right)', label: 'Γ', tooltip: 'ガンマ関数' }, { latex: '\\imaginaryI', label: 'i' }, { latex: '\\pi' }, 'e', { label: '|z|', latex: '\\left|#0\\right|' }],
     [{ label: 'z ↦', insert: 'z\\mapsto #0' }, { label: 'eⁱᶿ', insert: 'e^{i#0}' }, { label: 'logₐ', insert: '\\log_{#?}\\left(#0\\right)' }],
   ] },
+  ...viewPages(READY_FEATURES),
 ]
 
 /**

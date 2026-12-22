@@ -71,6 +71,32 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   { group: '系', feature: 'family', label: '族', insert: '\\left\\{\\left(t,kt\\right)\\mid0\\le t\\le1,k\\in\\left\\{0,\\dots,12\\right\\}\\right\\}', ja: '番号 k で並べた曲線の族' },
 ]
 
+/**
+ * 中身の入った機能（キーを出す機能）。まだの機能のキーは、押すと「準備中です」の誤りになるので出さない。
+ * **機能が入ったら、その行の // を外す**（VIEW_KEYS のその機能のキーが、下の頁に出る）
+ */
+export const READY_FEATURES: readonly ViewFeature[] = [
+  'random',
+  // 'data',
+  'evolve',
+  'steps',
+  // 'table',
+  // 'act',
+  // 'states',
+  // 'signal',
+  // 'frame',
+  // 'cells',
+  'family',
+  // 'grid',
+]
+
+/** 数式キーボードの「f(x)」のタブに足す分野の頁（まとまりの並び。calcKeys.ts の viewPages が 1 頁 3 段までに並べる） */
+export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[] }[] = [
+  { title: '乱数・データ', groups: ['乱数', 'データ'] },
+  { title: '発展・作用', groups: ['時間発展', '反復', '作用', '標構', '信号'] },
+  { title: '表・系', groups: ['表', '系'] },
+]
+
 /** 打った字を立体の名前に変える命令（4 文字以上。autoNames.ts の OPERATOR_FUNCTIONS） */
 export const TYPED_VIEW_NAMES: readonly string[] = VIEW_NAMES.filter((v) => v.name.length >= 4).map((v) => v.name)
 
