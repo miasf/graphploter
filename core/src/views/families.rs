@@ -286,6 +286,18 @@ pub(crate) fn member_at(toks: &[Token], k: usize) -> Option<(String, Style, usiz
     Some((n.into(), style, end))
 }
 
+/// 字句の全部が、族の 1 つか（集合の計算 `A+F_2` の項。文書 26 の SN18）: 集合の定義なら真、集合の位置でだけ区間と読む
+/// 並び `F(x)=[p,q]`・`A_(n)=[p,q]` なら偽、族の 1 つでなければ None
+pub(super) fn whole(toks: &[Token]) -> Option<bool> {
+    let (name, style, end) = member_at(toks, 0)?;
+    if !matches!(toks.get(end..)?, [] | [Token { tok: Tok::Eof, .. }]) {
+        return None;
+    }
+    let own = with_claims(|c| c.iter().filter_map(held).any(|f| f.style == style && f.name == name));
+    // 曲線の点 F(t)=(p,q) は、式の中では点
+    (own || find(&name, style)?.set.starts_with('[')).then_some(own)
+}
+
 /// 字句 1 つの族の 1 つ `F_2`（`F2`）・`F_\alpha`（`F_alpha`）の添字
 pub(crate) fn plain_index(name: &str) -> Option<Expr> {
     match split_subscript(name) {

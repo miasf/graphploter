@@ -479,6 +479,11 @@ pub(crate) fn rewritten_name(name: &str) -> Option<String> {
     name.strip_prefix(HULL).map(|rest| format!("{{hull}}({rest}"))
 }
 
+/// 運んだ名前（[`named`]）か
+pub(crate) fn is_hull(name: &str) -> bool {
+    name.starts_with(HULL)
+}
+
 /// 運んだ名前の凸包が作れない理由（作れるか、凸包の名前でなければ `None`）
 pub(crate) fn why_not(name: &str) -> Option<String> {
     polygon(name)?.err()
@@ -500,7 +505,7 @@ pub(crate) fn outside(x: &SetE, y: &SetE) -> Option<Option<P2>> {
 }
 
 /// 集合が凸包そのもの（凸包に付けた名前も）なら、その頂点
-fn corners_of(s: &SetE) -> Option<Vec<P2>> {
+pub(crate) fn corners_of(s: &SetE) -> Option<Vec<P2>> {
     let mut s = s.clone();
     // A = hull(P), B = A, … とたどる（自分に戻る定義では止まる）
     for _ in 0..16 {

@@ -117,13 +117,18 @@ pub(crate) fn reason(name: &str) -> Option<String> {
 // 文を見る
 // ---------------------------------------------------------------------------
 
+/// 引き受けた集合の行 `A={hull}(P)`・`B=F_2` の右辺
+fn claimed(views: &super::Claims, name: &str) -> Option<SetE> {
+    crate::parser::parse_set(&super::measure::text_of(views.get(name)?)?, &[]).ok()
+}
+
 /// 今の定義での、名前の見分け
 fn with_names<T>(marked: bool, f: impl FnOnce(&Names) -> T) -> T {
     let defs = crate::expand::current_defs();
     let sliders = crate::expand::sliders();
     let set = |n: &str| match defs.get(n) {
         Some(Def::Set(s)) => Some(s.clone()),
-        _ => defs.lists.get(n).cloned(),
+        _ => defs.lists.get(n).cloned().or_else(|| claimed(&defs.views, n)),
     };
     let listed = |n: &str| defs.lists.contains_key(n);
     let known = |n: &str| sliders.contains_key(n) || matches!(defs.get(n), Some(Def::Value(_)));
@@ -131,7 +136,7 @@ fn with_names<T>(marked: bool, f: impl FnOnce(&Names) -> T) -> T {
         Some(Def::Function { args, .. }) => Some(args.len()),
         _ => None,
     };
-    f(&Names { set: &set, known: &known, function: &function, listed: &listed, marked })
+    f(&Names { set: &set, known: &known, function: &function, listed: &listed, marked, hulls: false })
 }
 
 /// 集合の計算・距離のある行
@@ -165,7 +170,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
 }
 
 /// 定義の行の中の集合の計算・距離を書き直す（[`crate::expand::Defs::parse`] から）。`C=A+B` は `C=⟪A+B⟫`（集合の定義）になる
-pub(crate) fn definitions(lines: Vec<String>, params: &crate::eval::Params) -> Vec<String> {
+pub(crate) fn definitions(lines: Vec<String>, views: &super::Claims, params: &crate::eval::Params) -> Vec<String> {
     if !lines.iter().any(|l| mark::maybe(l)) {
         return lines;
     }
@@ -199,11 +204,11 @@ pub(crate) fn definitions(lines: Vec<String>, params: &crate::eval::Params) -> V
         if round > 0 && sets.len() == before {
             break;
         }
-        let set = |n: &str| sets.get(n).cloned();
+        let set = |n: &str| sets.get(n).cloned().or_else(|| claimed(views, n));
         let known = |n: &str| params.contains_key(n) || values.iter().any(|v| v == n);
         let function = |n: &str| heads.iter().find(|h| h.0 == n).map(|h| h.1);
         let listed = |n: &str| lists.contains(n);
-        let names = Names { set: &set, known: &known, function: &function, listed: &listed, marked: false };
+        let names = Names { set: &set, known: &known, function: &function, listed: &listed, marked: false, hulls: false };
         let new: Vec<String> = lines
             .iter()
             .map(|l| if mark::maybe(l) { mark::line(l, &names).ok().flatten().map_or_else(|| l.clone(), |(t, _)| t) } else { l.clone() })
@@ -395,6 +400,11 @@ fn operand(text: &str, names: &Names) -> Result<SetE, String> {
     // (0,1) のような括弧だけの集合の計算は、そのまま
     let mut s = set;
     for _ in 0..64 {
+        // 点の並びの凸包 hull(P) は、頂点から
+        if let Some(p) = super::data::plane::corners_of(&s) {
+            let v = p.iter().map(|p| p.map(Num::of)).collect();
+            return Ok(Body::hull(v).map_or(SetE::Empty, |b| shape::plane_set(vec![b])));
+        }
         match &s {
             SetE::Named(n) => s = crate::expand::set_def(n).ok_or_else(|| reason(n).unwrap_or_else(|| format!("集合 {n} は定義されていません")))?,
             _ => break,
@@ -452,7 +462,6 @@ fn sum(a: &SetE, b: &SetE, text: &str) -> Result<SetE, String> {
 
 /// 関数の名前か式の、値の式と、変数の数
 fn function(text: &str) -> Result<(Expr, usize), String> {
-    let chars: Vec<char> = text.chars().collect();
     let sliders = crate::expand::sliders();
     let e = crate::parser::parse_with(text, &crate::expand::names()).map_err(|e| e.to_string())?;
     if let Expr::Var(f) = &e {
@@ -462,7 +471,6 @@ fn function(text: &str) -> Result<(Expr, usize), String> {
             return Ok((crate::expand::expand(&Expr::Apply { name: f.clone(), primes: 0, args: at }, &sliders)?, k));
         }
     }
-    let _ = chars;
     let mut vars = Vec::new();
     e.collect_vars(&mut vars);
     let k = vars.iter().filter_map(|v| crate::equation::coord_index(v)).map(|k| k + 1).max();

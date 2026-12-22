@@ -18,6 +18,8 @@ pub(super) struct Names<'a> {
     pub listed: &'a dyn Fn(&str) -> bool,
     /// 新しい行の印があるか（$[0,1]+[2,3]$ を区間の和と読む）
     pub marked: bool,
+    /// 点の並びの凸包 {hull}(P) も包む（同じ行に、ほかの集合の計算があるとき。包んだ集合と並べて使えるように）
+    pub hulls: bool,
 }
 
 /// 式の置かれている所
@@ -165,9 +167,13 @@ impl Names<'_> {
         let Ok(e) = crate::parser::parse_with(&text(c), &[]) else { return false };
         let mut vars = Vec::new();
         e.collect_vars(&mut vars);
+        let toks = tokens(c).unwrap_or_default();
+        // 関数の値 γ(2) は点・数。関数の名前だけ（f + A の f）は違う
+        let called = |v: &str| toks.windows(2).all(|w| !matches!(&w[0].tok, Tok::Var(n) if n == v) || w[1].tok == Tok::LParen);
         !vars.iter().any(|v| {
             let coordinate = crate::equation::coord_index(v).is_some() || crate::equation::is_param_var(v);
-            v.starts_with(OPEN) || (self.listed)(v) || !(self.known)(v) && (coordinate || (self.function)(v).is_some() || (self.set)(v).is_some())
+            let function = (self.function)(v).is_some() && !called(v);
+            v.starts_with(OPEN) || (self.listed)(v) || !(self.known)(v) && (coordinate || function || (self.set)(v).is_some())
         })
     }
 
@@ -186,6 +192,11 @@ impl Names<'_> {
     fn all(&self, c: &[char], by: &str) -> Kind {
         let kinds: Vec<Kind> = split(c, by).into_iter().map(|p| self.kind(p)).collect();
         if kinds.contains(&Kind::No) { Kind::No } else { Kind::Sure }
+    }
+
+    /// 点の並びの凸包 `{hull}(P)` か
+    fn is_hull(&self, c: &[char]) -> bool {
+        starts(c, "{hull}") && !(self.known)("hull") && (self.function)("hull").is_none() && unwrapped(trimmed(&c["{hull}".len()..]), '(').is_some()
     }
 
     /// 項 1 つが集合か
@@ -224,6 +235,15 @@ impl Names<'_> {
             if starts(c, head) {
                 return self.kind(&c[head.chars().count()..]);
             }
+        }
+        // 番号・点ごとの集合の 1 つ F_2・F(3)（SN16）・点の並びの凸包 {hull}(P)（文書 25 の FV12）
+        if let Some(t) = tokens(c) {
+            if let Some(own) = crate::views::families::whole(&t) {
+                return if own { Kind::Sure } else { Kind::Maybe };
+            }
+        }
+        if self.is_hull(c) {
+            return Kind::Sure;
         }
         if let Some(n) = single(c) {
             if (self.listed)(&n) {
@@ -370,9 +390,12 @@ impl Names<'_> {
     /// 集合の成分の数
     pub(super) fn dims(&self, s: &SetE) -> Option<usize> {
         let look = |n: &str| -> Option<SetE> {
-            let Some(t) = super::content(n) else { return (self.set)(n) };
-            let cond = Box::new(crate::parser::Formula::True);
-            Some(SetE::Builder { point: crate::logic::standard_point(self.dims_of(t)?).ok()?, cond })
+            let k = match super::content(n) {
+                Some(t) => self.dims_of(t)?,
+                None if crate::views::data::plane::is_hull(n) => 2,
+                None => return (self.set)(n),
+            };
+            Some(SetE::Builder { point: crate::logic::standard_point(k).ok()?, cond: Box::new(crate::parser::Formula::True) })
         };
         crate::logic::arity(s, &look).ok()
     }
@@ -470,7 +493,7 @@ impl Names<'_> {
         if inner.is_empty() || inner.contains(&OPEN) && unwrapped(inner, OPEN).is_some() {
             return Ok(c.iter().collect());
         }
-        if place != Place::Value && self.arithmetic(inner, place).is_some() {
+        if place != Place::Value && (self.arithmetic(inner, place).is_some() || self.hulls && self.is_hull(inner)) {
             let used = free_names(inner);
             if let Some(b) = bound.iter().find(|b| used.contains(b)) {
                 return Err(format!("集合の計算 {} の中で、外側の番号・要素の名前 {b} は、まだ使えません", shown(&text(inner))));
@@ -508,8 +531,9 @@ impl Names<'_> {
             }
             // 測度 λ(A+B) の中は集合
             let head = toks.iter().rev().find(|t| t.pos < k);
-            let measured = matches!(head, Some(Token { tok: Tok::Var(n), .. }) if crate::parser::notation::MEASURE_NAMES.contains(&n.as_str()) && !(self.known)(n));
-            let sized = matches!(head, Some(Token { tok: Tok::Op(n), .. }) if matches!(n.as_str(), "measure" | "length" | "area" | "volume" | "size"));
+            let measured = matches!(head, Some(Token { tok: Tok::Var(n), .. }) if (crate::parser::notation::MEASURE_NAMES.contains(&n.as_str()) || matches!(n.as_str(), "length" | "area" | "volume")) && !(self.known)(n));
+            // 大きさ |A+B| の中も
+            let sized = matches!(head, Some(Token { tok: Tok::Op(n), .. }) if matches!(n.as_str(), "measure" | "length" | "area" | "volume" | "size")) || matches!(head, Some(Token { tok: Tok::Func(crate::functions::Func::Abs), .. }));
             let mut inside = bound.to_vec();
             if c[k] == '⦃' {
                 if let [point, _, ..] = split(body, "∣").as_slice() {
@@ -621,7 +645,7 @@ fn free_names(c: &[char]) -> Vec<String> {
 
 /// 誤りの文に出す形（集合の括弧だけ、書いた記号に）
 pub(super) fn shown(t: &str) -> String {
-    t.replace('⦃', "{").replace('⦄', "}").replace('∣', " | ").replace("{dom}", "dom").replace("{ran}", "ran").replace("{conv}", "conv").replace("{argmin}", "argmin").replace("{argmax}", "argmax")
+    t.replace('⦃', "{").replace('⦄', "}").replace('∣', " | ").replace("{dom}", "dom").replace("{ran}", "ran").replace("{conv}", "conv").replace("{hull}", "hull").replace("{argmin}", "argmin").replace("{argmax}", "argmax")
 }
 
 /// 定義の行 `名前=右辺`（右辺に、括弧の外の関係の無いもの）の、頭の長さ（= まで）
@@ -641,7 +665,10 @@ pub(super) fn line(source: &str, names: &Names) -> Result<Option<(String, bool)>
     // `C=(([0,1]+[2,3]))` は、新しく打った行の区間の和（`latex.ts` の `latexToSetText`）
     let typed = at > 0 && unwrapped(body, '(').and_then(|i| unwrapped(i, '(')).is_some();
     let names = &Names { marked: names.marked || typed, ..*names };
-    let new = names.mark(body, Place::Row, &[])?;
+    let mut new = names.mark(body, Place::Row, &[])?;
+    if new.contains("{hull}") && new.contains([OPEN, OPEN_VALUE]) {
+        new = Names { hulls: true, ..*names }.mark(body, Place::Row, &[])?;
+    }
     let solid = |c: &char| !c.is_whitespace();
     if new.chars().filter(solid).eq(body.iter().copied().filter(solid)) {
         return Ok(None);
@@ -653,7 +680,7 @@ pub(super) fn line(source: &str, names: &Names) -> Result<Option<(String, bool)>
 
 /// 全部の行で呼ばれるので、字の並びだけで早く返す: 集合の計算・距離があるかもしれないか
 pub(super) fn maybe(source: &str) -> bool {
-    if KEYWORDS.iter().any(|k| source.contains(k)) || source.contains("Im") || source.contains("d(") || source.contains("@dist") {
+    if KEYWORDS.iter().any(|k| source.contains(k)) || source.contains("Im") || source.contains("{hull}") || source.contains("d(") || source.contains("@dist") {
         return true;
     }
     let sum = source.contains(['+', '-', '−', '/', '*', '·']);

@@ -435,6 +435,10 @@ fn set_line<'l>(line: &'l str, known: &Known) -> Option<(String, &'l str)> {
     if !new_set(right) && !of_intervals(right, known) || !alone(right) || right.contains("{hull}") && super::data::plane::taken(known.lines) {
         return None;
     }
+    // 集合の計算 `C={hull}(P)-D` は `setmath.rs` が読む
+    if right.contains("{hull}") && crate::parser::parse_set(right, &[]).is_err() {
+        return None;
+    }
     let name = crate::expand::set_def_name(left);
     let fresh = |n: &str| crate::expand::definable(n) && !known.params.contains_key(n);
     if name.is_empty() || !name.chars().all(char::is_alphanumeric) || !fresh(&name) {

@@ -446,7 +446,10 @@ impl Defs {
         // 分野ごとの見方の機能が引き受ける行（X ∼ N(0,1)・u_t = u_xx など）は、数・関数の定義から外す（文書 25 の 2.1。表は views::CLAIMS）
         let views = crate::views::claims(&lines, params);
         // 集合の計算 A+B・dom f・距離 d(p,A) は、集合の名前 1 つに包んでから読む（文書 26 の SN18）
-        let kept = crate::views::setmath::definitions(views.leave(&lines), params);
+        let kept = {
+            let _families = crate::views::families::scope(&views, &[]);
+            crate::views::setmath::definitions(views.leave(&lines), &views, params)
+        };
         let lines: Vec<&str> = kept.iter().map(String::as_str).collect();
         // 矢印の書き方の行 `@arrow f = ⦃…⦄` は、頭を外した集合の定義（文書 13 の RL2）
         let arrow_names: Vec<String> = lines.iter().filter_map(|l| arrow_body(l)?.split_once('=')).map(|(name, _)| set_def_name(name)).collect();
