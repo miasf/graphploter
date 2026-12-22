@@ -51,7 +51,7 @@ export const SAMPLES: ViewSamples = {
       flat: true,
       openFolder: true,
       playFrames: false,
-      view: { dims: 3, half: 10 },
+      view: { dims: 3, half: 5 },
       items: [
         { latex: 'c=0.5', param: 'c', options: { slider: { min: 0, max: 2, complex: false, stack: false, step: 0.1, stepExpr: '0.1' } } },
         { latex: String.raw`\lim_{\left\|\left(x,y\right)\right\|\to\infty}\frac{cx^2+y^2+5}{x^2+y^2}`, options: { color: RED } },

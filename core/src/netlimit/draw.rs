@@ -17,7 +17,7 @@ use crate::views::Row;
 
 pub(super) fn scene(row: &Row, net: &Net, a: &Answer, steps: usize) -> Result<Scene, String> {
     let mut s = Scene::new(kind(a, &net.shells));
-    s.note(format!("数値判定: {}での値の広がりを、δ = 2⁻¹ から {} まで調べました", near(net), power(net.shells.last().map_or(1, |l| l.k))));
+    s.note(format!("数値判定: {}での値の広がりを、δ = 2⁻¹ から {} まで調べました", net.form.near_text(), power(net.shells.last().map_or(1, |l| l.k))));
     for w in &a.why {
         s.note(w.clone());
     }
@@ -56,9 +56,9 @@ pub(super) fn scene(row: &Row, net: &Net, a: &Answer, steps: usize) -> Result<Sc
     if show != "none" {
         match &net.source {
             Source::Points(p) if net.form.vars.len() == 2 => plane(row, net, p, &ks, &mut s, &mut frames),
-            Source::Points(p) if net.form.vars.len() == 1 => curve(row, p, &ks, &mut s, &mut frames),
+            Source::Points(p) if net.form.vars.len() == 1 => curve(row, net, p, &ks, &mut s, &mut frames),
             Source::Points(_) => {}
-            Source::Terms(t) => terms(row, t, net.form.targets[0], &ks, &mut s, &mut frames),
+            Source::Terms(t) => terms(row, net, t, &ks, &mut s, &mut frames),
         }
         if show != "ring" {
             ends(row, net, &ks, &mut s, &mut frames);
@@ -66,15 +66,6 @@ pub(super) fn scene(row: &Row, net: &Net, a: &Answer, steps: usize) -> Result<Sc
     }
     s.frames = Some(frames);
     Ok(s)
-}
-
-/// 段 δ で調べる所の文（$0 < |q - q_0| < \delta$。∞ なら $q > 1/\delta$）
-fn near(net: &Net) -> String {
-    match net.form.targets.as_slice() {
-        [t] if *t == f64::INFINITY => "→ の左が 1/δ より大きい所".into(),
-        [t] if *t == f64::NEG_INFINITY => "→ の左が −1/δ より小さい所".into(),
-        _ => format!("→ の左と {} の差が δ より小さい所（ちょうどは除く）", net.form.target_text()),
-    }
 }
 
 /// 3D の高さに使う値（表示範囲の外は、範囲の端まで。2D の縦の軸の値は、軸の外でもそのまま）
@@ -135,7 +126,7 @@ fn plane(row: &Row, net: &Net, p: &Points, ks: &[usize], s: &mut Scene, frames: 
     }
     // 色の範囲は、いちばん遠い段の広がり
     let range = net.shells.first().map(|f| (f.lo.e, f.hi.e)).filter(|(a, b)| a.is_finite() && b.is_finite() && a < b);
-    moving(s, frames, Layer { range, name: "→ の左 = 近づく先 ± δ".into(), ..Layer::new(Role::Main, &[]) }, runs, range.map(|_| values));
+    moving(s, frames, Layer { range, name: net.form.line_text().into(), ..Layer::new(Role::Main, &[]) }, runs, range.map(|_| values));
 }
 
 /// 縦の線
@@ -151,11 +142,11 @@ fn point(row: &Row, x: f64, e: f64) -> P3 {
 }
 
 /// 1 変数: 曲線と、$q = q_0 \pm \delta$ の縦の線
-fn curve(row: &Row, p: &Points, ks: &[usize], s: &mut Scene, frames: &mut Frames) {
+fn curve(row: &Row, net: &Net, p: &Points, ks: &[usize], s: &mut Scene, frames: &mut Frames) {
     let (a, b) = (row.view[0], row.view[1]);
     let deltas: Vec<f64> = ks.iter().map(|&k| delta(k)).collect();
     let rings = contour(p, &deltas, [a, b, 0.0, 0.0]);
-    moving(s, frames, Layer::new(Role::Aux, &[]).named("→ の左 = 近づく先 ± δ"), rings.iter().map(|r| uprights(row, r.iter().map(|x| x[0]))).collect(), None);
+    moving(s, frames, Layer::new(Role::Aux, &[]).named(net.form.line_text()), rings.iter().map(|r| uprights(row, r.iter().map(|x| x[0]))).collect(), None);
     let xs: Vec<f64> = (0..=800).map(|k| a + (b - a) * f64::from(k) / 800.0).collect();
     let e = p.bodies(&xs.iter().map(|x| vec![*x]).collect::<Vec<_>>());
     let far = 4.0 * (row.view[3] - row.view[2]).abs();
@@ -163,7 +154,8 @@ fn curve(row: &Row, p: &Points, ks: &[usize], s: &mut Scene, frames: &mut Frames
 }
 
 /// 数列: 点 $(a_n, E)$ と、$q_0 \pm \delta$ の縦の線
-fn terms(row: &Row, t: &Terms, target: f64, ks: &[usize], s: &mut Scene, frames: &mut Frames) {
+fn terms(row: &Row, net: &Net, t: &Terms, ks: &[usize], s: &mut Scene, frames: &mut Frames) {
+    let target = net.form.targets[0];
     let runs = ks
         .iter()
         .map(|&k| {
@@ -172,9 +164,9 @@ fn terms(row: &Row, t: &Terms, target: f64, ks: &[usize], s: &mut Scene, frames:
             uprights(row, xs.into_iter())
         })
         .collect();
-    moving(s, frames, Layer::new(Role::Aux, &[]).named("近づく先 ± δ"), runs, None);
+    moving(s, frames, Layer::new(Role::Aux, &[]).named(net.form.line_text()), runs, None);
     let dots: Vec<P3> = t.list.iter().take(512).filter(|t| t.e.is_finite()).map(|t| point(row, t.q, t.e)).collect();
-    s.point(Layer::new(Role::Main, &dots).named("(→ の左, 値)"));
+    s.point(Layer::new(Role::Aux, &dots).named("(→ の左, 値)"));
 }
 
 /// 段ごとの、最大・最小の点
