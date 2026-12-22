@@ -226,7 +226,10 @@ impl Exact {
                         if approx || !integral(&l, vars) || !integral(&r, vars) {
                             return None;
                         }
-                        lits.push((lit.op, Program::compile_with(&l, &names, params).ok()?, Program::compile_with(&r, &names, params).ok()?));
+                        let (pl, pr) = (Program::compile_with(&l, &names, params).ok()?, Program::compile_with(&r, &names, params).ok()?);
+                        crate::expand::note_params(pl.used_params());
+                        crate::expand::note_params(pr.used_params());
+                        lits.push((lit.op, pl, pr));
                         found.push(lit);
                         found.len() - 1
                     }

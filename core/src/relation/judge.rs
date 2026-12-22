@@ -304,6 +304,9 @@ impl Indicator {
                         let (l, r) = sides?;
                         let pl = Program::compile_with(&l, &names, params)?;
                         let pr = Program::compile_with(&r, &names, params)?;
+                        // 点の所属は数にしてしまい、描く式に残らない。ここで数えないと、スライダーを動かしても行が計算し直されない
+                        crate::expand::note_params(pl.used_params());
+                        crate::expand::note_params(pr.used_params());
                         let uses = (0..vars.len()).map(|v| pl.uses_var_index(v) || pr.uses_var_index(v)).collect();
                         atoms.push(Atom { op: lit.op, sure: if approx { Sure::Neither } else { Sure::Both }, uses });
                         progs.push(pl);
