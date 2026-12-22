@@ -56,6 +56,8 @@ export interface Sample {
   view?: SampleView
   /** 2D の縦の倍率（文書 25 の FV23a。view のある 2D の例だけ。無ければ 1） */
   aspect?: number
+  /** 2D の対数の軸（横・縦。文書 25 の FV23b）。view の範囲は本当の値で書く */
+  log?: [boolean, boolean]
   /** 追加したら、このパラメータを再生する（値を自動で動かす） */
   play?: string
   /** 追加したら、点の群を動かす行（⚙ の見せ方「動き」。文書 3 の F5）の回数 t の ▶ を、結果が届いてから始める（文書 3 の I2） */

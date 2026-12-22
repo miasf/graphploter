@@ -208,6 +208,19 @@ impl Program {
         Program { code: Code::new(b, vec![root]), vars: self.vars.clone(), used_params: self.used_params.clone() }
     }
 
+    /// 対数の軸（文書 25 の FV23b。[`crate::log_axes`]）: `inputs[k]` が真の変数 $k$ を $10^{x_k}$ に置き換え、`out` なら値の $\log_{10}$ をとった式
+    pub fn log_axes(&self, inputs: &[bool], out: bool) -> Program {
+        let mut b = Builder::like(&self.code);
+        let ten = b.push(Op::Const(C::new(10.0, 0.0)));
+        let vars: Vec<Option<usize>> = (0..self.vars.len()).map(|k| inputs.get(k).copied().unwrap_or(false).then(|| b.push(Op::Var(k)))).collect();
+        let at = b.append_code(&self.code, &|k| vars.get(k).copied().flatten().map_or(Op::Var(k), |v| Op::Bin(BinOp::Pow, ten, v)));
+        let mut root = at[self.code.outs[0]];
+        if out {
+            root = b.push(Op::Call1(Func::Log10, root));
+        }
+        Program { code: Code::new(b, vec![root]), vars: self.vars.clone(), used_params: self.used_params.clone() }
+    }
+
     /// −F（領域の不等式の向きを変える）
     pub fn negated(&self) -> Program {
         let mut b = Builder::like(&self.code);

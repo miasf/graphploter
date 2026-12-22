@@ -27,11 +27,12 @@ import { SAMPLES as NETLIMIT } from './netlimit.ts'
 import { SAMPLES as SET_FAMILY } from './setFamily.ts'
 import { SAMPLES as PLANE } from './plane.ts'
 import { SAMPLES as SET_MATH } from './setMath.ts'
+import { SAMPLES as LOG_AXES } from './logAxes.ts'
 
 /** 欄の題名（SAMPLE_GROUPS の title）→ 足すサンプル */
 export type ViewSamples = Record<string, Sample[]>
 
-const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, STATES, SIGNAL, SOUND, FRAME, CELLS, FAMILY, GRID, FIGURE, QUOTIENT, CURVE_ENDS, PARTITION, CHOICE, DARBOUX, RIEMANN, MEASURE, NETLIMIT, SET_FAMILY, PLANE, EVOLVE2, SET_MATH]
+const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, STATES, SIGNAL, SOUND, FRAME, CELLS, FAMILY, GRID, FIGURE, QUOTIENT, CURVE_ENDS, PARTITION, CHOICE, DARBOUX, RIEMANN, MEASURE, NETLIMIT, SET_FAMILY, PLANE, EVOLVE2, SET_MATH, LOG_AXES]
 
 /** 今の欄の終わりに、機能のサンプルを足した欄の並び */
 export function withViewSamples(groups: SampleGroup[]): SampleGroup[] {

@@ -17,6 +17,7 @@ import init, {
   hidden_style,
   field_style,
   flat_aspect,
+  flat_log,
   home_box,
   ode_init,
   geodesic_spec,
@@ -102,6 +103,7 @@ import { preimageLimitInfo } from './preimageLimitText'
 import { RELATION_REUSED } from './relationText'
 import { deInfoOf } from './deGlsl'
 import { parseKeys } from './linearKeys'
+import { realView } from './logAxes'
 
 /** 特殊関数の代理（docs/plan-performance.md の Q1）を使うか。画面の ?proxy=0 で切る（Worker の名前で渡る） */
 const PROXY = !proxyOff()
@@ -263,6 +265,8 @@ function shapeKey(req: PlotRequest, view: boolean, slice: number[], coordRanges:
   if (req.view) (base as unknown[]).push(req.view)
   // 2D の縦の倍率（文書 25 の FV23a。矢印の間隔・形、画像の画素の形が変わる）。1 なら今までと同じ鍵
   if (req.aspect) (base as unknown[]).push({ aspect: req.aspect })
+  // 2D の対数の軸（FV23b）。回転は計算エンジンが断るので、回転だけ変わっても使い回さない
+  if (req.log) (base as unknown[]).push({ log: req.log, rotation: space.rotation })
   // 2D の切り口の位置（SL2）は射影し直す側: 覚えた媒介変数表示の形は、式を計算し直さずに新しい位置で切り直す（Shape::project）
   return JSON.stringify(view ? [...base, space.axes, slice, coordRanges, space.center, req.flatPos ?? 0] : base)
 }
@@ -588,6 +592,9 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     const callPlot = (flags = req.flags & ~PLOT_LOCAL, only?: [number, number, number, number], partners = '', area?: { lo: number; hi: number; n: number }, volume?: { n: number; z0: number; z1: number }) => {
       hidden_style(hiddenStyle)
       flat_aspect(req.aspect ?? 1)
+      flat_log(req.log?.[0] ?? false, req.log?.[1] ?? false)
+      // 画面 V を本当の値で見る調べもの（関係・凸性・枝）へ渡す範囲（対数の軸の依頼では log₁₀ の値で来る。FV23b）
+      const real = (v: number[]) => (req.log ? realView(v, req.log) : v)
       field_style(req.arrows?.count ?? 0, req.arrows?.unit ?? false, req.arrows?.stream ?? 0, req.arrows?.view ?? 0, req.arrows?.normal ?? true)
       // 設定の箱（文書 10 の VW3。止める箱に使う）。座標系の式は domain の代わりに座標の値の範囲で作るので渡さない
       const h = req.home
@@ -624,19 +631,19 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       // 像集合の重なりの回数（文書 13 の MP0。この plot の 1 回だけ効く。付けなければ数えない）
       if (req.multiplicity) multiplicity_style(req.multiplicity.mode, req.multiplicity.px[0], req.multiplicity.px[1])
       // 逆関数の枝（文書 13 の MP1。この plot の 1 回だけ効く）
-      if (req.branches) branch_style(true, new Float64Array(req.branches.view))
+      if (req.branches) branch_style(true, new Float64Array(real(req.branches.view)))
       // 凸性（文書 13 の PO1。この plot の 1 回だけ効く。⚙ を入れた行だけ）
-      if (req.convex) convex_style(req.convex.on, req.convex.witness, new Float64Array(req.convex.view))
+      if (req.convex) convex_style(req.convex.on, req.convex.witness, new Float64Array(real(req.convex.view)))
       // 関係の判定（文書 13 の RL7。この plot の 1 回だけ効く。集合・⇔ の行だけ）
-      if (req.relation) relation_style(req.relation.judge, req.relation.witness, new Float64Array(req.relation.view))
+      if (req.relation) relation_style(req.relation.judge, req.relation.witness, new Float64Array(real(req.relation.view)))
       // 有限集合の関係の見せ方（文書 13 の FN1〜FN3。この plot の 1 回だけ効く）: 0 格子の点・1 有向グラフ・2 ハッセ図・3 推移閉包・4 矢印図。
       // 並べる枠は ⚙ で選んだときの範囲（後ろに、そのときの画面の画素の大きさ）
-      if (req.relation) diagram_style(req.relation.shape ?? 0, new Float64Array(req.relation.frame ?? req.relation.view))
+      if (req.relation) diagram_style(req.relation.shape ?? 0, new Float64Array(real(req.relation.frame ?? req.relation.view)))
       // 「写像か」の色分け（文書 13 の RL8。この plot の 1 回だけ効く。relation と一緒に）
       if (req.relation && req.relationCounts) relation_counts(req.relationCounts.mode, req.relationCounts.px[0], req.relationCounts.px[1])
       integral_view_style(req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false)
       // 同値類の行（文書 13 の QT0。この plot の 1 回だけ効く）: 類ごとに塗るか・画面 V・画面の大きさ
-      if (req.classes) class_style(req.classes.paint, new Float64Array(req.classes.view), req.classes.px[0], req.classes.px[1])
+      if (req.classes) class_style(req.classes.paint, new Float64Array(real(req.classes.view)), req.classes.px[0], req.classes.px[1])
       const sec = req.section
       section_style(sec?.kind ?? 0, sec?.coord ?? '', sec?.value ?? '', sec?.both ?? false, sec?.period ?? '', sec?.skip ?? '', sec?.curves ?? false)
       flow_style(req.flow?.kind ?? 0, req.flow?.time ?? 0, req.flow?.length ?? 0, req.flow?.targets ?? '', req.flow?.px[0] ?? 0, req.flow?.px[1] ?? 0)

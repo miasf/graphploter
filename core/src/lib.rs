@@ -50,6 +50,7 @@ pub mod linalg;
 pub mod line_set;
 pub mod linear_kind;
 pub mod linear_map;
+pub mod log_axes;
 pub mod quadratic_form;
 pub mod relation;
 /// 有限集合の関係の図（文書 13 の FN1）
@@ -2373,13 +2374,38 @@ fn curve_judge(
     Some(poi::Judge::curve(scene, n_eqs, probe, axis))
 }
 
+/// 行を読んだときの式（陽関数・陰関数か媒介変数・連立）。注目する点を求める所が、記号微分に使う
+type Read = (Option<(usize, parser::Expr, [String; 3])>, Option<equation::ShapeExpr>, Option<equation::SystemExpr>);
+
+/// [`flat_points_of_interest`]。対数の軸（文書 25 の FV23b）では、本当の値の範囲を 10 倍ごとに区切って求める
+/// （全体を等間隔に調べると、小さい側の点を飛ばすため）。点は本当の値のまま返す
+#[allow(clippy::too_many_arguments)]
+fn log_points_of_interest(
+    plot: &equation::Plot, coord_src: &str, d: &[f64; 6], logs: log_axes::Logs, view: Option<[f64; 4]>, consts: &eval::Params, space: &equation::Space, proxy: bool,
+    range: &dyn Fn(&str) -> (f64, f64), partners: &str,
+) -> (Vec<f64>, Vec<f64>) {
+    let read = (equation::take_last_explicit(), equation::take_last_shape(), equation::take_last_system());
+    if !logs.any() || !coord_src.trim().is_empty() {
+        return flat_points_of_interest(plot, read, coord_src, d, view, consts, space, proxy, range, partners);
+    }
+    let v = view.unwrap_or([d[0], d[1], d[2], d[3]]);
+    let tiles = log_axes::tiles(logs, v, matches!(plot, equation::Plot::Explicit { axis: 1, .. }));
+    let (mut pts, mut info): (Vec<f64>, Vec<f64>) = (Vec::new(), vec![0.0, 0.0]);
+    for t in tiles {
+        let (p, i) = flat_points_of_interest(plot, read.clone(), coord_src, &[t[0], t[1], t[2], t[3], d[4], d[5]], Some(t), consts, space, proxy, range, partners);
+        log_axes::join_points(&mut pts, &p);
+        log_axes::join_info(&mut info, &i);
+    }
+    (pts, info)
+}
+
 /// 2D の注目する点（文書 15 の PI3・PI4・PI5）: 選んだ行の曲線の種類ごとに求め、同じ場所をまとめ、画面 V（あれば）の中の 100 個まで。
 /// `partners`（[`parse_partners`] の形。空でなければ）の行との交点も、相手ごとに V の中の 100 個まで足す。
 /// 範囲つきの行は範囲の無い曲線の点に端点の候補を足し、領域の行は境界の線の点と角を求めて、BD1 の所属で出すかと ● ・○ を決める（PI5）。
 /// 戻り値は（[`last_poi`] の形, [`last_poi_info`] の形）
 #[allow(clippy::too_many_arguments)]
 fn flat_points_of_interest(
-    plot: &equation::Plot, coord_src: &str, d: &[f64; 6], view: Option<[f64; 4]>, consts: &eval::Params, space: &equation::Space, proxy: bool,
+    plot: &equation::Plot, (explicit, shape, system): Read, coord_src: &str, d: &[f64; 6], view: Option<[f64; 4]>, consts: &eval::Params, space: &equation::Space, proxy: bool,
     range: &dyn Fn(&str) -> (f64, f64), partners: &str,
 ) -> (Vec<f64>, Vec<f64>) {
     use equation::{Plot as P, ShapeExpr};
@@ -2387,9 +2413,6 @@ fn flat_points_of_interest(
     let r4 = [d[0], d[1], d[2], d[3]];
     let size = view.map_or((d[1] - d[0]).max(d[3] - d[2]), |v| (v[1] - v[0]).max(v[3] - v[2]));
     let rsize = (d[1] - d[0]).max(d[3] - d[2]);
-    let explicit = equation::take_last_explicit();
-    let shape = equation::take_last_shape();
-    let system = equation::take_last_system();
     let coord = !coord_src.trim().is_empty();
     let map = if coord { equation::coord_map_exprs(coord_src, consts, space) } else { None };
     if coord && map.is_none() {
@@ -2692,7 +2715,9 @@ pub fn plot(
     flags: u32,
 ) -> Result<MeshResult, JsError> {
     // 頂点を送る基準点（文書 3 の K0）。ふつうの表示範囲では 0。どの返り方でも、結果の origin はこの値
-    let o = if domain.len() == 6 { origin::choose(domain, flat) } else { [0.0; 3] };
+    // （対数の軸では 0。本当の値で作った図形も同じ基準で読むため。[`log_axes`]）
+    let log = log_axes::peek();
+    let o = if domain.len() == 6 && log == [false; 2] { origin::choose(domain, flat) } else { [0.0; 3] };
     let _origin = origin::Scope::enter(o);
     // 止まらない守り（`docs/plan-bugfix.md` の 2.3）: 終わりの無い仕事は、この頼みの持ち時間で区切る
     let _slice = timing::begin_slice();
@@ -2701,7 +2726,7 @@ pub fn plot(
     let view_settings = VIEW_SETTINGS.with(|s| s.borrow().clone());
     let key = timing::digest(&[
         &source, &defs, &view_settings, &domain, &resolution, &implicit_resolution, &range_names, &ranges, &param_names, &param_values, &complex_params, &dims, &axes, &slice,
-        &coord_ranges, &stack_names, &stack_ranges, &samples, &rotation, &center, &perspective, &complex_mode, &walls, &flat, &layers, &flat_slice, &flags,
+        &coord_ranges, &stack_names, &stack_ranges, &samples, &rotation, &center, &perspective, &complex_mode, &walls, &flat, &layers, &flat_slice, &flags, &log,
     ]);
     let outer_key = timing::set_request_key(Some(key));
     let out = plot_body(source, domain, resolution, implicit_resolution, range_names, ranges, param_names, param_values, complex_params, dims, axes, slice, coord_ranges, stack_names, stack_ranges, samples, rotation, center, perspective, complex_mode, walls, flat, layers, flat_slice, flags);
@@ -2744,10 +2769,13 @@ fn plot_body(
 ) -> Result<MeshResult, JsError> {
     let start = timing::now_ms();
     timing::reset();
+    // 対数の軸（文書 25 の FV23b。その 1 回だけ効く）。`domain` は画面の座標（対数の軸では log₁₀ の値）、`real` は本当の値の範囲
+    let logs = log_axes::take(flat);
+    let real = <[f64; 6]>::try_from(domain).map_or([0.0; 6], |d| logs.real(d));
     // 注目する点の頼み方（その 1 回だけ効く。途中で誤りになっても次の呼び出しに残らないよう、最初に取り出す）
     let poi_spec = POI_SPEC.with(|p| p.borrow_mut().take());
     let poi_only = poi_spec.as_ref().is_some_and(|s| s.only);
-    let poi_view: Option<[f64; 4]> = poi_spec.as_ref().and_then(|s| <[f64; 4]>::try_from(s.view.as_slice()).ok()).filter(|v| v.iter().all(|x| x.is_finite()));
+    let poi_view: Option<[f64; 4]> = poi_spec.as_ref().and_then(|s| <[f64; 4]>::try_from(s.view.as_slice()).ok()).filter(|v| v.iter().all(|x| x.is_finite())).map(|v| logs.real(v));
     let poi_partners = poi_spec.as_ref().filter(|s| s.only).map_or(String::new(), |s| s.partners.clone());
     LAST_USES_VERTICAL.with(|c| c.set(false));
     let hidden = HIDDEN_STYLE.with(|h| std::mem::take(&mut *h.borrow_mut()));
@@ -2912,9 +2940,9 @@ fn plot_body(
     ODE_EXACT.with(|x| *x.borrow_mut() = ode_exact_parse(&ODE_EXACT_SRC.with(|s| std::mem::take(&mut *s.borrow_mut()))));
     let geodesic_src = GEODESIC_SRC.with(|s| std::mem::take(&mut *s.borrow_mut()));
     // 原点を通る直線・平面（ker・Im）を、表示範囲の箱を覆う長さで作るための、原点から箱のいちばん遠い角までの距離
-    expand::set_view_x(domain[0], domain[1]);
-    expand::set_view_box([domain[0], domain[1], domain[2], domain[3], domain[4], domain[5]]);
-    expand::set_reach((0..3).map(|a| domain[2 * a].abs().max(domain[2 * a + 1].abs()).powi(2)).sum::<f64>().sqrt());
+    expand::set_view_x(real[0], real[1]);
+    expand::set_view_box(real);
+    expand::set_reach((0..3).map(|a| real[2 * a].abs().max(real[2 * a + 1].abs()).powi(2)).sum::<f64>().sqrt());
     equation::set_weierstrass_polar(WEIERSTRASS_STYLE.with(|s| s.replace(false)));
     {
         let (polar, lines) = CONFORMAL_STYLE.with(|s| s.replace((false, 16)));
@@ -2995,15 +3023,15 @@ fn plot_body(
         space.surface = Some(std::rc::Rc::new(m));
     }
     // 方向微分の学習表示（文書 2 の W2）: 切り口の曲線の半径は表示範囲の横の幅の 1/4。この compile の間だけ効く
-    directional::set_lesson((flags & FLAG_DIRECTIONAL != 0).then(|| (domain[1] - domain[0]) / 4.0));
+    directional::set_lesson((flags & FLAG_DIRECTIONAL != 0).then(|| (real[1] - real[0]) / 4.0));
     diagram::set_request(diagram_spec.map(|s| s.0));
     diagram::set_pixels(diagram_spec.and_then(|s| s.1));
     expand::take_series_stage();
     // 分野ごとの見方の機能（文書 25）に渡すもの。注目する点だけの頼みでは、絵は要らない
-    let views_entered = views::enter(<[f64; 6]>::try_from(domain).expect("範囲は 6 つ"), flat, flags & FLAG_NO_REFINE != 0, !poi_only, &view_settings);
+    let views_entered = views::enter(real, flat, flags & FLAG_NO_REFINE != 0, !poi_only, &view_settings);
     let compiled = equation::compile_with(source, &consts, &space);
     // 今までの道で描いた絵の上に重ねる絵
-    let overlay = views::take_overlay();
+    let mut overlay = views::take_overlay();
     equation::mark_value_scene(overlay.as_ref().is_some_and(|s| s.value_only));
     // 跳びの端に ○● を描くか（文書 25 の FV20。⚙ の 1 項目）
     let jump_ends = views::settings().on("jumps", holes::JUMP_ENDS);
@@ -3014,7 +3042,7 @@ fn plot_body(
     diagram::set_pixels(None);
     let drawn = diagram::take_drawn();
     directional::set_lesson(None);
-    let plot = compiled.map_err(|e| JsError::new(&e))?;
+    let mut plot = compiled.map_err(|e| JsError::new(&e))?;
     // 脱出時間の図（文書 3 の F2。2D 表示の `@escape` の行だけ。GPU に移せない式は、表示範囲の予備の画像を CPU で作る）
     let scene = fractal::take_scene().filter(|_| flat);
     // 敷き詰めの図（文書 3 の Y1。2D 表示の `@tiling` の行だけ）
@@ -3154,7 +3182,7 @@ fn plot_body(
     // 注目する点（点を押すと値が出る機能）: 画面側が頼んだとき（ビット 4。動かしている間は頼まない）。
     // 3D は陽関数だけ（前からの道）、2D は陰関数・媒介変数の曲線・座標系の行も（文書 15 の PI3）
     if flags & 16 != 0 && !surface_drawn {
-        let d = [domain[0], domain[1], domain[2], domain[3], domain[4], domain[5]];
+        let d = real;
         let (poi, info) = if flat {
             let proxy = PERF_PROXY.with(|p| p.get()) && !expand::numeric_used();
             let range = |name: &str| {
@@ -3162,7 +3190,7 @@ fn plot_body(
                     .or_else(|| space.param_ranges.iter().chain(range_of.iter()).find(|(n, _, _)| n == name).map(|(_, a, b)| (*a, *b)))
                     .unwrap_or((0.0, std::f64::consts::TAU))
             };
-            flat_points_of_interest(&plot, &coord_src, &d, poi_view, &consts, &space, proxy, &range, &poi_partners)
+            log_points_of_interest(&plot, &coord_src, &d, logs, poi_view, &consts, &space, proxy, &range, &poi_partners)
         } else if coord_src.trim().is_empty() {
             match (&plot, equation::take_last_explicit()) {
                 (equation::Plot::Explicit { rotated: false, .. }, Some((axis, e, shown))) => (poi::widen(&critical::points_of_interest(axis, &e, &shown, &d, &consts, flat)), vec![0.0, 0.0]),
@@ -3187,6 +3215,35 @@ fn plot_body(
     if !coord_src.trim().is_empty() && (overlay.is_some() || matches!(plot, equation::Plot::Scene(_))) {
         return Err(err("この行には座標系を選べません（⚙ の座標系を直交座標に戻してください）"));
     }
+    let dom = mesh::Domain { lo: [domain[0], domain[2], domain[4]], hi: [domain[1], domain[3], domain[5]] };
+    // 対数の軸（文書 25 の FV23b）で描かない種類・設定の行: 図形なしで、説明だけ（値・パラメータの定義はそのまま）
+    let log_drawn = if logs.any() { log_axes::rewrite(&plot, logs, &space) } else { log_axes::Drawn::Keep };
+    if logs.any() {
+        let settings = space.rotation_matrix().is_some() || !coord_src.trim().is_empty() || surface_drawn || hidden.first().is_some_and(|&m| m == 2.0 || m == 3.0 || m == 5.0);
+        let colored = !matches!(complex_mode, mesh::ComplexMode::Off | mesh::ComplexMode::Param) && !matches!(plot, equation::Plot::Param { .. } | equation::Plot::Scene(_));
+        if settings || colored || escape_drawn || tiling_out.is_some() || flow.is_some() || matches!(log_drawn, log_axes::Drawn::Refuse) {
+            let mut m = MeshResult::blank(flat);
+            let label = if colored { "複素数の色分け".into() } else if escape_drawn || tiling_out.is_some() { "フラクタル・敷き詰めの図".into() } else { expand::kind_label().unwrap_or_else(|| plot.kind_label()) };
+            m.kind = format!("{label}（{}）", log_axes::REFUSED);
+            m.values = values;
+            m.contour = contour;
+            m.used_params = plot.used_params();
+            for n in expand::used_params() {
+                if !m.used_params.contains(&n) {
+                    m.used_params.push(n);
+                }
+            }
+            m.params = plot.param_vars();
+            m.defs = (expand::used(), expand::def_line());
+            return Ok(m);
+        }
+        if let equation::Plot::Scene(s) = &mut plot {
+            log_axes::scene(s, logs, dom);
+        }
+        if let Some(s) = &mut overlay {
+            log_axes::scene(s, logs, dom);
+        }
+    }
     // 分野ごとの見方の機能の絵（文書 25）
     let scene_out = match &plot {
         equation::Plot::Scene(s) => Some(s.pack(false)),
@@ -3201,7 +3258,6 @@ fn plot_body(
     if complex_mode == mesh::ComplexMode::Param {
         complex_mode = mesh::ComplexMode::Off;
     }
-    let dom = mesh::Domain { lo: [domain[0], domain[2], domain[4]], hi: [domain[1], domain[3], domain[5]] };
     let size = (0..3).map(|a| (dom.hi[a] - dom.lo[a]).powi(2)).sum::<f64>().sqrt();
     let stop_reach = (0..3)
         .map(|a| {
@@ -3228,6 +3284,9 @@ fn plot_body(
     };
     // 点を調べる（PT1）の欄: 欄の誤りは説明に出して、図形は描く
     let probe = if probe_src.is_empty() {
+        None
+    } else if logs.any() {
+        expand::add_note("対数の軸では、点を調べる は使えません");
         None
     } else {
         probe_spec(&probe_src, &consts, if flat { 2 } else { 3 }).map_err(|e| expand::add_note(&format!("点を調べる: {e}"))).ok()
@@ -3275,9 +3334,26 @@ fn plot_body(
         },
         home_set: home.is_some(),
         knot_gap: if flat { knot_gap } else { 0.0 },
-        multiplicity: multiplicity_spec.filter(|_| flat),
+        multiplicity: multiplicity_spec.filter(|_| flat && !logs.any()),
         jump_ends,
+        logs: log_axes::Logs::default(),
     };
+    // 対数の軸（文書 25 の FV23b）: 本当の値の範囲で作る図形（解曲線・像集合など）の範囲。式を置き換えた行は `plot` を置き換えた式にして、
+    // 元の式（関係・凸性・逆関数の枝など、本当の値で調べるもの）は `original` に残す
+    let real_ctx = logs.any().then(|| {
+        let real_dom = logs.real_domain(dom);
+        let real_home = logs.real_domain(ctx.home);
+        let far = |d: &mesh::Domain| (0..3).map(|a| d.lo[a].abs().max(d.hi[a].abs())).fold(0.0, f64::max);
+        Ctx { dom: real_dom, home: real_home, size: (0..3).map(|a| (real_dom.hi[a] - real_dom.lo[a]).powi(2)).sum::<f64>().sqrt(), stop_reach: far(&real_dom).max(far(&real_home)), logs, ..ctx.clone() }
+    });
+    let map_real = matches!(log_drawn, log_axes::Drawn::Real);
+    let mut original = None;
+    if let (log_axes::Drawn::Plot(p), Some(c)) = (log_drawn, &real_ctx) {
+        if log_axes::loses(&plot, logs, c.dom, &space, &range) {
+            log_axes::note_lost();
+        }
+        original = Some(std::mem::replace(&mut plot, p));
+    }
     // 表示していない座標の見せ方（2D 表示では今までどおり断面。ただし値の見せ方（断面の塗り分け・伝達関数・F の値）は、
     // 2D では断面の値の塗り。文書 10 の SL3）。3 変数の関数は見せ方によらず自分の描き方
     let hidden_on = hidden.first().is_some_and(|&m| m >= 1.0 && (!flat || m == 2.0 || m == 3.0 || m == 5.0))
@@ -3372,9 +3448,12 @@ fn plot_body(
     } else if hidden_on {
         build_hidden(&hidden, source, &consts, &plot, &ctx)
     } else {
-        build(proxied.as_ref().unwrap_or(&plot), &ctx)
+        build(proxied.as_ref().unwrap_or(&plot), real_ctx.as_ref().filter(|_| map_real).unwrap_or(&ctx))
     }
     .map_err(|e| JsError::new(&e))?;
+    if let Some(c) = real_ctx.as_ref().filter(|_| map_real) {
+        log_axes::map_built(&mut built, logs, &ctx, c.dom);
+    }
     if proxied.is_some() {
         expand::add_note(PROXY_NOTE);
     }
@@ -3383,7 +3462,10 @@ fn plot_body(
     // 値の塗り（SL4）の式は、はじめからずらす前の式で作ってある（位置 c は uPos）
     if ctx.flat_pos() != 0.0 && built.gpu2d.is_some() && !built.value_paint {
         if let (true, source) = &flat_gpu {
-            built.gpu2d = source.as_ref().and_then(|s| unshifted_gpu2d(s, &plot, &ctx));
+            built.gpu2d = source.as_ref().and_then(|s| match if logs.any() { log_axes::rewrite(s, logs, &space) } else { log_axes::Drawn::Keep } {
+                log_axes::Drawn::Plot(s) => unshifted_gpu2d(&s, &plot, &ctx),
+                _ => unshifted_gpu2d(s, &plot, &ctx),
+            });
         }
     }
     // 座標面の断面（SL12 の道 1）: 画素ごとの描き方は、代入する前の式と座標系の写像の GLSL にする（座標系・画面に置く座標の並び・
@@ -3440,7 +3522,9 @@ fn plot_body(
     // 同値類の行（文書 13 の QT0）: 情報の行の数と、⚙「類ごとに塗る」の画像（2D 表示で、核の形のときだけ）
     let class_out = relation::class::take();
     if let (Some(c), Some(spec)) = (&class_out, class_spec) {
-        if spec.paint && flat && raster_out.is_none() {
+        if spec.paint && flat && logs.any() {
+            expand::add_note("対数の軸では、類ごとの塗りは描きません");
+        } else if spec.paint && flat && raster_out.is_none() {
             let view = if spec.view.iter().all(|v| v.is_finite()) { spec.view } else { [domain[0], domain[1], domain[2], domain[3]] };
             raster_out = relation::class::paint(c, &consts, view, spec.px);
         }
@@ -3483,7 +3567,7 @@ fn plot_body(
         _ => Vec::new(),
     };
     // 次元を測る（文書 3 の I4）: 描くものは変えない
-    let dimension = measure_dimension(&plot, &built, flat, [domain[0], domain[1], domain[2], domain[3]], escape_drawn, escape_dimension, last_ifs.as_ref(), flags & FLAG_DIMENSION != 0);
+    let dimension = measure_dimension(&plot, &built, flat, [domain[0], domain[1], domain[2], domain[3]], escape_drawn, escape_dimension, last_ifs.as_ref(), flags & FLAG_DIMENSION != 0 && !logs.any());
     // 測地線（計画 N3）: 曲率の色分けと同じ図形で使える。欄の誤りは説明に出して、図形は描く
     let geodesic_vars = if curvature_available { geodesic_names(&plot, &space, &ctx) } else { String::new() };
     let geodesic_on = curvature_available && !geodesic_src.is_empty();
@@ -3549,7 +3633,12 @@ fn plot_body(
     // 2D の投影で、縦に立った面の代わりに引く線（mesh::flatten）
     outline.0.append(&mut inner.edge_lines);
     // ≠ で除いた所: 曲線なら白丸の点、面・領域なら点線（mark_excluded）
-    let excluded = expand::take_excluded();
+    let mut excluded = expand::take_excluded();
+    if logs.any() {
+        for (e, p) in &mut excluded {
+            (*e, *p) = (logs.expr(e, &space.shown()), logs.field(p));
+        }
+    }
     let mut holes = built.holes;
     let mut source_holes = built.source_holes;
     let mut source_dashed = built.source_dashed;
@@ -3755,8 +3844,13 @@ fn plot_body(
         (None, vector_source)
     };
     let limit = if let equation::Plot::Limit { report, .. } = &plot {
-        let (open, mut point) = report.marks();
+        let (mut open, mut point) = report.marks();
         let mut source = built.limit_source;
+        if logs.any() {
+            log_axes::map_line(&mut source, logs, dom);
+            log_axes::map_dots(&mut open, logs);
+            log_axes::map_dots(&mut point, logs);
+        }
         let source_target = coord.as_ref().map_or_else(Vec::new, |c| c.apply_line(&mut source, flat));
         let point_target = coord.as_ref().map_or_else(Vec::new, |c| c.apply_line(&mut point, flat));
         holes.extend(open);
@@ -3783,24 +3877,34 @@ fn plot_body(
     relation.diagram_available = drawn.as_ref().is_some_and(|d| d.available);
     // 矢印図（文書 13 の FN3）にできる行か・点の色分け（2D 表示だけ）
     relation.diagram_arrows = drawn.as_ref().map_or(0, |d| d.arrows);
-    if let Some(d) = shown_diagram.filter(|_| flat) {
+    if let Some(d) = shown_diagram.filter(|_| flat && !logs.any()) {
         relation.labels = d.label_anchors();
         relation.label_texts = d.labels.join("\n");
         relation.diagram_nodes = d.node_marks();
+    }
+    if logs.any() {
+        log_axes::map_dots(&mut relation.marks, logs);
+        log_axes::map_dots(&mut relation.holes, logs);
+        log_axes::map_line(&mut relation.lines, logs, dom);
     }
     marks.append(&mut relation.marks);
     holes.append(&mut relation.holes);
     extra.append(&mut relation.lines);
     // 凸性（文書 13 の PO1）: 2D 表示の、座標系を使わない 1 変数の関数の定義の行・2D の集合の定義の行。✗ の語を押したら弦の印
     if flat && coord.is_none() && domain.len() >= 4 {
-        let c = relation::order::convex::show(&plot, convex_spec, &convex_key, &space.with_hidden(&consts), [domain[0], domain[1], domain[2], domain[3]]);
+        let c = relation::order::convex::show(original.as_ref().unwrap_or(&plot), convex_spec, &convex_key, &space.with_hidden(&consts), [real[0], real[1], real[2], real[3]]);
         relation.convex = c;
+        if logs.any() {
+            log_axes::map_dots(&mut relation.convex.marks, logs);
+            log_axes::map_dots(&mut relation.convex.holes, logs);
+            log_axes::map_line(&mut relation.convex.lines, logs, dom);
+        }
         marks.append(&mut relation.convex.marks);
         holes.append(&mut relation.convex.holes);
         extra.append(&mut relation.convex.lines);
     }
     // 「写像か」の色分け（文書 13 の RL8）: 2D 表示の、座標系を使わない関係の行だけ。範囲は判定と同じ画面 V
-    if let (Some(spec), true) = (&relation_spec, flat && coord.is_none()) {
+    if let (Some(spec), true) = (&relation_spec, flat && coord.is_none() && !logs.any()) {
         relation.counts = relation::judge::fibres::show(expand::def_line().as_deref(), counts_spec, &space.with_hidden(&consts), spec.view);
     }
     let counts_raster = relation.counts.raster.take();
@@ -3867,10 +3971,10 @@ fn plot_body(
         if let equation::Plot::Envelope { equation, .. } = &plot {
             locus.equation = Ok(equation.clone()).into();
         }
-        if let equation::Plot::Locus(l) = &plot {
-            let (eq, ex) = locus_equation(l, &ctx, flags & FLAG_NO_REFINE != 0);
+        if let equation::Plot::Locus(l) = original.as_ref().unwrap_or(&plot) {
+            let (eq, ex) = locus_equation(l, real_ctx.as_ref().unwrap_or(&ctx), flags & FLAG_NO_REFINE != 0);
             locus.equation = eq;
-            if let Some(ex) = ex {
+            if let Some(ex) = ex.filter(|_| !logs.any()) {
                 draw_excluded(&ex, l, &ctx, &mut locus, &mut holes);
             }
         }
@@ -3879,7 +3983,7 @@ fn plot_body(
     // 2 次形式の行（文書 14 の LX10）の主軸: 原点を通る直線は表示範囲の箱の角まで。2D 表示の 3×3（切り口）と座標系を選んだ式には描かない
     let quadratic = equation::take_quadratic_form();
     let quadratic_axes = match &quadratic {
-        Some((q, true)) if coord.is_none() && !(flat && q.n == 3) => {
+        Some((q, true)) if coord.is_none() && !logs.any() && !(flat && q.n == 3) => {
             let axes = if flat { 2 } else { 3 };
             let reach = (0..axes).map(|i| dom.lo[i].abs().max(dom.hi[i].abs()).powi(2)).sum::<f64>().sqrt();
             linear_map::pack_parts(&q.parts(reach))
@@ -3889,10 +3993,13 @@ fn plot_body(
     let has_quadratic = quadratic.is_some();
     // 逆関数の枝（文書 13 の MP1）: 2D 表示の、1 変数の関数の定義の行と y = f⁻¹(x) の行。⚙ に出すか（使える行か）は、切っていても返す
     let mut inverse_branches = if flat && coord.is_none() && !surface_drawn && domain.len() == 6 {
-        Box::new(inverse_branches_of(source, &plot, domain, &space.shown(), &space.with_hidden(&consts), branch_on))
+        Box::new(inverse_branches_of(source, original.as_ref().unwrap_or(&plot), &real, &space.shown(), &space.with_hidden(&consts), branch_on))
     } else {
         Box::default()
     };
+    if logs.any() {
+        inverse_branches.to_log(logs, dom);
+    }
     // 入れ子の … の周期でくり返す点の点線の枝（文書 19 の EL4・D12）は、逆関数の枝と同じ欄（式の色の点線）で渡す
     if !nest_lines.is_empty() {
         let lines = &mut inverse_branches.lines;
@@ -4384,6 +4491,7 @@ fn figure_built(plot: &equation::Plot, row: &views::Row, space: &equation::Space
         knot_gap: 0.0,
         multiplicity: None,
         jump_ends: false,
+        logs: log_axes::Logs::default(),
     };
     let built = build(plot, &ctx)?;
     let mesh = match &built.shape {
@@ -6249,7 +6357,20 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
         }
         let left = TOTAL_STEPS - steps;
         let mut solve_to = |t1: f64| {
-            if (t1 - t0).abs() > 0.0 {
+            if (t1 - t0).abs() > 0.0 && ctx.logs.any() {
+                // 対数の軸（文書 25 の FV23b）: 小さい側でも点が足りるように、写した先で等間隔に近い時刻ごとに区切って解く
+                let mut pts = vec![(t0, init.clone())];
+                for t in log_axes::times(ctx.logs, o.one.and_then(|(x, _)| space.axes.iter().position(|&a| a == x)), (lo, hi), t0, t1) {
+                    let (from, y) = pts.last().cloned().expect("始めの点");
+                    let s = ode::solve(&mut f, from, &y, t, ode::Options { max_steps: opt.max_steps.min(left), ..opt });
+                    pts.extend(s.points.into_iter().skip(1));
+                    truncated |= s.truncated;
+                    if pts.last().is_none_or(|p| p.0 != t) {
+                        break;
+                    }
+                }
+                pts
+            } else if (t1 - t0).abs() > 0.0 {
                 let s = ode::solve(&mut f, t0, init, t1, ode::Options { max_steps: opt.max_steps.min(left), ..opt });
                 truncated |= s.truncated;
                 s.points
@@ -6381,7 +6502,7 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
         text
     });
     // 傾きの場（1 本の 1 階）: 格子の点に、向き (1, f) の同じ長さの線分
-    if let (Some((x, u)), 1) = (o.one, o.rhs.len()) {
+    if let (Some((x, u)), 1, false) = (o.one, o.rhs.len(), ctx.logs.any()) {
         let ax = |c: usize| space.axes.iter().position(|&a| a == c).unwrap_or(0);
         let (ix, iu) = (ax(x), ax(u));
         let m = 20;
@@ -6413,7 +6534,10 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
         }
     }
     let n = o.inits.len() - undefined - unreached;
-    let slope_field = o.one.is_some() && o.rhs.len() == 1;
+    let slope_field = o.one.is_some() && o.rhs.len() == 1 && !ctx.logs.any();
+    if o.one.is_some() && o.rhs.len() == 1 && ctx.logs.any() {
+        expand::add_note(&format!("傾きの場は、{}", log_axes::REFUSED));
+    }
     let mut kind = match (n, slope_field, o.boundary.is_some()) {
         (0, _, true) => "常微分方程式の境界値問題".to_string(),
         (_, _, true) => "常微分方程式の境界値問題の解曲線".to_string(),
@@ -6489,6 +6613,12 @@ impl Drop for FieldStyleReset {
 #[wasm_bindgen]
 pub fn flat_aspect(a: f64) {
     aspect::set(a);
+}
+
+/// 次の [`plot`] だけに効く、2D 表示の対数の軸（文書 25 の FV23b。[`log_axes`]）。対数にした軸の表示範囲は log₁₀ の値で渡す
+#[wasm_bindgen]
+pub fn flat_log(x: bool, y: bool) {
+    log_axes::set(x, y);
 }
 
 /// 表示範囲の幅（2D は横と縦、3D は 3 つの軸の長いほう）。2D の縦は、縦の倍率（[`aspect`]）を掛けた長さ
@@ -7917,6 +8047,8 @@ struct Ctx<'a> {
     multiplicity: Option<multiplicity::Style>,
     /// 2D の陽関数の曲線の、跳びの端に ○● を描くか（⚙ の値。既定は [`holes::JUMP_ENDS`]。文書 25 の FV20）
     jump_ends: bool,
+    /// 対数の軸の図を、本当の値の範囲で作っているか（文書 25 の FV23b。式を置き換えて描く行では、どちらも偽）
+    logs: log_axes::Logs,
 }
 
 impl Ctx<'_> {
@@ -8038,6 +8170,23 @@ struct Built {
     set_accumulation: Vec<f64>,
     /// 線形写像の行の鍵・部品・文（文書 14 の LX1。[`MeshResult`] の `linear`）
     linear: Option<Box<LinearOut>>,
+}
+
+impl InverseBranches {
+    /// 線を対数の軸に写す（部分ごとに。線の頂点の数が変わる。文書 25 の FV23b）
+    fn to_log(&mut self, logs: log_axes::Logs, dom: mesh::Domain) {
+        let old = std::mem::take(&mut self.lines);
+        for p in self.parts.chunks_exact_mut(4) {
+            let (a, n) = (p[0] as usize, p[1] as usize);
+            let mut line = old[3 * a..3 * (a + n)].to_vec();
+            log_axes::map_line(&mut line, logs, dom);
+            if !self.lines.is_empty() {
+                self.lines.extend([f32::NAN; 3]);
+            }
+            (p[0], p[1]) = ((self.lines.len() / 3) as u32, (line.len() / 3) as u32);
+            self.lines.extend(line);
+        }
+    }
 }
 
 impl Built {

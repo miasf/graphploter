@@ -197,6 +197,8 @@ export interface SavedState {
   view2d?: View2d
   /** 2D の縦の倍率（文書 25 の FV23a。縦の 1 目盛りが横の何倍の長さに映るか）。1 なら無し */
   aspect2d?: number
+  /** 2D の対数の軸（横・縦。文書 25 の FV23b。どちらもふつうなら書かない） */
+  log2d?: [boolean, boolean]
   /**
    * 深い拡大（文書 3 の K1）: 中心の 10 進の文字列と、画面の高さ h · 10^k。深い拡大の間だけ（view2d はその f64 の近似。古い版はそれで開く）
    */
