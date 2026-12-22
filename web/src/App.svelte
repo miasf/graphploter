@@ -85,6 +85,7 @@
     RelationView,
 } from './lib/types'
   import { validRange } from './lib/valueColor'
+  import { valueDefinitionNames } from './lib/valueDefs'
   import { savedMultiplicity } from './lib/multiplicityText'
   import { savedRelation, usesAsRelation } from './lib/relationText'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, hiddenOf, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, type DrawMode, type FractalOptions, type FractalZoom, drawModeFlags, PLOT_DIRECTIONAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_LOCUS_EQUATION, PLOT_RIEMANN, PLOT_DIMENSION, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX } from './lib/types'
@@ -2624,12 +2625,12 @@
     if (!item.visible && !item.param && !looksLikeParam(item.latex) && !item.auxSurfaceRow) {
       item.stale = true
       item.sequenceTable = undefined
-      const previous = sourceDefinitionName(lastDefSource.get(item.id) ?? '')
+      const previous = lastDefSource.has(item.id)
       // 計算はしないが、式の書き方の誤りだけは今の式で調べ直す（範囲の欄を直したのに、前の誤りが残って見えないように）。
       // 計算の誤りは分からないので、表示したときに計算し直すまで出さない
       try {
         const source = latexToText(item.latex)
-        const definition = sourceDefinitionName(source)
+        const definition = sourceDefinitionName(source) ?? valueDefs.get(item.id) ?? null
         if (definition || previous) noteDefinition(item, definition, source)
         item.error = undefined
       } catch (e) {
@@ -2740,6 +2741,19 @@
   }
 
   /**
+   * 引数の無い定義の行（行列 A = (…)・ベクトル・C = AB・h = f ∘ g）: 行の id → 名前（#384）。隠した行は計算しないので、
+   * 計算エンジンの答え（it.def）が無くても、式の形だけで定義と分かるようにする（関数・集合・数列の定義の sourceDefinitionName と同じ役目）
+   */
+  const valueDefs = $derived.by(() => {
+    const rows = items.filter((it) => !isAux(it) && !it.param)
+    const sources = rows.map((it) => engineTextOf(it.latex))
+    const heads = sources.map((s) => (s === null ? null : sourceDefinitionName(s)))
+    const plain = sources.map((s, k) => (heads[k] === null ? s : null))
+    const functions = heads.flatMap((n) => (n === null ? [] : [n.replace(/^\{|\}$/g, '')]))
+    return new Map(valueDefinitionNames(plain, functions).flatMap((n, k): [number, string][] => (n === null ? [] : [[rows[k].id, n]])))
+  })
+
+  /**
    * 同じ名前の定義が上の行にある行（文書 3 の Y3 で見つけた）: 行の id → 名前と、上の行の番号（0 から）。
    * 上の行の定義が使われ、下の行は知らせなしに方程式（f(z) = z³ は陰関数）として読まれていたので、下の行に一言出す。
    * 数列の行（a_1 = 1 と a_{n+1} = 2a_n）は同じ名前で何行も書くので入れない。パラメータは別に誤りにしている
@@ -2764,7 +2778,7 @@
   function defNameOf(it: PlotItem): string | null {
     if (it.def) return it.def
     try {
-      return sourceDefinitionName(latexToText(it.latex))
+      return sourceDefinitionName(latexToText(it.latex)) ?? valueDefs.get(it.id) ?? null
     } catch {
       return null
     }
