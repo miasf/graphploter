@@ -1,6 +1,6 @@
 <script lang="ts">
   // 商の行（群で割った商は文書 27 の NQ2、同一視で割った商は NQ3）の ⚙ の項目: 見方・強調する点 a・ℤ/nℤ の +k の矢印・ℚ の分母の上限
-  // 鍵と既定の値は core/src/views/quotient.rs（view・a・step・q）と同じ。選んでも項目の位置が動かないよう、使えない項目は薄くするだけにする
+  // 鍵と既定の値は core/src/views/quotient.rs（view・a・step・q。曲線の行は quotient/trace.rs の t0・t1）と同じ。選んでも項目の位置が動かないよう、使えない項目は薄くするだけにする
   import NumberInput from '../NumberInput.svelte'
   import type { ViewPanelProps } from './panels'
 
@@ -8,8 +8,10 @@
 
   const view = $derived(item.view ?? {})
   const kind = $derived(item.kind ?? '')
-  /** 類の行（点は行に書いてある） */
-  const point = $derived(/の類（|^(?:同じ|違う)類/.test(kind))
+  /** 商の上の曲線の行 [(t, kt)]_X（文書 27 の NQ4） */
+  const curve = $derived(/^\[.*\] の(?:直線|曲線)（/.test(kind))
+  /** 類の行・2 つの類の距離の行（点は行に書いてある） */
+  const point = $derived(curve || /の類（|^(?:同じ|違う)類|^d\(\[/.test(kind))
   const clock = $derived(/円周の上の点/.test(kind) && !point)
   /** 商でない S^n・D^n の行（見方は無い） */
   const plain = $derived(/^[SD][¹²]（/.test(kind))
@@ -27,6 +29,19 @@
   </label>
   {#if point}
     <p class="hint">同じ図に商の行があれば、その行の見方に合わせます</p>
+    {#if curve}
+      {#each [['t0', 't の始まり'], ['t1', 't の終わり']] as const as [key, name] (key)}
+        <label class="line">
+          <span class="name">{name}</span>
+          <input
+            type="text"
+            value={String(view[key] ?? '')}
+            placeholder="自動。数かスライダーの名前"
+            onchange={(e) => onView({ [key]: e.currentTarget.value.trim() || undefined })}
+          />
+        </label>
+      {/each}
+    {/if}
   {:else}
     <label class="line">
       <span class="name">点 a の類</span>

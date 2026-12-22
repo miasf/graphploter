@@ -24,23 +24,42 @@ pub fn coords(a: V2, b: V2, p: V2) -> V2 {
 }
 
 /// 基底を縮める（ガウスの方法）: 同じ格子の、いちばん短い 2 本
-pub fn reduce(mut a: V2, mut b: V2) -> (V2, V2) {
+pub fn reduce(a: V2, b: V2) -> (V2, V2) {
+    reduction(a, b).0
+}
+
+/// [`reduce`] と、縮めた 2 本を元の基底で書いた整数の係数 $(m, n)$（$ma + nb$）の行。係数が正確に書けないほど大きくなる前に止まる
+/// （厳密値の基底を縮める側は、係数から作り直した基底で、係数が変わらなくなるまで繰り返す）
+pub fn reduction(mut a: V2, mut b: V2) -> ((V2, V2), [V2; 2]) {
     let dot = |a: V2, b: V2| a[0] * b[0] + a[1] * b[1];
+    let mut u = [[1.0, 0.0], [0.0, 1.0]];
     loop {
         if dot(b, b) < dot(a, a) {
             std::mem::swap(&mut a, &mut b);
+            u.swap(0, 1);
         }
         let k = (dot(a, b) / dot(a, a)).round();
         if k == 0.0 || !k.is_finite() {
-            return (a, b);
+            return ((a, b), u);
         }
         let next = [b[0] - k * a[0], b[1] - k * a[1]];
+        let row = [u[1][0] - k * u[0][0], u[1][1] - k * u[0][1]];
         // 丸めで行ったり来たりしない
-        if dot(next, next) >= dot(b, b) {
-            return (a, b);
+        if dot(next, next) >= dot(b, b) || row.iter().any(|v| v.abs() > 1e15) {
+            return ((a, b), u);
         }
-        b = next;
+        (b, u[1]) = (next, row);
     }
+}
+
+/// 縮めた基底 a, b で、差 d（座標はどちらも $\pm\frac12$ くらいまで）にいちばん近い格子点の候補の係数 $(i, j)$。
+/// 丸めの誤差で落とさないよう少し広めに返すので、同じ長さかは呼ぶ側が元の値で決める
+pub fn candidates(a: V2, b: V2, d: V2) -> Vec<[i64; 2]> {
+    let far = |[i, j]: [i64; 2]| (d[0] - i as f64 * a[0] - j as f64 * b[0]).hypot(d[1] - i as f64 * a[1] - j as f64 * b[1]);
+    let all: Vec<[i64; 2]> = (-2..=2).flat_map(|i| (-2..=2).map(move |j| [i, j])).collect();
+    let least = all.iter().map(|c| far(*c)).fold(f64::INFINITY, f64::min);
+    let near = least + 1e-9 * (a[0].hypot(a[1]) + least);
+    all.into_iter().filter(|c| far(*c) <= near).collect()
 }
 
 /// d にいちばん近い格子点の全部（同じ近さなら 2 個以上。小さい順）。代表の差を丸めるだけでは斜めの格子で外れるので、
@@ -174,6 +193,24 @@ mod tests {
         close(a[0].hypot(a[1]), 1.0);
         close(b[0].hypot(b[1]), 1.0);
         close(det(a, b).abs(), 1.0);
+    }
+
+    #[test]
+    fn the_reduction_is_written_in_the_old_basis() {
+        // ⟨(1,0),(9/10,1/10)⟩ の縮めた基底は (1/10,−1/10) と (1/2,1/2)
+        let (a, b) = ([1.0, 0.0], [0.9, 0.1]);
+        let ((p, q), u) = reduction(a, b);
+        close(p[0].hypot(p[1]), 0.02f64.sqrt());
+        close(q[0].hypot(q[1]), 0.5f64.sqrt());
+        for (v, [m, n]) in [(p, u[0]), (q, u[1])] {
+            close(v[0], m * a[0] + n * b[0]);
+            close(v[1], m * a[1] + n * b[1]);
+        }
+        assert_eq!((u[0][0] * u[1][1] - u[0][1] * u[1][0]).abs(), 1.0);
+        // もう縮んでいれば、そのまま
+        assert_eq!(reduction([1.0, 0.0], [0.0, 1.0]).1, [[1.0, 0.0], [0.0, 1.0]]);
+        assert_eq!(candidates([1.0, 0.0], [0.0, 1.0], [0.5, 0.5]).len(), 4);
+        assert_eq!(candidates([1.0, 0.0], [0.0, 1.0], [0.5, 0.2]).len(), 2);
     }
 
     #[test]

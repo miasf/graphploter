@@ -1,7 +1,7 @@
 // 集合の行（文書 26 の SN5a・SN5）のテスト。実行: npm test -- latexSets
 // 1. 入力欄の書き方が、計算エンジン（core/src/views/numbers.rs）の読む文になること 2. 新しく打った行の印（views/lineMark.ts）
 import { latexToSetText, latexToText } from './latex.ts'
-import { followedViews, sameQuotient } from './views/quotientFollow.ts'
+import { followedViews, joinedFrame, sameQuotient } from './views/quotientFollow.ts'
 import { viewDefinitionName } from './views/viewNames.ts'
 import { isSingleSet, readsAsPair, rowText, wantsPixel, withLineMark } from './views/lineMark.ts'
 
@@ -100,6 +100,29 @@ check('保存した行', withLineMark(undefined, '\\mathbb R', '\\mathbb{R}'), u
 check('印のある行', withLineMark({ line: true }, '\\mathbb R', '\\mathbb{R}'), { line: true })
 
 check('画素の幅を知らせる行', ['ℤ', 'ℤ×ℤ', 'A=ℚ', 'A', '(0,∞)', 'y=x', 'x∈ℤ', 'ℝ∖⦃0⦄'].map(wantsPixel), [true, true, true, true, true, false, false, false])
+
+// 2 つの類の平らな距離・商の上の直線（文書 27 の NQ4。core/tests/view_quotient_moves.rs が同じ文を読む）
+{
+  const r = '\\mathbb{R}/\\mathbb{Z}'
+  check('平らな距離', latexToText(`d\\left(\\left[\\frac14\\right]_{${r}},\\left[\\frac78\\right]_{${r}}\\right)`).replace(/\s/g, ''), 'd([((1)/(4))]_(ℝ/ℤ),[((7)/(8))]_(ℝ/ℤ))')
+  check('短い括弧', latexToText(`d([\\frac14]_{${r}},[\\frac78]_{${r}})`).replace(/\s/g, ''), 'd([((1)/(4))]_(ℝ/ℤ),[((7)/(8))]_(ℝ/ℤ))')
+  check('名前つきと式', latexToText(`d\\left(\\left[a\\right]_{T},\\left[(0,b)\\right]_{${r}\\times\\mathbb{R}}\\right)`).replace(/\s/g, ''), 'd(@class(a,T),[(0,b)]_(ℝ/ℤ×ℝ))')
+  check('関数の d は今までどおり', latexToText('d\\left(x,y\\right)'), 'd(x,y)')
+  check('関係の類の d も今までどおり', latexToText('d\\left(\\left[a\\right]_{\\sim},\\left[b\\right]_{\\sim}\\right)').replace(/\s/g, ''), 'd(@class(a,∼),@class(b,∼))')
+  check('直線', latexToText('\\left[\\left(t,kt\\right)\\right]_{\\mathbb{R}^2/\\mathbb{Z}^2}'), '[(t,kt)]_(ℝ^(2)/ℤ^(2))')
+  const row = (id: number, latex: string, view?: string) => ({ id, source: latexToText(latex), view, visible: true })
+  const rows = [row(1, r, 'domain'), row(2, `d([a]_{${r}},[b]_{${r}})`), row(3, 'd(x,y)'), row(4, `T=${r}`), row(5, 'd([a]_T,[b]_T)')]
+  check('距離の行も見方に合わせる', [...followedViews(rows)], [[2, 'domain,glued'], [5, 'domain,glued']])
+  check('一緒に貼る行', sameQuotient(rows, 1), [2, 4, 5])
+  // 貼る動きは一緒に、t は曲線の行だけ
+  const space = { name: '貼る', count: 49, lead: 0, k: 48 }
+  const curve = { name: 't', count: 169, lead: 49, k: 168 }
+  check('貼る途中', joinedFrame({ ...space, k: 10 }, curve), 10)
+  check('貼り終わったら全部', joinedFrame(space, { ...curve, k: 47 }), 168)
+  check('t が進んでいる所は動かさない', joinedFrame(space, { ...curve, k: 90 }), 90)
+  check('t が進む間は貼り終わったまま', joinedFrame({ ...curve, k: 60 }, { ...space, k: 3 }), 48)
+  check('貼る動きの無い曲線', joinedFrame({ ...space, k: 3 }, { ...curve, lead: 0, count: 120, k: 119 }), 119)
+}
 
 // 類の行は、同じ図の商の行の見方に合わせる（views/quotientFollow.ts）
 {

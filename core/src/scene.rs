@@ -270,6 +270,8 @@ pub enum Write {
     Setting(String),
     /// スライダーの名前
     Param(String),
+    /// スライダーの名前。点は商の貼った形（円・円柱・トーラス）の上にあり、つまんだ所を機能に聞いて元の値に戻す（`views/quotient/moves.rs`）
+    Turn(String),
 }
 
 /// つかめる点（式の中の数・設定・スライダーに書き戻す）
@@ -321,6 +323,8 @@ pub struct Scene {
     pub cells: Option<Cells>,
     pub labels: Vec<Label>,
     pub frames: Option<Frames>,
+    /// ▶ と棒に出さない、前のほうのコマの数（商の曲線の行: 商の行の「貼る」▶ に付いていくためのコマ）
+    pub lead: usize,
     pub graphs: Vec<MiniSeries>,
     pub handles: Vec<InputPoint>,
     pub actions: Vec<Action>,
@@ -415,7 +419,7 @@ impl Scene {
         }
         if let Some(f) = &self.frames {
             let n = f.times.len();
-            if n == 0 || f.at >= n {
+            if n == 0 || f.at >= n || self.lead >= n {
                 return bad("コマの数か、初めのコマの番号が合いません");
             }
             if !f.texts.is_empty() && f.texts.len() != n {
@@ -471,6 +475,7 @@ impl Scene {
             ("cells", cells),
             ("labels", arr(labels)),
             ("frames", frames),
+            ("lead", self.lead.to_string()),
             ("graphs", arr(graphs)),
             ("handles", arr(handles)),
             ("actions", arr(self.actions.iter().map(action_json))),
@@ -636,6 +641,7 @@ fn write_json(w: &Write) -> String {
         Write::Number(k) => obj(&[("number", k.to_string())]),
         Write::Setting(s) => obj(&[("setting", text(s))]),
         Write::Param(s) => obj(&[("param", text(s))]),
+        Write::Turn(s) => obj(&[("turn", text(s))]),
     }
 }
 

@@ -31,6 +31,8 @@
 
   const count = $derived(scene ? frameCount(scene) : 0)
   const times = $derived(scene?.frames ? part(scene, scene.frames.times) : new Float32Array())
+  /** ▶ と棒の初めのコマ（その前のコマは、ほかの行の ▶ に付いていくときだけ出る） */
+  const lead = $derived(scene?.lead ?? 0)
   /** 今のコマ */
   const k = $derived(Math.min(Math.max(count - 1, 0), item.viewFrame ?? scene?.frames?.start ?? 0))
   const bound = $derived(item.fieldExprs?.viewFrame !== undefined)
@@ -45,13 +47,13 @@
   function play() {
     if (playing) return stop()
     playing = true
-    if (k >= count - 1) onFrame(0)
+    if (k >= count - 1 || k < lead) onFrame(lead)
     let from = k
     let t0 = performance.now()
     const step = (now: number) => {
       if (!playing) return
       // 途中でコマの数が変わったら、今の所から数え直す
-      const every = playInterval(count)
+      const every = playInterval(count - lead)
       const next = Math.min(count - 1, from + Math.floor((now - t0) / every))
       if (next > k) onFrame(next)
       else if (next < k) [from, t0] = [k, now]
@@ -98,13 +100,13 @@
       <span class="name">{scene.frames!.name}</span>
       <input
         type="range"
-        min="0"
+        min={lead}
         max={count - 1}
         step="1"
         value={k}
         disabled={bound}
         title={bound ? '欄に式を書いています（欄に数を書くと式が外れます）' : undefined}
-        aria-label="{scene.frames!.name}（{count} コマ）"
+        aria-label="{scene.frames!.name}（{count - lead} コマ）"
         oninput={(e) => {
           stop()
           onFrame(e.currentTarget.valueAsNumber)
@@ -117,7 +119,7 @@
           label={scene.frames!.name}
           onChange={(v) => {
             stop()
-            onFrame(nearestFrame(times, v))
+            onFrame(lead + nearestFrame(times.subarray(lead), v))
           }}
           {...field('viewFrame')}
         />
@@ -129,7 +131,7 @@
         disabled={bound || !item.visible}
         onclick={play}
         aria-label={playing ? '止める' : `${scene.frames!.name}を進める`}
-        title={playing ? '止める' : `${shortNumber(times[0], 4)} から ${shortNumber(times[count - 1], 4)} まで進める`}>{playing ? '❚❚' : '▶'}</button
+        title={playing ? '止める' : `${shortNumber(times[lead], 4)} から ${shortNumber(times[count - 1], 4)} まで進める`}>{playing ? '❚❚' : '▶'}</button
       >
     </div>
   {/if}

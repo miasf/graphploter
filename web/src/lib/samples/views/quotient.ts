@@ -1,4 +1,4 @@
-// 商のサンプル（群で割った商は文書 27 の NQ2、同一視で割った商は NQ3）。欄の題名（samples.ts の SAMPLE_GROUPS の title）ごとに書くと、その欄の終わりに足される
+// 商のサンプル（群で割った商は文書 27 の NQ2、同一視で割った商は NQ3、点をつまむ・平らな距離・商の上の直線は NQ4）。欄の題名（samples.ts の SAMPLE_GROUPS の title）ごとに書くと、その欄の終わりに足される
 import type { ViewSamples } from './index.ts'
 
 const slider = (min: number, max: number, step = 0.01) => ({
@@ -109,6 +109,58 @@ export const SAMPLES: ViewSamples = {
         { latex: 'b=0.7', param: 'b', options: slider(0, 3.14) },
         { latex: String.raw`S^1/\left(p\sim-p\right)`, options: { color: PURPLE, lineWidth: 4 } },
         { latex: String.raw`\left[\left(\cos b,\sin b\right)\right]_{S^1/\left(p\sim-p\right)}`, options: { color: RED } },
+      ],
+    },
+    {
+      label: '円の点をつまんで回すと、数直線の点も動く — 円を 1 周するごとに a が 6 増える（赤い点はどれもつまめる。数直線の点は 6 ずつ離れた同じ類）',
+      flat: true,
+      view: { dims: 3, half: 5, xy: [-5, 5, -3.6, 3.6] },
+      items: [
+        { latex: 'a=1.2', param: 'a', options: slider(-12, 12, 0.1) },
+        { latex: String.raw`\mathbb{R}/6\mathbb{Z}`, options: { color: BLUE, lineWidth: 4 } },
+        { latex: String.raw`\frac{\mathbb{R}}{6\mathbb{Z}}`, options: { color: GREEN, view: { view: 'cover' } } },
+        { latex: String.raw`\left[a\right]_{\mathbb{R}/6\mathbb{Z}}`, options: { color: RED } },
+      ],
+    },
+    {
+      label: '円の上の 2 点の近さ — 短いほうの弧の長さ。点が真向かいに来ると、最短の道が 2 本になって左右が入れ替わる（点をつまんで動かす）',
+      flat: true,
+      view: { dims: 3, half: 1.6, xy: [-1.7, 1.7, -1.25, 1.25] },
+      items: [
+        { latex: 'a=0.5', param: 'a', options: slider(-6, 6, 0.1) },
+        { latex: 'b=2.7', param: 'b', options: slider(-6, 6, 0.1) },
+        { latex: String.raw`\mathbb{R}/6\mathbb{Z}`, options: { color: BLUE, lineWidth: 3 } },
+        { latex: String.raw`d\left(\left[a\right]_{\mathbb{R}/6\mathbb{Z}},\left[b\right]_{\mathbb{R}/6\mathbb{Z}}\right)`, options: { color: RED } },
+      ],
+    },
+    {
+      label: '正方形のトーラスでいちばん遠い点 — 真ん中では角への最短の道が 4 本。点を右へ引くと 2 本、上にも引くと 1 本（辺を越えると反対側から入る）',
+      flat: true,
+      view: { dims: 3, half: 1, xy: [-0.35, 1.35, -0.15, 1.15] },
+      items: [
+        { latex: 'a=0.5', param: 'a', options: slider(-1, 2, 0.05) },
+        { latex: 'b=0.5', param: 'b', options: slider(-1, 2, 0.05) },
+        { latex: String.raw`\mathbb{R}^2/\mathbb{Z}^2`, options: { color: BLUE, view: { view: 'domain' } } },
+        { latex: String.raw`d\left(\left[\left(a,b\right)\right]_{\mathbb{R}^2/\mathbb{Z}^2},\left[\left(0,0\right)\right]_{\mathbb{R}^2/\mathbb{Z}^2}\right)`, options: { color: RED } },
+      ],
+    },
+    {
+      label: 'トーラスに巻く直線 — 傾き k が分数なら必ず閉じて、分母と分子が 2 つの向きの周の数になる（▶ で t が進む。k を替えて巻き数を見る）',
+      view: { dims: 3, half: 3.2 },
+      items: [
+        { latex: 'k=1.5', param: 'k', options: slider(-3, 3, 0.25) },
+        { latex: String.raw`\mathbb{R}^2/\mathbb{Z}^2`, options: { color: PURPLE } },
+        { latex: String.raw`\left[\left(t,kt\right)\right]_{\mathbb{R}^2/\mathbb{Z}^2}`, options: { color: RED, lineWidth: 4 } },
+      ],
+    },
+    {
+      label: '閉じない直線 — 傾き √2 では、正方形の辺を越えるたびに違う高さから入り、同じ点に戻らない（▶。緑は √2 に近い 7/5 で、5 周と 7 周で閉じる）',
+      flat: true,
+      view: { dims: 3, half: 1, xy: [-0.35, 1.35, -0.15, 1.15] },
+      items: [
+        { latex: String.raw`\mathbb{R}^2/\mathbb{Z}^2`, options: { color: BLUE, view: { view: 'domain' } } },
+        { latex: String.raw`\left[\left(t,\sqrt2t\right)\right]_{\mathbb{R}^2/\mathbb{Z}^2}`, options: { color: RED } },
+        { latex: String.raw`\left[\left(t,\frac75t\right)\right]_{\mathbb{R}^2/\mathbb{Z}^2}`, options: { color: GREEN } },
       ],
     },
   ],

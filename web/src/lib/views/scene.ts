@@ -82,8 +82,11 @@ export interface SceneGraph {
   follow: 'frames' | number | null
 }
 
-/** つかんだ点の座標 1 つの書き込む先: 行の中の k 番目の数・item.view の鍵・スライダーの名前・無し */
-export type SceneWrite = { number: number } | { setting: string } | { param: string } | null
+/**
+ * つかんだ点の座標 1 つの書き込む先: 行の中の k 番目の数・item.view の鍵・スライダーの名前・商の貼った形の上の点のスライダーの名前
+ * （つまんだ所を計算エンジンが元の値に戻す。文書 27 の NQ4）・無し
+ */
+export type SceneWrite = { number: number } | { setting: string } | { param: string } | { turn: string } | null
 
 /** 式の下のボタン（どれか 1 つの鍵だけがある。式は LaTeX） */
 export type SceneAction = { label: string } & (
@@ -113,6 +116,8 @@ export interface SceneHead {
   /** 図の中の札（座標は元の座標） */
   labels: { at: [number, number, number]; text: string; role: SceneRole }[]
   frames: SceneFrames | null
+  /** ▶ と棒に出さない、前のほうのコマの数（商の行の「貼る」▶ に付いていくためのコマ。文書 27 の NQ4） */
+  lead?: number
   graphs: SceneGraph[]
   /** つかめる点（座標は元の座標） */
   handles: { at: [number, number, number]; write: [SceneWrite, SceneWrite, SceneWrite] }[]

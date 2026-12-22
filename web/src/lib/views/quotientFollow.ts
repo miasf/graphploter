@@ -28,6 +28,18 @@ type Part = { name?: string; space: string; point: boolean }
 /** 行が商の行（point: false）か類の行（point: true）なら、その商の文 */
 function read(source: string): Part | null {
   const t = source.replace(/\s+/g, '')
+  // 2 つの類の平らな距離 d([p]_X,[q]_X)（NQ4）
+  if (t.startsWith('d(') && t.endsWith(')')) {
+    const inner = t.slice(2, -1)
+    let depth = 0
+    const at = [...inner].findIndex((c) => {
+      depth += '([⦃⟨'.includes(c) ? 1 : ')]⦄⟩'.includes(c) ? -1 : 0
+      return c === ',' && depth === 0
+    })
+    if (at < 0) return null
+    const parts = [[...inner].slice(0, at).join(''), [...inner].slice(at + 1).join('')].map(read)
+    return parts.every((p) => p?.point) ? (parts.find((p) => p!.space.includes('/')) ?? parts[0]) : null
+  }
   if (t.startsWith('[')) {
     const at = t.lastIndexOf(']_(')
     const space = at > 0 && t.endsWith(')') ? t.slice(at + 3, -1) : ''
@@ -68,6 +80,29 @@ export function followedViews(rows: readonly QuotientRow[]): Map<number, string>
     if (views.length > 0) out.set(id, [...new Set(views)].sort().join(','))
   }
   return out
+}
+
+/** 行のコマ: 名前・数・▶ に出さない前のほうの数（Scene.lead）・今のコマ */
+export interface RowFrames {
+  name: string
+  count: number
+  lead: number
+  k: number
+}
+
+/** 行の「貼る」コマの数（商の行と類の点は全部のコマ、商の上の曲線は前のほう、貼る動きが無ければ 0） */
+const glueCount = (r: RowFrames) => (r.lead > 0 ? r.lead : r.name === 't' ? 0 : r.count)
+
+/**
+ * 行 from のコマが k になったとき、同じ商の行 to のコマ。貼る動きだけを一緒に進める: 曲線の行（t のコマが後ろに続く）は、貼り終わったら
+ * 全部を見せるコマに戻し、t が進んでいる間は、ほかの行を貼り終わった形のままにする（NQ4）
+ */
+export function joinedFrame(from: RowFrames, to: RowFrames): number {
+  const [a, b] = [glueCount(from), glueCount(to)]
+  if (a === 0 || b === 0) return to.k
+  const last = from.k >= a - 1
+  if (to.lead > 0 && last) return to.k >= to.lead ? to.k : to.count - 1
+  return last ? b - 1 : Math.min(from.k, b - 1)
 }
 
 /** 行 id と同じ商の、ほかの行（貼る動きを一緒に進める） */

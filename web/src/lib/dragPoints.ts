@@ -23,6 +23,20 @@ export type Handle =
   | { kind: 'complex'; param: string; at: Vec3 }
   /** 分野ごとの見方の点（文書 25 の FV0b）: 座標ごとに、行の中の k 番目の数・⚙ の値・スライダーへ書き戻す（App の moveSceneHandle） */
   | { kind: 'text'; at: Vec3; write: readonly SceneWrite[] }
+  /**
+   * 商の類の点（文書 27 の NQ4）: 成分ごとのスライダーの名前（スライダー 1 つでない成分は null）。glued なら貼った形（円・円柱・トーラス）の上の点。
+   * 新しい値は計算エンジンに聞く（evalExpr.ts の quotientMove）
+   */
+  | { kind: 'class'; at: Vec3; names: [string | null, string | null]; glued: boolean }
+
+/** 商の類の点の取っ手（計算エンジンの handles の 1 つから）。動かせないスライダー（`sliders` に無い名前）を使うなら null */
+export function classHandle(at: Vec3, write: readonly SceneWrite[], sliders: ReadonlySet<string>): Handle | null {
+  const name = (w: SceneWrite | undefined) => (w && 'turn' in w ? w.turn : w && 'param' in w ? w.param : null)
+  const names: [string | null, string | null] = [name(write[0]), name(write[1])]
+  const used = names.filter((n) => n !== null)
+  if (used.length === 0 || used.some((n) => !sliders.has(n))) return null
+  return { kind: 'class', at, names, glued: write.some((w) => w !== null && 'turn' in w) }
+}
 
 /** 取っ手の輪の当たり判定（CSS の画素。D6。タッチは指が太いので広く） */
 export const HANDLE_HIT_PX = { mouse: 12, touch: 20 } as const
@@ -186,6 +200,7 @@ export function valuesFor(h: Handle, p: Vec3, now: Record<string, number>, pixel
     case 'julia':
     case 'complex':
     case 'text':
+    case 'class':
       return null
   }
 }
