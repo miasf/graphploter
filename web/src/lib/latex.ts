@@ -267,6 +267,12 @@ function tokenize(src: string): Token[] {
   return fillUnitIntegrands(normalizeLeadingDifferentials(fractionDifferentials(limitEvalNotations(indicatorValues(symbolNotations(toks))))))
 }
 
+/** 括弧の無い関数の引数がそこで終わる、座標・角・媒介変数の文字（計算エンジンの parser.rs の is_coordinate_letter と同じ） */
+const BARE_COORDINATES = new Set([
+  'x', 'y', 'z', 'w', 't', 'u', 'v', 's', 'r', 'X', 'Y', 'Z',
+  '\\theta', '\\vartheta', '\\phi', '\\varphi', '\\rho', '\\varrho', '\\tau', '\\psi',
+])
+
 /** L システムの文字列の中で、MathLive が文字の代わりに書き出す命令（文書 3 の I0） */
 const LSYSTEM_CHARS: Record<string, string> = {
   '\\textbar': '|', '\\vert': '|', '\\mid': '|', '\\lvert': '|', '\\rvert': '|', '\\lbrack': '[', '\\rbrack': ']',
@@ -907,6 +913,8 @@ class Converter {
   private bars = 0
   /** 直前にコーシーの主値の印 \PV があったか（次の積分を主値にする） */
   private pv = false
+  /** 直前に読んだ関数の名前（\sin・\log_2・\operatorname{sinc}）の次の字句の位置（[`endsBareArgument`]） */
+  private bareFrom = -1
 
   private toks: Token[]
 
@@ -929,6 +937,20 @@ class Converter {
   private afterValue(): boolean {
     const t = this.out.trimEnd()
     return /[\w)!.]$/.test(t)
+  }
+
+  /**
+   * 今読んだ間隔 `\,`・`\ ` が、括弧の無い関数の引数を区切っているか: 関数の名前と間隔の間が係数の積（`\cos a\,v`・`\sin^2 a_n\,x`）で、
+   * 後ろが座標の文字のとき。計算エンジンは cos av を cos(av) と読む（#377）が、書き手が間を空けたものは cos(a)·v のまま `*` で分ける。
+   * 係数の文字が無い `\sin 2\,t`・`\sin 2\pi\,x` は、今までどおり sin(2t)・sin(2πx)
+   */
+  private endsBareArgument(): boolean {
+    if (this.bareFrom < 0) return false
+    let next = this.i
+    while (SPACES.has(this.toks[next] ?? '') || this.toks[next] === '~') next++
+    if (!BARE_COORDINATES.has(this.toks[next] ?? '')) return false
+    const run = coefficientRun(this.toks, this.bareFrom)
+    return run.end === this.i - 1 && run.letters > 0
   }
 
   /** end のトークン（'}' や '\right'）が来るまで変換する */
@@ -1670,6 +1692,10 @@ class Converter {
     }
 
     // ---- コマンド ----
+    if (SPACES.has(t) && this.endsBareArgument()) {
+      this.out += '*'
+      return
+    }
     const name = t.slice(1)
     // 集合の上限・下限・最大・最小（順序。文書 13 の PO0）: \sup S・\inf\left(S\right)・\sup_{\preceq}S → @supof(S)・@infof(S)・@supof(S,≼)。
     // \max・\min は、引数が名前 1 つ（\max S・\max(S)）のときだけ（\max(a,b) は今までどおり 2 つの数の大きいほう）
@@ -1759,6 +1785,7 @@ class Converter {
     // 常用対数 \lg x = log₁₀ x（文書 21 の RD1。計算エンジンの log は常用対数）
     if (name === 'lg') {
       this.out += ' log '
+      this.bareFrom = this.i
       return
     }
     if (FUNCTIONS.has(name)) {
@@ -1769,6 +1796,7 @@ class Converter {
         if (!arc) throw new LatexError(`\\${name}^{-1} はまだ使えません（逆関数なら、${name === 'sec' ? '\\arccos\\left(\\frac{1}{x}\\right)' : name === 'csc' ? '\\arcsin\\left(\\frac{1}{x}\\right)' : name === 'cot' ? '\\arctan\\left(\\frac{1}{x}\\right)' : '逆関数の名前'} のように書いてください）`)
         this.i += this.toks[this.i + 1] === '{' ? 5 : 3
         this.out += ` ${arc} `
+        this.bareFrom = this.i
         return
       }
       // 底のある対数 \log_{b} x = ln x / ln b（#164）
@@ -1776,9 +1804,11 @@ class Converter {
         this.i++
         const base = this.arg()
         this.out += ` @logbase(${base}) `
+        this.bareFrom = this.i
         return
       }
       this.out += ` ${name} `
+      this.bareFrom = this.i
       return
     }
     // 3 つの点の角 \angle APB（点の名前が大文字 1 文字ずつ）→ @angle(A,P,B)（軌跡の L3。∠APB = π/2 は内積 0 に直して描く）
@@ -2197,6 +2227,7 @@ class Converter {
         // 短い別名（D4）: \operatorname{sh}・\mathrm{tg}・\operatorname{Arg}・\operatorname{Ai} など
         if ((name === 'operatorname' || name === 'mathrm') && Object.hasOwn(OPERATOR_ONLY_ALIASES, s)) {
           this.out += ` ${OPERATOR_ONLY_ALIASES[s]} `
+          this.bareFrom = this.i
           return
         }
         // 知らない名前（D3）: 2 文字以上で計算エンジンの表に無い \operatorname{名前} は、文字の積に割らずに 1 つの名前 {名前}
@@ -2206,6 +2237,7 @@ class Converter {
           return
         }
         this.out += s === 'e' || s === 'i' ? s : ` ${s} `
+        if (s.length > 1 && ENGINE_NAME_SET.has(s)) this.bareFrom = this.i
         return
       }
       case 'lim': {
@@ -5033,8 +5065,53 @@ function renameCoordParams(region: { comps: Token[][]; params: Token[]; cond: To
   return { comps: region.comps.map(re), params: region.params.map((p) => to.get(p) ?? p), cond: re(region.cond), label }
 }
 
+/**
+ * from から続く係数の並び（数・π・座標でない文字と、座標を含まない添字・指数。関数の肩の \sin^2 の ^2 も）の終わりと、文字の数（#377）。
+ * 計算エンジンの parser.rs の coefficient_argument と同じ切り方
+ */
+function coefficientRun(toks: Token[], from: number): { end: number; letters: number } {
+  let letters = 0
+  let k = from
+  for (; k < toks.length; k++) {
+    const t = toks[k]
+    if (t === '_' || t === '^') {
+      const end = toks[k + 1] === '{' ? closeBraceAt(toks, k + 1) : k + 1
+      if (toks.slice(k + 1, end + 1).some((x) => BARE_COORDINATES.has(x))) break
+      k = end
+    } else if (BARE_COORDINATES.has(t)) break
+    else if (/^[A-Za-z]$/.test(t) ? t !== 'e' : isNameCommand(t.slice(1))) letters++
+    else if (!/^[0-9.]$/.test(t) && t !== '\\pi') break
+  }
+  return { end: k, letters }
+}
+
+/**
+ * 括弧の無い関数の引数の積（\sin nx・\cos 2x）のうち、文字 letters のどれかを含むものを \left( … \right) で包む。
+ * 文字を括弧に入れた式で置き換えると \sin n\left(…\right) となり、引数が n だけに読まれるため（#377）
+ */
+function wrapBareArguments(ts: Token[], letters: (t: Token) => boolean): Token[] {
+  const out: Token[] = []
+  for (let k = 0; k < ts.length; k++) {
+    out.push(ts[k])
+    if (!ts[k].startsWith('\\') || !(FUNCTIONS.has(ts[k].slice(1)) || ts[k] === '\\lg')) continue
+    // 関数の肩の指数・底（\sin^2 nx・\log_2 nx）は括弧の前に残す
+    let from = k + 1
+    while (ts[from] === '^' || ts[from] === '_') from = (ts[from + 1] === '{' ? closeBraceAt(ts, from + 1) : from + 1) + 1
+    const { end } = coefficientRun(ts, from)
+    if (end === from || !BARE_COORDINATES.has(ts[end] ?? '')) continue
+    let next = end + 1
+    while (ts[next] === '^' || ts[next] === '_') next = (ts[next + 1] === '{' ? closeBraceAt(ts, next + 1) : next + 1) + 1
+    const product = ts.slice(from, next)
+    if (!product.some(letters)) continue
+    out.push(...ts.slice(k + 1, from), '\\left', '(', ...product, '\\right', ')')
+    k = next - 1
+  }
+  return out
+}
+
 /** 中身の x, y, z に点の成分を入れる（\operatorname{max} などの名前の中の文字は変えない） */
 function substitute(body: Token[], comps: Token[][]): Token[] {
+  body = wrapBareArguments(body, (t) => t.length === 1 && comps['xyz'.indexOf(t)] !== undefined)
   const out: Token[] = []
   for (let k = 0; k < body.length; k++) {
     const t = body[k]
@@ -5842,6 +5919,8 @@ interface AccumOptions {
 
 /** 1 文字の名前 from に、字句の並び to を入れる（添字の一部・添字の付いた名前は変えない。renameLetter と同じ見分け方） */
 function putLetter(ts: Token[], from: string, to: Token[]): Token[] {
+  // 名前 1 つ（x_0 も）を入れるなら、積のままで引数に読まれる
+  if (!BARE_COORDINATES.has(to[0] ?? '') || (to.length > 1 && to[1] !== '_')) ts = wrapBareArguments(ts, (t) => t === from)
   return ts.flatMap((t, k) => (t === from && ts[k + 1] !== '_' && ts[k - 1] !== '_' && !(ts[k - 1] === '{' && ts[k - 2] === '_') ? to : [t]))
 }
 
@@ -5895,6 +5974,7 @@ function bareLetters(ts: Token[]): Set<string> {
 
 /** 1 文字の名前 from を to に付け替える（添字の一部・添字の付いた名前は変えない） */
 function renameLetter(ts: Token[], from: string, to: string): Token[] {
+  if (!BARE_COORDINATES.has(to)) ts = wrapBareArguments(ts, (t) => t === from)
   return ts.map((t, k) => (t === from && ts[k + 1] !== '_' && ts[k - 1] !== '_' && !(ts[k - 1] === '{' && ts[k - 2] === '_') ? to : t))
 }
 

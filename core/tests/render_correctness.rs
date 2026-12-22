@@ -275,7 +275,8 @@ fn rc7_smooth_integrals_are_unchanged() {
     for (v, b) in vs.iter().zip(before) {
         assert!((v - b).abs() <= 1e-14 * b.abs(), "{vs:?}");
     }
-    assert_eq!(nodes, 5861);
+    // 5861 → 5693（#376: 端を山の窓に寄せ、誤差の余裕の式を短くした。値は上のとおり同じ）
+    assert_eq!(nodes, 5693);
     // floor のように整数ごとに跳ぶもの・1 次式でない跳び（sign(t² − x)）は分けない（展開した式の大きさが同じ中身の 1 区間ぶん）
     let (_, plain) = rc7_values("@int(t,0,2)(e^(-t^2) x)", &xs);
     for src in ["@int(t,0,2)(floor(x-t))", "@int(t,0,2)(sign(t^2-x))"] {

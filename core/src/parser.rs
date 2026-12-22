@@ -1430,7 +1430,12 @@ impl Parser<'_> {
         self.after_primary(base)
     }
 
-    fn after_primary(&mut self, mut base: Expr) -> Result<Expr, ParseError> {
+    fn after_primary(&mut self, base: Expr) -> Result<Expr, ParseError> {
+        self.postfixes(base, false)
+    }
+
+    /// 階乗・度・べき。`grouped` は `base` が括弧の中身（`A(B)^2` の B）で、名前だけでも `f^2(x)`・`f^{(n)}` の頭に読まないとき
+    fn postfixes(&mut self, mut base: Expr, grouped: bool) -> Result<Expr, ParseError> {
         // 階乗 x! = Γ(x + 1)。累乗より先に計算する（3!^2 = (3!)^2）
         // 続けて書いた !! は二重階乗（5!! = 5·3·1 = 15。#331）。(5!)! と書けば階乗の階乗
         while *self.peek() == Tok::Bang {
@@ -1445,7 +1450,7 @@ impl Parser<'_> {
             base = Expr::Call(Func::Gamma, vec![arg]);
         }
         // n 階導関数 f^{(n)}(x)・y^{(4)}（括弧 2 重の整数の指数 `^((n))`。#330）。括弧 1 重の f^(2)(x)・sin^(2)(x) は今までどおり累乗
-        if let Expr::Var(name) = &base {
+        if let (Expr::Var(name), false) = (&base, grouped) {
             if let Some((n, len)) = self.paren_order().filter(|(n, _)| (1..=255).contains(n)) {
                 let (name, order) = (name.clone(), n as u8);
                 for _ in 0..len {
@@ -1498,13 +1503,14 @@ impl Parser<'_> {
             self.next();
             let exp = self.unary()?;
             // f^2(x) は呼び出し結果のべき。f^(-1)(x) は既存の逆関数の記法を保つ。
-            if *self.peek() == Tok::LParen {
+            // 関数でない定義（行列など）の A^T(1, 0)・A^2(1, 1) は、べきと後ろの括弧の積（#382）
+            if *self.peek() == Tok::LParen && !grouped {
                 let callable = match &base {
                     Expr::Var(name) if !exp.is_minus_one() => Some((name, 0)),
                     Expr::Prime { name, order } => Some((name, *order)),
                     _ => None,
                 };
-                if let Some((name, primes)) = callable.filter(|(name, _)| self.names.contains(name)) {
+                if let Some((name, primes)) = callable.filter(|(name, _)| self.names.contains(name) && !crate::expand::is_factor_name(name)) {
                     self.next();
                     let args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
                     let call = Expr::Apply { name: name.clone(), primes, args };
@@ -1634,7 +1640,14 @@ impl Parser<'_> {
         }
         if self.names.contains(&name) && *self.peek() == Tok::LParen {
             self.next();
-            let args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
+            let mut args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
+            // 関数でない定義（行列・ベクトル・数）の後の括弧は積なので、べき・階乗は括弧だけに掛かる:
+            // A(B)^(-1) = A·B^(-1)、X(X^T X)^(-1)（#382）。関数の f(x)^2 は (f(x))^2 のまま
+            if primes == 0 && matches!(self.peek(), Tok::Caret | Tok::Bang | Tok::Sym('°')) && crate::expand::is_factor_name(&name) {
+                let group = if args.len() == 1 { args.remove(0) } else { Expr::Tuple(args) };
+                let group = self.postfixes(group, true)?;
+                return Ok(Expr::Bin(BinOp::Mul, Box::new(Expr::Var(name)), Box::new(group)));
+            }
             return Ok(Expr::Apply { name, primes, args });
         }
         if primes > 0 {
@@ -2343,6 +2356,74 @@ impl Parser<'_> {
         })
     }
 
+    /// 括弧の無い引数が「係数の積 × 座標 1 つ」（`bx`・`2πfx`・`ω_0 t`・`a²x³`）なら、その積全体を読む（#377。
+    /// 前は 1 文字目で切り、cos bx が直線 cos(b)·x になっていた）。座標（[`is_coordinate_letter`]）に着いた所で終わり、続きは別の因子
+    /// （sin ax y = sin(ax)·y）。座標で始まる積（sin x cos y・sin t x）、座標に着く前に関数・括弧・座標を含む累乗などが来る積
+    /// （sin a cos b・sin a e^x）と、座標で終わらない積（sin ab）は、何も読まずに None（1 項だけを引数にする今までの読み方）
+    fn coefficient_argument(&mut self) -> Option<Expr> {
+        let (start, dots) = (self.i, self.cfrac_dots.len());
+        let found = self.coefficient_product();
+        if found.is_none() {
+            self.i = start;
+            self.cfrac_dots.truncate(dots);
+        }
+        found
+    }
+
+    fn coefficient_product(&mut self) -> Option<Expr> {
+        let mut product: Option<Expr> = None;
+        loop {
+            let first = product.is_none();
+            match self.peek() {
+                Tok::Num(_) if first => {}
+                Tok::Const(Constant::Pi | Constant::I) => {}
+                Tok::Var(v) => {
+                    if self.rels.contains(v) || self.names.contains(v) {
+                        return None;
+                    }
+                    // 微分形式の dx（sin a dx の d は係数でない）
+                    let next = self.toks.get(self.i + 1).map(|t| &t.tok);
+                    if !first && v == "d" && matches!(next, Some(Tok::Var(x)) if is_coordinate_letter(x)) {
+                        return None;
+                    }
+                }
+                _ => return None,
+            }
+            let factor = self.power().ok()?;
+            let (base, exponent) = match &factor {
+                Expr::Bin(BinOp::Pow, b, e) => (&**b, Some(&**e)),
+                f => (f, None),
+            };
+            let end = match base {
+                Expr::Num(_) | Expr::Const(_) => false,
+                Expr::Var(n) | Expr::Index { name: n, .. } | Expr::Prime { name: n, .. } if is_coordinate_letter(n) => true,
+                Expr::Var(n) | Expr::Index { name: n, .. } if is_coefficient_letter(n) => false,
+                _ => return None,
+            };
+            if end && first {
+                return None;
+            }
+            // 座標を含む指数・添字は係数でない（sin a^x x は sin(a^x)·x のまま）
+            let mut inside = Vec::new();
+            if let (false, Some(e)) = (end, exponent) {
+                e.collect_vars(&mut inside);
+            }
+            if let (false, Expr::Index { index, .. }) = (end, base) {
+                index.collect_vars(&mut inside);
+            }
+            if inside.iter().any(|v| is_coordinate_letter(v)) {
+                return None;
+            }
+            product = Some(match product {
+                Some(p) => Expr::Bin(BinOp::Mul, Box::new(p), Box::new(factor)),
+                None => factor,
+            });
+            if end {
+                return product;
+            }
+        }
+    }
+
     fn call(&mut self, f: Func, pos: usize) -> Result<Expr, ParseError> {
         // Γ の導関数 Γ'(x) = Γ(x)ψ(x)・Γ''(x)（文書 21 の D2。latex.ts の \Gamma' がこの形で届く）
         if f == Func::Gamma && *self.peek() == Tok::Prime {
@@ -2397,12 +2478,16 @@ impl Parser<'_> {
             self.expect(Tok::RParen, "閉じ括弧 ')'")?;
             args
         } else {
-            // 括弧なし: 直後の1項（累乗を含む）だけを引数にする。
+            // 括弧なし: 直後の1項（累乗を含む）だけを引数にする（係数の積は下）。
             // 例) sin x^2 = sin(x^2)、 sin x y = sin(x)·y
             // ただし数で始まるときは、続く定数（π・e）と文字 1 つまでを係数つきの 1 項とみなす（数学の書き方どおり
             // sin 2t = sin(2t)、sin 2πx = sin(2πx)、cos 3x^2 = cos(3x^2)）。LaTeX の \sin2t がこの形で届く。
             // 前は sin(2)·t と読み、三葉結び目 (sin t + 2 sin 2t, …) が直線に、ローマ曲面が別の形になっていた
-            let mut arg = self.power()?;
+            // 係数の文字で始まり座標で終わる積も全体を引数にする（sin nx = sin(nx)。#377。[`Parser::coefficient_argument`]）
+            let mut arg = match self.coefficient_argument() {
+                Some(product) => product,
+                None => self.power()?,
+            };
             // cos cos ⋯ x: … のすぐ後ろの項は … と並べた積（入れ子の種。文書 19 の 2.2）
             if matches!(&arg, Expr::Op { op, args } if op == "ellipsis" && args.is_empty())
                 && matches!(self.peek(), Tok::Num(_) | Tok::Var(_) | Tok::Const(_) | Tok::LParen)
@@ -2453,6 +2538,33 @@ impl Parser<'_> {
             None => call,
         })
     }
+}
+
+/// 名前の頭（x1・x_max → x、omega0 → omega）
+fn letter_head(name: &str) -> &str {
+    name.split('_').next().unwrap_or(name).trim_end_matches(|c: char| c.is_ascii_digit())
+}
+
+/// 座標・角・媒介変数として使う文字か（括弧の無い引数はここで終わる。[`Parser::coefficient_argument`]）
+fn is_coordinate_letter(name: &str) -> bool {
+    matches!(
+        letter_head(name),
+        "x" | "y" | "z" | "w" | "t" | "u" | "v" | "s" | "r" | "X" | "Y" | "Z" | "theta" | "phi" | "rho" | "tau" | "psi" | "varphi" | "vartheta"
+    )
+}
+
+/// 係数に使うギリシャ文字の名前（latex.ts が `{omega}` などの形で渡す。座標に使うものは [`is_coordinate_letter`]）
+const GREEK_COEFFICIENTS: [&str; 24] = [
+    "alpha", "beta", "gamma", "delta", "epsilon", "varepsilon", "zeta", "eta", "iota", "kappa", "lambda", "mu", "nu", "xi", "sigma", "chi", "omega",
+    "Gamma", "Delta", "Lambda", "Omega", "Phi", "ell", "hbar",
+];
+
+/// 係数（パラメータ・周波数・添字）として使う文字か: 座標でない 1 文字か、ギリシャ文字
+fn is_coefficient_letter(name: &str) -> bool {
+    let head = letter_head(name);
+    let mut chars = head.chars();
+    let single = chars.next().is_some_and(char::is_alphabetic) && chars.next().is_none();
+    !is_coordinate_letter(name) && (single || GREEK_COEFFICIENTS.contains(&head))
 }
 
 /// 虚数単位 i のある行（複素数の式）の n 乗根 `surd(x, n)` を、主値の累乗 x^(1/n) にする（#165。前と同じ値）。
