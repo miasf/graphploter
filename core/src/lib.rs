@@ -3004,6 +3004,7 @@ fn plot_body(
     let compiled = equation::compile_with(source, &consts, &space);
     // 今までの道で描いた絵の上に重ねる絵
     let overlay = views::take_overlay();
+    equation::mark_value_scene(overlay.as_ref().is_some_and(|s| s.value_only));
     // 跳びの端に ○● を描くか（文書 25 の FV20。⚙ の 1 項目）
     let jump_ends = views::settings().on("jumps", holes::JUMP_ENDS);
     drop(views_entered);
@@ -8856,6 +8857,10 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
     if let P::Explicit { axis: 2, prog, .. } = plot {
         if equation::integral_value_row() && !prog.uses_var_index(0) && !prog.uses_var_index(1) {
             return Ok(Built { kind: "積分の値".into(), ..Default::default() });
+        }
+        // 柱・小片で描く和の行も、値の平面は描かない（文書 28 の RL9）
+        if equation::value_scene_row() && !prog.uses_var_index(0) && !prog.uses_var_index(1) {
+            return Ok(Built { kind: plot.kind_label(), ..Default::default() });
         }
     }
     if let P::SetImage(image) = plot {

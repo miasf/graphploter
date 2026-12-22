@@ -83,7 +83,8 @@ fn of_sum(row: &Row, x: &mut Expander, e: &Expr, p: &Pieces) -> Result<Shaped, S
     }
     // 値の誤りは、今までの道が出す
     let Ok(v) = crate::expand::isolated(|| number(x, e)) else { return Ok(Shaped::No) };
-    let mut out = Scene::default();
+    // 高さが和の値の平面 z = 定数 は、柱や小片を隠すので描かない
+    let mut out = Scene { value_only: true, ..Default::default() };
     let st = crate::expand::isolated(|| stages(x, p, Some(v)));
     told(&st, &mut out);
     if p.written.is_empty() {

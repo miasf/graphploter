@@ -873,6 +873,17 @@ thread_local! {
     static FIELD_ROW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// 今の行が、積分で始まる値だけの行（∫_0^π sin x dx。文書 21 の D11）か。`lib.rs` の `build` が、高さがその値の平面を描かない
     static INTEGRAL_VALUE_ROW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// 今の行に重ねる絵が、高さが値の平面を描かないと決めたか（[`crate::scene::Scene::value_only`]）
+    static VALUE_SCENE_ROW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// 重ねる絵が、高さが値の平面を描かないと決めた印（`lib.rs` の `plot` が、絵を受け取ったときに立てる）
+pub(crate) fn mark_value_scene(on: bool) {
+    VALUE_SCENE_ROW.with(|f| f.set(on));
+}
+
+pub(crate) fn value_scene_row() -> bool {
+    VALUE_SCENE_ROW.with(|f| f.get())
 }
 
 /// 直前に読んだ行が、積分で始まる値だけの行か（文書 21 の D11。画面は「∫ 積分を描く」の図を出して始めるので、
@@ -885,6 +896,7 @@ pub fn integral_value_row() -> bool {
 /// 極限の行などで、前の行の印が残らないように）
 pub fn reset_row_marks() {
     FIELD_ROW.with(|f| f.set(false));
+    VALUE_SCENE_ROW.with(|f| f.set(false));
     INTEGRAL_VALUE_ROW.with(|f| f.set(false));
 }
 
