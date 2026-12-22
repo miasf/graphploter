@@ -39,7 +39,9 @@ export const SAMPLES: ViewSamples = {
           options: { visible: false },
         },
         { latex: 'P', options: { color: '#2d70b3' } },
-        { latex: String.raw`p(x)=\operatorname{interp}\left(P\right)`, options: { color: '#c74440' } },
+        // 点の外では急に立ち上がって線の点が 13 万個になるので、点の並ぶ範囲だけを描く
+        { latex: String.raw`p(x)=\operatorname{interp}\left(P\right)`, options: { visible: false } },
+        { latex: String.raw`y=p(x)\left\{-1\le x\le1\right\}`, options: { color: '#c74440' } },
         { latex: String.raw`s(x)=\operatorname{spline}\left(P\right)`, options: { color: '#388c46' } },
       ],
     },
