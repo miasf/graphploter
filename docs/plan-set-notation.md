@@ -158,7 +158,7 @@ cd core && cargo run --profile fasttest --example row_digest -- rows.tsv 出力.
 **手元で見る式**: 表の 2・6・7 行目、スライダー $s$ を足す前後の $\{(s,s^2)\mid s\in[-1,1]\}$、$\{(s,as^2)\mid0\le s\le1,\ a>0\}$。
 クラウドの Chrome（SwiftShader）では、$\{(\cos k\pi,k)\mid\dots\}$・三角形 $p+2q\le2$・スライダー $s,p$ のある弧と長方形・$\{(i,-i)\mid0\le i\le2\}$ が正しく出て、console の誤りは 0
 
-**測った時間**: 1,457 行の比べ（1 行 1 プロセス・4 並び）が前 8.4・8.9 秒、後 9.4・9.1 秒（足した分は 1 行 1 ms 以内）。
+**測った時間**: 1,457 行の比べ（1 行 1 プロセス・4 並び）が前 8.4・8.9 秒、後 9.4・9.1 秒（CPU の時間で 1 行 1〜2 ms の増え。前どうしの揺れも 1 ms ほどある）。
 core 2,570 個が 235 秒で全部通過（飛ばした 123）、fieldnum 22 個、`npm run check` 誤り 0、`npm test` 125 ファイル（`curtain.test.ts` も通った）
 
 #### SN4
