@@ -24,6 +24,20 @@ export const SAMPLES: ViewSamples = {
         { latex: R`\operatorname{cells}\left(S,h\right)`, options: { color: BLUE } },
       ],
     },
+    {
+      label: '海岸線をマスで数える — 1 辺を半分にすると、まっすぐな線ならマスの数は 2 倍、面なら 4 倍。このぎざぎざの線では約 2.4 倍になる。この増え方から読んだ次元 D は、線（1）と面（2）の間の約 1.25（もっと細かく作れば log 4 / log 3 ≈ 1.262 に近づく）。n を小さくすると、細かいマスではただの折れ線（2 倍）に戻る',
+      flat: true,
+      view: { dims: 3, half: 0.5, xy: [-0.06, 1.06, -0.27, 0.56] },
+      items: [
+        { latex: 'n=6', param: 'n', options: slider(0, 7, 1) },
+        { latex: 'h=0.1', param: 'h', options: slider(0.05, 0.3) },
+        {
+          latex: R`\operatorname{cells}\left(\operatorname{lsystem}\left(\text{F},\ \text{F=F+F--F+F},\ 60^{\circ},\ n,\ 3^{-n}\right),h\right)`,
+          options: { color: PURPLE, view: { steps: 5 } },
+        },
+        { latex: R`\operatorname{lsystem}\left(\text{F},\ \text{F=F+F--F+F},\ 60^{\circ},\ n,\ 3^{-n}\right)`, options: { color: PURPLE } },
+      ],
+    },
   ],
   数値計算と信号: [
     {
@@ -44,26 +58,10 @@ export const SAMPLES: ViewSamples = {
       view: { dims: 3, half: 7, xy: [-8.6, 8.6, -6.4, 6.4] },
       play: 'r',
       items: [
-        { latex: 'r=5.2', param: 'r', options: slider(1, 6, 0.05) },
+        { latex: 'r=5.2', param: 'r', options: slider(1.2, 6, 0.05) },
         { latex: R`S=\left\{\left(x,y\right)\mid x^2+y^2\le r^2\right\}`, options: { color: GRAY } },
         { latex: R`\operatorname{cells}\left(S,1\right)`, options: { color: BLUE, view: { steps: 0 } } },
         { latex: R`\left\{\left(x,y\right)\in\mathbb{Z}^2\mid x^2+y^2\le r^2\right\}`, options: { color: '#000000' } },
-      ],
-    },
-  ],
-  フラクタル: [
-    {
-      label: '海岸線をマスで数える — 1 辺を半分にすると、まっすぐな線ならマスの数は 2 倍、面なら 4 倍。このぎざぎざの線では約 2.4 倍になる。グラフの傾きの大きさ 1.26 が「次元」。n を小さくすると、細かいマスではただの折れ線（2 倍）に戻る',
-      flat: true,
-      view: { dims: 3, half: 0.5, xy: [-0.06, 1.06, -0.27, 0.56] },
-      items: [
-        { latex: 'n=6', param: 'n', options: slider(0, 7, 1) },
-        { latex: 'h=0.1', param: 'h', options: slider(0.05, 0.3) },
-        {
-          latex: R`\operatorname{cells}\left(\operatorname{lsystem}\left(\text{F},\ \text{F=F+F--F+F},\ 60^{\circ},\ n,\ 3^{-n}\right),h\right)`,
-          options: { color: PURPLE, view: { steps: 5 } },
-        },
-        { latex: R`\operatorname{lsystem}\left(\text{F},\ \text{F=F+F--F+F},\ 60^{\circ},\ n,\ 3^{-n}\right)`, options: { color: PURPLE } },
       ],
     },
   ],

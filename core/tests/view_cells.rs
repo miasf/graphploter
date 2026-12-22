@@ -230,6 +230,10 @@ fn transcendental_edges_and_undefined_points() {
     brackets(&measure("⦃(x,y)∣0<=y<= sin (x),0<=x<= pi⦄", 0.25), 2.0);
     // e^x の下、0 ≤ x ≤ 1: e − 1
     brackets(&measure("⦃(x,y)∣0<=y<=e^(x),0<=x<=1⦄", 0.25), 1f64.exp() - 1.0);
+    // 有界だと見抜く（表示範囲に依らず全部を測る）: ∫₋₂² e^(−x²) dx = 1.764162781524843
+    let bell = Sheet::new(&["S=⦃(x,y)∣0<=y<=e^(-x^(2)), abs(x)<=2⦄", "{cells} (S,h)"]).param("h", 0.25).scene(1);
+    assert!(proved(&bell) && !bell.notes.iter().any(|n| n.contains("表示範囲")), "{:?}", bell.notes);
+    brackets(&steps(&bell), 1.764_162_781_524_843);
     // √ の定義域の外は入らない: 0 ≤ y ≤ √x, x ≤ 1 は 2/3
     let l = measure("⦃(x,y)∣0<=y<= sqrt(x),x<=1⦄", 0.25);
     brackets(&l, 2.0 / 3.0);
@@ -450,6 +454,36 @@ fn an_interrupted_count_still_brackets_and_finishes_the_same() {
 }
 
 #[test]
+fn many_cells_are_counted_without_being_remembered() {
+    // 1 段 5 万個を超えると、マスを覚えずに数える。粗い方から割っていった数と同じで、挟みは縮み続ける
+    let area = 2.0 * 2f64.sqrt() * PI;
+    let small = measure(ELLIPSE, 0.0004);
+    brackets(&small, area);
+    assert!(small[2].edge > 100_000.0, "{small:?}");
+    for w in small.windows(2) {
+        assert!((0.45..0.55).contains(&(w[1].width() / w[0].width())), "{w:?}");
+    }
+    // 整数だけでちょうど数えた 1 辺 1/2000 の数（覚える段・覚えない段のどちらを通っても同じ）
+    let (mut inside, mut edge) = (0i64, 0i64);
+    for k in 0..4000i64 {
+        // k² + 2 l² ≤ 4·2000² の l の数（右上の角・左下の角）
+        let most = |k: i64, strict: bool| {
+            let rest = 16_000_000 - k * k;
+            if rest < 0 { return 0 }
+            let mut l = ((rest as f64) / 2.0).sqrt() as i64 + 2;
+            while l >= 0 && (2 * l * l > rest || (strict && 2 * l * l == rest)) { l -= 1 }
+            l
+        };
+        inside += most(k + 1, false).max(0);
+        edge += most(k, true) + 1;
+    }
+    let l = measure(ELLIPSE, 0.0005);
+    assert_eq!((l[0].inside as i64, l[0].edge as i64), (4 * inside, 4 * (edge - inside)));
+    let coarse = measure(ELLIPSE, 0.002);
+    assert_eq!(coarse[2..], l[..5]);
+}
+
+#[test]
 fn errors_say_what_to_fix() {
     let e = |rows: &[&str], h: f64| Sheet::new(rows).param("h", h).error(rows.len() - 1);
     assert!(e(&["{cells} (x^(2)+y^(2)<=1,h)"], 0.0).contains("正の数"));
@@ -458,4 +492,5 @@ fn errors_say_what_to_fix() {
     assert!(e(&["S=⦃(x,y,z)∣x^(2)+y^(2)+z^(2)<=1⦄", "{cells} (S,h)"], 1.0).contains("平面"));
     assert!(Sheet::new(&["{cells} ((t,t,t),h)"]).param("h", 1.0).solid().error(0).contains("平面"));
     assert!(e(&["{cells} (Q,h)"], 1.0).contains('Q'));
+    assert!(e(&["{cells} (x^(2)+y^(2)<=z,h)"], 1.0).contains('z'));
 }

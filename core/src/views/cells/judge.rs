@@ -1015,6 +1015,7 @@ fn wide(e: &Expr, x: Span, y: Span) -> Span {
             if b.0 > 0.0 || b.1 < 0.0 { product(a, out(1.0 / b.1, 1.0 / b.0)) } else { EVERYWHERE }
         }
         Expr::Bin(BinOp::Pow, a, b) => match constant(b).map(|n| n.to_f64().value()) {
+            Some(0.0) => (1.0, 1.0),
             Some(n) if n > 0.0 && n <= 64.0 => {
                 let a = go(a);
                 if n % 2.0 == 1.0 {
@@ -1027,7 +1028,17 @@ fn wide(e: &Expr, x: Span, y: Span) -> Span {
                     out(a.0.max(0.0).powf(n), a.1.max(0.0).powf(n))
                 }
             }
-            _ => EVERYWHERE,
+            Some(_) => EVERYWHERE,
+            // 決まった正の底の累乗 a^b = e^(b ln a)
+            None => {
+                let (a, b) = (go(a), go(b));
+                if a.0 > 0.0 && a.1.is_finite() {
+                    let p = product(b, out(a.0.ln(), a.1.ln()));
+                    out(p.0.exp(), p.1.exp())
+                } else {
+                    EVERYWHERE
+                }
+            }
         },
         Expr::Call(Func::Abs, v) => magnitude(go(&v[0])),
         Expr::Call(Func::Sqrt, v) => {

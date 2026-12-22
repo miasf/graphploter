@@ -5,7 +5,7 @@
 //!   面積の挟みは証明つき。区間演算に移せない式（特殊関数・∃ の付いた条件など）は標本で決め、「見積もり」と書く
 //! - **曲線・フラクタル・像の形の集合**は、描いた折れ線・三角形をマスで数える（[`drawn`]。見積もり）
 //! - 大きなマスから始めて、決まらないマスだけを 4 つに割る（1 辺 h のマスの全部は見ない）。h, h/2, h/4, … が ▶ のコマ。
-//!   親のマスで決まったことは子でも変わらないので、下は減らず、上は増えない
+//!   細かい段でマスが多くなりすぎたら、マスを覚えずに数だけを数える（[`Deep`]）。親のマスで決まったことは子でも変わらないので、下は減らず、上は増えない
 //! - 数に上限は無い。長い計算は時間で区切って続きから進める（[`Work`]）。途中のマスは境目に数えるので、途中の挟みも正しい
 //! - 図形が有界と確かめられれば全部を測り、そうでなければ表示範囲の中だけを測って、そう書く
 //! - ⚙: `steps`（1 辺を半分にする回数）・`adapt`（決まったマスは大きいまま、境目だけ割って描く）・`graph`（`width` 挟みの幅・`count` 境目のマスの数）
@@ -13,6 +13,8 @@
 
 mod drawn;
 mod judge;
+
+use std::rc::Rc;
 
 use super::{Figure, Row, Shaped};
 use crate::exact::num::{self, Int, Nat, Rat};
@@ -26,6 +28,8 @@ use judge::{Cell, Condition, Judge, Node};
 const STEPS: f64 = 6.0;
 /// 根のマスから 1 辺 h のマスまでの段の上限（番号を整数で正しく扱える所まで）
 const MAX_LEVELS: u32 = 44;
+/// マスの番号を 64 ビットの整数で書ける深さ
+const DEEPEST: u32 = 60;
 /// マスの線を描く、1 辺の最小の大きさ（表示範囲の幅に対する割合）
 const LINE_SIZE: f64 = 1.0 / 130.0;
 /// 傾きを当てはめる、マスの数の最小と段の数
@@ -74,7 +78,7 @@ fn advance(m: &mut Measure, key: &str) -> (Work, bool) {
     let done = work.done(m);
     timing::save(key, work.clone(), done);
     if !done {
-        timing::note_unfinished(&format!("マスの 1 辺 {} まで", short(m.size(work.complete().saturating_sub(1)).to_f64().value())));
+        timing::note_unfinished(&format!("マスの 1 辺 {} まで", short(m.size(work.tiers.len().saturating_sub(1)).to_f64().value())));
     }
     work.close(m);
     (work, done)
@@ -130,7 +134,7 @@ struct Measure {
 
 impl Measure {
     fn new(text: &str, h: Rat, row: &Row) -> Result<Measure, String> {
-        let steps = row.settings.number("steps", STEPS).round().clamp(0.0, 40.0) as u32;
+        let steps = row.settings.number("steps", STEPS).round().clamp(0.0, f64::from(DEEPEST)) as u32;
         let hf = h.to_f64().value();
         let levels = |reach: f64| -> Result<u32, String> {
             let n = (reach / hf).log2().ceil().max(0.0);
@@ -156,6 +160,7 @@ impl Measure {
                 }
             };
             let base = levels(reach)?;
+            let steps = steps.min(DEEPEST - base);
             let start = Left::Set(c.node.clone());
             let judge = Judge::new(c, &(h.clone() * power(base)));
             return Ok(Measure { shape: Shape::Set(judge), start, line, h, base, steps, window });
@@ -169,6 +174,7 @@ impl Measure {
             return Err("測れる図形がありません".into());
         }
         let base = levels(drawn.reach())?;
+        let steps = steps.min(DEEPEST - base);
         drawn.root = hf * 2f64.powi(base as i32);
         let start = Left::Drawn(drawn.all());
         Ok(Measure { shape: Shape::Drawn(drawn), start, line: false, h, base, steps, window: None })
@@ -268,7 +274,8 @@ const FLAT_ONLY: &str = "cells は平面か数直線の図形を測ります";
 /// 集合の条件（読めれば）と、数直線の集合か。集合でも条件でもなければ `None`
 fn condition(text: &str, row: &Row) -> Result<Option<(Condition, bool)>, Unread> {
     let name = super::unwritten(text);
-    let plain = name.chars().all(|c| c.is_alphanumeric() || c == '_') && !name.is_empty();
+    let known = ['ℤ', 'ℕ', 'ℝ'];
+    let plain = name.chars().all(|c| c.is_alphanumeric() || c == '_') && !name.is_empty() && !name.contains(known);
     let formula = if plain {
         if crate::expand::is_set_name(&name) {
             crate::expand::note_used(&name);
@@ -283,7 +290,7 @@ fn condition(text: &str, row: &Row) -> Result<Option<(Condition, bool)>, Unread>
         let names = crate::expand::names();
         // 区間・区間の和 `[0,1]∪[2,3]`・直積は、∈ の右に置くと集合と読まれる
         let spans = || {
-            let f = (text.starts_with('[') || text.contains(['∪', '∩', '∖', '×'])).then(|| crate::parser::parse_formula(&format!("x∈({text})"), &names));
+            let f = (text.starts_with('[') || text.contains(['∪', '∩', '∖', '×']) || text.starts_with(known)).then(|| crate::parser::parse_formula(&format!("x∈({text})"), &names));
             let f = f?.or_else(|_| crate::parser::parse_formula(&format!("x∈{text}"), &names));
             match f {
                 Ok(Formula::In(_, s)) => Some(Formula::Set(s)),
@@ -306,6 +313,19 @@ fn condition(text: &str, row: &Row) -> Result<Option<(Condition, bool)>, Unread>
     }
     let coords = ["x".to_string(), "y".to_string()];
     let coords = &coords[..if dims == 1 { 1 } else { 2 }];
+    // ⋃・⋂ を途中までで打ち切った・近似で開いたときは、注記か印が付く。そのときは証明つきと言わない
+    let saved = crate::expand::begin_watch();
+    let read = open(formula, row, coords);
+    let rough = crate::expand::end_watch(saved);
+    let (formula, guessed) = read?;
+    let mut c = Condition::read(&formula, row)?;
+    c.guessed |= guessed || rough;
+    Ok(Some((c, dims == 1)))
+}
+
+/// 集合の印・∈・⋃・∃ を消した条件と、∃・∀ があったか
+fn open(formula: Formula, row: &Row, coords: &[String]) -> Result<(Formula, bool), String> {
+    let sets = &crate::expand::set_def;
     let mut formula = crate::expand::expand_big(&formula, row.params)?;
     let mut guessed = false;
     if crate::logic::has_quantifier(&formula, sets) {
@@ -317,9 +337,7 @@ fn condition(text: &str, row: &Row) -> Result<Option<(Condition, bool)>, Unread>
         let options = crate::logic::QuantOptions { samples: row.space.samples, view: widest, coords: coords.to_vec(), ranges };
         formula = crate::logic::eliminate(&formula, row.params, &options, sets)?.0;
     }
-    let mut c = Condition::read(&crate::logic::resolve(&formula, coords, sets)?, row)?;
-    c.guessed |= guessed;
-    Ok(Some((c, dims == 1)))
+    Ok((crate::logic::resolve(&formula, coords, sets)?, guessed))
 }
 
 /// 名前か、その場に書いた式の、描いた形
@@ -336,6 +354,22 @@ fn figure(text: &str, row: &Row) -> Result<Figure, String> {
 // マスを割っていく
 // ---------------------------------------------------------------------------
 
+/// 1 段で覚えるマスの数の目安。これより多い段からは、マスを覚えずに 1 つずつ下までたどって数だけを数える
+/// （記憶が増え続けないように。この数の縁のマスは、もう 1 画素より細かい）
+const REMEMBER: usize = 50_000;
+
+/// コマ 1 つの数と、絵に使うマス
+#[derive(Clone)]
+struct Tier {
+    /// 深さごとの、中と決まったマスの数
+    inside: Vec<u64>,
+    /// この段で決まらなかったマスの深さごとの数（ふつうは 1 つの深さだけ）
+    edge: Vec<u64>,
+    /// 描く中のマス（[`Work::inside`] の初めからの数）と、描く境目のマス
+    shown: usize,
+    cells: Rc<Vec<Cell>>,
+}
+
 /// 計算の途中（続きから進められる）
 #[derive(Clone)]
 struct Work {
@@ -344,13 +378,38 @@ struct Work {
     now: Vec<(Cell, Left)>,
     at: usize,
     next: Vec<(Cell, Left)>,
-    /// 中と決まったマス（大きいまま。見つけた順）と、コマごとの、そこまでの数
+    /// 中と決まったマス（大きいまま。見つけた順）
     inside: Vec<Cell>,
-    ends: Vec<usize>,
-    /// コマごとの境目のマス
-    edges: Vec<Vec<Cell>>,
-    /// この深さで残ったマス
+    /// 今の深さで残ったマス
     kept: Vec<Cell>,
+    tiers: Vec<Tier>,
+    /// マスを覚えるのをやめた後: 1 つ下からたどっている途中のマスと、数えている途中の数
+    deep: Option<Deep>,
+}
+
+#[derive(Clone, Default)]
+struct Deep {
+    stack: Vec<(Cell, Left)>,
+    inside: Vec<u64>,
+    edge: u64,
+    cells: Rc<Vec<Cell>>,
+}
+
+/// 深さごとの数
+fn tally(cells: &[Cell], depth: u32) -> Vec<u64> {
+    let mut by = vec![0u64; depth as usize + 1];
+    cells.iter().for_each(|c| by[c.n.min(depth) as usize] += 1);
+    by
+}
+
+/// マスを割ったもの
+fn split(m: &Measure, cell: &Cell, left: &Left, out: &mut Vec<(Cell, Left)>) {
+    let ls: &[i64] = if m.line { &[0] } else { &[0, 1] };
+    for l in ls {
+        for k in 0..2 {
+            out.push((Cell { n: cell.n + 1, k: 2 * cell.k + k, l: 2 * cell.l + l }, left.clone()));
+        }
+    }
 }
 
 impl Work {
@@ -361,65 +420,103 @@ impl Work {
             .filter(|&(_, l)| !m.line || l == 0)
             .map(|(k, l)| (Cell { n: 0, k, l }, m.start.clone()))
             .collect();
-        Work { depth: 0, now, at: 0, next: Vec::new(), inside: Vec::new(), ends: Vec::new(), edges: Vec::new(), kept: Vec::new() }
+        Work { depth: 0, now, at: 0, next: Vec::new(), inside: Vec::new(), kept: Vec::new(), tiers: Vec::new(), deep: None }
     }
 
     fn done(&self, m: &Measure) -> bool {
-        self.depth > m.base + m.steps
+        self.tiers.len() > m.steps as usize
     }
 
-    /// 終わったコマの数
-    fn complete(&self) -> usize {
-        self.ends.len()
-    }
-
+    /// 時間の区切りまで進める
     fn run(&mut self, m: &mut Measure) {
         let job = timing::job();
-        let mut since = 0;
+        let mut seen = 0u32;
+        let mut late = || {
+            seen += 1;
+            seen % 64 == 0 && job.out_of_time()
+        };
         while !self.done(m) {
-            while self.at < self.now.len() {
-                since += 1;
-                if since % 64 == 0 && job.out_of_time() {
-                    return;
-                }
-                let (cell, left) = self.now[self.at].clone();
-                self.at += 1;
-                match m.look(&left, &cell) {
-                    Looked::Outside => {}
-                    Looked::Inside => self.inside.push(cell),
-                    Looked::Left(left) => {
-                        if self.depth >= m.base {
-                            self.kept.push(cell);
-                        }
-                        if self.depth < m.base + m.steps {
-                            let ls: &[i64] = if m.line { &[0] } else { &[0, 1] };
-                            for l in ls {
-                                for k in 0..2 {
-                                    self.next.push((Cell { n: cell.n + 1, k: 2 * cell.k + k, l: 2 * cell.l + l }, left.clone()));
-                                }
-                            }
-                        }
+            let on = if self.deep.is_some() { self.count(m, &mut late) } else { self.level(m, &mut late) };
+            if !on {
+                return;
+            }
+        }
+    }
+
+    /// 1 つの深さのマスを全部見る（途中で時間が来れば false）
+    fn level(&mut self, m: &mut Measure, late: &mut dyn FnMut() -> bool) -> bool {
+        while self.at < self.now.len() {
+            if late() {
+                return false;
+            }
+            let (cell, left) = self.now[self.at].clone();
+            self.at += 1;
+            match m.look(&left, &cell) {
+                Looked::Outside => {}
+                Looked::Inside => self.inside.push(cell),
+                Looked::Left(left) => {
+                    self.kept.push(cell);
+                    if self.depth < m.base + m.steps {
+                        split(m, &cell, &left, &mut self.next);
                     }
                 }
             }
-            if self.depth >= m.base {
-                self.ends.push(self.inside.len());
-                self.edges.push(std::mem::take(&mut self.kept));
-            }
-            self.now = std::mem::take(&mut self.next);
-            self.at = 0;
-            self.depth += 1;
         }
+        let cells = Rc::new(std::mem::take(&mut self.kept));
+        if self.depth >= m.base {
+            self.tiers.push(Tier { inside: tally(&self.inside, self.depth), edge: tally(&cells, self.depth), shown: self.inside.len(), cells: cells.clone() });
+        }
+        if cells.len() > REMEMBER {
+            self.deep = Some(Deep { cells, ..Default::default() });
+        }
+        self.now = std::mem::take(&mut self.next);
+        self.at = 0;
+        self.depth += 1;
+        true
     }
 
-    /// 1 コマも終わっていなければ、まだ見ていないマスを全部境目に数えて、初めのコマにする（広いだけで、挟みは正しい）
+    /// 覚えたマスから 1 つずつ下までたどって、次のコマの数を数える（途中で時間が来れば false）
+    fn count(&mut self, m: &mut Measure, late: &mut dyn FnMut() -> bool) -> bool {
+        let goal = m.base + self.tiers.len() as u32;
+        let Some(d) = &mut self.deep else { return false };
+        d.inside.resize(goal as usize + 1, 0);
+        loop {
+            let Some((cell, left)) = d.stack.pop().or_else(|| {
+                self.at += 1;
+                self.now.get(self.at - 1).cloned()
+            }) else {
+                break;
+            };
+            match m.look(&left, &cell) {
+                Looked::Outside => {}
+                Looked::Inside => d.inside[cell.n as usize] += 1,
+                Looked::Left(_) if cell.n == goal => d.edge += 1,
+                Looked::Left(left) => split(m, &cell, &left, &mut d.stack),
+            }
+            if late() {
+                return false;
+            }
+        }
+        let mut inside = tally(&self.inside, goal);
+        inside.iter_mut().zip(&d.inside).for_each(|(a, b)| *a += b);
+        let mut edge = vec![0; goal as usize + 1];
+        edge[goal as usize] = d.edge;
+        self.tiers.push(Tier { inside, edge, shown: self.inside.len(), cells: d.cells.clone() });
+        (d.inside, d.edge) = (Vec::new(), 0);
+        self.at = 0;
+        true
+    }
+
+    /// 1 コマも終わっていなければ、まだ決まっていないマスを全部境目に数えて、初めのコマにする（広いだけで、挟みは正しい）
     fn close(&mut self, m: &Measure) {
-        if !self.ends.is_empty() {
+        if !self.tiers.is_empty() {
             return;
         }
-        let rest = self.now[self.at..].iter().chain(&self.next).map(|(c, _)| *c).filter(|c| m.framed(c).1);
-        self.edges.push(self.kept.iter().filter(|c| !self.next.iter().any(|(n, _)| n.n == c.n + 1 && (n.k >> 1, n.l >> 1) == (c.k, c.l))).copied().chain(rest).collect());
-        self.ends.push(self.inside.len());
+        let rest: Vec<Cell> = match &self.deep {
+            Some(d) => d.cells.to_vec(),
+            None => self.now[self.at..].iter().map(|(c, _)| *c).chain(self.kept.iter().copied()).filter(|c| m.framed(c).1).collect(),
+        };
+        self.tiers.push(Tier { inside: tally(&self.inside, m.base), edge: tally(&rest, m.base), shown: self.inside.len(), cells: Rc::new(rest) });
     }
 }
 
@@ -465,16 +562,14 @@ struct Step {
 
 fn steps(m: &Measure, w: &Work) -> Vec<Step> {
     let dims = if m.line { 1 } else { 2 };
-    (0..w.ends.len())
-        .map(|k| {
-            let depth = m.base + k as u32;
-            // 深さごとの数にしてから、この段のマスの数に直す
-            let count = |cells: &[Cell]| {
-                let mut by = vec![0u64; depth as usize + 1];
-                cells.iter().for_each(|c| by[c.n.min(depth) as usize] += 1);
-                by.iter().enumerate().filter(|(_, &n)| n > 0).fold(Nat::from(0u8), |s, (n, &c)| s + (Nat::from(c) << (dims * (depth as usize - n))))
-            };
-            let (inside, edge) = (count(&w.inside[..w.ends[k]]), count(&w.edges[k]));
+    w.tiers
+        .iter()
+        .enumerate()
+        .map(|(k, t)| {
+            let depth = m.base as usize + k;
+            // 深さごとの数を、この段のマスの数に直す
+            let count = |by: &[u64]| by.iter().enumerate().filter(|(_, &n)| n > 0).fold(Nat::from(0u8), |s, (n, &c)| s + (Nat::from(c) << (dims * (depth - n))));
+            let (inside, edge) = (count(&t.inside), count(&t.edge));
             let size = m.size(k);
             let unit = if m.line { size.clone() } else { &size * &size };
             let lo = Rat::from(inside.clone()) * unit.clone();
@@ -514,16 +609,21 @@ fn draw(scene: &mut Scene, m: &Measure, w: &Work, tally: &Tally, row: &Row) {
     }
     let (mut edge, mut lines) = (Vec::new(), Vec::new());
     let (mut show_inside, mut show_edge, mut show_lines) = (Vec::new(), Vec::new(), Vec::new());
-    for k in 0..steps.len() {
-        show_inside.extend([0.0, marks[w.ends[k]] as f64]);
-        let from = edge.len();
-        w.edges[k].iter().for_each(|c| painter.square(c, &mut edge));
-        show_edge.extend([from as f64, (edge.len() - from) as f64]);
+    for (k, t) in w.tiers.iter().enumerate() {
+        show_inside.extend([0.0, marks[t.shown] as f64]);
+        // 前のコマと同じマスを描くなら（数だけを数えた段）、同じ頂点を見せる
+        if k == 0 || !Rc::ptr_eq(&t.cells, &w.tiers[k - 1].cells) {
+            let from = edge.len();
+            t.cells.iter().for_each(|c| painter.square(c, &mut edge));
+            show_edge.extend([from as f64, (edge.len() - from) as f64]);
+        } else {
+            show_edge.extend_from_within(show_edge.len() - 2..);
+        }
         let from = lines.len();
-        painter.lines(&w.inside[..w.ends[k]], &w.edges[k], m.base + k as u32, adapt, &mut lines);
+        painter.lines(&w.inside[..t.shown], &t.cells, m.base + k as u32, adapt, &mut lines);
         show_lines.extend([from as f64, (lines.len() - from) as f64]);
     }
-    let a = scene.fill(Layer::new(Role::Main, &inside).named("中のマス"));
+    let a = scene.fill(Layer::new(Role::Main, &inside).named(if inside.is_empty() { "" } else { "中のマス" }));
     let b = scene.fill(Layer::new(Role::Result, &edge).named("境目のマス"));
     let c = scene.line(Layer::new(Role::Aux, &lines));
     let track = |target, data| Track { target, part: Part::Shown, data };
@@ -534,8 +634,11 @@ fn draw(scene: &mut Scene, m: &Measure, w: &Work, tally: &Tally, row: &Row) {
         tracks: vec![track(Target::Fills(a), show_inside), track(Target::Fills(b), show_edge), track(Target::Lines(c), show_lines)],
         texts,
     });
+    if m.steps == 0 {
+        return;
+    }
     // 小さなグラフ: 面のある図形は挟みの幅、無い図形は境目のマスの数
-    let solid = !w.inside.is_empty();
+    let solid = steps.iter().any(|s| s.inside != Nat::ZERO);
     let count = match row.settings.text("graph") {
         Some("count") => true,
         Some("width") => false,
