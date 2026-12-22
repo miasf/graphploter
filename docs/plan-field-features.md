@@ -130,11 +130,22 @@
 
 - **`Row::key` に、式の定義の中身が入っていない**（`views/mod.rs`。入っているのは `current_defs().views` だけ）。`c(i,j)=…` を書き換えても `table(c,12,12)` の行の鍵が同じなので、`timing::resume` が前の答えを返す。ここでは自分の `key` で `current_defs()` を足して避けた。**`timing::save` を使うほかの機能も同じことが起きる**ので、`Row::key` に入れるのがよい（テスト `a_changed_definition_makes_a_new_table`）
 - `core/tests/view_probe.rs` の `names_are_reserved_but_the_users_definition_wins` に、`table` が「準備中です」と出る前提の 2 行（`("{table}(c,12,12)", "table")`・`("@table(c,12,12)", "table")`）がある。FV5 が入ると落ちるので、マージのときに 2 行を外す（共有のファイルなので、この枝では触っていない）
+- `web/src/lib/sampleTopics.test.ts` は欄ごとのサンプルの数を固定しているので、どの機能もサンプルを足すと落ちる。FV5 の分は「離散数学」13 → 16・「数論と保型形式」16 → 20・「金融・生物・音・暗号」14 → 15・「点集合位相」17 → 18・「ベクトル・行列」6 → 7（この枝では触っていない。一時的に直すと通ることは確かめた）。機能のサンプルは別に数える形にすると、並べて進めてもぶつからない
 - `CellIndex` は番号 2 つだけなので、1 から $N$ までの表では「17: 1」のような番号 1 つの札が出せない（`index` は `None`。升の字に番号を書いている）
 - `Target::Cells` に `Part::Shown` が無く、順に出す ▶ は升の値を全部のコマの分だけ渡す（4,000,000 個ほどに収まるよう、大きい表では何行かずつにした）
 - 式の中の集合の値（$x \in C_3$・$\bigcup_n C_n$）: `Claim::value` は `Val`（数・関数）しか返せないので、番号つきの集合は `table(C, N)` でだけ使える
 
-**測った時間**（クラウドの Xeon 2.1 GHz・fasttest・1 回）: MEASURED
+**測った時間**（クラウドの Xeon 2.1 GHz・fasttest・1 回）: 1 から 10,000 の素数の表 6 ms・$100 \times 100$ の余りの表 1 ms・二項係数の偶奇 $100 \times 100$ 7 ms・$1000 \times 1000$ の余りの表 132 ms・$[-50, 50]^2$ の互いに素な点 3 ms（目標は 1 万個で 0.3 秒）。
+いちばん重いサンプルは 3 進の小数の段（6 段）で、画面で 2.2 秒（1 秒を超えると途中まで描いて続ける）。WASM（`--fast`）は 17.4 MB（FV0a の記録は 16.8 MB。同じ機械で比べた数ではない）。
+
+**手元で見るべき式**
+
+- $c(i,j)=\operatorname{mod}(ij,7)$ と $\operatorname{table}(c,12,12)$ → 12 × 12 のマスに 0〜6 の数。7 行目と 7 列目は全部 0
+- $\operatorname{table}(\operatorname{isprime},2000)$、⚙ 並べ方「四角のらせん」→ 斜めの筋。$\operatorname{table}(\operatorname{isprime},1200,w)$ → $w = 30$ で縦の縞
+- $c(i,j)=\operatorname{mod}(\binom{i}{j},2)$・$\operatorname{table}(c,64,64)$、⚙「番号を 0 から」→ 三角の入れ子
+- $\{(x,y)\in\mathbb{Z}^2 \mid x^2+y^2=50\}$ → 12 点が円 $x^2+y^2=50$ の上
+- $C_n=\{x\mid\operatorname{mod}(x,n)<\frac12\}$・$\operatorname{table}(C,5)$ → 上から $n = 1, \dots, 5$ の段に、幅 $\frac12$ の帯が $n$ おき
+- ⚙ の項目（`TableSettings.svelte`）の見た目と、押す前後の位置は、FV0b が入ってから見る（型の検査だけ通した）
 
 #### FV6
 

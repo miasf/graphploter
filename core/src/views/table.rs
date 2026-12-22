@@ -1798,7 +1798,8 @@ fn changes(p: &Program, xs: &[f64], vs: &[f64], found: &mut dyn FnMut(f64, bool)
 /// 符号の変わらない標本の間で、値が 0 に触れるだけの所: 跳びの所でだけ 0（mod(x, 3) = 0 は x = 3 で 3 から 0 へ跳ぶ）か、接する所（(x − 1)² = 0）
 fn touch(p: &Program, xs: &[f64], vs: &[f64], found: &mut dyn FnMut(f64, bool)) {
     let last = xs.len() - 1;
-    if vs.iter().any(|v| v.is_nan() || *v == 0.0) {
+    // 値の無い所・もう見つけた 0・ずっと同じ値
+    if vs.iter().any(|v| v.is_nan() || *v == 0.0) || vs.iter().all(|v| *v == vs[0]) {
         return;
     }
     // 差のいちばん大きい所を二分法で
