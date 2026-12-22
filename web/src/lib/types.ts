@@ -1439,6 +1439,8 @@ export interface MeshData {
   /** 塗った丸の印（写像の行の等角でない点 f′ = 0。文書 4 の C1）と、その移した先 f(z₀) */
   marks?: Float32Array
   marksTarget?: Float32Array
+  /** marks の初めの何個が、跳びの端の ●（文書 25 の FV20）か。行の色で塗る（ほかの印は文字の色） */
+  jumpMarks?: number
   /** 軌跡の行（文書 6 の L2）の今の点・作図の点と線・曲線の頂点ごとの媒介変数の値。軌跡の行でなければ無し */
   locus?: LocusData
   /** 線形写像の行（文書 14 の LX1）の鍵・部品・文。線形写像の行でなければ無し */

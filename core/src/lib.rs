@@ -253,6 +253,8 @@ pub struct MeshResult {
     /// 塗った丸の印（写像の行の等角でない点。文書 4 の C1）と、その移した先（点ごとに 3 つ）
     marks: Vec<f32>,
     marks_target: Vec<f32>,
+    /// `marks` の初めの何個が、跳びの端の ●（文書 25 の FV20）か。描画側は行の色で塗る（ほかの印は文字の色）
+    jump_marks: u32,
     /// 回転前の白丸。再射影時に図形と一緒に動かす。
     source_holes: Vec<f64>,
     source_dashed: Vec<f64>,
@@ -489,6 +491,7 @@ impl MeshResult {
             holes_target: Vec::new(),
             marks: Vec::new(),
             marks_target: Vec::new(),
+            jump_marks: 0,
             source_holes: Vec::new(),
             source_dashed: Vec::new(),
             limit: None,
@@ -1098,6 +1101,11 @@ impl MeshResult {
     pub fn take_marks(&mut self) -> Vec<f32> {
         std::mem::take(&mut self.marks)
     }
+    /// 塗った丸の印のうち、初めの何個が跳びの端の ●（行の色で塗る）か
+    #[wasm_bindgen(getter)]
+    pub fn jump_marks(&self) -> u32 {
+        self.jump_marks
+    }
     /// 塗った丸の印の移した先
     pub fn take_marks_target(&mut self) -> Vec<f32> {
         std::mem::take(&mut self.marks_target)
@@ -1663,6 +1671,7 @@ pub fn coord_grid(
         holes_target: Vec::new(),
         marks: Vec::new(),
         marks_target: Vec::new(),
+        jump_marks: 0,
         source_holes: Vec::new(),
         source_dashed: Vec::new(),
         limit: None,
@@ -2992,6 +3001,8 @@ fn plot_body(
     let compiled = equation::compile_with(source, &consts, &space);
     // 今までの道で描いた絵の上に重ねる絵
     let overlay = views::take_overlay();
+    // 跳びの端に ○● を描くか（文書 25 の FV20。⚙ の 1 項目）
+    let jump_ends = views::settings().on("jumps", holes::JUMP_ENDS);
     drop(views_entered);
     // 座標を含む ∞ の Σ・Π を展開したか（文書 19 の D28。⚙ の段 m は、曲線・曲面の陽関数の行だけ。入れ子の … の段 m と同じ）
     let series_used = expand::take_series_stage();
@@ -3261,6 +3272,7 @@ fn plot_body(
         home_set: home.is_some(),
         knot_gap: if flat { knot_gap } else { 0.0 },
         multiplicity: multiplicity_spec.filter(|_| flat),
+        jump_ends,
     };
     // 表示していない座標の見せ方（2D 表示では今までどおり断面。ただし値の見せ方（断面の塗り分け・伝達関数・F の値）は、
     // 2D では断面の値の塗り。文書 10 の SL3）。3 変数の関数は見せ方によらず自分の描き方
@@ -3808,6 +3820,11 @@ fn plot_body(
         c.apply(&mut inner, curve, flat);
         outline_target = (c.apply_line(&mut outline.0, flat), c.apply_line(&mut outline.1, flat));
         holes_target = c.apply_line(&mut holes, flat);
+        // 跳びの端の ●（ほかの塗った丸の印は、座標系を使う行には無い）
+        if built.jump_marks > 0 {
+            lift_to_slice(&mut [&mut marks], ctx.flat_pos());
+            marks_target = c.apply_line(&mut marks, flat);
+        }
     }
     // 3D の陰関数（回した陽関数を陰関数にしたものも）を光線で描くための GLSL と、使えないならその理由
     let mut gpu3d = match &built.gpu3d_off {
@@ -4021,6 +4038,7 @@ fn plot_body(
         holes_target,
         marks: std::mem::take(&mut marks),
         marks_target: std::mem::take(&mut marks_target),
+        jump_marks: built.jump_marks as u32,
         source_holes,
         source_dashed,
         limit,
@@ -4361,6 +4379,7 @@ fn figure_built(plot: &equation::Plot, row: &views::Row, space: &equation::Space
         home_set: false,
         knot_gap: 0.0,
         multiplicity: None,
+        jump_ends: false,
     };
     let built = build(plot, &ctx)?;
     let mesh = match &built.shape {
@@ -7755,6 +7774,35 @@ fn explicit_curve_breaks(
     holes::curve(&section, &names[free], params, (dom.lo[free], dom.hi[free]), |xs| holes::curve_samples(prog, xs))
 }
 
+/// [`explicit_curve_breaks`] に、跳びの端（文書 25 の FV20。[`holes::jumps`]）を足したもの。⚙「跳びの端に ○ と ● を描く」を外した行と、
+/// 点ごとの極限の曲線（1 点の値が重い）では足さない
+fn explicit_curve_ends(expr: &parser::Expr, prog: &eval::Program, names: &[String; 3], axis: usize, ctx: &Ctx) -> Vec<holes::Break> {
+    let (params, dom) = (&ctx.space.with_hidden(ctx.params), ctx.dom);
+    let breaks = explicit_curve_breaks(expr, prog, names, axis, params, dom);
+    if !ctx.jump_ends || prog.has_pointwise() {
+        return breaks;
+    }
+    let free = usize::from(axis == 0);
+    let section = expr.substitute(&|name| (name == names[2]).then_some(parser::Expr::Num(0.0)));
+    holes::jumps(&section, &names[free], params, (dom.lo[free], dom.hi[free]), breaks, |xs| holes::curve_samples(prog, xs))
+}
+
+/// 跳びの端の丸を、図形の ○ と ● に足す（表示範囲の中だけ）。`keep` は描く跳びか（条件つきの行で、条件の外の跳びを落とす）
+fn curve_ends(b: &mut Built, breaks: &[holes::Break], axis: usize, ctx: &Ctx, keep: impl Fn(&holes::Break) -> bool) {
+    let point = |x: f64, y: f64| if axis == 1 { [x, y, 0.0] } else { [y, x, 0.0] };
+    let (mut open, mut closed) = (Vec::new(), Vec::new());
+    for br in breaks.iter().filter(|br| (br.ends.is_some() || br.dot) && keep(br)) {
+        for (y, filled) in br.sides.into_iter().flatten().zip(br.ends.into_iter().flatten()) {
+            if filled { &mut closed } else { &mut open }.push(point(br.x, y));
+        }
+        closed.extend(br.value.filter(|_| br.dot).map(|y| point(br.x, y)));
+    }
+    append_visible_holes(&mut b.holes, open, ctx.dom, true, false, 0.0, ctx.size);
+    append_visible_holes(&mut b.marks.0, closed, ctx.dom, true, false, 0.0, ctx.size);
+    b.marks.1 = b.marks.0.clone();
+    b.jump_marks = b.marks.0.len() / 3;
+}
+
 fn rotated_curve_exclusions(
     expr: &parser::Expr, prog: &eval::Program, names: &[String; 3], axis: usize, params: &eval::Params,
     dom: mesh::Domain, exclusions: &[(parser::Expr, eval::Program)], shape: Option<&mesh::NdShape>,
@@ -7841,6 +7889,8 @@ struct Ctx<'a> {
     knot_gap: f64,
     /// 像集合の重なりの回数を数えるか（[`multiplicity_style`]。文書 13 の MP0）。2D 表示でなければ None
     multiplicity: Option<multiplicity::Style>,
+    /// 2D の陽関数の曲線の、跳びの端に ○● を描くか（⚙ の値。既定は [`holes::JUMP_ENDS`]。文書 25 の FV20）
+    jump_ends: bool,
 }
 
 impl Ctx<'_> {
@@ -7914,6 +7964,8 @@ struct Built {
     holes_target: Vec<f32>,
     /// 塗った丸の印と移した先（写像の行の等角でない点）
     marks: (Vec<f32>, Vec<f32>),
+    /// `marks` の初めの何個が跳びの端の ● か（[`MeshResult`] の同じ名前）
+    jump_marks: usize,
     /// 光線（GPU）で描けない理由（あれば、GPU の描き方を使わない）
     gpu3d_off: Option<String>,
     /// 実線の点ごとの値（流線の大きさ ‖F‖。value_range の色の対応表で塗る）。ふつうは空
@@ -7985,6 +8037,8 @@ struct MultiAcc {
     outline: (Vec<f32>, Vec<f32>),
     extra: Vec<f32>,
     holes: Vec<f32>,
+    /// 跳びの端の ●（ほかの塗った丸の印は、リストでは今までどおり持たない）
+    jump_marks: Vec<f32>,
     source_holes: Vec<f64>,
     source_dashed: Vec<f64>,
     /// 全部の図形が n 次元の点の形の間だけ Some（点のままつなげる）
@@ -8036,6 +8090,7 @@ impl MultiAcc {
         self.count += 1;
         self.rotated_explicit |= b.rotated_explicit;
         self.uses_vertical |= b.uses_vertical || (ctx.flat_slice && b.shape.is_some() && !b.curve);
+        self.jump_marks.extend(&b.marks.0[..3 * b.jump_marks]);
         let Built { inner, holes, source_holes, source_dashed, shape, fields, outline, extra, .. } = b;
         self.fields.extend(fields);
         self.outline.0.extend(outline.0);
@@ -8063,7 +8118,7 @@ impl MultiAcc {
 
     /// まとめた図形
     fn finish(self, ctx: &Ctx) -> Built {
-        let MultiAcc { count, first, rotated_explicit, uses_vertical, fields, outline, extra, mut holes, source_holes, source_dashed, shapes, meshes } = self;
+        let MultiAcc { count, first, rotated_explicit, uses_vertical, fields, outline, extra, mut holes, jump_marks, source_holes, source_dashed, shapes, meshes } = self;
         // 描く図形の無い行（空集合など）は「図形なし」（Plot::kind_label と同じ）。注記はこの後に続く
         let Some((kind, curve, parts_curve_raw)) = first else {
             return Built { kind: "図形なし".into(), ..Default::default() };
@@ -8084,7 +8139,8 @@ impl MultiAcc {
         }
         let marks = source_holes.chunks_exact(ctx.space.dims).map(|p| ctx.view.apply(p));
         append_visible_holes(&mut holes, marks, ctx.dom, ctx.flat, ctx.flat_slice && !parts_curve_raw, ctx.flat_pos(), ctx.size);
-        Built { inner: meshes.finish(), holes, source_dashed, fields, curve, kind, outline, extra, uses_vertical, ..Default::default() }
+        let (jump_marks, marks) = (jump_marks.len() / 3, (jump_marks.clone(), jump_marks));
+        Built { inner: meshes.finish(), holes, marks, jump_marks, source_dashed, fields, curve, kind, outline, extra, uses_vertical, ..Default::default() }
     }
 }
 
@@ -9630,7 +9686,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.curve = true;
             let other = if *axis == 0 { &names[1] } else { &names[0] };
             b.kind = format!("{} = f({})", names[*axis], other);
-            let breaks = explicit_curve_breaks(expr, prog, names, *axis, &space.with_hidden(ctx.params), dom);
+            let breaks = explicit_curve_ends(expr, prog, names, *axis, ctx);
             (b.inner, b.holes) = if prog.has_pointwise() {
                 // 点ごとの極限（座標を含む ∞ の積・入れ子の …・X7 の極限）の曲線は、細かくする回を 1 秒まで（1 点ごとに重い。
                 // 文書 19 の EL11、計画 docs/plan-bugfix.md の決めたこと 4）
@@ -9639,6 +9695,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 mesh::explicit_curve_with_holes(prog, *axis, dom, ctx.size * 1e-4, &breaks)
             };
             add_narrow_extrema(&mut b.inner.positions, expr, prog, names, *axis, &space.with_hidden(ctx.params), dom, ctx.size * 1e-4);
+            curve_ends(&mut b, &breaks, *axis, ctx, |_| true);
         }
         // 複素数の陰関数の 2D 表示: Re F = Im F = 0 の交点
         P::Implicit { prog, .. } if system::is_complex_valued(prog, dom) => {
@@ -9744,7 +9801,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.inner = flat_finish(inner.inner, inner.curve, ctx.flat_slice, ctx.flat_pos());
         }
         // 縦の座標 = 0 の 2 次元の問題として描く（切り口、または縦の座標を使わない式）
-        P::System { eqs, cuts, strict, gpu, exact, scene, .. } => match eqs.len() {
+        P::System { base, eqs, cuts, strict, gpu, exact, scene, .. } => match eqs.len() {
             0 => {
                 b.kind = "不等式の領域（2D）".into();
                 // 段差の飛ぶ所が升ほどに詰まった所は、格子を細かくする（升より細いすき間を塗らない。文書 11 の PT5）
@@ -9831,6 +9888,28 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                         b.extra.extend_from_slice(&[f32::NAN; 3]);
                     }
                     b.extra.extend(system::points_mesh(&touches).positions);
+                }
+                // 定義域つきの陽関数の跳びの端（文書 25 の FV20）: 跳びの点と、そのすぐ両側が、全部の条件を満たす所だけ
+                // （条件の境目にある跳びは、片側に曲線が無いので跳びではない）
+                if let Some(P::Explicit { axis: axis @ (0 | 1), prog, names, expr, rotated: false }) = base.as_deref() {
+                    let breaks = if ctx.jump_ends { explicit_curve_ends(expr, prog, names, *axis, ctx) } else { Vec::new() };
+                    let step = 1e-6 * (dom.hi[1 - *axis] - dom.lo[1 - *axis]);
+                    curve_ends(&mut b, &breaks, *axis, ctx, |br| {
+                        let sides = [(br.x - step, br.sides[0]), (br.x + step, br.sides[1])].into_iter().filter_map(|(x, y)| Some((x, y?)));
+                        let points: Vec<[f64; 3]> =
+                            sides.chain(br.value.map(|y| (br.x, y))).map(|(x, y)| if *axis == 1 { [x, y, 0.0] } else { [y, x, 0.0] }).collect();
+                        cuts.iter().zip(strict).all(|(g, &strict)| system::values_of(g)(&points).iter().all(|&v| if strict { v < 0.0 } else { v <= 0.0 }))
+                    });
+                    // 陰関数の格子の線・画素ごとの線は、跳びの 1 マスほど手前で切れる（傾いた段 mod(2x, 1)）。丸を付けた行は、
+                    // 条件の無いときと同じ陽関数の線（端がちょうど丸の所）を切り取って描く
+                    if b.jump_marks > 0 || !b.holes.is_empty() {
+                        b.inner = mesh::explicit_curve_with_holes(prog, *axis, dom, ctx.size * 1e-4, &breaks).0;
+                        for (i, g) in cuts.iter().enumerate() {
+                            let mut value = system::values_on_curve(&eqs[0], g, strict.get(i) == Some(&true), dom, res2);
+                            system::clip_segments(&mut b.inner.positions, &mut value, 12);
+                        }
+                        b.gpu2d = None;
+                    }
                 }
             }
             2 => {
@@ -10743,6 +10822,7 @@ impl Shape {
             holes_target: Vec::new(),
             marks: Vec::new(),
             marks_target: Vec::new(),
+            jump_marks: 0,
             source_holes: Vec::new(),
             source_dashed: Vec::new(),
             limit: None,
@@ -10917,6 +10997,7 @@ impl CapSource {
             holes_target: Vec::new(),
             marks: Vec::new(),
             marks_target: Vec::new(),
+            jump_marks: 0,
             source_holes: Vec::new(),
             source_dashed: Vec::new(),
             limit: None,

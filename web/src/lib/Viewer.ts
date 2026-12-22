@@ -8513,6 +8513,9 @@ export class Viewer {
         at += p.length
       }
       closed.fill(1, open / 3, at / 3)
+      // 跳びの端の ●（文書 25 の FV20）は、○ と同じ行の色
+      const own = (open + (mesh.limitPoint ? filledPts[0].length : 0)) / 3
+      if (mesh.jumpMarks) closed.fill(2, own, own + mesh.jumpMarks)
       positions.set(doubled, at)
       closed.fill(0.5, at / 3)
     }
@@ -8566,8 +8569,9 @@ export class Viewer {
           if (r > 1.0) discard;
           float ring = smoothstep(0.5, 0.62, r);
           // 0.5 は二重の丸（白丸の中に小さな塗った丸）
-          float fill = vFilled > 0.25 && vFilled < 0.75 ? 1.0 - smoothstep(0.3, 0.38, r) : vFilled;
-          vec3 color = mix(mix(uBg, uColor, ring), uInk, fill);
+          float fill = vFilled > 0.25 && vFilled < 0.75 ? 1.0 - smoothstep(0.3, 0.38, r) : min(vFilled, 1.0);
+          // 2 は跳びの端の ●（行の色）
+          vec3 color = mix(mix(uBg, uColor, ring), vFilled > 1.5 ? uColor : uInk, fill);
           gl_FragColor = vec4(color, 1.0 - smoothstep(0.88, 1.0, r));
           // 色は線形の値で持っているので、画面の色空間（sRGB）に直す（線・面の材質と同じ色に見えるように）
           #include <colorspace_fragment>

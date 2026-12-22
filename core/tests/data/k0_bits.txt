@@ -48,5 +48,5 @@
 2D	e6d101da7399b81a	z = x^2 + y^2
 2D	f31a94736c5bc991	x^2+y^2+z^2=4
 2D	94482e4d430b678c	⦃(cos t, sin t)∣0<=t<=2 pi⦄
-2D	ab0ef61c5f86cb23	y = abs(x) + floor(x)
+2D	252235ebfd8781ad	y = abs(x) + floor(x)
 2D	8bbe150d359df0d8	y < x^2, y > -1

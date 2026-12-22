@@ -100,6 +100,10 @@ const row = (latex: string, kind?: string, feature?: string) =>
   ({ latex, kind, ...(feature ? { scene: { feature } } : {}) }) as unknown as Parameters<typeof hasFeature>[0]
 const shown = (r: Parameters<typeof hasFeature>[0]) => VIEW_FEATURES.filter((f) => hasFeature(r, f))
 check('関数の行', shown(row('y=x^2', 'y = f(x)')), ['sound', 'jumps'])
+check('横向きの関数の行', shown(row('x=y^2', 'x = f(y)')), ['jumps'])
+check('定義域つきの関数の行', shown(row('y=x^2,0<x<1', '陰関数の曲線（不等式で切り取り）')), ['jumps'])
+check('切り取った円の行', shown(row('x^2+y^2=1,x>0', '陰関数の曲線（不等式で切り取り）')), [])
+check('曲面の行', shown(row('z=x+y', 'z = f(x, y)')), [])
 check('関数の定義の行', shown(row('f(x)=x^2', 'f の定義（y = f(x)）')), ['sound', 'jumps'])
 check('数列の行', shown(row('a_n=n', 'a の定義（数列の点）')), ['sound'])
 check('ほかの行', [shown(row('z=xy', 'z = f(x, y)')), shown(row('x^2+y^2=1', '陰関数の曲線')), shown(row('a=1', 'パラメータ'))], [[], [], []])
