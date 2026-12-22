@@ -16,11 +16,12 @@ import { SAMPLES as FAMILY } from './family.ts'
 import { SAMPLES as GRID } from './grid.ts'
 import { SAMPLES as FIGURE } from './figure.ts'
 import { SAMPLES as QUOTIENT } from './quotient.ts'
+import { SAMPLES as CURVE_ENDS } from './curveEnds.ts'
 
 /** 欄の題名（SAMPLE_GROUPS の title）→ 足すサンプル */
 export type ViewSamples = Record<string, Sample[]>
 
-const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, STATES, SIGNAL, SOUND, FRAME, CELLS, FAMILY, GRID, FIGURE, QUOTIENT]
+const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, STATES, SIGNAL, SOUND, FRAME, CELLS, FAMILY, GRID, FIGURE, QUOTIENT, CURVE_ENDS]
 
 /** 今の欄の終わりに、機能のサンプルを足した欄の並び */
 export function withViewSamples(groups: SampleGroup[]): SampleGroup[] {
