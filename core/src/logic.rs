@@ -140,7 +140,7 @@ pub fn sides(s: &SetE, sets: SetLookup) -> Result<(usize, usize), String> {
 
 fn sides_at(s: &SetE, sets: SetLookup, depth: usize) -> Result<(usize, usize), String> {
     if depth > MAX_SET_DEPTH {
-        return Err("集合の定義が循環しています".into());
+        return Err("集合の定義の入れ子が深すぎます".into());
     }
     match s {
         SetE::Named(n) => match sets(n) {
@@ -201,6 +201,10 @@ pub fn split_point(items: &[Expr], cond: &Formula) -> usize {
 }
 
 fn undefined_set(n: &str) -> String {
+    // 自分自身を使う定義（#387）は、その理由
+    if let Some(reason) = crate::expand::cycles::broken_reason(n) {
+        return reason.to_string();
+    }
     format!("集合 {n} は定義されていません（{n} = {{(x, y) | …}} の行を足してください）")
 }
 
@@ -1070,8 +1074,9 @@ impl<L> Topo<L> {
     }
 }
 
-/// 集合の定義をたどる深さの上限（循環した定義で止まらないように）
-const MAX_SET_DEPTH: usize = 32;
+/// 集合の定義をたどる深さの上限。輪・深すぎる入れ子は定義を読む所で止めてある（`expand/cycles.rs`）ので、ふつうは届かない
+/// （1 段で名前と内包の 2 つ、逆関係などの節でも 1 つ数えるので、定義の段の上限の何倍か）
+const MAX_SET_DEPTH: usize = 8 * crate::expand::cycles::MAX_NESTING;
 
 /// 集合が位相の演算（∂・閉包・内部・外部）を含むか（名前の集合は定義をたどる）
 pub fn set_has_topology(s: &SetE, sets: SetLookup) -> bool {
@@ -1231,7 +1236,7 @@ fn set_topology(p: &Expr, s: &SetE, sets: SetLookup, depth: usize) -> Result<Top
         return Ok(Topo::Leaf(Formula::In(p.clone(), s.clone())));
     }
     if depth > MAX_SET_DEPTH {
-        return Err("集合の定義が循環しています".into());
+        return Err("集合の定義の入れ子が深すぎます".into());
     }
     let t = |x: &SetE| set_topology(p, x, sets, depth);
     let not = |x: Topo<Formula>| Topo::Not(Box::new(x));

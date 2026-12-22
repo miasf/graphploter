@@ -16,6 +16,7 @@
 //! 論理・集合の記号のある行）は None で、今までの道に任せる。
 
 mod limits;
+mod points;
 mod sets;
 
 pub(crate) use limits::limit_claim_row;

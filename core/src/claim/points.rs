@@ -1,0 +1,436 @@
+//! 包含の主張（[`super::sets`]）で、格子の点のほかに調べる点（#387）: 集合を作っている条件の境目・角・孤立した点。
+//!
+//! 格子（1 次元 1001 点・2 次元 101 × 101・3 次元 41³）だけでは、孤立した点 `(x − 2.03)² + y² = 0`・曲線や線分だけの部分・
+//! 閉じた端（$x^2 \le 2$ と $x^2 < 2$ の違い）・除いた 1 点を見落とす。両側の集合の条件（選言標準形の原子 `左 関係 右`）の
+//! $g = 左 - 右$ から、次の点を作る:
+//!
+//! - 境目と角: 原子 1〜次元の数の組ごとに、格子のマスで全部の $g$ の符号が変わる所から、$g_1 = g_2 = \dots = 0$ へニュートン法で寄せた点
+//! - 孤立した点・格子より小さい部分: 符号が変わらずに $\lvert g\rvert$ が谷になる所を細かく降りた点と、途中で符号が変わればその境目
+//! - 角どうしの真ん中（端を含まない線分・区間の中の点）と、それを等式の曲線に寄せた点
+//!
+//! 反例にするのは、左の条件を丸めの程度で満たし、右の条件を満たさないと言い切れる点だけ（[`Members::refutes`]）。
+//! 見つからないことは証明ではない
+
+use crate::eval::{Params, Program};
+use crate::logic::Op;
+use crate::parser::{Expr, SetE};
+use num_complex::Complex64 as C;
+
+/// 調べる原子の数・原子の組の数・組ごとのマスの数・谷の数・真ん中を取る角の数の上限（主張の行は打つたびに計算するので、短い時間で終える）
+const MAX_ATOMS: usize = 24;
+const MAX_GROUPS: usize = 200;
+const MAX_SEEDS: usize = 300;
+const MAX_VALLEYS: usize = 60;
+const MAX_CORNERS: usize = 30;
+
+/// 点の列（成分ごと）
+pub(super) type Cols = Vec<Vec<f64>>;
+
+struct Atom {
+    l: Program,
+    r: Program,
+    op: Op,
+    source: crate::logic::Lit,
+}
+
+/// 点が集合に属するかの条件（原子と、「かつ」のかたまりの並び）
+pub(super) struct Members {
+    atoms: Vec<Atom>,
+    clauses: Vec<Vec<usize>>,
+}
+
+/// 原子が成り立つか（許す差は 10⁻⁹。[`super::sets`] の格子・有限集合の判定）
+fn holds(op: Op, a: f64, b: f64) -> bool {
+    let tol = 1e-9 * (1.0 + a.abs().max(b.abs()));
+    match op {
+        Op::Lt => a < b - tol,
+        Op::Le => a <= b + tol,
+        Op::Eq => (a - b).abs() <= tol,
+        Op::Ne => (a - b).abs() > tol,
+    }
+}
+
+/// 丸めの程度（10⁻¹¹）で成り立つか
+fn holds_tightly(op: Op, a: f64, b: f64) -> bool {
+    let tol = 1e-11 * (1.0 + a.abs().max(b.abs()));
+    match op {
+        Op::Le => a <= b + tol,
+        Op::Eq => (a - b).abs() <= tol,
+        Op::Lt | Op::Ne => holds(op, a, b),
+    }
+}
+
+impl Members {
+    pub(super) fn new(s: &SetE, dim: usize, params: &Params) -> Result<Members, String> {
+        let lookup = crate::expand::set_def;
+        let vars: Vec<String> = (0..dim).map(|i| format!("#pt{i}")).collect();
+        let point = if dim == 1 { Expr::Var(vars[0].clone()) } else { Expr::Tuple(vars.iter().map(|v| Expr::Var(v.clone())).collect()) };
+        let cond = crate::logic::member(&point, s, &lookup)?;
+        let names: Vec<&str> = vars.iter().map(String::as_str).collect();
+        let mut out = Members { atoms: Vec::new(), clauses: Vec::new() };
+        for clause in crate::logic::clauses(&cond, &[], &lookup)? {
+            let mut ids = Vec::new();
+            for lit in clause {
+                if let Some(k) = out.atoms.iter().position(|a| a.source == lit) {
+                    ids.push(k);
+                    continue;
+                }
+                let side = |e: &Expr| -> Result<Program, String> {
+                    let e = crate::expand::expand(e, params)?;
+                    Program::compile_with(&e, &names, params).map_err(|err| crate::eval::param_error(err.clone(), || err))
+                };
+                out.atoms.push(Atom { l: side(&lit.l)?, r: side(&lit.r)?, op: lit.op, source: lit });
+                ids.push(out.atoms.len() - 1);
+            }
+            out.clauses.push(ids);
+        }
+        Ok(out)
+    }
+
+    fn by_clauses(&self, cols: &[Vec<f64>], test: fn(Op, f64, f64) -> bool) -> Vec<bool> {
+        let count = cols[0].len();
+        let atoms: Vec<Vec<bool>> = self
+            .atoms
+            .iter()
+            .map(|a| values(&a.l, cols).iter().zip(values(&a.r, cols)).map(|(&l, r)| test(a.op, l, r)).collect())
+            .collect();
+        (0..count).map(|i| self.clauses.iter().any(|c| c.iter().all(|&k| atoms[k][i]))).collect()
+    }
+
+    /// 点の列が属するか
+    pub(super) fn contains(&self, cols: &[Vec<f64>]) -> Vec<bool> {
+        self.by_clauses(cols, holds)
+    }
+
+    /// 点 p が「左にあって右に無い」と言い切れるか。
+    /// 左の境目の上の点は、条件の値が 0 から動かない幅 δ の分だけ場所が決まらない（$(x^2+y^2-1)^2 \le 0$ は、値 10⁻¹¹ でも円から 10⁻⁶ ずれる）ので、
+    /// δ が丸めより大きければ、右の条件の破れが、δ の何倍か動かしたときの値の変わりより大きいことを確かめる
+    fn refutes(&self, right: &Members, p: &[f64]) -> bool {
+        let one = |q: &[f64]| -> Cols { q.iter().map(|&v| vec![v]).collect() };
+        if right.contains(&one(p))[0] {
+            return false;
+        }
+        let at = |a: &Atom, q: &[f64]| (values(&a.l, &one(q))[0], values(&a.r, &one(q))[0]);
+        let moved = |d: f64| -> Vec<Vec<f64>> {
+            (0..p.len()).flat_map(|k| [d, -d].map(|s| p.iter().enumerate().map(|(j, &v)| if j == k { v + s } else { v }).collect())).collect()
+        };
+        // かたまりのうち、場所がいちばんよく決まるもの
+        let mut best = f64::INFINITY;
+        for clause in &self.clauses {
+            let sides: Vec<(f64, f64)> = clause.iter().map(|&k| at(&self.atoms[k], p)).collect();
+            if !clause.iter().zip(&sides).all(|(&k, &(l, r))| holds_tightly(self.atoms[k].op, l, r)) {
+                continue;
+            }
+            let mut slack = 0.0f64;
+            for (&k, &(l, r)) in clause.iter().zip(&sides) {
+                let a = &self.atoms[k];
+                let tol = 1e-10 * (1.0 + l.abs().max(r.abs()));
+                if matches!(a.op, Op::Lt | Op::Ne) || (l - r).abs() > tol {
+                    continue;
+                }
+                let steady = |d: f64| moved(d).iter().all(|q| (at(a, q).0 - at(a, q).1 - (l - r)).abs() <= tol);
+                let mut d = 1e-10 * (1.0 + p.iter().fold(0.0f64, |m, v| m.max(v.abs())));
+                while d < 1e-1 && steady(d) {
+                    d *= 4.0;
+                }
+                slack = slack.max(d);
+            }
+            best = best.min(slack);
+        }
+        if best > 1e-1 {
+            return false;
+        }
+        if best <= 1e-8 {
+            return true;
+        }
+        let around = moved(4.0 * best);
+        right.clauses.iter().all(|clause| {
+            clause.iter().any(|&k| {
+                let a = &right.atoms[k];
+                let (l, r) = at(a, p);
+                let change = around.iter().map(|q| (at(a, q).0 - at(a, q).1 - (l - r)).abs()).fold(0.0f64, f64::max);
+                !holds(a.op, l, r) && (l - r).abs() > 2.0 * change
+            })
+        })
+    }
+}
+
+/// 式の値（実数でなければ NaN）
+fn values(p: &Program, cols: &[Vec<f64>]) -> Vec<f64> {
+    let refs: Vec<&[f64]> = cols.iter().map(Vec::as_slice).collect();
+    let mut v = vec![C::new(0.0, 0.0); cols[0].len()];
+    p.eval_batch(&refs, &mut v);
+    v.into_iter().map(|z| if z.im.abs() <= 1e-12 * z.re.abs().max(1.0) { z.re } else { f64::NAN }).collect()
+}
+
+/// 点の並び（点ごと）→ 成分ごとの列
+fn columns(points: &[Vec<f64>], dim: usize) -> Cols {
+    (0..dim).map(|k| points.iter().map(|p| p[k]).collect()).collect()
+}
+
+/// 境目・角・孤立した点のうち、左にあって右に無いもの（原点にいちばん近いもの）と、左にある点が 1 つでもあったか
+pub(super) fn search(left: &Members, right: &Members, grid: &Cols, n: usize) -> (Option<Vec<f64>>, bool) {
+    let dim = grid.len();
+    let mut points = candidates(left, right, grid, n);
+    points.retain(|p| p.iter().all(|v| v.is_finite()));
+    // 読みやすい数（丸めたもの）を先に
+    let rounded: Vec<Vec<f64>> = points.iter().map(|p| p.iter().map(|v| (v * 1e9).round() / 1e9 + 0.0).collect()).collect();
+    let points: Vec<Vec<f64>> = rounded.into_iter().chain(points).collect();
+    if points.is_empty() {
+        return (None, false);
+    }
+    let cols = columns(&points, dim);
+    let inside = left.by_clauses(&cols, holds_tightly);
+    let covered = right.contains(&cols);
+    let norm = |p: &[f64]| p.iter().map(|v| v * v).sum::<f64>();
+    let mut open: Vec<&Vec<f64>> = points.iter().zip(inside.iter().zip(&covered)).filter(|(_, (&i, &c))| i && !c).map(|(p, _)| p).collect();
+    open.sort_by(|a, b| norm(a).total_cmp(&norm(b)));
+    let found = open.into_iter().take(200).find(|p| left.refutes(right, p)).cloned();
+    (found, inside.iter().any(|&i| i))
+}
+
+fn candidates(left: &Members, right: &Members, grid: &Cols, n: usize) -> Vec<Vec<f64>> {
+    let dim = grid.len();
+    let mut atoms: Vec<&Atom> = Vec::new();
+    for a in left.atoms.iter().chain(&right.atoms) {
+        let same = |b: &&Atom| (b.source.l == a.source.l && b.source.r == a.source.r) || (b.source.l == a.source.r && b.source.r == a.source.l);
+        if atoms.len() < MAX_ATOMS && !atoms.iter().any(same) {
+            atoms.push(a);
+        }
+    }
+    let g = |a: &Atom, cols: &[Vec<f64>]| -> Vec<f64> { values(&a.l, cols).iter().zip(values(&a.r, cols)).map(|(l, r)| l - r).collect() };
+    let cell = (0..dim).map(|k| grid[k].last().unwrap() - grid[k][0]).fold(0.0f64, f64::max) / (n - 1) as f64;
+    let stride: Vec<usize> = (0..dim).map(|k| n.pow((dim - 1 - k) as u32)).collect();
+    let place = |i: usize, k: usize| (i / stride[k]) % n;
+    let on_grid: Vec<Vec<f64>> = atoms.iter().map(|a| g(a, grid)).collect();
+    // マス（番号のいちばん小さい角の点）ごとに、原子の g が符号を変えるか
+    let cells: Vec<usize> = (0..grid[0].len()).filter(|&i| (0..dim).all(|k| place(i, k) + 1 < n)).collect();
+    let changes: Vec<Vec<bool>> = on_grid
+        .iter()
+        .map(|v| {
+            cells
+                .iter()
+                .map(|&i| {
+                    let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+                    for corner in 0..1usize << dim {
+                        let x = v[i + (0..dim).filter(|k| corner >> k & 1 == 1).map(|k| stride[k]).sum::<usize>()];
+                        if !x.is_finite() {
+                            return false;
+                        }
+                        lo = lo.min(x);
+                        hi = hi.max(x);
+                    }
+                    lo <= 0.0 && hi >= 0.0
+                })
+                .collect()
+        })
+        .collect();
+    let mut out: Vec<Vec<f64>> = Vec::new();
+    let mut corners: Vec<Vec<f64>> = Vec::new();
+    for group in groups(atoms.len(), dim) {
+        let mut seeds: Vec<usize> = (0..cells.len()).filter(|&c| group.iter().all(|&k| changes[k][c])).map(|c| cells[c]).collect();
+        let step = seeds.len().div_ceil(MAX_SEEDS).max(1);
+        seeds = seeds.into_iter().step_by(step).collect();
+        let start: Vec<Vec<f64>> = seeds.iter().map(|&i| (0..dim).map(|k| grid[k][i] + 0.5 * (grid[k][i + stride[k]] - grid[k][i])).collect()).collect();
+        let members: Vec<&Atom> = group.iter().map(|&k| atoms[k]).collect();
+        let found = onto(&members, &start, 3.0 * cell, &g);
+        if group.len() == dim {
+            for p in &found {
+                if corners.len() < MAX_CORNERS && !corners.iter().any(|q| q.iter().zip(p).all(|(a, b)| (a - b).abs() < 1e-7)) {
+                    corners.push(p.clone());
+                }
+            }
+        }
+        out.extend(found);
+    }
+    for (k, a) in atoms.iter().enumerate() {
+        out.extend(valleys(a, &on_grid[k], grid, n, &stride, 0.5 * cell, &g));
+    }
+    let middles: Vec<Vec<f64>> = (0..corners.len())
+        .flat_map(|i| (0..i).map(move |j| (i, j)))
+        .map(|(i, j)| corners[i].iter().zip(&corners[j]).map(|(a, b)| 0.5 * (a + b)).collect())
+        .collect();
+    if !middles.is_empty() {
+        let equalities: Vec<&Atom> = left.atoms.iter().filter(|a| a.op == Op::Eq).take(6).collect();
+        for a in &equalities {
+            out.extend(onto(&[a], &middles, f64::INFINITY, &g));
+        }
+        if dim == 3 {
+            for i in 0..equalities.len() {
+                for j in 0..i {
+                    out.extend(onto(&[equalities[i], equalities[j]], &middles, f64::INFINITY, &g));
+                }
+            }
+        }
+        out.extend(middles);
+    }
+    out
+}
+
+/// 原子の番号の組（1 個から次元の数まで。少ない組から）
+fn groups(atoms: usize, dim: usize) -> Vec<Vec<usize>> {
+    let mut out: Vec<Vec<usize>> = (0..atoms).map(|k| vec![k]).collect();
+    let mut from = 0;
+    for _ in 1..dim {
+        let to = out.len();
+        for i in from..to {
+            for k in out[i][out[i].len() - 1] + 1..atoms {
+                if out.len() >= MAX_GROUPS {
+                    return out;
+                }
+                let mut next = out[i].clone();
+                next.push(k);
+                out.push(next);
+            }
+        }
+        from = to;
+    }
+    out
+}
+
+/// 全部の原子の g = 0 へ、いちばん短い動きのニュートン法で寄せる（出た点から `reach` より遠くへ行ったものは捨てる）
+fn onto(atoms: &[&Atom], start: &[Vec<f64>], reach: f64, g: &dyn Fn(&Atom, &[Vec<f64>]) -> Vec<f64>) -> Vec<Vec<f64>> {
+    if start.is_empty() {
+        return Vec::new();
+    }
+    let (m, dim, count) = (atoms.len(), start[0].len(), start.len());
+    let mut points = start.to_vec();
+    let mut live = vec![true; count];
+    for _ in 0..40 {
+        let h = |v: f64| 1e-6 * (1.0 + v.abs());
+        // 真ん中・軸ごとの前後をまとめて計算する
+        let mut all = points.clone();
+        for k in 0..dim {
+            for s in [1.0, -1.0] {
+                all.extend(points.iter().map(|p| p.iter().enumerate().map(|(j, &v)| if j == k { v + s * h(v) } else { v }).collect::<Vec<f64>>()));
+            }
+        }
+        let cols = columns(&all, dim);
+        let vals: Vec<Vec<f64>> = atoms.iter().map(|a| g(a, &cols)).collect();
+        let mut moved = false;
+        for i in 0..count {
+            if !live[i] {
+                continue;
+            }
+            let jac: Vec<Vec<f64>> = (0..m)
+                .map(|a| (0..dim).map(|k| (vals[a][(1 + 2 * k) * count + i] - vals[a][(2 + 2 * k) * count + i]) / (2.0 * h(points[i][k]))).collect())
+                .collect();
+            let mut rows: Vec<Vec<f64>> = (0..m)
+                .map(|a| (0..m).map(|b| (0..dim).map(|k| jac[a][k] * jac[b][k]).sum()).chain([vals[a][i]]).collect())
+                .collect();
+            let Some(lambda) = solve(&mut rows) else {
+                // 傾きが 0 の所に来た: 値が 0 なら着いている
+                live[i] = false;
+                if !(0..m).all(|a| vals[a][i].abs() <= 1e-11) {
+                    points[i][0] = f64::NAN;
+                }
+                continue;
+            };
+            let mut size = 0.0f64;
+            for k in 0..dim {
+                let d: f64 = (0..m).map(|a| lambda[a] * jac[a][k]).sum();
+                points[i][k] -= d;
+                size = size.max(d.abs());
+            }
+            let far = points[i].iter().zip(&start[i]).any(|(a, b)| !((a - b).abs() <= reach));
+            if far || !size.is_finite() {
+                points[i][0] = f64::NAN;
+                live[i] = false;
+            } else if size <= 1e-15 * (1.0 + points[i].iter().fold(0.0f64, |m, v| m.max(v.abs()))) {
+                live[i] = false;
+            } else {
+                moved = true;
+            }
+        }
+        if !moved {
+            break;
+        }
+    }
+    points.retain(|p| p.iter().all(|v| v.is_finite()));
+    points
+}
+
+/// 小さい連立 1 次方程式（拡大行列）。解けなければ None
+fn solve(rows: &mut [Vec<f64>]) -> Option<Vec<f64>> {
+    let m = rows.len();
+    let scale = rows.iter().flat_map(|r| &r[..m]).fold(0.0f64, |s, v| s.max(v.abs()));
+    for c in 0..m {
+        let p = (c..m).max_by(|&i, &j| rows[i][c].abs().total_cmp(&rows[j][c].abs()))?;
+        // 割れないほど小さい（傾き 0・同じ向きの境目）
+        if rows[p][c].is_nan() || rows[p][c].abs() <= 1e-14 * scale || rows[p][c].abs() < 1e-200 {
+            return None;
+        }
+        rows.swap(c, p);
+        for i in 0..m {
+            if i != c {
+                let f = rows[i][c] / rows[c][c];
+                for k in c..=m {
+                    rows[i][k] -= f * rows[c][k];
+                }
+            }
+        }
+    }
+    Some((0..m).map(|i| rows[i][m] / rows[i][i]).collect())
+}
+
+/// 符号が変わらずに |g| が谷になる格子の点から細かく降りた点と、降りる途中で符号が変わった境目
+fn valleys(a: &Atom, v: &[f64], grid: &Cols, n: usize, stride: &[usize], step: f64, g: &dyn Fn(&Atom, &[Vec<f64>]) -> Vec<f64>) -> Vec<Vec<f64>> {
+    let dim = grid.len();
+    let near = |i: usize| (0..dim).flat_map(move |k| {
+        let at = (i / stride[k]) % n;
+        [(at > 0).then(|| i - stride[k]), (at + 1 < n).then(|| i + stride[k])].into_iter().flatten()
+    });
+    let mut low: Vec<usize> = (0..v.len())
+        .filter(|&i| {
+            v[i].is_finite()
+                && v[i] != 0.0
+                && near(i).all(|j| v[j].is_finite() && v[j] * v[i] > 0.0 && v[j].abs() >= v[i].abs())
+                && near(i).any(|j| v[j].abs() > v[i].abs())
+        })
+        .collect();
+    low.sort_by(|&i, &j| v[i].abs().total_cmp(&v[j].abs()));
+    low.truncate(MAX_VALLEYS);
+    if low.is_empty() {
+        return Vec::new();
+    }
+    let start: Vec<Vec<f64>> = low.iter().map(|&i| grid.iter().map(|c| c[i]).collect()).collect();
+    let sign: Vec<f64> = low.iter().map(|&i| v[i].signum()).collect();
+    let (mut points, mut best) = (start.clone(), low.iter().map(|&i| v[i].abs()).collect::<Vec<f64>>());
+    let mut steps = vec![step; low.len()];
+    for _ in 0..150 {
+        if steps.iter().all(|&s| s < 1e-10) {
+            break;
+        }
+        let tries: Vec<Vec<f64>> = (0..2 * dim)
+            .flat_map(|t| points.iter().zip(&steps).map(move |(p, s)| {
+                p.iter().enumerate().map(|(j, &x)| if j == t / 2 { x + if t % 2 == 0 { *s } else { -s } } else { x }).collect::<Vec<f64>>()
+            }))
+            .collect();
+        let vals = g(a, &columns(&tries, dim));
+        for i in 0..points.len() {
+            let t = (0..2 * dim).map(|t| t * low.len() + i).filter(|&t| vals[t].is_finite()).min_by(|&s, &t| (sign[i] * vals[s]).total_cmp(&(sign[i] * vals[t])));
+            match t {
+                Some(t) if sign[i] * vals[t] < best[i] => {
+                    best[i] = sign[i] * vals[t];
+                    points[i] = tries[t].clone();
+                }
+                _ => steps[i] *= 0.5,
+            }
+        }
+    }
+    // 符号が変わった谷は、出た所との間の境目も
+    let crossed: Vec<usize> = (0..points.len()).filter(|&i| best[i] < 0.0).collect();
+    let mut out = points.clone();
+    if !crossed.is_empty() {
+        let (mut p, mut q): (Vec<Vec<f64>>, Vec<Vec<f64>>) = crossed.iter().map(|&i| (start[i].clone(), points[i].clone())).unzip();
+        for _ in 0..60 {
+            let mid: Vec<Vec<f64>> = p.iter().zip(&q).map(|(a, b)| a.iter().zip(b).map(|(x, y)| 0.5 * (x + y)).collect()).collect();
+            let vals = g(a, &columns(&mid, dim));
+            for (k, &i) in crossed.iter().enumerate() {
+                if sign[i] * vals[k] > 0.0 { p[k] = mid[k].clone() } else { q[k] = mid[k].clone() }
+            }
+        }
+        out.extend(q);
+    }
+    out
+}
