@@ -9,7 +9,7 @@
 //!   1 次だけの文字は 1 回の最小二乗、そうでない文字は散らばった初めの値から探す（[`search`]）
 //! - 式の行そのものは今までの道が描き、残差の線・値の文・つかめる点は [`row`]（`SHAPES`）が [`Shaped::Over`] で重ねる。
 //!   ほかの行 `f(3)` にまで注が付かないように、注は [`row`] だけが出す
-//! - ⚙ の鍵: `residual`（残差の線）・`graph`（ずれの小さなグラフ）・`polygon`（ベジエの制御点を結ぶ線）
+//! - ⚙ の鍵: `points`（使った点）・`residual`（残差の線）・`graph`（ずれの小さなグラフ）・`polygon`（ベジエの制御点を結ぶ線）
 //! - 計算の芯は `core/fieldnum/src/lsq.rs`・`spline.rs`。貼った表 → 並びは `web/src/lib/pointInput.ts`
 //! - テストは `core/tests/view_data.rs`
 
@@ -103,7 +103,7 @@ fn mentions(line: &str) -> bool {
 /// `own` は、利用者が自分の行で定義した名前（`spline(x) = 2x` など）。そちらが勝つので、触らない
 pub(crate) fn with_argument(line: &str, own: &[&str]) -> Option<String> {
     if !mentions(line) {
-        return None;
+        return one_point(line);
     }
     // 定義の行なら仮引数（計算エンジンの文での書き方のまま）
     let head = crate::parser::definition_head(line).map(|(_, args)| args.iter().map(|a| super::written(a)).collect::<Vec<_>>());
@@ -156,6 +156,14 @@ pub(crate) fn with_argument(line: &str, own: &[&str]) -> Option<String> {
         (Some(name), Some(v), Some((_, right))) => Some(format!("{name}({v})={right}")),
         _ => changed.then_some(text),
     }
+}
+
+/// 点 1 つの並び `P=[(0,1)]` は、画面の変換がガウス記号と読んで `P= @gauss((0,1))` で届く。点の組に床関数は無いので、並びに戻す
+fn one_point(line: &str) -> Option<String> {
+    let (left, right) = line.split_once('=')?;
+    let inner = right.trim().strip_prefix("@gauss(")?.strip_suffix(')')?.trim();
+    let parts = split_args(inner.strip_prefix('(')?.strip_suffix(')')?)?;
+    (is_name(left) && parts.len() >= 2).then(|| format!("{left}=[{inner}]"))
 }
 
 /// 行の中で、利用者が関数として定義している命令の名前
@@ -1001,6 +1009,9 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     if mentions(row.source) {
         return command_row(row);
     }
+    if let Some(text) = one_point(row.source) {
+        return Ok(Shaped::Rewrite(text));
+    }
     // 並びの定義の行 `P=[(0,1),…]`・`L=[1,2,4]`
     let Some((left, right)) = row.source.split_once('=') else { return Ok(Shaped::No) };
     let right = right.trim();
@@ -1103,6 +1114,13 @@ fn command_row(row: &Row) -> Result<Shaped, String> {
     }
 }
 
+/// 使った点（点の並びの定義の行 `P = […]` は何も描かないので、使う行が見せる）
+fn dots(row: &Row, s: &mut Scene, d: &Data) {
+    if row.settings.on("points", true) {
+        s.point(Layer::new(Role::Aux, &d.points.iter().map(|p| row.place(p)).collect::<Vec<_>>()).named(&d.name));
+    }
+}
+
 fn rewritten(filled: Option<String>) -> Shaped {
     filled.map_or(Shaped::No, Shaped::Rewrite)
 }
@@ -1156,6 +1174,9 @@ fn fit_notes(row: &Row, x: &mut Expander, s: &mut Scene, args: &[Expr], left: Op
             Some(Expr::Apply { .. }) => true,
             _ => false,
         };
+    if upright {
+        dots(row, s, &f.data);
+    }
     if upright && row.settings.on("residual", true) {
         let line: Vec<P3> = f
             .data
@@ -1202,6 +1223,9 @@ fn point_notes(row: &Row, x: &mut Expander, s: &mut Scene, op: &str, args: &[Exp
         return Ok(());
     }
     let d = data(x, p)?;
+    if main && (2..=3).contains(&d.dims()) {
+        dots(row, s, &d);
+    }
     match op {
         "interp" => {
             let (xs, ys) = sorted(&d, "interp")?;

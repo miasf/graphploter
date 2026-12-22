@@ -9,7 +9,8 @@ export const SAMPLES: ViewSamples = {
       flat: true,
       view: { dims: 3, half: 5, xy: [-1, 7, -1, 8] },
       items: [
-        { latex: String.raw`P=\left[\left(0,1\right),\left(1,2\right),\left(2,1.5\right),\left(3,3.5\right),\left(4,3\right),\left(5,5.5\right),\left(6,5\right)\right]`, options: { color: '#2d70b3' } },
+        { latex: String.raw`P=\left[\left(0,1\right),\left(1,2\right),\left(2,1.5\right),\left(3,3.5\right),\left(4,3\right),\left(5,5.5\right),\left(6,5\right)\right]`, options: { visible: false } },
+        { latex: 'P', options: { color: '#2d70b3' } },
         { latex: String.raw`f(x)=\operatorname{fit}\left(P,ax+b\right)`, options: { color: '#c74440' } },
       ],
     },
@@ -19,8 +20,9 @@ export const SAMPLES: ViewSamples = {
       items: [
         {
           latex: String.raw`P=\left[\left(0,0,1\right),\left(3,0,2.5\right),\left(0,3,-1\right),\left(3,3,1.5\right),\left(-3,1,-1.5\right),\left(1,-3,3\right),\left(-2,-2,1\right)\right]`,
-          options: { color: '#2d70b3' },
+          options: { visible: false },
         },
+        { latex: 'P', options: { color: '#2d70b3' } },
         { latex: String.raw`g(x,y)=\operatorname{fit}\left(P,ax+by+c\right)`, options: { color: '#388c46', opacity: 0.6 } },
       ],
     },
@@ -34,8 +36,9 @@ export const SAMPLES: ViewSamples = {
         { latex: String.raw`f(x)=\frac{1}{1+25x^2}`, options: { color: '#888888' } },
         {
           latex: String.raw`P=\left[${[-1, -0.8, -0.6, -0.4, -0.2, 0, 0.2, 0.4, 0.6, 0.8, 1].map((x) => String.raw`\left(${x},f(${x})\right)`).join(',')}\right]`,
-          options: { color: '#2d70b3' },
+          options: { visible: false },
         },
+        { latex: 'P', options: { color: '#2d70b3' } },
         { latex: String.raw`p(x)=\operatorname{interp}\left(P\right)`, options: { color: '#c74440' } },
         { latex: String.raw`s(x)=\operatorname{spline}\left(P\right)`, options: { color: '#388c46' } },
       ],
@@ -47,11 +50,12 @@ export const SAMPLES: ViewSamples = {
       flat: true,
       view: { dims: 3, half: 4, xy: [-1, 7, -2, 5] },
       items: [
-        { latex: String.raw`P=\left[\left(0,0\right),\left(1,4\right),\left(5,4\right),\left(6,0\right)\right]`, options: { color: '#2d70b3' } },
+        { latex: String.raw`P=\left[\left(0,0\right),\left(1,4\right),\left(5,4\right),\left(6,0\right)\right]`, options: { visible: false } },
+        { latex: 'P', options: { color: '#2d70b3' } },
         { latex: String.raw`B(t)=\operatorname{bezier}\left(P\right)`, options: { color: '#c74440', lineWidth: 3 } },
         { latex: 's=0.3', param: 's', options: { slider: { min: 0, max: 1, step: 0.01, complex: false, stack: false } } },
         { latex: String.raw`B(s)`, options: { color: '#000000' } },
-        { latex: String.raw`B(s)+0.2tB'(s)\left\{0\le t\le1\right\}`, options: { color: '#fa7e19' } },
+        { latex: String.raw`B(s)+0.2tB'(s)`, options: { color: '#fa7e19', ranges: { t: ['0', '1'] } } },
       ],
     },
   ],
@@ -63,8 +67,9 @@ export const SAMPLES: ViewSamples = {
       items: [
         {
           latex: String.raw`P=\left[\left(0,1.9\right),\left(0.5,2.6\right),\left(1,2\right),\left(1.5,0.4\right),\left(2,-0.8\right),\left(2.5,-0.7\right),\left(3,0.6\right),\left(3.5,2.1\right),\left(4,2.6\right),\left(4.5,1.7\right),\left(5,0.1\right),\left(5.5,-0.9\right),\left(6,-0.5\right)\right]`,
-          options: { color: '#2d70b3' },
+          options: { visible: false },
         },
+        { latex: 'P', options: { color: '#2d70b3' } },
         { latex: String.raw`f(x)=\operatorname{fit}\left(P,A\sin\left(\omega x+\phi\right)+c\right)`, options: { color: '#c74440' } },
       ],
     },
@@ -77,8 +82,9 @@ export const SAMPLES: ViewSamples = {
       items: [
         {
           latex: String.raw`P=\left[\left(0,8.1\right),\left(1,5.8\right),\left(2,4.5\right),\left(3,3.4\right),\left(4,2.8\right),\left(5,2.3\right),\left(6,2.1\right)\right]`,
-          options: { color: '#2d70b3' },
+          options: { visible: false },
         },
+        { latex: 'P', options: { color: '#2d70b3' } },
         { latex: String.raw`f(x)=\operatorname{fit}\left(P,ae^{bx}+c\right)`, options: { color: '#c74440' } },
         { latex: String.raw`\left(10,f(10)\right)`, options: { color: '#6042a6' } },
       ],

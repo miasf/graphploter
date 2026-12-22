@@ -84,6 +84,9 @@ fn a_line_near_its_points_shows_the_distances() {
         assert_eq!(q[0], [x, y, 0.0]);
         assert!(q[1][0] == x && (q[1][1] - (0.8 * x + 0.9)).abs() < 1e-12 && q[2][0].is_nan());
     }
+    assert_eq!(points(&over.points[0]), [[0.0, 1.0, 0.0], [1.0, 2.0, 0.0], [3.0, 2.0, 0.0], [4.0, 5.0, 0.0]]);
+    assert_eq!(Sheet::new(&[P, "g(x)= {spline} (P)"]).over(1).points[0].len(), 4);
+    assert!(s.clone().set("points", false).over(1).points.is_empty());
     close(&over.graphs[0].series[0].ys, &[0.1, 0.3, -1.3, 0.9], 1e-12);
     // ⚙ で消せる
     let off = s.clone().set("residual", false).set("graph", false).over(1);
@@ -343,7 +346,14 @@ fn points_can_be_written_in_other_ways() {
         is_decided(&Sheet::new(&["A=(0,1)", "B=(1,3)", "C=(2,5)", &format!("f(x)= {{fit}} ({p},ax+b)")]), 3, &[("a", 2.0), ("b", 1.0)], 1e-12);
     }
     is_decided(&Sheet::new(&["P=⦃(0,1),(1,3),(2,5)⦄", "f(x)= {fit} (P,ax+b)"]), 1, &[("a", 2.0), ("b", 1.0)], 1e-12);
-    // 1 つの点の並びの 1 つの点
+    // 点が 1 つだけの並びは、画面の変換からガウス記号の形で届く
+    let one = ["P= @gauss((3,2))", "p(x)= {interp} (P)", "f(x)= {fit} (P,ax)", "g(x)= {spline} (P)"];
+    let s = Sheet::new(&one);
+    assert!(s.kind(0).starts_with("P の定義"), "{}", s.kind(0));
+    close(&s.graph(1, &[7.0]), &[2.0], 0.0);
+    is_decided(&s, 2, &[("a", 2.0 / 3.0)], 1e-11);
+    assert!(s.error(3).contains("違う点が 2 つ以上"));
+    // 点の並びの 1 つの点
     assert_eq!(Sheet::new(&[P, "P_1"]).kind(1), "点");
 }
 

@@ -73,6 +73,10 @@ else {
   const exact = draw([pasted, String.raw`f(x)=\operatorname{fit}(Q,ax+b)`], 1).scene!
   if (exact.notes[0] !== 'a = 2、b = 1' || !exact.notes[1].includes('どの点も式の上')) throw new Error(`貼った表 ${exact.notes}`)
 
+  // 点 1 つの並び（空の並びに初めの点を足した所）も、点の並びの行
+  const one = draw([withPoint('P=[]', [1, 2])!], 0).kind
+  if (!one.startsWith('P の定義')) throw new Error(`点 1 つの並び ${one}`)
+
   // 4. 決める文字はスライダーの提案にならず、書き間違いは直し方の分かる誤りになる
   for (const [bad, want, names] of [
     [[String.raw`f(x)=\operatorname{fit}(P,ax+b)`], '点の並び P がありません', []],
