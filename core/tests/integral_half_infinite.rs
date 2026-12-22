@@ -147,7 +147,7 @@ fn rc14_normal_cdf_curve_is_unbroken() {
 
 /// 区間の中の細い山（#364）: 端が式の有限の区間 [0, x] が広がって山 t = 5 が 15 点の間に落ちると、値を出さなくなる。
 /// 値は端が数の積分（今も正しい道）と比べる
-/// 文書 22 の RC15 で直した: 中身の 2 次式の山の中心 c と、その両側 c ± 8σ で区間を分ける（`breakpoints::quadratic_peaks`）
+/// 文書 22 の RC15 で直した: 中身の 2 次式の山の中心 c で区間を分ける（`breakpoints::quadratic_peaks`）。山から遠い x は #365 で直した
 #[test]
 fn narrow_peak_inside_a_variable_interval() {
     let xs: Vec<f64> = (0..=12).map(|k| k as f64).collect();
@@ -269,9 +269,9 @@ fn rc15_narrow_peak_curve_is_unbroken() {
     assert!(pts[first..=last].iter().filter(|p| p[0] > 6.0).all(|p| (p[1] - c).abs() < 1e-4), "{src}: x > 6 の y が 0.1√π でない");
 }
 
-/// #365: 山から遠い x で、変数の端の細い山の積分が値なしになる（RC15 は山の中心で分けるだけ。区間が広いと山の両側の点が足りない）
+/// #365: 山から遠い x で、変数の端の細い山の積分が値なしになる（RC15 は山の中心で分けるだけ。区間が広いと山の両側の点が足りない）。
+/// 直した: 山の幅 h（$e^{-(t-c)^2/w}$ なら $\sqrt{w}$）が分かれば、区間が山から遠くへ伸びうる側の $c \pm 28h$ でも分ける（曲線の場合）
 #[test]
-#[ignore = "#365"]
 fn narrow_peak_far_from_the_center() {
     for (src, constant_of, xs) in [
         ("@int(t,0,x) e^(-(t-5)^2/0.01)", "@int(t,0,{x}) e^(-(t-5)^2/0.01)", vec![40.0, 60.0, 100.0]),
@@ -284,14 +284,163 @@ fn narrow_peak_far_from_the_center() {
     }
 }
 
-/// #366: 座標で動く細い山 $\int_0^{10} e^{-(t-x)^2/0.01}dt$ が多くの x で値なしになる（山の中心が座標で動くので RC15 では分けない）
+/// #366: 座標で動く細い山 $\int_0^{10} e^{-(t-x)^2/0.01}dt$ が多くの x で値なしになる（山の中心が座標で動くので RC15 では分けない）。
+/// 直した: 端が両方とも座標を使わなければ、動く中心 $t = x$（端の間に寄せた $\min(\max(x, 0), 10)$）でも分ける
 #[test]
-#[ignore = "#366"]
 fn narrow_peak_moving_with_the_coordinate() {
     let xs: Vec<f64> = (0..=40).map(|k| k as f64 * 0.25).collect();
     let src = "@int(t,0,10) e^(-(t-x)^2/0.01)";
     for (&x, v) in xs.iter().zip(values(src, &xs)) {
         let want = constant(&format!("@int(t,0,10) e^(-(t-({x}))^2/0.01)"));
         assert!((v - want).abs() <= 1e-8 * (1.0 + want.abs()), "{src}（x = {x}）: {v}（正しくは {want}）");
+    }
+}
+
+/// 0.1√π・0.01√π（Wolfram の 20 桁 0.17724538509055160273…）
+const WIDE: f64 = 0.177_245_385_090_551_6;
+const NARROW: f64 = 0.017_724_538_509_055_16;
+
+/// 値が `want` と相対 10⁻⁸ で合う
+fn close(src: &str, xs: &[f64], want: impl Fn(f64) -> f64) {
+    for (&x, v) in xs.iter().zip(values(src, xs)) {
+        assert!((v - want(x)).abs() <= 1e-8 * (1.0 + want(x).abs()), "{src}（x = {x}）: {v}（正しくは {}）", want(x));
+    }
+}
+
+/// #365: もっと遠い x（10³〜10⁵ と負の側）。ここでは端が数の積分（`constant`）も 0 を返す（山が 15 点の間に落ちる）ので、
+/// 式の値と比べる: 細い山は 0.1√π・0.01√π・0（Wolfram）、裾の長い山 $\int_0^x \frac{dt}{0.01 + (t-5)^2} = 10\left(\arctan\frac{x-5}{0.1} + \arctan 50\right)$（Wolfram）
+#[test]
+fn narrow_peak_very_far_from_the_center() {
+    let xs = [6.0, 40.0, 1e3, 1e4, 1e5, -40.0, -1e3, -1e5];
+    close("@int(t,0,x) e^(-(t-5)^2/0.01)", &xs, |x| if x > 0.0 { WIDE } else { 0.0 });
+    close("@int(t,0,x) e^(-(t-5)^2/0.0001)", &xs, |x| if x > 0.0 { NARROW } else { 0.0 });
+    // 式が下の端（中心の下の側へ伸びる）
+    close("@int(t,x,10) e^(-(t-5)^2/0.0001)", &xs, |x| if x < 5.0 { NARROW } else { 0.0 });
+    // 半無限
+    close("@int(t,-∞,x) e^(-(t-5)^2/0.0001)", &xs, |x| if x > 5.0 { NARROW } else { 0.0 });
+    let xs = [6.0, 40.0, 100.0, 1e3, -40.0, -1e3];
+    close("@int(t,0,x) 1/(0.01+(t-5)^2)", &xs, |x| 10.0 * (((x - 5.0) / 0.1).atan() + 50f64.atan()));
+}
+
+/// #366: 幅 0.0001 の動く山 $\int_0^{10} e^{-(t-x)^2/0.0001}dt$（中心だけで分けると、値なしのほかに誤った値を黙って出す x があった）。
+/// 端が数の積分と比べ、x ∈ [0.2, 9.8] は 0.01√π（Wolfram）とも比べる。$\int_{-\infty}^{\infty}$ は x によらず 0.01√π
+#[test]
+fn narrow_moving_peak_of_width_0_0001() {
+    let src = "@int(t,0,10) e^(-(t-x)^2/0.0001)";
+    let xs: Vec<f64> = (-8..=88).map(|k| k as f64 * 0.125).collect();
+    for (&x, v) in xs.iter().zip(values(src, &xs)) {
+        let want = constant(&format!("@int(t,0,10) e^(-(t-({x}))^2/0.0001)"));
+        assert!((v - want).abs() <= 1e-8 * (1.0 + want.abs()), "{src}（x = {x}）: {v}（正しくは {want}）");
+    }
+    let inner: Vec<f64> = (0..=240).map(|k| 0.2 + k as f64 * 0.04).collect();
+    close(src, &inner, |_| NARROW);
+    close("@int(t,-∞,∞) e^(-(t-x)^2/0.0001)", &xs, |_| NARROW);
+    close("@int(t,0,10) e^(-(t-x)^2/0.01)", &inner[10..231], |_| WIDE);
+}
+
+/// 山が 2 つ（t = 3 と t = −4）: それぞれの山の、区間が伸びうる側で分ける。遠い x で ±0.1√π（Wolfram）。
+/// 近い x は `rc15_other_peak_forms` が端が数の積分と比べる
+#[test]
+fn two_narrow_peaks_far_from_the_centers() {
+    let src = "@int(t,0,x)(e^(-(t-3)^2/0.01) + e^(-(t+4)^2/0.01))";
+    let xs = [5.0, 40.0, 100.0, 1e3, 1e4, -5.0, -40.0, -100.0, -1e3, -1e4];
+    close(src, &xs, |x| WIDE * x.signum());
+}
+
+/// #365: 山の無い式・幅の広い山（$h \ge 1$）は両側で分けない。展開した式の節の数が RC15 の後と同じか少ない
+/// （分けた小区間の端が式のときに点の位置を短く書くので、中心で分ける式は少し減る）
+#[test]
+fn wide_peaks_are_not_split_at_the_sides() {
+    fn nodes(src: &str) -> usize {
+        let params = Params::new();
+        let _d = expand::install(expand::Defs::parse("", &params));
+        let e = graph_core::parser::parse(src).unwrap();
+        expand::expand(&e, &params).unwrap().node_count()
+    }
+    // (式, RC15 の後の節の数)。e^{−t²} の 5861 は `render_correctness.rs` の `rc7_smooth_integrals_are_unchanged` も見る
+    for (src, before) in [
+        ("@int(t,0,x) e^(-t^2)", 5861),
+        ("@int(t,0,x) 1/(1+t^2)", 6277),
+        ("@int(t,0,x) sin(t^2)", 5029),
+        ("@int(t,-∞,x) e^(-t^2/2)/sqrt(2π)", 27531),
+        ("@int(t,0,x) e^(-(t-5)^2)", 20043),
+        ("@int(t,0,10) x e^(-(t-5)^2/0.01)", 13387),
+        ("@int(t,0,x) e^(-(t-y)^2)", 3349),
+    ] {
+        let n = nodes(src);
+        assert!(n <= before, "{src}: 節 {n}（RC15 の後は {before}）");
+    }
+}
+
+/// #365・#366: 細い山の曲線が、遠くまで・動く山の全体で切れない（線の頂点が 1 本につながる）
+#[test]
+fn narrow_peak_curves_are_unbroken() {
+    graph_core::mesh::set_fixed_timing(true);
+    definitions("");
+    for (src, lo, hi, plateau) in [
+        ("y=@int(t,0,x) e^(-(t-5)^2/0.01)", -20.0, 120.0, (6.0, 120.0, WIDE)),
+        ("y=@int(t,0,x) e^(-(t-5)^2/0.0001)", -20.0, 120.0, (6.0, 120.0, NARROW)),
+        ("y=@int(t,0,10) e^(-(t-x)^2/0.01)", -5.0, 15.0, (0.6, 9.4, WIDE)),
+        ("y=@int(t,0,10) e^(-(t-x)^2/0.0001)", -5.0, 15.0, (0.2, 9.8, NARROW)),
+    ] {
+        let m = plot(
+            src, &[lo, hi, -1.0, 1.0, -3.0, 3.0], 40, 24, "t", &[0.0, 5.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3],
+            &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 1,
+        )
+        .unwrap_or_else(|_| panic!("{src} が描けない"));
+        let pos = m.positions();
+        let pts: Vec<[f32; 3]> = pos.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
+        let finite: Vec<bool> = pts.iter().map(|p| p[0].is_finite() && p[1].is_finite()).collect();
+        let first = finite.iter().position(|&f| f).unwrap_or_else(|| panic!("{src}: 頂点が無い"));
+        let last = finite.iter().rposition(|&f| f).unwrap();
+        let breaks = finite[first..=last].iter().filter(|&&f| !f).count();
+        let xs: Vec<f32> = pts.iter().filter(|p| p[0].is_finite()).map(|p| p[0]).collect();
+        let (xmin, xmax) = xs.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), &x| (a.min(x), b.max(x)));
+        eprintln!("{src}: 頂点 {}、切れ目 {breaks}、x {xmin}〜{xmax}", xs.len());
+        assert_eq!(breaks, 0, "{src}: 線が {breaks} か所で切れている");
+        let margin = 1e-3 * (hi - lo) as f32;
+        assert!(xmin <= lo as f32 + margin && xmax >= hi as f32 - margin, "{src}: x が {xmin}〜{xmax} だけ");
+        let (a, b, c) = plateau;
+        let flat = pts[first..=last].iter().filter(|p| p[0] > a as f32 && p[0] < b as f32);
+        assert!(flat.clone().count() > 10 && flat.clone().all(|p| (p[1] - c as f32).abs() < 1e-4), "{src}: {a} < x < {b} の y が {c} でない");
+    }
+}
+
+/// #365・#366 の時間（timing の印）: 山の両側で分けるのは細い山だけ。山の無い式・幅の広い山は今までどおり速く
+/// （上限は 2026-12-18 の fasttest でほかの作業者の組み立てと同時に測った 19〜86 ms の 2 倍余り。両側で分けると e^{−t²} が 4 倍になった）、
+/// 細い山の曲線は、中心だけで分ける幅の広い山 $e^{-(t-5)^2}$ の 4 倍以下（同じ時に 1.2〜3.2 倍だった）
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "timing")]
+fn narrow_peak_split_times() {
+    graph_core::mesh::set_fixed_timing(true);
+    definitions("");
+    let best = |src: &str| {
+        let mut ms = f64::INFINITY;
+        for _ in 0..5 {
+            let t = std::time::Instant::now();
+            let _ = plot(
+                src, &[-10.0, 10.0, -10.0, 10.0, -10.0, 10.0], 40, 24, "t", &[0.0, 5.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3],
+                &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 1,
+            );
+            ms = ms.min(t.elapsed().as_secs_f64() * 1e3);
+        }
+        ms
+    };
+    for (src, limit) in [
+        ("y=@int(t,0,x) e^(-t^2)", 60.0),
+        ("y=@int(t,0,x) 1/(1+t^2)", 60.0),
+        ("y=@int(t,0,x) sin(t^2)", 80.0),
+        ("y=@int(t,-∞,x) e^(-t^2/2)/sqrt(2π)", 200.0),
+        ("y=@int(t,0,x) e^(-(t-5)^2)", 200.0),
+    ] {
+        let ms = best(src);
+        eprintln!("{src}: {ms:.1} ms（上限 {limit} ms）");
+        assert!(ms <= limit, "{src}: {ms:.1} ms（上限 {limit} ms）");
+    }
+    let wide = best("y=@int(t,0,x) e^(-(t-5)^2)");
+    for src in ["y=@int(t,0,x) e^(-(t-5)^2/0.01)", "y=@int(t,0,x) e^(-(t-5)^2/0.0001)", "y=@int(t,0,x) 1/(0.01+(t-5)^2)", "y=@int(t,0,10) e^(-(t-x)^2/0.01)"] {
+        let ms = best(src);
+        eprintln!("{src}: {ms:.1} ms（幅の広い山 {wide:.1} ms の {:.2} 倍）", ms / wide);
+        assert!(ms <= 4.0 * wide, "{src}: {ms:.1} ms（幅の広い山 {wide:.1} ms）");
     }
 }
