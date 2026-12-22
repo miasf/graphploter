@@ -2221,7 +2221,16 @@ impl Parser<'_> {
                     Tok::Const(Constant::I) => ("i".to_string(), true),
                     _ => return err(format!("@{name}( の後には、束縛する変数の名前を書いてください"), pos),
                 };
-                let args = if *self.peek() == Tok::Comma {
+                let args = if self.sym() == Some('∈') && crate::expand::extremum::is_name(&name) {
+                    // 範囲を集合で書いた `@min(t∈(0,1)) f`（開いた端・無限の範囲。文書 26 の SN13）
+                    self.next();
+                    let at = self.pos();
+                    let Some(args) = crate::expand::extremum::range_args(self.set_expr()?) else {
+                        return err(format!("{name} の範囲は、[0, 1]・(0, 1]・(0, ∞) のような区間か ℝ で書いてください"), at);
+                    };
+                    self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+                    args
+                } else if *self.peek() == Tok::Comma {
                     self.next();
                     self.args_until(Tok::RParen, "閉じ括弧 ')'")?
                 } else {
@@ -3523,7 +3532,8 @@ impl Parser<'_> {
                         _ => None,
                     };
                 }
-                Ok(Formula::Chain(chain))
+                // 端の開いた最小・最大を片側に持つ不等式は ∃・∀ に（文書 26 の SN13）
+                Ok(crate::expand::extremum::condition(&chain).unwrap_or(Formula::Chain(chain)))
             }
             (_, Some('≠')) => {
                 self.next();

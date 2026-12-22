@@ -34,6 +34,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 pub(crate) mod cycles;
+pub(crate) mod extremum;
 pub mod geometry;
 pub mod linalg;
 /// 文書 21 の RD14 で意味を付けた記号（⊗・⊕・⨁・⨂・部分集合を動く和・deg・□・上極限）
@@ -3108,7 +3109,8 @@ impl<'a> Expander<'a> {
             // 式で解けない写像の値の節（文書 13 の RL9。中身は展開済み）も、そのまま
             Expr::Binder { op, .. } if op == crate::relation::implicit::OP => Val::S(e.clone()),
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "max" | "min" | "sup" | "inf") => {
-                Val::S(self.extremum(matches!(op.as_str(), "max" | "sup"), var, args, body)?)
+                // 範囲を集合で書いたもの（開いた端・無限の範囲。文書 26 の SN13）は、引数が 3 つ
+                Val::S(if args.len() == 3 { self.open_extremum(op, var, args, body)? } else { self.extremum(matches!(op.as_str(), "max" | "sup"), var, args, body)? })
             }
             Expr::Binder { op, var, args, body } if op == "fdiff" || op == "bdiff" || op == "cdiff" => {
                 Val::S(self.difference(op, var, args, body)?)
@@ -6491,7 +6493,6 @@ impl<'a> Expander<'a> {
     }
 
     fn extremum(&mut self, max: bool, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
-        const N: usize = 64;
         let [lo, hi] = args else { return Err("max・min は、max_{t ∈ [0, 1]} の形で範囲を書いてください".into()) };
         let (lo, hi) = (self.scalar(lo)?, self.scalar(hi)?);
         let g = self.scalar(body)?;
@@ -6499,6 +6500,12 @@ impl<'a> Expander<'a> {
         if let Some(v) = self.closed_extremum(max, var, &lo, &hi, &g) {
             return Ok(Expr::Num(v));
         }
+        Ok(self.sampled_extremum(max, var, &lo, &hi, &g))
+    }
+
+    /// 座標などによって変わる最大・最小の、等分した点での式
+    fn sampled_extremum(&mut self, max: bool, var: &str, lo: &Expr, hi: &Expr, g: &Expr) -> Expr {
+        const N: usize = 64;
         let f = if max { crate::functions::Func::Max } else { crate::functions::Func::Min };
         let mut terms = Vec::with_capacity(N + 1);
         for k in 0..=N {
@@ -6519,7 +6526,7 @@ impl<'a> Expander<'a> {
             terms = next;
         }
         add_note("max・min は 64 等分の点での近似");
-        Ok(terms.pop().unwrap_or(Expr::Num(0.0)))
+        terms.pop().unwrap_or(Expr::Num(0.0))
     }
 
     /// 不定積分（積分定数を省いた形）: 表で扱える形は記号で（`integrate.rs`）、扱えなければ数値で $\int_0^x f(t)\,dt$

@@ -1752,11 +1752,21 @@ class Converter {
       this.i++
       const sub = this.arg().replace(/\s+/g, '')
       // 名前を並べた \max_{s,t\in[0,1]} は、名前ごとの入れ子 @max(s,0,1) @max(t,0,1)（2026-12-08 の AB2a）
-      const m = sub.match(/^((?:[A-Za-z]\w*|\{\w+\})(?:,(?:[A-Za-z]\w*|\{\w+\}))*)∈[[(](.+),(.+)[\])]$/)
+      const m = sub.match(/^((?:[A-Za-z]\w*|\{\w+\})(?:,(?:[A-Za-z]\w*|\{\w+\}))*)∈(?:([[(])(.+),(.+)([\])])|ℝ)$/)
       const names = m ? m[1].split(',').map((v) => v.replace(/[{}]/g, '')) : []
       if (!m || new Set(names).size !== names.length) throw new LatexError(`\\${name} の下には、t ∈ [0, 1] の形で変数と範囲を書いてください`)
+      // 端が開いているか無限なら、範囲を集合で書いた頭 @min(t∈(0,1])。取られない最小・最大は無く、\inf・\sup は別の名前のまま渡す
+      // （文書 26 の SN13）。閉じた有限の範囲は今までの @min(t,0,1)
+      const [open, lo, hi, close] = [m[2], m[3], m[4], m[5]]
+      const infinite = lo === undefined ? [true, true] : [/^-∞$/.test(lo), /^\+?∞$/.test(hi)]
+      const ends = [infinite[0] || open === '(', infinite[1] || close === ')']
+      if (ends[0] || ends[1]) {
+        const range = infinite[0] && infinite[1] ? 'ℝ' : `${ends[0] ? '(' : '['}${lo},${hi}${ends[1] ? ')' : ']'}`
+        for (const v of names) this.out += ` @${name}(${v}∈${range}) `
+        return
+      }
       const op = name === 'sup' ? 'max' : name === 'inf' ? 'min' : name
-      for (const v of names) this.out += ` @${op}(${v},${m[2]},${m[3]}) `
+      for (const v of names) this.out += ` @${op}(${v},${lo},${hi}) `
       return
     }
     if (name === 'exists' || name === 'forall' || name === 'nexists') {
