@@ -753,7 +753,7 @@ pub fn head(source: &str) -> Option<Head> {
 }
 
 /// `(` の位置 `open` に合う閉じ括弧の位置
-fn matching(chars: &[char], open: usize) -> Option<usize> {
+pub(crate) fn matching(chars: &[char], open: usize) -> Option<usize> {
     let mut depth = 0i32;
     for (k, c) in chars.iter().enumerate().skip(open) {
         match c {

@@ -1,4 +1,4 @@
-// 商のサンプル（群で割った商は文書 27 の NQ2、同一視で割った商は NQ3、点をつまむ・平らな距離・商の上の直線は NQ4）。欄の題名（samples.ts の SAMPLE_GROUPS の title）ごとに書くと、その欄の終わりに足される
+// 商と数の集合のサンプル（群で割った商は文書 27 の NQ2、同一視で割った商は NQ3、点をつまむ・平らな距離・商の上の直線は NQ4、伸ばした集合・有理数の像・詰まった商は NQ5）。欄の題名（samples.ts の SAMPLE_GROUPS の title）ごとに書くと、その欄の終わりに足される
 import type { ViewSamples } from './index.ts'
 
 const slider = (min: number, max: number, step = 0.01) => ({
@@ -9,6 +9,7 @@ const RED = '#c74440'
 const BLUE = '#2d70b3'
 const GREEN = '#388c46'
 const PURPLE = '#6042a6'
+const ORANGE = '#fa7e19'
 
 export const SAMPLES: ViewSamples = {
   '位相幾何': [
@@ -163,6 +164,26 @@ export const SAMPLES: ViewSamples = {
         { latex: String.raw`\left[\left(t,\frac75t\right)\right]_{\mathbb{R}^2/\mathbb{Z}^2}`, options: { color: GREEN } },
       ],
     },
+    {
+      label: '割る側が詰まっている商 ℝ/ℚ — 青 [0] と橙 [√2] は同じ点を 1 つも持たないのに、どちらもどんな短い区間にも入る（▶ で分母を増やす）。だから円や区間の形にはならない。√2 と 1/2 + √2 は同じ類',
+      flat: true,
+      view: { dims: 3, half: 1, xy: [-1.1, 1.1, -0.8, 0.8] },
+      items: [
+        { latex: String.raw`\mathbb{R}/\mathbb{Q}`, options: { color: BLUE } },
+        { latex: String.raw`\left[\sqrt2\right]_{\mathbb{R}/\mathbb{Q}}=\left[\frac12+\sqrt2\right]_{\mathbb{R}/\mathbb{Q}}`, options: { color: ORANGE } },
+      ],
+    },
+  ],
+  '点集合位相': [
+    {
+      label: '整数と √2 の整数倍を足すと、数直線が埋まっていく — 係数を ±1, ±2, … と増やすと、すき間がどこでも縮む（▶）。1/2 と 1/3 なら、1/6 おきで止まる（2 行目）',
+      flat: true,
+      view: { dims: 3, half: 2, xy: [-2.1, 2.1, -1.4, 1.4] },
+      items: [
+        { latex: String.raw`\mathbb{Z}+\sqrt2\mathbb{Z}`, options: { color: PURPLE } },
+        { latex: String.raw`\frac12\mathbb{Z}+\frac13\mathbb{Z}`, options: { color: RED } },
+      ],
+    },
   ],
   '数論と保型形式': [
     {
@@ -189,6 +210,38 @@ export const SAMPLES: ViewSamples = {
       label: '格子の点を格子で割った有限の群 — ℤ/4ℤ × ℤ/5ℤ はトーラスの上の 20 点。どの点も隣は 4 つ（▶ で長方形から貼る）',
       view: { dims: 3, half: 3.2 },
       items: [{ latex: String.raw`\mathbb{Z}/4\mathbb{Z}\times\mathbb{Z}/5\mathbb{Z}`, options: { color: PURPLE } }],
+    },
+    {
+      label: '等間隔の点が重なる所 — a おきの点（青）と 4 おきの点（緑）の両方に入る赤い点は、a と 4 の最小公倍数おき（a を ▶）',
+      flat: true,
+      play: 'a',
+      view: { dims: 3, half: 26, xy: [-26, 26, -17, 17] },
+      items: [
+        { latex: 'a=6', param: 'a', options: slider(1, 12, 1) },
+        // 重なった点は、上の行が手前に出る
+        { latex: String.raw`a\mathbb{Z}\cap4\mathbb{Z}`, options: { color: RED, view: { line: true } } },
+        { latex: String.raw`a\mathbb{Z}`, options: { color: BLUE } },
+        { latex: String.raw`4\mathbb{Z}`, options: { color: GREEN } },
+      ],
+    },
+    {
+      label: '1 と複素数 p + qi で張る格子 — p を 1 増やすと、同じ格子に戻る（p を ▶。q を小さくすると、横の列が近づく）',
+      flat: true,
+      play: 'p',
+      view: { dims: 3, half: 3, xy: [-3.4, 3.4, -2.4, 2.4] },
+      items: [
+        { latex: 'p=0.5', param: 'p', options: slider(0, 1) },
+        { latex: 'q=0.87', param: 'q', options: slider(0.2, 2) },
+        { latex: String.raw`\mathbb{Z}+\left(p+qi\right)\mathbb{Z}`, options: { color: BLUE } },
+      ],
+    },
+    {
+      label: '円周の上の有理数の点 — t = p/q を分母の小さい順に入れる（▶）。t = 1/2 の (3/5, 4/5) は 3 : 4 : 5 の直角三角形。点は円のどこにも詰まっていく',
+      flat: true,
+      view: { dims: 3, half: 1.3, xy: [-1.8, 1.8, -1.25, 1.25] },
+      items: [
+        { latex: String.raw`\left\{\left(\frac{1-t^2}{1+t^2},\frac{2t}{1+t^2}\right)\mid t\in\mathbb{Q}\right\}`, options: { color: RED } },
+      ],
     },
   ],
 }

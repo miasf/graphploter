@@ -1391,24 +1391,33 @@ mod tests {
         let frame = [-10.0, 10.0, -6.0, 6.0];
         let rows = Bits::of(n, &inside);
         let once = hasse(els.clone(), &inside, frame, 4).unwrap();
-        timing::forget_all();
+        // どこで区切れるかは機械の忙しさで変わる（ほかの処理に割り込まれると、並べ替えが 1 回で終わる）。結果は毎回同じ、
+        // 2 つの段のどちらでも区切れることは何回かのうちに見る
         timing::set_work_slice(1e-6);
-        let mut seen = Vec::new();
-        let last = loop {
-            let _s = timing::begin_slice();
-            hasse_sliced(els.clone(), &rows, &inside, frame, "test-hasse").unwrap();
-            let d = take_drawn().and_then(|d| d.diagram).unwrap();
-            let u = timing::take_unfinished();
-            if u.is_empty() {
-                break d;
+        let (mut counted, mut sorted) = (false, false);
+        for _ in 0..50 {
+            timing::forget_all();
+            let mut seen = Vec::new();
+            let last = loop {
+                let _s = timing::begin_slice();
+                hasse_sliced(els.clone(), &rows, &inside, frame, "test-hasse").unwrap();
+                let d = take_drawn().and_then(|d| d.diagram).unwrap();
+                let u = timing::take_unfinished();
+                if u.is_empty() {
+                    break d;
+                }
+                seen.push(u);
+                assert!(seen.len() < 100_000, "終わらない");
+            };
+            assert_eq!(last, once);
+            counted |= seen.iter().any(|u| u.starts_with("ハッセ図の要素 300 個のうち "));
+            sorted |= seen.iter().any(|u| u == "ハッセ図の並べ替え");
+            if counted && sorted {
+                break;
             }
-            seen.push(u);
-            assert!(seen.len() < 100_000, "終わらない");
-        };
+        }
         timing::set_work_slice(timing::DEFAULT_WORK_SLICE_MS);
-        assert!(seen.iter().any(|u| u.starts_with("ハッセ図の要素 300 個のうち ")), "{:?}", seen.first());
-        assert!(seen.iter().any(|u| u == "ハッセ図の並べ替え"), "{:?}", seen.last());
-        assert_eq!(last, once);
+        assert!(counted && sorted, "{counted} {sorted}");
         // 半順序でない（推移律だけ ✗）: 途中で見つけて Err
         let near = |i: usize, j: usize| j == i || j == i + 1;
         let rows = Bits::of(50, &near);

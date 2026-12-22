@@ -89,6 +89,21 @@ pub(super) fn find(items: &[Expr], cond: &Formula, plane: bool, params: &Params,
     Ok(Found::Plot(Box::new(Plot::Multi(plots))))
 }
 
+/// 入力 `name` に `values`（違う値の並び）を順に入れた像の点（値の番号と場所）。条件の成り立つものだけで、同じ点は初めの 1 つ。
+/// 調べられない条件なら `None`（[`super::rational`]）
+#[allow(clippy::type_complexity)]
+pub(super) fn listed(items: &[Expr], name: &str, values: Vec<Expr>, rest: &[Formula], params: &Params) -> Result<Option<Vec<(usize, Vec<f64>)>>, String> {
+    let mut conds = vec![Formula::In(Expr::Var(name.into()), SetE::Finite(values))];
+    conds.extend_from_slice(rest);
+    let Some(plan) = Plan::new(items, &Formula::And(conds), params, 0) else { return Ok(None) };
+    if !plan.rest.is_empty() || !plan.free.is_empty() || plan.names != [name] {
+        return Ok(None);
+    }
+    let Some(all) = plan.search(items, params, now_ms())? else { return Ok(None) };
+    all.note();
+    Ok(Some(all.found.into_iter().map(|p| (p.rows[0] as usize, p.at)).collect()))
+}
+
 /// 数え上げた点の図。同じ点は 1 つにする
 fn points(all: &Search, arity: usize, plane: bool, space: &Space) -> Plot {
     let rows = space.view_rows();
@@ -571,7 +586,7 @@ fn sine_of_pi(e: &Expr) -> Option<Expr> {
 }
 
 /// 「かつ」で分けた条件。隣どうしの不等式も分け、集合の演算・条件で書いた集合の所属は開く
-fn conjuncts(f: &Formula, out: &mut Vec<Formula>, depth: usize) {
+pub(super) fn conjuncts(f: &Formula, out: &mut Vec<Formula>, depth: usize) {
     match f {
         Formula::True => {}
         Formula::And(v) => v.iter().for_each(|g| conjuncts(g, out, depth)),

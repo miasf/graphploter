@@ -11,7 +11,8 @@
 //!   類の行には、画面が同じ図の商の行の見方を `follow`（`glued,domain`）で送る
 //! - 同一視で割った商（辺の貼り合わせ・x ∼ −x・∂D^2 を 1 点に）と、S^n・D^n の行（NQ3）は、読むのが `quotient/identify.rs`、
 //!   貼る途中の形が `quotient/shapes.rs`、絵が `quotient/glued.rs`。類の点をつまんで動かす所は `quotient/moves.rs`、平らな距離と最短の道
-//!   `d([p]_X,[q]_X)` は `quotient/far.rs`、商の上の曲線 `[(t,kt)]_X` は `quotient/trace.rs`（NQ4）。詰まった商（ℝ/ℚ）は NQ5 で、「まだ描けません」の文だけ
+//!   `d([p]_X,[q]_X)` は `quotient/far.rs`、商の上の曲線 `[(t,kt)]_X` は `quotient/trace.rs`（NQ4）
+//! - 割る側が詰まった商（ℝ/ℚ。NQ5）は `quotient/dense.rs`
 
 use std::f64::consts::{PI, TAU};
 use std::rc::Rc;
@@ -27,6 +28,7 @@ use crate::exact::term::{add, div, mul, neg, re_im, split_coeff, sub, Atom, Term
 use crate::exact::{ball, convert_source_with};
 use crate::scene::{Act, Action, Arrow, Frames, Label, Layer, Palette, Part, Role, Scene, Target, Track, BREAK, P3};
 
+pub(super) mod dense;
 mod far;
 mod glued;
 mod identify;
@@ -263,6 +265,10 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let Some(read) = read_row(row) else {
         return glued::ball_row(row).map_or(Ok(Shaped::No), |ball| ball.map(Shaped::Scene));
     };
+    // 割る側が詰まった商（ℝ/ℚ）
+    if let Some(scene) = dense::row(row, &read) {
+        return scene.map(Shaped::Scene);
+    }
     match read {
         Line::Far(list) => far::far_row(row, &list),
         Line::Space(Quotient::Group(w)) => space_row(row, &w),

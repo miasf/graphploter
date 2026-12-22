@@ -379,7 +379,9 @@ fn mistakes_are_errors() {
     let s = Sets::new();
     assert!(s.error("⦃x∣x=q⦄").contains('q'));
     assert!(!s.error("⦃x∣x^2=⦄").is_empty());
-    assert!(!s.error("⦃n∣n∈ℚ⦄").is_empty());
+    // 有理数を動かす像は描ける（文書 27 の NQ5）。動かす文字が 2 つのものは、まだ誤り
+    assert!(s.mesh("⦃n∣n∈ℚ⦄").kind().contains("有理数 ℚ の像"));
+    assert!(s.error("⦃(m,n)∣m,n∈ℚ⦄").contains("1 つ"));
 }
 
 /// 点の列と集積点（文書 11 の PT3）はそのまま

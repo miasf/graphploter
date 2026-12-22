@@ -1,5 +1,6 @@
 <script lang="ts">
   // 商の行（群で割った商は文書 27 の NQ2、同一視で割った商は NQ3）の ⚙ の項目: 見方・強調する点 a・ℤ/nℤ の +k の矢印・ℚ の分母の上限
+  // 割る側が詰まった商（ℝ/ℚ。NQ5）は、見方が元の点だけで、点 a は 2 つ目の類の代表
   // 鍵と既定の値は core/src/views/quotient.rs（view・a・step・q。曲線の行は quotient/trace.rs の t0・t1）と同じ。選んでも項目の位置が動かないよう、使えない項目は薄くするだけにする
   import NumberInput from '../NumberInput.svelte'
   import type { ViewPanelProps } from './panels'
@@ -15,13 +16,15 @@
   const clock = $derived(/円周の上の点/.test(kind) && !point)
   /** 商でない S^n・D^n の行（見方は無い） */
   const plain = $derived(/^[SD][¹²]（/.test(kind))
+  /** 割る側が詰まった商（基本の領域も貼った形も無い） */
+  const dense = $derived(/割る側が詰まっている商|数直線に詰まっている/.test(kind))
   const rational = $derived(/有理数の点/.test(kind) && !point)
 </script>
 
 <div class="quotient">
   <label class="line">
     <span class="name">見方</span>
-    <select value={String(view.view ?? '')} disabled={plain} onchange={(e) => onView({ view: e.currentTarget.value || undefined })}>
+    <select value={String(view.view ?? '')} disabled={plain || dense} onchange={(e) => onView({ view: e.currentTarget.value || undefined })}>
       <option value="">貼った形（円・トーラスなど）</option>
       <option value="domain">基本の領域（貼る前）</option>
       <option value="cover">元の点（割る前）</option>
@@ -63,10 +66,10 @@
         onchange={(e) => onView({ step: e.currentTarget.value.trim() || undefined })}
       />
     </label>
-    {#if rational}
+    {#if rational || dense}
       <div class="line">
-        <span class="name">分母の上限（0 は自動）</span>
-        <NumberInput label="有理数の分母の上限" value={Number(view.q ?? 0)} onChange={(v) => onView({ q: v >= 1 ? Math.floor(v) : undefined })} />
+        <span class="name">{rational ? '分母' : '分母・係数'}の上限（0 は自動）</span>
+        <NumberInput label="分母・係数の上限" value={Number(view.q ?? 0)} onChange={(v) => onView({ q: v >= 1 ? Math.floor(v) : undefined })} />
       </div>
     {/if}
   {/if}

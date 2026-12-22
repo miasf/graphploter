@@ -7,7 +7,8 @@
 //! - 点の数に上限は付けない。間隔が画面の 2 画素より詰まる・点が画素より多いときだけ、点の代わりに薄く塗る
 //!   （点の数は画素の数で抑えられるので、時間で区切る所は無い）
 //! - ⚙: `q`（ℚ の分母の上限）・`closure`（ℚ の閉包を重ねる）。画面が送る `px` は 1 画素の幅（元の座標）
-//! - テストは `core/tests/view_numbers.rs`
+//! - 伸ばしてずらした集合 2ℤ・3ℤ+1・ℤ+iℤ と、それを使う行（文書 27 の NQ5）は `numbers/scaled.rs`
+//! - テストは `core/tests/view_numbers.rs`・`core/tests/number_sets.rs`
 
 use std::rc::Rc;
 
@@ -15,6 +16,9 @@ use super::table::number_text;
 use super::{split_outside, unwritten, Claim, Known, Row, Shaped};
 use crate::parser::{Expr, SetE};
 use crate::scene::{Layer, Role, Scene, BREAK, P3};
+
+pub(crate) mod grow;
+pub(super) mod scaled;
 
 const NAMES: [&str; 3] = ["x", "y", "z"];
 /// 点の印（8 px）どうしが近すぎる間隔 [px]。これより詰まった点は、点の集まりの小さい印に、線は細くする
@@ -179,11 +183,16 @@ fn half_line(s: &SetE) -> Option<(End, End)> {
 fn definition(text: &str) -> Option<(String, &str)> {
     let (left, right) = text.split_once('=')?;
     let name = crate::expand::set_def_name(left);
-    (quick(right) && crate::expand::definable(&name) && name.chars().all(char::is_alphanumeric)).then(|| (name, right.trim()))
+    (quick(right) && !quick(left) && crate::expand::definable(&name) && name.chars().all(char::is_alphanumeric)).then(|| (name, right.trim()))
+}
+
+/// 積・略記の定義の行と、伸ばした集合の定義 `A=2ℤ` を引き受ける
+pub fn claim(line: &str, known: &Known) -> Option<Claim> {
+    product_claim(line, known).or_else(|| scaled::claim(line, known))
 }
 
 /// 積・略記の定義の行を引き受ける（ℝ・ℤ・ℚ だけの定義は、今までの道がそのまま読む）
-pub fn claim(line: &str, known: &Known) -> Option<Claim> {
+fn product_claim(line: &str, known: &Known) -> Option<Claim> {
     let (name, right) = definition(line)?;
     let set = read(right)?;
     let bare = |p: &Part| p.lo.is_none() && p.hi.is_none();
@@ -206,14 +215,14 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let (name, set, marked) = if let Some(set) = read(row.source) {
         (None, set, marked)
     } else if let Some((name, right)) = definition(row.source) {
-        let Some(set) = read(right) else { return Ok(Shaped::No) };
+        let Some(set) = read(right) else { return scaled::row(row) };
         (Some(name), set, marked)
     } else if let Some((name, set)) = named(row) {
         // 名前だけの行は、定義の行の印に従う
         by_name = true;
         (None, set, marked || row.settings_of(&name).on("line", false))
     } else {
-        return Ok(Shaped::No);
+        return scaled::row(row);
     };
     // 今までも描けた行は、新しい行の印があるときだけ（保存した図は変えない。文書 26 の D1）
     if set.plain && !marked && set.parts.iter().all(|(p, _)| p.letter != 'ℚ') {

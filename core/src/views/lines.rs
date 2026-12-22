@@ -7,7 +7,8 @@
 //! - 1 次元の集合は、出てくる端と要素で数直線を切り、切った点と間を 1 つずつ集合に入るか調べる。端の比べ方は、有理数で読める値なら丸める前の値
 //!   （$2$ と $2+10^{-18}$ は違う要素）。条件で書いた集合（{x | x² < 2}）が混ざる行は、{x | x ∈ …} に書き直して今までの道に渡す
 //! - 数に上限は付けない。ℤ は見えている範囲だけを、画素より詰まるときは塗った線で描く
-//! - テストは `core/tests/set_reading.rs`
+//! - 等間隔の点 2ℤ・3ℤ+1（文書 27 の NQ5）は `lines/steps.rs`
+//! - テストは `core/tests/set_reading.rs`・`core/tests/number_sets.rs`
 
 use std::cmp::Ordering;
 use std::rc::Rc;
@@ -19,6 +20,8 @@ use crate::expand::{Expander, Val};
 use crate::groebner::Rat;
 use crate::parser::{BinOp, Expr, Formula, SetE, Tok, LOGIC_CHARS};
 use crate::scene::{Layer, Role, Scene, P3};
+
+pub(super) mod steps;
 
 /// 波括弧の並びを、ベクトルとして使う所に書いたとき（文書 26 の D2）
 const GUIDE: &str = "波括弧は集合です。ベクトルは (1, 2, 3) と書いてください";
@@ -126,8 +129,12 @@ pub fn marked(s: &Settings) -> bool {
 
 /// 行の全体が集合の行・その定義の行・名前だけの行と、要素ごとの計算の行
 pub fn row(row: &Row) -> Result<Shaped, String> {
+    read_row(row, marked(row.settings))
+}
+
+/// 行を読む（`marked`: 新しい行の読みか。等間隔の点のある行は、前は誤りだったので、いつも新しい読み）
+pub(super) fn read_row(row: &Row, marked: bool) -> Result<Shaped, String> {
     let text = row.source;
-    let marked = marked(row.settings);
     // 印の無い行の波括弧は、今までの道が読む（⦃…⦄ は集合の位置にしか出てこない）
     let braces = marked && text.contains('⦃');
     let Some((name, body)) = sides(text) else {
@@ -192,7 +199,7 @@ fn complemented(body: &str) -> std::borrow::Cow<'_, str> {
 
 /// 名前だけの行の、定義の行に印があるか（画面が `@名前 line=true` で添える）
 fn by_name(row: &Row, name: &str) -> bool {
-    !row.params.contains_key(name) && marked(&row.settings_of(name))
+    !row.params.contains_key(name) && (marked(&row.settings_of(name)) || super::numbers::scaled::defines(name))
 }
 
 /// 集合の集合 $\mathcal P(A)$ は、点の図にできない（`cal_P` を定義していなければ）
@@ -369,6 +376,8 @@ enum Tree {
     /// 端（値と、含まないか。`None` は ∞）
     Span(End, End),
     Whole,
+    /// 等間隔の点 aℤ+b
+    Step(steps::Step),
     Union(Box<Tree>, Box<Tree>),
     Inter(Box<Tree>, Box<Tree>),
     Diff(Box<Tree>, Box<Tree>),
@@ -410,6 +419,7 @@ impl Tree {
                 Some(s) => Tree::of(row, &s, depth + 1)?,
                 // 有限集合の像 {t + 1 | t ∈ A}（定義 B = A + 1）
                 None => match &**cond {
+                    Formula::In(Expr::Bin(..), _) => steps::of_builder(row, point, cond)?,
                     Formula::In(Expr::Var(v), s) => {
                         let items = elements(row, &open_builder(s))?;
                         Tree::Items(items.iter().map(|i| Value::of(row, &point.substitute(&|n: &str| (n == v).then(|| i.clone())))).collect::<Option<_>>()?)
@@ -440,7 +450,7 @@ impl Tree {
 
     fn whole(&self) -> bool {
         let mut found = false;
-        self.visit(&mut |t| found |= matches!(t, Tree::Whole));
+        self.visit(&mut |t| found |= matches!(t, Tree::Whole | Tree::Step(_)));
         found
     }
 
@@ -466,6 +476,8 @@ impl Tree {
                 (0..n).map(|k| (from..=to).contains(&k)).collect()
             }
             Tree::Whole => (0..n).map(|k| if k % 2 == 1 { cuts[k / 2].integral() } else { dense }).collect(),
+            // 等間隔の点のある木は、steps.rs が調べる
+            Tree::Step(_) => vec![false; n],
             Tree::Union(a, b) => both(a, b, |a, b| a || b),
             Tree::Inter(a, b) => both(a, b, |a, b| a && b),
             Tree::Diff(a, b) => both(a, b, |a, b| a && !b),
@@ -477,6 +489,9 @@ impl Tree {
     /// 点と区間の並び（小さい順）。ℤ のある集合は `view`（範囲と、画素の幅）の中の整数で切る。
     /// 2 つ目は、整数が画素より詰まっていて 1 つずつに分けていないか
     fn pieces(&self, view: Option<(f64, f64, f64)>) -> (Vec<Piece>, bool) {
+        if steps::has(self) {
+            return steps::pieces(self, view);
+        }
         let mut cuts: Vec<Value> = Vec::new();
         self.visit(&mut |t| match t {
             Tree::Items(v) => cuts.extend(v.iter().cloned()),
@@ -495,46 +510,54 @@ impl Tree {
         cuts.dedup_by(|a, b| a.cmp(b) == Ordering::Equal);
         let real = self.holds(&cuts, false);
         let filled = if dense { self.holds(&cuts, true) } else { real.clone() };
-        let mut out: Vec<Piece> = Vec::new();
-        // 続いている区間（下の端と、整数の線か）
-        let mut open: Option<(End, bool)> = None;
-        for k in 0..real.len() {
-            let gap = k % 2 == 0;
-            let inside = real[k] || filled[k];
-            let kind = gap && !real[k];
-            if let Some((lo, was)) = open.take() {
-                if inside && (!gap || kind == was) {
-                    open = Some((lo, was));
-                    continue;
-                }
-                // 点 k で切れるなら含まない端、間 k で切れるなら前の点までの含む端
-                let hi = if gap { Some((cuts[k / 2 - 1].clone(), false)) } else { Some((cuts[k / 2].clone(), true)) };
-                out.push(Piece::Span { lo, hi });
-                if gap && inside {
-                    open = Some((Some((cuts[k / 2 - 1].clone(), false)), kind));
-                }
-                continue;
-            }
-            if !inside {
-                continue;
-            }
-            if gap {
-                open = Some(((k > 0).then(|| (cuts[k / 2 - 1].clone(), true)), kind));
-            } else if real[k + 1] || filled[k + 1] {
-                open = Some((Some((cuts[k / 2].clone(), false)), !real[k + 1]));
-            } else {
-                out.push(Piece::Point(cuts[k / 2].clone()));
-            }
-        }
-        if let Some((lo, _)) = open {
-            out.push(Piece::Span { lo, hi: None });
-        }
-        (out, dense)
+        (assemble(&cuts, &real, &filled), dense)
     }
+}
+
+/// 切った点の並び `cuts` の、点（番号 2k + 1）と間（番号 2k）が、本当に入るか（`real`）・塗るか（`filled`）から、点と区間の並びに
+fn assemble(cuts: &[Value], real: &[bool], filled: &[bool]) -> Vec<Piece> {
+    let mut out: Vec<Piece> = Vec::new();
+    // 続いている区間（下の端と、整数の線か）
+    let mut open: Option<(End, bool)> = None;
+    for k in 0..real.len() {
+        let gap = k % 2 == 0;
+        let inside = real[k] || filled[k];
+        let kind = gap && !real[k];
+        if let Some((lo, was)) = open.take() {
+            if inside && (!gap || kind == was) {
+                open = Some((lo, was));
+                continue;
+            }
+            // 点 k で切れるなら含まない端、間 k で切れるなら前の点までの含む端
+            let hi = if gap { Some((cuts[k / 2 - 1].clone(), false)) } else { Some((cuts[k / 2].clone(), true)) };
+            out.push(Piece::Span { lo, hi });
+            if gap && inside {
+                open = Some((Some((cuts[k / 2 - 1].clone(), false)), kind));
+            }
+            continue;
+        }
+        if !inside {
+            continue;
+        }
+        if gap {
+            open = Some(((k > 0).then(|| (cuts[k / 2 - 1].clone(), true)), kind));
+        } else if real[k + 1] || filled[k + 1] {
+            open = Some((Some((cuts[k / 2].clone(), false)), !real[k + 1]));
+        } else {
+            out.push(Piece::Point(cuts[k / 2].clone()));
+        }
+    }
+    if let Some((lo, _)) = open {
+        out.push(Piece::Span { lo, hi: None });
+    }
+    out
 }
 
 /// 種類の文（1 次元）
 fn describe(tree: &Tree) -> String {
+    if steps::has(tree) {
+        return steps::describe(tree);
+    }
     if tree.whole() {
         return "数直線の集合（整数の条件つき）".into();
     }
@@ -571,6 +594,7 @@ fn describe(tree: &Tree) -> String {
 
 /// 1 次元の集合の積を、軸 x, y, z の上に描く
 fn line_scene(row: &Row, factors: &[Tree], set: &SetE) -> Result<Scene, String> {
+    factors.iter().try_for_each(steps::check)?;
     let mut s = Scene::new(match factors {
         [one] => describe(one),
         _ => {
@@ -692,7 +716,8 @@ fn line_scene(row: &Row, factors: &[Tree], set: &SetE) -> Result<Scene, String> 
         s.note("近すぎる要素は、図では 1 つの点に重なっています");
     }
     if dense {
-        s.note("整数の間隔が画面より細かいので、1 つずつ描く代わりに線で描きました（拡大すると分かれます）");
+        let what = if factors.iter().any(steps::has) { "点" } else { "整数" };
+        s.note(format!("{what}の間隔が画面より細かいので、1 つずつ描く代わりに線で描きました（拡大すると分かれます）"));
     }
     Ok(s)
 }

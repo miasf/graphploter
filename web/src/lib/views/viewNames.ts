@@ -137,6 +137,9 @@ export function viewDefinitionName(source: string): string | null {
   // 同一視で割った商 M = [0,1]×[-1,1]/((0,t)∼(1,-t))（core/src/views/quotient/identify.rs）
   const glued = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*(?:ℝ|\[[^\]=]*\]|[SD]\^)[^=/]*\/[^=]*[∼∂⦃][^=]*$/.exec(text)
   if (glued) return plainName(glued[1]) + (glued[2] ?? '')
+  // 伸ばしてずらした数の集合 A = 2ℤ+1・A = ℤ+iℤ（core/src/views/numbers/scaled.rs の claim。演算の A = 2ℤ∩3ℤ は集合の定義の形）
+  const scaled = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*[^=∈∣/]*[ℤℕ][^=∈∣/]*$/.exec(text)
+  if (scaled && !/^[xyzwr]$/.test(scaled[1])) return plainName(scaled[1]) + (scaled[2] ?? '')
   // 端の行 D(i,0) = …・D(0,j) = … は、書いたままの D(i,0)
   const edge = /^([A-Za-z]|\{\w+\})\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*=/.exec(text)
   if (edge && [edge[2], edge[3]].some((a) => /^\d+$/.test(a))) return `${plainName(edge[1])}(${edge[2]},${edge[3]})`
