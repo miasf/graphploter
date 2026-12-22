@@ -2,6 +2,7 @@
 // 正の部分・負の部分と符号のある積分、広義積分、関数の列の極限と積分の入れ替え、曲線の上の積分。
 // 値の行（積分・Σ）と図を 1 つの例に並べ、スライダーで集合・関数を動かすと値が一緒に変わるようにした。題名は自分たちの言葉で（文書 23 の 2.5）
 import type { SampleGroup } from '../samples'
+import { FV16A_MEASURE } from './fv16a.ts'
 
 const slider = (min: number, max: number, step?: number) => ({
   slider: { min, max, complex: false, stack: false, ...(step ? { step, stepExpr: String(step) } : {}) },
@@ -273,5 +274,6 @@ export const GROUP: SampleGroup = {
         { latex: String.raw`y=2\pi\sinh x\left\{0\le x\le3\right\}`, options: { color: '#388c46' } },
       ],
     },
+    ...FV16A_MEASURE,
   ],
 }

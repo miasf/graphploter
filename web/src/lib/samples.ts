@@ -24,6 +24,7 @@ import { GROUP as GROUP_NUMBER_THEORY } from './samples/numberTheory.ts'
 import { GROUP as GROUP_PDE } from './samples/pde.ts'
 import { GROUP as GROUP_PHYSICS } from './samples/physics.ts'
 import { GROUP as GROUP_APPLIED } from './samples/applied.ts'
+import { FV16A_LIMIT, FV16A_TOPOLOGY } from './samples/fv16a.ts'
 
 export interface SampleItem {
   /** 数式欄の LaTeX */
@@ -1916,6 +1917,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         view: { dims: 3, half: 1.2, xy: [-0.2, 2.2, -1.2, 1.2] },
         items: [{ latex: String.raw`\prod_{k=1}^{8}\left((x-1/k)^2+y^2-1/k^2\right)=0`, options: { color: '#2d70b3' } }],
       },
+      ...FV16A_TOPOLOGY,
     ],
   },
   {
@@ -2208,6 +2210,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
           { latex: String.raw`y=f\left(f\left(x\right)\right)`, options: { color: '#888888' } },
         ],
       },
+      ...FV16A_LIMIT,
     ],
   },
   GROUP_PROBABILITY,
