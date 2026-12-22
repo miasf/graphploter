@@ -6,7 +6,6 @@ mod view;
 
 use std::f64::consts::{E, PI};
 
-use graph_core::equation::Plot;
 use graph_core::scene::{Part, Role, Scene, Target};
 use view::{points, Sheet};
 
@@ -56,7 +55,7 @@ fn two_boxes_make_a_trapezoid() {
     near(&values(&[&f, &g], "y=(f ⊛ g)(x)", &xs), &xs, want, 1e-13);
     // 画面の外の点・値だけの行
     near(&values(&[&f, &g], "y=(f ⊛ g)(x)", &[-1e6, 1e9]), &[0.0; 2], |_| 0.0, 0.0);
-    assert_eq!(sheet(&[&f, &g, "y=(f ⊛ g)(1.5)", "y=(f ⊛ g)(0.25)"]).graph(2, &[7.0]), [1.0]);
+    near(&sheet(&[&f, &g, "y=(f ⊛ g)(1.5)"]).graph(2, &[7.0]), &[1.0], |v| v, 1e-13);
 }
 
 #[test]
@@ -103,9 +102,15 @@ fn tails_and_growing_functions() {
     // 裾の長い 1/(1+x²) どうし: 2π/(4+x²)
     let xs = grid(-9.0, 9.0, 200);
     near(&values(&["f(x)=1/(1+x^2)"], "y=(f ⊛ f)(x)", &xs), &xs, |x| 2.0 * PI / (4.0 + x * x), 1e-9);
+    // 3 つなら 3π²/(9+x²)
+    near(&values(&["f(x)=1/(1+x^2)"], "y=(f ⊛ f ⊛ f)(x)", &xs), &xs, |x| 3.0 * PI * PI / (9.0 + x * x), 1e-7);
+    // Γ(x) のように、遠くで桁違いに大きくなる関数: ∫_{x−1}^{x} Γ（1 〜 2 の真ん中あたりの値を、ここで足し直す）
+    let g = unit("g", "0", "1");
+    let gamma = |x: f64| { let n = 20_000; (0..n).map(|k| (f64::from(k) + 0.5) / f64::from(n) * 1.0 + x - 1.0).map(|t| { let u = t + 8.0; let s = (u - 0.5) * u.ln() - u + 0.5 * (2.0 * PI).ln() + 1.0 / (12.0 * u) - 1.0 / (360.0 * u.powi(3)) + 1.0 / (1260.0 * u.powi(5)); s.exp() / (0..8).map(|j| t + f64::from(j)).product::<f64>() }).sum::<f64>() / f64::from(n) };
+    near(&values(&["f(x)=gamma(x)", &g], "y=(f ⊛ g)(x)", &[2.0, 3.0, 5.0]), &[2.0, 3.0, 5.0], gamma, 1e-6);
     // e^{x²/2} のように大きくなる相手: ∫ e^{−s²} e^{(x−s)²/2} ds = √(2π) e^{x²}
     let xs = grid(-2.0, 2.0, 50);
-    near(&values(&["f(x)=e^(-x^2)", "u(x)=e^(x^2/2)"], "y=(f ⊛ u)(x)/e^(x^2)", &xs), &xs, |_| (2.0 * PI).sqrt(), 1e-6);
+    near(&values(&["f(x)=e^(-x^2)", "q(x)=e^(x^2/2)"], "y=(f ⊛ q)(x)/e^(x^2)", &xs), &xs, |_| (2.0 * PI).sqrt(), 1e-6);
 }
 
 #[test]
@@ -125,6 +130,12 @@ fn endless_jumps() {
     let xs = grid(-8.0, 8.0, 321);
     let triangle = |x: f64| { let t = x.rem_euclid(2.0); if t < 1.0 { 2.0 * t - 1.0 } else { 3.0 - 2.0 * t } };
     near(&values(&["f(x)=sign(sin(pi x))", &g], "y=(f ⊛ g)(x)", &xs), &xs, triangle, 1e-9);
+    // 矩形波を入れた 1 次の遅れ（e^{−x}）: 周期 2 の落ち着いた波。上がる半周期 0 ≤ t ≤ 1 で 1 − A e^{−t}、A = 2/(1 + e^{−1})
+    let xs = [0.0, 0.25, 0.9, 4.5, -5.75];
+    near(&values(&["f(x)=sign(sin(pi x))", DECAY], "y=(f ⊛ k)(x)", &xs), &[0.0, 0.25, 0.9, 0.5, 0.25], |t| 1.0 - 2.0 / (1.0 + 1.0 / E) * (-t).exp(), 1e-9);
+    // 続けて 2 回ならすと、三角波を箱でならしたもの（2 次の山と谷）: x = 1/2 の所で 0 をまたぐ曲線の、x = 1 での値 1/2
+    near(&values(&["f(x)=sign(sin(pi x))", &g], "y=(f ⊛ g ⊛ g)(x)", &[1.0, 2.0, 1.5, 0.5]), &[0.0, 0.0, 0.5, -0.5], |v| v, 1e-9);
+    near(&values(&["f(x)=sign(sin(pi x))", &g, "h=f ⊛ g"], "y=(g ⊛ h)(x)", &[1.0, 2.0, 1.5, 0.5]), &[0.0, 0.0, 0.5, -0.5], |v| v, 1e-9);
     // ⌊x⌋ をならすと、折れ線 x − 1
     near(&values(&["f(x)=floor(x)", &g], "y=(f ⊛ g)(x)", &xs), &xs, |x| x - 1.0, 1e-9);
 }
@@ -139,6 +150,24 @@ fn derivatives_and_singular_ends() {
     let g = unit("g", "0", "1");
     let xs = grid(-1.0, 6.0, 100);
     near(&values(&[f, &g], "y=(f ⊛ g)(x)", &xs), &xs, |x| 2.0 * x.max(0.0).sqrt() - 2.0 * (x - 1.0).max(0.0).sqrt(), 1e-7);
+}
+
+#[test]
+fn delta_functions_shift() {
+    // δ(x − 2) ∗ k = k(x − 2)、δ(2x) の重さは 1/2。和の形は、黙って 0 にせず誤り
+    let rows = ["d(x)=dirac(x-2)", "k(x)=e^(-x^2)", "c(x)=dirac(2x)", "m(x)=dirac(x)+x"];
+    near(&values(&rows, "y=(d ⊛ k)(x)", &[2.0, 3.0]), &[1.0, 1.0 / E], |v| v, 1e-14);
+    near(&values(&rows, "y=(k ⊛ c)(x)", &[0.0, 1.0]), &[0.5, 0.5 / E], |v| v, 1e-14);
+    let s = sheet(&[rows[0], rows[1], rows[2], rows[3], "y=(m ⊛ k)(x)"]);
+    assert!(s.error(4).contains("デルタ関数"), "{}", s.error(4));
+}
+
+#[test]
+fn fast_waves() {
+    // sin(200x) を箱でならす: (cos(200(x−1)) − cos(200x))/200
+    let g = unit("g", "0", "1");
+    let xs = grid(-9.0, 9.0, 37);
+    near(&values(&["f(x)=sin(200x)", &g], "y=(f ⊛ g)(x)", &xs), &xs, |x| ((200.0 * (x - 1.0)).cos() - (200.0 * x).cos()) / 200.0, 1e-9);
 }
 
 // ---- 積のままのもの（D6） ----
@@ -156,16 +185,13 @@ fn stars_that_stay_products() {
     // 行列どうしは、行の全体でも積
     let s = sheet(&["M=⟦1,2;3,4⟧", "N=⟦0,1;1,0⟧", "M ⊛ N", "M N"]);
     assert!(s.kind(2).contains("∗ は積と読みました"));
-    let (Plot::Vectors { .. }, Plot::Vectors { .. }) = (s.read(2).unwrap().plot, s.read(3).unwrap().plot) else {
-        assert_eq!(s.mesh(2).positions(), s.mesh(3).positions());
-        return;
-    };
+    assert_eq!(s.mesh(2).positions(), s.mesh(3).positions());
 }
 
 #[test]
 fn conjugates_and_defined_operations_are_unchanged() {
     // 共役 z^∗ には ∗ の文が出ない。(1+2i)^∗ の虚部は −2
-    let s = sheet(&["y=@im((1+2i)^∗)", "y=w^∗"]).param("w", 1.5);
+    let s = sheet(&["y=@im((1+2i)^∗)", "y=c^∗"]).param("c", 1.5);
     assert!(!s.kind(1).contains('∗'), "{}", s.kind(1));
     assert_eq!(s.graph(1, &[0.0]), [1.5]);
     // 演算の定義の形 a ∗ b = … は、今までどおり（文字の積の等式と読む）
@@ -215,7 +241,7 @@ fn sliders_and_definitions_are_followed() {
     // 定義を変えると、値も変わる（使った定義の名前にも入る）
     let (f, wide, g) = (unit("f", "0", "2"), unit("f", "0", "4"), unit("g", "0", "1"));
     for (f, want) in [(&f, 0.0), (&wide, 1.0), (&f, 0.0)] {
-        assert_eq!(values(&[f, &g], "y=(f ⊛ g)(x)", &[3.5]), [want]);
+        near(&values(&[f, &g], "y=(f ⊛ g)(x)", &[3.5]), &[want], |v| v, 1e-13);
     }
     let used = sheet(&[&f, &g, "y=(f ⊛ g)(x)"]).read(2).unwrap().used;
     assert!(used.contains(&"f".into()) && used.contains(&"g".into()), "{used:?}");
@@ -406,6 +432,7 @@ fn mistakes_say_how_to_fix_them() {
         (vec!["P(x)=1", "Q(x)=1/(1+abs(x))", "y=(P ⊛ Q)(x)"], "収束しません"),
         // 値の無い所
         (vec!["P(x)=sqrt(-1-x^2)", &g, "y=(P ⊛ g)(x)"], "P に、値の無い所"),
+        (vec!["P(x)=e^(2i x)", &g, "y=(P ⊛ g)(x)"], "実部と虚部"),
         // ほかの変数・まだ無い名前
         (vec!["P(x)=x y", &g, "y=(P ⊛ g)(x)"], "y があります"),
         (vec![&f, "y=(f ⊛ q)(x)"], "'q'"),
@@ -454,20 +481,29 @@ fn places_without_a_value_are_left_out() {
 fn a_long_sum_stops_and_goes_on() {
     // 持ち時間を短くして、画面と同じ入口で続けて頼む。途中は「畳み込み … %」・「標本 … 個まで」と言い、最後は言わない
     graph_core::timing::set_work_slice(0.5);
-    let s = sheet(&["f(x)=1/(1+x^2)", "u(x)=e^(-x^4)", "y=(f ⊛ u)(x)", "{spectrum} (f)"]);
-    let first = s.mesh(2).unfinished();
+    let ask = |s: &Sheet, rows: &[&str], k: usize, settings: &str| {
+        graph_core::definitions(&rows.join("\n"));
+        graph_core::view_settings(settings);
+        graph_core::plot(
+            rows[k], &s.view, 60, 40, "", &[], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, true, 0,
+        )
+        .unwrap_or_else(|_| panic!("{} が描けない", rows[k]))
+        .unfinished()
+    };
+    let rows = ["f(x)=1/(1+x^2)", "q(x)=1/(2+x^4)", "y=(f ⊛ q)(x)", "{spectrum} (f)"];
+    let s = sheet(&rows);
     let mut left = 4000;
-    while !s.mesh(2).unfinished().is_empty() {
-        left -= 1;
-        assert!(left > 0, "終わらない");
+    for (k, settings, want) in [(2, "", "畳み込み"), (3, "rate=50000", "個まで")] {
+        let first = ask(&s, &rows, k, settings);
+        assert!(first.contains(want), "{first}");
+        while !ask(&s, &rows, k, settings).is_empty() {
+            left -= 1;
+            assert!(left > 0, "終わらない");
+        }
     }
-    assert!(first.is_empty() || first.contains("畳み込み"), "{first}");
-    let s = s.set("rate", 20000);
-    let first = s.mesh(3).unfinished();
-    assert!(first.contains("標本") && first.contains("個まで"), "{first}");
-    while !s.mesh(3).unfinished().is_empty() {
-        left -= 1;
-        assert!(left > 0, "終わらない");
-    }
+    // 終わった結果は、止めずに計算したものと同じ
+    let xs = [0.0, 1.3, -4.0];
+    let direct = |x: f64| { let h = 1e-3; (-400_000..400_000).map(|k| f64::from(k) * h).map(|t| h / (1.0 + t * t) / (2.0 + (x - t).powi(4))).sum::<f64>() };
+    near(&s.graph(2, &xs), &xs, direct, 1e-6);
     graph_core::timing::set_work_slice(0.0);
 }

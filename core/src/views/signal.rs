@@ -30,7 +30,7 @@ use crate::timing;
 
 mod pieces;
 
-use pieces::{Beyond, Convolution, Fail, Halt, Source, Table};
+use pieces::{Beyond, Cell, Convolution, Fail, Halt, Source, Table};
 
 // ---------------------------------------------------------------------------
 // ∗ の読み方
@@ -125,12 +125,42 @@ struct Operand {
     params: Params,
     /// 0 になる所で跳ぶ・折れる・発散する式
     parts: Vec<Program>,
-    /// 整数をまたぐ所で跳ぶ式があるか（$\lfloor x\rfloor$・$\operatorname{mod}$。跳びが限りなく続く）
+    /// 跳びが限りなく続くか（$\lfloor x\rfloor$・$\operatorname{mod}$・$\operatorname{sign}(\sin x)$・$\tan x$）
     steps: bool,
+    /// くり返しでない跳び・折れ目（数直線の全部で）
+    turns: Vec<f64>,
     /// 細い山の中心と両側
     peaks: Vec<f64>,
     /// 畳み込みの結果そのものなら、その表（値も跳びの位置も、もう分かっている）
     table: Option<Rc<Made>>,
+}
+
+/// 符号の変わり目がこれより多ければ、限りなく続くとみる
+const ENDLESS: usize = 12;
+
+/// 0 から倍々に離れる点の間で、符号の変わる所（値の有る無しが変わる所も）
+fn sign_changes(p: &Program) -> Vec<f64> {
+    let mut xs: Vec<f64> = (-80..=160).map(|k| 2f64.powf(f64::from(k) / 4.0) * 1.000_37).filter(|x| *x < FAR).flat_map(|x| [x, -x]).collect();
+    xs.push(0.0);
+    xs.sort_by(f64::total_cmp);
+    let ys = real(p, &xs);
+    let at = |x: f64| real(p, &[x])[0];
+    let mut out = Vec::new();
+    for k in 1..xs.len() {
+        let (l, r) = (ys[k - 1], ys[k]);
+        if r == 0.0 {
+            // ちょうど 0 の所（0 が続くなら、その始まりだけ）
+            if l != 0.0 {
+                out.push(xs[k]);
+            }
+        } else if l != 0.0 && (l.is_nan() != r.is_nan() || (!l.is_nan() && (l > 0.0) != (r > 0.0))) {
+            out.push(edge(&|x| { let v = at(x); v.is_nan() == l.is_nan() && (l.is_nan() || (v > 0.0) == (l > 0.0)) }, xs[k - 1], xs[k]));
+        }
+        if out.len() > ENDLESS {
+            break;
+        }
+    }
+    out
 }
 
 /// 跳びの位置を探す範囲（$\pm 2^{40}$）
@@ -142,8 +172,14 @@ impl Operand {
         let prog = Program::compile_with(body, &[&var], params)?;
         let mut found = Vec::new();
         breakpoints::collect(body, &var, &mut found);
-        let steps = found.iter().any(|p| p.1 == Kind::Integer);
-        let parts = found.iter().filter(|p| p.1 != Kind::Integer).filter_map(|(g, _)| Program::compile_with(g, &[&var], params).ok()).collect();
+        let mut steps = found.iter().any(|p| p.1 == Kind::Integer);
+        let parts: Vec<Program> = found.iter().filter(|p| p.1 != Kind::Integer).filter_map(|(g, _)| Program::compile_with(g, &[&var], params).ok()).collect();
+        let mut turns = Vec::new();
+        for p in &parts {
+            let found = sign_changes(p);
+            // 遠くまで何度も符号が変わる式（sin 3x）の跳びは、使う範囲だけで探す（[`Source::marks`]）
+            if found.len() > ENDLESS { steps = true } else { turns.extend(found) }
+        }
         let peaks = breakpoints::quadratic_peaks(body, &var, params)
             .into_iter()
             .filter(|p| !p.moving)
@@ -155,7 +191,7 @@ impl Operand {
             .flatten()
             .filter(|c| c.is_finite() && c.abs() < FAR)
             .collect();
-        Ok(Operand { prog, body: body.clone(), params: params.clone(), parts, steps, peaks, table: known(body) })
+        Ok(Operand { prog, body: body.clone(), params: params.clone(), parts, steps, turns, peaks, table: known(body) })
     }
 
     fn values(&self, xs: &[f64]) -> Vec<f64> {
@@ -190,6 +226,12 @@ impl Source for Rc<Operand> {
         }
     }
 
+    fn grain(&self, xs: &[f64]) -> f64 {
+        let Some(t) = &self.table else { return 0.0 };
+        let (a, b) = xs.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), x| (a.min(*x), b.max(*x)));
+        t.table.cells.iter().filter(|c| c.b >= a && c.a <= b).fold(0.0, |m, c| m.max(c.err))
+    }
+
     fn marks(&self, a: f64, b: f64) -> Vec<f64> {
         if let Some(t) = &self.table {
             return t.marks.iter().copied().filter(|m| *m >= a && *m <= b).collect();
@@ -219,23 +261,8 @@ impl Source for Rc<Operand> {
         if let Some(t) = &self.table {
             return t.far.clone();
         }
-        // 0 から倍々に離れる点の間で、符号の変わる所
-        let mut xs: Vec<f64> = (-80..=160).map(|k| 2f64.powf(f64::from(k) / 4.0) * 1.000_37).filter(|x| *x < FAR).flat_map(|x| [x, -x]).collect();
-        xs.push(0.0);
-        xs.sort_by(f64::total_cmp);
         let mut out = self.peaks.clone();
-        for p in &self.parts {
-            let ys = real(p, &xs);
-            let at = |x: f64| real(p, &[x])[0];
-            for k in 1..xs.len() {
-                let (l, r) = (ys[k - 1], ys[k]);
-                if r == 0.0 {
-                    out.push(xs[k]);
-                } else if l != 0.0 && (l.is_nan() != r.is_nan() || (!l.is_nan() && (l > 0.0) != (r > 0.0))) {
-                    out.push(edge(&|x| { let v = at(x); v.is_nan() == l.is_nan() && (l.is_nan() || (v > 0.0) == (l > 0.0)) }, xs[k - 1], xs[k]));
-                }
-            }
-        }
+        out.extend(&self.turns);
         if !self.steps {
             out.extend(breakpoints::find(&self.body, &arg_name(0), &self.params, f64::NEG_INFINITY, f64::INFINITY).points.into_iter().filter(|x| x.abs() < FAR));
         }
@@ -247,7 +274,8 @@ impl Source for Rc<Operand> {
 // f ∗ g の値
 // ---------------------------------------------------------------------------
 
-/// 計算の終わった畳み込み
+/// 計算した畳み込み
+#[derive(Clone)]
 struct Made {
     f: Rc<Operand>,
     g: Rc<Operand>,
@@ -257,12 +285,32 @@ struct Made {
     far: Vec<f64>,
     /// ∗ の値にした式
     body: Expr,
+    /// f・g の 0 でない値の出る範囲
+    ends: [(f64, f64); 2],
+    /// 途中でないか
+    done: bool,
+}
+
+impl Made {
+    /// 計算した範囲の外にも値が続くなら、(どこまでも続くほうの関数, 範囲の限られたほう)
+    fn endless(&self) -> Option<(Rc<Operand>, Rc<Operand>)> {
+        let far = 1e4 * self.table.width.max(1.0);
+        let far = self.table.knows(-far) && self.table.knows(far);
+        let open = |k: usize| self.ends[k].0.is_infinite() || self.ends[k].1.is_infinite();
+        match (far, open(0), open(1)) {
+            (true, ..) | (_, false, false) | (_, true, true) => None,
+            (_, true, false) => Some((self.f.clone(), self.g.clone())),
+            (_, false, true) => Some((self.g.clone(), self.f.clone())),
+        }
+    }
 }
 
 /// 覚えておく結果の数（古いものから忘れる）
 const KEEP: usize = 48;
 
 thread_local! {
+    /// いちばん後に作った（使った）結果（窓の絵を描く [`row`] が受け取る）
+    static LAST: RefCell<Option<Rc<Made>>> = const { RefCell::new(None) };
     static MADE: RefCell<Vec<(String, Result<Rc<Made>, String>)>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -339,12 +387,39 @@ pub(crate) fn convolve(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
         return Ok(Val::Fn { arity: 1, body: add(Expr::Var(n.clone()), node) });
     }
     crate::expand::note_params(&sliders);
+    if let Some(v) = shifted(x, &f, &g)? {
+        return Ok(Val::Fn { arity: 1, body: v });
+    }
     let zero = |e: &Expr| matches!(e, Expr::Num(v) if *v == 0.0);
     if zero(&f) || zero(&g) {
         return Ok(Val::Fn { arity: 1, body: Expr::Num(0.0) });
     }
-    let made = make(&f, &g, &sliders, x.params, [&star_text(a), &star_text(b)])?;
+    let made = make(&f, &g, &sliders, x.params, [&star_text(a), &star_text(b)], true)?;
+    LAST.with(|l| *l.borrow_mut() = Some(made.clone()));
     Ok(Val::Fn { arity: 1, body: made.body.clone() })
+}
+
+/// δ(x − c) との畳み込み: 相手を c だけずらしたもの（どちらにも δ が無ければ `None`）
+fn shifted(x: &Expander, f: &Expr, g: &Expr) -> Result<Option<Expr>, String> {
+    let (delta, other) = match (crate::expand::has_dirac(f), crate::expand::has_dirac(g)) {
+        (false, false) => return Ok(None),
+        (true, _) => (f, g),
+        (false, true) => (g, f),
+    };
+    let var = arg_name(0);
+    if let Expr::Call(Func::Dirac, args) = delta {
+        // 中身が 1 次式 c x + d なら、重さは 1/|c|、位置は −d/c
+        let p = Program::compile_with(&args[0], &[&var], x.params)?;
+        let v = real(&p, &[0.0, 1.0, 2.0, -3.0]);
+        let (d, c) = (v[0], v[1] - v[0]);
+        let linear = v.iter().zip([0.0, 1.0, 2.0, -3.0]).all(|(v, t)| (v - (c * t + d)).abs() <= 1e-12 * (c.abs() + d.abs()));
+        if linear && c != 0.0 {
+            let at = sub(Expr::Var(var.clone()), Expr::Num(-d / c));
+            let moved = other.substitute(&|n: &str| (n == var).then(|| at.clone()));
+            return Ok(Some(mul(Expr::Num(1.0 / c.abs()), moved)));
+        }
+    }
+    Err("デルタ関数 δ を含む畳み込みは、片方が δ(x − c) だけの関数のときに計算できます（δ と、ほかの項を別の関数に分けて、畳み込みどうしを足してください）".into())
 }
 
 /// 動かしている間か（粗くてよい）
@@ -361,8 +436,8 @@ fn stretch(lo: f64, hi: f64) -> (f64, f64) {
     ((lo / w).floor() * w - 0.5 * w, (hi / w).ceil() * w + 0.5 * w)
 }
 
-/// 畳み込みを計算する（覚えていれば使う）。時間が来たら、途中までの結果を返して知らせる
-fn make(f: &Expr, g: &Expr, sliders: &[String], params: &Params, names: [&str; 2]) -> Result<Rc<Made>, String> {
+/// 畳み込みを計算する（覚えていれば使う）。`swap` は、順番を組み替えてよいか。時間が来たら、途中までの結果を返して知らせる
+fn make(f: &Expr, g: &Expr, sliders: &[String], params: &Params, names: [&str; 2], swap: bool) -> Result<Rc<Made>, String> {
     let (lo, hi) = crate::expand::view_x();
     let (x0, x1) = stretch(lo, hi);
     let tol = if coarse() { 1e-5 } else { 1e-10 };
@@ -375,29 +450,52 @@ fn make(f: &Expr, g: &Expr, sliders: &[String], params: &Params, names: [&str; 2
         }
         return m;
     }
-    type Work = (Rc<Operand>, Rc<Operand>, Convolution);
-    let (f, g, mut c, go) = match timing::resume::<Work>(&key) {
-        timing::Resumed::Paused((f, g, c)) => (f, g, c, false),
-        timing::Resumed::Continue(Some((f, g, c))) | timing::Resumed::Done((f, g, c)) => (f, g, c, true),
+    // どこまでも続く関数 P との畳み込みの結果 P ∗ Q に、もう 1 つ畳み込むとき: 計算した範囲の外が要らないように P ∗ (Q ∗ g) の順にする
+    // （組み替えた先では、もう組み替えない）
+    let swapped = match (known(f).and_then(|t| t.endless()), known(g).and_then(|t| t.endless())) {
+        (Some((p, q)), _) => Some((p, q, g)),
+        (None, Some((p, q))) => Some((p, q, f)),
+        _ => None,
+    };
+    if let Some((p, q, rest)) = swapped.filter(|_| swap) {
+        let inner = make(&q.body, rest, sliders, params, names, false)?;
+        let whole = make(&p.body, &inner.body, sliders, params, names, false)?;
+        let made = Rc::new(Made { f: Rc::new(Operand::new(f, params)?), g: Rc::new(Operand::new(g, params)?), ..(*whole).clone() });
+        if whole.done && inner.done {
+            remember(&key, Ok(made.clone()));
+        }
+        return Ok(made);
+    }
+    // 最後は、余裕の無い範囲でやり直しているか
+    type Work = (Rc<Operand>, Rc<Operand>, Convolution, bool);
+    let (f, g, mut c, mut narrow, go) = match timing::resume::<Work>(&key) {
+        timing::Resumed::Paused((f, g, c, narrow)) => (f, g, c, narrow, false),
+        timing::Resumed::Continue(Some((f, g, c, narrow))) | timing::Resumed::Done((f, g, c, narrow)) => (f, g, c, narrow, true),
         timing::Resumed::Continue(None) => {
             let (f, g) = (Rc::new(Operand::new(f, params)?), Rc::new(Operand::new(g, params)?));
-            let c = Convolution::new(Box::new(f.clone()), Box::new(g.clone()), x0, x1, tol);
-            (f, g, c, true)
+            let c = Convolution::new(Box::new(f.clone()), Box::new(g.clone()), x0, x1, tol, true);
+            (f, g, c, false, true)
         }
     };
     let job = timing::job();
-    let done = if go { c.run(&|| job.out_of_time()) } else { Err(Halt::Pause) };
+    let mut done = if go { c.run(&|| job.out_of_time()) } else { Err(Halt::Pause) };
+    if done == Err(Halt::Many) && !narrow {
+        // 速く振れる関数: 余裕を付けずに、見えている範囲だけでやり直す
+        narrow = true;
+        c = Convolution::new(Box::new(f.clone()), Box::new(g.clone()), lo, hi, tol, false);
+        done = c.run(&|| job.out_of_time());
+    }
     match done {
         Ok(()) => {
-            let made = Rc::new(finish(f, g, &c));
+            let made = Rc::new(finish(f, g, &c, true));
             cut_note(&made.table);
             remember(&key, Ok(made.clone()));
             Ok(made)
         }
         Err(Halt::Pause) => {
             timing::note_unfinished(&format!("畳み込み {} %", (100.0 * c.progress()).floor()));
-            let made = Rc::new(finish(f.clone(), g.clone(), &c));
-            timing::save(&key, (f, g, c), false);
+            let made = Rc::new(finish(f.clone(), g.clone(), &c, false));
+            timing::save(&key, (f, g, c, narrow), false);
             Ok(made)
         }
         Err(Halt::Many) => {
@@ -406,7 +504,7 @@ fn make(f: &Expr, g: &Expr, sliders: &[String], params: &Params, names: [&str; 2
             e
         }
         Err(Halt::Fail(why)) => {
-            let e = Err(trouble(&why, names));
+            let e = Err(trouble(&why, names, [&f, &g]));
             remember(&key, e.clone());
             e
         }
@@ -417,10 +515,13 @@ fn cut_note(t: &Table) {
     if t.cut {
         crate::expand::add_note("∞ まで続く振動を途中で打ち切った近似です");
     }
+    if t.rough {
+        crate::expand::add_note("限りなく速く振れる所を粗く計算した近似です");
+    }
 }
 
 /// 計算できない理由と直し方
-fn trouble(why: &Fail, [f, g]: [&str; 2]) -> String {
+fn trouble(why: &Fail, [f, g]: [&str; 2], sides: [&Rc<Operand>; 2]) -> String {
     match why {
         Fail::Diverges(x) => format!(
             "{f} ∗ {g} の積分 ∫ {f}(s) {g}(x − s) ds が収束しません（x = {} で調べました）。どちらかの関数を、遠くで 0 に近づく形か、範囲を限った形（𝟏 を掛けた形）にしてください",
@@ -429,13 +530,20 @@ fn trouble(why: &Fail, [f, g]: [&str; 2]) -> String {
         Fail::Unsure => format!("{f} ∗ {g} の積分が収束するかを確かめられません（遠くで小さくなるのが遅すぎます）。どちらかの関数に 𝟏 を掛けて、範囲を限ってください"),
         Fail::Undefined(k) => {
             let n = if *k == 0 { f } else { g };
+            // 値が複素数の関数
+            let xs: Vec<f64> = (0..40).map(|k| (f64::from(k) - 19.7) * 0.37).collect();
+            let mut vs = vec![C::new(0.0, 0.0); xs.len()];
+            sides[*k].prog.eval_batch(&[&xs], &mut vs);
+            if vs.iter().filter(|v| v.re.is_finite() && v.im.abs() > 1e-9 * v.re.abs().max(1.0)).count() > 30 {
+                return format!("{n} の値が複素数なので、{f} ∗ {g} を計算できません。実部と虚部を別の関数にして、それぞれを畳み込んでください（例: a(x) = Re({n}(x))）");
+            }
             format!("{f} ∗ {g} の値がありません。{n} に、値の無い所（実数にならない所・発散する所）があります。場合分けで、そこを 0 と書いてください（例: x > 0 のとき √x、ほかは 0）")
         }
     }
 }
 
 /// 計算した区間を、ふつうの式と、跳びの位置の表にする
-fn finish(f: Rc<Operand>, g: Rc<Operand>, c: &Convolution) -> Made {
+fn finish(f: Rc<Operand>, g: Rc<Operand>, c: &Convolution, done: bool) -> Made {
     let table = c.table();
     let sums = |a: &[f64], b: &[f64]| {
         let mut v: Vec<f64> = a.iter().flat_map(|p| b.iter().map(move |q| p + q)).filter(|m| *m >= table.lo && *m <= table.hi).collect();
@@ -445,13 +553,13 @@ fn finish(f: Rc<Operand>, g: Rc<Operand>, c: &Convolution) -> Made {
     };
     let marks = sums(&c.f.marks, &c.g.marks);
     let far = sums(c.f.far_marks(), c.g.far_marks());
-    let ends = (c.f.lo, c.f.hi, c.g.lo, c.g.hi);
-    let body = expression(&table, &f.body, &g.body, ends, c.width());
-    Made { f, g, table, marks, far, body }
+    let ((f0, f1), (g0, g1)) = (c.f.extent(), c.g.extent());
+    let body = expression(&table, &f.body, &g.body, (f0, f1, g0, g1));
+    Made { f, g, table, marks, far, body, ends: [(f0, f1), (g0, g1)], done }
 }
 
-/// 区間ごとの多項式を、場合分けの式にする（変数は `#0`）
-fn expression(t: &Table, f: &Expr, g: &Expr, ends: (f64, f64, f64, f64), width: f64) -> Expr {
+/// 区間ごとの多項式を、式にする（変数は `#0`）
+fn expression(t: &Table, f: &Expr, g: &Expr, ends: (f64, f64, f64, f64)) -> Expr {
     let x = Expr::Var(arg_name(0));
     let num = Expr::Num;
     let mut out: Vec<Expr> = Vec::new();
@@ -459,34 +567,104 @@ fn expression(t: &Table, f: &Expr, g: &Expr, ends: (f64, f64, f64, f64), width: 
     let mut case = |strict: bool, m: Expr, v: Expr| out.extend([num(1.0), num(f64::from(u8::from(strict))), m, v]);
     let below = sub(num(t.lo), x.clone());
     let above = sub(x.clone(), num(t.hi));
-    // 計算した範囲の外: 0 か、点ごとの積分。積分の節には、範囲の中では値の無い点を渡す（使わない値を計算しない）。
-    // 画面の 100 万倍より遠くまで計算してあれば、その先は値なし（節が無いほうが、描く道が速い）
+    // 計算した範囲の外: 0 か、点ごとの積分。積分の節は、範囲の中では両端を 0 にする（使わない値を計算しない。値なしにすると、
+    // 式の全部が遅い複素数の計算に回る）。∞ から ∞ までの積分と、画面の 100 万倍より遠くまで計算してあるときは、その先は値なし
     let outside = |margin: &Expr, edge: f64| {
-        if edge.abs() > 1e6 * width {
+        if edge.abs() > 1e6 * t.width {
             return num(f64::INFINITY);
         }
-        let far = Expr::Call(Func::Piece, vec![num(1.0), num(1.0), margin.clone(), x.clone()]);
-        direct(f, g, &far, ends)
+        direct(f, g, &x, margin, ends).unwrap_or(num(f64::INFINITY))
     };
     case(true, below.clone(), if t.below == Beyond::Zero { num(0.0) } else { outside(&below, t.lo) });
-    for c in &t.cells {
-        let v = if c.undefined() {
-            num(f64::NAN)
-        } else {
-            let half = 0.5 * (c.b - c.a);
-            let u = mul(num(1.0 / half), sub(x.clone(), num(0.5 * (c.a + c.b))));
-            let mut p = c.powers().into_iter().rev();
-            let first = num(p.next().unwrap_or(0.0));
-            p.fold(first, |v, k| add(mul(v, u.clone()), num(k)))
+    for run in runs(&t.cells) {
+        let v = match run {
+            [c] if c.undefined() => num(f64::NAN),
+            [c] => horner(c.powers(), &mul(num(2.0 / (c.b - c.a)), sub(x.clone(), num(0.5 * (c.a + c.b))))),
+            cells => {
+                // 左の端の値に、区間ごとの増えた分を足す: x を [a, b] に寄せた位置 u ∈ [−1, 1] で p(u) − p(−1) = (u + 1) q(u)。
+                // 場合分けの数を増やさないので、境目の 1 つずつを描く側が調べずに済む（値はもともとつながっている）。
+                // 隣どうしの端の値のわずかな違いは、まん中の値にそろえる（足していくうちに、ずれがたまらないように）
+                let n = cells.len();
+                let ends: Vec<f64> = (0..=n)
+                    .map(|k| match k {
+                        0 => cells[0].value(cells[0].a),
+                        k if k == n => cells[n - 1].value(cells[n - 1].b),
+                        k => 0.5 * (cells[k - 1].value(cells[k - 1].b) + cells[k].value(cells[k].a)),
+                    })
+                    .collect();
+                let mut terms = vec![num(ends[0])];
+                for (k, c) in cells.iter().enumerate() {
+                    let near = Expr::Call(Func::Max, vec![num(c.a), Expr::Call(Func::Min, vec![num(c.b), x.clone()])]);
+                    let up = mul(num(2.0 / (c.b - c.a)), sub(near, num(c.a)));
+                    let mut p = c.powers();
+                    p.resize(p.len().max(2), 0.0);
+                    p[1] += 0.5 * ((ends[k + 1] - ends[k]) - (c.value(c.b) - c.value(c.a)));
+                    // 組み立て除法で (u + 1) を外す
+                    let mut q = vec![0.0; p.len() - 1];
+                    let mut carry = 0.0;
+                    for j in (1..p.len()).rev() {
+                        carry = p[j] - carry;
+                        q[j - 1] = carry;
+                    }
+                    terms.push(mul(up.clone(), horner(q, &sub(up, num(1.0)))));
+                }
+                total(terms)
+            }
         };
-        case(false, sub(num(c.b), x.clone()), v);
+        case(false, sub(num(run[run.len() - 1].b), x.clone()), v);
     }
     case(true, above.clone(), if t.above == Beyond::Zero { num(0.0) } else { outside(&above, t.hi) });
     Expr::Call(Func::Piece, out)
 }
 
-/// 点 `at` での値を、そのたびに積む節 $\int f(s)\,g(x-s)\,ds$
-fn direct(f: &Expr, g: &Expr, at: &Expr, (f0, f1, g0, g1): (f64, f64, f64, f64)) -> Expr {
+/// $\sum p_k u^k$ の式
+fn horner(p: Vec<f64>, u: &Expr) -> Expr {
+    let mut p = p.into_iter().rev();
+    let first = Expr::Num(p.next().unwrap_or(0.0));
+    p.fold(first, |v, k| add(mul(v, u.clone()), Expr::Num(k)))
+}
+
+/// 項の和（半分ずつまとめて、式の木を深くしない）
+fn total(mut terms: Vec<Expr>) -> Expr {
+    if terms.len() > 2 {
+        let right = terms.split_off(terms.len() / 2);
+        return add(total(terms), total(right));
+    }
+    terms.into_iter().reduce(add).unwrap_or(Expr::Num(0.0))
+}
+
+/// 続いた区間がこれより多ければ、1 つの和にまとめる（少なければ、桁の残る場合分けのまま）
+const MANY: usize = 24;
+
+/// 式にするときの、区間のまとまり（1 つずつか、続いた区間を和にするもの）。値の無い区間と、値がつながっていない所（1/√x どうしの x = 0）・
+/// 大きさが桁違いに変わる所では切る（大きい値の続きに小さい値を足すと、小さいほうの桁が消える）
+fn runs(cells: &[Cell]) -> Vec<&[Cell]> {
+    let size = |c: &Cell| c.c.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+    let mut out: Vec<&[Cell]> = Vec::new();
+    let mut close = |from: usize, to: usize| {
+        if to - from > MANY { out.push(&cells[from..to]) } else { out.extend(cells[from..to].chunks(1)) }
+    };
+    let (mut from, mut low, mut high) = (0, f64::INFINITY, 0.0f64);
+    for k in 0..cells.len() {
+        let c = &cells[k];
+        let s = size(c);
+        let joined = k > from && {
+            let p = &cells[k - 1];
+            let (low, high) = (low.min(s), high.max(s));
+            !p.undefined() && !c.undefined() && (p.value(p.b) - c.value(c.a)).abs() <= 1e-9 * high && high <= 1e3 * low
+        };
+        if !joined && k > from {
+            close(from, k);
+            (from, low, high) = (k, f64::INFINITY, 0.0);
+        }
+        (low, high) = (low.min(s), high.max(s));
+    }
+    close(from, cells.len());
+    out
+}
+
+/// 点 `at` での値を、そのたびに積む節 $\int f(s)\,g(x-s)\,ds$（余裕 `margin` が正の所だけ。ほかは 0）。範囲が両側とも ∞ なら `None`
+fn direct(f: &Expr, g: &Expr, at: &Expr, margin: &Expr, (f0, f1, g0, g1): (f64, f64, f64, f64)) -> Option<Expr> {
     let s = "#conv".to_string();
     let put = |e: &Expr, v: &Expr| e.substitute(&|n: &str| (n == arg_name(0)).then(|| v.clone()));
     let body = mul(put(f, &Expr::Var(s.clone())), put(g, &sub(at.clone(), Expr::Var(s.clone()))));
@@ -497,13 +675,12 @@ fn direct(f: &Expr, g: &Expr, at: &Expr, (f0, f1, g0, g1): (f64, f64, f64, f64))
         (false, true) => sub(at.clone(), Expr::Num(other)),
         (false, false) => Expr::Num(own),
     };
-    let node = |lo: Expr, hi: Expr| Expr::Binder { op: crate::pointwise::integral::OP.into(), var: s.clone(), args: vec![lo, hi], body: Box::new(body.clone()) };
     let (lo, hi) = (end(f0, g1, Func::Max), end(f1, g0, Func::Min));
-    if lo.infinity_sign().is_some() && hi.infinity_sign().is_some() {
-        // 端に点 x があると、値の無い点をすぐに返す
-        return add(node(lo, at.clone()), node(at.clone(), hi));
+    if lo.infinity_sign().is_some() || hi.infinity_sign().is_some() {
+        return None;
     }
-    node(lo, hi)
+    let outside = |e: Expr| Expr::Call(Func::Piece, vec![Expr::Num(1.0), Expr::Num(1.0), margin.clone(), e, Expr::Num(0.0), Expr::Num(0.0), Expr::Num(0.0)]);
+    Some(Expr::Binder { op: crate::pointwise::integral::OP.into(), var: s, args: vec![outside(lo), outside(hi)], body: Box::new(body) })
 }
 
 // ---------------------------------------------------------------------------
@@ -559,9 +736,10 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let defs = crate::expand::current_defs();
     let mut x = Expander::new(&defs, row.params);
     let (Ok(f), Ok(g)) = (side(&mut x, &args[0])?, side(&mut x, &args[1])?) else { return Ok(Shaped::No) };
-    // 計算できない式の誤りは、今までの道（曲線）が出す
-    let Val::Fn { body, .. } = convolve(&mut x, args)? else { return Ok(Shaped::No) };
-    let Some(made) = known(&body) else { return Ok(Shaped::Over(Scene::default())) };
+    // 計算できない式の誤りは、今までの道（曲線）と同じ
+    LAST.with(|l| *l.borrow_mut() = None);
+    convolve(&mut x, args)?;
+    let Some(made) = LAST.with(|l| l.borrow_mut().take()) else { return Ok(Shaped::Over(Scene::default())) };
     debug_assert!(made.f.body == f && made.g.body == g);
     let name = |e: &Expr| if star_count(e) > 0 { format!("({})", star_text(e)) } else { star_text(e) };
     Ok(Shaped::Over(sweep(row, &made, [&name(&args[0]), &name(&args[1])])))
@@ -587,15 +765,27 @@ fn area(made: &Made, x: f64, view: (f64, f64), marks: &[f64]) -> Vec<P3> {
     if cuts.len() - 1 > STRIPS {
         cuts = vec![view.0, view.1];
     }
-    // 帯を、幅の広い区間から順に多く配る
+    let product = |ss: &[f64]| -> Vec<f64> {
+        let shifted: Vec<f64> = ss.iter().map(|s| x - s).collect();
+        made.f.eval(ss).iter().zip(made.g.eval(&shifted)).map(|(a, b)| a * b).map(|v| if v.is_finite() { v } else { 0.0 }).collect()
+    };
+    // 帯は、積が 0 でない区間の幅に合わせて配る（どの区間にも 1 つは置く）
     let gaps = cuts.len() - 1;
-    let total = view.1 - view.0;
-    let mut share: Vec<usize> = cuts.windows(2).map(|w| 1 + ((w[1] - w[0]) / total * (STRIPS - gaps) as f64) as usize).collect();
+    let tests: Vec<f64> = cuts.windows(2).flat_map(|w| [0.03, 0.21, 0.5, 0.79, 0.97].map(|t| w[0] + (w[1] - w[0]) * t)).collect();
+    let mut wide: Vec<f64> = cuts.windows(2).zip(product(&tests).chunks(5)).map(|(w, p)| if p.iter().any(|v| *v != 0.0) { w[1] - w[0] } else { 0.0 }).collect();
+    if wide.iter().all(|w| *w == 0.0) {
+        wide = cuts.windows(2).map(|w| w[1] - w[0]).collect();
+    }
+    let total: f64 = wide.iter().sum();
+    let mut share: Vec<usize> = wide.iter().map(|w| 1 + (w / total * (STRIPS - gaps) as f64) as usize).collect();
     let mut left = STRIPS - share.iter().sum::<usize>();
     let mut k = 0;
     while left > 0 {
-        share[k % gaps] += 1;
-        (left, k) = (left - 1, k + 1);
+        if wide[k % gaps] > 0.0 {
+            share[k % gaps] += 1;
+            left -= 1;
+        }
+        k += 1;
     }
     // 区間の端の値は、跳びの内側から取る
     let mut ss = Vec::with_capacity(2 * STRIPS);
@@ -606,8 +796,7 @@ fn area(made: &Made, x: f64, view: (f64, f64), marks: &[f64]) -> Vec<P3> {
             ss.extend([at(j).max(w[0] + hair), at(j + 1).min(w[1] - hair)]);
         }
     }
-    let shifted: Vec<f64> = ss.iter().map(|s| x - s).collect();
-    let ps: Vec<f64> = made.f.eval(&ss).iter().zip(made.g.eval(&shifted)).map(|(a, b)| a * b).map(|v| if v.is_finite() { v } else { 0.0 }).collect();
+    let ps = product(&ss);
     (0..STRIPS)
         .flat_map(|k| {
             let ([a, b], [p, q]) = ([ss[2 * k], ss[2 * k + 1]], [ps[2 * k], ps[2 * k + 1]]);
@@ -853,26 +1042,30 @@ struct Samples {
     missing: usize,
 }
 
-/// 1 回に続けて計算する標本の数
-const BATCH: usize = 4096;
+/// 1 回に続けて計算する標本の数（初め。速く終わるなら倍にしていく。積分を含む関数は 1 個に何 ms もかかる）
+const BATCH: usize = 64;
 /// 間隔を自動で決めるときの、標本の数の始めと終わり
 const AUTO_FIRST: usize = 1 << 12;
 const AUTO_LAST: usize = 1 << 18;
 
 /// 区間 `from` から `step` おきの `n` 個の標本。時間が来たら途中まで
-fn sample(row: &Row, s: &Signal, from: f64, step: f64, n: usize) -> Result<Samples, String> {
+fn sample(row: &Row, s: &Signal, from: f64, step: f64, n: usize) -> Result<Rc<Samples>, String> {
     // 鍵には、定義を展開した式（命令の列）とスライダーの値まで入れる
     let key = timing::digest(&[&"spectrum", &s.prog.view(), &row.params, &from, &step, &n]);
-    let (mut out, go) = match timing::resume::<Samples>(&key) {
+    let (mut shared, go) = match timing::resume::<Rc<Samples>>(&key) {
         timing::Resumed::Done(s) => (s, false),
         timing::Resumed::Paused(s) => (s, false),
         timing::Resumed::Continue(s) => (s.unwrap_or_default(), true),
     };
     if go {
         let job = timing::job();
+        // 覚えた所からは取り出してあるので、写さずに続きを足せる
+        let out = Rc::make_mut(&mut shared);
+        let mut batch = BATCH;
         while out.values.len() < n {
             let have = out.values.len();
-            let len = BATCH.min(n - have);
+            let len = batch.min(n - have);
+            let began = timing::now_ms();
             if out.values.try_reserve(len).is_err() {
                 return Err(format!("標本が多くて、覚えておく場所が足りません（{} 個まで計算しました。区間を短くするか、標本の間隔を広げてください）", timing::count_text(have as f64)));
             }
@@ -886,28 +1079,34 @@ fn sample(row: &Row, s: &Signal, from: f64, step: f64, n: usize) -> Result<Sampl
                 }
             }
             out.values.extend(vals);
+            if timing::now_ms() - began < 5.0 {
+                batch *= 2;
+            }
             if job.out_of_time() {
                 break;
             }
         }
     }
-    timing::save(&key, out.clone(), out.values.len() >= n);
-    if out.values.len() < n {
-        timing::note_unfinished(&format!("標本 {} 個まで", timing::count_text(out.values.len() as f64)));
+    let have = shared.values.len();
+    timing::save(&key, shared.clone(), have >= n);
+    if have < n {
+        timing::note_unfinished(&format!("標本 {} 個まで", timing::count_text(have as f64)));
     }
-    Ok(out)
+    Ok(shared)
 }
 
-/// 標本の間隔を決めずに取った、十分細かい標本: 半分の間隔にしても、低いほうの大きさが変わらない所まで。`bool` は変わらなくなったか
-fn enough(row: &Row, s: &Signal, from: f64, long: f64, window: Window) -> Result<(Samples, bool), String> {
+/// 標本の間隔を決めずに取った、十分細かい標本: 半端な割合（11/8 倍）で細かくしても、低いほうの大きさが変わらない所まで。`bool` は変わらなくなったか。
+/// ちょうど 2 倍と比べると、周波数 1000 の波が 1 あたり 409.6 個でも 819.2 個でも 180.8 に化けて、同じに見えてしまう
+fn enough(row: &Row, s: &Signal, from: f64, long: f64, window: Window) -> Result<(Rc<Samples>, bool), String> {
     let mut n = AUTO_FIRST;
     let mut now = sample(row, s, from, long / n as f64, n)?;
     loop {
         if now.values.len() < n || n >= AUTO_LAST {
             return Ok((now, n < AUTO_LAST));
         }
-        let next = sample(row, s, from, long / (2 * n) as f64, 2 * n)?;
-        if next.values.len() < 2 * n {
+        let more = n * 11 / 8 + 1;
+        let next = sample(row, s, from, long / more as f64, more)?;
+        if next.values.len() < more {
             return Ok((now, true));
         }
         let (a, b) = (amplitudes(&now.values, 1.0, window, false)?, amplitudes(&next.values, 1.0, window, false)?);
@@ -915,16 +1114,25 @@ fn enough(row: &Row, s: &Signal, from: f64, long: f64, window: Window) -> Result
         // どちらも周波数の小さい順。まん中（0）をそろえて比べる
         let zero = |v: &[[f64; 2]]| v.iter().position(|p| p[0] == 0.0).unwrap_or(0) as isize;
         let (za, zb) = (zero(&a), zero(&b));
-        let quarter = n as isize / 4;
+        let last = n as isize / 2 - 1;
         let same = |j: isize| (a[(za + j) as usize][1] - b[(zb + j) as usize][1]).abs() <= 3e-3 * top;
-        // 低いほうの半分が同じで、新しく見えた高い周波数にも大きな波が無い
-        let quiet = b.iter().all(|p| p[0].abs() * 2.0 * n as f64 <= n as f64 / 2.0 || p[1] <= 3e-2 * top);
-        if top == 0.0 || ((-quarter..=quarter).all(same) && quiet) {
+        // どちらでも見える周波数が全部同じで、新しく見えた高い周波数にも大きな波が無い
+        let quiet = b.iter().all(|p| p[0].abs() * more as f64 <= n as f64 / 2.0 || p[1] <= 3e-2 * top);
+        if top == 0.0 || ((-last..=last).all(same) && quiet) {
             return Ok((now, true));
         }
-        (now, n) = (next, 2 * n);
+        n *= 2;
+        now = sample(row, s, from, long / n as f64, n)?;
     }
 }
+
+/// 書いた区間の標本を取り終えたか
+fn complete(s: &Samples, fixed: bool, long: f64, step: f64) -> bool {
+    !fixed || s.values.len() as f64 >= (long / step * (1.0 + 1e-12)).floor()
+}
+
+/// 途中の標本のうち、調べて見せる数
+const PARTIAL: usize = 1 << 14;
 
 /// 名前の付いた数の設定（無ければ、行を作った時の表示範囲）
 fn interval(row: &Row) -> Result<(f64, f64), String> {
@@ -965,6 +1173,11 @@ pub fn spectrum(row: &Row) -> Result<Shaped, String> {
             (got, long / n as f64, settled)
         }
     };
+    let mut got = got;
+    if !complete(&got, rate.is_some(), long, step) && got.values.len() > PARTIAL {
+        // 標本を取り終えるまでは、初めのほうだけを調べて見せる（毎回全部を変換すると、続きが進まない）
+        got = Rc::new(Samples { values: got.values[..PARTIAL].to_vec(), missing: got.missing.min(PARTIAL) });
+    }
     let n = got.values.len();
     if got.missing == n {
         return Err(format!("{} は、区間 {} 〜 {} に値がありません（⚙ で区間を変えるか、式を確かめてください）", s.name, num(from), num(to)));

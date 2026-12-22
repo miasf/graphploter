@@ -20,6 +20,8 @@ pub struct Cell {
     pub a: f64,
     pub b: f64,
     pub c: Vec<f64>,
+    /// 値のずれの見積もり
+    pub err: f64,
 }
 
 impl Cell {
@@ -87,17 +89,29 @@ impl Cell {
 pub struct Goal {
     /// 区間の値の最大に対する、多項式の誤差の割合
     tol: f64,
-    /// 関数の値のふつうの大きさ（|値| の平均）
+    /// 関数の値のふつうの大きさ（区間ごとの |値| の真ん中の値。平均だと、Γ(x) の遠くの 10¹⁵⁵ に引きずられて、近くの 1 が 0 になる）
     size: f64,
     /// 計算する範囲の幅
     width: f64,
+    /// 目に見えない面積の目安を、何倍にゆるめるか（1 からはじめる）
+    loose: f64,
+    /// 積分する関数か（面積が目に見えない区間は粗くてよい）。偽なら、値がそのまま描かれる
+    integrand: bool,
+}
+
+/// 0 でない値の、真ん中の値（無ければ 0）
+fn middle(mut v: Vec<f64>) -> f64 {
+    v.retain(|x| x.is_finite() && *x > 0.0);
+    v.sort_by(f64::total_cmp);
+    v.get(v.len() / 2).copied().unwrap_or(0.0)
 }
 
 impl Goal {
     /// 値の最大が `top` の区間で許す誤差。小さい値の区間では割合をゆるめる: 誤差が $\sqrt{値}$ に比例するので、
     /// $e^{-x^2}$ の裾は、$e^{x^2/2}$ のように大きくなる相手と掛けても桁が残る
     fn room(&self, top: f64) -> f64 {
-        (self.tol * top).max(1e-3 * self.tol * (self.size * top).sqrt())
+        let faint = if self.integrand { 1e-3 * self.tol * (self.size * top).sqrt() } else { 0.0 };
+        (self.tol * top).max(faint)
     }
 }
 
@@ -122,8 +136,8 @@ pub enum Fail {
     Unsure,
 }
 
-/// 値と、その計算で足した絶対値の和（丸めの大きさの物差し。足し算の無い関数なら |値|）
-type Sized = (f64, f64);
+/// 値と、そのずれの見積もり
+type Rough = (f64, f64);
 
 fn nodes() -> &'static [f64; N] {
     static T: std::sync::OnceLock<[f64; N]> = std::sync::OnceLock::new();
@@ -162,6 +176,8 @@ struct Todo {
     depth: u32,
     /// 親の区間の、末尾の係数の割合
     tail: f64,
+    /// 親の区間の、値の最大 × 幅
+    area: f64,
 }
 
 /// 区間を多項式にしていく途中（区間は左から順に終わる）
@@ -174,12 +190,12 @@ pub struct Resolver {
 impl Resolver {
     /// 並んだ点 `points` の間を、順に多項式にする
     pub fn new(points: &[f64]) -> Resolver {
-        let todo = points.windows(2).rev().filter(|w| w[0] < w[1]).map(|w| Todo { a: w[0], b: w[1], depth: 0, tail: f64::INFINITY }).collect();
+        let todo = points.windows(2).rev().filter(|w| w[0] < w[1]).map(|w| Todo { a: w[0], b: w[1], depth: 0, tail: f64::INFINITY, area: f64::INFINITY }).collect();
         Resolver { todo, done: Vec::new() }
     }
 
     /// 全部の区間が終わるまで進める。`limit` は区間の数の上限（超えたら [`Halt::Many`]）
-    pub fn run(&mut self, f: &mut dyn FnMut(&[f64]) -> Result<Vec<Sized>, Halt>, goal: Goal, limit: usize, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    pub fn run(&mut self, f: &mut dyn FnMut(&[f64]) -> Result<Vec<Rough>, Halt>, goal: Goal, limit: usize, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         while let Some(t) = self.todo.last().cloned() {
             if stop() {
                 return Err(Halt::Pause);
@@ -190,11 +206,11 @@ impl Resolver {
             let found = resolve(f, &t, goal)?;
             self.todo.pop();
             match found {
-                Ok(c) => self.push(Cell { a: t.a, b: t.b, c }),
-                Err(tail) => {
+                Ok((c, err)) => self.push(Cell { a: t.a, b: t.b, c, err }),
+                Err((tail, area)) => {
                     let m = 0.5 * (t.a + t.b);
-                    self.todo.push(Todo { a: m, b: t.b, depth: t.depth + 1, tail });
-                    self.todo.push(Todo { a: t.a, b: m, depth: t.depth + 1, tail });
+                    self.todo.push(Todo { a: m, b: t.b, depth: t.depth + 1, tail, area });
+                    self.todo.push(Todo { a: t.a, b: m, depth: t.depth + 1, tail, area });
                 }
             }
         }
@@ -207,6 +223,7 @@ impl Resolver {
             let same = c.c.is_empty() && p.c.is_empty() || (c.undefined() && p.undefined());
             if same && p.b == c.a {
                 p.b = c.b;
+                p.err = p.err.max(c.err);
                 return;
             }
         }
@@ -214,8 +231,8 @@ impl Resolver {
     }
 }
 
-/// 1 つの区間の係数。まだ粗ければ `Err(末尾の割合)`
-fn resolve(f: &mut dyn FnMut(&[f64]) -> Result<Vec<Sized>, Halt>, t: &Todo, goal: Goal) -> Result<Result<Vec<f64>, f64>, Halt> {
+/// 1 つの区間の係数と、ずれの見積もり。まだ粗ければ `Err((末尾の割合, 値の最大 × 幅))`
+fn resolve(f: &mut dyn FnMut(&[f64]) -> Result<Vec<Rough>, Halt>, t: &Todo, goal: Goal) -> Result<Result<(Vec<f64>, f64), (f64, f64)>, Halt> {
     let (mid, half) = (0.5 * (t.a + t.b), 0.5 * (t.b - t.a));
     // 近いほうの端から測る（端のすぐそばで桁を失わない）
     let place = |u: f64| if u < 0.0 { t.a + half * (1.0 + u) } else { t.b - half * (1.0 - u) };
@@ -233,41 +250,53 @@ fn resolve(f: &mut dyn FnMut(&[f64]) -> Result<Vec<Sized>, Halt>, t: &Todo, goal
         }
     }
     let bad = ys.iter().filter(|y| !y.0.is_finite()).count();
-    let last = t.depth >= DEEP || half <= ulp;
+    // 描く値は、画面の幅の 10⁻⁹ より細かい区間には分けない（ln|x| の 0 のまわり）
+    let last = half <= ulp || if goal.integrand { t.depth >= DEEP } else { half <= 1e-9 * goal.width };
     if bad == ys.len() {
-        return Ok(Ok(vec![f64::NAN]));
+        return Ok(Ok((vec![f64::NAN], 0.0)));
     }
     if bad > 0 {
-        // 値の有る所と無い所の境目。幅が丸めの大きさになったら、面積には数えない
-        return Ok(if last { Ok(Vec::new()) } else { Err(1.0) });
+        // 値の有る所と無い所の境目。幅が丸めの大きさになったら、面積には数えない（描く値なら、値なしの側に入れる）
+        return Ok(if last { Ok((if goal.integrand { Vec::new() } else { vec![f64::NAN] }, 0.0)) } else { Err((1.0, f64::INFINITY)) });
     }
     let top = ys.iter().fold(0.0f64, |m, y| m.max(y.0.abs()));
-    let noise = 2e-15 * ys.iter().fold(0.0f64, |m, y| m.max(y.1));
-    if top <= 1e-30 * goal.size {
-        return Ok(Ok(Vec::new()));
+    // 値の揺れ: 足し算で失う桁と、位置 x の丸めの分のずれ（極のすぐそばでは、x の最後の桁で値が大きく変わる）
+    let noise = (ys.iter().fold(0.0f64, |m, y| if y.1 > m { y.1 } else { m })).max(if ulp <= 0.005 * half { 4.0 * ulp / half * top } else { 0.0 });
+    if top == 0.0 || goal.integrand && top <= 1e-30 * goal.size {
+        return Ok(Ok((Vec::new(), top)));
     }
     let mut c: Vec<f64> = transform().iter().map(|row| row.iter().zip(&ys).map(|(w, y)| w * y.0).sum()).collect();
-    let room = goal.room(top).max(noise);
     let tail = c[N - 4..].iter().fold(0.0f64, |m, v| m.max(v.abs()));
     let miss = {
-        let cell = Cell { a: -1.0, b: 1.0, c: c.clone() };
+        let cell = Cell { a: -1.0, b: 1.0, c: c.clone(), err: 0.0 };
         tests.iter().zip(&ys[N..]).fold(0.0f64, |m, (&u, y)| m.max((cell.local(u) - y.0).abs()))
     };
     let rough = tail.max(0.05 * miss);
+    // 中に極があると、近くの確かめの点だけが桁違いに大きい。値の揺れとは見なさない
+    let noise = if miss > 0.3 * top { 0.0 } else { noise };
+    let room = goal.room(top).max(noise);
     let share = rough / top;
     // 値そのものの揺れ（打ち消し合いで桁を失った式）は、割っても減らない
     let stuck = share <= 1e-7 && t.tail <= 4.0 * share && t.depth > 3;
     // 端へ向かって細かくなった、面積も値も目に見えない区間（√x・1/√x の 0 のまわり）
-    let tiny = half * top <= 0.1 * goal.tol * goal.size * goal.width && (half <= 1e-14 * goal.width || top > goal.size)
-        || half <= 1e-8 * goal.width && top <= 1e-7 * goal.size;
-    if rough <= room || stuck || tiny || (last && half * top <= 1e-6 * goal.size * goal.width) {
+    let area = half * top;
+    let tiny = goal.integrand && t.depth >= 10 && area <= 10.0 * goal.tol * goal.loose * goal.size * goal.width || goal.integrand && half <= 1e-8 * goal.width && top <= 1e-7 * goal.size;
+    // 片方の端で桁違いに小さい区間（e^{−x²} の [4, 8]）は、小さい側の桁が残るように、もっと分ける（大きくなる相手と掛けるため）
+    let side = |ks: std::ops::Range<usize>| ys[ks].iter().fold(0.0f64, |m, y| m.max(y.0.abs()));
+    let steep = t.depth < 8 && side(0..5).min(side(N - 5..N)) < 1e-3 * top;
+    if !goal.integrand && last && rough > room.max(1e-4 * top) {
+        // これ以上分けても値が定まらない（ln|x| の 0 のそば。そこでは積分が発散する）
+        return Ok(Ok((vec![f64::NAN], 0.0)));
+    }
+    if !steep && rough <= room || stuck || tiny || (last && (!goal.integrand || area <= 1e-6 * goal.size * goal.width)) {
         while c.last().is_some_and(|v| v.abs() <= 0.1 * room) {
             c.pop();
         }
-        return Ok(Ok(c));
+        return Ok(Ok((c, rough.max(0.1 * room))));
     }
-    // これ以上割れないのに面積が消えない（1/x の 0 のまわり）: 積分できない
-    Ok(if last { Ok(vec![f64::INFINITY]) } else { Err(share) })
+    // 割っても割っても面積が消えない（1/x の 0 のまわり）: 積分できない
+    let endless = goal.integrand && t.depth > 45 && area >= 0.97 * t.area;
+    Ok(if last || endless { Ok((vec![f64::INFINITY], 0.0)) } else { Err((share, area)) })
 }
 
 /// ガウス・ルジャンドルの節点と重み（$n$ 点）
@@ -303,6 +332,10 @@ fn gauss(n: usize) -> &'static [(f64, f64)] {
 /// 畳み込む関数 1 つ（使う側が用意する）
 pub trait Source {
     fn eval(&self, xs: &[f64]) -> Vec<f64>;
+    /// 値のずれの見積もり（もとの式で計算するなら 0。前の畳み込みの表なら、その分）
+    fn grain(&self, _xs: &[f64]) -> f64 {
+        0.0
+    }
     /// 区間 $[a, b]$ の中の、跳び・折れ目・発散する所（余分があってもよい。値は同じになる）
     fn marks(&self, a: f64, b: f64) -> Vec<f64>;
     /// 数直線の全部での、くり返しでない跳び・折れ目と、細い山の中心・両側
@@ -323,8 +356,10 @@ pub struct Side {
     pub marks: Vec<f64>,
     /// 用意している途中の範囲
     work: Option<(f64, f64, Resolver)>,
-    /// 値のふつうの大きさ（初めに用意した範囲での |値| の平均。0 なら、まだ分からない）
+    /// 値のふつうの大きさ（初めに用意した範囲で決める。0 なら、まだ分からない）
     size: f64,
+    /// 面積の小さい所を粗くした割合（[`Goal::loose`]）
+    pub loose: f64,
 }
 
 /// 0 から倍々に離れる点と `inner` の点で分けた、$[a, b]$ の分け方
@@ -392,7 +427,14 @@ impl Side {
                 }
             }
         }
-        Side { source, lo, hi, far, ready: None, cells: Vec::new(), marks: Vec::new(), work: None, size: 0.0 }
+        Side { source, lo, hi, far, ready: None, cells: Vec::new(), marks: Vec::new(), work: None, size: 0.0, loose: 1.0 }
+    }
+
+    /// 0 でない値の出る範囲（裾が消える関数は、消えた所まで。どこまでも続くなら ∓∞）
+    pub fn extent(&self) -> (f64, f64) {
+        let lo = self.cells.first().filter(|c| c.c.is_empty() && self.lo.is_infinite()).map_or(self.lo, |c| c.b);
+        let hi = self.cells.last().filter(|c| c.c.is_empty() && self.hi.is_infinite()).map_or(self.hi, |c| c.a);
+        (lo, hi)
     }
 
     /// くり返しでない跳び・折れ目
@@ -424,13 +466,21 @@ impl Side {
             if self.size == 0.0 {
                 self.size = self.mean(a, b);
             }
-            let goal = Goal { tol, size: self.size, width: b - a };
+            let goal = Goal { tol, size: self.size, width: b - a, loose: self.loose, integrand: true };
             let source = &self.source;
             let (p, q, r) = self.work.as_mut().expect("用意する範囲");
-            let mut f = |xs: &[f64]| Ok(source.eval(xs).into_iter().map(|v| (v, v.abs())).collect());
+            let mut f = |xs: &[f64]| {
+                let grain = source.grain(xs);
+                Ok(source.eval(xs).into_iter().map(|v| (v, 2e-15 * v.abs() + grain)).collect())
+            };
             match r.run(&mut f, goal, limit, stop) {
                 Err(Halt::Many) => {
                     self.work = None;
+                    // 限りなく速く振れる所（sin(1/x) の 0）: 面積の小さい所を粗くして、やり直す
+                    if limit >= SIDE_CELLS && self.loose < 1e5 {
+                        self.loose *= 100.0;
+                        continue;
+                    }
                     return Err(Halt::Many);
                 }
                 other => other?,
@@ -449,21 +499,28 @@ impl Side {
         }
     }
 
-    /// |値| の平均の目安
+    /// |値| のふつうの大きさ（小さめに見積もる分には、区間が増えるだけ）
     fn mean(&self, a: f64, b: f64) -> f64 {
         let mut points = grid(a, b, &self.far);
         points.retain(|p| p.is_finite());
-        // 跳びの間・倍々の区間ごとに同じ数の点を取る（広い範囲の中の細い山を落とさない）ので、いちばん大きい区間の平均にする
-        let mut top = 0.0f64;
+        // 跳びの間・倍々の区間ごとに同じ数の点を取る（広い範囲の中の細い山を落とさない）
+        let mut sizes = Vec::new();
+        // 原点と跳びのそばの大きさ（e^{x²/2} は、範囲の端の 10¹⁰⁰ でなく、まん中の 1 を物差しにする）
+        let mut near = 0.0f64;
         for w in points.windows(2) {
             let xs: Vec<f64> = (0..7).map(|k| w[0] + (w[1] - w[0]) * (k as f64 + 0.41) / 7.0).collect();
             let ys = self.source.eval(&xs);
             let fine: Vec<f64> = ys.iter().map(|v| v.abs()).filter(|v| v.is_finite()).collect();
             if !fine.is_empty() {
-                top = top.max(fine.iter().sum::<f64>() / fine.len() as f64);
+                let m = fine.iter().sum::<f64>() / fine.len() as f64;
+                sizes.push(m);
+                if w[0].abs().max(w[1].abs()) <= 2.0 || (self.far.contains(&w[0]) && self.far.contains(&w[1])) {
+                    near = near.max(m);
+                }
             }
         }
-        top
+        let all = middle(sizes);
+        if near > 0.0 { all.min(near) } else { all }
     }
 
     /// 値の大きさの目安（$[a, b]$ の 48 点）
@@ -514,9 +571,9 @@ pub fn panels(f: &Side, g: &Side, x: f64, l: f64, r: f64) -> Vec<Panel> {
     out
 }
 
-/// 重なりの積分と、絶対値の和
-fn overlap(f: &Side, g: &Side, x: f64, l: f64, r: f64) -> Sized {
-    let (mut sum, mut lost, mut size) = (0.0f64, 0.0f64, 0.0f64);
+/// 重なりの積分・絶対値の和・多項式のずれの分
+fn overlap(f: &Side, g: &Side, x: f64, l: f64, r: f64) -> (f64, f64, f64) {
+    let (mut sum, mut lost, mut size, mut err) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
     let slack = 1e-13 * x.abs().max(1e-3);
     for n in panels(f, g, x, l, r) {
         let (a, b) = (&f.cells[n.i], &g.cells[n.j]);
@@ -528,12 +585,14 @@ fn overlap(f: &Side, g: &Side, x: f64, l: f64, r: f64) -> Sized {
             if n.q - n.p <= slack && !a.singular() && !b.singular() {
                 continue;
             }
-            return (f64::NAN, f64::NAN);
+            return (f64::NAN, f64::NAN, f64::NAN);
         }
         let (mid, half) = (0.5 * (n.p + n.q), 0.5 * (n.q - n.p));
         for &(t, w) in gauss((a.c.len() + b.c.len()).div_ceil(2).clamp(1, N)) {
             let s = mid + half * t;
-            let v = w * half * a.value(s) * b.value(x - s);
+            let (p, q) = (a.value(s), b.value(x - s));
+            let v = w * half * p * q;
+            err += w * half * (p.abs() * b.err + q.abs() * a.err);
             size += v.abs();
             let y = v - lost;
             let n = sum + y;
@@ -541,7 +600,7 @@ fn overlap(f: &Side, g: &Side, x: f64, l: f64, r: f64) -> Sized {
             sum = n;
         }
     }
-    (sum, size)
+    (sum, size, err)
 }
 
 /// 結果の片側の外
@@ -558,10 +617,14 @@ pub struct Table {
     pub cells: Vec<Cell>,
     pub lo: f64,
     pub hi: f64,
+    /// まん中の（画面に余裕を付けた）範囲の幅
+    pub width: f64,
     pub below: Beyond,
     pub above: Beyond,
     /// ∞ までの積分を、振動の小さくなった所で打ち切った
     pub cut: bool,
+    /// 限りなく速く振れる所を、粗く計算した
+    pub rough: bool,
 }
 
 impl Table {
@@ -602,8 +665,8 @@ struct Domain {
     x1: f64,
     left: Walk,
     right: Walk,
-    /// 今までの和（調べる位置ごと: 値, 絶対値の和）
-    sums: Vec<Sized>,
+    /// 今までの、絶対値の和（調べる位置ごと）
+    sums: Vec<f64>,
     ready: bool,
 }
 
@@ -612,8 +675,6 @@ pub struct Convolution {
     pub f: Side,
     pub g: Side,
     tol: f64,
-    /// 結果の値のふつうの大きさ
-    size: f64,
     x0: f64,
     x1: f64,
     domain: Option<Domain>,
@@ -629,6 +690,8 @@ pub struct Convolution {
     below: Beyond,
     above: Beyond,
     cut: bool,
+    /// 余裕の付いた範囲か（関数が速く振れていたら、時間をかけずに [`Halt::Many`] を返す）
+    spare: bool,
 }
 
 /// 関数を用意する区間の数の上限（振動しながらゆっくり小さくなる関数を、∞ まで追わないため）
@@ -636,7 +699,7 @@ const SIDE_CELLS: usize = 1 << 13;
 /// ∞ まで追うときに、足してよい区間の数
 const TAIL_CELLS: usize = 1000;
 /// まん中の範囲の、結果の区間の数の上限
-const MAIN_CELLS: usize = 4000;
+const MAIN_CELLS: usize = 1500;
 /// 画面の外へ広げる 1 回の、結果の区間の数の上限
 const OUTER_CELLS: usize = 24;
 /// 画面の外へ広げる回数
@@ -644,7 +707,8 @@ const OUTER: u32 = 24;
 
 impl Convolution {
     /// $x \in [x_0, x_1]$（画面の範囲に余裕を付けたもの）で計算する。`tol` は多項式の目標の割合
-    pub fn new(f: Box<dyn Source>, g: Box<dyn Source>, x0: f64, x1: f64, tol: f64) -> Convolution {
+    /// `spare` は、この範囲が見えている所より広いか（だめなら、使う側が狭い範囲でやり直す）
+    pub fn new(f: Box<dyn Source>, g: Box<dyn Source>, x0: f64, x1: f64, tol: f64, spare: bool) -> Convolution {
         let (f, g) = (Side::new(f), Side::new(g));
         // 値の出る範囲が有限で、画面より少し広いだけなら、全部を計算する
         let (lo, hi) = (f.lo + g.lo, f.hi + g.hi);
@@ -658,7 +722,6 @@ impl Convolution {
             f,
             g,
             tol,
-            size: 0.0,
             x0,
             x1,
             domain: None,
@@ -670,12 +733,8 @@ impl Convolution {
             step: 0,
             quiet: 0,
             cut: false,
+            spare,
         }
-    }
-
-    /// まん中の範囲の幅
-    pub fn width(&self) -> f64 {
-        self.x1 - self.x0
     }
 
     /// 今までにできた結果。計算していない所は「値なし」の区間
@@ -687,10 +746,10 @@ impl Convolution {
             }
             let from = cells.last().map_or(self.x0, |c| c.b);
             if from < self.x1 {
-                cells.push(Cell { a: from, b: self.x1, c: vec![f64::NAN] });
+                cells.push(Cell { a: from, b: self.x1, c: vec![f64::NAN], err: 0.0 });
             }
         }
-        Table { cells, lo: self.lo, hi: self.hi, below: self.below, above: self.above, cut: self.cut }
+        Table { cells, lo: self.lo, hi: self.hi, width: self.x1 - self.x0, below: self.below, above: self.above, cut: self.cut, rough: self.f.loose.max(self.g.loose) > 1.0 }
     }
 
     /// まん中の範囲のどこまで終わったか（0〜1）
@@ -782,6 +841,10 @@ impl Convolution {
     fn region(&mut self, a: f64, b: f64, stop: &dyn Fn() -> bool) -> Result<Vec<Cell>, Halt> {
         self.widen(a, b, stop)?;
         let (l, r) = self.limits();
+        let inside = |s: &Side| s.cells.iter().filter(|c| c.b > a && c.a < b).count();
+        if self.stage == 0 && self.spare && inside(&self.f).max(inside(&self.g)) > MAIN_CELLS {
+            return Err(Halt::Many);
+        }
         if self.work.is_none() {
             let mut inner = Vec::new();
             for p in &self.f.marks {
@@ -798,17 +861,18 @@ impl Convolution {
             self.work = Some(Resolver::new(&grid(a, b, &inner)));
         }
         let (f, g) = (&self.f, &self.g);
-        if self.stage == 0 && self.size == 0.0 {
-            let ys = (0..33).map(|k| overlap(f, g, a + (b - a) * (k as f64 + 0.41) / 33.0, l, r).1).filter(|v| v.is_finite());
-            let (n, sum) = ys.fold((0, 0.0), |(n, s), v| (n + 1, s + v));
-            self.size = if n > 0 { sum / n as f64 } else { 0.0 };
-        }
         let work = self.work.as_mut().expect("結果の区間");
-        let mut h = |xs: &[f64]| Ok(xs.iter().map(|&x| overlap(f, g, x, l, r)).collect());
+        let mut h = |xs: &[f64]| {
+            let one = |&x: &f64| {
+                let (v, size, err) = overlap(f, g, x, l, r);
+                (v, 2e-15 * size + err)
+            };
+            Ok(xs.iter().map(one).collect())
+        };
         // 画面の外は、見えないので粗くてよい（値の行の桁には足りる）
-        let goal = Goal { tol: if self.stage == 0 { self.tol } else { self.tol.max(1e-8) }, size: self.size, width: b - a };
+        let goal = Goal { tol: if self.stage == 0 { self.tol } else { self.tol.max(1e-8) }, size: 0.0, width: b - a, loose: 1.0, integrand: false };
         work.run(&mut h, goal, if self.stage == 0 { MAIN_CELLS } else { OUTER_CELLS }, stop)?;
-        let done = std::mem::take(&mut work.done);
+        let done = settle(std::mem::take(&mut work.done));
         (self.work, self.domain) = (None, None);
         Ok(done)
     }
@@ -842,7 +906,7 @@ impl Convolution {
             let r = self.f.hi.min(x1 - self.g.lo).min(d.right.reach);
             self.f.cover(l, r, tol, SIDE_CELLS, stop)?;
             self.g.cover(x0 - r, x1 - l, tol, SIDE_CELLS, stop)?;
-            d.sums = at.iter().map(|&x| overlap(&self.f, &self.g, x, l, r)).collect();
+            d.sums = at.iter().map(|&x| overlap(&self.f, &self.g, x, l, r).1).collect();
             self.domain = Some(d.clone());
         }
         for right in [true, false] {
@@ -853,19 +917,19 @@ impl Convolution {
                 }
                 let (p, q) = (w.reach, 2.0 * w.reach);
                 let (l, r) = if right { (p, q) } else { (-q, -p) };
-                let size = d.sums.iter().fold(0.0f64, |m, s| if s.1.is_nan() { m } else { m.max(s.1) });
+                let size = d.sums.iter().fold(0.0f64, |m, s| m.max(*s));
                 // もう消えている尾は、区間にせずに終える（e^{−x²} の相手が速く振れていても追わない）
                 let rough = self.f.reach(l, r) * self.g.reach(x0 - r, x1 - l) * (r - l);
                 let gone = rough <= 1e-18 * size || rough == 0.0;
                 let before = self.f.cells.len() + self.g.cells.len();
                 let shell = if gone {
-                    Ok(vec![(0.0, 0.0); at.len()])
+                    Ok(vec![(0.0, 0.0, 0.0); at.len()])
                 } else {
                     let ready = self.f.cover(l, r, tol, TAIL_CELLS, stop).and_then(|()| self.g.cover(x0 - r, x1 - l, tol, TAIL_CELLS, stop));
                     match ready {
                         Err(Halt::Pause) => return Err(Halt::Pause),
                         Err(_) => Err(()),
-                        Ok(()) => Ok(at.iter().map(|&x| overlap(&self.f, &self.g, x, l, r)).collect::<Vec<Sized>>()),
+                        Ok(()) => Ok(at.iter().map(|&x| overlap(&self.f, &self.g, x, l, r)).collect::<Vec<_>>()),
                     }
                 };
                 // 振動を追うのに区間がたくさん要る範囲か
@@ -877,7 +941,7 @@ impl Convolution {
                         w.shells.push(v.iter().fold(0.0, |m, s| m.max(s.0.abs())));
                         let part = v.iter().fold(0.0f64, |m, s| m.max(s.1));
                         for (s, t) in d.sums.iter_mut().zip(&v) {
-                            *s = (s.0 + t.0, s.1 + t.1);
+                            *s += t.1;
                         }
                         // 1 回で消えたように見えても、もう 1 回広げて確かめる
                         let small = |k: usize| w.shells.len() > k && w.shells[w.shells.len() - 1 - k] <= 1e-15 * size;
@@ -916,6 +980,23 @@ impl Convolution {
     }
 }
 
+/// 値より、ずれの見積もりのほうが大きい区間を調べる: ずれが、いちばん近い確かな区間の値より小さければ、消えていく裾（そのままでよい）。
+/// 大きければ、値が分からない（$e^{-x^2} \ast e^{x^2/2}$ の遠く。黙って 0 と書かずに、値なしにする）
+fn settle(mut cells: Vec<Cell>) -> Vec<Cell> {
+    let top = |c: &Cell| c.c.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+    let sure: Vec<Option<f64>> = cells.iter().map(|c| (!c.undefined() && c.err <= 1e-3 * top(c)).then(|| top(c))).collect();
+    for k in 0..cells.len() {
+        if sure[k].is_some() || cells[k].undefined() {
+            continue;
+        }
+        let near = sure[..k].iter().rev().find_map(|s| *s).into_iter().chain(sure[k..].iter().find_map(|s| *s)).fold(0.0, f64::max);
+        if near > 0.0 && cells[k].err > near {
+            cells[k].c = vec![f64::NAN];
+        }
+    }
+    cells
+}
+
 /// 倍々に広げて足した分が、小さくならない（続けて 8 回）
 fn stays(shells: &[f64]) -> bool {
     let n = shells.len();
@@ -951,7 +1032,7 @@ mod tests {
     }
 
     fn run(f: Box<dyn Source>, g: Box<dyn Source>, x0: f64, x1: f64) -> Result<Table, Halt> {
-        let mut c = Convolution::new(f, g, x0, x1, 1e-12);
+        let mut c = Convolution::new(f, g, x0, x1, 1e-12, true);
         c.run(&|| false)?;
         Ok(c.table())
     }
@@ -1018,7 +1099,13 @@ mod tests {
         same(&t, |x| if x > 0.0 { std::f64::consts::PI } else { 0.0 }, &[-1.0, 0.3, 1.0, 5.0, 9.0], 1e-6);
         // 1/x は積分できない
         let t = run(side(|x| 1.0 / x, &[0.0]), unit(-1.0, 1.0), -10.0, 10.0).unwrap();
-        assert!(t.value(0.5).is_nan() && (t.value(3.0) - 2f64.ln()).abs() < 1e-12);
+        // 0 に触れるだけの x = 1 でも発散する
+        assert!(t.value(0.5).is_nan() && t.value(1.0).is_nan() && t.value(0.0).is_nan());
+        // 位置が割り切れない極（tan x の π/2）も見落とさない: [−2, −1] は −π/2 をまたぐ
+        let half = std::f64::consts::FRAC_PI_2;
+        let g = run(side(f64::tan, &[-3.0 * half, -half, half, 3.0 * half]), unit(0.0, 1.0), -4.0, 4.0).unwrap();
+        assert!(g.value(-1.0).is_nan() && g.value(2.0).is_nan() && (g.value(0.5) - 0.0).abs() < 1e-9);
+        assert!((t.value(3.0) - 2f64.ln()).abs() < 1e-12);
     }
 
     #[test]
@@ -1029,9 +1116,21 @@ mod tests {
     }
 
     #[test]
+    fn a_growing_partner() {
+        // ∫ e^{−s²} e^{(x−s)²/2} ds = √(2π) e^{x²}
+        let t = run(side(|x| (-x * x).exp(), &[]), side(|x| (x * x / 2.0).exp(), &[]), -20.0, 20.0).unwrap();
+        for (x, tol) in [(-2.0, 1e-7), (0.0, 1e-7), (0.7, 1e-7), (2.0, 1e-7), (3.0, 1e-2)] {
+            let ratio = t.value(x) / ((2.0 * std::f64::consts::PI).sqrt() * (x * x).exp());
+            assert!((ratio - 1.0).abs() < tol, "x = {x}: 比 {ratio}");
+        }
+        // 桁が足りない遠くは、0 でなく値なし
+        assert!([-19.0, 9.0, 12.0].iter().all(|&x| t.value(x).is_nan()));
+    }
+
+    #[test]
     fn it_can_stop_and_go_on() {
         let whole = run(side(|x| (-x * x).exp(), &[]), unit(0.0, 1.0), -10.0, 10.0).unwrap();
-        let mut c = Convolution::new(side(|x| (-x * x).exp(), &[]), unit(0.0, 1.0), -10.0, 10.0, 1e-12);
+        let mut c = Convolution::new(side(|x| (-x * x).exp(), &[]), unit(0.0, 1.0), -10.0, 10.0, 1e-12, true);
         let mut rounds = 0;
         loop {
             let left = std::cell::Cell::new(3);
