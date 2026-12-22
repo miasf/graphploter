@@ -184,14 +184,14 @@ fn integer_ranges_that_end_at_a_letter() {
 }
 
 #[test]
-fn the_star_is_a_product_for_now() {
-    // 数・スライダー・値どうしは積。関数の名前どうしも、FV8 までは積。どう読んだかを 1 行で出す
-    let sheet = Sheet::new(&["f(x)=x+1", "g(x)=2x", "y=(f⊛g)(x)", "y=2⊛x", "y=f(x)⊛g(x)", "y=a⊛f(x)", "h=f⊛g", "y=h(x)", "y=z^∗"]).param("a", 3.0).param("z", 1.0);
-    for (k, want) in [(2, 24.0), (3, 6.0), (4, 24.0), (5, 12.0), (7, 24.0)] {
+fn the_star_between_values_is_a_product() {
+    // 数・スライダー・値どうしは積で、どう読んだかを 1 行で出す（関数の名前どうしは畳み込み。FV8 の view_signal.rs）
+    let sheet = Sheet::new(&["f(x)=x+1", "g(x)=2x", "y=2⊛x", "y=f(x)⊛g(x)", "y=a⊛f(x)", "y=z^∗"]).param("a", 3.0).param("z", 1.0);
+    for (k, want) in [(2, 6.0), (3, 24.0), (4, 12.0)] {
         assert_eq!(sheet.graph(k, &[3.0]), [want], "{k}");
-        assert_eq!(sheet.kind(k).contains("∗ は積と読みました"), k != 7, "{}", sheet.kind(k));
+        assert!(sheet.kind(k).contains("∗ は積と読みました"), "{}", sheet.kind(k));
     }
-    assert!(!sheet.kind(8).contains("積と読みました"));
+    assert!(!sheet.kind(5).contains("積と読みました"));
 }
 
 #[test]

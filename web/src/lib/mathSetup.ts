@@ -526,7 +526,7 @@ function variablesLayout(dims: number) {
       [
         { latex: '+', tooltip: '足し算（長押しで ±）', variants: ['\\pm'] },
         { latex: '-', tooltip: '引き算・マイナス' },
-        { latex: '\\cdot', label: '×', tooltip: '掛け算' },
+        { latex: '\\cdot', label: '×', tooltip: '掛け算（長押しで畳み込み ∗）', variants: [{ latex: '\\ast', label: '∗' }] },
         { label: '[return]', width: 1 }, ...editKeys(),
       ],
   ]
@@ -717,7 +717,7 @@ function numericLayout() {
       '4',
       '5',
       '6',
-      { latex: '\\cdot', label: '×', tooltip: '掛け算（長押しで外積 ×）', variants: ['\\times'] },
+      { latex: '\\cdot', label: '×', tooltip: '掛け算（長押しで外積 ×・畳み込み ∗）', variants: ['\\times', { latex: '\\ast', label: '∗' }] },
     ],
     [
       { latex: '#@^{2}', label: 'x²', tooltip: '2乗（長押しで 3 乗・逆数・添字）', variants: [{ label: 'x³', insert: '#@^{3}' }, { label: 'x⁻¹', insert: '#@^{-1}' }, { label: 'x₂', insert: '#@_{#?}' }] },
