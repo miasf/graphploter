@@ -39,7 +39,7 @@ export const SAMPLES: ViewSamples = {
       view: { dims: 3, half: 1.2 },
       items: [
         { latex: 'a=0.4', param: 'a', options: slider(0.1, 1.5, 0.01) },
-        { latex: String.raw`M=0.93\begin{pmatrix}\cos a&-\sin a\\\sin a&\cos a\end{pmatrix}` },
+        { latex: String.raw`M=0.93\begin{pmatrix}\cos a&-\sin a\\\sin a&\cos a\end{pmatrix}`, options: { visible: false } },
         { latex: String.raw`\left\{tM^k\left(1,0\right)\mid0\le t\le1,k\in\left\{0,\dots,20\right\}\right\}`, options: { color: BLUE } },
         { latex: String.raw`\left\{M^k\left(1,0\right)\mid k\in\left\{0,\dots,20\right\}\right\}`, options: { color: RED } },
       ],

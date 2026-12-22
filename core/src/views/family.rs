@@ -3,7 +3,7 @@
 //! - **受ける行**: 集合 `⦃点∣条件⦄`（前に `⋃_{k=0}^{n}` が付いてもよい）・その定義の行 `A=⦃…⦄`・名前だけの行 `A` で、条件が
 //!   「有限の番号 1 つか 2 つ」と「両端が数の媒介変数 0〜2 個」だけのもの（[`analyze`]）。番号は、有限の並び・ℤ と両端・ℕ（1 から）と上の端
 //! - **受けない行**（[`Shaped::No`] で今までの道へ）: 番号の無い像集合・領域 `(x, y)`・番号で変わる範囲・ほかの条件（`gcd(p, q) = 1`）・
-//!   終わりの無い番号・要素を全部調べる有限集合 `(a, b)`（[`crate::relation::finite`]）・数直線の集合・座標系を選んだ行
+//!   終わりの無い番号・整数の範囲の番号 1 つだけの点の列（[`is_sequence`]。前からちょうどの点）・要素を全部調べる有限集合 `(a, b)`（[`crate::relation::finite`]）・数直線の集合・座標系を選んだ行
 //! - `⋃` の中の点が番号を使うのに上の形でない行は、番号の条件を中に入れた 1 つの集合に書き直して今までの道へ渡す（[`Shaped::Rewrite`]。
 //!   今までの道は点の中の番号を展開しないので、そのままでは誤りになる）
 //! - 番号 1 つずつの ▶ は [`Part::Shown`]（頂点の範囲）、かたまり（`Layer::pieces`）と札「k = 3」も番号ごと
@@ -42,6 +42,9 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         return Ok(opened(row.source).filter(|_| open).map_or(Shaped::No, Shaped::Rewrite));
     };
     let Some(member) = Member::new(&line.point, &family, row)? else { return Ok(Shaped::No) };
+    if is_sequence(&line, &family, &member, row) {
+        return Ok(Shaped::No);
+    }
     let total = family.total();
     let kind = match family.params.len() {
         0 => format!("点の族（{} 個）", timing::count_text(total as f64)),
@@ -265,6 +268,19 @@ impl Family {
             [] => String::new(),
         }
     }
+}
+
+/// 整数の範囲の番号 1 つだけの点の列 `(1/n, 0), n ∈ ℕ, n ≤ 50` か。今までの道（`set_image.rs` の点の列）がちょうどの点を描き、
+/// 集積点・「項の数」もあるので任せる。今までの道が読めない・読み違えるもの（⋃ つき・番号の i・同じ名前のスライダー・複素数の式・行列の累乗）は族で描く
+fn is_sequence(line: &Line, f: &Family, m: &Member, row: &Row) -> bool {
+    let [index] = f.indices.as_slice() else { return false };
+    f.params.is_empty()
+        && matches!(index.values, Values::Range(..))
+        && matches!(m, Member::All(_))
+        && !row.source.starts_with("@bigcup")
+        && !line.index_i
+        && !row.params.contains_key(&index.name)
+        && row.expanded(&line.point).is_ok_and(|v| v.len() >= 2)
 }
 
 /// 条件を番号と媒介変数に分ける。族の形でなければ `None`、族の形で範囲が空なら誤り
@@ -802,7 +818,7 @@ fn draw(scene: &mut Scene, f: &Family, work: Work, row: &Row) -> Result<(), Stri
     }
     if work.missing > 0 {
         let more = if work.missing > 1 { format!(" など {} 個の番号", timing::count_text(work.missing as f64)) } else { String::new() };
-        scene.note(format!("{}{more}では値が無いので描いていません", f.tag(work.first_missing.unwrap_or(0))));
+        scene.note(format!("{}{more} では値が無いので描いていません", f.tag(work.first_missing.unwrap_or(0))));
     }
     if f.params.iter().any(|p| p.open) {
         scene.note("範囲の端（< の側）は含みませんが、端まで描いています");
