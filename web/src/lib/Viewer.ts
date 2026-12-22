@@ -1049,9 +1049,12 @@ export class Viewer {
   /** 式ごとの取っ手と、その輪 */
   private handleSets = new Map<number, { list: Handle[]; dots: THREE.Points | null }>()
   /** つかんでいる取っ手（式・番号・指）と、カーソルの下の点を求める面（3D。2D は縦 0 の平面） */
-  private handleDrag: { id: number; k: number; pointer: number; plane: THREE.Plane | null; moved: boolean; x: number; y: number } | null = null
-  /** 取っ手を動かしたとき（p はカーソルの下の点、pixel は 1 画素の長さ、span は表示範囲の幅。どれも表示中の座標） */
-  onDragHandle: ((id: number, k: number, p: Vec3, pixel: number, span: number) => void) | null = null
+  private handleDrag: { id: number; k: number; pointer: number; plane: THREE.Plane | null; moved: boolean; x: number; y: number; held: Handle } | null = null
+  /**
+   * 取っ手を動かしたとき（p はカーソルの下の点、pixel は 1 画素の長さ、span は表示範囲の幅。どれも表示中の座標）。held はつかんだときの取っ手、
+   * ray は 3D のカーソルの視線（面の上の点を動かすとき。文書 27 の NQ4。2D は null）
+   */
+  onDragHandle: ((id: number, k: number, p: Vec3, pixel: number, span: number, held: Handle, ray: { from: Vec3; dir: Vec3 } | null) => void) | null = null
   /** 取っ手をつかんだ・離したとき */
   onDragState: ((dragging: boolean) => void) | null = null
 
@@ -1160,10 +1163,13 @@ export class Viewer {
       const at = queued
       queued = null
       if (!g || !at) return
-      const h = this.handleSets.get(g.id)?.list[g.k]
-      const p = this.dragPoint(at.x, at.y, g.plane)
+      // 商の類の点は、動かすと写しの数が変わる（つかんだときの取っ手で続ける）
+      const own = g.held.kind === 'class'
+      const h = own ? g.held : this.handleSets.get(g.id)?.list[g.k]
+      const ray = this.flat ? null : this.rayAt(at.x, at.y).ray
+      const p = this.dragPoint(at.x, at.y, g.plane) ?? (own && ray ? g.held.at : null)
       if (!h || !p) return
-      this.onDragHandle?.(g.id, g.k, p, this.pixelSizeAt(h.at), this.viewSpan())
+      this.onDragHandle?.(g.id, g.k, p, this.pixelSizeAt(h.at), this.viewSpan(), g.held, ray && { from: ray.origin.toArray(), dir: ray.direction.toArray() })
     }
     const finish = (e: PointerEvent | null) => {
       const g = this.handleDrag
@@ -1197,7 +1203,7 @@ export class Viewer {
         this.stopInertia()
         const h = this.handleSets.get(hit.id)!.list[hit.k]
         const plane = this.flat ? null : this.grabPlane(new THREE.Vector3(...h.at))
-        this.handleDrag = { ...hit, pointer: e.pointerId, plane, moved: false, x: e.clientX, y: e.clientY }
+        this.handleDrag = { ...hit, pointer: e.pointerId, plane, moved: false, x: e.clientX, y: e.clientY, held: h }
         el.style.cursor = 'grabbing'
         this.onDragState?.(true)
       },

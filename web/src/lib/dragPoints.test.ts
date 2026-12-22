@@ -1,5 +1,5 @@
 // 点のドラッグ（文書 6 の N4）のテスト: カーソルの下の点 → スライダー（欄）の値。npm test で実行する
-import { alongValue, complexValueAt, decodeHandles, fieldText, fixedNote, odeFieldHandle, valuesFor, type Handle, type Vec3 } from './dragPoints.ts'
+import { alongValue, classHandle, complexValueAt, decodeHandles, fieldText, fixedNote, odeFieldHandle, valuesFor, type Handle, type Vec3 } from './dragPoints.ts'
 
 function check(ok: boolean, what: string) {
   if (!ok) throw new Error(what)
@@ -14,6 +14,17 @@ function along(f: (a: number) => Vec3, lo: number, hi: number, now: number, n = 
     curve.set([a, ...f(a)], 4 * k)
   }
   return { kind: 'along', param: 'a', at: f(now), curve }
+}
+
+// ---- 商の類の点（文書 27 の NQ4）----
+{
+  const names = new Set(['a', 'b'])
+  const h = classHandle([1, 0, 0], [{ turn: 'a' }, { turn: 'b' }, null], names)
+  check(h?.kind === 'class' && h.glued && h.names.join() === 'a,b', '貼った形の上の点')
+  const g = classHandle([1, 0, 0], [null, { param: 'b' }, null], names)
+  check(g?.kind === 'class' && !g.glued && g.names[0] === null && g.names[1] === 'b', '1 つだけ動く点')
+  check(classHandle([0, 0, 0], [{ param: 'c' }, null, null], names) === null, '動かせないスライダーなら、つかめない')
+  check(classHandle([0, 0, 0], [null, null, null], names) === null, 'スライダーが無ければ、つかめない')
 }
 
 // ---- 自由に動く点（D5 の (2)）----

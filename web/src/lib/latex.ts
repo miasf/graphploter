@@ -7733,6 +7733,16 @@ function quotientClass(toks: Token[]): string | null {
   return space === null ? null : `[${convertPiece(span.inner)}]_(${space})`
 }
 
+/** 2 つの類の平らな距離 `d\left([p]_{\mathbb{R}/\mathbb{Z}},[q]_{\mathbb{R}/\mathbb{Z}}\right)` → `d([p]_(ℝ/ℤ),[q]_(ℝ/ℤ))`（文書 27 の NQ4）。数の集合の商の類が無ければ null */
+function quotientDistance(toks: Token[]): string | null {
+  const inner = wholeParens(toks, 1)
+  const parts = inner ? splitTop(inner, (t) => t === ',') : []
+  const classes = parts.map(quotientClass)
+  // 片方が名前つきの商の類 [q]_T なら、そちらは今までの変換（@class）
+  if (parts.length !== 2 || classes.every((c) => c === null) || parts.some((p) => p.length === 0)) return null
+  return `d(${parts.map((p, k) => classes[k] ?? convertPiece(p)).join(',')})`
+}
+
 /**
  * 数の集合を群で割った商の行（文書 27 の NQ2）: `\mathbb{R}/2\mathbb{Z}`・`\mathbb{R}^2/\mathbb{Z}^2`・`\mathbb{Z}/4\mathbb{Z}\times\mathbb{Z}/5\mathbb{Z}`・
  * 名前つきの `T=\mathbb{R}/\mathbb{Z}`・類 `[a]_{\mathbb{R}/\mathbb{Z}}`・2 つの類の比べ `[a]_{…}=[b]_{…}`。
@@ -7747,6 +7757,7 @@ function quotientRow(latex: string): string | null {
   if (sides.length > 2) return null
   const classes = sides.map(quotientClass)
   if (!classes.includes(null)) return classes.join('=')
+  if (sides.length === 1 && toks[0] === 'd') return quotientDistance(toks)
   const space = (side: Token[]) => (glued ? gluedText(side) : null) ?? quotientText(side)
   if (sides.length === 1) return space(toks)
   if (!/^(?:[A-Za-z]|\\[A-Za-z]+)(?:_(?:\d|\{\d+\}))?$/.test(sides[0].join(''))) return null

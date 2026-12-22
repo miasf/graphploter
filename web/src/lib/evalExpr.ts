@@ -2,7 +2,7 @@
 // 表示範囲・回転の中心の数値の欄（2π なども書ける）。ただの数値なら JS で読み、式なら WASM の計算エンジンを使う
 // （WASM は式が初めて出てきたときに読み込む）。
 
-import init, { converge_pick, de_ray, deep_format, deep_move, definitions, drag_handles, escape_pick, eval_range, knot_cut_rows, last_used_params, linear_keys_now, missing_names, newton_pick, pick_onto, pick_vars, plane_of, tiling_pick } from '../wasm-core/graph_core.js'
+import init, { converge_pick, de_ray, deep_format, deep_move, definitions, drag_handles, escape_pick, eval_range, knot_cut_rows, last_used_params, linear_keys_now, missing_names, newton_pick, pick_onto, pick_vars, plane_of, tiling_pick, view_ask } from '../wasm-core/graph_core.js'
 import { latexToText } from './latex'
 import { missingParams } from './params'
 import type { ParamValue } from './types'
@@ -306,6 +306,31 @@ export function dragHandleData(v: PickView, sliders: { name: string; min: number
     return drag_handles(source, pn, pv, sliders.map((s) => s.name).join(','), new Float64Array(sliders.flatMap((s) => [s.min, s.max])), ...rest)
   } catch {
     return new Float64Array(0)
+  }
+}
+
+/**
+ * 商の類の点をつまんで動かしたときの、スライダーの新しい値（文書 27 の NQ4。core/src/views/quotient/moves.rs の answer）。
+ * p はカーソルの下の点、dir は視線の向き（2D は [0, 0, 0]）、held は取っ手の場所、start はつまみ始めの値。WASM の準備待ち・動かせないなら null
+ */
+export function quotientMove(
+  v: PickView,
+  h: { names: readonly (string | null)[]; glued: boolean },
+  at: { p: readonly number[]; dir: readonly number[]; held: readonly number[]; start: readonly number[] },
+): Record<string, number> | null {
+  if (!ready(() => {})) return null
+  const args = [h.names.map((n) => n ?? '').join(','), h.glued ? 'glued' : 'flat', at.p.join(','), at.dir.join(','), at.held.join(','), at.start.join(',')].join(';')
+  try {
+    definitions(v.defs ? `${v.defs}\n${v.source}` : v.source)
+    const values = new Float64Array(Object.values(v.params).flatMap((p) => [p.re, p.im]))
+    const answer = view_ask('quotient', args, v.source, Object.keys(v.params).join(','), values)
+    try {
+      return JSON.parse(answer.head) as Record<string, number>
+    } finally {
+      answer.free()
+    }
+  } catch {
+    return null
   }
 }
 

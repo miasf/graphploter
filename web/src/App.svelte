@@ -13,13 +13,13 @@
   import { stagedOn, stagedRankDrop, stagePlayAt, stagePlayTime } from './lib/linearCompose'
   import { linearDetValue } from './lib/linearText'
   import { formatApprox } from './lib/valueText'
-  import { convergePick, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, lastUsedParams, linearKeysNow, missingOf, newtonPick, pickOnto, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm, knotCutRows } from './lib/evalExpr'
+  import { convergePick, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, lastUsedParams, linearKeysNow, missingOf, newtonPick, pickOnto, quotientMove, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm, knotCutRows } from './lib/evalExpr'
   import { cutAcrossRows, knotKey, type KnotRow } from './lib/knotLinks'
   import { DEEP_HEAVY_DIGITS, deepAbs, deepStep, deepTickText, deepWidthText, rebaseRect, savedDeep, widthParts, type DeepFrame, type DeepSaved } from './lib/deepView'
   import { evalValueOff } from './lib/valueClient'
   import { complexText, contourDrawing, partialText } from './lib/contourView'
   import { Generations } from './lib/valueQueue'
-  import { complexValueAt, decodeHandles, fieldText, fixedNote, odeFieldHandle, valuesFor, type Handle, type Vec3 } from './lib/dragPoints'
+  import { classHandle, complexValueAt, decodeHandles, fieldText, fixedNote, odeFieldHandle, valuesFor, type Handle, type Vec3 } from './lib/dragPoints'
   import { boxCenter, composeTilt, isTilted, planeFromCoefficients, planeText as planeTextOf, planeToSpace, slicePolygon, tiltFrameOf, tiltMatrix, tiltOf, tiltRange, wrapDegrees, type TiltFrame, type V3 } from './lib/flatTilt'
   import NumberInput from './lib/NumberInput.svelte'
   import EditableValue from './lib/EditableValue.svelte'
@@ -34,7 +34,7 @@
   import { readsAsPair, rowText, wantsPixel, withLineMark } from './lib/views/lineMark'
   import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
-  import { followedViews, sameQuotient } from './lib/views/quotientFollow'
+  import { followedViews, joinedFrame, sameQuotient } from './lib/views/quotientFollow'
   import { DOMAIN_DRAW_MAX, drawableDomain, loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
   import { inlineKey, restoredInlineIndices, restoredSequenceTable, shownInlineIndices } from './lib/shownViews'
   import {
@@ -301,6 +301,7 @@
     viewer.onDragHandle = dragHandle
     viewer.onDragState = (on) => {
       draggingHandle = on
+      classDrag = null
       // 小窓の点の追従中に取っ手をつかんだら、固定にする（文書 18 の PP2。ドラッグで動かした所で止まる）
       if (on && paneFollow) {
         paneFollow = false
@@ -1112,7 +1113,8 @@
     const list: Handle[] = []
     const req = poiBase.get(item.id)
     // 商の類の行を貼った形で見ているとき（▶ のコマがある）は、行の座標 (0, b) が図の場所ではないので、取っ手を出さない（文書 27 の NQ3）
-    const glued = item.scene?.feature === 'quotient' && !!item.scene.frames
+    // 類の点に自分の取っ手があるときも（NQ4）
+    const glued = item.scene?.feature === 'quotient' && (!!item.scene.frames || item.scene.handles.length > 0)
     if (req && !item.param && !isAux(item) && !glued && HANDLE_ROW.test(req.source)) {
       const view = pickView(item, () => refreshHandles(item))
       if (view === 'wait') return
@@ -1132,7 +1134,16 @@
     // 複素数のスライダーそのものの点（行が `c` だけ）。複素平面の横・奥がそのまま実部・虚部の画面（回していない・軸を入れ替えていない）だけ
     // 分野ごとの見方の点（文書 25）: 行の中の数・⚙ の値・スライダーへ書き戻す。元の座標のままの画面（軸を入れ替えていない・回していない）だけ
     if (item.scene && !item.error && (flat ? pointsAddable && !tiltActive() : plain && space.axes.every((a, k) => a === k))) {
+      // 商の類の点（文書 27 の NQ4）。貼る途中の形では、点が動いた先にあるので出さない
+      const quotient = item.scene.feature === 'quotient'
+      const names = quotient ? new Set(dragSliders().map((s) => s.name)) : null
+      const whole = !item.scene.frames || (item.viewFrame ?? item.scene.frames.start) >= frameCount(item.scene) - 1
       for (const h of item.scene.handles) {
+        if (names) {
+          const c = classHandle(flat ? [h.at[0], h.at[1], 0] : [...h.at], h.write, names)
+          if (c && (whole || (c.kind === 'class' && !c.glued))) list.push(c)
+          continue
+        }
         const write = flat ? [h.write[0], h.write[1], null] : [...h.write]
         if (write.some((w) => w !== null)) list.push({ kind: 'text', at: flat ? [h.at[0], h.at[1], 0] : [...h.at], write })
       }
@@ -1153,8 +1164,9 @@
   const complexPointAt = new Map<number, Vec3>()
 
   /** 取っ手を動かしたとき: 点 → スライダー（欄）の値にして、今の入口から動かす */
-  function dragHandle(id: number, k: number, p: Vec3, pixel: number, span: number) {
+  function dragHandle(id: number, k: number, p: Vec3, pixel: number, span: number, held: Handle, ray: { from: Vec3; dir: Vec3 } | null) {
     const item = items.find((it) => it.id === id)
+    if (item && held.kind === 'class') return moveClass(item, k, held, p, ray)
     const h = viewer?.handlesOf(id)[k]
     if (!item || !h) return
     if (h.kind === 'julia') {
@@ -1193,6 +1205,24 @@
     }
   }
 
+  /** 商の類の点をつまんでいる間の、つまみ始めのスライダーの値（離すと null） */
+  let classDrag: number[] | null = null
+  /** 商の類の点を動かす（文書 27 の NQ4）: 平らな見方は動いた分を足し、貼った形は面の上の位置を元の値に戻す。辺を越えても・1 周しても値は続く */
+  function moveClass(item: PlotItem, k: number, held: Extract<Handle, { kind: 'class' }>, p: Vec3, ray: { from: Vec3; dir: Vec3 } | null) {
+    const view = pickView(item, () => {})
+    if (!view || view === 'wait') return
+    classDrag ??= held.names.map((n) => (n === null ? 0 : (view.params[n]?.re ?? 0)))
+    // 貼った形では、取っ手の今の場所（表と裏のどちら側かを決める）
+    const now = viewer?.handlesOf(item.id)[k]
+    const at = held.glued && now?.kind === 'class' && now.names.join() === held.names.join() ? now.at : held.at
+    const turning = held.glued && ray
+    const v = quotientMove(view, held, { p: turning ? ray.from : p, dir: turning ? ray.dir : [0, 0, 0], held: at, start: classDrag })
+    for (const [name, x] of Object.entries(v ?? {})) {
+      const slider = items.find((it) => it.param?.name === name && !it.error)
+      if (slider && Number.isFinite(x) && sliderValue(x, slider.slider) !== slider.param!.re) setParam(slider, x, 0)
+    }
+  }
+
   /** 分野ごとの見方の点を p へ（文書 25）: 座標ごとに、行の中の k 番目の数・⚙ の値・スライダーを書き換える（表示範囲の幅の 10⁻³ の刻みに丸める） */
   function moveSceneHandle(item: PlotItem, h: Extract<Handle, { kind: 'text' }>, p: Vec3, span: number) {
     let latex = item.latex
@@ -1202,7 +1232,7 @@
       const v = Number(fieldText(p[j], span))
       if ('number' in w) latex = rewriteNumber(latex, w.number, v) ?? latex
       else if ('setting' in w) patch[w.setting] = v
-      else {
+      else if ('param' in w) {
         const slider = items.find((it) => it.param?.name === w.param && !it.error)
         if (slider && sliderValue(v, slider.slider) !== slider.param!.re) setParam(slider, v, 0)
       }
@@ -1241,13 +1271,19 @@
     // 商の行と類の行の貼る動きは一緒に進める（文書 27 の NQ2）
     if (item.scene?.feature !== 'quotient') return
     const same = new Set(sameQuotient(quotientRows(), item.id))
+    const own = { ...framesOf(item), k }
     for (const it of items) {
-      if (!same.has(it.id) || !it.scene?.frames || it.viewFrame === k) continue
-      it.viewFrame = k
-      viewerFor(it.id)?.setSceneFrame(it.id, k)
+      if (!same.has(it.id) || !it.scene?.frames) continue
+      const j = joinedFrame(own, { ...framesOf(it), k: it.viewFrame ?? it.scene.frames.start })
+      if (it.viewFrame === j) continue
+      it.viewFrame = j
+      viewerFor(it.id)?.setSceneFrame(it.id, j)
+      if (it.scene.handles.length > 0) refreshHandles(it)
     }
+    if (item.scene.handles.length > 0) refreshHandles(item)
   }
 
+  const framesOf = (it: PlotItem) => ({ name: it.scene?.frames?.name ?? '', count: it.scene ? frameCount(it.scene) : 0, lead: it.scene?.lead ?? 0 })
   const quotientRows = () => items.filter((it) => !isAux(it) && !it.param).map((it) => ({ id: it.id, source: engineTextOf(it.latex), view: it.view?.view, visible: it.visible }))
   /** 類の行 [a]_{ℝ/ℤ} → 同じ図の商の行の見方（文書 27 の NQ2）。変わったら、その行を計算し直す */
   const quotientViews = $derived(followedViews(quotientRows()))
@@ -3465,7 +3501,8 @@
         const f = it.scene?.frames
         if (!f || f.times[1] === 0) return null
         const times = part(it.scene!, f.times)
-        return { get: () => times[it.viewFrame ?? f.start], set: (v) => setViewFrame(it, nearestFrame(times, v)) }
+        const lead = it.scene!.lead ?? 0
+        return { get: () => times[it.viewFrame ?? f.start], set: (v) => setViewFrame(it, lead + nearestFrame(times.subarray(lead), v)) }
       }
       case 'riemann.n':
         return { get: () => it.riemann?.n, set: (v) => void (it.riemann && setRiemann(it, it.riemann.method, v)) }
@@ -4374,7 +4411,7 @@
     const frames = next ? frameCount(next) : 0
     if (next?.feature !== item.scene?.feature || frames !== (item.scene ? frameCount(item.scene) : 0)) item.viewFrame = undefined
     const bound = item.fieldExprs?.viewFrame !== undefined ? item.fieldState?.viewFrame : undefined
-    if (next?.frames && bound && 'value' in bound) item.viewFrame = nearestFrame(part(next, next.frames.times), bound.value)
+    if (next?.frames && bound && 'value' in bound) item.viewFrame = (next.lead ?? 0) + nearestFrame(part(next, next.frames.times).subarray(next.lead ?? 0), bound.value)
     item.scene = next
     if (frames > 0) target.setSceneFrame(item.id, item.viewFrame ?? null)
     if (next) item.view = keepView(item.view, next.keep)

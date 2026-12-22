@@ -10,7 +10,8 @@
 //! - ⚙: `view`（`domain`・`cover`。無ければ貼った形）・`a`（強調する点）・`step`（ℤ/nℤ の +k の矢印）・`q`（ℚ の分母の上限）。
 //!   類の行には、画面が同じ図の商の行の見方を `follow`（`glued,domain`）で送る
 //! - 同一視で割った商（辺の貼り合わせ・x ∼ −x・∂D^2 を 1 点に）と、S^n・D^n の行（NQ3）は、読むのが `quotient/identify.rs`、
-//!   貼る途中の形が `quotient/shapes.rs`、絵が `quotient/glued.rs`。詰まった商（ℝ/ℚ）は NQ5 で、「まだ描けません」の文だけ
+//!   貼る途中の形が `quotient/shapes.rs`、絵が `quotient/glued.rs`。類の点をつまんで動かす所は `quotient/moves.rs`、平らな距離と最短の道
+//!   `d([p]_X,[q]_X)` は `quotient/far.rs`、商の上の曲線 `[(t,kt)]_X` は `quotient/trace.rs`（NQ4）。詰まった商（ℝ/ℚ）は NQ5 で、「まだ描けません」の文だけ
 
 use std::f64::consts::{PI, TAU};
 use std::rc::Rc;
@@ -26,9 +27,14 @@ use crate::exact::term::{add, div, mul, neg, re_im, split_coeff, sub, Atom, Term
 use crate::exact::{ball, convert_source_with};
 use crate::scene::{Act, Action, Arrow, Frames, Label, Layer, Palette, Part, Role, Scene, Target, Track, BREAK, P3};
 
+mod far;
 mod glued;
 mod identify;
+mod moves;
 mod shapes;
+mod trace;
+
+pub use moves::answer;
 
 /// 貼る動きのコマの数（スライダーで計算し直しても同じ数。変えると、進み具合が戻る）
 const FRAMES: usize = 49;
@@ -69,6 +75,8 @@ enum Line {
     Space(Quotient),
     /// 類の点の文（1 つか、`=` で比べる 2 つ）
     Class(Vec<(String, Quotient)>),
+    /// 2 つの類の平らな距離 `d([p]_X,[q]_X)`
+    Far(Vec<(String, Quotient)>),
 }
 
 /// 商の書き方: 群で割った商か、同一視で割った商（読めない同一視は、その理由）
@@ -205,33 +213,58 @@ fn by_name(row: &Row, name: &str) -> Option<Quotient> {
     Some(space)
 }
 
-/// 商の行・類の行・その名前の行
-pub fn row(row: &Row) -> Result<Shaped, String> {
+/// 群で割った商の書き方（ℝ/(x ∼ x+1) は ℝ/ℤ と同じ）。ほかの同一視の商なら誤り
+fn group_of(row: &Row, space: &Quotient) -> Result<Written, String> {
+    let sewn = match space {
+        Quotient::Group(w) => return Ok(w.clone()),
+        Quotient::Sewn(s) => s.as_ref().as_ref().map_err(String::clone)?,
+    };
+    match identify::Glue::new(row, sewn)? {
+        identify::Found::Group(w) => Ok(w),
+        identify::Found::Glue(g) => Err(format!("{} の平らな距離は、まだ求められません。群で割った商（ℝ/ℤ・ℝ^2/ℤ^2・ℝ^2/(ℤ×{{0}}) など）で書いてください", g.label)),
+    }
+}
+
+/// 類の行・距離の行の、類の文と商
+fn class_texts(row: &Row) -> Option<Vec<(String, Quotient)>> {
+    match read_row(row)? {
+        Line::Class(list) | Line::Far(list) => Some(list),
+        Line::Space(_) => None,
+    }
+}
+
+/// 行を読む（S^n・D^n の行と、読めない行は `None`）
+fn read_row(row: &Row) -> Option<Line> {
     let text = row.source;
+    if text.starts_with("d(") {
+        return far::read(text, &|name| by_name(row, name)).filter(|_| !far::taken(row)).map(Line::Far);
+    }
     let read = if text.contains('/') || text.starts_with('[') {
         line(text).or_else(|| definition(text).map(|d| Line::Space(d.1)))
     } else {
         None
     };
-    let read = match read {
-        Some(l) => l,
-        None => {
-            if let Some(ball) = glued::ball_row(row) {
-                return ball.map(Shaped::Scene);
-            }
-            let class = text.strip_prefix("@class(").and_then(|t| t.strip_suffix(')')).and_then(|t| t.rsplit_once(','));
-            let name = class.map_or(text, |(_, name)| name);
-            if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '{' | '}')) {
-                return Ok(Shaped::No);
-            }
-            match (by_name(row, name), class) {
-                (Some(space), Some((a, _))) => Line::Class(vec![(a.trim().into(), space)]),
-                (Some(space), None) => Line::Space(space),
-                _ => return Ok(Shaped::No),
-            }
+    read.or_else(|| {
+        let class = text.strip_prefix("@class(").and_then(|t| t.strip_suffix(')')).and_then(|t| t.rsplit_once(','));
+        let name = class.map_or(text, |(_, name)| name);
+        if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '{' | '}')) {
+            return None;
         }
+        let space = by_name(row, name)?;
+        Some(match class {
+            Some((a, _)) => Line::Class(vec![(a.trim().into(), space)]),
+            None => Line::Space(space),
+        })
+    })
+}
+
+/// 商の行・類の行・その名前の行・距離の行
+pub fn row(row: &Row) -> Result<Shaped, String> {
+    let Some(read) = read_row(row) else {
+        return glued::ball_row(row).map_or(Ok(Shaped::No), |ball| ball.map(Shaped::Scene));
     };
     match read {
+        Line::Far(list) => far::far_row(row, &list),
         Line::Space(Quotient::Group(w)) => space_row(row, &w),
         Line::Space(Quotient::Sewn(w)) => glued::space_row(row, &(*w)?),
         Line::Class(list) => {
@@ -591,6 +624,19 @@ fn over_one(list: &[Rat]) -> Option<(Vec<i128>, i128)> {
     Some((v, small(&d)?))
 }
 
+/// 基底の座標（円柱の 2 つ目は、基底に垂直な向きの成分の印。0 かだけを見る）
+fn coords(basis: &[Vec<Term>], p: &[Term]) -> (Vec<Term>, Term) {
+    match basis {
+        [l] if p.len() == 1 => (vec![div(p[0].clone(), l[0].clone())], Term::zero()),
+        [a] => (vec![div(dot(p, a), dot(a, a))], cross(a, p)),
+        [a, b, ..] => {
+            let d = cross(a, b);
+            (vec![div(cross(p, b), d.clone()), div(cross(a, p), d)], Term::zero())
+        }
+        [] => (Vec::new(), Term::zero()),
+    }
+}
+
 impl Quot {
     fn new(row: &Row, w: &Written) -> Result<Quot, String> {
         let label = pretty(&w.text);
@@ -681,17 +727,8 @@ impl Quot {
         }
     }
 
-    /// 基底の座標（円柱の 2 つ目は、基底に垂直な向きの成分の印。0 かだけを見る）
     fn coords(&self, p: &[Term]) -> (Vec<Term>, Term) {
-        match self.basis.as_slice() {
-            [l] if p.len() == 1 => (vec![div(p[0].clone(), l[0].clone())], Term::zero()),
-            [a] => (vec![div(dot(p, a), dot(a, a))], cross(a, p)),
-            [a, b, ..] => {
-                let d = cross(a, b);
-                (vec![div(cross(p, b), d.clone()), div(cross(a, p), d)], Term::zero())
-            }
-            [] => (Vec::new(), Term::zero()),
-        }
+        coords(&self.basis, p)
     }
 
     /// $p - q \in \Lambda$ か
@@ -1760,6 +1797,11 @@ fn class_row(row: &Row, list: &[(String, Written)]) -> Result<Scene, String> {
     if list.iter().any(|c| c.1.factors != list[0].1.factors) {
         return Err("違う商の類どうしは比べられません。下付きを同じ商にしてください".into());
     }
+    if let [(text, _)] = list {
+        if trace::moves(row, text) {
+            return trace::curve_row(row, &g, text);
+        }
+    }
     let mut points = Vec::new();
     let mut rough = g.rough;
     for (text, _) in list {
@@ -1781,13 +1823,10 @@ fn class_row(row: &Row, list: &[(String, Written)]) -> Result<Scene, String> {
     if !row.draw {
         return Ok(s);
     }
-    let mut views: Vec<View> = Vec::new();
-    for v in row.settings.text("follow").unwrap_or(row.settings.text("view").unwrap_or("")).split(',') {
-        let v = usable(row, &g, View::read(Some(v)));
-        if !views.contains(&v) {
-            views.push(v);
-        }
+    if let [p] = points.as_slice() {
+        s.note(from_representative(&g, p, dec));
     }
+    let views = moves::followed(row, &g);
     let mut d = Drawing::new(row, &g);
     for (k, p) in points.iter().enumerate() {
         // 同じ類なら 1 つだけ。画面で重なる違う類は、大きい点の中に小さい点
@@ -1798,6 +1837,7 @@ fn class_row(row: &Row, list: &[(String, Written)]) -> Result<Scene, String> {
         if !mark(&mut d, &views, p, &look) {
             s.note("類の点の間隔が画面より細かいので、点は描いていません（拡大すると出ます）");
         }
+        s.handles.extend(moves::handles(&d, &views, &list[k].0, p));
     }
     d.finish(&mut s, &|_| String::new());
     // 商の行と一緒に動くので、文は出さない
@@ -1805,6 +1845,16 @@ fn class_row(row: &Row, list: &[(String, Written)]) -> Result<Scene, String> {
         f.texts.clear();
     }
     Ok(s)
+}
+
+/// 元の値と代表の差（足した格子の元）: `7/4 − 3/4 = 1`・`(9/4, −1/2) − (1/4, 1/2) = (2, −1)`。基底が 2 本なら、その何倍ずつの和かも
+fn from_representative(g: &Quot, p: &[Term], decimal: bool) -> String {
+    let base = g.representative(p);
+    let gap: Vec<Term> = p.iter().zip(&base).map(|(a, b)| sub(a.clone(), b.clone())).collect();
+    let bracket = |p: &[Term]| Some(g.text(p, decimal)).map(|t| if g.complex && t.contains(' ') { format!("({t})") } else { t }).unwrap_or_default();
+    let times: Vec<String> = g.coords(p).0.iter().map(|c| term_text(&floor(c), false)).collect();
+    let sum = if times.len() == 2 { format!("（割る側の生成元の {} 倍の和）", times.join(" と ")) } else { String::new() };
+    format!("代表との差: {} − {} = {}{sum}", bracket(p), bracket(&base), g.text(&gap, decimal))
 }
 
 #[cfg(test)]
