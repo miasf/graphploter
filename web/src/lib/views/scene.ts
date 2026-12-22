@@ -124,6 +124,8 @@ export interface SceneHead {
   /** ▶ と棒に出さない、前のほうのコマの数（商の行の「貼る」▶ に付いていくためのコマ。文書 27 の NQ4） */
   lead?: number
   graphs: SceneGraph[]
+  /** 小さなグラフの 1 本目と 2 本目の間を塗るか（値の広がりの帯） */
+  band?: boolean
   /** つかめる点（座標は元の座標）。within は書き込む値の下端・上端（null の端は限らない。分割の点が隣を越えないように） */
   handles: { at: [number, number, number]; write: [SceneWrite, SceneWrite, SceneWrite]; within?: [number | null, number | null] | null }[]
   actions: SceneAction[]

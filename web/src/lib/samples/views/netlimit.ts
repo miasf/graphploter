@@ -2,4 +2,60 @@
 // 1 つ 3 秒以内・題名は自分たちの言葉で・スライダーの名前に w・x・y・z・t を使わない
 import type { ViewSamples } from './index.ts'
 
-export const SAMPLES: ViewSamples = {}
+const RED = '#c74440'
+const BLUE = '#2d70b3'
+const GREEN = '#388c46'
+
+export const SAMPLES: ViewSamples = {
+  '極限': [
+    {
+      label: '原点へ向かう向きで値が変わる — 輪 x² + y² = δ を縮めても、輪の上の値は −1/2 から 1 まで残る（直線 y = mx に沿えば 1 つの値。m を動かす）',
+      flat: true,
+      openFolder: true,
+      playFrames: false,
+      view: { dims: 3, half: 1 },
+      items: [
+        { latex: 'm=0.5', param: 'm', options: { slider: { min: -4, max: 4, complex: false, stack: false } } },
+        { latex: String.raw`\lim_{x^2+y^2\to0}\frac{x^2-y^2}{x^2+2y^2}`, options: { color: RED } },
+        { latex: String.raw`y=mx`, options: { color: BLUE } },
+        { latex: String.raw`\frac{1-m^2}{1+2m^2}`, options: { color: BLUE } },
+      ],
+    },
+    {
+      label: '正と負を行き来しながら 0 に近づく数列で e を作る — 点 (aₙ, 値) が両側から e^c の高さに集まる（c を動かす）',
+      flat: true,
+      openFolder: true,
+      playFrames: false,
+      view: { dims: 3, half: 2, xy: [-0.6, 0.6, -0.4, 5] },
+      items: [
+        { latex: 'c=1', param: 'c', options: { slider: { min: 0.2, max: 1.5, complex: false, stack: false } } },
+        { latex: String.raw`a_n=\frac{\left(-1\right)^n}{n}`, options: { visible: false } },
+        { latex: String.raw`\lim_{a_n\to0}\left(1+ca_n\right)^{\frac{1}{a_n}}`, options: { color: RED } },
+        { latex: String.raw`y=e^c`, options: { color: GREEN } },
+      ],
+    },
+    {
+      label: '値の広がりの帯が閉じる・閉じない — 分母の y⁴ を y⁶ に変えただけで、曲線 x = y³ に沿った値 1/2 がいつまでも消えない',
+      flat: true,
+      openFolder: true,
+      playFrames: false,
+      view: { dims: 3, half: 1 },
+      items: [
+        { latex: String.raw`\lim_{x^2+y^2\to0}\frac{xy^3}{x^2+y^4}`, options: { color: BLUE } },
+        { latex: String.raw`\lim_{x^2+y^2\to0}\frac{xy^3}{x^2+y^6}`, options: { color: RED } },
+        { latex: String.raw`x=y^3`, options: { color: GREEN } },
+      ],
+    },
+    {
+      label: '限りなく遠くでの値 — 原点から離れるほど 1/(x² + y²) は消えるが、横と縦の重みが違うと向きの差が残る（c = 1 のときだけ 1 つの値に決まる）',
+      flat: true,
+      openFolder: true,
+      playFrames: false,
+      view: { dims: 3, half: 10 },
+      items: [
+        { latex: 'c=0.5', param: 'c', options: { slider: { min: 0, max: 2, complex: false, stack: false, step: 0.1, stepExpr: '0.1' } } },
+        { latex: String.raw`\lim_{\left\|\left(x,y\right)\right\|\to\infty}\frac{cx^2+y^2+5}{x^2+y^2}`, options: { color: RED } },
+      ],
+    },
+  ],
+}
