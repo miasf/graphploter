@@ -143,6 +143,21 @@ fn held(c: &Claim) -> Option<&Line> {
     c.data.as_ref()?.downcast_ref::<Line>()
 }
 
+/// 引き受けた行の、格子の行としての形。右辺に乱数のある行は、乱数の宣言が上にあると、先に乱数の機能が「今までの道が読む定義」として
+/// 引き受ける（[`Claim::instead`]）ので、形が合えばそれも格子の行と読む
+fn line_of(c: &Claim) -> Option<Line> {
+    if let Some(l) = held(c) {
+        return Some(l.clone());
+    }
+    let (l, right) = read(c.instead.as_ref()?)?;
+    (l.shape != Shape::Fill || calls(right, &l.name)).then_some(l)
+}
+
+/// 引き受けた行の文（乱数の機能が 𝔼[…] を書き直していれば、それ）
+fn text_of(c: &Claim) -> &str {
+    c.instead.as_ref().unwrap_or(&c.line)
+}
+
 /// 格子の漸化式の行を引き受けるか
 pub fn claim(line: &str, known: &Known) -> Option<Claim> {
     let (l, right) = read(line)?;
@@ -150,7 +165,7 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
         return None;
     }
     // 初めの段・端の行は、段の行・表の行があるときだけ
-    let owner = |fill: bool| known.claims.get(&l.name).and_then(held).is_some_and(|o| (o.shape == Shape::Fill) == fill);
+    let owner = |fill: bool| known.claims.get(&l.name).and_then(line_of).is_some_and(|o| (o.shape == Shape::Fill) == fill);
     let mut c = match &l.shape {
         Shape::Step { .. } => Claim { value: Some(value), indexed: true, ..Claim::new(STEPS, line, &[&l.name]) },
         Shape::Fill if calls(right, &l.name) => Claim { value: Some(table_value), callable: true, ..Claim::new(FILL, line, &[&l.name]) },
@@ -367,7 +382,7 @@ impl Gather<'_> {
                 Some(terms.reduce(|a, b| Expr::Bin(join, Box::new(a), Box::new(b))).unwrap_or(Expr::Num(first)))
             }
             // 乱数 X_(i,j) は、番号が文字のままで値にできる（機能が引き受けた名前）
-            Expr::Index { name, index } if self.lists && crate::expand::current_defs().views.get(name).is_none() => {
+            Expr::Index { name, index } if self.lists && !matches!(**index, Expr::Tuple(_)) && crate::expand::current_defs().views.get(name).is_none() => {
                 let mut used = Vec::new();
                 index.collect_vars(&mut used);
                 if !used.iter().any(|v| VARS.contains(&v.as_str())) {
@@ -605,9 +620,9 @@ impl System {
         while lines.len() < names.len() {
             let name = names[lines.len()].clone();
             let c = row.claim(&name).ok_or_else(|| Trouble::Error(format!("格子 {name} の段の行がありません")))?;
-            let l = held(&c).cloned().ok_or_else(|| Trouble::Error("内部エラー: 格子の行の形".into()))?;
-            for other in crate::expand::current_defs().views.iter().filter(|o| o.label == STEPS && !names.contains(&o.names[0])).map(|o| o.names[0].clone()).collect::<Vec<_>>() {
-                let e = error(right_side(&l, &c.line))?;
+            let l = line_of(&c).filter(|l| matches!(l.shape, Shape::Step { .. })).ok_or_else(|| Trouble::Error(format!("{name} は格子の漸化式ではありません")))?;
+            for other in crate::expand::current_defs().views.iter().filter(|o| line_of(o).is_some_and(|l| matches!(l.shape, Shape::Step { .. })) && !names.contains(&o.names[0])).map(|o| o.names[0].clone()).collect::<Vec<_>>() {
+                let e = error(right_side(&l, text_of(&c)))?;
                 let used = std::cell::Cell::new(false);
                 let g = Gather { row, names: &[other.clone()], own: None, ahead: 0, slots: &[], refs: RefCell::default(), looks: RefCell::default(), lists: false, failed: RefCell::default() };
                 g.visit(&e, &used);
@@ -615,7 +630,7 @@ impl System {
                     names.push(other);
                 }
             }
-            lines.push((l, c.line.clone()));
+            lines.push((l, text_of(&c).to_string()));
         }
         let dims = lines[0].0.slots.len();
         if let Some((l, _)) = lines.iter().find(|l| l.0.slots.len() != dims) {
@@ -629,8 +644,8 @@ impl System {
             .iter()
             .map(|n| {
                 let defs = crate::expand::current_defs();
-                let own = |c: &&Claim| c.label == START && held(c).is_some_and(|l| l.name == *n);
-                let mut v: Vec<(i64, Claim)> = defs.views.iter().filter(own).filter_map(|c| if let Shape::Start(k) = held(c)?.shape { Some((k, row.claim(c.name())?)) } else { None }).collect();
+                let own = |c: &&Claim| line_of(c).is_some_and(|l| l.name == *n);
+                let mut v: Vec<(i64, Claim)> = defs.views.iter().filter(own).filter_map(|c| if let Shape::Start(k) = line_of(c)?.shape { Some((k, row.claim(c.name())?)) } else { None }).collect();
                 v.sort_by_key(|c| c.0);
                 v
             })
@@ -651,11 +666,11 @@ impl System {
                     missing.push((format!("{n}_{k}"), format!("{}_{k}\\left({}\\right)=\\max\\left(0,1{far}\\right)", latex(n), v.join(","))));
                     continue;
                 };
-                let l = held(c).ok_or_else(|| Trouble::Error("内部エラー: 初めの段の行の形".into()))?;
+                let l = &line_of(c).ok_or_else(|| Trouble::Error("内部エラー: 初めの段の行の形".into()))?;
                 if l.slots.len() != dims {
                     return Err(Trouble::Error(format!("{n}_{k} の番号は {dims} つにしてください（段の行と同じ数）")));
                 }
-                cells.push(error(Cell::new(row, l, &c.line, &[]))?);
+                cells.push(error(Cell::new(row, l, text_of(c), &[]))?);
             }
             starts.push(cells);
         }
@@ -956,15 +971,15 @@ struct Filled {
 impl Table {
     fn new(row: &Row, name: &str) -> Result<Table, String> {
         let c = row.claim(name).ok_or_else(|| format!("表 {name} の行がありません"))?;
-        let l = held(&c).cloned().ok_or("内部エラー: 表の行の形")?;
-        let main = Cell::new(row, &l, &c.line, &[])?;
+        let l = line_of(&c).ok_or("内部エラー: 表の行の形")?;
+        let main = Cell::new(row, &l, text_of(&c), &[])?;
         let mut edges = Vec::new();
         let defs = crate::expand::current_defs();
-        for c in defs.views.iter().filter(|c| c.label == EDGE && held(c).is_some_and(|e| e.name == name)) {
+        for c in defs.views.iter().filter(|c| line_of(c).is_some_and(|e| e.name == name && e.shape == Shape::Edge)) {
             let Some(c) = row.claim(c.name()) else { continue };
-            let Some(e) = held(&c) else { continue };
+            let Some(e) = line_of(&c) else { continue };
             let slots = [0, 1].map(|k| if let Some(Slot::Fixed(v)) = e.slots.get(k) { Some(*v) } else { None });
-            edges.push(EdgeLine { slots, cell: Cell::new(row, e, &c.line, &[])? });
+            edges.push(EdgeLine { slots, cell: Cell::new(row, &e, text_of(&c), &[])? });
         }
         // 左上の番号: 端の行に書いてある、いちばん小さい番号（片方しか無ければ、もう片方も同じ）
         let least = |axis: usize| edges.iter().filter_map(|e| e.slots[axis]).min();

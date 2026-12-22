@@ -351,6 +351,18 @@ fn random_numbers_by_cell_and_step() {
     let ys = |s: Scene| s.graphs[0].series[0].ys.clone();
     assert_eq!(ys(half.scene(0)), ys(half.scene(0)));
     assert!(half.read(0).unwrap().used.contains(&"X".to_string()));
+    // 宣言が上の行にあっても同じ（乱数の機能が、段の行を先に見る）
+    let rows = [rule, "a_0(i,j)= max (0,1- abs(i)- abs(j))"];
+    let above = area(Sheet::new(&["X_(i,j)∼U(0,1)", rows[0], rows[1]]), -6, 6, 4).param("p", 0.5);
+    assert_eq!(ys(above.scene(1)), ys(half.scene(0)));
+    let above = area(Sheet::new(&["X_(k)∼U(0,1)", "b_(n+1)(i)=b_(n)(i)+X_(i)", "b_0(i)=X_(i)"]), 0, 2, 2).scene(1);
+    let (a, b) = (at(&above, 1, 0), at(&above, 1, 2));
+    assert!(a > 0.0 && (b - 3.0 * a).abs() < 1e-6, "{a} {b}");
+    let table = Sheet::new(&["X_(i,j)∼U(0,1)", "D(i,j)= max (D(i-1,j),D(i,j-1))+X_(i,j)", "D(i,0)=0", "D(0,j)=0"]).set("rows", 4).set("cols", 4).scene(1);
+    assert!(at(&table, 1, 1) > 0.0 && at(&table, 3, 3) > at(&table, 2, 3));
+    // 宣言が無ければ、X が無いと言う
+    let e = Sheet::new(&["a_(n+1)(i,j)=X_(i,j)", "a_0(i,j)=0"]).error(0);
+    assert!(e.contains('X') && e.contains("定義"), "{e}");
 }
 
 #[test]
