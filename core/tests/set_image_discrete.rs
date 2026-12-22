@@ -206,6 +206,12 @@ fn complex_inputs() {
     let g = s.shape(row);
     assert!(close(g.area, 2.0 * PI, 5e-3), "{g:?}");
     assert!(covered(&s, row, (1.0, 1.4)) && !covered(&s, row, (1.0, 1.43)) && !covered(&s, row, (-0.45, 0.0)));
+    // 値が実数でないスライダーも同じ: c = 1 + 2i の線分
+    let mut params = graph_core::eval::Params::new();
+    params.insert("c".into(), num_complex::Complex64::new(1.0, 2.0));
+    let _defs = graph_core::expand::install(graph_core::expand::Defs::parse("", &params));
+    let look = graph_core::views::look("⦃c*t∣0<=t<=1⦄", &params, &graph_core::equation::Space::standard(), [-5.0, 5.0, -5.0, 5.0, -5.0, 5.0], true, "").unwrap();
+    assert!(look.kind.contains("複素平面") && look.used_params == ["c"], "{} {:?}", look.kind, look.used_params);
     // z² = i の解は ±(1 + i)/√2
     let h = 0.5f64.sqrt();
     only_points(&s, "⦃z∣z∈ℂ,z^2=i⦄", &at(&[(h, h), (-h, -h)]));
@@ -284,8 +290,9 @@ fn large_inputs_say_how_far_they_went() {
     counts(&Sets::new().shape(&format!("⦃(k/2000,mod(k,3))∣k∈{evens},k≠1⦄")), 5000, 5000);
     // 10¹² 組は時間で区切り、どこまで調べたかを書く
     let kind = Sets::new().read("⦃(mod(a,7),mod(b,5))∣a∈ℤ,b∈ℤ,1<=a<=10^6,1<=b<=10^6,a+b>0⦄").unwrap();
-    // b が先に一回りするので、時間の中で a = 1 の 5 点は必ず出る
-    assert!(kind.contains("まで") && kind.contains("調べた") && kind.contains("点 5 個"), "{kind}");
+    // b が先に動くので、調べた a の値 1 つごとに、b の余り 0〜4 の 5 点が全部出る（a の余りは 7 通り）
+    let whole = (1..=7).any(|a| kind.contains(&format!("→ 点 {} 個", 5 * a)));
+    assert!(kind.contains("まで") && kind.contains("調べた") && whole, "{kind}");
 }
 
 /// 時間（区切りで測る）: 100³ 組のピタゴラスの組が 1.5 秒以内（クラウドの実測は記録に）
