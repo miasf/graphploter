@@ -196,6 +196,26 @@ pub(super) fn limits(x: &mut Expander, uses: &[IndexUse]) -> Result<Option<(i64,
     range(x, uses, 0)
 }
 
+/// 極限の → の左 `@mlim((a_(n)),(0)) …` の字句（そこの文字は、極限が動かす）
+fn approached(toks: &[Tok]) -> Vec<&Tok> {
+    let mut out = Vec::new();
+    for (k, _) in toks.iter().enumerate().filter(|(_, t)| matches!(t, Tok::Op(n) if n == "mlim")) {
+        let mut depth = 0i32;
+        for t in &toks[k + 1..] {
+            match t {
+                Tok::LParen | Tok::LBracket => depth += 1,
+                Tok::RParen | Tok::RBracket => depth -= 1,
+                Tok::Comma if depth == 1 => break,
+                _ => out.push(t),
+            }
+            if depth == 0 {
+                break;
+            }
+        }
+    }
+    out
+}
+
 /// 番号に出てくる、決まっていない文字（1 つだけのとき）
 fn leftover(text: &str, row: &Row) -> Option<String> {
     let toks: Vec<Tok> = crate::parser::tokenize(text).ok()?.into_iter().map(|t| t.tok).collect();
@@ -233,6 +253,7 @@ fn leftover(text: &str, row: &Row) -> Option<String> {
         }
     }
     let counted = defs.views.iter().any(|c| c.label == "分割" || is_choice(c));
+    let approached = approached(&toks);
     found.retain(|l| {
         // Σ_{k=1}^{n}・{… ∣ k ∈ …} が束縛する文字、関数の引数 f(k) = …
         let bound = toks.windows(4).any(|w| matches!(w[0], Tok::Op(_)) && w[1] == Tok::LParen && letter(&w[2]).as_ref() == Some(l) && matches!(w[3], Tok::Comma | Tok::Semi | Tok::Sym('∈')))
@@ -240,6 +261,7 @@ fn leftover(text: &str, row: &Row) -> Option<String> {
         let head = toks.iter().position(|t| *t == Tok::Rel(Rel::Eq)).is_some_and(|e| matches!(toks[0], Tok::Var(_)) && toks[1] == Tok::LParen && toks[..e].iter().any(|t| letter(t).as_ref() == Some(l)));
         !bound
             && !head
+            && !approached.iter().any(|t| letter(t).as_ref() == Some(l))
             && !row.params.contains_key(l)
             && defs.get(l).is_none()
             && defs.views.get(l).is_none()

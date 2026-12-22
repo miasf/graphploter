@@ -428,3 +428,14 @@ fn bound_letters_are_not_the_choice() {
     near(value(&["c∈[0,1]"], &[], "@sum(c,1,3) c"), 6.0);
     near(value(&["c∈[0,1]", "g(c)=c^(2)"], &[], "g(3)"), 9.0);
 }
+
+#[test]
+fn the_index_that_a_limit_moves_is_not_left_over() {
+    // lim_{a_n→0} の n は極限が動かす番号で、n = 1, 2, … と並べない
+    let s = Sheet::new(&["a_(n)=(((-1)^(n))/(n))", "@mlim((a_(n)),(0)) (1+a_(n))^(((1)/(a_(n))))"]);
+    assert!(s.kind(1).starts_with("極限 ≈ 2.718282"), "{}", s.kind(1));
+    // 選んだ元の番号 k は、極限の中身にあれば、そのまま並べる
+    let s = Sheet::new(&["a_(n)=((1)/(n))", "L=[1,2,3]", "@mlim((a_(n)),(0)) (L_(k)+a_(n))"]);
+    let look = s.read(2).unwrap();
+    assert!(look.kind.contains("番号 k = 1〜3"), "{}", look.kind);
+}
