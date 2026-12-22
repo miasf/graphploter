@@ -198,6 +198,13 @@ pub fn solve(clauses: &[Vec<Lit>], var: &str, params: &Params, dom: (f64, f64)) 
     Ok(solve_in(&solver, clauses, dom, usize::MAX).0)
 }
 
+/// 選言標準形の条件（変数 1 つ。全部コンパイルできるもの）を、`dom` か数直線の全体で解く（点の所属の ∃。文書 26 の SN6）
+pub(crate) fn solve_all(clauses: &[Vec<Lit>], var: &str, params: &Params, dom: Option<(f64, f64)>) -> LineSet {
+    let mut solver = Solver::new(var, params, 10.0);
+    solver.near = 32.0;
+    solve_in(&solver, clauses, dom.unwrap_or((-image::FAR, image::FAR)), 4096).0
+}
+
 /// [`solve`] の中身。戻り値の 2 つ目は、決められなかった区間。`terms` は、範囲の決まらない整数を調べる数
 pub(crate) fn solve_in(s: &Solver, clauses: &[Vec<Lit>], dom: (f64, f64), terms: usize) -> (LineSet, Vec<(f64, f64)>) {
     let mut spans = Vec::new();
@@ -289,7 +296,8 @@ fn is_linear(s: &Solver, l: &Lit) -> bool {
 fn clause(s: &Solver, lits: &[&Lit], dom: (f64, f64)) -> Option<Cut<Truth>> {
     let mut acc = Cut::uniform(dom.0, dom.1, Truth::Yes);
     let mut order: Vec<&Lit> = lits.to_vec();
-    order.sort_by_key(|l| !is_linear(s, l));
+    // 速く解けるものから（1/x ≥ 1 を sin(π/x) = 0 の後にすると、時間を使い切って、分かるはずの範囲も決まらなくなる）
+    order.sort_by_key(|l| if is_linear(s, l) { 0 } else if s.is_fraction(&difference(l)) { 1 } else { 2 });
     for l in order {
         let (lo, hi) = (acc.xs[0], acc.xs[acc.xs.len() - 1]);
         let and = |a: Truth, b: Truth| match (a, b) {

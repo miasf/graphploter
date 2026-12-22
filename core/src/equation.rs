@@ -2651,9 +2651,8 @@ fn relation_definition_line(source: &str, params: &Params, space: &Space) -> Opt
 }
 
 /// 座標を使わない点の所属の行 `A ∈ C`・`(1, 0) ∈ C`・`A ∉ C`（A は点の定義。2026-12-09 の AB2c の Q7・Q10）:
-/// 成り立つかを説明に出し、図形は描かない（点 A・図形 C はそれぞれの行が描く）。当てはまらなければ None
+/// 成り立つかを説明に出し、図形は描かない（点 A・図形 C はそれぞれの行が描く）。当てはまらなければ None。計算は [`crate::belongs`]
 fn constant_membership(f: &crate::parser::Formula, params: &Params, space: &Space) -> Option<Result<Plot, String>> {
-    use crate::logic::Op;
     use crate::parser::Formula;
     let (p, set, negated) = match f {
         Formula::In(p, s) => (p, s, false),
@@ -2663,51 +2662,13 @@ fn constant_membership(f: &crate::parser::Formula, params: &Params, space: &Spac
         },
         _ => return None,
     };
-    let point = match p {
-        Expr::Var(n) => crate::expand::defined_point(n)?,
-        // 数の所属 `3 ∈ A`（有限集合。文書 13 の FN0）も
-        Expr::Tuple(_) | Expr::Num(_) | Expr::Neg(_) | Expr::Bin(..) => p.clone(),
-        _ => return None,
-    };
-    let mut vars = Vec::new();
-    point.collect_vars(&mut vars);
-    if vars.iter().any(|v| coord_index(v).is_some() || is_param_var(v)) {
-        return None;
-    }
-    let lookup = crate::expand::set_def;
-    let truth = (|| -> Result<Option<bool>, String> {
-        let cond = crate::logic::member(&point, set, &lookup)?;
-        // 集合の条件の中の ∃・∀（文書 13 の RL3）
-        let cond = eliminate_quantifiers(&cond, params, space)?;
-        let clauses = crate::logic::clauses(&cond, &[], &lookup)?;
-        let mut any = false;
-        for clause in clauses {
-            let mut all = true;
-            for lit in clause {
-                let (l, r) = (crate::expand::expand(&lit.l, params)?, crate::expand::expand(&lit.r, params)?);
-                // 座標・媒介変数が残る（集合の条件が点の外の変数を使う）なら、決められない
-                let Some(v) = crate::expand::numbers(&[l, r], params) else { return Ok(None) };
-                let (a, b) = (v[0], v[1]);
-                // 等号は丸めの誤差を許す（(cos 1, sin 1) ∈ x² + y² = 1）
-                let tol = 1e-9 * (1.0 + a.abs().max(b.abs()));
-                let holds = match lit.op {
-                    Op::Lt => a < b - tol,
-                    Op::Le => a <= b + tol,
-                    Op::Eq => (a - b).abs() <= tol,
-                    Op::Ne => (a - b).abs() > tol,
-                };
-                all &= holds;
-            }
-            any |= all;
-        }
-        Ok(Some(any))
-    })();
-    let holds = match truth {
-        Ok(Some(t)) => t != negated,
-        Ok(None) => return None,
+    let eliminate = |g: &Formula| crate::logic::eliminate(g, params, &quant_options(space), &crate::expand::set_def);
+    let text = match crate::belongs::judge(p, set, params, &eliminate)? {
+        Ok(crate::belongs::Answer::Unsure(why)) => format!("真偽は決められません（{why}）"),
+        Ok(answer) => if (answer == crate::belongs::Answer::Yes) != negated { "成り立つ（真）".into() } else { "成り立たない（偽）".into() },
         Err(e) => return Some(Err(e)),
     };
-    crate::expand::set_kind(if holds { "成り立つ（真）".into() } else { "成り立たない（偽）".into() });
+    crate::expand::set_kind(text);
     Some(Ok(Plot::Multi(Vec::new())))
 }
 
