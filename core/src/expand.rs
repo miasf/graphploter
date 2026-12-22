@@ -5030,7 +5030,7 @@ impl<'a> Expander<'a> {
             // 区間の中の、積分できない極 c（1/t の 0 など）: 端が c をはさむ・c に乗る x では値を出さない。
             // 点ごとの和は c の両側が打ち消し合って有限の値になる（∫_1^{−1} 1/t dt が 0 になる。#167）
             let poles = if inf(&lo).is_none() && inf(&hi).is_none() { self.interior_poles(var, &lo, &hi, body) } else { Vec::new() };
-            let mut value = self.integral_checked(var, body, &phi, &dphi, s0, s1)?;
+            let mut value = self.integral_checked(var, body, &phi, &dphi, s0, s1, false)?;
             for c in poles {
                 // (c − a)(c − b) ≤ 0（c が端の間か端の上）なら NaN（[`Func::Guard`] は 2 つ目が 0 以上のときだけ値を通す）
                 let outside = b(BinOp::Mul, b(BinOp::Sub, num(c), lo.clone()), b(BinOp::Sub, num(c), hi.clone()));
@@ -5080,8 +5080,11 @@ impl<'a> Expander<'a> {
 
     /// 変数の端の積分（いちばん外側）: $s \in [s_0, s_1]$ を $s = s_0 + (s_1 - s_0)\frac{1 - \cos \pi u}{2}$ と置き換えて端に点を集め
     /// （端の $\frac{1}{\sqrt t}$ がなめらかになる）、$u$ の 8 区間（曲面は 4 区間。両端に向かって幅を半分ずつ）ごとにガウス・クロンロッドの 15 点の和 K と、同じ点の 7 点の和 G を作る。
-    /// $|K - G| > 10^{-5}(1 + |K|)$ の点（振動が速くて点が足りない所）は、値を出さない（NaN。グラフが途切れる）
-    fn integral_checked(&mut self, var: &str, body: &Expr, phi: &Expr, dphi: &Expr, s0: Expr, s1: Expr) -> Result<Expr, String> {
+    /// $|K - G| > 10^{-5}(1 + |G|)$ の点（振動が速くて点が足りない所）は、値を出さない（NaN。グラフが途切れる）。
+    /// `even` なら端に点を集めず、$s = s_0 + (s_1 - s_0)u$ を等分した区間で見る（端に特異点の無い中身で、山が区間のどこに来るか
+    /// 分からないとき。#376）。座標で動く山の曲面（[`crate::breakpoints::smooth_moving_peak`]）は、渡されなくてもそうする
+    #[allow(clippy::too_many_arguments)]
+    fn integral_checked(&mut self, var: &str, body: &Expr, phi: &Expr, dphi: &Expr, s0: Expr, s1: Expr, even: bool) -> Result<Expr, String> {
         use crate::functions::Func;
         use crate::quad::{WG, WGK, XGK};
         let num = Expr::Num;
@@ -5099,23 +5102,38 @@ impl<'a> Expander<'a> {
             e.collect_vars(&mut used);
         }
         let coords = used.iter().filter(|v| v.as_str() != var && !v.starts_with('#') && !self.params.contains_key(v.as_str())).count();
-        let cuts: &[f64] = if coords >= 2 { &[0.0, 0.125, 0.5, 0.875, 1.0] } else { &[0.0, 0.0625, 0.125, 0.25, 0.5, 0.75, 0.875, 0.9375, 1.0] };
+        let plain = matches!(phi, Expr::Var(v) if v == "#s") && matches!(dphi, Expr::Num(d) if *d == 1.0);
+        self.int_depth += 1;
+        let symbolic = self.scalar(body).ok();
+        self.int_depth -= 1;
+        // 端が式の動く山の曲面 z = ∫_0^x e^{−(t−y)²} dt（#376）: 山は区間のどこにでも来るので、端に点を集めると真ん中の山で点が足りず、
+        // ±10 の範囲の角で値なしになった（値そのものは 10⁻⁸ まで合っていた）。等分なら ±12 まで全部の点で値が出る。点の数は同じ。
+        // 端を窓に寄せた曲面（[`crate::breakpoints::vanishing_window`]）の小区間（幅の 8〜16 倍まで）も、同じ理由で等分にする
+        let even = even
+            || coords >= 2
+                && plain
+                && symbolic.as_ref().is_some_and(|g| {
+                    crate::breakpoints::vanishing_window(g, var, 8.0).is_some()
+                        || !self.jump_split && crate::breakpoints::smooth_moving_peak(g, var, self.params)
+                });
+        let cuts: &[f64] = match (coords >= 2, even) {
+            (true, false) => &[0.0, 0.125, 0.5, 0.875, 1.0],
+            (true, true) => &[0.0, 0.25, 0.5, 0.75, 1.0],
+            (false, false) => &[0.0, 0.0625, 0.125, 0.25, 0.5, 0.75, 0.875, 0.9375, 1.0],
+            (false, true) => &[0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0],
+        };
         // 分けた小区間（[`Self::split_sum`]）で端が式なら、点の位置を s₀(1 − c) + s₁c、幅 s₁ − s₀ を和の外に出す
         // （点ごとに端の式を 1 回ずつ。座標で動く山の端 min(max(x − 0.28, 0), 10) が点ごとに 3 回写されて、展開した式が大きくなった。#366）。
         // 端が数の小区間・分けない積分は今までどおり（点の位置は 1 つの数）
-        let compact = self.jump_split
-            && matches!(phi, Expr::Var(v) if v == "#s")
-            && matches!(dphi, Expr::Num(d) if *d == 1.0)
-            && !(matches!(s0, Expr::Num(_)) && matches!(s1, Expr::Num(_)));
+        let compact = even || self.jump_split && plain && !(matches!(s0, Expr::Num(_)) && matches!(s1, Expr::Num(_)));
         let width = b(BinOp::Sub, s1.clone(), s0.clone());
         self.int_depth += 1;
-        let symbolic = self.scalar(body).ok();
         // u での被積分関数の値 g(u) ds/du（compact なら ds/du の幅を除いたもの）
         let node = |this: &mut Self, u: f64| -> Result<Expr, String> {
             let q = std::f64::consts::PI * u;
-            let c = 0.5 * (1.0 - q.cos());
+            let (c, dc) = if even { (u, 1.0) } else { (0.5 * (1.0 - q.cos()), 0.5 * std::f64::consts::PI * q.sin()) };
             let (sk, jac_u) = if compact {
-                (b(BinOp::Add, b(BinOp::Mul, num(1.0 - c), s0.clone()), b(BinOp::Mul, num(c), s1.clone())), num(0.5 * std::f64::consts::PI * q.sin()))
+                (b(BinOp::Add, b(BinOp::Mul, num(1.0 - c), s0.clone()), b(BinOp::Mul, num(c), s1.clone())), num(dc))
             } else {
                 (
                     b(BinOp::Add, s0.clone(), b(BinOp::Mul, num(c), width.clone())),
@@ -5168,12 +5186,13 @@ impl<'a> Expander<'a> {
         self.int_depth -= 1;
         let (k, g) = (balanced(kronrod, BinOp::Add), balanced(gauss, BinOp::Add));
         let (k, g) = if compact { (b(BinOp::Mul, width.clone(), k), b(BinOp::Mul, width, g)) } else { (k, g) };
-        // 余裕 m = 10⁻⁵ (1 + |K|) − |K − G| が 0 以上なら K、そうでなければ NaN（[`Func::Guard`]。場合分け [`Func::Piece`] にすると、
+        // 余裕 m = 10⁻⁵ (1 + |G|) − |K − G| が 0 以上なら K、そうでなければ NaN（[`Func::Guard`]。場合分け [`Func::Piece`] にすると、
         // 値が飛ぶ所を探す処理が曲面の全体で動いて、描くのが 70 倍遅くなる。√min(0, m) を足すと、微分が NaN になる）。
-        // |K − G| は 7 点の和の誤差なので、K の誤差はずっと小さい（QUADPACK の見積もり (200 |K − G|)^{1.5} で 10⁻⁴ 程度まで）
+        // |K − G| は 7 点の和の誤差なので、K の誤差はずっと小さい（QUADPACK の見積もり (200 |K − G|)^{1.5} で 10⁻⁴ 程度まで）。
+        // 許しの大きさは |K| でなく |G| で測る（式の中の K の写しが 3 つから 2 つに減る。許しの差は 10⁻⁵ |K − G| だけ。#376）
         let margin = b(
             BinOp::Sub,
-            b(BinOp::Mul, num(1e-5), b(BinOp::Add, num(1.0), Expr::Call(Func::Abs, vec![k.clone()]))),
+            b(BinOp::Mul, num(1e-5), b(BinOp::Add, num(1.0), Expr::Call(Func::Abs, vec![g.clone()]))),
             Expr::Call(Func::Abs, vec![b(BinOp::Sub, k.clone(), g)]),
         );
         add_note("変数の端の積分は近似です。誤差の見積もりが大きい点（振動が速い所など）は、値を出さずに描きません");
@@ -5191,6 +5210,37 @@ impl<'a> Expander<'a> {
         use crate::functions::Func;
         let Ok(g) = self.scalar(body) else { return Ok(None) };
         let numeric = |this: &Self, e: &Expr| this.constant_value(e).filter(|v| v.im == 0.0).map(|v| v.re);
+        let surface = self.integral_coords(var, &[lo, hi, &g]) >= 2;
+        // 裾の長い山 1/(0.01 + (t−5)²)（#376）は、t = c + h sinh v と置き換えて 1 つの区間で計算する
+        if !surface {
+            if let Some(v) = self.long_tail_integral(var, lo, hi, &g, body)? {
+                return Ok(Some(v));
+            }
+        }
+        // 指数の山 e^{−(t−c)²/h²} は中心から遠くで 0 なので、式の端を山の窓 [A, B]（c ± L h）の中に寄せる（#376）。
+        // 端が 10⁵ でも、置き換えの区間は窓の幅までで、山が端の 1 区間に収まらず値なしになることがない。窓の外の中身は、
+        // 曲線（L = 28）では e^{−784} が f64 で 0、曲面（L = 8）では e^{−64} = 10⁻²⁸ 倍。数の端も寄せる（山から遠い 0 から始まる細い山）。
+        // もう一方の端が ±∞ なら、寄せるのは山から遠ざかる側だけでよい。
+        // 両端が式（∫_x^{x+1}・∫_{−x}^x）は寄せない（端の式が大きくなり、展開した式が 1.4 倍・描く時間が 1.6 倍になった）
+        let is_formula = |e: &Expr| e.infinity_sign().is_none() && numeric(self, e).is_none();
+        let window = if is_formula(lo) != is_formula(hi) {
+            crate::breakpoints::vanishing_window(&g, var, if surface { 8.0 } else { 28.0 })
+        } else {
+            None
+        };
+        let clamp = |this: &Self, e: &Expr, other: &Expr| -> Expr {
+            let Some((a, b)) = window else { return e.clone() };
+            if e.infinity_sign().is_some() {
+                return e.clone();
+            }
+            if let Some(v) = numeric(this, e) {
+                return Expr::Num(v.clamp(a, b));
+            }
+            let e = if other.infinity_sign() == Some(-1) { e.clone() } else { Expr::Call(Func::Max, vec![e.clone(), Expr::Num(a)]) };
+            if other.infinity_sign() == Some(1) { e } else { Expr::Call(Func::Min, vec![e, Expr::Num(b)]) }
+        };
+        let raw = (lo, hi);
+        let (lo, hi) = (&clamp(self, lo, hi), &clamp(self, hi, lo));
         let ends = (lo.infinity_sign(), hi.infinity_sign());
         let (a_num, b_num) = (numeric(self, lo), numeric(self, hi));
         // 分ける点の候補を (土台, ずれ) で持つ（点は 土台 + ずれ。座標・パラメータを使わない点は土台 0 の数）。
@@ -5220,8 +5270,12 @@ impl<'a> Expander<'a> {
         // 座標で動く山（#366。∫_0^{10} e^{−(t−x)²/0.01} dt の t = x）は、端が座標を使わないときだけ分ける
         // （端が式だと小区間の端が入れ子の min・max になり、z = ∫_0^x e^{−(t−y)²} dt のグラフが 3 倍ほど遅くなった。RC15）
         const REACH: f64 = 100.0;
-        let surface = self.integral_coords(var, &[lo, hi, &g]) >= 2;
-        let (side, far) = if surface { (6.0, 6.0) } else { (28.0, 100.0) };
+        // 窓に寄せた曲面は、中心だけで合う遠さ（幅の 9 倍）の内の 8 倍までしか伸びないので、両側で分けない
+        let (side, far) = match (surface, window.is_some()) {
+            (true, false) => (6.0, 6.0),
+            (true, true) => (6.0, 8.5),
+            (false, _) => (28.0, 100.0),
+        };
         let fixed_ends = [lo, hi].iter().all(|e| e.infinity_sign().is_some() || numeric(self, e).is_some());
         let mut sides = Vec::new();
         for p in crate::breakpoints::quadratic_peaks(&g, var, self.params) {
@@ -5229,6 +5283,11 @@ impl<'a> Expander<'a> {
                 continue;
             }
             let (base, at) = split_point(self, p.center);
+            // 式の端が中心から伸びる遠さの目安（窓があれば窓の端まで。#376）
+            let (reach_below, reach_above) = match window {
+                Some((a, b)) => ((at - a).clamp(0.0, REACH), (b - at).clamp(0.0, REACH)),
+                None => (REACH, REACH),
+            };
             if let Some(h) = p.width {
                 // 区間が中心を含むときに、中心から下の側・上の側へ区間が伸びる遠さ。数の端はその距離、∞ の端は 2（半無限の置き換え
                 // t = b ∓ s/(1 − s) は、端の近くを幅 1 ほどの区間と同じ細かさで見る）、式の端は REACH（座標の端が届く遠さの目安）。
@@ -5248,17 +5307,17 @@ impl<'a> Expander<'a> {
                                 (None, Some(v)) if v < at => d.0 = d.0.max(at - v),
                                 (None, Some(v)) => d.1 = d.1.max(v - at),
                                 (None, None) => match (other.infinity_sign(), w) {
-                                    (Some(s), _) if s < 0 => d.1 = d.1.max(REACH),
-                                    (Some(_), _) => d.0 = d.0.max(REACH),
+                                    (Some(s), _) if s < 0 => d.1 = d.1.max(reach_above),
+                                    (Some(_), _) => d.0 = d.0.max(reach_below),
                                     (None, Some(w)) => {
                                         if w >= at - side * h {
-                                            d.0 = d.0.max(REACH);
+                                            d.0 = d.0.max(reach_below);
                                         }
                                         if w <= at + side * h {
-                                            d.1 = d.1.max(REACH);
+                                            d.1 = d.1.max(reach_above);
                                         }
                                     }
-                                    _ => d = (d.0.max(REACH), d.1.max(REACH)),
+                                    _ => d = (d.0.max(reach_below), d.1.max(reach_above)),
                                 },
                             }
                         }
@@ -5279,8 +5338,13 @@ impl<'a> Expander<'a> {
             found.push((base, at));
         }
         found.extend(sides);
+        // 分ける点が無ければ今までの道（None）。端を窓に寄せたときは、寄せた端の 1 つの区間（∫_0^x e^{−t²} dt。#376）
+        let unsplit = |this: &mut Self| match window {
+            Some(_) => this.split_sum(var, &[lo.clone(), hi.clone()], body).map(Some),
+            None => Ok(None),
+        };
         if found.is_empty() {
-            return Ok(None);
+            return unsplit(self);
         }
         let point = |(base, at): &(Expr, f64)| match base {
             Expr::Num(_) => Expr::Num(*at),
@@ -5298,6 +5362,12 @@ impl<'a> Expander<'a> {
                     continue;
                 }
             }
+            // 窓の外の根（e^{−t²} sign(t − 100) の 100）: 中身が 0 の所なので分けない
+            if let (Some(c), Some((a, b))) = (c, window) {
+                if !(c > a && c < b) {
+                    continue;
+                }
+            }
             let same = |this: &Self, r: &Expr| match (&t0, r) {
                 (Expr::Num(p), Expr::Num(q)) => (p - q).abs() <= 1e-12 * p.abs().max(1.0),
                 _ => this.same_values(r, &t0),
@@ -5309,7 +5379,7 @@ impl<'a> Expander<'a> {
             roots.push(t0);
         }
         if roots.is_empty() {
-            return Ok(None);
+            return unsplit(self);
         }
         // 土台が 1 つ（どれも数・1 つの山の中心と両側）なら、ずれの順に並べる（MAX_SPLIT_POINTS まで）。
         // 土台の違う点を並べるのは入れ子の min・max の網なので、見つけた順（跳び・中心・両側）に 4 つまで
@@ -5323,6 +5393,11 @@ impl<'a> Expander<'a> {
         }
         let call2 = |f: Func, a: Expr, b: Expr| match (&a, &b) {
             (Expr::Num(x), Expr::Num(y)) => Expr::Num(if f == Func::Min { x.min(*y) } else { x.max(*y) }),
+            // min(r, min(e, B)) = min(e, min(r, B))（窓に寄せた端。#376）
+            (Expr::Num(r), Expr::Call(g, args)) if *g == f && args.len() == 2 && matches!(args[1], Expr::Num(_)) => {
+                let Expr::Num(q) = args[1] else { unreachable!() };
+                Expr::Call(f, vec![args[0].clone(), Expr::Num(if f == Func::Min { r.min(q) } else { r.max(q) })])
+            }
             _ => Expr::Call(f, vec![a, b]),
         };
         // 片方の端が数 a、他方が式 x（有限）で、根がどれも数なら、min・max の網も向きの符号も使わずに分ける（文書 22 の RC15）:
@@ -5341,6 +5416,17 @@ impl<'a> Expander<'a> {
                 let mut below: Vec<f64> = fixed.iter().copied().filter(|&r| r < a).collect();
                 above.sort_by(f64::total_cmp);
                 below.sort_by(|p, q| q.total_cmp(p));
+                // 窓に寄せた端で、根が a の片側だけなら: 寄せた端 min(max(x, A), B) の両側が要るのは最初の小区間だけ。その先の小区間
+                // [min(x, r), min(x, B)] は、x が r の手前なら幅 0 なので、窓の手前の側へ寄せなくてよい（端の式が短い。#376）
+                if let (Some((low, high)), true) = (window, above.is_empty() != below.is_empty()) {
+                    let x0 = if reversed { raw.0 } else { raw.1 };
+                    let (roots, near, last) = if below.is_empty() { (above, Func::Min, high) } else { (below, Func::Max, low) };
+                    let first = Expr::Call(Func::Max, vec![x0.clone(), Expr::Num(if near == Func::Min { low } else { roots[0] })]);
+                    let first = Expr::Call(Func::Min, vec![first, Expr::Num(if near == Func::Min { roots[0] } else { high })]);
+                    let rest: Vec<Expr> = roots.iter().chain([&last]).map(|&r| Expr::Call(near, vec![x0.clone(), Expr::Num(r)])).collect();
+                    let sum = crate::diff::add(self.split_sum(var, &[Expr::Num(a), first], body)?, self.split_sum(var, &rest, body)?);
+                    return Ok(Some(if reversed { crate::diff::neg(sum) } else { sum }));
+                }
                 let top = if below.is_empty() { x.clone() } else { call2(Func::Max, Expr::Num(a), x.clone()) };
                 let mut cuts = vec![Expr::Num(a)];
                 cuts.extend(above.into_iter().map(|r| call2(Func::Min, Expr::Num(r), top.clone())));
@@ -5409,6 +5495,33 @@ impl<'a> Expander<'a> {
             Some(f) => crate::diff::mul(f, sum),
             None => sum,
         }))
+    }
+
+    /// 裾の長い細い山の積分 $\int_a^x \frac{dt}{0.01 + (t-5)^2}$（#376。[`crate::breakpoints::long_tail`]。片方の端が数、他方が式の曲線）。
+    /// $t = c + h\sinh v$ と置き換えると、中身 × $dt/dv$ が $v$ のなめらかな式（$\frac{1}{h\cosh v}$）になり、$v$ の範囲は
+    /// $\operatorname{asinh}\frac{x-c}{h}$（$x = 10^9$ でも 24）なので、等分の 1 つの区間で山から裾の果てまで計算できる
+    /// （中心と両側で分けると、裾の区間 $[c + 28h, x]$ が $x \ge 2800$ ほどで値なしになり、式も大きかった）。
+    /// 幅 1 以上の山 $\frac{1}{1+t^2}$ は今までどおり（置き換えると展開した式が大きくなる）
+    fn long_tail_integral(&mut self, var: &str, lo: &Expr, hi: &Expr, g: &Expr, body: &Expr) -> Result<Option<Expr>, String> {
+        use crate::functions::Func;
+        if lo.infinity_sign().is_some() || hi.infinity_sign().is_some() {
+            return Ok(None);
+        }
+        let numeric = |e: &Expr| self.constant_value(e).filter(|v| v.im == 0.0).map(|v| v.re);
+        let ends = (numeric(lo), numeric(hi));
+        if ends.0.is_some() == ends.1.is_some() {
+            return Ok(None);
+        }
+        let Some((c, h)) = crate::breakpoints::long_tail(g, var).filter(|&(_, h)| h < 1.0) else { return Ok(None) };
+        let v = Expr::Var("#s".into());
+        let scaled = |f: Func| crate::diff::mul(Expr::Num(h), Expr::Call(f, vec![v.clone()]));
+        let phi = crate::diff::add(Expr::Num(c), scaled(Func::Sinh));
+        let end = |e: &Expr, value: Option<f64>| match value {
+            Some(x) => Expr::Num(((x - c) / h).asinh()),
+            None => Expr::Call(Func::Asinh, vec![crate::diff::div(crate::diff::sub(e.clone(), Expr::Num(c)), Expr::Num(h))]),
+        };
+        let (s0, s1) = (end(lo, ends.0), end(hi, ends.1));
+        self.integral_checked(var, body, &phi, &scaled(Func::Cosh), s0, s1, true).map(Some)
     }
 
     /// 分ける点の列 $c_0, c_1, \dots, c_n$ の小区間の積分の和 $\sum_k \int_{c_k}^{c_{k+1}}$（小区間はもう分けない印 `jump_split` を立てて今までの道で）
