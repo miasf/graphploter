@@ -2254,6 +2254,16 @@ pub fn note_params(names: &[String]) {
     }
 }
 
+/// 試しに値を入れただけの文字（$\lim_{n\to\infty}$ の n など）を、「使った」に数えない
+pub(crate) fn without_param<T>(name: &str, f: impl FnOnce() -> T) -> T {
+    let had = USED_PARAMS.with(|u| u.borrow().iter().any(|n| n == name));
+    let out = f();
+    if !had {
+        USED_PARAMS.with(|u| u.borrow_mut().retain(|n| n != name));
+    }
+    out
+}
+
 /// 定義を「使った」に数える（定義が変わったら、使う行を計算し直すため）
 pub(crate) fn note_used(name: &str) {
     USED.with(|u| {

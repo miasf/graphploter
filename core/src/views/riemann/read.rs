@@ -514,12 +514,11 @@ pub(crate) fn limit(x: &mut Expander, e: &Expr) -> Option<Sum> {
     if !matches!(op.as_str(), "lim" | "seqlim") || args.first()?.infinity_sign() != Some(1) || split_subscript(var).is_some() {
         return None;
     }
-    let read = with_param(x, var, 8.0, |y| {
+    crate::expand::without_param(var, || with_param(x, var, 8.0, |y| {
         crate::expand::isolated(|| {
             let s = series(y, body)?;
             let sum = by_steps(y, &s).or_else(|| suggested(y, &s))?;
             matches!(cells_of(&s.top, s.lo)?, Expr::Var(v) if v == *var).then_some(sum)
         })
-    });
-    read
+    }))
 }

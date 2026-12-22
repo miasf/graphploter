@@ -421,4 +421,7 @@ fn limits_of_sums_show_the_integral() {
     has(&s, r"=\int_{0}^{1}x^{2}\,dx=\frac{1}{3}");
     let s = Sheet::new(&["@lim(n,∞) @sum(k,1,n) ((n)/(n^(2)+k^(2)))"]).over(0);
     has(&s, r"\int_{0}^{1}\frac{1}{1+x^{2}}\,dx=\frac{\pi}{4}");
+    // 極限の変数 n は、スライダーに数えない
+    let l = Sheet::new(&["@lim(n,∞) @sum(k,1,n) a (((k)/(n)))^(2)((1)/(n))"]).param("a", 2.0).read(0).unwrap();
+    assert_eq!(l.used_params, ["a"]);
 }
