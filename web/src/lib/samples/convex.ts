@@ -3,6 +3,7 @@
 // 題名は自分たちの言葉で（文書 23 の 2.5）
 import type { SampleGroup } from '../samples'
 import { FV16B_CONVEX } from './fv16b.ts'
+import { knob, hidden, RED, BLUE, GRAY } from './live.ts'
 
 const slider = (min: number, max: number, step?: number) => ({
   slider: { min, max, complex: false, stack: false, ...(step ? { step, stepExpr: String(step) } : {}) },
@@ -53,13 +54,15 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      // 2 行目は足した行（近づける先の |x − 1/2|）
-      label: 'バーンスタイン多項式（12 次）で |x − 1/2| に近づける — 凸な関数を上から包み、角の x = 1/2 で一番離れる',
+      label: 'バーンスタイン多項式（n 次）で |x − 1/2| に近づける — 凸な関数を上から包み、角の x = 1/2 で一番離れる。次数 n を ▶ で上げると、全体が灰色の折れ線へ下りていくが、角の所だけはゆっくり',
       flat: true,
-      view: { dims: 3, half: 1.5, xy: [-0.2, 1.2, -0.1, 0.6] },
+      openFolder: true,
+      play: 'n',
+      view: { dims: 3, half: 1.5, xy: [-0.1, 1.1, -0.2, 0.7] },
       items: [
-        { latex: String.raw`y = \sum_{k=0}^{12} \binom{12}{k} x^k (1 - x)^{12 - k} \left|\frac{k}{12} - \frac{1}{2}\right|`, options: { color: '#c74440' } },
-        { latex: String.raw`y=\left|x-\frac12\right|\left\{0\le x\le1\right\}`, options: { color: '#9a9aa2' } },
+        knob('n', 12, 1, 60, 1),
+        { latex: String.raw`y=\left|x-\frac12\right|\left\{0\le x\le1\right\}`, options: { color: GRAY } },
+        { latex: String.raw`y = \sum_{k=0}^{n} \binom{n}{k} x^k (1 - x)^{n - k} \left|\frac{k}{n} - \frac{1}{2}\right|\left\{0\le x\le1\right\}`, options: { color: RED } },
       ],
     },
 
@@ -182,10 +185,20 @@ export const GROUP: SampleGroup = {
       items: [{ latex: String.raw`\{(x,y)\mid (x-1/2)^2+y^2\le1,(x+1/2)^2+y^2\le1\}`, options: { color: '#2d70b3' } }],
     },
     {
-      label: 'ルーローの三角形 — 1 辺 1 の正三角形の頂点を中心にした半径 1 の円板 3 枚の共通部分。どの向きに平行な 2 本の線で挟んでも幅が 1 の、円でない形',
+      label: 'ルーローの三角形 — 1 辺 1 の正三角形の頂点を中心にした半径 1 の円板 3 枚の共通部分。円でないのに、どの向きに平行な 2 本の線（青）で挟んでも幅は 1（▶ で向き a を回す）',
       flat: true,
-      view: { dims: 3, half: 1, xy: [-0.3, 1.3, -0.4, 1.2] },
-      items: [{ latex: String.raw`\{(x,y)\mid x^2+y^2\le1,(x-1)^2+y^2\le1,(x-1/2)^2+(y-\sqrt3/2)^2\le1\}`, options: { color: '#c74440' } }],
+      openFolder: true,
+      play: 'a',
+      view: { dims: 3, half: 1, xy: [-0.5, 1.5, -0.6, 1.4] },
+      items: [
+        knob('a', 0.4, 0, 6.28, 0.02),
+        { latex: String.raw`\{(x,y)\mid x^2+y^2\le1,(x-1)^2+y^2\le1,(x-1/2)^2+(y-\sqrt3/2)^2\le1\}`, options: { color: RED } },
+        { latex: String.raw`f(s)=\max\left(0,\cos s,\cos\left(s-\frac{\pi}{3}\right)\right)`, options: hidden },
+        { latex: String.raw`g(s)=\min\left(0,\cos s,\cos\left(s-\frac{\pi}{3}\right)\right)+1`, options: hidden },
+        { latex: String.raw`h(s)=\begin{cases}g(s)&\sin\left(3s\right)\ge0\\f(s)&\sin\left(3s\right)<0\end{cases}`, options: hidden },
+        { latex: String.raw`x\cos a+y\sin a=h(a)`, options: { color: BLUE } },
+        { latex: String.raw`x\cos a+y\sin a=h(a)-1`, options: { color: BLUE } },
+      ],
     },
     {
       label: 'ルーローの四面体 — 1 辺 1 の正四面体の頂点を中心にした単位球 4 つの共通部分。ふくらんだ 4 枚の面と 6 本の曲がった辺（3 次元では幅は向きで少し変わる）',

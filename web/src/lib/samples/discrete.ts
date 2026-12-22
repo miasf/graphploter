@@ -2,6 +2,7 @@
 // 有限和の等式と組合せの数の値、符号・情報の式。整数の所の値が見どころなので、2D の表示範囲は整数の点が収まるようにしてある。
 import type { SampleGroup } from '../samples'
 import { FV17B_DISCRETE } from './fv17b.ts'
+import { knob, hidden, RED, BLUE, ORANGE, BLACK } from './live.ts'
 
 const intSlider = (min: number, max: number) => ({ slider: { min, max, stepExpr: '1', step: 1, complex: false, stack: false } })
 
@@ -10,12 +11,21 @@ export const GROUP: SampleGroup = {
   title: '離散数学',
   samples: [
     {
-      label: 'カタラン数を Γ でつないだ曲線 Γ(2x+1)/(Γ(x+2)Γ(x+1))（整数の所の点が 1, 1, 2, 5）',
+      label: 'カタラン数を Γ でつないだ曲線 Γ(2x+1)/(Γ(x+2)Γ(x+1))（整数の所の点が 1, 1, 2, 5。小窓）— 右か下へ進む道の数を、斜めの線を越えないように数えると（k = 0）、斜めの線の上の升に 1, 1, 2, 5, 14, 42, … が並ぶ。▶ で線を k 升だけ越えてよいことにすると、二項係数の表に近づく',
       flat: true,
-      view: { dims: 3, half: 4, xy: [-1, 4.5, -1, 6] },
+      openFolder: true,
+      play: 'k',
+      view: { dims: 3, half: 6, xy: [-0.9, 10.6, -8.6, 1] },
       items: [
-        { latex: String.raw`y = \frac{\Gamma(2x + 1)}{\Gamma(x + 2)\Gamma(x + 1)}`, options: { color: '#c74440' } },
-        { latex: String.raw`\left[\left(0,1\right),\left(1,1\right),\left(2,2\right),\left(3,5\right)\right]`, options: { color: '#2d70b3' } },
+        knob('k', 0, 0, 7, 1),
+        {
+          latex: String.raw`D\left(i,j\right)=\begin{cases}0&j>i+k\\D\left(i-1,j\right)+D\left(i,j-1\right)&\text{otherwise}\end{cases}`,
+          options: { view: { rows: 8, cols: 8, color: 'log', play: 'none' } },
+        },
+        { latex: String.raw`D\left(i,0\right)=1`, options: hidden },
+        { latex: String.raw`D\left(0,j\right)=\mathbf{1}_{j\le k}`, options: hidden },
+        { latex: String.raw`\left(t,\frac{\Gamma(2t + 1)}{\Gamma(t + 2)\Gamma(t + 1)}\right)`, options: { color: RED, ranges: { t: ['-0.4', '4'] }, place: 'pane', pane: { range: ['-1', '4.5', '-0.5', '6'] } } },
+        { latex: String.raw`\left[\left(0,1\right),\left(1,1\right),\left(2,2\right),\left(3,5\right)\right]`, options: { color: BLUE, place: 'pane' } },
       ],
     },
     {
@@ -69,17 +79,34 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '1 の 8 乗根の和の大きさ |Σ e^(−2πinx/8)|（x = 0, 8 で高さ 8 の山、ほかの整数で 0）',
+      label: '1 の 8 乗根の和の大きさ |Σ e^(−2πinx/8)|（x = 0, 8 で高さ 8 の山、ほかの整数で 0。小窓）— x = a での 8 本の矢印を順につなぐと、a が 0 と 8 のときだけまっすぐに伸び、ほかの整数では一回りして始めの点に戻る（▶ で a を動かす）',
       flat: true,
-      view: { dims: 3, half: 5, xy: [-1, 9, -1, 9] },
-      items: [{ latex: String.raw`y = \left|\sum_{n=0}^{7} e^{-2\pi i n x / 8}\right|`, options: { color: '#fa7e19' } }],
+      openFolder: true,
+      play: 'a',
+      view: { dims: 3, half: 5, xy: [-2.5, 8.5, -6, 4] },
+      items: [
+        knob('a', 1, 0, 8, 0.02),
+        {
+          latex: String.raw`\left\{\sum_{n=0}^{k-1}e^{-\frac{2\pi ina}{8}}+te^{-\frac{2\pi ika}{8}}\mid0\le t\le1,k\in\left\{0,\dots,7\right\}\right\}`,
+          options: { color: ORANGE, lineWidth: 3 },
+        },
+        { latex: String.raw`\left(0,0\right)`, options: { color: BLACK } },
+        { latex: String.raw`\sum_{n=0}^{7}e^{-\frac{2\pi ina}{8}}`, options: { color: RED, lineWidth: 5 } },
+        { latex: String.raw`y = \left|\sum_{n=0}^{7} e^{-2\pi i n x / 8}\right|`, options: { color: ORANGE, place: 'pane', pane: { range: ['-1', '9', '-1', '9'], size: 'm' } } },
+        { latex: String.raw`\left(a,\left|\sum_{n=0}^{7}e^{-\frac{2\pi ina}{8}}\right|\right)`, options: { color: RED, lineWidth: 5, place: 'pane' } },
+      ],
     },
     {
-      label: '第 2 種スターリング数 S(n, k) を和で定義して S(5, 3) = 25',
+      label: '第 2 種スターリング数 S(n, k) を和で定義して S(5, 3) = 25 — n 個のものを k 組に分ける分け方の数を、n が縦・k が横の表に。m で割った余りで塗ると（▶ で m を変える）、パスカルの三角形とは違う入れ子の模様が出る',
       flat: true,
-      view: { dims: 3, half: 5 },
+      openFolder: true,
+      play: 'm',
+      view: { dims: 3, half: 7, xy: [-1, 14, -13.5, 0.5] },
       items: [
-        { latex: String.raw`S(n, k) = \frac{1}{k!}\sum_{j=0}^{k} (-1)^{k-j}\binom{k}{j} j^n` },
+        knob('m', 2, 2, 9, 1),
+        { latex: String.raw`S(n, k) = \frac{1}{k!}\sum_{j=0}^{k} (-1)^{k-j}\binom{k}{j} j^n`, options: hidden },
+        { latex: String.raw`c\left(n,k\right)=\operatorname{mod}\left(\operatorname{round}\left(S\left(n,k\right)\right),m\right)`, options: hidden },
+        { latex: String.raw`\operatorname{table}\left(c,12,12\right)` },
         { latex: String.raw`S\left(5,3\right)` },
       ],
     },

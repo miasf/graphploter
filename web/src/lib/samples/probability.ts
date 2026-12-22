@@ -3,6 +3,7 @@
 // 題名は自分たちの言葉で（文書 23 の 2.5）
 import type { SampleGroup } from '../samples'
 import { FV17B_PROBABILITY } from './fv17b.ts'
+import { knob, hidden, RED, BLUE, PURPLE, ORANGE, GRAY } from './live.ts'
 
 const slider = (min: number, max: number, step?: number) => ({ slider: { min, max, ...(step ? { step } : {}), complex: false, stack: false } })
 
@@ -22,12 +23,17 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: 'コーシー分布の密度 1/(π(1 + x²)) — 標準正規分布（灰色）より頂きが低く、裾がずっと厚い（平均が決まらない）',
+      label: 'コーシー分布の密度 1/(π(1 + x²)) — 標準正規分布（灰色）より頂きが低く、裾がずっと厚い（平均が決まらない。小窓）。標本を n 個まで平均した値は、正規分布（灰色の点）ならすぐ 0 に寄るのに、コーシー分布（赤）では何個目でも突然跳ぶ（1 行目の「引き直す」で別の標本に）',
       flat: true,
-      view: { dims: 3, half: 3, xy: [-3, 3, -0.2, 0.6] },
+      openFolder: true,
+      view: { dims: 3, half: 12, xy: [-2, 30, -15, 12] },
       items: [
-        { latex: String.raw`y = \frac{1}{\pi(1 + x^2)}`, options: { color: '#c74440' } },
-        { latex: String.raw`y=\frac{1}{\sqrt{2\pi}}e^{-\frac{x^2}{2}}`, options: { color: '#888888' } },
+        { latex: String.raw`U_k\sim U\left(0,1\right)`, options: hidden },
+        { latex: String.raw`X_k\sim N\left(0,1\right)`, options: hidden },
+        { latex: String.raw`b_n=\frac{1}{n}\sum_{k=1}^{n}X_k`, options: { color: GRAY } },
+        { latex: String.raw`a_n=\frac{1}{n}\sum_{k=1}^{n}\tan\left(\pi\left(U_k-\frac12\right)\right)`, options: { color: RED, view: { copies: 6 } } },
+        { latex: String.raw`y = \frac{1}{\pi(1 + x^2)}`, options: { color: RED, place: 'pane', pane: { range: ['-2', '2', '-0.5', '1'], size: 'm' } } },
+        { latex: String.raw`y=\frac{1}{\sqrt{2\pi}}e^{-\frac{x^2}{2}}`, options: { color: GRAY, place: 'pane' } },
       ],
     },
     {
@@ -55,9 +61,17 @@ export const GROUP: SampleGroup = {
       ],
     },
     {
-      label: '二次形式が一定の楕円体 2x² + 3y² + z² + xy − 0.5yz = 5.99（共分散のある 3 変数の信頼の範囲。交差の項で軸が傾く）',
+      label: '二次形式が一定の楕円体 2x² + 3y² + z² + xy − 0.5yz = c（共分散のある 3 変数の信頼の範囲。交差の項で軸が傾く）— c を ▶ で大きくすると、標本の点（青）を多く包む。下の値が、包まれる確率',
+      openFolder: true,
+      play: 'c',
       view: { dims: 3, half: 3 },
-      items: [{ latex: String.raw`2x^2 + 3y^2 + z^2 + xy - 0.5yz = 5.99`, options: { color: '#6042a6', opacity: 0.85 } }],
+      items: [
+        knob('c', 5.99, 0.5, 10, 0.01),
+        { latex: String.raw`A,B,C\sim N\left(0,1\right)`, options: hidden },
+        { latex: String.raw`\left(0.707A-0.147B-0.022C,0.59B+0.088C,1.011C\right)`, options: { color: BLUE, view: { n: 600 } } },
+        { latex: String.raw`2x^2 + 3y^2 + z^2 + xy - 0.5yz = c`, options: { color: PURPLE, opacity: 0.35 } },
+        { latex: String.raw`P\left(A^2+B^2+C^2\le c\right)`, options: { color: PURPLE } },
+      ],
     },
     {
       label: '点の群 — 3 次元の 4 つの点を組のリストで置く',
@@ -97,35 +111,53 @@ export const GROUP: SampleGroup = {
     },
     // ---- 最適化 ----
     {
-      label: '線形計画の実行できる範囲 — 不等式 5 本で切った凸の多面体（x + y + z ≤ 4, 2x + y ≤ 5, x, y, z ≥ 0）',
-      view: { dims: 3, half: 4.5 },
+      label: '線形計画の実行できる範囲 — 不等式 5 本で切った凸の多面体（x + y + z ≤ 4, 2x + y ≤ 5, x, y, z ≥ 0）。もうけ 3x + y + 2z = c の平面（橙）を ▶ で上げていくと、最後に触れるのは角の点（赤。c = 10.5）',
+      openFolder: true,
+      play: 'c',
+      view: { dims: 3, half: 4.5, xy: [-1, 4.5, -1, 4.5] },
       items: [
+        knob('c', 7, 0, 10.5, 0.05),
         {
           latex: String.raw`\begin{cases} x + y + z \le 4 \\ 2x + y \le 5 \\ x \ge 0 \\ y \ge 0 \\ z \ge 0 \end{cases}`,
-          options: { color: '#1a9ea0', opacity: 0.5 },
+          options: { color: '#1a9ea0', opacity: 0.6 },
         },
+        { latex: String.raw`3x+y+2z=c`, options: { color: ORANGE, opacity: 0.45 } },
+        { latex: String.raw`\left(2.5,0,1.5\right)`, options: { color: RED, lineWidth: 8 } },
       ],
     },
     {
-      label: '3 つの目的のトレードオフの面 — 単位球面の x, y, z ≥ 0 の部分（どの点も、ある目的を良くするとほかが悪くなる）',
+      label: '3 つの目的のトレードオフの面 — 単位球面の x, y, z ≥ 0 の部分（どの点も、ある目的を良くするとほかが悪くなる）。3 つの目的の重み（矢印の向き。a と b）を決めると、面の上の一番よい 1 点が決まる',
+      openFolder: true,
+      play: 'a',
       view: { dims: 3, half: 1.3 },
       items: [
+        knob('a', 0.6, 0, 1.57, 0.01),
+        knob('b', 0.6, 0, 1.57, 0.01),
         {
           latex: String.raw`\begin{cases} x^2 + y^2 + z^2 = 1 \\ x \ge 0 \\ y \ge 0 \\ z \ge 0 \end{cases}`,
-          options: { color: '#2d70b3', opacity: 0.85 },
+          options: { color: BLUE, opacity: 0.45 },
         },
+        { latex: String.raw`\left(t\cos b\cos a,t\cos b\sin a,t\sin b\right)`, options: { color: ORANGE, lineWidth: 4, ranges: { t: ['0', '1'] } } },
+        {
+          latex: String.raw`\left(\cos b\cos a-u\sin a-v\sin b\cos a,\cos b\sin a+u\cos a-v\sin b\sin a,\sin b+v\cos b\right)`,
+          options: { color: ORANGE, opacity: 0.5, ranges: { u: ['-0.4', '0.4'], v: ['-0.4', '0.4'] } },
+        },
+        { latex: String.raw`\left(\cos b\cos a,\cos b\sin a,\sin b\right)`, options: { color: RED, lineWidth: 8 } },
       ],
     },
     {
-      label: 'ボロノイの境目 — 下の点 (0, −1) までの距離が、ほかの 2 点への近い方の距離と等しい曲線（下の点の領域の縁）',
+      label: 'ボロノイの境目 — 点 (a, b) までの距離が、ほかの 2 点への近い方の距離と等しい曲線（赤）。塗った所は (a, b) がいちばん近い場所で、赤い点をつかんで動かすと、陣地の形が変わる',
       flat: true,
+      openFolder: true,
+      play: 'a',
       view: { dims: 3, half: 3 },
       items: [
-        {
-          latex: String.raw`\min\left(\sqrt{(x-1)^2+y^2}, \sqrt{(x+1)^2+(y-1)^2}\right) = \sqrt{x^2+(y+1)^2}`,
-          options: { color: '#c74440' },
-        },
-        { latex: String.raw`\left[\left(1,0\right),\left(-1,1\right),\left(0,-1\right)\right]`, options: { color: '#2d70b3' } },
+        knob('a', 0, -2.5, 2.5, 0.01),
+        knob('b', -1, -2.5, 2.5, 0.01),
+        { latex: String.raw`\sqrt{(x-a)^2+(y-b)^2}\le\min\left(\sqrt{(x-1)^2+y^2},\sqrt{(x+1)^2+(y-1)^2}\right)`, options: { color: RED, opacity: 0.2 } },
+        { latex: String.raw`\min\left(\sqrt{(x-1)^2+y^2}, \sqrt{(x+1)^2+(y-1)^2}\right) = \sqrt{(x-a)^2+(y-b)^2}`, options: { color: RED } },
+        { latex: String.raw`\left[\left(1,0\right),\left(-1,1\right)\right]`, options: { color: BLUE } },
+        { latex: String.raw`\left(a,b\right)`, options: { color: RED } },
       ],
     },
     ...FV17B_PROBABILITY,

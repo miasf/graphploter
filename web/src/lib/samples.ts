@@ -31,6 +31,7 @@ import { FV17A_COMPLEX, FV17A_FOURIER } from './samples/fv17a.ts'
 import { FV16B_COORD, FV16B_SURFACE, FV16B_HYPERBOLIC, FV16B_FRACTAL } from './samples/fv16b.ts'
 import { FV17B_ODE } from './samples/fv17b.ts'
 import { FV16C_RELATION, FV16C_MATRIX, FV16C_TOPOLOGY } from './samples/fv16c.ts'
+import { knob, hidden, RED, BLUE, GREEN, PURPLE, ORANGE, GRAY, BLACK } from './samples/live.ts'
 
 export interface SampleItem {
   /** 数式欄の LaTeX */
@@ -2469,11 +2470,14 @@ export const SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     title: '常微分方程式',
     samples: [
       {
-        label: 'ローレンツ・アトラクター',
-        view: { dims: 3, half: 30 },
+        label: 'ローレンツ・アトラクター — b を小さくすると、2 枚の羽の間を飛び回っていた道が、片方の羽の真ん中に吸い込まれて止まる（境目は b ≈ 24.7）',
+        openFolder: true,
+        play: 'b',
+        view: { dims: 3, half: 50, xy: [-28, 28, -28, 28] },
         items: [
+          knob('b', 28, 12, 32, 0.1),
           {
-            latex: "x'=10\\left(y-x\\right),\\ y'=x\\left(28-z\\right)-y,\\ z'=xy-\\frac{8z}{3}",
+            latex: "x'=10\\left(y-x\\right),\\ y'=x\\left(b-z\\right)-y,\\ z'=xy-\\frac{8z}{3}",
             options: { color: '#c74440', ranges: { t: ['0', '40'] } },
           },
         ],
@@ -2493,16 +2497,29 @@ export const SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       // 初期条件・境界条件を式に書く（#168）
       {
-        label: 'ロジスティック y′ = y(1 − y)、y(0) = 0.2, 0.5, 0.8（初期条件を式に書く）',
+        label: 'ロジスティック y′ = y(1 − y) − h、y(0) = 0.2, 0.5, 0.8（初期条件を式に書く）— 毎年とる量 h を ▶ で増やすと、落ち着く高さ（灰色の上の線）が下がり、少ないところから始めた解から順に滅びる。h が 1/4 を超えると、どの解も落ちていく',
         flat: true,
-        view: { dims: 3, half: 4, xy: [-4, 4, -0.5, 1.5] },
-        items: [{ latex: "y'=y\\left(1-y\\right),\\ y\\left(0\\right)=\\left\\{0.2,0.5,0.8\\right\\}", options: { color: '#388c46' } }],
+        openFolder: true,
+        play: 'h',
+        view: { dims: 3, half: 4, xy: [-1, 9, -1.5, 2] },
+        items: [
+          knob('h', 0, 0, 0.35, 0.005),
+          { latex: "y'=y\\left(1-y\\right)-h,\\ y\\left(0\\right)=\\left\\{0.2,0.5,0.8\\right\\}", options: { color: '#388c46' } },
+          { latex: 'y\\left(1-y\\right)=h', options: { color: GRAY } },
+        ],
       },
       {
-        label: '境界値問題: 解が 1 つ（y″ + y = 0、y(0) = 1、y(π/2) = 0 は y = cos x）',
+        label: '境界値問題: 解が 1 つ（y″ + y = 0、y(0) = 1、y(π/2) = 0 は y = cos x）— 初めの傾き a を ▶ で変えて撃つと（橙）、右の的（黒い点）に当たるのは a = 0 の 1 回だけ',
         flat: true,
-        view: { dims: 3, half: 4, xy: [-1, 4, -2.5, 2.5] },
-        items: [{ latex: "y''+y=0,\\ y\\left(0\\right)=1,\\ y\\left(\\frac{\\pi}{2}\\right)=0", options: { color: '#2d70b3' } }],
+        openFolder: true,
+        play: 'a',
+        view: { dims: 3, half: 4, xy: [-0.7, 2.6, -1.4, 2] },
+        items: [
+          knob('a', 1, -1.5, 1.5, 0.01),
+          { latex: "y''+y=0,\\ y\\left(0\\right)=1,\\ y\\left(\\frac{\\pi}{2}\\right)=0", options: { color: '#2d70b3', lineWidth: 5 } },
+          { latex: "y''+y=0,\\ y\\left(0\\right)=1,\\ y'\\left(0\\right)=a", options: { color: ORANGE } },
+          { latex: '\\left(0,1\\right),\\left(\\frac{\\pi}{2},0\\right)', options: { color: BLACK } },
+        ],
       },
       {
         label: '境界値問題: 解が無数（y(0) = 0、y(π) = 0 は c sin x。何本か重ねる）',
@@ -2511,10 +2528,18 @@ export const SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         items: [{ latex: "y''+y=0,\\ y\\left(0\\right)=0,\\ y\\left(\\pi\\right)=0", options: { color: '#2d70b3' } }],
       },
       {
-        label: '境界値問題: 解が無い（y(0) = 0、y(π) = 1。説明に理由）',
+        label: '境界値問題: 解が無い（y(0) = 0、y(π) = 1。1 行目の説明に理由）— 右端を b に替えると解はある（赤）。b を ▶ で π に近づけると、波の高さ 1/sin b が限りなく伸びて、π ではなくなる',
         flat: true,
-        view: { dims: 3, half: 4, xy: [-1, 4, -2.5, 2.5] },
-        items: [{ latex: "y''+y=0,\\ y\\left(0\\right)=0,\\ y\\left(\\pi\\right)=1", options: { color: '#2d70b3' } }],
+        openFolder: true,
+        play: 'b',
+        view: { dims: 3, half: 4, xy: [-1, 6.5, -4.5, 6.5] },
+        items: [
+          knob('b', 2.6, 1, 5.5, 0.02),
+          { latex: "y''+y=0,\\ y\\left(0\\right)=0,\\ y\\left(\\pi\\right)=1", options: { color: '#2d70b3' } },
+          { latex: "y''+y=0,\\ y\\left(0\\right)=0,\\ y\\left(b\\right)=1", options: { color: RED } },
+          { latex: '\\left(0,0\\right),\\left(b,1\\right)', options: { color: BLACK } },
+          { latex: 'x=\\pi', options: { color: GRAY, lineWidth: 1.5 } },
+        ],
       },
       // 文書 23 の ST14
       {
@@ -3125,28 +3150,35 @@ export const SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         items: [{ latex: String.raw`e^{x + iy} - (x + iy) = 0`, options: { color: '#c74440', lineWidth: 4 } }],
       },
       {
-        label: '3 つの回る円の和 e^{it} + ½e^{3it} + ¼e^{−5it} — 回る速さ 1, 3, −5 の差がどれも 2 の倍数なので、曲線は原点のまわりに 180° 回しても同じ',
+        label: '3 つの回る円の和 e^{it} + ½e^{3it} + ¼e^{−5it} — 大きい矢印の先に、3 倍の速さで回る矢印、その先に逆向きに 5 倍で回る矢印をつなぐと、先が紫の曲線を描く（▶ で時刻 s）。速さ 1, 3, −5 の差がどれも 2 の倍数なので、180° 回しても同じ形',
         flat: true,
+        openFolder: true,
+        play: 's',
         view: { dims: 3, half: 2 },
         items: [
-          {
-            latex: String.raw`e^{it} + \frac{1}{2}e^{3it} + \frac{1}{4}e^{-5it}`,
-            options: { color: '#6042a6', lineWidth: 3, ranges: { t: TWO_PI, u: TWO_PI, v: TWO_PI } },
-          },
+          knob('s', 0.5, 0, 6.28, 0.01),
+          { latex: String.raw`e^{it} + \frac{1}{2}e^{3it} + \frac{1}{4}e^{-5it}`, options: { color: PURPLE, lineWidth: 3, ranges: { t: TWO_PI, u: TWO_PI, v: TWO_PI } } },
+          { latex: String.raw`e^{is}+\frac12e^{it}`, options: { color: '#bbbbbb', lineWidth: 1, ranges: { t: TWO_PI } } },
+          { latex: String.raw`e^{is}+\frac12e^{3is}+\frac14e^{it}`, options: { color: '#bbbbbb', lineWidth: 1, ranges: { t: TWO_PI } } },
+          { latex: String.raw`te^{is}`, options: { color: RED, lineWidth: 3, ranges: { t: ['0', '1'] } } },
+          { latex: String.raw`e^{is}+\frac{t}{2}e^{3is}`, options: { color: BLUE, lineWidth: 3, ranges: { t: ['0', '1'] } } },
+          { latex: String.raw`e^{is}+\frac12e^{3is}+\frac{t}{4}e^{-5is}`, options: { color: GREEN, lineWidth: 3, ranges: { t: ['0', '1'] } } },
+          { latex: String.raw`e^{is}+\frac12e^{3is}+\frac14e^{-5is}`, options: { color: BLACK } },
         ],
       },
       {
-        // 2 行目は足した行（写す前の円）
-        label: 'ジューコフスキーの翼 — 点 1 を通る円 1.1eⁱᵗ − 0.1（灰色）を ζ + 1/ζ で写した曲線（赤）。点 1 の像 2 で後ろの縁がとがる',
+        label: 'ジューコフスキーの翼 — 点 1 を通る円（灰色）を ζ + 1/ζ で写した曲線（赤）。点 1 の像 2 で後ろの縁がとがる。円の中心 −0.1 + bi を ▶ で上げると翼が反り、a を 0 にすると厚みが消えて 1 本の弧になる',
         flat: true,
         openFolder: true,
+        play: 'b',
         view: { dims: 3, half: 2.5 },
         items: [
-          {
-            latex: String.raw`\left(1.1 e^{it} - 0.1\right) + \frac{1}{1.1 e^{it} - 0.1}`,
-            options: { color: '#c74440', lineWidth: 3, ranges: { t: TWO_PI, u: TWO_PI, v: TWO_PI } },
-          },
-          { latex: String.raw`1.1e^{it}-0.1`, options: { color: '#888888', lineWidth: 1.5, ranges: { t: TWO_PI, u: TWO_PI, v: TWO_PI } } },
+          knob('b', 0, 0, 0.5, 0.005),
+          knob('a', 0.1, 0, 0.3, 0.005),
+          { latex: String.raw`f\left(t\right)=-a+bi+\sqrt{\left(1+a\right)^2+b^2}e^{it}`, options: hidden },
+          { latex: String.raw`f\left(t\right)+\frac{1}{f\left(t\right)}`, options: { color: RED, lineWidth: 3, ranges: { t: TWO_PI, u: TWO_PI, v: TWO_PI } } },
+          { latex: String.raw`f\left(t\right)`, options: { color: GRAY, lineWidth: 1.5, ranges: { t: TWO_PI, u: TWO_PI, v: TWO_PI } } },
+          { latex: String.raw`-a+bi`, options: { color: GRAY } },
         ],
       },
       {
