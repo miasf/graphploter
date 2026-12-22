@@ -340,7 +340,8 @@ impl Func {
             (Func::Sinh, 1) => x[0].sinh(),
             (Func::Cosh, 1) => x[0].cosh(),
             (Func::Tanh, 1) => x[0].tanh(),
-            (Func::Asinh, 1) => x[0].asinh(),
+            // log(z + √(z² + 1)) は実部が負の大きい z で桁落ちする（asinh(−3×10⁷) で 10⁻³ ずれた）ので、奇関数として正の側で計算する（#376）
+            (Func::Asinh, 1) => if x[0].re < 0.0 { -(-x[0]).asinh() } else { x[0].asinh() },
             (Func::Acosh, 1) => x[0].acosh(),
             (Func::Atanh, 1) => x[0].atanh(),
             (Func::Exp, 1) => x[0].exp(),

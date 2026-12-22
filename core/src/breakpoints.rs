@@ -356,6 +356,165 @@ pub fn quadratic_peaks(f: &Expr, var: &str, params: &Params) -> Vec<Peak> {
     out
 }
 
+/// 指数の山 $B^{q(t)}$（$e^{q}$・exp(q)）の中心と幅 h（#376）。$q$ が `var` の 2 次式で上に凸、中心と幅がパラメータにも座標にもよらない数
+/// （$e^{-(t-5)^2/0.01}$ で (5, 0.1)。$q$ の定数の項は座標・パラメータを使ってよい）のとき。パラメータで動く山は、
+/// 決まった数の窓では外れうるので入れない
+fn fixed_gaussian(e: &Expr, var: &str) -> Option<(f64, f64)> {
+    let none = Params::new();
+    let (scale, q) = match e {
+        Expr::Bin(BinOp::Pow, base, q) => (constant_only(base, &none)?.ln(), &**q),
+        Expr::Call(Func::Exp, args) if args.len() == 1 => (1.0, &args[0]),
+        _ => return None,
+    };
+    if !q.uses_var(var) {
+        return None;
+    }
+    let d1 = crate::diff::diff(q, var).ok()?;
+    let curve = constant_only(&crate::diff::diff(&d1, var).ok()?, &none)?;
+    let slope0 = constant_only(&d1.substitute(&|v| (v == var).then(|| Expr::Num(0.0))), &none)?;
+    let (c, h) = (-slope0 / curve, (2.0 / (scale * curve).abs()).sqrt());
+    (scale * curve < 0.0 && c.is_finite() && h.is_finite() && h > 0.0).then_some((c, h))
+}
+
+/// 変数を 1 つも使わない式の値（実数で有限のとき）
+fn constant_only(e: &Expr, none: &Params) -> Option<f64> {
+    let mut used = Vec::new();
+    e.collect_vars(&mut used);
+    if !used.is_empty() {
+        return None;
+    }
+    probe_constant(e, none)
+}
+
+/// 中身 `f` が 0 とみてよい所の外側の窓 [A, B]（#376）: `f` の項のどれもが指数の山 $e^{-(t-c)^2/h^2}$（[`fixed_gaussian`]）と、
+/// 多項式ほどしか大きくならない因子の積なら、山の $c \pm L h$（`reach` = L）を全部含む区間。
+/// そうでない項（定数・$\frac{1}{1+t^2}$・$\frac{1}{t-50}$・$e^{t}$ など）があれば None
+pub fn vanishing_window(f: &Expr, var: &str, reach: f64) -> Option<(f64, f64)> {
+    if let Some((c, h)) = fixed_gaussian(f, var) {
+        return Some((c - reach * h, c + reach * h));
+    }
+    match f {
+        Expr::Neg(a) => vanishing_window(a, var, reach),
+        Expr::Bin(BinOp::Add | BinOp::Sub, a, b) => {
+            let (p, q) = (vanishing_window(a, var, reach)?, vanishing_window(b, var, reach)?);
+            Some((p.0.min(q.0), p.1.max(q.1)))
+        }
+        Expr::Bin(BinOp::Mul, a, b) => {
+            // どちらかの因子が山で、他方がおとなしければよい
+            let side = |peak: &Expr, other: &Expr| if tame(other, var) { vanishing_window(peak, var, reach) } else { None };
+            side(a, b).or_else(|| side(b, a))
+        }
+        Expr::Bin(BinOp::Div, a, b) if !b.uses_var(var) => vanishing_window(a, var, reach),
+        _ => None,
+    }
+}
+
+/// `var` の多項式と、有界な関数・指数の山の積と和（どこでも値があり、多項式ほどしか大きくならない）
+fn tame(e: &Expr, var: &str) -> bool {
+    if !e.uses_var(var) {
+        return true;
+    }
+    match e {
+        Expr::Var(_) => true,
+        Expr::Neg(a) => tame(a, var),
+        Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => tame(a, var) && tame(b, var),
+        Expr::Bin(BinOp::Div, a, b) => !b.uses_var(var) && tame(a, var),
+        Expr::Bin(BinOp::Pow, a, n) if matches!(&**n, Expr::Num(n) if *n >= 0.0 && n.fract() == 0.0) => tame(a, var),
+        Expr::Call(Func::Sin | Func::Cos | Func::Abs | Func::Sign | Func::Heaviside | Func::Atan | Func::Tanh | Func::Erf, args) => {
+            args.iter().all(|a| tame(a, var))
+        }
+        _ => fixed_gaussian(e, var).is_some(),
+    }
+}
+
+/// 中身 `f` が、座標で動く幅 0.5 以上の指数の山 1 つと多項式の積（$e^{-(t-y)^2}$・$t\,e^{-(t-y)^2}$。#376）。
+/// どこでもなめらかなので、端に点を集める置き換えは要らない
+pub fn smooth_moving_peak(f: &Expr, var: &str, params: &Params) -> bool {
+    fn polynomial(e: &Expr, var: &str) -> bool {
+        let mut denominators = Vec::new();
+        growth(e, var, &mut denominators).is_some() && denominators.is_empty()
+    }
+    // 多項式の因子を外して、残る 1 つの指数の式
+    fn exponential<'a>(e: &'a Expr, var: &str) -> Option<&'a Expr> {
+        match e {
+            Expr::Neg(a) => exponential(a, var),
+            Expr::Bin(BinOp::Div, a, b) if !b.uses_var(var) => exponential(a, var),
+            Expr::Bin(BinOp::Mul, a, b) if polynomial(a, var) => exponential(b, var),
+            Expr::Bin(BinOp::Mul, a, b) if polynomial(b, var) => exponential(a, var),
+            Expr::Bin(BinOp::Pow, a, q) if !a.uses_var(var) && polynomial(q, var) => Some(e),
+            Expr::Call(Func::Exp, args) if args.len() == 1 && polynomial(&args[0], var) => Some(e),
+            _ => None,
+        }
+    }
+    let Some(e) = exponential(f, var) else { return false };
+    let peaks = quadratic_peaks(e, var, params);
+    peaks.len() == 1 && peaks[0].moving && peaks[0].width.is_some_and(|h| h >= 0.5)
+}
+
+/// `var` の多項式・有理式の、$t \to \pm\infty$ での次数（$\frac{t}{(1+t^2)^2}$ は −3）。`var` を使う分母は `denominators` に集める。
+/// 多項式と有理式のほか（関数・`var` の入った指数）は None
+fn growth<'a>(e: &'a Expr, var: &str, denominators: &mut Vec<&'a Expr>) -> Option<f64> {
+    if !e.uses_var(var) {
+        return Some(0.0);
+    }
+    match e {
+        Expr::Var(_) => Some(1.0),
+        Expr::Neg(a) => growth(a, var, denominators),
+        Expr::Bin(BinOp::Add | BinOp::Sub, a, b) => Some(growth(a, var, denominators)?.max(growth(b, var, denominators)?)),
+        Expr::Bin(BinOp::Mul, a, b) => Some(growth(a, var, denominators)? + growth(b, var, denominators)?),
+        Expr::Bin(BinOp::Div, a, b) => {
+            let top = growth(a, var, denominators)?;
+            if !b.uses_var(var) {
+                return Some(top);
+            }
+            // 分母は 2 次式か、その正の累乗
+            let (base, n) = match &**b {
+                Expr::Bin(BinOp::Pow, q, n) => match &**n {
+                    Expr::Num(n) if *n > 0.0 => (&**q, *n),
+                    _ => return None,
+                },
+                q => (q, 1.0),
+            };
+            denominators.push(base);
+            Some(top - 2.0 * n)
+        }
+        Expr::Bin(BinOp::Pow, a, n) => match &**n {
+            Expr::Num(n) if *n >= 0.0 && n.fract() == 0.0 => Some(growth(a, var, denominators)? * n),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// 裾の長い山（#376）: 中身 `f` が `var` の有理式で、`var` を使う分母がどれも同じ中心 c・同じ幅 h の
+/// $k\,(h^2 + (t-c)^2)$（c・h は数。実の根が無い）かその累乗、遠くで $\frac1t$ より速く小さくなるとき (c, h)。
+/// $\frac{1}{0.01 + (t-5)^2}$ で (5, 0.1)
+pub fn long_tail(f: &Expr, var: &str) -> Option<(f64, f64)> {
+    let mut denominators = Vec::new();
+    if growth(f, var, &mut denominators)? > -1.0 {
+        return None;
+    }
+    let none = Params::new();
+    let mut found: Option<(f64, f64)> = None;
+    for q in denominators {
+        let d1 = crate::diff::diff(q, var).ok()?;
+        let curve = constant_only(&crate::diff::diff(&d1, var).ok()?, &none).filter(|c| *c != 0.0)?;
+        let at0 = |e: &Expr| e.substitute(&|v| (v == var).then(|| Expr::Num(0.0)));
+        // パラメータの入った幅・中心は、値が動くと置き換えが合わなくなるので入れない
+        let (slope0, q0) = (constant_only(&at0(&d1), &none)?, constant_only(&at0(q), &none)?);
+        let (c, h2) = (-slope0 / curve, 2.0 * (q0 - slope0 * slope0 / (2.0 * curve)) / curve);
+        if !(c.is_finite() && h2.is_finite() && h2 > 0.0) {
+            return None;
+        }
+        let h = h2.sqrt();
+        match found {
+            Some((c1, h1)) if (c1 - c).abs() > 1e-9 * h || (h1 - h).abs() > 1e-9 * h => return None,
+            _ => found = Some((c, h)),
+        }
+    }
+    found
+}
+
 /// 座標（パラメータでない変数）だけを使う式 `e` が座標の 1 次式 $\alpha + \sum_i \beta_i x_i$ なら、その短い式
 /// （係数が整数に 10⁻¹² まで近ければ整数にする）。原点と単位の点で係数を求め、ほかの 3 点で確かめる（相対 10⁻¹²）
 fn affine_center(e: &Expr) -> Option<Expr> {

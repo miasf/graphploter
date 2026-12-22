@@ -382,6 +382,9 @@ fn narrow_peak_curves_are_unbroken() {
         ("y=@int(t,0,x) e^(-(t-5)^2/0.0001)", -20.0, 120.0, (6.0, 120.0, NARROW)),
         ("y=@int(t,0,10) e^(-(t-x)^2/0.01)", -5.0, 15.0, (0.6, 9.4, WIDE)),
         ("y=@int(t,0,10) e^(-(t-x)^2/0.0001)", -5.0, 15.0, (0.2, 9.8, NARROW)),
+        // #376: 幅 1 の山を遠くまで
+        ("y=@int(t,0,x) e^(-t^2)", -1000.0, 2000.0, (10.0, 2000.0, 5.0 * WIDE)),
+        ("y=@int(t,0,x) e^(-(t-5)^2)", -1000.0, 2000.0, (20.0, 2000.0, 10.0 * WIDE)),
     ] {
         let m = plot(
             src, &[lo, hi, -1.0, 1.0, -3.0, 3.0], 40, 24, "t", &[0.0, 5.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3],
@@ -443,4 +446,144 @@ fn narrow_peak_split_times() {
         eprintln!("{src}: {ms:.1} ms（幅の広い山 {wide:.1} ms の {:.2} 倍）", ms / wide);
         assert!(ms <= 4.0 * wide, "{src}: {ms:.1} ms（幅の広い山 {wide:.1} ms）");
     }
+}
+
+/// 誤差関数（テストの中だけの独立な計算: |x| < 3 はテイラー級数、それより遠くは連分数）
+fn erf(x: f64) -> f64 {
+    let z = x.abs();
+    let v = if z < 3.0 {
+        let (mut term, mut sum) = (z, z);
+        for n in 1..200 {
+            term *= -z * z / n as f64;
+            sum += term / (2 * n + 1) as f64;
+        }
+        2.0 / std::f64::consts::PI.sqrt() * sum
+    } else {
+        let mut f = z;
+        for k in (1..=60).rev() {
+            f = z + 0.5 * k as f64 / f;
+        }
+        1.0 - (-z * z).exp() / (std::f64::consts::PI.sqrt() * f)
+    };
+    v.copysign(x)
+}
+
+/// 式を x・y の関数として展開・命令列にした値（実数でなければ NaN）
+fn surface_values(src: &str, xs: &[f64], ys: &[f64]) -> Vec<f64> {
+    let params = Params::new();
+    let _d = expand::install(expand::Defs::parse("", &params));
+    let e = graph_core::parser::parse(src).unwrap_or_else(|e| panic!("{src}: {e}"));
+    let e = expand::expand(&e, &params).unwrap_or_else(|e| panic!("{src}: {e}"));
+    let p = Program::compile_with(&e, &["x", "y"], &params).unwrap_or_else(|e| panic!("{src}: {e}"));
+    let mut out = vec![num_complex::Complex64::new(0.0, 0.0); xs.len()];
+    p.eval_batch(&[xs, ys], &mut out);
+    out.iter().map(|c| if c.im == 0.0 { c.re } else { f64::NAN }).collect()
+}
+
+/// 山の近くから 10⁹ まで、正と負の x
+fn near_and_far() -> Vec<f64> {
+    let mut xs: Vec<f64> = (-80..=80).map(|k| k as f64 * 0.25).collect();
+    for k in 0..=70 {
+        let v = 20.0 * 10f64.powf(k as f64 * 0.11);
+        xs.extend([v, -v]);
+    }
+    xs
+}
+
+/// #376 の 1: 幅 1 以上の指数の山は、端がどれだけ遠くても値がある（前は x ≥ 251 ほどで値なし）。
+/// $\int_0^x e^{-t^2}dt = \frac{\sqrt\pi}{2}\operatorname{erf}x$ などの式と比べる
+#[test]
+fn wide_gaussian_at_any_distance() {
+    let half = 0.5 * std::f64::consts::PI.sqrt();
+    let s2 = std::f64::consts::SQRT_2;
+    let xs = near_and_far();
+    close("@int(t,0,x) e^(-t^2)", &xs, |x| half * erf(x));
+    close("@int(t,x,0) e^(-t^2)", &xs, |x| -half * erf(x));
+    close("@int(t,0,x) exp(-t^2)", &xs, |x| half * erf(x));
+    close("@int(t,0,x) e^(-(t-5)^2)", &xs, |x| half * (erf(x - 5.0) + erf(5.0)));
+    close("@int(t,0,x) e^(-(t-5)^2/9)", &xs, |x| 3.0 * half * (erf((x - 5.0) / 3.0) + erf(5.0 / 3.0)));
+    close("@int(t,-∞,x) e^(-t^2/2)/sqrt(2π)", &xs, |x| 0.5 * (1.0 + erf(x / s2)));
+    close("@int(t,x,∞) e^(-t^2/2)/sqrt(2π)", &xs, |x| 0.5 * (1.0 - erf(x / s2)));
+    // 多項式の因子: ∫_0^x t² e^{−t²} dt = √π/4 erf x − x/2 e^{−x²}
+    close("@int(t,0,x) t^2 e^(-t^2)", &xs, |x| 0.5 * half * erf(x) - 0.5 * x * (-x * x).exp());
+    // 両端が式（窓に寄せない。区間が狭いので値はある）・端の式が 1 次式でない・山が 2 つ
+    close("@int(t,x,x+1) e^(-t^2)", &xs, |x| half * (erf(x + 1.0) - erf(x)));
+    close("@int(t,0,x^2) e^(-t^2)", &xs, |x| half * erf(x * x));
+    close("@int(t,0,x)(e^(-(t-3)^2) + e^(-(t+4)^2))", &xs, |x| {
+        half * (erf(x - 3.0) + erf(3.0) + erf(x + 4.0) - erf(4.0))
+    });
+    // 跳びと山: 窓の中の跳び（t = 1・−2）と、窓の外の跳び（t = 100・−40）
+    close("@int(t,0,x) e^(-t^2) sign(t-1)", &xs, |x| half * if x > 1.0 { erf(x) - 2.0 * erf(1.0) } else { -erf(x) });
+    close("@int(t,0,x) e^(-t^2) sign(t+2)", &xs, |x| half * if x < -2.0 { -erf(x) - 2.0 * erf(2.0) } else { erf(x) });
+    close("@int(t,0,x) e^(-t^2) sign(t-100)", &xs, |x| -half * erf(x));
+    close("@int(t,0,x) e^(-t^2) sign(t+40)", &xs, |x| half * erf(x));
+    // 細い山（#365）も同じ
+    close("@int(t,0,x) e^(-(t-5)^2/0.0001)", &xs, |x| 0.01 * half * (erf((x - 5.0) * 100.0) + 1.0));
+}
+
+/// #376: 窓に寄せるのは、中身のどの項も指数の山のときだけ。遠くで 0 にならない項があれば、寄せずに今までどおりの値
+#[test]
+fn bodies_with_a_tail_are_not_clamped() {
+    let half = 0.5 * std::f64::consts::PI.sqrt();
+    let xs = [-60.0, -40.0, -29.0, -3.0, 2.0, 29.0, 40.0, 60.0];
+    close("@int(t,0,x)(e^(-t^2) + 1)", &xs, |x| half * erf(x) + x);
+    close("@int(t,0,x)(e^(-t^2) + 1/(1+t^2))", &xs, |x| half * erf(x) + x.atan());
+    // e^{10t−25} e^{−t²} の本当の山は t = 5
+    close("@int(t,0,x) e^(10t-25) e^(-t^2)", &[-3.0, 2.0, 5.0], |x| half * (erf(x - 5.0) + erf(5.0)));
+    // 窓が決まる中身・決まらない中身（e^{60t} e^{−t²} の本当の山 t = 30 は t² の山の窓の外。パラメータ a で動く山も入れない）
+    let window = |src: &str| graph_core::breakpoints::vanishing_window(&graph_core::parser::parse(src).unwrap(), "t", 28.0);
+    assert_eq!(window("e^(-t^2)"), Some((-28.0, 28.0)));
+    assert_eq!(window("x t^2 cos(t) e^(-t^2)"), Some((-28.0, 28.0)));
+    assert_eq!(window("e^(-(t-5)^2) - e^(-(t+4)^2)/2"), Some((-32.0, 33.0)));
+    for src in ["e^(60t) e^(-t^2)", "e^(-t^2) + 1", "e^(-t^2) + 1/(1+t^2)", "e^(-t^2)/(t-50)", "e^(t^2)", "e^(-t)", "e^(-(t-a)^2)", "e^(-(t-x)^2)", "1/(1+t^2)", "x"] {
+        assert_eq!(window(src), None, "{src}");
+    }
+}
+
+/// #376 の 2: 裾の長い細い山は $t = c + h\sinh v$ の置き換えで、x = 10⁷ まで値がある（前は x ≥ 2800 ほどで値なし）。arctan の式と比べる
+#[test]
+fn narrow_long_tail_up_to_ten_million() {
+    let xs: Vec<f64> = near_and_far().into_iter().filter(|x| x.abs() <= 1e7).collect();
+    for (src, c, h) in [
+        ("@int(t,0,x) 1/(0.01+(t-5)^2)", 5.0, 0.1),
+        ("@int(t,0,x) 1/(0.0001+(t-5)^2)", 5.0, 0.01),
+        ("@int(t,0,x) 1/(0.25+t^2)", 0.0, 0.5),
+        ("@int(t,0,x) 2/(0.02+2(t+3)^2)", -3.0, 0.1),
+    ] {
+        close(src, &xs, |x: f64| (((x - c) / h).atan() + (c / h as f64).atan()) / h);
+    }
+    close("@int(t,x,0) 1/(0.01+(t-5)^2)", &xs, |x| -10.0 * (((x - 5.0) / 0.1).atan() + 50f64.atan()));
+    // 2 乗の分母: ∫ dt/(h² + t²)² = t/(2h²(h² + t²)) + arctan(t/h)/(2h³)
+    close("@int(t,0,x) 1/(0.25+t^2)^2", &xs, |x| 2.0 * x / (0.25 + x * x) + 4.0 * (2.0 * x).atan());
+    // 分子に t（遠くで 1/t）: ½ log((0.25 + x²)/0.25)
+    close("@int(t,0,x) t/(0.25+t^2)", &xs, |x| 0.5 * (1.0 + 4.0 * x * x).ln());
+}
+
+/// #376: 複素数の道の asinh も、負の大きい値で桁落ちしない（奇関数）
+#[test]
+fn complex_asinh_is_accurate_on_the_negative_side() {
+    for x in [-1e9f64, -3e7, -1e3, -2.0, -1e-3, 0.0, 2.0, 1e9] {
+        let v = graph_core::functions::Func::Asinh.call(&[num_complex::Complex64::new(x, 0.0)]);
+        assert!((v.re - x.asinh()).abs() <= 1e-14 * (1.0 + x.asinh().abs()) && v.im == 0.0, "asinh({x}) = {v}");
+    }
+}
+
+/// #376 の 3: 端が式の動く山の曲面 $z = \int_0^x e^{-(t-y)^2}dt = \frac{\sqrt\pi}{2}(\operatorname{erf}(x-y) + \operatorname{erf}y)$ は、
+/// 既定の範囲 ±10 の全部の点で値がある（前は角で値なし）。山の中心が決まった曲面は、もっと遠くても値がある
+#[test]
+fn gaussian_surfaces_have_values_everywhere() {
+    let half = 0.5 * std::f64::consts::PI.sqrt();
+    let check = |src: &str, range: f64, want: &dyn Fn(f64, f64) -> f64| {
+        let grid: Vec<(f64, f64)> =
+            (0..=80).flat_map(|i| (0..=80).map(move |j| (range * (i as f64 / 40.0 - 1.0), range * (j as f64 / 40.0 - 1.0)))).collect();
+        let (xs, ys): (Vec<f64>, Vec<f64>) = grid.iter().copied().unzip();
+        for (&(x, y), v) in grid.iter().zip(surface_values(src, &xs, &ys)) {
+            let w = want(x, y);
+            assert!((v - w).abs() <= 1e-8 * (1.0 + w.abs()), "{src}（{x}, {y}）: {v}（正しくは {w}）");
+        }
+    };
+    check("@int(t,0,x) e^(-(t-y)^2)", 10.0, &|x, y| half * (erf(x - y) + erf(y)));
+    check("@int(t,0,x) e^(-(t-y)^2)", 12.0, &|x, y| half * (erf(x - y) + erf(y)));
+    check("@int(t,0,x) y e^(-(t-1)^2)", 1000.0, &|x, y| y * half * (erf(x - 1.0) + erf(1.0)));
+    check("@int(t,0,x) y e^(-t^2)", 1000.0, &|x, y| y * half * erf(x));
 }
