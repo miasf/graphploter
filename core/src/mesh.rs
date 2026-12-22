@@ -9157,8 +9157,8 @@ pub(crate) fn explicit_curve_passes(
     let mut positions = Vec::new();
     let mut marks = Vec::new();
     let mut left = (lo, None);
-    for (right, next) in breaks.iter().map(|b| ((b.x, b.sides[0]), Some((b.x, b.sides[1]))))
-        .chain(std::iter::once(((hi, None), None)))
+    for (right, next, marked) in breaks.iter().map(|b| ((b.x, b.sides[0]), Some((b.x, b.sides[1])), b.ends.is_none()))
+        .chain(std::iter::once(((hi, None), None, false)))
     {
         if right.0 > left.0 || breaks.is_empty() {
             let eval = |xs: &[f64]| {
@@ -9176,7 +9176,8 @@ pub(crate) fn explicit_curve_passes(
             positions.extend(crate::origin::seq32(curve_nd_passes(&eval, 3, (left.0, right.0), n, tol, passes)));
         }
         if let Some(next) = next {
-            for y in [right.1, next.1].into_iter().flatten() {
+            // 跳びの端の ○● は、値を含むかで分けて lib.rs の `curve_ends` が置く
+            for y in [right.1, next.1].into_iter().flatten().filter(|_| marked) {
                 let p = crate::origin::p32(point(right.0, y));
                 if p.iter().all(|v| v.is_finite()) && marks.last_chunk::<3>() != Some(&p) {
                     marks.extend(p);

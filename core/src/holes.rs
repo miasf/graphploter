@@ -16,6 +16,10 @@ pub(crate) struct Break {
     pub sides: [Option<f64>; 2],
     /// その点だけで定義された値（場合分けの `x = 0.025` の行。左右の極限のどちらとも違う。#158）。黒丸で描く
     pub value: Option<f64>,
+    /// 跳びの端（[`jumps`]。文書 25 の FV20）なら、左右の端がその点の値を含むか。含む端は ●、含まない端は ○
+    pub ends: Option<[bool; 2]>,
+    /// `value` の所に、○ と同じ大きさの ● を描くか（跳びの値が左右どちらの極限とも違うとき）
+    pub dot: bool,
 }
 
 fn samples(program: &Program, inputs: &[&[f64]]) -> Vec<f64> {
@@ -327,7 +331,7 @@ pub(crate) fn curve(
             if valued[i] {
                 let y = isolated.iter().find(|(ix, _)| (*ix as f32) == (x as f32)).map_or(f64::NAN, |c| c.1);
                 let alone = y.is_finite() && sides.iter().all(|s| s.is_none_or(|v| differs(v, y)));
-                return alone.then_some(Break { x, sides, value: Some(y) });
+                return alone.then_some(Break { x, sides, value: Some(y), ends: None, dot: false });
             }
             if corner[i] {
                 // 折れ目: 左右の極限が違う（片側だけ無い）ときだけ、導関数が無い点として除く
@@ -335,12 +339,286 @@ pub(crate) fn curve(
                     [Some(l), Some(r)] => differs(l, r),
                     [l, r] => l.is_some() != r.is_some(),
                 };
-                return differ.then_some(Break { x, sides, value: None });
+                return differ.then_some(Break { x, sides, value: None, ends: None, dot: false });
             }
-            sides.iter().any(Option::is_some).then_some(Break { x, sides, value: None })
+            sides.iter().any(Option::is_some).then_some(Break { x, sides, value: None, ends: None, dot: false })
         })
         .take(MAX_MARKS)
         .collect()
+}
+
+/// 跳びの端の ○● を既定で出すか（文書 25 の FV20）。画面の ⚙ の既定と同じ 1 つのファイルから読む
+/// （`true` か `false` を書き換えるだけで、両方が切り替わる）
+pub(crate) const JUMP_ENDS: bool = include_bytes!("../../web/src/lib/views/jumpEnds.json")[0] == b't';
+
+/// 隣の跳びとの間がこれより狭い跳びには、丸を描かない（窓の幅に対する割合。画面の横が 1,200 画素のときの 12 画素。
+/// 計算エンジンは画素の数を知らないので、窓の幅だけから決める）
+const JUMP_GAP: f64 = 0.01;
+/// 1 次式でない中身の、跳ぶ所を探す格子の数（1 マスは [`JUMP_GAP`] よりずっと狭い）
+const JUMP_CELLS: usize = 800;
+/// 跳ぶ関数の中身を集める数の上限
+const MAX_STEPS: usize = 64;
+
+/// 跳ぶ関数の中身 $g$。$g$ が 0（`integers` なら整数）になる所で、値が跳びうる
+struct Step {
+    g: Expr,
+    integers: bool,
+    /// 見つけた所 $x$ と、そこでの $g$ の値
+    roots: Vec<(f64, f64)>,
+    /// 山・谷の頂上だけで届く所（`roots` にも入れる）と、頂上との差が丸めで消えない、いちばん近い距離
+    tops: Vec<(f64, f64)>,
+}
+
+/// 式の中の、跳ぶ関数（床・天井・四捨五入・余り・符号・ヘヴィサイド・場合分け）の中身
+fn steps(expr: &Expr, variable: &str) -> Vec<Step> {
+    let found = std::cell::RefCell::new(Vec::<Step>::new());
+    let push = |g: Expr, integers: bool| {
+        let mut out = found.borrow_mut();
+        if g.uses_var(variable) && out.len() < MAX_STEPS && !out.iter().any(|s| s.integers == integers && s.g == g) {
+            out.push(Step { g, integers, roots: Vec::new(), tops: Vec::new() });
+        }
+    };
+    let _ = expr.rewrite(&|node| {
+        match node {
+            Expr::Call(Func::Piece, args) => {
+                let mut factors = Vec::new();
+                piece_margins(args).for_each(|m| add_factors(m, &mut factors));
+                factors.into_iter().for_each(|g| push(g, false));
+            }
+            Expr::Call(f, args) => {
+                if let Some((g, integers)) = step_argument(*f, args) {
+                    push(g, integers);
+                }
+            }
+            _ => {}
+        }
+        None
+    });
+    found.into_inner()
+}
+
+/// 場合分け [条件の数 k, 厳密の印, 余裕 m₁, …, m_k, 値] の並びの、余裕の全部
+fn piece_margins(args: &[Expr]) -> impl Iterator<Item = &Expr> {
+    let mut rest = args;
+    std::iter::from_fn(move || {
+        let [Expr::Num(count), _, tail @ ..] = rest else { return None };
+        let count = *count as usize;
+        rest = tail.get(count + 1..)?;
+        Some(&tail[..count])
+    })
+    .flatten()
+}
+
+/// 場合分けのほかの跳ぶ関数の、中身と、整数ごとに跳ぶか
+fn step_argument(f: Func, args: &[Expr]) -> Option<(Expr, bool)> {
+    match (f, args) {
+        (Func::Floor | Func::Ceil, [g]) => Some((g.clone(), true)),
+        (Func::Round, [g]) => Some((crate::diff::add(g.clone(), Expr::Num(0.5)), true)),
+        (Func::Mod, [a, b]) => Some((crate::diff::div(a.clone(), b.clone()), true)),
+        (Func::Sign | Func::Heaviside, [g]) => Some((g.clone(), false)),
+        _ => None,
+    }
+}
+
+/// 傾きが定数の $g$ なら（傾き, $g(0)$）
+fn line_of(g: &Expr, variable: &str, params: &Params) -> Option<(f64, f64)> {
+    let slope = crate::diff::diff(g, variable).ok().filter(|d| !d.uses_var(variable))?;
+    let number = |e: &Expr| Program::compile_with(e, &[variable], params).ok().map(|p| samples(&p, &[&[0.0]])[0]).filter(|v| v.is_finite());
+    Some((number(&slope).filter(|m| *m != 0.0)?, number(g)?))
+}
+
+/// 符号の変わる 2 点の間の零点を、f64 の隣どうしまで詰める。極・跳びで符号が変わるだけの所は `None`
+fn bisect(f: impl Fn(f64) -> f64, [mut a, mut b]: [f64; 2]) -> Option<f64> {
+    let (mut fa, mut fb) = (f(a), f(b));
+    let start = fa.abs().max(fb.abs());
+    loop {
+        let m = a.midpoint(b);
+        if m == a || m == b {
+            break;
+        }
+        let fm = f(m);
+        if fm == 0.0 {
+            return Some(m);
+        }
+        if !fm.is_finite() {
+            return None;
+        }
+        if (fm > 0.0) == (fa > 0.0) {
+            (a, fa) = (m, fm);
+        } else {
+            (b, fb) = (m, fm);
+        }
+    }
+    (fa.abs().max(fb.abs()) <= 1e-9 * start).then_some(if fa.abs() < fb.abs() { a } else { b })
+}
+
+/// `step` の跳びうる所を [lo, hi] で探す。1 マスに 2 つ以上ある所（どれも隣との間が狭い）は、求めずに `crowd` へ入れる。
+/// 全部の跳びの間が `gap` より狭ければ偽
+fn find_roots(step: &mut Step, variable: &str, params: &Params, [lo, hi]: [f64; 2], gap: f64, crowd: &mut Vec<f64>) -> bool {
+    // 1 次式: 割り算 1 回で求める（窓の動かし方・格子によらない）
+    if let Some((slope, start)) = line_of(&step.g, variable, params) {
+        if !step.integers {
+            step.roots.push((-start / slope + 0.0, 0.0));
+            return true;
+        }
+        if 1.0 < gap * slope.abs() {
+            return false;
+        }
+        let ends = [slope * lo + start, slope * hi + start];
+        let (first, last) = (ends[0].min(ends[1]).floor(), ends[0].max(ends[1]).ceil());
+        for n in (0..=(last - first) as usize).map(|k| first + k as f64) {
+            step.roots.push(((n - start) / slope + 0.0, n));
+        }
+        return true;
+    }
+    let Ok(program) = Program::compile_with(&step.g, &[variable], params) else { return true };
+    let g = |x: f64| samples(&program, &[&[x]])[0];
+    let xs: Vec<f64> = (0..=JUMP_CELLS).map(|i| lo + (hi - lo) * (i as f64 / JUMP_CELLS as f64)).collect();
+    let ys = samples(&program, &[&xs]);
+    // y にいちばん近い、跳びうる値
+    let level = |y: f64| if step.integers { y.round() } else { 0.0 };
+    for (x, y) in xs.windows(2).zip(ys.windows(2)) {
+        let (low, high) = (y[0].min(y[1]), y[0].max(y[1]));
+        if !low.is_finite() || !high.is_finite() {
+            continue;
+        }
+        // 間にある、跳びうる値の最初と最後（端の点にちょうど乗るものは下で見る）
+        let (first, last) = if step.integers { (low.floor() + 1.0, high.ceil() - 1.0) } else { (0.0, 0.0) };
+        if !(low < first && first <= last && last < high) {
+            continue;
+        }
+        if first < last {
+            crowd.extend(x);
+        } else if let Some(root) = bisect(|t| g(t) - first, [x[0], x[1]]) {
+            step.roots.push((root, first));
+        }
+    }
+    let slope = std::cell::OnceCell::new();
+    for (x, y) in xs.windows(3).zip(ys.windows(3)) {
+        if !y.iter().all(|v| v.is_finite()) || y[0] == y[1] || y[1] == y[2] {
+            continue;
+        }
+        let n = level(y[1]);
+        if y[1] == n {
+            step.roots.push((x[1], n));
+            continue;
+        }
+        // 山・谷の頂上だけで届く所（⌊sin x⌋ の x = π/2）: 傾きが 0 の点を詰めて、値がちょうど n か見る
+        let (before, after) = (y[1] - y[0], y[2] - y[1]);
+        if (before > 0.0) == (after > 0.0) || (y[1] - n).abs() > (after - before).abs() {
+            continue;
+        }
+        let slope = slope.get_or_init(|| crate::diff::diff(&step.g, variable).ok().and_then(|d| Program::compile_with(&d, &[variable], params).ok()));
+        let Some(slope) = slope else { continue };
+        let at = |t: f64| samples(slope, &[&[t]])[0];
+        if (at(x[0]) > 0.0) == (at(x[2]) > 0.0) {
+            continue;
+        }
+        if let Some(top) = bisect(at, [x[0], x[2]]).filter(|&t| (g(t) - n).abs() <= 1e-12 * n.abs().max(1.0)) {
+            step.roots.push((top, n));
+            // 頂上から h 離れると |after − before| h² / (2 (マスの幅)²) だけ下がる
+            step.tops.push((top, (x[1] - x[0]) * (1e-13 * n.abs().max(1.0) / (after - before).abs()).sqrt()));
+        }
+    }
+    true
+}
+
+/// 跳びの点での式: `near` の所で跳ぶ関数の中身を、跳ぶ値ちょうどに置き換える（$3 \cdot \frac13$ のような丸めで、値を取り違えないように）
+fn snapped(expr: &Expr, steps: &[Step], near: &dyn Fn(f64) -> bool) -> Expr {
+    let root = |g: &Expr, integers: bool| {
+        let step = steps.iter().find(|s| s.integers == integers && s.g == *g)?;
+        step.roots.iter().find(|(x, _)| near(*x)).map(|(_, n)| *n)
+    };
+    expr.rewrite(&|node| match node {
+        Expr::Call(Func::Piece, args) => {
+            let mut out: Vec<Expr> = args.iter().map(|a| snapped(a, steps, near)).collect();
+            let mut at = 0;
+            while let Some(Expr::Num(count)) = args.get(at) {
+                let count = *count as usize;
+                for k in at + 2..(at + 2 + count).min(args.len()) {
+                    let mut factors = Vec::new();
+                    add_factors(&args[k], &mut factors);
+                    if factors.iter().any(|g| root(g, false).is_some()) {
+                        out[k] = Expr::Num(0.0);
+                    }
+                }
+                at += count + 3;
+            }
+            Some(Expr::Call(Func::Piece, out))
+        }
+        Expr::Call(f, args) => {
+            let (g, integers) = step_argument(*f, args)?;
+            let n = root(&g, integers)?;
+            Some(Expr::Num(match f {
+                Func::Round => (n - 0.5).round(),
+                Func::Mod | Func::Sign => 0.0,
+                Func::Heaviside => 0.5,
+                _ => n,
+            }))
+        }
+        _ => None,
+    })
+}
+
+/// 跳び（左右の極限が有限で違う点・そこだけ値が違う点）を `breaks`（[`curve`] の点）に足す（文書 25 の FV20）。
+/// どちらの端が値を含むかは、跳びの点での値で決める。隣の跳びとの間が窓の幅の [`JUMP_GAP`] 倍より狭いものは足さない
+/// （窓の少し外の跳びも隣に数えるので、窓を動かしても点いたり消えたりしない）。
+/// 跳ぶ関数の無い式では、式を 1 回たどるだけ
+pub(crate) fn jumps(
+    expr: &Expr, variable: &str, params: &Params, (lo, hi): (f64, f64), mut breaks: Vec<Break>, sample: impl Fn(&[f64]) -> Vec<f64>,
+) -> Vec<Break> {
+    let mut steps = steps(expr, variable);
+    let width = hi - lo;
+    if steps.is_empty() || !width.is_finite() || width <= 0.0 {
+        return breaks;
+    }
+    let gap = JUMP_GAP * width * (1.0 - 1e-9);
+    let reach = 1.5 * JUMP_GAP * width;
+    let mut crowd = Vec::new();
+    for step in &mut steps {
+        if !find_roots(step, variable, params, [lo - reach, hi + reach], gap, &mut crowd) {
+            return breaks;
+        }
+    }
+    let close = |a: f64, b: f64| (a - b).abs() <= 1e-12 * a.abs().max(width);
+    let mut places: Vec<f64> = steps.iter().flat_map(|s| s.roots.iter().map(|r| r.0)).filter(|x| (lo - reach..=hi + reach).contains(x)).collect();
+    places.sort_by(f64::total_cmp);
+    places.dedup_by(|a, b| close(*a, *b));
+    let mut others: Vec<f64> = places.iter().copied().chain(crowd.iter().copied()).chain(breaks.iter().map(|b| b.x)).collect();
+    others.sort_by(f64::total_cmp);
+    let differs = |a: f64, b: f64| (a - b).abs() > 1e-7 * a.abs().max(b.abs()).max(1.0);
+    let mut found: Vec<Break> = Vec::new();
+    for &x in &places {
+        let nearest = others.iter().map(|o| (o - x).abs()).filter(|d| *d > 1e-12 * x.abs().max(width)).fold(width, f64::min);
+        let radius = nearest.min(x.abs().max(1.0)) / 8.0;
+        let nearby = steps.iter().flat_map(|s| &s.tops).filter(|t| close(t.0, x)).map(|t| t.1).fold(0.0, f64::max);
+        let sides = [-1.0, 1.0].map(|direction| {
+            finite_ray(radius, |ds| {
+                let xs: Vec<f64> = ds.iter().map(|d| x + direction * d).collect();
+                sample(&xs).into_iter().zip(xs).map(|(y, t)| if (t - x).abs() <= nearby { f64::NAN } else { y }).collect()
+            })
+        });
+        let [Some(left), Some(right)] = sides else { continue };
+        let value = Program::compile_with(&snapped(expr, &steps, &|r| close(x, r)), &[variable], params).ok().map(|p| samples(&p, &[&[x]])[0]).filter(|y| y.is_finite());
+        let ends = [left, right].map(|side| value.is_some_and(|y| !differs(y, side)));
+        let alone = value.filter(|_| ends == [false; 2]);
+        if differs(left, right) || alone.is_some() {
+            found.push(Break { x, sides, value: alone, ends: Some(ends), dot: alone.is_some() });
+        }
+    }
+    let spots: Vec<f64> = found.iter().map(|b| b.x).chain(crowd).collect();
+    for jump in found {
+        if !(lo..=hi).contains(&jump.x) || spots.iter().any(|s| *s != jump.x && (s - jump.x).abs() < gap) {
+            continue;
+        }
+        match breaks.iter_mut().find(|b| close(b.x, jump.x)) {
+            // 値の無い点・1 点だけの値は、もう ○ を描いている。値の ● だけを足す
+            Some(b) => b.dot = b.value.is_some(),
+            None => breaks.push(jump),
+        }
+    }
+    breaks.sort_by(|a, b| a.x.total_cmp(&b.x));
+    breaks
 }
 
 fn isolated_zeros<const N: usize>(

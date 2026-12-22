@@ -1246,6 +1246,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       ...(limitSourceTarget?.length ? { limitSourceTarget } : {}),
       ...(holesTarget?.length ? { holesTarget } : {}),
       ...(marks.length > 0 ? { marks, marksTarget } : {}),
+      ...(r.jump_marks > 0 ? { jumpMarks: r.jump_marks } : {}),
       ...(setInfo.length > 0 ? { setInfo } : {}),
       ...(setInfo.length > 0 && req.boundary?.paint ? { setPaint: true, setOutside } : {}),
       ...(setProbe.length > 0 ? { setProbe } : {}),

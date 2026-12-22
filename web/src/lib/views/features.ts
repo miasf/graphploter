@@ -25,6 +25,13 @@ export function isCurveRow(item: Row): boolean {
   return !item.error && /^(?:.* の定義（)?y = [^（）]*\(x\)/.test(item.kind ?? '')
 }
 
+/** 跳びの端の丸が付く行か: 変数の文字によらない 1 変数の関数のグラフ（`x = f(y)` も）と、定義域を付けたもの（`y = …, 0 < x < 3`） */
+function canJump(item: Row): boolean {
+  const kind = item.kind ?? ''
+  if (item.error) return false
+  return /^(?:.* の定義（)?[^ （）]+ = [^ （）]*\([^ ,（）]+\)/.test(kind) || (kind.startsWith('陰関数の曲線（不等式で切り取り') && /^\s*(?:[a-zA-Z]|[a-zA-Z]\\left\([a-z]\\right\)|[a-zA-Z]\([a-z]\))\s*=/.test(item.latex))
+}
+
 /** 数列の点の行か */
 export function isSequenceRow(item: Row): boolean {
   return !item.error && /（数列の点/.test(item.kind ?? '')
@@ -36,9 +43,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // 音（FV9）: 1 変数の関数の行と、数列の行
     case 'sound':
       return isCurveRow(item) || isSequenceRow(item)
-    // 跳びの端の ○●（FV20）: 1 変数の関数の行
+    // 跳びの端の ○●（FV20）: 1 変数の関数の行（定義域つき・x = g(y) も）
     case 'jumps':
-      return isCurveRow(item)
+      return canJump(item)
     default:
       // 描いた機能は計算エンジンが知らせる。誤りのとき（絵が無い）は、書いてある命令の名前で決める
       return item.scene ? item.scene.feature === feature : named(item.latex).includes(feature)
