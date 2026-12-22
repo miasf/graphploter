@@ -23,6 +23,8 @@ use crate::views::{unwritten, written, Arg, Row, Shaped};
 const HULL: &str = "hull(";
 /// 三角形・領分の 1 つずつに、たたいたときの札を付ける点の数（これより多いと、1 つずつはたたけない大きさ）
 const TAGGED: usize = 5_000;
+/// 番号ごとの色の数（`web/src/lib/rasterColor.ts` の CLASS_COLORS のうち、互いに見分けやすい初めの 7 色）
+const COLORS: u32 = 7;
 /// 時間を見る間に足す点の数
 const CHUNK: usize = 2_000;
 
@@ -318,8 +320,10 @@ pub(super) fn delaunay(row: &Row) -> Result<Shaped, String> {
             scene.note("三角形をたたくと、その外接円を描きます");
         }
     }
-    scene.line(Layer::new(Role::Main, &segments(row, p, &edges)).named("辺"));
-    if row.settings.on("tree", false) && !edges.is_empty() {
+    // 最小全域木を重ねるときは、三角形の辺を細くうすく
+    let tree = row.settings.on("tree", false) && !edges.is_empty();
+    scene.line(Layer::new(if tree { Role::Aux } else { Role::Main }, &segments(row, p, &edges)).named("辺"));
+    if tree {
         let tree = spanning_tree(p, &edges);
         let long: f64 = tree.iter().map(|[a, b]| distance(p[*a as usize], p[*b as usize])).sum();
         scene.line(Layer::new(Role::Result, &segments(row, p, &tree)).named("最小全域木"));
@@ -347,6 +351,18 @@ fn whole_area(p: &[P2], k: u32, near: &[u32], own: &[Corner], frame: [f64; 4]) -
     })
 }
 
+/// 領分の色の番号: 点の番号の色（画面の色は [`COLORS`] 通り）から始めて、もう決めた隣と違う色まで進める。
+/// 点を動かしても、隣が変わらなければ色は変わらない
+fn colors(order: &[u32], near: &[Vec<u32>]) -> Vec<u32> {
+    let mut out = vec![u32::MAX; near.len()];
+    for &k in order {
+        let used: Vec<u32> = near[k as usize].iter().map(|&o| out[o as usize]).collect();
+        let free = (0..COLORS).map(|c| (k + c) % COLORS).find(|c| !used.contains(c));
+        out[k as usize] = free.unwrap_or(k % COLORS);
+    }
+    out
+}
+
 /// `voronoi(P)`: 平面を、いちばん近い点ごとに分ける
 pub(super) fn voronoi(row: &Row) -> Result<Shaped, String> {
     let arg = argument(row, "voronoi")?;
@@ -367,6 +383,7 @@ pub(super) fn voronoi(row: &Row) -> Result<Shaped, String> {
     let mut layer = Layer { palette: Palette::Class, ..Default::default() };
     let mut order: Vec<u32> = d.sites().to_vec();
     order.sort_unstable();
+    let colors = colors(&order, &near);
     for &k in &order {
         let near = &near[k as usize];
         let c = cell(p, k, near, frame);
@@ -381,15 +398,19 @@ pub(super) fn voronoi(row: &Row) -> Result<Shaped, String> {
         }
         layer.pieces.push(faces.len() as u32);
         fan(row, &c.iter().map(|c| c.at).collect::<Vec<_>>(), &mut faces);
-        layer.values.resize(faces.len(), k as f32);
+        layer.values.resize(faces.len(), colors[k as usize] as f32);
         if order.len() <= TAGGED {
             let size = if outer[k as usize] { None } else { whole_area(p, k, near, &c, frame) };
             let size = size.map_or("限りなく広がる".into(), |a| format!("面積 {}", shown(a, 4)));
             layer.tags.push(format!("{} の領分: {size}", at_text(p[k as usize])));
         }
     }
-    if row.settings.on("colors", true) && !faces.is_empty() {
+    if !faces.is_empty() {
         layer.points = faces.iter().flatten().copied().collect();
+        if !row.settings.on("colors", true) {
+            // 色なしでも、たたいて面積が見え、「面の濃さ」の欄も残る（⚙ の項目の位置が動かない）
+            (layer.role, layer.values, layer.palette) = (Role::Faint, Vec::new(), Palette::default());
+        }
         scene.fill(layer);
     }
     scene.line(Layer::new(Role::Main, &borders).named("境目"));

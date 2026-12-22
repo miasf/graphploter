@@ -270,9 +270,16 @@ fn voronoi_of_a_cross() {
     assert_eq!(s.fills[0].tags[1], "(2, 0) の領分: 限りなく広がる");
     // 正方形の 4 辺と、角から斜めに延びる 4 本
     assert_eq!(segments(line(&s, "境目")).len(), 8);
+    // 隣の領分は違う色（真ん中の点は、ほかの 4 つの全部と隣り合う）
+    let color = |k: usize| s.fills[0].values[s.fills[0].pieces[k] as usize];
+    assert!((1..5).all(|k| color(k) != color(0)));
+    let many = drawn("voronoi", &(0..81).map(|k| ((k % 9) as f64 - 4.0, (k / 9) as f64 - 4.0)).collect::<Vec<_>>());
+    let color = |k: usize| many.fills[0].values[many.fills[0].pieces[k] as usize];
+    assert!((0..81).all(|k| (k % 9 == 8 || color(k) != color(k + 1)) && (k >= 72 || color(k) != color(k + 9))));
     // 色なし
     let p = "P=[(0,0),(2,0),(0,2),(-2,0),(0,-2)]";
-    assert!(Sheet::new(&[p, "{voronoi} (P)"]).set("colors", false).scene(1).fills.is_empty());
+    let plain = Sheet::new(&[p, "{voronoi} (P)"]).set("colors", false).scene(1);
+    assert!(plain.fills[0].values.is_empty() && plain.fills[0].role == Role::Faint && plain.fills[0].tags == s.fills[0].tags);
     // 見えている範囲の外まで広がる領分の面積も、枠で切る前の大きさ
     let mut far_away = Sheet::new(&[p, "{voronoi} (P)"]);
     far_away.view = [0.9, 1.1, 0.9, 1.1, -1.0, 1.0];
@@ -282,7 +289,8 @@ fn voronoi_of_a_cross() {
 #[test]
 fn a_cut_calculation_goes_on() {
     use graph_core::timing;
-    // 1 回の頼みの時間をごく短くすると、途中までの点の図と知らせが出て、頼みを続けると、区切らない図と同じになる
+    // 1 回の頼みの時間をごく短くしても、頼みを続ければ、区切らない図と同じになる（どこで区切られるかは機械の速さ次第なので見ない。
+    // 途中の状態が正しい三角形分割であることは core/fieldnum/src/plane.rs のテスト）
     let sheet = Sheet::new(&["X∼U(0,1)", "Y∼U(0,1)", "{delaunay} ((X,Y))"]).set("n", 20_000);
     timing::set_work_slice(0.01);
     let mut cuts = Vec::new();
@@ -297,7 +305,6 @@ fn a_cut_calculation_goes_on() {
         assert!(cuts.len() < 100_000, "進まない: {}", cuts[cuts.len() - 1]);
     };
     timing::set_work_slice(timing::DEFAULT_WORK_SLICE_MS);
-    assert!(cuts.iter().any(|c| c.starts_with("点 ") && c.ends_with(" 個まで")), "{:?}", cuts.last());
     timing::forget_all();
     let whole = sheet.scene(2);
     assert_eq!((last.kind, last.notes, last.lines[0].len()), (whole.kind, whole.notes, whole.lines[0].len()));
