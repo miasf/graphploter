@@ -49,7 +49,7 @@ for (const [latex, saved, typed] of [
 }
 
 // 打った行の印: 波括弧の読みが変わる行に付く
-check('印', [R`\{\{1,2\},\{3\}\}`, R`F=\{\emptyset,\{0\}\}`, R`\{0\}\in F`, R`y=\{x\}`].map(isSingleSet), [true, true, true, false])
+check('印', [R`\{\{1,2\},\{3\}\}`, R`F=\{\emptyset,\{0\}\}`, R`\{0\}\in F`, R`y=\{x\}`].map((l) => isSingleSet(l)), [true, true, true, false])
 
 // 「次元を 4 にする」のボタンは、説明の文でも出る
 check('次元の案内', neededDims('成分が 4 個の点の集合（次元を 4 にしてください。切り口か影を描けます） · 3 ms'), 4)

@@ -327,7 +327,7 @@ check('RD12 案内 AB+Ā C+BC', looksLikeLogic(raw`AB+\overline A C+BC`), true)
 check('RD12 案内 (A+B)\\overline{C}', looksLikeLogic(raw`\left(A+B\right)\overline{C}`), true)
 check('RD12 共役は案内しない', looksLikeLogic(raw`\overline{z}`), false)
 check('RD12 閉包 Ā は案内しない', looksLikeLogic(raw`\overline A`), false)
-check('RD12 小文字・数・関数は案内しない', [raw`xy+1`, raw`A+2B`, raw`\sin A+B`, raw`A=B`, raw`AB^2`, raw`A`].map(looksLikeLogic), [false, false, false, false, false, false])
+check('RD12 小文字・数・関数は案内しない', [raw`xy+1`, raw`A+2B`, raw`\sin A+B`, raw`A=B`, raw`AB^2`, raw`A`].map((l) => looksLikeLogic(l)), [false, false, false, false, false, false])
 check('RD12 minterms の文', text(raw`\operatorname{minterms}(x_1 \land \neg x_2 \lor x_3)`).startsWith('@minterms('), true)
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
