@@ -35,22 +35,14 @@ pub(super) fn find(map: &BTreeMap<String, Def>, lists: &BTreeMap<String, SetE>) 
     let mut uses: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut sets: BTreeSet<&String> = BTreeSet::new();
     for (name, def) in map {
-        let mut names = Names::default();
-        match def {
-            Def::Function { args, body } => names.bind(args.clone(), |n| n.expr(body)),
-            Def::Value(e) => names.expr(e),
-            Def::Set(s) => {
-                sets.insert(name);
-                names.set(s);
-            }
+        if matches!(def, Def::Set(_)) {
+            sets.insert(name);
         }
-        uses.entry(name.clone()).or_default().extend(names.out);
+        uses.entry(name.clone()).or_default().extend(names_in(def));
     }
     for (name, s) in lists {
         sets.insert(name);
-        let mut names = Names::default();
-        names.set(s);
-        uses.entry(name.clone()).or_default().extend(names.out);
+        uses.entry(name.clone()).or_default().extend(names_in_set(s));
     }
     if sets.is_empty() {
         return BTreeMap::new();
@@ -90,6 +82,36 @@ pub(super) fn find(map: &BTreeMap<String, Def>, lists: &BTreeMap<String, SetE>) 
         }
     }
     out
+}
+
+fn names_in(def: &Def) -> BTreeSet<String> {
+    let mut names = Names::default();
+    match def {
+        Def::Function { args, body } => names.bind(args.clone(), |n| n.expr(body)),
+        Def::Value(e) => names.expr(e),
+        Def::Set(s) => names.set(s),
+    }
+    names.out
+}
+
+fn names_in_set(s: &SetE) -> BTreeSet<String> {
+    let mut names = Names::default();
+    names.set(s);
+    names.out
+}
+
+/// 集合 s が、定義をたどって行き着く、たどれない集合の名前
+pub(super) fn reaches(s: &SetE, map: &BTreeMap<String, Def>, lists: &BTreeMap<String, SetE>, broken: &BTreeMap<String, String>) -> Option<String> {
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut next: Vec<String> = names_in_set(s).into_iter().collect();
+    while let Some(n) = next.pop() {
+        if broken.contains_key(&n) {
+            return Some(n);
+        }
+        next.extend(map.get(&n).map(names_in).into_iter().chain(lists.get(&n).map(names_in_set)).flatten().filter(|m| !seen.contains(m)));
+        seen.insert(n);
+    }
+    None
 }
 
 /// `start` から出て `start` に戻るいちばん短い道（両端も入れる）

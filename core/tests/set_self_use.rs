@@ -139,6 +139,18 @@ fn deep_chain_is_fine() {
     }
 }
 
+/// とても深い入れ子は、スタックがあふれる前に理由の文で止める（200 段までは読める）
+#[test]
+fn very_deep_chain_stops_with_a_reason() {
+    let mut lines = vec!["A_0 = ⦃(x,y)∣x^2+y^2≤4⦄".to_string()];
+    lines.extend((1..=400).map(|k| format!("A_{k} = A_{}∩⦃(x,y)∣y<3⦄", k - 1)));
+    let defs = lines.join("\n");
+    let sp = Space::standard();
+    assert_eq!(row("(1,0)∈A_200", &defs, &sp).unwrap(), "成り立つ（真）");
+    let e = row("(1,0)∈A_400", &defs, &sp).unwrap_err();
+    assert!(e.contains("入れ子が深すぎます"), "{e}");
+}
+
 /// A を 2 度定義した図の動きは変えない: それぞれの行は自分の右辺を描き、使う行は後の定義
 #[test]
 fn defined_twice_is_unchanged() {
@@ -148,7 +160,7 @@ fn defined_twice_is_unchanged() {
         row(l, defs, &sp).unwrap();
     }
     assert_eq!(row("(1,0)∈A", defs, &sp).unwrap(), "成り立たない（偽）");
-    // 自分を使う行が先にあり、後の行が普通の定義なら、名前 A は後の行（今までどおり、先の行は後の A を使って描ける）
+    // 自分を使う行が先にあり、後の行が普通の定義なら、名前 A は後の行（定義の表では後の行が勝つ。今までどおり）
     let defs = "A = A∖⦃(x,y)∣y>1⦄\nA = ⦃(x,y)∣x>0⦄";
     for l in defs.lines() {
         row(l, defs, &sp).unwrap();

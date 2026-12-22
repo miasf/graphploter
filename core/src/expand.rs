@@ -1949,6 +1949,15 @@ pub fn self_use_error(source: &str) -> Option<String> {
     defs.broken.get(name).cloned()
 }
 
+/// 集合 s が（定義をたどって）自分自身を使う集合に行き着くなら、その誤りの文（#387）
+pub(crate) fn broken_use(s: &crate::parser::SetE) -> Option<String> {
+    let defs = current();
+    if defs.broken.is_empty() {
+        return None;
+    }
+    cycles::reaches(s, &defs.map, &defs.lists, &defs.broken).inspect(|n| note_used(n)).and_then(|n| defs.broken.get(&n).cloned())
+}
+
 /// 集合として定義した名前（`S = ⦃1, 2⦄`・`A = {(x, y) ∣ …}`）か。使った定義には数えない（`@lb(S)` の読み分け。文書 21 の D5）
 pub fn is_set_name(name: &str) -> bool {
     let defs = current();
