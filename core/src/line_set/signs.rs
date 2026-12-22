@@ -208,6 +208,13 @@ impl<'a> Solver<'a> {
         Solver { var, params, size, near: f64::INFINITY, cells: Cell::new(0), limit: Cell::new((crate::timing::now_ms() + BUDGET_MS, FIXED_CELLS)), sampled: Cell::new(false) }
     }
 
+    /// 1 行の中で何度も解くときの、短い時間の道具（決まらない所は、呼ぶ側が標本で補う。文書 26 の SN11）
+    pub fn brief(var: &'a str, params: &'a Params, size: f64) -> Solver<'a> {
+        let s = Solver::new(var, params, size);
+        s.limit.set((crate::timing::now_ms() + 0.2 * BUDGET_MS, FIXED_CELLS / 5));
+        s
+    }
+
     /// 仕事を 1 つ数える。区切る時なら true
     pub fn out_of_time(&self) -> bool {
         let n = self.cells.get() + 1;

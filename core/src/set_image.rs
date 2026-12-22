@@ -13,10 +13,13 @@ use num_complex::Complex64;
 
 mod complex;
 mod discrete;
+mod ends;
 mod fraction;
 mod rational;
 
 pub(crate) use rational::in_union;
+
+pub(crate) use ends::join;
 
 pub struct Image {
     maps: Vec<Program>,
@@ -35,6 +38,8 @@ pub struct Image {
     line: Option<Box<Line>>,
     /// 閉包の行（`@cl(⦃…⦄)`。点の列には集積点を、曲線には開いた端に加わる点・線分を足す。文書 11 の PT3）
     closure: bool,
+    /// 曲線の端の ○ を決めるもの（文書 26 の SN11）
+    ends: ends::Ends,
 }
 
 /// [`Image::line`]: 変数は座標の 1 つ目で、スライダーは数にしてある
@@ -140,6 +145,8 @@ struct Boundary {
     scene: crate::boundary::SetScene,
     /// 像の成分ごとの [x, y, z, 1] の係数
     affine: Vec<[f64; 4]>,
+    /// 領域と、曲線・点の和か（文書 26 の SN11）: 縁の線と印を使う（曲線と点そのものは、枝の線・点で描いてある）
+    mixed: bool,
 }
 
 struct Part {
@@ -223,7 +230,8 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
     }
     // 有限集合・有限の整数の範囲の入力は、数え上げるか、組ごとに枝を分ける（文書 26 の SN9）
     let found = if color_item.is_none() { discrete::find(&items, &cond, plane, params, space)? } else { discrete::Found::No };
-    if let discrete::Found::Plot(plot) = found {
+    if let discrete::Found::Plot(mut plot) = found {
+        ends::join_images(&mut plot, params, space);
         return Ok(*plot);
     }
     if plane {
@@ -292,6 +300,7 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
         }
     };
     maps.iter().chain(&color).flat_map(Program::used_params).for_each(|n| record(n));
+    let ends = ends::Ends::new(if color_item.is_none() { ends::parts(&items, &clauses, params) } else { None });
     let boundary = boundary_of(&items, &clauses, names.len(), color_item.is_some(), &prepare, &coords, &consts);
     // 入力が 1 つで条件が「かつ」1 つ: 入力の条件を持っておく（点の列・曲線の閉包。文書 11 の PT3）
     let single = if names.len() == 1 && clauses.len() == 1 && color_item.is_none() {
@@ -447,6 +456,7 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
         single,
         line,
         closure: false,
+        ends,
     })))
 }
 
@@ -502,7 +512,8 @@ fn line_of(
     Ok(Some(Box::new(Line { clauses: out, bounds, linear: exact, map, var: coords[0].clone() })))
 }
 
-/// 1 対 1 のアフィン写像の像なら、入力側の所属の式（[`Image::boundary`]）。等式を含む条件（曲線・点）は作らない
+/// 1 対 1 のアフィン写像の像なら、入力側の所属の式（[`Image::boundary`]）。等式を含む条件（曲線・点）は、
+/// 領域との和のときだけ作る（文書 26 の SN11）
 fn boundary_of(
     items: &[Expr],
     clauses: &[Vec<crate::logic::Lit>],
@@ -512,7 +523,12 @@ fn boundary_of(
     coords: &[String; 3],
     consts: &Params,
 ) -> Option<Box<Boundary>> {
-    if colored || !(1..=2).contains(&inputs) || items.len() != inputs || clauses.iter().flatten().any(|l| l.op == Op::Eq) {
+    if colored || !(1..=2).contains(&inputs) || items.len() != inputs {
+        return None;
+    }
+    let curves = clauses.iter().filter(|c| c.iter().any(|l| l.op == Op::Eq)).count();
+    let mixed = curves > 0;
+    if curves == clauses.len() && mixed {
         return None;
     }
     let affine: Vec<[f64; 4]> = items.iter().map(|e| affine(&prepare(e), coords, consts)).collect::<Option<_>>()?;
@@ -520,17 +536,25 @@ fn boundary_of(
     if !(det.abs() > 1e-12 && det.is_finite()) || affine.iter().any(|a| a[2] != 0.0) {
         return None;
     }
+    let refs = coords.each_ref().map(String::as_str);
+    // 線の候補（等式の零点の線）では描けない、整数の点・面積のある等式は、縁の所属に入れない（○ は、和の全体で調べ直す）
+    let wide = |l: &crate::logic::Lit| {
+        let g = Expr::Bin(BinOp::Sub, Box::new(prepare(&l.l)), Box::new(prepare(&l.r)));
+        l.op == Op::Eq && (ends::is_integer(l) || Program::compile_with(&g, &refs, consts).map_or(true, |g| ends::has_area(&g)))
+    };
     let prepared: Vec<Vec<crate::logic::Lit>> = clauses
         .iter()
+        .filter(|c| !mixed || !c.iter().any(wide))
         .map(|c| c.iter().map(|l| crate::logic::Lit { l: prepare(&l.l), op: l.op, r: prepare(&l.r) }).collect())
         .collect();
-    let refs = coords.each_ref().map(String::as_str);
     let scene = crate::boundary::SetScene::from_lits(&prepared, inputs, &|e: &Expr| Program::compile_with(e, &refs, consts)).ok()?;
-    Some(Box::new(Boundary { scene, affine }))
+    Some(Box::new(Boundary { scene, affine, mixed }))
 }
 
-/// 入力側の境界の線・印を作って写す（[`Image::boundary`]）。戻り値は (実線, 破線, 白丸, 黒丸)（表示の座標）
-fn boundary_lines(bd: &Boundary, set: &ProgramSet, arity: usize, ctx: &Ctx) -> (Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>) {
+/// 入力側の境界の線・印を作って写す（[`Image::boundary`]）。戻り値は (実線, 破線, 白丸, 黒丸)（表示の座標）。
+/// 曲線の混ざるとき（[`Boundary::mixed`]）の白丸は、`candidates` に像の成分のまま入れる（和の全体で調べ直す）
+#[allow(clippy::type_complexity)]
+fn boundary_lines(bd: &Boundary, set: &ProgramSet, arity: usize, ctx: &Ctx, candidates: &mut Vec<f64>) -> (Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>) {
     let a = &bd.affine;
     let map = |pts: &[f32]| -> Vec<f32> { project(&evaluate_map(set, pts), arity, ctx) };
     // 表示範囲の、入力側の範囲（アフィン写像の逆で角を戻した箱）
@@ -556,7 +580,11 @@ fn boundary_lines(bd: &Boundary, set: &ProgramSet, arity: usize, ctx: &Ctx) -> (
     scene.set_view(&dom);
     if arity == 2 {
         let res = (ctx.implicit_resolution * 4).clamp(8, 1200);
-        let o = crate::boundary::outline_2d(&scene, dom, res);
+        let mut o = crate::boundary::outline_2d(&scene, dom, res);
+        if bd.mixed {
+            candidates.extend(evaluate_map(set, &std::mem::take(&mut o.holes)));
+            crate::split_thin_parts(&scene, &mut o, dom, res);
+        }
         return (map(&o.solid), map(&o.dashed), map(&o.holes), map(&o.marks));
     }
     // 数直線: 原子の符号・定義されるかが変わる所（4096 等分と二分法 64 回。いちばん短い小数に寄せる）で、中心と両隣の所属を見る
@@ -1283,11 +1311,25 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
     }
     let lines = if ctx.flat { crate::flat_finish(lines, true, false, 0.0) } else { lines };
     // 境界の線・白丸・黒丸（文書 11 の BD2。1 対 1 のアフィン写像の像だけ）
-    let (solid, dashed, holes, marks) = match &image.boundary {
-        _ if image.line.is_some() => (Vec::new(), Vec::new(), project(&line_holes, 1, ctx), Vec::new()),
-        Some(bd) if image.arity == image.inputs => boundary_lines(bd, &set, image.arity, ctx),
+    let mut candidates = Vec::new();
+    let (solid, dashed, mut holes, marks) = match &image.boundary {
+        _ if image.line.is_some() => (Vec::new(), Vec::new(), project(&ends::free(&image.ends, line_holes, ctx), 1, ctx), Vec::new()),
+        Some(bd) if image.arity == image.inputs => boundary_lines(bd, &set, image.arity, ctx, &mut candidates),
+        _ if image.arity == 1 && image.inputs > 1 => {
+            let open = ends::line_holes(&image.ends, (ctx.dom.lo[0], ctx.dom.hi[0]), ctx.set_terms.clamp(10, 100_000));
+            (Vec::new(), Vec::new(), project(&open, 1, ctx), Vec::new())
+        }
         _ => Default::default(),
     };
+    // 曲線の開いた端の ○（文書 26 の SN11）。切り口では、切る平面の上の点だけ
+    if image.arity >= 2 && !image.closure && image.color.is_empty() {
+        let mut open = project(&ends::holes(&image.ends, image.arity, &candidates, ctx), image.arity, ctx);
+        if ctx.flat {
+            let pos = ctx.flat_pos() as f32;
+            open = open.chunks_exact(3).filter(|p| !ctx.flat_slice || (p[2] - pos).abs() <= 1e-7).flat_map(|p| [p[0], p[1], 0.0]).collect();
+        }
+        holes.extend(open);
+    }
     let marks = if closure_dots.is_empty() { marks } else { closure_dots };
     // 点の色の値: 0 を中心にした発散型の色（青 −q 〜 白 0 〜 赤 q。q は |値| の 95 % の点が入る値）
     let value_range = color_set.as_ref().map(|_| {

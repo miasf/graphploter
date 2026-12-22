@@ -3000,7 +3000,10 @@ fn compile_solved(formula: &crate::parser::Formula, params: &Params, space: &Spa
     let quantified = crate::logic::has_quantifier(&formula, &lookup) || crate::logic::open_images(&formula, &lookup).is_some();
     let formula = eliminate_quantifiers(&formula, params, space)?;
     if quantified {
-        if let Some(plot) = wide_union(&formula, params, space)? {
+        if let Some(mut plot) = wide_union(&formula, params, space)? {
+            if let Plot::Multi(parts) = &mut plot {
+                crate::set_image::join(parts, &[], params, space);
+            }
             return Ok(plot);
         }
     }
@@ -3055,7 +3058,9 @@ fn compile_solved(formula: &crate::parser::Formula, params: &Params, space: &Spa
         }
     }
     if parts.len() > 1 && (images || has_plane) {
-        let plots = parts.iter().map(|part| crate::set_image::in_union(compile_formula(part, params, space)?)).collect::<Result<_, _>>()?;
+        let mut plots = parts.iter().map(|part| crate::set_image::in_union(compile_formula(part, params, space)?)).collect::<Result<Vec<_>, _>>()?;
+        // 曲線の端の ○ は、和の全体で決める（文書 26 の SN11）
+        crate::set_image::join(&mut plots, &parts, params, space);
         return Ok(Plot::Multi(plots));
     }
     let shown: Vec<String> = space.shown().to_vec();
@@ -3509,6 +3514,39 @@ fn topology_line(source: &str, params: &Params, space: &Space) -> Result<Option<
     }
 }
 
+type TopoTree = crate::logic::Topo<Vec<Vec<crate::logic::Lit>>>;
+
+/// どの「かつ」にも、座標の入った面積の無い等式があって、内部が空と言えるか（文書 26 の D6）。閉包・内部を取っても、和・共通部分でも同じ
+fn has_no_interior(t: &TopoTree, params: &Params, space: &Space) -> bool {
+    use crate::logic::{Op, Topo, TopoOp};
+    let thin = |l: &crate::logic::Lit| {
+        let g = Expr::Bin(BinOp::Sub, Box::new(l.l.clone()), Box::new(l.r.clone()));
+        l.op == Op::Eq
+            && shown_program(&g, params, space).is_ok_and(|p| (0..3).any(|k| p.uses_var_index(k)) && sample_values(&p, 40).iter().filter(|v| **v == 0.0).count() <= 2)
+    };
+    match t {
+        Topo::Leaf(cs) => cs.iter().all(|c| c.iter().any(thin)),
+        Topo::And(v) => v.iter().any(|a| has_no_interior(a, params, space)),
+        Topo::Or(v) => v.iter().all(|a| has_no_interior(a, params, space)),
+        Topo::Op(TopoOp::Closure | TopoOp::Interior, a) => has_no_interior(a, params, space),
+        Topo::Op(..) | Topo::Not(_) => false,
+    }
+}
+
+/// 木の中の、面積の無い集合の内部を空集合にする（曲線の中だけで考えた内部 = 端を除いた曲線にしない）
+fn drop_thin_interiors(t: TopoTree, params: &Params, space: &Space) -> TopoTree {
+    use crate::logic::{Topo, TopoOp};
+    let go = |a: TopoTree| drop_thin_interiors(a, params, space);
+    match t {
+        Topo::Op(TopoOp::Interior, a) if has_no_interior(&a, params, space) => Topo::Leaf(Vec::new()),
+        Topo::Op(op, a) => Topo::Op(op, Box::new(go(*a))),
+        Topo::Not(a) => Topo::Not(Box::new(go(*a))),
+        Topo::And(v) => Topo::And(v.into_iter().map(go).collect()),
+        Topo::Or(v) => Topo::Or(v.into_iter().map(go).collect()),
+        t => t,
+    }
+}
+
 /// ∂・閉包・内部・外部を含む集合を描く（文書 11 の BD3）。塗りは、∂ を空・閉包と内部を中身・外部を補集合にした式
 /// （[`crate::boundary::SetScene::fill_clauses`]）を今までの道で描き、線と印は位相の演算の木の所属の式（`scene`）で決める
 fn topology_formula(formula: &crate::parser::Formula, params: &Params, space: &Space) -> Result<Plot, String> {
@@ -3535,6 +3573,12 @@ fn topology_formula(formula: &crate::parser::Formula, params: &Params, space: &S
             })
             .collect::<Result<Vec<_>, String>>()
     })?;
+    // 面積の無い集合の内部は空（文書 26 の D6）
+    let whole = matches!(&tree, crate::logic::Topo::Op(crate::logic::TopoOp::Interior, a) if has_no_interior(a, params, space));
+    let tree = drop_thin_interiors(tree, params, space);
+    if whole {
+        crate::expand::add_note(if flat { "平面の中で、内部は空" } else { "空間の中で、内部は空" });
+    }
     let scene = crate::boundary::SetScene::from_topo(&tree, dims, &|e: &Expr| shown_program(e, params, space))?;
     if !flat && !scene.relative.is_empty() && matches!(scene.root, crate::boundary::Node::Boundary(_)) {
         return Err("曲面の縁 ∂S は、今は 3D 表示で描けません（積分の範囲には使えます）".into());

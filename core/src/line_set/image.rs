@@ -55,6 +55,21 @@ pub(crate) fn image(s: &Solver, f: &Expr, t: &LineSet, unknown: &[(f64, f64)], c
     set.clipped(clip.0, clip.1)
 }
 
+/// f を、折れ目・跳びの間ごとの、折れ目の無い式に分ける。戻り値の 2 つ目は、分けられなかった区間（文書 26 の SN11）
+#[allow(clippy::type_complexity)]
+pub(crate) fn regions(s: &Solver, f: &Expr, lo: f64, hi: f64) -> (Vec<(f64, f64, Expr)>, Vec<(f64, f64)>) {
+    let mut w = Work { s, found: Vec::new(), pending: Vec::new(), doubt: false };
+    let mut out = Vec::new();
+    w.regions(f, lo, hi, &mut out);
+    (out, w.pending.into_iter().map(|p| (p.0, p.1)).collect())
+}
+
+/// 折れ目の無い式の、x での片側の極限（`dir` は x から離れる向き、`defined` は x で値があるか）。求められなければ None
+pub(crate) fn one_side(s: &Solver, e: &Expr, x: f64, dir: f64, defined: bool) -> Option<f64> {
+    let prog = s.program(e)?;
+    Work { s, found: Vec::new(), pending: Vec::new(), doubt: false }.side(e, &prog, x, dir, defined)
+}
+
 impl Work<'_, '_> {
     fn point(&mut self, f: &Expr, t: f64) {
         let v = self.s.value(f, t).v;
