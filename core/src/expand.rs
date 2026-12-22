@@ -1965,6 +1965,16 @@ pub(crate) fn isolated<T>(f: impl FnOnce() -> T) -> T {
     out
 }
 
+/// `f` の間に使った定義とスライダーを、別に集める（外の記録にも足す。漸化式の段を覚えるとき。`views/recursion.rs`）
+pub(crate) fn recorded<T>(f: impl FnOnce() -> T) -> (T, Vec<String>, Vec<String>) {
+    let (used, params) = (USED.take(), USED_PARAMS.take());
+    let out = f();
+    let (new, more) = (USED.replace(used), USED_PARAMS.replace(params));
+    new.iter().for_each(|n| note_used(n));
+    note_params(&more);
+    (out, new, more)
+}
+
 /// 今の定義の表（厳密値の道 `exact::convert` が、展開の段を通らずに定義を読むため）
 pub(crate) fn current_defs() -> Rc<Defs> {
     current()
@@ -1981,6 +1991,11 @@ pub fn set_def(name: &str) -> Option<crate::parser::SetE> {
     if let Some(s) = crate::views::measure::named_set(name).or_else(|| crate::views::setmath::named_set(name)) {
         return Some(s);
     }
+    // 定義の中の、漸化式の段 C_k（文書 26 の SN17）は、使う所で番号を値にする
+    defined_set(name).map(|s| crate::views::limits::open(crate::views::recursion::settled(s)))
+}
+
+fn defined_set(name: &str) -> Option<crate::parser::SetE> {
     let defs = current();
     if let Some(reason) = defs.broken.get(name) {
         note_used(name);

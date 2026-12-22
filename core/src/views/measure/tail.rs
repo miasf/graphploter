@@ -13,7 +13,7 @@ use crate::parser::{Expr, Formula, Rel, SetE};
 /// 類の中の番号の文字
 const STEP: &str = "#step";
 /// 調べる周期の最大
-const PERIODS: i64 = 12;
+pub(in crate::views) const PERIODS: i64 = 12;
 /// 端の動きを見る、類の中の番号: 続いた所と、遠い所
 const NEAR: std::ops::Range<i64> = 1..100;
 const FAR: [f64; 6] = [1e3, 1e4, 1e5, 1e6, 3e6, 1e7];
@@ -132,6 +132,16 @@ enum Way {
     Away(i32),
 }
 
+/// 番号の式が、いつも 0 か（$c_n\cdot c_n-c_n^2$ のように、書き方が違って記号では消えないもの。標本の番号の全部で、丸めの大きさまで）
+pub(in crate::views) fn vanishes(parts: &[Expr], n: &str, params: &Params) -> bool {
+    let ks: Vec<f64> = NEAR.map(|m| m as f64).chain(FAR).collect();
+    let Some(v) = parts.iter().map(|e| exprs::values(e, n, &ks, params)).collect::<Option<Vec<_>>>() else { return false };
+    (0..ks.len()).all(|k| {
+        let (sum, size) = v.iter().fold((0.0, 0.0f64), |(s, m), c| (s + c[k], m.max(c[k].abs())));
+        sum.abs() <= 1e-13 * size
+    })
+}
+
 /// 段のある関数を使う式か
 fn stepped(e: &Expr) -> bool {
     use crate::functions::Func;
@@ -177,7 +187,7 @@ fn way(e: &Expr, n: &str, p: i64, j: i64, params: &Params) -> Option<Way> {
 }
 
 /// 葉 1 つの、類の中での極限（番号が大きくなると、どの点も入りっぱなしか、出たまま）
-fn limit_leaf(s: &SetE, n: &str, p: i64, j: i64, params: &Params) -> Option<SetE> {
+pub(in crate::views) fn limit_leaf(s: &SetE, n: &str, p: i64, j: i64, params: &Params) -> Option<SetE> {
     if !uses(s, n) {
         return Some(s.clone());
     }
@@ -232,7 +242,7 @@ struct Count {
 }
 
 /// 葉が、類の中でどう変わるか: 増える（1）・減る（−1）・変わらない（0）。どちらでもなければ None
-fn growth(s: &SetE, n: &str, at: &dyn Fn(f64) -> f64, params: &Params) -> Option<i32> {
+pub(in crate::views) fn growth(s: &SetE, n: &str, at: &dyn Fn(f64) -> f64, params: &Params) -> Option<i32> {
     if !uses(s, n) {
         return Some(0);
     }
@@ -317,7 +327,7 @@ struct Endless {
 }
 
 /// 番号の条件（$n \in \mathbb N$・$1 \le n \le \infty$・$n \equiv 1$ など）が、終わりの無い等差の列なら、初めと差
-pub(super) fn endless_count(n: &str, cond: &Formula, params: &Params) -> Option<(i64, i64)> {
+pub(in crate::views) fn endless_count(n: &str, cond: &Formula, params: &Params) -> Option<(i64, i64)> {
     let mut parts = Vec::new();
     crate::relation::conjuncts(cond, &mut parts);
     let is_n = |e: &Expr| matches!(e, Expr::Var(v) if v == n);

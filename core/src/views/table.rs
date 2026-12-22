@@ -635,16 +635,24 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let name = plain_name(first);
     let mut s = Scene::new("表");
     if let Some(name) = &name {
+        // 集合の漸化式の段（初めの段から）
+        if let Some(r) = super::families::recursion(name) {
+            let [_, n] = args.as_slice() else { return Err(format!("集合の漸化式 {name} は、table({name}, 段の数) と書いてください")) };
+            crate::expand::note_used(name);
+            let n = count(row, &n.text, "段の数", &mut s)?;
+            let start = row.settings.text("zero").map_or(super::recursion::first(&r), |_| first_index(row));
+            return stacked(row, s, n, name, start, |k| Ok(Bands::of(&*super::recursion::stage(&r, k)?, row.view[0], row.view[1])));
+        }
         // 番号つきの集合（段に積む）
         if let Some(set) = row.claim(name).and_then(|c| indexed_set(&c.line)) {
             let [_, n] = args.as_slice() else { return Err(format!("番号つきの集合 {name} は、table({name}, 段の数) と書いてください")) };
             let n = count(row, &n.text, "段の数", &mut s)?;
-            return stacked(row, s, n, name, |k| level_set(&set, k));
+            return stacked(row, s, n, name, first_index(row), |k| Bands::read(row, &level_set(&set, k)?));
         }
         if let ([_, n], true) = (args.as_slice(), interval_sequence(row, name)) {
             let n = count(row, &n.text, "段の数", &mut s)?;
             s.note(format!("{name} の番号ごとの [a, b] を区間と読みました"));
-            return stacked(row, s, n, name, |k| level_interval(row, name, k));
+            return stacked(row, s, n, name, first_index(row), |k| Bands::read(row, &level_interval(row, name, k)?));
         }
         if crate::expand::is_set_name(name) {
             return relation(row, s, name, &args);
@@ -1851,12 +1859,33 @@ fn touch(p: &Program, xs: &[f64], vs: &[f64], found: &mut dyn FnMut(f64, bool)) 
 /// 段の帯の、縦の半分の幅
 const HALF: f64 = 0.35;
 
-fn stacked(row: &Row, mut s: Scene, n: usize, name: &str, level: impl Fn(i64) -> Result<Formula, String>) -> Result<Shaped, String> {
-    let start = first_index(row);
+impl Bands {
+    /// 条件の成り立つ所（見えている範囲）
+    fn read(row: &Row, f: &Formula) -> Result<Bands, String> {
+        Ok(Level::new(row, f)?.bands(row.view[0], row.view[1]))
+    }
+
+    /// 区間の並びの、見えている所
+    fn of(v: &[super::setmath::shape::Seg], lo: f64, hi: f64) -> Bands {
+        let mut out = Bands::default();
+        for s in v {
+            if let Some(p) = s.as_point() {
+                out.dots.extend(Some(p.v).filter(|x| (lo..=hi).contains(x)));
+                continue;
+            }
+            let (a, b) = (s.lo.as_ref().map_or(lo, |e| e.0.v.max(lo)), s.hi.as_ref().map_or(hi, |e| e.0.v.min(hi)));
+            if a < b {
+                out.spans.push([a, b]);
+            }
+        }
+        out
+    }
+}
+
+fn stacked(row: &Row, mut s: Scene, n: usize, name: &str, start: i64, level: impl Fn(i64) -> Result<Bands, String>) -> Result<Shaped, String> {
     let (lo, hi) = (row.view[0], row.view[1]);
     let (levels, done) = run(&row.key("stack"), Vec::<Bands>::new, |v| {
-        let l = Level::new(row, &level(start + v.len() as i64)?)?;
-        v.push(l.bands(lo, hi));
+        v.push(level(start + v.len() as i64)?);
         Ok(v.len() == n)
     })?;
     if !done {

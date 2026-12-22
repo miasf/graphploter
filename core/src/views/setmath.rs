@@ -18,10 +18,10 @@ use crate::logic::{Lit, Op};
 use crate::parser::{BinOp, Expr, Formula, SetE};
 
 mod argmin;
-mod convex;
+pub(super) mod convex;
 mod dist;
 mod mark;
-mod shape;
+pub(super) mod shape;
 
 use convex::{Body, Num};
 use mark::{Kind, Names, Place, Term};
@@ -225,8 +225,25 @@ pub(crate) fn definitions(lines: Vec<String>, views: &super::Claims, params: &cr
 // 計算
 // ---------------------------------------------------------------------------
 
+/// 集合の計算の入った文（`((1)/(3))C_(2)∪[0,1]`）を集合に（`recursion.rs` の段の右辺）
+pub(super) fn read(text: &str) -> Result<SetE, String> {
+    with_names(true, |n| operand(text, n))
+}
+
 /// 数とスライダーだけの式の値
-fn number(e: &Expr) -> Option<Num> {
+pub(super) fn number(e: &Expr) -> Option<Num> {
+    // 数だけの端（たくさんの区間を並べた集合）は、展開しなくても分かる
+    let plain = match e {
+        Expr::Num(v) => Some(*v),
+        Expr::Bin(BinOp::Div, a, b) => match (&**a, &**b) {
+            (Expr::Num(a), Expr::Num(b)) => Some(a / b),
+            _ => None,
+        },
+        _ => None,
+    };
+    if let Some(v) = plain.filter(|v| v.is_finite()) {
+        return Some(Num::new(e.clone(), v, crate::linalg::rational_value(e, &Default::default())));
+    }
     let sliders = crate::expand::sliders();
     let e = crate::expand::expand(e, &sliders).ok()?;
     let p = crate::eval::Program::compile_with(&e, &[], &sliders).ok()?;

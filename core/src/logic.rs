@@ -85,6 +85,7 @@ pub fn arity(s: &SetE, sets: SetLookup) -> Result<usize, String> {
         // 順序の集合は S の点（文書 13 の PO0）
         // 名前の点の並び（`⦃P, Q⦄`）は点の成分の数
         SetE::Order(_, a, _) => arity(&crate::relation::order::open_points(a, 0), sets)?,
+        SetE::Class(k, r) if crate::views::recursion::carrier(r) => crate::views::recursion::arity(k, r)?,
         // 同値類 [a]_R は R の右の側の点（文書 13 の QT0）
         SetE::Class(_, r) => match class_relation(r, sets)? {
             ClassRel::Compare(_) => 1,
@@ -414,6 +415,8 @@ pub fn member(p: &Expr, s: &SetE, sets: SetLookup) -> Result<Formula, String> {
             };
             exists_over(&ys, range.map(|(lo, hi, _)| SetE::closed(lo, hi)), body)?
         }
+        // 漸化式の段 C_k（文書 26 の SN17）
+        SetE::Class(k, r) if crate::views::recursion::carrier(r) => member(p, &crate::views::recursion::last(k, r)?, sets)?,
         // 同値類: p ∈ [a]_R は a R p（文書 13 の QT0）
         // 点の名前の a（定義 P = (1, 1)）は、その組
         SetE::Class(a, r) if matches!(&**a, Expr::Var(v) if crate::expand::defined_point(v).is_some()) => {
@@ -1115,7 +1118,7 @@ fn substitute_set(set: &SetE, s: &dyn Fn(&str) -> Option<Expr>) -> SetE {
         SetE::Compose(x, y) => SetE::Compose(b(x), b(y)),
         SetE::Image(f, x) => SetE::Image(f.clone(), b(x)),
         SetE::Preimage(f, x) => SetE::Preimage(f.clone(), b(x)),
-        SetE::Class(a, r) => SetE::Class(Box::new(a.substitute(s)), r.clone()),
+        SetE::Class(a, r) => crate::views::recursion::landed(SetE::Class(Box::new(a.substitute(s)), r.clone())),
         SetE::Order(op, a, r) => SetE::Order(*op, b(a), r.clone()),
     }
 }

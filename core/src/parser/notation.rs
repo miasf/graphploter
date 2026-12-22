@@ -616,9 +616,15 @@ impl Parser<'_> {
         set
     }
 
+    /// 字句 `at` より前に、`v` を番号にする命令 `@sum(v,…`・`@int(…` があるか
+    fn summed(&self, v: &str, at: usize) -> bool {
+        (0..at).any(|k| matches!(self.at(k), Some(Tok::Op(_))) && self.at(k + 1) == Some(&Tok::LParen) && matches!(self.at(k + 2), Some(Tok::Var(n)) if n == v))
+    }
+
     /// 番号・点ごとの集合の 1 つ `F_(b)`・`F_2`・`F(3)`・`S^(1/2)`（文書 26 の SN16）。族の定義の行が無ければ何も読まずに None
     fn family_member(&mut self) -> Result<Option<SetE>, ParseError> {
         let Some((name, style, end)) = crate::views::families::member_at(&self.toks, self.i) else { return Ok(None) };
+        let from = self.i;
         let args = if end == self.i + 1 {
             // 字句 1 つの F_2・F_alpha
             let Tok::Var(v) = self.next().tok else { return Ok(None) };
@@ -644,7 +650,11 @@ impl Parser<'_> {
             }
         };
         debug_assert_eq!(self.i, end);
-        let set = crate::views::families::member(&name, style, &args);
+        // 漸化式の段 C_k の番号が、この行の中で束縛した文字でないか（文書 26 の SN17）
+        let mut letters = Vec::new();
+        args.iter().for_each(|a| a.collect_vars(&mut letters));
+        let free = !letters.iter().any(|v| self.is_bound(v, from) || self.summed(v, from));
+        let set = crate::views::recursion::reading(free, || crate::views::families::member(&name, style, &args));
         // 補集合 F_2^(c)
         if set.is_some() && self.at(end) == Some(&Tok::Caret) && self.at(end + 1) == Some(&Tok::LParen) && matches!(self.at(end + 2), Some(Tok::Var(c)) if c == "c") && self.at(end + 3) == Some(&Tok::RParen) {
             self.i += 4;
@@ -685,7 +695,7 @@ impl Parser<'_> {
                     return err("集合の上極限・下極限は、n → ∞ の形で書いてください", self.pos());
                 }
                 let body = self.set_factor()?;
-                Ok(Some(tail_sets(name == "limsup", &n, body)))
+                Ok(Some(crate::views::limits::open(tail_sets(name == "limsup", &n, body))))
             }
             Tok::Var(name) if name == "disc" && self.at(i + 1) == Some(&Tok::LParen) => {
                 let Some(f) = self.function_name(i + 2).filter(|_| self.at(i + 3) == Some(&Tok::RParen)) else { return Ok(None) };

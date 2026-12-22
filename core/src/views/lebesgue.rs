@@ -227,6 +227,8 @@ pub(in crate::views) fn named(s: &SetE) -> SetE {
         SetE::SymDiff(a, b) => two(a, b, SetE::SymDiff),
         SetE::Complement(a) => SetE::Complement(Box::new(named(a))),
         SetE::Product(v) => SetE::Product(v.iter().map(named).collect()),
+        // 漸化式の段 C_k（文書 26 の SN17）
+        SetE::Class(k, r) if crate::views::recursion::carrier(r) => crate::views::recursion::last(k, r).unwrap_or_else(|e| crate::expand::cycles::broken(&e)),
         s => s.clone(),
     }
 }

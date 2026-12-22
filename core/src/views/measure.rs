@@ -45,7 +45,7 @@ pub(crate) mod lebesgue;
 mod mass;
 mod read;
 mod sets;
-mod tail;
+pub(super) mod tail;
 
 use super::{Claim, Known, Row, Shaped, Use};
 use crate::eval::Params;

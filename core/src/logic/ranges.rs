@@ -9,6 +9,7 @@
 use super::*;
 use crate::eval::{Params, Program};
 use crate::interval::{Interval, Range};
+use crate::parser::BinOp;
 
 /// 途中までしか調べていないことを言う注記の終わり（[`crate::belongs`] が、見つからなかった答えを「偽」としないために見る）
 pub(crate) const PARTIAL_NOTE: &str = "は入っていない";
@@ -29,6 +30,54 @@ const VALUES_MS: f64 = 1500.0;
 const LARGEST: f64 = 4_503_599_627_370_496.0;
 /// 名前の無い範囲（どこを動くか分からない変数）
 pub(super) const ANYWHERE: (f64, f64) = (f64::NEG_INFINITY, f64::INFINITY);
+
+/// たくさんの不等式 $g_k<0$ の「または」を、$\min_kg_k<0$ の 1 本に（∀n ∈ ℕ の、整数ごとの条件。1 本ずつでは、描ける不等式の数を超える）
+fn gathered(f: Formula) -> Formula {
+    const LINES: usize = 8;
+    let Formula::Or(parts) = &f else { return f };
+    if parts.len() <= LINES {
+        return f;
+    }
+    let mut strict = None;
+    let mut sides = Vec::with_capacity(parts.len());
+    for p in parts {
+        let Formula::Chain(c) = p else { return f };
+        let ([l, r], [rel]) = (c.exprs.as_slice(), c.rels.as_slice()) else { return f };
+        let (l, r, open) = match rel {
+            Rel::Lt => (l, r, true),
+            Rel::Le => (l, r, false),
+            Rel::Gt => (r, l, true),
+            Rel::Ge => (r, l, false),
+            Rel::Eq => return f,
+        };
+        if *strict.get_or_insert(open) != open {
+            return f;
+        }
+        sides.push(crate::diff::sub(l.clone(), r.clone()));
+    }
+    fn least(mut v: Vec<Expr>) -> Expr {
+        if v.len() < 2 {
+            return v.pop().unwrap_or(Expr::Num(f64::INFINITY));
+        }
+        let right = v.split_off(v.len() / 2);
+        Expr::Call(crate::functions::Func::Min, vec![least(v), least(right)])
+    }
+    let op = if strict == Some(true) { Op::Lt } else { Op::Le };
+    lit_formula(Lit { l: least(sides), op, r: Expr::Num(0.0) })
+}
+
+/// 伸ばした数の集合 `2ℤ+1`・`3ℕ`（`views/numbers/scaled.rs` が `⦃k∣((k-(1))/(2))∈ℤ⦄` と書き直した形）の、倍率・ずらし・ℤ か ℕ
+fn stretched_whole(set: &SetE, sets: SetLookup) -> Option<(Expr, Expr, SetE)> {
+    match set {
+        SetE::Named(n) => stretched_whole(&sets(n)?, sets),
+        SetE::Builder { point: Expr::Var(k), cond } => {
+            let Formula::In(Expr::Bin(BinOp::Div, top, a), whole @ SetE::Numbers('ℤ' | 'ℕ')) = &**cond else { return None };
+            let Expr::Bin(BinOp::Sub, p, b) = &**top else { return None };
+            (**p == Expr::Var(k.clone()) && !a.uses_var(k) && !b.uses_var(k)).then(|| ((**a).clone(), (**b).clone(), whole.clone()))
+        }
+        _ => None,
+    }
+}
 
 /// 数直線の範囲: 区間（点も）の並びと、整数だけを動く区間の並びの和
 #[derive(Debug, Clone, PartialEq)]
@@ -618,6 +667,12 @@ impl Eliminator<'_> {
     pub(super) fn over_set(&mut self, exists: bool, var: &str, set: &SetE, body: &Formula, depth: usize) -> Result<Formula, String> {
         let sym = if exists { "∃" } else { "∀" };
         let set = self.set(set, None, depth)?;
+        // 伸ばした数の集合 2ℤ + 1 は、整数 m の 2m + 1（文書 26 の SN17）
+        if let Some((a, b, whole)) = stretched_whole(&set, self.sets).filter(|(a, b, _)| !a.uses_var(var) && !b.uses_var(var)) {
+            let value = crate::diff::add(crate::diff::mul(a, Expr::Var(var.into())), b);
+            let body = substitute(body, &|v: &str| (v == var).then(|| value.clone()));
+            return self.quant(exists, var, Some(&whole), &body, depth);
+        }
         if complex_range(&set, self.sets, 0) {
             return Err(format!("{sym} の範囲に ℂ は使えません（実数の範囲を書いてください）"));
         }
@@ -721,7 +776,7 @@ impl Eliminator<'_> {
     /// 整数の区間の上の量化。∀ は ¬∃¬ で（成り立たない整数だけを探す）
     fn over_integers(&mut self, exists: bool, var: &str, span: Span, body: &Formula, depth: usize) -> Result<Formula, String> {
         if !exists {
-            let out = self.over_integers(true, var, span, &Formula::Not(Box::new(body.clone())), depth)?;
+            let out = gathered(self.over_integers(true, var, span, &Formula::Not(Box::new(body.clone())), depth)?);
             return Ok(match out {
                 Formula::True => Formula::False,
                 Formula::False => Formula::True,
