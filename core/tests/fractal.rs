@@ -518,7 +518,7 @@ fn escape_pick_value() {
 
 // ---- I1: IFS（写像の並びの点群） ----
 
-use graph_core::ifs::{chaos_game, ifs_of_line, level_points, similarity_ratios, Ifs, SEED};
+use graph_core::ifs::{chaos_game, ifs_of_line, similarity_ratios, Ifs, SEED};
 
 /// シェルピンスキーの三角形の頂点 v₀ = (0, 0)・v₁ = (1, 0)・v₂ = (1/2, √3/2) と、写像 p ↦ (p + v_k)/2
 const SIERPINSKI: &str = "f(x, y) = (x/2, y/2)\ng(x, y) = ((x + 1)/2, y/2)\nh(x, y) = ((x + 1/2)/2, (y + sqrt(3)/2)/2)";
