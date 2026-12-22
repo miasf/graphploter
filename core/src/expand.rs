@@ -33,6 +33,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
+pub(crate) mod cycles;
 pub mod geometry;
 pub mod linalg;
 /// 文書 21 の RD14 で意味を付けた記号（⊗・⊕・⨁・⨂・部分集合を動く和・deg・□・上極限）
@@ -184,6 +185,10 @@ pub struct Defs {
     solved: BTreeSet<String>,
     /// 引数の無い定義のうち、値が関数でないもの（行列・ベクトル・数）。後ろの括弧は呼び出しでなく積（#382。[`is_factor_name`]）
     factors: Rc<Vec<String>>,
+    /// 自分自身を使う集合の定義（名前 → 理由の文。#387。[`cycles`]）。[`set_def`] は、たどれない集合にして返す
+    broken: BTreeMap<String, String>,
+    /// 集合の定義の行（名前 → 使われている行の文。輪の上の定義の行の誤りを、その行の名前で書くため）
+    set_lines: BTreeMap<String, String>,
     /// 数・関数の定義として読ませず、分野ごとの見方の機能が引き受けた行（乱数の宣言・時間発展・系など。文書 25 の 2.1）
     pub views: crate::views::Claims,
 }
@@ -303,12 +308,19 @@ pub fn arrow_defined(name: &str) -> bool {
     current().arrows.iter().any(|n| n == name)
 }
 
-/// 集合の定義の表から、中置で読む関係の名前を集める: 名前が 1 文字（記号も）で、点が 2 つ組か 4 つ組（文書 13 の RL1）
-fn relation_names_of(map: &BTreeMap<String, Def>) -> Vec<String> {
-    let lookup = |n: &str| match map.get(n) {
+/// 定義を集めている途中の表から集合の定義を引く（自分自身を使う定義は、たどれない集合にして返す。#387）
+fn safe_lookup(map: &BTreeMap<String, Def>) -> impl Fn(&str) -> Option<crate::parser::SetE> + '_ {
+    let broken = cycles::find(map, &BTreeMap::new());
+    move |n: &str| match map.get(n) {
+        Some(Def::Set(_)) if broken.contains_key(n) => Some(cycles::broken(&broken[n])),
         Some(Def::Set(s)) => Some(s.clone()),
         _ => None,
-    };
+    }
+}
+
+/// 集合の定義の表から、中置で読む関係の名前を集める: 名前が 1 文字（記号も）で、点が 2 つ組か 4 つ組（文書 13 の RL1）
+fn relation_names_of(map: &BTreeMap<String, Def>) -> Vec<String> {
+    let lookup = safe_lookup(map);
     // 像・逆像 f[A]・f^(-1)[B] の定義は、平面の点の集合でも関係ではない（文書 13 の RL4）
     fn image_like(s: &crate::parser::SetE) -> bool {
         use crate::parser::SetE as S;
@@ -474,6 +486,7 @@ impl Defs {
         let _factors = FactorOverride::set(factors.clone());
         let mut map = BTreeMap::new();
         let mut iff = BTreeMap::new();
+        let mut set_lines = BTreeMap::new();
         // 関係の名前（`x R y` の R）は集合の定義が出そろってから決まる（文書 13 の RL1）。1 回目は関係の名前なしで読み、
         // 関係が見つかったら、読めなかった行だけを、関係の名前を知った上でもう一度読む
         for round in 0..2 {
@@ -500,6 +513,7 @@ impl Defs {
                 }
                 if let Some(set) = crate::parser::parse_formula(rhs, &names).ok().as_ref().and_then(crate::logic::as_set) {
                     map.insert(name.to_string(), Def::Set(set));
+                    set_lines.insert(name.to_string(), line.to_string());
                 }
             }
             // ⇔ で定める関係 `x ∼ y ⇔ 条件`・`(x, y) ≼ (u, v) ⇔ 条件`（文書 13 の RL1）: `名前 = ⦃(左, 右) ∣ 条件⦄` と同じ定義。
@@ -512,6 +526,7 @@ impl Defs {
                 let Ok(cond) = crate::parser::parse_formula(&cond, &names) else { continue };
                 let point = Expr::Tuple(left.iter().chain(&right).map(|v| Expr::Var(v.clone())).collect());
                 map.insert(name.clone(), Def::Set(crate::parser::SetE::Builder { point, cond: Box::new(cond) }));
+                set_lines.insert(name.clone(), line.to_string());
                 iff.insert(name, line.to_string());
             }
         }
@@ -529,14 +544,11 @@ impl Defs {
                 if rhs.chars().any(|c| crate::parser::LOGIC_CHARS.contains(c)) || !["@cl", "@interior", "@ext", "conj", "°"].iter().any(|k| rhs.contains(k)) {
                     continue;
                 }
-                let lookup = |n: &str| match map.get(n) {
-                    Some(Def::Set(s)) => Some(s.clone()),
-                    _ => None,
-                };
                 let Ok(f) = crate::parser::parse_formula(rhs, &names) else { continue };
-                if crate::logic::topology_on_sets(&f, &lookup) {
+                if crate::logic::topology_on_sets(&f, &safe_lookup(&map)) {
                     if let Some(set) = crate::logic::as_set(&f) {
                         map.insert(name.to_string(), Def::Set(set));
+                        set_lines.insert(name.to_string(), line.to_string());
                     }
                 }
             }
@@ -565,6 +577,7 @@ impl Defs {
                 let is_map = |n: &str| is_set(n) || (n != name && names.iter().any(|m| m == n));
                 if set.has_derived() && crate::logic::derived_operands(&set, &is_set, &is_map) {
                     map.insert(name.to_string(), Def::Set(set));
+                    set_lines.insert(name.to_string(), line.to_string());
                     values.retain(|v| v.1 != *name);
                     names.retain(|n| n != name);
                 }
@@ -662,13 +675,14 @@ impl Defs {
         let rels = Rc::new(relation_names_of(&map));
         drop(relations);
         let arrows = arrow_names.into_iter().filter(|n| matches!(map.get(n), Some(Def::Set(_)))).collect();
-        let lists = listed
+        let lists: BTreeMap<String, crate::parser::SetE> = listed
             .into_iter()
             .filter(|(name, _, _)| definable(name) && !params.contains_key(name) && !matches!(map.get(name), Some(Def::Set(_) | Def::Function { .. })))
             .map(|(name, _, set)| (name, set))
             .collect();
-        let mut out = Defs { map, seqs, starts, rels, iff, arrows, lists, solved, factors, views };
+        let mut out = Defs { map, seqs, starts, rels, iff, arrows, lists, solved, factors, broken: BTreeMap::new(), set_lines, views };
         out.open_capital_terms(params);
+        out.broken = cycles::find(&out.map, &out.lists);
         out
     }
 
@@ -1905,6 +1919,10 @@ pub fn names() -> Vec<String> {
 /// 集合の定義（計画 M11）。使ったら、使った定義に数える
 pub fn set_def(name: &str) -> Option<crate::parser::SetE> {
     let defs = current();
+    if let Some(reason) = defs.broken.get(name) {
+        note_used(name);
+        return Some(cycles::broken(reason));
+    }
     match defs.get(name) {
         Some(Def::Set(s)) => {
             note_used(name);
@@ -1916,6 +1934,19 @@ pub fn set_def(name: &str) -> Option<crate::parser::SetE> {
             s.clone()
         }),
     }
+}
+
+/// 行 `source` が、自分自身を使う集合の定義の行なら、その誤りの文（#387）。同じ名前を 2 度定義していれば、使われている行だけ
+pub fn self_use_error(source: &str) -> Option<String> {
+    let defs = current();
+    if defs.broken.is_empty() {
+        return None;
+    }
+    let line = source.trim();
+    let line = arrow_body(line).unwrap_or(line);
+    let (name, _) = defs.set_lines.iter().find(|(n, l)| defs.broken.contains_key(*n) && l.as_str() == line)?;
+    note_used(name);
+    defs.broken.get(name).cloned()
 }
 
 /// 集合として定義した名前（`S = ⦃1, 2⦄`・`A = {(x, y) ∣ …}`）か。使った定義には数えない（`@lb(S)` の読み分け。文書 21 の D5）

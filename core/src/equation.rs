@@ -1141,6 +1141,10 @@ pub fn compile(source: &str) -> Result<Plot, String> {
 
 /// 式をコンパイルする。`params` はほかの行で定義されたパラメータ。
 pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    // 自分自身を使う集合の定義の行（#387）は、その行の名前で誤りを書く
+    if let Some(e) = crate::expand::self_use_error(source) {
+        return Err(e);
+    }
     compile_row(source, params, space).inspect_err(|err| note_row_names(source, err, params))
 }
 
