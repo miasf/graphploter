@@ -9385,6 +9385,8 @@
         }
       }
     }
+    // 数の欄を式で決める例（文書 20）: 式の名前のスライダーを足した後で結び、その後で ▶ を始める
+    for (const [key, latex] of Object.entries(sample.fieldExprs ?? {})) bindField(key, latex)
     // パラメータを再生する例
     if (sample.play) {
       const p = items.find((it) => (it.param?.name ?? latexParamName(it.latex)) === sample.play)
@@ -9407,6 +9409,8 @@
     planeError = ''
     flatSlice = !!sl
     space.flatPlaneText = undefined
+    // 断面の位置を式で決めていた前の例の式は外す（この例の式は addSample が後で結ぶ）
+    dropFieldKeys(undefined, (k) => k.startsWith('flat.pos.') || k.startsWith('flatCoord.'))
     space.flatTilt = sl?.tilt && !sl.coord ? [sl.tilt[0], sl.tilt[1]] : undefined
     space.flatCoord = undefined
     space.flatPlane = undefined

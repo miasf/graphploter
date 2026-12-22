@@ -1068,9 +1068,61 @@ fn sl10_plane_of() {
     assert_eq!(p("x+y=1,z=0").unwrap_err(), lin);
     assert_eq!(p("x<=1").unwrap_err(), lin);
     assert_eq!(p("0x=1").unwrap_err(), "x, y, z のどれかを含めてください");
-    assert_eq!(p("x+y+z=a").unwrap_err(), "面の式には数だけを使ってください（動かすなら位置のスライダー）");
+    assert_eq!(p("x+y+z=a").unwrap_err(), "面の式には数だけを使ってください。動かすときは、位置の欄に a などのパラメータを書けます");
     // 表示中の座標の名前で（4 次元で x, z, w を出しているとき）
     let n4 = ["x".to_string(), "z".to_string(), "w".to_string()];
     assert_eq!(equation::plane_of("w-x=1", &n4).unwrap(), [-1.0, 0.0, 1.0, 1.0]);
     assert!(equation::plane_of("y=1", &n4).is_err());
+}
+
+/// 2D の切り口で、パラメータだけの定数の行（√(4−a²)）も、使ったパラメータ a を報告する
+/// （画面は報告された名前の行だけ a が動いたときに計算し直す。報告が空だと、値が a に付いていかない）
+fn used_params_in_slice(src: &str, on: bool, pos: f64) -> String {
+    definitions(src);
+    let (dims, axes, slice) = (3u32, Plane::Xy.axes3(), vec![0.0; 3]);
+    let rd = equation::rot_dims(dims as usize);
+    let rotation = vec![0.0; rd * (rd - 1) / 2];
+    flat_position(pos);
+    let m = plot(
+        src,
+        &[-DOM, DOM, -DOM, DOM, -DOM, DOM],
+        150,
+        80,
+        "u,v",
+        &[0.0, TAU, V0, V0 + TAU],
+        "a",
+        &[1.0, 0.0],
+        "",
+        dims,
+        &axes,
+        &slice,
+        &vec![f64::NAN; 2 * dims as usize],
+        "",
+        &[],
+        16,
+        &rotation,
+        &vec![0.0; rd],
+        0.0,
+        0,
+        false,
+        true,
+        1,
+        on,
+        0,
+    )
+    .map_err(|_| "誤り")
+    .unwrap();
+    m.used_params()
+}
+
+#[test]
+fn constant_row_in_slice_reports_its_params() {
+    for slice in [false, true] {
+        for pos in [0.0, 0.5] {
+            for src in ["sqrt(4-a^2)", "x^2+y^2+z^2=a", "x^2+y^2+z^2-a"] {
+                let used = used_params_in_slice(src, slice, pos);
+                assert!(used.split(',').any(|n| n == "a"), "{src} slice={slice} pos={pos}: [{used}]");
+            }
+        }
+    }
 }

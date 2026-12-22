@@ -361,10 +361,10 @@ export async function checkPanelFields(browser, mode, { url, shots = null }) {
       await waitFor('xz の再生', (s) => (s.values.playing.rot[gid] ?? []).includes(1))
       const L = FIELDS.at(-1).letter // 上の欄の確かめで足したスライダー
       await write(f, L)
-      let st = await waitFor('再生中に式を書くと止まる', (s) => s.items.find((x) => x.id === ctx.plotId)?.exprs?.['rot.02'] === L && !(s.values.playing.rot[gid] ?? []).includes(1))
-      st = await waitFor(`xz は ${L} の値`, (s) => close(own(s)[1], s.items.find((x) => x.id === ctx.plotId)?.state?.['rot.02']?.value))
+      await waitFor('再生中に式を書くと止まる', (s) => s.items.find((x) => x.id === ctx.plotId)?.exprs?.['rot.02'] === L && !(s.values.playing.rot[gid] ?? []).includes(1))
+      await waitFor(`xz は ${L} の値`, (s) => close(own(s)[1], s.items.find((x) => x.id === ctx.plotId)?.state?.['rot.02']?.value))
       await ctx.press(page.locator('.row-settings button[aria-label="xz の回転を 0° に戻す"]'))
-      st = await waitFor('⟲ で外れる', (s) => s.items.find((x) => x.id === ctx.plotId)?.exprs?.['rot.02'] === undefined && own(s)[1] === 0)
+      await waitFor('⟲ で外れる', (s) => s.items.find((x) => x.id === ctx.plotId)?.exprs?.['rot.02'] === undefined && own(s)[1] === 0)
       await ctx.closeRow()
       summary.push(`${mode}: 回転の ▶ の再生中に式を書くと止まる・⟲ で外れて 0°`)
     }

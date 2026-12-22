@@ -75,6 +75,11 @@ export interface Sample {
   /** 2D の切り口で開く例（文書 10 の SL11。群「断面」）。flat は要らない（いつも 2D） */
   slice?: SampleSlice
   /**
+   * 開いたら、全体の数の欄（鍵は fieldExprs.ts の表のとおり。例: 2D の切り口の位置は `flat.pos.2`）をこの式で決める
+   * （式の名前のスライダーを先に足しておく。`play` で動かす）。式は前の例の断面の欄の式を外してから結ぶ
+   */
+  fieldExprs?: Record<string, string>
+  /**
    * 3D の立体を平面で切って開く例（⚙ 設定の「切り口」と同じ）。入れ子の面の内側を見せる（ガウスの発散定理の殻: 外の球面が
    * 内の球面を隠す。2026-12-09）
    */
@@ -1035,6 +1040,19 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         // 色の範囲は 0〜0.55（いちばん濃い所 4e^{−2} ≈ 0.54 まで。自動の 1 %〜99 % では r = 2 の極の近くが色の端に張り付く）
         items: [{ latex: 'z^2e^{-\\sqrt{x^2+y^2+z^2}}', options: { sliceGraph: true, paintRange: [0, 0.55] } }],
         slice: { coord: 'sphere', plane: 0, swap: true, play: true },
+      },
+      {
+        label: '断面の位置を a で — 球の切り口の円と、半径 √(4 − a²) が一緒に動く',
+        view: { dims: 3, half: 3 },
+        openFolder: true,
+        play: 'a',
+        items: [
+          { latex: 'a=0', param: 'a', options: { slider: { min: -2, max: 2, complex: false, stack: false } } },
+          { latex: 'x^2+y^2+z^2=4', options: { color: '#2d70b3', lineWidth: 4 } },
+          { latex: '\\sqrt{4-a^2}' },
+        ],
+        slice: { plane: 2 },
+        fieldExprs: { 'flat.pos.2': 'a' },
       },
     ],
   },
