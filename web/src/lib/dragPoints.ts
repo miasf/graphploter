@@ -43,6 +43,11 @@ export function withinRange(v: number, within: readonly [number | null, number |
   return within ? Math.min(within[1] ?? Infinity, Math.max(within[0] ?? -Infinity, v)) : v
 }
 
+/** 下端 a と上端 b の間の割合（0〜1 に収める。代表点が小区間の外へ出ないように。文書 28） */
+export function shareOf(v: number, a: number, b: number): number {
+  return a < b ? Math.min(1, Math.max(0, (v - a) / (b - a))) : 0
+}
+
 /** 取っ手の輪の当たり判定（CSS の画素。D6。タッチは指が太いので広く） */
 export const HANDLE_HIT_PX = { mouse: 12, touch: 20 } as const
 

@@ -2,6 +2,9 @@
   // 分野ごとの見方の、注の行・凡例・ボタン（文書 25 の FV0b）。計算の結果で出入りするので、式の下の説明の欄（ExpressionItem の .status）の中に置く:
   // ▶ と小さなグラフ（ViewPanel.svelte）より下なので、出入りしても押す所は動かない（docs/ui-layout.md）。
   // 誤りのときは、誤りの文の下にボタンだけを出す（「u(x,0) = … を足す」など。Scene.problem）
+  // 注の中の `$…$` は数式（代表点の一般項 ζ_k = …・任意の選び方の範囲。文書 28）。長い式は、行の高さを変えずに横へ送る
+  import { convertLatexToMarkup } from 'mathlive'
+  import 'mathlive/static.css'
   import type { PlotItem } from '../types'
   import type { SceneAction } from './scene'
   import { cellCss, cssOf, rgbOf, roleColor } from './sceneColors'
@@ -18,6 +21,19 @@
     if (item.zoomed?.back) return { action: { label: '元の範囲に戻す', zoom: [0, 0, 0, 0] }, back: true }
     return found || (scene && item.zoomed) ? { action: found, back: false } : null
   })
+
+  /** 注を、地の文と数式に分ける（読めない LaTeX は文字のまま） */
+  function pieces(text: string): { text: string; markup: string }[] {
+    if (!text.includes('$')) return [{ text, markup: '' }]
+    return text.split('$').map((t, k) => {
+      if (k % 2 === 0) return { text: t, markup: '' }
+      try {
+        return { text: t, markup: convertLatexToMarkup(t, { defaultMode: 'inline-math' }) }
+      } catch {
+        return { text: t, markup: '' }
+      }
+    }).filter((p) => p.text !== '')
+  }
 
   /** 凡例: 名前の付いた層と、番号の色の名前 */
   const legend = $derived.by(() => {
@@ -41,7 +57,12 @@
 
 {#if scene}
   {#if !item.error}
-    {#each scene.notes as note, n (n)}<p class="note">{note}</p>{/each}
+    {#each scene.notes as note, n (n)}
+      {@const parts = pieces(note)}
+      <p class="note" class:formula={parts.length === 1 && parts[0].markup !== ''}>
+        {#each parts as p, k (k)}{#if p.markup}<span class="math" role="math" aria-label={p.text}>{@html p.markup}</span>{:else}{p.text}{/if}{/each}
+      </p>
+    {/each}
     {#if legend.length > 0}
       <p class="note legend" aria-label="凡例">
         {#each legend as l (l.name)}
@@ -71,6 +92,14 @@
     font-size: 12px;
     color: var(--muted);
     font-variant-numeric: tabular-nums;
+  }
+  .formula {
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 3px 0;
+    font-size: 15px;
+    color: var(--text);
+    white-space: nowrap;
   }
   .legend {
     display: flex;

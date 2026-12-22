@@ -84,9 +84,9 @@ export interface SceneGraph {
 
 /**
  * つかんだ点の座標 1 つの書き込む先: 行の中の k 番目の数・item.view の鍵・スライダーの名前・商の貼った形の上の点のスライダーの名前
- * （つまんだ所を計算エンジンが元の値に戻す。文書 27 の NQ4）・無し
+ * （つまんだ所を計算エンジンが元の値に戻す。文書 27 の NQ4）・無し。share は、鍵と下端・上端（座標でなく、その間の割合 0〜1 を書く。文書 28 の代表点）
  */
-export type SceneWrite = { number: number } | { setting: string } | { param: string } | { turn: string } | null
+export type SceneWrite = { number: number } | { setting: string } | { share: [string, number, number] } | { param: string } | { turn: string } | null
 
 /** 式の下のボタン（どれか 1 つの鍵だけがある。式は LaTeX） */
 export type SceneAction = { label: string } & (

@@ -397,6 +397,28 @@ impl Parser<'_> {
                 let var = named.unwrap_or_else(|| moving_letter(&body));
                 Ok(Some(Expr::Binder { op: name.into(), var, args: vec![set_value(set), measure], body: Box::new(body) }))
             }
+            // 選んだ元の上限など: `@choicesup({zeta}) 項`・`@choicesup(c∈A) 項`・`@choicesup({zeta}_(k)∈[x_(k-1),x_(k)]) 項`
+            "choicesup" | "choiceinf" | "choicemax" | "choicemin" => {
+                self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
+                let Tok::Var(v) = self.next().tok else { return err("上限・下限の下には、選んだ元の名前を書いてください（sup_ζ など）", self.pos()) };
+                let of = if *self.peek() == Tok::Sub {
+                    self.i += 2;
+                    let index = self.expr()?;
+                    self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+                    Expr::Index { name: v, index: Box::new(index) }
+                } else {
+                    Expr::Var(v)
+                };
+                let set = if *self.peek() == Tok::Sym('∈') {
+                    self.next();
+                    set_value(self.set_expr()?)
+                } else {
+                    Expr::Text(String::new())
+                };
+                self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+                let body = self.term()?;
+                Ok(Some(op(name, vec![of, set, body])))
+            }
             _ => match SET_ARGUMENTS.iter().find(|s| s.0 == name) {
                 Some(&(_, k)) => self.set_call(name, k).map(Some),
                 None => Ok(None),

@@ -66,6 +66,9 @@ type Eliminate<'a> = &'a dyn Fn(&Formula) -> Result<(Formula, Vec<String>), Stri
 
 /// 点 `p` が集合 `set` に入るか。点か条件に、座標などの決まらない変数があれば None
 pub fn judge(p: &Expr, set: &SetE, params: &Params, eliminate: Eliminate) -> Option<Result<Answer, String>> {
+    // 選んだ元 c は、選んだ値の式で
+    let chosen = if crate::views::choice::mentioned(p) { crate::expand::expand(p, params).ok() } else { None };
+    let p = chosen.as_ref().unwrap_or(p);
     let point = match p {
         Expr::Var(n) => crate::expand::defined_point(n).unwrap_or_else(|| p.clone()),
         _ => p.clone(),
@@ -1023,6 +1026,10 @@ fn has_rounded_number(e: &Expr) -> bool {
 pub fn rational(p: &Expr) -> Option<Result<bool, String>> {
     let sliders = crate::expand::sliders();
     let open = crate::expand::expand(p, &sliders).ok()?;
+    // 任意の元（文書 28 の 2.3a）は、有理数のとき・無理数のときに分けて考えている
+    if let Some(answer) = crate::views::choice::reach::assumed(&open) {
+        return Some(answer);
+    }
     let mut vars = Vec::new();
     open.collect_vars(&mut vars);
     if vars.iter().any(|v| !sliders.contains_key(v)) {
@@ -1031,8 +1038,10 @@ pub fn rational(p: &Expr) -> Option<Result<bool, String>> {
     if has_rounded_number(&open) || vars.iter().any(|v| sliders.get(v).is_some_and(|c| is_rounded(c.re))) {
         return Some(Err(ROUNDED.into()));
     }
+    // 選んだ元 c・ζ_k は、選んだ値の式（分数・√2 の倍数）から決める
+    let written = if crate::views::choice::mentioned(p) { open.clone() } else { p.clone() };
     let value = crate::expand::numbers(&[open], &sliders);
-    Some(if value.is_none() { Ok(false) } else { rational_term(exact(p, &sliders).as_ref()).map_err(String::from) })
+    Some(if value.is_none() { Ok(false) } else { rational_term(exact(&written, &sliders).as_ref()).map_err(String::from) })
 }
 
 const ROUNDED: &str = "丸めた小数なので、元の数が有理数かどうかは分かりません";
