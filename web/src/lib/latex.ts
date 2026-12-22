@@ -8020,6 +8020,12 @@ function outsideText(text: string): string {
   return out
 }
 
+/** 区間だけの和・差 [0,1]+[2,3]・(0,1)+[2,3)（文書 26 の SN18）。保存した行では、閉区間は数の並びの足し算、丸括弧は波括弧の並びかもしれない */
+function isIntervalSum(body: string): boolean {
+  const terms = splitOutside(body, (c) => c === '+' || c === '-' || c === '−')?.map((t) => t.trim())
+  return terms !== undefined && terms.length > 1 && terms.every(isIntervalText) && terms.some((t) => !/^\(.*\)$/s.test(t))
+}
+
 /** 新しい行の、波括弧と区間だけの集合・直積・演算の行（[`latexToSetText`]）。当てはまらなければ、そのまま返す */
 function lineSetRow(text: string): string {
   // 点・番号ごとの区間 F(x)=[0,x]・A_n=[0,1/n]（大文字の名前で、端が引数を使うもの。文書 26 の SN16）は、集合の印の括弧を付ける: 値が並びの関数でなく、集合の族
@@ -8032,6 +8038,8 @@ function lineSetRow(text: string): string {
   }
   const row = setRowParts(text)
   if (!row) return text
+  // 定義は、保存した行の並びの足し算と見分けられるように、括弧を 2 重にする（views/setmath/mark.rs）
+  if (row.head !== '' && isIntervalSum(row.body)) return `${row.head}((${row.body}))`
   const terms = splitOutside(row.body, (c) => SET_SIGNS.includes(c))
   const factors = terms?.flatMap((t) => splitOutside(t.trim(), (c) => c === '×') ?? []).map((f) => f.trim())
   if (!terms || !factors || factors.some((f) => f === '')) return text
@@ -8055,7 +8063,7 @@ export function isSetRowText(text: string): boolean {
   if (!row) return false
   const terms = splitOutside(row.body, (c) => SET_SIGNS.includes(c))
   if (terms === null) return false
-  if (terms.length > 1 || /ᶜ$|\^\(c\)$|^∁/.test(row.body)) return true
+  if (terms.length > 1 || /ᶜ$|\^\(c\)$|^∁/.test(row.body) || isIntervalSum(row.body)) return true
   const factors = (splitOutside(row.body, (c) => c === '×') ?? []).map((f) => f.trim())
   // 組 (0,1) だけの行は、はじめは点（文書 26 の D5）。(1,2)×(3,4) はベクトルの外積
   const sure = (f: string) => /^⦃[^∣]*⦄$/s.test(f) || (isIntervalText(f) && !/^\(.*\)$/s.test(f))
@@ -8072,6 +8080,8 @@ function convertLatex(latex: string): string {
   latex = normalizeExternalLatex(latex)
   // 点の名前の行 \mathrm{A}(1,2) は点の定義 A=(1,2)、図形の名前の行 C: x^2+y^2=1 は集合の定義 C=\{(x,y)\mid …\}（AB2c の Q7・Q10）
   latex = namedFigureLatex(latex) ?? latex
+  // 最小・最大を取る点 \arg\min_{x\in A}f(x) は \operatorname{argmin} と同じ（文書 26 の SN18）
+  latex = latex.replace(/\\arg\s*(?:\\[,!;:]\s*)?\\(min|max)(?![a-zA-Z])/g, '\\operatorname{arg$1}')
   // 極限で確かめる主張 f \sim g \quad (x \to a)・f_n \rightrightarrows f・a_n \to a（文書 21 の RD14・D23）
   const limitClaim = limitClaimRow(latex)
   if (limitClaim !== null) return limitClaim
@@ -9486,7 +9496,9 @@ export function isBooleanNotation(latex: string): boolean {
  * 論理式らしい行（D12）: 大文字 1 字の変数を 2 種類以上、積（並べる・`\cdot`）・和 `+`・上線 `\overline`・`\bar`・括弧・`'` だけで書いた行。
  * 共役 $\overline z$（小文字）・閉包 $\overline A$（変数 1 つ）・Σ の和・関数の名前は含まない。⚙「ブール代数として読む」の案内を出す
  */
-export function looksLikeLogic(latex: string): boolean {
+export function looksLikeLogic(latex: string, kind = ''): boolean {
+  // 集合の和 A+B（文書 26 の SN18）と読めた行
+  if (/^(?:不等式の領域|像集合|数直線の集合|有限集合)/.test(kind)) return false
   const s = latex
     .replace(/\\(?:left|right|,|;|!|:|quad)/g, '')
     .replace(/\\(?:overline|bar)/g, '')

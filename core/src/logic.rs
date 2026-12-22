@@ -205,6 +205,10 @@ pub fn split_point(items: &[Expr], cond: &Formula) -> usize {
 }
 
 fn undefined_set(n: &str) -> String {
+    // 集合の計算 ⟪A+B⟫（文書 26 の SN18）の誤り
+    if let Some(reason) = crate::views::setmath::reason(n) {
+        return reason;
+    }
     // 自分自身を使う定義（#387）は、その理由
     if let Some(reason) = crate::expand::cycles::broken_reason(n) {
         return reason.to_string();
@@ -492,7 +496,7 @@ fn named_point(e: &Expr) -> Expr {
 }
 
 /// 成分の並びを点に（1 つならそのもの）
-fn tuple_of(mut v: Vec<Expr>) -> Expr {
+pub(crate) fn tuple_of(mut v: Vec<Expr>) -> Expr {
     if v.len() == 1 { v.remove(0) } else { Expr::Tuple(v) }
 }
 
@@ -509,7 +513,7 @@ pub fn standard_point(k: usize) -> Result<Expr, String> {
 const PLACEHOLDER: &str = "#q";
 
 /// 呼ぶたびに違う番号の仮の名前。前は毎回 #q0 からで、3 つ以上の合成 R ∘ R ∘ R の内と外の中間の点が同じ名前になった（文書 26 の SN3）
-fn placeholders(n: usize) -> Vec<Expr> {
+pub(crate) fn placeholders(n: usize) -> Vec<Expr> {
     thread_local! {
         static NEXT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     }
@@ -531,7 +535,7 @@ fn graph_member(f: &str, xs: &[Expr], ys: &[Expr], sets: SetLookup) -> Result<Fo
 
 /// 仮の名前 `qs`（[`placeholders`] が作ったもの。ほかの仮の名前は外側のもので、触らない）を ∃ で束縛する（文書 13 の RL4）。名前は、中身・座標・定義と重ならない読める名前（q・s・r…）に変える。
 /// `range` は 1 つ目の変数の範囲（数とパラメータの式を端とする区間）
-fn exists_over(qs: &[Expr], range: Option<SetE>, body: Formula) -> Result<Formula, String> {
+pub(crate) fn exists_over(qs: &[Expr], range: Option<SetE>, body: Formula) -> Result<Formula, String> {
     let n = qs.len();
     let mut taken = Vec::new();
     body.collect_vars(&mut taken);
@@ -791,6 +795,12 @@ pub fn defined(e: &Expr, complex: bool) -> Formula {
         0 => Formula::True,
         _ => and_of(out),
     }
+}
+
+/// 展開した実数の式 `e` に値がある条件。値のある範囲の分からない関数があれば None（定義域 dom f。文書 26 の SN18）
+pub(crate) fn domain(e: &Expr) -> Option<Formula> {
+    let mut out = Vec::new();
+    defined_into(e, false, &crate::expand::sliders(), &mut out).then(|| if out.is_empty() { Formula::True } else { and_of(out) })
 }
 
 /// [`defined`] の中身。分からない関数があれば偽

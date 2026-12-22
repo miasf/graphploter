@@ -340,6 +340,10 @@ impl Value {
     }
 
     fn cmp(&self, o: &Value) -> Ordering {
+        // はっきり違えば、丸めた値で分かる（たくさんの要素を並べるとき、分数の計算をしない）
+        if (self.v - o.v).abs() > 1e-9 * self.v.abs().max(o.v.abs()) {
+            return self.v.total_cmp(&o.v);
+        }
         if let Some(d) = self.exact.as_ref().zip(o.exact.as_ref()).and_then(|(a, b)| a.add(&b.neg())) {
             return if d.is_zero() { Ordering::Equal } else { d.f().total_cmp(&0.0) };
         }
@@ -731,6 +735,10 @@ fn tuples(row: &Row, set: &SetE) -> Option<Vec<Vec<Value>>> {
         }
     };
     if let SetE::Finite(items) = set {
+        // 数の並びは、点の集合ではない（1 つ目だけ見て返す）
+        if row.expanded(items.first()?).ok()?.len() == 1 {
+            return None;
+        }
         for item in items {
             let parts = row.expanded(item).ok()?;
             add(parts.iter().map(|e| Value::of(row, e)).collect::<Option<_>>()?);

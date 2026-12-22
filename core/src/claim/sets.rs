@@ -220,6 +220,13 @@ fn equality_row(chars: &[char], params: &Params) -> bool {
         return false;
     }
     let names = crate::expand::names();
+    // 集合の計算で決めた定義の行 `K=⟪…⟫`（文書 26 の SN18）は、主張ではなく K の図
+    if let [left, right] = sides.as_slice() {
+        let made = |t: &str| matches!(parse_set(t.trim(), &names), Ok(SetE::Named(n)) if crate::views::setmath::is_made(&n));
+        if made(right) && crate::views::setmath::defined_as(left, right) {
+            return false;
+        }
+    }
     // `A = B` は、どちらも（ほかの行で）集合と決めてあれば等しさの主張。A が決まっていなければ今までのまま
     // 番号・点ごとの集合の 1 つどうし F_1 = F_2 も（文書 26 の SN16）
     let all_named = sides.iter().all(|t| matches!(parse_set(t.trim(), &names), Ok(SetE::Named(n)) if crate::expand::is_set_name(&n)) || crate::views::families::alone(t).is_some());

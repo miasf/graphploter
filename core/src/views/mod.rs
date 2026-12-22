@@ -63,6 +63,7 @@ pub mod quotient;
 pub mod random;
 pub mod riemann;
 pub mod samples;
+pub(crate) mod setmath;
 pub mod signal;
 pub mod states;
 pub mod steps;
@@ -94,6 +95,8 @@ const SHARED: &[&str] = &["orbit"];
 pub const SHAPES: &[(&str, ViewFn)] = &[
     // 番号・点ごとの集合の定義と、その 1 つの行（文書 26 の SN16）
     ("families", families::row),
+    // 集合の計算 A+B・dom f・argmin と、距離 d(p,A)（文書 26 の SN18）。集合の行の道へ書き直す
+    ("setmath", setmath::row),
     ("numbers", numbers::row),
     ("quotient", quotient::row),
     ("lines", lines::row),
@@ -196,6 +199,8 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("choiceinf", choice::choiceinf),
     ("choicemax", choice::choicemax),
     ("choicemin", choice::choicemin),
+    // 点と集合の距離（`setmath` が d(p,A) を書き直す。文書 26 の SN18）
+    ("setdist", setmath::distance),
 ];
 
 /// 変数を束縛する命令: `@upint(x,a,b)(f)`・`@stieltjes(x,a,b)(f,g(x))`・`@lebint(集合; 測度; x)(f)`（[`SIGNS`] の関数が受ける）

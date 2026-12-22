@@ -191,7 +191,7 @@ pub struct Defs {
     arrows: Vec<String>,
     /// 波括弧の並びで定義した名前 `A = ⦃1, 2, 3⦄` の有限集合（文書 13 の FN0・D2）。式の位置では今までどおりベクトル（`map` の定義）、
     /// 集合の位置（∈ の右・× など）でだけ、この有限集合（[`set_def`]）
-    lists: BTreeMap<String, crate::parser::SetE>,
+    pub(crate) lists: BTreeMap<String, crate::parser::SetE>,
     /// `= 0` の形を解いた規則だけで定義した数列の名前（文書 21 の RD6。[`solved_seq`]）
     solved: BTreeSet<String>,
     /// 引数の無い定義のうち、値が関数でないもの（行列・ベクトル・数）。後ろの括弧は呼び出しでなく積（#382。[`is_factor_name`]）
@@ -445,7 +445,8 @@ impl Defs {
         let lines: Vec<&str> = src.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("@boolean(") && !l.starts_with("@lsystem")).collect();
         // 分野ごとの見方の機能が引き受ける行（X ∼ N(0,1)・u_t = u_xx など）は、数・関数の定義から外す（文書 25 の 2.1。表は views::CLAIMS）
         let views = crate::views::claims(&lines, params);
-        let kept = views.leave(&lines);
+        // 集合の計算 A+B・dom f・距離 d(p,A) は、集合の名前 1 つに包んでから読む（文書 26 の SN18）
+        let kept = crate::views::setmath::definitions(views.leave(&lines), params);
         let lines: Vec<&str> = kept.iter().map(String::as_str).collect();
         // 矢印の書き方の行 `@arrow f = ⦃…⦄` は、頭を外した集合の定義（文書 13 の RL2）
         let arrow_names: Vec<String> = lines.iter().filter_map(|l| arrow_body(l)?.split_once('=')).map(|(name, _)| set_def_name(name)).collect();
@@ -1974,7 +1975,7 @@ pub fn names() -> Vec<String> {
 /// 集合の定義（計画 M11）。使ったら、使った定義に数える
 pub fn set_def(name: &str) -> Option<crate::parser::SetE> {
     // 不連続点の集合 D_f など、名前で運ぶ集合（文書 28 の 2.7a）
-    if let Some(s) = crate::views::measure::named_set(name) {
+    if let Some(s) = crate::views::measure::named_set(name).or_else(|| crate::views::setmath::named_set(name)) {
         return Some(s);
     }
     let defs = current();
@@ -2028,7 +2029,7 @@ pub(crate) fn broken_use(s: &crate::parser::SetE) -> Option<String> {
 /// 集合として定義した名前（`S = ⦃1, 2⦄`・`A = {(x, y) ∣ …}`）か。使った定義には数えない（`@lb(S)` の読み分け。文書 21 の D5）
 pub fn is_set_name(name: &str) -> bool {
     let defs = current();
-    matches!(defs.get(name), Some(Def::Set(_))) || defs.lists.contains_key(name) || crate::views::measure::is_claimed_set(&defs.views, name)
+    matches!(defs.get(name), Some(Def::Set(_))) || defs.lists.contains_key(name) || crate::views::measure::is_claimed_set(&defs.views, name) || crate::views::setmath::is_made(name)
 }
 
 /// 波括弧の並びで定義した名前（`A = ⦃1, 2, 3⦄`）か（文書 13 の FN0）。名前だけの行は、今までどおりベクトル・点の行にする
@@ -6673,6 +6674,10 @@ impl<'a> Expander<'a> {
         // 値が定数になるもの（範囲と中身が t とパラメータだけ）は、分枝限定法で保証つきの最大・最小にする
         if let Some(v) = self.closed_extremum(max, var, &lo, &hi, &g) {
             return Ok(Expr::Num(v));
+        }
+        // 線分までの距離 min_{t ∈ [0, 1]} √(t の 2 次式) は、頂点を範囲に収めた閉じた形で（文書 26 の SN18）
+        if let Some(e) = crate::views::setmath::clamped_minimum(&g, var, &lo, &hi).filter(|_| !max) {
+            return Ok(e);
         }
         Ok(self.sampled_extremum(max, var, &lo, &hi, &g))
     }
