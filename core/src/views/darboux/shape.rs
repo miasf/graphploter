@@ -13,7 +13,7 @@ use crate::parser::{BinOp, Expr};
 use crate::timing::{job, note_unfinished, resume, save, Resumed};
 
 /// 全体の幅の、この割合より狭くなっても分けきれない所は、跳びか振動が 1 点に集まっているとみなす
-const NARROW: f64 = 1.0 / 4096.0;
+const NARROW: f64 = 1.0 / 1024.0;
 
 /// 連続で折れ目の無い開区間 $(a, b)$
 #[derive(Debug, Clone)]
@@ -227,7 +227,9 @@ impl Work<'_> {
                         Sign::Pos => {
                             shape.sampled |= !continuous(&e);
                             let ends = (dom.at[k] == Sign::Pos, dom.at[k + 1] == Sign::Pos);
-                            shape.gaps.push(self.gap(&s, &e, u, v, ends));
+                            let (gap, sure) = self.gap(&s, &e, u, v, ends);
+                            shape.sampled |= !sure;
+                            shape.gaps.push(gap);
                         }
                         _ => stuck.push((u, v)),
                     }
@@ -238,24 +240,27 @@ impl Work<'_> {
         stuck
     }
 
-    fn gap(&self, s: &Solver, e: &Expr, a: f64, b: f64, defined: (bool, bool)) -> Gap {
+    /// 区間 1 つ。2 つ目は、端の近くで有界なことが、標本の極限でなく式（端でも値がある・区間演算）から言えるか（∞ の側は別に調べる）
+    fn gap(&self, s: &Solver, e: &Expr, a: f64, b: f64, defined: (bool, bool)) -> (Gap, bool) {
         let (left, right) = (one_side(s, e, a, 1.0, defined.0), one_side(s, e, b, -1.0, defined.1));
         let far = |v: Option<f64>| v.is_some_and(|v| v.is_infinite());
         let known = |v: Option<f64>| v.is_some_and(f64::is_finite);
+        // 端に近い所の値の範囲が、区間演算で有界か
+        let near = |x: f64, to: f64| {
+            let prog = s.program(e).filter(Program::supports_interval)?;
+            (1..24).map(|k| x + (to - x) * 0.5_f64.powi(k)).map(|y| prog.eval_interval_dec(&[Interval::new(x.min(y), x.max(y))])).any(|r| r.bounded()).then_some(true)
+        };
+        let sure = [(left, defined.0, a, b), (right, defined.1, b, a)].iter().all(|&(v, d, x, to)| d || far(v) || x.abs() >= FAR || near(x, to).is_some());
         let bounded = if far(left) || far(right) {
             Some(false)
         } else if known(left) && known(right) {
             Some(true)
         } else {
-            // 端で極限の無い（振動する）側: 端に近い所の値の範囲が、区間演算で有界か
-            let near = |x: f64, to: f64| {
-                let prog = s.program(e).filter(Program::supports_interval)?;
-                (1..24).map(|k| x + (to - x) * 0.5_f64.powi(k)).map(|y| prog.eval_interval_dec(&[Interval::new(x.min(y), x.max(y))])).any(|r| r.bounded()).then_some(true)
-            };
+            // 端で極限の無い（振動する）側は、区間演算で
             let sides = [(left, a, b), (right, b, a)];
             sides.iter().try_fold(true, |_, &(v, x, to)| if known(v) { Some(true) } else { near(x, to) })
         };
-        Gap { a, b, e: e.clone(), left, right, bounded }
+        (Gap { a, b, e: e.clone(), left, right, bounded }, sure)
     }
 }
 

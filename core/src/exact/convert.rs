@@ -127,9 +127,10 @@ impl<'a> Converter<'a> {
         r
     }
 
-    /// 分野ごとの見方の命令のうち、∫ と数の式に直せるもの（[`crate::views::darboux::exact_form`]）
-    fn darboux(&mut self, op: &str, args: &[Expr]) -> Result<Term, Stop> {
-        match crate::views::darboux::exact_form(self.defs, self.params, op, args) {
+    /// 分野ごとの見方の命令のうち、∫ と数の式に直せるもの（[`crate::views::darboux::exact_form`]・[`crate::views::measure::exact_form`]）
+    fn view_form(&mut self, op: &str, args: &[Expr]) -> Result<Term, Stop> {
+        let form = crate::views::darboux::exact_form(self.defs, self.params, op, args).or_else(|| crate::views::measure::exact_form(op, args, self.params));
+        match form {
             Some(Ok(e)) => self.term(&e),
             Some(Err(why)) => Err(Stop::NotFound(why)),
             None => Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
@@ -197,12 +198,12 @@ impl<'a> Converter<'a> {
             Expr::Tuple(items) => Term::Tuple(items.iter().map(|a| self.term(a)).collect::<Result<_, _>>()?),
             Expr::List(items) => Term::List(items.iter().map(|a| self.term(a)).collect::<Result<_, _>>()?),
             Expr::Apply { name, primes, args } => self.apply(name, *primes, args)?,
-            // 上積分・全変動・スティルチェス積分など（文書 28 の RL4b）は、∫ と数の式に直してから
+            // 上積分・全変動・スティルチェス積分など（文書 28 の RL4b）は ∫ と数の式に、集合の大きさ μ(A)・|A|・外容積（RL2）は端・密度・重みの式に直してから
             Expr::Binder { op, var, args, body } if crate::views::has(op) => {
                 let args: Vec<Expr> = std::iter::once(Expr::Var(var.clone())).chain(args.iter().cloned()).chain([(**body).clone()]).collect();
-                self.darboux(op, &args)?
+                self.view_form(op, &args)?
             }
-            Expr::Op { op, args } if crate::views::has(op) => self.darboux(op, args)?,
+            Expr::Op { op, args } if crate::views::has(op) => self.view_form(op, args)?,
             Expr::Binder { op, var, args, body } => match handler(op) {
                 Some(h) => h(self, var, args, body)?,
                 None => return Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
@@ -226,12 +227,7 @@ impl<'a> Converter<'a> {
             Expr::Op { op, args } if op == "sumset" || op == "prodset" => self.set_sum_or_prod(op == "sumset", args)?,
             // 入れ子の … の書き直し（文書 19 の EL3）は数列の極限の中身だけ（厳密値は `seqlimit_handler` から。EL5）
             Expr::Op { op, .. } if op == crate::nest::OP => return Err(Stop::NotFound("入れ子の … の厳密値は求められません".into())),
-            // 集合の大きさ μ(A)・λ(A)・|A|・外容積（文書 28）: 端・密度・重みの式に直してから
-            Expr::Op { op, args } => match crate::views::measure::exact_form(op, args, self.params) {
-                Some(Ok(e)) => self.term(&e)?,
-                Some(Err(why)) => return Err(Stop::NotFound(why)),
-                None => return Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
-            },
+            Expr::Op { op, .. } => return Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
             other => return Err(Stop::NotFound(format!("この書き方はまだ厳密に計算できません（{}）", short(other)))),
         };
         if t.size() > 100_000 {

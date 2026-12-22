@@ -313,7 +313,10 @@ pub(crate) fn integrable(x: &mut Expander, f: &Expr, var: &str, a: &Expr, b: &Ex
     let upper = constant(x, &form)?;
     if parts.len() == 1 {
         let n = shapes[0].jumps().count();
-        let reason = if n == 0 { "連続で、有界".to_string() } else { format!("不連続点は {n} 個で、有界") };
+        let mut reason = if n == 0 { "連続で、有界".to_string() } else { format!("不連続点は {n} 個で、有界") };
+        if let Some(n) = shapes[0].nodes.iter().find(|n| n.v.is_none()) {
+            reason.push_str(&format!("。値の無い点 x = {} は除いた", told(n.x)));
+        }
         return Ok(Integrable { upper, lower: upper, upper_form: Some(form.clone()), lower_form: Some(form), equal: Some(true), basis, reason });
     }
     let apart = differ(x, &parts, var, p, q);
@@ -1346,7 +1349,7 @@ fn weighted(x: &mut Expander, f: &Expr, g: &Expr, var: &str, a: &Expr, b: &Expr)
     if let Some(&(u, v)) = list.iter().flat_map(|p| &p.shape.holes).next() {
         return Err(format!("f の値が {} でありません", span(u, v)));
     }
-    let still = |g: &Gap| !crate::diff::diff(&g.e, var).is_ok_and(|d| d.uses_var(var) || !matches!(d, Expr::Num(v) if v == 0.0));
+    let still = |g: &Gap| matches!(crate::diff::diff(&g.e, var), Ok(Expr::Num(v)) if v == 0.0);
     if list.len() > 1 && differ(x, &list, var, a, b) != Some(false) {
         // f がどこでも不連続: g が動く所があれば、値は無い
         let clash = w.steps.iter().any(|_| true) || !w.shape.gaps.iter().all(still);

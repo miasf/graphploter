@@ -294,20 +294,49 @@ pub(crate) fn simplest(a: f64, b: f64) -> Option<(f64, f64)> {
     if a < 0.0 {
         return simplest(-b, -a).map(|(p, q)| (-p, q));
     }
-    // 0 ≤ a < b で、間に整数が無い: 整数の部分を除いた逆数の中で、いちばん簡単な分数
-    fn inner(a: f64, b: f64, depth: u32) -> Option<(f64, f64)> {
-        let f = a.floor();
-        if f + 1.0 < b {
-            return Some((f + 1.0, 1.0));
+    // 0 ≤ a < b で、間に整数が無い: 0/1 と 1/0 の間を、分子どうし・分母どうしを足した分数で分けていくと、初めて区間に入るものが
+    // いちばん簡単。逆数を取ると丸めで端そのものを拾う（(2/3, 3/4) で 3/4）ので、分数の値だけを比べる。端から丸めの大きさまでは端とみなす
+    let edge = (4.0 * f64::EPSILON * b).min(0.25 * (b - a));
+    let (a, b) = (a + edge, b - edge);
+    let step = |(p, q): (f64, f64), (r, s): (f64, f64), k: f64| (p + k * r, q + k * s);
+    // `from + k·by` が `outside` でいる一番大きい k（倍々に進めてから、二分して決める）
+    let farthest = |from: (f64, f64), by: (f64, f64), outside: &dyn Fn(f64) -> bool| -> Option<f64> {
+        let holds = |k: f64| {
+            let (p, q) = step(from, by, k);
+            outside(p / q)
+        };
+        let (mut k, mut over) = (1.0, 2.0);
+        while holds(over) {
+            (k, over) = (over, 2.0 * over);
+            if over > 9e15 {
+                return None;
+            }
         }
-        if depth > 60 {
+        while over - k > 1.0 {
+            let m = (0.5 * (k + over)).floor();
+            if holds(m) {
+                k = m;
+            } else {
+                over = m;
+            }
+        }
+        Some(k)
+    };
+    let (mut low, mut high) = ((0.0, 1.0), (1.0, 0.0));
+    loop {
+        let (p, q) = step(low, high, 1.0);
+        if p > 9e15 || q > 9e15 {
             return None;
         }
-        let (p, q) = inner(1.0 / (b - f), if a > f { 1.0 / (a - f) } else { f64::INFINITY }, depth + 1)?;
-        Some((f * p + q, p))
+        let v = p / q;
+        if v <= a {
+            low = step(low, high, farthest(low, high, &|v| v <= a)?);
+        } else if v >= b {
+            high = step(high, low, farthest(high, low, &|v| v >= b)?);
+        } else {
+            return Some((p, q));
+        }
     }
-    let (p, q) = inner(a, b, 0)?;
-    (q < 9e15 && p.abs() < 9e15 && a < p / q && p / q < b).then_some((p, q))
 }
 
 /// 区間 (a, b) の無理数: 分母がいちばん小さい分数 ＋ √2 の小さい倍数
@@ -1380,6 +1409,24 @@ mod tests {
         let (p, q) = f(3.14159, 3.1416).unwrap();
         assert!(3.14159 < p / q && p / q < 3.1416);
         assert!(f(1.0, 1.0).is_none());
+        // 等分の小区間は、いつも選べて、端は選ばない（[8/12, 9/12] で端の 3/4 を拾っていた）
+        assert_eq!(f(8.0 / 12.0, 9.0 / 12.0), Some((5.0, 7.0)));
+        for n in 1..=200 {
+            for k in 1..=n {
+                let n = n as f64;
+                for (a, b) in [((k - 1) as f64 / n, k as f64 / n), ((k - 1) as f64 * (1.0 / n), k as f64 * (1.0 / n))] {
+                    let (p, q) = f(a, b).unwrap_or_else(|| panic!("({a}, {b})"));
+                    // p/q が両端 (k−1)/n・k/n の間（整数の比べ）
+                    assert!((k - 1) as f64 * q < p * n && p * n < k as f64 * q, "({a}, {b}) で {p}/{q}");
+                    assert!(irrational(a, b).is_some_and(|(v, _)| a < v && v < b), "({a}, {b})");
+                }
+            }
+        }
+        // 細い区間・0 のすぐそば
+        let (p, q) = f(0.0, 1e-12).unwrap();
+        assert!(p == 1.0 && (q - 1e12).abs() < 2.0, "{p}/{q}");
+        let (p, q) = f(0.7, 0.7 + 1e-13).unwrap();
+        assert!(0.7 < p / q && p / q < 0.7 + 1e-13, "{p}/{q}");
     }
 
     /// 図の行 `rows` を定義にして、式の中から引く入口を使う

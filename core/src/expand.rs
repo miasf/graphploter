@@ -2248,6 +2248,16 @@ fn note_param(name: &str) {
     });
 }
 
+/// `f` の間に仮の値を入れた文字 `name`（極限の n など）を、「使った」に数えない。先に使っていれば、そのまま残す
+pub(crate) fn unnoted<T>(name: &str, f: impl FnOnce() -> T) -> T {
+    let before = USED_PARAMS.with(|u| u.borrow().iter().any(|n| n == name));
+    let out = f();
+    if !before {
+        USED_PARAMS.with(|u| u.borrow_mut().retain(|n| n != name));
+    }
+    out
+}
+
 /// パラメータを「使った」に数える（測地線の欄など、式の外で使ったもの。値が変わったら計算し直す）
 pub fn note_params(names: &[String]) {
     for n in names {
