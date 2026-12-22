@@ -3,6 +3,7 @@
 // 値の行（積分・Σ）と図を 1 つの例に並べ、スライダーで集合・関数を動かすと値が一緒に変わるようにした。題名は自分たちの言葉で（文書 23 の 2.5）
 import type { SampleGroup } from '../samples'
 import { FV16A_MEASURE } from './fv16a.ts'
+import { FV17A_MEASURE } from './fv17a.ts'
 
 const slider = (min: number, max: number, step?: number) => ({
   slider: { min, max, complex: false, stack: false, ...(step ? { step, stepExpr: String(step) } : {}) },
@@ -275,5 +276,6 @@ export const GROUP: SampleGroup = {
       ],
     },
     ...FV16A_MEASURE,
+    ...FV17A_MEASURE,
   ],
 }

@@ -25,6 +25,7 @@ import { GROUP as GROUP_PDE } from './samples/pde.ts'
 import { GROUP as GROUP_PHYSICS } from './samples/physics.ts'
 import { GROUP as GROUP_APPLIED } from './samples/applied.ts'
 import { FV16A_LIMIT, FV16A_TOPOLOGY } from './samples/fv16a.ts'
+import { FV17A_COMPLEX, FV17A_FOURIER } from './samples/fv17a.ts'
 
 export interface SampleItem {
   /** 数式欄の LaTeX */
@@ -3224,6 +3225,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         view: { dims: 5, half: 2, rotation: { [ZW]: 90 } },
         items: [{ latex: String.raw`(x + iw)^2 + (y + iw_2)^2 = 1`, options: { color: '#6042a6' } }],
       },
+      ...FV17A_COMPLEX,
     ],
   },
   GROUP_SPECIAL,
@@ -4452,6 +4454,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
           { latex: '\\operatorname{epicycles}\\left(P_1,N,\\tau\\right)', options: { color: '#1a9ea0' } },
         ],
       },
+      ...FV17A_FOURIER,
     ],
   },
   {
