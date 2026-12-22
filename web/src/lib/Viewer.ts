@@ -42,7 +42,7 @@ import { levelStep, validRange } from './valueColor'
 import { bandStep, bandValue, bandT } from './bands'
 import { DOT_PX, POI_COLOR, type FlatDot, dotScaleFor, flatDotsInfo, makeFlatDots, pointDotPx, setAllDotColors, setAllDotSizes, setDotSize } from './flatDots'
 import { POI_STRIDE } from './poiText'
-import { heightRange, liftBase, liftScale } from './lift'
+import { fitRange, heightRange, liftBase, liftScale } from './lift'
 import { buildCurtain, curtainMesh, unrollTarget, type Curtain, type CurtainMesh, type UnrollTarget } from './curtain'
 import { applyVolumeStyle, createVolumeMaterial, createVolumeUniforms, fogNormalsOn, fogStepMargin, regionBounds, regionNormalTexture, volumeTexture, type VolumeUniforms } from './volumeMaterial'
 import { hiddenOf, type CapData, type CutRequest, type Domain, type LocusData, type MeshData, type ParamSpan, type PlotStyle } from './types'
@@ -7194,7 +7194,8 @@ export class Viewer {
   /**
    * 2D の塗り分け・高さの色（文書 12 の IV3）の塗り方と色の範囲を入れ、色の段の幅を決め直す（計算し直さない）。
    * 高さの色があれば、範囲は図形の高さのうち縦の表示範囲に入るものの最小〜最大（発散型は ±最大。D7）。
-   * heightRangeOf があれば、その行の範囲を借りる。高さの色が無い 2D の塗り分けは、今までどおり縦の表示範囲
+   * heightRangeOf があれば、その行の範囲を借りる。高さの色が無い 2D の塗り分けは、描いた値の範囲（2D では縦の表示範囲が見えないので、
+   * それで決めると、値の小さい式が 1 色になる）。値が全部同じなら縦の表示範囲
    */
   private applyHeat(id: number) {
     const p = this.plots.get(id)
@@ -7206,7 +7207,7 @@ export class Viewer {
     g.uHeightMap.value = hc ? COLORMAP_INDEX[hc] + 1 : 0
     const d = this.domain
     if (d) {
-      const r = hc ? this.heightRangeOf(style?.heightRangeOf ?? id, hc === 'signed') : null
+      const r = hc ? this.heightRangeOf(style?.heightRangeOf ?? id, hc === 'signed') : p.heat && this.flat ? this.fitRangeOf(id) : null
       // 範囲は元の座標の値。シェーダーが比べる値は基準点の縦からの差（文書 3 の K0）
       const s = this.heatShift.get(id) ?? 0
       if (r) g.uHeatRange.value.set(r[0] - s, r[1] - s)
@@ -7216,6 +7217,23 @@ export class Viewer {
     // 2D の平らな幕の縁の線（値の色）も、面と同じ範囲で塗り直す（範囲を借りる行が変わった・借りている行が作り直された。IV6）
     if (this.curtains.has(id)) this.curtainLineColors(id)
   }
+
+  /** 2D の塗り分けの、描いた値の範囲（元の座標の値。図形が同じ間は数え直さない） */
+  private fitRangeOf(id: number): [number, number] | null {
+    const p = this.plots.get(id)
+    if (p?.kind !== 'surface') return null
+    const a = p.geo.getAttribute('gridCoord')
+    if (!a) return null
+    const version = (a as THREE.BufferAttribute).version
+    let had = this.fitRanges.get(p.geo)
+    if (!had || had.from !== a || had.version !== version) {
+      had = { from: a, version, range: fitRange(a.array as ArrayLike<number>, a.itemSize, 2) }
+      this.fitRanges.set(p.geo, had)
+    }
+    const s = this.heatShift.get(id) ?? 0
+    return had.range && [had.range[0] + s, had.range[1] + s]
+  }
+  private fitRanges = new WeakMap<object, { from: object; version: number; range: [number, number] | null }>()
 
   /** 行 id の図形の高さ（格子用の座標の 3 つ目。2D の塗り分けは値、3D の曲面は z）の、縦の表示範囲に入る範囲（D7） */
   private heightRangeOf(id: number, signed: boolean): [number, number] | null {
@@ -7529,9 +7547,12 @@ export class Viewer {
         const c = camera as THREE.PerspectiveCamera
         // 基準点（文書 3 の K0）が付いた・変わったときも置き直す（曲線に付ける前に作った点は、付けた後で基準点が分かる）
         const o = (dots.userData.origin ?? dots.parent?.userData.origin) as Origin | undefined
-        const key = `${c.position.x},${c.position.y},${c.position.z},${c.fov},${this.viewH}${o ? `,${o[0]},${o[1]},${o[2]}` : ''}`
-        if (dots.userData.camKey !== key) {
+        const key = `${c.fov},${this.viewH}${o ? `,${o[0]},${o[1]},${o[2]}` : ''}`
+        // 視点の位置は丸めの大きさでは比べない（回転の操作の部品が毎コマ計算し直し、終わりの桁だけが揺れるので、止まっていても描き直し続けた）
+        const at = dots.userData.camAt as THREE.Vector3 | undefined
+        if (dots.userData.camKey !== key || !at || at.distanceTo(c.position) > 1e-7 * c.position.length()) {
           dots.userData.camKey = key
+          dots.userData.camAt = c.position.clone()
           this.placeDots(dots)
         }
       }

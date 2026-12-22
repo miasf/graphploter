@@ -41,3 +41,30 @@ export function heightRange(
   }
   return b > a ? [a, b] : null
 }
+
+/**
+ * 2D の z = f(x, y) の塗り分けの色の範囲: 描いた値の最小〜最大。1/x のように一部だけがとても大きい値なら、
+ * 真ん中の 96 %（2 %〜98 %）の幅の 4 倍までに抑える（残り全部が同じ色に見えないように）。値が無い・全部同じなら null
+ */
+export function fitRange(values: ArrayLike<number>, stride = 3, offset = 2): [number, number] | null {
+  let a = Infinity
+  let b = -Infinity
+  const n = Math.floor((values.length - offset + stride - 1) / stride)
+  // 順に並べるのは 4,096 個ほどまで（最小・最大は全部を見る）
+  const step = Math.max(1, Math.floor(n / 4096))
+  const some: number[] = []
+  for (let k = 0; k < n; k++) {
+    const v = values[offset + k * stride]
+    if (!Number.isFinite(v)) continue
+    if (v < a) a = v
+    if (v > b) b = v
+    if (k % step === 0) some.push(v)
+  }
+  if (!(b > a)) return null
+  some.sort((p, q) => p - q)
+  const at = (t: number) => some[Math.round(t * (some.length - 1))]
+  const [lo, hi] = some.length > 0 ? [at(0.02), at(0.98)] : [a, b]
+  const reach = 4 * (hi - lo)
+  // ほとんどの所が同じ値（指示関数の細い帯など）なら、抑えずに全部の範囲
+  return reach > 0 ? [Math.max(a, lo - reach), Math.min(b, hi + reach)] : [a, b]
+}

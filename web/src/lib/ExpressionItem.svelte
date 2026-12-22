@@ -3708,7 +3708,7 @@
                   onHeightColor(v === 'viridis' || v === 'shade' || v === 'signed' ? v : undefined)
                 }}
               >
-                <option value="off">{flatView ? '式の色の明暗（縦の表示範囲）' : 'しない（式の色）'}</option>
+                <option value="off">{flatView ? '式の色の明暗（値の範囲）' : 'しない（式の色）'}</option>
                 <option value="viridis">viridis</option>
                 <option value="shade">式の色の明暗</option>
                 <option value="signed">発散型（0 が白）</option>

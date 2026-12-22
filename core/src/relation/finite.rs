@@ -112,6 +112,11 @@ fn integral(e: &Expr, vars: &[String]) -> bool {
     }
 }
 
+/// 整数の変数（|v| ≤ [`EXACT_INPUT`]）で、途中の値も含めて f64 のまま正確に計算できる式か（文書 25 の FV5 の表）
+pub(crate) fn exact_in_f64(e: &Expr, vars: &[String]) -> bool {
+    integral(e, vars) && largest(e) <= EXACT_VALUE
+}
+
 /// [`integral`] な式の、途中の値も含めた絶対値の上限（変数は |v| ≤ [`EXACT_INPUT`]）
 fn largest(e: &Expr) -> f64 {
     match e {
@@ -199,14 +204,14 @@ impl<'a> Membership<'a> {
 }
 
 /// 条件を正確に比べる形（選言標準形の原子ごとの左辺・右辺）
-struct Exact {
+pub(crate) struct Exact {
     lits: Vec<(Op, Program, Program)>,
     clauses: Vec<Vec<usize>>,
 }
 
 impl Exact {
     /// 条件の形が正確に計算できなければ None
-    fn new(cond: &Formula, vars: &[String], params: &Params) -> Option<Exact> {
+    pub(crate) fn new(cond: &Formula, vars: &[String], params: &Params) -> Option<Exact> {
         let f = crate::expand::expand_big(cond, params).ok()?;
         let normal = crate::logic::clauses(&f, vars, &crate::expand::set_def).ok()?;
         let names: Vec<&str> = vars.iter().map(String::as_str).collect();
@@ -242,7 +247,7 @@ impl Exact {
     }
 
     /// 点ごとの所属（比べられない点は None）。`cols` は座標ごとの列（長さ n）
-    fn cells(&self, cols: &[&[f64]], n: usize) -> Vec<Option<Tri>> {
+    pub(crate) fn cells(&self, cols: &[&[f64]], n: usize) -> Vec<Option<Tri>> {
         let whole = |v: f64, limit: f64| v.fract() == 0.0 && v.abs() <= limit;
         let ok_point: Vec<bool> = (0..n).map(|k| cols.iter().all(|c| whole(c[k], EXACT_INPUT))).collect();
         // 原子ごとに、点ごとの真偽（値が正確でなければ None）
@@ -759,7 +764,20 @@ pub fn members(point: &Expr, cond: &Formula, params: &Params) -> Option<Members>
         }
         checked = end;
     }
-    Some(Members { inside, edges, checked, total })
+    // 座標ごとの、台に出てくる値（出てくる順。表の見出し。文書 25 の FV5）
+    let mut lists: Vec<Vec<f64>> = Vec::new();
+    for f in &factors {
+        for d in 0..f[0].len() {
+            let mut seen: Vec<f64> = Vec::new();
+            f.iter().map(|e| e[d]).for_each(|v| {
+                if !seen.contains(&v) {
+                    seen.push(v);
+                }
+            });
+            lists.push(seen);
+        }
+    }
+    Some(Members { inside, edges, checked, total, lists })
 }
 
 /// [`members`] の結果
@@ -773,6 +791,8 @@ pub struct Members {
     pub checked: usize,
     /// 台の全部の点の数
     pub total: usize,
+    /// 座標ごとの、台に出てくる値（出てくる順）
+    pub lists: Vec<Vec<f64>>,
 }
 
 /// [`members`] の時間の上限（ms）。過ぎたら、そこまでに調べた点を描く
