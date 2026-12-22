@@ -101,11 +101,11 @@ for (const s of linearGroup.samples) {
 }
 // 3×3・2×3・3×2 は 3D、ほかは 2D
 check(linearGroup.samples.map((s) => s.flat), [true, true, true, true, true, true, true, true, true, true, true, false, false, false, true], '2D・3D')
-// 群「関係と写像」（文書 13 の RL10）: 16 個、名前は重ならない。どれも 2D で開き、すべての行が変換できる。
+// 群「関係と写像」（文書 13 の RL10 の 16 個と文書 25 の FV16c の 2 個）: 18 個、名前は重ならない。どれも 2D で開き、すべての行が変換できる。
 // ⚙ を入れて開く例（逆関数の枝・ハッセ図・矢印図・類ごとに塗る・凸か調べる）は、見せたいものが最初から出る
 const relGroup = SAMPLE_GROUPS.find((g) => g.title === '関係と写像')
 if (!relGroup) throw new Error('群「関係と写像」が無い')
-check(relGroup.samples.length - viewSampleCount(relGroup.title), 16, '関係と写像の数')
+check(relGroup.samples.length - viewSampleCount(relGroup.title), 18, '関係と写像の数')
 check(new Set(relGroup.samples.map((s) => s.label)).size, relGroup.samples.length, '関係と写像の名前')
 check(relGroup.samples.every((s) => s.flat === true), true, '関係と写像は 2D')
 for (const s of relGroup.samples) for (const si of s.items) check(typeof latexToText(si.latex), 'string', s.label + ' の行')

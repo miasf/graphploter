@@ -2,6 +2,7 @@
 // 最小項・論理式の行は描く物が無く、行の説明（最小項の番号・変数）と「詳しく」の真理値表・カルノー図・回路が見どころ。
 // AB + ĀC のような回路の記法は、⚙「ブール代数として読む」を入れて開く（入れないと A・B・C のスライダーの積になる）。
 import type { SampleGroup } from '../samples'
+import { FV16C_LOGIC } from './fv16c.ts'
 
 export const GROUP: SampleGroup = {
   field: '式と計算',
@@ -88,5 +89,6 @@ export const GROUP: SampleGroup = {
       view: { dims: 3, half: 3 },
       items: [{ latex: String.raw`(x > 0 \land y > 0) \lor (x > 0 \land y \le 0)`, options: { color: '#2d70b3' } }],
     },
+    ...FV16C_LOGIC,
   ],
 }

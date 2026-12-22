@@ -30,6 +30,7 @@ import { withViewSamples } from './samples/views/index.ts'
 import { FV17A_COMPLEX, FV17A_FOURIER } from './samples/fv17a.ts'
 import { FV16B_COORD, FV16B_SURFACE, FV16B_HYPERBOLIC, FV16B_FRACTAL } from './samples/fv16b.ts'
 import { FV17B_ODE } from './samples/fv17b.ts'
+import { FV16C_RELATION, FV16C_MATRIX, FV16C_TOPOLOGY } from './samples/fv16c.ts'
 
 export interface SampleItem {
   /** 数式欄の LaTeX */
@@ -1559,6 +1560,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
           { latex: 'K=\\operatorname{epi}k', options: { color: '#2d70b3', opacity: 0.25, convex: true } },
         ],
       },
+      ...FV16C_RELATION,
     ],
   },
   LOGIC,
@@ -1984,6 +1986,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
           { latex: '\\operatorname{span}\\left\\{\\vec{u},\\vec{v}\\right\\}', options: { color: '#2d70b3', opacity: 0.5 } },
         ],
       },
+      ...FV16C_MATRIX,
     ],
   },
   {
@@ -4077,6 +4080,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
         view: { dims: 4, rotation: { [YZ]: 25 }, perspective: 30, half: 1.2, play: XW },
       },
+      ...FV16C_TOPOLOGY,
     ],
   },
   // 文書 23 の ST12: 欄「結び目と絡み目」（samples/knots.ts。欄「位相幾何」の結び目・絡み目 7 個を移した）
