@@ -378,9 +378,11 @@ pub(crate) fn convolve(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     let sliders: Vec<String> = names.iter().filter(|n| x.params.contains_key(*n)).cloned().collect();
     names.retain(|n| !x.params.contains_key(n));
     if let Some(n) = names.first() {
+        let first = n.as_str();
         if n.starts_with('#') || matches!(n.as_str(), "x" | "y" | "z" | "w" | "t" | "u" | "v" | "theta" | "phi" | "rho" | "r") {
             let n = if n.starts_with('#') { "ほかの引数" } else { n };
-            return Err(format!("畳み込む関数の中に、{n} があります（{} の右辺には、引数とスライダーだけを使ってください）", star_text(a)));
+            let own = star_text(if f.uses_var(first) { a } else { b });
+            return Err(format!("畳み込む関数 {own} の中に、{n} があります（{own} の右辺には、引数とスライダーだけを使ってください）"));
         }
         // 決めていない名前: 式の計算の段の「変数 'a' はここでは使えません」（スライダーを足すボタンの出る誤り）に任せる
         let node = Expr::Op { op: CONVOLVE.into(), args: vec![f, g] };
@@ -527,7 +529,7 @@ fn trouble(why: &Fail, [f, g]: [&str; 2], sides: [&Rc<Operand>; 2]) -> String {
             "{f} ∗ {g} の積分 ∫ {f}(s) {g}(x − s) ds が収束しません（x = {} で調べました）。どちらかの関数を、遠くで 0 に近づく形か、範囲を限った形（𝟏 を掛けた形）にしてください",
             num(*x)
         ),
-        Fail::Unsure => format!("{f} ∗ {g} の積分が収束するかを確かめられません（遠くで小さくなるのが遅すぎます）。どちらかの関数に 𝟏 を掛けて、範囲を限ってください"),
+        Fail::Unsure => format!("{f} ∗ {g} の積分が収束するかを確かめられません（遠くで小さくならないか、小さくなるのが遅すぎます）。どちらかの関数に 𝟏 を掛けて、範囲を限ってください"),
         Fail::Undefined(k) => {
             let n = if *k == 0 { f } else { g };
             // 値が複素数の関数
