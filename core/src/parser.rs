@@ -2938,9 +2938,11 @@ pub enum Formula {
     Set(SetE),
     /// 添字で並べた「または」「かつ」 ⋃_{k ∈ S} A_k・⋂（`or` が true なら ⋃）。添字は `vars`（変数か変数の組）
     Big { or: bool, vars: Expr, cond: Box<Formula>, body: Box<Formula> },
-    /// ∃・∀（`exists` が true なら ∃）`@exists(a, lo, hi) 中身`。範囲の無い `@exists(a)` は a ∈ ℝ（`lo`・`hi` が None）。
+    /// ∃・∀（`exists` が true なら ∃）。範囲は集合（文書 26 の 2.1）: `@exists(a, lo, hi) 中身` は閉区間 [lo, hi]、
+    /// `@exists(a∈S) 中身` は集合 S（区間の開閉・有限集合・区間の和・ℤ・名前の集合）、範囲の無い `@exists(a)` は a ∈ ℝ（None）。
+    /// ∃a ∈ S, φ は ∃a (a ∈ S ∧ φ)、∀a ∈ S, φ は ¬∃a ∈ S, ¬φ と同じ意味。範囲の中の名前は、この量化の外の名前（a の作用域は中身だけ）。
     /// 中身は、囲む括弧の終わり（無ければ行の終わり）まで。描く前に [`crate::logic::eliminate`] が消す（文書 13 の RL3）
-    Quant { exists: bool, var: String, lo: Option<Expr>, hi: Option<Expr>, body: Box<Formula> },
+    Quant { exists: bool, var: String, range: Option<Box<SetE>>, body: Box<Formula> },
 }
 
 impl Formula {
@@ -2977,8 +2979,8 @@ impl Formula {
                     }
                 }
             }
-            Formula::Quant { var, lo, hi, body, .. } => {
-                lo.iter().chain(hi.iter()).for_each(|e| push(e, out));
+            Formula::Quant { var, range, body, .. } => {
+                range.iter().for_each(|s| s.collect_vars(out));
                 let mut inner = Vec::new();
                 body.collect_vars(&mut inner);
                 for v in inner {
@@ -3008,11 +3010,10 @@ impl Formula {
             Formula::In(p, s) => Formula::In(p.rewrite(f), s.rewrite_exprs(f)),
             Formula::Set(s) => Formula::Set(s.rewrite_exprs(f)),
             Formula::Big { or, vars, cond, body } => Formula::Big { or: *or, vars: vars.rewrite(f), cond: bx(cond), body: bx(body) },
-            Formula::Quant { exists, var, lo, hi, body } => Formula::Quant {
+            Formula::Quant { exists, var, range, body } => Formula::Quant {
                 exists: *exists,
                 var: var.clone(),
-                lo: lo.as_ref().map(|e| e.rewrite(f)),
-                hi: hi.as_ref().map(|e| e.rewrite(f)),
+                range: range.as_ref().map(|s| Box::new(s.rewrite_exprs(f))),
                 body: bx(body),
             },
         }
@@ -3020,6 +3021,11 @@ impl Formula {
 }
 
 impl SetE {
+    /// 閉区間 [lo, hi]
+    pub fn closed(lo: Expr, hi: Expr) -> SetE {
+        SetE::Interval { lo, hi, lo_open: false, hi_open: false }
+    }
+
     /// 中の式を全部 [`Expr::rewrite`] で置き換えた集合（[`Formula::rewrite_exprs`]）
     pub fn rewrite_exprs(&self, f: &dyn Fn(&Expr) -> Option<Expr>) -> SetE {
         let bx = |s: &SetE| Box::new(s.rewrite_exprs(f));
@@ -3454,30 +3460,63 @@ impl Parser<'_> {
         }
     }
 
-    /// ∃・∀ の頭 `(a, lo, hi)`・`(a)` と中身（[`Formula::Quant`]。`@exists`・`@forall` の字句の所から）
+    /// ∃・∀ の頭 `(a, lo, hi)`・`(a∈S)`・`((a, b)∈S)`・`(a)` と中身（[`Formula::Quant`]。`@exists`・`@forall` の字句の所から）。
+    /// 組の範囲は名前ごとの入れ子にする（文書 26 の 2.1）: 直積 (a, b) ∈ A × B は ∃a ∈ A, ∃b ∈ B。直積に分けられない集合（関係の名前など）は
+    /// 範囲を付けずに、所属を条件にする（∃a ∃b ((a, b) ∈ S ∧ φ)・∀a ∀b ((a, b) ∈ S ⇒ φ)）
     fn quantifier(&mut self, exists: bool) -> Result<Formula, ParseError> {
         let sym = if exists { "∃" } else { "∀" };
         let pos = self.pos();
         self.next();
         self.expect(Tok::LParen, &format!("{sym} の後の '('"))?;
-        let Tok::Var(var) = self.next().tok else {
-            return err(format!("{sym} の後には、{sym}a ∈ [0, 1], … の形で変数と範囲を書いてください"), pos);
-        };
-        let (lo, hi) = if *self.peek() == Tok::Comma {
+        let shape = || format!("{sym} の後には、{sym}a ∈ [0, 1], … の形で変数と範囲を書いてください");
+        let mut vars = Vec::new();
+        let tuple = *self.peek() == Tok::LParen;
+        if tuple {
+            self.next();
+        }
+        loop {
+            let Tok::Var(var) = self.next().tok else { return err(shape(), pos) };
+            vars.push(var);
+            if !tuple {
+                break;
+            }
+            match self.next().tok {
+                Tok::Comma => {}
+                Tok::RParen => break,
+                _ => return err(shape(), pos),
+            }
+        }
+        let range = if self.sym() == Some('∈') {
+            self.next();
+            Some(self.set_expr()?)
+        } else if tuple {
+            return err(shape(), pos);
+        } else if *self.peek() == Tok::Comma {
             self.next();
             let lo = self.expr()?;
             self.expect(Tok::Comma, "','")?;
             let hi = self.expr()?;
-            (Some(lo), Some(hi))
+            Some(SetE::closed(lo, hi))
         } else {
-            (None, None)
+            None
         };
         self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+        let var = vars.join(", ");
         if matches!(self.peek(), Tok::Eof | Tok::RParen) || self.sym() == Some('⦄') {
             return err(format!("{sym}{var} の後に、条件を書いてください"), self.pos());
         }
-        let body = self.formula()?;
-        Ok(Formula::Quant { exists, var, lo, hi, body: Box::new(body) })
+        let mut body = self.formula()?;
+        let ranges: Vec<Option<Box<SetE>>> = match range {
+            range if vars.len() == 1 => vec![range.map(Box::new)],
+            Some(SetE::Product(parts)) if parts.len() == vars.len() => parts.into_iter().map(|s| Some(Box::new(s))).collect(),
+            Some(set) => {
+                let inside = Formula::In(Expr::Tuple(vars.iter().map(|v| Expr::Var(v.clone())).collect()), set);
+                body = if exists { Formula::And(vec![inside, body]) } else { Formula::Implies(Box::new(inside), Box::new(body)) };
+                vec![None; vars.len()]
+            }
+            None => return err(shape(), pos),
+        };
+        Ok(vars.into_iter().zip(ranges).rev().fold(body, |body, (var, range)| Formula::Quant { exists, var, range, body: Box::new(body) }))
     }
 
     /// 中置の関係 `左 R 右`・`左 ∼ 右`（文書 13 の RL1）なら `(左の成分, 右の成分) ∈ R`。左・右が組なら成分を並べる（平面の点どうしの関係は 4 つ組）。

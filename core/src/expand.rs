@@ -10909,7 +10909,10 @@ pub fn expand_big(f: &crate::parser::Formula, params: &Params) -> Result<crate::
             F::Set(s) => F::Set(set(s, x)?),
             F::In(p, s) => F::In(p.clone(), set(s, x)?),
             // ∃・∀ の中身の ⋃・⋂ も開く（∃・∀ そのものは crate::logic::eliminate が消す。文書 13 の RL3）
-            F::Quant { exists, var, lo, hi, body } => F::Quant { exists: *exists, var: var.clone(), lo: lo.clone(), hi: hi.clone(), body: b(body, x)? },
+            F::Quant { exists, var, range, body } => {
+                let range = range.as_ref().map(|s| set(s, x).map(Box::new)).transpose()?;
+                F::Quant { exists: *exists, var: var.clone(), range, body: b(body, x)? }
+            }
             F::True | F::False | F::Chain(_) | F::Ne(..) => f.clone(),
         })
     }

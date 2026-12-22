@@ -3949,13 +3949,13 @@ pub fn rename_kind(kind: &str, space: &Space) -> String {
     out
 }
 
-/// `@exists(a, lo, hi) 中身`・`@forall(a, lo, hi) 中身` の行（計画 M12）。そうでなければ None
+/// `@exists(a, lo, hi) 中身`・`@forall(a, lo, hi) 中身` の行（計画 M12。範囲を集合で書いた `@exists(a∈[lo, hi])` も）。そうでなければ None
 /// - ∃ で、中身が等式 1 本（と a を含まない不等式）: a を範囲で重ねる（今の「範囲で重ねる」と同じ）
 /// - ∃ で、中身が「座標 = a の式」で表示中の座標が全部決まる: a を媒介変数にした曲線
 /// - 中身が不等式だけ: ∃ は $\min_a G(\mathbf p, a) \le 0$、∀ は $\max_a G(\mathbf p, a) \le 0$（[`quantified_region`]。a について 2 次以下なら正確）
 /// - 範囲が 1 点 [c, c] なら a = c を入れた式。範囲が空（lo > hi）なら ∃ は空集合（図形なし）、∀ は全体
 ///
-/// 範囲の無い ∃・∀・端が無限の範囲・中身に入れ子の ∃・∀ があるもの・かたまりがこの道で描けない形（[`rl0_shape`]）は None を返し、
+/// 範囲の無い ∃・∀・端が無限の範囲・区間 1 つでない範囲（`@exists(k∈⦃0,1⦄)` など）・組の範囲・中身に入れ子の ∃・∀ があるもの・かたまりがこの道で描けない形（[`rl0_shape`]）は None を返し、
 /// 論理式の道（[`compile_logic`] の [`crate::logic::eliminate`]）で消す（文書 13 の RL3）
 fn quantified(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>, String> {
     let src = source.trim_start();
@@ -3980,16 +3980,28 @@ fn quantified(source: &str, params: &Params, space: &Space) -> Result<Option<Plo
         depth == 0
     });
     let Some((close, _)) = close else { return Err(format!("{sym} の括弧が閉じていません")) };
-    let head = parse_at(&format!("({})", &inner[..close]), 0, params)?;
-    // 範囲の無い ∃・∀（a ∈ ℝ）は論理式の道で
-    if matches!(head, Expr::Var(_)) {
-        return Ok(None);
-    }
-    let Expr::Tuple(h) = head else { return Err(format!("{sym} の範囲を書いてください（{sym}a ∈ [0, 1], …）")) };
-    let [Expr::Var(var), lo, hi] = h.as_slice() else { return Err(format!("{sym} の範囲を書いてください（{sym}a ∈ [0, 1], …）")) };
+    // 範囲を集合で書いた頭 (a∈S): 区間なら、端の開閉をまだ見ずに (a, lo, hi) と同じに扱う（文書 26 の SN2 が開閉を見る）。ほかは論理式の道で
+    let (var, lo, hi) = if let Some((name, set)) = inner[..close].split_once('∈') {
+        match crate::parser::parse_set(set, &crate::expand::names()) {
+            Ok(crate::parser::SetE::Interval { lo, hi, .. }) if !name.contains('(') => {
+                (parse_at(name, 0, params)?, crate::expand::expand(&lo, params)?, crate::expand::expand(&hi, params)?)
+            }
+            _ => return Ok(None),
+        }
+    } else {
+        let head = parse_at(&format!("({})", &inner[..close]), 0, params)?;
+        // 範囲の無い ∃・∀（a ∈ ℝ）は論理式の道で
+        if matches!(head, Expr::Var(_)) {
+            return Ok(None);
+        }
+        let Expr::Tuple(h) = head else { return Err(format!("{sym} の範囲を書いてください（{sym}a ∈ [0, 1], …）")) };
+        let Ok([var, lo, hi]) = <[Expr; 3]>::try_from(h) else { return Err(format!("{sym} の範囲を書いてください（{sym}a ∈ [0, 1], …）")) };
+        (var, lo, hi)
+    };
+    let Expr::Var(var) = &var else { return Err(format!("{sym} の範囲を書いてください（{sym}a ∈ [0, 1], …）")) };
     let value = |e: &Expr| crate::expand::numbers(std::slice::from_ref(e), params).map(|v| v[0]);
     // 端が無限（[0, ∞)）・数で書けていない端は、論理式の道で（無限は表示範囲で探す。書けていなければ、そちらで誤り）
-    let (Some(lo), Some(hi)) = (value(lo), value(hi)) else { return Ok(None) };
+    let (Some(lo), Some(hi)) = (value(&lo), value(&hi)) else { return Ok(None) };
     let body = inner[close + 1..].trim_start().trim_start_matches(',').trim();
     if body.is_empty() {
         return Err(format!("{sym} の後に、条件を書いてください"));
