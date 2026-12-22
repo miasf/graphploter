@@ -422,9 +422,10 @@ impl Defs {
         // 波括弧の並びの定義の行 `A = ⦃1, 2, 3⦄` は、丸括弧の組の定義 `A = (1, 2, 3)` と同じに読み、有限集合は別の表に（文書 13 の FN0・D2）
         let listed: Vec<(String, String, crate::parser::SetE)> = lines.iter().filter_map(|l| brace_list_line(l)).collect();
         // 省いた引数を補う: `g(x)={spline}(P)` は `g(x)={spline}(P,x)`（文書 25 の FV2）
+        let own = crate::views::data::own_names(&lines);
         let rewritten: Vec<String> = lines
             .iter()
-            .map(|l| brace_list_line(l).map(|(_, v, _)| v).or_else(|| crate::views::data::with_argument(l)).unwrap_or_else(|| l.to_string()))
+            .map(|l| brace_list_line(l).map(|(_, v, _)| v).or_else(|| crate::views::data::with_argument(l, &own)).unwrap_or_else(|| l.to_string()))
             .collect();
         let lines: Vec<&str> = rewritten.iter().map(String::as_str).collect();
         // 読んでいる間の関係の名前（入れてある前の定義の表の名前を使わない。文書 13 の RL1）

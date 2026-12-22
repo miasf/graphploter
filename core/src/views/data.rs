@@ -99,7 +99,9 @@ fn mentions(line: &str) -> bool {
 /// 省いた引数を補った文（補う所が無ければ `None`）。`g(x)={spline}(P)` → `g(x)={spline}(P,x)`、`{spline}(P)(3)` → `{spline}(P,3)`、
 /// `y={spline}(P)` → `y={spline}(P,x)`、引数の無い定義 `h={spline}(P)` → `h(x)={spline}(P,x)`（`h={fit}(P,ax+b)` も。
 /// 引数が無いままだと、`h(x)` が「h の式 × x」と読まれるため）
-pub(crate) fn with_argument(line: &str) -> Option<String> {
+///
+/// `own` は、利用者が自分の行で定義した名前（`spline(x) = 2x` など）。そちらが勝つので、触らない
+pub(crate) fn with_argument(line: &str, own: &[&str]) -> Option<String> {
     if !mentions(line) {
         return None;
     }
@@ -112,7 +114,7 @@ pub(crate) fn with_argument(line: &str) -> Option<String> {
     let (mut changed, mut open) = (false, None);
     // 後ろから見る（中の命令 fit(P, spline(Q)) が先。前の位置はずれない）
     for at in (0..chars.len()).rev() {
-        let Some(f) = command_at(&chars, at) else { continue };
+        let Some(f) = command_at(&chars, at).filter(|f| !own.contains(&f.name)) else { continue };
         let inner: String = chars[f.open + 1..f.close].iter().collect();
         let Some(args) = split_args(&inner) else { continue };
         // 当てはめは、名前だけの式（自分の関数 g かもしれない）のときだけ補う
@@ -154,6 +156,12 @@ pub(crate) fn with_argument(line: &str) -> Option<String> {
         (Some(name), Some(v), Some((_, right))) => Some(format!("{name}({v})={right}")),
         _ => changed.then_some(text),
     }
+}
+
+/// 行の中で、利用者が関数として定義している命令の名前
+pub(crate) fn own_names(lines: &[&str]) -> Vec<&'static str> {
+    let heads: Vec<String> = lines.iter().filter(|l| mentions(l)).filter_map(|l| crate::parser::definition_head(l)).map(|h| h.0).collect();
+    NAMES.into_iter().filter(|n| heads.iter().any(|h| h == n)).collect()
 }
 
 /// 名前 1 つの文か（`g`・`P_1`・`{alpha}`）
@@ -277,7 +285,7 @@ fn data(x: &mut Expander, e: &Expr) -> Result<Data, String> {
         Expr::Var(v) => Some(v.as_str()),
         _ => None,
     };
-    let name = given.map_or("点の並び".to_string(), name_text);
+    let name = given.map_or("1 つ目の引数".to_string(), name_text);
     if let Some(v) = given {
         let known = x.defs.get(v).is_some() || x.defs.views.get(v).is_some() || x.params.contains_key(v);
         if !known && x.val(e).is_ok_and(|w| matches!(&w, Val::S(Expr::Var(w)) if w == v)) {
@@ -420,7 +428,21 @@ pub(crate) fn interp(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
         if ends[0] == ends[1] {
             return Ok(num(ys[0]));
         }
-        Ok(lagrange(&w, &ys, u, 0, xs.len(), false).0)
+        let body = lagrange(&w, &ys, u, 0, xs.len(), false).0;
+        // 点から離れて、丸めの誤差で値が決まらない所は値なしにする
+        let (lo, hi) = w.reach(&ys);
+        let mut margins = Vec::new();
+        if lo.is_finite() {
+            margins.push(minus(u, lo));
+        }
+        if hi.is_finite() {
+            margins.push(bin(BinOp::Sub, num(hi), u.clone()));
+        }
+        if margins.is_empty() {
+            return Ok(body);
+        }
+        let head = [Expr::Num(margins.len() as f64), Expr::Num(0.0)];
+        Ok(Expr::Call(Func::Piece, head.into_iter().chain(margins).chain([body]).collect()))
     })
 }
 
@@ -1027,7 +1049,9 @@ fn commands(e: &Expr, out: &mut Vec<(String, Vec<Expr>)>) {
 
 /// 命令のある行。式そのものは今までの道が描く
 fn command_row(row: &Row) -> Result<Shaped, String> {
-    let filled = with_argument(row.source);
+    let defs = current_defs();
+    let own: Vec<&str> = NAMES.into_iter().filter(|n| defs.get(n).is_some() || row.params.contains_key(*n)).collect();
+    let filled = with_argument(row.source, &own);
     let text = filled.as_deref().unwrap_or(row.source);
     // 曲線の媒介変数の範囲は、ベジエの 0 ≤ t ≤ 1
     let names = crate::expand::names();
@@ -1050,7 +1074,10 @@ fn command_row(row: &Row) -> Result<Shaped, String> {
         [c] if c.exprs.len() == 2 => Some(&c.exprs[0]),
         _ => None,
     };
-    let defs = current_defs();
+    // 利用者の同じ名前の関数・スライダーだけの行
+    if found.is_empty() || !own.is_empty() && found.iter().all(|f| own.contains(&f.0.as_str())) {
+        return Ok(rewritten(filled));
+    }
     let mut x = Expander::new(&defs, row.params);
     let mut s = Scene::default();
     for (op, args) in &found {
@@ -1187,13 +1214,18 @@ fn point_notes(row: &Row, x: &mut Expander, s: &mut Scene, op: &str, args: &[Exp
             let w = weights(&xs);
             if xs.len() > 2 && w.done() && top > 0.0 {
                 let (a, b) = (xs[0], xs[xs.len() - 1]);
-                let errors = (0..200).map(|k| w.rounding(&ys, a + (b - a) * (k as f64 + 0.5) / 200.0));
+                let errors = (0..200).map(|k| w.value(&ys, a + (b - a) * (k as f64 + 0.5) / 200.0).1);
                 // max は NaN を捨てるので、値の無い所は ∞ と数える
                 let error = errors.fold(0.0f64, |m, e| if e.is_nan() { f64::INFINITY } else { m.max(e) });
                 if !error.is_finite() {
                     s.note("点が多く、端の近くの値が倍精度の数に収まりません（spline か fit が向いています）");
                 } else if error > 1e-9 * top {
                     s.note(format!("次数が高いので、端の近くの値に ±{} ほどの丸めの誤差が入ります（spline ならこの誤差は出ません）", shown(error, 2)));
+                }
+                let (lo, hi) = w.reach(&ys);
+                let sides: Vec<String> = [(lo, "<"), (hi, ">")].iter().filter(|s| s.0.is_finite()).map(|(v, s)| format!("x {s} {}", shown(*v, 3))).collect();
+                if !sides.is_empty() {
+                    s.note(format!("点から離れた {} は、丸めの誤差で値が決まらないので描きません", sides.join("・")));
                 }
             }
         }

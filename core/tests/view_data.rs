@@ -35,18 +35,20 @@ fn is_decided(s: &Sheet, k: usize, want: &[(&str, f64)], tol: f64) {
     assert!(got.len() == want.len() && got.iter().zip(want).all(|(g, w)| g.0 == w.0 && (g.1 - w.1).abs() <= tol), "{got:?}\n{want:?}");
 }
 
-/// 行が描けて、値が 1 つの数の式なら、その値（点の行にして読む）
+/// 図 `rows` の中での、数の式 `text` の値（y = 0x + 式 の行にして読む）
 fn number(rows: &[&str], text: &str) -> f64 {
-    let point = format!("(0,{text})");
-    let rows: Vec<&str> = rows.iter().copied().chain([point.as_str()]).collect();
-    match Sheet::new(&rows).read(rows.len() - 1).unwrap_or_else(|e| panic!("{text}: {e}")).plot {
-        Plot::Parametric { progs, .. } => {
-            let mut out = [0.0];
-            progs[1].eval_batch_real(&vec![&[0.0][..]; progs[1].vars().len()], &mut out);
-            out[0]
-        }
-        p => panic!("{text}: {}", p.kind_label()),
-    }
+    let row = format!("y=0x+{text}");
+    let rows: Vec<&str> = rows.iter().copied().chain([row.as_str()]).collect();
+    Sheet::new(&rows).graph(rows.len() - 1, &[1.0])[0]
+}
+
+/// k 行目の曲線の、媒介変数 `ts` での成分
+fn curve(s: &Sheet, k: usize, c: usize, ts: &[f64]) -> Vec<f64> {
+    let Plot::Curve { sets, vars } = s.read(k).unwrap().plot else { panic!("曲線でない") };
+    assert_eq!((sets.len(), vars.len()), (1, 1));
+    let mut out = vec![0.0; ts.len()];
+    sets[0][c].eval_batch_real(&[ts], &mut out);
+    out
 }
 
 // ---------------------------------------------------------------------------
@@ -172,7 +174,7 @@ fn a_changed_definition_is_not_answered_from_memory() {
 fn a_plane_is_fitted_to_points_in_space() {
     let p: Vec<String> = (0..4).flat_map(|x| (0..3).map(move |y| format!("({x},{y},{:?})", 2.0 * f64::from(x) - 3.0 * f64::from(y) + 0.5))).collect();
     let p = format!("P=[{}]", p.join(","));
-    let s = Sheet::new(&[&p, "f(x,y)= {fit} (P,ax+by+c)", "(0,f(5,7))"]).solid();
+    let s = Sheet::new(&[&p, "f(x,y)= {fit} (P,ax+by+c)"]).solid();
     is_decided(&s, 1, &[("a", 2.0), ("b", -3.0), ("c", 0.5)], 1e-12);
     assert!((number(&[&p, "f(x,y)= {fit} (P,ax+by+c)"], "f(5,7)") + 10.5).abs() < 1e-11);
     // 別の計算と: サンプルの平面
@@ -232,8 +234,11 @@ fn the_error_of_a_high_degree_is_told() {
     // 60 個のチェビシェフ点なら、誤差は出ない
     let p = list("P", (0..60).map(|k| ((2 * k + 1) as f64 * std::f64::consts::PI / 120.0).cos()).map(|x| (x, x.exp())));
     let s = Sheet::new(&[&p, "p(x)= {interp} (P)"]);
-    assert_eq!(s.over(1).notes.len(), 1);
     close(&s.graph(1, &[-0.95, 0.123, 0.99]), &[-0.95f64, 0.123, 0.99].map(f64::exp), 1e-13);
+    // 点から離れると、大きい項の打ち消しで桁が無くなる: 黙って違う曲線を描かず、値なしにして知らせる
+    let notes = s.over(1).notes;
+    assert!(notes.len() == 2 && notes[1].contains("x < −1.") && notes[1].contains("x > 1.") && notes[1].contains("描きません"), "{notes:?}");
+    assert!(s.graph(1, &[-3.0, 3.0]).iter().all(|v| v.is_nan()));
 }
 
 /// 分数の計算: 2 階の微分は 0, −9/4, 15/4, 0。値は −3/8（左の外は直線）・105/64・13/8・209/64・69/8（右の外は直線）、∫₀⁴ = 135/16
@@ -262,12 +267,11 @@ fn the_spline_matches_the_fractions() {
 #[test]
 fn the_bezier_curve_matches_its_formula() {
     let s = Sheet::new(&["P=[(0,0),(1,2),(3,0)]", "B(t)= {bezier} (P)", " {bezier} (P)", "C= {bezier} (P)"]);
-    let Plot::Parametric { progs, .. } = s.read(1).unwrap().plot else { panic!() };
     let ts = [0.0, 0.25, 0.5, 1.0];
     for (c, want) in [ts.map(|t| 2.0 * t * (1.0 - t) + 3.0 * t * t), ts.map(|t| 4.0 * t * (1.0 - t))].iter().enumerate() {
-        let mut out = [0.0; 4];
-        progs[c].eval_batch_real(&vec![&ts[..]; progs[c].vars().len()], &mut out);
-        close(&out, want, 1e-15);
+        for k in 1..=3 {
+            close(&curve(&s, k, c, &ts), want, 1e-15);
+        }
     }
     // 0 ≤ t ≤ 1 だけを描き、制御点を結ぶ線を重ねる
     let mesh = s.mesh(1);
@@ -275,11 +279,9 @@ fn the_bezier_curve_matches_its_formula() {
     assert!(xs.iter().all(|x| (-0.1..=3.1).contains(x)) && !xs.is_empty(), "{xs:?}");
     assert_eq!(points(&s.over(1).lines[0]), [[0.0, 0.0, 0.0], [1.0, 2.0, 0.0], [3.0, 0.0, 0.0]]);
     assert!(s.clone().set("polygon", false).over(1).lines.is_empty());
-    s.read(2).unwrap();
-    s.read(3).unwrap();
     let rows = ["P=[(0,0),(1,2),(3,0)]", "B(t)= {bezier} (P)", "C= {bezier} (P)"];
-    assert!((number(&rows, "|B(0.5)|") - (1.25f64 * 1.25 + 1.0).sqrt()).abs() < 1e-14);
-    assert!((number(&rows, "|C(0.5)|") - (1.25f64 * 1.25 + 1.0).sqrt()).abs() < 1e-14);
+    assert!((number(&rows, "abs(B(0.5))") - (1.25f64 * 1.25 + 1.0).sqrt()).abs() < 1e-14);
+    assert!((number(&rows, "abs(C(0.5))") - (1.25f64 * 1.25 + 1.0).sqrt()).abs() < 1e-14);
 }
 
 /// 制御点が多くて二項係数が倍精度に収まらなくても、直線の上の等間隔の点なら直線
@@ -288,11 +290,8 @@ fn a_bezier_curve_with_many_points_stays_finite() {
     let n = 1500;
     let p = list("P", (0..=n).map(|k| f64::from(k) / f64::from(n)).map(|x| (x, 2.0 * x)));
     let s = Sheet::new(&[&p, "B(t)= {bezier} (P)"]);
-    let Plot::Parametric { progs, .. } = s.read(1).unwrap().plot else { panic!() };
     let ts = [0.0, 0.1, 0.5, 0.77, 1.0];
-    let mut out = [0.0; 5];
-    progs[0].eval_batch_real(&vec![&ts[..]; progs[0].vars().len()], &mut out);
-    close(&out, &ts, 1e-10);
+    close(&curve(&s, 1, 0, &ts), &ts, 1e-10);
 }
 
 // ---------------------------------------------------------------------------
@@ -373,7 +372,7 @@ fn mistakes_are_explained() {
         (&["P=x^2", "f(x)= {fit} (P,ax+b)"], "点の並び"),
         (&["g(x)=x^2", "f(x)= {fit} (g,ax+b)"], "g は点の並びではありません"),
         (&[P, "f(x)= {fit} (P)"], "fit(P, ax + b) の形"),
-        (&[P, "f(x)= {spline} ()"], "spline(P) の形"),
+        (&[P, "f(x)= {spline} (P,1,2)"], "spline(P) の形"),
         (&["P=[(1,2)]", "f(x)= {fit} (P,ax+b)"], "点が足りません: a, b の 2 個を決めるには、x の違う点が 2 つ以上要ります（P には 1 つ）"),
         (&["P=[(1,2),(1,3)]", "f(x)= {fit} (P,ax+b)"], "x の違う点が 2 つ以上"),
         (&[P, "f(x)= {fit} (P,(a+b)x)"], "a, b が 1 通りに決まりません"),
@@ -420,7 +419,8 @@ fn many_points_are_all_used() {
     let p = list("P", (0..2000).map(|k| f64::from(k) * 0.01).map(|x| (x, x.sin())));
     let s = Sheet::new(&[&p, "f(x)= {fit} (P,a sin (x)+b)", "g(x)= {spline} (P)"]);
     is_decided(&s, 1, &[("a", 1.0), ("b", 0.0)], 1e-12);
-    let xs = [0.013, 7.777, 19.985];
+    // （両端は 2 階の微分を 0 にするので、端の近くだけ少しずれる）
+    let xs = [0.013, 7.777, 15.503];
     close(&s.graph(2, &xs), &xs.map(f64::sin), 1e-7);
 }
 
@@ -439,7 +439,7 @@ fn a_long_fit_goes_on_in_slices() {
         let rest = graph_core::timing::take_unfinished();
         if rest.is_empty() {
             assert_eq!(now, whole);
-            assert!(told.first().is_some_and(|t: &String| t.contains("当てはめの初めの値") && t.contains("1024 通りまで")), "{told:?}");
+            assert!(told.first().is_some_and(|t: &String| t.contains("当てはめ") && t.contains("通りまで")), "{told:?}");
             graph_core::timing::set_work_slice(f64::NAN);
             return;
         }

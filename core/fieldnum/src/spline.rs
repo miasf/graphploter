@@ -64,20 +64,50 @@ impl Weights {
         self.w.push((1.0 / m) * 2f64.powi(-e));
     }
 
-    /// 点 `at` での、値の丸めの誤差の見積もり: $\varepsilon \sum_k |y_k \ell_k|$ に、丸めの重なりの目安 $\sqrt n$ を掛けたもの
-    pub fn rounding(&self, y: &[f64], at: f64) -> f64 {
+    /// 点 `at` での値 $\sum_k y_k \ell_k$ と、丸めの誤差の見積もり（$\varepsilon \sum_k |y_k \ell_k|$ に、丸めの重なりの目安 $\sqrt n$ を掛けたもの）
+    pub fn value(&self, y: &[f64], at: f64) -> (f64, f64) {
         let n = self.x.len();
         // 前からの積と、後ろからの積
         let mut left = vec![1.0; n + 1];
         for k in 0..n {
             left[k + 1] = left[k] * (at - self.x[k]) * self.scale;
         }
-        let (mut right, mut sum) = (1.0, 0.0);
+        let (mut right, mut sum, mut size) = (1.0, 0.0, 0.0);
         for k in (0..n).rev() {
-            sum += (y[k] * self.w[k] * left[k] * right).abs();
+            let term = y[k] * self.w[k] * left[k] * right;
+            sum += term;
+            size += term.abs();
             right *= (at - self.x[k]) * self.scale;
         }
-        sum * f64::EPSILON * (n as f64).sqrt()
+        (sum, size * f64::EPSILON * (n as f64).sqrt())
+    }
+
+    /// 値を信じられる範囲（点の並ぶ区間の外へ、どこまで延ばせるか）。外へ行くほど大きい項どうしの打ち消しになるので、誤差の見積もりが
+    /// 値（か、点の値の大きさ）の 1/1000 を超えたら終わり。どこまでも延ばせるなら ±∞
+    pub fn reach(&self, y: &[f64]) -> (f64, f64) {
+        let (a, b) = (self.x[0], self.x[self.x.len() - 1]);
+        let top = y.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+        let good = |at: f64| {
+            let (v, e) = self.value(y, at);
+            e <= 1e-3 * v.abs().max(top)
+        };
+        let side = |from: f64, way: f64| {
+            let width = (b - a).max(f64::MIN_POSITIVE);
+            // 幅の 2^−10 倍から 2^40 倍まで広げてみる（その先は、値が倍精度に収まらないだけの所）
+            let Some(j) = (-10..=40).find(|j| {
+                let at = from + way * width * 2f64.powi(*j);
+                self.value(y, at).1.is_finite() && !good(at)
+            }) else {
+                return way * f64::INFINITY;
+            };
+            let (mut lo, mut hi) = (if j == -10 { 0.0 } else { width * 2f64.powi(j - 1) }, width * 2f64.powi(j));
+            for _ in 0..20 {
+                let m = 0.5 * (lo + hi);
+                if good(from + way * m) { lo = m } else { hi = m }
+            }
+            from + way * lo
+        };
+        (side(a, -1.0), side(b, 1.0))
     }
 }
 
@@ -130,7 +160,26 @@ mod tests {
             assert!((a - b).abs() < 1e-16);
         }
         // 点の上では、ほかの項が全部 0
-        assert!((w.rounding(&[1.0, 2.0, 2.0, 5.0], 3.0) - 2.0 * 2.0 * f64::EPSILON).abs() < 1e-18);
+        assert!((w.value(&[1.0, 2.0, 2.0, 5.0], 3.0).1 - 2.0 * 2.0 * f64::EPSILON).abs() < 1e-18);
+    }
+
+    #[test]
+    fn far_from_the_points_the_value_is_not_trusted() {
+        let all = |x: Vec<f64>, f: fn(f64) -> f64| {
+            let mut w = Weights::new(&x);
+            while !w.done() {
+                w.step();
+            }
+            let y: Vec<f64> = x.iter().map(|x| f(*x)).collect();
+            (w.reach(&y), w.value(&y, 0.3).0)
+        };
+        // 3 点の放物線は、どこまで行っても値が大きいので信じられる
+        assert_eq!(all(vec![-1.0, 0.0, 1.0], |x| 1.0 + x * x).0, (f64::NEG_INFINITY, f64::INFINITY));
+        // 60 個のチェビシェフ点での eˣ: 区間の中は正しく、少し外で桁が無くなる
+        let x: Vec<f64> = (0..60).rev().map(|k| ((2 * k + 1) as f64 * std::f64::consts::PI / 120.0).cos()).collect();
+        let ((a, b), v) = all(x, f64::exp);
+        assert!((v - 0.3f64.exp()).abs() < 1e-13);
+        assert!((-1.5..-1.01).contains(&a) && (1.01..1.5).contains(&b), "{a} {b}");
     }
 
     #[test]
