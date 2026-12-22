@@ -26,6 +26,7 @@ mod shape;
 use convex::Body;
 pub(super) use convex::Num;
 use mark::{Kind, Names, Place, Term};
+pub(super) use argmin::solved;
 pub(super) use shape::{points, segments, Seg};
 
 /// 集合の計算を包む括弧（解析器は、中身ごと名前 1 つと読む）。中の字は、行の文を字の並びで見る所（= や ∣ で分けるなど）に

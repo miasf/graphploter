@@ -324,6 +324,35 @@ pub(super) fn count(_: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     }
 }
 
+/// 条件が有限個の値に解ける集合 {k ∈ ℤ ∣ 1 ≤ k ≤ n}・{x ∣ x² = 1}・{2k + 1 ∣ k ∈ ℤ, 0 ≤ k < 5} の要素
+fn solved(s: &SetE) -> Option<Vec<Item>> {
+    let mut s = s.clone();
+    for _ in 0..32 {
+        let SetE::Named(n) = &s else { break };
+        s = crate::expand::set_def(n)?;
+    }
+    let SetE::Builder { point, cond } = &s else { return None };
+    let sliders = crate::expand::sliders();
+    let var = match point {
+        Expr::Var(v) => v.clone(),
+        _ => {
+            let known = |e: &Expr| crate::expand::expand(e, &sliders).is_ok_and(|e| crate::eval::Program::compile_with(&e, &[], &sliders).is_ok());
+            let mut names = Vec::new();
+            crate::bound::declared(cond, &known, &mut names);
+            names.dedup();
+            let [v] = names.as_slice() else { return None };
+            v.clone()
+        }
+    };
+    let found = super::setmath::solved(cond, &var).ok().flatten().filter(|l| l.complete)?;
+    let values = found.spans.iter().map(|s| Seg::of_span(s).as_point().cloned()).collect::<Option<Vec<Num>>>()?;
+    let at = |v: &Num| {
+        let e = crate::expand::expand(&point.substitute(&|n: &str| (n == var).then(|| v.expr())), &sliders).ok()?;
+        crate::logic::components(&e).iter().map(super::setmath::number).collect::<Option<Vec<_>>>().map(Item::Point)
+    };
+    values.iter().map(at).collect()
+}
+
 /// ふつうの集合の値（区間・条件の集合は、有限個の点なら並べる）
 fn plain(s: &SetE) -> Result<Set, String> {
     let params = crate::expand::sliders();
@@ -340,6 +369,9 @@ fn plain(s: &SetE) -> Result<Set, String> {
     let segs = if dims <= 1 { super::setmath::segments(s) } else { None };
     if let Some(p) = segs.as_ref().and_then(|v| v.iter().map(Seg::as_point).collect::<Option<Vec<_>>>()) {
         return Ok(Set::of(p.into_iter().map(|v| Item::Point(vec![v.clone()])).collect()));
+    }
+    if let Some(items) = solved(s) {
+        return Ok(Set::of(items));
     }
     Ok(Set::Region(Rc::new(value::Region { text: segs.map(|v| value::segments_text(&v)), set: s.clone() })))
 }

@@ -776,8 +776,8 @@
   const logicHint = $derived(!item.boolean && !item.param && looksLikeLogic(item.latex, item.kind))
   /** 底を書かない log（底 10）を使っている（説明に底を出す。Q6） */
   const logHint = $derived(!item.error && usesCommonLog(item.latex))
-  /** 次元が足りなくてエラーになっているなら、必要な次元（その次元にするボタンを出す） */
-  const moreDims = $derived(neededDims(item.error))
+  /** 次元が足りなくてエラーになっているか、説明に次元を上げる案内があるなら（成分 4 つの集合。文書 26 の SN21）、必要な次元（その次元にするボタンを出す） */
+  const moreDims = $derived(neededDims(item.error ?? item.info))
   /** 次元の上限（SpacePanel と同じ） */
   const MAX_DIMS = 10
 
@@ -2952,6 +2952,9 @@
           {/if}
         </p>
       {/if}
+    {/if}
+    {#if !item.error && moreDims && moreDims <= MAX_DIMS}
+      <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => onSetDims(moreDims)}>次元を {moreDims} にする</button>
     {/if}
     <ViewNotes {item} onAction={onSceneAction} />
     {#if onSetFlat && (item.error ?? item.info)?.includes(flatView ? '3D 表示で描きます' : '2D 表示で描きます')}

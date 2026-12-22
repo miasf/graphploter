@@ -250,7 +250,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
     title: '集合',
     rows: [
       [
-        { ...key('{xy|}', '\\left\\{\\left(x,y\\right)\\mid#?\\right\\}', '集合 {(x, y) | 条件}（平面。長押しで空間 {(x, y, z) | …}・数直線 {x | …}・整数 {n ∈ ℤ | …}・a ごとの集合 F_a = …・点ごとの区間 F(x) = [ , ]・切り口 S_x = {y | (x, y) ∈ S}）'), variants: ['\\left\\{\\left(x,y,z\\right)\\mid#?\\right\\}', '\\left\\{x\\mid#?\\right\\}', '\\left\\{n\\in\\mathbb{Z}\\mid#?\\right\\}', 'F_a=\\left\\{\\left(x,y\\right)\\mid#?\\right\\}', 'F\\left(x\\right)=\\left[#?,#?\\right]', 'S_x=\\left\\{y\\mid\\left(x,y\\right)\\in S\\right\\}', 'S^y=\\left\\{x\\mid\\left(x,y\\right)\\in S\\right\\}'] },
+        { ...key('{xy|}', '\\left\\{\\left(x,y\\right)\\mid#?\\right\\}', '集合 {(x, y) | 条件}（平面。長押しで空間 {(x, y, z) | …}・数直線 {x | …}・整数 {n ∈ ℤ | …}・a ごとの集合 F_a = …・点ごとの区間 F(x) = [ , ]・切り口 S_x = {y | (x, y) ∈ S}・行列の集合・成分 4 つの集合）'), variants: ['\\left\\{\\left(x,y,z\\right)\\mid#?\\right\\}', '\\left\\{x\\mid#?\\right\\}', '\\left\\{n\\in\\mathbb{Z}\\mid#?\\right\\}', 'F_a=\\left\\{\\left(x,y\\right)\\mid#?\\right\\}', 'F\\left(x\\right)=\\left[#?,#?\\right]', 'S_x=\\left\\{y\\mid\\left(x,y\\right)\\in S\\right\\}', 'S^y=\\left\\{x\\mid\\left(x,y\\right)\\in S\\right\\}', '\\left\\{\\begin{pmatrix}a&b\\\\0&a\\end{pmatrix}\\mid a,b\\in\\mathbb{R}\\right\\}', '\\left\\{\\left(x,y,z,w\\right)\\mid#?\\right\\}'] },
         { ...key('{f(p)|}', '\\left\\{#?\\mid p\\in\\left[#?,#?\\right]\\right\\}', '像 {f(p) | p ∈ 範囲}（p を動かしたときの値を全部集める。長押しで式の族 {y = ax | a ∈ 範囲}・整数の像）'), variants: ['\\left\\{y=#?\\mid a\\in\\left[#?,#?\\right]\\right\\}', '\\left\\{#?\\mid k\\in\\mathbb{Z}\\right\\}'] },
         { ...key('∈', '\\in', '属する（長押しで ∉ 属さない）'), variants: ['\\notin'] },
         key('∣', '\\mid', '集合の区切りの縦線 {点 ∣ 条件}（消してしまったときに。約数 d ∣ 12 にも）'),
@@ -289,8 +289,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('ext', '\\operatorname{ext}#?', '外部 ext A（A とまったく重ならない小さい円板がとれる点の全体）', true),
         // 集合の包含と指示関数（文書 21 の RD14）
         {
-          ...key('⊆', '\\subseteq', '部分集合（等しくてもよい。A ⊆ B の行は真偽を確かめる。長押しで ⊂（⊆ と同じ）・⊊ 真部分集合・⊈ 部分集合でない・⊇ 含む）'),
-          variants: ['\\subset', '\\subsetneq', '\\nsubseteq', '\\supseteq'],
+          ...key('⊆', '\\subseteq', '部分集合（等しくてもよい。A ⊆ B の行は真偽を確かめる。長押しで ⊂（⊆ と同じ）・⊊ 真部分集合・⊈ 部分集合でない・⊇ 含む・冪集合 𝒫(A)・その個数・条件に合う部分集合 {X ⊆ A | …}）'),
+          variants: ['\\subset', '\\subsetneq', '\\nsubseteq', '\\supseteq', '\\mathcal{P}\\left(#?\\right)', '\\left|\\mathcal{P}\\left(#?\\right)\\right|', '\\left\\{X\\subseteq#?\\mid#?\\right\\}'],
         },
         // 指示関数の値（文書 23 の ST1）: 引数つき 𝟙_A(x)。添字は集合の名前・区間 [0, 1)・集合の式。長押しで条件の添字 𝟙_{x>0}（引数なし）
         {

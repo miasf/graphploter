@@ -273,6 +273,50 @@ fn choosing_splits_the_power_set() {
     assert!(kind(&defs, "abs(P)+abs(R)=2^5").starts_with("成り立つ（真）"));
 }
 
+/// 条件で決めた有限集合が、もとの集合・要素のとき
+#[test]
+fn bases_given_by_conditions() {
+    for (set, want) in [
+        ("⦃k∈ℤ∣1<=k<=3⦄", "{1, 2, 3}"),
+        ("⦃k∣(k∈ℤ)∧(1<=k<=n)⦄", "{1, 2, 3}"),
+        ("⦃x∣x^2=4⦄", "{-2, 2}"),
+        ("⦃2k+1∣(k∈ℤ)∧(0<=k<3)⦄", "{1, 3, 5}"),
+        ("⦃m^2∣m∈⦃-1,0,1⦄⦄", "{0, 1}"),
+        ("⦃x∣x^2<0⦄", "∅"),
+    ] {
+        let def = format!("A={}", set.replace("k∈ℤ∣", "k∣(k∈ℤ)∧"));
+        let read = |row: &str| look(&[&def], &[("n", 3.0)], 2, "", 7.5, row).unwrap_or_else(|e| panic!("{set}: {e}")).kind;
+        assert!(read("⦃A,⦃99⦄⦄").replace('−', "-").contains(want), "{set}: {}", read("⦃A,⦃99⦄⦄"));
+    }
+    let read = |n: f64| look(&["A=⦃k∣(k∈ℤ)∧(1<=k<=n)⦄"], &[("n", n)], 2, "", 7.5, "abs({cal_P}(A))=2^n").unwrap();
+    for n in 0..=5 {
+        assert!(read(n as f64).kind.starts_with("成り立つ（真）"), "{n}");
+    }
+    // スライダーを動かすと計算し直される
+    assert!(read(3.0).used_params.iter().any(|p| p == "n"));
+}
+
+/// 時間で区切って続けた答えは、1 回で調べた答えと同じ
+#[test]
+fn choosing_resumes() {
+    use graph_core::timing;
+    let row = "⦃X⊆⦃1,2,3,4,5,6,7,8,9,10,11,12⦄∣abs(X)=2⦄";
+    let once = scene(&[], row).kind;
+    assert!(once.starts_with("集合の集合（66 個"), "{once}");
+    graph_core::mesh::set_fixed_timing(false);
+    timing::forget_all();
+    timing::set_work_slice(1e-6);
+    let read = || {
+        let _slice = timing::begin_slice();
+        let _defs = install(Defs::default());
+        let look = graph_core::views::look(row, &Params::default(), &Space::standard(), [-7.5, 7.5, -7.5, 7.5, -7.5, 7.5], true, "").unwrap();
+        (look.kind, timing::take_unfinished())
+    };
+    let last = (0..100_000).map(|_| read()).find(|r| r.1.is_empty()).unwrap();
+    timing::set_work_slice(0.0);
+    assert_eq!(last.0, once);
+}
+
 // ---------------------------------------------------------------------------
 // 図
 // ---------------------------------------------------------------------------
