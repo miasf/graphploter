@@ -69,6 +69,13 @@ fn free_letters_agree_with_coordinates() {
     assert!((end.1[0] - last[0]).abs() < 2e-5 && (end.1[1] - last[1]).abs() < 2e-5, "{:?} と {last:?}", end.1);
 }
 
+/// 打ち消し合う量の値は、丸めのごみ（−cos(π/2) = −6×10⁻¹⁷）でなく 0 と書く
+#[test]
+fn a_watched_zero_reads_as_zero() {
+    let s = Sheet::new(&["q'=p,p'=- sin q,q(0)= pi /2,p(0)=0"]).set("watch", "((p^(2))/(2))- cos q").scene(0);
+    assert!(notes(&s).contains("見張る量 p²/2−cos q = 0 は保存"), "{}", notes(&s));
+}
+
 #[test]
 fn the_pendulum_keeps_its_energy() {
     let sheet = Sheet::new(&[PENDULUM]).set("watch", "((p^(2))/(2))- cos q");

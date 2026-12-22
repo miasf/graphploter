@@ -1432,6 +1432,8 @@ fn watched(s: &mut Scene, w: &Watch, paths: &[Path], solutions: usize, still: bo
     let (far, _) = drift(&vs, main.origin);
     // 項の大きさ（和が 0 の量でも、ずれを何とくらべるかが決まる）
     let size = w.terms.iter().flat_map(|p| main.values(p)).filter(|v| v.is_finite()).fold(0.0f64, |m, v| m.max(v.abs()));
+    // 打ち消し合って残った丸めのごみ（−cos(π/2) の −6×10⁻¹⁷）は 0 と書く
+    let num = |v: f64| num(if v.abs() <= 1e-14 * size { 0.0 } else { v });
     let kept = match &w.rate {
         Some(parts) => {
             let cols: Vec<Vec<f64>> = parts.iter().map(|p| main.values(p)).collect();
