@@ -8640,6 +8640,33 @@ function inlineCases(toks: Token[]): Token[] | null {
   return [...eq[0], '=', ...rawTokenize('\\begin{cases}'), ...rows, ...rawTokenize('\\end{cases}')]
 }
 
+/** 条件が 1 つの名前の範囲か（`0\le t\le\pi`・`t\in[0,\pi]`。カンマで並べてもよい） */
+function isSpan(cond: Token[]): boolean {
+  return splitTop(cond, (t) => t === ',').every((part) => {
+    const top = topTokens(part)
+    return top.includes('\\in') || top.includes('∈') || top.filter((t) => PAREN_CONDITION.has(t)).length === 2
+  })
+}
+
+/**
+ * 値が点になる式か: 組に数を掛けた・足した式 `2(\cos t,\sin t)`・`(1,2)+3(\cos t,\sin t)`、複素数の式 `re^{it}`（関係の記号・外側のカンマの無いもの）。#385
+ */
+function movingPoint(ts: Token[]): boolean {
+  const top = topTokens(ts)
+  if (top.some((t) => t === ',' || t === '\\mid' || t === '=' || PAREN_CONDITION.has(t))) return false
+  if (ts.some((t) => COORD_LETTERS.has(t))) return false
+  for (let k = 0; k < ts.length; k++) {
+    const span = bracketSpan(ts, k, ['('])
+    if (!span) continue
+    // 関数の引数 f(a,b)・\max(a,b) は組でない
+    const before = ts[k - 1] ?? ''
+    const call = /^[f-hF-Hu-wpqPQ']$/.test(before) || before.startsWith('\\') && !['\\cdot', '\\times', '\\pi', '\\left'].includes(before) && !PARAM_GREEK.has(before)
+    if (!call && splitTop(span.inner, (t) => t === ',').length >= 2) return true
+    k = span.next - 1
+  }
+  return ts.includes('i') && ts.includes('^') && ts.includes('e')
+}
+
 /**
  * 媒介変数の組の後ろの括弧が媒介変数だけの範囲 `(\cos t,\sin t)\ (0\le t\le\pi)`（J4・H4）なら、集合 `\{(\cos t,\sin t)\mid 0\le t\le\pi\}`
  */
@@ -8648,7 +8675,8 @@ function parametricRange(body: Token[], cond: Token[]): Token[] | null {
   while (b > 0 && SPACES.has(body[b - 1])) b--
   const ts = body.slice(0, b)
   const span = bracketSpan(ts, 0, ['('])
-  if (!span || span.next !== ts.length || splitTop(span.inner, (t) => t === ',').length < 2) return null
+  const tuple = span !== null && span.next === ts.length && splitTop(span.inner, (t) => t === ',').length >= 2
+  if (!tuple && !(movingPoint(ts) && isSpan(cond))) return null
   if (cond.some((t) => COORD_LETTERS.has(t))) return null
   return ['\\left', '\\{', ...ts, '\\mid', ...cond, '\\right', '\\}']
 }

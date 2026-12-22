@@ -24,6 +24,13 @@ check('ギリシャの名前と ∈', row(raw`(\cos\theta,\sin\theta)\ (\theta\i
 check('大きい方から', row(raw`(\cos t,\sin t)\ (\pi\ge t\ge0)`), { body: '(cost,sint)', ranges: { t: ['0', '\\pi'] }, written: { t: 't' } })
 check('端にスライダー', row(raw`(\cos t,a\sin t)\ (-a\le t\le a)`), { body: '(cost,asint)', ranges: { t: ['-a', 'a'] }, written: { t: 't' } })
 
+// 組に数を掛けた・足した式、複素数の式（#385 の 3）
+check('係数の付いた組', row(raw`2(\cos t,\sin t)\ (0\le t\le\pi)`), { body: '2(cost,sint)', ranges: { t: ['0', '\\pi'] }, written: { t: 't' } })
+check('中心と半径', row(raw`(1,2)+r\left(\cos\theta,\sin\theta\right)\ (0\le\theta\le\pi)`), { body: '(1,2)+r(cost,sint)', ranges: { t: ['0', '\\pi'] }, written: { t: '\\theta' } })
+check('複素数の式', row(raw`re^{it}\ (0\le t\le\pi)`), { body: 're^(it)', ranges: { t: ['0', '\\pi'] }, written: { t: 't' } })
+check('関数の引数は組でない', [raw`f(a,b)\ (0\le a\le1)`, raw`\max(a,b)\ (0\le a\le1)`, raw`y=2(t,1)\ (0\le t\le1)`].map(row), [null, null, null])
+check('範囲でない条件は今までどおり', latexToText(raw`2(a,b)\ (a>0)`).replace(/\s+/g, ''), '2(a,b),a>0')
+
 // ---- 範囲の欄にしないもの（今までの集合の読みのまま） ----
 check('長方形でない範囲', row(raw`(s,t,st)\ (0\le s\le t)`), null)
 check('本体に使っていない媒介変数', row(raw`(t,u)\ (0\le t\le1)`), null)

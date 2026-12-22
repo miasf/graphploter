@@ -342,9 +342,25 @@ export function coordConstantName(text: string): string | null {
   return words(rhs).some((w) => ['x', 'y', 'z', ...COORD_WORDS].includes(ALIAS[w] ?? w)) ? null : name
 }
 
+/** 続けて書いた文字を 1 文字ずつに分けない名前（関数・定数） */
+const LONG_NAME = /^(?:(?:arc|a)?(?:sin|cos|tan|sec|csc|cot)h?|exp|ln|log|sqrt|cbrt|abs|arg|conj|max|min|mod|floor|ceil|sgn|sign|erfc?|gamma|zeta|alpha|beta|delta|epsilon|eta|kappa|lambda|mu|nu|xi|pi|sigma|tau|chi|psi|omega|theta|phi|rho)$/
+
+/**
+ * 関係の無い式 `re^(it)`（範囲つきの `⦃re^(it)∣0<=t<=pi⦄` は ∣ の前）が、曲線の媒介変数 t・u・v か虚数単位と一緒に使う名前（点の式。#385）。
+ * 計算エンジンと同じく、続けて書いた文字 re・it は 1 文字ずつ（4 文字以上は、名前の命令と見る）
+ */
+function pointNames(text: string): Set<string> {
+  const bar = text.indexOf('∣')
+  const t = text.startsWith('⦃') && bar > 0 ? text.slice(1, bar) : text
+  if (/[=<>≤≥≠∈∣@⦃]/.test(t)) return new Set()
+  const names = new Set(words(t).flatMap((w) => (w.length > 3 || LONG_NAME.test(ALIAS[w] ?? w) ? [ALIAS[w] ?? w] : [...w])))
+  return ['t', 'u', 'v', 'i'].some((w) => names.has(w)) ? names : new Set()
+}
+
 /**
  * 行（計算エンジン用の式）が座標でない意味で使っている座標の名前（r・θ・φ・ρ。文書 21 の D14）。
  * 直交座標と一緒に使う（x・y と。φ・ρ は球座標で z も座標でないので z とも）か、組 (…) の成分に使う名前。
+ * 関係の無い式で、曲線の媒介変数 t・u・v か虚数単位と一緒に使う名前も（`re^{it}`・`2e^{i\theta}`。#385）。積分・総和のある行は数えない。
  * 集合の書き方・範囲の括弧で束縛した媒介変数（#282）・関数の定義 f(θ) = … の引数・座標の名前の定数の行そのものは数えない。
  * ほかの行がこの組の名前を左辺にした定数の行（r = 0.5）は、座標系の自動の判定に使わずにパラメータにする
  */
@@ -357,7 +373,9 @@ export function nonCoordUses(text: string): Set<string> {
   const def = /^[A-Za-z]\w*(_\{?\w+\}?)?\s*\(([^()]*)\)\s*=/.exec(t)
   if (def) for (const w of words(def[2])) bound.add(ALIAS[w] ?? w)
   const tuple = t.startsWith('(')
+  const point = pointNames(t)
   for (const n of COORD_WORDS) {
+    if (point.has(n) && !bound.has(n)) out.add(n)
     if (!used.has(n) || bound.has(n)) continue
     const cartesian = used.has('x') || used.has('y') || ((n === 'phi' || n === 'rho') && used.has('z'))
     if (cartesian || tuple) out.add(n)
