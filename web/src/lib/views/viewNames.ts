@@ -75,10 +75,13 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   command('分割と測度', 'partition'), command('分割と測度', 'mesh'),
   { group: '分割と測度', feature: 'choice', label: 'ζₖ∈', insert: '\\zeta_k\\in\\left[x_{k-1},x_k\\right]', ja: '小区間ごとに 1 つ選んだ点（代表点）ζ_k' },
   { group: '分割と測度', feature: 'riemann', label: 'R(f,Δ,ζ)', insert: 'R\\left(f,\\Delta,\\zeta\\right)', ja: 'リーマン和 Σ f(ζ_k)Δx_k（関数・分割・代表点）' },
-  { group: '分割と測度', feature: 'netlimit', label: 'lim q→0', insert: '\\lim_{#?\\to0}#?', ja: '量が 0 に近づく極限（空欄は a_n・x²+y² などの量。長押しで大きさ → ∞）',
-    variants: [{ label: '‖x‖→∞', insert: '\\lim_{\\left\\|#?\\right\\|\\to\\infty}#?', ja: '大きさを限りなく大きくした極限' }] },
-  { group: '分割と測度', feature: 'netlimit', label: 'lim|Δ|→0', insert: '\\lim_{\\left|\\Delta\\right|\\to0}#?', ja: '分割の一番広い幅を 0 に近づける極限（空欄は R(f,Δ,ζ) や、Δ・x_k から決まる数。長押しで n → ∞）',
-    variants: [{ label: 'n→∞', insert: '\\lim_{n\\to\\infty}#?', ja: '番号を大きくした極限（分割の幅が 0 に近づくとは限らない）' }] },
+  {
+    group: '分割と測度', feature: 'netlimit', label: 'lim|Δ|→0', insert: '\\lim_{\\left|\\Delta\\right|\\to0}#?', ja: '分割の一番広い幅を 0 に近づける極限（空欄は R(f,Δ,ζ) など。長押しでほかの量 → 0・大きさ → ∞）',
+    variants: [
+      { label: 'lim q→0', insert: '\\lim_{#?\\to0}#?', ja: '量が 0 に近づく極限（空欄は a_n・x²+y² などの量）' },
+      { label: '‖x‖→∞', insert: '\\lim_{\\left\\|#?\\right\\|\\to\\infty}#?', ja: '大きさを限りなく大きくした極限' },
+    ],
+  },
   {
     group: '分割と測度', feature: 'darboux', label: '上積分', insert: '\\overline{\\int_{#?}^{#?}}#?\\,dx', ja: '上積分: 上の和の下限（長押しで下積分・分割を動かした上限と下限）',
     variants: [

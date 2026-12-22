@@ -6,6 +6,7 @@ const RED = '#c74440'
 const BLUE = '#2d70b3'
 const GREEN = '#388c46'
 const ORANGE = '#fa7e19'
+const PURPLE = '#6042a6'
 
 export const SAMPLES: ViewSamples = {
   '極限': [
@@ -83,10 +84,9 @@ export const SAMPLES: ViewSamples = {
       view: { dims: 3, half: 1, xy: [-0.15, 1.15, -0.2, 1.7] },
       items: [
         { latex: 'h=1', param: 'h', options: { slider: { min: 0, max: 1, complex: false, stack: false, step: 0.1, stepExpr: '0.1' } } },
-        { latex: String.raw`f\left(x\right)=\frac{x}{2}+h\mathbf{1}_{\mathbb{Q}}\left(x\right)`, options: { visible: false } },
         { latex: String.raw`\Delta=\left[0,0.3,0.6,1\right]`, options: { color: BLUE } },
         { latex: String.raw`\zeta_k\in\left[x_{k-1},x_k\right]`, options: { visible: false, view: { pick: 'any' } } },
-        { latex: String.raw`\lim_{\left|\Delta\right|\to0}R\left(f,\Delta,\zeta\right)`, options: { color: ORANGE } },
+        { latex: String.raw`\lim_{\left|\Delta\right|\to0}R\left(\frac{x}{2}+h\mathbf{1}_{\mathbb{Q}}\left(x\right),\Delta,\zeta\right)`, options: { color: ORANGE } },
         { latex: String.raw`y=\frac{x}{2}`, options: { color: GREEN } },
         { latex: String.raw`y=\frac{x}{2}+h`, options: { color: RED } },
       ],
@@ -103,8 +103,8 @@ export const SAMPLES: ViewSamples = {
         { latex: String.raw`x_k=\begin{cases}0&k=0\\\frac{1}{2}+\frac{k-1}{2n}&k>0\end{cases}`, options: { visible: false } },
         { latex: String.raw`\Delta=\left\{x_k\right\}_{k=0}^{n+1}`, options: { color: BLUE } },
         { latex: String.raw`R\left(f,\Delta\right)`, options: { color: ORANGE } },
-        { latex: String.raw`\lim_{n\to\infty}R\left(f,\Delta\right)`, options: { visible: false } },
-        { latex: String.raw`\lim_{\left|\Delta\right|\to0}R\left(f,\Delta\right)`, options: { visible: false } },
+        { latex: String.raw`\lim_{n\to\infty}R\left(f,\Delta\right)`, options: { color: PURPLE, view: { show: 'none' } } },
+        { latex: String.raw`\lim_{\left|\Delta\right|\to0}R\left(f,\Delta\right)`, options: { color: GREEN, view: { show: 'none' } } },
       ],
     },
   ],

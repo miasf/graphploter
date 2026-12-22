@@ -459,7 +459,15 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let key = row.key("netlimit");
     let job = crate::timing::job();
     let net = match crate::timing::resume::<Net>(&key) {
-        crate::timing::Resumed::Done(n) | crate::timing::Resumed::Paused(n) => n,
+        crate::timing::Resumed::Done(n) => {
+            crate::timing::save(&key, n.clone(), true);
+            n
+        }
+        // 同じ頼みの中で 2 回目に呼ばれた: 進めずに、続きを残す
+        crate::timing::Resumed::Paused(n) => {
+            crate::timing::save(&key, n.clone(), false);
+            n
+        }
         crate::timing::Resumed::Continue(old) => {
             let mut n = match old {
                 Some(n) => n,

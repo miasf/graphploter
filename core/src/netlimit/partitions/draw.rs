@@ -39,7 +39,7 @@ pub(super) fn scene(row: &Row, x: &mut Expander, net: &Net, a: &Answer, steps: u
     } else if let (true, Some(e)) = (net.own.is_empty(), &net.failed) {
         s.note(format!("この行の選び方では計算できません（{e}）"));
     }
-    if let (Verdict::Differ(..), Some(l)) = (a.own, net.own.last().filter(|_| !net.asked.arbitrary)) {
+    if let (Verdict::Differ(..), Some(l)) = (a.own, net.own.last().filter(|_| !net.asked.arbitrary && outside.is_none())) {
         let one = |e: &super::End| format!("{}では {}", way(&e.at), told(e.e));
         s.note(format!("例: {}、{}", one(&l.lo), one(&l.hi)));
     }
@@ -51,9 +51,9 @@ pub(super) fn scene(row: &Row, x: &mut Expander, net: &Net, a: &Answer, steps: u
     s.graphs = vec![graph(net, a, &ks, &deltas)];
     s.band = true;
     let levels = levels(net, &ks);
-    let texts = texts(net, &ks, &levels);
-    let mut frames = Frames { name: "δ".into(), times: deltas, at: 0, tracks: Vec::new(), texts };
     let show = row.settings.text("show").unwrap_or("");
+    let texts = texts(net, &ks, &levels, show != "none");
+    let mut frames = Frames { name: "δ".into(), times: deltas, at: 0, tracks: Vec::new(), texts };
     if show != "none" {
         let part = net.asked.parts.iter().find(|p| p.sum.weight.is_none());
         let sums: Vec<Option<Sum>> = levels.iter().map(|n| part.filter(|p| p.of == 0).and_then(|p| Asked::placed(p, n, None).or_else(|| reread(x, &net.asked, p, n)))).collect();
@@ -64,16 +64,32 @@ pub(super) fn scene(row: &Row, x: &mut Expander, net: &Net, a: &Answer, steps: u
         }).collect();
         strips(row, x, &levels, &sums, &cells, show != "ring" && net.asked.by_extremes(), &mut s, &mut frames);
     }
+    keep_fill(&mut s, show == "none" && net.asked.parts.iter().any(|p| p.sum.weight.is_none()));
     s.frames = Some(frames);
     Ok(s)
 }
 
+/// 短冊を描かないときも、空の塗りの層を置く（⚙ の「面の濃さ」が消えて、下の欄の位置が動かないように）
+pub(super) fn keep_fill(s: &mut Scene, hidden: bool) {
+    if hidden {
+        s.fill(Layer::new(Role::Main, &[]));
+    }
+}
+
 /// 番号の式で書いた代表点の和を、別の分割で
 fn reread(x: &mut Expander, asked: &Asked, p: &super::Part, nodes: &Nodes) -> Option<Sum> {
+    let x = &mut Expander::new(x.defs, x.params);
     (p.sum.kind == Kind::Tagged && !p.sum.written.is_empty()).then_some(())?;
     let mut args = vec![Expr::Var(p.sum.name.clone())];
     args.extend(p.sum.written.iter().cloned());
-    crate::views::partition::replaced(&[(asked.moved[p.of].name.clone(), nodes.clone())], || super::apart(None, || Sum::of(x, "rsum", &args).ok()))
+    crate::views::partition::replaced(&[(asked.moved[p.of].name.clone(), nodes.clone())], || {
+        super::apart(None, || {
+            let s = Sum::of(x, "rsum", &args).ok()?;
+            // 分割を替えている間に、代表点の値まで決めておく
+            let tags = (1..=nodes.count()).map(|k| s.tag(x, k)).collect::<Result<Vec<Expr>, String>>().ok()?;
+            Some(Sum { tags: Tags::Items(tags), ..s })
+        })
+    })
 }
 
 /// 行の選び方の名前
@@ -321,7 +337,7 @@ fn levels(net: &Net, ks: &[usize]) -> Vec<Nodes> {
     out
 }
 
-fn texts(net: &Net, ks: &[usize], levels: &[Nodes]) -> Vec<String> {
+fn texts(net: &Net, ks: &[usize], levels: &[Nodes], drawn: bool) -> Vec<String> {
     let (own, any) = (cumulative(&net.own), cumulative(&net.any));
     let find = |shells: &[Shell], all: &[(f64, f64)], k: usize| shells.iter().position(|s| s.k == k).map(|i| all[i]);
     let range = |(l, h): (f64, f64)| if told(l) == told(h) { told(l) } else { between(l, h).trim_end().to_string() };
@@ -337,7 +353,9 @@ fn texts(net: &Net, ks: &[usize], levels: &[Nodes]) -> Vec<String> {
                 parts.push(format!("{} {}", if net.asked.by_extremes() { "下の和から上の和は" } else { "選び方を替えると" }, range(b)));
             }
             t.push_str(&if parts.is_empty() { "まだ調べていません".to_string() } else { parts.join("、") });
-            t.push_str(&format!("（図は小区間 {} 個）", n.count()));
+            if drawn {
+                t.push_str(&format!("（図は小区間 {} 個）", n.count()));
+            }
             t
         })
         .collect()

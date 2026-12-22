@@ -323,6 +323,22 @@ fn the_band_closes_or_stays_open() {
 }
 
 #[test]
+fn points_written_by_a_formula_follow_the_partition() {
+    // ζ_k = (x_{k−1} + x_k)/2 の行。n 等分の真ん中の和は 1/3 − 1/(12n²)（等分は 4, 8, 16, … 個）
+    let rows = [F, DELTA, "{zeta}_(k)=((x_(k-1)+x_(k))/(2))"];
+    let s = scene(&rows, &format!("{TO0} {R}"), &[]);
+    let even = &s.graphs[0].series.iter().find(|v| v.name.contains("この選び方")).unwrap().ys;
+    for (k, v) in even.iter().enumerate() {
+        let n = 4.0 * (k as f64).exp2();
+        near(*v, 1.0 / 3.0 - 1.0 / (12.0 * n * n), 1e-12);
+    }
+    // 図の短冊も: 初めの小区間 [0, 0.3] の高さは 0.15²
+    let bars = s.fills.iter().find(|l| l.name == "短冊").unwrap();
+    let top = bars.points.chunks(3).filter(|p| p[0] < 0.1).map(|p| p[1]).fold(0.0, f64::max);
+    near(top, 0.0225, 1e-9);
+}
+
+#[test]
 fn playing_makes_the_bars_finer() {
     let s = scene(&[F, DELTA, ZETA], &format!("{TO0} {R}"), &[]);
     let f = s.frames.as_ref().unwrap();
@@ -347,7 +363,8 @@ fn playing_makes_the_bars_finer() {
     assert!(f.texts[1].contains("小区間 6 個"), "{}", f.texts[1]);
     // ⚙ で短冊だけ・描かない・段の数
     let none = scene(&[F, DELTA, ZETA], &format!("{TO0} {R}"), &[("show", "none")]);
-    assert!(none.fills.is_empty() && none.lines.is_empty());
+    // 空の塗りの層だけ（⚙ の「面の濃さ」の欄が消えないように）
+    assert!(none.fills.iter().all(|l| l.points.is_empty()) && none.fills.len() == 1 && none.lines.is_empty());
     let bars = scene(&[F, DELTA, ZETA], &format!("{TO0} {R}"), &[("show", "ring"), ("steps", "7")]);
     assert_eq!(bars.fills.len(), 1);
     assert_eq!(bars.graphs[0].xs.len(), 7);

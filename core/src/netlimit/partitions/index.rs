@@ -5,7 +5,7 @@
 //!
 //! 今までの極限の道は、式の中に見えている n しか動かさないので、分割の行の n は止まったままになる。分割が n で変わるときだけ、ここで受け持つ
 
-use super::draw::{integral_tex, strips};
+use super::draw::{integral_tex, keep_fill, strips};
 use super::{between, cleaned, extrapolated, near, shrinking, size, told, visit, width, End, Shell, Verdict, UNKNOWN};
 use crate::expand::{add_note, without_param, Expander};
 use crate::netlimit::spread::judge;
@@ -437,6 +437,7 @@ fn scene(row: &Row, x: &mut Expander, var: &str, f: &Found) -> Scene {
         let cells: Vec<_> = sums.iter().map(|s| cells(s, x)).collect();
         strips(row, x, &nodes, &sums, &cells, band, &mut s, &mut frames);
     }
+    keep_fill(&mut s, show == "none" && f.levels.iter().any(|l| l.2.as_ref().is_some_and(|s| s.weight.is_none())));
     s.frames = Some(frames);
     s
 }

@@ -353,6 +353,8 @@ impl Asked {
 
     /// 分割を `nodes` に替えた、中身の値
     fn at(&self, x: &mut Expander, nodes: &[Nodes], rule: Option<&Rule>) -> Result<f64, String> {
+        // 展開器は毎回新しく（覚えた数列の項 ζ_k に、前の分割の点が残らないように）
+        let x = &mut Expander::new(x.defs, x.params);
         let list: Vec<(String, Nodes)> = self.moved.iter().zip(nodes).map(|(m, n)| (m.name.clone(), n.clone())).collect();
         crate::expand::isolated(|| {
             partition::replaced(&list, || {
@@ -1019,7 +1021,15 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let key = row.key("netlimit.partitions");
     let job = crate::timing::job();
     let (net, judged) = match resume::<(Net, bool)>(&key) {
-        Resumed::Done(n) | Resumed::Paused(n) => n,
+        Resumed::Done(n) => {
+            save(&key, n.clone(), true);
+            n
+        }
+        // 同じ頼みの中で 2 回目に呼ばれた: 進めずに、続きを残す
+        Resumed::Paused(n) => {
+            save(&key, n.clone(), false);
+            n
+        }
         Resumed::Continue(old) => {
             let (mut net, _) = old.unwrap_or_else(|| (Net::new(asked), false));
             let judged = net.judge_sums(x);
