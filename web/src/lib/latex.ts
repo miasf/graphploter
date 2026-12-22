@@ -4612,6 +4612,12 @@ function indicatorCondition(sub: Token[], args: Token[][]): Token[] | null {
   const bare = sub.filter((x) => !SPACES.has(x) && !isSpaceTok(x))
   if (bare.length === 0) return null
   const top = topLevel(bare)
+  // 有限集合の直書き \{0\}・\{1,2\} の引数つき \mathbf 1_{\{0\}}(x) は、1 変数なら x = 0（・x = 1 ∨ x = 2）、ほかは集合への所属（#381）
+  const list = args.length > 0 && !bare.includes('\\mid') ? braceSpan(bare, 0) : null
+  if (list && list.next === bare.length && list.inner.length > 0 && !topLevel(list.inner).some((at, i) => at && INDICATOR_RELATIONS.has(list.inner[i]))) {
+    if (args.length === 1) return splitTop(list.inner, (x) => x === ',').flatMap((v, i) => [...(i > 0 ? ['\\lor'] : []), ...args[0], '=', ...v])
+    return ['\\left', '(', ...args.flatMap((a, i) => (i > 0 ? [',', ...a] : a)), '\\right', ')', '\\in', ...bare]
+  }
   // 条件の添字（引数なし）。外側の波括弧 \{x > 0\} は外す
   if (bare.some((x, i) => top[i] && INDICATOR_RELATIONS.has(x)) || (braceSpan(bare, 0)?.next === bare.length && !bare.includes('\\mid'))) {
     if (args.length > 0) return null
@@ -7159,6 +7165,8 @@ function convertLatex(latex: string): string {
     return `@conformal(${new Converter(tokenize(anon[2])).run()})`
   }
   // Desmos の範囲の波括弧 y=x^2\{0<x\le1\} は、y=x^2, 0<x<=1（文書 15 の D26。後ろから 1 つずつ外す）
+  const curve = bracedCurveRange(latex)
+  if (curve !== null) return convertLatex(curve)
   const ranged = peelRangeBraces(latex)
   if (ranged) return `${convertLatex(ranged.body)}, ${new Converter(tokenize(ranged.cond)).run()}`
   return bigIntervalRow(intervalProductRow(new Converter(rowAbbreviations(tokenize(latex))).run()))
@@ -7369,7 +7377,17 @@ function peelRangeBraces(latex: string): { body: string; cond: string } | null {
   const start = lr ? k - 1 : k
   const inner = toks.slice(k + 1, n - (lr ? 2 : 1))
   if (start <= 0 || inner.length === 0) return null
-  if (!inner.some((x) => RANGE_RELATIONS.has(x.t)) || inner.some((x) => RANGE_STOPS.has(x.t))) return null
+  // 絶対値の縦棒（\left|x\right|・|x|）は、集合の ∣ ではない: 値の後ろでない所で開き、次の縦棒で閉じる（#381）
+  let bar = false
+  const stops = inner.some((x, j) => {
+    if (x.t !== '|' && x.t !== '\\vert') return RANGE_STOPS.has(x.t)
+    const prev = inner[j - 1]?.t
+    if (prev === '\\left' || prev === '\\right') return false
+    if (!bar && prev !== undefined && !RANGE_RELATIONS.has(prev) && !['+', '-', '\\cdot', '\\times', '(', ','].includes(prev)) return true
+    bar = !bar
+    return false
+  })
+  if (!inner.some((x) => RANGE_RELATIONS.has(x.t)) || stops || bar) return null
   let b = start - 1
   while (b >= 0 && SPACES.has(toks[b].t)) b--
   if (b < 0 || RANGE_BEFORE.has(toks[b].t)) return null
@@ -7513,11 +7531,29 @@ export interface ParamRangeRow {
 }
 
 /**
+ * 媒介変数の曲線・曲面 1 つの後ろに範囲を波括弧で書いた行 `(t^2,(1-t)^2)\left\{0\le t\le1\right\}`（並べた `\{…\}\{…\}` も）を、
+ * 丸括弧で書いた形 `(t^2,(1-t)^2)\left(0\le t\le1\right)` にする（#381。前は組と条件の連立に読み、「表示中の座標を使った式に」の誤りになった）。
+ * 組でない・範囲に座標 x, y, z を使う（点の条件）なら null
+ */
+function bracedCurveRange(latex: string): string | null {
+  const conds: string[] = []
+  let body = latex
+  for (let r = peelRangeBraces(body); r; r = peelRangeBraces(body)) {
+    conds.unshift(r.cond)
+    body = r.body
+  }
+  if (conds.length === 0) return null
+  const cond = conds.join(',')
+  return parametricRange(tokenize(body), tokenize(cond)) ? `${body}\\left(${cond}\\right)` : null
+}
+
+/**
  * 行が「媒介変数の組 (後ろの括弧に媒介変数ごとの範囲)」なら、その本体と範囲（AB3）。
  * 条件が名前ごとの区間（a ≤ t ≤ b・t ∈ [a, b]・並べた名前の略）だけで、端が媒介変数を使わないときだけ。ほかは null（今までの集合の読み）
  */
 export function paramRangeRow(latex: string): ParamRangeRow | null {
   if (!latex.includes(')')) return null
+  latex = bracedCurveRange(latex) ?? latex
   let toks: Token[]
   try {
     toks = tokenize(normalizeExternalLatex(latex))
@@ -7571,6 +7607,8 @@ export function paramRangeRow(latex: string): ParamRangeRow | null {
 export function withParamRanges(latex: string, ranges: Record<string, [string, string]>): string | null {
   const row = paramRangeRow(latex)
   if (!row) return null
+  // 範囲を波括弧で書いた行は、丸括弧の形に直して書く（#381）
+  latex = bracedCurveRange(latex) ?? latex
   // 行の最後の括弧（同じ深さ）を、文字の位置で探す
   const re = /\\left\s*\(|\\right\s*\)|\\[A-Za-z]+|\\.|[()]/g
   const marks: { s: number; e: number; open: boolean; lr: boolean }[] = []

@@ -103,7 +103,33 @@ fn integral(e: &Expr, vars: &[String]) -> bool {
             _ => false,
         },
         Expr::Call(Func::Mod | Func::Floor | Func::Ceil | Func::Abs, args) => args.iter().all(|a| integral(a, vars)),
+        // 素数か（値は 0 か 1）・最大公約数・最小公倍数・φ 関数（#381。前は 3 値の所属へ回り、素数でない点が「境目」になった）。
+        // 値からは引数の丸めが分からないので、引数が途中も含めて正確な大きさに収まる式だけ
+        Expr::Call(Func::IsPrime | Func::Gcd | Func::Lcm | Func::Totient, args) => {
+            args.iter().all(|a| integral(a, vars) && largest(a) <= EXACT_VALUE)
+        }
         _ => false,
+    }
+}
+
+/// [`integral`] な式の、途中の値も含めた絶対値の上限（変数は |v| ≤ [`EXACT_INPUT`]）
+fn largest(e: &Expr) -> f64 {
+    match e {
+        Expr::Num(v) => v.abs(),
+        Expr::Var(_) => EXACT_INPUT,
+        Expr::Neg(a) => largest(a),
+        Expr::Bin(BinOp::Add | BinOp::Sub, a, b) => largest(a) + largest(b),
+        Expr::Bin(BinOp::Mul, a, b) => largest(a).max(1.0) * largest(b).max(1.0),
+        Expr::Bin(BinOp::Pow, a, b) => match **b {
+            Expr::Num(k) => largest(a).max(1.0).powf(k),
+            _ => f64::INFINITY,
+        },
+        // 商の床・天井の途中は割られる数まで
+        Expr::Bin(BinOp::Div, a, b) => largest(a).max(largest(b)),
+        // 最小公倍数だけは引数の積まで大きくなる
+        Expr::Call(Func::Lcm, args) => args.iter().map(|a| largest(a).max(1.0)).product(),
+        Expr::Call(_, args) => args.iter().map(largest).fold(1.0, f64::max),
+        _ => f64::INFINITY,
     }
 }
 

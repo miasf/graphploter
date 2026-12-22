@@ -624,7 +624,59 @@ impl Defs {
             .filter(|(name, _, _)| definable(name) && !params.contains_key(name) && !matches!(map.get(name), Some(Def::Set(_) | Def::Function { .. })))
             .map(|(name, _, set)| (name, set))
             .collect();
-        Defs { map, seqs, starts, rels, iff, arrows, lists, solved, factors }
+        let mut out = Defs { map, seqs, starts, rels, iff, arrows, lists, solved, factors };
+        out.open_capital_terms(params);
+        out
+    }
+
+    /// 大文字・ギリシャ文字の添字の名前 `k_N`（字句では 1 つの名前 `{k_N}`。ボルツマン定数 k_B などのため）を、数列 k が定義されていて
+    /// 名前 k_N そのもの（スライダー・定義）が無いときだけ、数列の項 k_(N) にする（#381）。変わらなければ None
+    fn capital_terms(&self, e: &Expr, params: &Params) -> Option<Expr> {
+        if self.seqs.is_empty() {
+            return None;
+        }
+        let mut names = Vec::new();
+        e.collect_vars(&mut names);
+        names.iter().any(|n| self.capital_term(n, params).is_some()).then(|| e.rewrite(&|x| match x {
+            Expr::Var(n) => self.capital_term(n, params),
+            _ => None,
+        }))
+    }
+
+    fn capital_term(&self, name: &str, params: &Params) -> Option<Expr> {
+        let (head, index) = name.split_once('_')?;
+        let letter = index.chars().all(|c| c.is_ascii_alphabetic()) && (index.len() == 1 || crate::parser::is_greek_letter(index));
+        (letter && self.seqs.contains_key(head) && !self.map.contains_key(name) && !params.contains_key(name))
+            .then(|| Expr::Index { name: head.to_string(), index: Box::new(Expr::Var(index.to_string())) })
+    }
+
+    /// 定義の中身の k_N も（引数・束縛した添字の N に値が入る前に、項の形にしておく）
+    fn open_capital_terms(&mut self, params: &Params) {
+        if self.seqs.is_empty() {
+            return;
+        }
+        let read = |x: &Expr| match x {
+            Expr::Var(n) => self.capital_term(n, params),
+            _ => None,
+        };
+        let map: BTreeMap<String, Def> = self
+            .map
+            .iter()
+            .map(|(name, d)| {
+                let d = match d {
+                    Def::Function { args, body } => Def::Function { args: args.clone(), body: body.rewrite(&read) },
+                    Def::Value(e) => Def::Value(e.rewrite(&read)),
+                    Def::Set(s) => Def::Set(s.rewrite_exprs(&read)),
+                };
+                (name.clone(), d)
+            })
+            .collect();
+        let mut seqs = self.seqs.clone();
+        for rule in seqs.values_mut().flat_map(|s| s.rules.iter_mut()) {
+            rule.body = rule.body.rewrite(&read);
+        }
+        self.map = map;
+        self.seqs = seqs;
     }
 
     /// 座標を使う初項（`z_0 = x + iy`）の式
@@ -2105,7 +2157,8 @@ pub fn expand(e: &Expr, params: &Params) -> Result<Expr, String> {
 }
 
 fn expand_any(e: &Expr, params: &Params) -> Result<Expr, String> {
-    let folded = fold_gamma_ratios(e, params);
+    let terms = current().capital_terms(e, params);
+    let folded = fold_gamma_ratios(terms.as_ref().unwrap_or(e), params);
     let e = &folded;
     if !e.has_notation() && !mentions_defs(e) && !nested_tuple(e, true) && !e.uses_var("∗") {
         return Ok(e.clone());
@@ -2348,7 +2401,7 @@ const DIRECTIONAL_XYZ: [&str; 3] = ["x", "y", "z"];
 
 /// 偏微分の添字 `f_(x)`・`f_(yx)`・`f_(xx)`（文書 21 の RD4）: 添字が座標 x, y, z の名前だけ（積 `y x`・つないだ名前 `yx`）なら、
 /// 微分する変数を書いた順に（f_{yx} は y、x の順。∂/∂x(∂f/∂y)）。8 階まで。ほかの添字（数列の項 n・数）は None
-fn partial_subscript(index: &Expr) -> Option<Vec<&'static str>> {
+pub(crate) fn partial_subscript(index: &Expr) -> Option<Vec<&'static str>> {
     fn walk(e: &Expr, out: &mut Vec<&'static str>) -> bool {
         match e {
             Expr::Var(v) if !v.is_empty() => v.chars().all(|c| match DIRECTIONAL_XYZ.iter().find(|x| x.starts_with(c)) {
