@@ -141,6 +141,13 @@ fn values_from_rational_and_irrational_points() {
     for (pick, want) in [("rational", 1.0), ("irrational", 0.0)] {
         close(value(&[Q, DELTA, ZETA], "R(f, {Delta} , {zeta} )", &[("@zeta pick", pick)]), want);
     }
+    // 等分の数を変えても、どの小区間からも選べる（12 等分の [2/3, 3/4] で、端の 3/4 に当たって誤りだった）
+    for n in 1..=40 {
+        let d = format!("{{Delta}} ={{partition}} ([0,1],{n})");
+        for (pick, want) in [("rational", 1.0), ("irrational", 0.0)] {
+            close(value(&[Q, &d, ZETA], "R(f, {Delta} , {zeta} )", &[("@zeta pick", pick)]), want);
+        }
+    }
     // f(1/3) の 1/3 は、丸めた小数でなく分数として
     close(value(&[Q], "f(((1)/(3)))+f( sqrt (2)/3)", &[]), 1.0);
     // 𝟏_ℚ の上の和・下の和はいつも 1・0

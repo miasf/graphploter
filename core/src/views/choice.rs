@@ -303,8 +303,10 @@ pub(crate) fn simplest(a: f64, b: f64) -> Option<(f64, f64)> {
         let (p, q) = inner(1.0 / (b - f), if a > f { 1.0 / (a - f) } else { f64::INFINITY }, depth + 1)?;
         Some((f * p + q, p))
     }
-    let (p, q) = inner(a, b, 0)?;
-    (q < 9e15 && p.abs() < 9e15 && a < p / q && p / q < b).then_some((p, q))
+    let found = |lo: f64, hi: f64| inner(lo, hi, 0).filter(|(p, q)| *q < 9e15 && p.abs() < 9e15 && a < p / q && p / q < b);
+    // 逆数の丸めで、開いた端そのもの（(2/3, 3/4) の 3/4）に当たったら、端をわずかに詰めて探し直す
+    let w = b - a;
+    found(a, b).or_else(|| if w.is_finite() { found(a + 1e-9 * w, b - 1e-9 * w) } else { None })
 }
 
 /// 区間 (a, b) の無理数: 分母がいちばん小さい分数 ＋ √2 の小さい倍数
@@ -1365,6 +1367,8 @@ mod tests {
         let (p, q) = f(3.14159, 3.1416).unwrap();
         assert!(3.14159 < p / q && p / q < 3.1416);
         assert!(f(1.0, 1.0).is_none());
+        // 端の 3/4 は入らない
+        assert_eq!(f(2.0 / 3.0, 0.75), Some((5.0, 7.0)));
     }
 
     /// 図の行 `rows` を定義にして、式の中から引く入口を使う

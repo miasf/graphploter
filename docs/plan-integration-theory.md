@@ -218,7 +218,8 @@ $\lvert\Delta\rvert\to0$・$d(\Delta)\to0$ の表記そのものを一般にや�
 - 任意の代表点の $\sum$ の行は、書いた形のまま $0.143\le\sum\ldots\le0.577$ と出す
 - 口を足した所: `Write::ShareOf`（つかんだ点を、ほかの行の ⚙ に書く）・`Act::Copy`（式を写す）・`Choices::nodes`・`expr`・`share_key`・`name`・`partition::count_expr`・`partition::letter`。
   厳密値の Worker には ⚙ の値が届かないので、分割・代表点を使う行の厳密値は、この「本来の形」の段で出す。ふつうの $\sum f(\frac kn)\frac1n$ の行の厳密値は今までどおり（`keepsExact`）
-- 直した不具合: $f(x)=\mathbf1_{\mathbb Q}(x)$ の $f(\frac13)$ が「丸めた小数なので…」の誤りだった（引数を先に小数へ直す道に入っていた。`expand.rs`）
+- 直した不具合: $f(x)=\mathbf1_{\mathbb Q}(x)$ の $f(\frac13)$ が「丸めた小数なので…」の誤りだった（引数を先に小数へ直す道に入っていた。`expand.rs`）。
+  「有理数から」「無理数から」が、12 等分の $[\frac23,\frac34]$ などで「区間がせますぎて」の誤りになっていた（逆数の丸めで、開いた端の $\frac34$ を選んでいた。`choice::simplest`）
 - 数式の注（`ViewNotes.svelte` の `.formula`）は、横に送る棒の場所をいつも取っておく（式の長さが変わっても、行の高さが変わらない）
 
 **足りない口・まだのこと**
