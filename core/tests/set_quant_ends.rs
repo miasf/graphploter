@@ -245,7 +245,11 @@ fn nested_and_sliders() {
 #[test]
 fn unreadable_forms_are_told() {
     let s = Sets::new();
-    assert!(s.error("⦃(x,y)∣@exists(t∈(0,1)) y=sin(t x)⦄").contains("∃t の中の等式が t について解けません"));
+    // t について解けない等式だけの集合は、行の先頭の ∃ と同じ図にして、端の点を描き分けていないことを知らせる（SN10）
+    let set = s.shape("⦃(x,y)∣@exists(t∈(0,1)) y=sin(t x)⦄");
+    assert!(set == s.shape("@exists(t∈(0,1)) y=sin(t x)") && set.area > 1.0 && set.kind.contains("開いた端の点は描き分けていない"), "{set:?}");
+    // ほかの集合との演算の中では、まだ誤り
+    assert!(s.error("⦃(x,y)∣@exists(t∈(0,1)) y=sin(t x)⦄∩⦃(x,y)∣x>0⦄").contains("∃t の中の等式が t について解けません"));
     // 端が座標の範囲は読める（SN7）
     assert!(s.read("@exists(t∈(0,x)) y<t").is_ok());
     assert!(s.error("@exists(t∈(0,q)) x<t").contains('q'));

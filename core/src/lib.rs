@@ -1816,8 +1816,8 @@ fn with_pick_setting<R>(
     let mut space = equation::Space::basic(n, [axes[0] as usize, axes[1] as usize, axes[2] as usize], slice.to_vec());
     space.rotation = rotation.to_vec();
     space.center = center.to_vec();
-    let _defs = take_definitions(&consts);
     equation::set_flat_view(flat);
+    let _defs = take_definitions(&consts);
     let range = |name: &str| {
         if let Some(r) = expand::param_range(name) {
             return r;
@@ -2880,6 +2880,8 @@ fn plot_body(
     // 複素数の色分けの行（高さ |f|・Re f・Im f・arg f）は値を複素数として見る行なので、実数の式の約束（D11）を切る
     let _real_strict = space.complex_height.is_some().then(|| eval::real_strict_scope(false));
 
+    // 定義の行の式の族の座標の数は、表示の次元で決まるので、定義より先に入れる（文書 26 の SN10）
+    equation::set_flat_view(flat);
     let _defs = take_definitions(&consts);
     // 「…」の読み方の文は、この行の式を読んだ分だけ（定義の行の分は、その行を描くときに出す。文書 19 の EL1）
     let _ = ellipsis::take_readings();
@@ -4282,8 +4284,8 @@ pub fn view_answer(what: &str, args: &str, source: &str, param_names: &str, para
     }
     let params: eval::Params = names.iter().enumerate().map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1]))).collect();
     let _slice = timing::begin_slice();
-    let _defs = take_definitions(&params);
     equation::set_flat_view(true);
+    let _defs = take_definitions(&params);
     equation::reset_row_marks();
     let _entered = views::enter(expand::view_box(), true, false, true, &settings);
     views::ask(what, args, source, &params, &equation::Space::standard())

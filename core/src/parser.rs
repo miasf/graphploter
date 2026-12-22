@@ -3539,10 +3539,12 @@ impl Parser<'_> {
             }
             (_, Some('∈')) => {
                 self.next();
+                let _beside = crate::bound::family::beside(&e);
                 Ok(Formula::In(e, self.set_expr()?))
             }
             (_, Some('∉')) => {
                 self.next();
+                let _beside = crate::bound::family::beside(&e);
                 Ok(Formula::Not(Box::new(Formula::In(e, self.set_expr()?))))
             }
             (_, Some('∋')) => {
@@ -3847,12 +3849,38 @@ impl Parser<'_> {
         false
     }
 
+    /// 式の族 ⦃φ∣ψ⦄（文書 26 の SN10。`start` は φ の始め、今の位置は φ の最初の関係の記号）。ψ が宣言した文字の ∃ の集合に直す
+    fn family(&mut self, start: usize) -> Result<SetE, ParseError> {
+        let relation = self.pos();
+        self.i = start;
+        // φ が読めない・区切りが無い波括弧は、今までの集合の書き方の誤り
+        let shape = self.formula().ok().filter(|_| self.sym() == Some('∣'));
+        let Some(shape) = shape else { return err(SET_FORMS, relation) };
+        self.next();
+        let from = self.pos();
+        let cond = self.formula()?;
+        if self.sym() != Some('⦄') {
+            return err("集合の括弧 } が閉じていません", self.pos());
+        }
+        let to = self.pos();
+        self.next();
+        match crate::bound::family::set_of(shape, cond, (from, to)) {
+            Some(set) => self.set_suffix(set),
+            None => err(format!("{SET_FORMS}。式の族は {{y = a x ∣ a ∈ [0, 1]}} のように、動かす文字の範囲を書いてください"), relation),
+        }
+    }
+
     fn set_factor(&mut self) -> Result<SetE, ParseError> {
         let pos = self.pos();
-        let mut s = match (self.peek().clone(), self.sym()) {
+        let s = match (self.peek().clone(), self.sym()) {
             (_, Some('⦃')) => {
                 self.next();
+                let start = self.i;
                 let point = self.expr()?;
+                // 左が方程式・不等式なら、式の族 {y = ax ∣ a ∈ [1, 2]}（文書 26 の SN10）
+                if matches!(self.peek(), Tok::Rel(_)) || self.sym() == Some('≠') {
+                    return self.family(start);
+                }
                 // 要素を書き並べた有限集合 {1, 4, 9}
                 if matches!(self.peek(), Tok::Comma) || self.sym() == Some('⦄') {
                     let mut items = vec![point];
@@ -3867,7 +3895,7 @@ impl Parser<'_> {
                     return Ok(SetE::Finite(items));
                 }
                 if self.sym() != Some('∣') {
-                    return err("集合は {(x, y) | 条件} か {1, 2, 3} の形で書いてください", self.pos());
+                    return err(SET_FORMS, self.pos());
                 }
                 self.next();
                 let cond = self.formula()?;
@@ -3943,6 +3971,11 @@ impl Parser<'_> {
                 }
             },
         };
+        self.set_suffix(s)
+    }
+
+    /// 集合の後ろの補集合 ᶜ・逆関係 ^(-1)
+    fn set_suffix(&mut self, mut s: SetE) -> Result<SetE, ParseError> {
         loop {
             if self.sym() == Some('ᶜ') {
                 self.next();
@@ -4083,11 +4116,15 @@ fn set_of_expr(e: Expr, pos: usize) -> Result<SetE, ParseError> {
 /// 同値類を式の値の位置に書いたときの誤り（文書 13 の QT0）
 const CLASS_AS_VALUE: &str = "同値類 [a]_R は集合なので、式の値としては使えません（行に [a]_R だけを書くか、x ∈ [a]_R・C = [a]_R の形で使ってください）";
 
+/// 波括弧の中身が集合の書き方でないときの誤り
+const SET_FORMS: &str = "集合は {(x, y) | 条件} か {1, 2, 3} の形で書いてください";
+
 /// 条件の位置に、関係も集合も無い式があるときの誤り
 const NOT_A_CONDITION: &str = "条件には、x < 1 のように =・< などを書いてください（集合なら、名前か {(x, y) | …} を書きます）";
 
 /// 論理式を読む（計画 M11）。`names` は定義された関数の名前
 pub fn parse_formula(src: &str, names: &[String]) -> Result<Formula, ParseError> {
+    crate::bound::family::begin();
     let mut toks = tokenize(src)?;
     let bound = crate::bound::scopes(&mut toks);
     let mut p = Parser { toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new(), bound };
@@ -4098,6 +4135,7 @@ pub fn parse_formula(src: &str, names: &[String]) -> Result<Formula, ParseError>
     if *p.peek() != Tok::Eof {
         return err("ここで式が終わるはずです（余分な文字があります）", p.pos());
     }
+    crate::bound::family::finish(src);
     if crate::bound::only_bound_i(&p.toks, &p.bound) {
         return Ok(f);
     }
@@ -4106,6 +4144,7 @@ pub fn parse_formula(src: &str, names: &[String]) -> Result<Formula, ParseError>
 
 /// 集合の式を 1 つ読む（∈ の右と同じ書き方。集合の包含の主張の両辺。文書 21 の RD14）
 pub fn parse_set(src: &str, names: &[String]) -> Result<SetE, ParseError> {
+    crate::bound::family::begin();
     let mut toks = tokenize(src)?;
     let bound = crate::bound::scopes(&mut toks);
     let mut p = Parser { toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new(), bound };

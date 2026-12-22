@@ -1141,6 +1141,7 @@ pub fn compile(source: &str) -> Result<Plot, String> {
 
 /// 式をコンパイルする。`params` はほかの行で定義されたパラメータ。
 pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    let _sliders = crate::bound::family::sliders(params);
     // 自分自身を使う集合の定義の行（#387）は、その行の名前で誤りを書く
     if let Some(e) = crate::expand::self_use_error(source) {
         return Err(e);
@@ -2309,6 +2310,7 @@ fn compile_logic_row(source: &str, params: &Params, space: &Space) -> Result<Plo
         let name = name.as_str();
         if crate::expand::definable(name) && name.chars().all(|c| c.is_alphanumeric() || c == '_') {
             if let Ok(f) = crate::parser::parse_formula(rhs, &names) {
+                let families = crate::bound::family::take_texts();
                 let f = crate::bound::freshen(&f, params, space.coord_names.as_ref().map_or(&[][..], |c| c));
                 if let Some(set) = crate::logic::as_set(&f) {
                     if !params.contains_key(name) {
@@ -2323,6 +2325,7 @@ fn compile_logic_row(source: &str, params: &Params, space: &Space) -> Result<Plo
                         crate::expand::set_kind(plane_text(name, params));
                         return Ok(Plot::Multi(Vec::new()));
                     }
+                    families.iter().for_each(|t| crate::expand::add_note(t));
                     return compile_formula(&f, params, space);
                 }
             }
@@ -2334,11 +2337,65 @@ fn compile_logic_row(source: &str, params: &Params, space: &Space) -> Result<Plo
         return Ok(Plot::Multi(Vec::new()));
     }
     let formula = crate::parser::parse_formula(source, &names).map_err(|e| set_equality_error(source).unwrap_or_else(|| e.to_string()))?;
+    let families = crate::bound::family::take_texts();
     let formula = crate::bound::freshen(&formula, params, space.coord_names.as_ref().map_or(&[][..], |c| c));
     if let Some(plot) = constant_membership(&formula, params, space) {
         return plot;
     }
+    // 式の族の行は、何の和かを説明に出す（文書 26 の SN10）
+    families.iter().for_each(|t| crate::expand::add_note(t));
     compile_formula(&formula, params, space)
+}
+
+/// 集合 {(x, y) ∣ ∃a ∈ [0, 2π], x cos a + y sin a = 1} の等式が a について解けないとき: 行の先頭の ∃ と同じ道（a を範囲で重ねる通過領域）で描く
+/// （文書 26 の SN10。円の接線の族など）。点が表示中の座標の組で、∃ が 1 つで、a だけの条件が有限の区間になるときだけ
+fn swept_set(formula: &crate::parser::Formula, params: &Params, space: &Space) -> Option<Plot> {
+    use crate::parser::{Formula, SetE};
+    let Formula::Set(set) = formula else { return None };
+    // 名前の集合は、その定義
+    let set = match set {
+        SetE::Named(n) => crate::expand::set_def(n)?,
+        s => s.clone(),
+    };
+    let SetE::Builder { point: Expr::Tuple(items), cond } = set else { return None };
+    let shown = space.shown();
+    let whole = items.len() == if flat_view() { 2 } else { 3 } && items.iter().zip(shown.iter()).all(|(e, c)| matches!(e, Expr::Var(v) if v == c));
+    let Formula::Quant { exists: true, var, range, body } = &*cond else { return None };
+    let lookup = crate::expand::set_def;
+    if !whole || crate::logic::has_quantifier(body, &lookup) {
+        return None;
+    }
+    let mut ps = params.clone();
+    ps.remove(var);
+    let mut parts = Vec::new();
+    crate::relation::conjuncts(body, &mut parts);
+    // a だけの条件は範囲に
+    let alone = |f: &Formula| {
+        let mut names = Vec::new();
+        f.collect_vars(&mut names);
+        names.contains(var) && names.iter().all(|n| n == var || ps.contains_key(n))
+    };
+    let (mut ends, rest): (Vec<Formula>, Vec<Formula>) = parts.into_iter().partition(alone);
+    ends.extend(range.iter().map(|s| Formula::In(Expr::Var(var.clone()), (**s).clone())));
+    let spans = crate::logic::line_spans(&Formula::And(ends), var, &ps, &lookup)?;
+    let rest = Formula::And(rest);
+    let mut plots = Vec::with_capacity(spans.len());
+    for s in &spans {
+        if !(s.lo.is_finite() && s.hi.is_finite()) {
+            return None;
+        }
+        let plot = if s.is_point() {
+            let at = crate::logic::substitute(&rest, &|v: &str| (v == var).then_some(Expr::Num(s.lo)));
+            compile_formula(&at, &ps, space).ok()?
+        } else {
+            quantified_parts(&rest, &Quantifier { exists: true, sym: "∃", var, lo: s.lo, hi: s.hi }, &ps, space).ok()??
+        };
+        plots.push(plot);
+    }
+    if spans.iter().any(|s| !s.is_point() && (s.lo_open || s.hi_open)) {
+        crate::expand::add_note(&format!("{var} の範囲の開いた端の点は描き分けていない"));
+    }
+    Some(if plots.len() == 1 { plots.pop()? } else { Plot::Multi(plots) })
 }
 
 /// 同値類 [a]_R の行 `@class(a, R)`・定義の行 `C = @class(a, R)`（文書 13 の QT0。[`crate::relation::class`]）。
@@ -2944,8 +3001,26 @@ fn eliminate_quantifiers(f: &crate::parser::Formula, params: &Params, space: &Sp
     Ok(f)
 }
 
-/// 論理式・集合を描く（[`compile_logic`] の本体）
+/// 論理式・集合を描く（[`compile_logic`] の本体）。∃ の等式が解けない集合は、範囲で重ねる道（[`swept_set`]）で
 fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Space) -> Result<Plot, String> {
+    let notes = crate::expand::notes();
+    compile_solved(formula, params, space).or_else(|e| {
+        // 途中までの注記は、別の道の図には付けない
+        let failed = crate::expand::notes();
+        let set_notes = |v: &[String]| {
+            crate::expand::clear_notes();
+            v.iter().for_each(|n| crate::expand::add_note(n));
+        };
+        set_notes(&notes);
+        swept_set(formula, params, space).ok_or_else(|| {
+            set_notes(&failed);
+            e
+        })
+    })
+}
+
+/// [`compile_formula`] の、∃・∀ を消して描く道
+fn compile_solved(formula: &crate::parser::Formula, params: &Params, space: &Space) -> Result<Plot, String> {
     use crate::logic::Op;
     use crate::parser::Formula;
     let lookup = crate::expand::set_def;
@@ -4377,11 +4452,15 @@ enum QuantBlock {
 ///
 /// この道で描けない形のかたまり（≠・[`rl0_shape`] でないもの）が 1 つでもあれば、何も描かずに None（論理式の道で消す。文書 13 の RL3）
 fn quantified_formula(body: &str, q: &Quantifier, ps: &Params, space: &Space) -> Result<Option<Plot>, String> {
+    let formula = crate::parser::parse_formula(body, &crate::expand::names()).map_err(|e| e.to_string())?;
+    quantified_parts(&formula, q, ps, space)
+}
+
+/// [`quantified_formula`] の、読んだ後
+fn quantified_parts(formula: &crate::parser::Formula, q: &Quantifier, ps: &Params, space: &Space) -> Result<Option<Plot>, String> {
     use crate::logic::Op;
     let var = q.var;
-    let names = crate::expand::names();
-    let formula = crate::parser::parse_formula(body, &names).map_err(|e| e.to_string())?;
-    let formula = crate::expand::expand_big(&formula, ps)?;
+    let formula = crate::expand::expand_big(formula, ps)?;
     // ∃・∀ を含む名前の集合を使う中身も、論理式の道で（文書 13 の RL3）
     if crate::logic::has_quantifier(&formula, &crate::expand::set_def) {
         return Ok(None);
