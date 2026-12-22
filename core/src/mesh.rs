@@ -10026,7 +10026,7 @@ pub fn jump_curve_2d(prog: &Program, dom: Domain, n: usize) -> (Vec<f32>, Vec<f3
 ///
 /// [`jump_curve_2d`] は G < 0 と G ≥ 0 の境だけを見るので、ちょうど 0 になる升（$\lfloor x\rfloor+\lfloor y\rfloor-1$）があると、
 /// 負と 0 の境で線が途切れる。条件 G < 0・G ≤ 0・G = 0 で決まる集合の縁は、必ずこの 2 つのどちらかに、途切れずに入る。
-/// 格子・結び方は [`domain_edge_2d`] と同じ。両端とも続いて 0 を通る線分（零点の線）と極の線は除く。`eps` より小さい飛びは続いているとみなす
+/// 格子・結び方は [`domain_edge_2d`] と同じ。両端とも続いて 0 を通る線分（零点の線）と極の線は除く（ちょうど 0 が続く所の縁は残す）。`eps` より小さい飛びは続いているとみなす
 pub fn step_edges_2d(prog: &Program, dom: Domain, n: usize, eps: f64) -> [Vec<f32>; 2] {
     let n = n.max(2);
     let m = n + 1;
@@ -10076,13 +10076,20 @@ pub fn step_edges_2d(prog: &Program, dom: Domain, n: usize, eps: f64) -> [Vec<f3
             .map(|(e, s)| {
                 let size = 1e3 * (f[e.0].abs().max(f[e.1].abs()) + 1e6 * eps);
                 let pole = !(s.2.abs() <= size && s.3.abs() <= size);
-                (*e, (point(e, 0.5 * (s.0 + s.1)), (!pole).then_some((s.2 - s.3).abs() > eps)))
+                // 格子点からちょうど 0 が続く所（max(0, …) の 0 の所）の縁は、続いて変わっても線にする
+                let flat = (s.2 == 0.0 && f[e.0] == 0.0) || (s.3 == 0.0 && f[e.1] == 0.0);
+                (*e, (point(e, 0.5 * (s.0 + s.1)), (!pole).then_some(flat || (s.2 - s.3).abs() > eps)))
             })
             .collect();
         let mut out = Vec::new();
+        let ok: Vec<bool> = f.iter().map(|&v| inside(v)).collect();
         for j in 0..n {
             for i in 0..n {
                 let ks = [j * m + i, j * m + i + 1, (j + 1) * m + i + 1, (j + 1) * m + i];
+                // 縁の通らないマス（ほとんど全部）は、辺の表を引かない
+                if ks.iter().all(|&k| ok[k] == ok[ks[0]]) {
+                    continue;
+                }
                 let cs: Vec<_> = (0..4).filter_map(|e| cross.get(&(ks[e].min(ks[(e + 1) % 4]), ks[e].max(ks[(e + 1) % 4])))).collect();
                 let pairs: &[(usize, usize)] = match cs.len() {
                     2 => &[(0, 1)],

@@ -770,6 +770,11 @@ impl SetScene {
         self.program_values(&self.atoms[j].g, cols, n)
     }
 
+    /// 原子 j の 1 点での値
+    fn atom_at(&self, j: usize, p: [f64; 3]) -> f64 {
+        self.atom_values(j, &p.map(|x| vec![x]), 1)[0]
+    }
+
     /// 原子の値（点ごと）。段差のある原子は、段差の線のちょうど上の点として計算する（[`Program::nudged`]。#386）
     fn values_on_steps(&self, pts: &[[f64; 3]]) -> Vec<Vec<f64>> {
         let cols: [Vec<f64>; 3] = [0, 1, 2].map(|c| pts.iter().map(|p| p[c]).collect());
@@ -907,17 +912,21 @@ impl SetScene {
         let own = match cand {
             Cand::Zero(k) | Cand::Pole(k) | Cand::Jump(k) => k,
         };
-        let mut raw: Option<Vec<Vec<f64>>> = None;
         for j in 0..on.len() {
             if j == own {
                 continue;
             }
+            // 原子 j の本当の値（要るときだけ）
+            let mut raw: Option<Vec<f64>> = None;
             for i in 0..pts.len() {
                 if on[j][i] != 0.0 {
                     continue;
                 }
-                let raw = raw.get_or_insert_with(|| self.values(pts));
-                let v = raw[j][i];
+                let raw = raw.get_or_insert_with(|| {
+                    let cols: [Vec<f64>; 3] = [0, 1, 2].map(|c| pts.iter().map(|p| p[c]).collect());
+                    self.atom_values(j, &cols, pts.len())
+                });
+                let v = raw[i];
                 let cross = self.crosses(j, pts[i], normals[i]);
                 let touch = if cross { None } else { self.touches(cand, j, pts[i], normals[i]) };
                 if !v.is_finite() || !(cross || touch.is_some()) {
@@ -928,14 +937,14 @@ impl SetScene {
                     // 接する原子は線から離れる向きに 1 次で変わるので、弦のずれ（−0.23〜1.37 × −0.31〜1.13 の y = 1.2 × 10⁻⁸）だけで
                     // 接点のまわり（|x| ≤ 1.6 × 10⁻⁴）が円の内に入り、線が途切れた。寄せた所でほぼ 0（接点の上）なら、離れた側の値の符号
                     let q = self.onto_zero(k, &pts[i..=i])[0];
-                    let w = self.values(&[q])[j][0];
+                    let w = self.atom_at(j, q);
                     if w.is_finite() && w.abs() > 1e-6 * self.eps[j] { w } else { side }
                 } else if v != 0.0 {
                     v
                 } else {
                     let n = normals[i];
                     let q = axpy(pts[i], 1e-9 * self.size, [-n[1], n[0], 0.0]);
-                    let w = self.values(&[q])[j][0];
+                    let w = self.atom_at(j, q);
                     if w.is_finite() { w } else { 0.0 }
                 };
             }
@@ -974,14 +983,16 @@ impl SetScene {
         let mut out = vec![Triple::EMPTY; n];
         let mut todo: Vec<usize> = (0..n).collect();
         let mut d = delta;
+        let memo: Vec<std::cell::Cell<Option<bool>>> = vec![std::cell::Cell::new(None); on.len()];
         for round in 0..=RETRIES {
             let minus = self.side_values(todo.iter().map(|&i| axpy(pts[i], -d, dirs[i])).collect());
             let plus = self.side_values(todo.iter().map(|&i| axpy(pts[i], d, dirs[i])).collect());
             let mut again = Vec::new();
             for (s, &i) in todo.iter().enumerate() {
                 let at = |l: Lit| on[l.atom][i];
-                // 側の点で符号が変わる原子だけ、横切る線（角）かを調べる（変わらなければ、どちらの値でも同じ）
-                let fixed = |l: Lit| {
+                // 側の点で符号が変わる原子だけ、横切る線（角）かを調べる（変わらなければ、どちらの値でも同じ）。
+                // 勾配を計算するので、原子ごとに 1 回だけ（同じ原子は、かたまりの数だけ・両側で 2 回ずつ聞かれる。#380）
+                let decide = |l: Lit| {
                     let (j, v) = (l.atom, at(l));
                     if !(frozen.is_some_and(|f| f[j]) && v.is_finite() && v != 0.0) {
                         return false;
@@ -989,6 +1000,14 @@ impl SetScene {
                     let same = |w: f64| w.is_finite() && (w > 0.0) == (v > 0.0);
                     !(same(minus[j][s]) && same(plus[j][s]))
                         && (self.crosses(j, pts[i], dirs[i]) || cand.is_some_and(|c| self.touches(c, j, pts[i], dirs[i]).is_some()))
+                };
+                memo.iter().for_each(|c| c.set(None));
+                let fixed = |l: Lit| {
+                    memo[l.atom].get().unwrap_or_else(|| {
+                        let f = decide(l);
+                        memo[l.atom].set(Some(f));
+                        f
+                    })
                 };
                 let side = |l: Lit, v: f64| l.holds(if fixed(l) { at(l) } else { v });
                 let lit = |l: Lit| Triple { minus: side(l, minus[l.atom][s]), on: l.holds(at(l)), plus: side(l, plus[l.atom][s]) };

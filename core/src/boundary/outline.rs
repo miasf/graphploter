@@ -151,6 +151,24 @@ pub fn shortest(a: f64, b: f64) -> f64 {
     mid
 }
 
+/// 区間 [l, h]（0 < l ≤ h）に入る分数の、いちばん小さい分母（連分数。1000 を超えたら 1001 以上の数）
+fn smallest_denominator(l: f64, h: f64) -> f64 {
+    // いちばん簡単な分数 (分子, 分母)
+    fn simplest(l: f64, h: f64, depth: u32) -> (f64, f64) {
+        let a = l.floor();
+        if a == l || a + 1.0 <= h {
+            return (l.ceil(), 1.0);
+        }
+        if depth == 0 {
+            return (f64::INFINITY, f64::INFINITY);
+        }
+        let (p, q) = simplest(1.0 / (h - a), 1.0 / (l - a), depth - 1);
+        (a * p + q, p)
+    }
+    let q = simplest(l, h, 16).1;
+    if q.is_finite() { q } else { 1001.0 }
+}
+
 /// 挟んだ区間 [lo, hi] の中の、簡単な数（[`snap_jumps`] の説明）。`size` は表示範囲の対角線
 pub fn snap_between(lo: f64, hi: f64, size: f64) -> f64 {
     let w = 1e-12 * size;
@@ -159,7 +177,11 @@ pub fn snap_between(lo: f64, hi: f64, size: f64) -> f64 {
     if l <= 0.0 && 0.0 <= h {
         return 0.0;
     }
-    for q in 1..=1000u32 {
+    // 分母は、区間（計算の丸めの分だけ広げる）に入る分数のうち、いちばん小さいものから試す（1 から順に試すと、分数でない座標で
+    // いつも 1000 回回り、段差の線の時間の半分を占めた。#380）
+    let (a, b) = (l.abs().min(h.abs()), l.abs().max(h.abs()));
+    let q0 = smallest_denominator((a - 1e-3 * (b - a)).max(f64::MIN_POSITIVE), b + 1e-3 * (b - a));
+    for q in (q0.min(1001.0) as u32).max(1)..=1000 {
         let r = (mid * f64::from(q)).round() / f64::from(q);
         if l <= r && r <= h {
             return r;
@@ -259,8 +281,9 @@ fn onto_step_along(scene: &SetScene, own: usize, p: P, tangent: P, window: f64) 
 /// 零点の線（NaN で区切った点の列）から、段差のある原子の、値が続いて 0 を通る線分だけを残す（#386）。
 ///
 /// ちょうど 0 になる面積のある所（$\lfloor x\rfloor+\lfloor y\rfloor-1$ の升）の縁は、零点の線としても出る。角を斜めに切ったままなので、
-/// 段差の線（[`Cand::Jump`]。[`sharpen`]）と食い違う短い線と、位置のずれた変わり目が残る。両側へ δ と δ/100 だけ離れた値を比べ、
-/// δ とともに小さくならない（飛んでいる・ちょうど 0 が続く）線分と点を除く
+/// 段差の線（[`Cand::Jump`]。[`sharpen`]）と食い違う短い線と、位置のずれた変わり目が残る。中点の値と、両側へ δ・δ/100 だけ離れた値の差を比べ、
+/// 差が δ とともに小さくならない（飛んでいる・ちょうど 0 が続く）線分と点を除く（値そのものを比べると、マスほどの小さな円の、
+/// 円から離れた弦も除いてしまう）
 fn drop_steps_from_zero(scene: &SetScene, k: usize, raw: &[f32], delta: f64) -> Vec<f32> {
     let pt = |c: &[f32]| (c[0].is_finite() && c[1].is_finite()).then(|| [crate::origin::abs64(c[0], 0), crate::origin::abs64(c[1], 1), 0.0]);
     let raw3: Vec<&[f32]> = raw.chunks_exact(3).collect();
@@ -277,13 +300,14 @@ fn drop_steps_from_zero(scene: &SetScene, k: usize, raw: &[f32], delta: f64) -> 
             segs.push((i, i));
         }
     }
-    let mut probes: Vec<P> = Vec::with_capacity(8 * segs.len());
+    let mut probes: Vec<P> = Vec::with_capacity(9 * segs.len());
     for &(i, j) in &segs {
         let (Some(a), Some(b)) = (pts[i], pts[j]) else { continue };
         let m = lerp(a, b, 0.5);
         let n = unit(sub(b, a)).map_or([1.0, 0.0, 0.0], |d| [-d[1], d[0], 0.0]);
         // 点なら、縦と横の両方
         let t = if i == j { [-n[1], n[0], 0.0] } else { n };
+        probes.push(m);
         for w in [delta, 1e-2 * delta] {
             for (d, s) in [(n, 1.0), (n, -1.0), (t, 1.0), (t, -1.0)] {
                 probes.push([m[0] + s * w * d[0], m[1] + s * w * d[1], 0.0]);
@@ -293,8 +317,9 @@ fn drop_steps_from_zero(scene: &SetScene, k: usize, raw: &[f32], delta: f64) -> 
     let v = atom_values_at(scene, k, &probes);
     let mut out = Vec::with_capacity(raw.len());
     for (s, &(i, j)) in segs.iter().enumerate() {
-        let far = v[8 * s..8 * s + 4].iter().fold(0.0f64, |m, x| m.max(x.abs()));
-        let near = v[8 * s + 4..8 * s + 8].iter().fold(0.0f64, |m, x| m.max(x.abs()));
+        let w = &v[9 * s..9 * s + 9];
+        let gap = |r: std::ops::Range<usize>| w[r].iter().fold(0.0f64, |m, x| m.max((x - w[0]).abs()));
+        let (far, near) = (gap(1..5), gap(5..9));
         if near > 0.0 && near < 0.5 * far {
             if !out.is_empty() {
                 out.extend_from_slice(&[f32::NAN; 3]);
@@ -328,30 +353,32 @@ fn meet_from(scene: &SetScene, (ka, mut da): (usize, P), (kb, mut db): (usize, P
         if u < 0.3 && rho < 1e-11 * scene.size.max(c[0].abs()).max(c[1].abs()) {
             break;
         }
-        let line = |k: usize, d: &mut P| -> Option<P> {
-            let w = if u == 0.3 { first } else { 0.3 } * rho;
-            let mut ends = [[[0.0; 3]; 2]; 2];
-            for (s, e) in ends.iter_mut().enumerate() {
-                let q = lerp(c, sub(c, *d), rho * (s + 1) as f64);
-                *e = [[q[0] + d[1] * w, q[1] - d[0] * w, 0.0], [q[0] - d[1] * w, q[1] + d[0] * w, 0.0]];
-            }
+        // 線をまたぐ組（ρ・2ρ だけ戻った 2 か所の両側）。またいでいなければ、二分法の前に諦める
+        let w = if u == 0.3 { first } else { 0.3 } * rho;
+        let across = |k: usize, d: P| {
+            let ends = [1.0, 2.0].map(|s| {
+                let q = lerp(c, sub(c, d), rho * s);
+                [[q[0] + d[1] * w, q[1] - d[0] * w, 0.0], [q[0] - d[1] * w, q[1] + d[0] * w, 0.0]]
+            });
             let v = atom_values_at(scene, k, &[ends[0][0], ends[1][0], ends[0][1], ends[1][1]]);
-            if class(v[0]) == class(v[2]) || class(v[1]) == class(v[3]) {
-                return None;
-            }
-            for _ in 0..40 {
+            (class(v[0]) != class(v[2]) && class(v[1]) != class(v[3])).then_some((ends, [class(v[0]), class(v[1])]))
+        };
+        let (ea, eb) = (across(ka, da)?, across(kb, db)?);
+        // 途中の ρ では、次の幅（1/100）より細かければよい
+        let rounds = if u == 1e-6 { 36 } else { 16 };
+        let line = |k: usize, d: &mut P, (mut ends, side): ([[P; 2]; 2], [u8; 2])| -> P {
+            for _ in 0..rounds {
                 let mids = [lerp(ends[0][0], ends[0][1], 0.5), lerp(ends[1][0], ends[1][1], 0.5)];
                 let vm = atom_values_at(scene, k, &mids);
                 for s in 0..2 {
-                    ends[s][usize::from(class(vm[s]) != class(v[s]))] = mids[s];
+                    ends[s][usize::from(class(vm[s]) != side[s])] = mids[s];
                 }
             }
             let (p1, p2) = (lerp(ends[0][0], ends[0][1], 0.5), lerp(ends[1][0], ends[1][1], 0.5));
-            let len = dist(p1, p2);
-            *d = lerp([0.0; 3], sub(p1, p2), 1.0 / len);
-            Some(p1)
+            *d = lerp([0.0; 3], sub(p1, p2), 1.0 / dist(p1, p2));
+            p1
         };
-        let (pa, pb) = (line(ka, &mut da)?, line(kb, &mut db)?);
+        let (pa, pb) = (line(ka, &mut da, ea), line(kb, &mut db, eb));
         let next = cross_at(pa, da, pb, db)?;
         if !(dist(next, c) <= rho) || dist(next, start) > cell {
             return None;
@@ -401,8 +428,10 @@ fn sharpen(scene: &SetScene, k: usize, line: &mut Vec<P>, tol: f64, cell: f64) -
         let (a, b) = (line[i], line[i + 1]);
         let before = if i > 0 { dirs[i - 1] } else if closed { dirs[n - 1] } else { None };
         let after = if i + 1 < n { dirs[i + 1] } else if closed { dirs[0] } else { None };
+        // 角を切った線分では、両隣との曲がりの和が角の大きさなので、大きいほうは角の半分より大きい。なめらかな線の曲がり（円で 1 マス/半径）は
+        // 小さいので、試さない
         let bent = |d: Option<P>| match (d, dirs[i]) {
-            (Some(d), Some(e)) => (d[0] * e[1] - d[1] * e[0]).abs() > 3e-3 || d[0] * e[0] + d[1] * e[1] < 0.0,
+            (Some(d), Some(e)) => (d[0] * e[1] - d[1] * e[0]).abs() > 0.12 || d[0] * e[0] + d[1] * e[1] < 0.0,
             _ => false,
         };
         let mut corner = None;
@@ -1444,4 +1473,43 @@ fn outline_on_curve(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
     };
     out.info = [open_closed, 0.0, 0.0, 0.0, 0.0, holes as f64, marks as f64, 0.0];
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{shortest, snap_between};
+
+    /// 分母を 1 から順に試す、もとの決め方
+    fn slow(lo: f64, hi: f64, size: f64) -> f64 {
+        let w = 1e-12 * size;
+        let (l, h) = (lo.min(hi) - w, lo.max(hi) + w);
+        let mid = 0.5 * (l + h);
+        if l <= 0.0 && 0.0 <= h {
+            return 0.0;
+        }
+        if let Some(r) = (1..=1000u32).map(|q| (mid * f64::from(q)).round() / f64::from(q)).find(|r| l <= *r && *r <= h) {
+            return r;
+        }
+        let r = shortest(l, h);
+        let digits = format!("{r:e}").split('e').next().map_or(17, |m| m.replace(['.', '-'], "").len());
+        if digits <= 6 { r } else { shortest(lo, hi) }
+    }
+
+    /// #380: 連分数で分母を決めても、答えは変わらない（分数・無理数・幅のある区間・負の数・小さい数・大きい数）
+    #[test]
+    fn snapping_by_continued_fractions_is_the_same() {
+        let mut xs = vec![2f64.sqrt(), std::f64::consts::PI, 1e-5, 123.456, 0.123_456, 999.0 / 1000.0, 1000.0 / 999.0, 5e-7];
+        for q in 1..60 {
+            xs.extend((1..40).step_by(3).map(|p| f64::from(p) / f64::from(q)));
+        }
+        xs.extend((1..400).map(|k| (f64::from(k) * 0.618_033_988_7).fract() * 7.0));
+        for size in [0.02, 1.0, 14.1, 3e4] {
+            for x in xs.iter().flat_map(|&x| [x, -x]) {
+                for w in [0.0, 1e-15, 3e-13, 1e-9, 1e-4] {
+                    let (lo, hi) = (x - w, x + 0.7 * w);
+                    assert_eq!(snap_between(lo, hi, size), slow(lo, hi, size), "{lo} {hi} {size}");
+                }
+            }
+        }
+    }
 }

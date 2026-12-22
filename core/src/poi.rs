@@ -1136,7 +1136,7 @@ fn implicit_pair(fa: &(Expr, [String; 2]), fb: &(Expr, [String; 2]), params: &Pa
     let names3 = [names[0], names[1], "\u{1}縦"];
     if let (Ok(fa3), Ok(fb3)) = (Program::compile_with(&fa.0, &names3, params), Program::compile_with(&fbe, &names3, params)) {
         let pts3: Vec<[f64; 3]> = (0..vx.len()).map(|i| [vx[i], vy[i], 0.0]).collect();
-        for q in crate::system::tangent_points(&fa3, &fb3, &pts3, &g, cell) {
+        for q in crate::system::tangent_points(&fa3, &fb3, &pts3, &g, [bw / N as f64, bh / N as f64]) {
             if !banned(q[0], q[1]) {
                 out.push([q[0], q[1]]);
             }
