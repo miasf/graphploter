@@ -433,6 +433,8 @@ pub struct Known<'a> {
     pub claims: &'a Claims,
     /// スライダーの値
     pub params: &'a Params,
+    /// 式の一覧の行の全部（同じ名前をほかの行が決めているかを見る）
+    pub lines: &'a [&'a str],
 }
 
 /// 機能が引き受けた行 1 つ。この行は数・関数の定義として読まれず、名前は [`Claim::value`] が値にする
@@ -504,6 +506,25 @@ pub struct Use<'a> {
 #[derive(Debug, Clone, Default)]
 pub struct Claims {
     list: Vec<Claim>,
+    /// 式の一覧の行の全部（引き受けていない行も。[`Known::lines`]）
+    lines: Lines,
+}
+
+/// 式の一覧の行。計算の途中を覚える鍵（`timing::digest`。`Debug` の文から作る）には入れない（関係の無い行を直しても、続きから進めるように）
+#[derive(Clone, Default)]
+struct Lines(Vec<String>);
+
+impl std::fmt::Debug for Lines {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("…")
+    }
+}
+
+impl Claims {
+    /// 式の一覧の行の全部
+    pub fn lines(&self) -> Vec<&str> {
+        self.lines.0.iter().map(String::as_str).collect()
+    }
 }
 
 impl Claims {
@@ -561,20 +582,20 @@ fn claimed_by(line: &str, known: &Known) -> Option<Claim> {
 
 /// 定義の行を機能に見せて、引き受けた行を集める（[`crate::expand::Defs::parse`]）
 pub(crate) fn claims(lines: &[&str], params: &Params) -> Claims {
-    let mut out = Claims::default();
+    let mut out = Claims { lines: Lines(lines.iter().map(|l| l.to_string()).collect()), ..Default::default() };
     let mut rest: Vec<&str> = lines.to_vec();
     // 引き受けた行を見て決まる行（Y = X² + 1）があるので、増えなくなるまで繰り返す
     loop {
         let before = rest.len();
         rest.retain(|line| {
-            let found = claimed_by(line, &Known { claims: &out, params });
+            let found = claimed_by(line, &Known { claims: &out, params, lines });
             // 同じ名前の行が 2 つあれば、上の行だけ
             let fresh = found.filter(|c| !c.names.iter().any(|n| out.get(n).is_some()) && !choice::elsewhere(c, lines));
             let taken = fresh.is_some();
             out.list.extend(fresh);
             !taken
         });
-        if rest.len() == before || out.is_empty() {
+        if rest.len() == before || out.list.is_empty() {
             return out;
         }
     }
@@ -732,7 +753,7 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
     let defs = crate::expand::current_defs();
     // 引き受けた行（定義に自分の行が入っていない頼みでは、ここで調べる）
     let own = defs.views.iter().find(|c| c.line == text).cloned().or_else(|| {
-        let known = Known { claims: &defs.views, params };
+        let known = Known { claims: &defs.views, params, lines: &defs.views.lines() };
         claimed_by(text, &known).filter(|c| !c.names.iter().any(|n| defs.views.get(n).is_some()) && !choice::decided(c, &defs))
     });
     let (view, flat, coarse, draw, settings) = CONTEXT.with(|c| match &*c.borrow() {
@@ -752,7 +773,9 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
     if matches!(shaped, Shaped::No) {
         // 集合どうしの等しさ ⦃0⦄=[0,0] は主張の行（`claim/sets.rs`。文書 26 の SN12）
         let equality = crate::claim::is_set_equality(text, params);
-        for (name, f) in SHAPES.iter().filter(|s| !(equality && s.0 == "lines")) {
+        // 集合を取る命令 λ(ℚ)・μ([0,1]∪[2,3]) は、λ 倍の集合・集合だけの行と読まない（文書 28 の 2.6）
+        let sized = measure::value_row(text);
+        for (name, f) in SHAPES.iter().filter(|s| !(equality && s.0 == "lines" || sized && (matches!(s.0, "numbers" | "quotient" | "lines") || s.0 == "random" && text.starts_with("P_(")))) {
             (feature, shaped) = (*name, f(&row)?);
             if !matches!(shaped, Shaped::No) {
                 break;

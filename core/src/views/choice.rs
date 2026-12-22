@@ -1112,7 +1112,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let defs = crate::expand::current_defs();
     if text.contains('∈') {
         let own = defs.views.iter().find(|c| c.line == text && is_choice(c)).cloned();
-        let own = own.or_else(|| claim(text, &Known { claims: &defs.views, params: row.params }).filter(|c| defs.views.get(c.name()).is_none() && !decided(c, &defs)));
+        let own = own.or_else(|| claim(text, &Known { claims: &defs.views, params: row.params, lines: &defs.views.lines() }).filter(|c| defs.views.get(c.name()).is_none() && !decided(c, &defs)));
         if let Some(c) = own {
             DRAWING.with(|d| *d.borrow_mut() = Some(c.name().to_string()));
             let out = draw(row, &c);

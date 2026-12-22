@@ -114,7 +114,11 @@ impl Parser<'_> {
             };
         }
         match self.at(k + 1) {
-            Some(Tok::Var(n)) if end == k + 2 => return crate::expand::is_set_name(n),
+            Some(Tok::Var(n)) if end == k + 2 => return crate::expand::is_set_name(n) || numbered(n).is_some(),
+            // 番号つきの集合 A_(n)
+            Some(Tok::Var(n)) if self.at(k + 2) == Some(&Tok::Sub) && self.close_of(k + 3) == Some(end - 1) => {
+                return crate::views::measure::numbered_set(n, &Expr::Num(1.0)).is_some();
+            }
             // 区間 1 つ（括弧がもう 1 組ある）
             Some(Tok::LBracket | Tok::LParen) if self.close_of_interval(k + 1) == Some(end - 1) => return self.commas(k + 1) == 1,
             Some(Tok::Op(n)) if matches!(n.as_str(), "bigcup" | "bigcap" | "limsup" | "liminf" | "cl" | "interior" | "ext") => return true,
@@ -126,6 +130,13 @@ impl Parser<'_> {
                 Some(Tok::Sym('⦃')) if depth == 1 => return true,
                 Some(Tok::LParen | Tok::LBracket | Tok::LMat | Tok::Sym('⦃')) => depth += 1,
                 Some(Tok::RParen | Tok::RBracket | Tok::RMat | Tok::Sym('⦄')) => depth -= 1,
+                // 区間・集合の名前の直積（ベクトルの外積 (1,2,3)×(4,5,6) は数の式）
+                Some(Tok::Cross) if depth == 1 => {
+                    let set = |t: Option<&Tok>| matches!(t, Some(Tok::LBracket | Tok::RBracket)) || matches!(t, Some(Tok::Var(n)) if crate::expand::is_set_name(n) && !crate::expand::brace_list(n));
+                    if set(self.at(j - 1)) || set(self.at(j + 1)) || (self.at(j + 1) == Some(&Tok::LParen) && self.set_like(j + 1)) {
+                        return true;
+                    }
+                }
                 Some(Tok::Sym('∪' | '∩' | '∖' | '△' | 'ᶜ' | '∁' | '∅' | 'ℝ' | 'ℤ' | 'ℕ' | 'ℚ' | 'ℂ')) if depth == 1 => return true,
                 _ => {}
             }
@@ -152,6 +163,24 @@ impl Parser<'_> {
             }
         }
         n
+    }
+
+    /// ⋃・⋂ の中身が、区間・番号つきの集合だけ（後ろに関係が続かない）なら、その集合。当てはまらなければ何も読まずに None
+    pub(super) fn plain_set_body(&mut self) -> Option<SetE> {
+        let interval = matches!(self.peek(), Tok::LBracket | Tok::LParen) && self.commas(self.i) == 1;
+        let item = match self.peek() {
+            Tok::Var(n) if self.at(self.i + 1) == Some(&Tok::Sub) => crate::views::measure::numbered_set(n, &Expr::Num(1.0)).is_some(),
+            _ => false,
+        };
+        if !interval && !item {
+            return None;
+        }
+        let start = self.i;
+        let found = self.set_factor().ok().filter(|_| !matches!(self.peek(), Tok::Rel(_)) && !matches!(self.sym(), Some('∈' | '∉' | '∋' | '≠')));
+        if found.is_none() {
+            self.i = start;
+        }
+        found
     }
 
     /// `(` 集合 `)` を読む
@@ -235,6 +264,13 @@ impl Parser<'_> {
                 }
             }
             Tok::Sub if self.at(i + 1) == Some(&Tok::LParen) => {
+                // 乱数の分布 P_(X)(A)
+                if let (Some(Tok::Var(r)), Some(Tok::RParen)) = (self.at(i + 2).cloned(), self.at(i + 3)) {
+                    if name == "P" && self.set_like(i + 4) {
+                        self.i += 4;
+                        return Ok(Some(op("measure", vec![Expr::Var(format!("P_{r}")), self.set_in_parens()?])));
+                    }
+                }
                 // 内測度 μ_*(A)・写した測度 f_*μ
                 if self.at(i + 2) == Some(&Tok::Star) && self.at(i + 3) == Some(&Tok::RParen) {
                     if self.measures(name, i + 4) {
@@ -295,7 +331,28 @@ impl Parser<'_> {
 
     /// 位置 k の `(` が、測度 `name` の引数か
     fn measures(&self, name: &str, k: usize) -> bool {
-        self.at(k) == Some(&Tok::LParen) && (self.marked(name, MEASURE) || (MEASURE_NAMES.contains(&name) && self.set_like(k)))
+        let point = crate::expand::split_subscript(name).is_some_and(|(h, _)| h == "delta");
+        self.at(k) == Some(&Tok::LParen) && (self.marked(name, MEASURE) || ((point || MEASURE_NAMES.contains(&name)) && self.set_like(k)))
+    }
+
+    /// 測度の式の括弧と集合 `( mu × nu )([0,1]×[0,1])`・`( {lambda} + {delta}_0)([0,1])`（初めの `(` は読んだ後）。当てはまらなければ何も読まずに None
+    pub(super) fn measure_group(&mut self) -> Result<Option<Expr>, ParseError> {
+        let Some(end) = self.close_of(self.i - 1) else { return Ok(None) };
+        let own = |t: &Token| matches!(&t.tok, Tok::Var(n) if self.marked(n, MEASURE) || MEASURE_NAMES.contains(&n.as_str()) || crate::expand::split_subscript(n).is_some_and(|(h, _)| h == "delta"));
+        let named = self.toks[self.i..end].iter().any(own);
+        if !named || self.at(end + 1) != Some(&Tok::LParen) || !self.set_like(end + 1) {
+            return Ok(None);
+        }
+        let start = self.i;
+        let m = match self.expr() {
+            Ok(m) if self.i == end => m,
+            _ => {
+                self.i = start;
+                return Ok(None);
+            }
+        };
+        self.next();
+        Ok(Some(op("measure", vec![m, self.set_in_parens()?])))
     }
 
     /// 位置 k が、定義した関数の名前なら、その名前
@@ -336,6 +393,10 @@ impl Parser<'_> {
                 self.expect(Tok::RParen, "閉じ括弧 ')'")?;
                 return Ok(Some(op("mesh", vec![p])));
             }
+            // その場に書いた集合 |[0,1]∪[2,3]|（区間 1 つの [0,1] は、今までどおり数の並び）
+            if self.set_like(i) && !matches!((self.at(i + 1), self.close_of(i + 1), self.close_of(i)), (_, Some(a), Some(b)) if a + 1 == b) && !matches!(self.at(i + 1), Some(Tok::Var(_))) {
+                return Ok(Some(op("size", vec![self.set_in_parens()?])));
+            }
             // 条件で定義した集合・区間の集合だけ（波括弧の並びの名前は、今までどおりベクトルの大きさ）
             if let (Some(Tok::LParen), Some(Tok::Var(a)), Some(Tok::RParen)) = (self.at(i), self.at(i + 1), self.at(i + 2)) {
                 if crate::expand::is_set_name(a) && !crate::expand::brace_list(a) {
@@ -371,6 +432,18 @@ impl Parser<'_> {
                 }
                 let node = self.primary()?;
                 Ok(Some(op("nodewidth", vec![node])))
+            }
+            // δ_a(A): A が集合の名前なら、点 a の重み（ほかは、今までどおり差分）
+            "cdiff" => {
+                let Some(end) = self.close_of(i) else { return Ok(None) };
+                let named = matches!(self.at(end + 2), Some(Tok::Var(a)) if crate::expand::is_set_name(a) && !crate::expand::brace_list(a)) && self.at(end + 3) == Some(&Tok::RParen);
+                if self.at(i) != Some(&Tok::LParen) || self.at(end + 1) != Some(&Tok::LParen) || !named {
+                    return Ok(None);
+                }
+                self.next();
+                let at = self.expr()?;
+                self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+                Ok(Some(op("measure", vec![op("pointmass", vec![at]), self.set_in_parens()?])))
             }
             "norm" if self.only_partition(i) => {
                 self.next();
@@ -460,6 +533,19 @@ impl Parser<'_> {
     /// 逆像 `f^(-1)([1,4])`。当てはまらなければ何も読まずに None
     pub(super) fn notation_set(&mut self) -> Result<Option<SetE>, ParseError> {
         let i = self.i;
+        // 番号つきの集合 A_(n)・A_3
+        if let Tok::Var(name) = self.peek().clone() {
+            if self.at(i + 1) == Some(&Tok::Sub) && self.at(i + 2) == Some(&Tok::LParen) && crate::views::measure::numbered_set(&name, &Expr::Num(1.0)).is_some() {
+                self.i += 3;
+                let index = self.expr()?;
+                self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+                return Ok(crate::views::measure::numbered_set(&name, &index));
+            }
+            if let Some(s) = numbered(&name).filter(|_| !crate::expand::is_set_name(&name) && self.at(i + 1) != Some(&Tok::LParen)) {
+                self.next();
+                return Ok(Some(s));
+            }
+        }
         match self.peek().clone() {
             Tok::Op(name) if name == "limsup" || name == "liminf" => {
                 self.next();
@@ -503,6 +589,12 @@ impl Parser<'_> {
             _ => Ok(None),
         }
     }
+}
+
+/// 番号つきの集合の 1 つ（`A_3` は字句で `A3`）
+fn numbered(name: &str) -> Option<SetE> {
+    let (head, digits) = crate::expand::split_subscript(name)?;
+    crate::views::measure::numbered_set(head, &Expr::Num(digits.parse().ok()?))
 }
 
 /// 測度の積分の動く文字（書いていないとき）: 中身の x、無ければ中身にただ 1 つある座標・番号の文字、どちらも無ければ x

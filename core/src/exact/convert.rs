@@ -211,7 +211,12 @@ impl<'a> Converter<'a> {
             Expr::Op { op, args } if op == "sumset" || op == "prodset" => self.set_sum_or_prod(op == "sumset", args)?,
             // 入れ子の … の書き直し（文書 19 の EL3）は数列の極限の中身だけ（厳密値は `seqlimit_handler` から。EL5）
             Expr::Op { op, .. } if op == crate::nest::OP => return Err(Stop::NotFound("入れ子の … の厳密値は求められません".into())),
-            Expr::Op { op, .. } => return Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
+            // 集合の大きさ μ(A)・λ(A)・|A|・外容積（文書 28）: 端・密度・重みの式に直してから
+            Expr::Op { op, args } => match crate::views::measure::exact_form(op, args, self.params) {
+                Some(Ok(e)) => self.term(&e)?,
+                Some(Err(why)) => return Err(Stop::NotFound(why)),
+                None => return Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
+            },
             other => return Err(Stop::NotFound(format!("この書き方はまだ厳密に計算できません（{}）", short(other)))),
         };
         if t.size() > 100_000 {

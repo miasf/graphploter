@@ -236,7 +236,8 @@ fn vectors_are_written_with_parentheses() {
         let e = s.error(row);
         assert!(e.contains("波括弧は集合です。ベクトルは (1, 2, 3) と書いてください"), "{row}: {e}");
     }
-    assert!(s.error("abs(A)").contains("集合の大きさ"));
+    // |A| は要素の数（文書 28 の 2.6。前は「まだ計算できません」の誤りだった）
+    assert!(s.read("abs(A)").is_ok_and(|k| k.contains("個数")));
     // 集合の集合
     for row in ["{cal_P}(A)", "{cal_P} (⦃1,2⦄)", "C={cal_P}(A)"] {
         assert!(s.error(row).contains("点の図にできません"), "{row}");

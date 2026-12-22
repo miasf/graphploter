@@ -785,6 +785,69 @@ fn parameter(x: &mut Expander, text: &str, names: &[String], index: &[Expr]) -> 
     }
 }
 
+/// 乱数の分布（$P_X$。測度の値にするため。文書 28 の 2.6）
+pub(super) enum Spread {
+    /// [`DISTRIBUTIONS`] の名前と母数（1 つの分布は、2 つ目が 0）
+    Named(&'static str, Expr, Expr),
+    /// 等しい確率の点
+    Values(Vec<Vec<Expr>>),
+    /// 密度の関数の名前（全体が 1 とは限らない）
+    Density(String),
+    /// ほかの乱数 1 つから作った量: もとの名前と、$x$ の式
+    Made(String, Expr),
+}
+
+/// 乱数 `name`（`X`・`X1`）の分布。乱数の名前でなければ None
+pub(super) fn law_of(x: &mut Expander, name: &str) -> Result<Option<Spread>, String> {
+    let defs = x.defs;
+    let (claim, index) = match defs.views.used(name, x.params) {
+        Some(c) => (c, None),
+        None => match crate::expand::split_subscript(name) {
+            Some((h, d)) => match defs.views.used(h, x.params) {
+                Some(c) => (c, Some(num(d.parse().unwrap_or(f64::NAN)))),
+                None => return Ok(None),
+            },
+            None => return Ok(None),
+        },
+    };
+    let at: Vec<Expr> = index.into_iter().collect();
+    Ok(Some(match held(&claim) {
+        Some(Held::Base(d)) => {
+            if d.index.len() != at.len() {
+                return Err(format!("乱数 {name} の番号の数が、宣言と違います"));
+            }
+            match &d.spec {
+                Spec::Named(kind, args) => {
+                    let mut v = args.iter().map(|a| parameter(x, a, &d.index, &at)).collect::<Result<Vec<_>, _>>()?;
+                    v.resize(2, num(0.0));
+                    if let (Some(a), Some(b)) = (constant(&v[0], x.params), constant(&v[1], x.params)) {
+                        dist(*kind, a, b).map_or(Ok(()), |d| d.check())?;
+                    }
+                    let b = v.pop().unwrap_or(num(0.0));
+                    Spread::Named(DISTRIBUTIONS[*kind].0, v.pop().unwrap_or(num(0.0)), b)
+                }
+                Spec::Finite(items) => {
+                    let points = items.iter().map(|i| parameter(x, i, &d.index, &at).map(|e| if let Expr::Tuple(p) = e { p } else { vec![e] }));
+                    Spread::Values(points.collect::<Result<_, _>>()?)
+                }
+                Spec::Density(f) => Spread::Density(f.clone()),
+            }
+        }
+        Some(Held::Made(text)) => {
+            let e = crate::parser::parse_with(text, &crate::expand::names()).map_err(|e| e.to_string())?;
+            let mut vars = Vec::new();
+            e.collect_vars(&mut vars);
+            vars.retain(|v| random_claim(&defs.views, v));
+            let [one] = vars.as_slice() else {
+                return Err(format!("{name} は乱数 {} つから作った量なので、分布の式を作れません（P(…) なら標本で見積もれます）", vars.len()));
+            };
+            let body = e.substitute(&|v: &str| (v == one).then(|| Expr::Var("x".into())));
+            Spread::Made(one.clone(), x.scalar(&body)?)
+        }
+        _ => return Ok(None),
+    }))
+}
+
 /// 数にならない式の誤り（決めていない文字なら、画面が「スライダーを追加」を出す文）
 fn unknown(e: &Expr, params: &Params, what: &str) -> String {
     crate::eval::param_error_in(e, &[SAMPLE], params).unwrap_or_else(|| format!("{what}は、数とスライダーだけで書いてください"))
