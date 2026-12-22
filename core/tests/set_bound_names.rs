@@ -149,6 +149,19 @@ fn equalities_and_absolute_values_declare() {
     line(&Sets::new().slider("a", 3.0), "⦃(a,1)∣abs(a)<=1⦄", 2.0, &[(-1.0, 1.0), (1.0, 1.0)]);
 }
 
+/// 片側の条件 0 < a ≤ 2 が宣言した a は、スライダーがあっても束縛（D9）: 放物線 (s, a s²) の全部で、y ≤ 2x²（0 ≤ x ≤ 1）の面積 2/3。
+/// 上の端の無い a > 0 も、スライダーで図が変わらない
+#[test]
+fn a_side_condition_binds() {
+    for s in [Sets::new(), Sets::new().slider("a", 1.0)] {
+        area(&s, "⦃(s,a s^(2))∣0<=s<=1, a>0, a<=2⦄", 2.0 / 3.0);
+    }
+    let row = "⦃(s,a s^(2))∣0<=s<=1, a>0⦄";
+    let free = Sets::new().shape(row);
+    assert!(free.triangles > 0);
+    assert_eq!(free.bits, Sets::new().slider("a", 1.0).shape(row).bits);
+}
+
 /// 別々の名前だけの組は、宣言が無くても束縛（単位円板）
 #[test]
 fn a_tuple_of_names_is_bound() {

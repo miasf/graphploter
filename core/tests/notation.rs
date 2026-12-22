@@ -1921,7 +1921,7 @@ fn image_sets_offer_sliders_for_free_parameters() {
         ("D=⦃(2x,y)∣x^2+y^2<=a⦄", "a"),
         ("D=⦃(x,a)∣-1<=x<=1⦄", "a"),
         ("D=⦃(s,a)∣s∈[-1,1]⦄", "a"),
-        ("D=⦃(s,a s^2)∣0<=s<=1,a>0⦄", "a"),
+        // 条件が a > 0 と宣言した a はスライダーでなく束縛（文書 26 の D9。set_bound_names.rs の a_side_condition_binds）
         ("D=⦃(s,s^2)∣0<=s<={alpha}⦄", "alpha"),
     ] {
         assert!(error_of(source, "").starts_with(&format!("変数 '{name}' はここでは使えません")), "{source}");

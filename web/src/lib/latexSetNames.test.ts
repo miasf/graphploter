@@ -31,8 +31,8 @@ check(raw`\bigcup_{n=1}^{3}\{(n,k)\mid k\in\{0,1\}\}`, '@bigcup(n; 1<=n<=3) ⦃(
 check(raw`\bigcup_{n=1}^{3}\{k/n\mid0\le k\le n,\ k\in\mathbb Z\}`, '@bigcup(n; 1<=n<=3) ⦃k/n∣0<=k<=n, k∈ℤ⦄')
 
 // ---- 続く π と分母 ----
-check(raw`\{\cos k\pi/3\mid k\in\{0,1\}\}`, '⦃ cos k pi /3∣k∈⦃0,1⦄⦄')
-check(raw`\{\cos 2\pi k/5\mid k\in\{0,1\}\}`, '⦃ cos 2 pi k/5∣k∈⦃0,1⦄⦄')
+check(raw`\{\cos k\pi/3\mid k\in\{0,1\}\}`, '⦃cos k pi /3∣k∈⦃0,1⦄⦄')
+check(raw`\{\cos 2\pi k/5\mid k\in\{0,1\}\}`, '⦃cos 2 pi k/5∣k∈⦃0,1⦄⦄')
 check(raw`\{(a,1)\mid\lvert a\rvert\le1\}`, '⦃(a,1)∣abs(a)<=1⦄')
 
 // ---- 変えないもの ----
@@ -42,8 +42,5 @@ check(raw`\sum_{n=1}^{5}\sin nx`, '@sum(n,1,5) sin nx')
 check(raw`\{(x,ax)\mid x\in[0,1]\}`, '⦃(x,ax)∣x∈[0,1]⦄')
 check(raw`\{(a,y)\mid0\le y\le1\}`, '⦃(a,y)∣0<=y<=1⦄')
 
-if (failures) {
-  console.log(`latexSetNames: ${failures} 個 NG`)
-  process.exit(1)
-}
-console.log('latexSetNames: 全部 OK')
+if (failures > 0) throw new Error(`${failures} 件失敗`)
+console.log('latexSetNames: すべて成功')
