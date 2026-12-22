@@ -182,7 +182,8 @@ fn size(x: &mut Expander, p: &Pieces, ks: &[String], at: &[Expr], inside: &str, 
     // 名前の無い図形は、大きさの式を開いて書く。書けなければ記号で
     if !at.is_empty() && p.f.parts.is_none() {
         if let Some(t) = density(x, p).map(|d| put(&d, at)).and_then(|d| readable(wrapped(&d))) {
-            return Some((format!("{t}{widths}"), name.is_none()));
+            let dot = if !p.f.is_one() && t.starts_with(|c: char| c.is_ascii_digit()) { "\\cdot " } else { "" };
+            return Some((format!("{dot}{t}{widths}"), name.is_none()));
         }
     }
     let n = name.unwrap_or("\\Phi".into());

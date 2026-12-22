@@ -1135,12 +1135,25 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     Ok(Shaped::No)
 }
 
+/// 札に書く点の文字: 書いた文字。書いていなければ、x か、x がほかの分割の点なら番号で決まる文字（Δ_1 があるときの Δ_2 は y）
+fn drawn_letter(claim: &Claim) -> String {
+    if let Some(l) = spec_of(claim).and_then(|s| s.letter.clone()) {
+        return l;
+    }
+    let defs = crate::expand::current_defs();
+    let mine = |l: &str| by_letter(&defs.views, l).ok().flatten().is_some_and(|n| n == claim.name());
+    match by_letter(&defs.views, LETTER) {
+        Ok(Some(n)) if n != claim.name() => aliases(claim.name()).iter().find(|l| mine(l)).unwrap_or(&LETTER).to_string(),
+        _ => LETTER.into(),
+    }
+}
+
 /// 縦の軸に置くか（⚙ の `axis`。書いていなければ、点の文字が y のとき）
 fn vertical(row: &Row, claim: &Claim, own: bool) -> bool {
     let settings = if own { row.settings.clone() } else { row.settings.of(claim.name()) };
     match settings.text("axis") {
         Some(a) if !a.is_empty() => a == "y",
-        _ => spec_of(claim).and_then(|s| s.letter.as_deref()) == Some("y"),
+        _ => drawn_letter(claim) == "y",
     }
 }
 
@@ -1155,7 +1168,7 @@ fn draw(row: &Row, claim: &Claim, own: bool, index: Option<Expr>) -> Result<Scen
     }
     let nodes = row_nodes(row, claim, own, index)?;
     let n = nodes.n;
-    let letter = spec.letter.as_deref().unwrap_or(LETTER);
+    let letter = drawn_letter(claim);
     let mut s = Scene::new(format!("分割（{n} 個の区間、一番広い幅 {}）", short(nodes.mesh())));
     if !row.draw {
         return Ok(s);

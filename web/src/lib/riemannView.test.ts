@@ -67,7 +67,7 @@ for (const [latex, want] of [
   [raw`\int_0^1x\,dx+\int_0^1y\,dy`, false],
   [raw`x^2`, false],
 ] as [string, boolean][]) check(`行にできる積分か ${latex}`, regionSum(latex), want)
-check('答えの行', engineRows({ rows: [{ latex: 'a' }, { latex: 'b', pick: 'middle' }], note: '囲み' }), { rows: [{ latex: 'a' }, { latex: 'b', view: { pick: 'middle' } }], note: '囲み' })
+check('答えの行', engineRows({ rows: [{ latex: 'a', hide: true }, { latex: 'b', pick: 'middle' }], note: '囲み' }), { rows: [{ latex: 'a', hide: true }, { latex: 'b', view: { pick: 'middle' } }], note: '囲み' })
 
 // 3. 厳密値を今までどおり頼む行: ふつうの Σ だけ（分割・代表点の ⚙ は厳密値の Worker に届かない）
 const over = { feature: 'riemann', over: true }

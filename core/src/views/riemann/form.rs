@@ -113,8 +113,10 @@ fn value_at(s: &Sum, f: &Integrand, at: &Expr) -> Option<String> {
 
 /// 代表点の名前（ζ と書いた行）
 pub(super) fn tag_name(s: &Sum) -> Option<String> {
-    if let Tags::Term(_, Expr::Index { name, .. }) = &s.tags {
-        return Some(name.clone());
+    match &s.tags {
+        Tags::Term(_, Expr::Index { name, .. }) => return Some(name.clone()),
+        Tags::Chosen(c) => return Some(c.name().into()),
+        _ => {}
     }
     match s.written.get(2) {
         Some(Expr::Var(n)) => Some(n.clone()),

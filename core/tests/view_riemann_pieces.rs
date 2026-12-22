@@ -199,6 +199,17 @@ fn long_forms_keep_the_usual_value() {
         // 読み取った形の、一般項
         has(&s, "\\frac{i}{2}");
     }
+    // Σ_jΣ_i の順でも、x が横。Σ の番号のずれ（0 から）も
+    let rows = ["f(x,y)=x^(2)y", "{Delta}_1=[0,1,3]", "{Delta}_2=[0,0.5]"];
+    for text in ["@sum(j,1,1) @sum(i,1,2) f(x_(i),y_(j)) @lap x_(i) @lap y_(j)", "@sum(j,0,0) @sum(i,0,1) f(x_(i+1),y_(j+1)) @lap x_(i+1) @lap y_(j+1)"] {
+        // (1·1 + 9·2)·0.5·0.5
+        close(value(&rows, text, &[]), 4.75);
+        let far = points(&over(&rows, text, &[]).fills[0]).iter().fold([0.0f64; 2], |m, p| [m[0].max(p[0]), m[1].max(p[1])]);
+        assert_eq!(far, [3.0, 0.5], "{text}");
+    }
+    // 途中までの和は、リーマン和と言わない。区間の外の代表点は知らせる
+    assert!(sheet(&rows, "@sum(i,1,1) @sum(j,1,1) f(x_(i),y_(j)) @lap x_(i) @lap y_(j)", &[]).read(3).unwrap().over.is_none());
+    has(&over(&rows, "@sum(i,1,1) @sum(j,1,1) f(x_(i+1),y_(j)) @lap x_(i) @lap y_(j)", &[]), "代表点が区間の外です");
     // n は、番号ごとの分割の区間の数
     let rows = [F, "{Delta}_1={partition}([0,1],2)", "{Delta}_2={partition}([0,1],3)"];
     // Σ(i/2)²/2 · Σ(j/3)/3 = 0.625·2/3
@@ -255,6 +266,10 @@ fn the_long_form_of_a_double_sum() {
     // 規則のある ζ 1 つなら、点で書く
     let s = over(&rows, "R(f, {Delta}_1 × {Delta}_2 , {xi} )", &right);
     has(&s, "f\\left(x_{i},y_{j}\\right)\\Delta x_{i}\\Delta y_{j}");
+    // 個数が文字の真ん中: 2(2i − 1)/n でなく、[−2, 2] の 4/(2n) を約分した形
+    let s = sheet(&["{Delta}_1={partition}([-2,2],n)", "{Delta}_2={partition}([-2,2],n)", XI], "R(x y, {Delta}_1 × {Delta}_2 , {xi} )", &[("@xi pick", "middle")]).param("n", 3.0).over(3);
+    has(&s, "\\left(-2+\\frac{2\\left(2i-1\\right)}{n}\\right)");
+    has(&s, "\\frac{16}{n^{2}}");
     // 種類の文
     assert!(sheet(&rows, "R(f, {Delta}_1 × {Delta}_2 , {xi} )", &right).kind(rows.len()).contains("2 重のリーマン和"));
 }
@@ -374,6 +389,13 @@ fn any_choice_gives_a_range() {
     has(&s, "0.03125\\le R");
     has(&s, "\\le 0.46875");
     assert!(s.kind.contains("任意の代表点の2 重のリーマン和"));
+    // x − y を [0,1]² の 3 × 3 等分で: Σξ_i/3 − Σζ_j/3 は 2/3 − 1/3 まで（同じ番号の点は、どの小片でも同じ）
+    let s = sheet(&["{Delta}_1={partition}([0,1],3)", "{Delta}_2={partition}([0,1],3)", XI, ETA], "R(x-y, {Delta}_1 × {Delta}_2 ,( {xi} , {eta} ))", &all).scene(4);
+    has(&s, "-0.333333\\le R");
+    has(&s, "\\le 0.333333");
+    // Σ で書いた和は、行の名前 τ のまま
+    let s = sheet(&["{Delta}={partition}([0,1],3)", TAU, "f(x,y)=x-y", "{gamma}(t)=(t,t^(2))"], "@sum(k,1,3) f( {gamma} ( {tau}_(k))) @norm( {gamma} (t_(k))- {gamma} (t_(k-1)))", &[("@tau pick", "any")]).scene(4);
+    has(&s, "f\\left(\\gamma\\left(\\tau_{k}\\right)\\right)");
     // x² y は上がるだけなので、(ξ_i, η_j) でも同じ
     let s = sheet(&rows, "R(f, {Delta}_1 × {Delta}_2 ,( {xi} , {eta} ))", &all).scene(rows.len());
     has(&s, "0.03125\\le R");
@@ -475,7 +497,7 @@ fn contains(text: &str, parts: &[&str]) {
 fn integrals_become_rows() {
     // 長方形の上の 2 重積分: そのまま
     let r = rows_of(&[], "@intset((x,y),0<=x<=1,0<=y<=2; {d_A})(x y^(2))", "").unwrap();
-    contains(&r, &["\\Delta_1=\\operatorname{partition}\\left(\\left[0,1\\right],8\\right)", "\\Delta_2=\\operatorname{partition}\\left(\\left[0,2\\right],8\\right)", "\\zeta_i\\in\\left[x_{i-1},x_i\\right]\",\"pick\":\"middle\"", "\\Delta_1\\times \\Delta_2,\\zeta\\right)", "\"note\":\"\""]);
+    contains(&r, &["\\Delta_1=\\operatorname{partition}\\left(\\left[0,1\\right],8\\right)", "\\Delta_2=\\operatorname{partition}\\left(\\left[0,2\\right],8\\right)", "\\zeta_i\\in\\left[x_{i-1},x_i\\right]\",\"pick\":\"middle\",\"hide\":true}", "\\Delta_1\\times \\Delta_2,\\zeta\\right)\"}]", "\"note\":\"\""]);
     assert!(!r.contains("cases"));
     // 累次積分は、変数の名前が x・y の順に
     contains(&rows_of(&[], "@int(y,0,2)(@int(x,0,1)(x y))", "").unwrap(), &["\\Delta_1=\\operatorname{partition}\\left(\\left[0,1\\right],8\\right)"]);

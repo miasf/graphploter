@@ -1336,7 +1336,7 @@
 
   function insertSumRows(item: PlotItem, rows: SumRow[]) {
     const k = items.indexOf(item) + 1
-    items.splice(k, 0, ...rows.map((r) => typedItem(r.latex, { folder: item.folder, ...(r.view ? { view: r.view } : {}) })))
+    items.splice(k, 0, ...rows.map((r) => typedItem(r.latex, { folder: item.folder, ...(r.view ? { view: r.view } : {}), ...(r.hide ? { visible: false } : {}) })))
     for (const it of items.slice(k, k + rows.length)) schedule(it, 0)
   }
 

@@ -6,6 +6,8 @@ import type { SceneHead } from './scene.ts'
 export interface SumRow {
   latex: string
   view?: Record<string, string>
+  /** 足すときに図を隠しておくか（柱・小片を隠す、関数の面や分割の刻み） */
+  hide?: boolean
 }
 
 const PICK: Partial<Record<RiemannMethod, string>> = { left: 'left', mid: 'middle', right: 'right' }
@@ -49,10 +51,10 @@ export function regionSum(latex: string): boolean {
   }
 }
 
-/** 計算エンジンの答え（`{"rows":[{"latex","pick"}],"note"}`）を、足す行と知らせに */
+/** 計算エンジンの答え（`{"rows":[{"latex","pick","hide"}],"note"}`）を、足す行と知らせに */
 export function engineRows(head: Record<string, unknown>): { rows: SumRow[]; note: string } {
-  const rows = (Array.isArray(head.rows) ? head.rows : []) as { latex: string; pick?: string }[]
-  return { rows: rows.map((r) => ({ latex: r.latex, ...(r.pick ? { view: { pick: r.pick } } : {}) })), note: typeof head.note === 'string' ? head.note : '' }
+  const rows = (Array.isArray(head.rows) ? head.rows : []) as { latex: string; pick?: string; hide?: boolean }[]
+  return { rows: rows.map((r) => ({ latex: r.latex, ...(r.pick ? { view: { pick: r.pick } } : {}), ...(r.hide ? { hide: true } : {}) })), note: typeof head.note === 'string' ? head.note : '' }
 }
 
 /**

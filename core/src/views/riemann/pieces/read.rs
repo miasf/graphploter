@@ -190,10 +190,16 @@ fn by_names(x: &mut Expander, n: &Nest) -> Option<Found> {
             extent = Some(Extent::Tangent(s, p));
         }
     }
+    // 座標の順（x, y, z・u, v, w）に並べる: Σ_jΣ_i と書いても、x が横
+    let rank = |l: &str| ["x", "t", "u", "y", "v", "z", "w", "p", "q"].iter().position(|c| *c == l).unwrap_or(9);
+    let mut order: Vec<usize> = (0..m).collect();
+    order.sort_by_key(|&k| rank(&cells[k].0));
+    let indices: Vec<&Index> = order.iter().map(|&k| &n.indices[k]).collect();
+    let cells: Vec<(String, i64)> = order.iter().map(|&k| cells[k].clone()).collect();
     // 分割と、番号の全部を足しているか
     let mut parts = Vec::new();
     let mut full = true;
-    for (i, (letter, shift)) in n.indices.iter().zip(&cells) {
+    for (i, (letter, shift)) in indices.iter().zip(&cells) {
         let e = partition_name(x, letter)?;
         let nodes = nodes_of(x, &e).ok()?;
         full &= i.lo + shift == 1 && i.hi + shift == nodes.count() as i64;
@@ -202,9 +208,9 @@ fn by_names(x: &mut Expander, n: &Nest) -> Option<Found> {
     // 番号ごとの代表点: その番号だけの点の式を、変数に替えると番号が消えるもの
     let mut body = product(&rest);
     let mut tags = Vec::new();
-    for (d, i) in n.indices.iter().enumerate() {
+    for (d, i) in indices.iter().enumerate() {
         let (shift, nodes) = (cells[d].1, &parts[d].1);
-        let others: Vec<&str> = n.indices.iter().filter(|j| j.var != i.var).map(|j| j.var.as_str()).collect();
+        let others: Vec<&str> = indices.iter().filter(|j| j.var != i.var).map(|j| j.var.as_str()).collect();
         if !body.uses_var(&i.var) {
             tags.push((Tags::Share(0.0), None));
             continue;
@@ -231,7 +237,7 @@ fn by_names(x: &mut Expander, n: &Nest) -> Option<Found> {
                     Some(p) if p == a => {}
                     // 関数が代表点を使わない（f = 1）なら、大きさの点から
                     None if is_point(a) && indexed(a) => {
-                        let (i, shift) = (&n.indices[d], cells[d].1);
+                        let (i, shift) = (indices[d], cells[d].1);
                         let k = Expr::Var(INDEX.into());
                         let tag = a.substitute(&|v| (v == i.var).then(|| if shift == 0 { k.clone() } else { bin(BinOp::Sub, k.clone(), num(shift as f64)) }));
                         tags[d] = (chosen(x, a, &i.var, shift, &parts[d].1).unwrap_or(Tags::Term(INDEX.into(), tag)), Some(a.clone()));
@@ -265,7 +271,7 @@ fn by_names(x: &mut Expander, n: &Nest) -> Option<Found> {
             letter: Some(cells[d].0.clone()),
             nodes,
         };
-        let i = &n.indices[d];
+        let i = indices[d];
         let (from, to) = ((i.lo + cells[d].1).max(1) as usize, (i.hi + cells[d].1).clamp(0, axis.nodes.count() as i64) as usize);
         match place(x, &axis, from, to)? {
             Ok(share) => {
@@ -288,7 +294,7 @@ fn by_names(x: &mut Expander, n: &Nest) -> Option<Found> {
     let space = map.as_ref().and_then(|g| g.parts).unwrap_or(m);
     let p = Pieces { kind: Kind::Tagged, name: String::new(), f, map, axes, shared: false, written: Vec::new(), space };
     p.sort().ok()?;
-    agrees(x, n, &p, &(0..m).collect::<Vec<_>>()).then(|| Found::Sum(Box::new(p)))
+    agrees(x, n, &p, &order).then(|| Found::Sum(Box::new(p)))
 }
 
 /// 名前のある関数

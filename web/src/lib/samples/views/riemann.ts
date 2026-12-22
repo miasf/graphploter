@@ -89,8 +89,8 @@ export const SAMPLES: ViewSamples = {
       items: [
         { latex: 'n=6', param: 'n', options: { slider: { min: 1, max: 24, complex: false, stack: false, step: 1, stepExpr: '1' } } },
         { latex: String.raw`f\left(x,y\right)=2e^{-\frac{x^2+y^2}{2}}+\frac{x}{5}`, options: { color: RED, visible: false } },
-        { latex: String.raw`\Delta_1=\operatorname{partition}\left(\left[-2,2\right],n\right)`, options: { color: GREEN } },
-        { latex: String.raw`\Delta_2=\operatorname{partition}\left(\left[-2,2\right],n\right)`, options: { color: PURPLE, view: { axis: 'y' } } },
+        { latex: String.raw`\Delta_1=\operatorname{partition}\left(\left[-2,2\right],n\right)`, options: { color: GREEN, visible: false } },
+        { latex: String.raw`\Delta_2=\operatorname{partition}\left(\left[-2,2\right],n\right)`, options: { color: PURPLE, visible: false } },
         { latex: String.raw`\zeta_i\in\left[x_{i-1},x_i\right]`, options: { color: GREEN, visible: false, view: { pick: 'middle' } } },
         { latex: String.raw`R\left(f,\Delta_1\times\Delta_2,\zeta\right)`, options: { color: BLUE } },
       ],

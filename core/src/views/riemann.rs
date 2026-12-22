@@ -632,6 +632,14 @@ fn scaled(w: Expr, p: Option<Expr>, q: Expr) -> Expr {
             return scaled(w, p, num(b / g));
         }
     }
+    // 4·p/(2n) は 2·p/n に
+    if let (Some(a), Expr::Bin(BinOp::Mul, b, rest)) = (whole(&w), &q) {
+        if let Some(b) = whole(b).filter(|b| a != 0.0 && gcd(a, *b) > 1.0) {
+            let g = gcd(a, b);
+            let q = if b == g { (**rest).clone() } else { bin(BinOp::Mul, num(b / g), (**rest).clone()) };
+            return scaled(num(a / g), p, q);
+        }
+    }
     let (w, q) = match (whole(&w), whole(&q)) {
         (Some(a), Some(b)) if a != 0.0 => {
             let g = gcd(a, b);

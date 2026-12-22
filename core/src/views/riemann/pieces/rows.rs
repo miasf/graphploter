@@ -2,7 +2,8 @@
 //! 画面の ⚙「∫ 積分を描く」の隣のボタンから、`askView('sumrows', …)`）。
 //!
 //! - 引数の文は `番号;使っている名前,…`（番号は、行の中の何番目の積分か。0 から）
-//! - 見出しは `{"rows":[{"latex":"…","pick":"middle"},…],"note":"…"}`（`pick` は代表点の行の選び方）
+//! - 見出しは `{"rows":[{"latex":"…","pick":"middle","hide":true},…],"note":"…"}`（`pick` は代表点の行の選び方。`hide` は、足すときに図を
+//!   隠しておく行: 関数の面や分割の刻みが、柱・小片を隠さないように、見せるのは終わりの和の行だけ）
 //! - 範囲が長方形でない領域 D は、長方形で囲んで、D の外では 0 の関数にし、そう知らせる
 
 use super::super::form::{name_tex, number_tex};
@@ -48,7 +49,12 @@ pub fn answer(row: &Row, args: &str) -> Result<Answer, String> {
     let taken: Vec<&str> = names.split(',').map(str::trim).collect();
     let (rows, note) = p.rows(&taken);
     let json = |t: &str| crate::scene::text(t);
-    let rows: Vec<String> = rows.iter().map(|(l, pick)| format!("{{\"latex\":{}{}}}", json(l), pick.map_or(String::new(), |p| format!(",\"pick\":{}", json(p))))).collect();
+    let last = rows.len() - 1;
+    let rows: Vec<String> = rows
+        .iter()
+        .enumerate()
+        .map(|(k, (l, pick))| format!("{{\"latex\":{}{}{}}}", json(l), pick.map_or(String::new(), |p| format!(",\"pick\":{}", json(p))), if k < last { ",\"hide\":true" } else { "" }))
+        .collect();
     Ok(Answer { head: format!("{{\"rows\":[{}],\"note\":{}}}", rows.join(","), json(&note)), data: Vec::new() })
 }
 

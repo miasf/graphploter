@@ -129,6 +129,8 @@ fn indexed_points_and_named_partitions() {
     assert_eq!([value(&two, "abs( {Delta}_1 )"), value(&two, "abs( {Delta}_2 )")], [2.0, 4.0]);
     // 点の文字は番号で決まる: Δ_1 は x、Δ_2 は y（文書 28 の RL9。前は x_1 が誤り）。ほかの名前が 2 つなら、決まらない
     assert_eq!([value(&two, "x_1"), value(&two, "y_1")], [1.0, 4.0]);
+    let labels = |k: usize| Sheet::new(&two).scene(k).labels.iter().map(|l| (l.text.clone(), l.at[1] == 0.0)).collect::<Vec<_>>();
+    assert_eq!((labels(0)[1].0.as_str(), labels(1)[1].0.as_str()), ("x₁", "y₁"));
     let e = sheet(&["P= {partition} (0,1)", "Q= {partition} (0,4)"], "x_1").error(2);
     assert!(e.contains("P・Q") && e.contains("決まりません"), "{e}");
     // 番号で変わる分割 Δ_n: |Δ_4| = 1/4
