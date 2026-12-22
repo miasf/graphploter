@@ -1138,10 +1138,12 @@ impl Table {
         if on_edge {
             ask(&own[0].to_string(), &own[1].to_string());
         } else {
-            if to[0] < self.lo[0] {
+            // 左上の角なら、表の行が見る向きの端の行を、まとめて足す
+            let looks = |axis: usize| own == self.lo && self.main.refs.iter().any(|r| matches!(r.at[axis], Pos::Shift(p) if p < 0));
+            if to[0] < self.lo[0] || looks(0) {
                 ask(&own[0].to_string(), b);
             }
-            if to[1] < self.lo[1] {
+            if to[1] < self.lo[1] || looks(1) {
                 ask(a, &own[1].to_string());
             }
         }

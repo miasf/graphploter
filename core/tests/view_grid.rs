@@ -246,6 +246,10 @@ fn a_missing_edge_is_asked_for() {
     assert!(scene.problem.as_ref().unwrap().contains("端の行"), "{:?}", scene.problem);
     let Act::AddRows(rows) = &scene.actions[0].what else { panic!("{:?}", scene.actions) };
     assert_eq!(rows, &["D\\left(0,j\\right)=1"]);
+    // 端の行が 1 つも無ければ、2 つをまとめて
+    let scene = Sheet::new(&["D(i,j)=D(i-1,j)+D(i,j-1)"]).scene(0);
+    let Act::AddRows(rows) = &scene.actions[0].what else { panic!("{:?}", scene.actions) };
+    assert_eq!(rows, &["D\\left(0,j\\right)=1", "D\\left(i,0\\right)=1"]);
 }
 
 #[test]
