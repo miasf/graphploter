@@ -116,6 +116,8 @@ fn collect(e: &Expr, var: &str, out: &mut Vec<(Expr, Kind)>) {
 
 /// 動く跳びを分ける点の上限（文書 22 の D7。小さい順に並べる式を入れ子の min・max で作るので、4 つまで）
 pub const MAX_MOVING_JUMPS: usize = 4;
+/// 並べる式の要らない分ける点（どれも数・1 つの山の中心と両側）の上限（山 3 つの中心と両側。#365）
+pub const MAX_SPLIT_POINTS: usize = 9;
 
 /// 座標を含む積分の、積分の変数 `var` の 1 次式で跳ぶ・折れる所（文書 22 の RC7・D7）。
 /// 中身の sign・abs・heaviside の引数と、場合分けの条件の余裕 $g(t, x)$ のうち、$\partial_t g$ が $t$ を使わず、
@@ -185,33 +187,59 @@ pub fn linear_jump_roots(f: &Expr, var: &str, params: &Params) -> Vec<Expr> {
         .collect()
 }
 
-/// 座標を含む積分の中身の、積分の変数 `var` の 2 次式 $q(t)$ が作る山・谷の中心（文書 22 の RC15。#364）。
-/// 指数・関数の引数・分母・整数でない累乗の底・累乗の指数にある 2 次式 $q$ のうち、$\partial_t^2 q$ が $t$ も座標も使わず
-/// （数とパラメータだけで、今の値が 0 でない）、中心 $c = -\partial_t q(0) / \partial_t^2 q$ も座標を使わないもの
-/// （$e^{-(t-5)^2/0.01}$ なら $c = 5$）。見つけた順、同じ中心は 1 つ。
-/// 多項式の中の 2 乗（$(t - 1)^2$ だけの中身）は山にならないので入れない。座標で動く中心（$e^{-(t-x)^2}$ の $t = x$）も入れない
-/// （区間の端が min・max の式になり、描くときの白丸・細い山の探し（`holes.rs`・`add_narrow_extrema`）が重くなる。0 章の RC15）
-pub fn quadratic_peaks(f: &Expr, var: &str, params: &Params) -> Vec<Expr> {
-    fn walk(e: &Expr, var: &str, out: &mut Vec<Expr>) {
+/// 中身の 2 次式が作る山（[`quadratic_peaks`]）
+#[derive(Clone, Debug, PartialEq)]
+pub struct Peak {
+    /// 中心 $c = -\partial_t q(0) / \partial_t^2 q$（数・パラメータの式。座標で動く山 $e^{-(t-x)^2}$ では座標の式 $x$）
+    pub center: Expr,
+    /// 幅 $h$: 山の値が中心の $1/e$ ほどになる、中心からの距離（今のパラメータの値で計算した数）。
+    /// 指数の中の $q$（$e^{q}$）は $\sqrt{2/|q''|}$（$e^{-(t-5)^2/0.01}$ で 0.1）、分母・根・関数の引数の中の $q$ は
+    /// $\sqrt{2|q(c)|/|q''|}$（$\frac{1}{0.01 + (t-5)^2}$ で 0.1）。山でない（指数の $q'' > 0$）・分からない
+    /// （分母の $q(c)$ が 0 か座標で変わる）ときは None
+    pub width: Option<f64>,
+    /// 中心が座標を使う（座標で動く山）
+    pub moving: bool,
+}
+
+/// [`quadratic_peaks`] の 2 次式の置き場所: 山の幅の測り方が違う
+#[derive(Clone, Copy, PartialEq)]
+enum Place {
+    /// 指数（$e^{q}$・$a^{q}$・exp(q)）: q が 1 変わると値が e 倍
+    Exponent,
+    /// 分母・整数でない累乗の底: q が q(c) の分だけ変わると値が大きく変わる
+    Base,
+    /// そのほかの関数の引数: q(c) が 0 でなければ底と同じ、0 なら指数と同じ測り方
+    Argument,
+    /// 三角関数の引数: sin((t − 5)²) は山でなく、c から離れるほど速く振れる（両側で分けても良くならない。幅は None）
+    Oscillating,
+}
+
+/// 座標を含む積分の中身の、積分の変数 `var` の 2 次式 $q(t)$ が作る山・谷（文書 22 の RC15・#364、#365・#366）。
+/// 指数・関数の引数・分母・整数でない累乗の底・累乗の指数にある 2 次式 $q$ のうち、$\partial_t^2 q$ が $t$ も座標も使わない
+/// （数とパラメータだけで、今の値が 0 でない）もの。中心 $c = -\partial_t q(0) / \partial_t^2 q$ は座標を使ってもよい（[`Peak::moving`]）。
+/// 見つけた順、同じ中心は 1 つ（幅は小さいほう）。
+/// 多項式の中の 2 乗（$(t - 1)^2$ だけの中身）は山にならないので入れない
+pub fn quadratic_peaks(f: &Expr, var: &str, params: &Params) -> Vec<Peak> {
+    fn walk(e: &Expr, var: &str, out: &mut Vec<(Expr, Place)>) {
         if out.len() > 64 {
             return;
         }
-        let push = |g: &Expr, out: &mut Vec<Expr>| {
-            if g.uses_var(var) && !out.contains(g) {
-                out.push(g.clone());
+        let push = |g: &Expr, place: Place, out: &mut Vec<(Expr, Place)>| {
+            if g.uses_var(var) && !out.iter().any(|(q, p)| q == g && *p == place) {
+                out.push((g.clone(), place));
             }
         };
         match e {
             Expr::Bin(BinOp::Div, a, b) => {
-                push(b, out);
+                push(b, Place::Base, out);
                 walk(a, var, out);
                 walk(b, var, out);
             }
             Expr::Bin(BinOp::Pow, a, c) => {
                 if !matches!(&**c, Expr::Num(n) if *n >= 0.0 && n.fract() == 0.0) {
-                    push(a, out);
+                    push(a, Place::Base, out);
                 }
-                push(c, out);
+                push(c, Place::Exponent, out);
                 walk(a, var, out);
                 walk(c, var, out);
             }
@@ -220,9 +248,14 @@ pub fn quadratic_peaks(f: &Expr, var: &str, params: &Params) -> Vec<Expr> {
                 walk(b, var, out);
             }
             Expr::Neg(a) => walk(a, var, out),
-            Expr::Call(_, args) => {
+            Expr::Call(f, args) => {
+                let place = match f {
+                    Func::Exp => Place::Exponent,
+                    Func::Sin | Func::Cos | Func::Tan | Func::Sec | Func::Csc | Func::Cot => Place::Oscillating,
+                    _ => Place::Argument,
+                };
                 for a in args {
-                    push(a, out);
+                    push(a, place, out);
                     walk(a, var, out);
                 }
             }
@@ -236,27 +269,143 @@ pub fn quadratic_peaks(f: &Expr, var: &str, params: &Params) -> Vec<Expr> {
         e.collect_vars(&mut used);
         used.iter().all(|v| params.contains_key(v.as_str()))
     };
-    let mut out: Vec<Expr> = Vec::new();
-    for q in &qs {
+    let mut out: Vec<Peak> = Vec::new();
+    for (q, place) in &qs {
         let Ok(d1) = crate::diff::diff(q, var) else { continue };
         let Ok(d2) = crate::diff::diff(&d1, var) else { continue };
         if !only_params(&d2) {
             continue;
         }
-        let Ok(p) = Program::compile_with(&d2, &[], params) else { continue };
-        let mut v = [C::new(0.0, 0.0)];
-        p.eval_batch(&[], &mut v);
-        let curve = as_real(v[0]);
-        if !(curve.is_finite() && curve != 0.0) {
-            continue;
-        }
+        let Some(curve) = probe_constant(&d2, params).filter(|c| c.is_finite() && *c != 0.0) else { continue };
         let slope0 = d1.substitute(&|v| (v == var).then(|| Expr::Num(0.0)));
         let center = crate::diff::neg(crate::diff::div(slope0, d2));
-        if only_params(&center) && !out.contains(&center) {
-            out.push(center);
+        // q(c) = q(0) − q′(0)² / (2q″)（座標で動く中心でも、1/(0.01 + (t − x)²) の q(c) = 0.01 は座標によらない）
+        let at_center = || {
+            let q0 = q.substitute(&|v| (v == var).then(|| Expr::Num(0.0)));
+            let s0 = d1.substitute(&|v| (v == var).then(|| Expr::Num(0.0)));
+            probe_constant(&crate::diff::sub(q0, crate::diff::div(crate::diff::mul(s0.clone(), s0), Expr::Num(2.0 * curve))), params)
+        };
+        let absolute = (2.0 / curve.abs()).sqrt();
+        let width = match place {
+            // e^{+(t − c)²} は谷（山ではない）
+            Place::Exponent => (curve < 0.0).then_some(absolute),
+            Place::Base => at_center().filter(|v| *v != 0.0).map(|v| (2.0 * v.abs() / curve.abs()).sqrt()),
+            Place::Argument => match at_center() {
+                Some(v) if v != 0.0 => Some((2.0 * v.abs() / curve.abs()).sqrt()),
+                Some(_) => Some(absolute),
+                None => None,
+            },
+            Place::Oscillating => None,
+        }
+        .filter(|h| h.is_finite() && *h > 0.0);
+        let moving = !only_params(&center);
+        // 座標で動く中心は、微分した式のままだと大きい（∫_0^{10} e^{−(t−x)²/0.01} dt の中心 x が 25 節）。小区間の端に入り、
+        // 置き換えの点ごとに写されて展開した式が 13 倍になったので、座標（とパラメータ）の 1 次式（x・2x + 1・x + a など）にまとめる。
+        // 1 次式でない中心（x² で動く・a x）は分けない
+        // （パラメータだけの中心 e^{−(t−a)²} の a も同じ。数の中心は展開の側で数にする）
+        let center = match affine_center(&center) {
+            Some(c) => c,
+            None if moving => continue,
+            None => center,
+        };
+        match out.iter_mut().find(|p| p.center == center) {
+            Some(p) => {
+                p.width = match (p.width, width) {
+                    (Some(a), Some(b)) => Some(a.min(b)),
+                    (a, b) => a.or(b),
+                }
+            }
+            None => out.push(Peak { center, width, moving }),
         }
     }
     out
+}
+
+/// 座標（パラメータでない変数）だけを使う式 `e` が座標の 1 次式 $\alpha + \sum_i \beta_i x_i$ なら、その短い式
+/// （係数が整数に 10⁻¹² まで近ければ整数にする）。原点と単位の点で係数を求め、ほかの 3 点で確かめる（相対 10⁻¹²）
+fn affine_center(e: &Expr) -> Option<Expr> {
+    let mut used = Vec::new();
+    e.collect_vars(&mut used);
+    used.sort();
+    used.dedup();
+    let names: Vec<&str> = used.iter().map(|s| s.as_str()).collect();
+    let n = names.len();
+    if n == 0 {
+        return None;
+    }
+    let p = Program::compile_with(e, &names, &Params::new()).ok()?;
+    // 点: 原点、単位の点 n 個、確かめる 3 点
+    let probes = [0.3719, -1.2847, 2.0531];
+    let mut pts: Vec<Vec<f64>> = vec![vec![0.0; n]];
+    for i in 0..n {
+        let mut v = vec![0.0; n];
+        v[i] = 1.0;
+        pts.push(v);
+    }
+    for j in 0..3 {
+        pts.push((0..n).map(|k| probes[(j + k) % 3] * (1.0 + 0.17 * k as f64)).collect());
+    }
+    let cols: Vec<Vec<f64>> = (0..n).map(|k| pts.iter().map(|p| p[k]).collect()).collect();
+    let args: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
+    let mut out = vec![C::new(0.0, 0.0); pts.len()];
+    p.eval_batch(&args, &mut out);
+    let vs: Vec<f64> = out.iter().map(|v| as_real(*v)).collect();
+    if vs.iter().any(|v| !v.is_finite()) {
+        return None;
+    }
+    let snap = |v: f64, scale: f64| if (v - v.round()).abs() <= 1e-12 * scale.max(1.0) { v.round() } else { v };
+    let alpha_raw = vs[0];
+    let betas_raw: Vec<f64> = (0..n).map(|i| vs[1 + i] - alpha_raw).collect();
+    let scale = alpha_raw.abs() + betas_raw.iter().map(|b| b.abs()).sum::<f64>();
+    let alpha = snap(alpha_raw, scale);
+    let betas: Vec<f64> = betas_raw.iter().map(|&b| snap(b, scale)).collect();
+    for (j, pt) in pts.iter().enumerate().skip(1 + n) {
+        let lin = alpha + betas.iter().zip(pt).map(|(b, x)| b * x).sum::<f64>();
+        let size = scale + pt.iter().map(|x| x.abs()).sum::<f64>() * scale;
+        if (vs[j] - lin).abs() > 1e-12 * size.max(1.0) {
+            return None;
+        }
+    }
+    let mut sum: Option<Expr> = None;
+    for (name, b) in names.iter().zip(&betas) {
+        let x = Expr::Var(name.to_string());
+        let term = if *b == 1.0 {
+            x
+        } else if *b == -1.0 {
+            Expr::Neg(Box::new(x))
+        } else if *b == 0.0 {
+            continue;
+        } else {
+            Expr::Bin(BinOp::Mul, Box::new(Expr::Num(*b)), Box::new(x))
+        };
+        sum = Some(match sum {
+            None => term,
+            Some(s) => Expr::Bin(BinOp::Add, Box::new(s), Box::new(term)),
+        });
+    }
+    let sum = sum?;
+    Some(if alpha == 0.0 { sum } else { Expr::Bin(BinOp::Add, Box::new(Expr::Num(alpha)), Box::new(sum)) })
+}
+
+/// 座標によらない式の値（パラメータは今の値）。座標を使う式は、3 組の座標の値で同じ値（相対 10⁻⁹）になるときだけ
+/// （$0.01 + x^2 - (2x)^2/4$ は 0.01）。値が無い・実数でない・座標で変わるなら None
+fn probe_constant(e: &Expr, params: &Params) -> Option<f64> {
+    let mut used = Vec::new();
+    e.collect_vars(&mut used);
+    used.retain(|v| !params.contains_key(v.as_str()));
+    used.sort();
+    used.dedup();
+    let names: Vec<&str> = used.iter().map(|s| s.as_str()).collect();
+    let p = Program::compile_with(e, &names, params).ok()?;
+    let probes = [0.3719, -1.2847, 2.0531];
+    let n = if names.is_empty() { 1 } else { 3 };
+    let cols: Vec<Vec<f64>> = (0..names.len()).map(|k| (0..3).map(|j| probes[(j + k) % 3] * (1.0 + 0.17 * k as f64)).collect()).collect();
+    let args: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
+    let mut out = vec![C::new(0.0, 0.0); n];
+    p.eval_batch(&args, &mut out);
+    let vs: Vec<f64> = out.iter().map(|v| as_real(*v)).collect();
+    let v = vs[0];
+    (v.is_finite() && vs.iter().all(|w| (w - v).abs() <= 1e-9 * v.abs().max(1e-300))).then_some(v)
 }
 
 /// 標本の点（`n` 等分。有限の区間は等分、∞ の端は t = a + L s/(1 − s) で写す）

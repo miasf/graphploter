@@ -5100,14 +5100,28 @@ impl<'a> Expander<'a> {
         }
         let coords = used.iter().filter(|v| v.as_str() != var && !v.starts_with('#') && !self.params.contains_key(v.as_str())).count();
         let cuts: &[f64] = if coords >= 2 { &[0.0, 0.125, 0.5, 0.875, 1.0] } else { &[0.0, 0.0625, 0.125, 0.25, 0.5, 0.75, 0.875, 0.9375, 1.0] };
-        let width = b(BinOp::Sub, s1, s0.clone());
+        // 分けた小区間（[`Self::split_sum`]）で端が式なら、点の位置を s₀(1 − c) + s₁c、幅 s₁ − s₀ を和の外に出す
+        // （点ごとに端の式を 1 回ずつ。座標で動く山の端 min(max(x − 0.28, 0), 10) が点ごとに 3 回写されて、展開した式が大きくなった。#366）。
+        // 端が数の小区間・分けない積分は今までどおり（点の位置は 1 つの数）
+        let compact = self.jump_split
+            && matches!(phi, Expr::Var(v) if v == "#s")
+            && matches!(dphi, Expr::Num(d) if *d == 1.0)
+            && !(matches!(s0, Expr::Num(_)) && matches!(s1, Expr::Num(_)));
+        let width = b(BinOp::Sub, s1.clone(), s0.clone());
         self.int_depth += 1;
         let symbolic = self.scalar(body).ok();
-        // u での被積分関数の値 g(u) ds/du
+        // u での被積分関数の値 g(u) ds/du（compact なら ds/du の幅を除いたもの）
         let node = |this: &mut Self, u: f64| -> Result<Expr, String> {
             let q = std::f64::consts::PI * u;
-            let sk = b(BinOp::Add, s0.clone(), b(BinOp::Mul, num(0.5 * (1.0 - q.cos())), width.clone()));
-            let jac_u = b(BinOp::Mul, num(0.5 * std::f64::consts::PI * q.sin()), width.clone());
+            let c = 0.5 * (1.0 - q.cos());
+            let (sk, jac_u) = if compact {
+                (b(BinOp::Add, b(BinOp::Mul, num(1.0 - c), s0.clone()), b(BinOp::Mul, num(c), s1.clone())), num(0.5 * std::f64::consts::PI * q.sin()))
+            } else {
+                (
+                    b(BinOp::Add, s0.clone(), b(BinOp::Mul, num(c), width.clone())),
+                    b(BinOp::Mul, num(0.5 * std::f64::consts::PI * q.sin()), width.clone()),
+                )
+            };
             let at_s = |e: &Expr| e.substitute(&|v: &str| (v == "#s").then(|| sk.clone()));
             let t = at_s(phi);
             let put = |e: &Expr| e.substitute(&|v: &str| (v == var).then(|| t.clone()));
@@ -5152,8 +5166,8 @@ impl<'a> Expander<'a> {
             }
         }
         self.int_depth -= 1;
-        let k = balanced(kronrod, BinOp::Add);
-        let g = balanced(gauss, BinOp::Add);
+        let (k, g) = (balanced(kronrod, BinOp::Add), balanced(gauss, BinOp::Add));
+        let (k, g) = if compact { (b(BinOp::Mul, width.clone(), k), b(BinOp::Mul, width, g)) } else { (k, g) };
         // 余裕 m = 10⁻⁵ (1 + |K|) − |K − G| が 0 以上なら K、そうでなければ NaN（[`Func::Guard`]。場合分け [`Func::Piece`] にすると、
         // 値が飛ぶ所を探す処理が曲面の全体で動いて、描くのが 70 倍遅くなる。√min(0, m) を足すと、微分が NaN になる）。
         // |K − G| は 7 点の和の誤差なので、K の誤差はずっと小さい（QUADPACK の見積もり (200 |K − G|)^{1.5} で 10⁻⁴ 程度まで）
@@ -5176,44 +5190,136 @@ impl<'a> Expander<'a> {
     fn jump_split_integral(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Result<Option<Expr>, String> {
         use crate::functions::Func;
         let Ok(g) = self.scalar(body) else { return Ok(None) };
-        let mut found = crate::breakpoints::linear_jump_roots(&g, var, self.params);
-        // 中身の 2 次式の山の中心（座標によらない数・パラメータの式。文書 22 の RC15。#364）も分ける点にする。跳びの根の後に並べる（4 つを超えた分は分けない）。
-        // 中心が端と同じ山（∫_0^x e^{−t²} dt の t = 0）は、下の端と同じとして除く（端に点の集まる置き換えで捉えられる。今までどおり）
-        let peaks = crate::breakpoints::quadratic_peaks(&g, var, self.params);
         let numeric = |this: &Self, e: &Expr| this.constant_value(e).filter(|v| v.im == 0.0).map(|v| v.re);
+        let ends = (lo.infinity_sign(), hi.infinity_sign());
+        let (a_num, b_num) = (numeric(self, lo), numeric(self, hi));
+        // 分ける点の候補を (土台, ずれ) で持つ（点は 土台 + ずれ。座標・パラメータを使わない点は土台 0 の数）。
+        // 土台が同じ点どうしは、ずれの順に並ぶ（山の中心 c と両側 c ± L h。min・max の網で並べなくてよい）。
         // 中心は数にしておく（−(0/−2) のままだと、RC14 の分け方が min(c, x) を 0 以下と見られず、もう一度分ける）
-        // （パラメータを使う中心は式のまま。スライダーで動く）
-        for c in peaks {
+        // （パラメータ・座標を使う点は式のまま。スライダー・座標で動く）
+        let split_point = |this: &Self, e: Expr| -> (Expr, f64) {
             let mut used = Vec::new();
-            c.collect_vars(&mut used);
-            found.push(match numeric(self, &c) {
-                Some(v) if used.is_empty() => Expr::Num(v),
-                _ => c,
-            });
+            e.collect_vars(&mut used);
+            match numeric(this, &e) {
+                Some(v) if used.is_empty() => (Expr::Num(0.0), v),
+                _ => (e, 0.0),
+            }
+        };
+        let mut found: Vec<(Expr, f64)> =
+            crate::breakpoints::linear_jump_roots(&g, var, self.params).into_iter().map(|r| split_point(self, r)).collect();
+        // 中身の 2 次式の山の中心（文書 22 の RC15。#364）も分ける点にする。跳びの根の後に並べる。
+        // 中心が端と同じ山（∫_0^x e^{−t²} dt の t = 0）は、下の端と同じとして除く（端に点の集まる置き換えで捉えられる。今までどおり）。
+        // 山の幅 h が分かれば、両側 c ± L h でも分ける（#365）: 中心だけでは、山から遠い端までの小区間 [c, x] が広すぎると
+        // （曲線は幅の 265 倍、曲面は 9 倍ほどから）山が置き換えの端の 1 区間に収まらず値なしになる。両側で分けると、山を含む小区間の
+        // 幅が L h までになり、その外の小区間には山の裾しか無い。L は、曲線（u の 8 区間）では 28（e^{−28²} が f64 で 0 になり、
+        // 裾の小区間の値と導関数がちょうど 0。L = 5.7 では、細い山の探し `add_narrow_extrema` が裾の丸め誤差の符号の揺れを
+        // 100 か所ほど調べ直して、描くのが 5 倍遅くなった）、曲面（u の 4 区間）では 6。
+        // 両側は、中心から端までの遠さが幅の far 倍（曲線 100・曲面 6。中心だけで合う遠さの 1/2.6・2/3）を超えうる側だけに置く
+        // （式の端の遠さは REACH = 100 とみる。∫_0^x e^{−t²} dt・正規分布の累積のような幅 1 ほどの山は、曲線では x が 265 ほどまで
+        // 中心だけで合うので分けない。分けると展開した式が 2〜4 倍になった）。
+        // 座標で動く山（#366。∫_0^{10} e^{−(t−x)²/0.01} dt の t = x）は、端が座標を使わないときだけ分ける
+        // （端が式だと小区間の端が入れ子の min・max になり、z = ∫_0^x e^{−(t−y)²} dt のグラフが 3 倍ほど遅くなった。RC15）
+        const REACH: f64 = 100.0;
+        let surface = self.integral_coords(var, &[lo, hi, &g]) >= 2;
+        let (side, far) = if surface { (6.0, 6.0) } else { (28.0, 100.0) };
+        let fixed_ends = [lo, hi].iter().all(|e| e.infinity_sign().is_some() || numeric(self, e).is_some());
+        let mut sides = Vec::new();
+        for p in crate::breakpoints::quadratic_peaks(&g, var, self.params) {
+            if p.moving && !fixed_ends {
+                continue;
+            }
+            let (base, at) = split_point(self, p.center);
+            if let Some(h) = p.width {
+                // 区間が中心を含むときに、中心から下の側・上の側へ区間が伸びる遠さ。数の端はその距離、∞ の端は 2（半無限の置き換え
+                // t = b ∓ s/(1 − s) は、端の近くを幅 1 ほどの区間と同じ細かさで見る）、式の端は REACH（座標の端が届く遠さの目安）。
+                // 式の端は、もう一方の端が山の下の裾 c − L h より下（数・−∞）なら上の側へだけ、上の裾より上なら下の側へだけ伸びる
+                // （∫_0^x e^{−(t−5)²/0.01} dt の x が 0 の下なら、区間 [x, 0] は山も裾も含まない）。もう一方の端が裾の中
+                // （曲面の ∫_0^x y e^{−(t−1)²} dt の 0）・式なら両側へ（x < 0 の [x, 0] の端 0 に山の裾がかかる）。
+                // 座標で動く中心は、端が両方とも数なら区間の幅、そうでなければ REACH
+                let (below, above) = match base {
+                    Expr::Num(_) => {
+                        let mut d = (0.0f64, 0.0f64);
+                        let end_at = [(lo, a_num), (hi, b_num)];
+                        for (k, &(e, v)) in end_at.iter().enumerate() {
+                            let (other, w) = end_at[1 - k];
+                            match (e.infinity_sign(), v) {
+                                (Some(s), _) if s < 0 => d.0 = d.0.max(2.0),
+                                (Some(_), _) => d.1 = d.1.max(2.0),
+                                (None, Some(v)) if v < at => d.0 = d.0.max(at - v),
+                                (None, Some(v)) => d.1 = d.1.max(v - at),
+                                (None, None) => match (other.infinity_sign(), w) {
+                                    (Some(s), _) if s < 0 => d.1 = d.1.max(REACH),
+                                    (Some(_), _) => d.0 = d.0.max(REACH),
+                                    (None, Some(w)) => {
+                                        if w >= at - side * h {
+                                            d.0 = d.0.max(REACH);
+                                        }
+                                        if w <= at + side * h {
+                                            d.1 = d.1.max(REACH);
+                                        }
+                                    }
+                                    _ => d = (d.0.max(REACH), d.1.max(REACH)),
+                                },
+                            }
+                        }
+                        d
+                    }
+                    _ => match (ends, a_num, b_num) {
+                        ((None, None), Some(a), Some(b)) => ((b - a).abs(), (b - a).abs()),
+                        _ => (REACH, REACH),
+                    },
+                };
+                if below > far * h {
+                    sides.push((base.clone(), at - side * h));
+                }
+                if above > far * h {
+                    sides.push((base.clone(), at + side * h));
+                }
+            }
+            found.push((base, at));
         }
+        found.extend(sides);
         if found.is_empty() {
             return Ok(None);
         }
-        let ends = (lo.infinity_sign(), hi.infinity_sign());
-        let (a_num, b_num) = (numeric(self, lo), numeric(self, hi));
+        let point = |(base, at): &(Expr, f64)| match base {
+            Expr::Num(_) => Expr::Num(*at),
+            _ if *at == 0.0 => base.clone(),
+            _ => crate::diff::add(base.clone(), Expr::Num(*at)),
+        };
+        let mut kept: Vec<(Expr, f64)> = Vec::new();
         let mut roots: Vec<Expr> = Vec::new();
-        for t0 in found {
-            if roots.len() >= crate::breakpoints::MAX_MOVING_JUMPS {
-                break;
-            }
+        for cand in found {
+            let t0 = point(&cand);
             // 数の根が数の区間の外・端の上なら分けない。端と同じ式（∫_0^x sign(x − t) の t = x）・前の根と同じ式も
-            if let (Some(c), Some(a), Some(b)) = (numeric(self, &t0), a_num, b_num) {
+            let c = numeric(self, &t0);
+            if let (Some(c), Some(a), Some(b)) = (c, a_num, b_num) {
                 if !(c > a.min(b) && c < a.max(b)) {
                     continue;
                 }
             }
-            if [lo, hi].iter().any(|e| e.infinity_sign().is_none() && self.same_values(&t0, e)) || roots.iter().any(|r| self.same_values(r, &t0)) {
+            let same = |this: &Self, r: &Expr| match (&t0, r) {
+                (Expr::Num(p), Expr::Num(q)) => (p - q).abs() <= 1e-12 * p.abs().max(1.0),
+                _ => this.same_values(r, &t0),
+            };
+            if [lo, hi].iter().any(|e| e.infinity_sign().is_none() && same(self, e)) || roots.iter().any(|r| same(self, r)) {
                 continue;
             }
+            kept.push(cand);
             roots.push(t0);
         }
         if roots.is_empty() {
             return Ok(None);
+        }
+        // 土台が 1 つ（どれも数・1 つの山の中心と両側）なら、ずれの順に並べる（MAX_SPLIT_POINTS まで）。
+        // 土台の違う点を並べるのは入れ子の min・max の網なので、見つけた順（跳び・中心・両側）に 4 つまで
+        let one_base = kept.windows(2).all(|w| w[0].0 == w[1].0);
+        if one_base {
+            let mut order: Vec<usize> = (0..kept.len().min(crate::breakpoints::MAX_SPLIT_POINTS)).collect();
+            order.sort_by(|&i, &j| kept[i].1.total_cmp(&kept[j].1));
+            roots = order.into_iter().map(|i| roots[i].clone()).collect();
+        } else {
+            roots.truncate(crate::breakpoints::MAX_MOVING_JUMPS);
         }
         let call2 = |f: Func, a: Expr, b: Expr| match (&a, &b) {
             (Expr::Num(x), Expr::Num(y)) => Expr::Num(if f == Func::Min { x.min(*y) } else { x.max(*y) }),
@@ -5244,8 +5350,9 @@ impl<'a> Expander<'a> {
                 return Ok(Some(if reversed { crate::diff::neg(sum) } else { sum }));
             }
         }
-        // 小さい順に並べる（入れ子の min・max。比べる組は 2・3・4 個の並べ替えの網）
+        // 小さい順に並べる（入れ子の min・max。比べる組は 2・3・4 個の並べ替えの網）。土台が 1 つなら並べてある
         let net: &[(usize, usize)] = match roots.len() {
+            _ if one_base => &[],
             1 => &[],
             2 => &[(0, 1)],
             3 => &[(0, 1), (1, 2), (0, 1)],
@@ -5319,6 +5426,16 @@ impl<'a> Expander<'a> {
         }
         self.jump_split = previous;
         Ok(sum)
+    }
+
+    /// 積分の端と中身（`exprs`）が使う座標の数（積分の変数・内部の変数 `#…`・パラメータを除く）。
+    /// [`Self::integral_checked`] は 2 つ以上（曲面）なら u の 4 区間、そうでなければ 8 区間で計算する
+    fn integral_coords(&self, var: &str, exprs: &[&Expr]) -> usize {
+        let mut used = Vec::new();
+        for e in exprs {
+            e.collect_vars(&mut used);
+        }
+        used.iter().filter(|v| v.as_str() != var && !v.starts_with('#') && !self.params.contains_key(v.as_str())).count()
     }
 
     /// 2 つの式が同じ値か（座標などの変数に決まった数を 3 組入れて比べる。根の重なり・端と同じ根を除くのに使う）
