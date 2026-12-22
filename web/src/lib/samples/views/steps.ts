@@ -58,7 +58,7 @@ export const SAMPLES: ViewSamples = {
       view: { dims: 3, half: 1.5, xy: [-1.5, 1.5, -0.6, 0.6] },
       items: [
         { latex: String.raw`G(x,y)=\left(1-1.4x^2+y,0.3x\right)`, options: { visible: false } },
-        { latex: String.raw`\operatorname{orbit}\left(G,\left(0,0\right),400\right)`, options: { color: '#2d70b3', view: { numbers: false } } },
+        { latex: String.raw`\operatorname{orbit}\left(G,\left(0,0\right),3000\right)`, options: { color: '#2d70b3', view: { numbers: false, links: false } } },
       ],
     },
   ],

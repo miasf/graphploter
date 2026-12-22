@@ -3939,7 +3939,13 @@ fn plot_body(
             k
         },
         undefined_note,
-        ellipsis_reading: ellipsis::reading_line(&ellipsis::take_readings()),
+        ellipsis_reading: {
+            // 時間発展の行の (F(u))_x は微分。下降階乗の読み方の行は出さない
+            if matches!(&plot, equation::Plot::Scene(s) if s.feature == "evolve") {
+                ellipsis::forget_readings("下降階乗");
+            }
+            ellipsis::reading_line(&ellipsis::take_readings())
+        },
         // 範囲を式の側で決めた媒介変数（集合の条件・ker・行列式の立体）・媒介変数を使わない点 (p, q) は、範囲の欄を出さない
         params: if plot.is_point() { Vec::new() } else { plot.param_vars().into_iter().filter(|n| expand::param_range(n).is_none()).collect() },
         curve,

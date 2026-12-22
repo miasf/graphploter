@@ -58,6 +58,8 @@ export interface Sample {
   playIterate?: boolean
   /** 追加したら、線形写像の行の移行 s の ▶ を始める（文書 14 の LX8。0 から最後まで写す） */
   playLinear?: boolean
+  /** 追加したら、分野ごとの見方の絵（時間発展・反復の歩みなど）の ▶ を、絵が届いてから始める（文書 25。`samples/views/` の例は、`play` が無ければ既定で true） */
+  playFrames?: boolean
   /** 2D 表示にする */
   flat?: boolean
   /**

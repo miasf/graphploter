@@ -267,6 +267,10 @@ fn every_part_of_the_picture() {
     assert!(s.lines.iter().all(|l| l.role == Role::Main) && s.labels.is_empty());
     let g = &s.graphs[0];
     assert!((g.series[0].ys[0] - 17f64.sqrt() / 2.0).abs() < 1e-15 && g.series[0].ys[6].is_nan() && g.log == [false, true]);
+    // 点を線で結ばない（点と ▶ だけが残る）
+    let s = sheet.clone().set("contours", false).set("links", false).scene(1);
+    let shown: Vec<Target> = s.frames.as_ref().unwrap().tracks.iter().filter(|t| t.part == Part::Shown).map(|t| t.target).collect();
+    assert!(s.lines.is_empty() && !s.points.is_empty() && shown.iter().all(|t| matches!(t, Target::Points(_))));
     // 3D の表示では、面の上（z = f）に描き、等高線もその高さに
     let s = sheet.clone().solid().scene(1);
     assert_eq!(dots(&s, 0)[1], [2.0, -0.5, 4.25]);

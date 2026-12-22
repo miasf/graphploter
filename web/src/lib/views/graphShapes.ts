@@ -39,7 +39,8 @@ export function graphShapes(xs: ArrayLike<number>, series: ArrayLike<number>[], 
     // 0 が近ければ（値の幅の半分まで）範囲に入れる。離れていれば値の所だけを大きく見せる
     const span = y[1] - y[0]
     if (!log[1]) y = [y[0] > 0 && y[0] <= 0.5 * span ? 0 : y[0], y[1] < 0 && -y[1] <= 0.5 * span ? 0 : y[1]]
-    if (!(y[1] - y[0] > 1e-12 * Math.max(Math.abs(y[0]), Math.abs(y[1])))) {
+    // ほぼ一定の量（保存量など。値の 0.2 % も変わらない）は、水平に見えるように範囲を広げる（計算の誤差を大きな変化に見せない）
+    if (!(y[1] - y[0] > (log[1] ? 1e-12 : 0.002) * Math.max(Math.abs(y[0]), Math.abs(y[1])))) {
       const m = log[1] ? 0.5 : Math.abs(y[0]) * 0.5 || 1
       y = [y[0] - m, y[1] + m]
     }

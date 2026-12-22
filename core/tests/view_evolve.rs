@@ -468,3 +468,11 @@ fn a_slice_of_time_gives_the_same_answer() {
     assert!(whole.unfinished().is_empty());
     assert_eq!(last.take_scene_data(), whole.take_scene_data());
 }
+
+#[test]
+fn a_flux_is_not_read_as_a_falling_factorial() {
+    // (ρ(1−ρ))_x は「下降階乗」とも読める形。微分として解いた行に、下降階乗の読み方の行を出さない
+    let sheet = Sheet::new(&["{rho}_(t)+@falling({rho}(3-{rho}),x)=0,{rho}(x,0)=0.8+1.6e^(-x^2),-5<=x<=5,0<=t<=3", "y=@falling(x,3)"]);
+    assert_eq!(sheet.mesh(0).ellipsis_reading(), "");
+    assert!(sheet.mesh(1).ellipsis_reading().contains("下降階乗"));
+}

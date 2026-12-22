@@ -206,6 +206,11 @@ pub(crate) fn tex_of(e: &Expr) -> String {
     show::tex(e)
 }
 
+/// 読み方の行のうち、`word` を含むものを捨てる（別の意味に読んだ行。時間発展の $(F(u))_x$ は下降階乗でなく微分）
+pub(crate) fn forget_readings(word: &str) {
+    READINGS.with(|r| r.borrow_mut().retain(|x| !x.latex.contains(word)));
+}
+
 /// これまでに読み取った規則の文を取り出す（空にする）。`exact::limit::take_notes` と同じ形
 /// 取り出した読み方が 1 つで、行（の片側）をまるごと置き換えられる明示の書き方があれば、それ（EL9。[`last_rewritten`]）
 pub fn take_readings() -> Vec<Reading> {

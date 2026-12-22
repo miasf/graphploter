@@ -124,7 +124,10 @@ ok('多いコマは画面の 1 コマずつ', Math.abs(playInterval(5000) - 1000
   check('0 から離れた値は、値の所だけ', [far.y, far.zeroY], [[100, 101], null])
   const near = graphShapes([0, 1], [[1, 5]], [false, false], 100, 72)
   check('0 に近ければ 0 まで', near.y, [0, 5])
-  const flat = graphShapes([0, 1], [[2, 2]], [false, false], 100, 72)
+// 保存量のわずかな揺れ（0.05 %）は、大きな変化に見せない
+  const kept = graphShapes([0, 1], [[7.772, 7.768]], [false, false], 100, 72)
+  if (Math.abs(kept.py(7.772)! - kept.py(7.768)!) > 1) throw new Error('保存量の揺れが大きく見える')
+    const flat = graphShapes([0, 1], [[2, 2]], [false, false], 100, 72)
   ok('同じ値だけでも線が真ん中に', !!flat.y && flat.y[0] < 2 && flat.y[1] > 2)
   const log = graphShapes([1, 10, 100], [[1, 0.1, 0]], [true, true], 106, 72)
   ok('対数: 0 の点は書かない', !log.lines[0].includes('NaN') && (log.lines[0].match(/L/g) ?? []).length === 1)

@@ -717,8 +717,9 @@ fn draw(row: &Row, s: &mut Scene, n: usize, all: &[Drawn], complex: bool, from: 
             spots.clone()
         };
         let name = if all.len() > 1 { m.name } else { "" };
-        let line = s.line(Layer::new(Role::Main, &line).tone(tone as u8).named(name));
-        let mut dots = Layer::new(Role::Main, &spots).tone(tone as u8);
+        // 散らばる歩み（カオスの写像など）は、線を消すと点の集まる形が見える
+        let line = row.settings.on("links", true).then(|| s.line(Layer::new(Role::Main, &line).tone(tone as u8).named(name)));
+        let mut dots = Layer::new(Role::Main, &spots).tone(tone as u8).named(if line.is_none() { name } else { "" });
         if path.len() <= TAGS {
             dots.pieces = (0..path.len() as u32).collect();
             dots.tags = (0..path.len()).map(|k| step_text(m, k, complex)).collect();
@@ -726,7 +727,7 @@ fn draw(row: &Row, s: &mut Scene, n: usize, all: &[Drawn], complex: bool, from: 
         let dots = s.point(dots);
         let count = |k: usize| path.len().min(k + 1) as f64;
         let drawn = |k: usize| if arcs { (count(k) - 1.0) * (ARC + 1) as f64 } else { count(k) };
-        tracks.push(Track { target: Target::Lines(line), part: Part::Shown, data: frames.iter().flat_map(|&k| [0.0, drawn(k)]).collect() });
+        tracks.extend(line.map(|line| Track { target: Target::Lines(line), part: Part::Shown, data: frames.iter().flat_map(|&k| [0.0, drawn(k)]).collect() }));
         tracks.push(Track { target: Target::Points(dots), part: Part::Shown, data: frames.iter().flat_map(|&k| [0.0, count(k)]).collect() });
         let last = *spots.last().unwrap_or(&[0.0; 3]);
         match m.w.fate {

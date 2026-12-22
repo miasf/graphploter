@@ -23,7 +23,8 @@ const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, ST
 /** 今の欄の終わりに、機能のサンプルを足した欄の並び */
 export function withViewSamples(groups: SampleGroup[]): SampleGroup[] {
   return groups.map((g) => {
-    const more = ALL.flatMap((s) => s[g.title] ?? [])
+    // ▶・小さなグラフ・注が式の下に出るので、フォルダは開いておく。スライダーの ▶ が無い例は、絵の ▶ を始める
+    const more = ALL.flatMap((s) => s[g.title] ?? []).map((s) => ({ openFolder: true, playFrames: s.play === undefined, ...s }))
     return more.length > 0 ? { ...g, samples: [...g.samples, ...more] } : g
   })
 }

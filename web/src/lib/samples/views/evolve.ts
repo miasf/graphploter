@@ -33,21 +33,21 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '増えながら広がる生き物（▶ で時間）— 中は満杯の 1 まで増えて止まり、両側の先端はほぼ一定の速さ（2 に近づく）で進む',
+      label: '増えながら広がる生き物（▶ で時間）— 中は満杯の 3 まで増えて止まり、両側の先端はほぼ一定の速さで進む',
       flat: true,
-      view: { dims: 3, half: 30, xy: [-30, 30, -0.2, 1.4] },
+      view: { dims: 3, half: 8, xy: [-8, 8, -1, 4] },
       items: [
-        { latex: String.raw`u_t=u_{xx}+u\left(1-u\right),u\left(x,0\right)=e^{-x^2},-30\le x\le30,0\le t\le12`, options: { color: GREEN } },
-        { latex: String.raw`y=1`, options: { color: GRAY } },
+        { latex: String.raw`u_t=\frac{1}{4}u_{xx}+u\left(3-u\right),u\left(x,0\right)=e^{-x^2},-8\le x\le8,0\le t\le4`, options: { color: GREEN } },
+        { latex: String.raw`y=3`, options: { color: GRAY } },
       ],
     },
     {
       label: '車の流れと渋滞（▶ で時間）— 車の濃さ ρ が濃い所ほど遅いので、なだらかな濃い所の後ろ側が切り立って段（渋滞の尻尾）になる',
       flat: true,
-      view: { dims: 3, half: 10, xy: [-10, 10, -0.1, 1.1] },
+      view: { dims: 3, half: 5, xy: [-5, 5, -1, 4] },
       items: [
         {
-          latex: String.raw`\rho_t+\left(\rho\left(1-\rho\right)\right)_x=0,\rho\left(x,0\right)=0.3+0.5e^{-\frac{x^2}{4}},-10\le x\le10,0\le t\le12`,
+          latex: String.raw`\rho_t+\left(\rho\left(3-\rho\right)\right)_x=0,\rho\left(x,0\right)=0.8+1.6e^{-x^2},-5\le x\le5,0\le t\le3`,
           options: { color: RED },
         },
       ],
@@ -55,10 +55,10 @@ export const SAMPLES: ViewSamples = {
     {
       label: '壁に当たる量子の波（▶ で時間）— 右へ進む波の束が高さ 9 の薄い壁 V で分かれ、一部は跳ね返り、一部は通り抜ける（太い線が見つけやすさ |ψ|²）',
       flat: true,
-      view: { dims: 3, half: 15, xy: [-15, 15, -1.2, 1.2] },
+      view: { dims: 3, half: 9, xy: [-9, 9, -4, 5] },
       items: [
         {
-          latex: String.raw`i\psi_t=-\frac12\psi_{xx}+V\left(x\right)\psi,\psi\left(x,0\right)=e^{-\frac{\left(x+6\right)^2}{4}+4ix},-15\le x\le15,0\le t\le3`,
+          latex: String.raw`i\psi_t=-\frac12\psi_{xx}+V\left(x\right)\psi,\psi\left(x,0\right)=2e^{-\frac{\left(x+5\right)^2}{2}+4ix},-12\le x\le12,0\le t\le3`,
           options: { color: PURPLE },
         },
         { latex: String.raw`V\left(x\right)=9\cdot\mathbf{1}_{\left[0,0.5\right]}\left(x\right)`, options: { color: GRAY, visible: false } },

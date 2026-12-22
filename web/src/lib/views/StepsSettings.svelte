@@ -51,6 +51,7 @@
       </select>
     </label>
   {/if}
+  {@render check('links', '点を線で結ぶ（切ると、点の集まる形が見える）', true)}
   {@render check('numbers', '歩みの番号', true)}
   <label class="line">
     <span class="label">小さなグラフ</span>

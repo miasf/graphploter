@@ -688,6 +688,8 @@ export interface PlotItem extends PlotStyle {
   scene?: SceneData
   /** 式の下の ▶ で選んだコマの番号（無ければ絵の初めのコマ。保存しない。計算し直しても、コマの数が同じ間は残す） */
   viewFrame?: number
+  /** 絵が届いたら ▶ を始める（サンプルの playFrames。始めたら消す。保存しない） */
+  playFrames?: boolean
   /** IFS ifs(f, g, h) のカオス・ゲームの点の数（文書 3 の I1。⚙。1 以上で上限なし。無ければ既定の 100,000）。保存する */
   ifsPoints?: number
   /** IFS の点の数を前の値に戻したときの理由（入れる場所が取れない・WebGL の文脈が失われた。保存しない） */

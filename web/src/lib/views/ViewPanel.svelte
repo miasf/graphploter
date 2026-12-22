@@ -3,7 +3,7 @@
   //   コマの文 → ▶ と段の棒 → 小さなグラフ → 機能だけの欄（panels.ts の panel。音など）
   // 行の絵が届いた時から場所を取り、⚙ の下の端で消せる（ViewSettings.svelte。docs/ui-layout.md）。計算の結果で出入りする注の行・ボタンは、
   // この欄の下（ViewNotes.svelte。説明の欄の中）。▶ は画面だけで動かす
-  import { onDestroy } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
   import EditableValue from '../EditableValue.svelte'
   import type { PlotItem } from '../types'
   import { panelsOf, type ViewPanelProps } from './panels'
@@ -64,6 +64,13 @@
   // 絵が消えた・行を隠した・式で決めるようにしたら止める（見えていない間は描き直さない）
   $effect(() => {
     if (count < 2 || !item.visible || bound || !open) stop()
+  })
+
+  // サンプルを開いたとき: 絵が届いたら 1 回だけ始める
+  $effect(() => {
+    if (!item.playFrames || !scene) return
+    item.playFrames = undefined
+    if (count > 1 && item.visible && open && !bound) untrack(play)
   })
 
   /** コマの文の、いちばん長いもの（見えない写しで高さを取る。▶ の間に行の高さが変わらないように） */

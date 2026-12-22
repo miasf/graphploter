@@ -18,6 +18,8 @@ export const FIELD_MACROS = {
   thickspace: '\\;',
   negthinspace: '\\!',
   substack: '\\begin{gathered}#1\\end{gathered}',
+  // MathLive は \dots を知らない（赤い字になる）。計算エンジンへの文（latex.ts）は、もとから \ldots と同じに読む
+  dots: '\\ldots',
 }
 
 /**
