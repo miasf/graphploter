@@ -47,6 +47,7 @@ use crate::scene::{InputPoint, Scene, Write, P3};
 pub mod act;
 pub mod cells;
 pub mod choice;
+pub mod darboux;
 pub mod data;
 pub mod evolve;
 pub mod family;
@@ -108,6 +109,7 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("random", random::row),
     // 分割・選んだ元・リーマン和・測度・量が近づく極限（文書 28）
     ("partition", partition::row),
+    ("darboux", darboux::row),
     ("measure", measure::row),
     ("netlimit", crate::netlimit::row),
     ("probe", probe::shape),
@@ -152,17 +154,19 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     // 分割
     ("nodes", partition::nodes),
     ("nodewidth", partition::nodewidth),
-    // リーマン和・上の和・下の和・上積分・下積分・スティルチェス・全変動・振れ幅
+    // リーマン和・上の和・下の和（riemann）、上積分・下積分・スティルチェス・全変動・振れ幅（darboux）
     ("rsum", riemann::rsum),
     ("upsum", riemann::upsum),
     ("downsum", riemann::downsum),
-    ("upint", riemann::upint),
-    ("lowint", riemann::lowint),
-    ("infpart", riemann::infpart),
-    ("suppart", riemann::suppart),
-    ("stieltjes", riemann::stieltjes),
-    ("variation", riemann::variation),
-    ("oscillation", riemann::oscillation),
+    ("upint", darboux::upint),
+    ("lowint", darboux::lowint),
+    ("infpart", darboux::infpart),
+    ("suppart", darboux::suppart),
+    ("stieltjes", darboux::stieltjes),
+    ("variation", darboux::variation),
+    ("posvar", darboux::posvar),
+    ("negvar", darboux::negvar),
+    ("oscillation", darboux::oscillation),
     // 測度・外測度・容積・測度の式・ルベーグ積分・ノルム
     ("measure", measure::measure),
     ("outermeasure", measure::outermeasure),

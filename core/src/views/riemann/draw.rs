@@ -205,6 +205,10 @@ fn any(row: &Row, x: &mut Expander, e: &Expr, s: &Sum) -> Result<Shaped, String>
     let left = if s.written.is_empty() { own.or_else(|| form::written(s).map(|t| t.tex())).unwrap_or_else(|| "\\text{（値）}".into()) } else { form::head(s) };
     out.note(format!("${}$", r.tex(&left)));
     r.notes().into_iter().for_each(|n| out.note(n));
+    // 分割を細かくすると 1 つの値に決まるか
+    if let Some(t) = verdict(x, s) {
+        out.note(t);
+    }
     let st = crate::expand::isolated(|| stages(x, s, None, &[]));
     told(&st, &mut out);
     let v = crate::expand::isolated(|| number(x, e)).ok();
@@ -215,6 +219,19 @@ fn any(row: &Row, x: &mut Expander, e: &Expr, s: &Sum) -> Result<Shaped, String>
     let ends = [r.lo.max(row.view[2] - far), r.hi.min(row.view[3] + far)].map(|v| row.place(&[0.0, v, 0.0]));
     out.line(Layer::new(Role::Result, &ends).named("取る値"));
     Ok(Shaped::Scene(out))
+}
+
+/// 「リーマン積分できる（値 …）」「できない（… 差 …）」の 1 行（スティルチェスの和には出さない）
+fn verdict(x: &mut Expander, s: &Sum) -> Option<String> {
+    if s.weight.is_some() {
+        return None;
+    }
+    let f = s.f.at(&Expr::Var("x".into()));
+    let (a, b) = (s.nodes.expr(0), s.nodes.expr(s.nodes.count()));
+    Some(match crate::expand::isolated(|| super::super::darboux::integrable(x, &f, "x", &a, &b)) {
+        Ok(v) => v.verdict(),
+        Err(e) => format!("リーマン積分できるかは、まだ決められません（{e}）"),
+    })
 }
 
 /// 任意の代表点で動く値の範囲

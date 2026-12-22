@@ -1,4 +1,4 @@
-//! リーマン和・上の和・下の和・スティルチェスの和と、上積分・下積分・振れ幅・全変動（文書 28 の 2.5・2.7a・RL4）。
+//! リーマン和・上の和・下の和と、本来の形（文書 28 の 2.5・2.5a・RL4）。上積分・下積分・全変動などは `darboux.rs`
 //!
 //! 命令の引数（解析器 `parser/notation.rs` が作る。省いた引数は `Expr::Text("")`）:
 //!
@@ -7,11 +7,6 @@
 //! | `R(f,{Delta},{zeta})`・`S(f,{Delta},{zeta})`・`R(f,{Delta},{zeta};g)` | `rsum` | 名前, f, Δ, ζ, g（g は書いたときだけ） |
 //! | `U(f,{Delta})`・`S(f,{Delta})`・`conj(S)(f,{Delta})` | `upsum` | 名前（`U`・`S`・`bar_S`）, f, Δ |
 //! | `L(f,{Delta})`・`s(f,{Delta})`・`{under_S}(f,{Delta})` | `downsum` | 名前, f, Δ |
-//! | `@upint(x,a,b)(f)`・`@lowint(x,a,b)(f,g(x))` | `upint`・`lowint` | x, a, b, f か組 (f, g) |
-//! | `@infpart U(f,{Delta})`・`@suppart L(f,{Delta})` | `infpart`・`suppart` | 和の式 |
-//! | `@stieltjes(x,a,b)(f,g(x))`・`@int(g,a,b)(f)`（g は関数の定義） | `stieltjes` | x, a, b, 組 (f, g) |
-//! | `V_(a)^(b)(f)`・`@variation(f,a,b)` | `variation` | f, a, b |
-//! | `{omega}_(f)([a,b])`・`{omega}_(f)(x)` | `oscillation` | f, 集合（`Expr::Cond`）か点の式 |
 //!
 //! - f は、定義した関数の名前（`Expr::Var`。`x.val` で `Val::Fn` になる）か、x の式（`x^(2)`・`sin` は `sin(x)`）
 //! - 名前 `R`・`U` などのスライダーがあれば、いつもそちら（[`taken`]）。同じ名前の関数の定義は、解析器が先に呼び出しにする
@@ -31,7 +26,7 @@ use std::rc::Rc;
 
 use super::choice::{choices_of, reach_on, Choices, Rule};
 use super::partition::{nodes_of, plain, short, shown_name, Nodes};
-use super::{soon, Row, Shaped};
+use super::{Row, Shaped};
 use crate::accurate;
 use crate::eval::Program;
 use crate::expand::{add_note, Expander, Val};
@@ -741,39 +736,4 @@ pub(crate) fn upsum(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
 /// 下の和
 pub(crate) fn downsum(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     sum(x, "downsum", args)
-}
-
-/// 上積分
-pub(crate) fn upint(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("上積分"))
-}
-
-/// 下積分
-pub(crate) fn lowint(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("下積分"))
-}
-
-/// $\inf_\Delta U(f, \Delta)$
-pub(crate) fn infpart(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("分割を動かした下限 inf_Δ"))
-}
-
-/// $\sup_\Delta L(f, \Delta)$
-pub(crate) fn suppart(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("分割を動かした上限 sup_Δ"))
-}
-
-/// $\int_a^b f\,dg$
-pub(crate) fn stieltjes(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("スティルチェス積分 ∫ f dg"))
-}
-
-/// $V_a^b(f)$・$\int_a^b |df|$
-pub(crate) fn variation(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("全変動"))
-}
-
-/// $\omega_f([a, b])$・$\omega_f(x)$
-pub(crate) fn oscillation(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("振れ幅 ω_f"))
 }

@@ -326,6 +326,11 @@ fn any_choice_gives_a_range() {
     let any = |rows: &[&str]| Sheet::new(rows).set("@zeta pick", "any").scene(rows.len() - 1);
     has(&any(&[F, DELTA, ZETA, "R(f, {Delta} , {zeta} )"]), r"0.143\le R\left(f,\Delta,\zeta\right)\le 0.577");
     has(&any(&[Q, DELTA, ZETA, "R(f, {Delta} , {zeta} )"]), r"0\le R\left(f,\Delta,\zeta\right)\le 1");
+    // 分割を細かくすれば 1 つの値に決まるか（判定は darboux::integrable）
+    has(&any(&[F, DELTA, ZETA, "R(f, {Delta} , {zeta} )"]), "リーマン積分できる（値 0.333333");
+    let s = any(&[Q, DELTA, ZETA, "R(f, {Delta} , {zeta} )"]);
+    has(&s, "リーマン積分できない");
+    has(&s, "差 1");
     has(&any(&["{Delta} =[1,2,4]", ZETA, "R(5, {Delta} , {zeta} )"]), "どの選び方でも");
     // x の n 等分: 1/2 ± 1/(2n)。n = 100 でも
     has(&any(&["{Delta} ={partition} ([0,1],100)", ZETA, "R(x, {Delta} , {zeta} )"]), r"0.495\le ");

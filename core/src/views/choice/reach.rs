@@ -906,6 +906,40 @@ pub(crate) fn reach_on(x: &mut Expander, e: &Expr, var: &str, lo: &Expr, hi: &Ex
     moved(x, e, var, place)?.map(|r| r.0).ok_or_else(|| "範囲を計算できません".into())
 }
 
+/// 集合 `set` の全部で `var` を動かしたときの範囲（振れ幅 $\omega_f([a, b])$。`darboux.rs`）
+pub(crate) fn reach_over(x: &mut Expander, e: &Expr, var: &str, set: &SetE) -> Result<Reach, String> {
+    let place = super::place::place(x, set)?;
+    moved(x, e, var, place)?.map(|r| r.0).ok_or_else(|| "範囲を計算できません".into())
+}
+
+/// 文字 `var` が有理数のとき・無理数のときの、展開した式
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Branch {
+    pub e: Expr,
+    /// `var` が有理数のときの式か（$\mathbf1_{\mathbb Q}$ を使わない式は `None`）
+    pub rational: Option<bool>,
+}
+
+/// 式 `e` を、`var` が有理数か無理数かで場合に分ける（分けなくてよければ 1 つ。上積分・全変動が使う。`darboux.rs`）
+pub(crate) fn branches(x: &mut Expander, e: &Expr, var: &str) -> Result<Vec<Branch>, String> {
+    let sym = format!("?{var}");
+    let place = Place::Line { pieces: Vec::new(), class: Class::All, complete: true };
+    let g = Group { key: sym.clone(), place: Rc::new(place), syms: vec![sym.clone()] };
+    let body = e.substitute(&|v| (v == var).then(|| Expr::Var(sym.clone())));
+    let list = leaves(x, &body, Mode { groups: vec![g], ..Default::default() })?.ok_or("有理数・無理数の場合分けが多すぎます")?;
+    let mut out: Vec<Branch> = Vec::new();
+    for l in list {
+        if matches!(l.e, Expr::Tuple(_) | Expr::List(_) | Expr::Matrix { .. }) {
+            return Err("値が数 1 つの関数だけに使えます".into());
+        }
+        let e = l.e.substitute(&|v| (v == sym).then(|| Expr::Var(var.into())));
+        if !out.iter().any(|b| b.e == e) {
+            out.push(Branch { e, rational: l.mode.class.iter().find(|c| c.0 == sym).map(|c| c.1) });
+        }
+    }
+    Ok(out)
+}
+
 /// 文字 `var` を `place` の全部で動かした範囲。`var` を使わない式は、その値
 fn moved(x: &mut Expander, e: &Expr, var: &str, place: Place) -> Result<Option<(Reach, Vec<Group>)>, String> {
     if place.dims() != 1 {
