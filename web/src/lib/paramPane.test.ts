@@ -1,5 +1,5 @@
 // パラメータの平面と小窓（文書 18 の PP1。paramPane.ts）: 出す場所・小窓を出す点・束ねた文字・位置・矢印の本数のテスト。実行: npm test
-import { boundNames, paneArrowCount, paneBox, paneHost, paneKind, paneLabel, paneNameTop, panePressAction, paneRangeFilled, pressHit, paneRangeOf, paneResolution, placeOf, placeWhy, planeAxisNames, savedPane, savedPlace, PANE_MARGIN, type PaneRange } from './paramPane.ts'
+import { boundNames, paneArrowCount, paneBox, paneClosed, paneHost, paneKind, paneLabel, paneLabelNames, paneNameTop, panePending, paneSettingsRow, panePressAction, paneRangeFilled, pressHit, paneRangeOf, paneResolution, placeOf, placeWhy, planeAxisNames, savedPane, savedPlace, PANE_MARGIN, type PaneRange } from './paramPane.ts'
 import type { Handle } from './dragPoints'
 import type { PlotItem } from './types'
 
@@ -105,6 +105,60 @@ check('写される式: 選んだ場所が先', placeOf(row(16, { kind: '陰関�
 check('写される式: 出せない種類は本体', placeOf(row(16, { kind: '3 変数の関数' }), point, bound, 'pane'), 'main')
 check('線形写像の行は文字を使えば小窓', placeOf(row(17, { kind: '線形写像 x ↦ A x（2×2）', usedParams: ['p'] }), point, bound), 'pane')
 
+// ---- もう 1 つの図（文書 25 の FV14a）: 点の行が無くても、「小窓」を選んだ行があれば小窓に出す ----
+const noPoint = (it: PlotItem) => placeOf(it, undefined, [])
+const area = row(21, { latex: 'y=x^2', kind: 'y = f(x)', place: 'pane' })
+const spot = row(22, { latex: '(s,s^2)', kind: '点', usedParams: ['s'], place: 'pane' })
+const ball = row(23, { latex: 'x^2+y^2=s', kind: '陰関数の曲線', usedParams: ['s'] })
+check('点なし: 小窓を選んだ行は小窓', placeWhy(area, undefined, []), { place: 'pane', why: '今は小窓（出す場所で小窓を選んだため）' })
+check('点なし: 点の行も、小窓を選べば小窓', noPoint(spot), 'pane')
+check('点なし: 選んでいない行は、同じ文字を使っていても本体', noPoint(ball), 'main')
+check('点なし: 本体を選んだ行は本体', noPoint(row(24, { kind: 'y = f(x)', place: 'main' })), 'main')
+check('点なし: 出せない種類は本体と、その理由', placeWhy(row(25, { kind: kindNo, place: 'pane' }), undefined, []), { place: 'main', why: 'この種類の行は小窓に出せません' })
+check('点なし: 種類がまだ分からない行は本体', noPoint(row(26, { place: 'pane' })), 'main')
+check('点なし: パラメータ・定義・範囲・積分の図の行は本体', [
+  row(27, { kind: 'y = f(x)', place: 'pane', param: { name: 's', re: 1, im: 0 } }),
+  row(27, { kind: 'y = f(x)', place: 'pane', def: 'f' }),
+  row(27, { kind: 'y = f(x)', place: 'pane', regionName: 'D' }),
+  row(27, { kind: 'y = f(x)', place: 'pane', integralOf: 3 }),
+].map(noPoint), ['main', 'main', 'main', 'main'])
+check('点なし: 写される式は、小窓の線形写像の行に付いていく', placeOf(row(28, { kind: '陰関数の曲線' }), undefined, [], 'pane'), 'pane')
+check('点なし: フォルダの中の行も同じ', noPoint({ ...area, folder: 2 }), 'pane')
+// 点の ⚙ を切った（× で閉じた）: 「小窓」を選んだ行だけで小窓を開き直さない
+check('点の ⚙ を切ってある間は本体', placeWhy(area, undefined, [], undefined, { closed: true }), { place: 'main', why: '今は本体（点の ⚙ の「この点で小窓を動かす」が切ってあるため）' })
+check('切ってあっても、選んでいない行の理由は空', placeWhy(ball, undefined, [], undefined, { closed: true }), { place: 'main', why: '' })
+check('点の ⚙ を切った', paneClosed([row(1, { pane: { on: false } }), area], handlesOf), true)
+check('一度も入れていない点・入れた点・点の無い図は、切ったのではない', [[row(1), area], [row(1, { pane: { on: true } }), area], [area]].map((l) => paneClosed(l, handlesOf)), [false, false, false])
+check('切った点の行を隠した・消した・動かせなくなったら、切ったのではない（選んだ行で開く）', [
+  [row(1, { pane: { on: false }, visible: false }), area],
+  [area],
+  [row(3, { pane: { on: false } }), area],
+].map((l) => paneClosed(l, handlesOf)), [false, false, false])
+// 点の行を後から足す・消す: 足せば束ねた文字の振り分け、消せば選んだ行だけ
+const cased = [area, spot, ball]
+check('点の行を足す前', cased.map(noPoint), ['pane', 'pane', 'main'])
+check('点の行を足した後', cased.map((it) => placeOf(it, row(2, { pane: { on: true } }), ['s'])), ['pane', 'pane', 'pane'])
+// 開いた直後: 点の行の計算が届くまで、選んだ行だけでは開かない（点の行の範囲・大きさで開く）
+check('点の行を待つ', panePending([area, row(1, { latex: '(p,q)', pane: { on: true } })]), true)
+check('待たない: 計算が届いた・誤り・隠した・空・点の設定が無い', [
+  { kind: '点' }, { error: 'x' }, { visible: false }, { latex: '' }, { pane: undefined },
+].map((p) => panePending([area, row(1, { latex: '(p,q)', pane: { on: true }, ...p } as Partial<PlotItem>)])), [false, false, false, false, false])
+// 範囲・大きさの欄を持つ行: 書いてある最初の行、無ければ見えている最初の行。行の順を替えても・隠しても、書いた範囲のまま
+const pick = (l: PlotItem[]) => paneSettingsRow(l, (it) => noPoint(it) === 'pane')?.id
+const ranged = { ...spot, pane: { range: ['0', '1', '0', '1'] as PaneRange } }
+check('欄の行: 最初の行', pick([ball, area, spot]), 21)
+check('欄の行: 最初の行が隠れていれば次', pick([{ ...area, visible: false }, spot]), 22)
+check('欄の行: 範囲を書いた行が先', pick([area, ranged]), 22)
+check('欄の行: 順を替えても範囲を書いた行', pick([ranged, area]), 22)
+check('欄の行: 範囲を書いた行を隠しても、小窓の範囲は変わらない', pick([area, { ...ranged, visible: false }]), 22)
+check('欄の行: 大きさだけでも', pick([area, { ...spot, pane: { size: 'm' as const } }]), 22)
+check('欄の行: 小窓の行を消した・全部隠したら無い（小窓を閉じる）', [pick([ball]), pick([{ ...area, visible: false }, { ...ranged, visible: false }]), pick([])], [undefined, undefined, undefined])
+// 値の札: 小窓の行が使うスライダー（2 つまで。3 つ以上は札に収まらないので出さない）
+check('札の文字: 使うスライダー', paneLabelNames([area, spot], ['a', 's']), ['s'])
+check('札の文字: スライダーでない文字（媒介変数など）は出さない', paneLabelNames([row(30, { usedParams: ['s'], params: ['t'] })], ['s']), ['s'])
+check('札の文字: 2 つは行の順', paneLabelNames([row(30, { usedParams: ['b'] }), row(31, { usedParams: ['a', 'b'] })], ['a', 'b']), ['b', 'a'])
+check('札の文字: 3 つ以上・0 は出さない', [paneLabelNames([row(30, { usedParams: ['a', 'b', 'c'] })], ['a', 'b', 'c']), paneLabelNames([area], ['a'])], [[], []])
+
 // ---- 位置（右下に積む・収まらなければ左下）----
 const M = PANE_MARGIN
 check('何も無ければ右下', paneBox('s', false, 0, 800), { w: 240, h: 180, right: M, bottom: M })
@@ -150,6 +204,12 @@ check('保存: 小（既定）は残さない', savedPane({ on: true, size: 's' 
 check('保存: 知らない大きさは残さない', savedPane({ on: true, size: 'xl' }), { on: true })
 check('保存: 余計な欄（追従・動かした範囲）は落とす', savedPane({ on: true, follow: true, view: [0, 1, 0, 1] }), { on: true })
 check('保存: 元の配列を共有しない', savedPane({ on: true, range: r01 })?.range !== r01, true)
+// 小窓を選んだ行（文書 25 の FV14a）は、on が無くても範囲・大きさを残す。点の ⚙ を切ったことも、小窓を選んだ行があれば残す（呼ぶ側が keep を渡す）
+check('保存: 小窓を選んだ行の範囲と大きさ', savedPane({ range: r01, size: 'm' }, undefined, true), { range: r01, size: 'm' })
+check('保存: 小窓を選んだ行で、何も書いていなければ残さない', [savedPane({}, undefined, true), savedPane({ size: 's' }, undefined, true), savedPane({ range: ['', '', '', ''] }, undefined, true)], [undefined, undefined, undefined])
+check('保存: 点の ⚙ を切った', savedPane({ on: false, size: 'l' }, undefined, true), { on: false, size: 'l' })
+check('保存: 壊れた on は落とす', savedPane({ on: 'yes', size: 'huge' }, undefined, true), undefined)
+check('保存: 入れた点は keep によらず同じ', savedPane({ on: true, range: r01, size: 'm' }, undefined, true), { on: true, range: r01, size: 'm' })
 check('出す場所', [savedPlace('pane'), savedPlace('main'), savedPlace('auto'), savedPlace(undefined), savedPlace(1)], ['pane', 'main', undefined, undefined, undefined])
 check('欄が全部ある', [paneRangeFilled(r01), paneRangeFilled(['0', '1', '0', '']), paneRangeFilled(undefined)], [true, false, false])
 check('範囲: 読めた', paneRangeOf([0, 1, -2, 2], ['x', 'y']), { range: [0, 1, -2, 2] })

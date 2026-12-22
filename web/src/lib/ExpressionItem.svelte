@@ -66,6 +66,7 @@
   import { valueGradient } from './valueColor'
   import SliceGraph from './SliceGraph.svelte'
   import type { SliceAreaData } from './sliceArea'
+  import type { PaneFieldsView, PanePlaceView } from './paramPane'
   import { BANDS_DEFAULT, BANDS_MAX, BANDS_MIN, bandEdges, bandStep, bandValue } from './bands'
   import { STORY_SPEEDS } from './integralStory'
   import { kindGhosts, kindText } from './kindReserve'
@@ -171,24 +172,13 @@
      * 点の行の ⚙「この点で小窓を動かす」（文書 18 の PP1。動かせる点の行と、入れている行だけ）。note は下の 1 行（今の様子・作れない理由）。
      * 入れていて動かせる点なら、表示範囲の欄（range。空の所は home を薄く出す）・欄の下の 1 行（rangeNote）・大きさ（size。狭い画面はどれも 160 × 120）も（PP3）
      */
-    paneOption?: {
-      on: boolean
-      note: string
-      range?: [string, string, string, string]
-      home?: [string, string, string, string]
-      axes?: [string, string]
-      rangeNote?: string
-      /** 範囲の欄の決めていない名前（「a のスライダーを追加」。文書 20 の PF1） */
-      rangeMissing?: string[]
-      size?: 's' | 'm' | 'l'
-      narrow?: boolean
-    }
+    paneOption?: { on: boolean; note: string } & Partial<PaneFieldsView>
     onPane?: (on: boolean) => void
     /** 小窓の表示範囲の欄（k: 0 横の最小・1 横の最大・2 縦の最小・3 縦の最大）・大きさを変えた（PP3） */
     onPaneRange?: (k: number, text: string) => void
     onPaneSize?: (size: 's' | 'm' | 'l') => void
-    /** 小窓を出す点があるときの、この行の「出す場所」（選んだもの）と今の場所の理由の 1 行（文書 18 の D2） */
-    panePlace?: { choice: 'auto' | 'pane' | 'main'; why: string }
+    /** この行の「出す場所」（選んだもの）と今の場所の理由の 1 行（文書 18 の D2）。点の行が無い小窓では、範囲・大きさの欄も（文書 25 の FV14a） */
+    panePlace?: PanePlaceView
     onPlace?: (place: 'pane' | 'main' | undefined) => void
     /** 媒介変数が4つ以上の図形の、面を描く所の分割数を変えたとき */
     onLayers: (layers: number) => void
@@ -1515,6 +1505,40 @@
         chars={5} value={item.lineWidth} label="線の太さ" suffix=" px" onChange={onLineWidth} {...fieldProps('lineWidth')} />
     </span>
   </div>
+{/snippet}
+
+<!-- 小窓の表示範囲（空なら設定の表示範囲）と大きさ（文書 18 の PP3）: 小窓を出す点の行か、点の行が無い小窓で欄を持つ行（文書 25 の FV14a） -->
+{#snippet paneFields(o: PaneFieldsView)}
+  {#each o.axes as name, a (a)}
+    <div class="param-range">
+      <MathInput small value={o.range[2 * a]} placeholder={o.home[2 * a]} label="小窓の {name} の最小" onInput={(v) => onPaneRange?.(2 * a, v)} />
+      <span>≤ {name} ≤</span>
+      <MathInput small value={o.range[2 * a + 1]} placeholder={o.home[2 * a + 1]} label="小窓の {name} の最大" onInput={(v) => onPaneRange?.(2 * a + 1, v)} />
+    </div>
+  {/each}
+  <!-- 欄の下の 1 行。a などの決めていない名前なら「a のスライダーを追加」（文書 20 の PF1。BF23 と同じボタン。⚙ の欄なので一覧の一番上に足す（D5）。2 行の高さの中に収める） -->
+  <p class="hint pane-note two">
+    {o.rangeNote}
+    {#each addButtons(o.rangeMissing ?? [], o.range.join(' ')) as b (b.label)}
+      <button type="button" class="pane-add" onclick={() => [...b.names].reverse().forEach((n) => (onFieldAddSlider ? onFieldAddSlider(n, false) : onAddSlider(n)))}>{b.label}</button>
+    {/each}
+  </p>
+  <div class="sliders">
+    <span class="label">小窓の大きさ</span>
+    <select
+      value={o.size}
+      aria-label="小窓の大きさ"
+      onchange={(e) => {
+        const v = e.currentTarget.value
+        onPaneSize?.(v === 'm' || v === 'l' ? v : 's')
+      }}
+    >
+      <option value="s">小（240 × 180）</option>
+      <option value="m">中（360 × 270）</option>
+      <option value="l">大（480 × 360）</option>
+    </select>
+  </div>
+  <p class="hint pane-note">{o.narrow ? '狭い画面では、どれも 160 × 120 で出します' : ''}</p>
 {/snippet}
 
 <!--
@@ -4865,40 +4889,7 @@
             </label>
             <p class="hint pane-note">{paneOption.note}</p>
             <!-- 小窓の表示範囲（空なら設定の表示範囲）と大きさ（PP3）: 入れた点の行だけ。チェックより下に出すので、チェックの位置は変わらない -->
-            {#if paneOption.range && paneOption.home && paneOption.axes && onPaneRange && onPaneSize}
-              {@const pr = paneOption.range}
-              {@const ph = paneOption.home}
-              {#each paneOption.axes as name, a (a)}
-                <div class="param-range">
-                  <MathInput small value={pr[2 * a]} placeholder={ph[2 * a]} label="小窓の {name} の最小" onInput={(v) => onPaneRange(2 * a, v)} />
-                  <span>≤ {name} ≤</span>
-                  <MathInput small value={pr[2 * a + 1]} placeholder={ph[2 * a + 1]} label="小窓の {name} の最大" onInput={(v) => onPaneRange(2 * a + 1, v)} />
-                </div>
-              {/each}
-              <!-- 欄の下の 1 行。a などの決めていない名前なら「a のスライダーを追加」（文書 20 の PF1。BF23 と同じボタン。⚙ の欄なので一覧の一番上に足す（D5）。2 行の高さの中に収める） -->
-              <p class="hint pane-note two">
-                {paneOption.rangeNote ?? ''}
-                {#each addButtons(paneOption.rangeMissing ?? [], pr.join(' ')) as b (b.label)}
-                  <button type="button" class="pane-add" onclick={() => [...b.names].reverse().forEach((n) => (onFieldAddSlider ? onFieldAddSlider(n, false) : onAddSlider(n)))}>{b.label}</button>
-                {/each}
-              </p>
-              <div class="sliders">
-                <span class="label">小窓の大きさ</span>
-                <select
-                  value={paneOption.size ?? 's'}
-                  aria-label="小窓の大きさ"
-                  onchange={(e) => {
-                    const v = e.currentTarget.value
-                    onPaneSize(v === 'm' || v === 'l' ? v : 's')
-                  }}
-                >
-                  <option value="s">小（240 × 180）</option>
-                  <option value="m">中（360 × 270）</option>
-                  <option value="l">大（480 × 360）</option>
-                </select>
-              </div>
-              <p class="hint pane-note">{paneOption.narrow ? '狭い画面では、どれも 160 × 120 で出します' : ''}</p>
-            {/if}
+            {#if paneOption.range}{@render paneFields(paneOption as PaneFieldsView)}{/if}
           {/if}
           {#if panePlace && onPlace}
             <div class="sliders">
@@ -4911,12 +4902,14 @@
                   onPlace(v === 'pane' || v === 'main' ? v : undefined)
                 }}
               >
-                <option value="auto">自動（点の文字を使う行は小窓）</option>
+                <option value="auto">{panePlace.point ? '自動（点の文字を使う行は小窓）' : '自動（本体）'}</option>
                 <option value="pane">小窓</option>
                 <option value="main">本体</option>
               </select>
             </div>
             <p class="hint pane-note">{panePlace.why}</p>
+            <!-- 点の行が無い小窓の範囲・大きさ（文書 25 の FV14a）: 選ぶ欄より下に出すので、選んでも欄の位置は変わらない -->
+            {#if panePlace.fields}{@render paneFields(panePlace.fields)}{/if}
           {/if}
           <!-- 分野ごとの見方の項目（文書 25。機能の ⚙・点を足す・式の下の欄のスイッチ）。そのスイッチは押しても動かない下の端 -->
           <ViewSettings {item} {onView} ask={onAskView} field={fieldProps} addable={pointsAddable} adding={addingPoints} {onAddPoints} />

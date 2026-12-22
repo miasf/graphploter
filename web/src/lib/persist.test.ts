@@ -106,6 +106,22 @@ const view = { cx: 1.9937718294715, cy: -0.0123456789012345, height: 0.021337000
     check(its, paneState.items)
     check(its.map((it) => [savedPane(it.pane), savedPlace(it.place)]), [[{ on: true, range: ['0', '1', '0', '1'], size: 'm' }, undefined], [undefined, 'pane'], [undefined, undefined]])
   }
+  // 点の行が無い小窓（文書 25 の FV14a）: 小窓を選んだ行の範囲・大きさと、3D 表示が、共有リンク・保存を往復しても残る
+  const figureState = {
+    ...base(),
+    flat: false,
+    items: [
+      { latex: 'x^2+y^2+z^2\\le1,z\\le s' },
+      { latex: 'y=x^2', place: 'pane', pane: { range: ['-1', '1', '0', '5'], size: 'm' } },
+      { latex: '(s,s^2)', place: 'pane' },
+    ],
+  } as unknown as SavedState
+  for (const back of [await decodeState(await encodeState(figureState)), (saveGraph('g3', figureState), loadGraph('g3'))]) {
+    ok(isState(back), '点の行が無い小窓の状態')
+    const s = back as SavedState
+    check([s.flat, s.items], [false, figureState.items])
+    check(s.items.map((it) => [savedPane(it.pane, undefined, true), savedPlace(it.place)]), [[undefined, undefined], [{ range: ['-1', '1', '0', '5'], size: 'm' }, 'pane'], [undefined, 'pane']])
+  }
   // 古い保存データの行（pane・place なし）: 開いた後も無い（小窓は出さない・出す場所は自動）
   const oldItems = ((await decodeState(await encodeState(base()))) as SavedState).items
   ok(isState({ ...base(), items: oldItems }), '古い行')
