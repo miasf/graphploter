@@ -945,6 +945,31 @@ pub(crate) fn branches(x: &mut Expander, e: &Expr, var: &str) -> Result<Vec<Bran
     Ok(out)
 }
 
+/// 文字 `vars` がどれも有理数（`rational`）・どれも無理数のときの、展開した式（測度 0 の点を除く積分・点の重みでの値。`views/lebesgue.rs`）
+pub(crate) fn classed(x: &Expander, e: &Expr, vars: &[&str], rational: bool) -> Result<Expr, String> {
+    let class = if rational { Class::Rational } else { Class::Irrational };
+    let group = |v: &&str| {
+        let sym = format!("?{v}");
+        Group { key: sym.clone(), place: Rc::new(Place::Line { pieces: Vec::new(), class, complete: true }), syms: vec![sym] }
+    };
+    let body = e.substitute(&|n| vars.contains(&n).then(|| Expr::Var(format!("?{n}"))));
+    let list = leaves(x, &body, Mode { groups: vars.iter().map(group).collect(), ..Default::default() })?.ok_or("有理数・無理数の場合分けが多すぎます")?;
+    let one = list.into_iter().next().ok_or("内部エラー: 場合分け")?;
+    Ok(one.e.substitute(&|n| n.strip_prefix('?').filter(|v| vars.contains(v)).map(|v| Expr::Var(v.into()))))
+}
+
+/// 座標 `names` の式を、平面・空間の集合の全部で動かした範囲
+pub(crate) fn reach_in(x: &mut Expander, e: &Expr, names: &[&str], set: &SetE) -> Result<Reach, String> {
+    let place = super::place::place(x, set)?;
+    if place.dims() != names.len() {
+        return Err("集合の次元が、式の座標の数と違います".into());
+    }
+    let syms: Vec<String> = names.iter().map(|n| format!("?{n}")).collect();
+    let g = Group { key: syms[0].clone(), place: Rc::new(place), syms };
+    let body = e.substitute(&|v| names.contains(&v).then(|| Expr::Var(format!("?{v}"))));
+    solve(x, &body, Mode { groups: vec![g], whole: true, ..Default::default() })?.map(|r| r.0).ok_or_else(|| "範囲を計算できません".into())
+}
+
 /// 文字 `var` を `place` の全部で動かした範囲。`var` を使わない式は、その値
 fn moved(x: &mut Expander, e: &Expr, var: &str, place: Place) -> Result<Option<(Reach, Vec<Group>)>, String> {
     if place.dims() != 1 {

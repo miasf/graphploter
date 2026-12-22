@@ -51,7 +51,7 @@ impl Classes {
         Classes { whole: s.clone(), rational: s.clone(), irrational: s }
     }
 
-    fn empty() -> Classes {
+    pub fn empty() -> Classes {
         Classes::same(LineSet::empty())
     }
 
@@ -81,6 +81,11 @@ impl Classes {
         let lo = spans().map(|s| s.lo).min_by(f64::total_cmp)?;
         let hi = spans().map(|s| s.hi).max_by(f64::total_cmp)?;
         Some(Span::closed(lo, hi))
+    }
+
+    /// 全部を含む範囲の両端（空なら None）
+    pub fn reach(&self) -> Option<(f64, f64)> {
+        self.hull().map(|h| (h.lo, h.hi))
     }
 
     pub fn is_empty(&self) -> bool {
@@ -162,7 +167,7 @@ pub(super) fn resolved(s: &SetE, params: &Params) -> SetE {
 }
 
 /// 集合に ℚ が出てくるか（名前は定義をたどる）
-fn rational_inside(f: &Formula, depth: usize) -> bool {
+pub(super) fn rational_inside(f: &Formula, depth: usize) -> bool {
     fn set(s: &SetE, depth: usize) -> bool {
         if depth > DEEP {
             return false;
@@ -650,6 +655,20 @@ impl<'a> Sets<'a> {
         self.countable_at(s, 0)
     }
 
+    /// なめらかな定数でない式の 0 点だけの集合（$\{x\mid\sin x=0\}$。離れた点の並びなので可算）か。区間の並びにできなかった集合の長さに使う
+    pub fn discrete(&self, s: &SetE) -> bool {
+        match resolved(s, self.params) {
+            SetE::Union(a, b) => [a, b].iter().all(|s| self.countable(s) || self.discrete(s)),
+            SetE::Inter(a, b) => [a, b].iter().any(|s| self.countable(s) || self.discrete(s)),
+            SetE::Builder { point: Expr::Var(v), cond } => {
+                let mut parts = Vec::new();
+                crate::relation::conjuncts(&cond, &mut parts);
+                parts.iter().any(|f| matches!(f, Formula::Chain(c) if c.rels == [Rel::Eq] && thin(&sub(c.exprs[0].clone(), c.exprs[1].clone()), &[&v], self.params)))
+            }
+            _ => false,
+        }
+    }
+
     fn countable_at(&self, s: &SetE, depth: usize) -> bool {
         if depth > DEEP {
             return false;
@@ -760,7 +779,7 @@ fn smooth(e: &Expr) -> bool {
 }
 
 /// 等式 `d = 0` の成り立つ所が、長さ・面積 0 と言えるか（折れ・跳びの無い、定数でない式）
-fn thin(d: &Expr, names: &[&str], params: &Params) -> bool {
+pub(super) fn thin(d: &Expr, names: &[&str], params: &Params) -> bool {
     let Ok(d) = crate::expand::expand(d, params) else { return false };
     if !smooth(&d) || !names.iter().any(|n| d.uses_var(n)) {
         return false;

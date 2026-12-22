@@ -1,0 +1,709 @@
+//! ルベーグ積分 $\int_A f\,d\mu$・ほとんど至る所（a.e.）・$L^p$ ノルム・ess sup・不連続点の集合（文書 28 の 2.7・2.7a・RL5）。
+//!
+//! `measure.rs` の子（集合の読み・測度の値・大きさの計算をそのまま使う）。命令の入口は `measure.rs` の `lebint`・`over_region`・`lpnorm`・`esssup` など。
+//!
+//! - `lebesgue/integral.rs`: $f$ の正の部分・負の部分の積分 [`Sides`]（密度・点の重み・数える測度・写した測度・積）と、水準集合の大きさ
+//! - `lebesgue/cloud.rs`: 平面・空間の領域で、限りなく大きくなる所と遠くを標本で調べる
+//! - `lebesgue/steps.rs`: 分布関数を、密度と跳びに分ける
+//! - `lebesgue/almost.rs`: `f=g a.e.` の行と、不連続点の集合
+//! - `lebesgue/norms.rs`: $L^p$ ノルム・ess sup・ess inf
+//! - `lebesgue/draw.rs`: 集合の上だけを塗る絵
+//!
+//! # ほかの機能から引く入口（値域を刻む絵・層の積み重ね。RL7）
+//!
+//! - [`asked`]: 行の式から、積分の頼み [`Ask`]（`f`・測度・範囲・次元）
+//! - [`Ask::sides`]: 正の部分・負の部分・差（[`Sides`]）。[`Ask::value`]: 値と知らせる文（できなければ誤り）
+//! - [`Ask::level`]: $\mu(\{x\in A\mid f(x)>t\})$（関係は `Rel`。t は式）
+//! - [`Ask::almost`]: 測度 0 の点を除いた $f$ の式（$\mathbf1_{\mathbb Q}$ は 0）
+//!
+//! # 決まり
+//!
+//! - 関数は**展開する前の式**で持つ。有理数かどうかの答えが、長さで積分するとき（ほとんど全部の点は無理数）と、点の重みでの値（$\delta_{1/3}$）で違うため
+//! - $dx$ と書いた積分は今までどおり広義の積分（正の部分と負の部分に分けない）。$\mathbf1_{\mathbb Q}$ があれば測度 0 の点を除いた値にして、
+//!   リーマン積分では値が無いことを添える（D3）
+//! - 有限か ∞ かが決まらなければ、「数値では決められません」
+
+use super::exprs::{self, num, var};
+use super::mass::{Mass, Measure, Meter, COORDS};
+use super::sets::{self, Sets};
+use super::{short, tail};
+use crate::eval::Params;
+use crate::expand::{Expander, Val};
+use crate::functions::Func;
+use crate::parser::{BinOp, Expr, Formula, Rel, SetE};
+use crate::views::choice::reach::classed;
+
+#[path = "lebesgue/almost.rs"]
+pub(super) mod almost;
+#[path = "lebesgue/cloud.rs"]
+mod cloud;
+#[path = "lebesgue/draw.rs"]
+pub(super) mod draw;
+#[path = "lebesgue/integral.rs"]
+mod integral;
+#[path = "lebesgue/norms.rs"]
+pub(super) mod norms;
+#[path = "lebesgue/steps.rs"]
+mod steps;
+
+pub(crate) use integral::Sides;
+
+/// 両側が ∞ のときの誤り
+pub(super) const NOT_INTEGRABLE: &str = "ルベーグ積分できません（正の部分も負の部分も ∞）";
+
+// ---------------------------------------------------------------------------
+// 式の道具
+// ---------------------------------------------------------------------------
+
+/// 座標 x, y, z に、一度に式を入れる
+fn put_coords(e: &Expr, at: &[Expr]) -> Expr {
+    e.substitute(&|v| COORDS.iter().position(|c| *c == v).and_then(|k| at.get(k).cloned()))
+}
+
+fn uses_coords(e: &Expr, dim: usize) -> bool {
+    COORDS[..dim.min(3)].iter().any(|n| e.uses_var(n))
+}
+
+/// 短い小数で書ける数なら分数の式、ほかは数のまま
+fn exactly(v: f64) -> Expr {
+    if v.fract() == 0.0 || !v.is_finite() {
+        return num(v);
+    }
+    for q in 2..=1000u32 {
+        let p = v * f64::from(q);
+        if (p - p.round()).abs() <= 4.0 * f64::EPSILON * p.abs() && p.abs() < 1e6 {
+            return exprs::div(num(p.round()), num(f64::from(q)));
+        }
+    }
+    num(v)
+}
+
+/// 式に、計算の途中で丸めた数（1.5707963…）が入っているか（厳密値の道へ渡さない）
+fn rounded(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    e.rewrite(&|n| {
+        if let Expr::Num(v) = n {
+            found.set(found.get() || v.fract() != 0.0 && format!("{}", v.abs()).len() > 10);
+        }
+        None
+    });
+    found.get()
+}
+
+/// 場合分けを、点の集まりだけの場合（$x=1$）を除き、数だけの条件を決めて、短くしたもの。`names` が空なら、点での値
+fn simple(e: &Expr, names: &[&str], params: &Params) -> Expr {
+    let go = |e: &Expr| simple(e, names, params);
+    let e = match e {
+        Expr::Neg(a) => return crate::diff::neg(go(a)),
+        Expr::Bin(op, a, b) => {
+            let (a, b) = (go(a), go(b));
+            return match op {
+                BinOp::Add => crate::diff::add(a, b),
+                BinOp::Sub => crate::diff::sub(a, b),
+                BinOp::Mul => crate::diff::mul(a, b),
+                BinOp::Div => crate::diff::div(a, b),
+                BinOp::Pow => Expr::Bin(*op, Box::new(a), Box::new(b)),
+            };
+        }
+        Expr::Call(f, args) if *f != Func::Piece => return Expr::Call(*f, args.iter().map(go).collect()),
+        e => e,
+    };
+    let Expr::Call(Func::Piece, args) = e else { return e.clone() };
+    let free = |m: &Expr| names.iter().any(|n| m.uses_var(n));
+    // 点の集まりの上でだけ 0 になる −|d|・|d|
+    let thin = |m: &Expr| match m {
+        Expr::Neg(a) => matches!(&**a, Expr::Call(Func::Abs, d) if free(&d[0]) && sets::thin(&d[0], names, params)),
+        _ => false,
+    };
+    let away = |m: &Expr| matches!(m, Expr::Call(Func::Abs, d) if free(&d[0]) && sets::thin(&d[0], names, params));
+    let mut out: Vec<Expr> = Vec::new();
+    let mut k = 0;
+    while k + 2 < args.len() {
+        let (Expr::Num(n), Expr::Num(strict)) = (&args[k], &args[k + 1]) else { return e.clone() };
+        let (n, strict) = (*n as usize, *strict as u64);
+        let Some(value) = args.get(k + 2 + n) else { return e.clone() };
+        let mut left = Vec::new();
+        let mut never = false;
+        for (j, m) in args[k + 2..k + 2 + n].iter().enumerate() {
+            let m = &go(m);
+            let open = strict >> j & 1 == 1;
+            if thin(m) || !free(m) && exprs::value(m, params).is_some_and(|v| if open { v <= 0.0 } else { v < 0.0 }) {
+                never = true;
+            } else if !(away(m) || !free(m) && exprs::value(m, params).is_some()) {
+                left.push((m.clone(), open));
+            }
+        }
+        k += n + 3;
+        if never {
+            continue;
+        }
+        if left.is_empty() && out.is_empty() {
+            return go(value);
+        }
+        let bits = left.iter().enumerate().fold(0u64, |b, (j, l)| b | u64::from(l.1) << j);
+        out.extend([num(left.len() as f64), num(bits as f64)]);
+        let last = left.is_empty();
+        out.extend(left.into_iter().map(|l| l.0));
+        out.push(go(value));
+        if last {
+            break;
+        }
+    }
+    if out.is_empty() { num(f64::NAN) } else { Expr::Call(Func::Piece, out) }
+}
+
+/// 数だけの場合分けを決めたもの
+fn settled(e: &Expr, params: &Params) -> Expr {
+    simple(e, &[], params)
+}
+
+/// 座標が無理数のとき（ほとんど全部の点）の、展開した式
+fn generic(x: &Expander, e: &Expr, dim: usize) -> Result<Expr, String> {
+    classed(x, e, &COORDS[..dim.min(3)], false)
+}
+
+/// 座標が有理数のときの、展開した式
+fn at_rationals(x: &Expander, e: &Expr, dim: usize) -> Result<Expr, String> {
+    classed(x, e, &COORDS[..dim.min(3)], true)
+}
+
+/// 測度 0 の点を除いた式（長さ・面積で積分するときに使う）
+fn almost(x: &Expander, e: &Expr, dim: usize) -> Result<Expr, String> {
+    Ok(simple(&generic(x, e, dim)?, &COORDS[..dim.min(3)], x.params))
+}
+
+/// 有理数かどうかで値が変わる式か
+fn asks_rational(x: &Expander, e: &Expr, dim: usize) -> Result<bool, String> {
+    Ok(generic(x, e, dim)? != at_rationals(x, e, dim)?)
+}
+
+/// 番号 n の式の値が、いつも有理数か（四則と整数乗だけ）
+fn rational_terms(e: &Expr, n: &str) -> bool {
+    match e {
+        Expr::Var(v) => v == n,
+        Expr::Num(v) => v.is_finite() && !rounded(e),
+        Expr::Neg(a) => rational_terms(a, n),
+        Expr::Bin(BinOp::Pow, a, b) => rational_terms(a, n) && matches!(**b, Expr::Num(k) if k.fract() == 0.0),
+        Expr::Bin(_, a, b) => rational_terms(a, n) && rational_terms(b, n),
+        _ => false,
+    }
+}
+
+/// 番号で並べた点の集合 $\{a(n)\mid n\in\mathbb N\}$ の、番号の名前・初め・差・点の式。同じ値が 2 度出ないと分かるときだけ
+fn numbered_points(s: &SetE, sets: &Sets, params: &Params) -> Option<(String, i64, i64, Expr)> {
+    let s = sets::resolved(s, params);
+    let SetE::Builder { point, cond } = &s else { return None };
+    if matches!(point, Expr::Var(_)) {
+        return None;
+    }
+    let l = sets.listed(&s).filter(|l| l.endless && l.fraction)?;
+    let steady = |up: bool| l.values.iter().chain(&l.far).collect::<Vec<_>>().windows(2).all(|w| if up { w[0] < w[1] } else { w[0] > w[1] });
+    if !steady(true) && !steady(false) {
+        return None;
+    }
+    let names = crate::bound::names(point, cond, &crate::expand::is_slider);
+    let [n] = names.as_slice() else { return None };
+    let (from, step) = tail::endless_count(n, cond, params)?;
+    Some((n.clone(), from, step, point.clone()))
+}
+
+/// 1 次元の並び `A=[0,1]` で決めた名前を、集合の位置では閉区間に
+pub(super) fn named(s: &SetE) -> SetE {
+    let two = |a: &SetE, b: &SetE, f: fn(Box<SetE>, Box<SetE>) -> SetE| f(Box::new(named(a)), Box::new(named(b)));
+    match s {
+        SetE::Named(n) if crate::expand::set_def(n).is_none() => interval_row(n).unwrap_or_else(|| s.clone()),
+        SetE::Union(a, b) => two(a, b, SetE::Union),
+        SetE::Inter(a, b) => two(a, b, SetE::Inter),
+        SetE::Diff(a, b) => two(a, b, SetE::Diff),
+        SetE::SymDiff(a, b) => two(a, b, SetE::SymDiff),
+        SetE::Complement(a) => SetE::Complement(Box::new(named(a))),
+        SetE::Product(v) => SetE::Product(v.iter().map(named).collect()),
+        s => s.clone(),
+    }
+}
+
+/// 行 `A=[a,b]`（数 2 つの並び）の閉区間
+fn interval_row(name: &str) -> Option<SetE> {
+    let defs = crate::expand::current_defs();
+    let line = defs.views.lines().into_iter().find(|l| l.split_once('=').is_some_and(|(n, _)| crate::expand::set_def_name(n) == name))?.to_string();
+    let right = line.split_once('=')?.1.trim();
+    match crate::parser::parse_with(right, &crate::expand::names()).ok()? {
+        Expr::List(v) if v.len() == 2 => {
+            crate::expand::note_used(name);
+            Some(SetE::closed(v[0].clone(), v[1].clone()))
+        }
+        _ => None,
+    }
+}
+
+/// 関数の名前だけの所（$\int f\,d\mu$・$\lvert f-g\rvert$・$\mathbf1_A$）に、座標を入れる
+fn spelled(x: &mut Expander, f: &Expr, dim: usize) -> Result<Expr, String> {
+    let at = || COORDS[..dim].iter().map(|n| var(n)).collect::<Vec<Expr>>();
+    let wrong = std::cell::Cell::new(None);
+    let own = |v: &str| !x.params.contains_key(v);
+    let out = f.rewrite(&|n| match n {
+        Expr::Var(v) if own(v) => match crate::expand::function_arity(v) {
+            Some(k) => {
+                if k != dim {
+                    wrong.set(Some(k));
+                }
+                Some(Expr::Apply { name: v.clone(), primes: 0, args: at() })
+            }
+            None => {
+                let set = v.strip_prefix("one_").filter(|_| x.defs.get(v).is_none())?;
+                let set = match set {
+                    "Q" => "ℚ".to_string(),
+                    "Z" => "ℤ".into(),
+                    "N" => "ℕ".into(),
+                    "R" => "ℝ".into(),
+                    s => crate::views::written(s),
+                };
+                let point = if dim == 1 { "x".to_string() } else { format!("({})", COORDS[..dim].join(",")) };
+                crate::parser::parse_with(&format!("@indicator(@cases(1,{point}∈{set};0))"), &crate::expand::names()).ok()
+            }
+        },
+        // f ∘ g・f + g の書き方
+        Expr::Op { op, .. } if op == "compose" => match crate::expand::isolated(|| Expander::new(x.defs, x.params).val(n)) {
+            Ok(Val::Fn { arity, body }) if arity == dim => Some(crate::expand::apply_body(&body, &at())),
+            _ => None,
+        },
+        _ => None,
+    });
+    if let Some(k) = wrong.get() {
+        return Err(format!("関数は {k} 変数ですが、積分する集合は {} です", ["", "数直線", "平面", "空間"][dim]));
+    }
+    Ok(out)
+}
+
+/// 式・スライダーに出てこない、Σ の番号の名前
+fn letters(e: &Expr, params: &Params) -> Vec<&'static str> {
+    ["n", "m", "k", "j", "p", "q", "r", "s"].into_iter().filter(|v| !e.uses_var(v) && !params.contains_key(*v)).chain(["lebindexa", "lebindexb"]).collect()
+}
+
+// ---------------------------------------------------------------------------
+// 積分の頼み
+// ---------------------------------------------------------------------------
+
+/// $\int_A f\,d\mu$ の頼み
+#[derive(Debug, Clone)]
+pub(crate) struct Ask {
+    /// 座標 x, y, z の式（展開する前）
+    pub f: Expr,
+    pub on: SetE,
+    pub measure: Measure,
+    /// 集合の次元
+    pub dim: usize,
+}
+
+impl Ask {
+    /// 動く文字 `v` の式か関数 `f` を、集合 `on` の上で
+    pub fn of(x: &mut Expander, f: &Expr, v: &str, on: &SetE, measure: Measure) -> Result<Ask, String> {
+        let mut on = named(on);
+        let own = measure.dim();
+        // 範囲を書かない ∫ f dμ は ℝ で届く。平面の測度なら ℝ²
+        let wide = if let Expr::Var(n) = f { crate::expand::function_arity(n).unwrap_or(own) } else { own };
+        if on == SetE::Numbers('ℝ') && wide > 1 && (own == wide || own == 0) {
+            on = SetE::Product(vec![SetE::Numbers('ℝ'); wide]);
+        }
+        let dim = match (Meter { x }).arity(&on)? {
+            0 => own.max(1),
+            d => d,
+        };
+        let name = |k: usize| ["", "数直線", "平面", "空間"].get(k).copied().unwrap_or("高い次元");
+        if own != 0 && own != dim {
+            return Err(format!("この測度は{}の測度なので、{}の集合の上では積分できません", name(own), name(dim)));
+        }
+        if dim > 3 {
+            return Err("4 次元以上の集合の上の積分は、まだ計算できません".into());
+        }
+        let f = if dim == 1 && v != "x" { exprs::put(f, v, &var("x")) } else { f.clone() };
+        let f = spelled(x, &f, dim)?;
+        // 値が数 1 つか（有理数かどうかは尋ねられない所なので、無理数のときの式で）
+        let open = generic(x, &f, dim)?;
+        if matches!(open, Expr::Tuple(_) | Expr::List(_) | Expr::Matrix { .. }) {
+            return Err("測度で積分する関数は、値が数 1 つのものにしてください".into());
+        }
+        if let Some(e) = crate::eval::param_error_in(&open, &COORDS[..dim], x.params) {
+            return Err(e);
+        }
+        Ok(Ask { f, on, measure, dim })
+    }
+
+    /// 正の部分・負の部分・差
+    pub fn sides(&self, x: &mut Expander) -> Result<Sides, String> {
+        (Meter { x }).sides_of(&self.measure, &self.on, &self.f, self.dim)
+    }
+
+    /// $\mu(\{x\in A\mid f(x)\mathrel{r}t\})$
+    pub fn level(&self, x: &mut Expander, r: Rel, t: &Expr) -> Result<Mass, String> {
+        (Meter { x }).level(&self.measure, &self.on, &self.f, r, t, self.dim)
+    }
+
+    /// 測度 0 の点を除いた関数の式
+    pub fn almost(&self, x: &Expander) -> Result<Expr, String> {
+        almost(x, &self.f, self.dim)
+    }
+
+    /// 積分の値と、知らせる文
+    pub fn value(&self, x: &mut Expander) -> Result<Mass, String> {
+        let s = self.sides(x)?;
+        if s.plus.value.is_infinite() && s.minus.value.is_infinite() {
+            return Err(NOT_INTEGRABLE.into());
+        }
+        let mut out = s.total;
+        if s.plus.value.is_infinite() {
+            out = Mass { notes: out.notes, ..Mass::infinite() };
+        } else if s.minus.value.is_infinite() {
+            out = Mass { expr: num(f64::NEG_INFINITY), value: f64::NEG_INFINITY, exact: true, notes: out.notes };
+        }
+        let (p, m) = (s.plus.value, s.minus.value);
+        if out.value.is_finite() && out.value.abs() <= 1e-12 * (p + m) {
+            out.value = 0.0;
+        }
+        if p != 0.0 && m != 0.0 && !p.is_nan() && !m.is_nan() {
+            out.notes.insert(0, format!("正の部分 {}・負の部分 {} の差", short(p), short(m)));
+        }
+        if let Some(name) = &self.measure.assumed {
+            out.notes.insert(0, format!("{}で測りました（{name} を決めていないとき）", ["長さ", "長さ", "面積", "体積"][self.dim]));
+        }
+        if asks_rational(x, &self.f, self.dim).unwrap_or(false) && self.measure.parts.iter().any(|p| matches!(p.kind, super::mass::Kind::Density(_))) {
+            out.notes.push("有理数の点は可算個なので、そこでの値は長さの積分に関わらない".into());
+        }
+        out.notes.dedup();
+        Ok(out)
+    }
+}
+
+/// 積分を書いた行の式（$\int_Af\,d\mu$ だけ）から、頼みを作る。$dx$ と書いたものと、ほかの式は `None`
+pub(crate) fn asked(x: &mut Expander, e: &Expr) -> Option<Result<Ask, String>> {
+    match e {
+        Expr::Binder { op, var, args, body } if op == "lebint" => {
+            let [set, m] = args.as_slice() else { return None };
+            if matches!(m, Expr::Var(m) if m == "dx") {
+                return None;
+            }
+            let set = super::set_of(set)?;
+            Some(super::measure_value(x, m).and_then(|m| Ask::of(x, body, var, set, m)))
+        }
+        Expr::Op { op, args } if op == "intset" => {
+            let m = args.iter().find_map(by)?;
+            Some(super::measure_value(x, &var(&m)).and_then(|m| {
+                let (set, f) = region(args)?;
+                Ask::of(x, f, "x", &set, m)
+            }))
+        }
+        _ => None,
+    }
+}
+
+/// 印 `mode:by_mu` の測度の名前
+fn by(e: &Expr) -> Option<String> {
+    match e {
+        Expr::Op { op, .. } => op.strip_prefix("mode:by_").map(String::from),
+        _ => None,
+    }
+}
+
+/// `@intset` の引数 [変数の組, 条件…, 印…, 中身] の、集合と中身
+fn region(args: &[Expr]) -> Result<(SetE, &Expr), String> {
+    let (Some(point), Some(body)) = (args.first(), args.last()) else { return Err("内部エラー: 領域の積分の形".into()) };
+    let conds: Vec<&Expr> = args[1..args.len() - 1].iter().filter(|a| !matches!(a, Expr::Op { op, .. } if op.starts_with("mode:"))).collect();
+    // 点 ∈ A だけなら、集合そのもの（A が数直線の集合のこともある）
+    if let [Expr::Cond(f)] = conds.as_slice() {
+        if let Formula::In(p, s) = &**f {
+            if p == point {
+                return Ok((s.clone(), body));
+            }
+        }
+    }
+    let one = |e: &Expr| match e {
+        Expr::Cond(f) => Ok((**f).clone()),
+        Expr::Op { op, .. } if op.starts_with("rel:") => Ok(Formula::Chain(crate::parser::chain_of_rel(e.clone()))),
+        _ => Err("積分する範囲の条件を読めません".to_string()),
+    };
+    let f = conds.into_iter().map(one).collect::<Result<Vec<_>, _>>()?;
+    Ok((SetE::Builder { point: point.clone(), cond: Box::new(Formula::And(f)) }, body))
+}
+
+// ---------------------------------------------------------------------------
+// dx と書いた積分
+// ---------------------------------------------------------------------------
+
+/// $dx$ と書いた、数直線の集合の上の積分（広義の積分。正と負に分けない）
+fn plain(x: &mut Expander, f: &Expr, v: &str, on: &SetE) -> Result<Mass, String> {
+    let q = Ask::of(x, f, v, on, Measure::lebesgue())?;
+    if q.dim != 1 {
+        return Err("dx は、数直線の集合の上の積分に使ってください（平面の集合なら dA）".into());
+    }
+    let e = q.almost(x)?;
+    let part = super::mass::Part::new(super::mass::Kind::Density(e), 1);
+    let mut out = (Meter { x }).part(&part, &q.on, 1)?;
+    out.notes.retain(|n| !n.contains("長さに関わらない"));
+    if asks_rational(x, &q.f, 1)? {
+        out.notes.push(no_riemann(x, &q));
+    }
+    Ok(out)
+}
+
+/// $\mathbf1_{\mathbb Q}$ を使う関数の、リーマン積分についての 1 行
+fn no_riemann(x: &mut Expander, q: &Ask) -> String {
+    let spans = Sets::new(x.params).line(&q.on).map(|c| c.reach()).unwrap_or_default();
+    let ends = spans.filter(|(a, b)| a.is_finite() && b.is_finite() && a < b);
+    let found = ends.and_then(|(a, b)| crate::expand::isolated(|| crate::views::darboux::integrable(x, &q.f, "x", &num(a), &num(b))).ok());
+    riemann_line(found)
+}
+
+fn riemann_line(found: Option<crate::views::darboux::Integrable>) -> String {
+    let side = |v: Option<f64>| v.map_or("分かりません".into(), short);
+    match found {
+        Some(r) if r.equal == Some(false) => format!("測度 0 の点（有理数）を除いた値。リーマン積分では値がありません（上積分 {}・下積分 {}）", side(r.upper), side(r.lower)),
+        Some(r) if r.equal == Some(true) => "リーマン積分でも同じ値です".into(),
+        _ => "測度 0 の点（有理数）を除いた値".into(),
+    }
+}
+
+/// 式に ℚ の条件か、ℚ を使う関数があるか（早く返すための、式の形だけの確かめ）
+fn mentions_rational(e: &Expr, deep: usize) -> bool {
+    let found = std::cell::Cell::new(false);
+    fn in_set(s: &SetE) -> bool {
+        match s {
+            SetE::Numbers('ℚ') => true,
+            SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => in_set(a) || in_set(b),
+            SetE::Complement(a) => in_set(a),
+            SetE::Named(n) => sets::rational_inside(&Formula::Set(SetE::Named(n.clone())), 0),
+            _ => false,
+        }
+    }
+    fn in_formula(f: &Formula) -> bool {
+        match f {
+            Formula::In(_, s) => in_set(s),
+            Formula::Not(a) => in_formula(a),
+            Formula::And(v) | Formula::Or(v) => v.iter().any(in_formula),
+            _ => false,
+        }
+    }
+    let defs = crate::expand::current_defs();
+    e.rewrite(&|n| {
+        let hit = match n {
+            Expr::Cond(f) => in_formula(f),
+            Expr::Var(v) if v == "one_Q" => true,
+            Expr::Var(name) | Expr::Apply { name, .. } if deep < 8 => match defs.get(name) {
+                Some(crate::expand::Def::Function { body, .. }) => mentions_rational(body, deep + 1),
+                _ => false,
+            },
+            _ => false,
+        };
+        found.set(found.get() || hit);
+        None
+    });
+    found.get()
+}
+
+/// 引数の無い指示関数 $\mathbf1_{\mathbb Q}$ をそのまま書いた $\int_a^b\mathbf1_{\mathbb Q}\,dx$ の中身に、積分の文字を入れたもの（`expand.rs` の積分から。
+/// 今までは「決めていない文字」の誤り）。ほかの式は `None`
+pub(crate) fn spelled_body(x: &mut Expander, v: &str, body: &Expr) -> Option<Expr> {
+    let bare = |n: &str| n.starts_with("one_") && x.defs.get(n).is_none() && !x.params.contains_key(n);
+    let mut vars = Vec::new();
+    body.collect_vars(&mut vars);
+    if !vars.iter().any(|n| bare(n)) {
+        return None;
+    }
+    let f = spelled(x, body, 1).ok()?;
+    Some(if v == "x" { f } else { exprs::put(&f, "x", &var(v)) })
+}
+
+/// 今までの $\int_a^bf\,dx$ が計算できなかった式が $\mathbf1_{\mathbb Q}$ を使うものなら、測度 0 の点を除いた値の式（`expand.rs` の積分から）
+pub(crate) fn rational_integral(x: &mut Expander, v: &str, args: &[Expr], body: &Expr) -> Option<Result<Expr, String>> {
+    let (form, f) = rational_form(x, v, args, body)?;
+    let value = form.and_then(|form| x.scalar(&form));
+    if value.is_ok() {
+        let found = crate::expand::isolated(|| crate::views::darboux::integrable(x, &f, v, &args[0], &args[1])).ok();
+        crate::expand::add_note(&riemann_line(found));
+    }
+    Some(value)
+}
+
+/// [`rational_integral`] の、今までの節だけの式（厳密値の道にも渡す）と、関数の式
+fn rational_form(x: &mut Expander, v: &str, args: &[Expr], body: &Expr) -> Option<(Result<Expr, String>, Expr)> {
+    let [lo, hi] = args else { return None };
+    if !mentions_rational(body, 0) {
+        return None;
+    }
+    // 関数の名前だけの所には、積分の文字を入れる
+    let f = match spelled(x, body, 1) {
+        Ok(f) if v == "x" || f == *body => f,
+        _ => spelled(x, &exprs::put(body, v, &var("x")), 1).ok().map(|f| exprs::put(&f, "x", &var(v)))?,
+    };
+    let g = classed(x, &f, &[v], false).map(|g| simple(&g, &[v], x.params));
+    let int = |g: Expr| Expr::Binder { op: "int".into(), var: v.into(), args: vec![lo.clone(), hi.clone()], body: Box::new(g) };
+    Some((g.map(int), f))
+}
+
+/// 厳密値の道の $\int_a^b$ が答えられなかった式の、$\mathbf1_{\mathbb Q}$ を除いた形
+pub(crate) fn exact_integral(v: &str, args: &[Expr], body: &Expr, params: &Params) -> Option<Expr> {
+    let defs = crate::expand::current_defs();
+    let mut x = Expander::new(&defs, params);
+    rational_form(&mut x, v, args, body)?.0.ok()
+}
+
+// ---------------------------------------------------------------------------
+// 命令
+// ---------------------------------------------------------------------------
+
+/// 命令 `lebint` の値（絵・厳密値の欄も同じもの）。引数は [動く文字, 集合, 測度の式, 中身]
+fn lebint_mass(x: &mut Expander, args: &[Expr]) -> Result<Mass, String> {
+    let [Expr::Var(v), set, m, f] = args else { return Err("内部エラー: 測度の積分の形".into()) };
+    let set = super::set_of(set).ok_or("内部エラー: 集合の引数の形")?;
+    if matches!(m, Expr::Var(m) if m == "dx") {
+        return plain(x, f, v, set);
+    }
+    let m = super::measure_value(x, m)?;
+    Ask::of(x, f, v, set, m)?.value(x)
+}
+
+/// 大きさを、式の中の値にする
+pub(super) fn told(x: &mut Expander, m: Mass) -> Result<Val, String> {
+    m.notes.iter().for_each(|n| crate::expand::add_note(n));
+    if !m.exact {
+        crate::expand::mark_numeric();
+    }
+    // 0 は、丸めの残り（10⁻¹⁷）を出さない
+    if m.value.is_infinite() || m.value == 0.0 || rounded(&m.expr) {
+        return Ok(Val::S(num(m.value)));
+    }
+    x.val(&m.expr)
+}
+
+/// $\int_A f\,d\mu$
+pub(super) fn lebint(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    if let Some(v) = running(x, args) {
+        return v.map(Val::S);
+    }
+    let m = lebint_mass(x, args)?;
+    told(x, m)
+}
+
+/// 測度 μ を決めた図の $\int_Af\,d\mu$（`@intset` の引数）
+pub(super) fn over_region(x: &mut Expander, args: &[Expr]) -> Result<Expr, String> {
+    let m = over_region_mass(x, args)?;
+    match told(x, m)? {
+        Val::S(e) => Ok(e),
+        Val::Fn { .. } => Err("内部エラー: 積分の値の形".into()),
+    }
+}
+
+fn over_region_mass(x: &mut Expander, args: &[Expr]) -> Result<Mass, String> {
+    let whole = Expr::Op { op: "intset".into(), args: args.to_vec() };
+    asked(x, &whole).ok_or("内部エラー: 測度の積分の形")??.value(x)
+}
+
+/// $\int_Af\,dx$・$\int_Af\,d\mu$（μ を決めていない）の A が、行で決めた数直線の集合のとき（`expand.rs` の領域の積分から）。ほかは `None`
+pub(crate) fn over_line(x: &mut Expander, args: &[Expr]) -> Option<Result<Expr, String>> {
+    let m = line_mass(x, args)?;
+    Some(m.and_then(|m| told(x, m)).and_then(|v| match v {
+        Val::S(e) => Ok(e),
+        Val::Fn { .. } => Err("内部エラー: 積分の値の形".into()),
+    }))
+}
+
+fn line_mass(x: &mut Expander, args: &[Expr]) -> Option<Result<Mass, String>> {
+    let mode = |a: &Expr| match a {
+        Expr::Op { op, .. } => op.strip_prefix("mode:").map(String::from),
+        _ => None,
+    };
+    let modes: Vec<String> = args.iter().filter_map(mode).collect();
+    let [d] = modes.as_slice() else { return None };
+    let letter = d.strip_prefix("d_").filter(|d| *d == "A" || d.len() == 1 && d.starts_with(|c: char| c.is_ascii_lowercase()) && !matches!(*d, "z" | "s"))?;
+    let (set, f) = region(args).ok()?;
+    if !matches!(set, SetE::Named(_)) {
+        return None;
+    }
+    let set = named(&set);
+    if crate::logic::arity(&set, &crate::expand::set_def) != Ok(1) {
+        return None;
+    }
+    Some(if letter == "A" {
+        // 決めていない μ での積分
+        let m = Measure { assumed: Some("μ".into()), ..Measure::lebesgue() };
+        Ask::of(x, f, "x", &set, m).and_then(|q| q.value(x))
+    } else {
+        plain(x, f, letter, &set)
+    })
+}
+
+/// 端に座標を使う $\int_{[0,x]}f\,d\mu$: 密度は ∫、点の重みは越えた所から足す。ほかの形は `None`
+fn running(x: &mut Expander, args: &[Expr]) -> Option<Result<Expr, String>> {
+    let [Expr::Var(v), set, m, f] = args else { return None };
+    let SetE::Interval { lo, hi, lo_open, hi_open } = super::set_of(set)? else { return None };
+    let (a, b) = (x.scalar(lo).ok()?, x.scalar(hi).ok()?);
+    let moves = |e: &Expr| COORDS.iter().any(|n| e.uses_var(n));
+    if !moves(&a) && !moves(&b) {
+        return None;
+    }
+    let own = |x: &mut Expander| -> Result<Expr, String> {
+        let dx = matches!(m, Expr::Var(m) if m == "dx");
+        let measure = if dx { Measure::lebesgue() } else { super::measure_value(x, m)? };
+        let letter = "lebvar";
+        let q = Ask::of(x, f, v, &SetE::Numbers('ℝ'), measure)?;
+        let e = q.almost(x)?;
+        let mut terms = Vec::new();
+        for p in &q.measure.parts {
+            let on = p.on.clone().unwrap_or(SetE::Numbers('ℝ'));
+            let inner = match &p.kind {
+                super::mass::Kind::Density(g) => {
+                    let h = exprs::put(&exprs::mul(e.clone(), g.clone()), "x", &var(letter));
+                    // 台の区間ごとに、端を [lo, hi] で切る
+                    let sets = Sets::new(x.params);
+                    let c = sets.line(&on).ok_or_else(|| sets.unknown(&on))?;
+                    sets.learn(&on);
+                    let mut all = Vec::new();
+                    for s in c.irrational.spans.iter().filter(|s| s.hi > s.lo) {
+                        let clip = |end: &Expr, f: Func, v: f64| if v.is_infinite() { end.clone() } else { Expr::Call(f, vec![end.clone(), sets.end(v).0]) };
+                        let keep = |end: &Expr| {
+                            let one = clip(end, Func::Max, s.lo);
+                            if s.hi.is_infinite() { one } else { Expr::Call(Func::Min, vec![one, sets.end(s.hi).0]) }
+                        };
+                        all.push(Expr::Binder { op: "int".into(), var: letter.into(), args: vec![keep(&a), keep(&b)], body: Box::new(h.clone()) });
+                    }
+                    exprs::total(all)
+                }
+                super::mass::Kind::Point(at) => {
+                    if !(Meter { x }).inside(at, &on)? {
+                        continue;
+                    }
+                    let v = (Meter { x }).value_at(&q.f, at)?;
+                    let bits = f64::from(u8::from(*lo_open)) + 2.0 * f64::from(u8::from(*hi_open));
+                    let inside = [exprs::sub(at[0].clone(), a.clone()), exprs::sub(b.clone(), at[0].clone())];
+                    let [l, r] = inside;
+                    Expr::Call(Func::Piece, vec![num(2.0), num(bits), l, r, v.expr, num(0.0), num(0.0), num(0.0)])
+                }
+                _ => return Err("端の動く測度の積分は、密度と点の重みの測度で描けます".into()),
+            };
+            terms.push(exprs::mul(p.scale.clone(), inner));
+        }
+        x.scalar(&exprs::total(terms))
+    };
+    Some(own(x))
+}
+
+/// 厳密値の道に渡す、命令の値の式（[`super::exact_form`] から）
+pub(super) fn exact_form(x: &mut Expander, op: &str, args: &[Expr]) -> Option<Result<Mass, String>> {
+    Some(match op {
+        "lebint" => {
+            if running(x, args).is_some() {
+                return None;
+            }
+            lebint_mass(x, args)
+        }
+        "intset" => {
+            if args.iter().any(|a| by(a).is_some()) {
+                over_region_mass(x, args)
+            } else {
+                line_mass(x, args)?
+            }
+        }
+        "lpnorm" | "lpnormon" | "esssup" | "essinf" => norms::mass(x, op, args),
+        _ => return None,
+    }
+    .map(|m| Mass { exact: m.exact && !rounded(&m.expr), ..m }))
+}

@@ -108,20 +108,16 @@ fn every_notation_reaches_its_command() {
 }
 
 #[test]
-fn unfinished_commands_say_so() {
-    for text in ["@lebint([0,1]; mu)(x)", "@lpnorm(x,2)", "@esssup(x)"] {
-        assert!(error(&[&format!("y={text}")]).contains("準備中"), "{text}: {}", error(&[&format!("y={text}")]));
-    }
+fn values_of_sets_are_value_rows() {
     // 集合の記号のある値の行は、条件の行に回らない（= が無くても、+ の中でも）
     for (text, want) in [("mu ([0,2]∪[3,4])", 3.0), ("2 {lambda} (ℚ∩[0,1])+1", 1.0), ("{count} (⦃1,2,5⦄)", 3.0)] {
         close(value(&[], text), want);
     }
     let e = error(&["mu (⦃x∣sin x>0⦄)"]);
     assert!(e.contains("数値では決められません"), "{e}");
-    assert!(error(&["@lebint([0,1]∪[2,3]; {dx}; x)(x^(2))"]).contains("準備中"));
     // 区間の和の上の ∫ … dx は、測度の言葉を出さない
-    let e = error(&["y=@lebint([0,1]∪[2,3]; {dx}; x)(x^(2))"]);
-    assert!(e.contains("準備中") && !e.contains("μ"), "{e}");
+    let k = kind(&[], "y=@lebint([0,1]∪[2,3]; {dx}; x)(x^(2))");
+    assert!(!k.contains("μ") && !k.contains("測"), "{k}");
 }
 
 #[test]
