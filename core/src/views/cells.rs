@@ -306,7 +306,15 @@ fn condition(text: &str, row: &Row) -> Result<Option<(Condition, bool)>, Unread>
     let sets = &crate::expand::set_def;
     let dims = match crate::logic::as_set(&formula) {
         Some(s) => crate::logic::arity(&s, sets)?,
-        None => 2,
+        None => {
+            // その場に書いた条件が z・w を使っていれば、空間の図形（描いた形にすると、平面につぶれて測れてしまう）
+            let mut used = Vec::new();
+            formula.collect_vars(&mut used);
+            if let Some(v) = used.iter().find(|v| matches!(v.as_str(), "z" | "w") && !row.params.contains_key(*v)) {
+                return Err(Unread::Refused(format!("{FLAT_ONLY}（この条件は {v} を使っています）")));
+            }
+            2
+        }
     };
     if dims > 2 {
         return Err(Unread::Refused(format!("{FLAT_ONLY}（この集合は {dims} 次元の点の集合です）")));
