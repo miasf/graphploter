@@ -281,3 +281,14 @@ fn typed_rows_are_claims() {
         assert!(k.as_ref().is_ok_and(|k| k.starts_with(want)), "{row}: {k:?}");
     }
 }
+
+/// `A = B`: どちらも決めてある集合の名前なら、等しさの主張。片方が集合でなければ今までのまま
+#[test]
+fn two_names() {
+    let defs = "A=⦃x∣0≤x<4⦄\nB=⦃p^2∣p∈(-2,2)⦄\nC=⦃x∣0≤x≤4⦄\nk=3";
+    for (row, want) in [("A=B", TRUE), ("B=A", TRUE), ("A=C", FALSE), ("A=B=C", FALSE), ("A=A", TRUE)] {
+        let got = read(row, defs, &[]).unwrap_or_else(|e| e);
+        assert!(got.starts_with(want), "{row}: {got}");
+    }
+    assert!(read("A=k", defs, &[]).map_or(true, |k| !k.starts_with("成り立")));
+}

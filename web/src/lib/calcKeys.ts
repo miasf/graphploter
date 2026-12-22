@@ -197,8 +197,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('mod', '\\bmod', 'a mod b（余り）'),
       ],
       [
-        key('∃', '\\exists a\\in\\left[#?,#?\\right],', '存在する（a を範囲で動かした和。2D の x, y の多項式の族は境目が正確、ほかは近似が混ざる）'),
-        key('∀', '\\forall a\\in\\left[#?,#?\\right],', '任意の（不等式だけ。近似）'),
+        { ...key('∃', '\\exists a\\in\\left[#?,#?\\right],', '存在する（a を範囲で動かした和。2D の x, y の多項式の族は境目が正確、ほかは近似が混ざる。長押しで開いた範囲 (a, b)・有限の集合・整数）'), variants: ['\\exists a\\in\\left(#?,#?\\right),', '\\exists k\\in\\left\\{#?,#?\\right\\},', '\\exists n\\in\\mathbb{Z},'] },
+        { ...key('∀', '\\forall a\\in\\left[#?,#?\\right],', '任意の（不等式だけ。近似。長押しで開いた範囲 (a, b)・有限の集合・整数）'), variants: ['\\forall a\\in\\left(#?,#?\\right),', '\\forall k\\in\\left\\{#?,#?\\right\\},', '\\forall n\\in\\mathbb{Z},'] },
         { ...key('max_t', '\\max_{t\\in\\left[#?,#?\\right]}#?', '範囲での最大（ほかの文字によって変わるときは 64 等分の点での近似。長押しで開いた範囲 (a, b)・ℝ）'), variants: ['\\max_{t\\in\\left(#?,#?\\right)}#?', '\\max_{t\\in\\mathbb{R}}#?'] },
         { ...key('min_t', '\\min_{t\\in\\left[#?,#?\\right]}#?', '範囲での最小（長押しで開いた範囲 (a, b)・ℝ。端でだけ近づくなら「最小値は無い」と出る）'), variants: ['\\min_{t\\in\\left(#?,#?\\right)}#?', '\\min_{t\\in\\mathbb{R}}#?'] },
         key('≡', '\\equiv', '合同 a ≡ b（\\pmod{n} を後ろに付ける）'),
@@ -250,8 +250,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
     title: '集合',
     rows: [
       [
-        key('{xy|}', '\\left\\{\\left(x,y\\right)\\mid#?\\right\\}', '集合 {(x, y) | 条件}（平面）'),
-        key('{xyz|}', '\\left\\{\\left(x,y,z\\right)\\mid#?\\right\\}', '集合 {(x, y, z) | 条件}（空間）'),
+        { ...key('{xy|}', '\\left\\{\\left(x,y\\right)\\mid#?\\right\\}', '集合 {(x, y) | 条件}（平面。長押しで空間 {(x, y, z) | …}・数直線 {x | …}・整数 {n ∈ ℤ | …}）'), variants: ['\\left\\{\\left(x,y,z\\right)\\mid#?\\right\\}', '\\left\\{x\\mid#?\\right\\}', '\\left\\{n\\in\\mathbb{Z}\\mid#?\\right\\}'] },
+        { ...key('{f(p)|}', '\\left\\{#?\\mid p\\in\\left[#?,#?\\right]\\right\\}', '像 {f(p) | p ∈ 範囲}（p を動かしたときの値を全部集める。長押しで式の族 {y = ax | a ∈ 範囲}・整数の像）'), variants: ['\\left\\{y=#?\\mid a\\in\\left[#?,#?\\right]\\right\\}', '\\left\\{#?\\mid k\\in\\mathbb{Z}\\right\\}'] },
         { ...key('∈', '\\in', '属する（長押しで ∉ 属さない）'), variants: ['\\notin'] },
         key('∣', '\\mid', '集合の区切りの縦線 {点 ∣ 条件}（消してしまったときに。約数 d ∣ 12 にも）'),
         key('∩', '\\cap', '共通部分'),
@@ -275,7 +275,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         { ...key('ℤ', '\\mathbb{Z}', '整数（長押しで格子点 ℤ²・有理数 ℚ・群で割った商 ℝ/ℤ・ℝ²/ℤ²・ℤ/nℤ と、その類 [a]）'), variants: ['\\mathbb{Z}^2', '\\mathbb{Q}', '\\mathbb{R}/\\mathbb{Z}', '\\mathbb{R}^2/\\mathbb{Z}^2', '\\mathbb{Z}/#?\\mathbb{Z}', '\\left[#?\\right]_{\\mathbb{R}/\\mathbb{Z}}'] },
         { ...key('ℕ', '\\mathbb{N}', '自然数（1 以上。長押しで 0 も入る ℕ₀）'), variants: ['\\mathbb{N}_0'] },
         key('[a,b]', '\\left[#?,#?\\right]', '閉区間'),
-        key('[a,b)', '\\left[#?,#?\\right)', '半開区間'),
+        { ...key('[a,b)', '\\left[#?,#?\\right)', '半開区間（長押しで開区間 (a, b)・(a, b]・有限の集合 {a, b}）'), variants: ['\\left(#?,#?\\right)', '\\left(#?,#?\\right]', '\\left\\{#?,#?\\right\\}'] },
         key('△', '\\triangle', '対称差（集合の XOR）'),
         key('⋃', '\\bigcup_{k=1}^{#?}#?', '添字で並べた和集合 ⋃_{k=1}^{n}（⋃_{k ∈ S} も）'),
         key('⋂', '\\bigcap_{k=1}^{#?}#?', '添字で並べた共通部分 ⋂_{k=1}^{n}'),

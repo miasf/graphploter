@@ -9353,7 +9353,7 @@
       ;(globalThis as { __catalog?: unknown }).__catalog = {
         async load(lines: string[], opts: { flat: boolean; dims: number; half?: number; center?: [number, number]; budget?: number }) {
           await clear(opts.flat, opts.dims, opts.half ?? 5, opts.center)
-          for (const l of lines) pushItem(newItem(l))
+          for (const l of lines) pushItem(typedItem(l)) // 打った行と同じ読み方（波括弧・区間だけの行は集合。文書 26 の D1）
           // 打った行と同じく、積分だけの行は「∫ 積分を描く」の図を出して始める（文書 21 の D11）
           for (const it of items) if (onlyIntegral(it)) integralAutoPending.add(it.id)
           for (const it of items) schedule(it, 0)

@@ -13,6 +13,7 @@ import { GROUP as GROUP_ALGEBRAIC } from './samples/algebraic.ts'
 import { GROUP as GROUP_SYMMETRY } from './samples/symmetry.ts'
 // 文書 23 の ST9（欄「論理」「離散数学」）
 import { GROUP as LOGIC } from './samples/logic.ts'
+import { SET_WRITING_SAMPLES } from './samples/sets26.ts'
 import { GROUP as DISCRETE } from './samples/discrete.ts'
 // 文書 23 の ST11（欄「確率・統計・情報」「数値計算と信号」）
 import { GROUP as GROUP_PROBABILITY } from './samples/probability.ts'
@@ -1567,6 +1568,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
     ],
   },
   LOGIC,
+  SET_WRITING_SAMPLES,
   DISCRETE,
   {
     field: '解析',
