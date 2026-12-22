@@ -795,7 +795,12 @@ impl Defs {
 
     /// 定義された名前（解析器に渡して `f(x)` を呼び出しとして読ませる）
     pub fn names(&self) -> Vec<String> {
-        self.map.keys().cloned().chain(self.views.parser_names()).collect()
+        // 引数の名前での偏微分 S_u(a, b)（x・y・z での f_x は、今までの道が読む）
+        let partial = self.map.iter().flat_map(|(name, d)| match d {
+            Def::Function { args, .. } if args.len() > 1 => args.iter().filter(|a| !DIRECTIONAL_XYZ.contains(&a.as_str())).map(|a| format!("{name}{}{a}", crate::parser::PARTIAL)).collect(),
+            _ => Vec::new(),
+        });
+        self.map.keys().cloned().chain(self.views.parser_names()).chain(partial).collect()
     }
 
     pub fn get(&self, name: &str) -> Option<&Def> {
@@ -1112,7 +1117,7 @@ fn sequence_body_features(body: &Expr, name: &str) -> (bool, bool) {
 }
 
 /// 場合分けの条件の 1 つ（`rel:…` の関係の連鎖か `Expr::Cond`）を論理式にする（#334）
-fn condition_formula(c: &Expr) -> Result<crate::parser::Formula, String> {
+pub(crate) fn condition_formula(c: &Expr) -> Result<crate::parser::Formula, String> {
     use crate::parser::{Chain, Formula};
     match c {
         Expr::Cond(f) => Ok((**f).clone()),
@@ -3155,7 +3160,7 @@ impl<'a> Expander<'a> {
             // 入れ子の … の書き直し（文書 19 の EL3）は数列の極限の中身だけ（[`Expander::nest_limit`]）
             Expr::Op { op, .. } if op == crate::nest::OP => return Err(NEST_COORDINATES.into()),
             // 分割の点を使う Σ_{k=1}^{n} の n は、決めていなければ区間の数（文書 28 の 2.2）
-            Expr::Binder { op, var, args, body } if op == "sum" || op == "prod" => match crate::views::partition::bounds(self, args, body)? {
+            Expr::Binder { op, var, args, body } if op == "sum" || op == "prod" => match crate::views::partition::bounds(self, var, args, body)? {
                 Some(args) => Val::S(self.sum_or_prod(op == "sum", var, &args, body)?),
                 None => Val::S(self.sum_or_prod(op == "sum", var, args, body)?),
             },
@@ -3304,6 +3309,25 @@ impl<'a> Expander<'a> {
             Expr::Binder { op, var, args, body } if crate::views::BINDERS.contains(&op.as_str()) => {
                 let all: Vec<Expr> = std::iter::once(Expr::Var(var.clone())).chain(args.iter().cloned()).chain(std::iter::once((**body).clone())).collect();
                 crate::views::call(self, op, &all)?
+            }
+            // 引数の名前での偏微分の値 S_u(a, b)
+            Expr::Op { op, args } if op == crate::parser::INDEXED => {
+                let [Expr::Var(name), Expr::Var(by), at @ ..] = args.as_slice() else { return Err("内部エラー: 番号つきの呼び出しの形".into()) };
+                let k = match self.defs.get(name) {
+                    Some(Def::Function { args, .. }) => args.iter().position(|a| a == by),
+                    _ => None,
+                };
+                let (Some(k), Some(Val::Fn { arity, body })) = (k, self.def_value(name)?) else { return Err(format!("{name}_(…) の添字はまだ使えません")) };
+                let mut at = at.iter().map(|a| self.scalar(a)).collect::<Result<Vec<_>, _>>()?;
+                if let [Expr::Tuple(items)] = at.as_slice() {
+                    at = items.clone();
+                }
+                if at.len() != arity {
+                    return Err(format!("{name}_{by} の引数は {arity} 個です（{} 個あります）", at.len()));
+                }
+                let d = |e: &Expr| crate::diff::diff_n_marked(e, &arg_name(k), 1);
+                let d = if let Expr::Tuple(v) = &body { Expr::Tuple(v.iter().map(d).collect::<Result<Vec<_>, _>>()?) } else { d(&body)? };
+                Val::S(apply_body(&d, &at))
             }
             Expr::Op { op, args } if op == "compose" => {
                 let (f, g) = (self.val(&args[0])?, self.val(&args[1])?);
@@ -11172,7 +11196,7 @@ fn formula_conditions(f: crate::parser::Formula, out: &mut Vec<Expr>) {
 /// C の定義の点と条件。C が曲線・曲面（等式のある `⦃(x, y) ∣ x² + y² = 1⦄`、媒介変数の `⦃(cos t, sin t) ∣ 0 ≤ t ≤ 2π⦄`）のときだけ。
 /// 点の変数は範囲の点に付け替える（成分の数が違えば x, y, z の先頭）。領域（等式の無い集合）は None（今までどおり ∈ の条件で積分する）。
 /// C が定義されていなければ、範囲の欄か定義の行を書くように言う
-fn named_region(vars_e: &Expr, chains: &[Expr], plain_vars: &dyn Fn(&Expr) -> bool) -> Result<Option<(Expr, Vec<Expr>)>, String> {
+pub(crate) fn named_region(vars_e: &Expr, chains: &[Expr], plain_vars: &dyn Fn(&Expr) -> bool) -> Result<Option<(Expr, Vec<Expr>)>, String> {
     use crate::parser::{Formula, SetE};
     let [Expr::Cond(f)] = chains else { return Ok(None) };
     let Formula::In(p, SetE::Named(name)) = &**f else { return Ok(None) };

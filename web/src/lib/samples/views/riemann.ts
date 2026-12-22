@@ -1,4 +1,4 @@
-// リーマン和のサンプル（文書 28 の RL4。まとめて足すのは RL8）。欄の題名（samples.ts の SAMPLE_GROUPS の title）ごとに書くと、その欄の終わりに足される。
+// リーマン和のサンプル（文書 28 の RL4・RL9。まとめて足すのは RL8）。欄の題名（samples.ts の SAMPLE_GROUPS の title）ごとに書くと、その欄の終わりに足される。
 // 1 つ 3 秒以内・題名は自分たちの言葉で・スライダーの名前に w・x・y・z・t を使わない
 import type { ViewSamples } from './index.ts'
 
@@ -78,6 +78,63 @@ export const SAMPLES: ViewSamples = {
         { latex: String.raw`\Delta=\operatorname{partition}\left(\left[0,3\right],n\right)`, options: { color: BLUE } },
         { latex: String.raw`\zeta_k\in\left[x_{k-1},x_k\right]`, options: { color: GREEN, view: { pick: 'any' } } },
         { latex: String.raw`R\left(f,\Delta,\zeta\right)`, options: { color: ORANGE } },
+      ],
+    },
+    // ---- 小片の種類を広げた和（文書 28 の RL9）: 2 重・線・線に沿った場・面 ----
+    {
+      label: '柱を並べて山の体積を量る — 床を n × n の正方形に分け、真ん中の高さの柱を立てて足す。n を増やすと柱の頭がなめらかな山に近づく',
+      openFolder: true,
+      playFrames: false,
+      view: { dims: 3, half: 2.4 },
+      items: [
+        { latex: 'n=6', param: 'n', options: { slider: { min: 1, max: 24, complex: false, stack: false, step: 1, stepExpr: '1' } } },
+        { latex: String.raw`f\left(x,y\right)=2e^{-\frac{x^2+y^2}{2}}+\frac{x}{5}`, options: { color: RED, visible: false } },
+        { latex: String.raw`\Delta_1=\operatorname{partition}\left(\left[-2,2\right],n\right)`, options: { color: GREEN, visible: false } },
+        { latex: String.raw`\Delta_2=\operatorname{partition}\left(\left[-2,2\right],n\right)`, options: { color: PURPLE, visible: false } },
+        { latex: String.raw`\zeta_i\in\left[x_{i-1},x_i\right]`, options: { color: GREEN, visible: false, view: { pick: 'middle' } } },
+        { latex: String.raw`R\left(f,\Delta_1\times\Delta_2,\zeta\right)`, options: { color: BLUE } },
+      ],
+    },
+    {
+      label: '曲がった道に沿ってついたてを立てる — 道を n 本のまっすぐな弦で置きかえ、弦ごとに高さ f の短冊を立てる。短冊の面積の合計が、道に沿って f を足した値',
+      openFolder: true,
+      playFrames: false,
+      view: { dims: 3, half: 3 },
+      items: [
+        { latex: 'n=12', param: 'n', options: { slider: { min: 2, max: 60, complex: false, stack: false, step: 1, stepExpr: '1' } } },
+        { latex: String.raw`f\left(x,y\right)=1+\frac{y^2}{4}`, options: { color: RED, visible: false } },
+        { latex: String.raw`c\left(t\right)=\left(t-\pi,2\sin t\right)`, options: { color: PURPLE, visible: false } },
+        { latex: String.raw`\Delta=\operatorname{partition}\left(\left[0,2\pi\right],n\right)`, options: { color: GREEN, visible: false } },
+        { latex: String.raw`\tau_k\in\left[t_{k-1},t_k\right]`, options: { color: GREEN, visible: false, view: { pick: 'middle' } } },
+        { latex: String.raw`R\left(f,\Delta,\tau;c\right)`, options: { color: BLUE } },
+      ],
+    },
+    {
+      label: '渦の中をひと回りする — 円を n 本の弦で回り、弦の向きに押された分だけを足す。合計は n sin(2π/n) で、n を増やすと 2π に近づく',
+      flat: true,
+      openFolder: true,
+      playFrames: false,
+      view: { dims: 3, half: 1.7, xy: [-2.2, 2.2, -1.7, 1.7] },
+      items: [
+        { latex: 'n=8', param: 'n', options: { slider: { min: 3, max: 40, complex: false, stack: false, step: 1, stepExpr: '1' } } },
+        { latex: String.raw`F\left(x,y\right)=\left(-y,x\right)`, options: { color: GREEN, visible: false } },
+        { latex: String.raw`c\left(t\right)=\left(\cos t,\sin t\right)`, options: { color: PURPLE } },
+        { latex: String.raw`\Delta=\operatorname{partition}\left(\left[0,2\pi\right],n\right)`, options: { color: BLUE, visible: false } },
+        { latex: String.raw`R\left(F,\Delta;c\right)`, options: { color: ORANGE } },
+      ],
+    },
+    {
+      label: '球を平らなうろこで覆う — 球に 1 点で触れる板を並べ、板の面積を足す。n を増やすと板のすき間と重なりが消えて、合計が 4π に近づく',
+      openFolder: true,
+      playFrames: false,
+      view: { dims: 3, half: 1.5 },
+      items: [
+        { latex: 'n=6', param: 'n', options: { slider: { min: 2, max: 24, complex: false, stack: false, step: 1, stepExpr: '1' } } },
+        { latex: String.raw`S\left(u,v\right)=\left(\sin u\cos v,\sin u\sin v,\cos u\right)`, options: { color: RED, visible: false } },
+        { latex: String.raw`\Delta_1=\operatorname{partition}\left(\left[0,\pi\right],n\right)`, options: { color: GREEN, visible: false } },
+        { latex: String.raw`\Delta_2=\operatorname{partition}\left(\left[0,2\pi\right],2n\right)`, options: { color: PURPLE, visible: false } },
+        { latex: String.raw`\sigma_i\in\left[u_{i-1},u_i\right]`, options: { color: GREEN, visible: false, view: { pick: 'middle' } } },
+        { latex: String.raw`R\left(1,\Delta_1\times\Delta_2,\sigma;S\right)`, options: { color: BLUE } },
       ],
     },
   ],

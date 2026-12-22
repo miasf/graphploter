@@ -217,7 +217,14 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
     }
     let mut c = Claim::new("分割", line, &[&name]);
     c.value = Some(value);
-    c.marks = vec![format!("{name}{PARTITION}"), format!("{}{NODE}", spec.letter.as_deref().unwrap_or(LETTER))];
+    c.marks = vec![format!("{name}{PARTITION}")];
+    match &spec.letter {
+        Some(l) => c.marks.push(format!("{l}{NODE}")),
+        None => {
+            let own = aliases(&name).iter().filter(|l| **l != LETTER);
+            c.marks.extend(std::iter::once(&LETTER).chain(own).map(|l| format!("{l}{NODE}")));
+        }
+    }
     c.data = Some(std::rc::Rc::new(spec));
     Some(c)
 }
@@ -729,7 +736,25 @@ fn listed_exprs(s: &mut Solver, items: &[Expr]) -> Result<Nodes, String> {
     listed(values, exprs, LETTER)
 }
 
-/// 点の文字 `letter` の分割の名前。文字を書いた分割（鎖）が勝ち、無ければ、文字を書いていない分割が 1 つのときだけ `x`
+/// 文字を書いていない分割の点の文字: 1 つ目（Δ・Δ_1・ほかの名前）は x・t・u、Δ_2 は y・v、Δ_3 は z・w、Δ_4 は p、Δ_5 は q
+fn aliases(name: &str) -> &'static [&'static str] {
+    match split_subscript(name).filter(|(h, _)| *h == "Delta").map_or("1", |(_, d)| d) {
+        "1" => &["x", "t", "u"],
+        "2" => &["y", "v"],
+        "3" => &["z", "w"],
+        "4" => &["p"],
+        "5" => &["q"],
+        _ => &[],
+    }
+}
+
+/// 文字 `letter` を番号つきで決める行（$t_k=k^2$・$y_0=1$）があるか
+fn numbered_line(claims: &Claims, letter: &str) -> bool {
+    let head = format!("{letter}_");
+    claims.lines().iter().any(|l| l.trim_start().strip_prefix(&head).is_some_and(|r| r.contains(['=', '∈', '∼'])))
+}
+
+/// 点の文字 `letter` の分割の名前。文字を書いた分割（鎖）が勝ち、無ければ、文字を書いていない分割の `x` か、分割の番号で決まる文字（[`aliases`]）
 fn by_letter(claims: &Claims, letter: &str) -> Result<Option<String>, String> {
     let all: Vec<&Claim> = claims.iter().filter(|c| c.feature == "partition").collect();
     let own = |c: &&&Claim| spec_of(c).is_some_and(|s| s.letter.as_deref() == Some(letter));
@@ -737,6 +762,23 @@ fn by_letter(claims: &Claims, letter: &str) -> Result<Option<String>, String> {
     let mut found: Vec<&&Claim> = all.iter().filter(own).collect();
     if found.is_empty() {
         found = all.iter().filter(free).collect();
+    }
+    if found.len() > 1 && !found.iter().any(|c| c.name() == "Delta") {
+        // x がどの分割にもなれるときは、番号で決まるもの（Δ_1・Δ_2 の x は Δ_1）
+        let first: Vec<&&Claim> = found.iter().filter(|c| is_delta(c.name()) && aliases(c.name()).contains(&letter)).copied().collect();
+        if first.len() == 1 {
+            found = first;
+        }
+    }
+    if found.is_empty() && letter != LETTER && !numbered_line(claims, letter) {
+        found = all.iter().filter(|c| spec_of(c).is_some_and(|s| s.letter.is_none()) && aliases(c.name()).contains(&letter)).collect();
+        // ほかの名前の分割がいくつもあるときは、決めない
+        if found.len() > 1 && !found.iter().any(|c| c.name() == "Delta") {
+            found.retain(|c| is_delta(c.name()));
+            if found.len() != 1 {
+                return Ok(None);
+            }
+        }
     }
     match found.as_slice() {
         [] => Ok(None),
@@ -776,6 +818,22 @@ pub(crate) fn letter(x: &Expander, e: &Expr) -> Option<String> {
     let c = x.defs.views.get(name).filter(|c| c.feature == "partition")?;
     let l = spec_of(c)?.letter.clone().unwrap_or_else(|| LETTER.into());
     (x.defs.seq(&l).is_none() && by_letter(&x.defs.views, &l).ok().flatten().as_deref() == Some(name)).then_some(l)
+}
+
+/// 点の文字のうち、使いたい順 `prefer` で初めに使えるもの（分割に文字が書いてあれば、その文字だけ）
+pub(crate) fn letter_for(x: &Expander, e: &Expr, prefer: &[&str]) -> Option<String> {
+    let Expr::Var(name) = e else { return None };
+    let c = x.defs.views.get(name).filter(|c| c.feature == "partition")?;
+    if spec_of(c)?.letter.is_some() {
+        return letter(x, e);
+    }
+    let free = |l: &str| x.defs.seq(l).is_none() && x.defs.get(l).is_none() && x.defs.views.get(l).is_none();
+    prefer.iter().find(|l| free(l) && by_letter(&x.defs.views, l).ok().flatten().as_deref() == Some(name)).map(|l| l.to_string())
+}
+
+/// 点の文字 `letter` の分割の名前（決まらなければ `None`）
+pub(crate) fn of_letter(x: &Expander, letter: &str) -> Option<String> {
+    by_letter(&x.defs.views, letter).ok().flatten()
 }
 
 /// 文字が、分割の点の文字か（$x_k$ の x）
@@ -837,8 +895,8 @@ fn with_count(x: &Expander, e: &Expr, n: usize) -> Expr {
     if free { e.substitute(&|v| (v == "n").then_some(Expr::Num(n as f64))) } else { e.clone() }
 }
 
-/// 式が、分割の点・幅・名前か、番号つきの選んだ元を使うか（使っていれば、点の文字か分割の名前）
-fn uses(x: &Expander, e: &Expr) -> Option<Expr> {
+/// 式が、分割の点・幅・名前か、番号つきの選んだ元を使うか（使っていれば、点の文字か分割の名前）。`by` があれば、その文字で番号を付けたものだけ
+fn uses(x: &Expander, e: &Expr, by: Option<&str>) -> Option<Expr> {
     let found = std::cell::RefCell::new(None);
     let claims = &x.defs.views;
     let _ = e.rewrite(&|node| {
@@ -849,6 +907,9 @@ fn uses(x: &Expander, e: &Expr) -> Option<Expr> {
         };
         let feature = claims.get(name).map(|c| c.feature);
         let letter = matches!(node, Expr::Index { .. }) || matches!(node, Expr::Var(v) if v != name);
+        if by.is_some_and(|v| !matches!(node, Expr::Index { index, .. } if index.uses_var(v))) {
+            return None;
+        }
         let of = match feature {
             Some("partition") => Some(name.to_string()),
             Some("choice") => claims.get(name).and_then(super::choice::letter_of).filter(|l| by_letter(claims, l).is_ok_and(|f| f.is_some())),
@@ -864,11 +925,12 @@ fn uses(x: &Expander, e: &Expr) -> Option<Expr> {
 }
 
 /// Σ・Π の端の、決めていない n を区間の数にしたもの。端に n が無い・中身が分割を使わない・n で番号を付けた行（`S_n = Σ_{k=1}^n …`）なら None
-pub(crate) fn bounds(x: &mut Expander, args: &[Expr], body: &Expr) -> Result<Option<Vec<Expr>>, String> {
+pub(crate) fn bounds(x: &mut Expander, var: &str, args: &[Expr], body: &Expr) -> Result<Option<Vec<Expr>>, String> {
     if x.defs.views.is_empty() || !args.iter().any(|a| a.uses_var("n")) || x.params.contains_key("n") || x.defs.get("n").is_some() || super::indexed_by("n") {
         return Ok(None);
     }
-    let Some(of) = uses(x, body) else { return Ok(None) };
+    // 2 重の和では、動かす番号 `var` の付いた点の分割が先
+    let Some(of) = uses(x, body, Some(var)).or_else(|| uses(x, body, None)) else { return Ok(None) };
     let n = nodes_of(x, &of)?.n;
     Ok(Some(args.iter().map(|a| with_count(x, a, n)).collect()))
 }
@@ -1073,12 +1135,25 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     Ok(Shaped::No)
 }
 
+/// 札に書く点の文字: 書いた文字。書いていなければ、x か、x がほかの分割の点なら番号で決まる文字（Δ_1 があるときの Δ_2 は y）
+fn drawn_letter(claim: &Claim) -> String {
+    if let Some(l) = spec_of(claim).and_then(|s| s.letter.clone()) {
+        return l;
+    }
+    let defs = crate::expand::current_defs();
+    let mine = |l: &str| by_letter(&defs.views, l).ok().flatten().is_some_and(|n| n == claim.name());
+    match by_letter(&defs.views, LETTER) {
+        Ok(Some(n)) if n != claim.name() => aliases(claim.name()).iter().find(|l| mine(l)).unwrap_or(&LETTER).to_string(),
+        _ => LETTER.into(),
+    }
+}
+
 /// 縦の軸に置くか（⚙ の `axis`。書いていなければ、点の文字が y のとき）
 fn vertical(row: &Row, claim: &Claim, own: bool) -> bool {
     let settings = if own { row.settings.clone() } else { row.settings.of(claim.name()) };
     match settings.text("axis") {
         Some(a) if !a.is_empty() => a == "y",
-        _ => spec_of(claim).and_then(|s| s.letter.as_deref()) == Some("y"),
+        _ => drawn_letter(claim) == "y",
     }
 }
 
@@ -1093,7 +1168,7 @@ fn draw(row: &Row, claim: &Claim, own: bool, index: Option<Expr>) -> Result<Scen
     }
     let nodes = row_nodes(row, claim, own, index)?;
     let n = nodes.n;
-    let letter = spec.letter.as_deref().unwrap_or(LETTER);
+    let letter = drawn_letter(claim);
     let mut s = Scene::new(format!("分割（{n} 個の区間、一番広い幅 {}）", short(nodes.mesh())));
     if !row.draw {
         return Ok(s);

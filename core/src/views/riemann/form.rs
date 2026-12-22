@@ -68,7 +68,7 @@ pub(crate) fn name_tex(name: &str) -> String {
 }
 
 /// 和の引数の LaTeX（名前・`partition(…)`・並び・式）
-fn argument(e: &Expr) -> String {
+pub(super) fn argument(e: &Expr) -> String {
     let list = |v: &[Expr]| v.iter().map(argument).collect::<Vec<_>>().join(",");
     match e {
         Expr::Var(n) => name_tex(n),
@@ -90,13 +90,13 @@ fn node(letter: &str, s: i32) -> Expr {
     Expr::Index { name: letter.into(), index: Box::new(index) }
 }
 
-fn wrapped(e: &Expr) -> String {
+pub(super) fn wrapped(e: &Expr) -> String {
     let t = tex_of(e);
     if matches!(e, Expr::Bin(BinOp::Add | BinOp::Sub, ..) | Expr::Neg(_)) || matches!(e, Expr::Num(v) if *v < 0.0) { format!("\\left({t}\\right)") } else { t }
 }
 
 /// 書けない形（[`tex_of`] の …）を含まない LaTeX
-fn readable(t: String) -> Option<String> {
+pub(super) fn readable(t: String) -> Option<String> {
     (!t.contains("\\ldots")).then_some(t)
 }
 
@@ -112,9 +112,11 @@ fn value_at(s: &Sum, f: &Integrand, at: &Expr) -> Option<String> {
 }
 
 /// 代表点の名前（ζ と書いた行）
-fn tag_name(s: &Sum) -> Option<String> {
-    if let Tags::Term(_, Expr::Index { name, .. }) = &s.tags {
-        return Some(name.clone());
+pub(super) fn tag_name(s: &Sum) -> Option<String> {
+    match &s.tags {
+        Tags::Term(_, Expr::Index { name, .. }) => return Some(name.clone()),
+        Tags::Chosen(c) => return Some(c.name().into()),
+        _ => {}
     }
     match s.written.get(2) {
         Some(Expr::Var(n)) => Some(n.clone()),
@@ -124,7 +126,7 @@ fn tag_name(s: &Sum) -> Option<String> {
 }
 
 /// 番号 k の代表点を書いた形の式（$\zeta_k$・$x_{k-1}$・$\frac{x_{k-1}+x_k}2$）
-fn written_tag(s: &Sum, letter: &str) -> Expr {
+pub(super) fn written_tag(s: &Sum, letter: &str) -> Expr {
     if let (Some(name), false) = (tag_name(s), matches!(s.tags, Tags::Share(_))) {
         return Expr::Index { name, index: Box::new(Expr::Var(INDEX.into())) };
     }
@@ -191,7 +193,7 @@ fn general(x: &mut Expander, s: &Sum) -> Option<Shape> {
 }
 
 /// 画面に出す数だけの式（長い小数は 6 桁。丸めたら真）
-fn rounded(e: &Expr) -> (Expr, bool) {
+pub(super) fn rounded(e: &Expr) -> (Expr, bool) {
     let cut = std::cell::Cell::new(false);
     let out = e.rewrite(&|n| match n {
         Expr::Num(v) if v.is_finite() && v.fract() != 0.0 => {
@@ -259,7 +261,7 @@ fn exact(x: &Expander, e: &Expr) -> Option<(Term, bool)> {
 }
 
 /// 厳密値の LaTeX（長すぎれば `None`）
-fn exact_tex(x: &Expander, t: &Term, decimal: bool, v: f64) -> Option<String> {
+pub(super) fn exact_tex(x: &Expander, t: &Term, decimal: bool, v: f64) -> Option<String> {
     let engine = latex::to_engine(t);
     let e = crate::parser::parse_with(&engine, &[]).ok()?;
     let near = super::constant(x, &e)?;

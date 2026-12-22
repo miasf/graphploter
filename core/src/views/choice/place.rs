@@ -240,6 +240,33 @@ pub(crate) struct Region {
     pub samples: Vec<Vec<f64>>,
 }
 
+/// 平面・空間の図形 `set` を囲む箱（標本から山登りで決める）。空の図形・曲線や曲面なら誤り。限りの無い向きは 1e5 を超える数になる
+pub(crate) fn box_of(x: &mut Expander, set: &SetE) -> Result<Vec<[f64; 2]>, String> {
+    let Place::Space(r) = place(x, set)? else { return Err("平面か空間の範囲にしてください".into()) };
+    if r.thin() {
+        return Err("曲線・曲面の範囲は、媒介変数で書いてください".into());
+    }
+    if r.samples.is_empty() {
+        return Err("範囲の中の点が見つかりません".into());
+    }
+    // 標本から軸の向き・斜めの向きへ遠くまで行っても中なら、限りが無い
+    const FAR: f64 = 1e5;
+    let away = |p: &[f64], k: usize| -> Vec<f64> { p.iter().enumerate().map(|(d, v)| v + 2.0 * FAR * [0.0, 1.0, -1.0][k / 3usize.pow(d as u32) % 3]).collect() };
+    let directions = 3usize.pow(r.dims as u32);
+    if r.samples.iter().any(|p| (1..directions).any(|k| r.contains(&away(p, k)))) || !r.sample(2.0 * FAR).is_empty() {
+        return Err("範囲に限りがないので、囲む長方形を決められません".into());
+    }
+    Ok((0..r.dims)
+        .map(|d| {
+            let far = |sign: f64| {
+                let p = super::reach::climb(&r, &|p: &[f64]| if p[d].abs() > FAR { f64::NEG_INFINITY } else { sign * p[d] });
+                r.samples.iter().map(|q| sign * q[d]).fold(sign * p[d], f64::max) * sign
+            };
+            [far(-1.0), far(1.0)]
+        })
+        .collect())
+}
+
 impl Region {
     fn new(x: &mut Expander, set: &SetE, dims: usize) -> Result<Region, String> {
         let vars: Vec<String> = ["?x", "?y", "?z"][..dims].iter().map(|v| v.to_string()).collect();

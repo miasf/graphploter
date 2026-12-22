@@ -1,11 +1,13 @@
 // リーマン和（文書 28 の RL4）の画面側の決まり: 「∫ 積分を描く」の近似を 3 行にする・厳密値を今までどおり出す行か
-import type { RiemannMethod, RiemannView } from '../latex.ts'
+import { latexToText, type RiemannMethod, type RiemannView } from '../latex.ts'
 import type { SceneHead } from './scene.ts'
 
 /** 足す行 1 つ（式と ⚙ の値） */
 export interface SumRow {
   latex: string
   view?: Record<string, string>
+  /** 足すときに図を隠しておくか（柱・小片を隠す、関数の面や分割の刻み） */
+  hide?: boolean
 }
 
 const PICK: Partial<Record<RiemannMethod, string>> = { left: 'left', mid: 'middle', right: 'right' }
@@ -33,6 +35,26 @@ export function sumRows(view: RiemannView, method: RiemannMethod, taken: readonl
     { latex: `${tag}_k\\in\\left[x_{k-1},x_k\\right]`, view: { pick } },
     { latex: `R\\left(${body},${delta},${tag}\\right)` },
   ]
+}
+
+/**
+ * 分割・代表点・リーマン和の行にできる積分か: 領域・曲線・曲面の上の積分と、2 重以上の累次積分（1 変数の定積分は「近似」の欄の [`sumRows`]）。
+ * 行を作るのは計算エンジン（`askView('sumrows', '番号;使っている名前')`。core/src/views/riemann/pieces/rows.rs）で、できない形なら理由を返す
+ */
+export function regionSum(latex: string): boolean {
+  if (!latex.includes('int')) return false
+  try {
+    const text = latexToText(latex)
+    return text.includes('@intset(') || /@int\((?:[^()]|\([^()]*\))*\)\s*\(\s*@int\(/.test(text)
+  } catch {
+    return false
+  }
+}
+
+/** 計算エンジンの答え（`{"rows":[{"latex","pick","hide"}],"note"}`）を、足す行と知らせに */
+export function engineRows(head: Record<string, unknown>): { rows: SumRow[]; note: string } {
+  const rows = (Array.isArray(head.rows) ? head.rows : []) as { latex: string; pick?: string; hide?: boolean }[]
+  return { rows: rows.map((r) => ({ latex: r.latex, ...(r.pick ? { view: { pick: r.pick } } : {}), ...(r.hide ? { hide: true } : {}) })), note: typeof head.note === 'string' ? head.note : '' }
 }
 
 /**

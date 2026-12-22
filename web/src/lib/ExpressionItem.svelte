@@ -52,6 +52,7 @@
   import { classPaintHint, classText, readClassInfo } from './classText'
   import { dimensionText } from './dimensionText'
   import { riemannLines, riemannRows, riemannSummary } from './riemannText'
+  import { regionSum } from './views/riemannRows'
   import { accumulationText, isSetRow, setText, PROBE_METRICS } from './setText'
   import { CLASS_COLORS, OTHER_COLOR } from './rasterColor'
   import ZoomTarget from './ZoomTarget.svelte'
@@ -109,6 +110,10 @@
     onAddPartner?: () => void
     /** 近似の和を、分割・代表点・リーマン和の 3 行にして足す（文書 28） */
     onRiemannRows?: () => void
+    /** 領域・曲線・曲面の上の積分を、分割・代表点・和の行にする（文書 28 の RL9） */
+    onRegionSum?: () => void
+    /** その知らせ（長方形で囲んだ・できない理由。無ければ空） */
+    sumNote?: string
     /** 積分の図の、境界・縁の向きの矢印を出す・消す（BD7 の D10） */
     onIntegralArrows?: (on: boolean) => void
     /** この式の積分を描いていれば、その色・説明・誤り（描いていなければ undefined） */
@@ -462,6 +467,8 @@
     partner,
     onAddPartner,
     onRiemannRows,
+    onRegionSum,
+    sumNote = '',
     onIntegralArrows,
     integralView,
     onIntegralShow,
@@ -2039,6 +2046,9 @@
         {#if partner && onAddPartner}
           <button type="button" class="region-show" title="定理の相手側の積分を、この行のすぐ下に足す" onclick={onAddPartner}>相手側を行に追加</button>
         {/if}
+        {#if onRegionSum && regionSum(item.latex)}
+          <button type="button" class="region-show" title="分割 Δ・代表点 ζ・リーマン和 R の行を、この行の下に足す（柱・短冊・接する小片で足す）" onclick={onRegionSum}>この和を行にする</button>
+        {/if}
       </div>
       {#if integralView && !integralView.error && integralView.valueColor !== undefined && onIntegralColor}
         <!-- 線積分の図: 曲線の上の幕（図形）か、曲線を被積分関数の値の色で塗るか -->
@@ -2330,8 +2340,9 @@
         </div>
       {/if}
     {/if}
-    {#if integralView || kinds.length || partner || [...regionNames, ...inlineNames].some((name) => regionViews[name]?.error)}
+    {#if integralView || kinds.length || partner || sumNote || [...regionNames, ...inlineNames].some((name) => regionViews[name]?.error)}
       <div class="integral-readout" role="region" aria-label="積分の結果と説明">
+        {#if sumNote}<p class="sum-note" role="status">{sumNote}</p>{/if}
         {#if integralView && !integralView.error && integralView.colorScale !== undefined}
           {@const q = integralView.colorScale}
           {#if integralView.bands && q > 0}
@@ -5885,6 +5896,12 @@
     grid-template-columns: auto 1fr;
     align-items: baseline;
     gap: 6px;
+  }
+  .sum-note {
+    margin: 0;
+    font-size: 12px;
+    color: var(--muted);
+    overflow-wrap: anywhere;
   }
   .region-show {
     padding: 3px 8px;

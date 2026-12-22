@@ -845,7 +845,7 @@ fn split(x: &mut Expander, e: &Expr, mode: Mode) -> Result<Option<(Reach, Vec<Gr
     match e {
         Expr::Bin(BinOp::Add | BinOp::Sub, ..) | Expr::Neg(_) => flatten(e, false, &mut parts),
         Expr::Binder { op, var, args, body } if op == "sum" => {
-            let args = super::super::partition::bounds(x, args, body)?.unwrap_or(args.clone());
+            let args = super::super::partition::bounds(x, var, args, body)?.unwrap_or(args.clone());
             let [lo, hi] = args.as_slice() else { return Err(stuck()) };
             let (a, b) = (x.integer(lo, "Σ の範囲")?, x.integer(hi, "Σ の範囲")?);
             parts.extend((a..=b).map(|k| body.substitute(&|v| (v == var).then_some(num(k as f64)))));
@@ -909,6 +909,18 @@ pub(crate) fn reach_on(x: &mut Expander, e: &Expr, var: &str, lo: &Expr, hi: &Ex
     let set = SetE::Interval { lo: lo.clone(), hi: hi.clone(), lo_open: false, hi_open: false };
     let place = super::place::place(x, &set)?;
     moved(x, e, var, place)?.map(|r| r.0).ok_or_else(|| "範囲を計算できません".into())
+}
+
+/// 文字の組 `axes`（名前・下の端・上の端）を箱の全部で別々に動かしたときの、式 `e` の範囲（$n$ 重・面のリーマン和の小片ごとの上限・下限）
+pub(crate) fn reach_box(x: &mut Expander, e: &Expr, axes: &[(String, Expr, Expr)]) -> Result<Reach, String> {
+    let mut groups = Vec::new();
+    for (var, lo, hi) in axes {
+        let set = SetE::Interval { lo: lo.clone(), hi: hi.clone(), lo_open: false, hi_open: false };
+        let sym = format!("?{var}");
+        groups.push(Group { key: sym.clone(), place: Rc::new(super::place::place(x, &set)?), syms: vec![sym] });
+    }
+    let body = e.substitute(&|v| axes.iter().any(|a| a.0 == v).then(|| Expr::Var(format!("?{v}"))));
+    solve(x, &body, Mode { groups, whole: true, ..Default::default() })?.map(|r| r.0).ok_or_else(|| "範囲を計算できません".into())
 }
 
 /// 集合 `set` の全部で `var` を動かしたときの範囲（振れ幅 $\omega_f([a, b])$。`darboux.rs`）

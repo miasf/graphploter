@@ -342,6 +342,8 @@ pub struct Scene {
     pub graphs: Vec<MiniSeries>,
     /// 小さなグラフの 1 本目と 2 本目の間を塗るか（値の範囲の帯。文書 28 の RL3）
     pub band: bool,
+    /// 重ねる絵で、今までの道の「高さが値の平面 z = 定数」を描かないか（柱・小片を隠すため。値は行に出す。文書 28 の RL9）
+    pub value_only: bool,
     pub handles: Vec<InputPoint>,
     pub actions: Vec<Action>,
     /// 行の設定（`view`）に覚えさせる値（鍵, 値）。まだ無い鍵だけに入る（行を作った時の表示範囲・乱数の種）
@@ -706,7 +708,7 @@ fn obj(fields: &[(&str, String)]) -> String {
 }
 
 /// JSON の文字列
-fn text(s: &str) -> String {
+pub(crate) fn text(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
     out.push('"');
     for c in s.chars() {

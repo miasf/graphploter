@@ -1636,7 +1636,8 @@ class Converter {
       else if (/^[A-Za-z]$/.test(text)) sub = `_(${text})`
       else return false
     }
-    if (!this.endsName(k)) return false
+    // 分割の直積 \Delta_1\times\Delta_2 の × の前も、名前（文書 28 の RL9。前は誤り）
+    if (!this.endsName(k) && this.toks[this.skipSpaces(k)] !== '\\times') return false
     this.i = k
     this.out += sub === '' ? ' {Delta} ' : ` {Delta}${sub} `
     return true
