@@ -317,7 +317,9 @@ fn integers(s: &Solver, lits: &[Lit], dom: (f64, f64), terms: usize, spans: &mut
     if first > last {
         return;
     }
-    let exprs: Vec<(Expr, Op)> = rest.iter().map(|l| (difference(l), l.op)).collect();
+    // ∞ との比べは、上の範囲（[`clause`]）で済んでいる
+    let finite = |l: &&&Lit| l.l.infinity_sign().is_none() && l.r.infinity_sign().is_none();
+    let exprs: Vec<(Expr, Op)> = rest.iter().filter(finite).map(|l| (difference(l), l.op)).collect();
     let endless = lo <= -image::FAR || hi >= image::FAR;
     let start = 0.0_f64.clamp(first, last);
     // 0 に近い順に、両側へ
