@@ -26,6 +26,8 @@ export interface SceneLayer {
   tags: string[]
   /** たたいたかたまりの番号を書き込む設定（item.view）の鍵（空なら書き込まない） */
   pick: string
+  /** 重なって見える面の枚数（平行な面の列。3D の塗りの 1 枚の濃さを決める。sceneColors.ts の sheetAlpha） */
+  sheets?: number
 }
 
 export interface SceneCells {

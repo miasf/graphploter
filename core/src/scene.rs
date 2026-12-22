@@ -94,6 +94,8 @@ pub struct Layer {
     pub tags: Vec<String>,
     /// たたいたかたまりの番号を書き込む設定（`view`）の鍵（たたいた三角形の外接円など）。空なら書き込まない
     pub pick: String,
+    /// 重なって見える面の枚数（平行な面の列。3D の塗りだけ。0・1 なら 1 枚）。画面は、重なった所が濃くなりすぎないよう 1 枚を薄くする
+    pub sheets: usize,
 }
 
 impl Layer {
@@ -119,6 +121,12 @@ impl Layer {
     /// 層の名前を付ける
     pub fn named(mut self, name: &str) -> Layer {
         self.name = name.into();
+        self
+    }
+
+    /// 重なって見える面の枚数を付ける
+    pub fn sheets(mut self, sheets: usize) -> Layer {
+        self.sheets = sheets;
         self
     }
 
@@ -512,6 +520,7 @@ impl Packer {
             ("pieces", arr(l.pieces.iter().map(u32::to_string))),
             ("tags", arr(l.tags.iter().map(|s| text(s)))),
             ("pick", text(&l.pick)),
+            ("sheets", l.sheets.max(1).to_string()),
         ])
     }
 

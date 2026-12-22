@@ -68,6 +68,9 @@ export const POINT_PX: Record<SceneRole, number> = { main: 8, aux: 6, faint: 5, 
 /** 塗りの濃さ（2D）。値・番号で色を付けた塗りは COLORED_FILL */
 export const FILL_ALPHA: Record<SceneRole, number> = { main: 0.3, aux: 0.14, faint: 0.08, result: 0.38, warn: 0.3, closed: 0.3, open: 0.3 }
 export const COLORED_FILL = 0.6
+/** 3D の塗りで、重なる面が何枚かあるときの 1 枚の濃さ: 全部が重なっても、全体の濃さが STACKED ほどで止まる（1 枚の濃さ alpha は超えない） */
+const STACKED = 0.6
+export const sheetAlpha = (alpha: number, sheets: number): number => (sheets > 1 ? Math.min(alpha, 1 - (1 - STACKED) ** (1 / sheets)) : alpha)
 /** 重なりの順（大きいほど手前） */
 export const ROLE_ORDER: Record<SceneRole, number> = { faint: 0, aux: 1, main: 2, open: 3, closed: 3, result: 4, warn: 5 }
 
