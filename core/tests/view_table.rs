@@ -321,6 +321,19 @@ fn functions_of_two_numbers() {
 }
 
 #[test]
+fn a_changed_definition_makes_a_new_table() {
+    // 行の文が同じでも、使う定義が変われば計算し直す（覚えた前の表を出さない）
+    for m in [2, 3, 5] {
+        let c = Sheet::new(&["{table}(c,4,4)", &format!("c(i,j)=mod(i+j,{m})")]).scene(0).cells.unwrap();
+        assert_eq!(value(&c, 3, 3), f64::from(8 % m));
+        let s = Sheet::new(&["S", "S=⦃(x,y)∣((x,y)∈ℤ×ℤ)∧(x^2+y^2=r(1))⦄", &format!("r(x)=x+{}", m * m - 1)]).scene(0);
+        assert_eq!(drawn(&s), brute(|x, y| x * x + y * y == i64::from(m * m)));
+        let s = Sheet::new(&["{table}(C,2)", "C_(n)=⦃x∣0<x<r(n)⦄", &format!("r(x)=x+{m}")]).scene(0);
+        assert_eq!(bands(&s, 2)[1], [[0.0, f64::from(m + 2)]]);
+    }
+}
+
+#[test]
 fn matrices_and_relations() {
     let s = Sheet::new(&["{table}(A)", "A=⟦1,2,a;3,-4.5,6⟧"]).param("a", 9.0).scene(0);
     let c = s.cells.unwrap();
@@ -486,7 +499,9 @@ fn numbered_sets_are_stacked() {
 fn numbered_sets_of_many_shapes() {
     let stack = |line: &str, n: usize| Sheet::new(&[line, &format!("{{table}}(C,{n})")]).param("a", 2.0).scene(1);
     // 区間の列 [0, 1/n] と、和集合
-    assert_eq!(bands(&stack("C_(n)=[0,((1)/(n))]", 4), 4), [[[0.0, 1.0]], [[0.0, 0.5]], [[0.0, 1.0 / 3.0]], [[0.0, 0.25]]].map(|b| b.to_vec()));
+    for (k, b) in bands(&stack("C_(n)=[0,((1)/(n))]", 4), 4).iter().enumerate() {
+        assert!(b.len() == 1 && b[0][0] == 0.0 && (b[0][1] - 1.0 / (k as f64 + 1.0)).abs() < 1e-14, "{b:?}");
+    }
     let b = bands(&stack("C_(n)=(-n,-1/n)∪(1/n,n)", 3), 3);
     assert!(b[0].is_empty() && b[1].len() == 2 && (b[2][1][0] - 1.0 / 3.0).abs() < 1e-9 && (b[2][1][1] - 3.0).abs() < 1e-9, "{b:?}");
     // 段階的に削る: 1 桁目から n 桁目までのどこかの 3 進の数字が 1 の所を抜くと、n 段目は 2ⁿ 本・長さの和は (2/3)ⁿ

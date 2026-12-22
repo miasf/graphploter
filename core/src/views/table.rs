@@ -583,12 +583,17 @@ fn run<S: Clone + 'static>(key: &str, fresh: impl FnOnce() -> S, mut step: impl 
     Ok((state, done))
 }
 
+/// 途中を覚える鍵。[`Row::key`] には式の定義（c(i, j) = …）の中身が入らないので、足す（入れないと、定義を直しても前の表が出る）
+fn key(row: &Row, what: &str) -> String {
+    crate::timing::digest(&[&row.key(what), &crate::expand::current_defs()])
+}
+
 /// 1 区切りで計算する升の数
 const CHUNK: usize = 4096;
 
 /// `count` 個の升の値（番号は `at(k)`。`Column::values` は計算した所まで）
 fn fill(row: &Row, rule: &Rule, vars: &[&str], count: usize, what: &str, at: impl Fn(usize) -> [f64; 2]) -> Result<(Column, bool), String> {
-    run(&row.key(what), Column::default, |s| {
+    run(&key(row, what), Column::default, |s| {
         let from = s.values.len();
         let to = count.min(from + CHUNK);
         let cols: Vec<Vec<f64>> = (0..vars.len()).map(|d| (from..to).map(|k| at(k)[d]).collect()).collect();
@@ -1116,7 +1121,7 @@ fn relation(row: &Row, mut s: Scene, name: &str, args: &[super::Arg]) -> Result<
             let cond = crate::logic::member(&Expr::Tuple(vec![Expr::Var("x".into()), Expr::Var("y".into())]), &set, &crate::expand::set_def)?;
             let judge = Judge::new(row, &cond, &vars)?;
             let total = m.checked_mul(n).ok_or("マスが多すぎます（行と列の数を減らしてください）")?;
-            let (v, finished) = run(&row.key("relation"), Vec::<f64>::new, |v| {
+            let (v, finished) = run(&key(row, "relation"), Vec::<f64>::new, |v| {
                 let (from, to) = (v.len(), total.min(v.len() + CHUNK));
                 let cols = [(from..to).map(|k| (start + (k / n) as i64) as f64).collect::<Vec<f64>>(), (from..to).map(|k| (start + (k % n) as i64) as f64).collect()];
                 v.extend(judge.cells(&[&cols[0], &cols[1]]).into_iter().map(|t| f64::from(t.inside)));
@@ -1436,7 +1441,7 @@ fn lattice_points(row: &Row, l: &Lattice, judge: &Judge) -> Result<Scene, String
     let middle: Vec<i64> = ranges.iter().map(|(a, b)| a + (b - a) / 2).collect();
     let last = ranges.iter().zip(&middle).map(|((a, b), m)| (m - a).max(b - m)).max().unwrap_or(0);
     let visible = |p: &P3| (0..if row.flat { 2 } else { 3 }).all(|a| (row.view[2 * a]..=row.view[2 * a + 1]).contains(&p[a]));
-    let (found, done) = run(&row.key("lattice"), Rings::default, |s| {
+    let (found, done) = run(&key(row, "lattice"), Rings::default, |s| {
         if empty {
             return Ok(true);
         }
@@ -1630,6 +1635,9 @@ impl Level {
     /// 範囲 [lo, hi] の中の形
     fn bands(&self, lo: f64, hi: f64) -> Bands {
         let mut out = Bands::default();
+        // 範囲の端の点も中と同じに調べるように、少し外まで見て、後で切る
+        let (left, right, pad) = (lo, hi, (hi - lo) * 1e-6);
+        let (lo, hi) = (lo - pad, hi + pad);
         // 原子ごとの符号の変わり目と、値がちょうど 0 の点
         let mut cuts: Vec<(f64, Option<usize>)> = vec![(lo, None), (hi, None)];
         for (a, (_, p)) in self.atoms.iter().enumerate() {
@@ -1653,8 +1661,8 @@ impl Level {
             })
             .collect();
         for (k, inside) in gaps.iter().enumerate() {
-            if *inside {
-                let (a, b) = (places[k].0, places[k + 1].0);
+            let (a, b) = (places[k].0.max(left), places[k + 1].0.min(right));
+            if *inside && b - a > eps {
                 match out.spans.last_mut() {
                     Some(l) if l[1] == a => l[1] = b,
                     _ => out.spans.push([a, b]),
@@ -1664,7 +1672,8 @@ impl Level {
         // 両側が外の点（等式の条件）
         for (k, (x, zeros)) in places.iter().enumerate() {
             let beside = (k > 0 && gaps[k - 1]) || gaps.get(k) == Some(&true);
-            if !beside && !zeros.is_empty() && self.inside(|a| if zeros.contains(&a) { 0.0 } else { value(&self.atoms[a].1, *x) }) {
+            let shown = (left - eps..=right + eps).contains(x);
+            if shown && !beside && !zeros.is_empty() && self.inside(|a| if zeros.contains(&a) { 0.0 } else { value(&self.atoms[a].1, *x) }) {
                 out.dots.push(*x);
             }
         }
@@ -1690,97 +1699,125 @@ fn sign(v: f64) -> i8 {
     if v.is_nan() { 2 } else if v > 0.0 { 1 } else if v < 0.0 { -1 } else { 0 }
 }
 
-/// 値の符号が変わる所を全部探す（`found(x, 値が 0 になる点か)`）。符号の変わらないと分かる区間（区間演算）は飛ばし、
-/// 残りを半分ずつに分ける。`fine` は、いちばん細かい区間の中で符号が決まらなかったときに立てる
+/// 値の符号が変わる所を全部探す（`found(x, 値が 0 になる点か)`）。`fine` は、いちばん細かい区間の中で符号が何度も変わるときに立てる。
+/// 区間演算の使える式は、符号が変わらないと分かる区間を飛ばしながら半分ずつに分ける（見落としが無い）。使えない式は、細かい格子でまとめて計算する
 fn roots(p: &Program, lo: f64, hi: f64, found: &mut dyn FnMut(f64, bool), fine: &mut bool) {
-    fn go(p: &Program, a: (f64, i8), b: (f64, i8), depth: u32, sure: bool, found: &mut dyn FnMut(f64, bool), fine: &mut bool) {
-        if sure {
-            let r = p.eval_interval_dec(&[Interval::new(a.0, b.0)]);
-            // 空（どこでも値が無い）か、0 をまたがず全部で定義されている
-            if r.lo > r.hi || ((r.lo > 0.0 || r.hi < 0.0) && r.dec >= crate::interval::Dec::Def) {
-                return;
-            }
+    for x in [lo, hi] {
+        if value(p, x) == 0.0 {
+            found(x, true);
         }
-        if depth > 0 {
-            let m = 0.5 * (a.0 + b.0);
-            let m = (m, sign(value(p, m)));
-            go(p, a, m, depth - 1, sure, found, fine);
-            if m.1 == 0 {
-                found(m.0, true);
-            }
-            go(p, m, b, depth - 1, sure, found, fine);
-            return;
+    }
+    if p.supports_interval() {
+        return split(p, lo, hi, DEPTH, found, fine);
+    }
+    let n = 1usize << (DEPTH + 1);
+    let xs: Vec<f64> = (0..=n).map(|k| lo + (hi - lo) * k as f64 / n as f64).collect();
+    let mut vs = vec![0.0; n + 1];
+    p.eval_batch_real(&[&xs], &mut vs);
+    *fine |= changes(p, &xs, &vs, found) > n / 8;
+    for k in 1..n {
+        let size = |i: usize| vs[i].abs();
+        if sign(vs[k - 1]) == sign(vs[k + 1]) && size(k) < size(k - 1) && size(k) <= size(k + 1) {
+            touch(p, &xs[k - 1..=k + 1], &vs[k - 1..=k + 1], found);
         }
-        if a.1 == b.1 || a.1 == 0 || b.1 == 0 {
-            // 端が 0 なら、その端はもう見つけた所。中で符号が変わって戻る所・0 に触れるだけの所（(x − 1)² = 0）も見る
-            const INNER: usize = 9;
-            let xs: Vec<f64> = (0..INNER).map(|k| a.0 + (b.0 - a.0) * k as f64 / (INNER - 1) as f64).collect();
-            let mut vs = vec![0.0; INNER];
-            p.eval_batch_real(&[&xs], &mut vs);
-            let main = if a.1 != 0 { a.1 } else { b.1 };
-            if main == 0 {
-                // 両端とも 0（この区間でずっと 0 かもしれない）: 真ん中の符号は帯の判定が見る
-                return;
-            }
-            if vs[1..INNER - 1].iter().any(|v| sign(*v) != main) {
-                *fine = true;
-                return;
-            }
-            // 跳びの所でだけ 0 になる値（mod(x, 3) = 0 は x = 3 で 3 から 0 へ跳ぶ）: 差のいちばん大きい所を二分法で
-            if let Some(j) = (0..INNER - 1).max_by(|i, j| (vs[*i] - vs[i + 1]).abs().total_cmp(&(vs[*j] - vs[j + 1]).abs())) {
-                let (mut l, mut r) = ((xs[j], vs[j]), (xs[j + 1], vs[j + 1]));
-                loop {
-                    let m = 0.5 * (l.0 + r.0);
-                    if m <= l.0 || m >= r.0 {
-                        break;
-                    }
-                    let v = value(p, m);
-                    if (v - l.1).abs() > (v - r.1).abs() { r = (m, v) } else { l = (m, v) }
-                }
-                if let Some(x) = [neat(l.0), neat(r.0)].into_iter().find(|x| value(p, *x) == 0.0) {
-                    found(x, true);
-                    return;
-                }
-            }
-            let k = (0..INNER).min_by(|i, j| vs[*i].abs().total_cmp(&vs[*j].abs())).unwrap_or(0);
-            if a.1 == b.1 && k > 0 && k < INNER - 1 {
-                let (mut l, mut r) = (xs[k - 1], xs[k + 1]);
-                for _ in 0..60 {
-                    let (m, n) = (l + (r - l) / 3.0, r - (r - l) / 3.0);
-                    if value(p, m).abs() < value(p, n).abs() { r = n } else { l = m }
-                }
-                let x = 0.5 * (l + r);
-                if value(p, x).abs() <= 1e-12 * vs[0].abs().max(vs[INNER - 1].abs()).min(1.0) {
-                    found(x, true);
-                }
-            }
-            return;
+    }
+}
+
+/// [`roots`] の、区間演算で半分ずつに分ける道
+fn split(p: &Program, a: f64, b: f64, depth: u32, found: &mut dyn FnMut(f64, bool), fine: &mut bool) {
+    let r = p.eval_interval_dec(&[Interval::new(a, b)]);
+    // 空（どこでも値が無い）か、0 をまたがず全部で定義されている
+    if r.lo > r.hi || ((r.lo > 0.0 || r.hi < 0.0) && r.dec >= crate::interval::Dec::Def) {
+        return;
+    }
+    // ずっと 0（等式の成り立つ区間）
+    if r.hi - r.lo <= 1e-9 && r.dec >= crate::interval::Dec::Def && [a, 0.5 * (a + b), b].iter().all(|x| value(p, *x) == 0.0) {
+        return;
+    }
+    if depth > 0 {
+        let m = 0.5 * (a + b);
+        split(p, a, m, depth - 1, found, fine);
+        return split(p, m, b, depth - 1, found, fine);
+    }
+    const INNER: usize = 9;
+    let xs: Vec<f64> = (0..INNER).map(|k| a + (b - a) * k as f64 / (INNER - 1) as f64).collect();
+    let mut vs = vec![0.0; INNER];
+    p.eval_batch_real(&[&xs], &mut vs);
+    match changes(p, &xs, &vs, found) {
+        0 => touch(p, &xs, &vs, found),
+        n => *fine |= n > 2,
+    }
+}
+
+/// となり合う標本の符号が違う所を、二分法で狭める。違った数を返す
+fn changes(p: &Program, xs: &[f64], vs: &[f64], found: &mut dyn FnMut(f64, bool)) -> usize {
+    let mut count = 0;
+    for (x, v) in xs.windows(2).zip(vs.windows(2)) {
+        let (left, right) = (sign(v[0]), sign(v[1]));
+        // 標本がちょうど 0 の点は、離れた点（等式）かもしれない
+        if right == 0 {
+            found(x[1], true);
         }
-        // 符号の変わり目を二分法で
-        let (mut l, mut r) = (a, b);
-        while r.0 - l.0 > 1e-15 * (1.0 + l.0.abs()) {
+        if left == right {
+            continue;
+        }
+        count += 1;
+        let (mut l, mut r) = (x[0], x[1]);
+        let zero = loop {
+            let m = 0.5 * (l + r);
+            if m <= l || m >= r {
+                // 跳びでなく、値が 0 に近づいて通るなら根
+                break value(p, l).abs().max(value(p, r).abs()) <= 1e-9 * (1.0 + v[0].abs().min(v[1].abs()));
+            }
+            match sign(value(p, m)) {
+                s if s == left => l = m,
+                s if s == right => r = m,
+                s => {
+                    (l, r) = (m, m);
+                    break s == 0;
+                }
+            }
+        };
+        found(0.5 * (l + r), zero);
+    }
+    count
+}
+
+/// 符号の変わらない標本の間で、値が 0 に触れるだけの所: 跳びの所でだけ 0（mod(x, 3) = 0 は x = 3 で 3 から 0 へ跳ぶ）か、接する所（(x − 1)² = 0）
+fn touch(p: &Program, xs: &[f64], vs: &[f64], found: &mut dyn FnMut(f64, bool)) {
+    let last = xs.len() - 1;
+    if vs.iter().any(|v| v.is_nan() || *v == 0.0) {
+        return;
+    }
+    // 差のいちばん大きい所を二分法で
+    let gap = |i: &usize| (vs[*i] - vs[i + 1]).abs();
+    if let Some(j) = (0..last).max_by(|i, j| gap(i).total_cmp(&gap(j))) {
+        let (mut l, mut r) = ((xs[j], vs[j]), (xs[j + 1], vs[j + 1]));
+        loop {
             let m = 0.5 * (l.0 + r.0);
             if m <= l.0 || m >= r.0 {
                 break;
             }
-            let s = sign(value(p, m));
-            if s == 0 {
-                found(m, true);
-                return;
-            }
-            if s == l.1 { l.0 = m } else { r = (m, s) }
+            let v = value(p, m);
+            if (v - l.1).abs() > (v - r.1).abs() { r = (m, v) } else { l = (m, v) }
         }
-        // 跳びでなく、値が 0 に近づいて通るなら根
-        let size = value(p, l.0).abs().max(value(p, r.0).abs());
-        found(0.5 * (l.0 + r.0), size <= 1e-9 * (1.0 + value(p, a.0).abs()));
-    }
-    let ends = [lo, hi].map(|x| (x, sign(value(p, x))));
-    for e in ends {
-        if e.1 == 0 {
-            found(e.0, true);
+        if let Some(x) = [neat(l.0), neat(r.0)].into_iter().find(|x| value(p, *x) == 0.0) {
+            return found(x, true);
         }
     }
-    go(p, ends[0], ends[1], DEPTH, p.supports_interval(), found, fine);
+    let k = (0..=last).min_by(|i, j| vs[*i].abs().total_cmp(&vs[*j].abs())).unwrap_or(0);
+    if k == 0 || k == last {
+        return;
+    }
+    let (mut l, mut r) = (xs[k - 1], xs[k + 1]);
+    for _ in 0..80 {
+        let (m, n) = (l + (r - l) / 3.0, r - (r - l) / 3.0);
+        if value(p, m).abs() < value(p, n).abs() { r = n } else { l = m }
+    }
+    let x = neat(0.5 * (l + r));
+    if value(p, x).abs() <= 1e-12 * vs[0].abs().max(vs[last].abs()).min(1.0) {
+        found(x, true);
+    }
 }
 
 /// 段の帯の、縦の半分の幅
@@ -1789,7 +1826,7 @@ const HALF: f64 = 0.35;
 fn stacked(row: &Row, mut s: Scene, n: usize, name: &str, level: impl Fn(i64) -> Result<Formula, String>) -> Result<Shaped, String> {
     let start = first_index(row);
     let (lo, hi) = (row.view[0], row.view[1]);
-    let (levels, done) = run(&row.key("stack"), Vec::<Bands>::new, |v| {
+    let (levels, done) = run(&key(row, "stack"), Vec::<Bands>::new, |v| {
         let l = Level::new(row, &level(start + v.len() as i64)?)?;
         v.push(l.bands(lo, hi));
         Ok(v.len() == n)
