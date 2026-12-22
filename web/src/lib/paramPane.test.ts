@@ -1,5 +1,5 @@
 // パラメータの平面と小窓（文書 18 の PP1。paramPane.ts）: 出す場所・小窓を出す点・束ねた文字・位置・矢印の本数のテスト。実行: npm test
-import { boundNames, paneArrowCount, paneBox, paneClosed, paneHost, paneKind, paneLabel, paneLabelNames, paneNameTop, panePending, paneSettingsRow, panePressAction, paneRangeFilled, pressHit, paneRangeOf, paneResolution, placeOf, placeWhy, planeAxisNames, savedPane, savedPlace, PANE_MARGIN, type PaneRange } from './paramPane.ts'
+import { boundNames, paneArrowCount, paneBox, paneClosed, paneHost, paneKind, paneLabel, paneLabelNames, paneNameTop, panePending, paneReady, paneSettingsRow, panePressAction, paneRangeFilled, pressHit, paneRangeOf, paneResolution, placeOf, placeWhy, planeAxisNames, savedPane, savedPlace, PANE_MARGIN, type PaneRange } from './paramPane.ts'
 import type { Handle } from './dragPoints'
 import type { PlotItem } from './types'
 
@@ -125,7 +125,7 @@ check('点なし: パラメータ・定義・範囲・積分の図の行は本�
 check('点なし: 写される式は、小窓の線形写像の行に付いていく', placeOf(row(28, { kind: '陰関数の曲線' }), undefined, [], 'pane'), 'pane')
 check('点なし: フォルダの中の行も同じ', noPoint({ ...area, folder: 2 }), 'pane')
 // 点の ⚙ を切った（× で閉じた）: 「小窓」を選んだ行だけで小窓を開き直さない
-check('点の ⚙ を切ってある間は本体', placeWhy(area, undefined, [], undefined, { closed: true }), { place: 'main', why: '今は本体（点の ⚙ の「この点で小窓を動かす」が切ってあるため）' })
+check('点の ⚙ を切ってある間は本体', placeWhy(area, undefined, [], undefined, { closed: true }), { place: 'main', why: '今は本体（点の ⚙ の小窓のチェックが切ってあるため）' })
 check('切ってあっても、選んでいない行の理由は空', placeWhy(ball, undefined, [], undefined, { closed: true }), { place: 'main', why: '' })
 check('点の ⚙ を切った', paneClosed([row(1, { pane: { on: false } }), area], handlesOf), true)
 check('一度も入れていない点・入れた点・点の無い図は、切ったのではない', [[row(1), area], [row(1, { pane: { on: true } }), area], [area]].map((l) => paneClosed(l, handlesOf)), [false, false, false])
@@ -143,6 +143,29 @@ check('点の行を待つ', panePending([area, row(1, { latex: '(p,q)', pane: { 
 check('待たない: 計算が届いた・誤り・隠した・空・点の設定が無い', [
   { kind: '点' }, { error: 'x' }, { visible: false }, { latex: '' }, { pane: undefined },
 ].map((p) => panePending([area, row(1, { latex: '(p,q)', pane: { on: true }, ...p } as Partial<PlotItem>)])), [false, false, false, false, false])
+// 3D 表示（FV14a の (2)）: 出す場所は 2D と同じ。種類は、2D として頼んだ結果（kind2d。今の式のもの）で見る
+const v3 = { view3d: true }
+const in3d = (it: PlotItem, host?: PlotItem, b: string[] = [], mapIn?: 'pane' | 'main') => placeOf(it, host, b, mapIn, v3)
+const seen = (kind: string, latex = 'L') => ({ latex, kind2d: { latex, kind } })
+check('3D: 小窓を選んだ行は、種類が分からないうちから小窓（本体に描かず、2D として頼んで決める）', placeWhy(row(40, { latex: 'y=x^2', place: 'pane' }), undefined, [], undefined, v3), { place: 'pane', why: '今は小窓（出す場所で小窓を選んだため）' })
+check('3D: 3D の種類の文は見ない（陰関数の曲面でも、2D では曲線）', in3d(row(40, { ...seen('陰関数の曲線'), kind: '陰関数の曲面', place: 'pane' })), 'pane')
+check('3D: 2D として頼んだら小窓に出せない種類だった行は本体', placeWhy(row(40, { ...seen(kindNo), kind: '陰関数の曲線', place: 'pane' }), undefined, [], undefined, v3), { place: 'main', why: 'この種類の行は小窓に出せません' })
+check('3D: 式を書き換えたら、もう 1 回 2D で頼んで決める', in3d(row(40, { latex: 'y=x', kind2d: { latex: '3 変数', kind: kindNo }, place: 'pane' })), 'pane')
+check('3D: 選んでいない行は本体（種類が分からなくても頼み直さない）', [in3d(row(41)), in3d(row(41, { ...seen('y = f(x)') })), in3d(row(41, { place: 'main' }))], ['main', 'main', 'main'])
+check('3D: パラメータ・定義の行は、小窓を選んであっても本体', [in3d(row(42, { place: 'pane', def: 'f' })), in3d(row(42, { place: 'pane', param: { name: 's', re: 0, im: 0 } }))], ['main', 'main'])
+check('3D: 点の ⚙ を切ってある間は本体', placeOf(row(40, { latex: 'y=x', place: 'pane' }), undefined, [], undefined, { ...v3, closed: true }), 'main')
+// 2D ⇄ 3D を切り替えても、点の行があるときの振り分け（placeOf の表）は同じ
+for (const uses of [true, false])
+  for (const place of [undefined, 'pane', 'main'] as const)
+    for (const kind of [kindOk, kindNo]) {
+      const it = row(43, { ...seen(kind), kind, usedParams: uses ? ['q'] : [], place })
+      check(`3D と 2D で同じ: 使う ${uses}・${place ?? '自動'}・${kind}`, in3d(it, point, bound), placeOf(it, point, bound))
+    }
+check('3D: 点の行そのものは本体', in3d(row(1, { ...seen('点'), usedParams: ['p', 'q'], place: 'pane' }), point, bound), 'main')
+check('3D: 写される式は写像の行に付いていく', [in3d(row(44), undefined, [], 'pane'), in3d(row(44, { usedParams: ['p'] }), point, bound, 'main')], ['pane', 'main'])
+// 小窓の枠を見せるか: 点の行が無い 3D では、小窓に出せると分かった行が 1 つ届くまで隠しておく（出せない種類を選んだとき、枠が一瞬出て消えないように）
+check('枠: 3D で種類が分かるまで隠す', [paneReady([row(45, { latex: 'y=x', place: 'pane' })], v3), paneReady([row(45, { ...seen('y = f(x)') })], v3), paneReady([row(45, { latex: 'y=x^2', kind2d: { latex: 'y=x', kind: 'y = f(x)' } })], v3)], [false, true, true])
+check('枠: 2D では種類が分かった行だけが小窓なので、いつも見せる', paneReady([area], {}), true)
 // 範囲・大きさの欄を持つ行: 書いてある最初の行、無ければ見えている最初の行。行の順を替えても・隠しても、書いた範囲のまま
 const pick = (l: PlotItem[]) => paneSettingsRow(l, (it) => noPoint(it) === 'pane')?.id
 const ranged = { ...spot, pane: { range: ['0', '1', '0', '1'] as PaneRange } }

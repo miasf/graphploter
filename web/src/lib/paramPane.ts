@@ -125,18 +125,31 @@ export interface PanePlaceView {
 export interface PlaceState {
   /** 点の ⚙「この点で小窓を動かす」を切ってある（paneClosed）: 小窓を選んだ行だけでは小窓を出さない */
   closed?: boolean
+  /** 本体が 3D 表示か: 小窓の中は 2D なので、種類は 2D として頼んだ結果（PlotItem.kind2d）で見る */
+  view3d?: boolean
+}
+
+/**
+ * 出す場所を決めるときに見る種類。本体が 3D 表示なら、今の式を 2D として頼んだ結果の種類（3D の結果の種類は、同じ式でも「陰関数の曲面」などで違う）。
+ * まだ頼んでいなければ undefined
+ */
+function placeKind(item: PlotItem, view3d: boolean | undefined): string | undefined {
+  if (!view3d) return item.kind
+  return item.kind2d?.latex === item.latex ? item.kind2d.kind : undefined
 }
 
 /**
  * 行の出す場所と、その理由（⚙ の「今は小窓（b, c を使うため）」の 1 行）。小窓を出す点が無ければ、小窓を選んだ行だけが小窓（文書 25 の FV14a）で、
  * 選んでいない行は本体（理由は空）。
+ * 3D 表示で 2D の種類がまだ分からない行は、出せる種類とみなして決める（小窓なら 2D として頼むので、種類が分かる。出せなければ本体に戻る）。
  * mapIn は、座標系に選んだ線形写像の行（文書 14 の LX5）の出す場所（PP8）。自動なら写像の行に付いていく（鍵の行列は写像の行の画面が持つ）
  */
 export function placeWhy(item: PlotItem, host: PlotItem | undefined, bound: readonly string[], mapIn?: 'pane' | 'main', state: PlaceState = {}): { place: 'pane' | 'main'; why: string } {
   if (alwaysMain(item, host) || (!host && item.place === undefined && mapIn !== 'pane')) return { place: 'main', why: '' }
-  if (item.kind === undefined) return { place: 'main', why: '今は本体（計算が届いたら決めます）' }
-  if (!paneKind(item.kind)) return { place: 'main', why: 'この種類の行は小窓に出せません' }
-  if (!host && state.closed) return { place: 'main', why: '今は本体（点の ⚙ の「この点で小窓を動かす」が切ってあるため）' }
+  const kind = placeKind(item, state.view3d)
+  if (kind === undefined && !state.view3d) return { place: 'main', why: '今は本体（計算が届いたら決めます）' }
+  if (kind !== undefined && !paneKind(kind)) return { place: 'main', why: 'この種類の行は小窓に出せません' }
+  if (!host && state.closed) return { place: 'main', why: '今は本体（点の ⚙ の小窓のチェックが切ってあるため）' }
   if (item.place === 'pane') return { place: 'pane', why: '今は小窓（出す場所で小窓を選んだため）' }
   if (item.place === 'main') return { place: 'main', why: '今は本体（出す場所で本体を選んだため）' }
   if (mapIn === 'pane') return { place: 'pane', why: '今は小窓（座標系の線形写像の行が小窓にあるため）' }
@@ -175,6 +188,14 @@ export function paneSettingsRow(items: readonly PlotItem[], inPane: (item: PlotI
   const rows = items.filter(inPane)
   const shown = rows.find((it) => it.visible)
   return shown && (rows.find((it) => it.pane?.range !== undefined || it.pane?.size !== undefined) ?? shown)
+}
+
+/**
+ * 点の行が無い小窓の枠を見せるか: 3D 表示では、小窓の行（rows）の種類が 1 つでも分かるまで隠しておく
+ * （小窓に出せない種類の行で小窓を選んだとき、空の枠が一瞬出て消えないように）。書き換えた式は、前の式の種類が分かっていれば見せたまま
+ */
+export function paneReady(rows: readonly PlotItem[], state: PlaceState): boolean {
+  return !state.view3d || rows.some((it) => paneKind(it.kind2d?.kind))
 }
 
 /** 点の行が無い小窓の値の札に出す文字: 小窓の行が使うスライダー（sliders）。2 つまで（3 つ以上は札に収まらないので出さない） */
