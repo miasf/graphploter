@@ -137,6 +137,10 @@ impl Parser<'_> {
                 _ => false,
             };
         }
+        // 番号・点ごとの集合の 1 つ F_2・F(3)・S^(1/2)（文書 26 の SN16）
+        if crate::views::families::member_at(&self.toks, k + 1).is_some_and(|m| m.2 == end) {
+            return true;
+        }
         match self.at(k + 1) {
             Some(Tok::Var(n)) if end == k + 2 => return crate::expand::is_set_name(n) || crate::expand::interval_name(n) || numbered(n).is_some(),
             // 不連続点の集合 D_(f)・{disc}(f)
@@ -197,6 +201,8 @@ impl Parser<'_> {
         let interval = matches!(self.peek(), Tok::LBracket | Tok::LParen) && self.commas(self.i) == 1;
         let item = match self.peek() {
             Tok::Var(n) if self.at(self.i + 1) == Some(&Tok::Sub) => crate::views::measure::numbered_set(n, &Expr::Num(1.0)).is_some(),
+            // 引数・上の添字の 1 つ F(x)・S^(y)
+            Tok::Var(_) => crate::views::families::member_at(&self.toks, self.i).is_some(),
             _ => false,
         };
         if !interval && !item {
@@ -583,10 +589,70 @@ impl Parser<'_> {
         Some(Expr::Binder { op: "stieltjes".into(), var: "x".into(), args: args.to_vec(), body: Box::new(pair) })
     }
 
+    /// 名前だけを括弧に入れて届く `(F) (2)`・`(S)^(1/2)`（\sup F(2) の `@supof` の後）: 族の 1 つなら読む
+    pub(super) fn member_after_name(&mut self) -> Result<Option<SetE>, ParseError> {
+        let (Some(Tok::LParen), Some(Tok::Var(_)), Some(Tok::RParen), Some(Tok::LParen | Tok::Caret)) = (self.at(self.i), self.at(self.i + 1), self.at(self.i + 2), self.at(self.i + 3)) else {
+            return Ok(None);
+        };
+        // 括弧を外した並び `F(2)` で見る
+        let mut toks = self.toks.clone();
+        toks.remove(self.i + 2);
+        toks.remove(self.i);
+        if crate::views::families::member_at(&toks, self.i).is_none() {
+            return Ok(None);
+        }
+        // 読んだ字句は 2 つ少ないので、位置を戻す
+        let full = std::mem::replace(&mut self.toks, toks);
+        let set = self.family_member();
+        self.toks = full;
+        self.i += 2;
+        set
+    }
+
+    /// 番号・点ごとの集合の 1 つ `F_(b)`・`F_2`・`F(3)`・`S^(1/2)`（文書 26 の SN16）。族の定義の行が無ければ何も読まずに None
+    fn family_member(&mut self) -> Result<Option<SetE>, ParseError> {
+        let Some((name, style, end)) = crate::views::families::member_at(&self.toks, self.i) else { return Ok(None) };
+        let args = if end == self.i + 1 {
+            // 字句 1 つの F_2・F_alpha
+            let Tok::Var(v) = self.next().tok else { return Ok(None) };
+            let Some(e) = crate::views::families::plain_index(&v) else { return Ok(None) };
+            vec![e]
+        } else {
+            self.next();
+            // `_`・`^`
+            if style != crate::views::families::Style::Call {
+                self.next();
+            }
+            if *self.peek() == Tok::LParen {
+                self.next();
+                let mut args = vec![self.expr()?];
+                while *self.peek() == Tok::Comma {
+                    self.next();
+                    args.push(self.expr()?);
+                }
+                self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+                args
+            } else {
+                vec![self.primary()?]
+            }
+        };
+        debug_assert_eq!(self.i, end);
+        let set = crate::views::families::member(&name, style, &args);
+        // 補集合 F_2^(c)
+        if set.is_some() && self.at(end) == Some(&Tok::Caret) && self.at(end + 1) == Some(&Tok::LParen) && matches!(self.at(end + 2), Some(Tok::Var(c)) if c == "c") && self.at(end + 3) == Some(&Tok::RParen) {
+            self.i += 4;
+            return Ok(set.map(|s| SetE::Complement(Box::new(s))));
+        }
+        Ok(set)
+    }
+
     /// 集合の位置の書き方（文書 28 の 2.7a）: 集合の上極限・下極限 `@limsup(n,∞) A_(n)`、不連続点の集合 `{disc}(f)`・`D_(f)`、
     /// 逆像 `f^(-1)([1,4])`。当てはまらなければ何も読まずに None
     pub(super) fn notation_set(&mut self) -> Result<Option<SetE>, ParseError> {
         let i = self.i;
+        if let Some(s) = self.family_member()? {
+            return Ok(Some(s));
+        }
         // 番号つきの集合 A_(n)・A_3
         if let Tok::Var(name) = self.peek().clone() {
             if self.at(i + 1) == Some(&Tok::Sub) && self.at(i + 2) == Some(&Tok::LParen) && crate::views::measure::numbered_set(&name, &Expr::Num(1.0)).is_some() {

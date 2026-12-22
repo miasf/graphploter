@@ -527,6 +527,8 @@ impl Defs {
         let factors = Rc::new(factor_names(&value_bodies, heads.iter().map(|h| h.1.clone()).collect()));
         drop(unknown_factors);
         let _factors = FactorOverride::set(factors.clone());
+        // 集合・関数の定義の中の、番号・点ごとの集合の 1 つ F_2・F(a) は、この表から読む（文書 26 の SN16）
+        let _families = crate::views::families::scope(&views, &names);
         let mut map = BTreeMap::new();
         let mut iff = BTreeMap::new();
         let mut set_lines = BTreeMap::new();
@@ -2257,6 +2259,8 @@ pub fn def_line_label() -> Option<String> {
             let name = name.strip_prefix("vec_").map_or_else(|| name.clone(), |v| format!("ベクトル {v}"));
             // 分割の名前 Delta・Delta1 は Δ・Δ1（文書 28）
             let name = name.strip_prefix("Delta").map_or_else(|| name.clone(), |d| format!("Δ{d}"));
+            // 同じ文字の 2 つ目の族 `F()`・`F_()`（views/families.rs）は F
+            let name = name.trim_end_matches("()").trim_end_matches('_').to_string();
             match drawn {
                 Some(l) => format!("{name} の定義（{l}）"),
                 None => format!("{name} の定義"),

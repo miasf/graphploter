@@ -1000,6 +1000,25 @@ pub fn substitute(f: &Formula, s: &dyn Fn(&str) -> Option<Expr>) -> Formula {
         Formula::Big { or, vars, cond, body } => {
             let mut bound = Vec::new();
             vars.collect_vars(&mut bound);
+            // 入れる式が番号の名前を使うなら、番号の名前を変えてから入れる（∃ と同じ。取り込まない）
+            let mut free = Vec::new();
+            cond.collect_vars(&mut free);
+            body.collect_vars(&mut free);
+            let mut put = Vec::new();
+            free.iter().filter(|v| !bound.contains(v)).filter_map(|v| s(v)).for_each(|e| e.collect_vars(&mut put));
+            if bound.iter().any(|n| put.contains(n)) {
+                let fresh = |v: &str| {
+                    bound.iter().any(|n| n == v).then(|| {
+                        let mut name = format!("{v}'");
+                        while free.contains(&name) || put.contains(&name) {
+                            name.push('\'');
+                        }
+                        Expr::Var(name)
+                    })
+                };
+                let renamed = Formula::Big { or: *or, vars: vars.substitute(&fresh), cond: Box::new(substitute(cond, &fresh)), body: Box::new(substitute(body, &fresh)) };
+                return substitute(&renamed, s);
+            }
             let inner = |v: &str| if bound.iter().any(|n| n == v) { None } else { s(v) };
             Formula::Big { or: *or, vars: vars.clone(), cond: Box::new(substitute(cond, &inner)), body: Box::new(substitute(body, &inner)) }
         }

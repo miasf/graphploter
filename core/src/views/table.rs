@@ -1375,6 +1375,7 @@ pub fn lattice_row(row: &Row) -> Result<Shaped, String> {
             level_set(&set, 1).and_then(|f| Level::new(row, &f))?;
             let mut s = Scene::new("番号つきの集合");
             s.note(format!("ほかの行に table({}, 段の数) と書くと、番号ごとの段に積んで描きます", set.name));
+            s.actions.extend(super::families::slider_button(row));
             return Ok(Shaped::Scene(s));
         }
     }
@@ -1530,13 +1531,16 @@ fn indexed_set(line: &str) -> Option<IndexedSet> {
     let (left, right) = line.split_once('=')?;
     let (left, right) = (left.trim(), right.trim());
     let (base, index) = left.strip_suffix(')')?.rsplit_once("_(")?;
+    // 新しく打った行の、集合の印の括弧 ([0,1/n])（文書 26 の SN16）
+    let right = super::families::unmarked(right).unwrap_or(right);
+    let marked = !left.is_empty() && right.len() != line.split_once('=')?.1.trim().len();
     // [0,1/n)・(0,1/n] は、数の組として読めない区間
     let half = {
         let chars: Vec<char> = right.chars().collect();
         let mixed = matches!((chars.first(), chars.last()), (Some('['), Some(')')) | (Some('('), Some(']')));
         mixed && super::matching(&chars, 0) == Some(chars.len() - 1)
     };
-    if !(right.starts_with('⦃') || right.contains(['∪', '∩', '∖']) || half) || right.contains("⦄=") {
+    if !(right.starts_with('⦃') || right.contains(['∪', '∩', '∖']) || half || marked) || right.contains("⦄=") {
         return None;
     }
     // a_n = λ([0,1/n]∪[2,3]) は数の列

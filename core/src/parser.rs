@@ -3541,12 +3541,19 @@ impl Parser<'_> {
             if matches!(name.as_str(), "bigcup" | "bigcap" | "bigvee" | "bigwedge") {
                 self.next();
                 let (vars, cond, imaginary) = self.index_set(&name)?;
+                let start = self.i;
                 // 中身が区間 [n, n + 1]・番号つきの集合 A_(n)（文書 28 の 2.6）
                 let body = match self.plain_set_body() {
                     Some(s) => Formula::Set(s),
                     None => self.negation()?,
                 };
                 let body = if imaginary { body.rewrite_exprs(&imaginary_to_index) } else { body };
+                let (vars, cond, body) = crate::views::families::index_apart(vars, cond, body);
+                // 番号・点ごとの集合の、数の範囲を動く ⋃・⋂（⋃_{a ∈ [0, 1]} F_a）は ∃・∀（文書 26 の SN16）
+                let family = (start..self.i).any(|k| crate::views::families::member_at(&self.toks, k).is_some());
+                if let Some(set) = family.then(|| crate::views::families::quantified(name == "bigcup", &vars, &cond, &body)).flatten() {
+                    return Ok(Formula::Set(set));
+                }
                 return Ok(Formula::Big { or: name == "bigcup" || name == "bigvee", vars, cond: Box::new(cond), body: Box::new(body) });
             }
             // ∃・∀ `@exists(a, 0, 1) 中身`・`@exists(a) 中身`（a ∈ ℝ）。中身はいちばん弱い論理式（コンマの「かつ」も）で、
@@ -3854,6 +3861,10 @@ impl Parser<'_> {
     /// 順序の演算の引数 `(集合)`・`(集合, 関係)`（文書 13 の PO0。`@ub`・`@supof` など。名前の字句は読んだ後）
     fn order_args(&mut self, name: &str) -> Result<(SetE, Option<String>), ParseError> {
         let pos = self.pos();
+        // 点ごとの集合の 1 つ `@supof(F) (2)`（\sup F(2)。文書 26 の SN16）
+        if let Some(set) = self.member_after_name()? {
+            return Ok((set, None));
+        }
         self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
         let set = self.set_expr()?;
         let rel = if *self.peek() == Tok::Comma {
@@ -4204,6 +4215,10 @@ fn degree_base(e: &Expr) -> Option<&Expr> {
 
 /// 式として読んだものを集合にする（名前 `S`、補集合 `S^(c)`、閉包 `conj(S)`（LaTeX の \overline{S}）、内部 `S^(°)`）
 fn set_of_expr(e: Expr, pos: usize) -> Result<SetE, ParseError> {
+    // 番号・点ごとの集合の 1 つ F_2・F_b・F(3)（文書 26 の SN16）
+    if let Some(s) = crate::views::families::of_expr(&e) {
+        return Ok(s);
+    }
     if let Some(a) = degree_base(&e) {
         return Ok(SetE::Interior(Box::new(set_of_expr(a.clone(), pos)?)));
     }

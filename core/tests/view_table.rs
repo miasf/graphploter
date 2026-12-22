@@ -622,7 +622,6 @@ fn mistakes_say_how_to_fix_them() {
         (vec!["{table}(S)", "S=⦃(x,y)∣x^2+y^2<=9⦄"], "table(S, m, n)"),
         (vec!["{table}(C)", "C_(n)=⦃x∣x>n⦄"], "table(C, 段の数)"),
         (vec!["{table}(C,3)", "C_(n)=⦃(x,y)∣x>n⦄"], "数の集合"),
-        (vec!["C_(n)=⦃(x,y)∣x>n⦄"], "数の集合"),
         (vec!["C_(n)=⦃x∣x^2+⦄"], "右辺が読めません"),
         (vec!["C_(n)=⦃x∣x<m⦄"], "'m'"),
         (vec!["⦃(x,y)∣((x,y)∈ℤ×ℤ)∧(x^2+y^2=m)⦄"], "'m'"),

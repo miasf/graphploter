@@ -1393,6 +1393,10 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     if let Some(p) = derived_set_line(source, params, space)? {
         return Ok(p);
     }
+    // 番号・点ごとの集合の 1 つだけの行 F_2・F(b)・conj(F_2)（文書 26 の SN16）
+    if let Some(set) = crate::views::families::alone(source) {
+        return compile_formula(&crate::parser::Formula::Set(set), params, space);
+    }
     let name = source.trim().trim_start_matches('{').trim_end_matches('}');
     // 波括弧の並びで定義した名前だけの行は、今までどおり組（点・ベクトル）の行（文書 13 の FN0・D2）
     if let Some(set) = crate::expand::set_def(name).filter(|_| !crate::expand::brace_list(name)) {

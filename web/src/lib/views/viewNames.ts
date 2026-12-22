@@ -355,6 +355,12 @@ export function viewDefinitionName(source: string): string | null {
     const joined = /[∪∩∖△]/.test(right) && /[[(][^()[\]]*,[^()[\]]*[\])]/.test(right) && !/×/.test(right)
     if (joined || /^(?:\([^()[\]]*,[^()[\]]*\]|\[[^()[\]]*,[^()[\]]*\))$/.test(right)) return plainName(spans[1]) + (spans[2] ?? '')
   }
+  // 切り口の族 S^y = {x ∣ (x,y) ∈ S}（core/src/views/families.rs の claim。S_x は sequenceDefinitionName が、F(x) は関数の定義の形が決める）
+  const upper = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*\^\(\s*([a-z]|theta|phi|rho|\{\w+\})\s*\)\s*=\s*[⦃[(∅∁∂ℝℤℕℚℂ@]/.exec(text)
+  if (upper && upper[3] !== 'c') return `${plainName(upper[1])}${upper[2] ?? ''}^${plainName(upper[3])}`
+  // 文字が 2 つの族 F_{a,b} = {…}
+  const pair = /^([A-Za-z]|\{\w+\})_\(\s*[a-z](?:\s*,\s*[a-z])+\s*\)\s*=\s*[⦃[(]/.exec(text)
+  if (pair) return plainName(pair[1])
   // 端の行 D(i,0) = …・D(0,j) = … は、書いたままの D(i,0)
   const edge = /^([A-Za-z]|\{\w+\})\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*=/.exec(text)
   if (edge && [edge[2], edge[3]].some((a) => /^\d+$/.test(a))) return `${plainName(edge[1])}(${edge[2]},${edge[3]})`

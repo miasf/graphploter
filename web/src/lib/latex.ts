@@ -4209,6 +4209,33 @@ const GREEK: Record<string, string> = {
   '\\alpha': 'α', '\\beta': 'β', '\\gamma': 'γ', '\\delta': 'δ', '\\sigma': 'σ', '\\omega': 'ω', '\\partial': '∂',
 }
 
+/**
+ * 点ごとの集合の 1 つ `F(2)`・`S^{1/2}`（文書 26 の SN16。大文字の名前。`F_2` は範囲の名前の読み）が `at` から始まるなら、終わりの次の位置。
+ * 補集合 A^c・逆関係 R^{-1} は除く
+ */
+function setMemberSpan(toks: Token[], at: number): number | null {
+  if (!/^[A-Z]$/.test(toks[at] ?? '')) return null
+  const paren = bracketSpan(toks, at + 1, ['('])
+  if (paren !== null) return paren.inner.length > 0 ? paren.next : null
+  if (toks[at + 1] !== '^' || toks[at + 2] === undefined) return null
+  if (toks[at + 2] !== '{') return /^[a-z0-9]$/.test(toks[at + 2]) && toks[at + 2] !== 'c' ? at + 3 : null
+  let depth = 0
+  for (let k = at + 2; k < toks.length; k++) {
+    if (toks[k] === '{') depth++
+    else if (toks[k] === '}' && --depth === 0) {
+      const index = toks.slice(at + 3, k).join('')
+      return index === '' || index === 'c' || index === '-1' ? null : k + 1
+    }
+  }
+  return null
+}
+
+/** 積分記号の下の全体が、点ごとの集合の 1 つ（F(2)・S^{1/2}）か、数の添字の付いた S_{0.5}・F_{1/2} か */
+function isSetMember(sub: Token[]): boolean {
+  if (setMemberSpan(sub, 0) === sub.length) return true
+  return /^[A-Z]$/.test(sub[0] ?? '') && sub[1] === '_' && sub[2] === '{' && sub.indexOf('}', sub.length - 1) === sub.length - 1 && !sub.includes(',') && regionNameOf(sub) === null
+}
+
 /** 積分記号の下が範囲の名前（1 文字）なら、その名前。そうでなければ null */
 function regionNameOf(sub: Token[]): string | null {
   const head = (t: Token | undefined) => t !== undefined && (/^[A-Za-z]$/.test(t) || t in GREEK)
@@ -4232,6 +4259,7 @@ export function regionLabel(name: string): string {
  * 条件だけの書き方 ∬_{x² + y² ≤ 1}（よく使う略記）は、点を d の文字（dx dy）か積分記号の数（∬ なら (x, y)）にした集合にする
  */
 function regionTokens(sub: Token[], vars: string[], multi: number): Token[] {
+  if (isSetMember(sub)) return namedSetTokens(sub, vars, multi)
   let toks = sub
   const name = regionNameOf(sub)
   if (name !== null) {
@@ -7994,6 +8022,14 @@ function outsideText(text: string): string {
 
 /** 新しい行の、波括弧と区間だけの集合・直積・演算の行（[`latexToSetText`]）。当てはまらなければ、そのまま返す */
 function lineSetRow(text: string): string {
+  // 点・番号ごとの区間 F(x)=[0,x]・A_n=[0,1/n]（大文字の名前で、端が引数を使うもの。文書 26 の SN16）は、集合の印の括弧を付ける: 値が並びの関数でなく、集合の族
+  const family = /^\s*((?:[A-Z](?:_\(?\d+\)?)?|\{cal_[A-Z]\})\s*_?\(\s*([a-z]|\{\w+\}|theta|phi|rho)(?:\s*,\s*(?:[a-z]|\{\w+\}))*\s*\))\s*=\s*(\[.*\])\s*$/s.exec(text)
+  if (family) {
+    const ends = splitOutside(family[3].slice(1, -1), (c) => c === ',')
+    const args = family[1].slice(family[1].indexOf('(') + 1, -1).split(',').map((a) => a.trim())
+    const uses = (a: string) => (a.length > 1 ? family[3].includes(a) : new RegExp(`(?<![A-Za-z{_])(?:[a-z]*)${a}`).test(family[3].replace(/(?:sin|cos|tan|exp|ln|log|sqrt|abs|min|max|pi)(?![a-z])/g, ' ')))
+    if (ends?.length === 2 && ends.every((e) => e.trim() !== '' && !/[[⦃⟦…∣=<>≤≥]/.test(e) && !/^\(.*,.*\)$/s.test(e.trim())) && args.some(uses)) return `${family[1].replace(/\s+/g, '')}=(${family[3]})`
+  }
   const row = setRowParts(text)
   if (!row) return text
   const terms = splitOutside(row.body, (c) => SET_SIGNS.includes(c))
