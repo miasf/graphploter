@@ -502,6 +502,19 @@ pub(crate) fn quantified(union: bool, vars: &Expr, cond: &Formula, body: &Formul
     Some(SetE::Builder { point, cond: Box::new(cond) })
 }
 
+/// 番号の範囲が実数の区間・$\mathbb R$ か（$a\in[0,1]$。名前で決めた区間・その和も）
+pub(crate) fn over_reals(cond: &Formula) -> bool {
+    fn real(s: &SetE) -> bool {
+        match s {
+            SetE::Interval { .. } | SetE::Numbers('ℝ') => true,
+            SetE::Named(n) => crate::expand::set_def(n).is_some_and(|s| !matches!(s, SetE::Named(_)) && real(&s)),
+            SetE::Union(a, b) => real(a) || real(b),
+            _ => false,
+        }
+    }
+    matches!(cond, Formula::In(Expr::Var(_), s) if real(s))
+}
+
 /// 要素を数え上げる範囲か（名前で決めた有限集合も）
 fn finite(s: &SetE) -> bool {
     match s {

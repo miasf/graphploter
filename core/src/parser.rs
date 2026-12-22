@@ -3550,7 +3550,8 @@ impl Parser<'_> {
                 let body = if imaginary { body.rewrite_exprs(&imaginary_to_index) } else { body };
                 let (vars, cond, body) = crate::views::families::index_apart(vars, cond, body);
                 // 番号・点ごとの集合の、数の範囲を動く ⋃・⋂（⋃_{a ∈ [0, 1]} F_a）は ∃・∀（文書 26 の SN16）
-                let family = (start..self.i).any(|k| crate::views::families::member_at(&self.toks, k).is_some());
+                // 族でない中身も、番号が実数の区間を動くなら同じ（⋃_{a ∈ [0, 1]} {(x, y) ∣ y = ax}。整数の 0・1 だけを数えない）
+                let family = crate::views::families::over_reals(&cond) || (start..self.i).any(|k| crate::views::families::member_at(&self.toks, k).is_some());
                 if let Some(set) = family.then(|| crate::views::families::quantified(name == "bigcup", &vars, &cond, &body)).flatten() {
                     return Ok(Formula::Set(set));
                 }
