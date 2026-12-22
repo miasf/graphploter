@@ -14,8 +14,9 @@ use super::Def;
 use crate::parser::{Expr, Formula, SetE};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-/// 集合の定義の入れ子の段の上限（スタックの守り。ふつうの図は数段）
-pub(crate) const MAX_NESTING: usize = 200;
+/// 集合の定義の入れ子の段の上限（スタックの守り。ふつうの図は数段）。WASM のスタックは 1 MB で、鎖の形と使う行の 98 通りは 150 段まで落ちず、
+/// 200 段では落ちるものがあった（2026-12-22）。1 段が重い定義のために、その半分より小さくする
+pub(crate) const MAX_NESTING: usize = 64;
 
 /// たどれない名前の頭（利用者は書けない文字）
 const MARK: char = '\u{1}';

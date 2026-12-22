@@ -139,14 +139,14 @@ fn deep_chain_is_fine() {
     }
 }
 
-/// とても深い入れ子は、スタックがあふれる前に理由の文で止める（200 段までは読める）
+/// とても深い入れ子は、スタックがあふれる前に理由の文で止める（64 段までは読める）
 #[test]
 fn very_deep_chain_stops_with_a_reason() {
     let mut lines = vec!["A_0 = ⦃(x,y)∣x^2+y^2≤4⦄".to_string()];
     lines.extend((1..=400).map(|k| format!("A_{k} = A_{}∩⦃(x,y)∣y<3⦄", k - 1)));
     let defs = lines.join("\n");
     let sp = Space::standard();
-    assert_eq!(row("(1,0)∈A_200", &defs, &sp).unwrap(), "成り立つ（真）");
+    assert_eq!(row("(1,0)∈A_64", &defs, &sp).unwrap(), "成り立つ（真）");
     let e = row("(1,0)∈A_400", &defs, &sp).unwrap_err();
     assert!(e.contains("入れ子が深すぎます"), "{e}");
 }
