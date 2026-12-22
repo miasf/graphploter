@@ -18,6 +18,7 @@
 //! 種は宣言の行の ⚙（ほかの行へは [`super::Settings::of`] で届く）。テストは `core/tests/view_random.rs`
 
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use fieldnum::dist::{share_below, Density, DensityError, Dist, Draws};
@@ -53,6 +54,8 @@ const PER_POINT: f64 = 2_000.0;
 const FROM_TABLE: usize = 7;
 const SHARE: usize = 8;
 const AVERAGE: usize = 9;
+/// 漸化式の道すじ（[`Walks`]）。11・12 は関数の列の段と積分（[`super::steps::STAGE`]・[`super::steps::INTEGRAL`]）
+const WALK: usize = 10;
 
 /// 命令で番号を付けて引く表（式に入らないもの）
 enum Table {
@@ -64,6 +67,8 @@ enum Table {
     Sorted(Vec<f64>),
     /// 点ごとの平均（$\mathbb{E}[\cos(xX)]$ の曲線）
     Average(Average),
+    /// 漸化式の道すじ
+    Walks(Walks),
 }
 
 /// 点ごとの平均: 標本の列（乱数だけの部分は先に計算しておく）と、列と座標の式
@@ -123,6 +128,8 @@ fn table_of(key: &str, make: impl FnOnce() -> Result<Table, String>) -> Result<u
 /// - 表から引く: [`FROM_TABLE`], 表の番号, 0, 種, 名前の番号, 番号 k, 標本の番号
 /// - 割合: [`SHARE`], 表の番号, 値 v, `v` を含まないか, 0, 0, 0
 /// - 点ごとの平均: [`AVERAGE`], 表の番号, 座標 5 つまで
+/// - 漸化式の道すじ: [`WALK`], 表の番号, 何番目の成分か, 0, 0, 番号 n, 標本の番号
+/// - 関数の列の段: [`super::steps::STAGE`], 段の番号, 引数 5 つまで
 pub(crate) fn rand_at(a: &[C]) -> C {
     let mut v = [0.0; 7];
     for (d, z) in v.iter_mut().zip(a) {
@@ -147,11 +154,19 @@ pub(crate) fn rand_at_real(v: &[f64; 7]) -> f64 {
             Some(Table::Average(t)) => t.at(&v[2..]),
             _ => f64::NAN,
         },
+        super::steps::STAGE => super::steps::stage_at(v[1] as u64, &v[2..]),
+        super::steps::INTEGRAL => super::steps::integral_at(v[1] as u64, &v[2..]),
         _ => {
             let (index, sample) = (v[5].round(), v[6]);
             // 番号は整数だけ
             if !((v[5] - index).abs() <= 1e-9 && index.abs() < 9e15 && sample >= 0.0) {
                 return f64::NAN;
+            }
+            if kind == WALK {
+                return match table(v[1] as u64).as_deref() {
+                    Some(Table::Walks(w)) => w.at(index as i64, v[2] as usize, sample as usize),
+                    _ => f64::NAN,
+                };
             }
             let mut draws = Draws::new(v[3] as u64, v[4] as u64, index as i64, sample as u64);
             if kind == FROM_TABLE {
@@ -259,7 +274,7 @@ fn when(margin: Expr, then: Expr, other: Expr) -> Expr {
 }
 
 /// 式の中の節を順に見る（`f` が真を返した節の中には入らない）
-fn walk(e: &Expr, f: &mut dyn FnMut(&Expr) -> bool) {
+pub(super) fn walk(e: &Expr, f: &mut dyn FnMut(&Expr) -> bool) {
     if f(e) {
         return;
     }
@@ -309,7 +324,7 @@ fn constant(e: &Expr, params: &Params) -> Option<f64> {
 }
 
 /// 式と、それが使うスライダーの値の指紋
-fn print_of(exprs: &[&Expr], params: &Params) -> String {
+pub(super) fn print_of(exprs: &[&Expr], params: &Params) -> String {
     let mut used = Vec::new();
     exprs.iter().for_each(|e| e.collect_vars(&mut used));
     let values: Vec<_> = used.iter().filter_map(|v| params.get(v).map(|c| (v, c.re.to_bits(), c.im.to_bits()))).collect();
@@ -335,7 +350,7 @@ fn explain(e: String) -> String {
 }
 
 /// 図や文に出す数（有効数字 6 桁まで）
-fn short(v: f64) -> String {
+pub(super) fn short(v: f64) -> String {
     if v == 0.0 || !v.is_finite() {
         return if v == 0.0 { "0".into() } else { format!("{v}") };
     }
@@ -448,7 +463,7 @@ fn declared(line: &str) -> Option<Declared> {
 }
 
 /// 乱数の名前にできるか（座標・媒介変数・e・i は不可。角度の文字 θ・φ・ρ はよい）
-fn usable(name: &str) -> bool {
+pub(super) fn usable(name: &str) -> bool {
     crate::expand::definable(name) || matches!(name, "theta" | "phi" | "rho")
 }
 
@@ -458,7 +473,9 @@ enum Held {
     Base(Declared),
     /// 作った量 `Y = …` の右辺の文
     Made(String),
-    /// 乱数を使う関数・数列の定義（今までの道が読む。名前だけを覚える）
+    /// 初めの項 `S_0 = 2X`（乱数の道すじの初めなら、作った量。ほかは今までの道が読む）
+    Start(String),
+    /// 乱数を使う関数・数列の定義（今までの道が読む。前の項を使う数列の項は、道すじの表から引く。[`walk_value`]）
     Passed,
 }
 
@@ -525,6 +542,10 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
         c.data = Some(Rc::new(held));
         c
     };
+    // 関数の列 F_(n+1)(x) = F_(n)(x) + ε_(n) sin(x) は steps.rs が読む
+    if super::steps::step_rule(line).is_some() {
+        return None;
+    }
     if line.contains('∼') {
         let d = declared(line)?;
         let fresh = d.names.iter().all(|n| usable(n) && !known.params.contains_key(n));
@@ -548,8 +569,8 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
     }
     let first = crate::expand::split_subscript(&name).is_some_and(|(_, d)| d == "0");
     if left.contains('(') || first {
-        let mut c = with(&[name], Held::Passed);
-        c.value = None;
+        let start = if first { Held::Start(brackets(right, known.claims, &taken).unwrap_or_else(|| right.trim().into())) } else { Held::Passed };
+        let mut c = with(&[name], start);
         c.instead = Some(brackets(line, known.claims, &taken).unwrap_or_else(|| line.into()));
         return Some(c);
     }
@@ -606,11 +627,41 @@ fn seed_of(name: &str) -> f64 {
     seed.abs().floor().min(9e15)
 }
 
+/// 標本 1 本で読んでいるときの、標本の番号（0 から）。標本の全部のときは `None`
+pub(super) fn single_sample() -> Option<u64> {
+    match WHICH.get() {
+        Which::All => None,
+        Which::One(k) => Some(k.unwrap_or_else(|| super::settings().number("sample", 1.0).max(1.0).floor() as u64 - 1)),
+    }
+}
+
+/// 標本の番号の変数か
+pub(super) fn is_sample(name: &str) -> bool {
+    name == SAMPLE
+}
+
+/// 式に、変数を束縛する節（点ごとに計算する積分・極限など）があるか
+pub(super) fn any_binder(e: &Expr) -> bool {
+    let mut found = false;
+    walk(e, &mut |e| {
+        found |= matches!(e, Expr::Binder { .. });
+        found
+    });
+    found
+}
+
+/// `S0` が、乱数の数列 S の初めの項か
+fn starts_walk(name: &str) -> bool {
+    crate::expand::split_subscript(name).is_some_and(|(s, _)| random_sequence(s))
+}
+
 /// 引き受けた名前の値
 fn value(x: &mut Expander, claim: &Claim, of: &Use) -> Result<Option<Val>, String> {
     match held(claim) {
         Some(Held::Base(d)) => draw(x, claim.name(), d, of).map(Some),
-        Some(Held::Made(text)) => {
+        Some(Held::Passed) => walk_value(x, claim, of),
+        Some(Held::Start(_)) if !starts_walk(claim.name()) => Ok(None),
+        Some(Held::Made(text) | Held::Start(text)) => {
             if of.index.is_some() {
                 return Err(format!("{0} には番号がありません（番号つきにするには {0}_k = … と書いてください）", of.name));
             }
@@ -654,7 +705,7 @@ fn draw(x: &mut Expander, line: &str, d: &Declared, of: &Use) -> Result<Val, Str
         Which::All => Expr::Var(SAMPLE.into()),
         Which::One(k) => {
             SINGLE.set(SINGLE.get() + 1);
-            num(k.map_or_else(|| super::settings().number("sample", 1.0).max(1.0).floor() - 1.0, |k| k as f64))
+            num(k.or_else(single_sample).unwrap_or(0) as f64)
         }
     };
     let id = fieldnum::rng::name_id(name) as f64;
@@ -986,8 +1037,7 @@ fn count(default: f64) -> usize {
 /// 標本の列を `n` 個（時間が来たら途中まで。できた数も返す）
 fn columns(exprs: &[Expr], params: &Params, n: usize) -> Result<(Rc<Vec<Vec<f64>>>, usize), String> {
     use timing::Resumed;
-    // 1 つの式が Σ で何万項にもなることがあるので、区切りは細かく
-    const CHUNK: usize = 512;
+    // 1 つの式が Σ で何万項にもなることがあるので、区切りは細かく（道すじの表のかたまり [`block_of`] と同じ切り方）
     let progs = exprs.iter().map(|e| compile(e, params)).collect::<Result<Vec<_>, _>>()?;
     let refs: Vec<&Expr> = exprs.iter().collect();
     let key = format!("random\u{1}{n}\u{1}{}", print_of(&refs, params));
@@ -1009,7 +1059,14 @@ fn columns(exprs: &[Expr], params: &Params, n: usize) -> Result<(Rc<Vec<Vec<f64>
     let job = timing::job();
     let mut done = length(&out);
     while done < n {
-        let len = CHUNK.min(n - done);
+        let (base, size) = block_of(done);
+        let len = (base + size).min(n) - done;
+        // 長い道すじは、かたまりの途中でも時間で区切る（初めのかたまりだけは最後まで）
+        if done > 0 && !warm(exprs, done, len, &job) {
+            timing::save(&key, out.clone(), false);
+            unfinished(done);
+            return Ok((out, done));
+        }
         let at: Vec<f64> = (done..done + len).map(|k| k as f64).collect();
         let mut part = vec![0.0; len];
         for (c, p) in Rc::make_mut(&mut out).iter_mut().zip(&progs) {
@@ -1302,6 +1359,15 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         return Ok(Shaped::No);
     }
     let taken = |n: &str| row.params.contains_key(n) || defs.get(n).is_some();
+    // 道すじの初めの項の行 S_0 = 1・P_0 = (0, 0)（右辺に乱数が無い）は、今までどおりスライダー・点の行
+    if let Some((left, right)) = row.source.split_once('=') {
+        if named(left).is_some_and(|(n, index)| index.is_empty() && starts_walk(&n)) && !mentions(right, &defs.views) {
+            return Ok(Shaped::No);
+        }
+    }
+    if let Some(shaped) = walk_row(row)? {
+        return Ok(shaped);
+    }
     let rewritten = brackets(row.source, &defs.views, &taken);
     let text = rewritten.as_deref().unwrap_or(row.source);
     if let Some(e) = quantity(text, &defs.views, row) {
@@ -1324,7 +1390,7 @@ fn quantity(text: &str, claims: &super::Claims, row: &Row) -> Option<Expr> {
     match (chain.rels.as_slice(), chain.exprs.as_slice()) {
         ([], [e]) => Some(e.clone()),
         ([Rel::Eq], [Expr::Var(name), e]) => {
-            let made = claims.get(name).is_some_and(|c| c.line == row.source && matches!(held(c), Some(Held::Made(_))));
+            let made = claims.get(name).is_some_and(|c| c.line == row.source && (matches!(held(c), Some(Held::Made(_))) || (matches!(held(c), Some(Held::Start(_))) && starts_walk(name))));
             made.then(|| e.clone())
         }
         _ => None,
@@ -1679,7 +1745,7 @@ fn copy_curves(row: &Row, chains: &[crate::parser::Chain], first: u64, copies: u
 }
 
 /// 隣の点との間に跳びがあるか（半分にしていっても差が縮まらない）
-fn jumps(at: &dyn Fn(f64) -> f64, mut a: (f64, f64), mut b: (f64, f64), least: f64) -> bool {
+pub(super) fn jumps(at: &dyn Fn(f64) -> f64, mut a: (f64, f64), mut b: (f64, f64), least: f64) -> bool {
     for _ in 0..30 {
         if !((a.1 - b.1).abs() > least) {
             return false;
@@ -1689,6 +1755,810 @@ fn jumps(at: &dyn Fn(f64) -> f64, mut a: (f64, f64), mut b: (f64, f64), least: f
         if (m.1 - a.1).abs() > (m.1 - b.1).abs() { b = m } else { a = m }
     }
     true
+}
+
+// ---------------------------------------------------------------------------
+// 漸化式の道すじ（FV11）: S_(n+1) = 0.9 S_(n) + ε_(n)
+//
+// 番号と標本の番号から引く表 [`Walks`] を 1 つ作る（互いに使い合う数列は、まとめて 1 つの表）。式の中の `S_(k)` は、表から引く命令
+// `Func::RandAt`（種類 [`WALK`]）になるので、S_20・P(S_10 > 0)・E[S_5]・(X_n, Y_n)・y = S_(round(x)) が、どれも今までの道でそのまま計算できる。
+// 道すじの番号は標本の番号と同じ: ε_n の標本 k 本目だけを使って、道すじ k 本目ができる（本数・標本の数・計算の順番を変えても同じ値）。
+// 式を入れ子に開かないので、右辺に S_n が 2 回出ても、仕事は段の数に比例する
+// ---------------------------------------------------------------------------
+
+/// 初めの項を探す番号の終わり
+const LAST_START: i64 = 50;
+/// 1 つのかたまりの標本の数（初めのかたまりは小さい。標本 1 本だけの行で、512 本ぶんを計算しない）
+const FIRST_BLOCK: usize = 32;
+const BLOCK: usize = 512;
+/// 段の値を全部覚えておく大きさ（かたまり 1 つの、数の個数）と、表 1 つのかたまりの大きさの合計。超えた段は、頼まれたら計算し直す
+const KEPT_ROWS: usize = 1 << 19;
+const KEPT_NUMBERS: usize = 1 << 23;
+
+/// 1 段の決まり（変数は [`Walks::vars`]）
+enum Law {
+    /// 番号を変数のままにした式
+    Same(Vec<Program>),
+    /// 番号ごとに展開した式（Σ の端に n があるなど、番号が数でないと展開できない右辺）
+    Each { body: Expr, var: String, shift: i64, made: RefCell<std::collections::HashMap<i64, Vec<Program>>> },
+}
+
+/// 道すじの表
+struct Walks {
+    names: Vec<String>,
+    /// 名前ごとの、値の成分の数と、1 段の並びの中の始まり
+    comps: Vec<usize>,
+    offset: Vec<usize>,
+    /// 1 段の数の個数（標本 1 本あたり）
+    width: usize,
+    /// 名前ごとの初めの項（番号 → 成分の式。変数は標本の番号）
+    starts: Vec<BTreeMap<i64, Vec<Program>>>,
+    laws: Vec<Law>,
+    /// 同じ番号の項どうしを計算する順
+    order: Vec<usize>,
+    /// いちばん小さい番号
+    from: i64,
+    /// 何段前まで使うか
+    depth: usize,
+    blocks: RefCell<Vec<Block>>,
+}
+
+/// 続いた標本のかたまり 1 つの、計算した所まで
+struct Block {
+    base: usize,
+    size: usize,
+    /// 初めの段から順の値（[`KEPT_ROWS`] まで）
+    rows: Vec<f64>,
+    /// 次に計算する番号と、その前の `depth` 段（新しいものが前）
+    next: i64,
+    before: Vec<Vec<f64>>,
+    /// 頼まれた段（覚えきれない先の段）
+    asked: Vec<(i64, Vec<f64>)>,
+}
+
+/// 標本の番号のかたまり（始まりと大きさ）
+fn block_of(sample: usize) -> (usize, usize) {
+    if sample < FIRST_BLOCK {
+        (0, FIRST_BLOCK)
+    } else if sample < BLOCK {
+        (FIRST_BLOCK, BLOCK - FIRST_BLOCK)
+    } else {
+        (sample / BLOCK * BLOCK, BLOCK)
+    }
+}
+
+impl Walks {
+    /// 1 段前（`lag` = 1）までの値の変数の名前
+    fn lagged(name: usize, comp: usize, lag: usize) -> String {
+        format!("#walk{name}_{comp}_{lag}")
+    }
+
+    /// 決まりの式の変数: 番号・標本の番号・名前と成分と「何段前か」ごとの値
+    fn vars(comps: &[usize], depth: usize) -> Vec<String> {
+        let mut out = vec!["#n".to_string(), SAMPLE.to_string()];
+        for (m, &c) in comps.iter().enumerate() {
+            for c in 0..c {
+                out.extend((0..=depth).map(|lag| Walks::lagged(m, c, lag)));
+            }
+        }
+        out
+    }
+
+    /// 番号 j の段の値（標本ごと。成分の順に並べる）。`before` は前の段（新しいものが前）
+    fn step(&self, j: i64, samples: &[f64], before: &[Vec<f64>]) -> Vec<f64> {
+        let n = samples.len();
+        let mut now = vec![f64::NAN; self.width * n];
+        let nothing = vec![f64::NAN; n];
+        let number = vec![j as f64; n];
+        for &m in &self.order {
+            let mut out = vec![f64::NAN; self.comps[m] * n];
+            if let Some(start) = self.starts[m].get(&j) {
+                for (p, o) in start.iter().zip(out.chunks_exact_mut(n)) {
+                    p.eval_batch_real(&[samples], o);
+                }
+            } else {
+                let mut inputs: Vec<&[f64]> = vec![&number, samples];
+                for (at, &c) in self.offset.iter().zip(&self.comps) {
+                    for c in *at..at + c {
+                        inputs.push(&now[c * n..(c + 1) * n]);
+                        inputs.extend((0..self.depth).map(|lag| before.get(lag).map_or(&nothing[..], |b| &b[c * n..(c + 1) * n])));
+                    }
+                }
+                let run = |progs: &[Program], out: &mut [f64]| progs.iter().zip(out.chunks_exact_mut(n)).for_each(|(p, o)| p.eval_batch_real(&inputs, o));
+                match &self.laws[m] {
+                    Law::Same(progs) => run(progs, &mut out),
+                    Law::Each { made, .. } => {
+                        if let Some(progs) = made.borrow().get(&j) {
+                            run(progs, &mut out);
+                        }
+                    }
+                }
+            }
+            now[self.offset[m] * n..(self.offset[m] + self.comps[m]) * n].copy_from_slice(&out);
+        }
+        now
+    }
+
+    /// 番号ごとに展開する決まりを、番号 `to` まで用意する
+    fn ready(&self, params: &Params, to: i64) -> Result<(), String> {
+        for (m, law) in self.laws.iter().enumerate() {
+            let Law::Each { body, var, shift, made } = law else { continue };
+            for j in self.from..=to {
+                if self.starts[m].contains_key(&j) || made.borrow().contains_key(&j) || self.starts[m].keys().next().is_some_and(|f| j < *f) {
+                    continue;
+                }
+                let e = body.substitute(&|v: &str| (v == var).then(|| num((j - shift) as f64)));
+                let progs = compile_law(&e, params, &self.names[m], &self.comps, m, self.depth)?;
+                made.borrow_mut().insert(j, progs);
+            }
+        }
+        Ok(())
+    }
+
+    /// かたまりを番号 `to` まで進める（時間が来たら途中で止めて `false`）
+    fn advance(&self, b: &mut Block, to: i64, job: Option<&timing::Job>) -> bool {
+        let samples: Vec<f64> = (b.base..b.base + b.size).map(|k| k as f64).collect();
+        let row = self.width * b.size;
+        while b.next <= to {
+            let now = self.step(b.next, &samples, &b.before);
+            if b.rows.len() == (b.next - self.from) as usize * row && b.rows.len() + row <= KEPT_ROWS.max(row * (self.depth + 1)) {
+                b.rows.extend_from_slice(&now);
+            }
+            if b.next == to && b.rows.len() <= (to - self.from) as usize * row {
+                if b.asked.len() >= 8 {
+                    b.asked.remove(0);
+                }
+                b.asked.push((to, now.clone()));
+            }
+            b.before.insert(0, now);
+            b.before.truncate(self.depth);
+            b.next += 1;
+            if b.next % 64 == 0 && b.next <= to && job.is_some_and(timing::Job::out_of_time) {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// かたまりを取り出して、番号 j の段が引けるようにする。途中で止まったら `false`
+    fn reach(&self, sample: usize, j: i64, job: Option<&timing::Job>) -> bool {
+        let (base, size) = block_of(sample);
+        let taken = {
+            let mut blocks = self.blocks.borrow_mut();
+            let at = blocks.iter().rposition(|b| b.base == base);
+            at.map(|at| blocks.remove(at))
+        };
+        let mut b = taken.unwrap_or_else(|| Block { base, size, rows: Vec::new(), next: self.from, before: Vec::new(), asked: Vec::new() });
+        let row = self.width * size;
+        let there = |b: &Block| (j - self.from) as usize * row < b.rows.len() || b.asked.iter().any(|a| a.0 == j);
+        let mut done = true;
+        if !there(&b) {
+            if b.next > j {
+                // 通り過ぎた段: 覚えている終わりからやり直す
+                let kept = b.rows.len() / row;
+                b.next = self.from + kept as i64;
+                b.before = (0..self.depth.min(kept)).map(|lag| b.rows[(kept - 1 - lag) * row..(kept - lag) * row].to_vec()).collect();
+            }
+            done = self.advance(&mut b, j, job);
+        }
+        let mut blocks = self.blocks.borrow_mut();
+        blocks.push(b);
+        while blocks.len() > 1 && blocks.iter().map(|b| b.rows.len()).sum::<usize>() > KEPT_NUMBERS {
+            blocks.remove(0);
+        }
+        done
+    }
+
+    /// 番号 j の、並びの `column` 番目の値
+    fn at(&self, j: i64, column: usize, sample: usize) -> f64 {
+        if j < self.from || column >= self.width {
+            return f64::NAN;
+        }
+        for _ in 0..2 {
+            let found = self.blocks.borrow().iter().rev().find(|b| (b.base..b.base + b.size).contains(&sample)).and_then(|b| {
+                let row = self.width * b.size;
+                let at = column * b.size + sample - b.base;
+                let start = (j - self.from) as usize * row;
+                b.rows.get(start + at).copied().or_else(|| b.asked.iter().find(|a| a.0 == j).map(|a| a.1[at]))
+            });
+            if let Some(v) = found {
+                return v;
+            }
+            self.reach(sample, j, None);
+        }
+        f64::NAN
+    }
+}
+
+/// 数列の項を、`f` の返した式に置き換える（条件の中も）
+fn rewrite_terms(e: &Expr, params: &Params, f: &dyn Fn(&str, &Expr) -> Option<Expr>) -> Expr {
+    e.rewrite(&|e: &Expr| match e {
+        Expr::Index { name, index } => f(name, index),
+        Expr::Var(v) if !params.contains_key(v) => {
+            let (head, digits) = crate::expand::split_subscript(v)?;
+            f(head, &num(digits.parse().ok()?))
+        }
+        Expr::Cond(c) => Some(Expr::Cond(Box::new(c.rewrite_exprs(&|e: &Expr| Some(rewrite_terms(e, params, f)))))),
+        _ => None,
+    })
+}
+
+/// 初めの項の式（スライダー S0・同じ行の S_0 = 1・乱数 S_0 ∼ …・乱数から作った S_0 = 2X・点 P_0 = (0, 0)）
+fn start_of(name: &str, k: i64, params: &Params) -> Option<Expr> {
+    let defs = current_defs();
+    let own = format!("{name}{k}");
+    if params.contains_key(&own) {
+        return Some(Expr::Var(own));
+    }
+    if let Some(e) = defs.coordinate_start(name, k) {
+        return Some(e.clone());
+    }
+    let random = defs.views.get(&own).is_some_and(|c| matches!(held(c), Some(Held::Base(_) | Held::Start(_))));
+    (random || matches!(defs.get(&own), Some(crate::expand::Def::Value(_)))).then_some(Expr::Var(own))
+}
+
+/// 乱数を使う数列（関数・数列の定義として読ませた行）か
+fn random_sequence(name: &str) -> bool {
+    let defs = current_defs();
+    defs.seq(name).is_some() && defs.views.get(name).is_some_and(|c| matches!(held(c), Some(Held::Passed)))
+}
+
+/// 作った道すじの表（定義・スライダー・⚙ のどれかが変わったら作り直す）
+struct Kept {
+    defs: Rc<crate::expand::Defs>,
+    params: Params,
+    settings: super::Settings,
+    /// 名前 → 表の番号（道すじの形でない数列は `None`）と、作るときに使った定義とスライダー
+    tables: std::collections::HashMap<String, (Option<u64>, Vec<String>, Vec<String>)>,
+}
+
+thread_local! {
+    static KEPT: RefCell<Option<Kept>> = const { RefCell::new(None) };
+    /// 表を作っている途中の名前
+    static MAKING: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+/// 数列 `name` の道すじの表の番号と中身。前の項を使わない数列・この道で読めない形なら `None`（今までの道）
+fn walks(name: &str, params: &Params) -> Result<Option<(u64, Rc<Table>)>, String> {
+    if !random_sequence(name) {
+        return Ok(None);
+    }
+    let (defs, settings) = (current_defs(), super::settings());
+    let kept = KEPT.with(|k| {
+        let mut k = k.borrow_mut();
+        let same = k.as_ref().is_some_and(|k| Rc::ptr_eq(&k.defs, &defs) && k.settings == settings && k.params == *params);
+        if !same {
+            *k = Some(Kept { defs: defs.clone(), params: params.clone(), settings, tables: Default::default() });
+        }
+        k.as_ref().and_then(|k| k.tables.get(name).cloned())
+    });
+    if let Some((id, used, sliders)) = kept {
+        used.iter().for_each(|n| crate::expand::note_used(n));
+        crate::expand::note_params(&sliders);
+        match id {
+            None => return Ok(None),
+            Some(id) => {
+                if let Some(t) = table(id) {
+                    return Ok(Some((id, t)));
+                }
+            }
+        }
+    }
+    let before = MAKING.with(|m| m.borrow().len());
+    let made = make_walks(name, params);
+    MAKING.with(|m| m.borrow_mut().truncate(before));
+    let id = made?;
+    KEPT.with(|k| {
+        if let Some(k) = k.borrow_mut().as_mut() {
+            k.tables.insert(name.into(), (id, crate::expand::used(), crate::expand::used_params()));
+        }
+    });
+    Ok(match id {
+        Some(id) => table(id).map(|t| (id, t)),
+        None => None,
+    })
+}
+
+fn make_walks(name: &str, params: &Params) -> Result<Option<u64>, String> {
+    let defs = current_defs();
+    // この数列が使う、乱数の数列を全部集める
+    let mut names = vec![name.to_string()];
+    // 名前ごとの、使う項（名前, 何段前か）
+    let mut uses: Vec<Vec<(usize, usize)>> = Vec::new();
+    let mut k = 0;
+    while k < names.len() {
+        let Some((var, shift, body)) = defs.seq(&names[k]).and_then(crate::expand::Seq::single_step) else { return Ok(None) };
+        let bad = Cell::new(crate::parser::uses_i(body));
+        let found: RefCell<Vec<(String, usize)>> = RefCell::new(Vec::new());
+        let _ = rewrite_terms(body, params, &|m, index| {
+            if random_sequence(m) {
+                match crate::expand::sequence_index(index, var) {
+                    Some((1, s)) if s <= shift => found.borrow_mut().push((m.to_string(), (shift - s) as usize)),
+                    Some((0, c)) if start_of(m, c, params).is_some() => {}
+                    _ => bad.set(true),
+                }
+            }
+            None
+        });
+        let mut seen = Vec::new();
+        body.collect_vars(&mut seen);
+        if bad.get() || seen.iter().any(|v| crate::equation::coord_index(v).is_some() && !params.contains_key(v)) {
+            return Ok(None);
+        }
+        let mut own = Vec::new();
+        for (m, lag) in found.into_inner() {
+            let at = names.iter().position(|n| *n == m).unwrap_or_else(|| {
+                names.push(m);
+                names.len() - 1
+            });
+            if !own.contains(&(at, lag)) {
+                own.push((at, lag));
+            }
+        }
+        uses.push(own);
+        k += 1;
+    }
+    // 自分から自分へ戻れるか（前の項を使う数列か）
+    let returns = |from: usize| {
+        let (mut seen, mut todo) = (vec![false; names.len()], vec![from]);
+        while let Some(m) = todo.pop() {
+            for &(next, _) in &uses[m] {
+                if next == from {
+                    return true;
+                }
+                if !std::mem::replace(&mut seen[next], true) {
+                    todo.push(next);
+                }
+            }
+        }
+        false
+    };
+    if !returns(0) {
+        return Ok(None);
+    }
+    // 初めの項
+    let found: Vec<BTreeMap<i64, Expr>> = names.iter().map(|m| (0..=LAST_START).filter_map(|k| Some((k, start_of(m, k, params)?))).collect()).collect();
+    if (0..names.len()).any(|m| found[m].is_empty() && returns(m)) {
+        // 初項が無い: 今までの道が、どの初項が要るかを言う
+        return Ok(None);
+    }
+    let order = same_number_order(&names, &uses)?;
+    MAKING.with(|m| m.borrow_mut().extend(names.iter().cloned()));
+    let expand = |e: &Expr| -> Result<Vec<Expr>, String> {
+        match reading(Which::All, || Expander::new(&defs, params).val(e)).map_err(explain)? {
+            Val::S(Expr::Tuple(items)) => Ok(items),
+            Val::S(e) => Ok(vec![e]),
+            Val::Fn { .. } => Err(format!("{name} の右辺が関数になっています（引数を付けてください）")),
+        }
+    };
+    let mut starts = Vec::new();
+    let mut comps = Vec::new();
+    let mut print = String::new();
+    for (m, list) in found.iter().enumerate() {
+        let mut own = BTreeMap::new();
+        let mut size = 1;
+        for (j, e) in list {
+            let parts = expand(e)?;
+            if !own.is_empty() && parts.len() != size {
+                return Err(format!("{} の初めの項の、成分の数が違います", names[m]));
+            }
+            size = parts.len();
+            print += &format!("{j}{}", print_of(&parts.iter().collect::<Vec<_>>(), params));
+            own.insert(*j, parts.iter().map(|p| compile(p, params)).collect::<Result<Vec<_>, _>>()?);
+        }
+        starts.push(own);
+        comps.push(size);
+    }
+    let depth = uses.iter().flatten().map(|u| u.1).max().unwrap_or(1);
+    let mut laws = Vec::new();
+    for (m, own) in names.iter().enumerate() {
+        let (var, shift, body) = defs.seq(own).and_then(crate::expand::Seq::single_step).ok_or("内部エラー: 数列の規則")?;
+        // 前の項を変数に
+        let body = rewrite_terms(body, params, &|other, index| {
+            let at = names.iter().position(|n| n == other)?;
+            let (1, s) = crate::expand::sequence_index(index, var)? else { return None };
+            let parts: Vec<Expr> = (0..comps[at]).map(|c| Expr::Var(Walks::lagged(at, c, (shift - s) as usize))).collect();
+            Some(if parts.len() == 1 { parts[0].clone() } else { Expr::Tuple(parts) })
+        });
+        // 左辺の番号 j = n + shift なので、n は j − shift
+        let n = if shift == 0 { Expr::Var("#n".into()) } else { sub(Expr::Var("#n".into()), num(shift as f64)) };
+        let general = body.substitute(&|v: &str| (v == var).then(|| n.clone()));
+        print += &format!("{own}{shift}{var}");
+        match expand(&general) {
+            Ok(parts) => {
+                print += &print_of(&parts.iter().collect::<Vec<_>>(), params);
+                laws.push(Law::Same(compile_parts(&parts, params, own, &comps, m, depth)?));
+            }
+            Err(_) => {
+                // 番号を数にしてから展開する。使う定義は文に出ないので、指紋には定義の表の全部を入れる
+                print += &timing::digest(&[&body, params, &defs]);
+                laws.push(Law::Each { body, var: var.into(), shift, made: RefCell::default() });
+            }
+        }
+    }
+    let mut width = 0;
+    let offset = comps
+        .iter()
+        .map(|c| {
+            width += c;
+            width - c
+        })
+        .collect();
+    let from = starts.iter().filter_map(|s| s.keys().next()).min().copied().unwrap_or(0);
+    let walks = Walks { names: names.clone(), comps, offset, width, starts, laws, order, from, depth, blocks: RefCell::default() };
+    walks.ready(params, from + 1)?;
+    table_of(&format!("walk{}{}{print}", names.join(","), timing::digest(&[&super::settings()])), || Ok(Table::Walks(walks))).map(Some)
+}
+
+/// 右辺を展開して、決まりの式にする（番号ごとに展開する形）
+fn compile_law(e: &Expr, params: &Params, name: &str, comps: &[usize], m: usize, depth: usize) -> Result<Vec<Program>, String> {
+    let defs = current_defs();
+    let parts = match reading(Which::All, || Expander::new(&defs, params).val(e)).map_err(explain)? {
+        Val::S(Expr::Tuple(items)) => items,
+        Val::S(e) => vec![e],
+        Val::Fn { .. } => return Err(format!("{name} の右辺が関数になっています（引数を付けてください）")),
+    };
+    compile_parts(&parts, params, name, comps, m, depth)
+}
+
+fn compile_parts(parts: &[Expr], params: &Params, name: &str, comps: &[usize], m: usize, depth: usize) -> Result<Vec<Program>, String> {
+    if parts.len() != comps[m] {
+        return Err(format!("{name} の右辺は成分が {} 個ですが、初めの項は {} 個です", parts.len(), comps[m]));
+    }
+    let vars = Walks::vars(comps, depth);
+    let vars: Vec<&str> = vars.iter().map(String::as_str).collect();
+    parts
+        .iter()
+        .map(|p| {
+            let prog = Program::compile_with(p, &vars, params).map_err(|e| {
+                let plain = e.clone();
+                crate::eval::param_error(e, || plain)
+            })?;
+            crate::expand::note_params(prog.used_params());
+            Ok(prog)
+        })
+        .collect()
+}
+
+/// 同じ番号の項どうしの使い方（B_(n+1) = A_(n+1) + 1）から、計算する順を決める
+fn same_number_order(names: &[String], uses: &[Vec<(usize, usize)>]) -> Result<Vec<usize>, String> {
+    let mut order: Vec<usize> = Vec::new();
+    while order.len() < names.len() {
+        let next = (0..names.len()).find(|m| !order.contains(m) && uses[*m].iter().all(|(other, lag)| *lag > 0 || order.contains(other)));
+        match next {
+            Some(m) => order.push(m),
+            None => {
+                let rest: Vec<&str> = (0..names.len()).filter(|m| !order.contains(m)).map(|m| names[m].as_str()).collect();
+                return Err(format!("{} の漸化式が循環しています（同じ番号の項を互いに使っています。右辺は前の番号の項で書いてください）", rest.join("・")));
+            }
+        }
+    }
+    Ok(order)
+}
+
+/// 式の中の、乱数の数列の項 `S_(k)`。前の項を使わない数列・関数なら `None`（今までの道）
+fn walk_value(x: &mut Expander, claim: &Claim, of: &Use) -> Result<Option<Val>, String> {
+    let (Some(index), true) = (of.index, of.args.is_empty()) else { return Ok(None) };
+    let name = claim.name();
+    if MAKING.with(|m| m.borrow().iter().any(|n| n == name)) {
+        // 右辺の S_0 は、初めの項の式
+        let start = constant(&x.scalar(index)?, x.params).and_then(|k| start_of(name, k as i64, x.params));
+        return match start {
+            Some(e) => x.val(&e).map(Some),
+            None => Err(format!("{name} の右辺で使えるのは、前の番号の項と初めの項だけです")),
+        };
+    }
+    let Some((id, t)) = walks(name, x.params)? else { return Ok(None) };
+    let Table::Walks(w) = &*t else { return Err("内部エラー: 道すじの表".into()) };
+    let at = x.scalar(index)?;
+    let at = match constant(&at, x.params) {
+        Some(v) => {
+            let k = v.round();
+            if (v - k).abs() > 1e-9 {
+                return Err(format!("{name} の番号は整数にしてください（今は {}）", short(v)));
+            }
+            let first = w.starts[0].keys().next().copied().unwrap_or(w.from);
+            if (k as i64) < first {
+                return Err(format!("{name} の {} 番はありません（{first} 番から始まります）", short(k)));
+            }
+            w.ready(x.params, k as i64)?;
+            num(k)
+        }
+        None => {
+            w.ready(x.params, crate::expand::view_x().1.clamp(0.0, 1e4) as i64)?;
+            at
+        }
+    };
+    let sample = match WHICH.get() {
+        Which::All => Expr::Var(SAMPLE.into()),
+        Which::One(_) => {
+            SINGLE.set(SINGLE.get() + 1);
+            num(single_sample().unwrap_or(0) as f64)
+        }
+    };
+    let node = |c: usize| rand_node(vec![num(WALK as f64), num(id as f64), num((w.offset[0] + c) as f64), num(0.0), num(0.0), at.clone(), sample.clone()]);
+    Ok(Some(Val::S(if w.comps[0] == 1 { node(0) } else { Expr::Tuple((0..w.comps[0]).map(node).collect()) })))
+}
+
+/// 式の中の、番号の決まった道すじの項を、標本 `from` から `len` 個ぶん計算しておく（時間が来たら `false`）。
+/// 命令の中では時計を見られないので、長い道すじはここで区切る
+fn warm(exprs: &[Expr], from: usize, len: usize, job: &timing::Job) -> bool {
+    let mut asked: Vec<(u64, i64)> = Vec::new();
+    for e in exprs {
+        walk(e, &mut |e| {
+            if let Expr::Call(Func::RandAt, a) = e {
+                if let (Expr::Num(kind), Expr::Num(id), Expr::Num(at)) = (&a[0], &a[1], &a[5]) {
+                    if *kind == WALK as f64 && !asked.contains(&(*id as u64, *at as i64)) {
+                        asked.push((*id as u64, *at as i64));
+                    }
+                }
+            }
+            false
+        });
+    }
+    asked.iter().all(|(id, at)| match table(*id).as_deref() {
+        Some(Table::Walks(w)) => {
+            let (first, last) = (block_of(from).0, block_of(from + len - 1).0);
+            w.reach(first, *at, Some(job)) && (first == last || w.reach(last, *at, Some(job)))
+        }
+        _ => true,
+    })
+}
+
+// ---- 道すじの行の絵 ----
+
+/// 重ねる道すじの本数の既定（⚙ の `copies`）
+const PATHS: f64 = 20.0;
+/// ▶ のコマの数の目安・道すじ 1 本の点の数の目安・小さなグラフの点の数の目安
+const WALK_FRAMES: usize = 241;
+const PATH_POINTS: usize = 4_000;
+const GRAPH_POINTS: usize = 1_000;
+/// 縦のヒストグラムの束の数の上限（どのコマも同じ数の三角形にする）・点の広がりの点の数の上限
+const SIDE_BINS: usize = 48;
+const CLOUD: usize = 2_000;
+
+/// 時刻 1 つの分布
+#[derive(Clone)]
+struct Moment {
+    n: i64,
+    mean: Vec<f64>,
+    sd: f64,
+}
+
+/// 進めている途中の道すじ
+#[derive(Clone)]
+struct Course {
+    next: i64,
+    before: Vec<Vec<f64>>,
+    /// 覚えた時刻と、道すじごとの値（成分ごとに本数ずつ）
+    times: Vec<i64>,
+    paths: Vec<Vec<f64>>,
+    moments: Vec<Moment>,
+    /// コマごとの、束（下の端, 上の端, 密度）か、点
+    frames: Vec<(i64, Vec<[f64; 3]>)>,
+}
+
+/// 標本の値の束（下の端, 上の端, 密度の割合。いちばん高い束が 1）
+fn side_bins(values: &[f64], thin: f64) -> Vec<[f64; 3]> {
+    let mut v: Vec<f64> = values.iter().copied().filter(|v| v.is_finite()).collect();
+    if v.is_empty() {
+        return Vec::new();
+    }
+    v.sort_by(f64::total_cmp);
+    let n = v.len();
+    let (runs, whole) = atoms(&v, false);
+    let mut out: Vec<[f64; 3]> = if whole && runs.len() <= SIDE_BINS {
+        // 飛び飛びの値（右か左へ 1 歩ずつの道すじなど）は、値ごとに 1 本
+        let gap = runs.windows(2).map(|w| w[1].0 - w[0].0).fold(f64::INFINITY, f64::min);
+        let half = if gap.is_finite() { 0.4 * gap } else { 0.5 * thin };
+        runs.iter().map(|r| [r.0 - half, r.0 + half, (r.2 - r.1) as f64]).collect()
+    } else {
+        let iqr = v[3 * n / 4] - v[n / 4];
+        let range = v[n - 1] - v[0];
+        let width = (2.0 * iqr / (n as f64).cbrt()).max(range / (SIDE_BINS - 1) as f64).max(1e-300);
+        let first = (v[0] / width).floor();
+        let mut bins: Vec<[f64; 3]> = Vec::new();
+        for x in &v {
+            let k = (x / width).floor() - first;
+            let low = (first + k) * width;
+            match bins.last_mut() {
+                Some(b) if b[0] == low => b[2] += 1.0,
+                _ => bins.push([low, low + width, 1.0]),
+            }
+        }
+        bins
+    };
+    let top = out.iter().fold(0.0f64, |m, b| m.max(b[2]));
+    out.iter_mut().for_each(|b| b[2] /= top);
+    out.truncate(SIDE_BINS);
+    out
+}
+
+/// 漸化式の行の道すじの絵（道すじの形でなければ `None`）。値が数 1 つなら、数列の点の行（今までの道）に重ねる
+fn walk_row(row: &Row) -> Result<Option<Shaped>, String> {
+    let defs = current_defs();
+    let Some(own) = defs.views.iter().find(|c| c.line == row.source && matches!(held(c), Some(Held::Passed))) else { return Ok(None) };
+    let Some((id, t)) = walks(own.name(), row.params)? else { return Ok(None) };
+    let Table::Walks(w) = &*t else { return Err("内部エラー: 道すじの表".into()) };
+    let size = w.comps[0];
+    if size > 3 {
+        return Err(format!("点の漸化式の成分は 3 つまでです（{size} 個あります）"));
+    }
+    let first = w.starts[0].keys().next().copied().unwrap_or(w.from);
+    let steps = row.settings.number("steps", 0.0).floor();
+    let last = if steps >= 1.0 {
+        first + steps.min(1e15) as i64
+    } else if size == 1 && row.view[1].floor() > first as f64 {
+        row.view[1].floor().min(1e15) as i64
+    } else {
+        first + if size == 1 { 50 } else { 100 }
+    };
+    let scene = walk_scene(row, id, w, first, last)?;
+    Ok(Some(if size == 1 { Shaped::Over(scene) } else { Shaped::Scene(scene) }))
+}
+
+fn walk_scene(row: &Row, id: u64, w: &Walks, first: i64, last: i64) -> Result<Scene, String> {
+    use timing::Resumed;
+    let (size, name) = (w.comps[0], &w.names[0]);
+    let range = |to: i64| format!("n = {first}〜{}", timing::count_text(to as f64));
+    let mut s = Scene::new(format!("{name} の道すじ（{}）", range(last)));
+    if !row.draw {
+        return Ok(s);
+    }
+    let copies = row.settings.number("copies", PATHS).max(1.0).floor() as usize;
+    let sample = single_sample().unwrap_or(0) as usize;
+    let count = count(DRAWN);
+    let spread = row.settings.on("spread", true);
+    // 道すじ（何本目かから順に）と、分布の標本（0 から順に）をまとめて進める
+    let samples: Vec<f64> = (sample..sample + copies).chain(0..count).map(|k| k as f64).collect();
+    let total = (last - w.from + 1) as usize;
+    let every = |most: usize| total.div_ceil(most).max(1) as i64;
+    // コマの時刻（多ければ間引く。初めと終わりは入れる）
+    let most = if size == 1 { WALK_FRAMES } else { WALK_FRAMES.min(4_000_000 / (3 * count.min(CLOUD)).max(1)).max(2) };
+    let frames = (last - first + 1).min(most as i64);
+    let frame_at = |k: i64| first + if frames > 1 { ((last - first) as f64 * k as f64 / (frames - 1) as f64).round() as i64 } else { 0 };
+    let height = row.view[3] - row.view[2];
+    let key = format!("walk{}", timing::digest(&[&id, &first, &last, &copies, &sample, &count, &spread, &height]));
+    let mut c = match timing::resume::<Course>(&key) {
+        Resumed::Done(c) | Resumed::Paused(c) => c,
+        Resumed::Continue(c) => c.unwrap_or_else(|| Course { next: w.from, before: Vec::new(), times: Vec::new(), paths: Vec::new(), moments: Vec::new(), frames: Vec::new() }),
+    };
+    w.ready(row.params, last.min(c.next.saturating_add(100_000)))?;
+    let job = timing::job();
+    let n = samples.len();
+    while c.next <= last {
+        let j = c.next;
+        w.ready(row.params, j)?;
+        let now = w.step(j, &samples, &c.before);
+        let column = |k: usize| &now[(w.offset[0] + k) * n..(w.offset[0] + k + 1) * n];
+        if j >= first {
+            let k = j - first;
+            if k % every(PATH_POINTS) == 0 || j == last {
+                c.times.push(j);
+                c.paths.push((0..size).flat_map(|k| column(k)[..copies].to_vec()).collect());
+            }
+            let frame = frame_at(c.frames.len() as i64) == j;
+            if k % every(GRAPH_POINTS) == 0 || j == last || frame {
+                // 値の無い標本は数えない
+                let good: Vec<usize> = (copies..n).filter(|&i| (0..size).all(|k| column(k)[i].is_finite())).collect();
+                let m = good.len() as f64;
+                let mean: Vec<f64> = (0..size).map(|k| good.iter().map(|&i| column(k)[i]).sum::<f64>() / m).collect();
+                let var = (0..size).map(|k| good.iter().map(|&i| (column(k)[i] - mean[k]).powi(2)).sum::<f64>() / m).sum::<f64>();
+                c.moments.push(Moment { n: j, mean, sd: var.sqrt() });
+            }
+            if frame {
+                let shape = if size > 1 {
+                    (copies..n.min(copies + CLOUD)).map(|i| std::array::from_fn(|k| if k < size { column(k)[i] } else { 0.0 })).collect()
+                } else if spread {
+                    side_bins(&column(0)[copies..], 0.01 * height)
+                } else {
+                    Vec::new()
+                };
+                c.frames.push((j, shape));
+            }
+        }
+        c.before.insert(0, now);
+        c.before.truncate(w.depth);
+        c.next += 1;
+        if c.next <= last && c.next > first + 1 && job.out_of_time() {
+            break;
+        }
+    }
+    let done = c.next - 1;
+    if done < last {
+        timing::note_unfinished(&format!("n = {} まで", timing::count_text(done as f64)));
+    }
+    draw_course(row, &mut s, w, &c, copies, spread);
+    s.note(format!("道すじ {copies} 本（{}{}）", range(done), if sample > 0 { format!("。{} 本目から", sample + 1) } else { String::new() }));
+    timing::save(&key, c, done >= last);
+    Ok(s)
+}
+
+/// 進めた所までの絵
+fn draw_course(row: &Row, s: &mut Scene, w: &Walks, c: &Course, copies: usize, spread: bool) {
+    let size = w.comps[0];
+    let place = |n: i64, v: &dyn Fn(usize) -> f64| -> P3 {
+        let p: Vec<f64> = if size == 1 { vec![n as f64, v(0)] } else { (0..size).map(v).collect() };
+        if p.iter().all(|v| v.is_finite()) { row.place(&p) } else { BREAK }
+    };
+    let path = |i: usize| -> Vec<P3> { c.times.iter().zip(&c.paths).map(|(n, p)| place(*n, &|k| p[k * copies + i])).collect() };
+    if copies > 1 {
+        let mut others: Vec<P3> = Vec::new();
+        let mut pieces = Vec::new();
+        for i in 1..copies {
+            pieces.push(others.len() as u32);
+            others.extend(path(i));
+            others.push(BREAK);
+        }
+        let first = single_sample().unwrap_or(0) as usize;
+        let tags = (1..copies).map(|i| format!("道すじ {} 本目", first + i + 1)).collect();
+        s.line(Layer { pieces, tags, ..Layer::new(Role::Aux, &others) }.named("ほかの道すじ"));
+    }
+    s.line(Layer::new(Role::Main, &path(0)).named("道すじ"));
+    let Some(end) = c.moments.last() else { return };
+    let mut tracks = Vec::new();
+    if size == 1 {
+        let side = |z: f64| -> Vec<P3> { c.moments.iter().map(|m| place(m.n, &|_| m.mean[0] + z * m.sd)).collect() };
+        s.line(Layer::new(Role::Result, &side(0.0)).named("平均"));
+        let mut band = side(1.0);
+        band.push(BREAK);
+        band.extend(side(-1.0));
+        s.line(Layer::new(Role::Aux, &band).tone(1).named("平均 ± 標準偏差"));
+        if spread {
+            // 縦のヒストグラム: 時刻 n の所から右へ（右に入らなければ左へ）。長さは画面の幅の 1/6 まで
+            let long = (row.view[1] - row.view[0]) / 6.0;
+            let shape = |(n, bins): &(i64, Vec<[f64; 3]>)| -> Vec<P3> {
+                let x = *n as f64;
+                let to = if x + long <= row.view[1] { long } else { -long };
+                let mut out: Vec<P3> = bins
+                    .iter()
+                    .flat_map(|[a, b, h]| {
+                        let q = [row.place(&[x, *a]), row.place(&[x + to * h, *a]), row.place(&[x + to * h, *b]), row.place(&[x, *b])];
+                        [q[0], q[1], q[2], q[0], q[2], q[3]]
+                    })
+                    .collect();
+                // 束の数が違うコマは、つぶれた三角形でそろえる
+                out.resize(6 * SIDE_BINS, row.place(&[x, bins.first().map_or(0.0, |b| b[0])]));
+                out
+            };
+            if let Some(last) = c.frames.last() {
+                let at = s.fill(Layer::new(Role::Result, &shape(last)).named("この時刻の分布"));
+                tracks.push(Track { target: Target::Fills(at), part: Part::All, data: c.frames.iter().flat_map(shape).flatten().collect() });
+            }
+        }
+        // 今の時刻の線（分布を消しても、▶ で動くものが残る）
+        let (lo, hi) = (row.view[2], row.view[3]);
+        let line = |n: i64| [row.place(&[n as f64, lo]), row.place(&[n as f64, hi])];
+        if let Some((n, _)) = c.frames.last() {
+            let at = s.line(Layer::new(Role::Faint, &line(*n)));
+            tracks.push(Track { target: Target::Lines(at), part: Part::All, data: c.frames.iter().flat_map(|f| line(f.0)).flatten().collect() });
+        }
+    } else if let Some((_, last)) = c.frames.last() {
+        let show = |p: &[f64; 3]| if p.iter().all(|v| v.is_finite()) { row.place(&p[..size]) } else { BREAK };
+        let at = s.point(Layer::new(Role::Aux, &last.iter().map(show).collect::<Vec<_>>()).named("この時刻の点"));
+        tracks.push(Track { target: Target::Points(at), part: Part::All, data: c.frames.iter().flat_map(|f| f.1.iter().map(show)).flatten().collect() });
+    }
+    let of = |m: &Moment| {
+        let mean = m.mean.iter().map(|v| short(*v)).collect::<Vec<_>>().join(", ");
+        if size == 1 { format!("平均 {mean}、標準偏差 {}", short(m.sd)) } else { format!("平均 ({mean})、平均からの遠さ {}（2 乗の平均の √）", short(m.sd)) }
+    };
+    s.note(format!("n = {} では {}、分散 {}（標本 {} 個から）", timing::count_text(end.n as f64), of(end), short(end.sd * end.sd), timing::count_text(count(DRAWN) as f64)));
+    if c.frames.len() > 1 {
+        let texts = c.frames.iter().map(|(n, _)| c.moments.iter().find(|m| m.n == *n).map_or(String::new(), |m| format!("n = {}：{}", timing::count_text(*n as f64), of(m)))).collect();
+        s.frames = Some(Frames { name: "n".into(), times: c.frames.iter().map(|f| f.0 as f64).collect(), at: c.frames.len() - 1, tracks, texts });
+    }
+    let mut series = Vec::new();
+    if size == 1 {
+        series.push(Series { name: "平均".into(), ys: c.moments.iter().map(|m| m.mean[0]).collect() });
+    }
+    series.push(Series { name: if size == 1 { "標準偏差" } else { "平均からの遠さ" }.into(), ys: c.moments.iter().map(|m| m.sd).collect() });
+    s.graphs.push(MiniSeries {
+        title: if size == 1 { "平均と標準偏差の移り変わり" } else { "広がりの移り変わり" }.into(),
+        xs: c.moments.iter().map(|m| m.n as f64).collect(),
+        series,
+        log: [false, false],
+        follow: if c.frames.len() > 1 { Follow::Frames } else { Follow::None },
+    });
 }
 
 // ---------------------------------------------------------------------------

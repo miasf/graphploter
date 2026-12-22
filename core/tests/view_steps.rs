@@ -487,3 +487,250 @@ fn rows_that_need_no_picture() {
     let Plot::Scene(s) = compile_with("@orbit (G,(1,0),2)", &Params::new(), &Space::standard()).unwrap() else { panic!() };
     assert!(s.lines.is_empty() && s.kind == "反復の歩み");
 }
+
+// ---------------------------------------------------------------------------
+// 関数の列（FV11。#379）
+// ---------------------------------------------------------------------------
+
+#[track_caller]
+fn close(got: &[f64], want: &[f64], tol: f64) {
+    assert_eq!(got.len(), want.len());
+    for (k, (g, w)) in got.iter().zip(want).enumerate() {
+        assert!((g - w).abs() <= tol * w.abs().max(1.0), "{k}: {g} と {w}（{got:?}）");
+    }
+}
+
+const XS: [f64; 5] = [-1.5, -0.3, 0.0, 0.8, 2.0];
+
+#[test]
+fn integrals_build_the_exponential() {
+    // Fₙ(x) = Σ_{k≤n} xᵏ/k!
+    let sheet = Sheet::new(&["F_0(x)=1", "F_(n+1)(x)=1+ @int(s,0,x)(F_(n)(s))", "y=F_6(x)", "y=F_(m)(x)", "y= @int(t,0,1)F_3(t)"]);
+    let taylor = |n: usize, x: f64| (0..=n).fold((0.0, 1.0), |(s, t), k| (s + t, t * x / (k + 1) as f64)).0;
+    close(&sheet.graph(2, &XS), &XS.map(|x| taylor(6, x)), 1e-6);
+    for m in [0, 1, 2, 9] {
+        close(&sheet.clone().param("m", m as f64).graph(3, &XS), &XS.map(|x| taylor(m, x)), 1e-6);
+    }
+    // ∫₀¹ F₃ = 1 + 1/2 + 1/6 + 1/24
+    close(&sheet.graph(4, &[0.0]), &[1.0 + 0.5 + 1.0 / 6.0 + 1.0 / 24.0], 1e-6);
+}
+
+#[test]
+fn integrals_over_corners_and_infinite_ranges() {
+    // 幅 1 の窓をかけていく（B スプライン）: F₁ は三角、F₂ = x²/2（0〜1）・3/4 − (x − 3/2)²（1〜2）、F₃(2) = 2/3。前の段に折れ目がある
+    let rows = ["F_0(x)= @cases(1,0<=x<1;0)", "F_(n+1)(x)= @int(s,x-1,x)(F_(n)(s))", "y=F_1(x)", "y=F_2(x)", "y=F_3(x)", "y=F_4(x)"];
+    let sheet = Sheet::new(&rows);
+    let xs = [0.25, 0.5, 1.0, 1.4, 2.0, 2.6, 7.0];
+    close(&sheet.graph(2, &xs), &[0.25, 0.5, 1.0, 0.6, 0.0, 0.0, 0.0], 1e-9);
+    close(&sheet.graph(3, &xs), &[0.03125, 0.125, 0.5, 0.74, 0.5, 0.08, 0.0], 1e-9);
+    // F₃: x³/6（0〜1）、2/3 − (x − 2)²·(1 − (x − 2)/2)…の左右対称の形（1〜3）。真ん中から d だけ離れた所で 2/3 − d² + d³/2
+    let cubic = |x: f64| {
+        let d = (x - 2.0f64).abs();
+        if d < 1.0 { 2.0 / 3.0 - d * d + d.powi(3) / 2.0 } else { (2.0 - d).max(0.0).powi(3) / 6.0 }
+    };
+    close(&sheet.graph(4, &xs), &xs.map(cubic), 1e-9);
+    // F₄(5/2) = 115/192
+    close(&sheet.graph(5, &[2.5]), &[115.0 / 192.0], 1e-9);
+    // 全部の実数の上の積分（熱が広がる 1 歩）: e^(−x²) に幅の核をかけると √(1/(1 + 2n))·e^(−x²/(1 + 2n))
+    let rows = ["F_0(x)=e^(-x^2)", "F_(n+1)(x)=((1)/( sqrt (2 pi))) @int(s,-∞,∞)(F_(n)(s)e^(-(x-s)^2/2))", "y=F_3(x)"];
+    close(&Sheet::new(&rows).graph(2, &XS), &XS.map(|x| (-x * x / 7.0).exp() / 7f64.sqrt()), 1e-7);
+    // 2 重の積分: Fₙ₊₁ = ∫₀ˣ ∫₀ˢ Fₙ(t) dt ds、F₀ = 1 → x²ⁿ/(2n)!
+    let rows = ["F_0(x)=1", "F_(n+1)(x)= @int(s,0,x)( @int(t,0,s)(F_(n)(t)))", "y=F_2(x)", "y=F_3(x)"];
+    let sheet = Sheet::new(&rows);
+    close(&sheet.graph(2, &XS), &XS.map(|x| x.powi(4) / 24.0), 1e-7);
+    close(&sheet.graph(3, &XS), &XS.map(|x| x.powi(6) / 720.0), 1e-7);
+}
+
+#[test]
+fn an_average_of_neighbours_is_a_binomial_sum() {
+    // Fₙ(x) = Σ_k C(n, k) F₀(x + (2k − n)h)/2ⁿ
+    let rows = ["F_0(x)=((1)/(1+x^(2)))", "F_(n+1)(x)=((F_(n)(x-h)+F_(n)(x+h))/(2))", "y=F_10(x)", "y=F_30(x)", "y=F_150(x)"];
+    let sheet = Sheet::new(&rows).param("h", 0.3);
+    let sum = |n: i32, x: f64| {
+        let mut c = 0.5f64.powi(n);
+        (0..=n).fold(0.0, |s, k| {
+            let p = x + f64::from(2 * k - n) * 0.3;
+            let term = c / (1.0 + p * p);
+            c *= f64::from(n - k) / f64::from(k + 1);
+            s + term
+        })
+    };
+    close(&sheet.graph(2, &XS), &XS.map(|x| sum(10, x)), 1e-12);
+    // 段ごとに仕事が 2 倍になる作り（2³⁰・2¹⁵⁰）では終わらない
+    close(&sheet.graph(3, &XS), &XS.map(|x| sum(30, x)), 1e-10);
+    close(&sheet.graph(4, &XS), &XS.map(|x| sum(150, x)), 1e-9);
+    assert_eq!(sheet.read(2).unwrap().used_params, ["h"]);
+    assert!(sheet.read(2).unwrap().used.iter().any(|u| u == "F") && sheet.read(2).unwrap().used.iter().any(|u| u == "F0"));
+}
+
+#[test]
+fn a_staircase_of_the_two_thirds() {
+    // 悪魔の階段: x（0〜1 の外は端の値）から始めて、左右の 1/3 に半分ずつ写す
+    let rows = ["F_0(x)= max (0, min (1,x))", "F_(n+1)(x)=((1)/(2))F_(n)(3x)+((1)/(2))F_(n)(3x-2)", "y=F_3(x)", "y=F_14(x)"];
+    let sheet = Sheet::new(&rows);
+    // 平らな所は 1/2・1/4・3/4。F₃(1/27) = 1/8
+    close(&sheet.graph(2, &[-1.0, 0.0, 1.0 / 27.0, 0.15, 0.5, 0.85, 1.0, 5.0]), &[0.0, 0.0, 0.125, 0.25, 0.5, 0.75, 1.0, 1.0], 1e-12);
+    // 1/4 の 3 進は 0.0202…: F(1/4) = 1/3
+    close(&sheet.graph(3, &[0.25, 0.15, 0.5, 0.75, 0.85]), &[1.0 / 3.0, 0.25, 0.5, 2.0 / 3.0, 0.75], 1e-4);
+}
+
+#[test]
+fn polynomials_from_two_steps_back() {
+    // ルジャンドルの多項式: P₅ = (63x⁵ − 70x³ + 15x)/8
+    let rows = ["P_0(x)=1", "P_1(x)=x", "P_(n+1)(x)=(((2n+1)xP_(n)(x)-nP_(n-1)(x))/(n+1))", "y=P_5(x)", "y=P_1(x)", "y= @diff(x) P_5(x)", "y=P_40(x)"];
+    let sheet = Sheet::new(&rows);
+    close(&sheet.graph(3, &XS), &XS.map(|x| (63.0 * x.powi(5) - 70.0 * x.powi(3) + 15.0 * x) / 8.0), 1e-12);
+    close(&sheet.graph(4, &XS), &XS, 0.0);
+    close(&sheet.graph(5, &XS), &XS.map(|x| (315.0 * x.powi(4) - 210.0 * x * x + 15.0) / 8.0), 1e-6);
+    // P₄₀(1) = 1、P₄₀(0) = C(40, 20)/2⁴⁰
+    close(&sheet.graph(6, &[1.0, 0.0]), &[1.0, 0.125_370_687_619_579_26], 1e-10);
+}
+
+#[test]
+fn derivatives_inside_the_rule() {
+    // エルミートの多項式（確率の流儀）: He₄ = x⁴ − 6x² + 3
+    let want = XS.map(|x| x.powi(4) - 6.0 * x * x + 3.0);
+    for rule in ["F_(n+1)(x)=xF_(n)(x)-F_(n)'(x)", "F_(n+1)(x)=xF_(n)(x)- @diff(x) F_(n)(x)"] {
+        let sheet = Sheet::new(&["F_0(x)=1", rule, "y=F_4(x)", "y=F_4'(x)", "y=F_(m)'(x)"]).param("m", 4.0);
+        close(&sheet.graph(2, &XS), &want, 1e-9);
+        for k in [3, 4] {
+            close(&sheet.graph(k, &XS), &XS.map(|x| 4.0 * x.powi(3) - 12.0 * x), 1e-6);
+        }
+    }
+}
+
+#[test]
+fn a_rule_that_does_not_look_back() {
+    let sheet = Sheet::new(&["F_0(x)=0", "F_(n+1)(x)= sin ((n+1)x)+a", "y=F_3(x)"]).param("a", 0.5);
+    close(&sheet.graph(2, &XS), &XS.map(|x| (3.0 * x).sin() + 0.5), 1e-12);
+    // 前の段を前の段に入れる（合成）: Fₙ₊₁(x) = Fₙ(Fₙ(x))、F₀ = x + 1 → x + 2ⁿ
+    let sheet = Sheet::new(&["F_0(x)=x+1", "F_(n+1)(x)=F_(n)(F_(n)(x))", "y=F_3(x)", "y=F_12(x)"]);
+    close(&sheet.graph(2, &XS), &XS.map(|x| x + 8.0), 1e-12);
+    close(&sheet.graph(3, &XS), &XS.map(|x| x + 4096.0), 1e-9);
+}
+
+#[test]
+fn other_ways_to_write_it() {
+    // 番号を n で書く・初めの段が 1 番・行ごとに違う文字
+    let sheet = Sheet::new(&["G_1(t)=t", "G_(k)(s)=G_(k-1)(s)+k", "y=G_4(x)"]);
+    close(&sheet.graph(2, &XS), &XS.map(|x| x + 9.0), 1e-12);
+    // 同じ行の初めの段
+    let sheet = Sheet::new(&["F_(n+1)(x)=2F_(n)(x),F_0(x)=x+1", "y=F_3(x)"]);
+    close(&sheet.graph(1, &XS), &XS.map(|x| 8.0 * (x + 1.0)), 1e-12);
+    // 場合分け・スライダー・ほかの関数を通して使う
+    let sheet = Sheet::new(&["F_0(x)=x", "F_(n+1)(x)= @cases(a F_(n)(x), x<=1; g(F_(n)(x)))", "g(x)=x^(2)", "h(x)=F_2(x)+1", "y=h(x)"]).param("a", 3.0);
+    close(&sheet.graph(4, &XS), &XS.map(|x| if x <= 1.0 { 9.0 * x + 1.0 } else { x.powi(4) + 1.0 }), 1e-12);
+    assert!(sheet.read(1).unwrap().used_params.contains(&"a".to_string()));
+    // 引数が 2 つ: 隣の 4 つの平均で 1 段（x² + y² に h² = 1/4 ずつ足される）
+    let rows = ["F_0(x,y)=x^(2)+y^(2)", "F_(n+1)(x,y)=((F_(n)(x-h,y)+F_(n)(x+h,y)+F_(n)(x,y-h)+F_(n)(x,y+h))/(4))", "y=F_5(x,2)"];
+    close(&Sheet::new(&rows).param("h", 0.5).graph(2, &XS), &XS.map(|x| x * x + 4.0 + 5.0 * 0.25), 1e-12);
+    // ギリシャ文字の名前・角度の文字
+    let sheet = Sheet::new(&["{phi}_0( theta )= theta", "{phi}_(n+1)( theta )= {phi}_(n)(2 theta )", "y= {phi}_3(x)"]);
+    close(&sheet.graph(2, &XS), &XS.map(|x| 8.0 * x), 1e-12);
+}
+
+#[test]
+fn very_many_stages() {
+    // cos を繰り返す: 0.7390851332151607（ドッティの数）へ。式を入れ子にすると深くなりすぎる段
+    let sheet = Sheet::new(&["F_0(x)=x", "F_(n+1)(x)= cos (F_(n)(x))", "y=F_1200(x)", "y=F_2(x)"]);
+    close(&sheet.graph(2, &XS), &[0.739_085_133_215_160_7; 5], 1e-12);
+    close(&sheet.graph(3, &XS), &XS.map(|x| x.cos().cos()), 1e-12);
+}
+
+#[test]
+fn stages_are_shown_with_the_earlier_ones_faint() {
+    let sheet = Sheet::new(&["F_0(x)=1", "F_(n+1)(x)=1+ @int(s,0,x)(F_(n)(s))"]).set("stages", 5);
+    let s = sheet.scene(1);
+    assert_eq!((s.feature, s.kind.as_str()), ("steps", "関数の列（n = 0〜5）"));
+    let f = s.frames.as_ref().unwrap();
+    assert_eq!((f.name.as_str(), &f.times[..], f.at), ("n", &[0.0, 1.0, 2.0, 3.0, 4.0, 5.0][..], 5));
+    let main = s.lines.iter().position(|l| l.role == Role::Main).unwrap();
+    let faint = s.lines.iter().position(|l| l.role == Role::Faint).unwrap();
+    // 3 段目のコマは 1 + x + x²/2 + x³/6
+    let t = f.tracks.iter().find(|t| t.target == Target::Lines(main)).unwrap();
+    let per = s.lines[main].len() * 3;
+    let curve: Vec<&[f64]> = t.data[3 * per..4 * per].chunks_exact(3).filter(|p| p[0].is_finite()).collect();
+    assert!(curve.len() > 200 && curve.iter().all(|p| (p[1] - (1.0 + p[0] + p[0].powi(2) / 2.0 + p[0].powi(3) / 6.0)).abs() < 1e-5 * p[1].abs().max(1.0)));
+    // うすい線は、前の段だけ
+    let shown = f.tracks.iter().find(|t| t.target == Target::Lines(faint)).unwrap();
+    assert_eq!((shown.part, shown.data[0], shown.data[1]), (Part::Shown, 0.0, 0.0));
+    assert_eq!(shown.data[11] as usize, s.lines[faint].len());
+    // 小さなグラフ: 隣の段との差。範囲 [−10, 10] で 10ⁿ/n!
+    let g = &s.graphs[0];
+    assert_eq!(g.xs, [1.0, 2.0, 3.0, 4.0, 5.0]);
+    close(&g.series[0].ys, &[10.0, 50.0, 1000.0 / 6.0, 1e4 / 24.0, 1e5 / 120.0], 1e-6);
+    assert_eq!(sheet.read(1).unwrap().def.as_deref(), Some("F"));
+    // 画面と同じ入口でも
+    assert!(sheet.mesh(1).scene_head().contains("\"frames\""));
+    assert!(!Sheet::new(&["F_0(x)=1", "F_(n+1)(x)=x F_(n)(x)+1", "y=F_4(x)"]).mesh(2).positions().is_empty());
+}
+
+#[test]
+fn a_curve_with_jumps_is_cut() {
+    // 1_[0,1) とその右へのずらしの平均: 段の高さ 1/2 の階段。縦の線でつながない
+    let rows = ["F_0(x)= @cases(1,0<=x<1;0)", "F_(n+1)(x)=((F_(n)(x)+F_(n)(x-0.5))/(2))"];
+    let s = Sheet::new(&rows).set("stages", 1).scene(1);
+    let main = points(s.lines.iter().find(|l| l.role == Role::Main).unwrap());
+    assert!(main.windows(2).all(|w| w[0][0].is_nan() || w[1][0].is_nan() || (w[0][1] - w[1][1]).abs() < 0.1));
+    assert!(main.iter().any(|p| p[1] == 0.5) && main.iter().any(|p| p[1] == 1.0));
+}
+
+#[test]
+fn mistakes_in_a_sequence_of_functions() {
+    let cases: &[(&[&str], usize, &str)] = &[
+        // 初めの段が無い（前は、黙って脱出時間の図になった。#379）
+        (&["F_(n+1)(x)=((F_(n)(x+0.3)+F_(n)(x-0.3))/(2))"], 0, "F_0(x)"),
+        (&["F_(n+1)(x)=((F_(n)(x+0.3)+F_(n)(x-0.3))/(2))", "y=F_2(x)"], 1, "F_0(x)"),
+        (&["P_0(x)=1", "P_(n+1)(x)=xP_(n)(x)-P_(n-1)(x)", "y=P_3(x)"], 2, "P_1(x)"),
+        (&["F_0(x)=x", "F_(n+1)(x)=F_(n)(x)+1", "y=F_(1.5)(x)"], 2, "整数"),
+        (&["F_0(x)=x", "F_(n+1)(x)=F_(n)(x)+1", "y=F_(-1)(x)"], 2, "0 番"),
+        (&["F_0(x)=x", "F_(n+1)(x)=F_(n)(x)+q", "y=F_2(x)"], 2, "変数 'q'"),
+        (&["F_0(x)=x", "F_(n+1)(x)=F_(n)(x)+q"], 1, "変数 'q'"),
+        (&["F_0(x)=x", "F_(n+1)(x)=F_(n+1)(x)+1", "y=F_2(x)"], 2, "前の段"),
+        (&["F_0(x)=x", "F_(n+1)(x)=F_(n)(x,1)+1", "y=F_2(x)"], 2, "引数"),
+        (&["F_0(x,y)=x", "F_(n+1)(x)=F_(n)(x)+1", "y=F_2(x)"], 2, "引数"),
+        (&["F_0(x)=x", "F_(n+1)(x)=F_(n)(x)+y"], 1, "y"),
+    ];
+    for (rows, k, word) in cases {
+        // ボタンの付いた誤りは、絵の中の文
+        let e = match Sheet::new(rows).read(*k) {
+            Err(e) => e,
+            Ok(l) => match l.plot {
+                Plot::Scene(s) => s.problem.unwrap_or_else(|| panic!("{:?} は誤りになるはず: {}", rows[*k], s.kind)),
+                _ => panic!("{:?} は誤りになるはず: {}", rows[*k], l.kind),
+            },
+        };
+        assert!(e.contains(word), "{:?}: {e}", rows[*k]);
+        assert!(!e.contains('#') && !e.contains("内部"), "{:?}: {e}", rows[*k]);
+    }
+    // 名前がスライダーと同じなら、知らせる
+    assert!(Sheet::new(&["F_0(x)=x", "F_(n+1)(x)=F_(n)(x)+1"]).param("F", 2.0).error(1).contains("スライダー"));
+}
+
+#[test]
+fn other_recurrences_are_read_as_before() {
+    // 引数の無い漸化式・脱出時間・クモの巣図は、関数の列の行があっても同じ
+    let rows = ["a_(n+1)=((a_(n))/(2))+1", "z_(n+1)=z_(n)^2+x+i y", "@escape(z_0,50)", "@cobweb(a_0,8)"];
+    let more: Vec<&str> = rows.iter().copied().chain(["F_0(x)=x", "F_(n+1)(x)=F_(n)(x)/2+1"]).collect();
+    let make = |r: &[&str]| Sheet::new(r).param("a0", 3.0).param("z0", 0.0);
+    for k in 0..rows.len() {
+        assert_eq!(make(&rows).kind(k), make(&more).kind(k), "{}", rows[k]);
+    }
+    // 特殊関数の方程式 P₃(x) = 0・P₃(x) = x + 3 は、方程式のまま
+    for row in ["P_(n)(x)=0", "P_(n)(x)=x+n", "P_(n+1)(x)=0"] {
+        let s = Sheet::new(&[row]).param("n", 3.0);
+        assert!(!matches!(s.read(0).map(|l| l.plot), Ok(Plot::Scene(_))) && s.mesh(0).positions().len() + s.mesh(0).take_outline().len() > 0, "{row}");
+    }
+    // 引数が番号の行（格子の漸化式）は、関数の列にしない
+    let grid = Sheet::new(&["b_0(i)=i", "b_(n+1)(i)=b_(n)(i-1)+b_(n)(i+1)"]);
+    assert!(!matches!(grid.read(1).map(|l| l.plot), Ok(Plot::Scene(s)) if s.feature == "steps"));
+}
+
+#[test]
+fn noise_in_a_sequence_of_functions() {
+    // 段ごとに乱数の係数を足す: F₃ = Σ_{k<3} ε_k sin((k + 1)x)
+    let rows = ["{varepsilon}_(n)∼N(0,1)", "F_0(x)=0", "F_(n+1)(x)=F_(n)(x)+ {varepsilon}_(n) sin ((n+1)x)", "y=F_3(x)", "y= {varepsilon}_0 sin (x)+ {varepsilon}_1 sin (2x)+ {varepsilon}_2 sin (3x)"];
+    let sheet = Sheet::new(&rows);
+    close(&sheet.graph(3, &XS), &sheet.graph(4, &XS), 1e-12);
+    assert_eq!(sheet.scene(2).feature, "steps");
+}

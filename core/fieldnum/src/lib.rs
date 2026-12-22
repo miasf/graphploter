@@ -8,6 +8,7 @@
 //!   `crate::timing` でやる。ここで時計は読まない）
 //! - 結果は機械・`HashMap` の順番に依らないこと（同じ入力なら、いつでも同じ数）
 
+pub mod cheb;
 pub mod closure;
 pub mod dist;
 pub mod lsq;
