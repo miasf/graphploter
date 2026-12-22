@@ -2480,11 +2480,13 @@ fn prime_literal(a: &Expr, op: crate::logic::Op, b: &Expr, v: &str) -> bool {
     op == crate::logic::Op::Eq && ((call(a) && one(b)) || (call(b) && one(a)))
 }
 
-/// `d ∣ n` の読み（`parser` が mod(n, d) = 0 と 1 ≤ d ≤ |n| にする）の範囲の連鎖 1 ≤ d ≤ |n| か。この 1 ≤ d は書いた下の端ではない
-fn divides_range(f: &crate::parser::Formula, v: &str) -> bool {
+/// `d ∣ n` の読み（`parser` が mod(n, d) = 0 と 1 ≤ d をこの順に並べる）の 2 つか。この 1 ≤ d は書いた下の端ではない
+fn divides_range(f: &crate::parser::Formula, g: &crate::parser::Formula, v: &str) -> bool {
     use crate::parser::Formula;
-    matches!(f, Formula::Chain(c) if c.rels == [Rel::Le, Rel::Le]
-        && matches!(c.exprs.as_slice(), [Expr::Num(one), Expr::Var(d), Expr::Call(Func::Abs, _)] if *one == 1.0 && d == v))
+    let is_v = |e: &Expr| matches!(e, Expr::Var(d) if d == v);
+    matches!((f, g), (Formula::Chain(m), Formula::Chain(c)) if m.rels == [Rel::Eq] && c.rels == [Rel::Le]
+        && matches!((&m.exprs[0], &c.exprs[0]), (Expr::Call(Func::Mod, args), Expr::Num(one)) if args.last().is_some_and(is_v) && *one == 1.0)
+        && is_v(&c.exprs[1]))
 }
 
 /// 添字 v の条件に、下の端・値・集合の所属・素数の条件のどれかが書いてあるか（p の慣習を使わない。D22）。
@@ -2494,7 +2496,7 @@ fn written_domain(f: &crate::parser::Formula, v: &str) -> bool {
     let is_v = |e: &Expr| matches!(e, Expr::Var(n) if n == v);
     match f {
         Formula::True | Formula::Ne(..) => false,
-        Formula::And(list) => list.iter().any(|g| !divides_range(g, v) && written_domain(g, v)),
+        Formula::And(list) => list.iter().enumerate().any(|(i, g)| !(i > 0 && divides_range(&list[i - 1], g, v)) && written_domain(g, v)),
         Formula::Chain(c) => {
             c.exprs.iter().any(|e| prime_literal(e, crate::logic::Op::Eq, &Expr::Num(1.0), v))
                 || c.rels.iter().enumerate().any(|(i, r)| {
@@ -3823,6 +3825,18 @@ impl<'a> Expander<'a> {
                             // isprime(v) = 1 なら v ≥ 2（素数の上の Σ・Π は、下の端を書かなくてよい。文書 19 の EL14）
                             if prime_literal(a, *op, b, v) {
                                 l[k] = l[k].max(2.0);
+                                continue;
+                            }
+                            // v ∣ N（mod(N, v) = 0）で N が 0 でない数なら、約数は |N| まで（N = 0 の約数には限りが無い。文書 26 の SN4）
+                            if let (Expr::Call(Func::Mod, args), Op::Eq, Expr::Num(0.0)) = (a, op, b) {
+                                if let [whole, Expr::Var(name)] = args.as_slice() {
+                                    if name == v && !vars.iter().any(|w| whole.uses_var(w)) {
+                                        let e = self.scalar(whole)?;
+                                        if let Some(x) = self.const_value(&e, what).ok().filter(|x| *x != 0.0) {
+                                            h[k] = h[k].min(x.abs().floor());
+                                        }
+                                    }
+                                }
                                 continue;
                             }
                             let is_v = |e: &Expr| matches!(e, Expr::Var(name) if name == v);

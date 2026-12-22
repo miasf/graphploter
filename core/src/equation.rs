@@ -2719,6 +2719,10 @@ fn named_point_set(f: &crate::parser::Formula, params: &Params) -> crate::parser
     if coord_index(name).is_some() || is_param_var(name) || params.contains_key(name.as_str()) || defined {
         return f.clone();
     }
+    // 条件が数と言っている名前（n ∈ ℤ・n ∈ [0, 5]・0 ≤ a ≤ 1）は、平面の点でなく数直線の数（文書 26 の SN4）
+    if says_number(cond, name, params) {
+        return f.clone();
+    }
     // 条件の中の、定義された点の成分の数（無ければ 2）
     let mut names = Vec::new();
     cond.collect_vars(&mut names);
@@ -2763,6 +2767,22 @@ fn named_point_set(f: &crate::parser::Formula, params: &Params) -> crate::parser
     };
     let cond = crate::logic::substitute(&cond, &|v: &str| (v == name).then(|| point.clone()));
     Formula::Set(SetE::Builder { point, cond: Box::new(cond) })
+}
+
+/// 条件が、名前 `name` を数と言っているか: 1 次元の集合への所属か、数との大小（点には無い）。「かつ」はどれか 1 つ、「または」は全部の枝で
+fn says_number(cond: &crate::parser::Formula, name: &str, params: &Params) -> bool {
+    use crate::parser::Formula;
+    let itself = |e: &Expr| matches!(e, Expr::Var(v) if v == name);
+    match cond {
+        Formula::In(e, set) => itself(e) && crate::logic::arity(set, &crate::expand::set_def) == Ok(1),
+        Formula::Chain(c) => c.exprs.windows(2).zip(&c.rels).any(|(w, r)| {
+            let number = |e: &Expr| Program::compile_with(e, &[], params).is_ok();
+            *r != Rel::Eq && ((itself(&w[0]) && number(&w[1])) || (itself(&w[1]) && number(&w[0])))
+        }),
+        Formula::And(v) => v.iter().any(|g| says_number(g, name, params)),
+        Formula::Or(v) => !v.is_empty() && v.iter().all(|g| says_number(g, name, params)),
+        _ => false,
+    }
 }
 
 /// 像として描く集合の要素式と条件。束縛した名前（[`crate::bound::names`]）だけの組は、通常の座標条件として扱う。

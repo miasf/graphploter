@@ -3529,14 +3529,13 @@ impl Parser<'_> {
                 self.next();
                 Ok(Formula::Ne(e, self.expr()?))
             }
-            // 割り切る d ∣ n（mod(n, d) = 0 で、1 ≤ d ≤ |n|）
+            // 割り切る d ∣ n（d ≥ 1 で mod(n, d) = 0。0 はどの d でも割り切れる: 0 = d·0。文書 26 の D8）
             (_, Some('∣')) => {
                 self.next();
                 let n = self.expr()?;
                 let mk = |exprs: Vec<Expr>, rels: Vec<Rel>| Formula::Chain(Chain { pos: vec![pos; exprs.len()], exprs, rels });
-                let modulo = Expr::Call(Func::Mod, vec![n.clone(), e.clone()]);
-                let abs = Expr::Call(Func::Abs, vec![n]);
-                Ok(Formula::And(vec![mk(vec![modulo, Expr::Num(0.0)], vec![Rel::Eq]), mk(vec![Expr::Num(1.0), e, abs], vec![Rel::Le, Rel::Le])]))
+                let modulo = Expr::Call(Func::Mod, vec![n, e.clone()]);
+                Ok(Formula::And(vec![mk(vec![modulo, Expr::Num(0.0)], vec![Rel::Eq]), mk(vec![Expr::Num(1.0), e], vec![Rel::Le])]))
             }
             (_, Some('∈')) => {
                 self.next();

@@ -1360,10 +1360,8 @@ fn lattice(set: &SetE) -> Option<Lattice> {
         }
     }
     let natural = kinds.into_iter().map(|k| k.map(|c| c == 'ℕ')).collect::<Option<Vec<bool>>>()?;
-    let equation = rest.iter().any(has_equation);
-    // 座標でない文字の、数直線の上の集合（{n ∈ ℤ | n > 3}）は、今までの道では読めない
-    let own_letter = vars.len() == 1 && crate::equation::coord_index(&vars[0]).is_none() && !rest.is_empty();
-    if !(equation || own_letter) || (!own_letter && vars.iter().all(|v| bounded(v, &rest))) {
+    // 数直線の上の集合（{n ∈ ℤ | n > 3}）は、要素がどの文字でも、点と区間として解く道（line_set.rs）が描く
+    if vars.len() == 1 || !rest.iter().any(has_equation) || vars.iter().all(|v| bounded(v, &rest)) {
         return None;
     }
     Some(Lattice { vars, natural, cond: Formula::And(rest) })

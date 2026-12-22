@@ -117,11 +117,6 @@ fn other_letters_dimensions_and_names() {
     // 自然数は 1 から
     let s = Sheet::new(&["⦃(m,n)∣((m,n)∈ℕ×ℕ)∧(m n=12)⦄"]).scene(0);
     assert_eq!(drawn(&s), Pairs::from([(2, 6), (3, 4), (4, 3), (6, 2)]));
-    // 数直線の上（横の軸に置く）
-    let s = Sheet::new(&["⦃n∣(n∈ℤ)∧(isprime (n)=1)⦄"]).scene(0);
-    assert_eq!(drawn(&s), Pairs::from([(2, 0), (3, 0), (5, 0), (7, 0)]));
-    let s = Sheet::new(&["⦃n∣(n∈ℤ)∧(n>7)⦄"]).scene(0);
-    assert_eq!(drawn(&s), Pairs::from([(8, 0), (9, 0), (10, 0)]));
     // 空間: 三平方の数。3D では表示範囲の全部、2D では z = 0 だけ
     let cone = Sheet::new(&["⦃(x,y,z)∣((x,y,z)∈ℤ×ℤ×ℤ)∧(x^(2)+y^(2)=z^(2))⦄"]);
     let n = (-10i64..=10).flat_map(|x| (-10i64..=10).flat_map(move |y| (-10i64..=10).map(move |z| (x, y, z)))).filter(|(x, y, z)| x * x + y * y == z * z).count();
