@@ -914,6 +914,8 @@ let bracesAreSets = false
 const afterSingleSet = (t: Token | undefined) => t === undefined || t === '\\times' || WEAK_SET_OPS.has(t)
 /** 集合 1 つだけの前: 行の頭・定義の `A=`・集合の演算・直積の後 */
 const BEFORE_SINGLE_SET = /^$|^(?![xyzwrteiuv]=)(?:[A-Za-z](?:_\(?\d+\)?)?|\{\w+\})=$|[∖∪∩△×]$/
+/** 集合の記号で始まる左辺の `=` の後（[0,1]=\{a+1\}・⦃0⦄∪(1,2)=\{0\}。文書 26 の SN12） */
+const AFTER_SET_EQUAL = /^(?:[⦃[∅]|[ℝℤℕℚ][∪∩∖△]).*[⦄\])∅ℝℤℕℚ]=$/s
 /** 波括弧の並びを集合にしない前: 関数の名前・引数の途中（\max\{a,b\}・`{hull}(`）。1 つの数の関数（f(\{1,2\})・\sin\{1,2\}・絶対値）は、要素ごとの像 */
 const BRACE_ARGUMENT = /[A-Za-z]{2,}\d*\(?$|\}(?:_\w+)?\(?$|[,;[]$/
 const EACH_ARGUMENT = /(?:^|[^A-Za-z@])(?:a?(?:rc)?(?:sin|cos|tan|cot|sec|csc)h?|exp|ln|log|sqrt|abs|floor|ceil)\(?$/
@@ -2820,7 +2822,7 @@ class Converter {
       while (next < this.toks.length && SPACES.has(this.toks[next])) next++
       const inner = this.toks.slice(this.i, close).filter((t) => !SPACES.has(t))
       // 座標の入る \{x\} は小数部分・括弧の代わり
-      if (!newSet || inner.length === 0 || inner.some((t) => /^[xyzwtuv]$/.test(t)) || !BEFORE_SINGLE_SET.test(this.out.replace(/\s+/g, '')) || !afterSingleSet(this.toks[next])) return false
+      if (!newSet || inner.length === 0 || inner.some((t) => /^[xyzwtuv]$/.test(t)) || !(BEFORE_SINGLE_SET.test(this.out.replace(/\s+/g, '')) || AFTER_SET_EQUAL.test(this.out.replace(/\s+/g, ''))) || !afterSingleSet(this.toks[next])) return false
       const saved = this.out
       this.out = ''
       this.seq(end)
@@ -7419,8 +7421,11 @@ function openPowers(body: string, terms: string[]): string {
   return out
 }
 
-/** 1 要素の波括弧だけの辺（変換では小数部分 @fracpart(0) か ⦃0⦄） */
-const SINGLE_BRACE = /^@fracpart\(([^()]*(?:\([^()]*\)[^()]*)*)\)$/s
+/** 1 要素の波括弧だけの辺（変換では小数部分 @fracpart(0)）の中身。ほかは undefined */
+function singleBrace(side: string): string | undefined {
+  const inner = /^@fracpart\((.*)\)$/s.exec(side)?.[1]
+  return inner !== undefined && splitOutside(inner, () => false) !== null ? inner.trim() : undefined
+}
 
 /**
  * 新しい行の、集合どうしの等式 `集合=集合`（計算エンジンの claim::sets が、2 つの包含で確かめる主張と読む。文書 26 の SN12）。
@@ -7432,9 +7437,9 @@ function setEqualityRow(text: string): string {
   if (!sides || sides.length < 2 || sides.some((s) => s === '') || SET_HEAD.test(text) || /^[ℝℤℕℚℂ]$/.test(sides[0])) return text
   // `=` のほかの関係・論理の記号が括弧の外にある行は、別の読み
   if (sides.some((s) => (splitOutside(s, (c) => SET_RELATIONS.test(c) || c === ',')?.length ?? 2) > 1)) return text
-  const single = sides.map((s) => SINGLE_BRACE.exec(s)?.[1].trim())
+  const single = sides.map(singleBrace)
   const sure = (s: string) => /[⦃[∪∩∖△∅ℝℤℕℚ]/.test(outsideText(s))
-  const numbers = single.every((e) => e !== undefined && /^-?[\d./]+$/.test(e))
+  const numbers = single.every((e) => e !== undefined && /^-?[\d./()]+$/.test(e))
   if (!numbers && !sides.some(sure)) return text
   return sides
     .map((s, k) => {
