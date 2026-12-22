@@ -128,7 +128,7 @@ export const SAMPLES: ViewSamples = {
       view: { dims: 3, half: 1.6, xy: [-1.7, 1.7, -1.25, 1.25] },
       items: [
         { latex: 'a=0.5', param: 'a', options: slider(-6, 6, 0.1) },
-        { latex: 'b=3.5', param: 'b', options: slider(-6, 6, 0.1) },
+        { latex: 'b=2.7', param: 'b', options: slider(-6, 6, 0.1) },
         { latex: String.raw`\mathbb{R}/6\mathbb{Z}`, options: { color: BLUE, lineWidth: 3 } },
         { latex: String.raw`d\left(\left[a\right]_{\mathbb{R}/6\mathbb{Z}},\left[b\right]_{\mathbb{R}/6\mathbb{Z}}\right)`, options: { color: RED } },
       ],

@@ -1853,7 +1853,9 @@ fn from_representative(g: &Quot, p: &[Term], decimal: bool) -> String {
     let gap: Vec<Term> = p.iter().zip(&base).map(|(a, b)| sub(a.clone(), b.clone())).collect();
     let bracket = |p: &[Term]| Some(g.text(p, decimal)).map(|t| if g.complex && t.contains(' ') { format!("({t})") } else { t }).unwrap_or_default();
     let times: Vec<String> = g.coords(p).0.iter().map(|c| term_text(&floor(c), false)).collect();
-    let sum = if times.len() == 2 { format!("（割る側の生成元の {} 倍の和）", times.join(" と ")) } else { String::new() };
+    // 基底が (1, 0)・(0, 1) なら、差の成分がそのまま何倍か
+    let plain = g.near == [[1.0, 0.0], [0.0, 1.0]] || gap.iter().all(zero);
+    let sum = if times.len() == 2 && !plain { format!("（割る側の生成元の {} 倍の和）", times.join(" と ")) } else { String::new() };
     format!("代表との差: {} − {} = {}{sum}", bracket(p), bracket(&base), g.text(&gap, decimal))
 }
 

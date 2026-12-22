@@ -331,6 +331,25 @@ fn turning_the_torus_once_adds_one() {
 }
 
 #[test]
+fn the_front_of_the_torus_is_followed_and_the_back_stays_behind() {
+    // 斜め上から見る: 手前に見える点をつまめば、いつも手前の面。向こう側に隠れた点をつまめば、裏のまま
+    let ray = [0.0, 0.8, -0.6];
+    let at = |a: f64, b: f64| grips(TORUS, &[("a", a), ("b", b)], "", true)[0].at;
+    // (a, b) = (0, 0) は輪の奥の上、(1/2, 0) は手前の上。間を通って動かす
+    let h = grips(TORUS, &[("a", 0.0), ("b", 0.0)], "", true);
+    let v = drag(TORUS, &[("a", 0.2), ("b", 0.3)], &h[0], [0.0, 0.0], at(0.45, 0.02), ray);
+    close(value(&v, "a"), 0.45);
+    close(value(&v, "b"), 0.02);
+    close(value(&v, "@seen"), 1.0);
+    // (1/2, 1/2) は手前の管の下: 上の面に隠れている
+    let h = grips(TORUS, &[("a", 0.5), ("b", 0.5)], "", true);
+    let v = drag(TORUS, &[("a", 0.5), ("b", 0.5)], &h[0], [0.5, 0.5], at(0.47, 0.52), ray);
+    close(value(&v, "@seen"), 0.0);
+    close(value(&v, "a"), 0.47);
+    close(value(&v, "b"), 0.52);
+}
+
+#[test]
 fn a_ray_past_the_torus_keeps_the_outline() {
     let now = [("a", 0.0), ("b", 0.0)];
     let h = grips(TORUS, &now, "", true);
@@ -404,7 +423,7 @@ fn only_the_components_that_are_sliders_move() {
     let at = grips(TORUS, &[("a", 0.0), ("b", 0.8)], "", true)[0].at;
     let h = grips(row, &[("b", 0.9)], "", true);
     let v = drag(row, &[("b", 0.9)], &h[0], [0.0, 0.9], at, NONE);
-    assert_eq!(v.len(), 1);
+    assert!(v.iter().all(|v| v.0 != "a"), "{v:?}");
     close(value(&v, "b"), 0.8);
     // 式の成分・同じスライダーを 2 度・スライダーでない点は、つまめない
     for row in ["[(2 a,b+1)]_(ℝ^(2)/ℤ^(2))", "[(a,a)]_(ℝ^(2)/ℤ^(2))", "[(a,a/2)]_(ℝ^(2)/ℤ^(2))", "[(1/4,1/2)]_(ℝ^(2)/ℤ^(2))"] {

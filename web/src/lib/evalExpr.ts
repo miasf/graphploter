@@ -311,21 +311,22 @@ export function dragHandleData(v: PickView, sliders: { name: string; min: number
 
 /**
  * 商の類の点をつまんで動かしたときの、スライダーの新しい値（文書 27 の NQ4。core/src/views/quotient/moves.rs の answer）。
- * p はカーソルの下の点、dir は視線の向き（2D は [0, 0, 0]）、held は取っ手の場所、start はつまみ始めの値。WASM の準備待ち・動かせないなら null
+ * p はカーソルの下の点（3D の貼った形ではカメラの場所）、dir は視線の向き（2D は [0, 0, 0]）、held・start はつまみ始めの点の場所と値、seen はその点が
+ * 手前に見えていたか（1 回目の答えの '@seen' を渡し続ける）。WASM の準備待ち・動かせないなら null
  */
 export function quotientMove(
   v: PickView,
   h: { names: readonly (string | null)[]; glued: boolean },
-  at: { p: readonly number[]; dir: readonly number[]; held: readonly number[]; start: readonly number[] },
+  at: { p: readonly number[]; dir: readonly number[]; held: readonly number[]; start: readonly number[]; seen?: number },
 ): Record<string, number> | null {
   if (!ready(() => {})) return null
-  const args = [h.names.map((n) => n ?? '').join(','), h.glued ? 'glued' : 'flat', at.p.join(','), at.dir.join(','), at.held.join(','), at.start.join(',')].join(';')
+  const args = [h.names.map((n) => n ?? '').join(','), h.glued ? 'glued' : 'flat', at.p.join(','), at.dir.join(','), at.held.join(','), at.start.join(','), ...(at.seen === undefined ? [] : [at.seen])].join(';')
   try {
     definitions(v.defs ? `${v.defs}\n${v.source}` : v.source)
     const values = new Float64Array(Object.values(v.params).flatMap((p) => [p.re, p.im]))
     const answer = view_ask('quotient', args, v.source, Object.keys(v.params).join(','), values)
     try {
-      return JSON.parse(answer.head) as Record<string, number>
+      return JSON.parse(answer.head()) as Record<string, number>
     } finally {
       answer.free()
     }

@@ -9,7 +9,7 @@ use std::f64::consts::TAU;
 use fieldnum::lattice::{self, V2};
 
 use super::super::{split_args, split_outside, unwritten, Answer, Row};
-use super::{class_texts, copies, float, group_of, pixel, translates, usable, Axis, Drawing, Quot, View, RING, TUBE};
+use super::{class_texts, copies, float, group_of, pixel, translates, usable, Axis, Body, Drawing, Quot, View, RING, TUBE};
 use crate::exact::term::Term;
 use crate::parser::Tok;
 use crate::scene::{InputPoint, Write, P3};
@@ -116,57 +116,97 @@ fn along(p: P3, dir: P3, u: f64) -> P3 {
     [p[0] + u * dir[0], p[1] + u * dir[1], p[2] + u * dir[2]]
 }
 
-/// 視線（p を通る単位ベクトル dir の直線）と面 f = 0 の交わりのうち、今の点 h と同じ側（表か裏か）で、h にいちばん近いもの。
-/// 交わらなければ、面にいちばん近づく所。`f` は面までの符号つきの距離、`normal` は外向き
-fn meet(p: P3, dir: P3, h: P3, reach: f64, f: &dyn Fn(P3) -> f64, normal: &dyn Fn(P3) -> P3) -> P3 {
-    // 原点にいちばん近い所のまわりを調べる
-    let from = along(p, dir, -dot(p, dir));
-    const STEPS: usize = 512;
-    let at = |k: usize| reach * (2.0 * k as f64 / STEPS as f64 - 1.0);
-    let value = |u: f64| f(along(from, dir, u));
-    let list: Vec<f64> = (0..=STEPS).map(|k| value(at(k))).collect();
-    let mut hits = Vec::new();
-    for k in 0..STEPS {
-        if (list[k] < 0.0) == (list[k + 1] < 0.0) {
-            continue;
-        }
-        let (mut lo, mut hi, below) = (at(k), at(k + 1), list[k] < 0.0);
-        for _ in 0..80 {
-            let mid = 0.5 * (lo + hi);
-            if (value(mid) < 0.0) == below { lo = mid } else { hi = mid }
-        }
-        hits.push(along(from, dir, 0.5 * (lo + hi)));
-    }
-    // 表（視線に向いている側）か。縁では表とみなす
-    let front = |q: P3| dot(normal(q), dir) < 0.05;
-    let far = |q: &P3| (0..3).map(|k| (q[k] - h[k]).powi(2)).sum::<f64>();
-    let side = front(h);
-    let nearest = |list: Vec<P3>| list.into_iter().min_by(|a, b| far(a).total_cmp(&far(b)));
-    let same: Vec<P3> = hits.iter().copied().filter(|q| front(*q) == side).collect();
-    if let Some(q) = nearest(same).or_else(|| nearest(hits)) {
-        return q;
-    }
-    let k = (0..=STEPS).min_by(|a, b| list[*a].total_cmp(&list[*b])).unwrap_or(0);
-    let (mut lo, mut hi) = (at(k.saturating_sub(1)), at((k + 1).min(STEPS)));
-    for _ in 0..100 {
-        let (a, b) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
-        if value(a) < value(b) { hi = b } else { lo = a }
-    }
-    along(from, dir, 0.5 * (lo + hi))
+/// つまんだ面: 面までの符号つきの距離（`far`）・外向きの法線・調べる半径
+struct Surface<'a> {
+    far: &'a dyn Fn(P3) -> f64,
+    normal: &'a dyn Fn(P3) -> P3,
+    reach: f64,
 }
 
-/// 貼った形の上でつまんだ所 → 絵の座標 $(s, t)$（s と、トーラスの t は 1 の整数倍だけ決まらない）。`dir` が 0 なら p がそのまま面の点
-fn unglued(g: &Quot, p: P3, dir: P3, h: P3) -> V2 {
-    let size = dot(dir, dir).sqrt();
-    let ray = (size > 0.0).then(|| dir.map(|v| v / size));
+/// 視線を分けて調べる数（管の太さより十分細かく。もっと浅くかすめる所は、縁として扱う）
+const LOOKS: usize = 512;
+
+impl Surface<'_> {
+    /// 視線（p を通る単位ベクトル dir の直線）の、原点にいちばん近い所と、その前後の調べる位置
+    fn line(&self, p: P3, dir: P3) -> (P3, Vec<f64>) {
+        (along(p, dir, -dot(p, dir)), (0..=LOOKS).map(|k| self.reach * (2.0 * k as f64 / LOOKS as f64 - 1.0)).collect())
+    }
+
+    /// 視線と面の交わり（手前から順に）
+    fn hits(&self, p: P3, dir: P3) -> Vec<P3> {
+        let (from, at) = self.line(p, dir);
+        let value = |u: f64| (self.far)(along(from, dir, u));
+        let mut out = Vec::new();
+        for w in at.windows(2) {
+            let (mut lo, mut hi, below) = (w[0], w[1], value(w[0]) < 0.0);
+            if below == (value(hi) < 0.0) {
+                continue;
+            }
+            for _ in 0..80 {
+                let mid = 0.5 * (lo + hi);
+                if (value(mid) < 0.0) == below { lo = mid } else { hi = mid }
+            }
+            out.push(along(from, dir, 0.5 * (lo + hi)));
+        }
+        out
+    }
+
+    /// 面の点 h が、ほかの所に隠れずに見えているか
+    fn sees(&self, h: P3, dir: P3) -> bool {
+        self.hits(h, dir).first().is_none_or(|q| (0..3).all(|k| (q[k] - h[k]).abs() < 1e-3))
+    }
+
+    /// 視線の先の面の点。見えている点をつまんだなら、いちばん手前の交わり。隠れている点（裏側）なら、同じ向き（表か裏か）の交わりのうち
+    /// 今の点 now にいちばん近いもの。交わらなければ、面にいちばん近づく所（輪郭で止まる）
+    fn meet(&self, p: P3, dir: P3, now: P3, seen: bool) -> P3 {
+        let hits = self.hits(p, dir);
+        if let (true, Some(q)) = (seen, hits.first()) {
+            return *q;
+        }
+        let front = |q: P3| dot((self.normal)(q), dir) < 0.0;
+        let gap = |q: &P3| (0..3).map(|k| (q[k] - now[k]).powi(2)).sum::<f64>();
+        let nearest = |list: Vec<P3>| list.into_iter().min_by(|a, b| gap(a).total_cmp(&gap(b)));
+        let same: Vec<P3> = hits.iter().copied().filter(|q| front(*q) == front(now)).collect();
+        if let Some(q) = nearest(same).or_else(|| nearest(hits)) {
+            return q;
+        }
+        let (from, at) = self.line(p, dir);
+        let value = |u: f64| (self.far)(along(from, dir, u));
+        let list: Vec<f64> = at.iter().map(|u| value(*u)).collect();
+        let k = (0..=LOOKS).min_by(|a, b| list[*a].total_cmp(&list[*b])).unwrap_or(0);
+        let (mut lo, mut hi) = (at[k.saturating_sub(1)], at[(k + 1).min(LOOKS)]);
+        for _ in 0..100 {
+            let (a, b) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
+            if value(a) < value(b) { hi = b } else { lo = a }
+        }
+        along(from, dir, 0.5 * (lo + hi))
+    }
+}
+
+/// つまみ始めの点が見えていたか（トーラス・円柱。円ではいつも真）
+fn visible(g: &Quot, h: P3, dir: P3) -> bool {
+    match (g.axes.len(), g.torus()) {
+        (1, _) => true,
+        (_, true) => Surface { far: &tube, normal: &tube_normal, reach: RING + 2.0 * TUBE }.sees(h, dir),
+        _ => h[0] * dir[0] + h[1] * dir[1] <= 0.0,
+    }
+}
+
+fn tube(q: P3) -> f64 {
+    (q[0].hypot(q[1]) - RING).hypot(q[2]) - TUBE
+}
+
+fn tube_normal(q: P3) -> P3 {
+    let ring = q[0].hypot(q[1]).max(1e-300);
+    let out = (ring - RING) / ring;
+    [q[0] * out / TUBE, q[1] * out / TUBE, q[2] / TUBE]
+}
+
+/// 貼った形の上でつまんだ所 → 絵の座標 $(s, t)$（s と、トーラスの t は 1 の整数倍だけ決まらない）。視線（単位ベクトル）が無ければ p がそのまま面の点。
+/// `now` は点の今の場所、`seen` はつまみ始めの点が見えていたか
+fn unglued(g: &Quot, p: P3, ray: Option<P3>, now: P3, seen: bool) -> V2 {
     if g.torus() {
-        let tube = |q: P3| (q[0].hypot(q[1]) - RING).hypot(q[2]) - TUBE;
-        let normal = |q: P3| {
-            let ring = q[0].hypot(q[1]).max(1e-300);
-            let out = (ring - RING) / ring;
-            [q[0] * out / TUBE, q[1] * out / TUBE, q[2] / TUBE]
-        };
-        let q = ray.map_or(p, |dir| meet(p, dir, h, RING + 2.0 * TUBE, &tube, &normal));
+        let q = ray.map_or(p, |dir| Surface { far: &tube, normal: &tube_normal, reach: RING + 2.0 * TUBE }.meet(p, dir, now, seen));
         // `torus` の貼り終わりの逆: 輪の角は +y の向きから、管の角は真上から
         let out = (q[0].hypot(q[1]) - RING) * lattice::det(g.near[0], g.near[1]).signum();
         return [(-q[0]).atan2(q[1]) / TAU, out.atan2(q[2]) / TAU];
@@ -180,7 +220,7 @@ fn unglued(g: &Quot, p: P3, dir: P3, h: P3) -> V2 {
             // 軸のまわりだけを見る（高さはそのまま）。軸に沿った視線では、高さは決まらない
             let flat = dir[0].hypot(dir[1]);
             if flat < 1e-6 {
-                [p[0], p[1], h[2]]
+                [p[0], p[1], now[2]]
             } else {
                 let u = -(p[0] * dir[0] + p[1] * dir[1]) / (flat * flat);
                 let from = along(p, dir, u);
@@ -189,8 +229,7 @@ fn unglued(g: &Quot, p: P3, dir: P3, h: P3) -> V2 {
                     from
                 } else {
                     let ends = [-1.0, 1.0].map(|e| along(from, dir, e * gap.sqrt() / flat));
-                    let front = h[0] * dir[0] + h[1] * dir[1] < 0.05 * r;
-                    if front { ends[0] } else { ends[1] }
+                    if seen { ends[0] } else { ends[1] }
                 }
             }
         }
@@ -198,12 +237,12 @@ fn unglued(g: &Quot, p: P3, dir: P3, h: P3) -> V2 {
     [q[1].atan2(q[0]) / TAU, if g.tube() { q[2] } else { 0.0 }]
 }
 
-/// 画面からの頼み `quotient`: `名前,名前;glued か flat;つまんで動かした所;視線の向き（2D は 0）;つまんでいる点の今の所;つまみ始めの値,値`
-/// → 見出しに新しい値 `{"a":1.02,"b":0.3}`
+/// 画面からの頼み `quotient`: `名前,名前;glued か flat;つまんで動かした所;視線の向き（2D は 0）;つまみ始めの点の所;つまみ始めの値,値`
+/// と、2 回目からは `;1`（つまみ始めの点が見えていた）か `;0`。→ 見出しに新しい値と、見えていたか `{"a":1.02,"b":0.3,"@seen":1}`
 pub fn answer(row: &Row, args: &str) -> Result<Answer, String> {
     let bad = || "内部エラー: つまんだ点の頼みの形が合っていません".to_string();
     let parts: Vec<&str> = args.split(';').collect();
-    let [names, mode, p, dir, held, start] = parts.as_slice() else { return Err(bad()) };
+    let [names, mode, p, dir, held, start, seen @ ..] = parts.as_slice() else { return Err(bad()) };
     let names: Vec<Option<String>> = names.split(',').map(|n| (!n.is_empty()).then(|| n.to_string())).collect();
     let list = |t: &str| t.split(',').map(|v| v.parse::<f64>().ok().filter(|v| v.is_finite())).collect::<Option<Vec<_>>>();
     let three = |t: &str| list(t).and_then(|v| <[f64; 3]>::try_from(v).ok()).ok_or_else(bad);
@@ -219,7 +258,13 @@ pub fn answer(row: &Row, args: &str) -> Result<Answer, String> {
         let now = g.point(row, &text)?.0;
         let now = [float(&now[0]), now.get(1).map_or(0.0, float)];
         let next: V2 = if *mode == "glued" {
-            let (at, to) = (g.spot(now), unglued(&g, p, dir, held));
+            let size = dot(dir, dir).sqrt();
+            let ray = (size > 0.0).then(|| dir.map(|v| v / size));
+            let seen = seen.first().map_or_else(|| ray.is_none_or(|dir| visible(&g, held, dir)), |t| *t == "1");
+            out.push(format!("\"@seen\":{}", u8::from(seen)));
+            let at = g.spot(now);
+            let place = g.stage(View::Glued, 1.0)(at);
+            let to = unglued(&g, p, ray, place, seen);
             // 今の値にいちばん近い回数だけ回す
             let turn = |k: usize| if k == 0 || g.torus() { (to[k] - at[k]) - (to[k] - at[k]).round() } else { to[k] - at[k] };
             let step = g.plane([turn(0), turn(1)]);

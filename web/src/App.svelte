@@ -1166,7 +1166,7 @@
   /** 取っ手を動かしたとき: 点 → スライダー（欄）の値にして、今の入口から動かす */
   function dragHandle(id: number, k: number, p: Vec3, pixel: number, span: number, held: Handle, ray: { from: Vec3; dir: Vec3 } | null) {
     const item = items.find((it) => it.id === id)
-    if (item && held.kind === 'class') return moveClass(item, k, held, p, ray)
+    if (item && held.kind === 'class') return moveClass(item, held, p, ray)
     const h = viewer?.handlesOf(id)[k]
     if (!item || !h) return
     if (h.kind === 'julia') {
@@ -1205,18 +1205,16 @@
     }
   }
 
-  /** 商の類の点をつまんでいる間の、つまみ始めのスライダーの値（離すと null） */
-  let classDrag: number[] | null = null
+  /** 商の類の点をつまんでいる間の、つまみ始めのスライダーの値と、その点が手前に見えていたか（離すと null） */
+  let classDrag: { start: number[]; seen?: number } | null = null
   /** 商の類の点を動かす（文書 27 の NQ4）: 平らな見方は動いた分を足し、貼った形は面の上の位置を元の値に戻す。辺を越えても・1 周しても値は続く */
-  function moveClass(item: PlotItem, k: number, held: Extract<Handle, { kind: 'class' }>, p: Vec3, ray: { from: Vec3; dir: Vec3 } | null) {
+  function moveClass(item: PlotItem, held: Extract<Handle, { kind: 'class' }>, p: Vec3, ray: { from: Vec3; dir: Vec3 } | null) {
     const view = pickView(item, () => {})
     if (!view || view === 'wait') return
-    classDrag ??= held.names.map((n) => (n === null ? 0 : (view.params[n]?.re ?? 0)))
-    // 貼った形では、取っ手の今の場所（表と裏のどちら側かを決める）
-    const now = viewer?.handlesOf(item.id)[k]
-    const at = held.glued && now?.kind === 'class' && now.names.join() === held.names.join() ? now.at : held.at
+    classDrag ??= { start: held.names.map((n) => (n === null ? 0 : (view.params[n]?.re ?? 0))) }
     const turning = held.glued && ray
-    const v = quotientMove(view, held, { p: turning ? ray.from : p, dir: turning ? ray.dir : [0, 0, 0], held: at, start: classDrag })
+    const v = quotientMove(view, held, { p: turning ? ray.from : p, dir: turning ? ray.dir : [0, 0, 0], held: held.at, ...classDrag })
+    classDrag.seen = v?.['@seen']
     for (const [name, x] of Object.entries(v ?? {})) {
       const slider = items.find((it) => it.param?.name === name && !it.error)
       if (slider && Number.isFinite(x) && sliderValue(x, slider.slider) !== slider.param!.re) setParam(slider, x, 0)

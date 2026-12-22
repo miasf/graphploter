@@ -319,7 +319,7 @@ pub(super) fn curve_row(row: &Row, g: &Quot, text: &str) -> Result<Scene, String
         // 今の t の点
         let at: Vec<Option<V2>> = dots.iter().map(|p| p.map(|p| if *v == View::Cover { p } else { inside(g, p) })).collect();
         let end = &at[at.len() - 1..];
-        let index = s.point(Layer { role: Role::Closed, tone: 1, points: put(*v, 1.0, end), ..Default::default() });
+        let index = s.point(Layer { role: Role::Closed, points: put(*v, 1.0, end), ..Default::default() });
         let mut data: Vec<f64> = (0..lead).flat_map(|k| put(*v, if *v == View::Glued { stage(k) } else { 1.0 }, end)).collect();
         data.extend(put(*v, 1.0, &at));
         tracks.push(Track { target: Target::Points(index), part: Part::All, data });
