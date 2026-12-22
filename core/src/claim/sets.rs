@@ -188,7 +188,7 @@ pub(crate) fn subset_row(source: &str, params: &Params) -> Option<Result<Plot, S
 }
 
 /// 行の全体が「集合 = 集合（= 集合 …）」か（文書 26 の SN12）。両辺が集合として読めて、どれかが集合の記号（`⦃`・`[`・∪・ℤ など）で
-/// 書いてあるもの。左辺が名前だけの行 `A = …` は定義、座標などの文字のある `[x, y] = [1, 2]` は今までのまま
+/// 書いてあるもの。左辺が名前・数の集合の記号だけの行 `A = …`・`ℕ = …` は定義、座標などの文字のある `[x, y] = [1, 2]` は今までのまま
 fn equality_row(chars: &[char], params: &Params) -> bool {
     let mut depth = 0i32;
     let mut sides = vec![String::new()];
@@ -233,6 +233,8 @@ fn equality_row(chars: &[char], params: &Params) -> bool {
     }
     sides.iter().enumerate().all(|(k, text)| match parse_set(text.trim(), &names) {
         Ok(SetE::Named(n)) => k > 0 && crate::expand::is_set_name(&n),
+        // ℕ = {0, 1, 2, …} は、記号の決め直し（今までの定義の行）
+        Ok(SetE::Numbers(_)) => k > 0,
         Ok(s) => {
             let mut at = Vec::new();
             ends(&s, &mut at);

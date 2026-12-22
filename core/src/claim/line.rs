@@ -417,7 +417,7 @@ fn point_by_point(l: &Line, a: &SetE, b: &SetE, params: &Params) -> Outcome {
             // 丸めた数が 1 つだけの大きさなら、それが反例
             let sure = points.iter().copied().find(|&x| !is_rounded(x) && refutes(x, a, b, params) == Some(true));
             let same = points.iter().all(|x| is_rounded(*x));
-            return Outcome::Fails(sure.or_else(|| points.last().copied().filter(|_| same)));
+            return Outcome::Fails(sure.or_else(|| points.first().copied().filter(|_| same)));
         }
         _ => {}
     }

@@ -7429,7 +7429,7 @@ const SINGLE_BRACE = /^@fracpart\(([^()]*(?:\([^()]*\)[^()]*)*)\)$/s
  */
 function setEqualityRow(text: string): string {
   const sides = splitOutside(text, (c) => c === '=')?.map((s) => s.trim())
-  if (!sides || sides.length < 2 || sides.some((s) => s === '') || SET_HEAD.test(text)) return text
+  if (!sides || sides.length < 2 || sides.some((s) => s === '') || SET_HEAD.test(text) || /^[ℝℤℕℚℂ]$/.test(sides[0])) return text
   // `=` のほかの関係・論理の記号が括弧の外にある行は、別の読み
   if (sides.some((s) => (splitOutside(s, (c) => SET_RELATIONS.test(c) || c === ',')?.length ?? 2) > 1)) return text
   const single = sides.map((s) => SINGLE_BRACE.exec(s)?.[1].trim())
