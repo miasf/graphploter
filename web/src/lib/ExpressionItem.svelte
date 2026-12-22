@@ -141,6 +141,8 @@
     onColor: (color: string) => void
     onGrid: (grid: GridStyle) => void
     onOpacity: (opacity: number) => void
+    /** 曲面の裏側の色（undefined で、表の色を暗くした色に戻す） */
+    onBackColor?: (color: string | undefined) => void
     /** 値の塗りの色の範囲を手で決める（undefined なら計算エンジンの範囲に戻す。文書 10 の 2.6） */
     onPaintRange?: (range: [number, number] | undefined) => void
     /** 断面の積分のグラフ（文書 10 の SL6）の ⚙ の入・切の今の値（対象の行で、2D 表示のときだけ。それ以外は undefined で欄を出さない） */
@@ -484,6 +486,7 @@
     onColor,
     onGrid,
     onOpacity,
+    onBackColor,
     onPaintRange,
     sliceGraphAvailable,
     onSliceGraph,
@@ -3626,6 +3629,20 @@
             </span>
           </div>
           {/if}
+          {#if onBackColor && !flatView && (surfaceKind || isSurface)}
+            <!-- 裏の色: 色の見本は同じ行の右に出し、行の高さは先に取っておく（入れても並びが動かない） -->
+            <div class="back-color">
+              <label class="check" title="曲面の表と裏を別の色で塗ります（裏は、媒介変数の順 u → v で右ねじの向きの反対側。z = f(x, y) では下側）">
+                <input
+                  type="checkbox"
+                  checked={!!item.backColor}
+                  onchange={(e) => onBackColor(e.currentTarget.checked ? (parseInt(item.color.slice(1, 3), 16) > parseInt(item.color.slice(5, 7), 16) ? '#2d70b3' : '#fa7e19') : undefined)}
+                />
+                裏を別の色にする
+              </label>
+              {#if item.backColor}<ColorPicker value={item.backColor} onChange={(c) => onBackColor(c)} />{/if}
+            </div>
+          {/if}
 
           {@render drawModeRow()}
           {#if isSheets && drawMode === 'sheets'}
@@ -5886,6 +5903,13 @@
     gap: 6px;
     color: var(--text);
     cursor: pointer;
+  }
+  .back-color {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    min-height: 24px;
   }
   .components {
     display: grid;

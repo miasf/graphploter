@@ -44,6 +44,8 @@ export interface GridUniforms {
   uColormap: { value: number }
   /** 1 なら裏面を暗くしない（2D 表示では面の表裏に意味が無い） */
   uNoBackShade: { value: number }
+  /** 裏面の色（rgb）と、使うか（w = 1）。使うときは、裏面を暗くする代わりにこの色で塗る（向きの見分け。球の裏返しなど） */
+  uBackColor: { value: THREE.Vector4 }
   /**
    * 1 なら格子線を、格子用の座標に 3D オブジェクトの行列を掛けた位置（表示中の座標）で引く。
    * 回す前の形で作った陰関数は、オブジェクトを回して描くので、そのままでは格子線も一緒に回ってしまう
@@ -85,6 +87,7 @@ export function createGridUniforms(
     uValueLogRange: { value: new THREE.Vector2(0, 1) },
     uColormap: { value: 0 },
     uNoBackShade: { value: 0 },
+    uBackColor: { value: new THREE.Vector4(0, 0, 0, 0) },
     uGridWorld: { value: 0 },
     uBandStep: { value: 0 },
   }
@@ -147,6 +150,7 @@ uniform float uHeat;
 uniform vec2 uHeatRange;
 uniform float uHeightMap;
 uniform float uNoBackShade;
+uniform vec4 uBackColor;
 uniform vec3 uGridSpacing;
 uniform vec3 uGridColor;
 uniform float uGridStrength;
@@ -286,7 +290,14 @@ export const FRAGMENT_APPLY = /* glsl */ `
     diffuseColor.rgb *= 1.0 - 0.2 * bandLine;
   }
   // 裏面は暗くして、どちら側を見ているか分かるようにする（表と裏を1回で描けるので、メッシュが1つで済む）
-  if (!gl_FrontFacing && uNoBackShade < 0.5) diffuseColor.rgb *= 0.55;
+  // 裏の色を選んでいれば、その色で塗る（格子線もその色を暗くしたもの）
+  vec3 gLineColor = uGridColor;
+  if (!gl_FrontFacing && uNoBackShade < 0.5) {
+    if (uBackColor.w > 0.5) {
+      diffuseColor.rgb = uBackColor.rgb;
+      gLineColor = uBackColor.rgb * (0.3 + 0.7 * (1.0 - uFillOpacity));
+    } else diffuseColor.rgb *= 0.55;
+  }
   float g = max(max(gridLine(vGridPos.x, uGridSpacing.x),
                     gridLine(vGridPos.y, uGridSpacing.y)),
                 gridLine(vGridPos.z, uGridSpacing.z));
@@ -294,7 +305,7 @@ export const FRAGMENT_APPLY = /* glsl */ `
   // 箱の壁・切り口のふたは図形そのものではないので、格子線も面の濃さと一緒に薄くする（面の濃さ 0 で消える）
   if (gWall() > 0.5) g *= uFillOpacity;
 #endif
-  diffuseColor.rgb = mix(diffuseColor.rgb, uGridColor, g * uGridStrength);
+  diffuseColor.rgb = mix(diffuseColor.rgb, gLineColor, g * uGridStrength);
   // 面は uFillOpacity の濃さ、線の上は不透明にする。ほぼ透明な所は描かない
   diffuseColor.a = max(uFillOpacity, g);
   if (diffuseColor.a < 0.01) discard;

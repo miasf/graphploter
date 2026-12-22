@@ -1583,6 +1583,7 @@
       limitSourceHidden: it.limitSourceHidden || undefined,
       limitValueHidden: it.limitValueHidden || undefined,
       opacity: it.opacity,
+      backColor: it.backColor || undefined,
       grid: it.grid,
       lineWidth: it.lineWidth,
       conformalThin: it.conformalThin || undefined,
@@ -1857,6 +1858,7 @@
       pane: savedPane(si.pane, undefined, true),
       place: savedPlace(si.place),
       paintRange: validRange(si.paintRange),
+      backColor: typeof si.backColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(si.backColor) ? si.backColor : undefined,
       sliceGraph: typeof si.sliceGraph === 'boolean' ? si.sliceGraph : undefined,
       setProbe: savedProbe(si.setProbe),
       setTerms: savedTerms(si.setTerms),
@@ -6870,6 +6872,11 @@
     viewerFor(item.id)?.setStyle(item.id, item)
   }
 
+  function setBackColor(item: PlotItem, color: string | undefined) {
+    item.backColor = color
+    viewerFor(item.id)?.setStyle(item.id, item)
+  }
+
   function setLineWidth(item: PlotItem, width: number) {
     item.lineWidth = width
     viewerFor(item.id)?.setStyle(item.id, item)
@@ -11592,6 +11599,7 @@
             onColor={(c) => setColor(item, c)}
             onGrid={(g) => setGrid(item, g)}
             onOpacity={(o) => setOpacity(item, o)}
+            onBackColor={(c) => setBackColor(item, c)}
             onPaintRange={(r) => setPaintRange(item, r)}
             sliceGraphAvailable={flat && sliceKind(item) !== null ? sliceGraphOn(item) : undefined}
             onSliceGraph={(on) => setSliceGraph(item, on)}

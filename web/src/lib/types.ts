@@ -254,6 +254,8 @@ export interface PlotStyle {
   limitValueHidden?: boolean
   /** 面の不透明度（0〜1）。0 にすると格子線だけの曲面になる */
   opacity: number
+  /** 曲面の裏側の色（#rrggbb）。無ければ、表の色を暗くした色。3D 表示の曲面だけ。保存する */
+  backColor?: string
   grid: GridStyle
   /** 曲線の太さ（画素） */
   lineWidth: number

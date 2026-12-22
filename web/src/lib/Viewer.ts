@@ -8885,6 +8885,8 @@ export class Viewer {
       m.emissive.copy(c).multiplyScalar(0.45 * (1 - opacity))
     }
     p.grid.uFillOpacity.value = opacity
+    const back = style.backColor ? new THREE.Color(style.backColor) : null
+    p.grid.uBackColor.value.set(back?.r ?? 0, back?.g ?? 0, back?.b ?? 0, back ? 1 : 0)
 
     // 格子線: 面が濃いときは曲面の色を暗くした色、面が薄いときは曲面の色そのもので描く。
     // 間隔が 0 以下・数値でないものは描かない

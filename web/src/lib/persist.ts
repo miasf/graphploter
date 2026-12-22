@@ -18,6 +18,8 @@ export interface SavedItem {
   conformalThin?: boolean
   limitValueHidden?: boolean
   opacity: number
+  /** 曲面の裏側の色（無ければ表の色を暗くした色） */
+  backColor?: string
   grid: GridStyle
   lineWidth: number
   ranges: ParamRanges

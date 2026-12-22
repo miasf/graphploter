@@ -395,6 +395,48 @@ function cupToTorus(): SampleItem[] {
   return [{ latex: cup }, { latex: body }, { latex: handle }, { latex: main, options: { color: '#b5651d', topology: true } }]
 }
 
+/**
+ * 球の裏返し（折り目も裂け目も作らずに、自分とのすり抜けだけを許して表と裏を入れ替える動き）。
+ * 式は Bednorz & Bednorz「Analytic sphere eversion using ruled surfaces」（arXiv:1711.10466）の、対称の次数 2 の場合。
+ * 数で確かめたこと（s = −4〜4 を 1/8 ごと・300 × 300 点）: 接平面がつぶれる所は無い（面積の倍率はいつも 0.15 以上。p₈ を除く）、外向きの法線は
+ * s = −4 で全部外・s = 4 で全部内、両端は球。
+ * p₁〜p₇ は s だけの量: 帯のねじれ p₁・ずらす向き p₂・残り p₃、両端で球に丸める割合 p₄・p₅、球へ写すときの係数 p₆・p₇
+ * （p₇ は原文の 1 次の補間を指数の補間に変えた。s = ±2 のすぐ外で急に縮むのをならすため。上の確かめはこの形で行った）・大きさをそろえる倍率 p₈
+ */
+function sphereEversion(): SampleItem[] {
+  const hide = { visible: false } as const
+  const uv = '\\left(u,v\\right)'
+  const ramp = (x: string) => `\\max\\left(0,\\min\\left(1,${x}\\right)\\right)`
+  const num = (latex: string): SampleItem => ({ latex })
+  const fun = (latex: string): SampleItem => ({ latex, options: hide })
+  return [
+    { latex: 's=-4', param: 's', options: { slider: { min: -4, max: 4, complex: false, stack: false } } },
+    num('p_1=1.5\\max\\left(-1,\\min\\left(1,s\\right)\\right)'),
+    num(`p_2=\\frac{2}{3}${ramp('\\left|s\\right|-1')}`),
+    num('p_3=1-\\left|p_1\\cdot p_2\\right|'),
+    num(`p_4=1-${ramp('\\left|s\\right|-3')}`),
+    num(`p_5=${ramp('\\left|s\\right|-2')}`),
+    num('p_6=\\max\\left(1-p_5,0.001\\right)'),
+    num('p_7=25^{p_5-1}'),
+    num('p_8=3^{p_5^4}'),
+    fun('a\\left(u\\right)=\\frac{p_1\\cdot\\left(1-p_4+p_4\\cdot\\cos^2u\\right)}{\\cos^2u}'),
+    fun('b\\left(u\\right)=\\frac{2p_4\\cdot\\sin u}{\\cos^2u}'),
+    fun(`X${uv}=a\\left(u\\right)\\cos v+\\left(p_3-b\\left(u\\right)\\right)\\sin v`),
+    fun(`Y${uv}=a\\left(u\\right)\\sin v+\\left(p_3+b\\left(u\\right)\\right)\\cos v`),
+    fun(`Z${uv}=b\\left(u\\right)\\left(\\sin\\left(2v\\right)-p_1\\cdot p_2\\right)-\\frac{p_1\\cdot p_4}{2}\\cos\\left(2v\\right)-\\left(1-p_4\\right)\\cdot p_1\\cdot\\sqrt{\\left|p_1\\right|}\\cdot\\frac{\\sin u}{\\cos^4u}`),
+    fun(`D${uv}=1-p_5+X${uv}^2+Y${uv}^2`),
+    fun(`g${uv}=\\frac{X${uv}^2+Y${uv}^2}{\\sqrt{D${uv}}}`),
+    fun(`h${uv}=\\frac{e^{2\\sqrt{p_6\\cdot p_7}\\cdot\\frac{Z${uv}}{D${uv}}}}{p_6+p_7\\cdot g${uv}}`),
+    {
+      latex: `\\left(p_8\\cdot\\frac{X${uv}h${uv}}{D${uv}^{1/4}},p_8\\cdot\\frac{Y${uv}h${uv}}{D${uv}^{1/4}},p_8\\cdot\\frac{\\left(p_6-p_7\\cdot g${uv}\\right)h${uv}-\\frac{p_6-p_7}{p_6+p_7}}{2\\sqrt{p_6\\cdot p_7}}+2${ramp('3-\\left|s\\right|')}\\right)`,
+      options: {
+        color: '#2d70b3', backColor: '#fa7e19',
+        ranges: { t: TWO_PI, u: ['-1.55', '1.55'], v: ['-\\pi', '\\pi'] },
+      },
+    },
+  ]
+}
+
 /** 辺の貼り方の分類の行（\operatorname{surface}）。`model` が false なら標準の形は描かない（貼る動きのサンプルで、形が重ならないように） */
 const surfaceRow = (word: string, model = false): SampleItem => ({
   latex: `\\operatorname{surface}\\left(${word}\\right)`,
@@ -3963,6 +4005,13 @@ export const SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
           ...cupToTorus(),
         ],
         view: { dims: 3, half: 2.5 },
+      },
+      {
+        label: '球の裏返し（s を ▶。折り目も裂け目も無しに、青い表とオレンジの裏が入れ替わる）',
+        play: 's',
+        openFolder: true,
+        items: sphereEversion(),
+        view: { dims: 3, half: 2.9 },
       },
       {
         label: '球 → トーラス（s = 0.4 で中心に穴が開き、χ が 2 → 0）',
