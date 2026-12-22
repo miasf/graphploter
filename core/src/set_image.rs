@@ -121,9 +121,10 @@ fn constant(p: &Program) -> f64 {
     eval::as_real(out[0])
 }
 
-// 普通の座標名以外は、所属や範囲の連鎖で明示した名前を入力にできる。
+// 普通の座標名以外は、所属・不等式・等式で明示した名前を入力にできる（[`crate::bound::declared`]）。
 pub(super) fn declared_inputs(formula: &Formula, params: &Params, inputs: &mut Vec<String>) {
-    crate::bound::declared(formula, &|e| Program::compile_with(e, &[], params).is_ok(), inputs);
+    let known = |e: &Expr| crate::expand::expand(e, params).is_ok_and(|e| Program::compile_with(&e, &[], params).is_ok());
+    crate::bound::declared(formula, &known, inputs);
 }
 
 pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> Result<Plot, String> {

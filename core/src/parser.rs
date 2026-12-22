@@ -1293,6 +1293,8 @@ struct Parser<'a> {
     rels: std::rc::Rc<Vec<String>>,
     /// 連分数の記法 `[a₀; a₁, …]` が使った … の字句の位置（文書 19 の EL6。式の中に … を残さないので、読み分けの位置から除く）
     cfrac_dots: Vec<usize>,
+    /// 集合・∃・⋃ が束縛している名前の作用域（文書 26 の SN3。論理式を読むときだけ。[`crate::bound::scopes`]）
+    bound: Vec<crate::bound::Scope>,
 }
 
 impl Parser<'_> {
@@ -2440,8 +2442,90 @@ impl Parser<'_> {
         if found.is_none() {
             self.i = start;
             self.cfrac_dots.truncate(dots);
+            if !self.bound.is_empty() {
+                return self.bound_product();
+            }
         }
         found
+    }
+
+    /// 字句 `at` の所で束縛している名前か（[`crate::bound::scopes`]）
+    fn is_bound(&self, name: &str, at: usize) -> bool {
+        self.bound.iter().any(|s| s.name == name && (s.from..s.to).contains(&at))
+    }
+
+    /// 座標に着かない積でも、束縛した名前があれば、最後の束縛した名前までを引数に読む（文書 26 の SN3。{cos kπ ∣ k ∈ …} の cos(kπ)・cos(bk)）。
+    /// 束縛した名前が無ければ何も読まずに None（今までの読み方）
+    fn bound_product(&mut self) -> Option<Expr> {
+        let (start, dots) = (self.i, self.cfrac_dots.len());
+        let mut product: Option<Expr> = None;
+        // 最後の束縛した名前までの積と、その名前が座標の文字か
+        let mut found: Option<(Expr, bool)> = None;
+        let mut end = (start, dots);
+        loop {
+            let at = self.i;
+            match self.peek() {
+                Tok::Num(_) if product.is_none() => {}
+                Tok::Const(Constant::Pi | Constant::I) => {}
+                Tok::Var(v) if !self.rels.contains(v) && !self.names.contains(v) => {}
+                _ => break,
+            }
+            let Ok(factor) = self.power() else { break };
+            let base = match &factor {
+                Expr::Bin(BinOp::Pow, b, _) => &**b,
+                f => f,
+            };
+            let coordinate = match base {
+                Expr::Num(_) | Expr::Const(_) => false,
+                Expr::Var(n) | Expr::Index { name: n, .. } if is_coordinate_letter(n) => true,
+                Expr::Var(n) | Expr::Index { name: n, .. } if is_coefficient_letter(n) || self.is_bound(n, at) => false,
+                _ => break,
+            };
+            let mut vars = Vec::new();
+            factor.collect_vars(&mut vars);
+            // ⋃ の番号の i は、まだ虚数単位の字句（[`Parser::index_set`] が後で直す）
+            let bound = vars.iter().any(|v| self.is_bound(v, at)) || (uses_i(&factor) && self.is_bound("i", at));
+            if coordinate && !bound {
+                break;
+            }
+            let next = match product {
+                Some(p) => Expr::Bin(BinOp::Mul, Box::new(p), Box::new(factor)),
+                None => factor,
+            };
+            product = Some(next.clone());
+            if bound {
+                found = Some((next, coordinate));
+                end = (self.i, self.cfrac_dots.len());
+            }
+            if coordinate {
+                break;
+            }
+        }
+        self.i = end.0;
+        self.cfrac_dots.truncate(end.1);
+        let (product, coordinate) = found?;
+        Some(self.bound_tail(product, coordinate))
+    }
+
+    /// 束縛した名前で終わる積に続く π と、数の分母（cos kπ・cos kπ/3・cos 2πk/5）。分母は π のある積だけで、
+    /// 座標の文字（`coordinate`）なら π が後ろに続くときだけ（cos t/2・cos 2πt/3 は、今までどおり割り算が外）
+    fn bound_tail(&mut self, mut product: Expr, coordinate: bool) -> Expr {
+        let mut pi = !coordinate && uses_pi(&product);
+        while *self.peek() == Tok::Const(Constant::Pi) {
+            self.next();
+            product = Expr::Bin(BinOp::Mul, Box::new(product), Box::new(Expr::Const(Constant::Pi)));
+            pi = true;
+        }
+        let number = matches!(self.toks.get(self.i + 1).map(|t| &t.tok), Some(Tok::Num(_)));
+        if pi && *self.peek() == Tok::Slash && number {
+            let start = self.i;
+            self.next();
+            match self.power() {
+                Ok(d) => product = Expr::Bin(BinOp::Div, Box::new(product), Box::new(d)),
+                Err(_) => self.i = start,
+            }
+        }
+        product
     }
 
     fn coefficient_product(&mut self) -> Option<Expr> {
@@ -2463,6 +2547,7 @@ impl Parser<'_> {
                 }
                 _ => return None,
             }
+            let at = self.i;
             let factor = self.power().ok()?;
             let (base, exponent) = match &factor {
                 Expr::Bin(BinOp::Pow, b, e) => (&**b, Some(&**e)),
@@ -2477,6 +2562,7 @@ impl Parser<'_> {
             if end && first {
                 return None;
             }
+            let bound = matches!(base, Expr::Var(n) if self.is_bound(n, at));
             // 座標を含む指数・添字は係数でない（sin a^x x は sin(a^x)·x のまま）
             let mut inside = Vec::new();
             if let (false, Some(e)) = (end, exponent) {
@@ -2493,7 +2579,7 @@ impl Parser<'_> {
                 None => factor,
             });
             if end {
-                return product;
+                return if bound { product.map(|p| self.bound_tail(p, true)) } else { product };
             }
         }
     }
@@ -2722,6 +2808,15 @@ pub fn uses_i(e: &Expr) -> bool {
     }
 }
 
+/// 積の因子に π があるか（[`Parser::bound_tail`]）
+fn uses_pi(e: &Expr) -> bool {
+    match e {
+        Expr::Const(Constant::Pi) => true,
+        Expr::Bin(BinOp::Mul, a, b) => uses_pi(a) || uses_pi(b),
+        _ => false,
+    }
+}
+
 /// 文字列を構文木に変換する
 pub fn parse(src: &str) -> Result<Expr, ParseError> {
     parse_with(src, &[])
@@ -2740,7 +2835,7 @@ pub fn parse_with(src: &str, names: &[String]) -> Result<Expr, ParseError> {
 fn parse_raw_with(src: &str, names: &[String]) -> Result<(Expr, Vec<usize>), ParseError> {
     let mut toks = tokenize(src)?;
     let mut dots = ellipsis_positions(src, &mut toks)?;
-    let mut p = Parser { toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new() };
+    let mut p = Parser { toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new(), bound: Vec::new() };
     if *p.peek() == Tok::Eof {
         return err("式が空です", 0);
     }
@@ -2851,7 +2946,7 @@ fn parse_system_reading(src: &str, names: &[String], index: bool) -> Result<Vec<
         index_letters(&mut toks);
     }
     let dots = ellipsis_positions(src, &mut toks)?;
-    let mut p = Parser { toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new() };
+    let mut p = Parser { toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new(), bound: Vec::new() };
     if *p.peek() == Tok::Eof {
         return err("式が空です", 0);
     }
@@ -3994,8 +4089,9 @@ const NOT_A_CONDITION: &str = "条件には、x < 1 のように =・< などを
 
 /// 論理式を読む（計画 M11）。`names` は定義された関数の名前
 pub fn parse_formula(src: &str, names: &[String]) -> Result<Formula, ParseError> {
-    let toks = tokenize(src)?;
-    let mut p = Parser { toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new() };
+    let mut toks = tokenize(src)?;
+    let bound = crate::bound::scopes(&mut toks);
+    let mut p = Parser { toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new(), bound };
     if *p.peek() == Tok::Eof {
         return err("式が空です", 0);
     }
@@ -4003,13 +4099,17 @@ pub fn parse_formula(src: &str, names: &[String]) -> Result<Formula, ParseError>
     if *p.peek() != Tok::Eof {
         return err("ここで式が終わるはずです（余分な文字があります）", p.pos());
     }
+    if crate::bound::only_bound_i(&p.toks, &p.bound) {
+        return Ok(f);
+    }
     Ok(principal_roots_formula(f))
 }
 
 /// 集合の式を 1 つ読む（∈ の右と同じ書き方。集合の包含の主張の両辺。文書 21 の RD14）
 pub fn parse_set(src: &str, names: &[String]) -> Result<SetE, ParseError> {
-    let toks = tokenize(src)?;
-    let mut p = Parser { toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new() };
+    let mut toks = tokenize(src)?;
+    let bound = crate::bound::scopes(&mut toks);
+    let mut p = Parser { toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new(), bound };
     if *p.peek() == Tok::Eof {
         return err("式が空です", 0);
     }

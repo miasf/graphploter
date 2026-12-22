@@ -163,13 +163,18 @@ fn nested_sampling_depth() {
     assert!(e.contains("入れ子は 2 段まで"), "{e}");
 }
 
-/// 解けない等式・座標の変数は、分かる誤り
+/// 座標と同じ名前の ∃ の変数は、束縛の名前（文書 26 の SN3）: ∃y ∈ [0, 1], x < y は x < 1 で、平面の y は何でもよい
+#[test]
+fn coordinate_names_are_bound() {
+    let (n, _) = agrees("x>0∧ @exists(y,0,1) x<y", "", |x, _| x > 0.0 && x < 1.0, |x, _| x.abs() < 0.05 || (x - 1.0).abs() < 0.05);
+    assert!(n > 900, "{n}");
+}
+
+/// 解けない等式は、分かる誤り
 #[test]
 fn errors() {
     let e = error_of("x>0∧ @exists(a,0,1) y=sin(ax)", "");
     assert!(e.contains("∃a の中の等式が a について解けません"), "{e}");
-    let e = error_of("x>0∧ @exists(y,0,1) x<y", "");
-    assert!(e.contains("座標 y は使えません"), "{e}");
     let e = error_of("x>0∧ @exists(a,0,x) y<a", "");
     assert!(e.contains("数とパラメータで書いてください"), "{e}");
     // 式の値の位置の ∃ は誤り

@@ -376,7 +376,7 @@ pub fn member(p: &Expr, s: &SetE, sets: SetLookup) -> Result<Formula, String> {
             let then = member(&tuple_of(qs.iter().chain(&ps[rl..]).cloned().collect()), s2, sets)?;
             // q の範囲: R の終域か S の定義域が端の数の区間なら、その区間（等分点で探すときの範囲。無ければ表示範囲。D10）
             let range = if rr == 1 { carrier_interval(r1, true, sets).or_else(|| carrier_interval(s2, false, sets)) } else { None };
-            exists_over(rr, range, Formula::And(vec![first, then]))?
+            exists_over(&qs, range, Formula::And(vec![first, then]))?
         }
         // 像: q ∈ f[A] は ∃x ∈ A ((x, q) ∈ f)。A が閉区間なら、それを x の範囲にする（等式 1 本なら中間値の定理で消える。RL3）
         SetE::Image(f, a) => {
@@ -388,7 +388,7 @@ pub fn member(p: &Expr, s: &SetE, sets: SetLookup) -> Result<Formula, String> {
                 Some((_, _, true)) => graph,
                 _ => Formula::And(vec![member(&tuple_of(xs.clone()), a, sets)?, graph]),
             };
-            exists_over(k, range.map(|(lo, hi, _)| SetE::closed(lo, hi)), body)?
+            exists_over(&xs, range.map(|(lo, hi, _)| SetE::closed(lo, hi)), body)?
         }
         // 逆像: x ∈ f⁻¹[B] は、f が関数なら f(x) ∈ B、関係なら ∃y ∈ B ((x, y) ∈ f)
         SetE::Preimage(f, b) => {
@@ -404,7 +404,7 @@ pub fn member(p: &Expr, s: &SetE, sets: SetLookup) -> Result<Formula, String> {
                 Some((_, _, true)) => graph,
                 _ => Formula::And(vec![member(&tuple_of(ys.clone()), b, sets)?, graph]),
             };
-            exists_over(k, range.map(|(lo, hi, _)| SetE::closed(lo, hi)), body)?
+            exists_over(&ys, range.map(|(lo, hi, _)| SetE::closed(lo, hi)), body)?
         }
         // 同値類: p ∈ [a]_R は a R p（文書 13 の QT0）
         // 点の名前の a（定義 P = (1, 1)）は、その組
@@ -504,8 +504,13 @@ pub fn standard_point(k: usize) -> Result<Expr, String> {
 /// ∃ で束縛する変数の仮の名前（利用者は書けない名前。[`exists_over`] が読める名前に変える）
 const PLACEHOLDER: &str = "#q";
 
+/// 呼ぶたびに違う番号の仮の名前。前は毎回 #q0 からで、3 つ以上の合成 R ∘ R ∘ R の内と外の中間の点が同じ名前になった（文書 26 の SN3）
 fn placeholders(n: usize) -> Vec<Expr> {
-    (0..n).map(|k| Expr::Var(format!("{PLACEHOLDER}{k}"))).collect()
+    thread_local! {
+        static NEXT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+    let first = NEXT.with(|c| c.replace(c.get().wrapping_add(n)));
+    (0..n).map(|k| Expr::Var(format!("{PLACEHOLDER}{}", first.wrapping_add(k)))).collect()
 }
 
 /// (x, y) ∈ f のグラフの条件（文書 13 の RL4）: f が集合なら (x, y) ∈ f、関数なら y = f(x)（値が組なら組どうしの等式。∃ を消すときに成分に分かれる）
@@ -520,9 +525,10 @@ fn graph_member(f: &str, xs: &[Expr], ys: &[Expr], sets: SetLookup) -> Result<Fo
     Ok(Formula::Chain(crate::parser::Chain { exprs: vec![tuple_of(ys.to_vec()), value], rels: vec![Rel::Eq], pos: vec![0, 0] }))
 }
 
-/// 仮の名前 #q0, #q1, … を ∃ で束縛する（文書 13 の RL4）。名前は、中身・座標・定義と重ならない読める名前（q・s・r…）に変える。
+/// 仮の名前 `qs`（[`placeholders`] が作ったもの。ほかの仮の名前は外側のもので、触らない）を ∃ で束縛する（文書 13 の RL4）。名前は、中身・座標・定義と重ならない読める名前（q・s・r…）に変える。
 /// `range` は 1 つ目の変数の範囲（数とパラメータの式を端とする区間）
-fn exists_over(n: usize, range: Option<SetE>, body: Formula) -> Result<Formula, String> {
+fn exists_over(qs: &[Expr], range: Option<SetE>, body: Formula) -> Result<Formula, String> {
+    let n = qs.len();
     let mut taken = Vec::new();
     body.collect_vars(&mut taken);
     let defined = crate::expand::names();
@@ -542,7 +548,7 @@ fn exists_over(n: usize, range: Option<SetE>, body: Formula) -> Result<Formula, 
         }
         names.push(fresh);
     }
-    let body = substitute(&body, &|v: &str| v.strip_prefix(PLACEHOLDER).and_then(|k| k.parse::<usize>().ok()).and_then(|k| names.get(k)).map(|name| Expr::Var(name.clone())));
+    let body = substitute(&body, &|v: &str| qs.iter().position(|q| matches!(q, Expr::Var(n) if n == v)).map(|k| Expr::Var(names[k].clone())));
     let mut out = body;
     for (k, var) in names.iter().enumerate().rev() {
         let range = range.clone().filter(|_| k == 0).map(Box::new);
@@ -691,10 +697,34 @@ fn substitute_set(set: &SetE, s: &dyn Fn(&str) -> Option<Expr>) -> SetE {
     let b = |x: &SetE| Box::new(substitute_set(x, s));
     match set {
         SetE::Builder { point, cond } => {
-            let mut bound = Vec::new();
-            point.collect_vars(&mut bound);
-            let inner = |v: &str| if bound.iter().any(|n| n == v) { None } else { s(v) };
-            SetE::Builder { point: point.clone(), cond: Box::new(substitute(cond, &inner)) }
+            // 束縛の名前は [`crate::bound`] が決める。ほかの名前（外の ⋃ の番号）は、要素の中にも入れる（文書 26 の SN3）
+            let mut elements = Vec::new();
+            point.collect_vars(&mut elements);
+            let mut bound = crate::bound::names_under(point, cond, &|_| false, &|n| s(n).is_some());
+            bound.retain(|n| elements.contains(n));
+            let mut free = elements.clone();
+            cond.collect_vars(&mut free);
+            free.retain(|v| !bound.contains(v));
+            let mut put = Vec::new();
+            free.iter().filter_map(|v| s(v)).for_each(|e| e.collect_vars(&mut put));
+            // 入れる式が束縛の名前を使うなら、束縛の名前を変えてから入れる（∃ と同じ。取り込まない）
+            let renamed: Vec<(String, Expr)> = bound
+                .iter()
+                .filter(|n| put.contains(n))
+                .map(|n| {
+                    let mut fresh = format!("{n}'");
+                    while free.contains(&fresh) || put.contains(&fresh) || bound.contains(&fresh) {
+                        fresh.push('\'');
+                    }
+                    (n.clone(), Expr::Var(fresh))
+                })
+                .collect();
+            let inner = |v: &str| match renamed.iter().find(|(n, _)| n == v) {
+                Some((_, e)) => Some(e.clone()),
+                None if bound.iter().any(|n| n == v) => None,
+                None => s(v),
+            };
+            SetE::Builder { point: point.substitute(&inner), cond: Box::new(substitute(cond, &inner)) }
         }
         SetE::Interval { lo, hi, lo_open, hi_open } => {
             SetE::Interval { lo: lo.substitute(s), hi: hi.substitute(s), lo_open: *lo_open, hi_open: *hi_open }
