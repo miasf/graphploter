@@ -448,7 +448,7 @@ impl Defs {
         // 集合の計算 A+B・dom f・距離 d(p,A) は、集合の名前 1 つに包んでから読む（文書 26 の SN18）
         let kept = {
             let _families = crate::views::families::scope(&views, &[]);
-            crate::views::setmath::definitions(views.leave(&lines), &views, params)
+            crate::views::setmath::definitions(crate::views::topology::definitions(views.leave(&lines), params), &views, params)
         };
         let lines: Vec<&str> = kept.iter().map(String::as_str).collect();
         // 矢印の書き方の行 `@arrow f = ⦃…⦄` は、頭を外した集合の定義（文書 13 の RL2）
@@ -590,11 +590,16 @@ impl Defs {
                 if !simple || map.contains_key(name.as_str()) || !definable(name) || params.contains_key(name) || names.iter().any(|n| n == name) {
                     continue;
                 }
-                if rhs.chars().any(|c| crate::parser::LOGIC_CHARS.contains(c)) || !["@cl", "@interior", "@ext", "conj", "°"].iter().any(|k| rhs.contains(k)) {
+                if rhs.chars().any(|c| crate::parser::LOGIC_CHARS.contains(c)) || !["@cl", "@interior", "@ext", "@rel", "conj", "°"].iter().any(|k| rhs.contains(k)) {
                     continue;
                 }
                 let Ok(f) = crate::parser::parse_formula(rhs, &names) else { continue };
-                if crate::logic::topology_on_sets(&f, &safe_lookup(&map)) {
+                // 機能が引き受けた集合の行 `Q=ℚ∩[0,1]`（文書 28）の閉包も（文書 26 の SN22）
+                let on_sets = {
+                    let known = safe_lookup(&map);
+                    crate::logic::topology_on_sets(&f, &|n: &str| known(n).or_else(|| crate::views::measure::claimed_set(&views, n, params)))
+                };
+                if on_sets {
                     if let Some(set) = crate::logic::as_set(&f) {
                         map.insert(name.to_string(), Def::Set(set));
                         set_lines.insert(name.to_string(), line.to_string());
@@ -1989,6 +1994,10 @@ pub fn set_def(name: &str) -> Option<crate::parser::SetE> {
     match defs.get(name) {
         Some(Def::Set(s)) => {
             note_used(name);
+            // 数直線の集合の閉包・内部・境界は、区間と点に直して渡す（文書 26 の SN22）。決まらなければ書いたまま返し、使う側が誤りを出す
+            if let Some(Ok(open)) = crate::views::topology::resolved(s) {
+                return Some(open);
+            }
             // 定義の中の ⋃・⋂ は、使う所で展開する（端のスライダーを、使う行のスライダーに数える）。多すぎて展開できなければ
             // そのまま返し、誤りは使う側が出す（所属は番号の式から決める。crate::belongs）
             if s.has_big() {
@@ -7267,7 +7276,7 @@ impl<'a> Expander<'a> {
         use crate::logic::{Topo, TopoOp};
         let [Expr::Cond(f)] = chains else { return Ok(None) };
         let lookup = |n: &str| set_def(n);
-        if !crate::logic::has_topology(f, &lookup) {
+        if !crate::logic::mentions_topology(f, &lookup) {
             return Ok(None);
         }
         let names: Vec<String> = match vars_e {
@@ -7285,12 +7294,12 @@ impl<'a> Expander<'a> {
         if let Some((point, cond)) = boundary_of_image(f, &lookup) {
             return self.image_boundary_integral(&names, &point, &cond, vec_mode, diffs, body, rev).map(Some);
         }
-        let tree = crate::logic::topology(f, &names, &lookup)?;
-        let Topo::Op(TopoOp::Boundary, inner) = tree else { return Ok(None) };
         let dims = names.len();
         if dims == 1 {
             return Err("数直線の集合の境界は点なので、その上の積分はできません（平面の集合 {(x, y) | …} の境界で使ってください）".into());
         }
+        let tree = crate::logic::topology(f, &names, &lookup)?;
+        let Topo::Op(TopoOp::Boundary, inner) = tree else { return Ok(None) };
         if dims > 3 {
             return Err("境界の上の積分は、平面の集合 {(x, y) | …} か空間の集合 {(x, y, z) | …} で使ってください".into());
         }

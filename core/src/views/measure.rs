@@ -519,6 +519,41 @@ pub(crate) fn open_endless(s: &SetE, params: &Params) -> Option<SetE> {
     tail::open(s, params)
 }
 
+/// 番号の条件が、終わりの無い等差の列なら、初めと差（数直線の位相の、点の列の集まる先。文書 26 の SN22）
+pub(super) fn endless_count(n: &str, cond: &Formula, params: &Params) -> Option<(i64, i64)> {
+    tail::endless_count(n, cond, params)
+}
+
+/// 番号 m → ∞ の極限の式（±∞ なら `Err(符号)`。求められなければ None）
+pub(super) fn limit_at_infinity(e: &Expr, m: &str, params: &Params) -> Option<Result<Expr, i32>> {
+    exprs::limit_at_infinity(e, m, params)
+}
+
+/// 有限個の番号の ⋃・⋂ を開いた集合
+pub(super) fn opened(s: &SetE, params: &Params) -> SetE {
+    sets::opened(s, params)
+}
+
+/// 区間の端（値と、含まないか。None は ∞）の組
+pub(super) type Ends = (Option<(super::setmath::convex::Num, bool)>, Option<(super::setmath::convex::Num, bool)>);
+
+/// `dom` の中の数直線の集合の、[整数・整数でない有理数・無理数] ごとの点と区間の並び（文書 26 の SN22）。決められなければ誤り
+pub(super) fn classes(s: &SetE, dom: crate::line_set::Span, params: &Params) -> Result<[Vec<Ends>; 3], String> {
+    let sets = sets::Sets::new(params);
+    let c = sets.set(&sets::opened(s, params), dom, 0).ok_or_else(|| sets.unknown(s))?;
+    sets.learn(s);
+    let end = |v: f64, open: bool| {
+        v.is_finite().then(|| {
+            // 式に直せない端は、丸めた数のまま（有理数とは読まない）
+            let (e, exact) = sets.end(v);
+            let n = if exact { super::setmath::number(&e) } else { None };
+            (n.unwrap_or_else(|| super::setmath::convex::Num::new(Expr::Num(v), v, None)), open)
+        })
+    };
+    let ends = |l: &crate::line_set::LineSet| l.spans.iter().map(|s| (end(s.lo, s.lo_open), end(s.hi, s.hi_open))).collect();
+    Ok([ends(&c.whole), ends(&c.rational), ends(&c.irrational)])
+}
+
 /// 引き受けた集合の行の名前か
 pub(crate) fn is_claimed_set(claims: &super::Claims, name: &str) -> bool {
     claims.get(name).and_then(|c| c.data.as_ref()).is_some_and(|d| d.downcast_ref::<SetText>().is_some())

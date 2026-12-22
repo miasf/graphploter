@@ -283,9 +283,9 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       ],
       [
         // 集合の境界・閉包・内部・外部（文書 11 の BD3）
-        key('∂A', '\\partial #?', '境界 ∂A（内点でも外点でもない点。境界の点が A に入るかは別の話）。偏微分は ∂/∂x の形で'),
-        key('Ā', '\\overline{#@}', '閉包 Ā（A に境界を全部足したもの。中が数なら共役）'),
-        key('A°', '#@^{\\circ}', '内部 A°（境界を全部除いたもの。底が数なら度）'),
+        { ...key('∂A', '\\partial #?', '境界 ∂A（内点でも外点でもない点。境界の点が A に入るかは別の話）。偏微分は ∂/∂x の形で。長押しで、部分空間 Y の中での境界 ∂_Y A'), variants: ['\\partial_{#?}#?'] },
+        { ...key('Ā', '\\overline{#@}', '閉包 Ā（A に境界を全部足したもの。中が数なら共役。長押しで、部分空間 Y の中での閉包 cl_Y A）'), variants: ['\\operatorname{cl}#?', '\\operatorname{cl}_{#?}#?'] },
+        { ...key('A°', '#@^{\\circ}', '内部 A°（境界を全部除いたもの。底が数なら度。長押しで、部分空間 Y の中での内部 int_Y A）'), variants: ['\\operatorname{int}#?', '\\operatorname{int}_{#?}#?'] },
         key('ext', '\\operatorname{ext}#?', '外部 ext A（A とまったく重ならない小さい円板がとれる点の全体）', true),
         // 集合の包含と指示関数（文書 21 の RD14）
         {

@@ -199,7 +199,7 @@ fn equality_row(chars: &[char], params: &Params) -> bool {
     let mut depth = 0i32;
     let mut sides = vec![String::new()];
     let mut signs = false;
-    for &c in chars {
+    for (k, &c) in chars.iter().enumerate() {
         let open = "([{⟦⦃".contains(c);
         if depth == 0 {
             signs |= "⦃[∪∩∖△∁ᶜ∅ℝℤℕℚℂ".contains(c);
@@ -207,7 +207,10 @@ fn equality_row(chars: &[char], params: &Params) -> bool {
                 sides.push(String::new());
                 continue;
             }
-            if ",;:<>≤≥≠≈≒∈∉∋∣∧∨¬⇒⇐⇔∼@".contains(c) {
+            // 閉包・内部 @cl(A)（文書 26 の SN22）は集合の演算
+            let name: String = chars[k + 1..].iter().take_while(|c| c.is_ascii_alphabetic()).collect();
+            let topology = c == '@' && (crate::parser::TOPOLOGY_OPS.contains(&name.as_str()) || crate::parser::RELATIVE_OPS.contains(&name.as_str()));
+            if ",;:<>≤≥≠≈≒∈∉∋∣∧∨¬⇒⇐⇔∼@".contains(c) && !topology {
                 return false;
             }
         }
@@ -230,8 +233,14 @@ fn equality_row(chars: &[char], params: &Params) -> bool {
     // `A = B` は、どちらも（ほかの行で）集合と決めてあれば等しさの主張。A が決まっていなければ今までのまま
     // 番号・点ごとの集合の 1 つどうし F_1 = F_2 も（文書 26 の SN16）
     let all_named = sides.iter().all(|t| matches!(parse_set(t.trim(), &names), Ok(SetE::Named(n)) if crate::expand::is_set_name(&n)) || crate::views::families::alone(t).is_some());
-    if all_named || !signs {
-        return all_named;
+    // 閉包・内部の等しさ conj(A) = A（文書 26 の SN22）
+    let topological = sides.iter().enumerate().all(|(k, t)| match parse_set(t.trim(), &names) {
+        Ok(SetE::Named(n)) => k > 0 && crate::expand::is_set_name(&n),
+        Ok(s) => crate::views::topology::on_line(&s),
+        Err(_) => false,
+    });
+    if all_named || topological || !signs {
+        return all_named || topological;
     }
     let known = |e: &Expr| {
         let mut vars = Vec::new();
@@ -526,11 +535,14 @@ fn proves(x: &SetE, y: &SetE, params: &Params, budget: &mut usize) -> bool {
         SetE::Union(a, b) => return go(a, y) && go(b, y),
         SetE::Inter(a, b) if go(a, y) || go(b, y) => return true,
         SetE::Diff(a, _) if go(a, y) => return true,
+        // int A ⊆ A ⊆ cl A
+        SetE::Interior(a) if go(a, y) => return true,
         _ => {}
     }
     match y {
         SetE::Union(a, b) => go(x, a) || go(x, b),
         SetE::Inter(a, b) => go(x, a) && go(x, b),
+        SetE::Closure(a) => go(x, a),
         _ => false,
     }
 }

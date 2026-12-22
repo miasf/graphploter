@@ -18,10 +18,10 @@ use crate::logic::{Lit, Op};
 use crate::parser::{BinOp, Expr, Formula, SetE};
 
 mod argmin;
-mod convex;
+pub(super) mod convex;
 mod dist;
 mod mark;
-mod shape;
+pub(super) mod shape;
 
 use convex::{Body, Num};
 use mark::{Kind, Names, Place, Term};
@@ -50,7 +50,7 @@ pub(crate) fn token(chars: &[char], at: usize) -> Option<(String, usize)> {
 const HIDDEN: u32 = 0xF0000;
 
 /// 文を包む（`value` なら、式の中の距離の相手）
-fn wrapped(text: &str, value: bool) -> String {
+pub(super) fn wrapped(text: &str, value: bool) -> String {
     let inner: String = text.chars().map(|c| char::from_u32(c as u32 + HIDDEN).unwrap_or(c)).collect();
     if value { format!("{OPEN_VALUE}{inner}{CLOSE_VALUE}") } else { format!("{OPEN}{inner}{CLOSE}") }
 }
@@ -226,7 +226,7 @@ pub(crate) fn definitions(lines: Vec<String>, views: &super::Claims, params: &cr
 // ---------------------------------------------------------------------------
 
 /// 数とスライダーだけの式の値
-fn number(e: &Expr) -> Option<Num> {
+pub(super) fn number(e: &Expr) -> Option<Num> {
     let sliders = crate::expand::sliders();
     let e = crate::expand::expand(e, &sliders).ok()?;
     let p = crate::eval::Program::compile_with(&e, &[], &sliders).ok()?;
@@ -412,7 +412,8 @@ fn operand(text: &str, names: &Names) -> Result<SetE, String> {
         }
     }
     dims(&s)?;
-    Ok(s)
+    // 数直線の閉包・内部・境界は、区間と点に直してから（文書 26 の SN22）
+    super::topology::resolved(&s).unwrap_or(Ok(s))
 }
 
 /// A + B

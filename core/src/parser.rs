@@ -544,7 +544,7 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         // 指示関数の値 @indicator(@cases(1, 条件; 0))（latex.ts が引数のある \mathbf{1}_S(x) から作る。文書 23 の ST1・D8）。中身のまま、読み方の行を出す
         "indicator" => OpKind::Func,
         // 閉包・内部・外部 @cl(A)・@interior(A)・@ext(A)（集合の式の中だけ。文書 11 の BD3）
-        "cl" | "interior" | "ext" => OpKind::Func,
+        "cl" | "interior" | "ext" | "relcl" | "relint" | "relbd" | "relext" => OpKind::Func,
         // 同値類 @class(a, ∼)（latex.ts が [a]_{\sim}・\left[a\right]_{R} から作る。集合の式の中だけ。文書 13 の QT0）
         "class" => OpKind::Func,
         // 順序（文書 13 の PO0）: 上界・下界の集合 @ub(S)・@lb(S)、極大元・極小元 @maximal(S)・@minimal(S)（集合の式の中・1 行にそれだけ）、
@@ -3592,7 +3592,7 @@ impl Parser<'_> {
             _ => {}
         }
         // 閉包・内部・外部 @cl(A)・@interior(A)・@ext(A)（文書 11 の BD3）・同値類 @class(a, ∼)（文書 13 の QT0）・順序の集合 @ub(S) など（PO0）
-        if matches!(self.peek(), Tok::Op(n) if TOPOLOGY_OPS.contains(&n.as_str()) || n == "class" || OrderOp::of(n).is_some()) {
+        if matches!(self.peek(), Tok::Op(n) if TOPOLOGY_OPS.contains(&n.as_str()) || RELATIVE_OPS.contains(&n.as_str()) || n == "class" || OrderOp::of(n).is_some()) {
             return Ok(Formula::Set(self.set_factor()?));
         }
         if *self.peek() == Tok::LParen && self.paren_is_formula() {
@@ -4048,6 +4048,15 @@ impl Parser<'_> {
                     _ => SetE::Exterior(inner),
                 }
             }
+            // 部分空間 Y の中での閉包・内部・境界・外部 `@relcl(Y) A`（文書 26 の SN22）
+            (Tok::Op(name), _) if RELATIVE_OPS.contains(&name.as_str()) => {
+                self.next();
+                self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
+                let space = self.set_expr()?;
+                self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+                let inner = self.set_factor()?;
+                crate::views::topology::relative(&name, space, inner)
+            }
             (Tok::Op(name), _) if name == "class" => self.class_set()?,
             // ⋃_k {…}・⋂_k {…} を集合として（p ∈ ⋃_k {…}。文書 26 の SN6）
             (Tok::Op(name), _) if matches!(name.as_str(), "bigcup" | "bigcap") => {
@@ -4103,6 +4112,20 @@ impl Parser<'_> {
                 continue;
             }
             let at = |k: usize| self.toks.get(self.i + k).map(|t| &t.tok);
+            // 内部 ⦃…⦄^(°)・ℚ^(°)・(A ∪ B)^(°)（名前の A^(°) は式の読み方 [`set_of_expr`] で。文書 26 の SN22）
+            let ring = match (at(0), at(1), at(2), at(3)) {
+                (Some(Tok::Sym('°')), ..) => 1,
+                (Some(Tok::Caret), Some(Tok::Sym('°')), ..) => 2,
+                (Some(Tok::Caret), Some(Tok::LParen), Some(Tok::Sym('°')), Some(Tok::RParen)) => 4,
+                _ => 0,
+            };
+            if ring > 0 {
+                (0..ring).for_each(|_| {
+                    self.next();
+                });
+                s = SetE::Interior(Box::new(s));
+                continue;
+            }
             // 直積の冪 ℚ^(2)・[0, 1]^(3)（文書 26 の SN6）
             let times = |t: Option<&Tok>| match t {
                 Some(Tok::Num(n)) if *n >= 1.0 && *n <= 64.0 && n.fract() == 0.0 => Some(*n as usize),
@@ -4200,6 +4223,9 @@ pub fn relation_head(src: &str) -> Option<(String, Vec<String>, Vec<String>, Str
 
 /// 閉包・内部・外部の演算子の名前（`@cl(A)`・`@interior(A)`・`@ext(A)`。文書 11 の BD3）
 pub const TOPOLOGY_OPS: [&str; 3] = ["cl", "interior", "ext"];
+
+/// 部分空間の中での閉包・内部・境界・外部の演算子の名前（`@relcl(Y) A`。文書 26 の SN22）
+pub const RELATIVE_OPS: [&str; 4] = ["relcl", "relint", "relbd", "relext"];
 
 /// `∂` の後が集合でないときの誤り（文書 11 の BD3）
 pub const NOT_A_SET_AFTER_PARTIAL: &str = "∂ の後には集合を書いてください（偏微分は ∂/∂x の形で）";

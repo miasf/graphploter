@@ -68,6 +68,7 @@ pub mod signal;
 pub mod states;
 pub mod steps;
 pub mod table;
+pub(crate) mod topology;
 
 // ---------------------------------------------------------------------------
 // 機能の表（自分の行の関数の中身を書く。行を足すのは FV0a だけ）
@@ -712,6 +713,7 @@ impl Drop for Entered {
 /// 行を読む前に、表示範囲・⚙ の値などを置く
 pub(crate) fn enter(view: [f64; 6], flat: bool, coarse: bool, draw: bool, settings: &str) -> Entered {
     choice::forget();
+    topology::forget();
     CONTEXT.with(|c| *c.borrow_mut() = Some(Context { view, flat, coarse, draw, settings: Settings::parse(settings), over: None }));
     PASSED.with(|p| p.set(false));
     Entered(())

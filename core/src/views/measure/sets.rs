@@ -144,6 +144,10 @@ fn deeper(s: &SetE) -> Option<SetE> {
 
 /// 有限個の番号の ⋃・⋂ を開き、終わりの無いものは区間の和に直す
 pub(super) fn opened(s: &SetE, params: &Params) -> SetE {
+    // 数直線の集合の閉包・内部・境界は、区間と点に（文書 26 の SN22）
+    if let Some(Ok(t)) = crate::views::topology::resolved(s) {
+        return t;
+    }
     if !s.has_big() {
         return s.clone();
     }
@@ -267,7 +271,7 @@ impl<'a> Sets<'a> {
     }
 
     /// `dom` の中の部分
-    fn set(&self, s: &SetE, dom: Span, depth: usize) -> Option<Classes> {
+    pub(super) fn set(&self, s: &SetE, dom: Span, depth: usize) -> Option<Classes> {
         if depth > DEEP {
             return None;
         }

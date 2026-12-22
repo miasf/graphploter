@@ -910,8 +910,15 @@ const FINITE_SET_PLACE = /(?:[∈∉∖∪∩△⊂⊆⊊⊃⊇⊋⊄⊈⊅⊉]|
 /** 新しく打った行か（波括弧の並びをいつも集合と読む。文書 26 の D2。[`latexToSetText`] だけが立てる） */
 let bracesAreSets = false
 
+/** 位相の演算の前置きの後（∂\{1,2\}・int_Y\{2\}。文書 26 の SN22）と、⋃・⋂ の番号の後 */
+const TOPOLOGY_PLACE = /(?:∂|@(?:cl|interior|ext)|@(?:rel(?:cl|int|bd|ext)|bigcup|bigcap)\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))\(?$/
+/** 部分空間の中での演算の名前 */
+const RELATIVE: Record<string, string> = { '∂': '@relbd', '@cl': '@relcl', '@interior': '@relint', '@ext': '@relext' }
+/** 部分空間の下付きに書いた集合の式か（区間・波括弧・ℝ・集合の演算） */
+const isSpaceText = (t: string) => isIntervalText(t) || /^[ℝℤℕℚ]$|[⦃∪∩∖△]/.test(t)
+
 /** 1 要素の集合 \{2\} の右に来てよいもの（行の終わりか、集合の演算・直積） */
-const afterSingleSet = (t: Token | undefined) => t === undefined || t === '\\times' || WEAK_SET_OPS.has(t)
+const afterSingleSet = (t: Token | undefined) => t === undefined || t === ')' || t === '\\times' || WEAK_SET_OPS.has(t)
 /** 集合 1 つだけの前: 行の頭・定義の `A=`・集合の演算・直積の後 */
 const BEFORE_SINGLE_SET = /^$|^(?![xyzwrteiuv]=)(?:[A-Za-z](?:_\(?\d+\)?)?|\{\w+\})=$|[∖∪∩△×]$/
 /** 集合の記号で始まる左辺の `=` の後（[0,1]=\{a+1\}・⦃0⦄∪(1,2)=\{0\}。文書 26 の SN12） */
@@ -919,7 +926,7 @@ const AFTER_SET_EQUAL = /^(?:[⦃[∅]|[ℝℤℕℚ][∪∩∖△]).*[⦄\])∅
 /** 波括弧の並びを集合にしない前: 関数の名前・引数の途中（\max\{a,b\}・`{hull}(`）。1 つの数の関数（f(\{1,2\})・\sin\{1,2\}・絶対値）は、要素ごとの像 */
 const BRACE_ARGUMENT = /[A-Za-z]{2,}\d*\(?$|\}(?:_\w+)?\(?$|[,;[]$/
 const EACH_ARGUMENT = /(?:^|[^A-Za-z@])(?:a?(?:rc)?(?:sin|cos|tan|cot|sec|csc)h?|exp|ln|log|sqrt|abs|floor|ceil)\(?$/
-const newSetPlace = (before: string) => !BRACE_ARGUMENT.test(before) || EACH_ARGUMENT.test(before)
+const newSetPlace = (before: string) => TOPOLOGY_PLACE.test(before) || !BRACE_ARGUMENT.test(before) || EACH_ARGUMENT.test(before)
 /** 波括弧の中の関係・条件（Desmos の範囲・場合分け）: 集合の並びではない */
 /** 分割の名前 Δ・点の重み δ_a の後に来てよいもの（掛かる相手の無い所）。| と ‖ は [`Converter.endsName`] */
 const NAME_ENDS = new Set([
@@ -2224,6 +2231,11 @@ class Converter {
     if (name === 'partial' && this.peek() === '_') {
       this.i++
       const v = this.arg().replace(/\s+/g, '')
+      // 部分空間の中での境界 \partial_{[0,2)}A（文書 26 の SN22）。名前の \partial_YA は、Y が集合なら計算エンジンがそう読む
+      if (isSpaceText(v)) {
+        this.out += ` @relbd(${v}) `
+        return
+      }
       if (!/^([A-Za-z]\w*|\{\w+\})$/.test(v)) throw new LatexError('\\partial_ の下には、偏微分する変数を書いてください（例: \\partial_x f）')
       this.out += ` @diff(${v.replace(/[{}]/g, '')}) `
       return
@@ -2432,7 +2444,9 @@ class Converter {
         // 計算エンジンが「A が集合なら閉包」と読み分ける
         if (this.barName()) return
         const inner = this.arg()
-        this.out += /[⦃∣∪∩∖△∂∁ᶜ∅]|@(cl|interior|ext)\b/.test(inner) ? ` @cl(${inner}) ` : ` conj(${inner}) `
+        // 片方だけ丸い括弧 [0,1) は、いつも区間。[0,1] は、保存した行では数の並び（文書 26 の SN22）
+        const interval = isIntervalText(inner) && (bracesAreSets || inner[0] === '(' !== inner.endsWith(')'))
+        this.out += interval || /[⦃∣∪∩∖△∂∁ᶜ∅]|@(cl|interior|ext|rel\w+)\b|^[ℝℤℕℚ]$/.test(inner) ? ` @cl(${inner}) ` : ` conj(${inner}) `
         return
       }
       case 'langle':
@@ -2518,6 +2532,14 @@ class Converter {
         if (name === 'operatorname' || name === 'mathrm') {
           const topology: Record<string, string> = { bd: '∂', Bd: '∂', cl: '@cl', Cl: '@cl', int: '@interior', Int: '@interior', ext: '@ext', Ext: '@ext' }
           if (s in topology) {
+            // 部分空間 Y の中での閉包・内部・境界・外部 \operatorname{int}_{Y}A（文書 26 の SN22）
+            if (this.peek() === '_') {
+              this.i++
+              const space = this.arg().trim()
+              if (!/^([A-Za-z]\w*|\{\w+\})$/.test(space) && !isSpaceText(space)) throw new LatexError(`\\operatorname{${s}} の下付きには、部分空間を集合の名前か区間で書いてください（例: \\operatorname{${s}}_{Y}A）`)
+              this.out += ` ${RELATIVE[topology[s]]}(${space}) `
+              return
+            }
             this.out += ` ${topology[s]} `
             return
           }
@@ -3188,7 +3210,7 @@ class Converter {
       while (next < this.toks.length && SPACES.has(this.toks[next])) next++
       const inner = this.toks.slice(this.i, close).filter((t) => !SPACES.has(t))
       // 座標の入る \{x\} は小数部分・括弧の代わり
-      if (!newSet || inner.length === 0 || inner.some((t) => /^[xyzwtuv]$/.test(t)) || !(BEFORE_SINGLE_SET.test(this.out.replace(/\s+/g, '')) || AFTER_SET_EQUAL.test(this.out.replace(/\s+/g, ''))) || !afterSingleSet(this.toks[next])) return false
+      if (!newSet || inner.length === 0 || inner.some((t) => /^[xyzwtuv]$/.test(t)) || !(BEFORE_SINGLE_SET.test(this.out.replace(/\s+/g, '')) || TOPOLOGY_PLACE.test(this.out.replace(/\s+/g, '')) || AFTER_SET_EQUAL.test(this.out.replace(/\s+/g, ''))) || !afterSingleSet(this.toks[next])) return false
       const saved = this.out
       this.out = ''
       this.seq(end)

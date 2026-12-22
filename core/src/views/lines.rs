@@ -7,6 +7,8 @@
 //! - 1 次元の集合は、出てくる端と要素で数直線を切り、切った点と間を 1 つずつ集合に入るか調べる。端の比べ方は、有理数で読める値なら丸める前の値
 //!   （$2$ と $2+10^{-18}$ は違う要素）。条件で書いた集合（{x | x² < 2}）が混ざる行は、{x | x ∈ …} に書き直して今までの道に渡す
 //! - 数に上限は付けない。ℤ は見えている範囲だけを、画素より詰まるときは塗った線で描く
+//! - 位相の演算 ∂A・$\overline A$・$A^\circ$（文書 26 の SN22）は、`topology.rs` が区間と点に直してから描く（前は誤りだったので、保存した行でも）
+//! - ⚙「段に分けて見せる」（`stages`）は `lines/stages.rs`
 //! - 等間隔の点 2ℤ・3ℤ+1（文書 27 の NQ5）は `lines/steps.rs`
 //! - テストは `core/tests/set_reading.rs`・`core/tests/number_sets.rs`
 
@@ -22,6 +24,7 @@ use crate::parser::{BinOp, Expr, Formula, SetE, Tok, LOGIC_CHARS};
 use crate::scene::{Layer, Role, Scene, P3};
 
 pub(super) mod steps;
+mod stages;
 
 /// 波括弧の並びを、ベクトルとして使う所に書いたとき（文書 26 の D2）
 const GUIDE: &str = "波括弧は集合です。ベクトルは (1, 2, 3) と書いてください";
@@ -129,6 +132,14 @@ pub fn marked(s: &Settings) -> bool {
 
 /// 行の全体が集合の行・その定義の行・名前だけの行と、要素ごとの計算の行
 pub fn row(row: &Row) -> Result<Shaped, String> {
+    let is_set = |n: &str| !row.params.contains_key(n) && crate::expand::is_set_name(n);
+    if let Some(text) = super::topology::rewritten(row.source, &is_set) {
+        let new = Row { source: &text, params: row.params, space: row.space, view: row.view, flat: row.flat, coarse: row.coarse, draw: row.draw, settings: row.settings };
+        return Ok(match read_row(&new, marked(row.settings))? {
+            Shaped::No => Shaped::Rewrite(text),
+            s => s,
+        });
+    }
     read_row(row, marked(row.settings))
 }
 
@@ -153,7 +164,7 @@ pub(super) fn read_row(row: &Row, marked: bool) -> Result<Shaped, String> {
     let written = if braces { lists(body) } else { Vec::new() };
     if let Ok(set) = crate::parser::parse_set(body, &crate::expand::names()) {
         // 名前だけの行は、定義の行の印に従う
-        let marked = marked || matches!(&set, SetE::Named(n) if name.is_none() && by_name(row, n));
+        let marked = marked || matches!(&set, SetE::Named(n) if name.is_none() && by_name(row, n)) || super::topology::on_line(&set);
         return if marked { set_row(row, name, head, body, &set) } else { Ok(Shaped::No) };
     }
     // 直積にできないもの（ベクトルとの ×）
@@ -238,20 +249,52 @@ fn set_row(row: &Row, name: Option<String>, head: &str, body: &str, set: &SetE) 
     }
     // 書いたままの {(x, y) | (x, y) ∈ …} は、今までの道
     let builder = matches!(set, SetE::Builder { .. });
+    if let Some(e) = mixed(set) {
+        return Err(e);
+    }
+    let written = set;
+    // 位相の演算のある数直線の集合は、区間と点に直して。⋃_k {4k²} は有限集合の和に
+    if super::topology::on_line(set) {
+        return line_topology(row, name, head, body, set);
+    }
     let set = open_builder(set);
+    let flat = if builder && set.has_big() { super::topology::flattened(&set, row.params) } else { None };
+    let (builder, set) = match flat.filter(|s| Tree::of(row, s, 0).is_some()) {
+        Some(s) => (false, s),
+        None => (builder, set),
+    };
     if let Some(points) = tuples(row, &set).filter(|_| !builder) {
         return Ok(Shaped::Scene(finish(name, point_scene(row, &points))));
     }
     let Ok(dims) = crate::logic::arity(&set, &crate::expand::set_def) else { return Ok(Shaped::No) };
     if dims == 1 {
         if let Some(tree) = Tree::of(row, &set, 0) {
-            return Ok(Shaped::Scene(finish(name, line_scene(row, &[tree], &set)?)));
+            let mut s = stages::scene(row, written, tree, &set)?;
+            super::topology::facts(&set).into_iter().for_each(|n| s.note(n));
+            return Ok(Shaped::Scene(finish(name, s)));
         }
+        if row.settings.on("stages", false) && stages::parts(written).len() > 1 {
+            if let Some((tree, seen)) = opened_tree(row, &set) {
+                let mut s = stages::scene(row, written, tree, &set)?;
+                super::topology::facts(&set).into_iter().for_each(|n| s.note(n));
+                if seen {
+                    only_seen(&mut s);
+                }
+                return Ok(Shaped::Scene(finish(name, s)));
+            }
+        }
+        super::topology::facts(&set).iter().for_each(|n| crate::expand::add_note(n));
         let combined = matches!(
             set,
             SetE::Union(..) | SetE::Inter(..) | SetE::Diff(..) | SetE::SymDiff(..) | SetE::Complement(_) | SetE::Interval { .. } | SetE::Numbers(_)
         );
         return Ok(if combined && !builder { Shaped::Rewrite(format!("{head}⦃x∣x∈({body})⦄")) } else { Shaped::No });
+    }
+    // A×{0}∪D のように、直積の入った演算は、式としては読めない（× が外積に見える）
+    let joined = matches!(set, SetE::Union(..) | SetE::Inter(..) | SetE::Diff(..) | SetE::SymDiff(..));
+    if joined && (2..=3).contains(&dims) && !builder && body.contains('×') && crate::parser::parse_formula(body, &crate::expand::names()).is_err() {
+        let point = &"(x,y,z"[..2 * dims];
+        return Ok(Shaped::Rewrite(format!("{head}⦃{point})∣{point})∈({body})⦄")));
     }
     // 直積: 点の混ざる退化した形（線・点）はここで、区間だけの長方形・直方体は今までの領域の道で
     let mut factors = Vec::new();
@@ -264,6 +307,69 @@ fn set_row(row: &Row, name: Option<String>, head: &str, body: &str, set: &SetE) 
         return Ok(if written { Shaped::Rewrite(format!("{head}⦃{point})∣{point})∈{body}⦄")) } else { Shaped::No });
     }
     Ok(Shaped::Scene(finish(name, line_scene(row, &factors, &set)?)))
+}
+
+/// 位相の演算のある、数直線の集合の行
+fn line_topology(row: &Row, name: Option<String>, head: &str, body: &str, set: &SetE) -> Result<Shaped, String> {
+    let shown = super::topology::shown(set, (row.view[0], row.view[1]))?;
+    let notes = super::topology::facts(set);
+    let Some(tree) = Tree::of(row, &shown.set, 0) else {
+        // 点の列 {1/n} の閉包は、集まる先の印のある今までの図（文書 11 の PT3）。ほかの点の列の入る集合は、点の多い集合の道で
+        notes.iter().for_each(|n| crate::expand::add_note(n));
+        if matches!(set, SetE::Closure(a) if matches!(open_builder(a), SetE::Builder { .. })) {
+            return Ok(Shaped::No);
+        }
+        return Ok(Shaped::Rewrite(format!("{head}⦃x∣x∈{}⦄", super::setmath::wrapped(body, false))));
+    };
+    let mut s = stages::scene(row, set, tree, &shown.set)?;
+    notes.into_iter().for_each(|n| s.note(n));
+    if shown.seen {
+        only_seen(&mut s);
+    }
+    Ok(Shaped::Scene(finish(name, s)))
+}
+
+/// 見えている範囲の中だけで決めた図: 端を並べた文は、範囲の端も集合の端に見えるので出さない
+fn only_seen(s: &mut Scene) {
+    s.kind = "数直線の集合".into();
+    s.note("見えている範囲の中だけで決めた");
+}
+
+/// 条件で書いた集合・位相の演算も、区間と点に直した木（⚙「段に分けて見せる」の段）。2 つ目は、見えている範囲の中だけで決めたか
+fn opened_tree(row: &Row, set: &SetE) -> Option<(Tree, bool)> {
+    if let Some(t) = Tree::of(row, set, 0) {
+        return Some((t, false));
+    }
+    let shown = super::topology::shown(set, (row.view[0], row.view[1])).ok()?;
+    Some((Tree::of(row, &shown.set, 0)?, shown.seen))
+}
+
+/// 数直線の集合と平面の集合を混ぜた演算の誤り（混ざっていなければ None）
+fn mixed(set: &SetE) -> Option<String> {
+    let (sign, a, b) = match set {
+        SetE::Union(a, b) => ("∪", a, b),
+        SetE::Inter(a, b) => ("∩", a, b),
+        SetE::Diff(a, b) => ("∖", a, b),
+        SetE::SymDiff(a, b) => ("△", a, b),
+        SetE::Complement(a) | SetE::Closure(a) | SetE::Interior(a) | SetE::Boundary(a) | SetE::Exterior(a) => return mixed(a),
+        _ => return None,
+    };
+    let dims = |s: &SetE| crate::logic::arity(s, &crate::expand::set_def).ok().filter(|k| *k > 0);
+    let (Some(k), Some(l)) = (dims(a), dims(b)) else { return mixed(a).or_else(|| mixed(b)) };
+    if k == l {
+        return None;
+    }
+    let place = |k: usize| match k {
+        1 => "数直線の集合".to_string(),
+        2 => "平面の集合".into(),
+        3 => "空間の集合".into(),
+        k => format!("{k} 成分の点の集合"),
+    };
+    let (p, q) = (super::topology::name_of(a), super::topology::name_of(b));
+    let small = if k < l { &p } else { &q }.as_deref().unwrap_or("S");
+    let hint = if k.min(l) == 1 && k.max(l) == 2 { format!("。数直線の集合 {small} を平面に置くなら、x 軸の上は {small}×{{0}}、縦の帯は {small}×ℝ と書いてください") } else { String::new() };
+    let (p, q) = (p.unwrap_or("左".into()), q.unwrap_or("右".into()));
+    Some(format!("{p} は{}、{q} は{}なので、{sign} で組み合わせられません{hint}", place(k), place(l)))
 }
 
 /// 行の文の、右辺 `body` の前（`A=`）
@@ -996,6 +1102,13 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
             s => Held::Many(matches!(s, Some(SetE::Finite(_)))),
         }));
         return Some(c);
+    }
+    // 閉包 `B=conj(A)`・内部 `B=A^(°)` は、要素ごとの計算ではない（文書 26 の SN22）
+    if right.contains("conj") || right.contains('°') {
+        let topological = |s: &SetE| matches!(s, SetE::Closure(_) | SetE::Interior(_) | SetE::Boundary(_) | SetE::Exterior(_));
+        if crate::parser::parse_set(right, &[]).is_ok_and(|s| topological(&s)) {
+            return None;
+        }
     }
     let is_set = |n: &str| known.claims.get(n).is_some_and(|c| c.label == LABEL && matches!(c.data.as_ref().and_then(|d| d.downcast_ref::<Held>()), Some(Held::Many(_) | Held::Pair(..))));
     let used = sets_in(right, &[], &is_set)?;

@@ -149,13 +149,17 @@ impl Parser<'_> {
             // 点の並びの凸包 {hull}(P) と、その境界 ∂{hull}(P)（文書 25 の FV12）
             Some(Tok::Sym('∂')) if self.at(k + 2) == Some(&Tok::Var("hull".into())) && !self.names.iter().any(|n| n == "hull") => return true,
             Some(Tok::Var(n)) if n == "hull" && self.close_of(k + 2) == Some(end - 1) && !self.names.contains(n) => return true,
+            // 境界 ∂A・閉包 conj(A)・内部 A^(°)（文書 26 の SN22）
+            Some(Tok::Sym('∂')) => return true,
+            Some(Tok::Func(Func::Conj)) if self.close_of(k + 2) == Some(end - 1) => return self.set_like(k + 2),
+            Some(Tok::Var(n)) if crate::expand::is_set_name(n) && (self.at(end - 2) == Some(&Tok::Sym('°')) || self.at(end - 1) == Some(&Tok::Sym('°'))) => return true,
             // 番号つきの集合 A_(n)
             Some(Tok::Var(n)) if self.at(k + 2) == Some(&Tok::Sub) && self.close_of(k + 3) == Some(end - 1) => {
                 return crate::views::measure::numbered_set(n, &Expr::Num(1.0)).is_some();
             }
             // 区間 1 つ（括弧がもう 1 組ある）
             Some(Tok::LBracket | Tok::LParen) if self.close_of_interval(k + 1) == Some(end - 1) => return self.commas(k + 1) == 1,
-            Some(Tok::Op(n)) if matches!(n.as_str(), "bigcup" | "bigcap" | "limsup" | "liminf" | "cl" | "interior" | "ext") => return true,
+            Some(Tok::Op(n)) if matches!(n.as_str(), "bigcup" | "bigcap" | "limsup" | "liminf" | "cl" | "interior" | "ext" | "relcl" | "relint" | "relbd" | "relext") => return true,
             _ => {}
         }
         let mut depth = 0i32;
