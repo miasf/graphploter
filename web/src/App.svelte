@@ -31,7 +31,7 @@
   import { nearestFrame } from './lib/views/graphShapes'
   import { rewriteNumber } from './lib/views/rewrite'
   import { withPoint } from './lib/pointInput'
-  import { wantsPixel, withLineMark } from './lib/views/lineMark'
+  import { rowText, wantsPixel, withLineMark } from './lib/views/lineMark'
   import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
   import { DOMAIN_DRAW_MAX, drawableDomain, loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
@@ -2218,7 +2218,7 @@
   function deepComputes(it: PlotItem): boolean {
     if (escapeIds.has(it.id) || isEscapeLine(it) || it.param || looksLikeParam(it.latex)) return true
     try {
-      return !!sourceDefinitionName(latexToText(it.latex))
+      return !!sourceDefinitionName(rowText(it.latex, it.view))
     } catch {
       return false
     }
@@ -2731,7 +2731,7 @@
       // 計算はしないが、式の書き方の誤りだけは今の式で調べ直す（範囲の欄を直したのに、前の誤りが残って見えないように）。
       // 計算の誤りは分からないので、表示したときに計算し直すまで出さない
       try {
-        const source = latexToText(item.latex)
+        const source = rowText(item.latex, item.view)
         const definition = sourceDefinitionName(source) ?? valueDefs.get(item.id) ?? null
         if (definition || previous) noteDefinition(item, definition, source)
         item.error = undefined
@@ -2828,16 +2828,18 @@
 
   /** 式の欄の LaTeX → 計算エンジン用の式（変換できなければ null）の覚え（同じ名前の定義を探すたびに全部の行を変換しないように） */
   const engineText = new Map<string, string | null>()
-  function engineTextOf(latex: string): string | null {
-    let t = engineText.get(latex)
+  function engineTextOf(latex: string, view?: ViewSettings): string | null {
+    // 集合の行の印・「区間」の選択で文が変わる（文書 26 の SN5）
+    const key = `${view?.line === true ? 1 : 0}${view?.read ?? ''} ${latex}`
+    let t = engineText.get(key)
     if (t === undefined) {
       try {
-        t = latexToText(latex)
+        t = rowText(latex, view)
       } catch {
         t = null
       }
       if (engineText.size > 2000) engineText.clear()
-      engineText.set(latex, t)
+      engineText.set(key, t)
     }
     return t
   }
@@ -2848,7 +2850,7 @@
    */
   const valueDefs = $derived.by(() => {
     const rows = items.filter((it) => !isAux(it) && !it.param)
-    const sources = rows.map((it) => engineTextOf(it.latex))
+    const sources = rows.map((it) => engineTextOf(it.latex, it.view))
     const heads = sources.map((s) => (s === null ? null : sourceDefinitionName(s)))
     const plain = sources.map((s, k) => (heads[k] === null ? s : null))
     const functions = heads.flatMap((n) => (n === null ? [] : [n.replace(/^\{|\}$/g, '')]))
@@ -2865,7 +2867,7 @@
     const seen = new Map<string, number>()
     items.forEach((it, k) => {
       if (isAux(it) || it.param) return
-      const src = engineTextOf(it.latex)
+      const src = engineTextOf(it.latex, it.view)
       if (src === null || sequenceDefinitionName(src)) return
       const name = it.def ?? sourceDefinitionName(src)
       if (!name) return
@@ -2895,7 +2897,7 @@
   function defNameOf(it: PlotItem): string | null {
     if (it.def) return it.def
     try {
-      return sourceDefinitionName(latexToText(it.latex)) ?? valueDefs.get(it.id) ?? null
+      return sourceDefinitionName(rowText(it.latex, it.view)) ?? valueDefs.get(it.id) ?? null
     } catch {
       return null
     }
@@ -2908,7 +2910,7 @@
       if (it === except || !defNameOf(it)) continue
       try {
         // ⚙「ブール代数として読む」の定義の行は、描くときと同じ @boolean(…) の形で渡す（文書 9 の BL6）
-        out.push(it.boolean || isBooleanNotation(it.latex) ? `@boolean(${latexToText(booleanLatex(it.latex))})` : latexToText(it.latex))
+        out.push(it.boolean || isBooleanNotation(it.latex) ? `@boolean(${latexToText(booleanLatex(it.latex))})` : rowText(it.latex, it.view))
       } catch {
         // 変換できない行は使わない
       }
@@ -2983,7 +2985,7 @@
       if (!memo || memo.latex !== it.latex || memo.defs !== key) {
         let text = ''
         try {
-          text = latexToText(it.latex)
+          text = rowText(it.latex, it.view)
         } catch {
           // 変換できない行は数えない
         }
@@ -3871,7 +3873,7 @@
       // ブール代数として読む行（文書 9 の BL1）: Σm・ΠM・d を命令にしてから変換し、行を @boolean(…) で包む（描く道・厳密値の道の両方）
       // ⚙「z を複素数として読む」（文書 6 の Z6）: f(z) の行を z = f(x + iy) にして渡す（式の欄の文字は変えない。効かない行はそのまま）
       const zLatex = item.complexZ && !asBoolean && !rangeRow ? complexZLatex(initialLatex) : null
-      source = latexToText(asBoolean ? booleanLatex(initialLatex) : rangeRow ? rangeRow.body : (zLatex ?? initialLatex))
+      source = asBoolean || rangeRow || zLatex ? latexToText(asBoolean ? booleanLatex(initialLatex) : rangeRow ? rangeRow.body : (zLatex ?? '')) : rowText(initialLatex, item.view)
       if (asBoolean && source.trim() !== '') source = `@boolean(${source})`
       // 境界・縁の向きの矢印の行（文書 11 の BD7）: 同じ積分を、計算エンジンが点と向きを集める @orient で送る
       else if (item.integralRole === 'orientation') source = source.replace(/^\s*@intset\(/, '@orient(')
@@ -3989,7 +3991,7 @@
     if (view) req.view = view
     // 数の集合だけの行（文書 26 の SN5a）: 点の間隔が画素より詰まるかを決める、1 画素の幅
     const shownWidth = flat && VIEW2D ? (ctx ? ctx.compute : flatCompute).viewWidth : null
-    if (shownWidth && target && wantsPixel(source)) req.view = `${view ? `${view}\n` : ''}px=${shownWidth / Math.max(1, target.viewSize()[0])}`
+    if (shownWidth && target && (wantsPixel(source) || item.view?.line === true)) req.view = `${view ? `${view}\n` : ''}px=${shownWidth / Math.max(1, target.viewSize()[0])}`
     // 双曲平面の模型（文書 3 の Y0。既定の円板なら付けない）
     if (item.hyperbolicModel === 'upper') req.hyperbolicModel = 1
     // 内部・境界・外部の塗り分け（文書 11 の PT0。2D の領域の行だけ。計算エンジンが外部の三角形も作る）
@@ -8407,7 +8409,7 @@
     if (item.param && !COORD_PARAM_NAMES.has(item.param.name)) return null
     let text: string
     try {
-      text = latexToText(item.latex)
+      text = rowText(item.latex, item.view)
     } catch {
       return null
     }
@@ -8424,7 +8426,7 @@
       if (it.param) defined.add(it.param.name)
       if (own && it.visible && !it.param && !isAux(it)) {
         try {
-          for (const n of nonCoordUses(latexToText(it.latex))) nonCoord.add(n)
+          for (const n of nonCoordUses(rowText(it.latex, it.view))) nonCoord.add(n)
         } catch {
           // 変換できない行は使わない
         }
@@ -8455,7 +8457,7 @@
     if (own) return own
     let text = ''
     try {
-      text = latexToText(item.latex)
+      text = rowText(item.latex, item.view)
     } catch {
       // 初期値は 0〜2π
     }
@@ -8768,7 +8770,7 @@
     if (!base || sig === undefined) return false
     let source: string
     try {
-      source = latexToText(item.latex)
+      source = rowText(item.latex, item.view)
     } catch {
       return false
     }
@@ -9211,7 +9213,7 @@
             if (d) defined.add(d)
             // 誤りで定義になれなかった行（A = π − (α + β + γ) の A など）も、左辺の名前（名前 =・名前(…) =・名前_{…} =）は定義とみなす
             try {
-              const m = /^\s*([A-Za-z][A-Za-z0-9]*(?:_\(?[^=()]*\)?)?)\s*(?:\([^()=]*\))?\s*=(?!=)/.exec(latexToText(it.latex))
+              const m = /^\s*([A-Za-z][A-Za-z0-9]*(?:_\(?[^=()]*\)?)?)\s*(?:\([^()=]*\))?\s*=(?!=)/.exec(rowText(it.latex, it.view))
               if (m) defined.add(m[1])
             } catch {
               // 変換できない行は使わない
@@ -9238,7 +9240,7 @@
             const b = lastBreakdown.get(it.id)
             let text = ''
             try {
-              text = latexToText(it.latex)
+              text = rowText(it.latex, it.view)
             } catch (e) {
               text = `!${(e as Error).message}`
             }

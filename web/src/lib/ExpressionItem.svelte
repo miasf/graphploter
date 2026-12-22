@@ -34,6 +34,8 @@
   import type { ViewPanelProps } from './views/panels'
   import type { SceneAction } from './views/scene'
   import ViewNotes from './views/ViewNotes.svelte'
+  import PairChoice from './views/PairChoice.svelte'
+  import { rowText } from './views/lineMark'
   import ViewPanel from './views/ViewPanel.svelte'
   import ViewSettings from './views/ViewSettings.svelte'
   import SequenceTable from './SequenceTable.svelte'
@@ -743,7 +745,7 @@
   const readAs = $derived.by(() => {
     if (!item.error) return null
     try {
-      return readAsUnused(item.error, item.latex, latexToText(item.latex))
+      return readAsUnused(item.error, item.latex, rowText(item.latex, item.view))
     } catch {
       return null
     }
@@ -994,7 +996,7 @@
   const showComplexCoords = $derived.by(() => {
     let text = ''
     try {
-      text = latexToText(item.latex)
+      text = rowText(item.latex, item.view)
     } catch {
       // 読めない式は、行の種類だけで決める
     }
@@ -1004,7 +1006,7 @@
   const complexEvalApplies = $derived.by(() => {
     if (item.param) return false
     try {
-      return complexEvalSource(latexToText(item.latex)) !== null
+      return complexEvalSource(rowText(item.latex, item.view)) !== null
     } catch {
       return false
     }
@@ -2819,6 +2821,8 @@
       {/if}
     {/if}
     {#if !draft}
+      <!-- (0, 1) の「点｜区間」（文書 26 の D5）: 式の形で決まるので、選んでも・計算の結果でも出入りしない -->
+      <PairChoice {item} {onView} />
       <!-- 分野ごとの見方の ▶・小さなグラフ・機能だけの欄（文書 25）: 高さは行の絵が届いた時から変わらない。出入りする説明の欄より上 -->
       <ViewPanel {item} {onView} ask={onAskView} field={fieldProps} onFrame={onViewFrame} />
       {@render fieldLineRows(fieldLines('frames'), true)}

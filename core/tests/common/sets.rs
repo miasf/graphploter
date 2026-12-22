@@ -16,7 +16,7 @@
 use graph_core::equation::{Plot, Space};
 use graph_core::eval::Params;
 use graph_core::expand::{install, Defs};
-use graph_core::scene::Scene;
+use graph_core::scene::{Role, Scene};
 use graph_core::{definitions, mesh, plot, MeshResult};
 
 pub type P3 = [f64; 3];
@@ -79,17 +79,24 @@ pub struct Sets {
     view: [f64; 6],
     flat: bool,
     fineness: u32,
+    settings: String,
 }
 
 impl Sets {
     #[allow(clippy::new_without_default)]
     pub fn new() -> Sets {
-        Sets { defs: Vec::new(), params: Vec::new(), view: [-5.0, 5.0, -5.0, 5.0, -5.0, 5.0], flat: true, fineness: 80 }
+        Sets { defs: Vec::new(), params: Vec::new(), view: [-5.0, 5.0, -5.0, 5.0, -5.0, 5.0], flat: true, fineness: 80, settings: String::new() }
     }
 
     /// 定義の行を足す
     pub fn def(mut self, row: &str) -> Sets {
         self.defs.push(row.into());
+        self
+    }
+
+    /// 読む行の ⚙ の値（新しい行の印は `set("line=true")`。文書 26 の D1）
+    pub fn set(mut self, line: &str) -> Sets {
+        self.settings = format!("{}{line}\n", self.settings);
         self
     }
 
@@ -127,7 +134,7 @@ impl Sets {
     fn look(&self, row: &str) -> Result<graph_core::views::Look, String> {
         let params: Params = self.params.iter().map(|(n, v)| (n.clone(), num_complex::Complex64::new(*v, 0.0))).collect();
         let _defs = install(Defs::parse(&self.defs.join("\n"), &params));
-        graph_core::views::look(row, &params, &Space::standard(), self.view, self.flat, "")
+        graph_core::views::look(row, &params, &Space::standard(), self.view, self.flat, &self.settings)
     }
 
     /// 誤りの文（誤りにならなければ落ちる）
@@ -146,6 +153,7 @@ impl Sets {
         }
         mesh::set_fixed_timing(true);
         definitions(&self.defs.join("\n"));
+        graph_core::view_settings(&self.settings);
         let names: Vec<&str> = self.params.iter().map(|p| p.0.as_str()).collect();
         let values: Vec<f64> = self.params.iter().flat_map(|p| [p.1, 0.0]).collect();
         plot(
@@ -364,19 +372,26 @@ fn scene_shape(m: MeshResult, s: &Scene) -> Shape {
         lines.extend(flat(&l.points));
         lines.extend([f32::NAN; 3]);
     }
-    for p in s.points.iter().flat_map(|l| l.points.chunks_exact(3)) {
+    // 端の印（○・●）は、孤立した点と分けて返す
+    let mark = |role: Role| -> Vec<P3> {
+        let mut v: Vec<P3> = s.points.iter().filter(|l| l.role == role).flat_map(|l| l.points.chunks_exact(3)).map(|p| [p[0], p[1], p[2]]).collect();
+        v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        v
+    };
+    let (holes, marks) = (mark(Role::Open), mark(Role::Closed));
+    for p in s.points.iter().filter(|l| !matches!(l.role, Role::Open | Role::Closed)).flat_map(|l| l.points.chunks_exact(3)) {
         lines.extend(flat(p));
         lines.extend(flat(p));
         lines.extend([f32::NAN; 3]);
     }
     let fills: Vec<f32> = s.fills.iter().flat_map(|l| flat(&l.points)).collect();
     if fills.is_empty() {
-        return measure(m, lines, Vec::new());
+        return Shape { holes, marks, ..measure(m, lines, Vec::new()) };
     }
     let triangles = (0..fills.len() as u32 / 3).collect();
     let (mut points, mut ends) = (Vec::new(), Vec::new());
     let solid = split_lines(&lines, &mut points, &mut ends);
-    Shape { points: sorted(points), ends: sorted(odd_ends(ends)), solid, ..measure(m, fills, triangles) }
+    Shape { points: sorted(points), ends: sorted(odd_ends(ends)), solid, holes, marks, ..measure(m, fills, triangles) }
 }
 
 fn measure(mut m: MeshResult, pos: Vec<f32>, idx: Vec<u32>) -> Shape {

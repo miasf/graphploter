@@ -1,7 +1,8 @@
-// 数の集合だけの行（文書 26 の SN5a）の、新しく打った行の印 `item.view.line`。
+// 集合の行（文書 26 の SN5a・SN5）の、新しく打った行の印 `item.view.line` と、「点｜区間」の選択 `item.view.read`。
 // ℝ・ℤ・(0, ∞) のような 1 つの集合の行は、前から別の絵で描けた。前に保存した行の絵を変えないように、
-// 印がある行だけを数直線の上の集合として描く（core/src/views/numbers.rs）。積 ℝ²・ℤ×ℝ などは前は描けなかったので、印は要らない
-import { latexToText } from '../latex.ts'
+// 印がある行だけを数直線の上の集合として描く（core/src/views/numbers.rs）。積 ℝ²・ℤ×ℝ などは前は描けなかったので、印は要らない。
+// 波括弧の並び・区間・集合の演算の行も同じ（core/src/views/lines.rs）。印のある行は、計算エンジンに送る文も集合の読みになる（rowText）
+import { isSetRowText, latexToSetText, latexToText, numberPair } from '../latex.ts'
 import { patchView, type ViewSettings } from './settings.ts'
 
 /** 片方の端が ∞ の区間 */
@@ -11,29 +12,50 @@ const SINGLE = new RegExp(String.raw`^(?:[^=∈∣]+=)?(?:[ℝℂℤℕℚ]|${HA
 /** 数の集合だけでできた行かもしれない文（名前だけの行も） */
 const NUMBERS = /^(?:[^=∈∣⦃]+=)?[^=∈∣⦃]*[ℝℂℤℕℚ∞][^=∈∣⦃]*$|^[\p{L}\d_{}]+$/u
 
-const textOf = (latex: string) => {
+const attempt = (read: () => string) => {
   try {
-    return latexToText(latex).replace(/\s+/g, '')
+    return read()
   } catch {
     return null
   }
 }
+const textOf = (latex: string) => attempt(() => latexToText(latex))?.replace(/\s+/g, '') ?? null
 
-/** 印を付ける行か */
+/** 印を付ける行か: 数の集合 1 つ・集合の演算・区間と、波括弧の並びを集合と読むと文が変わる行 */
 export function isSingleSet(latex: string): boolean {
-  const text = textOf(latex)
-  return text !== null && SINGLE.test(text)
+  const text = attempt(() => latexToText(latex))
+  const set = attempt(() => latexToSetText(latex))
+  if (text === null || set === null) return false
+  const bare = text.replace(/\s+/g, '')
+  return SINGLE.test(bare) || isSetRowText(text) || set.replace(/\s+/g, '') !== bare
+}
+
+/** 計算エンジンに送る行の文: 新しい行・「区間」を選んだ行は集合の読み、保存した行は今までの読み（変換できなければ例外） */
+export function rowText(latex: string, view: ViewSettings | undefined): string {
+  if (view?.read === 'interval' && readsAsPair(latex)) {
+    const text = latexToText(latex)
+    const row = numberPair(text)
+    if (row) return row.head === '' ? `⦃x∣x∈${row.pair}⦄` : `${row.head}⦃x∣x∈(${row.pair})⦄`
+  }
+  return view?.line === true ? latexToSetText(latex) : latexToText(latex)
+}
+
+/** 「点｜区間」を選ぶ行か: 数 2 つの組だけの行 (0, 1) と、その定義 A = (0, 1)（文書 26 の D5） */
+export function readsAsPair(latex: string): boolean {
+  const text = attempt(() => latexToSetText(latex))
+  return text !== null && numberPair(text) !== null
 }
 
 /** 画面の 1 画素の幅を知らせる行か（計算エンジンの文。点が詰まりすぎるかを決めるのに使う） */
 export const wantsPixel = (source: string) => NUMBERS.test(source.replace(/\s+/g, ''))
 
 /**
- * 行の式が before から after に書き換わったときの ⚙ の値。数の集合 1 つの行になれば印を付け、ならなくなれば外す。
+ * 行の式が before から after に書き換わったときの ⚙ の値。集合の行になれば印を付け、ならなくなれば外す。数 2 つの組でなくなれば「区間」の選択も外す。
  * 書き方だけが変わったとき（保存した行を開いて、入力欄が書き直した）は、そのまま
  */
 export function withLineMark(view: ViewSettings | undefined, before: string, after: string): ViewSettings | undefined {
   if (before === after || (textOf(before) ?? before) === (textOf(after) ?? after)) return view
   const mark = isSingleSet(after)
-  return mark === (view?.line === true) ? view : patchView(view, { line: mark || undefined })
+  const kept = view?.read !== undefined && !readsAsPair(after) ? patchView(view, { read: undefined }) : view
+  return mark === (kept?.line === true) ? kept : patchView(kept, { line: mark || undefined })
 }

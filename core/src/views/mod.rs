@@ -51,6 +51,7 @@ pub mod evolve;
 pub mod family;
 pub mod frame;
 pub mod grid;
+pub mod lines;
 pub mod numbers;
 pub mod probe;
 pub mod random;
@@ -85,6 +86,7 @@ const SHARED: &[&str] = &["orbit"];
 /// 形で見つける行（X ∼ N(0,1)・u_t = u_xx・q′ = p・ℤ² の等式・番号で並べた曲線・f(x) = fit(…)）。上から順に試す
 pub const SHAPES: &[(&str, ViewFn)] = &[
     ("numbers", numbers::row),
+    ("lines", lines::row),
     ("table", table::lattice_row),
     ("family", family::row),
     ("grid", grid::row),
@@ -101,6 +103,7 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
 /// ほかの行が引き受けられるのを見て決めてもよい（`Y = X² + 1` は X が乱数なら乱数。[`Known::claims`]。増えなくなるまで何度も試す）
 pub const CLAIMS: &[(&str, ClaimFn)] = &[
     ("numbers", numbers::claim),
+    ("lines", lines::claim),
     ("random", random::claim),
     ("evolve", evolve::claim),
     ("states", states::claim),
