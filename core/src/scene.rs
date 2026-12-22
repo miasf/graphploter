@@ -334,6 +334,8 @@ pub struct Scene {
     /// ▶ と棒に出さない、前のほうのコマの数（商の曲線の行: 商の行の「貼る」▶ に付いていくためのコマ）
     pub lead: usize,
     pub graphs: Vec<MiniSeries>,
+    /// 小さなグラフの 1 本目と 2 本目の間を塗るか（値の範囲の帯。文書 28 の RL3）
+    pub band: bool,
     pub handles: Vec<InputPoint>,
     pub actions: Vec<Action>,
     /// 行の設定（`view`）に覚えさせる値（鍵, 値）。まだ無い鍵だけに入る（行を作った時の表示範囲・乱数の種）
@@ -485,6 +487,7 @@ impl Scene {
             ("frames", frames),
             ("lead", self.lead.to_string()),
             ("graphs", arr(graphs)),
+            ("band", self.band.to_string()),
             ("handles", arr(handles)),
             ("actions", arr(self.actions.iter().map(action_json))),
             ("keep", obj(&self.keep.iter().map(|(k, v)| (k.as_str(), text(v))).collect::<Vec<_>>())),

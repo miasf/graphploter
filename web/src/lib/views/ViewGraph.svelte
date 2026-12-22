@@ -4,7 +4,7 @@
   import { part, type SceneData, type SceneGraph } from './scene'
   import { cssOf, rgbOf, toneColor } from './sceneColors'
   import { shortNumber } from './sceneGeometry'
-  import { graphShapes, valueAt } from './graphShapes'
+  import { bandPath, graphShapes, valueAt } from './graphShapes'
 
   let {
     scene,
@@ -30,6 +30,8 @@
   const xs = $derived(part(scene, graph.xs))
   const series = $derived(graph.series.map((s) => part(scene, s.ys)))
   const shapes = $derived(width > 0 && xs.length > 0 ? graphShapes(xs, series, log, width, HEIGHT) : null)
+  /** 値の広がりの帯（1 本目と 2 本目の間） */
+  const band = $derived(scene.band && shapes && series.length > 1 ? bandPath(shapes, xs, series[0], series[1]) : '')
   const colors = $derived(graph.series.map((_, k) => cssOf(toneColor(k, rgbOf(color)))))
   const atX = $derived(at !== null && shapes ? shapes.px(at) : null)
   const now = $derived(at === null ? [] : series.map((ys) => valueAt(xs, ys, at)))
@@ -62,6 +64,7 @@
   <div class="plot" bind:clientWidth={width}>
     <svg {width} height={HEIGHT} role="img" aria-label="{graph.title}のグラフ">
       {#if shapes}
+        {#if band}<path class="band" d={band} fill={colors[0]} />{/if}
         {#if shapes.zeroY !== null}<line class="zero" x1="0" x2={width} y1={shapes.zeroY} y2={shapes.zeroY} />{/if}
         {#each shapes.lines as d, k (k)}{#if d}<path class="line" {d} stroke={colors[k]} />{/if}{/each}
         {#if atX !== null}
@@ -140,6 +143,9 @@
   .zero {
     stroke: var(--border-strong);
     stroke-width: 1;
+  }
+  .band {
+    opacity: 0.18;
   }
   .line {
     fill: none;

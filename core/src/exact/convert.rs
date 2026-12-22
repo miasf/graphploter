@@ -77,6 +77,8 @@ fn handler(op: &str) -> Option<Handler> {
         "res" => Some(super::residue::res_handler),
         // 多変数の極限（文書 8 の LM3）
         "mlim" => Some(super::multilimit::mlim_handler),
+        // 量が近づく極限（文書 28 の RL3）
+        crate::parser::PLIM => Some(crate::netlimit::exact::handler),
         _ => None,
     }
 }
@@ -98,6 +100,11 @@ pub fn numeric_notation(op: &str) -> Option<super::hiprec::Notation> {
 impl<'a> Converter<'a> {
     pub fn new(defs: &'a Defs, params: &'a Params) -> Self {
         Converter { defs, params, frames: Vec::new(), depth: 0, decimal: false, analytic: false, uses_ln: false, antiderivative: None, integral_rules: Vec::new(), keep_params: false, beyond_f64: false, assume: assume::Assumptions::new() }
+    }
+
+    /// 定義とスライダー（ほかのファイルにある記法の計算が、式を読み直すのに使う）
+    pub fn context(&self) -> (&'a Defs, &'a Params) {
+        (self.defs, self.params)
     }
 
     fn lookup(&self, name: &str) -> Option<Term> {
@@ -408,7 +415,10 @@ impl<'a> Converter<'a> {
             ("transpose", [a]) => mat(a)?.transpose().into_term(),
             ("rank", [a]) => Term::int(m::rank(&mat(a)?) as i64),
             ("norm", [a]) => {
-                let x = mat(a)?;
+                let Ok(x) = mat(a) else {
+                    // 数の ‖x‖ は |x|（今の道と同じ）
+                    return self.term(&Expr::Call(crate::functions::Func::Abs, vec![args[0].clone()]));
+                };
                 pow(add(x.a.iter().map(|t| mul(vec![t.clone(), t.clone()])).collect()), Term::rat(1, 2))
             }
             ("dot", [a, b]) => {
