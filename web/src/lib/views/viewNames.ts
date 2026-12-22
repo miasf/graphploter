@@ -85,7 +85,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'states',
   'signal',
   'frame',
-  // 'cells',
+  'cells',
   'family',
   'grid',
 ]
