@@ -961,7 +961,7 @@ fn row_nodes(row: &Row, claim: &Claim, own: bool, index: Option<Expr>) -> Result
 /// 分割の行・分割の名前だけの行・幅の行 `|Δ|`・区間の数の行 `n`
 pub fn row(row: &Row) -> Result<Shaped, String> {
     let text = row.source;
-    if let Some(c) = claim(text, &Known { claims: &Claims::default(), params: row.params }) {
+    if let Some(c) = claim(text, &Known { claims: &Claims::default(), params: row.params, lines: &[] }) {
         return draw(row, &c, true, None).map(Shaped::Scene);
     }
     let defs = crate::expand::current_defs();

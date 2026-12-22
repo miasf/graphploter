@@ -890,7 +890,7 @@ fn shared_bounds_in_formulas(parts: Vec<CondPart>) -> Result<Vec<Formula>, Parse
 }
 
 /// `@intset` の範囲の関係の連鎖 `Expr::Op { op: "rel:≤<", … }`（[`Parser::relation_chain`]）を [`Chain`] にする
-fn chain_of_rel(e: Expr) -> Chain {
+pub(crate) fn chain_of_rel(e: Expr) -> Chain {
     let Expr::Op { op, args } = e else { return Chain { pos: vec![0], exprs: vec![e], rels: Vec::new() } };
     let rels = op
         .trim_start_matches("rel:")
@@ -1603,6 +1603,10 @@ impl Parser<'_> {
                 Ok(Expr::List(items))
             }
             Tok::LParen => {
+                // 測度の式と集合 (μ × ν)([0,1]×[0,1])（文書 28 の 2.6）
+                if let Some(e) = self.measure_group()? {
+                    return Ok(e);
+                }
                 let e = self.expr()?;
                 // カンマが続けば組 (a, b, c)
                 if *self.peek() == Tok::Comma {
@@ -3526,7 +3530,11 @@ impl Parser<'_> {
             if matches!(name.as_str(), "bigcup" | "bigcap" | "bigvee" | "bigwedge") {
                 self.next();
                 let (vars, cond, imaginary) = self.index_set(&name)?;
-                let body = self.negation()?;
+                // 中身が区間 [n, n + 1]・番号つきの集合 A_(n)（文書 28 の 2.6）
+                let body = match self.plain_set_body() {
+                    Some(s) => Formula::Set(s),
+                    None => self.negation()?,
+                };
                 let body = if imaginary { body.rewrite_exprs(&imaginary_to_index) } else { body };
                 return Ok(Formula::Big { or: name == "bigcup" || name == "bigvee", vars, cond: Box::new(cond), body: Box::new(body) });
             }

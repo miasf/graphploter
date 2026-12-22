@@ -17,7 +17,7 @@
 
 mod images;
 mod limits;
-mod line;
+pub(crate) mod line;
 mod points;
 mod sets;
 

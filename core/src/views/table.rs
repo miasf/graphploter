@@ -1530,12 +1530,27 @@ fn indexed_set(line: &str) -> Option<IndexedSet> {
     let (left, right) = line.split_once('=')?;
     let (left, right) = (left.trim(), right.trim());
     let (base, index) = left.strip_suffix(')')?.rsplit_once("_(")?;
-    if !(right.starts_with('⦃') || right.contains(['∪', '∩', '∖'])) || right.contains("⦄=") {
+    // [0,1/n)・(0,1/n] は、数の組として読めない区間
+    let half = {
+        let chars: Vec<char> = right.chars().collect();
+        let mixed = matches!((chars.first(), chars.last()), (Some('['), Some(')')) | (Some('('), Some(']')));
+        mixed && super::matching(&chars, 0) == Some(chars.len() - 1)
+    };
+    if !(right.starts_with('⦃') || right.contains(['∪', '∩', '∖']) || half) || right.contains("⦄=") {
+        return None;
+    }
+    // a_n = λ([0,1/n]∪[2,3]) は数の列
+    if super::measure::value_row(right) {
         return None;
     }
     let letter = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphabetic());
     let name = unwritten(base);
     (letter(index.trim()) && !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')).then(|| IndexedSet { name, index: index.trim().into(), set: right.into() })
+}
+
+/// 番号つきの集合の定義の行の、番号の文字と右辺の文
+pub(super) fn numbered_set(line: &str) -> Option<(String, String)> {
+    indexed_set(line).map(|s| (s.index, s.set))
 }
 
 /// 番号つきの集合の定義 `C_n = {x | …}` を引き受けるか

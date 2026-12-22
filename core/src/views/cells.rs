@@ -65,6 +65,14 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     Ok(Shaped::Scene(scene))
 }
 
+/// 平面の条件（x, y の式の比べの、かつ・または・でない）が成り立つ所の全部が $[-R, R]^2$ に入ると確かめられた R（測度の計算から。文書 28 の 2.6）
+pub(super) fn proven_reach(f: &Formula, params: &crate::eval::Params) -> Option<f64> {
+    let (space, settings) = (crate::equation::Space::standard(), super::Settings::default());
+    let row = Row { source: "", params, space: &space, view: crate::expand::view_box(), flat: true, coarse: false, draw: false, settings: &settings };
+    let resolved = crate::logic::resolve(f, &["x".into(), "y".into()], &crate::expand::set_def).ok()?;
+    Condition::read(&resolved, &row).ok()?.reach(false)
+}
+
 /// 続きから進めて、（途中でも正しい）結果と、終わったか
 fn advance(m: &mut Measure, key: &str) -> (Work, bool) {
     let mut work = match timing::resume::<Work>(key) {

@@ -190,7 +190,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   // 'choice',
   // 'riemann',
   // 'netlimit',
-  // 'measure',
+  'measure',
   'numbers',
   'quotient',
 ]

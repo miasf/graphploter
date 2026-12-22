@@ -4,7 +4,7 @@
 //!
 //! | 届く文 | 命令 | 引数 |
 //! |---|---|---|
-//! | `mu([0,2]∪[3,4])`・`{lambda}(A)`・`m(A)`・`{count}(⦃1,2,5⦄)` | `measure` | 測度の式, 集合 |
+//! | `mu([0,2]∪[3,4])`・`{lambda}(A)`・`m(A)`・`{count}(⦃1,2,5⦄)`・`{delta}_1(A)`・`P_(X)(A)`・`(mu×nu)(A×B)` | `measure` | 測度の式, 集合 |
 //! | `mu^(∗)(A)`・`{mu}_(*)(A)` | `outermeasure`・`innermeasure` | 測度の名前, 集合 |
 //! | `conj(J)(A)`・`{under_J}(A)`・`{outercontent}(A)`・`{innercontent}(A)` | `outercontent`・`innercontent` | 集合 |
 //! | `abs(A)`（条件・区間で決めた集合）・`{length}(A)`・`{area}(A)`・`{volume}(A)` | `size`・`length`・`area`・`volume` | 集合 |
@@ -15,35 +15,81 @@
 //! | `@esssup(f)`・`@esssup(f,集合)` | `esssup`・`essinf` | f, 集合 |
 //! | `{disc}(f)`・`D_(f)`（集合の位置） | [`named_set`] | 関数の名前 |
 //!
-//! - 測度の式の名前: `mu`・`{lambda}`・`{count}`（数える測度）・`{delta}_1`（字句では `delta1`。点 1 の重み）・決めた行の名前
-//! - 測度の行 `mu=2{lambda}+3{delta}_1`・`d mu=e^(-x)dx`・`mu((a,b])=F(b)-F(a)`・`mu(A)=@intset(…)` は [`claim`] が引き受ける。
-//!   **`marks` に `mu%measure`（`crate::parser::MEASURE`）を入れる**と、`mu(…)` の括弧がいつも集合になり、`∫_A f dμ`（A が名前・平面の集合の
-//!   ときの `{by_mu}` の印）が [`over_region`] へ来る
-//! - 今は印を付ける行が無いので、平面の集合の上の `∫ f dμ` は今までどおり面積で計算する
+//! # 中身のファイル（RL2）
+//!
+//! - `measure/sets.rs`: 集合を測れる形に読む（整数・有理数・無理数の組ごとの区間の並び、端の式）
+//! - `measure/tail.rs`: 番号で並べた終わりの無い ⋃・⋂・上極限・下極限を、区間の和に
+//! - `measure/mass.rs`: 測度の値 [`Measure`] と、集合の大きさ [`Mass`]（[`Meter`]）
+//! - `measure/read.rs`: 測度の書き方を読む（行 [`claim`] と、式の中の測度）
+//! - `measure/draw.rs`: 絵
+//!
+//! # ほかの機能から引く入口（ルベーグ積分など）
+//!
+//! - [`measure_value`]: 測度の式（名前・$2\lambda+3\delta_1$・$f_*\mu$）を [`Measure`] に。部分は密度・点の重み・台（制限の集合）に分かれている
+//! - [`measure_of`]: 測度と集合から、大きさ [`Mass`]（計算できる式・値・厳密か・知らせる文）
+//! - [`size_of`]: 測度を決めないで、集合の長さ・面積・体積
+//!
+//! # 決まり
+//!
+//! - 測度の行の [`Claim`] は `marks` に `mu%measure`（`crate::parser::MEASURE`）を持つ。すると `mu(…)` の括弧がいつも集合になり、`∫_A f dμ`（A が
+//!   名前・平面の集合のときの `{by_mu}` の印）が [`over_region`] へ来る
+//! - 同じ名前のスライダー・定義があれば、いつもそちら（[`taken`]・`read.rs` の `held`）
+//! - 逆像 `S=f^(-1)([1,4])`・上極限 `S=@limsup(n,∞) A_(n)` の行は [`claim`] が集合として引き受け、集合の位置では [`claimed_set`] が答える
+//! - 厳密値の欄は、厳密値の道が [`exact_form`] で同じ値の式を受け取って答える
 //! - テストは `core/tests/view_measure.rs`
 
-use super::{soon, Claim, Known, Row, Shaped};
-use crate::expand::{Expander, Val};
-use crate::parser::{BinOp, Expr, Formula, SetE};
+mod draw;
+mod exprs;
+mod mass;
+mod read;
+mod sets;
+mod tail;
+
+use super::{soon, Claim, Known, Row, Shaped, Use};
+use crate::eval::Params;
+use crate::expand::{split_subscript, Expander, Val};
+use crate::parser::{BinOp, Expr, Formula, SetE, Tok, MEASURE};
+pub use mass::{Kind, Mass, Measure, Part};
+pub(crate) use mass::Meter;
+use read::Held;
 
 /// 不連続点の集合 $D_f$ を運ぶ名前の頭（`SetE::Named("disc of f")`。空白があるので、書いた名前とぶつからない）
 pub const DISCONTINUITIES: &str = "disc of ";
+/// 集合を取る命令のある文の目印（全部の行で見るので、文字の並びだけで）
+const COMMANDS: [&str; 18] =
+    ["mu", "nu", "{lambda}", "{count}", "{delta}", "{length}", "{area}", "{volume}", "content}", "J)", "{under_J}", "abs(", "P_(", "m(", "m (", "_(*)", "(∗)", "@cdiff("];
+/// 測度の行の種類
+const LABEL: &str = "測度";
+/// 集合の行の種類
+const SET: &str = "集合";
 
-/// 測度の行・$\mu(A)$ の行の絵。中身は RL2・RL7
-pub fn row(_: &Row) -> Result<Shaped, String> {
-    Ok(Shaped::No)
+/// 説明の文に出す数
+fn short(v: f64) -> String {
+    super::table::number_text(v)
 }
 
-/// 測度の行を引き受ける。中身は RL2（今は、どの行も今までどおり）
-pub fn claim(_: &str, _: &Known) -> Option<Claim> {
-    None
+// ---------------------------------------------------------------------------
+// ほかの機能から引く入口
+// ---------------------------------------------------------------------------
+
+/// 式（名前・$2\lambda+3\delta_1$・$f_*\mu$・$\mu|_A$・$\mu\times\nu$）を測度の値に
+pub(crate) fn measure_value(x: &mut Expander, e: &Expr) -> Result<Measure, String> {
+    read::of_expr(x, e)
 }
 
-/// 名前で運ぶ集合（[`crate::expand::set_def`] から）: 不連続点の集合。中身は RL5（今は無いので、使う所が「集合ではありません」と言う）
-pub(crate) fn named_set(name: &str) -> Option<SetE> {
-    let _function = name.strip_prefix(DISCONTINUITIES)?;
-    None
+/// 集合の大きさ $\mu(A)$
+pub(crate) fn measure_of(x: &mut Expander, m: &Measure, s: &SetE) -> Result<Mass, String> {
+    Meter { x }.measure(m, s)
 }
+
+/// 集合の長さ・面積・体積（集合の次元に合わせる）
+pub(crate) fn size_of(x: &mut Expander, s: &SetE) -> Result<Mass, String> {
+    measure_of(x, &Measure::lebesgue(), s)
+}
+
+// ---------------------------------------------------------------------------
+// 命令の値
+// ---------------------------------------------------------------------------
 
 /// 引数の集合
 pub(crate) fn set_of(e: &Expr) -> Option<&SetE> {
@@ -56,79 +102,179 @@ pub(crate) fn set_of(e: &Expr) -> Option<&SetE> {
     }
 }
 
-/// 測度の名前と同じ名前のスライダーがあれば、今までどおりの積（μ·[a, b]・μ·A）
+/// 測度の式に同じ名前のスライダーがあれば、今までどおりの積（μ·[a, b]・μ·A）
 fn taken(x: &mut Expander, args: &[Expr]) -> Option<Result<Val, String>> {
-    let Expr::Var(name) = args.first()? else { return None };
-    if !x.params.contains_key(name) {
+    let head = args.first()?;
+    let mut vars = Vec::new();
+    head.collect_vars(&mut vars);
+    if !vars.iter().any(|v| x.params.contains_key(v)) || read::is_measure(x, head) {
         return None;
     }
     let right = match args.get(1).and_then(set_of)? {
         SetE::Interval { lo, hi, lo_open: false, hi_open: false } => Expr::List(vec![lo.clone(), hi.clone()]),
         SetE::Interval { lo, hi, lo_open: true, hi_open: true } => Expr::Tuple(vec![lo.clone(), hi.clone()]),
         SetE::Named(n) => Expr::Var(n.clone()),
-        _ => return Some(Err(format!("{name} はスライダーなので、集合の測度にできません（測度には、ほかの名前を使ってください）"))),
+        _ => return Some(Err(format!("{} はスライダーなので、集合の測度にできません（測度には、ほかの名前を使ってください）", vars.join("・")))),
     };
-    Some(x.val(&Expr::Bin(BinOp::Mul, Box::new(Expr::Var(name.clone())), Box::new(right))))
+    Some(x.val(&Expr::Bin(BinOp::Mul, Box::new(head.clone()), Box::new(right))))
+}
+
+/// 命令の計算（値の欄・厳密値の欄・絵の行が同じものを使う）
+fn mass(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Mass, String> {
+    let set = args.last().and_then(set_of).ok_or("内部エラー: 集合の引数の形")?.clone();
+    let measured = |x: &mut Expander, dim: Option<usize>, what: &str| -> Result<Mass, String> {
+        let k = Meter { x }.arity(&set)?;
+        match dim {
+            Some(d) if k != 0 && k != d => Err(format!("{what} は、{}の集合に使ってください", ["", "数直線", "平面", "空間"][d])),
+            _ => size_of(x, &set),
+        }
+    };
+    match op {
+        "measure" | "outermeasure" | "innermeasure" => {
+            let m = measure_value(x, &args[0])?;
+            let mut out = measure_of(x, &m, &set)?;
+            if let Some(name) = &m.assumed {
+                let what = ["大きさ", "長さ", "面積", "体積"][Meter { x }.arity(&set)?.min(3)];
+                out.notes.insert(0, format!("{what}で測りました（{name} を決めていないとき）"));
+            }
+            if op != "measure" {
+                out.notes.push(if out.notes.iter().any(|n| n.contains("可算")) {
+                    "長さの合計がいくらでも小さい、可算個の区間で覆えます".into()
+                } else {
+                    "測れる集合なので、外測度・内測度・測度は同じです".into()
+                });
+            }
+            Ok(out)
+        }
+        "outercontent" | "innercontent" => {
+            let own = Meter { x }.content(&set, op == "outercontent")?;
+            let other = Meter { x }.content(&set, op != "outercontent");
+            let mut out = own;
+            if let Ok(other) = other {
+                let (o, i) = if op == "outercontent" { (out.value, other.value) } else { (other.value, out.value) };
+                if (o - i).abs() <= 1e-9 * (1.0 + o.abs()) || (o.is_infinite() && i.is_infinite()) {
+                    if o.is_finite() {
+                        out.notes.push("外容積と内容積が等しいので、容積のある集合です".into());
+                    }
+                } else {
+                    // 可算個で覆う外測度との違いを 1 行で
+                    let cover = size_of(x, &set).map(|m| format!("。可算個の区間で覆ってよい外測度は {}", short(m.value))).unwrap_or_default();
+                    out.notes.push(format!("有限個の区間では、外から {}・内から {} までしか詰まりません{cover}", short(o), short(i)));
+                }
+            }
+            Ok(out)
+        }
+        "length" => measured(x, Some(1), "length"),
+        "area" => measured(x, Some(2), "area"),
+        "volume" => measured(x, Some(3), "volume"),
+        _ => {
+            // |A|: 有限集合なら個数、ほかは長さ・面積・体積
+            let finite = crate::relation::enumerate(&sets::opened(&set, x.params), x.params).is_some();
+            if finite {
+                let mut m = measure_of(x, &Measure::of(Kind::Count, 0), &set)?;
+                m.notes.push("有限集合なので、個数".into());
+                return Ok(m);
+            }
+            measured(x, None, "|A|")
+        }
+    }
+}
+
+/// 命令の値を式の値にする
+fn command(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Val, String> {
+    let m = match mass(x, op, args) {
+        // 1/0 と同じ、値の無い所（数列・関数の途中の点なら、そこだけ描かない）
+        Err(e) if e.contains(sets::NO_END) => return Ok(Val::S(Expr::Num(f64::NAN))),
+        m => m?,
+    };
+    m.notes.iter().for_each(|n| crate::expand::add_note(n));
+    if !m.exact {
+        crate::expand::mark_numeric();
+    }
+    if m.value.is_infinite() {
+        return Ok(Val::S(Expr::Num(m.value)));
+    }
+    x.val(&m.expr)
+}
+
+/// 厳密値の道に渡す、命令の値の式。命令でなければ None、数値でしか決まらなければ理由
+pub(crate) fn exact_form(op: &str, args: &[Expr], params: &Params) -> Option<Result<Expr, String>> {
+    if !matches!(op, "measure" | "outermeasure" | "innermeasure" | "outercontent" | "innercontent" | "length" | "area" | "volume" | "size") {
+        return None;
+    }
+    let defs = crate::expand::current_defs();
+    let mut x = Expander::new(&defs, params);
+    if taken(&mut x, args).is_some() {
+        return None;
+    }
+    Some(mass(&mut x, op, args).and_then(|m| match m {
+        m if m.value.is_infinite() => Err("値が ∞ です".into()),
+        m if !m.exact => Err("集合の端か、和が数値でしか決まりません".into()),
+        m => Ok(m.expr),
+    }))
 }
 
 /// $\mu(A)$
 pub(crate) fn measure(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
-    taken(x, args).unwrap_or_else(|| Err(soon("測度 μ(A)")))
+    taken(x, args).unwrap_or_else(|| command(x, "measure", args))
 }
 
 /// 外測度 $\mu^*(A)$
-pub(crate) fn outermeasure(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("外測度 μ*(A)"))
+pub(crate) fn outermeasure(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    command(x, "outermeasure", args)
 }
 
 /// 内測度 $\mu_*(A)$
-pub(crate) fn innermeasure(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("内測度 μ_*(A)"))
+pub(crate) fn innermeasure(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    command(x, "innermeasure", args)
 }
 
 /// ジョルダン外容積
-pub(crate) fn outercontent(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("ジョルダン外容積"))
+pub(crate) fn outercontent(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    command(x, "outercontent", args)
 }
 
 /// ジョルダン内容積
-pub(crate) fn innercontent(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("ジョルダン内容積"))
+pub(crate) fn innercontent(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    command(x, "innercontent", args)
 }
 
 /// $|A|$（有限集合なら個数、ほかは長さ・面積・体積）
-pub(crate) fn size(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("集合の大きさ |A|"))
+pub(crate) fn size(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    command(x, "size", args)
 }
 
 /// 長さ
-pub(crate) fn length(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("集合の長さ"))
+pub(crate) fn length(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    command(x, "length", args)
 }
 
 /// 面積
-pub(crate) fn area(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("集合の面積"))
+pub(crate) fn area(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    command(x, "area", args)
 }
 
 /// 体積
-pub(crate) fn volume(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("集合の体積"))
+pub(crate) fn volume(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    command(x, "volume", args)
 }
+
+/// 測度の式を、数の式の中で使ったとき
+const NOT_A_NUMBER: &str = "測度は数ではありません。μ([0, 1]) のように、集合を入れて使ってください";
 
 /// 写した測度 $f_*\mu$（値にならない。測度の行の中で使う）
 pub(crate) fn pushforward(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("写した測度 f_*μ"))
+    Err(NOT_A_NUMBER.into())
 }
 
 /// 制限 $\mu|_A$
 pub(crate) fn restrict(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("制限 μ|_A"))
+    Err(NOT_A_NUMBER.into())
 }
 
 /// 点の重み $\delta_a$
 pub(crate) fn pointmass(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("点の重み δ_a"))
+    Err(NOT_A_NUMBER.into())
 }
 
 /// $\int_A f\,d\mu$
@@ -162,4 +308,323 @@ pub(crate) fn esssup(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
 /// 本質的な下限
 pub(crate) fn essinf(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
     Err(soon("本質的な下限 ess inf"))
+}
+
+// ---------------------------------------------------------------------------
+// 集合の行（逆像・上極限）と、番号つきの集合
+// ---------------------------------------------------------------------------
+
+/// 名前で運ぶ集合（[`crate::expand::set_def`] から）: 不連続点の集合。中身は RL5（今は無いので、使う所が「集合ではありません」と言う）
+pub(crate) fn named_set(name: &str) -> Option<SetE> {
+    let _function = name.strip_prefix(DISCONTINUITIES)?;
+    None
+}
+
+/// 文が、今まで行として読めなかった集合（逆像・上極限・下極限）を使っているか
+fn new_set(text: &str) -> bool {
+    text.contains("@limsup(") || text.contains("@liminf(") || text.contains("^(-1)(") || text.contains("^(-1)[")
+}
+
+/// 関係・論理の記号が括弧の外に無いか（集合だけの文か）
+fn alone(text: &str) -> bool {
+    let mut depth = 0i32;
+    text.chars().all(|c| {
+        match c {
+            '(' | '[' | '⟦' | '⦃' => depth += 1,
+            ')' | ']' | '⟧' | '⦄' => depth -= 1,
+            _ => {}
+        }
+        depth != 0 || !matches!(c, '=' | '<' | '>' | '≤' | '≥' | '≠' | '∈' | '∉' | '∋' | '⊆' | '⊂' | '⊇' | '⊃' | '⊊' | '⊋' | '⊄' | '⊈' | '⊅' | '⊉' | '∧' | '∨' | '¬' | '⇒' | '⇔' | '⇐' | '∼' | ';' | ',' | '+' | '*' | '/')
+    })
+}
+
+/// 引き受けた集合の行の右辺の文
+struct SetText(String);
+
+/// 集合の行 `S=f^(-1)([1,4])`・`S=@limsup(n,∞) A_(n)` の名前と右辺
+fn set_line<'l>(line: &'l str, known: &Known) -> Option<(String, &'l str)> {
+    let (left, right) = line.split_once('=')?;
+    let right = right.trim();
+    if !new_set(right) || !alone(right) {
+        return None;
+    }
+    let name = crate::expand::set_def_name(left);
+    let fresh = |n: &str| crate::expand::definable(n) && !known.params.contains_key(n);
+    if name.is_empty() || !name.chars().all(char::is_alphanumeric) || !fresh(&name) {
+        return None;
+    }
+    // 逆関数の値 a = f^(-1)(b) と読める行は、今までの道
+    if !right.contains("@lim") {
+        let inside = right.split_once("^(-1)(").map(|(_, r)| r.trim_end().trim_end_matches(')').trim());
+        let one = inside.is_some_and(|t| t.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '{' | '}')));
+        if one && !inside.is_some_and(|t| fresh(&crate::expand::set_def_name(t)) && t.chars().any(char::is_alphabetic)) {
+            return None;
+        }
+    }
+    let toks = crate::parser::tokenize(right).ok()?;
+    // 番号つきの集合 A_(n) は、定義の表ができてから読める
+    let read = right.contains("@lim") || crate::parser::parse_set(right, &[]).is_ok();
+    (read && !toks.iter().any(|t| matches!(&t.tok, Tok::Var(v) if *v == name))).then_some((name, right))
+}
+
+/// 測度の行・集合の行を引き受ける
+pub fn claim(line: &str, known: &Known) -> Option<Claim> {
+    if let Some((name, held)) = read::held(line, known) {
+        let mut c = Claim::new(LABEL, line, &[&name]);
+        c.marks = vec![format!("{name}{MEASURE}")];
+        c.data = Some(std::rc::Rc::new(held));
+        c.value = Some(not_a_number);
+        return Some(c);
+    }
+    let (name, right) = set_line(line, known)?;
+    let mut c = Claim::new(SET, line, &[&name]);
+    c.data = Some(std::rc::Rc::new(SetText(right.into())));
+    Some(c)
+}
+
+fn not_a_number(_: &mut Expander, _: &Claim, _: &Use) -> Result<Option<Val>, String> {
+    Err(NOT_A_NUMBER.into())
+}
+
+/// 引き受けた集合の行の集合（[`crate::expand::set_def`]・[`crate::expand::is_set_name`] から。使ったと数えるのは呼ぶ側）
+pub(crate) fn claimed_set(claims: &super::Claims, name: &str, params: &Params) -> Option<SetE> {
+    let text = |n: &str| claims.get(n).and_then(|c| c.data.as_ref()).and_then(|d| d.downcast_ref::<SetText>()).map(|t| t.0.clone());
+    let first = text(name)?;
+    // ほかの集合の行を通って自分に戻る定義は、たどらない
+    let mut seen = vec![name.to_string()];
+    let mut todo = vec![first.clone()];
+    while let Some(t) = todo.pop() {
+        for t in crate::parser::tokenize(&t).ok()? {
+            let Tok::Var(v) = t.tok else { continue };
+            if v == name {
+                return None;
+            }
+            if !seen.contains(&v) {
+                todo.extend(text(&v));
+                seen.push(v);
+            }
+        }
+    }
+    let s = crate::parser::parse_set(&first, &crate::expand::names()).ok()?;
+    Some(tail::open(&s, params).unwrap_or(s))
+}
+
+/// 終わりの無い ⋃・⋂・上極限・下極限を、区間の和に直したもの（直せなければ None）
+pub(crate) fn open_endless(s: &SetE, params: &Params) -> Option<SetE> {
+    tail::open(s, params)
+}
+
+/// 引き受けた集合の行の名前か
+pub(crate) fn is_claimed_set(claims: &super::Claims, name: &str) -> bool {
+    claims.get(name).and_then(|c| c.data.as_ref()).is_some_and(|d| d.downcast_ref::<SetText>().is_some())
+}
+
+/// 番号つきの集合 $A_n$ の $n$ 番目（集合の位置の `A_(n)`・`A_3`。解析器から）。行 `A_(n)=[0,1/n)`・`A_(n)=⦃x∣…⦄` があるときだけ
+pub(crate) fn numbered_set(name: &str, index: &Expr) -> Option<SetE> {
+    let defs = crate::expand::current_defs();
+    let put = |s: &SetE, v: &str| s.rewrite_exprs(&|e| matches!(e, Expr::Var(n) if n == v).then(|| index.clone()));
+    if let Some((v, text)) = defs.views.get(name).and_then(|c| super::table::numbered_set(&c.line)) {
+        crate::expand::note_used(name);
+        // 中身の中に自分の番号つきの名前があれば、読まない（終わらないため）
+        if crate::parser::tokenize(&text).ok()?.iter().any(|t| matches!(&t.tok, Tok::Var(n) if n == name || split_subscript(n).is_some_and(|(h, _)| h == name))) {
+            return None;
+        }
+        return crate::parser::parse_set(&text, &crate::expand::names()).ok().map(|s| put(&s, &v));
+    }
+    // 角括弧・丸括弧の 2 つの数の列は、区間
+    let seq = crate::expand::seq_def(name)?;
+    let (v, shift, body) = seq.single_step()?;
+    let set = match body {
+        Expr::List(ends) if ends.len() == 2 => SetE::closed(ends[0].clone(), ends[1].clone()),
+        Expr::Tuple(ends) if ends.len() == 2 => SetE::Interval { lo: ends[0].clone(), hi: ends[1].clone(), lo_open: true, hi_open: true },
+        _ => return None,
+    };
+    (shift == 0).then(|| put(&set, v))
+}
+
+// ---------------------------------------------------------------------------
+// 行
+// ---------------------------------------------------------------------------
+
+/// 集合だけの行を、今までの道が読む形 `⦃x∣x∈(…)⦄` に
+fn set_row(row: &Row, head: &str, text: &str) -> Result<Shaped, String> {
+    let s = crate::parser::parse_set(text, &crate::expand::names()).map_err(|e| e.to_string())?;
+    let open = tail::open(&s, row.params);
+    if s.has_big() && open.is_none() && text.contains("@lim") {
+        return Err(format!("{}（番号ごとの集合 A_n の端が、番号を大きくしたときにどこへ近づくかが決まりません）", sets::UNKNOWN));
+    }
+    let k = crate::logic::arity(open.as_ref().unwrap_or(&s), &crate::expand::set_def)?;
+    let body = match &open {
+        Some(o) => written(o, row.params).ok_or_else(|| sets::UNKNOWN.to_string())?,
+        None => text.to_string(),
+    };
+    let point = ["x", "x", "(x,y)", "(x,y,z)"].get(k).ok_or("4 次元以上の集合は描けません")?;
+    Ok(Shaped::Rewrite(format!("{head}⦃{point}∣{point}∈({body})⦄")))
+}
+
+/// 終わりの無い ⋃ の集合の行 `S=⦃x∣@bigcup(n; 1<=n<=∞) (…)⦄`（今までは誤り）: 区間の和に直せればその集合、重ならない区間の列なら、見えている番号まで
+fn endless_row(row: &Row) -> Option<Shaped> {
+    let text = row.source;
+    // 名前だけの行 T
+    let named = text.chars().count() <= 24 && crate::expand::is_set_name(text) && !crate::expand::brace_list(text);
+    if !named && (!text.contains("@big") || !text.contains("∞)")) {
+        return None;
+    }
+    let (head, body) = match text.split_once('=') {
+        Some((l, r)) if !l.contains(['⦃', '(', '<', '>', '@']) => (format!("{}=", l.trim()), r.trim()),
+        _ => (String::new(), text.trim()),
+    };
+    if !named && !body.starts_with('⦃') && !body.starts_with("@big") {
+        return None;
+    }
+    let s = if named { sets::resolved(&SetE::Named(text.into()), row.params) } else { crate::parser::parse_set(body, &crate::expand::names()).ok()? };
+    if !s.has_big() {
+        return None;
+    }
+    if let Some(open) = tail::open(&s, row.params) {
+        return Some(Shaped::Rewrite(format!("{head}⦃x∣x∈({})⦄", written(&open, row.params)?)));
+    }
+    let a = tail::apart(&s, row.params)?;
+    // 画面の外か、画素より短い番号から先は描かない
+    let (lo, hi) = (row.view[0], row.view[1]);
+    let ks: Vec<f64> = (0..100).map(|k| (a.from + a.step * k) as f64).collect();
+    let ends = exprs::values(&a.lo, &a.n, &ks, row.params)?.into_iter().zip(exprs::values(&a.hi, &a.n, &ks, row.params)?);
+    let last = ends.enumerate().filter(|(_, (p, q))| *q >= lo && *p <= hi && q - p > 1e-4 * (hi - lo)).map(|(k, _)| k).last()?;
+    crate::expand::add_note(&format!("終わりの無い列なので、番号 {} までを描いています", ks[last]));
+    let item = format!("({}<=x<=", exprs::engine(&a.lo)?) + &format!("{})", exprs::engine(&a.hi)?);
+    Some(Shaped::Rewrite(format!("{head}⦃x∣@bigcup({}; {}<={}<={}) {item}⦄", a.n, a.from, a.n, ks[last])))
+}
+
+/// 区間の演算でできた集合の文
+fn written(s: &SetE, params: &Params) -> Option<String> {
+    let two = |a: &SetE, b: &SetE, c: char| Some(format!("({}{c}{})", written(a, params)?, written(b, params)?));
+    Some(match s {
+        SetE::Empty => "∅".into(),
+        SetE::Numbers(c) => c.to_string(),
+        SetE::Named(n) => super::written(n),
+        SetE::Finite(v) => format!("⦃{}⦄", v.iter().map(|e| exprs::text(e, params)).collect::<Option<Vec<_>>>()?.join(",")),
+        SetE::Interval { lo, hi, lo_open, hi_open } => {
+            format!("{}{},{}{}", if *lo_open { '(' } else { '[' }, exprs::text(lo, params)?, exprs::text(hi, params)?, if *hi_open { ')' } else { ']' })
+        }
+        SetE::Union(a, b) => two(a, b, '∪')?,
+        SetE::Inter(a, b) => two(a, b, '∩')?,
+        SetE::Diff(a, b) => two(a, b, '∖')?,
+        SetE::SymDiff(a, b) => two(a, b, '△')?,
+        SetE::Complement(a) => format!("({})ᶜ", written(a, params)?),
+        _ => return None,
+    })
+}
+
+/// 画面に出す測度の名前
+fn shown(name: &str) -> String {
+    let greek = |n: &str| match n {
+        "mu" => "μ".to_string(),
+        "nu" => "ν".to_string(),
+        "lambda" => "λ".to_string(),
+        "rho" => "ρ".to_string(),
+        "pi" => "π".to_string(),
+        n => n.to_string(),
+    };
+    match split_subscript(name) {
+        Some((h, d)) => format!("{}_{d}", greek(h)),
+        None => greek(name),
+    }
+}
+
+/// 行の終わりの括弧の中の文（$\mu(A)$ の A）
+fn last_group(text: &str) -> Option<String> {
+    let chars: Vec<char> = text.trim().chars().collect();
+    let open = (0..chars.len()).filter(|&k| chars[k] == '(').find(|&k| super::matching(&chars, k) == Some(chars.len() - 1))?;
+    Some(chars[open + 1..chars.len() - 1].iter().collect())
+}
+
+/// 測度の行・$\mu(A)$ の行の絵
+pub fn row(row: &Row) -> Result<Shaped, String> {
+    let text = row.source;
+    let defs = crate::expand::current_defs();
+    // 引き受けた行
+    let own = defs.views.iter().find(|c| c.line == text).cloned().or_else(|| claim(text, &Known { claims: &defs.views, params: row.params, lines: &defs.views.lines() }));
+    if let Some(c) = &own {
+        let data = c.data.as_ref();
+        if let Some(held) = data.and_then(|d| d.downcast_ref::<Held>()) {
+            let mut x = Expander::new(&defs, row.params);
+            let m = read::of_held(&mut x, held)?;
+            return draw::measure_scene(row, &m, &format!(" {}", shown(c.name()))).map(Shaped::Scene);
+        }
+        if let Some(SetText(body)) = data.and_then(|d| d.downcast_ref::<SetText>()) {
+            let head = text.split_once('=').map_or("", |(l, _)| l);
+            return set_row(row, &format!("{}=", head.trim()), body);
+        }
+        return Ok(Shaped::No);
+    }
+    if let Some(shaped) = endless_row(row) {
+        return Ok(shaped);
+    }
+    if new_set(text) && alone(text) && set_only(text) {
+        return set_row(row, "", text);
+    }
+    let any = defs.views.iter().any(|c| c.label == LABEL);
+    if !alone(&text.replace(['+', '*', '/', ','], " ")) || (!any && !COMMANDS.iter().any(|m| text.contains(m))) {
+        return Ok(Shaped::No);
+    }
+    let Ok(e) = crate::parser::parse_with(text, &crate::expand::names()) else { return Ok(Shaped::No) };
+    let mut x = Expander::new(&defs, row.params);
+    // 測度だけの行（名前・2μ + δ_1・f_*μ）
+    if read::is_measure(&x, &e) {
+        let m = measure_value(&mut x, &e)?;
+        let name = if let Expr::Var(n) = &e { format!(" {}", shown(n)) } else { String::new() };
+        return draw::measure_scene(row, &m, &name).map(Shaped::Scene);
+    }
+    // μ(A) だけの行
+    let Expr::Op { op, args } = &e else { return Ok(Shaped::No) };
+    let Some(set) = args.last().and_then(set_of) else { return Ok(Shaped::No) };
+    if !row.draw || taken(&mut x, args).is_some() {
+        return Ok(Shaped::No);
+    }
+    let inside = last_group(text).unwrap_or_default();
+    let scene = match op.as_str() {
+        "measure" => {
+            let m = measure_value(&mut x, &args[0])?;
+            draw::set_scene(row, &m, set, &inside)
+        }
+        "length" | "area" | "size" => draw::set_scene(row, &Measure::lebesgue(), set, &inside),
+        "outermeasure" | "innermeasure" => {
+            let size = mass(&mut x, op, args)?;
+            draw::cover_scene(row, set, &size, op == "innermeasure")
+        }
+        "outercontent" | "innercontent" => draw::grid_scene(row, set, &inside),
+        _ => return Ok(Shaped::No),
+    };
+    Ok(Shaped::Over(scene))
+}
+
+/// 集合の記号が、集合を取る命令 μ(…)・|A|・length(…) の中だけにある、数の式の行か（論理式の行と読まない。`equation.rs` から）
+pub(crate) fn value_row(text: &str) -> bool {
+    if text.contains(['⇔', '⇒', '∧', '∨']) && !text.contains(['⦃', '∣']) || !COMMANDS.iter().any(|m| text.contains(m)) && !crate::expand::current_defs().views.iter().any(|c| c.label == LABEL) {
+        return false;
+    }
+    let sized = |e: &Expr| {
+        let found = std::cell::Cell::new(false);
+        e.rewrite(&|x| {
+            found.set(found.get() || matches!(x, Expr::Op { args, .. } | Expr::Binder { args, .. } if args.iter().any(|a| set_of(a).is_some())));
+            None
+        });
+        found.get()
+    };
+    crate::parser::parse_system_with(text, &crate::expand::names()).is_ok_and(|chains| chains.iter().flat_map(|c| &c.exprs).any(sized))
+}
+
+/// 文の全体が、集合として読めるか（逆像の f は、定義した関数か関係）
+fn set_only(text: &str) -> bool {
+    let known = |n: &str| crate::expand::function_arity(n).is_some() || crate::expand::is_set_name(n);
+    let head = text.split_once("^(-1)").map(|(h, _)| h.trim_end().chars().rev().take_while(|c| c.is_alphanumeric()).collect::<Vec<_>>().into_iter().rev().collect::<String>());
+    if !text.contains("@lim") && !head.is_some_and(|h| known(&h)) {
+        return false;
+    }
+    // f^(-1)(4)・f^(-1)(c) は逆関数の値
+    let inside = text.split_once("^(-1)(").map(|(_, r)| r.trim_end().trim_end_matches(')').trim().to_string());
+    if inside.is_some_and(|t| t.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '{' | '}')) && !crate::expand::is_set_name(&crate::expand::set_def_name(&t))) {
+        return false;
+    }
+    crate::parser::parse_set(text, &crate::expand::names()).is_ok()
 }

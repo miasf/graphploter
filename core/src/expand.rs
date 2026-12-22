@@ -1976,6 +1976,10 @@ pub fn set_def(name: &str) -> Option<crate::parser::SetE> {
             // 定義の中の ⋃・⋂ は、使う所で展開する（端のスライダーを、使う行のスライダーに数える）。多すぎて展開できなければ
             // そのまま返し、誤りは使う側が出す（所属は番号の式から決める。crate::belongs）
             if s.has_big() {
+                // 終わりの無い ⋃・⋂・上極限で、区間の和に直せるもの（文書 28 の 2.7a）
+                if let Some(open) = crate::views::measure::open_endless(s, &defs.sliders) {
+                    return Some(open);
+                }
                 if let Ok(crate::parser::Formula::Set(open)) = expand_big(&crate::parser::Formula::Set(s.clone()), &defs.sliders) {
                     return Some(open);
                 }
@@ -1983,10 +1987,7 @@ pub fn set_def(name: &str) -> Option<crate::parser::SetE> {
             Some(s.clone())
         }
         // 波括弧の並びで定義した名前は、集合の位置でだけ有限集合（文書 13 の FN0・D2）
-        _ => defs.lists.get(name).map(|s| {
-            note_used(name);
-            s.clone()
-        }),
+        _ => defs.lists.get(name).cloned().or_else(|| crate::views::measure::claimed_set(&defs.views, name, &defs.sliders)).inspect(|_| note_used(name)),
     }
 }
 
@@ -2015,7 +2016,7 @@ pub(crate) fn broken_use(s: &crate::parser::SetE) -> Option<String> {
 /// 集合として定義した名前（`S = ⦃1, 2⦄`・`A = {(x, y) ∣ …}`）か。使った定義には数えない（`@lb(S)` の読み分け。文書 21 の D5）
 pub fn is_set_name(name: &str) -> bool {
     let defs = current();
-    matches!(defs.get(name), Some(Def::Set(_))) || defs.lists.contains_key(name)
+    matches!(defs.get(name), Some(Def::Set(_))) || defs.lists.contains_key(name) || crate::views::measure::is_claimed_set(&defs.views, name)
 }
 
 /// 波括弧の並びで定義した名前（`A = ⦃1, 2, 3⦄`）か（文書 13 の FN0）。名前だけの行は、今までどおりベクトル・点の行にする

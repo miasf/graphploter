@@ -1315,7 +1315,7 @@ fn with_row<T>(x: &Expander, name: &str, f: impl FnOnce(&Row, &Settings) -> T) -
 /// 格子の漸化式の行を描く
 pub fn row(row: &Row) -> Result<Shaped, String> {
     let defs = crate::expand::current_defs();
-    let known = Known { claims: &defs.views, params: row.params };
+    let known = Known { claims: &defs.views, params: row.params, lines: &[] };
     let Some(c) = claim(row.source, &known) else { return Ok(Shaped::No) };
     let Some(l) = held(&c) else { return Ok(Shaped::No) };
     match l.shape {

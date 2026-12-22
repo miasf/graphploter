@@ -60,9 +60,9 @@ impl Clock {
 
 /// 数直線の集合 = (ℤ ∩ `whole`) ∪ ((ℝ ∖ ℤ) ∩ `rest`)
 #[derive(Clone, Debug)]
-struct Line {
-    whole: LineSet,
-    rest: LineSet,
+pub(crate) struct Line {
+    pub(crate) whole: LineSet,
+    pub(crate) rest: LineSet,
 }
 
 fn all() -> Span {
@@ -86,7 +86,7 @@ impl Line {
         Line { whole: self.whole.complement(all()), rest: self.rest.complement(all()) }
     }
 
-    fn complete(&self) -> bool {
+    pub(crate) fn complete(&self) -> bool {
         self.whole.complete && self.rest.complete
     }
 
@@ -97,13 +97,13 @@ impl Line {
 }
 
 /// 集合を数直線の集合にする道具。`dom` は調べる範囲（None なら数直線の全体）
-struct Reader<'a> {
-    params: &'a Params,
-    dom: Option<(f64, f64)>,
+pub(crate) struct Reader<'a> {
+    pub(crate) params: &'a Params,
+    pub(crate) dom: Option<(f64, f64)>,
 }
 
 impl Reader<'_> {
-    fn set(&self, s: &SetE, depth: usize) -> Option<Line> {
+    pub(crate) fn set(&self, s: &SetE, depth: usize) -> Option<Line> {
         if depth > super::sets::MAX_NAMES {
             return None;
         }
@@ -142,7 +142,7 @@ impl Reader<'_> {
     }
 
     /// 変数 1 つの条件の成り立つ所。∃・∀ は、正確に消せるときだけ
-    fn formula(&self, f: &Formula, var: &str) -> Option<Line> {
+    pub(crate) fn formula(&self, f: &Formula, var: &str) -> Option<Line> {
         let sets = crate::expand::set_def;
         let [x0, x1, ..] = crate::expand::view_box();
         let ranges = self.dom.into_iter().collect();
@@ -329,7 +329,7 @@ fn plain_number(s: &Span) -> f64 {
 }
 
 /// 所属の判定（SN6）。注記は残さない。2 つ目は、数値の近さで決めたか
-pub(super) fn belongs(p: &Expr, s: &SetE, params: &Params) -> Option<(Answer, bool)> {
+pub(crate) fn belongs(p: &Expr, s: &SetE, params: &Params) -> Option<(Answer, bool)> {
     let before = crate::expand::notes();
     let [x0, x1, ..] = crate::expand::view_box();
     let opts = crate::logic::QuantOptions { samples: 16, view: (x0, x1), coords: vec!["x".into(), "y".into(), "z".into()], ranges: Vec::new() };

@@ -19,7 +19,7 @@ $\lvert\Delta\rvert\to0$・$d(\Delta)\to0$ の表記そのものを一般にや�
 |---|---|---|
 | RL0 | 済み | 分割の値・読み・4 つの空の形。文の表は記録「RL0」。後の作業者は `parser/notation.rs`・`latex.ts` を触らずに、自分のファイルの関数の中身を書く |
 | RL1 | まだ | |
-| RL2 | まだ | |
+| RL2 | 作業中（入口は使える） | 測度の値・集合の大きさ・逆像・外測度・容積・集合の上極限と下極限と、その絵。RL5 が使う入口は記録「RL2」 |
 | RL3 | まだ | |
 | RL4 | まだ | |
 | RL5 | まだ | |
@@ -119,7 +119,57 @@ $\lvert\Delta\rvert\to0$・$d(\Delta)\to0$ の表記そのものを一般にや�
 
 #### RL2
 
-まだ
+2026-12-22、枝 `claude/rl2`。
+
+**作ったもの**（中身は `core/src/views/measure.rs` と `measure/` の 5 つ。テストは `core/tests/view_measure.rs`）
+
+- `sets.rs`: 数直線の集合を「整数・整数でない有理数・無理数」の 3 つの組に分けて、組ごとの区間の並びで持つ（`Classes`）。長さは無理数の組、外容積は 3 つを合わせたもの、
+  内容積は共通部分なので、$\mathbb Q\cap[0,1]$ も $[0,1]\setminus\mathbb Q$ も同じ計算で済む。端は、集合に出てくる等式を解いた式（$\frac\pi6$・$\sqrt c$・$\ln2$）に直す。
+  直せない端は数値のままで、厳密値の欄は出さない
+- `mass.rs`: 測度の値（`Measure` = 部分 `Part` の和）と、集合の大きさ `Mass`。値は計算できる式で持つので、値の欄と厳密値の欄が同じ式から答える
+- `read.rs`: 2.6 の書き方の全部。`tail.rs`: 終わりの無い $\bigcup_n$・$\bigcap_n$・$\limsup A_n$・$\liminf A_n$ を区間の和に。`draw.rs`: 絵
+- 集合の行 $S=f^{-1}([1,4])$・$f^{-1}(B)$・$\limsup A_n$ は今まで誤りだった。集合として引き受け、$x\in S$・$S\cap T$・$\mu(S)$ に使える（$f^{-1}(x)$ の逆関数は変えていない）
+- 番号つきの集合 $A_n$・$A_3$ を集合の位置に書ける（RL0 の「足りない口」）。$[0,\frac1n)$ のような半分開いた区間の列も。$\delta_a(A)$ は、A が集合の名前なら点 a の重み
+- $a_n=\lambda([0,\frac1n]\cup[2,3])$ は数列、$2\lambda(A)+1$ は数の式の行（集合の記号があっても論理式と読まない。`measure::value_row`）
+- ⚙ は「塗る」「点の重みの棒」「覆う段の数」。サンプル 4 個
+
+**ほかの機能から引く入口**（`crate::views::measure::`）
+
+| 関数・型 | 使い方 |
+|---|---|
+| `measure_value(x, &Expr) -> Result<Measure, String>` | 測度の式（名前 `mu`・`2{lambda}+3{delta}_1`・`f_(*)mu`・`{count}`・`P_X`）を値に。`lebint` の引数の測度はこれで読む。`{dx}` は `Measure::lebesgue()` |
+| `Measure { parts, assumed }` | `assumed` は、決めていない μ・ν を長さで読んだときの名前（知らせる文に使う） |
+| `Part { scale, kind, dim, on }` | `scale` 倍・種類・次元（0 は集合に合わせる）・**台**（制限の集合。`None` なら全体） |
+| `Kind::Density(g)` | **密度**。変数は `x`・`y`・`z`。ルベーグ測度は `Num(1)` |
+| `Kind::Point(a)`・`Kind::Points { n, from, to, weight, at }` | **点の重み**（1 つ・番号の列。`to` が `None` なら ∞ まで） |
+| `Kind::Count`・`Cdf`・`Image { map, of }`・`Product(a, b)` | 数える測度・分布関数・写した測度（$\int g\,d(f_*\mu)=\int g\circ f\,d\mu$ なら `map` を中身に入れて `of` で積分）・積 |
+| `measure_of(x, &Measure, &SetE) -> Result<Mass, String>` | 集合の上での測度。`Mass { expr, value, exact, notes }`。`exact` が偽なら `crate::expand::mark_numeric()` を呼び、厳密値を出さない |
+| `size_of(x, &SetE)` | 測度を決めずに、長さ・面積・体積 |
+| `Measure::on(&SetE)`・`scaled(&Expr)`・`plus` | 制限・スカラー倍・和 |
+
+- 引き受けた測度の行の `Claim` には `marks: ["mu%measure"]` が入る。`over_region`（$\int_Af\,d\mu$、A が名前・平面の集合）に印 `by_mu` の名前が来るので、`measure_value(x, &Expr::Var("mu"))` で引ける
+- 厳密値の欄に出すには、`exact_form` の命令の名前に自分のものを足し、計算できる式を返す
+
+**計画との違い**
+
+- 内測度・外測度は、ここで書ける集合がどれも測れる（ボレル）集合なので、値は測度と同じ。違いの出る例は作れないので、「測れる集合なので同じ」と書く
+- 密度に負の所があれば誤りにせず、知らせて符号つきの大きさとして足す。分布関数 $F$ が減る所があるときは誤り
+- 平面のマス目の絵は、$\overline J(A)$・$\underline J(A)$ の行で `cells` を呼ぶ。有理点の集合のようにマスで調べられないものは、絵なしで値だけ
+
+**足りない口・まだのこと**
+
+- $\lambda(\{\sin x>\frac12\})$ のように、周期で終わりなく続く集合は「数値では決められません」（範囲を区切れば出る）。端が振れながら近づく $A_n$（$[0,1+\frac{\sin n}n]$）の上極限も
+- 座標の入った $y=\mu(\{f>x\})$ は、まだ曲線にならない（RL7 の層の積み重ね）。決まっていない文字の誤りになる
+- 積の測度で、長方形でない集合を測れるのは、密度どうしか、片方が点の重みのとき
+- 分布関数の値は、$\lfloor x\rfloor$ が入ると厳密値の欄に出ない（厳密値の道に $\lfloor\cdot\rfloor$ の高い精度の値が無い）
+- 名前に $\rho$ は使えない（座標の名前）
+
+**測った数**
+
+（全体のテストの後で書く）
+
+**手元で見る式**: `\mu=2\lambda+3\delta_1` と `\mu([0,1])`（5）・`\mu([0,1))`（2）。`\lambda(\{x\in[0,2\pi]\mid\sin x>\frac12\})`（$\frac{2\pi}3$）。`\overline{J}(\mathbb Q\cap[0,1])`（1）と `\lambda^*(\mathbb Q\cap[0,1])`（0）の ▶。
+`A_n=[0,1+\frac{(-1)^n}2]` と `\lambda(\limsup_{n\to\infty}A_n)`（$\frac32$）。`f(x)=x^2`・`S=f^{-1}([1,4])`・`\lambda(S)`（2）。`\nu=f_*(\lambda|_{[0,1]})` と `\nu([0,\frac14])`（$\frac12$）
 
 #### RL3
 
