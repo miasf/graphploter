@@ -133,12 +133,9 @@ fn running_means_do_not_depend_on_the_upper_end() {
     assert_eq!(ten, term(&terms(&rows, 1, 100), 10.0));
     let sheet = Sheet::new(&rows);
     // (k, X_k) の 10 点の平均と一致
-    let r = sheet.mesh(2);
-    let p: Vec<[f32; 3]> = r.positions().chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
-    let mut ks: Vec<(i64, f64)> = p.iter().filter(|p| p[0].is_finite()).map(|p| (p[0].round() as i64, p[1] as f64)).collect();
-    ks.sort_by_key(|p| p.0);
-    ks.dedup_by_key(|p| p.0);
-    assert_eq!(ks.iter().map(|p| p.0).collect::<Vec<_>>(), (1..=10).collect::<Vec<_>>(), "{}", r.kind());
+    let s = sheet.scene(2);
+    let ks: Vec<(i64, f64)> = s.points.iter().flat_map(|l| l.points.chunks_exact(3)).map(|p| (p[0].round() as i64, p[1])).collect();
+    assert_eq!(ks.iter().map(|p| p.0).collect::<Vec<_>>(), (1..=10).collect::<Vec<_>>(), "{}", s.kind);
     assert!((mean(&ks.iter().map(|p| p.1).collect::<Vec<_>>()) - ten).abs() < 1e-6);
     assert!((sheet.graph(3, &[0.0])[0] - ten).abs() < 1e-7 && (sheet.graph(4, &[0.0])[0] - ten).abs() < 1e-7);
     assert!((sheet.graph(5, &[0.0])[0] - ks[2].1).abs() < 1e-6);

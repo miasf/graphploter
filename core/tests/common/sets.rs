@@ -13,9 +13,10 @@
 //! 端の開閉の 4 通りは `for (range, lo_open, hi_open) in openings("0", "1") { … }`（`range` は `(0,1]` など）
 #![allow(dead_code)]
 
-use graph_core::equation::Space;
+use graph_core::equation::{Plot, Space};
 use graph_core::eval::Params;
 use graph_core::expand::{install, Defs};
+use graph_core::scene::Scene;
 use graph_core::{definitions, mesh, plot, MeshResult};
 
 pub type P3 = [f64; 3];
@@ -120,9 +121,13 @@ impl Sets {
     /// 行を読んだ種類の文（注記つき）か、誤りの文
     pub fn read(&self, row: &str) -> Result<String, String> {
         mesh::set_fixed_timing(true);
+        self.look(row).map(|l| l.kind)
+    }
+
+    fn look(&self, row: &str) -> Result<graph_core::views::Look, String> {
         let params: Params = self.params.iter().map(|(n, v)| (n.clone(), num_complex::Complex64::new(*v, 0.0))).collect();
         let _defs = install(Defs::parse(&self.defs.join("\n"), &params));
-        graph_core::views::look(row, &params, &Space::standard(), self.view, self.flat, "").map(|l| l.kind)
+        graph_core::views::look(row, &params, &Space::standard(), self.view, self.flat, "")
     }
 
     /// 誤りの文（誤りにならなければ落ちる）
@@ -150,9 +155,13 @@ impl Sets {
         .unwrap_or_else(|_| panic!("{row} が描けない"))
     }
 
-    /// 描いた形
+    /// 描いた形（番号で並べる族などの、機能の絵（`Scene`）の点・線・塗りも入る）
     pub fn shape(&self, row: &str) -> Shape {
-        shape_of(self.mesh(row))
+        let m = self.mesh(row);
+        match self.look(row).map(|l| l.plot) {
+            Ok(Plot::Scene(s)) => scene_shape(m, &s),
+            _ => shape_of(m),
+        }
     }
 
     /// 点ごとに、集合に入るか（所属の行 `点∈集合` の答え）
@@ -342,8 +351,35 @@ fn odd_ends(ends: Vec<P3>) -> Vec<P3> {
     found.into_iter().filter(|(_, n)| n % 2 == 1).map(|(p, _)| p).collect()
 }
 
-fn shape_of(mut m: MeshResult) -> Shape {
+fn shape_of(m: MeshResult) -> Shape {
     let (pos, idx) = (m.positions(), m.indices());
+    measure(m, pos, idx)
+}
+
+/// 機能の絵を、計算エンジンの頂点の並びの形（点は同じ点 2 つ・線は NaN で切る・塗りは三角形）に直して測る
+fn scene_shape(m: MeshResult, s: &Scene) -> Shape {
+    let flat = |v: &[f64]| v.iter().map(|&c| c as f32).collect::<Vec<f32>>();
+    let mut lines: Vec<f32> = Vec::new();
+    for l in &s.lines {
+        lines.extend(flat(&l.points));
+        lines.extend([f32::NAN; 3]);
+    }
+    for p in s.points.iter().flat_map(|l| l.points.chunks_exact(3)) {
+        lines.extend(flat(p));
+        lines.extend(flat(p));
+        lines.extend([f32::NAN; 3]);
+    }
+    let fills: Vec<f32> = s.fills.iter().flat_map(|l| flat(&l.points)).collect();
+    if fills.is_empty() {
+        return measure(m, lines, Vec::new());
+    }
+    let triangles = (0..fills.len() as u32 / 3).collect();
+    let (mut points, mut ends) = (Vec::new(), Vec::new());
+    let solid = split_lines(&lines, &mut points, &mut ends);
+    Shape { points: sorted(points), ends: sorted(odd_ends(ends)), solid, ..measure(m, fills, triangles) }
+}
+
+fn measure(mut m: MeshResult, pos: Vec<f32>, idx: Vec<u32>) -> Shape {
     let (outline, dashed, holes, marks, extra) = (m.take_outline(), m.take_outline_dashed(), m.take_holes(), m.take_marks(), m.take_extra());
     let mut h = 0xcbf2_9ce4_8422_2325u64;
     let bits = pos.iter().chain(&outline).chain(&dashed).chain(&holes).chain(&marks).chain(&extra).map(|v| v.to_bits());

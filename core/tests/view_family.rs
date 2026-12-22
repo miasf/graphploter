@@ -352,3 +352,14 @@ fn unfinished_work_is_told_and_continued() {
     assert!(data.len() > whole.lines[0].points.len());
     assert!(data.iter().zip(&whole.lines[0].points).all(|(a, b)| *a == *b as f32 || (a.is_nan() && b.is_nan())));
 }
+
+#[test]
+fn a_changed_definition_makes_a_new_family() {
+    // 行の文が同じでも、使う定義が変われば前の絵を返さない（途中を覚える鍵に定義の中身が入る。`Row::key`）
+    let top = |def: &str| {
+        let s = Sheet::new(&[def, "⦃(t,f(t)+k)∣0<=t<=1,k∈⦃0,1,2⦄⦄"]).scene(1);
+        s.lines[0].points.chunks_exact(3).filter(|p| p[0].is_finite()).map(|p| p[1]).fold(f64::MIN, f64::max)
+    };
+    assert!((top("f(x)=x") - 3.0).abs() < 1e-9);
+    assert!((top("f(x)=5x") - 7.0).abs() < 1e-9);
+}
