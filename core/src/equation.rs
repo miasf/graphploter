@@ -3297,6 +3297,9 @@ fn slice_into_plane(chains: &[crate::parser::Chain], params: &Params, space: &Sp
         match values {
             Some(vs) => {
                 constant = true;
+                // 数にしたとき使ったパラメータ（√(4 − a²) など）は、行の式から消えるので使ったものに数える
+                // （数えないと、画面は a が動いても、この行の値と図を計算し直さない）
+                crate::expand::note_names(&exprs);
                 let holds = c.rels.iter().enumerate().all(|(k, r)| {
                     let (a, b) = (vs[k], vs[k + 1]);
                     let close = (a - b).abs() <= 1e-12 * a.abs().max(b.abs()).max(1.0);
@@ -7207,7 +7210,7 @@ pub fn eval_constant_with(source: &str, params: &Params) -> Result<(f64, Vec<Str
 /// 10⁻⁹ (‖a‖‖p‖ + |d| + 1) 以内かを確かめる。使えるのは数と定数（π・√ など）だけ（パラメータは誤り）
 pub fn plane_of(source: &str, names: &[String; 3]) -> Result<[f64; 4], String> {
     const NOT_LINEAR: &str = "1 次式で書いてください（例: x+y+z=0）";
-    const NO_PARAMS: &str = "面の式には数だけを使ってください（動かすなら位置のスライダー）";
+    const NO_PARAMS: &str = "面の式には数だけを使ってください。動かすときは、位置の欄に a などのパラメータを書けます";
     let params = Params::new();
     let chains = parse_system_with(source, &crate::expand::names()).map_err(|_| NOT_LINEAR.to_string())?;
     let [chain] = chains.as_slice() else { return Err(NOT_LINEAR.into()) };

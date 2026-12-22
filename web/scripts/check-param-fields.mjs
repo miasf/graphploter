@@ -1,6 +1,6 @@
 // 数だけの欄にパラメータの式を書く（文書 20）の確かめ。開発サーバーを立ててから:
 //
-//   node scripts/check-param-fields.mjs [URL] [--shots 絵の置き場] [--only pc|phone] [--part a1|b|c]
+//   node scripts/check-param-fields.mjs [URL] [--shots 絵の置き場] [--only pc|phone] [--part a1|b|c|sample] [--field 欄の鍵（b・c の欄を 1 つだけ）]
 //
 // 欄の表（FIELDS）の欄ごとに、PC（1400×860・マウス）とスマホ（390×844・指）の幅で:
 //   (1) 欄に文字（a など）を書く → 赤い枠と「a のスライダーを追加」。値は前のまま
@@ -15,6 +15,7 @@
 // PF2（式の ⚙ と行の中の欄。B の 16 種類）は ITEM_FIELDS（場面を開き直して流す。--part b でそれだけ、--part a1 で表示範囲だけ）。
 // PF3（もと type=number の C の 21 種類）も ITEM_FIELDS（c: true。--part c でそれだけ）と checkCExtras（脱出半径の頼み・配色の止まりの付け替えなど）。
 // PF1 の欄（全体の設定の残り A2〜A13）は check-param-fields-pf1.mjs（欄ごとに別の欄のまとまり・パネルを開くので、欄の表と手順を分けた。同じ幅のページをもう 1 つ開いて流す）。
+// PF4（サンプル「断面の位置を a で」）は checkSample（--part sample でそれだけ）。全部の欄を流すと PC・スマホで 30 分ほどかかる（背景で流す）。
 // ブラウザは自分で起こしたものだけ閉じる（Chrome をまとめて止めない）
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
@@ -30,12 +31,15 @@ let part = null
 let from = null
 /** PF3: 欄の表を飛ばして checkCExtras だけ流す（直している途中の確かめ用） */
 let extrasOnly = false
+/** PF4: 欄の表の 1 つだけ流す（--field 鍵。揺れる欄を繰り返して確かめる用） */
+let onlyField = null
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--shots') shots = args[++i]
   else if (args[i] === '--only') only = args[++i]
   else if (args[i] === '--part') part = args[++i]
   else if (args[i] === '--from') from = args[++i]
   else if (args[i] === '--extras-only') extrasOnly = true
+  else if (args[i] === '--field') onlyField = args[++i]
   else url = args[i]
 }
 const withStats = url.includes('?') ? `${url}&framestats=1` : `${url.replace(/\/?$/, '/')}?framestats=1`
@@ -533,7 +537,7 @@ async function checkItemFields(browser, mode, summary) {
   const near = (x, y) => typeof x === 'number' && Math.abs(x - y) <= 1e-9 * Math.max(1, Math.abs(y))
   const fromIndex = from ? ITEM_FIELDS.findIndex((f) => (f.name ?? f.key) === from) : 0
   // --part b は B の欄だけ、--part c は C の欄（PF3）だけ
-  for (const f of ITEM_FIELDS.slice(Math.max(0, fromIndex)).filter((f) => !extrasOnly && (part === 'c' ? f.c : part === 'b' ? !f.c : true))) {
+  for (const f of ITEM_FIELDS.slice(Math.max(0, fromIndex)).filter((f) => !extrasOnly && (!onlyField || (f.name ?? f.key) === onlyField) && (part === 'c' ? f.c : part === 'b' ? !f.c : true))) {
     const L = 'a'
     const expr = (f.expr ?? ((l) => l))(L)
     const val = f.value ?? ((v) => v)
@@ -544,7 +548,7 @@ async function checkItemFields(browser, mode, summary) {
     const before = await valueOf(latex, f.key)
     // (1) 文字を書く → 赤い枠とボタン、値は前のまま
     await write(f, expr)
-    let st = await waitFor(`${tag} (1) 誤り`, async () => {
+    await waitFor(`${tag} (1) 誤り`, async () => {
       const r = await rowState(latex)
       return r?.exprs[f.key] === expr && r.state[f.key] && 'error' in r.state[f.key] ? r : null
     })
@@ -744,6 +748,158 @@ async function checkItemFields(browser, mode, summary) {
   await page.close()
 }
 
+// ---- PF4: サンプル「断面の位置を a で」（D11） ----
+// 開くと 2D の切り口の位置の欄が a の式で、a が ▶ で動き、切り口の円の半径（曲線の頂点から測る）が値の行 √(4−a²) と 10⁻³ 以内で一緒に動く。
+// ほかのサンプルを開くと、位置の式は外れる。保存して開き直すと式が残る
+
+async function checkSample(browser, mode, summary) {
+  const phone = mode === 'phone'
+  const page = await browser.newPage(
+    phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1400, height: 860 } },
+  )
+  const errors = []
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e}`))
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text().slice(0, 300))
+  })
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('pf-cleared')) {
+      localStorage.clear()
+      sessionStorage.setItem('pf-cleared', '1')
+    }
+  })
+  const open = async () => {
+    await page.goto(withStats)
+    await page.locator('main.viewer canvas').waitFor()
+    await page.waitForFunction(() => !!window.__viewer && !!window.__view2d)
+    await page.waitForTimeout(800)
+  }
+  const fields = () => page.evaluate(() => window.__view2d().fields)
+  const flat = () => page.evaluate(() => window.__view2d().flat)
+  const waitFor = async (what, fn, ms = 15000) => {
+    const t0 = Date.now()
+    for (;;) {
+      const v = await fn()
+      if (v) return v
+      if (Date.now() - t0 > ms) throw new Error(`${mode}: ${what} にならない`)
+      await page.waitForTimeout(100)
+    }
+  }
+  const press = async (locator) => {
+    await locator.first().scrollIntoViewIfNeeded()
+    await page.waitForTimeout(phone ? 600 : 100)
+    if (phone) {
+      const b = await locator.first().boundingBox()
+      await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2)
+    } else await locator.first().click()
+    await page.waitForTimeout(400)
+  }
+  const openSample = async (query) => {
+    await page.fill('aside.panel input[placeholder*="検索"]', query)
+    await page.waitForTimeout(500)
+    await press(page.locator('aside.panel button.chip:visible', { hasText: query }))
+  }
+  /** 円（2 つ目の行の曲線）の頂点の原点からの距離の平均と最大のずれ（描いた線 LineSegments2 の instanceStart。曲線の無い間は null） */
+  const radius = () =>
+    page.evaluate(() => {
+      const v = window.__view2d()
+      const circle = v.ids.find((x) => x.latex === 'x^2+y^2+z^2=4')
+      const p = circle && window.__viewer.plots.get(circle.id)
+      const s = p?.line?.geometry?.attributes?.instanceStart
+      if (!s || s.count < 8) return null
+      let sum = 0
+      let lo = Infinity
+      let hi = -Infinity
+      for (let i = 0; i < s.count; i++) {
+        const r = Math.hypot(s.getX(i), s.getY(i))
+        sum += r
+        lo = Math.min(lo, r)
+        hi = Math.max(hi, r)
+      }
+      return { mean: sum / s.count, spread: hi - lo, n: s.count }
+    })
+  /** 値の行 √(4−a²) の欄に出ている値（行の最後の数。割り切れない値は「≈ 1.9」、割り切れる値は「= 2」） */
+  const valueText = () =>
+    page.evaluate(() => {
+      const li = [...document.querySelectorAll('aside li[data-item-id]')].find((l) => l.querySelector('math-field')?.value === '\\sqrt{4-a^2}')
+      return li ? /(-?[\d.]+)\s*$/.exec(li.innerText.trim())?.[1] ?? null : null
+    })
+  const slide = (name, v) =>
+    page.evaluate(
+      ([n, x]) => {
+        const r = document.querySelector(`input[type="range"][aria-label="${n} の値"]`)
+        r.value = String(x)
+        r.dispatchEvent(new Event('input', { bubbles: true }))
+        r.dispatchEvent(new Event('change', { bubbles: true }))
+      },
+      [name, v],
+    )
+
+  await open()
+  await openSample('断面の位置を a')
+  const tag = `${mode} サンプル`
+  await waitFor(`${tag}: 位置の式`, async () => (await fields()).exprs['flat.pos.2'] === 'a')
+  assert.equal((await flat()).slice, true, `${tag}: 2D の切り口で開く`)
+  assert.equal((await flat()).plane, 2, `${tag}: xy 平面`)
+  // a の ▶ が始まっている（a の値が動き、切り口の位置が付いていく）
+  const a0 = (await flat()).pos
+  await waitFor(`${tag}: a の ▶`, async () => (await flat()).pos !== a0)
+  assert.equal(await page.locator('button.play[aria-label="a を止める"]').count(), 1, `${tag}: a が ▶ で動いている`)
+  const movedAt = (await flat()).changes
+  await page.waitForTimeout(1500)
+  assert.ok((await flat()).changes > movedAt + 5, `${tag}: ▶ の間、切り口の位置が付いていく`)
+  // ▶ の間の 1 回の重さ: 位置の式 1 つの計算と値を入れるまで（中央値）・円（陰関数の曲線）の 1 回の計算（行の説明の ms）
+  {
+    const ms = (await fields()).ms.filter(([n]) => n === 1)
+    const median = (xs) => [...xs].sort((p, q) => p - q)[Math.floor(xs.length / 2)]
+    assert.ok(ms.length >= 10, `${tag}: ▶ で位置の式が動かない（${ms.length} 回）`)
+    const circle = await page.evaluate(() => /(\d+) ms/.exec(window.__view2d().infos[1])?.[1])
+    summary.push(`${tag}: ▶ の間の位置の式 ${ms.length} 回。1 回の中央値: 計算 ${median(ms.map((r) => r[1])).toFixed(3)} ms・値を入れるまで ${median(ms.map((r) => r[2])).toFixed(3)} ms（円の 1 回の計算 ${circle} ms）`)
+  }
+  if (shots) await page.screenshot({ path: join(shots, `${mode}-sample-playing.png`) })
+  // 止めて、a をいくつかの値にして、円の半径と √(4−a²) の差を測る
+  await press(page.locator('button.play[aria-label="a を止める"]'))
+  assert.equal(await page.locator('button.play[aria-label="a を止める"]').count(), 0, `${tag}: a の ▶ が止まらない`)
+  const rows = []
+  for (const a of [-1.6, 0, 1.2, 1.9]) {
+    await slide('a', a)
+    const want = Math.sqrt(4 - a * a)
+    const r = await waitFor(
+      `${tag}: a = ${a} の円の半径 ${want.toFixed(4)}`,
+      async () => {
+        const f = await flat()
+        const c = await radius()
+        return c && Math.abs(f.pos - a) < 1e-9 && Math.abs(c.mean - want) <= 1e-3 && c.spread <= 2e-3 ? { c, f } : null
+      },
+      20000,
+    )
+    const shown = await waitFor(`${tag}: a = ${a} の値の行（今 ${await valueText()}・行 ${await page.evaluate(() => JSON.stringify([...document.querySelectorAll('aside li[data-item-id]')].map((l) => l.innerText.slice(-50))))}）`, async () => {
+      const t = await valueText()
+      return t !== null && Math.abs(Number(t) - want) <= 1e-3 ? t : null
+    })
+    rows.push(`a = ${a}: 円の半径 ${r.c.mean.toFixed(5)}（頂点 ${r.c.n} 個・ばらつき ${r.c.spread.toExponential(1)}）・√(4−a²) = ${want.toFixed(5)}・値の行 ≈ ${shown}`)
+  }
+  await slide('a', 1.2)
+  await waitFor(`${tag}: 1.2 に戻す`, async () => Math.abs((await flat()).pos - 1.2) < 1e-9 && Math.abs(Number(await valueText()) - 1.6) <= 1e-3)
+  if (shots) await page.screenshot({ path: join(shots, `${mode}-sample-a1.2.png`) })
+  summary.push(`${tag}: ▶ で位置が付いていく。止めて測ると円の半径と √(4−a²) の差は 10⁻³ 以内（${rows.join(' / ')}）`)
+
+  // 保存して開き直しても式が残り、a の値の位置になる
+  await page.waitForTimeout(900)
+  await open()
+  const re = await waitFor(`${tag}: 開き直して式`, async () => ((await fields()).exprs['flat.pos.2'] === 'a' ? await flat() : null))
+  assert.ok(Math.abs(re.pos - 1.2) < 1e-9, `${tag}: 開き直した位置 ${re.pos}`)
+  summary.push(`${tag}: 保存して開き直すと位置の式 a が残り、位置は a = 1.2 のまま`)
+
+  // 位置の式を決めていない別のサンプルを開くと式は外れる
+  await openSample('球の中の密度')
+  await waitFor(`${tag}: 式が外れる`, async () => !('flat.pos.2' in (await fields()).exprs))
+  summary.push(`${tag}: 別の断面のサンプルを開くと位置の式は外れる`)
+  assert.deepEqual(errors, [], `${tag}: console の誤り`)
+  summary.push(`${tag}: console の誤り 0`)
+  await page.close()
+}
+
 const browser = await chromium.launch({
   ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
   args: ['--enable-unsafe-swiftshader'],
@@ -752,7 +908,7 @@ const summary = []
 try {
   for (const mode of ['pc', 'phone']) {
     if (only && only !== mode) continue
-    if (part === 'b' || part === 'c') continue
+    if (part === 'b' || part === 'c' || part === 'sample') continue
     const phone = mode === 'phone'
     const page = await browser.newPage(
       phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1400, height: 860 } },
@@ -1002,7 +1158,9 @@ try {
     summary.push(...(await checkPanelFields(browser, mode, { url: withStats, shots })))
   }
   // PF2: 式の ⚙ と行の中の欄
-  if (part !== 'a1') for (const mode of ['pc', 'phone']) if (!only || only === mode) await checkItemFields(browser, mode, summary)
+  if (part !== 'a1' && part !== 'sample') for (const mode of ['pc', 'phone']) if (!only || only === mode) await checkItemFields(browser, mode, summary)
+  // PF4: サンプル「断面の位置を a で」
+  if (!part || part === 'sample') for (const mode of ['pc', 'phone']) if (!only || only === mode) await checkSample(browser, mode, summary)
   for (const s of summary) console.log(s)
   console.log('check-param-fields: すべて通った')
 } catch (e) {

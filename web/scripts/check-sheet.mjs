@@ -12,6 +12,7 @@
 //    グラフのタップの後も入力欄にフォーカスが残り、キーで打てる。設定を開いて閉じた後のキーは、元の入力欄に入る
 // 4. つまみで動かした高さ（開いた時・閉じた時）が、キーボードの開閉の後も戻る。キーボードのままつまみをタップすると、閉じるだけ
 // 5. PC（1280×800・マウス）では、グラフを押すと今までどおり入力欄から外れる
+// 6. 設定のカードの表示範囲の欄に a を書き、「a のスライダーを追加」を押す前後で、シートの上端とカードの上端が同じ（文書 20 の D9）
 //
 // 配置が動いた直後の操作は画面全体のタップの守り（ML3）が捨てるので、操作の前に落ち着くのを待つ（settle）
 import assert from 'node:assert/strict'
@@ -274,6 +275,57 @@ try {
     const s = await settle()
     assert.equal(s.top, tiny.top, 'つまみだけのシートで設定を開くと上端が動いた')
     assert.ok(s.card[1] - s.card[0] >= 170, `つまみだけのシートで設定のカードが低い（${s.card}）`)
+    await tap(page.locator('.settings-card .close'))
+    await settle()
+  }
+  // 6. 数の欄にパラメータを書く（文書 20 の D9）: 設定のカードの表示範囲の欄に a を書いて「a のスライダーを追加」を押す前後で、
+  //    シートの上端もカードの上端も動かない（欄の下の 1 行・ボタンの出入りで、シートもカードも動かさない）
+  console.log('6. 数の欄にパラメータ')
+  {
+    await tap(settingsButton)
+    await page.locator('.settings-card').waitFor()
+    await settle()
+    // 前に開いた項目が残っていることがあるので、表示範囲の欄が無ければ一覧へ戻ってから選ぶ
+    if (!(await page.locator('.settings-card .ranges').count())) {
+      if (await page.locator('.settings-card button.back').count()) {
+        await tap(page.locator('.settings-card button.back'))
+        await settle()
+      }
+      // つまみだけに縮めたシート（4 の終わり）では、項目の一覧は送らないと見えない（送るのは押す前の利用者の操作）
+      const cat = page.locator('.settings-card .cat', { hasText: '表示範囲' })
+      await cat.scrollIntoViewIfNeeded()
+      await settle()
+      await tap(cat)
+    }
+    await settle()
+    const xmax = page.locator('.settings-card .ranges math-field[aria-label="x の最大値"]')
+    await xmax.waitFor({ timeout: 8000 }).catch(async (e) => {
+      console.log('表示範囲の欄が出ない:', JSON.stringify(await page.evaluate(() => document.querySelector('.settings-card')?.innerText.slice(0, 200))), JSON.stringify(await state()))
+      await page.screenshot({ path: process.env.CHECK_SHEET_SHOT ?? 'check-sheet-fail.png' })
+      throw e
+    })
+    const before = await settle()
+    await xmax.evaluate((mf) => {
+      mf.focus()
+      mf.value = 'a'
+      mf.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    })
+    await page.waitForTimeout(300)
+    await xmax.evaluate((mf) => mf.blur())
+    const kbOpen = (await state()).kb
+    if (kbOpen) await closeKey()
+    const button = page.locator('.settings-card .field-line.error button', { hasText: 'a のスライダーを追加' })
+    await button.waitFor()
+    await button.scrollIntoViewIfNeeded()
+    const written = await settle()
+    assert.equal(written.top, before.top, `a を書いて、シートの上端が動いた（${before.top} → ${written.top}）`)
+    assert.equal(written.card[0], before.card[0], `a を書いて、カードの上端が動いた（${before.card[0]} → ${written.card[0]}）`)
+    await tap(button)
+    const added = await settle()
+    assert.equal(added.top, before.top, `「a のスライダーを追加」で、シートの上端が動いた（${before.top} → ${added.top}）`)
+    assert.equal(added.card[0], before.card[0], `「a のスライダーを追加」で、カードの上端が動いた（${before.card[0]} → ${added.card[0]}）`)
+    assert.equal(await page.locator('input[type="range"][aria-label="a の値"]').count(), 1, 'a のスライダーが足されていない')
+    console.log(`  シートの上端 ${before.top}・カードの上端 ${before.card[0]}（書く前・書いた後・ボタンの後で同じ）`)
     await tap(page.locator('.settings-card .close'))
     await settle()
   }
