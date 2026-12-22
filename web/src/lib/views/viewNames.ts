@@ -130,6 +130,9 @@ export function viewDefinitionName(source: string): string | null {
   // 数の並び L = [1, 2, 4]（点の並び P = [(0,1), …] と、座標の名前は別の道）
   const list = /^([A-Za-z]|\{\w+\})(?:_?(\d+))?\s*=\s*\[(?!\s*\()[^\]]*,[^\]]*\]$/.exec(text)
   if (list && !/^[xyzwr]$/.test(list[1])) return plainName(list[1]) + (list[2] ?? '')
+  // 名前つきの商 T = ℝ/ℤ（core/src/views/quotient.rs の claim）
+  const quotient = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*\(*[ℝℤℚℂ][ℝℤℚℂ()^×\d\s]*\//.exec(text)
+  if (quotient) return plainName(quotient[1]) + (quotient[2] ?? '')
   // 端の行 D(i,0) = …・D(0,j) = … は、書いたままの D(i,0)
   const edge = /^([A-Za-z]|\{\w+\})\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*=/.exec(text)
   if (edge && [edge[2], edge[3]].some((a) => /^\d+$/.test(a))) return `${plainName(edge[1])}(${edge[2]},${edge[3]})`

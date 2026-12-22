@@ -34,6 +34,7 @@
   import { wantsPixel, withLineMark } from './lib/views/lineMark'
   import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
+  import { followedViews, sameQuotient } from './lib/views/quotientFollow'
   import { DOMAIN_DRAW_MAX, drawableDomain, loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
   import { inlineKey, restoredInlineIndices, restoredSequenceTable, shownInlineIndices } from './lib/shownViews'
   import {
@@ -1235,7 +1236,28 @@
   function setViewFrame(item: PlotItem, k: number) {
     item.viewFrame = k
     viewerFor(item.id)?.setSceneFrame(item.id, k)
+    // 商の行と類の行の貼る動きは一緒に進める（文書 27 の NQ2）
+    if (item.scene?.feature !== 'quotient') return
+    const same = new Set(sameQuotient(quotientRows(), item.id))
+    for (const it of items) {
+      if (!same.has(it.id) || !it.scene?.frames || it.viewFrame === k) continue
+      it.viewFrame = k
+      viewerFor(it.id)?.setSceneFrame(it.id, k)
+    }
   }
+
+  const quotientRows = () => items.filter((it) => !isAux(it) && !it.param).map((it) => ({ id: it.id, source: engineTextOf(it.latex), view: it.view?.view, visible: it.visible }))
+  /** 類の行 [a]_{ℝ/ℤ} → 同じ図の商の行の見方（文書 27 の NQ2）。変わったら、その行を計算し直す */
+  const quotientViews = $derived(followedViews(quotientRows()))
+  let quotientSeen = new Map<number, string>()
+  $effect(() => {
+    const now = quotientViews
+    const before = quotientSeen
+    quotientSeen = now
+    untrack(() => {
+      for (const it of items) if (it.scene?.feature === 'quotient' && now.get(it.id) !== before.get(it.id)) schedule(it, 0)
+    })
+  })
 
   /** 式の下のボタン（計算エンジンが絵に付けたもの） */
   function runSceneAction(item: PlotItem, a: SceneAction) {
@@ -3987,9 +4009,11 @@
     // 分野ごとの見方の ⚙ の値（文書 25。ほかの定義の行の種などは「@名前 鍵=値」）
     const view = viewRequest(item.view, viewOthers(item, source))
     if (view) req.view = view
+    const follow = quotientViews.get(item.id)
+    if (follow) req.view = `${view ? `${view}\n` : ''}follow=${follow}`
     // 数の集合だけの行（文書 26 の SN5a）: 点の間隔が画素より詰まるかを決める、1 画素の幅
     const shownWidth = flat && VIEW2D ? (ctx ? ctx.compute : flatCompute).viewWidth : null
-    if (shownWidth && target && wantsPixel(source)) req.view = `${view ? `${view}\n` : ''}px=${shownWidth / Math.max(1, target.viewSize()[0])}`
+    if (shownWidth && target && wantsPixel(source)) req.view = `${req.view ? `${req.view}\n` : ''}px=${shownWidth / Math.max(1, target.viewSize()[0])}`
     // 双曲平面の模型（文書 3 の Y0。既定の円板なら付けない）
     if (item.hyperbolicModel === 'upper') req.hyperbolicModel = 1
     // 内部・境界・外部の塗り分け（文書 11 の PT0。2D の領域の行だけ。計算エンジンが外部の三角形も作る）
