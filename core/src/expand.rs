@@ -2855,27 +2855,28 @@ impl<'a> Expander<'a> {
     /// 定義された名前の値（関数）。定義が無ければ None
     pub(crate) fn def_value(&mut self, name: &str) -> Result<Option<Val>, String> {
         let Some(def) = self.defs.get(name).cloned() else { return Ok(None) };
+        let depth = self.stack.len();
         self.enter(name)?;
-        let v = match def {
+        // 誤りのときも、開いた名前を戻す（同じ展開器で別の点を試すと、「自身を使っています」になった）
+        let v = self.opened(name, def);
+        self.stack.truncate(depth);
+        v.map(Some)
+    }
+
+    /// 定義の中身を開いた値（[`Expander::def_value`]）
+    fn opened(&mut self, name: &str, def: Def) -> Result<Val, String> {
+        Ok(match def {
             Def::Function { args, body } => {
                 // 仮引数を #k に置き換え、本体を展開する（本体の中の呼び出しも、ここで展開される）
                 let renamed = body.substitute(&|v: &str| args.iter().position(|a| a == v).map(|k| Expr::Var(arg_name(k))));
                 match self.val(&renamed)? {
                     Val::S(b) => Val::Fn { arity: args.len(), body: b },
-                    Val::Fn { .. } => {
-                        self.stack.pop();
-                        return Err(format!("{name} の値が関数になっています（{name}(x) = g(x) のように書いてください）"));
-                    }
+                    Val::Fn { .. } => return Err(format!("{name} の値が関数になっています（{name}(x) = g(x) のように書いてください）")),
                 }
             }
             Def::Value(e) => self.val(&e)?,
-            Def::Set(_) => {
-                self.stack.pop();
-                return Err(format!("集合 {name} は式の中では使えません（x ∈ {name} や、{name} だけの行で使ってください）"));
-            }
-        };
-        self.stack.pop();
-        Ok(Some(v))
+            Def::Set(_) => return Err(format!("集合 {name} は式の中では使えません（x ∈ {name} や、{name} だけの行で使ってください）")),
+        })
     }
 
     /// 特殊関数と読めるかもしれない呼び出し（[`crate::parser::SUBCALL`]。文書 21 の RD2・D1・D2）。

@@ -216,7 +216,7 @@ pub(crate) struct Pieces {
 }
 
 /// 直積 `{Delta}_1×{Delta}_2` を分割に分ける
-fn factors(e: &Expr) -> Vec<Expr> {
+pub(crate) fn factors(e: &Expr) -> Vec<Expr> {
     match e {
         Expr::Op { op, args } if op == "cross" => args.iter().flat_map(factors).collect(),
         e => vec![e.clone()],
@@ -376,6 +376,40 @@ impl Pieces {
     /// 同じ関数・同じ分割の、割合 s の所を選んだ和
     pub fn with_share(&self, s: f64) -> Pieces {
         Pieces { kind: Kind::Tagged, shared: false, axes: self.axes.iter().map(|a| a.with_share(s)).collect(), ..self.clone() }
+    }
+
+    /// 計算の中の変数の名前（分割ごと。[`Pieces::density`] の式に出る）
+    pub fn names(&self) -> Vec<String> {
+        (0..self.dims()).map(var).collect()
+    }
+
+    /// 分割 d の点の、ふつうの文字
+    pub fn wanted(&self, d: usize) -> &'static [&'static str] {
+        wanted(self.map.is_some(), self.dims(), d)
+    }
+
+    /// 近づく先の積分で足す式 $f(\Phi)\cdot$（小片の大きさの割合）と、それが連続だと言うのに連続であればよい式（関数の値と接ベクトルの成分）
+    pub fn density(&self, x: &mut Expander) -> Result<(Vec<Expr>, Expr), String> {
+        let map = self.map_parts(x)?;
+        let point = map.clone().unwrap_or_else(|| vars(self.dims()));
+        let value = self.f.parts_at(x, &point)?;
+        let Some(map) = map else {
+            let [one] = value.as_slice() else { return Err("関数の値が数ではありません".into()) };
+            return Ok((value.clone(), one.clone()));
+        };
+        let edges = self.tangents(&map)?;
+        let body = measure_expr(self.f.parts.is_some(), &value, &edges);
+        Ok((value.into_iter().chain(edges.into_iter().flatten()).collect(), body))
+    }
+
+    /// 代表点を、今の値に決めた和（分割を替えている間に読んだ、番号の式の代表点を残すため）
+    pub fn fixed(self, x: &mut Expander) -> Option<Pieces> {
+        let mut axes = Vec::new();
+        for a in &self.axes {
+            let tags = (1..=a.nodes.count()).map(|k| a.tag(x, k)).collect::<Result<Vec<Expr>, String>>().ok()?;
+            axes.push(Sum { tags: Tags::Items(tags), ..a.clone() });
+        }
+        Some(Pieces { axes, ..self })
     }
 
     /// 任意の代表点を使うか
@@ -618,7 +652,7 @@ impl Pieces {
     }
 
     /// 関数の値を、まとめて計算できるか（𝟏_ℚ のように点の由来が要る関数は 1 つずつ）
-    pub(super) fn quick(&self, x: &mut Expander) -> bool {
+    pub fn quick(&self, x: &mut Expander) -> bool {
         self.kernel(x).is_ok_and(|k| k.f.is_some())
     }
 

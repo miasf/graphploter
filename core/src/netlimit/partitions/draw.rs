@@ -33,7 +33,7 @@ pub(super) fn scene(row: &Row, x: &mut Expander, net: &Net, a: &Answer, steps: u
         }
     }
     let last = net.next.saturating_sub(1).max(1);
-    s.note(format!("数値判定: |Δ| が δ より小さい分割（今の分割を細かくしたもの・等分・片寄せ・乱数）を、δ = {} から {} まで段ごとに {} 通りずつ調べました", net.power(1), net.power(last), super::plans(net.asked.moved.len()).len()));
+    s.note(format!("数値判定: |Δ| が δ より小さい分割（今の分割を細かくしたもの・等分・片寄せ・乱数）を、δ = {} から {} まで段ごとに {} 通りずつ調べました", net.power(1), net.power(last), net.ways()));
     if let (true, Some(e)) = (net.counts[1] > 0 && !net.own.is_empty(), &net.failed) {
         s.note(format!("値を計算できない分割は除きました（{e}）"));
     } else if let (true, Some(e)) = (net.own.is_empty(), &net.failed) {
@@ -52,10 +52,15 @@ pub(super) fn scene(row: &Row, x: &mut Expander, net: &Net, a: &Answer, steps: u
     s.band = true;
     let levels = levels(net, &ks);
     let show = row.settings.text("show").unwrap_or("");
-    let texts = texts(net, &ks, &levels, show != "none");
-    let mut frames = Frames { name: "δ".into(), times: deltas, at: 0, tracks: Vec::new(), texts };
-    if show != "none" {
-        let part = net.asked.parts.iter().find(|p| p.sum.weight.is_none());
+    let mut frames = Frames { name: "δ".into(), times: deltas.clone(), at: 0, tracks: Vec::new(), texts: Vec::new() };
+    let wide = net.asked.parts.iter().find_map(|p| p.wide.as_ref());
+    let counts = match wide {
+        Some(w) if show != "none" => super::wide::figure(row, x, &net.asked, w, &deltas, &mut s, &mut frames),
+        _ => levels.iter().map(Nodes::count).collect(),
+    };
+    frames.texts = texts(net, &ks, &counts, show != "none", if wide.is_some() { "小片" } else { "小区間" });
+    if show != "none" && wide.is_none() {
+        let part = net.asked.parts.iter().find(|p| p.sum.weight.is_none() && p.wide.is_none());
         let sums: Vec<Option<Sum>> = levels.iter().map(|n| part.filter(|p| p.of == 0).and_then(|p| Asked::placed(p, n, None).or_else(|| reread(x, &net.asked, p, n)))).collect();
         // 今の分割を細かくしたものの、小区間ごとの下限と上限（図の分割と同じものだけ）
         let cells: Vec<Vec<[f64; 2]>> = levels.iter().enumerate().map(|(i, n)| {
@@ -95,7 +100,20 @@ fn reread(x: &mut Expander, asked: &Asked, p: &super::Part, nodes: &Nodes) -> Op
 /// 行の選び方の名前
 fn rule(asked: &Asked) -> Option<String> {
     let p = asked.parts.iter().find(|p| p.sum.kind == Kind::Tagged)?;
-    match &p.sum.tags {
+    if let Some(w) = &p.wide {
+        let mut names: Vec<String> = Vec::new();
+        for r in w.pieces.axes.iter().filter_map(|a| tag_rule(&a.tags)) {
+            if !names.contains(&r) {
+                names.push(r);
+            }
+        }
+        return Some(names.join("・"));
+    }
+    tag_rule(&p.sum.tags)
+}
+
+fn tag_rule(tags: &Tags) -> Option<String> {
+    match tags {
         Tags::Chosen(c) => Some(c.rule.label()),
         Tags::Share(s) => Some(if *s == 0.0 { "左端".into() } else if *s == 1.0 { "右端".into() } else if *s == 0.5 { "真ん中".into() } else { format!("割合 {}", short(*s)) }),
         Tags::Items(_) => Some("並べて書いた点".into()),
@@ -161,12 +179,14 @@ fn every(net: &Net, a: &Answer) -> Option<String> {
             format!("{} の選び方を、数値で確かめました", rules().iter().map(|r| r.label()).collect::<Vec<_>>().join("・"))
         }
     };
+    let wide = net.asked.single().filter(|p| p.wide.is_some()).and_then(|p| p.whole.as_ref()).filter(|i| i.equal == Some(true));
     let why = match (&a.settled, whole) {
+        (Some(_), None) if wide.is_some() => format!("{}・{}", wide.map_or("", |i| &i.reason), a.basis.text()),
         (Some(_), None) => format!("中の和がどれもリーマン積分できるので。{}", a.basis.text()),
         (_, Some(i)) if a.basis != Basis::Numeric || i.equal.is_some() => format!("{}・{}", i.reason, i.basis.text()),
-        _ => sampled(),
+        _ => wide.map_or_else(sampled, |i| format!("{}・{}", i.reason, i.basis.text())),
     };
-    Some(match (&a.any, whole.and_then(|i| i.equal)) {
+    Some(match (&a.any, whole.or(wide).and_then(|i| i.equal)) {
         (Any::None, _) => return None,
         (Any::Same(v), Some(true)) => format!("どの選び方でも同じ値 {} です（リーマン積分できる。{why}）", told(*v)),
         (Any::Same(v), _) => format!("どの選び方でも {} です（{why}）", told(*v)),
@@ -213,6 +233,9 @@ fn line(x: &mut Expander, net: &Net, a: &Answer, outside: Option<bool>) -> Optio
         .parts
         .iter()
         .map(|p| {
+            if let Some(w) = &p.wide {
+                return w.head(x);
+            }
             if !p.sum.written.is_empty() {
                 return Some(form::head(&p.sum));
             }
@@ -281,6 +304,9 @@ fn settled_tex(x: &mut Expander, asked: &Asked, s: &Settled) -> Option<String> {
         .parts
         .iter()
         .map(|p| {
+            if let Some(w) = &p.wide {
+                return w.tex(x);
+            }
             let t = integral_tex(x, &p.sum)?;
             let equal = p.whole.as_ref().is_some_and(|i| i.equal == Some(true));
             // 積分できない関数の上の和・下の和は、上積分・下積分へ
@@ -337,12 +363,12 @@ fn levels(net: &Net, ks: &[usize]) -> Vec<Nodes> {
     out
 }
 
-fn texts(net: &Net, ks: &[usize], levels: &[Nodes], drawn: bool) -> Vec<String> {
+fn texts(net: &Net, ks: &[usize], counts: &[usize], drawn: bool, unit: &str) -> Vec<String> {
     let (own, any) = (cumulative(&net.own), cumulative(&net.any));
     let find = |shells: &[Shell], all: &[(f64, f64)], k: usize| shells.iter().position(|s| s.k == k).map(|i| all[i]);
     let range = |(l, h): (f64, f64)| if told(l) == told(h) { told(l) } else { between(l, h).trim_end().to_string() };
     ks.iter()
-        .zip(levels)
+        .zip(counts)
         .map(|(&k, n)| {
             let mut t = format!("|Δ| < {}: ", net.power(k));
             let mut parts = Vec::new();
@@ -354,7 +380,7 @@ fn texts(net: &Net, ks: &[usize], levels: &[Nodes], drawn: bool) -> Vec<String> 
             }
             t.push_str(&if parts.is_empty() { "まだ調べていません".to_string() } else { parts.join("、") });
             if drawn {
-                t.push_str(&format!("（図は小区間 {} 個）", n.count()));
+                t.push_str(&format!("（図は{unit} {n} 個）"));
             }
             t
         })

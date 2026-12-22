@@ -87,15 +87,27 @@ impl Parser<'_> {
         }
     }
 
-    /// 位置 k の `(` の中が、分割の名前 1 つだけか
+    /// 位置 k の `(` の中が、分割の名前 1 つか、その直積 `{Delta}_1×{Delta}_2` だけか
     fn only_partition(&self, k: usize) -> bool {
         let Some(end) = self.close_of(k).filter(|_| self.at(k) == Some(&Tok::LParen)) else { return false };
-        self.partition_at(k + 1)
-            && match self.at(k + 2) {
-                Some(Tok::Sub) => self.close_of(k + 3) == Some(end - 1),
-                Some(Tok::LParen) => self.close_of(k + 2) == Some(end - 1),
-                _ => end == k + 2,
+        let mut j = k + 1;
+        while self.partition_at(j) {
+            // 名前の後の番号 _(n)・(n) の次
+            let next = match self.at(j + 1) {
+                Some(Tok::Sub) => self.close_of(j + 2),
+                Some(Tok::LParen) => self.close_of(j + 1),
+                _ => Some(j),
+            };
+            let Some(next) = next.map(|e| e + 1) else { return false };
+            if next == end {
+                return true;
             }
+            if next > end || self.at(next) != Some(&Tok::Cross) {
+                return false;
+            }
+            j = next + 1;
+        }
+        false
     }
 
     /// 位置 k の `(` の中の、2 つ目の引数が分割か（`R(f,Δ,ζ)`・`U(f,Δ)`）

@@ -1001,8 +1001,10 @@ pub(crate) fn nodes(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
 /// `mesh(Δ)`・`|Δ|`・`‖Δ‖`・`d(Δ)`・`max_k Δx_k`: 一番広い幅
 pub(crate) fn mesh(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     let [d] = args else { return Err("一番広い幅 mesh(Δ) は、分割 1 つに使ってください".into()) };
-    let n = nodes_of(x, d)?;
-    Ok(Val::S(n.width(n.widest())))
+    // 直積の幅は、どの分割の幅よりも小さくない
+    let widths = super::riemann::pieces::factors(d).iter().map(|d| nodes_of(x, d).map(|n| (n.mesh(), n.width(n.widest())))).collect::<Result<Vec<_>, _>>()?;
+    let widest = widths.into_iter().reduce(|a, b| if b.0 > a.0 { b } else { a });
+    Ok(Val::S(widest.map_or(Expr::Num(f64::NAN), |w| w.1)))
 }
 
 /// `Δx_k`: 幅 $x_k - x_{k-1}$（$1 \le k \le n$）

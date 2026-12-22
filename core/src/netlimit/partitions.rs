@@ -16,6 +16,7 @@
 //! | この下 | 読み取り・計算・判定・式の中の値 [`value`]・外に付いた上限と下限 [`outer`] |
 //! | `partitions/make.rs` | 分割の作り方 |
 //! | `partitions/index.rs` | 番号で変わる分割の $\lim_{n\to\infty}$（$n\to\infty$ と $\lvert\Delta\rvert\to0$ は別のもの） |
+//! | `partitions/wide.rs` | 分割が 2 つ以上の和・図形の上の和（$n$ 重・線・面・流束） |
 //! | `partitions/draw.rs` | 行の文・δ のグラフ・▶ の短冊 |
 
 use std::rc::Rc;
@@ -27,6 +28,7 @@ use crate::timing::{resume, save, Resumed};
 use crate::views::choice::{apart, choices_of, Rule};
 use crate::views::darboux::{integrable, Basis, Integrable};
 use crate::views::partition::{self, name_of, nodes_of, Nodes};
+use crate::views::riemann::pieces::factors;
 use crate::views::riemann::{self, read, Kind, Sum, Tags};
 use crate::views::{Row, Shaped};
 use make::plans;
@@ -34,6 +36,7 @@ use make::plans;
 mod draw;
 mod index;
 mod make;
+mod wide;
 
 pub(crate) use index::sequence_value;
 
@@ -61,6 +64,8 @@ struct Part {
     shares: Option<Rc<[f64]>>,
     /// リーマン積分できるか（重み g の和・まだ計算していなければ `None`）
     whole: Option<Integrable>,
+    /// 種類を広げた和（$n$ 重・線・面・流束）。あれば `sum` は初めの分割の決まりだけで、計算はこちら
+    wide: Option<Box<wide::Wide>>,
 }
 
 /// 読み取った極限
@@ -109,11 +114,15 @@ impl Asked {
         let Some((lefts, body)) = meshes(var, body) else { return Ok(None) };
         let Some((side, to)) = args.split_last() else { return Ok(None) };
         let mut moved: Vec<Moved> = Vec::new();
+        let mut parts = Vec::new();
         for l in lefts {
-            let of = match l {
-                Expr::Op { op, args } if op == "mesh" && args.len() == 1 => &args[0],
+            match l {
+                // 直積の幅 |Δ_1×Δ_2| は、どの分割の幅も 0 へ
+                Expr::Op { op, args } if op == "mesh" && args.len() == 1 => parts.extend(factors(&args[0])),
                 _ => return Err("分割の幅とほかの量を、一緒に近づける極限は、まだ書けません（→ の左は |Δ| だけにしてください）".into()),
-            };
+            }
+        }
+        for of in &parts {
             let Some(name) = name_of(x, of) else {
                 if let Expr::Var(v) = of {
                     if x.params.contains_key(v) {
@@ -149,6 +158,11 @@ impl Asked {
 
     /// 節が、動かす分割の上の和 1 つか
     fn part(&self, x: &mut Expander, e: &Expr) -> Result<Option<Part>, String> {
+        if let Some(w) = wide::Wide::read(self, x, e)? {
+            let sum = Sum { kind: w.pieces.kind, ..w.pieces.axes[0].clone() };
+            let of = w.of.iter().flatten().next().copied().unwrap_or(0);
+            return Ok(Some(Part { sum, of, shares: None, whole: None, wide: Some(Box::new(w)) }));
+        }
         let (sum, of) = match e {
             Expr::Op { op, args } if matches!(op.as_str(), "rsum" | "upsum" | "downsum") && !riemann::is_taken(x, args) => {
                 let Some(of) = args.get(2).and_then(|d| self.place(x, d)) else { return Ok(None) };
@@ -182,7 +196,7 @@ impl Asked {
             _ => return Ok(None),
         };
         let shares = self.shares(x, &sum)?;
-        Ok(Some(Part { sum, of, shares, whole: None }))
+        Ok(Some(Part { sum, of, shares, whole: None, wide: None }))
     }
 
     /// 書き並べた代表点（`ζ=[0.1,0.4,0.9]`）なら、小区間の中の割合
@@ -247,7 +261,7 @@ impl Asked {
         }
         for p in &self.parts {
             chosen |= p.sum.kind == Kind::Tagged;
-            arbitrary |= p.sum.arbitrary();
+            arbitrary |= p.wide.as_ref().map_or_else(|| p.sum.arbitrary(), |w| w.pieces.arbitrary());
         }
         (self.chosen, self.arbitrary) = (chosen, arbitrary);
         if self.parts.iter().any(|p| p.shares.is_some()) {
@@ -321,6 +335,7 @@ impl Asked {
     /// 上の和と下の和の広がりで「どの選び方でも」を調べるか（和 1 つ。有理数だけの集合から選ぶ ζ のときは選び方を替えて試す）
     fn by_extremes(&self) -> bool {
         self.single().is_some_and(|p| match &p.sum.tags {
+            _ if p.wide.is_some() => false,
             _ if p.sum.kind != Kind::Tagged => false,
             Tags::Chosen(c) => c.unrestricted(),
             _ => true,
@@ -361,6 +376,12 @@ impl Asked {
                 apart(rule.cloned(), || {
                     let mut values = Vec::new();
                     for p in &self.parts {
+                        if let Some(w) = &p.wide {
+                            let s = w.on(nodes, rule).map_or_else(|| w.reread(x), Ok)?;
+                            let v = s.value(x)?;
+                            values.push(riemann::number(x, &v)?);
+                            continue;
+                        }
                         let v = match Asked::placed(p, &nodes[p.of], rule) {
                             Some(s) => s.value(x)?,
                             // 番号の式で書いた代表点・ほかの集合から選んだ元は、名前から読み直す
@@ -389,6 +410,11 @@ impl Asked {
     /// 上の和と下の和（と、小区間ごとの下限と上限）
     fn extremes(&self, x: &mut Expander, nodes: &[Nodes]) -> Result<(f64, f64, Cells), String> {
         let p = &self.parts[0];
+        if let Some(w) = &p.wide {
+            let s = w.on(nodes, None).ok_or("上の和・下の和を、別の分割に当てはめられません")?;
+            let e = crate::expand::isolated(|| s.extremes(x))?;
+            return Ok((e.lower, e.upper, Vec::new()));
+        }
         let s = Sum { nodes: nodes[p.of].clone(), ..p.sum.with_share(0.0) };
         let e = crate::expand::isolated(|| s.extremes(x))?;
         Ok((e.lower, e.upper, e.cells))
@@ -412,7 +438,7 @@ impl Asked {
             forms.push(form);
         }
         let frame = self.frame.rewrite(&|n| match n {
-            Expr::Op { op, args } if op == "mesh" && args.first().is_some_and(|a| self.place(x, a).is_some()) => Some(Expr::Num(0.0)),
+            Expr::Op { op, args } if op == "mesh" && args.first().is_some_and(|a| factors(a).iter().all(|a| self.place(x, a).is_some())) => Some(Expr::Num(0.0)),
             _ => None,
         });
         let put = |values: &[Expr], e: &Expr| e.substitute(&|v| v.strip_prefix("#sum").and_then(|i| values.get(i.parse::<usize>().ok()?).cloned()));
@@ -444,6 +470,11 @@ impl Asked {
         let form = forms.into_iter().collect::<Option<Vec<Expr>>>().map(|f| put(&f, &frame));
         Some(Settled { value, form, basis, frame })
     }
+}
+
+/// δ の段の数の既定
+fn usual(asked: &Asked) -> usize {
+    asked.parts.iter().filter_map(|p| p.wide.as_ref()).map(|w| w.steps()).min().unwrap_or(STEPS[usize::from(asked.moved.len() > 1)])
 }
 
 /// 式の中の長い Σ・Π を、項ごとに計算した数にする（ふつうの展開は、項の式を全部並べるので、項の数に限りがある）
@@ -604,7 +635,9 @@ impl Net {
     /// 1 段の計算の並び
     fn tasks(&self) -> Vec<Task> {
         let plans = plans(self.asked.moved.len());
-        let mut out: Vec<Task> = (0..plans.len()).map(Task::Own).collect();
+        // 時間のかかる和（上の和・𝟏_ℚ）は、作り方を減らす: 細かくしたもの・等分・1 か所だけ粗いもの・無理数の点・片方だけ細かい組
+        let slow = self.asked.parts.iter().any(|p| p.wide.as_ref().is_some_and(|w| w.slow));
+        let mut out: Vec<Task> = (0..plans.len()).filter(|j| !slow || [0, 1, 4, 6, 8].contains(j)).map(Task::Own).collect();
         // 選び方の話が、中の和の判定から決まっているか
         let sure = self.asked.parts.iter().all(|p| p.whole.as_ref().is_some_and(|i| i.upper.is_some() && i.lower.is_some()));
         if self.asked.by_extremes() {
@@ -620,6 +653,11 @@ impl Net {
             }
         }
         out
+    }
+
+    /// 1 段で試す分割の作り方の数
+    fn ways(&self) -> usize {
+        self.tasks().iter().filter(|t| matches!(t, Task::Own(_))).count()
     }
 
     /// 計算を 1 つ進める。時間で区切られたら偽（同じ計算を、次の頼みでもう一度）。`last` なら区切らずに計算している
@@ -687,6 +725,10 @@ impl Net {
             if p.whole.is_some() || p.sum.weight.is_some() {
                 continue;
             }
+            if let Some(w) = &p.wide {
+                p.whole = Some(crate::expand::isolated(|| w.integrable(x)));
+                continue;
+            }
             let f = p.sum.f.at(&Expr::Var("x".into()));
             let (a, b) = (p.sum.nodes.expr(0), p.sum.nodes.expr(p.sum.nodes.count()));
             match crate::expand::isolated(|| integrable(x, &f, "x", &a, &b)) {
@@ -722,6 +764,12 @@ impl Net {
                     why.push("ゆっくり近づくので、等分を細かくした値を延ばして決めました".into());
                 }
             }
+            // 延ばせない列は、広がりの真ん中。広がりの桁までにする
+            (None, Verdict::Value(v)) if !line.is_some_and(|l| l == v) && width(&self.own) > 1e-6 * size(&self.own) => {
+                let unit = 10f64.powf(width(&self.own).log10().floor());
+                own = Verdict::Value(partition::plain((v / unit).round() * unit).parse().unwrap_or(v));
+                why.push("近づき方がそろわないので、確かな桁までの値です".into());
+            }
             _ => {}
         }
         if let Verdict::Value(v) = &mut own {
@@ -736,12 +784,24 @@ impl Net {
             basis = s.basis;
             Any::Same(s.value)
         } else {
+            let equal = self.asked.single().is_some_and(|p| p.wide.is_some() && p.whole.as_ref().is_some_and(|i| i.equal == Some(true)));
             let whole = self.asked.single().filter(|_| self.asked.by_extremes()).and_then(|p| p.whole.as_ref());
             match whole.map(|i| (i.lower, i.upper, i.basis)) {
                 Some((Some(l), Some(u), b)) => {
                     basis = b;
                     let (l, u) = (cleaned(l, size(&self.any)), cleaned(u, size(&self.any)));
                     if l == u { Any::Same(l) } else { Any::Differ(l, u) }
+                }
+                // 積分できると分かっていて、値の式だけが無い
+                _ if equal && matches!(own, Verdict::Value(_)) => {
+                    basis = self.asked.parts.iter().filter_map(|p| p.whole.as_ref()).map(|i| i.basis).min().unwrap_or(Basis::Numeric);
+                    let Verdict::Value(v) = own else { unreachable!() };
+                    Any::Same(v)
+                }
+                // 選び方の全部が、この選び方の値へ同じ速さで縮む
+                _ if matches!(own, Verdict::Value(v) if shrinking(&self.any, v)) => {
+                    let Verdict::Value(v) = own else { unreachable!() };
+                    Any::Same(v)
                 }
                 _ => match judge(&self.any, if let Verdict::Value(v) = own { Some(v) } else { None }) {
                     Verdict::Value(v) | Verdict::Infinite(v) => Any::Same(cleaned(v, size(&self.any))),
@@ -844,7 +904,9 @@ fn extrapolated(v: &[f64]) -> Option<f64> {
         .into_iter()
         .filter_map(|s| {
             let [.., a, b] = s.as_slice() else { return None };
-            let d = (b - a).abs();
+            // 偶然に近い 2 つを選ばないよう、その前の差も見る
+            let before = s.len().checked_sub(3).map_or(0.0, |i| 0.1 * (a - s[i]).abs());
+            let d = (b - a).abs().max(before);
             (b.is_finite() && d.is_finite()).then_some((d, *b))
         })
         .min_by(|a, b| a.0.total_cmp(&b.0))
@@ -869,14 +931,14 @@ fn finished(x: &mut Expander, asked: Asked) -> Result<(Net, Answer), String> {
         save(&key, v.clone(), true);
         return Ok(v);
     }
-    let mut steps = STEPS[usize::from(asked.moved.len() > 1)];
+    let mut steps = usual(&asked);
     let mut net = Net::new(asked);
     net.quick = true;
     crate::timing::whole(|| {
         net.judge_sums(x);
         // 値が定理で決まっていれば、確かめは粗い段だけ
         if net.asked.settled(x).is_some_and(|s| s.basis == Basis::Proven) {
-            steps = 6;
+            steps = steps.min(if net.asked.parts.iter().any(|p| p.wide.as_ref().is_some_and(|w| w.slow)) { 4 } else { 6 });
         }
         Partitions { net: &mut net, x }.shell(steps).map(|_| ())
     })?;
@@ -1016,8 +1078,8 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     if !row.draw {
         return Ok(Shaped::Scene(crate::scene::Scene::new("分割の幅が 0 に近づく極限")));
     }
-    let usual = STEPS[usize::from(asked.moved.len() > 1)];
-    let steps = row.settings.number("steps", usual as f64).max(6.0) as usize;
+    let usual = usual(&asked);
+    let steps = row.settings.number("steps", usual as f64).max(usual.min(6) as f64) as usize;
     let key = row.key("netlimit.partitions");
     let job = crate::timing::job();
     let (net, judged) = match resume::<(Net, bool)>(&key) {

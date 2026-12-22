@@ -11,7 +11,7 @@ use super::read::{self, Found};
 use super::{cross, measure, steps, through, wanted, Block, Pieces, Sort, DRAWN};
 use crate::expand::Expander;
 use crate::parser::Expr;
-use crate::scene::{Act, Action, Arrow, InputPoint, Layer, MiniSeries, Palette, Role, Scene, Series, Write, BREAK, P3};
+use crate::scene::{Act, Action, Arrow, Frames, InputPoint, Layer, MiniSeries, Palette, Part, Role, Scene, Series, Target, Track, Write, BREAK, P3};
 use crate::timing::{note_unfinished, resume, save, Resumed};
 use crate::views::partition::{letter_for, nodes_of, short, Nodes};
 use crate::views::{Row, Shaped};
@@ -216,9 +216,89 @@ fn drawn(x: &mut Expander, p: &Pieces) -> Result<Drawn, String> {
     Ok(Drawn { block, n, merged: step.iter().any(|s| *s > 1) })
 }
 
+/// 分割の組ごとの小片の絵を、▶ のコマにして足す（分割の幅が 0 に近づく極限の行。矢印は出さない）
+pub(crate) fn levels(row: &Row, x: &mut Expander, list: &[Pieces], s: &mut Scene, frames: &mut Frames) {
+    let scenes: Vec<Scene> = list
+        .iter()
+        .map(|p| {
+            let mut o = Scene::default();
+            // 描けない段は空のコマ
+            let _ = crate::expand::isolated(|| figure(row, x, p, &mut o));
+            o
+        })
+        .collect();
+    let kinds: [fn(&Scene) -> &Vec<Layer>; 3] = [|s| &s.fills, |s| &s.lines, |s| &s.points];
+    for (kind, layers) in kinds.into_iter().enumerate() {
+        // 層は、名前・色の番号と、その何番目かで見分ける（負の柱は、無い段がある）
+        let mut keys: Vec<(String, u8, usize)> = Vec::new();
+        let find = |s: &Scene, (name, tone, nth): &(String, u8, usize)| layers(s).iter().filter(|l| l.name == *name && l.tone == *tone).nth(*nth).cloned();
+        for s in &scenes {
+            for (i, l) in layers(s).iter().enumerate() {
+                let nth = layers(s)[..i].iter().filter(|o| o.name == l.name && o.tone == l.tone).count();
+                let key = (l.name.clone(), l.tone, nth);
+                if !keys.contains(&key) {
+                    keys.push(key);
+                }
+            }
+        }
+        for key in &keys {
+            let own: Vec<Option<Layer>> = scenes.iter().map(|s| find(s, key)).collect();
+            let n = own.iter().flatten().map(Layer::len).max().unwrap_or(0);
+            let Some(head) = own.iter().flatten().next().filter(|_| n > 0).cloned() else { continue };
+            // コマごとの点の数をそろえる: 塗りはつぶれた三角形、線と点は切れ目
+            let mut data = Vec::with_capacity(3 * n * own.len());
+            let mut values: Vec<f64> = Vec::new();
+            let colored = !head.values.is_empty();
+            for l in &own {
+                let points = l.as_ref().map_or(&[][..], |l| &l.points);
+                data.extend_from_slice(points);
+                let pad = if kind == 0 { points.last_chunk::<3>().copied().unwrap_or([0.0; 3]) } else { BREAK };
+                (points.len() / 3..n).for_each(|_| data.extend(pad));
+                if colored {
+                    let v = l.as_ref().map_or(&[][..], |l| &l.values);
+                    values.extend(v.iter().map(|v| f64::from(*v)));
+                    values.extend(std::iter::repeat_n(v.last().map_or(0.0, |v| f64::from(*v)), n - v.len()));
+                }
+            }
+            let mut layer = Layer { points: data[..3 * n].to_vec(), values: values.iter().take(n).map(|v| *v as f32).collect(), ..head };
+            if colored {
+                // どのコマでも同じ色の目盛り
+                let ends = own.iter().flatten().flat_map(|l| &l.values).filter(|v| v.is_finite()).fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| (a.min(f64::from(*v)), b.max(f64::from(*v))));
+                if own.iter().flatten().any(|l| l.palette == Palette::Diverging) {
+                    layer.palette = Palette::Diverging;
+                } else if ends.0 < ends.1 {
+                    layer.range = Some(ends);
+                }
+            }
+            let target = match kind {
+                0 => Target::Fills(s.fill(layer)),
+                1 => Target::Lines(s.line(layer)),
+                _ => Target::Points(s.point(layer)),
+            };
+            if own.len() > 1 {
+                frames.tracks.push(Track { target, part: Part::All, data });
+                if colored {
+                    frames.tracks.push(Track { target, part: Part::Values, data: values });
+                }
+            }
+        }
+    }
+}
+
 /// 柱・短冊・小片・矢印と、小さなグラフ
 fn picture(row: &Row, x: &mut Expander, p: &Pieces, out: &mut Scene) -> Result<(), String> {
     crate::expand::isolated(|| {
+        figure(row, x, p, out)?;
+        if row.settings.on("graph", true) && p.kind == Kind::Tagged {
+            out.graphs.extend(refined(row, x, p));
+        }
+        Ok(())
+    })
+}
+
+/// 柱・短冊・小片・矢印
+fn figure(row: &Row, x: &mut Expander, p: &Pieces, out: &mut Scene) -> Result<(), String> {
+    {
         let sort = p.sort()?;
         let shown = match sort {
             Sort::Volume => p.dims() == 2 || p.dims() == 3 && !row.flat,
@@ -244,11 +324,8 @@ fn picture(row: &Row, x: &mut Expander, p: &Pieces, out: &mut Scene) -> Result<(
                 _ => tiles(row, p, &d, bars, out),
             }
         }
-        if row.settings.on("graph", true) && p.kind == Kind::Tagged {
-            out.graphs.extend(refined(row, x, p));
-        }
         Ok(())
-    })
+    }
 }
 
 /// 符号ごとの層にする

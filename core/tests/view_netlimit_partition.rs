@@ -449,3 +449,73 @@ fn a_slider_named_delta_wins() {
     let e = Sheet::new(&[&format!("{TO0} 3")]).param("Delta", 0.5).error(0);
     assert!(e.contains("近づける変数が決まりません"), "{e}");
 }
+
+// ---------------------------------------------------------------- 種類を広げた和（n 重・線・面・流束。RL9 とのつなぎ）
+
+const TO00: &str = "@mlim((abs( {Delta}_1 ),abs( {Delta}_2 )),(0,0))";
+const PRODUCT: &str = "@mlim((abs( {Delta}_1×{Delta}_2 )),(0))";
+const PLANE: [&str; 5] = ["f(x,y)=x^(2)y", "{Delta}_1={partition}([0,1],2)", "{Delta}_2=[0,0.3,1]", "{xi}_(i)∈[x_(i-1),x_(i)]", "{eta}_(j)∈[y_(j-1),y_(j)]"];
+const SUM2: &str = "R(f,{Delta}_1×{Delta}_2,({xi},{eta}))";
+
+#[test]
+fn double_sums() {
+    // ∫_0^1∫_0^1 x²y dx dy = 1/3 · 1/2
+    for to in [TO00, PRODUCT] {
+        for sets in [&[][..], &[("@xi pick", "any"), ("@eta pick", "any")]] {
+            let s = scene(&PLANE, &format!("{to} {SUM2}"), sets);
+            has(&s, "どの選び方でも");
+            has(&s, "証明ずみ");
+            has(&s, "\\int_{0}^{1}\\int_{0}^{1}x^{2}y\\,dx\\,dy=\\frac{1}{6}");
+            assert!(s.frames.is_some_and(|f| f.times.len() == 7 && !f.tracks.is_empty()), "小片が細かくなる ▶");
+        }
+        near(value(&PLANE, &format!("{to} {SUM2}"), &[]), 1.0 / 6.0, 1e-9);
+    }
+    near(value(&PLANE, &format!("{TO00} L(f,{{Delta}}_1×{{Delta}}_2)"), &[]), 1.0 / 6.0, 1e-9);
+}
+
+#[test]
+fn only_one_of_two_widths_goes_to_zero() {
+    // Σ_j の側は [0, 0.3, 1] のまま: 1/3 · Σ η_j Δy_j。真ん中なら 1/2、左端なら 0.21、右端なら 0.79
+    let s = scene(&PLANE, &format!("@mlim((abs( {{Delta}}_1 )),(0)) {SUM2}"), &[]);
+    has(&s, "選び方で 0.07 から 0.26 まで変わります");
+    assert!(!notes(&s).contains("\\int"), "積分ではない: {}", notes(&s));
+}
+
+#[test]
+fn width_of_a_product() {
+    // 一番広い辺
+    near(Sheet::new(&["{Delta}_1={partition}([0,1],2)", "{Delta}_2=[0,0.3,1]", "y=abs( {Delta}_1×{Delta}_2 )"]).graph(2, &[0.0])[0], 0.7, 1e-12);
+}
+
+#[test]
+fn curves_and_surfaces() {
+    let half = ["{Delta}={partition}([0,pi],4)", "{tau}_(k)∈[t_(k-1),t_(k)]"];
+    // 半円の長さ・その上の (−y, x) の線積分はどちらも π
+    for f in ["1", "(-y,x)"] {
+        let row = format!("@mlim((abs( {{Delta}} )),(0)) R({f},{{Delta}},{{tau}};( cos t, sin t))");
+        near(value(&half, &row, &[]), std::f64::consts::PI, 1e-9);
+        has(&scene(&half, &row, &[]), "証明ずみ");
+    }
+    // 単位球の面積と、(x, y, z) の流束はどちらも 4π
+    let ball = ["S(u,v)=( sin u cos v, sin u sin v, cos u)", "{Delta}_1={partition}([0,pi],4)", "{Delta}_2={partition}([0,2pi],8)", "{sigma}_(i)∈[u_(i-1),u_(i)]", "{tau}_(j)∈[v_(j-1),v_(j)]"];
+    for f in ["1", "(x,y,z)"] {
+        let s = scene(&ball, &format!("{TO00} R({f},{{Delta}}_1×{{Delta}}_2,({{sigma}},{{tau}});S)"), &[]);
+        has(&s, "12.5664（どの選び方でも）");
+    }
+}
+
+#[test]
+fn a_disk_keeps_only_sure_digits() {
+    // 四分円の面積 π/4 = 0.7854。縁の小片の体積は 0 へ縮むので積分できる。値は、そろわない列から確かな桁までしか言わない（0.789779 と出ていた）
+    let s = scene(&["f(x,y)=@cases(1, x^(2)+y^(2)<=1; 0)", "{Delta}_1={partition}([0,1],2)", "{Delta}_2={partition}([0,1],2)"], &format!("{PRODUCT} R(f,{{Delta}}_1×{{Delta}}_2)"), &[]);
+    has(&s, "0.79（どの選び方でも）");
+    has(&s, "有界で、不連続な所を含む小片の体積の合計が、細かくすると 0 に近づく");
+}
+
+#[test]
+fn double_dirichlet() {
+    let rows = ["f(x,y)= @indicator( @cases(1, x∈ℚ; 0) )", "{Delta}_1={partition}([0,1],2)", "{Delta}_2={partition}([0,1],2)", "{xi}_(i)∈[x_(i-1),x_(i)]", "{eta}_(j)∈[y_(j-1),y_(j)]"];
+    // 極限なしの和は 1（真ん中の点は有理数）。「f の定義が f 自身を使っています」になっていた
+    near(value(&rows, SUM2, &[]), 1.0, 1e-12);
+    has(&scene(&rows, &format!("{TO00} {SUM2}"), &[]), "選び方で 0 から 1 まで変わります");
+}
