@@ -251,8 +251,11 @@ impl Names {
                 n.formula(cond);
                 n.formula(body);
             }),
-            Formula::Quant { var, lo, hi, body, .. } => {
-                lo.iter().chain(hi).for_each(|e| self.expr(e));
+            Formula::Quant { var, range, body, .. } => {
+                // 範囲の中の名前は量化の外の名前
+                if let Some(s) = range {
+                    self.set(s);
+                }
                 self.bind(vec![var.clone()], |n| n.formula(body));
             }
         }

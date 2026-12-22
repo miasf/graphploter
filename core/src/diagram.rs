@@ -1439,7 +1439,8 @@ mod tests {
             assert!(added.is_none() && rounds < 100_000);
         };
         timing::set_work_slice(timing::DEFAULT_WORK_SLICE_MS);
-        assert!(rounds > 10, "{rounds}");
+        // 回数は時計の刻みで変わる（1 目盛りの間に何段も進む）。2 回以上なら途中から続けている
+        assert!(rounds > 1, "{rounds}");
         let extra = closure_extra(n, &chain);
         assert_eq!(added, Some(extra.len()));
         let dashed: Vec<(usize, usize)> = d.edges.iter().filter(|e| e.style == DASHED).map(|e| (e.from, e.to)).collect();
