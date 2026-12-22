@@ -1350,7 +1350,39 @@ impl LineSet { pub fn union(..); pub fn inter(..); pub fn complement(..); pub fn
 
 ### 後の組（SN15〜SN22）
 
-締め切りの後。始めるときに、下を 5 章の形に広げてから出す。
+締め切りの組が早く終わったので、2026-12-23 から始める（クラウド。共通の決まりは `docs/cloud-notes.md` の「共通の決まり」）。下の一行ずつの説明に、すぐ下の「広げた指示」を足す。
+
+#### 広げた指示（2026-12-23。今の版で 1 つずつ試した結果から）
+
+どれも今は誤りの文で止まる形（黙って違う絵にはならない）。新しい行は集合の印のある文（`A=⦃x∣x∈([0,2])⦄`・`line=true`）で届くので、保存した行の文と両方で試す。
+
+**SN22 数直線の位相 ＋ SN15 の残り**（1 人。枝 `claude/sn22`）
+- 今: $\partial E$・$\overline E$・$E^\circ$・`cl`・`int`（$E=\{x\mid0<x\le1\}$、$\{1,2\}$、$\mathbb Q\cap[0,1]$、$\mathbb Q$、$A\setminus C$）は全部「数直線の集合の ∂・閉包・内部は、まだ描けません」。$A\cup D$（$D$ は平面）は「D は 2 次元の点の集合です…」
+- 作る: 数直線の集合を端つきの並び（`line_set.rs` の `LineSet`・`views/setmath/shape.rs` の `segments`）に直せるときは、端の付け替えで正確に: 閉包（隣り合う区間がつながることも）・内部・境界・外部。結果はまた集合なので、名前を付ける・∈・∪・$\lambda$・⊆ に使える。
+  $\mathbb Q$・無理数の混ざる集合（`measure/sets.rs` の稠密さの判定を使う）: $\overline{\mathbb Q\cap[0,1]}=[0,1]$、内部は空、$\partial\mathbb Q=\mathbb R$。整数・有限集合は内部が空で境界は自分。点の列 $\{\frac1n\}$ の閉包は 0 を足す
+- 相対位相: $\operatorname{int}_{Y}A$・$\operatorname{cl}_{Y}A$・$\partial_YA$（$Y$ は集合の名前か区間）は、$\operatorname{cl}_YA=\overline A\cap Y$、$\operatorname{int}_YA=Y\setminus\overline{Y\setminus A}$ で。平面の集合でも、境界の道が読めるものは同じ式で。「$A$ は $Y$ の中で開・閉・どちらでもない」を説明に
+- 開・閉・開でも閉でもないの文と、長さ（測度）を、数直線の集合の行の説明に（今は平面の領域だけ）。$\bigcup_{k=1}^{3}\{4k^2\}$ だけの行は「x = f(y, z) × 3」の線になる → 数直線の点 3 つに
+- ⚙「段に分けて見せる」: 名前を 2 つ以上使った式 $A\cup(B\setminus C)$ で、$A$・$B$・$C$・途中・結果を 1 段ずつ並べる（数直線だけ。初めは切）
+- 例（手計算）: $\partial(0,1]=\{0,1\}$、$\overline{[0,1)\cup(1,2]}=[0,2]$、その内部 $(0,2)$、$[0,1)$ は $[0,2)$ の中で開、$[1,2)$ は $[0,2)$ の中で閉、$\overline{\{1,2\}}=\{1,2\}$
+
+**SN17 無限の合併・共通部分（平面）と、集合の漸化式**（1 人。枝 `claude/sn17`）
+- 今: 数直線の $\bigcap_{n}(-\frac1n,2+\frac1n)$・$\bigcup_n[\frac1n,n]$・上極限・下極限は正しい（文書 28 の `measure/tail.rs`）。残りは、族の名前を使わない平面の $\bigcap_{n=1}^{\infty}\{(x,y)\mid x^2+y^2\le1+\frac1n\}$・$\bigcup_{n=1}^\infty\{\dots\}$（「添字 n の範囲を…書いてください」。族 $D_n$ を使えば描ける = `views/families.rs` の `quantified`）、
+  平面の族の $\bigcap_{n=1}^\infty$ に入る点が「決められません」、平面の上極限・下極限、漸化式 $C_{n+1}=\frac13C_n\cup(\frac23+\frac13C_n)$、$\{y=nx\mid n\in2\mathbb Z\}$（「n について解けません」。$\{(x,y)\mid y=nx,n\in2\mathbb Z\}$ は描けるが交点の多い点の絵で重い）
+- 作る: 終わりの無い番号の平面の合併・共通部分を、族でない中身も同じ道に。所属は、条件が $n$ について単調なら極限で正確に決め（$\bigcap$ なら極限の不等式を等号つきで）、決められないときだけ今の文。解けない絵は「$n\le N$ まで」と知らせて、時間で区切って続きを足す（数に上限を付けない）
+- 漸化式: `C_0=[0,1]` と `C_{n+1}=\dots C_n\dots` の 2 行で、$C_3$・$C_k$（$k$ はスライダー）が集合になる。中身は $\cup\cap\setminus$ と、文書 26 の SN18 の倍・ずらし（`views/setmath`）。数直線（端は有理数で正確）と平面（写像の像）。段の並べ方 `\operatorname{table}(C,5)`（`views/table.rs`）でも使える。$\lambda(C_k)=(\frac23)^k$ が正確に出る
+- 例（手計算）: $\bigcap_n\{x^2+y^2\le1+\frac1n\}$ は閉じた単位円板で $(1,0)$ が入る。$\bigcap_n\{x^2+y^2<1+\frac1n\}$ も同じ。$\bigcup_n\{x^2+y^2\le1-\frac1n\}$ は開いた円板
+
+**SN19 複素数の集合**（1 人。枝 `claude/sn19`）
+- 今: $\{z\in\mathbb C\mid\dots\}$ の形が、エンジンの文 `⦃z∈ℂ∣…⦄` では全部「集合は {(x, y) | 条件} か…の形で書いてください」。画面から打つと別の道（`complexZ`・`latex.ts`）を通ることがあるので、**まず画面の文で何が届くかを調べる**。$\{z\mid z^4=1\}$ は黙って実数の 2 点になり、$\{z^2\mid\lvert z-1\rvert\le1\}$ は実数の区間になる（$z\in\mathbb C$ と書けば複素の像）
+- 作る: $\{z\in\mathbb C\mid\text{条件}\}$ を平面の領域・曲線・点の集合に（$z=x+iy$ を入れて、今の平面の集合の道へ。開閉・∂・∈・∪・面積もそのまま使える）。$z^n=1$・多項式 $=0$ は解の点（正確な値も説明に）。$\operatorname{Re}$・$\operatorname{Im}$・$\arg$・$\overline z$ を含む条件。$\{f(z)\mid z\in A\}$・$f(A)$（$A$ は複素の領域）は像。$i\in\{\dots\}$・$1+i\in A$ の主張
+- 名前が $z$・$w$・$\zeta$ で $\mathbb C$ を書かない集合は、**今の図を変えずに**「複素数として読む」ボタンを出す（読み替えのボタンの作りは `readAsUnused`・`Action`）
+- 例: $\{z\in\mathbb C\mid z^4=1\}$ は 4 点、$\{z\in\mathbb C\mid\lvert z-1\rvert<\lvert z+1\rvert\}$ は右半平面、$\{z\in\mathbb C\mid\operatorname{Re}(z^2)>0\}$ は 2 つの直角の扇
+
+**SN21 集合の集合・行列の集合 ＋ SN20 の残り**（1 人。枝 `claude/sn21`）
+- 今: $\mathcal P(\{0,1\})$ は「点の図にできません」、$\{\emptyset,\{0\}\}$・$\{0\}\in\mathcal P(\{0,1\})$ は「波括弧は集合です…」、行列の集合 $\{\begin{pmatrix}a&b\\0&a\end{pmatrix}\mid a,b\in\mathbb R\}$ は**「内部エラー」**（まずこれを直す）。$\{(x,y,0)\mid\dots\}\cup\{(0,0,z)\mid\dots\}$ は 3D で描ける（確かめて、だめな組だけ直す）。成分 4 つの集合は「成分の数（3）が、集合の点の成分の数（4）と違います」
+- 作る: 有限集合の冪集合・集合の集合は、要素の並びと個数、包含の図（文書 13 のハッセ図の部品 `diagram/`）。$\{0\}\in\mathcal P(A)$・$\emptyset\subseteq A$・$\{0\}\in\{\emptyset,\{0\}\}$・$|\mathcal P(A)|=2^n$ の判定と値。無限の集合の冪集合は、図にできない理由の文のまま
+- 行列の集合: 動く成分が 1〜3 個なら、その成分の平面・空間の図（どの成分が横・縦かを説明に）。$\det=1$ などの条件つきも。成分 4 つの集合 $\{(x,y,z,w)\mid\dots\}$ は、今の 4 次元の表示（切り口・`docs/plan-stage7b-mixed-dimensions.md`）へ
+- 図にできないものは、誤りでなく**説明と判定**（要素の数・真偽）で答える
 
 今の版で誤りになると確かめた形（2026-12-22。後の組で一緒に直す）: $\{y=nx\mid n\in2\mathbb Z\}$（伸ばした数の集合を番号に使う線の族。SN17）、$\bigcup_{k=1}^{3}\{4k^2\}$ だけの行（数の有限集合の合併。SN15）、有限集合の閉包 $\overline A$（SN22）。
 
