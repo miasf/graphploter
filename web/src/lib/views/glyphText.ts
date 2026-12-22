@@ -3,6 +3,7 @@
 // マスの大きさに合わせて縮み、マスが小さいときは消える（シェーダーの中で決めるので、拡大・縮小で作り直さない）。
 // WebGL の中で描くので、グラフの一覧の小さな絵にも入る
 import * as THREE from 'three'
+import type { Thin } from './labelRuns'
 import type { Rgb } from './sceneColors'
 
 export interface TextRun {
@@ -21,6 +22,8 @@ export interface TextRun {
   px: number
   /** マスの大きさ（図形の座標）。あれば、字はマスに入る大きさまで（px は上限）。8 px より小さくなるマスでは出さない */
   cell?: readonly [number, number]
+  /** 等間隔の並びの 1 つ（行・列の番号）。画面で隣と重なるときは、2 個・4 個…おきに間引く */
+  thin?: Thin | null
 }
 
 const FONT_PX = 40
@@ -105,6 +108,7 @@ attribute vec4 aBox;  // 字の四角の左下（字の大きさ = 1）と、点
 attribute vec4 aFit;  // マスの大きさ・字の並びの幅（字の大きさ = 1）・字の大きさ（CSS の画素）
 attribute vec4 aColor; // sRGB と、縁取りの濃さ
 attribute vec2 aGlyph; // 画像の中のマス
+attribute vec4 aThin;  // 並びの隣までの間隔（図形の座標。0, 0 なら並びでない）・並びの中の番号・いちばん長い字の幅（字の大きさ = 1）
 uniform vec2 uView;
 varying vec2 vUv;
 varying vec4 vColor;
@@ -122,6 +126,12 @@ void main() {
     float h = length((cy.xy / cy.w - c.xy / c.w) * 0.5 * uView);
     font = min(font, min(0.62 * h, 0.84 * w / max(aFit.z, 0.7)));
     if (font < 8.0) font = 0.0;
+  }
+  if (aThin.x + aThin.y > 0.0) {
+    vec4 n = projectionMatrix * modelViewMatrix * vec4(aAt + vec3(aThin.xy, 0.0), 1.0);
+    vec2 gap = max(abs((n.xy / n.w - c.xy / c.w) * 0.5 * uView), vec2(1e-4));
+    float every = min((aThin.w * font + 5.0) / gap.x, 1.1 * font / gap.y);
+    if (every > 1.0 && mod(aThin.z + 0.5, exp2(ceil(log2(every)))) > 1.0) font = 0.0;
   }
   vec2 px = aBox.zw + (aBox.xy + position.xy * ${(CELL / FONT_PX).toFixed(4)}) * font;
   gl_Position = font > 0.0 && c.w > 0.0 ? c + vec4(2.0 * px / uView * c.w, 0.0, 0.0) : vec4(2.0, 2.0, 2.0, 1.0);
@@ -206,6 +216,9 @@ export class GlyphText {
       if (a.generation === before) break
     }
     this.generation = a.generation
+    // 並びの字の幅は、上で置いた字の幅から（同じ字を何度も足さない）
+    const widths = new Map(glyphs.map(({ run, w }) => [run.text, w]))
+    const width = (text: string) => widths.get(text) ?? 0
     const n = glyphs.length
     if (n > this.room || this.room === 0) this.grow(Math.max(16, Math.ceil(n * 1.25)))
     const at = (name: string) => this.geometry.getAttribute(name) as THREE.InstancedBufferAttribute
@@ -216,8 +229,10 @@ export class GlyphText {
       at('aFit').setXYZW(k, run.cell?.[0] ?? 0, run.cell?.[1] ?? 0, w, run.px)
       at('aColor').setXYZW(k, run.color[0], run.color[1], run.color[2], run.halo ? 1 : 0)
       at('aGlyph').setXY(k, g.u, g.v)
+      const t = run.thin
+      at('aThin').setXYZW(k, t?.gap[0] ?? 0, t?.gap[1] ?? 0, t?.k ?? 0, t ? width(t.widest) : 0)
     })
-    for (const name of ['aAt', 'aBox', 'aFit', 'aColor', 'aGlyph']) at(name).needsUpdate = true
+    for (const name of ['aAt', 'aBox', 'aFit', 'aColor', 'aGlyph', 'aThin']) at(name).needsUpdate = true
     this.geometry.instanceCount = n
     this.group.visible = n > 0
   }
@@ -232,7 +247,7 @@ export class GlyphText {
     const g = new THREE.InstancedBufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]), 3))
     g.setIndex([0, 1, 2, 0, 2, 3])
-    for (const [name, size] of [['aAt', 3], ['aBox', 4], ['aFit', 4], ['aColor', 4], ['aGlyph', 2]] as const) {
+    for (const [name, size] of [['aAt', 3], ['aBox', 4], ['aFit', 4], ['aColor', 4], ['aGlyph', 2], ['aThin', 4]] as const) {
       const attr = new THREE.InstancedBufferAttribute(new Float32Array(size * room), size)
       attr.setUsage(THREE.DynamicDrawUsage)
       g.setAttribute(name, attr)

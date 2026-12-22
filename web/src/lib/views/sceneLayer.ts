@@ -15,6 +15,7 @@ import { RASTER_CLASS, RASTER_VALUE } from '../rasterColor'
 import { GlyphText, type TextRun } from './glyphText'
 import { ARROW_HEAD, COLORED_FILL, copyStyle, FILL_ALPHA, inkOn, LINE_SCALE, PALE, paleZero, paletteIndex, paletteTable, POINT_PX, rgbOf, ROLE_ORDER, roleColor, sameStyle, sheetAlpha, valueRange, type Rgb, type SceneStyle as Style } from './sceneColors'
 import { cellAt, cellText, finiteAt, insideTriangle, packSegments, pieceOf, segmentDistance, segmentsBefore, shortNumber, smoothNormals, trackOf, valueLists, weldGroups } from './sceneGeometry'
+import { evenRuns } from './labelRuns'
 import { frameCount, frameOf, part, type SceneCells, type SceneData, type SceneLayer, type SceneRole } from './scene'
 
 type P3 = readonly [number, number, number]
@@ -712,12 +713,14 @@ class SceneView {
     const o = this.origin
     const [row, bg, ink] = [rgbOf(this.s.color), rgbHex(env.background), rgbHex(env.text)]
     const color = (role: SceneRole): Rgb => (role === 'result' || role === 'warn' ? roleColor(role, 0, row, bg) : ink)
+    // 表・格子の見出しの番号は、画面で重なるときに間引く
+    const thin = this.cells ? evenRuns(this.scene.labels) : []
     this.text.set(
       [
         ...(this.cells?.texts() ?? []),
-        ...this.scene.labels.map((l): TextRun => ({
+        ...this.scene.labels.map((l, k): TextRun => ({
           text: l.text, at: [l.at[0] - o[0], l.at[1] - o[1], l.at[2] - o[2]], dx: 8, dy: 11, align: -1, color: color(l.role), halo: true,
-          px: l.role === 'aux' || l.role === 'faint' ? 11 : 13,
+          px: l.role === 'aux' || l.role === 'faint' ? 11 : 13, thin: thin[k],
         })),
         ...(this.arrows?.tags(this.s, env) ?? []),
       ],
