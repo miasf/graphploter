@@ -413,10 +413,11 @@ fn newton(scene: &SetScene, p: P, ks: &[usize], cell: f64) -> (P, bool) {
 /// 原子 j の線（零点の線）は無く、線どうしの交点としては見つからない。孤立した零点（[`mesh::implicit_curve_2d`] の点）は、格子の線の
 /// 近くにあるときしか見つからない（表示範囲 x: −0.3〜1.3・y: −0.4〜1.2、細かさ 150 では、x = 1 が格子の線から 1.3 × 10⁻³ 離れて見つからなかった）。
 /// 線の上の見本の点は、横切る原子を本当の値で計算する（[`SetScene::triples`]）ので、そこは線分の種類のまま途切れず、白丸が付かなかった。
-/// 折れ線の頂点ごとに原子 j の |g| の谷を探し（両隣は許し ε の外。3 点を通る放物線の谷が ε 以下）、黄金分割で詰めて（零点の候補なら
+/// 折れ線の頂点ごとに原子 j の |g| の谷を探し（両側の 16 個までの頂点に許し ε の外のものがある。3 点を通る放物線の谷が ε 以下）、黄金分割で詰めて（零点の候補なら
 /// 線の上へ寄せながら）、j も候補の原子も ε の中になった点を返す
 fn touches_on_lines(scene: &SetScene, cand: Cand, lines: &[Vec<P>], cell: f64) -> Vec<(P, usize, (usize, Vec<usize>))> {
     const MAX_TOUCHES: usize = 256;
+    const TOUCH_WALK: usize = 16;
     let k = match cand {
         Cand::Zero(k) | Cand::Jump(k) | Cand::Pole(k) => k,
     };
@@ -441,7 +442,27 @@ fn touches_on_lines(scene: &SetScene, cand: Cand, lines: &[Vec<P>], cell: f64) -
                     continue;
                 }
                 let (fa, fb, fc) = (a.abs(), b.abs(), c.abs());
-                if !(fb <= fa && fb <= fc && fa.max(fc) > eps) {
+                if !(fb <= fa && fb <= fc) {
+                    continue;
+                }
+                // 谷の両側に ε の外の頂点がある（線に沿ってずっと ε の中なら、同じ線を別の式で書いたもの）。細かい格子では、接する原子の
+                // 隣の頂点も ε の中のことがある（線に接する円の外 $y \ge 0,\ x^2+(y-1)^2 > 1$ の −0.3〜1.3 × −0.4〜1.2・細かさ 300 で、
+                // 接点が頂点の上に来て両隣も ε の中。前は両隣だけを見て谷にせず、白丸が無かった。#374）
+                let rises = |step: isize| {
+                    let mut w = v as isize;
+                    for _ in 0..TOUCH_WALK {
+                        w += step;
+                        let Some(&x) = usize::try_from(w).ok().and_then(|w| g.get(w)) else { return false };
+                        if !x.is_finite() || x * b < 0.0 {
+                            return false;
+                        }
+                        if x.abs() > eps {
+                            return true;
+                        }
+                    }
+                    false
+                };
+                if !(rises(-1) && rises(1)) {
                     continue;
                 }
                 let (d1, d2) = (dist(line[v - 1], line[v]), dist(line[v], line[v + 1]));
@@ -674,7 +695,10 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
                 let arms = seg.1.iter().map(|&i| (src.id, kinds[s0 + i])).collect();
                 specials.push(Special { p, arms, zero, undefined, refine: false });
             }
-            // ほかの原子の線と重なる線分（`0 ≤ x` の x = 0 と、≠ の式の段差の x = 0 など）は、先に引いた線に任せて引かない
+            // ほかの原子の線と重なる線分（`0 ≤ x` の x = 0 と、≠ の式の段差の x = 0 など）は、先に引いた線に任せて引かない。
+            // 重なるかは、線分の中点と 1/4・3/4 の点が全部、先に引いた線に近いかで見る（#375: 中点だけで見ると、先に引いた線を横切る線分も、
+            // 中点がちょうど交点に来ると重なるとして丸ごと引かなかった。正方形 0 ≤ x ≤ 1, 0 ≤ y ≤ 1 の −0.3〜1.3 × −0.4〜1.2・細かさ 150 で、
+            // 線 y = 0・y = 1 の、x = 1 を中点に持つ線分が消え、辺が角の手前で半マス（1.33 × 10⁻³）短く終わった）
             // 種類の続きごとに実線・破線へ
             for (li, line) in lines.iter().enumerate() {
                 let s0 = starts[li];
@@ -682,7 +706,12 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
                 if ns == 0 {
                     continue;
                 }
-                let dup: Vec<bool> = (0..ns).map(|i| is_boundary(kinds[s0 + i]) && drawn.near(mids[s0 + i], dup_tol)).collect();
+                let dup: Vec<bool> = (0..ns)
+                    .map(|i| {
+                        is_boundary(kinds[s0 + i])
+                            && [0.5, 0.25, 0.75].iter().all(|&u| drawn.near(lerp(line[i], line[i + 1], u), dup_tol))
+                    })
+                    .collect();
                 let eff = |kind: EdgeKind, i: usize| if dup[i] { EdgeKind::None } else { kind };
                 let mut mine: Vec<(P, P)> = Vec::new();
                 let mut kind = eff(kinds[s0], 0);
@@ -722,6 +751,13 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
                     pieces.push((from, b, real));
                     for (p, q, kd) in pieces {
                         let e = eff(kd, i);
+                        // 長さの無い小片（線分の中点がちょうど角にあり、中点だけの種類が両側の変わり目に挟まれたもの）は、前の種類のまま続ける。
+                        // 角の点の種類は特別な点が決める（#375: 前は中点が先に引いた線に近い線分を丸ごと引かなかったので隠れていた。
+                        // 閉じた三角形の角 (0, 0) の線 y = 0 の上に、長さ 2.5 × 10⁻¹² の「含まない縁」が残り「開でも閉でもない」になった）
+                        if e != kind && dist(p, q) <= 1e-6 * cell {
+                            run.push(q);
+                            continue;
+                        }
                         if e != kind {
                             flush(&mut run, kind, &mut out, &mut lens);
                             run = vec![p];

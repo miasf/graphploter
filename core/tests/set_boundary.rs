@@ -2495,33 +2495,61 @@ fn squared_sum_ne_zero_leaves_one_hole() {
     }
 }
 
+/// #374・#375 の表示範囲（[`PUNCTURE_VIEWS`] に、接点・角が格子の頂点・線分の中点に乗るもの、拡大したもの、ずらしたものを足す）
+const TOUCH_VIEWS: [[f64; 6]; 10] = [
+    PUNCTURE_VIEWS[0],
+    PUNCTURE_VIEWS[1],
+    PUNCTURE_VIEWS[2],
+    PUNCTURE_VIEWS[3],
+    PUNCTURE_VIEWS[4],
+    PUNCTURE_VIEWS[5],
+    [-0.05, 0.05, -0.04, 0.06, -1.0, 1.0],
+    [-0.37, 1.41, -0.29, 1.17, -1.0, 1.0],
+    [-1.5, 1.5, -1.5, 1.5, -1.0, 1.0],
+    [-10.0, 10.0, -10.0, 10.0, -1.0, 1.0],
+];
+
 /// #374: 線に接する円の外 $y \ge 0,\ x^2+(y-1)^2 > 1$ の接点 (0, 0) は集合に入らないので白丸 1 つ。
-/// 細かさ 300 では、接する原子の許し ε の帯の両端（−0.3〜1.3 × −0.4〜1.2 で ±1.6 × 10⁻³、±3 で ±3 × 10⁻⁴）に 2 つ付く
+/// 前は細かさ 300 で、接する原子の許し ε の帯の両端（−0.3〜1.3 × −0.4〜1.2 で ±1.6 × 10⁻³、±3 で ±3 × 10⁻⁴）に 2 つ付いた
+/// （接する原子を、同じ線を別の式で書いたものと区別せずに ε で「ちょうど 0」にしていた。[`SetScene::touches`]）。
+/// 放物線が線に接する $0 \le y < x^2$ も同じ。対照: 円を閉じると接点は集合に入るので白丸なしで閉集合、線を開くと破線だけで開集合
 #[test]
-#[ignore = "#374: 線に接する円の外の接点の白丸が、細かい格子で接点の両脇に 2 つ付く"]
 fn tangent_circle_leaves_one_hole_at_touch_point() {
-    let src = "y>=0,x^2+(y-1)^2>1";
-    for dom in &PUNCTURE_VIEWS {
-        for res in [40, 80, 150, 300] {
-            let (kind, holes, marks, _, _, _) = punctured_in(src, dom, res);
-            assert_eq!(kind, NEITHER, "{dom:?} {res}");
-            assert!(marks.is_empty(), "{dom:?} {res}: 黒丸 {marks:?}");
-            assert!(holes.len() == 3 && holes[0].abs() < 1e-6 && holes[1].abs() < 1e-6, "{dom:?} {res}: 白丸 {holes:?}");
+    let at_origin = |h: &[f32]| h.len() == 3 && h[0].abs() < 1e-6 && h[1].abs() < 1e-6;
+    for dom in &TOUCH_VIEWS {
+        for res in [40, 80, 150, 300, 500] {
+            for src in ["y>=0,x^2+(y-1)^2>1", "y>=0,y<x^2"] {
+                let (kind, holes, marks, s, _, _) = punctured_in(src, dom, res);
+                assert_eq!(kind, NEITHER, "{src} {dom:?} {res}");
+                assert!(marks.is_empty(), "{src} {dom:?} {res}: 黒丸 {marks:?}");
+                assert!(at_origin(&holes), "{src} {dom:?} {res}: 白丸 {holes:?}");
+                // 線 y = 0 は途切れずに表示範囲の幅いっぱいの実線
+                assert!((s - (dom[1] - dom[0])).abs() < 1e-6 * (dom[1] - dom[0]), "{src} {dom:?} {res}: 実線 {s}");
+            }
+            let (kind, holes, marks, _, d, _) = punctured_in("y>=0,x^2+(y-1)^2>=1", dom, res);
+            assert!(kind == CLOSED && holes.is_empty() && marks.is_empty() && d == 0.0, "閉じた円 {dom:?} {res}: {kind} 白丸 {holes:?} 黒丸 {marks:?} 破線 {d}");
+            let (kind, holes, marks, s, _, _) = punctured_in("y>0,x^2+(y-1)^2>1", dom, res);
+            assert!(kind == OPEN && holes.is_empty() && marks.is_empty() && s == 0.0, "開いた線 {dom:?} {res}: {kind} 白丸 {holes:?} 黒丸 {marks:?} 実線 {s}");
         }
     }
 }
 
 /// #375: 辺の線は角まで届く（実線の長さが周の長さ）。−0.3〜1.3 × −0.4〜1.2 の細かさ 150 では、y = 0・y = 1 の線が x = 1 の手前
-/// 1.33 × 10⁻³（格子の線 x = 1.00133 との差だけ反対側）で終わり、正方形の周が 3.99733 になる
+/// 1.33 × 10⁻³ で終わり、正方形の周が 3.99733 になった（線分の中点がちょうど先に引いた線 x = 1 の上に来ると、重なる線として丸ごと引かなかった）
 #[test]
-#[ignore = "#375: 辺の線が角の手前で格子の端数だけ短く終わる"]
 fn edges_reach_the_corners() {
-    let rows = [("0<=x<=1,0<=y<=1", 4.0), ("⦃(x,y)∣x>=0,y>=0,x+y<=1⦄", 2.0 + 2f64.sqrt())];
+    let rows = [
+        ("0<=x<=1,0<=y<=1", 4.0),
+        ("⦃(x,y)∣x>=0,y>=0,x+y<=1⦄", 2.0 + 2f64.sqrt()),
+        ("1/7<=x<=6/7,1/9<=y<=5/7", 2.0 * (5.0 / 7.0 + (5.0 / 7.0 - 1.0 / 9.0))),
+    ];
     for (src, want) in rows {
-        for dom in &PUNCTURE_VIEWS {
-            for res in [40, 80, 150, 300] {
-                let (kind, _, _, s, d, _) = punctured_in(src, dom, res);
+        // 拡大した表示範囲（角が外に出る）と ±10 は除く
+        for dom in TOUCH_VIEWS.iter().filter(|d| d[0] < 0.0 && d[1] > 1.0 && d[1] < 5.0) {
+            for res in [40, 80, 150, 300, 500] {
+                let (kind, holes, marks, s, d, _) = punctured_in(src, dom, res);
                 assert_eq!(kind, CLOSED, "{src} {dom:?} {res}");
+                assert!(holes.is_empty() && marks.is_empty(), "{src} {dom:?} {res}: 白丸 {holes:?}・黒丸 {marks:?}");
                 assert!((s - want).abs() < 1e-4 && d == 0.0, "{src} {dom:?} {res}: 実線 {s}（正解 {want}）・破線 {d}");
             }
         }
