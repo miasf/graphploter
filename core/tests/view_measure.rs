@@ -62,6 +62,10 @@ fn unfinished_commands_say_so() {
     for text in ["mu ([0,2]∪[3,4])", "{lambda} ([0,1])", "@lebint([0,1]; mu)(x)", "@lpnorm(x,2)", "@esssup(x)", "{length} ([0,1])", "@pointmass(1)"] {
         assert!(error(&[&format!("y={text}")]).contains("準備中"), "{text}: {}", error(&[&format!("y={text}")]));
     }
+    // 集合の記号のある値の行は、条件の行に回らない（= が無くても、+ の中でも）
+    for text in ["mu ([0,2]∪[3,4])", "2 {lambda} (ℚ∩[0,1])+1", "mu (⦃x∣sin x>0⦄)", "{count} (⦃1,2,5⦄)", "@lebint([0,1]∪[2,3]; {dx}; x)(x^(2))"] {
+        assert!(error(&[text]).contains("準備中"), "{text}: {}", error(&[text]));
+    }
     // 区間の和の上の ∫ … dx は、測度の言葉を出さない
     let e = error(&["y=@lebint([0,1]∪[2,3]; {dx}; x)(x^(2))"]);
     assert!(e.contains("準備中") && !e.contains("μ"), "{e}");

@@ -640,18 +640,23 @@ impl Solver<'_, '_> {
 // 式の中での値
 // ---------------------------------------------------------------------------
 
+/// $\Delta_n$ の番号の文字と値。番号の付け方が、行の書き方と合わなければ誤り
+fn family_index(claim: &Claim, spec: &Spec, index: Option<&Expr>, params: &Params) -> Result<Option<(String, Expr)>, String> {
+    let shown = shown_name(claim.name());
+    match (&spec.family, index) {
+        (Some(v), Some(i)) => Ok(Some((v.clone(), i.clone()))),
+        (Some(v), None) if !params.contains_key(v) => Err(format!("{shown} は番号 {v} で変わる分割です（{shown}_4 のように番号を付けてください）")),
+        (None, Some(_)) => Err(format!("{shown} は番号の付いた分割ではありません（点は {}_k と書きます）", spec.letter.as_deref().unwrap_or(LETTER))),
+        _ => Ok(None),
+    }
+}
+
 /// 引き受けた分割の点（`index` は $\Delta_n$ の番号）
 fn nodes_of_claim(x: &mut Expander, claim: &Claim, index: Option<&Expr>) -> Result<Nodes, String> {
     let Some(spec) = spec_of(claim) else { return Err("内部エラー: 分割の行の形".into()) };
     let settings = super::settings().of(claim.name());
-    let shown = shown_name(claim.name());
-    let index = match (&spec.family, index) {
-        (Some(v), Some(i)) => Some((v.clone(), i.clone())),
-        (Some(v), None) if !x.params.contains_key(v) => return Err(format!("{shown} は番号 {v} で変わる分割です（{shown}_4 のように番号を付けてください）")),
-        (None, Some(_)) => return Err(format!("{shown} は番号の付いた分割ではありません（点は {}_k と書きます）", spec.letter.as_deref().unwrap_or(LETTER))),
-        _ => None,
-    };
     let params = x.params;
+    let index = family_index(claim, spec, index, params)?;
     let mut eval = |e: &Expr| x.scalar(e);
     Solver { name: claim.name(), settings: &settings, params, index, eval: &mut eval }.nodes(spec)
 }
@@ -953,9 +958,25 @@ impl<'a, 'r> Axis<'a, 'r> {
 fn row_nodes(row: &Row, claim: &Claim, own: bool, index: Option<Expr>) -> Result<Nodes, String> {
     let spec = spec_of(claim).ok_or("内部エラー: 分割の行の形")?;
     let settings = if own { row.settings.clone() } else { row.settings.of(claim.name()) };
-    let index = index.and_then(|i| spec.family.clone().map(|v| (v, i)));
+    let index = family_index(claim, spec, index.as_ref(), row.params)?;
     let mut eval = |e: &Expr| crate::expand::expand(e, row.params);
     Solver { name: claim.name(), settings: &settings, params: row.params, index, eval: &mut eval }.nodes(spec)
+}
+
+/// 行に書いてある Δ・Δ_1 のうち、決める行もスライダーも無いもの（画面に出す名前）
+fn undefined_delta(text: &str, claims: &Claims, params: &Params) -> Option<String> {
+    let mut rest = text;
+    while let Some(at) = rest.find("{Delta}") {
+        rest = &rest[at + "{Delta}".len()..];
+        let digits: String = rest.strip_prefix('_').map_or(String::new(), |r| r.chars().take_while(char::is_ascii_digit).collect());
+        let name = format!("Delta{digits}");
+        let family = |c: &Claim| spec_of(c).is_some_and(|s| s.family.is_some());
+        let known = claims.get(&name).is_some() || (!digits.is_empty() && claims.get("Delta").is_some_and(family));
+        if !known && !params.contains_key(&name) {
+            return Some(shown_name(&name));
+        }
+    }
+    None
 }
 
 /// 分割の行・分割の名前だけの行・幅の行 `|Δ|`・区間の数の行 `n`
@@ -976,15 +997,14 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
             }
         }
     }
+    if let Some(name) = undefined_delta(text, &defs.views, row.params) {
+        return Err(if text.trim_start().starts_with("{Delta}") && text.contains('=') {
+            "Δ は分割の名前です。Δ=[0, 0.5, 1] のように、増える順の点の並びで書いてください".into()
+        } else {
+            format!("{name} を決める行がありません（{name}=[0, 0.5, 1] のような行を足してください）")
+        });
+    }
     if !any {
-        // 分割の行が無い図の Δ（ほかの読みでは誤り）
-        if text.contains("{Delta}") && !row.params.keys().any(|k| is_delta(k)) {
-            return Err(if text.trim_start().starts_with("{Delta}") && text.contains('=') {
-                "Δ は分割の名前です。Δ=[0, 0.5, 1] のように、増える順の点の並びで書いてください".into()
-            } else {
-                "Δ を決める行がありません（Δ=[0, 0.5, 1] のような行を足してください）".into()
-            });
-        }
         return Ok(Shaped::No);
     }
     let Ok(e) = crate::parser::parse_with(text, &crate::expand::names()) else { return Ok(Shaped::No) };

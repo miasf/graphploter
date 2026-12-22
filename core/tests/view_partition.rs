@@ -2,7 +2,6 @@
 #[path = "common/view.rs"]
 mod view;
 
-use graph_core::equation::Plot;
 use graph_core::scene::{Act, Part, Role, Scene, Write};
 use view::{points, Sheet};
 
@@ -174,6 +173,13 @@ fn delta_without_a_row_is_an_error() {
         assert!(e.contains("Δ を決める行がありません"), "{t}: {e}");
     }
     assert!(Sheet::new(&["{Delta} =3"]).error(0).contains("増える順の点の並び"));
+    // ほかの分割があっても、Δ・Δ_2 を決める行が無ければ同じ（スライダーを足す案内にしない）
+    let e = Sheet::new(&["{Delta}_1 =[0,1]", "abs( {Delta} )"]).error(1);
+    assert!(e.starts_with("Δ を決める行がありません"), "{e}");
+    assert!(Sheet::new(&["{Delta}_1 =[0,1]", "abs( {Delta}_2 )"]).error(1).starts_with("Δ_2 を決める行がありません"));
+    // 番号で変わる分割を、番号無しで使ったとき
+    let e = Sheet::new(&["{Delta}_(n) = {partition} ([0,1],n)", "abs( {Delta} )"]).error(1);
+    assert!(e.contains("Δ_4 のように番号を付けて"), "{e}");
 }
 
 #[test]
