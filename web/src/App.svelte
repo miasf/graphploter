@@ -2114,6 +2114,7 @@
     clearTimeout(timers.get(id))
     timers.delete(id)
     soonTimers.delete(id)
+    paneHandles.delete(id)
     pendingPlot.delete(id)
     latest.delete(id)
     again.delete(id)
@@ -6944,8 +6945,14 @@
   /** 取っ手の動かせる文字が変わった回数（取っ手は Viewer が持っていて $state でないので、小窓を出す点・束ねた文字を決め直す合図にする） */
   let handlesRev = $state(0)
   const handleSigs = new Map<number, string>()
+  /**
+   * 行の動かせる取っ手（最後に置いたもの）。小窓を出す点はこれで決める。Viewer の取っ手（handlesOf）は、結果が届くたびに一度空になってから
+   * 同じものが置き直されるので、その間に決め直すと「点が無い」になり、文字が同じなので合図も出ずに小窓が閉じたままになった
+   */
+  const paneHandles = new Map<number, Handle[]>()
   /** 行の取っ手を置いた: 動かせる取っ手の文字が変わっていれば合図を出す */
   function notePaneHandles(id: number, list: readonly Handle[]) {
+    paneHandles.set(id, list.filter(movable))
     const sig = list.filter(movable).map((h) => (h.kind === 'along' ? h.param : h.params.join(','))).join('|')
     if ((handleSigs.get(id) ?? '') === sig) return
     if (sig) handleSigs.set(id, sig)
@@ -6955,17 +6962,17 @@
   /** 小窓を出す点の行（2D・3D によらない） */
   const paneHostItem = $derived.by(() => {
     void handlesRev
-    return paneHost(items, (id) => viewer?.handlesOf(id) ?? [])
+    return paneHost(items, (id) => paneHandles.get(id) ?? [])
   })
   /** 束ねた文字（小窓を出す点の動かせる取っ手の文字） */
   const paneBound = $derived.by(() => {
     void handlesRev
-    return paneHostItem ? boundNames(viewer?.handlesOf(paneHostItem.id) ?? []) : []
+    return paneHostItem ? boundNames(paneHandles.get(paneHostItem.id) ?? []) : []
   })
   /** 出す場所を決めるときの図の様子（文書 25 の FV14a）: 点の ⚙ を切ってあるか（小窓を選んだ行だけでは開き直さない）・本体が 3D 表示か */
   const paneState = $derived.by(() => {
     void handlesRev
-    return { closed: !paneHostItem && paneClosed(items, (id) => viewer?.handlesOf(id) ?? []), view3d: !flat }
+    return { closed: !paneHostItem && paneClosed(items, (id) => paneHandles.get(id) ?? []), view3d: !flat }
   })
   /** 行の出す場所（小窓を作れたかによらない。⚙ の行・小窓を出すかを決める） */
   const placeWant = (item: PlotItem) => placeOf(item, paneHostItem, paneBound, mapPlace(item), paneState)
@@ -7175,7 +7182,7 @@
   const paneAxes = $derived.by((): [string | null, string | null] | null => {
     void handlesRev
     if (!flat || !paneOpen || !paneHostItem) return null
-    const n = planeAxisNames((viewer?.handlesOf(paneHostItem.id) ?? []).find(movable))
+    const n = planeAxisNames((paneHandles.get(paneHostItem.id) ?? []).find(movable))
     return n[0] === null && n[1] === null ? null : n
   })
   /** 小窓の中のダブルクリック: 欄の範囲（空なら設定の表示範囲）に戻す */
@@ -7239,7 +7246,7 @@
   function paneOptionOf(item: PlotItem): PaneOptionView | undefined {
     void handlesRev
     if (item.param) return undefined
-    const names = boundNames(viewer?.handlesOf(item.id) ?? []).map(prettyName).join(', ')
+    const names = boundNames(paneHandles.get(item.id) ?? []).map(prettyName).join(', ')
     const on = item.pane?.on === true
     if (!on && !names) return undefined
     const host = paneHostItem
