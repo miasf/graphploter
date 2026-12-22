@@ -453,9 +453,9 @@ fn op_real(op: &Op) -> bool {
     }
 }
 
-/// 実数だけの計算（[`Code::chunk_real`]）で試せる命令か（[`op_real`] に、点ごとの極限を足したもの。値は実数か NaN）
+/// 実数だけの計算（[`Code::chunk_real`]）で試せる命令か（[`op_real`] に、点ごとの極限と番号で引く乱数を足したもの。値は実数か NaN）
 fn op_try_real(op: &Op) -> bool {
-    op_real(op) || matches!(op, Op::Limit(..) | Op::Root(..))
+    op_real(op) || matches!(op, Op::Limit(..) | Op::Root(..) | Op::CallN(Func::RandAt, _))
 }
 
 /// 実数だけの計算（[`Code::chunk_real`]）で扱える1引数の関数か
@@ -1236,6 +1236,7 @@ impl Code {
                         *d = pick.map_or(f64::NAN, |i| done[args[i] * w + j]);
                     }
                 }
+                Op::CallN(Func::RandAt, args) => rand_real(args, done, w, dst),
                 Op::CallN(..) => return false,
                 Op::Limit(l, args) => {
                     let cols: Vec<&[f64]> = args.iter().map(|&a| arg(a)).collect();
@@ -1265,6 +1266,15 @@ impl Code {
 fn root_real(m: &crate::relation::implicit::ImplicitRoot, args: &[usize], done: &[f64], w: usize, len: usize, dst: &mut [f64]) {
     let cols: Vec<&[f64]> = args.iter().map(|&a| &done[a * w..a * w + len]).collect();
     m.eval(&cols, dst);
+}
+
+/// 番号で引く乱数の命令（[`Func::RandAt`]。引数 7 つ）を実数の CHUNK で計算する（[`root_real`] と同じ理由で外に置く）
+#[cold]
+#[inline(never)]
+fn rand_real(args: &[usize], done: &[f64], w: usize, dst: &mut [f64]) {
+    for (j, d) in dst.iter_mut().enumerate() {
+        *d = crate::views::random::rand_at_real(&std::array::from_fn(|k| args.get(k).map_or(0.0, |a| done[a * w + j])));
+    }
 }
 
 /// [`root_real`] の複素数の CHUNK の版（座標が実数でない点は NaN）

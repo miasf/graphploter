@@ -141,9 +141,9 @@ fn names_are_reserved_but_the_users_definition_wins() {
         let e = Sheet::new(&["P=[(0,1),(1,2)]", row]).error(1);
         assert_eq!(e, format!("{name} は準備中です"), "{row}");
     }
-    // 分布は ∼ の右だけ
-    assert!(Sheet::new(&["X∼{Exp}(2)"]).error(0).contains("準備中"));
-    assert!(Sheet::new(&["X_(k)∼N(0,1)"]).error(0).contains("準備中"));
+    // 分布の名前は ∼ の右だけ（中身のテストは view_random.rs）
+    assert!(Sheet::new(&["X∼{Exp}(2)"]).kind(0).contains("Exp(2)"));
+    assert!(Sheet::new(&["y={Exp}(2)"]).read(0).is_err());
     // 利用者の定義・スライダーが勝つ
     let sheet = Sheet::new(&["{fit}(x)=x^2", "y={fit}(3)", "{table}(x)=x+1", "y={table}(x)", "{fit}(2)"]);
     assert_eq!(sheet.graph(1, &[0.0]), [9.0]);
@@ -156,13 +156,13 @@ fn names_are_reserved_but_the_users_definition_wins() {
 
 #[test]
 fn probabilities_reach_the_engine() {
-    // latexToText が P(X ≤ 1)・P(X ≤ 1, Y ≤ 1)・P(X ≤ 1 ∣ Y > 0)・𝔼[X²]・𝕍[X] から作る文。読み方の誤りでなく「準備中です」まで届く
-    for (row, what) in [
-        ("@prob(@cases(1,X<=1;0))", "確率 P(…)"), ("y= @prob(@cases(1,(X<=1)∧(Y<=1);0))", "確率 P(…)"), ("4 @prob(@cases(1,U^(2)+V^(2)<=1;0))", "確率 P(…)"),
-        ("@prob(@cases(1,X<=1;0),@cases(1,Y>0;0))", "確率 P(…)"), ("y= @prob(@cases(1,X>x;0))", "確率 P(…)"), ("@mean(X^(2))", "平均 E[…]"), ("y=x @var(X)", "分散 V[…]"),
+    // latexToText が P(X ≤ 1)・P(X ≤ 1, Y ≤ 1)・P(X ≤ 1 ∣ Y > 0)・𝔼[X²]・𝕍[X] から作る文は、どれも読める（値のテストは view_random.rs）
+    for row in [
+        "@prob(@cases(1,X<=1;0))", "y= @prob(@cases(1,(X<=1)∧(Y<=1);0))", "4 @prob(@cases(1,U^(2)+V^(2)<=1;0))",
+        "@prob(@cases(1,X<=1;0),@cases(1,Y>0;0))", "y= @prob(@cases(1,X>x;0))", "@mean(X^(2))", "y=x @var(X)",
     ] {
-        let e = Sheet::new(&["X∼N(0,1)", "Y∼N(0,1)", row]).error(2);
-        assert_eq!(e, format!("{what} は準備中です"), "{row}");
+        let l = Sheet::new(&["X,Y∼N(0,1)", "U,V∼U(0,1)", row]).read(2);
+        assert!(l.is_ok(), "{row}: {:?}", l.err());
     }
     // 自分の関数 P(x) は、今までどおり
     assert_eq!(Sheet::new(&["P(x)=x^2", "y=P(x)"]).graph(1, &[3.0]), [9.0]);
