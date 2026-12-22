@@ -14,6 +14,7 @@ use crate::expand::Def;
 use crate::parser::{uses_i, Expr};
 use crate::scene::{Arrow, Follow, Layer, MiniSeries, Role, Scene, Series, BREAK, P3};
 use crate::timing::{self, Resumed};
+use std::rc::Rc;
 
 /// 曲線・曲面の文字（利用者の文字・スライダーとぶつからない名前）
 const VARS: [&str; 2] = ["#f0", "#f1"];
@@ -60,7 +61,7 @@ struct Curve {
     /// 平面の曲線か（成分が 2 つ）
     plane: bool,
     /// 0〜3 階の導関数
-    orders: [Components; 4],
+    orders: Rc<[Components; 4]>,
     /// 文字の範囲
     range: (f64, f64),
     /// 覚えるときの鍵
@@ -230,8 +231,8 @@ fn find(row: &Row, arg: &Arg, places: usize) -> Result<Shape, String> {
         let es = derivative(&value, vars, &[k])?;
         if complex { Ok(Components::Complex(row.compile(&es[0], vars).map_err(own_words)?)) } else { real(es) }
     };
-    let orders = [made(0)?, made(1)?, made(2)?, made(3)?];
-    let used: Vec<(String, String)> = match &orders[0] {
+    let place = made(0)?;
+    let used: Vec<(String, String)> = match &place {
         Components::Real(ps) => ps.iter().flat_map(Program::used_params).cloned().collect::<Vec<_>>(),
         Components::Complex(p) => p.used_params().to_vec(),
     }
@@ -239,6 +240,13 @@ fn find(row: &Row, arg: &Arg, places: usize) -> Result<Shape, String> {
     .map(|n| (format!("{:?}", row.params.get(&n)), n))
     .collect();
     let key = timing::digest(&[&"frame", &value, &used, &range, &row.coarse]);
+    // 微分した式は覚える（積分で書いた曲線は式が長く、位置 a が動くたびに微分し直すと重い）
+    let shelf = format!("{key} 微分");
+    let orders = match timing::resume::<Rc<[Components; 4]>>(&shelf) {
+        Resumed::Done(o) => o,
+        _ => Rc::new([place, made(1)?, made(2)?, made(3)?]),
+    };
+    timing::save(&shelf, orders.clone(), true);
     Ok(Shape::Curve(Curve { label, plane: complex || value.len() == 2, orders, range, key }))
 }
 
@@ -567,7 +575,8 @@ fn outside(row: &Row, p: P3) -> f64 {
 fn arrow_length(row: &Row, size: f64) -> f64 {
     let w = window(row);
     let times = row.settings.number("length", 1.0);
-    (0.16 * w).min(0.45 * size).max(0.03 * w) * if times > 0.0 { times } else { 1.0 }
+    // 3D は枠が画面より小さく見えるので、少し長く
+    (if row.flat { 0.16 } else { 0.2 } * w).min(0.45 * size).max(0.03 * w) * if times > 0.0 { times } else { 1.0 }
 }
 
 /// 点 p から向き t に進み、向き n に半径 r で曲がる円を、左右に `half` ラジアンずつ（画面の軸で）。
@@ -653,14 +662,22 @@ fn curve_scene(row: &Row, c: &Curve, a: f64) -> Result<Scene, String> {
     // 加速度を接線と法線に分けた大きさ
     let (along, across) = (dot(d2, f.t), f.kappa * f.speed * f.speed);
     if motion && here {
+        // どちらかの分がほとんど無ければ、重なる矢印を 1 本にまとめる
+        let small = 0.03 * length(d2);
+        let whole = match missing {
+            Missing::Normal => "a = aT",
+            Missing::Nothing if along.abs() <= small => "a = aN",
+            Missing::Nothing if across <= small => "a = aT",
+            _ => "a",
+        };
         let (v, acc) = (1.8 * unit / typical(&all.speeds), 1.8 * unit / typical(&all.accelerations));
         if missing != Missing::Tangent {
             put_arrow(row, &mut scene, Role::Main, 1, "v", p, scaled(f.t, v * f.speed), unit);
         }
         if !corner {
-            put_arrow(row, &mut scene, Role::Main, 2, "a", p, scaled(d2, acc), unit);
+            put_arrow(row, &mut scene, Role::Main, 2, whole, p, scaled(d2, acc), unit);
         }
-        if round {
+        if round && whole == "a" {
             put_arrow(row, &mut scene, Role::Aux, 2, "aT", p, scaled(f.t, acc * along), unit);
             put_arrow(row, &mut scene, Role::Aux, 2, "aN", p, scaled(f.n, acc * across), unit);
         }

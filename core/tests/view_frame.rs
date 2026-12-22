@@ -374,6 +374,9 @@ fn velocity_and_acceleration_split() {
     near(len(along) / len(across), 2.0, 1e-13);
     assert!(dot(along, across).abs() < 1e-13);
     has(&s, "速さ 2.2361");
+    // 同じ速さで回る円では、加速度の全部が法線の向き（重なる矢印は 1 本にまとめる）
+    let s = Sheet::new(&["{gamma}(t)=(cos(t),sin(t))", FRAME]).param("a", 1.0).set("arrows", "motion").scene(1);
+    assert_eq!(s.arrows.iter().map(|a| a.tag.as_str()).collect::<Vec<_>>(), ["v", "a = aN"]);
     // 止まる点でも、加速度は描ける
     let s = Sheet::new(&["{gamma}(t)=(t^2,t^3)", FRAME]).param("a", 0.0).set("arrows", "motion").scene(1);
     assert_eq!(s.arrows.iter().map(|a| a.tag.as_str()).collect::<Vec<_>>(), ["a"]);
