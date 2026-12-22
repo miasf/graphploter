@@ -395,6 +395,11 @@ fn matrix_sets_are_drawn_by_their_moving_entries() {
     let line = kind(&[], "⦃⟦1,b;0,1⟧∣b∈[0,2)⦄");
     assert!(line.starts_with("数直線の集合 [0, 2)"), "{line}");
     // どの成分が横・縦か
+    // ベクトルは、動かない成分も座標のまま
+    s.same("⦃⟦a;1⟧∣a∈[0,2]⦄", "⦃(p,1)∣p∈[0,2]⦄");
+    // 動く成分が無ければ、点を打たない
+    let one = scene(&[], "⦃⟦1,2;3,4⟧⦄");
+    assert!(one.points.is_empty() && one.kind.contains("動く成分が無い"), "{}", one.kind);
     let k = kind(&[], "⦃⟦a,b;0,a⟧∣a,b∈ℝ⦄");
     assert!(k.contains("2×2 の行列の集合: 横が (1, 1) 成分 a、縦が (1, 2) 成分 b（(2, 2) 成分は a）"), "{k}");
     // 並べた行列は点

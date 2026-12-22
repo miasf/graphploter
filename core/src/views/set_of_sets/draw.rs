@@ -197,6 +197,8 @@ fn power(place: &Place, s: &mut Scene, base: &[Item]) -> bool {
         for k in 0..=n {
             let c = counts[k].map_or(f64::INFINITY, |c| c as f64);
             let half = if c.is_finite() && widest.is_finite() { (c - 1.0) / 2.0 * step } else { width / 2.0 * level_share(n, k) };
+            // 1 通りの段も、点くらいの長さで見せる
+            let half = half.max(2.0 * place.px);
             bars.extend([place.at([center[0] - half, y(k)]), place.at([center[0] + half, y(k)]), BREAK]);
             let gap = if n > 0 { height / n as f64 / place.px } else { f64::INFINITY };
             // 段が詰まれば、札は間引く

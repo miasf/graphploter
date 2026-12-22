@@ -471,6 +471,10 @@ impl Matrices {
             };
             shown.iter().enumerate().map(one).collect::<Vec<_>>().join("、")
         };
+        // ベクトル（1 列・1 行）は、動かない成分も座標のまま
+        if (self.rows == 1 || self.cols == 1) && n <= 4 {
+            return Reduced { set: self.set.clone(), shown: (0..n).collect(), note: String::new() };
+        }
         if let ([form], SetE::Builder { .. }) = (self.forms.as_slice(), &self.set) {
             let moves = |e: &Expr| form.moving.iter().any(|v| e.uses_var(v));
             let bare: Vec<usize> = (0..n).filter(|k| matches!(&form.items[*k], Expr::Var(v) if form.moving.contains(v)) && !form.items[..*k].contains(&form.items[*k])).collect();
@@ -590,6 +594,11 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     crate::views::note_sliders(right, row.params);
     let what = if m.cols == 1 || m.rows == 1 { format!("成分 {} 個のベクトルの集合", m.rows * m.cols) } else { format!("{}×{} の行列の集合", m.rows, m.cols) };
     let need = r.shown.len();
+    if need == 0 {
+        let mut s = Scene::new(format!("{what}（動く成分が無いので、図にはしません）"));
+        s.note("行列 ∈ 集合 の真偽は調べられます");
+        return Ok(Shaped::Scene(s));
+    }
     if need > row.space.dims || need > 4 {
         let how = if need == 4 { "。次元を 4 にしてください（切り口を描けます）" } else { "。点の図にはできません" };
         let mut s = Scene::new(format!("{what}（動く成分が {need} 個{how}）"));
