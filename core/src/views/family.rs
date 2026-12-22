@@ -33,10 +33,6 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         return Ok(Shaped::No);
     }
     let Some(family) = analyze(&line, row)? else {
-        // 今までの道は i を虚数単位と読むので、`i ∈ {1, 2, 3}` に当てはまるものが無く、黙って空の絵になる
-        if line.index_i {
-            return Err("この形の集合では、i は虚数単位と読みます。番号には j, k, m, n などの文字を使ってください".into());
-        }
         // ⋃ の中の点が番号を使う行は、番号の条件を中に入れた 1 つの集合として描く（今までの道は、点の中の番号を展開しない）
         let open = line.defines.is_none() && row.source.starts_with("@bigcup") && (!row.source.contains('∣') || line.union.iter().any(|v| line.point.uses_var(v)));
         return Ok(opened(row.source).filter(|_| open).map_or(Shaped::No, Shaped::Rewrite));

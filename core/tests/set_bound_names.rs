@@ -224,9 +224,7 @@ fn names_do_not_matter() {
         "⦃($,$^(2))∣$∈[-1,1]⦄",
     ] {
         let s = Sets::new().slider("b", 1.0);
-        // 弧の名前 i は [`arc_named_i`]
-        let names: &[&str] = if row.contains("[-1,1]") { &["t", "s", "k", "y", "a"] } else { &["t", "s", "k", "i", "y", "a"] };
-        s.names(row, names);
+        s.names(row, &["t", "s", "k", "i", "y", "a"]);
         // 同じ名前のスライダーを足しても同じ
         let first = s.shape(&row.replace('$', "k"));
         for n in ["t", "s", "k", "a"] {
@@ -242,12 +240,15 @@ fn names_do_not_matter() {
     }
 }
 
-/// i ∈ 区間 の弧。番号の族の見方（`views/family.rs` の `row`）が、族でない i ∈ … の行を「i は虚数単位と読みます」の誤りにする。
-/// SN3 の後は誤りにせず今までの道へ渡せばよいが、SN3 の触る所の外なので残した（文書 26 の 0 章の SN3 の記録）
+/// 番号の族にも、整数の点にもなる形で、名前 i がほかの名前と同じ
 #[test]
-#[ignore = "views/family.rs が、族でない i ∈ … の行を先に誤りにする（文書 26 の SN3 の残り）"]
-fn arc_named_i() {
-    Sets::new().names("⦃($,$^(2))∣$∈[-1,1]⦄", &["k", "i"]);
+fn elements_named_i() {
+    let s = Sets::new();
+    for row in ["⦃$∣$∈ℤ,$^(2)<5⦄", "⦃$^(2)∣$∈ℤ,-2<=$<=2⦄", "⦃($,$t)∣$∈⦃1,2⦄,0<=t⦄", "@bigcup($; $∈⦃1,2⦄) ⦃(x,y)∣x^(2)+y^(2)=$⦄"] {
+        s.names(row, &["k", "i"]);
+    }
+    // 範囲の中の座標の文字 y は束縛: ある y < 1 より小さい x は、x < 1
+    s.same("@exists(y∈(0,1)) x<y", "x<1");
 }
 
 /// 書き方: 像・⋃・∃・直接の条件が同じ

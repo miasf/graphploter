@@ -319,7 +319,7 @@ impl Renamer<'_> {
 }
 
 /// 要素の名前が i（{(i, i²) ∣ 0 ≤ i ≤ 2}）なら、虚数単位の i を名前にした要素と条件。条件が i を宣言していなければ虚数単位のまま（None）
-fn imaginary_element(point: &Expr, cond: &Formula) -> Option<(Expr, Formula)> {
+pub(crate) fn imaginary_element(point: &Expr, cond: &Formula) -> Option<(Expr, Formula)> {
     if !crate::parser::uses_i(point) {
         return None;
     }

@@ -83,7 +83,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'table',
   // 'act',
   'states',
-  // 'signal',
+  'signal',
   // 'frame',
   // 'cells',
   'family',
@@ -121,7 +121,8 @@ export function viewDefinitionName(source: string): string | null {
   // 乱数の宣言 X ∼ N(0,1)・X_k ∼ …・X, Y ∼ …（代表は初めの名前）
   const [left, right, ...more] = text.split('∼')
   if (right !== undefined && more.length === 0 && DISTRIBUTION.test(right.trim())) {
-    const names = left.split(',').map((s) => s.trim())
+    // 括弧の中のカンマ（X_(i,j)）では分けない
+    const names = left.split(/,(?![^()]*\))/).map((s) => s.trim())
     return names.every((n) => /^(?:[A-Za-z]|theta|phi|rho|sigma|tau|mu|nu|psi|\{\w+\})(?:_(?:\d+|\([^()]*\)))?$/.test(n)) ? plainName(names[0]) : null
   }
   // 段の行 a_(n+1)(i,j) = …・F_(n+1)(x) = … は a・F。初めの行 a_0(i,j) = … は f_0(x) = … と同じ形なので sourceDefinitionName が a0 とする

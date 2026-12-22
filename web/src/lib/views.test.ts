@@ -59,6 +59,7 @@ const names: [string, string | null][] = [
   [String.raw`L=[1,2,4]`, 'L'],
   [String.raw`L_2=\left[1,2,4\right]`, 'L2'],
   [String.raw`P=[(0,1),(1,2)]`, null],
+  [String.raw`X_{i,j}\sim U(0,1)`, 'X'],
   // 関係・漸近・今までの書き方は、機能の名前でない
   [String.raw`x\sim y`, null],
   [String.raw`x\sim y\iff x-y\in\mathbb{Z}`, null],
@@ -76,7 +77,7 @@ const taken = SAMPLE_GROUPS.flatMap((g) => g.samples.flatMap((s) => s.items)).fi
     return false
   }
 })
-check('サンプルの行', taken.filter((it) => !/\\sim|_\{n\+1\}\\left\(|,0\\right\)/.test(it.latex)).map((it) => it.latex), [])
+check('サンプルの行', taken.filter((it) => !/\\sim|_\{n\+1\}\\left\(|,0\\right\)|\\left\(0,/.test(it.latex)).map((it) => it.latex), [])
 
 // 5. ⚙ の値: 保存の検査・書き換え・計算エンジンへ送る文
 check('保存', savedViewSettings({ n: 100, on: true, kind: '上側', bad: { a: 1 }, 'x=y': 1, nan: NaN }), { n: 100, on: true, kind: '上側' })

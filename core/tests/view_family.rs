@@ -224,9 +224,6 @@ fn mistakes_are_explained() {
     assert!(e.contains("t の範囲が空") && e.contains("1 ≤ t ≤ 0"), "{e}");
     let e = error("⦃(k,sqrt(-1-k))∣k∈⦃0,1,2⦄⦄");
     assert!(e.contains("どの番号でも点の値がありません"), "{e}");
-    // 番号の i は、族にならない集合では虚数単位（前は黙って空の絵）
-    let e = error("⦃(i+j,j)∣i∈⦃1,2,3⦄,j∈⦃1,2,3⦄, gcd (i,j)=1⦄");
-    assert!(e.contains("虚数単位") && e.contains("j, k, m, n"), "{e}");
     // 決めていない文字は、今までと同じ誤り（画面がスライダーを足すボタンを出す）
     let e = error("⦃(t,ct)∣0<=t<=1,k∈⦃0,1,2⦄⦄");
     assert!(e.contains("'c'"), "{e}");

@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { latexToText } from './latex.ts'
 import { SAMPLES } from './samples/views/signal.ts'
-import { kindWithNotes, readScene } from './views/scene.ts'
+import { readScene } from './views/scene.ts'
 import { viewRequest, type ViewSettings } from './views/settings.ts'
 
 // × のキー 2 つ（数・変数のキーボード）の長押しの候補に ∗ がある。mathSetup.ts は画面が無いと読み込めないので、文で見る
@@ -47,7 +47,7 @@ else {
       seen++
       if (scene?.feature !== 'signal') throw new Error(`${item.latex}: 信号の絵でない（${kind}）`)
       if (/\\ast/.test(item.latex) && (!kind.includes('は畳み込み') || !!scene.frames === (item.options?.view?.sweep === false))) throw new Error(`${item.latex}: ${kind}`)
-      console.log(`  ${kindWithNotes(kind, scene)}`)
+      console.log(`  ${[kind, ...(scene?.notes ?? [])].join(' · ')}`)
     })
     const ms = performance.now() - from
     console.log(`  （${ms.toFixed(0)} ms）${sample.label.split(' — ')[0]}`)

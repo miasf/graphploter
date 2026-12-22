@@ -1318,6 +1318,9 @@ struct Lattice {
 /// 集合が「座標が全部 ℤ か ℕ で、等式の条件がある」なら、その読み。不等式だけのもの・範囲を全部書いたものは今までの道
 fn lattice(set: &SetE) -> Option<Lattice> {
     let SetE::Builder { point, cond } = set else { return None };
+    // 要素の名前が i の集合 {i ∣ i ∈ ℤ, i² < 5} も、ほかの名前と同じ
+    let letters = crate::bound::imaginary_element(point, cond);
+    let (point, cond) = letters.as_ref().map_or((point, &**cond), |(p, c)| (p, c));
     let single = |e: &Expr| if let Expr::Var(v) = e { Some(v.clone()) } else { None };
     let vars: Vec<String> = match point {
         Expr::Tuple(items) => items.iter().map(single).collect::<Option<_>>()?,
