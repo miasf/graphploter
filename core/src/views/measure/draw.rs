@@ -13,7 +13,7 @@ use crate::views::Row;
 /// 密度の曲線の点の数の目安（表示範囲の幅あたり）
 const SAMPLES: usize = 480;
 /// 写した測度・分布関数の、帯の数
-const BINS: usize = 120;
+const BINS: usize = 240;
 /// 写した測度の標本の数
 const PUSHED: usize = 60_000;
 /// 平面の密度のマスの数（1 辺）
@@ -104,10 +104,7 @@ impl Line<'_, '_> {
                 }
             }
             Kind::Cdf { ends, size, .. } => {
-                let between = |a: f64, b: f64| {
-                    let e = size.substitute(&|v: &str| if v == ends[0] { Some(num(a)) } else if v == ends[1] { Some(num(b)) } else { None });
-                    self.value(&e)
-                };
+                let between = exprs::of_ends(size, ends, self.row.params);
                 let step = (self.hi - self.lo) / BINS as f64;
                 let mut flat = Vec::new();
                 for k in 0..BINS {
@@ -234,6 +231,15 @@ fn paint(line: &Line, curves: &[Vec<[f64; 2]>], spans: &[Span]) -> Painted {
     out
 }
 
+/// 塗りの層。⚙ で塗らないときは、見えない三角形 1 つにする（塗りが無くなると ⚙ の「面の濃さ」の欄が消えて、下の欄の位置が動くため）
+fn painted(scene: &mut Scene, row: &Row, fills: &[P3], role: Role, name: &str) {
+    if shows(row, "paint") {
+        scene.fill(Layer::new(role, fills).named(name));
+    } else if let Some(p) = fills.first() {
+        scene.fill(Layer::new(role, &[*p; 3]));
+    }
+}
+
 fn layers(scene: &mut Scene, line: &Line, atoms: &[Atom], role: Role) {
     if atoms.is_empty() || !shows(line.row, "atoms") {
         return;
@@ -330,9 +336,7 @@ pub(super) fn measure_scene(row: &Row, m: &Measure, name: &str) -> Result<Scene,
                 s.note(format!("密度が負の所があります（x = {} の近く）。符号つきの大きさとして足します", short(low[0])));
             }
             let p = paint(&line, &curves, &[Span::closed(line.lo, line.hi)]);
-            if shows(row, "paint") {
-                s.fill(Layer::new(Role::Main, &p.fills).named(DENSITY));
-            }
+            painted(&mut s, row, &p.fills, Role::Main, DENSITY);
             s.line(Layer::new(Role::Main, &p.tops).named(DENSITY));
             layers(&mut s, &line, &atoms, Role::Main);
             if m.parts.iter().any(|p| matches!(p.kind, Kind::Image { .. })) {
@@ -498,8 +502,8 @@ pub(super) fn set_scene(row: &Row, m: &Measure, s: &SetE, text: &str) -> Scene {
                 .map(|c| c.irrational.spans.iter().filter(|s| s.hi > s.lo).copied().collect::<Vec<_>>())
                 .unwrap_or_default();
             let p = paint(&line, &curves, &thick);
-            if !p.fills.is_empty() && shows(row, "paint") {
-                scene.fill(Layer::new(Role::Result, &p.fills).named(ABOVE));
+            if !p.fills.is_empty() {
+                painted(&mut scene, row, &p.fills, Role::Result, ABOVE);
             }
             // 点の重みは、本当に集合に入るものだけ
             let set = sets::opened(s, row.params);
@@ -562,7 +566,7 @@ impl Stages {
     }
 }
 
-/// 軸の上の箱（`up` が偽なら下側）
+/// 軸の上の箱（`tall` が負なら下側）
 fn block(row: &Row, a: f64, b: f64, tall: f64) -> [P3; 6] {
     let at = |x: f64, y: f64| row.place(&[x, y, 0.0]);
     [at(a, 0.0), at(a, tall), at(b, tall), at(b, 0.0), at(a, 0.0), BREAK]
@@ -598,7 +602,8 @@ pub(super) fn cover_scene(row: &Row, s: &SetE, size: &Mass, inner: bool) -> Scen
     let line = axis(row);
     let Some(spans) = mass::seen(s, row.params, line.lo, line.hi) else { return scene };
     set_on_axis(&mut scene, &line, &spans);
-    let tall = 0.05 * line.tall;
+    // 軸の下側に描く（容積の行の、有限個の区間は上側。並べて見比べられるように）
+    let tall = -0.05 * line.tall;
     let Some(c) = Sets::new(row.params).line(&SetE::Inter(Box::new(SetE::closed(num(line.lo), num(line.hi))), Box::new(s.clone()))) else { return scene };
     let thick: Vec<Span> = c.irrational.spans.iter().filter(|s| s.hi > s.lo).copied().collect();
     // 長さの無い所の点: 有理数だけの区間は分母の小さい順、ほかは点そのもの

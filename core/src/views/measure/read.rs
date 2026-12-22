@@ -139,7 +139,24 @@ pub(super) fn held(line: &str, known: &Known) -> Option<(String, Held)> {
         n if n.starts_with("P_") => known.claims.get(&n[2..]).is_some() && !known.params.contains_key(n),
         n => known.claims.get(n).is_some_and(|c| c.label == super::LABEL),
     };
+    // b = 2λ の λ は、これからスライダーにする文字のことが多い（「スライダーを追加」を出す）。μ = 2λ・P = 2λ は測度
+    let letter = split_subscript(&name).map_or(name.as_str(), |(h, _)| h);
+    if only_lebesgue(&e) && letter.len() == 1 && letter.starts_with(|c: char| c.is_ascii_lowercase()) {
+        return None;
+    }
     shaped(&e, &free).then(|| (name, Held::Terms(right.into())))
+}
+
+/// 測度らしいものが、決めていない λ・μ・ν・m のほかに無い式か（δ・#・写像・制限・積が無い）
+pub(super) fn only_lebesgue(e: &Expr) -> bool {
+    match e {
+        Expr::Var(n) => LEBESGUE.contains(&n.as_str()) || !(n == "count" || n.starts_with("P_") || delta_point(n).is_some()),
+        Expr::Neg(a) => only_lebesgue(a),
+        Expr::Bin(_, a, b) => only_lebesgue(a) && only_lebesgue(b),
+        Expr::Op { op, .. } => !matches!(op.as_str(), "pointmass" | "pushforward" | "restrict" | "compose" | "cross"),
+        Expr::Binder { body, .. } => only_lebesgue(body),
+        _ => true,
+    }
 }
 
 /// 微分の書き方（`dx`・`d {lambda}`）で終わる項があるか

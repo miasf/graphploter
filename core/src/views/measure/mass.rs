@@ -294,8 +294,11 @@ impl<'a> Meter<'_, 'a> {
         };
         match self.mass(nest(vars), exact) {
             Ok(m) => Ok(m),
-            // 密度は 0 以上なので、発散は ∞
-            Err(e) if e.contains("発散します") => Ok(Mass::infinite()),
+            // 密度が 0 以上（以下）なら、発散は ∞（−∞）
+            Err(e) if e.contains("発散します") => match self.side(vars, g) {
+                Some(s) => Ok(Mass { expr: num(s * f64::INFINITY), value: s * f64::INFINITY, ..Mass::zero() }),
+                None => Err(format!("{UNKNOWN}（密度の正の部分か負の部分の大きさが ∞ です）")),
+            },
             Err(e) if e.contains("収束しない") && vars.len() == 1 => {
                 // 端を R にして、R を 10 倍ずつ伸ばす
                 let (v, lo, hi) = &vars[0];
@@ -309,6 +312,37 @@ impl<'a> Meter<'_, 'a> {
                 if gain.windows(2).all(|w| w[1] >= 0.99 * w[0] && w[0] > 0.0) { Ok(Mass::infinite()) } else { Err(format!("{UNKNOWN}（{e}）")) }
             }
             Err(e) => Err(e),
+        }
+    }
+
+    /// 箱の中の密度の符号（どちらもあるか、分からなければ None）
+    fn side(&self, vars: &[(&str, Expr, Expr)], g: &Expr) -> Option<f64> {
+        let names: Vec<&str> = vars.iter().map(|v| v.0).collect();
+        let n = 512;
+        let mut at: Vec<Vec<f64>> = Vec::new();
+        for (k, (_, lo, hi)) in vars.iter().enumerate() {
+            let (lo, hi) = (exprs::value(lo, self.x.params)?, exprs::value(hi, self.x.params)?);
+            // 端の近くを細かく（発散は端か、遠い所にある）
+            let step = |i: usize| ((i * (2 * k + 1) * 197 + 1) % n) as f64 / n as f64;
+            let near = |t: f64| (10f64.powf(-9.0 * t)).min(1.0);
+            at.push((0..n).map(|i| {
+                let (t, left) = (step(i), i % 2 == 0);
+                match (lo.is_finite(), hi.is_finite()) {
+                    (true, true) => if left { lo + 0.5 * (hi - lo) * near(t) } else { hi - 0.5 * (hi - lo) * near(t) },
+                    (true, false) => lo + if left { near(t) } else { 1.0 / near(t) },
+                    (false, true) => hi - if left { near(t) } else { 1.0 / near(t) },
+                    _ => if left { 1.0 / near(t) } else { -1.0 / near(t) },
+                }
+            }).collect());
+        }
+        let p = crate::eval::Program::compile_with(&crate::expand::expand(g, self.x.params).ok()?, &names, self.x.params).ok()?;
+        let inputs: Vec<&[f64]> = at.iter().map(Vec::as_slice).collect();
+        let mut v = vec![0.0; n];
+        p.eval_batch_real(&inputs, &mut v);
+        match (v.iter().any(|v| *v > 0.0), v.iter().any(|v| *v < 0.0)) {
+            (true, false) => Some(1.0),
+            (false, true) => Some(-1.0),
+            _ => None,
         }
     }
 
@@ -356,8 +390,8 @@ impl<'a> Meter<'_, 'a> {
             return if names.iter().any(|n| g.uses_var(n)) { self.integral(&all, g, true) } else { Ok(self.mass(g.clone(), true)?.times(Mass::infinite())) };
         }
         let expr = region_expr(g, &f, names);
+        let curve = |e: &str| e.contains("範囲は曲線");
         let full = |e: &str| e.contains("どこまでも") || e.contains("有限") || e.contains("広が") || e.contains("表示範囲") || e.contains("囲まれ") || e.contains("収束しない");
-        let constant = !names.iter().any(|n| g.uses_var(n));
         // 終わりの無い領域: 1 辺 2R の箱で切って、R を 4 倍ずつ伸ばす
         let boxed = |me: &mut Self, r: f64| -> Result<f64, String> {
             let within = names.iter().map(|n| Formula::Chain(Chain { exprs: vec![num(-r), var(n), num(r)], rels: vec![Rel::Le, Rel::Le], pos: vec![0; 3] }));
@@ -365,23 +399,33 @@ impl<'a> Meter<'_, 'a> {
             me.mass(region_expr(g, &cut, names), false).map(|m| m.value)
         };
         match self.mass(expr, true) {
-            Ok(m) if m.value.is_finite() && !(constant && self.escapes(&f, names)) => Ok(m),
+            // 限りなく広がるかもしれない領域では、とてもゆっくり増える積分（1/(x ln x)）を、有限の値と見誤ることがあるので確かめる
+            Ok(m) if m.value.is_finite() && !self.escapes(&f, names) => Ok(m),
+            Err(e) if curve(&e) => Err(format!("{UNKNOWN}（条件に等式があって、面積のある所を見分けられません）")),
             Err(e) if !full(&e) => Err(e),
-            _ => {
+            found => {
                 let sizes: Vec<f64> = [8.0, 32.0, 128.0, 512.0].iter().map(|r| boxed(self, *r)).collect::<Result<_, _>>()?;
                 let gain: Vec<f64> = sizes.windows(2).map(|w| w[1] - w[0]).collect();
                 if gain.windows(2).all(|w| w[0] > 0.0 && w[1] >= 0.99 * w[0]) {
                     return Ok(Mass::infinite().noted("範囲を広げても増え続ける（数値判定）"));
+                }
+                // 縮む割合がそろっていれば、残りを足した値が、今の道の値と合うかを見る
+                if let Ok(m) = found {
+                    let ratio = if gain[1] > 0.0 { gain[2] / gain[1] } else { 0.0 };
+                    let rest = sizes[3] + gain[2] * ratio / (1.0 - ratio);
+                    if ratio < 0.7 && m.value.is_finite() && (rest - m.value).abs() < 1e-3 * (1.0 + m.value.abs()) {
+                        return Ok(m);
+                    }
                 }
                 Err(format!("{UNKNOWN}（領域が限りなく広がっていて、大きさが ∞ か有限かを確かめられません）"))
             }
         }
     }
 
-    /// 条件の成り立つ点が、とても遠い所にもあるか（標本で見る）
+    /// 条件の成り立つ所が、限りなく広がるかもしれないか: 平面は、区間演算で範囲を確かめられなければ真。空間は遠い所の標本で見る
     fn escapes(&self, f: &Formula, names: &[&str]) -> bool {
-        if names.len() == 2 && crate::views::cells::proven_reach(f, self.x.params).is_some() {
-            return false;
+        if names.len() == 2 {
+            return crate::views::cells::proven_reach(f, self.x.params).is_none();
         }
         let Ok(clauses) = crate::logic::clauses(f, &[], &crate::expand::set_def) else { return false };
         let n = names.len();
@@ -557,6 +601,27 @@ impl<'a> Meter<'_, 'a> {
 
     fn count(&mut self, s: &SetE, dim: usize) -> Result<Mass, String> {
         let s = sets::opened(s, self.x.params);
+        // 書き並べた数: 丸めだけ違う 2 つ（(√2)² と 2）は、式から同じかを決める
+        if let SetE::Finite(items) = &s {
+            let v: Option<Vec<f64>> = items.iter().map(|e| exprs::value(e, self.x.params)).collect();
+            if let (Some(v), 1) = (v, dim) {
+                let mut kept: Vec<usize> = Vec::new();
+                for k in 0..v.len() {
+                    let mut twin = false;
+                    for &j in &kept {
+                        let near = (v[k] - v[j]).abs() <= 1e-12 * (1.0 + v[k].abs());
+                        if v[k] == v[j] || (near && self.inside(std::slice::from_ref(&items[k]), &SetE::Finite(vec![items[j].clone()]))?) {
+                            twin = true;
+                            break;
+                        }
+                    }
+                    if !twin {
+                        kept.push(k);
+                    }
+                }
+                return self.mass(num(kept.len() as f64), true);
+            }
+        }
         if let Some(mut v) = crate::relation::enumerate(&s, self.x.params) {
             v.sort_by(|a, b| a.iter().zip(b).map(|(a, b)| a.total_cmp(b)).find(|o| o.is_ne()).unwrap_or(std::cmp::Ordering::Equal));
             v.dedup();
@@ -625,7 +690,8 @@ impl<'a> Meter<'_, 'a> {
         let c = sets.line(s).ok_or_else(|| sets.unknown(s))?;
         sets.learn(s);
         let between = |a: &Expr, b: &Expr| size.substitute(&|v: &str| if v == ends[0] { Some(a.clone()) } else if v == ends[1] { Some(b.clone()) } else { None });
-        self.check_cdf(&between)?;
+        let quick = exprs::of_ends(size, ends, self.x.params);
+        check_cdf(&quick)?;
         if c.mixed() {
             return Err(format!("{UNKNOWN}（分布関数で決めた測度は、有理数だけの集合を測れません）"));
         }
@@ -634,7 +700,7 @@ impl<'a> Meter<'_, 'a> {
         for span in &points.spans {
             let ((lo, a), (hi, b)) = (sets.end(span.lo), sets.end(span.hi));
             if span.is_point() {
-                out = out.plus(self.jump(&between, &lo, span.lo, open)?);
+                out = out.plus(self.jump(&quick, span.lo, open)?);
                 continue;
             }
             // 端が ∞ なら、遠い所の値
@@ -653,11 +719,11 @@ impl<'a> Meter<'_, 'a> {
                 }
             };
             // 端の点の重みを、式の区間と測る区間の開閉の違いだけ足し引き
-            for (e, x, was, now) in [(&lo, span.lo, open[0], span.lo_open), (&hi, span.hi, open[1], span.hi_open)] {
+            for (x, was, now) in [(span.lo, open[0], span.lo_open), (span.hi, open[1], span.hi_open)] {
                 if x.is_infinite() || was == now {
                     continue;
                 }
-                let j = self.jump(&between, e, x, open)?;
+                let j = self.jump(&quick, x, open)?;
                 whole = whole.plus(if was { j } else { Mass { expr: Expr::Neg(Box::new(j.expr)), value: -j.value, ..j } });
             }
             out = out.plus(whole);
@@ -670,7 +736,7 @@ impl<'a> Meter<'_, 'a> {
             }
             for k in a as i64..=b as i64 {
                 if span.contains(k as f64) {
-                    out = out.plus(self.jump(&between, &num(k as f64), k as f64, open)?);
+                    out = out.plus(self.jump(&quick, k as f64, open)?);
                 }
             }
         }
@@ -678,15 +744,16 @@ impl<'a> Meter<'_, 'a> {
     }
 
     /// 点 1 つの重み: 点をはさむ短い区間の大きさの行き先
-    fn jump(&mut self, between: &dyn Fn(&Expr, &Expr) -> Expr, at: &Expr, x: f64, open: [bool; 2]) -> Result<Mass, String> {
+    fn jump(&mut self, size: &dyn Fn(f64, f64) -> f64, x: f64, open: [bool; 2]) -> Result<Mass, String> {
         let scale = 1.0 + x.abs();
         let mut v = Vec::new();
         for k in STEPS.step_by(2) {
-            let h = num(scale * 2f64.powi(-k));
+            let h = scale * 2f64.powi(-k);
             // 左の端を含まない区間なら左へ、右の端を含まない区間なら右へ少しはみ出す
-            let a = if open[0] { sub(at.clone(), h.clone()) } else { at.clone() };
-            let b = if open[1] { add(at.clone(), h) } else { at.clone() };
-            v.push(exprs::value(&between(&a, &b), self.x.params).ok_or("分布関数の値が実数になりません")?);
+            v.push(size(if open[0] { x - h } else { x }, if open[1] { x + h } else { x }));
+        }
+        if v.iter().any(|v| !v.is_finite()) {
+            return Err("分布関数の値が実数になりません".into());
         }
         let last = v[v.len() - 1];
         // 縮む区間と一緒に 0 へ縮むなら、重みは無い
@@ -697,27 +764,6 @@ impl<'a> Meter<'_, 'a> {
         let round = (last * 1e6).round() / 1e6;
         let exact = (last - round).abs() < 1e-8;
         self.mass(num(if exact { round } else { last }), exact)
-    }
-
-    /// 分布関数が測度になるか: 足し算が合う・減らない（標本で）
-    fn check_cdf(&mut self, between: &dyn Fn(&Expr, &Expr) -> Expr) -> Result<(), String> {
-        let at: Vec<f64> = (0..=80).map(|k| f64::from(k) * 0.25 - 10.0).collect();
-        let step = exprs::values(&between(&var("#a"), &add(var("#a"), num(0.25))), "#a", &at[..at.len() - 1], self.x.params).unwrap_or_default();
-        let size = |a: f64, b: f64| exprs::value(&between(&num(a), &num(b)), self.x.params).filter(|v| v.is_finite());
-        let mut sum = 0.0;
-        for (w, v) in at.windows(2).zip(step) {
-            if !v.is_finite() {
-                return Ok(());
-            }
-            if v < -1e-9 {
-                return Err(format!("区間 {} から {} の大きさが負（{}）になるので、測度になりません（F は増える関数にしてください）", w[0], w[1], super::short(v)));
-            }
-            sum += v;
-        }
-        match size(-10.0, 10.0) {
-            Some(v) if (v - sum).abs() > 1e-6 * (1.0 + v.abs()) => Err("区間を 2 つに分けると大きさの和が合わないので、測度になりません（F(b) − F(a) の形にしてください）".into()),
-            _ => Ok(()),
-        }
     }
 
     // ------------------------------------------------------------ 積
@@ -793,14 +839,24 @@ impl<'a> Meter<'_, 'a> {
         }
         let s = sets::opened(s, self.x.params);
         if let Some(sides) = self.sides(&s, dim) {
-            let mut out = self.mass(num(1.0), true)?;
-            for side in &sides {
-                out = out.times(self.content(side, outer)?);
+            let each = sides.iter().map(|side| self.content(side, outer)).collect::<Result<Vec<_>, _>>()?;
+            // 限りなく広がる側があれば、もう片方が 1 点でも、有限個の長方形では覆えない
+            let empty = sides.iter().any(|s| self.sets().line(s).is_some_and(|c| c.is_empty()));
+            if outer && !empty && each.iter().any(|m| m.value.is_infinite()) {
+                return Ok(Mass::infinite().noted(UNBOUNDED));
             }
-            return Ok(out);
+            let one = self.mass(num(1.0), true)?;
+            return Ok(each.into_iter().fold(one, Mass::times));
         }
         // 座標ごとに、有理数の点・無理数の点のどちらでも見て、外は和、内は共通部分
         let names = COORDS.get(..dim).ok_or_else(|| sets.unknown(&s))?;
+        // 曲線・点の集まりは面積の計算からは消えるので、限りなく広がらないことを別に確かめる
+        if outer && !matches!(s, SetE::Finite(_)) {
+            let whole = crate::logic::member(&point_of(names), &s, &crate::expand::set_def)?;
+            if sets::has_thin(&whole) && (dim != 2 || crate::views::cells::proven_reach(&sets::any_number(&whole), self.x.params).is_none()) {
+                return Err(format!("{UNKNOWN}（曲線か点の集まりが、限りなく広がらないかを確かめられません）"));
+            }
+        }
         let mut seen: Vec<Formula> = Vec::new();
         for bits in 0..1u32 << dim {
             let f = sets::flat(&Formula::In(point_of(names), s.clone()), names, Rationals::Bits(bits), self.x.params, 0)?;
@@ -818,6 +874,26 @@ impl<'a> Meter<'_, 'a> {
             _ => Formula::And(seen),
         };
         self.over_condition(&num(1.0), f, names)
+    }
+}
+
+/// 分布関数が測度になるか: 足し算が合う・減らない（標本で）
+fn check_cdf(size: &dyn Fn(f64, f64) -> f64) -> Result<(), String> {
+    let at: Vec<f64> = (0..=80).map(|k| f64::from(k) * 0.25 - 10.0).collect();
+    let mut sum = 0.0;
+    for w in at.windows(2) {
+        let v = size(w[0], w[1]);
+        if !v.is_finite() {
+            return Ok(());
+        }
+        if v < -1e-9 {
+            return Err(format!("区間 {} から {} の大きさが負（{}）になるので、測度になりません（F は増える関数にしてください）", w[0], w[1], super::short(v)));
+        }
+        sum += v;
+    }
+    match size(-10.0, 10.0) {
+        v if v.is_finite() && (v - sum).abs() > 1e-6 * (1.0 + v.abs()) => Err("区間を 2 つに分けると大きさの和が合わないので、測度になりません（F(b) − F(a) の形にしてください）".into()),
+        _ => Ok(()),
     }
 }
 

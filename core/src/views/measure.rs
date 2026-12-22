@@ -338,6 +338,18 @@ fn alone(text: &str) -> bool {
     })
 }
 
+/// 文の中の逆像 `f^(-1)(…)`・`f^(-1)[…]` の、写像の名前
+fn inverted(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for (k, _) in text.match_indices("^(-1)") {
+        if text[k + 5..].starts_with(['(', '[']) {
+            let head: Vec<char> = text[..k].trim_end().chars().rev().take_while(|c| c.is_alphanumeric() || matches!(c, '_' | '{' | '}')).collect();
+            out.push(super::unwritten(&head.into_iter().rev().collect::<String>()));
+        }
+    }
+    out
+}
+
 /// 引き受けた集合の行の右辺の文
 struct SetText(String);
 
@@ -351,6 +363,16 @@ fn set_line<'l>(line: &'l str, known: &Known) -> Option<(String, &'l str)> {
     let name = crate::expand::set_def_name(left);
     let fresh = |n: &str| crate::expand::definable(n) && !known.params.contains_key(n);
     if name.is_empty() || !name.chars().all(char::is_alphanumeric) || !fresh(&name) {
+        return None;
+    }
+    // 関係・有限の写像 f の逆像 f^(-1)[{1}] は、今までの道が読む。ここは、関数 f(x) = … の逆像だけ
+    let function = |n: &String| {
+        known.lines.iter().any(|l| {
+            let left = l.split_once('=').map_or("", |(l, _)| l.trim());
+            left.ends_with(')') && left.split_once('(').is_some_and(|(h, _)| !h.ends_with('_') && super::unwritten(h) == *n)
+        })
+    };
+    if !inverted(right).iter().all(function) {
         return None;
     }
     // 逆関数の値 a = f^(-1)(b) と読める行は、今までの道
@@ -521,6 +543,7 @@ fn shown(name: &str) -> String {
         "mu" => "μ".to_string(),
         "nu" => "ν".to_string(),
         "lambda" => "λ".to_string(),
+        "delta" => "δ".to_string(),
         "rho" => "ρ".to_string(),
         "pi" => "π".to_string(),
         n => n.to_string(),
@@ -569,8 +592,11 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     }
     let Ok(e) = crate::parser::parse_with(text, &crate::expand::names()) else { return Ok(Shaped::No) };
     let mut x = Expander::new(&defs, row.params);
-    // 測度だけの行（名前・2μ + δ_1・f_*μ）
-    if read::is_measure(&x, &e) {
+    // 測度だけの行（名前・2μ + δ_1・f_*μ）。決めていない μ・2λ だけの行は、今までどおり「スライダーを追加」を出す
+    let mut vars = Vec::new();
+    e.collect_vars(&mut vars);
+    let own = vars.iter().any(|v| defs.views.get(v).is_some_and(|c| c.label == LABEL));
+    if (own || !read::only_lebesgue(&e)) && read::is_measure(&x, &e) {
         let m = measure_value(&mut x, &e)?;
         let name = if let Expr::Var(n) = &e { format!(" {}", shown(n)) } else { String::new() };
         return draw::measure_scene(row, &m, &name).map(Shaped::Scene);
@@ -614,11 +640,9 @@ pub(crate) fn value_row(text: &str) -> bool {
     crate::parser::parse_system_with(text, &crate::expand::names()).is_ok_and(|chains| chains.iter().flat_map(|c| &c.exprs).any(sized))
 }
 
-/// 文の全体が、集合として読めるか（逆像の f は、定義した関数か関係）
+/// 文の全体が、集合として読めるか（逆像の f は、定義した関数だけ。関係・有限の写像の逆像は、今までの道が読む）
 fn set_only(text: &str) -> bool {
-    let known = |n: &str| crate::expand::function_arity(n).is_some() || crate::expand::is_set_name(n);
-    let head = text.split_once("^(-1)").map(|(h, _)| h.trim_end().chars().rev().take_while(|c| c.is_alphanumeric()).collect::<Vec<_>>().into_iter().rev().collect::<String>());
-    if !text.contains("@lim") && !head.is_some_and(|h| known(&h)) {
+    if !inverted(text).iter().all(|n| crate::expand::function_arity(n).is_some() && !crate::expand::is_set_name(n)) {
         return false;
     }
     // f^(-1)(4)・f^(-1)(c) は逆関数の値

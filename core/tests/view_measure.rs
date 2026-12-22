@@ -150,6 +150,10 @@ fn usual_readings_stay() {
     assert!(!Sheet::new(&["b=2 {lambda}"]).param("lambda", 3.0).kind(0).contains("測度"));
     let k = Sheet::new(&["{lambda}=a+1", "b=2 {lambda}"]).param("a", 3.0).read(1).map_or_else(|e| e, |l| l.kind);
     assert!(!k.contains("測度"), "{k}");
+    // 決めていない μ・λ だけの行・b = 2λ は、文字のまま（画面が「スライダーを追加」を出す誤り）
+    for text in ["mu", "2 {lambda}", "nu +1", "b=2 {lambda}"] {
+        assert!(error(&[text]).starts_with("変数 '"), "{text}: {}", error(&[text]));
+    }
     // 同じ名前の関数の定義
     assert_eq!(Sheet::new(&["m(x)=x+1", "y=m(2)"]).graph(1, &[0.0]), [3.0]);
     // クロネッカーの添字・差分・逆関数・所属・波括弧の並びの大きさ |A| = |(3, 4)| = 5
@@ -252,7 +256,43 @@ fn regions_without_end() {
     // ∫ e^{-x²} = √π・∫_1^∞ 1/x² = 1・∫_1^∞ 1/x = ∞
     assert!((area("0<y<e^(-x^(2))") - std::f64::consts::PI.sqrt()).abs() < 1e-8);
     assert!((area("x>1,0<y<1/x^(2)") - 1.0).abs() < 1e-8);
+    close(area("x=y"), 0.0);
+    // ∫_2^∞ dx/(x ln x) はとてもゆっくり ∞ へ。有限の値を出さない
+    assert!(error(&["{area} (⦃(x,y)∣x>2,0<y<1/(x ln(x))⦄)"]).contains("決められません"));
+    assert!((area("0<y<1/(1+x^(2))") - std::f64::consts::PI).abs() < 1e-6);
     assert_eq!([area("y>x^(2)"), area("x>1,0<y<1/x"), area("x+y>0")], [f64::INFINITY; 3]);
+}
+
+#[test]
+fn infinite_parts_keep_their_sign() {
+    assert_eq!(value(&["d mu =-1/x dx,x>0"], "mu ((0,1])"), f64::NEG_INFINITY);
+    // 正の部分も負の部分も ∞: 値を作らない
+    assert!(error(&["d mu =1/x dx", "mu ([-1,1])"]).contains("決められません"));
+    // 0 倍・長さ 0 の所は、∞ があっても 0
+    close(value(&["mu =0 {lambda}"], "mu (ℝ)"), 0.0);
+    close(value(&[], "{area} (ℝ×⦃0⦄)"), 0.0);
+    // 有限個の長方形では、限りなく伸びる線を覆えない
+    assert_eq!(value(&[], "conj(J) (ℝ×⦃0⦄)"), f64::INFINITY);
+    assert!(error(&["conj(J) (⦃(x,y)∣y=x^(2)⦄)"]).contains("限りなく"));
+    close(value(&[], "conj(J) (⦃(x,y)∣x^(2)+y^(2)=1⦄)"), 0.0);
+}
+
+#[test]
+fn equal_elements_are_counted_once() {
+    close(value(&[], "{count} (⦃1,1,2⦄)"), 2.0);
+    close(value(&[], "{count} (⦃2, sqrt(2)^(2),1/3,2/6⦄)"), 2.0);
+}
+
+#[test]
+fn sliders_are_noticed() {
+    // スライダーを動かしたら計算し直すように、使った名前を知らせる
+    for text in ["m (⦃x∣x^(2)<c⦄)", "m ([0,c])", "mu ([0,1])", "conj(J) ([0,c])", "{delta}_1([0,c])"] {
+        let s = Sheet::new(&["mu =c {lambda}", text]).param("c", 0.25);
+        assert!(s.read(1).unwrap().used_params.contains(&"c".to_string()), "{text}");
+    }
+    let s = Sheet::new(&["S=f^(-1)([0,c])", SQUARE, "m (S)"]).param("c", 0.25);
+    let l = s.read(2).unwrap();
+    assert!(l.used_params.contains(&"c".to_string()) && l.used.contains(&"S".to_string()) && l.used.contains(&"f".to_string()), "{:?} {:?}", l.used, l.used_params);
 }
 
 #[test]
@@ -398,6 +438,11 @@ fn preimages_are_sets() {
     assert!(kind(&[SQUARE], "3∈f^(-1)([1,4])").contains("偽"));
     assert_eq!(value(&[SQUARE], "m (f^(-1)([1,4])∩[0,5])"), 1.0);
     assert_eq!(value(&[SQUARE, "S=f^(-1)([1,4])"], "m (S)"), 2.0);
+    // 有限の写像（関係）の逆像は、今までの道のまま（ここで書き直した行には、機能の名前だけの重ねる絵が付く）
+    let map = "f=⦃(1,0),(2,1),(3,1)⦄";
+    for text in ["f^(-1)[⦃1⦄]", "S=f^(-1)[⦃1⦄]"] {
+        assert!(Sheet::new(&[map, text]).read(1).unwrap().over.is_none(), "{text}");
+    }
 }
 
 #[test]
@@ -444,6 +489,9 @@ fn upper_and_lower_limits_of_sets() {
         // [0, 1 − 1/n] は 1 に届かない
         (vec!["S= @liminf(n,∞) [0,1-1/n]"], "1∈S", "偽"),
         (vec!["S= @liminf(n,∞) [0,1-1/n]"], "0.999∈S", "真"),
+        // e^{-n} は丸めですぐ消えるが、1 には届かない
+        (vec!["S= @limsup(n,∞) [0,1-e^(-n)]"], "1∈S", "偽"),
+        (vec!["S= @limsup(n,∞) [0,1+e^(-n))"], "1∈S", "真"),
     ] {
         let k = kind(&rows, text);
         assert!(k.contains(truth), "{rows:?} {text}: {k}");
@@ -471,6 +519,19 @@ fn a_measure_is_drawn() {
     let dots: Vec<_> = s.points.iter().filter(|l| l.name == "点の重み").flat_map(points).collect();
     assert_eq!(dots, [[1.0, 3.0, 0.0]]);
     assert_eq!(s.lines.iter().filter(|l| l.name == "点の重み").count(), 1);
+}
+
+#[test]
+fn the_paint_can_be_turned_off() {
+    let s = Sheet::new(&[MIXED]).set("paint", false).scene(0);
+    // 塗りの層は残る（⚙ の「面の濃さ」の欄が消えて、下の欄が動かないように）が、面積は無い
+    assert_eq!((s.fills.len(), s.fills[0].len()), (1, 3));
+    close(painted(&s, ""), 0.0);
+    let s = Sheet::new(&[MIXED]).set("atoms", false).scene(0);
+    assert!(s.points.is_empty() && painted(&s, "密度") > 0.0);
+    // 覆う段の数
+    let s = Sheet::new(&["conj(J) (ℚ∩[0,1])"]).set("stages", 3).over(0);
+    assert_eq!(s.frames.unwrap().times, [1.0, 2.0, 3.0]);
 }
 
 #[test]

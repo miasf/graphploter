@@ -102,6 +102,22 @@ pub(super) fn values(e: &Expr, name: &str, xs: &[f64], params: &Params) -> Optio
     Some(out)
 }
 
+/// 端の文字 2 つの式を、端の値の組ごとに計算する（何度も使うので、命令にしておく。計算できなければ値なし）
+pub(super) fn of_ends<'p>(size: &Expr, ends: &[String; 2], params: &'p Params) -> impl Fn(f64, f64) -> f64 + use<'p> {
+    let names = [ends[0].as_str(), ends[1].as_str()];
+    let p = crate::expand::expand(size, params).ok().and_then(|e| crate::eval::Program::compile_with(&e, &names, params).ok());
+    if let Some(p) = &p {
+        crate::expand::note_params(p.used_params());
+    }
+    move |a, b| {
+        let mut out = [f64::NAN];
+        if let Some(p) = &p {
+            p.eval_batch_real(&[&[a], &[b]], &mut out);
+        }
+        out[0]
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 厳密値の道との行き来
 // ---------------------------------------------------------------------------

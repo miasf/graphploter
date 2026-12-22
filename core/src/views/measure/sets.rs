@@ -83,6 +83,10 @@ impl Classes {
         Some(Span::closed(lo, hi))
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.hull().is_none()
+    }
+
     /// 有界な所に収まるか
     pub fn bounded(&self) -> bool {
         self.hull().is_none_or(|h| h.lo.is_finite() && h.hi.is_finite())
@@ -719,6 +723,28 @@ pub(super) enum Rationals {
     Bits(u32),
 }
 
+/// 条件に、等式か、整数・有理数の条件があるか
+pub(super) fn has_thin(f: &Formula) -> bool {
+    match f {
+        Formula::Chain(c) => c.rels.contains(&Rel::Eq),
+        Formula::In(_, SetE::Numbers(c)) => *c != 'ℝ',
+        Formula::Not(a) => has_thin(a),
+        Formula::And(v) | Formula::Or(v) => v.iter().any(has_thin),
+        Formula::Xor(a, b) | Formula::Iff(a, b) | Formula::Implies(a, b) | Formula::Nand(a, b) | Formula::Nor(a, b) => has_thin(a) || has_thin(b),
+        _ => false,
+    }
+}
+
+/// 「x は有理数」「x は整数」の条件を、いつも成り立つとしたもの（もとの集合を含む、広がりを見るため）。でない の中にあれば、そのまま
+pub(super) fn any_number(f: &Formula) -> Formula {
+    match f {
+        Formula::In(_, SetE::Numbers(_)) => Formula::True,
+        Formula::And(v) => Formula::And(v.iter().map(any_number).collect()),
+        Formula::Or(v) => Formula::Or(v.iter().map(any_number).collect()),
+        f => f.clone(),
+    }
+}
+
 /// 折れ・跳びの無い、定数でない式か（等式が成り立つ所の面積が 0 と言える）
 fn smooth(e: &Expr) -> bool {
     match e {
@@ -741,7 +767,7 @@ fn thin(d: &Expr, names: &[&str], params: &Params) -> bool {
     }
     let Ok(p) = crate::eval::Program::compile_with(&d, names, params) else { return false };
     // でたらめな所の値がそろっていなければ、定数ではない
-    let at: Vec<Vec<f64>> = (0..names.len()).map(|k| (0..24).map(|i| ((i * 7 + k * 5 + 3) as f64 * 0.618_033_988_7).fract() * 4.0 - 2.0 + 0.1 * i as f64).collect()).collect();
+    let at: Vec<Vec<f64>> = (0..names.len()).map(|k| (0..24).map(|i| ((i * (7 + 4 * k) + k * 5 + 3) as f64 * 0.618_033_988_7).fract() * 4.0 - 2.0 + 0.1 * i as f64).collect()).collect();
     let inputs: Vec<&[f64]> = at.iter().map(Vec::as_slice).collect();
     let mut out = vec![0.0; 24];
     p.eval_batch_real(&inputs, &mut out);

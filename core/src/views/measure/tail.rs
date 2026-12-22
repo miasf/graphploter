@@ -15,7 +15,7 @@ const STEP: &str = "#step";
 /// 調べる周期の最大
 const PERIODS: i64 = 12;
 /// 端の動きを見る、類の中の番号: 続いた所と、遠い所
-const NEAR: std::ops::Range<i64> = 40..100;
+const NEAR: std::ops::Range<i64> = 1..100;
 const FAR: [f64; 6] = [1e3, 1e4, 1e5, 1e6, 3e6, 1e7];
 
 fn two(a: &SetE, b: &SetE, f: &mut dyn FnMut(&SetE) -> Option<SetE>) -> Option<(Box<SetE>, Box<SetE>)> {
@@ -132,6 +132,17 @@ enum Way {
     Away(i32),
 }
 
+/// 段のある関数を使う式か
+fn stepped(e: &Expr) -> bool {
+    use crate::functions::Func;
+    let found = std::cell::Cell::new(false);
+    e.rewrite(&|x| {
+        found.set(found.get() || matches!(x, Expr::Call(Func::Floor | Func::Ceil | Func::Round | Func::Sign | Func::Min | Func::Max | Func::Mod | Func::Heaviside, _) | Expr::Op { .. }));
+        None
+    });
+    found.get()
+}
+
 /// 端の式 `e`（番号の文字 `n`）の、番号 $n = pm + j$ での動き
 fn way(e: &Expr, n: &str, p: i64, j: i64, params: &Params) -> Option<Way> {
     if !e.uses_var(n) {
@@ -143,22 +154,24 @@ fn way(e: &Expr, n: &str, p: i64, j: i64, params: &Params) -> Option<Way> {
     if v.iter().any(|v| v.is_nan()) {
         return None;
     }
-    if v.iter().all(|x| *x == v[0]) {
-        // なるべく小さい番号で書く
-        let first = exprs::values(e, n, &[at(1.0)], params).is_some_and(|w| w[0] == v[0]);
-        return Some(Way::Still(exprs::put(e, n, &num(if first { at(1.0) } else { ks[0] }))));
+    let last = v[v.len() - 1];
+    // 初めから変わらないか、段のある式（⌊5/n⌋）が、あるところから変わらない。1 − e^{−n} のように丸めで変わらなく見えるだけの式は、下で近づく側を見る
+    if v.iter().all(|x| *x == v[0]) || (stepped(e) && v[40..].iter().all(|x| *x == last)) {
+        let k = v.iter().rposition(|x| *x != last).map_or(0, |k| k + 1);
+        return Some(Way::Still(exprs::put(e, n, &num(ks[k]))));
     }
     let inner = exprs::put(e, n, &add(mul(num(p as f64), var(STEP)), num(j as f64)));
     match exprs::limit_at_infinity(&inner, STEP, params)? {
         Err(s) => Some(Way::Away(s)),
         Ok(l) => {
             let to = exprs::value(&l, params).filter(|v| v.is_finite())?;
-            // 丸めで値と同じになった所は見ない
+            // 丸めで値と同じになった所は見ない。残りのうち、番号の大きいほうの半分（少なくとも 5 個）の側
             let slack = 1e-14 * (1.0 + to.abs());
             let sides: Vec<i32> = v.iter().filter(|x| (*x - to).abs() > slack).map(|x| if *x < to { -1 } else { 1 }).collect();
-            let near = (v[v.len() - 1] - to).abs() <= (v[0] - to).abs().max(slack);
-            let side = *sides.first()?;
-            (near && sides.iter().all(|s| *s == side)).then_some(Way::Toward(l, side))
+            let near = (last - to).abs() <= (v[0] - to).abs().max(slack);
+            let tail = &sides[sides.len() / 2..];
+            let side = *tail.first()?;
+            (near && tail.len() >= 5 && tail.iter().all(|s| *s == side)).then_some(Way::Toward(l, side))
         }
     }
 }
@@ -453,6 +466,9 @@ mod tests {
         assert!(way("(-1)^n", 1, 0).is_none());
         assert!(matches!(way("(-1)^n", 2, 1), Some(Way::Still(_))));
         assert!(way("sin(n)", 12, 5).is_none());
+        // 丸めで 1 になっても、1 には届かない
+        assert!(matches!(way("1-e^(-n)", 1, 0), Some(Way::Toward(_, -1))));
+        assert!(matches!(way("floor(5/n)", 1, 0), Some(Way::Still(_))));
     }
 
     #[test]

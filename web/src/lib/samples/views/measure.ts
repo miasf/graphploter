@@ -41,14 +41,14 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '有理数の集まりの大きさは 1 か 0 か — 有限個の区間で覆うと合計はいつも 1。区間を無限個使ってよければ、合計はいくらでも小さくなる（▶ で区間を細かくする）',
+      label: '有理数の集まりの大きさは 1 か 0 か — 同じ幅の有限個で覆うと（上）、どんなに細かくしても合計は 1。無限個使ってよければ（下）、合計はいくらでも小さくなる（▶ で段を進める）',
       flat: true,
       openFolder: true,
-      view: { dims: 3, half: 0.7, xy: [-0.35, 1.35, -0.35, 0.6] },
+      view: { dims: 3, half: 0.7, xy: [-0.2, 1.2, -0.4, 0.4] },
       items: [
         { latex: String.raw`\overline{J}\left(\mathbb{Q}\cap\left[0,1\right]\right)`, options: { color: BLUE } },
+        { latex: String.raw`\lambda^*\left(\mathbb{Q}\cap\left[0,1\right]\right)`, options: { color: RED } },
         { latex: String.raw`\underline{J}\left(\mathbb{Q}\cap\left[0,1\right]\right)`, options: { color: GREEN, visible: false } },
-        { latex: String.raw`\lambda^*\left(\mathbb{Q}\cap\left[0,1\right]\right)`, options: { color: RED, visible: false } },
       ],
     },
     {
