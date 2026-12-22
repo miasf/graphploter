@@ -596,3 +596,265 @@ fn one_million_samples_are_cut_by_time() {
     // 途中があれば、どこまで計算したかを言う
     assert!(parts[..parts.len() - 1].iter().all(|p| p.0.contains("標本") && p.0.contains("個まで")), "{:?}", parts.first());
 }
+
+// ---------------------------------------------------------------------------
+// 漸化式の道すじ（FV11）
+// ---------------------------------------------------------------------------
+
+const NOISE: &str = "{varepsilon}_(n)∼N(0,1)";
+const WALK: &str = "S_(n+1)=S_(n)+ {varepsilon}_(n)";
+
+/// 道すじの行の小さなグラフから、時刻 n の（平均, 標準偏差）
+fn spread_at(s: &Scene, n: f64) -> (f64, f64) {
+    let g = &s.graphs[0];
+    let k = g.xs.iter().position(|x| *x == n).unwrap_or_else(|| panic!("時刻 {n} が無い"));
+    (g.series[0].ys[k], g.series[1].ys[k])
+}
+
+/// 道すじの行の、道すじ 1 本ずつの点（初めが「何本目か」の道すじ）
+fn paths(s: &Scene) -> Vec<Vec<[f64; 3]>> {
+    let own = s.lines.iter().find(|l| l.role == Role::Main).expect("本体の道すじ");
+    let others = s.lines.iter().filter(|l| l.role == Role::Aux && l.name == "ほかの道すじ");
+    let split = |l| points(l).split(|p: &[f64; 3]| p[0].is_nan()).filter(|c| !c.is_empty()).map(<[_]>::to_vec).collect::<Vec<_>>();
+    std::iter::once(own).chain(others).flat_map(split).collect()
+}
+
+fn walk_sheet(rows: &[&str], end: f64) -> Sheet {
+    let mut s = Sheet::new(rows).param("S0", 0.0);
+    s.view = [0.0, end, -20.0, 20.0, -20.0, 20.0];
+    s
+}
+
+#[test]
+fn the_variance_of_a_walk_is_the_number_of_steps() {
+    // Sₙ = ε₀ + … + εₙ₋₁: 平均 0、分散 n。正規なので、標本の分散の標準誤差は n√(2/N)
+    let count = 4000.0f64;
+    for seed in 1..=4 {
+        let s = walk_sheet(&[NOISE, WALK], 50.0).set("n", count).set("@varepsilon seed", seed).over(1);
+        for n in [1.0, 10.0, 25.0, 50.0] {
+            let (m, sd) = spread_at(&s, n);
+            assert!(m.abs() < 4.0 * (n / count).sqrt(), "種 {seed}・{n}: 平均 {m}");
+            assert!((sd * sd - n).abs() < 4.0 * n * (2.0 / count).sqrt(), "種 {seed}・{n}: 分散 {}", sd * sd);
+        }
+        assert_eq!(spread_at(&s, 0.0), (0.0, 0.0));
+    }
+}
+
+#[test]
+fn a_damped_walk_settles() {
+    // Sₙ₊₁ = 0.9Sₙ + εₙ、S₀ = 5: 平均 5·0.9ⁿ、分散 (1 − 0.81ⁿ)/(1 − 0.81) → 5.263158
+    let count = 4000.0f64;
+    let mut sheet = Sheet::new(&[NOISE, "S_(n+1)=0.9S_(n)+ {varepsilon}_(n)"]).param("S0", 5.0).set("n", count);
+    sheet.view = [0.0, 60.0, -10.0, 10.0, -10.0, 10.0];
+    let s = sheet.over(1);
+    for n in [3.0, 60.0] {
+        let (m, sd) = spread_at(&s, n);
+        let var = (1.0 - 0.81f64.powf(n)) / 0.19;
+        assert!((m - 5.0 * 0.9f64.powf(n)).abs() < 4.0 * (var / count).sqrt(), "{n}: {m}");
+        assert!((sd * sd - var).abs() < 4.0 * var * (2.0 / count).sqrt(), "{n}: {}", sd * sd);
+    }
+    // S₀ のスライダーを使ったと数える（動かすと計算し直される）
+    assert!(sheet.read(1).unwrap().used_params.contains(&"S0".to_string()));
+}
+
+#[test]
+fn more_paths_keep_the_first_ones() {
+    let at = |copies: u32| paths(&walk_sheet(&[NOISE, WALK], 30.0).set("copies", copies).over(1));
+    let (few, many) = (at(5), at(40));
+    assert_eq!((few.len(), many.len()), (5, 40));
+    assert_eq!(few[..], many[..5]);
+    assert_eq!(paths(&walk_sheet(&[NOISE, WALK], 30.0).over(1)).len(), 20, "既定は 20 本");
+    // 標本の数・見る範囲を替えても、同じ道すじ
+    assert_eq!(paths(&walk_sheet(&[NOISE, WALK], 30.0).set("n", 3000).over(1)), at(20));
+    let long = paths(&walk_sheet(&[NOISE, WALK], 60.0).over(1));
+    assert_eq!(long[3][..31], at(20)[3][..]);
+    // 「何本目か」は、その番号の道すじから。S_7 の値の行・ε の足し算とも同じ値
+    let sheet = walk_sheet(&[NOISE, WALK, "y=S_7", "y= @sum(k,0,6) {varepsilon}_(k)"], 30.0);
+    let (a, b) = (sheet.graph(2, &[0.0])[0], sheet.graph(3, &[0.0])[0]);
+    assert!((a - b).abs() < 1e-12 && (at(20)[0][7][1] - a).abs() < 1e-12);
+    let third = sheet.clone().set("sample", 3);
+    assert_eq!(paths(&third.over(1))[0], at(20)[2]);
+    assert!((third.graph(2, &[0.0])[0] - at(20)[2][7][1]).abs() < 1e-12);
+    // 種を替えると、別の道すじ
+    assert_ne!(paths(&sheet.set("@varepsilon seed", 9).over(1))[0], at(20)[0]);
+}
+
+#[test]
+fn a_walk_that_goes_left_or_right() {
+    // εₙ > 0 なら右へ 1、でなければ左へ 1
+    let rule = "S_(n+1)= @cases(S_(n)+1, {varepsilon}_(n)>0; S_(n)-1)";
+    let sheet = walk_sheet(&[NOISE, rule, "@prob(@cases(1,S_10=0;0))", "S_10", "@var(S_40)"], 40.0).set("n", 20_000);
+    for p in paths(&sheet.clone().set("n", 100).over(1)) {
+        assert!(p.windows(2).all(|w| (w[1][1] - w[0][1]).abs() == 1.0 && w[1][0] - w[0][0] == 1.0), "{p:?}");
+    }
+    // P(S₁₀ = 0) = C(10, 5)/2¹⁰ = 252/1024
+    let v = number_after(&sheet.scene(2).kind, "値 ");
+    assert!((v - 252.0 / 1024.0).abs() < 4.0 * (0.246f64 * 0.754 / 20_000.0).sqrt(), "{v}");
+    // S₁₀ の行は分布: 偶数だけの棒
+    let tops = points(&sheet.scene(3).points[0]);
+    assert!(tops.iter().all(|p| p[0] % 2.0 == 0.0) && tops.len() >= 9, "{tops:?}");
+    let v = number_after(&sheet.scene(4).kind, "値 ");
+    assert!((v - 40.0).abs() < 4.0 * 40.0 * (2.0f64 / 20_000.0).sqrt(), "{v}");
+}
+
+#[test]
+fn growth_with_noise_does_not_double_the_work() {
+    // 右辺に S が 2 回出る（式を開くと 2²⁰⁰ 倍になる形）。E[S₂₀₀] = 1.001²⁰⁰
+    let sheet = Sheet::new(&[NOISE, "S_(n+1)=S_(n)+S_(n)(0.001+a {varepsilon}_(n))", "@mean(S_200)", "y=S_200"]).param("S0", 1.0).param("a", 0.01).set("n", 5000);
+    let v = number_after(&sheet.scene(2).kind, "値 ");
+    // V[S₂₀₀] = (1.001² + 0.0001)²⁰⁰ − 1.001⁴⁰⁰ = 0.0301
+    assert!((v - 1.001f64.powi(200)).abs() < 4.0 * (0.0301f64 / 5000.0).sqrt(), "{v}");
+    assert!(sheet.read(2).unwrap().used_params.contains(&"a".to_string()));
+    let e = |k: u32| Sheet::new(&[NOISE, &format!("y= {{varepsilon}}_{k}")]).graph(1, &[0.0])[0];
+    let want: f64 = (0..200).map(|k| 1.001 + 0.01 * e(k)).product();
+    assert!((sheet.graph(3, &[0.0])[0] - want).abs() < 1e-10);
+}
+
+#[test]
+fn walks_that_use_each_other() {
+    let rows = [NOISE, "A_(n+1)=B_(n)+ {varepsilon}_(n)", "B_(n+1)=A_(n)", "y=A_4", "y=B_4", "y= {varepsilon}_3+ {varepsilon}_1", "y= {varepsilon}_2+ {varepsilon}_0", "(A_4,B_5)"];
+    let sheet = Sheet::new(&rows).param("A0", 10.0).param("B0", 3.0);
+    let y = |k: usize| sheet.graph(k, &[0.0])[0];
+    // A₄ = B₃ + ε₃ = A₂ + ε₃ = B₁ + ε₁ + ε₃ = A₀ + ε₁ + ε₃、B₄ = A₃ = B₂ + ε₂ = A₁ + ε₂ = B₀ + ε₀ + ε₂
+    assert!((y(3) - 10.0 - y(5)).abs() < 1e-12 && (y(4) - 3.0 - y(6)).abs() < 1e-12);
+    let (a, b) = pairs(&sheet.scene(7));
+    assert_eq!(a, b);
+    assert!(paths(&sheet.over(2)).len() == 20);
+    // 同じ段の値を使う式（Bₙ₊₁ = Aₙ₊₁ + 1）も、順に計算する
+    let sheet = Sheet::new(&[NOISE, "B_(n+1)=A_(n+1)+1", "A_(n+1)=A_(n)+ {varepsilon}_(n)", "(A_6,B_6)"]).param("A0", 0.0).param("B0", 0.0);
+    let (a, b) = pairs(&sheet.scene(3));
+    assert!(a.iter().zip(&b).all(|(a, b)| (b - a - 1.0).abs() < 1e-14));
+    // 輪になっていれば、計算できないと言う
+    let e = Sheet::new(&[NOISE, "A_(n+1)=B_(n+1)+ {varepsilon}_(n)", "B_(n+1)=A_(n+1)+A_(n)", "A_3+1"]).param("A0", 0.0).param("B0", 0.0).error(3);
+    assert!(e.contains("循環"), "{e}");
+}
+
+#[test]
+fn two_steps_back_and_a_number_that_changes_the_noise() {
+    // Sₙ₊₁ = Sₙ − Sₙ₋₁/2 + εₙ: S₂ = 1 − 1 + ε₁ = ε₁、S₃ = ε₁ − 0.5 + ε₂
+    let sheet = Sheet::new(&[NOISE, "S_(n+1)=S_(n)-0.5S_(n-1)+ {varepsilon}_(n)", "y=S_3", "y= {varepsilon}_2+ {varepsilon}_1"]).param("S0", 2.0).param("S1", 1.0);
+    assert!((sheet.graph(2, &[0.0])[0] - sheet.graph(3, &[0.0])[0] + 0.5).abs() < 1e-12);
+    // 番号で変わる散らばり Dₙ ∼ N(0, n) の和の分散は 0 + 1 + … + 9 = 45
+    let sheet = Sheet::new(&["D_(n)∼N(0,n)", "S_(n+1)=S_(n)+D_(n)", "@var(S_10)"]).param("S0", 0.0).set("n", 20_000);
+    let v = number_after(&sheet.scene(2).kind, "値 ");
+    assert!((v - 45.0).abs() < 4.0 * 45.0 * (2.0f64 / 20_000.0).sqrt(), "{v}");
+    // 右辺が n を式の中で使う: Sₙ₊₁ = Sₙ + n·εₙ の分散は 0² + 1² + … + 4² = 30（n というスライダーがあっても、番号の n）
+    let sheet = Sheet::new(&[NOISE, "S_(n+1)=S_(n)+n {varepsilon}_(n)", "@var(S_5)"]).param("S0", 0.0).param("n", 7.0).set("n", 20_000);
+    let v = number_after(&sheet.scene(2).kind, "値 ");
+    assert!((v - 30.0).abs() < 4.0 * 30.0 * (2.0f64 / 20_000.0).sqrt(), "{v}");
+}
+
+#[test]
+fn a_walk_in_the_plane() {
+    // 点の漸化式: 2 方向に独立な 1 歩。n 歩の後の距離の 2 乗の平均は 2n
+    let rows = [NOISE, "D_(n)∼N(0,1)", "P_(n+1)=P_(n)+( {varepsilon}_(n),D_(n))", "P_0=(1,2)", "P_9"];
+    let sheet = Sheet::new(&rows).set("n", 4000).set("steps", 50);
+    let s = sheet.scene(2);
+    let all = paths(&s);
+    assert_eq!((all.len(), all[0].len(), all[0][0]), (20, 51, [1.0, 2.0, 0.0]));
+    let (x, y) = pairs(&sheet.scene(4));
+    assert!((mean(&x) - 1.0).abs() < 0.2 && (mean(&y) - 2.0).abs() < 0.2);
+    assert!((x[0] - all[0][9][0]).abs() < 1e-12 && (y[4] - all[4][9][1]).abs() < 1e-12);
+    // ▶ の終わりのコマの点の広がり
+    let cloud = points(s.points.iter().find(|l| l.name == "この時刻の点").unwrap());
+    let r = mean(&cloud.iter().map(|p| (p[0] - 1.0).powi(2) + (p[1] - 2.0).powi(2)).collect::<Vec<_>>());
+    assert!((r - 100.0).abs() < 4.0 * 100.0 / (cloud.len() as f64).sqrt(), "{r}");
+    // 1 次元の酔歩 2 つの組は、m のスライダーで広がる散布図
+    let rows = [NOISE, "D_(n)∼N(0,1)", "X_(n+1)=X_(n)+ {varepsilon}_(n)", "Y_(n+1)=Y_(n)+D_(n)", "(X_(m),Y_(m))"];
+    let sheet = Sheet::new(&rows).param("X0", 0.0).param("Y0", 0.0).param("m", 16.0).set("n", 4000);
+    let (x, y) = pairs(&sheet.scene(4));
+    assert!((mean(&x.iter().map(|x| x * x).collect::<Vec<_>>()) - 16.0).abs() < 1.5 && correlation(&x, &y).abs() < 0.07);
+}
+
+#[test]
+fn a_random_start() {
+    // S₀ ∼ N(0, 4) と S₀ = 2X: 分散 4 + n
+    for start in [["S_0∼N(0,4)", "X∼N(0,1)"], ["S_0=2X", "X∼N(0,1)"]] {
+        let sheet = Sheet::new(&[NOISE, WALK, start[0], start[1], "@var(S_5)", "(S_0,S_5)"]).set("n", 20_000);
+        let v = number_after(&sheet.scene(4).kind, "値 ");
+        assert!((v - 9.0).abs() < 4.0 * 9.0 * (2.0f64 / 20_000.0).sqrt(), "{}: {v}", start[0]);
+        let (a, b) = pairs(&sheet.scene(5));
+        assert!((correlation(&a, &b) - 2.0 / 3.0).abs() < 0.03);
+    }
+    // 同じ行に書いた初めの項
+    let sheet = Sheet::new(&[NOISE, "S_(n+1)=S_(n)+ {varepsilon}_(n),S_0=7", "y=S_0", "y=S_1- {varepsilon}_0"]);
+    assert_eq!(sheet.graph(2, &[0.0]), [7.0]);
+    assert!((sheet.graph(3, &[0.0])[0] - 7.0).abs() < 1e-12);
+    assert!(paths(&sheet.over(1)).iter().all(|p| p[0] == [0.0, 7.0, 0.0]));
+}
+
+#[test]
+fn the_frames_show_the_distribution_at_each_time() {
+    let s = walk_sheet(&[NOISE, WALK], 40.0).set("n", 2000).over(1);
+    let f = s.frames.as_ref().unwrap();
+    assert_eq!((f.name.as_str(), f.times[0], *f.times.last().unwrap(), f.times.len(), f.at), ("n", 0.0, 40.0, 41, 40));
+    // 縦のヒストグラム: 時刻 n の線から横へ伸びる三角形。縦の広がりが √n で大きくなる
+    let (at, layer) = s.fills.iter().enumerate().find(|(_, l)| l.name == "この時刻の分布").unwrap();
+    let t = f.tracks.iter().find(|t| t.target == Target::Fills(at) && t.part == Part::All).unwrap();
+    let tall = |k: usize| {
+        let p: Vec<f64> = t.data[k * layer.points.len()..(k + 1) * layer.points.len()].to_vec();
+        // 右の端に近い時刻だけは、左へ伸びる（長さは画面の幅の 1/6 まで）
+        let long = 40.0 / 6.0;
+        let side = if f.times[k] + long <= 40.0 { 0.0..=long + 1e-9 } else { -long - 1e-9..=0.0 };
+        assert!(p.chunks_exact(3).all(|p| side.contains(&(p[0] - f.times[k])) && p.iter().all(|v| v.is_finite())), "{k}");
+        let ys: Vec<f64> = p.chunks_exact(3).map(|p| p[1]).collect();
+        ys.iter().copied().fold(f64::MIN, f64::max) - ys.iter().copied().fold(f64::MAX, f64::min)
+    };
+    assert!(tall(36) > 1.6 * tall(9) && tall(9) > 1.6 * tall(1), "{} {} {}", tall(1), tall(9), tall(36));
+    assert_eq!(&t.data[40 * layer.points.len()..], &layer.points[..]);
+    assert!(f.texts[25].contains("n = 25") && f.texts[25].contains("標準偏差"), "{}", f.texts[25]);
+    // ⚙ で分布を消しても、▶ はある（位置がずれない）
+    let s = walk_sheet(&[NOISE, WALK], 40.0).set("spread", false).over(1);
+    assert!(s.fills.is_empty() && s.frames.unwrap().times.len() == 41 && s.graphs.len() == 1);
+    // 種類の文は数列の行のまま（音で聞く・値の一覧が今までどおり使える）
+    assert!(walk_sheet(&[NOISE, WALK], 40.0).kind(1).contains("数列の点"));
+}
+
+#[test]
+fn walks_that_cannot_start_say_so() {
+    let e = Sheet::new(&[NOISE, WALK]).error(1);
+    assert!(e.contains("初項 S_"), "{e}");
+    let e = Sheet::new(&[NOISE, WALK, "S_5+1"]).error(2);
+    assert!(e.contains("初項 S_"), "{e}");
+    let e = walk_sheet(&[NOISE, WALK, "S_(1.5)+1"], 10.0).error(2);
+    assert!(e.contains("整数"), "{e}");
+    let e = walk_sheet(&[NOISE, WALK, "S_(-2)+1"], 10.0).error(2);
+    assert!(e.contains("番") && !e.contains('#'), "{e}");
+    let e = walk_sheet(&[NOISE, "S_(n+1)=S_(n)+q {varepsilon}_(n)"], 10.0).error(1);
+    assert!(e.contains("変数 'q'"), "{e}");
+}
+
+#[test]
+fn sequences_without_noise_are_untouched() {
+    let rows = ["a_(n+1)=((a_(n))/(2))+1", "z_(n+1)=z_(n)^2+x+i y"];
+    let with: Vec<&str> = rows.iter().copied().chain([NOISE, WALK]).collect();
+    for k in 0..2 {
+        let (a, b) = (Sheet::new(&rows).param("a0", 3.0).param("z0", 0.0), Sheet::new(&with).param("a0", 3.0).param("z0", 0.0));
+        assert_eq!(a.kind(k), b.kind(k));
+        assert!(b.read(k).unwrap().over.is_none());
+        let bits = |s: &Sheet| s.mesh(k).positions().iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+        assert_eq!(bits(&a), bits(&b));
+    }
+}
+
+#[test]
+fn a_long_walk_is_cut_by_time() {
+    // 段の数に上限は無い: 30 万歩。時間で区切り、続きの頼みで終わりまで進む
+    let mut parts = Vec::new();
+    for _ in 0..400 {
+        graph_core::definitions(&[NOISE, WALK].join("\n"));
+        graph_core::view_settings("n=64\nsteps=300000");
+        let r = graph_core::plot(
+            WALK, &[0.0, 40.0, -10.0, 10.0, -10.0, 10.0], 60, 40, "", &[], "S0", &[0.0, 0.0], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0,
+            false, true, 1, true, 0,
+        )
+        .unwrap_or_else(|_| panic!("描けない"));
+        parts.push((r.unfinished(), r.scene_head()));
+        if parts.last().unwrap().0.is_empty() {
+            break;
+        }
+    }
+    let (left, head) = parts.last().unwrap();
+    assert!(left.is_empty() && head.contains("300,000"), "{left}（{} 回）", parts.len());
+    assert!(parts[..parts.len() - 1].iter().all(|p| p.0.contains("n = ")), "{:?}", parts[0].0);
+}

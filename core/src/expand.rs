@@ -110,6 +110,16 @@ pub struct Seq {
     rules: Vec<SequenceRule>,
 }
 
+impl Seq {
+    /// 規則が 1 つで、左辺が 1 段ずつの `a_(n + s) = 右辺` なら（番号の文字, s, 右辺）。乱数の道すじ（文書 25 の FV11）が使う
+    pub(crate) fn single_step(&self) -> Option<(&str, i64, &Expr)> {
+        match self.rules.as_slice() {
+            [r] if r.index.step == 1 => Some((&r.index.var, r.index.shift, &r.body)),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 struct SequenceRule {
     index: SequenceIndex,
@@ -821,7 +831,7 @@ fn undo_sequence_division(body: Expr, divisor: Expr) -> Expr {
 }
 
 /// 左辺の添字を、整数係数の 1 次式として読む。
-fn sequence_index(e: &Expr, var: &str) -> Option<(i64, i64)> {
+pub(crate) fn sequence_index(e: &Expr, var: &str) -> Option<(i64, i64)> {
     match e {
         Expr::Var(v) if v == var => Some((1, 0)),
         Expr::Num(n) if n.fract() == 0.0 && n.abs() <= (1_i64 << 53) as f64 => Some((0, *n as i64)),

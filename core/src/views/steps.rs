@@ -9,12 +9,19 @@
 //! - 関数の列は [`claim`]（`Claim::indexed` を真にすると、ほかの行の `F_5(x)` が [`super::ValueFn`] に届く）と [`row`]
 //! - テストは `core/tests/view_steps.rs`
 
-use super::{Arg, Claim, Known, Row, Shaped};
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
+
+use fieldnum::cheb;
+
+use super::{Arg, Claim, Known, Row, Shaped, Use};
 use crate::diff::{diff, div, sub};
-use crate::eval::{as_real, Program};
+use crate::eval::{as_real, Params, Program};
+use crate::expand::{Expander, Val};
 use crate::functions::Func;
 use crate::parser::{BinOp, Constant, Expr};
-use crate::scene::{Follow, Frames, Label, Layer, MiniSeries, Part, Role, Scene, Series, Target, Track, BREAK, P3};
+use crate::scene::{Act, Action, Follow, Frames, Label, Layer, MiniSeries, Part, Role, Scene, Series, Target, Track, BREAK, P3};
 use crate::timing;
 
 /// 行く先（収束・発散・周期）を見るために、書いた歩数より先まで計算する歩数（絵には入れない）
@@ -925,15 +932,1132 @@ fn contour(xs: &[f64], ys: &[f64], grid: &[f64], level: f64) -> Vec<[f64; 2]> {
 }
 
 // ---------------------------------------------------------------------------
-// 関数の列（FV11）
+// 関数の列 F_(n+1)(x) = …（FV11。#379）
+//
+// 段 1 つを「番号の付いた関数」（[`Stage`]）にする。段 n の右辺を展開した式の中で、前の段は
+// - 式が短く、積分の無いうち（[`INLINE`]）は、式そのものを入れる（微分・積分も、そのまま今までの道で正確にできる）
+// - 長くなったら、表から引く命令 `Func::RandAt`（種類 [`STAGE`]、段の番号、引数）にする。**式は段の数だけしか大きくならない**
+//
+// 表から引く段の値は、2 通りの計算のどちらかで出す（[`Stage::direct`]）:
+// - **そのまま**: 前の段の同じ点の値を覚えておく。F_n(x − h) + F_n(x + h) のように点が重なる列は、段の数の 2 乗で済む（誤差は丸めだけ）
+// - **表**: 点の重ならない列（積分・F_n(3x) + F_n(3x − 2)）は、前の段を小区間ごとの補間（`fieldnum::cheb`）にしておく。いちばん上の段だけは
+//   式のとおりに計算する。小区間は使う所だけを作り、足りない小区間が見つかったら、それを先に作ってからやり直す（入れ子に呼ばない。[`top`]）
 // ---------------------------------------------------------------------------
 
-/// 関数の列 `F_(n+1)(x) = …`・`F_0(x) = …` の行を引き受けるか
-pub fn claim(_: &str, _: &Known) -> Option<Claim> {
-    None
+/// `Func::RandAt` の種類の番号（1 つ目の引数。ほかの番号は `random.rs`）
+pub(super) const STAGE: usize = 11;
+/// 前の段の入った積分 1 つ（[`Integral`]）の種類の番号
+pub(super) const INTEGRAL: usize = 12;
+/// この節の数までの段は、式そのものを入れる
+const INLINE: usize = 300;
+/// 右辺に微分のある列は、ここまで式のまま進める（数の表は微分できない）
+const INLINE_DIFF: usize = 60_000;
+/// 「そのまま」計算する段の、1 点あたりの計算の数と、入れ子の深さの上限（これを超えたら表に）
+const DIRECT: usize = 300;
+/// 「そのまま」計算する段の、1 点あたりの節の数の上限と、表のある段の中でも「そのまま」計算する、軽い段の節の数
+const DIRECT_WORK: usize = 10_000;
+const LIGHT: usize = 1_500;
+const DIRECT_DEPTH: usize = 48;
+/// いちばん細かい小区間の幅は、段が使う範囲の 1/2^SPLITS
+const SPLITS: i32 = 13;
+/// 分けきれない小区間（折れ目・跳び・フラクタル）では、補間でなく、その点を式のとおりに計算する。1 点あたりの、その数の上限
+/// （悪魔の階段のように、折れ目が細かくても片方の枝が平らな列は、段の数だけで正確な値になる。どこも細かい列は、超えた分を直線でつなぐ）
+const EXACT: usize = 300;
+const EXACT_IN_CELL: usize = 32;
+const EXACT_NODES: usize = 600;
+/// 覚えておく点・小区間・段の数（超えたら忘れて作り直す。上限ではない）
+const KEPT_POINTS: usize = 1 << 18;
+const KEPT_CELLS: usize = 300_000;
+const KEPT_STAGES: usize = 20_000;
+
+/// 段の行 `F_(n+1)(x) = 右辺` を読んだもの（文字の並びだけで分かること）
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct StepRule {
+    pub name: String,
+    /// 番号の文字と、左辺の番号 n + shift
+    var: String,
+    shift: i64,
+    args: Vec<String>,
+    right: String,
+    /// 同じ行に書いた初めの段（番号, 引数, 式）
+    starts: Vec<(i64, Vec<String>, String)>,
 }
 
-/// 関数の列の行を描く
-pub fn row(_: &Row) -> Result<Shaped, String> {
-    Ok(Shaped::No)
+/// 名前 1 つ（1 文字か、波括弧の中の名前・theta など）
+fn single_name(text: &str) -> Option<String> {
+    let t = text.trim();
+    let inner = t.strip_prefix('{').and_then(|r| r.strip_suffix('}'));
+    let word = inner.unwrap_or(t);
+    let letters = !word.is_empty() && word.chars().all(|c| c.is_alphabetic() || (inner.is_some() && c == '_'));
+    (letters && (inner.is_some() || word.chars().count() == 1 || super::written(word) == word)).then(|| word.to_string())
+}
+
+/// 番号の文字か（引数が全部これなら、格子の漸化式 b_(n+1)(i) = …。FV22）
+fn index_letter(name: &str) -> bool {
+    matches!(name, "i" | "j" | "k" | "l" | "m" | "n" | "p" | "q")
+}
+
+/// `F_(番号)(引数)` を頭から読む: 名前・番号の文・引数・読んだ文字の数
+fn indexed_head(text: &str) -> Option<(String, String, Vec<String>, usize)> {
+    let chars: Vec<char> = text.chars().collect();
+    let sub = (0..chars.len().min(40)).find(|&k| chars[k] == '_' && chars.get(k + 1) == Some(&'('))?;
+    let name = single_name(&chars[..sub].iter().collect::<String>())?;
+    let end = super::matching(&chars, sub + 1)?;
+    let mut open = end + 1;
+    while chars.get(open) == Some(&' ') {
+        open += 1;
+    }
+    if chars.get(open) != Some(&'(') {
+        return None;
+    }
+    let close = super::matching(&chars, open)?;
+    let args = super::split_args(&chars[open + 1..close].iter().collect::<String>())?;
+    let args: Vec<String> = args.iter().map(|a| single_name(&a.text)).collect::<Option<_>>()?;
+    Some((name, chars[sub + 2..end].iter().filter(|c| **c != ' ').collect(), args, close + 1))
+}
+
+/// 段の行か（文字の並びだけを見る）。番号は `n+1`・`n`・`k-1` の形、引数は番号の文字でない 1 つ以上の名前
+pub(super) fn step_rule(line: &str) -> Option<StepRule> {
+    if !line.contains("_(") {
+        return None;
+    }
+    let (name, index, args, used) = indexed_head(line)?;
+    let var = single_name(&index.chars().take_while(|c| c.is_alphabetic()).collect::<String>())?;
+    let shift: i64 = match &index[var.len()..] {
+        "" => 0,
+        s if s.starts_with(['+', '-']) && s[1..].bytes().all(|b| b.is_ascii_digit()) => s.parse().ok()?,
+        _ => return None,
+    };
+    let repeated = args.iter().enumerate().any(|(k, a)| args[..k].contains(a) || *a == var || *a == name);
+    if args.is_empty() || repeated || args.iter().all(|a| index_letter(a)) {
+        return None;
+    }
+    let rest: String = line.chars().skip(used).collect();
+    let rest = rest.trim_start().strip_prefix('=')?;
+    // 同じ行の初めの段 `, F_0(x) = …`
+    let parts = super::split_args(rest)?;
+    let (right, more) = parts.split_first()?;
+    let mut starts = Vec::new();
+    for p in more {
+        let (head, body) = p.text.split_once('=')?;
+        let (own, args) = crate::parser::definition_head(&p.text)?;
+        let digits = own.strip_prefix(name.as_str())?;
+        starts.push((digits.parse().ok()?, args, body.to_string()));
+        head.contains('(').then_some(())?;
+    }
+    (!right.text.is_empty() && !right.text.starts_with('=')).then(|| StepRule { name, var, shift, args, right: right.text.clone(), starts })
+}
+
+fn rule_of(c: &Claim) -> Option<&StepRule> {
+    c.data.as_ref()?.downcast_ref::<StepRule>()
+}
+
+/// 名前の、ほかの所に出す書き方（`F`・`phi` → φ の代わりに LaTeX でなく名前のまま）と、行を足すときの LaTeX
+fn latex_name(name: &str) -> String {
+    if name.chars().count() == 1 { name.into() } else { format!("\\{name} ") }
+}
+
+/// 関数の列の段の行を引き受けるか。初めの段 `F_0(x) = …` は、ふつうの関数 F₀ の定義のまま（引き受けない）
+pub fn claim(line: &str, known: &Known) -> Option<Claim> {
+    let r = step_rule(line)?;
+    if !super::random::usable(&r.name) || known.params.contains_key(&r.name) {
+        return None;
+    }
+    let mut c = Claim::new("関数の列", line, &[&r.name]);
+    c.indexed = true;
+    c.value = Some(stage_value);
+    c.data = Some(Rc::new(r));
+    Some(c)
+}
+
+/// 段 1 つ: 引数 `#0`, `#1`, … の式
+struct Stage {
+    id: u64,
+    arity: usize,
+    prog: Program,
+    /// 式そのもの（短くて、表から引く命令も積分も無いとき）
+    inline: Option<Expr>,
+    /// 右辺に、前の段の入った積分があるか（値の誤差は丸めより大きい）
+    sums: bool,
+    /// 右辺が引く、前の段と引数の式（引数が、値を計算しないと決まらないもの（合成・積分の変数）は `None`）
+    calls: Vec<(Rc<Stage>, Option<Vec<Program>>)>,
+    /// 前の段の点の値を覚えて「そのまま」計算する段か
+    direct: bool,
+    /// 「そのまま」計算するときの、1 点あたりの式の節の数（前の段の点の分も）と、この段だけの節の数
+    work: usize,
+    nodes: usize,
+    /// 表から引く段の、入れ子の深さ
+    rank: usize,
+    /// 覚えた値（点のビットを丸めたもの → 値）
+    memo: RefCell<HashMap<[u64; 3], f64>>,
+}
+
+/// 右辺の中の、前の段の入った積分 $\int_a^b g\,ds$。前の段の折れ目・跳びは式から見えないので、組み込みの積分（決まった点の和と、
+/// 誤差が大きければ値なし）でなく、点ごとに区間を分けていく（[`integral_at`]）
+struct Integral {
+    /// 端の式（無限なら ±∞）
+    ends: [Result<Program, f64>; 2],
+    /// 中身（変数は、右辺の引数・積分の変数の順）
+    body: Program,
+    /// 中身が引く前の段（表に残しておくため）
+    uses: Vec<Rc<Stage>>,
+}
+
+/// 小区間: 段・これより細かく分けない幅 2^leaf の leaf・左の端（ビット）・幅 2^e の e
+type CellId = (u64, i32, u64, i32);
+
+/// 小区間 1 つ
+enum Piece {
+    /// 半分に分けた
+    Split,
+    /// チェビシェフの係数
+    Smooth([f64; cheb::N]),
+    /// 点の間を直線で（折れ目・跳びのある、これ以上分けない所）
+    Broken([f64; cheb::N]),
+}
+
+/// 小区間の切り方。真ん中 `center`（表示範囲の真ん中の近く）の両側 8 個ずつは幅 2^`near`（表示範囲の 1/8 ほど）で、そこから遠くは、
+/// 遠さに合わせて幅を広げる（遠さが 2 倍になるごとに 2 倍）。F_n(3x) のように使う範囲が 3ⁿ 倍に広がる列でも、もとの形のある真ん中の近くは
+/// 細かいまま、小区間の数は段の数ほどで済む（はじめは範囲の全部を等分していて、真ん中の形を 1 つの広い小区間が見落とした）
+struct Widths {
+    center: f64,
+    near: i32,
+    /// 段ごとの、これより細かく分けない幅（使う範囲の 1/8192 ほど。画面の点より細かい所は見えない）
+    leaf: HashMap<u64, i32>,
+}
+
+impl Widths {
+    /// x の入る、分ける前の小区間の左の端と幅 2^e の e
+    fn base(&self, x: f64) -> (f64, i32) {
+        let unit = 2f64.powi(self.near);
+        let far = (x - self.center).abs() / unit;
+        let e = if far < 8.0 { self.near } else { self.near + far.log2().floor() as i32 - 3 };
+        let w = 2f64.powi(e);
+        (self.center + ((x - self.center) / w).floor() * w, e)
+    }
+}
+
+thread_local! {
+    static STAGE_TABLE: RefCell<HashMap<u64, Rc<Stage>>> = RefCell::new(HashMap::new());
+    static INTEGRALS: RefCell<HashMap<u64, Rc<Integral>>> = RefCell::new(HashMap::new());
+    static CELLS: RefCell<HashMap<CellId, Piece>> = RefCell::new(HashMap::new());
+    /// (いちばん上の段, 表示範囲) → 幅。新しいものが後ろ
+    #[allow(clippy::type_complexity)]
+    static WIDTHS: RefCell<Vec<((u64, u64, u64), Rc<Widths>)>> = const { RefCell::new(Vec::new()) };
+    /// 表から引いている間の幅（`None` なら、段の計算の外）
+    static NOW: RefCell<Option<Rc<Widths>>> = const { RefCell::new(None) };
+    /// 段の計算の途中か
+    static INSIDE: Cell<bool> = const { Cell::new(false) };
+    /// 分けきれない小区間で、式のとおりに計算してよい残りの数と、今の入れ子の深さ
+    static BUDGET: Cell<usize> = const { Cell::new(0) };
+    static DEEP: Cell<usize> = const { Cell::new(0) };
+    /// 見つかった、足りない小区間
+    static NEEDED: RefCell<Vec<CellId>> = const { RefCell::new(Vec::new()) };
+    /// 1 回の頼みの間の、名前と番号 → 段
+    static BUILT: RefCell<Option<Built>> = const { RefCell::new(None) };
+    /// 作っている途中の段（自分自身を使う段を見つける）
+    static MAKING: RefCell<Vec<(String, i64)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// 作った段の表。定義・スライダー・⚙・標本の番号のどれかが変わったら作り直す
+struct Built {
+    defs: Rc<crate::expand::Defs>,
+    params: Params,
+    settings: super::Settings,
+    sample: Option<u64>,
+    stages: HashMap<(String, i64), Made>,
+    parsed: HashMap<String, Expr>,
+}
+
+/// 作った段と、作るときに使った定義とスライダー（使い回すときも「使った」に数える）
+#[derive(Clone)]
+struct Made {
+    stage: Rc<Stage>,
+    used: Vec<String>,
+}
+
+/// 表を使って `f` を行う（入力が変わっていれば、表を空にしてから）
+fn with_built<T>(params: &Params, f: impl FnOnce(&mut Built) -> T) -> T {
+    let (defs, settings, sample) = (crate::expand::current_defs(), super::settings(), super::random::single_sample());
+    BUILT.with(|b| {
+        let mut b = b.borrow_mut();
+        let same = b.as_ref().is_some_and(|b| Rc::ptr_eq(&b.defs, &defs) && b.settings == settings && b.sample == sample && b.params == *params);
+        if !same {
+            *b = Some(Built { defs, params: params.clone(), settings, sample, stages: HashMap::new(), parsed: HashMap::new() });
+        }
+        f(b.as_mut().expect("入れたばかり"))
+    })
+}
+
+/// 引数の変数
+fn arg(k: usize) -> Expr {
+    Expr::Var(crate::expand::arg_name(k))
+}
+
+/// 式の中での値 `F_(5)(x)`（引数が無ければ、関数そのもの）
+fn stage_value(x: &mut Expander, claim: &Claim, of: &Use) -> Result<Option<Val>, String> {
+    let r = rule_of(claim).ok_or("内部エラー: 関数の列の形")?;
+    let Some(index) = of.index else {
+        return Err(format!("{0} は関数の列です。{0}_5(x) のように、段の番号を付けてください", r.name));
+    };
+    let k = x.integer(index, &format!("{} の段の番号", r.name))?;
+    if !of.args.is_empty() && of.args.len() != r.args.len() {
+        return Err(format!("{}_{k} の引数は {} 個です（{} 個あります）", r.name, r.args.len(), of.args.len()));
+    }
+    let stage = build(x.params, r, k)?;
+    let args = of.args.iter().map(|a| x.scalar(a)).collect::<Result<Vec<_>, _>>()?;
+    if args.is_empty() {
+        let args: Vec<Expr> = (0..stage.arity).map(arg).collect();
+        return Ok(Some(Val::Fn { arity: stage.arity, body: call(&stage, args) }));
+    }
+    Ok(Some(Val::S(call(&stage, args))))
+}
+
+/// 段の値の式（短ければ式そのもの、長ければ表から引く命令）
+fn call(stage: &Stage, args: Vec<Expr>) -> Expr {
+    if let Some(e) = &stage.inline {
+        return e.substitute(&|v: &str| v.strip_prefix('#').and_then(|k| args.get(k.parse::<usize>().ok()?).cloned()));
+    }
+    let mut all = vec![Expr::Num(STAGE as f64), Expr::Num(stage.id as f64)];
+    all.extend(args);
+    all.resize(7, Expr::Num(0.0));
+    Expr::Call(Func::RandAt, all)
+}
+
+/// いちばん小さい、初めの段の番号（同じ行か、F_0(x) = … の行）
+fn first(r: &StepRule) -> Option<i64> {
+    let defs = crate::expand::current_defs();
+    let row = r.starts.iter().map(|s| s.0).min();
+    let own = (0..=99).find(|k| matches!(defs.get(&format!("{}{k}", r.name)), Some(crate::expand::Def::Function { .. })));
+    match (row, own) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    }
+}
+
+/// 初めの段が無いときの文
+fn no_start(r: &StepRule) -> String {
+    format!("初めの段がありません。{}_0({}) = … の行を足してください", r.name, r.args.join(", "))
+}
+
+/// 段 k（前の段から順に作る。もうあれば使い回す）
+fn build(params: &Params, r: &StepRule, k: i64) -> Result<Rc<Stage>, String> {
+    let start = first(r).ok_or_else(|| no_start(r))?;
+    if k < start {
+        return Err(format!("{0}_{k} はありません（{0} は {start} 番の段から始まります）", r.name));
+    }
+    let found = |j: i64| with_built(params, |b| b.stages.get(&(r.name.clone(), j)).cloned());
+    let mut last = None;
+    // k まで続けて作ってあれば、その先だけ
+    let from = (start..=k).rev().find(|&j| found(j).is_some()).unwrap_or(start);
+    for j in from..=k {
+        let made = match found(j) {
+            Some(m) => m,
+            None => {
+                let key = (r.name.clone(), j);
+                if MAKING.with(|m| m.borrow().contains(&key)) {
+                    return Err(format!("{0}_{j} の計算に {0}_{j} 自身が要ります。右辺で使えるのは、前の段だけです", r.name));
+                }
+                MAKING.with(|m| m.borrow_mut().push(key.clone()));
+                let made = make(params, r, j, start);
+                MAKING.with(|m| m.borrow_mut().pop());
+                let made = made?;
+                with_built(params, |b| b.stages.insert(key, made.clone()));
+                made
+            }
+        };
+        made.used.iter().for_each(|n| crate::expand::note_used(n));
+        crate::expand::note_params(made.stage.prog.used_params());
+        last = Some(made.stage);
+    }
+    last.ok_or_else(|| "内部エラー: 段がありません".into())
+}
+
+/// 段 j を 1 つ作る
+fn make(params: &Params, r: &StepRule, j: i64, start: i64) -> Result<Made, String> {
+    let defs = crate::expand::current_defs();
+    // 使う所の展開の途中（積分の入れ子の深さなど）を持ち込まないように、新しく展開する
+    let mut x = Expander::new(&defs, params);
+    let own = format!("{}{j}", r.name);
+    let count = |n: usize, what: &str| {
+        if n == r.args.len() { Ok(()) } else { Err(format!("{what} の引数の数（{n} 個）が、段の行 {}_({} + 1)({}) と違います", r.name, r.var, r.args.join(", "))) }
+    };
+    let mut used = vec![r.name.clone()];
+    let mut differentiates = false;
+    let body = if let Some((_, args, text)) = r.starts.iter().find(|s| s.0 == j) {
+        count(args.len(), &format!("{}_{j}", r.name))?;
+        expand_text(&mut x, params, text, &|v| args.iter().position(|a| a == v).map(arg))?
+    } else if let Some(crate::expand::Def::Function { .. }) = defs.get(&own) {
+        used.push(own.clone());
+        match x.def_value(&own)? {
+            Some(Val::Fn { arity, body }) => {
+                count(arity, &format!("{}_{j}", r.name))?;
+                body
+            }
+            _ => return Err(format!("{}_{j} は関数にしてください", r.name)),
+        }
+    } else if j == start {
+        return Err(no_start(r));
+    } else {
+        let n = (j - r.shift) as f64;
+        let text = derivatives(&r.right, &r.name).unwrap_or_else(|| r.right.clone());
+        differentiates = text.contains("@diff");
+        expand_text(&mut x, params, &text, &|v| {
+            if v == r.var { Some(Expr::Num(n)) } else { r.args.iter().position(|a| a == v).map(arg) }
+        })
+        .map_err(|e| missing_before(r, j, start, e))?
+    };
+    if matches!(body, Expr::Tuple(_) | Expr::List(_) | Expr::Matrix { .. }) {
+        return Err(format!("{} の段の値は、数 1 つにしてください（点・リストの列は使えません）", r.name));
+    }
+    let names: Vec<String> = (0..r.args.len()).map(crate::expand::arg_name).collect();
+    let vars: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut seen = Vec::new();
+    body.collect_vars(&mut seen);
+    if seen.iter().any(|v| super::random::is_sample(v)) {
+        return Err(format!("乱数の入った関数の列 {} は、P(…)・E[…]・分布の中ではまだ使えません（曲線の行 y = {}_{j}(x) なら、標本 1 本で描けます）", r.name, r.name));
+    }
+    if let Some(v) = seen.iter().find(|v| !vars.contains(&v.as_str()) && !params.contains_key(*v)) {
+        if crate::equation::coord_index(v).is_some() || crate::equation::is_param_var(v) || v.as_str() == "theta" || v.as_str() == "phi" {
+            return Err(format!("{} の右辺の {v} は、左辺の引数（{}）にありません", r.name, r.args.join(", ")));
+        }
+    }
+    let prog = Program::compile_with(&body, &vars, params).map_err(|e| {
+        let plain = e.clone();
+        crate::eval::param_error(e, || plain)
+    })?;
+    let (calls, unclear, sums) = calls_of(&body, &vars, params)?;
+    let nodes = body.node_count();
+    let plain = calls.is_empty() && !super::random::any_binder(&body);
+    if differentiates && !plain {
+        return Err(format!("{}_{j} の式が大きくなりすぎて、右辺の微分を正確に計算できません（{}_{} までは計算できます）", r.name, r.name, j - 1));
+    }
+    let limit = if r.right.contains("@diff") || r.right.contains('\'') { INLINE_DIFF } else { INLINE };
+    let inline = (plain && nodes <= limit).then(|| body.clone());
+    let rank = calls.iter().map(|c| c.0.rank + 1).max().unwrap_or(0);
+    let id = fieldnum::rng::name_id(&format!("stage{}{}", r.args.len(), super::random::print_of(&[&body], params)));
+    let mut stage = Stage { id, arity: r.args.len(), prog, inline, sums, calls, direct: true, work: nodes, nodes, rank, memo: RefCell::default() };
+    if !stage.calls.is_empty() {
+        stage.work = points_needed(&stage).unwrap_or(usize::MAX);
+        stage.direct = !sums && rank <= DIRECT_DEPTH && !(unclear && rank > 3) && stage.calls.iter().all(|c| c.0.direct) && stage.work <= if stage.arity > 1 { 10 * DIRECT_WORK } else { DIRECT_WORK };
+    }
+    if !stage.direct && stage.arity > 1 {
+        return Err(format!("引数が 2 つ以上の関数の列は、前の段の点が重ならない形や積分のある形だと、段 {j} が計算しきれません（{}_{} までは計算できます）", r.name, j - 1));
+    }
+    let stage = Rc::new(stage);
+    STAGE_TABLE.with(|s| {
+        let mut s = s.borrow_mut();
+        if s.len() >= KEPT_STAGES {
+            s.clear();
+        }
+        s.insert(id, stage.clone());
+    });
+    Ok(Made { stage, used })
+}
+
+/// 前の段が足りない誤りに、どの行を足せばよいかを添える
+fn missing_before(r: &StepRule, j: i64, start: i64, e: String) -> String {
+    if e.starts_with(&format!("{}_", r.name)) && e.contains("番の段から始まります") {
+        return format!("{}_{j} を計算するには、もう 1 つ初めの段が要ります。{}_{}({}) = … の行を足してください", r.name, r.name, start + 1, r.args.join(", "));
+    }
+    e
+}
+
+/// 右辺の文を読んで展開する（`put` は番号の文字と引数に入れる式）
+fn expand_text(x: &mut Expander, params: &Params, text: &str, put: &dyn Fn(&str) -> Option<Expr>) -> Result<Expr, String> {
+    let e = match with_built(params, |b| b.parsed.get(text).cloned()) {
+        Some(e) => e,
+        None => {
+            let e = crate::parser::parse_with(text, &crate::expand::names()).map_err(|e| e.to_string())?;
+            with_built(params, |b| b.parsed.insert(text.to_string(), e.clone()));
+            e
+        }
+    };
+    let names: Vec<String> = (0..5).map(crate::expand::arg_name).collect();
+    let e = sum_nodes(params, &e.substitute(put), &names[..1])?;
+    x.scalar(&e)
+}
+
+/// 前の段の入った積分を、点ごとに計算する命令（種類 [`INTEGRAL`]）に替える。`vars` は、この場所の変数（右辺の引数・外の積分の変数）。
+/// 前の段を使わない積分・引数が 2 つ以上の列は、今までの道のまま
+fn sum_nodes(params: &Params, e: &Expr, vars: &[String]) -> Result<Expr, String> {
+    let failed: RefCell<Option<String>> = RefCell::new(None);
+    let out = e.rewrite(&|e: &Expr| {
+        let Expr::Binder { op, var, args, body } = e else { return None };
+        let ([lo, hi], "int", true) = (args.as_slice(), op.as_str(), vars.len() < 5) else { return None };
+        match integral_node(params, var, [lo, hi], body, vars) {
+            Ok(e) => e,
+            Err(e) => {
+                failed.borrow_mut().get_or_insert(e);
+                None
+            }
+        }
+    });
+    match failed.into_inner() {
+        Some(e) => Err(e),
+        None => Ok(out),
+    }
+}
+
+fn integral_node(params: &Params, var: &str, ends: [&Expr; 2], body: &Expr, vars: &[String]) -> Result<Option<Expr>, String> {
+    let defs = crate::expand::current_defs();
+    let own = format!("#s{}", vars.len());
+    let mut names = vars.to_vec();
+    names.push(own.clone());
+    // 中の積分を先に
+    let body = sum_nodes(params, &body.substitute(&|v: &str| (v == var).then(|| Expr::Var(own.clone()))), &names)?;
+    let body = Expander::new(&defs, params).scalar(&body)?;
+    let mut seen = Vec::new();
+    body.collect_vars(&mut seen);
+    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let (calls, _, _) = calls_of(&body, &refs, params)?;
+    if calls.is_empty() || seen.iter().any(|v| v.starts_with('#') && !refs.contains(&v.as_str())) {
+        return Ok(None);
+    }
+    let compiled = |e: &Expr, vars: &[&str]| {
+        Program::compile_with(e, vars, params).map_err(|e| {
+            let plain = e.clone();
+            crate::eval::param_error(e, || plain)
+        })
+    };
+    let outer = &refs[..vars.len()];
+    let mut print = String::new();
+    let mut end = |e: &Expr| -> Result<Result<Program, f64>, String> {
+        let e = Expander::new(&defs, params).scalar(&sum_nodes(params, e, vars)?)?;
+        print += &super::random::print_of(&[&e], params);
+        Ok(match e.infinity_sign() {
+            Some(s) => Err(f64::from(s) * f64::INFINITY),
+            None => Ok(compiled(&e, outer)?),
+        })
+    };
+    let ends = [end(ends[0])?, end(ends[1])?];
+    let id = fieldnum::rng::name_id(&format!("integral{}{print}{}", vars.len(), super::random::print_of(&[&body], params)));
+    let made = Integral { ends, body: compiled(&body, &refs)?, uses: calls.into_iter().map(|c| c.0).collect() };
+    crate::expand::note_params(made.body.used_params());
+    INTEGRALS.with(|i| {
+        let mut i = i.borrow_mut();
+        if i.len() >= KEPT_STAGES {
+            i.clear();
+        }
+        i.insert(id, Rc::new(made));
+    });
+    let mut all = vec![Expr::Num(INTEGRAL as f64), Expr::Num(id as f64)];
+    all.extend(vars.iter().map(|v| Expr::Var(v.clone())));
+    all.resize(7, Expr::Num(0.0));
+    Ok(Some(Expr::Call(Func::RandAt, all)))
+}
+
+/// 命令 `Func::RandAt`（種類 [`INTEGRAL`]）の値: 区間を 8 つに分けてから、ガウス・クロンロッドの 15 点と 7 点の和の差が大きい区間を
+/// 半分にしていく（前の段の折れ目・跳びの所だけが細かくなる）
+pub(super) fn integral_at(id: u64, args: &[f64]) -> f64 {
+    use crate::quad::{WG, WGK, XGK};
+    let Some(i) = INTEGRALS.with(|i| i.borrow().get(&id).cloned()) else { return f64::NAN };
+    let vars = i.body.vars().len() - 1;
+    let p = &args[..vars];
+    let end = |e: &Result<Program, f64>| match e {
+        Ok(e) => inside(|| at_point(std::slice::from_ref(e), p)[0]),
+        Err(v) => *v,
+    };
+    let (a, b) = (end(&i.ends[0]), end(&i.ends[1]));
+    if a.is_nan() || b.is_nan() {
+        return f64::NAN;
+    }
+    if a == b {
+        return 0.0;
+    }
+    // 無限の端は s = t/(1 − t²)（両側）・a ± t/(1 − t)（片側）
+    let map = |t: f64| -> (f64, f64) {
+        match (a.is_infinite(), b.is_infinite()) {
+            (false, false) => (t, 1.0),
+            (true, true) => (a.signum() * -t / (1.0 - t * t), (1.0 + t * t) / (1.0 - t * t).powi(2) * -a.signum()),
+            (false, true) => (a + b.signum() * t / (1.0 - t), b.signum() / (1.0 - t).powi(2)),
+            (true, false) => (b + a.signum() * t / (1.0 - t), -a.signum() / (1.0 - t).powi(2)),
+        }
+    };
+    let (from, to) = match (a.is_infinite(), b.is_infinite()) {
+        (false, false) => (a, b),
+        (true, true) => (-1.0, 1.0),
+        _ => (0.0, 1.0),
+    };
+    let fixed: Vec<Vec<f64>> = p.iter().map(|v| vec![*v; 15]).collect();
+    // 1 区間の和 K と、差 |K − G|・大きさ
+    let sum = |lo: f64, hi: f64| -> [f64; 3] {
+        let (mid, h) = (0.5 * (lo + hi), 0.5 * (hi - lo));
+        let (mut s, mut w) = ([0.0; 15], [0.0; 15]);
+        for k in 0..15 {
+            let x = if k < 8 { -XGK[k] } else { XGK[14 - k] };
+            (s[k], w[k]) = map(mid + h * x);
+        }
+        let mut inputs: Vec<&[f64]> = fixed.iter().map(Vec::as_slice).collect();
+        inputs.push(&s);
+        let mut y = [0.0; 15];
+        inside(|| i.body.eval_batch_real(&inputs, &mut y));
+        let (mut k15, mut g7, mut size) = (0.0, 0.0, 0.0);
+        for k in 0..15 {
+            let j = if k < 8 { k } else { 14 - k };
+            let v = y[k] * w[k];
+            // 無限の端のすぐそばで、中身がとても小さい所は 0
+            let v = if y[k] == 0.0 { 0.0 } else { v };
+            k15 += WGK[j] * v;
+            size += WGK[j] * v.abs();
+            if j % 2 == 1 {
+                g7 += WG[j / 2] * v;
+            }
+        }
+        [k15 * h, (k15 - g7).abs() * h.abs(), size * h.abs()]
+    };
+    let start: Vec<(f64, f64, [f64; 3])> = (0..8)
+        .map(|k| {
+            let at = |k: i32| from + (to - from) * f64::from(k) / 8.0;
+            let (lo, hi) = (at(k), if k == 7 { to } else { at(k + 1) });
+            (lo, hi, sum(lo, hi))
+        })
+        .collect();
+    if NEEDED.with(|n| !n.borrow().is_empty()) {
+        return f64::NAN;
+    }
+    let scale: f64 = start.iter().map(|s| s.2[2]).sum();
+    if scale.is_nan() {
+        return f64::NAN;
+    }
+    let mut total = 0.0;
+    // 中身がどこもとても小さい所（正規の核の、とても遠い点）で、丸めだけを追いかけないための回数の区切り
+    let mut splits = 0;
+    let mut wait: Vec<(f64, f64, [f64; 3], u8)> = start.into_iter().map(|(a, b, s)| (a, b, s, 0)).collect();
+    while let Some((lo, hi, s, depth)) = wait.pop() {
+        if s[1] <= (1e-10 * scale).max(1e-250) || depth >= 36 || splits >= 1_000 || s[0].is_nan() {
+            total += s[0];
+            continue;
+        }
+        splits += 1;
+        let mid = 0.5 * (lo + hi);
+        wait.push((lo, mid, sum(lo, mid), depth + 1));
+        wait.push((mid, hi, sum(mid, hi), depth + 1));
+    }
+    total
+}
+
+/// 文の中の `F_(n)'(x)`・`F_5''(x)` を、微分 `@at( @diff(s) F_(n)(s),s,(x))` に書き直す。無ければ `None`
+fn derivatives(text: &str, name: &str) -> Option<String> {
+    if !text.contains('\'') {
+        return None;
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let head: Vec<char> = format!("{}_", super::written(name)).chars().collect();
+    let mut out = String::new();
+    let (mut k, mut changed) = (0, false);
+    while k < chars.len() {
+        let whole = k == 0 || !(chars[k - 1].is_alphanumeric() || chars[k - 1] == '_');
+        if whole && chars[k..].starts_with(&head) {
+            // 番号: `_(n)` か `_5`
+            let mut end = k + head.len();
+            if chars.get(end) == Some(&'(') {
+                end = super::matching(&chars, end)? + 1;
+            } else {
+                while chars.get(end).is_some_and(char::is_ascii_digit) {
+                    end += 1;
+                }
+            }
+            let order = chars[end..].iter().take_while(|c| **c == '\'').count();
+            let mut open = end + order;
+            while chars.get(open) == Some(&' ') {
+                open += 1;
+            }
+            if order > 0 && chars.get(open) == Some(&'(') {
+                let close = super::matching(&chars, open)?;
+                let inner: String = chars[open + 1..close].iter().collect();
+                let inner = derivatives(&inner, name).unwrap_or(inner);
+                let call: String = chars[k..end].iter().collect();
+                let marks = "@diff(s) (".repeat(order);
+                out.push_str(&format!(" @at({marks}{call}(s){},s,({inner}))", ")".repeat(order)));
+                (k, changed) = (close + 1, true);
+                continue;
+            }
+        }
+        out.push(chars[k]);
+        k += 1;
+    }
+    changed.then_some(out)
+}
+
+/// 式の中の、前の段を引く命令（同じものは 1 つ）と、引数の式。2 つ目は、引数が計算しないと決まらないものがあるか、3 つ目は、前の段の入った積分があるか
+#[allow(clippy::type_complexity)]
+fn calls_of(e: &Expr, vars: &[&str], params: &Params) -> Result<(Vec<(Rc<Stage>, Option<Vec<Program>>)>, bool, bool), String> {
+    let mut found: Vec<(u64, Vec<Expr>)> = Vec::new();
+    let mut sums: Vec<u64> = Vec::new();
+    super::random::walk(e, &mut |e| {
+        if let Expr::Call(Func::RandAt, args) = e {
+            if let (Expr::Num(kind), Expr::Num(id)) = (&args[0], &args[1]) {
+                if *kind == INTEGRAL as f64 {
+                    sums.push(*id as u64);
+                }
+                if *kind == STAGE as f64 {
+                    let one = (*id as u64, args[2..].to_vec());
+                    if !found.contains(&one) {
+                        found.push(one);
+                    }
+                }
+            }
+        }
+        false
+    });
+    let mut unclear = false;
+    let mut out: Vec<(Rc<Stage>, Option<Vec<Program>>)> = Vec::new();
+    for (id, args) in found {
+        let stage = lookup(id).ok_or("内部エラー: 前の段がありません")?;
+        let clear = args[..stage.arity].iter().all(|a| {
+            let mut seen = Vec::new();
+            a.collect_vars(&mut seen);
+            let mut inner = false;
+            super::random::walk(a, &mut |e| {
+                inner |= matches!(e, Expr::Call(Func::RandAt, a) if a[0] == Expr::Num(STAGE as f64) || a[0] == Expr::Num(INTEGRAL as f64));
+                inner
+            });
+            !inner && seen.iter().all(|v| vars.contains(&v.as_str()) || params.contains_key(v))
+        });
+        let progs = if clear { Some(args[..stage.arity].iter().map(|a| Program::compile_with(a, vars, params)).collect::<Result<Vec<_>, _>>()?) } else { None };
+        unclear |= !clear;
+        out.push((stage, progs));
+    }
+    for id in &sums {
+        let i = INTEGRALS.with(|i| i.borrow().get(id).cloned()).ok_or("内部エラー: 積分がありません")?;
+        for stage in &i.uses {
+            if !out.iter().any(|(s, p)| s.id == stage.id && p.is_none()) {
+                out.push((stage.clone(), None));
+            }
+        }
+    }
+    Ok((out, unclear, !sums.is_empty()))
+}
+
+fn lookup(id: u64) -> Option<Rc<Stage>> {
+    STAGE_TABLE.with(|s| s.borrow().get(&id).cloned())
+}
+
+/// 点の座標の、覚えるときの鍵（終わりの 4 ビットを丸める。x + h − h と x を同じ点とみる）
+fn key_of(p: &[f64]) -> [u64; 3] {
+    std::array::from_fn(|k| p.get(k).map_or(0, |v| (v.to_bits().wrapping_add(8)) >> 4))
+}
+
+/// 1 点の値に要る、前の段の点の分までの式の節の数（重なる点は 1 つに数える。点が [`DIRECT`] を超えたら `None`）
+fn points_needed(top: &Stage) -> Option<usize> {
+    // 段の深いほうから順に、要る点の集まりを前の段へ送る
+    let mut wait: BTreeMap<(usize, u64), (Rc<Stage>, HashMap<[u64; 3], Vec<f64>>)> = BTreeMap::new();
+    let (mut total, mut work) = (1, top.nodes);
+    let mut send = |calls: &[(Rc<Stage>, Option<Vec<Program>>)], points: &[Vec<f64>], wait: &mut BTreeMap<(usize, u64), (Rc<Stage>, HashMap<[u64; 3], Vec<f64>>)>| {
+        for (stage, progs) in calls {
+            let entry = wait.entry((stage.rank, stage.id)).or_insert_with(|| (stage.clone(), HashMap::new()));
+            for (j, p) in points.iter().enumerate() {
+                let q = match progs {
+                    Some(progs) => at_point(progs, p),
+                    // 合成・積分の変数: 点は重ならないとみる
+                    None => (0..stage.arity).map(|c| p[c.min(p.len() - 1)] + 1e-3 * (j + 1 + entry.1.len()) as f64 + 0.123).collect(),
+                };
+                if entry.1.insert(key_of(&q), q).is_none() {
+                    total += 1;
+                    work += stage.nodes;
+                }
+                if total > DIRECT {
+                    return false;
+                }
+            }
+        }
+        true
+    };
+    let probe: Vec<f64> = (0..top.arity).map(|k| 0.371_234_567 + 0.17 * k as f64).collect();
+    if !send(&top.calls, &[probe], &mut wait) {
+        return None;
+    }
+    while let Some((_, (stage, points))) = wait.pop_last() {
+        let points: Vec<Vec<f64>> = points.into_values().collect();
+        if !send(&stage.calls, &points, &mut wait) {
+            return None;
+        }
+    }
+    Some(work)
+}
+
+/// 式の並びの、1 点での値
+fn at_point(progs: &[Program], p: &[f64]) -> Vec<f64> {
+    values(progs, p)
+}
+
+/// 段の計算の中で `f` を行う
+fn inside<T>(f: impl FnOnce() -> T) -> T {
+    let before = INSIDE.replace(true);
+    let out = f();
+    INSIDE.set(before);
+    out
+}
+
+/// 命令 `Func::RandAt`（種類 [`STAGE`]）の値
+pub(super) fn stage_at(id: u64, args: &[f64]) -> f64 {
+    let Some(stage) = lookup(id) else { return f64::NAN };
+    let p = &args[..stage.arity];
+    if p.iter().any(|v| v.is_nan()) {
+        return f64::NAN;
+    }
+    if stage.direct && (stage.work <= LIGHT || NOW.with(|n| n.borrow().is_none())) {
+        return remembered(&stage, p, &|| inside(|| at_point(std::slice::from_ref(&stage.prog), p)[0]));
+    }
+    if INSIDE.get() { from_cells(&stage, p[0]) } else { remembered(&stage, p, &|| top(&stage, &[p[0]])[0]) }
+}
+
+/// 覚えた値（無ければ計算して覚える）
+fn remembered(stage: &Stage, p: &[f64], f: &dyn Fn() -> f64) -> f64 {
+    let key = key_of(p);
+    if let Some(v) = stage.memo.borrow().get(&key) {
+        return *v;
+    }
+    let v = f();
+    if NEEDED.with(|n| !n.borrow().is_empty()) {
+        // 前の段の小区間がまだ無い（値は仮のもの）
+        return v;
+    }
+    let mut memo = stage.memo.borrow_mut();
+    if memo.len() >= KEPT_POINTS {
+        memo.clear();
+    }
+    memo.insert(key, v);
+    v
+}
+
+/// 段の値をまとめて計算する（引数 1 つ）
+fn stage_values(stage: &Rc<Stage>, xs: &[f64]) -> Vec<f64> {
+    if stage.inline.is_some() {
+        let mut out = vec![0.0; xs.len()];
+        stage.prog.eval_batch_real(&[xs], &mut out);
+        return out;
+    }
+    if stage.direct {
+        return xs.iter().map(|x| stage_at(stage.id, &[*x])).collect();
+    }
+    top(stage, xs)
+}
+
+/// 表を使う段の値: 右辺のとおりに計算し、足りない小区間があれば、作ってからやり直す
+fn top(stage: &Rc<Stage>, xs: &[f64]) -> Vec<f64> {
+    let widths = widths_of(stage);
+    let before = NOW.with(|n| n.borrow_mut().replace(widths));
+    let mut out = vec![f64::NAN; xs.len()];
+    loop {
+        NEEDED.with(|n| n.borrow_mut().clear());
+        BUDGET.set(EXACT * xs.len());
+        inside(|| stage.prog.eval_batch_real(&[xs], &mut out));
+        let mut todo = NEEDED.take();
+        if todo.is_empty() {
+            break;
+        }
+        while let Some(id) = todo.last().copied() {
+            if CELLS.with(|c| c.borrow().contains_key(&id)) {
+                todo.pop();
+                continue;
+            }
+            NEEDED.with(|n| n.borrow_mut().clear());
+            let made = make_cell(id);
+            let more = NEEDED.take();
+            if more.is_empty() {
+                todo.pop();
+                CELLS.with(|c| c.borrow_mut().insert(id, made));
+            } else {
+                todo.extend(more);
+            }
+        }
+    }
+    NOW.with(|n| *n.borrow_mut() = before);
+    // 忘れるのは、計算の外でだけ（途中で消すと、作ったそばから足りなくなる）
+    CELLS.with(|c| {
+        if c.borrow().len() > KEPT_CELLS {
+            c.borrow_mut().clear();
+        }
+    });
+    out
+}
+
+/// 小区間の補間を作る（前の段の小区間が足りなければ、[`NEEDED`] に入り、値は使わない）
+fn make_cell((id, leaf, lo, e): CellId) -> Piece {
+    let Some(stage) = lookup(id) else { return Piece::Broken([f64::NAN; cheb::N]) };
+    let h = 2f64.powi(e - 1);
+    let mid = f64::from_bits(lo) + h;
+    let xs = cheb::nodes().map(|t| mid + h * t);
+    let mut ys = [0.0; cheb::N];
+    BUDGET.set(EXACT_IN_CELL * cheb::N);
+    inside(|| stage.prog.eval_batch_real(&[&xs], &mut ys));
+    if ys.iter().all(|v| v.is_finite()) {
+        let c = cheb::coefficients(&ys);
+        if cheb::settled(&c, if stage.sums { 1e-9 } else { 1e-12 }, 1e-200) {
+            return Piece::Smooth(c);
+        }
+    }
+    // 倍精度で、これより細かい小区間が作れない所（とても遠い所）も分けない
+    if e <= leaf || h <= 1e-13 * mid.abs() || ys.iter().all(|v| v.is_nan()) { Piece::Broken(ys) } else { Piece::Split }
+}
+
+/// 前の段の値を小区間から引く。まだ無ければ [`NEEDED`] に入れて NaN
+fn from_cells(stage: &Stage, x: f64) -> f64 {
+    let Some(widths) = NOW.with(|n| n.borrow().clone()) else { return f64::NAN };
+    if x.is_nan() || x.abs() > 1e290 {
+        return f64::NAN;
+    }
+    let leaf = widths.leaf.get(&stage.id).copied().unwrap_or(widths.near - 10);
+    let (mut lo, mut e) = widths.base(x);
+    let mut broken = false;
+    let v = CELLS.with(|cells| {
+        let cells = cells.borrow();
+        loop {
+            let id = (stage.id, leaf, lo.to_bits(), e);
+            let h = 2f64.powi(e - 1);
+            let t = ((x - lo) / h - 1.0).clamp(-1.0, 1.0);
+            match cells.get(&id) {
+                Some(Piece::Split) => {
+                    e -= 1;
+                    if x >= lo + h {
+                        lo += h;
+                    }
+                }
+                Some(Piece::Smooth(c)) => return cheb::value(c, t),
+                Some(Piece::Broken(v)) => {
+                    broken = true;
+                    return cheb::broken_line(&cheb::nodes(), v, t);
+                }
+                None => {
+                    NEEDED.with(|n| {
+                        let mut n = n.borrow_mut();
+                        if n.last() != Some(&id) && !n.contains(&id) {
+                            n.push(id);
+                        }
+                    });
+                    return f64::NAN;
+                }
+            }
+        }
+    });
+    let (left, deep) = (BUDGET.get(), DEEP.get());
+    // 積分のある重い右辺は、折れ目の 1 区間の直線のつなぎで十分（足し合わせると見えない）
+    if !broken || left == 0 || deep >= DIRECT_DEPTH || stage.sums || stage.nodes > EXACT_NODES {
+        return v;
+    }
+    remembered(stage, &[x], &|| {
+        BUDGET.set(left - 1);
+        DEEP.set(deep + 1);
+        let v = at_point(std::slice::from_ref(&stage.prog), &[x])[0];
+        DEEP.set(deep);
+        v
+    })
+}
+
+/// 小区間の切り方を決める: 表示範囲の点から、段ごとに使う範囲を前の段へたどる。
+/// F_n(3x) のように範囲が広がる列では、前の段ほど粗くてよい（画面の点より細かい所は見えない）
+fn widths_of(stage: &Rc<Stage>) -> Rc<Widths> {
+    const POINTS: usize = 65;
+    let (lo, hi) = crate::expand::view_x();
+    let (lo, hi) = if hi > lo && lo.is_finite() && hi.is_finite() { (lo, hi) } else { (-10.0, 10.0) };
+    let key = (stage.id, lo.to_bits(), hi.to_bits());
+    if let Some(w) = WIDTHS.with(|w| w.borrow().iter().rev().find(|(k, _)| *k == key).map(|(_, v)| v.clone())) {
+        return w;
+    }
+    let thin = |mut p: Vec<f64>| -> Vec<f64> {
+        p.retain(|v| v.is_finite());
+        p.sort_by(f64::total_cmp);
+        if p.len() <= POINTS { p } else { (0..POINTS).map(|k| p[k * (p.len() - 1) / (POINTS - 1)]).collect() }
+    };
+    let near = ((hi - lo) / 8.0).log2().ceil().clamp(-900.0, 900.0) as i32;
+    let unit = 2f64.powi(near);
+    let mut leaf = HashMap::new();
+    // 段・使う点・引いた側の段の範囲の広さ
+    let mut wait: BTreeMap<(usize, u64), (Rc<Stage>, Vec<f64>, f64)> = BTreeMap::new();
+    wait.insert((stage.rank, stage.id), (stage.clone(), (0..POINTS).map(|k| lo + (hi - lo) * k as f64 / (POINTS - 1) as f64).collect(), 0.0));
+    while let Some((_, (s, points, outer))) = wait.pop_last() {
+        let points = thin(points);
+        if points.is_empty() {
+            continue;
+        }
+        // 端の 1 割ずつは見ない（無限の範囲の積分の、とても遠い点に引きずられない）
+        let n = points.len() - 1;
+        let span = (points[n - n / 10] - points[n / 10]) * 1.25;
+        // 少し狭いだけなら、引いた側と同じ幅に（段ごとに幅が違うと、同じ段の表をいくつも作ることになる）
+        let span = if span >= outer / 8.0 { span.max(outer) } else { span };
+        leaf.insert(s.id, if span > 0.0 { span.log2().ceil().clamp(-900.0, 900.0) as i32 - SPLITS } else { near - 10 });
+        for (kid, progs) in &s.calls {
+            let entry = wait.entry((kid.rank, kid.id)).or_insert_with(|| (kid.clone(), Vec::new(), 0.0));
+            entry.2 = entry.2.max(span);
+            match progs {
+                Some(p) => {
+                    let mut ys = vec![0.0; points.len()];
+                    p[0].eval_batch_real(&[&points], &mut ys);
+                    entry.1.extend(ys);
+                }
+                None => entry.1.extend(&points),
+            }
+        }
+    }
+    let out = Rc::new(Widths { center: (0.5 * (lo + hi) / unit).round() * unit, near, leaf });
+    WIDTHS.with(|w| {
+        let mut w = w.borrow_mut();
+        if w.len() >= 64 {
+            w.remove(0);
+        }
+        w.push((key, out.clone()));
+    });
+    out
+}
+
+// ---- 行 ----
+
+/// ⚙ の、見せる段の数（既定）
+const SHOWN: f64 = 8.0;
+
+/// 関数の列の行と、`F_5'(x)` のある行
+pub fn row(row: &Row) -> Result<Shaped, String> {
+    let defs = crate::expand::current_defs();
+    if row.source.contains('\'') && !defs.views.is_empty() && step_rule(row.source).is_none() {
+        // ほかの行の F_5'(x) を微分に
+        let mut text = row.source.to_string();
+        for r in defs.views.iter().filter_map(rule_of) {
+            text = derivatives(&text, &r.name).unwrap_or(text);
+        }
+        return Ok(if text == row.source { Shaped::No } else { Shaped::Rewrite(text) });
+    }
+    let Some(r) = step_rule(row.source) else { return Ok(Shaped::No) };
+    if row.params.contains_key(&r.name) {
+        return Err(format!("{0} という名前のスライダーがあるので、関数の列 {0}_n の名前に使えません（スライダーの行を消すか、別の文字にしてください）", r.name));
+    }
+    if !super::random::usable(&r.name) {
+        return Err(format!("{} は座標や媒介変数・定数の名前なので、関数の列の名前に使えません", r.name));
+    }
+    // ほかの機能か、上の行が同じ名前を決めている
+    match defs.views.get(&r.name) {
+        Some(c) if c.line == row.source => {}
+        Some(_) => return Err(format!("{} はもう、ほかの行で決めています", r.name)),
+        None => {}
+    }
+    let Some(start) = first(&r) else {
+        let mut s = Scene::new("関数の列");
+        s.problem = Some(no_start(&r));
+        let args = r.args.iter().map(|a| latex_name(a)).collect::<Vec<_>>().join(",");
+        let line = format!("{}_0\\left({args}\\right)={}", latex_name(&r.name), latex_name(&r.args[0]));
+        s.actions = vec![Action { label: format!("初めの段 {}_0 の行を足す", r.name), what: Act::AddRows(vec![line]) }];
+        return Ok(Shaped::Scene(s));
+    };
+    let last = start + row.settings.number("stages", SHOWN).max(1.0).floor().min(1e15) as i64;
+    if r.args.len() > 1 {
+        // 面は 1 つの段だけ（▶ は無い）
+        build(row.params, &r, last)?;
+        if r.args.len() == 2 {
+            crate::expand::add_note(&format!("段 n = {last}。⚙ で段を変えられます"));
+            return Ok(Shaped::Rewrite(format!("z={}_({last})(x,y)", super::written(&r.name))));
+        }
+        let mut s = Scene::new("関数の列");
+        s.note(format!("引数が {} 個なので図にはしません。ほかの行で {}_{last}(…) と使えます", r.args.len(), r.name));
+        return Ok(Shaped::Scene(s));
+    }
+    if !row.draw {
+        build(row.params, &r, start + 1)?;
+        return Ok(Shaped::Scene(Scene::new(format!("関数の列（n = {start}〜{last}）"))));
+    }
+    stages_scene(row, &r, start, last).map(Shaped::Scene)
+}
+
+/// 描いた段の途中の状態
+#[derive(Clone, Default)]
+struct Stages {
+    /// 段ごとの高さ（終わった段は点の数だけある）
+    ys: Vec<Vec<f64>>,
+}
+
+/// 段ごとの曲線・▶・隣の段との差のグラフ
+fn stages_scene(row: &Row, r: &StepRule, start: i64, last: i64) -> Result<Scene, String> {
+    use timing::Resumed;
+    let points = if row.coarse { 201 } else { 801 };
+    let (lo, hi) = (row.view[0], row.view[1]);
+    let xs: Vec<f64> = (0..points).map(|k| lo + (hi - lo) * k as f64 / (points - 1) as f64).collect();
+    let key = row.key("stages") + &timing::digest(&[&row.settings.text("stages"), &start, &build(row.params, r, start + 1)?.id]);
+    let mut done = match timing::resume::<Stages>(&key) {
+        Resumed::Done(d) | Resumed::Paused(d) => d,
+        Resumed::Continue(d) => d.unwrap_or_default(),
+    };
+    let job = timing::job();
+    // 段ごと・点の 32 個ごとに時間を見る
+    'stages: for j in start..=last {
+        let at = (j - start) as usize;
+        if done.ys.get(at).is_some_and(|y| y.len() == points) {
+            continue;
+        }
+        let stage = build(row.params, r, j)?;
+        if done.ys.len() <= at {
+            done.ys.push(Vec::with_capacity(points));
+        }
+        while done.ys[at].len() < points {
+            let from = done.ys[at].len();
+            let to = (from + 32).min(points);
+            let part = stage_values(&stage, &xs[from..to]);
+            done.ys[at].extend(part);
+            if (to < points || j < last) && job.out_of_time() {
+                break 'stages;
+            }
+        }
+    }
+    let whole = done.ys.iter().take_while(|y| y.len() == points).count();
+    let finished = whole as i64 == last - start + 1;
+    if !finished {
+        timing::note_unfinished(&format!("段 n = {} まで", start + whole as i64 - 1));
+    }
+    timing::save(&key, done.clone(), finished);
+    let shown = start + whole as i64 - 1;
+    let mut s = Scene::new(format!("関数の列（n = {start}〜{}）", if finished { last } else { shown.max(start) }));
+    if whole == 0 {
+        return Ok(s);
+    }
+    let (bottom, height) = (row.view[2], row.view[3] - row.view[2]);
+    let mut curves: Vec<P3> = Vec::with_capacity(2 * points * whole);
+    for (k, ys) in done.ys[..whole].iter().enumerate() {
+        let stage = build(row.params, r, start + k as i64)?;
+        let at = |x: f64| stage_values(&stage, &[x])[0];
+        for i in 0..points {
+            let here = if ys[i].is_finite() { row.place(&[xs[i], ys[i]]) } else { BREAK };
+            let cut = i + 1 == points || {
+                let (a, b) = (ys[i], ys[i + 1]);
+                // 画面の外どうしは調べない
+                let seen = !(a.max(b) < bottom || a.min(b) > bottom + height);
+                (a - b).abs() > 0.02 * height && seen && super::random::jumps(&at, (xs[i], a), (xs[i + 1], b), 0.02 * height)
+            };
+            curves.push(here);
+            curves.push(if cut { BREAK } else { here });
+        }
+    }
+    let per = 2 * points;
+    let at = whole - 1;
+    if row.settings.on("faint", true) && whole > 1 {
+        s.line(Layer::new(Role::Faint, &curves[..per * at]).named("前の段"));
+    }
+    let main = s.line(Layer::new(Role::Main, &curves[per * at..]).named("今の段"));
+    // 隣の段との差（画面の横の範囲で、いちばん大きい所）
+    let gap = |k: usize| done.ys[k].iter().zip(&done.ys[k - 1]).map(|(a, b)| (a - b).abs()).filter(|d| d.is_finite()).fold(0.0, f64::max);
+    let gaps: Vec<f64> = (1..whole).map(gap).collect();
+    let mut tracks = vec![Track { target: Target::Lines(main), part: Part::All, data: curves.iter().flatten().copied().collect() }];
+    if main > 0 {
+        tracks.push(Track { target: Target::Lines(0), part: Part::Shown, data: (0..whole).flat_map(|k| [0.0, (per * k) as f64]).collect() });
+    }
+    if whole > 1 {
+        let texts = (0..whole)
+            .map(|k| format!("n = {}{}", start + k as i64, if k == 0 { "（初めの段）".to_string() } else { format!("。前の段との差は {} まで", super::random::short(gaps[k - 1])) }))
+            .collect();
+        s.frames = Some(Frames { name: "n".into(), times: (0..whole).map(|k| (start + k as i64) as f64).collect(), at, tracks, texts });
+        let spread = gaps.iter().all(|g| *g > 0.0) && gaps.iter().copied().fold(0.0, f64::max) > 1e3 * gaps.iter().copied().fold(f64::INFINITY, f64::min);
+        s.graphs.push(MiniSeries {
+            title: "前の段との差（画面の横の範囲でいちばん大きい所）".into(),
+            xs: (1..whole).map(|k| (start + k as i64) as f64).collect(),
+            series: vec![Series { name: "差".into(), ys: gaps.clone() }],
+            log: [false, spread],
+            follow: Follow::Frames,
+        });
+    }
+    s.note(format!("ほかの行では {}_{shown}({}) のように、段の番号を付けて使えます", r.name, r.args[0]));
+    if let Some(k) = gaps.iter().rposition(|g| *g > 1e-3 * height).map(|k| k + 1).filter(|k| *k < gaps.len()) {
+        s.note(format!("この画面では、n = {} から先の段はほとんど動きません（差は画面の高さの 1/1000 まで）", start + k as i64));
+    }
+    if done.ys[whole - 1].iter().all(|v| !v.is_finite()) {
+        s.note("この段には、画面の横の範囲に実数の値がありません");
+    }
+    Ok(s)
 }
