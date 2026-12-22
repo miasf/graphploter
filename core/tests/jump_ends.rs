@@ -230,11 +230,15 @@ fn restricted_domain() {
         let o = draw(src, &window(5.0));
         assert!(same(&o.closed, &[[-1.0, -1.0], [0.0, 0.0], [1.0, 1.0]]), "{src} ● {:?}", o.closed);
         assert!(same(&o.open, &[[-1.0, -2.0], [0.0, -1.0], [1.0, 0.0]]), "{src} ○ {:?}", o.open);
-        for p in o.open.iter().chain(&o.closed) {
-            let gap = o.runs.iter().flat_map(|r| [r[0], r[r.len() - 1]]).map(|q| (p[0] - q[0]).hypot(p[1] - q[1])).fold(f64::MAX, f64::min);
-            assert!(gap < 1e-5, "{src}: 丸 {p:?} が線の端から {gap} 離れている");
-        }
+        ends_meet(src, &window(5.0), &o);
+        // 定義域の外に線は無い
+        assert!(o.runs.iter().flatten().all(|p| p[0].abs() <= 1.5 + 1e-3), "{src}");
     }
+    // 傾いた段でも、線は丸まで届く
+    let c = boxed([-0.4, 1.6], [-0.4, 1.4]);
+    check("y=mod(2*x,1), 0<=x<=1", &c, &[[0.5, 0.0]], &[[0.5, 1.0]]);
+    check("x=y*sign(y), -1<y<2", &c, &[], &[]);
+    check("y=sign(x-1/2)/2, 0<=x<=1", &c, &[[0.5, 0.0]], &[[0.5, 0.5]]);
     let o = draw("y=floor(x), 0<=x<1.5", &window(5.0));
     assert!(same(&o.closed, &[[1.0, 1.0]]) && same(&o.open, &[[1.0, 0.0]]), "● {:?} ○ {:?}", o.closed, o.open);
 }

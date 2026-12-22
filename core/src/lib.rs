@@ -9897,6 +9897,16 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                             sides.chain(br.value.map(|y| (br.x, y))).map(|(x, y)| if *axis == 1 { [x, y, 0.0] } else { [y, x, 0.0] }).collect();
                         cuts.iter().zip(strict).all(|(g, &strict)| system::values_of(g)(&points).iter().all(|&v| if strict { v < 0.0 } else { v <= 0.0 }))
                     });
+                    // 陰関数の格子の線・画素ごとの線は、跳びの 1 マスほど手前で切れる（傾いた段 mod(2x, 1)）。丸を付けた行は、
+                    // 条件の無いときと同じ陽関数の線（端がちょうど丸の所）を切り取って描く
+                    if b.jump_marks > 0 || !b.holes.is_empty() {
+                        b.inner = mesh::explicit_curve_with_holes(prog, *axis, dom, ctx.size * 1e-4, &breaks).0;
+                        for (i, g) in cuts.iter().enumerate() {
+                            let mut value = system::values_on_curve(&eqs[0], g, strict.get(i) == Some(&true), dom, res2);
+                            system::clip_segments(&mut b.inner.positions, &mut value, 12);
+                        }
+                        b.gpu2d = None;
+                    }
                 }
             }
             2 => {
