@@ -133,6 +133,8 @@ impl Sets {
 
     fn look(&self, row: &str) -> Result<graph_core::views::Look, String> {
         let params: Params = self.params.iter().map(|(n, v)| (n.clone(), num_complex::Complex64::new(*v, 0.0))).collect();
+        // 定義の行の族の座標の数は、表示の次元で決まる（SN10。画面の `plot` も、定義より先に入れる）
+        graph_core::equation::set_flat_view(self.flat);
         let _defs = install(Defs::parse(&self.defs.join("\n"), &params));
         graph_core::views::look(row, &params, &Space::standard(), self.view, self.flat, &self.settings)
     }

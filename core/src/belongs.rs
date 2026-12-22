@@ -504,6 +504,15 @@ impl Judge<'_> {
         }
         // 決まらなければ、描く道と同じ消去の答え（近似なら注記つきで）
         let Ok((g, notes)) = (self.eliminate)(f) else { return Ok(answer) };
+        // 整数を途中まで調べた消去なら、∃ は「見つかった」、∀ は「反例があった」だけを信じる。残りの整数にあるかもしれない
+        if notes.iter().any(|n| n.contains(crate::logic::PARTIAL_NOTE)) {
+            let seen = self.formula(&g, depth + 1)?;
+            if seen == Answer::of(exists) && one_sided(f, exists) {
+                return Ok(seen);
+            }
+            self.numeric.set(before);
+            return Ok(answer);
+        }
         self.numeric.set(before || !notes.is_empty());
         notes.iter().filter(|n| !n.contains('#')).for_each(|n| crate::expand::add_note(n));
         self.formula(&g, depth + 1)
@@ -848,6 +857,12 @@ impl Judge<'_> {
         *steps = steps.saturating_sub(1);
         if crate::mesh::fixed_timing() { *steps == 0 } else { crate::timing::now_ms() > *time }
     }
+}
+
+/// 中の量化が全部 `exists` と同じ向きで、否定も無いか（途中まで調べた答えを片方だけ信じてよい形。違う量化の入れ子では、どちらも信じない）
+fn one_sided(f: &Formula, exists: bool) -> bool {
+    let text = format!("{f:?}");
+    !text.contains(&format!("exists: {}", !exists)) && !["Not(", "Implies(", "Iff(", "Xor(", "Nand(", "Nor(", "or: false"].iter().any(|k| text.contains(k))
 }
 
 fn xor(a: Answer, b: Answer) -> Answer {

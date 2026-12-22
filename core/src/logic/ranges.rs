@@ -10,6 +10,8 @@ use super::*;
 use crate::eval::{Params, Program};
 use crate::interval::{Interval, Range};
 
+/// 途中までしか調べていないことを言う注記の終わり（[`crate::belongs`] が、見つからなかった答えを「偽」としないために見る）
+pub(crate) const PARTIAL_NOTE: &str = "は入っていない";
 /// 終わりの無い整数の範囲（y = n x の n ∈ ℤ など、どの整数も図に関わるもの）を調べる時間の上限 [ms]
 const TAIL_MS: f64 = 150.0;
 /// 同じく、区間演算の回数の上限（時間で区切らないときも止まるように）
@@ -74,11 +76,20 @@ impl Domain {
         Domain { spans: Vec::new(), ints: if s.is_empty() { Vec::new() } else { vec![s] } }
     }
 
-    fn union(mut self, other: Domain) -> Domain {
-        self.spans.extend(other.spans);
-        let mut out = Domain::of(self.spans);
+    fn union(self, other: Domain) -> Domain {
+        Domain::union_all([self, other])
+    }
+
+    /// 和。項が 2 万個（1/n の点）でも速いように、並べるのは 1 回
+    fn union_all(parts: impl IntoIterator<Item = Domain>) -> Domain {
+        let (mut spans, mut ints) = (Vec::new(), Vec::new());
+        for d in parts {
+            spans.extend(d.spans);
+            ints.extend(d.ints);
+        }
+        let mut out = Domain::of(spans);
         // 整数の並びは重なってもよい（∃ の「または」・∀ の「かつ」は変わらない）が、同じものは 1 つ
-        for s in self.ints.into_iter().chain(other.ints) {
+        for s in ints {
             if !out.ints.contains(&s) {
                 out.ints.push(s);
             }
@@ -89,13 +100,13 @@ impl Domain {
     pub(super) fn inter(&self, other: &Domain) -> Domain {
         let mut spans = Vec::new();
         let mut ints: Vec<Span> = Vec::new();
-        for (a, b, whole) in pairs(&self.spans, &other.spans, false).chain(pairs(&self.spans, &other.ints, true)).chain(pairs(&self.ints, &other.spans, true)).chain(pairs(&self.ints, &other.ints, true)) {
-            let s = meet(a, b);
-            if whole {
-                ints.extend(Domain::integers(s).ints.into_iter().filter(|s| !ints.contains(s)).collect::<Vec<_>>());
-            } else {
-                spans.push(s);
-            }
+        // 区間どうしは、どちらも左から並んで重ならないので、触れる所だけ
+        for a in &self.spans {
+            let from = other.spans.partition_point(|b| b.hi < a.lo);
+            spans.extend(other.spans[from..].iter().take_while(|b| b.lo <= a.hi).map(|b| meet(a, b)));
+        }
+        for (a, b) in pairs(&self.spans, &other.ints).chain(pairs(&self.ints, &other.spans)).chain(pairs(&self.ints, &other.ints)) {
+            ints.extend(Domain::integers(meet(a, b)).ints.into_iter().filter(|s| !ints.contains(s)).collect::<Vec<_>>());
         }
         Domain { ints, ..Domain::of(spans) }
     }
@@ -139,8 +150,8 @@ impl Domain {
     }
 }
 
-fn pairs<'a>(a: &'a [Span], b: &'a [Span], whole: bool) -> impl Iterator<Item = (&'a Span, &'a Span, bool)> {
-    a.iter().flat_map(move |x| b.iter().map(move |y| (x, y, whole)))
+fn pairs<'a>(a: &'a [Span], b: &'a [Span]) -> impl Iterator<Item = (&'a Span, &'a Span)> {
+    a.iter().flat_map(move |x| b.iter().map(move |y| (x, y)))
 }
 
 /// 2 つの区間の共通部分
@@ -265,7 +276,7 @@ fn nnf_domain(f: &Nnf, var: &str, ps: &Params) -> Option<Domain> {
             let side = |e: &Expr| crate::expand::expand(e, ps).ok();
             lit_domain(&Lit { l: side(&l.l)?, op: l.op, r: side(&l.r)? }, var, ps)?
         }
-        Nnf::Or(v) => v.iter().try_fold(Domain::none(), |acc, g| Some(acc.union(nnf_domain(g, var, ps)?)))?,
+        Nnf::Or(v) => Domain::union_all(v.iter().map(|g| nnf_domain(g, var, ps)).collect::<Option<Vec<_>>>()?),
         Nnf::And(v) => {
             // 「整数でない」は、ほかの条件の範囲から抜く
             fn alone(g: &Nnf) -> &Nnf {
@@ -694,7 +705,7 @@ impl Eliminator<'_> {
         let mut parts = Vec::with_capacity(values.len());
         for (k, v) in values.iter().enumerate() {
             if k > 0 && k % 64 == 0 && !crate::mesh::fixed_timing() && crate::timing::now_ms() - start > VALUES_MS {
-                self.note(format!("{}{var} の範囲の {} 個のうち {k} 個までを調べた（残りは入っていない）", if exists { "∃" } else { "∀" }, values.len()));
+                self.note(format!("{}{var} の範囲の {} 個のうち {k} 個までを調べた（残り{PARTIAL_NOTE}）", if exists { "∃" } else { "∀" }, values.len()));
                 break;
             }
             let at = substitute(body, &|n: &str| (n == var).then_some(Expr::Num(*v)));
@@ -827,7 +838,7 @@ impl Eliminator<'_> {
             let part = self.over_values(true, var, &values, &body, depth)?;
             if let Some((a, b)) = upto.filter(|_| part != Formula::True) {
                 let (a, b) = (crate::critical::num_text(a), crate::critical::num_text(b));
-                self.note(format!("{} は {a} から {b} までの整数を調べた（ほかの整数の分は入っていない）", crate::bound::shown(var)));
+                self.note(format!("{} は {a} から {b} までの整数を調べた（ほかの整数の分{PARTIAL_NOTE}）", crate::bound::shown(var)));
             }
             parts.push(part);
         }

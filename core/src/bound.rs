@@ -9,6 +9,8 @@
 //!
 //! 外の名前とぶつかる束縛は、描く前に [`freshen`] が、利用者の書けない名前（[`fresh`]）に付け替える
 
+pub(crate) mod family;
+
 use crate::equation::{coord_index, is_param_var};
 use crate::functions::Func;
 use crate::parser::{Constant, Expr, Formula, Rel, SetE, Tok, Token};

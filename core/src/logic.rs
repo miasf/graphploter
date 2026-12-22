@@ -11,7 +11,7 @@ use crate::line_set::Span;
 use crate::parser::{Expr, Formula, Rel, SetE};
 
 mod ranges;
-pub(crate) use ranges::{atoms_at_most, clauses_formula, line_spans, many_clauses, single_point, spans_formula};
+pub(crate) use ranges::{atoms_at_most, clauses_formula, line_spans, many_clauses, single_point, spans_formula, PARTIAL_NOTE};
 
 /// かたまりの数の上限（利用者の設定でなく、式の形から 2 の k 乗で増える数を止める守り。文書 23 の D12 で 16 → 64）
 pub const MAX_CLAUSES: usize = 64;
@@ -1086,7 +1086,7 @@ fn substitute_set(set: &SetE, s: &dyn Fn(&str) -> Option<Expr>) -> SetE {
 }
 
 /// 集合と ∈ を、条件に直す。`coords` は、集合そのもの（`S`・{…}）が書かれたときの点（その行の表示中の座標）
-fn resolve(f: &Formula, coords: &[String], sets: SetLookup) -> Result<Formula, String> {
+pub(crate) fn resolve(f: &Formula, coords: &[String], sets: SetLookup) -> Result<Formula, String> {
     let r = |g: &Formula| resolve(g, coords, sets).map(Box::new);
     Ok(match f {
         Formula::In(p, s) => resolve(&member(p, s, sets)?, coords, sets)?,

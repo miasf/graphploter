@@ -299,3 +299,14 @@ fn other_examples() {
     s.member("(⦃t^2∣t∈[0,2]⦄)ᶜ", &[-1.0, 5.0], &[0.0, 4.0]);
     s.member("⦃t^2∣t∈[0,2]⦄△[1,9]", &[0.5, 9.0], &[1.0, 4.0]);
 }
+
+/// 整数を途中まで調べて見つからなくても、「偽」と言わない（見つかったときの「真」は言う）
+#[test]
+fn a_partial_search_never_says_false() {
+    let s = Sets::new();
+    for q in ["sqrt(2)∈⦃m/n∣m∈ℤ, n∈ℕ⦄", "sqrt(3)∈⦃a/b∣a∈ℤ, b∈ℤ⦄", "π∈⦃a/b∣a∈ℤ, b∈ℕ⦄", "sqrt(2)∈⦃a+b*sqrt(3)∣a∈ℤ, b∈ℤ⦄"] {
+        let text = s.read(q).unwrap();
+        assert!(text.contains("決められません"), "{q}: {text}");
+    }
+    s.member("⦃a+b*sqrt(3)∣a∈ℤ, b∈ℤ⦄", &["5-2sqrt(3)"], &[]);
+}
