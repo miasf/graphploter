@@ -180,6 +180,31 @@ for (const [latex, saved, fresh, mark] of [
   check(`${latex} の行の文`, [rowText(latex, undefined), rowText(latex, { line: true })], [saved, fresh ?? saved])
 }
 // 新しい行の文を作った後も、保存した行の文は変わらない（読み方の切り替えが残らない）
+// ---- 伸ばしてずらした数の集合・有理数の像・詰まった商（文書 27 の NQ5。計算エンジンは core/src/views/numbers/scaled.rs・core/tests/number_sets.rs） ----
+for (const [latex, text] of [
+  [raw`2\mathbb{Z}`, '2ℤ'],
+  [raw`3\mathbb{Z}+1`, '3ℤ+1'],
+  [raw`\mathbb{Z}+\frac14`, 'ℤ+((1)/(4))'],
+  [raw`\left(\frac12\right)\mathbb{Z}`, '(((1)/(2)))ℤ'],
+  [raw`a\mathbb{Z}_{>0}`, 'a(ℤ∩(0,∞))'],
+  [raw`\mathbb{Z}+\tau\mathbb{Z}`, 'ℤ+ tau ℤ'],
+  [raw`\mathbb{Z}\left[i\right]`, 'ℤ @gauss(i)'],
+  [raw`\left(1,0\right)\mathbb{Z}+\left(0,1\right)\mathbb{Z}`, '(1,0)ℤ+(0,1)ℤ'],
+  // 係数の付いた冪は、2ℤ×ℤ と違う文にする
+  [raw`2\mathbb{Z}^2`, '2(ℤ×ℤ)'],
+  [raw`2\mathbb{Z}\times\mathbb{Z}`, '2ℤ×ℤ'],
+  [raw`\mathbb{Z}\times\mathbb{Z}^2`, 'ℤ×ℤ×ℤ'],
+  [raw`\left(x,y\right)\in\mathbb{Z}^2`, '(x,y)∈ℤ×ℤ'],
+  [raw`10^{20}+1\in2\mathbb{Z}`, '10^(20)+1∈2ℤ'],
+  [raw`\left\{\left(\frac{1-t^2}{1+t^2},\frac{2t}{1+t^2}\right)\mid t\in\mathbb{Q}\right\}`, '⦃(((1-t^(2))/(1+t^(2))),((2t)/(1+t^(2))))∣t∈ℚ⦄'],
+  [raw`\mathbb{R}/\mathbb{Q}`, 'ℝ/ℚ'],
+  [raw`\mathbb{R}/\left(\mathbb{Z}+\sqrt2\mathbb{Z}\right)`, 'ℝ/(ℤ+sqrt(2)ℤ)'],
+  [raw`\left[\sqrt2\right]_{\mathbb{R}/\mathbb{Q}}=\left[0\right]_{\mathbb{R}/\mathbb{Q}}`, '[sqrt(2)]_(ℝ/ℚ)=[0]_(ℝ/ℚ)'],
+])
+  check(latex, latexToText(latex), text)
+check('名前', ['A=2ℤ', 'B_1=aℤ+1', 'L=ℤ+ tau ℤ', 'y=2ℤ', 'n∈2ℤ', 'T=ℝ/ℚ'].map(viewDefinitionName), ['A', 'B1', 'L', null, null, 'T'])
+check('画素の幅', ['2ℤ', 'A=3ℤ+1', '2ℤ∩3ℤ', 'ℝ/ℚ', '[0]_(ℝ/ℚ)'].map(wantsPixel), [true, true, true, true, true])
+
 check('切り替えの後', latexToText(raw`\{7,8\}`), '(7,8)')
 try {
   latexToSetText(raw`\{7,8\}+\left(`)

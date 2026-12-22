@@ -479,9 +479,11 @@ fn mistakes_are_explained() {
 
 #[test]
 fn quotients_of_later_steps_say_so() {
+    // 割る側が詰まった商は、元の点の見方だけで描く（NQ5。number_sets.rs）。決められないものは誤り
     for row in ["ℝ/ℚ", "ℝ/(ℤ+ sqrt(2)ℤ)"] {
-        has(&error(row), &["詰まって", "まだ描けません"]);
+        has(&flat(row).kind, &["割る側が詰まっている商"]);
     }
+    has(&error("ℝ/(ℤ+ sin(1)ℤ)"), &["判定できません"]);
     // 同一視で割った商は view_quotient_glue.rs
     has(&error("ℝ^(2)/((x,y)∼(-x,-y))"), &["同一視", "まだ描けません"]);
     has(&error("ℝ/(∼)"), &["同一視", "∼ の左右"]);

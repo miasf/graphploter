@@ -3017,7 +3017,7 @@ fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Sp
         }
     }
     if parts.len() > 1 && (images || has_plane) {
-        let plots = parts.iter().map(|part| compile_formula(part, params, space)).collect::<Result<_, _>>()?;
+        let plots = parts.iter().map(|part| crate::set_image::in_union(compile_formula(part, params, space)?)).collect::<Result<_, _>>()?;
         return Ok(Plot::Multi(plots));
     }
     let shown: Vec<String> = space.shown().to_vec();

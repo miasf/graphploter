@@ -14,6 +14,9 @@ use num_complex::Complex64;
 mod complex;
 mod discrete;
 mod fraction;
+mod rational;
+
+pub(crate) use rational::in_union;
 
 pub struct Image {
     maps: Vec<Program>,
@@ -212,6 +215,12 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
     let input_space = Space::standard();
     let coords = input_space.shown();
     let cond = crate::expand::expand_big(cond, params)?;
+    // 有理数を動かす像 {(f(t), g(t)) | t ∈ ℚ}（文書 27 の NQ5）
+    if color_item.is_none() {
+        if let Some(plot) = rational::find(&items, &cond, params, space)? {
+            return Ok(plot);
+        }
+    }
     // 有限集合・有限の整数の範囲の入力は、数え上げるか、組ごとに枝を分ける（文書 26 の SN9）
     let found = if color_item.is_none() { discrete::find(&items, &cond, plane, params, space)? } else { discrete::Found::No };
     if let discrete::Found::Plot(plot) = found {

@@ -1265,7 +1265,11 @@ class Converter {
       if (sub.length === 1 && sub[0] === '+') return range('(', '0', '∞', ')')
       if (sub.length === 1 && sub[0] === '-') return range('(', '-∞', '0', ')')
       // ℤ²・ℕ³（実数・区間の累乗は normalizeSetTokens の boxPower）
-      if (!real && sub.length === 1 && (sub[0] === '2' || sub[0] === '3')) return Array(Number(sub[0])).fill(set).join('×')
+      // 係数の付いた 2ℤ² は 2(ℤ×ℤ)（2ℤ×ℤ と区別する。文書 27 の NQ5）
+      if (!real && sub.length === 1 && (sub[0] === '2' || sub[0] === '3')) {
+        const power = Array(Number(sub[0])).fill(set).join('×')
+        return /[\p{L}\d)}]$/u.test(this.out.trimEnd()) ? `(${power})` : power
+      }
     }
     this.i = start
     return null
