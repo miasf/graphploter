@@ -273,6 +273,18 @@ fn mixed_unions() {
     s.names("⦃$∣$∈[0,1]∪⦃3⦄⦄", &["x", "t", "s", "k", "a"]);
 }
 
+/// 点の並びで書いた関係は、新しい定義の文でも関係として使える
+#[test]
+fn relations_from_new_definitions() {
+    let old = Sets::new().def("R=⦃(0,1),(1,2),(2,3)⦄");
+    let new = Sets::new().def("R=(⦃(0,1),(1,2),(2,3)⦄)");
+    for row in ["R∘R", "R^(-1)"] {
+        let (a, b) = (old.shape(row), new.shape(row));
+        assert!(a.points == b.points && !a.points.is_empty(), "{row}: {a:?} {b:?}");
+    }
+    new.member("R", &[(1.0, 2.0)], &[(2.0, 1.0)]);
+}
+
 /// 保存した行（印の無い行）は、今までの絵のまま（文書 26 の D1・D2）。文は、画面が今までどおりの `latexToText` で送る
 #[test]
 fn saved_rows_keep_their_pictures() {
