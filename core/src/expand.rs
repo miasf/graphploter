@@ -644,6 +644,11 @@ impl Defs {
             let Ok(chains) = parse_system_with(lines[k], &names) else { continue };
             map.insert(name, Def::Value(chains[0].exprs[1].clone()));
         }
+        // 区間の名前の大きさ `k={lambda}(A)`（`A=[0,2]`）は、A の要素ごとの積ではなく数（パラメータ）
+        let sized: Vec<String> = map.iter().filter(|(_, d)| matches!(d, Def::Value(e) if sizes_interval(e, &map, params))).map(|(n, _)| n.clone()).collect();
+        for n in sized {
+            map.remove(&n);
+        }
         // 数列 `a_(n) = 式`・`a_(n+1) = 式`
         // `= 0` の形の漸化式（`a_(n+2) - 5a_(n+1) + 6a_(n) = 0`）と、同じ行の初項（`z_(n+1) = …, z_0 = 0`）も（文書 21 の RD6）。
         // 解いた形の規則は、同じ名前を左辺の形で定義した行が無いときだけ（あとで足す）
@@ -2033,6 +2038,28 @@ pub fn brace_list(name: &str) -> bool {
 /// `r = [1, 2, 3]` は極座標の円の並びなので定義にしない（スライダーの名前・座標は、呼ぶ側が先に外す）
 fn number_list(name: &str, e: &Expr, params: &Params) -> bool {
     name != "r" && matches!(e, Expr::List(items) if !items.is_empty()) && !has_vector_or_matrix(e) && !uses_coordinates(e) && free_param_vars(e, params).is_empty()
+}
+
+/// 決めていない測度の名前と、数 2 つの並びの大文字の名前の積（`{lambda}(A)`・`m(A)`）が、式の中にあるか
+fn sizes_interval(e: &Expr, map: &BTreeMap<String, Def>, params: &Params) -> bool {
+    let found = std::cell::Cell::new(false);
+    e.rewrite(&|x: &Expr| {
+        if let Expr::Bin(BinOp::Mul, a, b) = x {
+            if let (Expr::Var(m), Expr::Var(s)) = (&**a, &**b) {
+                let free = crate::parser::notation::MEASURE_NAMES.contains(&m.as_str()) && !params.contains_key(m) && !map.contains_key(m);
+                if free && s.starts_with(|c: char| c.is_ascii_uppercase()) && matches!(map.get(s), Some(Def::Value(Expr::List(v))) if v.len() == 2) {
+                    found.set(true);
+                }
+            }
+        }
+        None
+    });
+    found.get()
+}
+
+/// 数 2 つの並び `A = [0, 2]` で定義した大文字の名前か。集合を取る所（$\mu(A)$）では、閉区間として読む
+pub(crate) fn interval_name(name: &str) -> bool {
+    name.starts_with(|c: char| c.is_ascii_uppercase()) && matches!(current().get(name), Some(Def::Value(Expr::List(v))) if v.len() == 2)
 }
 
 /// 数の並びとして定義した名前か（[`number_list`]）

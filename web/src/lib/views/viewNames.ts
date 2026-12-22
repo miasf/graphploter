@@ -73,13 +73,29 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   { group: '表', feature: 'grid', label: 'aₙ₊₁(i,j)', insert: 'a_{n+1}\\left(i,j\\right)=a_n\\left(i-1,j\\right)+a_n\\left(i+1,j\\right)', ja: '格子の漸化式（初めの段は a_0(i, j) = …）' },
   { group: '分割と測度', feature: 'partition', label: 'Δ', insert: '\\Delta', ja: '分割の名前 Δ（Δ=[0,0.3,1] で決める。点は x_k、幅は Δx_k）' },
   command('分割と測度', 'partition'), command('分割と測度', 'mesh'),
-  { group: '分割と測度', feature: 'choice', label: 'ζₖ∈', insert: '\\zeta_k\\in\\left[x_{k-1},x_k\\right]', ja: '小区間ごとに 1 つ選んだ点（代表点）ζ_k' },
-  { group: '分割と測度', feature: 'riemann', label: 'R(f,Δ,ζ)', insert: 'R\\left(f,\\Delta,\\zeta\\right)', ja: 'リーマン和 Σ f(ζ_k)Δx_k（関数・分割・代表点）' },
+  {
+    group: '分割と測度', feature: 'choice', label: 'ζₖ∈', insert: '\\zeta_k\\in\\left[x_{k-1},x_k\\right]', ja: '小区間ごとに 1 つ選んだ点（代表点）ζ_k。長押しで、集合から選んだ 1 点・2 つ目の番号の代表点',
+    variants: [
+      { label: 'c∈A', insert: 'c\\in\\left[#?,#?\\right]', ja: '区間や集合から選んだ 1 点（選び方は ⚙。図の点を引いても選べる）' },
+      { label: 'ηⱼ∈', insert: '\\eta_j\\in\\left[y_{j-1},y_j\\right]', ja: '縦の分割の、小区間ごとの代表点' },
+    ],
+  },
+  {
+    group: '分割と測度', feature: 'riemann', label: 'R(f,Δ,ζ)', insert: 'R\\left(f,\\Delta,\\zeta\\right)', ja: 'リーマン和 Σ f(ζ_k)Δx_k（関数・分割・代表点）。長押しで上の和・下の和・床や線や面の上の和',
+    variants: [
+      { label: 'U(f,Δ)', insert: 'U\\left(f,\\Delta\\right)', ja: '上の和: 小区間ごとの上限を高さにした和' },
+      { label: 'L(f,Δ)', insert: 'L\\left(f,\\Delta\\right)', ja: '下の和: 小区間ごとの下限を高さにした和' },
+      { label: 'R(f,Δ₁×Δ₂)', insert: 'R\\left(f,\\Delta_1\\times\\Delta_2\\right)', ja: '床を升に割って、柱を足す和' },
+      { label: 'R(f,Δ;C)', insert: 'R\\left(f,\\Delta;C\\right)', ja: '曲線 C に沿った和（C(t)=(cos t, sin t) のように決めておく）' },
+      { label: 'R(f,Δ₁×Δ₂;S)', insert: 'R\\left(f,\\Delta_1\\times\\Delta_2;S\\right)', ja: '曲面 S の上の和（S(u,v)=(…) と決めておく）' },
+    ],
+  },
   {
     group: '分割と測度', feature: 'netlimit', label: 'lim|Δ|→0', insert: '\\lim_{\\left|\\Delta\\right|\\to0}#?', ja: '分割の一番広い幅を 0 に近づける極限（空欄は R(f,Δ,ζ) など。長押しでほかの量 → 0・大きさ → ∞）',
     variants: [
       { label: 'lim q→0', insert: '\\lim_{#?\\to0}#?', ja: '量が 0 に近づく極限（空欄は a_n・x²+y² などの量）' },
       { label: '‖x‖→∞', insert: '\\lim_{\\left\\|#?\\right\\|\\to\\infty}#?', ja: '大きさを限りなく大きくした極限' },
+      { label: 'lim|Δ₁×Δ₂|→0', insert: '\\lim_{\\left|\\Delta_1\\times\\Delta_2\\right|\\to0}#?', ja: '縦と横の分割を一緒に細かくする極限' },
     ],
   },
   {
@@ -102,7 +118,20 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   { group: '分割と測度', feature: 'darboux', label: '∫f d(g)', insert: '\\int_{#?}^{#?}#?\\,d\\left(x^2\\right)', ja: 'g の増えた分で重みを付けた積分（スティルチェス積分。g は ⌊x⌋ のように跳んでもよい）' },
-  { group: '分割と測度', feature: 'measure', label: 'μ(A)', insert: '\\mu\\left(#?\\right)', ja: '集合の測度（決めていなければ長さ・面積）' },
+  {
+    group: '分割と測度', feature: 'measure', label: 'μ(A)', insert: '\\mu\\left(#?\\right)', ja: '集合の測度（決めていなければ長さ・面積）。長押しで λ・個数・外測度・容積・層の大きさ',
+    variants: [
+      { label: 'λ(A)', insert: '\\lambda\\left(#?\\right)', ja: '長さ・面積・体積（ルベーグ測度）' },
+      { label: '#(A)', insert: '\\#\\left(#?\\right)', ja: '元の個数' },
+      { label: 'μ({f>t})', insert: '\\mu\\left(\\left\\{f>t\\right\\}\\right)', ja: 'f が t より大きい所の測度' },
+      { label: 'μ*(A)', insert: '\\mu^{*}\\left(#?\\right)', ja: '外測度: 開いた区間で覆う長さの下限' },
+      { label: 'μ_*(A)', insert: '\\mu_{*}\\left(#?\\right)', ja: '内測度: 中に入る閉じた集合の上限' },
+      { label: 'J̄(A)', insert: '\\overline{J}\\left(#?\\right)', ja: '外容積: 有限個の区間や長方形で覆う大きさ' },
+      { label: 'J̲(A)', insert: '\\underline{J}\\left(#?\\right)', ja: '内容積: 有限個の区間や長方形で中を埋める大きさ' },
+      { label: 'limsup Aₙ', insert: '\\limsup_{n\\to\\infty}A_n', ja: '何度でも現れる点の集合（上極限）' },
+      { label: 'liminf Aₙ', insert: '\\liminf_{n\\to\\infty}A_n', ja: 'ある番号から先はずっと入っている点の集合（下極限）' },
+    ],
+  },
   {
     group: '分割と測度', feature: 'measure', label: '∫f dμ', insert: '\\int_{#?}#?\\,d\\mu', ja: '測度 μ での積分（ルベーグ積分。長押しで L^p ノルム・本質的な上限・a.e.・不連続点の集合）',
     variants: [
@@ -110,9 +139,18 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'ess sup', insert: '\\operatorname{ess\\,sup}_{#?}#?', ja: '本質的な上限: 測度 0 の点での値を数えない上限（空欄は範囲と関数）' },
       { label: 'f=g a.e.', insert: 'f=g\\ \\text{a.e.}', ja: 'ほとんど至る所で等しい: 違う所の測度が 0 か' },
       { label: 'D_f', insert: 'D_f', ja: 'f の不連続点の集合' },
+      { label: 'fₙ→f a.e.', insert: 'f_n\\to #?\\ \\text{a.e.}', ja: 'ほとんど至る所で近づくか（⚙ で収束の種類を見比べる）' },
     ],
   },
-  { group: '分割と測度', feature: 'measure', label: 'δₐ', insert: '\\delta_{a}', ja: '点 a だけに重み 1 を置いた測度' },
+  {
+    group: '分割と測度', feature: 'measure', label: 'δₐ', insert: '\\delta_{a}', ja: '点 a だけに重み 1 を置いた測度。長押しで、密度・写した測度・制限',
+    variants: [
+      { label: 'dμ=…dx', insert: 'd\\mu=#?\\,dx', ja: '密度で決めた測度' },
+      { label: 'f_*μ', insert: 'f_{*}\\mu', ja: 'f で写した測度: 集合の逆像の測度' },
+      { label: 'μ|_A', insert: '\\mu|_{A}', ja: '集合 A の中だけで測る測度' },
+      { label: 'μ×ν', insert: '\\mu\\times\\nu', ja: '2 つの測度の積' },
+    ],
+  },
   { group: '分割と測度', feature: 'measure', label: 'f⁻¹(A)', insert: 'f^{-1}\\left(A\\right)', ja: '逆像: f の値が A に入る x の集合' },
   { group: '分割と測度', feature: 'partition', label: '𝟏_A', insert: '\\mathbf{1}_{A}\\left(x\\right)', ja: '指示関数: x が集合 A に入れば 1、入らなければ 0' },
   { group: '系', feature: 'states', label: "q′,p′", insert: "q'=p,p'=-\\sin q", ja: '好きな文字の微分方程式の系' },

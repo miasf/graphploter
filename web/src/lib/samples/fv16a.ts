@@ -26,20 +26,18 @@ export const FV16A_MEASURE: Sample[] = [
     ],
   },
   {
-    label: '値で刻む横の板 — y = x² の下の面積を「高さ k/m より上にある x の長さ」の和で測る（m を ▶ で細かくする）',
+    label: '高さの目盛りで仕分けて足す — 高さを m 段に分け、同じ段に入る x の長さに、その段の下の高さを掛けて足す。段を細かくすると、下から本当の広さ 1/3 に近づく（m を ▶）',
     flat: true,
     openFolder: true,
     play: 'm',
     view: { dims: 3, half: 1.2, xy: [-0.2, 1.2, -0.2, 1.2] },
     items: [
-      { latex: 'm=4', param: 'm', options: slider(1, 20, 1) },
-      {
-        latex: String.raw`\left\{\left(x,y\right)\mid0\le x\le1,\lfloor my\rfloor+1\le mx^2,y\ge0,my-\lfloor my\rfloor\le0.85\right\}`,
-        options: { color: BLUE },
-      },
-      { latex: String.raw`y=x^2\left\{0\le x\le1\right\}`, options: { color: RED } },
-      { latex: String.raw`\frac1m\sum_{k=1}^{m}\left(1-\sqrt{\frac km}\right)`, options: { color: GREEN } },
-      { latex: String.raw`\int_0^1x^2dx`, options: { color: GRAY } },
+      { latex: 'm=4', param: 'm', options: slider(1, 16, 1) },
+      { latex: String.raw`f\left(x\right)=x^2`, options: { color: GRAY } },
+      { latex: String.raw`y_k=\frac{k}{m}`, options: { visible: false } },
+      { latex: String.raw`\Delta=\left\{y_k\right\}_{k=0}^{m}`, options: { visible: false } },
+      { latex: String.raw`\sum_{k=1}^{m}y_{k-1}\,\lambda\left(f^{-1}\left([y_{k-1},y_k)\right)\cap\left[0,1\right]\right)`, options: { color: BLUE } },
+      { latex: String.raw`\int_{\left[0,1\right]}f\,d\lambda`, options: { color: RED, visible: false } },
     ],
   },
   {
@@ -70,20 +68,18 @@ export const FV16A_MEASURE: Sample[] = [
     ],
   },
   {
-    label: '点 1, 1/2, 1/3, … を短い区間で覆う — 長さの和 Σ ε/2ᵏ はいくつ覆っても ε を超えない（ε と個数 N を動かす）',
+    label: '無限個の点を、わずかな長さで覆う — 1, 1/2, 1/3, … の k 番目に長さ c/2ᵏ の区間をかぶせる。何個覆っても長さの合計は c より小さく、c はいくらでも小さくできるので、点の集まりの長さは 0（N を ▶）',
     flat: true,
     openFolder: true,
     play: 'N',
-    view: { dims: 3, half: 1.2, xy: [-0.1, 1.1, -0.5, 0.5] },
+    view: { dims: 3, half: 1.2, xy: [-0.15, 1.25, -0.5, 1.3] },
     items: [
-      { latex: String.raw`\varepsilon=0.5`, param: 'varepsilon', options: slider(0.05, 1) },
+      { latex: 'c=0.5', param: 'c', options: slider(0.05, 1) },
       { latex: 'N=4', param: 'N', options: slider(1, 12, 1) },
-      {
-        latex: String.raw`\bigcup_{k=1}^{N}\left\{\left(x,y\right)\mid\left|x-\frac1k\right|<\frac{\varepsilon}{2^{k+1}},\left|y\right|\le0.1\right\}`,
-        options: { color: BLUE },
-      },
+      { latex: String.raw`\lambda\left(\bigcup_{k=1}^{N}\left(\frac1k-\frac{c}{2^{k+1}},\frac1k+\frac{c}{2^{k+1}}\right)\right)`, options: { color: BLUE } },
       { latex: String.raw`\left\{\left(\frac1k,0\right)\mid k\in\mathbb{Z},1\le k\le N\right\}`, options: { color: RED } },
-      { latex: String.raw`\sum_{k=1}^{N}\frac{\varepsilon}{2^k}`, options: { color: GREEN } },
+      { latex: String.raw`\sum_{k=1}^{N}\frac{c}{2^k}`, options: { color: GREEN } },
+      { latex: String.raw`\lambda\left(\left\{\frac1k\mid k\in\mathbb{N}\right\}\right)`, options: { color: RED } },
     ],
   },
   {
@@ -150,7 +146,7 @@ export const FV16A_MEASURE: Sample[] = [
       { latex: String.raw`y=f\left(a-x\right)\left\{-1\le x\le3\right\}`, options: { color: ORANGE } },
       { latex: String.raw`\left\{\left(x,y\right)\mid0\le y\le f\left(x\right)f\left(a-x\right)\right\}`, options: { color: GREEN } },
       { latex: String.raw`y=\max\left(0,1-\left|x-1\right|\right)`, options: { color: GRAY } },
-      { latex: String.raw`\left(a,\int_{-1}^{3}f\left(s\right)f\left(a-s\right)ds\right)`, options: { color: RED } },
+      { latex: String.raw`\left(a,\lambda\left(\left[0,1\right]\cap\left[a-1,a\right]\right)\right)`, options: { color: RED } },
     ],
   },
   {

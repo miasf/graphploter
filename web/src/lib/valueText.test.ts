@@ -1,5 +1,5 @@
 // valueText.ts のテスト（文書 2 の V1）。実行: npm test
-import { directionalNotes, directionalReport, formatApprox, formatNumber, shownValue, valueText } from './valueText.ts'
+import { directionalNotes, directionalReport, formatApprox, formatNumber, sameDigits, shownValue, valueText } from './valueText.ts'
 import type { ShownValue } from './types.ts'
 
 let failures = 0
@@ -120,6 +120,16 @@ check('方向微分 判定できない・片側だけ（√x の原点）', ddir
   '方向微分の値は判定できません（記号微分でも定義の極限でも求まりません）',
   'h → 0⁺ の片側の極限は ≈ ∞',
 ])
+
+// 厳密値と近似値が同じ文字なら、近似値を出さない（= 3 ≈ 3 にしない）
+for (const [latex, approx, want] of [
+  ['3', '3', true],
+  ['-7', '−7', true],
+  ['0.5', '0.5', true],
+  ['\\frac{1}{2}', '0.5', false],
+  ['\\sqrt{2}', '1.414213562', false],
+  ['1267650600228229401496703205376', '1.2676506 × 10³⁰', false],
+] as [string, string, boolean][]) check(`同じ数字 ${latex}`, String(sameDigits(latex, approx)), String(want))
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('valueText.ts: すべて成功')

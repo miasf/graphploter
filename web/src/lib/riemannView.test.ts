@@ -83,7 +83,7 @@ check('ほかの機能', keepsExact({ feature: 'data', over: true }, 'x'), false
 // 4. キーとサンプル
 check('キー', READY_FEATURES.includes('riemann') && VIEW_KEYS.some((k) => k.feature === 'riemann'), true)
 const samples = Object.values(SAMPLES).flat()
-check('サンプルの数', samples.length, 9)
+check('サンプルの数', samples.length, 11)
 for (const s of samples) {
   for (const i of s.items) {
     check(`${s.label}: ${i.latex}`, plain(i.latex).startsWith('誤り'), false)

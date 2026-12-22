@@ -815,6 +815,14 @@ fn measured(e: &Expr, var: &str) -> bool {
     found.get()
 }
 
+/// 集合が、測度の名前の引数か（`{lambda}(A)`・`m(A)`。変数に替えると積 `{lambda}·(t)` に見えるので、文で見る）
+fn sized(body: &str, u: &Used, known: &Known) -> bool {
+    let Some(head) = body[..u.from].trim_end().strip_suffix('(').filter(|_| body[u.to..].trim_start().starts_with(')')) else { return false };
+    let name: String = head.trim_end().chars().rev().take_while(|c| c.is_alphanumeric() || matches!(c, '{' | '}')).collect::<Vec<_>>().into_iter().rev().collect();
+    let name = super::unwritten(&name);
+    crate::parser::notation::MEASURE_NAMES.contains(&name.as_str()) && !known.params.contains_key(&name)
+}
+
 /// 集合が、数の計算の中だけにあるか。集合を引数に取る命令（sup S・Σ_{n ∈ S}・mean(S)）は、要素ごとの計算ではない
 fn arithmetic(e: &Expr, var: &str) -> bool {
     let all = |items: &[Expr]| items.iter().all(|x| arithmetic(x, var));
@@ -992,6 +1000,11 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
     }
     let (text, var) = opened(right, one)?;
     let coordinate = |v: &String| crate::equation::coord_index(v).is_some() || crate::equation::is_param_var(v);
+    // 集合を引数に取る命令（制限 `nu=@restrict(mu,A)`・大きさ `k={lambda}(A)`）は、要素ごとの計算ではない
+    let inside = crate::parser::parse_with(&text, &known.claims.parser_names()).ok()?;
+    if !inside.uses_var(var) || !arithmetic(&inside, var) || sized(right, one, known) {
+        return None;
+    }
     let mut vars = Vec::new();
     crate::parser::parse_with(right, &[]).ok()?.collect_vars(&mut vars);
     // 名前だけの `B=A` は集合の別名、座標を使う式は式の定義

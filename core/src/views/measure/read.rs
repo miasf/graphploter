@@ -404,7 +404,7 @@ pub(crate) fn of_expr(x: &mut Expander, e: &Expr) -> Result<Measure, String> {
             }
             ("restrict", [m, s]) => {
                 let s = set_of(s).ok_or("制限 μ|_A の A は、集合にしてください")?.clone();
-                Ok(of_expr(x, m)?.on(&s))
+                Ok(of_expr(x, m)?.on(&super::lebesgue::named(&s)))
             }
             ("pushforward", [Expr::Var(f), m]) => {
                 let m = of_expr(x, m)?;

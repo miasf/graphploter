@@ -14,7 +14,7 @@ pub const NODE: &str = "%node";
 pub const MEASURE: &str = "%measure";
 
 /// 決めていなくても、集合の書き方の括弧が続けば測度と読む名前（`count` は数える測度 `\#`）
-const MEASURE_NAMES: [&str; 5] = ["mu", "nu", "lambda", "m", "count"];
+pub(crate) const MEASURE_NAMES: [&str; 5] = ["mu", "nu", "lambda", "m", "count"];
 
 /// 集合を引数に取る命令: 名前, 集合の引数の番号（0 から）
 const SET_ARGUMENTS: &[(&str, usize)] = &[
@@ -138,7 +138,7 @@ impl Parser<'_> {
             };
         }
         match self.at(k + 1) {
-            Some(Tok::Var(n)) if end == k + 2 => return crate::expand::is_set_name(n) || numbered(n).is_some(),
+            Some(Tok::Var(n)) if end == k + 2 => return crate::expand::is_set_name(n) || crate::expand::interval_name(n) || numbered(n).is_some(),
             // 不連続点の集合 D_(f)・{disc}(f)
             Some(Tok::Var(n)) if n == "D" && self.at(k + 2) == Some(&Tok::Sub) && self.close_of(k + 3) == Some(end - 1) && self.function_name(k + 4).is_some() => return end == k + 6,
             Some(Tok::Var(n)) if n == "disc" && self.close_of(k + 2) == Some(end - 1) && self.function_name(k + 3).is_some() => return end == k + 5,

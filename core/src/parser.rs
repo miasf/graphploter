@@ -21,7 +21,7 @@ use crate::functions::Func;
 use std::fmt;
 
 /// 分割・リーマン和・測度の書き方（文書 28 の RL0）
-mod notation;
+pub(crate) mod notation;
 pub use notation::{MEASURE, NODE, PARTITION};
 
 /// 構文木のノード

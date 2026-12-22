@@ -217,7 +217,7 @@ fn numbered_points(s: &SetE, sets: &Sets, params: &Params) -> Option<(String, i6
 }
 
 /// 1 次元の並び `A=[0,1]` で決めた名前を、集合の位置では閉区間に
-pub(super) fn named(s: &SetE) -> SetE {
+pub(in crate::views) fn named(s: &SetE) -> SetE {
     let two = |a: &SetE, b: &SetE, f: fn(Box<SetE>, Box<SetE>) -> SetE| f(Box::new(named(a)), Box::new(named(b)));
     match s {
         SetE::Named(n) if crate::expand::set_def(n).is_none() => interval_row(n).unwrap_or_else(|| s.clone()),

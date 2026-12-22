@@ -11,7 +11,7 @@
   import { convertLatexToMarkup } from 'mathlive'
   import 'mathlive/static.css'
   import type { ExactState } from './types'
-  import { formatApprox } from './valueText'
+  import { formatApprox, sameDigits } from './valueText'
   import LogicPanel from './LogicPanel.svelte'
   import MultiOutputPanel from './MultiOutputPanel.svelte'
   import FsmPanel from './FsmPanel.svelte'
@@ -29,6 +29,8 @@
     const [re, im] = exact.approx
     // 答えが文字を含む（不定積分の原始関数など）なら近似値は無い
     if (!Number.isFinite(re)) return ''
+    // 厳密値が整数・小数そのもので、近似値と同じ文字なら 1 回だけ出す（「= 3 ≈ 3」にしない）
+    if (exact.kind === 'found' && sameDigits(exact.latex, formatApprox(re, im, 10))) return ''
     if (level === 2 && exact.digits) return exact.digits
     return formatApprox(re, im, level === 1 ? 17 : 10)
   })

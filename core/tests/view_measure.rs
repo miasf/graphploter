@@ -567,3 +567,30 @@ fn covers_get_shorter() {
     let s = Sheet::new(&["conj(J) (ℚ∩[0,1])"]).over(0);
     assert!(s.frames.as_ref().expect("▶ のコマ").texts.last().unwrap().contains("合計 1"));
 }
+
+/// 制限 μ|_A の A が、名前の付いた集合（区間・和集合・平面の領域）
+#[test]
+fn a_measure_restricted_to_a_named_set() {
+    // 画面で新しく書いた行は、印のある形（`latexToSetText`）で渡る
+    for a in ["A=[0,2]", "A=⦃x∣x∈([0,2])⦄"] {
+        restricted_to(a);
+    }
+}
+
+fn restricted_to(a: &str) {
+    let nu = "nu = @restrict(mu,A)";
+    close(value(&[a, "mu =2 {lambda}", nu], "nu ([1,5])"), 2.0);
+    close(value(&[nu, "mu =2 {lambda}", a], "nu ([1,5])"), 2.0);
+    close(value(&[a, "nu = @restrict({lambda},A)"], "nu ([1,5])"), 1.0);
+    close(value(&[a, "nu = 3 @restrict({lambda},A)+ {delta}_1"], "nu ([1,5])"), 4.0);
+    close(value(&["A=[0,1]∪[2,3]", "nu = @restrict({lambda},A)"], "nu ([0,5])"), 2.0);
+    close(value(&[DISC, "nu = @restrict({lambda},D)"], "nu (D)"), std::f64::consts::PI);
+    // 大きさを名前にして、続きの計算に使う
+    close(value(&[a], "{lambda}(A)+1"), 3.0);
+    close(value(&[a, "mu =2 {lambda}"], "mu (A)+1"), 5.0);
+    assert_eq!(kind(&[a], "k={lambda}(A)"), "パラメータ");
+    assert_eq!(kind(&[a, "mu =2 {lambda}"], "k=mu (A)"), "パラメータ");
+    // 要素ごとの計算は今までどおり
+    assert_eq!(kind(&[a], "B=2A"), "B の定義");
+    assert!(kind(&[a, "mu =2 {lambda}"], nu).contains("測度"), "{}", kind(&[a, "mu =2 {lambda}"], nu));
+}

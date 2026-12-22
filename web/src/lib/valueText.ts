@@ -210,3 +210,9 @@ export function directionalNotes(r: DirectionalReport): string[] {
 function oneSided(r: DirectionalReport): string[] {
   return r.twoSided === 'unknown' && r.right !== undefined ? [`h → 0⁺ の片側の極限は ≈ ${formatNumber(r.right)}`] : []
 }
+
+/** 厳密値の LaTeX が数字だけの数（3・-0.5）で、近似値の文字と同じか */
+export function sameDigits(latex: string, approx: string): boolean {
+  const plain = (s: string) => s.replace(/\s|\{,\}/g, '').replace('−', '-')
+  return /^-?\d+(\.\d+)?$/.test(plain(latex)) && plain(latex) === plain(approx)
+}

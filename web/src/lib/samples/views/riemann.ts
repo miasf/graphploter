@@ -8,6 +8,10 @@ const GREEN = '#388c46'
 const PURPLE = '#6042a6'
 const ORANGE = '#fa7e19'
 
+const slider = (min: number, max: number, step?: number) => ({
+  slider: { min, max, complex: false, stack: false, ...(step ? { step, stepExpr: String(step) } : {}) },
+})
+
 export const SAMPLES: ViewSamples = {
   '測度とルベーグ積分': [
     {
@@ -135,6 +139,46 @@ export const SAMPLES: ViewSamples = {
         { latex: String.raw`\Delta_2=\operatorname{partition}\left(\left[0,2\pi\right],2n\right)`, options: { color: PURPLE, visible: false } },
         { latex: String.raw`\sigma_i\in\left[u_{i-1},u_i\right]`, options: { color: GREEN, visible: false, view: { pick: 'middle' } } },
         { latex: String.raw`R\left(1,\Delta_1\times\Delta_2,\sigma;S\right)`, options: { color: BLUE } },
+      ],
+    },
+    {
+      label: '床の割り方も、高さを測る場所も自由 — ふぞろいに割った床の上に、好きな場所の高さで柱を立てる。▶ で両方の割り方を細かくすると、どう選んでも同じ体積 3 に行き着く（分割の点を動かす）',
+      openFolder: true,
+      view: { dims: 3, half: 2.4 },
+      items: [
+        { latex: String.raw`f\left(x,y\right)=1-\frac{3x^2}{4}+\frac{xy}{5}`, options: { visible: false } },
+        { latex: String.raw`\Delta_1=\left[-1,-0.3,1\right]`, options: { visible: false } },
+        { latex: String.raw`\Delta_2=\left[-1,0.4,1\right]`, options: { visible: false } },
+        { latex: String.raw`\xi_i\in\left[x_{i-1},x_i\right]`, options: { visible: false, view: { pick: 'random' } } },
+        { latex: String.raw`\eta_j\in\left[y_{j-1},y_j\right]`, options: { visible: false, view: { pick: 'random' } } },
+        { latex: String.raw`\lim_{\left|\Delta_1\times\Delta_2\right|\to0}R\left(f,\Delta_1\times\Delta_2,\left(\xi,\eta\right)\right)`, options: { color: BLUE } },
+      ],
+    },
+    {
+      // 円柱 半径 1・高さ 2。段 j の頂点は角度 2π(k + j/2)/n。升の中の位置 (q, s) を三角形 2 枚の頂点の重みに直して 1 枚の面にする。
+      // 面積は 2n sin(π/n) √(4 + m²(1 − cos(π/n))²)
+      label: '角を全部のせても、広さは合わない — 筒の上に頂点をのせた三角の紙で筒を包む（左）。横の段 m だけを増やすと、紙はひだのように折れ重なり、合計は筒の広さ 4π を越えて増え続ける。右の、筒に接する板なら 4π から離れない（m を ▶）',
+      openFolder: true,
+      play: 'm',
+      view: { dims: 3, half: 2.5 },
+      items: [
+        { latex: 'n=6', param: 'n', options: slider(3, 12, 1) },
+        { latex: 'm=4', param: 'm', options: slider(1, 24, 1) },
+        { latex: String.raw`2n\sin\left(\frac{\pi}{n}\right)\sqrt{4+m^2\left(1-\cos\frac{\pi}{n}\right)^2}`, options: { color: BLUE } },
+        { latex: String.raw`R\left(1,\Delta_1\times\Delta_2;S\right)`, options: { color: GREEN } },
+        { latex: String.raw`q\left(u\right)=u-\left\lfloor u\right\rfloor`, options: { visible: false } },
+        { latex: String.raw`A\left(u,v\right)=\frac{2\pi}{n}\left(\left\lfloor u\right\rfloor+\frac{\left\lfloor v\right\rfloor}{2}\right)`, options: { visible: false } },
+        { latex: String.raw`g\left(u,v\right)=\max\left(1-q\left(v\right)-q\left(u\right),0\right)`, options: { visible: false } },
+        { latex: String.raw`h\left(u,v\right)=\min\left(q\left(u\right),1-q\left(v\right)\right)`, options: { visible: false } },
+        { latex: String.raw`p\left(u,v\right)=\min\left(q\left(v\right),1-q\left(u\right)\right)`, options: { visible: false } },
+        { latex: String.raw`s\left(u,v\right)=\max\left(q\left(u\right)+q\left(v\right)-1,0\right)`, options: { visible: false } },
+        {
+          latex: String.raw`\left(-1.3+g\left(u,v\right)\cos A\left(u,v\right)+h\left(u,v\right)\cos\left(A\left(u,v\right)+\frac{2\pi}{n}\right)+p\left(u,v\right)\cos\left(A\left(u,v\right)+\frac{\pi}{n}\right)+s\left(u,v\right)\cos\left(A\left(u,v\right)+\frac{3\pi}{n}\right),g\left(u,v\right)\sin A\left(u,v\right)+h\left(u,v\right)\sin\left(A\left(u,v\right)+\frac{2\pi}{n}\right)+p\left(u,v\right)\sin\left(A\left(u,v\right)+\frac{\pi}{n}\right)+s\left(u,v\right)\sin\left(A\left(u,v\right)+\frac{3\pi}{n}\right),\frac{2v}{m}-1\right)\ \left(0\le u\le n,0\le v\le m\right)`,
+          options: { color: BLUE },
+        },
+        { latex: String.raw`S\left(u,v\right)=\left(1.3+\cos u,\sin u,v\right)`, options: { visible: false } },
+        { latex: String.raw`\Delta_1=\operatorname{partition}\left(\left[0,2\pi\right],n\right)`, options: { visible: false } },
+        { latex: String.raw`\Delta_2=\operatorname{partition}\left(\left[-1,1\right],m\right)`, options: { visible: false } },
       ],
     },
   ],

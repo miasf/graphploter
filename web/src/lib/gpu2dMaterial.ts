@@ -225,6 +225,8 @@ void gWork(vec2 c, vec2 px, float hw, out float line, out int reg) {
   int cont = 0;
   int broken = 0;
   int s = 0;
+  // 曲線が必ずある矩形の中心（画素の中心で値が無いときに、不等式を調べる点）
+  vec2 found = c;
   for (int it = 0; it < uIters; it++) {
     if (phase == 2) break;
     int f;
@@ -269,6 +271,7 @@ void gWork(vec2 c, vec2 px, float hw, out float line, out int reg) {
         neg = neg || v < 0.0;
       }
       cls = (pos && neg) ? 1 : 2;
+      if (cls == 1) found = 0.5 * (lo + hi);
     }
     // この曲線の結果: −1 まだ、0 描かない、1 距離で塗る、2 符号の変わらない零点として塗る
     int done = -1;
@@ -307,12 +310,15 @@ void gWork(vec2 c, vec2 px, float hw, out float line, out int reg) {
         a = !(dist < 1e30) ? 1.0 : 1.0 - smoothstep(hw - 0.5, hw + 0.5, dist);
       }
       // ほかの不等式で切る（等式なら全部の不等式、境目の線ならその不等式以外）。画素の中心でなく、線の上に寄せた点
-      // q = c − F ∇F / |∇F|² で調べる（x ≤ 0 の線 x = 0 を、x > 0 の側の画素の中心で x > 0 が成り立つからと残さない）
+      // q = c − F ∇F / |∇F|² で調べる（x ≤ 0 の線 x = 0 を、x > 0 の側の画素の中心で x > 0 が成り立つからと残さない）。
+      // 画素の中心で値が無ければ（y = ln(1 + x) の x = −1 のすぐ左）、曲線のある矩形の中心で調べる。寄せた点が NaN のままだと、
+      // Direct3D では不等式が成り立つことになり、0 ≤ x と書いた行にも x = −1 の線が出ていた（NaN かは dist < 1e30 で見る）
       if (a > 0.0 && G_CUTS > 0) {
         vec2 q = c;
         if (done == 1) {
           float n2 = dot(g.yz, g.yz);
-          if (n2 > 0.0 && g.x == g.x && n2 < 1e30) q = c - g.x * g.yz / n2;
+          q = found;
+          if (dist < 1e30 && n2 > 0.0 && n2 < 1e30) q = c - g.x * g.yz / n2;
         }
         if (!gInsideOn(q, G_EQ == 1 ? -1 : k, px)) a = 0.0;
       }
