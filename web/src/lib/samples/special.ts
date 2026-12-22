@@ -2,6 +2,7 @@
 // 楕円関数と楕円積分・超幾何関数・ガンマとベータ・ディガンマ・ランベルトの W・多重対数、直交多項式（エルミート・チェビシェフ・
 // ルジャンドル・ラゲール）、板の節線・ソリトン・統計力学の分布の形。題名は自分たちの言葉で（文書 23 の 2.5）
 import type { SampleGroup } from '../samples'
+import { FV17A_SPECIAL } from './fv17a.ts'
 
 const slider = (min: number, max: number, step?: number) => ({
   slider: { min, max, complex: false, stack: false, ...(step ? { step, stepExpr: String(step) } : {}) },
@@ -179,5 +180,6 @@ export const GROUP: SampleGroup = {
       view: { dims: 3, half: 3, xy: [-2, 6, -3, 3] },
       items: [{ latex: String.raw`y = \frac{1}{e^{x - 1} - 1}`, options: { color: '#388c46' } }],
     },
+    ...FV17A_SPECIAL,
   ],
 }

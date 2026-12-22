@@ -2,6 +2,7 @@
 // 時間を y の向きにとった偏微分方程式の解の面（熱・波・衝撃波・ブリーザー・調和関数）、フィルタの振幅・窓・ウェーブレット・べき乗の法則、
 // 1 階・2 階の線形の常微分方程式、勾配・発散・回転の基本の場。題名は自分たちの言葉で（文書 23 の 2.5）
 import type { SampleGroup } from '../samples'
+import { FV17A_NUMERICS } from './fv17a.ts'
 
 const slider = (min: number, max: number, step?: number) => ({ slider: { min, max, ...(step ? { step } : {}), complex: false, stack: false } })
 
@@ -207,5 +208,6 @@ export const GROUP: SampleGroup = {
       view: { dims: 3, half: 3 },
       items: [{ latex: String.raw`z = e^{-(x^2 + y^2)/2} \cos(4x + 2y)`, options: { color: '#1a9ea0' } }],
     },
+    ...FV17A_NUMERICS,
   ],
 }

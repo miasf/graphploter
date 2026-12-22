@@ -1,6 +1,7 @@
 // 欄「偏微分方程式の解」（文書 23 の ST14。大分類「微分方程式と力学系」）: 熱と波の解を同じ時刻で比べる、
 // 進む波と特性線、調和関数、−u″ = f の解の確かめ、波のエネルギーの積分。題名は自分たちの言葉で（文書 23 の 2.5）
 import type { SampleGroup } from '../samples'
+import { FV17A_PDE } from './fv17a.ts'
 
 const slider = (min: number, max: number, step?: number) => ({ slider: { min, max, ...(step ? { step } : {}), complex: false, stack: false } })
 
@@ -54,5 +55,6 @@ export const GROUP: SampleGroup = {
         { latex: String.raw`\frac12\int_0^{\pi}\left(\sin^2x\sin^2\left(1\right)+\cos^2x\cos^2\left(1\right)\right)dx`, options: { opacity: 0 } },
       ],
     },
+    ...FV17A_PDE,
   ],
 }
