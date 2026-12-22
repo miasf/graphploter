@@ -10022,6 +10022,87 @@ pub fn jump_curve_2d(prog: &Program, dom: Domain, n: usize) -> (Vec<f32>, Vec<f3
     (poles, steps)
 }
 
+/// 段差のある式（`floor` など）の、G < 0 の所の縁と G ≤ 0 の所の縁のうち、G が飛ぶ線（#386）。戻り値は (G < 0 の縁, G ≤ 0 の縁)。
+///
+/// [`jump_curve_2d`] は G < 0 と G ≥ 0 の境だけを見るので、ちょうど 0 になる升（$\lfloor x\rfloor+\lfloor y\rfloor-1$）があると、
+/// 負と 0 の境で線が途切れる。条件 G < 0・G ≤ 0・G = 0 で決まる集合の縁は、必ずこの 2 つのどちらかに、途切れずに入る。
+/// 格子・結び方は [`domain_edge_2d`] と同じ。両端とも続いて 0 を通る線分（零点の線）と極の線は除く。`eps` より小さい飛びは続いているとみなす
+pub fn step_edges_2d(prog: &Program, dom: Domain, n: usize, eps: f64) -> [Vec<f32>; 2] {
+    let n = n.max(2);
+    let m = n + 1;
+    let step = [0, 1].map(|a| (dom.hi[a] - dom.lo[a]) / n as f64);
+    let (dx, dy) = (0.0123 * step[0], 0.0171 * step[1]);
+    let at = |k: usize| [dom.at(0, (k % m) as f64, n) + dx, dom.at(1, (k / m) as f64, n) + dy];
+    let nv = prog.vars().len().min(3);
+    let eval = |pts: &[[f64; 2]]| -> Vec<f64> {
+        let cols = [pts.iter().map(|p| p[0]).collect::<Vec<f64>>(), pts.iter().map(|p| p[1]).collect(), vec![0.0; pts.len()]];
+        let inputs: Vec<&[f64]> = cols[..nv].iter().map(Vec::as_slice).collect();
+        let mut out = vec![0.0; pts.len()];
+        prog.eval_batch_real(&inputs, &mut out);
+        out
+    };
+    let f = eval(&(0..m * m).map(at).collect::<Vec<_>>());
+    [false, true].map(|zero| {
+        let inside = |v: f64| v < 0.0 || (zero && v == 0.0);
+        let mut edges: Vec<(usize, usize)> = Vec::new();
+        for k in 0..m * m {
+            for (b, inner) in [(k + 1, k % m + 1 < m), (k + m, k / m + 1 < m)] {
+                if inner && f[k].is_finite() && f[b].is_finite() && inside(f[k]) != inside(f[b]) {
+                    edges.push((k, b));
+                }
+            }
+        }
+        // 境の位置（小さい番号の格子点から測った割合）と、すぐ両側の値
+        let mut span: Vec<(f64, f64, f64, f64)> = edges.iter().map(|&(a, b)| (0.0, 1.0, f[a], f[b])).collect();
+        let point = |&(a, b): &(usize, usize), t: f64| {
+            let (p, q) = (at(a), at(b));
+            [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]
+        };
+        for _ in 0..40 {
+            let mids: Vec<[f64; 2]> = edges.iter().zip(&span).map(|(e, s)| point(e, 0.5 * (s.0 + s.1))).collect();
+            for ((v, s), &(a, _)) in eval(&mids).into_iter().zip(&mut span).zip(&edges) {
+                let t = 0.5 * (s.0 + s.1);
+                if inside(v) == inside(f[a]) {
+                    (s.0, s.2) = (t, v);
+                } else {
+                    (s.1, s.3) = (t, v);
+                }
+            }
+        }
+        // 辺 → (境の点, 飛ぶか（極なら None）)
+        let cross: crate::adaptive::HashMap<(usize, usize), ([f64; 2], Option<bool>)> = edges
+            .iter()
+            .zip(&span)
+            .map(|(e, s)| {
+                let size = 1e3 * (f[e.0].abs().max(f[e.1].abs()) + 1e6 * eps);
+                let pole = !(s.2.abs() <= size && s.3.abs() <= size);
+                (*e, (point(e, 0.5 * (s.0 + s.1)), (!pole).then_some((s.2 - s.3).abs() > eps)))
+            })
+            .collect();
+        let mut out = Vec::new();
+        for j in 0..n {
+            for i in 0..n {
+                let ks = [j * m + i, j * m + i + 1, (j + 1) * m + i + 1, (j + 1) * m + i];
+                let cs: Vec<_> = (0..4).filter_map(|e| cross.get(&(ks[e].min(ks[(e + 1) % 4]), ks[e].max(ks[(e + 1) % 4])))).collect();
+                let pairs: &[(usize, usize)] = match cs.len() {
+                    2 => &[(0, 1)],
+                    4 if inside(f[ks[0]]) => &[(0, 3), (1, 2)],
+                    4 => &[(0, 1), (2, 3)],
+                    _ => &[],
+                };
+                for &(a, b) in pairs {
+                    if let ((p, Some(u)), (q, Some(v))) = (cs[a], cs[b]) {
+                        if *u || *v {
+                            out.extend_from_slice(&crate::origin::seg2(*p, *q));
+                        }
+                    }
+                }
+            }
+        }
+        out
+    })
+}
+
 /// 2D 表示の定義域の縁: G の値が有限の所と、そうでない所（NaN・無限大・虚数）の境の線（文書 11 の BD2。`y ≤ √x` の x = 0）。
 /// 「有限か」の 0・1 でマーチング・スクエア法、辺の上の境は二分法 20 回。線分ごとに 2 点と NaN。
 /// 表示範囲の全部で G が定義されていると区間演算で分かる式は、空を返す。格子は [`jump_curve_2d`] と同じく少しずらす

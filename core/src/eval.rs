@@ -1614,6 +1614,68 @@ impl Branches {
 
 impl Program {
 
+    /// 段差の線のちょうど上の点で計算する式（#386）。`floor`・`ceil`・`round`・`mod` の引数を、段差の線を含む側へ許し 10⁻¹⁰（相対）だけずらす。
+    ///
+    /// 段差の線の上の点は浮動小数点数でちょうどに表せないことがあり（$\lfloor 7x\rfloor$ の x = 3/7、$\lfloor\sqrt2 x\rfloor$ の x = √2）、そのまま計算すると、
+    /// 引数が整数のほんの少し下に丸まって 1 つ下の段になる。引数が整数から許しより離れた点では、値は元の式と同じ。段差の元が無ければ `None`
+    pub fn nudged(&self) -> Option<Program> {
+        const NUDGE: f64 = 1e-10;
+        let sites = self.branch_site_ops();
+        if !sites.iter().any(|&i| !matches!(self.code.ops[i], Op::Call1(Func::Sign, _))) {
+            return None;
+        }
+        let mut b = Builder::like(&self.code);
+        let mut at: Vec<usize> = Vec::with_capacity(self.code.ops.len());
+        for (i, op) in self.code.ops.iter().enumerate() {
+            // a ± 許し × (1 + |a|)
+            let shift = |b: &mut Builder, a: usize, up: bool| {
+                let abs = b.push(Op::Call1(Func::Abs, a));
+                let one = b.push(Op::Const(C::new(1.0, 0.0)));
+                let size = b.push(Op::Bin(BinOp::Add, abs, one));
+                let e = b.push(Op::Const(C::new(if up { NUDGE } else { -NUDGE }, 0.0)));
+                let d = b.push(Op::Bin(BinOp::Mul, size, e));
+                b.push(Op::Bin(BinOp::Add, a, d))
+            };
+            let new = match op {
+                Op::Call1(Func::Floor, a) if sites.contains(&i) => {
+                    let s = shift(&mut b, at[*a], true);
+                    Op::Call1(Func::Floor, s)
+                }
+                Op::Call1(Func::Ceil, a) if sites.contains(&i) => {
+                    let s = shift(&mut b, at[*a], false);
+                    Op::Call1(Func::Ceil, s)
+                }
+                // 半整数は 0 から遠いほうへ丸める
+                Op::Call1(Func::Round, a) if sites.contains(&i) => {
+                    let c = b.push(Op::Const(C::new(1.0 + NUDGE, 0.0)));
+                    let s = b.push(Op::Bin(BinOp::Mul, at[*a], c));
+                    Op::Call1(Func::Round, s)
+                }
+                // a − d ⌊a/d⌋
+                Op::Call2(Func::Mod, a, d) if sites.contains(&i) => {
+                    let q = b.push(Op::Bin(BinOp::Div, at[*a], at[*d]));
+                    let s = shift(&mut b, q, true);
+                    let n = b.push(Op::Call1(Func::Floor, s));
+                    let m = b.push(Op::Bin(BinOp::Mul, at[*d], n));
+                    Op::Bin(BinOp::Sub, at[*a], m)
+                }
+                Op::Const(c) => Op::Const(*c),
+                Op::Var(v) => Op::Var(*v),
+                Op::Neg(a) => Op::Neg(at[*a]),
+                Op::Bin(o, a, c) => Op::Bin(*o, at[*a], at[*c]),
+                Op::Call1(f, a) => Op::Call1(*f, at[*a]),
+                Op::Call2(f, a, c) => Op::Call2(*f, at[*a], at[*c]),
+                Op::CallN(f, args) => Op::CallN(*f, args.iter().map(|&a| at[a]).collect()),
+                Op::Limit(l, args) => Op::Limit(l.clone(), args.iter().map(|&a| at[a]).collect()),
+                Op::Sweep(m, args) => Op::Sweep(m.clone(), args.iter().map(|&a| at[a]).collect()),
+                Op::Root(m, args) => Op::Root(m.clone(), args.iter().map(|&a| at[a]).collect()),
+            };
+            at.push(b.push(new));
+        }
+        let outs = self.code.outs.iter().map(|&o| at[o]).collect();
+        Some(Program { code: Code::new(b, outs), vars: self.vars.clone(), used_params: self.used_params.clone() })
+    }
+
     /// 段差の元を、渡した枝の番号 `k`（[`Program::eval_branches`] と同じ順）で置き換えた式（枝の中での、なめらかな続き）。
     /// `floor(a)`・`ceil(a)`・`round(a)`・`sign(a)` → k、`mod(a, b)` → a − b k
     pub fn frozen(&self, k: &[f64]) -> Program {
