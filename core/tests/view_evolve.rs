@@ -230,9 +230,10 @@ fn blowing_up_is_told() {
     // 大きくなるだけ（e^(3t)）は、発散と言わない
     let m = Movie::new("u_(t)=3u,u(x,0)=1", (-10.0, 10.0));
     assert!(m.times.len() == 241 && !m.noted("発散") && (m.at(240, 0.0) / 15f64.exp() - 1.0).abs() < 1e-3);
-    // √ の中が負になる: u_t = −√u は t = 2√u₀ で 0 に着いて、先が無い
-    let m = Movie::new("u_(t)=-1-0ln(u),u(x,0)=1", (-10.0, 10.0));
-    assert!(m.noted("実数の値にならなくなった") && (m.times.last().unwrap() - 1.0).abs() < 0.03, "{:?} {:?}", m.s.notes, m.times.last());
+    // u_t = −1 − √u は、t = 2(1 − ln 2) = 0.614 で 0 に着く。その先は √ の中が負で、進めない
+    let m = Movie::new("u_(t)=-1-sqrt(u),u(x,0)=1", (-10.0, 10.0));
+    let end = 2.0 * (1.0 - 2f64.ln());
+    assert!(m.noted("実数の値にならなくなった") && m.noted("t = 0.61") && (0.0..0.022).contains(&(end - m.times.last().unwrap())), "{:?} {:?}", m.s.notes, m.times.last());
 }
 
 #[test]

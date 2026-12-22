@@ -578,6 +578,11 @@ impl<'a, T: Num, M: Model<T>> Solver<'a, T, M> {
 
     /// 右辺の全部。`alpha` は境目ごとの波の速さ（[`Solver::speeds`]）
     fn rhs(&self, t: f64, y: &Fields<T>, alpha: &[f64]) -> Fields<T> {
+        self.right_side(t, y, alpha, true)
+    }
+
+    /// 右辺。`linear` が偽なら、係数が定数の高い階の項（行列で解く分）を除く
+    fn right_side(&self, t: f64, y: &Fields<T>, alpha: &[f64], linear: bool) -> Fields<T> {
         let (s, g, n) = (self.spec, self.ghosts, self.spec.grid.n);
         let ext: Vec<Vec<T>> = (0..s.states).map(|c| self.extend(c, &y[c], t)).collect();
         let mut out: Fields<T> = vec![vec![T::default(); n]; s.states];
@@ -638,7 +643,7 @@ impl<'a, T: Num, M: Model<T>> Solver<'a, T, M> {
             self.model.eval(Fun::Rest(eq), t, &self.x, &cols, &mut part);
             out[eq].iter_mut().zip(&part).for_each(|(o, v)| *o = *o + *v);
         }
-        for l in &s.lin {
+        for l in s.lin.iter().filter(|_| linear) {
             let scale = l.coef * T::real(self.h.powi(-(l.order as i32)));
             for &(j, w) in &self.node[l.order] {
                 let at = (g as isize + j) as usize;
@@ -961,20 +966,9 @@ impl<'a, T: Num, M: Model<T>> Solver<'a, T, M> {
         (next, rms)
     }
 
-    /// 行列で解く線形の項を除いた右辺
-    fn remainder(&self, t: f64, y: &Fields<T>, alpha: &[f64]) -> Fields<T> {
-        let mut f = self.rhs(t, y, alpha);
-        if let Some(m) = self.implicit.as_ref().and_then(|p| p.matrix.as_ref()) {
-            let mut o = vec![T::default(); self.spec.states * self.spec.grid.n];
-            m.mul(&self.gather(y), &mut o);
-            add(&mut f, &self.scatter(&o), -1.0);
-        }
-        f
-    }
-
     /// 残りの項だけを、4 段のルンゲ・クッタで dt 進める
     fn kick(&self, t: f64, y: &mut Fields<T>, dt: f64, alpha: &[f64]) {
-        let k1 = self.remainder(t, y, alpha);
+        let k1 = self.right_side(t, y, alpha, false);
         // 値に掛かる速さ |N| / |ψ| から、分ける数を決める（位相が 1 度に 0.15 より多く回らないように）
         let top = y.iter().map(|c| largest(c)).fold(0.0, f64::max);
         let turn = y.iter().zip(&k1).flat_map(|(c, k)| c.iter().zip(k)).filter(|(v, _)| v.abs() > 1e-4 * top).map(|(v, k)| k.abs() / v.abs()).fold(0.0, f64::max);
@@ -983,41 +977,45 @@ impl<'a, T: Num, M: Model<T>> Solver<'a, T, M> {
         let mut first = Some(k1);
         for p in 0..parts {
             let t = t + p as f64 * dt;
-            let k1 = first.take().unwrap_or_else(|| self.remainder(t, y, alpha));
+            let k1 = first.take().unwrap_or_else(|| self.right_side(t, y, alpha, false));
             let at = |k: &Fields<T>, s: f64| {
                 let mut v = y.clone();
                 add(&mut v, k, s * dt);
                 v
             };
-            let k2 = self.remainder(t + 0.5 * dt, &at(&k1, 0.5), alpha);
-            let k3 = self.remainder(t + 0.5 * dt, &at(&k2, 0.5), alpha);
-            let k4 = self.remainder(t + dt, &at(&k3, 1.0), alpha);
+            let k2 = self.right_side(t + 0.5 * dt, &at(&k1, 0.5), alpha, false);
+            let k3 = self.right_side(t + 0.5 * dt, &at(&k2, 0.5), alpha, false);
+            let k4 = self.right_side(t + dt, &at(&k3, 1.0), alpha, false);
             for (k, w) in [(k1, 1.0), (k2, 2.0), (k3, 2.0), (k4, 1.0)] {
                 add(y, &k, w * dt / 6.0);
             }
         }
     }
 
-    /// 大きさを変えない 1 歩（残り 1/2 → 線形 → 残り 1/2）
-    fn unitary_step(&mut self, t: f64, y: &Fields<T>, dt: f64, turn: [T; 2], alpha: &[f64]) -> Fields<T> {
+    /// 大きさを変えない進め方で `count` 歩（残り 1/2 → 線形 → 残り 1 → 線形 → … → 残り 1/2。係数が定数の項だけの問題で使う）
+    fn unitary_steps(&mut self, t: f64, y: &Fields<T>, dt: f64, count: usize, turn: [T; 2], alpha: &[f64]) -> Fields<T> {
         let mut y = y.clone();
-        let idle = !self.spec.rest.iter().any(|r| *r) && self.spec.fluxes.is_empty() && self.spec.lin.iter().all(|l| l.order >= 2);
+        let idle = !self.spec.rest.iter().any(|r| *r) && self.spec.fluxes.is_empty();
         if !idle {
             self.kick(t, &mut y, 0.5 * dt, alpha);
         }
-        // e^z ≒ (12 + 6z + z²)/(12 − 6z + z²) = Π (r + z)/(r − z)、r = 3 ± i√3
-        let mut v = self.gather(&y);
-        for r in turn {
-            let k = self.factored(r, T::real(dt));
-            let mut s = v.clone();
-            self.implicit.as_ref().expect("陰的な項").lu[k].2.solve(&mut s);
-            for (o, s) in v.iter_mut().zip(&s) {
-                *o = *s * (r + r) - *o;
+        for k in 0..count {
+            // e^z ≒ (12 + 6z + z²)/(12 − 6z + z²) = Π (r + z)/(r − z)、r = 3 ± i√3
+            let mut v = self.gather(&y);
+            for r in turn {
+                let k = self.factored(r, T::real(dt));
+                let mut s = v.clone();
+                self.implicit.as_ref().expect("陰的な項").lu[k].2.solve(&mut s);
+                for (o, s) in v.iter_mut().zip(&s) {
+                    *o = *s * (r + r) - *o;
+                }
             }
-        }
-        y = self.scatter(&v);
-        if !idle {
-            self.kick(t + 0.5 * dt, &mut y, 0.5 * dt, alpha);
+            y = self.scatter(&v);
+            if !idle {
+                // となりの歩の半分ずつを 1 回にまとめる
+                let last = k + 1 == count;
+                self.kick(t + (k as f64 + 0.5) * dt, &mut y, if last { 0.5 * dt } else { dt }, alpha);
+            }
         }
         y
     }
@@ -1026,7 +1024,14 @@ impl<'a, T: Num, M: Model<T>> Solver<'a, T, M> {
     /// `turn` は大きさを変えない進め方の係数（[`padé`]。複素数のときだけ）
     pub fn advance(&mut self, s: &mut State<T>, t0: f64, span: f64, substeps: i32, turn: Option<[T; 2]>, stop: &dyn Fn() -> bool) -> Outcome {
         let unitary = turn.filter(|_| self.spec.unitary && self.implicit.is_some());
-        let tol = if self.spec.upwind && !self.spec.speeds.is_empty() { 1e-3 } else { 1e-6 };
+        // 跳び・折れ目のある流れと波は、進む速さで決まる刻みがもうマスの幅の誤差に見合う（細かくしても解は良くならない）
+        let tol = if self.spec.upwind && !self.spec.speeds.is_empty() {
+            1e-3
+        } else if !self.spec.waves.is_empty() && self.implicit.is_none() {
+            1e-4
+        } else {
+            1e-6
+        };
         let mut first = true;
         let finite = |y: &Fields<T>| y.iter().flatten().all(|v| v.abs().is_finite());
         while s.frac < 1.0 {
@@ -1046,14 +1051,16 @@ impl<'a, T: Num, M: Model<T>> Solver<'a, T, M> {
                 while span * f64::powi(2.0, -s.level) > most && s.level < DEEPEST {
                     s.level += 1;
                 }
-                let dt = span * f64::powi(2.0, -s.level);
-                let next = self.unitary_step(t, &s.y, dt, turn, &alpha);
+                // 1 度に 16 歩まで（となりの歩の計算をまとめながら、途中でも止められるように）
+                let batch = s.level.min(4);
+                let part = f64::powi(2.0, -s.level);
+                let next = self.unitary_steps(t, &s.y, span * part, 1 << batch, turn, &alpha);
                 if !finite(&next) {
                     return if largest_of(&s.y) > 1e6 * s.peak.iter().fold(0.0, |m, p| f64::max(m, *p)) { Outcome::Blown(t) } else { Outcome::Undefined(t) };
                 }
                 s.y = next;
-                s.frac += f64::powi(2.0, -s.level);
-                s.steps += 1;
+                s.frac += part * f64::powi(2.0, batch);
+                s.steps += 1 << batch;
                 continue;
             }
             loop {
