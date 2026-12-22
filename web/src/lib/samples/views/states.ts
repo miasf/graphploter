@@ -43,6 +43,18 @@ export const SAMPLES: ViewSamples = {
         },
       ],
     },
+    {
+      label: '頭打ちになる増え方 — 初めは倍々に増え、上限 K の半分を過ぎると鈍る（初めの点をつかんで動かせる。縦は 1000 まであるので、縦の倍率を 0.013 にしてある）',
+      flat: true,
+      view: { dims: 3, half: 10, xy: [-1, 15, -60, 1160] },
+      aspect: 0.013,
+      items: [
+        { latex: 'a=0.8', param: 'a', options: slider(0.1, 2, 0.05) },
+        { latex: 'K=1000', param: 'K', options: slider(200, 1100, 10) },
+        { latex: String.raw`P'=aP\left(1-\frac{P}{K}\right),P(0)=20,0\le t\le15`, options: { color: '#2d70b3' } },
+        { latex: 'y=K', options: { color: '#c74440' } },
+      ],
+    },
   ],
   数値計算と信号: [
     {

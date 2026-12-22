@@ -2281,9 +2281,14 @@
     }
     aspectNote = ''
     if (a === aspect2d) return
+    // 動かして保存してある画面は、同じ所・同じ横の幅のまま縦の長さだけが変わる
+    const kept = savedView && { ...savedView, height: (savedView.height * aspect2d) / a }
     aspect2d = a
     if (flat && deepFrame) setDeepFrame(null) // 深い拡大は縦横が同じときだけ
+    // 縦の範囲だけが変わる。計算する範囲は横の幅で見ているので、必ず作り直す
+    flatCompute.reset()
     viewer?.setAspect(a)
+    if (kept) savedView = kept
     if (flat) replotAll(0)
   }
 

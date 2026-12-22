@@ -261,6 +261,8 @@ function shapeKey(req: PlotRequest, view: boolean, slice: number[], coordRanges:
   if (req.convex) (base as unknown[]).push(req.convex)
   // 分野ごとの見方の ⚙ の値（文書 25）。無い式は今までと同じ鍵
   if (req.view) (base as unknown[]).push(req.view)
+  // 2D の縦の倍率（文書 25 の FV23a。矢印の間隔・形、画像の画素の形が変わる）。1 なら今までと同じ鍵
+  if (req.aspect) (base as unknown[]).push({ aspect: req.aspect })
   // 2D の切り口の位置（SL2）は射影し直す側: 覚えた媒介変数表示の形は、式を計算し直さずに新しい位置で切り直す（Shape::project）
   return JSON.stringify(view ? [...base, space.axes, slice, coordRanges, space.center, req.flatPos ?? 0] : base)
 }
