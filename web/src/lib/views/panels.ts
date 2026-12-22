@@ -1,0 +1,64 @@
+// 分野ごとの見方の、⚙ の項目と式の下の欄の表（文書 25）。FV0b の ViewSettings・ViewPanel が、行ごとに `panelsOf(item)` を並べて出す。
+// 自分の行はもうあるので、機能の作業者は `views/<機能>Settings.svelte` の中身だけを書く（このファイルは触らない）。
+// どの行に出すかは features.ts の hasFeature（描いた機能は計算エンジンが知らせる）
+import type { Component } from 'svelte'
+import type { PlotItem } from '../types'
+import type { ViewAnswer } from '../plotClient'
+import { hasFeature, type ViewFeature } from './features.ts'
+import ActSettings from './ActSettings.svelte'
+import CellsSettings from './CellsSettings.svelte'
+import DataSettings from './DataSettings.svelte'
+import EvolveSettings from './EvolveSettings.svelte'
+import FamilySettings from './FamilySettings.svelte'
+import FrameSettings from './FrameSettings.svelte'
+import GridSettings from './GridSettings.svelte'
+import JumpsSettings from './JumpsSettings.svelte'
+import RandomSettings from './RandomSettings.svelte'
+import SignalSettings from './SignalSettings.svelte'
+import SoundBar from './SoundBar.svelte'
+import StatesSettings from './StatesSettings.svelte'
+import StepsSettings from './StepsSettings.svelte'
+import TableSettings from './TableSettings.svelte'
+
+/** ⚙ の値（item.view）。計算エンジンには「鍵=値」の行で送る（core/src/views/mod.rs の `Row::settings`） */
+export type ViewValue = number | string | boolean
+
+/** 部品が受け取るもの（⚙ の項目も、式の下の欄も同じ） */
+export interface ViewPanelProps {
+  /** 行（設定は item.view、絵は item.scene。絵の数の読み方は scene.ts の part・frameOf） */
+  item: PlotItem
+  /** ⚙ の値を書き換える（undefined は消す = 既定に戻す）。書き換えると、この行とこの行を使う行が計算し直される */
+  onView: (patch: Record<string, ViewValue | undefined>) => void
+  /** 絵でなく数だけを頼む（core/src/views/mod.rs の ASKS。音の標本は `ask('samples', '0,2,88201')`） */
+  ask: (what: string, args: string) => Promise<ViewAnswer>
+}
+
+export interface ViewPanels {
+  feature: ViewFeature
+  /** ⚙ の項目 */
+  settings?: Component<ViewPanelProps>
+  /** 式の下の欄（機能だけの部品。小さなグラフ・▶・注・ボタンは scene.ts の絵から FV0b の部品が出すので、ここには要らない） */
+  panel?: Component<ViewPanelProps>
+}
+
+export const PANELS: readonly ViewPanels[] = [
+  { feature: 'random', settings: RandomSettings },
+  { feature: 'data', settings: DataSettings },
+  { feature: 'evolve', settings: EvolveSettings },
+  { feature: 'steps', settings: StepsSettings },
+  { feature: 'table', settings: TableSettings },
+  { feature: 'act', settings: ActSettings },
+  { feature: 'states', settings: StatesSettings },
+  { feature: 'signal', settings: SignalSettings },
+  { feature: 'frame', settings: FrameSettings },
+  { feature: 'cells', settings: CellsSettings },
+  { feature: 'family', settings: FamilySettings },
+  { feature: 'grid', settings: GridSettings },
+  { feature: 'jumps', settings: JumpsSettings },
+  { feature: 'sound', panel: SoundBar },
+]
+
+/** 行に出す部品（どれも当てはまらなければ空） */
+export function panelsOf(item: PlotItem): ViewPanels[] {
+  return PANELS.filter((p) => hasFeature(item, p.feature))
+}

@@ -1,0 +1,157 @@
+// 分野ごとの見方のつなぎ（文書 25 の FV0a。web/src/lib/views/）のテスト。実行: npm test -- views
+// @ts-expect-error node の組み込み（このリポジトリは node の型の定義を入れていない）
+import { existsSync, readFileSync } from 'node:fs'
+import { latexToText } from './latex.ts'
+import { FUNCTION_SHORTCUTS } from './autoNames.ts'
+import { keyInsert } from './keyboardSymbols.ts'
+import { SAMPLE_GROUPS } from './samples.ts'
+import { strayTitles } from './samples/views/index.ts'
+import { hasFeature, VIEW_FEATURES } from './views/features.ts'
+import { frameCount, frameOf, isBlank, kindWithNotes, part, readScene } from './views/scene.ts'
+import { keepView, patchView, savedViewSettings, takesFigures, viewRequest } from './views/settings.ts'
+import { VIEW_KEYS, VIEW_NAMES, viewDefinitionName } from './views/viewNames.ts'
+
+let failures = 0
+function check(name: string, got: unknown, want: unknown) {
+  if (JSON.stringify(got) !== JSON.stringify(want)) {
+    failures++
+    console.log(`NG  ${name}\n    結果: ${JSON.stringify(got)}\n    期待: ${JSON.stringify(want)}`)
+  }
+}
+
+// 1. 名前の表は、計算エンジンの表（core/src/views/mod.rs の VIEWS・CALLS）と同じ
+const engine = readFileSync(new URL('../../../core/src/views/mod.rs', import.meta.url), 'utf8')
+const table = (name: string) => /&\[\s*([\s\S]*?)\n\];/.exec(engine.slice(engine.indexOf(` const ${name}:`)))![1]
+const entries = [...table('VIEWS').matchAll(/\("(\w+)", "(\w+)"/g)].map((m) => [m[1], m[2]])
+const calls = [...table('CALLS').matchAll(/\("(\w+)"/g)].map((m) => m[1])
+// 見本・今ある命令・記号で書くもの（P(…)・𝔼[…]）は、名前の表に無くてよい
+const own = (n: string) => !['viewprobe', 'orbit', 'prob', 'mean', 'var'].includes(n)
+check('命令の名前', VIEW_NAMES.map((v) => v.name).sort(), [...new Set([...entries.map((e) => e[0]), ...calls])].filter(own).sort())
+for (const [name, feature] of entries.filter((e) => own(e[0]))) check(`${name} の機能`, VIEW_NAMES.find((v) => v.name === name)?.feature, feature)
+const features = new Set([...table('SHAPES').matchAll(/\("(\w+)"/g)].map((m) => m[1]))
+check('機能の名前', VIEW_FEATURES.filter((f) => !features.has(f) && !entries.some((e) => e[1] === f)), ['sound', 'jumps'])
+
+// 2. 4 文字以上の名前は、打った字が立体の名前になる。fit・act は文字の積のまま
+check('打った字', ['table', 'cells', 'frame', 'descent', 'interp'].map((n) => FUNCTION_SHORTCUTS[n]), ['table', 'cells', 'frame', 'descent', 'interp'].map((n) => `\\operatorname{${n}}`))
+check('fit・act', [FUNCTION_SHORTCUTS.fit, FUNCTION_SHORTCUTS.act], [undefined, undefined])
+
+// 3. キーは全部、空欄を埋めると計算エンジンの文になる。どの命令にもキーがある
+for (const k of VIEW_KEYS) {
+  try {
+    latexToText(keyInsert(k.insert))
+  } catch (e) {
+    check(`キー ${k.label}`, (e as Error).message, '')
+  }
+}
+check('命令のキー', VIEW_NAMES.filter((v) => !VIEW_KEYS.some((k) => k.label === v.name)).map((v) => v.name), [])
+
+// 4. 行の左辺の名前（計算エンジンの Claim の代表と同じ名前。形だけで分かるものだけ）
+const names: [string, string | null][] = [
+  [String.raw`X\sim N(0,1)`, 'X'],
+  [String.raw`X_1\sim N(0,1)`, 'X1'],
+  [String.raw`X_k\sim\operatorname{Exp}(2)`, 'X'],
+  [String.raw`X,Y\sim U(0,1)`, 'X'],
+  [String.raw`\varepsilon_n\sim N(0,1)`, 'varepsilon'],
+  [String.raw`\theta\sim U(0,2\pi)`, 'theta'],
+  [String.raw`a_{n+1}(i,j)=a_n(i-1,j)`, 'a'],
+  [String.raw`F_{n+1}(x)=1+F_n(x)`, 'F'],
+  [String.raw`D(i,0)=i`, 'D(i,0)'],
+  // 関係・漸近・今までの書き方は、機能の名前でない
+  [String.raw`x\sim y`, null],
+  [String.raw`x\sim y\iff x-y\in\mathbb{Z}`, null],
+  [String.raw`f(x)\sim x^2`, null],
+  [String.raw`y=x^2`, null],
+  [String.raw`f(x,y)=0`, null],
+  [String.raw`x'=y,y'=-x`, null],
+]
+for (const [latex, want] of names) check(latex, viewDefinitionName(latexToText(latex)), want)
+// 今のサンプルの行は、どれも機能の行にならない（定義の名前の見分けが前と同じ）
+const taken = SAMPLE_GROUPS.flatMap((g) => g.samples.flatMap((s) => s.items)).filter((it) => {
+  try {
+    return viewDefinitionName(latexToText(it.latex)) !== null
+  } catch {
+    return false
+  }
+})
+check('サンプルの行', taken.filter((it) => !/\\sim|_\{n\+1\}\\left\(|,0\\right\)/.test(it.latex)).map((it) => it.latex), [])
+
+// 5. ⚙ の値: 保存の検査・書き換え・計算エンジンへ送る文
+check('保存', savedViewSettings({ n: 100, on: true, kind: '上側', bad: { a: 1 }, 'x=y': 1, nan: NaN }), { n: 100, on: true, kind: '上側' })
+check('保存なし', [savedViewSettings(undefined), savedViewSettings([]), savedViewSettings({}), savedViewSettings('n=1')], [undefined, undefined, undefined, undefined])
+check('書き換え', [patchView({ n: 1, m: 2 }, { n: undefined, k: 3 }), patchView({ n: 1 }, { n: undefined })], [{ m: 2, k: 3 }, undefined])
+check('覚えさせる値', [keepView({ left: '-3' }, { left: '-10', right: '10' }), keepView(undefined, {})], [{ left: '-3', right: '10' }, undefined])
+check(
+  '送る文',
+  viewRequest({ n: 100, on: false }, [
+    { name: 'X', view: { seed: 7 }, ranges: [] },
+    { name: 'c', ranges: [['t', '0', '2 pi']] },
+  ]),
+  'n=100\non=false\n@X seed=7\n@c range.t=0,2 pi',
+)
+check('値が無ければ空', viewRequest(undefined, [{ name: 'f', ranges: [] }]), '')
+check('図形を使う命令', [takesFigures(latexToText(String.raw`\operatorname{act}(S,f)`)), takesFigures('y=x^(2)')], [true, false])
+
+// 6. どの行に ⚙・欄を出すか
+const row = (latex: string, kind?: string, feature?: string) =>
+  ({ latex, kind, ...(feature ? { scene: { feature } } : {}) }) as unknown as Parameters<typeof hasFeature>[0]
+const shown = (r: Parameters<typeof hasFeature>[0]) => VIEW_FEATURES.filter((f) => hasFeature(r, f))
+check('関数の行', shown(row('y=x^2', 'y = f(x)')), ['sound', 'jumps'])
+check('関数の定義の行', shown(row('f(x)=x^2', 'f の定義（y = f(x)）')), ['sound', 'jumps'])
+check('数列の行', shown(row('a_n=n', 'a の定義（数列の点）')), ['sound'])
+check('ほかの行', [shown(row('z=xy', 'z = f(x, y)')), shown(row('x^2+y^2=1', '陰関数の曲線')), shown(row('a=1', 'パラメータ'))], [[], [], []])
+check('描いた機能', shown(row('u_t=u_{xx}', '時間発展', 'evolve')), ['evolve'])
+check('誤りの行は命令の名前で', shown(row(String.raw`\operatorname{act}(S,f)`)), ['act'])
+
+// 7. サンプルを足す欄の題名の書き間違い
+check('欄の題名', strayTitles(SAMPLE_GROUPS), [])
+
+// 8. 計算エンジンの絵を読む（Worker と同じ手順）。WASM を作っていなければ飛ばす（CI は先に作る）
+const wasm = new URL('../wasm-core/graph_core_bg.wasm', import.meta.url)
+if (!existsSync(wasm)) console.log('views: WASM が無いので、絵の受け渡しは飛ばした（npm run wasm -- --fast）')
+else {
+  const api = await import('../wasm-core/graph_core.js')
+  await api.default({ module_or_path: readFileSync(wasm) })
+  const draw = (latex: string, view: string) => {
+    const source = latexToText(latex)
+    api.definitions(source)
+    api.view_settings(view)
+    const none = new Float64Array(0)
+    const r = api.plot(
+      source, new Float64Array([-10, 10, -10, 10, -10, 10]), 60, 40, '', none, '', none, '', 3, new Uint32Array([0, 1, 2]), new Float64Array(3),
+      new Float64Array(6).fill(NaN), '', none, 16, new Float64Array(10), new Float64Array(5), 0, 0, false, true, 1, true, 0,
+    )
+    return { kind: r.kind, scene: readScene(r.scene_head(), () => r.take_scene_data()), positions: r.take_positions().length }
+  }
+  const { kind, scene } = draw(String.raw`\operatorname{viewprobe}((1,2),5)`, 'points=9')
+  if (!scene) throw new Error('見本の絵が届かない')
+  check('見出し', [kind, scene.feature, scene.over, scene.problem], ['部品の見本', 'probe', false, null])
+  check('部品の数', [scene.lines.length, scene.points.length, scene.fills.length, scene.arrows.items.length, scene.labels.length, scene.handles.length], [3, 4, 1, 1, 1, 1])
+  check('線', [part(scene, scene.lines[0]).length, [...part(scene, scene.lines[0]).slice(0, 3)], part(scene, scene.lines[0].values!).length], [27, [1, 2, 0], 9])
+  check('線の切れ目', part(scene, scene.lines[1]).some(Number.isNaN), true)
+  check('点の役目', scene.points.map((p) => p.role), ['main', 'closed', 'open', 'warn'])
+  check('かたまり', [scene.fills[0].pieces, scene.fills[0].tags, scene.fills[0].pick], [[0, 3], ['もと', '写し'], 'piece'])
+  check('マス目', [scene.cells?.kind, scene.cells?.w, scene.cells?.h, part(scene, scene.cells!).length, scene.cells?.index?.first], ['class', 4, 3, 12, [1, 1]])
+  check('コマ', [frameCount(scene), scene.frames?.name, scene.frames?.texts.length, [...part(scene, scene.frames!.times)]], [5, '段', 5, [0, 1, 2, 3, 4]])
+  for (const t of scene.frames!.tracks) {
+    // 1 コマの数は、相手の層の数と合う
+    const layer = t.layer === 'lines' || t.layer === 'points' || t.layer === 'fills' ? scene[t.layer][t.index].n : t.layer === 'arrows' ? scene.arrows.n : scene.cells!.n
+    const want = { all: layer, axis: layer / 3, values: t.layer === 'cells' ? layer : layer / 3, shown: 2 }[t.part]
+    check(`コマ ${t.layer} ${t.part}`, frameOf(scene, t, 4).length, want)
+  }
+  check('小さなグラフ', [scene.graphs[0].title, part(scene, scene.graphs[0].xs).length, scene.graphs[0].series.map((s) => s.name), scene.graphs[0].follow], ['端の高さ', 5, ['左', '右'], 'frames'])
+  check('つかめる点', scene.handles[0], { at: [1, 2, 0], write: [{ number: 0 }, { number: 1 }, null] })
+  check('ボタン', scene.actions, [{ label: '点の数を 2 倍にする', set: ['points', '18'] }])
+  check('覚えさせる値', keepView({ points: 9 }, scene.keep), { left: '-10', points: 9 })
+  check('種類の文と注', kindWithNotes(kind, scene), '部品の見本 · 線の点は 9 個')
+  // 今までの道の絵に重ねる行・機能でない行
+  const over = draw(String.raw`y=x+\operatorname{viewprobe}(2)`, '')
+  check('重ねる絵', [over.scene?.over, over.scene?.lines.length, over.positions > 0], [true, 1, true])
+  const plain = draw('y=x^2', '')
+  check('ふつうの行', [plain.scene, kindWithNotes(plain.kind, plain.scene)], [null, 'y = f(x)'])
+  // 書き直した行は、機能の名前だけの絵（⚙ を出すため）
+  const rewritten = draw(String.raw`X\sim\operatorname{viewprobe}(2,1)`, '')
+  check('書き直した行', [rewritten.scene?.feature, rewritten.scene?.over, rewritten.scene && isBlank(rewritten.scene)], ['probe', true, true])
+}
+
+if (failures > 0) throw new Error(`${failures} 件失敗`)
+console.log('views: すべて成功')

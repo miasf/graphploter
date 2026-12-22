@@ -22,6 +22,8 @@ import type {
   StripStageResponse,
   SurfaceShapeRequest,
   SurfaceShapeResponse,
+  ViewAskRequest,
+  ViewAskResponse,
 } from './types'
 import { gridIndices } from './rotationGrid'
 import PlotWorker from './plot.worker.ts?worker'
@@ -192,6 +194,28 @@ export function requestPoiOnly(base: PlotRequest, domain: Domain, view: [number,
     poiOnly: partners.length > 0 ? { view, partners } : { view },
   }
   return send<PoiResponse>(base.itemId % WORKERS, req)
+}
+
+/** 数だけの頼みの答え（文書 25）: head は見出し、data は数の列 */
+export interface ViewAnswer {
+  head: Record<string, unknown>
+  data: Float32Array
+}
+
+/**
+ * 絵でなく数だけを頼む（文書 25。音の標本など）。`base` はその行の最後の描く依頼（式・スライダー・定義・⚙ の値をそのまま使う）、`what` は頼みの名前
+ * （core/src/views/mod.rs の ASKS）、`args` は引数の文（'samples' は「始まり,終わり,個数」）。その行の担当の Worker に頼む。失敗したら、理由の文の誤り
+ */
+export async function askView(base: PlotRequest, what: string, args: string): Promise<ViewAnswer> {
+  const { source, params, definitions } = base
+  const req: ViewAskRequest = { type: 'view', requestId: nextId++, what, args, source, params, definitions: definitions ?? '', view: base.view ?? '' }
+  const worker = base.itemId % WORKERS
+  const res = await new Promise<ViewAskResponse>((resolve) => {
+    pending.set(req.requestId, { resolve, worker })
+    workers[worker].postMessage(req)
+  })
+  if (!res.ok) throw new Error(res.error)
+  return { head: JSON.parse(res.head) as Record<string, unknown>, data: res.data }
 }
 
 /**

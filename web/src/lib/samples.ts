@@ -24,6 +24,8 @@ import { GROUP as GROUP_NUMBER_THEORY } from './samples/numberTheory.ts'
 import { GROUP as GROUP_PDE } from './samples/pde.ts'
 import { GROUP as GROUP_PHYSICS } from './samples/physics.ts'
 import { GROUP as GROUP_APPLIED } from './samples/applied.ts'
+// 分野ごとの見方（文書 25）のサンプル: 機能ごとのファイル（samples/views/）が、欄の題名ごとに終わりに足す
+import { withViewSamples } from './samples/views/index.ts'
 
 export interface SampleItem {
   /** 数式欄の LaTeX */
@@ -476,7 +478,7 @@ function tilingSample(label: string, p: number, q: number, color: string): Sampl
   }
 }
 
-export const SAMPLE_GROUPS: SampleGroup[] = [
+export const SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
   CURVE_IMPLICIT,
   CURVE_PARAMETRIC,
   {
@@ -4828,7 +4830,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
       },
     ],
   },
-]
+])
 
 /**
  * 深い拡大の名所（文書 3 の K4）: マンデルブロ集合 z_{n+1} = z_n² + c を、中心 (re, im)・幅 10^{−d} で開く。スライダー d（0〜max）を動かすか ▶ で拡大を再生する。

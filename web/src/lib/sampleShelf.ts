@@ -21,7 +21,7 @@ const portable = new Set<keyof UserSample['items'][number]>([
   'complexCoords', 'complexEval', 'complexZ', 'slice', 'walls', 'boolean', 'field', 'ode',
   'layers', 'edges', 'apparent', 'curvature', 'topology', 'dimension', 'knotDiagram',
   'riemannSurface', 'riemannSheets', 'directionalLesson', 'setPaint', 'setProbe',
-  'setComponents', 'setTerms', 'surfaceModel', 'weierstrassPolar', 'epicyclesByK',
+  'setComponents', 'setTerms', 'surfaceModel', 'weierstrassPolar', 'epicyclesByK', 'view', 'viewDef',
   'fractal', 'ifsPoints', 'hyperbolicModel', 'locusTrail', 'locusConstruction',
   'locusEquation', 'section', 'basin', 'ftle', 'conformal', 'linear', 'geodesic',
   'render', 'angleRanges', 'riemann', 'integralProgress', 'integralColor',

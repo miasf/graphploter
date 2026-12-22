@@ -1,0 +1,161 @@
+// 分野ごとの見方の絵（文書 25 の 2.1）: 計算エンジンの `scene_head`（JSON）と数の列（Float32Array 1 本）を読む形。
+// 作る側は core/src/scene.rs の `Scene::pack`（鍵の名前は同じにする）。絵の部品（FV0b の sceneLayer.ts・ViewPanel.svelte）と機能の部品が使う。
+
+/** 数の列の中の場所: [始まり, 数] */
+export type Span = [number, number]
+
+/** 役目（色・太さ・丸の塗りは画面が決める）。closed は含む端の点 ●、open は含まない端の点 ○ */
+export type SceneRole = 'main' | 'aux' | 'faint' | 'result' | 'warn' | 'closed' | 'open'
+
+/** 線・点・三角形の 1 層。座標は数の列の at から n 個（3 つずつ x, y, z。ほかの図形と同じ基準点からの差。線は NaN で切る） */
+export interface SceneLayer {
+  role: SceneRole
+  /** 色の番号。0 なら行の色、1, 2, … はほかの色（小さなグラフの系列の番号と同じ色） */
+  tone: number
+  /** 凡例の名前（空なら出さない） */
+  name: string
+  at: number
+  n: number
+  /** 頂点ごとの値（無ければ 1 色） */
+  values: Span | null
+  /** 値の色の範囲（無ければ最小〜最大） */
+  range: [number, number] | null
+  palette: 'value' | 'diverging' | 'class'
+  /** かたまりの始まりの頂点の番号（写し 1 枚ごと）と、かたまりごとの札（たたくと出る） */
+  pieces: number[]
+  tags: string[]
+  /** たたいたかたまりの番号を書き込む設定（item.view）の鍵（空なら書き込まない） */
+  pick: string
+}
+
+export interface SceneCells {
+  kind: 'value' | 'class' | 'count'
+  w: number
+  h: number
+  /** [x0, x1, y0, y1] */
+  rect: [number, number, number, number]
+  channels: number
+  at: number
+  n: number
+  /** 番号ごとの名前（凡例） */
+  labels: string[]
+  /** マスが大きく見えるとき、値を数で書くか */
+  numbers: boolean
+  /** 数の代わりに書く短い字（空か、マスの数。下の行から） */
+  texts: string[]
+  /** 左下のマスの番号 (i, j) と、右・上に 1 マス進んだときの増え */
+  index: { first: [number, number]; right: [number, number]; up: [number, number] } | null
+}
+
+/** コマごとに変わる数: コマ k の分は at + k × (n ÷ コマの数) から */
+export interface SceneTrack {
+  layer: 'lines' | 'points' | 'fills' | 'arrows' | 'cells'
+  index: number
+  /** all: 座標の全部、axis: 座標 1 つ（axis の番号）だけ、values: 頂点（マス）ごとの値、shown: 見せる頂点の [始まり, 数] */
+  part: 'all' | 'axis' | 'values' | 'shown'
+  axis: number
+  at: number
+  n: number
+}
+
+export interface SceneFrames {
+  /** 何が動くか（「t」「歩」） */
+  name: string
+  times: Span
+  /** 層に入っている絵が何番目のコマか */
+  start: number
+  tracks: SceneTrack[]
+  /** コマごとの文（空か、コマの数） */
+  texts: string[]
+}
+
+export interface SceneGraph {
+  title: string
+  xs: Span
+  /** 値の無い所は NaN */
+  series: { name: string; ys: Span }[]
+  /** 横・縦を対数の目盛りで始めるか */
+  log: [boolean, boolean]
+  /** 今の位置の線: ▶ のコマの時刻・決まった位置・無し */
+  follow: 'frames' | number | null
+}
+
+/** つかんだ点の座標 1 つの書き込む先: 行の中の k 番目の数・item.view の鍵・スライダーの名前・無し */
+export type SceneWrite = { number: number } | { setting: string } | { param: string } | null
+
+/** 式の下のボタン（どれか 1 つの鍵だけがある。式は LaTeX） */
+export type SceneAction = { label: string } & (
+  | { append: string }
+  | { replace: string }
+  | { rows: string[] }
+  | { set: [string, string] }
+)
+
+/** 見出し（`scene_head`） */
+export interface SceneHead {
+  /** 描いた機能（views/features.ts の名前。⚙ と式の下の欄を選ぶ） */
+  feature: string
+  /** ふつうの図形の上に重ねる絵か */
+  over: boolean
+  notes: string[]
+  /** ボタンの付いた誤りの文 */
+  problem: string | null
+  lines: SceneLayer[]
+  points: SceneLayer[]
+  fills: SceneLayer[]
+  /** 矢印。座標は 1 本 6 個（始点・終点） */
+  arrows: { at: number; n: number; items: { role: SceneRole; tone: number; tag: string }[] }
+  cells: SceneCells | null
+  /** 図の中の札（座標は元の座標） */
+  labels: { at: [number, number, number]; text: string; role: SceneRole }[]
+  frames: SceneFrames | null
+  graphs: SceneGraph[]
+  /** つかめる点（座標は元の座標） */
+  handles: { at: [number, number, number]; write: [SceneWrite, SceneWrite, SceneWrite] }[]
+  actions: SceneAction[]
+  /** item.view にまだ無ければ入れる値（行を作った時の表示範囲・乱数の種） */
+  keep: Record<string, string>
+}
+
+/** 分野ごとの見方の絵 1 つ（MeshData.scene・PlotItem.scene） */
+export interface SceneData extends SceneHead {
+  /** 全部の数（見出しの at・n が、この中の始まりと数） */
+  data: Float32Array
+}
+
+/** 計算エンジンの答えを読む（見出しが空なら、機能の行でない） */
+export function readScene(head: string, data: () => Float32Array): SceneData | null {
+  if (!head) return null
+  return { ...(JSON.parse(head) as SceneHead), data: data() }
+}
+
+/** 場所の数（コピーしない） */
+export function part(scene: SceneData, span: Span | { at: number; n: number }): Float32Array {
+  const [at, n] = Array.isArray(span) ? span : [span.at, span.n]
+  return scene.data.subarray(at, at + n)
+}
+
+/** コマの数（▶ が無ければ 0） */
+export function frameCount(scene: SceneData): number {
+  return scene.frames ? scene.frames.times[1] : 0
+}
+
+/** コマ k の、1 つの層の数（コピーしない） */
+export function frameOf(scene: SceneData, track: SceneTrack, k: number): Float32Array {
+  const unit = track.n / Math.max(frameCount(scene), 1)
+  const at = track.at + k * unit
+  return scene.data.subarray(at, at + unit)
+}
+
+/** 絵の部品が何も無い（種類の文・注・設定だけの）答えか */
+export function isBlank(scene: SceneData): boolean {
+  return (
+    scene.lines.length + scene.points.length + scene.fills.length + scene.arrows.items.length + scene.labels.length + scene.handles.length === 0 &&
+    scene.cells === null
+  )
+}
+
+/** 種類の文に、機能の注の行をつなぐ（FV0b で式の下の欄に出すまでは、これが画面に出る全部） */
+export function kindWithNotes(kind: string, scene: SceneData | null | undefined): string {
+  return scene && scene.notes.length > 0 ? `${kind} · ${scene.notes.join(' · ')}` : kind
+}

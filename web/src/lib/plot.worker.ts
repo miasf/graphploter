@@ -19,6 +19,8 @@ import init, {
   home_box,
   ode_init,
   geodesic_spec,
+  view_settings,
+  view_ask,
   fractal_style,
   deep_view,
   deep_gpu,
@@ -81,7 +83,8 @@ import init, {
 } from '../wasm-core/graph_core.js'
 import { coordName, isReserved, prettyName } from './params'
 import type { Cost } from './budget'
-import type { CapData, CapRequest, CriticalHint, CapResponse, CoordGridRequest, CoordGridResponse, CutRequest, FieldStageResponse, LimitBehavior, LimitResult, MeshData, PlotRequest, PlotResponse, PlotTiming, PoiPartner, PoiResponse, SliceAreaResponse, StripStageResponse, SliceVolumeResponse, SurfaceShapeRequest, SurfaceShapeResponse } from './types'
+import type { CapData, CapRequest, CriticalHint, CapResponse, CoordGridRequest, CoordGridResponse, CutRequest, FieldStageResponse, LimitBehavior, LimitResult, MeshData, PlotRequest, PlotResponse, PlotTiming, PoiPartner, PoiResponse, SliceAreaResponse, StripStageResponse, SliceVolumeResponse, SurfaceShapeRequest, SurfaceShapeResponse, ViewAskRequest, ViewAskResponse } from './types'
+import { readScene } from './views/scene'
 import { COMPLEX_MODE_ORDER, PLOT_CURVATURE_GAUSS, PLOT_CURVATURE_MEAN, PLOT_EDGES, PLOT_OUTLINE, PLOT_SECTION, PLOT_LOCAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_DIRECTIONAL, PLOT_LOCUS_EQUATION, PLOT_RIEMANN, PLOT_DIMENSION, type LocusEquation } from './types'
 import { topologyComponents } from './topologyText'
 import { tilingInfo } from './tilingInfo'
@@ -255,6 +258,8 @@ function shapeKey(req: PlotRequest, view: boolean, slice: number[], coordRanges:
   const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_OUTLINE | PLOT_SECTION | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY | PLOT_DIRECTIONAL | PLOT_LOCUS_EQUATION | PLOT_RIEMANN | PLOT_DIMENSION), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.odeExact ?? '', req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.nestStage ?? null, req.linear ?? null, req.epicyclesByK ?? false, req.boundary?.paint ?? false, req.boundary?.probe ?? '', req.boundary?.components ?? false, req.boundary?.terms ?? 0, req.multiplicity ?? null, req.branches ?? null, req.relation ?? null, req.classes ?? null, req.relationCounts ?? null, req.section ?? null, req.flow ?? null, flowPos, req.home ?? null, req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false, PROXY, req.surface ?? null, req.knotGap ?? 0, req.flags & PLOT_RIEMANN ? (req.riemannSheets ?? 0) : 0, req.fractal?.radius ?? 0, req.deep ?? null, req.deep ? (req.deepGpu ?? false) : false, req.deep ? (req.deepIter ?? true) : true, req.ifsPoints ?? 0, req.hyperbolicModel ?? 0, req.iterate ?? null, req.newtonCurves ?? true, req.fractalDefs ?? '']
   // 凸性（文書 13 の PO1）。付けない式は今までと同じ鍵
   if (req.convex) (base as unknown[]).push(req.convex)
+  // 分野ごとの見方の ⚙ の値（文書 25）。無い式は今までと同じ鍵
+  if (req.view) (base as unknown[]).push(req.view)
   // 2D の切り口の位置（SL2）は射影し直す側: 覚えた媒介変数表示の形は、式を計算し直さずに新しい位置で切り直す（Shape::project）
   return JSON.stringify(view ? [...base, space.axes, slice, coordRanges, space.center, req.flatPos ?? 0] : base)
 }
@@ -417,7 +422,7 @@ function failure(requestId: number, error: string) {
   return { requestId, ok: false as const, error, cap: null }
 }
 
-self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridRequest | SurfaceShapeRequest | { releaseItem: number }>) => {
+self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridRequest | SurfaceShapeRequest | ViewAskRequest | { releaseItem: number }>) => {
   if ('releaseItem' in ev.data) {
     // 起動中に来た描画依頼よりも先に解放しない。
     await ready
@@ -438,7 +443,25 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
   }
 }
 
-async function handle(data: PlotRequest | CapRequest | CoordGridRequest | SurfaceShapeRequest) {
+async function handle(data: PlotRequest | CapRequest | CoordGridRequest | SurfaceShapeRequest | ViewAskRequest) {
+  if ('type' in data && data.type === 'view') {
+    // 絵でなく数だけの頼み（文書 25。音の標本など）
+    const a = data
+    await ready
+    let res: ViewAskResponse
+    try {
+      definitions(a.definitions ? `${a.definitions}\n${a.source}` : a.source)
+      view_settings(a.view)
+      const values = new Float64Array(Object.values(a.params).flatMap((p) => [p.re, p.im]))
+      const r = view_ask(a.what, a.args, a.source, Object.keys(a.params).join(','), values)
+      res = { requestId: a.requestId, ok: true, head: r.head(), data: r.take_data() }
+      r.free()
+    } catch (e) {
+      res = { requestId: a.requestId, ok: false, error: e instanceof Error ? e.message : String(e) }
+    }
+    reply(res, res.ok ? [res.data.buffer as ArrayBuffer] : [])
+    return
+  }
   if ('type' in data && data.type === 'surface') {
     // 座標面のゆがみの種類と、隅の図の面（文書 10 の SL13）
     const g = data
@@ -569,6 +592,8 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       ode_start(req.odeStart?.src ?? '', req.odeStart?.legacy ?? false)
       ode_exact(req.odeExact ?? '')
       geodesic_spec(req.geodesic ?? '')
+      // 分野ごとの見方の ⚙ の値（文書 25。この plot の 1 回だけ効く）
+      view_settings(req.view ?? '')
       // 脱出時間の図の脱出半径（文書 3 の F2。この plot の 1 回だけ効く。0 なら既定の 256）
       fractal_style(req.fractal?.radius ?? 0)
       // 深い拡大の表示（文書 3 の K1。この plot の 1 回だけ効く。空なら深い拡大でない）
@@ -1008,6 +1033,8 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     const stageSeries = r.stage_series
     const geodesic = r.take_geodesic()
     const geodesicVars = r.geodesic_vars
+    // 分野ごとの見方の絵（文書 25）
+    const scene = readScene(r.scene_head(), () => r.take_scene_data())
     const target = g.take_target()
     const outlineTarget = r.take_outline_target()
     const extra = r.take_extra()
@@ -1266,6 +1293,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       ...(ifsShadeOf.has(itemId) ? { ifsShade: ifsShadeOf.get(itemId)!.slice() } : {}),
       ...originOf(g),
       ...(geodesic.length > 0 ? { geodesic } : {}),
+      ...(scene ? { scene } : {}),
       ...(geodesicVars ? { geodesicVars: geodesicVars.split(',') } : {}),
       ...(target.length > 0 ? { target } : {}),
       ...(outlineTarget.length > 0 ? { outlineTarget } : {}),
@@ -1378,6 +1406,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
         ...(res.mesh.extraTarget ? [res.mesh.extraTarget.buffer] : []),
         ...(res.mesh.locus ? [res.mesh.locus.named.buffer, res.mesh.locus.construction.buffer, res.mesh.locus.ts.buffer, ...(res.mesh.locus.excluded ? [res.mesh.locus.excluded.buffer] : [])] : []),
         ...(res.mesh.geodesic ? [res.mesh.geodesic.buffer] : []),
+        ...(res.mesh.scene ? [res.mesh.scene.data.buffer as ArrayBuffer] : []),
         ...(res.mesh.knotLines ? [res.mesh.knotLines.buffer as ArrayBuffer] : []),
         ...(res.mesh.linear ? [res.mesh.linear.points.buffer as ArrayBuffer] : []),
         ...(res.mesh.quadraticAxes ? [res.mesh.quadraticAxes.points.buffer as ArrayBuffer] : []),
