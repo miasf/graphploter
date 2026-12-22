@@ -3316,7 +3316,7 @@
         </div>
           <!-- 出す場所（小窓・本体。文書 18 の D2・文書 25 の FV14a）: 本体が 3D 表示だと、選ぶと曲面 ⇄ 2D の曲線で下の項目が入れ替わるので、
                「色」のすぐ下。理由はいつも 1 行の高さ。範囲・大きさの欄は共通の項目の後ろ -->
-          {#if panePlace && onPlace}
+          {#if panePlace && onPlace && !panePlace.image}
             <div class="sliders">
               <span class="label">出す場所</span>
               <select
@@ -4974,9 +4974,11 @@
             {#if paneOption.range}{@render paneFields(paneOption as PaneFieldsView)}{/if}
           {/if}
           <!-- 点の行が無い小窓の範囲・大きさ（文書 25 の FV14a。「出す場所」は「色」のすぐ下）: 小窓を選んだときだけ出るので、共通の項目の後ろ -->
-          {#if panePlace?.fields}{@render paneFields(panePlace.fields)}{/if}
+          {#if panePlace?.fields && !panePlace.image}{@render paneFields(panePlace.fields)}{/if}
           <!-- 分野ごとの見方の項目（文書 25。機能の ⚙・点を足す・式の下の欄のスイッチ）。そのスイッチは押しても動かない下の端 -->
           <ViewSettings {item} {onView} ask={onAskView} field={fieldProps} addable={pointsAddable} adding={addingPoints} {onAddPoints} />
+          <!-- 写した先の小窓の範囲・大きさ（文書 25 の FV14b）: 入れたときだけ出るので、入れるチェック（上の ViewSettings）の下 -->
+          {#if panePlace?.fields && panePlace.image}{@render paneFields(panePlace.fields)}{/if}
           <!-- 式で決めている欄の値・誤り（文書 20 の PF2。タブの下の端: 出入りしても上の項目は動かない） -->
           {@render fieldLineRows(fieldLines('look'), false)}
         {:else if tab === 'grid'}

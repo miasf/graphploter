@@ -468,7 +468,7 @@ export const FUNCTION_PAGES = [
     title: '曲面・級数',
     rows: [
       [call('weierstrass', 'f, g', '極小曲面（z の式 2 つ）'), key('surface', '\\operatorname{surface}\\left(aba^{-1}b^{-1}\\right)', '辺の貼り合わせ（トーラスの例）', true)],
-      [call('tube', 'γ, r', '曲線に沿う管'), call('lk', 'γ₁, γ₂', '絡み数'), key('z ↦', 'z\\mapsto #0', '等角写像', true)],
+      [call('tube', 'γ, r', '曲線に沿う管'), call('lk', 'γ₁, γ₂', '絡み数'), { ...key('z ↦', 'z\\mapsto #0', '等角写像（長押しで平面から平面への写像。⚙「写した先を小窓に出す」で、格子と図形の行き先・面積の倍率・回った回数）', true), variants: ['\\left(x,y\\right)\\mapsto\\left(#?,#?\\right)', 'F\\left(x,y\\right)=\\left(#?,#?\\right)', 'f\\left(z\\right)=#?'] }],
       [call('fourier', 'f, N', 'フーリエ級数'), call('fourier', 'f, N, P', '周期を指定するフーリエ級数', '周期指定'), call('epicycles', 'γ, N, τ', '周転円')],
     ],
   },

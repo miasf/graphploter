@@ -56,6 +56,8 @@ import { linearHiddenBits, quadraticLayerData } from './linearKeys'
 import { deepTickText, deepZoomLimits, rebasePoint, rebaseRect, type Rebase } from './deepView.ts'
 import { DeepGpu, PLAIN_PROGRESSIVE_ITER, type DeepStats, type PixelMap } from './deepGpu.ts'
 import { createDeUniforms, deBox, deMaterial, deMesh, dePixel, deRayRange, DE_MOVING, DE_STILL, setDeInfo, setDePaint, type DeInfo, type DeUniforms } from './deMaterial'
+import type { SceneData } from './views/scene'
+import type { SceneStyle } from './views/sceneColors'
 import { SceneLayers, type SceneHit } from './views/sceneLayer'
 
 /** 線積分の幕の節と、今の組み立て方（IV4・IV5） */
@@ -1291,6 +1293,25 @@ export class Viewer {
       floatLinear: this.renderer.extensions.has('OES_texture_float_linear'),
     }),
   })
+
+  /** 行の図でない絵（写した先の小窓・本体のカーソルの印。文書 25 の FV14b）の見た目。id は行の id と重ならないもの（imagePane.ts） */
+  private overlays = new Map<number, SceneStyle>()
+  /** 行の図でない絵を置く・替える（null なら消す）。座標は元の座標のまま */
+  setOverlay(id: number, scene: SceneData | null, style?: SceneStyle) {
+    if (!scene || !style) {
+      if (this.overlays.delete(id)) this.scenes.remove(id)
+      return
+    }
+    const own = { color: style.color, lineWidth: style.lineWidth, opacity: style.opacity }
+    this.overlays.set(id, own)
+    this.scenes.set(id, scene, undefined, own)
+  }
+  setOverlayStyle(id: number, style: SceneStyle) {
+    if (!this.overlays.has(id)) return
+    this.overlays.set(id, style)
+    this.scenes.style(id, style)
+    this.dirty = true
+  }
 
   /** 式の下の ▶ のコマ（null は絵の初めのコマ）。計算エンジンには頼まない（文書 25 の FV0b） */
   setSceneFrame(id: number, k: number | null) {
@@ -3259,7 +3280,7 @@ export class Viewer {
     this.scene.traverse((o) => {
       if (o.userData.flatDots) ((o as THREE.Points).material as THREE.ShaderMaterial).uniforms.uBg.value.set(this.theme.background)
     })
-    this.scenes.theme((id) => this.styles.get(id))
+    this.scenes.theme((id) => this.styles.get(id) ?? this.overlays.get(id))
     if (this.domain) this.buildFrame(this.domain)
     for (const g of this.coordGrids.values()) (g.line.material as THREE.LineBasicMaterial).color.set(this.theme.box)
     for (const [id, layer] of this.linearLayers) {

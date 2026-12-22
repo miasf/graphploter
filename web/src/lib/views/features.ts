@@ -1,16 +1,17 @@
 // 分野ごとの見方の機能（文書 25）の名前と、行がどの機能の行かの見分け。⚙ の項目・式の下の欄（panels.ts）を出す行を決める。
 // 部品（.svelte）を読み込まないので、テストからも使える
 import type { PlotItem } from '../types'
+import { isMapRow } from '../imagePane.ts'
 import { VIEW_NAMES } from './viewNames.ts'
 
 /** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能 */
 export const VIEW_FEATURES = [
   'random', 'data', 'evolve', 'steps', 'table', 'act', 'states', 'signal', 'frame', 'cells', 'family', 'grid', 'numbers', 'quotient',
-  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'sound', 'jumps',
+  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'imagepane', 'sound', 'jumps',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
-type Row = Pick<PlotItem, 'latex' | 'kind' | 'scene' | 'error'>
+type Row = Pick<PlotItem, 'latex' | 'kind' | 'scene' | 'error' | 'param'>
 
 /** 命令の名前 `\operatorname{act}` → 機能（誤りの行・まだ計算していない行でも ⚙ を出すため） */
 const NAMED = new Map(VIEW_NAMES.map((v) => [v.name, v.feature]))
@@ -47,6 +48,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // 跳びの端の ○●（FV20）: 1 変数の関数の行（定義域つき・x = g(y) も）
     case 'jumps':
       return canJump(item)
+    // 写した先の小窓（FV14b）: 平面から平面への写像の行
+    case 'imagepane':
+      return isMapRow(item)
     default:
       // 描いた機能は計算エンジンが知らせる。誤りのとき（絵が無い）は、書いてある命令の名前で決める
       return item.scene ? item.scene.feature === feature : named(item.latex).includes(feature)

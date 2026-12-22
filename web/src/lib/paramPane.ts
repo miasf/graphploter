@@ -119,6 +119,8 @@ export interface PanePlaceView {
   why: string
   point: boolean
   fields?: PaneFieldsView
+  /** 写した先を小窓に出している写像の行（文書 25 の FV14b）: 行そのものは本体のままなので「出す場所」は出さず、欄は写した先の ⚙ の下 */
+  image?: boolean
 }
 
 /** 出す場所の決め方の、図の様子（placeWhy・placeOf） */

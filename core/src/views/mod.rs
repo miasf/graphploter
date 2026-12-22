@@ -54,6 +54,7 @@ pub mod families;
 pub mod family;
 pub mod frame;
 pub mod grid;
+pub mod image_pane;
 pub mod lines;
 pub mod measure;
 pub mod numbers;
@@ -86,6 +87,8 @@ pub const VIEWS: &[(&str, &str, ViewFn)] = &[
     ("hull", "data", data::hull),
     ("voronoi", "data", data::voronoi),
     ("delaunay", "data", data::delaunay),
+    // 名前の無い写像 (x,y)↦(…)（文書 25 の FV14b。latex.ts が作る）
+    ("mapping", "imagepane", image_pane::row),
 ];
 
 /// 今までの道にも同じ名前の命令があるもの（[`VIEWS`] の関数が先に見て、`No` なら今までの道が読む）
@@ -210,7 +213,7 @@ pub const BINDERS: &[&str] = &["upint", "lowint", "stieltjes", "lebint"];
 pub const PREFIXES: &[&str] = &["infpart", "suppart"];
 
 /// 絵でなく数だけを頼む口（画面の `askView(…)`。名前, 関数）。音の標本など、行の式の値をまとめて欲しいとき
-pub const ASKS: &[(&str, AskFn)] = &[("samples", samples::answer), ("quotient", quotient::answer), ("sumrows", riemann::pieces::rows::answer)];
+pub const ASKS: &[(&str, AskFn)] = &[("samples", samples::answer), ("quotient", quotient::answer), ("sumrows", riemann::pieces::rows::answer), ("imagepane", image_pane::answer)];
 
 /// 行を見て答える関数
 pub type ViewFn = fn(&Row) -> Result<Shaped, String>;

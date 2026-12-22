@@ -688,6 +688,8 @@ export interface PlotItem extends PlotStyle {
   view?: Record<string, number | string | boolean>
   /** 最後の結果の、分野ごとの見方の絵（文書 25。views/scene.ts。保存しない） */
   scene?: SceneData
+  /** 写した先の小窓の文とグラフ（文書 25 の FV14b。imagePane.ts。保存しない） */
+  image?: import('./imagePane').ImageInfo
   /** 式の下の ▶ で選んだコマの番号（無ければ絵の初めのコマ。保存しない。計算し直しても、コマの数が同じ間は残す） */
   viewFrame?: number
   /** 「図に合わせて拡大」のボタンを押した行（保存しない）。back は、戻す前の表示範囲（戻した後は無し）。押した後もボタンの場所を取っておく */

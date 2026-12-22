@@ -16,6 +16,8 @@ import FamilySettings from './FamilySettings.svelte'
 import FrameSettings from './FrameSettings.svelte'
 import GridSettings from './GridSettings.svelte'
 import JumpsSettings from './JumpsSettings.svelte'
+import ImagePanePanel from './ImagePanePanel.svelte'
+import ImagePaneSettings from './ImagePaneSettings.svelte'
 import MeasureSettings from './MeasureSettings.svelte'
 import NetlimitSettings from './NetlimitSettings.svelte'
 import NumbersSettings from './NumbersSettings.svelte'
@@ -74,6 +76,7 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'riemann', settings: RiemannSettings },
   { feature: 'measure', settings: MeasureSettings },
   { feature: 'netlimit', settings: NetlimitSettings },
+  { feature: 'imagepane', settings: ImagePaneSettings, panel: ImagePanePanel },
   { feature: 'sound', panel: SoundBar },
 ]
 

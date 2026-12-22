@@ -4317,10 +4317,15 @@ pub fn view_answer(what: &str, args: &str, source: &str, param_names: &str, para
 /// 行の文 `source` を描いた形（元の座標 $(x, y, z)$。文書 25 の [`views::figure`]）。範囲・細かさは `row` の表示範囲 `area` と既定の値、
 /// 媒介変数 $t, u, v$ の範囲は `ranges`
 pub(crate) fn figure_of(source: &str, row: &views::Row, area: &[f64; 6], ranges: &[(f64, f64); 3]) -> Result<views::Figure, String> {
+    with_plot(source, row, |plot, space| figure_built(plot, row, space, area, ranges))
+}
+
+/// 行の文 `source` を読んで `use_plot` に渡す（[`figure_of`] と、写した先の小窓 `views/image_pane.rs`）
+pub(crate) fn with_plot<T>(source: &str, row: &views::Row, use_plot: impl FnOnce(&equation::Plot, &equation::Space) -> Result<T, String>) -> Result<T, String> {
     let space = equation::Space::basic(row.space.dims, [0, 1, 2], row.space.slice.clone());
     let out = equation::compile_with(source, row.params, &space).and_then(|plot| {
         expand::note_params(&plot.used_params());
-        figure_built(&plot, row, &space, area, ranges)
+        use_plot(&plot, &space)
     });
     // この行のための置き物（定数の値・画素ごとの式・フラクタルの絵など）は、外の行の結果に混ざらないように捨てる
     let _ = (value::take(), fractal::take_scene(), hyperbolic::take_tiling(), ifs::take_last(), ifs::take_shades());
@@ -4330,7 +4335,7 @@ pub(crate) fn figure_of(source: &str, row: &views::Row, area: &[f64; 6], ranges:
     out
 }
 
-fn figure_built(plot: &equation::Plot, row: &views::Row, space: &equation::Space, area: &[f64; 6], ranges: &[(f64, f64); 3]) -> Result<views::Figure, String> {
+pub(crate) fn figure_built(plot: &equation::Plot, row: &views::Row, space: &equation::Space, area: &[f64; 6], ranges: &[(f64, f64); 3]) -> Result<views::Figure, String> {
     let mut out = views::Figure { kind: plot.kind_label(), ..Default::default() };
     if let equation::Plot::Scene(s) = plot {
         // 機能の行（写したものなど）の形: 本体の層だけ
