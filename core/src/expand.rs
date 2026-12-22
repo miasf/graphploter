@@ -205,7 +205,7 @@ pub struct Defs {
     /// 数・関数の定義として読ませず、分野ごとの見方の機能が引き受けた行（乱数の宣言・時間発展・系など。文書 25 の 2.1）
     pub views: crate::views::Claims,
     /// 定義を集めたときのスライダーの値（集合の所属で、要素の名前がスライダーかを見る。文書 26 の SN6）
-    sliders: Params,
+    pub(crate) sliders: Params,
 }
 
 /// 今の行のスライダー（[`Defs::parse`] に渡した値）
@@ -3954,7 +3954,7 @@ impl<'a> Expander<'a> {
     /// 条件を満たす添字の値を全部並べる（計画 M4 の追加: 集合の上の総和）。
     /// 要素を書き並べた集合 `n ∈ {1, 4, 9}` があればその要素、無ければ条件の不等式から整数の範囲を出し、1 つずつ条件を調べる。
     /// 候補の数に上限は無い（BF17・決めたこと 2）。調べるのは時間で区切る（[`Self::keep_satisfying`]）
-    fn enumerate(&mut self, vars: &[String], cond: &crate::parser::Formula) -> Result<Vec<Vec<f64>>, String> {
+    pub(crate) fn enumerate(&mut self, vars: &[String], cond: &crate::parser::Formula) -> Result<Vec<Vec<f64>>, String> {
         use crate::logic::{Lit, Op};
         use crate::parser::{Formula, SetE};
         let what = "Σ・Π の条件";

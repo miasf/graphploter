@@ -844,6 +844,7 @@ pub(super) fn flat(f: &Formula, names: &[&str], q: Rationals, params: &Params, d
         Formula::In(p, s) => match opened(s, params) {
             SetE::Named(n) => match crate::expand::set_def(&n) {
                 Some(d) => go(&Formula::In(p.clone(), d))?,
+                None if crate::views::data::plane::why_not(&n).is_some() => return Err(crate::views::data::plane::why_not(&n).unwrap_or_default()),
                 None => return Err(format!("集合 {n} は定義されていません（{n} = {{(x, y) | …}} の行を足してください）")),
             },
             SetE::Numbers('ℚ') => {

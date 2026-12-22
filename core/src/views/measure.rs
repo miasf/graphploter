@@ -167,7 +167,14 @@ fn mass(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Mass, String> {
             }
             Ok(out)
         }
-        "length" => measured(x, Some(1), "length"),
+        // 凸包の周の長さ length(∂hull(P))（文書 25 の FV12）
+        "length" => match &set {
+            SetE::Boundary(b) => match super::data::plane::hull_length(b) {
+                Some(v) => Ok(Mass { expr: Expr::Num(v), value: v, exact: false, notes: vec!["凸包の周の長さ".into()] }),
+                None => measured(x, Some(1), "length"),
+            },
+            _ => measured(x, Some(1), "length"),
+        },
         "area" => measured(x, Some(2), "area"),
         "volume" => measured(x, Some(3), "volume"),
         _ => {
@@ -349,12 +356,16 @@ pub(crate) fn essinf(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
 
 /// 名前で運ぶ集合（[`crate::expand::set_def`] から）: 不連続点の集合。決められなければ `None`（使う所が「決められません」と言う）
 pub(crate) fn named_set(name: &str) -> Option<SetE> {
+    // 点の並びの凸包 hull(P)（文書 25 の FV12）
+    if let Some(s) = super::data::plane::hull_set(name) {
+        return Some(s);
+    }
     lebesgue::almost::discontinuities(name.strip_prefix(DISCONTINUITIES)?).ok()
 }
 
 /// 文が、今まで行として読めなかった集合（逆像・上極限・下極限）を使っているか
 fn new_set(text: &str) -> bool {
-    text.contains("@limsup(") || text.contains("@liminf(") || text.contains("^(-1)(") || text.contains("^(-1)[")
+    text.contains("@limsup(") || text.contains("@liminf(") || text.contains("^(-1)(") || text.contains("^(-1)[") || text.contains("{hull}")
 }
 
 /// 関係・論理の記号が括弧の外に無いか（集合だけの文か）
@@ -417,7 +428,7 @@ fn of_intervals(right: &str, known: &Known) -> bool {
 fn set_line<'l>(line: &'l str, known: &Known) -> Option<(String, &'l str)> {
     let (left, right) = line.split_once('=')?;
     let right = right.trim();
-    if !new_set(right) && !of_intervals(right, known) || !alone(right) {
+    if !new_set(right) && !of_intervals(right, known) || !alone(right) || right.contains("{hull}") && super::data::plane::taken(known.lines) {
         return None;
     }
     let name = crate::expand::set_def_name(left);
@@ -599,7 +610,7 @@ fn written(s: &SetE, params: &Params) -> Option<String> {
     Some(match s {
         SetE::Empty => "∅".into(),
         SetE::Numbers(c) => c.to_string(),
-        SetE::Named(n) => super::written(n),
+        SetE::Named(n) => super::data::plane::rewritten_name(n).unwrap_or_else(|| super::written(n)),
         SetE::Finite(v) => format!("⦃{}⦄", v.iter().map(|e| exprs::text(e, params)).collect::<Option<Vec<_>>>()?.join(",")),
         SetE::Interval { lo, hi, lo_open, hi_open } => {
             format!("{}{},{}{}", if *lo_open { '(' } else { '[' }, exprs::text(lo, params)?, exprs::text(hi, params)?, if *hi_open { ')' } else { ']' })

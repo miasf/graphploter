@@ -209,6 +209,9 @@ fn undefined_set(n: &str) -> String {
     if let Some(reason) = crate::expand::cycles::broken_reason(n) {
         return reason.to_string();
     }
+    if let Some(reason) = crate::views::data::plane::why_not(n) {
+        return reason;
+    }
     format!("集合 {n} は定義されていません（{n} = {{(x, y) | …}} の行を足してください）")
 }
 

@@ -371,6 +371,13 @@ impl<'a> Meter<'_, 'a> {
 
     /// 平面・空間の集合の上の密度の積分
     pub(super) fn region(&mut self, g: &Expr, s: &SetE, dim: usize) -> Result<Mass, String> {
+        // 凸包の面積は、頂点から（文書 25 の FV12）
+        if dim == 2 && !COORDS[..2].iter().any(|n| g.uses_var(n)) {
+            if let Some((expr, exact)) = crate::views::data::plane::hull_area(s) {
+                let size = self.mass(expr, exact)?;
+                return Ok(self.mass(g.clone(), true)?.times(size));
+            }
+        }
         let s = sets::opened(s, self.x.params);
         if let Some(sides) = self.sides(&s, dim) {
             return self.over_box(g, &sides);

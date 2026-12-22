@@ -572,6 +572,13 @@ fn subset(x: &SetE, y: &SetE, params: &Params) -> Result<Check, String> {
 /// 有限集合・区間・数の集合の正確な答え（正確に比べられない組は None）
 fn exact_subset(x: &SetE, y: &SetE, params: &Params) -> Result<Option<Check>, String> {
     let exact = |holds: bool, witness: Option<String>| Ok(Some(Check::exact(holds, witness)));
+    // 点の並びの凸包どうし（文書 25 の FV12）: 頂点が全部入るか
+    if let Some(out) = crate::views::data::plane::outside(x, y) {
+        return Ok(Some(match out {
+            None => Check::exact(true, None),
+            Some(p) => Check { point: p.to_vec(), ..Check::exact(false, Some(point_text(&p))) },
+        }));
+    }
     match (shape(x, params, 0), shape(y, params, 0)) {
         (Shape::Empty, _) => exact(true, None),
         (Shape::Finite(items), _) => {
@@ -815,6 +822,7 @@ fn undefined_name(text: &str, set: Option<&SetE>, params: &Params) -> Option<Str
             || params.contains_key(n)
             || coord_index(n).is_some()
             || crate::expand::seq_def(n).is_some()
+            || crate::views::data::plane::known(n)
     };
     if let Some(s) = set {
         let debug = format!("{s:?}");

@@ -16,14 +16,16 @@
 use fieldnum::lsq::{self, Descent, Model, Solved};
 use fieldnum::spline::{natural, Weights};
 
-use super::{soon, split_args, unwritten, Arg, Row, Shaped};
+use super::{split_args, unwritten, Arg, Row, Shaped};
 use crate::diff::diff;
 use crate::eval::{Params, Program};
 use crate::expand::{apply_body, arg_name, current_defs, Def, Expander, Val};
 use crate::functions::Func;
-use crate::parser::{BinOp, Expr};
+use crate::parser::{BinOp, Expr, SetE};
 use crate::scene::{Act, Action, InputPoint, Layer, MiniSeries, Role, Scene, Series, Write, BREAK, P3};
 use crate::timing;
+
+pub(crate) mod plane;
 
 const NAMES: [&str; 4] = ["fit", "interp", "spline", "bezier"];
 /// 1 次でない当てはめで、最後まで進める初めの値の数
@@ -301,7 +303,7 @@ fn data(x: &mut Expander, e: &Expr) -> Result<Data, String> {
         }
         // 条件で書いた有限の集合 {(k, k²) | k ∈ {1, …, 5}}
         if matches!(x.defs.get(v), Some(Def::Set(_))) {
-            let found = crate::expand::set_def(v).and_then(|s| crate::relation::enumerate(&s, x.params));
+            let found = crate::expand::set_def(v).and_then(|s| set_points(x, &s, 0));
             crate::expand::note_params(&x.params.keys().cloned().collect::<Vec<_>>());
             return match found {
                 Some(points) if points.first().is_some_and(|p| p.len() >= 2) => Ok(Data { name, points }),
@@ -337,6 +339,66 @@ fn data(x: &mut Expander, e: &Expr) -> Result<Data, String> {
         return Err(format!("{name} の点の成分の数がそろっていません（1 番目は {d} 個、{} 番目は {} 個）", k + 1, points[k].len()));
     }
     Ok(Data { name, points })
+}
+
+/// 有限個の点の集合の点: 書き並べた集合・名前・番号で並べた集合 {(k, k²) | k ∈ {1, …, 5}}・整数の範囲 {(k, k²) | k ∈ ℤ, 0 ≤ k ≤ n}。
+/// 有限個と分からなければ `None`
+fn set_points(x: &mut Expander, s: &SetE, depth: usize) -> Option<Vec<Vec<f64>>> {
+    use crate::parser::Formula as F;
+    if let Some(p) = crate::relation::enumerate(s, x.params) {
+        return Some(p);
+    }
+    let (point, cond) = match s {
+        SetE::Named(n) if depth < 8 => return set_points(x, &crate::expand::set_def(n)?, depth + 1),
+        SetE::Builder { point, cond } => (point, cond),
+        _ => return None,
+    };
+    fn split<'a>(f: &'a F, out: &mut Vec<&'a F>) {
+        match f {
+            F::And(v) => v.iter().for_each(|f| split(f, out)),
+            f => out.push(f),
+        }
+    }
+    let mut parts = Vec::new();
+    split(cond, &mut parts);
+    // 新しく打った行の形 P = {p | p ∈ {…}} は、中の集合
+    if let [F::In(p, inner)] = parts.as_slice() {
+        if p == point && depth < 8 {
+            return set_points(x, inner, depth + 1);
+        }
+    }
+    let ranges: Vec<(&String, &SetE)> = parts.iter().filter_map(|f| if let F::In(Expr::Var(n), s) = f { Some((n, s)) } else { None }).collect();
+    let vars: Vec<String> = ranges.iter().map(|r| r.0.clone()).collect();
+    if vars.is_empty() || (1..vars.len()).any(|k| vars[..k].contains(&vars[k])) {
+        return None;
+    }
+    let values: Vec<Vec<f64>> = if ranges.iter().all(|r| matches!(r.1, SetE::Numbers('ℤ' | 'ℕ'))) {
+        x.enumerate(&vars, cond).ok()?
+    } else if parts.len() == vars.len() {
+        // どれも有限集合を動く番号
+        let lists = ranges.iter().map(|r| crate::relation::enumerate(r.1, x.params)).collect::<Option<Vec<_>>>()?;
+        lists.iter().fold(vec![Vec::new()], |all, list| all.iter().flat_map(|a| list.iter().map(move |v| a.iter().chain(v).copied().collect::<Vec<f64>>())).collect())
+    } else {
+        return None;
+    };
+    if values.iter().any(|v| v.len() != vars.len()) {
+        return None;
+    }
+    let names: Vec<&str> = vars.iter().map(String::as_str).collect();
+    let columns: Vec<Vec<f64>> = (0..vars.len()).map(|k| values.iter().map(|v| v[k]).collect()).collect();
+    let inputs: Vec<&[f64]> = columns.iter().map(Vec::as_slice).collect();
+    let items = match point {
+        Expr::Tuple(items) => items.as_slice(),
+        e => std::slice::from_ref(e),
+    };
+    let mut out = vec![Vec::with_capacity(items.len()); values.len()];
+    let mut one = vec![0.0; values.len()];
+    for e in items {
+        let e = x.scalar(e).ok()?;
+        Program::compile_with(&e, &names, x.params).ok()?.eval_batch_real(&inputs, &mut one);
+        out.iter_mut().zip(&one).for_each(|(p, v)| p.push(*v));
+    }
+    out.iter().flatten().all(|v| v.is_finite()).then_some(out)
 }
 
 /// 点の成分の値（スライダーは使ったと数える）
@@ -1012,6 +1074,9 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     if let Some(text) = one_point(row.source) {
         return Ok(Shaped::Rewrite(text));
     }
+    if let Some(r) = plane::named_row(row) {
+        return r;
+    }
     // 並びの定義の行 `P=[(0,1),…]`・`L=[1,2,4]`
     let Some((left, right)) = row.source.split_once('=') else { return Ok(Shaped::No) };
     let right = right.trim();
@@ -1318,17 +1383,17 @@ fn handles(row: &Row, list: &Arg) -> Vec<InputPoint> {
     out
 }
 
-/// `hull(P)`: 凸包（FV12）
-pub fn hull(_: &Row) -> Result<Shaped, String> {
-    Err(soon("hull"))
+/// `hull(P)`: 凸包（[`plane`]）
+pub fn hull(row: &Row) -> Result<Shaped, String> {
+    plane::hull(row)
 }
 
-/// `voronoi(P)`: いちばん近い点ごとの領分（FV12）
-pub fn voronoi(_: &Row) -> Result<Shaped, String> {
-    Err(soon("voronoi"))
+/// `voronoi(P)`: いちばん近い点ごとの領分（[`plane`]）
+pub fn voronoi(row: &Row) -> Result<Shaped, String> {
+    plane::voronoi(row)
 }
 
-/// `delaunay(P)`: 三角形分割（FV12）
-pub fn delaunay(_: &Row) -> Result<Shaped, String> {
-    Err(soon("delaunay"))
+/// `delaunay(P)`: 三角形分割（[`plane`]）
+pub fn delaunay(row: &Row) -> Result<Shaped, String> {
+    plane::delaunay(row)
 }
