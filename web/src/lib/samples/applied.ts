@@ -2,6 +2,7 @@
 // 個体数と感染症のモデル（ロジスティック・SIR・神経の興奮）、植物の葉の並び、音の波（変調・倍音の和）、署名に使う曲線。
 // 題名は自分たちの言葉で（文書 23 の 2.5）
 import type { SampleGroup } from '../samples'
+import { FV17B_APPLIED } from './fv17b.ts'
 
 const slider = (min: number, max: number, step?: number) => ({ slider: { min, max, ...(step ? { step } : {}), complex: false, stack: false } })
 const hidden = { visible: false }
@@ -159,5 +160,6 @@ export const GROUP: SampleGroup = {
         { latex: String.raw`x^2+y^2=1`, options: { color: '#888888', lineWidth: 1.5 } },
       ],
     },
+    ...FV17B_APPLIED,
   ],
 }

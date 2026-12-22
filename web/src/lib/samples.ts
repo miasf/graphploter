@@ -28,6 +28,7 @@ import { FV16A_LIMIT, FV16A_TOPOLOGY } from './samples/fv16a.ts'
 // 分野ごとの見方（文書 25）のサンプル: 機能ごとのファイル（samples/views/）が、欄の題名ごとに終わりに足す
 import { withViewSamples } from './samples/views/index.ts'
 import { FV17A_COMPLEX, FV17A_FOURIER } from './samples/fv17a.ts'
+import { FV17B_ODE } from './samples/fv17b.ts'
 
 export interface SampleItem {
   /** 数式欄の LaTeX */
@@ -2553,6 +2554,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
           },
         ],
       },
+      ...FV17B_ODE,
     ],
   },
   {

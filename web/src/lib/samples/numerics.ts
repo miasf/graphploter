@@ -3,6 +3,7 @@
 // 1 階・2 階の線形の常微分方程式、勾配・発散・回転の基本の場。題名は自分たちの言葉で（文書 23 の 2.5）
 import type { SampleGroup } from '../samples'
 import { FV17A_NUMERICS } from './fv17a.ts'
+import { FV17B_NUMERICS } from './fv17b.ts'
 
 const slider = (min: number, max: number, step?: number) => ({ slider: { min, max, ...(step ? { step } : {}), complex: false, stack: false } })
 
@@ -209,5 +210,6 @@ export const GROUP: SampleGroup = {
       items: [{ latex: String.raw`z = e^{-(x^2 + y^2)/2} \cos(4x + 2y)`, options: { color: '#1a9ea0' } }],
     },
     ...FV17A_NUMERICS,
+    ...FV17B_NUMERICS,
   ],
 }
