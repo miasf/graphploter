@@ -1,5 +1,5 @@
 // dotRuns.ts のテスト。実行: npm test
-import { curveSizeText, dotPositions, pointKind } from './dotRuns.ts'
+import { countedKind, curveSizeText, dotPositions, pointKind } from './dotRuns.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -27,6 +27,10 @@ check('何も無い', curveSizeText(0), '0 個の点')
 for (const k of ['点', '点 × 2', '点（不等式で切り取り）']) check(`点の行: ${k}`, pointKind(k), true)
 for (const k of ['点の列の閉包', '点ごとの極限', '媒介変数表示の曲線', '複素平面の点（横 Re f, 奥 Im f）', '数列の点', '連立方程式の点', '', undefined])
   check(`点の行ではない: ${k}`, pointKind(k), false)
+
+// 数え上げた像集合（文書 26 の SN9）は、文に点の数がある
+for (const k of ['像集合（入力 7 組 → 点 7 個）（2D）', '像集合（数直線・入力 44 組 → 点 23 個）（2D）']) check(`数え上げた像: ${k}`, countedKind(k), true)
+for (const k of ['像集合（近似）', '像集合（数直線・近似） × 2', '点の族（121 個）', undefined]) check(`数え上げた像ではない: ${k}`, countedKind(k), false)
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('dotRuns.ts: すべて成功')

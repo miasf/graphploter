@@ -716,6 +716,12 @@ pub fn members(point: &Expr, cond: &Formula, params: &Params) -> Option<Members>
         },
         None => return None,
     };
+    // 要素に無い入力が条件で宣言されていれば（`c ∈ C`）、その値も動かす像集合の道（`set_image/discrete.rs`）へ
+    let mut inputs = Vec::new();
+    crate::set_image::declared_inputs(&cond, params, &mut inputs);
+    if inputs.iter().any(|n| !vars.contains(n)) {
+        return None;
+    }
     let factors = factors(&carrier, params)?;
     if factors.iter().any(Vec::is_empty) || factors.iter().map(|f| f[0].len()).sum::<usize>() != vars.len() {
         return None;

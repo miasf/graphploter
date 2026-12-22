@@ -1754,21 +1754,41 @@ class Converter {
       const sym = name === 'exists' ? '∃' : name === 'nexists' ? '∄' : '∀'
       const quant = name === 'nexists' ? 'exists' : name
       const not = name === 'nexists' ? ' ¬' : ''
-      const usage = () => new LatexError(`${sym} の後には、${sym}a ∈ [0, 1], 中身 の形で変数と範囲と区切りを書いてください（範囲は [0, 1]・(0, 1] のような括弧 1 組か ℝ、区切りは「,」か「:」）`)
+      // 範囲がほかの集合（{0, 1, 2}・[0, 1] ∪ [2, 3]・ℤ・A）なら、集合を書いた頭 @exists(k∈⦃0,1,2⦄) にする（文書 26 の SN7）
+      const usage = () => new LatexError(`${sym} の後には、${sym}a ∈ [0, 1], 中身 の形で変数と範囲と区切りを書いてください（範囲は [0, 1]・(0, 1] のような区間か、{0, 1, 2}・ℤ・A のような集合、区切りは「,」か「:」）`)
       // 部分集合を動く ∀C ⊂ P（文書 21 の RD14）は確かめられない
       const comma = this.toks.indexOf(',', this.i)
       if (this.toks.slice(this.i, comma < 0 ? undefined : comma).some((t) => SUBSET_COMMANDS.has(t))) throw new LatexError('部分集合を動く ∀・∃ は確かめられません')
       const inAt = this.toks.indexOf('\\in', this.i)
       if (inAt < 0) throw usage()
       // 名前を並べた ∃a,b∈[0,1] は、名前ごとの入れ子 @exists(a,0,1) @exists(b,0,1)（2026-12-08 の AB2a。入れ子は文書 13 の RL3 で描ける）
-      const vs = new Converter(this.toks.slice(this.i, inAt)).run().replace(/\s+/g, '').split(',')
+      const head = new Converter(this.toks.slice(this.i, inAt)).run().replace(/\s+/g, '')
+      // 組の変数 ∃(a,b)∈S は、組のまま渡す（計算エンジンが名前ごとに分ける）
+      const pair = /^\(.*\)$/.test(head)
+      const vs = (pair ? head.slice(1, -1) : head).split(',')
       if (!vs.every((v) => /^([A-Za-z]\w*|\{\w+\})$/.test(v)) || new Set(vs).size !== vs.length) throw usage()
       // 範囲の無い ∃a∈\mathbb R（\mathbb{R}）は @exists(a)（計算エンジンは、代入で消すか表示範囲で探す。文書 13 の RL3・D10）
       const realsLength = this.toks[inAt + 1] !== '\\mathbb' ? 0 : this.toks[inAt + 2] === 'R' ? 2 :
         (this.toks[inAt + 2] === '{' && this.toks[inAt + 3] === 'R' && this.toks[inAt + 4] === '}' ? 4 : 0)
       let span = ''
-      const heads = () => not + vs.map((v) => ` @${quant}(${v.replace(/[{}]/g, '')}${span}) `).join('')
-      if (realsLength > 0) {
+      const plain = (v: string) => v.replace(/[{}]/g, '')
+      const heads = () => not + (pair ? ` @${quant}((${vs.map(plain).join(',')})${span}) ` : vs.map((v) => ` @${quant}(${plain(v)}${span}) `).join(''))
+      const setEnd = setRangeEnd(this.toks, inAt + 1, pair)
+      if (setEnd !== null) {
+        // 項ごとに、所属 k ∈ S の右と同じ書き方で（× の右の {0, 1} を組 (0, 1) と読まない）
+        const text = (part: Token[]) => {
+          const set = new Converter(['k', '\\in', ...part]).run()
+          return set.slice(set.indexOf('∈') + 1).trim()
+        }
+        let from = inAt + 1
+        span = '∈'
+        for (const at of setEnd.operators) {
+          span += text(this.toks.slice(from, at)) + new Converter([this.toks[at]]).run().trim()
+          from = at + 1
+        }
+        span += text(this.toks.slice(from, setEnd.end))
+        this.i = setEnd.end
+      } else if (realsLength > 0) {
         this.i = inAt + 1 + realsLength
       } else {
         const range = bracketSpan(this.toks, inAt + 1)
@@ -4243,6 +4263,57 @@ function bracketSpan(toks: Token[], k: number, opens: Token[] = ['[', '(', '\\lb
     if (depth === 0) return { inner: toks.slice(start, j), next: j + 1 }
   }
   return null
+}
+
+/** 集合の演算の記号（量化の範囲をどこまで読むか） */
+const RANGE_OPERATORS = new Set(['\\cup', '\\cap', '\\setminus', '\\smallsetminus', '\\backslash', '\\times', '\\triangle', '\\bigtriangleup'])
+
+/**
+ * toks[k] から始まる量化の範囲が、区間 1 つ・ℝ のほかの集合（{0,1,2}・[0,1]∪[2,3]・ℤ・A・∅・Aᶜ）なら、その終わりの位置と、項をつなぐ記号の位置。
+ * 項（括弧 1 組・波括弧 1 組・数の集合・名前と上下の添字）を演算の記号でつないだ所まで。区間 1 つ・ℝ（組の変数 `pair` でないとき）・読めない形は null
+ */
+function setRangeEnd(toks: Token[], k: number, pair: boolean): { end: number; operators: number[] } | null {
+  const skip = (j: number) => {
+    while (SPACES.has(toks[j] ?? '') || toks[j] === '~') j++
+    return j
+  }
+  const group = (j: number) => {
+    if (toks[j] !== '{') return j + 1
+    let depth = 0
+    for (; j < toks.length; j++) {
+      if (toks[j] === '{') depth++
+      else if (toks[j] === '}' && --depth === 0) return j + 1
+    }
+    return j
+  }
+  let special = pair
+  const operators: number[] = []
+  let at = skip(k)
+  for (;;) {
+    const t = toks[at] ?? ''
+    const span = bracketSpan(toks, at)
+    const braces = braceSpan(toks, at)
+    if (span) at = span.next
+    else if (braces) {
+      special = true
+      at = braces.next
+    } else if (t === '\\mathbb' || t === '\\overline') {
+      if (t === '\\overline' || !['R', '{'].includes(toks[at + 1]) || (toks[at + 1] === '{' && toks[at + 2] !== 'R')) special = true
+      at = group(at + 1)
+    } else if (/^[A-Za-z]$/.test(t) || t === '\\emptyset' || t === '\\varnothing' || isNameCommand(t.slice(1))) {
+      special = true
+      at++
+    } else return null
+    while (toks[at] === '_' || toks[at] === '^' || toks[at] === "'") {
+      special = true
+      at = toks[at] === "'" ? at + 1 : group(at + 1)
+    }
+    const next = skip(at)
+    if (!RANGE_OPERATORS.has(toks[next] ?? '')) return special ? { end: at, operators } : null
+    special = true
+    operators.push(next)
+    at = skip(next + 1)
+  }
 }
 
 /** 波括弧 1 組 `\\{…\\}`・`\\left\\{…\\right\\}` の中身と次の位置（順序の引数。文書 13 の PO0）。k が波括弧でなければ null */

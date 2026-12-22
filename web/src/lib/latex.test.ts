@@ -1471,6 +1471,22 @@ for (const [src, want] of [
   ['\\exists a\\in(-\\infty,0],x=a', '@exists(a,-∞,0)x=a'],
   ['\\exists a\\in(-\\infty,\\infty),x=a', '@exists(a)x=a'],
   ['\\{x\\mid\\exists t\\in(0,1),x=t^2\\}', '⦃x∣@exists(t∈(0,1))x=t^(2)⦄'],
+  // 区間・ℝ のほかの範囲（文書 26 の SN7）
+  ['\\exists k\\in\\{0,1,2\\},x=k', '@exists(k∈⦃0,1,2⦄)x=k'],
+  ['\\exists k\\in\\left\\{0,1\\right\\}\\left(x=k\\right)', '@exists(k∈⦃0,1⦄)x=k'],
+  ['\\exists k\\in\\{1,\\dots,4\\}:x=k', '@exists(k∈⦃1,2,3,4⦄)x=k'],
+  ['\\exists t\\in[0,1]\\cup(2,3],x=2t', '@exists(t∈[0,1]∪(2,3])x=2t'],
+  ['\\exists n\\in\\mathbb Z,x=2n+1', '@exists(n∈ℤ)x=2n+1'],
+  ['\\forall n\\in\\mathbb{N}:x<n', '@forall(n∈ℕ)x<n'],
+  ['\\exists a\\in A,x^2=a', '@exists(a∈A)x^(2)=a'],
+  ['\\exists a\\in A\\cap B,x=a', '@exists(a∈A∩B)x=a'],
+  ['\\exists t\\in\\mathbb R\\setminus\\{0\\},xt=1', '@exists(t∈ℝ∖⦃0⦄)xt=1'],
+  ['\\exists t\\in[0,2x],y=t', '@exists(t,0,2x)y=t'],
+  ['\\exists(a,b)\\in[0,1]\\times\\{0,1\\},x=a+b', '@exists((a,b)∈[0,1]×⦃0,1⦄)x=a+b'],
+  ['\\nexists\\left(a,b\\right)\\in R,x=a+b', '¬@exists((a,b)∈R)x=a+b'],
+  ['\\exists a,b\\in\\{0,1\\},(x,y)=(a,b)', '@exists(a∈⦃0,1⦄)@exists(b∈⦃0,1⦄)(x,y)=(a,b)'],
+  ['\\exists k\\in\\emptyset,x=k', '@exists(k∈∅)x=k'],
+  ['\\{x\\mid\\exists t\\in\\{u\\mid u^2<2\\},x=t\\}', '⦃x∣@exists(t∈⦃u∣u^(2)<2⦄)x=t⦄'],
 ] as const) {
   check(`SN2 ${src}`, quant(src), want)
 }

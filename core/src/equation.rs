@@ -2928,7 +2928,11 @@ fn quant_options(space: &Space) -> crate::logic::QuantOptions {
         .filter(|(lo, hi)| lo.is_finite() && hi.is_finite() && hi > lo)
         .max_by(|p, q| (p.1 - p.0).total_cmp(&(q.1 - q.0)))
         .unwrap_or((-10.0, 10.0));
-    crate::logic::QuantOptions { samples: space.samples, view, coords: space.shown().to_vec() }
+    // 座標ごとの表示範囲。式の座標が回っていれば、箱の角までの長さ
+    let far = b.iter().fold(0.0f64, |m, v| m.max(v.abs())) * 3f64.sqrt();
+    let turned = space.rotation_matrix().is_some();
+    let ranges = (0..space.shown().len().min(3)).map(|i| if turned { (-far, far) } else { (b[2 * i], b[2 * i + 1]) }).collect();
+    crate::logic::QuantOptions { samples: space.samples, view, coords: space.shown().to_vec(), ranges }
 }
 
 /// 論理式の中の ∃・∀ を消し（[`crate::logic::eliminate`]）、近似の注記を説明に足す
@@ -2954,7 +2958,13 @@ fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Sp
     // 行に書いた逆関係・合成・像・逆像（文書 13 の RL4）: 写像の像は像集合、ほかは標準の点の {点 ∣ 条件}
     let formula = open_derived(&formula, params)?;
     // 条件の途中・集合の中・入れ子の ∃・∀ を、代入・中間値の定理・等分点の最小と最大で消す（文書 13 の RL3）
+    let quantified = crate::logic::has_quantifier(&formula, &lookup);
     let formula = eliminate_quantifiers(&formula, params, space)?;
+    if quantified {
+        if let Some(plot) = wide_union(&formula, params, space)? {
+            return Ok(plot);
+        }
+    }
     // 有向グラフ（文書 13 の FN1。⚙「見せ方」で選んだときだけ。有向グラフにできる行かも覚える）
     if let Some(plot) = crate::diagram::finite_plot(&formula, params) {
         return Ok(plot);
@@ -3012,6 +3022,114 @@ fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Sp
     let shown: Vec<String> = space.shown().to_vec();
     let clauses = crate::logic::clauses(&formula, &shown, &lookup)?;
     compile_clauses(clauses, params, space)
+}
+
+/// ∃・∀ を値ごとの代入で消して、かたまりが上限（[`crate::logic::MAX_CLAUSES`]）を超えた図形（文書 26 の SN7。∃k ∈ {1, …, 200}, x = k/100）を、
+/// 点・領域・曲線に分けて描く。数直線の集合は、区間と点の並びにまとめる。上限までなら None（今までの道）
+fn wide_union(formula: &crate::parser::Formula, params: &Params, space: &Space) -> Result<Option<Plot>, String> {
+    use crate::logic::{Lit, Op, MAX_CLAUSES};
+    use crate::parser::{Formula, SetE};
+    let lookup = crate::expand::set_def;
+    let (point, cond) = match formula {
+        Formula::Set(SetE::Builder { point, cond }) => (Some(point), &**cond),
+        Formula::Set(_) | Formula::In(..) => return Ok(None),
+        f => (None, f),
+    };
+    if crate::logic::atoms_at_most(cond, MAX_CLAUSES) {
+        return Ok(None);
+    }
+    let shown: Vec<String> = space.shown().to_vec();
+    // 像 {f(t) ∣ 条件} なら、入力の名前
+    let mut image = None;
+    let names: Vec<String> = match point {
+        Some(p) => match crate::bound::distinct_names(p) {
+            Some(v) if v.len() <= 3 && v.iter().all(|n| !params.contains_key(*n)) => v.into_iter().map(String::from).collect(),
+            _ => {
+                let mut v = Vec::new();
+                p.collect_vars(&mut v);
+                v.retain(|n| !params.contains_key(n));
+                image = Some(match p {
+                    Expr::Tuple(items) => items.clone(),
+                    e => vec![e.clone()],
+                });
+                v
+            }
+        },
+        None => shown[..if flat_view() { 2 } else { space.dims.min(3) }].to_vec(),
+    };
+    let dots = |points: Vec<[f64; 3]>| Plot::Points { points, line: false, sequence: None };
+    let set_of = |cond: Formula| Formula::Set(SetE::Builder { point: point.cloned().unwrap_or(Expr::Num(0.0)), cond: Box::new(cond) });
+    let gather = |points: Vec<[f64; 3]>, mut plots: Vec<Plot>| {
+        if !points.is_empty() {
+            if plots.is_empty() {
+                crate::expand::set_kind(format!("点 {} 個", points.len()));
+            }
+            plots.push(dots(points));
+        }
+        if plots.len() == 1 { plots.pop().unwrap_or(Plot::Multi(Vec::new())) } else { Plot::Multi(plots) }
+    };
+    if point.is_some() && names.len() == 1 && image.is_none() {
+        if let Some(spans) = crate::logic::line_spans(cond, &names[0], params, &lookup) {
+            let (points, lines): (Vec<_>, Vec<_>) = spans.into_iter().partition(|s| s.is_point());
+            let plots = lines.chunks(MAX_CLAUSES).map(|c| compile_formula(&set_of(crate::logic::spans_formula(c, &names[0])), params, space)).collect::<Result<Vec<_>, _>>()?;
+            return Ok(Some(gather(points.iter().map(|s| [s.lo, 0.0, 0.0]).collect(), plots)));
+        }
+    }
+    let Some(clauses) = crate::logic::many_clauses(cond, params, &shown, &lookup)? else { return Ok(None) };
+    if clauses.len() <= MAX_CLAUSES {
+        return Ok(None);
+    }
+    // 座標が全部、数に決まるかたまりは点
+    let (mut points, mut regions, mut curves) = (Vec::new(), Vec::new(), Vec::new());
+    for c in clauses {
+        match crate::logic::single_point(&c, &names, params) {
+            Some(Some(p)) => {
+                let put = |e: &Expr| e.substitute(&|v: &str| names.iter().position(|n| n == v).map(|k| Expr::Num(p[k])));
+                let p = match &image {
+                    // 値の無い点（1/0）は無い
+                    Some(items) => match crate::expand::expand(&Expr::Tuple(items.iter().map(put).collect()), params)? {
+                        Expr::Tuple(v) => crate::expand::numbers(&v, params).unwrap_or_default(),
+                        _ => Vec::new(),
+                    },
+                    None => p,
+                };
+                let at = |k: usize| p.get(k).copied().unwrap_or(0.0);
+                if !p.is_empty() && p.iter().all(|v| v.is_finite()) {
+                    points.push([at(0), at(1), at(2)]);
+                }
+            }
+            Some(None) => {}
+            None if c.iter().all(|l| l.op != Op::Eq) => regions.push(c),
+            None => curves.push(c),
+        }
+    }
+    let bits = |p: &[f64; 3]| p.map(f64::to_bits);
+    points.sort_by_key(bits);
+    points.dedup_by_key(|p| bits(p));
+    let mut plots = Vec::new();
+    // 領域は 1 つの所属の式で（重なりの中に縁の線を出さない）。3D 表示の平面の集合は像集合の道なので、上限の数ずつ
+    let direct = image.is_none() && (point.is_none() || names.len() == 3 || (flat_view() && !space.complex_coords));
+    if direct && !regions.is_empty() {
+        let put = |e: &Expr| {
+            e.substitute(&|v: &str| match names.iter().position(|n| n == v) {
+                Some(i) => Some(Expr::Var(shown[i].clone())),
+                None if point.is_some() && names.len() == 2 => coord_index(v).filter(|_| v != shown[0] && v != shown[1]).map(|_| Expr::Num(0.0)),
+                None => None,
+            })
+        };
+        let regions = regions.iter().map(|c| c.iter().map(|l| Lit { l: put(&l.l), op: l.op, r: put(&l.r) }).collect()).collect();
+        plots.push(compile_clauses(regions, params, space)?);
+    } else {
+        curves.extend(regions);
+    }
+    if point.is_none() && !curves.is_empty() {
+        plots.push(compile_clauses(curves, params, space)?);
+    } else {
+        for c in curves.chunks(MAX_CLAUSES) {
+            plots.push(compile_formula(&set_of(crate::logic::clauses_formula(c)), params, space)?);
+        }
+    }
+    Ok(Some(gather(points, plots)))
 }
 
 /// 台が有限集合の集合の定義（[`crate::relation::finite::members`]）なら、関係に入る点（文書 13 の FN0）。

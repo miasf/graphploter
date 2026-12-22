@@ -131,15 +131,15 @@ fn tuple_ranges_become_nested() {
     }
 }
 
-/// 区間でない範囲は、SN7 まで今の文の誤り（黙って違う図にしない）
+/// 区間でない範囲も、行の先頭と集合の中で読める（くわしくは `set_quant_ranges.rs`）
 #[test]
-fn other_ranges_are_errors_until_sn7() {
+fn other_ranges_are_read() {
     let s = Sets::new().def("A=⦃1,4⦄");
     for range in ["⦃0,1,2⦄", "[0,1]∪[2,3]", "ℤ", "A", "∅"] {
         for row in [format!("@exists(k∈{range}) x=k"), format!("⦃x∣@exists(k∈{range}) x=k⦄")] {
-            assert_eq!(s.error(&row), "∃ の範囲は、数とパラメータで書いてください", "{row}");
+            assert!(s.read(&row).is_ok(), "{row}: {:?}", s.read(&row));
         }
-        assert_eq!(s.error(&format!("@forall(k∈{range}) x>=k")), "∀ の範囲は、数とパラメータで書いてください", "{range}");
+        assert!(s.read(&format!("@forall(k∈{range}) x>=k")).is_ok(), "{range}");
     }
 }
 
@@ -161,7 +161,7 @@ fn substitution_reaches_the_range() {
     let Formula::Quant { var, range, .. } = graph_core::logic::substitute(&g, &|n| (n == "x").then(|| Expr::Var("t".into()))) else { panic!("量化が消えた") };
     assert_eq!((var.as_str(), range.map(|r| *r)), ("t'", Some(SetE::closed(num(0.0), Expr::Var("t".into())))));
     // 端にスライダーがあれば消える
-    let opts = QuantOptions { samples: 16, view: (-5.0, 5.0), coords: vec!["x".into(), "y".into()] };
+    let opts = QuantOptions { samples: 16, view: (-5.0, 5.0), coords: vec!["x".into(), "y".into()], ranges: Vec::new() };
     let params = [("b".to_string(), num_complex::Complex64::new(3.0, 0.0))].into_iter().collect();
     let h = parse_formula("@exists(t∈[0,b]) x=t", &[]).unwrap();
     assert!(eliminate(&h, &params, &opts, &set_def).is_ok());

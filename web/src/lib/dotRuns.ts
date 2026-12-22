@@ -37,6 +37,11 @@ export function pointKind(kind: string | undefined): boolean {
   return /^点(?:$|[（ ])/.test(kind ?? '')
 }
 
+/** 点の数が文にある、数え上げた像集合「像集合（入力 44 組 → 点 23 個）」か。頂点の並びの長さ 69 は点の数ではないので、大きさは書かない */
+export function countedKind(kind: string | undefined): boolean {
+  return /^像集合（[^）]*入力 [^）]* 組 → 点 [^）]* 個）/.test(kind ?? '')
+}
+
 /**
  * 曲線の行の説明の大きさ「1,200 個の点」。添えの点の列 `extra` に長さの無い部分（孤立した点。x² + y² = 0 の原点）があれば
  * 「孤立した点 n 個」も書く。曲線が無く点だけなら、点だけを書く（前は描いているのに「0 個の点」と出ていた）

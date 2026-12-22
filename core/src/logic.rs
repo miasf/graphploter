@@ -10,6 +10,9 @@
 use crate::line_set::Span;
 use crate::parser::{Expr, Formula, Rel, SetE};
 
+mod ranges;
+pub(crate) use ranges::{atoms_at_most, clauses_formula, line_spans, many_clauses, single_point, spans_formula};
+
 /// かたまりの数の上限（利用者の設定でなく、式の形から 2 の k 乗で増える数を止める守り。文書 23 の D12 で 16 → 64）
 pub const MAX_CLAUSES: usize = 64;
 
@@ -1489,6 +1492,8 @@ pub struct QuantOptions {
     pub view: (f64, f64),
     /// 表示中の座標の名前（集合そのもの `S` が書かれたときの点）
     pub coords: Vec<String>,
+    /// `coords` の表示範囲（∃n ∈ ℤ で、図に関わる整数を選ぶ。分からなければ空。文書 26 の SN7）
+    pub ranges: Vec<(f64, f64)>,
 }
 
 /// 論理式が ∃・∀ を含むか（名前の集合は定義をたどる）
@@ -1585,7 +1590,8 @@ pub fn eliminate(f: &Formula, params: &crate::eval::Params, opts: &QuantOptions,
         return Ok((f.clone(), Vec::new()));
     }
     let run = |n: usize| -> Result<(Formula, Vec<String>), String> {
-        let mut e = Eliminator { params, opts, sets, n, bound: Vec::new(), notes: Vec::new() };
+        let ranges = opts.coords.iter().cloned().zip(opts.ranges.iter().copied()).collect();
+        let mut e = Eliminator { params, opts, sets, n, bound: Vec::new(), ranges, notes: Vec::new() };
         let out = settle_points(e.formula(f, 0)?, params);
         Ok((out, e.notes))
     };
@@ -1798,6 +1804,8 @@ struct Eliminator<'a> {
     n: usize,
     /// 外側で束縛している変数（展開するとき、同じ名前のパラメータを入れない）
     bound: Vec<String>,
+    /// 名前の動く範囲（表示中の座標・外側の集合の点の名前・外側で束縛している変数。後ろが内側）
+    ranges: Vec<(String, (f64, f64))>,
     notes: Vec<String>,
 }
 
@@ -1837,29 +1845,45 @@ impl Eliminator<'_> {
                 let opened = member(p, s, self.sets)?;
                 self.formula(&opened, depth + 1)?
             }
-            Formula::In(p, s) => Formula::In(p.clone(), self.set(s, depth)?),
-            Formula::Set(s) => Formula::Set(self.set(s, depth)?),
+            Formula::In(_, s) | Formula::Set(s) if !set_has_quantifier(s, self.sets, 0) => f.clone(),
+            Formula::In(p, s) => {
+                let at: Vec<(f64, f64)> = components(p).iter().map(|e| self.range_of(e)).collect();
+                Formula::In(p.clone(), self.set(s, Some(&at), depth)?)
+            }
+            Formula::Set(s) => {
+                let at: Vec<(f64, f64)> = self.opts.coords.iter().map(|c| self.range_of(&Expr::Var(c.clone()))).collect();
+                Formula::Set(self.set(s, Some(&at), depth)?)
+            }
             Formula::Big { or, vars, cond, body } => Formula::Big { or: *or, vars: vars.clone(), cond: b(self, cond)?, body: b(self, body)? },
             Formula::Quant { exists, var, range, body } => self.quant(*exists, var, range.as_deref(), body, depth)?,
         })
     }
 
-    /// 集合の中の ∃・∀ を消す。∃・∀ を含む名前の集合は、定義を開く
-    fn set(&mut self, s: &SetE, depth: usize) -> Result<SetE, String> {
+    /// 集合の中の ∃・∀ を消す。∃・∀ を含む名前の集合は、定義を開く。`at` は、集合の点の成分の動く範囲（先頭から）
+    fn set(&mut self, s: &SetE, at: Option<&[(f64, f64)]>, depth: usize) -> Result<SetE, String> {
         if !set_has_quantifier(s, self.sets, 0) {
             return Ok(s.clone());
         }
         if depth > MAX_SET_DEPTH {
             return Err("集合の定義が深すぎます（自分自身を使っていませんか）".into());
         }
-        let b = |me: &mut Self, x: &SetE| me.set(x, depth).map(Box::new);
+        let b = |me: &mut Self, x: &SetE| me.set(x, at, depth).map(Box::new);
         Ok(match s {
             SetE::Named(n) => match (self.sets)(n) {
-                Some(d) => self.set(&d, depth + 1)?,
+                Some(d) => self.set(&d, at, depth + 1)?,
                 None => s.clone(),
             },
-            SetE::Builder { point, cond } => SetE::Builder { point: point.clone(), cond: Box::new(self.formula(cond, depth + 1)?) },
-            SetE::Product(parts) => SetE::Product(parts.iter().map(|p| self.set(p, depth)).collect::<Result<_, _>>()?),
+            SetE::Builder { point, cond } => SetE::Builder { point: point.clone(), cond: Box::new(self.builder_cond(point, cond, at, depth + 1)?) },
+            SetE::Product(parts) => {
+                let mut from = 0;
+                let mut out = Vec::with_capacity(parts.len());
+                for p in parts {
+                    let k = arity(p, self.sets).unwrap_or(1);
+                    out.push(self.set(p, at.and_then(|a| a.get(from..)), depth)?);
+                    from += k;
+                }
+                SetE::Product(out)
+            }
             SetE::Union(x, y) => SetE::Union(b(self, x)?, b(self, y)?),
             SetE::Inter(x, y) => SetE::Inter(b(self, x)?, b(self, y)?),
             SetE::Diff(x, y) => SetE::Diff(b(self, x)?, b(self, y)?),
@@ -1874,34 +1898,43 @@ impl Eliminator<'_> {
             SetE::Inverse(_) | SetE::Compose(..) | SetE::Image(..) | SetE::Preimage(..) | SetE::Class(..) | SetE::Order(..) => {
                 let point = standard_point(arity(s, self.sets)?)?;
                 let cond = member(&point, s, self.sets)?;
-                SetE::Builder { point, cond: Box::new(self.formula(&cond, depth + 1)?) }
+                let cond = Box::new(self.builder_cond(&point, &cond, at, depth + 1)?);
+                SetE::Builder { point, cond }
             }
         })
     }
 
-    /// ∃・∀ 1 つ（中身の ∃・∀ を先に消す）。範囲は区間（端の開閉のとおり。文書 26 の 2.2）と ℝ（None）だけを受ける（ほかは SN7 が広げる）
+    /// ∃・∀ 1 つ（中身の ∃・∀ を先に消す）。範囲は区間（端の開閉のとおり。文書 26 の 2.2）・ℝ（None）と、ほかの集合・端が座標の式の区間
+    /// （[`Self::over_set`]。文書 26 の SN7）
     fn quant(&mut self, exists: bool, var: &str, range: Option<&SetE>, body: &Formula, depth: usize) -> Result<Formula, String> {
         let sym = if exists { "∃" } else { "∀" };
         if crate::equation::coord_index(var).is_some() || self.opts.coords.iter().any(|c| c == var) {
             return Err(format!("{sym} の変数に座標 {var} は使えません"));
         }
         let span = match range {
-            Some(SetE::Interval { lo, hi, lo_open, hi_open }) => {
+            Some(set @ SetE::Interval { lo, hi, lo_open, hi_open }) => {
                 let ps = self.params();
-                let value = |e: &Expr| {
-                    let e = crate::expand::expand(e, &ps).ok();
-                    e.as_ref().and_then(|e| end_value(e, &ps)).ok_or_else(|| {
-                        // 決めていない名前なら、その名前の誤り（画面が「a のスライダーを追加」を出す。BF23）
-                        e.as_ref().and_then(|e| crate::eval::param_error_in(e, &[], &ps)).unwrap_or_else(|| format!("{sym} の範囲は、数とパラメータで書いてください"))
-                    })
-                };
-                Span::new(value(lo)?, value(hi)?, *lo_open, *hi_open)
+                let value = |e: &Expr| crate::expand::expand(e, &ps).ok().and_then(|e| end_value(&e, &ps));
+                match (value(lo), value(hi)) {
+                    (Some(lo), Some(hi)) => Span::new(lo, hi, *lo_open, *hi_open),
+                    _ => {
+                        // 決めていない名前なら、その名前の誤り（画面が「a のスライダーを追加」を出す。BF23）。座標・外側の変数の式なら、範囲を条件に
+                        for e in [lo, hi].into_iter().filter(|e| value(e).is_none()) {
+                            let e = crate::expand::expand(e, &ps).unwrap_or_else(|_| e.clone());
+                            let mut names = Vec::new();
+                            e.collect_vars(&mut names);
+                            if !names.iter().any(|n| !ps.contains_key(n)) {
+                                return Err(format!("{sym} の範囲は、数とパラメータで書いてください"));
+                            }
+                        }
+                        return self.over_set(exists, var, set, body, depth);
+                    }
+                }
             }
-            Some(_) => return Err(format!("{sym} の範囲は、数とパラメータで書いてください")),
+            Some(set) => return self.over_set(exists, var, set, body, depth),
             None => Span::new(f64::NEG_INFINITY, f64::INFINITY, true, true),
         };
-        let (lo, hi) = (span.lo, span.hi);
-        if lo == f64::INFINITY || hi == f64::NEG_INFINITY {
+        if span.lo == f64::INFINITY || span.hi == f64::NEG_INFINITY {
             return Err(format!("{sym} の範囲の端が正しくありません"));
         }
         // 範囲が空（1 点で、どちらかの端が開いているときも）: ∃ は偽、∀ は真
@@ -1909,6 +1942,12 @@ impl Eliminator<'_> {
             self.note(format!("{sym}{var} の範囲が空なので{}", if exists { "偽" } else { "真" }));
             return Ok(if exists { Formula::False } else { Formula::True });
         }
+        self.over_span(exists, var, span, body, depth)
+    }
+
+    /// 空でない区間の上の量化
+    fn over_span(&mut self, exists: bool, var: &str, span: Span, body: &Formula, depth: usize) -> Result<Formula, String> {
+        let (lo, hi) = (span.lo, span.hi);
         // 範囲が 1 点: その値を入れる
         if lo == hi {
             let at = Expr::Num(lo);
@@ -1934,8 +1973,16 @@ impl Eliminator<'_> {
                 return self.formula(&or_of(alts), depth);
             }
         }
+        // ∀a (a ∈ {…} ⇒ φ) は ¬∃a (a ∈ {…} ∧ ¬φ)
+        if let (false, Formula::Implies(p, q)) = (exists, body) {
+            if finite_domain(var, p, &self.params()).is_some() {
+                let body = Formula::And(vec![(**p).clone(), Formula::Not(q.clone())]);
+                return Ok(Formula::Not(Box::new(self.over_span(true, var, span, &body, depth)?)));
+            }
+        }
+        let inner = self.inside(var, (lo, hi), body, depth)?;
         self.bound.push(var.to_string());
-        let out = self.formula(body, depth).and_then(|b| self.eliminate_one(exists, var, span, &b));
+        let out = self.eliminate_one(exists, var, span, &inner);
         self.bound.pop();
         out
     }
@@ -1943,14 +1990,16 @@ impl Eliminator<'_> {
     /// 中身に ∃・∀ が残っていない量化 1 つを消す
     fn eliminate_one(&mut self, exists: bool, var: &str, span: Span, body: &Formula) -> Result<Formula, String> {
         let ps = self.params();
-        let mut cs = Vec::new();
-        for clause in clauses(body, &self.opts.coords, self.sets)? {
-            let mut lits = Vec::with_capacity(clause.len());
-            for l in clause {
-                lits.push(Lit { l: crate::expand::expand(&l.l, &ps)?, op: l.op, r: crate::expand::expand(&l.r, &ps)? });
-            }
-            cs.push(split_tuples(lits));
+        // ∀a ¬φ は ¬∃a φ
+        if let (false, Formula::Not(inner)) = (exists, body) {
+            return Ok(Formula::Not(Box::new(self.eliminate_one(true, var, span, inner)?)));
         }
+        // 有限集合の ∃ などが作った大きい「または」は、∃ なら項ごとに、∀ なら否定（大きい「かつ」）で消す
+        if !exists && ranges::split_wide(body).is_some() {
+            let out = self.eliminate_one(true, var, span, &Formula::Not(Box::new(body.clone())))?;
+            return Ok(Formula::Not(Box::new(out)));
+        }
+        let cs = self.expanded_clauses(body)?;
         if exists {
             let parts = cs.into_iter().map(|c| self.exists_clause(var, span, c, &ps, "∃", false)).collect::<Result<Vec<_>, _>>()?;
             Ok(or_of(parts))
@@ -1965,7 +2014,7 @@ impl Eliminator<'_> {
         let (lo, hi) = (span.lo, span.hi);
         // 有限の端が開いている: 端の値が取られるかを見る（閉じた端だけなら、今までの式のまま）
         let open = has_open_end(&span);
-        let (mut with, free): (Vec<Lit>, Vec<Lit>) = clause.into_iter().partition(|l| lit_uses(l, var));
+        let (mut with, free): (Vec<Lit>, Vec<Lit>) = clause.into_iter().map(|l| self.cancelled(l, var, ps)).partition(|l| lit_uses(l, var));
         // 内側の量化が残した |e| ≤ 0 は、等式 e = 0 として解く
         for l in &mut with {
             if let (Expr::Call(crate::functions::Func::Abs, a), Op::Le, Expr::Num(z)) = (&l.l, l.op, &l.r) {
@@ -1976,6 +2025,11 @@ impl Eliminator<'_> {
         }
         let mut out: Vec<Formula> = free.into_iter().map(lit_formula).collect();
         if with.is_empty() {
+            return Ok(and_of(out));
+        }
+        // a だけの条件（0 ≤ a ≤ π など）は、範囲にする（文書 26 の SN7）
+        if let Some(f) = self.hoist(var, &span, &with, ps, sym)? {
+            out.push(f);
             return Ok(and_of(out));
         }
         let finite = lo.is_finite() && hi.is_finite();
@@ -2034,6 +2088,13 @@ impl Eliminator<'_> {
                             return Ok(and_of(out));
                         }
                     }
+                }
+                // a を含む分母を払えば 2 次以下になる等式（x = a/(1 + a)）
+                let cleared = with.iter().enumerate().filter(|(_, l)| l.op == Op::Eq).find_map(|(k, l)| self.cleared(l, var, &span, ps).map(|c| (k, c)));
+                if let Some((k, mut c)) = cleared {
+                    c.extend(with.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, l)| l.clone()));
+                    out.push(self.exists_clause(var, span, c, ps, sym, solved)?);
+                    return Ok(and_of(out));
                 }
                 return Err(format!(
                     "{sym}{var} の中の等式が {var} について解けません（{var} を含む条件が等式 1 本だけなら、行の先頭で範囲で重ねて描けます）"
@@ -2140,7 +2201,7 @@ impl Eliminator<'_> {
         }
         // a について 1 次の不等式だけなら、下の限りと上の限りの組で正確に消す（R ∘ R など。文書 13 の RL4）
         if let Some(f) = linear {
-            out.push(f);
+            out.push(self.without_sliders(f));
             return Ok(and_of(out));
         }
         let m = self.extremum(&g, var, (lo, hi), ps, sym, false);
@@ -2211,6 +2272,26 @@ impl Eliminator<'_> {
         let (with, free): (Vec<Vec<Lit>>, Vec<Vec<Lit>>) = cs.into_iter().partition(|c| c.iter().any(|l| lit_uses(l, var)));
         let mut out: Vec<Formula> = free.into_iter().map(|c| and_of(c.into_iter().map(lit_formula).collect())).collect();
         if with.is_empty() {
+            return Ok(or_of(out));
+        }
+        // a だけのかたまり（0 ≤ a ≤ 1 ⇒ φ の a < 0・1 < a）が成り立つ所は、範囲から除く（文書 26 の SN7）
+        if let Some((spans, rest)) = self.narrowed(var, &span, &with, ps) {
+            let mut parts = Vec::with_capacity(spans.len());
+            for s in spans {
+                parts.push(if rest.is_empty() {
+                    Formula::False
+                } else if s.is_point() {
+                    let at = |e: &Expr| e.substitute(&|v: &str| (v == var).then_some(Expr::Num(s.lo)));
+                    let put = |c: &Vec<Lit>| and_of(c.iter().map(|l| lit_formula(Lit { l: at(&l.l), op: l.op, r: at(&l.r) })).collect());
+                    or_of(rest.iter().map(put).collect())
+                } else {
+                    self.forall(var, s, rest.clone(), ps)?
+                });
+            }
+            if parts.is_empty() {
+                return Ok(Formula::True);
+            }
+            out.push(and_of(parts));
             return Ok(or_of(out));
         }
         if with.iter().flatten().any(|l| l.op == Op::Eq && lit_uses(l, var)) {
@@ -2448,9 +2529,6 @@ fn conjuncts(f: &Formula) -> Vec<&Formula> {
     }
 }
 
-/// ∃ で要素ごとに代入する有限集合の要素の数の上限（#291）
-const MAX_FINITE_EXISTS: usize = 128;
-
 /// ∃ の変数 `var` が有限集合を動くと分かる「かつ」の項（#291）: 動く値の並び（少ない項）と、代入した後に消してよい項の番号。
 /// - `var ∈ S`（S は要素を並べられる集合）・`var = c₁ ∨ var = c₂ ∨ …`（c は数）: 項は消してよい
 /// - `(…, var, …) ∈ S`（S は要素を並べられる点の集合。台が有限の関係）: その成分の値。項はほかの成分も縛るので残す
@@ -2483,9 +2561,6 @@ fn finite_domain(var: &str, body: &Formula, params: &crate::eval::Params) -> Opt
         let Some((mut values, drop)) = candidate else { continue };
         values.sort_by(f64::total_cmp);
         values.dedup();
-        if values.len() > MAX_FINITE_EXISTS {
-            continue;
-        }
         if found.as_ref().map_or(true, |(v, _)| values.len() < v.len()) {
             found = Some((values, drop.then_some(k)));
         }

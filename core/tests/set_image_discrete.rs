@@ -223,6 +223,24 @@ fn complex_inputs() {
 // 自分で考えた例
 // ---------------------------------------------------------------------------
 
+/// 要素が名前だけの組で、条件だけに出る入力 c（前は 0 点）
+#[test]
+fn an_input_only_in_the_condition() {
+    let s = Sets::new();
+    let l = list(1, 5);
+    // 斜辺 5 以下の直角三角形は 3・4・5 だけ
+    let want = at(&[(3.0, 4.0), (4.0, 3.0)]);
+    for row in [
+        format!("⦃(a,b)∣a∈{l},b∈{l},c∈{l},a^2+b^2=c^2⦄"),
+        format!("⦃(p,q)∣p∈{l},q∈{l},r∈{l},p^2+q^2=r^2⦄"),
+        format!("⦃(a,b)∣(a,b)∈{l}×{l},c∈{l},a^2+b^2=c^2⦄"),
+    ] {
+        only_points(&s, &row, &want);
+    }
+    // ∃ で書いた c は、今までの道のまま
+    only_points(&s, &format!("⦃(a,b)∣a∈{l},b∈{l},@exists(c∈{l}) a^2+b^2=c^2⦄"), &want);
+}
+
 #[test]
 fn right_triangles() {
     // 斜辺が 30 以下、直角をはさむ辺が 20 以下: (3,4),(6,8),(5,12),(9,12),(8,15),(12,16),(15,20) とその入れ替え
