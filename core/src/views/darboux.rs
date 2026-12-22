@@ -1144,6 +1144,8 @@ fn variation_value(x: &mut Expander, r: &Range, side: Side, ends: (f64, f64)) ->
         return Ok(Outcome { value: INF, form: None, notes: vec![format!("{word}は ∞（有界変動でない。{why}）")] });
     }
     let value = p.total(side);
+    // 標本で足した値は、確かな 6 桁だけ
+    let value = if p.rest.is_some() { short(value).parse().unwrap_or(value) } else { value };
     let mut notes = Vec::new();
     if p.sampled {
         notes.push(format!("有界変動（{word}は有限。数値で確かめました）"));

@@ -223,7 +223,10 @@ $\lvert\Delta\rvert\to0$・$d(\Delta)\to0$ の表記そのものを一般にや�
 
 **測った数**
 
-@@NUM@@
+- core の全体（nextest）: 3227 個通過・落ちた 0・飛ばした 124（ignore の印）。324 秒。web: `npm run check` 誤り 0、`npm test` 135 ファイル通過
+- `row_digest`（変更前の `a945673` と比べた）: 前からあるサンプルの 2336 行で、種類の文・頂点・線・点の数は全部同じ。ハッシュが違う 137 行は、変更前の版を 2 回流しても違う行とちょうど同じ
+- 画面（クラウドの Chrome・ソフトウェアの描画）: サンプル 5 個の行は、ほとんどが 50 ms 以下。端の近くで限りなく振動する全変動の 2 行だけ約 1 秒（ほかの組み立てと同時に測った数）。$x\lfloor\frac1x\rfloor$ は「計算の途中」を何度か経て、65536 個の区間で挟んだ 0.822467 になる。
+  ⚙ の値を変えても項目の位置は動かず、幅 390 ではみ出さない。console の誤り 0
 
 **手元で見る式**: `f(x)=x\mathbf{1}_{\mathbb{Q}}(x)` と `\overline{\int_0^1}f(x)\,dx`（▶）・`\underline{\int_0^1}f(x)\,dx`、`\overline{\int_0^1}\frac{1}{\sqrt{x}}\,dx`、`\overline{\int_0^1}x\lfloor\frac1x\rfloor\,dx`、
 `\Delta=[0,0.3,0.5,1]` と `\inf_\Delta U(f,\Delta)`・`\sum_{k=1}^{n}\omega_f([x_{k-1},x_k])\Delta x_k`、`y=\omega_f(x)`、`V_0^{2\pi}(\sin)`（⚙「変動の絵」）、`V_0^3(\lfloor x\rfloor)`、`y=V_0^{x}(\sin)`、
