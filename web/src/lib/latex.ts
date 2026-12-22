@@ -1749,7 +1749,8 @@ class Converter {
       // ∃a∈[0,1], 中身 → @exists(a,0,1) 中身（作用域は、囲む括弧の終わりか行の終わりまで。条件の途中・入れ子も。文書 13 の RL3）。
       // ∄a∈[0,1], 中身（\nexists）は ¬∃: ¬ @exists(a,0,1) 中身（作用域は ∃ と同じ。決めたこと 7）
       // 頭は「変数 → \in → 括弧 1 組 → 区切り」の順に読む（文書 13 の RL0。#145）。括弧は [ ]・( )・\lbrack \rbrack・\left[ \right] など
-      // どれでもよく、中の深さを数えるので、[0,1] の中のカンマで切らない。端の開き閉じは数値では区別しないので捨てる
+      // どれでもよく、中の深さを数えるので、[0,1] の中のカンマで切らない。有限の端が開いていれば、範囲を集合で書いた頭 @exists(a∈(0,1]) にする
+      // （文書 26 の SN2）。閉じた端・無限の端だけなら今までの @exists(a,0,1)・@exists(a,0,∞)、両端とも無限なら ℝ と同じ @exists(a)
       const sym = name === 'exists' ? '∃' : name === 'nexists' ? '∄' : '∀'
       const quant = name === 'nexists' ? 'exists' : name
       const not = name === 'nexists' ? ' ¬' : ''
@@ -1765,9 +1766,8 @@ class Converter {
       // 範囲の無い ∃a∈\mathbb R（\mathbb{R}）は @exists(a)（計算エンジンは、代入で消すか表示範囲で探す。文書 13 の RL3・D10）
       const realsLength = this.toks[inAt + 1] !== '\\mathbb' ? 0 : this.toks[inAt + 2] === 'R' ? 2 :
         (this.toks[inAt + 2] === '{' && this.toks[inAt + 3] === 'R' && this.toks[inAt + 4] === '}' ? 4 : 0)
-      let lo = ''
-      let hi = ''
-      const heads = () => not + vs.map((v) => ` @${quant}(${v.replace(/[{}]/g, '')}${realsLength > 0 ? '' : `,${lo},${hi}`}) `).join('')
+      let span = ''
+      const heads = () => not + vs.map((v) => ` @${quant}(${v.replace(/[{}]/g, '')}${span}) `).join('')
       if (realsLength > 0) {
         this.i = inAt + 1 + realsLength
       } else {
@@ -1775,7 +1775,14 @@ class Converter {
         if (!range) throw usage()
         const ends = splitTop(range.inner, (t) => t === ',')
         if (ends.length !== 2 || ends.some((e) => e.length === 0)) throw new LatexError(`${sym} の範囲は、[0, 1] のように下の端と上の端をカンマで区切って書いてください`)
-        ;[lo, hi] = ends.map((e) => new Converter(e).run())
+        const [lo, hi] = ends.map((e) => new Converter(e).run().trim())
+        const infinite = [/^-\s*∞$/.test(lo), /^(\+\s*)?∞$/.test(hi)]
+        // 開きの括弧（\left の次）と、閉じの括弧
+        const brackets = [this.toks[inAt + 1] === '\\left' ? this.toks[inAt + 2] : this.toks[inAt + 1], this.toks[range.next - 1]]
+        const [below, above] = brackets.map((t, k) => !infinite[k] && (t === '(' || t === ')'))
+        if (infinite[0] && infinite[1]) span = ''
+        else if (below || above) span = `∈${below || infinite[0] ? '(' : '['}${lo},${hi}${above || infinite[1] ? ')' : ']'}`
+        else span = `,${lo},${hi}`
         this.i = range.next
       }
       const spaced = SPACES.has(this.toks[this.i] ?? '') || this.toks[this.i] === '~'

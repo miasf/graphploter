@@ -1449,8 +1449,6 @@ const quant = (s: string) => latexToText(s).replace(/\s+/g, '')
 for (const src of [
   '\\exists a\\in[0,1],x=a',
   '\\exists a\\in\\left[0,1\\right],x=a',
-  '\\exists a\\in(0,1],x=a',
-  '\\exists a\\in\\left(0,1\\right],x=a',
   '\\exists a\\in\\lbrack0,1\\rbrack,x=a',
   '\\exists a\\in\\left[0,1\\right]\\left(x=a\\right)',
   '\\exists a\\in[0,1]:x=a',
@@ -1458,6 +1456,23 @@ for (const src of [
   '\\exists a\\in[0,1]\\,x=a',
 ]) {
   check(`#145 ${src}`, quant(src), '@exists(a,0,1)x=a')
+}
+// 開いた端は、範囲を集合で書いた頭に（文書 26 の SN2）。無限の端は、括弧がどれでも開いた端とみなさない
+for (const [src, want] of [
+  ['\\exists a\\in(0,1],x=a', '@exists(a∈(0,1])x=a'],
+  ['\\exists a\\in\\left(0,1\\right],x=a', '@exists(a∈(0,1])x=a'],
+  ['\\exists a\\in\\left[0,1\\right),x=a', '@exists(a∈[0,1))x=a'],
+  ['\\forall a\\in\\left(0,\\frac{1}{2}\\right),x>a', '@forall(a∈(0,((1)/(2))))x>a'],
+  ['\\nexists a\\in(0,1),x=a', '¬@exists(a∈(0,1))x=a'],
+  ['\\exists a,b\\in(0,1),x=a+b', '@exists(a∈(0,1))@exists(b∈(0,1))x=a+b'],
+  ['\\exists a\\in(f(0),1)\\left(x=a\\right)', '@exists(a∈(f(0),1))x=a'],
+  ['\\exists a\\in(0,\\infty),x=a', '@exists(a∈(0,∞))x=a'],
+  ['\\exists a\\in(-\\infty,0),x=a', '@exists(a∈(-∞,0))x=a'],
+  ['\\exists a\\in(-\\infty,0],x=a', '@exists(a,-∞,0)x=a'],
+  ['\\exists a\\in(-\\infty,\\infty),x=a', '@exists(a)x=a'],
+  ['\\{x\\mid\\exists t\\in(0,1),x=t^2\\}', '⦃x∣@exists(t∈(0,1))x=t^(2)⦄'],
+] as const) {
+  check(`SN2 ${src}`, quant(src), want)
 }
 check('#145 範囲に分数', quant('\\exists a\\in[-1,\\frac{1}{2}],x=a'), '@exists(a,-1,((1)/(2)))x=a')
 check('#145 中身に ∧', quant('\\exists a\\in[0,1],x=a\\land y=a\\land z=0'), '@exists(a,0,1)x=a∧y=a∧z=0')
