@@ -571,7 +571,7 @@ export class Viewer {
    */
   private readonly view2dCompute = view2dRecompute()
   /** 2D の枠（方眼・軸）を作ったときの目盛りの間隔と、線を引いた範囲（画面の 1.5 倍）。null なら次に描く前に作る */
-  private flatFrame: { step: number; drawn: Rect } | null = null
+  private flatFrame: { step: number; stepY: number; up: number; drawn: Rect } | null = null
   /** 今の 2D の数字・軸の名前 */
   private flatLabels: FlatLabel[] = []
   /** 2D の数字（種類と文字 → 数字）。枠を作り直しても、同じ文字はテクスチャを作り直さずに使い回す（置いた位置の記憶も残るので点滅しない） */
@@ -3315,9 +3315,11 @@ export class Viewer {
       return
     }
     this.flat = on
+    if (on) this.applyFlatScale(false) // 縦の倍率（視点を合わせる前に）
     // 長さで開く倍率は 2D の座標面だけ（App が毎回渡し直す）
     if (!on) {
       this.flatScale = [1, 1]
+      this.unrollScale = [1, 1]
       this.flatFlip = false
       this.root.scale.set(1, 1, 1)
     }
@@ -3504,6 +3506,13 @@ export class Viewer {
 
   /** 2D の図形の横・奥の倍率（長さで開く。1, 1 なら今までと同じ） */
   private flatScale: [number, number] = [1, 1]
+  /** 座標面を長さで開く倍率だけ（1, 1 なら開いていない）。flatScale は、開いていればこれ、いなければ縦の倍率 aspectY */
+  private unrollScale: [number, number] = [1, 1]
+  /**
+   * 利用者が決めた縦の倍率（文書 25 の FV23a。縦の 1 目盛りが横の何倍の長さに映るか）。長さで開いた座標面では使わない
+   * （2 つの倍率を掛けない）。3D では使わない（値は持ったまま、2D に戻ると効く）
+   */
+  private aspectY = 1
   /**
    * 2D の図形の奥（画面の縦）を上下に反転するか（座標面の地図で、奥の座標が上から下へ増える。球座標の θ: 北極 θ = 0 を上に。
    * flatCoord.ts の surfaceFlip）。図形の座標はそのままで、世界の座標の奥が −倍になる。目盛りの数字は反転を戻した値
@@ -3535,8 +3544,38 @@ export class Viewer {
    */
   setFlatScale(hu: number, hv: number, flip = false) {
     const ok = (v: number) => Number.isFinite(v) && v > 0
-    const s: [number, number] = this.flat && ok(hu) && ok(hv) ? [hu, hv] : [1, 1]
-    const f = this.flat && flip
+    this.unrollScale = this.flat && ok(hu) && ok(hv) ? [hu, hv] : [1, 1]
+    this.applyFlatScale(this.flat && flip)
+  }
+
+  /** 縦の倍率（文書 25 の FV23a）。画面の中心の座標と横の幅は保つ。毎コマ呼んでよい */
+  setAspect(a: number) {
+    const v = Number.isFinite(a) && a > 0 ? a : 1
+    if (v === this.aspectY) return
+    this.aspectY = v
+    if (!this.flat) return
+    const before = this.worldScale()[1]
+    this.applyFlatScale(this.flatFlip)
+    const k = this.worldScale()[1] / before
+    if (k === 1) return
+    const t = this.controls.target
+    this.camera.position.y += t.y * (k - 1)
+    t.y *= k
+    this.camera.lookAt(t)
+    this.updateClipRange()
+    this.viewJump()
+  }
+
+  /** 縦の目盛りの値 → 世界の座標の倍率（利用者の縦の倍率。長さで開いた図の目盛りは、倍率を掛けた長さなので 1） */
+  private tickScale(): number {
+    const [hu, hv] = this.unrollScale
+    return this.flat && hu === 1 && hv === 1 ? this.aspectY : 1
+  }
+
+  /** 開く倍率・縦の倍率・反転を、図形の親に入れる */
+  private applyFlatScale(f: boolean) {
+    const [uu, uv] = this.unrollScale
+    const s: [number, number] = [uu, this.flat && uu === 1 && uv === 1 ? this.aspectY : uv]
     if (s[0] === this.flatScale[0] && s[1] === this.flatScale[1] && f === this.flatFlip) return
     const flipped = f !== this.flatFlip
     this.flatScale = s
@@ -3558,9 +3597,50 @@ export class Viewer {
     this.dirty = true
   }
 
-  /** 今の長さで開く倍率（確かめる用） */
+  /** 今の長さで開く倍率（縦の倍率は入れない） */
   flatScaleNow(): [number, number] {
-    return [...this.flatScale]
+    return [...this.unrollScale]
+  }
+
+  /** 今の図に効いている縦の倍率（長さで開いた座標面・3D では 1） */
+  aspectNow(): number {
+    return this.tickScale()
+  }
+
+  /**
+   * 横の範囲 [x0, x1] に入る図形の縦の範囲（「合わせる」ボタン。文書 25 の FV23a）。見えている行の頂点から。無ければ null。
+   * 極のように一部の点だけが遠くへ飛ぶ図形では、端の 2 % を除いた範囲
+   */
+  heightOfPlots(x0: number, x1: number): [number, number] | null {
+    const ys: number[] = []
+    const p = new THREE.Vector3()
+    this.root.updateMatrixWorld()
+    const inv = this.root.matrixWorld.clone().invert()
+    for (const [id, plot] of this.plots) {
+      if (!mainPlotVisible(plot, this.styles.get(id))) continue
+      const top: THREE.Object3D = plot.kind === 'surface' ? plot.group : plot.line
+      top.traverse((o) => {
+        const geo = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined
+        if (!geo || !o.visible) return
+        // 太い線（LineSegmentsGeometry）は、両端の点が instanceStart・instanceEnd にある
+        const at = ['instanceStart', 'instanceEnd'].map((n) => geo.getAttribute(n)).filter(Boolean)
+        const attrs = at.length ? at : [geo.getAttribute('position')].filter(Boolean)
+        const m = inv.clone().multiply(o.matrixWorld)
+        for (const a of attrs) {
+          const every = Math.max(1, Math.floor(a.count / 20000))
+          for (let k = 0; k < a.count; k += every) {
+            p.fromBufferAttribute(a as THREE.BufferAttribute, k).applyMatrix4(m)
+            if (p.x >= x0 && p.x <= x1 && Number.isFinite(p.y)) ys.push(p.y)
+          }
+        }
+      })
+    }
+    if (!ys.length) return null
+    ys.sort((a, b) => a - b)
+    const q = (t: number) => ys[Math.min(ys.length - 1, Math.max(0, Math.round(t * (ys.length - 1))))]
+    const [lo, hi] = [ys[0], ys[ys.length - 1]]
+    const [a, b] = [q(0.02), q(0.98)]
+    return hi - lo > 4 * (b - a) && b > a ? [a, b] : [lo, hi]
   }
 
   /** 奥を上下に反転して表示しているか（確かめる用） */
@@ -4582,9 +4662,12 @@ export class Viewer {
     const c = this.flatCanvasRect()
     if (v.x1 > v.x0 && v.y1 > v.y0 && Number.isFinite(v.x0 + v.x1 + v.y0 + v.y1 + c.y0)) {
       const ticks = viewTicks(v.x0, v.x1, width)
+      // 縦の倍率（文書 25 の FV23a）が 1 でなければ、縦の間隔は縦の値で決める
+      const up = this.tickScale()
+      const ups = up === 1 ? ticks : viewTicks(v.y0 / up, v.y1 / up, this.shownH())
       const f = this.flatFrame
       const inside = f && c.x0 >= f.drawn.x0 && c.x1 <= f.drawn.x1 && c.y0 >= f.drawn.y0 && c.y1 <= f.drawn.y1
-      if (!f || ticks.step !== f.step || !inside) this.buildFlatFrame(c, ticks)
+      if (!f || ticks.step !== f.step || ups.step !== f.stepY || up !== f.up || !inside) this.buildFlatFrame(c, ticks, ups)
       this.placeFlatLabels(v, width, this.shownH())
     }
     this.flatStats.ms += performance.now() - t0
@@ -4593,9 +4676,9 @@ export class Viewer {
 
   /**
    * 2D の方眼（主線・補助線）・軸・数字を作る（D13）。線は画面の 1.5 倍の範囲に引いておく（少し動かすたびに作り直さない）。
-   * 設定の箱の外枠は描かない。横・縦の間隔は同じ（画素は正方形）
+   * 設定の箱の外枠は描かない。横・縦の間隔は同じ（画素は正方形）。縦の倍率（FV23a）があれば、縦は縦の値の間隔 ups
    */
-  private buildFlatFrame(v: Rect, ticks: ViewTicks) {
+  private buildFlatFrame(v: Rect, ticks: ViewTicks, ups: ViewTicks) {
     this.flatStats.builds++
     this.clearFrame(false)
     const t = this.theme
@@ -4607,7 +4690,10 @@ export class Viewer {
     const step = ticks.step
     const divisions = Math.round(step / ticks.minor)
     const xs = tickLines(drawn.x0, drawn.x1, step, divisions)
-    const ys = tickLines(drawn.y0, drawn.y1, step, divisions)
+    // 縦の倍率があるときの線・数字の位置は、縦の値 × 倍率
+    const up = this.tickScale()
+    const ys = tickLines(drawn.y0 / up, drawn.y1 / up, ups.step, Math.round(ups.step / ups.minor))
+    if (up !== 1) for (const l of [ys.major, ys.minorLines]) l.forEach((y, k) => (l[k] = y * up))
 
     // 線の頂点は (cx, cy) からの差で持つ（頂点は 32 ビットなので、原点から遠い所を深く拡大しても線がずれないように）
     const lines = (pts: number[], color: number, order: number) => {
@@ -4662,7 +4748,7 @@ export class Viewer {
       used.push(e)
     }
     // 深い拡大の間（K1）: 数字は中心からのずれ（+3.2 × 10⁻⁴⁰）、軸の名前は Δx・Δy
-    const tickText = (v: number) => (deepK !== null ? deepTickText(v, step, deepK) : axisTickText(v, step))
+    const tickText = (v: number, s = step) => (deepK !== null ? deepTickText(v, s, deepK) : axisTickText(v, s))
     take('xname', 0, deepK !== null ? `Δ${this.axisNames[0]}` : this.axisNames[0])
     take('yname', 0, deepK !== null ? `Δ${this.axisNames[1]}` : this.axisNames[1])
     let zero = false
@@ -4674,7 +4760,7 @@ export class Viewer {
     const ySign = this.flatFlip ? -1 : 1
     for (const y of ys.major) {
       if (y === 0) zero = true
-      else take('y', y, tickText(ySign * y))
+      else take('y', y, tickText((ySign * y) / up, ups.step))
     }
     if (zero) take('zero', 0, '0')
     this.flatLabels = used
@@ -4690,7 +4776,7 @@ export class Viewer {
         this.flatLabelCache.delete(key)
       }
     }
-    this.flatFrame = { step, drawn }
+    this.flatFrame = { step, stepY: ups.step, up, drawn }
     this.applyLineScale(this.pixelScale.value)
   }
 
@@ -4720,6 +4806,8 @@ export class Viewer {
     return {
       ...this.flatStats,
       step: this.flatFrame?.step ?? null,
+      stepY: this.flatFrame?.stepY ?? null,
+      aspect: this.tickScale(),
       view: this.flat ? this.flatViewRect() : null,
       visible: this.flatLabels
         .filter((e) => e.label.sprite.visible)

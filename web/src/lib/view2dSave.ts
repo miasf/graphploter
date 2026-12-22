@@ -38,6 +38,31 @@ export function sameView2d(a: View2d, b: View2d, tol = 1e-9): boolean {
   return Math.abs(a.cx - b.cx) <= h * tol && Math.abs(a.cy - b.cy) <= h * tol && Math.abs(a.height - b.height) <= h * tol
 }
 
+/** 保存データ・共有リンクの aspect2d（縦の倍率。文書 25 の FV23a）。正の有限の数でなければ 1 */
+export function savedAspect(x: unknown): number {
+  return typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : 1
+}
+
+/** 縦の倍率を 2 桁に丸める（切り捨て。図形が画面からはみ出さないように） */
+export function niceAspect(a: number): number {
+  if (!(a > 0) || !Number.isFinite(a)) return 1
+  const mag = 10 ** (Math.floor(Math.log10(a)) - 1)
+  return Number((Math.floor(a / mag + 1e-9) * mag).toPrecision(2))
+}
+
+/**
+ * 横はそのままで、縦の範囲 [lo, hi] が画面の縦に収まる倍率と画面（上下に 1 割ずつ空ける）。view は今の画面、aspect は今の倍率。
+ * 縦の幅が無ければ null（水平な線だけ）
+ */
+export function fitAspect(view: Rect, aspect: number, lo: number, hi: number): { aspect: number; view: Rect } | null {
+  if (!(hi - lo > 1e-12 * Math.max(Math.abs(lo), Math.abs(hi)))) return null
+  const long = (view.y1 - view.y0) * aspect // 画面の縦の長さ（横の単位で）
+  const a = niceAspect(long / ((hi - lo) * 1.2))
+  const half = long / a / 2
+  const mid = (lo + hi) / 2
+  return { aspect: a, view: { x0: view.x0, x1: view.x1, y0: mid - half, y1: mid + half } }
+}
+
 /** 2D のカメラの、注視点からの距離（画面の縦に height が映る。fov は縦の視野角（度）） */
 export function flatCameraDistance(height: number, fovDeg: number): number {
   return height / 2 / Math.tan((fovDeg * Math.PI) / 360)
