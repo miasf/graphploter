@@ -3434,14 +3434,28 @@ impl Parser<'_> {
                 self.next();
                 Ok(Formula::Ne(e, self.expr()?))
             }
-            // 割り切る d ∣ n（mod(n, d) = 0 で、1 ≤ d ≤ |n|）
+            // 割り切る d ∣ n（d ≥ 1 で mod(n, d) = 0。0 はどの d でも割り切れる: 0 = d·0。文書 26 の D8）
             (_, Some('∣')) => {
                 self.next();
                 let n = self.expr()?;
                 let mk = |exprs: Vec<Expr>, rels: Vec<Rel>| Formula::Chain(Chain { pos: vec![pos; exprs.len()], exprs, rels });
                 let modulo = Expr::Call(Func::Mod, vec![n.clone(), e.clone()]);
-                let abs = Expr::Call(Func::Abs, vec![n]);
-                Ok(Formula::And(vec![mk(vec![modulo, Expr::Num(0.0)], vec![Rel::Eq]), mk(vec![Expr::Num(1.0), e, abs], vec![Rel::Le, Rel::Le])]))
+                let names = |e: &Expr| {
+                    let mut v = Vec::new();
+                    e.collect_vars(&mut v);
+                    !v.is_empty()
+                };
+                // d ≤ |n| は n ≠ 0 なら自動で成り立つが、約数を数える範囲（Σ_{d ∣ 12} の d）になるので、d に文字があれば残す。
+                // n = 0 は約数に限りが無いので、上の端を 10¹⁸·0^|n| だけ上げる
+                let (mut exprs, mut rels) = (vec![Expr::Num(1.0), e.clone()], vec![Rel::Le]);
+                if names(&e) {
+                    let abs = Expr::Call(Func::Abs, vec![n.clone()]);
+                    let bin = |op, a: Expr, b: Expr| Expr::Bin(op, Box::new(a), Box::new(b));
+                    let lift = bin(BinOp::Mul, Expr::Num(1e18), bin(BinOp::Pow, Expr::Num(0.0), abs.clone()));
+                    exprs.push(if matches!(n, Expr::Num(v) if v != 0.0) { abs } else { bin(BinOp::Add, abs, lift) });
+                    rels.push(Rel::Le);
+                }
+                Ok(Formula::And(vec![mk(vec![modulo, Expr::Num(0.0)], vec![Rel::Eq]), mk(exprs, rels)]))
             }
             (_, Some('∈')) => {
                 self.next();

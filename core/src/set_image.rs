@@ -4,6 +4,7 @@ use crate::coords::{evaluate_map, refine_mapped};
 use crate::equation::{self, Plot, Space};
 use crate::eval::{self, Params, Program, ProgramSet};
 use crate::interval::{Dec, Interval};
+use crate::line_set::{LineSet, Span};
 use crate::logic::Op;
 use crate::mesh::{self, Domain, Mesh};
 use crate::parser::{BinOp, Chain, Expr, Formula, Rel};
@@ -23,8 +24,67 @@ pub struct Image {
     boundary: Option<Box<Boundary>>,
     /// 入力が 1 つで、条件が「かつ」1 つのときの入力の条件（点の列・曲線の閉包。文書 11 の PT3）
     single: Option<Box<Single>>,
+    /// 入力が 1 つのとき、条件を数直線の点と区間として解く式（文書 26 の SN4）
+    line: Option<Box<Line>>,
     /// 閉包の行（`@cl(⦃…⦄)`。点の列には集積点を、曲線には開いた端に加わる点・線分を足す。文書 11 の PT3）
     closure: bool,
+}
+
+/// [`Image::line`]: 変数は座標の 1 つ目で、スライダーは数にしてある
+struct Line {
+    clauses: Vec<Vec<crate::logic::Lit>>,
+    /// 「かつ」ごとの、1 次の条件から決めた範囲
+    bounds: Vec<(Option<f64>, Option<f64>)>,
+    /// 「かつ」ごとの、1 次の条件だけか（範囲の端がそのまま集合の端）
+    linear: Vec<bool>,
+    /// 要素の式が 1 つで、入力そのものでない: その式（像の端を [`crate::line_set::image`] で決める）
+    map: Option<Expr>,
+    var: String,
+}
+
+impl Line {
+    /// 条件を解いて、点と区間の並びにする。`dom` はk 番目の「かつ」を調べる範囲（None は空）。戻り値の 2 つ目は決められなかった区間
+    fn solve(&self, s: &crate::line_set::signs::Solver, dom: &dyn Fn(usize) -> Option<(f64, f64)>, terms: usize) -> (LineSet, Vec<(f64, f64)>) {
+        let mut spans = Vec::new();
+        let mut unknown = Vec::new();
+        for (k, c) in self.clauses.iter().enumerate() {
+            let Some(d) = dom(k).filter(|d| d.0 <= d.1) else { continue };
+            let (set, more) = crate::line_set::solve_in(s, std::slice::from_ref(c), d, terms);
+            spans.extend(set.spans);
+            unknown.extend(more);
+        }
+        let mut set = LineSet::of(spans, &|x| s.tol(x));
+        set.complete = unknown.is_empty() && !s.sampled.get();
+        (set, unknown)
+    }
+
+    /// 要素が数 1 つの集合の、見えている所（`view` は横の表示範囲。少し外まで）
+    fn visible(&self, view: (f64, f64), terms: usize) -> LineSet {
+        use crate::line_set::image::{image, FAR};
+        use crate::line_set::signs::Solver;
+        let pad = 0.01 * (view.1 - view.0);
+        let (lo, hi) = (view.0 - pad, view.1 + pad);
+        let params = Params::new();
+        let mut solver = Solver::new(&self.var, &params, hi - lo);
+        let Some(f) = &self.map else {
+            // 端のちょうど外の点・端も分かるように、範囲の条件の端は少し広く取る。1 次の条件だけなら、端が見えていなくても端まで描く
+            let dom = |k: usize| {
+                let ((a, b), exact) = (self.bounds[k], self.linear[k]);
+                let wide = |v: f64| 1e-3 * (hi - lo).max(v.abs() * 1e-6);
+                let (a, b) = (a.map(|v| v - wide(v)), b.map(|v| v + wide(v)));
+                Some(if exact { (a.unwrap_or(lo), b.unwrap_or(hi)) } else { (a.map_or(lo, |v| lo.max(v)), b.map_or(hi, |v| hi.min(v))) })
+            };
+            return self.solve(&solver, &dom, terms).0;
+        };
+        solver.near = 32.0_f64.max(2.0 * view.0.abs().max(view.1.abs()));
+        let wide = |v: f64| 1e-3 * v.abs().max(1.0);
+        let dom = |k: usize| {
+            let b = self.bounds[k];
+            Some((b.0.map_or(-FAR, |v| v - wide(v)).max(-FAR), b.1.map_or(FAR, |v| v + wide(v)).min(FAR)))
+        };
+        let (t, unknown) = self.solve(&solver, &dom, terms);
+        image(&solver, f, &t, &unknown, (lo, hi))
+    }
 }
 
 /// [`Image::single`]
@@ -78,6 +138,8 @@ struct Boundary {
 struct Part {
     source: Option<Plot>,
     bounds: [(Option<f64>, Option<f64>); 3],
+    /// 入力側の線の区間（[`Image::line`] を解いたもの）
+    spans: Vec<Span>,
 }
 
 impl Image {
@@ -231,12 +293,21 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
             }
         }
         let (lo, hi) = linear_bounds(&linear, &coords, &consts)[0];
-        let sequence = integer && equation::coord_index(&names[0]).is_none();
+        // 数直線の {x² ∣ x ∈ ℤ} は、座標の名前でも点の列（名前で図を変えない）
+        let sequence = integer && (equation::coord_index(&names[0]).is_none() || items.len() == 1);
         (ok && (sequence || !integer)).then(|| Box::new(Single { conds, lo, hi, sequence, filtered }))
     } else {
         None
     };
+    let line = if names.len() == 1 && color_item.is_none() {
+        let sequence = single.as_ref().is_some_and(|s| s.sequence);
+        line_of(&items, &names[0], &clauses, sequence, &prepare, &coords, &consts, &mut record)?
+    } else {
+        None
+    };
     let mut parts = Vec::new();
+    // 入力 1 つの条件を数直線の上で解いたものは、点・区間を [`build`] で作る
+    let clauses = if line.is_some() { Vec::new() } else { clauses };
     // 点の列は、項を添字の順に [`build`] で計算する（枝を作らない）
     let clauses = if single.as_ref().is_some_and(|s| s.sequence) { Vec::new() } else { clauses };
     'clause: for clause in clauses {
@@ -286,6 +357,7 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
             parts.push(Part {
                 source: None,
                 bounds: [(None, None); 3],
+                spans: Vec::new(),
             });
             break;
         }
@@ -300,7 +372,7 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
         if !integers.is_empty() {
             // 整数の座標は、範囲の中の整数 k ごとの x = k の枝にする（#146 #147）。sin(π x) = 0 の曲線の交わりでは、
             // 開区間の端の整数が切り取られず、格子に乗る y = 0 との交点が消えた。範囲が分からなければ、今までの sin(π x) = 0 のまま
-            match integer_branches(&branches[0], &integers, &coords, &consts) {
+            match integer_branches(&branches[0], &integers, &mut excluded, &coords, &consts) {
                 Some(b) => branches = b,
                 None => branches[0].extend(integers.into_iter().map(|(_, c)| c)),
             }
@@ -329,6 +401,7 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
             parts.push(Part {
                 source: Some(source),
                 bounds,
+                spans: Vec::new(),
             });
         }
     }
@@ -342,8 +415,61 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
         uses,
         boundary,
         single,
+        line,
         closure: false,
     })))
+}
+
+/// 入力 1 つの条件を数直線の上で解く形にする（文書 26 の SN4）。None は今までの道:
+/// 点の列（要素が入力そのもののときを除く）と、1 次の不等式・≠ だけの条件の曲線（範囲の端がそのまま分かる）
+#[allow(clippy::too_many_arguments)]
+fn line_of(
+    items: &[Expr],
+    name: &str,
+    clauses: &[Vec<crate::logic::Lit>],
+    sequence: bool,
+    prepare: &dyn Fn(&Expr) -> Expr,
+    coords: &[String; 3],
+    consts: &Params,
+    record: &mut dyn FnMut(&str),
+) -> Result<Option<Box<Line>>, String> {
+    let itself = matches!(items, [Expr::Var(v)] if v == name);
+    // 複素数のスライダーは、数直線の条件にならない
+    if (sequence && !itself) || consts.values().any(|v| v.im != 0.0) {
+        return Ok(None);
+    }
+    let number = |e: &Expr| prepare(e).substitute(&|n| consts.get(n).map(|v| Expr::Num(v.re)));
+    let refs = coords.each_ref().map(String::as_str);
+    let mut out = Vec::new();
+    let mut bounds = Vec::new();
+    let mut exact = Vec::new();
+    let mut uses = Vec::new();
+    for c in clauses {
+        let mut linear = Vec::new();
+        let mut all = true;
+        for l in c {
+            for e in [&l.l, &l.r] {
+                uses.extend(Program::compile_with(&prepare(e), &refs, consts)?.used_params().iter().cloned());
+            }
+            let (a, b) = (number(&l.l), number(&l.r));
+            let one = affine(&a, coords, consts).is_some() && affine(&b, coords, consts).is_some();
+            all &= one;
+            if one && l.op != Op::Ne {
+                let rel = if l.op == Op::Eq { Rel::Eq } else if l.op == Op::Lt { Rel::Lt } else { Rel::Le };
+                linear.push(chain(a, rel, b));
+            }
+        }
+        out.push(c.iter().map(|l| crate::logic::Lit { l: number(&l.l), op: l.op, r: number(&l.r) }).collect());
+        bounds.push(linear_bounds(&linear, coords, consts)[0]);
+        exact.push(all);
+    }
+    let count = |op: Op| clauses.iter().map(|c| c.iter().filter(|l| l.op == op).count()).max().unwrap_or(0);
+    if items.len() > 1 && exact.iter().all(|&e| e) && count(Op::Eq) == 0 && count(Op::Ne) <= 3 {
+        return Ok(None);
+    }
+    uses.iter().for_each(|n| record(n));
+    let map = (items.len() == 1 && !itself).then(|| number(&items[0]));
+    Ok(Some(Box::new(Line { clauses: out, bounds, linear: exact, map, var: coords[0].clone() })))
 }
 
 /// 1 対 1 のアフィン写像の像なら、入力側の所属の式（[`Image::boundary`]）。等式を含む条件（曲線・点）は作らない
@@ -464,9 +590,23 @@ fn integer_coord(e: &Expr, coords: &[String; 3]) -> Option<usize> {
 }
 
 /// 整数の座標ごとに、範囲（ほかの 1 次の条件）の中の整数 k の枝 {x = k, 残りの条件に x = k を入れたもの} を作る。
-/// 数だけになった条件はその場で確かめる（−3 < x の x = −3 は捨てる）。範囲が分からない・枝が 2,000 を超えるなら None
-fn integer_branches(chains: &[Chain], integers: &[(usize, Chain)], coords: &[String; 3], consts: &Params) -> Option<Vec<Vec<Chain>>> {
+/// 数だけになった条件はその場で確かめる（−3 < x の x = −3 は捨てる）。範囲が分からない・枝が 2,000 を超えるなら None。
+/// `excluded`（左 ≠ 右）のうち整数の座標だけのものも、ここで確かめて取り除く（枝を < と > に分けると、x = 1 と x ≠ 1 の枝が残った）
+fn integer_branches(
+    chains: &[Chain],
+    integers: &[(usize, Chain)],
+    excluded: &mut Vec<(Expr, Expr)>,
+    coords: &[String; 3],
+    consts: &Params,
+) -> Option<Vec<Vec<Chain>>> {
     const MAX_BRANCHES: usize = 2000;
+    let whole: Vec<&String> = integers.iter().map(|(i, _)| &coords[*i]).collect();
+    let known = |e: &Expr| {
+        let mut names = Vec::new();
+        e.collect_vars(&mut names);
+        names.iter().all(|n| whole.contains(&n) || consts.contains_key(n))
+    };
+    let (points, rest): (Vec<_>, Vec<_>) = std::mem::take(excluded).into_iter().partition(|(l, r)| known(l) && known(r));
     let mut branches = vec![chains.to_vec()];
     let mut done: Vec<usize> = Vec::new();
     for &(i, _) in integers {
@@ -512,6 +652,18 @@ fn integer_branches(chains: &[Chain], integers: &[(usize, Chain)], coords: &[Str
         }
         branches = next;
     }
+    *excluded = rest;
+    branches.retain(|chains| {
+        // 枝の x = k（整数の座標ごとに 1 つある）
+        let at = |n: &str| {
+            chains.iter().find_map(|c| match (c.exprs.as_slice(), c.rels.as_slice()) {
+                ([Expr::Var(v), Expr::Num(k)], [Rel::Eq]) if v == n && whole.contains(&v) => Some(Expr::Num(*k)),
+                _ => None,
+            })
+        };
+        let value = |e: &Expr| Program::compile_with(&e.substitute(&at), &[], consts).ok().map(|p| constant(&p));
+        points.iter().all(|(l, r)| matches!((value(l), value(r)), (Some(a), Some(b)) if a != b && !a.is_nan() && !b.is_nan()))
+    });
     Some(branches)
 }
 
@@ -627,6 +779,18 @@ fn source_domain(bounds: &[(Option<f64>, Option<f64>); 3], view: Domain) -> Opti
         domain.hi[axis] = hi + pad;
     }
     Some(domain)
+}
+
+/// 入力の区間の点の列（陰関数の細かさで等分。曲がる所は [`refine_mapped`] が足す）。点は同じ点 2 つ
+fn line_mesh(spans: &[Span], n: usize) -> Mesh {
+    let mut positions = Vec::new();
+    let mut put = |x: f64| positions.extend_from_slice(&crate::origin::p32([x, 0.0, 0.0]));
+    for s in spans {
+        let n = if s.is_point() { 1 } else { n.max(8) };
+        (0..=n).for_each(|k| put(if k == n { s.hi } else { s.lo + (s.hi - s.lo) * k as f64 / n as f64 }));
+        put(f64::NAN);
+    }
+    Mesh { positions, ..Default::default() }
 }
 
 /// 表示範囲の対角線（像の成分の数の次元で）
@@ -849,7 +1013,7 @@ fn curve_closure(image: &Image, s: &Single, set: &ProgramSet, ctx: &Ctx) -> (Vec
 pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
     // 元の集合（入力側）は媒介変数の空間で作る: f32 の座標から基準点を引かない。画面に描く像は screen32 で画面の基準点を引く（文書 3 の K0）
     let _param = crate::origin::Scope::param();
-    if let Some(s) = image.single.as_deref().filter(|s| s.sequence) {
+    if let Some(s) = image.single.as_deref().filter(|s| s.sequence && (image.line.is_none() || image.closure)) {
         return build_sequence(image, s, ctx);
     }
     let source_space = Space::standard();
@@ -863,7 +1027,34 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
     // 重なりの回数（文書 13 の MP0）: 2D 表示で、入力 2 つ・出力 2 つの像集合の、写した三角形（写した先の平面の点・元の点・頂点の番号）
     let count_style = ctx.multiplicity.filter(|_| ctx.flat && image.inputs == 2 && image.arity == 2 && color_set.is_none());
     let mut counted: (Vec<f64>, Vec<f64>, Vec<u32>) = Default::default();
-    for part in &image.parts {
+    // 数直線の上で解いた条件: 要素が数 1 つなら、点・区間・○ がそのまま答え。曲線なら、区間ごとに入力の点の列を作って写す
+    let mut line_holes: Vec<f64> = Vec::new();
+    let mut solved = Vec::new();
+    if let Some(line) = &image.line {
+        let terms = ctx.set_terms.clamp(10, 100_000);
+        let complete = if image.arity == 1 {
+            let set = line.visible((ctx.dom.lo[0], ctx.dom.hi[0]), terms);
+            for s in &set.spans {
+                intervals.push((s.lo, s.hi));
+                line_holes.extend([(s.lo, s.lo_open), (s.hi, s.hi_open)].into_iter().filter(|e| e.1).map(|e| e.0));
+            }
+            line_holes.dedup();
+            set.complete
+        } else {
+            let params = Params::new();
+            let reach = |b: (Option<f64>, Option<f64>)| source_domain(&[b, (None, None), (None, None)], ctx.dom).map(|d| (d.lo[0], d.hi[0]));
+            let size = reach((None, None)).map_or(10.0, |(a, b)| b - a);
+            let solver = crate::line_set::signs::Solver::new(&line.var, &params, size);
+            let (set, _) = line.solve(&solver, &|k| reach(line.bounds[k]), terms);
+            solved.extend(set.spans.iter().map(|s| Part { source: None, bounds: [(Some(s.lo), Some(s.hi)), (None, None), (None, None)], spans: vec![*s] }));
+            set.complete
+        };
+        if !complete {
+            crate::expand::add_note("ここに描いた点・区間のほかにもあるかもしれません（全部を調べきれませんでした）");
+        }
+    }
+    let parts = if image.line.is_some() { &solved } else { &image.parts };
+    for part in parts {
         let Some(dom) = source_domain(&part.bounds, ctx.dom) else {
             continue;
         };
@@ -893,6 +1084,7 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
                 }
             }
             Some(plot) => crate::build(plot, &source_ctx)?,
+            None if !part.spans.is_empty() => Built { inner: line_mesh(&part.spans, ctx.implicit_resolution), curve: true, ..Default::default() },
             None => Built {
                 inner: crate::system::points_mesh(&[[0.0; 3]]),
                 curve: true,
@@ -1008,7 +1200,8 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
         intervals.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
         let mut merged: Vec<(f64, f64)> = Vec::new();
         for (lo, hi) in intervals {
-            if let Some(last) = merged.last_mut().filter(|last| lo <= last.1) {
+            // 数直線の上で解いたものは、もうまとめてある（[0, 1) と (1, 2] をつながない）
+            if let Some(last) = merged.last_mut().filter(|last| lo <= last.1 && image.line.is_none()) {
                 last.1 = last.1.max(hi);
             } else {
                 merged.push((lo, hi));
@@ -1061,6 +1254,7 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
     let lines = if ctx.flat { crate::flat_finish(lines, true, false, 0.0) } else { lines };
     // 境界の線・白丸・黒丸（文書 11 の BD2。1 対 1 のアフィン写像の像だけ）
     let (solid, dashed, holes, marks) = match &image.boundary {
+        _ if image.line.is_some() => (Vec::new(), Vec::new(), project(&line_holes, 1, ctx), Vec::new()),
         Some(bd) if image.arity == image.inputs => boundary_lines(bd, &set, image.arity, ctx),
         _ => Default::default(),
     };
