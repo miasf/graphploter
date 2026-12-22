@@ -610,16 +610,26 @@ fn last_group(text: &str) -> Option<String> {
     Some(chars[open + 1..chars.len() - 1].iter().collect())
 }
 
-/// $\int_Af\,d\mu$ だけの行に、A の上だけの塗りを重ねる
+/// $\int_Af\,d\mu$ だけの行に、A の上だけの塗りを重ねる。ノルム・ess sup だけの行は、説明の文だけ
 fn lebesgue_row(row: &Row) -> Option<Shaped> {
     let text = row.source;
-    if !row.draw || !text.starts_with("@lebint(") && !(text.starts_with("@intset(") && text.contains("{by_")) {
+    for (head, word) in [("@lpnorm", "L^p ノルムの値"), ("@esssup(", "本質的な上限の値"), ("@essinf(", "本質的な下限の値")] {
+        if text.starts_with(head) {
+            let e = crate::parser::parse_with(text, &crate::expand::names()).ok()?;
+            if matches!(&e, Expr::Op { op, .. } if head.contains(op.as_str().trim_end_matches("on"))) {
+                crate::expand::set_kind(word.into());
+            }
+            return None;
+        }
+    }
+    if !row.draw || !text.starts_with("@lebint(") && !text.starts_with("@intset(") {
         return None;
     }
     let e = crate::parser::parse_with(text, &crate::expand::names()).ok()?;
     let defs = crate::expand::current_defs();
     let mut x = Expander::new(&defs, row.params);
-    let q = lebesgue::asked(&mut x, &e)?.ok()?;
+    let (q, kind) = lebesgue::painted(&mut x, &e)?;
+    crate::expand::set_kind(kind.into());
     Some(Shaped::Over(lebesgue::draw::scene(row, &mut x, &q)))
 }
 

@@ -536,6 +536,11 @@ pub(in crate::views::measure) fn riemann_note(text: &str, params: &Params) {
     if matches!(*body, Expr::Binder { .. }) {
         return;
     }
+    // 𝟏_ℚ を使う関数の幕は描けない（種類が「積分の値」だと、画面が「∫ 積分を描く」を始めて誤りになる）
+    if super::mentions_rational(&body, 0) {
+        crate::expand::set_kind("有理数の点を除いた積分の値".into());
+        return;
+    }
     let note = crate::expand::isolated(|| {
         let defs = crate::expand::current_defs();
         let mut x = Expander::new(&defs, params);

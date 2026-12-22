@@ -1692,7 +1692,8 @@ class Converter {
     const p = new Converter(sup).run()
     const over = bracketSpan(sub, k, ['('])
     if (!over) return ` @lpnorm(${inner},${p}) `
-    const set = lineSetText(over.inner, false)
+    // 平面の L^2([0,1]×[0,1]) は、区間の直積
+    const set = lineSetText(over.inner, false) ?? (over.inner.includes('\\times') && over.inner.includes('[') ? setText(over.inner) : null)
     return set !== null ? ` @lpnormon(${inner},${p},${set}) ` : ` @lpnorm(${inner},${p},${new Converter(over.inner).run()}) `
   }
 
@@ -3854,7 +3855,8 @@ function measureDifferentialAfter(toks: Token[], start: number): MeasureDifferen
       const inner = span?.inner.filter((x) => !SPACES.has(x)) ?? []
       return inner.length === 1 && (/^[a-z]$/.test(inner[0]) || DIFF_GREEK.has(inner[0])) ? inner[0] : null
     }
-    if (MEASURE_LETTERS.has(head)) {
+    // 乱数の分布 dP_X も
+    if (MEASURE_LETTERS.has(head) || (head === 'P' && toks[q + 1] === '_')) {
       const after = head === '\\#' ? q + 1 : limitsAt(toks, q).k
       const span = bracketSpan(toks, after, ['('])
       const v = single(span)
@@ -9128,6 +9130,20 @@ export function namedFigureLatex(latex: string): string | null {
 }
 
 /**
+ * 右辺が、区間で書いた数直線の集合か: `[0,1]\cup[2,3]`・`(0,1]`・`[0,1]\setminus\mathbb{Q}` と、∫_A の範囲に使える数 2 つの並び `[0,1]`
+ * （文書 28 の RL5。計算エンジンの `measure.rs` の `of_intervals`・`lebesgue.rs` の `interval_row` と同じ形）
+ */
+function writtenLineSet(rest: Token[]): boolean {
+  const toks = rest.filter((t) => t !== '\\left' && t !== '\\right')
+  if (toks.some((t) => ['\\cup', '\\cap', '\\setminus'].includes(t))) return lineSetText(rest, false) !== null
+  if (toks[0] !== '[' && toks[0] !== '(') return false
+  // 括弧 1 組だけ: (0,1) は点なので、丸括弧どうしは除く
+  const last = toks[toks.length - 1]
+  const one = splitTop(rest.slice(rest[0] === '\\left' ? 2 : 1, rest[0] === '\\left' ? -2 : -1), (t) => t === ',').length === 2
+  return one && ((toks[0] === '[' && (last === ']' || last === ')')) || last === ']')
+}
+
+/**
  * 行が集合の定義（図形の名前の行 `C: x^2+y^2=1`・`C = \{(x,y)\mid …\}`）なら、範囲の名前（[`regionNameOf`] の形 C・C_1）と集合の LaTeX。
  * 範囲の欄が空の ∮_C は、計算エンジンがこの定義を引く（AB2c）。画面は、この名前の欄を隠し、積分の分類にこの集合を使う（2026-12-09 の AB4）
  */
@@ -9138,8 +9154,9 @@ export function sheetSetDefinition(latex: string): { name: string; set: string }
     if (eq <= 0) return null
     const name = regionNameOf(toks[0] === '{' && toks[eq - 1] === '}' ? toks.slice(1, eq - 1) : toks.slice(0, eq))
     const rest = toks.slice(eq + 1)
-    if (name === null || !(rest[0] === '\\{' || (rest[0] === '\\left' && rest[1] === '\\{'))) return null
-    return { name, set: joinToks(rest) }
+    if (name === null) return null
+    const braces = rest[0] === '\\{' || (rest[0] === '\\left' && rest[1] === '\\{')
+    return braces || writtenLineSet(rest) ? { name, set: joinToks(rest) } : null
   } catch {
     return null
   }

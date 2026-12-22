@@ -54,6 +54,8 @@ check('Σ f(k/n)/n', keepsExact(over, plain(raw`\frac1n\sum_{k=1}^{n}f\left(\fra
 check('ζ を使う Σ', keepsExact(over, plain(raw`\sum_{k=1}^{n}f\left(\zeta_k\right)\Delta x_k`)), false)
 check('R(f,Δ)', keepsExact(over, plain(raw`R\left(f,\Delta\right)`)), false)
 check('上積分', keepsExact({ feature: 'darboux', over: true }, '@upint(x,0,1)(x)'), true)
+check('∫_A f dμ', keepsExact({ feature: 'measure', over: true }, '@lebint([0,1];mu)(x)'), true)
+check('測度の定義', keepsExact({ feature: 'measure', over: false }, 'mu=2{lambda}'), false)
 check('ほかの機能', keepsExact({ feature: 'data', over: true }, 'x'), false)
 
 // 4. キーとサンプル

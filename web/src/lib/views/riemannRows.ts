@@ -42,5 +42,7 @@ export function sumRows(view: RiemannView, method: RiemannMethod, taken: readonl
 export function keepsExact(scene: Pick<SceneHead, 'feature' | 'over'>, source: string): boolean {
   // 上積分・全変動・量が近づく極限などの値は、厳密値の道も計算できる（core/src/views/darboux.rs の exact_form・netlimit/exact.rs）
   if (scene.feature === 'netlimit' || scene.feature === 'darboux') return true
+  // μ(A)・∫_A f dμ の行に重ねた絵（core/src/views/measure.rs の exact_form）。測度の定義・a.e. の行（重ねた絵ではない）には、値が無い
+  if (scene.feature === 'measure') return scene.over
   return scene.feature === 'riemann' && scene.over && !/\{Delta\}|_\(|\{partition\}|@choice|@nodes/.test(source)
 }
