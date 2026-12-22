@@ -29,6 +29,7 @@
 | SN3（束縛の名前） | まだ | |
 | SN4（数直線の芯） | まだ | |
 | SN5（有限集合・区間の読み） | まだ | |
+| SN5a（数の集合の行） | 実装中（2026-12-22、手元 `sn5a`） | 利用者の依頼（12-22） |
 | SN6（所属） | まだ | |
 | SN7（量化の範囲の種類） | まだ | |
 | SN8（縁に乗る曲線・領域と点の和） | まだ | |
@@ -118,6 +119,10 @@ cd core && cargo run --profile fasttest --example row_digest -- rows.tsv 出力.
 まだ
 
 #### SN5
+
+まだ
+
+#### SN5a
 
 まだ
 
@@ -484,6 +489,40 @@ impl LineSet { pub fn union(..); pub fn inter(..); pub fn complement(..); pub fn
 - **テスト**（`core/tests/set_reading.rs`・`web/src/lib/latexSets.test.ts`）: 行 $\{2\}$ は点 1 つ／$A=\{2\}$ で $2\in A$ 真・$3\in A$ 偽・$A+1$ は 3／$\{(0,0)\}\cup\{(x,y)\mid(x-2)^2+y^2<1\}$ は左右を替えても同じ／$\{0,1\}\times\{0,1,2\}$ は 6 点／$\{0,2\}\times[0,1]$ は長さ 1 の縦の線 2 本／$[-1,1]\times(0,3]$ は下の辺だけ破線の長方形／$S=\{2,2+10^{-18}\}$ は「2 個」／$\{1,2,3\}\times\{4,5,6\}$ は 9 点（印の無い行は外積 $(-3,6,-3)$ のまま）／行 $\{1,2,3\}$ は数直線の 3 点（印の無い行は矢印）／$A=\{1,2,3\}$ の $A+1$ は $\{2,3,4\}$・$A\cdot(1,0,0)$ は案内つきの誤り／$\{1,3\}\cup\{5\}$ は数直線の 3 点／$[0,1]\cup[2,3]$ は線 2 本・○ なし／$A=[0,2]$, $B=[1,3]$ で $A\setminus B=[0,1)$・$A\triangle B=[0,1)\cup(2,3]$・$A\cap B=[1,2]$・$A^c$ は $(-\infty,0)\cup(2,\infty)$／$\{(m,n)\mid m,n\in\{0,1,2\}\land m\ne n\}$ は 6 点／印の無い行は今の図のまま（5 本）／行 $(0,1)$ は点・`read=interval` なら長さ 1 の線と ○ 2 つ・$A=(0,1)$ を区間にすると $0.5\in A$ 真・$0\in A$ 偽／$(3,1)$ を区間にすると空集合の注
 - **手元で見る式**: 上の全部と、保存した図（12-22 より前のもの）を開いて変わらないこと
 - **壊してはいけないもの**: Desmos の範囲の波括弧 $y=x^2\{0<x\le1\}$、小数部分 $\{x\}$、印の無い行の `brace_list` の矢印（FN0）、`core/tests/catalog_reading_rd5.rs`
+
+### SN5a: 数の集合だけの行（$\mathbb R$・$\mathbb C$・$\mathbb Q$・$\mathbb Z$・$\mathbb N$ と、その冪・積）
+
+利用者の依頼（2026-12-22）: $\mathbb R$ は $x$ 軸、$\mathbb R^2$ は $xy$ 平面、$\mathbb R^3$ は空間そのもの。ほかの数の集合も、単体の行も同じ考えで。SN5 より先に手元で作る。
+
+**今の様子**（`c96d9e9b` で画面を見た）: $\mathbb R$・$\mathbb C$ は 2D で全面を塗り、3D では三角形 0 個で何も出ない。$\mathbb Z$・$\mathbb N$ は縦線（3D は面）。$\mathbb Q$ は「描けません」。$\mathbb R^2$・$\mathbb R^3$・$\mathbb Z^2$・$\mathbb C^2$・$\mathbb R\times\mathbb Z$・$\mathbb Z\times\mathbb N$ は「ここで式が終わるはずです」、$A=\mathbb R^2$ は「ここに値が必要です」。
+
+**決めごと**
+
+- 行の全体が、数の集合（略記 $\mathbb R_{>0}$・$\mathbb R_{\ge0}$・$\mathbb R^{\pm}$・$\mathbb Z_{\ge0}$・$\mathbb Z^+$・$\mathbb N_0$ なども）の、自然数の冪と $\times$ の積だけのとき。因子を左から $x,y,z$ の軸に置く。$\mathbb C$ は軸 2 本（実部・虚部）。余った軸は 0
+- 因子 1 つの形は 3 種類: **線**（$\mathbb R$・半直線。含まない端は ○・含む端は ●）、**点の列**（$\mathbb Z$・$\mathbb N$）、**詰まった点**（$\mathbb Q$）。積の絵は形の積で決まる
+
+| 行 | 絵 |
+|---|---|
+| $\mathbb R$・$\mathbb R_{>0}$・$\mathbb R_{\ge0}$ | $x$ 軸の上の太い線・半直線（原点に ○・●）。2D でも 3D でも |
+| $\mathbb R^2$・$\mathbb C$ | $xy$ 平面。2D は薄い塗り、3D は $z=0$ の薄い面 |
+| $\mathbb R^3$・$\mathbb C\times\mathbb R$ | 表示範囲の箱をごく薄く塗った立体。2D は $z=0$ の切り口（平面の全体）と注 |
+| $\mathbb Z$・$\mathbb N$・$\mathbb N_0$ | $x$ 軸の上の点。$\mathbb N$ は 1 から（説明に「1 から」と書く） |
+| $\mathbb Z^2$・$\mathbb Z^3$・$\mathbb Z\times\mathbb N$ | 格子の点 |
+| $\mathbb R\times\mathbb Z$・$\mathbb Z\times\mathbb R$ | 水平の線の列・垂直の線の列 |
+| $\mathbb R^2\times\mathbb Z$・$\mathbb Z\times\mathbb R^2$ | 平行な面の列 |
+| $\mathbb Z^2\times\mathbb R$ | 平行な柱の線 |
+| $\mathbb Q$・$\mathbb Q^2$・$\mathbb Q\times\mathbb Z$・$\mathbb Q\times\mathbb R$ | 分母が $q$ 以下の点（$\times\mathbb R$ は線）を出し、その後ろに詰まり方を示す薄い線・面（閉包）。⚙ で分母の上限（はじめは表示範囲で決める）と「閉包を重ねる」の入り切り。説明に「どの区間にも詰まっている。描いたのは分母 $q$ 以下の $n$ 個」 |
+
+- 軸が 4 本以上（$\mathbb C^2$・$\mathbb R^4$）は、誤りの文で「4 次元なので、そのままは描けません」と言い、書き方を案内する
+- 点が多い表示範囲（$\mathbb Z^3$ の広い箱・$\mathbb Q^2$ の大きい分母）でも数に上限を付けず、時間で区切って描き足す。点の間隔が画面で 2 px より詰まるときは、間引かずに薄い塗りに替えて「点の間隔が画面より細かい」と書く
+- 表示範囲を動かしたら、無限に続くように描き直す。線・面・箱の縁は表示範囲で切れているだけで、端の印を付けない
+- **保存した行は今のまま**（D1 の (b)）。$\mathbb R$・$\mathbb C$・$\mathbb Z$・$\mathbb N$ と 1 つの略記だけの行は、新しい行の印 `view.line`（SN5 が使うのと同じ印。ここで先に作る。新しく書いた行・打ち直した行に付き、読み込んだ行には付けない）がある行だけ新しい絵。今は誤りになる行（$\mathbb Q$・冪・積）は印が無くても新しい絵
+- 名前つきの $A=\mathbb R$・$A=\mathbb R^2$・$A=\mathbb Z\times\mathbb R$ も同じ絵。ほかの行の $x\in A$・$(x,y)\in A$・$A\cap\{\dots\}$ は今までどおり（$\mathbb R^2$ などの積の名前も使えるように）
+- $x\in\mathbb R$ の行・$\{(x,y)\in\mathbb R^2\mid\dots\}$・$\mathbb R/\mathbb Z$・$\mathbb R^2/\mathbb Z^2$・$f\colon\mathbb R\to\mathbb R$ は変えない。$\mathbb R\setminus\mathbb Z$ などの演算は SN5
+
+**触る所**: 新しい `core/src/views/numbers.rs`（`Scene` を返す。`views/mod.rs` の表に行を足す）、`latex.ts` の行の全体の冪・積の読み、`equation.rs`・`logic.rs` は名前の定義の右辺の所だけ、`web/src/lib/views/` の ⚙ 1 つ、印は `App.svelte`・`ExpressionItem.svelte` の行を作る・打つ所。SN2（`bound.rs`・量化）と SN4（`line_set.rs`・`set_image.rs`）が触る関数は触らない
+
+**テスト**（`core/tests/view_numbers.rs`・`web/src/lib/latexSets.test.ts`）: 表の全部の行で、線・面の位置と点の座標を手で数えた値と比べる（$\mathbb Z$ は $[-3,3]$ で 7 点、$\mathbb N$ は 3 点、$\mathbb N_0$ は 4 点、$\mathbb Q\cap[0,1]$ の分母 8 以下は 23 点で 0 と 1 は 1 回ずつ・$\frac24$ は $\frac12$ と同じ点、$\mathbb Z^2$ は $[-2,2]^2$ で 25 点）／2D と 3D の両方／$\mathbb R\times\mathbb Z$ と $\mathbb Z\times\mathbb R$ は違う絵／$\mathbb R_{>0}$ は ○・$\mathbb R_{\ge0}$ は ●／表示範囲が負だけのとき $\mathbb N$ は 0 点で、注が出る／$A=\mathbb R^2$ の後の $(1,2)\in A$ は真／印の無い $\mathbb R$・$\mathbb Z$ は今の絵のまま／上の「変えない」の行が全部、前と同じ
 
 ### SN6: 所属を 1 つに
 
