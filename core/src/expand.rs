@@ -2164,6 +2164,9 @@ pub(crate) enum Val {
     Fn { arity: usize, body: Expr },
 }
 
+/// ∇ の相手の関数が無い誤りの頭（[`Expander::bin_flat`] が、成分の数の誤りより先に出す）
+const NO_FUNCTION: &str = "∇ の相手の関数";
+
 /// 仮引数の名前
 pub(crate) fn arg_name(k: usize) -> String {
     format!("#{k}")
@@ -2887,7 +2890,7 @@ impl<'a> Expander<'a> {
                 let deep = |v: &Val| matches!(v, Val::S(Expr::Tuple(t)) if t.len() == 3);
                 let retry = !self.flat_gradient && deep(&va) != deep(&vb);
                 match self.bin(*op, va, vb, e) {
-                    Err(err) if retry => self.bin_flat(*op, a, b, e).ok_or(err)?,
+                    Err(err) if retry => self.bin_flat(*op, a, b, e, err)?,
                     v => v?,
                 }
             }
@@ -6407,9 +6410,6 @@ impl<'a> Expander<'a> {
         self.integral(var, &[Expr::Num(0.0), Expr::Var(var.to_string())], &f)
     }
 
-    /// 領域の上の重積分 `@intset((x, y), 条件…)(中身)`。条件を「変数 ≤ 式」の形の範囲に分け、
-    /// 内側の変数の範囲が外側の変数だけで決まる順番を探して、累次積分にする。範囲の形にならない条件（x² + y² ≤ 1 など）は、
-    /// 中身に「条件の外では 0」を掛けた近似にする（境目で値が飛ぶので、誤差は 10⁻² ほど）
     /// 今展開している関数の定義の、引数の名前（定義の外・引数の無い定義では None）
     fn formal_args(&self) -> Option<&'a [String]> {
         match self.defs.get(self.stack.last()?) {
@@ -6448,22 +6448,29 @@ impl<'a> Expander<'a> {
                 }
             }
             _ => {
-                let formal = self.formal_args().map_or(3, |f| f.len());
+                // 関数の引数の数。式（値の定義も）なら、z を使うかで見る
                 let arity = match arg {
-                    Expr::Apply { args, .. } => args.len(),
-                    Expr::Var(name) => function_arity_in(self.defs, name).unwrap_or(formal),
-                    _ => formal,
+                    Expr::Apply { args, .. } => Some(args.len()),
+                    Expr::Var(name) => match self.defs.get(name) {
+                        Some(Def::Function { args, .. }) => Some(args.len()),
+                        _ => None,
+                    },
+                    _ => None,
                 };
+                // 引数に無い x, y, z が本体に残っていれば、それで微分する（F(t) = ∇(x² + y²)）
                 let free = ["x", "y", "z"].iter().any(|c| v.uses_var(c));
-                let coords = self.coordinates(if free { 0 } else { arity });
-                let arity = match arg {
-                    Expr::Apply { .. } | Expr::Var(_) => arity,
-                    _ if v.uses_var(&coords[2]) => 3,
-                    _ => 2,
-                };
+                let formal = self.formal_args().map_or(0, |f| f.len());
+                let coords = self.coordinates(if free { 0 } else { arity.unwrap_or(formal) });
+                let arity = arity.unwrap_or(if v.uses_var(&coords[2]) { 3 } else { 2 });
                 (coords.iter().map(|c| diff(v, c)).collect::<Result<Vec<_>, _>>()?, arity)
             }
         };
+        // 定義の無い名前の ∇q を 0 とみて、黙って (x, y) − h∇q = (x, y) にしない
+        if let (true, Expr::Var(q)) = (self.flat_gradient, arg) {
+            if self.defs.get(q).is_none() && !self.params.contains_key(q) && definable(q) && !q.starts_with('#') {
+                return Err(format!("{NO_FUNCTION} {q} がありません（{q}(x, y) = … の行を足してください）"));
+            }
+        }
         if self.flat_gradient && arity <= 2 {
             items.truncate(2);
         }
@@ -6471,8 +6478,8 @@ impl<'a> Expander<'a> {
     }
 
     /// 2 成分と 3 成分で合わなかった二項演算を、2 変数の $\nabla f$ を 2 成分にして計算し直す（$(x, y) - h\nabla f(x, y)$・
-    /// $H^{-1}\nabla f(x, y)$。文書 25 の FV4）。それでも合わなければ None（元の誤りを出す）
-    fn bin_flat(&mut self, op: BinOp, a: &Expr, b: &Expr, whole: &Expr) -> Option<Val> {
+    /// $H^{-1}\nabla f(x, y)$。文書 25 の FV4）。それでも合わなければ、元の誤り `err`（∇ の相手の関数が無いときは、そのこと）
+    fn bin_flat(&mut self, op: BinOp, a: &Expr, b: &Expr, whole: &Expr, err: String) -> Result<Val, String> {
         let depth = self.stack.len();
         self.flat_gradient = true;
         let out = (|| {
@@ -6481,9 +6488,12 @@ impl<'a> Expander<'a> {
         })();
         self.flat_gradient = false;
         self.stack.truncate(depth);
-        out.ok()
+        out.map_err(|e: String| if e.starts_with(NO_FUNCTION) { e } else { err })
     }
 
+    /// 領域の上の重積分 `@intset((x, y), 条件…)(中身)`。条件を「変数 ≤ 式」の形の範囲に分け、
+    /// 内側の変数の範囲が外側の変数だけで決まる順番を探して、累次積分にする。範囲の形にならない条件（x² + y² ≤ 1 など）は、
+    /// 中身に「条件の外では 0」を掛けた近似にする（境目で値が飛ぶので、誤差は 10⁻² ほど）
     /// 勾配・発散・回転・ラプラシアン（座標は x, y, z）。中身が関数の名前なら、座標に当てはめる
     fn vector_operator(&mut self, op: &str, arg: &Expr) -> Result<Expr, String> {
         use crate::diff::{add, diff, sub};
@@ -11040,14 +11050,6 @@ pub fn function_arity(name: &str) -> Option<usize> {
                 _ => None,
             }
         }
-        _ => None,
-    }
-}
-
-/// 関数の定義 `f(x, y) = …` の引数の数（ほかの定義なら None）
-fn function_arity_in(defs: &Defs, name: &str) -> Option<usize> {
-    match defs.get(name) {
-        Some(Def::Function { args, .. }) => Some(args.len()),
         _ => None,
     }
 }

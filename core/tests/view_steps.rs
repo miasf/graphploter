@@ -51,7 +51,7 @@ fn descent_in_a_narrow_valley() {
         assert!((y - w).abs() <= 1e-12 * w, "{k}");
     }
     assert_eq!((ys.len(), s.graphs[0].log), (21, [false, false]));
-    assert!(notes(&s).contains("この先") && notes(&s).contains("収束"), "{}", notes(&s));
+    assert!(notes(&s).contains("この先") && notes(&s).contains("(0, 0) に収束"), "{}", notes(&s));
 }
 
 #[test]
@@ -141,7 +141,7 @@ fn expanded(rows: &[&str], text: &str, at: [f64; 3]) -> Vec<f64> {
 #[test]
 fn the_gradient_has_two_components_only_beside_a_plane_vector() {
     // f = x²y + y²: ∇f = (2xy, x² + 2y)。(2, 3) で (12, 10)
-    let rows = ["f(x,y)=x^2 y+y^2", "g(x,y,z)=x y z", "V=@grad f", "L(a,b)=a^2 b"];
+    let rows = ["f(x,y)=x^2 y+y^2", "g(x,y,z)=x y z", "V=@grad f"];
     let at = [2.0, 3.0, 5.0];
     let v = |t: &str| expanded(&rows, t, at);
     // 単独・3 成分の相手: 今までどおり 3 成分
@@ -155,6 +155,11 @@ fn the_gradient_has_two_components_only_beside_a_plane_vector() {
         assert_eq!(v(t), [13.0, 12.0], "{t}");
     }
     assert_eq!(v("⟦0,1;1,0⟧ @grad f(x,y)"), [10.0, 12.0]);
+    // 定義の無い名前を 0 とみない
+    let _d = install(Defs::parse("", &Params::new()));
+    let e = graph_core::parser::parse("(1,2)+@grad q").unwrap();
+    assert!(graph_core::expand::expand(&e, &Params::new()).unwrap_err().contains("関数 q がありません"));
+    drop(_d);
     // 3 変数の関数は 2 成分にしない（黙って z の向きを捨てない）
     let _d = install(Defs::parse(&rows.join("\n"), &Params::new()));
     for t in ["(1,2)+@grad g", "(1,2)+@grad g(x,y,1)", "(1,2)+@grad (x z)"] {
@@ -285,7 +290,9 @@ fn maps_of_one_two_and_three_components() {
     // 点をまるごと受ける写像 G(𝐱) = A𝐱/2（引数 1 つ）
     let s = Sheet::new(&["A=⟦0,-1;1,0⟧", "G({vec_x})=A {vec_x}/2", "@orbit (G,(4,0),3)"]);
     assert_eq!(dots(&s.scene(2), 0), [[4.0, 0.0, 0.0], [0.0, 2.0, 0.0], [-1.0, 0.0, 0.0], [0.0, -0.5, 0.0]]);
-    assert_eq!(s.read(2).unwrap().used, ["A", "G"]);
+    let mut used = s.read(2).unwrap().used;
+    used.sort_unstable();
+    assert_eq!(used, ["A", "G"]);
     // 3 成分: 順ぐりの入れ替えは周期 3
     let s = Sheet::new(&["G(x,y,z)=(y,z,x)", "@orbit (G,(1,2,3),7)"]).solid().scene(1);
     assert_eq!(dots(&s, 0)[..4], [[1.0, 2.0, 3.0], [2.0, 3.0, 1.0], [3.0, 1.0, 2.0], [1.0, 2.0, 3.0]]);
@@ -347,7 +354,7 @@ fn a_slider_as_the_starting_point() {
 
 #[test]
 fn mistakes_say_what_to_fix() {
-    let defs = ["f(x,y)=x^2+y^2", "G(x,y)=(y,x)", "g(x)=x/2", "T(x,y)=(x,y,1)", "B(x,y)=(x,q y)", "s(x)=abs(x)"];
+    let defs = ["f(x,y)=x^2+y^2", "G(x,y)=(y,x)", "g(x)=x/2", "T(x,y)=(x,y,1)", "B(x,y)=(x,q y)", "s(x)=abs(x)", "P=[(0,1),(1,2)]"];
     for (row, want) in [
         ("@orbit (Q,(4,1),20)", "写像 Q がありません"),
         ("@orbit (G,4,20)", "引数が 2 個ですが、初めの点は 1 成分"),
@@ -360,7 +367,11 @@ fn mistakes_say_what_to_fix() {
         ("@orbit (G,(1,2,3,4),20)", "1〜3 成分"),
         ("@orbit (f,(4,1),20)", "f の値は 1 成分ですが、点は 2 成分"),
         ("@orbit (T,(4,1),20)", "T の値は 3 成分ですが、点は 2 成分"),
-        ("@orbit (B,(4,1),20)", "'q'"),
+        ("@orbit (B,(4,1),20)", "変数 'q' はここでは使えません（スライダーの行を足すか"),
+        ("@orbit (G(x,y),(4,1),20)", "写像の名前 G だけ"),
+        ("@orbit ( phi ,(4,1),20)", "写像の名前には使えません"),
+        ("@orbit (cos,1,20)", "G(x) = cos(x)"),
+        ("@orbit (G,P,20)", "点 1 つ"),
         ("{descent} (f,(4,1),20)", "descent(f, 初めの点, 歩幅, 歩数)"),
         ("{descent} (Q,(4,1),0.1,20)", "関数 Q がありません（Q(x, y) = …"),
         ("{descent} (G,(4,1),0.1,20)", "orbit(G, 点, 歩数)"),
@@ -368,11 +379,11 @@ fn mistakes_say_what_to_fix() {
         ("{descent} (f,(4,1),0,20)", "歩幅が 0"),
         ("{descent} (f,(4,1),0.1,0.5)", "0 以上の整数"),
         ("{descent} (f,(4,i),0.1,5)", "実数"),
-        ("{descent} (x^2+y^2,4,0.1,20)", "'y'"),
+        ("{descent} (x^2+y^2,4,0.1,20)", "式に y がありますが、初めの点は 1 成分"),
     ] {
         let mut all = defs.to_vec();
         all.push(row);
-        let e = Sheet::new(&all).error(6);
+        let e = Sheet::new(&all).error(7);
         assert!(e.contains(want), "{row}: {e}");
     }
     // 定義域の外・0 での割り算は、そこまで描いて言う: 5 → √(5 − 2) → √(√3 − 2) が無い

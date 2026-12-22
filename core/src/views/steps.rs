@@ -329,7 +329,9 @@ fn point_text(p: &P3, d: usize, complex: bool) -> String {
 /// 行く先の文
 fn fate_text(w: &Walk, steps: usize, complex: bool) -> String {
     let ahead = |k: usize| if k > steps { "この先 " } else { "" };
-    let to = |p: &P3| point_text(p, w.d, complex);
+    // 丸めの残り（8.9×10^−16 など）は 0 と書く
+    let dust = 1e4 * f64::EPSILON * w.first;
+    let to = |p: &P3| point_text(&p.map(|v| if v.abs() <= dust { 0.0 } else { v }), w.d, complex);
     let end = [w.state[0], w.state[1], w.state[2]];
     match w.fate {
         Some(Fate::Fixed(0)) => "初めの点が動きません（動かない点です）".into(),
@@ -371,6 +373,9 @@ struct Start {
 
 fn start(row: &Row, arg: &Arg) -> Result<Start, String> {
     let parts = row.exprs(&arg.text)?;
+    if parts.iter().any(|p| matches!(p, Expr::Tuple(_) | Expr::List(_))) {
+        return Err("初めの点は 1 つだけにしてください（点の並びではなく、(4, 1) のような点 1 つ）".into());
+    }
     if parts.len() > 3 {
         return Err(format!("初めの点は 1〜3 成分にしてください（今は {} 成分）", parts.len()));
     }
@@ -432,7 +437,16 @@ fn jacobian(field: &[Expr]) -> Result<Vec<Expr>, String> {
 }
 
 fn compiled(row: &Row, es: &[Expr], d: usize) -> Result<Vec<Program>, String> {
-    es.iter().map(|e| row.compile(e, &VARS[..d])).collect()
+    es.iter().map(|e| row.compile(e, &VARS[..d]).map_err(own_words)).collect()
+}
+
+/// 決まっていない文字の誤り「変数 'k' はここでは使えません（使える変数: #s0, #s1）」の後ろを、内部の名前を見せずに直し方にする
+/// （頭の文は、画面がスライダーを足すボタンに使うので変えない）
+fn own_words(e: String) -> String {
+    match e.split_once("（使える変数: #s0") {
+        Some((head, _)) => format!("{head}（スライダーの行を足すか、関数の引数に入れてください）"),
+        None => e,
+    }
 }
 
 /// 途中を覚える鍵。式は定義を展開したもの（[`Row::key`] には、定義の行の中身が入らない）、数はスライダーの値を入れたもの
@@ -447,8 +461,15 @@ fn key(row: &Row, what: &str, es: &[Expr], numbers: &[f64]) -> String {
 /// `orbit(G, 点, 歩数)` の行
 pub fn orbit(row: &Row) -> Result<Shaped, String> {
     let args = row.args();
-    let Some(name) = args.first().and_then(|a| bare(&a.text)) else { return Ok(Shaped::No) };
     let defs = crate::expand::current_defs();
+    let Some(name) = args.first().and_then(|a| bare(&a.text)) else {
+        // 写像を G(x, y) と書いた
+        let called = args.first().and_then(|a| a.text.split_once('(')).map(|(f, _)| super::unwritten(f)).filter(|f| crate::expand::function_arity(f).is_some());
+        return match called {
+            Some(f) if args.len() == 3 => Err(format!("1 つ目には、写像の名前 {f} だけを書いてください（orbit({f}, 初めの点, 歩数)）")),
+            _ => Ok(Shaped::No),
+        };
+    };
     let Some(arity) = crate::expand::function_arity(&name) else {
         // どこにも無い名前（行列・数列・スライダー・今までの関数でもない）だけ、何を足せばよいかを言う
         let unknown = args.len() == 3
@@ -457,6 +478,9 @@ pub fn orbit(row: &Row) -> Result<Shaped, String> {
             && defs.seq(&name).is_none()
             && !row.params.contains_key(&name)
             && row.claim(&name).is_none();
+        if args.len() == 3 && !crate::expand::definable(&name) {
+            return Err(format!("{name} は座標や定数の文字なので、写像の名前には使えません（G や F のような名前にしてください）"));
+        }
         if unknown && Func::all().any(|f| f.names().contains(&name.as_str())) {
             return Err(format!("{name} は、G(x) = {name}(x) のように自分の関数にしてから、orbit(G, …) と書いてください"));
         }
@@ -565,7 +589,10 @@ pub fn descent(row: &Row) -> Result<Shaped, String> {
     let [f] = value.as_slice() else {
         return Err(format!("勾配降下に使う関数の値は、数 1 つにしてください（今は {} 成分。点を写す写像の歩みは orbit(G, 点, 歩数)）", value.len()));
     };
-    let height = row.compile(f, &VARS[..d])?;
+    if let Some(c) = ["x", "y", "z"][d..].iter().find(|c| f.uses_var(c)) {
+        return Err(format!("式に {c} がありますが、初めの点は {d} 成分です（初めの点の成分を、変数の数にそろえてください）"));
+    }
+    let height = row.compile(f, &VARS[..d]).map_err(own_words)?;
     let slope: Vec<Expr> = VARS[..d].iter().map(|v| diff(f, v)).collect::<Result<_, _>>()?;
     let compiled_slope = || compiled(row, &slope, d);
     // 方法（初めの 1 つが行の色。小さなグラフの色も同じ順）
