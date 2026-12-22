@@ -84,8 +84,8 @@ $\lvert\Delta\rvert\to0$・$d(\Delta)\to0$ の表記そのものを一般にや�
 
 **作ったもの**
 
-- 分割の値（`core/src/views/partition.rs`・`core/tests/view_partition.rs` 14 個）: 書き方 (a)〜(d)、点・幅・一番広い幅・区間の数、軸の上の絵（一番広い区間を太く示す $\lvert\Delta\rvert$ の行も）、
-  点をつかむ（隣の点の手前まで。`InputPoint::within`）、ボタン「点を足す」「点を消す」（`Act::PutItem`・`DropItem` と `web/src/lib/views/partitionText.ts`）、⚙「点を足す」で図をたたいた所に足す、
+- 分割の値（`core/src/views/partition.rs`・`core/tests/view_partition.rs` 14 個。ほかの 4 つの空の形のテスト 11 個）: 書き方 (a)〜(d)、点・幅・一番広い幅・区間の数、軸の上の絵（一番広い区間を太く示す $\lvert\Delta\rvert$ の行も）、
+  点をつかむ（隣の点の手前まで。`InputPoint::within`）、ボタン「点を足す」「点を消す」（`Act::PutItem`・`DropItem`・`Act::Number` と `web/src/lib/views/partitionText.ts`。個数がスライダーの等分には出さない）、⚙「点を足す」で図をたたいた所に足す、
   ⚙（自分で・等分・等比・片寄せ・乱数・n・比・強さ・種・置く軸）。$\Delta_n$ は $n=1,2,4,\ldots,64$ の ▶
 - **ほかの機能から使う入口は `partition::nodes_of(x, e)`**（`Nodes` の `count`・`at(k)`・`expr(k)`・`width(k)`・`widest`・`mesh`・`ends`）。等分・等比・片寄せは番号から直に計算するので、$n=10^9$ でも止まらない
 - 空の形: `views/choice.rs`・`riemann.rs`・`measure.rs`・`netlimit.rs` と、テスト・⚙（`ChoiceSettings` など 4 つ）・サンプルのファイル 4 つ。表の行・`features.ts`・`panels.ts`・キー・サンプルの並びもつないである
@@ -96,6 +96,7 @@ $\lvert\Delta\rvert\to0$・$d(\Delta)\to0$ の表記そのものを一般にや�
 
 - RL1: 選んだ元を `choice::claim` で引き受け、`value` で値を返す。$\sum_{k=1}^n$ の決めていない $n$ は、機能 `choice` の番号つきの名前を使う Σ でも区間の数になる
 - RL2: 測度の行の `Claim` に `marks: vec!["mu%measure"]` を入れると、`mu(…)` の括弧がいつも集合になり、`{by_mu}` の印が残る
+- 集合の記号が命令の引数の中だけにある行（`mu([0,2]∪[3,4])`・`{lambda}(A∩B)+1`）は、条件の行でなく値の行に回る（`equation.rs` の `set_value_row`）
 - 名前 R・U・μ などのスライダーが勝つ道は、`riemann::taken`・`measure::taken` にある（中身を書くときも、初めに呼ぶ）
 
 **足りない口・まだのこと**
@@ -107,7 +108,10 @@ $\lvert\Delta\rvert\to0$・$d(\Delta)\to0$ の表記そのものを一般にや�
 
 **測った数**
 
-@@NUMBERS@@
+- core の全体（nextest）: 3152 個通過・落ちた 0・飛ばした 124（ignore の印）。180 秒。web: `npm run check` 誤り 0、`npm test` 133 ファイル通過
+- `row_digest`（変更前の `2553807` と比べた）: 前からあるサンプルの 2240 行で、種類の文・頂点・線・点の数は全部同じ。座標のハッシュが違う 137 行は、変更前の版を 2 回流しても違う行とちょうど同じ。
+  テストに書いてある式も足した 3094 行（`--tests`）では、新しい 5 つのテストの式を除くと、「3 秒で調べた数」が出る 1 行だけ違う（時間で変わる行）。サンプルの LaTeX から作る文は 1 文字も変わらない
+- 画面（クラウドの Chrome・ソフトウェアの描画）: サンプルの 5 行の計算はどれも 40 ms 以下。点を隣の先まで引くと、隣の手前（0.5 の隣で 0.499）で止まる。⚙ の刻み方を変えても項目の位置は動かない。幅 390 ではみ出さない。console の誤り 0
 
 **手元で見る式**: `\Delta=[0,0.3,0.5,1]` の点をつかむ・ボタンを押す・⚙ の刻み方を変える。`|\Delta|`、`\sum_{k=1}^{n}x_k^2\Delta x_k`（0.577）、`0=x_0<x_1<x_2<1`、`\Delta_n=\operatorname{partition}([0,1],n)`（▶）、
 `\Delta=[0,0.5,0.3]`（誤りの文）、Δ の行を消した `|\Delta|`（誤りの文）、`\mu([0,1])`（準備中）

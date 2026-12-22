@@ -147,7 +147,7 @@ else {
     check(`コマ ${t.layer} ${t.part}`, frameOf(scene, t, 4).length, want)
   }
   check('小さなグラフ', [scene.graphs[0].title, part(scene, scene.graphs[0].xs).length, scene.graphs[0].series.map((s) => s.name), scene.graphs[0].follow], ['端の高さ', 5, ['左', '右'], 'frames'])
-  check('つかめる点', scene.handles[0], { at: [1, 2, 0], write: [{ number: 0 }, { number: 1 }, null] })
+  check('つかめる点', scene.handles[0], { at: [1, 2, 0], write: [{ number: 0 }, { number: 1 }, null], within: null })
   check('ボタン', scene.actions, [{ label: '点の数を 2 倍にする', set: ['points', '18'] }])
   check('覚えさせる値', keepView({ points: 9 }, scene.keep), { left: '-10', points: 9 })
   check('種類の文と注', [kind, scene.notes], ['部品の見本', ['線の点は 9 個']])

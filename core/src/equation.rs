@@ -1131,6 +1131,24 @@ fn cases_definition_row(source: &str) -> bool {
     matches!(chains.as_slice(), [chain] if chain.rels == [Rel::Eq] && crate::expand::definition_line(&chain.exprs[0]).is_some())
 }
 
+/// 集合を引数に取る命令の値の行 `mu([0,2]∪[3,4])`・`{length}(ℚ∩[0,1])+1`（文書 28 の 2.6）: 集合の記号が命令の引数の中だけにあり、
+/// 行の全体が数の式（か等式）として読めるもの
+fn set_value_row(source: &str) -> bool {
+    fn takes_set(e: &Expr) -> bool {
+        let found = std::cell::Cell::new(false);
+        e.rewrite(&|x| {
+            if let Expr::Op { op, args } | Expr::Binder { op, args, .. } = x {
+                if crate::views::has(op) && args.iter().any(|a| matches!(a, Expr::Cond(f) if matches!(**f, crate::parser::Formula::Set(_)))) {
+                    found.set(true);
+                }
+            }
+            None
+        });
+        found.get()
+    }
+    source.contains('(') && parse_system_with(source, &crate::expand::names()).is_ok_and(|chains| chains.iter().flat_map(|c| &c.exprs).any(takes_set))
+}
+
 /// 論理式として読む行か: 論理・集合の記号がある（[`logic_outside_integrals`]）か、関係の名前が中置の位置にある（`x R y`。文書 13 の RL1）
 fn logic_line(source: &str) -> bool {
     logic_outside_integrals(source) || crate::expand::extremum::condition_row(source) || crate::parser::relation_infix(source, &crate::expand::relation_names())
@@ -1354,7 +1372,7 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     }
     // 論理・集合の記号があれば、論理式として描く（計画 M11）。
     // ただし積分する領域の条件（@intset(…) の中の ∧・∨・¬）は、その積分の中だけの記号なので数える所に入れない（#114）
-    if logic_line(source) && !direct_sum_row(source) && !cases_definition_row(source) {
+    if logic_line(source) && !direct_sum_row(source) && !cases_definition_row(source) && !set_value_row(source) {
         return compile_logic(source, params, space);
     }
     // 逆関係・合成・像・逆像の行 R^(-1)・S ∘ R・f[A]・T = S ∘ R（文書 13 の RL4）
