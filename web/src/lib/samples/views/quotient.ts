@@ -9,6 +9,7 @@ const RED = '#c74440'
 const BLUE = '#2d70b3'
 const GREEN = '#388c46'
 const PURPLE = '#6042a6'
+const ORANGE = '#fa7e19'
 
 export const SAMPLES: ViewSamples = {
   '位相幾何': [
@@ -112,12 +113,12 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '割る側が詰まっている商 ℝ/ℚ — 青 [0] と赤 [√2] は同じ点を 1 つも持たないのに、どちらもどんな短い区間にも入る（▶ で分母を増やす）。だから円や区間の形にはならない。√2 と 1/2 + √2 は同じ類',
+      label: '割る側が詰まっている商 ℝ/ℚ — 青 [0] と橙 [√2] は同じ点を 1 つも持たないのに、どちらもどんな短い区間にも入る（▶ で分母を増やす）。だから円や区間の形にはならない。√2 と 1/2 + √2 は同じ類',
       flat: true,
       view: { dims: 3, half: 1, xy: [-1.1, 1.1, -0.8, 0.8] },
       items: [
         { latex: String.raw`\mathbb{R}/\mathbb{Q}`, options: { color: BLUE } },
-        { latex: String.raw`\left[\sqrt2\right]_{\mathbb{R}/\mathbb{Q}}=\left[\frac12+\sqrt2\right]_{\mathbb{R}/\mathbb{Q}}`, options: { color: RED } },
+        { latex: String.raw`\left[\sqrt2\right]_{\mathbb{R}/\mathbb{Q}}=\left[\frac12+\sqrt2\right]_{\mathbb{R}/\mathbb{Q}}`, options: { color: ORANGE } },
       ],
     },
   ],
@@ -165,9 +166,10 @@ export const SAMPLES: ViewSamples = {
       view: { dims: 3, half: 26, xy: [-26, 26, -17, 17] },
       items: [
         { latex: 'a=6', param: 'a', options: slider(1, 12, 1) },
+        // 重なった点は、上の行が手前に出る
+        { latex: String.raw`a\mathbb{Z}\cap4\mathbb{Z}`, options: { color: RED, view: { line: true } } },
         { latex: String.raw`a\mathbb{Z}`, options: { color: BLUE } },
         { latex: String.raw`4\mathbb{Z}`, options: { color: GREEN } },
-        { latex: String.raw`a\mathbb{Z}\cap4\mathbb{Z}`, options: { color: RED, view: { line: true } } },
       ],
     },
     {

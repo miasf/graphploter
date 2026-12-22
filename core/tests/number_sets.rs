@@ -83,6 +83,18 @@ fn stretched_and_shifted_integers() {
     near("sqrt(2)ℤ+1", 3.0, &[1.0 - 2.0 * r, 1.0 - r, 1.0, 1.0 + r]);
 }
 
+/// 名前が名前を何度も使う定義の並びでも、行の見分けは名前を 1 回ずつだけたどる（前は使う回数のかけ算で増えて、終わらなかった）
+#[test]
+fn long_chains_of_names_are_read_once() {
+    let mut rows = vec!["N=2ℤ∩3ℤ".to_string(), "A=(⦃1,2⦄)".into()];
+    for w in "ABCDEFGHJKLM".chars().collect::<Vec<_>>().windows(2) {
+        rows.push(format!("{}=({p}∪{p}∪{p}∪{p}∪{p})", w[1], p = w[0]));
+    }
+    rows.push("N".into());
+    let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+    assert_eq!(on_line(&rows, 7.0), [-6.0, 0.0, 6.0]);
+}
+
 /// 印の無い行・印のある行・行の文は、同じ絵（前は誤りだったので）
 #[test]
 fn the_row_mark_does_not_matter() {

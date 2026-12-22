@@ -92,7 +92,8 @@ pub(super) fn find(items: &[Expr], cond: &Formula, params: &Params, space: &Spac
         s.note("この分母までに、条件の成り立つ有理数（か、表示範囲に入る点）がありません");
         return Ok(Some(Plot::Scene(Box::new(s))));
     }
-    let small = points.len() > 300;
+    // 点の印（8 px）どうしが重なるほど多ければ、小さい印に
+    let small = curve.dense && points.len() as f64 * 10.0 > curve.long();
     let layer = Layer { name: format!("分母 {upto} まで"), ..Default::default() };
     grow::finish(&mut s, vec![Grown { layer, points }], upto, "分母", small);
     Ok(Some(Plot::Scene(Box::new(s))))
@@ -347,6 +348,14 @@ impl Curve {
         }
     }
 
+    /// 見えている曲線の長さ [px]
+    fn long(&self) -> f64 {
+        let line = self.line();
+        let points: Vec<P3> = line.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
+        let step = |w: &[P3]| (0..3).map(|k| (w[0][k] - w[1][k]).powi(2)).sum::<f64>().sqrt() / self.px;
+        points.windows(2).filter(|w| w.iter().all(|p| p[0].is_finite() && self.visible(p, 0.0))).map(step).sum()
+    }
+
     /// 分母 q の候補（分子, 分母, 初めて出る上限）
     fn with(&self, q: i64, upto: i64, out: &mut Vec<(i64, i64, i64)>) {
         let d = q as f64;
@@ -386,8 +395,8 @@ impl Curve {
             (n, all(n))
         } else {
             // 点の間隔が、曲線の上で平均 12 画素ほどになる分母まで
-            let long: f64 = self.line().chunks_exact(3).collect::<Vec<_>>().windows(2).filter(|w| w.iter().all(|p| p[0].is_finite() && self.visible(&[p[0], p[1], p[2]], 0.0))).map(|w| (0..3).map(|k| (w[0][k] - w[1][k]).powi(2)).sum::<f64>().sqrt() / self.px).sum();
-            let want = (long / 12.0).clamp(40.0, 400.0) as usize;
+            // 条件が等式のとき（曲線が無い）は、多めに調べる
+            let want = if self.dense { (self.long() / 12.0).clamp(9.0, 400.0) } else { 400.0 } as usize;
             let mut n = 1;
             let mut list = all(1);
             while list.len() < want && n < AUTO {

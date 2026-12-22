@@ -239,9 +239,20 @@ pub(in crate::views) fn readable(text: &str) -> String {
     roots(&pretty(text))
 }
 
-/// 数の根号の書き方をそろえる: `√(2)`・`2^(1/2)` → `√2`
+/// 数の書き方をそろえる: `√(2)`・`2^(1/2)` → `√2`、`(√2+(1/2))` → `√2+1/2`
 fn roots(text: &str) -> String {
     let mut out = text.to_string();
+    // 和の中の分数の括弧
+    for at in out.match_indices("+(").map(|m| m.0).collect::<Vec<_>>().into_iter().rev() {
+        let inside: String = out[at + 2..].chars().take_while(|c| c.is_ascii_digit() || *c == '/').collect();
+        let end = at + 2 + inside.len();
+        if inside.contains('/') && out[end..].starts_with(')') && !out[end + 1..].starts_with(|c: char| c == '^' || c.is_alphanumeric()) {
+            out = format!("{}+{inside}{}", &out[..at], &out[end + 1..]);
+        }
+    }
+    if let Some(inner) = unwrapped(&out).filter(|t| t.contains('+') && !t.contains(',')) {
+        out = inner.to_string();
+    }
     while let Some(at) = out.find("^(1/2)") {
         let from = out[..at].rfind(|c: char| !c.is_ascii_digit()).map_or(0, |k| k + out[k..].chars().next().map_or(1, char::len_utf8));
         if from == at {
@@ -257,6 +268,24 @@ fn roots(text: &str) -> String {
             out = format!("{}√{}{}", &out[..at], &out[at + "√(".len()..end], &out[end + 1..]);
         }
         from = at + "√".len();
+    }
+    // 根号だけ・組の成分だけの括弧: (1/2, ((√3)/2)) → (1/2, √3/2)
+    for _ in 0..2 {
+        let c: Vec<char> = out.chars().collect();
+        let mut keep = vec![true; c.len()];
+        for k in 0..c.len() {
+            let Some(end) = (k + 1..c.len()).find(|&j| !(c[j].is_ascii_digit() || matches!(c[j], '√' | '/'))) else { continue };
+            let inside = &c[k + 1..end];
+            if c[k] != '(' || c[end] != ')' || !inside.contains(&'√') {
+                continue;
+            }
+            let (before, after) = (k.checked_sub(1).map(|j| c[j]), c.get(end + 1));
+            let part = before.is_some_and(|b| matches!(b, '(' | ' ' | ',')) && after.is_some_and(|a| matches!(a, ')' | ','));
+            if part || (!inside.contains(&'/') && !before.is_some_and(char::is_alphanumeric)) {
+                (keep[k], keep[end]) = (false, false);
+            }
+        }
+        out = c.iter().zip(keep).filter(|p| p.1).map(|p| p.0).collect();
     }
     out
 }
@@ -468,7 +497,7 @@ fn space(row: &Row, w: &Written, side: &Side) -> Result<Scene, String> {
     if !row.draw {
         return Ok(s);
     }
-    let name = |t: &Term, dec: bool| roots(&format!("[{}]", term_text(t, dec)));
+    let name = |t: &Term, dec: bool| format!("[{}]", roots(&term_text(t, dec)));
     let mut classes = vec![(Term::zero(), name(&Term::zero(), false))];
     let mut second = Some(side.other());
     if let Some(text) = row.settings.text("a").map(str::trim).filter(|t| !t.is_empty()) {
@@ -493,7 +522,7 @@ fn class(row: &Row, w: &Written, side: &Side, texts: &[&str]) -> Result<Scene, S
     let dec = texts.iter().any(|t| decimal(row, t));
     let points = texts.iter().map(|t| point(row, t)).collect::<Result<Vec<_>, _>>()?;
     let rough = points.iter().any(|p| p.1);
-    let name = |t: &Term| roots(&format!("[{}]", term_text(t, dec)));
+    let name = |t: &Term| format!("[{}]", roots(&term_text(t, dec)));
     let mut classes: Vec<(Term, String)> = points.iter().map(|(p, _)| (p.clone(), name(p))).collect();
     let kind = match classes.as_slice() {
         [(p, a), (q, b)] => match side.has(&sub(p.clone(), q.clone())).filter(|_| !rough) {
@@ -536,8 +565,8 @@ fn draw(row: &Row, s: &mut Scene, side: &Side, classes: &[(Term, String)]) {
         // 2 つ目の類も、1 つ目と同じ上限まで
         upto = Some(n);
         let points = points.into_iter().map(|(n, x)| (n, row.place(&[x, 0.0, 0.0]))).collect();
-        let role = if k == 0 { Role::Main } else { Role::Result };
-        list.push(Grown { layer: Layer { role, tone: k as u8, name: if classes.len() > 1 { name.clone() } else { String::new() }, ..Default::default() }, points });
+        // どちらも同じ大きさの小さい印（結果の役目の点は、数が多くても大きいまま）
+        list.push(Grown { layer: Layer { tone: k as u8, name: if classes.len() > 1 { name.clone() } else { String::new() }, ..Default::default() }, points });
     }
     let n = upto.unwrap_or(1);
     let line: Vec<P3> = [lo, hi].iter().map(|x| row.place(&[*x, 0.0, 0.0])).collect();
@@ -573,6 +602,8 @@ mod tests {
         assert_eq!(roots("[1/3+12^(1/2)]"), "[1/3+√12]");
         assert_eq!(roots("√(a+1)·√(3)"), "√(a+1)·√3");
         assert_eq!(roots("x^(1/2)"), "x^(1/2)");
+        assert_eq!(roots("(2^(1/2)+(1/2))"), "√2+1/2");
+        assert_eq!(roots("(1, 0)ℤ+(1/2, ((√3)/2))ℤ"), "(1, 0)ℤ+(1/2, √3/2)ℤ");
     }
 
     #[test]

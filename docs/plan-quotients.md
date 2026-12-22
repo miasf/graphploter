@@ -16,7 +16,7 @@
 | NQ2（群で割った商） | 済み（2026-12-22、クラウド `claude/nq2`） | 下の「記録」 |
 | NQ3（同一視で割った商） | 済み（2026-12-22、クラウド `claude/nq3`） | 下の「記録」 |
 | NQ4（見方の間で点を動かす） | まだ | NQ2 の後（NQ3 と並べてよい） |
-| NQ5（数の集合の計算・詰まった商） | まだ | NQ1・SN9 の後 |
+| NQ5（数の集合の計算・詰まった商） | 済み（2026-12-22、クラウド `claude/nq5`） | 下の「記録」 |
 | NQ6（サンプル・キー・README） | まだ | 前の全部の後 |
 
 ### 記録
@@ -59,6 +59,42 @@
 - **確かめ**: サンプルの今までの行（2,040）とテストの式（1,692）を `row_digest` で前後に比べ、サンプルで変わった行は 0（ハッシュの違う 139 行は、元の版どうしでも同じ 139 行が違い、種類の文と数は同じ）。変わったテストの式 53 は全部、同一視の行。core 2,828 個・fieldnum 44 個・web 130 ファイルが通過。拡大のボタンは、押す前・押した後・戻した後で、左の欄のボタンと式の欄（999 個）の位置が 1 つも動かない
 - **手元で見るべき式**: $K=[0,1]^2/((0,v)\sim(1,v),(u,0)\sim(1-u,1))$（3D で ▶。筒の端が横から入る所）・$S^2/(p\sim-p)$ と $[(0,\cos c,\sin c)]_P$・$[0,1]\times[-1,1]/((0,t)\sim(1,kt))$（$k=\pm1$）・$D^2/\partial D^2$・$\mathbb R/\mathbb Z$ の「図に合わせて拡大」
 - **測った時間**（クラウド・WASM・ソフトウェアの描画）: クラインの壺 710〜1,970 ms・射影平面（正方形から）600 ms・メビウスの帯 450〜780 ms・$S^2/(p\sim-p)$ 300〜380 ms・$D^2/\partial D^2$ 270〜710 ms（▶ の 49 コマを全部作る。サンプルを開いた直後の最初の計算）、円・半直線 13〜110 ms、類の行 1〜140 ms
+
+#### NQ5
+
+- **作ったもの**
+
+  | もの | 場所 |
+  |---|---|
+  | $2\mathbb Z$・$3\mathbb Z+1$・$a\mathbb N$・$\mathbb Z+i\mathbb Z$・$(1,0)\mathbb Z+(\frac12,\frac{\sqrt3}2)\mathbb Z$・$\mathbb Z[\sqrt2]$ の読みと行、定義 $A=2\mathbb Z$、数だけの所属 | `core/src/views/numbers/scaled.rs` |
+  | 等間隔の点の $\cap$・$\cup$・$\setminus$・$\triangle$・補集合（中国の剰余定理） | `core/src/views/lines/steps.rs` |
+  | 有理数の上の 1 次独立・群の基底・整数の係数で書けるか、詰まった商 $\mathbb R/\mathbb Q$・$\mathbb R/(\mathbb Z+\sqrt2\mathbb Z)$ | `core/src/views/quotient/dense.rs` |
+  | $t\in\mathbb Q$・$t\notin\mathbb Q$ の像 | `core/src/set_image/rational.rs`（点の計算は `discrete.rs` の `listed`） |
+  | 分母・係数の上限を増やす ▶ | `core/src/views/numbers/grow.rs` |
+
+  サンプル 5 個（「数論と保型形式」3・「位相幾何」1・「点集合位相」1）、テスト `core/tests/number_sets.rs`（25 個）
+- **考え方**
+  - 詰まるかは、数を「有理数 ×（$\sqrt n$ と $\pi$ か $e$ の一方のべきの積）」の和に分けて決める。この形だけなら 1 次独立が分かっているので、「有理数でない」「整数の係数で書けない」を断定できる。$\sin1$・$\pi+e$ などは「判定できません」。小数で代えた数からは断定しない
+  - 演算・条件の中の $2\mathbb Z$ は $\{k\mid\frac{k-0}2\in\mathbb Z\}$ に書き直す。解析器と `logic.rs` は変えていない。数直線の演算の行はこの形を見て整数で計算し、$x-y\in2\mathbb Z$ のような行は今までの道が読む
+  - 詰まって見えるかは、答えの点の間隔で決める（$101\mathbb Z\cap103\mathbb Z$ は 10403 おき。$2\mathbb Z\cap(2\mathbb Z+1)$ は縮小しても空）
+- **計画との違い**
+  - $t$ がどんなに大きくても像が見えている形（円の媒介変数）は、分子の大きさも分母と同じ上限で止める。$(\cos t,\sin t)$ のように行き先の決まらない像は $\lvert t\rvert\le16$ まで。どちらも行にそう書く
+  - 稠密と書くのは、式が連続で、条件が不等式（$\le$ は 1 次だけ）と $\ne$ だけのとき。等式の条件では書かない
+  - `latex.ts` で変えたのは、係数の付いた冪 $2\mathbb Z^2$ だけ（`2ℤ×ℤ` → `2(ℤ×ℤ)`。$2\mathbb Z\times\mathbb Z$ と同じ文になっていた）
+  - 触る所に無いファイル: `equation.rs` の 1 行（$\cup$ の中の有理数の像を、点だけにする）、`views/mod.rs` の `matching` を見えるように、⚙ の 2 つの部品、`viewNames.ts`
+- **替えた今までのテスト**: `view_quotient.rs` の「$\mathbb R/\mathbb Q$ は、まだ描けません」と、`set_line.rs` の「$\{n\mid n\in\mathbb Q\}$ は誤り」。どちらも、このステップで描けるようにした式。新しい答えを確かめる形にした
+- **確かめ**: サンプルの今までの行（2,159）とテストの式（2,021）を `row_digest` で前後に比べ、サンプルで変わった行は 0（ハッシュの違う 137 行は、元の版どうしでも違い、種類の文と数は同じ）。
+  変わったテストの式は 4: 誤りから絵になった $\mathbb R/\mathbb Q$・$\mathbb R/(\mathbb Z+\sqrt2\mathbb Z)$・$\{n\mid n\in\mathbb Q\}$ と、3 秒で調べた組の数を文に書く行 1 つ（元の版でも流すたびに変わる）。@@TESTS@@
+- **足りない口・残り**
+  - 集合の演算 $\mathbb Q\cup[0,1]$・$2\mathbb Z=\mathbb Z$ のような等しさ（SN12）・$\mathbb N$ どうしの和・3 成分の格子・$f(2\mathbb Z)$ は、まだ読めない。$x\in\mathbb Q$ の所属も SN6 のまま
+  - 有理数の文字が 2 つの像 $\{(s,t)\mid s,t\in\mathbb Q\}$ は、案内の誤り
+  - 詰まった商は 1 次元の $\mathbb R$ だけ。$\mathbb R/2\mathbb Q$・$\mathbb R^2/\mathbb Q^2$・$\mathbb C/\mathbb Q$ は「まだ描けません」のまま
+  - 詰まった集合の名前（$A=\mathbb Z+\sqrt2\mathbb Z$）は、数だけの所属には使えるが、$\cap$・$\cup$ には使えない
+  - $2\mathbb Z$ を条件に入れた行（$4\in A\land\dots$・$x-y\in2\mathbb Z$）の判定は、今までの $\sin\pi x=0$ の道
+  - 重なった点は、上の行が手前に出る（$a\mathbb Z\cap4\mathbb Z$ を目立たせるには、上に書く）
+  - 長押しのキーは足していない（NQ6）。書いた記号（$\mathbb Z$・$\mathbb Q$・$\cap$・$\setminus$・$\mid$・$\in$・$\notin$）はどれも今の数式キーボードにある
+- **手元で見るべき式**: $2\mathbb Z$ と $\mathbb Z\setminus2\mathbb Z$（大きく縮小）・$\mathbb Z+(p+qi)\mathbb Z$（スライダー）・$\mathbb Z+\sqrt2\mathbb Z$ と $\mathbb R/\mathbb Q$（▶。2 色の小さい点の見分け）・円の有理点（▶ と ⚙ の分母の上限）・$\{(t,t^2)\mid t\notin\mathbb Q\}$
+- **測った時間**（クラウド。最適化した版の計算だけ）: $a\mathbb Z+b$・演算・格子 0.03〜0.3 ms、詰まった集合 0.1〜0.5 ms（深く拡大して 12 ms）、有理数の像 0.5〜2 ms。クラウドの Chrome では 1 行 1〜130 ms
 
 ## 1. 調べた結果（2026-12-22、`c96d9e9b`）
 

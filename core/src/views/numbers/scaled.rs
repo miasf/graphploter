@@ -449,7 +449,7 @@ fn body(c: &Claim) -> Option<String> {
 /// 名前つきの伸ばした集合 `A=2ℤ`・`B=2ℤ∩3ℤ` を引き受ける
 pub(super) fn claim(line: &str, known: &Known) -> Option<Claim> {
     let named = |n: &str| if known.params.contains_key(n) { None } else { known.claims.get(n).and_then(body) };
-    let uses = !known.claims.is_empty() && line.split_once('=').is_some_and(|p| mentions(p.1, known.claims, known.params, 0));
+    let uses = !known.claims.is_empty() && line.split_once('=').is_some_and(|p| mentions(p.1, known.claims, known.params));
     if !line.contains(SETS) && !uses {
         return None;
     }
@@ -499,20 +499,37 @@ fn named(row: &Row, n: &str) -> Option<String> {
 }
 
 /// 文が、伸ばした集合か、それを使って定義した名前を使うか（演算の行を、印が無くても新しい読みで描く）
-fn mentions(text: &str, claims: &Claims, params: &crate::eval::Params, depth: usize) -> bool {
-    let (space, settings) = (crate::equation::Space::standard(), Settings::default());
-    if text.contains(SETS) && !matches!(opened(&blank(params, &space, &settings), text), Ok(None)) {
-        return true;
+fn mentions(text: &str, claims: &Claims, params: &crate::eval::Params) -> bool {
+    // 全部の行で呼ばれるので、数の集合がどこにも無ければ早く返す
+    if !text.contains(SETS) && !claims.iter().any(|c| c.line.contains(SETS)) {
+        return false;
     }
-    let scaled = |n: &str| !params.contains_key(n) && claims.get(n).and_then(|c| c.line.split_once('=')).is_some_and(|p| mentions(p.1, claims, params, depth + 1));
-    depth < 16 && !claims.is_empty() && crate::parser::tokenize(text).is_ok_and(|t| t.iter().any(|t| matches!(&t.tok, Tok::Var(n) if scaled(n))))
+    let (space, settings) = (crate::equation::Space::standard(), Settings::default());
+    let row = blank(params, &space, &settings);
+    // 名前は 1 回ずつだけたどる
+    let mut seen: Vec<String> = Vec::new();
+    let mut rest = vec![text];
+    while let Some(text) = rest.pop() {
+        if text.contains(SETS) && !matches!(opened(&row, text), Ok(None)) {
+            return true;
+        }
+        for t in crate::parser::tokenize(text).unwrap_or_default() {
+            let Tok::Var(n) = t.tok else { continue };
+            if params.contains_key(&n) || seen.contains(&n) {
+                continue;
+            }
+            rest.extend(claims.get(&n).and_then(|c| c.line.split_once('=')).map(|p| p.1));
+            seen.push(n);
+        }
+    }
+    false
 }
 
 /// 伸ばした集合の演算の定義 `B=2ℤ∩3ℤ`・`C=A∩B` の名前か
 pub(in crate::views) fn defines(name: &str) -> bool {
     let defs = crate::expand::current_defs();
     let line = defs.views.get(name).and_then(|c| c.line.split_once('='));
-    line.is_some_and(|p| mentions(p.1, &defs.views, &crate::eval::Params::new(), 0))
+    line.is_some_and(|p| mentions(p.1, &defs.views, &crate::eval::Params::new()))
 }
 
 // ---------------------------------------------------------------------------
@@ -523,7 +540,7 @@ pub(in crate::views) fn defines(name: &str) -> bool {
 pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     let text = row.source;
     let defs = crate::expand::current_defs();
-    let uses = !defs.views.is_empty() && mentions(text.split_once('=').map_or(text, |p| p.1), &defs.views, row.params, 0);
+    let uses = !defs.views.is_empty() && mentions(text.split_once('=').map_or(text, |p| p.1), &defs.views, row.params);
     if !text.contains(SETS) && !uses {
         return Ok(Shaped::No);
     }
@@ -549,7 +566,7 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     // 補集合 (2ℤ)^c は、集合の肩の c
     let Some(t) = opened(row, text)?.map(|t| t.replace("⦄)^(c)", "⦄)ᶜ")) else {
         // 名前だけの演算 A∩B（A=2ℤ, B=3ℤ）
-        let mine = right.contains(OPERATIONS) && mentions(right, &defs.views, row.params, 0);
+        let mine = right.contains(OPERATIONS) && mentions(right, &defs.views, row.params);
         return if mine { crate::views::lines::read_row(row, true) } else { Ok(Shaped::No) };
     };
     let source = Row { source: &t, params: row.params, space: row.space, view: row.view, flat: row.flat, coarse: row.coarse, draw: row.draw, settings: row.settings };
