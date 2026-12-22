@@ -15,16 +15,18 @@ use num_complex::Complex64 as C;
 
 /// 区間を分ける点の数の上限
 pub const MAX_POINTS: usize = 200;
+/// 集める、もとになる式の数の上限（超えたら残りは集めない）
+pub(crate) const MAX_PARTS: usize = 64;
 /// 符号の変わり目を探すときの、区間の分け方の数
 const SAMPLES: usize = 512;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Kind {
+pub(crate) enum Kind {
     /// g = 0 で値が発散しうる（分母・負の累乗・ln・tan）
     Singular,
     /// g = 0 で折れる・飛ぶ（√・絶対値・符号・場合分けの条件・min・max）
     Jump,
-    /// g が整数をまたぐ所で飛ぶ（floor・ceil・round・mod）
+    /// g が整数をまたぐ所で飛ぶ（floor・ceil・round（引数 + 1/2）・mod）
     Integer,
 }
 
@@ -37,8 +39,8 @@ pub struct Found {
 }
 
 /// 式 `e` から、区間を分ける点のもとになる式を集める（変数 `var` を使うものだけ）
-fn collect(e: &Expr, var: &str, out: &mut Vec<(Expr, Kind)>) {
-    if out.len() > 64 {
+pub(crate) fn collect(e: &Expr, var: &str, out: &mut Vec<(Expr, Kind)>) {
+    if out.len() > MAX_PARTS {
         return;
     }
     let push = |g: Expr, k: Kind, out: &mut Vec<(Expr, Kind)>| {
@@ -78,7 +80,9 @@ fn collect(e: &Expr, var: &str, out: &mut Vec<(Expr, Kind)>) {
                 Func::Sqrt | Func::Abs | Func::Sign | Func::Heaviside | Func::Dirac => push(arg(0), Kind::Jump, out),
                 // n 乗根は中身が 0 の所で傾きが無限大（積分をそこで分ける）
                 Func::Surd | Func::Cbrt => push(arg(0), Kind::Jump, out),
-                Func::Floor | Func::Ceil | Func::Round => push(arg(0), Kind::Integer, out),
+                Func::Floor | Func::Ceil => push(arg(0), Kind::Integer, out),
+                // 四捨五入は半整数で飛ぶ
+                Func::Round => push(crate::diff::add(arg(0), Expr::Num(0.5)), Kind::Integer, out),
                 Func::Mod if args.len() == 2 => push(Expr::Bin(BinOp::Div, Box::new(arg(0)), Box::new(arg(1))), Kind::Integer, out),
                 Func::Min | Func::Max if args.len() <= 6 => {
                     for i in 0..args.len() {
@@ -120,12 +124,33 @@ pub const MAX_MOVING_JUMPS: usize = 4;
 pub const MAX_SPLIT_POINTS: usize = 9;
 
 /// 座標を含む積分の、積分の変数 `var` の 1 次式で跳ぶ・折れる所（文書 22 の RC7・D7）。
-/// 中身の sign・abs・heaviside の引数と、場合分けの条件の余裕 $g(t, x)$ のうち、$\partial_t g$ が $t$ を使わず、
+/// 中身の sign・abs・heaviside の引数・min・max の引数どうしの差（#378）と、場合分けの条件の余裕 $g(t, x)$ のうち、$\partial_t g$ が $t$ を使わず、
 /// 座標も使わない（数とパラメータだけで、今の値が 0 でない）もの。その根 $t_0(x) = -g(0, x) / \partial_t g$ を式で返す（見つけた順。重なりは除かない）。
-/// floor・ceil・round・mod は整数ごとに跳ぶ（根が無数）ので入れない。√ の中身の 0 は定義の端なので入れない
+/// floor・ceil・round・mod は整数ごとに跳ぶ（根が無数）ので入れない。√ の中身の 0 は定義の端なので入れない。
+/// 入らない折れ目・跳びのある中身は [`needs_pointwise`]
 pub fn linear_jump_roots(f: &Expr, var: &str, params: &Params) -> Vec<Expr> {
-    fn walk(e: &Expr, var: &str, out: &mut Vec<Expr>) {
-        if out.len() > 64 {
+    jump_arguments(f, var).0.iter().filter_map(|g| linear_root(g, var, params)).collect()
+}
+
+/// 中身に、根を式で書いて分けられない折れ目・跳びがあるか（#378）: もとになる式が積分の変数の 1 次式でない
+/// （$\mathbf 1_{[0,x]}(s^2)$・$\max(\sin s, 0)$）・整数ごとに跳ぶ（$\lfloor s\rfloor$）・1 次式の根が多すぎる。
+/// そういう積分は、座標の値ごとに折れ目を探して積む（[`crate::pointwise::integral`]）
+pub fn needs_pointwise(f: &Expr, var: &str, params: &Params) -> bool {
+    let (gs, integer) = jump_arguments(f, var);
+    let roots: Vec<Expr> = gs.iter().filter_map(|g| linear_root(g, var, params)).collect();
+    let fixed = roots.iter().all(|r| {
+        let mut used = Vec::new();
+        r.collect_vars(&mut used);
+        used.is_empty()
+    });
+    integer || roots.len() < gs.len() || roots.len() > if fixed { MAX_SPLIT_POINTS } else { MAX_MOVING_JUMPS }
+}
+
+/// 中身の折れる・跳ぶ所のもとになる式（sign・abs・heaviside の引数、min・max の引数どうしの差、場合分けの条件の余裕）と、
+/// 整数ごとに跳ぶ関数（floor・ceil・round・mod）が積分の変数を使うか
+fn jump_arguments(f: &Expr, var: &str) -> (Vec<Expr>, bool) {
+    fn walk(e: &Expr, var: &str, out: &mut Vec<Expr>, integer: &mut bool) {
+        if out.len() > MAX_PARTS {
             return;
         }
         let push = |g: &Expr, out: &mut Vec<Expr>| {
@@ -135,12 +160,20 @@ pub fn linear_jump_roots(f: &Expr, var: &str, params: &Params) -> Vec<Expr> {
         };
         match e {
             Expr::Bin(_, a, b) => {
-                walk(a, var, out);
-                walk(b, var, out);
+                walk(a, var, out, integer);
+                walk(b, var, out, integer);
             }
-            Expr::Neg(a) => walk(a, var, out),
+            Expr::Neg(a) => walk(a, var, out, integer),
             Expr::Call(f, args) => {
                 match f {
+                    Func::Floor | Func::Ceil | Func::Round | Func::Mod => *integer |= args.iter().any(|a| a.uses_var(var)),
+                    Func::Min | Func::Max => {
+                        for (i, a) in args.iter().enumerate() {
+                            for b in &args[i + 1..] {
+                                push(&crate::diff::sub(a.clone(), b.clone()), out);
+                            }
+                        }
+                    }
                     Func::Abs | Func::Sign | Func::Heaviside if args.len() == 1 => push(&args[0], out),
                     Func::Piece => {
                         // [条件の数 k, 厳密の印, 余裕 m₁, …, m_k, 値] の並び（`collect` と同じ）
@@ -157,34 +190,36 @@ pub fn linear_jump_roots(f: &Expr, var: &str, params: &Params) -> Vec<Expr> {
                     _ => {}
                 }
                 for a in args {
-                    walk(a, var, out);
+                    walk(a, var, out, integer);
                 }
             }
             _ => {}
         }
     }
     let mut gs = Vec::new();
-    walk(f, var, &mut gs);
-    gs.iter()
-        .filter_map(|g| {
-            let d = crate::diff::diff(g, var).ok()?;
-            let mut used = Vec::new();
-            d.collect_vars(&mut used);
-            if used.iter().any(|v| !params.contains_key(v.as_str())) {
-                return None;
-            }
-            // 傾きの今の値が 0 でない（パラメータが 0 の所では、跳びが無いか、どこでも跳ぶ）
-            let p = Program::compile_with(&d, &[], params).ok()?;
-            let mut out = [C::new(0.0, 0.0)];
-            p.eval_batch(&[], &mut out);
-            let slope = as_real(out[0]);
-            if !(slope.is_finite() && slope != 0.0) {
-                return None;
-            }
-            let g0 = g.substitute(&|v| (v == var).then(|| Expr::Num(0.0)));
-            Some(crate::diff::neg(crate::diff::div(g0, d)))
-        })
-        .collect()
+    let mut integer = false;
+    walk(f, var, &mut gs, &mut integer);
+    (gs, integer)
+}
+
+/// `g` が積分の変数の 1 次式（傾きは数とパラメータだけで、今の値が 0 でない）なら、その根の式
+fn linear_root(g: &Expr, var: &str, params: &Params) -> Option<Expr> {
+    let d = crate::diff::diff(g, var).ok()?;
+    let mut used = Vec::new();
+    d.collect_vars(&mut used);
+    if used.iter().any(|v| !params.contains_key(v.as_str())) {
+        return None;
+    }
+    // 傾きの今の値が 0 でない（パラメータが 0 の所では、跳びが無いか、どこでも跳ぶ）
+    let p = Program::compile_with(&d, &[], params).ok()?;
+    let mut out = [C::new(0.0, 0.0)];
+    p.eval_batch(&[], &mut out);
+    let slope = as_real(out[0]);
+    if !(slope.is_finite() && slope != 0.0) {
+        return None;
+    }
+    let g0 = g.substitute(&|v| (v == var).then(|| Expr::Num(0.0)));
+    Some(crate::diff::neg(crate::diff::div(g0, d)))
 }
 
 /// 中身の 2 次式が作る山（[`quadratic_peaks`]）

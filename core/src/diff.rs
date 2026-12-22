@@ -486,8 +486,72 @@ pub fn diff(e: &Expr, var: &str) -> Result<Expr, String> {
             let put = |d: Expr| d.substitute(&|n: &str| (n == y).then(|| e.clone()));
             neg(div(put(diff(body, var)?), put(diff(body, y)?)))
         }
+        // 点ごとに積む積分（#378）
+        Expr::Binder { op, var: t, args, body } if op == crate::pointwise::integral::OP => integral_derivative(e, var, t, args, body)?,
         _ => return Err("内部エラー: 展開されていない式は微分できません".into()),
     })
+}
+
+/// 点ごとに積む積分 $\int_{a(x)}^{b(x)} f(t, x)\,dt$ の微分（#378）: $f(b, x)\,b' - f(a, x)\,a' + \int_a^b \partial_x f\,dt$。
+/// 跳びの位置が `var` で動く中身（$\mathbf 1_{[0,x]}(f(t))$）は $\partial_x f$ が跳びの分を落とすので、この式は使えない。
+/// 利用者が書いた微分では中心差分にし（導関数の表に無い関数と同じ）、内部の調べもの（細い山の探しなど）では誤り（導関数なし）にする
+fn integral_derivative(e: &Expr, var: &str, t: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
+    let [lo, hi] = args else { return Err("内部エラー: 点ごとに積む積分の形".into()) };
+    if jumps_with(body, var, t) {
+        if !MARK.get() {
+            return Err("跳びの位置が動く積分の導関数は、式になりません".into());
+        }
+        let x = Expr::Var(var.to_string());
+        let h = mul(num(1e-5), call(Func::Max, vec![num(1.0), c1(Func::Abs, &x)]));
+        let at = |p: Expr| e.substitute(&|v: &str| (v == var).then(|| p.clone()));
+        return Ok(div(sub(at(add(x.clone(), h.clone())), at(sub(x, h.clone()))), mul(num(2.0), h)));
+    }
+    let end = |b: &Expr| -> Result<Expr, String> {
+        if b.infinity_sign().is_some() || !b.uses_var(var) {
+            return Ok(num(0.0));
+        }
+        Ok(mul(body.substitute(&|v: &str| (v == t).then(|| b.clone())), diff(b, var)?))
+    };
+    let mut out = sub(end(hi)?, end(lo)?);
+    if body.uses_var(var) {
+        // 中身の折れ目の印は、積分の中では長さ 0 の所なので付けない
+        let before = MARK.replace(false);
+        let inner = diff(body, var);
+        MARK.set(before);
+        out = add(out, Expr::Binder { op: crate::pointwise::integral::OP.into(), var: t.to_string(), args: args.to_vec(), body: Box::new(inner?) });
+    }
+    Ok(out)
+}
+
+/// 積分の変数 `t` の跳ぶ関数（床・符号・場合分けなど）で、跳びの位置が `var` で動くものがあるか
+fn jumps_with(e: &Expr, var: &str, t: &str) -> bool {
+    match e {
+        Expr::Neg(a) => jumps_with(a, var, t),
+        Expr::Bin(_, a, b) => jumps_with(a, var, t) || jumps_with(b, var, t),
+        Expr::Call(f, args) => {
+            let moves = |a: &Expr| a.uses_var(var) && a.uses_var(t);
+            let own = match f {
+                Func::Floor | Func::Ceil | Func::Round | Func::Sign | Func::Heaviside => args.iter().any(moves),
+                Func::Mod => args.iter().any(|a| a.uses_var(var)) && args.iter().any(|a| a.uses_var(t)),
+                // 条件だけを見る（値は下で調べる）
+                Func::Piece => {
+                    let mut pos = 0;
+                    let mut found = false;
+                    while pos + 2 < args.len() {
+                        let k = as_num(&args[pos]).unwrap_or(0.0) as usize;
+                        found |= args.iter().skip(pos + 2).take(k).any(moves);
+                        pos += 3 + k;
+                    }
+                    found
+                }
+                _ => false,
+            };
+            own || args.iter().any(|a| jumps_with(a, var, t))
+        }
+        Expr::Num(_) | Expr::Const(_) | Expr::Var(_) => false,
+        // 展開の後に残る節（点ごとの極限など）は、跳ばないと言えない
+        _ => e.uses_var(var),
+    }
 }
 
 /// k 回微分する

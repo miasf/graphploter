@@ -23,6 +23,8 @@
 //! 点ごとに座標を入れた項で定数の行と同じ ∞ の積の道（[`crate::product::PointProduct`]）を通し、値（0 の項のある点は 0）か、
 //! 描かない理由（[`Point::NotToOne`]・[`Point::ToInfinity`]・[`Point::ToZero`]・[`Point::TooLarge`]。0 に発散する点も描かない。D20）を返す。
 //! 説明は [`product_note`]（理由ごとの範囲と数）。
+//!
+//! 折れ目・跳びの位置を式で書けない積分（$\int_0^1 \mathbf 1_{[0,x]}(f(s))\,ds$。#378）も同じ命令にする（[`integral`]）。
 
 use crate::adaptive::HashMap;
 use crate::eval::Program;
@@ -31,6 +33,7 @@ use num_complex::Complex64 as C;
 use std::cell::{Cell, RefCell};
 use std::sync::{Mutex, MutexGuard};
 
+pub mod integral;
 pub mod series;
 
 /// 展開した式の中の、点ごとの多変数の極限の節の名前（文書 2 の X0・X7 の 5。`Expr::Binder { op: OP_MULTI, var: 1 つ目の変数,
@@ -148,6 +151,8 @@ pub struct PointwiseLimit {
     product: Option<crate::product::PointProduct>,
     /// 座標を含む、項の多い有限の Σ・Π（BF17。[`series`]）。ほかの極限では None
     series: Option<series::PointSeries>,
+    /// 折れ目・跳びを点ごとに探して積む積分（#378。[`integral`]）。ほかの極限では None
+    integral: Option<integral::PointIntegral>,
     /// 求めた点の結果（座標のビット → 結果）。式の命令列（`Program`）は、ほかのスレッドと分け合えるように（`Sync`）しておく
     /// （`core/tests/shape.rs` などがスレッドに分けて計算する）ので、`RefCell` でなく `Mutex`。
     /// 真偽は、入れ子の … の点を境目を詰めている間（[`DEEP`]）に深く調べた結果か
@@ -189,6 +194,7 @@ impl PointwiseLimit {
             nest_key: String::new(),
             product: None,
             series: None,
+            integral: None,
             memo: Mutex::new(HashMap::default()),
         }
     }
@@ -207,9 +213,16 @@ impl PointwiseLimit {
         limit
     }
 
-    /// 項の多い有限の Σ・Π の命令か（極限でないので、点ごとの極限の説明を出さない）
+    /// 折れ目・跳びを点ごとに探して積む積分（#378）。命令列の最初の変数は座標（`target` と同じ並び）
+    pub(crate) fn new_integral(integral: integral::PointIntegral, target: Program) -> PointwiseLimit {
+        let mut limit = PointwiseLimit::new(target.clone(), target, 0, true, 1.0);
+        limit.integral = Some(integral);
+        limit
+    }
+
+    /// 項の多い有限の Σ・Π か、点ごとに積む積分の命令か（極限でないので、点ごとの極限の説明を出さない）
     pub(crate) fn is_series(&self) -> bool {
-        self.series.is_some()
+        self.series.is_some() || self.integral.is_some()
     }
 
     /// 座標を含む ∞ の積の命令か
@@ -250,6 +263,7 @@ impl PointwiseLimit {
             nest_key: String::new(),
             product: None,
             series: None,
+            integral: None,
             memo: Mutex::new(HashMap::default()),
         }
     }
@@ -357,6 +371,9 @@ impl PointwiseLimit {
         }
         if let Some(series) = &self.series {
             return series.points(coords, which);
+        }
+        if let Some(integral) = &self.integral {
+            return integral.points(coords, which);
         }
         if let Some(product) = &self.product {
             return which.iter().map(|&i| product_point(product, &coords.iter().map(|c| c[i]).collect::<Vec<_>>())).collect();
