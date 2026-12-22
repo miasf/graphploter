@@ -11,6 +11,10 @@ use crate::parser::{BinOp, Chain, Expr, Formula, Rel};
 use crate::{Built, Ctx};
 use num_complex::Complex64;
 
+mod complex;
+mod discrete;
+mod fraction;
+
 pub struct Image {
     maps: Vec<Program>,
     /// 点の色の値の式（[`set_value_color`] のとき、要素の組の最後の成分。変数は `maps` と同じ）。無ければ空
@@ -197,13 +201,29 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
     };
     // 色の値にする最後の成分（座標の数には数えない）
     let color_item = if VALUE_COLOR.with(|c| c.get()) && items.len() >= 2 { items.pop() } else { None };
+    // 要素が複素数の式なら (Re, Im) の 2 成分、z ∈ ℂ の入力は実部と虚部の 2 つの入力（文書 26 の SN9）
+    let complex = if color_item.is_none() { complex::real(&items, cond, params) } else { None };
+    let plane = complex.as_ref().is_some_and(|c| c.plane);
+    let opened = complex.map(|c| (items = c.items, c.cond).1);
+    let cond = opened.as_ref().unwrap_or(cond);
     if items.len() > space.dims {
         return Err(format!("像集合の要素は {} 成分までです（次元を増やしてください）", space.dims));
     }
     let input_space = Space::standard();
     let coords = input_space.shown();
     let cond = crate::expand::expand_big(cond, params)?;
-    let mut clauses = crate::logic::clauses(&cond, &coords, &crate::expand::set_def)?;
+    // 有限集合・有限の整数の範囲の入力は、数え上げるか、組ごとに枝を分ける（文書 26 の SN9）
+    let found = if color_item.is_none() { discrete::find(&items, &cond, plane, params, space)? } else { discrete::Found::No };
+    if let discrete::Found::Plot(plot) = found {
+        return Ok(*plot);
+    }
+    if plane {
+        crate::expand::add_note("要素は複素数: 複素平面の点（横が実部・縦が虚部）");
+    }
+    let mut clauses = match found {
+        discrete::Found::Branches(clauses) => clauses,
+        _ => crate::logic::clauses(&cond, &coords, &crate::expand::set_def)?,
+    };
     for lit in clauses.iter_mut().flatten() {
         lit.l = crate::expand::expand(&lit.l, params)?;
         lit.r = crate::expand::expand(&lit.r, params)?;
