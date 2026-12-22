@@ -43,6 +43,18 @@ pub enum Rel {
 }
 
 impl Rel {
+    /// 左 − 右 の符号が `order` のとき、成り立つか（≈ は等しいときだけ）
+    fn accepts(self, order: std::cmp::Ordering) -> bool {
+        match self {
+            Rel::Eq | Rel::Approx => order.is_eq(),
+            Rel::Ne => order.is_ne(),
+            Rel::Lt => order.is_lt(),
+            Rel::Le => order.is_le(),
+            Rel::Gt => order.is_gt(),
+            Rel::Ge => order.is_ge(),
+        }
+    }
+
     fn symbol(self) -> &'static str {
         match self {
             Rel::Eq => "=",
@@ -268,12 +280,19 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
     let when = when_text(&used, params);
     for (&link, [a, b]) in constants.iter().zip(&values) {
         let tol = link.approx_tolerance();
-        match holds(link.rel, *a, *b, tol) {
+        // 差が丸めの許し（10⁻⁹）の中なら、厳密の道で差の符号を決め直す（6004799503160661/2⁵⁴ は 1/3 と同じ f64 だが、等しくない）
+        let exact = if used.is_empty() { exact_order(link, *a, *b) } else { None };
+        let verdict = match &exact {
+            Some((order, _)) => Ok(link.rel.accepts(*order)),
+            None => holds(link.rel, *a, *b, tol),
+        };
+        match verdict {
             Ok(true) => {}
             Ok(false) => {
                 let (ta, tb) = pair_text(*a, *b);
+                let gap = exact.and_then(|(_, gap)| gap).map_or(String::new(), |d| format!("、差 {}", tiny_text(d)));
                 let allowed = if link.rel == Rel::Approx { format!("、許す差 {}", short(tol.unwrap_or(1e-3 * a.norm().max(b.norm())))) } else { String::new() };
-                let values = format!("（左 {ta}、右 {tb}{allowed}）");
+                let values = format!("（左 {ta}、右 {tb}{gap}{allowed}）");
                 crate::expand::set_kind(if total == 1 {
                     format!("成り立たない（偽）{values}{when}")
                 } else {
@@ -454,6 +473,47 @@ fn real_text(v: f64, sig: usize) -> String {
     } else {
         format!("{sign}{int}.{}…", &frac[..keep])
     }
+}
+
+/// 小さな差の文（有効数字 3 桁。−1.85×10⁻¹⁷）
+fn tiny_text(v: f64) -> String {
+    let s = format!("{:.2e}", v.abs());
+    let (m, e) = s.split_once('e').unwrap_or((&s, "0"));
+    let raised: String = e.chars().map(|c| if c == '-' { '⁻' } else { "⁰¹²³⁴⁵⁶⁷⁸⁹".chars().nth(c as usize - '0' as usize).unwrap_or(c) }).collect();
+    format!("{}{m}×10{raised}", if v < 0.0 { "−" } else { "" })
+}
+
+/// 値の差が丸めの許しの中にある関係の、左 − 右 の本当の符号と差（差が 0 なら None）。小数を書いた式（小数は丸めた値のことが多い）・≈・
+/// 厳密の道に無い式・50 桁でも 0 と見分けられない差は None（今までの数値の比べのまま）
+fn exact_order(link: &Link, a: C, b: C) -> Option<(std::cmp::Ordering, Option<f64>)> {
+    use crate::exact::{ball, num, term};
+    use std::cmp::Ordering;
+    let scale = a.norm().max(b.norm());
+    if link.rel == Rel::Approx || !scale.is_finite() || (a - b).norm() > 1e-9 * (1.0 + scale) {
+        return None;
+    }
+    let defs = crate::expand::current_defs();
+    let none = Params::new();
+    let (found, _) = crate::exact::with_work_limit(RECHECK_WORK, || {
+        let mut c = crate::exact::convert::Converter::new(&defs, &none);
+        let (l, r) = (c.term(&link.l).ok()?, c.term(&link.r).ok()?);
+        if c.decimal {
+            return None;
+        }
+        let diff = term::sub(l, r);
+        if diff.is_zero() {
+            return Some((Ordering::Equal, None));
+        }
+        if let Some(q) = diff.as_rat() {
+            let (gap, _) = ball::Ball::rat(q, 64).to_f64();
+            return Some((num::sign(q).cmp(&0), Some(gap)));
+        }
+        let d = ball::value(&diff, 64).ok()?;
+        let ((re, im), rad) = (d.to_f64(), d.rad.to_f64());
+        // 誤差の範囲が 0 を含まない（虚部は 0 とみなせる）
+        (re.abs() > 2.0 * rad && im.abs() <= rad).then(|| (re.total_cmp(&0.0), Some(re)))
+    });
+    found
 }
 
 /// 許す差の文（0.005・0.0031416）
