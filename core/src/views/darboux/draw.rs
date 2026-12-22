@@ -17,29 +17,62 @@ const STAGES: [usize; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
 /// 曲線 1 本の標本の数
 const SAMPLES: usize = 240;
 
-/// 行の絵: 行の全体が、ここの命令 1 つのとき（`y = ω_f(x)` は不連続な点の丸）
+/// この機能の命令か
+fn mine(op: &str) -> bool {
+    matches!(op, "upint" | "lowint" | "infpart" | "suppart" | "stieltjes" | "variation" | "posvar" | "negvar" | "oscillation")
+}
+
+/// 行の絵: 行の全体が、ここの命令 1 つのとき（`y = ω_f(x)` は不連続な点の丸）。計算が途中なら、続きを頼む絵
 pub fn row(row: &Row) -> Result<Shaped, String> {
     let text = row.source;
     const HEADS: [&str; 8] = ["@upint", "@lowint", "@infpart", "@suppart", "@stieltjes", "@int", "@variation", "{omega}_("];
-    let bare = text.strip_prefix("y=").or_else(|| text.strip_prefix("y =")).unwrap_or(text).trim_start();
-    let letter = bare.starts_with(['V', 'P', 'N']) && bare.contains("_") && bare.contains("^(");
-    if !letter && !HEADS.iter().any(|h| bare.starts_with(h)) {
+    let letter = ["V", "P", "N"].iter().any(|l| text.contains(&format!("{l}_"))) && text.contains("^(");
+    if !letter && !HEADS.iter().any(|h| text.contains(h)) {
         return Ok(Shaped::No);
     }
-    let Ok(e) = crate::parser::parse_with(bare, &crate::expand::names()) else { return Ok(Shaped::No) };
+    let curve = text.strip_prefix("y=").or_else(|| text.strip_prefix("y ="));
+    let Ok(e) = crate::parser::parse_with(curve.unwrap_or(text).trim_start(), &crate::expand::names()) else { return Ok(Shaped::No) };
+    let used = std::cell::Cell::new(false);
+    let _ = e.rewrite(&|n| {
+        used.set(used.get() || matches!(n, Expr::Op { op, .. } | Expr::Binder { op, .. } if mine(op)));
+        None
+    });
+    if !used.get() {
+        return Ok(Shaped::No);
+    }
+    let defs = crate::expand::current_defs();
+    let mut x = Expander::new(&defs, row.params);
+    // 時間の足りなかった計算は、誤りでなく「途中」の行にして、画面に続きを頼ませる
+    let value = crate::expand::isolated(|| x.scalar(&e));
+    if matches!(&value, Err(why) if why.starts_with("計算の途中です")) {
+        return Ok(Shaped::Scene(Scene::new("計算の途中（続きを計算しています）")));
+    }
     let (op, args) = match e {
-        Expr::Op { op, args } => (op, args),
-        Expr::Binder { op, var, args, body } => (op, std::iter::once(Expr::Var(var)).chain(args).chain([*body]).collect()),
+        Expr::Op { op, args } if mine(&op) => (op, args),
+        Expr::Binder { op, var, args, body } if mine(&op) => (op, std::iter::once(Expr::Var(var)).chain(args).chain([*body]).collect()),
         _ => return Ok(Shaped::No),
     };
-    if !matches!(op.as_str(), "upint" | "lowint" | "infpart" | "suppart" | "stieltjes" | "variation" | "posvar" | "negvar" | "oscillation") {
-        return Ok(Shaped::No);
+    // 値の行の説明（端・点が動く曲線は、今までどおり y = f(x)）
+    let value = value.ok().and_then(|v| v.infinity_sign().map(|_| f64::INFINITY).or_else(|| x.constant_value(&v).map(|v| v.re)));
+    if curve.is_none() && value.is_some() {
+        crate::expand::set_kind(
+            match op.as_str() {
+                "upint" => "上積分の値",
+                "lowint" => "下積分の値",
+                "infpart" => "分割を動かした下限",
+                "suppart" => "分割を動かした上限",
+                "stieltjes" => "スティルチェス積分の値",
+                "oscillation" => "振れ幅の値",
+                "variation" => "全変動の値",
+                "posvar" => "正の変動の値",
+                _ => "負の変動の値",
+            }
+            .into(),
+        );
     }
     if !row.draw {
         return Ok(Shaped::Over(Scene::default()));
     }
-    let defs = crate::expand::current_defs();
-    let mut x = Expander::new(&defs, row.params);
     // 値の道の注記を二重に出さない。絵にできなければ、機能の名前だけ（値と誤りは今までの道が出す）
     let drawn = crate::expand::isolated(|| match op.as_str() {
         "upint" | "lowint" => ask_integral(&x, &args, op == "upint").and_then(|q| sides(row, &mut x, &q)),

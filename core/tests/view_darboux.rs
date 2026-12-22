@@ -373,3 +373,14 @@ fn oscillation_curve_marks_the_jumps() {
     let s = Sheet::new(&["f(x)=floor(x)", "@stieltjes(x,0,2)(f(x),floor(x))"]);
     assert!(s.read(1).is_err());
 }
+
+#[test]
+fn value_rows_are_named() {
+    set_fixed_timing(true);
+    let kind = |t: &str| Sheet::new(&["f(x)=floor(x)", t]).kind(1);
+    assert!(kind("@upint(x,0,1)(x)").starts_with("上積分の値"), "{}", kind("@upint(x,0,1)(x)"));
+    assert!(kind("V_0^(3)(f)").starts_with("全変動の値"));
+    // 曲線・ほかの値と組み合わせた行は、今までの説明
+    assert!(!kind("y={omega}_(f)(x)").contains("値"));
+    assert!(!kind("@upint(x,0,1)(x)+1").starts_with("上積分"));
+}

@@ -40,5 +40,7 @@ export function sumRows(view: RiemannView, method: RiemannMethod, taken: readonl
  * 分割・代表点の ⚙ は厳密値の Worker に届かないので、それを使う行の厳密値は計算エンジンの注（本来の形）に出る
  */
 export function keepsExact(scene: Pick<SceneHead, 'feature' | 'over'>, source: string): boolean {
+  // 上積分・全変動などの値は、厳密値の道も計算できる（core/src/views/darboux.rs の exact_form）
+  if (scene.feature === 'darboux') return true
   return scene.feature === 'riemann' && scene.over && !/\{Delta\}|_\(|\{partition\}|@choice|@nodes/.test(source)
 }
