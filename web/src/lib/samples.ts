@@ -29,6 +29,7 @@ import { FV16A_LIMIT, FV16A_TOPOLOGY } from './samples/fv16a.ts'
 import { withViewSamples } from './samples/views/index.ts'
 import { FV17A_COMPLEX, FV17A_FOURIER } from './samples/fv17a.ts'
 import { FV16B_COORD, FV16B_SURFACE, FV16B_HYPERBOLIC, FV16B_FRACTAL } from './samples/fv16b.ts'
+import { FV17B_ODE } from './samples/fv17b.ts'
 
 export interface SampleItem {
   /** 数式欄の LaTeX */
@@ -2555,6 +2556,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
           },
         ],
       },
+      ...FV17B_ODE,
     ],
   },
   {

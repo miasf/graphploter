@@ -2,6 +2,7 @@
 // （対数積分・リーマンの R）、約数の和、フォードの円、ディオファントス方程式（ペル方程式・フェルマー曲線・楕円曲線）、
 // テータ関数・デデキントのイータ・ガウス和。題名は自分たちの言葉で（文書 23 の 2.5）
 import type { SampleGroup } from '../samples'
+import { FV17B_NUMBER } from './fv17b.ts'
 
 const slider = (min: number, max: number, step?: number) => ({
   slider: { min, max, complex: false, stack: false, ...(step ? { step, stepExpr: String(step) } : {}) },
@@ -171,5 +172,6 @@ export const GROUP: SampleGroup = {
       view: { dims: 3, half: 6, xy: [-0.2, 2.2, -1, 12] },
       items: [{ latex: String.raw`y = \left| \sum_{n=0}^{10} e^{2\pi i n^2 x} \right|`, options: { color: '#c74440' } }],
     },
+    ...FV17B_NUMBER,
   ],
 }

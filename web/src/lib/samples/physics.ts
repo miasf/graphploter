@@ -2,6 +2,7 @@
 // 電磁気（双極子の等電位面・電位のラプラシアン）、光と波（干渉・回折）、量子と物性（ブロッホ球・軌道・トンネル・ファノ・グラフェン）、
 // 統計力学（速さの分布）、相対論（フラムの放物面・回転するブラックホール）。題名は自分たちの言葉で（文書 23 の 2.5）
 import type { SampleGroup } from '../samples'
+import { FV17B_PHYSICS } from './fv17b.ts'
 
 const slider = (min: number, max: number, step?: number) => ({ slider: { min, max, ...(step ? { step } : {}), complex: false, stack: false } })
 
@@ -188,5 +189,6 @@ export const GROUP: SampleGroup = {
         { latex: String.raw`x^2+y^2+z^2=\left(1+\sqrt{0.19}\right)^2`, options: { color: '#000000' } },
       ],
     },
+    ...FV17B_PHYSICS,
   ],
 }

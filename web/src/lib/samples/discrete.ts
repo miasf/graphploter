@@ -1,6 +1,7 @@
 // 欄「離散数学」（文書 23 の ST9）。数え上げの数を連続の関数でつないだグラフ（Γ・積・和）、漸化式の点列、グラフの行列の固有値、
 // 有限和の等式と組合せの数の値、符号・情報の式。整数の所の値が見どころなので、2D の表示範囲は整数の点が収まるようにしてある。
 import type { SampleGroup } from '../samples'
+import { FV17B_DISCRETE } from './fv17b.ts'
 
 const intSlider = (min: number, max: number) => ({ slider: { min, max, stepExpr: '1', step: 1, complex: false, stack: false } })
 
@@ -107,5 +108,6 @@ export const GROUP: SampleGroup = {
       view: { dims: 3, half: 2 },
       items: [{ latex: String.raw`[(0,0,0), (1,0,1), (0,1,0), (1,1,-1)]`, options: { color: '#c74440' } }],
     },
+    ...FV17B_DISCRETE,
   ],
 }

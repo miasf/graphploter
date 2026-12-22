@@ -2,6 +2,7 @@
 // 情報量（エントロピー・KL 情報量）、平均場の自由エネルギー、最適化の図（実行できる多面体・トレードオフの面・ボロノイの境目）、点の群。
 // 題名は自分たちの言葉で（文書 23 の 2.5）
 import type { SampleGroup } from '../samples'
+import { FV17B_PROBABILITY } from './fv17b.ts'
 
 const slider = (min: number, max: number, step?: number) => ({ slider: { min, max, ...(step ? { step } : {}), complex: false, stack: false } })
 
@@ -127,5 +128,6 @@ export const GROUP: SampleGroup = {
         { latex: String.raw`\left[\left(1,0\right),\left(-1,1\right),\left(0,-1\right)\right]`, options: { color: '#2d70b3' } },
       ],
     },
+    ...FV17B_PROBABILITY,
   ],
 }
