@@ -1,6 +1,6 @@
 // 数だけの欄にパラメータの式を書く（文書 20）の確かめ。開発サーバーを立ててから:
 //
-//   node scripts/check-param-fields.mjs [URL] [--shots 絵の置き場] [--only pc|phone] [--part a1|b]
+//   node scripts/check-param-fields.mjs [URL] [--shots 絵の置き場] [--only pc|phone] [--part a1|b|c]
 //
 // 欄の表（FIELDS）の欄ごとに、PC（1400×860・マウス）とスマホ（390×844・指）の幅で:
 //   (1) 欄に文字（a など）を書く → 赤い枠と「a のスライダーを追加」。値は前のまま
@@ -13,6 +13,7 @@
 // 古い保存（fieldExprs の無い保存）が保存した数で開く、6 つの欄を a で決めて ▶ にした時の updateFieldExprs の時間。
 // PF1〜PF3 は FIELDS に欄を足す（open で欄を出し、read で今の値を読む）。
 // PF2（式の ⚙ と行の中の欄。B の 16 種類）は ITEM_FIELDS（場面を開き直して流す。--part b でそれだけ、--part a1 で表示範囲だけ）。
+// PF3（もと type=number の C の 21 種類）も ITEM_FIELDS（c: true。--part c でそれだけ）と checkCExtras（脱出半径の頼み・配色の止まりの付け替えなど）。
 // PF1 の欄（全体の設定の残り A2〜A13）は check-param-fields-pf1.mjs（欄ごとに別の欄のまとまり・パネルを開くので、欄の表と手順を分けた。同じ幅のページをもう 1 つ開いて流す）。
 // ブラウザは自分で起こしたものだけ閉じる（Chrome をまとめて止めない）
 import assert from 'node:assert/strict'
@@ -27,11 +28,14 @@ let only = null
 let part = null
 /** PF2 の欄の表を、この鍵の欄から流す（直している途中の確かめ用） */
 let from = null
+/** PF3: 欄の表を飛ばして checkCExtras だけ流す（直している途中の確かめ用） */
+let extrasOnly = false
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--shots') shots = args[++i]
   else if (args[i] === '--only') only = args[++i]
   else if (args[i] === '--part') part = args[++i]
   else if (args[i] === '--from') from = args[++i]
+  else if (args[i] === '--extras-only') extrasOnly = true
   else url = args[i]
 }
 const withStats = url.includes('?') ? `${url}&framestats=1` : `${url.replace(/\/?$/, '/')}?framestats=1`
@@ -92,6 +96,65 @@ const SCENES = {
   newton: { flat: true, items: [{ latex: 'f\\left(z\\right)=z^3-1' }, { latex: '\\operatorname{newton}\\left(f,20\\right)', color: '#2d70b3' }] },
   tiling: { flat: true, items: [{ latex: '\\operatorname{tiling}\\left(7,3\\right)', color: '#2d70b3' }] },
   paint: { flat: true, items: [{ latex: 'x^2+y^2+z^2', color: '#2d70b3' }] },
+  // ---- PF3: C の欄（もと type=number の欄）の場面 ----
+  nest: { flat: true, items: [{ latex: 'y=x^{x^{x^{\\cdots}}}', color: '#c74440', nestStage: 3 }] },
+  conformal: { flat: true, items: [{ latex: 'z\\mapsto e^z', color: '#2d70b3', ranges: { re: ['-2', '2'], im: ['-3', '3'] } }] },
+  ifs: {
+    flat: true,
+    items: [
+      { latex: 'f_1\\left(x,y\\right)=\\left(0,0.16y\\right)', visible: false },
+      { latex: 'f_2\\left(x,y\\right)=\\left(0.85x+0.04y,-0.04x+0.85y+1.6\\right)', visible: false },
+      { latex: 'f_3\\left(x,y\\right)=\\left(0.2x-0.26y,0.23x+0.22y+1.6\\right)', visible: false },
+      { latex: 'f_4\\left(x,y\\right)=\\left(-0.15x+0.28y,0.26x+0.24y+0.44\\right)', visible: false },
+      { latex: '\\operatorname{ifs}\\left(f_1,f_2,f_3,f_4\\right)', color: '#388c46' },
+    ],
+  },
+  setTerms: { flat: true, items: [{ latex: '\\left\\{\\left(\\frac{1}{n},0\\right)\\mid n\\in\\mathbb{N}\\right\\}', color: '#2d70b3', setTerms: 3000 }] },
+  sheets4: { dims: 4, items: [{ latex: 'z=\\ln\\left(x+iy\\right)', color: '#2d70b3', complexMode: 're', riemannSurface: true }] },
+  basin: { flat: true, items: [{ latex: "x'=y,\\ y'=x-x^3-0.3y", color: '#2d70b3', basin: { time: 30 } }] },
+  ftle: {
+    flat: true,
+    items: [{ latex: '\\left(-0.1\\pi\\sin\\left(\\pi x\\right)\\cos\\left(\\pi y\\right),0.1\\pi\\cos\\left(\\pi x\\right)\\sin\\left(\\pi y\\right)\\right)', color: '#2d70b3', ftle: { time: 15 } }],
+  },
+  motion: {
+    flat: true,
+    items: [
+      { latex: 'z_0=0' },
+      { latex: 'z_{n+1}=z_n^2+x+iy', color: '#888888' },
+      { latex: '\\operatorname{escape}\\left(z_0,50\\right)', color: '#2d70b3', fractal: { motion: true, box: [-5, 5, -5, 5], grid: [64, 64] } },
+    ],
+  },
+  menger: { dims: 3, items: [{ latex: '\\operatorname{menger}\\left(2\\right)', color: '#b0b8c0', fractal: { paint3d: 'steps' } }] },
+  rgb: {
+    flat: true,
+    items: [{ latex: 'z_0=0' }, { latex: 'z_{n+1}=z_n^2+x+iy', color: '#888888' }, { latex: '\\operatorname{escape}\\left(z_0,50\\right)', color: '#2d70b3', fractal: { outer: 'rgb' } }],
+  },
+  trap: {
+    flat: true,
+    items: [{ latex: 'z_0=0' }, { latex: 'z_{n+1}=z_n^2+x+iy', color: '#888888' }, { latex: '\\operatorname{escape}\\left(z_0,50\\right)', color: '#2d70b3', fractal: { outer: 'trap' } }],
+  },
+  stripe: {
+    flat: true,
+    items: [{ latex: 'z_0=0' }, { latex: 'z_{n+1}=z_n^2+x+iy', color: '#888888' }, { latex: '\\operatorname{escape}\\left(z_0,50\\right)', color: '#2d70b3', fractal: { outer: 'stripe' } }],
+  },
+  palette: {
+    flat: true,
+    items: [
+      { latex: 'z_0=0' },
+      { latex: 'z_{n+1}=z_n^2+x+iy', color: '#888888' },
+      {
+        latex: '\\operatorname{escape}\\left(z_0,50\\right)',
+        color: '#2d70b3',
+        fractal: { palette: { stops: [[0, '#000000'], [0.3, '#ff0000'], [0.6, '#00ff00'], [1, '#ffffff']] } },
+      },
+    ],
+  },
+}
+
+/** 配色の帯の「✎ 作る・変える」を開く（止まりの欄はその中） */
+async function openPaletteEditor(page, press) {
+  if (!(await page.locator('.row-settings .editor').count())) await press(page.locator('.row-settings button.edit', { hasText: '作る・変える' }))
+  await page.locator('.row-settings .editor').waitFor()
 }
 
 /**
@@ -127,7 +190,187 @@ const ITEM_FIELDS = [
   { key: 'grid.division.u', scene: 'param', tab: '格子線', label: 'u 方向の分割数', moves: [2, 3, 4], number: 12 },
   { key: 'grid.spacing.x', scene: 'surface', tab: '格子線', label: 'x 方向の格子線の間隔', moves: [2, 3, 4], number: 5 },
   { key: 'grid.width', scene: 'surface', tab: '格子線', label: '格子線の太さ', moves: [2, 3, 4], number: 5 },
+  // ---- PF3: C の 21 種類（もと type=number の欄。全部 ⚙ の見た目のタブ）。c: true（--part c でそれだけ） ----
+  ...[
+    { key: 'nestStage', scene: 'nest', label: '段 m（0 以上の整数）', moves: [2, 3, 4], number: 5 },
+    { key: 'conformal.lines', scene: 'conformal', label: '写像の格子の、範囲を何等分するか', moves: [2, 3, 4], number: 12 },
+    { key: 'fractal.radius', scene: 'escape', label: '脱出半径 R', expr: (L) => `2${L}`, value: (v) => 2 * v, moves: [2, 3, 4], number: 10 },
+    { key: 'ifsPoints', scene: 'ifs', label: 'IFS のカオス・ゲームの点の数', expr: (L) => `1000${L}`, value: (v) => 1000 * v, moves: [2, 3, 4], number: 5000 },
+    { key: 'setTerms', scene: 'setTerms', label: '点の列の項の数', expr: (L) => `100${L}`, value: (v) => 100 * v, moves: [2, 3, 4], number: 500 },
+    { key: 'riemannSheets', scene: 'sheets4', label: 'リーマン面の枚数', moves: [2, 3, 4], number: 5 },
+    { key: 'basin.time', scene: 'basin', label: '吸引域の、解を流す時間', expr: (L) => `10${L}`, value: (v) => 10 * v, moves: [2, 3, 4], number: 25 },
+    { key: 'ftle.time', scene: 'ftle', label: 'FTLE の、点を流す時間', expr: (L) => `10${L}`, value: (v) => 10 * v, moves: [2, 3, 4], number: 12 },
+    { key: 'fractal.box.0', scene: 'motion', label: '始めの点の範囲の x₀', moves: [2, 3, 4], number: -3 },
+    { key: 'fractal.box.3', scene: 'motion', label: '始めの点の範囲の y₁', moves: [2, 3, 4], number: 3 },
+    { key: 'fractal.grid.0', scene: 'motion', label: '始めの点の横の数', expr: (L) => `10${L}`, value: (v) => 10 * v, moves: [2, 3, 4], number: 32 },
+    { key: 'de.period', scene: 'menger', label: '歩数の周期（何歩で配色を 1 周するか）', expr: (L) => `10${L}`, value: (v) => 10 * v, moves: [2, 3, 4], number: 64 },
+    { key: 'de.bands', scene: 'menger', label: '罠の帯の数（距離 1 あたり）', moves: [2, 3, 5], number: 3 },
+    { key: 'de.shift', scene: 'menger', label: '色のずれ（0〜1）', expr: (L) => `\\frac{${L}}{10}`, value: (v) => v / 10, moves: [2, 5, 8], number: 0.25 },
+    { key: 'de.steps', scene: 'menger', label: '段の数（0 でなめらか）', moves: [2, 3, 4], number: 6 },
+    { key: 'paint.period', scene: 'newton', label: '色の周期（何回で配色を 1 周するか）', moves: [2, 3, 4], number: 20 },
+    { key: 'paint.steps', scene: 'escape', label: '段の数（0 でなめらか）', moves: [2, 3, 4], number: 6 },
+    { key: 'paint.rgb.0', scene: 'rgb', label: 'R の周期の倍率', moves: [2, 3, 4], number: 1.5 },
+    { key: 'paint.trap.0', scene: 'trap', label: '罠の点 d の Re', expr: (L) => `\\frac{${L}}{10}`, value: (v) => v / 10, moves: [2, 3, 4], number: 0.5 },
+    { key: 'paint.bands', scene: 'trap', label: '罠の帯の数（距離 1 あたり）', moves: [2, 3, 5], number: 3 },
+    { key: 'paint.stripe', scene: 'stripe', label: '縞の密度 s', moves: [2, 3, 4], number: 7 },
+    {
+      key: 'palette.stop.1',
+      scene: 'palette',
+      label: '止まり 2 の位置（0〜1）',
+      expr: (L) => `\\frac{${L}}{20}`,
+      value: (v) => v / 20,
+      moves: [2, 3, 4],
+      number: 0.25,
+      open: openPaletteEditor,
+    },
+  ].map((f) => ({ ...f, tab: '見た目', c: true })),
 ]
+
+/**
+ * PF3 の C の欄のほかの確かめ: 脱出半径 2a で a を 1 → 2 にすると行を描き直す（頼みの数）・配色の止まりを式で動かして並びが変わると式が付いていく
+ * （消した・別の配色を選んだら外れる）・0 より大きい値だけの欄は 0 以下を入れずに理由・段 m の ▶ は式を書くと止まり、チェックを外すと式が外れる
+ */
+async function checkCExtras(c) {
+  const { page, mode, summary, open, openScene, reveal, write, press, stats, rowState, valueOf, waitFor, slide, near, shot } = c
+  const addA = async () => {
+    // 行の描き直し（段 m の ▶ を止めた直後など）で配置が動いた直後の押しは、タップの守り（ML3）が捨てることがあるので、行が出るまで押し直す
+    const has = async () => (await stats()).items.some((x) => x.latex === 'a=1')
+    for (let k = 0; k < 5 && !(await has()); k++) {
+      await page.waitForTimeout(600)
+      await press(page.locator('.field-line.error button', { hasText: 'a のスライダーを追加' }))
+      await page.waitForTimeout(400)
+    }
+    await waitFor('a = 1 の行', has)
+  }
+  const fieldOf = (key) => ITEM_FIELDS.find((f) => f.key === key)
+
+  // 脱出半径に 2a: a を 1 → 2 にすると R = 2 → 4 で、その行の頼みが増える（schedule）
+  const esc = SCENES.escape.items.at(-1).latex
+  await openScene('escape')
+  await reveal(fieldOf('fractal.radius'), esc)
+  await write(fieldOf('fractal.radius'), '2a')
+  await addA()
+  await waitFor('R = 2', async () => near(await valueOf(esc, 'fractal.radius'), 2))
+  const id = (await rowState(esc)).id
+  await page.waitForTimeout(1500)
+  const req0 = (await page.evaluate(() => window.__view2d().requests))[id] ?? 0
+  await slide('a', 2)
+  await waitFor('R = 4 と頼み', async () => near(await valueOf(esc, 'fractal.radius'), 4) && ((await page.evaluate(() => window.__view2d().requests))[id] ?? 0) > req0)
+  const req1 = (await page.evaluate(() => window.__view2d().requests))[id]
+  summary.push(`${mode}: 脱出半径 2a で a = 1 → 2、R = 2 → 4、その行の頼み ${req0} → ${req1} 回`)
+
+  // 配色の止まり: 0・0.3・0.6・1 の 2 番目を a/10 にし、a = 8 で 0.6 を追い越すと式は 3 番目の止まりに付いていく
+  const pal = SCENES.palette.items.at(-1).latex
+  const stop = fieldOf('palette.stop.1')
+  await openScene('palette')
+  await reveal(stop, pal)
+  await write(stop, '\\frac{a}{10}')
+  await addA()
+  await waitFor('止まり 2 = 0.1', async () => near(await valueOf(pal, 'palette.stop.1'), 0.1))
+  await slide('a', 8)
+  await waitFor('a = 8 で止まり 3 に付け替え', async () => {
+    const r = await rowState(pal)
+    return r.exprs['palette.stop.2'] === '\\frac{a}{10}' && !('palette.stop.1' in r.exprs) && near(await valueOf(pal, 'palette.stop.2'), 0.8) && near(await valueOf(pal, 'palette.stop.1'), 0.6)
+  })
+  // 付け替えた後も a に付いていく（a = 7 → 0.7）。欄の文字は 3 番目の止まりの欄に移る
+  await slide('a', 7)
+  await waitFor('a = 7 で 0.7', async () => near(await valueOf(pal, 'palette.stop.2'), 0.7))
+  assert.equal(await page.locator('math-field[aria-label="止まり 3 の位置（0〜1）"]').evaluate((mf) => mf.value), '\\frac{a}{10}', `${mode}: 付け替えた止まりの欄に式`)
+  await shot('c-palette-moved')
+  await slide('a', 1)
+  await waitFor('a = 1 で止まり 2 に戻る', async () => (await rowState(pal)).exprs['palette.stop.1'] === '\\frac{a}{10}' && near(await valueOf(pal, 'palette.stop.1'), 0.1))
+  // 1 番目の止まり（0）を消すと、式は 1 番目に付いていく
+  await press(page.locator('.row-settings button[aria-label="止まり 1 を消す"]'))
+  await waitFor('消すと止まり 1 に', async () => {
+    const r = await rowState(pal)
+    return r.exprs['palette.stop.0'] === '\\frac{a}{10}' && Object.keys(r.exprs).length === 1 && near(await valueOf(pal, 'palette.stop.0'), 0.1)
+  })
+  // 別の配色を選ぶと外れる
+  await press(page.locator('.row-settings .strip .swatch').first())
+  await waitFor('配色を選ぶと外れる', async () => Object.keys((await rowState(pal)).exprs).length === 0)
+  summary.push(`${mode}: 配色の止まり a/10 で a = 8 は 0.6 を追い越して 3 番目の止まりに式が付いていき、a = 1 で 2 番目に戻る。止まりを消すと付いていき、別の配色を選ぶと外れる`)
+
+  // 0 より大きい値だけの欄: 吸引域の時間 10a で a = −1 にすると前の値（10）のまま理由
+  const basin = SCENES.basin.items[0].latex
+  const bt = fieldOf('basin.time')
+  await openScene('basin')
+  await reveal(bt, basin)
+  await write(bt, '10a')
+  await addA()
+  await waitFor('T = 10', async () => near(await valueOf(basin, 'basin.time'), 10))
+  await slide('a', -1)
+  const note = await waitFor('a = −1 の理由', async () => (await rowState(basin)).state['basin.time']?.note?.includes('0 より大きい値') && (await rowState(basin)).state['basin.time'].note)
+  assert.ok(near(await valueOf(basin, 'basin.time'), 10), `${mode}: 0 以下は前の値のまま`)
+  summary.push(`${mode}: 吸引域の時間 10a で a = −1 は T = 10 のまま「${note}」`)
+
+  // 段 m: ▶ の途中で式を書くと止まり、▶ と range は使えない。チェックを外すと式も外れる
+  const nest = SCENES.nest.items[0].latex
+  const ns = fieldOf('nestStage')
+  await openScene('nest')
+  await reveal(ns, nest)
+  await press(page.locator('.nest-stage button.sweep-play'))
+  await page.waitForTimeout(700)
+  assert.equal(await page.locator('.nest-stage button.sweep-play').getAttribute('aria-label'), '止める', `${mode}: 段 m の ▶`)
+  await write(ns, 'a')
+  await waitFor('段 m の誤り', async () => (await rowState(nest)).state.nestStage?.error !== undefined)
+  await addA()
+  await waitFor('段 m = 1', async () => near(await valueOf(nest, 'nestStage'), 1))
+  await page.waitForTimeout(1200)
+  assert.ok(near(await valueOf(nest, 'nestStage'), 1), `${mode}: 式を書いたら ▶ が止まる`)
+  assert.ok(await page.locator('.nest-stage button.sweep-play').isDisabled(), `${mode}: 式の間は ▶ を使えない`)
+  assert.ok(await page.locator('.nest-stage input[type=range]').isDisabled(), `${mode}: 式の間は range を使えない`)
+  await press(page.locator('.nest-stage input[type=checkbox]'))
+  await waitFor('チェックを外すと式が外れる', async () => !('nestStage' in (await rowState(nest)).exprs) && (await valueOf(nest, 'nestStage')) === undefined)
+  summary.push(`${mode}: 段 m の ▶ は式を書くと止まり、式の間は ▶ と range を使えない。チェックを外すと式も外れて極限に戻る`)
+
+  // 時間: 脱出時間の行（罠で塗る）の C の欄 10 個を a で決めて ▶（行の欄の計算と値を入れるまで。止まりは a で追い越し合い、鍵の付け替えも通る）
+  await openScene('palette')
+  await page.evaluate(() => {
+    const mf = [...document.querySelectorAll('aside math-field')].reverse().find((f) => f.value === '')
+    mf.value = 'a=3'
+    mf.dispatchEvent(new InputEvent('input', { bubbles: true }))
+  })
+  await page.waitForTimeout(400)
+  await page.evaluate(() => [...document.querySelectorAll('button.add')].find((b) => b.textContent.includes('式を追加'))?.click())
+  await waitFor('a = 3 の行', async () => (await stats()).items.some((x) => x.latex === 'a=3'))
+  await page.waitForTimeout(900) // 自動保存（0.5 秒）
+  const s = await page.evaluate(() => {
+    const id = localStorage.getItem('graphploter:current')
+    const g = JSON.parse(localStorage.getItem(`graphploter:graph:${id}`))
+    return g.state ?? g
+  })
+  const row = s.items.find((x) => x.latex === pal)
+  row.fractal = { ...row.fractal, outer: 'trap' }
+  row.fieldExprs = {
+    'fractal.radius': '2a+2',
+    'paint.steps': 'a+3',
+    'paint.trap.0': '\\frac{a}{10}',
+    'paint.trap.1': '-\\frac{a}{10}',
+    'paint.bands': 'a+5',
+    'paint.stripe': '3a',
+    'palette.stop.1': '\\frac{a+10}{40}',
+    'palette.stop.2': '\\frac{25-a}{40}',
+    'paint.rgb.0': 'a+11',
+    'fractal.box.0': 'a',
+  }
+  await page.evaluate((st) => sessionStorage.setItem('pf2-state', JSON.stringify(st)), s)
+  await open()
+  await waitFor('C の 10 個の欄', async () => Object.keys((await rowState(pal))?.state ?? {}).length === 10)
+  for (let k = 0; k < 5 && !(await page.locator('button.play[aria-label="a を止める"]').count()); k++) {
+    await press(page.locator('button.play[aria-label="a を自動で動かす"]'))
+    await page.waitForTimeout(500)
+  }
+  await page.waitForTimeout(4000)
+  await press(page.locator('button.play[aria-label="a を止める"]'))
+  const ms = (await stats()).ms.filter(([n]) => n === 10)
+  const median = (xs) => [...xs].sort((p, q) => p - q)[Math.floor(xs.length / 2)]
+  assert.ok(ms.length >= 10, `${mode}: ▶ で C の欄が動かない（${ms.length} 回）`)
+  const after = await rowState(pal)
+  assert.equal(Object.keys(after.exprs).length, 10, `${mode}: ▶ の後も式は 10 個 ${JSON.stringify(after.exprs)}`)
+  summary.push(
+    `${mode}: C の 10 個の欄を ▶ で ${ms.length} 回。1 回の中央値: 計算 ${median(ms.map((r) => r[1])).toFixed(3)} ms・値を入れるまで ${median(ms.map((r) => r[2])).toFixed(3)} ms`,
+  )
+}
 
 async function checkItemFields(browser, mode, summary) {
   const phone = mode === 'phone'
@@ -283,12 +526,14 @@ async function checkItemFields(browser, mode, summary) {
       await page.locator('.row-settings').waitFor({ timeout: 1000 })
       await press(page.locator('.row-settings [role=tab]', { hasText: f.tab }))
     }
+    if (f.open) await f.open(page, press)
     await field(f).first().waitFor({ timeout: 30000 })
   }
 
   const near = (x, y) => typeof x === 'number' && Math.abs(x - y) <= 1e-9 * Math.max(1, Math.abs(y))
   const fromIndex = from ? ITEM_FIELDS.findIndex((f) => (f.name ?? f.key) === from) : 0
-  for (const f of ITEM_FIELDS.slice(Math.max(0, fromIndex))) {
+  // --part b は B の欄だけ、--part c は C の欄（PF3）だけ
+  for (const f of ITEM_FIELDS.slice(Math.max(0, fromIndex)).filter((f) => !extrasOnly && (part === 'c' ? f.c : part === 'b' ? !f.c : true))) {
     const L = 'a'
     const expr = (f.expr ?? ((l) => l))(L)
     const val = f.value ?? ((v) => v)
@@ -309,6 +554,7 @@ async function checkItemFields(browser, mode, summary) {
     const button = page.locator('.field-line.error button', { hasText: `${L} のスライダーを追加` })
     assert.equal(await button.count(), 1, `${tag} (1): ボタン`)
     if (f === ITEM_FIELDS[4]) await shot('1-error')
+    if (f.key === 'palette.stop.1' || f.key === 'fractal.box.0') await shot(`c-${f.key}-1-error`)
     // (6) ボタンを押す前後で位置が同じ（押せる所まで送ってから測る）
     await button.scrollIntoViewIfNeeded()
     await settle(f)
@@ -331,6 +577,7 @@ async function checkItemFields(browser, mode, summary) {
     assert.match(line, new RegExp(`（${L} で動きます）`), `${tag} (2): 欄の下の 1 行`)
     if (f.tab) assert.match(line, new RegExp(`${L} のスライダーは式の一覧にあります`), `${tag} (2): D10 の文`)
     if (f === ITEM_FIELDS[4]) await shot('2-value')
+    if (f.key === 'palette.stop.1' || f.key === 'fractal.box.0') await shot(`c-${f.key}-2-value`)
     // (3) スライダーを 3 回動かす → 付いていく
     for (const v of f.moves) {
       await slide(L, v)
@@ -372,6 +619,14 @@ async function checkItemFields(browser, mode, summary) {
     assert.equal(await fieldText(f), expr, `${tag} (4): 欄は式`)
     await unbind()
     summary.push(`${tag}: (1)〜(6) 通った`)
+  }
+
+  if (part !== 'b') await checkCExtras({ page, mode, phone, summary, open, openScene, reveal, write, press, stats, rowState, valueOf, waitFor, slide, near, shot })
+  if (part === 'c') {
+    assert.deepEqual(errors, [], `${mode}: console の誤り（PF3）`)
+    summary.push(`${mode}: PF3 の console の誤り 0`)
+    await page.close()
+    return
   }
 
   // 面の濃さ 10a: a を 3 → 8 にすると、viewer の材質の不透明度が 0.3 → 0.8
@@ -497,7 +752,7 @@ const summary = []
 try {
   for (const mode of ['pc', 'phone']) {
     if (only && only !== mode) continue
-    if (part === 'b') continue
+    if (part === 'b' || part === 'c') continue
     const phone = mode === 'phone'
     const page = await browser.newPage(
       phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1400, height: 860 } },

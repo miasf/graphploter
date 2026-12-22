@@ -1,7 +1,10 @@
 <script lang="ts">
   // フラクタルの行の ⚙ の「色」（文書 3 の F8）。塗り方・配色（色見本の帯と自分で作る配色）・写し方・内側・領域ごとの配色・塗り方ごとの項目。
   // 並びは「選ぶ項目 → 共通の項目 → 選んだ塗り方の項目（いちばん下）」。塗り方を切り替えても、上の項目と選択欄の位置は動かない（docs/ui-layout.md）
+  // 数の欄には a などのパラメータの式も書ける（文書 20 の PF3。鍵は fieldExprs.ts の paint.*。値は App が今の on… と同じ道で入れる）
+  import EditableValue from './EditableValue.svelte'
   import PaletteStrip from './PaletteStrip.svelte'
+  import type { ItemFieldHost } from './fieldExprs'
   import { ESCAPE_PALETTE, PAINT_DEFAULTS, paintLook } from './fractalColor'
   import type { FractalOptions, PaletteSpec } from './types'
 
@@ -13,6 +16,7 @@
     cpu = false,
     deep = false,
     motion = false,
+    fields,
   }: {
     /** 脱出時間（escape）か、ニュートン法・収束（newton） */
     kind: 'escape' | 'newton'
@@ -26,7 +30,12 @@
     deep?: boolean
     /** 点の群を動かす見せ方（配色と向きだけ） */
     motion?: boolean
+    /** 数の欄の式（式の ⚙ の欄の持ち主。文書 20 の PF3） */
+    fields?: ItemFieldHost
   } = $props()
+
+  /** 欄 key の EditableValue の props（持ち主が無ければ決まりの表だけ） */
+  const fp = (key: string) => fields?.props(key) ?? { field: key, fieldScope: 'item' as const }
 
   const look = $derived(paintLook(fractal))
   // 配色を指定していないときの配色: 2D の脱出時間の図は紺と橙（2026-12-11 に利用者が決めた）、点の群・ニュートン法の図は色相の環
@@ -36,7 +45,6 @@
   const inner = $derived(fractal?.inner ?? 'solid')
   const mode = $derived(fractal?.speed ? 'speed' : 'root')
 
-  const num = (v: number) => Number.isFinite(v)
   /** 画像で塗るときに使えない塗り方を選んでいるか（罠・縞・2 色・内側・周期・領域・収束の回数） */
   const limited = $derived((outer !== 'count' && outer !== 'rgb') || inner !== 'solid' || fractal?.regions === true || fractal?.speed === true)
 </script>
@@ -85,23 +93,13 @@
     <div class="grid2">
       <label>
         <span>色の周期</span>
-        <input
-          type="number"
-          min="0"
-          step="any"
-          value={look.period}
-          aria-label="色の周期（何回で配色を 1 周するか）"
-          onchange={(e) => {
-            const v = e.currentTarget.valueAsNumber
-            if (num(v) && v > 0) onFractal({ period: v })
-          }}
-        />
+        <EditableValue chars={5} value={look.period} label="色の周期（何回で配色を 1 周するか）" onChange={(v) => v > 0 && onFractal({ period: v })} {...fp('paint.period')} />
         <span>回</span>
       </label>
     </div>
   {/if}
   <div class="label">配色{kind === 'newton' && !motion ? (mode === 'speed' ? '（回数）' : conv ? '（収束先）' : '（根）') : ''}</div>
-  <PaletteStrip value={main} label="配色" onChange={(s) => onFractal({ palette: s === main0 ? undefined : s })} />
+  <PaletteStrip value={main} label="配色" onChange={(s) => onFractal({ palette: s === main0 ? undefined : s })} {fields} fieldPrefix="palette" />
   <label class="check">
     <input type="checkbox" checked={fractal?.reverse === true} onchange={(e) => onFractal({ reverse: e.currentTarget.checked ? true : undefined })} />
     向きを逆に
@@ -120,17 +118,7 @@
     <div class="grid2">
       <label>
         <span>段の数</span>
-        <input
-          type="number"
-          min="0"
-          step="1"
-          value={look.steps}
-          aria-label="段の数（0 でなめらか）"
-          onchange={(e) => {
-            const v = Math.round(e.currentTarget.valueAsNumber)
-            if (num(v)) onFractal({ steps: v >= 1 ? v : undefined })
-          }}
-        />
+        <EditableValue chars={5} value={look.steps} label="段の数（0 でなめらか）" onChange={(v) => onFractal({ steps: v >= 1 ? v : undefined })} {...fp('paint.steps')} />
       </label>
       <label>
         <span>段の輪郭</span>
@@ -163,7 +151,7 @@
         </select>
       </div>
       {#if inner !== 'solid'}
-        <PaletteStrip value={fractal?.insidePalette ?? main} label="内側の配色" onChange={(s) => onFractal({ insidePalette: s })} />
+        <PaletteStrip value={fractal?.insidePalette ?? main} label="内側の配色" onChange={(s) => onFractal({ insidePalette: s })} {fields} fieldPrefix="insidePalette" />
       {/if}
     {:else}
       <label class="check">
@@ -172,9 +160,9 @@
       </label>
       {#if fractal?.regions}
         <div class="label">発散した点（回数）</div>
-        <PaletteStrip value={fractal?.divergePalette ?? 'rainbow'} label="発散した点の配色" onChange={(s) => onFractal({ divergePalette: s })} />
+        <PaletteStrip value={fractal?.divergePalette ?? 'rainbow'} label="発散した点の配色" onChange={(s) => onFractal({ divergePalette: s })} {fields} fieldPrefix="divergePalette" />
         <div class="label">ほかの吸引的な軌道（周期で色）</div>
-        <PaletteStrip value={fractal?.insidePalette ?? 'gray'} label="ほかの軌道の配色" onChange={(s) => onFractal({ insidePalette: s })} />
+        <PaletteStrip value={fractal?.insidePalette ?? 'gray'} label="ほかの軌道の配色" onChange={(s) => onFractal({ insidePalette: s })} {fields} fieldPrefix="insidePalette" />
       {/if}
     {/if}
     <!-- 選んだ塗り方の項目（いちばん下。切り替えても上の項目は動かない） -->
@@ -183,16 +171,12 @@
         {#each ['R', 'G', 'B'] as c, k (c)}
           <label>
             <span>{c} の倍率</span>
-            <input
-              type="number"
-              min="0"
-              step="any"
+            <EditableValue
+              chars={5}
               value={look.rgb[k]}
-              aria-label="{c} の周期の倍率"
-              onchange={(e) => {
-                const v = e.currentTarget.valueAsNumber
-                if (num(v) && v > 0) onFractal({ rgb: look.rgb.map((x, j) => (j === k ? v : x)) as [number, number, number] })
-              }}
+              label="{c} の周期の倍率"
+              onChange={(v) => v > 0 && onFractal({ rgb: look.rgb.map((x, j) => (j === k ? v : x)) as [number, number, number] })}
+              {...fp(`paint.rgb.${k}`)}
             />
           </label>
         {/each}
@@ -219,58 +203,52 @@
         {#each [['d の Re', 0], ['d の Im', 1]] as [n, k] (k)}
           <label>
             <span>{n}</span>
-            <input
-              type="number"
-              step="any"
+            <EditableValue
+              chars={5}
               value={Number(look.trapPoint[k as number].toPrecision(6))}
               disabled={(fractal?.trap ?? 'point') !== 'point'}
-              aria-label="罠の点 {n}"
-              onchange={(e) => {
-                const v = e.currentTarget.valueAsNumber
-                if (!num(v)) return
+              label="罠の点 {n}"
+              onChange={(v) => {
                 const p = [...look.trapPoint] as [number, number]
                 p[k as number] = v
                 onFractal({ trapPoint: p })
               }}
+              {...fp(`paint.trap.${k}`)}
             />
           </label>
         {/each}
         <label>
           <span>帯の数</span>
-          <input
-            type="number"
-            min="0"
-            step="any"
+          <EditableValue
+            chars={5}
             value={look.bands}
-            aria-label="罠の帯の数（距離 1 あたり）"
-            onchange={(e) => {
-              const v = e.currentTarget.valueAsNumber
-              if (num(v) && v > 0) onFractal({ bands: v === PAINT_DEFAULTS.bands ? undefined : v })
-            }}
+            label="罠の帯の数（距離 1 あたり）"
+            onChange={(v) => v > 0 && onFractal({ bands: v === PAINT_DEFAULTS.bands ? undefined : v })}
+            {...fp('paint.bands')}
           />
         </label>
       </div>
       <p class="hint">
         軌道 z₁, z₂, … が罠に最も近づいた距離で塗ります（距離 1 あたり「帯の数」回、配色を 1 周）。罠の点 d の既定は、ジュリア集合の形なら z = 0 から十分回した点、
-        マンデルブロ集合の形なら 0。{fractal?.trapPoint ? '' : '（今は既定）'}
+        マンデルブロ集合の形なら 0。<span class:off={!!fractal?.trapPoint}>（今は既定）</span>
       </p>
-      {#if fractal?.trapPoint}
-        <button type="button" class="small" onclick={() => onFractal({ trapPoint: undefined })}>罠の点を既定に戻す</button>
-      {/if}
+      <!-- 罠の点を決めても（欄に数・式を書く・a が動く）下の項目が動かないよう、一言とボタンは場所を取ったまま（既定の間は押せない。docs/ui-layout.md。
+           文書 20 の PF3: 式の「a のスライダーを追加」で罠の点が決まると、前はボタンが出て、下まで送った ⚙ の中身が 30 px 上へずれた）。
+           既定に戻すと、罠の点の欄の式も外す（⟲ と同じ） -->
+      <button
+        type="button"
+        class="small"
+        disabled={!fractal?.trapPoint}
+        onclick={() => {
+          fields?.move({ 'paint.trap.0': null, 'paint.trap.1': null })
+          onFractal({ trapPoint: undefined })
+        }}>罠の点を既定に戻す</button
+      >
     {:else if kind === 'escape' && outer === 'stripe'}
       <div class="grid3">
         <label>
           <span>縞の密度 s</span>
-          <input
-            type="number"
-            step="any"
-            value={look.stripe}
-            aria-label="縞の密度 s"
-            onchange={(e) => {
-              const v = e.currentTarget.valueAsNumber
-              if (num(v)) onFractal({ stripe: v === PAINT_DEFAULTS.stripe ? undefined : v })
-            }}
-          />
+          <EditableValue chars={5} value={look.stripe} label="縞の密度 s" onChange={(v) => onFractal({ stripe: v === PAINT_DEFAULTS.stripe ? undefined : v })} {...fp('paint.stripe')} />
         </label>
       </div>
       <p class="hint">脱出までの点の偏角から ½(1 + sin(s·arg z_k)) の平均を取り、配色に写します（外側に縞が出ます）</p>
@@ -343,10 +321,6 @@
   .grid2 span,
   .grid3 span {
     color: var(--muted);
-  }
-  .grid2 input[type='number'],
-  .grid3 input[type='number'] {
-    width: 5em;
   }
   .hint {
     margin: 0;

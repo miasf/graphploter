@@ -12,9 +12,9 @@
 //   `rot.${i}${j}` | `center.${k}`（その式だけの回転のとき。PF1） | `slice.${名前}` | 'lineWidth' | 'opacity' | 'layers' | 'riemann.n' | 'paintRange.0' | 'paintRange.1'
 //   | `grid.division.${軸}` | `grid.spacing.${軸}` | 'grid.width' | 'fractal.period' | 'fractal.shift' | 'fractal.fade' | 'fractal.edge' | 'fractal.tilePeriod'
 //   | C の欄（PF3）: 'nestStage' | 'conformal.lines' | 'fractal.radius' | 'ifsPoints' | 'setTerms' | 'riemannSheets' | 'basin.time' | 'ftle.time'
-//   | `fractal.box.${0〜3}` | `fractal.grid.${0〜1}` | 'de.period' | 'de.trapBands' | 'de.shift' | 'de.bands' | 'paint.period' | 'paint.bands'
-//   | `paint.rgb.${0〜2}` | `paint.trap.${0〜1}` | 'paint.trapBands' | 'paint.stripe' | `palette.stop.${k}`
-// PF1〜PF3 の欄は、ここでは決まりの表だけ（まだ保存に書く所が無いので、つなぐステップで鍵の名前を直してよい）。
+//   | `fractal.box.${0〜3}` | `fractal.grid.${0〜1}` | 'de.period' | 'de.bands' | 'de.shift' | 'de.steps' | 'paint.period' | 'paint.steps'
+//   | `paint.rgb.${0〜2}` | `paint.trap.${0〜1}` | 'paint.bands' | 'paint.stripe' | `${'palette' | 'insidePalette' | 'divergePalette'}.stop.${k}`
+//   C の鍵は欄ごと（de.* は DePaint・paint.* は FractalPaint の欄。同じ FractalOptions の値でも欄の決まりが違うので鍵を分けた。行の種類で出る欄は 1 つ）。
 
 /** 欄の鍵 → 書いた式（LaTeX） */
 export type FieldExprs = Record<string, string>
@@ -73,27 +73,78 @@ export const FIELD_RULES: { scope: Scope; pattern: RegExp; rule: FieldRule }[] =
   { scope: 'item', pattern: /^grid\.division\.\w+$/, rule: { min: 0, max: 200, integer: true, label: '格子の分割数' } },
   { scope: 'item', pattern: /^grid\.spacing\.\w+$/, rule: { min: 0, label: '格子線の間隔' } },
   { scope: 'item', pattern: /^grid\.width$/, rule: { min: 0.25, max: 10, label: '格子線の太さ' } },
-  // ---- C. type=number の欄（PF3 で NumberInput に替える） ----
+  // ---- C. もと type=number の欄（PF3 で EditableValue に替えた）----
+  // もとの欄が「0 より大きい値だけ受け、ほかは前の値のまま」だった欄（周期・帯の数・倍率・時間）は、決まりに下限を書かず、
+  // App の set 関数が同じく受けずに理由を返す（下限 0 でそろえると 0 になって使えない値になる。positiveOnly）
   { scope: 'item', pattern: /^nestStage$/, rule: { min: 0, integer: true, label: '段 m' } },
-  { scope: 'item', pattern: /^conformal\.lines$/, rule: { min: 1, max: 64, integer: true, label: '格子の線の数' } },
+  { scope: 'item', pattern: /^conformal\.lines$/, rule: { min: 1, max: 64, integer: true, label: '写像の格子の線の本数' } },
   { scope: 'item', pattern: /^fractal\.radius$/, rule: { min: 2, label: '脱出半径 R' } },
   { scope: 'item', pattern: /^ifsPoints$/, rule: { min: 1, integer: true, label: 'IFS の点の数' } },
   { scope: 'item', pattern: /^setTerms$/, rule: { min: 10, max: 100000, integer: true, label: '点の列の項の数' } },
   { scope: 'item', pattern: /^riemannSheets$/, rule: { min: 1, max: 9, integer: true, label: 'リーマン面の枚数' } },
-  { scope: 'item', pattern: /^basin\.time$/, rule: { min: 0.1, label: '吸引域の時間' } },
-  { scope: 'item', pattern: /^ftle\.time$/, rule: { min: 0.1, label: 'FTLE の時間' } },
+  { scope: 'item', pattern: /^basin\.time$/, rule: { label: '吸引域の時間 T' } },
+  { scope: 'item', pattern: /^ftle\.time$/, rule: { label: 'FTLE の時間 T' } },
   { scope: 'item', pattern: /^fractal\.box\.[0-3]$/, rule: { label: '始めの点の範囲' } },
   { scope: 'item', pattern: /^fractal\.grid\.[01]$/, rule: { min: 1, integer: true, label: '始めの点の数' } },
-  { scope: 'item', pattern: /^de\.(period|trapBands)$/, rule: { min: 0, label: '周期・帯の数' } },
+  // 3D のフラクタルの面の塗り方（DePaint）: 歩数の周期・罠の帯の数・色のずれ（0〜1 に回す）・段の数（0 でなめらか）
+  { scope: 'item', pattern: /^de\.period$/, rule: { label: '歩数の周期' } },
+  { scope: 'item', pattern: /^de\.bands$/, rule: { label: '罠の帯の数' } },
   { scope: 'item', pattern: /^de\.shift$/, rule: { label: '色のずれ' } },
-  { scope: 'item', pattern: /^de\.bands$/, rule: { min: 0, integer: true, label: '段の数' } },
-  { scope: 'item', pattern: /^paint\.(period|trapBands)$/, rule: { min: 0, label: '周期・帯の数' } },
-  { scope: 'item', pattern: /^paint\.bands$/, rule: { min: 0, integer: true, label: '段の数' } },
-  { scope: 'item', pattern: /^paint\.rgb\.[0-2]$/, rule: { min: 0, label: '周期の倍率' } },
+  { scope: 'item', pattern: /^de\.steps$/, rule: { min: 0, integer: true, label: '段の数' } },
+  // フラクタルの色（FractalPaint）: ニュートン法の色の周期・段の数・RGB の倍率・罠の点・帯の数・縞の密度
+  { scope: 'item', pattern: /^paint\.period$/, rule: { label: '色の周期' } },
+  { scope: 'item', pattern: /^paint\.steps$/, rule: { min: 0, integer: true, label: '段の数' } },
+  { scope: 'item', pattern: /^paint\.rgb\.[0-2]$/, rule: { label: '周期の倍率' } },
   { scope: 'item', pattern: /^paint\.trap\.[01]$/, rule: { label: '罠の点' } },
-  { scope: 'item', pattern: /^paint\.stripe$/, rule: { label: '縞の密度' } },
-  { scope: 'item', pattern: /^palette\.stop\.\d+$/, rule: { min: 0, max: 1, label: '止まりの位置' } },
+  { scope: 'item', pattern: /^paint\.bands$/, rule: { label: '罠の帯の数' } },
+  { scope: 'item', pattern: /^paint\.stripe$/, rule: { label: '縞の密度 s' } },
+  // 配色の色の止まりの位置（PaletteStrip）。配色ごと（主の配色・内側・発散した点）に、止まりの番号で持つ
+  { scope: 'item', pattern: /^(palette|insidePalette|divergePalette)\.stop\.\d+$/, rule: { min: 0, max: 1, label: '止まりの位置' } },
 ]
+
+/** 0 より大きい値だけを受ける欄（もとの type=number の欄が 0 以下を受けずに前の値のままにしていた。PF3） */
+export const POSITIVE_ONLY: RegExp = /^(basin\.time|ftle\.time|de\.period|de\.bands|paint\.period|paint\.bands|paint\.rgb\.[0-2])$/
+
+/** 配色の止まりの欄の鍵（prefix は 'palette'・'insidePalette'・'divergePalette'） */
+export function stopKey(prefix: string, k: number): string {
+  return `${prefix}.stop.${k}`
+}
+
+/**
+ * 止まりを位置で並べ直したときの、止まりの欄の鍵の移し先（配色を編集・式で止まりを動かして順番が変わったとき、式も同じ止まりに付いていく）。
+ * from[i] は新しい並び（並べる前）の i 番目の止まりが、前の何番目だったか（足した止まりは −1）。positions は並べる前の新しい位置。
+ * 返すのは、並べた後の止まりと、前の番号の鍵 → 新しい番号の鍵（消えた止まりは null。番号が変わらない鍵は入れない）
+ */
+export function sortStops<T>(
+  prefix: string,
+  stops: [number, T][],
+  from: number[],
+  before: number,
+): { stops: [number, T][]; moves: Record<string, string | null> } {
+  const order = stops.map((_, i) => i).sort((p, q) => stops[p][0] - stops[q][0] || p - q)
+  const moves: Record<string, string | null> = {}
+  const kept = new Set<number>()
+  order.forEach((i, at) => {
+    const old = from[i]
+    if (old === undefined || old < 0) return
+    kept.add(old)
+    if (old !== at) moves[stopKey(prefix, old)] = stopKey(prefix, at)
+  })
+  for (let old = 0; old < before; old++) if (!kept.has(old)) moves[stopKey(prefix, old)] = null
+  return { stops: order.map((i) => stops[i]), moves }
+}
+
+/** 鍵の付け替え（moves: 前の鍵 → 新しい鍵、null は消す）。入れ替え（1 ↔ 2）も、前の値から一度に作るので正しい */
+export function moveKeys<V>(obj: Record<string, V> | undefined, moves: Record<string, string | null>): Record<string, V> | undefined {
+  if (!obj) return obj
+  const out: Record<string, V> = {}
+  for (const [k, v] of Object.entries(obj)) if (!(k in moves)) out[k] = v
+  for (const [k, v] of Object.entries(obj)) {
+    const to = moves[k]
+    if (to) out[to] = v
+  }
+  return Object.keys(out).length > 0 ? out : undefined
+}
 
 /** 欄の鍵の決まり（知らない鍵なら null） */
 export function ruleOf(key: string, scope: Scope = 'global'): FieldRule | null {
@@ -180,6 +231,24 @@ export interface FieldHost {
   listNote?: boolean
 }
 
+/** EditableValue に渡す、式ごとの欄の props（ExpressionItem の fieldProps。決まりの表の鍵・式・式を書いた／外した・App が計算した結果） */
+export interface ItemFieldProps {
+  field: string
+  fieldScope: 'item'
+  expr?: string
+  onExpr?: (latex: string | null) => void
+  exprState?: FieldState
+}
+
+/**
+ * 式の ⚙ の中の部品（FractalPaint・DePaint・PaletteStrip）に渡す、式ごとの欄の持ち主（文書 20 の PF3）。
+ * props は鍵の欄の props、move は鍵の付け替え（配色の止まりを並べ直した・消したとき、式も同じ止まりに付いていく）
+ */
+export interface ItemFieldHost {
+  props: (key: string) => ItemFieldProps
+  move: (moves: Record<string, string | null>) => void
+}
+
 /** 座標の組 (i, j) の回転角の鍵（'rot.01' は xy。番号は 0〜9 なので 2 桁） */
 export function rotKey(i: number, j: number): string {
   return `rot.${i}${j}`
@@ -261,5 +330,16 @@ export function itemFieldLabel(key: string, gridAxis: (a: string) => string = (a
   if (m) return `${gridAxis(m[1])} 方向の格子線の間隔`
   m = /^slice\.(.+)$/.exec(key)
   if (m) return `この式の ${name(m[1])} の値`
+  // C の欄（PF3）: 何番目か・どの成分かを名前に入れる（同じ決まりの欄が並ぶので）
+  m = /^(palette|insidePalette|divergePalette)\.stop\.(\d+)$/.exec(key)
+  if (m) return `${{ palette: '配色', insidePalette: '内側の配色', divergePalette: '発散した点の配色' }[m[1]]}の止まり ${Number(m[2]) + 1} の位置`
+  m = /^fractal\.box\.([0-3])$/.exec(key)
+  if (m) return `始めの点の範囲の ${['x₀', 'x₁', 'y₀', 'y₁'][Number(m[1])]}`
+  m = /^fractal\.grid\.([01])$/.exec(key)
+  if (m) return `始めの点の${['横', '縦'][Number(m[1])]}の数`
+  m = /^paint\.rgb\.([0-2])$/.exec(key)
+  if (m) return `${'RGB'[Number(m[1])]} の周期の倍率`
+  m = /^paint\.trap\.([01])$/.exec(key)
+  if (m) return `罠の点 d の ${['Re', 'Im'][Number(m[1])]}`
   return ruleOf(key, 'item')?.label ?? key
 }
