@@ -110,6 +110,8 @@ impl Work<'_, '_> {
         };
         let cut = self.s.signs(&d, p.0, q.0);
         let n = cut.xs.len() - 1;
+        // 遠くの極限と、丸めで同じ値になる分け目の点: 取られない端を、取られる端にしない（(eᵗ − e⁻ᵗ)/(eᵗ + e⁻ᵗ) は t = 20 で 1 に丸まる）
+        let mut limits: Vec<f64> = Vec::new();
         for (k, &g) in cut.gaps.iter().enumerate() {
             let (a, b) = (cut.xs[k], cut.xs[k + 1]);
             let from = |s: &Self| s.side(e, &prog, a, 1.0, k > 0 || p.1);
@@ -122,16 +124,21 @@ impl Work<'_, '_> {
                 },
                 // 導関数の符号が決まらない所（遠くで 0 に近づく）: 標本が単調で、両端の値があるなら、単調とみなす
                 _ => match (from(self), to(self)) {
-                    (Some(u), Some(v)) if self.monotone(&prog, a, b, u, v) => {
+                    (Some(u), Some(v)) if self.monotone(e, a, b, u, v) => {
                         self.found.push(Span::new(u.min(v), u.max(v), true, true));
-                        let ends = a.abs() >= FAR || b.abs() >= FAR || (k == 0 && !p.1) || (k + 1 == n && !q.1);
-                        self.doubt |= !ends;
+                        let ends = [(a.abs() >= FAR || (k == 0 && !p.1), u), (b.abs() >= FAR || (k + 1 == n && !q.1), v)];
+                        self.doubt |= !ends.iter().any(|e| e.0);
+                        limits.extend(ends.iter().filter(|e| e.0 && e.1.is_finite()).map(|e| e.1));
                     }
                     _ => self.pending.push((a, b, e.clone())),
                 },
             }
-            if k > 0 && inside(a) {
-                self.point(f, a);
+        }
+        for k in 1..n {
+            let (x, turn) = (cut.xs[k], matches!((cut.gaps[k - 1], cut.gaps[k]), (Sign::Neg, Sign::Pos) | (Sign::Pos, Sign::Neg)));
+            let v = self.s.value(f, x).v;
+            if inside(x) && (turn || !limits.iter().any(|l| (l - v).abs() <= 1e-9 * l.abs().max(1e-3 * self.s.size))) {
+                self.point(f, x);
             }
         }
     }
@@ -160,7 +167,35 @@ impl Work<'_, '_> {
                 return Some(f64::INFINITY.copysign(v[31]));
             }
         }
-        None
+        self.symbolic(e, at, dir)
+    }
+
+    /// 標本で決まらない極限を、式の計算で求める（遠くで桁落ちする √(t+1) − √t・(1 + 1/t)^t、あふれる t e^(−t)）
+    fn symbolic(&self, e: &Expr, at: f64, dir: f64) -> Option<f64> {
+        use crate::exact::limit::{limit, take_notes, Lim, Point};
+        use crate::exact::term::Term;
+        const VAR: &str = " line set t";
+        let to = if at == f64::INFINITY {
+            Point::PlusInf
+        } else if at == f64::NEG_INFINITY {
+            Point::MinusInf
+        } else if at.fract() == 0.0 {
+            Point::Finite(Term::Num(crate::exact::num::rat_of_literal(at)?))
+        } else {
+            return None;
+        };
+        let defs = crate::expand::current_defs();
+        let (found, _) = crate::exact::with_work_limit(200_000, || {
+            let mut c = crate::exact::convert::Converter::new(&defs, self.s.params);
+            let t = c.term_with(vec![(self.s.var.to_string(), Term::Sym(VAR.into()))], e).ok()?;
+            limit(&t, VAR, &to, if dir > 0.0 { 1 } else { -1 }).ok()
+        });
+        take_notes();
+        match found? {
+            Lim::PlusInf => Some(f64::INFINITY),
+            Lim::MinusInf => Some(f64::NEG_INFINITY),
+            Lim::Value(t) => crate::exact::ode::real_value(&t).filter(|v| v.is_finite()),
+        }
     }
 
     /// 両端へ等比に近づく標本の位置
@@ -171,11 +206,19 @@ impl Work<'_, '_> {
         xs
     }
 
-    fn monotone(&self, prog: &Program, a: f64, b: f64, u: f64, v: f64) -> bool {
-        let values = self.s.eval(prog, &Self::ladder(a, b));
-        let slack = 1e-9 * u.abs().max(v.abs()).min(1e300).max(1e-3 * self.s.size);
+    /// 標本が、a での値 u から b での値 v まで単調に進むか（丸めの分は許す。あふれて値の無い標本は飛ばす）
+    fn monotone(&self, e: &Expr, a: f64, b: f64, u: f64, v: f64) -> bool {
         let up = u <= v;
-        std::iter::once(u).chain(values).chain([v]).collect::<Vec<_>>().windows(2).all(|w| if up { w[1] >= w[0] - slack } else { w[1] <= w[0] + slack })
+        let mut last = (u, 0.0);
+        for w in Self::ladder(a, b).into_iter().map(|x| self.s.value(e, x)).filter(|w| w.v.is_finite()) {
+            let slack = 1e-9 * w.v.abs().min(last.0.abs()).max(1e-3 * self.s.size) + 4.0 * (w.err + last.1);
+            if if up { w.v < last.0 - slack } else { w.v > last.0 + slack } {
+                return false;
+            }
+            last = (w.v, w.err);
+        }
+        let slack = 1e-9 * last.0.abs().max(1e-3 * self.s.size) + 4.0 * last.1;
+        if up { last.0 <= v + slack } else { last.0 >= v - slack }
     }
 
     /// 標本の値の範囲（決めきれなかった所の、見えている分）

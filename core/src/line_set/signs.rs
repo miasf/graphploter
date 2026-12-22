@@ -18,11 +18,13 @@ use std::collections::VecDeque;
 
 const EPS: f64 = f64::EPSILON;
 /// 1 行の計算の時間の目安（ミリ秒。過ぎたら、調べた所までで区切る）
-const BUDGET_MS: f64 = 150.0;
+const BUDGET_MS: f64 = 100.0;
 /// テスト（`mesh::set_fixed_timing`）で、時間の代わりに区切る小区間の数
 const FIXED_CELLS: usize = 20_000;
 /// 微分する回数の上限（これより高い次数で接する零点は、値の計算で決める）
 const MAX_ORDER: usize = 6;
+/// もう 1 回微分する式の、節の数の上限
+const MAX_NODES: usize = 150;
 /// 厳密に解く多項式の次数の上限（超えたら区間演算の道）
 const MAX_DEGREE: i64 = 60;
 
@@ -740,8 +742,13 @@ impl<'a> Solver<'a> {
 
     /// 開区間 (p, q) で値があって折れ目の無い式の符号（端の点の値は呼び出し側が決める）
     fn smooth(&self, e: &Expr, p: f64, q: f64) -> Piece {
-        let inner = |t: f64| p + (q - p) * t;
-        // いつも 0（sin² + cos² = 1）: なめらかな式の零点は、いつも 0 でなければ離れているので、ばらばらの点で 0 なら全体で 0
+        // いつも 0（sin² + cos² = 1）: なめらかな式の零点は、いつも 0 でなければ離れているので、ばらばらの点で 0 なら全体で 0。
+        // 遠くの点は、0 に近づく式（t e^(−t)）が丸めで 0 になるので使わない
+        let (mut a, mut b) = (p.max(-self.near), q.min(self.near));
+        if a >= b {
+            (a, b) = if p > 0.0 { (p, q.min(p + self.size)) } else { (p.max(q - self.size), q) };
+        }
+        let inner = |t: f64| a + (b - a) * t;
         if [0.5, 0.123, 0.271, 0.382, 0.617, 0.749, 0.891, 0.967].iter().all(|&t| self.sign_at(e, inner(t)) == Zero) {
             return Cut::uniform(p, q, Zero);
         }
@@ -771,10 +778,15 @@ impl<'a> Solver<'a> {
                 // 0 にならない導関数を探す（小さい区間ほど高い階まで）
                 let orders = if r - l > 0.1 * self.size || l.abs().min(r.abs()) >= self.near { 2 } else { MAX_ORDER };
                 let mut found = None;
+                let mut apart = None;
                 for k in 1..=orders {
+                    // 高階の導関数は式が何倍にも長くなる: 微分そのものに時間がかかる前に止める
+                    if ders.len() <= k && !full && k > 1 && nodes(&ders[k - 1].0) > MAX_NODES {
+                        full = true;
+                    }
                     if ders.len() <= k && !full {
                         match crate::diff::diff(&ders[k - 1].0, self.var).ok().and_then(|d| self.program(&d).map(|p| (d, p))) {
-                            Some((d, p)) if p.supports_interval() && p.op_count() < 600 => ders.push((d, p)),
+                            Some((d, p)) if p.supports_interval() && p.op_count() < 300 => ders.push((d, p)),
                             _ => full = true,
                         }
                     }
@@ -787,6 +799,19 @@ impl<'a> Solver<'a> {
                         found = Some(k);
                         break;
                     }
+                    // 平均値の定理: |g(x)| ≥ |g(m)| − (幅の半分)·max|g'|。同じ変数が何度も出る式の、区間演算の広がりを抑える
+                    if k == 1 {
+                        let m = 0.5 * l + 0.5 * r;
+                        let g = self.value(e, m);
+                        if g.v.abs() > 4.0 * g.err + 1.001 * (0.5 * (r - l)) * v.lo.abs().max(v.hi.abs()) {
+                            apart = Some(Sign::of(g.v));
+                            break;
+                        }
+                    }
+                }
+                if let Some(s) = apart {
+                    done.push(Cut::uniform(l, r, s));
+                    continue;
                 }
                 if let Some(c) = found.and_then(|k| self.isolated(&ders[..=k], l, r)) {
                     done.push(c);
@@ -797,8 +822,13 @@ impl<'a> Solver<'a> {
             // 値の無くなる端のすぐ近く（tan の極など）は、区間演算がいつまでも答えない
             let margin = 1e-8 * (1.0 + m.abs());
             let edge = v.dec < Dec::Def && (r <= p + margin || l >= q - margin);
+            // 値の幅が、1 点での区間演算の幅（足した丸めの分）と同じくらい: 分けても決まらない（遠くの e^(−t²)）
+            let at = ders[0].1.eval_interval_dec(&[Interval::new(m, m)]);
+            let mut faint = r - l <= self.size && v.bounded() && at.bounded() && at.may_contain_zero() && v.lo.abs().max(v.hi.abs()) <= 2.0 * (at.hi - at.lo);
+            // 桁落ちで、両端も真ん中も丸めの分しか値が無い（遠くの (eᵗ + e⁻ᵗ)² − (eᵗ − e⁻ᵗ)²）
+            faint |= r - l <= 1e-2 * self.size && v.dec >= Dec::Dac && [l, m, r].iter().all(|&x| self.sign_at(e, x) == Zero);
             let far = l.abs().min(r.abs()) >= self.near && r - l <= l.abs().max(r.abs()) / 16.0;
-            if far || edge || !(l < m && m < r) || r - l <= 1e-15 * self.size + 4.0 * EPS * m.abs() {
+            if far || edge || faint || !(l < m && m < r) || r - l <= 1e-15 * self.size + 4.0 * EPS * m.abs() {
                 left.push((l, r));
             } else {
                 queue.push_back((l, m));
@@ -996,6 +1026,16 @@ fn real_function(f: Func) -> Option<fn(f64) -> f64> {
         Func::Sqrt => f64::sqrt,
         _ => return None,
     })
+}
+
+/// 式の節の数
+fn nodes(e: &Expr) -> usize {
+    1 + match e {
+        Expr::Neg(a) => nodes(a),
+        Expr::Bin(_, a, b) => nodes(a) + nodes(b),
+        Expr::Call(_, args) => args.iter().map(nodes).sum(),
+        _ => 0,
+    }
 }
 
 /// 式の中の `node` を `with` に置き換える

@@ -3446,12 +3446,14 @@ impl Parser<'_> {
                     !v.is_empty()
                 };
                 // d ≤ |n| は n ≠ 0 なら自動で成り立つが、約数を数える範囲（Σ_{d ∣ 12} の d）になるので、d に文字があれば残す。
-                // n = 0 は約数に限りが無いので、上の端を 10¹⁸·0^|n| だけ上げる
+                // n = 0 は約数に限りが無いので、上の端を 2⁴⁰·⌊1/(1 + |n|)⌋ だけ上げる（整数だけの式なので、有限の関係の正確な計算もそのまま使える）
                 let (mut exprs, mut rels) = (vec![Expr::Num(1.0), e.clone()], vec![Rel::Le]);
                 if names(&e) {
                     let abs = Expr::Call(Func::Abs, vec![n.clone()]);
                     let bin = |op, a: Expr, b: Expr| Expr::Bin(op, Box::new(a), Box::new(b));
-                    let lift = bin(BinOp::Mul, Expr::Num(1e18), bin(BinOp::Pow, Expr::Num(0.0), abs.clone()));
+                    let zero = Expr::Call(Func::Floor, vec![bin(BinOp::Div, Expr::Num(1.0), bin(BinOp::Add, Expr::Num(1.0), abs.clone()))]);
+                    let two20 = || Expr::Num(1_048_576.0);
+                    let lift = bin(BinOp::Mul, bin(BinOp::Mul, two20(), two20()), zero);
                     exprs.push(if matches!(n, Expr::Num(v) if v != 0.0) { abs } else { bin(BinOp::Add, abs, lift) });
                     rels.push(Rel::Le);
                 }
