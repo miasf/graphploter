@@ -1652,6 +1652,21 @@ impl Parser<'_> {
                     return Ok(call);
                 }
             }
+            // 偏微分の略記に点を入れた f_x(a, b)・f_{xy}(a_n, b_n)（f は定義した名前）: 点での値 @at(f_x, x, a, y, b)（#381。
+            // 前は f_x と組 (a, b) の掛け算に読んだ）
+            if self.names.contains(&name) && *self.peek() == Tok::LParen && crate::expand::partial_subscript(&index).is_some() {
+                let start = self.i;
+                self.next();
+                let point = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
+                if (2..=3).contains(&point.len()) {
+                    let mut args = vec![Expr::Index { name, index: Box::new(index) }];
+                    for (v, a) in ["x", "y", "z"].iter().zip(point) {
+                        args.extend([Expr::Var((*v).into()), a]);
+                    }
+                    return Ok(Expr::Op { op: "at".into(), args });
+                }
+                self.i = start;
+            }
             return Ok(Expr::Index { name, index: Box::new(index) });
         }
         // 数字の添字の付いた大文字 1 字 T7（字句が T_7 を 1 つの名前にした）の後ろの括弧（RD2）。
@@ -2545,6 +2560,11 @@ const GREEK_COEFFICIENTS: [&str; 24] = [
     "alpha", "beta", "gamma", "delta", "epsilon", "varepsilon", "zeta", "eta", "iota", "kappa", "lambda", "mu", "nu", "xi", "sigma", "chi", "omega",
     "Gamma", "Delta", "Lambda", "Omega", "Phi", "ell", "hbar",
 ];
+
+/// 英字の名前がギリシャ文字か（添字の名前 `k_alpha` の見分け）
+pub(crate) fn is_greek_letter(name: &str) -> bool {
+    GREEK_COEFFICIENTS.contains(&name) || (name.len() > 1 && is_coordinate_letter(name))
+}
 
 /// 係数（パラメータ・周波数・添字）として使う文字か: 座標でない 1 文字か、ギリシャ文字
 fn is_coefficient_letter(name: &str) -> bool {
