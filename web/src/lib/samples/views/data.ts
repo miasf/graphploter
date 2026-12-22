@@ -16,14 +16,14 @@ export const SAMPLES: ViewSamples = {
     },
     {
       label: '2 つの量から 3 つ目を決める平面の当てはめ — 点 (x, y, z) の高さ z に、平面 ax + by + c を当てはめる（縦の線が点ごとのずれ）',
-      view: { dims: 3, half: 5 },
+      view: { dims: 3, half: 4 },
       items: [
         {
           latex: String.raw`P=\left[\left(0,0,1\right),\left(3,0,2.5\right),\left(0,3,-1\right),\left(3,3,1.5\right),\left(-3,1,-1.5\right),\left(1,-3,3\right),\left(-2,-2,1\right)\right]`,
           options: { visible: false },
         },
         { latex: 'P', options: { color: '#2d70b3' } },
-        { latex: String.raw`g(x,y)=\operatorname{fit}\left(P,ax+by+c\right)`, options: { color: '#388c46', opacity: 0.6 } },
+        { latex: String.raw`g(x,y)=\operatorname{fit}\left(P,ax+by+c\right)`, options: { color: '#c74440', opacity: 0.25 } },
       ],
     },
   ],
