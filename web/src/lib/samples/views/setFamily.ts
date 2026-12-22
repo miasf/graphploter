@@ -49,7 +49,7 @@ export const SAMPLES: ViewSamples = {
       items: [
         { latex: 'c=1', param: 'c', options: slider(-4, 4) },
         { latex: 'h=0.6', param: 'h', options: slider(0.1, 1.2) },
-        { latex: String.raw`F\left(x\right)=\left[\sin x-h,\sin x+h\right]`, options: { color: GRAY } },
+        { latex: String.raw`F\left(x\right)=\left[\sin x-h,\sin x+h\right]`, options: { color: GRAY, view: { line: true } } },
         { latex: String.raw`\left\{\left(x,y\right)\mid y\in F\left(x\right)\right\}`, options: { color: BLUE, opacity: 0.35 } },
         { latex: String.raw`\left\{\left(c,y\right)\mid y\in F\left(c\right)\right\}`, options: { color: RED, lineWidth: 5 } },
       ],
