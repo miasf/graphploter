@@ -289,6 +289,9 @@ fn big_whole_numbers_are_written_exactly() {
     // とても大きい値は、桁数の形の字
     let c = Sheet::new(&["{table}(2^(100n),3)"]).set("write", "value").scene(0).cells.unwrap();
     assert_eq!(&c.texts[..3], ["1.26×10³⁰", "1.60×10⁶⁰", "2.03×10⁹⁰"]);
+    // f64 に入らない 2⁴⁰⁰⁰ も、色と字が出る
+    let c = Sheet::new(&["{table}(2^(4000n),1)"]).set("write", "value").scene(0).cells.unwrap();
+    assert_eq!((c.texts[0].as_str(), c.raster.data[0].is_finite()), ("1.31×10¹²⁰⁴", true));
 }
 
 #[test]
@@ -318,6 +321,8 @@ fn functions_of_two_numbers() {
     let s = Sheet::new(&["{table}(sqrt(i-j),3,3)"]).scene(0);
     assert!(s.notes.iter().any(|n| n.contains("マス 3 個は空白")), "{:?}", s.notes);
     assert!(at(s.cells.as_ref().unwrap(), 0, 2).is_nan());
+    let c = table(&["{table}(1/(i-j),3,3)"]);
+    assert!(at(&c, 1, 1).is_nan() && at(&c, 1, 0) == 1.0 && at(&c, 0, 2) == -0.5);
 }
 
 #[test]

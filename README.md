@@ -3785,7 +3785,21 @@ $\operatorname{orbit}(G, (4, 1), 20)$・$\operatorname{descent}(f, (4, 1), 0.1, 
 
 #### 格子の絵と表
 
-$\operatorname{table}(c, m, n)$・$\{(x, y) \in \mathbb{Z}^2 \mid \gcd(x, y) = 1\}$（FV5。準備中）
+番号の式を、色のマス目にする。
+
+| 書き方 | 描くもの |
+|---|---|
+| $\operatorname{table}(c, m, n)$ | $c(i, j)$ の $m$ 行 $n$ 列の表（行 $i$ は上から、列 $j$ は左から。$1$ から）。$\operatorname{table}(\operatorname{mod}(ij, 7), 12, 12)$ のように $i$, $j$ の式も書ける |
+| $\operatorname{table}(f, N)$・$\operatorname{table}(f, N, w)$ | $f(1), \dots, f(N)$ を 1 段 $w$ 個で折り返す（$w$ はスライダーでもよい）。数列の名前・$\operatorname{isprime}$・$n$ の式も |
+| $\operatorname{table}(A)$ | 行列の成分の大きさ、有限の関係 $R = \{(x, y) \in A \times A \mid \dots\}$ に入る組 |
+| $\operatorname{table}(S, m, n)$ | 番号の点 $(i, j)$ が平面の集合 $S$ に入るか |
+| $\operatorname{table}(C, N)$ | 番号つきの数の集合 $C_n = \{x \mid \dots n \dots\}$（区間の列 $C_n = [a_n, b_n]$ も）を、$n$ 段目に帯で積む |
+
+- 色は、整数で 12 種類までなら値ごと、ほかは大きさ（桁が大きく違えば対数）。⚙ で変えられる。大きな整数（二項係数・べき・階乗）とその余りは、桁落ちせずに計算する
+- ⚙「並べ方」（$1$ から $N$ まで）: 1 段の幅ごと・四角のらせん・黄金角の渦・円周を等分（幅が分ける数）・三角。⚙「順に出す」で、行・列・番号の順に見せる
+- ⚙「番号を 0 から始める」で $0 \le i < m$ になる
+
+$\{(x, y) \in \mathbb{Z}^2 \mid x^2 + y^2 = 50\}$ のように、等式・合同（$x \equiv y \pmod 3$）・約数・$\in \mathbb{Z}$ の条件に合う整数の点は、表示範囲の格子の点を全部調べて描く（$\mathbb{N}$・$\mathbb{Z}$・$\mathbb{Z}^3$ も）。整数と分数で計算できる式は正確に判定し、$\cos$ などの入った式は小数で比べて、そう知らせる。
 
 #### 作用で写す
 

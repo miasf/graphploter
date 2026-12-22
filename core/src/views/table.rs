@@ -518,7 +518,8 @@ impl Rule {
                             *a = Int::from(c[k] as i64);
                         }
                         if let Some(r) = node.eval(&at) {
-                            *v = r.to_f64().value();
+                            // f64 に入らない大きさは、いちばん大きい値の色（字は正確）
+                            *v = r.to_f64().value().clamp(f64::MIN, f64::MAX);
                             if v.abs() > WHOLE {
                                 if let Some(i) = as_int(&r) {
                                     out.big.push((k, big_text(&i)));
@@ -542,6 +543,8 @@ impl Rule {
                 }
             }
         }
+        // 0 で割った所などは値なし
+        out.values.iter_mut().filter(|v| v.is_infinite()).for_each(|v| *v = f64::NAN);
         Ok(out)
     }
 }
@@ -1700,15 +1703,17 @@ fn sign(v: f64) -> i8 {
 }
 
 /// 値の符号が変わる所を全部探す（`found(x, 値が 0 になる点か)`）。`fine` は、いちばん細かい区間の中で符号が何度も変わるときに立てる。
-/// 区間演算の使える式は、符号が変わらないと分かる区間を飛ばしながら半分ずつに分ける（見落としが無い）。使えない式は、細かい格子でまとめて計算する
+/// 区間演算の使える式は、符号が変わらないと分かる区間を飛ばしながら半分ずつに分ける（見落としが無い）。使えない式と、
+/// 区間演算ではほとんど決まらない式（場合分けの和など）は、細かい格子でまとめて計算する
 fn roots(p: &Program, lo: f64, hi: f64, found: &mut dyn FnMut(f64, bool), fine: &mut bool) {
     for x in [lo, hi] {
         if value(p, x) == 0.0 {
             found(x, true);
         }
     }
-    if p.supports_interval() {
-        return split(p, lo, hi, DEPTH, found, fine);
+    let mut left = LEAVES;
+    if p.supports_interval() && split(p, lo, hi, DEPTH, &mut left, found, fine) {
+        return;
     }
     let n = 1usize << (DEPTH + 1);
     let xs: Vec<f64> = (0..=n).map(|k| lo + (hi - lo) * k as f64 / n as f64).collect();
@@ -1723,22 +1728,28 @@ fn roots(p: &Program, lo: f64, hi: f64, found: &mut dyn FnMut(f64, bool), fine: 
     }
 }
 
-/// [`roots`] の、区間演算で半分ずつに分ける道
-fn split(p: &Program, a: f64, b: f64, depth: u32, found: &mut dyn FnMut(f64, bool), fine: &mut bool) {
+/// 区間演算で調べる、いちばん細かい区間の数の目安（超えたら格子のほうが速い）
+const LEAVES: usize = 2048;
+
+/// [`roots`] の、区間演算で半分ずつに分ける道。いちばん細かい区間が `left` 個を超えたら、途中でやめて偽を返す
+fn split(p: &Program, a: f64, b: f64, depth: u32, left: &mut usize, found: &mut dyn FnMut(f64, bool), fine: &mut bool) -> bool {
     let r = p.eval_interval_dec(&[Interval::new(a, b)]);
     // 空（どこでも値が無い）か、0 をまたがず全部で定義されている
     if r.lo > r.hi || ((r.lo > 0.0 || r.hi < 0.0) && r.dec >= crate::interval::Dec::Def) {
-        return;
+        return true;
     }
     // ずっと 0（等式の成り立つ区間）
     if r.hi - r.lo <= 1e-9 && r.dec >= crate::interval::Dec::Def && [a, 0.5 * (a + b), b].iter().all(|x| value(p, *x) == 0.0) {
-        return;
+        return true;
     }
     if depth > 0 {
         let m = 0.5 * (a + b);
-        split(p, a, m, depth - 1, found, fine);
-        return split(p, m, b, depth - 1, found, fine);
+        return split(p, a, m, depth - 1, left, found, fine) && split(p, m, b, depth - 1, left, found, fine);
     }
+    if *left == 0 {
+        return false;
+    }
+    *left -= 1;
     const INNER: usize = 9;
     let xs: Vec<f64> = (0..INNER).map(|k| a + (b - a) * k as f64 / (INNER - 1) as f64).collect();
     let mut vs = vec![0.0; INNER];
@@ -1747,6 +1758,7 @@ fn split(p: &Program, a: f64, b: f64, depth: u32, found: &mut dyn FnMut(f64, boo
         0 => touch(p, &xs, &vs, found),
         n => *fine |= n > 2,
     }
+    true
 }
 
 /// となり合う標本の符号が違う所を、二分法で狭める。違った数を返す
