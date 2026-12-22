@@ -347,6 +347,9 @@ fn the_front_of_the_torus_is_followed_and_the_back_stays_behind() {
     close(value(&v, "@seen"), 0.0);
     close(value(&v, "a"), 0.47);
     close(value(&v, "b"), 0.52);
+    // 輪郭の外まで引けば、次からは表の点になる
+    let v = drag(TORUS, &[("a", 0.5), ("b", 0.5)], &h[0], [0.5, 0.5], [0.0, -4.0, -3.0], ray);
+    close(value(&v, "@seen"), 1.0);
 }
 
 #[test]

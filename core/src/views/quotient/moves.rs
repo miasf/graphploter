@@ -157,18 +157,18 @@ impl Surface<'_> {
     }
 
     /// 視線の先の面の点。見えている点をつまんだなら、いちばん手前の交わり。隠れている点（裏側）なら、同じ向き（表か裏か）の交わりのうち
-    /// 今の点 now にいちばん近いもの。交わらなければ、面にいちばん近づく所（輪郭で止まる）
-    fn meet(&self, p: P3, dir: P3, now: P3, seen: bool) -> P3 {
+    /// 今の点 now にいちばん近いもの。交わらなければ、面にいちばん近づく所（輪郭で止まる）と偽
+    fn meet(&self, p: P3, dir: P3, now: P3, seen: bool) -> (P3, bool) {
         let hits = self.hits(p, dir);
         if let (true, Some(q)) = (seen, hits.first()) {
-            return *q;
+            return (*q, true);
         }
         let front = |q: P3| dot((self.normal)(q), dir) < 0.0;
         let gap = |q: &P3| (0..3).map(|k| (q[k] - now[k]).powi(2)).sum::<f64>();
         let nearest = |list: Vec<P3>| list.into_iter().min_by(|a, b| gap(a).total_cmp(&gap(b)));
         let same: Vec<P3> = hits.iter().copied().filter(|q| front(*q) == front(now)).collect();
         if let Some(q) = nearest(same).or_else(|| nearest(hits)) {
-            return q;
+            return (q, true);
         }
         let (from, at) = self.line(p, dir);
         let value = |u: f64| (self.far)(along(from, dir, u));
@@ -179,7 +179,7 @@ impl Surface<'_> {
             let (a, b) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
             if value(a) < value(b) { hi = b } else { lo = a }
         }
-        along(from, dir, 0.5 * (lo + hi))
+        (along(from, dir, 0.5 * (lo + hi)), false)
     }
 }
 
@@ -203,15 +203,16 @@ fn tube_normal(q: P3) -> P3 {
 }
 
 /// 貼った形の上でつまんだ所 → 絵の座標 $(s, t)$（s と、トーラスの t は 1 の整数倍だけ決まらない）。視線（単位ベクトル）が無ければ p がそのまま面の点。
-/// `now` は点の今の場所、`seen` はつまみ始めの点が見えていたか
-fn unglued(g: &Quot, p: P3, ray: Option<P3>, now: P3, seen: bool) -> V2 {
+/// `now` は点の今の場所、`seen` は点が見えている側か。2 つ目の答えは、視線が面に当たったか
+fn unglued(g: &Quot, p: P3, ray: Option<P3>, now: P3, seen: bool) -> (V2, bool) {
     if g.torus() {
-        let q = ray.map_or(p, |dir| Surface { far: &tube, normal: &tube_normal, reach: RING + 2.0 * TUBE }.meet(p, dir, now, seen));
+        let (q, hit) = ray.map_or((p, true), |dir| Surface { far: &tube, normal: &tube_normal, reach: RING + 2.0 * TUBE }.meet(p, dir, now, seen));
         // `torus` の貼り終わりの逆: 輪の角は +y の向きから、管の角は真上から
         let out = (q[0].hypot(q[1]) - RING) * lattice::det(g.near[0], g.near[1]).signum();
-        return [(-q[0]).atan2(q[1]) / TAU, out.atan2(q[2]) / TAU];
+        return ([(-q[0]).atan2(q[1]) / TAU, out.atan2(q[2]) / TAU], hit);
     }
     let r = g.around() / TAU;
+    let mut hit = true;
     let q = match ray {
         None => p,
         // 円は z = 0 の平面の中
@@ -226,6 +227,7 @@ fn unglued(g: &Quot, p: P3, ray: Option<P3>, now: P3, seen: bool) -> V2 {
                 let from = along(p, dir, u);
                 let gap = r * r - from[0] * from[0] - from[1] * from[1];
                 if gap <= 0.0 {
+                    hit = false;
                     from
                 } else {
                     let ends = [-1.0, 1.0].map(|e| along(from, dir, e * gap.sqrt() / flat));
@@ -234,7 +236,7 @@ fn unglued(g: &Quot, p: P3, ray: Option<P3>, now: P3, seen: bool) -> V2 {
             }
         }
     };
-    [q[1].atan2(q[0]) / TAU, if g.tube() { q[2] } else { 0.0 }]
+    ([q[1].atan2(q[0]) / TAU, if g.tube() { q[2] } else { 0.0 }], hit)
 }
 
 /// 画面からの頼み `quotient`: `名前,名前;glued か flat;つまんで動かした所;視線の向き（2D は 0）;つまみ始めの点の所;つまみ始めの値,値`
@@ -261,10 +263,11 @@ pub fn answer(row: &Row, args: &str) -> Result<Answer, String> {
             let size = dot(dir, dir).sqrt();
             let ray = (size > 0.0).then(|| dir.map(|v| v / size));
             let seen = seen.first().map_or_else(|| ray.is_none_or(|dir| visible(&g, held, dir)), |t| *t == "1");
-            out.push(format!("\"@seen\":{}", u8::from(seen)));
             let at = g.spot(now);
             let place = g.stage(View::Glued, 1.0)(at);
-            let to = unglued(&g, p, ray, place, seen);
+            let (to, hit) = unglued(&g, p, ray, place, seen);
+            // 裏の点も、輪郭の外まで引けば表に回る
+            out.push(format!("\"@seen\":{}", u8::from(seen || !hit)));
             // 今の値にいちばん近い回数だけ回す
             let turn = |k: usize| if k == 0 || g.torus() { (to[k] - at[k]) - (to[k] - at[k]).round() } else { to[k] - at[k] };
             let step = g.plane([turn(0), turn(1)]);
