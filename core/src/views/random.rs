@@ -681,9 +681,9 @@ fn draw(x: &mut Expander, line: &str, d: &Declared, of: &Use) -> Result<Val, Str
                     fixed.push(v);
                 }
             }
-            if let ([a, b], Some(dist)) = (fixed.as_slice(), dist(*kind, *fixed.first().unwrap_or(&0.0), *fixed.get(1).unwrap_or(&0.0))) {
-                let _ = (a, b);
-                dist.check()?;
+            // 母数が全部決まっていれば、範囲を確かめる（番号・乱数で変わる母数は、範囲の外の所が値なしになる）
+            if let [a, b] = fixed[..] {
+                dist(*kind, a, b).map_or(Ok(()), |d| d.check())?;
             }
             let b = args.pop().unwrap_or(num(0.0));
             node(*kind, args.pop().unwrap_or(num(0.0)), b)
@@ -849,7 +849,7 @@ fn one_moment(x: &mut Expander, e: Expr, what: Statistic) -> Result<Expr, String
     let exact = linear(&e, x.params, &|e| is_draw(e)).and_then(|l| {
         let mut out = if what == Statistic::Var { num(0.0) } else { l.rest };
         for (node, d) in l.terms {
-            let (m, v) = moments(&node, x.params)?;
+            let (m, v) = moments(&node)?;
             out = add(out, if what == Statistic::Var { mul(num(d * d), v) } else { mul(num(d), m) });
         }
         Some(out)
@@ -1214,9 +1214,9 @@ fn exact_prob(margins: &[(Expr, bool)], params: &Params) -> Option<Expr> {
     }
     let mut out: Option<Expr> = None;
     for r in ranges {
-        let high = r.high.map_or(Some(num(1.0)), |(v, s)| cdf(&r.node, v, s, params))?;
+        let high = r.high.map_or(Some(num(1.0)), |(v, s)| cdf(&r.node, v, s))?;
         let low = match r.low {
-            Some((v, s)) => Some(cdf(&r.node, v, !s, params)?),
+            Some((v, s)) => Some(cdf(&r.node, v, !s)?),
             None => None,
         };
         let mut p = match low {
@@ -1235,7 +1235,7 @@ fn exact_prob(margins: &[(Expr, bool)], params: &Params) -> Option<Expr> {
 }
 
 /// 乱数の節の累積 $P(X \le v)$（`strict` なら $P(X < v)$）の式
-fn cdf(node: &Expr, v: Expr, strict: bool, _: &Params) -> Option<Expr> {
+fn cdf(node: &Expr, v: Expr, strict: bool) -> Option<Expr> {
     let Expr::Call(Func::RandAt, args) = node else { return None };
     let (Expr::Num(kind), Expr::Num(a), Expr::Num(b)) = (&args[0], &args[1], &args[2]) else { return None };
     let (a, b) = (*a, *b);
@@ -1267,7 +1267,7 @@ fn cdf(node: &Expr, v: Expr, strict: bool, _: &Params) -> Option<Expr> {
 }
 
 /// 乱数の節の平均と分散の式
-fn moments(node: &Expr, _: &Params) -> Option<(Expr, Expr)> {
+fn moments(node: &Expr) -> Option<(Expr, Expr)> {
     let Expr::Call(Func::RandAt, args) = node else { return None };
     let (Expr::Num(kind), Expr::Num(a), Expr::Num(b)) = (&args[0], &args[1], &args[2]) else { return None };
     let (m, v) = known_moments(*kind as usize, *a, *b)?;
@@ -1768,7 +1768,7 @@ fn distribution(row: &Row, what: &str, e: &Expr, notes: &[String], law: bool) ->
         let xs = steps(raw.len(), 160, 1);
         let one = [Estimate { what: Statistic::Mean, columns: Rc::new(cols.clone()), exact: None }];
         let mut series = vec![Series { name: "標本の平均".into(), ys: running(&xs, &one).into_iter().map(|p| p[0]).collect() }];
-        if let Some((m, _)) = node.and_then(|n| moments(n, row.params)).and_then(|(m, v)| Some((constant(&m, row.params)?, v))) {
+        if let Some((m, _)) = node.and_then(|n| moments(n)).and_then(|(m, v)| Some((constant(&m, row.params)?, v))) {
             series.push(Series { name: "平均".into(), ys: vec![m; xs.len()] });
         }
         let follow = if s.frames.is_some() { Follow::Frames } else { Follow::None };
@@ -2074,7 +2074,7 @@ fn rank_scene(row: &Row, s: &mut Scene, raw: &[f64], sorted: &[f64], atoms: &[At
     }
     // 分かる分布なら、正確な累積の線（整数の値の分布は、段が標本の線と重なるので描かない）
     if let Some(e) = node.filter(|_| atoms.is_empty()) {
-        let exact = cdf(e, Expr::Var("#value".into()), false, row.params).and_then(|c| Program::compile_with(&c, &["#value"], row.params).ok());
+        let exact = cdf(e, Expr::Var("#value".into()), false).and_then(|c| Program::compile_with(&c, &["#value"], row.params).ok());
         if let Some(p) = exact {
             let mut xs: Vec<f64> = (0..=400).map(|k| sorted[0] + (sorted[n - 1] - sorted[0]) * k as f64 / 400.0).collect();
             xs.extend((0..400).map(|k| sorted[k * (n - 1) / 400]));
