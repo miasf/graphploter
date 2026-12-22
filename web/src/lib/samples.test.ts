@@ -46,8 +46,8 @@ check([slices.samples[10].view!.half, slices.samples[10].items[0].options?.slice
 // I2 のサンプルはどれも表示範囲を決めて開き、行は全部変換できる
 const fractal = SAMPLE_GROUPS.find((g) => g.title === 'フラクタル')
 if (!fractal) throw new Error('群「フラクタル」が無い')
-check(fractal.samples.length, 31, 'フラクタルの数')
-check(new Set(fractal.samples.map((s) => s.label)).size, 31, 'フラクタルの名前')
+check(fractal.samples.length, 33, 'フラクタルの数')
+check(new Set(fractal.samples.map((s) => s.label)).size, 33, 'フラクタルの名前')
 check(fractal.samples.slice(-3).every((s) => s.label.startsWith('深い拡大')), true, '深い拡大は最後')
 check(fractal.samples.filter((s) => s.items.some((si) => si.latex.includes(String.raw`\setminus`))).length, 5, '集合の差で作る段')
 const made = fractal.samples.slice(0, 23)

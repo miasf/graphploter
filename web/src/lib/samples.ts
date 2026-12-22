@@ -25,6 +25,7 @@ import { GROUP as GROUP_PDE } from './samples/pde.ts'
 import { GROUP as GROUP_PHYSICS } from './samples/physics.ts'
 import { GROUP as GROUP_APPLIED } from './samples/applied.ts'
 import { FV16A_LIMIT, FV16A_TOPOLOGY } from './samples/fv16a.ts'
+import { FV16B_COORD, FV16B_SURFACE, FV16B_HYPERBOLIC, FV16B_FRACTAL } from './samples/fv16b.ts'
 
 export interface SampleItem {
   /** 数式欄の LaTeX */
@@ -763,6 +764,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
           },
         ],
       },
+      ...FV16B_SURFACE,
     ],
   },
   // 文書 23 の ST8: 欄「陽関数のグラフと特異点」（samples/explicit.ts）
@@ -2918,6 +2920,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
           },
         ],
       },
+      ...FV16B_COORD,
     ],
   },
   {
@@ -4340,6 +4343,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
           },
         ],
       },
+      ...FV16B_HYPERBOLIC,
     ],
   },
   GROUP_ALGEBRAIC,
@@ -4731,6 +4735,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
           },
         ],
       },
+      ...FV16B_FRACTAL,
       // 深い拡大の名所（文書 3 の K4）。スライダー d が幅の指数（幅 = 10^{−d}）で、▶ で中心に向かって拡大する（1 秒に 1.5 桁）。
       // 中心は 10 進の文字列（何百桁でもよい）で、脱出時間の行の fractal.zoom に持つ
       deepSample('深い拡大: ミシュレヴィッチ点 c = i の周りの渦（幅 10⁻⁵⁰・▶ で拡大）', '0', '1', 50, 50),

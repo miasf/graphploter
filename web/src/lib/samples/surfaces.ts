@@ -1,6 +1,7 @@
 // 欄「名前のある曲面」（文書 23 の ST7。大分類「グラフと座標」）: 名前の付いた代数曲面・回転面・立体を、陰関数と媒介変数で描く。
 // 題名は自分たちの言葉で（文書 23 の 2.5）。見どころが隠れないように、表示範囲・切り口・スライダーを例ごとに決めた
 import type { SampleGroup } from '../samples'
+import { FV16B_NAMED } from './fv16b.ts'
 
 const slider = (min: number, max: number) => ({ slider: { min, max, complex: false, stack: false } })
 
@@ -196,5 +197,6 @@ export const GROUP: SampleGroup = {
         { latex: String.raw`((x^2+y^2-1)^2+z^2)((y^2+z^2-1)^2+x^2)((z^2+x^2-1)^2+y^2)=f^2(1+x^2+y^2+z^2)`, options: { color: '#2d70b3' } },
       ],
     },
+    ...FV16B_NAMED,
   ],
 }

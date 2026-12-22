@@ -1004,6 +1004,7 @@ graphploter/
             ├── samples/discrete.ts    欄「離散数学」
             ├── samples/measure.ts     欄「測度とルベーグ積分」
             ├── samples/fv16a.ts       測度・積分・極限・点集合位相の動かして比べるサンプル 20 個（文書 25 の FV16a。上の 3 欄の終わりへ差し込む）
+            ├── samples/fv16b.ts       幾何（座標系・曲面と曲線・断面・凸・双曲幾何・フラクタルと敷き詰め）の動かして比べるサンプル 20 個（文書 25 の FV16b。欄「曲面・曲線」「断面」「座標系」「凸と不等式」「双曲幾何」「フラクタル」の終わりへ差し込む）
             ├── samples/convex.ts      欄「凸と不等式」
             ├── samples/probability.ts 欄「確率・統計・情報」
             ├── samples/numerics.ts    欄「数値計算と信号」
