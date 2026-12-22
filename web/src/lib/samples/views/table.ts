@@ -57,14 +57,14 @@ export const SAMPLES: ViewSamples = {
       items: [{ latex: String.raw`\operatorname{table}\left(\operatorname{isprime},2000\right)`, options: { view: { layout: 'spiral', numbers: false } } }],
     },
     {
-      label: '素数を幅 w で折り返す — w が 6 や 30 の倍数のとき、素数が縦の縞にそろう（w を ▶）',
+      label: '素数を幅 m で折り返す — m が 6 や 30 の倍数のとき、素数が縦の縞にそろう（m を ▶）',
       flat: true,
       openFolder: true,
-      play: 'w',
+      play: 'm',
       view: { dims: 3, half: 24, xy: [-2, 42, -42, 1] },
       items: [
-        { latex: 'w=30', param: 'w', options: slider(20, 40) },
-        { latex: String.raw`\operatorname{table}\left(\operatorname{isprime},1200,w\right)` },
+        { latex: 'm=30', param: 'm', options: slider(20, 40) },
+        { latex: String.raw`\operatorname{table}\left(\operatorname{isprime},1200,m\right)` },
       ],
     },
     {

@@ -157,7 +157,7 @@
 
 **足りない口・範囲の外で見つけたこと**
 
-- 3D で、点の行 $(1,2,3)$ があると、止まっていても毎コマ描き直し続ける（この変更の前から。カメラの位置の丸めの揺れで `Viewer.makeDotsAt` の「視点が動いたか」が毎回変わる）。`Scene` の点には起きない。直していない
+- 3D で、点の行 $(1,2,3)$ があると、止まっていても毎コマ描き直し続ける（この変更の前から。カメラの位置の丸めの揺れで `Viewer.makeDotsAt` の「視点が動いたか」が毎回変わる）。`Scene` の点には起きない。マージのときに直した（位置の比べに許す差を付けた。止まっている間の描く呼び出しは 0 回）
 
 **測った数**
 
@@ -325,7 +325,7 @@ F(x,y,z) = (x², y², z²) の ∇·F は点 (1,2,3) で 12 だが、D(x,y,z) = 
 **手元で見るべき式**
 
 - $c(i,j)=\operatorname{mod}(ij,7)$ と $\operatorname{table}(c,12,12)$ → 12 × 12 のマスに 0〜6 の数。7 行目と 7 列目は全部 0
-- $\operatorname{table}(\operatorname{isprime},2000)$、⚙ 並べ方「四角のらせん」→ 斜めの筋。$\operatorname{table}(\operatorname{isprime},1200,w)$ → $w = 30$ で縦の縞
+- $\operatorname{table}(\operatorname{isprime},2000)$、⚙ 並べ方「四角のらせん」→ 斜めの筋。$m=30$ と $\operatorname{table}(\operatorname{isprime},1200,m)$ → 縦の縞（$w$ は 4 次元の座標の名前なので、スライダーには使えない）
 - $c(i,j)=\operatorname{mod}(\binom{i}{j},2)$・$\operatorname{table}(c,64,64)$、⚙「番号を 0 から」→ 三角の入れ子
 - $\{(x,y)\in\mathbb{Z}^2 \mid x^2+y^2=50\}$ → 12 点が円 $x^2+y^2=50$ の上
 - $C_n=\{x\mid\operatorname{mod}(x,n)<\frac12\}$・$\operatorname{table}(C,5)$ → 上から $n = 1, \dots, 5$ の段に、幅 $\frac12$ の帯が $n$ おき

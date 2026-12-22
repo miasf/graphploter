@@ -1,6 +1,6 @@
 // 分野ごとの見方の絵（文書 25）の色と太さ: 役目（role）と色の番号（tone）→ 色・線の太さの倍率・点の直径・塗りの濃さ。
 // 図（sceneLayer.ts）と、式の下の小さなグラフ・凡例（ViewPanel.svelte）が同じ色を使う。画面を使わない計算だけ（テストする）
-import { CLASS_COLORS, rasterColor } from '../rasterColor.ts'
+import { CLASS_COLORS, OTHER_COLOR, rasterColor } from '../rasterColor.ts'
 import { colormapColor } from '../valueColor.ts'
 import type { SceneCells, SceneRole } from './scene.ts'
 import * as THREE from 'three'
@@ -123,6 +123,13 @@ export function valueRange(fixed: readonly [number, number] | null, palette: 'va
 
 /** 番号の色（凡例の見本） */
 export const classCss = (k: number): string => cssOf(CLASS_COLORS[((k % CLASS_COLORS.length) + CLASS_COLORS.length) % CLASS_COLORS.length])
+
+/** 番号 0 が「0」「入らない」のマス目か。地に近い薄い灰で塗り、0 でないマスを目立たせる */
+export const paleZero = (c: Pick<SceneCells, 'kind' | 'labels'>): boolean => c.kind !== 'value' && (c.labels[0] === '0' || c.labels[0] === '入らない')
+/** 薄い灰の番号（rasterColor の「その他」） */
+export const PALE = -3
+/** マス目の番号の色（凡例の見本） */
+export const cellCss = (c: Pick<SceneCells, 'kind' | 'labels'>, k: number): string => (k === 0 && paleZero(c) ? cssOf(OTHER_COLOR) : classCss(k))
 
 /** マスの色の上の字の色（黒か白） */
 export function inkOn(kind: SceneCells['kind'], v: number, range: readonly [number, number]): Rgb {

@@ -4,7 +4,7 @@
   // 誤りのときは、誤りの文の下にボタンだけを出す（「u(x,0) = … を足す」など。Scene.problem）
   import type { PlotItem } from '../types'
   import type { SceneAction } from './scene'
-  import { classCss, cssOf, rgbOf, roleColor } from './sceneColors'
+  import { cellCss, cssOf, rgbOf, roleColor } from './sceneColors'
 
   let { item, onAction }: { item: PlotItem; onAction: (a: SceneAction) => void } = $props()
   const scene = $derived(item.param ? null : (item.scene ?? null))
@@ -24,7 +24,7 @@
         out.push({ name: l.name, css: l.values ? '' : css(l.role, l.tone), dot })
       }
     }
-    scene.cells?.labels.forEach((name, c) => name && scene.cells!.kind !== 'value' && out.push({ name, css: classCss(c), dot: true }))
+    scene.cells?.labels.forEach((name, c) => name && scene.cells!.kind !== 'value' && out.push({ name, css: cellCss(scene.cells!, c), dot: true }))
     return out
   })
 </script>

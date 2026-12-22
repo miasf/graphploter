@@ -1,7 +1,7 @@
 // 分野ごとの見方の絵の、数の並びの計算（文書 25 の FV0b。views/sceneGeometry.ts・sceneColors.ts・graphShapes.ts）のテスト。実行: npm test
 import { graphShapes, nearestFrame, valueAt } from './views/graphShapes.ts'
 import { cellAt, cellText, insideTriangle, packSegments, pieceOf, playInterval, segmentDistance, segmentsBefore, smoothNormals, weldGroups } from './views/sceneGeometry.ts'
-import { copyStyle, cssOf, inkOn, paletteIndex, paletteTable, rgbOf, roleColor, sameStyle, toneColor, valueRange } from './views/sceneColors.ts'
+import { cellCss, copyStyle, cssOf, inkOn, paletteIndex, paletteTable, rgbOf, roleColor, sameStyle, toneColor, valueRange } from './views/sceneColors.ts'
 import type { SceneCells } from './views/scene.ts'
 
 let failures = 0
@@ -110,6 +110,7 @@ ok('多いコマは画面の 1 コマずつ', Math.abs(playInterval(5000) - 1000
   // 線の 2 色の真ん中は、白い背景で見える灰色
   const mid = paletteTable('diverging', true).slice(3 * 128, 3 * 128 + 3)
   ok('線の 0 の色は白くない', Math.max(...mid) < 0.5)
+  check('0 の番号は薄い灰・0 の無い表の 1 つ目はふつうの色', [cellCss({ kind: 'class', labels: ['0', '1'] }, 0), cellCss({ kind: 'class', labels: ['入らない', '入る'] }, 0), cellCss({ kind: 'class', labels: ['−1', '1'] }, 0) === cellCss({ kind: 'class', labels: ['0', '1'] }, 0)], ['#dbdbdb', '#dbdbdb', false])
   check('明るいマスの字は黒・暗いマスは白', [inkOn('class', 3, [0, 1])[0] < 0.5, inkOn('class', 7, [0, 1])[0] > 0.5], [true, true])
 }
 

@@ -13,7 +13,7 @@ import { DENSE_DOTS, dotScaleFor, makeFlatDots, pointDotPx } from '../flatDots'
 import { RASTER_COLOR_GLSL, RASTER_MISSING, rasterMaterial, rasterTexture, setRasterOptions } from '../rasterMaterial'
 import { RASTER_CLASS, RASTER_VALUE } from '../rasterColor'
 import { GlyphText, type TextRun } from './glyphText'
-import { ARROW_HEAD, COLORED_FILL, copyStyle, FILL_ALPHA, inkOn, LINE_SCALE, paletteIndex, paletteTable, POINT_PX, rgbOf, ROLE_ORDER, roleColor, sameStyle, valueRange, type Rgb, type SceneStyle as Style } from './sceneColors'
+import { ARROW_HEAD, COLORED_FILL, copyStyle, FILL_ALPHA, inkOn, LINE_SCALE, PALE, paleZero, paletteIndex, paletteTable, POINT_PX, rgbOf, ROLE_ORDER, roleColor, sameStyle, valueRange, type Rgb, type SceneStyle as Style } from './sceneColors'
 import { cellAt, cellText, finiteAt, insideTriangle, packSegments, pieceOf, segmentDistance, segmentsBefore, shortNumber, smoothNormals, trackOf, valueLists, weldGroups } from './sceneGeometry'
 import { frameCount, frameOf, part, type SceneCells, type SceneData, type SceneLayer, type SceneRole } from './scene'
 
@@ -523,12 +523,14 @@ uniform sampler2D uData;
 uniform vec2 uCells;
 uniform vec3 uEdge;
 uniform float uEdges;
+uniform float uPale;
 varying vec2 vUv;
 #include <clipping_planes_pars_fragment>
 ${RASTER_COLOR_GLSL}
 void main() {
   #include <clipping_planes_fragment>
   vec4 d = texture2D(uData, vUv);
+  if (uPale > 0.5 && abs(d.r) < 0.5) d.r = -3.0;
   vec4 c = rasterColor(d.r, d.g);
   if (c.a <= 0.0) discard;
   // マスの境の線（マスが 6 px より大きく見えるときだけ。大きいほど濃く）
@@ -565,7 +567,7 @@ class CellPart implements Drawn {
     mat.fragmentShader = CELL_FRAGMENT
     mat.clipping = true
     mat.clippingPlanes = env.clip
-    Object.assign(mat.uniforms, { uCells: { value: new THREE.Vector2(w, h) }, uEdge: { value: new THREE.Color(env.background) }, uEdges: { value: smooth ? 0 : 1 } })
+    Object.assign(mat.uniforms, { uCells: { value: new THREE.Vector2(w, h) }, uEdge: { value: new THREE.Color(env.background) }, uEdges: { value: smooth ? 0 : 1 }, uPale: { value: paleZero(cells) ? 1 : 0 } })
     mat.depthTest = mat.depthWrite = !env.flat
     // 3D で、平面の上の線・点がマスの塗りに負けないように
     mat.polygonOffset = !env.flat
@@ -621,7 +623,7 @@ class CellPart implements Drawn {
       const text = texts[k] || (numbers && Number.isFinite(v) ? shortNumber(v, 4) : '')
       if (!text) continue
       const c = this.center(k)
-      runs.push({ text, color: inkOn(kind, v, this.range), px: 20, cell, at: [c[0] - this.origin[0], c[1] - this.origin[1], -this.origin[2]] })
+      runs.push({ text, color: inkOn(kind, v === 0 && paleZero(this.cells) ? PALE : v, this.range), px: 20, cell, at: [c[0] - this.origin[0], c[1] - this.origin[1], -this.origin[2]] })
     }
     return runs
   }
