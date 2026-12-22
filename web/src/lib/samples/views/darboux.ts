@@ -32,7 +32,7 @@ export const SAMPLES: ViewSamples = {
       playFrames: true,
       view: { dims: 3, half: 2, xy: [-0.2, 2.3, -0.3, 2.2] },
       items: [
-        { latex: 'b=1', param: 'b', options: slider(0.2, 2, 0.1) },
+        { latex: 'b=1.6', param: 'b', options: slider(0.2, 2, 0.1) },
         { latex: String.raw`f\left(x\right)=x\mathbf{1}_{\mathbb{Q}}\left(x\right)`, options: { color: RED, visible: false } },
         { latex: String.raw`\overline{\int_{0}^{b}}f\left(x\right)\,dx`, options: { color: BLUE } },
         { latex: String.raw`\underline{\int_{0}^{b}}f\left(x\right)\,dx`, options: { color: GREEN, visible: false } },

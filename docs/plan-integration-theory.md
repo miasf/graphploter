@@ -399,11 +399,18 @@ $\lvert\Delta\rvert\to0$・$d(\Delta)\to0$ の表記そのものを一般にや�
 
 **測った数**
 
-- core・web の全部のテストは、`claude/rl4` に取り込んだ後の数（上の「測った数」の 3246 個）を見る
+- core の全体（nextest）: 3227 個通過・落ちた 0・飛ばした 124（ignore の印）。324 秒。web: `npm run check` 誤り 0、`npm test` 135 ファイル通過
+- `row_digest`（変更前の `a945673` と比べた）: 前からあるサンプルの 2336 行で、種類の文・頂点・線・点の数は全部同じ。ハッシュが違う 137 行は、変更前の版を 2 回流しても違う行とちょうど同じ
+- 画面（クラウドの Chrome・ソフトウェアの描画）: サンプル 5 個の行は、ほとんどが 50 ms 以下。端の近くで限りなく振動する全変動の 2 行だけ約 1 秒（ほかの組み立てと同時に測った数）。$x\lfloor\frac1x\rfloor$ は「計算の途中」を何度か経て、65536 個の区間で挟んだ 0.822467 になる。
+  ⚙ の値を変えても項目の位置は動かず、幅 390 ではみ出さない。console の誤り 0
 
 **手元で見る式**: `f(x)=x\mathbf{1}_{\mathbb{Q}}(x)` と `\overline{\int_0^1}f(x)\,dx`（▶）・`\underline{\int_0^1}f(x)\,dx`、`\overline{\int_0^1}\frac{1}{\sqrt{x}}\,dx`、`\overline{\int_0^1}x\lfloor\frac1x\rfloor\,dx`、
 `\Delta=[0,0.3,0.5,1]` と `\inf_\Delta U(f,\Delta)`・`\sum_{k=1}^{n}\omega_f([x_{k-1},x_k])\Delta x_k`、`y=\omega_f(x)`、`V_0^{2\pi}(\sin)`（⚙「変動の絵」）、`V_0^3(\lfloor x\rfloor)`、`y=V_0^{x}(\sin)`、
 `\int_0^1x\,d(x^2)`、`\int_0^2x\,d\lfloor x\rfloor`（⚙「横の軸」）、`\int_0^2\lfloor x\rfloor\,d\lfloor x\rfloor`（値が無い、と出る）
+
+**マージの後に直した所**（2026-12-23、RL2・RL4・RL4b）: 厳密値の道の口（`exact/convert.rs` の `view_form`）を、変動・上積分と測度の両方が通る 1 か所にした（別々に足した腕の片方しか通らず、測度の厳密値が消えていた）。
+「有理数から」の選び方（`choice::simplest`）は、逆数を使わずに分数の値だけを比べて探す（1〜200 等分の全部の小区間で、端を拾わないことをテストで確かめた）。
+`limit_forms` の $xy\to1$ のテストは、時間の区切りで途中の判定を読んで落ちることがあったので、時間によらない描き方にした
 
 #### RL5
 
