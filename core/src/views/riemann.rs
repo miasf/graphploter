@@ -143,7 +143,7 @@ fn eval(p: &Program, at: f64) -> f64 {
 }
 
 /// 数だけの式の値
-pub(super) fn number(x: &mut Expander, e: &Expr) -> Result<f64, String> {
+pub(crate) fn number(x: &mut Expander, e: &Expr) -> Result<f64, String> {
     let e = x.scalar(e)?;
     constant(x, &e).ok_or_else(|| "値が実数になりません".into())
 }
@@ -702,7 +702,7 @@ pub(super) fn same(a: &Nodes, b: &Nodes) -> bool {
 }
 
 /// 和の名前（1 つ目の引数）と同じ名前のスライダーがあるか
-pub(super) fn is_taken(x: &Expander, args: &[Expr]) -> bool {
+pub(crate) fn is_taken(x: &Expander, args: &[Expr]) -> bool {
     matches!(args.first(), Some(Expr::Var(name)) if x.params.contains_key(name.trim_start_matches("bar_")))
 }
 

@@ -15,6 +15,7 @@ use crate::parser::{BinOp, Expr, NODE, PARTITION};
 use crate::scene::{Act, Action, Frames, InputPoint, Label, Layer, Part, Role, Scene, Target, Track, Write, BREAK, P3};
 use crate::timing::{note_unfinished, resume, save, Resumed};
 use fieldnum::rng::{name_id, unit};
+use std::rc::Rc;
 
 /// 分割の点の文字（鎖で別の文字を書いていないとき）
 const LETTER: &str = "x";
@@ -234,7 +235,7 @@ fn spec_of(c: &Claim) -> Option<&Spec> {
 #[derive(Debug, Clone)]
 enum Make {
     /// 書いた点（値と、展開した式。数だけのときは式は空）
-    Listed(Vec<f64>, Vec<Expr>),
+    Listed(Rc<[f64]>, Rc<[Expr]>),
     /// 等分（端の式）
     Even(Expr, Expr),
     /// 隣の幅の比が $q$（1 でない）
@@ -343,7 +344,7 @@ fn sub(a: Expr, b: Expr) -> Expr {
 }
 
 /// 数を短く書く（0.1 + 0.2 を 0.30000000000000004 と書かない）
-pub(super) fn plain(v: f64) -> String {
+pub(crate) fn plain(v: f64) -> String {
     if v == 0.0 {
         return "0".into();
     }
@@ -353,7 +354,7 @@ pub(super) fn plain(v: f64) -> String {
 }
 
 /// 説明の文に出す数（6 桁）
-pub(super) fn short(v: f64) -> String {
+pub(crate) fn short(v: f64) -> String {
     if v == 0.0 || !v.is_finite() {
         return plain(v);
     }
@@ -375,7 +376,36 @@ fn listed(values: Vec<f64>, exprs: Vec<Expr>, letter: &str) -> Result<Nodes, Str
         });
     }
     let (a, b, n) = (values[0], values[values.len() - 1], values.len() - 1);
-    Ok(Nodes { make: Make::Listed(values, exprs), a, b, n })
+    Ok(Nodes { make: Make::Listed(values.into(), exprs.into()), a, b, n })
+}
+
+// ---------------------------------------------------------------------------
+// 名前の付いた分割を、別の分割に替えて計算する（$\lim_{|\Delta|\to0}$。文書 28 の RL6）
+// ---------------------------------------------------------------------------
+
+thread_local! {
+    /// 替えている分割（名前, 点）
+    static REPLACED: std::cell::RefCell<Vec<(String, Nodes)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 名前 `list` の分割を、その点に替えて `f` を計算する。式の中の Δ・x_k・Δx_k・区間の数・そこから選んだ元が、全部替わる
+pub(crate) fn replaced<T>(list: &[(String, Nodes)], f: impl FnOnce() -> T) -> T {
+    let before = REPLACED.with(|r| r.replace(list.to_vec()));
+    let out = f();
+    REPLACED.with(|r| r.replace(before));
+    out
+}
+
+/// 点を並べた分割（増えない並びは誤り）
+pub(crate) fn from_points(values: Vec<f64>, exprs: Vec<Expr>) -> Result<Nodes, String> {
+    listed(values, exprs, LETTER)
+}
+
+/// 分割の行の名前: 分割の名前か、点の文字。番号で変わる分割 $\Delta_n$・分割でないものは `None`
+pub(crate) fn name_of(x: &Expander, e: &Expr) -> Option<String> {
+    let Expr::Var(name) = e else { return None };
+    let own = |n: &str| x.defs.views.get(n).filter(|c| c.feature == "partition" && spec_of(c).is_some_and(|s| s.family.is_none())).map(|c| c.name().to_string());
+    own(name).or_else(|| own(&by_letter(&x.defs.views, name).ok()??))
 }
 
 /// 展開する関数（行からも、式の途中からも使う）
@@ -633,7 +663,7 @@ impl Solver<'_, '_> {
                 v.extend((1..n).map(|k| a.0 + (b.0 - a.0) * unit(seed, id, k as i64, 0, 0)));
                 v.push(b.0);
                 v.sort_unstable_by(f64::total_cmp);
-                Make::Listed(v, Vec::new())
+                Make::Listed(v.into(), Vec::new().into())
             }
             _ => return self.even(a, b, n),
         };
@@ -659,6 +689,11 @@ fn family_index(claim: &Claim, spec: &Spec, index: Option<&Expr>, params: &Param
 /// 引き受けた分割の点（`index` は $\Delta_n$ の番号）
 fn nodes_of_claim(x: &mut Expander, claim: &Claim, index: Option<&Expr>) -> Result<Nodes, String> {
     let Some(spec) = spec_of(claim) else { return Err("内部エラー: 分割の行の形".into()) };
+    if index.is_none() {
+        if let Some(n) = REPLACED.with(|r| r.borrow().iter().find(|r| r.0 == claim.name()).map(|r| r.1.clone())) {
+            return Ok(n);
+        }
+    }
     let settings = super::settings().of(claim.name());
     let params = x.params;
     let index = family_index(claim, spec, index, params)?;
@@ -783,6 +818,17 @@ pub(super) fn is_letter(x: &Expander, letter: &str) -> bool {
     x.defs.seq(letter).is_none() && x.defs.get(letter).is_none() && by_letter(&x.defs.views, letter).is_ok_and(|f| f.is_some())
 }
 
+/// 文字 `letter` の点と書いてある分割（$\Delta=\{x_k\}_{k=0}^n$・鎖）があるか。$x_k$ を式で決める行があってもよい
+pub(super) fn has_letter(x: &Expander, letter: &str) -> bool {
+    x.defs.views.iter().any(|c| c.feature == "partition" && spec_of(c).is_some_and(|s| s.family.is_none() && s.letter.as_deref() == Some(letter)))
+}
+
+/// 点の文字 `letter` の分割を、今 [`replaced`] で替えているか（$x_k$ を式で決める行があっても、替えた点を使う）
+fn is_replaced(x: &Expander, letter: &str) -> bool {
+    let any = REPLACED.with(|r| !r.borrow().is_empty());
+    any && has_letter(x, letter) && by_letter(&x.defs.views, letter).ok().flatten().is_some_and(|n| REPLACED.with(|r| r.borrow().iter().any(|r| r.0 == n)))
+}
+
 /// 分割の名前の値: 点の並び
 fn value(x: &mut Expander, claim: &Claim, of: &Use) -> Result<Option<Val>, String> {
     if !of.args.is_empty() {
@@ -813,7 +859,7 @@ pub(crate) fn node(x: &mut Expander, e: &Expr) -> Result<Option<Val>, String> {
         },
         _ => return Ok(None),
     };
-    if x.defs.seq(letter).is_some() || x.defs.get(letter).is_some() || matches!(index, Expr::Tuple(_)) {
+    if (x.defs.seq(letter).is_some() || x.defs.get(letter).is_some()) && !is_replaced(x, letter) || matches!(index, Expr::Tuple(_)) {
         return Ok(None);
     }
     let Some(name) = by_letter(&x.defs.views, letter)? else { return Ok(None) };
@@ -838,7 +884,7 @@ fn with_count(x: &Expander, e: &Expr, n: usize) -> Expr {
 }
 
 /// 式が、分割の点・幅・名前か、番号つきの選んだ元を使うか（使っていれば、点の文字か分割の名前）
-fn uses(x: &Expander, e: &Expr) -> Option<Expr> {
+pub(crate) fn uses(x: &Expander, e: &Expr) -> Option<Expr> {
     let found = std::cell::RefCell::new(None);
     let claims = &x.defs.views;
     let _ = e.rewrite(&|node| {
@@ -924,7 +970,7 @@ pub(crate) fn nodewidth(x: &mut Expander, args: &[Expr]) -> Result<Val, String> 
 // ---------------------------------------------------------------------------
 
 /// 画面に出す名前（`Delta1` → `Δ_1`）
-pub(super) fn shown_name(name: &str) -> String {
+pub(crate) fn shown_name(name: &str) -> String {
     match split_subscript(name) {
         Some(("Delta", d)) => format!("Δ_{d}"),
         _ if name == "Delta" => "Δ".into(),

@@ -3184,7 +3184,11 @@ impl<'a> Expander<'a> {
             Expr::Binder { op, var, args, body } if op == "res" => Val::S(self.residue_value(var, args, body)?),
             Expr::Op { op, args } if op == "ind" => Val::S(self.winding_value(args)?),
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "lim" | "seqlim") => {
-                Val::S(self.limit_value(op, var, args, body)?)
+                // 番号で変わる分割の上の極限 lim_{n→∞} R(f,Δ,ζ)（文書 28 の RL6）
+                match crate::netlimit::partitions::sequence_value(self, var, args, body)? {
+                    Some(e) => Val::S(e),
+                    None => Val::S(self.limit_value(op, var, args, body)?),
+                }
             }
             // 多変数の極限（文書 2 の X0）
             Expr::Binder { op, var, args, body } if op == crate::parser::MLIM => Val::S(self.multi_limit_value(var, args, body)?),
@@ -4541,7 +4545,6 @@ impl<'a> Expander<'a> {
     /// 行き先（$g = a$ の解と ±∞。[`crate::preimage`]）ごとに、1 変数は今の極限（[`crate::limit::analyze`]。片側の行き先は片側の極限）、
     /// 多変数は X0 の経路の極限（[`crate::multilimit::analyze`]）を求める。座標を使う形（点ごと）・中身や左が組の形は、まだ誤り
     fn preimage_limit_form(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<Box<PreimagePanel>, String> {
-        crate::netlimit::blocked(self, var, args, body)?;
         use crate::eval::Program;
         use crate::preimage::{BranchLimit, Dest, PreimageLimit};
         use crate::vectorlimit::Part;

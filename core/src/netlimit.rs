@@ -6,8 +6,8 @@
 //! - `@mlim((abs({Delta})),(0)) R(f,{Delta},{zeta})`（`@norm({Delta})`・`d({Delta})`・`@mesh(x)`（$\max_k\Delta x_k$）も。節の中では `mesh` の命令）
 //! - `@mlim((a_(n)),(0)) (1+a_(n))^(1/a_(n))`・`@mlim((x^(2)+y^(2)),(0)) …`・`@mlim((@norm(x)),(∞)) …`
 //!
-//! 差し込み口は 3 つ: 行 [`row`]（パネル・絵を自分で出すとき。`views::SHAPES` の `netlimit`）、式の中の値 [`value`]、
-//! 今までの道へ入る手前の [`blocked`]（分割の極限を、変数の決まらない極限と言わないため）。テストは `core/tests/view_netlimit.rs`
+//! 差し込み口は 2 つ: 行 [`row`]（パネル・絵を自分で出すとき。`views::SHAPES` の `netlimit`。分割は [`partitions::row`]）、式の中の値 [`value`]。
+//! テストは `core/tests/view_netlimit.rs`・`core/tests/view_netlimit_partition.rs`
 //!
 //! **受け持つ形**（[`Form::read`]）: 今までの道が扱えなかったものだけ。変数の数と成分の数が違う・近づく先が ±∞・数列の項・ベクトルの名前。
 //! 変数と成分の数が同じで近づく先が有限なもの（$\lim_{|h|\to0}$・$\lim_{2x\to1}$）は、今までの答えのまま。
@@ -16,13 +16,12 @@
 //! [`spread::judge`] が判定する。中身が $q$ だけの式なら、$q$ を 1 つの変数と見た今までの極限の値も使う（ゆっくりした極限も決まる）。
 //! 厳密値は [`exact`]。
 //!
-//! **分割を足すとき（RL6）**: (1) [`Nearby`](spread::Nearby) を分割で作る（等分・片寄り・乱数の分割で $|\Delta|$ が段に入るもの。`End::at` は区間の数など）、
-//! (2) [`Source`] に枝を足し、[`Source::label`]・[`Source::shell`] に 1 行ずつ、(3) [`Form::read`] の `over_partitions` の所で [`blocked`] の代わりに形を返す。
-//! 判定・文・δ のグラフ・▶・⚙ の段の数は、そのまま使える
+//! **分割**（RL6）は [`partitions`]: 同じ [`spread::Nearby`] と [`spread::judge`] で判定し、答えと絵は自分で出す（選び方の話があるため）
 
 pub mod careful;
 mod draw;
 pub mod exact;
+pub(crate) mod partitions;
 pub mod points;
 pub mod spread;
 pub mod terms;
@@ -30,7 +29,7 @@ pub mod terms;
 use crate::eval::Program;
 use crate::expand::{Expander, Val};
 use crate::parser::{unroll_mlim, Expr, PLIM, PLIM_NONE, PLIM_PAIR};
-use crate::views::{soon, Row, Shaped};
+use crate::views::{Row, Shaped};
 use spread::{judge, Nearby, Shell, Verdict, STEPS};
 
 /// → の左の式の並び
@@ -437,7 +436,7 @@ fn precise(v: f64, shells: &[Shell]) -> String {
     crate::multilimit::num((v * unit).round() / unit)
 }
 
-/// 極限だけの行。分割は [`blocked`] の誤りのまま（RL6）、今までの形は今までの道
+/// 極限だけの行。分割の幅の極限は [`partitions::row`] が先に見る。今までの形は今までの道
 pub fn row(row: &Row) -> Result<Shaped, String> {
     if !row.source.trim_start_matches(|c: char| c.is_whitespace() || c == '(').starts_with("@mlim") {
         return Ok(Shaped::No);
@@ -493,6 +492,9 @@ impl Form {
 
 /// 式の中の極限の値（`args` は [近づく先…, 向き]、`body` は [`PLIM_PAIR`] の節を包んだもの）。自分の形でなければ `None`
 pub(crate) fn value(x: &mut Expander, var: &str, args: &[Expr], body: &Expr) -> Result<Option<Expr>, String> {
+    if let Some(v) = partitions::value(x, var, args, body)? {
+        return Ok(Some(v));
+    }
     let Some(form) = Form::read(x, var, args, body)? else { return Ok(None) };
     if form.pointwise(x) {
         return form.by_coordinates(x).map(Some);
@@ -528,9 +530,4 @@ impl Form {
             Val::Fn { .. } => Err(COORDINATES.into()),
         }
     }
-}
-
-/// 今までの「→ の左が式の極限」へ入る手前: 分割の極限なら、まだ計算できないと言う
-pub(crate) fn blocked(_: &mut Expander, var: &str, _: &[Expr], body: &Expr) -> Result<(), String> {
-    if over_partitions(var, body) { Err(soon("分割の幅が 0 に近づく極限 lim_{|Δ|→0}")) } else { Ok(()) }
 }

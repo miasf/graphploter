@@ -23,7 +23,7 @@ $\lvert\Delta\rvert\to0$・$d(\Delta)\to0$ の表記そのものを一般にや�
 | RL3 | 済み（2026-12-22、`claude/rl3`） | 数・点・数列の番号。広がり・判定・パネル・図は、分割（RL6）が `Nearby` を 1 つ足せば使える形 |
 | RL4 | 済み（2026-12-22、`claude/rl4`・`claude/rl4b`） | リーマン和と本来の形: 済み（$R$・上の和・下の和の値と絵、本来の形を出す・入れる、任意の $\zeta$ の範囲と判定。RL6・RL9 が引く入口は記録「RL4」）。2.7a の道具（上積分・振れ幅・変動・スティルチェス・判定）: 済み（記録「RL4b」） |
 | RL5 | まだ | |
-| RL6 | まだ | |
+| RL6 | 済み（2026-12-23、`claude/rl6`） | $\lvert\Delta\rvert\to0$ の 2 段の答え・積分の形と厳密値・帯と短冊の ▶、番号で変わる分割の $\lim_{n\to\infty}$。RL9 がつなぐ口は記録「RL6」 |
 | RL7 | まだ | |
 | RL8 | まだ | |
 | RL9 | まだ | |
@@ -411,7 +411,58 @@ $\lvert\Delta\rvert\to0$・$d(\Delta)\to0$ の表記そのものを一般にや�
 
 #### RL6
 
-まだ
+2026-12-23、枝 `claude/rl6`。
+
+**作ったもの**（`core/src/netlimit/partitions.rs` と `partitions/`、テストは `core/tests/view_netlimit_partition.rs`・`web/src/lib/netlimitView.test.ts`）
+
+| ファイル | 中身 |
+|---|---|
+| `netlimit/partitions.rs` | 読み取り `Asked`（動かす分割・中身の和・区間の数）、δ ごとの計算（`Nearby` を 1 つ足した `Partitions`。判定は RL3 の `judge` のまま）、2 段の答え、式の中の値 `value`、外に付いた $\sup_\zeta$・$\inf_\zeta$ の `outer`、厳密値の道に渡す `exact_form` |
+| `partitions/make.rs` | 幅が δ より小さい分割 8 通り: 今の分割を細かくしたもの・等分・左右の片寄せ・1 か所だけ粗いもの・乱数 2 つ・端のほかの点が全部無理数のもの |
+| `partitions/index.rs` | 番号で変わる分割（スライダー $n$・$\Delta_n$・$\{x_k\}_{k=0}^{n+1}$）の $\lim_{n\to\infty}$ |
+| `partitions/draw.rs` | 行の文・LaTeX・小さなグラフ・▶ の短冊 |
+
+- **中身は何でもよい**: 名前 Δ の分割を別の分割に替えて（`partition::replaced`）中身をそのまま計算するので、$x_k$・$\Delta x_k$・$\lvert\Delta\rvert$・$\zeta_k$・区間の数が全部替わる。
+  $n$ は区間の数（決めていない $n$、分割の行に書いたスライダー $n$、$\sum$ の終わりに書いた区間の数）
+- **1 段目**: この行の選び方のままの値。**2 段目**: 和 1 つなら上の和と下の和（`Sum::extremes`）と `darboux::integrable`、ほかの式なら選び方 6 通りの値の広がり。
+  中の和が全部リーマン積分できて、残りが四則・絶対値・$\sin$・$\cos$・$\exp$ だけなら、和を $\int$ に替えた式が極限（証明ずみ。$2R+1$ は $\frac53$）
+- **$n\to\infty$**: 幅が 0 に行けば積分の値、行かなければ、縮まない小区間の項と残りの積分の和（$0^2\cdot\frac12+\int_{1/2}^1x^2dx=\frac7{24}$）と「$\lvert\Delta\rvert$ は 0.5 のままで、0 に近づきません」。分割が $n$ で変わらない行にも同じ知らせ
+
+**直した不具合**
+
+- $y=\lim_{n\to\infty}R(f,\Delta)$ で Δ の行がスライダー $n$ を使うとき、分割の $n$ が止まったままの値（$n=4$ なら $0.21875$）を黙って極限と言っていた
+- $x_k$ を式で決めた分割 $\Delta=\{x_k\}$ で、$\zeta_k\in[x_{k-1},x_k]$ が「番号（2 から）が合いません」の誤りになっていた（`choice::cells`）
+
+**RL9 とつなぐときの口**
+
+- 分割は組で動く: `Asked::moved` は並びで、$(\lvert\Delta_1\rvert,\lvert\Delta_2\rvert)\to(0,0)$ なら 2 つ。段ごとに同じ作り方の組・片方だけがずっと細かい組・作り方の違う組を試す
+- 新しい和が `partition::nodes_of(x, 名前)` で分割を引いていれば、`replaced` でそのまま替わり、数値の極限と判定は何も足さずに出る。代表点は `choice::choices_of` から引けば、選び方 6 通りの試しも効く（`choice::apart`）
+- 2 段目を証明ずみにする・積分の形を出すには、`Asked::part` に命令の枝を足して `Part` を作る（`Part::whole` が積分できるかの判定）。短冊の代わりの絵は `draw::scene` の `strips` の所
+- $\lvert\Delta_1\times\Delta_2\rvert$ を 1 つの量に書くなら、`Asked::read` の `mesh` の引数を 2 つの名前に開く
+
+**足した小さな口**: `timing::trial`（試しの計算。続きは別に覚え、途中の値かどうかを返す）・`timing::whole`、`partition::replaced`・`from_points`・`name_of`、`choice::apart`・`Choices::unrestricted`、`expand.rs` の $\lim_{n\to\infty}$ の 1 か所、`views/mod.rs` の `SHAPES` の 1 行
+
+**計画との違い**
+
+- δ は、区間の長さに合わせた 2 の累乗から始める（$[0,1]$ なら $\frac12$、$[0,100]$ なら 64。$\frac12$ から始めると、長い区間で小区間が何百倍にもなる）。段の数の既定は 10（分割 2 つ以上は 7）。⚙ の上限は無い
+- 分割の作り方で変わる極限がある: $\mathbf1_{\mathbb Q}$ の左端の和は、点が有理数なら 1、無理数なら 0 の近く。「分割の作り方で 0 から 1 まで」と言う。$n\lvert\Delta\rvert$ も等分なら 1、片寄せでは限りなく大きい
+- 並べて書いた $\zeta=[0.1,0.4,0.9]$ は、小区間の中の割合にして使う（増えた分は真ん中）。選び方で変わる関数では「1 つに決まりません」と言う
+- キーは「lim q→0」の長押しでなく、頁「分割と測度」の 1 つのキーにした（長押しで $n\to\infty$）
+
+**足りない口・まだのこと**
+
+- $\limsup_{\lvert\Delta\rvert\to0}$・$\liminf$ と、$\lim_{\lvert\Delta_1\rvert,\lvert\Delta_2\rvert\to0}$（組の括弧なし）は `latex.ts` が読まない。組の形で書く
+- 座標を使う中身（$y=\lim R(f(x+t),\ldots)$）は誤り。分割の幅とほかの量を一緒に近づける組も誤り
+- $\int f\,dg$ の和は、2 段目がいつも数値（$\int$ の値の式は出すが、厳密値は出さない）
+- $\lim_{n\to\infty}$ の行の厳密値は、行の注に出すだけ（厳密値の道は通らない）
+
+**測った数**
+
+（仕上げで書く）
+
+**手元で見る式**: サンプル（欄「測度とルベーグ積分」の終わりの 3 個。▶ で短冊が細かくなる）。`f(x)=x^2`・`\Delta=[0,0.3,0.5,1]`・`\zeta_k\in[x_{k-1},x_k]` と `\lim_{|\Delta|\to0}R(f,\Delta,\zeta)`（$\frac13$）、
+ζ の行を「任意」に、`\lim_{|\Delta|\to0}(2R(f,\Delta,\zeta)+1)`（$\frac53$）、`\sup_\zeta\lim_{|\Delta|\to0}R(\mathbf{1}_{\mathbb{Q}},\Delta,\zeta)`（1）、`\lim_{|\Delta|\to0}n|\Delta|`（1 から ∞）、
+`\lim_{|\Delta|\to0}\sum_{k=1}^{n}(\Delta x_k)^2`（0）、`\lim_{n\to\infty}R(f,\Delta)`（Δ の行に n を使ったとき・使わないとき）
 
 #### RL7
 
