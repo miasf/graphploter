@@ -421,7 +421,11 @@ impl Defs {
         let lines: Vec<&str> = lines.into_iter().map(|l| arrow_body(l).unwrap_or(l)).collect();
         // 波括弧の並びの定義の行 `A = ⦃1, 2, 3⦄` は、丸括弧の組の定義 `A = (1, 2, 3)` と同じに読み、有限集合は別の表に（文書 13 の FN0・D2）
         let listed: Vec<(String, String, crate::parser::SetE)> = lines.iter().filter_map(|l| brace_list_line(l)).collect();
-        let rewritten: Vec<String> = lines.iter().map(|l| brace_list_line(l).map_or_else(|| l.to_string(), |(_, v, _)| v)).collect();
+        // 省いた引数を補う: `g(x)={spline}(P)` は `g(x)={spline}(P,x)`（文書 25 の FV2）
+        let rewritten: Vec<String> = lines
+            .iter()
+            .map(|l| brace_list_line(l).map(|(_, v, _)| v).or_else(|| crate::views::data::with_argument(l)).unwrap_or_else(|| l.to_string()))
+            .collect();
         let lines: Vec<&str> = rewritten.iter().map(String::as_str).collect();
         // 読んでいる間の関係の名前（入れてある前の定義の表の名前を使わない。文書 13 の RL1）
         let relations = RelationOverride::set(Vec::new());
@@ -468,6 +472,7 @@ impl Defs {
                 // 媒介変数 u, v, t を使う値 `W = u + iv` も、使う行で展開する式の定義（#370）
                 if uses_function_value(&chain.exprs[1], &names)
                     || has_vector_or_matrix(&chain.exprs[1])
+                    || number_list(name, &chain.exprs[1], params)
                     || uses_order_value(&chain.exprs[1])
                     || !free_param_vars(&chain.exprs[1], params).is_empty()
                 {
@@ -1969,6 +1974,23 @@ pub fn brace_list(name: &str) -> bool {
     current().lists.contains_key(name)
 }
 
+/// 数の並びの定義 `L = [1, 2, 4]` の右辺か（文書 25 の FV2。項は `L_1`・`L_(k)`）。座標・媒介変数を使う並びは、今までどおりの読み方。
+/// `r = [1, 2, 3]` は極座標の円の並びなので定義にしない（スライダーの名前・座標は、呼ぶ側が先に外す）
+fn number_list(name: &str, e: &Expr, params: &Params) -> bool {
+    name != "r" && matches!(e, Expr::List(items) if !items.is_empty()) && !has_vector_or_matrix(e) && !uses_coordinates(e) && free_param_vars(e, params).is_empty()
+}
+
+/// 数の並びとして定義した名前か（[`number_list`]）
+pub(crate) fn is_number_list(defs: &Defs, name: &str, params: &Params) -> bool {
+    matches!(defs.get(name), Some(Def::Value(e)) if number_list(name, e, params))
+}
+
+/// 並び `L` の `k` 番目（1 から）の項
+fn list_item(name: &str, items: &[Expr], k: i64) -> Result<Expr, String> {
+    let item = usize::try_from(k).ok().and_then(|k| items.get(k.checked_sub(1)?));
+    item.cloned().ok_or_else(|| format!("{name} は {} 個の並びなので、{k} 番目はありません（番号は 1 から）", items.len()))
+}
+
 /// 波括弧の並びの定義の行 `名前 = ⦃要素, 要素, …⦄`（latex.ts が `A=\{1,2,3\}` に付けた印。文書 13 の FN0・D2）なら、
 /// (名前, 丸括弧の組に読み替えた行 `名前 = (要素, …)`, 有限集合)。中身の深さ 0 にカンマがあり、縦線 ∣ が無く、右辺がこの括弧だけのとき
 pub fn brace_list_line(src: &str) -> Option<(String, String, crate::parser::SetE)> {
@@ -3259,6 +3281,7 @@ impl<'a> Expander<'a> {
             Expr::Index { name, index } if self.defs.seq(name).is_some() => Val::S(self.term(name, index)?),
             Expr::Index { name, index } => match self.def_value(name)? {
                 Some(Val::S(v)) if Mat::of(&v).is_some() => Val::S(self.component(name, &v, index)?),
+                Some(Val::S(Expr::List(items))) => Val::S(list_item(name, &items, self.integer(index, &format!("{name} の番号"))?)?),
                 // 偏微分の添字 f_x・f_{yx}（文書 21 の RD4。数列は上の腕、ベクトル・行列の成分はその上）
                 value if crate::equation::coord_index(name).is_none() && partial_subscript(index).is_some() => {
                     let vars = partial_subscript(index).unwrap_or_default();
@@ -3536,6 +3559,10 @@ impl<'a> Expander<'a> {
             return Ok(None);
         }
         let Some(Val::S(v)) = self.def_value(head)? else { return Ok(None) };
+        // 並びの項 L_1・P_1（文書 25 の FV2）
+        if let Expr::List(items) = &v {
+            return list_item(head, items, digits.parse().map_err(|_| format!("{name} の添字を読めません"))?).map(Some);
+        }
         if !Mat::of(&v).is_some_and(|m| m.cols == 1 || m.rows == 1) {
             return Ok(None);
         }
