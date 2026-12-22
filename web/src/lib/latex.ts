@@ -7208,6 +7208,9 @@ function convertLatex(latex: string): string {
   // 極限で確かめる主張 f \sim g \quad (x \to a)・f_n \rightrightarrows f・a_n \to a（文書 21 の RD14・D23）
   const limitClaim = limitClaimRow(latex)
   if (limitClaim !== null) return limitClaim
+  // 商の行 \mathbb{R}^2/\mathbb{Z}^2・類の行 [a]_{\mathbb{R}/\mathbb{Z}}（文書 27 の NQ2）
+  const quotient = quotientRow(latex)
+  if (quotient !== null) return quotient
   // a ≡ b \pmod{n} は、mod(a − b, n) = 0（計画 M13。行の中・集合の中のどこでも。rowAbbreviations の pmodItems）
   // 矢印の書き方 f\colon\mathbb R\to[0,\infty),\ x\mapsto x^2 は、順序対の集合の定義（文書 13 の RL2。\mapsto の読み分けの「名前つき」で \to があるとき）
   const arrow = arrowRow(latex)
@@ -7304,6 +7307,158 @@ function intervalProductRow(text: string): string {
   if (!factors.every(oneComma)) return text
   const point = factors.length === 2 ? '(x,y)' : '(x,y,z)'
   return `${m[1] ?? ''}⦃${point}∣${point}∈${m[2]}⦄`
+}
+
+const NUMBER_SETS: Record<string, string> = { R: 'ℝ', Z: 'ℤ', Q: 'ℚ', C: 'ℂ', N: 'ℕ' }
+
+/** 字句 k からの数の集合 `\mathbb{Z}`・`\mathbb Z`・`\Z` の字と次の位置 */
+function numberSetAt(toks: Token[], k: number): { set: string; next: number } | null {
+  if (toks[k] !== '\\mathbb') return null
+  const braced = toks[k + 1] === '{'
+  const set = NUMBER_SETS[toks[k + (braced ? 2 : 1)] ?? '']
+  return set && (!braced || toks[k + 3] === '}') ? { set, next: k + (braced ? 4 : 2) } : null
+}
+
+/** 終わりまでが冪 `^2`・`^{n}` なら `^(2)`、何も無ければ空の文。ほかは null */
+function wholePower(toks: Token[], k: number): string | null {
+  if (k >= toks.length) return ''
+  if (toks[k] !== '^') return null
+  const { sup, k: next } = limitsAt(toks, k - 1)
+  return next === toks.length && sup?.length && /^[A-Za-z0-9]+$/.test(sup.join('')) ? `^(${sup.join('')})` : null
+}
+
+/** 字句の終わりにある冪を外した、1 組の括弧の中身と冪 */
+function poweredParens(toks: Token[]): { inner: Token[]; power: string } | null {
+  const up = toks.lastIndexOf('^')
+  const whole = wholeParens(toks, 0)
+  if (whole) return { inner: whole, power: '' }
+  const inner = up > 0 ? wholeParens(toks.slice(0, up), 0) : null
+  const power = inner ? wholePower(toks, up) : null
+  return inner && power !== null ? { inner, power } : null
+}
+
+/** 数の集合・その冪と積だけの字句（商の左側）の文。ほかの字があれば null */
+function numberSetProduct(toks: Token[]): string | null {
+  const parts = splitTop(toks, (t) => t === '\\times').map((p) => {
+    const one = numberSetAt(p, 0)
+    if (one) {
+      const power = wholePower(p, one.next)
+      return power === null ? null : one.set + power
+    }
+    const group = poweredParens(p)
+    const inner = group && numberSetProduct(group.inner)
+    return group && inner ? `(${inner})${group.power}` : null
+  })
+  return parts.includes(null) ? null : parts.join('×')
+}
+
+const convertPiece = (toks: Token[]) => new Converter(rowAbbreviations(tokenize(joinToks(toks)))).run().trim()
+
+/**
+ * 商の割る側（ℤ から作った群）の文: `2ℤ`・`ℤ^(2)`・`ℤ×⦃0⦄`・`ℤ+ tau ℤ`・`⟨(1,0),(0,1)⟩`。ふつうの変換と違うのは、冪を ℤ×ℤ に開かないこと
+ * （2ℤ² と 2ℤ×ℤ が同じ文になるため）・⟨ ⟩ を内積と、{0} を小数部分と読まないこと
+ */
+function divisorText(toks: Token[]): string {
+  const sums = splitTop(toks, (t) => t === '+' || t === '\\oplus')
+  if (sums.length > 1 && sums.every((p) => p.length > 0)) return sums.map(divisorText).join('+')
+  const factors = splitTop(toks, (t) => t === '\\times')
+  if (factors.length > 1) return factors.map(divisorText).join('×')
+  const plain = toks.filter((t) => t !== '\\left' && t !== '\\right')
+  if (plain.join('') === '\\{0\\}') return '⦃0⦄'
+  if ((plain[0] === '\\langle' || plain[0] === '\\lang') && (plain.at(-1) === '\\rangle' || plain.at(-1) === '\\rang')) {
+    const scaled = toks[0] === '\\left'
+    const inner = toks.slice(scaled ? 2 : 1, scaled ? -2 : -1)
+    return `⟨${splitTop(inner, (t) => t === ',').map(convertPiece).join(',')}⟩`
+  }
+  const hasGroup = (p: Token[]) => p.some((t, k) => numberSetAt(p, k) !== null || t === '\\langle')
+  // 数・式（係数）の後ろの ℤ か、括弧でくくった群
+  for (let k = 0; k < toks.length; k++) {
+    const front = () => (k === 0 ? '' : toks[k - 1] === '\\cdot' ? convertPiece(toks.slice(0, k - 1)) : convertPiece(toks.slice(0, k)))
+    const set = numberSetAt(toks, k)
+    if (set) {
+      const rest = toks.slice(set.next)
+      if (rest.some((t) => t === '\\mathbb')) break
+      const power = wholePower(toks, set.next)
+      if (power !== null) return front() + set.set + power
+      if (rest.join('') === '[i]') return `${front()}${set.set}[i]`
+      return `${front()}${set.set}${convertPiece(rest)}`
+    }
+    if (toks[k] === '(' || (toks[k] === '\\left' && toks[k + 1] === '(')) {
+      const inner = wholeParens(toks, k)
+      if (inner && hasGroup(inner)) return `${front()}(${divisorText(inner)})`
+      const span = bracketSpan(toks, k, ['('])
+      if (!span) break
+      k = span.next - 1
+    }
+  }
+  return convertPiece(toks)
+}
+
+/** 数の集合を割った商（と、その積・冪）の文。割り算が無い・左が数の集合でないなら null。分数の形は、類の下付きの中だけ */
+function quotientText(toks: Token[], fraction = false): string | null {
+  if (fraction && toks[0] === '\\frac' && toks[1] === '{') {
+    const a = bracesAt(toks, 1)
+    const b = a && toks[a.next] === '{' ? bracesAt(toks, a.next) : null
+    const left = a && b?.next === toks.length ? numberSetProduct(a.inner) : null
+    return left && b ? `${left}/${divisorText(b.inner)}` : null
+  }
+  let divided = false
+  const parts = splitTop(toks, (t) => t === '\\times').map((p) => {
+    const sides = splitTop(p, (t) => t === '/')
+    if (sides.length > 1) {
+      const left = numberSetProduct(sides[0])
+      const right = p.slice(sides[0].length + 1)
+      if (left === null || right.length === 0) return null
+      divided = true
+      return `${left}/${divisorText(right)}`
+    }
+    const group = poweredParens(p)
+    const inner = group && quotientText(group.inner)
+    if (group && inner) {
+      divided = true
+      return `(${inner})${group.power}`
+    }
+    return numberSetProduct(p)
+  })
+  return divided && !parts.includes(null) ? parts.join('×') : null
+}
+
+/** toks[k] の `{` から、合う `}` までの中身と次の位置 */
+function bracesAt(toks: Token[], k: number): { inner: Token[]; next: number } | null {
+  let depth = 0
+  for (let j = k; j < toks.length; j++) {
+    if (toks[j] === '{') depth++
+    else if (toks[j] === '}' && --depth === 0) return { inner: toks.slice(k + 1, j), next: j + 1 }
+  }
+  return null
+}
+
+/** 類 `\left[a\right]_{\mathbb{R}/\mathbb{Z}}` だけの字句 → `[a]_(ℝ/ℤ)`。下付きが数の集合の商でなければ null（関係の類 `[a]_\sim` は今までの道） */
+function quotientClass(toks: Token[]): string | null {
+  const span = bracketSpan(toks, 0, ['[', '\\lbrack'])
+  if (!span || span.inner.length === 0) return null
+  const { sub, sup, k } = limitsAt(toks, span.next - 1)
+  if (!sub?.length || sup || k !== toks.length) return null
+  const space = quotientText(sub, true)
+  return space === null ? null : `[${convertPiece(span.inner)}]_(${space})`
+}
+
+/**
+ * 数の集合を群で割った商の行（文書 27 の NQ2）: `\mathbb{R}/2\mathbb{Z}`・`\mathbb{R}^2/\mathbb{Z}^2`・`\mathbb{Z}/4\mathbb{Z}\times\mathbb{Z}/5\mathbb{Z}`・
+ * 名前つきの `T=\mathbb{R}/\mathbb{Z}`・類 `[a]_{\mathbb{R}/\mathbb{Z}}`・2 つの類の比べ `[a]_{…}=[b]_{…}`。
+ * `/` の左が数の集合・その冪と積のときだけ（f/g の割り算・分数・ほかの行は null で、今までの道）。読む側は core/src/views/quotient.rs
+ */
+function quotientRow(latex: string): string | null {
+  if (!latex.includes('\\mathbb') || !(latex.includes('/') || latex.includes(']'))) return null
+  const toks = rawTokenize(latex).filter((t) => !SPACES.has(t))
+  const sides = splitTop(toks, (t) => t === '=')
+  if (sides.length > 2) return null
+  const classes = sides.map(quotientClass)
+  if (!classes.includes(null)) return classes.join('=')
+  if (sides.length === 1) return quotientText(toks)
+  if (!/^(?:[A-Za-z]|\\[A-Za-z]+)(?:_(?:\d|\{\d+\}))?$/.test(sides[0].join(''))) return null
+  const right = quotientText(sides[1])
+  return right === null ? null : `${convertPiece(sides[0])}=${right}`
 }
 
 /** 写像の宣言の矢印 f: A \to B（文書 13 の RL2） */

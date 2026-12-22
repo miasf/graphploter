@@ -85,6 +85,12 @@ fn read(text: &str) -> Option<Product> {
     Some(out)
 }
 
+/// 端の無い数の集合の積の、因子の文字（`ℝ^(2)×ℤ` → ℝ, ℝ, ℤ）。数の集合だけの文でなければ `None`（商の左側。`quotient.rs`）
+pub(super) fn letters(text: &str) -> Option<Vec<char>> {
+    let p = read(text).filter(|p| !p.bad && p.parts.iter().all(|(p, _)| p.lo.is_none() && p.hi.is_none()))?;
+    Some(p.parts.iter().flat_map(|(p, n)| std::iter::repeat_n(p.letter, *n as usize)).collect())
+}
+
 fn product(text: &str, out: &mut Product) -> Option<()> {
     let parts = split_outside(text, '×')?;
     if parts.is_empty() {
@@ -705,7 +711,7 @@ fn edge(out: &mut Vec<P3>, p: P3, along: &Side, open: bool, px: f64) {
 
 /// [lo, hi] の、分母が q 以下の既約分数を小さい順に（`most` 個より多ければ `None`）。隣り合う分数 a/b < c/d の次は (kc − a)/(kd − b)、
 /// k = ⌊(q + b)/d⌋（ファレイ数列）。個数に比例する時間なので、深く拡大して分母が大きくなっても遅くならない
-fn fractions(lo: f64, hi: f64, q: i64, most: usize) -> Option<Vec<f64>> {
+pub(super) fn fractions(lo: f64, hi: f64, q: i64, most: usize) -> Option<Vec<f64>> {
     // 整数の部分 n を外して、[0, 1) の中で始まりを探す
     let n = lo.floor();
     // 比べるのは丸めた値（端の 0.4 は 2/5 よりわずかに大きい数だが、2/5 を入れる）。丸めても大小の順は変わらない

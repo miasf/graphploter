@@ -272,7 +272,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       [
         // 数の集合だけの行は、その集合を描く（文書 26 の SN5a）
         { ...key('ℝ', '\\mathbb{R}', '実数（この字だけの行は x 軸。長押しで平面 ℝ²・空間 ℝ³・複素平面 ℂ・正の実数 ℝ_{>0}）'), variants: ['\\mathbb{R}^2', '\\mathbb{R}^3', '\\mathbb{C}', '\\mathbb{R}_{>0}'] },
-        { ...key('ℤ', '\\mathbb{Z}', '整数（長押しで格子点 ℤ²・有理数 ℚ）'), variants: ['\\mathbb{Z}^2', '\\mathbb{Q}'] },
+        { ...key('ℤ', '\\mathbb{Z}', '整数（長押しで格子点 ℤ²・有理数 ℚ・群で割った商 ℝ/ℤ・ℝ²/ℤ²・ℤ/nℤ と、その類 [a]）'), variants: ['\\mathbb{Z}^2', '\\mathbb{Q}', '\\mathbb{R}/\\mathbb{Z}', '\\mathbb{R}^2/\\mathbb{Z}^2', '\\mathbb{Z}/#?\\mathbb{Z}', '\\left[#?\\right]_{\\mathbb{R}/\\mathbb{Z}}'] },
         { ...key('ℕ', '\\mathbb{N}', '自然数（1 以上。長押しで 0 も入る ℕ₀）'), variants: ['\\mathbb{N}_0'] },
         key('[a,b]', '\\left[#?,#?\\right]', '閉区間'),
         key('[a,b)', '\\left[#?,#?\\right)', '半開区間'),

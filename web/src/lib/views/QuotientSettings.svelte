@@ -1,0 +1,83 @@
+<script lang="ts">
+  // 群で割った商の行（文書 27 の NQ2）の ⚙ の項目: 見方・強調する点 a・ℤ/nℤ の +k の矢印・ℚ の分母の上限
+  // 鍵と既定の値は core/src/views/quotient.rs（view・a・step・q）と同じ。選んでも項目の位置が動かないよう、使えない項目は薄くするだけにする
+  import NumberInput from '../NumberInput.svelte'
+  import type { ViewPanelProps } from './panels'
+
+  let { item, onView }: ViewPanelProps = $props()
+
+  const view = $derived(item.view ?? {})
+  const kind = $derived(item.kind ?? '')
+  /** 類の行（点は行に書いてある） */
+  const point = $derived(/の類（|^(?:同じ|違う)類/.test(kind))
+  const clock = $derived(/円周の上の点/.test(kind) && !point)
+  const rational = $derived(/有理数の点/.test(kind) && !point)
+</script>
+
+<div class="quotient">
+  <label class="line">
+    <span class="name">見方</span>
+    <select value={String(view.view ?? '')} onchange={(e) => onView({ view: e.currentTarget.value || undefined })}>
+      <option value="">貼った形（円・トーラス）</option>
+      <option value="domain">基本の領域（貼る前）</option>
+      <option value="cover">元の点（割る前）</option>
+    </select>
+  </label>
+  {#if point}
+    <p class="hint">同じ図に商の行があれば、その行の見方に合わせます</p>
+  {:else}
+    <label class="line">
+      <span class="name">点 a の類</span>
+      <input
+        type="text"
+        value={String(view.a ?? '')}
+        placeholder="例: 1/4・(1/4, 0)・スライダーの名前"
+        onchange={(e) => onView({ a: e.currentTarget.value.trim() || undefined })}
+      />
+    </label>
+    <label class="line">
+      <span class="name">+k の矢印</span>
+      <input
+        type="text"
+        value={String(view.step ?? '')}
+        placeholder="ℤ/nℤ だけ。数かスライダーの名前"
+        disabled={!clock}
+        onchange={(e) => onView({ step: e.currentTarget.value.trim() || undefined })}
+      />
+    </label>
+    {#if rational}
+      <div class="line">
+        <span class="name">分母の上限（0 は自動）</span>
+        <NumberInput label="有理数の分母の上限" value={Number(view.q ?? 0)} onChange={(v) => onView({ q: v >= 1 ? Math.floor(v) : undefined })} />
+      </div>
+    {/if}
+  {/if}
+</div>
+
+<style>
+  .quotient {
+    display: grid;
+    gap: 6px;
+  }
+
+  .line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+  }
+
+  .name {
+    flex: 0 0 6em;
+  }
+
+  .line select,
+  .line input[type='text'] {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .line:has(:disabled) {
+    opacity: 0.5;
+  }
+</style>

@@ -15,6 +15,7 @@ import FrameSettings from './FrameSettings.svelte'
 import GridSettings from './GridSettings.svelte'
 import JumpsSettings from './JumpsSettings.svelte'
 import NumbersSettings from './NumbersSettings.svelte'
+import QuotientSettings from './QuotientSettings.svelte'
 import RandomSettings from './RandomSettings.svelte'
 import SignalSettings from './SignalSettings.svelte'
 import SoundBar from './SoundBar.svelte'
@@ -59,6 +60,7 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'family', settings: FamilySettings },
   { feature: 'grid', settings: GridSettings },
   { feature: 'numbers', settings: NumbersSettings },
+  { feature: 'quotient', settings: QuotientSettings },
   { feature: 'jumps', settings: JumpsSettings },
   { feature: 'sound', panel: SoundBar },
 ]

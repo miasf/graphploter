@@ -1,6 +1,7 @@
 // 数の集合だけの行（文書 26 の SN5a）のテスト。実行: npm test -- latexSets
 // 1. 入力欄の書き方が、計算エンジン（core/src/views/numbers.rs）の読む文になること 2. 新しく打った行の印（views/lineMark.ts）
 import { latexToText } from './latex.ts'
+import { followedViews, sameQuotient } from './views/quotientFollow.ts'
 import { isSingleSet, wantsPixel, withLineMark } from './views/lineMark.ts'
 
 let failures = 0
@@ -37,7 +38,27 @@ for (const [latex, text, single] of [
   // 数の集合だけではない行
   ['x\\in\\mathbb{R}', 'x∈ℝ', false],
   ['\\mathbb{R}/\\mathbb{Z}', 'ℝ/ℤ', false],
-  ['\\mathbb{R}^2/\\mathbb{Z}^2', 'ℝ^(2)/ℤ×ℤ', false],
+  // 群で割った商（文書 27 の NQ2。core/src/views/quotient.rs）: 割る側の冪は ℤ×ℤ に開かない（2ℤ² と 2ℤ×ℤ が同じ文になるため）
+  ['\\mathbb{R}^2/\\mathbb{Z}^2', 'ℝ^(2)/ℤ^(2)', false],
+  ['\\mathbb{R}^2/2\\mathbb{Z}^2', 'ℝ^(2)/2ℤ^(2)', false],
+  ['\\mathbb{R}/2\\pi\\mathbb{Z}', 'ℝ/2 piℤ', false],
+  ['\\mathbb{R}/\\frac12\\mathbb{Z}', 'ℝ/((1)/(2))ℤ', false],
+  ['\\mathbb{R}^2/\\left(\\mathbb{Z}\\times\\left\\{0\\right\\}\\right)', 'ℝ^(2)/(ℤ×⦃0⦄)', false],
+  ['\\mathbb{C}/\\left(\\mathbb{Z}+\\tau\\mathbb{Z}\\right)', 'ℂ/(ℤ+tauℤ)', false],
+  ['\\mathbb{R}^2/\\left\\langle b_1,b_2\\right\\rangle', 'ℝ^(2)/⟨b_1,b_2⟩', false],
+  ['\\mathbb{Z}/12\\mathbb{Z}', 'ℤ/12ℤ', false],
+  ['\\mathbb{Z}/4\\mathbb{Z}\\times\\mathbb{Z}/5\\mathbb{Z}', 'ℤ/4ℤ×ℤ/5ℤ', false],
+  ['\\left(\\mathbb{Z}/2\\mathbb{Z}\\right)^2', '(ℤ/2ℤ)^(2)', false],
+  ['\\mathbb{Z}^2/\\left\\langle\\left(2,1\\right),\\left(0,3\\right)\\right\\rangle', 'ℤ^(2)/⟨(2,1),(0,3)⟩', false],
+  ['\\mathbb{Q}/\\mathbb{Z}', 'ℚ/ℤ', false],
+  ['T=\\mathbb{R}/\\mathbb{Z}', 'T=ℝ/ℤ', false],
+  ['\\left[\\frac14\\right]_{\\mathbb{R}/\\mathbb{Z}}', '[((1)/(4))]_(ℝ/ℤ)', false],
+  ['\\left[0\\right]_{\\mathbb{R}/\\mathbb{Z}}=\\left[10^{-20}\\right]_{\\mathbb{R}/\\mathbb{Z}}', '[0]_(ℝ/ℤ)=[10^(-20)]_(ℝ/ℤ)', false],
+  // 変えない行: 分数・ふつうの割り算・関係の類
+  ['\\frac{\\mathbb{R}}{\\mathbb{Z}}', '((ℝ)/(ℤ))', false],
+  ['x\\in\\mathbb{R}/2', 'x∈ℝ/2', false],
+  ['f/g', 'f/g', false],
+  ['\\left[a\\right]_{\\sim}', '@class(a,∼)', false],
   ['\\left(0,1\\right)', '(0,1)', false],
   ['y=x', 'y=x', false],
 ] as const) {
@@ -56,6 +77,22 @@ check('保存した行', withLineMark(undefined, '\\mathbb R', '\\mathbb{R}'), u
 check('印のある行', withLineMark({ line: true }, '\\mathbb R', '\\mathbb{R}'), { line: true })
 
 check('画素の幅を知らせる行', ['ℤ', 'ℤ×ℤ', 'A=ℚ', 'A', '(0,∞)', 'y=x', 'x∈ℤ', 'ℝ∖⦃0⦄'].map(wantsPixel), [true, true, true, true, true, false, false, false])
+
+// 類の行は、同じ図の商の行の見方に合わせる（views/quotientFollow.ts）
+{
+  const row = (id: number, latex: string, view?: string, visible = true) => ({ id, source: latexToText(latex), view, visible })
+  const cls = '\\left[\\frac14\\right]_{\\mathbb{R}/\\mathbb{Z}}'
+  const follow = (rows: ReturnType<typeof row>[]) => [...followedViews(rows)]
+  check('商の行が無い', follow([row(1, cls)]), [])
+  check('見方に合わせる', follow([row(1, '\\mathbb{R}/\\mathbb{Z}', 'cover'), row(2, cls)]), [[2, 'cover']])
+  check('分数の形も同じ商', follow([row(1, '\\frac{\\mathbb{R}}{\\mathbb{Z}}'), row(2, cls)]), [[2, 'glued']])
+  check('2 つの見方', follow([row(1, '\\mathbb{R}/\\mathbb{Z}'), row(3, '\\mathbb{R}/\\mathbb{Z}', 'domain'), row(2, cls)]), [[2, 'domain,glued']])
+  check('隠した行・違う商には合わせない', follow([row(1, '\\mathbb{R}/\\mathbb{Z}', 'cover', false), row(3, '\\mathbb{R}/2\\mathbb{Z}'), row(2, cls)]), [])
+  const named = [row(1, 'T=\\mathbb{R}^2/\\mathbb{Z}^2', 'domain'), row(2, '[(\\frac14,0)]_T'), row(3, '[(0,0)]_{\\mathbb{R}^2/\\left(\\mathbb{Z}\\times\\mathbb{Z}\\right)}'), row(4, 'y=x')]
+  check('名前つき', follow(named), [[2, 'domain'], [3, 'domain']])
+  check('一緒に進む行', sameQuotient(named, 1), [2, 3])
+  check('商でない行', sameQuotient(named, 4), [])
+}
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('ok')
