@@ -22,10 +22,10 @@ else {
   const none = new Float64Array(0)
   const draw = (rows: string[], k: number, view?: ViewSettings, sliders: Record<string, number> = {}, box = [-5, 5, -5, 5]) => {
     const texts = rows.map(latexToText)
-    api.definitions(texts.join('\n'))
     const values = new Float64Array(Object.values(sliders).flatMap((v) => [v, 0]))
-    // 「計算中」の間は、画面と同じく同じ頼みを続けて出す
+    // 「計算中」の間は、画面と同じく同じ頼みを続けて出す（定義は 1 回の計算だけに効くので、毎回渡す）
     for (;;) {
+      api.definitions(texts.join('\n'))
       api.view_settings(viewRequest(view, []))
       const r = api.plot(
         texts[k], new Float64Array([...box, -5, 5]), 60, 40, '', none, Object.keys(sliders).join(','), values, '', 3, new Uint32Array([0, 1, 2]), new Float64Array(3),

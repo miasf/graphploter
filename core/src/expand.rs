@@ -199,6 +199,8 @@ pub struct Defs {
     broken: BTreeMap<String, String>,
     /// 集合の定義の行（名前 → 使われている行の文。輪の上の定義の行の誤りを、その行の名前で書くため）
     set_lines: BTreeMap<String, String>,
+    /// もう定義してある関数の名前を左辺に書いた、別の行（`f(x, y) = 4`）。定義でなく方程式として読む（[`repeated_definition`]）
+    repeated: Vec<String>,
     /// 数・関数の定義として読ませず、分野ごとの見方の機能が引き受けた行（乱数の宣言・時間発展・系など。文書 25 の 2.1）
     pub views: crate::views::Claims,
 }
@@ -443,10 +445,16 @@ impl Defs {
         let unknown_factors = FactorOverride::set(Rc::default());
         // 1 回目: 関数の定義の左辺 `f(x) =` から名前を集める
         let mut heads: Vec<(usize, String, Vec<String>)> = Vec::new();
+        let mut repeated: Vec<String> = Vec::new();
         for (k, line) in lines.iter().enumerate() {
             if let Some((name, args)) = definition_head(line) {
-                if definable(&name) && !params.contains_key(&name) && !heads.iter().any(|h| h.1 == name) {
-                    heads.push((k, name, args));
+                if definable(&name) && !params.contains_key(&name) {
+                    match heads.iter().find(|h| h.1 == name) {
+                        None => heads.push((k, name, args)),
+                        // 同じ文をもう 1 度書いた行は、定義の行のまま
+                        Some(first) if lines[first.0].trim() != line.trim() => repeated.push(line.trim().to_string()),
+                        Some(_) => {}
+                    }
                 }
             }
         }
@@ -696,7 +704,7 @@ impl Defs {
             .filter(|(name, _, _)| definable(name) && !params.contains_key(name) && !matches!(map.get(name), Some(Def::Set(_) | Def::Function { .. })))
             .map(|(name, _, set)| (name, set))
             .collect();
-        let mut out = Defs { map, seqs, starts, rels, iff, arrows, lists, solved, factors, broken: BTreeMap::new(), set_lines, views };
+        let mut out = Defs { map, seqs, starts, rels, iff, arrows, lists, solved, factors, broken: BTreeMap::new(), set_lines, repeated, views };
         out.open_capital_terms(params);
         out.broken = cycles::find(&out.map, &out.lists);
         out
@@ -2285,6 +2293,37 @@ pub(crate) fn apply_body(body: &Expr, args: &[Expr]) -> Expr {
     body.substitute(&|v: &str| v.strip_prefix('#').and_then(|k| k.parse::<usize>().ok()).and_then(|k| args.get(k).cloned()))
 }
 
+/// リストを渡した関数の値: 引数を 2 か所以上で使う関数 p(a) = (a, a²) に [1, 2, 3] を渡したら、要素ごとに計算した
+/// [p(1), p(2), p(3)]。そのまま代入すると、2 か所のリストが別々に展開されて 9 通りになる。
+/// 違う引数のリストどうしは、今までどおり組み合わせの全部。引数を 1 か所でしか使わなければ None（代入と同じになる）
+fn apply_each(body: &Expr, args: &[Expr]) -> Option<Expr> {
+    let twice = |k: usize| count_var(body, &arg_name(k)) > 1;
+    if !args.iter().enumerate().any(|(k, a)| crate::equation::first_list(a).is_some() && twice(k)) {
+        return None;
+    }
+    let mut rows: Vec<Vec<Expr>> = vec![Vec::new()];
+    for a in args {
+        let items: Vec<Expr> = crate::equation::expand_lists(std::slice::from_ref(a)).ok()?.into_iter().map(|mut v| v.remove(0)).collect();
+        rows = rows.iter().flat_map(|r| items.iter().map(move |i| r.iter().cloned().chain([i.clone()]).collect())).collect();
+    }
+    // 本体の中にもリストがあれば（f(x) = x² + [0, 1]）、要素の中にリストが残らないように、ここで展開する
+    let mut out = Vec::new();
+    for r in &rows {
+        out.extend(crate::equation::expand_lists(&[apply_body(body, r)]).ok()?.into_iter().map(|mut v| v.remove(0)));
+    }
+    Some(Expr::List(out))
+}
+
+/// 式の中に変数 `name` が出てくる回数
+fn count_var(e: &Expr, name: &str) -> usize {
+    let seen = std::cell::Cell::new(0);
+    e.substitute(&|v: &str| {
+        seen.set(seen.get() + usize::from(v == name));
+        None
+    });
+    seen.get()
+}
+
 type TermKey = (String, i64);
 
 enum TermEvaluation {
@@ -2872,7 +2911,7 @@ impl<'a> Expander<'a> {
         if args.len() != arity {
             return Err(format!("{name} の引数は {arity} 個です（{} 個あります）", args.len()));
         }
-        let out = apply_body(body, &args);
+        let out = apply_each(body, &args).unwrap_or_else(|| apply_body(body, &args));
         if out.node_count() > MAX_NODES {
             return Err("式が大きくなりすぎます（関数の入れ子を減らしてください）".into());
         }
@@ -11201,6 +11240,12 @@ pub fn function_sides(name: &str) -> Option<(usize, usize)> {
         Ok(Some(Val::Fn { arity, body })) => Some((arity, if let Expr::Tuple(items) = &body { items.len() } else { 1 })),
         _ => None,
     }
+}
+
+/// もう定義してある関数の名前を左辺に書いた行か（`f(x, y) = x² + y²` が別の行にあるときの `f(x, y) = 4`）。
+/// 定義でなく、方程式（等高線 x² + y² = 4）として読む
+pub fn repeated_definition(source: &str) -> bool {
+    current().repeated.iter().any(|l| l == source.trim())
 }
 
 /// 定義の行（左辺が `f(x, y)`（定義と同じ仮引数）か、引数の無い定義の名前）なら、(名前, 引数の数, 値が組か)。

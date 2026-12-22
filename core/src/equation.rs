@@ -916,7 +916,8 @@ fn field_operator_row(source: &str, params: &Params, space: &Space) -> bool {
 /// 描けない定義（引数 3 つ以上・引数なし）は Some(None)
 fn definition_source(source: &str, params: &Params, space: &Space) -> Option<Option<Vec<crate::parser::Chain>>> {
     let names = crate::expand::names();
-    if names.is_empty() {
+    // 定義してある f の行 `f(x, y) = 4` は、定義でなく方程式（等高線）
+    if names.is_empty() || crate::expand::repeated_definition(source) {
         return None;
     }
     let chains = parse_system_with(source, &names).ok()?;
@@ -4067,6 +4068,9 @@ fn compile_prepared(mut chains: Vec<crate::parser::Chain>, params: &Params, spac
                 if let Some(p) = point_list(items, params, space)? {
                     return Ok(p);
                 }
+                if let Some(tuples) = curve_list(items, params, space) {
+                    return parametric_variants(tuples[0].clone(), Some(tuples), params, space);
+                }
             }
             check_dims(&e, space)?;
             if let Expr::Tuple(items) = e {
@@ -7058,6 +7062,27 @@ fn point_list(items: &[Expr], params: &Params, space: &Space) -> Result<Option<P
         check_dims(e, space)?;
     }
     parametric_variants(first.clone(), Some(tuples), params, space).map(Some)
+}
+
+/// 媒介変数を使う組の並び（リストを渡した関数 `c([2, 5])`、`c(a) = (a cos t, a sin t)`）なら、組ごとの曲線・曲面。
+/// 成分の数がそろわない・座標を使う組が混じれば None
+fn curve_list(items: &[Expr], params: &Params, space: &Space) -> Option<Vec<Vec<Expr>>> {
+    let shown = space.shown();
+    let mut tuples: Vec<Vec<Expr>> = Vec::new();
+    for e in items {
+        let Expr::Tuple(t) = e else { return None };
+        let mut vars = Vec::new();
+        e.collect_vars(&mut vars);
+        let known = |v: &String| is_param_var(v) || (params.contains_key(v) && !shown.contains(v));
+        if t.len() < 2 || t.len() > space.dims || !vars.iter().all(known) || t.iter().any(|c| first_list(c).is_some() || matches!(c, Expr::Tuple(_))) {
+            return None;
+        }
+        if tuples.first().is_some_and(|f| f.len() != t.len()) {
+            return None;
+        }
+        tuples.push(t.clone());
+    }
+    (!tuples.is_empty()).then_some(tuples)
 }
 
 /// 組 (a, b, c, …) を媒介変数表示としてコンパイルする。
