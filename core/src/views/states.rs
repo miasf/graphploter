@@ -469,13 +469,27 @@ impl Names {
     fn compile(&self, row: &Row, e: &Expr) -> Result<Program, String> {
         let vars = self.vars();
         row.compile(e, &vars.iter().map(String::as_str).collect::<Vec<_>>()).map_err(|m| match m.split_once("（使える変数: #s0") {
-            // 頭の文は、画面がスライダーを足すボタンに使うので変えない
+            // 「変数 'k' はここでは使えません」は、画面がスライダーを足すボタンに使うので変えない。前に「p′ の式: 」が付くので、
+            // 行の全体の文字を集める道（equation.rs の note_row_names。状態の文字もスライダーに数えてしまう）は通らない
             Some((head, _)) => {
                 let v = head.split('\'').nth(1).unwrap_or("k");
                 format!("{head}（使えるのは、状態 {0}・時間 t・スライダーです。{1}′ = … の式を足すか、{1} をスライダーにしてください）", self.labels(), pretty(v))
             }
             None => m,
         })
+    }
+
+    /// 決めていない文字の誤りなら、ほかの式の決めていない文字も知らせる（画面が、まとめてスライダーを足すボタンを出す）
+    fn note_missing(&self, row: &Row, shape: &Shape, error: &str) {
+        let Some(first) = error.split_once("変数 '").and_then(|(_, r)| r.split_once('\'')).map(|r| r.0) else { return };
+        let mut more = vec![first.to_string()];
+        for e in &shape.equations {
+            for e in self.exprs(row, &e.rhs, &mut Vec::new()).unwrap_or_default() {
+                e.collect_vars(&mut more);
+            }
+        }
+        more.retain(|v| v != "t" && !v.starts_with('#') && coord_index(v).is_none());
+        crate::eval::note_more_unknown(first, more, row.params);
     }
 
     /// 数 1 つの式の文を読む。`what` は誤りの文の頭
@@ -485,7 +499,7 @@ impl Names {
         if matches!(e, Expr::List(_) | Expr::Matrix { .. } | Expr::Tuple(_)) {
             return Err(format!("{what}は、数 1 つの式にしてください（リスト・行列・ベクトルは使えません。成分ごとに分けて書いてください）"));
         }
-        let p = self.compile(row, e).map_err(|m| if m.starts_with("変数 '") { m } else { format!("{what}: {m}") })?;
+        let p = self.compile(row, e).map_err(|m| format!("{what}: {m}"))?;
         Ok((e.clone(), p))
     }
 }
@@ -888,7 +902,7 @@ fn system(row: &Row, shape: &Shape) -> Result<Shaped, String> {
     for e in &shape.equations {
         rhs.extend((1..e.order).map(|j| Expr::Var(slot(names.part(&e.name, j).unwrap_or(0)))));
         let what = format!("{}{} の式", pretty(&e.name), primes(e.order));
-        rhs.push(names.scalar(row, &e.rhs, &what, &mut energies)?.0);
+        rhs.push(names.scalar(row, &e.rhs, &what, &mut energies).inspect_err(|m| names.note_missing(row, shape, m))?.0);
     }
     let programs = rhs.iter().map(|e| names.compile(row, e)).collect::<Result<Vec<_>, _>>()?;
 
@@ -1034,7 +1048,7 @@ fn initial(row: &Row, shape: &Shape, names: &Names) -> Result<Start, String> {
                 let items: Vec<Expr> = es.into_iter().flat_map(|e| if let Expr::List(v) = e { v } else { vec![e] }).collect();
                 let mut vs = Vec::new();
                 for e in &items {
-                    let p = row.compile(e, &[]).map_err(|m| if m.starts_with("変数 '") { m } else { only() })?;
+                    let p = row.compile(e, &[]).map_err(|m| if m.starts_with("変数 '") { format!("{what}: {m}") } else { only() })?;
                     let mut v = [f64::NAN];
                     p.eval_batch_real(&[], &mut v);
                     if !v[0].is_finite() {
@@ -1172,20 +1186,37 @@ fn planes(row: &Row, names: &Names) -> Result<Vec<Plane>, String> {
         .collect()
 }
 
-/// 要らない括弧を外す: `((p²)/(2))-cos q` → `p²/2-cos q`（`(a+b)/2`・`sin(q)` の括弧は残す）
+/// 要らない括弧を外す: `((p²)/(2))-cos q` → `p²/2-cos q`、`((p²+q²)/2)` → `(p²+q²)/2`（`sin(q)` の括弧は残す）
 fn unwrapped(text: String) -> String {
     let mut c: Vec<char> = text.chars().collect();
     'again: loop {
         for a in 0..c.len() {
-            let Some(b) = (c[a] == '(').then(|| c[a..].iter().position(|x| *x == ')')).flatten().map(|n| a + n) else { continue };
-            let inside = &c[a + 1..b];
-            if inside.is_empty() || inside.iter().any(|x| "(+-*, ".contains(*x)) {
+            if c[a] != '(' {
                 continue;
             }
+            // 合う閉じ括弧と、この括弧のすぐ中の演算
+            let (mut depth, mut b, mut sum, mut product) = (0i32, None, false, false);
+            for (k, x) in c.iter().enumerate().skip(a) {
+                match x {
+                    '(' => depth += 1,
+                    ')' => depth -= 1,
+                    '+' | '-' | ',' | ' ' if depth == 1 => sum = true,
+                    '/' | '*' if depth == 1 => product = true,
+                    _ => {}
+                }
+                if depth == 0 {
+                    b = Some(k);
+                    break;
+                }
+            }
+            let Some(b) = b else { return text };
+            let whole = a == 0 && b == c.len() - 1;
             let (before, after) = (a.checked_sub(1).map(|k| c[k]), c.get(b + 1).copied());
-            let call = before.is_some_and(|x| x.is_alphanumeric() || "/^}".contains(x)) && (inside.contains(&'/') || before != Some('/'));
-            let tight = after.is_some_and(|x| x.is_alphanumeric() || "(^²³".contains(x));
-            if !call && !(tight && inside.contains(&'/')) && !(tight && inside.len() > 1) {
+            let left = !before.is_some_and(|x| x.is_alphanumeric() || "^})".contains(x) || (product && x == '/'));
+            // `cos (q) p` を `cos q p` にすると、cos(qp) と読めてしまう
+            let function = before == Some(' ') && a >= 2 && c[a - 2].is_alphanumeric() && after.is_some_and(|x| !"+-,/)".contains(x));
+            let right = !function && !after.is_some_and(|x| x.is_alphanumeric() || "(^²³".contains(x));
+            if b > a + 1 && (whole || (!sum && left && right)) {
                 c.remove(b);
                 c.remove(a);
                 continue 'again;

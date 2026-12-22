@@ -408,7 +408,7 @@ fn axes_can_be_expressions() {
     let s = sheet.clone().set("axes", "x_1+x_2").scene(0);
     assert!(line(&s, 0).iter().all(|p| (p[1] - p[0].cos()).abs() < 1e-8));
     assert!(sheet.clone().set("axes", "x_1,x_2,x_1").error(0).contains("2 つまで"));
-    assert!(sheet.clone().set("axes", "x_1,k").error(0).starts_with("変数 'k' はここでは使えません"));
+    assert!(sheet.clone().set("axes", "x_1,k").error(0).starts_with("軸に出す量: 変数 'k' はここでは使えません"));
     // 3D の表示では 3 つ目まで
     let s = Sheet::new(&["a'=-b,b'=a,c'=1,a(0)=1,b(0)=0,c(0)=0"]).solid().scene(0);
     assert!(line(&s, 0).iter().all(|p| (p[0] - p[2].cos()).abs() < 1e-8 && (p[1] - p[2].sin()).abs() < 1e-8));
@@ -466,7 +466,16 @@ fn mistakes_are_explained() {
         assert!(!e.contains('#') && !e.contains("内部"), "{row}: {e}");
     }
     let s = Sheet::new(&["q'=p,p'=-q"]);
-    assert!(s.clone().set("watch", "p^(2)+k").error(0).starts_with("変数 'k'"));
+    assert!(s.clone().set("watch", "p^(2)+k").error(0).starts_with("見張る量: 変数 'k'"));
+    // 「スライダーを足す」ボタンの名前は、全部の式の決めていない文字（状態の文字は入らない）
+    let e = Sheet::new(&["S'=- {beta} SI,I'= {beta} SI- {gamma} I, {omega} '=S"]).error(0);
+    assert!(e.starts_with("S′ の式: 変数 'beta' はここでは使えません"), "{e}");
+    assert_eq!(graph_core::missing_names("beta"), "beta,gamma");
+    // 注に出す式の書き方
+    for (text, want) in [("((p^(2)+q^(2))/(2))", "(p²+q²)/2"), ("((p^(2))/(2))- cos (q)", "p²/2−cos q"), ("cos (q) p", "cos (q) p"), ("p((q)/(2))", "p(q/2)"), ("(p+q)/(2)", "(p+q)/2")] {
+        let n = notes(&s.clone().set("watch", text).scene(0));
+        assert!(n.contains(&format!("見張る量 {want} ")), "{text}: {n}");
+    }
     assert!(s.clone().set("watch", "(p,q").error(0).contains("括弧"));
 }
 
