@@ -688,7 +688,8 @@ fn raised(row: &Row, set: &SetE, text: &str) -> Result<Shaped, String> {
 fn tall(row: &Row, line: &str, name: Option<&str>, text: &str) -> Result<Shaped, String> {
     let marked = super::lines::marked(row.settings);
     // 保存した行の [0,1]^4 などは今までの読み
-    if !(text.contains('⦃') || marked) {
+    // 最後の成分が点の色の値の頼み（積分の図）は、座標の数に数えない
+    if !(text.contains('⦃') || marked) || crate::set_image::value_color() {
         return Ok(Shaped::No);
     }
     let Ok(set) = crate::parser::parse_set(text, &crate::expand::names()) else { return Ok(Shaped::No) };

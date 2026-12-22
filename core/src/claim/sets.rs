@@ -835,7 +835,7 @@ fn point_text(p: &[f64]) -> String {
 }
 
 /// 集合の文字（と読んだ集合）の中の、定義の無い名前（集合の位置の名前・添字の付いた名前・関数の頭）
-fn undefined_name(text: &str, set: Option<&SetE>, params: &Params) -> Option<String> {
+pub(crate) fn undefined_name(text: &str, set: Option<&SetE>, params: &Params) -> Option<String> {
     let known = |n: &str| {
         crate::expand::is_set_name(n)
             || crate::expand::names().iter().any(|m| m == n)

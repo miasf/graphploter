@@ -159,7 +159,11 @@ fn ordinary(t: &str) -> Result<Set, String> {
         return Ok(Set::empty());
     }
     crate::views::note_sliders(t, &crate::expand::sliders());
-    let set = crate::parser::parse_set(t, &crate::expand::names()).map_err(|e| format!("集合「{}」を読めません: {e}", quoted(t)))?;
+    let set = crate::parser::parse_set(t, &crate::expand::names());
+    if let Some(n) = crate::claim::undefined_name(t, set.as_ref().ok(), &crate::expand::sliders()) {
+        return Err(format!("集合 {n} の定義がありません"));
+    }
+    let set = set.map_err(|e| format!("集合「{}」を読めません: {e}", quoted(t)))?;
     if let SetE::Named(n) = &set {
         if crate::expand::set_def(n).is_none() {
             return Err(format!("集合 {n} の定義がありません"));

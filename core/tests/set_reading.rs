@@ -238,9 +238,9 @@ fn vectors_are_written_with_parentheses() {
     }
     // |A| は要素の数（文書 28 の 2.6。前は「まだ計算できません」の誤りだった）
     assert!(s.read("abs(A)").is_ok_and(|k| k.contains("個数")));
-    // 集合の集合
-    for row in ["{cal_P}(A)", "{cal_P} (⦃1,2⦄)", "C={cal_P}(A)"] {
-        assert!(s.error(row).contains("点の図にできません"), "{row}");
+    // 集合の集合（前は「点の図にできません」の誤りだった。文書 26 の SN21 から包含の図）
+    for (row, count) in [("{cal_P}(A)", "2³ = 8 個"), ("{cal_P} (⦃1,2⦄)", "2² = 4 個"), ("C={cal_P}(A)", "2³ = 8 個")] {
+        assert!(s.read(row).is_ok_and(|k| k.contains(count)), "{row}");
     }
 }
 

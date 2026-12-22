@@ -191,6 +191,11 @@ pub(crate) fn set_value_color(on: bool) {
     VALUE_COLOR.with(|c| c.set(on));
 }
 
+/// 像集合の最後の成分を、点の色の値にする頼みか（[`set_value_color`]）
+pub(crate) fn value_color() -> bool {
+    VALUE_COLOR.with(|c| c.get())
+}
+
 fn constant(p: &Program) -> f64 {
     let mut out = [Complex64::default()];
     p.eval_batch(&[], &mut out);
