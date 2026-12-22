@@ -250,18 +250,6 @@ export const FV16B_SURFACE: Sample[] = [
       },
     ],
   },
-  {
-    label: '中が空の球は、影では穴が見えず切ると見える — 厚さのある殻を真上から見た影（円板）と、高さ c で切った切り口（輪）を重ねる（c を ▶）',
-    flat: true,
-    openFolder: true,
-    play: 'c',
-    view: { dims: 3, half: 2.5, xy: [-2.5, 2.5, -2.5, 2.5] },
-    items: [
-      { latex: 'c=0.4', param: 'c', options: slider(-2, 2) },
-      { latex: String.raw`\left\{\left(x,y\right)\mid\exists s\in\left[-2,2\right],1\le x^2+y^2+s^2\le4\right\}`, options: { color: GRAY, opacity: 0.4 } },
-      { latex: String.raw`1\le x^2+y^2+c^2\le4`, options: { color: BLUE } },
-    ],
-  },
 ]
 
 // ---- 凸と不等式 ----
