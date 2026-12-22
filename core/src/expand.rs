@@ -182,6 +182,8 @@ pub struct Defs {
     lists: BTreeMap<String, crate::parser::SetE>,
     /// `= 0` の形を解いた規則だけで定義した数列の名前（文書 21 の RD6。[`solved_seq`]）
     solved: BTreeSet<String>,
+    /// 引数の無い定義のうち、値が関数でないもの（行列・ベクトル・数）。後ろの括弧は呼び出しでなく積（#382。[`is_factor_name`]）
+    factors: Rc<Vec<String>>,
 }
 
 thread_local! {
@@ -211,6 +213,50 @@ impl Drop for RelationOverride {
 /// 中置で読む関係の名前（解析器が使う。文書 13 の RL1）
 pub fn relation_names() -> Rc<Vec<String>> {
     RELATION_OVERRIDE.with(|o| o.borrow().clone()).unwrap_or_else(|| current().rels.clone())
+}
+
+thread_local! {
+    /// [`Defs::parse`] の間だけ使う、関数でない定義の名前（[`Defs::factors`]。[`RELATION_OVERRIDE`] と同じ）
+    static FACTOR_OVERRIDE: RefCell<Option<Rc<Vec<String>>>> = const { RefCell::new(None) };
+}
+
+/// [`FACTOR_OVERRIDE`] を入れ、捨てると前に戻す
+struct FactorOverride(Option<Rc<Vec<String>>>);
+
+impl FactorOverride {
+    fn set(names: Rc<Vec<String>>) -> FactorOverride {
+        FactorOverride(FACTOR_OVERRIDE.with(|o| o.borrow_mut().replace(names)))
+    }
+}
+
+impl Drop for FactorOverride {
+    fn drop(&mut self) {
+        let prev = self.0.take();
+        FACTOR_OVERRIDE.with(|o| *o.borrow_mut() = prev);
+    }
+}
+
+/// 値が関数でない、引数の無い定義の名前か（行列 `A = ⟦…⟧`・ベクトルなど）。後ろの括弧は積なので、`A(B)^2` のべきは括弧だけに掛かり、
+/// `A^2(v)` は A² と v の積（解析器が使う。#382）
+pub fn is_factor_name(name: &str) -> bool {
+    let has = |names: &Rc<Vec<String>>| names.iter().any(|n| n == name);
+    FACTOR_OVERRIDE.with(|o| o.borrow().as_ref().map(has)).unwrap_or_else(|| has(&current().factors))
+}
+
+/// 引数の無い定義 `values`（名前と右辺）のうち、値が関数でないもの。右辺が関数（`functions` と、値が関数の定義）を呼び出さずに使えば
+/// 関数とみなす（`h = f + g`・`h = f ∘ g`。`k = 2h` のように定義をたどるので、増えなくなるまで繰り返す）。組・行列そのものは関数でない
+fn factor_names(values: &[(String, Expr)], functions: Vec<String>) -> Vec<String> {
+    let mut functions = functions;
+    loop {
+        let found = values
+            .iter()
+            .find(|(n, e)| !functions.contains(n) && !matches!(e, Expr::Tuple(_) | Expr::Matrix { .. }) && uses_function_value(e, &functions));
+        match found {
+            Some((n, _)) => functions.push(n.clone()),
+            None => break,
+        }
+    }
+    values.iter().filter(|(n, _)| !functions.contains(n)).map(|(n, _)| n.clone()).collect()
 }
 
 /// ⇔ で定義した関係の、定義の行（文書 13 の RL1）
@@ -335,6 +381,7 @@ impl Defs {
         let lines: Vec<&str> = rewritten.iter().map(String::as_str).collect();
         // 読んでいる間の関係の名前（入れてある前の定義の表の名前を使わない。文書 13 の RL1）
         let relations = RelationOverride::set(Vec::new());
+        let unknown_factors = FactorOverride::set(Rc::default());
         // 1 回目: 関数の定義の左辺 `f(x) =` から名前を集める
         let mut heads: Vec<(usize, String, Vec<String>)> = Vec::new();
         for (k, line) in lines.iter().enumerate() {
@@ -347,6 +394,7 @@ impl Defs {
         let mut names: Vec<String> = heads.iter().map(|h| h.1.clone()).collect();
         // 引数の無い定義 `h = f + g`: 右辺が関数の名前を（呼び出さずに）使う行。h もほかの行から使えるので、増えなくなるまで繰り返す
         let mut values: Vec<(usize, String)> = Vec::new();
+        let mut value_bodies: Vec<(String, Expr)> = Vec::new();
         for _ in 0..8 {
             let before = values.len();
             for (k, line) in lines.iter().enumerate() {
@@ -370,12 +418,17 @@ impl Defs {
                 {
                     names.push(name.clone());
                     values.push((k, name.clone()));
+                    value_bodies.push((name.clone(), chain.exprs[1].clone()));
                 }
             }
             if values.len() == before {
                 break;
             }
         }
+        // 関数でない定義の名前が決まったので、この後（定義の右辺・集合・数列）は A(B)^2 のべきを括弧だけに掛けて読む（#382）
+        let factors = Rc::new(factor_names(&value_bodies, heads.iter().map(|h| h.1.clone()).collect()));
+        drop(unknown_factors);
+        let _factors = FactorOverride::set(factors.clone());
         let mut map = BTreeMap::new();
         let mut iff = BTreeMap::new();
         // 関係の名前（`x R y` の R）は集合の定義が出そろってから決まる（文書 13 の RL1）。1 回目は関係の名前なしで読み、
@@ -571,7 +624,7 @@ impl Defs {
             .filter(|(name, _, _)| definable(name) && !params.contains_key(name) && !matches!(map.get(name), Some(Def::Set(_) | Def::Function { .. })))
             .map(|(name, _, set)| (name, set))
             .collect();
-        Defs { map, seqs, starts, rels, iff, arrows, lists, solved }
+        Defs { map, seqs, starts, rels, iff, arrows, lists, solved, factors }
     }
 
     /// 座標を使う初項（`z_0 = x + iy`）の式

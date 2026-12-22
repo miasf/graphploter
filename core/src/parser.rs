@@ -1430,7 +1430,12 @@ impl Parser<'_> {
         self.after_primary(base)
     }
 
-    fn after_primary(&mut self, mut base: Expr) -> Result<Expr, ParseError> {
+    fn after_primary(&mut self, base: Expr) -> Result<Expr, ParseError> {
+        self.postfixes(base, false)
+    }
+
+    /// 階乗・度・べき。`grouped` は `base` が括弧の中身（`A(B)^2` の B）で、名前だけでも `f^2(x)`・`f^{(n)}` の頭に読まないとき
+    fn postfixes(&mut self, mut base: Expr, grouped: bool) -> Result<Expr, ParseError> {
         // 階乗 x! = Γ(x + 1)。累乗より先に計算する（3!^2 = (3!)^2）
         // 続けて書いた !! は二重階乗（5!! = 5·3·1 = 15。#331）。(5!)! と書けば階乗の階乗
         while *self.peek() == Tok::Bang {
@@ -1445,7 +1450,7 @@ impl Parser<'_> {
             base = Expr::Call(Func::Gamma, vec![arg]);
         }
         // n 階導関数 f^{(n)}(x)・y^{(4)}（括弧 2 重の整数の指数 `^((n))`。#330）。括弧 1 重の f^(2)(x)・sin^(2)(x) は今までどおり累乗
-        if let Expr::Var(name) = &base {
+        if let (Expr::Var(name), false) = (&base, grouped) {
             if let Some((n, len)) = self.paren_order().filter(|(n, _)| (1..=255).contains(n)) {
                 let (name, order) = (name.clone(), n as u8);
                 for _ in 0..len {
@@ -1498,13 +1503,14 @@ impl Parser<'_> {
             self.next();
             let exp = self.unary()?;
             // f^2(x) は呼び出し結果のべき。f^(-1)(x) は既存の逆関数の記法を保つ。
-            if *self.peek() == Tok::LParen {
+            // 関数でない定義（行列など）の A^T(1, 0)・A^2(1, 1) は、べきと後ろの括弧の積（#382）
+            if *self.peek() == Tok::LParen && !grouped {
                 let callable = match &base {
                     Expr::Var(name) if !exp.is_minus_one() => Some((name, 0)),
                     Expr::Prime { name, order } => Some((name, *order)),
                     _ => None,
                 };
-                if let Some((name, primes)) = callable.filter(|(name, _)| self.names.contains(name)) {
+                if let Some((name, primes)) = callable.filter(|(name, _)| self.names.contains(name) && !crate::expand::is_factor_name(name)) {
                     self.next();
                     let args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
                     let call = Expr::Apply { name: name.clone(), primes, args };
@@ -1634,7 +1640,14 @@ impl Parser<'_> {
         }
         if self.names.contains(&name) && *self.peek() == Tok::LParen {
             self.next();
-            let args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
+            let mut args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
+            // 関数でない定義（行列・ベクトル・数）の後の括弧は積なので、べき・階乗は括弧だけに掛かる:
+            // A(B)^(-1) = A·B^(-1)、X(X^T X)^(-1)（#382）。関数の f(x)^2 は (f(x))^2 のまま
+            if primes == 0 && matches!(self.peek(), Tok::Caret | Tok::Bang | Tok::Sym('°')) && crate::expand::is_factor_name(&name) {
+                let group = if args.len() == 1 { args.remove(0) } else { Expr::Tuple(args) };
+                let group = self.postfixes(group, true)?;
+                return Ok(Expr::Bin(BinOp::Mul, Box::new(Expr::Var(name)), Box::new(group)));
+            }
             return Ok(Expr::Apply { name, primes, args });
         }
         if primes > 0 {
