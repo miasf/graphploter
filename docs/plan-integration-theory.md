@@ -26,7 +26,7 @@ $\lvert\Delta\rvert\to0$・$d(\Delta)\to0$ の表記そのものを一般にや�
 | RL6 | まだ | |
 | RL7 | まだ | |
 | RL8 | まだ | |
-| RL9 | まだ | |
+| RL9 | 済み（2026-12-23、`claude/rl9`） | $n$ 重・線・面・流束・$m$ 次元。写像 $\Phi$ と箱の分割の 1 つの作り。∫ の行を和の行にするボタンも。RL6 がつなぐ入口は記録「RL9」 |
 
 ### 記録（計画との違い・足りない口・測った数）
 
@@ -423,7 +423,66 @@ $\lvert\Delta\rvert\to0$・$d(\Delta)\to0$ の表記そのものを一般にや�
 
 #### RL9
 
-まだ
+2026-12-23、枝 `claude/rl9`（$n$ 重・線・面・流束・$m$ 次元のリーマン和）。
+
+**作ったもの**（`core/src/views/riemann/pieces.rs` と `pieces/form.rs`・`read.rs`・`rows.rs`・`draw.rs`、テストは `core/tests/view_riemann_pieces.rs` 27 個・`web/src/lib/riemannView.test.ts`）
+
+- **1 つの作り** `Pieces`: 写像 $\Phi$（書かなければ恒等）・分割ごとの点と代表点（1 変数の `Sum` をそのまま使う）・足す関数。小片は $m$ 本の辺のベクトルを持ち（恒等なら座標の幅、$m=1$ なら弦、$m\ge2$ なら $\Phi_{u_d}\Delta u_d$）、
+  数の関数は 値 × $\sqrt{\det(e_a\cdot e_b)}$、ベクトルの関数は $F\cdot e_1$ か $\det(F,e_1,\ldots,e_m)$。種類 `Sort` は名前と絵だけを分ける
+- **書き方**: 2.5a (c) の表の 7 行の $R$（スティルチェスは RL4 のまま）と、$n$ 重の $U$・$L$。代表点は $(\xi,\eta)$ か、1 つの $\zeta$（同じ選び方をどの分割にも）。合わない組は「関数は 1 変数ですが、分割は 2 つです」「図形は 1 変数ですが…」など
+- **本来の形を出す**: 書いた形 → 代表点の決まり → 一般項 → 閉じた形・厳密値 → 数。種類の名前は値の行の説明に。接する小片の大きさは、$\cos^2=1-\sin^2$ でそろえて根号を外す（球面なら $\sin\left(\frac{\pi(2i-1)}{2n}\right)\cdot\frac{2\pi^2}{n^2}$）。
+  区間の数がスライダーなら $\frac{(m+1)(n+1)}{4mn}$ のような閉じた形
+- **本来の形を入れる**: $\sum_i\sum_j$・$\sum_k$ の表の 6 つの形（恒等の一般項 $\sum_i\sum_jf(\frac in,\frac jm)\frac1{nm}$ も）。値は今までの $\sum$ のまま。読み取った形は、5 つの小片で元の式と数で比べる。
+  点を省いた $f(S)\lVert S_u\times S_v\rVert\Delta u_i\Delta v_j$ は、代表点を補った文で計算し、そう知らせる
+- **絵**: 柱（2D 表示では色の付いた長方形。$\xi$・$\eta$ の点はつかめる）・弦と短冊・場の矢印・接する小片・法線の矢印と柱・3 重の小さな箱・小さなグラフ。描く小片は 4,000 個ほどまで（多ければ隣をまとめる。値は全部で計算）
+- **∫ の側**: 「∫ 積分を描く」の隣の「この和を行にする」。行は計算エンジンが作る（`askView('sumrows', '番号;使っている名前')`）。長方形でない $D$・端が動く累次積分は長方形で囲み、外では 0 の関数の行を足して知らせる。できない形は理由を同じ所に出す
+- サンプル 4 個・README の表・⚙「場・法線の矢印」
+
+**RL6 とつなぐ入口**（`crate::views::riemann::pieces::`）
+
+| 入口 | 答え |
+|---|---|
+| `applies(x, op, args)` | `rsum` などの引数が、この種類か（偽なら 1 変数の `Sum::of`） |
+| `Pieces::of(x, op, args)` | 引数から、足すもの 1 組 |
+| `Pieces::on(&[Nodes])` | 同じ関数・図形・選び方の、**別の分割の組**での和（1 変数の `Sum::on` と同じ形。書き並べた代表点は `None`） |
+| `Pieces::nodes()`・`Pieces::mesh()` | 今の分割の組・一番広い幅 |
+| `Pieces::value(x)`・`Pieces::whole(x)` | 値の式（時間で区切る）・区切らずに足した数（小片の少ないとき） |
+| `Pieces::extremes(x)`・`Pieces::range(x)` | 小片ごとの下限・上限の和（「どんな選び方でも」の判定に）・任意の代表点での範囲と、ちょうどその範囲か |
+| `Pieces::integral(x)` | 近づく先の積分（箱を半分にした値と合ったときだけ） |
+
+$\lvert\Delta\rvert\to0$ の分割の組は、分割ごとに `spread::Nearby` の分割を作って `on` に渡せばよい。
+
+**計画との違い・決めたこと**
+
+- 分割の点の文字は、書いていなければ番号で決める（$\Delta$・$\Delta_1$ は $x$・$t$・$u$、$\Delta_2$ は $y$・$v$、$\Delta_3$ は $z$・$w$、$\Delta_4$ は $p$、$\Delta_5$ は $q$）。$t_k=\ldots$・$y_0=\ldots$ の行や同じ名前のスライダーがあれば、そちら。
+  $\Delta_1$ と $\Delta_2$ があるときの $x_k$ は、今までは誤りで、$\Delta_1$ の点になる
+- 1 つの $\zeta$ を「任意」にしたときは、小片ごとに別々に選ぶ（下の和から上の和まで）。$(\xi,\eta)$ が任意なら、$\xi_i$ はどの $j$ でも同じ点なので、小片が 64 個までなら動く範囲を計算し、多ければ「この外へは出ない」とだけ言う
+- 流束は、1 つ次元の低い図形（$N=m+1$）なら 3 次元でなくても足せる
+- 「この和を行にする」の代表点は真ん中、区間の数は線 12・2 重 8 × 8・3 重 4 × 4 × 4
+
+**口を足した所**（どれも、今まで誤りだった形だけ）: `latex.ts`（`\Delta_1\times`）・`parser.rs`（$S_u(a,b)$ の引数の名前での偏微分。印 `S%by:u`）・`parser/notation.rs`（括弧で包んだ $(\Delta_1\times\Delta_2)$）・`expand.rs`（その値）・
+`views/mod.rs`（`Shaped::Recast`: 書き直した文を描いて絵を重ねる・`ASKS` の `sumrows`）・`partition.rs`（文字の決まり、$\sum_{j=1}^n$ の $n$ は $j$ の付いた点の分割の数）・`choice/reach.rs` の `reach_box`・`choice/place.rs` の `box_of`
+
+**直した不具合**
+
+- $\tau_k\in[\ldots]$・$\sigma_k\in[\ldots]$ の行が、選んだ元の行にならず誤りだった（`choice.rs`）
+- 場合分けの関数のリーマン和の行で、計算が止まっていた（名前の無い内部の関数を LaTeX・エンジンの文に書こうとして落ちた。1 変数でも。`ellipsis/show.rs`・`exact/latex.rs`）
+- 一般項で $\pi k$ が `\pik` に、$[-2,2]$ の幅が `2--2` になっていた（1 変数でも）
+
+**足りない口・まだのこと**
+
+- $\zeta_{ij}\in[x_{i-1},x_i]\times[y_{j-1},y_j]$ と 2 つの番号で選ぶ行、$\Delta=\Delta_1\times\Delta_2$ と名前を付けた直積、$\sum_{i,j}$ と 1 つの $\Sigma$ に番号を 2 つ書く形は読まない
+- 曲線・曲面の本来の形の一般項（名前の無い図形で開いた式）は、行に足すと値だけになる（絵は付かない）
+- 等式で書いた曲線 $x^2+y^2=1$ の積分・端が 2 つ以上の変数で動く累次積分・$P\,dx+Q\,dy$ は、「この和を行にする」で行にできない（理由を出す）
+- 6 重以上の和には、∫ との差を出さない
+
+**測った数**
+
+@@MEASURED@@
+
+**手元で見る式**: サンプル（欄「測度とルベーグ積分」の「柱を並べて…」から 4 個）、`f(x,y)=x^2y`・`\Delta_1=\operatorname{partition}([0,1],2)`・`\Delta_2=\operatorname{partition}([0,1],2)`・`\xi_i\in[x_{i-1},x_i]`・`\eta_j\in[y_{j-1},y_j]` と `R(f,\Delta_1\times\Delta_2,(\xi,\eta))`（右端で $\frac{15}{32}$。2D で点を引く）、
+`U(f,\Delta_1\times\Delta_2)`、`\sum_{i=1}^{2}\sum_{j=1}^{2}f(\xi_i,\eta_j)\Delta x_i\Delta y_j`、`R(1,\Delta,\tau;(\cos t,\sin t))`（$\Delta$ は $[0,\pi]$ の 4 等分。$4\sqrt{2-\sqrt2}$）、
+`S(u,v)=(\sin u\cos v,\sin u\sin v,\cos u)` と `R((x,y,z),\Delta_1\times\Delta_2,\sigma;S)`、`\iint_{x^2+y^2\le1}x^2\,dA` →「この和を行にする」
 
 ## 1. 調べた結果（2026-12-22、`b0cea5fe` の画面に 36 通り入れて確かめた）
 

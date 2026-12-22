@@ -199,7 +199,7 @@ pub const BINDERS: &[&str] = &["upint", "lowint", "stieltjes", "lebint"];
 pub const PREFIXES: &[&str] = &["infpart", "suppart"];
 
 /// 絵でなく数だけを頼む口（画面の `askView(…)`。名前, 関数）。音の標本など、行の式の値をまとめて欲しいとき
-pub const ASKS: &[(&str, AskFn)] = &[("samples", samples::answer), ("quotient", quotient::answer)];
+pub const ASKS: &[(&str, AskFn)] = &[("samples", samples::answer), ("quotient", quotient::answer), ("sumrows", riemann::pieces::rows::answer)];
 
 /// 行を見て答える関数
 pub type ViewFn = fn(&Row) -> Result<Shaped, String>;
@@ -225,6 +225,8 @@ pub enum Shaped {
     Each(Vec<String>),
     /// 書き直した文を今までの道へ（引数を省いた ∂H/∂p を補った常微分方程式・乱数を番号の値にした漸化式）。知らせは [`crate::expand::add_note`]
     Rewrite(String),
+    /// 書き直した文を今までの道で描いて、その上に重ねる（代表点を省いた面積分の和。文書 28 の RL9）
+    Recast(String, Scene),
 }
 
 /// 機能の名前の命令で、まだ中身が無いときの誤り
@@ -815,6 +817,11 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
         Shaped::Each(texts) => {
             overlay(Scene::default());
             Ok(Next::Each { texts, _passed: Passed(PASSED.with(|p| p.replace(true))) })
+        }
+        Shaped::Recast(text, scene) => {
+            scene.check()?;
+            overlay(scene);
+            Ok(pass(text, defines))
         }
         Shaped::Rewrite(text) => {
             overlay(Scene::default());

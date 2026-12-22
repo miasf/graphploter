@@ -7,6 +7,7 @@ use super::super::choice::{greek, reach, Reach};
 use super::super::partition::{nodes_of, short, Nodes};
 use super::super::{Row, Shaped};
 use super::form::{self, stages, Stages};
+use super::pieces;
 use super::read::{self, Found};
 use super::{num, number, Kind, Sum, Tags, KEPT, MISSING};
 use crate::expand::Expander;
@@ -61,6 +62,8 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     let defs = crate::expand::current_defs();
     let x = &mut Expander::new(&defs, row.params);
     match &e {
+        // 分割が 2 つ以上・図形の上の和（n 重・線・面・流束）
+        Expr::Op { op, args } if matches!(op.as_str(), "rsum" | "upsum" | "downsum") && !super::is_taken(x, args) && pieces::applies(x, op, args) => pieces::draw::sum_row(row, x, &e, op, args),
         Expr::Op { op, args } if matches!(op.as_str(), "rsum" | "upsum" | "downsum") && !super::is_taken(x, args) => {
             let s = match Sum::of(x, op, args) {
                 Ok(s) => s,
@@ -84,40 +87,56 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
             Ok(Shaped::Over(out))
         }
         Expr::Binder { op, .. } if op == "lim" || op == "seqlim" => Ok(limit(x, &e).map_or(Shaped::No, Shaped::Over)),
-        _ => match read::read(x, &e) {
-            Found::No => Ok(Shaped::No),
-            Found::Sum(s) => of_sum(row, x, &e, &s),
-            Found::Outside(why) => {
-                let mut out = Scene::default();
-                out.note(why);
-                Ok(Shaped::Over(out))
+        _ => {
+            // 点を省いた f(S)‖S_u×S_v‖ は、代表点を補った文で計算する
+            if let Some((text, note)) = pieces::read::spelled(x, text) {
+                let Shaped::Over(mut s) = self::row(&Row { source: &text, ..*row })? else { return Ok(Shaped::Rewrite(text)) };
+                s.note(note);
+                return Ok(Shaped::Recast(text, s));
             }
-            Found::Maybe(s) => {
-                let on = row.settings.on("read", false);
-                let mut out = Scene::default();
-                let end = s.share().map_or("", |t| if t == 0.0 { "左端" } else if t == 1.0 { "右端" } else { "真ん中" });
-                let f = form::integrand_tex(&s);
-                out.note(format!("$\\left[0,1\\right]$ の ${f}$ のリーマン和とも読めます（{} 等分の{end}）", s.nodes.count()));
-                let v = number(x, &e).ok();
-                measured(x, &s, v, &mut out);
-                if on {
-                    picture(row, x, &s, &mut out)?;
-                    // 押したボタンの場所が動かないように、注より前に入る凡例は出さない（小さなグラフも、⚙ で入れたときだけ）
-                    out.fills.iter_mut().chain(&mut out.points).for_each(|l| l.name.clear());
-                    if row.settings.text("graph") != Some("true") {
-                        out.graphs.clear();
-                    }
+            if let Some(s) = pieces::draw::series_row(row, x, &e)? {
+                return Ok(s);
+            }
+            one_sum(row, x, &e)
+        }
+    }
+}
+
+/// 1 変数の和を Σ で書いた行
+fn one_sum(row: &Row, x: &mut Expander, e: &Expr) -> Result<Shaped, String> {
+    match read::read(x, e) {
+        Found::No => Ok(Shaped::No),
+        Found::Sum(s) => of_sum(row, x, e, &s),
+        Found::Outside(why) => {
+            let mut out = Scene::default();
+            out.note(why);
+            Ok(Shaped::Over(out))
+        }
+        Found::Maybe(s) => {
+            let on = row.settings.on("read", false);
+            let mut out = Scene::default();
+            let end = s.share().map_or("", |t| if t == 0.0 { "左端" } else if t == 1.0 { "右端" } else { "真ん中" });
+            let f = form::integrand_tex(&s);
+            out.note(format!("$\\left[0,1\\right]$ の ${f}$ のリーマン和とも読めます（{} 等分の{end}）", s.nodes.count()));
+            let v = number(x, e).ok();
+            measured(x, &s, v, &mut out);
+            if on {
+                picture(row, x, &s, &mut out)?;
+                // 押したボタンの場所が動かないように、注より前に入る凡例は出さない（小さなグラフも、⚙ で入れたときだけ）
+                out.fills.iter_mut().chain(&mut out.points).for_each(|l| l.name.clear());
+                if row.settings.text("graph") != Some("true") {
+                    out.graphs.clear();
                 }
-                let (label, to) = if on { ("短冊を消す", "false") } else { ("短冊を描く", "true") };
-                out.actions.push(Action { label: label.into(), what: Act::Set("read".into(), to.into()) });
-                Ok(Shaped::Over(out))
             }
-        },
+            let (label, to) = if on { ("短冊を消す", "false") } else { ("短冊を描く", "true") };
+            out.actions.push(Action { label: label.into(), what: Act::Set("read".into(), to.into()) });
+            Ok(Shaped::Over(out))
+        }
     }
 }
 
 /// 決める行の無い代表点: 足すボタンを付けた誤り
-fn missing(args: &[Expr], e: String) -> Result<Shaped, String> {
+pub(super) fn missing(args: &[Expr], e: String) -> Result<Shaped, String> {
     let (Some(Expr::Var(z)), true) = (args.get(3), e.starts_with(MISSING) && e.contains("決める行")) else { return Err(e) };
     let mut s = Scene { problem: Some(e), ..Default::default() };
     let t = form::name_tex(z);
@@ -167,7 +186,7 @@ fn has_arbitrary(x: &mut Expander, f: &super::Integrand) -> bool {
 }
 
 /// 本来の形の行と、写す・足すボタン
-fn told(st: &Stages, out: &mut Scene) {
+pub(super) fn told(st: &Stages, out: &mut Scene) {
     for l in &st.lines {
         out.note(format!("${l}$"));
     }

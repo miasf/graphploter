@@ -1,6 +1,6 @@
 <script lang="ts">
-  // リーマン和の ⚙ の項目（文書 28 の RL4）: 短冊・上の和と下の和の帯・小さなグラフ
-  // 値は item.view に入れる（onView({ 鍵: 値 })。計算エンジンには「鍵=値」の行で届く）。鍵と既定の値は core/src/views/riemann/draw.rs と同じ。
+  // リーマン和の ⚙ の項目（文書 28 の RL4・RL9）: 短冊（2 重なら柱、面なら小片）・上の和と下の和の帯・小さなグラフ・矢印
+  // 値は item.view に入れる（onView({ 鍵: 値 })。計算エンジンには「鍵=値」の行で届く）。鍵と既定の値は core/src/views/riemann/draw.rs・riemann/pieces/draw.rs と同じ。
   // どの行でも同じ項目を同じ所に出す（使えないものは薄くする。docs/ui-layout.md）
   import type { ViewPanelProps } from './panels'
 
@@ -22,9 +22,10 @@
   </label>
 {/snippet}
 
-{@render check('bars', '短冊を描く', true)}
-{@render check('band', '下の和から上の和までの帯', any)}
+{@render check('bars', '短冊・柱・小片を描く', true)}
+{@render check('band', '下の和から上の和までの帯（1 変数の和）', any)}
 {@render check('graph', '幅 |Δ| を細かくしたときの小さなグラフ', !suggested)}
+{@render check('arrows', '場・法線の矢印（線積分・流束の和）', true)}
 
 <style>
   .row {

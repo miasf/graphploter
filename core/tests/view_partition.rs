@@ -127,8 +127,10 @@ fn indexed_points_and_named_partitions() {
     // 番号の付いた分割 Δ_1・Δ_2
     let two = ["{Delta}_1 =[0,1,3]", "{Delta}_2 =[0,4]"];
     assert_eq!([value(&two, "abs( {Delta}_1 )"), value(&two, "abs( {Delta}_2 )")], [2.0, 4.0]);
-    let e = sheet(&two, "x_1").error(2);
-    assert!(e.contains("Δ_1・Δ_2") && e.contains("決まりません"), "{e}");
+    // 点の文字は番号で決まる: Δ_1 は x、Δ_2 は y（文書 28 の RL9。前は x_1 が誤り）。ほかの名前が 2 つなら、決まらない
+    assert_eq!([value(&two, "x_1"), value(&two, "y_1")], [1.0, 4.0]);
+    let e = sheet(&["P= {partition} (0,1)", "Q= {partition} (0,4)"], "x_1").error(2);
+    assert!(e.contains("P・Q") && e.contains("決まりません"), "{e}");
     // 番号で変わる分割 Δ_n: |Δ_4| = 1/4
     let family = "{Delta}_(n) = {partition} ([0,1],n)";
     close(value(&[family], "abs( {Delta}_4 )"), 0.25);

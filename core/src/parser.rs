@@ -1728,6 +1728,15 @@ impl Parser<'_> {
             if let Some(call) = self.indexed_call(&name, &index)? {
                 return Ok(call);
             }
+            // 曲面 S(u, v) の、引数の名前での偏微分に点を入れた S_u(a, b)（文書 28 の RL9。前は誤り）
+            if let Expr::Var(v) = &index {
+                if *self.peek() == Tok::LParen && self.names.contains(&format!("{name}{PARTIAL}{v}")) {
+                    self.next();
+                    let mut args = vec![Expr::Var(name), index];
+                    args.extend(self.args_until(Tok::RParen, "閉じ括弧 ')'")?);
+                    return Ok(Expr::Op { op: INDEXED.into(), args });
+                }
+            }
             // 添字の付いた特殊関数 J_(nu)(x)・C_(n)^(r)（RD2。組の添字は行列の成分のまま）
             if !matches!(index, Expr::Tuple(_)) {
                 if let Some(call) = self.special_sub_call(&name, Some(index.clone())) {
@@ -2929,6 +2938,8 @@ pub const CONVOLVE: &str = "convolve";
 
 /// 番号つきの関数の呼び出しの節 `F_(n)(x)`: 引数は [名前（Var）, 番号, 引数…]（文書 25。[`Parser::indexed_call`]）
 pub const INDEXED: &str = "#indexed";
+/// 名前の並びに足す印: 関数の引数の名前 `S%by:u`（$S_u(a, b)$ を偏微分の値と読む。[`crate::expand::Defs::names`]）
+pub const PARTIAL: &str = "%by:";
 
 /// 定義の左辺 `c(i, j) =` の引数に i があれば、(名前, 引数の並び)。引数が名前か i でない・重なる形は None（文書 25 の FV0）
 fn index_head(toks: &[Token]) -> Option<(String, Vec<String>)> {

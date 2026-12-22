@@ -88,6 +88,12 @@ fn needs_dot(a: &Expr, b: &Expr) -> bool {
         || matches!(b, Expr::Bin(BinOp::Mul, x, _) if matches!(**x, Expr::Num(_)))
 }
 
+/// 並べて書くと、左の命令と右の文字がつながって読めなくなるか（$\pi k$ の \\pik）
+fn glued(l: &str, r: &str) -> bool {
+    let word = l.trim_end_matches(|c: char| c.is_ascii_alphabetic());
+    word.len() < l.len() && word.ends_with('\\') && r.starts_with(|c: char| c.is_ascii_alphabetic())
+}
+
 /// LaTeX
 pub fn tex(e: &Expr) -> String {
     match e {
@@ -110,6 +116,8 @@ pub fn tex(e: &Expr) -> String {
             let (l, r) = (tex_at(a, 2), tex_at(b, 3));
             if needs_dot(a, b) {
                 format!("{l}\\cdot {r}")
+            } else if glued(&l, &r) {
+                format!("{l} {r}")
             } else {
                 format!("{l}{r}")
             }
@@ -160,7 +168,11 @@ fn call_tex(f: Func, args: &[Expr]) -> String {
             one(&format!("\\{}", f.names()[0]))
         }
         (Func::Asin | Func::Acos | Func::Atan, [_]) => one(&format!("\\arc{}", &f.names()[0][1..])),
-        _ => format!("\\operatorname{{{}}}{}", f.names()[0], wrap_tex(args.iter().map(tex).collect::<Vec<_>>().join(","))),
+        // 場合分けの中だけの関数には名前が無い（書けない形）
+        _ => match f.names().first() {
+            Some(name) => format!("\\operatorname{{{name}}}{}", wrap_tex(args.iter().map(tex).collect::<Vec<_>>().join(","))),
+            None => "\\ldots".into(),
+        },
     }
 }
 
@@ -222,7 +234,7 @@ pub fn plain(e: &Expr) -> String {
         Expr::Call(Func::Sqrt, args) if args.len() == 1 => format!("√{}", plain_at(&args[0], 4)),
         Expr::Call(Func::Floor, args) if args.len() == 1 => format!("⌊{}⌋", plain(&args[0])),
         Expr::Call(Func::Ceil, args) if args.len() == 1 => format!("⌈{}⌉", plain(&args[0])),
-        Expr::Call(f, args) => format!("{}({})", f.names()[0], args.iter().map(plain).collect::<Vec<_>>().join(", ")),
+        Expr::Call(f, args) => format!("{}({})", f.names().first().copied().unwrap_or("?"), args.iter().map(plain).collect::<Vec<_>>().join(", ")),
         Expr::Index { name, index } => match &**index {
             Expr::Num(_) | Expr::Var(_) => format!("{}_{}", name, plain(index)),
             _ => format!("{}_({})", name, plain(index)),

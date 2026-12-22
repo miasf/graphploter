@@ -35,7 +35,7 @@ struct Series {
 }
 
 /// 積・商を因子に分ける
-fn factors(e: &Expr, under: bool, out: &mut Vec<(Expr, bool)>) {
+pub(super) fn factors(e: &Expr, under: bool, out: &mut Vec<(Expr, bool)>) {
     match e {
         Expr::Bin(BinOp::Mul, a, b) => {
             factors(a, under, out);
@@ -50,7 +50,7 @@ fn factors(e: &Expr, under: bool, out: &mut Vec<(Expr, bool)>) {
     }
 }
 
-fn product(list: &[(Expr, bool)]) -> Expr {
+pub(super) fn product(list: &[(Expr, bool)]) -> Expr {
     let mut out: Option<Expr> = None;
     for (e, under) in list {
         out = Some(match (out, under) {
@@ -71,7 +71,7 @@ fn series(x: &mut Expander, e: &Expr) -> Option<Series> {
     if outer.iter().any(|(e, _)| e.uses_var(&var) || matches!(e, Expr::Binder { .. })) {
         return None;
     }
-    let args = super::super::partition::bounds(x, &args, &body).ok()?.unwrap_or(args);
+    let args = super::super::partition::bounds(x, &var, &args, &body).ok()?.unwrap_or(args);
     let [lo, top] = args.as_slice() else { return None };
     if top.infinity_sign().is_some() || lo.infinity_sign().is_some() {
         return None;
@@ -96,12 +96,12 @@ pub(crate) fn read(x: &mut Expander, e: &Expr) -> Found {
     crate::expand::isolated(|| suggested(x, &s)).map_or(Found::No, |s| Found::Maybe(Box::new(s)))
 }
 
-fn put(e: &Expr, var: &str, v: f64) -> Expr {
+pub(super) fn put(e: &Expr, var: &str, v: f64) -> Expr {
     e.substitute(&|n| (n == var).then_some(num(v)))
 }
 
 /// 式の中の、番号を使う部分式の全部（小さい順。関数の引数を先に）
-fn pieces(e: &Expr, var: &str) -> Vec<Expr> {
+pub(super) fn pieces(e: &Expr, var: &str) -> Vec<Expr> {
     let args = std::cell::RefCell::new(Vec::new());
     let all = std::cell::RefCell::new(Vec::new());
     let _ = e.rewrite(&|n| {
@@ -132,7 +132,7 @@ fn function_of(e: &Expr, part: &Expr, var: &str) -> Option<Integrand> {
 }
 
 /// 分割の幅の因子: 点の文字・番号のずれ s（[x_{k+s-1}, x_{k+s}]）・スティルチェスの g
-fn width_factor(x: &Expander, e: &Expr, var: &str) -> Option<(String, i64, Option<Integrand>)> {
+pub(super) fn width_factor(x: &Expander, e: &Expr, var: &str) -> Option<(String, i64, Option<Integrand>)> {
     let node = |e: &Expr| -> Option<(String, i64)> {
         let Expr::Index { name, index } = e else { return None };
         let (1, s) = sequence_index(index, var)? else { return None };
@@ -206,12 +206,12 @@ fn by_names(x: &mut Expander, s: &Series) -> Option<Found> {
 }
 
 /// 点の文字の分割の名前
-fn partition_name(x: &Expander, letter: &str) -> Option<Expr> {
-    x.defs.views.iter().filter(|c| c.label == "分割").map(|c| Expr::Var(c.name().into())).find(|e| super::super::partition::letter(x, e).as_deref() == Some(letter))
+pub(super) fn partition_name(x: &Expander, letter: &str) -> Option<Expr> {
+    super::super::partition::of_letter(x, letter).map(Expr::Var)
 }
 
 /// 点の四則だけの式か
-fn is_point(e: &Expr) -> bool {
+pub(super) fn is_point(e: &Expr) -> bool {
     match e {
         Expr::Num(_) | Expr::Var(_) | Expr::Index { .. } => true,
         Expr::Neg(a) => is_point(a),
@@ -222,7 +222,7 @@ fn is_point(e: &Expr) -> bool {
 }
 
 /// 番号つきの名前を使う式か
-fn indexed(e: &Expr) -> bool {
+pub(super) fn indexed(e: &Expr) -> bool {
     let found = std::cell::Cell::new(false);
     let _ = e.rewrite(&|n| {
         found.set(found.get() || matches!(n, Expr::Index { .. }));
@@ -232,7 +232,7 @@ fn indexed(e: &Expr) -> bool {
 }
 
 /// 同じ番号の、選んだ元の行の名前か
-fn chosen(x: &mut Expander, part: &Expr, var: &str, shift: i64, nodes: &Nodes) -> Option<Tags> {
+pub(super) fn chosen(x: &mut Expander, part: &Expr, var: &str, shift: i64, nodes: &Nodes) -> Option<Tags> {
     let Expr::Index { name, index } = part else { return None };
     if sequence_index(index, var)? != (1, shift) {
         return None;
@@ -243,7 +243,7 @@ fn chosen(x: &mut Expander, part: &Expr, var: &str, shift: i64, nodes: &Nodes) -
 
 /// 代表点が、番号 from〜to の小区間に入っているか。入っていれば、どこでも同じ割合（0・1/2・1）ならその割合。入っていなければ、その区間と点
 #[allow(clippy::type_complexity)]
-fn place(x: &mut Expander, s: &Sum, from: usize, to: usize) -> Option<Result<Option<f64>, (usize, f64)>> {
+pub(super) fn place(x: &mut Expander, s: &Sum, from: usize, to: usize) -> Option<Result<Option<f64>, (usize, f64)>> {
     let near = 1e-9;
     let mut share: Option<Option<f64>> = None;
     for j in from..=to.min(from + super::KEPT) {
@@ -293,7 +293,7 @@ fn slider(x: &Expander, top: &Expr) -> Option<String> {
 }
 
 /// 区間の数の式（番号が 0 からなら n − 1 + 1 を n に）
-fn cells_of(top: &Expr, lo: i64) -> Option<Expr> {
+pub(super) fn cells_of(top: &Expr, lo: i64) -> Option<Expr> {
     match (lo, top) {
         (1, e) => Some(e.clone()),
         (0, Expr::Bin(BinOp::Sub, a, b)) if matches!(**b, Expr::Num(v) if v == 1.0) => Some((**a).clone()),
@@ -304,8 +304,47 @@ fn cells_of(top: &Expr, lo: i64) -> Option<Expr> {
 }
 
 /// [a, b] の n 等分
-fn even(x: &mut Expander, a: Expr, b: Expr, n: f64) -> Option<Nodes> {
+pub(super) fn even(x: &mut Expander, a: Expr, b: Expr, n: f64) -> Option<Nodes> {
     nodes_of(x, &Expr::Op { op: "partition".into(), args: vec![Expr::List(vec![a, b]), num(n)] }).ok()
+}
+
+/// 番号の 1 次式の代表点 `tag` が等分のものなら、その分割と、小区間の中の割合と、幅
+pub(super) fn steady(x: &mut Expander, tag: &Expr, (var, lo, hi, top): (&str, i64, i64, &Expr)) -> Option<(Nodes, f64, f64)> {
+    if !matches!(lo, 0 | 1) {
+        return None;
+    }
+    let at = |x: &mut Expander, k: f64| number(x, &put(tag, var, k)).ok();
+    let v: Vec<f64> = (0..4).map(|k| at(x, k as f64)).collect::<Option<_>>()?;
+    let w = v[1] - v[0];
+    let scale = v.iter().fold(w.abs(), |m, v| m.max(v.abs()));
+    if !(w > 0.0) || v.windows(2).any(|p| (p[1] - p[0] - w).abs() > 1e-9 * scale) {
+        return None;
+    }
+    let n = (hi - lo + 1) as f64;
+    // 代表点の割合: 書いたずれから。端が n によらない（n を変えても動かない）ものを選ぶ
+    let guess = lo as f64 + written_shift(tag, var);
+    let usual = lo as f64;
+    let slider = slider(x, top);
+    let start = |x: &mut Expander, t: f64| number(x, &put(tag, var, lo as f64 - t)).ok();
+    let mut found = None;
+    for t in [guess, usual, 1.0, 0.0, 0.5] {
+        if !(0.0..=1.0).contains(&t) {
+            continue;
+        }
+        let a = start(x, t)?;
+        let steady = match &slider {
+            Some(m) => [n + 1.0, 2.0 * n + 3.0].iter().all(|v| with_param(x, m, *v, |y| start(y, t)).is_some_and(|b| (a - b).abs() <= 1e-9 * scale)),
+            None => true,
+        };
+        if steady {
+            found = Some((t, a));
+            break;
+        }
+    }
+    let (share, a) = found.or_else(|| start(x, usual).map(|a| (usual, a)))?;
+    let (a, b) = (tidy(a), tidy(a + w * n));
+    let near = |v: f64| if v.abs() < 1e-12 * scale { 0.0 } else { v };
+    Some((even(x, num(near(a)), num(near(b)), n)?, share, w))
 }
 
 /// 2. 定義した関数の引数が番号の 1 次式で、その刻みと同じ幅を掛けた和
@@ -333,37 +372,11 @@ fn by_steps(x: &mut Expander, s: &Series) -> Option<Sum> {
         return None;
     }
     let w = number(x, &product(&width)).ok()?;
-    let at = |x: &mut Expander, k: f64| number(x, &put(&tag, &s.var, k)).ok();
-    let v: Vec<f64> = (0..4).map(|k| at(x, k as f64)).collect::<Option<_>>()?;
-    let scale = v.iter().fold(w.abs(), |m, v| m.max(v.abs()));
-    if !(w > 0.0) || v.windows(2).any(|p| (p[1] - p[0] - w).abs() > 1e-9 * scale) {
+    let (nodes, share, step) = steady(x, &tag, (&s.var, s.lo, s.hi, &s.top))?;
+    let scale = nodes.ends().0.abs().max(nodes.ends().1.abs()).max(w.abs());
+    if (step - w).abs() > 1e-9 * scale {
         return None;
     }
-    let n = (s.hi - s.lo + 1) as f64;
-    // 代表点の割合: 書いたずれから。端が n によらない（n を変えても動かない）ものを選ぶ
-    let guess = s.lo as f64 + written_shift(&tag, &s.var);
-    let usual = s.lo as f64;
-    let slider = slider(x, &s.top);
-    let start = |x: &mut Expander, t: f64| number(x, &put(&tag, &s.var, s.lo as f64 - t)).ok();
-    let mut found = None;
-    for t in [guess, usual, 1.0, 0.0, 0.5] {
-        if !(0.0..=1.0).contains(&t) {
-            continue;
-        }
-        let a = start(x, t)?;
-        let steady = match &slider {
-            Some(m) => [n + 1.0, 2.0 * n + 3.0].iter().all(|v| with_param(x, m, *v, |y| start(y, t)).is_some_and(|b| (a - b).abs() <= 1e-9 * scale)),
-            None => true,
-        };
-        if steady {
-            found = Some((t, a));
-            break;
-        }
-    }
-    let (share, a) = found.or_else(|| start(x, usual).map(|a| (usual, a)))?;
-    let (a, b) = (tidy(a), tidy(a + w * n));
-    let near = |v: f64| if v.abs() < 1e-12 * scale { 0.0 } else { v };
-    let nodes = even(x, num(near(a)), num(near(b)), n)?;
     let sum = Sum { kind: Kind::Tagged, name: String::new(), f, nodes, tags: Tags::Share(share), weight: None, written: Vec::new(), count: cells_of(&s.top, s.lo), letter: None };
     agrees(x, s, &sum).then_some(sum)
 }

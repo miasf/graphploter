@@ -21,10 +21,11 @@
 //! | `riemann/form.rs` | 本来の形（段 1〜4 の LaTeX） | `form::Shape`（足すものの文）・`form::stages` |
 //! | `riemann/read.rs` | 本来の形で書いた Σ の読み取り | `read::read` |
 //! | `riemann/draw.rs` | 行の絵（短冊・●・帯・小さなグラフ） | `draw::Bar`・`draw::layers` |
+//! | `riemann/pieces.rs` | 分割が 2 つ以上・図形の上の和（$n$ 重・線・面・流束。RL9） | [`pieces::Pieces::of`]・[`pieces::Pieces::on`] |
 
 use std::rc::Rc;
 
-use super::choice::{choices_of, reach_on, Choices, Rule};
+use super::choice::{choices_of, reach_on, Choices, Reach, Rule};
 use super::partition::{nodes_of, plain, short, shown_name, Nodes};
 use super::{Row, Shaped};
 use crate::accurate;
@@ -35,6 +36,7 @@ use crate::timing::{note_unfinished, resume, save, Resumed};
 
 pub(crate) mod draw;
 pub(crate) mod form;
+pub(crate) mod pieces;
 pub(crate) mod read;
 
 /// 計算の中だけの変数（利用者が書けない名前）
@@ -230,6 +232,64 @@ struct Running {
     cells: Vec<[f64; 2]>,
 }
 
+impl Running {
+    fn start() -> Running {
+        Running { done: 0, lower: Default::default(), upper: Default::default(), far: [0.0; 2], sure: [Some(true); 2], proven: true, cells: Vec::new() }
+    }
+
+    /// 小片 1 つの下限・上限 `c` に、大きさ `w` を掛けて足す
+    fn add(&mut self, c: &Reach, w: f64) {
+        if self.cells.len() < KEPT {
+            self.cells.push([c.lo, c.hi]);
+        }
+        // 大きさが負（減る g）なら、上限と下限が入れ替わる
+        let ends = if w < 0.0 { [(c.hi, c.hi_in), (c.lo, c.lo_in)] } else { [(c.lo, c.lo_in), (c.hi, c.hi_in)] };
+        for (j, (v, inside)) in ends.into_iter().enumerate().filter(|_| w != 0.0) {
+            if v.is_infinite() {
+                self.far[j] += v * w;
+            } else {
+                if j == 0 { &mut self.lower } else { &mut self.upper }.add(v * w);
+            }
+            self.sure[j] = match (self.sure[j], inside) {
+                (Some(false), _) | (_, Some(false)) => Some(false),
+                (Some(true), Some(true)) => Some(true),
+                _ => None,
+            };
+        }
+        self.proven &= c.proven;
+        self.done += 1;
+    }
+
+    /// 足し終えた所までの答え
+    fn finished(&self) -> Extremes {
+        Extremes {
+            lower: tidy(self.lower.value()) + self.far[0],
+            upper: tidy(self.upper.value()) + self.far[1],
+            lower_in: self.sure[0],
+            upper_in: self.sure[1],
+            proven: self.proven,
+            cells: self.cells.clone(),
+            done: self.done,
+        }
+    }
+}
+
+impl Extremes {
+    /// 上の和か下の和の値の式と、その知らせ
+    fn told(&self, kind: Kind) -> Expr {
+        let (v, inside, word) = if kind == Kind::Upper { (self.upper, self.upper_in, "上の和") } else { (self.lower, self.lower_in, "下の和") };
+        if !self.proven {
+            add_note("標本で確かめた上限・下限");
+        }
+        if v.is_infinite() {
+            add_note(&format!("{word}は {}∞（関数に限りの無い小区間があります）", if v < 0.0 { "−" } else { "" }));
+        } else if inside == Some(false) {
+            add_note("ちょうど取られない上限・下限があります");
+        }
+        num(v)
+    }
+}
+
 impl Sum {
     /// 命令 `rsum`・`upsum`・`downsum` の引数 [名前, f, Δ, ζ, g] から
     pub fn of(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Sum, String> {
@@ -332,6 +392,12 @@ impl Sum {
     pub fn general(&self, k: &Expr, n: &Expr) -> Option<(Expr, Expr)> {
         let share = self.share()?;
         let (a, b, _) = self.nodes.even()?;
+        // −2 は数に（$2--2$ と書かない）
+        let whole = |e: Expr| match e {
+            Expr::Neg(v) if matches!(*v, Expr::Num(_)) => num(if let Expr::Num(v) = *v { -v } else { 0.0 }),
+            e => e,
+        };
+        let (a, b) = (whole(a), whole(b));
         let at = |s: f64| even_point(&a, &b, k, n, s - 1.0);
         let size = match &self.weight {
             None => even_width(&a, &b, n),
@@ -344,16 +410,7 @@ impl Sum {
     pub fn value(&self, x: &mut Expander) -> Result<Expr, String> {
         if self.kind != Kind::Tagged {
             let e = self.extremes(x)?;
-            let (v, inside, word) = if self.kind == Kind::Upper { (e.upper, e.upper_in, "上の和") } else { (e.lower, e.lower_in, "下の和") };
-            if !e.proven {
-                add_note("標本で確かめた上限・下限");
-            }
-            if v.is_infinite() {
-                add_note(&format!("{word}は {}∞（関数に限りの無い小区間があります）", if v < 0.0 { "−" } else { "" }));
-            } else if inside == Some(false) {
-                add_note("ちょうど取られない上限・下限があります");
-            }
-            return Ok(num(v));
+            return Ok(e.told(self.kind));
         }
         let n = self.nodes.count();
         let first = self.tag(x, 1)?;
@@ -448,33 +505,15 @@ impl Sum {
         let (mut r, paused) = match resume::<Running>(&key) {
             Resumed::Done(r) => (r, false),
             Resumed::Paused(r) => (r, true),
-            Resumed::Continue(r) => (r.unwrap_or(Running { done: 0, lower: Default::default(), upper: Default::default(), far: [0.0; 2], sure: [Some(true); 2], proven: true, cells: Vec::new() }), false),
+            Resumed::Continue(r) => (r.unwrap_or_else(Running::start), false),
         };
         let body = self.f.at(&Expr::Var(POINT.into()));
         let job = crate::timing::job();
         while r.done < n && !paused {
             let k = r.done + 1;
             let c = reach_on(x, &body, POINT, &self.nodes.expr(k - 1), &self.nodes.expr(k)).map_err(|e| self.named(e, k))?;
-            if r.cells.len() < KEPT {
-                r.cells.push([c.lo, c.hi]);
-            }
             let w = self.size_number(x, g.as_ref(), k)?;
-            // 大きさが負（減る g）なら、上限と下限が入れ替わる
-            let ends = if w < 0.0 { [(c.hi, c.hi_in), (c.lo, c.lo_in)] } else { [(c.lo, c.lo_in), (c.hi, c.hi_in)] };
-            for (j, (v, inside)) in ends.into_iter().enumerate().filter(|_| w != 0.0) {
-                if v.is_infinite() {
-                    r.far[j] += v * w;
-                } else {
-                    if j == 0 { &mut r.lower } else { &mut r.upper }.add(v * w);
-                }
-                r.sure[j] = match (r.sure[j], inside) {
-                    (Some(false), _) | (_, Some(false)) => Some(false),
-                    (Some(true), Some(true)) => Some(true),
-                    _ => None,
-                };
-            }
-            r.proven &= c.proven;
-            r.done = k;
+            r.add(&c, w);
             if k % 16 == 0 && job.out_of_time() {
                 break;
             }
@@ -482,15 +521,7 @@ impl Sum {
         if r.done < n {
             partial(r.done, n);
         }
-        let out = Extremes {
-            lower: tidy(r.lower.value()) + r.far[0],
-            upper: tidy(r.upper.value()) + r.far[1],
-            lower_in: r.sure[0],
-            upper_in: r.sure[1],
-            proven: r.proven,
-            cells: r.cells.clone(),
-            done: r.done,
-        };
+        let out = r.finished();
         let done = r.done == n;
         save(&key, r, done);
         Ok(out)
@@ -593,6 +624,14 @@ fn gcd(a: f64, b: f64) -> f64 {
 
 /// $w\cdot p/q$ を、数どうしは約分して書く
 fn scaled(w: Expr, p: Option<Expr>, q: Expr) -> Expr {
+    // 2π·p/4 は π·p/2 に
+    if let (Expr::Bin(BinOp::Mul, a, rest), Some(b)) = (&w, whole(&q)) {
+        if let Some(a) = whole(a).filter(|a| *a != 0.0 && gcd(*a, b) > 1.0) {
+            let g = gcd(a, b);
+            let w = if a == g { (**rest).clone() } else { bin(BinOp::Mul, num(a / g), (**rest).clone()) };
+            return scaled(w, p, num(b / g));
+        }
+    }
     let (w, q) = match (whole(&w), whole(&q)) {
         (Some(a), Some(b)) if a != 0.0 => {
             let g = gcd(a, b);
@@ -719,6 +758,10 @@ fn taken(x: &mut Expander, args: &[Expr]) -> Option<Result<Val, String>> {
 fn sum(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Val, String> {
     if let Some(v) = taken(x, args) {
         return v;
+    }
+    // 分割が 2 つ以上・図形の上の和（n 重・線・面・流束）
+    if pieces::applies(x, op, args) {
+        return pieces::Pieces::of(x, op, args)?.value(x).map(Val::S);
     }
     Sum::of(x, op, args)?.value(x).map(Val::S)
 }

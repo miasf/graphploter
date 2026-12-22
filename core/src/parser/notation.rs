@@ -78,6 +78,8 @@ impl Parser<'_> {
     /// 位置 k から分割が始まるか: 分割の名前 `{Delta}`・`{Delta}_1`・`{Delta}_(n)` か、`{partition}(…)`
     fn partition_at(&self, k: usize) -> bool {
         match self.at(k) {
+            // 括弧で包んだ直積 (Δ_1×Δ_2)
+            Some(Tok::LParen) => self.partition_at(k + 1) && self.close_of(k).is_some_and(|end| (k..end).any(|j| self.at(j) == Some(&Tok::Cross))),
             Some(Tok::Var(n)) if n == "partition" => self.at(k + 1) == Some(&Tok::LParen),
             Some(Tok::Op(n)) => n == "partition",
             Some(Tok::Var(n)) => self.marked(n, PARTITION) || crate::expand::split_subscript(n).is_some_and(|(h, _)| self.marked(h, PARTITION)),

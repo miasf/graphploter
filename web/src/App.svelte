@@ -19,7 +19,7 @@
   import { evalValueOff } from './lib/valueClient'
   import { complexText, contourDrawing, partialText } from './lib/contourView'
   import { Generations } from './lib/valueQueue'
-  import { keepsExact, sumRows } from './lib/views/riemannRows'
+  import { engineRows, keepsExact, sumRows, type SumRow } from './lib/views/riemannRows'
   import { classHandle, complexValueAt, decodeHandles, fieldText, fixedNote, odeFieldHandle, shareOf, valuesFor, withinRange, type Handle, type Vec3 } from './lib/dragPoints'
   import { boxCenter, composeTilt, isTilted, planeFromCoefficients, planeText as planeTextOf, planeToSpace, slicePolygon, tiltFrameOf, tiltMatrix, tiltOf, tiltRange, wrapDegrees, type TiltFrame, type V3 } from './lib/flatTilt'
   import NumberInput from './lib/NumberInput.svelte'
@@ -1331,10 +1331,35 @@
   function addRiemannRows(item: PlotItem) {
     const v = item.riemann && riemannDisplay(item.latex, item.riemann.method, item.riemann.n, item.integralTarget ?? 0, accumAt(item))
     const rows = v && !('error' in v) ? sumRows(v, item.riemann!.method, items.map((it) => defNameOf(it) ?? it.param?.name ?? '')) : null
-    if (!rows) return
+    if (rows) insertSumRows(item, rows)
+  }
+
+  function insertSumRows(item: PlotItem, rows: SumRow[]) {
     const k = items.indexOf(item) + 1
     items.splice(k, 0, ...rows.map((r) => typedItem(r.latex, { folder: item.folder, ...(r.view ? { view: r.view } : {}) })))
     for (const it of items.slice(k, k + rows.length)) schedule(it, 0)
+  }
+
+  /** 積分を和の行にしたときの知らせ（長方形で囲んだ・できない理由）。式を直したら消える */
+  let sumNotes = $state<Record<number, { latex: string; text: string }>>({})
+
+  /** ∬_D・∫_C・∬_S の行の「この和を行にする」: 分割・代表点・リーマン和の行を足す（文書 28 の RL9。行は計算エンジンが作る） */
+  async function addRegionSum(item: PlotItem) {
+    const base = poiBase.get(item.id)
+    const latex = item.latex
+    const taken = items.map((it) => defNameOf(it) ?? it.param?.name ?? '').filter((n) => n !== '')
+    let text: string
+    try {
+      if (!base) throw new Error('まだ計算していません')
+      const { rows, note } = engineRows((await askView(base, 'sumrows', `${item.integralTarget ?? 0};${taken.join(',')}`)).head)
+      // 待つ間に式が変わった・行が消えたら、足さない
+      if (item.latex !== latex || !items.includes(item)) return
+      insertSumRows(item, rows)
+      text = note
+    } catch (e) {
+      text = `行にできません: ${(e as Error).message}`
+    }
+    sumNotes[item.id] = { latex, text }
   }
 
   /** 「図に合わせて拡大」: 表示範囲を図の大きさにする。もう一度押すと、押す前の範囲に戻す（文書 27 の NQ3） */
@@ -11491,6 +11516,8 @@
             integralView={integralViews[item.id]}
             onIntegralShow={() => toggleIntegral(item)}
             onRiemannRows={() => addRiemannRows(item)}
+            onRegionSum={() => addRegionSum(item)}
+            sumNote={sumNotes[item.id]?.latex === item.latex ? sumNotes[item.id].text : ''}
             onIntegralProgress={(v) => {
               playingIntegral = playingIntegral.filter((x) => x !== item.id)
               stopStory(item)

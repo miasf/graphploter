@@ -80,7 +80,9 @@ fn left_name(text: &str) -> Option<(String, Option<String>)> {
         let one = var.len() == 1 && var.chars().all(|c| c.is_ascii_alphabetic());
         // t_k・θ_k は座標ではない（x_k・y_k は、分割の点の文字）
         let free = crate::expand::definable(&name) || matches!(name.as_str(), "t" | "u" | "v" | "r" | "theta" | "phi" | "rho");
-        return (one && word(&name) && free && super::written(&name).replace(' ', "") == base.replace(' ', "")).then(|| (name, Some(var.to_string())));
+        // τ_k・σ_k は、画面からは波括弧つきの {tau}_(k) で届く（番号の無い τ は tau）
+        let same = [super::written(&name), format!("{{{name}}}")].contains(&base.replace(' ', ""));
+        return (one && word(&name) && free && same).then(|| (name, Some(var.to_string())));
     }
     let name = unwritten(t);
     let same = super::written(&name).replace(' ', "") == t.replace(' ', "");

@@ -369,7 +369,7 @@ fn func_latex(f: Func) -> String {
         // ヘヴィサイド関数 H(t)・デルタ関数 δ(t)（入力の latex.ts も同じ形を読む）
         Func::Heaviside => "\\operatorname{H}".into(),
         Func::Dirac => "\\delta".into(),
-        other => format!("\\operatorname{{{}}}", other.names()[0]),
+        other => format!("\\operatorname{{{}}}", other.names().first().copied().unwrap_or("?")),
     }
 }
 
@@ -975,7 +975,8 @@ pub fn to_engine(t: &Term) -> String {
         Term::Add(v) => format!("({})", v.iter().map(to_engine).collect::<Vec<_>>().join("+")),
         Term::Mul(v) => format!("({})", v.iter().map(to_engine).collect::<Vec<_>>().join("*")),
         Term::Pow(b, e) => format!("({})^({})", to_engine(b), to_engine(e)),
-        Term::Fn(f, args) => format!("{}({})", f.names()[0], args.iter().map(to_engine).collect::<Vec<_>>().join(",")),
+        // 場合分けの中だけの関数には名前が無い（`?` は読み戻せないので、使う側は「書けない形」と分かる）
+        Term::Fn(f, args) => format!("{}({})", f.names().first().copied().unwrap_or("?"), args.iter().map(to_engine).collect::<Vec<_>>().join(",")),
         Term::Tuple(v) => format!("({})", v.iter().map(to_engine).collect::<Vec<_>>().join(",")),
         Term::List(v) => format!("[{}]", v.iter().map(to_engine).collect::<Vec<_>>().join(",")),
         Term::Matrix(r, c, v) => {
