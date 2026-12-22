@@ -84,7 +84,7 @@
   - 触る所に無いファイル: `equation.rs` の 1 行（$\cup$ の中の有理数の像を、点だけにする）、`views/mod.rs` の `matching` を見えるように、⚙ の 2 つの部品、`viewNames.ts`
 - **替えた今までのテスト**: `view_quotient.rs` の「$\mathbb R/\mathbb Q$ は、まだ描けません」と、`set_line.rs` の「$\{n\mid n\in\mathbb Q\}$ は誤り」。どちらも、このステップで描けるようにした式。新しい答えを確かめる形にした
 - **確かめ**: サンプルの今までの行（2,159）とテストの式（2,021）を `row_digest` で前後に比べ、サンプルで変わった行は 0（ハッシュの違う 137 行は、元の版どうしでも違い、種類の文と数は同じ）。
-  変わったテストの式は 4: 誤りから絵になった $\mathbb R/\mathbb Q$・$\mathbb R/(\mathbb Z+\sqrt2\mathbb Z)$・$\{n\mid n\in\mathbb Q\}$ と、3 秒で調べた組の数を文に書く行 1 つ（元の版でも流すたびに変わる）。@@TESTS@@
+  変わったテストの式は 4: 誤りから絵になった $\mathbb R/\mathbb Q$・$\mathbb R/(\mathbb Z+\sqrt2\mathbb Z)$・$\{n\mid n\in\mathbb Q\}$ と、3 秒で調べた組の数を文に書く行 1 つ（元の版でも流すたびに変わる）。core 2,926 個（飛ばした 124）・fieldnum 44 個・web 130 ファイル（`curtain.test.ts` も）が通過、`npm run check` 誤り 0。クラウドの Chrome（SwiftShader）でサンプル 5 個と、3D の格子・薄い曲線を見た
 - **足りない口・残り**
   - 集合の演算 $\mathbb Q\cup[0,1]$・$2\mathbb Z=\mathbb Z$ のような等しさ（SN12）・$\mathbb N$ どうしの和・3 成分の格子・$f(2\mathbb Z)$ は、まだ読めない。$x\in\mathbb Q$ の所属も SN6 のまま
   - 有理数の文字が 2 つの像 $\{(s,t)\mid s,t\in\mathbb Q\}$ は、案内の誤り
