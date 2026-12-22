@@ -56,6 +56,9 @@ const names: [string, string | null][] = [
   [String.raw`a_{n+1}(i,j)=a_n(i-1,j)`, 'a'],
   [String.raw`F_{n+1}(x)=1+F_n(x)`, 'F'],
   [String.raw`D(i,0)=i`, 'D(i,0)'],
+  [String.raw`L=[1,2,4]`, 'L'],
+  [String.raw`L_2=\left[1,2,4\right]`, 'L2'],
+  [String.raw`P=[(0,1),(1,2)]`, null],
   // 関係・漸近・今までの書き方は、機能の名前でない
   [String.raw`x\sim y`, null],
   [String.raw`x\sim y\iff x-y\in\mathbb{Z}`, null],
