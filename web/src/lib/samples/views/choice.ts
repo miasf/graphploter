@@ -11,7 +11,7 @@ const ORANGE = '#fa7e19'
 export const SAMPLES: ViewSamples = {
   '測度とルベーグ積分': [
     {
-      label: 'どれを選んでも、この幅の中 — 0 から 2 のどこを選んでも、c³ − 3c は縦の帯（−2 から 2）を出ない。放物線の上の点は、選べる所の全部',
+      label: 'どれを選んでも、この幅の中 — 0 から 2 のどこを選んでも、c³ − 3c は縦の帯（−2 から 2）を出ない。曲線の上の太い線は、選べる点の全部',
       flat: true,
       openFolder: true,
       playFrames: false,

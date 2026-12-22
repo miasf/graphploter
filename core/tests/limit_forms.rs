@@ -609,12 +609,13 @@ fn preimage_binding_follows_d15() {
     let m = run("@mlim((a x),(1)) x^2", "", &[("a", 2.0)], true, 0);
     assert!((shown_number(&m).expect("値の欄") - 0.25).abs() < 1e-9);
     assert_eq!(m.used_params(), "a");
-    // 左の文字がパラメータだけ・変数の数と成分の数が違う: 近づける変数が決まらない
+    // 左の文字がパラメータだけ: 近づける変数が決まらない
     let ps = graph_core::eval::Params::from([("a".to_string(), C::new(2.0, 0.0))]);
     let e = equation::compile_with("@mlim((2a),(1)) x", &ps, &equation::Space::standard()).err().expect("誤り");
     assert!(e.contains("近づける変数が決まりません"), "{e}");
-    let e = line_error("@mlim((x y),(1)) x", "").expect("誤り");
-    assert!(e.contains("近づける変数が決まりません"), "{e}");
+    // 変数の数と成分の数が違う: 量 xy が 1 に近づく極限（文書 28 の RL3）。曲線 xy = 1 の上で x はどんな値も取る
+    let m = run("@mlim((x y),(1)) x", "", &[], true, 0);
+    assert!(m.kind().starts_with("極限なし（近づき方で −∞ から +∞ まで"), "{}", m.kind());
     // 近づく先に極限の変数は使えない
     let e = line_error("@mlim((2x),(x)) x", "").expect("誤り");
     assert!(e.contains("近づく先にも使っています"), "{e}");

@@ -49,7 +49,12 @@ struct Mode {
     class: Vec<(String, bool)>,
     /// 仮定の無いまま尋ねられた記号
     asked: Vec<String>,
+    /// 途中で区切らずに最後まで計算するか（式の中の sup_ζ。途中の値を答えにしないため）
+    whole: bool,
 }
+
+/// 時間で区切った計算の途中の印（行は「計算の途中」と出し、画面が続きを頼む）
+const PAUSED: &str = "計算の途中です";
 
 thread_local! {
     static MODE: RefCell<Option<Mode>> = const { RefCell::new(None) };
@@ -823,10 +828,10 @@ fn terms(s: &Solver, e: &Expr) -> Result<Option<Img>, String> {
         let Some(next) = s.image(&list[k]).and_then(|i| sum.plus(&i)) else { return Ok(None) };
         sum = next;
         k += 1;
-        if k % 16 == 0 && k < list.len() && job.out_of_time() {
+        if !s.mode.whole && k % 16 == 0 && k < list.len() && job.out_of_time() {
             note_unfinished(&format!("和の {k} 項目まで"));
             save(&key, (k, sum), false);
-            return Err(format!("計算の途中です（和の {} 項のうち {k} 項）", list.len()));
+            return Err(format!("{PAUSED}（和の {} 項のうち {k} 項）", list.len()));
         }
     }
     save(&key, (k, sum.clone()), true);
@@ -874,10 +879,10 @@ fn split(x: &mut Expander, e: &Expr, mode: Mode) -> Result<Option<(Reach, Vec<Gr
         let img = Img { set: LineSet { spans, complete: r.proven }, sure: (r.lo_in.is_some(), r.hi_in.is_some()) };
         sum = sum.plus(&img).ok_or_else(stuck)?;
         let k = j + 1;
-        if k < parts.len() && job.out_of_time() {
+        if !mode.whole && k < parts.len() && job.out_of_time() {
             note_unfinished(&format!("和の {k} 項目まで"));
             save(&key, (k, sum, groups), false);
-            return Err(format!("計算の途中です（和の {} 項のうち {k} 項）", parts.len()));
+            return Err(format!("{PAUSED}（和の {} 項のうち {k} 項）", parts.len()));
         }
     }
     save(&key, (parts.len(), sum.clone(), groups.clone()), true);
@@ -910,7 +915,7 @@ fn moved(x: &mut Expander, e: &Expr, var: &str, place: Place) -> Result<Option<(
     let sym = format!("?{var}");
     let g = Group { key: sym.clone(), place: Rc::new(place), syms: vec![sym.clone()] };
     let body = e.substitute(&|v| (v == var).then(|| Expr::Var(sym.clone())));
-    solve(x, &body, Mode { groups: vec![g], ..Default::default() })
+    solve(x, &body, Mode { groups: vec![g], whole: true, ..Default::default() })
 }
 
 /// $\sup$・$\inf$・$\max$・$\min$: 引数は [名前か番号つきの名前, 集合（無ければ空の文）, 中身]
@@ -939,7 +944,7 @@ fn extreme(x: &mut Expander, args: &[Expr], max: bool, taken: bool) -> Result<Va
             moved(x, body, &name, place)
         }
         (Some(_), s, i) => {
-            let mut mode = Mode { forced: vec![name.clone()], ..Default::default() };
+            let mut mode = Mode { forced: vec![name.clone()], whole: true, ..Default::default() };
             if let (Some(s), Some(Expr::Var(k))) = (s, i) {
                 // 下に書いた集合 ζ_k ∈ [x_{k-1}, x_k]
                 let base = super::choices_of(x, &Expr::Var(name.clone()))?.ok_or("内部エラー: 選んだ元の行")?;
@@ -1042,9 +1047,15 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
 
 /// 余った番号のある行 `f(ζ_k)`: 番号ごとの範囲
 pub(super) fn numbered_row(row: &Row, x: &mut Expander, e: &Expr, letter: &str, (from, to): (i64, i64)) -> Result<Option<Shaped>, String> {
-    let items: Vec<(Option<String>, Expr)> = (from..=to).map(|k| (Some(format!("{letter}={k}")), super::index::at(e, letter, k))).collect();
+    // 多いときは、図で 1 本に見える細かさまで間を飛ばす
+    let step = (to - from) / super::FINE + 1;
+    let items: Vec<(Option<String>, Expr)> = (from..=to).step_by(step as usize).map(|k| (Some(format!("{letter}={k}")), super::index::at(e, letter, k))).collect();
     match scene(row, x, &items)? {
         Shaped::No => Ok(None),
+        Shaped::Scene(mut s) if step > 1 => {
+            s.note(format!("番号 {letter} は {step} つおきに調べました"));
+            Ok(Some(Shaped::Scene(s)))
+        }
         s => Ok(Some(s)),
     }
 }
@@ -1064,12 +1075,7 @@ fn scene(row: &Row, x: &mut Expander, items: &[(Option<String>, Expr)]) -> Resul
         }
     }
     let total = list.len();
-    let job = crate::timing::job();
     for (n, (tag, e, m)) in list.into_iter().enumerate() {
-        if n >= 64 && job.out_of_time() {
-            s.note(format!("範囲は {n} 個目まで（全部で {total} 個）"));
-            break;
-        }
         let m = m.unwrap_or_else(mode);
         let Some(all) = leaves(x, &e, m.clone())? else {
             if tag.is_none() {
@@ -1087,11 +1093,16 @@ fn scene(row: &Row, x: &mut Expander, items: &[(Option<String>, Expr)]) -> Resul
                 return Ok(Shaped::No);
             }
             for l in &all {
-                trace(row, x.params, l, &mut bands, &mut cloud);
+                // 番号の多い行は、1 つあたりの細かさを減らす（全部で 8,000 点ほど。小さな区間の像は、ほぼまっすぐ）
+                trace(row, x.params, l, (8000 / total).clamp(4, 400), &mut bands, &mut cloud);
             }
         } else {
             let r = match solve(x, &e, m) {
                 Err(e) if e == FREE => return Ok(Shaped::No),
+                Err(e) if e.starts_with(PAUSED) => {
+                    s.note(e);
+                    return Ok(Shaped::Scene(s));
+                }
                 r => r?.ok_or("内部エラー: 任意の元の無い式")?.0,
             };
             told(&mut s, &r, tag.as_deref(), &e, n);
@@ -1128,7 +1139,14 @@ fn scene(row: &Row, x: &mut Expander, items: &[(Option<String>, Expr)]) -> Resul
 
 /// 場合分けの多い 1 つの式（長い和）の行
 fn long(row: &Row, x: &mut Expander, e: &Expr, m: Mode, mut s: Scene) -> Result<Shaped, String> {
-    let Some((r, _)) = split(x, e, m)? else { return Ok(Shaped::No) };
+    let r = match split(x, e, m) {
+        Err(e) if e.starts_with(PAUSED) => {
+            s.note(e);
+            return Ok(Shaped::Scene(s));
+        }
+        r => r?,
+    };
+    let Some((r, _)) = r else { return Ok(Shaped::No) };
     told(&mut s, &r, None, e, 0);
     let (mut bands, mut closed, mut opened) = Default::default();
     band(row, &r, &mut bands, &mut closed, &mut opened);
@@ -1208,7 +1226,7 @@ fn band(row: &Row, r: &Reach, bands: &mut Vec<P3>, closed: &mut Vec<P3>, opened:
 }
 
 /// 組 $(c, f(c))$ の、取る点の全部: 元 1 つなら線、2 つ以上・平面の点なら標本の点
-fn trace(row: &Row, params: &Params, l: &Leaf, lines: &mut Vec<P3>, cloud: &mut Vec<P3>) {
+fn trace(row: &Row, params: &Params, l: &Leaf, fine: usize, lines: &mut Vec<P3>, cloud: &mut Vec<P3>) {
     let Expr::Tuple(c) = &l.e else { return };
     let names: Vec<&str> = l.mode.groups.iter().flat_map(|g| g.syms.iter().map(String::as_str)).collect();
     let Ok(progs) = c.iter().map(|c| Program::compile_with(c, &names, params)).collect::<Result<Vec<_>, _>>() else { return };
@@ -1233,7 +1251,7 @@ fn trace(row: &Row, params: &Params, l: &Leaf, lines: &mut Vec<P3>, cloud: &mut 
                     continue;
                 }
                 let (a, b) = (p.span.lo.max(left - (right - left)), p.span.hi.min(right + (right - left)));
-                lines.extend((0..=400).map(|k| at(&[a + (b - a) * k as f64 / 400.0])));
+                lines.extend((0..=fine).map(|k| at(&[a + (b - a) * k as f64 / fine as f64])));
                 lines.push(BREAK);
             }
             return;
