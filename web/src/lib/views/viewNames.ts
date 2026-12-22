@@ -77,6 +77,26 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   { group: '分割と測度', feature: 'riemann', label: 'R(f,Δ,ζ)', insert: 'R\\left(f,\\Delta,\\zeta\\right)', ja: 'リーマン和 Σ f(ζ_k)Δx_k（関数・分割・代表点）' },
   { group: '分割と測度', feature: 'netlimit', label: 'lim q→0', insert: '\\lim_{#?\\to0}#?', ja: '量が 0 に近づく極限（空欄は a_n・x²+y² などの量。長押しで大きさ → ∞）',
     variants: [{ label: '‖x‖→∞', insert: '\\lim_{\\left\\|#?\\right\\|\\to\\infty}#?', ja: '大きさを限りなく大きくした極限' }] },
+  {
+    group: '分割と測度', feature: 'darboux', label: '上積分', insert: '\\overline{\\int_{#?}^{#?}}#?\\,dx', ja: '上積分: 上の和の下限（長押しで下積分・分割を動かした上限と下限）',
+    variants: [
+      { label: '下積分', insert: '\\underline{\\int_{#?}^{#?}}#?\\,dx', ja: '下積分: 下の和の上限' },
+      { label: 'inf U', insert: '\\inf_{\\Delta}U\\left(f,\\Delta\\right)', ja: '分割を動かした、上の和の下限（区間は Δ の行の両端）' },
+      { label: 'sup L', insert: '\\sup_{\\Delta}L\\left(f,\\Delta\\right)', ja: '分割を動かした、下の和の上限' },
+    ],
+  },
+  {
+    group: '分割と測度', feature: 'darboux', label: 'ω_f', insert: '\\omega_{f}\\left(x\\right)', ja: '点 x での f の振れ幅（連続なら 0。長押しで区間の上の振れ幅）',
+    variants: [{ label: 'ω_f([a,b])', insert: '\\omega_{f}\\left(\\left[#?,#?\\right]\\right)', ja: '区間の上の f の上限と下限の差' }],
+  },
+  {
+    group: '分割と測度', feature: 'darboux', label: 'V(f)', insert: 'V_{#?}^{#?}\\left(f\\right)', ja: '全変動: 上がりと下がりの大きさの合計（長押しで上がりだけ・下がりだけ）',
+    variants: [
+      { label: 'P(f)', insert: 'P_{#?}^{#?}\\left(f\\right)', ja: '正の変動（上がった分の合計）' },
+      { label: 'N(f)', insert: 'N_{#?}^{#?}\\left(f\\right)', ja: '負の変動（下がった分の合計）' },
+    ],
+  },
+  { group: '分割と測度', feature: 'darboux', label: '∫f d(g)', insert: '\\int_{#?}^{#?}#?\\,d\\left(x^2\\right)', ja: 'g の増えた分で重みを付けた積分（スティルチェス積分。g は ⌊x⌋ のように跳んでもよい）' },
   { group: '分割と測度', feature: 'measure', label: 'μ(A)', insert: '\\mu\\left(#?\\right)', ja: '集合の測度（決めていなければ長さ・面積）' },
   { group: '分割と測度', feature: 'measure', label: '∫f dμ', insert: '\\int_{#?}#?\\,d\\mu', ja: '測度 μ での積分（ルベーグ積分）' },
   { group: '分割と測度', feature: 'measure', label: 'δₐ', insert: '\\delta_{a}', ja: '点 a だけに重み 1 を置いた測度' },
@@ -189,7 +209,8 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'grid',
   'partition',
   'choice',
-  // 'riemann',
+  'riemann',
+  'darboux',
   'netlimit',
   'measure',
   'numbers',

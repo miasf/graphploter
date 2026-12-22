@@ -6806,6 +6806,8 @@ export interface RiemannView {
   label: string
   /** 実際に使った n（シンプソンは偶数に切り上げる） */
   n: number
+  /** 下の端・上の端と、変数を x にした被積分関数（「この和を行にする」。上の端が下の端より大きいと分かるか、文字のときだけ） */
+  parts?: { lo: string; hi: string; body: string }
 }
 
 /**
@@ -6895,7 +6897,8 @@ export function riemannDisplay(latex: string, method: RiemannMethod, nIn: number
     // 上下の端が同じなら、積分も近似も 0（つぶれた図は出さない）
     if (same) return { latex: '', sum: '0', exact: '0', label: `${base}: 上下の端が同じなので 0`, n }
     const label = reversed ? `${base}: 上の端が下の端より小さいので、値は面積の符号を逆にしたもの（左端・右端は積分の向きで、下の端の側が左端）` : base
-    return { latex: set, sum, exact, label, n }
+    const parts = reversed ? undefined : { lo: joinToks(head.sub), hi: joinToks(head.sup), body: joinToks(v === 'x' ? body : renameLetter(body, v, 'x')) }
+    return { latex: set, sum, exact, label, n, parts }
   } catch (e) {
     if (e instanceof LatexError) return { error: e.message }
     throw e

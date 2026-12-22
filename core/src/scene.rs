@@ -270,6 +270,8 @@ pub enum Write {
     Setting(String),
     /// 行の設定（`view`）の鍵。書き込むのは座標でなく、下端と上端の間の割合（0〜1。範囲が後で変わっても、割合を保つ）
     Share(String, f64, f64),
+    /// ほかの行（行が決める名前）の設定の鍵。書き込むのは [`Write::Share`] と同じ割合（リーマン和の短冊の上の代表点。文書 28）
+    ShareOf(String, String, f64, f64),
     /// スライダーの名前
     Param(String),
     /// スライダーの名前。点は商の貼った形（円・円柱・トーラス）の上にあり、つまんだ所を機能に聞いて元の値に戻す（`views/quotient/moves.rs`）
@@ -313,6 +315,8 @@ pub enum Act {
     Set(String, String),
     /// 表示範囲を、中心 $(x, y, z)$・半分の幅 $h$ にする $[x, y, z, h]$（「図に合わせて拡大」）
     Zoom([f64; 4]),
+    /// 式の文（LaTeX）を写す
+    Copy(String),
 }
 
 /// 機能が返す絵。空のままの欄は、画面に何も出さない
@@ -654,6 +658,7 @@ fn write_json(w: &Write) -> String {
         Write::Number(k) => obj(&[("number", k.to_string())]),
         Write::Setting(s) => obj(&[("setting", text(s))]),
         Write::Share(s, a, b) => obj(&[("share", arr([text(s), num(*a), num(*b)]))]),
+        Write::ShareOf(n, s, a, b) => obj(&[("share", arr([text(s), num(*a), num(*b)])), ("of", text(n))]),
         Write::Param(s) => obj(&[("param", text(s))]),
         Write::Turn(s) => obj(&[("turn", text(s))]),
     }
@@ -669,6 +674,7 @@ fn action_json(a: &Action) -> String {
         Act::DropItem(k) => ("drop", k.to_string()),
         Act::Number(k, v) => ("number", nums(&[*k as f64, *v])),
         Act::Zoom(z) => ("zoom", nums(z)),
+        Act::Copy(s) => ("copy", text(s)),
     };
     obj(&[("label", text(&a.label)), (what, value)])
 }

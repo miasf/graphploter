@@ -345,6 +345,30 @@ impl Choices {
         self.rule == Rule::Any
     }
 
+    /// 選ぶ小区間 $[x_{k-1}, x_k]$ の分割（小区間から選んでいなければ `None`）
+    pub fn nodes(&self) -> Option<&Nodes> {
+        self.cells.as_ref().map(|c| &c.nodes)
+    }
+
+    /// 行の名前
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// 番号 k の元の式。任意の計算（[`reach`]）の間は、動く記号
+    pub fn expr(self: &Rc<Self>, x: &mut Expander, k: i64) -> Result<Expr, String> {
+        one(x, self, Some(k))
+    }
+
+    /// 番号 k の元をつかんで動かしたときに書き込む、この元の行の ⚙ の鍵と、割合の下端・上端（動かせない選び方なら `None`）
+    pub fn share_key(&self, x: &mut Expander, k: i64) -> Option<(String, f64, f64)> {
+        let place = self.place(x, Some(k)).ok()?;
+        match self.write(&place, Some(k))? {
+            [Write::Share(key, a, b), ..] => Some((key, a, b)),
+            _ => None,
+        }
+    }
+
     /// 選び方だけを替えたもの（同じ分割で、左端・右端などを見比べるとき）
     #[allow(dead_code)]
     pub fn with_rule(&self, rule: Rule) -> Choices {
@@ -1278,7 +1302,7 @@ fn ks_ok(p: &Place) -> bool {
 }
 
 /// 画面に出す名前（ギリシャ文字は記号で）
-fn greek(name: &str) -> String {
+pub(crate) fn greek(name: &str) -> String {
     let (head, digits) = crate::expand::split_subscript(name).unwrap_or((name, ""));
     const NAMES: [(&str, &str); 24] = [
         ("alpha", "α"), ("beta", "β"), ("gamma", "γ"), ("delta", "δ"), ("epsilon", "ϵ"), ("varepsilon", "ε"), ("zeta", "ζ"), ("eta", "η"), ("theta", "θ"),

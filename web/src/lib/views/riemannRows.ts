@@ -1,0 +1,44 @@
+// リーマン和（文書 28 の RL4）の画面側の決まり: 「∫ 積分を描く」の近似を 3 行にする・厳密値を今までどおり出す行か
+import type { RiemannMethod, RiemannView } from '../latex.ts'
+import type { SceneHead } from './scene.ts'
+
+/** 足す行 1 つ（式と ⚙ の値） */
+export interface SumRow {
+  latex: string
+  view?: Record<string, string>
+}
+
+const PICK: Partial<Record<RiemannMethod, string>> = { left: 'left', mid: 'middle', right: 'right' }
+
+/** 使っていない名前（計算エンジンの名前と LaTeX の組の、先にあるもの） */
+function unused(names: readonly [string, string][], taken: ReadonlySet<string>): string {
+  return (names.find((n) => !taken.has(n[0])) ?? names[names.length - 1])[1]
+}
+
+/**
+ * 積分の近似（左端・中点・右端）を、分割・代表点・リーマン和の 3 行にする。Δ・ζ がもう使われていれば、別の名前にする。
+ * 台形則・シンプソン則（代表点の和でない）と、端の向きが逆の積分は null
+ */
+export function sumRows(view: RiemannView, method: RiemannMethod, taken: readonly string[]): SumRow[] | null {
+  const pick = PICK[method]
+  if (!pick || !view.parts) return null
+  const names = new Set(taken)
+  const deltas = Array.from({ length: names.size + 1 }, (_, k): [string, string] => [`Delta${k + 1}`, k < 9 ? `\\Delta_${k + 1}` : `\\Delta_{${k + 1}}`])
+  const delta = unused([['Delta', '\\Delta'], ...deltas], names)
+  const tag = unused([['zeta', '\\zeta'], ['xi', '\\xi'], ['eta', '\\eta'], ['tau', '\\tau'], ['sigma', '\\sigma']], names)
+  const { lo, hi, body } = view.parts
+  return [
+    { latex: `${delta}=\\operatorname{partition}\\left(\\left[${lo},${hi}\\right],${view.n}\\right)` },
+    // Δ が 2 つ以上あると x_k は名前がちょうど Δ の分割の点なので、選び方だけが R の分割に使われる（計算エンジンの Choices::on）
+    { latex: `${tag}_k\\in\\left[x_{k-1},x_k\\right]`, view: { pick } },
+    { latex: `R\\left(${body},${delta},${tag}\\right)` },
+  ]
+}
+
+/**
+ * 機能の絵を重ねた行でも、厳密値を今までどおり頼むか: 本来の形で書いたふつうの Σ・極限の行（分割・番号つきの名前を使わない）だけ。
+ * 分割・代表点の ⚙ は厳密値の Worker に届かないので、それを使う行の厳密値は計算エンジンの注（本来の形）に出る
+ */
+export function keepsExact(scene: Pick<SceneHead, 'feature' | 'over'>, source: string): boolean {
+  return scene.feature === 'riemann' && scene.over && !/\{Delta\}|_\(|\{partition\}|@choice|@nodes/.test(source)
+}

@@ -752,6 +752,32 @@ fn by_letter(claims: &Claims, letter: &str) -> Result<Option<String>, String> {
     }
 }
 
+/// 式の中の分割 `e` の、区間の数の式（`partition([0,1],n)`・`…<x_(n)=1` の n。書いた式のまま）。書いていない・⚙ で刻み方を選んだときは `None`
+pub(crate) fn count_expr(x: &Expander, e: &Expr) -> Option<Expr> {
+    if let Expr::Op { op, args } = e {
+        return if op == "partition" && args.len() == 2 && matches!(args[0], Expr::List(_)) { Some(args[1].clone()) } else { None };
+    }
+    let Expr::Var(name) = e else { return None };
+    let c = x.defs.views.get(name).filter(|c| c.feature == "partition")?;
+    if super::settings().of(name).text("split").is_some_and(|t| !t.is_empty()) {
+        return None;
+    }
+    let text = match &spec_of(c)?.form {
+        Form::Even { n, .. } => n.as_ref()?.text.clone(),
+        Form::Chain { links, dots: true } => links.last()?.index.clone()?,
+        _ => return None,
+    };
+    crate::parser::parse_with(&text, &crate::expand::names()).ok()
+}
+
+/// 点の文字: $x_k$ と書けば分割 `e` の点になる文字（ほかの分割の点になる・決まらないなら `None`）
+pub(crate) fn letter(x: &Expander, e: &Expr) -> Option<String> {
+    let Expr::Var(name) = e else { return None };
+    let c = x.defs.views.get(name).filter(|c| c.feature == "partition")?;
+    let l = spec_of(c)?.letter.clone().unwrap_or_else(|| LETTER.into());
+    (x.defs.seq(&l).is_none() && by_letter(&x.defs.views, &l).ok().flatten().as_deref() == Some(name)).then_some(l)
+}
+
 /// 文字が、分割の点の文字か（$x_k$ の x）
 pub(super) fn is_letter(x: &Expander, letter: &str) -> bool {
     x.defs.seq(letter).is_none() && x.defs.get(letter).is_none() && by_letter(&x.defs.views, letter).is_ok_and(|f| f.is_some())

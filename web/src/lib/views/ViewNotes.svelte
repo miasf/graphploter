@@ -94,12 +94,20 @@
     font-variant-numeric: tabular-nums;
   }
   .formula {
-    overflow-x: auto;
+    /* 横に送る棒の場所は、いつも取っておく（式が長くなっても・短くなっても、行の高さが変わらない） */
+    overflow-x: scroll;
     overflow-y: hidden;
     padding: 3px 0;
     font-size: 15px;
     color: var(--text);
     white-space: nowrap;
+  }
+  .formula::-webkit-scrollbar {
+    height: 7px;
+  }
+  .formula::-webkit-scrollbar-thumb {
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--muted) 45%, transparent);
   }
   .legend {
     display: flex;

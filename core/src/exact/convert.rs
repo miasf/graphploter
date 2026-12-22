@@ -127,6 +127,15 @@ impl<'a> Converter<'a> {
         r
     }
 
+    /// 分野ごとの見方の命令のうち、∫ と数の式に直せるもの（[`crate::views::darboux::exact_form`]）
+    fn darboux(&mut self, op: &str, args: &[Expr]) -> Result<Term, Stop> {
+        match crate::views::darboux::exact_form(self.defs, self.params, op, args) {
+            Some(Ok(e)) => self.term(&e),
+            Some(Err(why)) => Err(Stop::NotFound(why)),
+            None => Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
+        }
+    }
+
     pub fn term(&mut self, e: &Expr) -> Result<Term, Stop> {
         if exhausted() {
             return Err(Stop::TimeUp);
@@ -188,6 +197,12 @@ impl<'a> Converter<'a> {
             Expr::Tuple(items) => Term::Tuple(items.iter().map(|a| self.term(a)).collect::<Result<_, _>>()?),
             Expr::List(items) => Term::List(items.iter().map(|a| self.term(a)).collect::<Result<_, _>>()?),
             Expr::Apply { name, primes, args } => self.apply(name, *primes, args)?,
+            // 上積分・全変動・スティルチェス積分など（文書 28 の RL4b）は、∫ と数の式に直してから
+            Expr::Binder { op, var, args, body } if crate::views::has(op) => {
+                let args: Vec<Expr> = std::iter::once(Expr::Var(var.clone())).chain(args.iter().cloned()).chain([(**body).clone()]).collect();
+                self.darboux(op, &args)?
+            }
+            Expr::Op { op, args } if crate::views::has(op) => self.darboux(op, args)?,
             Expr::Binder { op, var, args, body } => match handler(op) {
                 Some(h) => h(self, var, args, body)?,
                 None => return Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
