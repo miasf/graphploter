@@ -1,0 +1,457 @@
+# 計画: 分割・代表点・リーマン和と、測度・ルベーグ積分（文書 28）
+
+利用者の頼み（2026-12-22）: 「リーマン和 $R(f,\Delta,\zeta)$ の形を実装し、代表点の選び方を自由に決めて極限の値を見る」「極限は
+$\lvert\Delta\rvert\to0$・$d(\Delta)\to0$ の表記そのものを一般にやれるように」「代表点は、ただの $f(\zeta)$・$f(\zeta_k)$ でも、規則または（有限なら）手で範囲の中から選べるように」
+「ルベーグ積分も、測度単体やその関連を入れて本当の意味で実装」「足す機能・読み方は積分以外でも使えるように」「それ系のサンプルも変更・追加」。
+
+**この文書の芯**: 積分専用の命令を作らない。次の 4 つを**値**（ほかの行・ほかの式で使えるもの）として足し、リーマン和もルベーグ積分も、その組み合わせで書けるようにする。
+
+| 値 | 書き方 | 積分以外での使い道 |
+|---|---|---|
+| **分割** $\Delta$ | `Δ=[0,0.3,0.5,1]`・$0=x_0<x_1<\cdots<x_n=1$・$x_k=\frac kn$ | 補間の節点・オイラー法の刻み・ヒストグラムの束・値域の刻み |
+| **選んだ元** $\zeta$ | $\zeta_k\in[x_{k-1},x_k]$・$c\in[0,1]$・$P\in\{(x,y)\mid x^2+y^2=1\}$ | 平均値の定理の $c$・円の上だけを動く点・集合の代表元・標本点 |
+| **測度** $\mu$ | $\mu=2\lambda+3\delta_1$・$d\mu=e^{-x}dx$・$\mu=f_*\lambda$ | 長さ・面積・個数・確率・質量の分布 |
+| **量が近づく極限** | $\lim_{\lvert\Delta\rvert\to0}$・$\lim_{a_n\to0}$・$\lim_{\lVert x\rVert\to\infty}$ | 数列・多変数・刻み幅 $h\to0$ の収束 |
+
+## 0. 進み具合
+
+| ステップ | 状態 | メモ |
+|---|---|---|
+| RL0 | 済み | 分割の値・読み・4 つの空の形。文の表は記録「RL0」。後の作業者は `parser/notation.rs`・`latex.ts` を触らずに、自分のファイルの関数の中身を書く |
+| RL1 | まだ | |
+| RL2 | まだ | |
+| RL3 | まだ | |
+| RL4 | まだ | |
+| RL5 | まだ | |
+| RL6 | まだ | |
+| RL7 | まだ | |
+| RL8 | まだ | |
+| RL9 | まだ | |
+
+### 記録（計画との違い・足りない口・測った数）
+
+#### RL0
+
+2026-12-22、枝 `claude/rl0`。
+
+**決めた読み方**（計画の 2.2 との違いもここ）
+
+- `latex.ts` は、図の中に Δ の行があるかを見ない。$\Delta$ を名前にするのは、**掛かる相手が後ろに無い所**（`)`・`,`・`|`・`=`・`:`・`→`・式の終わりなど）だけ。
+  この位置の $\Delta$ は今まで必ず誤りだったので、読みが変わる式は無い。相手のある $\Delta u$・$\Delta_xf$ の文は 1 文字も変わらない。
+  Δ を決める行があるかは**計算エンジン**が見て、無ければ「Δ を決める行がありません」と誤りにする（どの行を足し引きしても、文の作り直しが要らない。`App.svelte` に状態を増やさずに済む）
+- $\Delta x_k$ の文は今までどおり `@lap x_(k)`。$x$ が分割の点の文字のときだけ、解析器が幅（`nodewidth`）にする
+- $d\mu$ は、範囲が平面の集合・名前のときは今までの面積 `{d_A}` に印 `{by_mu}` を足した文にする。測度 μ の行（`Claim::marks` の `mu%measure`）が無い図では、解析器が印を捨てる（節は前とまったく同じ）
+- 行 $0=x_0<x_1<x_2<1$ の分割の名前は Δ。点の文字は、鎖に書いた文字（$y_0<\cdots$ なら $y$）、書いていなければ $x$。分割が 2 つ以上あって文字も書いていなければ、名前がちょうど Δ のもの、それも無ければ誤り
+- 決めていない $n$ が区間の数になるのは、$\sum_{k=1}^n$ の端（中身が分割の点・幅を使うとき）・$x_n$・$\Delta x_n$ の番号・行 `n` だけ。$S_n=\sum_{k=1}^n\cdots$ の行の $n$ は項の番号のまま
+
+**計算エンジンに届く文と、命令の引数**（空白は除いてある。集合の引数は `Expr::Cond(Formula::Set(…))`、省いた引数は `Expr::Text("")`。
+解析器は `core/src/parser/notation.rs`、命令の表は `core/src/views/mod.rs` の `CALLS`・`SIGNS`・`BINDERS`・`PREFIXES`）
+
+| 書き方 | 届く文 | 命令（ファイル）と引数 |
+|---|---|---|
+| $\Delta=[0,0.3,1]$・$\Delta_1=[\ldots]$ | `{Delta}=[0,0.3,1]`・`{Delta}_1=[…]` | 行（`partition::claim`）。名前は `Delta`・`Delta1` |
+| $\Delta=\{x_k\}_{k=0}^n$ | `{Delta}=@nodes(x_(k),k,0,n)` | 同上（式の中の `@nodes` は値の並び） |
+| $0=x_0<x_1<x_2<1$・$\Delta:a=x_0<\cdots<x_n=b$ | `0=x_0<x_1<x_2<1`・`{Delta}:a=x_0<…<x_(n)=b` | 同上（名前は `Delta`） |
+| $P=\operatorname{partition}([0,1],n)$・$\Delta_n=\ldots$ | `P={partition}([0,1],n)`・`{Delta}_(n)={partition}([0,1],n)` | 同上（$\Delta_n$ は番号で変わる分割。$\Delta_4$ は `{Delta}_4`） |
+| $x_k$・$x_2$・$\Delta x_k$ | `x_(k)`・`x_2`・`@lap x_(k)` | 値（`partition::node`・`nodewidth`） |
+| $\lvert\Delta\rvert$・$\lVert\Delta\rVert$・$d(\Delta)$・$\operatorname{mesh}(\Delta)$・$\max_k\Delta x_k$ | `abs({Delta})`・`@norm({Delta})`・`d({Delta})`・`{mesh}({Delta})`・`@mesh(x)` | `mesh`（分割） |
+| $R(f,\Delta,\zeta)$・$S(f,\Delta,\zeta)$・$R(f,\Delta,\zeta;g)$ | `R(f,{Delta},{zeta})`・`R(f,{Delta},{zeta};g)` | `rsum`（riemann）: 名前, f, Δ, ζ, g |
+| $U(f,\Delta)$・$S(f,\Delta)$・$\overline S(f,\Delta)$ | `U(f,{Delta})`・`conj(S)(f,{Delta})` | `upsum`: 名前（`U`・`S`・`bar_S`）, f, Δ |
+| $L(f,\Delta)$・$s(f,\Delta)$・$\underline S(f,\Delta)$ | `L(f,{Delta})`・`{under_S}(f,{Delta})` | `downsum`: 名前, f, Δ |
+| $\overline{\int_a^b}f\,dx$・$\overline{\int}_a^b$・$\underline{\int_a^b}f\,dx$ | `@upint(x,a,b)(f)`・`@lowint(x,a,b)(f)` | `upint`・`lowint`: x, a, b, f（$dg(x)$ なら組 (f, g(x))） |
+| $\inf_\Delta U(f,\Delta)$・$\sup_\Delta L(f,\Delta)$ | `@infpart U(f,{Delta})`・`@suppart L(f,{Delta})` | `infpart`・`suppart`: 和の式 |
+| $\int_0^1x\,d(x^2)$・$\int_a^bf(x)\,dg(x)$・$d\lfloor x\rfloor$ | `@stieltjes(x,0,1)(x,x^(2))` | `stieltjes`: x, a, b, 組 (f, g) |
+| $\int_a^bf\,dg$ | `@int(g,a,b)(f)`（今までどおり） | g が関数の定義で中身に数の g が無ければ、解析器が `stieltjes` にする（g は f・g・h・F・G・H） |
+| $V_a^b(f)$・$\int_a^b\lvert df\rvert$ | `V_(a)^(b)(f)`・`@variation(f,a,b)` | `variation`: f, a, b |
+| $\omega_f([a,b])$・$\omega_f(x)$ | `{omega}_(f)([a,b])`・`{omega}_(f)(x)` | `oscillation`: f, 集合か点 |
+| $c\in A$・$\zeta_k\in[x_{k-1},x_k]$ | `c∈A`・`{zeta}_(k)∈[x_(k-1),x_(k)]` | 行（`choice::claim`・`choice::row`） |
+| $\mu(A)$・$\lambda([0,2]\cup[3,4])$・$\mu(\{0\})$・$\#A$ | `mu(A)`・`{lambda}([0,2]∪[3,4])`・`mu(⦃0⦄)`・`{count}(A)` | `measure`（measure）: 測度の式, 集合 |
+| $\mu^*(A)$・$\mu_*(A)$ | `mu^(∗)(A)`・`{mu}_(*)(A)` | `outermeasure`・`innermeasure`: 測度の名前, 集合 |
+| $\overline J(A)$・$\underline J(A)$・$\operatorname{outercontent}(A)$ | `conj(J)(A)`・`{under_J}(A)`・`{outercontent}(A)` | `outercontent`・`innercontent`: 集合 |
+| $\lvert A\rvert$・$\operatorname{length}(A)$・$\operatorname{area}(A)$・$\operatorname{volume}(A)$ | `abs(A)`・`{length}(A)`・… | `size`・`length`・`area`・`volume`: 集合（$\lvert A\rvert$ は、条件・区間で決めた集合だけ。`A=\{3,4\}` は今までどおりベクトルの大きさ） |
+| $\mu=2\lambda+3\delta_1$・$d\mu=e^{-x}dx$・$\mu((a,b])=F(b)-F(a)$ | `mu=2{lambda}+3{delta}_1`・`d mu=e^(-x)dx`・`mu((a,b])=F(b)-F(a)` | 行（`measure::claim`） |
+| $\delta_a$・$\delta_{1/n}$・$\delta_{(0,1)}$（$\delta_1$ は `{delta}_1`） | `@pointmass(a)`・`@pointmass(1/n)`・`@pointmass((0,1))` | `pointmass`: 点。**$\delta_x f$・$\delta_{ij}$ は今までどおり** |
+| $f_*\mu$・$\mu\circ f^{-1}$・$\mu\vert_A$・$\mu\times\nu$ | `f_(*)mu`・`mu∘f^(-1)`・`@restrict(mu,A)`・`mu×nu` | `pushforward`: f, 測度／今までの合成・外積の節／`restrict`: 測度, 集合 |
+| $f^{-1}(B)$・$f^{-1}([1,4])$ | `f^(-1)(B)`・`f^(-1)([1,4])` | 集合の位置で `SetE::Preimage`。$f^{-1}(x)$ は今までどおり |
+| $\int_{[0,1]}f\,d\mu$・$\int f\,d\lambda$・$\int_{\mathbb N}\cdots d\#$・$d(f_*\mu)$・$d\mu(x)$ | `@lebint([0,1];mu)(f)`・`@lebint(ℝ;{lambda})(f)`・`@lebint([0,1];mu;x)(f(x))` | `lebint`: 動く文字, 集合, 測度の式, f |
+| $\int_Af\,d\mu$（A は名前・平面の集合） | `@intset((x,y),(x,y)∈A;{d_A},{by_mu})(f)` | μ の行があれば `measure::over_region`、無ければ今までの面積 |
+| $\int_{[0,1]\cup[2,3]}x^2dx$・$\int_{\mathbb R}\cdots dx$ のうち今まで誤りだったもの | `@lebint([0,1]∪[2,3];{dx};x)(x^(2))` | `lebint`（測度の式が `{dx}`） |
+| $\lVert f\rVert_{L^p(\mu)}$・$\lVert f\rVert_p$・$\lVert f\rVert_{L^2([0,1])}$ | `@lpnorm(f,p,mu)`・`@lpnorm(f,p)`・`@lpnormon(f,2,[0,1])` | `lpnorm`・`lpnormon`: f, p, 測度・集合 |
+| $\operatorname{ess\,sup}f$・$\operatorname{ess\,sup}_{[0,1]}f$ | `@esssup(f)`・`@esssup(f,[0,1])` | `esssup`・`essinf`: f, 集合 |
+| $D_f$・$\operatorname{disc}(f)$ | `D_(f)`・`{disc}(f)` | 集合の位置で `SetE::Named("disc of f")` → `measure::named_set` |
+| $\limsup_{n\to\infty}A_n$・$\liminf$ | `@limsup(n,∞)A_(n)` | 集合の位置で $\bigcap_n\bigcup_{k\ge n}$ の `Formula::Big`（中身が区間・波括弧のとき） |
+| $\lim_{\lvert\Delta\rvert\to0}$・$\lim_{d(\Delta)\to0}$ | `@mlim((abs({Delta})),(0))…`・`@mlim((d({Delta})),(0))…` | `netlimit::row`（行）・`netlimit::value`（式の中）。→ の左は `mesh` の命令になっている |
+| $\lim_{a_n\to0}$・$\lim_{x^2+y^2\to0}$・$\lim_{\lVert x\rVert\to\infty}$ | `@mlim((a_(n)),(0))…`・`@mlim((x^(2)+y^(2)),(0))…`・`@mlim((@norm(x)),(∞))…`（今までどおり） | 同上 |
+
+**作ったもの**
+
+- 分割の値（`core/src/views/partition.rs`・`core/tests/view_partition.rs` 14 個。ほかの 4 つの空の形のテスト 11 個）: 書き方 (a)〜(d)、点・幅・一番広い幅・区間の数、軸の上の絵（一番広い区間を太く示す $\lvert\Delta\rvert$ の行も）、
+  点をつかむ（隣の点の手前まで。`InputPoint::within`）、ボタン「点を足す」「点を消す」（`Act::PutItem`・`DropItem`・`Act::Number` と `web/src/lib/views/partitionText.ts`。個数がスライダーの等分には出さない）、⚙「点を足す」で図をたたいた所に足す、
+  ⚙（自分で・等分・等比・片寄せ・乱数・n・比・強さ・種・置く軸）。$\Delta_n$ は $n=1,2,4,\ldots,64$ の ▶
+- **ほかの機能から使う入口は `partition::nodes_of(x, e)`**（`Nodes` の `count`・`at(k)`・`expr(k)`・`width(k)`・`widest`・`mesh`・`ends`）。等分・等比・片寄せは番号から直に計算するので、$n=10^9$ でも止まらない
+- 空の形: `views/choice.rs`・`riemann.rs`・`measure.rs`・`netlimit.rs` と、テスト・⚙（`ChoiceSettings` など 4 つ）・サンプルのファイル 4 つ。表の行・`features.ts`・`panels.ts`・キー・サンプルの並びもつないである
+- キーの頁「分割と測度」（「f(x)」のタブ）。今出るのは Δ・partition・mesh・𝟏_A。ほかの 7 個は、機能が入ったら `viewNames.ts` の `READY_FEATURES` の `//` を外す（文書 25 と同じ決まり）
+- サンプル 2 個（「測度とルベーグ積分」・「数値計算と信号」）
+
+**後の作業者への口**
+
+- RL1: 選んだ元を `choice::claim` で引き受け、`value` で値を返す。$\sum_{k=1}^n$ の決めていない $n$ は、機能 `choice` の番号つきの名前を使う Σ でも区間の数になる
+- RL2: 測度の行の `Claim` に `marks: vec!["mu%measure"]` を入れると、`mu(…)` の括弧がいつも集合になり、`{by_mu}` の印が残る
+- 集合の記号が命令の引数の中だけにある行（`mu([0,2]∪[3,4])`・`{lambda}(A∩B)+1`）は、条件の行でなく値の行に回る（`equation.rs` の `set_value_row`）
+- 名前 R・U・μ などのスライダーが勝つ道は、`riemann::taken`・`measure::taken` にある（中身を書くときも、初めに呼ぶ）
+
+**足りない口・まだのこと**
+
+- 範囲の名前 $\int_Af\,d\mu$ で、`A=[0,1]\cup[2,3]` のように波括弧で始まらない集合の行は、画面が「範囲の欄」を隠さない（`sheetSetDefinition` が波括弧だけを見る）。計算には関係しない（RL5 で見る）
+- 今の ⚙「∫ 積分を描く」の「この和を行にする」ボタン（2.5）は `ExpressionItem.svelte` に足す（RL4）
+- $\limsup A_n$ の中身が番号つきの名前 `A_(n)` のとき（集合の位置に番号つきの名前が書けない）と、$\delta_a(A)$ で A が名前のとき（今までの差分の文）は、まだ読めない（RL2）
+- 点の番号の余った文字 $k$ を並べるのは RL1。今は「変数 'k' はここでは使えません」のまま
+
+**測った数**
+
+- core の全体（nextest）: 3152 個通過・落ちた 0・飛ばした 124（ignore の印）。180 秒。web: `npm run check` 誤り 0、`npm test` 133 ファイル通過
+- `row_digest`（変更前の `2553807` と比べた）: 前からあるサンプルの 2240 行で、種類の文・頂点・線・点の数は全部同じ。座標のハッシュが違う 137 行は、変更前の版を 2 回流しても違う行とちょうど同じ。
+  テストに書いてある式も足した 3094 行（`--tests`）では、新しい 5 つのテストの式を除くと、「3 秒で調べた数」が出る 1 行だけ違う（時間で変わる行）。サンプルの LaTeX から作る文は 1 文字も変わらない
+- 画面（クラウドの Chrome・ソフトウェアの描画）: サンプルの 5 行の計算はどれも 40 ms 以下。点を隣の先まで引くと、隣の手前（0.5 の隣で 0.499）で止まる。⚙ の刻み方を変えても項目の位置は動かない。幅 390 ではみ出さない。console の誤り 0
+
+**手元で見る式**: `\Delta=[0,0.3,0.5,1]` の点をつかむ・ボタンを押す・⚙ の刻み方を変える。`|\Delta|`、`\sum_{k=1}^{n}x_k^2\Delta x_k`（0.577）、`0=x_0<x_1<x_2<1`、`\Delta_n=\operatorname{partition}([0,1],n)`（▶）、
+`\Delta=[0,0.5,0.3]`（誤りの文）、Δ の行を消した `|\Delta|`（誤りの文）、`\mu([0,1])`（準備中）
+
+#### RL1
+
+まだ
+
+#### RL2
+
+まだ
+
+#### RL3
+
+まだ
+
+#### RL4
+
+まだ
+
+#### RL5
+
+まだ
+
+#### RL6
+
+まだ
+
+#### RL7
+
+まだ
+
+#### RL8
+
+まだ
+
+#### RL9
+
+まだ
+
+## 1. 調べた結果（2026-12-22、`b0cea5fe` の画面に 36 通り入れて確かめた）
+
+**できる**
+
+- 並びと番号で書いたリーマン和: `P=[0,0.3,0.5,1]`、$\sum_{k=1}^{3}f(P_{k+1})(P_{k+1}-P_k)$ → 0.577（正しい）
+- `ζ=[0.1,0.4,0.9]` は「数の並び」。$f(\zeta)$ → $[0.01,0.16,0.81]$、$(\zeta,0)$ → 3 点
+- $\lim_{n\to\infty}\sum_{k=1}^n(\frac kn)^2\frac1n$ → 1/3。$\lim_{\lvert h\rvert\to0}\frac{\sin h}h$ → 1（→ の左が式の極限。文書 2 の X5）
+- $\sum_{k=1}^{4}\inf_{x\in[\frac{k-1}4,\frac k4]}f(x)\cdot\frac14$ → 0.21875（下のダルブー和。正しい）
+- $\int_{\{(x,y)\mid x^2+y^2\le1\}}x^2\,d\mu$（平面の領域は、$d\mu$ を面積として計算する）
+
+**できない**
+
+| 入れたもの | 今の答え | 原因 |
+|---|---|---|
+| `Δ=[0,0.3,0.5,1]`・$R(f,\Delta,\zeta)$・$\lvert\Delta\rvert$・$d(\Delta)$ | 「ここに値が必要です」 | `latex.ts` の 2460 行: $\Delta$ はいつも差分・ラプラシアンの記号 |
+| $f(\zeta_k)$・$(\zeta_k,f(\zeta_k))$ | 「変数 'k' はここでは使えません」 | 余った番号 $k$ を並べる決まりが無い |
+| $\lim_{a_n\to0}(1+a_n)^{1/a_n}$ | 「極限の変数を使う数列の項は、まだ使えません」 | 近づく量が数列の項 |
+| $\lim_{x^2+y^2\to0}\frac{\sin(x^2+y^2)}{x^2+y^2}$ | 「近づける変数が決まりません（変数の数と成分の数が違います）」 | 1 つの量に変数が 2 つ |
+| $\lim_{\lVert x\rVert\to\infty}e^{-\lVert x\rVert}$ | 「@norm には行列・ベクトルを」 | 数の $\lVert\cdot\rVert$ が無い |
+| $\mu([0,2]\cup[3,4])$・$\lambda(\{x\mid\sin x>\frac12,\ldots\})$・$\lvert A\rvert$・length・area | 「閉じ括弧が必要です」ほか | 集合を引数に取る値が無い |
+| $\int_{[0,1]}x^2\,d\mu$・$\int_{\mathbb R}e^{-x^2}d\mu$ | 「dA は平面の領域の上の積分に使う記号です」 | 1 次元の $d\mu$ |
+| $\int_{[0,1]\cup[2,3]}x^2dx$ | 「どれも {(x, y) \| 条件} の形で」 | 1 次元の範囲の $\cup$ |
+| $\int_0^1\mathbf 1_{\mathbb Q}(x)dx$ | 「条件には x < 1 のように…」 | $\mathbb Q$ の指示関数の積分 |
+| $\int_0^1x\,d(x^2)$ | 「積分の変数を dx のように」 | スティルチェス積分 |
+| $f^{-1}([1,4])$ | 「逆関数は y = f⁻¹(x) の形でだけ」 | 逆像（集合）が値になっていない |
+
+サンプルの欄「測度とルベーグ積分」は、∫・指示関数・帯の絵を並べたもので、測度も、値域を刻む和も出てこない。
+
+## 2. 設計
+
+### 2.1 作りの場所
+
+文書 25 の「分野ごとの見方」のつなぎ（`core/src/views/mod.rs` の `CLAIMS`・`CALLS`・`SHAPES`）に、新しい 4 つのファイルを足す。
+
+| ファイル | 中身 |
+|---|---|
+| `core/src/views/partition.rs` | 分割の値・その行の絵・$\lvert\Delta\rvert$・番号 $x_k$・$\Delta x_k$ |
+| `core/src/views/choice.rs` | 選んだ元の行・選び方の規則・余った番号 $k$ を並べる |
+| `core/src/views/riemann.rs` | $R$・上の和・下の和・スティルチェスの和・その絵と表 |
+| `core/src/views/measure.rs` | 測度の値・$\mu(A)$・$\int f\,d\mu$・値域を刻む絵 |
+| `core/src/netlimit.rs` | 量が近づく極限（2.4） |
+
+集合は今ある部品を使う（1 次元は `line_set.rs`、所属は `belongs.rs`、2 次元の領域は積分の道）。新しい集合の表し方は作らない。
+
+### 2.2 分割
+
+- **書き方**: (a) 名前が $\Delta$（$\Delta_1$・$\Delta_n$ も）の行に、増える数の並び。(b) $0=x_0<x_1<x_2<1$ や $a=x_0<\cdots<x_n=b$ の鎖
+  （$x_k$ の決まりが別の行にあればそれ、無ければ等分）。(c) $\Delta=\{x_k\}_{k=0}^{n}$（$x_k=\ldots$ の行と一緒に）。
+  (d) $\operatorname{partition}([0,1],n)$: 等分。ほかの名前（$P=\operatorname{partition}(0,0.3,1)$）でも分割になる
+- 増えない並び・同じ点は、並べ替えずに「$x_2=0.5$ の次が 0.3 で、増えていません」と誤りにする
+- **番号は 0 から**: 分割 $\Delta$ の $x_k$ は $k=0,\ldots,n$。並び `L=[…]` の番号は今までどおり 1 から（変えない）
+- **使える値**: $\lvert\Delta\rvert=\lVert\Delta\rVert=d(\Delta)=\operatorname{mesh}(\Delta)$（一番広い幅）、$\Delta x_k=x_k-x_{k-1}$、$n$（区間の数）。
+  $\lvert\Delta\rvert$ の行は、一番広い区間を太く示す
+- **絵**: 軸の上の刻み。数で書いた端はつかんで動かせる（隣を越えない）。端でない点は、軸のたたいた所に足せる・消せる（⚙ のボタン）
+- **⚙**: 等分・等比・片側に寄せる・乱数・自分で。$n$ の欄
+- $\Delta$ は、行 `Δ=…` があるときだけ名前になる。$\Delta_x f$（差分）・$\Delta u$（ラプラシアン）の読み方は変えない
+
+### 2.3 選んだ元（代表点）
+
+- **書き方**: 決めていない名前 $c$ の行 $c\in A$ が「$A$ から 1 つ選ぶ」。番号つきなら $\zeta_k\in[x_{k-1},x_k]$ で、$k$ ごとに 1 つ。
+  $x,y,z,r,\theta$ などの図の座標の名前と、もう決めてある名前では、今までどおり（図・真偽の行）
+- **選び方**（⚙。行の下のボタンでも）: 左端・右端・真ん中・割合 $\theta$（スライダー）・乱数（引き直す）・**自分で**（つかんで動かす。集合の外へは出ない）・
+  式（$\zeta_k=\frac{x_{k-1}+x_k}2$ と行で書くのと同じ）・関数を選んで最大・最小の所
+- **有限の規則**: $k$ の範囲が有限なら全部を手で動かせる。書き換え先は行の ⚙ の値（`item.view`）で、分割の点を動かしても割合を保つ（区間からはみ出さない）
+- 行 `ζ=[0.1,0.4,0.9]` を手で書いたときは、値は変えない。リーマン和で使ったとき区間の外なら「$\zeta_2=0.9$ は $[0.3,0.5]$ の外です」と 1 行で知らせる（値は出す）
+- **余った番号を並べる**: $f(\zeta_k)$・$(\zeta_k,f(\zeta_k))$・$[x_{k-1},x_k]$ のように、番号つきの名前だけで使われている文字 $k$ が決まっていなければ、番号の全部を並べて描く
+  （$k$ のスライダーがあれば、その 1 つ）。分割・選んだ元・並び・数列のどれでも同じ決まり
+- 積分以外の例: 平均値の定理（$c\in\{x\mid f'(x)=\frac{f(b)-f(a)}{b-a}\}$）、円の上の点 $P\in\{(x,y)\mid x^2+y^2=1\}$（つかむと円の上だけを動く）、
+  標本点での折れ線・補間、$\mathbb Z/n$ の類の代表元
+
+### 2.3a 任意の選び方（2026-12-22 に利用者が足すよう頼んだ）
+
+「選んだ元」の選び方に**任意**を足す。1 つに決めず、選び方の全部を一度に考える。
+
+- **書き方**: 行 $\zeta_k\in[x_{k-1},x_k]$・$c\in A$ の ⚙（と行の下のボタン）で「任意」。式では $\forall\zeta$、$\sup_\zeta$・$\inf_\zeta$・$\max_\zeta$・$\min_\zeta$（下に $\zeta_k\in[x_{k-1},x_k]$ と書いてもよい）、分割も $\sup_\Delta$・$\inf_\Delta$
+- **値**: 任意の元を使う式 $E$ の値は、選び方で動く**範囲**。値の所に $m\le E\le M$ と出し、端を取るか（$<$ か $\le$ か）も分かるときは書き分ける。
+  範囲が 1 点なら、ふつうの数「$=v$（どの選び方でも）」。絵は、取る値の全部の帯（$f(c)$ なら縦の軸の上の区間、短冊なら上の和と下の和の間）と、つかんで試せる 1 つの選び方
+- **汎用**: リーマン和だけの仕組みにしない。$f(c)$・$(c,f(c))$・$c^2-c$・$\sup_{c\in A}f(c)$・任意の点の組 $\lvert f(c)-f(d)\rvert$ も同じ。
+  任意の元が 2 つ以上なら、同じ名前は同じ元（$c-c=0$）、違う名前は別々に動く
+- **判定**（行の値の所か、その下の 1 行）:
+
+| 行 | 値の所（厳密値の欄） | その下の 1 行 |
+|---|---|---|
+| $R(f,\Delta,\zeta)$、$\zeta$ は任意 | $0.143\le R\le0.577$ | 「分割を細かくすると 1 つの値 $\frac13$ に決まります（リーマン積分できる）」か「細かくしても幅 $1$ が残ります（リーマン積分できない）」 |
+| $\lim_{\lvert\Delta\rvert\to0}R(f,\Delta,\zeta)$ | $=\frac13$（どの選び方でも）／「極限なし（選び方で $0$ から $1$）」 | 根拠: 証明ずみ・数値判定の別 |
+| $\sup_\zeta R(f,\Delta,\zeta)$・$\inf_\zeta R(f,\Delta,\zeta)$ | 上の和・下の和の値 | 取る選び方があるか（無ければ「限りなく近づくが、ちょうどにはならない」） |
+| $\inf_\Delta\sup_\zeta R$・$\sup_\Delta\inf_\zeta R$ | 上積分・下積分の値 | 2 つが等しいか |
+| $\lim_{\lvert\Delta\rvert\to0}\sup_\zeta R$・$\lim(\sup_\zeta R-\inf_\zeta R)$ | 上積分・振れの和の極限 | |
+
+- **計算**: $\sup$・$\inf$ は、和の中で $\zeta_k$ が 1 つの項にだけ出る形なら区間ごとに分けて求める（今の `sup`・`inf`。区間演算で挟めれば証明ずみ）。分けられない形は標本で広げ、「標本で確かめた範囲」と書く。
+  $\mathbf1_{\mathbb Q}$ のような、標本では片方しか見えない関数は、式の形（$\mathbb Q$ と無理数がどの区間にも詰まっている）で上限・下限を決める。黙って片方だけを出さない
+- 手で計算した答え: $x^2$・$\Delta=[0,0.3,0.5,1]$ で $0.143\le R\le0.577$、$\mathbf1_{\mathbb Q}$・$[0,1]$ は $0\le R\le1$ で極限なし、$c\in[0,1]$ が任意なら $c^2-c$ は $-\frac14$ から $0$、
+  $c\in(0,1)$ なら $0<c<1$、$f=5$（定数）は $R=5(b-a)$（どの選び方でも）、$x$・$[0,1]$ の $n$ 等分は $\frac12-\frac1{2n}\le R\le\frac12+\frac1{2n}$
+
+### 2.4 量が近づく極限
+
+$\lim_{q(X)\to q_0}E(X)$ の定義は 1 つ: どんな $\varepsilon$ にも、$\lvert q(X)-q_0\rvert<\delta$ なら $\lvert E(X)-L\rvert<\varepsilon$ となる $\delta$ があること。
+$X$ は数・点・数列の番号・**分割**のどれでもよい。
+
+- **計算**: $\delta=2^{-1},2^{-2},\ldots$ ごとに、$\lvert q-q_0\rvert<\delta$ の $X$ をいろいろ作って $E$ の広がり $[\min,\max]$ を取る。広がりが 1 点に縮めば収束、
+  縮まなければ「近づき方で違う」。パネルには $\delta$ ごとの広がりの帯を描く
+- **数の $q$**: $\lim_{x^2+y^2\to0}$・$\lim_{\lVert x\rVert\to\infty}$ は、$q=q_0+\delta$ の面の上の点を取る。$\lim_{a_n\to0}$ は $a_n$ がその近くに入る番号 $n$
+  （$a_n\to0$ とならない数列なら「$a_n$ は 0 に近づきません」）
+- **分割の $q$**: $\lvert\Delta\rvert\to0$（$d(\Delta)$・$\lVert\Delta\rVert$・$\max_k\Delta x_k$ も同じ）は、等分・片寄り・乱数の分割を作り、代表点は次の 2 通りを**分けて**出す
+  1. **この行の選び方のまま**（$\zeta$ の規則を新しい分割に使う。手で選んだものは割合で）→ 値
+  2. **どんな選び方でも**: 上の和と下の和が同じ値に近づくか → 「どの選び方でも同じ（リーマン積分できる）」「選び方で 0 から 1 まで変わる（リーマン積分できない）」
+- 真偽の強さは今の極限と同じ書き分け（数値判定・証明ずみ）。上の和・下の和が区間演算で挟めれば「証明ずみ」
+- $n\to\infty$ と $\lvert\Delta\rvert\to0$ は別のもの。例: $[0,\frac12]$ を割らずに残りだけを $n$ 等分すると $n\to\infty$ でも $\lvert\Delta\rvert=\frac12$。
+  $x^2$ の左端の和は $\frac7{24}$ に近づき、$\frac13$ にならない（サンプルにする）
+
+### 2.5 リーマン和
+
+- $R(f,\Delta,\zeta)=\sum_{k=1}^n f(\zeta_k)(x_k-x_{k-1})$。$R$・$S$ が決めていない名前で、2 つ目が分割のときだけ。$\zeta$ を省くと左端
+- 上の和 $\overline S(f,\Delta)$・$U(f,\Delta)$、下の和 $\underline S(f,\Delta)$・$s(f,\Delta)$・$L(f,\Delta)$（名前を決めていなければ）。$\sup$・$\inf$ は今の `sup`・`inf` の計算
+- スティルチェス: $R(f,\Delta,\zeta;g)=\sum f(\zeta_k)(g(x_k)-g(x_{k-1}))$ と $\int_a^bf\,dg$・$\int_0^1x\,d(x^2)$。跳びのある $g$（$\lfloor x\rfloor$）も
+- **Σ で書いたものも同じ絵**: $\sum_{k=1}^nf(\zeta_k)\Delta x_k$ の形を見つけたら、短冊の絵を出す（値は今までの Σ の計算）
+- **絵**: 短冊（符号で色分け）・代表点の ●（つかむと高さが変わる）・上の和と下の和の帯。値の行の下に $n$・$\lvert\Delta\rvert$・$\int$ との差
+- **小さなグラフ**: $\lvert\Delta\rvert$ を横、和を縦に、分割を細かくしたときの点（選び方ごとの色）。$\int$ の値の線に集まる
+- 今の ⚙「∫ 積分を描く」の短冊（左・右・中点・台形・シンプソン）は残し、「この和を行にする」のボタンで $\Delta$・$\zeta$・$R$ の 3 行を足す
+
+### 2.5a 本来の形（2026-12-22 に利用者が足すよう頼んだ）
+
+$R(f,\Delta,\zeta)$ は短く書けるが、何を足しているかが見えず、2 重積分・線積分・面積分では「ただの積分」と区別がつかない。**本来の形（$\sum$ と関数で書いた形）を出し、本来の形を入れても同じに働く**ようにする。
+
+**(a) 出す**: $R$・$U$・$L$ の行の値の所（厳密値の欄）に、次の順で並べる。前の段と同じになる段は省く。
+
+| 段 | 例（$f=x^2$、$[0,1]$ の $n=4$ 等分・右端） |
+|---|---|
+| 1. 本来の形 | $\sum_{k=1}^{4}f(\zeta_k)(x_k-x_{k-1})$ |
+| 2. 分割と代表点の一般項を入れた形 | $\sum_{k=1}^{4}\left(\frac k4\right)^2\cdot\frac14$ |
+| 3. 閉じた形・厳密値 | $\frac{(n+1)(2n+1)}{6n^2}$（$n$ がスライダーのとき）・$\frac{15}{32}$ |
+| 4. 数 | $0.46875$ |
+
+- **代表点の一般項**: 選び方が規則なら $\zeta_k=x_{k-1}$（左端）・$x_k$（右端）・$\frac{x_{k-1}+x_k}2$（真ん中）・$(1-\theta)x_{k-1}+\theta x_k$（割合）と、
+  分割の一般項も決まっていれば $k$ の式（真ん中・等分なら $\zeta_k=a+\frac{(2k-1)(b-a)}{2n}$）。代表点の行 $\zeta_k\in[x_{k-1},x_k]$ の値の所にも同じものを出す。
+  手で選んだもの・乱数は一般項が無いので、式を作らず $\zeta=(0.1,0.4,0.9)$ と並べる（多ければ「…」と個数）
+- **どんな数から選んだかを書く**: 選び方に「有理数から」「無理数から」を足す。値の所は $\zeta_k\in\mathbb Q\cap[x_{k-1},x_k]$・$\zeta_k\in[x_{k-1},x_k]\setminus\mathbb Q$ を添える。
+  有理数は、区間の内側で分母がいちばん小さい分数（毎回同じ）を選び $\zeta_1=\frac14$ のように分数で出す。無理数は「有理数 ＋ 小さい $\sqrt2$ の倍数」の形で持つ。
+  $\mathbf1_{\mathbb Q}(\zeta_k)$ は、小数でなく**この由来**で決める（有理数から → $1$、無理数から → $0$）。$\mathbb Q$ のほかの集合（$\zeta_k\in A\cap[x_{k-1},x_k]$）でも、行に書いた集合をそのまま出す。空なら誤り
+- 任意の選び方（2.3a）では、1 段目の下に $\zeta_k\in[x_{k-1},x_k]$（任意）と書き、範囲を出す
+- $U$・$L$ は $\sum_k\sup_{[x_{k-1},x_k]}f\cdot(x_k-x_{k-1})$ の形。上がるだけ・下がるだけの $f$ なら、$\sup$ の所を端の値に置き換えた形も
+- 長い式は欄の中で横に送る（行の高さを変えない。`docs/ui-layout.md`）。式はコピーでき、「この形を行にする」で下の行に入る
+
+**(b) 入れる**: 本来の形で書いた行も、$R$ と同じ絵・⚙・極限の判定になる。値は、いつも今までの $\sum$ の計算（読み取りで値を変えない）。
+
+| 書いた形 | 読み取り |
+|---|---|
+| $\sum_{k=1}^nf(\zeta_k)(x_k-x_{k-1})$・$\sum f(\zeta_k)\Delta x_k$ | 名前から分割と代表点が決まる |
+| $\sum_{k=1}^nf\!\left(a+\frac{k(b-a)}n\right)\frac{b-a}n$・$\sum_{k=0}^{n-1}\ldots$・$\frac1n\sum_{k=1}^nf(\frac kn)$ | 等分。$f$ の中身から右端・左端・真ん中を決める |
+| $\sum_{k=1}^n\left(\frac kn\right)^2\frac1n$・$\sum_{k=1}^n\frac n{n^2+k^2}$ | $\frac kn=x$・$\frac1n=dx$ と見て $f$ を作る。読み方が 1 つに決まらないので「$[0,1]$ の $x^2$ のリーマン和とも読めます」と**勧めるだけ**で、押したら短冊を描く |
+| 上の形に $\lim_{n\to\infty}$・$\lim_{\lvert\Delta\rvert\to0}$ | 値の所に $=\int_0^1x^2\,dx=\frac13$ と、積分の形も出す |
+
+- 読み取った後は、$\sum_k f(\zeta_k)(x_k-x_{k-1})$ に戻した式を元の式と**数で比べて**確かめる（$n$ を 3 つ。合わなければ読み取らない）
+- 幅が代表点と合わない和（$\sum f(\zeta_k)(x_{k+1}-x_k)$ で $\zeta_k\in[x_{k-1},x_k]$ など）はリーマン和と言わず、「代表点が区間の外です」と知らせる
+
+**(c) 次元と種類を広げる**: 足すものを「関数の値 × 小片の大きさ」と見て、小片の種類だけを替える。どれも本来の形で入れても、$R$ で短く書いてもよい。
+
+| 種類 | 本来の形 | 短い書き方 |
+|---|---|---|
+| $n$ 重 | $\sum_{i}\sum_{j}f(\xi_i,\eta_j)\,\Delta x_i\Delta y_j$（3 重以上も） | $R(f,\Delta_1\times\Delta_2,\zeta)$ |
+| スティルチェス | $\sum_kf(\zeta_k)(g(x_k)-g(x_{k-1}))$ | $R(f,\Delta,\zeta;g)$ |
+| 線積分（長さ） | $\sum_kf(\gamma(\tau_k))\,\lVert\gamma(t_k)-\gamma(t_{k-1})\rVert$ | $R(f,\Delta,\tau;\gamma)$ |
+| 線積分（ベクトル場） | $\sum_kF(\gamma(\tau_k))\cdot(\gamma(t_k)-\gamma(t_{k-1}))$ | $R(F,\Delta,\tau;\gamma)$ |
+| 面積分 | $\sum_{i,j}f(S(\sigma_i,\tau_j))\,\lVert S_u\times S_v\rVert\Delta u_i\Delta v_j$ | $R(f,\Delta_1\times\Delta_2,\zeta;S)$ |
+| 流束 | $\sum_{i,j}F(S)\cdot(S_u\times S_v)\,\Delta u_i\Delta v_j$ | $R(F,\Delta_1\times\Delta_2,\zeta;S)$ |
+| 曲空間・$m$ 次元 | $\sum f(\Phi(\zeta))\sqrt{\det(J_\Phi^{\mathsf T}J_\Phi)}\,\Delta u_1\cdots\Delta u_m$ | $R(f,\Delta_1\times\cdots\times\Delta_m,\zeta;\Phi)$ |
+
+- 作りは最後の行の 1 つ（写像 $\Phi:\mathbb R^m\to\mathbb R^N$ と箱の分割）。$\Phi$ が恒等なら $n$ 重、$m=1$ なら線、$m=2$ なら面。種類ごとの計算を別々に書かない
+- $R$ の種類は、$f$ の値（数・ベクトル）・分割の数・4 つ目の成分の数で決まる。決まったものを本来の形で値の所に出すので、何の和かが分かる。合わない組は「$f$ は 2 変数ですが、分割は 1 つです」と誤り
+- **面は内接する三角形の面積で足さない**: 細かくしても面積に近づかないことがある（シュワルツの提灯）。接する平行四辺形（上の形）で足す。線は弦の長さでよい
+- **絵**: 2 重は柱、線は曲線の上の弦と、曲線の上に立てた短冊、面は接する小片（色が $f$ の値）、流束は小片の法線の矢印と柱。$m\ge3$ は値と式だけ（3 重で恒等なら小さな箱）
+- $\int$ の側（$\iint_D$・$\int_C$・$\iint_S$）の ⚙ にも「本来の形を出す」を置き、対応する和の行を足せる
+
+**手で計算した答え**
+
+| 式 | 答え |
+|---|---|
+| $x^2$・$[0,1]$・$n$ 等分の右端・真ん中 | $\frac{(n+1)(2n+1)}{6n^2}$・$\frac13-\frac1{12n^2}$ |
+| $x^2$・$\Delta=[0,0.3,0.5,1]$・「有理数から」（$\zeta=\frac14,\frac13,\frac23$） | $\frac{0.3}{16}+\frac{0.2}9+\frac{4\cdot0.5}9=0.263194\ldots$ |
+| $\mathbf1_{\mathbb Q}$・$[0,1]$・「有理数から」「無理数から」 | $1$・$0$ |
+| $\lim_{n\to\infty}\sum_{k=1}^n\frac n{n^2+k^2}$ | $\int_0^1\frac{dx}{1+x^2}=\frac\pi4$ |
+| $x^2y$・$[0,1]^2$・$2\times2$ の右端 | $0.625\cdot0.75=0.46875$（積分は $\frac16$） |
+| $f=1$・$\gamma=(\cos t,\sin t)$・$[0,\pi]$・4 等分 | $8\sin\frac\pi8=3.06146\ldots$（$\pi$ へ） |
+| $F=(-y,x)$・単位円の 1 周・$n$ 等分・左端 | $n\sin\frac{2\pi}n$（$n=4$ で $4$、$2\pi$ へ） |
+| $f=1$・単位球面・$\theta$ を 2 等分の真ん中（$\varphi$ は何等分でも） | $\sqrt2\,\pi^2=13.9577\ldots$（$4\pi$ へ） |
+| $f=1$・$S^3$・3 つの角を 2 等分ずつの真ん中 | $\frac{\sqrt2}2\pi^3=21.925\ldots$（$2\pi^2$ へ） |
+
+### 2.6 測度
+
+- **値**: 絶対連続の部分（密度 $g(x)\,dx$）＋点の重み $\sum c_i\delta_{a_i}$＋数える測度、の和。1 次元と 2 次元。写した測度（像）・制限・積はこの形に直せるものは直し、
+  直せなければ $\mu(f^{-1}(A))$ で計算する
+- **書き方**: $\mu=2\lambda+3\delta_1$、$d\mu=e^{-x}\,dx$、$\mu(A)=\int_Ae^{-x}dx$、$\mu=\#$（数える）、$\mu((a,b])=F(b)-F(a)$、$\mu=\sum_{n=1}^\infty2^{-n}\delta_{1/n}$、
+  $\mu=f_*\lambda$・$\mu=\lambda\circ f^{-1}$、$\mu|_A$、$\mu\times\nu$。乱数 $X$ の分布 $P_X$ も測度
+- $\lambda(A)$・$m(A)$・$\mu(A)$ は、その名前を決めていなければルベーグ測度（1 次元の集合なら長さ、2 次元なら面積、3 次元なら体積）。「長さで測りました（$\mu$ を決めていないとき）」と知らせる
+- $\delta_a$（$a$ が数・点・名前）は点 $a$ の重み。クロネッカーの $\delta_{ij}$・差分 $\delta_x f$・決めてある名前の読み方は変えない
+- **測れる集合**: `line_set` の区間の和（厳密な端はそのまま。$\frac{2\pi}3$ の形で出す）、有限・可算の集合（$\mathbb Q\cap[0,1]$ は 0、「可算なので」と理由）、不等式の領域、$f^{-1}(B)$、
+  $\cup\cap\setminus$ と番号つきの $\bigcup_n$。描けない $\mathbb Q$ でも測度は出る
+- $f^{-1}(B)$ は集合の値にする（$B$ が集合のとき。$f^{-1}(x)$ の逆関数の読み方は変えない）
+- **絵**: 測度の行は、密度の曲線の下を塗り、点の重みは棒と ●（高さが重み）。$\mu(A)$ の行は、$A$ と、その上の部分だけを塗る
+- 値が $\infty$ のときは $\infty$ と出す
+
+### 2.7 ルベーグ積分
+
+- $\int_Af\,d\mu=\int_Af^+d\mu-\int_Af^-d\mu$。どちらも有限なら値。片方だけ $\infty$ なら $\pm\infty$。両方 $\infty$ なら「ルベーグ積分できません（正の部分も負の部分も ∞）」
+- $\int_A f\,d\lambda$ と、$dx$ の書き方の違い: $\int_0^\infty\frac{\sin x}x\,dx$ は今までどおり広義積分の $\frac\pi2$、$\int_{(0,\infty)}\frac{\sin x}x\,d\lambda$ は「できません」
+- **測度 0 は消える**: $\int_{[0,1]}\mathbf1_{\mathbb Q}\,d\lambda=0$、$f$ を可算個の点で変えても同じ。$\{f\ne g\}$ の測度が 0 なら $f=g$ a.e. を真と判定する
+- **値域を刻む和**（これが定義の絵）: 値域の分割 $\Delta$（2.2 と同じ値。縦の軸に置く）で $\sum_ky_{k-1}\,\mu(f^{-1}([y_{k-1},y_k)))$。
+  絵は横の帯ごとに 1 色で、その値を取る $x$ の集まりを軸の上に同じ色で塗る。$y_k$ をつかむと動く。▶ で刻みを倍に
+- **層の積み重ね**: $\int f\,d\mu=\int_0^\infty\mu(\{f>t\})\,dt$。$y=\mu(\{f>x\})$ を曲線の行として描ける
+- 使える値: $\lVert f\rVert_{L^p(\mu)}$・$\operatorname{ess\,sup}$。写した測度では $\int g\,d(f_*\mu)=\int g\circ f\,d\mu$ を両辺で確かめられる
+
+### 2.7a この分野の道具（2026-12-22 に利用者が足すよう頼んだ: 「上積分・下積分など、そういう分野のものも」）
+
+どれも行の値・式の中の値として使え、なるべく絵を付ける。
+
+| 道具 | 書き方 | 決まり | 作るステップ |
+|---|---|---|---|
+| 上積分・下積分 | $\overline{\int_a^b}f\,dx$・$\underline{\int_a^b}f\,dx$、$\overline{\int}_a^b$、$\inf_\Delta U(f,\Delta)$・$\sup_\Delta L(f,\Delta)$ | 上の和の下限・下の和の上限。等しければ「リーマン積分できる（値 …）」、違えば差も。絵は上の和と下の和の帯が $\lvert\Delta\rvert$ を細かくして閉じていく様子 | RL4 |
+| 振れ幅 | $\omega_f([a,b])=\sup f-\inf f$・$\omega_f(x)$（点での振れ幅）、$\sum\omega_k\Delta x_k$ | $\sum\omega_k\Delta x_k=U-L$ | RL4 |
+| 有界変動・全変動 | $V_a^b(f)$・$\int_a^b\lvert df\rvert$、正の変動・負の変動 | 分割ごとの $\sum\lvert f(x_k)-f(x_{k-1})\rvert$ の上限。なめらかなら $\int\lvert f'\rvert$、跳びは跳びの大きさを足す。∞ もある | RL4 |
+| ダルブー・スティルチェス | $\overline{\int}f\,dg$・$\underline{\int}f\,dg$ | $g$ が増えるとき | RL4 |
+| 外測度・内測度 | $\mu^*(A)$・$\mu_*(A)$（$\lambda^*$・$m^*$ も） | 開いた区間で覆う長さの下限・中に入る閉集合の上限。被覆の絵（マス目の絵は FV13 の `cells`）。測れる集合では等しい | RL2 |
+| ジョルダン外容積・内容積 | $\overline J(A)$・$\underline J(A)$、$\operatorname{outercontent}$・$\operatorname{innercontent}$ | **有限個**の区間（長方形）で外と内から。$\mathbb Q\cap[0,1]$ は外 1・内 0（外測度は 0）。この違いを 1 行で言う | RL2 |
+| 不連続点の集合 | $D_f$・$\operatorname{disc}(f)$ | 集合の値。「測度 0 ⇔（有界なら）リーマン積分できる」を行の知らせに | RL5 |
+| 上極限・下極限の集合 | $\limsup_{n\to\infty}A_n$・$\liminf_{n\to\infty}A_n$ | $\bigcap_n\bigcup_{k\ge n}A_k$・$\bigcup_n\bigcap_{k\ge n}A_k$ | RL2 |
+| 本質的な上限・$L^p$ ノルム | $\operatorname{ess\,sup}f$・$\lVert f\rVert_{L^p}$・$\lVert f\rVert_\infty$ | 測度 0 の所を見ない | RL5 |
+| 収束の種類 | $f_n\to f$ を各点・一様・a.e.・測度・$L^p$ で見比べる表 | $\sup\lvert f_n-f\rvert$・$\mu(\{\lvert f_n-f\rvert>\varepsilon\})$・$\lVert f_n-f\rVert_p$ の 3 つの数を $n$ について並べる | RL7 |
+
+手で計算した答え: $\mathbf1_{\mathbb Q}$ の $[0,1]$ は上積分 $1$・下積分 $0$。$x\,\mathbf1_{\mathbb Q}(x)$ の $[0,1]$ は $\frac12$・$0$（ルベーグ積分は $0$）。$x^2$ は両方 $\frac13$。
+$\omega_{\mathbf1_{\mathbb Q}}(x)=1$、$\omega_{\operatorname{sgn}}(0)=2$、$x^2$ の $\Delta=[0,0.3,0.5,1]$ で $\sum\omega_k\Delta x_k=0.577-0.143=0.434$。
+$V_0^{2\pi}(\sin)=4$、$V_{-1}^1(\operatorname{sgn})=2$、$V_0^3(\lfloor x\rfloor)=3$、$V_0^1(x\sin\frac1x)=\infty$。
+$A_n=[0,1+\frac{(-1)^n}2]$: $\limsup A_n=[0,\frac32]$・$\liminf A_n=[0,\frac12]$。$\operatorname{ess\,sup}\mathbf1_{\mathbb Q}=0$（$\sup$ は $1$）。
+
+### 2.8 手で計算した答え（テストに使う）
+
+$f(x)=x^2$、$\Delta=[0,0.3,0.5,1]$、$\zeta=[0.1,0.4,0.9]$:
+
+| 式 | 答え |
+|---|---|
+| $R(f,\Delta,\zeta)$ | $0.01\cdot0.3+0.16\cdot0.2+0.81\cdot0.5=0.44$ |
+| 上の和・下の和 | $0.577$・$0.143$ |
+| $\lvert\Delta\rvert$・$\Delta x_2$ | $0.5$・$0.2$ |
+| 4 等分の右端・真ん中 | $0.46875$・$0.328125$ |
+| $\lim_{\lvert\Delta\rvert\to0}R(f,\Delta,\zeta)$ | $\frac13$（どの選び方でも） |
+| $\mathbf1_{\mathbb Q}$ の $[0,1]$ の上の和・下の和 | いつも $1$・$0$（リーマン積分できない） |
+| $\frac1{\sqrt x}$ の $(0,1]$ | 上の和は $\infty$。広義積分・ルベーグ積分は $2$ |
+| $\int_0^1x\,d(x^2)$・$\int_0^2x\,d\lfloor x\rfloor$ | $\frac23$・$3$ |
+| $\lambda([0,2]\cup[3,4])$ | $3$ |
+| $\lambda(\{x\in[0,2\pi]\mid\sin x>\frac12\})$ | $\frac{2\pi}3$ |
+| $\mu=2\lambda+3\delta_1$: $\mu([0,1])$・$\mu([0,1))$・$\int_{[0,1]}x^2d\mu$ | $5$・$2$・$\frac{11}3$ |
+| $\#(\{1,2,5\})$・$\int_{\mathbb N}\frac1{n^2}\,d\#$（$n\ge1$） | $3$・$\frac{\pi^2}6$ |
+| $\nu=f_*(\lambda|_{[0,1]})$: $\nu([0,\frac14])$・$\int y\,d\nu$ | $\frac12$・$\frac13$ |
+| $x^2$ を $[0,1]$ で、値域を $[0,\frac14,1]$ で刻む: 下・上 | $\frac18$・$\frac58$ |
+| $\lambda(\{x\in[0,1]\mid x^2>t\})$ | $1-\sqrt t$（$0\le t\le1$） |
+
+### 2.9 壊さないもの
+
+- 今の $\int\cdots dx$ の値と絵・$\Delta_xf$・$\nabla$・$\delta_{ij}$・`L=[…]` の番号・$f^{-1}(x)$・`x∈A` の真偽。row_digest で、サンプルの行が 1 つも変わらないことを確かめる
+- $\mu$・$\lambda$・$\delta$・$R$・$S$・$U$・$L$・$s$・$m$・$\Delta$・$\zeta$ のスライダーや定義があれば、いつもそちら
+
+## 3. 決めてもらうこと
+
+| # | 決めること | おすすめ | 決まり |
+|---|---|---|---|
+| D1 | $\lim_{\lvert\Delta\rvert\to0}R(f,\Delta,\zeta)$ の値 | 行の $\zeta$ の選び方での値を出し、「どの選び方でも同じか」を一緒に言う（2.4） | おすすめどおり（2026-12-22、利用者） |
+| D2 | $c\in[0,1]$（$c$ が決まっていない）の行 | 「1 つ選ぶ」の行にする（2.3） | おすすめどおり（2026-12-22、利用者） |
+| D3 | $\int_0^1\mathbf1_{\mathbb Q}(x)\,dx$（$dx$ で書いたとき） | 0 と出し、「リーマン積分では値がありません」と添える | おすすめどおり（2026-12-22、利用者） |
+| D4 | 1/3 までの順番 | この文書を先にし、FV12・FV15・SN16・SN18 と軸の縮尺（FV23a）は後に回す | おすすめどおり（2026-12-22、利用者） |
+
+## 4. ステップ
+
+| ステップ | 中身 | 前提 | 担当 |
+|---|---|---|---|
+| **RL0** | 口: `latex.ts` の読み（$\Delta$ の名前・$\lvert\Delta\rvert$・$d(\Delta)$・$R(f,\Delta,\zeta)$・$c\in A$ の行・$\mu(A)$・$d\mu$・$\delta_a$・$f^{-1}(B)$・$f_*\mu$・$d(x^2)$・2.7a の $\overline{\int_a^b}$・$\underline{\int_a^b}$・$\omega_f$・$V_a^b$・$\mu^*$・$\mu_*$・$\overline J$・$\underline J$・集合の $\limsup$・$\liminf$）と、4 つのファイルの空の形・表の行・⚙ の口・キーボードの欄「分割と測度」。**分割の値（2.2）まで作る** | — | A |
+| **RL1** | 選んだ元と、余った番号を並べる（2.3）、任意の選び方の値と $\sup_\zeta$・$\inf_\zeta$（2.3a。読みの足りない所は `latex.ts` に足してよい） | RL0 | A |
+| **RL2** | 測度の値と $\mu(A)$・$f^{-1}(B)$（2.6）と、外測度・内測度・ジョルダン容積・集合の上極限・下極限（2.7a） | RL0 | A |
+| **RL3** | 量が近づく極限: 数・点・数列の番号（2.4 の前半） | RL0 | A |
+| **RL4** | リーマン和・上の和・下の和・スティルチェス（2.5）と、上積分・下積分・振れ幅・全変動（2.7a）、任意の $\zeta$ での範囲と判定（2.3a）、**本来の形を出す・入れる**（2.5a の (a)・(b)） | RL1 | A |
+| **RL5** | ルベーグ積分の値・a.e.・$L^p$・ess sup・不連続点の集合（2.7・2.7a） | RL2 | A |
+| **RL6** | $\lvert\Delta\rvert\to0$（2.4 の後半）と、選び方で違うことの絵、任意の $\zeta$ の極限の判定を厳密値の所に（2.3a） | RL3, RL4 | A |
+| **RL7** | 値域を刻む絵・層の積み重ね・測度の絵・収束の種類の表（2.7・2.7a） | RL5 | B |
+| **RL9** | $n$ 重・線・面・$m$ 次元のリーマン和（2.5a の (c)）。RL6 が先に入っていれば $\lvert\Delta\rvert\to0$ も | RL4 | A |
+| **RL8** | サンプル（下）・README・キーボードの確かめ・区切り | 全部 | 本体 |
+| 後の組 | ラドン・ニコディムの $\frac{d\nu}{d\mu}$・収束定理の見比べ | | |
+
+RL1・RL2・RL3 は同時に進める。RL4 と RL5、RL6・RL7・RL9 も同時に進める。
+
+**サンプル**（RL8。自分の題材で）: 今の「測度とルベーグ積分」の 23 個のうち、∫ だけで書いてある短冊・単関数・逆像・指示関数・数え上げの例を、$\Delta$・$\zeta$・$\mu$ を使う形に**書き直す**。
+足すもの: 代表点を手で動かす和／上の和と下の和で挟む／選び方で値が変わる関数／$n\to\infty$ なのに $\lvert\Delta\rvert$ が縮まない分割／階段の $g$ のスティルチェス積分／
+横に刻む和と縦に刻む和を並べる／分布関数と層の積み重ね／点の重みと密度を混ぜた測度／写した測度／平均値の定理の $c$／円の上だけを動く点／標本点の選び方で変わる補間／上積分と下積分の間／任意の代表点で動く値の帯が、分割を細かくすると 1 点に閉じる・閉じない／外容積 1・外測度 0 の集合／全変動が上り下りの合計になること／本来の形で書いた和と $R$ を並べる／有理数だけ・無理数だけから選ぶ $\mathbf1_{\mathbb Q}$／柱で足す 2 重の和／弦で足す線積分／球面を小片で足す／内接する三角形では面積に近づかない円柱。
+
+### 各ステップで守ること
+
+- 数に上限を付けない（時間で区切って続きを計算する）。黙って違う答えを出さない: 分からなければ「数値では決められません」
+- テストは 2.8 の答えを先に書く。自分の例も 5 つ以上、手で計算して足す
+- `Δ`・`μ` などの名前を決めてある行がある図では、今までの読み方のまま
+
+## 5. ほかの計画との関係
+
+- 文書 2 の X5（→ の左が式の極限）: `@mlim` の形と「行き先ごと」のパネルを使う
+- 文書 12（積分の見せ方）: 短冊・色・幕はそのまま。文書 25 の FV13（マス目で測る `cells`）は外と内から挟む絵で、測度の行から勧める
+- 文書 26: 集合・所属・$\sup$・$\inf$。SN16（番号ごとの集合）は余った番号の決まり（2.3）を使う側になる

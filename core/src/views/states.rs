@@ -1121,7 +1121,7 @@ impl Start {
             };
         }
         let at = plane.point(path, path.origin);
-        write.iter().any(|w| *w != Write::None).then(|| InputPoint { at: row.place(&at), write })
+        write.iter().any(|w| *w != Write::None).then(|| InputPoint { at: row.place(&at), write, within: None })
     }
 }
 

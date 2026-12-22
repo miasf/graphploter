@@ -28,6 +28,8 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'frame', feature: 'frame', args: ['\\gamma', 'a'], ja: '曲線 γ の t = a での動く標構と接触円' },
   { name: 'spectrum', feature: 'signal', args: ['f'], ja: '関数 f のスペクトル（周波数ごとの大きさ）' },
   { name: 'table', feature: 'table', args: ['c', 'm', 'n'], ja: '番号の関数 c(i, j) の表を色のマス目で（table(f, N) は 1〜N を並べる）' },
+  { name: 'partition', feature: 'partition', args: ['[0,1]', 'n'], ja: '区間を n 個に等分した分割（partition(0, 0.3, 1) は点を並べたもの）' },
+  { name: 'mesh', feature: 'partition', args: ['\\Delta'], ja: '分割 Δ の一番広い幅（|Δ|・‖Δ‖・d(Δ) と同じ）' },
   { name: 'cells', feature: 'cells', args: ['S', 'h'], ja: '図形 S を 1 辺 h のマスで測る（中のマスと境目のマス）' },
 ]
 
@@ -39,6 +41,8 @@ export interface ViewKey {
   /** 入れる LaTeX（#? は空欄） */
   insert: string
   ja: string
+  /** 長押しの候補 */
+  variants?: readonly { label: string; insert: string; ja: string }[]
 }
 
 /** 命令のキー（空欄は引数の数だけ） */
@@ -67,8 +71,102 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   command('表', 'table'), command('表', 'cells'),
   { group: '表', feature: 'table', label: 'ℤ²の点', insert: '\\left\\{\\left(x,y\\right)\\in\\mathbb{Z}^2\\mid x^2+y^2=25\\right\\}', ja: '条件に合う整数の点' },
   { group: '表', feature: 'grid', label: 'aₙ₊₁(i,j)', insert: 'a_{n+1}\\left(i,j\\right)=a_n\\left(i-1,j\\right)+a_n\\left(i+1,j\\right)', ja: '格子の漸化式（初めの段は a_0(i, j) = …）' },
+  { group: '分割と測度', feature: 'partition', label: 'Δ', insert: '\\Delta', ja: '分割の名前 Δ（Δ=[0,0.3,1] で決める。点は x_k、幅は Δx_k）' },
+  command('分割と測度', 'partition'), command('分割と測度', 'mesh'),
+  { group: '分割と測度', feature: 'choice', label: 'ζₖ∈', insert: '\\zeta_k\\in\\left[x_{k-1},x_k\\right]', ja: '小区間ごとに 1 つ選んだ点（代表点）ζ_k' },
+  { group: '分割と測度', feature: 'riemann', label: 'R(f,Δ,ζ)', insert: 'R\\left(f,\\Delta,\\zeta\\right)', ja: 'リーマン和 Σ f(ζ_k)Δx_k（関数・分割・代表点）' },
+  { group: '分割と測度', feature: 'netlimit', label: 'lim|Δ|→0', insert: '\\lim_{\\left|\\Delta\\right|\\to0}#?', ja: '一番広い幅を 0 に近づけた極限' },
+  { group: '分割と測度', feature: 'measure', label: 'μ(A)', insert: '\\mu\\left(#?\\right)', ja: '集合の測度（決めていなければ長さ・面積）' },
+  { group: '分割と測度', feature: 'measure', label: '∫f dμ', insert: '\\int_{#?}#?\\,d\\mu', ja: '測度 μ での積分（ルベーグ積分）' },
+  { group: '分割と測度', feature: 'measure', label: 'δₐ', insert: '\\delta_{a}', ja: '点 a だけに重み 1 を置いた測度' },
+  { group: '分割と測度', feature: 'measure', label: 'f⁻¹(A)', insert: 'f^{-1}\\left(A\\right)', ja: '逆像: f の値が A に入る x の集合' },
+  { group: '分割と測度', feature: 'partition', label: '𝟏_A', insert: '\\mathbf{1}_{A}\\left(x\\right)', ja: '指示関数: x が集合 A に入れば 1、入らなければ 0' },
   { group: '系', feature: 'states', label: "q′,p′", insert: "q'=p,p'=-\\sin q", ja: '好きな文字の微分方程式の系' },
   { group: '系', feature: 'family', label: '族', insert: '\\left\\{\\left(t,kt\\right)\\mid0\\le t\\le1,k\\in\\left\\{0,\\dots,12\\right\\}\\right\\}', ja: '番号 k で並べた曲線の族' },
+  // 商と数の集合（文書 27 の NQ6）。1 段の幅 9 にちょうど 3 段なので、足すときは長押しに
+  {
+    group: '商', feature: 'quotient', label: 'ℝ/ℤ', insert: '\\mathbb{R}/#?\\mathbb{Z}', ja: '数直線を整数倍だけずらして重ねた円 ℝ/Lℤ（空欄は周の長さ L。長押しで ℚ/ℤ・ℝ/ℚ）',
+    variants: [
+      { label: 'ℚ/ℤ', insert: '\\mathbb{Q}/\\mathbb{Z}', ja: '1 で割った余りが同じ有理数を 1 点に' },
+      { label: 'ℝ/ℚ', insert: '\\mathbb{R}/\\mathbb{Q}', ja: '割る側が数直線に詰まっている商' },
+    ],
+  },
+  {
+    group: '商', feature: 'quotient', label: 'ℝ²/ℤ²', insert: '\\mathbb{R}^2/\\mathbb{Z}^2', ja: '平面を格子で割ったトーラス（長押しで、格子を ⟨ ⟩ の中の 2 つのベクトルで書く形・1 方向だけで割った円柱）',
+    variants: [
+      { label: 'ℝ²/⟨u,v⟩', insert: '\\mathbb{R}^2/\\left\\langle\\left(#?,#?\\right),\\left(#?,#?\\right)\\right\\rangle', ja: '2 つのベクトルの格子で割ったトーラス' },
+      { label: '円柱', insert: '\\mathbb{R}^2/\\left(\\mathbb{Z}\\times\\left\\{0\\right\\}\\right)', ja: '横の向きだけで割った円柱' },
+    ],
+  },
+  { group: '商', feature: 'quotient', label: 'ℂ/Λ', insert: '\\mathbb{C}/\\left(\\mathbb{Z}+#?\\mathbb{Z}\\right)', ja: '複素平面を格子 ℤ + τℤ で割ったトーラス（空欄は τ。虚部が 0 でない数）' },
+  {
+    group: '商', feature: 'quotient', label: 'ℤ/nℤ', insert: '\\mathbb{Z}/#?\\mathbb{Z}', ja: 'n で割った余りの円（長押しで 2 つの積・整数の格子で割った商）',
+    variants: [
+      { label: 'ℤ/m×ℤ/n', insert: '\\mathbb{Z}/#?\\mathbb{Z}\\times\\mathbb{Z}/#?\\mathbb{Z}', ja: '余りの円 2 つの積' },
+      { label: 'ℤ²/⟨u,v⟩', insert: '\\mathbb{Z}^2/\\left\\langle\\left(#?,#?\\right),\\left(#?,#?\\right)\\right\\rangle', ja: '整数の点を、整数の格子で割った商' },
+    ],
+  },
+  {
+    group: '商', feature: 'quotient', label: '[a]', insert: '\\left[#?\\right]_{\\mathbb{R}/#?\\mathbb{Z}}', ja: '商の点 [a]（類）。下付きは商の式か、T = ℝ/ℤ のように付けた名前（長押しで平面の点の類・2 つの類の比べ）',
+    variants: [
+      { label: '[(a,b)]', insert: '\\left[\\left(#?,#?\\right)\\right]_{\\mathbb{R}^2/\\mathbb{Z}^2}', ja: 'トーラスの点 [(a, b)]' },
+      { label: '[a]=[b]', insert: '\\left[#?\\right]_{\\mathbb{R}/\\mathbb{Z}}=\\left[#?\\right]_{\\mathbb{R}/\\mathbb{Z}}', ja: '2 つの点が同じ類かを答える（下付きは同じ商）' },
+    ],
+  },
+  { group: '商', feature: 'quotient', label: 'd([a],[b])', insert: 'd\\left(\\left[#?\\right]_{\\mathbb{R}/\\mathbb{Z}},\\left[#?\\right]_{\\mathbb{R}/\\mathbb{Z}}\\right)', ja: '商の上の 2 点の平らな距離と最短の道（下付きは同じ商）' },
+  { group: '商', feature: 'quotient', label: '[(t,kt)]', insert: '\\left[\\left(t,#?t\\right)\\right]_{\\mathbb{R}^2/\\mathbb{Z}^2}', ja: 'トーラスに巻き付く直線（空欄は傾き。分数なら閉じる）' },
+  {
+    group: '商', feature: 'quotient', label: '帯を貼る', insert: '\\left[0,1\\right]\\times\\left[-1,1\\right]/\\left(\\left(0,t\\right)\\sim\\left(1,-t\\right)\\right)', ja: '帯の左右の辺を逆向きに貼ったメビウスの帯（長押しで同じ向きの円柱・線分の両端）',
+    variants: [
+      { label: '同じ向き', insert: '\\left[0,1\\right]\\times\\left[-1,1\\right]/\\left(\\left(0,t\\right)\\sim\\left(1,t\\right)\\right)', ja: '同じ向きに貼った円柱' },
+      { label: '線分の端', insert: '\\left[0,1\\right]/\\left\\{0,1\\right\\}', ja: '線分の両端を 1 点にした円' },
+    ],
+  },
+  {
+    group: '商', feature: 'quotient', label: '□を貼る', insert: '\\left[0,1\\right]^2/\\left(\\left(0,v\\right)\\sim\\left(1,v\\right),\\left(u,0\\right)\\sim\\left(u,1\\right)\\right)', ja: '正方形の向かい合う辺を貼ったトーラス（長押しで、上下が逆向きのクラインの壺・どちらも逆向きの射影平面）',
+    variants: [
+      { label: '壺', insert: '\\left[0,1\\right]^2/\\left(\\left(0,v\\right)\\sim\\left(1,v\\right),\\left(u,0\\right)\\sim\\left(1-u,1\\right)\\right)', ja: '上下の辺が逆向き: クラインの壺' },
+      { label: '射影平面', insert: '\\left[0,1\\right]^2/\\left(\\left(0,v\\right)\\sim\\left(1,1-v\\right),\\left(u,0\\right)\\sim\\left(1-u,1\\right)\\right)', ja: 'どちらの組も逆向き: 射影平面' },
+    ],
+  },
+  {
+    group: '商', feature: 'quotient', label: 'S²/±', insert: 'S^2/\\left(p\\sim-p\\right)', ja: '球面の向かい合う点を 1 点にした射影平面（長押しで円周の形）',
+    variants: [{ label: 'S¹/±', insert: 'S^1/\\left(p\\sim-p\\right)', ja: '円周の向かい合う点を 1 点に' }],
+  },
+  {
+    group: '商', feature: 'quotient', label: 'Sⁿ', insert: 'S^{#?}', ja: '単位円周 S¹・単位球面 S²（空欄は 1 か 2。長押しで中の詰まった Dⁿ・円周 2 つの積）',
+    variants: [
+      { label: 'Dⁿ', insert: 'D^{#?}', ja: '区間 [−1, 1] の D¹・単位円板 D²' },
+      { label: 'S¹×S¹', insert: 'S^1\\times S^1', ja: '円周 2 つの積はトーラス' },
+    ],
+  },
+  {
+    group: '商', feature: 'quotient', label: 'D²/∂D²', insert: 'D^2/\\partial D^2', ja: '円板の縁の全部を 1 点にした球面（長押しで正方形の形）',
+    variants: [{ label: '□/∂□', insert: '\\left[0,1\\right]^2/\\partial\\left[0,1\\right]^2', ja: '正方形の縁を 1 点にした球面' }],
+  },
+  {
+    group: '商', feature: 'quotient', label: 'x∼−x', insert: '\\mathbb{R}/\\left(x\\sim-x\\right)', ja: '数直線を 0 で折った半直線（長押しで、1 だけずらす同一視）',
+    variants: [{ label: 'x∼x+1', insert: '\\mathbb{R}/\\left(x\\sim x+1\\right)', ja: 'ずらす同一視は ℝ/ℤ と同じ円' }],
+  },
+  {
+    group: '数の集合', feature: 'numbers', label: 'aℤ+b', insert: '#?\\mathbb{Z}+#?', ja: 'a おきに並ぶ点（長押しで倍数 aℤ・0 から片側だけの aℕ・2 つの間隔の和）',
+    variants: [
+      { label: 'aℤ', insert: '#?\\mathbb{Z}', ja: 'a の倍数' },
+      { label: 'aℕ', insert: '#?\\mathbb{N}', ja: 'a の正の倍数' },
+      { label: 'aℤ+bℤ', insert: '#?\\mathbb{Z}+#?\\mathbb{Z}', ja: '2 つの間隔の和（比が有理数なら等間隔、無理数なら詰まる）' },
+    ],
+  },
+  {
+    group: '数の集合', feature: 'numbers', label: 'ℤ+iℤ', insert: '\\mathbb{Z}+i\\mathbb{Z}', ja: '複素平面の格子点（長押しで ℤ[ ] の形・ベクトルの格子）',
+    variants: [
+      { label: 'ℤ[·]', insert: '\\mathbb{Z}\\left[#?\\right]', ja: 'ℤ[i]・ℤ[√2]（空欄は i か √2 など）' },
+      { label: 'uℤ+vℤ', insert: '\\left(#?,#?\\right)\\mathbb{Z}+\\left(#?,#?\\right)\\mathbb{Z}', ja: '2 つのベクトルの格子点' },
+    ],
+  },
+  {
+    group: '数の集合', feature: 'numbers', label: 't∈ℚ', insert: '\\left\\{\\left(#?,#?\\right)\\mid t\\in\\mathbb{Q}\\right\\}', ja: 't を有理数だけで動かした点（空欄は t の式。長押しで無理数だけ）',
+    variants: [{ label: 't∉ℚ', insert: '\\left\\{\\left(#?,#?\\right)\\mid t\\notin\\mathbb{Q}\\right\\}', ja: 't を無理数だけで動かした点' }],
+  },
 ]
 
 /**
@@ -85,9 +183,16 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'states',
   'signal',
   'frame',
-  // 'cells',
+  'cells',
   'family',
   'grid',
+  'partition',
+  // 'choice',
+  // 'riemann',
+  // 'netlimit',
+  // 'measure',
+  'numbers',
+  'quotient',
 ]
 
 /** 数式キーボードの「f(x)」のタブに足す分野の頁（まとまりの並び。calcKeys.ts の viewPages が 1 頁 3 段までに並べる） */
@@ -95,6 +200,8 @@ export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[]
   { title: '乱数・データ', groups: ['乱数', 'データ'] },
   { title: '発展・作用', groups: ['時間発展', '反復', '作用', '標構', '信号'] },
   { title: '表・系', groups: ['表', '系'] },
+  { title: '分割と測度', groups: ['分割と測度'] },
+  { title: '商・数の集合', groups: ['商', '数の集合'] },
 ]
 
 /** 打った字を立体の名前に変える命令（4 文字以上。autoNames.ts の OPERATOR_FUNCTIONS） */
@@ -128,6 +235,11 @@ export function viewDefinitionName(source: string): string | null {
   // 段の行 a_(n+1)(i,j) = …・F_(n+1)(x) = … は a・F。初めの行 a_0(i,j) = … は f_0(x) = … と同じ形なので sourceDefinitionName が a0 とする
   const step = /^([A-Za-z]|\{\w+\})_\([A-Za-z]\+\d+\)\s*\([^()=]*\)\s*=/.exec(text)
   if (step) return plainName(step[1])
+  // 分割 Δ = partition([0,1],n)・Δ_n = …・Δ = {x_k}・Δ: a = x_0 < … < x_n = b（core/src/views/partition.rs の claim）
+  const cut = /^([A-Za-z]|\{\w+\})(?:_(?:(\d+)|\([A-Za-z]\)))?\s*=\s*(?:\{partition\}|@nodes)\s*\(/.exec(text)
+  if (cut) return plainName(cut[1]) + (cut[2] ?? '')
+  const chain = /^(?:\{Delta\}(?:_(?:(\d+)|\([A-Za-z]\)))?\s*:\s*)?(?:[^<>=:]+=\s*)?(?:[A-Za-z]|\{\w+\})_0\s*<[^<>=]/.exec(text)
+  if (chain && !/<=|[>≤≥,;∣]/.test(text)) return `Delta${chain[1] ?? ''}`
   // 数の並び L = [1, 2, 4]（点の並び P = [(0,1), …] と、座標の名前は別の道）
   const list = /^([A-Za-z]|\{\w+\})(?:_?(\d+))?\s*=\s*\[(?!\s*\()[^\]]*,[^\]]*\]$/.exec(text)
   if (list && !/^[xyzwr]$/.test(list[1])) return plainName(list[1]) + (list[2] ?? '')

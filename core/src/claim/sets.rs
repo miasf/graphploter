@@ -194,7 +194,7 @@ pub(crate) fn is_set_equality(source: &str, params: &Params) -> bool {
 }
 
 /// 行の全体が「集合 = 集合（= 集合 …）」か（文書 26 の SN12）。両辺が集合として読めて、どれかが集合の記号（`⦃`・`[`・∪・ℤ など）で
-/// 書いてあるもの。左辺が名前・数の集合の記号だけの行 `A = …`・`ℕ = …` は定義、座標などの文字のある `[x, y] = [1, 2]` は今までのまま
+/// 書いてあるものか、どれも決めてある集合の名前だけのもの（`A = B`）。ほかで左辺が名前・数の集合の記号だけの行 `A = …`・`ℕ = …` は定義、座標などの文字のある `[x, y] = [1, 2]` は今までのまま
 fn equality_row(chars: &[char], params: &Params) -> bool {
     let mut depth = 0i32;
     let mut sides = vec![String::new()];
@@ -216,10 +216,15 @@ fn equality_row(chars: &[char], params: &Params) -> bool {
             s.push(c);
         }
     }
-    if sides.len() < 2 || !signs {
+    if sides.len() < 2 {
         return false;
     }
     let names = crate::expand::names();
+    // `A = B` は、どちらも（ほかの行で）集合と決めてあれば等しさの主張。A が決まっていなければ今までのまま
+    let all_named = sides.iter().all(|t| matches!(parse_set(t.trim(), &names), Ok(SetE::Named(n)) if crate::expand::is_set_name(&n)));
+    if all_named || !signs {
+        return all_named;
+    }
     let known = |e: &Expr| {
         let mut vars = Vec::new();
         e.collect_vars(&mut vars);

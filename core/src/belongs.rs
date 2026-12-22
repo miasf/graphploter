@@ -101,6 +101,13 @@ pub fn judge(p: &Expr, set: &SetE, params: &Params, eliminate: Eliminate) -> Opt
     Some(Ok(answer))
 }
 
+/// 数とパラメータだけの式の、丸めていない有理数の値（分からなければ None）
+pub(crate) fn exact_rational(e: &Expr, params: &Params) -> Option<Rat> {
+    let judge = Judge { params, eliminate: &|_| Err(String::new()), numeric: Cell::new(false), names: Cell::new(0), until: RefCell::new(None) };
+    let n = judge.number(e).ok().filter(|n| !n.rounded)?;
+    n.term.as_ref().and_then(Term::as_rat).cloned()
+}
+
 /// 数の式の値
 struct Number {
     /// 厳密値の道の式（作れなければ None）
@@ -273,43 +280,63 @@ impl Judge<'_> {
         }
     }
 
-    fn holds(&self, l: &Expr, op: Op, r: &Expr) -> Result<bool, Stop> {
+    fn holds(&self, l: &Expr, op: Op, r: &Expr) -> Result<Answer, Stop> {
         if op == Op::Eq || op == Op::Ne {
             if let Some(u) = integer_argument(l, r) {
-                return Ok(self.integer(&self.number(u)?) == (op == Op::Eq));
+                let whole = self.integer(&self.number(u)?);
+                return Ok(if op == Op::Eq { whole } else { whole.not() });
             }
         }
         // ±∞ との比べ
         match (l.infinity_sign(), r.infinity_sign()) {
             (None, None) => {}
-            (Some(a), Some(b)) => return Ok(if a == b { matches!(op, Op::Le | Op::Eq) } else { op == Op::Ne || (a < b && op != Op::Eq) }),
-            (Some(a), None) => return Ok(self.number(r)?.value.is_some() && (op == Op::Ne || (a < 0 && op != Op::Eq))),
-            (None, Some(b)) => return Ok(self.number(l)?.value.is_some() && (op == Op::Ne || (b > 0 && op != Op::Eq))),
+            (Some(a), Some(b)) => return Ok(Answer::of(if a == b { matches!(op, Op::Le | Op::Eq) } else { op == Op::Ne || (a < b && op != Op::Eq) })),
+            (Some(a), None) => return Ok(Answer::of(self.number(r)?.value.is_some() && (op == Op::Ne || (a < 0 && op != Op::Eq)))),
+            (None, Some(b)) => return Ok(Answer::of(self.number(l)?.value.is_some() && (op == Op::Ne || (b > 0 && op != Op::Eq)))),
         }
         let (a, b) = (self.number(l)?, self.number(r)?);
         // 値の無い条件は成り立たない
         if a.value.is_none() || b.value.is_none() {
-            return Ok(false);
+            return Ok(Answer::No);
         }
-        Ok(match (op, self.compare(&a, &b)) {
+        Ok(Answer::of(match (op, self.compare(&a, &b)) {
             (Op::Ne, s) => s != Some(0),
             (_, None) => false,
             (Op::Eq, Some(s)) => s == 0,
             (Op::Le, Some(s)) => s <= 0,
             (Op::Lt, Some(s)) => s < 0,
-        })
+        }))
     }
 
-    fn integer(&self, n: &Number) -> bool {
-        let Some(v) = n.value else { return false };
+    /// 整数か。丸めた値しか無ければ、整数からのずれが丸めの幅に埋もれる大きな数では決めない
+    /// （0.333… × 2⁴⁰ は、大きさに比べれば「ほぼ整数」。1/3 ∈ {k/2ⁿ} を真としていた。文書 26 の SN14）
+    fn integer(&self, n: &Number) -> Answer {
+        let Some(v) = n.value else { return Answer::No };
         if let Some(q) = n.term.as_ref().and_then(Term::as_rat) {
             if !n.rounded {
-                return num::as_int(q).is_some();
+                return Answer::of(num::as_int(q).is_some());
             }
         }
         let k = v.re.round();
+        if n.rounded || n.term.is_none() {
+            if v.norm() > 1e11 {
+                return Answer::Unsure("大きな数の丸めた値からは、整数かどうかが分かりません".into());
+            }
+            let near = (v - C::new(k, 0.0)).norm() <= (1e-9 * (1.0 + v.norm())).min(1e-3);
+            if near {
+                self.note_numeric();
+            }
+            return Answer::of(near);
+        }
         let whole = Number { term: num::rat_of_literal(k).map(Term::Num), value: Some(C::new(k, 0.0)), rounded: false };
-        self.compare(n, &whole) == Some(0)
+        // 倍精度で整数を 1 つに決められない大きさ: 代数的数なら有理数かどうかから。ほか（π·10²⁰ など）は決めない
+        if v.norm() > 1e15 {
+            return match n.term.as_ref().and_then(algebraic::of_term) {
+                Some(q) => Answer::of(q.as_rational().is_some_and(|q| num::as_int(&q).is_some())),
+                None => Answer::Unsure("大きな数が整数かどうかは分かりません".into()),
+            };
+        }
+        Answer::of(self.compare(n, &whole) == Some(0))
     }
 
     fn numbers(&self, p: &Expr, c: char) -> Result<Answer, Stop> {
@@ -320,8 +347,8 @@ impl Judge<'_> {
             'ℂ' => Answer::Yes,
             _ if !real => Answer::No,
             'ℝ' => Answer::Yes,
-            'ℤ' => Answer::of(self.integer(&n)),
-            'ℕ' => Answer::of(self.integer(&n) && v.re > 0.5),
+            'ℤ' => self.integer(&n),
+            'ℕ' => if v.re > 0.5 { self.integer(&n) } else { Answer::No },
             // 途中で丸めた小数（スライダー c = √2 の値など）からは、元の数が分からない
             _ if n.rounded => Answer::Unsure(ROUNDED.into()),
             _ => match rational_term(n.term.as_ref()) {
@@ -440,7 +467,7 @@ impl Judge<'_> {
             let (l, r) = (&c.exprs[k], &c.exprs[k + 1]);
             if let (Rel::Eq, Expr::Tuple(a), Expr::Tuple(b)) = (c.rels[k], l, r) {
                 let pairs: Vec<(&Expr, &Expr)> = a.iter().zip(b).collect();
-                return if a.len() == b.len() { self.all(&pairs, |(a, b)| self.holds(a, Op::Eq, b).map(Answer::of)) } else { Ok(Answer::No) };
+                return if a.len() == b.len() { self.all(&pairs, |(a, b)| self.holds(a, Op::Eq, b)) } else { Ok(Answer::No) };
             }
             match c.rels[k] {
                 Rel::Lt => self.holds(l, Op::Lt, r),
@@ -449,7 +476,6 @@ impl Judge<'_> {
                 Rel::Ge => self.holds(r, Op::Le, l),
                 Rel::Eq => self.holds(l, Op::Eq, r),
             }
-            .map(Answer::of)
         })
     }
 
@@ -462,9 +488,9 @@ impl Judge<'_> {
         match (open(a), open(b)) {
             (Expr::Tuple(a), Expr::Tuple(b)) => {
                 let pairs: Vec<(Expr, Expr)> = a.into_iter().zip(b).collect();
-                self.any(&pairs, |(a, b)| self.holds(a, Op::Ne, b).map(Answer::of))
+                self.any(&pairs, |(a, b)| self.holds(a, Op::Ne, b))
             }
-            (a, b) => self.holds(&a, Op::Ne, &b).map(Answer::of),
+            (a, b) => self.holds(&a, Op::Ne, &b),
         }
     }
 
@@ -559,6 +585,63 @@ impl Judge<'_> {
         self.all(&[first, rest], |a| Ok(a.clone()))
     }
 
+    /// 整数 v をどう選んでも、項の中の c·bᵛ（c は有理数・b は整数。bᵛ が分母にあってもよい）が整数にならないか。
+    /// c の分母に、b を割らない素因数があれば、何乗しても消えない（1/3 ∈ {k/2ⁿ} は偽）。c が無理数でも同じ（π・√2 ∈ {k/10ⁿ} は偽）
+    fn never_whole(&self, v: &str, terms: &[Formula]) -> bool {
+        if !terms.iter().any(|t| matches!(t, Formula::In(Expr::Var(n), SetE::Numbers('ℕ' | 'ℤ')) if n == v)) {
+            return false;
+        }
+        terms.iter().any(|t| {
+            let Formula::In(p, SetE::Numbers('ℕ' | 'ℤ')) = t else { return false };
+            let (mut factor, mut base, mut irrational) = (Rat::ONE, None, false);
+            if !self.powers(p, v, &mut factor, &mut base, &mut irrational) {
+                return false;
+            }
+            if irrational {
+                return base.is_some() && !factor.is_zero();
+            }
+            let (Some(base), Some(mut d)) = (base, num::as_int(&Rat::from(factor.denominator().clone()))) else { return false };
+            loop {
+                let g = num::gcd(&d, &base);
+                if g == Int::ONE {
+                    return d != Int::ONE;
+                }
+                d /= g;
+            }
+        })
+    }
+
+    /// 式を（有理数）×（整数）ᵛ の形に読む（無理数 1 個を掛けてもよい）。読めなければ false
+    fn powers(&self, e: &Expr, v: &str, factor: &mut Rat, base: &mut Option<Int>, irrational: &mut bool) -> bool {
+        if !e.uses_var(v) {
+            if let Some(q) = exact_rational(e, self.params) {
+                *factor *= q;
+                return true;
+            }
+            // 積の中の無理数
+            if let Expr::Bin(BinOp::Mul, a, b) = e {
+                return self.powers(a, v, factor, base, irrational) && self.powers(b, v, factor, base, irrational);
+            }
+            let known = matches!(e, Expr::Const(Constant::Pi | Constant::E))
+                || self.number(e).ok().filter(|n| !n.rounded).and_then(|n| algebraic::of_term(n.term.as_ref()?)).is_some_and(|q| q.as_rational().is_none());
+            return known && !std::mem::replace(irrational, true);
+        }
+        match e {
+            Expr::Neg(a) => self.powers(a, v, factor, base, irrational),
+            Expr::Bin(BinOp::Mul, a, b) => self.powers(a, v, factor, base, irrational) && self.powers(b, v, factor, base, irrational),
+            Expr::Bin(BinOp::Div, a, b) if !b.uses_var(v) => {
+                let Some(q) = exact_rational(b, self.params).filter(|q| !q.is_zero()) else { return false };
+                *factor /= q;
+                self.powers(a, v, factor, base, irrational)
+            }
+            Expr::Bin(BinOp::Pow, b, n) if base.is_none() && matches!(&**n, Expr::Var(n) if n == v) => {
+                *base = exact_rational(b, self.params).and_then(|q| num::as_int(&q)).filter(|b| !b.is_zero());
+                base.is_some()
+            }
+            _ => false,
+        }
+    }
+
     fn exists_in(&self, vars: &[String], mut terms: Vec<Formula>, depth: usize) -> Result<Answer, Stop> {
         let lookup = crate::expand::set_def;
         let vars: Vec<String> = vars.iter().filter(|v| terms.iter().any(|t| uses(t, v))).cloned().collect();
@@ -594,6 +677,9 @@ impl Judge<'_> {
             if more.len() > vars.len() {
                 return self.exists(&more, &Formula::And(terms), depth + 1);
             }
+        }
+        if vars.iter().any(|v| self.never_whole(v, &terms)) {
+            return Ok(Answer::No);
         }
         let without = |k: usize| -> Vec<Formula> { terms.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, t)| t.clone()).collect() };
         // 有限集合を動く変数: 要素ごとに代入（正確）

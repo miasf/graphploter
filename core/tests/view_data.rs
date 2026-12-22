@@ -440,18 +440,32 @@ fn a_long_fit_goes_on_in_slices() {
     let p = list("P", (0..3000).map(|k| f64::from(k) * 0.01).map(|x| (x, 2.5 * (1.7 * x + 0.6).sin() + 0.4 + 0.01 * (37.0 * x).sin())));
     let s = Sheet::new(&[&p, "f(x)= {fit} (P,A sin (bx+c)+d)"]);
     let whole = decided(&s, 1);
-    graph_core::timing::forget_all();
     graph_core::timing::set_work_slice(1.0);
+    // 機械が混んでいると、前の段にかかった時間の分だけ持ち時間が延びて、1 回で終わることがある（timing::job）。そのときは初めから
+    for _ in 0..20 {
+        graph_core::timing::forget_all();
+        if fit_in_slices(&s, &whole) {
+            graph_core::timing::set_work_slice(f64::NAN);
+            return;
+        }
+    }
+    panic!("いつも 1 回で終わった");
+}
+
+/// 頼みをくり返して最後まで。答えと知らせを確かめる（1 回で終わったなら false）
+fn fit_in_slices(s: &Sheet, whole: &[(String, f64)]) -> bool {
     let mut told = Vec::new();
     for _ in 0..5000 {
         let _slice = graph_core::timing::begin_slice();
-        let now = decided(&s, 1);
+        let now = decided(s, 1);
         let rest = graph_core::timing::take_unfinished();
         if rest.is_empty() {
             assert_eq!(now, whole);
+            if told.is_empty() {
+                return false;
+            }
             assert!(told.first().is_some_and(|t: &String| t.contains("当てはめ") && t.contains("通りまで")), "{told:?}");
-            graph_core::timing::set_work_slice(f64::NAN);
-            return;
+            return true;
         }
         told.push(rest);
     }

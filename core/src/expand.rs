@@ -1961,6 +1961,10 @@ pub fn names() -> Vec<String> {
 
 /// 集合の定義（計画 M11）。使ったら、使った定義に数える
 pub fn set_def(name: &str) -> Option<crate::parser::SetE> {
+    // 不連続点の集合 D_f など、名前で運ぶ集合（文書 28 の 2.7a）
+    if let Some(s) = crate::views::measure::named_set(name) {
+        return Some(s);
+    }
     let defs = current();
     if let Some(reason) = defs.broken.get(name) {
         note_used(name);
@@ -2218,6 +2222,8 @@ pub fn def_line_label() -> Option<String> {
         d.borrow().as_ref().map(|(name, drawn)| {
             // ベクトルの名前 vec_F は「ベクトル F」と出す（矢印を重ねる文字や太字の数学用文字は、スマホの字体によって □ になる）
             let name = name.strip_prefix("vec_").map_or_else(|| name.clone(), |v| format!("ベクトル {v}"));
+            // 分割の名前 Delta・Delta1 は Δ・Δ1（文書 28）
+            let name = name.strip_prefix("Delta").map_or_else(|| name.clone(), |d| format!("Δ{d}"));
             match drawn {
                 Some(l) => format!("{name} の定義（{l}）"),
                 None => format!("{name} の定義"),
@@ -3130,7 +3136,11 @@ impl<'a> Expander<'a> {
             Expr::Op { op, .. } if op == "ellipsis" => return Err("… はリスト [1, 2, …, 10] の中で使ってください".into()),
             // 入れ子の … の書き直し（文書 19 の EL3）は数列の極限の中身だけ（[`Expander::nest_limit`]）
             Expr::Op { op, .. } if op == crate::nest::OP => return Err(NEST_COORDINATES.into()),
-            Expr::Binder { op, var, args, body } if op == "sum" || op == "prod" => Val::S(self.sum_or_prod(op == "sum", var, args, body)?),
+            // 分割の点を使う Σ_{k=1}^{n} の n は、決めていなければ区間の数（文書 28 の 2.2）
+            Expr::Binder { op, var, args, body } if op == "sum" || op == "prod" => match crate::views::partition::bounds(self, args, body)? {
+                Some(args) => Val::S(self.sum_or_prod(op == "sum", var, &args, body)?),
+                None => Val::S(self.sum_or_prod(op == "sum", var, args, body)?),
+            },
             Expr::Binder { op, var, args, body } if op == "int" => Val::S(self.integral(var, args, body)?),
             Expr::Binder { op, var, args, body } if op == "laplace" || op == "ilaplace" => Val::S(self.laplace(op == "ilaplace", var, args, body)?),
             Expr::Binder { op, var, args, body } if op == "evaldiff" => {
@@ -3272,6 +3282,11 @@ impl<'a> Expander<'a> {
             Expr::Op { op, args } if op == "fourier" => Val::S(self.fourier(args)?),
             // 分野ごとの見方の命令 fit(P, ax+b)・f ⊛ g・@prob(…) など（文書 25。表は views::CALLS）
             Expr::Op { op, args } if crate::views::has(op) => crate::views::call(self, op, args)?,
+            // 変数を束縛する命令 @upint(x, a, b) f・@lebint(…)（文書 28。引数は [変数, 頭の引数…, 中身]）
+            Expr::Binder { op, var, args, body } if crate::views::BINDERS.contains(&op.as_str()) => {
+                let all: Vec<Expr> = std::iter::once(Expr::Var(var.clone())).chain(args.iter().cloned()).chain(std::iter::once((**body).clone())).collect();
+                crate::views::call(self, op, &all)?
+            }
             Expr::Op { op, args } if op == "compose" => {
                 let (f, g) = (self.val(&args[0])?, self.val(&args[1])?);
                 match (f, g) {
@@ -4491,6 +4506,10 @@ impl<'a> Expander<'a> {
 
     /// → の左が式の極限の値の式（文書 2 の X5）: 全部の行き先で同じ値に近づくならその値、そうでなければ理由の誤り
     fn preimage_limit_value(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
+        // 量が近づく極限（|Δ| → 0・a_n → 0・x² + y² → 0。文書 28 の 2.4）
+        if let Some(v) = crate::netlimit::value(self, var, args, body)? {
+            return Ok(v);
+        }
         Ok(Expr::Num(self.preimage_limit_form(var, args, body)?.limit.value()?))
     }
 
@@ -4499,6 +4518,7 @@ impl<'a> Expander<'a> {
     /// 行き先（$g = a$ の解と ±∞。[`crate::preimage`]）ごとに、1 変数は今の極限（[`crate::limit::analyze`]。片側の行き先は片側の極限）、
     /// 多変数は X0 の経路の極限（[`crate::multilimit::analyze`]）を求める。座標を使う形（点ごと）・中身や左が組の形は、まだ誤り
     fn preimage_limit_form(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<Box<PreimagePanel>, String> {
+        crate::netlimit::blocked(self, var, args, body)?;
         use crate::eval::Program;
         use crate::preimage::{BranchLimit, Dest, PreimageLimit};
         use crate::vectorlimit::Part;
@@ -8632,6 +8652,9 @@ impl<'a> Expander<'a> {
                 vec_mode = true;
             } else if m == "rev" {
                 rev = !rev;
+            } else if m.starts_with("by_") {
+                // 測度 μ を決めた図の ∫_A f dμ（文書 28 の 2.7）
+                return crate::views::measure::over_region(self, args);
             } else if let Some(d) = m.strip_prefix("d_") {
                 diffs.push(d.to_string());
             } else if let Some(d) = m.strip_prefix("absd_") {

@@ -46,16 +46,20 @@ use crate::scene::{InputPoint, Scene, Write, P3};
 
 pub mod act;
 pub mod cells;
+pub mod choice;
 pub mod data;
 pub mod evolve;
 pub mod family;
 pub mod frame;
 pub mod grid;
 pub mod lines;
+pub mod measure;
 pub mod numbers;
+pub mod partition;
 pub mod probe;
 pub mod quotient;
 pub mod random;
+pub mod riemann;
 pub mod samples;
 pub mod signal;
 pub mod states;
@@ -98,6 +102,12 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("signal", signal::row),
     ("steps", steps::row),
     ("random", random::row),
+    // 分割・選んだ元・リーマン和・測度・量が近づく極限（文書 28）
+    ("partition", partition::row),
+    ("choice", choice::row),
+    ("riemann", riemann::row),
+    ("measure", measure::row),
+    ("netlimit", crate::netlimit::row),
     ("probe", probe::shape),
 ];
 
@@ -113,6 +123,9 @@ pub const CLAIMS: &[(&str, ClaimFn)] = &[
     ("grid", grid::claim),
     ("steps", steps::claim),
     ("table", table::claim),
+    ("partition", partition::claim),
+    ("choice", choice::claim),
+    ("measure", measure::claim),
     ("probe", probe::claim),
 ];
 
@@ -126,8 +139,53 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
     ("prob", random::prob),
     ("mean", random::mean),
     ("var", random::var),
+    ("partition", partition::partition),
+    ("mesh", partition::mesh),
     ("viewprobe", probe::call),
 ];
+
+/// 記号で書く命令（文書 28）。`\operatorname` の名前ではなく、`latex.ts` か解析器（`parser/notation.rs`）が作る。引数の形は
+/// docs/plan-integration-theory.md の記録「RL0」の表。変数を束縛するもの（[`BINDERS`]）の引数は [変数, 頭の引数…, 中身]
+pub(crate) const SIGNS: &[(&str, CallFn)] = &[
+    // 分割
+    ("nodes", partition::nodes),
+    ("nodewidth", partition::nodewidth),
+    // リーマン和・上の和・下の和・上積分・下積分・スティルチェス・全変動・振れ幅
+    ("rsum", riemann::rsum),
+    ("upsum", riemann::upsum),
+    ("downsum", riemann::downsum),
+    ("upint", riemann::upint),
+    ("lowint", riemann::lowint),
+    ("infpart", riemann::infpart),
+    ("suppart", riemann::suppart),
+    ("stieltjes", riemann::stieltjes),
+    ("variation", riemann::variation),
+    ("oscillation", riemann::oscillation),
+    // 測度・外測度・容積・測度の式・ルベーグ積分・ノルム
+    ("measure", measure::measure),
+    ("outermeasure", measure::outermeasure),
+    ("innermeasure", measure::innermeasure),
+    ("outercontent", measure::outercontent),
+    ("innercontent", measure::innercontent),
+    ("size", measure::size),
+    ("length", measure::length),
+    ("area", measure::area),
+    ("volume", measure::volume),
+    ("pushforward", measure::pushforward),
+    ("restrict", measure::restrict),
+    ("pointmass", measure::pointmass),
+    ("lebint", measure::lebint),
+    ("lpnorm", measure::lpnorm),
+    ("lpnormon", measure::lpnormon),
+    ("esssup", measure::esssup),
+    ("essinf", measure::essinf),
+];
+
+/// 変数を束縛する命令: `@upint(x,a,b)(f)`・`@stieltjes(x,a,b)(f,g(x))`・`@lebint(集合; 測度; x)(f)`（[`SIGNS`] の関数が受ける）
+pub const BINDERS: &[&str] = &["upint", "lowint", "stieltjes", "lebint"];
+
+/// 直後の項に掛かる命令: `@infpart U(f,Δ)`・`@suppart L(f,Δ)`
+pub const PREFIXES: &[&str] = &["infpart", "suppart"];
 
 /// 絵でなく数だけを頼む口（画面の `askView(…)`。名前, 関数）。音の標本など、行の式の値をまとめて欲しいとき
 pub const ASKS: &[(&str, AskFn)] = &[("samples", samples::answer), ("quotient", quotient::answer)];
@@ -161,8 +219,13 @@ pub fn soon(name: &str) -> String {
     format!("{name} は準備中です")
 }
 
-/// 今度の機能の名前か（今までの命令と同じ名前は入れない）。解析器が `@名前(…)`・`{名前}(…)` を命令と読むのに使う
+/// 今度の機能の命令か（記号で書く命令 [`SIGNS`] も）。解析器が `@名前(…)` を、展開の段が節を命令と読むのに使う
 pub fn has(name: &str) -> bool {
+    named(name) || SIGNS.iter().any(|s| s.0 == name)
+}
+
+/// 今度の機能の名前か（今までの命令と同じ名前は入れない）。解析器が `{名前}(…)` を命令と読むのに使う
+pub fn named(name: &str) -> bool {
     name.len() >= 3 && !SHARED.contains(&name) && (VIEWS.iter().any(|v| v.0 == name) || CALLS.iter().any(|c| c.0 == name))
 }
 
@@ -285,7 +348,7 @@ impl Row<'_> {
                 if self.params.contains_key(&name) { Write::Param(name) } else { Write::None }
             };
         }
-        write.iter().any(|w| *w != Write::None).then_some(InputPoint { at, write })
+        write.iter().any(|w| *w != Write::None).then_some(InputPoint { at, write, within: None })
     }
 
     /// ほかの行が引き受けられた名前（乱数の宣言など。[`CLAIMS`]）。使ったと数えるので、その行が変わると計算し直される
@@ -382,6 +445,8 @@ pub struct Claim {
     pub(crate) value: Option<ValueFn>,
     /// 代わりに数・関数の定義として読ませる文（漸化式の乱数を番号の値に置き換えたもの）。`None` なら読ませない
     pub instead: Option<String>,
+    /// 解析器に知らせる印（分割の名前 `Delta%partition`・点の文字 `x%node`・測度の名前 `mu%measure`。`parser/notation.rs`）
+    pub marks: Vec<String>,
     /// 名前の後ろの括弧を呼び出しと読むか: 引数だけの `D(2, 3)`
     pub callable: bool,
     /// 番号と引数の `F_(n)(x)`・`a_(5)(2, 3)` を呼び出しと読むか
@@ -405,6 +470,7 @@ impl Claim {
             line: line.into(),
             value: None,
             instead: None,
+            marks: Vec::new(),
             callable: false,
             indexed: false,
             data: None,
@@ -456,13 +522,16 @@ impl Claims {
 
     /// 変数の名前 `X`・`X1`（X の 1 番）が、引き受けた名前か
     pub(crate) fn mentions(&self, var: &str) -> bool {
-        !self.list.is_empty() && (self.get(var).is_some() || crate::expand::split_subscript(var).is_some_and(|(h, _)| self.get(h).is_some()))
+        // 分割の点 x_2（文書 28。文字 x は引き受けた名前ではなく、印 `x%node`）
+        let node = |h: &str| self.list.iter().any(|c| c.marks.iter().any(|m| m.strip_suffix(crate::parser::NODE) == Some(h)));
+        !self.list.is_empty() && (self.get(var).is_some() || crate::expand::split_subscript(var).is_some_and(|(h, _)| self.get(h).is_some() || node(h)))
     }
 
     /// 解析器に知らせる名前: 呼び出しの名前 `D` と、番号つきの呼び出しの印 `F_`
     pub(crate) fn parser_names(&self) -> Vec<String> {
         let called = self.list.iter().filter(|c| c.callable).flat_map(|c| c.names.iter().cloned());
-        called.chain(self.list.iter().filter(|c| c.indexed).flat_map(|c| c.names.iter().map(|n| format!("{n}_")))).collect()
+        let indexed = self.list.iter().filter(|c| c.indexed).flat_map(|c| c.names.iter().map(|n| format!("{n}_")));
+        called.chain(indexed).chain(self.list.iter().flat_map(|c| c.marks.iter().cloned())).collect()
     }
 
     /// 定義の行から、引き受けた行を外したもの（[`Claim::instead`] があれば、その文に替える）
@@ -526,7 +595,8 @@ pub(crate) fn claimed_value(x: &mut Expander, e: &Expr) -> Result<Option<Val>, S
     if matches!(e, Expr::Var(v) if x.params.contains_key(v)) {
         return Ok(None);
     }
-    let Some(claim) = x.defs.views.used(name, x.params) else { return Ok(None) };
+    // 分割の点 x_k（文書 28。点の文字 x そのものは、引き受けた名前ではない）
+    let Some(claim) = x.defs.views.used(name, x.params) else { return partition::node(x, e) };
     match claim.value {
         Some(f) => f(x, &claim, &Use { name, index, args }),
         // 書き直した文が、ふつうの定義になっている
@@ -542,7 +612,7 @@ pub(crate) fn call(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Val, Str
         let arg = if let [a] = args { a.clone() } else { Expr::Tuple(args.to_vec()) };
         return x.val(&Expr::Bin(BinOp::Mul, Box::new(Expr::Var(op.into())), Box::new(arg)));
     }
-    match CALLS.iter().find(|c| c.0 == op) {
+    match CALLS.iter().chain(SIGNS).find(|c| c.0 == op) {
         Some((_, f)) => f(x, args),
         None => Err(format!("{op}(…) は、1 行にそれだけを書いてください")),
     }
@@ -567,6 +637,8 @@ thread_local! {
     static CONTEXT: RefCell<Option<Context>> = const { RefCell::new(None) };
     /// 書き直した文・重ねる行の元の文を、今までの道で読んでいる間（機能に二度見せない）
     static PASSED: Cell<bool> = const { Cell::new(false) };
+    /// 今読んでいる行の、= の左の文（[`indexed_by`]）
+    static LEFT: RefCell<String> = const { RefCell::new(String::new()) };
     /// [`figure`] の入れ子の深さ
     static DEPTH: Cell<u32> = const { Cell::new(0) };
 }
@@ -621,12 +693,18 @@ fn pass(text: String, defines: Option<String>) -> Next {
     Next::Pass { text, defines, _passed: Passed(PASSED.with(|p| p.replace(true))) }
 }
 
+/// 今読んでいる行が、番号・引数 `v` で決める定義の行か（`S_(n)=…`・`F(n)=…`。その中の `v` は、行が動かす文字）
+pub(crate) fn indexed_by(v: &str) -> bool {
+    LEFT.with(|l| l.borrow().contains(&format!("({v})")))
+}
+
 /// 行を機能に見せる（**`equation.rs` の `compile_row` だけが呼ぶ、唯一の入口**）
 pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, String> {
     if PASSED.with(|p| p.get()) {
         return Ok(Next::No);
     }
     let text = source.trim();
+    LEFT.with(|l| *l.borrow_mut() = text.split_once('=').map_or(String::new(), |(left, _)| left.into()));
     // ∗ をどう読んだか（積か畳み込みか。文書 25 の D6）の 1 行
     if let Some(note) = signal::star_note(text) {
         crate::expand::add_note(&note);

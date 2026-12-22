@@ -19,7 +19,7 @@
   import { evalValueOff } from './lib/valueClient'
   import { complexText, contourDrawing, partialText } from './lib/contourView'
   import { Generations } from './lib/valueQueue'
-  import { classHandle, complexValueAt, decodeHandles, fieldText, fixedNote, odeFieldHandle, valuesFor, type Handle, type Vec3 } from './lib/dragPoints'
+  import { classHandle, complexValueAt, decodeHandles, fieldText, fixedNote, odeFieldHandle, valuesFor, withinRange, type Handle, type Vec3 } from './lib/dragPoints'
   import { boxCenter, composeTilt, isTilted, planeFromCoefficients, planeText as planeTextOf, planeToSpace, slicePolygon, tiltFrameOf, tiltMatrix, tiltOf, tiltRange, wrapDegrees, type TiltFrame, type V3 } from './lib/flatTilt'
   import NumberInput from './lib/NumberInput.svelte'
   import EditableValue from './lib/EditableValue.svelte'
@@ -30,7 +30,9 @@
   import { frameCount, part, type SceneAction } from './lib/views/scene'
   import { nearestFrame } from './lib/views/graphShapes'
   import { rewriteNumber } from './lib/views/rewrite'
+  import { axisOrigin } from './lib/origin'
   import { withPoint } from './lib/pointInput'
+  import { canPutItem, cutIndex, dropItem, putItem } from './lib/views/partitionText'
   import { readsAsPair, rowText, wantsPixel, withLineMark } from './lib/views/lineMark'
   import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
@@ -1145,7 +1147,7 @@
           continue
         }
         const write = flat ? [h.write[0], h.write[1], null] : [...h.write]
-        if (write.some((w) => w !== null)) list.push({ kind: 'text', at: flat ? [h.at[0], h.at[1], 0] : [...h.at], write })
+        if (write.some((w) => w !== null)) list.push({ kind: 'text', at: flat ? [h.at[0], h.at[1], 0] : [...h.at], write, within: h.within })
       }
     }
     const cs = req && !item.param && !isAux(item) ? items.find((it) => it.param && !it.error && it.slider.complex && !it.slider.stack && it.param.name === req.source.trim()) : undefined
@@ -1227,7 +1229,8 @@
     const patch: ViewSettings = {}
     h.write.forEach((w, j) => {
       if (!w || !Number.isFinite(p[j])) return
-      const v = Number(fieldText(p[j], span))
+      // 分割の点は隣の点を越えない（文書 28。丸めた後の数で見る）
+      const v = withinRange(Number(fieldText(p[j], span)), h.within)
       if ('number' in w) latex = rewriteNumber(latex, w.number, v) ?? latex
       else if ('setting' in w) patch[w.setting] = v
       else if ('param' in w) {
@@ -1305,7 +1308,10 @@
       for (const it of items.slice(k, k + a.rows.length)) schedule(it, 0)
       return
     }
-    setLatex(item, 'append' in a ? item.latex + a.append : a.replace)
+    // 分割の点を足す・消す（文書 28）。行の形が合わなければ何もしない
+    const latex = 'put' in a ? putItem(item.latex, ...a.put) : 'drop' in a ? dropItem(item.latex, a.drop) : 'number' in a ? rewriteNumber(item.latex, ...a.number) : 'append' in a ? item.latex + a.append : a.replace
+    if (latex === null) return
+    setLatex(item, latex)
     schedule(item, 0)
   }
 
@@ -8357,10 +8363,21 @@
     zoomPickId = null
     addingPointsId = addingPointsId === item.id ? null : item.id
   }
+  /** 分割の行なら、たたいた所（縦の軸に置いていれば高さ）を、増える順の所に足した LaTeX（文書 28。もうある点の上なら、そのまま） */
+  function withCut(item: PlotItem, p: [number, number], span: number): string | null {
+    const dots = item.scene?.feature === 'partition' ? item.scene.points[0] : undefined
+    if (!dots || !canPutItem(item.latex) || axisOrigin(domain.xmin, domain.xmax) !== 0 || axisOrigin(domain.ymin, domain.ymax) !== 0) return null
+    const at = part(item.scene!, dots)
+    const up = at.length > 5 && at[0] === at[at.length - 3]
+    const nodes = Array.from({ length: at.length / 3 }, (_, k) => at[3 * k + (up ? 1 : 0)])
+    const text = fieldText(p[up ? 1 : 0], span)
+    const k = cutIndex(nodes, Number(text))
+    return k === null ? item.latex : putItem(item.latex, k, text)
+  }
   /** たたいた所を、行の点の並びの終わりに足す（表示範囲の幅の 10⁻³ の刻みに丸める） */
   function addPointAt(item: PlotItem, p: [number, number]): boolean {
     const span = viewer?.viewSpan() ?? 20
-    const latex = withPoint(item.latex, [Number(fieldText(p[0], span)), Number(fieldText(p[1], span))])
+    const latex = withCut(item, p, span) ?? withPoint(item.latex, [Number(fieldText(p[0], span)), Number(fieldText(p[1], span))])
     if (latex === null) {
       addingPointsId = null
       return false
@@ -9353,7 +9370,7 @@
       ;(globalThis as { __catalog?: unknown }).__catalog = {
         async load(lines: string[], opts: { flat: boolean; dims: number; half?: number; center?: [number, number]; budget?: number }) {
           await clear(opts.flat, opts.dims, opts.half ?? 5, opts.center)
-          for (const l of lines) pushItem(newItem(l))
+          for (const l of lines) pushItem(typedItem(l)) // 打った行と同じ読み方（波括弧・区間だけの行は集合。文書 26 の D1）
           // 打った行と同じく、積分だけの行は「∫ 積分を描く」の図を出して始める（文書 21 の D11）
           for (const it of items) if (onlyIntegral(it)) integralAutoPending.add(it.id)
           for (const it of items) schedule(it, 0)

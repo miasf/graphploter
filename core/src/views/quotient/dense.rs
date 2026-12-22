@@ -421,13 +421,14 @@ pub(in crate::views) fn combinations(at: V2, gens: &[V2], range: [(f64, f64); 2]
 
 /// 割る側
 enum Side {
-    Rational,
+    /// aℚ（a ≠ 0）。a が有理数なら ℚ と同じ集合なので、a = 1 にそろえる
+    Rational(Term),
     Gens(Vec<Term>),
 }
 
 impl Side {
     /// ℝ を割る、詰まった群か
-    fn read(row: &Row, w: &Written) -> Option<Side> {
+    fn read(row: &Row, w: &Written) -> Option<Result<Side, String>> {
         let [Factor { left, right: Some(right) }] = w.factors.as_slice() else { return None };
         if left != &['ℝ'] {
             return None;
@@ -436,13 +437,22 @@ impl Side {
         while let Some(inner) = unwrapped(text) {
             text = inner;
         }
-        if text == "ℚ" {
-            return Some(Side::Rational);
-        }
         let mut r = Reader { row, complex: false, rough: false };
+        // aℚ（文書 27 の NQ6）
+        if let Some(front) = text.strip_suffix('ℚ').map(|t| t.trim().trim_end_matches(['*', '·']).trim()).filter(|t| !t.contains(['ℝ', 'ℤ', 'ℚ', 'ℂ', 'ℕ', '×', '⟨'])) {
+            if front.is_empty() {
+                return Some(Ok(Side::Rational(Term::one())));
+            }
+            let v = r.vector(front).ok().filter(|v| v.len() == 1 && !r.rough)?.remove(0);
+            return Some(match ratio(&v) {
+                Some(Some(q)) if q == Rat::ZERO => Err(format!("{} は 0 だけの集合 {{0}} なので、割っても何も重なりません（ℝ のまま）。0 でない数を掛けてください", pretty(text))),
+                Some(Some(_)) => Ok(Side::Rational(Term::one())),
+                _ => Ok(Side::Rational(v)),
+            });
+        }
         let block = r.group(text).ok().filter(|b| b.size == 1 && !r.rough && b.list.len() > 1)?;
         match reduce(&block.list.into_iter().map(|mut v| v.remove(0)).collect::<Vec<_>>()) {
-            Line::Dense(g) => Some(Side::Gens(g)),
+            Line::Dense(g) => Some(Ok(Side::Gens(g))),
             _ => None,
         }
     }
@@ -450,31 +460,34 @@ impl Side {
     /// 差 d が割る側に入るか（決められなければ `None`）
     fn has(&self, d: &Term) -> Option<bool> {
         match self {
-            Side::Rational => ratio(d).map(|r| r.is_some()),
+            Side::Rational(a) => ratio(&div(d.clone(), a.clone())).map(|r| r.is_some()),
             Side::Gens(g) => member(g, d).map(|c| c.is_some()),
         }
     }
 
-    /// 0 と違う類の代表: ℚ なら √2、生成元があれば 1 つ目の半分（1 次独立なので、整数の係数では書けない）
+    /// 0 と違う類の代表: aℚ なら a√2、生成元があれば 1 つ目の半分（1 次独立なので、整数の係数では書けない）
     fn other(&self) -> Term {
         match self {
-            Side::Rational => crate::exact::term::pow(Term::int(2), Term::rat(1, 2)),
+            Side::Rational(a) => mul(vec![a.clone(), crate::exact::term::pow(Term::int(2), Term::rat(1, 2))]),
             Side::Gens(g) => mul(vec![Term::rat(1, 2), g[0].clone()]),
         }
     }
 
     fn unit(&self) -> &'static str {
-        if matches!(self, Side::Rational) { "分母" } else { "係数の大きさ" }
+        if matches!(self, Side::Rational(_)) { "分母" } else { "係数の大きさ" }
     }
 }
 
 /// 割る側が詰まった商の行・その類の行（ほかの行は `None`。今までの道へ）
 pub(super) fn row(row: &Row, line: &super::Line) -> Option<Result<Scene, String>> {
     match line {
-        super::Line::Space(Quotient::Group(w)) => Side::read(row, w).map(|side| space(row, w, &side)),
+        super::Line::Space(Quotient::Group(w)) => Side::read(row, w).map(|side| space(row, w, &side?)),
         super::Line::Class(list) => {
             let [(_, Quotient::Group(w)), more @ ..] = list.as_slice() else { return None };
-            let side = Side::read(row, w)?;
+            let side = match Side::read(row, w)? {
+                Ok(side) => side,
+                Err(e) => return Some(Err(e)),
+            };
             let same = more.iter().all(|(_, q)| matches!(q, Quotient::Group(v) if v.factors == w.factors));
             let texts: Vec<&str> = list.iter().map(|c| c.0.as_str()).collect();
             Some(if same { class(row, w, &side, &texts) } else { Err("違う商の類どうしは比べられません。下付きを同じ商にしてください".into()) })
@@ -555,7 +568,7 @@ fn draw(row: &Row, s: &mut Scene, side: &Side, classes: &[(Term, String)]) {
     for (k, (p, name)) in classes.iter().enumerate() {
         let at = float(p);
         let (n, points) = match side {
-            Side::Rational => rational_coset(at, 1.0, (lo, hi), px, upto, enough),
+            Side::Rational(a) => rational_coset(at, float(a), (lo, hi), px, upto, enough),
             Side::Gens(g) => {
                 let gens: Vec<V2> = g.iter().map(|g| [float(g), 0.0]).collect();
                 let (n, points) = combinations([at, 0.0], &gens, [(lo, hi), (0.0, 0.0)], px, upto, enough);
@@ -571,7 +584,11 @@ fn draw(row: &Row, s: &mut Scene, side: &Side, classes: &[(Term, String)]) {
     let n = upto.unwrap_or(1);
     let line: Vec<P3> = [lo, hi].iter().map(|x| row.place(&[*x, 0.0, 0.0])).collect();
     s.line(Layer::new(Role::Faint, &line).named("閉包"));
-    s.note(format!("描いたのは、代表に足す数の{} {n} まで", side.unit()));
+    let added = match side {
+        Side::Rational(a) if !a.is_one() => format!("代表に足す数 {}·p/q の分母 q が", roots(&term_text(a, false))),
+        _ => format!("代表に足す数の{}", side.unit()),
+    };
+    s.note(format!("描いたのは、{added} {n} まで"));
     grow::finish(s, list, n, side.unit(), true);
 }
 
