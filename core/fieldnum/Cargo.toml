@@ -1,0 +1,8 @@
+[package]
+name = "fieldnum"
+version = "0.1.0"
+edition = "2021"
+description = "分野ごとの見方の計算の芯（式を知らない純粋な関数。文書 25 の D11）"
+
+# 依存は足さない（core の組み立てを待たずに、ここだけのテストが数秒で回るように）
+[dependencies]
