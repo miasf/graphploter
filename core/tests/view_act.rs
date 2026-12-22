@@ -93,6 +93,9 @@ fn a_petal_on_the_mirror_is_counted_twice_but_drawn_once() {
     let s = sheet.scene(3);
     has(&s, "12 個で閉じた（群の大きさ 12）");
     has(&s, "形は 6 個");
+    // ▶ の終わりは、新しい形の出ない長さ 4 まで（閉じた 12 個の全部）
+    let frames = s.frames.as_ref().unwrap();
+    assert_eq!((frames.times.len(), frames.texts[4].as_str()), (5, "語の長さ 4 まで: 写し 12 個"));
     assert_eq!(s.fills[0].pieces.len(), 6);
     assert!(s.fills[0].tags[0].contains("もとの図形 S = s"), "{}", s.fills[0].tags[0]);
 }

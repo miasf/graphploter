@@ -1130,7 +1130,8 @@ fn draw(work: Work, rule: &Rule, steps: &[Step], maps: &[Map], name: &str, title
         })
         .collect();
     let color = row.settings.text("color").unwrap_or("length");
-    let longest = work.drawn.iter().map(|d| c.copies[d.copy as usize].length).max().unwrap_or(0) as usize;
+    // 画面に写しの出る、いちばん長い語（前の形に重なる写しも入れる）
+    let longest = work.drawn.iter().flat_map(|d| d.also.iter().chain([&d.copy])).map(|k| c.copies[*k as usize].length).max().unwrap_or(0) as usize;
     let value = |d: &Drawn| -> f32 {
         let copy = &c.copies[d.copy as usize];
         match color {
