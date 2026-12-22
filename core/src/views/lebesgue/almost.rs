@@ -25,14 +25,14 @@ use crate::views::{Row, Shaped};
 const MARKS: [&str; 4] = ["a.e.", "a.e", "ほとんど至る所", "almost everywhere"];
 
 /// a.e. の行: 主張の文・測度の名前・範囲の文
-struct Claimed {
-    text: String,
+pub(super) struct Claimed {
+    pub text: String,
     measure: Option<String>,
-    on: Vec<String>,
+    pub on: Vec<String>,
 }
 
 /// 文を、主張と a.e. の後ろに分ける（全部の行で呼ばれるので、文字の並びで早く返す）
-fn split(text: &str) -> Option<Claimed> {
+pub(super) fn split(text: &str) -> Option<Claimed> {
     let (at, mark) = MARKS.iter().find_map(|m| text.find(m).map(|k| (k, *m)))?;
     let (mut left, right) = (text[..at].trim_end(), text[at + mark.len()..].trim());
     let right = right.trim_start_matches(')').trim();
@@ -51,7 +51,7 @@ fn split(text: &str) -> Option<Claimed> {
 }
 
 /// 範囲の文を、集合に
-fn place(on: &[String]) -> Result<SetE, String> {
+pub(super) fn place(on: &[String]) -> Result<SetE, String> {
     let names = crate::expand::names();
     if on.is_empty() {
         return Ok(SetE::Numbers('ℝ'));
@@ -73,10 +73,15 @@ fn place(on: &[String]) -> Result<SetE, String> {
     Ok(SetE::Builder { point, cond: Box::new(Formula::And(f)) })
 }
 
+/// a.e. と書いた行か
+pub(super) fn marked(text: &str) -> bool {
+    MARKS.iter().any(|m| text.contains(m))
+}
+
 /// a.e. の行（ほかの行なら `None`）
 pub(in crate::views::measure) fn row(row: &Row) -> Option<Result<Shaped, String>> {
     let text = row.source;
-    if !MARKS.iter().any(|m| text.contains(m)) {
+    if !marked(text) {
         return None;
     }
     Some(if let Some(inner) = text.strip_prefix("@tends(").and_then(|t| t.strip_suffix(')')) { tends(row, inner) } else { relation(row, text) })
@@ -310,6 +315,12 @@ fn tends(row: &Row, inner: &str) -> Result<Shaped, String> {
     if many.iter().any(|g| *g != Goes::There) {
         let k = many.iter().position(|g| *g != Goes::There).unwrap_or(0);
         return Err(format!("{UNKNOWN}（x = {} で近づくかどうかが、番号 {} まででは決まりません）", place(k), 1u32 << STAGES.end()));
+    }
+    // 2 のべきの番号だけでは、何度も戻ってくる列（すべるこぶ）を見落とす
+    if let Some(at) = super::converge::returns(row, &mut x, &bare(&from.text), &g.f, &xs[..generic_count]) {
+        let mut s = Scene::new("ほとんど至る所では近づかない（偽。標本で確かめました）");
+        s.note(format!("たとえば x = {} の近くで、番号を大きくしても何度も離れます", short(at)));
+        return Ok(Shaped::Scene(s));
     }
     let mut s = Scene::new("ほとんど至る所で近づく（真。標本で確かめました）");
     let mut out: Vec<f64> = few.iter().enumerate().filter(|(_, g)| **g == Goes::Away).map(|(k, _)| xs[generic_count + k]).collect();

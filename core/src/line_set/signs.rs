@@ -593,7 +593,7 @@ impl<'a> Solver<'a> {
             Expr::Neg(a) => self.bent(a),
             Expr::Bin(_, a, b) => self.bent(a).or_else(|| self.bent(b)),
             Expr::Call(f, args) => args.iter().find_map(|a| self.bent(a)).or_else(|| {
-                matches!(f, Func::Abs | Func::Sign | Func::Heaviside | Func::Floor | Func::Ceil | Func::Round | Func::Mod | Func::Min | Func::Max)
+                matches!(f, Func::Abs | Func::Sign | Func::Heaviside | Func::Floor | Func::Ceil | Func::Round | Func::Mod | Func::Min | Func::Max | Func::Piece)
                     .then(|| e.clone())
             }),
             _ => None,
@@ -606,6 +606,9 @@ impl<'a> Solver<'a> {
         let sub = |a: &Expr, b: &Expr| Expr::Bin(BinOp::Sub, Box::new(a.clone()), Box::new(b.clone()));
         let bin = |op: BinOp, a: &Expr, b: &Expr| Expr::Bin(op, Box::new(a.clone()), Box::new(b.clone()));
         let Expr::Call(f, args) = node else { return (vec![(lo, hi, Err(Unknown))], Vec::new()) };
+        if *f == Func::Piece {
+            return self.split_cases(e, node, args, lo, hi);
+        }
         let first = &args[0];
         // 置き換える式（区間の真ん中の点と、分ける式の符号から）
         let (cut, with): (Piece, Box<dyn Fn(f64, Sign) -> Expr>) = match (f, args.as_slice()) {
@@ -647,6 +650,52 @@ impl<'a> Solver<'a> {
             out.push((a, b, part));
         }
         (out, cut.xs)
+    }
+
+    /// 場合分け `[条件の数, 狭い不等号の印, 余白…, 値]…` を、条件の変わる点の間ごとの式に（標本では、幅の狭い場合
+    /// $\mathbf1_{(0,1/10)}$ を見落とすので、余白の符号から決める）
+    #[allow(clippy::type_complexity)]
+    fn split_cases(&self, e: &Expr, node: &Expr, args: &[Expr], lo: f64, hi: f64) -> (Vec<(f64, f64, Result<Expr, Sign>)>, Vec<f64>) {
+        let stuck = || (vec![(lo, hi, Err(Unknown))], Vec::new());
+        let mut list: Vec<(Vec<(Piece, bool)>, &Expr)> = Vec::new();
+        let mut k = 0;
+        while k + 2 < args.len() {
+            let (Expr::Num(n), Expr::Num(strict)) = (&args[k], &args[k + 1]) else { return stuck() };
+            let (n, strict) = (*n as usize, *strict as u64);
+            let Some(value) = args.get(k + 2 + n) else { return stuck() };
+            let margins = args[k + 2..k + 2 + n].iter().enumerate().map(|(j, m)| (self.signs(m, lo, hi), strict >> j & 1 == 1)).collect();
+            list.push((margins, value));
+            k += n + 3;
+        }
+        let mut xs: Vec<f64> = list.iter().flat_map(|(m, _)| m.iter().flat_map(|(c, _)| c.xs.iter().copied())).filter(|x| *x > lo && *x < hi).chain([lo, hi]).collect();
+        xs.sort_by(f64::total_cmp);
+        xs.dedup();
+        let mut out = Vec::with_capacity(xs.len());
+        for w in xs.windows(2) {
+            let mid = 0.5 * w[0] + 0.5 * w[1];
+            let sign = |c: &Piece| c.gaps.iter().enumerate().find(|(k, _)| c.xs[*k] <= mid && mid <= c.xs[k + 1]).map_or(Unknown, |(_, g)| *g);
+            let mut part = Err(Undef);
+            for (margins, value) in &list {
+                let holds = |(c, strict): &(Piece, bool)| match sign(c) {
+                    Pos => Some(true),
+                    Zero => Some(!strict),
+                    Neg | Undef => Some(false),
+                    Unknown => None,
+                };
+                let all: Vec<Option<bool>> = margins.iter().map(holds).collect();
+                if all.iter().all(|h| *h == Some(true)) {
+                    let undefined = matches!(value, Expr::Num(v) if v.is_nan());
+                    part = if undefined { Err(Undef) } else { Ok(replace(e, node, value)) };
+                    break;
+                }
+                if !all.contains(&Some(false)) {
+                    part = Err(Unknown);
+                    break;
+                }
+            }
+            out.push((w[0], w[1], part));
+        }
+        (out, xs)
     }
 
     /// w が整数になる点で分ける（間の値は Pos。値の無い所は Undef）

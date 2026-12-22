@@ -402,6 +402,19 @@ impl<'a> Meter<'_, 'a> {
             return Ok(Sides::zero());
         }
         if up.is_empty() || down.is_empty() {
+            // 0 の続く所があれば、値のある区間だけで積分する（ℝ の上の 𝟏_{[10,11]} を、広い範囲の積分が見落とさないように）
+            let kept = if down.is_empty() { &up } else { &down };
+            let hole = kept.first().is_none_or(|s| s.lo > span.lo) || kept.last().is_none_or(|s| s.hi < span.hi) || kept.windows(2).any(|w| w[1].lo > w[0].hi);
+            if hole {
+                sets.learn(&cut(&here, e, if down.is_empty() { Rel::Gt } else { Rel::Lt }, &num(0.0), 1));
+                let sign = if down.is_empty() { 1.0 } else { -1.0 };
+                let mut acc = Sides::zero();
+                for s in kept.clone() {
+                    let ((p, a), (q, b)) = (sets.end(s.lo), sets.end(s.hi));
+                    acc = acc.join(Sides::one(self.one_sign(h, s, (p, q), exact && a && b, sign)?));
+                }
+                return Ok(acc);
+            }
             // 符号は 1 つ
             return self.one_sign(h, span, (lo, hi), exact, if down.is_empty() { 1.0 } else { -1.0 }).map(Sides::one);
         }

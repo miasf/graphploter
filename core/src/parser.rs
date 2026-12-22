@@ -3930,7 +3930,13 @@ impl Parser<'_> {
         let relation = self.pos();
         self.i = start;
         // φ が読めない・区切りが無い波括弧は、今までの集合の書き方の誤り
-        let shape = self.formula().ok().filter(|_| self.sym() == Some('∣'));
+        let shape = self.formula().ok();
+        // 関数の名前だけで書いた水準集合 {f > t}（文書 28 の RL7）
+        if let Some(set) = shape.as_ref().filter(|_| self.sym() == Some('⦄')).and_then(|f| self.level_set(f)) {
+            self.next();
+            return self.set_suffix(set);
+        }
+        let shape = shape.filter(|_| self.sym() == Some('∣'));
         let Some(shape) = shape else { return err(SET_FORMS, relation) };
         self.next();
         let from = self.pos();

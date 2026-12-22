@@ -224,6 +224,11 @@ pub(super) fn solve(l: &Expr, r: &Expr, name: &str, x: f64, params: &Params) -> 
     one.filter(near).or_else(|| roots(&sub(l.clone(), r.clone()), name, params).into_iter().find(near))
 }
 
+/// 等式 `e = to` を、点 `x` の近くの枝で `name` について解いた式（外側から順にほどける形だけ。`to` には文字があってもよい）
+pub(super) fn undone(e: &Expr, to: Expr, name: &str, x: f64, params: &Params) -> Option<Expr> {
+    peel(e, to, name, x, params)
+}
+
 /// 左右を入れ替えた関係
 pub(super) fn turned(r: Rel) -> Rel {
     match r {

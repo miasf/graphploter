@@ -65,13 +65,15 @@ fn drawable(x: &mut Expander, m: &Measure, on: &SetE) -> Vec<Part> {
     out
 }
 
-fn on_line(scene: &mut Scene, row: &Row, x: &mut Expander, q: &Ask) {
-    let line: Line = axis(row);
-    let Ok(e) = almost(x, &q.f, 1) else { return };
+/// 部分ごとの、見えている区間と密度
+pub(super) type Dense = Vec<(Vec<Span>, Expr)>;
+
+/// 積分する集合の見えている所: 密度の区間と、点の重み（位置, 関数の値, 重み）
+pub(super) fn gather(line: &Line, x: &mut Expander, q: &Ask) -> (Dense, Vec<(f64, f64, f64)>) {
+    let row = line.row;
     let parts = drawable(x, &q.measure, &q.on);
     let seen = |s: &SetE| mass::seen(s, row.params, line.lo, line.hi);
-    // 部分ごとの、見えている区間と密度
-    let mut dense: Vec<(Vec<Span>, Expr)> = Vec::new();
+    let mut dense: Dense = Vec::new();
     let mut bars: Vec<(f64, f64, f64)> = Vec::new();
     for p in &parts {
         let on = match &p.on {
@@ -122,6 +124,14 @@ fn on_line(scene: &mut Scene, row: &Row, x: &mut Expander, q: &Ask) {
             _ => {}
         }
     }
+    (dense, bars)
+}
+
+fn on_line(scene: &mut Scene, row: &Row, x: &mut Expander, q: &Ask) {
+    let line: Line = axis(row);
+    let Ok(e) = almost(x, &q.f, 1) else { return };
+    let (dense, bars) = gather(&line, x, q);
+    let seen = |s: &SetE| mass::seen(s, row.params, line.lo, line.hi);
     let p = painted(&line, &e, &dense);
     for (k, name) in [(0, "正の部分"), (1, "負の部分")] {
         let tone = k as u8;

@@ -95,7 +95,7 @@ fn listed(x: &mut Expander, f: &Expr, p: &Expr) -> Result<Option<Mass>, String> 
     Ok(Some(if v < 1.0 { out.noted(BELOW_ONE) } else { out }))
 }
 
-fn norm(x: &mut Expander, q: &Ask, p: &Expr) -> Result<Mass, String> {
+pub(super) fn norm(x: &mut Expander, q: &Ask, p: &Expr) -> Result<Mass, String> {
     let (p, v) = power(x, p)?;
     let assumed = |m: Mass| match &q.measure.assumed {
         Some(name) => m.noted(format!("長さで測りました（{name} を決めていないとき）")),
@@ -141,7 +141,7 @@ fn norm(x: &mut Expander, q: &Ask, p: &Expr) -> Result<Mass, String> {
 }
 
 /// ess sup（`up`）・ess inf と、ふつうの sup・inf との違い
-fn essential(x: &mut Expander, q: &Ask, up: bool) -> Result<Mass, String> {
+pub(super) fn essential(x: &mut Expander, q: &Ask, up: bool) -> Result<Mass, String> {
     let turned = if up { q.clone() } else { Ask { f: Expr::Neg(Box::new(q.f.clone())), ..q.clone() } };
     let Some(top) = highest(x, &q.measure, &turned.on, &turned.f, q.dim)? else {
         return Err("集合の大きさが 0 なので、本質的な上限・下限はありません".into());

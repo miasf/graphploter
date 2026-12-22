@@ -376,6 +376,30 @@ impl Parser<'_> {
         }
     }
 
+    /// 関数の名前を引数無しで書いた条件 $f>t$・$\lvert f-g\rvert\ge\varepsilon$ の、水準集合 $\{u\mid f(u)>t\}$。
+    /// 引数の無い 1 変数の関数の名前が無ければ `None`（今までの読みへ）
+    pub(super) fn level_set(&self, cond: &Formula) -> Option<SetE> {
+        if !matches!(cond, Formula::Chain(_)) {
+            return None;
+        }
+        let mut vars = Vec::new();
+        cond.collect_vars(&mut vars);
+        let listed: Vec<&String> = vars.iter().filter(|v| self.names.contains(v) && !crate::expand::is_slider(v)).collect();
+        // 定義の表を作っている途中（関数の行 G(t) = μ({f > t}) の右辺）では、まだ引数の数が分からない。定義の名前が 1 つだけなら、それ
+        let unsure = listed.iter().all(|v| crate::expand::function_arity(v).is_none());
+        let own = |v: &str| listed.iter().any(|n| *n == v) && (crate::expand::function_arity(v) == Some(1) || unsure && listed.len() == 1);
+        if !vars.iter().any(|v| own(v)) {
+            return None;
+        }
+        let point = ["u", "s", "v", "a", "b", "p", "q", "h"].into_iter().find(|p| !vars.iter().any(|v| v == p) && !crate::expand::is_slider(p))?;
+        let at = Expr::Var(point.into());
+        let named = |e: &Expr| match e {
+            Expr::Var(v) if own(v) => Some(Expr::Apply { name: v.clone(), primes: 0, args: vec![at.clone()] }),
+            _ => None,
+        };
+        Some(SetE::Builder { point: at.clone(), cond: Box::new(cond.rewrite_exprs(&named)) })
+    }
+
     /// 全変動の `^(b)(f)`（下の端は読んだ後）→ `Op { variation・posvar・negvar, [f, a, b] }`。f が関数でなければ何も読まずに None
     fn variation(&mut self, kind: &str, lo: Expr) -> Result<Option<Expr>, ParseError> {
         let start = self.i;
