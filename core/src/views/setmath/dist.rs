@@ -29,8 +29,19 @@ fn length(d: &[Expr]) -> Expr {
     call(Func::Sqrt, vec![sum])
 }
 
+/// 2 つずつ平衡のとれた木にまとめる（たくさんあっても、式の入れ子が深くならない）
+pub fn paired(mut v: Vec<Expr>, f: Func) -> Option<Expr> {
+    match v.len() {
+        0 | 1 => v.pop(),
+        n => {
+            let right = v.split_off(n / 2);
+            Some(call(f, vec![paired(v, f)?, paired(right, f)?]))
+        }
+    }
+}
+
 fn least(v: Vec<Expr>) -> Option<Expr> {
-    v.into_iter().reduce(|a, b| call(Func::Min, vec![a, b]))
+    paired(v, Func::Min)
 }
 
 fn positive(e: Expr) -> Expr {

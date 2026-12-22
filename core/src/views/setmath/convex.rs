@@ -95,6 +95,10 @@ impl Num {
     }
 
     pub fn cmp(&self, o: &Num) -> Ordering {
+        // はっきり違えば、丸めた値で分かる（たくさんの点を並べるとき、分数の計算をしない）
+        if (self.v - o.v).abs() > 1e-9 * self.v.abs().max(o.v.abs()) {
+            return self.v.total_cmp(&o.v);
+        }
         self.sub(o).sign_at(self.v.abs().max(o.v.abs()))
     }
 

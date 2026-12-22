@@ -9,6 +9,7 @@
 //! - テストは `core/tests/set_math.rs`
 
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use super::{Row, Shaped};
 use crate::expand::{Def, Expander, Val};
@@ -59,6 +60,12 @@ pub(crate) fn is_made(name: &str) -> bool {
     content(name).is_some()
 }
 
+/// 名前 `left` の定義が、包んだ文 `right` そのものか
+pub(crate) fn defined_as(left: &str, right: &str) -> bool {
+    let Some(Def::Set(SetE::Named(n))) = crate::expand::current_defs().get(&crate::expand::set_def_name(left)).cloned() else { return false };
+    matches!(crate::parser::parse_set(right.trim(), &[]), Ok(SetE::Named(m)) if m == n)
+}
+
 /// 包んだ名前の中身
 fn content(name: &str) -> Option<&str> {
     name.strip_prefix(OPEN)?.strip_suffix(CLOSE)
@@ -69,6 +76,23 @@ thread_local! {
     static DEPTH: Cell<u32> = const { Cell::new(0) };
     /// 計算できなかった名前と、その理由
     static REASON: RefCell<Option<(String, String)>> = const { RefCell::new(None) };
+    /// 今の定義での答え（行を描く間に、同じ名前を何度も引くので）
+    static KNOWN: RefCell<Answers> = RefCell::new(Answers::default());
+}
+
+/// 答えの覚え: この定義の表のときだけ使える
+#[derive(Default)]
+struct Answers {
+    defs: Option<Rc<crate::expand::Defs>>,
+    list: Vec<Answer>,
+}
+
+/// 中身の文・表示範囲と、その集合・計算したときに足した注記
+struct Answer {
+    text: String,
+    view: [f64; 6],
+    set: SetE,
+    notes: Vec<String>,
 }
 
 /// 包んだ名前の集合（[`crate::expand::set_def`] から）。計算できなければ None（理由は [`reason`]）
@@ -235,15 +259,31 @@ fn calc(text: &str) -> Result<SetE, String> {
     if DEPTH.with(Cell::get) > 32 {
         return Err("集合の計算が、自分自身を使っています".into());
     }
+    let (defs, view) = (crate::expand::current_defs(), crate::expand::view_box());
+    let known = KNOWN.with(|k| {
+        let mut k = k.borrow_mut();
+        if !k.defs.as_ref().is_some_and(|d| Rc::ptr_eq(d, &defs)) {
+            *k = Answers { defs: Some(defs.clone()), list: Vec::new() };
+        }
+        k.list.iter().find(|a| a.text == text && a.view == view).map(|a| (a.set.clone(), a.notes.clone()))
+    });
+    if let Some((set, notes)) = known {
+        notes.iter().for_each(|n| crate::expand::add_note(n));
+        return Ok(set);
+    }
+    let before = crate::expand::notes();
     DEPTH.with(|d| d.set(d.get() + 1));
     let out = with_names(true, |n| evaluate(text, n));
     DEPTH.with(|d| d.set(d.get() - 1));
     let s = out?;
     // 区間の並びに読めれば、端のはっきりした区間に（dom √(x − 1) は [1, ∞)）
-    Ok(match &s {
+    let set = match &s {
         SetE::Builder { .. } if dims(&s)? == 1 => shape::segments(&s).map_or(s, shape::line_set),
         _ => s,
-    })
+    };
+    let notes = crate::expand::notes().into_iter().filter(|n| !before.contains(n)).collect();
+    KNOWN.with(|k| k.borrow_mut().list.push(Answer { text: text.into(), view, set: set.clone(), notes }));
+    Ok(set)
 }
 
 fn dims(s: &SetE) -> Result<usize, String> {

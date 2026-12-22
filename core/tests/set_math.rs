@@ -440,6 +440,10 @@ fn convex_hulls() {
     let s = saved().def("K= {conv} (⦃(0,0),(3,0),(0,4)⦄)").def(DISK);
     region(&s, "K+D", 6.0 + 12.0 + PI, 12.0 + 2.0 * PI, 0.0);
     region(&s, "K", 6.0, 12.0, 0.0);
+    // 定義の行も、その集合の図（等しさの主張と読まない）
+    region(&s, "K= {conv} (⦃(0,0),(3,0),(0,4)⦄)", 6.0, 12.0, 0.0);
+    region(&s.clone().def("E=K+D"), "E=K+D", 6.0 + 12.0 + PI, 12.0 + 2.0 * PI, 0.0);
+    says(&s.def("F=K"), "K+D=D+K", "真");
     refuses(&saved().def("U=⦃(x,y)∣x^2<=y,y<=1⦄"), "{conv} U", "conv は");
 }
 
@@ -451,6 +455,22 @@ fn sums_are_used_by_other_rows() {
     let s = saved().def(DISK).def("Q=⦃(x,y)∣0<=x<=1,0<=y<=1⦄");
     region(&s, "(Q+D)∩⦃(x,y)∣x>=0,y>=0,x<=1⦄", 2.0, 6.0, 0.0);
     region(&s, "(Q+D)∖Q", 4.0 + PI, 4.0 + 2.0 * PI, 4.0);
+}
+
+#[test]
+fn many_pieces_have_no_limit() {
+    // 100 個の円板（3 個ごとに間を空けて並べた格子）・頂点 40 個の凸包・300 × 200 個の和
+    let grid: Vec<String> = (0..100).map(|k| format!("({},{})", k % 10, k / 10)).collect();
+    let s = typed().half(12.0);
+    let row = format!("⦃{}⦄+⦃(x,y)∣x^2+y^2<=0.16⦄", grid.join(","));
+    s.member(&row, &["(9,9.4)", "(0,-0.4)"], &["(1/2,1/2)", "(9,9.41)"]);
+    let g = s.shape(&row);
+    assert!((g.area - 100.0 * PI * 0.16).abs() < 2.5, "{g:?}");
+    let ring: Vec<String> = (0..40).map(|k| format!("({:.6},{:.6})", 4.0 * (k as f64 * PI / 20.0).cos(), 4.0 * (k as f64 * PI / 20.0).sin())).collect();
+    let g = saved().shape(&format!("{{conv}} (⦃{}⦄)", ring.join(",")));
+    assert!((g.area - 20.0 * 16.0 * (PI / 20.0).sin()).abs() < 0.1, "{g:?}");
+    let list = |n: usize, step: usize| (0..n).map(|k| (k * step).to_string()).collect::<Vec<_>>().join(",");
+    says(&s, &format!("⦃{}⦄+⦃{}⦄", list(300, 1), list(200, 300)), "60000 個");
 }
 
 /// サンプル（`web/src/lib/samples/views/setMath.ts`）の行が、スライダーの動く範囲の全部で描ける

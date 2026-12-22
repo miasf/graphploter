@@ -439,7 +439,7 @@ fn bodies_at(s: &SetE, depth: usize) -> Option<Vec<Body>> {
                     }
                 }
                 if let Some(b) = rounded(cond) {
-                    return Some(vec![b]);
+                    return Some(b);
                 }
                 let names = [v[0].to_string(), v[1].to_string()];
                 let mut out = Vec::new();
@@ -563,6 +563,32 @@ fn disk_condition(c: &P2, r: &Num, strict: bool) -> Formula {
     compare(l, strict, r.mul(r).expr())
 }
 
+/// 「かつ」「または」を並べる数（これより多ければ、最大・最小の式 1 本にまとめる）
+const MANY: usize = 8;
+
+/// 半平面の外へ出た量 $n\cdot p-c$
+fn beyond(h: &Half) -> Expr {
+    diff::sub(linear(&h.n), h.c.expr())
+}
+
+/// たくさんの形の合併を、不等式 1 本にまとめたもの（縁の全部が入るか、全部入らないとき）
+fn gathered(bodies: &[&Body]) -> Option<Formula> {
+    let rim = bodies.first()?.uniform()?;
+    if bodies.iter().any(|b| b.uniform() != Some(rim)) {
+        return None;
+    }
+    let at = [x(), y()];
+    let out = |b: &&Body| {
+        if b.v.len() > 2 && b.r.is_zero() {
+            return super::dist::paired(b.halves().iter().map(beyond).collect(), Func::Max);
+        }
+        let core = Body { r: Num::whole(0), rim: true, ..(*b).clone() };
+        Some(diff::sub(super::dist::to_body(&at, &core), b.r.expr()))
+    };
+    let all: Vec<Expr> = bodies.iter().map(out).collect::<Option<_>>()?;
+    Some(compare(super::dist::paired(all, Func::Min)?, !rim, Expr::Num(0.0)))
+}
+
 /// 太らせた凸多角形の条件: 中の多角形・辺ごとの長方形・頂点ごとの円板の「または」。頂点が 1 つなら円板、半径 0 なら多角形
 fn conditions(b: &Body) -> Vec<Formula> {
     let n = b.v.len();
@@ -570,7 +596,15 @@ fn conditions(b: &Body) -> Vec<Formula> {
         return vec![disk_condition(&b.v[0], &b.r, !b.rim)];
     }
     if b.r.is_zero() {
-        return vec![Formula::And(b.halves().iter().map(half_condition).collect())];
+        if n <= MANY {
+            return vec![Formula::And(b.halves().iter().map(half_condition).collect())];
+        }
+        // 辺の多い多角形は、辺ごとの不等式を最大 1 つにまとめる（入る辺・入らない辺ごとに）
+        let sides = |strict: bool| {
+            let v: Vec<Expr> = b.halves().iter().filter(|h| h.strict == strict).map(beyond).collect();
+            super::dist::paired(v, Func::Max).map(|e| compare(e, strict, Expr::Num(0.0)))
+        };
+        return vec![Formula::And([sides(false), sides(true)].into_iter().flatten().collect())];
     }
     // 縁の全部が入るか・全部入らないなら、多角形までの距離の不等式（式が軽く、縁の継ぎ目も出ない）。長方形・線分のほかは、辺までの距離と中の多角形
     let inner = || Formula::And(b.halves().into_iter().map(|h| half_condition(&Half { strict: false, ..h })).collect());
@@ -607,7 +641,7 @@ fn conditions(b: &Body) -> Vec<Formula> {
 }
 
 /// [`plane_set`] が作った条件なら、その形（計算した形を、また足すとき・距離を測るときに、条件から読み戻さないため）
-fn rounded(cond: &Formula) -> Option<Body> {
+fn rounded(cond: &Formula) -> Option<Vec<Body>> {
     MADE.with(|m| m.borrow().iter().find(|(f, _)| f == cond).map(|(_, b)| b.clone()))
 }
 
@@ -616,14 +650,33 @@ const KEPT: usize = 4096;
 
 thread_local! {
     /// [`plane_set`] が作った条件と、その形
-    static MADE: std::cell::RefCell<std::collections::VecDeque<(Formula, Body)>> = const { std::cell::RefCell::new(std::collections::VecDeque::new()) };
+    static MADE: std::cell::RefCell<std::collections::VecDeque<(Formula, Vec<Body>)>> = const { std::cell::RefCell::new(std::collections::VecDeque::new()) };
 }
 
 /// 形の並びの合併
 pub fn plane_set(bodies: Vec<Body>) -> SetE {
     let mut points: Vec<Vec<Num>> = Vec::new();
     let mut sets = Vec::new();
+    let region = |cond: Formula, from: Vec<Body>| {
+        MADE.with(|m| {
+            let mut m = m.borrow_mut();
+            m.retain(|(f, _)| *f != cond);
+            m.push_back((cond.clone(), from));
+            if m.len() > KEPT {
+                m.pop_front();
+            }
+        });
+        SetE::Builder { point: Expr::Tuple(vec![x(), y()]), cond: Box::new(cond) }
+    };
+    let flat = |b: &Body| b.v.len() == 2 && b.r.is_zero();
+    let wide: Vec<&Body> = bodies.iter().filter(|b| !b.is_point() && !flat(b)).collect();
+    let together = if wide.len() > MANY { gathered(&wide) } else { None };
+    let gather = together.is_some();
+    sets.extend(together.map(|c| region(c, wide.iter().map(|b| (*b).clone()).collect())));
     for b in &bodies {
+        if gather && !b.is_point() && !flat(b) {
+            continue;
+        }
         if b.is_point() {
             let p = b.v[0].to_vec();
             if !points.iter().any(|q| q.iter().zip(&p).all(|(a, b)| a.cmp(b) == Ordering::Equal)) {
@@ -631,7 +684,7 @@ pub fn plane_set(bodies: Vec<Body>) -> SetE {
             }
             continue;
         }
-        let set = if b.v.len() == 2 && b.r.is_zero() {
+        let set = if flat(b) {
             // 線分は、端の開閉のある像で
             let t = || Expr::Var("t".into());
             let at = |k: usize| diff::add(b.v[0][k].expr(), diff::mul(b.v[1][k].sub(&b.v[0][k]).expr(), t()));
@@ -639,18 +692,7 @@ pub fn plane_set(bodies: Vec<Body>) -> SetE {
             SetE::Builder { point: Expr::Tuple(vec![at(0), at(1)]), cond: Box::new(Formula::In(t(), range)) }
         } else {
             let mut c = conditions(b);
-            let cond = if c.len() == 1 { c.remove(0) } else { Formula::Or(c) };
-            if !b.r.is_zero() {
-                MADE.with(|m| {
-                    let mut m = m.borrow_mut();
-                    m.retain(|(f, _)| *f != cond);
-                    m.push_back((cond.clone(), b.clone()));
-                    if m.len() > KEPT {
-                        m.pop_front();
-                    }
-                });
-            }
-            SetE::Builder { point: Expr::Tuple(vec![x(), y()]), cond: Box::new(cond) }
+            region(if c.len() == 1 { c.remove(0) } else { Formula::Or(c) }, vec![b.clone()])
         };
         if !sets.contains(&set) {
             sets.push(set);
