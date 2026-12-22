@@ -125,7 +125,8 @@ fn of_sum(row: &Row, x: &mut Expander, e: &Expr, s: &Sum) -> Result<Shaped, Stri
     if s.arbitrary() {
         return any(row, x, e, s);
     }
-    if !row.draw {
+    // 関数の中にほかの任意の元があれば、その範囲の行（choice）に任せる
+    if !row.draw || has_arbitrary(x, &s.f) {
         return Ok(Shaped::No);
     }
     // 値の誤りは、今までの道が出す
@@ -139,7 +140,25 @@ fn of_sum(row: &Row, x: &mut Expander, e: &Expr, s: &Sum) -> Result<Shaped, Stri
         out.note(format!("代表点 {} は [{}, {}] の外です（{k} 番目の小区間）", short(t), short(s.nodes.at(k - 1)), short(s.nodes.at(k))));
     }
     picture(row, x, s, &mut out)?;
+    // R・U・L の行は、種類の文も自分で（「z = 定数」では何の行か分からない）。Σ で書いた行は今までの文のまま
+    if !s.written.is_empty() {
+        let kind = match s.kind {
+            Kind::Tagged if s.weight.is_some() => "スティルチェスの和",
+            Kind::Tagged => "リーマン和",
+            Kind::Upper => "上の和",
+            Kind::Lower => "下の和",
+        };
+        crate::expand::set_kind(kind.into());
+    }
     Ok(Shaped::Over(out))
+}
+
+/// 関数の式に、任意の元（番号の無い `c∈A`）があるか
+fn has_arbitrary(x: &mut Expander, f: &super::Integrand) -> bool {
+    let super::Integrand::Body(_, e) = f else { return false };
+    let mut vars = Vec::new();
+    e.collect_vars(&mut vars);
+    vars.into_iter().any(|v| matches!(super::choices_of(x, &Expr::Var(v)), Ok(Some(c)) if c.arbitrary()))
 }
 
 /// 本来の形の行と、写す・足すボタン

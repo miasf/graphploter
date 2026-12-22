@@ -44,7 +44,7 @@ export const SAMPLES: ViewSamples = {
       playFrames: false,
       view: { dims: 3, half: 1, xy: [-0.15, 1.15, -0.25, 1.25] },
       items: [
-        { latex: 'n=8', param: 'n', options: { slider: { min: 1, max: 40, complex: false, stack: false, step: 1, stepExpr: '1' } } },
+        { latex: 'n=12', param: 'n', options: { slider: { min: 1, max: 40, complex: false, stack: false, step: 1, stepExpr: '1' } } },
         { latex: String.raw`\Delta=\operatorname{partition}\left(\left[0,1\right],n\right)`, options: { color: BLUE } },
         { latex: String.raw`p_k\in\mathbb{Q}\cap\left[x_{k-1},x_k\right]`, options: { color: GREEN } },
         { latex: String.raw`q_k\in\left[x_{k-1},x_k\right]\setminus\mathbb{Q}`, options: { color: PURPLE } },

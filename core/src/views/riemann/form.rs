@@ -263,7 +263,12 @@ fn exact_tex(x: &Expander, t: &Term, decimal: bool, v: f64) -> Option<String> {
     let engine = latex::to_engine(t);
     let e = crate::parser::parse_with(&engine, &[]).ok()?;
     let near = super::constant(x, &e)?;
-    ((near - v).abs() <= 1e-9 * v.abs().max(1e-3)).then(|| latex::to_latex(t, &latex::Style { decimal, input: false })).filter(|t| t.len() <= 80)
+    ((near - v).abs() <= 1e-9 * v.abs().max(1e-3)).then(|| latex::to_latex(t, &latex::Style { decimal, input: false })).filter(|t| t.len() <= 80 && !long_digits(t))
+}
+
+/// 7 桁以上の整数を含むか（小数で書いた端などから出る 8511664/1698385 は、読んでも分からないので数だけにする）
+fn long_digits(t: &str) -> bool {
+    t.split(|c: char| !c.is_ascii_digit()).any(|d| d.len() >= 7)
 }
 
 /// 3 段目: 文字 n の閉じた形と、厳密値
