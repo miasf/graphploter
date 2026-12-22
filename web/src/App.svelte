@@ -31,6 +31,7 @@
   import { nearestFrame } from './lib/views/graphShapes'
   import { rewriteNumber } from './lib/views/rewrite'
   import { withPoint } from './lib/pointInput'
+  import { wantsPixel, withLineMark } from './lib/views/lineMark'
   import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
   import { DOMAIN_DRAW_MAX, drawableDomain, loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
@@ -145,6 +146,9 @@
       ...options,
     }
   }
+
+  /** 操作で足した行（打った行と同じ。数の集合だけの行なら、集合の絵の印を付ける。文書 26 の SN5a） */
+  const typedItem = (latex: string, options: Partial<PlotItem> = {}): PlotItem => newItem(latex, { view: withLineMark(undefined, '', latex), ...options })
 
   // ---- 画面の状態 ----
   let items = $state<PlotItem[]>([])
@@ -521,7 +525,7 @@
   function addExactRow(item: PlotItem, latex: string, boolean?: boolean) {
     const k = items.indexOf(item) + 1
     // 論理式の形（文書 9 の BL2）は、回路の記法なら ⚙「ブール代数として読む」を入れた行として足す
-    items.splice(k, 0, newItem(latex, { folder: item.folder, boolean: boolean || undefined }))
+    items.splice(k, 0, typedItem(latex, { folder: item.folder, boolean: boolean || undefined }))
     schedule(items[k], 0)
   }
 
@@ -1238,7 +1242,7 @@
     if ('set' in a) return setViewByHand(item, { [a.set[0]]: viewValue(a.set[1]) })
     if ('rows' in a) {
       const k = items.indexOf(item) + 1
-      items.splice(k, 0, ...a.rows.map((latex) => newItem(latex, { folder: item.folder })))
+      items.splice(k, 0, ...a.rows.map((latex) => typedItem(latex, { folder: item.folder })))
       for (const it of items.slice(k, k + a.rows.length)) schedule(it, 0)
       return
     }
@@ -3983,6 +3987,9 @@
     // 分野ごとの見方の ⚙ の値（文書 25。ほかの定義の行の種などは「@名前 鍵=値」）
     const view = viewRequest(item.view, viewOthers(item, source))
     if (view) req.view = view
+    // 数の集合だけの行（文書 26 の SN5a）: 点の間隔が画素より詰まるかを決める、1 画素の幅
+    const shownWidth = flat && VIEW2D ? (ctx ? ctx.compute : flatCompute).viewWidth : null
+    if (shownWidth && target && wantsPixel(source)) req.view = `${view ? `${view}\n` : ''}px=${shownWidth / Math.max(1, target.viewSize()[0])}`
     // 双曲平面の模型（文書 3 の Y0。既定の円板なら付けない）
     if (item.hyperbolicModel === 'upper') req.hyperbolicModel = 1
     // 内部・境界・外部の塗り分け（文書 11 の PT0。2D の領域の行だけ。計算エンジンが外部の三角形も作る）
@@ -5162,7 +5169,7 @@
       return
     }
     const k = items.indexOf(item)
-    items.splice(k, 0, newItem(line, { folder: item.folder }))
+    items.splice(k, 0, typedItem(line, { folder: item.folder }))
     schedule(items[k], 0)
   }
 
@@ -5175,7 +5182,7 @@
     if (!w) return
     const k = items.indexOf(item)
     w.before.forEach((line, j) => {
-      items.splice(k + j, 0, newItem(line, { folder: item.folder }))
+      items.splice(k + j, 0, typedItem(line, { folder: item.folder }))
       schedule(items[k + j], 0)
     })
     setLatex(item, w.row)
@@ -5187,7 +5194,7 @@
     const k = items.indexOf(item)
     setLatex(item, split.lines[0])
     split.lines.slice(1).forEach((line, j) => {
-      items.splice(k + 1 + j, 0, newItem(line, { folder: item.folder }))
+      items.splice(k + 1 + j, 0, typedItem(line, { folder: item.folder }))
       schedule(items[k + 1 + j], 0)
     })
   }
@@ -5428,6 +5435,8 @@
     viewerFor(item.id)?.clearParamTrail(item.id)
     // 積分だけの行になった: 値が届いたら「∫ 積分を描く」の図を出して始める（文書 21 の D11）。積分だけの行でなくなったら取りやめる
     const wasIntegral = onlyIntegral(item)
+    // 数の集合 1 つだけの行（ℝ・ℤ・ℝ_{>0}）になったら、集合の絵の印を付ける（文書 26 の SN5a。前に保存した行は、書き換えるまで今までの絵）
+    item.view = withLineMark(item.view, item.latex, latex)
     item.latex = latex
     if (!onlyIntegral(item)) integralAutoPending.delete(item.id)
     else if (!wasIntegral && !isAux(item) && !integralItem(item)) integralAutoPending.add(item.id)

@@ -13,7 +13,7 @@ import { DENSE_DOTS, dotScaleFor, makeFlatDots, pointDotPx } from '../flatDots'
 import { RASTER_COLOR_GLSL, RASTER_MISSING, rasterMaterial, rasterTexture, setRasterOptions } from '../rasterMaterial'
 import { RASTER_CLASS, RASTER_VALUE } from '../rasterColor'
 import { GlyphText, type TextRun } from './glyphText'
-import { ARROW_HEAD, COLORED_FILL, copyStyle, FILL_ALPHA, inkOn, LINE_SCALE, PALE, paleZero, paletteIndex, paletteTable, POINT_PX, rgbOf, ROLE_ORDER, roleColor, sameStyle, valueRange, type Rgb, type SceneStyle as Style } from './sceneColors'
+import { ARROW_HEAD, COLORED_FILL, copyStyle, FILL_ALPHA, inkOn, LINE_SCALE, PALE, paleZero, paletteIndex, paletteTable, POINT_PX, rgbOf, ROLE_ORDER, roleColor, sameStyle, sheetAlpha, valueRange, type Rgb, type SceneStyle as Style } from './sceneColors'
 import { cellAt, cellText, finiteAt, insideTriangle, packSegments, pieceOf, segmentDistance, segmentsBefore, shortNumber, smoothNormals, trackOf, valueLists, weldGroups } from './sceneGeometry'
 import { frameCount, frameOf, part, type SceneCells, type SceneData, type SceneLayer, type SceneRole } from './scene'
 
@@ -366,7 +366,7 @@ class FillPart extends LayerPart {
       return
     }
     // 3D の面は、行の面の濃さ（⚙）
-    const alpha = Math.min(1, Math.max(0, s.opacity)) * (role === 'aux' ? 0.35 : role === 'faint' ? 0.18 : 1)
+    const alpha = Math.min(1, Math.max(0, s.opacity)) * sheetAlpha(role === 'aux' ? 0.35 : role === 'faint' ? 0.18 : 1, this.layer.sheets ?? 1)
     mat.opacity = alpha
     if (mat.transparent !== alpha < 1) {
       mat.transparent = alpha < 1

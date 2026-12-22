@@ -1,7 +1,7 @@
 // 分野ごとの見方の絵の、数の並びの計算（文書 25 の FV0b。views/sceneGeometry.ts・sceneColors.ts・graphShapes.ts）のテスト。実行: npm test
 import { graphShapes, nearestFrame, valueAt } from './views/graphShapes.ts'
 import { cellAt, cellText, insideTriangle, packSegments, pieceOf, playInterval, segmentDistance, segmentsBefore, smoothNormals, weldGroups } from './views/sceneGeometry.ts'
-import { cellCss, copyStyle, cssOf, inkOn, paletteIndex, paletteTable, rgbOf, roleColor, sameStyle, toneColor, valueRange } from './views/sceneColors.ts'
+import { cellCss, copyStyle, cssOf, inkOn, paletteIndex, paletteTable, rgbOf, roleColor, sameStyle, sheetAlpha, toneColor, valueRange } from './views/sceneColors.ts'
 import type { SceneCells } from './views/scene.ts'
 
 let failures = 0
@@ -140,6 +140,13 @@ ok('多いコマは画面の 1 コマずつ', Math.abs(playInterval(5000) - 1000
   ok('多い点は画素ごとに', graphShapes(many, [wave], [false, false], 300, 72).lines[0].length < 20000)
   check('今の値', [valueAt([0, 1, 2], [0, 10, NaN], 0.5), valueAt([0, 1, 2], [0, 10, NaN], 1), valueAt([0, 1, 2], [0, 10, NaN], 1.5), valueAt([0, 1], [0, 1], 5)], [5, 10, null, null])
   check('いちばん近いコマ', [nearestFrame([0, 0.5, 1], 0.6), nearestFrame([0, 0.5, 1], 9)], [1, 2])
+}
+
+// 重なる面（平行な面の列。文書 26 の SN5a）: 1 枚なら役目の濃さのまま、21 枚が全部重なっても 0.6 で止まり、1 枚が役目の濃さを超えない
+{
+  ok('面 1 枚', sheetAlpha(0.35, 1) === 0.35)
+  ok('面 21 枚', Math.abs(1 - (1 - sheetAlpha(0.35, 21)) ** 21 - 0.6) < 1e-12)
+  ok('面 2 枚は超えない', sheetAlpha(0.35, 2) === 0.35)
 }
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
