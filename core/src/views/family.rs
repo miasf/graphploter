@@ -32,7 +32,15 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     if space.coord_names.is_some() || space.complex_coords || space.surface.is_some() {
         return Ok(Shaped::No);
     }
-    let Some(family) = analyze(&line, row)? else { return Ok(rewritten(&line, row).map_or(Shaped::No, Shaped::Rewrite)) };
+    let Some(family) = analyze(&line, row)? else {
+        // 今までの道は i を虚数単位と読むので、`i ∈ {1, 2, 3}` に当てはまるものが無く、黙って空の絵になる
+        if line.index_i {
+            return Err("この形の集合では、i は虚数単位と読みます。番号には j, k, m, n などの文字を使ってください".into());
+        }
+        // ⋃ の中の点が番号を使う行は、番号の条件を中に入れた 1 つの集合として描く（今までの道は、点の中の番号を展開しない）
+        let open = line.defines.is_none() && row.source.starts_with("@bigcup") && (!row.source.contains('∣') || line.union.iter().any(|v| line.point.uses_var(v)));
+        return Ok(opened(row.source).filter(|_| open).map_or(Shaped::No, Shaped::Rewrite));
+    };
     let Some(member) = Member::new(&line.point, &family, row)? else { return Ok(Shaped::No) };
     let total = family.total();
     let kind = match family.params.len() {
@@ -72,6 +80,10 @@ struct Line {
 /// 集合 1 つの行なら読む（全部の行で呼ばれるので、文字の並びを見て早く返す）
 fn read(row: &Row) -> Option<Line> {
     let text = row.source;
+    // 点 1 つの和集合 ⋃_k {(k, k²)} は、集合の括弧の無い `@bigcup(…) ((k,k^(2)))` で届く
+    if text.starts_with("@bigcup") && !text.contains('∣') && text.ends_with(')') {
+        return read_set(&opened(text)?, None);
+    }
     let start = match (text.find('⦃'), text.find("@bigcup")) {
         (Some(a), Some(b)) => a.min(b),
         (Some(a), None) => a,
@@ -100,7 +112,12 @@ fn read(row: &Row) -> Option<Line> {
         None if head.is_empty() => None,
         None => return None,
     };
-    let mut formula = crate::parser::parse_formula(&text[start..], &crate::expand::names()).ok()?;
+    read_set(&text[start..], defines)
+}
+
+/// 集合の文 `⦃点∣条件⦄`（前に ⋃ が付いてもよい）
+fn read_set(text: &str, defines: Option<String>) -> Option<Line> {
+    let mut formula = crate::parser::parse_formula(text, &crate::expand::names()).ok()?;
     let (mut union, mut outer) = (Vec::new(), Vec::new());
     while let Formula::Big { or: true, vars, cond, body } = formula {
         let vars = match vars {
@@ -462,23 +479,30 @@ fn constant(e: &Expr, doms: &[Domain], row: &Row) -> Option<f64> {
     Some(crate::eval::as_real(out[0])).filter(|v| v.is_finite())
 }
 
-/// ⋃ の番号の条件を中に入れた 1 つの集合の文（点が番号を使う、定義でない行だけ）: `⋃_{k=0}^{4} {(t, k t) | 0 ≤ t ≤ k}` → `{(t, k t) | 0 ≤ t ≤ k, 0 ≤ k ≤ 4, k ∈ ℤ}`
-fn rewritten(line: &Line, row: &Row) -> Option<String> {
-    if line.defines.is_some() || !line.union.iter().any(|v| line.point.uses_var(v)) {
-        return None;
-    }
-    let mut rest = row.source;
-    let mut added = String::new();
+/// ⋃ の番号の条件を中に入れた 1 つの集合の文: `⋃_{k=0}^{4} {(t, k t) | 0 ≤ t ≤ k}` → `{(t, k t) | 0 ≤ t ≤ k, 0 ≤ k ≤ 4, k ∈ ℤ}`、
+/// `⋃_{k=0}^{4} ((k, k²))` → `{(k, k²) | 0 ≤ k ≤ 4, k ∈ ℤ}`
+fn opened(text: &str) -> Option<String> {
+    let mut rest = text;
+    let mut added: Vec<String> = Vec::new();
     while let Some(after) = rest.trim_start().strip_prefix("@bigcup") {
-        let head = super::head(&format!("@bigcup{}", close_first(after)?))?;
-        let inner = head.args?.into_iter().map(|a| a.text).collect::<Vec<_>>().join(",");
-        let (_, cond) = inner.split_once(';')?;
-        added.push_str(&format!(",{}", cond.trim()));
-        rest = &after[close_first(after)?.len()..];
+        let head = close_first(after)?;
+        let (var, cond) = head.strip_prefix('(')?.strip_suffix(')')?.split_once(';')?;
+        let (var, cond) = (var.trim(), cond.trim());
+        if cond.is_empty() {
+            return None;
+        }
+        added.push(cond.into());
+        // 並べた値 `k ∈ {…}` でなければ、番号は整数
+        if !cond.contains(&format!("{var}∈")) {
+            added.push(format!("{var}∈ℤ"));
+        }
+        rest = &after[head.len()..];
     }
-    let whole: Vec<String> = line.union.iter().map(|v| super::written(v)).filter(|v| !added.contains(&format!("{v}∈"))).collect();
-    whole.iter().for_each(|v| added.push_str(&format!(",{v}∈ℤ")));
-    Some(format!("{}{added}⦄", rest.trim().strip_suffix('⦄')?))
+    let added = added.join(",");
+    match rest.trim().strip_suffix('⦄') {
+        Some(set) => Some(format!("{set},{added}⦄")),
+        None => Some(format!("⦃{}∣{added}⦄", rest.trim().strip_prefix('(')?.strip_suffix(')')?)),
+    }
 }
 
 /// 文の頭の括弧 `(…)` の中身（括弧つき）
@@ -698,7 +722,8 @@ fn curve(f: &Family, m: &Member, row: &Row, total: u64, work: &mut Work) -> Resu
     let (flat, _) = crate::mesh::curve_with(&eval, d, (t.lo, t.hi), n, size * 1e-4);
     let placed: Vec<P3> = flat.chunks_exact(d).map(|p| if p[0].is_finite() { row.place(p) } else { BREAK }).collect();
     let mut line: Vec<P3> = Vec::new();
-    for run in placed.split(|p| !p[0].is_finite()).filter(|r| !r.is_empty()) {
+    // 1 点だけの切れ端（t = 0 のときだけ実数になるなど）は、線にならない
+    for run in placed.split(|p| !p[0].is_finite()).filter(|r| r.len() > 1) {
         if !line.is_empty() {
             line.push(BREAK);
         }

@@ -201,6 +201,9 @@ fn values_that_do_not_exist() {
     let s = scene("⦃(k,((1)/(k)))∣k∈⦃0,1,2⦄⦄");
     assert_eq!(points(&s.points[0]), [[1.0, 1.0, 0.0], [2.0, 0.5, 0.0]]);
     assert!(s.notes[0].contains("k = 0") && s.notes[0].contains("値が無い"), "{:?}", s.notes);
+    let s = scene("⦃(t,ikt)∣0<=t<=1,k∈⦃0,1⦄⦄");
+    assert_eq!(pieces(&s.lines[0]), [[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]]);
+    assert!(s.notes[0].contains("k = 1"), "{:?}", s.notes);
     // 途中で値が飛ぶ曲線は、またいで結ばない
     let s = scene("⦃(t,((1)/(t))+k)∣-1<=t<=1,k∈⦃0,1⦄⦄");
     let p = points(&s.lines[0]);
@@ -218,6 +221,9 @@ fn mistakes_are_explained() {
     assert!(e.contains("t の範囲が空") && e.contains("1 ≤ t ≤ 0"), "{e}");
     let e = error("⦃(k,sqrt(-1-k))∣k∈⦃0,1,2⦄⦄");
     assert!(e.contains("どの番号でも点の値がありません"), "{e}");
+    // 番号の i は、族にならない集合では虚数単位（前は黙って空の絵）
+    let e = error("⦃(i+j,j)∣i∈⦃1,2,3⦄,j∈⦃1,2,3⦄, gcd (i,j)=1⦄");
+    assert!(e.contains("虚数単位") && e.contains("j, k, m, n"), "{e}");
     // 決めていない文字は、今までと同じ誤り（画面がスライダーを足すボタンを出す）
     let e = error("⦃(t,ct)∣0<=t<=1,k∈⦃0,1,2⦄⦄");
     assert!(e.contains("'c'"), "{e}");
@@ -250,6 +256,45 @@ fn other_sets_stay_as_they_were() {
     }
     let s = Sheet::new(&["D=⦃(x,y)∣x^(2)+y^(2)<=1⦄", "D"]);
     assert_eq!((usual(s.clone(), 0), usual(s, 1)), ("D の定義".into(), "不等式の領域".into()));
+}
+
+#[test]
+fn union_of_single_points() {
+    // ⋃_k {(k, k²)} は、点の括弧だけの文で届く。終わりの無い ⋃ は、今までの点の列の道
+    let s = scene("@bigcup(k; 0<=k<=3) ((k,k^(2)))");
+    assert_eq!(points(&s.points[0]), [[0.0, 0.0, 0.0], [1.0, 1.0, 0.0], [2.0, 4.0, 0.0], [3.0, 9.0, 0.0]]);
+    let s = scene("@bigcup(k; k∈⦃0.5,2⦄) ((k,k^(2)))");
+    assert_eq!(points(&s.points[0]), [[0.5, 0.25, 0.0], [2.0, 4.0, 0.0]]);
+    assert_eq!(usual(Sheet::new(&["@bigcup(k; 1<=k) ((((1)/(k)),0))"]), 0), "像集合（近似）");
+}
+
+#[test]
+fn own_examples_from_other_fields() {
+    // 二項分布の棒: 高さは C(10, k) / 2¹⁰（パスカルの三角形を足し算で作って比べる）
+    let mut pascal = vec![1.0f64];
+    for _ in 0..10 {
+        let next: Vec<f64> = (0..=pascal.len()).map(|j| pascal.get(j).copied().unwrap_or(0.0) + if j > 0 { pascal[j - 1] } else { 0.0 }).collect();
+        pascal = next;
+    }
+    let s = scene("⦃(k,t nCr(10,k) 2^(-10))∣0<=t<=1,k∈⦃0,1,2,3,4,5,6,7,8,9,10⦄⦄");
+    for (k, l) in pieces(&s.lines[0]).iter().enumerate() {
+        near(l[1], [k as f64, pascal[k] / 1024.0], 1e-12);
+    }
+    // 和の上の端が番号の部分和: t = 1 に近い点を、1 つずつ足した値と比べる
+    let s = scene("⦃(t, @sum(j,1,k) ((sin (jt))/(j)))∣0<=t<=1,k∈⦃1,2,3,4,5,6⦄⦄");
+    for (n, l) in pieces(&s.lines[0]).iter().enumerate() {
+        let want: f64 = (1..=n + 1).map(|j| (j as f64).sin() / j as f64).sum();
+        near(l[l.len() - 1], [1.0, want], 1e-12);
+    }
+    // 円の接線 12 本: 円までの距離がちょうど 1
+    let s = scene("⦃( cos ((pi k)/(6))-t sin ((pi k)/(6)), sin ((pi k)/(6))+t cos ((pi k)/(6)))∣-2<=t<=2,k∈⦃0,1,2,3,4,5,6,7,8,9,10,11⦄⦄");
+    for l in pieces(&s.lines[0]) {
+        let (a, b) = (l[0], l[1]);
+        let cross = a[0] * b[1] - a[1] * b[0];
+        assert!((cross.abs() / (b[0] - a[0]).hypot(b[1] - a[1]) - 1.0).abs() < 1e-12);
+    }
+    // 整数でない番号の並び
+    assert_eq!(scene("⦃(t,t^(k))∣0<=t<=1,k∈⦃((1)/(2)),1,2,3⦄⦄").lines[0].tags[0], "k = 0.5");
 }
 
 #[test]
