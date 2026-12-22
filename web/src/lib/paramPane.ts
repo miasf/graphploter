@@ -7,6 +7,8 @@
  *
  * - 小窓に出せるのは、確かめた種類の行だけ（PANE_KINDS。画像の層・脱出時間の図・値の塗りは PP4 で足した）。ほかの行は自動では本体に残る
  * - 行の ⚙「出す場所」（自動・小窓・本体）で変えられる（D2）。点の行そのもの・パラメータの行・定義の行・積分の図の行は、いつも本体
+ * - 点の行が無くても、「出す場所」で小窓を選んだ行があれば小窓を出す（もう 1 つの図。文書 25 の FV14a）。出るのは選んだ行だけで、
+ *   範囲・大きさの欄は小窓の行のどれか 1 つが持つ（paneSettingsRow）。連動は、本体と小窓の行が同じスライダーを使うことで起きる
  * - 小窓は 1 つ（D5）。右下に、SL7 の隅の図・F4 の小窓があればその上に積む。図の高さに収まらなければ左下（D9）
  */
 import type { Handle } from './dragPoints'
@@ -93,18 +95,61 @@ export function usesBound(item: Pick<PlotItem, 'usedParams' | 'params'>, bound: 
 }
 
 /** いつも本体に出す行か: 点の行そのもの・パラメータの行・定義の行・積分の図などの行 */
-function alwaysMain(item: PlotItem, host: PlotItem): boolean {
-  return item.id === host.id || !!item.param || item.def !== undefined || item.regionName !== undefined || item.integralOf !== undefined
+function alwaysMain(item: PlotItem, host: PlotItem | undefined): boolean {
+  return item.id === host?.id || !!item.param || item.def !== undefined || item.regionName !== undefined || item.integralOf !== undefined
+}
+
+/** ⚙ に出す小窓の範囲の欄（range。空の所は home を薄く出す）・欄の下の 1 行（rangeNote）・大きさ */
+export interface PaneFieldsView {
+  range: PaneRange
+  home: PaneRange
+  /** 横・縦の座標の名前 */
+  axes: [string, string]
+  rangeNote: string
+  /** 範囲の欄の決めていない名前（「a のスライダーを追加」。文書 20 の PF1） */
+  rangeMissing?: string[]
+  size: PaneSize
+  /** 狭い画面（どの大きさも 160 × 120） */
+  narrow: boolean
+}
+
+/** ⚙ の「出す場所」: 選んだもの・今の場所の理由・小窓を出す点の行があるか・範囲と大きさの欄（点の行が無いとき、欄を持つ行だけ） */
+export interface PanePlaceView {
+  choice: 'auto' | 'pane' | 'main'
+  why: string
+  point: boolean
+  fields?: PaneFieldsView
+}
+
+/** 出す場所の決め方の、図の様子（placeWhy・placeOf） */
+export interface PlaceState {
+  /** 点の ⚙「この点で小窓を動かす」を切ってある（paneClosed）: 小窓を選んだ行だけでは小窓を出さない */
+  closed?: boolean
+  /** 本体が 3D 表示か: 小窓の中は 2D なので、種類は 2D として頼んだ結果（PlotItem.kind2d）で見る */
+  view3d?: boolean
 }
 
 /**
- * 行の出す場所と、その理由（⚙ の「今は小窓（b, c を使うため）」の 1 行）。小窓を出す点が無ければ本体で、理由は空。
+ * 出す場所を決めるときに見る種類。本体が 3D 表示なら、今の式を 2D として頼んだ結果の種類（3D の結果の種類は、同じ式でも「陰関数の曲面」などで違う）。
+ * まだ頼んでいなければ undefined
+ */
+function placeKind(item: PlotItem, view3d: boolean | undefined): string | undefined {
+  if (!view3d) return item.kind
+  return item.kind2d?.latex === item.latex ? item.kind2d.kind : undefined
+}
+
+/**
+ * 行の出す場所と、その理由（⚙ の「今は小窓（b, c を使うため）」の 1 行）。小窓を出す点が無ければ、小窓を選んだ行だけが小窓（文書 25 の FV14a）で、
+ * 選んでいない行は本体（理由は空）。
+ * 3D 表示で 2D の種類がまだ分からない行は、出せる種類とみなして決める（小窓なら 2D として頼むので、種類が分かる。出せなければ本体に戻る）。
  * mapIn は、座標系に選んだ線形写像の行（文書 14 の LX5）の出す場所（PP8）。自動なら写像の行に付いていく（鍵の行列は写像の行の画面が持つ）
  */
-export function placeWhy(item: PlotItem, host: PlotItem | undefined, bound: readonly string[], mapIn?: 'pane' | 'main'): { place: 'pane' | 'main'; why: string } {
-  if (!host || alwaysMain(item, host)) return { place: 'main', why: '' }
-  if (item.kind === undefined) return { place: 'main', why: '今は本体（計算が届いたら決めます）' }
-  if (!paneKind(item.kind)) return { place: 'main', why: 'この種類の行は小窓に出せません' }
+export function placeWhy(item: PlotItem, host: PlotItem | undefined, bound: readonly string[], mapIn?: 'pane' | 'main', state: PlaceState = {}): { place: 'pane' | 'main'; why: string } {
+  if (alwaysMain(item, host) || (!host && item.place === undefined && mapIn !== 'pane')) return { place: 'main', why: '' }
+  const kind = placeKind(item, state.view3d)
+  if (kind === undefined && !state.view3d) return { place: 'main', why: '今は本体（計算が届いたら決めます）' }
+  if (kind !== undefined && !paneKind(kind)) return { place: 'main', why: 'この種類の行は小窓に出せません' }
+  if (!host && state.closed) return { place: 'main', why: '今は本体（点の ⚙ の小窓のチェックが切ってあるため）' }
   if (item.place === 'pane') return { place: 'pane', why: '今は小窓（出す場所で小窓を選んだため）' }
   if (item.place === 'main') return { place: 'main', why: '今は本体（出す場所で本体を選んだため）' }
   if (mapIn === 'pane') return { place: 'pane', why: '今は小窓（座標系の線形写像の行が小窓にあるため）' }
@@ -116,8 +161,49 @@ export function placeWhy(item: PlotItem, host: PlotItem | undefined, bound: read
 }
 
 /** 行の出す場所（placeWhy の場所だけ） */
-export function placeOf(item: PlotItem, host: PlotItem | undefined, bound: readonly string[], mapIn?: 'pane' | 'main'): 'pane' | 'main' {
-  return placeWhy(item, host, bound, mapIn).place
+export function placeOf(item: PlotItem, host: PlotItem | undefined, bound: readonly string[], mapIn?: 'pane' | 'main', state?: PlaceState): 'pane' | 'main' {
+  return placeWhy(item, host, bound, mapIn, state).place
+}
+
+// ---- 点の行が無い小窓（文書 25 の FV14a）----
+
+/**
+ * 点の ⚙「この点で小窓を動かす」を切ってあるか（小窓の × も同じ）: 見えている動かせる点の行に、切った印（on: false）がある。
+ * この間は、小窓を選んだ行が残っていても小窓を出さない（× で閉じた小窓が、選んだ行だけで開き直さないように）
+ */
+export function paneClosed(items: readonly PlotItem[], handlesOf: (id: number) => readonly Handle[]): boolean {
+  return items.some((it) => it.visible && !it.param && it.pane?.on === false && handlesOf(it.id).some(movable))
+}
+
+/** 小窓の設定のある点の行の、最初の計算を待っているか（開いた直後。点の行の範囲・大きさで開くために、小窓を選んだ行だけでは開かずに待つ） */
+export function panePending(items: readonly PlotItem[]): boolean {
+  return items.some((it) => it.visible && !it.error && !it.param && it.pane?.on !== undefined && it.kind === undefined && it.latex.trim() !== '')
+}
+
+/**
+ * 点の行が無いとき、小窓の範囲・大きさの欄を持つ行（inPane が真の行から選ぶ）: 範囲か大きさを書いてある見えている最初の行、無ければ見えている最初の行。
+ * 書いてある行を先にするので、行の順を替えても小窓の範囲は変わらない。書いてある行を隠したときも、同じフォルダの行が残っていればその範囲のまま
+ * （別のフォルダの隠した行は見ない: 次のサンプルを開いて隠れた、前のサンプルの範囲を使わないように）。見えている行が無ければ undefined（小窓を出さない）
+ */
+export function paneSettingsRow(items: readonly PlotItem[], inPane: (item: PlotItem) => boolean): PlotItem | undefined {
+  const rows = items.filter(inPane)
+  const shown = rows.find((it) => it.visible)
+  const written = rows.filter((it) => it.pane?.range !== undefined || it.pane?.size !== undefined)
+  return shown && (written.find((it) => it.visible) ?? written.find((it) => it.folder === shown.folder) ?? shown)
+}
+
+/**
+ * 点の行が無い小窓の枠を見せるか: 3D 表示では、小窓の行（rows）の種類が 1 つでも分かるまで隠しておく
+ * （小窓に出せない種類の行で小窓を選んだとき、空の枠が一瞬出て消えないように）。書き換えた式は、前の式の種類が分かっていれば見せたまま
+ */
+export function paneReady(rows: readonly PlotItem[], state: PlaceState): boolean {
+  return !state.view3d || rows.some((it) => paneKind(it.kind2d?.kind))
+}
+
+/** 点の行が無い小窓の値の札に出す文字: 小窓の行が使うスライダー（sliders の順）。2 つまで（3 つ以上は札に収まらないので出さない） */
+export function paneLabelNames(rows: readonly PlotItem[], sliders: readonly string[]): string[] {
+  const out = sliders.filter((n) => rows.some((it) => it.usedParams.includes(n) || it.params.includes(n)))
+  return out.length <= 2 ? out : []
 }
 
 /** 小窓の大きさ（CSS px） */
@@ -195,15 +281,16 @@ export function paneRangeFilled(r: unknown): r is PaneRange {
  * 保存する点の行の小窓の設定（F4 の savedFractal と同じく、検査して残す）。切なら残さない（無い = 切）。
  * range は 4 つとも書いてあって readable が偽を返さないときだけ（readable は欄 4 つを読んで、読めないと分かれば false。
  * 計算エンジンの準備待ちで分からないときは true にして残す）。size は 'm'・'l' のときだけ（無ければ 's'）。
- * 追従か固定か・小窓の中で動かした範囲は持たない（D8・D10）
+ * 追従か固定か・小窓の中で動かした範囲は持たない（D8・D10）。
+ * keep は、入れていない行の設定も残すか（文書 25 の FV14a）: 小窓を選んだ行の範囲・大きさと、小窓を選んだ行がある図で点の ⚙ を切ったこと（on: false）
  */
-export function savedPane(o: unknown, readable: (r: PaneRange) => boolean = () => true): PaneOptions | undefined {
-  if (!o || typeof o !== 'object' || (o as PaneOptions).on !== true) return undefined
+export function savedPane(o: unknown, readable: (r: PaneRange) => boolean = () => true, keep = false): PaneOptions | undefined {
+  if (!o || typeof o !== 'object' || ((o as PaneOptions).on !== true && !keep)) return undefined
   const s = o as PaneOptions
-  const out: PaneOptions = { on: true }
+  const out: PaneOptions = typeof s.on === 'boolean' ? { on: s.on } : {}
   if (paneRangeFilled(s.range) && readable(s.range)) out.range = [...s.range]
   if (s.size === 'm' || s.size === 'l') out.size = s.size
-  return out
+  return Object.keys(out).length > 0 ? out : undefined
 }
 
 /** 保存する行の出す場所（'pane'・'main' だけ。無ければ自動） */

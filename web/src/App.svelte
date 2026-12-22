@@ -105,7 +105,7 @@
   import { nextStage, readSliceArea, sliceAreaKey, type SliceAreaData } from './lib/sliceArea'
   import { INSET_MARGIN, INSET_SHAPE_BUDGET_MS, insetKey, insetRequest, insetSize } from './lib/sliceInset'
   import { JULIA_MARGIN, JULIA_START_C, juliaSize } from './lib/juliaWindow'
-  import { boundNames, movable, paneArrowCount, paneBox, paneHost, paneLabel, panePressAction, paneRangeFilled, paneRangeOf, paneResolution, placeOf, placeWhy, planeAxisNames, savedPane, savedPlace, type PaneRange } from './lib/paramPane'
+  import { boundNames, movable, paneArrowCount, paneBox, paneClosed, paneHost, paneKind, paneLabel, paneLabelNames, panePending, panePressAction, paneReady, paneRangeFilled, paneRangeOf, paneResolution, paneSettingsRow, placeOf, placeWhy, planeAxisNames, savedPane, savedPlace, type PaneFieldsView, type PanePlaceView, type PaneRange } from './lib/paramPane'
   import { paneNameTop } from './lib/paramPane'
   import { deFitDomain, HOME_DOMAIN } from './lib/deFit'
   import { nextVolumeStage, volumeBoxOk, volumeBytes, volumeKey, volumeRequest, VOLUME_MIN_MS, type SliceVolumeData } from './lib/sliceVolume'
@@ -208,7 +208,7 @@
   type ViewCtx = { viewer: Viewer; compute: FlatCompute; viewRect: Rect | null; moving: boolean; domainKey: string }
   /** 小窓（出ている間だけ） */
   let paneCtx = $state.raw<ViewCtx | null>(null)
-  /** 行の出す場所: main は本体、pane は小窓、off は 3D 表示の小窓の行（描かない。D11） */
+  /** 行の出す場所: main は本体、pane は小窓、off は小窓ができるのを待っている行（まだ描かない。3D 表示・点の行が無い小窓） */
   type Place = 'main' | 'pane' | 'off'
   /** 行 id → 最後に頼んだ（描いている）場所。無ければ main */
   const placed = new Map<number, Place>()
@@ -1550,7 +1550,8 @@
       heightColor: it.heightColor,
       lift: it.lift,
       // パラメータの平面の小窓（文書 18 の PP3）: 入れたときだけ。範囲は 4 つとも読めるときだけ。追従か固定か・小窓の中で動かした範囲は持たない（D8・D10）
-      pane: savedPane(it.pane, paneRangeReadable),
+      // 小窓を選んだ行（文書 25 の FV14a）は範囲・大きさだけでも残す。点の ⚙ を切ったことは、選んだ行がある図だけ（無ければ「切 = 無い」のまま）
+      pane: savedPane(it.pane, paneRangeReadable, it.place === 'pane' || (it.pane?.on === false && items.some((x) => x.place === 'pane'))),
       place: savedPlace(it.place),
       // この式の数の欄に書いた式（文書 20 の PF2・D6）。数は上の opacity などに今の値で残す（古い版はそれで開く）。x₀ の式は保存しない
       fieldExprs: savedItemFieldExprs(it.fieldExprs),
@@ -1725,7 +1726,7 @@
       heightColor: savedHeightColor(si.heightColor),
       lift: typeof si.lift === 'number' && Number.isFinite(si.lift) ? Math.min(1, Math.max(0, si.lift)) : undefined,
       // 小窓（文書 18 の PP3）: 共有リンクは外から来るので検査する（開いた直後は固定。D4・D10）
-      pane: savedPane(si.pane),
+      pane: savedPane(si.pane, undefined, true),
       place: savedPlace(si.place),
       paintRange: validRange(si.paintRange),
       sliceGraph: typeof si.sliceGraph === 'boolean' ? si.sliceGraph : undefined,
@@ -2068,6 +2069,8 @@
   let lastPlotActivity = 0
   /** 計算を頼む予定があって、まだ始まっていない式（通して再生（IV6）が、図が描けるのを待つのに使う） */
   const pendingPlot = new Set<number>()
+  /** 待ち時間 0 のタイマーが待っている行 */
+  const soonTimers = new Set<number>()
 
   /**
    * keepVolume: 鍵（式・パラメータ・設定の箱など。SL5）を変えない頼み直し（断面の位置・画面の範囲・止まったときの細かい描き直し）。
@@ -2084,9 +2087,17 @@
       flowSuspect.add(item.id)
       viewerFor(item.id)?.showFlowStack(item.id, false)
     }
-    clearTimeout(timers.get(item.id))
     pendingPlot.add(item.id)
-    timers.set(item.id, setTimeout(() => replot(item), delay))
+    // すぐ（0 ms）の頼みがもう待っているなら付け直さない（計算は始めるときの値を使うので、早い方で足りる）。付け直すと、▶ を 3 つ動かして
+    // いる間に誤りの行が何度も頼まれて、いつまでも計算されなかった（s の行を足しても「変数 's' はここでは使えません」が残った）
+    if (delay === 0 && soonTimers.has(item.id)) return
+    clearTimeout(timers.get(item.id))
+    if (delay === 0) soonTimers.add(item.id)
+    else soonTimers.delete(item.id)
+    timers.set(item.id, setTimeout(() => {
+      soonTimers.delete(item.id)
+      replot(item)
+    }, delay))
   }
 
   // ---- 操作中は粗く計算する ----
@@ -2106,6 +2117,8 @@
   function releaseItemCaches(id: number) {
     clearTimeout(timers.get(id))
     timers.delete(id)
+    soonTimers.delete(id)
+    paneHandles.delete(id)
     pendingPlot.delete(id)
     latest.delete(id)
     again.delete(id)
@@ -2488,23 +2501,28 @@
    * 依頼に渡す軸・設定の箱・切り口の位置（文書 10 の SL2。巡回させるのはここだけ。6 章の 14）。3D・2D の xy 平面は今のまま。
    * 2D で yz・zx 平面なら、軸と設定の箱を平面に合わせて巡回させる（space.axes・domain は書き換えない）
    */
-  const flatRequest = () => {
+  const flatRequest = (on = flat) => {
     // 座標面で切る（SL12）: 軸は巡回させない（座標系の写像は設定の軸の座標へ移す）。箱は座標の範囲（横, 奥, 位置の範囲）
     const sys = surfaceSys()
     if (sys) {
       const st = coordStateOf(space)
       return { axes: [space.axes[0], space.axes[1], space.axes[2]] as [number, number, number], domain: surfaceDomain(surfaceRanges(sys), surfaceOrder(st.plane, st.swap[st.plane])), pos: currentFlatPos() }
     }
-    return flatRequestSpace(space.axes, domain, flatState(), flat, flatSlice)
+    return flatRequestSpace(space.axes, domain, flatState(), on, flatSlice)
   }
   /** 画面（Viewer）の箱: 2D なら平面に合わせて巡回させた設定の箱（最初の画面・⟲ の戻り先・色の範囲）、3D なら設定の箱 */
-  const viewerDomain = (): Domain => flatRequest().domain
+  const viewerDomain = (on = flat): Domain => flatRequest(on).domain
+  /**
+   * 描く先が 2D か: 本体が 2D 表示か、小窓（ctx。中はいつも 2D。文書 25 の FV14a）。小窓の行の依頼は、本体が 3D 表示でも 2D 表示のときと同じにする
+   * （平面・位置は 2D 表示の設定のもの。斜めの断面・座標面は 3D 表示では使わない）
+   */
+  const flatFor = (ctx: ViewCtx | null): boolean => ctx !== null || flat
 
   /** 依頼に渡す表示範囲（1 か所。VW2）: 2D で画面に合わせるときは横・奥が計算する範囲、縦は設定の箱。それ以外は設定の表示範囲 */
   function plotDomain(item: PlotItem, coarse: boolean, ctx: ViewCtx | null = null): Domain {
     // 小窓の行（文書 18 の PP3）の箱は、小窓の表示範囲の欄（空なら設定の表示範囲）
     const base = ctx ? paneViewDomain() : viewerDomain()
-    if (!flat || !VIEW2D) return base
+    if (!flatFor(ctx) || !VIEW2D) return base
     // 小窓の行（文書 18 の PP1）は、小窓の画面から決めた計算する範囲
     const r = ctx ? ctx.compute.rectFor(item.id, isImageItem(item), ctx.viewRect, coarse) : flatCompute.rectFor(item.id, isImageItem(item), viewRect, coarse)
     // 座標面（SL12）: 座標の範囲の外は座標面に入らない（球の θ < 0 は別の点の写し）ので、範囲の箱に収める
@@ -2516,14 +2534,14 @@
   }
 
   /** 依頼に添える設定の箱（VW3。2D で計算する範囲が画面に合っているときだけ。止める箱を、この箱と依頼の範囲を合わせた箱から決める） */
-  const homeFor = (ctx: ViewCtx | null = null): Domain | null => (flat && VIEW2D && (ctx ? ctx.compute : flatCompute).computed ? (ctx ? paneViewDomain() : viewerDomain()) : null)
+  const homeFor = (ctx: ViewCtx | null = null): Domain | null => (flatFor(ctx) && VIEW2D && (ctx ? ctx.compute : flatCompute).computed ? (ctx ? paneViewDomain() : viewerDomain()) : null)
 
   /**
    * 依頼に渡すベクトル場の矢印の設定。2D の矢印は平面に固定した格子で、間隔は「計算する範囲を作ったときの画面の幅 / 本数」（VW3）。
    * 小窓の行（文書 18 の PP1）は小窓の画面の幅で、⚙ の本数が無ければ、矢印の間隔が本体と同じ画素数になる本数（下限 6）
    */
   function fieldArrows(item: PlotItem, ctx: ViewCtx | null) {
-    const width = flat && VIEW2D ? (ctx ? ctx.compute : flatCompute).viewWidth : null
+    const width = flatFor(ctx) && VIEW2D ? (ctx ? ctx.compute : flatCompute).viewWidth : null
     const count = ctx ? paneArrowCount(item.field?.count, ctx.viewer.viewSize()[0], viewer?.viewSize()[0] ?? 0) : (item.field?.count ?? 0)
     return { count, unit: item.field?.unit ?? false, stream: item.field?.stream ?? 0, ...(width ? { view: width } : {}), ...(item.field?.normalOff ? { normal: false } : {}) }
   }
@@ -2666,7 +2684,7 @@
       },
       // パラメータの平面の小窓（文書 18）: 出す点の行・束ねた文字・行ごとの出す場所・小窓の依頼の数・計算する範囲
       // 小窓の欄の範囲（PP3。null なら設定の表示範囲）と、本体の軸の名前を替えた分
-      paneSet: { range: paneRangeNow, axes: paneAxes, size: paneHostItem?.pane?.size ?? 's' },
+      paneSet: { range: paneRangeNow, axes: paneAxes, size: paneOwner?.pane?.size ?? 's' },
       pane: { open: !!paneCtx, host: paneHostItem?.id ?? null, bound: paneBound, placed: Object.fromEntries(placed), requests: Object.fromEntries(paneRequests), follow: paneFollow, moving: paneMoving, inFlightMax: Object.fromEntries(paneInFlightMax), computed: paneCtx?.compute.computed ?? null, view: paneCtx?.viewRect ?? null, error: paneError },
       // 数値解から厳密解へ重ねて切り替えている途中の行（文書 8 の OD2・D8）
       fading: items.filter((it) => viewerFor(it.id)?.fading(it.id)).map((it) => it.id),
@@ -2783,6 +2801,7 @@
     }
     for (const t of timers.values()) clearTimeout(t)
     timers.clear()
+    soonTimers.clear()
     running.clear()
     again.clear()
     fineNext.clear()
@@ -3760,6 +3779,8 @@
     if (where === 'off') return offPane(item)
     const ctx = where === 'pane' ? paneCtx : null
     const target: Viewer = ctx?.viewer ?? viewer
+    // この行を 2D で頼むか。下の flat は本体の表示（外の flat）でなくこの行のもの（小窓の行は、本体が 3D 表示でも 2D。文書 25 の FV14a）
+    let flat = flatFor(ctx)
     const budget = flat ? flatBudget : spaceBudget
     // 小窓の、CPU の粗い画像で描く脱出時間の図（GPU に移せない規則。文書 18 の PP4）: スライダー・点を動かしている間は前の絵のままにし、
     // 止まってから描く（refine が coarseItems の行を頼み直す）
@@ -3929,9 +3950,9 @@
       used.ires,
       ranges,
       currentParams(),
-      { ...space, axes: flatRequest().axes, slice: sliceFor(item), ranges: spaceRanges, ...pose },
+      { ...space, axes: flatRequest(flat).axes, slice: sliceFor(item), ranges: spaceRanges, ...pose },
       currentStacks(),
-      cutRequest(),
+      flat ? null : cutRequest(),
       item.complexMode ?? 'off',
       flat,
       item.walls ?? false,
@@ -3952,7 +3973,7 @@
       sectionFor(item),
       flowFor(item, scale, target),
       homeFor(ctx),
-      tallFor(item),
+      tallFor(item, flat),
     )
     // 設定だけ後で変えた場合も、差分のない格子では従来どおり描画時に勾配を計算できる。
     const fog = item.hidden
@@ -4109,6 +4130,7 @@
     // 小窓の行の細かい絵が 2 秒を超えたら、式の下に「小窓の計算に N 秒かかっています」（文書 18 の PP2。届いたら結果の説明に戻る）
     const paneDone = ctx ? paneWatch(item, token, !coarse) : null
     const res = await sendPlotRequest(req).finally(() => paneDone?.())
+    flat = flatFor(ctx)
     // 計算担当が返事を送ってから受け取るまで（受け渡し）
     const transfer = res.ok ? performance.timeOrigin + performance.now() - res.timing.sentAt : 0
     if (latest.get(item.id) !== token || !items.includes(item)) return // もっと新しい依頼がある / 削除済み
@@ -4146,6 +4168,8 @@
       if (res.error.startsWith('IFS の点を入れる場所が取れません') && ifsFailed(item, res.error)) return
       // 「（8文字目）」のような位置は、変換後の式での位置なので入力欄とは合わない。表示しない
       item.error = res.error.replace(/（\d+文字目）/g, '')
+      // 3D 表示の図の小窓の行で、2D 表示では描けない式（文書 25 の FV14a）: 小窓に出せない種類と同じく、本体で頼み直す
+      if (ctx && res.error.startsWith('2D 表示では')) item.kind2d = { latex: inputLatex, kind: '' }
       // 「規則が 1 つに決まりません」の読み方の候補（ボタンの文, 明示の書き方）の組（文書 19 の D6）
       item.ellipsisCandidates = res.candidates?.flatMap((_, k, a) => (k % 2 === 0 ? [[a[k], a[k + 1]] as [string, string]] : []))
       // 決めていない名前の全部（BF23）。行は、誤りの文の最初の名前と合うときだけ使う（古い一覧を出さない）
@@ -4275,6 +4299,8 @@
     }
     item.paramSpan = res.mesh.paramSpan
     item.kind = res.kind
+    // 2D としての種類（本体が 3D 表示のとき、小窓に出せるかを決める。文書 25 の FV14a）
+    if (req.flat && (item.kind2d?.kind !== res.kind || item.kind2d.latex !== inputLatex)) item.kind2d = { latex: inputLatex, kind: res.kind }
     // 分野ごとの見方の絵（文書 25）。計算エンジンが覚えさせたい値は、⚙ にまだ無い鍵だけに入れる
     // ▶ のコマは、コマの数が同じ間は残す（スライダーで計算し直しても進み具合が戻らない）。欄の式で決めていれば、その値に近いコマ
     const next = res.mesh.scene
@@ -6047,7 +6073,7 @@
   }
 
   /** 持ち上げを使う z = f の行（一度でも動かした行。3D 表示）は、高さを箱の 16 倍まで作る（IV3。箱の外の高い所が、縮めると箱の中へ入ってくる） */
-  function tallFor(item: PlotItem): PlotRequest['integralView'] | null {
+  function tallFor(item: PlotItem, flat: boolean): PlotRequest['integralView'] | null {
     // 被積分関数の曲面の行（IV6）も、図と一緒に持ち上げるので広く作る
     const tall = !flat && ((item.integralOf === undefined && item.lift !== undefined) || item.auxSurfaceRow)
     // 面積分の曲面を平らに広げる（IV8）: 一度でも動かした図の行は、頂点ごとの入力側の位置 (u, v) も返してもらう
@@ -6928,43 +6954,67 @@
   /** 取っ手の動かせる文字が変わった回数（取っ手は Viewer が持っていて $state でないので、小窓を出す点・束ねた文字を決め直す合図にする） */
   let handlesRev = $state(0)
   const handleSigs = new Map<number, string>()
+  /**
+   * 行の動かせる取っ手（最後に置いたもの）。小窓を出す点はこれで決める。Viewer の取っ手（handlesOf）は、結果が届くたびに一度空になってから
+   * 同じものが置き直されるので、その間に決め直すと「点が無い」になり、文字が同じなので合図も出ずに小窓が閉じたままになった
+   */
+  const paneHandles = new Map<number, Handle[]>()
   /** 行の取っ手を置いた: 動かせる取っ手の文字が変わっていれば合図を出す */
   function notePaneHandles(id: number, list: readonly Handle[]) {
+    paneHandles.set(id, list.filter(movable))
     const sig = list.filter(movable).map((h) => (h.kind === 'along' ? h.param : h.params.join(','))).join('|')
     if ((handleSigs.get(id) ?? '') === sig) return
     if (sig) handleSigs.set(id, sig)
     else handleSigs.delete(id)
     handlesRev++
   }
-  /** 小窓を出す点の行（2D・3D によらない。3D では小窓を作らず、小窓の行を描かない。D11） */
+  /** 小窓を出す点の行（2D・3D によらない） */
   const paneHostItem = $derived.by(() => {
     void handlesRev
-    return paneHost(items, (id) => viewer?.handlesOf(id) ?? [])
+    return paneHost(items, (id) => paneHandles.get(id) ?? [])
   })
   /** 束ねた文字（小窓を出す点の動かせる取っ手の文字） */
   const paneBound = $derived.by(() => {
     void handlesRev
-    return paneHostItem ? boundNames(viewer?.handlesOf(paneHostItem.id) ?? []) : []
+    return paneHostItem ? boundNames(paneHandles.get(paneHostItem.id) ?? []) : []
   })
+  /** 出す場所を決めるときの図の様子（文書 25 の FV14a）: 点の ⚙ を切ってあるか（小窓を選んだ行だけでは開き直さない）・本体が 3D 表示か */
+  const paneState = $derived.by(() => {
+    void handlesRev
+    return { closed: !paneHostItem && paneClosed(items, (id) => paneHandles.get(id) ?? []), view3d: !flat }
+  })
+  /** 行の出す場所（小窓を作れたかによらない。⚙ の行・小窓を出すかを決める） */
+  const placeWant = (item: PlotItem) => placeOf(item, paneHostItem, paneBound, mapPlace(item), paneState)
+  /** 小窓の行のうち見えているもの */
+  const paneShown = $derived(items.filter((it) => it.visible && placeWant(it) === 'pane'))
+  /** 小窓の範囲・大きさの欄を持つ行: 小窓を出す点の行。無ければ小窓を選んだ行のどれか 1 つ（もう 1 つの図。文書 25 の FV14a） */
+  const paneOwner = $derived(paneHostItem ?? (panePending(items) ? undefined : paneSettingsRow(items, (it) => it.place === 'pane' && placeWant(it) === 'pane')))
   /** 小窓を作れなかった点の行と理由（点の ⚙ の下に出す。⚙ を切ると消える。PP0 の測定から足したこと 5） */
   let paneError = $state<{ id: number; text: string } | null>(null)
-  /** 小窓を出すか（2D 表示で、小窓を出す点がある。作れなかったら出さない） */
-  const paneOpen = $derived(flat && !viewerError && !!paneHostItem && paneError?.id !== paneHostItem.id)
+  /** 小窓を出すか（小窓を出す点か、小窓を選んだ見えている行がある。2D・3D のどちらの表示でも、小窓の中は 2D。作れなかったら出さない） */
+  const paneOpen = $derived(!viewerError && !!paneOwner && paneError?.id !== paneOwner.id)
   /** 小窓の Viewer の入れ物（枠の中の専用の div。Viewer の dispose が入れ物を空にするので、札・× は入れ物の外に置く） */
   let paneEl = $state<HTMLDivElement | null>(null)
   /** 小窓の大きさと位置: 右下（SL7 の隅の図・F4 の小窓があればその上）。図の高さに収まらなければ左下（D9） */
   const paneBoxNow = $derived.by(() => {
     const below = (insetActive ? insetPx + INSET_MARGIN : 0) + (juliaItem ? juliaBox.h + JULIA_MARGIN : 0)
-    return paneBox(paneHostItem?.pane?.size ?? 's', narrowNow, below, viewerH)
+    return paneBox(paneOwner?.pane?.size ?? 's', narrowNow, below, viewerH)
   })
-  /** 小窓の値の札（(p, q) = (0.50, −1.20)） */
-  const paneLabelText = $derived(paneLabel(paneBound, currentParams(), prettyName))
+  /** 小窓の値の札（(p, q) = (0.50, −1.20)）。点の行が無ければ、小窓の行が使うスライダーの値（無ければ空で、札を出さない） */
+  const paneLabelText = $derived.by(() => {
+    const params = currentParams()
+    const names = paneHostItem ? paneBound : paneLabelNames(paneShown, items.flatMap((it) => (it.param && !it.slider.stack && !it.slider.complex ? [it.param.name] : [])))
+    return paneHostItem || names.length > 0 ? paneLabel(names, params, prettyName) : ''
+  })
 
-  /** 行の今の出す場所（小窓をまだ作っていない・作れなかった間は本体） */
+  /**
+   * 行の今の出す場所。小窓を作れなかったら本体。小窓ができるまでの間は、点の行のある 2D 表示なら本体（前からの動き）、
+   * 3D 表示・点の行が無い小窓なら描かずに待つ（本体に一瞬描かない。3D の本体に 2D の式の面を作ると重いこともある）
+   */
   function placeNow(item: PlotItem): Place {
-    if (placeOf(item, paneHostItem, paneBound, mapPlace(item)) !== 'pane') return 'main'
-    if (!flat) return 'off'
-    return paneCtx ? 'pane' : 'main'
+    if (placeWant(item) !== 'pane') return 'main'
+    if (paneCtx) return 'pane'
+    return paneOpen && !(flat && paneHostItem) ? 'off' : 'main'
   }
   /**
    * 座標系に選んだ線形写像の行（文書 14 の LX5）の出す場所（PP8。写される式は自動なら写像の行に付いていく）。
@@ -6972,7 +7022,7 @@
    */
   function mapPlace(item: PlotItem): 'pane' | 'main' | undefined {
     const m = mapOf(item)
-    return m?.linearLabel ? placeOf(m, paneHostItem, paneBound) : undefined
+    return m?.linearLabel ? placeOf(m, paneHostItem, paneBound, undefined, paneState) : undefined
   }
   /** 行の出す場所を今のものにする。変わったら、元の Viewer から消す（選んだ行なら注目する点の選びも外す） */
   function movePlace(item: PlotItem): Place {
@@ -6989,17 +7039,16 @@
   function paneHoldsImage(item: PlotItem): boolean {
     return /^脱出時間/.test(item.kind ?? '') && !!(item.iterateState?.cpu || item.iterateState?.raster)
   }
-  /** 3D 表示の小窓の行（D11）: 描かず、前に頼んだ返事も捨てる。行の下に「2D 表示で小窓に出ます」 */
+  /** 小窓ができるのを待っている行: 描かず、前に頼んだ返事も捨てる（小窓ができたら、出す場所の見張りが小窓で頼み直す） */
   function offPane(item: PlotItem) {
     latest.set(item.id, (latest.get(item.id) ?? 0) + 1)
-    item.info = '2D 表示で小窓に出ます'
   }
   /** 出す場所が変わった行: 今の場所で頼み直す（頼んだときと場所が違う返事は描かない） */
   function replotElsewhere(item: PlotItem) {
     if (movePlace(item) === 'off') offPane(item)
     else schedule(item, 0)
   }
-  // 出す場所が変わった行（小窓の入り切り・2D ⇄ 3D・出す場所の ⚙・束ねた文字・種類が分かった）: 元の Viewer から消して、今の場所で頼み直す
+  // 出す場所が変わった行（小窓の入り切り・出す場所の ⚙・束ねた文字・種類が分かった）: 元の Viewer から消して、今の場所で頼み直す
   $effect(() => {
     const want = items.map((it) => [it, placeNow(it)] as const)
     untrack(() => {
@@ -7021,7 +7070,7 @@
 
   /** 小窓を作る（枠の中の入れ物 el に、2 つ目の Viewer）。作れなければ小窓を出さず、点の ⚙ の下に理由を出す */
   function openPane(el: HTMLDivElement) {
-    const host = paneHostItem
+    const host = paneOwner
     if (!viewer || !host) return
     let v: Viewer
     try {
@@ -7047,7 +7096,7 @@
     }
     v.setControlMode(controlMode)
     v.setDark(dark)
-    v.setAxisNames(screenNames.map(prettyName))
+    v.setAxisNames(paneNames.map(prettyName))
     // 本体の自動の判定で画素ごとに決まった GLSL は測り直さない（PP0 の測定から足したこと 4）
     v.adoptGpuAccepted(viewer)
     v.setGpuParams(gpuParamValues())
@@ -7124,25 +7173,25 @@
     // 決めていない名前があれば、欄の下にボタン（BF23 の addButtons）を出すので、ボタンの言い直しは省く
     if (!Array.isArray(v))
       return { range: null, note: `${v.missing.length > 0 ? v.error.replace(/（パラメータとして定義してください）$/, '') : v.error}（今は設定の表示範囲）`, missing: v.missing }
-    const out = paneRangeOf(v, [prettyName(screenNames[0]), prettyName(screenNames[1])])
+    const out = paneRangeOf(v, [prettyName(paneNames[0]), prettyName(paneNames[1])])
     return 'range' in out ? { range: out.range, note: keep } : { range: null, note: `${out.error}（今は設定の表示範囲）` }
   }
-  /** 小窓を出す点の欄の範囲（null なら設定の表示範囲） */
-  const paneRangeNow = $derived(paneHostItem ? paneRangeState(paneHostItem).range : null)
+  /** 小窓の範囲（欄を持つ行の欄。null なら設定の表示範囲） */
+  const paneRangeNow = $derived(paneOwner ? paneRangeState(paneOwner).range : null)
   /** 小窓の Viewer の箱: 設定の表示範囲の x・y を欄の範囲に替えたもの（縦の範囲・色の範囲は設定のまま） */
   function paneViewDomain(): Domain {
-    const d = viewerDomain()
+    const d = viewerDomain(true)
     const r = paneRangeNow
     return r ? { ...d, xmin: r[0], xmax: r[1], ymin: r[2], ymax: r[3] } : d
   }
   /**
    * 本体の軸の名前を束ねた文字にする（D12）: `(p,q)` なら横 p・縦 q、`(r,0)` なら横だけ r。小窓が出ている間だけで、
-   * 傾けた断面・座標面（自分の名前を持つ軸）では替えない。小窓を切ると元に戻る
+   * 3D 表示・傾けた断面・座標面（自分の名前を持つ軸）では替えない。小窓を切ると元に戻る
    */
   const paneAxes = $derived.by((): [string | null, string | null] | null => {
     void handlesRev
-    if (!paneOpen || !paneHostItem) return null
-    const n = planeAxisNames((viewer?.handlesOf(paneHostItem.id) ?? []).find(movable))
+    if (!flat || !paneOpen || !paneHostItem) return null
+    const n = planeAxisNames((paneHandles.get(paneHostItem.id) ?? []).find(movable))
     return n[0] === null && n[1] === null ? null : n
   })
   /** 小窓の中のダブルクリック: 欄の範囲（空なら設定の表示範囲）に戻す */
@@ -7173,7 +7222,7 @@
     }
     if (stopped) refine()
   }
-  // 小窓を出す・消す（2D で小窓を出す点がある間だけ。入れ物は {#if} の中なので、DOM ができてから作る）
+  // 小窓を出す・消す（paneOpen の間だけ。入れ物は {#if} の中なので、DOM ができてから作る）
   $effect(() => {
     const el = paneEl
     const open = paneOpen
@@ -7190,34 +7239,23 @@
     paneCtx?.viewer.setControlMode(controlMode)
   })
   $effect(() => {
-    const names = screenNames.map(prettyName)
+    const names = paneNames.map(prettyName)
     paneCtx?.viewer.setAxisNames(names)
   })
   $effect(() => {
     const ctx = paneCtx
-    if (!ctx || !flat) return
+    if (!ctx) return
     const d = paneViewDomain()
     untrack(() => paneDomain(ctx, d))
   })
 
   /** 点の行の ⚙ の小窓の項目（ExpressionItem の paneOption）。入れていて動かせる点なら、範囲の欄・大きさも（PP3） */
-  type PaneOptionView = {
-    on: boolean
-    note: string
-    range?: PaneRange
-    home?: PaneRange
-    axes?: [string, string]
-    rangeNote?: string
-    /** 範囲の欄の決めていない名前（「a のスライダーを追加」。文書 20 の PF1） */
-    rangeMissing?: string[]
-    size?: 's' | 'm' | 'l'
-    narrow?: boolean
-  }
+  type PaneOptionView = { on: boolean; note: string } & Partial<PaneFieldsView>
   /** 点の行の ⚙「この点で小窓を動かす」（動かせる点の行と、入れている行だけ）。note は下の 1 行（今の様子・作れない理由） */
   function paneOptionOf(item: PlotItem): PaneOptionView | undefined {
     void handlesRev
     if (item.param) return undefined
-    const names = boundNames(viewer?.handlesOf(item.id) ?? []).map(prettyName).join(', ')
+    const names = boundNames(paneHandles.get(item.id) ?? []).map(prettyName).join(', ')
     const on = item.pane?.on === true
     if (!on && !names) return undefined
     const host = paneHostItem
@@ -7226,44 +7264,64 @@
     else if (!on) note = `${names} を使う行を、右下の小窓に出します`
     else if (!names) note = '動かせる点でないので、小窓を出せません'
     else if (host && host.id !== item.id) note = '小窓は 1 つだけです（上の行の点で動かしています）'
-    else if (!flat) note = '2D 表示で小窓を出します'
     else {
-      const n = items.filter((it) => it.visible && placeOf(it, host, paneBound, mapPlace(it)) === 'pane').length
-      // 点の操作の案内（PP2）: マウスは追従 ⇄ 固定、指（ホバーが無い）は押した所へ
-      const how = !paneCanHover ? '平面を押すと点がそこへ動きます' : paneFollow ? '追従中。押すと固定' : '何も無い所を押すと追従'
+      const n = paneShown.length
+      // 点の操作の案内（PP2）: マウスは追従 ⇄ 固定、指（ホバーが無い）は押した所へ。3D 表示では平面の点が決まらないので、つかんで動かすだけ
+      const how = !flat ? '点をつかむかスライダーで動きます' : !paneCanHover ? '平面を押すと点がそこへ動きます' : paneFollow ? '追従中。押すと固定' : '何も無い所を押すと追従'
       note = n > 0 ? `${names} を使う ${n} 行を小窓に出しています（${how}）` : `${names} を使う行がまだありません`
     }
-    if (!on || !names) return { on, note }
-    // 範囲の欄・大きさ（PP3）: 欄の空の所には設定の表示範囲を薄く出す
-    const d = viewerDomain()
+    return !on || !names ? { on, note } : { on, note, ...paneFieldsOf(item) }
+  }
+  /** 小窓の範囲の欄・大きさ（PP3。小窓を出す点の行か、点の行が無いとき欄を持つ行）: 欄の空の所には設定の表示範囲を薄く出す */
+  function paneFieldsOf(item: PlotItem): PaneFieldsView {
+    const d = viewerDomain(true)
     const home = [d.xmin, d.xmax, d.ymin, d.ymax].map((v) => String(Math.round(v * 1e6) / 1e6)) as PaneRange
     const rangeState = paneRangeState(item)
     return {
-      on,
-      note,
       range: item.pane?.range ?? ['', '', '', ''],
       home,
-      axes: [prettyName(screenNames[0]), prettyName(screenNames[1])],
+      axes: [prettyName(paneNames[0]), prettyName(paneNames[1])],
       rangeNote: rangeState.note,
       rangeMissing: rangeState.missing,
       size: item.pane?.size ?? 's',
       narrow: narrowNow,
     }
   }
-  /** 小窓を出す点があるときの、行の ⚙「出す場所」（選んだもの）と今の場所の理由。点の行そのもの・パラメータ・定義・積分の図の行には出さない */
-  function panePlaceOf(item: PlotItem): { choice: 'auto' | 'pane' | 'main'; why: string } | undefined {
+  /**
+   * 行の ⚙「出す場所」（選んだもの）と今の場所の理由。点の行そのもの・パラメータ・定義・積分の図の行には出さない。
+   * 小窓を出す点が無ければ（文書 25 の FV14a）、小窓に出せる種類の行と、もう選んである行だけ（3D 表示では、2D の種類がまだ分からない行にも出す）。範囲・大きさの欄（fields）は、欄を持つ行に出す
+   */
+  function panePlaceOf(item: PlotItem): PanePlaceView | undefined {
     const host = paneHostItem
-    if (!host || item.id === host.id || item.param || item.def !== undefined || isAux(item) || item.latex.trim() === '') return undefined
-    const w = placeWhy(item, host, paneBound, mapPlace(item))
-    // 3D 表示では小窓を作らないので、小窓の行は描いていない（D11）
-    return { choice: item.place ?? 'auto', why: w.place === 'pane' && !flat ? '今は描いていません（2D 表示で小窓に出ます）' : w.why }
+    if (item.id === host?.id || item.param || item.def !== undefined || isAux(item) || item.latex.trim() === '') return undefined
+    const kind = flat ? item.kind : item.kind2d?.latex === item.latex ? item.kind2d.kind : undefined
+    if (!host && item.place === undefined && !(kind === undefined && !flat ? item.kind !== undefined && !item.condition : paneKind(kind))) return undefined
+    const w = placeWhy(item, host, paneBound, mapPlace(item), paneState)
+    const own = !host && w.place === 'pane' ? paneOwner : undefined
+    const why =
+      paneError && paneError.id === own?.id
+        ? paneError.text
+        : own
+          ? `今は小窓（範囲と大きさは、${own.id === item.id ? '下の欄で' : `式 ${items.indexOf(own) + 1} の ⚙ で`}決めます）`
+          : w.why
+    return { choice: item.place ?? 'auto', why, point: !!host, fields: own?.id === item.id ? paneFieldsOf(item) : undefined }
   }
+  /** 行の ⚙・式の下の文を 2D 表示のものにするか（本体が 2D 表示か、小窓に出している行） */
+  const rowFlat = (item: PlotItem): boolean => flat || (paneOpen && placeWant(item) === 'pane')
   function setPaneOn(item: PlotItem, on: boolean) {
     item.pane = { ...item.pane, on }
     if (paneError?.id === item.id) paneError = null
   }
   function setPlace(item: PlotItem, place: 'pane' | 'main' | undefined) {
     item.place = place
+    // 点の ⚙ を切った後に小窓を選んだ: 小窓を出したいので、切った印を外す（点の行が無い小窓として開く。文書 25 の FV14a）
+    if (place === 'pane' && !paneHostItem) for (const it of items) if (it.pane?.on === false) it.pane = { ...it.pane, on: undefined }
+    if (paneError?.id === item.id) paneError = null
+  }
+  /** 小窓の ×: 点の行があればその ⚙ を切る。無ければ、小窓を選んだ行を自動に戻す（本体に描く。範囲・大きさは、選び直したときのために残す） */
+  function closePaneRows() {
+    if (paneHostItem) return setPaneOn(paneHostItem, false)
+    for (const it of items) if (it.place === 'pane') it.place = undefined
   }
 
   /** 小窓の行の、走っている依頼の数と、その最大（確かめる用。行ごとに 1 本以下のはず） */
@@ -7351,16 +7409,16 @@
       paneHover(p, pixel, span)
     }
   }
-  // 本体の Viewer に、平面の上の動き・押下をつなぐ（小窓を出している間だけ）
+  // 本体の Viewer に、平面の上の動き・押下をつなぐ（2D 表示で、点の行の小窓を出している間だけ）
   $effect(() => {
-    const on = paneOpen && !!paneCtx
+    const on = flat && paneOpen && !!paneCtx && !!paneHostItem
     if (!viewer) return
     viewer.onFlatHover = on ? paneHover : null
     viewer.onFlatPress = on ? onPanePress : null
   })
   // 小窓を閉じた・出す点が替わった・2D ⇄ 3D: 固定に戻す（D4）
   $effect(() => {
-    void (paneOpen ? paneHostItem?.id : undefined)
+    void (flat && paneOpen ? paneHostItem?.id : undefined)
     untrack(() => {
       paneFollow = false
       paneStill()
@@ -8179,6 +8237,8 @@
    * 設定の欄（表示範囲・3D の切り口）は axisNames（巡回させない）
    */
   const screenNames = $derived((flat ? cycle(space.axes, planeOf(space)) : space.axes).map(coordName))
+  /** 小窓の横・縦・奥の座標の名前（中はいつも 2D。本体が 3D 表示でも、2D 表示のときと同じ平面） */
+  const paneNames = $derived(cycle(space.axes, planeOf(space)).map(coordName))
 
   /** 図をたたいて点を足している行（⚙「点を足す」。いなければ null） */
   let addingPointsId = $state<number | null>(null)
@@ -10979,7 +11039,7 @@
     viewer?.setCut(req)
     await Promise.all(
       items
-        .filter((it) => it.visible && !it.error && it.info && capKinds.some((k) => it.info!.startsWith(k)))
+        .filter((it) => it.visible && !it.error && placed.get(it.id) !== 'pane' && it.info && capKinds.some((k) => it.info!.startsWith(k)))
         .map(async (it) => {
           const token = (capToken.get(it.id) ?? 0) + 1
           capToken.set(it.id, token)
@@ -11309,7 +11369,7 @@
             onField={(patch) => setField(item, patch)}
             onOdeInit={(k, s) => setOdeInit(item, k, s)}
             onOdeStart={(s) => setOdeStart(item, s)}
-            flatView={flat}
+            flatView={rowFlat(item)}
             onSetFlat={setFlat}
             paneOption={paneOptionOf(item)}
             onPane={(on) => setPaneOn(item, on)}
@@ -11596,11 +11656,11 @@
     {/if}
     <!-- パラメータの平面の小窓（文書 18 の PP1）: 2 つ目の Viewer（自前のキャンバス）を入れ物 pane-canvas に作る。値の札と × は入れ物の外
          （Viewer の dispose が入れ物を空にする）。小窓の中の操作（ドラッグ・ホイール・指の拡大）は小窓の視点だけを動かし、グラフには渡さない -->
-    {#if paneOpen && paneHostItem}
-      {@const pHost = paneHostItem}
+    {#if paneOpen}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         class="julia-window pane-window"
+        class:waiting={!paneHostItem && !paneReady(paneShown, paneState)}
         style:width="{paneBoxNow.w}px"
         style:height="{paneBoxNow.h}px"
         style:right={paneBoxNow.right === undefined ? undefined : `${paneBoxNow.right}px`}
@@ -11612,9 +11672,9 @@
         <div class="pane-canvas" bind:this={paneEl}></div>
         <!-- 値の札。追従中は「（追従）」。マウスのある端末では「（追従）」の幅を先に取り、入り切りで札の幅が変わらない（PP2）。
              狭い画面の小窓（160 px）は札に収まらないので、札の下に別の札で出す（札・× は動かない） -->
-        <span class="julia-c pane-label">{paneLabelText}{#if !narrowNow}<span class="pane-follow" class:on={paneFollow}>（追従）</span>{/if}</span>
+        {#if paneLabelText}<span class="julia-c pane-label">{paneLabelText}{#if !narrowNow && paneHostItem && flat}<span class="pane-follow" class:on={paneFollow}>（追従）</span>{/if}</span>{/if}
         {#if narrowNow && paneFollow}<span class="julia-c pane-follow-tag">追従</span>{/if}
-        <button class="julia-close" title="小窓を閉じる（点の ⚙ の「この点で小窓を動かす」を切る）" aria-label="小窓を閉じる" onclick={() => setPaneOn(pHost, false)}>×</button>
+        <button class="julia-close" title={paneHostItem ? '小窓を閉じる（点の ⚙ の「この点で小窓を動かす」を切る）' : '小窓を閉じる（小窓の行を本体に描く。式の ⚙ の「出す場所」でまた出せる）'} aria-label="小窓を閉じる" onclick={closePaneRows}>×</button>
       </div>
     {/if}
   </main>
@@ -12973,6 +13033,10 @@
   .pane-window {
     overflow: hidden;
     background: var(--panel);
+  }
+  /* 3D 表示で、小窓に出せる種類の行かがまだ分からない間（文書 25 の FV14a） */
+  .pane-window.waiting {
+    visibility: hidden;
   }
   .pane-canvas {
     position: absolute;
