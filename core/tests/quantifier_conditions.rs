@@ -175,8 +175,9 @@ fn coordinate_names_are_bound() {
 fn errors() {
     let e = error_of("x>0∧ @exists(a,0,1) y=sin(ax)", "");
     assert!(e.contains("∃a の中の等式が a について解けません"), "{e}");
-    let e = error_of("x>0∧ @exists(a,0,x) y<a", "");
-    assert!(e.contains("数とパラメータで書いてください"), "{e}");
+    // 端が座標の範囲（文書 26 の SN7）: x > 0 で、∃a ∈ [0, x], y < a は y < x
+    let (n, _) = agrees("x>0∧ @exists(a,0,x) y<a", "", |x, y| x > 0.0 && y < x, |x, y| x.abs() < 0.05 || (y - x).abs() < 0.05);
+    assert!(n > 900, "{n}");
     // 式の値の位置の ∃ は誤り
     let e = error_of("y=@exists(a,0,1) a", "");
     assert!(e.contains("条件（等式・不等式・集合の条件）の中に書いてください"), "{e}");

@@ -136,7 +136,7 @@ fn derived(name: &str, set: &SetE) -> Option<Relation> {
     let point = Expr::Tuple(lv.iter().chain(rv).map(|v| Expr::Var(v.to_string())).collect());
     let cond = crate::logic::member(&point, set, &lookup).ok()?;
     let cond = if crate::logic::has_quantifier(&cond, &lookup) {
-        let opts = crate::logic::QuantOptions { samples: 24, view: (-10.0, 10.0), coords: Vec::new() };
+        let opts = crate::logic::QuantOptions { samples: 24, view: (-10.0, 10.0), coords: Vec::new(), ranges: Vec::new() };
         match crate::logic::eliminate(&cond, &crate::eval::Params::new(), &opts, &lookup) {
             Ok((f, notes)) if notes.is_empty() => f,
             _ => cond,

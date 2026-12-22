@@ -279,7 +279,7 @@ impl Indicator {
         let f = crate::expand::expand_big(f, params)?;
         let lookup = crate::expand::set_def;
         let (f, swept) = if crate::logic::has_quantifier(&f, &lookup) {
-            let opts = crate::logic::QuantOptions { samples: QUANT_SAMPLES, view, coords: Vec::new() };
+            let opts = crate::logic::QuantOptions { samples: QUANT_SAMPLES, view, coords: Vec::new(), ranges: Vec::new() };
             let (g, notes) = crate::logic::eliminate(&f, params, &opts, &lookup)?;
             (g, !notes.is_empty())
         } else {

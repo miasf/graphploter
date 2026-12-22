@@ -246,7 +246,8 @@ fn nested_and_sliders() {
 fn unreadable_forms_are_told() {
     let s = Sets::new();
     assert!(s.error("⦃(x,y)∣@exists(t∈(0,1)) y=sin(t x)⦄").contains("∃t の中の等式が t について解けません"));
-    assert!(s.error("@exists(t∈(0,x)) y<t").contains("数とパラメータで書いてください"));
+    // 端が座標の範囲は読める（SN7）
+    assert!(s.read("@exists(t∈(0,x)) y<t").is_ok());
     assert!(s.error("@exists(t∈(0,q)) x<t").contains('q'));
     assert!(s.error("@exists(t∈(0,1))").contains("条件を書いてください"));
     // 行の先頭の曲線（t について解けない）は、曲線のまま描いて、端の点が入らないことを知らせる
