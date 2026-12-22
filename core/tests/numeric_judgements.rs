@@ -181,9 +181,12 @@ fn derivative_gaps() {
     // 0 にならなければ、今までどおり存在しない（(x + 1) sign(x) は原点で跳ぶ）
     let (verts, holes) = curve("y = @diff(x) ((x+1) sign(x))", "");
     assert!(at(&holes, [0.0, -1.0]) && at(&holes, [0.0, 1.0]) && !at(&verts, [0.0, 0.0]), "(x+1) sign x: {holes:?}");
-    // 関数そのものの sign(x)・|x| は、今までどおり（白丸を付けない）
-    assert!(curve("y = sign(x)", "").1.is_empty());
+    // 関数そのもの: |x| には白丸を付けない。sign(x) は跳びの両端だけに白丸（文書 25 の FV20。⚙ で外せば付けない）
     assert!(curve("y = abs(x)", "").1.is_empty());
+    let (verts, holes) = curve("y = sign(x)", "");
+    assert!(at(&holes, [0.0, -1.0]) && at(&holes, [0.0, 1.0]) && holes.len() == 2 && at(&verts, [0.0, 0.0]), "sign x: {holes:?}");
+    graph_core::view_settings("jumps=false");
+    assert!(curve("y = sign(x)", "").1.is_empty());
     // 除いた点（分母が 0）の導関数の穴も今までどおり
     let (_, holes) = curve("y = @diff(x) ((x^(2)-1)/(x-1))", "");
     assert!(at(&holes, [1.0, 1.0]) && holes.len() == 1, "{holes:?}");

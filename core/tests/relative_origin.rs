@@ -228,6 +228,10 @@ fn normal_views_keep_bits() {
         .filter(|(a, b)| a != b && (cfg!(windows) || !OS_LIBM.iter().any(|s| a.ends_with(s))))
         .map(|(a, b)| format!("前: {a}\n今: {b}")).collect();
     assert!(bad.is_empty() && want.lines().count() == text.lines().count(), "ビットが変わった:\n{}", bad.join("\n"));
+    // 跳びの端の ○●（文書 25 の FV20）を ⚙ で外した図は、入れる前の指紋のまま
+    graph_core::view_settings("jumps=false");
+    let off = draw("y = abs(x) + floor(x)", "", true, &NORMAL).unwrap_or_else(|_| panic!("描けない"));
+    assert_eq!(format!("{:016x}", fingerprint(&arrays(off))), "ab0ef61c5f86cb23", "跳びの丸を外した図のビットが変わった");
 }
 
 // ---- 基準点の決まり ----
