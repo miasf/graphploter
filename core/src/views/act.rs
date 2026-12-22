@@ -23,8 +23,8 @@ use crate::parser::{BinOp, Constant, Expr};
 use crate::scene::{Frames, Layer, Palette, Part, Role, Scene, Target, Track, BREAK, P3};
 use crate::timing::{self, Resumed};
 
-/// 番号ごとの色を使う長さの上限（多ければ、順の色の帯）
-const CLASS_COLORS: usize = 10;
+/// 長さごとに違う色（繰り返して使う）を付ける長さの上限（多ければ、順の色の帯）
+const CLASS_COLORS: usize = 24;
 /// ▶ のコマの数の目安
 const FRAMES: usize = 240;
 /// 自動のとき（⚙ で長さを決めていないとき）に、ここまで来たら止める数: 描いた形・頂点・数えた写し
@@ -589,7 +589,25 @@ fn whole(name: &str, row: &Row, bends: bool) -> Result<Shape, String> {
             }
         }
     }
-    Ok(Shape::new(parts, row))
+    // 空間の面: 小さく見える写しに使う粗い網目を 3 つ。範囲を広げるほど、図形を横切る升が減る（曲がり方に見合うずれは [`Lod::tol`] より小さい）
+    let mut rough = Vec::new();
+    if !row.flat && !parts[0].0.fills.is_empty() {
+        let quick = Row { source: row.source, params: row.params, space: row.space, view: row.view, flat: false, coarse: true, draw: true, settings: row.settings };
+        let b = bounds(&parts[0].0);
+        let limits = parts[0].1.iter().map(|c| c.1).collect::<Vec<_>>();
+        for wide in [1.5, 3.0, 5.0] {
+            let area = match limits[..] {
+                // 範囲で切った図形は、同じ範囲で（広げると、図形も広がる）
+                [a, b, c, d, e, f] => [a, b, c, d, e, f],
+                _ => [0, 1, 2, 3, 4, 5].map(|k| (b[0][k / 2] + b[1][k / 2]) / 2.0 + if k % 2 == 0 { -0.53 } else { 0.53 } * wide * extent(&b)),
+            };
+            match figure_in(name, &quick, &area) {
+                Ok(f) if !f.fills.is_empty() => rough.push(f),
+                _ => break,
+            }
+        }
+    }
+    Ok(Shape::new(parts, &rough, row))
 }
 
 /// 切れ目で分けた線
@@ -597,27 +615,8 @@ fn runs(v: &[f64]) -> Vec<Vec<V3>> {
     triples(v).collect::<Vec<_>>().split(|p| !p.iter().all(|v| v.is_finite())).filter(|r| r.len() > 1).map(<[V3]>::to_vec).collect()
 }
 
-/// 三角形の頂点を、1 辺 cell の升ごとに 1 つにまとめる（中心からいちばん遠いものを残すので、角が丸まりにくい）。潰れた三角形は捨てる
-fn cluster(mesh: &[[V3; 3]], center: V3, cell: f64) -> Vec<[V3; 3]> {
-    let key = |p: V3| [0, 1, 2].map(|k| ((p[k] - center[k]) / cell).round() as i64);
-    let far = |p: V3| (0..3).map(|k| (p[k] - center[k]).powi(2)).sum::<f64>();
-    let mut chosen: BTreeMap<[i64; 3], V3> = BTreeMap::new();
-    for p in mesh.iter().flatten() {
-        chosen.entry(key(*p)).and_modify(|q| if far(*p) > far(*q) { *q = *p }).or_insert(*p);
-    }
-    let sent = mesh.iter().map(|t| t.map(key)).filter(|k| k[0] != k[1] && k[1] != k[2] && k[2] != k[0]);
-    let mut seen = std::collections::BTreeSet::new();
-    sent.filter(|k| {
-        let mut k = *k;
-        k.sort_unstable();
-        seen.insert(k)
-    })
-    .map(|k| k.map(|k| chosen[&k]))
-    .collect()
-}
-
 impl Shape {
-    fn new(parts: Vec<(Figure, Vec<(usize, f64)>)>, row: &Row) -> Shape {
+    fn new(parts: Vec<(Figure, Vec<(usize, f64)>)>, rough: &[Figure], row: &Row) -> Shape {
         // 大きさは、遠くへ足した分を入れずに決める
         let b = bounds(&parts[0].0);
         let size = extent(&b);
@@ -647,18 +646,17 @@ impl Shape {
                 (edge.iter().all(|l| l[0] == l[l.len() - 1]) && (old - new).abs() <= 1e-3 * old).then(|| edge.iter().map(|l| l.iter().map(lift).collect()).collect())
             })
             .collect();
-        // 空間の面を減らすときの升の数は、丸い面のずれ（升の 2 乗）が tol に見合うもの
-        let lods: Vec<Lod> = [(2e-5, 0.0), (1.0 / 4000.0, 40.0), (1.0 / 400.0, 20.0), (1.0 / 60.0, 10.0)]
+        let lods: Vec<Lod> = [2e-5, 1.0 / 4000.0, 1.0 / 400.0, 1.0 / 60.0]
             .iter()
-            .map(|(t, cells)| {
+            .enumerate()
+            .map(|(k, t)| {
                 let tol = t * size;
                 let (mut fills, mut edges) = (Vec::new(), Vec::new());
                 for ((mesh, loops), (_, cuts)) in meshes.iter().zip(&loops).zip(&parts) {
                     let Some(loops) = loops else {
-                        if row.flat || *cells == 0.0 {
-                            fills.extend(mesh.iter().copied());
-                        } else {
-                            fills.extend(cluster(mesh, center, size / cells));
+                        match k.checked_sub(1).and_then(|k| rough.get(k)) {
+                            Some(f) => fills.extend(triples(&f.fills).collect::<Vec<_>>().chunks_exact(3).map(|t| [t[0], t[1], t[2]])),
+                            None => fills.extend(mesh.iter().copied()),
                         }
                         continue;
                     };
@@ -743,7 +741,7 @@ fn size_of_view(row: &Row) -> f64 {
 fn enough(work: &Work, row: &Row) -> bool {
     let less = if row.coarse { 4 } else { 1 };
     let vertices: usize = work.layers.iter().map(|l| l.len() / 3).sum();
-    let copies = work.closure.copies.len();
+    let copies = work.next;
     let filled = work.quiet >= 3 && copies >= 200 && (!work.drawn.is_empty() || copies >= AUTO[2] / 4);
     filled || work.drawn.len() >= AUTO[0] / less || vertices >= AUTO[1] / less || copies >= AUTO[2] / less
 }
@@ -759,14 +757,14 @@ fn compute(work: &mut Work, rule: &Rule, row: &Row) -> bool {
             work.next += 1;
         } else if work.closure.closed {
             work.finished = true;
-        } else {
-            // 長さ 1 つ分を数え終わった所で、続けるかを決める
-            if work.closure.copies.len() == level && limit.map_or_else(|| enough(work, row), |n| work.closure.length() >= n) {
+        } else if work.closure.step(rule) && !work.closure.closed {
+            // 次の長さを数え終わった所で、そこまで描くかを決める（描かずに止めるときも、閉じたかどうかは確かめてある）
+            let now = work.next as u64 - work.hidden;
+            work.quiet = if now > work.seen { 0 } else { work.quiet + 1 };
+            work.seen = now;
+            if limit.map_or_else(|| enough(work, row), |n| work.closure.length() > n) {
+                work.closure.ends.pop();
                 work.finished = true;
-            } else if work.closure.step(rule) {
-                let now = work.next as u64 - work.hidden;
-                work.quiet = if now > work.seen { 0 } else { work.quiet + 1 };
-                work.seen = now;
             }
         }
         if !work.finished && job.out_of_time() {

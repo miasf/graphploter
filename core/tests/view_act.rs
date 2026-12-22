@@ -243,7 +243,10 @@ fn curved_maps_and_their_inverse() {
     let back = 0.2 / 0.3;
     same_points(points(&s.points[0]), vec![[0.1, 0.2, 0.0], [1.0 - 0.014 + 0.2, 0.03, 0.0], [back, 0.1 - 1.0 + 1.4 * back * back, 0.0]], 1e-6);
     // 反転 p/|p|²: 円の外の円板が中へ。中心 (2, 0)・半径 1/2 の円は、直径の両端 1.5・2.5 → 2/3・2/5
-    let s = last(&["S=⦃(x,y)∣(x-2)^2+y^2<=1/4⦄", "j(x,y)=(x/(x^2+y^2),y/(x^2+y^2))", "{act}(S,j)"]);
+    // 描く細かさは画面の幅で決まるので、近くで見る
+    let mut near = Sheet::new(&["S=⦃(x,y)∣(x-2)^2+y^2<=1/4⦄", "j(x,y)=(x/(x^2+y^2),y/(x^2+y^2))", "{act}(S,j)"]);
+    near.view = [-3.0, 3.0, -3.0, 3.0, -3.0, 3.0];
+    let s = near.scene(2);
     has(&s, "2 個で閉じた（群の大きさ 2）");
     let disks = pieces(&s.fills[0]);
     assert!((middle(&disks[1])[0] - 8.0 / 15.0).abs() < 1e-3);

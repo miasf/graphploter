@@ -509,8 +509,132 @@ pub fn thin(run: &[V3], tol: f64) -> Vec<V3> {
     run.iter().zip(&keep).filter(|(_, k)| **k).map(|(p, _)| *p).collect()
 }
 
-/// 縁の折れ線（穴があってもよい。中は縁を奇数回またぐ所）を塗る三角形。頂点の高さごとの横の帯に分けた台形で塗る
+/// 縁の折れ線（穴があってもよい。中は縁を奇数回またぐ所）を塗る三角形。隣の三角形と辺をちょうど共有する（曲がる写像で写しても隙間ができない）
 pub fn fill(loops: &[Vec<V2>]) -> Vec<[V2; 3]> {
+    let strips = strips(loops);
+    let ears = ears(loops);
+    // 縁が自分に触れているときなど、耳を切り残したら帯で塗る
+    let (a, b) = (area(&strips), area(&ears));
+    if (a - b).abs() <= 1e-9 * a { ears } else { strips }
+}
+
+fn cross(a: V2, b: V2, c: V2) -> f64 {
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+}
+
+/// 点が閉じた折れ線の中か
+fn within(p: V2, ring: &[V2]) -> bool {
+    let mut inside = false;
+    for (k, a) in ring.iter().enumerate() {
+        let b = ring[(k + 1) % ring.len()];
+        if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) {
+            inside = !inside;
+        }
+    }
+    inside
+}
+
+/// 耳を 1 つずつ切る。穴は、いちばん右の点から外側の縁へ橋を架けて、1 本の縁にしてから
+fn ears(loops: &[Vec<V2>]) -> Vec<[V2; 3]> {
+    let rings: Vec<Vec<V2>> = loops.iter().map(|l| if l.first() == l.last() { l[..l.len().saturating_sub(1)].to_vec() } else { l.clone() }).filter(|l| l.len() > 2).collect();
+    let signed = |r: &[V2]| (1..r.len() - 1).map(|k| cross(r[0], r[k], r[k + 1])).sum::<f64>();
+    // 辺の真ん中で、ほかの縁の中かを見る（頂点は、触れ合うことがある）
+    let middle = |r: &[V2]| [(r[0][0] + r[1][0]) / 2.0, (r[0][1] + r[1][1]) / 2.0];
+    let around: Vec<Vec<usize>> = (0..rings.len()).map(|i| (0..rings.len()).filter(|&j| j != i && within(middle(&rings[i]), &rings[j])).collect()).collect();
+    let turned = |r: &[V2], left: bool| if (signed(r) > 0.0) == left { r.to_vec() } else { r.iter().rev().copied().collect() };
+    let mut out = Vec::new();
+    for i in (0..rings.len()).filter(|&i| around[i].len() % 2 == 0) {
+        let mut ring = turned(&rings[i], true);
+        let mut holes: Vec<Vec<V2>> = (0..rings.len()).filter(|&j| around[j].len() == around[i].len() + 1 && around[j].contains(&i)).map(|j| turned(&rings[j], false)).collect();
+        let right = |r: &[V2]| (0..r.len()).max_by(|&a, &b| r[a][0].total_cmp(&r[b][0])).unwrap_or(0);
+        holes.sort_by(|a, b| b[right(b)][0].total_cmp(&a[right(a)][0]));
+        for h in holes {
+            let k = right(&h);
+            let Some(at) = bridge(&ring, h[k]) else { return Vec::new() };
+            let mut joined = ring[..=at].to_vec();
+            joined.extend(h[k..].iter().chain(&h[..=k]));
+            joined.extend(&ring[at..]);
+            ring = joined;
+        }
+        clip(ring, &mut out);
+    }
+    out
+}
+
+/// 縁の頂点のうち、点 p（縁の中。右には縁だけがある）から見えるものの番号
+fn bridge(ring: &[V2], p: V2) -> Option<usize> {
+    let n = ring.len();
+    // p から右への線が初めに当たる辺
+    let (x, k) = (0..n)
+        .filter_map(|k| {
+            let (a, b) = (ring[k], ring[(k + 1) % n]);
+            // 中から右へ出る辺は上向き（先に架けた橋は、同じ所に両向きの辺がある）
+            if a[1] > p[1] || b[1] <= p[1] {
+                return None;
+            }
+            let x = a[0] + (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]);
+            (x >= p[0]).then_some((x, k))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))?;
+    let hit = [x, p[1]];
+    let best = if ring[k][0] > ring[(k + 1) % n][0] { k } else { (k + 1) % n };
+    // p・当たった点・辺の端の三角形の中に頂点があれば、そのうち右への線にいちばん近い向きのもの
+    let q = ring[best];
+    let side = cross(p, hit, q);
+    let angle = |v: V2| ((v[1] - p[1]).abs() / (v[0] - p[0]).hypot(v[1] - p[1]), v[0]);
+    (0..n)
+        .filter(|&j| {
+            let v = ring[j];
+            let inner = [cross(p, hit, v), cross(hit, q, v), cross(q, p, v)].iter().all(|c| c * side >= 0.0);
+            let corner = cross(ring[(j + n - 1) % n], v, ring[(j + 1) % n]) <= 0.0;
+            // 同じ所に頂点が 2 つあれば、p の側に開いているほう
+            let (u, w) = (cross(ring[(j + n - 1) % n], v, p) >= 0.0, cross(v, ring[(j + 1) % n], p) >= 0.0);
+            let open = if corner { u || w } else { u && w };
+            v != p && inner && open && (j == best || corner || v == q)
+        })
+        .min_by(|&a, &b| angle(ring[a]).0.total_cmp(&angle(ring[b]).0).then(angle(ring[a]).1.total_cmp(&angle(ring[b]).1)))
+}
+
+/// 左回りの縁 1 本の耳を切る
+fn clip(ring: Vec<V2>, out: &mut Vec<[V2; 3]>) {
+    let n = ring.len();
+    let (mut next, mut prev): (Vec<usize>, Vec<usize>) = ((0..n).map(|k| (k + 1) % n).collect(), (0..n).map(|k| (k + n - 1) % n).collect());
+    let (mut at, mut left, mut idle) = (0, n, 0);
+    while left > 2 && idle <= left {
+        let (a, b, c) = (ring[prev[at]], ring[at], ring[next[at]]);
+        let turn = cross(a, b, c);
+        let blocked = || {
+            let mut k = next[next[at]];
+            while k != prev[at] {
+                let v = ring[k];
+                // へこんだ頂点だけが、耳の中に入れる
+                if v != a && v != b && v != c && cross(ring[prev[k]], v, ring[next[k]]) <= 0.0 && cross(a, b, v) >= 0.0 && cross(b, c, v) >= 0.0 && cross(c, a, v) >= 0.0 {
+                    return true;
+                }
+                k = next[k];
+            }
+            false
+        };
+        if turn == 0.0 || (turn > 0.0 && !blocked()) {
+            if turn > 0.0 {
+                out.push([a, b, c]);
+            }
+            let (p, q) = (prev[at], next[at]);
+            next[p] = q;
+            prev[q] = p;
+            left -= 1;
+            idle = 0;
+            // 1 つおきに切ると、細長い三角形が 1 点に集まらない
+            at = next[q];
+        } else {
+            idle += 1;
+            at = next[at];
+        }
+    }
+}
+
+/// 頂点の高さごとの横の帯に分けた台形で塗る
+fn strips(loops: &[Vec<V2>]) -> Vec<[V2; 3]> {
     let mut edges: Vec<(V2, V2)> = loops.iter().flat_map(|l| l.windows(2)).map(|e| if e[0][1] <= e[1][1] { (e[0], e[1]) } else { (e[1], e[0]) }).filter(|(a, b)| a[1] < b[1]).collect();
     edges.sort_by(|p, q| p.0[1].total_cmp(&q.0[1]));
     let mut ys: Vec<f64> = edges.iter().flat_map(|(a, b)| [a[1], b[1]]).collect();
@@ -742,6 +866,17 @@ mod tests {
         let thinned: Vec<Vec<V2>> = loops.iter().map(|l| thin(&l.iter().map(|p| [p[0], p[1], 0.0]).collect::<Vec<_>>(), 1e-9).iter().map(|p| [p[0], p[1]]).collect()).collect();
         assert!(thinned.iter().all(|l| l.len() <= 6), "{thinned:?}");
         assert_eq!(area(&fill(&thinned)), 12.0);
-        assert!(fill(&thinned).len() <= 10);
+        // 穴 1 つの四角形 2 つ: 8 個の三角形（頂点 4 + 4 + 橋の 2）
+        assert_eq!(ears(&thinned).len(), 8);
+        // 穴の中の島・離れた形
+        let square = |x: f64, y: f64, r: f64| vec![[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r], [x - r, y - r]];
+        let nest = [square(0.0, 0.0, 4.0), square(0.0, 0.0, 3.0), square(0.0, 0.0, 1.0), square(9.0, 0.0, 1.0), square(-3.5, 3.5, 0.25)];
+        // 64 − 36 + 4 + 4 − 1/4
+        assert_eq!(area(&ears(&nest)), 35.75);
+        // へこんだ星形: 2 つの塗り方の面積が同じ
+        let star: Vec<V2> = (0..=40).map(|k| { let t = std::f64::consts::PI * f64::from(k % 40) / 20.0; let r = if k % 2 == 0 { 2.0 } else { 0.7 }; [r * t.cos(), r * t.sin()] }).collect();
+        let star = [star];
+        assert_eq!(ears(&star).len(), 38);
+        assert!((area(&ears(&star)) - area(&strips(&star))).abs() < 1e-12);
     }
 }
