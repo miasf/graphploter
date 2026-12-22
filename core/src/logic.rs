@@ -383,7 +383,7 @@ pub fn member(p: &Expr, s: &SetE, sets: SetLookup) -> Result<Formula, String> {
                 Some((_, _, true)) => graph,
                 _ => Formula::And(vec![member(&tuple_of(xs.clone()), a, sets)?, graph]),
             };
-            exists_over(k, range.map(|(lo, hi, _)| (lo, hi)), body)?
+            exists_over(k, range.map(|(lo, hi, _)| SetE::closed(lo, hi)), body)?
         }
         // 逆像: x ∈ f⁻¹[B] は、f が関数なら f(x) ∈ B、関係なら ∃y ∈ B ((x, y) ∈ f)
         SetE::Preimage(f, b) => {
@@ -399,7 +399,7 @@ pub fn member(p: &Expr, s: &SetE, sets: SetLookup) -> Result<Formula, String> {
                 Some((_, _, true)) => graph,
                 _ => Formula::And(vec![member(&tuple_of(ys.clone()), b, sets)?, graph]),
             };
-            exists_over(k, range.map(|(lo, hi, _)| (lo, hi)), body)?
+            exists_over(k, range.map(|(lo, hi, _)| SetE::closed(lo, hi)), body)?
         }
         // 同値類: p ∈ [a]_R は a R p（文書 13 の QT0）
         // 点の名前の a（定義 P = (1, 1)）は、その組
@@ -516,8 +516,8 @@ fn graph_member(f: &str, xs: &[Expr], ys: &[Expr], sets: SetLookup) -> Result<Fo
 }
 
 /// 仮の名前 #q0, #q1, … を ∃ で束縛する（文書 13 の RL4）。名前は、中身・座標・定義と重ならない読める名前（q・s・r…）に変える。
-/// `range` は 1 つ目の変数の範囲（数とパラメータの式）
-fn exists_over(n: usize, range: Option<(Expr, Expr)>, body: Formula) -> Result<Formula, String> {
+/// `range` は 1 つ目の変数の範囲（数とパラメータの式を端とする区間）
+fn exists_over(n: usize, range: Option<SetE>, body: Formula) -> Result<Formula, String> {
     let mut taken = Vec::new();
     body.collect_vars(&mut taken);
     let defined = crate::expand::names();
@@ -540,11 +540,8 @@ fn exists_over(n: usize, range: Option<(Expr, Expr)>, body: Formula) -> Result<F
     let body = substitute(&body, &|v: &str| v.strip_prefix(PLACEHOLDER).and_then(|k| k.parse::<usize>().ok()).and_then(|k| names.get(k)).map(|name| Expr::Var(name.clone())));
     let mut out = body;
     for (k, var) in names.iter().enumerate().rev() {
-        let (lo, hi) = match (&range, k) {
-            (Some((lo, hi)), 0) => (Some(lo.clone()), Some(hi.clone())),
-            _ => (None, None),
-        };
-        out = Formula::Quant { exists: true, var: var.clone(), lo, hi, body: Box::new(out) };
+        let range = range.clone().filter(|_| k == 0).map(Box::new);
+        out = Formula::Quant { exists: true, var: var.clone(), range, body: Box::new(out) };
     }
     Ok(out)
 }
@@ -578,7 +575,7 @@ fn exact_interval(s: &SetE, sets: SetLookup) -> Option<(Expr, Expr, bool)> {
 }
 
 /// 関係 r の終域（`right`）か定義域の台 `(x, y) ∈ A × B` が区間なら、その端（合成の中間の点の範囲）
-fn carrier_interval(r: &SetE, right: bool, sets: SetLookup) -> Option<(Expr, Expr)> {
+fn carrier_interval(r: &SetE, right: bool, sets: SetLookup) -> Option<SetE> {
     let SetE::Named(n) = r else { return None };
     let SetE::Builder { point, cond } = sets(n)? else { return None };
     let Expr::Tuple(items) = &point else { return None };
@@ -598,7 +595,7 @@ fn carrier_interval(r: &SetE, right: bool, sets: SetLookup) -> Option<(Expr, Exp
         (n, false) if n == items.len() && left == 1 => &parts[0],
         _ => return None,
     };
-    exact_interval(part, sets).map(|(lo, hi, _)| (lo, hi))
+    exact_interval(part, sets).map(|(lo, hi, _)| SetE::closed(lo, hi))
 }
 
 /// 成分が同じ次元の可逆なアフィン変換なら、像の点から入力の点を求める。
@@ -658,7 +655,7 @@ pub fn substitute(f: &Formula, s: &dyn Fn(&str) -> Option<Expr>) -> Formula {
             Formula::Big { or: *or, vars: vars.clone(), cond: Box::new(substitute(cond, &inner)), body: Box::new(substitute(body, &inner)) }
         }
         // ∃・∀ の変数は、中身の中で外の同じ名前を隠す。入れる式がその名前を使うなら、束縛する変数の名前を変えてから入れる（取り込まない）
-        Formula::Quant { exists, var, lo, hi, body } => {
+        Formula::Quant { exists, var, range, body } => {
             let mut free = Vec::new();
             body.collect_vars(&mut free);
             let captures = free.iter().filter(|v| *v != var).any(|v| s(v).is_some_and(|e| e.uses_var(var)));
@@ -677,8 +674,7 @@ pub fn substitute(f: &Formula, s: &dyn Fn(&str) -> Option<Expr>) -> Formula {
             let inner = |v: &str| if v == var { None } else { s(v) };
             Formula::Quant {
                 exists: *exists,
-                lo: lo.as_ref().map(|e| e.substitute(s)),
-                hi: hi.as_ref().map(|e| e.substitute(s)),
+                range: range.as_ref().map(|r| Box::new(substitute_set(r, s))),
                 body: Box::new(substitute(&body, &inner)),
                 var,
             }
@@ -1105,7 +1101,7 @@ pub fn set_has_topology(s: &SetE, sets: SetLookup) -> bool {
                 formula_go(a, sets, depth) || formula_go(b, sets, depth)
             }
             Formula::Big { cond, body, .. } => formula_go(cond, sets, depth) || formula_go(body, sets, depth),
-            Formula::Quant { body, .. } => formula_go(body, sets, depth),
+            Formula::Quant { range, body, .. } => range.as_ref().is_some_and(|s| go(s, sets, depth)) || formula_go(body, sets, depth),
             Formula::True | Formula::False | Formula::Chain(_) | Formula::Ne(..) => false,
         }
     }
@@ -1122,7 +1118,7 @@ pub fn has_topology(f: &Formula, sets: SetLookup) -> bool {
             has_topology(a, sets) || has_topology(b, sets)
         }
         Formula::Big { cond, body, .. } => has_topology(cond, sets) || has_topology(body, sets),
-        Formula::Quant { body, .. } => has_topology(body, sets),
+        Formula::Quant { range, body, .. } => range.as_ref().is_some_and(|s| set_has_topology(s, sets)) || has_topology(body, sets),
         Formula::True | Formula::False | Formula::Chain(_) | Formula::Ne(..) => false,
     }
 }
@@ -1689,7 +1685,7 @@ impl Eliminator<'_> {
             Formula::In(p, s) => Formula::In(p.clone(), self.set(s, depth)?),
             Formula::Set(s) => Formula::Set(self.set(s, depth)?),
             Formula::Big { or, vars, cond, body } => Formula::Big { or: *or, vars: vars.clone(), cond: b(self, cond)?, body: b(self, body)? },
-            Formula::Quant { exists, var, lo, hi, body } => self.quant(*exists, var, lo.as_ref().zip(hi.as_ref()), body, depth)?,
+            Formula::Quant { exists, var, range, body } => self.quant(*exists, var, range.as_deref(), body, depth)?,
         })
     }
 
@@ -1728,14 +1724,14 @@ impl Eliminator<'_> {
         })
     }
 
-    /// ∃・∀ 1 つ（中身の ∃・∀ を先に消す）
-    fn quant(&mut self, exists: bool, var: &str, ends: Option<(&Expr, &Expr)>, body: &Formula, depth: usize) -> Result<Formula, String> {
+    /// ∃・∀ 1 つ（中身の ∃・∀ を先に消す）。範囲は区間と ℝ（None）だけを受ける。区間の開閉はまだ見ず、閉じて扱う（文書 26 の SN2・SN7 が広げる）
+    fn quant(&mut self, exists: bool, var: &str, range: Option<&SetE>, body: &Formula, depth: usize) -> Result<Formula, String> {
         let sym = if exists { "∃" } else { "∀" };
         if crate::equation::coord_index(var).is_some() || self.opts.coords.iter().any(|c| c == var) {
             return Err(format!("{sym} の変数に座標 {var} は使えません"));
         }
-        let (lo, hi) = match ends {
-            Some((lo, hi)) => {
+        let (lo, hi) = match range {
+            Some(SetE::Interval { lo, hi, .. }) => {
                 let ps = self.params();
                 let value = |e: &Expr| {
                     let e = crate::expand::expand(e, &ps).ok();
@@ -1746,6 +1742,7 @@ impl Eliminator<'_> {
                 };
                 (value(lo)?, value(hi)?)
             }
+            Some(_) => return Err(format!("{sym} の範囲は、数とパラメータで書いてください")),
             None => (f64::NEG_INFINITY, f64::INFINITY),
         };
         if lo == f64::INFINITY || hi == f64::NEG_INFINITY {
