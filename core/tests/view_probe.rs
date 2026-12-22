@@ -138,12 +138,17 @@ fn names_are_reserved_but_the_users_definition_wins() {
         ("{voronoi}(P)", "voronoi"), ("{delaunay}(P)", "delaunay"), ("{act}(S,f)", "act"), ("{frame}(c,a)", "frame"),
         ("{spectrum}(f)", "spectrum"), ("{table}(c,12,12)", "table"), ("@table(c,12,12)", "table"), ("{cells}(S,h)", "cells"),
     ] {
-        let e = Sheet::new(&["P=[(0,1),(1,2)]", row]).error(1);
-        assert_eq!(e, format!("{name} は準備中です"), "{row}");
+        // まだ無い機能は「準備中です」、できた機能は自分の答えか自分の誤り。どちらでも「決めていない名前」にはならない
+        if let Err(e) = Sheet::new(&["P=[(0,1),(1,2)]", row]).read(1) {
+            assert!(!e.contains(&format!("'{name}'")) && (!e.contains("準備中") || e == format!("{name} は準備中です")), "{row}: {e}");
+        }
     }
-    // 分布は ∼ の右だけ
-    assert!(Sheet::new(&["X∼{Exp}(2)"]).error(0).contains("準備中"));
-    assert!(Sheet::new(&["X_(k)∼N(0,1)"]).error(0).contains("準備中"));
+    // 分布は ∼ の右だけ（FV1 ができるまでは「準備中」）
+    for row in ["X∼{Exp}(2)", "X_(k)∼N(0,1)"] {
+        if let Err(e) = Sheet::new(&[row]).read(0) {
+            assert!(e.contains("準備中"), "{row}: {e}");
+        }
+    }
     // 利用者の定義・スライダーが勝つ
     let sheet = Sheet::new(&["{fit}(x)=x^2", "y={fit}(3)", "{table}(x)=x+1", "y={table}(x)", "{fit}(2)"]);
     assert_eq!(sheet.graph(1, &[0.0]), [9.0]);

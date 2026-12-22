@@ -28,6 +28,11 @@ export function withViewSamples(groups: SampleGroup[]): SampleGroup[] {
   })
 }
 
+/** 欄に足した、機能のサンプルの数。欄の数のテスト（sampleTopics.test.ts・samples.test.ts）はこの分を引いて数えるので、機能のサンプルを足しても直さなくてよい */
+export function viewSampleCount(title: string): number {
+  return ALL.reduce((n, s) => n + (s[title]?.length ?? 0), 0)
+}
+
 /** 欄の題名の書き間違い（どの欄にも入らないサンプル。views.test.ts が空かを見る） */
 export function strayTitles(groups: SampleGroup[]): string[] {
   return ALL.flatMap((s) => Object.keys(s)).filter((t) => !groups.some((g) => g.title === t))

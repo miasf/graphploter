@@ -1,5 +1,6 @@
 // サンプルの群「注目する点」（文書 15 の PI7）のテスト
 import { SAMPLE_GROUPS } from './samples.ts'
+import { viewSampleCount } from './samples/views/index.ts'
 import { latexToText } from './latex.ts'
 import { checkSample } from './sampleChecks.ts'
 
@@ -13,7 +14,7 @@ function check(actual: unknown, expected: unknown, name = '') {
 
 const group = SAMPLE_GROUPS.find((g) => g.title === '注目する点')
 if (!group) throw new Error('群「注目する点」が無い')
-check(group.samples.length, 8, '数')
+check(group.samples.length - viewSampleCount(group.title), 8, '数')
 // タイトルの重複なし・全部 2D
 check(new Set(SAMPLE_GROUPS.map((g) => g.title)).size, SAMPLE_GROUPS.length, '群の名前')
 check(group.samples.every((s) => s.flat === true), true, '2D')
@@ -32,8 +33,8 @@ check(group.samples[2].items[0].options?.ranges?.t, ['0', String.raw`2\pi`])
 // 群「断面」（文書 10 の SL11）: 12 個、どれも 2D の切り口で開き（slice）、▶ を始める（最後の 1 つ前までは断面の ▶・最後は文書 20 の位置の式と a の ▶）。名前は群の中で重ならない（一覧の鍵）
 const slices = SAMPLE_GROUPS.find((g) => g.title === '断面')
 if (!slices) throw new Error('群「断面」が無い')
-check(slices.samples.length, 12, '断面の数')
-check(new Set(slices.samples.map((s) => s.label)).size, 12, '断面の名前')
+check(slices.samples.length - viewSampleCount(slices.title), 12, '断面の数')
+check(new Set(slices.samples.map((s) => s.label)).size, slices.samples.length, '断面の名前')
 check(slices.samples.every((s) => s.slice !== undefined && s.view !== undefined), true, '断面と表示範囲')
 check(slices.samples.every((s) => s.slice!.play === true || s.slice!.playTilt === true || s.play !== undefined), true, '▶')
 // 位置は設定の箱の中
@@ -52,8 +53,8 @@ check(SAMPLE_GROUPS.flatMap((g) => g.samples).filter((s) => s.fieldExprs !== und
 // I2 のサンプルはどれも表示範囲を決めて開き、行は全部変換できる
 const fractal = SAMPLE_GROUPS.find((g) => g.title === 'フラクタル')
 if (!fractal) throw new Error('群「フラクタル」が無い')
-check(fractal.samples.length, 33, 'フラクタルの数')
-check(new Set(fractal.samples.map((s) => s.label)).size, 33, 'フラクタルの名前')
+check(fractal.samples.length - viewSampleCount(fractal.title), 33, 'フラクタルの数')
+check(new Set(fractal.samples.map((s) => s.label)).size, fractal.samples.length, 'フラクタルの名前')
 check(fractal.samples.slice(-3).every((s) => s.label.startsWith('深い拡大')), true, '深い拡大は最後')
 check(fractal.samples.filter((s) => s.items.some((si) => si.latex.includes(String.raw`\setminus`))).length, 5, '集合の差で作る段')
 const made = fractal.samples.slice(0, 23)
@@ -68,8 +69,8 @@ check(made.filter((s) => s.playIterate).every((s) => s.items.some((si) => si.opt
 // 群「パラメータの平面」（文書 18 の PP7・PP8）: 5 つ、どれも 2D。点の行（pane.on）を 1 つ持ち、範囲の欄は 4 つ、行は全部変換できる。小窓の行は place で書く
 const plane = SAMPLE_GROUPS.find((g) => g.title === 'パラメータの平面')
 if (!plane) throw new Error('群「パラメータの平面」が無い')
-check(plane.samples.length, 5, 'パラメータの平面の数')
-check(new Set(plane.samples.map((s) => s.label)).size, 5, 'パラメータの平面の名前')
+check(plane.samples.length - viewSampleCount(plane.title), 5, 'パラメータの平面の数')
+check(new Set(plane.samples.map((s) => s.label)).size, plane.samples.length, 'パラメータの平面の名前')
 check(plane.samples.every((s) => s.flat === true), true, '2D')
 for (const s of plane.samples) {
   const pts = s.items.filter((si) => si.options?.pane?.on)
@@ -90,8 +91,8 @@ check(/^@linear\(.*\ba\b.*\bb\b.*\)$/.test(matrixPlane[0]), true, '小窓の行�
 // ▶ の付く例は play か playLinear。写す式（mapRow）は線形写像の行を指す
 const linearGroup = SAMPLE_GROUPS.find((g) => g.title === '線形写像')
 if (!linearGroup) throw new Error('群「線形写像」が無い')
-check(linearGroup.samples.length, 15, '線形写像の数')
-check(new Set(linearGroup.samples.map((s) => s.label)).size, 15, '線形写像の名前')
+check(linearGroup.samples.length - viewSampleCount(linearGroup.title), 15, '線形写像の数')
+check(new Set(linearGroup.samples.map((s) => s.label)).size, linearGroup.samples.length, '線形写像の名前')
 for (const s of linearGroup.samples) {
   const texts = s.items.map((si) => latexToText(si.latex))
   check(texts.some((t) => /^@linear\(/.test(t) || /^\{vec_x\} \^\(T\).*\{vec_x\} =/.test(t)), true, s.label + ' に線形写像の行か 2 次形式の行')
@@ -104,8 +105,8 @@ check(linearGroup.samples.map((s) => s.flat), [true, true, true, true, true, tru
 // ⚙ を入れて開く例（逆関数の枝・ハッセ図・矢印図・類ごとに塗る・凸か調べる）は、見せたいものが最初から出る
 const relGroup = SAMPLE_GROUPS.find((g) => g.title === '関係と写像')
 if (!relGroup) throw new Error('群「関係と写像」が無い')
-check(relGroup.samples.length, 16, '関係と写像の数')
-check(new Set(relGroup.samples.map((s) => s.label)).size, 16, '関係と写像の名前')
+check(relGroup.samples.length - viewSampleCount(relGroup.title), 16, '関係と写像の数')
+check(new Set(relGroup.samples.map((s) => s.label)).size, relGroup.samples.length, '関係と写像の名前')
 check(relGroup.samples.every((s) => s.flat === true), true, '関係と写像は 2D')
 for (const s of relGroup.samples) for (const si of s.items) check(typeof latexToText(si.latex), 'string', s.label + ' の行')
 const relOptions = relGroup.samples.flatMap((s) => s.items.map((si) => si.options))
@@ -119,7 +120,7 @@ check(topo?.samples.filter((s) => s.label.startsWith('商 ')).length, 3, '商の
 // 群「… の略記」（文書 19 の EL9。「式と計算」の欄）: 10 個、名前は群の中でもほかの群とも重ならない。どの行も … を含む（読み方を出す）
 const ellipsisGroup = SAMPLE_GROUPS.find((g) => g.title === '… の略記')
 if (!ellipsisGroup) throw new Error('群「… の略記」が無い')
-check(ellipsisGroup.samples.length, 10, '… の略記の数')
+check(ellipsisGroup.samples.length - viewSampleCount(ellipsisGroup.title), 10, '… の略記の数')
 const everyLabel = SAMPLE_GROUPS.flatMap((g) => g.samples.map((s) => s.label))
 check(new Set(everyLabel).size, everyLabel.length, 'サンプルの名前はどの群とも重ならない')
 check(ellipsisGroup.samples.every((s) => s.items.some((si) => /\\cdots|\\ldots/.test(si.latex))), true, '… を含む')
@@ -127,7 +128,7 @@ check(SAMPLE_GROUPS.filter((g) => g.title === '… の略記').length, 1, '群�
 // 群「無限積」（文書 19 の EL16。「式と計算」の欄で「… の略記」の次）: 7 個、どれも Π か q-ポッホハマー記号を含む。名前はほかの群と重ならない（上の検査）
 const productGroup = SAMPLE_GROUPS.find((g) => g.title === '無限積')
 if (!productGroup) throw new Error('群「無限積」が無い')
-check(productGroup.samples.length, 7, '無限積の数')
+check(productGroup.samples.length - viewSampleCount(productGroup.title), 7, '無限積の数')
 check(productGroup.field, '式と計算', '無限積の欄')
 const fields = SAMPLE_GROUPS.filter((g) => g.field === '式と計算').map((g) => g.title)
 check(fields.indexOf('無限積'), fields.indexOf('… の略記') + 1, '… の略記の次')

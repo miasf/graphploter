@@ -1,8 +1,9 @@
 // 文書 23（docs/plan-sample-topics.md）のサンプルの棚のテスト: 大分類の名前・欄ごとの数・共通の検査。
 // 各ステップ（ST4〜ST16）は、自分の塊の行だけを書き換える（塊は空行とコメントで離してある。並べて足してもぶつからないように）。
-// 数は「今ある欄」の数（足したら直す）。新しい欄は、まだ足していないうちは null（欄が無いこと）、足したら数。
+// 数は「今ある欄」の数（足したら直す。分野ごとの見方の samples/views/ の分は数えない）。新しい欄は、まだ足していないうちは null（欄が無いこと）、足したら数。
 import { SAMPLE_GROUPS } from './samples.ts'
 import { sampleRowText } from './sampleChecks.ts'
+import { viewSampleCount } from './samples/views/index.ts'
 
 function check(actual: unknown, expected: unknown, name = '') {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
@@ -26,14 +27,14 @@ const TABLE: Record<string, [string, number] | null> = {
   '線形写像': ['式と計算', 15],
   '積分の見せ方': ['解析', 13], // ST14 が 2 つ足した（定積分の面積・円板の上の重積分）
   '積分定理': ['解析', 6],
-  '数列': ['解析', 19], // FV4 が 1 足した
+  '数列': ['解析', 18],
   'フーリエ': ['解析', 12], // FV17a が 4 足した（8 → 12）
   '多変数（媒介変数4つ以上）': ['高次元', 7],
   'パラメータの平面': ['複素解析とフラクタル', 5],
 
   // ---- ST4（span のサンプル 1 つ）・ST9（連立・記法）。ベクトル・行列は ST4 ----
-  'ベクトル・行列': ['式と計算', 7], // FV4 が 1 足した
-  '連立方程式・不等式': ['式と計算', 16], // FV4 が 1 足した
+  'ベクトル・行列': ['式と計算', 6],
+  '連立方程式・不等式': ['式と計算', 15],
   '数学の記法': ['式と計算', 20],
   '論理': ['式と計算', 11],
   '離散数学': ['式と計算', 15], // FV17b が 2 足した（13 → 15）
@@ -56,8 +57,8 @@ const TABLE: Record<string, [string, number] | null> = {
   '凸と不等式': ['解析', 22], // FV16b が 4 足した（18 → 22）
 
   // ---- ST11（確率・数値計算・極限） ----
-  '確率・統計・情報': ['解析', 18], // FV4 が 1・ FV17b が 5 足した（12 → 17）
-  '数値計算と信号': ['解析', 32], // FV4 が 2・ FV17a が 6 足した（23 → 29）; FV17b が 1 足した（29 → 30）
+  '確率・統計・情報': ['解析', 17], // FV17b が 5 足した（12 → 17）
+  '数値計算と信号': ['解析', 30], // FV17a が 6 足した（23 → 29）; FV17b が 1 足した（29 → 30）
   '極限': ['解析', 17], // FV16a が 5 足した（12 → 17）
 
   // ---- ST12（結び目・位相幾何・極小曲面・点集合位相） ----
@@ -135,7 +136,7 @@ for (const [title, want] of Object.entries(TABLE)) {
     continue
   }
   if (!g) throw new Error(`欄「${title}」が無い`)
-  check([g.field, g.samples.length], want, `欄「${title}」の大分類と数`)
+  check([g.field, g.samples.length - viewSampleCount(title)], want, `欄「${title}」の大分類と数`)
 }
 // 新しい欄は決めた大分類に入る
 for (const [title, field] of Object.entries(NEW_FIELD)) {
