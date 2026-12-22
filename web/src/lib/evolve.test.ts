@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { latexToText } from './latex.ts'
 import { SAMPLES } from './samples/views/evolve.ts'
-import { frameCount, frameOf, kindWithNotes, readScene } from './views/scene.ts'
+import { frameCount, frameOf, readScene } from './views/scene.ts'
 
 const wasm = new URL('../wasm-core/graph_core_bg.wasm', import.meta.url)
 if (!existsSync(wasm)) console.log('evolve: WASM が無いので飛ばした（npm run wasm -- --fast）')
@@ -45,7 +45,7 @@ else {
       if (!track || frameCount(scene) !== 241 || scene.keep.x0 !== undefined) throw new Error(`コマか範囲が違う: ${s.label}`)
       const [first, last] = [frameOf(scene, track, 0), frameOf(scene, track, 240)]
       if (![...first, ...last].every(Number.isFinite) || first.every((v: number, k: number) => v === last[k])) throw new Error(`動いていない: ${s.label}`)
-      console.log(`${s.label.slice(0, 16)}… ${total} ms（${asked} 回・1 回の最大 ${slowest} ms） ${kindWithNotes(r.kind, scene)}`)
+      console.log(`${s.label.slice(0, 16)}… ${total} ms（${asked} 回・1 回の最大 ${slowest} ms） ${[r.kind, ...(scene?.notes ?? [])].join(' · ')}`)
       break
     }
   }

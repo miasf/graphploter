@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { latexToText } from './latex.ts'
 import { SAMPLES } from './samples/views/steps.ts'
-import { kindWithNotes, part, readScene } from './views/scene.ts'
+import { part, readScene } from './views/scene.ts'
 import { viewRequest, type ViewSettings } from './views/settings.ts'
 
 const wasm = new URL('../wasm-core/graph_core_bg.wasm', import.meta.url)
@@ -36,7 +36,7 @@ else {
       if (!/operatorname\{(orbit|descent)\}/.test(item.latex)) return
       steps++
       if (scene?.feature !== 'steps' || !scene.frames || scene.graphs.length !== 1) throw new Error(`${item.latex}: 歩みの絵でない（${kind}）`)
-      console.log(`  ${kindWithNotes(kind, scene)}`)
+      console.log(`  ${[kind, ...(scene?.notes ?? [])].join(' · ')}`)
     })
     const ms = performance.now() - from
     if (ms > 3000) throw new Error(`${sample.label}: ${ms} ms`)
