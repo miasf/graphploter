@@ -184,7 +184,13 @@ pub(crate) fn subset_row(source: &str, params: &Params) -> Option<Result<Plot, S
     if !found && !equality_row(&chars, params) {
         return None;
     }
+    crate::views::note_sliders(source, params);
     Some(subset_claim(&chars, source, params))
+}
+
+/// 行 `source` が、集合どうしの等しさの主張か（新しい行の波括弧を、集合の行の道 `views/lines.rs` より先に受けるため）
+pub(crate) fn is_set_equality(source: &str, params: &Params) -> bool {
+    source.contains('=') && equality_row(&source.chars().collect::<Vec<char>>(), params)
 }
 
 /// 行の全体が「集合 = 集合（= 集合 …）」か（文書 26 の SN12）。両辺が集合として読めて、どれかが集合の記号（`⦃`・`[`・∪・ℤ など）で
@@ -443,6 +449,16 @@ fn shape(s: &SetE, params: &Params, depth: usize) -> Shape {
         SetE::Numbers(c) => Shape::Numbers(*c),
         _ => Shape::Other,
     }
+}
+
+/// 式を展開し、残ったスライダーを「使った」に数える（動かしたら、画面が主張の行を計算し直すように）
+pub(super) fn expanded(e: &Expr, params: &Params) -> Result<Expr, String> {
+    let e = crate::expand::expand(e, params)?;
+    let mut vars = Vec::new();
+    e.collect_vars(&mut vars);
+    vars.retain(|v| params.contains_key(v));
+    crate::expand::note_params(&vars);
+    Ok(e)
 }
 
 /// 数とパラメータの式の値（±∞ も）

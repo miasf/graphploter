@@ -652,7 +652,9 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
         None => ("", Shaped::No),
     };
     if matches!(shaped, Shaped::No) {
-        for (name, f) in SHAPES {
+        // 集合どうしの等しさ ⦃0⦄=[0,0] は主張の行（`claim/sets.rs`。文書 26 の SN12）
+        let equality = crate::claim::is_set_equality(text, params);
+        for (name, f) in SHAPES.iter().filter(|s| !(equality && s.0 == "lines")) {
             (feature, shaped) = (*name, f(&row)?);
             if !matches!(shaped, Shaped::No) {
                 break;
@@ -701,7 +703,7 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
 }
 
 /// 行の文に出るスライダーを「使った」に数える（値が変わったら計算し直すため）
-fn note_sliders(text: &str, params: &Params) {
+pub(crate) fn note_sliders(text: &str, params: &Params) {
     let Ok(toks) = crate::parser::tokenize(text) else { return };
     let used: Vec<String> = toks.into_iter().filter_map(|t| if let crate::parser::Tok::Var(v) = t.tok { Some(v) } else { None }).filter(|v| params.contains_key(v)).collect();
     crate::expand::note_params(&used);

@@ -88,7 +88,7 @@ impl Members {
                     continue;
                 }
                 let side = |e: &Expr| -> Result<Program, String> {
-                    let e = crate::expand::expand(e, params)?;
+                    let e = super::sets::expanded(e, params)?;
                     Program::compile_with(&e, &names, params).map_err(|err| crate::eval::param_error(err.clone(), || err))
                 };
                 out.atoms.push(Atom { l: side(&lit.l)?, r: side(&lit.r)?, op: lit.op, source: lit });

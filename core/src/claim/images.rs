@@ -73,7 +73,7 @@ fn image_points(s: &SetE, params: &Params) -> Option<Vec<Vec<f64>>> {
     let vars: Vec<String> = (0..names.len()).map(|k| format!("#im{k}")).collect();
     let put = |v: &str| names.iter().position(|n| n == v).map(|k| Expr::Var(vars[k].clone()));
     let refs: Vec<&str> = vars.iter().map(String::as_str).collect();
-    let compile = |e: &Expr| -> Option<Program> { Program::compile_with(&crate::expand::expand(e, params).ok()?, &refs, params).ok() };
+    let compile = |e: &Expr| -> Option<Program> { Program::compile_with(&super::sets::expanded(e, params).ok()?, &refs, params).ok() };
     let coords: Vec<Program> = crate::logic::components(point).iter().map(|e| compile(&e.substitute(&put))).collect::<Option<_>>()?;
     let clauses = crate::logic::clauses(&crate::logic::substitute(cond, &put), &[], &sets).ok()?;
     let mut out = Vec::new();

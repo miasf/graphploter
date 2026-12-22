@@ -121,7 +121,7 @@ impl Reader<'_> {
                 Line::of(line(points.collect::<Option<_>>()?))
             }
             SetE::Interval { lo, hi, lo_open, hi_open } => {
-                let ends = [lo, hi].map(|e| crate::expand::expand(e, self.params).ok());
+                let ends = [lo, hi].map(|e| super::sets::expanded(e, self.params).ok());
                 let [Some(lo), Some(hi)] = ends else { return None };
                 let v = super::sets::numbers(&[lo, hi], self.params)?;
                 Line::of(line(vec![Span::new(v[0] + 0.0, v[1] + 0.0, *lo_open, *hi_open)]))
@@ -159,7 +159,7 @@ impl Reader<'_> {
                     whole = Some(yes);
                     continue;
                 }
-                let side = |e: &Expr| crate::expand::expand(e, self.params).ok().filter(|e| Program::compile_with(e, &[var], self.params).is_ok());
+                let side = |e: &Expr| super::sets::expanded(e, self.params).ok().filter(|e| Program::compile_with(e, &[var], self.params).is_ok());
                 rest.push(Lit { l: side(&l.l)?, op: l.op, r: side(&l.r)? });
             }
             if never {
@@ -234,7 +234,7 @@ impl Reader<'_> {
         let put = |v: &str| (v == name).then(|| Expr::Var(VAR.into()));
         let whole = Reader { params: self.params, dom: None };
         let t = whole.formula(&crate::logic::substitute(cond, &put), VAR)?;
-        let f = crate::expand::expand(&point.substitute(&put), self.params).ok()?;
+        let f = super::sets::expanded(&point.substitute(&put), self.params).ok()?;
         let out = if t.whole == t.rest {
             t.rest.map(&f, VAR, self.params)
         } else if t.rest.spans.is_empty() && t.finite() {

@@ -255,3 +255,29 @@ fn families() {
         assert!(k.starts_with(want), "{row}: {k}");
     }
 }
+
+/// 主張の行は、使ったスライダーを数える（動かすと計算し直す）。定義の中のスライダーも
+#[test]
+fn sliders_are_noted() {
+    let disk = "⦃(x,y)∣x^2+y^2≤r^2⦄";
+    for (row, defs) in [
+        (format!("{disk}⊆⦃(x,y)∣abs(x)+abs(y)≤2⦄"), String::new()),
+        ("D⊆⦃(x,y)∣abs(x)+abs(y)≤2⦄".to_string(), format!("D={disk}")),
+        ("E=[0,r]".replace("E", "⦃x∣0≤x≤r⦄"), String::new()),
+        ("⦃(r*cos(t),r*sin(t))∣t∈[0,6]⦄⊆⦃(x,y)∣x^2+y^2≤2⦄".to_string(), String::new()),
+    ] {
+        read(&row, &defs, &[("r", 1.2)]).unwrap_or_else(|e| panic!("{row}: {e}"));
+        assert!(graph_core::expand::used_params().iter().any(|p| p == "r"), "{row}");
+    }
+    let at = |r: f64| read(&format!("{disk}⊆⦃(x,y)∣abs(x)+abs(y)≤2⦄"), "", &[("r", r)]).unwrap();
+    assert!(at(1.4).starts_with(TRUE) && at(1.5).starts_with(FALSE));
+}
+
+/// 新しく打った行（印 `line`）でも、波括弧の案内の誤りにならず、主張として読む
+#[test]
+fn typed_rows_are_claims() {
+    for (row, want) in [("⦃0⦄=[0,0]", TRUE), ("⦃x∣(x∈ℤ)∧(x^(2)<=2)⦄=⦃-1,0,1⦄", TRUE), ("⦃1,2⦄=⦃2,1⦄", TRUE), ("[0,1]=⦃0⦄", FALSE)] {
+        let k = sets::Sets::new().set("line=true").read(row);
+        assert!(k.as_ref().is_ok_and(|k| k.starts_with(want)), "{row}: {k:?}");
+    }
+}
