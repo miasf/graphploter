@@ -427,12 +427,17 @@ pub struct Solver<'a, T: Num, M: Model<T>> {
     node: Vec<Vec<(isize, f64)>>,
     face: Vec<Vec<(isize, f64)>>,
     implicit: Option<Implicit<T>>,
+    /// 波の組も陰的に解くか（$u_{tt} = -u_{xxxx}$ のように 3 階以上なら、陽的な刻みが細かくなりすぎるため）
+    stiff_waves: bool,
 }
 
 /// 陰的に解く所の行列（`fixed` なら時刻・値によらない）
 struct Implicit<T> {
     fixed: bool,
     matrix: Option<Band<T>>,
+    /// 端の値・傾きが行に入れる量（行, 状態, 左右, 重み）。時刻で変わる端も陰的に解くため（陽的にすると、
+    /// $g/h^2$ の大きな数が段ごとにずれて、刻みがとても細かくなる）
+    edges: Vec<(usize, usize, usize, T)>,
     /// 刻みごとの LU（`fixed` のときに使い回す）
     lu: Vec<([u64; 2], [u64; 2], Band<T>)>,
 }
@@ -453,18 +458,23 @@ impl<'a, T: Num, M: Model<T>> Solver<'a, T, M> {
             node: (0..=spec.order).map(node_stencil).collect(),
             face: (0..=spec.order).map(|k| if k == 0 { vec![(0, 0.5), (1, 0.5)] } else { face_stencil(k) }).collect(),
             implicit: None,
+            stiff_waves: false,
         };
+        let pair = |eq: usize, of: usize| spec.waves.contains(&(of, eq));
+        s.stiff_waves = spec.lin.iter().any(|l| l.order > 2 && pair(l.eq, l.of))
+            || spec.nodes.iter().any(|n| n.2 > 2 && pair(n.0, n.1))
+            || spec.fluxes.iter().any(|f| f.coefs.iter().any(|c| c.1 > 1 && pair(f.eq, c.0)));
         let lin = spec.lin.iter().any(|l| s.implicit_pair(l.eq, l.of) && l.order >= 2);
         let varying = spec.nodes.iter().any(|n| s.implicit_pair(n.0, n.1)) || spec.fluxes.iter().any(|f| f.coefs.iter().any(|c| s.implicit_pair(f.eq, c.0)));
         if lin || varying {
-            s.implicit = Some(Implicit { fixed: !varying, matrix: None, lu: Vec::new() });
+            s.implicit = Some(Implicit { fixed: !varying, matrix: None, edges: Vec::new(), lu: Vec::new() });
         }
         s
     }
 
     /// 式 `eq` の中の状態 `of` の高い階の微分を、陰的に解くか（波 $u_{tt} = u_{xx}$ の組は陽的に）
     fn implicit_pair(&self, eq: usize, of: usize) -> bool {
-        !self.spec.waves.contains(&(of, eq))
+        self.stiff_waves || !self.spec.waves.contains(&(of, eq))
     }
 
     fn col(&self, state: usize, order: usize) -> usize {
@@ -708,6 +718,35 @@ impl<'a, T: Num, M: Model<T>> Solver<'a, T, M> {
         (alpha, if any { radius(&fast, s.states) } else { 0.0 })
     }
 
+    /// 高い階の微分の係数（式, 状態, 全体の階数, 場所ごとの値。定数なら 1 個）。向きが解けるものかを調べるため
+    pub fn coefficients(&self, t: f64, y: &Fields<T>) -> Vec<(usize, usize, usize, Vec<T>)> {
+        let (s, n) = (self.spec, self.spec.grid.n);
+        let mut out: Vec<(usize, usize, usize, Vec<T>)> = s.lin.iter().map(|l| (l.eq, l.of, l.order, vec![l.coef])).collect();
+        if s.nodes.is_empty() && s.fluxes.iter().all(|f| f.coefs.is_empty()) {
+            return out;
+        }
+        let ext: Vec<Vec<T>> = (0..s.states).map(|c| self.extend(c, &y[c], t)).collect();
+        let cols = self.all_node_cols(&ext, t);
+        let faces = self.face_cols(&ext);
+        for (k, &(eq, of, order)) in s.nodes.iter().enumerate() {
+            let mut v = vec![T::default(); n];
+            self.model.eval(Fun::Node(k), t, &self.x, &cols, &mut v);
+            out.push((eq, of, order, v));
+        }
+        for (k, f) in s.fluxes.iter().enumerate() {
+            let mut scale = vec![T::real(1.0); n];
+            if f.column.is_some() {
+                self.model.eval(Fun::Scale(k), t, &self.x, &cols, &mut scale);
+            }
+            for (i, &(of, order)) in f.coefs.iter().enumerate() {
+                let mut v = vec![T::default(); n + 1];
+                self.model.eval(Fun::FluxCoef(k, i), t, &self.xf, &faces, &mut v);
+                out.push((f.eq, of, order + 1, v.iter().zip(&scale).map(|(a, b)| *a * *b).collect()));
+            }
+        }
+        out
+    }
+
     /// 式の係数を聞くための、全部の列（流れの列も）
     fn all_node_cols(&self, ext: &[Vec<T>], t: f64) -> Fields<T> {
         let s = self.spec;
@@ -753,19 +792,24 @@ impl<'a, T: Num, M: Model<T>> Solver<'a, T, M> {
     }
 
     /// 陰的に解く項の行列（値を固めた線形の部分。端の外は折り返して畳む）
-    fn matrix(&self, t: f64, y: &Fields<T>) -> Band<T> {
+    fn matrix(&self, t: f64, y: &Fields<T>) -> (Band<T>, Vec<(usize, usize, usize, T)>) {
         let (s, n) = (self.spec, self.spec.grid.n);
         let reach = s.order / 2 + 1;
         let wide = if s.grid.periodic { 2 * reach } else { reach };
         let rows = n * s.states;
         let mut m = Band::new(rows, (wide * s.states + s.states - 1).min(rows - 1));
+        let mut edges = Vec::new();
         let mut put = |eq: usize, i: usize, of: usize, j: isize, v: T| {
             let (n, mut j, mut v) = (n as isize, j, v);
             if s.grid.periodic {
                 j = j.rem_euclid(n);
             } else if j < 0 || j >= n {
+                // 端の外の値 2g − u、u ∓ (2k + 1) h g（[`Solver::extend`] と同じ）
                 let side = usize::from(j >= n);
                 j = if side == 0 { -1 - j } else { 2 * n - 1 - j };
+                let far = if side == 0 { -(2 * j + 1) } else { 2 * (n - 1 - j) + 1 };
+                let weight = if s.ends[of][side] == End::Fixed { 2.0 } else { far as f64 * self.h };
+                edges.push((self.place(eq, i), of, side, v * T::real(weight)));
                 if s.ends[of][side] == End::Fixed {
                     v = -v;
                 }
@@ -780,9 +824,14 @@ impl<'a, T: Num, M: Model<T>> Solver<'a, T, M> {
                 }
             }
         }
+        if self.stiff_waves {
+            for &(u, w) in &s.waves {
+                (0..n).for_each(|i| put(u, i, w, i as isize, T::real(1.0)));
+            }
+        }
         let nodes: Vec<usize> = (0..s.nodes.len()).filter(|&k| self.implicit_pair(s.nodes[k].0, s.nodes[k].1)).collect();
         if nodes.is_empty() && s.fluxes.iter().all(|f| f.coefs.is_empty()) {
-            return m;
+            return (m, edges);
         }
         let ext: Vec<Vec<T>> = (0..s.states).map(|c| self.extend(c, &y[c], t)).collect();
         let cols = self.all_node_cols(&ext, t);
@@ -820,7 +869,16 @@ impl<'a, T: Num, M: Model<T>> Solver<'a, T, M> {
                 }
             }
         }
-        m
+        (m, edges)
+    }
+
+    /// 行列に、端の値・傾きが入れる量を足す
+    fn add_edges(&self, t: f64, w: T, out: &mut [T]) {
+        let Some(imp) = self.implicit.as_ref().filter(|p| !p.edges.is_empty()) else { return };
+        let g: Vec<[T; 2]> = (0..self.spec.states).map(|c| [self.end(c, 0, t), self.end(c, 1, t)]).collect();
+        for &(row, of, side, weight) in &imp.edges {
+            out[row] = out[row] + weight * g[of][side] * w;
+        }
     }
 
     /// `c I − d A` の LU（使い回せるなら覚えたもの）の番号
@@ -844,9 +902,10 @@ impl<'a, T: Num, M: Model<T>> Solver<'a, T, M> {
         if imp.matrix.is_some() && imp.fixed {
             return;
         }
-        let m = self.matrix(t, y);
+        let (m, edges) = self.matrix(t, y);
         let imp = self.implicit.as_mut().expect("陰的な項");
         imp.matrix = Some(m);
+        imp.edges = edges;
         imp.lu.clear();
     }
 
@@ -863,7 +922,7 @@ impl<'a, T: Num, M: Model<T>> Solver<'a, T, M> {
             let stage: Fields<T> = match (&self.implicit, lu) {
                 _ if i == 0 => y.clone(),
                 (Some(imp), Some(lu)) => {
-                    // Y = y + dt Σ (aᴱ f + (aᴵ − aᴱ) A Y) + dt γ A Y
+                    // Y = y + dt Σ (aᴱ f + (aᴵ − aᴱ) (A Y + b)) + dt γ (A Y + b)（b は端の量）
                     let mut v = y0.clone();
                     for j in 0..i {
                         let (e, m) = (T::real(dt * tab.explicit[i][j]), T::real(dt * (tab.implicit[i][j] - tab.explicit[i][j])));
@@ -872,6 +931,7 @@ impl<'a, T: Num, M: Model<T>> Solver<'a, T, M> {
                             *o = *o + *a * e + *b * m;
                         }
                     }
+                    self.add_edges(t + tab.c[i] * dt, T::real(dt * tab.gamma), &mut v);
                     imp.lu[lu].2.solve(&mut v);
                     self.scatter(&v)
                 }
@@ -886,6 +946,7 @@ impl<'a, T: Num, M: Model<T>> Solver<'a, T, M> {
             if let Some(m) = self.implicit.as_ref().and_then(|p| p.matrix.as_ref()) {
                 let mut o = vec![T::default(); states * n];
                 m.mul(&self.gather(&stage), &mut o);
+                self.add_edges(t + tab.c[i] * dt, T::real(1.0), &mut o);
                 z.push(o);
             }
             f.push(self.rhs(t + tab.c[i] * dt, &stage, alpha));
@@ -965,7 +1026,7 @@ impl<'a, T: Num, M: Model<T>> Solver<'a, T, M> {
     /// `turn` は大きさを変えない進め方の係数（[`padé`]。複素数のときだけ）
     pub fn advance(&mut self, s: &mut State<T>, t0: f64, span: f64, substeps: i32, turn: Option<[T; 2]>, stop: &dyn Fn() -> bool) -> Outcome {
         let unitary = turn.filter(|_| self.spec.unitary && self.implicit.is_some());
-        let tol = if self.spec.upwind && !self.spec.speeds.is_empty() { 1e-3 } else { 1e-5 };
+        let tol = if self.spec.upwind && !self.spec.speeds.is_empty() { 1e-3 } else { 1e-6 };
         let mut first = true;
         let finite = |y: &Fields<T>| y.iter().flatten().all(|v| v.abs().is_finite());
         while s.frac < 1.0 {
@@ -1218,6 +1279,28 @@ mod tests {
         };
         let (a, b) = (err(64), err(128));
         assert!(b < 1e-4 && (3.6..4.4).contains(&(a / b)), "{a} {b}");
+    }
+
+    #[test]
+    fn moving_ends_do_not_need_tiny_steps() {
+        // u = x + sin t（u_t = u_xx + cos t）。右は傾き 1、左は値
+        let g = Grid { a: 0.0, b: 1.0, n: 1024, periodic: false };
+        let mut s = spec(2, g, End::Fixed);
+        s.ends = vec![[End::Fixed, End::Slope]];
+        s.lin = vec![Lin { eq: 0, of: 0, order: 2, coef: 1.0 }];
+        s.rest = vec![true];
+        let m = Fake(|f: Fun, t: f64, _, _: &dyn Fn(usize) -> f64| match f {
+            Fun::End(_, 0) => t.sin(),
+            Fun::End(..) => 1.0,
+            _ => t.cos(),
+        });
+        let go = |frames: usize| {
+            let st = run(&s, &m, vec![g.centers()], frames, 5.0 / frames as f64, None);
+            (st.y[0].iter().zip(g.centers()).map(|(u, x)| (u - x - 5f64.sin()).abs()).fold(0.0, f64::max), st.steps)
+        };
+        // 刻みは誤差の見積もりで決まり（マスの幅の 2 乗には縛られない）、細かくすれば正解に近づく
+        let ((e1, n1), (e2, _)) = (go(50), go(2000));
+        assert!(e1 < 1e-4 && n1 < 2000 && e2 < e1 / 10.0, "{e1} {n1} {e2}");
     }
 
     #[test]
