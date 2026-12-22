@@ -968,7 +968,7 @@ fn pick_tex(p: &Pick, exact: bool) -> String {
 }
 
 /// 集合の LaTeX（条件で書いた集合は `None`）
-fn set_tex(s: &SetE, k: &Expr) -> Option<String> {
+pub(crate) fn set_tex(s: &SetE, k: &Expr) -> Option<String> {
     let e = |e: &Expr| crate::ellipsis::tex_of(&e.substitute(&|v| (v == INDEX).then(|| k.clone())));
     let end = |v: &Expr| match v.infinity_sign() {
         Some(1) => "\\infty".to_string(),
@@ -1199,6 +1199,10 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
             DRAWING.with(|d| *d.borrow_mut() = None);
             return out.map(Shaped::Scene);
         }
+    }
+    // 収束の主張 f_n(x) → 0 の n は、並べる番号ではない（`measure.rs` が答える）
+    if text.starts_with("@tends(") || text.starts_with("@unif(") {
+        return Ok(Shaped::No);
     }
     let any = defs.views.iter().any(|c| is_choice(c) && settings_for(c).text("pick") == Some("any"));
     match index::row(row, any)? {

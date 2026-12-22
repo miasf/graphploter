@@ -8,6 +8,9 @@
 //! - `lebesgue/almost.rs`: `f=g a.e.` の行と、不連続点の集合
 //! - `lebesgue/norms.rs`: $L^p$ ノルム・ess sup・ess inf
 //! - `lebesgue/draw.rs`: 集合の上だけを塗る絵
+//! - `lebesgue/slices.rs`: 値域を刻む和と、その絵（RL7）
+//! - `lebesgue/converge.rs`: 収束の種類を見比べる表（RL7）
+//! - `lebesgue/layers.rs`: 層の積み重ね $\mu(\{f>t\})$ を $t$ の式に（RL7）
 //!
 //! # ほかの機能から引く入口（値域を刻む絵・層の積み重ね。RL7）
 //!
@@ -37,12 +40,18 @@ use crate::views::choice::reach::classed;
 pub(super) mod almost;
 #[path = "lebesgue/cloud.rs"]
 mod cloud;
+#[path = "lebesgue/converge.rs"]
+pub(super) mod converge;
 #[path = "lebesgue/draw.rs"]
 pub(super) mod draw;
 #[path = "lebesgue/integral.rs"]
 mod integral;
+#[path = "lebesgue/layers.rs"]
+pub(super) mod layers;
 #[path = "lebesgue/norms.rs"]
 pub(super) mod norms;
+#[path = "lebesgue/slices.rs"]
+pub(super) mod slices;
 #[path = "lebesgue/steps.rs"]
 mod steps;
 

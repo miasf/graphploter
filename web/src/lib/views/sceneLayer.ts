@@ -13,7 +13,7 @@ import { DENSE_DOTS, dotScaleFor, makeFlatDots, pointDotPx } from '../flatDots'
 import { RASTER_COLOR_GLSL, RASTER_MISSING, rasterMaterial, rasterTexture, setRasterOptions } from '../rasterMaterial'
 import { RASTER_CLASS, RASTER_VALUE } from '../rasterColor'
 import { GlyphText, type TextRun } from './glyphText'
-import { ARROW_HEAD, COLORED_FILL, copyStyle, FILL_ALPHA, inkOn, LINE_SCALE, PALE, paleZero, paletteIndex, paletteTable, POINT_PX, rgbOf, ROLE_ORDER, roleColor, sameStyle, sheetAlpha, valueRange, type Rgb, type SceneStyle as Style } from './sceneColors'
+import { ARROW_HEAD, COLORED_FILL, copyStyle, FILL_ALPHA, inkOn, LINE_SCALE, PALE, PALE_FILL, paleZero, paletteIndex, paletteTable, POINT_PX, rgbOf, ROLE_ORDER, roleColor, sameStyle, sheetAlpha, valueRange, type Rgb, type SceneStyle as Style } from './sceneColors'
 import { cellAt, cellText, finiteAt, insideTriangle, packSegments, pieceOf, segmentDistance, segmentsBefore, shortNumber, smoothNormals, trackOf, valueLists, weldGroups } from './sceneGeometry'
 import { evenRuns } from './labelRuns'
 import { frameCount, frameOf, part, type SceneCells, type SceneData, type SceneLayer, type SceneRole } from './scene'
@@ -369,7 +369,7 @@ class FillPart extends LayerPart {
     if (this.ramp) mat.color.set(0xffffff)
     else setRgb(mat.color, roleColor(role === 'aux' || role === 'faint' ? 'main' : role, tone, rgbOf(s.color), rgbHex(env.background)))
     if (env.flat) {
-      mat.opacity = this.ramp ? COLORED_FILL : FILL_ALPHA[role]
+      mat.opacity = this.ramp ? (role === 'faint' ? PALE_FILL : COLORED_FILL) : FILL_ALPHA[role]
       return
     }
     // 3D の面は、行の面の濃さ（⚙）

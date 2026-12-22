@@ -270,6 +270,10 @@ export function viewDefinitionName(source: string): string | null {
   // 段の行 a_(n+1)(i,j) = …・F_(n+1)(x) = … は a・F。初めの行 a_0(i,j) = … は f_0(x) = … と同じ形なので sourceDefinitionName が a0 とする
   const step = /^([A-Za-z]|\{\w+\})_\([A-Za-z]\+\d+\)\s*\([^()=]*\)\s*=/.exec(text)
   if (step) return plainName(step[1])
+  // 番号 n の式で決めた関数の列 f_(n)(x) = x^(n)（収束の行 f_n → 0 が使う。core/src/views/lebesgue/converge.rs）。
+  // 特殊関数の名前（P_n(x) = 0 は方程式）は除く（core/src/views/steps.rs の step_rule と同じ並び）
+  const run = /^([A-Za-z]|\{\w+\})_\([A-Za-z]\)\s*\(\s*x\s*\)\s*=/.exec(text)
+  if (run && !/^[xyzwJYIKTUHLPCA]$/.test(run[1])) return plainName(run[1])
   // 分割 Δ = partition([0,1],n)・Δ_n = …・Δ = {x_k}・Δ: a = x_0 < … < x_n = b（core/src/views/partition.rs の claim）
   const cut = /^([A-Za-z]|\{\w+\})(?:_(?:(\d+)|\([A-Za-z]\)))?\s*=\s*(?:\{partition\}|@nodes)\s*\(/.exec(text)
   if (cut) return plainName(cut[1]) + (cut[2] ?? '')

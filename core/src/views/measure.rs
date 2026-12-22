@@ -183,8 +183,25 @@ fn mass(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Mass, String> {
     }
 }
 
+/// 高さの動く集合 $\{f>t\}$ の大きさを $t$ の式にする（`lebesgue/layers.rs`）。ほかの集合・外測度などは `None`
+fn moving(x: &mut Expander, op: &str, args: &[Expr]) -> Option<Result<Expr, String>> {
+    if !matches!(op, "measure" | "length" | "size") {
+        return None;
+    }
+    let set = args.last().and_then(set_of)?;
+    let m = if op == "measure" { measure_value(x, &args[0]).ok()? } else { Measure::lebesgue() };
+    let e = lebesgue::layers::moving(x, &m, set)?;
+    if let Some(name) = &m.assumed {
+        crate::expand::add_note(&format!("長さで測りました（{name} を決めていないとき）"));
+    }
+    Some(e)
+}
+
 /// 命令の値を式の値にする
 fn command(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Val, String> {
+    if let Some(e) = moving(x, op, args) {
+        return e.map(Val::S);
+    }
     let m = match mass(x, op, args) {
         // 1/0 と同じ、値の無い所（数列・関数の途中の点なら、そこだけ描かない）
         Err(e) if e.contains(sets::NO_END) => return Ok(Val::S(Expr::Num(f64::NAN))),
@@ -210,6 +227,9 @@ pub(crate) fn exact_form(op: &str, args: &[Expr], params: &Params) -> Option<Res
     }
     if taken(&mut x, args).is_some() {
         return None;
+    }
+    if let Some(e) = moving(&mut x, op, args) {
+        return Some(e);
     }
     Some(ready(mass(&mut x, op, args)))
 }
@@ -630,7 +650,27 @@ fn lebesgue_row(row: &Row) -> Option<Shaped> {
     let mut x = Expander::new(&defs, row.params);
     let (q, kind) = lebesgue::painted(&mut x, &e)?;
     crate::expand::set_kind(kind.into());
+    if lebesgue::slices::on(row) {
+        // 値が出ない積分の理由は、今までの道が言う
+        let scene = lebesgue::slices::scene(row, &mut x, &q).unwrap_or_else(|e| {
+            let mut s = lebesgue::draw::scene(row, &mut x, &q);
+            s.note(format!("値域を刻めません: {e}"));
+            s
+        });
+        return Some(Shaped::Over(scene));
+    }
     Some(Shaped::Over(lebesgue::draw::scene(row, &mut x, &q)))
+}
+
+/// 式で書いた単関数の和 $\sum_{k=1}^ny_{k-1}\,\mu(f^{-1}([y_{k-1},y_k)))$ の行に、値域を刻む絵を重ねる
+fn slices_row(row: &Row) -> Option<Shaped> {
+    let text = row.source;
+    if !row.draw || !text.starts_with("@sum(") || !text.contains("^(-1)(") {
+        return None;
+    }
+    let e = crate::parser::parse_with(text, &crate::expand::names()).ok()?;
+    let defs = crate::expand::current_defs();
+    lebesgue::slices::written(row, &mut Expander::new(&defs, row.params), &e).map(Shaped::Over)
 }
 
 /// 測度の行・$\mu(A)$ の行の絵
@@ -655,6 +695,9 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         }
         return Ok(Shaped::No);
     }
+    if let Some(r) = lebesgue::converge::row(row) {
+        return r;
+    }
     if let Some(r) = lebesgue::almost::row(row).or_else(|| lebesgue::almost::disc_row(row)) {
         return r;
     }
@@ -662,7 +705,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         return Ok(shaped);
     }
     lebesgue::almost::riemann_note(text, row.params);
-    if let Some(shaped) = lebesgue_row(row) {
+    if let Some(shaped) = lebesgue_row(row).or_else(|| slices_row(row)) {
         return Ok(shaped);
     }
     if let Some(shaped) = endless_row(row) {
