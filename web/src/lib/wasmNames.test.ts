@@ -1,6 +1,6 @@
 // 公開の WASM から関数の名前の表を外す（scripts/wasmNames.mjs）: 外しても同じ関数が動き、ほかの区画は残る
+// @ts-expect-error node の組み込み（このリポジトリは node の型の定義を入れていない）
 import { readFileSync } from 'node:fs'
-// @ts-expect-error 型の無い組み立ての台本
 import { withoutNames } from '../../scripts/wasmNames.mjs'
 
 const bytes = readFileSync(new URL('../wasm-core/graph_core_bg.wasm', import.meta.url))

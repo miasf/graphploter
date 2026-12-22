@@ -45,7 +45,7 @@
   } from './lib/library'
   import GraphsDialog from './lib/GraphsDialog.svelte'
   import { complexCoordsOff, complexCoordsOn, dimsFor, savedComplexFrom } from './lib/complexCoords'
-  import { calledAsFunction, complexLatex, coordName, fitRotation, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, stopValue } from './lib/params'
+  import { calledAsFunction, complexLatex, coordName, definitionKey, fitRotation, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, stopValue } from './lib/params'
   import { rewriteRow } from './lib/ellipsisRewrite'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
   import { keepFieldFocus, setKeyboardDims, watchKeyboardOcclusion } from './lib/mathSetup'
@@ -58,6 +58,7 @@
   import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, coordConstantName, nonCoordUses, defaultAngleRange, effectiveRanges, engineName, linearCoordLabel, linearCoordRequest, mapCoordLabel, prettyCoordName, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
   import { clipToDomain, coordStateOf, coordStatesOf, startPosition, surfaceDomain, surfaceFlip, surfaceOrder, withCoordState, withoutCoordState, type CoordPlane } from './lib/flatCoord'
   import SpacePanel from './lib/SpacePanel.svelte'
+  import { MAX_HOLDS, staleError } from './lib/staleReply'
   import { buildPlotRequest, perspectiveDistance, releasePlot, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSliceArea, restartWorkers, sendPlotRequest, workersBroken, requestSliceVolume, whenIdle, requestFlowStack, requestSurfaceShape, askView } from './lib/plotClient'
   import { distortionText, infoAt, readSurfaceInfo, surfaceMarks, surfaceNodes, surfaceShapeKey, unrollable, unrolledName, unrollScale, type SurfaceShapeData } from './lib/surfaceShape'
   import { PICK_KEY_2D, PICK_KEY_3D, POI_CUT_NOTE, flatCoords, loadPickSetting, nearestSameKinds, overlapNote, partnerKind, pickNum, poiLabel, readPoiInfo, samePlane, type PoiPartnerInfo } from './lib/poiText'
@@ -3057,8 +3058,9 @@
       if (src === null || sequenceDefinitionName(src)) return
       const name = it.def ?? sourceDefinitionName(src)
       if (!name) return
-      const first = seen.get(name)
-      if (first === undefined) seen.set(name, k)
+      const key = definitionKey(name, src)
+      const first = seen.get(key)
+      if (first === undefined) seen.set(key, k)
       else out[it.id] = { name, row: first }
     })
     return out
@@ -3233,8 +3235,12 @@
     return out
   }
 
+  /** 2D で塗らない定数の面 `z = 1` の種類の文。数の値だけの行（測度・定積分など）では「数の値」と書く */
+  const CONSTANT_KIND = /^\S+ = 定数（2D では塗らない）/
   /** まだ計算の終わっていないパラメータの行を待っている式（誤りを出さずに待っている。番号） */
   const awaitingParam = new Set<number>()
+  /** 古い誤りの返事を、出さずに頼み直した回数（続けて何回か。lib/staleReply.ts。番号 → 回数） */
+  const heldErrors = new Map<number, number>()
 
   function retryAwaiting(id: number) {
     awaitingParam.delete(id)
@@ -4324,7 +4330,8 @@
       return
     }
 
-    if (!res.ok) {
+    if (res.ok) heldErrors.delete(item.id)
+    else {
       // まだ計算の終わっていないパラメータの行（サンプルを足した直後・開き直した直後）の名前が使えないだけなら、誤りを出さずに待つ
       // （その行の計算が終わると paramsChanged で計算し直す。待たないと、一瞬だけ「変数 'c' はここでは使えません」が赤く出る）
       const missing = /変数 '(\w+)' はここでは使えません/.exec(res.error)?.[1]
@@ -4332,6 +4339,14 @@
         awaitingParam.add(item.id)
         return
       }
+      // 頼んだ後にスライダー・定義ができた: 古い誤りなので出さずに、今のもので頼み直す（続けて 3 回まで）
+      const held = heldErrors.get(item.id) ?? 0
+      if (held < MAX_HOLDS && staleError(res.error, req, { params: currentParams(), definitions: currentDefinitions(item) })) {
+        heldErrors.set(item.id, held + 1)
+        schedule(item, 0)
+        return
+      }
+      heldErrors.delete(item.id)
       target.removePlot(item.id)
       dropVolume(item.id)
       item.sequenceTable = undefined
@@ -4757,6 +4772,7 @@
     const plain = space.axes.every((a, k) => a === k) && space.rotation.every((a) => a === 0)
     // 漸化式の図は種類の欄で反復数や点・辺の数を示す。描画用の補間点と区切りは数えない。
     // 線形写像の行（文書 14 の LX1）は本体のメッシュが空（部品は別の層）なので、点・三角形の数を出さない（分野ごとの見方の絵だけの行も）
+    const valueOnly = !!res.value && CONSTANT_KIND.test(res.kind) && !/^\s*\w+\s*=/.test(source)
     const size = /^@(cobweb|orbit|orbitpoints|recurrence|bifurcation)\s*\(/.test(source) || /^@surface\s*\(/.test(source) || LINEAR_ROW.test(source) || res.mesh.scene?.over === false
       ? ''
       : /^複素平面の点/.test(res.kind) && plain && res.value
@@ -4771,6 +4787,8 @@
       ? '' // ベクトルの極限（文書 2 の X6）・→ の左が式の極限（X5）: 図の曲線は元の関数の点線なので、点の数は出さない
       : res.mesh.de || /^(メンガーのスポンジ|マンデルバルブ)/.test(res.kind)
       ? '' // 3D のフラクタル（文書 3 の I3）: 光線で描く（メッシュは GPU が使えないときの面だけ）。大きさは説明の「立方体 8,000 個」で
+      : CONSTANT_KIND.test(res.kind) || (res.value && !res.mesh.curve && res.mesh.indices.length === 0)
+      ? '' // 数の値だけの行（測度・リーマン和・定積分）と、2D で塗らない `z = 2`: 図は無い。値は式の行の右下
       : res.mesh.curve
       ? // 添えの点（孤立した点。x² + y² = 0 の原点）も数える（前は点を描いているのに「0 個の点」）
         curveSizeText(res.mesh.positions.length / (res.kind.includes('（数列の点') || res.kind.startsWith('点の列の') || res.kind.startsWith('IFS（') || (res.kind.startsWith('ニュートン法（') && !res.kind.includes('2 変数')) || res.kind.startsWith('収束（') ? 9 : 3), res.mesh.extra)
@@ -4778,7 +4796,7 @@
     // 回転だけを変えた（形はそのまま）なら、三角形の数は前の表示のまま
     if (res.mesh.transformOnly) {
       if (item.info) item.info = item.info.replace(/ · [\d.]+ ms/, ` · ${res.ms.toFixed(0)} ms`)
-    } else item.info = [res.kind, ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path }, res.mesh.linear.stages)] : []), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
+    } else item.info = [valueOnly ? res.kind.replace(CONSTANT_KIND, '数の値') : res.kind, ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path }, res.mesh.linear.stages)] : []), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
     if (res.mesh.linear) linearTextsById.set(item.id, res.mesh.linear.texts)
     // 断面の積分のグラフ（SL6）: 式・パラメータ・平面などが変わっていれば頼み直す（位置・画面だけなら頼まない）
     refreshSliceArea(item)

@@ -260,6 +260,11 @@ fn areas_and_volumes() {
 #[test]
 fn regions_without_end() {
     let area = |t: &str| value(&[], &format!("{{area}} (⦃(x,y)∣{t}⦄)"));
+    // 有界だと区間演算で確かめられない、放物線と直線の間: 1/6・9/2・4/3
+    close(area("x^(2)<=y<=x"), 1.0 / 6.0);
+    close(area("x^(2)<=y<=x+2"), 4.5);
+    close(area("x^(2)<=y<=1"), 4.0 / 3.0);
+    assert_eq!(exact(&[], "{area} (⦃(x,y)∣x^(2)<=y<=x⦄)"), r"\frac{1}{6}");
     // ∫ e^{-x²} = √π・∫_1^∞ 1/x² = 1・∫_1^∞ 1/x = ∞
     assert!((area("0<y<e^(-x^(2))") - std::f64::consts::PI.sqrt()).abs() < 1e-8);
     assert!((area("x>1,0<y<1/x^(2)") - 1.0).abs() < 1e-8);

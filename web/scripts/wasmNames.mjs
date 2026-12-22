@@ -2,7 +2,11 @@
 // 名前は開発者ツールの表示にだけ使われ、動きは変わらない。Cargo.toml の strip = true は target_features の区画も消して
 // wasm-bindgen が使える機能を判定できなくなるので、wasm-bindgen が終わった後にここで外す
 
-/** LEB128 の符号なし整数: [値, 次の位置] */
+/**
+ * LEB128 の符号なし整数: [値, 次の位置]
+ * @param {Uint8Array} bytes
+ * @param {number} at
+ */
 function leb(bytes, at) {
   let value = 0
   let scale = 1

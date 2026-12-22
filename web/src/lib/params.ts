@@ -127,6 +127,15 @@ export function sequenceDefinitionName(source: string): string | null {
   return sequenceHeadName(source.slice(0, relation.index).trim())
 }
 
+/**
+ * 同じ名前の定義が 2 つあるかを見るときの名前。座標を使う初項 `s_0 = …`・`s_1 = …` は、計算エンジンがどちらも列の名前 `s` を返すので、
+ * 番号をつけて別の名前にする（前の 2 項を使う漸化式は、初項が 2 本要る）
+ */
+export function definitionKey(name: string, source: string): string {
+  const start = /^\s*(?:[A-Za-z]|\{\w+\})_\(?(\d+)\)?\s*=/.exec(source)
+  return start && !/\d$/.test(name) ? `${name}${start[1]}` : name
+}
+
 function sequenceHeadName(lhs: string): string | null {
   const closingParen = (text: string, open: number): number => {
     let depth = 0

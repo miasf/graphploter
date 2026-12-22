@@ -8849,6 +8849,8 @@ impl<'a> Expander<'a> {
             piece.extend([Expr::Num(1.0), Expr::Num(0.0), Expr::Num(0.0), Expr::Num(0.0)]);
             f = Expr::Bin(BinOp::Mul, Box::new(f), Box::new(Expr::Call(Func::Piece, piece)));
         }
+        let mut bounds = bounds;
+        self.narrow_outer(&order, &mut bounds);
         // 内側から積分で包む。下の端は max、上の端は min
         let fold = |es: &[Expr], g: Func| {
             es[1..].iter().fold(es[0].clone(), |acc, e| Expr::Call(g, vec![acc, e.clone()]))
@@ -8868,6 +8870,47 @@ impl<'a> Expander<'a> {
             f = Expr::Binder { op: "int".into(), var: v.clone(), args: vec![lo, hi], body: Box::new(f) };
         }
         self.scalar(&f)
+    }
+
+    /// 累次積分の一番外側の変数の範囲（数）を、内側の範囲「下の端 ≤ 上の端」が成り立つ所まで狭める。
+    /// −100 ≤ x ≤ 100, x² ≤ y ≤ x は 0 ≤ x ≤ 1 だけで中身があり、そのままだと外側の求積の点が全部外れて 0 になる。
+    /// 端の差が外側の変数の 1 次式か、2 次の係数が負の 2 次式のときだけ（ほかは今までどおり）
+    fn narrow_outer(&self, order: &[String], bounds: &mut [(Vec<Expr>, Vec<Expr>)]) {
+        let v = order[0].as_str();
+        let real = |e: &Expr| self.constant_value(e).filter(|c| c.im == 0.0 && !c.re.is_nan()).map(|c| c.re);
+        let all = |es: &[Expr]| es.iter().map(real).collect::<Option<Vec<f64>>>();
+        let (Some(lows), Some(highs)) = (all(&bounds[0].0), all(&bounds[0].1)) else { return };
+        let (a, b) = (lows.into_iter().fold(f64::NEG_INFINITY, f64::max), highs.into_iter().fold(f64::INFINITY, f64::min));
+        let (mut lo, mut hi) = (a, b);
+        let only_outer = |e: &Expr| !order[1..].iter().any(|w| e.uses_var(w));
+        for (l, h) in bounds[1..].iter().flat_map(|(ls, hs)| ls.iter().flat_map(move |l| hs.iter().map(move |h| (l, h)))) {
+            if !(only_outer(l) && only_outer(h) && (l.uses_var(v) || h.uses_var(v))) {
+                continue;
+            }
+            let Some((_, _, c, Some(p), Some(q))) = self.as_quadratic(&crate::diff::sub(h.clone(), l.clone()), v, &[v]) else { continue };
+            let Some(r) = real(&c) else { continue };
+            // p v² + q v + r ≥ 0
+            if p < 0.0 {
+                let disc = q * q - 4.0 * p * r;
+                if disc >= 0.0 {
+                    // 桁落ちしない根の公式
+                    let t = -0.5 * (q + disc.sqrt().copysign(q));
+                    let (r1, r2) = (t / p, if t == 0.0 { 0.0 } else { r / t });
+                    lo = lo.max(r1.min(r2));
+                    hi = hi.min(r1.max(r2));
+                }
+            } else if p == 0.0 && q > 0.0 {
+                lo = lo.max(-r / q);
+            } else if p == 0.0 && q < 0.0 {
+                hi = hi.min(-r / q);
+            }
+        }
+        if lo < hi && lo > a {
+            bounds[0].0 = vec![Expr::Num(lo)];
+        }
+        if lo < hi && hi < b {
+            bounds[0].1 = vec![Expr::Num(hi)];
+        }
     }
 
     /// 累次積分の形に書けない領域の上の積分（`region.rs`）。条件が積分の変数とパラメータだけの式でなければ None

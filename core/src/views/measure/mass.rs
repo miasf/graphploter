@@ -404,7 +404,11 @@ impl<'a> Meter<'_, 'a> {
             Err(e) if curve(&e) => Err(format!("{UNKNOWN}（条件に等式があって、面積のある所を見分けられません）")),
             Err(e) if !full(&e) => Err(e),
             found => {
-                let sizes: Vec<f64> = [8.0, 32.0, 128.0, 512.0].iter().map(|r| boxed(self, *r)).collect::<Result<_, _>>()?;
+                let mut sizes: Vec<f64> = [8.0, 32.0, 128.0, 512.0].iter().map(|r| boxed(self, *r)).collect::<Result<_, _>>()?;
+                // 大きい箱では小さな領域（x² ≤ y ≤ x）を見落として 0 になる。密度が 1 なら、箱を広げて減ることはないので、前の値を使う
+                if exprs::value(g, self.x.params).is_some_and(|c| c > 0.0) {
+                    (1..sizes.len()).for_each(|k| sizes[k] = sizes[k].max(sizes[k - 1]));
+                }
                 let gain: Vec<f64> = sizes.windows(2).map(|w| w[1] - w[0]).collect();
                 if gain.windows(2).all(|w| w[0] > 0.0 && w[1] >= 0.99 * w[0]) {
                     return Ok(Mass::infinite().noted("範囲を広げても増え続ける（数値判定）"));

@@ -1,6 +1,6 @@
 // params.ts のテスト。実行: npm test
 import { latexToText } from './latex.ts'
-import { addButtons, complexLatex, fitRotation, missingParam, missingParams, formatNumber, formatShown, pairs, plainNumber, prettyName, readAsUnused, sequenceDefinitionName, sequenceInitialLatex, sliderValue, stopValue } from './params.ts'
+import { addButtons, complexLatex, definitionKey, fitRotation, missingParam, missingParams, formatNumber, formatShown, pairs, plainNumber, prettyName, readAsUnused, sequenceDefinitionName, sequenceInitialLatex, sliderValue, stopValue } from './params.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -53,6 +53,8 @@ check('非正規化数の刻み', Number(formatNumber(3e-309, 1e-309)), 3e-309)
 check('極小の刻みの複素数', Number(complexLatex(2e-101, 0, 1e-101)), 2e-101)
 check('小さい複素数', complexLatex(3e-9, -2e-9, 1e-10), '0.000000003-0.000000002i')
 
+check('座標を使う初項は番号まで見る', [definitionKey('s', 's_0=x+iy'), definitionKey('s', 's_(1)=x+iy+0.01')].join(), 's0,s1')
+check('関数・番号つきの関数の名前はそのまま', [definitionKey('f', 'f(x)=x^2'), definitionKey('f1', 'f_1(x)=x')].join(), 'f,f1')
 check('べき付きの数列定義', sequenceDefinitionName('a_(n+1)^(2)=a_(n)+1'), 'a')
 check('名前付きの数列定義', sequenceDefinitionName('{alpha}_(n-2)^3=1'), 'alpha')
 check('対数と偶奇の添字', sequenceDefinitionName('log (a_(2(n+1)+1)^(2))=a_(n)+a_1'), 'a')
