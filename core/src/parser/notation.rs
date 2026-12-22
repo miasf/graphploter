@@ -33,6 +33,16 @@ fn set_value(set: SetE) -> Expr {
     Expr::Cond(Box::new(Formula::Set(set)))
 }
 
+/// 変動の文字: 全変動 V・正の変動 P・負の変動 N
+fn variation_kind(letter: &str) -> Option<&'static str> {
+    match letter {
+        "V" => Some("variation"),
+        "P" => Some("posvar"),
+        "N" => Some("negvar"),
+        _ => None,
+    }
+}
+
 fn op(name: &str, args: Vec<Expr>) -> Expr {
     Expr::Op { op: name.into(), args }
 }
@@ -227,11 +237,11 @@ impl Parser<'_> {
                 self.i += 4;
                 return Ok(Some(op("outermeasure", vec![var(), self.set_in_parens()?])));
             }
-            // 全変動 V_0^(b)(f)（添字が数字なら、字句が V0 の 1 つの名前にする）
+            // 全変動 V_0^(b)(f)・正の変動 P_0^(b)(f)・負の変動 N_0^(b)(f)（添字が数字なら、字句が V0 の 1 つの名前にする）
             Tok::Caret => {
-                if let Some((_, digits)) = crate::expand::split_subscript(name).filter(|(h, _)| *h == "V") {
+                if let Some((kind, digits)) = crate::expand::split_subscript(name).and_then(|(h, d)| Some((variation_kind(h)?, d))) {
                     let lo = Expr::Num(digits.parse().unwrap_or(f64::NAN));
-                    return self.variation(lo);
+                    return self.variation(kind, lo);
                 }
             }
             Tok::Sub if self.at(i + 1) == Some(&Tok::LParen) => {
@@ -267,7 +277,7 @@ impl Parser<'_> {
                     }
                 }
                 // 全変動 V_(a)^(b)(f)
-                if name == "V" {
+                if let Some(kind) = variation_kind(name) {
                     let Some(end) = self.close_of(i + 1).filter(|e| self.at(e + 1) == Some(&Tok::Caret)) else { return Ok(None) };
                     self.i = i + 2;
                     let lo = self.expr()?;
@@ -276,7 +286,7 @@ impl Parser<'_> {
                         return Ok(None);
                     }
                     self.next();
-                    let found = self.variation(lo)?;
+                    let found = self.variation(kind, lo)?;
                     if found.is_none() {
                         self.i = i;
                     }
@@ -306,15 +316,18 @@ impl Parser<'_> {
         }
     }
 
-    /// 全変動の `^(b)(f)`（下の端は読んだ後）→ `Op { variation, [f, a, b] }`。f が関数でなければ何も読まずに None
-    fn variation(&mut self, lo: Expr) -> Result<Option<Expr>, ParseError> {
+    /// 全変動の `^(b)(f)`（下の端は読んだ後）→ `Op { variation・posvar・negvar, [f, a, b] }`。f が関数でなければ何も読まずに None
+    fn variation(&mut self, kind: &str, lo: Expr) -> Result<Option<Expr>, ParseError> {
         let start = self.i;
         if *self.peek() != Tok::Caret || self.at(start + 1) != Some(&Tok::LParen) {
             return Ok(None);
         }
         let Some(open) = self.close_of(start + 1).map(|e| e + 1).filter(|k| self.at(*k) == Some(&Tok::LParen)) else { return Ok(None) };
-        let whole = self.close_of(open) == Some(open + 2);
-        if !whole || !(self.function_name(open + 1).is_some() || matches!(self.at(open + 1), Some(Tok::Func(_)))) {
+        let end = self.close_of(open).unwrap_or(open);
+        let name = end == open + 2 && (self.function_name(open + 1).is_some() || matches!(self.at(open + 1), Some(Tok::Func(_))));
+        // x の式 V_0^(3)(floor(x)) は、V・V0 のスライダーが無いとき（あれば今までどおり、累乗との積）
+        let formula = kind == "variation" && (open..end).any(|k| self.at(k) == Some(&Tok::Var("x".into()))) && !self.at(start - 1).is_some_and(|t| matches!(t, Tok::Var(v) if crate::expand::is_slider(v))) && !crate::expand::is_slider("V");
+        if !(name || formula) {
             return Ok(None);
         }
         self.i = start + 2;
@@ -323,7 +336,7 @@ impl Parser<'_> {
         self.next();
         let f = self.function_arg()?;
         self.expect(Tok::RParen, "閉じ括弧 ')'")?;
-        Ok(Some(op("variation", vec![f, lo, hi])))
+        Ok(Some(op(kind, vec![f, lo, hi])))
     }
 
     /// 関数の字句の後ろの書き方（字句は読んだ後）: 幅 `abs({Delta})`・集合の大きさ `abs(A)`・上の和 `conj(S)(f,Δ)`・外容積 `conj(J)(A)`

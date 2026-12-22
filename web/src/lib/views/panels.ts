@@ -9,6 +9,7 @@ import { hasFeature, type ViewFeature } from './features.ts'
 import ActSettings from './ActSettings.svelte'
 import CellsSettings from './CellsSettings.svelte'
 import ChoiceSettings from './ChoiceSettings.svelte'
+import DarbouxSettings from './DarbouxSettings.svelte'
 import DataSettings from './DataSettings.svelte'
 import EvolveSettings from './EvolveSettings.svelte'
 import FamilySettings from './FamilySettings.svelte'
@@ -69,6 +70,7 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'jumps', settings: JumpsSettings },
   { feature: 'partition', settings: PartitionSettings },
   { feature: 'choice', settings: ChoiceSettings },
+  { feature: 'darboux', settings: DarbouxSettings },
   { feature: 'riemann', settings: RiemannSettings },
   { feature: 'measure', settings: MeasureSettings },
   { feature: 'netlimit', settings: NetlimitSettings },

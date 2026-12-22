@@ -63,38 +63,3 @@ pub(crate) fn upsum(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
 pub(crate) fn downsum(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     sum(x, args, "下の和")
 }
-
-/// 上積分
-pub(crate) fn upint(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("上積分"))
-}
-
-/// 下積分
-pub(crate) fn lowint(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("下積分"))
-}
-
-/// $\inf_\Delta U(f, \Delta)$
-pub(crate) fn infpart(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("分割を動かした下限 inf_Δ"))
-}
-
-/// $\sup_\Delta L(f, \Delta)$
-pub(crate) fn suppart(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("分割を動かした上限 sup_Δ"))
-}
-
-/// $\int_a^b f\,dg$
-pub(crate) fn stieltjes(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("スティルチェス積分 ∫ f dg"))
-}
-
-/// $V_a^b(f)$・$\int_a^b |df|$
-pub(crate) fn variation(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("全変動"))
-}
-
-/// $\omega_f([a, b])$・$\omega_f(x)$
-pub(crate) fn oscillation(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
-    Err(soon("振れ幅 ω_f"))
-}

@@ -53,7 +53,7 @@ fn every_notation_reaches_its_command() {
 
 #[test]
 fn unfinished_commands_say_so() {
-    for text in ["R(f, {Delta} , {zeta} )", "U(f, {Delta} )", "@upint(x,0,1)(x)", "@stieltjes(x,0,1)(x,x^(2))", "V_0^(1)(f)", "{omega}_(f)([0,1])", "@infpart U(f, {Delta} )"] {
+    for text in ["R(f, {Delta} , {zeta} )", "U(f, {Delta} )"] {
         let e = Sheet::new(&[F, DELTA, &format!("y={text}")]).error(2);
         assert!(e.contains("準備中"), "{text}: {e}");
     }
