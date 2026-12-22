@@ -98,7 +98,9 @@ for (const page of viewAll) {
   if (page.rows.length > 3) fail(`分野の頁 ${page.title}: ${page.rows.length} 段（3 段まで）`)
   for (const row of page.rows) if (row.reduce((s, k) => s + (k.width ?? 1), 0) > 9) fail(`分野の頁 ${page.title} の段が幅 9 を超える`)
 }
-if (FUNCTION_TAB_PAGES.length + viewAll.length > 16) fail('f(x) のページが多すぎる（目次が 4 段を超えて、キーボードの高さが変わる）')
+// 今出ている分野の頁は FUNCTION_TAB_PAGES にも入っているので、分野でない頁 ＋ 分野の全部の頁で数える
+const otherPages = FUNCTION_TAB_PAGES.filter((p) => !viewAll.some((v) => v.title === p.title))
+if (otherPages.length + viewAll.length > 16) fail('f(x) のページが多すぎる（目次が 4 段を超えて、キーボードの高さが変わる）')
 for (const k of VIEW_KEYS) if (READY_FEATURES.includes(k.feature) && !allKeys.some((a) => typeof a !== 'string' && a.label === k.label)) fail(`中身のある機能のキー ${k.label} が「f(x)」に出ていない`)
 
 // RD15 で足した記法のキー: 押して（長押しの候補は何番目か）空欄を埋めた式の読み方
