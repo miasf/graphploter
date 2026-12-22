@@ -1423,7 +1423,8 @@ fn watched(s: &mut Scene, w: &Watch, paths: &[Path], solutions: usize, still: bo
     if !kept {
         return;
     }
-    for p in paths.iter().step_by(solutions).skip(1) {
+    // まだ進めていない解き方（計算の途中）は言わない
+    for p in paths.iter().step_by(solutions).skip(1).filter(|p| p.ts.len() > 1) {
         let vs = p.values(&w.program);
         let (far, end) = drift(&vs, p.origin);
         let how = if far <= 1e-12 * size {

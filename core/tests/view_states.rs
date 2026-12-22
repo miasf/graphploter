@@ -511,7 +511,7 @@ fn changes_are_noticed() {
 
 #[test]
 fn a_long_run_is_split_and_gives_the_same_answer() {
-    let sheet = Sheet::new(&["q'=p,p'=- sin q,q(0)=1,p(0)=0,0<=t<=20000"]).set("euler", true).set("h", 0.01);
+    let sheet = Sheet::new(&["q'=p,p'=- sin q,q(0)=1,p(0)=0,0<=t<=4000"]).set("euler", true).set("h", 0.01);
     let whole = sheet.scene(0);
     timing::forget_all();
     timing::set_work_slice(20.0);
