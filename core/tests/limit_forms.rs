@@ -613,9 +613,9 @@ fn preimage_binding_follows_d15() {
     let ps = graph_core::eval::Params::from([("a".to_string(), C::new(2.0, 0.0))]);
     let e = equation::compile_with("@mlim((2a),(1)) x", &ps, &equation::Space::standard()).err().expect("誤り");
     assert!(e.contains("近づける変数が決まりません"), "{e}");
-    // 変数の数と成分の数が違う: 量 xy が 1 に近づく極限（文書 28 の RL3）。曲線 xy = 1 の上で x はどんな値も取る
+    // 変数の数と成分の数が違う: 量が近づく極限（文書 28 の RL3）。双曲線 xy = 1 のそばで x は限りなく大きくも小さくもなる
     let m = run("@mlim((x y),(1)) x", "", &[], true, 0);
-    assert!(m.kind().starts_with("極限なし（近づき方で −∞ から +∞ まで"), "{}", m.kind());
+    assert_eq!(m.kind(), "極限なし（近づき方で −∞ から +∞ まで）");
     // 近づく先に極限の変数は使えない
     let e = line_error("@mlim((2x),(x)) x", "").expect("誤り");
     assert!(e.contains("近づく先にも使っています"), "{e}");
