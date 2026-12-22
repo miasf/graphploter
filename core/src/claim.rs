@@ -93,6 +93,18 @@ const LINE_HEADS: &[&str] = &[
 
 /// 主張の行なら、その結果（定数の関係は図形なしで種類に真偽、恒等式の並びは定義される所の塗り）。主張の行でなければ None
 pub(crate) fn claim_row(source: &str, params: &Params, space: &Space) -> Option<Result<Plot, String>> {
+    let before = crate::expand::notes();
+    let found = read_claim(source, params, space);
+    // 範囲の開いた最小・最大のある行が主張でなければ、ここで値を試した注意（描いているのは下限、など）は残さない。
+    // その行は、この後の論理式の道が ∃・∀ で読み直す（文書 26 の SN13）
+    if found.is_none() && crate::expand::extremum::outside_heads(source) != source {
+        crate::expand::clear_notes();
+        before.iter().for_each(|n| crate::expand::add_note(n));
+    }
+    found
+}
+
+fn read_claim(source: &str, params: &Params, space: &Space) -> Option<Result<Plot, String>> {
     let chars: Vec<char> = source.chars().collect();
     if !chars.iter().any(|c| "=＝<＜>＞≤≥≦≧≈≒≠".contains(*c)) {
         return None;

@@ -199,8 +199,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       [
         key('∃', '\\exists a\\in\\left[#?,#?\\right],', '存在する（a を範囲で動かした和。2D の x, y の多項式の族は境目が正確、ほかは近似が混ざる）'),
         key('∀', '\\forall a\\in\\left[#?,#?\\right],', '任意の（不等式だけ。近似）'),
-        key('max_t', '\\max_{t\\in\\left[#?,#?\\right]}#?', '範囲での最大（64 等分の点での近似）'),
-        key('min_t', '\\min_{t\\in\\left[#?,#?\\right]}#?', '範囲での最小（近似）'),
+        { ...key('max_t', '\\max_{t\\in\\left[#?,#?\\right]}#?', '範囲での最大（ほかの文字によって変わるときは 64 等分の点での近似。長押しで開いた範囲 (a, b)・ℝ）'), variants: ['\\max_{t\\in\\left(#?,#?\\right)}#?', '\\max_{t\\in\\mathbb{R}}#?'] },
+        { ...key('min_t', '\\min_{t\\in\\left[#?,#?\\right]}#?', '範囲での最小（長押しで開いた範囲 (a, b)・ℝ。端でだけ近づくなら「最小値は無い」と出る）'), variants: ['\\min_{t\\in\\left(#?,#?\\right)}#?', '\\min_{t\\in\\mathbb{R}}#?'] },
         key('≡', '\\equiv', '合同 a ≡ b（\\pmod{n} を後ろに付ける）'),
         key('(mod n)', '\\pmod{#?}', '合同の法'),
         key('gcd', '\\gcd\\left(#?,#?\\right)', '最大公約数'),
@@ -320,8 +320,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('Π∈', '\\prod_{n\\in#?}#?', '集合の上の総積'),
         key('⋁', '\\bigvee_{k=1}^{#?}#?', '添字で並べた論理和'),
         key('⋀', '\\bigwedge_{k=1}^{#?}#?', '添字で並べた論理積'),
-        key('sup', '\\sup_{t\\in\\left[#?,#?\\right]}#0', '上限'),
-        key('inf', '\\inf_{t\\in\\left[#?,#?\\right]}#0', '下限'),
+        { ...key('sup', '\\sup_{t\\in\\left[#?,#?\\right]}#0', '上限（長押しで開いた範囲 (a, b)・ℝ）'), variants: ['\\sup_{t\\in\\left(#?,#?\\right)}#0', '\\sup_{t\\in\\mathbb{R}}#0'] },
+        { ...key('inf', '\\inf_{t\\in\\left[#?,#?\\right]}#0', '下限（長押しで開いた範囲 (a, b)・ℝ）'), variants: ['\\inf_{t\\in\\left(#?,#?\\right)}#0', '\\inf_{t\\in\\mathbb{R}}#0'] },
         // 部分集合を動く和（文書 21 の RD14）
         key('Σ⊆', '\\sum_{J\\subseteq#?}#?', '部分集合を動く和 Σ_{J ⊆ S}（S は要素を並べた集合。中の |J| は J の要素の数。∅ ≠ J ⊆ S で空集合を除く）'),
         // 素数を動く積と和（文書 19 の EL14。オイラー積）

@@ -210,6 +210,38 @@ export const GROUP: SampleGroup = {
         },
       ],
     },
+    // ---- 文書 26 の SN13: 開いた端の最小・最大 ----
+    {
+      label:
+        '範囲を広げると現れる最小値、消える最大値 — −3/2 < x < a の x³ − 3x。細い線は上限と下限（いつもある）、太い線は最大値と最小値。a ≤ 1 では谷に届かず最小値が無く、a > 2 では右の端が山を越えて最大値が無くなる（a を動かす）',
+      flat: true,
+      openFolder: true,
+      play: 'a',
+      view: { dims: 3, half: 3, xy: [-2.6, 3.4, -3, 5] },
+      items: [
+        knob('a', 1.5, -0.8, 2.3, 0.05),
+        { latex: String.raw`f\left(x\right)=x^3-3x`, options: hidden },
+        { latex: String.raw`y=f\left(x\right)\left\{-\frac32<x<a\right\}`, options: { color: BLUE, lineWidth: 3 } },
+        { latex: String.raw`y=\sup_{t\in\left(-\frac32,a\right)}f\left(t\right)`, options: { color: GRAY, lineWidth: 1 } },
+        { latex: String.raw`y=\inf_{t\in\left(-\frac32,a\right)}f\left(t\right)`, options: { color: GRAY, lineWidth: 1 } },
+        { latex: String.raw`y=\max_{t\in\left(-\frac32,a\right)}f\left(t\right)`, options: { color: RED, lineWidth: 4 } },
+        { latex: String.raw`y=\min_{t\in\left(-\frac32,a\right)}f\left(t\right)`, options: { color: '#388c46', lineWidth: 4 } },
+      ],
+    },
+    {
+      label:
+        '端の点の無い線分から距離 r 以下の所 — 線分 0 < t < a の点までの距離の 2 乗の最小が r² 以下。上下の辺は実線、両端の半円は破線（いちばん近い点になるはずの端が線分に無い）。a と r を動かす',
+      flat: true,
+      openFolder: true,
+      play: 'a',
+      view: { dims: 3, half: 3, xy: [-1.8, 4.2, -2.4, 2.4] },
+      items: [
+        knob('a', 2.4, 0.2, 3, 0.05),
+        knob('r', 1, 0.2, 1.2, 0.05),
+        { latex: String.raw`\min_{t\in\left(0,a\right)}\left(\left(x-t\right)^2+y^2\right)\le r^2`, options: { color: BLUE, opacity: 0.3 } },
+        { latex: String.raw`\left(at,0\right)`, options: { color: RED, lineWidth: 4, ranges: { t: ['0', '1'] } } },
+      ],
+    },
     ...FV16B_CONVEX,
   ],
 }

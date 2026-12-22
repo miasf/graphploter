@@ -87,6 +87,10 @@ fn inside_inequalities() {
     s.same("⦃x∣@min(t∈(0,1)) (x+t)<1⦄", "⦃x∣x<1⦄");
     s.same("⦃x∣@min(t∈(0,1)) (x+t)<=1⦄", "⦃x∣x<1⦄");
     s.same("⦃x∣@min(t,0,1) (x+t)<=1⦄", "⦃x∣x<=1⦄");
+    // 線分の近く: ∃ で正確に決まるので、「下限を描いている」とは言わない
+    let k = s.read("@min(t∈(0,2)) ((x-t)^2+y^2)<=1").unwrap();
+    assert!(!k.contains("確かめ") && !k.contains("近似"), "{k}");
+    s.same("@min(t∈(0,2)) ((x-t)^2+y^2)<=1", "⦃(x,y)∣@exists(t∈(0,2)) (x-t)^2+y^2<=1⦄");
     // 平面の領域の行も、集合で書いたときと同じ
     s.same("@min(t∈(0,1)) (x+t)<y", "⦃(x,y)∣x<y⦄");
 }
