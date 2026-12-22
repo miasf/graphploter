@@ -28,6 +28,8 @@ export interface SceneLayer {
   pick: string
   /** 重なって見える面の枚数（平行な面の列。3D の塗りの 1 枚の濃さを決める。sceneColors.ts の sheetAlpha） */
   sheets?: number
+  /** 格子の面 [横の数, 縦の数]（塗りの層だけ）: 座標と値は三角形の頂点でなく格子の点。三角形は画面が張る */
+  grid?: [number, number] | null
 }
 
 export interface SceneCells {
@@ -53,8 +55,8 @@ export interface SceneCells {
 export interface SceneTrack {
   layer: 'lines' | 'points' | 'fills' | 'arrows' | 'cells'
   index: number
-  /** all: 座標の全部、axis: 座標 1 つ（axis の番号）だけ、values: 頂点（マス）ごとの値、shown: 見せる頂点の [始まり, 数] */
-  part: 'all' | 'axis' | 'values' | 'shown'
+  /** all: 座標の全部、axis: 座標 1 つ（axis の番号）だけ、values: 頂点（マス）ごとの値、raised: 高さ z（元の座標）と値の両方、shown: 見せる頂点の [始まり, 数] */
+  part: 'all' | 'axis' | 'values' | 'raised' | 'shown'
   axis: number
   at: number
   n: number

@@ -214,7 +214,7 @@ pub trait Model<T> {
 // ---------------------------------------------------------------------------
 
 /// `h^k` で割る前の、マスの真ん中での k 階微分の重み（番号のずれ, 重み）
-fn node_stencil(k: usize) -> Vec<(isize, f64)> {
+pub(crate) fn node_stencil(k: usize) -> Vec<(isize, f64)> {
     let conv = |a: &[(isize, f64)], b: &[(isize, f64)]| {
         let mut out: Vec<(isize, f64)> = Vec::new();
         for &(i, p) in a {
@@ -1132,7 +1132,7 @@ fn signed<T: Num>(v: T) -> f64 {
 }
 
 /// 行列の固有値の大きさのいちばん大きいもの（2 次までは式で、大きければ $\|A^{16}\|^{1/16}$ で少し大きめに）
-fn radius(m: &[f64], n: usize) -> f64 {
+pub(crate) fn radius(m: &[f64], n: usize) -> f64 {
     match n {
         0 => 0.0,
         1 => m[0].abs(),

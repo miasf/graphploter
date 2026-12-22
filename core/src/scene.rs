@@ -94,6 +94,9 @@ pub struct Layer {
     pub tags: Vec<String>,
     /// たたいたかたまりの番号を書き込む設定（`view`）の鍵（たたいた三角形の外接円など）。空なら書き込まない
     pub pick: String,
+    /// 格子の面 [横の数, 縦の数]（三角形の層だけ）: `points`・`values` は三角形の頂点でなく格子の点（横 × 縦。下の行から）で、
+    /// 三角形は画面が張る（全部のコマの点を渡すとき、数が 1/6 になる）
+    pub grid: Option<[usize; 2]>,
     /// 重なって見える面の枚数（平行な面の列。3D の塗りだけ。0・1 なら 1 枚）。画面は、重なった所が濃くなりすぎないよう 1 枚を薄くする
     pub sheets: usize,
 }
@@ -200,6 +203,8 @@ pub enum Part {
     Axis(u8),
     /// 頂点ごとの値（層の頂点の数。マス目はマスの数）
     Values,
+    /// 高さ z と、頂点ごとの値の両方（層の頂点の数。同じ数を 2 回渡さない。面 z = u を u の色で塗るとき）
+    Raised,
     /// 見せる頂点の範囲 [始まり, 数]（2 個）。1 歩ずつ・1 本ずつ増やす、尾を引く、標本を増やす
     Shown,
 }
@@ -402,7 +407,7 @@ impl Scene {
             Part::All => Some(3 * layer),
             Part::Axis(a) if a < 3 => Some(layer),
             Part::Axis(_) => None,
-            Part::Values => Some(layer),
+            Part::Values | Part::Raised => Some(layer),
             Part::Shown => Some(2),
         }
     }
@@ -413,7 +418,11 @@ impl Scene {
         let layers = [("線", &self.lines), ("点", &self.points), ("三角形", &self.fills)];
         for (what, list) in layers {
             for l in list {
-                if l.points.len() % 3 != 0 || (what == "三角形" && l.points.len() % 9 != 0) {
+                if let Some([w, h]) = l.grid {
+                    if what != "三角形" || l.len() != w * h || w < 2 || h < 2 {
+                        return bad(&format!("格子の面の点の数が合いません（{w} × {h} と {} 個）", l.len()));
+                    }
+                } else if l.points.len() % 3 != 0 || (what == "三角形" && l.points.len() % 9 != 0) {
                     return bad(&format!("{what}の座標の数が合いません（{} 個）", l.points.len()));
                 }
                 if !l.values.is_empty() && l.values.len() != l.len() {
@@ -547,6 +556,7 @@ impl Packer {
             ("tags", arr(l.tags.iter().map(|s| text(s)))),
             ("pick", text(&l.pick)),
             ("sheets", l.sheets.max(1).to_string()),
+            ("grid", l.grid.map_or("null".into(), |g| arr(g.map(|n| n.to_string())))),
         ])
     }
 
@@ -596,6 +606,7 @@ impl Packer {
                     Part::All => ("all", 0),
                     Part::Axis(a) => ("axis", a),
                     Part::Values => ("values", 0),
+                    Part::Raised => ("raised", 0),
                     Part::Shown => ("shown", 0),
                 };
                 // 動く座標も基準点を引く
@@ -606,7 +617,7 @@ impl Packer {
                         self.data.extend(t.data.iter().map(|&x| crate::origin::pos32(x, a as usize)));
                         (at, t.data.len())
                     }
-                    Part::Values | Part::Shown => self.plain(t.data.iter().copied()),
+                    Part::Values | Part::Raised | Part::Shown => self.plain(t.data.iter().copied()),
                 };
                 obj(&[
                     ("layer", text(layer)),

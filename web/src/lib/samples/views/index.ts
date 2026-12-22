@@ -4,6 +4,7 @@ import type { Sample, SampleGroup } from '../../samples.ts'
 import { SAMPLES as RANDOM } from './random.ts'
 import { SAMPLES as DATA } from './data.ts'
 import { SAMPLES as EVOLVE } from './evolve.ts'
+import { SAMPLES as EVOLVE2 } from './evolve2.ts'
 import { SAMPLES as STEPS } from './steps.ts'
 import { SAMPLES as TABLE } from './table.ts'
 import { SAMPLES as ACT } from './act.ts'
@@ -27,7 +28,7 @@ import { SAMPLES as NETLIMIT } from './netlimit.ts'
 /** 欄の題名（SAMPLE_GROUPS の title）→ 足すサンプル */
 export type ViewSamples = Record<string, Sample[]>
 
-const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, STATES, SIGNAL, SOUND, FRAME, CELLS, FAMILY, GRID, FIGURE, QUOTIENT, CURVE_ENDS, PARTITION, CHOICE, DARBOUX, RIEMANN, MEASURE, NETLIMIT]
+const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, EVOLVE2, STEPS, TABLE, ACT, STATES, SIGNAL, SOUND, FRAME, CELLS, FAMILY, GRID, FIGURE, QUOTIENT, CURVE_ENDS, PARTITION, CHOICE, DARBOUX, RIEMANN, MEASURE, NETLIMIT]
 
 /** 今の欄の終わりに、機能のサンプルを足した欄の並び */
 export function withViewSamples(groups: SampleGroup[]): SampleGroup[] {

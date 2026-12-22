@@ -1,4 +1,5 @@
 //! 時間発展（文書 25 の 2.4・FV3 1 次元・FV15 2 次元）: 式と条件を 1 行に並べた `u_t = u_xx, u(x,0) = e^(-x^2)`。
+//! 行の文を読む所は 1 次元・2 次元で同じ。平面の上の式（$u_y$・$u(x,y,0)$ など。[`Raw::planar`]）を解いて描くのは [`plane`]、ここの後ろの半分は 1 次元。
 //!
 //! 流れ: [`read`] が行の文を式と条件に分ける（微分の 3 通りの書き方を `u_(xx)` の形にそろえる）→ [`Builder`] が右辺を、
 //! 陰的に解く項・保存の形 $(G)_x$・残りに分けて [`Problem`] にする → [`solve`] が点の数 n と 2n の 2 回解く（`core/fieldnum/src/pde1.rs`）→ [`draw`]
@@ -23,6 +24,8 @@ use crate::expand::{Expander, Val};
 use crate::parser::{BinOp, Constant, Expr};
 use crate::raster::{Raster, RasterKind};
 use crate::scene::{Act, Action, Cells, Follow, Frames, Layer, MiniSeries, Palette, Part, Role, Scene, Series, Target, Track, P3};
+
+mod plane;
 
 /// 渡すコマの数（初めの形を除く）
 const FRAMES: usize = 240;
@@ -50,6 +53,12 @@ enum Condition {
     End(String, bool, String, String),
     /// $u(a, t) = u(b, t)$（場所 2 つ）
     Periodic(String, String),
+    /// 平面の上の $u(x, y, 0) = \dots$・$u_t(x, y, 0) = \dots$（名前, 時間の微分の回数, 時刻, 右辺）
+    PlaneStart(String, usize, String, String),
+    /// 平面の上の $u(0, y, t) = \dots$・$u_y(x, 0, t) = \dots$（名前, 0: 左右の端・1: 上下の端, 傾きか, 場所, 右辺）
+    PlaneEnd(String, usize, bool, String, String),
+    /// 平面の上の $u(a, y, t) = u(b, y, t)$（0: 左右・1: 上下, 場所 2 つ）
+    PlanePeriodic(usize, String, String),
     /// $0 \le t \le 5$・$x \in [0, 1]$（文字, 下端, 上端）
     Range(char, Option<String>, Option<String>),
     /// 読めない条件
@@ -85,10 +94,10 @@ fn text(c: &[char]) -> String {
     c.iter().collect()
 }
 
-/// `x`・`xx`・`t` のような、同じ変数だけの並び（変数, 回数）
+/// `x`・`yy`・`t` のような、同じ変数だけの並び（変数, 回数）
 fn same_letters(s: &str) -> Option<(char, usize)> {
     let s = s.trim();
-    let first = s.chars().next().filter(|c| matches!(c, 'x' | 't'))?;
+    let first = s.chars().next().filter(|c| matches!(c, 'x' | 'y' | 't'))?;
     s.chars().all(|c| c == first).then(|| (first, s.chars().count()))
 }
 
@@ -105,6 +114,12 @@ fn tidy(line: &str) -> String {
                 if let [f, by] = args.as_slice() {
                     if let Some((v, n)) = same_letters(&by.text) {
                         out.push_str(&format!("(@diff({v},{n}) (({})))", tidy(&f.text)));
+                        k = end + 1;
+                        continue;
+                    }
+                    // (F)_xy
+                    if matches!(by.text.trim(), "xy" | "yx") {
+                        out.push_str(&format!("(@diff(x,1) ((@diff(y,1) (({})))))", tidy(&f.text)));
                         k = end + 1;
                         continue;
                     }
@@ -163,7 +178,7 @@ fn fraction(c: &[char], k: usize) -> Option<(String, usize)> {
     if !begins(c, top_end + 1, "/(∂") {
         return None;
     }
-    let v = *c.get(top_end + 4).filter(|v| matches!(v, 'x' | 't'))?;
+    let v = *c.get(top_end + 4).filter(|v| matches!(v, 'x' | 'y' | 't'))?;
     let (m, last) = order(top_end + 5)?;
     (n == m && last + 1 == end).then(|| (format!("(@diff({v},{n}) (({})))", text(&c[body..top_end])), end + 1))
 }
@@ -218,9 +233,9 @@ fn unknowns(line: &str) -> Vec<String> {
             if !by.contains(&'t') || !by.iter().all(|v| matches!(v, 't' | 'x' | 'y')) {
                 continue;
             }
-            // 関数の列 F_(t)(x) は違う（u_(t)(x,t)・u_(t)(x,0) の 2 つの引数だけ）
+            // 関数の列 F_(t)(x) は違う（u_(t)(x,t)・u_(t)(x,0)・u_(t)(x,y,0) の 2 つか 3 つの引数だけ）
             let p = spaces(&c, end + 1);
-            if c.get(p) == Some(&'(') && p == end + 1 && closing(&c, p).and_then(|e| split_args(&text(&c[p + 1..e]))).is_none_or(|a| a.len() != 2) {
+            if c.get(p) == Some(&'(') && p == end + 1 && closing(&c, p).and_then(|e| split_args(&text(&c[p + 1..e]))).is_none_or(|a| !(2..=3).contains(&a.len())) {
                 continue;
             }
             if c[k - 1] == '}' {
@@ -235,12 +250,13 @@ fn unknowns(line: &str) -> Vec<String> {
     out
 }
 
-/// 位置 k の `(x,t)` を読み飛ばした位置（無ければ k）
+/// 位置 k の `(x,t)`・`(x,y,t)` を読み飛ばした位置（無ければ k）
 fn skip_args(c: &[char], k: usize) -> usize {
     let p = spaces(c, k);
     if c.get(p) == Some(&'(') {
         if let Some(e) = closing(c, p) {
-            if c[p + 1..e].iter().filter(|v| **v != ' ').eq(['x', ',', 't'].iter()) {
+            let inner: String = c[p + 1..e].iter().filter(|v| **v != ' ').collect();
+            if matches!(inner.as_str(), "x,t" | "x,y,t") {
                 return e + 1;
             }
         }
@@ -315,6 +331,12 @@ fn is_word(word: &str) -> bool {
 
 /// `u(0,t)`・`{psi}_(x)(0,t)` の形: 名前・微分の文字・2 つの引数
 fn place(s: &str) -> Option<(String, String, [String; 2])> {
+    let (name, by, args) = placed(s)?;
+    Some((name, by, args.try_into().ok()?))
+}
+
+/// `u(0,t)`・`u(x,0,t)` の形: 名前・微分の文字・2 つか 3 つの引数
+fn placed(s: &str) -> Option<(String, String, Vec<String>)> {
     let c = chars(s.trim());
     let (name, mut k) = name_at(&c, 0)?;
     let mut by = String::new();
@@ -328,16 +350,14 @@ fn place(s: &str) -> Option<(String, String, [String; 2])> {
     if e + 1 != c.len() {
         return None;
     }
-    match split_args(&text(&c[k + 1..e]))?.as_slice() {
-        [a, b] => Some((name, by, [a.text.clone(), b.text.clone()])),
-        _ => None,
-    }
+    let args = split_args(&text(&c[k + 1..e]))?;
+    (2..=3).contains(&args.len()).then(|| (name, by, args.into_iter().map(|a| a.text).collect()))
 }
 
 /// `0<=t<=5`・`t<=5`・`x∈[0,1]`
 fn range(s: &str) -> Option<Condition> {
     if let Some((v, r)) = s.split_once('∈') {
-        let v = v.trim().chars().next().filter(|c| matches!(c, 'x' | 't') && v.trim().len() == 1)?;
+        let v = v.trim().chars().next().filter(|c| matches!(c, 'x' | 'y' | 't') && v.trim().len() == 1)?;
         let inner = r.trim().strip_prefix(['[', '('])?.strip_suffix([']', ')'])?;
         return match split_args(inner)?.as_slice() {
             [a, b] => Some(Condition::Range(v, Some(a.text.clone()), Some(b.text.clone()))),
@@ -353,7 +373,7 @@ fn range(s: &str) -> Option<Condition> {
     if !up {
         parts.reverse();
     }
-    let is = |p: &String| matches!(p.as_str(), "x" | "t");
+    let is = |p: &String| matches!(p.as_str(), "x" | "y" | "t");
     match parts.as_slice() {
         [a, v, b] if is(v) => Some(Condition::Range(v.chars().next()?, Some(a.clone()), Some(b.clone()))),
         [v, b] if is(v) => Some(Condition::Range(v.chars().next()?, None, Some(b.clone()))),
@@ -364,11 +384,14 @@ fn range(s: &str) -> Option<Condition> {
 
 fn condition(s: &str, names: &[String]) -> Condition {
     let unknown = || Condition::Unknown(s.trim().to_string());
-    if s.contains(['<', '>', '∈', '≤', '≥']) && !s.split('=').next().is_some_and(|l| place(l).is_some()) {
+    if s.contains(['<', '>', '∈', '≤', '≥']) && !s.split('=').next().is_some_and(|l| placed(l).is_some()) {
         return range(s).unwrap_or_else(unknown);
     }
     let Some(at) = s.find('=') else { return unknown() };
     let (l, r) = (&s[..at], s[at + 1..].trim());
+    if let Some((name, by, args)) = placed(l).filter(|p| p.2.len() == 3) {
+        return plane_condition(&name, &by, &args, r, names).unwrap_or_else(unknown);
+    }
     let Some((name, by, [a, b])) = place(l) else { return unknown() };
     // 式の無い名前の条件（v の式を忘れた行）は、後で「v の式がありません」と言うために残す
     if a == "x" && b != "t" {
@@ -393,6 +416,34 @@ fn condition(s: &str, names: &[String]) -> Condition {
     }
 }
 
+/// 平面の上の条件 `u(x,y,0) = r`・`u(0,y,t) = r`・`u_(y)(x,1,t) = r`・`u(-1,y,t) = u(1,y,t)`
+fn plane_condition(name: &str, by: &str, args: &[String], r: &str, names: &[String]) -> Option<Condition> {
+    let [x, y, t] = args else { return None };
+    if x == "x" && y == "y" && t != "t" {
+        return match by {
+            "" => Some(Condition::PlaneStart(name.into(), 0, t.clone(), r.into())),
+            "t" => Some(Condition::PlaneStart(name.into(), 1, t.clone(), r.into())),
+            _ => None,
+        };
+    }
+    let dir = usize::from(x == "x");
+    let at = [x, y][dir];
+    if t != "t" || !names.iter().any(|n| n == name) || [y, x][dir] != ["y", "x"][dir] || matches!(at.as_str(), "x" | "y") {
+        return None;
+    }
+    if let Some((n2, by2, other)) = placed(r).filter(|p| p.2.len() == 3) {
+        if n2 == name && by2 == by && other[2] == "t" && other[1 - dir] == args[1 - dir] {
+            return Some(Condition::PlanePeriodic(dir, at.clone(), other[dir].clone()));
+        }
+    }
+    let slope = match by {
+        "" => false,
+        "x" | "y" if by == ["x", "y"][dir] => true,
+        _ => return None,
+    };
+    Some(Condition::PlaneEnd(name.into(), dir, slope, at.clone(), r.into()))
+}
+
 /// 時間の式の行として読む。時間の微分の付いた式が無ければ `None`
 fn read(line: &str) -> Option<Raw> {
     if !hinted(line) {
@@ -408,7 +459,12 @@ fn read(line: &str) -> Option<Raw> {
         let sides = split_outside(&seg.text, '=')?;
         let timed = !unknowns(&seg.text).is_empty();
         match sides.as_slice() {
-            [l, r] if timed && place(&l.text).is_none() => raw.equations.push((l.text.clone(), r.text.clone())),
+            [l, r] if timed && placed(&l.text).is_none() => raw.equations.push((l.text.clone(), r.text.clone())),
+            // (x, y) ∈ [0, 1] × [0, 2]
+            [one] if one.text.replace(' ', "").starts_with("(x,y)∈") && one.text.matches('×').count() == 1 => {
+                let sides = one.text.split_once('∈').and_then(|s| s.1.split_once('×')).unwrap_or_default();
+                raw.conditions.extend([("x", sides.0), ("y", sides.1)].map(|(v, r)| condition(&format!("{v}∈{}", r.trim()), &raw.names)));
+            }
             _ => raw.conditions.push(condition(&seg.text, &raw.names)),
         }
     }
@@ -420,7 +476,20 @@ fn read(line: &str) -> Option<Raw> {
 
 impl Raw {
     fn started(&self) -> bool {
-        self.conditions.iter().any(|c| matches!(c, Condition::Start(n, ..) if self.names.contains(n)))
+        self.conditions.iter().any(|c| matches!(c, Condition::Start(n, ..) | Condition::PlaneStart(n, ..) if self.names.contains(n)))
+    }
+
+    /// 平面の上の式か: $y$ での微分か、$u(x, y, 0)$・$u(0, y, t)$・$0 \le y \le 1$ の条件がある。
+    /// $\Delta u$ だけでは決まらないので、1 次元の条件 $u(x, 0) = \dots$ があれば 1 次元、無ければ平面と読む
+    fn planar(&self) -> bool {
+        let on_plane = |c: &Condition| matches!(c, Condition::PlaneStart(..) | Condition::PlaneEnd(..) | Condition::PlanePeriodic(..) | Condition::Range('y', ..));
+        let on_line = |c: &Condition| matches!(c, Condition::Start(..) | Condition::End(..) | Condition::Periodic(..));
+        let by_y = |s: &String| {
+            s.contains("@diff(y") || self.names.iter().any(|n| s.split(&format!("{}_(", braced(n))).skip(1).any(|p| p.split(')').next().is_some_and(|i| i.contains('y'))))
+        };
+        let both = |s: &String| ["@lap", "@div", "@grad"].iter().any(|k| s.contains(k));
+        let any = |f: &dyn Fn(&String) -> bool| self.equations.iter().any(|(l, r)| f(l) || f(r));
+        self.conditions.iter().any(on_plane) || any(&by_y) || any(&both) && !self.conditions.iter().any(on_line)
     }
 
     /// 右辺に、未知の関数の空間の微分があるか
@@ -428,7 +497,7 @@ impl Raw {
         self.equations.iter().any(|(l, r)| {
             [l, r].iter().any(|s| {
                 let has = |n: &String| ["x", "y"].iter().any(|v| s.contains(&format!("{}_({v}", braced(n))));
-                self.names.iter().any(has) || s.contains("@lap") || s.contains("@diff(x")
+                self.names.iter().any(has) || ["@lap", "@diff(x", "@diff(y", "@div", "@grad"].iter().any(|k| s.contains(k))
             })
         })
     }
@@ -464,22 +533,27 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
             return Ok(Shaped::No);
         }
     }
-    evolve(row, &raw).map(Shaped::Scene)
+    if raw.planar() { plane::evolve(row, &raw) } else { evolve(row, &raw) }.map(Shaped::Scene)
 }
 
 /// `u(x,0) = …` だけの行（時間の式と別の行に書いた）
 fn lone_start(row: &Row) -> Result<Shaped, String> {
     let s = row.source;
-    if !s.contains("(x,0)") && !s.contains("(x, 0)") {
+    if !["(x,0)", "(x, 0)", "(x,y,0)", "(x, y, 0)"].iter().any(|k| s.contains(k)) {
         return Ok(Shaped::No);
     }
     let Some((l, r)) = s.split_once('=') else { return Ok(Shaped::No) };
-    let Some((name, by, [a, b])) = place(l) else { return Ok(Shaped::No) };
+    let Some((name, by, args)) = placed(l) else { return Ok(Shaped::No) };
+    let on_plane = args.len() == 3;
+    let (a, b) = (args[..args.len() - 1].join(","), &args[args.len() - 1]);
     let known = crate::expand::current_defs().get(&name).is_some() || row.params.contains_key(&name) || crate::equation::coord_index(&name).is_some();
-    if known || a != "x" || b != "0" || !matches!(by.as_str(), "" | "t") || r.trim().starts_with('(') && split_args(r).is_some_and(|a| a.len() == 1) && r.contains(',') {
+    if known || a != if on_plane { "x,y" } else { "x" } || b != "0" || !matches!(by.as_str(), "" | "t") || r.trim().starts_with('(') && split_args(r).is_some_and(|a| a.len() == 1) && r.contains(',') {
         return Ok(Shaped::No);
     }
     let n = pretty(&name);
+    if on_plane {
+        return Err(format!("初めの条件 {n}(x, y, 0) = … は、時間の式と同じ行に書いてください（例: {n}_t = Δ{n}, {n}(x, y, 0) = …）"));
+    }
     Err(format!("初めの条件 {n}(x, 0) = … は、時間の式と同じ行に書いてください（例: {n}_t = {n}_xx, {n}(x, 0) = …）"))
 }
 
@@ -774,76 +848,91 @@ impl Builder<'_> {
         Ok(Expr::Var(dv(self.atoms.len() - 1)))
     }
 
-    /// 数の式の値（未知の関数・x・t によらなければ）。決めていない名前は誤り
     fn constant(&self, e: &Expr) -> Result<Option<Complex64>, String> {
-        if vars_of(e).iter().any(|v| v.starts_with('#') || (!self.row.params.contains_key(v) || v == "x" || v == "t") && matches!(v.as_str(), "x" | "t")) {
-            return Ok(None);
-        }
-        let p = compile(self.row, e, &[])?;
-        let mut out = [Complex64::new(0.0, 0.0)];
-        p.eval_batch(&[], &mut out);
-        Ok(Some(out[0]))
+        constant(self.row, e, &["x", "t"])
     }
 
-    /// 0 の式か（たたんで 0 にならないものは、いくつかの点で値を見る）
     fn vanishes(&self, e: &Expr) -> Result<bool, String> {
-        if is_zero(e) {
-            return Ok(true);
-        }
-        let vars = vars_of(e);
-        let own: Vec<&str> = vars.iter().map(String::as_str).filter(|v| v.starts_with('#') || matches!(*v, "x" | "t")).collect();
-        let p = compile(self.row, e, &own)?;
-        // 決まった、きりの悪い点（いつも同じ答えになるように、乱数は使わない）
-        let points = 9;
-        let cols: Vec<Vec<f64>> = (0..own.len()).map(|c| (0..points).map(|k| 0.1 + (0.754877 * (k + 1) as f64 + 0.569840 * (c + 1) as f64 * (k + 2) as f64).fract()).collect()).collect();
-        let refs: Vec<&[f64]> = cols.iter().map(Vec::as_slice).collect();
-        let mut out = vec![Complex64::new(0.0, 0.0); points];
-        p.eval_batch(&refs, &mut out);
-        Ok(out.iter().all(|v| v.norm() < 1e-11))
+        vanishes(self.row, e, &["x", "t"])
     }
 
-    /// 係数の式 $A_c$ の並び（$\sum A_c\,u_{c,x}$）が、1 つの式 $\Phi$ の $u$ での微分なら、その $\Phi$（$u$ の多項式のときだけ）
+    /// 係数の式 $A_c$ の並び（状態 c の $u_x$ の係数）の [`potential`]
     fn potential(&self, a: &[(usize, Expr)]) -> Result<Option<Expr>, String> {
-        let mut phi = Expr::Num(0.0);
-        for (i, (c, coef)) in a.iter().enumerate() {
-            let v = sv(*c, 0);
-            let left = fold(&diff::sub(coef.clone(), fold(&diff(&phi, &v)?)));
-            for (done, _) in &a[..i] {
-                if !self.vanishes(&fold(&diff(&left, &sv(*done, 0))?))? {
-                    return Ok(None);
-                }
-            }
-            if self.vanishes(&left)? {
-                continue;
-            }
-            // 左 = Σ D_i(0) uⁱ/i! → 原始関数 Σ D_i(0) uⁱ⁺¹/(i+1)!
-            let (mut d, mut size, mut ended) = (left, 1.0, false);
-            for i in 0..16 {
-                size *= (i + 1) as f64;
-                let at0 = without(&d, &|w| w == v);
-                phi = diff::add(phi, diff::mul(diff::mul(Expr::Num(1.0 / size), at0), diff::pow(Expr::Var(v.clone()), Expr::Num((i + 1) as f64))));
-                d = fold(&diff(&d, &v)?);
-                if self.vanishes(&d)? {
-                    ended = true;
-                    break;
-                }
-            }
-            if !ended {
-                return Ok(None);
-            }
-        }
-        // 式に出ない別の未知の関数によるなら、その u_x が足りない
-        for v in vars_of(&phi).iter().filter(|v| state_of(v).is_some_and(|(c, _)| !a.iter().any(|(k, _)| *k == c))) {
-            if !self.vanishes(&fold(&diff(&phi, v)?))? {
-                return Ok(None);
-            }
-        }
-        Ok(Some(fold(&phi)))
+        let named: Vec<(String, Expr)> = a.iter().map(|(c, e)| (sv(*c, 0), e.clone())).collect();
+        potential(self.row, &named, &["x", "t"])
     }
 }
 
+/// 数の式の値（未知の関数と座標 `space` によらなければ）。決めていない名前は誤り
+fn constant(row: &Row, e: &Expr, space: &[&str]) -> Result<Option<Complex64>, String> {
+    if vars_of(e).iter().any(|v| v.starts_with('#') || space.contains(&v.as_str())) {
+        return Ok(None);
+    }
+    let p = compile(row, e, &[])?;
+    let mut out = [Complex64::new(0.0, 0.0)];
+    p.eval_batch(&[], &mut out);
+    Ok(Some(out[0]))
+}
+
+/// 0 の式か（たたんで 0 にならないものは、いくつかの点で値を見る）
+fn vanishes(row: &Row, e: &Expr, space: &[&str]) -> Result<bool, String> {
+    if is_zero(e) {
+        return Ok(true);
+    }
+    let vars = vars_of(e);
+    let own: Vec<&str> = vars.iter().map(String::as_str).filter(|v| v.starts_with('#') || space.contains(v)).collect();
+    let p = compile(row, e, &own)?;
+    // 決まった、きりの悪い点（いつも同じ答えになるように、乱数は使わない）
+    let points = 9;
+    let cols: Vec<Vec<f64>> = (0..own.len()).map(|c| (0..points).map(|k| 0.1 + (0.754877 * (k + 1) as f64 + 0.569840 * (c + 1) as f64 * (k + 2) as f64).fract()).collect()).collect();
+    let refs: Vec<&[f64]> = cols.iter().map(Vec::as_slice).collect();
+    let mut out = vec![Complex64::new(0.0, 0.0); points];
+    p.eval_batch(&refs, &mut out);
+    Ok(out.iter().all(|v| v.norm() < 1e-11))
+}
+
+/// 係数の式 $A_c$ の並び（変数の名前, 式。$\sum A_c\,u_{c,x}$）が、1 つの式 $\Phi$ の $u$ での微分なら、その $\Phi$（$u$ の多項式のときだけ）
+fn potential(row: &Row, a: &[(String, Expr)], space: &[&str]) -> Result<Option<Expr>, String> {
+    let vanishes = |e: &Expr| vanishes(row, e, space);
+    let mut phi = Expr::Num(0.0);
+    for (i, (c, coef)) in a.iter().enumerate() {
+        let v = c.clone();
+        let left = fold(&diff::sub(coef.clone(), fold(&diff(&phi, &v)?)));
+        for (done, _) in &a[..i] {
+            if !vanishes(&fold(&diff(&left, done)?))? {
+                return Ok(None);
+            }
+        }
+        if vanishes(&left)? {
+            continue;
+        }
+        // 左 = Σ D_i(0) uⁱ/i! → 原始関数 Σ D_i(0) uⁱ⁺¹/(i+1)!
+        let (mut d, mut size, mut ended) = (left, 1.0, false);
+        for i in 0..16 {
+            size *= (i + 1) as f64;
+            let at0 = without(&d, &|w| w == v);
+            phi = diff::add(phi, diff::mul(diff::mul(Expr::Num(1.0 / size), at0), diff::pow(Expr::Var(v.clone()), Expr::Num((i + 1) as f64))));
+            d = fold(&diff(&d, &v)?);
+            if vanishes(&d)? {
+                ended = true;
+                break;
+            }
+        }
+        if !ended {
+            return Ok(None);
+        }
+    }
+    // 式に出ない別の未知の関数によるなら、その u_x が足りない
+    for v in vars_of(&phi).iter().filter(|v| v.starts_with("#s") && !a.iter().any(|(k, _)| k == *v)) {
+        if !vanishes(&fold(&diff(&phi, v)?))? {
+            return Ok(None);
+        }
+    }
+    Ok(Some(fold(&phi)))
+}
+
 fn two_dimensional(n: &str) -> String {
-    format!("平面の上の時間発展はまだ使えません。x と t だけの式にしてください（{n}_xx は使えます）")
+    format!("x と t だけの式と、平面の上の式が混ざっています。平面の上なら {n}(x, y, 0) = …・{n}(0, y, t) = … のように 3 つの場所で書いてください")
 }
 
 /// 式の x での全微分（未知の関数の微分の階数が上がる）
@@ -952,6 +1041,9 @@ fn build(row: &Row, raw: &Raw) -> Result<Result<Problem, Scene>, String> {
                     }
                 }
             }
+            // 平面の上の条件があれば、[`plane`] が読む
+            Condition::PlaneStart(n, ..) | Condition::PlaneEnd(n, ..) => return Err(two_dimensional(&pretty(n))),
+            Condition::PlanePeriodic(..) => return Err(two_dimensional(&pretty(&raw.names[0]))),
             Condition::Unknown(s) => {
                 let n = pretty(&raw.names[0]);
                 return Err(format!("「{s}」は、時間発展の条件として読めません。書けるのは {n}(x, 0) = …・{n}(0, t) = …・{n}_x(0, t) = …・{n}(a, t) = {n}(b, t)・0 ≤ x ≤ 1・0 ≤ t ≤ 5 です"));
@@ -1569,9 +1661,14 @@ impl Task<'_> {
         use crate::timing::{job, resume, save, Resumed};
         type Pair<T> = (Rc<Run<T>>, Option<Rc<Run<T>>>);
         let (rough, fine) = (self.p.spec::<T>(self.f, self.n), self.p.spec::<T>(self.f, 2 * self.n));
+        // 取り出すと覚えた所から消えるので、覚え直す（しないと、画面を動かすたびに、1 回おきに解き直す）
+        let again = |s: Pair<T>, done: bool| {
+            save(&self.key, (s.0.clone(), s.1.clone()), done);
+            (s, done)
+        };
         let (pair, done): (Pair<T>, bool) = match resume::<Pair<T>>(&self.key) {
-            Resumed::Done(s) => (s, true),
-            Resumed::Paused(s) => (s, false),
+            Resumed::Done(s) => again(s, true),
+            Resumed::Paused(s) => again(s, false),
             Resumed::Continue(s) => {
                 let job = job();
                 let stop = || job.out_of_time();

@@ -391,7 +391,7 @@ fn other_rows_stay_as_they_were() {
 #[test]
 fn missing_starts_have_a_button() {
     // ∂u/∂t = ∂²u/∂x² が「成り立つ」にならず、初めの形を足すボタンが出る
-    for row in ["u_(t)=u_(xx)", "@diff(t) u = @diff(x,2) u ", "u_(t)= @lap u", "u_(tt)=u_(xx)"] {
+    for row in ["u_(t)=u_(xx)", "@diff(t) u = @diff(x,2) u ", "u_(tt)=u_(xx)"] {
         let s = Sheet::new(&[row]).scene(0);
         assert!(s.problem.as_ref().unwrap().contains("u(x, 0) = …"), "{row}");
         assert_eq!(s.actions[0].what, Act::Append(",u\\left(x,0\\right)=e^{-x^2}".into()));
@@ -408,8 +408,6 @@ fn mistakes_are_explained() {
         ("u_(t)=-u_(xx),u(x,0)=1", "u_xx の係数が −1"),
         ("u_(tt)=-u_(xx),u(x,0)=1", "符号を確かめて"),
         ("u_(t)=x u_(xx),u(x,0)=1", "x = −9.98 で"),
-        ("u_(t)=u_(yy),u(x,0)=1", "平面の上の時間発展はまだ"),
-        ("u_(t)= @lap u,u(x,y,0)=1", "条件として読めません"),
         ("u_(t)=u_(xx),u(0,x)=1,u(x,0)=1", "「u(0,x)=1」は、時間発展の条件として読めません"),
         ("u_(t)=u_(xx),u(x,0)=y", "y は使えません"),
         ("u_(t)=u_(xx),u(x,0)=t", "x だけの式"),
