@@ -102,6 +102,9 @@ thread_local! {
     static UNFINISHED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     /// 新しいものが後ろ
     static RESUME: RefCell<Vec<Stored>> = const { RefCell::new(Vec::new()) };
+    /// 試しの計算（[`trial`]）の間の仕事の状態。ほかの行の仕事を押し出さないように、別に覚える
+    static TRIALS: RefCell<Vec<Stored>> = const { RefCell::new(Vec::new()) };
+    static IN_TRIAL: Cell<bool> = const { Cell::new(false) };
 }
 
 /// 1 回の頼みで使ってよい時間 [ms] を決める（利用者の機械に合わせる設定。正でない・NaN は既定に戻す）
@@ -206,12 +209,35 @@ pub enum Resumed<S> {
     Continue(Option<S>),
 }
 
+/// 状態を覚える所（試しの計算の間は別の所）
+fn stored<T>(f: impl FnOnce(&mut Vec<Stored>) -> T) -> T {
+    if IN_TRIAL.with(Cell::get) { TRIALS.with(|r| f(&mut r.borrow_mut())) } else { RESUME.with(|r| f(&mut r.borrow_mut())) }
+}
+
+/// 値を何度も入れ替えて試す計算（分割の幅を縮める極限）の 1 回分。途中で区切られたら真も返し（値は途中のもの。使わない）、
+/// 次の頼みで同じ計算をもう一度呼べば続きから進む。途中の知らせ（[`note_unfinished`]）は、この行の知らせにしない
+pub(crate) fn trial<T>(f: impl FnOnce() -> T) -> (T, bool) {
+    let before = UNFINISHED.with(|u| std::mem::take(&mut *u.borrow_mut()));
+    let outer = IN_TRIAL.with(|t| t.replace(true));
+    let out = f();
+    IN_TRIAL.with(|t| t.set(outer));
+    let paused = UNFINISHED.with(|u| std::mem::replace(&mut *u.borrow_mut(), before));
+    (out, !paused.is_empty())
+}
+
+/// 時間で区切らずに、最後まで計算する（式の中の極限の値。途中の値を答えにしないため）
+pub(crate) fn whole<T>(f: impl FnOnce() -> T) -> T {
+    let slice = SLICE.with(|s| s.replace(None));
+    let out = f();
+    SLICE.with(|s| s.set(slice));
+    out
+}
+
 /// 鍵 `key`（式とパラメータの値から作る）の仕事の覚えた状態を取り出す（覚えた所からは消える。使い終わったら [`save`] で戻す）。
 /// 型が違うものは無いものとする
 pub fn resume<S: 'static>(key: &str) -> Resumed<S> {
     let now = slice_id();
-    RESUME.with(|r| {
-        let mut r = r.borrow_mut();
+    stored(|r| {
         let Some(at) = r.iter().position(|s| s.key == key) else { return Resumed::Continue(None) };
         let stored = r.remove(at);
         let (done, slice) = (stored.done, stored.slice);
@@ -230,8 +256,7 @@ pub fn save<S: 'static>(key: &str, state: S, done: bool) {
     if !done && slice.is_none() {
         return;
     }
-    RESUME.with(|r| {
-        let mut r = r.borrow_mut();
+    stored(|r| {
         r.retain(|s| s.key != key);
         if r.len() >= RESUME_SLOTS {
             r.remove(0);
@@ -244,6 +269,7 @@ pub fn save<S: 'static>(key: &str, state: S, done: bool) {
 #[doc(hidden)]
 pub fn forget_all() {
     RESUME.with(|r| r.borrow_mut().clear());
+    TRIALS.with(|r| r.borrow_mut().clear());
 }
 
 /// 途中の値の説明に使う数（「3.2×10⁹」。10⁶ 未満はそのまま「123,456」）

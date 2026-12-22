@@ -401,7 +401,7 @@ fn agrees(x: &mut Expander, s: &Series, sum: &Sum) -> bool {
 }
 
 /// 0 を足す・1 を掛けるなどを片付ける
-pub(super) fn tidied(e: &Expr) -> Expr {
+pub(crate) fn tidied(e: &Expr) -> Expr {
     let is = |e: &Expr, v: f64| matches!(e, Expr::Num(n) if *n == v);
     match e {
         Expr::Neg(a) => match tidied(a) {

@@ -381,6 +381,11 @@ impl Choices {
         self.cells.as_ref().map(|c| &c.nodes)
     }
 
+    /// 小区間の全部の点から選べるか（有理数だけ・無理数だけに決めた集合なら偽）
+    pub fn unrestricted(&self) -> bool {
+        self.cells.as_ref().is_some_and(|c| c.class == Class::All)
+    }
+
     /// 行の名前
     pub fn name(&self) -> &str {
         &self.name
@@ -1046,6 +1051,21 @@ pub(crate) fn forget() {
     reach::forget();
 }
 
+thread_local! {
+    /// 小区間から選ぶ元の、行の選び方の代わりに使う選び方（[`apart`]）
+    static PICKED: RefCell<Option<Rule>> = const { RefCell::new(None) };
+}
+
+/// 替えた分割（[`super::partition::replaced`]）の中での計算: 控えを分け、任意の計算の外に出す。`rule` があれば、小区間から選ぶ元は全部その選び方にする
+pub(crate) fn apart<T>(rule: Option<Rule>, f: impl FnOnce() -> T) -> T {
+    let kept = KEPT.with(|k| std::mem::take(&mut *k.borrow_mut()));
+    let picked = PICKED.with(|p| p.replace(rule));
+    let out = reach::still(f);
+    PICKED.with(|p| p.replace(picked));
+    KEPT.with(|k| *k.borrow_mut() = kept);
+    out
+}
+
 /// 引き受けた行の、選んだ元
 fn choices(x: &mut Expander, claim: &Claim, settings: Settings) -> Result<Rc<Choices>, String> {
     let defs = crate::expand::current_defs();
@@ -1059,7 +1079,12 @@ fn choices(x: &mut Expander, claim: &Claim, settings: Settings) -> Result<Rc<Cho
     if c.index.is_some() {
         c.cells = cells(x, &c.set)?;
         (c.first, c.last) = match &c.cells {
-            Some(d) => (1, Some(d.nodes.count() as i64)),
+            Some(d) => {
+                if let Some(r) = PICKED.with(|p| p.borrow().clone()) {
+                    c.rule = r;
+                }
+                (1, Some(d.nodes.count() as i64))
+            }
             None => index::limits(x, &index::uses_in_set(&c.set, INDEX))?.unwrap_or((1, None)),
         };
         if c.last.is_some_and(|l| l < c.first) {
@@ -1079,7 +1104,7 @@ fn cells(x: &mut Expander, set: &SetE) -> Result<Option<Cells>, String> {
     };
     let SetE::Interval { lo: Expr::Index { name: a, index: i }, hi: Expr::Index { name: b, index: j }, lo_open, hi_open } = &plain else { return Ok(None) };
     let step = |e: &Expr| crate::expand::sequence_index(e, INDEX);
-    if a != b || step(i) != Some((1, -1)) || step(j) != Some((1, 0)) || !super::partition::is_letter(x, a) {
+    if a != b || step(i) != Some((1, -1)) || step(j) != Some((1, 0)) || !(super::partition::is_letter(x, a) || super::partition::has_letter(x, a)) {
         return Ok(None);
     }
     let nodes = nodes_of(x, &Expr::Var(a.clone()))?;

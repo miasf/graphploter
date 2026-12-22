@@ -5,6 +5,8 @@ import type { ViewSamples } from './index.ts'
 const RED = '#c74440'
 const BLUE = '#2d70b3'
 const GREEN = '#388c46'
+const ORANGE = '#fa7e19'
+const PURPLE = '#6042a6'
 
 export const SAMPLES: ViewSamples = {
   '極限': [
@@ -55,6 +57,54 @@ export const SAMPLES: ViewSamples = {
       items: [
         { latex: 'c=0.5', param: 'c', options: { slider: { min: 0, max: 2, complex: false, stack: false, step: 0.1, stepExpr: '0.1' } } },
         { latex: String.raw`\lim_{\left\|\left(x,y\right)\right\|\to\infty}\frac{cx^2+y^2+5}{x^2+y^2}`, options: { color: RED } },
+      ],
+    },
+  ],
+  // 分割の幅を 0 に近づける極限（RL6）
+  '測度とルベーグ積分': [
+    {
+      label: 'でたらめに選んでも、行き着く先は同じ — 幅のそろわない分割と乱数の代表点。▶ で細かくすると、選び方で動ける帯がつぶれて 1 つの面積になる（山の高さ c・分割の点を動かす）',
+      flat: true,
+      openFolder: true,
+      playFrames: false,
+      view: { dims: 3, half: 2.4, xy: [-0.4, 4.4, -0.4, 2.8] },
+      items: [
+        { latex: 'c=1.2', param: 'c', options: { slider: { min: 0.2, max: 2, complex: false, stack: false } } },
+        { latex: String.raw`f\left(x\right)=\frac{x}{4}+c\sin^2\left(x\right)`, options: { color: RED } },
+        { latex: String.raw`\Delta=\left[0,1.1,1.6,3,4\right]`, options: { color: BLUE } },
+        { latex: String.raw`\zeta_k\in\left[x_{k-1},x_k\right]`, options: { visible: false, view: { pick: 'random' } } },
+        { latex: String.raw`\lim_{\left|\Delta\right|\to0}R\left(f,\Delta,\zeta\right)`, options: { color: ORANGE } },
+      ],
+    },
+    {
+      label: 'いくら刻んでも選び方が残る — 有理数の所だけ h だけ高い坂。代表点は任意なので、短冊の高さは下の坂から上の坂まで動ける。帯が閉じるのは h を 0 にしたときだけ',
+      flat: true,
+      openFolder: true,
+      playFrames: false,
+      view: { dims: 3, half: 1, xy: [-0.15, 1.15, -0.2, 1.7] },
+      items: [
+        { latex: 'h=1', param: 'h', options: { slider: { min: 0, max: 1, complex: false, stack: false, step: 0.1, stepExpr: '0.1' } } },
+        { latex: String.raw`\Delta=\left[0,0.3,0.6,1\right]`, options: { color: BLUE } },
+        { latex: String.raw`\zeta_k\in\left[x_{k-1},x_k\right]`, options: { visible: false, view: { pick: 'any' } } },
+        { latex: String.raw`\lim_{\left|\Delta\right|\to0}R\left(\frac{x}{2}+h\mathbf{1}_{\mathbb{Q}}\left(x\right),\Delta,\zeta\right)`, options: { color: ORANGE } },
+        { latex: String.raw`y=\frac{x}{2}`, options: { color: GREEN } },
+        { latex: String.raw`y=\frac{x}{2}+h`, options: { color: RED } },
+      ],
+    },
+    {
+      label: '個数は増えるのに、幅は縮まない — 左の半分を割らず、右の半分だけを n 等分した分割。n → ∞ では左の大きな短冊が残り、幅 → 0 の極限とは別の値になる',
+      flat: true,
+      openFolder: true,
+      playFrames: false,
+      view: { dims: 3, half: 1, xy: [-0.15, 1.15, -0.2, 1.2] },
+      items: [
+        { latex: 'n=4', param: 'n', options: { slider: { min: 1, max: 40, complex: false, stack: false, step: 1, stepExpr: '1' } } },
+        { latex: String.raw`f\left(x\right)=x^2`, options: { color: RED } },
+        { latex: String.raw`x_k=\begin{cases}0&k=0\\\frac{1}{2}+\frac{k-1}{2n}&k>0\end{cases}`, options: { visible: false } },
+        { latex: String.raw`\Delta=\left\{x_k\right\}_{k=0}^{n+1}`, options: { color: BLUE } },
+        { latex: String.raw`R\left(f,\Delta\right)`, options: { color: ORANGE } },
+        { latex: String.raw`\lim_{n\to\infty}R\left(f,\Delta\right)`, options: { color: PURPLE, view: { show: 'none' } } },
+        { latex: String.raw`\lim_{\left|\Delta\right|\to0}R\left(f,\Delta\right)`, options: { color: GREEN, view: { show: 'none' } } },
       ],
     },
   ],

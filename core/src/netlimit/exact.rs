@@ -19,6 +19,10 @@ use crate::parser::{BinOp, Expr, MLIM, MLIM_INNER};
 pub fn handler(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) -> Result<Term, Stop> {
     let none = || Stop::NotFound("→ の左が式の極限は、この形ではまだ厳密に計算できません".into());
     let (defs, params) = c.context();
+    // 分割の幅の極限: どの選び方でも同じなら、和を ∫ に替えた式
+    if let Some(e) = super::partitions::exact_form(defs, params, var, args, body) {
+        return c.term(&e);
+    }
     let x = Expander::new(defs, params);
     let form = Form::read(&x, var, args, body).ok().flatten().ok_or_else(none)?;
     let limit = |c: &mut Converter, e: &Expr, v: &str, to: Expr, side: i8| {

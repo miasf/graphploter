@@ -66,6 +66,16 @@ pub(super) fn forget() {
     HELD.with(|h| h.borrow_mut().clear());
 }
 
+/// 任意の計算の外に出て計算する（動く記号を使わない。使った任意の元の名前も数えない）
+pub(super) fn still<T>(f: impl FnOnce() -> T) -> T {
+    let mode = MODE.with(|m| m.borrow_mut().take());
+    let held = HELD.with(|h| std::mem::take(&mut *h.borrow_mut()));
+    let out = f();
+    HELD.with(|h| *h.borrow_mut() = held);
+    MODE.with(|m| *m.borrow_mut() = mode);
+    out
+}
+
 fn with_mode<T>(m: Mode, f: impl FnOnce() -> T) -> (T, Mode) {
     let before = MODE.with(|c| c.borrow_mut().replace(m));
     let out = f();
@@ -996,6 +1006,10 @@ fn moved(x: &mut Expander, e: &Expr, var: &str, place: Place) -> Result<Option<(
 /// $\sup$・$\inf$・$\max$・$\min$: 引数は [名前か番号つきの名前, 集合（無ければ空の文）, 中身]
 fn extreme(x: &mut Expander, args: &[Expr], max: bool, taken: bool) -> Result<Val, String> {
     let [of, set, body] = args else { return Err("内部エラー: 選んだ元の上限の形".into()) };
+    // sup_ζ lim_{|Δ|→0} R: 選び方の全部での極限の上限（文書 28 の RL6）
+    if let Some(v) = crate::netlimit::partitions::outer(x, of, set, body, max)? {
+        return Ok(Val::S(v));
+    }
     let (name, index) = match of {
         Expr::Var(n) => (n.clone(), None),
         Expr::Index { name, index } => (name.clone(), Some((**index).clone())),
