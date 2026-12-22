@@ -213,6 +213,7 @@ fn the_boundary_is_one_class() {
     let s = sheet(&["D^(2)/∂D^(2)"]).set("a", "(0,1)").solid().scene(0);
     let ring = finite(s.lines.iter().find(|l| l.role == Role::Result).expect("縁"));
     assert!(ring.iter().all(|p| gap(*p, ring[0]) < 1e-9));
+    near(&dots(&s, Role::Result), &ring[..1]);
 }
 
 #[test]

@@ -234,6 +234,10 @@ fn mark(d: &mut Drawing<Figure>, views: &[View], class: &identify::Class, look: 
     for v in views {
         if class.ring {
             d.line(*v, look.clone(), f.rim());
+            // 貼り終わると縁の線の長さが 0 になるので、集まった所に点も置く
+            if *v == View::Glued {
+                d.point(*v, Layer { name: String::new(), ..look.clone() }, f.rim().into_iter().flatten().take(1));
+            }
         } else {
             d.point(*v, look.clone(), f.spots(class, *v));
         }
@@ -369,6 +373,9 @@ fn draw(d: &mut Drawing<Figure>, s: &mut Scene, view: View) {
             }
             d.line(view, faint(""), net);
             d.line(view, Layer { tone: 1, name: "1 点にする縁".into(), ..main_line() }, f.rim());
+            if view == View::Glued {
+                d.point(view, end(Role::Aux), f.rim().into_iter().flatten().take(1));
+            }
             if view == View::Cover {
                 let rim = f.rim();
                 let at: Vec<V2> = (0..7).filter_map(|k| rim[(k * 128 + 9) / 7]).collect();
