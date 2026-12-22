@@ -185,6 +185,28 @@ $X$ は数・点・数列の番号・**分割**のどれでもよい。
 - **層の積み重ね**: $\int f\,d\mu=\int_0^\infty\mu(\{f>t\})\,dt$。$y=\mu(\{f>x\})$ を曲線の行として描ける
 - 使える値: $\lVert f\rVert_{L^p(\mu)}$・$\operatorname{ess\,sup}$。写した測度では $\int g\,d(f_*\mu)=\int g\circ f\,d\mu$ を両辺で確かめられる
 
+### 2.7a この分野の道具（2026-12-22 に利用者が足すよう頼んだ: 「上積分・下積分など、そういう分野のものも」）
+
+どれも行の値・式の中の値として使え、なるべく絵を付ける。
+
+| 道具 | 書き方 | 決まり | 作るステップ |
+|---|---|---|---|
+| 上積分・下積分 | $\overline{\int_a^b}f\,dx$・$\underline{\int_a^b}f\,dx$、$\overline{\int}_a^b$、$\inf_\Delta U(f,\Delta)$・$\sup_\Delta L(f,\Delta)$ | 上の和の下限・下の和の上限。等しければ「リーマン積分できる（値 …）」、違えば差も。絵は上の和と下の和の帯が $\lvert\Delta\rvert$ を細かくして閉じていく様子 | RL4 |
+| 振れ幅 | $\omega_f([a,b])=\sup f-\inf f$・$\omega_f(x)$（点での振れ幅）、$\sum\omega_k\Delta x_k$ | $\sum\omega_k\Delta x_k=U-L$ | RL4 |
+| 有界変動・全変動 | $V_a^b(f)$・$\int_a^b\lvert df\rvert$、正の変動・負の変動 | 分割ごとの $\sum\lvert f(x_k)-f(x_{k-1})\rvert$ の上限。なめらかなら $\int\lvert f'\rvert$、跳びは跳びの大きさを足す。∞ もある | RL4 |
+| ダルブー・スティルチェス | $\overline{\int}f\,dg$・$\underline{\int}f\,dg$ | $g$ が増えるとき | RL4 |
+| 外測度・内測度 | $\mu^*(A)$・$\mu_*(A)$（$\lambda^*$・$m^*$ も） | 開いた区間で覆う長さの下限・中に入る閉集合の上限。被覆の絵（マス目の絵は FV13 の `cells`）。測れる集合では等しい | RL2 |
+| ジョルダン外容積・内容積 | $\overline J(A)$・$\underline J(A)$、$\operatorname{outercontent}$・$\operatorname{innercontent}$ | **有限個**の区間（長方形）で外と内から。$\mathbb Q\cap[0,1]$ は外 1・内 0（外測度は 0）。この違いを 1 行で言う | RL2 |
+| 不連続点の集合 | $D_f$・$\operatorname{disc}(f)$ | 集合の値。「測度 0 ⇔（有界なら）リーマン積分できる」を行の知らせに | RL5 |
+| 上極限・下極限の集合 | $\limsup_{n\to\infty}A_n$・$\liminf_{n\to\infty}A_n$ | $\bigcap_n\bigcup_{k\ge n}A_k$・$\bigcup_n\bigcap_{k\ge n}A_k$ | RL2 |
+| 本質的な上限・$L^p$ ノルム | $\operatorname{ess\,sup}f$・$\lVert f\rVert_{L^p}$・$\lVert f\rVert_\infty$ | 測度 0 の所を見ない | RL5 |
+| 収束の種類 | $f_n\to f$ を各点・一様・a.e.・測度・$L^p$ で見比べる表 | $\sup\lvert f_n-f\rvert$・$\mu(\{\lvert f_n-f\rvert>\varepsilon\})$・$\lVert f_n-f\rVert_p$ の 3 つの数を $n$ について並べる | RL7 |
+
+手で計算した答え: $\mathbf1_{\mathbb Q}$ の $[0,1]$ は上積分 $1$・下積分 $0$。$x\,\mathbf1_{\mathbb Q}(x)$ の $[0,1]$ は $\frac12$・$0$（ルベーグ積分は $0$）。$x^2$ は両方 $\frac13$。
+$\omega_{\mathbf1_{\mathbb Q}}(x)=1$、$\omega_{\operatorname{sgn}}(0)=2$、$x^2$ の $\Delta=[0,0.3,0.5,1]$ で $\sum\omega_k\Delta x_k=0.577-0.143=0.434$。
+$V_0^{2\pi}(\sin)=4$、$V_{-1}^1(\operatorname{sgn})=2$、$V_0^3(\lfloor x\rfloor)=3$、$V_0^1(x\sin\frac1x)=\infty$。
+$A_n=[0,1+\frac{(-1)^n}2]$: $\limsup A_n=[0,\frac32]$・$\liminf A_n=[0,\frac12]$。$\operatorname{ess\,sup}\mathbf1_{\mathbb Q}=0$（$\sup$ は $1$）。
+
 ### 2.8 手で計算した答え（テストに使う）
 
 $f(x)=x^2$、$\Delta=[0,0.3,0.5,1]$、$\zeta=[0.1,0.4,0.9]$:
@@ -225,22 +247,22 @@ $f(x)=x^2$、$\Delta=[0,0.3,0.5,1]$、$\zeta=[0.1,0.4,0.9]$:
 
 | ステップ | 中身 | 前提 | 担当 |
 |---|---|---|---|
-| **RL0** | 口: `latex.ts` の読み（$\Delta$ の名前・$\lvert\Delta\rvert$・$d(\Delta)$・$R(f,\Delta,\zeta)$・$c\in A$ の行・$\mu(A)$・$d\mu$・$\delta_a$・$f^{-1}(B)$・$f_*\mu$・$d(x^2)$）と、4 つのファイルの空の形・表の行・⚙ の口・キーボードの欄「分割と測度」。**分割の値（2.2）まで作る** | — | A |
+| **RL0** | 口: `latex.ts` の読み（$\Delta$ の名前・$\lvert\Delta\rvert$・$d(\Delta)$・$R(f,\Delta,\zeta)$・$c\in A$ の行・$\mu(A)$・$d\mu$・$\delta_a$・$f^{-1}(B)$・$f_*\mu$・$d(x^2)$・2.7a の $\overline{\int_a^b}$・$\underline{\int_a^b}$・$\omega_f$・$V_a^b$・$\mu^*$・$\mu_*$・$\overline J$・$\underline J$・集合の $\limsup$・$\liminf$）と、4 つのファイルの空の形・表の行・⚙ の口・キーボードの欄「分割と測度」。**分割の値（2.2）まで作る** | — | A |
 | **RL1** | 選んだ元と、余った番号を並べる（2.3） | RL0 | A |
-| **RL2** | 測度の値と $\mu(A)$・$f^{-1}(B)$（2.6） | RL0 | A |
+| **RL2** | 測度の値と $\mu(A)$・$f^{-1}(B)$（2.6）と、外測度・内測度・ジョルダン容積・集合の上極限・下極限（2.7a） | RL0 | A |
 | **RL3** | 量が近づく極限: 数・点・数列の番号（2.4 の前半） | RL0 | A |
-| **RL4** | リーマン和・上の和・下の和・スティルチェス（2.5） | RL1 | A |
-| **RL5** | ルベーグ積分の値・a.e.・$L^p$（2.7） | RL2 | A |
+| **RL4** | リーマン和・上の和・下の和・スティルチェス（2.5）と、上積分・下積分・振れ幅・全変動（2.7a） | RL1 | A |
+| **RL5** | ルベーグ積分の値・a.e.・$L^p$・ess sup・不連続点の集合（2.7・2.7a） | RL2 | A |
 | **RL6** | $\lvert\Delta\rvert\to0$（2.4 の後半）と、選び方で違うことの絵 | RL3, RL4 | A |
-| **RL7** | 値域を刻む絵・層の積み重ね・測度の絵（2.7） | RL5 | B |
+| **RL7** | 値域を刻む絵・層の積み重ね・測度の絵・収束の種類の表（2.7・2.7a） | RL5 | B |
 | **RL8** | サンプル（下）・README・キーボードの確かめ・区切り | 全部 | 本体 |
-| 後の組 | 2 次元のリーマン和（$\Delta_x\times\Delta_y$ の柱）・外測度の被覆の絵・ラドン・ニコディムの $\frac{d\nu}{d\mu}$・収束定理の見比べ | | |
+| 後の組 | 2 次元のリーマン和（$\Delta_x\times\Delta_y$ の柱）・ラドン・ニコディムの $\frac{d\nu}{d\mu}$・収束定理の見比べ | | |
 
 RL1・RL2・RL3 は同時に進める。RL4 と RL5 も同時に進める。
 
 **サンプル**（RL8。自分の題材で）: 今の「測度とルベーグ積分」の 23 個のうち、∫ だけで書いてある短冊・単関数・逆像・指示関数・数え上げの例を、$\Delta$・$\zeta$・$\mu$ を使う形に**書き直す**。
 足すもの: 代表点を手で動かす和／上の和と下の和で挟む／選び方で値が変わる関数／$n\to\infty$ なのに $\lvert\Delta\rvert$ が縮まない分割／階段の $g$ のスティルチェス積分／
-横に刻む和と縦に刻む和を並べる／分布関数と層の積み重ね／点の重みと密度を混ぜた測度／写した測度／平均値の定理の $c$／円の上だけを動く点／標本点の選び方で変わる補間。
+横に刻む和と縦に刻む和を並べる／分布関数と層の積み重ね／点の重みと密度を混ぜた測度／写した測度／平均値の定理の $c$／円の上だけを動く点／標本点の選び方で変わる補間／上積分と下積分の間／外容積 1・外測度 0 の集合／全変動が上り下りの合計になること。
 
 ### 各ステップで守ること
 
