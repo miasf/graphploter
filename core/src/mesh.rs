@@ -10042,7 +10042,12 @@ pub fn step_edges_2d(prog: &Program, dom: Domain, n: usize, eps: f64) -> [Vec<f3
         out
     };
     let f = eval(&(0..m * m).map(at).collect::<Vec<_>>());
+    // ちょうど 0 の格子点が無ければ、2 つの縁は同じなので 1 つだけ作る
+    let has_zero = f.contains(&0.0);
     [false, true].map(|zero| {
+        if zero && !has_zero {
+            return Vec::new();
+        }
         let inside = |v: f64| v < 0.0 || (zero && v == 0.0);
         let mut edges: Vec<(usize, usize)> = Vec::new();
         for k in 0..m * m {
@@ -10058,7 +10063,7 @@ pub fn step_edges_2d(prog: &Program, dom: Domain, n: usize, eps: f64) -> [Vec<f3
             let (p, q) = (at(a), at(b));
             [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]
         };
-        for _ in 0..40 {
+        for _ in 0..28 {
             let mids: Vec<[f64; 2]> = edges.iter().zip(&span).map(|(e, s)| point(e, 0.5 * (s.0 + s.1))).collect();
             for ((v, s), &(a, _)) in eval(&mids).into_iter().zip(&mut span).zip(&edges) {
                 let t = 0.5 * (s.0 + s.1);
