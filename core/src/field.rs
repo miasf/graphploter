@@ -62,16 +62,19 @@ pub fn lattice(lo: f64, hi: f64, step: f64) -> Vec<f64> {
     (0..=(last - first) as i64).map(|i| (first + i as f64 + 0.5) * step).filter(|&c| c >= lo && c <= hi).collect()
 }
 
-/// 2D の格子の間隔（`n` は画面の横あたりの数）。画面の幅が分からなければ範囲の横の幅。
+/// 2D の格子の間隔 [横, 縦]（`n` は画面の横あたりの数）。画面の幅が分からなければ範囲の横の幅。
 /// 範囲の中の升が多すぎる（画面の幅が範囲に比べて小さすぎる）ときは、間隔を 2 倍ずつ広げて各軸 `3n` 個までに抑える
-fn flat_step(dom: Domain, view: f64, n: usize) -> f64 {
+fn flat_step(dom: Domain, view: f64, n: usize) -> [f64; 2] {
+    let aspect = crate::aspect::get();
     let width = if view > 0.0 && view.is_finite() { view } else { dom.hi[0] - dom.lo[0] };
     let mut step = nice_step(width, n);
     let cap = (3 * n) as f64;
-    while (dom.hi[0] - dom.lo[0]) / step > cap || (dom.hi[1] - dom.lo[1]) / step > cap {
+    // 縦は、縦の倍率を掛けて画面で横と同じくらいの間隔に（文書 25 の FV23a。1 なら横と同じ数）
+    let up = |step: f64| if aspect == 1.0 { step } else { nice_step(step / aspect, 1) };
+    while (dom.hi[0] - dom.lo[0]) / step > cap || (dom.hi[1] - dom.lo[1]) / up(step) > cap {
         step *= 2.0;
     }
-    step
+    [step, up(step)]
 }
 
 /// 作った矢印
@@ -108,6 +111,8 @@ fn len(a: [f64; 3]) -> f64 {
 struct Builder {
     mesh: Mesh,
     flat: bool,
+    /// 2D の縦の倍率（[`crate::aspect`]）: 形は縦を伸ばした座標で作り、頂点を置くときに戻す（画面で矢じりがつぶれないように）
+    stretch: f64,
     /// 矢じりの円錐の側面の数（3D。軸の筒は、その数の 3/4）
     sides: usize,
 }
@@ -115,18 +120,18 @@ struct Builder {
 impl Builder {
     fn new(flat: bool, arrows: usize) -> Builder {
         // 矢印が多いときは、側面を減らして頂点を抑える（24³ 本でも 30 万枚程度）
-        Builder { mesh: Mesh::default(), flat, sides: if arrows > 4000 { 6 } else { 8 } }
+        Builder { mesh: Mesh::default(), flat, stretch: if flat { crate::aspect::get() } else { 1.0 }, sides: if arrows > 4000 { 6 } else { 8 } }
     }
 
     fn vertex(&mut self, p: [f64; 3], n: [f64; 3], value: f64) -> u32 {
         let k = (self.mesh.positions.len() / 3) as u32;
-        self.mesh.positions.extend(crate::origin::p32(p));
+        self.mesh.positions.extend(crate::origin::p32([p[0], p[1] / self.stretch, p[2]]));
         self.mesh.normals.extend(n.map(|c| c as f32));
         self.mesh.complex.extend([value as f32, 0.0, 0.0]);
         k
     }
 
-    /// 尾 `tail` から先 `tip` への矢印。`value` は色にする値、`size` は太さ・矢じりの大きさの基準（格子の間隔など）。
+    /// 尾 `tail` から先 `tip` への矢印（縦を伸ばした座標。[`Builder::lift`]）。`value` は色にする値、`size` は太さ・矢じりの大きさの基準（格子の間隔など）。
     ///
     /// 形: 太さの一定な軸（3D は筒、2D は帯）と、後ろが切れ込んだ矢じり（ダーツの形）。矢じりの長さは `size` の 0.34 倍で、
     /// 矢印が短いときは全長の 0.6 倍まで縮める（短い矢印でも、軸と矢じりがはっきり見えるように）
@@ -249,6 +254,11 @@ impl Builder {
         }
     }
 
+    /// 図の座標の点・向き → 縦を伸ばした座標
+    fn lift(&self, p: [f64; 3]) -> [f64; 3] {
+        [p[0], p[1] * self.stretch, p[2]]
+    }
+
     fn finish(mut self, range: Option<(f64, f64)>, count: usize) -> Arrows {
         // 小さな矢じりの頂点をまとめる粗い版は作らない
         self.mesh.keep_full = true;
@@ -267,7 +277,7 @@ pub fn field(progs: &[Program], rot: Option<[[f64; 3]; 3]>, dom: Domain, style: 
         // 2D 表示: 平面に固定した格子（間隔は画面の幅 / 本数を 1・2・5 × 10ⁿ に丸めたもの）の升の中心。
         // 範囲を動かしても矢印が泳がない（文書 10 の VW3）。縦の座標は断面の位置 c（SL8。今までは 0）
         let s = flat_step(dom, style.view, n);
-        let (xs, ys) = (lattice(dom.lo[0], dom.hi[0], s), lattice(dom.lo[1], dom.hi[1], s));
+        let (xs, ys) = (lattice(dom.lo[0], dom.hi[0], s[0]), lattice(dom.lo[1], dom.hi[1], s[1]));
         for &y in &ys {
             for &x in &xs {
                 pts[0].push(x);
@@ -275,7 +285,7 @@ pub fn field(progs: &[Program], rot: Option<[[f64; 3]; 3]>, dom: Domain, style: 
                 pts[2].push(style.plane_pos);
             }
         }
-        [s, s, s]
+        [s[0], s[1] * crate::aspect::get(), s[0]]
     } else {
         let step: [f64; 3] = [0, 1, 2].map(|a| (dom.hi[a] - dom.lo[a]) / n as f64);
         for k in 0..n {
@@ -320,7 +330,7 @@ pub fn field(progs: &[Program], rot: Option<[[f64; 3]; 3]>, dom: Domain, style: 
         if !m.is_finite() {
             continue;
         }
-        let c = [pts[0][k], pts[1][k], if style.flat { 0.0 } else { pts[2][k] }];
+        let c = b.lift([pts[0][k], pts[1][k], if style.flat { 0.0 } else { pts[2][k] }]);
         // 大きさが 0（最大の 10⁻⁹ 倍以下）の点は矢印を描かない（垂直な成分の色なら、垂直な成分があれば丸）
         if !(max > 0.0) || m <= 1e-9 * max {
             if normal_max > 0.0 && normals[k].is_finite() && normals[k].abs() > 1e-9 * normal_max {
@@ -331,7 +341,9 @@ pub fn field(progs: &[Program], rot: Option<[[f64; 3]; 3]>, dom: Domain, style: 
         // 最大の大きさの矢印が、格子の間隔の 0.9 倍、最小でも 0.3 倍（小さい矢印も見えるように。大きさの違いは色でも分かる）。
         // 長さをそろえるなら、全部 0.7 倍
         let l = if style.unit { 0.7 * cell } else { cell * (0.3 + 0.6 * m / max) };
-        let half = scale(vecs[k], 0.5 * l / m);
+        let v = b.lift(vecs[k]);
+        // 縦の倍率が 1 なら len(v) は m と同じ数
+        let half = scale(v, 0.5 * l / len(v));
         let value = if normal_max > 0.0 { normals[k] } else { m };
         b.arrow(sub(c, half), add(c, half), value, cell);
         min = min.min(m);
@@ -448,10 +460,16 @@ pub fn streamlines(
     progs: &[Program], rot: Option<[[f64; 3]; 3]>, dom: Domain, m: usize, flat: bool, view: f64, pos: f64, normal: bool,
 ) -> (Vec<f32>, Vec<f32>) {
     let m = m.clamp(1, 12);
-    let diag = len(sub(dom.hi, dom.lo));
+    // 縦の倍率（文書 25 の FV23a）: 縦を伸ばした座標で解く（弦の長さ・止める長さを画面の長さで決めるため。1 なら今までとビットまで同じ）
+    let up = if flat { crate::aspect::get() } else { 1.0 };
+    let diag = {
+        let d = sub(dom.hi, dom.lo);
+        len([d[0], d[1] * up, d[2]])
+    };
     let mut buf = [C::new(0.0, 0.0)];
     let normal_at = std::cell::Cell::new(0.0);
     let mut f = |_: f64, y: &[f64], dy: &mut [f64]| {
+        let y = [y[0], y[1] / up, y[2]];
         let p = [[y[0]], [y[1]], [if flat { pos } else { y[2] }]];
         let inputs: [&[f64]; 3] = [&p[0], &p[1], &p[2]];
         let mut v = [0.0; 3];
@@ -464,6 +482,7 @@ pub fn streamlines(
             None => v,
         };
         dy.copy_from_slice(&v);
+        dy[1] *= up;
         if flat {
             // 面に垂直な成分は、流す前に覚えておく（色にするとき）
             normal_at.set(v[2]);
@@ -481,8 +500,8 @@ pub fn streamlines(
     let mut dy = [0.0; 3];
     let starts: Vec<[f64; 3]> = if flat {
         let s = flat_step(dom, view, m);
-        let (xs, ys) = (lattice(dom.lo[0], dom.hi[0], s), lattice(dom.lo[1], dom.hi[1], s));
-        ys.iter().flat_map(|&y| xs.iter().map(move |&x| [x, y, 0.0])).collect()
+        let (xs, ys) = (lattice(dom.lo[0], dom.hi[0], s[0]), lattice(dom.lo[1], dom.hi[1], s[1]));
+        ys.iter().flat_map(|&y| xs.iter().map(move |&x| [x, y * up, 0.0])).collect()
     } else {
         let at = |a: usize, q: usize, n: usize| dom.lo[a] + (q as f64 + 0.5) / n as f64 * (dom.hi[a] - dom.lo[a]);
         (0..m).flat_map(|k| (0..m).flat_map(move |j| (0..m).map(move |i| [at(0, i, m), at(1, j, m), at(2, k, m)]))).collect()
@@ -500,10 +519,10 @@ pub fn streamlines(
             mags.push(f32::NAN);
         }
         for (_, y) in back.points.iter().rev().chain(fwd.points.iter().skip(1)) {
-            out.extend(crate::origin::p32([y[0], y[1], if flat { 0.0 } else { y[2] }]));
+            out.extend(crate::origin::p32([y[0], y[1] / up, if flat { 0.0 } else { y[2] }]));
             f(0.0, &y[..], &mut dy);
             // 表示範囲の端をわずかに出た最後の点は、1 つ前の値
-            let v = if normal && dy[0].is_finite() { normal_at.get() } else { len(dy) };
+            let v = if normal && dy[0].is_finite() { normal_at.get() } else { len([dy[0], dy[1] / up, dy[2]]) };
             let prev = mags.last().copied().filter(|p| p.is_finite()).unwrap_or(0.0);
             mags.push(if v.is_finite() { v as f32 } else { prev });
         }
@@ -544,6 +563,7 @@ fn stream_solve(f: &mut dyn FnMut(f64, &[f64], &mut [f64]), y0: &[f64], t1: f64,
 pub fn oriented(arrows: &[([f64; 3], [f64; 3], f64)], flat: bool) -> Arrows {
     let mut b = Builder::new(flat, arrows.len());
     for &(tail, tip, size) in arrows {
+        let (tail, tip) = (b.lift(tail), b.lift(tip));
         b.arrow(tail, tip, 0.0, size);
     }
     b.finish(None, arrows.len())
@@ -553,7 +573,7 @@ pub fn oriented(arrows: &[([f64; 3], [f64; 3], f64)], flat: bool) -> Arrows {
 pub fn vectors(vs: &[[f64; 3]], flat: bool, span: f64) -> Mesh {
     let mut b = Builder::new(flat, vs.len());
     for v in vs {
-        let tip = if flat { [v[0], v[1], 0.0] } else { *v };
+        let tip = b.lift(if flat { [v[0], v[1], 0.0] } else { *v });
         let length = len(tip);
         if length == 0.0 || !length.is_finite() || tip.iter().any(|&x| !(x as f32).is_finite()) {
             continue;
@@ -563,7 +583,7 @@ pub fn vectors(vs: &[[f64; 3]], flat: bool, span: f64) -> Mesh {
         let radius = 0.36 * height;
         let base = sub(tip, scale(d, height));
         b.mesh.edge_lines.extend(crate::origin::p32([0.0; 3]));
-        b.mesh.edge_lines.extend(crate::origin::p32(base));
+        b.mesh.edge_lines.extend(crate::origin::p32([base[0], base[1] / b.stretch, base[2]]));
         b.mesh.edge_lines.extend([f32::NAN; 3]);
         if flat {
             let side = scale([-d[1], d[0], 0.0], radius);

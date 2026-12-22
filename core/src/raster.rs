@@ -122,7 +122,8 @@ pub const MAX_SIDE: usize = 512;
 pub fn raster_size(rect: [f64; 4], view_px: (u32, u32), coarse: bool) -> (usize, usize) {
     let div = if coarse { 4.0 } else { 2.0 };
     let (vw, vh) = (view_px.0.max(1) as f64 / div, view_px.1.max(1) as f64 / div);
-    let (ww, wh) = ((rect[1] - rect[0]).abs(), (rect[3] - rect[2]).abs());
+    // 縦の倍率（文書 25 の FV23a）を掛けた長さで比べる（画素が、伸ばした後の画面で正方形になるように）
+    let (ww, wh) = ((rect[1] - rect[0]).abs(), (rect[3] - rect[2]).abs() * crate::aspect::get());
     // 画面の画素が平面で正方形でなくても（2D 表示は縦横の縮尺が違うことがある）、画像の画素は表示範囲の比で正方形にする。
     // 画面の画素の多いほうの向きに合わせて長さを決める
     let aspect = if ww > 0.0 && wh > 0.0 && ww.is_finite() && wh.is_finite() { ww / wh } else { vw / vh };

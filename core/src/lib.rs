@@ -15,6 +15,7 @@ pub mod adaptive;
 pub mod affine;
 pub mod apollonius;
 pub mod apparent;
+pub mod aspect;
 pub mod basin;
 pub(crate) mod belongs;
 pub mod bound;
@@ -6477,12 +6478,20 @@ struct FieldStyleReset;
 impl Drop for FieldStyleReset {
     fn drop(&mut self) {
         FIELD_STYLE.with(|f| f.set((0, false, 0, 0.0, true)));
+        aspect::set(1.0);
     }
 }
 
-/// 表示範囲の幅（2D は横と縦、3D は 3 つの軸の長いほう）
+/// 次の [`plot`] だけに効く、2D 表示の縦の倍率（文書 25 の FV23a。縦 1 目盛りが横の何倍の長さに映るか。[`aspect`]）
+#[wasm_bindgen]
+pub fn flat_aspect(a: f64) {
+    aspect::set(a);
+}
+
+/// 表示範囲の幅（2D は横と縦、3D は 3 つの軸の長いほう）。2D の縦は、縦の倍率（[`aspect`]）を掛けた長さ
 fn view_width(dom: mesh::Domain, flat: bool) -> f64 {
-    (0..if flat { 2 } else { 3 }).map(|a| dom.hi[a] - dom.lo[a]).fold(0.0, f64::max)
+    let up = |a: usize| if flat && a == 1 { aspect::get() } else { 1.0 };
+    (0..if flat { 2 } else { 3 }).map(|a| (dom.hi[a] - dom.lo[a]) * up(a)).fold(0.0, f64::max)
 }
 
 /// 向きの矢印（文書 11 の BD7）の (尾, 先, 太さの基準) を選ぶ。曲線の接線は線の上の矢じり（長さは表示範囲の幅の約 1/30）、
@@ -6825,7 +6834,7 @@ fn field_built(plot: &equation::Plot, ctx: &Ctx) -> Option<Built> {
         }
         equation::Plot::Arrows { vectors } => {
             let axes = if ctx.flat { 2 } else { 3 };
-            let span = (0..axes).map(|i| ctx.dom.hi[i] - ctx.dom.lo[i]).fold(0.0, f64::max);
+            let span = if axes == 2 { view_width(ctx.dom, true) } else { (0..axes).map(|i| ctx.dom.hi[i] - ctx.dom.lo[i]).fold(0.0, f64::max) };
             Some(Built { inner: field::vectors(vectors, ctx.flat, span), kind: plot.kind_label(), ..Default::default() })
         }
         equation::Plot::Oriented { samples } => {
