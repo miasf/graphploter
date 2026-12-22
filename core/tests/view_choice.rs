@@ -344,6 +344,22 @@ fn rational_or_not_is_decided_by_the_formula() {
 }
 
 #[test]
+fn products_and_shared_choices() {
+    let two = ["c∈[-1,2]", "d∈[-3,1]"];
+    // c d の角は 3, −1, −6, 2。c² + d は 0〜4 と −3〜1 の和
+    let s = any(&[two[0], two[1], "c d"], &["c", "d"]);
+    assert!(s.contains(r"-6\le ") && s.contains(r"\le 3") && !s.contains("標本"), "{s}");
+    let s = any(&[two[0], two[1], "c^(2)+d"], &["c", "d"]);
+    assert!(s.contains(r"-3\le ") && s.contains(r"\le 5"), "{s}");
+    // c d + c = c (d + 1) は、c が 2 か所にある。d + 1 は −2〜2 なので −4〜4。分けられないので標本
+    let s = any(&[two[0], two[1], "c d+c"], &["c", "d"]);
+    assert!(s.contains(r"-4\le ") && s.contains(r"\le 4") && s.contains("標本で確かめた範囲"), "{s}");
+    // 1/c は 0 の近くで限りが無く、−1〜1/2 の間は取らない
+    let s = any(&[two[0], "1/c"], &["c"]);
+    assert!(s.contains(r"-\infty<") && s.contains("∪"), "{s}");
+}
+
+#[test]
 fn values_with_gaps_and_finite_sets() {
     let s = any(&["c∈[0,1]∪[2,3]", "c^(2)"], &["c"]);
     assert!(s.contains(r"0\le c^{2}\le 9") && s.contains("[0, 1] ∪ [4, 9]"), "{s}");

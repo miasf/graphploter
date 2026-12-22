@@ -97,6 +97,9 @@ fn read(line: &str) -> Option<Spec> {
     }
     // 伸ばした数の集合 2ℤ+1・余りの集合は、今までの読み（隣に集合の演算か端だけがある ℤ・ℕ・ℚ なら、選ぶ集合）
     let chars: Vec<char> = right.chars().filter(|c| !c.is_whitespace()).collect();
+    if chars.contains(&'ℂ') {
+        return None;
+    }
     let beside = |k: Option<usize>| k.and_then(|k| chars.get(k)).is_none_or(|c| "∩∪∖()[]⦃⦄∣".contains(*c));
     if chars.iter().enumerate().any(|(k, c)| "ℤℕℚ".contains(*c) && !(beside(k.checked_sub(1)) && beside(Some(k + 1)))) {
         return None;
@@ -666,7 +669,7 @@ impl Choices {
             let (lo, hi) = (if p.span.lo.is_finite() { p.span.lo } else { p.span.hi.min(1e3) - 2e3 }, if p.span.hi.is_finite() { p.span.hi } else { p.span.lo.max(-1e3) + 2e3 });
             const N: usize = 2000;
             let xs: Vec<f64> = (1..N).map(|i| lo + (hi - lo) * i as f64 / N as f64).collect();
-            let ys: Vec<f64> = xs.iter().map(|v| at(*v)).collect();
+            let ys: Vec<f64> = score.along(&xs).into_iter().map(|v| sign * v).collect();
             for i in 0..xs.len() {
                 let up = |j: Option<&f64>| j.is_none_or(|y| !(*y > ys[i]));
                 if !ys[i].is_finite() || !up(i.checked_sub(1).and_then(|j| ys.get(j))) || !up(ys.get(i + 1)) {
@@ -831,11 +834,12 @@ impl Choices {
 
     /// 値の並び $(0.1, 0.4, 0.9)$（多ければ … と個数）
     fn list_tex(&self, x: &mut Expander) -> Result<String, String> {
+        let exact = matches!(self.rule, Rule::Rational | Rule::Irrational);
         if self.index.is_none() {
-            return Ok(pick_tex(&self.at(x, None)?));
+            return Ok(pick_tex(&self.at(x, None)?, exact));
         }
         let end = self.last.unwrap_or(i64::MAX).min(self.first + SHOWN - 1);
-        let items = (self.first..=end).map(|k| self.at(x, Some(k)).map(|p| pick_tex(&p))).collect::<Result<Vec<_>, _>>()?;
+        let items = (self.first..=end).map(|k| self.at(x, Some(k)).map(|p| pick_tex(&p, exact))).collect::<Result<Vec<_>, _>>()?;
         let rest = match self.last {
             Some(l) if l > end => format!(",\\dots\\right)\\ \\text{{（{} 個）}}", l - self.first + 1),
             None => ",\\dots\\right)".into(),
@@ -891,14 +895,14 @@ fn tex_name(name: &str) -> String {
     crate::ellipsis::tex_of(&Expr::Var(name.into()))
 }
 
-/// 値の LaTeX: 分数・√ の形はそのまま、ほかは数
-fn pick_tex(p: &Pick) -> String {
+/// 値の LaTeX: 有理数・無理数から選んだもの（`exact`）と、$\frac13$・$\sqrt2$ のような短い式は、式の形のまま。ほかは数
+fn pick_tex(p: &Pick, exact: bool) -> String {
     match &p.value {
         Expr::Num(_) | Expr::Tuple(_) => {
             let c: Vec<String> = p.at.iter().map(|v| short(*v)).collect();
             if let [one] = c.as_slice() { one.clone() } else { format!("\\left({}\\right)", c.join(",")) }
         }
-        e if e.node_count() <= 9 => crate::ellipsis::tex_of(e),
+        e if e.node_count() <= if exact { 9 } else { 3 } => crate::ellipsis::tex_of(e),
         _ => short(p.at[0]),
     }
 }
@@ -947,6 +951,13 @@ impl Score {
         let p = crate::eval::Program::compile_with(&e, vars, x.params).map_err(|e| format!("⚙ の関数 {f}: {}", e.replace('?', "")))?;
         crate::expand::note_params(p.used_params());
         Ok(Score(p))
+    }
+
+    /// 数直線の点の並びでの値
+    fn along(&self, xs: &[f64]) -> Vec<f64> {
+        let mut out = vec![f64::NAN; xs.len()];
+        self.0.eval_batch_real(&[xs], &mut out);
+        out
     }
 
     fn at(&self, p: &[f64]) -> f64 {
@@ -1064,7 +1075,11 @@ fn value(x: &mut Expander, claim: &Claim, of: &Use) -> Result<Option<Val>, Strin
     }
     let Some(index) = of.index else {
         let Some(last) = c.last else { return Err(format!("{} の番号には終わりが無いので、並びにできません（{}_1 のように番号を付けてください）", shown_name(&c.name), shown_name(&c.name))) };
-        let items = (c.first..=last).map(|k| one(x, &c, Some(k))).collect::<Result<Vec<_>, _>>()?;
+        let mut items: Vec<Expr> = Vec::new();
+        items.try_reserve_exact((last - c.first + 1) as usize).map_err(|_| "選んだ元が多すぎて、並びにできません")?;
+        for k in c.first..=last {
+            items.push(one(x, &c, Some(k))?);
+        }
         return Ok(Some(Val::S(Expr::List(items))));
     };
     // 決めていない n は、番号の終わり（分割の点 x_n と同じ）
