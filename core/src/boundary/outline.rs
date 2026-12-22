@@ -54,6 +54,8 @@ struct Special {
     undefined: Vec<usize>,
     /// ニュートン法で寄せてよい（零点の候補だけから来た点）
     refine: bool,
+    /// 2 本の線のちょうど上へ詰めた点（[`meet`]。まとめるとき、この点の位置を使う。#386）
+    exact: bool,
 }
 
 fn sub(a: P, b: P) -> P {
@@ -149,6 +151,24 @@ pub fn shortest(a: f64, b: f64) -> f64 {
     mid
 }
 
+/// 区間 [l, h]（0 < l ≤ h）に入る分数の、いちばん小さい分母（連分数。1000 を超えたら 1001 以上の数）
+fn smallest_denominator(l: f64, h: f64) -> f64 {
+    // いちばん簡単な分数 (分子, 分母)
+    fn simplest(l: f64, h: f64, depth: u32) -> (f64, f64) {
+        let a = l.floor();
+        if a == l || a + 1.0 <= h {
+            return (l.ceil(), 1.0);
+        }
+        if depth == 0 {
+            return (f64::INFINITY, f64::INFINITY);
+        }
+        let (p, q) = simplest(1.0 / (h - a), 1.0 / (l - a), depth - 1);
+        (a * p + q, p)
+    }
+    let q = simplest(l, h, 16).1;
+    if q.is_finite() { q } else { 1001.0 }
+}
+
 /// 挟んだ区間 [lo, hi] の中の、簡単な数（[`snap_jumps`] の説明）。`size` は表示範囲の対角線
 pub fn snap_between(lo: f64, hi: f64, size: f64) -> f64 {
     let w = 1e-12 * size;
@@ -157,7 +177,11 @@ pub fn snap_between(lo: f64, hi: f64, size: f64) -> f64 {
     if l <= 0.0 && 0.0 <= h {
         return 0.0;
     }
-    for q in 1..=1000u32 {
+    // 分母は、区間（計算の丸めの分だけ広げる）に入る分数のうち、いちばん小さいものから試す（1 から順に試すと、分数でない座標で
+    // いつも 1000 回回り、段差の線の時間の半分を占めた。#380）
+    let (a, b) = (l.abs().min(h.abs()), l.abs().max(h.abs()));
+    let q0 = smallest_denominator((a - 1e-3 * (b - a)).max(f64::MIN_POSITIVE), b + 1e-3 * (b - a));
+    for q in (q0.min(1001.0) as u32).max(1)..=1000 {
         let r = (mid * f64::from(q)).round() / f64::from(q);
         if l <= r && r <= h {
             return r;
@@ -204,8 +228,341 @@ fn onto_zero_along(scene: &SetScene, p: P, tangent: P, window: f64) -> P {
     p
 }
 
-/// 段差・定義域の縁の点を、飛ぶ所のちょうど上に寄せる（モジュールの説明）。挟めなければ元の点
+/// 原子の値の種類（負・0・正・定義されない）
+fn class(v: f64) -> u8 {
+    if !v.is_finite() {
+        3
+    } else if v < 0.0 {
+        0
+    } else if v == 0.0 {
+        1
+    } else {
+        2
+    }
+}
+
+/// 点 p から向き `tangent` に ±`window` の中で、ほかの原子（`own` 以外）が段差で種類を変える所のうち、いちばん近い点（#386）。
+/// 続いて変わる原子（零点の線）は見ない。線の種類の変わり目が、ほかの原子の段差の線との交点のとき、そのちょうど上へ寄せるのに使う
+fn onto_step_along(scene: &SetScene, own: usize, p: P, tangent: P, window: f64) -> Option<P> {
+    let len = tangent[0].hypot(tangent[1]);
+    if !(len > 0.0) {
+        return None;
+    }
+    let t = [tangent[0] / len * window, tangent[1] / len * window, 0.0];
+    let ends = [sub(p, t), [p[0] + t[0], p[1] + t[1], 0.0]];
+    let mut best: Option<(f64, P)> = None;
+    for j in (0..scene.atoms.len()).filter(|&j| j != own && !scene.relative.contains(&j)) {
+        let (mut a, mut b) = (ends[0], ends[1]);
+        let v = atom_values_at(scene, j, &ends);
+        let (mut va, mut vb) = (v[0], v[1]);
+        if class(va) == class(vb) {
+            continue;
+        }
+        for _ in 0..64 {
+            let m = lerp(a, b, 0.5);
+            let vm = atom_values_at(scene, j, &[m])[0];
+            if class(vm) == class(va) {
+                (a, va) = (m, vm);
+            } else {
+                (b, vb) = (m, vm);
+            }
+        }
+        if va.is_finite() && vb.is_finite() && (va - vb).abs() <= scene.eps[j] {
+            continue;
+        }
+        let d = dist(a, p);
+        if best.is_none_or(|(e, _)| d < e) {
+            best = Some((d, [snap_between(a[0], b[0], scene.size), snap_between(a[1], b[1], scene.size), 0.0]));
+        }
+    }
+    best.map(|(_, q)| q)
+}
+
+/// 零点の線（NaN で区切った点の列）から、段差のある原子の、値が続いて 0 を通る線分だけを残す（#386）。
+///
+/// ちょうど 0 になる面積のある所（$\lfloor x\rfloor+\lfloor y\rfloor-1$ の升）の縁は、零点の線としても出る。角を斜めに切ったままなので、
+/// 段差の線（[`Cand::Jump`]。[`sharpen`]）と食い違う短い線と、位置のずれた変わり目が残る。中点の値と、両側へ δ・δ/100 だけ離れた値の差を比べ、
+/// 差が δ とともに小さくならない（飛んでいる・ちょうど 0 が続く）線分と点を除く（値そのものを比べると、マスほどの小さな円の、
+/// 円から離れた弦も除いてしまう）
+fn drop_steps_from_zero(scene: &SetScene, k: usize, raw: &[f32], delta: f64) -> Vec<f32> {
+    let pt = |c: &[f32]| (c[0].is_finite() && c[1].is_finite()).then(|| [crate::origin::abs64(c[0], 0), crate::origin::abs64(c[1], 1), 0.0]);
+    let raw3: Vec<&[f32]> = raw.chunks_exact(3).collect();
+    let pts: Vec<Option<P>> = raw3.iter().map(|c| pt(c)).collect();
+    // (始めの番号, 終わりの番号)。続きの無い点は同じ番号
+    let mut segs: Vec<(usize, usize)> = Vec::new();
+    for i in 0..pts.len() {
+        if pts[i].is_none() {
+            continue;
+        }
+        if i + 1 < pts.len() && pts[i + 1].is_some() {
+            segs.push((i, i + 1));
+        } else if i == 0 || pts[i - 1].is_none() {
+            segs.push((i, i));
+        }
+    }
+    let mut probes: Vec<P> = Vec::with_capacity(9 * segs.len());
+    for &(i, j) in &segs {
+        let (Some(a), Some(b)) = (pts[i], pts[j]) else { continue };
+        let m = lerp(a, b, 0.5);
+        let n = unit(sub(b, a)).map_or([1.0, 0.0, 0.0], |d| [-d[1], d[0], 0.0]);
+        // 点なら、縦と横の両方
+        let t = if i == j { [-n[1], n[0], 0.0] } else { n };
+        probes.push(m);
+        for w in [delta, 1e-2 * delta] {
+            for (d, s) in [(n, 1.0), (n, -1.0), (t, 1.0), (t, -1.0)] {
+                probes.push([m[0] + s * w * d[0], m[1] + s * w * d[1], 0.0]);
+            }
+        }
+    }
+    let v = atom_values_at(scene, k, &probes);
+    let mut out = Vec::with_capacity(raw.len());
+    for (s, &(i, j)) in segs.iter().enumerate() {
+        let w = &v[9 * s..9 * s + 9];
+        let gap = |r: std::ops::Range<usize>| w[r].iter().fold(0.0f64, |m, x| m.max((x - w[0]).abs()));
+        let (far, near) = (gap(1..5), gap(5..9));
+        if near > 0.0 && near < 0.5 * far {
+            if !out.is_empty() {
+                out.extend_from_slice(&[f32::NAN; 3]);
+            }
+            out.extend_from_slice(raw3[i]);
+            if i != j {
+                out.extend_from_slice(raw3[j]);
+            }
+        }
+    }
+    out
+}
+
+/// 2 本の線（原子 `ka` の、点 `c` から向き −`da` へ伸びる線と、原子 `kb` の、向き −`db` へ伸びる線）が出会う点を、丸めの程度まで詰める（#386）。
+///
+/// 出会う点の見積もり c から、線に沿って ρ・2ρ だけ戻った所で、線をまたぐ向きに二分法で線の上の点を 2 つずつ取り、それを通る 2 本の直線の交点を
+/// 次の見積もりにする。ρ をマスの 0.3 倍から 10⁻⁶ 倍まで縮める（曲がった線でも、直線とのずれは ρ² で減る）。
+/// 線が見つからない・2 本がほとんど同じ向き（なめらかな線の途中）なら `None`。最後の ρ（マスの 10⁻⁶ 倍）でも両方の線が見つかるので、
+/// 見つかった点は本当に 2 本の線の端（か交点）。戻り値は (点, 1 本目の線が点へ来る向き, 2 本目の線が点へ来る向き)
+fn meet(scene: &SetScene, a: (usize, P), b: (usize, P), c: P, cell: f64) -> Option<(P, P, P)> {
+    // 曲がった線と粗い格子では、初めの見積もりのずれが大きい。線をまたぐ幅（ρ に掛ける）は、初めの 1 回だけ広げてもう 1 度試す
+    [0.3, 0.55].iter().find_map(|&first| meet_from(scene, a, b, c, cell, first))
+}
+
+/// [`meet`] の 1 回分（`first` は、初めの ρ で線をまたぐ幅）
+fn meet_from(scene: &SetScene, (ka, mut da): (usize, P), (kb, mut db): (usize, P), mut c: P, cell: f64, first: f64) -> Option<(P, P, P)> {
+    let start = c;
+    for u in [0.3, 0.05, 5e-3, 1e-4, 1e-6] {
+        let rho = u * cell;
+        // 浮動小数点数で線を分けられる幅まで
+        if u < 0.3 && rho < 1e-11 * scene.size.max(c[0].abs()).max(c[1].abs()) {
+            break;
+        }
+        // 線をまたぐ組（ρ・2ρ だけ戻った 2 か所の両側）。またいでいなければ、二分法の前に諦める
+        let w = if u == 0.3 { first } else { 0.3 } * rho;
+        let across = |k: usize, d: P| {
+            let ends = [1.0, 2.0].map(|s| {
+                let q = lerp(c, sub(c, d), rho * s);
+                [[q[0] + d[1] * w, q[1] - d[0] * w, 0.0], [q[0] - d[1] * w, q[1] + d[0] * w, 0.0]]
+            });
+            let v = atom_values_at(scene, k, &[ends[0][0], ends[1][0], ends[0][1], ends[1][1]]);
+            (class(v[0]) != class(v[2]) && class(v[1]) != class(v[3])).then_some((ends, [class(v[0]), class(v[1])]))
+        };
+        let (ea, eb) = (across(ka, da)?, across(kb, db)?);
+        // 途中の ρ では、次の幅（1/100）より細かければよい
+        let rounds = if u == 1e-6 { 36 } else { 16 };
+        let line = |k: usize, d: &mut P, (mut ends, side): ([[P; 2]; 2], [u8; 2])| -> P {
+            for _ in 0..rounds {
+                let mids = [lerp(ends[0][0], ends[0][1], 0.5), lerp(ends[1][0], ends[1][1], 0.5)];
+                let vm = atom_values_at(scene, k, &mids);
+                for s in 0..2 {
+                    ends[s][usize::from(class(vm[s]) != side[s])] = mids[s];
+                }
+            }
+            let (p1, p2) = (lerp(ends[0][0], ends[0][1], 0.5), lerp(ends[1][0], ends[1][1], 0.5));
+            *d = lerp([0.0; 3], sub(p1, p2), 1.0 / dist(p1, p2));
+            p1
+        };
+        let (pa, pb) = (line(ka, &mut da, ea), line(kb, &mut db, eb));
+        let next = cross_at(pa, da, pb, db)?;
+        if !(dist(next, c) <= rho) || dist(next, start) > cell {
+            return None;
+        }
+        c = next;
+    }
+    Some(([snap_between(c[0], c[0], scene.size), snap_between(c[1], c[1], scene.size), 0.0], da, db))
+}
+
+/// 2 本の直線（点と単位の向き）の交点。ほとんど同じ向きなら `None`
+fn cross_at(p: P, d: P, q: P, e: P) -> Option<P> {
+    let den = d[0] * e[1] - d[1] * e[0];
+    if !(den.abs() > 0.05) {
+        return None;
+    }
+    let w = sub(q, p);
+    let t = (w[0] * e[1] - w[1] * e[0]) / den;
+    Some([p[0] + d[0] * t, p[1] + d[1] * t, 0.0])
+}
+
+/// 単位の向き（長さが 0 なら `None`）
+fn unit(d: P) -> Option<P> {
+    let len = d[0].hypot(d[1]);
+    (len > 0.0 && len.is_finite()).then(|| [d[0] / len, d[1] / len, 0.0])
+}
+
+/// 段差の線（原子 `k`）の折れ線に、角を足す（#386）。
+///
+/// 段差の線はマスごとに、マスの辺の上の飛ぶ所 2 つを線分で結んで作るので、角のあるマスでは角を斜めに切る。その線分の中点は段差の線の上に無く、
+/// 種類の変わり目も角からマスの大きさほどずれて、印の位置と真偽が違っていた。向きが曲がる線分ごとに、両隣の線の向き（隣も角を切った線分なら、座標軸の向き。
+/// 折れ線の端なら、そこでの勾配に直角な向き＝零点の線の向き）から角を見つけ（[`meet`]）、線分の間に頂点として入れる。
+/// 戻り値は、折れ線の頂点ごとに角かどうか
+fn sharpen(scene: &SetScene, k: usize, line: &mut Vec<P>, tol: f64, cell: f64) -> Vec<bool> {
+    let n = line.len() - 1;
+    let closed = n > 2 && dist(line[0], line[n]) <= tol;
+    let dirs: Vec<Option<P>> = (0..n).map(|i| unit(sub(line[i + 1], line[i]))).collect();
+    // 端の点（零点の線とつながる所）の、零点の線の向き
+    let along_zero = |p: P| -> Option<P> {
+        let h = 1e-4 * cell;
+        let v = atom_values_at(scene, k, &[[p[0] + h, p[1], 0.0], [p[0] - h, p[1], 0.0], [p[0], p[1] + h, 0.0], [p[0], p[1] - h, 0.0]]);
+        unit([-(v[2] - v[3]), v[0] - v[1], 0.0])
+    };
+    let mut out = vec![line[0]];
+    let mut flags = vec![false];
+    let mut wrapped: Option<P> = None;
+    for i in 0..n {
+        let (a, b) = (line[i], line[i + 1]);
+        let before = if i > 0 { dirs[i - 1] } else if closed { dirs[n - 1] } else { None };
+        let after = if i + 1 < n { dirs[i + 1] } else if closed { dirs[0] } else { None };
+        // 角を切った線分では、両隣との曲がりの和が角の大きさなので、大きいほうは角の半分より大きい。なめらかな線の曲がり（円で 1 マス/半径）は
+        // 小さいので、試さない
+        let bent = |d: Option<P>| match (d, dirs[i]) {
+            (Some(d), Some(e)) => (d[0] * e[1] - d[1] * e[0]).abs() > 0.12 || d[0] * e[0] + d[1] * e[1] < 0.0,
+            _ => false,
+        };
+        let mut corner = None;
+        if bent(before) || bent(after) || (!closed && (i == 0 || i + 1 == n)) {
+            const AXES: [P; 2] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+            let first = [before.or_else(|| along_zero(a)), Some(AXES[0]), Some(AXES[1])];
+            let second = [after.or_else(|| along_zero(b)), Some(AXES[1]), Some(AXES[0])];
+            corner = first.iter().zip(&second).find_map(|(d, e)| {
+                let (d, e) = ((*d)?, (*e)?);
+                let c = cross_at(a, d, b, e)?;
+                if dist(c, a) > 1.5 * cell.max(dist(a, b)) || dist(c, b) > 1.5 * cell.max(dist(a, b)) {
+                    return None;
+                }
+                // 線は a（b）の側から角へ来る。角が a の上なら、前の線分の向き
+                let toward = |from: P, d: P, hint: P| {
+                    let s = sub(c, from);
+                    let u = d[0] * s[0] + d[1] * s[1];
+                    let u = if u.abs() > 1e-6 * cell { u } else { d[0] * hint[0] + d[1] * hint[1] };
+                    if u < 0.0 { [-d[0], -d[1], 0.0] } else { d }
+                };
+                let hint = |d: Option<P>, s: f64| d.map_or([0.0; 3], |d| [s * d[0], s * d[1], 0.0]);
+                let (c, da, db) = meet(scene, (k, toward(a, d, hint(before, 1.0))), (k, toward(b, e, hint(after, -1.0))), c, cell)?;
+                // a は 1 本目の線、b は 2 本目の線の上（角の少し手前の、まっすぐな線分を、角へ行って戻る形にしない）
+                let along = |p: P, d: P| {
+                    let s = sub(c, p);
+                    let len = dist(c, p);
+                    len <= tol || s[0] * d[0] + s[1] * d[1] > 0.9 * len
+                };
+                (along(a, da) && along(b, db)).then_some(c)
+            });
+        }
+        if let Some(c) = corner {
+            if dist(c, a) <= tol {
+                *out.last_mut().unwrap_or(&mut line[0]) = c;
+                if let Some(f) = flags.last_mut() {
+                    *f = true;
+                }
+                if i == 0 && closed {
+                    wrapped = Some(c);
+                }
+            } else {
+                out.push(c);
+                flags.push(true);
+            }
+            if dist(c, b) <= tol {
+                if i + 1 == n && closed {
+                    out[0] = c;
+                    flags[0] = true;
+                }
+                continue;
+            }
+        }
+        out.push(b);
+        flags.push(false);
+    }
+    if let Some(c) = wrapped {
+        let last = out.len() - 1;
+        out[last] = c;
+        flags[last] = true;
+    }
+    // 開いた折れ線の端の線分のうち、端の点が線の上に無いもの（ちょうど 0 の升との境は段差の線にならず、そこへ斜めに出た切れ端）は除く。
+    // その境は、ちょうど 0 の所の縁の線（[`mesh::zero_region_edge_2d`]）が角まで描く
+    if !closed {
+        let w = 0.02 * cell;
+        let off = |p: P| {
+            let v = atom_values_at(scene, k, &[p, [p[0] + w, p[1], 0.0], [p[0] - w, p[1], 0.0], [p[0], p[1] + w, 0.0], [p[0], p[1] - w, 0.0]]);
+            v.iter().all(|&x| class(x) == class(v[0]))
+        };
+        if off(line[n]) {
+            out.pop();
+            flags.pop();
+        }
+        if !out.is_empty() && off(line[0]) {
+            out.remove(0);
+            flags.remove(0);
+        }
+    }
+    *line = out;
+    flags
+}
+
+/// 同じ原子の段差の線が、ほかの折れ線の角 `points` を通る所に、頂点を入れる（#386。3 本の線が出会う角で、まっすぐ通る線を角で分ける。
+/// 分けないと、角までの部分だけが重なる線分が、重なると見なされずに 2 重に引かれる）。頂点が近ければ、頂点を角へ寄せる
+fn split_at(line: &mut Vec<P>, flags: &mut Vec<bool>, points: &[P], cell: f64) {
+    let near = 1e-3 * cell;
+    let (mut out, mut marks) = (vec![line[0]], vec![flags[0]]);
+    for i in 0..line.len() - 1 {
+        let (a, b) = (line[i], line[i + 1]);
+        let mut inner: Vec<P> = points.iter().copied().filter(|&p| dist(p, a) > near && dist(p, b) > near && segment_dist(p, a, b) <= near).collect();
+        inner.sort_by(|p, q| dist(*p, a).total_cmp(&dist(*q, a)));
+        inner.dedup_by(|p, q| dist(*p, *q) <= near);
+        marks.extend(inner.iter().map(|_| false));
+        out.extend(inner);
+        out.push(b);
+        marks.push(flags[i + 1]);
+    }
+    for (v, f) in out.iter_mut().zip(&marks) {
+        if let (false, Some(p)) = (*f, points.iter().find(|p| dist(**p, *v) <= near)) {
+            *v = *p;
+        }
+    }
+    (*line, *flags) = (out, marks);
+}
+
+/// 段差・定義域の縁の点を、飛ぶ所のちょうど上に寄せる（モジュールの説明）。挟めなければ元の点。
+///
+/// 線をまたぐ幅は δ の 10⁻³ 倍・0.03 倍・1 倍の順に広げ、初めに挟めたものを使う（#386。角のすぐ手前では、δ だけ離れた点がもう 1 本の線をまたいで、
+/// そちらの線の上へ寄ってしまう）
 pub(super) fn snap_jumps(scene: &SetScene, k: usize, pts: &[P], normals: &[P], delta: f64) -> Vec<P> {
+    let mut out = pts.to_vec();
+    let mut todo: Vec<usize> = (0..pts.len()).collect();
+    for w in [1e-3 * delta, 0.03 * delta, delta] {
+        let (p, n): (Vec<P>, Vec<P>) = todo.iter().map(|&i| (pts[i], normals[i])).unzip();
+        let got = snap_within(scene, k, &p, &n, w);
+        let mut rest = Vec::new();
+        for (&i, q) in todo.iter().zip(got) {
+            match q {
+                Some(q) => out[i] = q,
+                None => rest.push(i),
+            }
+        }
+        todo = rest;
+        if todo.is_empty() {
+            break;
+        }
+    }
+    out
+}
+
+/// [`snap_jumps`] の 1 つの幅（挟めなければ `None`）
+fn snap_within(scene: &SetScene, k: usize, pts: &[P], normals: &[P], delta: f64) -> Vec<Option<P>> {
     let n = pts.len();
     let mut a: Vec<P> = (0..n).map(|i| lerp(pts[i], sub(pts[i], normals[i]), delta)).collect();
     let mut b: Vec<P> = (0..n).map(|i| lerp(pts[i], [pts[i][0] + normals[i][0], pts[i][1] + normals[i][1], pts[i][2] + normals[i][2]], delta)).collect();
@@ -230,9 +587,9 @@ pub(super) fn snap_jumps(scene: &SetScene, k: usize, pts: &[P], normals: &[P], d
     // x = 2/3 の 1 つ先の浮動小数点数のことがある）。対角線の 10⁻¹² 倍だけ広げた幅の中に、分母が 1000 までの分数（0・整数も）か
     // 有効数字 6 桁までの小数があれば、そこに寄せる。無ければ、挟んだ区間の中のいちばん短い小数
     let snap = |lo: f64, hi: f64| snap_between(lo, hi, scene.size);
-    let mut out = pts.to_vec();
+    let mut out = vec![None; n];
     for &i in &active {
-        out[i] = [snap(a[i][0], b[i][0]), snap(a[i][1], b[i][1]), 0.0];
+        out[i] = Some([snap(a[i][0], b[i][0]), snap(a[i][1], b[i][1]), 0.0]);
     }
     out
 }
@@ -500,6 +857,10 @@ fn touches_on_lines(scene: &SetScene, cand: Cand, lines: &[Vec<P>], cell: f64) -
                 if !(at(j, pt).abs() <= eps && on_k) || out.iter().any(|o| o.1 == j && dist(o.0, pt) <= 1e-3 * cell) {
                     continue;
                 }
+                // 段差のある原子の、ちょうど 0 が続く所（升の中）は、触れる点ではない（#386）
+                if scene.nudged.get(j).is_some_and(Option::is_some) && [-1e-3, 1e-3].iter().any(|u| at(j, onto(path(s + u * cell))) == 0.0) {
+                    continue;
+                }
                 let segs = if s.abs() <= 1e-6 * cell { vec![v - 1, v] } else if s < 0.0 { vec![v - 1] } else { vec![v] };
                 out.push((pt, j, (li, segs)));
                 if out.len() >= MAX_TOUCHES {
@@ -533,6 +894,10 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
     let mut drawn = Drawn { size: 2.0 * cell, cells: Default::default() };
     let dup_tol = 1e-3 * cell;
     let mut solid_elsewhere = false;
+    // 段差のある原子があるか
+    let stepped = scene.nudged.iter().any(Option::is_some);
+    // 角の 2 本の線の番号（候補の番号と重ならない）
+    let mut arm_ids = 5 * n_atoms;
     let push = |buf: &mut Vec<f32>, pts: &[P]| {
         if pts.len() < 2 {
             return;
@@ -549,21 +914,55 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
             continue;
         }
         let g = &scene.atoms[k].g;
-        let zero = mesh::implicit_curve_2d(g, dom, res).positions;
-        let (poles, steps) = mesh::jump_curve_2d(g, dom, res);
+        let own_steps = scene.nudged.get(k).is_some_and(Option::is_some);
+        let mut zero = mesh::implicit_curve_2d(g, dom, res).positions;
+        if own_steps {
+            zero = drop_steps_from_zero(scene, k, &zero, delta);
+        }
+        let (poles, mut steps) = mesh::jump_curve_2d(g, dom, res);
         let edges = mesh::domain_edge_2d(g, dom, res);
-        let flats = mesh::zero_region_edge_2d(g, dom, res);
+        // 段差のある原子（floor など）は、g < 0 の縁と g ≤ 0 の縁の飛ぶ線（#386。[`mesh::step_edges_2d`]）。ほかは、飛ぶ線と、ちょうど 0 の所の縁
+        let flats = if own_steps {
+            let [below, upto] = mesh::step_edges_2d(g, dom, res, scene.eps[k]);
+            steps = below;
+            upto
+        } else {
+            mesh::zero_region_edge_2d(g, dom, res)
+        };
         // 零点の線は最後（ちょうど 0 の帯の縁は、零点の線としても出るが、点の上の値は飛ぶ所の側の候補のほうが正しい。重なる線は先に引いたほうを使う）
         let cands = [(poles, Cand::Pole(k)), (steps, Cand::Jump(k)), (edges, Cand::Jump(k)), (flats, Cand::Jump(k)), (zero, Cand::Zero(k))];
-        for (t, (raw, cand)) in cands.into_iter().enumerate() {
+        // つないだ折れ線・孤立した点・段差と定義域の縁の線の角（頂点ごと。#386）
+        let mut chained: Vec<(Vec<Vec<P>>, Vec<P>, Vec<Vec<bool>>)> = cands
+            .iter()
+            .map(|(raw, cand)| {
+                let (mut lines, dots) = chain(raw, tol);
+                let flags: Vec<Vec<bool>> = match cand {
+                    Cand::Jump(_) => lines.iter_mut().map(|line| sharpen(scene, k, line, tol, cell)).collect(),
+                    _ => lines.iter().map(|line| vec![false; line.len()]).collect(),
+                };
+                lines.retain(|line| line.len() > 1);
+                (lines, dots, flags.into_iter().filter(|f| f.len() > 1).collect())
+            })
+            .collect();
+        if own_steps {
+            let mut points: Vec<P> = Vec::new();
+            for (lines, _, flags) in &chained {
+                points.extend(lines.iter().flatten().zip(flags.iter().flatten()).filter(|(_, f)| **f).map(|(p, _)| *p));
+            }
+            for (t, (lines, _, flags)) in chained.iter_mut().enumerate() {
+                if matches!(cands[t].1, Cand::Jump(_)) && !points.is_empty() {
+                    lines.iter_mut().zip(flags).for_each(|(line, f)| split_at(line, f, &points, cell));
+                }
+            }
+        }
+        for (t, ((raw, cand), (mut lines, dots, mut corners))) in cands.into_iter().zip(chained).enumerate() {
             if raw.is_empty() {
                 continue;
             }
             let src = Source { cand, id: 5 * k + t };
-            let (mut lines, dots) = chain(&raw, tol);
             if matches!(cand, Cand::Zero(_)) {
                 for p in dots {
-                    specials.push(Special { p, arms: Vec::new(), zero: vec![k], undefined: Vec::new(), refine: true });
+                    specials.push(Special { p, arms: Vec::new(), zero: vec![k], undefined: Vec::new(), refine: true, exact: false });
                 }
             }
             // 線分ごとの中点・法線（全部の折れ線をまとめて 1 回で調べる）
@@ -577,8 +976,16 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
                 normals.extend(n);
             }
             let probe = |pts: &[P], ns: &[P]| -> Vec<super::Triple> {
-                let pts = if matches!(cand, Cand::Jump(_)) { snap_jumps(scene, k, pts, ns, delta) } else { pts.to_vec() };
-                scene.triples(cand, &pts, ns, delta)
+                let pts = match cand {
+                    Cand::Jump(_) => snap_jumps(scene, k, pts, ns, delta),
+                    // ほかの原子の段差が同じ線の上にあることがある（⌈y⌉ と y ≥ −2 の y = −2）。線の点（f32）のずれで段差のどちらの値になるかが
+                    // 変わらないように、零点のちょうど上へ寄せる（#386）
+                    Cand::Zero(_) if stepped => scene.onto_zero(k, pts),
+                    _ => pts.to_vec(),
+                };
+                // 段差の線の点は飛ぶ所のちょうど上なので、側の点はすぐ隣でよい（#386。角のすぐ手前でもう 1 本の線をまたがない）
+                let d = if matches!(cand, Cand::Jump(_)) { 1e-3 * delta } else { delta };
+                scene.triples(cand, &pts, ns, d)
             };
             let triples = probe(&mids, &normals);
             let mut kinds: Vec<EdgeKind> = triples.iter().map(|t| t.kind()).collect();
@@ -593,6 +1000,10 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
                     line.pop();
                     line.rotate_left(r);
                     line.push(line[0]);
+                    let c = &mut corners[li];
+                    c.pop();
+                    c.rotate_left(r);
+                    c.push(c[0]);
                     kinds[s0..s0 + ns].rotate_left(r);
                     mids[s0..s0 + ns].rotate_left(r);
                     normals[s0..s0 + ns].rotate_left(r);
@@ -604,6 +1015,21 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
                 solid_zero[k] |= kinds.iter().any(|&kd| is_solid(kd));
             } else if kinds.iter().any(|&kd| is_solid(kd)) {
                 solid_elsewhere = true;
+            }
+            // 角の印（#386）: 角の点の真偽と、来ている 2 本の線の種類で決める。直線の途中の変わり目と違い、2 本は別の線として数える
+            // （実線と破線が出会う角は、入るなら黒丸・入らないなら白丸）
+            for (li, line) in lines.iter().enumerate() {
+                let (s0, ns) = (starts[li], line.len() - 1);
+                let closed = ns > 2 && dist(line[0], line[ns]) <= tol;
+                for v in (0..ns).filter(|&v| corners[li][v] && (v > 0 || closed)) {
+                    let (l, r) = (kinds[s0 + if v > 0 { v - 1 } else { ns - 1 }], kinds[s0 + v]);
+                    if !is_boundary(l) && !is_boundary(r) {
+                        continue;
+                    }
+                    arm_ids += 2;
+                    let zero = scene.atoms_zero_at(line[v]);
+                    specials.push(Special { p: line[v], arms: vec![(arm_ids, l), (arm_ids + 1, r)], zero, undefined: Vec::new(), refine: false, exact: true });
+                }
             }
             // 変わり目: (折れ線, 線分 i と i+1 の間, lo, hi, 左の種類, 右の種類)
             let mut trans: Vec<(usize, usize, f64, f64, EdgeKind, EdgeKind)> = Vec::new();
@@ -652,12 +1078,28 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
                 } else {
                     cuts_at[s0 + i + 1].push((s - 0.5, right));
                 }
+                // 角での変わり目は、角の印で済んでいる（#386）
+                if corners[li][i + 1] && dist(p, lines[li][i + 1]) <= 1e-6 * cell {
+                    continue;
+                }
+                let n = path(li, i, s).1;
+                let tangent = [-n[1], n[0], 0.0];
+                // ほかの原子の段差の線との交点（#386）なら、そのちょうど上
+                let step = onto_step_along(scene, k, p, tangent, 1e-3 * cell);
                 let pz = if matches!(cand, Cand::Jump(_)) {
-                    let n = path(li, i, s).1;
                     let on = snap_jumps(scene, k, &[p], &[n], delta)[0];
-                    onto_zero_along(scene, on, [-n[1], n[0], 0.0], 1e-3 * cell)
+                    match step {
+                        Some(q) => snap_jumps(scene, k, &[q], &[n], delta)[0],
+                        None => onto_zero_along(scene, on, tangent, 1e-3 * cell),
+                    }
                 } else {
-                    p
+                    // 零点の線の上に寄せながら
+                    step.map_or(p, |q| {
+                        (0..3).fold(q, |q, _| {
+                            let on = newton(scene, q, &[k], cell).0;
+                            onto_step_along(scene, k, on, tangent, 1e-3 * cell).unwrap_or(on)
+                        })
+                    })
                 };
                 let mut zero = scene.atoms_zero_at(pz);
                 let mut undefined = Vec::new();
@@ -675,7 +1117,8 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
                     arms: vec![(src.id, left), (src.id, right)],
                     zero,
                     undefined,
-                    refine: matches!(cand, Cand::Zero(_)),
+                    refine: matches!(cand, Cand::Zero(_)) && step.is_none(),
+                    exact: false,
                 });
             }
             // 線の上で、ほかの原子が符号を変えずに 0 に触れる点（#373）
@@ -693,10 +1136,10 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
                     undefined.push(k);
                 }
                 let arms = seg.1.iter().map(|&i| (src.id, kinds[s0 + i])).collect();
-                specials.push(Special { p, arms, zero, undefined, refine: false });
+                specials.push(Special { p, arms, zero, undefined, refine: false, exact: false });
             }
             // ほかの原子の線と重なる線分（`0 ≤ x` の x = 0 と、≠ の式の段差の x = 0 など）は、先に引いた線に任せて引かない。
-            // 重なるかは、線分の中点と 1/4・3/4 の点が全部、先に引いた線に近いかで見る（#375: 中点だけで見ると、先に引いた線を横切る線分も、
+            // 重なるかは、線分（の小片）の中点と 1/4・3/4 の点が全部、先に引いた線に近いかで見る（#375: 中点だけで見ると、先に引いた線を横切る線分も、
             // 中点がちょうど交点に来ると重なるとして丸ごと引かなかった。正方形 0 ≤ x ≤ 1, 0 ≤ y ≤ 1 の −0.3〜1.3 × −0.4〜1.2・細かさ 150 で、
             // 線 y = 0・y = 1 の、x = 1 を中点に持つ線分が消え、辺が角の手前で半マス（1.33 × 10⁻³）短く終わった）
             // 種類の続きごとに実線・破線へ
@@ -706,15 +1149,14 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
                 if ns == 0 {
                     continue;
                 }
-                let dup: Vec<bool> = (0..ns)
-                    .map(|i| {
-                        is_boundary(kinds[s0 + i])
-                            && [0.5, 0.25, 0.75].iter().all(|&u| drawn.near(lerp(line[i], line[i + 1], u), dup_tol))
-                    })
-                    .collect();
-                let eff = |kind: EdgeKind, i: usize| if dup[i] { EdgeKind::None } else { kind };
+                // 重なるかは、種類の変わり目で分けた小片ごとに見る（#386。線分ごとに見ると、辺の終わりを含む線分は先の線と半分だけ重なるので、
+                // 終わりまでの部分が 2 重に引かれた。カーペットの 2 段目の周 8.889 が 8.936）
+                let eff = |kind: EdgeKind, p: P, q: P| {
+                    let dup = is_boundary(kind) && [0.5, 0.25, 0.75].iter().all(|&u| drawn.near(lerp(p, q, u), dup_tol));
+                    if dup { EdgeKind::None } else { kind }
+                };
                 let mut mine: Vec<(P, P)> = Vec::new();
-                let mut kind = eff(kinds[s0], 0);
+                let mut kind = EdgeKind::None;
                 let mut run = vec![line[0]];
                 let flush = |run: &mut Vec<P>, kind: EdgeKind, out: &mut Outline2d, lens: &mut [f64; 4]| {
                     let len: f64 = run.windows(2).map(|w| dist(w[0], w[1])).sum();
@@ -750,7 +1192,10 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
                     }
                     pieces.push((from, b, real));
                     for (p, q, kd) in pieces {
-                        let e = eff(kd, i);
+                        let e = eff(kd, p, q);
+                        if is_boundary(kd) {
+                            mine.push((p, q));
+                        }
                         // 長さの無い小片（線分の中点がちょうど角にあり、中点だけの種類が両側の変わり目に挟まれたもの）は、前の種類のまま続ける。
                         // 角の点の種類は特別な点が決める（#375: 前は中点が先に引いた線に近い線分を丸ごと引かなかったので隠れていた。
                         // 閉じた三角形の角 (0, 0) の線 y = 0 の上に、長さ 2.5 × 10⁻¹² の「含まない縁」が残り「開でも閉でもない」になった）
@@ -766,9 +1211,6 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
                         run.push(q);
                     }
                     segments.push((k, src, kinds[s0 + i], a, b));
-                    if is_boundary(kinds[s0 + i]) {
-                        mine.push((a, b));
-                    }
                 }
                 flush(&mut run, kind, &mut out, &mut lens);
                 for (a, b) in mine {
@@ -812,7 +1254,18 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
                 if !((0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v2)) {
                     continue;
                 }
-                let p = lerp(a, b, u);
+                let mut p = lerp(a, b, u);
+                let mut exact = false;
+                // 段差の線との交点は、2 本の線のちょうど上へ詰める（#386。線の点は f32 なので、段差のどちら側の値になるか分からない）
+                if [sa.1.cand, sb.1.cand].iter().any(|c| matches!(c, Cand::Jump(_))) && ![sa.1.cand, sb.1.cand].iter().any(|c| matches!(c, Cand::Pole(_))) {
+                    if let (Some(d), Some(e)) = (unit(r), unit(q)) {
+                        let flip = |d: P, s: f64| [d[0] * s, d[1] * s, 0.0];
+                        let found = [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)]
+                            .iter()
+                            .find_map(|&(s, t)| meet(scene, (sa.0, flip(d, s)), (sb.0, flip(e, t)), p, cell));
+                        (p, exact) = (found.map_or(p, |f| f.0), found.is_some());
+                    }
+                }
                 let mut zero = Vec::new();
                 let mut undefined = Vec::new();
                 for (atom, src) in [(sa.0, sa.1), (sb.0, sb.1)] {
@@ -823,7 +1276,7 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
                     }
                 }
                 let refine = zero.len() == 2;
-                specials.push(Special { p, arms: vec![(sa.1.id, sa.2), (sb.1.id, sb.2)], zero, undefined, refine });
+                specials.push(Special { p, arms: vec![(sa.1.id, sa.2), (sb.1.id, sb.2)], zero, undefined, refine, exact });
                 if specials.len() >= MAX_SPECIALS {
                     break 'outer;
                 }
@@ -836,13 +1289,16 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
             s.p = refine(scene, s.p, &s.zero, cell);
         }
     }
+    // 詰めた点を先に（まとめた点の位置になる）
+    specials.sort_by_key(|s| !s.exact);
     let merge = 0.05 * cell;
     let mut merged: Vec<Special> = Vec::new();
     for s in specials {
         match merged.iter_mut().find(|m| dist(m.p, s.p) <= merge) {
             Some(m) => {
                 m.arms.extend(s.arms);
-                for j in s.zero {
+                // 詰めた点では、0 になる原子はその点の値で決める（まとめる相手は、角から少し離れた点の値で決めたもの。#386）
+                for j in s.zero.into_iter().filter(|_| !m.exact) {
                     if !m.zero.contains(&j) {
                         m.zero.push(j);
                     }
@@ -1017,4 +1473,43 @@ fn outline_on_curve(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
     };
     out.info = [open_closed, 0.0, 0.0, 0.0, 0.0, holes as f64, marks as f64, 0.0];
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{shortest, snap_between};
+
+    /// 分母を 1 から順に試す、もとの決め方
+    fn slow(lo: f64, hi: f64, size: f64) -> f64 {
+        let w = 1e-12 * size;
+        let (l, h) = (lo.min(hi) - w, lo.max(hi) + w);
+        let mid = 0.5 * (l + h);
+        if l <= 0.0 && 0.0 <= h {
+            return 0.0;
+        }
+        if let Some(r) = (1..=1000u32).map(|q| (mid * f64::from(q)).round() / f64::from(q)).find(|r| l <= *r && *r <= h) {
+            return r;
+        }
+        let r = shortest(l, h);
+        let digits = format!("{r:e}").split('e').next().map_or(17, |m| m.replace(['.', '-'], "").len());
+        if digits <= 6 { r } else { shortest(lo, hi) }
+    }
+
+    /// #380: 連分数で分母を決めても、答えは変わらない（分数・無理数・幅のある区間・負の数・小さい数・大きい数）
+    #[test]
+    fn snapping_by_continued_fractions_is_the_same() {
+        let mut xs = vec![2f64.sqrt(), std::f64::consts::PI, 1e-5, 123.456, 0.123_456, 999.0 / 1000.0, 1000.0 / 999.0, 5e-7];
+        for q in 1..60 {
+            xs.extend((1..40).step_by(3).map(|p| f64::from(p) / f64::from(q)));
+        }
+        xs.extend((1..400).map(|k| (f64::from(k) * 0.618_033_988_7).fract() * 7.0));
+        for size in [0.02, 1.0, 14.1, 3e4] {
+            for x in xs.iter().flat_map(|&x| [x, -x]) {
+                for w in [0.0, 1e-15, 3e-13, 1e-9, 1e-4] {
+                    let (lo, hi) = (x - w, x + 0.7 * w);
+                    assert_eq!(snap_between(lo, hi, size), slow(lo, hi, size), "{lo} {hi} {size}");
+                }
+            }
+        }
+    }
 }

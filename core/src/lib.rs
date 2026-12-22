@@ -10014,7 +10014,7 @@ fn inequality_touches_2d(eq: &eval::Program, cuts: &[eval::Program], strict: &[b
             continue;
         }
         let gv = system::values_of(g)(&points);
-        for p in system::tangent_points(eq, g, &points, &gv, h) {
+        for p in system::tangent_points(eq, g, &points, &gv, [0, 1].map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64)) {
             let inside = cuts.iter().zip(strict).all(|(c, &cs)| {
                 let v = system::values_of(c)(&[p])[0];
                 let eps = 1e-3 * strict_margin(c, dom);

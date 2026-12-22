@@ -123,6 +123,8 @@ pub struct SetScene {
     pub eps: Vec<f64>,
     /// 表示範囲の対角線の長さ（勾配の差分の幅に使う。決める前は 1）
     pub size: f64,
+    /// 原子ごとの、段差の線のちょうど上の点で計算する式（[`Program::nudged`]。段差の無い原子は `None`。[`SetScene::set_view`] で作る。#386）
+    pub nudged: Vec<Option<Program>>,
 }
 
 /// 3 つの所属 (V(p − δn), V(p), V(p + δn))
@@ -670,7 +672,7 @@ impl SetScene {
         }
         let atoms = table.atoms;
         let n = atoms.len();
-        Ok(SetScene { dims, atoms, root, relative, eps: vec![0.0; n], size: 1.0 })
+        Ok(SetScene { dims, atoms, root, relative, eps: vec![0.0; n], size: 1.0, nudged: Vec::new() })
     }
 
     /// 根が位相の演算なら、その名前（式の下の分類の文。文書 11 の BD3）。木の途中にだけあれば「位相の演算をした集合」、無ければ None
@@ -708,7 +710,7 @@ impl SetScene {
             .map(|k| Lit { atom: k, rel: if strict.get(k) == Some(&true) { Rel::Lt } else { Rel::Le }, flip: false })
             .collect();
         let dims = cuts.first().map_or(2, |g| g.vars().len().clamp(1, 3));
-        SetScene { dims, atoms, root: Node::Dnf(vec![clause]), relative: Vec::new(), eps: vec![0.0; cuts.len()], size: 1.0 }
+        SetScene { dims, atoms, root: Node::Dnf(vec![clause]), relative: Vec::new(), eps: vec![0.0; cuts.len()], size: 1.0, nudged: Vec::new() }
     }
 
     /// 等式と不等式の「かつ」の行（文書 15 の PI5: 範囲つきの曲線 `y = x^2, 0 < x ≤ 1`・`x^2 + y^2 = 4, y ≥ 0`）。
@@ -730,7 +732,7 @@ impl SetScene {
         let dims = eqs[0].vars().len().clamp(1, 3);
         let relative = if m < dims { (0..m).collect() } else { Vec::new() };
         let n = atoms.len();
-        SetScene { dims, atoms, root: Node::Dnf(vec![clause]), relative, eps: vec![0.0; n], size: 1.0 }
+        SetScene { dims, atoms, root: Node::Dnf(vec![clause]), relative, eps: vec![0.0; n], size: 1.0, nudged: Vec::new() }
     }
 
     /// 表示範囲から、原子ごとの許し ε（|g| の最大の 10⁻⁶ 倍。2D は z = 0 の 33 × 33 点、3D は 17³ 点、1D は 257 点）と
@@ -760,11 +762,28 @@ impl SetScene {
             .map(|v| (TOLERANCE * v.iter().filter(|x| x.is_finite()).fold(0.0f64, |m, x| m.max(x.abs()))).max(1e-300))
             .collect();
         self.size = (0..d).map(|a| (dom.hi[a] - dom.lo[a]).powi(2)).sum::<f64>().sqrt();
+        self.nudged = self.atoms.iter().map(|a| a.g.nudged()).collect();
     }
 
     /// 原子 j の値（点ごと）
     fn atom_values(&self, j: usize, cols: &[Vec<f64>; 3], n: usize) -> Vec<f64> {
-        let g = &self.atoms[j].g;
+        self.program_values(&self.atoms[j].g, cols, n)
+    }
+
+    /// 原子 j の 1 点での値
+    fn atom_at(&self, j: usize, p: [f64; 3]) -> f64 {
+        self.atom_values(j, &p.map(|x| vec![x]), 1)[0]
+    }
+
+    /// 原子の値（点ごと）。段差のある原子は、段差の線のちょうど上の点として計算する（[`Program::nudged`]。#386）
+    fn values_on_steps(&self, pts: &[[f64; 3]]) -> Vec<Vec<f64>> {
+        let cols: [Vec<f64>; 3] = [0, 1, 2].map(|c| pts.iter().map(|p| p[c]).collect());
+        (0..self.atoms.len())
+            .map(|j| self.program_values(self.nudged.get(j).and_then(Option::as_ref).unwrap_or(&self.atoms[j].g), &cols, pts.len()))
+            .collect()
+    }
+
+    fn program_values(&self, g: &Program, cols: &[Vec<f64>; 3], n: usize) -> Vec<f64> {
         let inputs: Vec<&[f64]> = cols[..g.vars().len().min(3)].iter().map(Vec::as_slice).collect();
         let mut out = vec![0.0; n];
         if n > 0 {
@@ -795,7 +814,7 @@ impl SetScene {
 
     /// 点 p で 0 になる原子（|g| ≤ ε。相対位相の面の等式は除く）
     pub fn atoms_zero_at(&self, p: [f64; 3]) -> Vec<usize> {
-        let vals = self.values(&[p]);
+        let vals = self.values_on_steps(&[p]);
         (0..self.atoms.len()).filter(|j| !self.relative.contains(j) && vals[*j][0].abs() <= self.eps[*j]).collect()
     }
 
@@ -856,7 +875,7 @@ impl SetScene {
     pub fn triples(&self, cand: Cand, pts: &[[f64; 3]], normals: &[[f64; 3]], delta: f64) -> Vec<Triple> {
         assert_eq!(pts.len(), normals.len());
         // 点の上: 候補の零点の原子は「ちょうど 0」、面の等式も「ちょうど 0」、ほかは許しの中なら「ちょうど 0」
-        let mut on = self.values(pts);
+        let mut on = self.values_on_steps(pts);
         for (j, vs) in on.iter_mut().enumerate() {
             if cand == Cand::Zero(j) || self.relative.contains(&j) {
                 vs.fill(0.0);
@@ -893,17 +912,21 @@ impl SetScene {
         let own = match cand {
             Cand::Zero(k) | Cand::Pole(k) | Cand::Jump(k) => k,
         };
-        let mut raw: Option<Vec<Vec<f64>>> = None;
         for j in 0..on.len() {
             if j == own {
                 continue;
             }
+            // 原子 j の本当の値（要るときだけ）
+            let mut raw: Option<Vec<f64>> = None;
             for i in 0..pts.len() {
                 if on[j][i] != 0.0 {
                     continue;
                 }
-                let raw = raw.get_or_insert_with(|| self.values(pts));
-                let v = raw[j][i];
+                let raw = raw.get_or_insert_with(|| {
+                    let cols: [Vec<f64>; 3] = [0, 1, 2].map(|c| pts.iter().map(|p| p[c]).collect());
+                    self.atom_values(j, &cols, pts.len())
+                });
+                let v = raw[i];
                 let cross = self.crosses(j, pts[i], normals[i]);
                 let touch = if cross { None } else { self.touches(cand, j, pts[i], normals[i]) };
                 if !v.is_finite() || !(cross || touch.is_some()) {
@@ -914,14 +937,14 @@ impl SetScene {
                     // 接する原子は線から離れる向きに 1 次で変わるので、弦のずれ（−0.23〜1.37 × −0.31〜1.13 の y = 1.2 × 10⁻⁸）だけで
                     // 接点のまわり（|x| ≤ 1.6 × 10⁻⁴）が円の内に入り、線が途切れた。寄せた所でほぼ 0（接点の上）なら、離れた側の値の符号
                     let q = self.onto_zero(k, &pts[i..=i])[0];
-                    let w = self.values(&[q])[j][0];
+                    let w = self.atom_at(j, q);
                     if w.is_finite() && w.abs() > 1e-6 * self.eps[j] { w } else { side }
                 } else if v != 0.0 {
                     v
                 } else {
                     let n = normals[i];
                     let q = axpy(pts[i], 1e-9 * self.size, [-n[1], n[0], 0.0]);
-                    let w = self.values(&[q])[j][0];
+                    let w = self.atom_at(j, q);
                     if w.is_finite() { w } else { 0.0 }
                 };
             }
@@ -960,14 +983,16 @@ impl SetScene {
         let mut out = vec![Triple::EMPTY; n];
         let mut todo: Vec<usize> = (0..n).collect();
         let mut d = delta;
+        let memo: Vec<std::cell::Cell<Option<bool>>> = vec![std::cell::Cell::new(None); on.len()];
         for round in 0..=RETRIES {
             let minus = self.side_values(todo.iter().map(|&i| axpy(pts[i], -d, dirs[i])).collect());
             let plus = self.side_values(todo.iter().map(|&i| axpy(pts[i], d, dirs[i])).collect());
             let mut again = Vec::new();
             for (s, &i) in todo.iter().enumerate() {
                 let at = |l: Lit| on[l.atom][i];
-                // 側の点で符号が変わる原子だけ、横切る線（角）かを調べる（変わらなければ、どちらの値でも同じ）
-                let fixed = |l: Lit| {
+                // 側の点で符号が変わる原子だけ、横切る線（角）かを調べる（変わらなければ、どちらの値でも同じ）。
+                // 勾配を計算するので、原子ごとに 1 回だけ（同じ原子は、かたまりの数だけ・両側で 2 回ずつ聞かれる。#380）
+                let decide = |l: Lit| {
                     let (j, v) = (l.atom, at(l));
                     if !(frozen.is_some_and(|f| f[j]) && v.is_finite() && v != 0.0) {
                         return false;
@@ -975,6 +1000,14 @@ impl SetScene {
                     let same = |w: f64| w.is_finite() && (w > 0.0) == (v > 0.0);
                     !(same(minus[j][s]) && same(plus[j][s]))
                         && (self.crosses(j, pts[i], dirs[i]) || cand.is_some_and(|c| self.touches(c, j, pts[i], dirs[i]).is_some()))
+                };
+                memo.iter().for_each(|c| c.set(None));
+                let fixed = |l: Lit| {
+                    memo[l.atom].get().unwrap_or_else(|| {
+                        let f = decide(l);
+                        memo[l.atom].set(Some(f));
+                        f
+                    })
                 };
                 let side = |l: Lit, v: f64| l.holds(if fixed(l) { at(l) } else { v });
                 let lit = |l: Lit| Triple { minus: side(l, minus[l.atom][s]), on: l.holds(at(l)), plus: side(l, plus[l.atom][s]) };
@@ -1002,7 +1035,7 @@ impl SetScene {
 
     /// 中心での原子の値（定義されない原子は NaN、0 になる原子・面の等式・許しの中の原子は「ちょうど 0」）
     fn center_values(&self, p: [f64; 3], zero_atoms: &[usize], undefined: &[usize]) -> Vec<Vec<f64>> {
-        let mut center = self.values(&[p]);
+        let mut center = self.values_on_steps(&[p]);
         for (j, v) in center.iter_mut().enumerate() {
             if undefined.contains(&j) {
                 v[0] = f64::NAN;
@@ -1121,6 +1154,16 @@ impl SetScene {
         let Cand::Zero(k) = cand else { return None };
         if self.dims != 2 || !self.relative.is_empty() || j == k {
             return None;
+        }
+        // 点 p で飛んでいる原子（同じ線の上の段差 $\lfloor x\rfloor$ と $x \ge -2$）は、接しているのではない（#386）
+        if self.nudged.get(j).is_some_and(Option::is_some) {
+            let w = 1e-6 * self.size;
+            let q = [axpy(p, w, n), axpy(p, -w, n)];
+            let cols: [Vec<f64>; 3] = [0, 1, 2].map(|a| q.iter().map(|c| c[a]).collect());
+            let v = self.atom_values(j, &cols, 2);
+            if !((v[0] - v[1]).abs() <= self.eps[j]) {
+                return None;
+            }
         }
         let h = TOUCH_REACH * self.size;
         let t = [-n[1], n[0], 0.0];

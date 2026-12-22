@@ -528,7 +528,7 @@ pub fn flat_points(f1: &Program, f2: &Program, dom: Domain, n: usize) -> Vec<[f6
     seeds.extend(gap_seeds(&points, &segs, &g, h));
     let crossing = newton_onto_in(&[f1, f2], &seeds, h, 2).into_iter().flatten();
     // 接するだけの交点（y = cos x と y = 1 の (0, 1)。#119）: 符号が変わらないので、上の道では見つからない
-    let touching = tangent_points(f1, f2, &points, &g, h);
+    let touching = tangent_points(f1, f2, &points, &g, [0, 1].map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64));
     distinct_inside(crossing.chain(touching), dom, 2, DISTINCT * h)
 }
 
@@ -561,32 +561,34 @@ fn gap_seeds(points: &[[f64; 3]], segs: &[[usize; 2]], g: &[f64], h: f64) -> Vec
     seeds
 }
 
-/// 2D の曲線 F₁ = 0（頂点 `points`、その上での F₂ の値 `g`）の上で、F₂ が符号を変えずに 0 に接する点（#119・#206）。
-/// |F₂| がまわり（1.6h 以内）の頂点より小さく、まわりで符号が変わらない頂点から、曲線に沿って F₂ の極小を三分探索で求め
-/// （1 歩ごとにニュートン法で F₁ = 0 に寄せる）、その点のまわりの小さい箱（半径 10⁻⁶h）で区間演算をして、
-/// F₂ が 0 になりうるときだけ点とする（y = 1 + 10⁻⁶ のように、わずかに離れた曲線は点にしない）。
-/// 区間演算が使えない式は、極小の |F₂| がまわりの値の 10⁻⁹ 倍以下なら点とする
-pub fn tangent_points(f1: &Program, f2: &Program, points: &[[f64; 3]], g: &[f64], h: f64) -> Vec<[f64; 3]> {
-    use crate::interval::{Interval, Range};
-    let r = 1.6 * h;
+/// [`tangent_points`] の候補: |F₂|（頂点での値 `g`）がまわりの頂点より小さく、まわりで符号が変わらない頂点。(頂点, 符号, まわりの |F₂| の最大)。
+///
+/// 「まわり」は、マスの縦横 `cell` で測って 1.6 マス以内。前は小さいほうの辺の 1.6 倍の円だったので、縦横の比が 1.6 を超える表示範囲では
+/// 隣の頂点が 1 つも入らず、同じ所に重なる頂点（隣り合う線分の端）だけがまわりになって、曲線の頂点がほとんど全部候補になった
+/// （フォード円 14 個の和集合の 91 組で、注目する点に図形の 20 倍の時間が掛かった。#380）。
+/// 接する点の両脇では F₂ は 2 次以上で増えるので、いちばん近い頂点の値は、まわりの最大の半分にもならない。離れた曲線のいちばん近い所
+/// （まわりの最大とほとんど同じ値）は、ここで捨てる
+fn tangent_candidates(points: &[[f64; 3]], g: &[f64], cell: [f64; 2]) -> Vec<(usize, f64, f64)> {
+    let r = [1.6 * cell[0], 1.6 * cell[1]];
     // 格子で近い頂点を探す
     let mut buckets: crate::adaptive::HashMap<(i64, i64), Vec<usize>> = Default::default();
-    let key = |p: &[f64; 3]| ((p[0] / r).floor() as i64, (p[1] / r).floor() as i64);
+    let key = |p: &[f64; 3]| ((p[0] / r[0]).floor() as i64, (p[1] / r[1]).floor() as i64);
     for (k, p) in points.iter().enumerate() {
         if g[k].is_finite() {
             buckets.entry(key(p)).or_default().push(k);
         }
     }
-    let mut cands: Vec<(usize, f64, f64)> = Vec::new(); // (頂点, 符号, まわりの |F₂| の最大)
+    let mut cands: Vec<(usize, f64, f64)> = Vec::new();
     for (k, p) in points.iter().enumerate() {
         if !g[k].is_finite() {
             continue;
         }
         let (bx, by) = key(p);
+        let far2 = |q: usize| ((points[q][0] - p[0]) / r[0]).powi(2) + ((points[q][1] - p[1]) / r[1]).powi(2);
         let neighbors: Vec<usize> = (-1..=1)
             .flat_map(|dx| (-1..=1).map(move |dy| (dx, dy)))
             .flat_map(|(dx, dy)| buckets.get(&(bx + dx, by + dy)).map(|v| v.as_slice()).unwrap_or(&[]).iter().copied())
-            .filter(|&q| q != k && (points[q][0] - p[0]).powi(2) + (points[q][1] - p[1]).powi(2) <= r * r)
+            .filter(|&q| q != k && far2(q) <= 1.0)
             .collect();
         let around = neighbors.iter().fold(0.0f64, |m, &q| m.max(g[q].abs()));
         if neighbors.is_empty() || around == 0.0 {
@@ -598,10 +600,24 @@ pub fn tangent_points(f1: &Program, f2: &Program, points: &[[f64; 3]], g: &[f64]
         let tiny = 1e-2 * around;
         let smallest = neighbors.iter().all(|&q| g[q].abs() > g[k].abs() || (g[q].abs() == g[k].abs() && q > k));
         let same = neighbors.iter().chain(std::iter::once(&k)).all(|&q| g[q] * sign > 0.0 || g[q].abs() <= tiny);
-        if smallest && same {
+        // 離れた曲線: 両脇に頂点があって（違う 2 つの所）、値がほとんど変わらない
+        let apart = || g[k].abs() > 0.9 * around && neighbors.iter().filter(|&&q| far2(q) > 1e-6).count() >= 2;
+        if smallest && same && !apart() {
             cands.push((k, sign, around));
         }
     }
+    cands
+}
+
+/// 2D の曲線 F₁ = 0（頂点 `points`、その上での F₂ の値 `g`）の上で、F₂ が符号を変えずに 0 に接する点（#119・#206）。`cell` は曲線を作った格子のマスの縦横。
+/// |F₂| がまわり（1.6 マス以内）の頂点より小さく、まわりで符号が変わらない頂点（[`tangent_candidates`]）から、曲線に沿って F₂ の極小を三分探索で求め
+/// （1 歩ごとにニュートン法で F₁ = 0 に寄せる）、その点のまわりの小さい箱（半径 10⁻⁶h。h はマスの小さいほうの辺）で区間演算をして、
+/// F₂ が 0 になりうるときだけ点とする（y = 1 + 10⁻⁶ のように、わずかに離れた曲線は点にしない）。
+/// 区間演算が使えない式は、極小の |F₂| がまわりの値の 10⁻⁹ 倍以下なら点とする
+pub fn tangent_points(f1: &Program, f2: &Program, points: &[[f64; 3]], g: &[f64], cell: [f64; 2]) -> Vec<[f64; 3]> {
+    use crate::interval::{Interval, Range};
+    let h = cell[0].min(cell[1]);
+    let cands = tangent_candidates(points, g, cell);
     let eval = |prog: &Program, p: [f64; 2]| values_at(prog, &[vec![p[0]], vec![p[1]], vec![0.0]])[0];
     let grad = |prog: &Program, p: [f64; 2]| {
         let d = 1e-6 * h;
@@ -618,7 +634,8 @@ pub fn tangent_points(f1: &Program, f2: &Program, points: &[[f64; 3]], g: &[f64]
             }
             let step = [v * gr[0] / n2, v * gr[1] / n2];
             p = [p[0] - step[0], p[1] - step[1]];
-            if step[0].hypot(step[1]) < 1e-12 * h {
+            // 座標の丸めより小さい歩は進めない（拡大した表示では 10⁻¹² h が丸めより小さく、いつも 30 回回っていた。#380）
+            if step[0].hypot(step[1]) < (1e-12 * h).max(4.0 * f64::EPSILON * p[0].abs().max(p[1].abs())) {
                 break;
             }
         }
@@ -636,7 +653,9 @@ pub fn tangent_points(f1: &Program, f2: &Program, points: &[[f64; 3]], g: &[f64]
         let t = [-gr[1] / len, gr[0] / len];
         let along = |s: f64| onto([start[0] + s * t[0], start[1] + s * t[1]]);
         let value = |s: f64| along(s).map_or(f64::INFINITY, |q| sign * eval(f2, q)).max(f64::MIN);
-        let (mut lo, mut hi) = (-1.5 * h, 1.5 * h);
+        // 向き t に 1.5 マス
+        let reach = 1.5 / (t[0] / cell[0]).hypot(t[1] / cell[1]);
+        let (mut lo, mut hi) = (-reach, reach);
         for _ in 0..40 {
             let (a, b) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
             if value(a) > value(b) {
@@ -1403,6 +1422,32 @@ mod tests {
             .chunks_exact(9)
             .map(|s| (0..3).map(|c| (s[c] as f64 - s[3 + c] as f64).powi(2)).sum::<f64>().sqrt())
             .sum()
+    }
+
+    /// #380: 離れた 2 つの円では、縦横の比が 1.6 を超えるマスでも、接点の候補はほとんど出ない（前は頂点の 9 割が候補になった）。
+    /// 接する円では、接点のそばの頂点が候補に残る
+    #[test]
+    fn tangent_candidates_are_few_in_any_aspect() {
+        for (nx, ny) in [(1.0, 1.0), (1.0, 2.5), (3.0, 1.0)] {
+            let cell = [0.01 * nx, 0.01 * ny];
+            // 単位円の、マスの縦横ごとの頂点（隣り合う線分の端が 2 回ずつ並ぶ）
+            let steps = 400;
+            let pts: Vec<[f64; 3]> = (0..steps)
+                .flat_map(|k| [k, k + 1])
+                .map(|k| {
+                    let t = std::f64::consts::TAU * k as f64 / steps as f64;
+                    [t.cos(), t.sin(), 0.0]
+                })
+                .collect();
+            let count = |c: f64, r: f64| {
+                let g: Vec<f64> = pts.iter().map(|p| (p[0] - c).powi(2) + p[1].powi(2) - r * r).collect();
+                super::tangent_candidates(&pts, &g, cell)
+            };
+            assert!(count(3.0, 0.5).len() <= 2, "離れた円 {nx}×{ny}: {}", count(3.0, 0.5).len());
+            let touch = count(1.5, 0.5);
+            assert!(!touch.is_empty() && touch.len() <= 4, "接する円 {nx}×{ny}: {}", touch.len());
+            assert!(touch.iter().any(|&(k, _, _)| (pts[k][0] - 1.0).abs() < 1e-3), "接点 (1, 0) {nx}×{ny}");
+        }
     }
 
     #[test]
