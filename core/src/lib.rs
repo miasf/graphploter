@@ -99,6 +99,8 @@ pub mod residue;
 pub mod eliminate;
 pub mod pick;
 pub mod multilimit;
+/// 量が近づく極限（文書 28 の 2.4）
+pub mod netlimit;
 pub mod vectorlimit;
 pub mod preimage;
 pub mod multiradial;

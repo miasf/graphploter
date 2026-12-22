@@ -1312,7 +1312,7 @@ fn handles(row: &Row, list: &Arg) -> Vec<InputPoint> {
             }
         }
         if write.iter().any(|w| *w != Write::None) {
-            out.push(InputPoint { at: row.place(&at), write });
+            out.push(InputPoint { at: row.place(&at), write, within: None });
         }
     }
     out

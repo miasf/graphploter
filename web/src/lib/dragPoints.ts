@@ -22,7 +22,7 @@ export type Handle =
   /** 複素数のスライダーそのものの点（行が `c` だけ）。動かすと c = 横 + 奥 i（文書 3 の Y3 で見つけた。前はつかめなかった） */
   | { kind: 'complex'; param: string; at: Vec3 }
   /** 分野ごとの見方の点（文書 25 の FV0b）: 座標ごとに、行の中の k 番目の数・⚙ の値・スライダーへ書き戻す（App の moveSceneHandle） */
-  | { kind: 'text'; at: Vec3; write: readonly SceneWrite[] }
+  | { kind: 'text'; at: Vec3; write: readonly SceneWrite[]; within?: readonly [number | null, number | null] | null }
   /**
    * 商の類の点（文書 27 の NQ4）: 成分ごとのスライダーの名前（スライダー 1 つでない成分は null）。glued なら貼った形（円・円柱・トーラス）の上の点。
    * 新しい値は計算エンジンに聞く（evalExpr.ts の quotientMove）
@@ -36,6 +36,11 @@ export function classHandle(at: Vec3, write: readonly SceneWrite[], sliders: Rea
   const used = names.filter((n) => n !== null)
   if (used.length === 0 || used.some((n) => !sliders.has(n))) return null
   return { kind: 'class', at, names, glued: write.some((w) => w !== null && 'turn' in w) }
+}
+
+/** 値 v を、書き込んでよい範囲（分割の点なら、隣の点の手前まで。文書 28）に収める */
+export function withinRange(v: number, within: readonly [number | null, number | null] | null | undefined): number {
+  return within ? Math.min(within[1] ?? Infinity, Math.max(within[0] ?? -Infinity, v)) : v
 }
 
 /** 取っ手の輪の当たり判定（CSS の画素。D6。タッチは指が太いので広く） */

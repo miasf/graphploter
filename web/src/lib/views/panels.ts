@@ -8,15 +8,20 @@ import type { ItemFieldProps } from '../fieldExprs'
 import { hasFeature, type ViewFeature } from './features.ts'
 import ActSettings from './ActSettings.svelte'
 import CellsSettings from './CellsSettings.svelte'
+import ChoiceSettings from './ChoiceSettings.svelte'
 import DataSettings from './DataSettings.svelte'
 import EvolveSettings from './EvolveSettings.svelte'
 import FamilySettings from './FamilySettings.svelte'
 import FrameSettings from './FrameSettings.svelte'
 import GridSettings from './GridSettings.svelte'
 import JumpsSettings from './JumpsSettings.svelte'
+import MeasureSettings from './MeasureSettings.svelte'
+import NetlimitSettings from './NetlimitSettings.svelte'
 import NumbersSettings from './NumbersSettings.svelte'
+import PartitionSettings from './PartitionSettings.svelte'
 import QuotientSettings from './QuotientSettings.svelte'
 import RandomSettings from './RandomSettings.svelte'
+import RiemannSettings from './RiemannSettings.svelte'
 import SignalSettings from './SignalSettings.svelte'
 import SoundBar from './SoundBar.svelte'
 import StatesSettings from './StatesSettings.svelte'
@@ -62,6 +67,11 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'numbers', settings: NumbersSettings },
   { feature: 'quotient', settings: QuotientSettings },
   { feature: 'jumps', settings: JumpsSettings },
+  { feature: 'partition', settings: PartitionSettings },
+  { feature: 'choice', settings: ChoiceSettings },
+  { feature: 'riemann', settings: RiemannSettings },
+  { feature: 'measure', settings: MeasureSettings },
+  { feature: 'netlimit', settings: NetlimitSettings },
   { feature: 'sound', panel: SoundBar },
 ]
 

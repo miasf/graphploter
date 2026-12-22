@@ -668,16 +668,20 @@ export const SPECIAL_PAGES: { title: string; keys: SpecialKey[] }[] = [
   },
 ]
 
+/** 分野の頁のキー（長押しの候補は、式が長いので短いラベルを付ける） */
+type ViewCap = Omit<CalcKey, 'variants'> & { variants?: CalcKey[] }
+
 /**
  * 分野ごとの見方（文書 25）の頁。キーの表は views/viewNames.ts の VIEW_KEYS で、ready の機能のキーだけを、1 段の幅 9 まで詰めて並べる
  * （キーの無い頁は出さない）
  */
-export function viewPages(ready: readonly ViewFeature[]): { title: string; rows: CalcKey[][] }[] {
+export function viewPages(ready: readonly ViewFeature[]): { title: string; rows: ViewCap[][] }[] {
   return VIEW_KEY_PAGES.map(({ title, groups }) => {
-    const rows: CalcKey[][] = []
+    const rows: ViewCap[][] = []
     let room = 0
     for (const v of groups.flatMap((g) => VIEW_KEYS.filter((k) => k.group === g && ready.includes(k.feature)))) {
-      const cap = key(v.label, v.insert, v.ja)
+      const { variants: _, ...plain } = key(v.label, v.insert, v.ja)
+      const cap: ViewCap = v.variants ? { ...plain, variants: v.variants.map((k) => key(k.label, k.insert, k.ja, true)) } : plain
       const width = cap.width ?? 1
       if (width > room) {
         rows.push([])

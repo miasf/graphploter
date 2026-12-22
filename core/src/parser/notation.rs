@@ -1,0 +1,510 @@
+//! 分割・リーマン和・測度の書き方（文書 28 の RL0）を、機能の命令（[`crate::views::has`] の `Expr::Op`・`Expr::Binder`）にする。
+//!
+//! 届く文と節の対応は docs/plan-integration-theory.md の記録「RL0」の表。どれも、**今までの式の読みを変えない**ように、
+//! 分割・測度を決めた行があるとき（名前の並びの印 [`PARTITION`]・[`NODE`]・[`MEASURE`]。[`crate::views::Claim::marks`]）か、
+//! 今まではどう書いても誤りだった形のときだけ読む。同じ名前の関数の定義があれば、ここへ来る前に呼び出しになる
+//!
+//! 集合の引数は `Expr::Cond(Formula::Set(集合))`（`@supof` と同じ）。省いた引数は `Expr::Text("")`
+
+use super::*;
+
+/// 名前の並びに足す印: 分割の名前 `Delta%partition`・分割の点の文字 `x%node`・測度の名前 `mu%measure`（`%` は名前に使えないので、ほかの名前とぶつからない）
+pub const PARTITION: &str = "%partition";
+pub const NODE: &str = "%node";
+pub const MEASURE: &str = "%measure";
+
+/// 決めていなくても、集合の書き方の括弧が続けば測度と読む名前（`count` は数える測度 `\#`）
+const MEASURE_NAMES: [&str; 5] = ["mu", "nu", "lambda", "m", "count"];
+
+/// 集合を引数に取る命令: 名前, 集合の引数の番号（0 から）
+const SET_ARGUMENTS: &[(&str, usize)] = &[
+    ("restrict", 1),
+    ("lpnormon", 2),
+    ("esssup", 1),
+    ("essinf", 1),
+    ("length", 0),
+    ("area", 0),
+    ("volume", 0),
+    ("outercontent", 0),
+    ("innercontent", 0),
+];
+
+fn set_value(set: SetE) -> Expr {
+    Expr::Cond(Box::new(Formula::Set(set)))
+}
+
+fn op(name: &str, args: Vec<Expr>) -> Expr {
+    Expr::Op { op: name.into(), args }
+}
+
+impl Parser<'_> {
+    fn at(&self, k: usize) -> Option<&Tok> {
+        self.toks.get(k).map(|t| &t.tok)
+    }
+
+    fn marked(&self, name: &str, mark: &str) -> bool {
+        self.names.iter().any(|n| n.strip_suffix(mark) == Some(name))
+    }
+
+    /// 位置 k の `(` に合う閉じ括弧の位置
+    fn close_of(&self, k: usize) -> Option<usize> {
+        let mut depth = 0i32;
+        for (j, t) in self.toks.iter().enumerate().skip(k) {
+            match &t.tok {
+                Tok::LParen | Tok::LBracket | Tok::LMat | Tok::Sym('⦃') => depth += 1,
+                Tok::RParen | Tok::RBracket | Tok::RMat | Tok::Sym('⦄') => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some(j);
+                    }
+                }
+                Tok::Eof => return None,
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// 位置 k から分割が始まるか: 分割の名前 `{Delta}`・`{Delta}_1`・`{Delta}_(n)` か、`{partition}(…)`
+    fn partition_at(&self, k: usize) -> bool {
+        match self.at(k) {
+            Some(Tok::Var(n)) if n == "partition" => self.at(k + 1) == Some(&Tok::LParen),
+            Some(Tok::Op(n)) => n == "partition",
+            Some(Tok::Var(n)) => self.marked(n, PARTITION) || crate::expand::split_subscript(n).is_some_and(|(h, _)| self.marked(h, PARTITION)),
+            _ => false,
+        }
+    }
+
+    /// 位置 k の `(` の中が、分割の名前 1 つだけか
+    fn only_partition(&self, k: usize) -> bool {
+        let Some(end) = self.close_of(k).filter(|_| self.at(k) == Some(&Tok::LParen)) else { return false };
+        self.partition_at(k + 1)
+            && match self.at(k + 2) {
+                Some(Tok::Sub) => self.close_of(k + 3) == Some(end - 1),
+                Some(Tok::LParen) => self.close_of(k + 2) == Some(end - 1),
+                _ => end == k + 2,
+            }
+    }
+
+    /// 位置 k の `(` の中の、2 つ目の引数が分割か（`R(f,Δ,ζ)`・`U(f,Δ)`）
+    fn second_is_partition(&self, k: usize) -> bool {
+        let Some(end) = self.close_of(k).filter(|_| self.at(k) == Some(&Tok::LParen)) else { return false };
+        let mut j = k + 1;
+        while j < end {
+            match self.at(j) {
+                Some(Tok::Comma) => return self.partition_at(j + 1),
+                Some(Tok::LParen | Tok::LBracket | Tok::LMat | Tok::Sym('⦃')) => j = self.close_of(j).unwrap_or(end),
+                _ => {}
+            }
+            j += 1;
+        }
+        false
+    }
+
+    /// 位置 k の `(` の中が、集合の書き方か: 集合の記号・区間 1 つ・逆像・集合を定義した名前（`names` のとき）。数の式・組なら偽
+    pub(super) fn set_like(&self, k: usize) -> bool {
+        let Some(end) = self.close_of(k).filter(|_| self.at(k) == Some(&Tok::LParen)) else { return false };
+        // 逆像 f^(-1)[B]・f^(-1)([1,4])
+        let one = |t: Option<&Tok>| matches!(t, Some(Tok::Num(n)) if *n == 1.0);
+        if matches!(self.at(k + 1), Some(Tok::Var(_))) && self.at(k + 2) == Some(&Tok::Caret) && self.at(k + 3) == Some(&Tok::LParen) && self.at(k + 4) == Some(&Tok::Minus) && one(self.at(k + 5)) && self.at(k + 6) == Some(&Tok::RParen) {
+            return match self.at(k + 7) {
+                Some(Tok::LBracket) => true,
+                Some(Tok::LParen) => self.set_like(k + 7),
+                _ => false,
+            };
+        }
+        match self.at(k + 1) {
+            Some(Tok::Var(n)) if end == k + 2 => return crate::expand::is_set_name(n),
+            // 区間 1 つ（括弧がもう 1 組ある）
+            Some(Tok::LBracket | Tok::LParen) if self.close_of_interval(k + 1) == Some(end - 1) => return self.commas(k + 1) == 1,
+            Some(Tok::Op(n)) if matches!(n.as_str(), "bigcup" | "bigcap" | "limsup" | "liminf" | "cl" | "interior" | "ext") => return true,
+            _ => {}
+        }
+        let mut depth = 0i32;
+        for j in k..end {
+            match self.at(j) {
+                Some(Tok::Sym('⦃')) if depth == 1 => return true,
+                Some(Tok::LParen | Tok::LBracket | Tok::LMat | Tok::Sym('⦃')) => depth += 1,
+                Some(Tok::RParen | Tok::RBracket | Tok::RMat | Tok::Sym('⦄')) => depth -= 1,
+                Some(Tok::Sym('∪' | '∩' | '∖' | '△' | 'ᶜ' | '∁' | '∅' | 'ℝ' | 'ℤ' | 'ℕ' | 'ℚ' | 'ℂ')) if depth == 1 => return true,
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// 区間の閉じ括弧の位置（開きと閉じの形が違ってもよい）
+    fn close_of_interval(&self, k: usize) -> Option<usize> {
+        self.close_of(k)
+    }
+
+    /// 位置 k の括弧の中の、深さ 1 のカンマの数
+    fn commas(&self, k: usize) -> usize {
+        let Some(end) = self.close_of(k) else { return 0 };
+        let mut depth = 0i32;
+        let mut n = 0;
+        for j in k..end {
+            match self.at(j) {
+                Some(Tok::LParen | Tok::LBracket | Tok::LMat | Tok::Sym('⦃')) => depth += 1,
+                Some(Tok::RParen | Tok::RBracket | Tok::RMat | Tok::Sym('⦄')) => depth -= 1,
+                Some(Tok::Comma) if depth == 1 => n += 1,
+                _ => {}
+            }
+        }
+        n
+    }
+
+    /// `(` 集合 `)` を読む
+    fn set_in_parens(&mut self) -> Result<Expr, ParseError> {
+        self.expect(Tok::LParen, "'('")?;
+        let set = self.set_expr()?;
+        self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+        Ok(set_value(set))
+    }
+
+    /// 関数の引数: 式か、関数の名前だけの `sin`（x の式 sin(x) にする）
+    fn function_arg(&mut self) -> Result<Expr, ParseError> {
+        if let Tok::Func(f) = *self.peek() {
+            if matches!(self.at(self.i + 1), Some(Tok::Comma | Tok::RParen | Tok::Semi)) {
+                self.next();
+                return Ok(Expr::Call(f, vec![Expr::Var("x".into())]));
+            }
+        }
+        self.expr()
+    }
+
+    /// 和 `R(f, Δ, ζ; g)`（名前は読んだ後）→ `Op { rsum・upsum・downsum, [名前, f, Δ, ζ か "", g] }`（g は書いたときだけ）
+    fn sum_over_partition(&mut self, name: &str) -> Result<Expr, ParseError> {
+        self.expect(Tok::LParen, "'('")?;
+        let mut args = vec![Expr::Var(name.into()), self.function_arg()?];
+        while *self.peek() == Tok::Comma {
+            self.next();
+            args.push(self.expr()?);
+        }
+        let tagged = args.len() > 3;
+        if *self.peek() == Tok::Semi {
+            self.next();
+            if !tagged {
+                args.push(Expr::Text(String::new()));
+            }
+            args.push(self.function_arg()?);
+        }
+        self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+        let kind = match name {
+            "R" => "rsum",
+            // S(f,Δ,ζ) はリーマン和、S(f,Δ) は上の和
+            "S" if tagged => "rsum",
+            "S" | "U" | "bar_S" => "upsum",
+            _ => "downsum",
+        };
+        Ok(op(kind, args))
+    }
+
+    /// 名前のすぐ後ろの、分割・測度の書き方（[`Parser::after_name`] から。`name` は読んだ後）。当てはまらなければ何も読まずに None
+    pub(super) fn notation_after(&mut self, name: &str) -> Result<Option<Expr>, ParseError> {
+        let i = self.i;
+        let var = || Expr::Var(name.into());
+        match self.peek() {
+            Tok::LParen => {
+                if matches!(name, "R" | "S" | "U" | "L" | "s" | "under_S") && self.second_is_partition(i) {
+                    return self.sum_over_partition(name).map(Some);
+                }
+                if name == "d" && self.only_partition(i) {
+                    self.next();
+                    let p = self.expr()?;
+                    self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+                    return Ok(Some(op("mesh", vec![p])));
+                }
+                if name == "under_J" && self.set_like(i) {
+                    return Ok(Some(op("innercontent", vec![self.set_in_parens()?])));
+                }
+                if self.measures(name, i) {
+                    return Ok(Some(op("measure", vec![var(), self.set_in_parens()?])));
+                }
+            }
+            // 外測度 μ^∗(A)
+            Tok::Caret if self.at(i + 1) == Some(&Tok::LParen) && self.at(i + 2) == Some(&Tok::Var("∗".into())) && self.at(i + 3) == Some(&Tok::RParen) && self.measures(name, i + 4) => {
+                self.i += 4;
+                return Ok(Some(op("outermeasure", vec![var(), self.set_in_parens()?])));
+            }
+            // 全変動 V_0^(b)(f)（添字が数字なら、字句が V0 の 1 つの名前にする）
+            Tok::Caret => {
+                if let Some((_, digits)) = crate::expand::split_subscript(name).filter(|(h, _)| *h == "V") {
+                    let lo = Expr::Num(digits.parse().unwrap_or(f64::NAN));
+                    return self.variation(lo);
+                }
+            }
+            Tok::Sub if self.at(i + 1) == Some(&Tok::LParen) => {
+                // 内測度 μ_*(A)・写した測度 f_*μ
+                if self.at(i + 2) == Some(&Tok::Star) && self.at(i + 3) == Some(&Tok::RParen) {
+                    if self.measures(name, i + 4) {
+                        self.i += 4;
+                        return Ok(Some(op("innermeasure", vec![var(), self.set_in_parens()?])));
+                    }
+                    self.i += 4;
+                    // f_*μ(B) は (f_*μ)(B)
+                    if let (Tok::Var(m), true) = (self.peek().clone(), self.set_like(self.i + 1)) {
+                        self.next();
+                        let image = op("pushforward", vec![var(), Expr::Var(m)]);
+                        return Ok(Some(op("measure", vec![image, self.set_in_parens()?])));
+                    }
+                    let of = self.primary()?;
+                    return Ok(Some(op("pushforward", vec![var(), of])));
+                }
+                // 振れ幅 ω_f(…)（f は定義した関数）
+                if name == "omega" && self.at(i + 3) == Some(&Tok::RParen) && self.at(i + 4) == Some(&Tok::LParen) {
+                    if let Some(f) = self.function_name(i + 2) {
+                        self.i += 4;
+                        let at = if self.set_like(self.i) {
+                            self.set_in_parens()?
+                        } else {
+                            self.next();
+                            let e = self.expr()?;
+                            self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+                            e
+                        };
+                        return Ok(Some(op("oscillation", vec![Expr::Var(f), at])));
+                    }
+                }
+                // 全変動 V_(a)^(b)(f)
+                if name == "V" {
+                    let Some(end) = self.close_of(i + 1).filter(|e| self.at(e + 1) == Some(&Tok::Caret)) else { return Ok(None) };
+                    self.i = i + 2;
+                    let lo = self.expr()?;
+                    if self.i != end {
+                        self.i = i;
+                        return Ok(None);
+                    }
+                    self.next();
+                    let found = self.variation(lo)?;
+                    if found.is_none() {
+                        self.i = i;
+                    }
+                    return Ok(found);
+                }
+            }
+            _ => {}
+        }
+        Ok(None)
+    }
+
+    /// 今の位置が、写した測度 `f_(*)` の下付きか（定義した関数の名前の後ろでも読む）
+    pub(super) fn pushes_forward(&self) -> bool {
+        *self.peek() == Tok::Sub && self.at(self.i + 1) == Some(&Tok::LParen) && self.at(self.i + 2) == Some(&Tok::Star) && self.at(self.i + 3) == Some(&Tok::RParen)
+    }
+
+    /// 位置 k の `(` が、測度 `name` の引数か
+    fn measures(&self, name: &str, k: usize) -> bool {
+        self.at(k) == Some(&Tok::LParen) && (self.marked(name, MEASURE) || (MEASURE_NAMES.contains(&name) && self.set_like(k)))
+    }
+
+    /// 位置 k が、定義した関数の名前なら、その名前
+    fn function_name(&self, k: usize) -> Option<String> {
+        match self.at(k) {
+            Some(Tok::Var(f)) if self.names.contains(f) => Some(f.clone()),
+            _ => None,
+        }
+    }
+
+    /// 全変動の `^(b)(f)`（下の端は読んだ後）→ `Op { variation, [f, a, b] }`。f が関数でなければ何も読まずに None
+    fn variation(&mut self, lo: Expr) -> Result<Option<Expr>, ParseError> {
+        let start = self.i;
+        if *self.peek() != Tok::Caret || self.at(start + 1) != Some(&Tok::LParen) {
+            return Ok(None);
+        }
+        let Some(open) = self.close_of(start + 1).map(|e| e + 1).filter(|k| self.at(*k) == Some(&Tok::LParen)) else { return Ok(None) };
+        let whole = self.close_of(open) == Some(open + 2);
+        if !whole || !(self.function_name(open + 1).is_some() || matches!(self.at(open + 1), Some(Tok::Func(_)))) {
+            return Ok(None);
+        }
+        self.i = start + 2;
+        let hi = self.expr()?;
+        self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+        self.next();
+        let f = self.function_arg()?;
+        self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+        Ok(Some(op("variation", vec![f, lo, hi])))
+    }
+
+    /// 関数の字句の後ろの書き方（字句は読んだ後）: 幅 `abs({Delta})`・集合の大きさ `abs(A)`・上の和 `conj(S)(f,Δ)`・外容積 `conj(J)(A)`
+    pub(super) fn notation_call(&mut self, f: Func) -> Result<Option<Expr>, ParseError> {
+        let i = self.i;
+        if f == Func::Abs {
+            if self.only_partition(i) {
+                self.next();
+                let p = self.expr()?;
+                self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+                return Ok(Some(op("mesh", vec![p])));
+            }
+            // 条件で定義した集合・区間の集合だけ（波括弧の並びの名前は、今までどおりベクトルの大きさ）
+            if let (Some(Tok::LParen), Some(Tok::Var(a)), Some(Tok::RParen)) = (self.at(i), self.at(i + 1), self.at(i + 2)) {
+                if crate::expand::is_set_name(a) && !crate::expand::brace_list(a) {
+                    return Ok(Some(op("size", vec![self.set_in_parens()?])));
+                }
+            }
+        }
+        if f == Func::Conj {
+            if let (Some(Tok::LParen), Some(Tok::Var(n)), Some(Tok::RParen)) = (self.at(i), self.at(i + 1).cloned(), self.at(i + 2)) {
+                if n == "S" && !self.names.contains(&n) && self.second_is_partition(i + 3) {
+                    self.i += 3;
+                    return self.sum_over_partition("bar_S").map(Some);
+                }
+                if n == "J" && !self.names.contains(&n) && self.set_like(i + 3) {
+                    self.i += 3;
+                    return Ok(Some(op("outercontent", vec![self.set_in_parens()?])));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    /// `@名前` の後ろの書き方（名前は読んだ後）: 点の幅 `@lap x_(k)`・`@norm({Delta})`・測度の積分 `@lebint(集合; 測度; x)(中身)`・集合を取る命令
+    pub(super) fn notation_op(&mut self, name: &str) -> Result<Option<Expr>, ParseError> {
+        let i = self.i;
+        match name {
+            // Δx_k: x が分割の点の文字のときだけ（ほかはラプラシアン）
+            "lap" => {
+                let Tok::Var(v) = self.peek().clone() else { return Ok(None) };
+                let numbered = crate::expand::split_subscript(&v).is_some_and(|(h, _)| self.marked(h, NODE));
+                if !numbered && !(self.at(i + 1) == Some(&Tok::Sub) && self.marked(&v, NODE)) {
+                    return Ok(None);
+                }
+                let node = self.primary()?;
+                Ok(Some(op("nodewidth", vec![node])))
+            }
+            "norm" if self.only_partition(i) => {
+                self.next();
+                let p = self.expr()?;
+                self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+                Ok(Some(op("mesh", vec![p])))
+            }
+            "lebint" => {
+                self.expect(Tok::LParen, "@lebint の後の '('")?;
+                let set = self.set_expr()?;
+                self.expect(Tok::Semi, "測度の前の ';'")?;
+                let measure = self.expr()?;
+                let named = if *self.peek() == Tok::Semi {
+                    self.next();
+                    match self.next().tok {
+                        Tok::Var(v) => Some(v),
+                        _ => return err("測度の積分の動く文字は、名前 1 つで書いてください", self.pos()),
+                    }
+                } else {
+                    None
+                };
+                self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+                let body = self.term()?;
+                let var = named.unwrap_or_else(|| moving_letter(&body));
+                Ok(Some(Expr::Binder { op: name.into(), var, args: vec![set_value(set), measure], body: Box::new(body) }))
+            }
+            _ => match SET_ARGUMENTS.iter().find(|s| s.0 == name) {
+                Some(&(_, k)) => self.set_call(name, k).map(Some),
+                None => Ok(None),
+            },
+        }
+    }
+
+    /// k 番目の引数が集合の命令 `@restrict(mu,A)`・`{length}(A)`（名前は読んだ後）
+    fn set_call(&mut self, name: &str, k: usize) -> Result<Expr, ParseError> {
+        self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
+        let mut args = Vec::new();
+        loop {
+            args.push(if args.len() == k { set_value(self.set_expr()?) } else if args.is_empty() { self.function_arg()? } else { self.expr()? });
+            if *self.peek() != Tok::Comma {
+                break;
+            }
+            self.next();
+        }
+        self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+        Ok(op(name, args))
+    }
+
+    /// `{名前}(…)` が集合を取る命令か（[`Parser::after_name`] から）
+    pub(super) fn takes_set(&self, name: &str) -> bool {
+        SET_ARGUMENTS.iter().any(|s| s.0 == name)
+    }
+
+    /// `∫_a^b f dg`（`@int(g,a,b)(f)`。g は定義した関数で、中身に数としての g が無い）は、スティルチェス積分。ほかは None
+    pub(super) fn stieltjes(&self, var: &str, args: &[Expr], body: &Expr) -> Option<Expr> {
+        if args.len() != 2 || !matches!(var, "f" | "g" | "h" | "F" | "G" | "H") || !self.names.iter().any(|n| n == var) || body.uses_var(var) {
+            return None;
+        }
+        let x = Expr::Var("x".into());
+        let pair = Expr::Tuple(vec![body.clone(), Expr::Apply { name: var.into(), primes: 0, args: vec![x] }]);
+        Some(Expr::Binder { op: "stieltjes".into(), var: "x".into(), args: args.to_vec(), body: Box::new(pair) })
+    }
+
+    /// 集合の位置の書き方（文書 28 の 2.7a）: 集合の上極限・下極限 `@limsup(n,∞) A_(n)`、不連続点の集合 `{disc}(f)`・`D_(f)`、
+    /// 逆像 `f^(-1)([1,4])`。当てはまらなければ何も読まずに None
+    pub(super) fn notation_set(&mut self) -> Result<Option<SetE>, ParseError> {
+        let i = self.i;
+        match self.peek().clone() {
+            Tok::Op(name) if name == "limsup" || name == "liminf" => {
+                self.next();
+                self.expect(Tok::LParen, "'('")?;
+                let Tok::Var(n) = self.next().tok else { return err("集合の上極限・下極限は、n → ∞ の形で書いてください", self.pos()) };
+                self.expect(Tok::Comma, "','")?;
+                let to = self.expr()?;
+                self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+                if to.infinity_sign() != Some(1) {
+                    return err("集合の上極限・下極限は、n → ∞ の形で書いてください", self.pos());
+                }
+                let body = self.set_factor()?;
+                Ok(Some(tail_sets(name == "limsup", &n, body)))
+            }
+            Tok::Var(name) if name == "disc" && self.at(i + 1) == Some(&Tok::LParen) => {
+                let Some(f) = self.function_name(i + 2).filter(|_| self.at(i + 3) == Some(&Tok::RParen)) else { return Ok(None) };
+                self.i += 4;
+                Ok(Some(SetE::Named(format!("{}{f}", crate::views::measure::DISCONTINUITIES))))
+            }
+            Tok::Var(name) if name == "D" && self.at(i + 1) == Some(&Tok::Sub) && self.at(i + 4) == Some(&Tok::RParen) => {
+                let Some(f) = self.function_name(i + 3) else { return Ok(None) };
+                self.i += 5;
+                Ok(Some(SetE::Named(format!("{}{f}", crate::views::measure::DISCONTINUITIES))))
+            }
+            Tok::Var(name) => {
+                // f^(-1)( 集合の書き方 )。名前 1 つ・角括弧は今までの道（[`Parser::image_or_preimage`]）
+                let one = |t: Option<&Tok>| matches!(t, Some(Tok::Num(n)) if *n == 1.0);
+                let inverse = self.at(i + 1) == Some(&Tok::Caret) && self.at(i + 2) == Some(&Tok::LParen) && self.at(i + 3) == Some(&Tok::Minus) && one(self.at(i + 4)) && self.at(i + 5) == Some(&Tok::RParen);
+                if !inverse || !self.set_like(i + 6) || self.close_of(i + 6) == Some(i + 8) {
+                    return Ok(None);
+                }
+                self.i += 6;
+                match self.set_in_parens()? {
+                    Expr::Cond(f) => match *f {
+                        Formula::Set(s) => Ok(Some(SetE::Preimage(name, Box::new(s)))),
+                        _ => Ok(None),
+                    },
+                    _ => Ok(None),
+                }
+            }
+            _ => Ok(None),
+        }
+    }
+}
+
+/// 測度の積分の動く文字（書いていないとき）: 中身の x、無ければ中身にただ 1 つある座標・番号の文字、どちらも無ければ x
+fn moving_letter(body: &Expr) -> String {
+    let mut vars = Vec::new();
+    body.collect_vars(&mut vars);
+    let plain: Vec<&String> = vars.iter().filter(|v| matches!(v.as_str(), "x" | "y" | "z" | "t" | "s" | "u" | "v" | "w" | "r" | "n" | "k" | "theta" | "omega")).collect();
+    match plain.as_slice() {
+        list if list.iter().any(|v| *v == "x") => "x".into(),
+        [v] => (*v).clone(),
+        _ => "x".into(),
+    }
+}
+
+/// $\limsup A_n = \bigcap_n \bigcup_{k \ge n} A_k$・$\liminf A_n = \bigcup_n \bigcap_{k \ge n} A_k$（ある番号から先だけで決まる）
+fn tail_sets(upper: bool, n: &str, body: SetE) -> SetE {
+    // 内側の番号（n と、中身の文字とぶつからない名前）
+    let mut used = vec![n.to_string()];
+    Formula::Set(body.clone()).collect_vars(&mut used);
+    let k = ["k", "j", "m", "l", "q"].iter().find(|c| !used.iter().any(|u| u == *c)).map_or("kk".to_string(), |c| c.to_string());
+    let renamed = body.rewrite_exprs(&|e| matches!(e, Expr::Var(v) if v == n).then(|| Expr::Var(k.clone())));
+    let natural = |v: &str| Formula::In(Expr::Var(v.into()), SetE::Numbers('ℕ'));
+    let after = Formula::Chain(Chain { exprs: vec![Expr::Var(k.clone()), Expr::Var(n.into())], rels: vec![Rel::Ge], pos: vec![0, 0] });
+    let inner = Formula::Big { or: upper, vars: Expr::Var(k.clone()), cond: Box::new(Formula::And(vec![natural(&k), after])), body: Box::new(Formula::Set(renamed)) };
+    let outer = Formula::Big { or: !upper, vars: Expr::Var(n.into()), cond: Box::new(natural(n)), body: Box::new(inner) };
+    crate::logic::as_set(&outer).unwrap_or(SetE::Builder { point: Expr::Var("x".into()), cond: Box::new(outer) })
+}
