@@ -206,9 +206,9 @@ export const FV17A_PDE: Sample[] = [
     view: { dims: 3, half: 3, xy: [-2.5, 4.2, 0, 4.2] },
     items: [
       { latex: 't=0.5', param: 't', options: slider(0.05, 3.9) },
-      { latex: String.raw`z=\min\left(1,\max\left(0,\frac{x}{\left|y\right|}\right)\right)`, options: { heightColor: 'viridis' } },
-      { latex: String.raw`x=\left[0.1,0.2,\ldots,0.9\right]y`, options: { color: '#ffffff', lineWidth: 1.5 } },
-      { latex: String.raw`x=\left[0,0.5,\ldots,4\right]+y`, options: { color: '#ffffff', lineWidth: 1.5 } },
+      { latex: String.raw`z=\min\left(1,\max\left(0,\frac{x}{y}\right)\right)\left\{y>0\right\}`, options: { heightColor: 'viridis' } },
+      { latex: String.raw`x=\left[0.1,0.2,\ldots,0.9\right]y\left\{y\ge0\right\}`, options: { color: '#ffffff', lineWidth: 1.5 } },
+      { latex: String.raw`x=\left[0,0.5,\ldots,4\right]+y\left\{y\ge0\right\}`, options: { color: BLACKISH, lineWidth: 1.5 } },
       { latex: 'y=t', options: { color: RED, lineWidth: 3 } },
     ],
   },
