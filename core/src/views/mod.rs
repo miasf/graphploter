@@ -76,6 +76,7 @@ pub mod samples;
 pub(crate) mod set_of_sets;
 pub(crate) mod setmath;
 pub mod signal;
+pub mod slice_point;
 pub mod spread;
 pub mod states;
 pub mod steps;
@@ -264,7 +265,7 @@ pub const BINDERS: &[&str] = &["upint", "lowint", "stieltjes", "lebint"];
 pub const PREFIXES: &[&str] = &["infpart", "suppart"];
 
 /// 絵でなく数だけを頼む口（画面の `askView(…)`。名前, 関数）。音の標本など、行の式の値をまとめて欲しいとき
-pub const ASKS: &[(&str, AskFn)] = &[("samples", samples::answer), ("quotient", quotient::answer), ("sumrows", riemann::pieces::rows::answer), ("imagepane", image_pane::answer), ("convexity", convexity::answer)];
+pub const ASKS: &[(&str, AskFn)] = &[("samples", samples::answer), ("quotient", quotient::answer), ("sumrows", riemann::pieces::rows::answer), ("imagepane", image_pane::answer), ("convexity", convexity::answer), ("slicepoint", slice_point::answer)];
 
 /// 行を見て答える関数
 pub type ViewFn = fn(&Row) -> Result<Shaped, String>;

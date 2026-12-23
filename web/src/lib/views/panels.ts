@@ -38,6 +38,7 @@ import SubspacesSettings from './SubspacesSettings.svelte'
 import SurfaceGeometrySettings from './SurfaceGeometrySettings.svelte'
 import TableSettings from './TableSettings.svelte'
 import TimeFrequencySettings from './TimeFrequencySettings.svelte'
+import TripleSlicesSettings from './TripleSlicesSettings.svelte'
 
 /** ⚙ の値（item.view）。計算エンジンには「鍵=値」の行で送る（core/src/views/mod.rs の `Row::settings`） */
 export type ViewValue = number | string | boolean
@@ -94,6 +95,7 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'spread', settings: SpreadSettings },
   { feature: 'surface_geometry', settings: SurfaceGeometrySettings },
   { feature: 'timefreq', settings: TimeFrequencySettings },
+  { feature: 'tripleslices', settings: TripleSlicesSettings },
   { feature: 'sound', panel: SoundBar },
   { feature: 'subspaces', settings: SubspacesSettings },
 ]

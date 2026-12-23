@@ -118,6 +118,8 @@
   import ImagePaneLayer from './lib/views/ImagePaneLayer.svelte'
   import SpherePane from './lib/views/SpherePane.svelte'
   import { NORMALS, slideValue, sphereBox, sphereRow } from './lib/views/sphere'
+  import TripleSlices from './lib/views/TripleSlices.svelte'
+  import { crossWrites, slicedRows, TRIPLE_ON, type P3 } from './lib/tripleSlices'
   import { deFitDomain, HOME_DOMAIN } from './lib/deFit'
   import { nextVolumeStage, volumeBoxOk, volumeBytes, volumeKey, volumeRequest, VOLUME_MIN_MS, type SliceVolumeData } from './lib/sliceVolume'
   import { flowStackKey, flowStackRequest, mergeStack, newSlices, nextFlowStage, stackPositions, type FlowStackData } from './lib/flowStack'
@@ -4441,6 +4443,7 @@
     if (item.nestStage !== undefined) req.nestStage = item.nestStage
     // 2D の注目する点は、この依頼を元に別に頼む（PI2）
     poiBase.set(item.id, req)
+    if (item.view?.[TRIPLE_ON] === true) sliceRev++
     // ためた格子の鍵（SL5 の 2）: 依頼を作ったので鍵が決まった。前の格子の鍵と違えば、すぐ捨てる
     const vKey = flat ? volumeKeyOf(req) : ''
     noteVolumeKey(item, vKey)
@@ -7365,6 +7368,31 @@
   /** 法線の写す先の小窓（文書 30 の DF6）を出す行と、その場所（ほかの小窓があれば、その上に積む） */
   const sphereItem = $derived(flat ? undefined : sphereRow(items))
   const sphereBoxNow = $derived.by(() => sphereBox(narrowNow, paneOpen && paneBoxNow.right !== undefined ? paneBoxNow.bottom + paneBoxNow.h : 0, viewerH))
+  // ---- 3 つの断面（文書 30 の DF12。lib/tripleSlices.ts・views/TripleSlices.svelte）: 行と頼みの元を渡し、十字を書き込む口だけ ----
+  /** 断面を出す行（⚙「3 つの断面」を入れた、見えている行）。無ければ部品ごと無いので、何も計算しない */
+  const sliceRows = $derived(viewerError ? [] : slicedRows(items))
+  /** 断面を出す行の、本体の頼みが変わった回数 */
+  let sliceRev = $state(0)
+  const sliceParams = $derived(Object.fromEntries(Object.entries(currentParams()).map(([k, v]) => [k, v.re])))
+  /** 行の最後の頼みを、傾き・平面の巡回・座標面を外した形にする（1 枚の断面の頼みに直す前） */
+  function sliceBase(item: PlotItem): PlotRequest | null {
+    const b = poiBase.get(item.id)
+    if (!b) return null
+    const own = untiltedSpace.get(item.id) ?? b.space
+    return { ...b, coord: b.surface?.same ? coordRequest(item) : b.coord, space: { ...own, axes: [...space.axes], perspective: perspectiveDistance(space.perspective, domain) } }
+  }
+  /** 十字を at に: 断面を出す全部の行の ⚙ に書く。欄をスライダーの名前に結んだ座標は、スライダーを動かす */
+  function setSliceCross(at: P3) {
+    const sliderName = (latex: string) => items.find((it) => it.param && !it.error && latexName(it.param.name) === latex.trim())?.param?.name ?? null
+    for (const row of sliceRows) {
+      const { patch, sliders } = crossWrites(row, at, domain, sliderName)
+      for (const [name, v] of Object.entries(sliders)) {
+        const s = items.find((it) => it.param?.name === name && !it.error)
+        if (s && sliderValue(v, s.slider) !== s.param!.re) setParam(s, v, 0)
+      }
+      if (Object.keys(patch).length > 0) setViewByHand(row, patch)
+    }
+  }
   /** 小窓の値の札（(p, q) = (0.50, −1.20)）。点の行が無ければ、小窓の行が使うスライダーの値（無ければ空で、札を出さない） */
   const paneLabelText = $derived.by(() => {
     const params = currentParams()
@@ -12114,6 +12142,25 @@
         {#if narrowNow && paneFollow}<span class="julia-c pane-follow-tag">追従</span>{/if}
         <button class="julia-close" title={imageItem && !paneHostItem ? '小窓を閉じる（写像の ⚙ の「写した先を小窓に出す」を切る）' : paneHostItem ? '小窓を閉じる（点の ⚙ の「この点で小窓を動かす」を切る）' : '小窓を閉じる（小窓の行を本体に描く。式の ⚙ の「出す場所」でまた出せる）'} aria-label="小窓を閉じる" onclick={closePaneRows}>×</button>
       </div>
+    {/if}
+    {#if sliceRows.length > 0 && viewer}
+      <TripleSlices
+        rows={sliceRows}
+        main={viewer}
+        mainPlane={flat ? (isTilted(flatTiltView) || surfaceView ? undefined : planeOf(space)) : null}
+        box={domain}
+        names={axisNames.map(prettyName) as [string, string, string]}
+        {dark}
+        narrow={narrowNow}
+        params={sliceParams}
+        sizes={{ res: resolution, ires: implicitResolution }}
+        thorough={findSmall}
+        rev={sliceRev}
+        base={sliceBase}
+        onCross={setSliceCross}
+        onView={(patch) => sliceRows.forEach((it) => setView(it, patch))}
+        onClose={() => sliceRows.forEach((it) => setView(it, { [TRIPLE_ON]: undefined }))}
+      />
     {/if}
     {#if sphereItem && viewer}
       {@const sItem = sphereItem}
