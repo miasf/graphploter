@@ -157,7 +157,7 @@ fn range_of(x: &mut Expander, u: &IndexUse, depth: usize) -> Result<Option<(i64,
     }
     if defs.get(&u.name).is_some() {
         return Ok(match x.def_value(&u.name)? {
-            Some(Val::S(Expr::List(v))) => Some((1, Some(v.len() as i64))),
+            Some(Val::S(Expr::List(v, ..))) => Some((1, Some(v.len() as i64))),
             _ => None,
         });
     }
@@ -352,7 +352,7 @@ pub(super) fn row(row: &Row, any: bool) -> Result<Shaped, String> {
         return (from..=to).step_by(step as usize).map(put).collect::<Result<Vec<_>, _>>().map(Shaped::Each).map_err(String::from);
     }
     let e = &exprs[0];
-    if let Expr::List(ends) = e {
+    if let Expr::List(ends, ..) = e {
         if let [a, b] = ends.as_slice() {
             return intervals(row, x, (a, b), &letter, (from, to), &shown);
         }

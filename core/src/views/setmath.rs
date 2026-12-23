@@ -617,7 +617,7 @@ fn convex_hull(text: &str, names: &Names) -> Result<SetE, String> {
         let sliders = crate::expand::sliders();
         let e = crate::parser::parse_with(text, &crate::expand::names()).map_err(|e| e.to_string())?;
         match crate::expand::expand(&e, &sliders)? {
-            Expr::Tuple(v) | Expr::List(v) => SetE::Finite(v),
+            Expr::Tuple(v) | Expr::List(v, ..) => SetE::Finite(v),
             _ => return Err(ONLY.into()),
         }
     };

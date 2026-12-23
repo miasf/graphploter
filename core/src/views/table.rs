@@ -1584,7 +1584,7 @@ fn interval_sequence(row: &Row, name: &str) -> bool {
 fn interval_ends(row: &Row, name: &str, k: i64) -> Result<Option<[f64; 2]>, String> {
     let defs = crate::expand::current_defs();
     let term = Expr::Index { name: name.into(), index: Box::new(Expr::Num(k as f64)) };
-    let Val::S(Expr::List(items)) = Expander::new(&defs, row.params).val(&term)? else { return Ok(None) };
+    let Val::S(Expr::List(items, ..)) = Expander::new(&defs, row.params).val(&term)? else { return Ok(None) };
     let v = crate::expand::numbers(&items, row.params);
     Ok(v.and_then(|v| <[f64; 2]>::try_from(v).ok()))
 }

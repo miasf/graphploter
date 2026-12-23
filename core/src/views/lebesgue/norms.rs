@@ -79,7 +79,7 @@ const BELOW_ONE: &str = "p < 1 なので、三角不等式が成り立たず、�
 /// 数の並び・ベクトルの p ノルム（関数なら `None`）
 fn listed(x: &mut Expander, f: &Expr, p: &Expr) -> Result<Option<Mass>, String> {
     let items = match crate::expand::isolated(|| Expander::new(x.defs, x.params).val(f)) {
-        Ok(Val::S(Expr::Tuple(v) | Expr::List(v))) => v,
+        Ok(Val::S(Expr::Tuple(v) | Expr::List(v, ..))) => v,
         _ => return Ok(None),
     };
     x.val(f)?;

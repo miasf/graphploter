@@ -733,7 +733,7 @@ fn tags(x: &mut Expander, e: &Expr, nodes: &Nodes) -> Result<Tags, String> {
 /// 書き並べた代表点（小区間が 1 つなら、数 1 つでもよい）
 fn listed(x: &mut Expander, e: &Expr, n: usize) -> Result<Vec<Expr>, String> {
     match x.scalar(e)? {
-        Expr::List(v) => Ok(v),
+        Expr::List(v, ..) => Ok(v),
         v if n == 1 => Ok(vec![v]),
         _ => Err("代表点は、小区間ごとに 1 つずつ決めてください（ζ_k ∈ [x_{k-1}, x_k] の行か、並び [0.1, 0.4, 0.9]）".into()),
     }

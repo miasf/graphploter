@@ -158,7 +158,7 @@ impl Fun {
 
 fn components(e: Expr) -> Vec<Expr> {
     match e {
-        Expr::Tuple(v) | Expr::List(v) => v,
+        Expr::Tuple(v) | Expr::List(v, ..) => v,
         Expr::Matrix { cols: 1, items, .. } | Expr::Matrix { rows: 1, items, .. } => items,
         e => vec![e],
     }

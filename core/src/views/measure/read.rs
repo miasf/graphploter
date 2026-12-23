@@ -323,7 +323,7 @@ fn weighted(x: &mut Expander, m: Measure, g: &Expr) -> Result<Measure, String> {
     let g = rest.into_iter().map(|(_, f)| f.clone()).reduce(mul).unwrap_or(num(1.0));
     let conds: Vec<Formula> = marks.into_iter().filter_map(|(i, _)| i).collect();
     let g = match x.val(&g)? {
-        Val::S(e) if !matches!(e, Expr::Tuple(_) | Expr::List(_)) => e,
+        Val::S(e) if !matches!(e, Expr::Tuple(_) | Expr::List(..)) => e,
         // 関数の名前だけの密度（dμ = f dx）
         Val::Fn { arity, body } if arity <= 3 => crate::expand::apply_body(&body, &COORDS.map(var)[..arity]),
         _ => return Err("測度の密度は、数の式にしてください".into()),
@@ -396,7 +396,7 @@ pub(crate) fn of_expr(x: &mut Expander, e: &Expr) -> Result<Measure, String> {
             ("pointmass", [p]) => {
                 let at = match x.scalar(p)? {
                     Expr::Tuple(v) if v.len() <= 3 => v,
-                    Expr::Tuple(_) | Expr::List(_) => return Err("点の重み δ_a の a は、数か点 (a, b) にしてください".into()),
+                    Expr::Tuple(_) | Expr::List(..) => return Err("点の重み δ_a の a は、数か点 (a, b) にしてください".into()),
                     e => vec![e],
                 };
                 let dim = at.len();

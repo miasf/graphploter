@@ -773,7 +773,7 @@ fn solve(x: &mut Expander, e: &Expr, mode: Mode) -> Result<Option<(Reach, Vec<Gr
     let mut exact: Option<Img> = None;
     let mut rough: Option<Reach> = None;
     for l in &leaves {
-        if matches!(l.e, Expr::Tuple(_) | Expr::List(_) | Expr::Matrix { .. }) {
+        if matches!(l.e, Expr::Tuple(_) | Expr::List(..) | Expr::Matrix { .. }) {
             return Err("範囲を求められるのは、値が数 1 つの式だけです".into());
         }
         if free_names(&l.e, x.params) {
@@ -956,7 +956,7 @@ pub(crate) fn branches(x: &mut Expander, e: &Expr, var: &str) -> Result<Vec<Bran
     let list = leaves(x, &body, Mode { groups: vec![g], ..Default::default() })?.ok_or("有理数・無理数の場合分けが多すぎます")?;
     let mut out: Vec<Branch> = Vec::new();
     for l in list {
-        if matches!(l.e, Expr::Tuple(_) | Expr::List(_) | Expr::Matrix { .. }) {
+        if matches!(l.e, Expr::Tuple(_) | Expr::List(..) | Expr::Matrix { .. }) {
             return Err("値が数 1 つの関数だけに使えます".into());
         }
         let e = l.e.substitute(&|v| (v == sym).then(|| Expr::Var(var.into())));
@@ -1159,7 +1159,7 @@ fn scene(row: &Row, x: &mut Expander, items: &[(Option<String>, Expr)]) -> Resul
     for (tag, e) in items {
         let (found, m) = with_mode(mode(), || Expander::new(x.defs, x.params).scalar(e));
         match found {
-            Ok(Expr::List(v)) if !m.groups.is_empty() => list.extend(v.into_iter().enumerate().map(|(k, e)| (Some(format!("{}", k + 1)), e, Some(m.clone())))),
+            Ok(Expr::List(v, ..)) if !m.groups.is_empty() => list.extend(v.into_iter().enumerate().map(|(k, e)| (Some(format!("{}", k + 1)), e, Some(m.clone())))),
             _ => list.push((tag.clone(), e.clone(), None)),
         }
     }

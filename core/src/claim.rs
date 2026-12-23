@@ -253,7 +253,7 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
             let prog = match Program::compile_with(e, &[], params) {
                 Ok(p) => p,
                 Err(err) => {
-                    let all = Expr::List(constants.iter().flat_map(|l| [l.l.clone(), l.r.clone()]).collect());
+                    let all = Expr::list(constants.iter().flat_map(|l| [l.l.clone(), l.r.clone()]).collect());
                     return Err(crate::eval::param_error_in(&all, &[], params).unwrap_or_else(|| crate::eval::param_error(err.clone(), || err)));
                 }
             };
@@ -524,7 +524,7 @@ fn short(v: f64) -> String {
 
 /// 主張の行に置ける式か（組・リスト・行列・常微分方程式のプライム・条件・文字列は、主張の行にしない）
 fn claim_shape(e: &Expr) -> bool {
-    if matches!(e, Expr::Tuple(_) | Expr::List(_) | Expr::Matrix { .. } | Expr::Text(_)) {
+    if matches!(e, Expr::Tuple(_) | Expr::List(..) | Expr::Matrix { .. } | Expr::Text(_)) {
         return false;
     }
     let ok = std::cell::Cell::new(true);

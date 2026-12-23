@@ -109,7 +109,7 @@ pub(crate) fn collect(e: &Expr, var: &str, out: &mut Vec<(Expr, Kind)>) {
                 collect(a, var, out);
             }
         }
-        Expr::Tuple(items) | Expr::List(items) => {
+        Expr::Tuple(items) | Expr::List(items, ..) => {
             for a in items {
                 collect(a, var, out);
             }

@@ -96,7 +96,7 @@ impl Builder<'_> {
 
     fn single(&self, e: &Expr) -> Result<Expr, String> {
         match self.row.expanded(e)?.as_slice() {
-            [Expr::List(_)] => Err("時間発展の式には、リスト [a, b, …] は使えません（行を分けてください）".into()),
+            [Expr::List(..)] => Err("時間発展の式には、リスト [a, b, …] は使えません（行を分けてください）".into()),
             [e] => Ok(e.clone()),
             _ => Err("時間発展の式は、成分 1 つの式にしてください（連立は u_t = …, v_t = … と並べます）".into()),
         }
@@ -246,7 +246,7 @@ impl Builder<'_> {
             Expr::Bin(op, a, b) => Expr::Bin(*op, Box::new(self.convert(a, inner)?), Box::new(self.convert(b, inner)?)),
             Expr::Call(f, args) => Expr::Call(*f, self.convert_all(args, inner)?),
             Expr::Tuple(args) => Expr::Tuple(self.convert_all(args, inner)?),
-            Expr::List(args) => Expr::List(self.convert_all(args, inner)?),
+            Expr::List(args, from) => Expr::List(self.convert_all(args, inner)?, from.clone()),
             Expr::Apply { name, primes, args } => Expr::Apply { name: name.clone(), primes: *primes, args: self.convert_all(args, inner)? },
             Expr::Binder { op, var, args, body } if op == "diff" && self.mentions(body) => {
                 let k = match args.as_slice() {

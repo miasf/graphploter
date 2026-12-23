@@ -312,7 +312,7 @@ fn data(x: &mut Expander, e: &Expr) -> Result<Data, String> {
         }
     }
     let items = match x.val(e)? {
-        Val::S(Expr::List(items)) => items,
+        Val::S(Expr::List(items, ..)) => items,
         Val::S(Expr::Tuple(items)) if !items.is_empty() && items.iter().all(|i| matches!(i, Expr::Tuple(_))) => items,
         // 点 1 つ
         Val::S(e @ Expr::Tuple(_)) => vec![e],
@@ -321,7 +321,7 @@ fn data(x: &mut Expander, e: &Expr) -> Result<Data, String> {
     if items.is_empty() {
         return Err(format!("{name} に点がありません"));
     }
-    let single = items.iter().filter(|i| !matches!(i, Expr::Tuple(_) | Expr::List(_) | Expr::Matrix { .. })).count();
+    let single = items.iter().filter(|i| !matches!(i, Expr::Tuple(_) | Expr::List(..) | Expr::Matrix { .. })).count();
     if single != 0 && single != items.len() {
         return Err(format!("{name} に、点と数が混ざっています（どれも (0, 1) の形の点にしてください）"));
     }
@@ -330,7 +330,7 @@ fn data(x: &mut Expander, e: &Expr) -> Result<Data, String> {
         let at = |c: &Expr| value(x, c, &name, k + 1);
         points.push(match item {
             Expr::Tuple(cs) => cs.iter().map(at).collect::<Result<_, _>>()?,
-            Expr::List(_) | Expr::Matrix { .. } => return Err(format!("{name} の {} 番目は点ではありません（(0, 1) の形にしてください）", k + 1)),
+            Expr::List(..) | Expr::Matrix { .. } => return Err(format!("{name} の {} 番目は点ではありません（(0, 1) の形にしてください）", k + 1)),
             c => vec![(k + 1) as f64, at(c)?],
         });
     }
@@ -414,7 +414,7 @@ fn value(x: &Expander, c: &Expr, name: &str, k: usize) -> Result<f64, String> {
         }
         _ => {}
     }
-    if matches!(c, Expr::Tuple(_) | Expr::List(_) | Expr::Matrix { .. }) {
+    if matches!(c, Expr::Tuple(_) | Expr::List(..) | Expr::Matrix { .. }) {
         return Err(format!("{name} の {k} 番目の点の成分は、数にしてください"));
     }
     if let Some(v) = x.constant_value(c) {
@@ -454,7 +454,7 @@ fn given(x: &mut Expander, args: &[Expr], name: &str) -> Result<(Data, Option<Ex
         [p] => Ok((data(x, p)?, None)),
         [p, u] => {
             let u = x.scalar(u)?;
-            if matches!(u, Expr::Tuple(_) | Expr::List(_) | Expr::Matrix { .. }) {
+            if matches!(u, Expr::Tuple(_) | Expr::List(..) | Expr::Matrix { .. }) {
                 return Err(format!("{name} の 2 つ目には、入れる値を 1 つだけ書いてください（{name}(P, x)）"));
             }
             Ok((data(x, p)?, Some(u)))
@@ -709,7 +709,7 @@ impl Formula {
             }
             Val::Fn { arity, .. } => return Err(format!("当てはめる関数は引数が {arity} 個ですが、{} の点には {} 個要ります（点の最後の成分が値、ほかが引数です）", d.name, count)),
         };
-        if matches!(body, Expr::Tuple(_) | Expr::List(_) | Expr::Matrix { .. }) {
+        if matches!(body, Expr::Tuple(_) | Expr::List(..) | Expr::Matrix { .. }) {
             return Err("当てはめる式は、値が 1 つの数になる式にしてください（fit(P, ax + b) の形）".into());
         }
         let mut vars = Vec::new();
@@ -1085,7 +1085,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     }
     let name = unwritten(left);
     let defs = current_defs();
-    let Some(Def::Value(Expr::List(items))) = defs.get(&name) else { return Ok(Shaped::No) };
+    let Some(Def::Value(Expr::List(items, ..))) = defs.get(&name) else { return Ok(Shaped::No) };
     if items.iter().any(|i| matches!(i, Expr::Tuple(_))) {
         let at = row.source.chars().count() - right.chars().count();
         let mut s = Scene::default();
@@ -1098,7 +1098,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         return Ok(Shaped::No);
     }
     let mut x = Expander::new(&defs, row.params);
-    let Val::S(Expr::List(items)) = x.val(&var(&name))? else { return Ok(Shaped::No) };
+    let Val::S(Expr::List(items, ..)) = x.val(&var(&name))? else { return Ok(Shaped::No) };
     let shown_name = name_text(&name);
     let values = items.iter().enumerate().map(|(k, c)| value(&x, c, &shown_name, k + 1)).collect::<Result<Vec<_>, _>>();
     let values = values.map_err(|e| e.replace("番目の点", "番目の数"))?;

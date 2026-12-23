@@ -262,7 +262,7 @@ fn curves(args: &[Expr]) -> Result<[Curve; 2], String> {
                 out.push(Curve::Line { p: a.clone(), v: minus(b, a) });
                 i += 2;
             }
-            Expr::List(_) | Expr::Matrix { .. } => return Err(MEET_USAGE.into()),
+            Expr::List(..) | Expr::Matrix { .. } => return Err(MEET_USAGE.into()),
             f => {
                 out.push(equation_curve(f)?);
                 i += 1;
@@ -295,7 +295,7 @@ fn line_conic(p: &[Expr], v: &[Expr], f: &Expr, q: &[Expr; 3], grad: &[Expr; 2],
     let s = |sg: f64| div(add(neg(big_b.clone()), mul(n(sg), root.clone())), mul(n(2.0), big_a.clone()));
     Ok(match sign {
         Some(sg) => point(s(sg)),
-        None => Expr::List(vec![point(s(1.0)), point(s(-1.0))]),
+        None => Expr::list(vec![point(s(1.0)), point(s(-1.0))]),
     })
 }
 
@@ -384,24 +384,24 @@ pub fn call(op: &str, args: &[Expr]) -> Result<Expr, String> {
     };
     let tuple = |p: P| Expr::Tuple(p);
     // 交点が 2 つある点（円との交点 = 点のリスト。L7）を使った図形の関数は、点ごとに計算したリスト
-    let is_points = |e: &Expr| matches!(e, Expr::List(items) if !items.is_empty() && items.iter().all(|p| matches!(p, Expr::Tuple(_))));
+    let is_points = |e: &Expr| matches!(e, Expr::List(items, ..) if !items.is_empty() && items.iter().all(|p| matches!(p, Expr::Tuple(_))));
     // 交点は、引数に等式の曲線を書ける（[`meet_with`]）
     if op == "meet" {
         return meet_with(args, None);
     }
     {
         if let Some(k) = args.iter().position(is_points) {
-            let Expr::List(items) = &args[k] else { unreachable!() };
+            let Expr::List(items, ..) = &args[k] else { unreachable!() };
             let mut out = Vec::new();
             for item in items {
                 let mut one = args.to_vec();
                 one[k] = item.clone();
                 match call(op, &one)? {
-                    Expr::List(more) => out.extend(more),
+                    Expr::List(more, ..) => out.extend(more),
                     v => out.push(v),
                 }
             }
-            return Ok(Expr::List(out));
+            return Ok(Expr::list(out));
         }
     }
     // 点の引数と数の引数を分ける（divide の比、rotate の角は数）

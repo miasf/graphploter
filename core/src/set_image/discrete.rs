@@ -37,7 +37,7 @@ pub(super) enum Found {
 
 /// 有限の入力があれば、数え上げるか枝に分ける。`names` は要素と条件の名前（スライダーを除く）
 pub(super) fn find(items: &[Expr], cond: &Formula, plane: bool, params: &Params, space: &Space) -> Result<Found, String> {
-    if space.coord_names.is_some() || space.complex_coords || space.surface.is_some() || items.iter().any(|e| matches!(e, Expr::List(_) | Expr::Tuple(_))) {
+    if space.coord_names.is_some() || space.complex_coords || space.surface.is_some() || items.iter().any(|e| matches!(e, Expr::List(..) | Expr::Tuple(_))) {
         return Ok(Found::No);
     }
     let start = now_ms();

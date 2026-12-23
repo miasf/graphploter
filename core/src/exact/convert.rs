@@ -196,7 +196,7 @@ impl<'a> Converter<'a> {
                 call(*f, args)
             }
             Expr::Tuple(items) => Term::Tuple(items.iter().map(|a| self.term(a)).collect::<Result<_, _>>()?),
-            Expr::List(items) => Term::List(items.iter().map(|a| self.term(a)).collect::<Result<_, _>>()?),
+            Expr::List(items, ..) => Term::List(items.iter().map(|a| self.term(a)).collect::<Result<_, _>>()?),
             Expr::Apply { name, primes, args } => self.apply(name, *primes, args)?,
             // 上積分・全変動・スティルチェス積分など（文書 28 の RL4b）は ∫ と数の式に、集合の大きさ μ(A)・|A|・外容積（RL2）は端・密度・重みの式に直してから
             Expr::Binder { op, var, args, body } if crate::views::has(op) => {

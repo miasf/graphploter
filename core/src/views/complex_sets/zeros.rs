@@ -31,6 +31,34 @@ pub(crate) fn points(f: &Formula, params: &Params) -> Option<Formula> {
     (out != *f).then_some(out)
 }
 
+/// 方程式の解の全部を求められた集合の、点の並び（冪集合などの、要素を並べる所から）。
+/// 見えている範囲だけを探す方程式（e^z = 1）が混ざるなら None（有限個と言わない）
+pub(crate) fn roots(s: &SetE, params: &Params) -> Option<SetE> {
+    fn whole(s: &SetE, params: &Params, depth: usize) -> bool {
+        let go = |a: &SetE| whole(a, params, depth);
+        match s {
+            SetE::Named(n) if set_has_root(s, 0) => depth < super::DEPTH && crate::expand::set_def(n).is_some_and(|d| whole(&d, params, depth + 1)),
+            SetE::Builder { cond, .. } => all_solved(&opened(cond, 0), params),
+            SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => go(a) && go(b),
+            _ => true,
+        }
+    }
+    fn all_solved(f: &Formula, params: &Params) -> bool {
+        match f {
+            Formula::In(Expr::Op { op, args }, _) if op == ROOT => args.first().is_some_and(|d| {
+                names_of(d).is_some_and(|(re, im)| Unknown { re, im }.fraction(d, params).is_some())
+            }),
+            Formula::And(v) | Formula::Or(v) => v.iter().all(|g| all_solved(g, params)),
+            _ => true,
+        }
+    }
+    if !set_has_root(s, 0) || !whole(s, params, 0) {
+        return None;
+    }
+    let t = set(s, params);
+    (t != *s).then_some(t)
+}
+
 fn has_root(f: &Formula) -> bool {
     let two = |a: &Formula, b: &Formula| has_root(a) || has_root(b);
     match f {

@@ -575,7 +575,7 @@ fn refined(row: &Row, x: &mut Expander, p: &Pieces) -> Option<MiniSeries> {
             .iter()
             .map(|n| {
                 let (a, b, _) = n.even()?;
-                nodes_of(x, &Expr::Op { op: "partition".into(), args: vec![Expr::List(vec![a, b]), Expr::Num(2.0)] }).ok()
+                nodes_of(x, &Expr::Op { op: "partition".into(), args: vec![Expr::list(vec![a, b]), Expr::Num(2.0)] }).ok()
             })
             .collect::<Option<_>>()?
     };

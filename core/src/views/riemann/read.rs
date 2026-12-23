@@ -305,7 +305,7 @@ pub(super) fn cells_of(top: &Expr, lo: i64) -> Option<Expr> {
 
 /// [a, b] の n 等分
 pub(super) fn even(x: &mut Expander, a: Expr, b: Expr, n: f64) -> Option<Nodes> {
-    nodes_of(x, &Expr::Op { op: "partition".into(), args: vec![Expr::List(vec![a, b]), num(n)] }).ok()
+    nodes_of(x, &Expr::Op { op: "partition".into(), args: vec![Expr::list(vec![a, b]), num(n)] }).ok()
 }
 
 /// 番号の 1 次式の代表点 `tag` が等分のものなら、その分割と、小区間の中の割合と、幅

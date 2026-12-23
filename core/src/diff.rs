@@ -234,7 +234,7 @@ fn has_i(e: &Expr) -> bool {
         Expr::Neg(a) => has_i(a),
         Expr::Bin(_, a, b) => has_i(a) || has_i(b),
         Expr::Call(f, args) => matches!(f, Func::Conj | Func::Arg) || args.iter().any(has_i),
-        Expr::Tuple(a) | Expr::List(a) => a.iter().any(has_i),
+        Expr::Tuple(a) | Expr::List(a, ..) => a.iter().any(has_i),
         _ => false,
     }
 }
@@ -360,7 +360,7 @@ pub fn diff(e: &Expr, var: &str) -> Result<Expr, String> {
     if !e.uses_var(var) {
         return Ok(match e {
             Expr::Tuple(items) => Expr::Tuple(items.iter().map(|_| num(0.0)).collect()),
-            Expr::List(items) => Expr::List(items.iter().map(|_| num(0.0)).collect()),
+            Expr::List(items, from) => Expr::List(items.iter().map(|_| num(0.0)).collect(), from.clone()),
             // 定数の行列は零行列（数の 0 にしない。#348）
             Expr::Matrix { rows, cols, items } => Expr::Matrix { rows: *rows, cols: *cols, items: items.iter().map(|_| num(0.0)).collect() },
             _ => num(0.0),
@@ -476,7 +476,7 @@ pub fn diff(e: &Expr, var: &str) -> Result<Expr, String> {
             }
         }
         Expr::Tuple(items) => Expr::Tuple(items.iter().map(|a| diff(a, var)).collect::<Result<_, _>>()?),
-        Expr::List(items) => Expr::List(items.iter().map(|a| diff(a, var)).collect::<Result<_, _>>()?),
+        Expr::List(items, from) => Expr::List(items.iter().map(|a| diff(a, var)).collect::<Result<_, _>>()?, from.clone()),
         // 行列は成分ごと（#348）
         Expr::Matrix { rows, cols, items } => {
             Expr::Matrix { rows: *rows, cols: *cols, items: items.iter().map(|a| diff(a, var)).collect::<Result<_, _>>()? }

@@ -284,7 +284,7 @@ pub(super) fn walk(e: &Expr, f: &mut dyn FnMut(&Expr) -> bool) {
             walk(a, f);
             walk(b, f);
         }
-        Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args) | Expr::Op { args, .. } => args.iter().for_each(|a| walk(a, f)),
+        Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args, ..) | Expr::Op { args, .. } => args.iter().for_each(|a| walk(a, f)),
         Expr::Binder { args, body, .. } => {
             args.iter().for_each(|a| walk(a, f));
             walk(body, f);
@@ -1594,7 +1594,7 @@ fn quantity_row(row: &Row, e: &Expr) -> Result<Option<Scene>, String> {
         let e = if found.is_empty() { all } else { expand()? };
         return distribution(row, "分布", &e, &[], false).map(Some);
     }
-    if found.is_empty() || matches!(all, Expr::Tuple(_) | Expr::List(_)) {
+    if found.is_empty() || matches!(all, Expr::Tuple(_) | Expr::List(..)) {
         // 乱数の入らない値（E[X] だけの点など）は、今までの道で
         return Ok(None);
     }

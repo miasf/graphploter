@@ -609,7 +609,7 @@ fn components(point: &Expr, row: &Row) -> Result<Option<Vec<Expr>>, String> {
         }
         hit.get()
     };
-    if has(&|e| matches!(e, Expr::List(_))) || items.len() > row.space.dims {
+    if has(&|e| matches!(e, Expr::List(..))) || items.len() > row.space.dims {
         return Ok(None);
     }
     Ok(match items.as_slice() {

@@ -977,7 +977,7 @@ impl Parsed {
             let Some(state) = state_list.iter().position(|s| s.0 == *name && s.1 == *order as usize) else { continue };
             let at = c.term(at)?;
             let values = match value {
-                Expr::List(items) | Expr::Tuple(items) => items.iter().map(|v| c.term(v)).collect::<Result<Vec<_>, _>>()?,
+                Expr::List(items, ..) | Expr::Tuple(items) => items.iter().map(|v| c.term(v)).collect::<Result<Vec<_>, _>>()?,
                 v => vec![c.term(v)?],
             };
             conds.push(Cond { state, at, values });

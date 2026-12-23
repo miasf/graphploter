@@ -406,7 +406,7 @@ fn uses_complex_fn(e: &Expr) -> bool {
         Expr::Num(_) | Expr::Const(_) | Expr::Var(_) | Expr::Prime { .. } | Expr::Cond(_) | Expr::Text(_) => false,
         Expr::Neg(a) => uses_complex_fn(a),
         Expr::Bin(_, a, b) => uses_complex_fn(a) || uses_complex_fn(b),
-        Expr::Call(_, v) | Expr::Tuple(v) | Expr::List(v) | Expr::Apply { args: v, .. } | Expr::Op { args: v, .. } | Expr::Matrix { items: v, .. } => v.iter().any(uses_complex_fn),
+        Expr::Call(_, v) | Expr::Tuple(v) | Expr::List(v, ..) | Expr::Apply { args: v, .. } | Expr::Op { args: v, .. } | Expr::Matrix { items: v, .. } => v.iter().any(uses_complex_fn),
         Expr::Index { index, .. } => uses_complex_fn(index),
         Expr::Binder { args, body, .. } => args.iter().any(uses_complex_fn) || uses_complex_fn(body),
     }
@@ -2158,7 +2158,7 @@ impl Compiler<'_> {
             Expr::Binder { op, var, args, body } if op == crate::sweep::OP => return self.sweep(var, args, body),
             Expr::Binder { op, var, args, body } if op == crate::relation::implicit::OP => return self.implicit_root(e, var, args, body),
             Expr::Tuple(_) => return Err("組 (a, b, c) は式の中では使えません".into()),
-            Expr::List(_) => {
+            Expr::List(..) => {
                 return Err("リスト [a, b] は、今は媒介変数表示 ( … ) の中でだけ使えます".into())
             }
             Expr::Text(_) => return Err(crate::expand::TEXT_HERE.into()),

@@ -607,7 +607,7 @@ fn names_in(e: &Expr, var: &str, params: &Params, out: &mut Vec<&'static str>) {
                 }
             }
         }
-        Expr::Tuple(items) | Expr::List(items) => items.iter().for_each(|a| names_in(a, var, params, out)),
+        Expr::Tuple(items) | Expr::List(items, ..) => items.iter().for_each(|a| names_in(a, var, params, out)),
         _ => {}
     }
 }

@@ -966,7 +966,7 @@ impl Builder<'_> {
             Expr::Binder { .. } => true,
             Expr::Neg(a) => self.has_binder(a, depth),
             Expr::Bin(_, a, b) => self.has_binder(a, depth) || self.has_binder(b, depth),
-            Expr::Call(_, v) | Expr::Tuple(v) | Expr::List(v) | Expr::Op { args: v, .. } | Expr::Matrix { items: v, .. } => v.iter().any(|x| self.has_binder(x, depth)),
+            Expr::Call(_, v) | Expr::Tuple(v) | Expr::List(v, ..) | Expr::Op { args: v, .. } | Expr::Matrix { items: v, .. } => v.iter().any(|x| self.has_binder(x, depth)),
             Expr::Apply { name, args, .. } => {
                 args.iter().any(|x| self.has_binder(x, depth))
                     || match self.defs.get(name) {

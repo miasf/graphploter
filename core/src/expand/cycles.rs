@@ -205,7 +205,7 @@ impl Names {
                 self.expr(a);
                 self.expr(b);
             }
-            Expr::Call(_, items) | Expr::Tuple(items) | Expr::List(items) | Expr::Matrix { items, .. } => self.all(items),
+            Expr::Call(_, items) | Expr::Tuple(items) | Expr::List(items, ..) | Expr::Matrix { items, .. } => self.all(items),
             Expr::Apply { name, args, .. } => {
                 self.add(name);
                 self.all(args);

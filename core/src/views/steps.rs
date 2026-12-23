@@ -380,7 +380,7 @@ struct Start {
 
 fn start(row: &Row, arg: &Arg) -> Result<Start, String> {
     let parts = row.exprs(&arg.text)?;
-    if parts.iter().any(|p| matches!(p, Expr::Tuple(_) | Expr::List(_))) {
+    if parts.iter().any(|p| matches!(p, Expr::Tuple(_) | Expr::List(..))) {
         return Err("初めの点は 1 つだけにしてください（点の並びではなく、(4, 1) のような点 1 つ）".into());
     }
     if parts.len() > 3 {
@@ -426,7 +426,7 @@ fn applied(row: &Row, name: &str, arity: usize, d: usize) -> Result<Vec<Expr>, S
     } else {
         row.expanded(&Expr::Apply { name: name.into(), primes: 0, args: vars(d) })?
     };
-    if out.iter().any(|e| matches!(e, Expr::Matrix { .. } | Expr::Tuple(_) | Expr::List(_))) {
+    if out.iter().any(|e| matches!(e, Expr::Matrix { .. } | Expr::Tuple(_) | Expr::List(..))) {
         return Err(format!("{name} の値は、数か、点 (a, b) の形にしてください（行列やリストのままでは歩みになりません）"));
     }
     Ok(out)
@@ -1313,7 +1313,7 @@ fn make(params: &Params, r: &StepRule, j: i64, start: i64) -> Result<Made, Strin
         })
         .map_err(|e| missing_before(r, j, start, e))?
     };
-    if matches!(body, Expr::Tuple(_) | Expr::List(_) | Expr::Matrix { .. }) {
+    if matches!(body, Expr::Tuple(_) | Expr::List(..) | Expr::Matrix { .. }) {
         return Err(format!("{} の段の値は、数 1 つにしてください（点・リストの列は使えません）", r.name));
     }
     let names: Vec<String> = (0..r.args.len()).map(crate::expand::arg_name).collect();

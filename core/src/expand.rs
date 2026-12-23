@@ -599,7 +599,7 @@ impl Defs {
                 // 機能が引き受けた集合の行 `Q=ℚ∩[0,1]`（文書 28）の閉包も（文書 26 の SN22）
                 let on_sets = {
                     let known = safe_lookup(&map);
-                    crate::logic::topology_on_sets(&f, &|n: &str| known(n).or_else(|| crate::views::measure::claimed_set(&views, n, params)))
+                    crate::logic::topology_on_sets(&f, &|n: &str| known(n).or_else(|| crate::views::setmath::is_made(n).then(|| crate::parser::SetE::Named(n.into()))).or_else(|| crate::views::measure::claimed_set(&views, n, params)))
                 };
                 if on_sets {
                     if let Some(set) = crate::logic::as_set(&f) {
@@ -1648,7 +1648,7 @@ fn uses_function_value(e: &Expr, names: &[String]) -> bool {
         Expr::Num(_) | Expr::Const(_) | Expr::Prime { .. } | Expr::Cond(_) | Expr::Text(_) => false,
         Expr::Neg(a) | Expr::Index { index: a, .. } => uses_function_value(a, names),
         Expr::Bin(_, a, b) => uses_function_value(a, names) || uses_function_value(b, names),
-        Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args) | Expr::Op { args, .. } => {
+        Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args, ..) | Expr::Op { args, .. } => {
             args.iter().any(|a| uses_function_value(a, names))
         }
         // 呼び出しの引数の中の名前は値（`g(f)` は無いが、`f(g(x))` は呼び出しなので数えない）
@@ -1663,7 +1663,7 @@ fn has_vector_or_matrix(e: &Expr) -> bool {
     match e {
         Expr::Tuple(_) | Expr::Matrix { .. } => true,
         // 点のリスト `P_1 = [(1, 1), (−1, 1), …]`（周転円の γ に名前で使う。文書 4 の E2）
-        Expr::List(items) => items.iter().any(has_vector_or_matrix),
+        Expr::List(items, ..) => items.iter().any(has_vector_or_matrix),
         Expr::Neg(a) => has_vector_or_matrix(a),
         Expr::Bin(_, a, b) => has_vector_or_matrix(a) || has_vector_or_matrix(b),
         // 交点 `Q = @meet(x^2 + y^2 = 1, y = t)` は点（引数に組が無くても。文書 6 の L7）
@@ -2059,7 +2059,7 @@ pub fn brace_list(name: &str) -> bool {
 /// 数の並びの定義 `L = [1, 2, 4]` の右辺か（文書 25 の FV2。項は `L_1`・`L_(k)`）。座標・媒介変数を使う並びは、今までどおりの読み方。
 /// `r = [1, 2, 3]` は極座標の円の並びなので定義にしない（スライダーの名前・座標は、呼ぶ側が先に外す）
 fn number_list(name: &str, e: &Expr, params: &Params) -> bool {
-    name != "r" && matches!(e, Expr::List(items) if !items.is_empty()) && !has_vector_or_matrix(e) && !uses_coordinates(e) && free_param_vars(e, params).is_empty()
+    name != "r" && matches!(e, Expr::List(items, ..) if !items.is_empty()) && !has_vector_or_matrix(e) && !uses_coordinates(e) && free_param_vars(e, params).is_empty()
 }
 
 /// 決めていない測度の名前と、数 2 つの並びの大文字の名前の積（`{lambda}(A)`・`m(A)`）が、式の中にあるか
@@ -2069,7 +2069,7 @@ fn sizes_interval(e: &Expr, map: &BTreeMap<String, Def>, params: &Params) -> boo
         if let Expr::Bin(BinOp::Mul, a, b) = x {
             if let (Expr::Var(m), Expr::Var(s)) = (&**a, &**b) {
                 let free = crate::parser::notation::MEASURE_NAMES.contains(&m.as_str()) && !params.contains_key(m) && !map.contains_key(m);
-                if free && s.starts_with(|c: char| c.is_ascii_uppercase()) && matches!(map.get(s), Some(Def::Value(Expr::List(v))) if v.len() == 2) {
+                if free && s.starts_with(|c: char| c.is_ascii_uppercase()) && matches!(map.get(s), Some(Def::Value(Expr::List(v, ..))) if v.len() == 2) {
                     found.set(true);
                 }
             }
@@ -2081,7 +2081,7 @@ fn sizes_interval(e: &Expr, map: &BTreeMap<String, Def>, params: &Params) -> boo
 
 /// 数 2 つの並び `A = [0, 2]` で定義した大文字の名前か。集合を取る所（$\mu(A)$）では、閉区間として読む
 pub(crate) fn interval_name(name: &str) -> bool {
-    name.starts_with(|c: char| c.is_ascii_uppercase()) && matches!(current().get(name), Some(Def::Value(Expr::List(v))) if v.len() == 2)
+    name.starts_with(|c: char| c.is_ascii_uppercase()) && matches!(current().get(name), Some(Def::Value(Expr::List(v, ..))) if v.len() == 2)
 }
 
 /// 数の並びとして定義した名前か（[`number_list`]）
@@ -2400,17 +2400,35 @@ fn apply_each(body: &Expr, args: &[Expr]) -> Option<Expr> {
     if !args.iter().enumerate().any(|(k, a)| crate::equation::first_list(a).is_some() && twice(k)) {
         return None;
     }
-    let mut rows: Vec<Vec<Expr>> = vec![Vec::new()];
-    for a in args {
-        let items: Vec<Expr> = crate::equation::expand_lists(std::slice::from_ref(a)).ok()?.into_iter().map(|mut v| v.remove(0)).collect();
-        rows = rows.iter().flat_map(|r| items.iter().map(move |i| r.iter().cloned().chain([i.clone()]).collect())).collect();
+    // 引数のリストの出どころ。1 つの名前のリストだけなら、答えのリストも同じ出どころ（(f(L), L) も番号どうし）
+    let mut from = Vec::new();
+    for a in args.iter().chain([body]) {
+        crate::equation::map_lists(a, &mut |items, o| {
+            from.push(o.clone());
+            Expr::List(items.clone(), o.clone())
+        });
     }
+    from.dedup();
+    let rows = crate::equation::expand_lists(args).ok()?;
     // 本体の中にもリストがあれば（f(x) = x² + [0, 1]）、要素の中にリストが残らないように、ここで展開する
     let mut out = Vec::new();
     for r in &rows {
         out.extend(crate::equation::expand_lists(&[apply_body(body, r)]).ok()?.into_iter().map(|mut v| v.remove(0)));
     }
-    Some(Expr::List(out))
+    Some(Expr::List(out, if let [one] = from.as_slice() { one.clone() } else { None }))
+}
+
+/// 名前 `name` の値の中の、出どころの無いリストに、名前の印を付ける（[`crate::parser::Origin`]）。
+/// ほかの名前から来たリスト（M = 2L の L）は、その名前のまま（(L, M) も番号どうし）
+fn named_lists(e: Expr, name: &str) -> Expr {
+    if crate::equation::first_list(&e).is_none() {
+        return e;
+    }
+    let mut k = 0;
+    crate::equation::map_lists(&e, &mut |items, from| {
+        k += 1;
+        Expr::List(items.clone(), from.clone().or_else(|| Some(format!("{name}#{k}").into())))
+    })
 }
 
 /// 式の中に変数 `name` が出てくる回数
@@ -2716,7 +2734,7 @@ fn nested_tuple(e: &Expr, top: bool) -> bool {
         Expr::Num(_) | Expr::Const(_) | Expr::Var(_) => false,
         Expr::Neg(a) => nested_tuple(a, false),
         Expr::Bin(_, a, b) => nested_tuple(a, false) || nested_tuple(b, false),
-        Expr::Call(_, args) | Expr::List(args) => args.iter().any(|a| nested_tuple(a, false)),
+        Expr::Call(_, args) | Expr::List(args, ..) => args.iter().any(|a| nested_tuple(a, false)),
         _ => false,
     }
 }
@@ -2925,7 +2943,10 @@ impl<'a> Expander<'a> {
                     Val::Fn { .. } => return Err(format!("{name} の値が関数になっています（{name}(x) = g(x) のように書いてください）")),
                 }
             }
-            Def::Value(e) => self.val(&e)?,
+            Def::Value(e) => match self.val(&e)? {
+                Val::S(e) => Val::S(named_lists(e, name)),
+                v => v,
+            },
             Def::Set(_) => return Err(format!("集合 {name} は式の中では使えません（x ∈ {name} や、{name} だけの行で使ってください）")),
         })
     }
@@ -3178,8 +3199,8 @@ impl<'a> Expander<'a> {
                 Val::S(Expr::Call(*f, out))
             }
             Expr::Tuple(items) => Val::S(Expr::Tuple(items.iter().map(|a| self.scalar(a)).collect::<Result<_, _>>()?)),
-            Expr::List(items) if items.iter().any(is_ellipsis) => Val::S(self.arithmetic_list(items)?),
-            Expr::List(items) => Val::S(Expr::List(items.iter().map(|a| self.scalar(a)).collect::<Result<_, _>>()?)),
+            Expr::List(items, ..) if items.iter().any(is_ellipsis) => Val::S(self.arithmetic_list(items)?),
+            Expr::List(items, from) => Val::S(Expr::List(items.iter().map(|a| self.scalar(a)).collect::<Result<_, _>>()?, from.clone())),
             // 添字の付いた特殊関数 T_7(x)・1 文字の名前の特殊関数 W(x)（文書 21 の RD2）
             Expr::Op { op, args } if op == crate::parser::SUBCALL => {
                 let e = self.sub_call(args)?;
@@ -3481,7 +3502,7 @@ impl<'a> Expander<'a> {
             Expr::Index { name, index } if self.defs.seq(name).is_some() => Val::S(self.term(name, index)?),
             Expr::Index { name, index } => match self.def_value(name)? {
                 Some(Val::S(v)) if Mat::of(&v).is_some() => Val::S(self.component(name, &v, index)?),
-                Some(Val::S(Expr::List(items))) => Val::S(list_item(name, &items, self.integer(index, &format!("{name} の番号"))?)?),
+                Some(Val::S(Expr::List(items, ..))) => Val::S(list_item(name, &items, self.integer(index, &format!("{name} の番号"))?)?),
                 // 偏微分の添字 f_x・f_{yx}（文書 21 の RD4。数列は上の腕、ベクトル・行列の成分はその上）
                 value if crate::equation::coord_index(name).is_none() && partial_subscript(index).is_some() => {
                     let vars = partial_subscript(index).unwrap_or_default();
@@ -3538,7 +3559,7 @@ impl<'a> Expander<'a> {
             "norm" => {
                 let v = self.scalar(&args[0])?;
                 // 数の ‖x‖ は |x|（文書 28 の RL3）。決めていないベクトルの名前は、今までどおり誤り
-                if Mat::of(&v).is_none() && !matches!(v, Expr::List(_)) && !matches!(&v, Expr::Var(n) if n.starts_with("vec_")) {
+                if Mat::of(&v).is_none() && !matches!(v, Expr::List(..)) && !matches!(&v, Expr::Var(n) if n.starts_with("vec_")) {
                     return Ok(Expr::Call(Func::Abs, vec![v]));
                 }
                 let m = Mat::of(&v).ok_or_else(|| format!("{what} には行列・ベクトルを書いてください"))?;
@@ -3765,7 +3786,7 @@ impl<'a> Expander<'a> {
         }
         let Some(Val::S(v)) = self.def_value(head)? else { return Ok(None) };
         // 並びの項 L_1・P_1（文書 25 の FV2）
-        if let Expr::List(items) = &v {
+        if let Expr::List(items, ..) = &v {
             return list_item(head, items, digits.parse().map_err(|_| format!("{name} の添字を読めません"))?).map(Some);
         }
         if !Mat::of(&v).is_some_and(|m| m.cols == 1 || m.rows == 1) {
@@ -8297,9 +8318,9 @@ impl<'a> Expander<'a> {
         use crate::contour::{self, Shape};
         let zv = contour::COMPLEX_VAR;
         match vars_e {
-            Expr::List(points) if chains.is_empty() => {
+            Expr::List(points, ..) if chains.is_empty() => {
                 let pts = points.iter().map(|p| self.scalar(p)).collect::<Result<Vec<_>, _>>()?;
-                if pts.iter().any(|p| matches!(p, Expr::Tuple(_) | Expr::List(_))) {
+                if pts.iter().any(|p| matches!(p, Expr::Tuple(_) | Expr::List(..))) {
                     return Err("折れ線の経路の点は、複素数（1 + i など）で書いてください".into());
                 }
                 Ok(Some(contour::polyline(&pts)?))
@@ -8351,10 +8372,10 @@ impl<'a> Expander<'a> {
                     _ => Ok(None),
                 }
             }
-            Expr::Tuple(_) | Expr::List(_) => Ok(None),
+            Expr::Tuple(_) | Expr::List(..) => Ok(None),
             e if !chains.is_empty() => {
                 let gamma = self.scalar(e)?;
-                if matches!(gamma, Expr::Tuple(_) | Expr::List(_)) {
+                if matches!(gamma, Expr::Tuple(_) | Expr::List(..)) {
                     return Ok(None);
                 }
                 // 媒介変数: 条件に出てくる名前（パラメータ・定義の名前は除く）のうち、経路の式に出てくるもの
@@ -8404,7 +8425,7 @@ impl<'a> Expander<'a> {
             Val::Fn { arity: 1, body } => apply_body(&body, &[z]),
             Val::Fn { .. } => return Err(fn_as_value_error(body)),
         };
-        if matches!(g, Expr::Tuple(_) | Expr::List(_)) {
+        if matches!(g, Expr::Tuple(_) | Expr::List(..)) {
             return Err("複素積分の中身は、数の値の式（f(z)）にしてください".into());
         }
         // 経路の近く・上の特異点（文書 6 の Z2）: 経路の上の極は誤り、近くの特異点はその点に一番近い t で区間を分ける
@@ -8705,7 +8726,7 @@ impl<'a> Expander<'a> {
             Val::Fn { arity: 1, body } => apply_body(&body, &[Expr::Var(var.into())]),
             Val::Fn { .. } => return Err(fn_as_value_error(body)),
         };
-        if matches!(f, Expr::Tuple(_) | Expr::List(_)) {
+        if matches!(f, Expr::Tuple(_) | Expr::List(..)) {
             return Err("留数を求める関数は、数の値の式（f(z)）にしてください".into());
         }
         if let Ok(p) = crate::eval::Program::compile_with(&f, &[var], self.params) {
@@ -9539,7 +9560,7 @@ impl<'a> Expander<'a> {
                 }
             }
         };
-        if matches!(body, Expr::Tuple(_) | Expr::List(_)) || Mat::of(&body).is_some() {
+        if matches!(body, Expr::Tuple(_) | Expr::List(..)) || Mat::of(&body).is_some() {
             return Err("fourier の関数は、値が実数になる式にしてください".into());
         }
         let prog = crate::eval::Program::compile_with(&body, &[&var], self.params)?;
@@ -9597,7 +9618,7 @@ impl<'a> Expander<'a> {
             Val::Fn { arity, body } if arity == k => apply_body(&body, &names.iter().map(|v| Expr::Var(v.clone())).collect::<Vec<_>>()),
             Val::Fn { .. } => return Err(format!("テイラー展開する関数の引数の数を、変数の数（{k}）にそろえてください")),
         };
-        if matches!(body, Expr::Tuple(_) | Expr::List(_)) || Mat::of(&body).is_some() {
+        if matches!(body, Expr::Tuple(_) | Expr::List(..)) || Mat::of(&body).is_some() {
             return Err("テイラー展開できるのは、値が数になる式です（ベクトル・リストは成分ごとに書いてください）".into());
         }
         // 1 変数で中心が数なら、べき級数の計算で係数を直接求める（記号微分で 20 階まで微分すると式が大きくなりすぎる。[`crate::series`]）
@@ -10436,7 +10457,7 @@ impl<'a> Expander<'a> {
     /// 規則を読み取る（文書 19 の EL2。[`crate::ellipsis::list_items`]）。値はスライダーなどを入れてから決める。要素の数に上限は無い（D15）
     fn arithmetic_list(&mut self, items: &[Expr]) -> Result<Expr, String> {
         let what = "… のリストの値";
-        let Some(at) = items.iter().position(is_ellipsis) else { return Ok(Expr::List(items.to_vec())) };
+        let Some(at) = items.iter().position(is_ellipsis) else { return Ok(Expr::list(items.to_vec())) };
         if items.iter().filter(|x| is_ellipsis(x)).count() > 1 {
             return Err("… は [1, 2, …, 10] か [1, …, 10] の形で使ってください".into());
         }
@@ -10446,7 +10467,7 @@ impl<'a> Expander<'a> {
         if values.len() > LIST_NOTE {
             add_note(&format!("リストの要素が {} 個あります（多いと時間がかかります）", values.len()));
         }
-        Ok(Expr::List(values.into_iter().map(Expr::Num).collect()))
+        Ok(Expr::list(values.into_iter().map(Expr::Num).collect()))
     }
 
     /// 2 項の演算。関数どうしは点ごと、関数 × 式は当てはめ（`(f + g)(x)`・`f x`）
@@ -10844,7 +10865,7 @@ pub(crate) fn has_dirac(e: &Expr) -> bool {
         Expr::Binder { body, args, .. } => has_dirac(body) || args.iter().any(has_dirac),
         Expr::Neg(a) => has_dirac(a),
         Expr::Bin(_, a, b) => has_dirac(a) || has_dirac(b),
-        Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args) | Expr::Op { args, .. } | Expr::Apply { args, .. } => args.iter().any(has_dirac),
+        Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args, ..) | Expr::Op { args, .. } | Expr::Apply { args, .. } => args.iter().any(has_dirac),
         _ => false,
     }
 }
@@ -10889,7 +10910,7 @@ fn has_integral(e: &Expr) -> bool {
         Expr::Op { op, args } => op == "intset" || args.iter().any(has_integral),
         Expr::Neg(a) => has_integral(a),
         Expr::Bin(_, a, b) => has_integral(a) || has_integral(b),
-        Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args) => args.iter().any(has_integral),
+        Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args, ..) => args.iter().any(has_integral),
         Expr::Apply { args, .. } => args.iter().any(has_integral),
         _ => false,
     }

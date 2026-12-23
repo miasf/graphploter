@@ -237,7 +237,7 @@ fn interval_row(name: &str) -> Option<SetE> {
     let line = defs.views.lines().into_iter().find(|l| l.split_once('=').is_some_and(|(n, _)| crate::expand::set_def_name(n) == name))?.to_string();
     let right = line.split_once('=')?.1.trim();
     match crate::parser::parse_with(right, &crate::expand::names()).ok()? {
-        Expr::List(v) if v.len() == 2 => {
+        Expr::List(v, ..) if v.len() == 2 => {
             crate::expand::note_used(name);
             Some(SetE::closed(v[0].clone(), v[1].clone()))
         }
@@ -329,7 +329,7 @@ impl Ask {
         let f = spelled(x, &f, dim)?;
         // 値が数 1 つか（有理数かどうかは尋ねられない所なので、無理数のときの式で）
         let open = generic(x, &f, dim)?;
-        if matches!(open, Expr::Tuple(_) | Expr::List(_) | Expr::Matrix { .. }) {
+        if matches!(open, Expr::Tuple(_) | Expr::List(..) | Expr::Matrix { .. }) {
             return Err("測度で積分する関数は、値が数 1 つのものにしてください".into());
         }
         if let Some(e) = crate::eval::param_error_in(&open, &COORDS[..dim], x.params) {

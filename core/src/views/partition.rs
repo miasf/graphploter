@@ -451,7 +451,7 @@ impl Solver<'_, '_> {
 
     fn number(&mut self, text: &str) -> Result<(f64, Expr), String> {
         let e = self.read(text)?;
-        if matches!(e, Expr::Tuple(_) | Expr::List(_)) {
+        if matches!(e, Expr::Tuple(_) | Expr::List(..)) {
             return Err("分割の点は、数 1 つずつにしてください".into());
         }
         Ok((self.value(&e)?, e))
@@ -485,7 +485,7 @@ impl Solver<'_, '_> {
                 listed(v, e, &letter)
             }
             Form::Dotted(text) => {
-                let Expr::List(items) = self.read(text)? else { return Err("分割の点の並びを読めません".into()) };
+                let Expr::List(items, ..) = self.read(text)? else { return Err("分割の点の並びを読めません".into()) };
                 let v = items.iter().map(|e| self.value(e)).collect::<Result<Vec<_>, _>>()?;
                 listed(v, items, &letter)
             }
@@ -739,7 +739,7 @@ pub(crate) fn nodes_of(x: &mut Expander, e: &Expr) -> Result<Nodes, String> {
             let none = Settings::default();
             let mut s = Solver { name: "partition", settings: &none, params, index: None, eval: &mut plain };
             match args.as_slice() {
-                [Expr::List(ends), rest @ ..] if ends.len() == 2 => {
+                [Expr::List(ends, ..), rest @ ..] if ends.len() == 2 => {
                     let [n] = rest else { return Err("分割の区間の数を、partition([0,1],4) のように書いてください".into()) };
                     let ea = (s.eval)(&ends[0])?;
                     let eb = (s.eval)(&ends[1])?;
@@ -748,15 +748,15 @@ pub(crate) fn nodes_of(x: &mut Expander, e: &Expr) -> Result<Nodes, String> {
                     let n = s.whole(n)?;
                     s.even((a, ea), (b, eb), n)
                 }
-                [Expr::List(items)] => listed_exprs(&mut s, items),
+                [Expr::List(items, ..)] => listed_exprs(&mut s, items),
                 items => listed_exprs(&mut s, items),
             }
         }
         Expr::Op { op, .. } if op == "nodes" => {
-            let Val::S(Expr::List(items)) = x.val(e)? else { return Err("分割の点の並びを読めません".into()) };
-            nodes_of(x, &Expr::List(items))
+            let Val::S(Expr::List(items, ..)) = x.val(e)? else { return Err("分割の点の並びを読めません".into()) };
+            nodes_of(x, &Expr::list(items))
         }
-        Expr::List(items) => {
+        Expr::List(items, ..) => {
             let mut plain = |e: &Expr| x.scalar(e);
             let none = Settings::default();
             listed_exprs(&mut Solver { name: "", settings: &none, params, index: None, eval: &mut plain }, items)
@@ -832,7 +832,7 @@ fn by_letter(claims: &Claims, letter: &str) -> Result<Option<String>, String> {
 /// 式の中の分割 `e` の、区間の数の式（`partition([0,1],n)`・`…<x_(n)=1` の n。書いた式のまま）。書いていない・⚙ で刻み方を選んだときは `None`
 pub(crate) fn count_expr(x: &Expander, e: &Expr) -> Option<Expr> {
     if let Expr::Op { op, args } = e {
-        return if op == "partition" && args.len() == 2 && matches!(args[0], Expr::List(_)) { Some(args[1].clone()) } else { None };
+        return if op == "partition" && args.len() == 2 && matches!(args[0], Expr::List(..)) { Some(args[1].clone()) } else { None };
     }
     let Expr::Var(name) = e else { return None };
     let c = x.defs.views.get(name).filter(|c| c.feature == "partition")?;
@@ -900,7 +900,7 @@ fn list(n: &Nodes) -> Result<Expr, String> {
     let mut out: Vec<Expr> = Vec::new();
     out.try_reserve_exact(n.n + 1).map_err(|_| "分割の点が多すぎて、並びにできません")?;
     out.extend((0..=n.n).map(|k| n.expr(k)));
-    Ok(Expr::List(out))
+    Ok(Expr::list(out))
 }
 
 /// 分割の点 `x_(k)`・`x_2`（[`super::claimed_value`] から。引き受けた名前でも、スライダー・数列・定義の名前でもないとき）
@@ -995,7 +995,7 @@ pub(crate) fn nodes(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
         return Err(format!("番号の終わり {hi} が、始まり {lo} より小さいです"));
     }
     let items = (lo..=hi).map(|k| x.scalar(&body.substitute(&|v| (v == var).then_some(Expr::Num(k as f64))))).collect::<Result<Vec<_>, _>>()?;
-    Ok(Val::S(Expr::List(items)))
+    Ok(Val::S(Expr::list(items)))
 }
 
 /// `mesh(Δ)`・`|Δ|`・`‖Δ‖`・`d(Δ)`・`max_k Δx_k`: 一番広い幅

@@ -114,7 +114,7 @@ fn taken(x: &mut Expander, args: &[Expr]) -> Option<Result<Val, String>> {
         return None;
     }
     let right = match args.get(1).and_then(set_of)? {
-        SetE::Interval { lo, hi, lo_open: false, hi_open: false } => Expr::List(vec![lo.clone(), hi.clone()]),
+        SetE::Interval { lo, hi, lo_open: false, hi_open: false } => Expr::list(vec![lo.clone(), hi.clone()]),
         SetE::Interval { lo, hi, lo_open: true, hi_open: true } => Expr::Tuple(vec![lo.clone(), hi.clone()]),
         SetE::Named(n) => Expr::Var(n.clone()),
         _ => return Some(Err(format!("{} はスライダーなので、集合の測度にできません（測度には、ほかの名前を使ってください）", vars.join("・")))),
@@ -566,7 +566,7 @@ pub(crate) fn numbered_set(name: &str, index: &Expr) -> Option<SetE> {
         let put = |s: &SetE, v: &str| s.rewrite_exprs(&|e| matches!(e, Expr::Var(n) if n == v).then(|| index.clone()));
         let (v, shift, body) = seq.single_step()?;
         let set = match body {
-            Expr::List(ends) if ends.len() == 2 => SetE::closed(ends[0].clone(), ends[1].clone()),
+            Expr::List(ends, ..) if ends.len() == 2 => SetE::closed(ends[0].clone(), ends[1].clone()),
             Expr::Tuple(ends) if ends.len() == 2 => SetE::Interval { lo: ends[0].clone(), hi: ends[1].clone(), lo_open: true, hi_open: true },
             _ => return None,
         };

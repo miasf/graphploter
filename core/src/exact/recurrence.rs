@@ -115,7 +115,7 @@ fn visit(e: &Expr, f: &mut dyn FnMut(&Expr)) {
             kids.push(a);
             kids.push(b);
         }
-        Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args) => kids.extend(args.iter()),
+        Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args, ..) => kids.extend(args.iter()),
         Expr::Index { index, .. } => kids.push(index),
         _ => {}
     }

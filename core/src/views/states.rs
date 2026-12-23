@@ -496,7 +496,7 @@ impl Names {
     fn scalar(&self, row: &Row, text: &str, what: &str, energies: &mut Vec<String>) -> Result<(Expr, Program), String> {
         let es = self.exprs(row, text, energies).map_err(|m| format!("{what}: {m}"))?;
         let [e] = es.as_slice() else { return Err(format!("{what}は、数 1 つの式にしてください（ベクトルは成分ごとに分けて書いてください）")) };
-        if matches!(e, Expr::List(_) | Expr::Matrix { .. } | Expr::Tuple(_)) {
+        if matches!(e, Expr::List(..) | Expr::Matrix { .. } | Expr::Tuple(_)) {
             return Err(format!("{what}は、数 1 つの式にしてください（リスト・行列・ベクトルは使えません。成分ごとに分けて書いてください）"));
         }
         let p = self.compile(row, e).map_err(|m| format!("{what}: {m}"))?;
@@ -1045,7 +1045,7 @@ fn initial(row: &Row, shape: &Shape, names: &Names) -> Result<Start, String> {
                 let only = || format!("{what}は、数とスライダーだけで書いてください（ほかの状態や x は使えません）");
                 // 状態の文字（ほかの行での誤り）・座標は、初めの値には使えない
                 let es = row.exprs(&a.text).map_err(|m| if m.contains("の行の状態です") { only() } else { format!("{what}: {m}") })?;
-                let items: Vec<Expr> = es.into_iter().flat_map(|e| if let Expr::List(v) = e { v } else { vec![e] }).collect();
+                let items: Vec<Expr> = es.into_iter().flat_map(|e| if let Expr::List(v, ..) = e { v } else { vec![e] }).collect();
                 let mut vs = Vec::new();
                 for e in &items {
                     let p = row.compile(e, &[]).map_err(|m| if m.starts_with("変数 '") { format!("{what}: {m}") } else { only() })?;

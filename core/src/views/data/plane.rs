@@ -66,7 +66,7 @@ fn sites(params: &Params, text: &str, name: &str) -> Result<Sites, String> {
         }
         return Ok(Sites { points: Vec::new(), sampled: false });
     }
-    if let Ok(Val::S(Expr::List(items))) = x.val(&e) {
+    if let Ok(Val::S(Expr::List(items, ..))) = x.val(&e) {
         if items.is_empty() {
             return Ok(Sites { points: Vec::new(), sampled: false });
         }
@@ -442,7 +442,7 @@ pub(crate) fn named(args: &[Expr]) -> Option<String> {
     fn text(e: &Expr) -> Option<String> {
         let list = |v: &[Expr]| v.iter().map(text).collect::<Option<Vec<_>>>().map(|v| v.join(","));
         Some(match e {
-            Expr::List(v) => format!("[{}]", list(v)?),
+            Expr::List(v, ..) => format!("[{}]", list(v)?),
             Expr::Tuple(v) => format!("({})", list(v)?),
             Expr::Num(v) if v.is_finite() => format!("({v})"),
             Expr::Var(v) => written(v),

@@ -1594,7 +1594,7 @@ fn children(e: &Expr) -> Vec<&Expr> {
     match e {
         Expr::Neg(a) => vec![a],
         Expr::Bin(_, a, b) => vec![a, b],
-        Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args) | Expr::Apply { args, .. } | Expr::Op { args, .. } => args.iter().collect(),
+        Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args, ..) | Expr::Apply { args, .. } | Expr::Op { args, .. } => args.iter().collect(),
         Expr::Matrix { items, .. } => items.iter().collect(),
         Expr::Index { index, .. } => vec![index],
         Expr::Binder { args, body, .. } => args.iter().chain(std::iter::once(&**body)).collect(),
@@ -1641,7 +1641,7 @@ fn classify(path: &Path<'_>) -> (Kind, Option<*const Expr>) {
     let Some(&(parent, hole)) = path.last() else { return (Kind::Unreadable, None) };
     // 1. リストの要素
     match parent {
-        Expr::List(_) => return (Kind::List, None),
+        Expr::List(..) => return (Kind::List, None),
         Expr::Matrix { .. } => return (Kind::Matrix, None),
         Expr::Tuple(_) => return (Kind::Arguments, None),
         Expr::Call(_, args) | Expr::Apply { args, .. } | Expr::Op { args, .. } if args.len() >= 2 => return (Kind::Arguments, None),
@@ -1721,7 +1721,7 @@ fn same_shape(a: &Expr, b: &Expr, exact: bool) -> bool {
 /// 節の種類と名前（子を除いた部分）が同じか
 fn same_head(a: &Expr, b: &Expr) -> bool {
     match (a, b) {
-        (Expr::Num(_), Expr::Num(_)) | (Expr::Neg(_), Expr::Neg(_)) | (Expr::Tuple(_), Expr::Tuple(_)) | (Expr::List(_), Expr::List(_)) => true,
+        (Expr::Num(_), Expr::Num(_)) | (Expr::Neg(_), Expr::Neg(_)) | (Expr::Tuple(_), Expr::Tuple(_)) | (Expr::List(..), Expr::List(..)) => true,
         (Expr::Const(x), Expr::Const(y)) => x == y,
         (Expr::Var(x), Expr::Var(y)) => x == y,
         (Expr::Bin(x, ..), Expr::Bin(y, ..)) => x == y,

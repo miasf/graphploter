@@ -535,7 +535,7 @@ impl Scan<'_> {
                     }
                 }
             }
-            Expr::Tuple(items) | Expr::List(items) => {
+            Expr::Tuple(items) | Expr::List(items, ..) => {
                 let mut inside = Inside::default();
                 for a in items {
                     inside = inside.join(self.scan(a)?);
@@ -709,7 +709,7 @@ fn build(e: &Expr, sites: &[Site], rules: &[Vec<Rule>], assign: &[usize]) -> Exp
         Expr::Bin(o, a, b) => Expr::Bin(*o, Box::new(rec(a)), Box::new(rec(b))),
         Expr::Call(f, args) => Expr::Call(*f, args.iter().map(rec).collect()),
         Expr::Tuple(items) => Expr::Tuple(items.iter().map(rec).collect()),
-        Expr::List(items) => Expr::List(items.iter().map(rec).collect()),
+        Expr::List(items, from) => Expr::List(items.iter().map(rec).collect(), from.clone()),
         _ => return e.clone(),
     };
     if matches!(e, Expr::Call(..) | Expr::Bin(BinOp::Pow, ..)) {
@@ -733,7 +733,7 @@ fn principal_roots(e: &Expr) -> Expr {
         Expr::Call(Func::Cbrt, args) if args.len() == 1 => pow(principal_roots(&args[0]), Expr::Num(3.0)),
         Expr::Call(f, args) => Expr::Call(*f, args.iter().map(principal_roots).collect()),
         Expr::Tuple(items) => Expr::Tuple(items.iter().map(principal_roots).collect()),
-        Expr::List(items) => Expr::List(items.iter().map(principal_roots).collect()),
+        Expr::List(items, from) => Expr::List(items.iter().map(principal_roots).collect(), from.clone()),
         _ => e.clone(),
     }
 }

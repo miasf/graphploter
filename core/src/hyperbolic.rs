@@ -341,7 +341,7 @@ pub fn hyperbolic_line(source: &str, params: &Params) -> Result<crate::equation:
         ("hline" | "hseg", _) => return Err(format!("{op} には点を 2 個書いてください（{op}(p, q)）")),
         ("hpolygon", _) => {
             let args: Vec<Expr> = match args.as_slice() {
-                [Expr::List(items)] => items.clone(),
+                [Expr::List(items, ..)] => items.clone(),
                 _ => args.clone(),
             };
             if args.len() < 3 {

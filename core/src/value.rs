@@ -94,7 +94,7 @@ pub(crate) fn take() -> Vec<Expr> {
 
 /// 1 つの数の式を f64 で計算する。座標・媒介変数など、値の決まらない名前があれば None
 fn number(e: &Expr, params: &Params) -> Option<Shown> {
-    if matches!(e, Expr::Tuple(_) | Expr::List(_) | Expr::Matrix { .. }) {
+    if matches!(e, Expr::Tuple(_) | Expr::List(..) | Expr::Matrix { .. }) {
         return None;
     }
     let prog = Program::compile_with(e, &[], params).ok()?;

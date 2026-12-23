@@ -24,6 +24,10 @@ use std::fmt;
 pub(crate) mod notation;
 pub use notation::{MEASURE, NODE, PARTITION};
 
+/// リストの出どころ: 名前を付けたリスト `L=[1,2,3]` を展開したものなら、その名前（中身が式で、リストが 2 つ以上あれば番号も）。
+/// 行にそのまま書いたリストは None（`([1,2],[1,2])` は 4 点、`(L,L)` は 2 点）
+pub type Origin = Option<std::sync::Arc<str>>;
+
 /// 構文木のノード
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
@@ -36,8 +40,9 @@ pub enum Expr {
     Call(Func, Vec<Expr>),
     /// 組 (a, b, c)。媒介変数表示の点を表す
     Tuple(Vec<Expr>),
-    /// リスト [a, b, …]。媒介変数表示の中で使うと、要素ごとに図形をまとめて描く
-    List(Vec<Expr>),
+    /// リスト [a, b, …]。媒介変数表示の中で使うと、要素ごとに図形をまとめて描く。
+    /// 2 つ目は出どころ（[`Origin`]）: 同じ出どころのリストが 1 つの式に 2 回以上あれば、番号どうしを対応させる
+    List(Vec<Expr>, Origin),
     // ---- ここから下は、展開の段（`expand.rs`）で消える節。命令列にはならない ----
     /// 定義された関数の呼び出し `f(a, b)`。`primes` はプライムの数（`f''(x)` なら 2）
     Apply { name: String, primes: u8, args: Vec<Expr> },
@@ -59,6 +64,11 @@ pub enum Expr {
 }
 
 impl Expr {
+    /// 出どころの無いリスト
+    pub fn list(items: Vec<Expr>) -> Expr {
+        Expr::List(items, None)
+    }
+
     pub(crate) fn infinity_sign(&self) -> Option<i32> {
         match self {
             Expr::Num(v) if v.is_infinite() => Some(if v.is_sign_positive() { 1 } else { -1 }),
@@ -86,7 +96,7 @@ impl Expr {
                 a.collect_vars(out);
                 b.collect_vars(out);
             }
-            Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args) => {
+            Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args, ..) => {
                 args.iter().for_each(|a| a.collect_vars(out))
             }
             // 入れ子の … の書き直し（文書 19 の EL3）の穴 #T と周期の番号 #j は、この節が束縛する
@@ -143,7 +153,7 @@ impl Expr {
             Expr::Bin(o, a, b) => Expr::Bin(*o, Box::new(a.substitute(f)), Box::new(b.substitute(f))),
             Expr::Call(g, args) => Expr::Call(*g, args.iter().map(|a| a.substitute(f)).collect()),
             Expr::Tuple(args) => Expr::Tuple(args.iter().map(|a| a.substitute(f)).collect()),
-            Expr::List(args) => Expr::List(args.iter().map(|a| a.substitute(f)).collect()),
+            Expr::List(args, from) => Expr::List(args.iter().map(|a| a.substitute(f)).collect(), from.clone()),
             Expr::Apply { name, primes, args } => {
                 Expr::Apply { name: name.clone(), primes: *primes, args: args.iter().map(|a| a.substitute(f)).collect() }
             }
@@ -197,7 +207,7 @@ impl Expr {
             Expr::Bin(o, a, b) => Expr::Bin(*o, Box::new(a.rewrite(f)), Box::new(b.rewrite(f))),
             Expr::Call(g, args) => Expr::Call(*g, all(args)),
             Expr::Tuple(args) => Expr::Tuple(all(args)),
-            Expr::List(args) => Expr::List(all(args)),
+            Expr::List(args, from) => Expr::List(all(args), from.clone()),
             Expr::Apply { name, primes, args } => Expr::Apply { name: name.clone(), primes: *primes, args: all(args) },
             Expr::Op { op, args } => Expr::Op { op: op.clone(), args: all(args) },
             Expr::Matrix { rows, cols, items } => Expr::Matrix { rows: *rows, cols: *cols, items: all(items) },
@@ -227,7 +237,7 @@ impl Expr {
             Expr::Num(_) | Expr::Const(_) | Expr::Text(_) => false,
             Expr::Neg(a) => a.uses_var(name),
             Expr::Bin(_, a, b) => a.uses_var(name) || b.uses_var(name),
-            Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args) => args.iter().any(|a| a.uses_var(name)),
+            Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args, ..) => args.iter().any(|a| a.uses_var(name)),
             Expr::Op { op, args } if op == crate::nest::OP => {
                 name != crate::nest::HOLE && name != crate::nest::INDEX && args.iter().any(|a| a.uses_var(name))
             }
@@ -254,7 +264,7 @@ impl Expr {
             Expr::Num(_) | Expr::Const(_) | Expr::Var(_) => false,
             Expr::Neg(a) => a.has_notation(),
             Expr::Bin(_, a, b) => a.has_notation() || b.has_notation(),
-            Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args) => args.iter().any(Expr::has_notation),
+            Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args, ..) => args.iter().any(Expr::has_notation),
             Expr::Apply { .. } | Expr::Binder { .. } | Expr::Op { .. } | Expr::Matrix { .. } | Expr::Index { .. } | Expr::Prime { .. } | Expr::Cond(_) | Expr::Text(_) => true,
         }
     }
@@ -265,7 +275,7 @@ impl Expr {
             Expr::Num(_) | Expr::Const(_) | Expr::Var(_) | Expr::Prime { .. } | Expr::Cond(_) | Expr::Text(_) => 0,
             Expr::Neg(a) => a.node_count(),
             Expr::Bin(_, a, b) => a.node_count() + b.node_count(),
-            Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args) | Expr::Apply { args, .. } | Expr::Op { args, .. } => {
+            Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args, ..) | Expr::Apply { args, .. } | Expr::Op { args, .. } => {
                 args.iter().map(Expr::node_count).sum()
             }
             Expr::Matrix { items, .. } => items.iter().map(Expr::node_count).sum(),
@@ -1611,7 +1621,7 @@ impl Parser<'_> {
                     items.push(self.expr()?);
                 }
                 self.expect(Tok::RBracket, "閉じ括弧 ']'")?;
-                Ok(Expr::List(items))
+                Ok(Expr::list(items))
             }
             Tok::LParen => {
                 // 測度の式と集合 (μ × ν)([0,1]×[0,1])（文書 28 の 2.6）
@@ -2871,7 +2881,7 @@ pub fn uses_i(e: &Expr) -> bool {
         Expr::Num(_) | Expr::Const(_) | Expr::Var(_) | Expr::Prime { .. } | Expr::Cond(_) | Expr::Text(_) => false,
         Expr::Neg(a) => uses_i(a),
         Expr::Bin(_, a, b) => uses_i(a) || uses_i(b),
-        Expr::Call(_, v) | Expr::Tuple(v) | Expr::List(v) | Expr::Apply { args: v, .. } | Expr::Op { args: v, .. } | Expr::Matrix { items: v, .. } => v.iter().any(uses_i),
+        Expr::Call(_, v) | Expr::Tuple(v) | Expr::List(v, ..) | Expr::Apply { args: v, .. } | Expr::Op { args: v, .. } | Expr::Matrix { items: v, .. } => v.iter().any(uses_i),
         Expr::Index { index, .. } => uses_i(index),
         Expr::Binder { args, body, .. } => args.iter().any(uses_i) || uses_i(body),
     }

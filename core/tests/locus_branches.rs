@@ -225,7 +225,7 @@ fn meet_values() {
         let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &Default::default()));
         let e = graph_core::expand::expand(&parse(src).unwrap(), &Default::default()).unwrap_or_else(|e| panic!("{src}: {e}"));
         let pts = match e {
-            Expr::List(items) => items,
+            Expr::List(items, ..) => items,
             e => vec![e],
         };
         pts.iter()

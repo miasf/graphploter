@@ -214,7 +214,7 @@ impl Parsed {
             if k.1 == 0 {
                 let at = c.term(&k.2)?;
                 match &k.3 {
-                    Expr::List(items) | Expr::Tuple(items) => {
+                    Expr::List(items, ..) | Expr::Tuple(items) => {
                         init_list = true;
                         // 値ごとの特殊解は描き替えにだけ使う（読めない値は飛ばす）
                         for v in items.iter().take(MAX_CURVES) {

@@ -544,13 +544,16 @@ impl Names<'_> {
             let measured = matches!(head, Some(Token { tok: Tok::Var(n), .. }) if (crate::parser::notation::MEASURE_NAMES.contains(&n.as_str()) || matches!(n.as_str(), "length" | "area" | "volume")) && !(self.known)(n));
             // 大きさ |A+B| の中も
             let sized = matches!(head, Some(Token { tok: Tok::Op(n), .. }) if matches!(n.as_str(), "measure" | "length" | "area" | "volume" | "size")) || matches!(head, Some(Token { tok: Tok::Func(crate::functions::Func::Abs), .. }));
+            // 閉包・内部・外部 conj(A+B)・@interior(A+B) の中も、集合の計算なら（共役 conj(z+1) は集合が無いので、そのまま）
+            let near = matches!(head, Some(Token { tok: Tok::Op(n), .. }) if crate::parser::TOPOLOGY_OPS.contains(&n.as_str())) || matches!(head, Some(Token { tok: Tok::Func(crate::functions::Func::Conj), .. }));
+            let near = near && c[k] == '(' && self.arithmetic(body, Place::Row).is_some();
             let mut inside = bound.to_vec();
             if c[k] == '⦃' {
                 if let [point, _, ..] = split(body, "∣").as_slice() {
                     inside.extend(free_names(point));
                 }
             }
-            let marked = self.mark(body, if measured || sized { Place::Row } else { Place::Value }, &inside)?;
+            let marked = self.mark(body, if measured || sized || near { Place::Row } else { Place::Value }, &inside)?;
             out.push(c[k]);
             out.push_str(&if c[k] == '⦃' { self.opened_point(marked) } else { marked });
             out.push(c[end]);
@@ -683,7 +686,8 @@ pub(super) fn line(source: &str, names: &Names) -> Result<Option<(String, bool)>
     if new.chars().filter(solid).eq(body.iter().copied().filter(solid)) {
         return Ok(None);
     }
-    let bare = !outside(body).iter().any(|&k| RELATIONS.contains(body[k]) || "∧∨¬⇒⇐⇔⊕⊙⊼⊽;,".contains(body[k]) || body[k] == '@');
+    let near = |k: usize| crate::parser::TOPOLOGY_OPS.iter().any(|op| starts(&body[k + 1..], op));
+    let bare = !outside(body).iter().any(|&k| RELATIONS.contains(body[k]) || "∧∨¬⇒⇐⇔⊕⊙⊼⊽;,".contains(body[k]) || body[k] == '@' && !near(k));
     let set = bare && crate::parser::parse_set(&new, &[]).is_ok();
     Ok(Some((format!("{}{new}", c[..at].iter().collect::<String>()), set)))
 }

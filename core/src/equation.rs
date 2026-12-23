@@ -1750,7 +1750,7 @@ fn critical_line(source: &str, params: &Params, space: &Space) -> Result<Option<
             .ok_or(e)?,
         (_, Err(e)) => return Err(e),
     };
-    if matches!(f, Expr::Tuple(_) | Expr::List(_) | Expr::Matrix { .. }) {
+    if matches!(f, Expr::Tuple(_) | Expr::List(..) | Expr::Matrix { .. }) {
         return Err("停留点は、値が数になる関数で求めます（ベクトル・リストは使えません）".into());
     }
     if space.rotation_matrix().is_some() || space.complex_coords || space.coord_names.is_some() {
@@ -2782,6 +2782,14 @@ fn named_point_set(f: &crate::parser::Formula, params: &Params) -> crate::parser
     if says_number(cond, name, params) {
         return f.clone();
     }
+    // 範囲は書いていないが、数としてだけ使える形 {a ∣ a³ = 8}（点では誤りになる）: {x ∣ x³ = 8} と同じ
+    let mut names = Vec::new();
+    cond.collect_vars(&mut names);
+    if numeric_condition(cond, name) && !names.iter().any(|n| n == "x") {
+        let x = Expr::Var("x".into());
+        let cond = crate::logic::substitute(cond, &|v: &str| (v == name).then(|| x.clone()));
+        return Formula::Set(SetE::Builder { point: x, cond: Box::new(cond) });
+    }
     // 条件の中の、定義された点の成分の数（無ければ 2）
     let mut names = Vec::new();
     cond.collect_vars(&mut names);
@@ -2826,6 +2834,33 @@ fn named_point_set(f: &crate::parser::Formula, params: &Params) -> crate::parser
     };
     let cond = crate::logic::substitute(&cond, &|v: &str| (v == name).then(|| point.clone()));
     Formula::Set(SetE::Builder { point, cond: Box::new(cond) })
+}
+
+/// 式の中で、名前 `name` を数としてだけ使える形で使っているか: 累乗 a³・数との和 a + 1（点では、どちらも誤り）
+fn used_as_number(e: &Expr, name: &str) -> bool {
+    let itself = |e: &Expr| matches!(e, Expr::Var(v) if v == name);
+    let number = |e: &Expr| matches!(e, Expr::Num(_) | Expr::Const(_));
+    let go = |e: &Expr| used_as_number(e, name);
+    match e {
+        Expr::Bin(BinOp::Pow, a, b) if itself(a) && number(b) => true,
+        Expr::Bin(BinOp::Add | BinOp::Sub, a, b) if itself(a) && number(b) || number(a) && itself(b) => true,
+        Expr::Bin(_, a, b) => go(a) || go(b),
+        Expr::Neg(a) => go(a),
+        Expr::Call(_, v) => v.iter().any(go),
+        _ => false,
+    }
+}
+
+/// 条件のどこかに、名前 `name` を数としてだけ使える形があるか
+fn numeric_condition(cond: &crate::parser::Formula, name: &str) -> bool {
+    use crate::parser::Formula;
+    match cond {
+        Formula::Chain(c) => c.exprs.iter().any(|e| used_as_number(e, name)),
+        Formula::Ne(a, b) => used_as_number(a, name) || used_as_number(b, name),
+        Formula::And(v) | Formula::Or(v) => v.iter().any(|g| numeric_condition(g, name)),
+        Formula::Not(a) => numeric_condition(a, name),
+        _ => false,
+    }
 }
 
 /// 条件が、名前 `name` を数と言っているか: 1 次元の集合への所属か、数との大小（点には無い）。「かつ」はどれか 1 つ、「または」は全部の枝で
@@ -3692,7 +3727,7 @@ fn slice_into_plane(chains: &[crate::parser::Chain], params: &Params, space: &Sp
     }
     let shown = space.shown();
     let vertical = &shown[2];
-    let relation_only = chains.iter().all(|c| c.exprs.len() >= 2 && !c.rels.is_empty() && c.exprs.iter().all(|e| !matches!(e, Expr::Tuple(_) | Expr::List(_))));
+    let relation_only = chains.iter().all(|c| c.exprs.len() >= 2 && !c.rels.is_empty() && c.exprs.iter().all(|e| !matches!(e, Expr::Tuple(_) | Expr::List(..))));
     if !relation_only || !chains.iter().any(|c| c.exprs.iter().any(|e| e.uses_var(vertical))) {
         return None;
     }
@@ -3832,7 +3867,7 @@ pub fn compile_surface_map(map: &str, names: &str, order: &[u32], params: &Param
     let slot = |v: &str| names.iter().position(|n| n == v).map(|k| Expr::Var(xyz[order.iter().position(|&o| o == k).unwrap_or(k)].into()));
     let exprs = [a, b, c].map(|e| e.substitute(&slot));
     for e in &exprs {
-        if matches!(e, Expr::Tuple(_) | Expr::List(_)) {
+        if matches!(e, Expr::Tuple(_) | Expr::List(..)) {
             return Err(msg.into());
         }
         let mut vars = Vec::new();
@@ -4202,7 +4237,7 @@ fn compile_prepared(mut chains: Vec<crate::parser::Chain>, params: &Params, spac
         1 => {
             let e = chain.exprs.into_iter().next().unwrap_or(Expr::Num(0.0));
             // 点の並び [(0,0,0), (1,1,1), …]（文書 21 の RD5）
-            if let Expr::List(items) = &e {
+            if let Expr::List(items, ..) = &e {
                 if let Some(p) = point_list(items, params, space)? {
                     return Ok(p);
                 }
@@ -4808,7 +4843,7 @@ fn infinite_list_line(source: &str, params: &Params) -> Result<Option<Plot>, Str
     if !source.contains('…') && !source.contains("...") && !source.contains('⋯') {
         return Ok(None);
     }
-    let Ok(Expr::List(items)) = parse_with(source, &crate::expand::names()) else { return Ok(None) };
+    let Ok(Expr::List(items, ..)) = parse_with(source, &crate::expand::names()) else { return Ok(None) };
     let is_dots = |e: &Expr| matches!(e, Expr::Op { op, args } if op == "ellipsis" && args.is_empty());
     let Some((last, before)) = items.split_last() else { return Ok(None) };
     if !is_dots(last) || before.iter().any(is_dots) {
@@ -5117,7 +5152,7 @@ fn epicycle_samples(gamma: &Expr, params: &Params, m: usize) -> Result<Vec<C>, S
         Ok(v)
     };
     let samples = match gamma {
-        Expr::List(items) => {
+        Expr::List(items, ..) => {
             let pts = items.iter().map(point).collect::<Result<Vec<_>, _>>()?;
             crate::fourier::resample_polygon(&pts, m)?
         }
@@ -5465,7 +5500,7 @@ fn ode_condition(c: &crate::parser::Chain, is_coord: &dyn Fn(&str) -> bool) -> O
 /// 初期値・条件の値（数。リスト `[a, b]`・組 `(a, b)`（`\{a, b\}` の変換）なら全部）。使ったスライダーの文字を `uses` に足す
 fn ode_values(e: &Expr, params: &Params, uses: &mut Vec<String>) -> Result<Vec<f64>, String> {
     let items = match e {
-        Expr::List(items) | Expr::Tuple(items) => items.clone(),
+        Expr::List(items, ..) | Expr::Tuple(items) => items.clone(),
         e => vec![e.clone()],
     };
     let mut vs = Vec::new();
@@ -6016,7 +6051,7 @@ pub fn compile_coord_map(source: &str, params: &Params, space: &Space) -> Result
     for item in &items {
         let mut vars = Vec::new();
         item.collect_vars(&mut vars);
-        if vars.iter().any(|v| !shown.contains(v) && !params.contains_key(v)) || matches!(item, Expr::Tuple(_) | Expr::List(_)) {
+        if vars.iter().any(|v| !shown.contains(v) && !params.contains_key(v)) || matches!(item, Expr::Tuple(_) | Expr::List(..)) {
             return Err(msg());
         }
         progs.push(Program::compile_with(item, &shown_refs, params)?);
@@ -6149,7 +6184,7 @@ fn system(chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> 
     if m > MAX_EQUATIONS {
         // 決めていない名前があれば、先にその名前の誤り（画面が「n, r のスライダーを追加」を出す。スライダーにすれば、
         // 定数の等式の並び {}_nP_r = A_n^r = (n)_r, … は主張の行として確かめられる。文書 21 の RD4）
-        let all = Expr::List(rels.iter().flat_map(|(l, _, r)| [l.clone(), r.clone()]).collect());
+        let all = Expr::list(rels.iter().flat_map(|(l, _, r)| [l.clone(), r.clone()]).collect());
         let vars: Vec<&str> = shown.iter().map(String::as_str).collect();
         if let Some(e) = crate::eval::param_error_in(&all, &vars, params) {
             return Err(e);
@@ -7167,7 +7202,7 @@ pub(crate) fn zero_set_reduced(f: &Expr) -> Option<Expr> {
         matches!(e, Expr::Num(v) if *v != 0.0 && v.is_finite())
     }
     fn plain(e: &Expr) -> bool {
-        !matches!(e, Expr::Tuple(_) | Expr::List(_) | Expr::Matrix { .. })
+        !matches!(e, Expr::Tuple(_) | Expr::List(..) | Expr::Matrix { .. })
     }
     fn go(e: &Expr) -> Expr {
         match e {
@@ -7294,7 +7329,7 @@ fn point_list(items: &[Expr], params: &Params, space: &Space) -> Result<Option<P
         if t.len() < 2 || vars.iter().any(|v| is_param_var(v) || shown.contains(v) || !params.contains_key(v)) {
             return Ok(None);
         }
-        if t.iter().any(|c| matches!(c, Expr::List(_) | Expr::Tuple(_))) {
+        if t.iter().any(|c| matches!(c, Expr::List(..) | Expr::Tuple(_))) {
             return Ok(None);
         }
         tuples.push(t.clone());
@@ -7541,7 +7576,7 @@ fn uses_i(e: &Expr) -> bool {
         Expr::Num(_) | Expr::Const(_) | Expr::Var(_) => false,
         Expr::Neg(a) => uses_i(a),
         Expr::Bin(_, a, b) => uses_i(a) || uses_i(b),
-        Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args) => args.iter().any(uses_i),
+        Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args, ..) => args.iter().any(uses_i),
         // 展開の段（expand.rs）で消える節は、ここには来ない
         Expr::Apply { .. } | Expr::Binder { .. } | Expr::Op { .. } | Expr::Matrix { .. } | Expr::Index { .. } | Expr::Prime { .. } | Expr::Cond(_) | Expr::Text(_) => false,
     }
@@ -7555,13 +7590,33 @@ fn prettify(v: &str) -> String {
 
 /// リストを含む式の中で、最初に出てくるリストの要素を返す（リストが無ければ None）
 pub(crate) fn first_list(e: &Expr) -> Option<&Vec<Expr>> {
+    first_list_from(e).map(|l| l.0)
+}
+
+/// [`first_list`] と、そのリストの出どころ
+fn first_list_from(e: &Expr) -> Option<(&Vec<Expr>, &crate::parser::Origin)> {
     match e {
-        Expr::List(items) => Some(items),
+        Expr::List(items, from) => Some((items, from)),
         Expr::Num(_) | Expr::Const(_) | Expr::Var(_) => None,
-        Expr::Neg(a) => first_list(a),
-        Expr::Bin(_, a, b) => first_list(a).or_else(|| first_list(b)),
-        Expr::Call(_, args) | Expr::Tuple(args) => args.iter().find_map(first_list),
+        Expr::Neg(a) => first_list_from(a),
+        Expr::Bin(_, a, b) => first_list_from(a).or_else(|| first_list_from(b)),
+        Expr::Call(_, args) | Expr::Tuple(args) => args.iter().find_map(first_list_from),
         Expr::Apply { .. } | Expr::Binder { .. } | Expr::Op { .. } | Expr::Matrix { .. } | Expr::Index { .. } | Expr::Prime { .. } | Expr::Cond(_) | Expr::Text(_) => None,
+    }
+}
+
+/// 式の中の、[`first_list`] で見つかる所のリストを、出てくる順に直す
+pub(crate) fn map_lists(e: &Expr, f: &mut dyn FnMut(&Vec<Expr>, &crate::parser::Origin) -> Expr) -> Expr {
+    match e {
+        Expr::List(items, from) => f(items, from),
+        Expr::Neg(a) => Expr::Neg(Box::new(map_lists(a, f))),
+        Expr::Bin(o, a, b) => {
+            let a = map_lists(a, f);
+            Expr::Bin(*o, Box::new(a), Box::new(map_lists(b, f)))
+        }
+        Expr::Call(g, args) => Expr::Call(*g, args.iter().map(|a| map_lists(a, f)).collect()),
+        Expr::Tuple(args) => Expr::Tuple(args.iter().map(|a| map_lists(a, f)).collect()),
+        _ => e.clone(),
     }
 }
 
@@ -7571,7 +7626,7 @@ fn replace_first_list(e: &Expr, with: &Expr, done: &mut bool) -> Expr {
         return e.clone();
     }
     match e {
-        Expr::List(_) => {
+        Expr::List(..) => {
             *done = true;
             with.clone()
         }
@@ -7590,18 +7645,27 @@ fn replace_first_list(e: &Expr, with: &Expr, done: &mut bool) -> Expr {
 
 /// 組の成分に含まれるリストを展開する。リストが複数あれば、すべての組み合わせ（直積）を作る。
 /// 例) (t, [−1, 1], [−1, 1]) → (t, −1, −1), (t, −1, 1), (t, 1, −1), (t, 1, 1)
+/// 同じ名前のリスト（L = [1, 2, 3] の L。[`crate::parser::Origin`]）が 2 回以上あれば、番号どうしを対応させる: (L, L²) → (1, 1), (2, 4), (3, 9)
 /// 組み合わせの数に上限は無い（文書 19 の D15。1 万個を超えたら知らせる）
 pub(crate) fn expand_lists(items: &[Expr]) -> Result<Vec<Vec<Expr>>, String> {
     let mut done: Vec<Vec<Expr>> = Vec::new();
     let mut todo: Vec<Vec<Expr>> = vec![items.to_vec()];
     while let Some(variant) = todo.pop() {
-        let Some(list) = variant.iter().find_map(first_list).cloned() else {
+        let Some((list, from)) = variant.iter().find_map(first_list_from).map(|(l, o)| (l.clone(), o.clone())) else {
             done.push(variant);
             continue;
         };
-        for elem in &list {
+        for (k, elem) in list.iter().enumerate() {
             if first_list(elem).is_some() {
                 return Err("リストの中にリストは書けません".into());
+            }
+            if from.is_some() {
+                let mut pick = |items: &Vec<Expr>, o: &crate::parser::Origin| match items.get(k) {
+                    Some(e) if *o == from && items.len() == list.len() => e.clone(),
+                    _ => Expr::List(items.clone(), o.clone()),
+                };
+                todo.push(variant.iter().map(|e| map_lists(e, &mut pick)).collect());
+                continue;
             }
             let mut replaced = false;
             todo.push(variant.iter().map(|e| replace_first_list(e, elem, &mut replaced)).collect());
@@ -7622,7 +7686,7 @@ pub fn eval_constant(source: &str) -> Result<f64, String> {
 /// パラメータを使ってよい式、またはそのリスト `[a, b, …]`（64 個まで）の値を計算する（測地線の欄。計画 N3）。値と、使ったパラメータの名前を返す
 pub fn eval_values_with(source: &str, params: &Params) -> Result<(Vec<f64>, Vec<String>), String> {
     let items = match parse_at(source, 0, params)? {
-        Expr::List(items) => items,
+        Expr::List(items, ..) => items,
         e => vec![e],
     };
     if items.len() > 64 {
@@ -7652,7 +7716,7 @@ pub fn eval_values_with(source: &str, params: &Params) -> Result<(Vec<f64>, Vec<
 fn items_error(err: String, items: &[Expr], params: &Params) -> String {
     let err = crate::eval::param_error(err, || "数値と、pi などの定数・パラメータだけで書いてください".to_string());
     if err.starts_with("変数 '") {
-        crate::eval::param_error_in(&Expr::List(items.to_vec()), &[], params).unwrap_or(err)
+        crate::eval::param_error_in(&Expr::list(items.to_vec()), &[], params).unwrap_or(err)
     } else {
         err
     }
@@ -7663,7 +7727,7 @@ fn items_error(err: String, items: &[Expr], params: &Params) -> String {
 pub fn eval_point_with(source: &str, params: &Params) -> Result<(Vec<f64>, Vec<String>), String> {
     let items = match parse_at(source, 0, params)? {
         Expr::Tuple(items) => items,
-        Expr::List(_) => return Err("点は組 (a, b) で書いてください（リストは使えません）".into()),
+        Expr::List(..) => return Err("点は組 (a, b) で書いてください（リストは使えません）".into()),
         e => vec![e],
     };
     let (mut vals, mut used) = (Vec::new(), Vec::new());
@@ -7693,7 +7757,7 @@ pub fn eval_constant_items(source: &str, params: &Params) -> Result<Vec<C>, Stri
 
 fn eval_constant_items_inner(source: &str, params: &Params) -> Result<Vec<C>, String> {
     let items = match parse_at(source, 0, params)? {
-        Expr::Tuple(items) | Expr::List(items) | Expr::Matrix { items, .. } => items,
+        Expr::Tuple(items) | Expr::List(items, ..) | Expr::Matrix { items, .. } => items,
         e => vec![e],
     };
     let mut out = Vec::with_capacity(items.len());

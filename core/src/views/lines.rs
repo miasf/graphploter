@@ -993,7 +993,7 @@ fn each(row: &Row, name: Option<String>, head: &str, body: &str, written: &[(usi
     for item in &items {
         let scalar = !matches!(item, Expr::Tuple(_));
         let parts = row.expanded(&e.substitute(&|v: &str| (v == var).then(|| item.clone()))).map_err(|err| if scalar { GUIDE.to_string() } else { err })?;
-        if scalar && parts.len() != 1 || parts.iter().any(|p| matches!(p, Expr::List(_) | Expr::Matrix { .. })) {
+        if scalar && parts.len() != 1 || parts.iter().any(|p| matches!(p, Expr::List(..) | Expr::Matrix { .. })) {
             return Err(GUIDE.into());
         }
         // 決めていない名前の誤りは、その名前のまま出す
@@ -1067,6 +1067,15 @@ enum Held {
     Many(bool),
 }
 
+/// 書いてある部分だけで分かる、集合の成分の数。まだ中身の分からない名前（`C∪[3,4]` の C）は、相手の側で決める
+fn written_dims(s: &SetE) -> Option<usize> {
+    match s {
+        SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => written_dims(a).or_else(|| written_dims(b)),
+        SetE::Complement(a) => written_dims(a),
+        s => crate::logic::arity(s, &|_| None).ok(),
+    }
+}
+
 /// 新しい行の印のある定義の行（`A=(⦃1,2,3⦄)`・`A=⦃x∣x∈([0,1])⦄`。`latex.ts` の `latexToSetText`）と、それを使う要素ごとの計算の定義 `B=A+1`
 pub fn claim(line: &str, known: &Known) -> Option<Claim> {
     let (left, right) = line.split_once('=')?;
@@ -1090,7 +1099,7 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
         let set = crate::parser::parse_set(inner, &[]).ok();
         // 区間で始まる集合・直積は、集合の定義の行の書き方 {点 | 点 ∈ …} にする
         let plain = crate::parser::parse_formula(right, &[]).is_ok_and(|f| crate::logic::as_set(&f).is_some());
-        let dims = if plain { None } else { set.as_ref().and_then(|s| crate::logic::arity(s, &|_| None).ok()).filter(|k| (1..=3).contains(k)) };
+        let dims = if plain { None } else { set.as_ref().and_then(written_dims).filter(|k| (1..=3).contains(k)) };
         c.instead = Some(match dims {
             Some(1) => format!("{left}=⦃x∣x∈({inner})⦄"),
             Some(k) => format!("{left}=⦃{0})∣{0})∈{inner}⦄", &"(x,y,z"[..2 * k]),
@@ -1128,6 +1137,11 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
     }
     let mut vars = Vec::new();
     crate::parser::parse_with(right, &[]).ok()?.collect_vars(&mut vars);
+    // ほかの名前も、引き受けていない集合の定義 `B=⦃x∣x∈⦃0,2⦄⦄` なら、集合の計算 A+B（views/setmath.rs）
+    let braces = |v: &String| known.lines.iter().any(|l| l.split_once('=').is_some_and(|(n, r)| r.trim_start().starts_with('⦃') && crate::expand::set_def_name(n) == *v));
+    if vars.iter().any(|v| *v != one.text && braces(v)) {
+        return None;
+    }
     // 名前だけの `B=A` は集合の別名、座標を使う式は式の定義
     if one.text == right || vars.iter().any(coordinate) {
         return None;
@@ -1145,7 +1159,7 @@ fn value(x: &mut Expander, c: &Claim, u: &Use) -> Result<Option<Val>, String> {
         Some(Held::Pair(a, b)) if u.args.is_empty() => {
             let items = vec![a.clone(), b.clone()];
             match u.index {
-                None => x.val(&Expr::List(items)).map(Some),
+                None => x.val(&Expr::list(items)).map(Some),
                 Some(Expr::Num(k)) if *k == 1.0 || *k == 2.0 => x.val(&items[*k as usize - 1]).map(Some),
                 Some(_) => Err(format!("{} は 2 個の並びなので、番号は 1 か 2 です", u.name)),
             }

@@ -83,7 +83,7 @@ pub(super) fn make(kind: Kind, base: &Nodes, delta: f64, k: usize) -> Result<Nod
 }
 
 fn even(a: Expr, b: Expr, n: f64) -> Result<Nodes, String> {
-    let e = Expr::Op { op: "partition".into(), args: vec![Expr::List(vec![a, b]), Expr::Num(n)] };
+    let e = Expr::Op { op: "partition".into(), args: vec![Expr::list(vec![a, b]), Expr::Num(n)] };
     let defs = crate::expand::current_defs();
     let params = crate::expand::sliders();
     crate::views::partition::nodes_of(&mut crate::expand::Expander::new(&defs, &params), &e)

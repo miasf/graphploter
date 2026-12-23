@@ -73,7 +73,7 @@ pub(super) fn argument(e: &Expr) -> String {
     match e {
         Expr::Var(n) => name_tex(n),
         Expr::Index { name, index } => format!("{}_{{{}}}", name_tex(name), argument(index)),
-        Expr::List(v) => format!("\\left[{}\\right]", list(v)),
+        Expr::List(v, ..) => format!("\\left[{}\\right]", list(v)),
         Expr::Op { op, args } if op == "partition" => format!("\\operatorname{{partition}}\\left({}\\right)", list(args)),
         e => tex_of(e),
     }

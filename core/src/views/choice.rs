@@ -1160,7 +1160,7 @@ fn value(x: &mut Expander, claim: &Claim, of: &Use) -> Result<Option<Val>, Strin
         for k in c.first..=last {
             items.push(one(x, &c, Some(k))?);
         }
-        return Ok(Some(Val::S(Expr::List(items))));
+        return Ok(Some(Val::S(Expr::list(items))));
     };
     // 決めていない n は、番号の終わり（分割の点 x_n と同じ）
     let free = !x.params.contains_key("n") && x.defs.get("n").is_none();

@@ -62,7 +62,7 @@ fn convolutions<'a>(e: &'a Expr, out: &mut Vec<&'a Expr>) {
             convolutions(a, out);
             convolutions(b, out);
         }
-        Expr::Call(_, v) | Expr::Tuple(v) | Expr::List(v) | Expr::Apply { args: v, .. } | Expr::Op { args: v, .. } | Expr::Matrix { items: v, .. } => v.iter().for_each(|a| convolutions(a, out)),
+        Expr::Call(_, v) | Expr::Tuple(v) | Expr::List(v, ..) | Expr::Apply { args: v, .. } | Expr::Op { args: v, .. } | Expr::Matrix { items: v, .. } => v.iter().for_each(|a| convolutions(a, out)),
         Expr::Binder { args, body, .. } => {
             args.iter().for_each(|a| convolutions(a, out));
             convolutions(body, out);
@@ -352,7 +352,7 @@ fn side(x: &mut Expander, e: &Expr) -> Result<Result<Expr, Val>, String> {
     };
     Ok(match v {
         Val::Fn { arity: 1, body } => match body {
-            Expr::Tuple(_) | Expr::List(_) | Expr::Matrix { .. } => return Err(format!("畳み込む関数 {} の値は、数 1 つにしてください（ベクトル・リストの畳み込みはできません）", star_text(e))),
+            Expr::Tuple(_) | Expr::List(..) | Expr::Matrix { .. } => return Err(format!("畳み込む関数 {} の値は、数 1 つにしてください（ベクトル・リストの畳み込みはできません）", star_text(e))),
             body => Ok(body),
         },
         v => Err(v),
@@ -1026,7 +1026,7 @@ fn signal(row: &Row, text: &str) -> Result<Signal, String> {
             (s.substitute(&|n: &str| (n == v).then(|| Expr::Var(var.clone()))), EXPRESSION.into())
         }
     };
-    if matches!(body, Expr::Tuple(_) | Expr::List(_) | Expr::Matrix { .. }) {
+    if matches!(body, Expr::Tuple(_) | Expr::List(..) | Expr::Matrix { .. }) {
         return Err(format!("spectrum の関数の値は、数 1 つにしてください（{name} はベクトル・リストです。成分ごとに分けてください）"));
     }
     let prog = row.compile(&body, &[&var]).map_err(|e| match e.split_once("（使える変数: #") {

@@ -611,7 +611,7 @@ impl Walk<'_> {
                 self.walk(a);
                 self.walk(b);
             }
-            Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args) | Expr::Apply { args, .. } | Expr::Op { args, .. } => {
+            Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args, ..) | Expr::Apply { args, .. } | Expr::Op { args, .. } => {
                 args.iter().for_each(|a| self.walk(a));
             }
             Expr::Binder { args, body, .. } => {

@@ -354,18 +354,18 @@ fn merged(x: &mut Expander, s: &Sum, step: usize) -> Result<Vec<[f64; 2]>, Strin
     let n = s.nodes.count();
     let mut points: Vec<Expr> = (0..n).step_by(step).map(|k| num(s.nodes.at(k))).collect();
     points.push(num(s.nodes.at(n)));
-    let wide = nodes_of(x, &Expr::List(points))?;
+    let wide = nodes_of(x, &Expr::list(points))?;
     Ok(Sum { nodes: wide, ..s.clone() }.extremes(x)?.cells)
 }
 
 /// 小区間を 2 つずつに割った分割
 pub(crate) fn halved(x: &mut Expander, d: &Nodes) -> Option<Nodes> {
     if let Some((a, b, n)) = d.even() {
-        return nodes_of(x, &Expr::Op { op: "partition".into(), args: vec![Expr::List(vec![a, b]), num(2.0 * n as f64)] }).ok();
+        return nodes_of(x, &Expr::Op { op: "partition".into(), args: vec![Expr::list(vec![a, b]), num(2.0 * n as f64)] }).ok();
     }
     let n = d.count();
     let points = (0..=2 * n).map(|j| num(if j % 2 == 0 { d.at(j / 2) } else { 0.5 * (d.at(j / 2) + d.at(j / 2 + 1)) })).collect();
-    nodes_of(x, &Expr::List(points)).ok()
+    nodes_of(x, &Expr::list(points)).ok()
 }
 
 /// 分割を細かくしたときの小さなグラフ: 横が |Δ|、縦が和。選び方ごとに 1 本と、∫ の値
@@ -381,7 +381,7 @@ fn refined(row: &Row, x: &mut Expander, s: &Sum) -> Option<MiniSeries> {
     // もう十分に細かい分割では、粗い等分から（等分でなければ出さない）
     let start = match s.nodes.even() {
         _ if s.nodes.count() <= SMALL => s.nodes.clone(),
-        Some((a, b, _)) => nodes_of(x, &Expr::Op { op: "partition".into(), args: vec![Expr::List(vec![a, b]), num(8.0)] }).ok()?,
+        Some((a, b, _)) => nodes_of(x, &Expr::Op { op: "partition".into(), args: vec![Expr::list(vec![a, b]), num(8.0)] }).ok()?,
         None => return None,
     };
     type Levels = (Vec<f64>, Vec<Vec<f64>>, Nodes);

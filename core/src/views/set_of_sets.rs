@@ -378,5 +378,11 @@ fn plain(s: &SetE) -> Result<Set, String> {
     if let Some(items) = solved(s) {
         return Ok(Set::of(items));
     }
+    // 複素数の方程式の解 {z ∈ ℂ ∣ z³ = 1}（文書 26 の SN19）
+    if let Some(found) = super::complex_sets::roots(s, &params) {
+        if let Some(p) = super::setmath::points(&found) {
+            return Ok(Set::of(p.into_iter().map(Item::Point).collect()));
+        }
+    }
     Ok(Set::Region(Rc::new(value::Region { text: segs.map(|v| value::segments_text(&v)), set: s.clone() })))
 }

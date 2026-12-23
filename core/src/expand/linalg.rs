@@ -257,7 +257,7 @@ pub fn binary(op: BinOp, a: &Expr, b: &Expr) -> Result<Option<Expr>, String> {
             BinOp::Div => return Err("行列・ベクトルでは割れません（逆行列 A^(-1) を掛けてください）".into()),
             BinOp::Pow => return Err("行列・ベクトルのべきの指数は、整数にしてください".into()),
         },
-        (Some(u), None) if !matches!(b, Expr::List(_)) => match op {
+        (Some(u), None) if !matches!(b, Expr::List(..)) => match op {
             BinOp::Mul | BinOp::Div => u.map(|x| bin(x.clone(), b.clone())).into_expr(),
             // 単位行列 I（E）の倍との足し算・引き算: A − 3I・A − λE
             BinOp::Add | BinOp::Sub if u.rows == u.cols && identity_multiple(b).is_some() => {
@@ -266,7 +266,7 @@ pub fn binary(op: BinOp, a: &Expr, b: &Expr) -> Result<Option<Expr>, String> {
             }
             _ => return Err(format!("{}とスカラーは、掛け算・割り算だけが使えます（単位行列は I か E: A − 3I）", u.describe())),
         },
-        (None, Some(v)) if !matches!(a, Expr::List(_)) => match op {
+        (None, Some(v)) if !matches!(a, Expr::List(..)) => match op {
             BinOp::Mul => v.map(|x| bin(a.clone(), x.clone())).into_expr(),
             BinOp::Div => return Err("行列・ベクトルでは割れません（逆行列 A^(-1) を掛けてください）".into()),
             // λI − A・3E + A

@@ -25,7 +25,7 @@ use crate::logic::{arity, conjuncts};
 use crate::parser::{uses_i, BinOp, Constant, Expr, Formula, SetE, Tok, Token};
 use crate::set_image::complex::parts;
 
-pub(crate) use zeros::{points, preimages};
+pub(crate) use zeros::{points, preimages, roots};
 
 /// 平面に直した集合の条件の印（いつも真）の左辺か
 pub(crate) fn is_mark(p: &Expr) -> bool {

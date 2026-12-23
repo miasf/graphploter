@@ -85,7 +85,7 @@ fn map_children(node: &Expr, f: &mut dyn FnMut(usize, &Expr) -> Expr) -> Expr {
         }
         Expr::Call(g, args) => Expr::Call(*g, all(args, f)),
         Expr::Tuple(args) => Expr::Tuple(all(args, f)),
-        Expr::List(args) => Expr::List(all(args, f)),
+        Expr::List(args, from) => Expr::List(all(args, f), from.clone()),
         Expr::Apply { name, primes, args } => Expr::Apply { name: name.clone(), primes: *primes, args: all(args, f) },
         Expr::Op { op, args } => Expr::Op { op: op.clone(), args: all(args, f) },
         Expr::Matrix { rows, cols, items } => Expr::Matrix { rows: *rows, cols: *cols, items: all(items, f) },

@@ -38,7 +38,7 @@ pub(super) fn find(items: &[Expr], cond: &Formula, params: &Params, space: &Spac
     let inside = conds.iter().find_map(rational);
     let outside = conds.iter().find_map(|c| if let Formula::Not(f) = c { rational(f) } else { None });
     let Some(name) = inside.or(outside).map(str::to_string) else { return Ok(None) };
-    if space.coord_names.is_some() || space.complex_coords || space.surface.is_some() || items.iter().any(|e| matches!(e, Expr::List(_) | Expr::Tuple(_))) {
+    if space.coord_names.is_some() || space.complex_coords || space.surface.is_some() || items.iter().any(|e| matches!(e, Expr::List(..) | Expr::Tuple(_))) {
         return Ok(None);
     }
     if inside.is_some() && outside.is_some() {

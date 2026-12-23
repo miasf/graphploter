@@ -193,7 +193,7 @@ fn find(row: &Row, arg: &Arg, places: usize) -> Result<Shape, String> {
         [Expr::Matrix { rows, cols, items }] if *rows == 1 || *cols == 1 => items.clone(),
         _ => value,
     };
-    if value.iter().any(|e| matches!(e, Expr::Matrix { .. } | Expr::Tuple(_) | Expr::List(_))) {
+    if value.iter().any(|e| matches!(e, Expr::Matrix { .. } | Expr::Tuple(_) | Expr::List(..))) {
         return Err("曲線は、値が点 (…, …) になる式にしてください（行列・リストは使えません）".into());
     }
     let vars = &VARS[..arity];
