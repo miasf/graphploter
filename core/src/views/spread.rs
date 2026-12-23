@@ -69,7 +69,7 @@ pub(crate) fn slope_of(args: &[Expr]) -> Option<Expr> {
 
 /// 表から引く段・折れ線の節（分位・経験分布）か。微分すると黙って 0 になるので、`diff.rs` が誤りにする
 pub(crate) fn is_stair(args: &[Expr]) -> bool {
-    matches!(args.first(), Some(Expr::Num(k)) if [LEVEL, SLOPE, random::SHARE].contains(&(*k as usize)))
+    matches!(args.first(), Some(Expr::Num(k)) if [LEVEL, SLOPE, random::SHARE, super::bands::POINT].contains(&(*k as usize)))
 }
 
 /// 分布 1 つ: [`random::DISTRIBUTIONS`] の番号と母数か、表（自分の密度・有限個の値・並べた標本）
@@ -268,7 +268,7 @@ fn sorted_table(values: &[f64]) -> Result<u64, String> {
 /// 乱数の式の、座標だけの部分と、標本の列（並べた表の番号・個数・並べた値）
 fn sampled(x: &Expander, part: &Expr, default: f64, what: &str) -> Result<(Expr, u64, usize, Rc<Vec<Vec<f64>>>), String> {
     let l = random::linear(part, x.params, &|e| random::random(e) && random::free_vars(e, x.params).is_empty())
-        .ok_or_else(|| format!("{what} の相手に、乱数と混ざった座標は使えません（X + x のような足し算なら使えます）"))?;
+        .ok_or_else(|| format!("{what} の相手に、乱数と混ざった座標は使えません（X + x のような足し算なら使えます。割合は P(X x ≤ 1) のように書けます）"))?;
     let total = l.terms.iter().fold(num(0.0), |s, (e, d)| bin(BinOp::Add, s, bin(BinOp::Mul, num(*d), e.clone())));
     let (cols, n) = random::columns(std::slice::from_ref(&total), x.params, random::count(default))?;
     if cols[0].iter().any(|v| !v.is_finite()) {
@@ -292,6 +292,8 @@ fn level(x: &mut Expander, of: &Source, p: Expr, what: &str) -> Result<Expr, Str
                 crate::expand::add_note("正確な値です（標本でなく、分布の式から）");
                 e
             }
+            // 乱数と座標の混ざった量（文書 30 の DF2）
+            None if super::bands::mixed(part, x.params) => super::bands::quantile(part, &p, x.params, what)?,
             None => {
                 let (rest, id, n, cols) = sampled(x, part, random::COUNTED, what)?;
                 let width = fixed.map(|p| {
@@ -531,7 +533,7 @@ fn points(l: &Layer) -> impl Iterator<Item = P3> + '_ {
 }
 
 /// 標本・当てはめの値を、有効数字 4 桁で（標本の揺れより細かい桁は出さない）
-fn rough(v: f64) -> String {
+pub(super) fn rough(v: f64) -> String {
     if v == 0.0 || !v.is_finite() {
         return short(v);
     }
@@ -571,7 +573,7 @@ fn strip(low: &[P3], high: &[P3]) -> Vec<P3> {
     low.windows(2).zip(high.windows(2)).flat_map(|(a, b)| [a[0], a[1], b[1], a[0], b[1], b[0]]).collect()
 }
 
-fn smooth(row: &Row, s: &mut Scene, i: &Item, tone: u8, times: Option<&[usize]>) {
+pub(super) fn smooth(row: &Row, s: &mut Scene, i: &Item, tone: u8, times: Option<&[usize]>) {
     let sorted = i.sorted();
     let h = band(row, &sorted);
     if h <= 0.0 {
@@ -909,7 +911,7 @@ pub(super) fn pair(x: &mut Expander, text: &str, claims: &super::Claims) -> Resu
 }
 
 /// 計算エンジンの文を、札に出す短い字に
-fn pretty(text: &str) -> String {
+pub(super) fn pretty(text: &str) -> String {
     let t: String = text.chars().filter(|c| !matches!(c, '{' | '}' | ' ')).collect();
     t.replace("^(2)", "²").replace("_(", "(")
 }

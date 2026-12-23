@@ -44,7 +44,7 @@ const SAMPLE: &str = "#sample";
 /// 分布の行の標本の数・$P$・$E$・$V$ の標本の数・曲線の点ごとに平均を取るときの標本の数（⚙ で変えられる。上限なし）
 pub(super) const DRAWN: f64 = 1_000.0;
 pub(super) const COUNTED: f64 = 10_000.0;
-const PER_POINT: f64 = 2_000.0;
+pub(super) const PER_POINT: f64 = 2_000.0;
 
 // ---------------------------------------------------------------------------
 // 番号で引く関数（計算する命令 Func::RandAt の中身）
@@ -69,6 +69,8 @@ pub(super) enum Table {
     Average(Average),
     /// 漸化式の道すじ
     Walks(Walks),
+    /// 点ごとの分位（乱数と座標の混ざった量。文書 30 の DF2）
+    Levels(super::bands::Pointwise),
 }
 
 /// 点ごとの平均: 標本の列（乱数だけの部分は先に計算しておく）と、列と座標の式
@@ -139,6 +141,7 @@ pub(super) fn values_table(values: &[f64]) -> Result<u64, String> {
 /// - 点ごとの平均: [`AVERAGE`], 表の番号, 座標 5 つまで
 /// - 漸化式の道すじ: [`WALK`], 表の番号, 何番目の成分か, 0, 0, 番号 n, 標本の番号
 /// - 分位: [`super::spread::LEVEL`], 分布の種類, 母数 a, b, 割合 p, 0, 0
+/// - 点ごとの分位: [`super::bands::POINT`], 表の番号, 割合 p, 座標 4 つまで
 /// - 関数の列の段: [`super::steps::STAGE`], 段の番号, 引数 5 つまで
 pub(crate) fn rand_at(a: &[C]) -> C {
     let mut v = [0.0; 7];
@@ -166,6 +169,7 @@ pub(crate) fn rand_at_real(v: &[f64; 7]) -> f64 {
         },
         super::steps::STAGE => super::steps::stage_at(v[1] as u64, &v[2..]),
         super::steps::INTEGRAL => super::steps::integral_at(v[1] as u64, &v[2..]),
+        super::bands::POINT => super::bands::level_at(v[1] as u64, &v[2..]),
         super::spread::LEVEL | super::spread::SLOPE => super::spread::level_at(&v[1..], kind == super::spread::SLOPE),
         _ => {
             let (index, sample) = (v[5].round(), v[6]);
@@ -280,7 +284,7 @@ pub(super) fn rand_node(args: Vec<Expr>) -> Expr {
 }
 
 /// 条件が成り立てば `then`、でなければ `other`（余裕 `margin` ≥ 0）
-fn when(margin: Expr, then: Expr, other: Expr) -> Expr {
+pub(super) fn when(margin: Expr, then: Expr, other: Expr) -> Expr {
     call(Func::Piece, vec![num(1.0), num(0.0), margin, then, num(0.0), num(0.0), other])
 }
 
@@ -1196,9 +1200,25 @@ fn average_curve(parts: Vec<Expr>, what: Statistic, free: Vec<String>, params: &
     let n = count(PER_POINT);
     let refs: Vec<&Expr> = parts.iter().collect();
     let key = timing::digest(&[&"average", &n, &what, &print_of(&refs, params)]);
+    let (atoms, progs) = parted(&parts, &free, params)?;
+    let id = table_of(&key, || {
+        let (columns, _) = columns(&atoms, params, n)?;
+        let mut stepped = false;
+        parts.iter().for_each(|e| walk(e, &mut |e| {
+            stepped |= matches!(e, Expr::Call(Func::Piece | Func::Floor | Func::Ceil | Func::Round | Func::Sign | Func::Heaviside | Func::Mod, _));
+            stepped
+        }));
+        Ok(Table::Average(Average { columns: columns.to_vec(), parts: progs, what, stepped }))
+    })?;
+    crate::expand::add_note(&format!("点ごとに標本 {} 個の平均", timing::count_text(n as f64)));
+    Ok(rand_node([num(AVERAGE as f64), num(id as f64)].into_iter().chain(free.into_iter().map(Expr::Var)).collect()))
+}
+
+/// 座標 `free` の入った式を、先に列にしておける部分（乱数だけの式）と、その列・座標の順の変数で計算する命令に分ける
+pub(super) fn parted(parts: &[Expr], free: &[String], params: &Params) -> Result<(Vec<Expr>, Vec<Program>), String> {
     // 乱数を含み、座標を含まない、いちばん大きな部分を列の名前に
     let mut atoms: Vec<Expr> = Vec::new();
-    for e in &parts {
+    for e in parts {
         walk(e, &mut |e| {
             let whole = random(e) && free_vars(e, params).is_empty();
             if whole && !atoms.contains(e) {
@@ -1218,17 +1238,7 @@ fn average_curve(parts: Vec<Expr>, what: Statistic, free: Vec<String>, params: &
         .map(|e| Program::compile_with(&e.rewrite(&|n: &Expr| atoms.iter().position(|a| a == n).map(|k| Expr::Var(name(k)))), &vars, params))
         .collect::<Result<Vec<_>, _>>()?;
     progs.iter().for_each(|p| crate::expand::note_params(p.used_params()));
-    let id = table_of(&key, || {
-        let (columns, _) = columns(&atoms, params, n)?;
-        let mut stepped = false;
-        parts.iter().for_each(|e| walk(e, &mut |e| {
-            stepped |= matches!(e, Expr::Call(Func::Piece | Func::Floor | Func::Ceil | Func::Round | Func::Sign | Func::Heaviside | Func::Mod, _));
-            stepped
-        }));
-        Ok(Table::Average(Average { columns: columns.to_vec(), parts: progs, what, stepped }))
-    })?;
-    crate::expand::add_note(&format!("点ごとに標本 {} 個の平均", timing::count_text(n as f64)));
-    Ok(rand_node([num(AVERAGE as f64), num(id as f64)].into_iter().chain(free.into_iter().map(Expr::Var)).collect()))
+    Ok((atoms, progs))
 }
 
 /// 条件 1 つ `c(x) + S ≥ 0`（S は乱数だけ）の確率の曲線を、並べ替えた標本から引く式。形が違えば `None`
@@ -1802,7 +1812,7 @@ fn steps_in(e: &Expr, params: &Params) -> bool {
 }
 
 /// 2 本目からの曲線 `y = f(x)`（・関数の定義 `f(x) = …`）か数列の点 `a_n = …`。描けた本数と、点か
-fn copy_curves(row: &Row, chains: &[crate::parser::Chain], first: u64, copies: u64) -> Option<(Vec<P3>, u64, bool)> {
+pub(super) fn copy_curves(row: &Row, chains: &[crate::parser::Chain], first: u64, copies: u64) -> Option<(Vec<P3>, u64, bool)> {
     let [chain] = chains else { return None };
     let ([Rel::Eq], [left, right]) = (chain.rels.as_slice(), chain.exprs.as_slice()) else { return None };
     let (var, body, dots) = match left {
@@ -2860,14 +2870,7 @@ type Atom = (f64, usize, usize);
 /// 同じ値が何度も出る所と、全部がそうした値か（整数の値だけの量など）
 fn atoms(sorted: &[f64], even: bool) -> (Vec<Atom>, bool) {
     let n = sorted.len();
-    let mut runs: Vec<Atom> = Vec::new();
-    for (k, &v) in sorted.iter().enumerate() {
-        match runs.last_mut() {
-            // 計算の順番で最後の桁だけが違う値は、同じ値とみる（0.1 + 0.2 と 0.3）
-            Some(r) if v - r.0 <= 1e-13 * v.abs().max(r.0.abs()) => r.2 = k + 1,
-            _ => runs.push((v, k, k + 1)),
-        }
-    }
+    let mut runs = runs(sorted);
     // 乱数の標本では、続いた量がちょうど同じ値になることはまず無い。等間隔の標本では、左右対称の式が 2, 4, … 回ずつ同じ値になる
     let least = if even { 12.max(n / 100) } else { 2 };
     let repeated: usize = runs.iter().map(|r| r.2 - r.1).filter(|c| *c >= least).sum();
@@ -2879,8 +2882,21 @@ fn atoms(sorted: &[f64], even: bool) -> (Vec<Atom>, bool) {
     (runs, false)
 }
 
+/// 並べた標本の、同じ値の続き
+fn runs(sorted: &[f64]) -> Vec<Atom> {
+    let mut runs: Vec<Atom> = Vec::new();
+    for (k, &v) in sorted.iter().enumerate() {
+        match runs.last_mut() {
+            // 計算の順番で最後の桁だけが違う値は、同じ値とみる（0.1 + 0.2 と 0.3）
+            Some(r) if v - r.0 <= 1e-13 * v.abs().max(r.0.abs()) => r.2 = k + 1,
+            _ => runs.push((v, k, k + 1)),
+        }
+    }
+    runs
+}
+
 /// 束の幅（フリードマン・ダイアコニスの決まり。⚙ の `width` があればそれ）
-fn bin_width(row: &Row, sorted: &[f64]) -> f64 {
+pub(super) fn bin_width(row: &Row, sorted: &[f64]) -> f64 {
     let n = sorted.len();
     let own = row.settings.number("width", 0.0);
     if own > 0.0 {
@@ -2987,6 +3003,19 @@ pub(super) fn bars(row: &Row, s: &mut Scene, raw: &[f64], tone: u8) {
     let (atoms, whole) = atoms(&sorted, false);
     let from = (s.fills.len(), s.lines.len(), s.points.len());
     density_scene(row, s, raw, &sorted, &atoms, whole, None, None);
+    s.fills[from.0..].iter_mut().chain(&mut s.lines[from.1..]).chain(&mut s.points[from.2..]).for_each(|l| l.tone = tone);
+}
+
+/// [`bars`] で、重さのある点とみる値を、ほかの並び `like`（小さい順）に合わせたもの（全部の点と、選んだ一部を比べるとき。文書 30 の DF2）。
+/// `times` は ▶ で増やす標本の数
+pub(super) fn bars_like(row: &Row, s: &mut Scene, raw: &[f64], like: &[f64], tone: u8, times: Option<&[usize]>) {
+    let mut sorted = raw.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    let (known, whole) = atoms(like, false);
+    let mut own = runs(&sorted);
+    own.retain(|a| whole || known.iter().any(|k| (k.0 - a.0).abs() <= 1e-12 * a.0.abs()));
+    let from = (s.fills.len(), s.lines.len(), s.points.len());
+    density_scene(row, s, raw, &sorted, &own, whole, None, times.map(<[usize]>::to_vec).as_ref());
     s.fills[from.0..].iter_mut().chain(&mut s.lines[from.1..]).chain(&mut s.points[from.2..]).for_each(|l| l.tone = tone);
 }
 
