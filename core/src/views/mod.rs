@@ -77,6 +77,7 @@ pub mod spread;
 pub mod states;
 pub mod steps;
 pub mod subspaces;
+pub mod surface_geometry;
 pub mod table;
 pub(crate) mod point_letters;
 pub(crate) mod terms;

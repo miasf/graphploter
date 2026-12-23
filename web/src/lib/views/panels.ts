@@ -33,6 +33,7 @@ import SpreadSettings from './SpreadSettings.svelte'
 import StatesSettings from './StatesSettings.svelte'
 import StepsSettings from './StepsSettings.svelte'
 import SubspacesSettings from './SubspacesSettings.svelte'
+import SurfaceGeometrySettings from './SurfaceGeometrySettings.svelte'
 import TableSettings from './TableSettings.svelte'
 
 /** ⚙ の値（item.view）。計算エンジンには「鍵=値」の行で送る（core/src/views/mod.rs の `Row::settings`） */
@@ -85,6 +86,7 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'lines', settings: LinesSettings },
   { feature: 'imagepane', settings: ImagePaneSettings, panel: ImagePanePanel },
   { feature: 'spread', settings: SpreadSettings },
+  { feature: 'surface_geometry', settings: SurfaceGeometrySettings },
   { feature: 'sound', panel: SoundBar },
   { feature: 'subspaces', settings: SubspacesSettings },
 ]

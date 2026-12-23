@@ -5,6 +5,7 @@ import { isMapRow } from '../imagePane.ts'
 import { isDataLatex, isSpreadShow } from './spreadLanes.ts'
 import { neighborhoodKind } from './neighborhoodRow.ts'
 import { matrixViews } from '../subspacesView.ts'
+import { isSurfaceRow } from './sphere.ts'
 import { VIEW_NAMES } from './viewNames.ts'
 
 /** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能 */
@@ -15,6 +16,11 @@ export const VIEW_FEATURES = [
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
 type Row = Pick<PlotItem, 'latex' | 'kind' | 'scene' | 'error' | 'param'> & { view?: PlotItem['view'] }
+  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'surface_geometry', 'sound', 'jumps',
+] as const
+export type ViewFeature = (typeof VIEW_FEATURES)[number]
+
+type Row = Pick<PlotItem, 'latex' | 'kind' | 'scene' | 'error' | 'param' | 'geodesicVars'>
 
 /** 命令の名前 `\operatorname{act}` → 機能（誤りの行・まだ計算していない行でも ⚙ を出すため） */
 const NAMED = new Map(VIEW_NAMES.map((v) => [v.name, v.feature]))
@@ -74,6 +80,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // 行列の部分空間・最小二乗・直交化（文書 30 の DF4）: 行列の行・点の並びの行・Ax = b
     case 'subspaces':
       return matrixViews(item).length > 0
+    // 曲面の法線・主方向・平行移動（文書 30 の DF6）: 測地線を引ける面の行
+    case 'surface_geometry':
+      return isSurfaceRow(item)
     default:
       // 描いた機能は計算エンジンが知らせる。誤りのとき（絵が無い）は、書いてある命令の名前で決める
       return item.scene ? item.scene.feature === feature : named(item.latex).includes(feature)

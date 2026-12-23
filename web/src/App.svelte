@@ -116,6 +116,8 @@
   import { paneNameTop } from './lib/paramPane'
   import { imageRow, IMAGE_ON } from './lib/imagePane'
   import ImagePaneLayer from './lib/views/ImagePaneLayer.svelte'
+  import SpherePane from './lib/views/SpherePane.svelte'
+  import { NORMALS, slideValue, sphereBox, sphereRow } from './lib/views/sphere'
   import { deFitDomain, HOME_DOMAIN } from './lib/deFit'
   import { nextVolumeStage, volumeBoxOk, volumeBytes, volumeKey, volumeRequest, VOLUME_MIN_MS, type SliceVolumeData } from './lib/sliceVolume'
   import { flowStackKey, flowStackRequest, mergeStack, newSlices, nextFlowStage, stackPositions, type FlowStackData } from './lib/flowStack'
@@ -1266,6 +1268,8 @@
         if (owner && owner !== item) setViewByHand(owner, share)
         else if (owner) Object.assign(patch, share)
       }
+      // 曲面の上の点（文書 30 の DF6）: 点の動いた分を、媒介変数の値に直す
+      else if ('slide' in w) patch[w.slide] = Number(fieldText(slideValue(w, h.at, p), Math.abs(w.range[1] - w.range[0])))
       else if ('param' in w) {
         const slider = items.find((it) => it.param?.name === w.param && !it.error)
         if (slider && sliderValue(v, slider.slider) !== slider.param!.re) setParam(slider, v, 0)
@@ -7358,6 +7362,9 @@
     const below = (insetActive ? insetPx + INSET_MARGIN : 0) + (juliaItem ? juliaBox.h + JULIA_MARGIN : 0)
     return paneBox(paneOwner?.pane?.size ?? 's', narrowNow, below, viewerH)
   })
+  /** 法線の写す先の小窓（文書 30 の DF6）を出す行と、その場所（ほかの小窓があれば、その上に積む） */
+  const sphereItem = $derived(flat ? undefined : sphereRow(items))
+  const sphereBoxNow = $derived.by(() => sphereBox(narrowNow, paneOpen && paneBoxNow.right !== undefined ? paneBoxNow.bottom + paneBoxNow.h : 0, viewerH))
   /** 小窓の値の札（(p, q) = (0.50, −1.20)）。点の行が無ければ、小窓の行が使うスライダーの値（無ければ空で、札を出さない） */
   const paneLabelText = $derived.by(() => {
     const params = currentParams()
@@ -12106,6 +12113,10 @@
         {#if narrowNow && paneFollow}<span class="julia-c pane-follow-tag">追従</span>{/if}
         <button class="julia-close" title={imageItem && !paneHostItem ? '小窓を閉じる（写像の ⚙ の「写した先を小窓に出す」を切る）' : paneHostItem ? '小窓を閉じる（点の ⚙ の「この点で小窓を動かす」を切る）' : '小窓を閉じる（小窓の行を本体に描く。式の ⚙ の「出す場所」でまた出せる）'} aria-label="小窓を閉じる" onclick={closePaneRows}>×</button>
       </div>
+    {/if}
+    {#if sphereItem && viewer}
+      {@const sItem = sphereItem}
+      <SpherePane item={sItem} main={viewer} {dark} box={sphereBoxNow} onClose={() => setView(sItem, { [NORMALS]: undefined })} />
     {/if}
   </main>
   {#if BENCH}
