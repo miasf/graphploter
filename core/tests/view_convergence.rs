@@ -142,7 +142,10 @@ fn points_and_complex_values() {
 fn faster_than_any_power() {
     // 周期 1 つ分の滑らかな関数の台形則: どの次数よりも速い
     let s = last(&["@int(x,0,2pi)(e^(cos x))"], |s| s.set("errRules", "trap"));
-    assert!(told(&s).contains("どの次数よりも速く"), "{}", told(&s));
+    assert!(told(&s).contains("どの次数よりも速く") && plot(&s).curves[0].order.is_none(), "{}", told(&s));
+    // 1/k! の和を両対数で
+    let s = last(&["s_(m)= @sum(k,0,m) ((1)/(k!))"], |s| s.set("errAxes", "log"));
+    assert!(told(&s).contains("どの次数よりも速く") && plot(&s).curves[0].order.is_none(), "{}", told(&s));
     // 打ち消し合う積分（値 0）でも、丸めを誤差と数えない
     let s = last(&["@int(x,0,2pi)(sin x)"], |s| s.set("errRules", "left,trap"));
     assert!(plot(&s).curves.iter().all(|c| c.order.is_none()) && !told(&s).contains("増えていきます"), "{}", told(&s));

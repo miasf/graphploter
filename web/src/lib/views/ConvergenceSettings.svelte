@@ -44,6 +44,17 @@
   })
   const shown = (n: string) => n.replace(/\d+$/, (d) => [...d].map((c) => '₀₁₂₃₄₅₆₇₈₉'[Number(c)]).join(''))
 
+  /**
+   * 切ったとき、項目のあった高さを ⚙ を閉じるまで空けておく（下の端まで送ってあると、中身が縮んだ分だけスイッチがずれて、
+   * 続けて押せなくなるため。docs/ui-layout.md）
+   */
+  let height = $state(0)
+  let kept = $state(0)
+  function toggle(yes: boolean) {
+    kept = yes ? 0 : height
+    onView({ [ERR_ON]: yes || undefined })
+  }
+
   const KEYS = ['errTrue', 'errTrueY', 'errTrueZ']
   const count = $derived(Math.max(1, Math.min(3, truth.length)))
   function setOwn(yes: boolean) {
@@ -66,11 +77,11 @@
 </script>
 
 <label class="check">
-  <input type="checkbox" checked={on} onchange={(e) => onView({ [ERR_ON]: e.currentTarget.checked || undefined })} />
+  <input type="checkbox" checked={on} onchange={(e) => toggle(e.currentTarget.checked)} />
   誤差の図（本当の値との差と、次数）
 </label>
 {#if on}
-  <div class="convergence" role="group" aria-label="誤差の図">
+  <div class="convergence" role="group" aria-label="誤差の図" bind:offsetHeight={height}>
     <div class="sliders">
       <span class="label">本当の値</span>
       <select value={own ? 'own' : ''} aria-label="本当の値の決め方" onchange={(e) => setOwn(e.currentTarget.value === 'own')}>
@@ -138,10 +149,12 @@
       {#each list as n (n)}
         <label class="check"><input type="checkbox" checked={chosen.includes(n)} onchange={(e) => onView({ errWith: toggled(withs, n, e.currentTarget.checked) })} />{shown(n)}</label>
       {:else}
-        <span class="hint">番号か刻みがそろう、名前の付いた行（B = …・a_n = …・D(h) = …）を選べます</span>
+        <span class="hint">番号か刻みがそろう、名前の付いた行（D(h) = …・a_n = …）を選べます</span>
       {/each}
     </div>
   </div>
+{:else if kept > 0}
+  <div style:height="{kept}px"></div>
 {/if}
 
 <style>

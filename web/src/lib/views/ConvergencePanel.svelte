@@ -78,11 +78,11 @@
           <clipPath id={clip}><rect x={f.left} y={f.top} width={f.width - f.left - f.right} height={f.height - f.top - f.bottom} /></clipPath>
           {#each scale.yTicks as t (t.at)}
             <line class="grid" x1={f.left} x2={f.width - f.right} y1={t.at} y2={t.at} />
-            <text class="tick" x={f.left - 4} y={t.at + 3.5} text-anchor="end">{t.text}</text>
+            <text class="tick" x={f.left - 4} y={t.at + 4} text-anchor="end">{t.text}{#if t.power}<tspan class="power" dy="-4">{t.power}</tspan>{/if}</text>
           {/each}
           {#each scale.xTicks as t (t.at)}
             <line class="grid" x1={t.at} x2={t.at} y1={f.top} y2={f.height - f.bottom} />
-            <text class="tick" x={t.at} y={f.height - 6} text-anchor="middle">{t.text}</text>
+            <text class="tick" x={t.at} y={f.height - 6} text-anchor="middle">{t.text}{#if t.power}<tspan class="power" dy="-4">{t.power}</tspan>{/if}</text>
           {/each}
           {#if grips && grips[0] !== null && grips[1] !== null}
             <rect class="chosen" x={grips[0]} y={f.top} width={Math.max(0, grips[1] - grips[0])} height={f.height - f.top - f.bottom} />
@@ -204,6 +204,9 @@
     fill: var(--muted);
     font-size: 10px;
   }
+  .power {
+    font-size: 9px;
+  }
   .guide {
     stroke: var(--muted);
     stroke-width: 1;
@@ -220,7 +223,7 @@
   }
   .growing {
     fill: none;
-    stroke: #e03131;
+    stroke: #ae3ec9;
     stroke-width: 1.4;
   }
   .chosen {
@@ -285,6 +288,6 @@
     opacity: 0.7;
   }
   .cross {
-    color: #e03131;
+    color: #ae3ec9;
   }
 </style>

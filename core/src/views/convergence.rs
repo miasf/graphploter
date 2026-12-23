@@ -28,7 +28,7 @@ mod family;
 mod noise;
 mod truth;
 
-use fieldnum::order::{levels, line, pace, window, Level, Line, Pace};
+use fieldnum::order::{levels, line, pace, steepening, window, Level, Line, Pace};
 
 use super::{Answer, Row, Shaped, DEPTH};
 use crate::expand::Expander;
@@ -92,6 +92,8 @@ struct Curve {
     straight: bool,
     /// 縦だけ対数か
     semi: bool,
+    /// 細かくするほど傾きが急になっていくか（どのべきよりも速い近づき方。次数は書かない）
+    steep: bool,
     fit: Option<Line>,
     pace: Pace,
     now: Option<f64>,
@@ -133,6 +135,7 @@ impl Curve {
             used: Vec::new(),
             straight: false,
             semi: false,
+            steep: false,
             fit: None,
             pace: Pace::Unclear,
             now: f.now,
@@ -184,7 +187,12 @@ impl Curve {
                 clean.len() >= 4 && bend(true) < bend(false)
             },
         };
-        let (used, straight, fit) = ways(semi);
+        let (mut used, straight, mut fit) = ways(semi);
+        self.steep = !semi && own.is_none() && steepening(&self.across(false), &self.errors, noise, &usable(false));
+        if self.steep {
+            used = (0..self.errors.len()).filter(|&k| usable(false)[k] == Level::Clean).collect();
+            fit = None;
+        }
         // 続いた番号の、細かい側の区切りまでの列
         let inside = |k: usize| self.levels[k] == Level::Clean && (own.is_none() || used.contains(&k));
         let mut run: Vec<f64> = Vec::new();
@@ -209,14 +217,6 @@ impl Curve {
         let coarser = |k: usize| if matches!(self.by, By::Step(_)) { self.samples[k].x >= 2.0 * self.samples[end].x } else { 2.0 * self.samples[k].x <= self.samples[end].x };
         let half = clean.iter().rposition(|&k| coarser(k));
         half.is_some_and(|h| h + 2 < clean.len() && clean[h..].iter().all(|&k| (self.errors[k] / self.errors[end] - 1.0).abs() < 0.02))
-    }
-
-    /// 細かいほど、傾きが急になっていくか（どのべきよりも速い近づき方）
-    fn steepens(&self) -> bool {
-        let xs = self.across(false);
-        let slopes: Vec<f64> = self.used.windows(2).map(|w| ((self.errors[w[1]] / self.errors[w[0]]).log10() / (xs[w[1]] - xs[w[0]])).abs()).collect();
-        let n = slopes.len();
-        n >= 3 && slopes[n - 1] > 1.5 * slopes[0] && slopes[n - 1] >= slopes[n / 2] && slopes[n / 2] >= slopes[0]
     }
 
     /// 次数（刻みの何乗か。番号なら $1/n^p$ の p）
@@ -273,6 +273,9 @@ impl Curve {
             return vec![format!("{head}{why}")];
         }
         let range = self.range_text();
+        if self.steep {
+            out.push(format!("{head}細かくするほど傾きが急になっています。どの次数よりも速く近づいているように見えるので、次数は書きません（{range}）"));
+        }
         match (self.semi, self.fit) {
             (false, Some(f)) => {
                 let p = self.order().unwrap_or(f64::NAN);
@@ -290,12 +293,11 @@ impl Curve {
                 }
                 if self.used.len() == 2 {
                     out.push(format!("{head}使える点が 2 つだけなので、次数は目安です"));
-                } else if !self.straight && self.steepens() {
-                    out.push(format!("{head}細かくするほど傾きが急になっています（どの次数よりも速く近づいているのかもしれません）"));
                 } else if !self.straight {
                     out.push(format!("{head}点が一直線に並んでいないので、次数はこの範囲だけの目安です"));
                 }
             }
+            (false, None) => {}
             _ => {
                 if self.stuck() {
                     out.push(self.stopped(&head));

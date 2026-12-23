@@ -27,10 +27,10 @@ export function isApproximation(item: Row): boolean {
   // 定義の行は右辺
   const body = latex.replace(/^\s*(?:[A-Za-z]|\\[a-z]+)(?:_(?:\w|\{\w+\}))?(?:\([^()]*\))?\s*=/, '')
   if (/^積分の値/.test(kind) || /^\s*\\int(?![a-z])_/.test(body)) return /^\s*\\int(?![a-z])/.test(body)
-  const defined = /^\s*(?:[A-Za-z]|\\[a-z]+)(?:_(?:\w|\{\w+\}))?\s*=/.test(latex)
-  const value = /^z = 定数/.test(kind) || (defined && / の定義$/.test(kind))
   // 番号・刻みの文字（\sin などの命令の字は数えない）
   const letters = body.replace(/\\operatorname\{[A-Za-z]+\}|\\(?!delta|varepsilon|epsilon)[a-zA-Z]+/g, ' ')
+  // 値だけの行。3D では「z = f(x, y)」（高さが値の平面）。A = 式 と名前を付けた行は、値がスライダーになるので出せない
+  const value = /^z = 定数/.test(kind) || (/^z = f\(x, y\)/.test(kind) && !/[xyz=]/.test(letters.replace(/_\{[^{}]*\}/g, '')))
   if (value) return /[nNmMhd]|\\(?:delta|varepsilon|epsilon)/.test(letters) || /\\sum|\\prod/.test(body)
   if (/^(?:.* の定義（)?y = [^（）]*\(x\)/.test(kind)) return /^\s*[A-Za-z]\((?:[nNmMh]|\\delta|\\varepsilon)\)\s*=/.test(latex) || /\\frac/.test(body)
   return false
@@ -52,6 +52,8 @@ export interface Tick {
   /** 画素 */
   at: number
   text: string
+  /** 10 の肩の数（10⁻³ なら '−3'。無ければ text だけ） */
+  power?: string
 }
 
 export interface ErrorScale {
@@ -66,12 +68,10 @@ export interface ErrorScale {
   yTicks: Tick[]
 }
 
-const SUPER = '⁰¹²³⁴⁵⁶⁷⁸⁹'
-/** 10 のべき（10⁻³。1 と 10 はそのまま） */
-export function powerText(k: number): string {
-  if (k === 0) return '1'
-  if (k === 1) return '10'
-  return `10${k < 0 ? '⁻' : ''}${[...String(Math.abs(k))].map((c) => SUPER[Number(c)]).join('')}`
+/** 10 のべきの目盛り（1 と 10 はそのまま。肩の数は、小さくても読めるように別の大きさで書く） */
+export function powerTick(k: number): { text: string; power?: string } {
+  if (k === 0 || k === 1) return { text: String(10 ** k) }
+  return { text: '10', power: String(k).replace('-', '−') }
 }
 
 /** 範囲 [lo, hi] の整数の目盛り（多くて most 個ほど） */
@@ -116,8 +116,8 @@ export function errorScale(e: SceneErrors, frame: Frame): ErrorScale | null {
     px: (x) => (Number.isFinite(across(x)) ? at(across(x)) : null),
     py,
     value,
-    xTicks: whole(x0, x1, Math.max(2, Math.floor(w / 46))).map((k) => ({ at: at(k), text: e.semi ? String(k).replace('-', '−') : powerText(k) })),
-    yTicks: whole(y0, y1, 5).map((k) => ({ at: py(k), text: powerText(k) })),
+    xTicks: whole(x0, x1, Math.max(2, Math.floor(w / 46))).map((k) => ({ at: at(k), ...(e.semi ? { text: String(k).replace('-', '−') } : powerTick(k)) })),
+    yTicks: whole(y0, y1, 5).map((k) => ({ at: py(k), ...powerTick(k) })),
   }
 }
 

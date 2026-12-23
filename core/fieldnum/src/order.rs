@@ -103,6 +103,18 @@ pub fn window(xs: &[f64], errors: &[f64], noise: &[f64], levels: &[Level]) -> (V
     (usable, false)
 }
 
+/// 両対数の傾きが、細かい側へ行くほど急になり続けるか（丸めから離れた点を 4 つに分けて、傾きの大きさを比べる）。
+/// $h^p$ の誤差は細かい側で傾きが一定になるので、終わりまで増え続けるものだけを真にする
+pub fn steepening(xs: &[f64], errors: &[f64], noise: &[f64], levels: &[Level]) -> bool {
+    let far: Vec<usize> = (0..xs.len()).filter(|&k| levels[k] == Level::Clean && errors[k] > NEAR * NEAR * noise[k]).collect();
+    if far.len() < 5 {
+        return false;
+    }
+    let ends: Vec<usize> = (0..=4).map(|j| far[j * (far.len() - 1) / 4]).collect();
+    let slopes: Vec<f64> = ends.windows(2).map(|w| (errors[w[1]] / errors[w[0]]).log10() / (xs[w[1]] - xs[w[0]]).abs()).collect();
+    slopes[0] <= 0.0 && slopes.windows(2).all(|w| w[1] < 1.2 * w[0].min(-0.1)) && slopes[3] < -2.0
+}
+
 /// 1 歩ごとの誤差の比から見た、収束の速さ
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Pace {
@@ -208,6 +220,20 @@ mod tests {
         // ばらばらなら、直線とは言わない
         let e: Vec<f64> = (0..12).map(|k| if k % 2 == 0 { 1.0 } else { 0.01 }).collect();
         assert!(!window(&xs, &e, &noise, &levels(&e, &noise)).1);
+    }
+
+    #[test]
+    fn steeper_and_steeper() {
+        let ns: Vec<f64> = (1..=15).map(f64::from).collect();
+        let xs: Vec<f64> = ns.iter().map(|n| n.log10()).collect();
+        let steep = |e: Vec<f64>| steepening(&xs, &e, &[0.0; 15], &levels(&e, &[0.0; 15]));
+        assert!(steep(ns.iter().map(|n| (-n * n.ln()).exp()).collect()));
+        assert!(steep(ns.iter().map(|n| 0.5f64.powf(*n)).collect()));
+        for p in [0.5, 1.0, 4.0] {
+            assert!(!steep(ns.iter().map(|n| n.powf(-p)).collect()), "{p}");
+            // 初めだけ平らで、その後は決まった次数
+            assert!(!steep(ns.iter().map(|n| 1.0 / (1.0 + n.powf(p))).collect()), "平らから {p}");
+        }
     }
 
     #[test]

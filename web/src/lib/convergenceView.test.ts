@@ -1,8 +1,9 @@
 // 誤差の図と傾き（文書 30 の DF5）の画面の側: ⚙ を出す行・図の目盛りと線・つまみ・サンプル（画面の文 → 計算エンジンの絵）
+// @ts-expect-error node の組み込み（このリポジトリは node の型の定義を入れていない）
 import { existsSync, readFileSync } from 'node:fs'
 import { latexToText } from './latex.ts'
 import { SAMPLES } from './samples/views/convergence.ts'
-import { errorDots, errorScale, fitSegment, frameOfWidth, guideSegment, hasRules, isApproximation, nextPoint, powerText, snapped, toggled } from './views/convergence.ts'
+import { errorDots, errorScale, fitSegment, frameOfWidth, guideSegment, hasRules, isApproximation, nextPoint, powerTick, snapped, toggled } from './views/convergence.ts'
 import { readScene, type SceneErrors } from './views/scene.ts'
 import { viewRequest } from './views/settings.ts'
 
@@ -16,13 +17,11 @@ const row = (latex: string, kind = '', view?: Record<string, boolean>) => ({ lat
 const NUMBER = 'z = 定数（2D では塗らない）'
 for (const [latex, kind, want] of [
   [R`\frac{f\left(1+h\right)-f\left(1\right)}{h}`, NUMBER, true],
-  [R`A=\frac{f\left(1+\delta\right)-f\left(1\right)}{\delta}`, 'A の定義', true],
   [R`D\left(h\right)=\frac{e^h-1}{h}`, 'D の定義（y = D(x)）', true],
   [R`y=\frac{\sin x}{x}`, 'y = f(x)', true],
   [R`a_n=\frac{1}{n}`, 'a の定義（数列の点）', true],
   [R`\sum_{k=1}^{\infty}\frac{1}{k^2}`, NUMBER, true],
   [R`\int_0^1x^2dx`, '積分の値', true],
-  [R`I=\int_0^1x^2dx`, 'I の定義', true],
   [R`\lim_{h\to0}\frac{e^h-1}{h}`, '極限 ≈ 1', true],
   [R`R\left(f,\Delta,\zeta\right)`, 'リーマン和', true],
   [R`\operatorname{orbit}\left(G,1,8\right)`, 'ニュートン法の歩み（8 歩）', true],
@@ -69,7 +68,7 @@ check('描ける点が無い', errorScale({ ...e, curves: [{ ...e.curves[0], log
 // つまみ: いちばん近い点。もう片方を越えない
 check('つまみ', [snapped(e.curves[0], s, dots[1].x + 3, 0, 1), snapped(e.curves[0], s, dots[0].x, 0, 0.1), snapped(e.curves[0], s, 0, 1, 0.1)], [0.1, 0.1, 0.1])
 check('矢印キー', [nextPoint(e.curves[0], 0.1, 1), nextPoint(e.curves[0], 0.1, -1), nextPoint(e.curves[0], 1, 1)], [1, 0.01, 1])
-check('べき', [powerText(0), powerText(1), powerText(-12), powerText(3)], ['1', '10', '10⁻¹²', '10³'])
+check('べき', [0, 1, -12, 3].map(powerTick), [{ text: '1' }, { text: '10' }, { text: '10', power: '−12' }, { text: '10', power: '3' }])
 check('並びの設定', [toggled('', 'trap', true), toggled('trap', 'left', true, ['left', 'trap']), toggled('left', 'left', false), toggled('A,B', 'A', false)], ['trap', 'left,trap', undefined, 'B'])
 
 // 3. サンプル: 2 つ以上の欄に 3 個。画面の文のまま計算エンジンへ渡して、誤差の図が出る。スライダーの端でも誤りが無い
@@ -116,7 +115,7 @@ else {
     }
   }
   // 種類の文から決める行: 計算エンジンの本物の文で
-  for (const [latex, name] of [[R`\frac{\sin\left(1+h\right)-\sin1}{h}`, 'h'], [R`A=\frac{\sin\left(1+h\right)-\sin1}{h}`, 'h'], [R`\int_0^1x^2dx`, 'h'], [R`I=\int_0^1x^2dx`, 'h'], [R`\lim_{h\to0}\frac{e^h-1}{h}`, 'c'], [R`\sum_{k=1}^{\infty}\frac{1}{k^2}`, 'c'], [R`D\left(h\right)=\frac{e^h-1}{h}`, 'c'], [R`\sum_{k=1}^{n}\frac{1}{k^2}`, 'n'], [R`a_n=\frac{1}{n}`, 'c']] as const) {
+  for (const [latex, name] of [[R`\frac{\sin\left(1+h\right)-\sin1}{h}`, 'h'], [R`\int_0^1x^2dx`, 'h'], [R`\lim_{h\to0}\frac{e^h-1}{h}`, 'c'], [R`\sum_{k=1}^{\infty}\frac{1}{k^2}`, 'c'], [R`D\left(h\right)=\frac{e^h-1}{h}`, 'c'], [R`\sum_{k=1}^{n}\frac{1}{k^2}`, 'n'], [R`a_n=\frac{1}{n}`, 'c']] as const) {
     const { kind, scene } = draw([latex], 0, { err: true }, name, 2)
     if (!isApproximation(row(latex, kind))) throw new Error(`${latex}: ⚙ が出ない（${kind}）`)
     if (!scene?.errors) throw new Error(`${latex}: 図が無い（${scene?.notes.join(' / ')}）`)
