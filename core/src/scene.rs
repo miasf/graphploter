@@ -354,6 +354,47 @@ pub struct SurfaceView {
     pub fills: Vec<Layer>,
 }
 
+/// 誤差の図（`views/convergence.rs`。文書 30 の DF5）の 1 本
+#[derive(Debug, Clone, Default)]
+pub struct ErrorCurve {
+    /// 名前（1 本だけなら空）
+    pub name: String,
+    /// 番号か刻み（粗い側から）
+    pub xs: Vec<f64>,
+    /// 誤差の絶対値の、10 を底にした対数（0・値なしは `NaN`）
+    pub logs: Vec<f64>,
+    /// 点の見分け: 0 数えられるが使わない・1 当てはめに使った・2 丸めの底・3 細かくしすぎて増える所・4 描けない（0 か値なし）
+    pub levels: Vec<u8>,
+    /// 当てはめに使った範囲（横の値）
+    pub range: Option<(f64, f64)>,
+    /// 直線（傾き, 切片）: 縦は誤差の対数、横は両対数なら横の対数、縦だけの対数なら横の値
+    pub fit: Option<(f64, f64)>,
+    /// 次数（両対数だけ）
+    pub order: Option<f64>,
+}
+
+/// 誤差の図
+#[derive(Debug, Clone, Default)]
+pub struct ErrorPlot {
+    /// 横の量の名前（`h`・`n`・`|Δ|`・`k`）
+    pub across: String,
+    /// 横が刻み（小さいほど細かい）か
+    pub step: bool,
+    /// 縦だけ対数か
+    pub semi: bool,
+    /// 範囲を ⚙ で選んでいるか
+    pub own: bool,
+    /// つまみの位置（横の値）
+    pub range: Option<(f64, f64)>,
+    /// 今の番号・刻み
+    pub now: Option<f64>,
+    /// 本当の値（成分ごと）
+    pub truth: Vec<f64>,
+    /// 基準の傾き（次数）
+    pub guides: Vec<f64>,
+    pub curves: Vec<ErrorCurve>,
+}
+
 /// 機能が返す絵。空のままの欄は、画面に何も出さない
 #[derive(Debug, Clone, Default)]
 pub struct Scene {
@@ -384,6 +425,8 @@ pub struct Scene {
     pub actions: Vec<Action>,
     /// 曲面の見方の、選んだ点の範囲と、小窓の単位球の絵
     pub surface: Option<SurfaceView>,
+    /// 式の下の誤差の図
+    pub errors: Option<ErrorPlot>,
     /// 行の設定（`view`）に覚えさせる値（鍵, 値）。まだ無い鍵だけに入る（行を作った時の表示範囲・乱数の種）
     pub keep: Vec<(String, String)>,
 }
@@ -541,6 +584,7 @@ impl Scene {
             ("band", self.band.to_string()),
             ("handles", arr(handles)),
             ("surface", surface),
+            ("errors", self.errors.as_ref().map_or("null".into(), errors_json)),
             ("actions", arr(self.actions.iter().map(action_json))),
             ("keep", obj(&self.keep.iter().map(|(k, v)| (k.as_str(), text(v))).collect::<Vec<_>>())),
         ]);
@@ -726,6 +770,33 @@ impl Packer {
             ),
         ])
     }
+}
+
+/// 誤差の図（点の数が少なく、10⁻³⁰⁰ のような誤差も渡すので、数の列でなく見出しに書く）
+fn errors_json(e: &ErrorPlot) -> String {
+    let pair = |p: Option<(f64, f64)>| p.map_or("null".into(), |(a, b)| nums(&[a, b]));
+    let curves = e.curves.iter().map(|c| {
+        obj(&[
+            ("name", text(&c.name)),
+            ("xs", nums(&c.xs)),
+            ("logs", nums(&c.logs)),
+            ("levels", arr(c.levels.iter().map(u8::to_string))),
+            ("range", pair(c.range)),
+            ("fit", pair(c.fit)),
+            ("order", num(c.order.unwrap_or(f64::NAN))),
+        ])
+    });
+    obj(&[
+        ("across", text(&e.across)),
+        ("step", e.step.to_string()),
+        ("semi", e.semi.to_string()),
+        ("own", e.own.to_string()),
+        ("range", pair(e.range)),
+        ("now", num(e.now.unwrap_or(f64::NAN))),
+        ("truth", nums(&e.truth)),
+        ("guides", nums(&e.guides)),
+        ("curves", arr(curves.collect::<Vec<_>>())),
+    ])
 }
 
 fn write_json(w: &Write) -> String {

@@ -465,8 +465,42 @@ fn key(row: &Row, what: &str, es: &[Expr], numbers: &[f64]) -> String {
 // orbit(G, 点, 歩数)
 // ---------------------------------------------------------------------------
 
+/// 歩み 1 本の点（誤差の図 `convergence.rs` が読む）
+#[derive(Debug, Clone)]
+pub(super) struct Path {
+    /// 方法の名前
+    pub name: String,
+    pub d: usize,
+    /// 初めの点から、書いた歩数まで
+    pub points: Vec<P3>,
+    /// 動かなくなった点（収束したときだけ）
+    pub end: Option<P3>,
+}
+
+impl Path {
+    fn of(name: &str, w: &Walk) -> Path {
+        let end = [w.state[0], w.state[1], w.state[2]];
+        Path { name: name.into(), d: w.d, points: w.path.clone(), end: matches!(w.fate, Some(Fate::Fixed(_))).then_some(end) }
+    }
+}
+
+/// `orbit(…)`・`descent(…)` の行の歩み（写像の名前で書いた歩みでなければ空）
+pub(super) fn paths(row: &Row) -> Result<Vec<Path>, String> {
+    let mut out = Vec::new();
+    match super::head(row.source).map(|h| h.name).as_deref() {
+        Some("orbit") => orbit_into(row, &mut out)?,
+        Some("descent") => descent_into(row, &mut out)?,
+        _ => Shaped::No,
+    };
+    Ok(out)
+}
+
 /// `orbit(G, 点, 歩数)` の行
 pub fn orbit(row: &Row) -> Result<Shaped, String> {
+    orbit_into(row, &mut Vec::new())
+}
+
+fn orbit_into(row: &Row, out: &mut Vec<Path>) -> Result<Shaped, String> {
     let args = row.args();
     let defs = crate::expand::current_defs();
     let Some(name) = args.first().and_then(|a| bare(&a.text)) else {
@@ -542,6 +576,7 @@ pub fn orbit(row: &Row) -> Result<Shaped, String> {
     }
     let numbers: Vec<f64> = at.iter().copied().chain([n as f64, f64::from(u8::from(newton))]).collect();
     let w = walk(&rule, &at, n, AHEAD, &key(row, &name, &field, &numbers))?;
+    out.push(Path::of(kind, &w));
     let mut s = Scene::new(format!("{kind}（{}）", walked(&w, n)));
     if newton {
         s.note(format!("{name} = 0 をニュートン法で解きます"));
@@ -562,6 +597,10 @@ fn walked(w: &Walk, n: usize) -> String {
 
 /// `descent(f, 点, h, 歩数)` の行
 pub fn descent(row: &Row) -> Result<Shaped, String> {
+    descent_into(row, &mut Vec::new())
+}
+
+fn descent_into(row: &Row, out: &mut Vec<Path>) -> Result<Shaped, String> {
     let args = row.args();
     let [target, from, step, count] = args.as_slice() else {
         return Err("勾配降下の歩みは descent(f, 初めの点, 歩幅, 歩数) の形で書いてください（例: descent(f, (4, 1), 0.1, 20)）".into());
@@ -625,6 +664,7 @@ pub fn descent(row: &Row) -> Result<Shaped, String> {
     let numbers: Vec<f64> = at.iter().copied().chain([n as f64, h, beta]).collect();
     let walks: Vec<Walk> =
         methods.iter().map(|(what, rule)| walk(rule, &at, n, AHEAD, &key(row, what, std::slice::from_ref(f), &numbers))).collect::<Result<_, _>>()?;
+    out.extend(methods.iter().zip(&walks).map(|((what, _), w)| Path::of(what, w)));
     let mut s = Scene::new(format!("{kind}（{}）", walked(&walks[0], n)));
     if h < 0.0 {
         s.note("歩幅が負なので、f が増える向きへ進みます");

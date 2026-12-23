@@ -10,6 +10,8 @@ import ActSettings from './ActSettings.svelte'
 import BandsSettings from './BandsSettings.svelte'
 import CellsSettings from './CellsSettings.svelte'
 import ChoiceSettings from './ChoiceSettings.svelte'
+import ConvergencePanel from './ConvergencePanel.svelte'
+import ConvergenceSettings from './ConvergenceSettings.svelte'
 import ConvexityPanel from './ConvexityPanel.svelte'
 import ConvexitySettings from './ConvexitySettings.svelte'
 import DarbouxSettings from './DarbouxSettings.svelte'
@@ -100,6 +102,7 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'timefreq', settings: TimeFrequencySettings },
   { feature: 'sound', panel: SoundBar },
   { feature: 'subspaces', settings: SubspacesSettings },
+  { feature: 'convergence', settings: ConvergenceSettings, panel: ConvergencePanel },
 ]
 
 /** 行に出す部品（どれも当てはまらなければ空） */

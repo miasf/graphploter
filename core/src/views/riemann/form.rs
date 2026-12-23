@@ -251,7 +251,7 @@ pub(crate) fn number_tex(v: f64) -> (String, bool) {
 }
 
 /// 厳密値の道の答えと、小数で書いた式か
-fn exact(x: &Expander, e: &Expr) -> Option<(Term, bool)> {
+pub(crate) fn exact(x: &Expander, e: &Expr) -> Option<(Term, bool)> {
     let (out, _) = crate::exact::with_work_limit(WORK, || {
         let mut c = Converter::new(x.defs, x.params);
         let t = c.term(e).ok()?;
@@ -261,7 +261,7 @@ fn exact(x: &Expander, e: &Expr) -> Option<(Term, bool)> {
 }
 
 /// 厳密値の LaTeX（長すぎれば `None`）
-pub(super) fn exact_tex(x: &Expander, t: &Term, decimal: bool, v: f64) -> Option<String> {
+pub(crate) fn exact_tex(x: &Expander, t: &Term, decimal: bool, v: f64) -> Option<String> {
     let engine = latex::to_engine(t);
     let e = crate::parser::parse_with(&engine, &[]).ok()?;
     let near = super::constant(x, &e)?;

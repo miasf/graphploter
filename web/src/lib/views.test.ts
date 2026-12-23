@@ -29,7 +29,7 @@ const own = (n: string) => !['viewprobe', 'mapping', 'orbit', 'prob', 'mean', 'v
 check('命令の名前', VIEW_NAMES.map((v) => v.name).sort(), [...new Set([...entries.map((e) => e[0]), ...calls])].filter(own).sort())
 for (const [name, feature] of entries.filter((e) => own(e[0]))) check(`${name} の機能`, VIEW_NAMES.find((v) => v.name === name)?.feature, feature)
 const features = new Set([...table('SHAPES').matchAll(/\("(\w+)"/g)].map((m) => m[1]))
-check('機能の名前', VIEW_FEATURES.filter((f) => !features.has(f) && !entries.some((e) => e[1] === f)), ['surface_geometry', 'timefreq', 'sound', 'jumps', 'convexity', 'joint', 'bands'])
+check('機能の名前', VIEW_FEATURES.filter((f) => !features.has(f) && !entries.some((e) => e[1] === f)), ['surface_geometry', 'timefreq', 'sound', 'jumps', 'convexity', 'joint', 'bands', 'convergence'])
 
 // 2. 4 文字以上の名前は、打った字が立体の名前になる。fit・act は文字の積のまま
 check('打った字', ['table', 'cells', 'frame', 'descent', 'interp'].map((n) => FUNCTION_SHORTCUTS[n]), ['table', 'cells', 'frame', 'descent', 'interp'].map((n) => `\\operatorname{${n}}`))
@@ -109,7 +109,7 @@ check('定義域つきの関数の行', shown(row('y=x^2,0<x<1', '陰関数の�
 check('切り取った円の行', shown(row('x^2+y^2=1,x>0', '陰関数の曲線（不等式で切り取り）')), [])
 check('曲面の行', shown(row('z=x+y', 'z = f(x, y)')), ['neighborhood'])
 check('関数の定義の行', shown(row('f(x)=x^2', 'f の定義（y = f(x)）')), ['timefreq', 'sound', 'jumps', 'neighborhood'])
-check('数列の行', shown(row('a_n=n', 'a の定義（数列の点）')), ['spread', 'timefreq', 'sound', 'neighborhood'])
+check('数列の行', shown(row('a_n=n', 'a の定義（数列の点）')), ['spread', 'timefreq', 'sound', 'neighborhood', 'convergence'])
 check('ほかの行', [shown(row('x^2+y^2=1', '陰関数の曲線')), shown(row('a=1', 'パラメータ'))], [[], []])
 check('描いた機能', shown(row('u_t=u_{xx}', '時間発展', 'evolve')), ['evolve'])
 check('誤りの行は命令の名前で', shown(row(String.raw`\operatorname{act}(S,f)`)), ['act'])
