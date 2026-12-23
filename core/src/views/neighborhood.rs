@@ -307,8 +307,9 @@ impl One<'_> {
             forms.push(f);
         }
         let plain = Range::plain(self.body, &[self.var], row.params)?;
-        draw_band(row, s, &band, self.l);
-        self.inside(s, &band);
+        // 札は近づく先のそばに（計算の範囲は見えている範囲より広いので、範囲の端には置かない）
+        draw_band(row, s, &band, self.l, if far { 0.5 * (v[0] + v[1]) } else { self.a });
+        let complete = self.inside(s, &band);
         // 定義域の点が近くに無い側は、δ を決めない
         let live: Vec<&(Way, Side)> = sides.iter().filter(|(_, d)| d.near).collect();
         if live.is_empty() {
@@ -398,13 +399,16 @@ impl One<'_> {
             if self.l.is_finite() {
                 s.point(Layer::new(if self.function { Role::Closed } else { Role::Open }, &[row.place(&[self.a, self.l, 0.0])]));
             }
-            s.labels.push(Label { at: row.place(&[self.a, v[2] + 0.03 * (v[3] - v[2]), 0.0]), text: "a".into(), role: Role::Aux });
+            s.labels.push(Label { at: row.place(&[self.a, 0f64.clamp(v[2], v[3]), 0.0]), text: "a".into(), role: Role::Aux });
+        }
+        if !complete {
+            s.note("帯に入る x の範囲は、全部を見つけたとは言えません");
         }
         Ok(())
     }
 
-    /// 帯に入る x の全部（逆像）: 図の中の範囲を、条件として解く
-    fn inside(&self, s: &mut Scene, band: &Band) {
+    /// 帯に入る x の全部（逆像）: 図の中の範囲を、条件として解く。全部を見つけたと言えるかを返す
+    fn inside(&self, s: &mut Scene, band: &Band) -> bool {
         use crate::logic::{Lit, Op};
         let row = self.row;
         let v = row.view;
@@ -415,7 +419,7 @@ impl One<'_> {
         if band.hi.is_finite() {
             lits.push(Lit { l: self.body.clone(), op: Op::Lt, r: Expr::Num(band.hi) });
         }
-        let Ok(set) = crate::line_set::solve(&[lits], self.var, row.params, (v[0], v[1])) else { return };
+        let Ok(set) = crate::line_set::solve(&[lits], self.var, row.params, (v[0], v[1])) else { return false };
         let (y0, y1) = (band.lo.max(v[2]), band.hi.min(v[3]));
         let mut quads = Vec::new();
         let mut axis: Vec<P3> = Vec::new();
@@ -432,9 +436,7 @@ impl One<'_> {
         if !axis.is_empty() {
             s.line(Layer::new(Role::Main, &axis).tone(INSIDE).named("帯に入る x の全部"));
         }
-        if !set.complete {
-            s.note("帯に入る x の範囲は、全部を見つけたとは言えません");
-        }
+        set.complete
     }
 }
 
@@ -444,8 +446,8 @@ fn rectangle(row: &Row, out: &mut Vec<P3>, [x0, x1, y0, y1]: [f64; 4]) {
     out.extend([p(x0, y0), p(x1, y0), p(x1, y1), p(x0, y0), p(x1, y1), p(x0, y1)]);
 }
 
-/// 横の帯
-fn draw_band(row: &Row, s: &mut Scene, band: &Band, l: f64) {
+/// 横の帯。札は横の座標 `side` の所に
+fn draw_band(row: &Row, s: &mut Scene, band: &Band, l: f64, side: f64) {
     let v = row.view;
     let (y0, y1) = (band.lo.max(v[2]), band.hi.min(v[3]));
     if y0 < y1 {
@@ -454,8 +456,8 @@ fn draw_band(row: &Row, s: &mut Scene, band: &Band, l: f64) {
         s.fill(Layer::new(Role::Aux, &quad).tone(BAND).named(if l.is_finite() { "|y − L| < ε" } else if l > 0.0 { "y > K" } else { "y < −K" }));
     }
     let mut edges: Vec<P3> = Vec::new();
-    let side = v[0] + 0.02 * (v[1] - v[0]);
     let names = if l.is_finite() { ["L − ε", "L + ε"] } else { ["K", "−K"] };
+    let side = side.clamp(v[0], v[1]);
     for (y, name) in [band.lo, band.hi].into_iter().zip(names) {
         if v[2] <= y && y <= v[3] {
             edges.extend([row.place(&[v[0], y, 0.0]), row.place(&[v[1], y, 0.0]), BREAK]);

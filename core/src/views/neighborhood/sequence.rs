@@ -141,8 +141,8 @@ fn proven(terms: &Terms, band: &Band, n: f64, dense: f64) -> Result<bool, String
 pub(super) fn draw(row: &Row, s: &mut Scene, terms: &Terms, start: f64, l: f64, exists: bool) -> Result<(), String> {
     let band = band(row, l);
     let v = row.view;
-    draw_band(row, s, &band, l);
     let answer = least(terms, &band, start)?;
+    draw_band(row, s, &band, l, if let Least::From { n, .. } = &answer { *n } else { 0.5 * (v[0] + v[1]) });
     let head = chosen(row, l);
     let (a, b) = (v[0].ceil().max(start), v[1].floor());
     let step = ((b - a) / 2000.0).ceil().max(1.0);
@@ -158,7 +158,7 @@ pub(super) fn draw(row: &Row, s: &mut Scene, terms: &Terms, start: f64, l: f64, 
                 s.point(Layer::new(Role::Result, &good).named("N から先の項（全部、帯の中）"));
             }
             if v[0] <= n && n <= v[1] {
-                s.labels.push(Label { at: row.place(&[n, v[2] + 0.03 * (v[3] - v[2]), 0.0]), text: "N".into(), role: Role::Aux });
+                s.labels.push(Label { at: row.place(&[n, 0f64.clamp(v[2], v[3]), 0.0]), text: "N".into(), role: Role::Aux });
             }
             s.note(format!("{head} のとき、使える最小の N = {}（{}）", whole(n), how(proven)));
         }

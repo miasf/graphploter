@@ -184,7 +184,9 @@ impl Search {
                     }
                     Cover::Done if self.cap.is_finite() => Reach::All { proven: true },
                     Cover::Done => Reach::All { proven: matches!(band.judge(f.over(&[Span::new(top, f64::INFINITY)])), State::In | State::Undefined) },
-                    Cover::Stuck => Reach::All { proven: false },
+                    // 帯の端にちょうど届く点（ε = 1 の sin x の山）: |f − L| < ε を満たさないので、δ はそこまで
+                    Cover::Stuck(t) if touches(f, band, t) => Reach::Upto { t, proven: false },
+                    Cover::Stuck(_) => Reach::All { proven: false },
                 };
             };
             let t = edge(f, band, good, bad);
@@ -196,6 +198,7 @@ impl Search {
             for back in [1e-9, 1e-7, 1e-5] {
                 match cover(f, band, t * (1.0 - back)) {
                     Cover::Done => return Reach::Upto { t, proven: true },
+                    Cover::Stuck(s) if s < t * (1.0 - 1e-4) && touches(f, band, s) => return Reach::Upto { t: s, proven: false },
                     Cover::Found(g, b) if b < t * (1.0 - 1e-5) => {
                         next = Some((g, b));
                         break;
@@ -229,13 +232,18 @@ fn edge(f: &Range, band: &Band, mut good: f64, mut bad: f64) -> f64 {
     if bad.is_finite() { bad } else { good }
 }
 
+/// 値が、丸めの程度で帯の端に届いているか
+fn touches(f: &Range, band: &Band, t: f64) -> bool {
+    f.number(t).is_some_and(|v| (v - band.hi).abs().min((v - band.lo).abs()) <= 1e-12 * (1.0 + v.abs()))
+}
+
 enum Cover {
     /// 全部が帯の中と言えた
     Done,
     /// 外れる点があった（その手前で、まだ外れていない離れと、外れる離れ）
     Found(f64, f64),
-    /// 決められない所が残った
-    Stuck,
+    /// 決められない所が残った（その離れ）
+    Stuck(f64),
 }
 
 /// 覆うのに使う箱の数（これで足りなければ「確かめられない」。時計で切ると、機械の速さで答えが変わる）
@@ -265,7 +273,7 @@ fn cover(f: &Range, band: &Band, top: f64) -> Cover {
         }
         left -= 1;
         if left == 0 || b - a < 1e-14 * b || (a == 0.0 && b < 1e-40 * top) {
-            return Cover::Stuck;
+            return Cover::Stuck(mid);
         }
         // 近いほうを先に
         stack.push((mid, b));
@@ -318,6 +326,9 @@ mod tests {
     fn no_delta_or_every_delta() {
         assert!(matches!(side("sign(x)", Way::At(0.0, 1.0), Band::around(0.0, 0.5)).reach, Reach::Nothing { proven: true, .. }));
         assert!(matches!(side("sin(1/x)", Way::At(0.0, -1.0), Band::around(0.0, 0.5)).reach, Reach::Nothing { seen, proven: false } if seen < 1e-9));
+        // 山がちょうど帯の端: δ = π/2
+        let s = side("sin(x)", Way::At(0.0, 1.0), Band::around(0.0, 1.0));
+        assert!((s.length() - std::f64::consts::FRAC_PI_2).abs() < 1e-6 && !s.proven(), "{:?}", s.reach);
         assert_eq!(side("sin(1/x)", Way::At(0.0, 1.0), Band::around(0.0, 1.5)).reach, Reach::All { proven: true });
         assert_eq!(side("3", Way::At(1.0, 1.0), Band::around(3.0, 0.1)).reach, Reach::All { proven: true });
         // とても小さい δ = e^{-20}

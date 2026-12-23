@@ -227,6 +227,9 @@ fn discs_of_two_variables() {
         assert!(told(&s).contains("どんな δ でも外れます"), "{row}: {}", told(&s));
         assert!(s.points.iter().any(|l| l.role == Role::Warn));
     }
+    // 放物線の上の値はちょうど 1/2: ε = 1/2 では、数値だけでは決めない
+    let s = with(&["@mlim((x,y),(0,0)) ((x^(2)y)/(x^(4)+y^(2)))"], 0.5, &[("nbval", "0")]);
+    assert!(told(&s).contains("数値では決められません") || told(&s).contains("どんな δ でも外れます"), "{}", told(&s));
     // 関数の行の連続
     let s = with(&["z=x^(2)+y^(2)"], 1.0, &[("nbat", "0"), ("nbaty", "0")]);
     assert!((number(&s, DELTA) - 1.0).abs() < 1e-4, "{}", told(&s));

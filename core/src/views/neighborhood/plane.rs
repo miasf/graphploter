@@ -53,6 +53,8 @@ struct Circles<'a> {
     band: &'a Band,
     angles: Vec<f64>,
     size: f64,
+    /// 帯の端にちょうど届くように見えて、外れるか決められない点のある、いちばん小さい円
+    edge: std::cell::Cell<f64>,
 }
 
 impl Circles<'_> {
@@ -84,6 +86,9 @@ impl Circles<'_> {
             let t = 0.5 * (lo + hi);
             if at(t) >= 0.0 && sure(t) {
                 return Some(t);
+            }
+            if at(t).abs() <= 1e-9 * (1.0 + self.band.lo.abs().min(self.band.hi.abs())) {
+                self.edge.set(self.edge.get().min(r));
             }
         }
         None
@@ -172,8 +177,13 @@ pub(super) fn scene(row: &Row, body: &Expr, vars: [String; 2], at: [f64; 2], l: 
         }
     }
     angles.sort_by(f64::total_cmp);
-    let circles = Circles { disc: &disc, band: &band, angles, size };
+    let circles = Circles { disc: &disc, band: &band, angles, size, edge: std::cell::Cell::new(f64::INFINITY) };
     let (answer, bad) = circles.search(row.coarse);
+    let touching = match answer {
+        Radius::All => circles.edge.get().is_finite(),
+        Radius::Upto { r, proven } => !proven && circles.edge.get() < 0.999 * r,
+        Radius::Nothing { .. } => false,
+    };
     let mut s = Scene::default();
     // 3D では、帯の下と上の高さに円を 2 つ
     let base = if row.flat { vec![0.0] } else { [band.lo, band.hi].into_iter().filter(|z| z.is_finite()).collect() };
@@ -189,6 +199,7 @@ pub(super) fn scene(row: &Row, body: &Expr, vars: [String; 2], at: [f64; 2], l: 
         }
     };
     match answer {
+        _ if touching => s.note(format!("{head} のとき、帯の端にちょうど届くように見える点があり、使える δ は数値では決められません（ε を少し変えると決まります）")),
         Radius::All => s.note(format!("{head} のとき、どんな δ でも使えます（調べた点では全部、帯の中。{}）", how(false))),
         Radius::Upto { r, proven } => {
             let mut ring = Vec::new();
@@ -246,6 +257,19 @@ fn inside(row: &Row, s: &mut Scene, disc: &Disc, band: &Band) {
     for j in 0..h {
         let y = v[2] + (j as f64 + 0.5) * dy;
         disc.f.value.eval_batch_real(&[&xs, &vec![y; w]], &mut out);
+        // 帯の境目の横の位置（升の間を 2 分法で。動かしている間は升の境目のまま）
+        let edge = |i: usize| {
+            if row.coarse || i == 0 || i == w {
+                return v[0] + i as f64 * dx;
+            }
+            let (mut a, mut b) = (xs[i - 1], xs[i]);
+            let first = band.has(out[i - 1]);
+            for _ in 0..10 {
+                let m = 0.5 * (a + b);
+                if band.has(disc.f.direct(&[m, y])) == first { a = m } else { b = m }
+            }
+            0.5 * (a + b)
+        };
         // 続く升は 1 つの帯にまとめる
         let mut from = None;
         for i in 0..=w {
@@ -253,7 +277,7 @@ fn inside(row: &Row, s: &mut Scene, disc: &Disc, band: &Band) {
             match (on, from) {
                 (true, None) => from = Some(i),
                 (false, Some(a)) => {
-                    super::rectangle(row, &mut quads, [v[0] + a as f64 * dx, v[0] + i as f64 * dx, v[2] + j as f64 * dy, v[2] + (j + 1) as f64 * dy]);
+                    super::rectangle(row, &mut quads, [edge(a), edge(i), v[2] + j as f64 * dy, v[2] + (j + 1) as f64 * dy]);
                     from = None;
                 }
                 _ => {}
