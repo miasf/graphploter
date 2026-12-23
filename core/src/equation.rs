@@ -8213,7 +8213,9 @@ mod tests {
         assert_eq!(kind("(u, v, t)"), "媒介変数表示の立体");
         assert_eq!(compile("(u, t, 0)").unwrap().param_vars(), vec!["u", "v", "t"]);
         assert!(kind("(u, t_1, 0)").starts_with("error"));
-        assert!(kind("(t, x, 0)").starts_with("error"));
+        // 座標と t の組は、時間で変わる流れ（文書 30 の DF7。前は誤り）。ほかの媒介変数との組は誤りのまま
+        assert!(!kind("(t, x, 0)").starts_with("error"));
+        assert!(kind("(u, x, 0)").starts_with("error"));
         assert!(kind("(1, 2, 3, 4)").starts_with("error"));
         // 括弧の掛け算は組ではない
         assert_eq!(kind("(x+1)(y-1)"), "z = f(x, y)");

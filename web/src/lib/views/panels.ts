@@ -42,6 +42,7 @@ import SubspacesSettings from './SubspacesSettings.svelte'
 import SurfaceGeometrySettings from './SurfaceGeometrySettings.svelte'
 import TableSettings from './TableSettings.svelte'
 import TimeFrequencySettings from './TimeFrequencySettings.svelte'
+import TransportSettings from './TransportSettings.svelte'
 
 /** ⚙ の値（item.view）。計算エンジンには「鍵=値」の行で送る（core/src/views/mod.rs の `Row::settings`） */
 export type ViewValue = number | string | boolean
@@ -103,6 +104,7 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'sound', panel: SoundBar },
   { feature: 'subspaces', settings: SubspacesSettings },
   { feature: 'convergence', settings: ConvergenceSettings, panel: ConvergencePanel },
+  { feature: 'transport', settings: TransportSettings },
 ]
 
 /** 行に出す部品（どれも当てはまらなければ空） */
