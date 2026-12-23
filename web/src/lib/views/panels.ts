@@ -46,6 +46,7 @@ import SurfaceGeometrySettings from './SurfaceGeometrySettings.svelte'
 import TableSettings from './TableSettings.svelte'
 import TimeFrequencySettings from './TimeFrequencySettings.svelte'
 import TransportSettings from './TransportSettings.svelte'
+import TripleSlicesSettings from './TripleSlicesSettings.svelte'
 
 /** ⚙ の値（item.view）。計算エンジンには「鍵=値」の行で送る（core/src/views/mod.rs の `Row::settings`） */
 export type ViewValue = number | string | boolean
@@ -105,6 +106,7 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'surface_geometry', settings: SurfaceGeometrySettings },
   { feature: 'timefreq', settings: TimeFrequencySettings },
   { feature: 'plane_transform', settings: PlaneTransformSettings, panel: PlaneTransformPanel },
+  { feature: 'tripleslices', settings: TripleSlicesSettings },
   { feature: 'sound', panel: SoundBar },
   // 推移の図を入れると subspaces の項目は消えるので、その上に
   { feature: 'chain', settings: ChainSettings },
