@@ -634,12 +634,10 @@ fn spread(templates: &mut BTreeMap<String, Template>) {
     for t in templates.values() {
         for k in 0..t.body.len_tokens() {
             let Some(Tok::Var(g)) = t.body.tok(k) else { continue };
-            // 引数の関数に渡す引数 `d(p,c)` は、点かもしれない（渡されたものが点のときだけ、点として受ける）
+            // 引数の関数に渡す式の文字 `d(p,c)`・`f(p+hv)` は、点かもしれない（渡されたものが点のときだけ、点として受ける）
             if t.params.contains(g) && t.body.tok(k + 1) == Some(&Tok::LParen) {
                 let Some(end) = t.body.close(k + 1) else { continue };
-                for a in t.body.arguments(k + 1, end) {
-                    points.extend(t.params.iter().position(|p| *p == a.trim().trim_matches(['{', '}'])).map(|i| (t.name.clone(), i)));
-                }
+                points.extend(t.params.iter().enumerate().filter(|(_, p)| t.body.uses(p).any(|j| k < j && j < end)).map(|(i, _)| (t.name.clone(), i)));
                 continue;
             }
             if !templates.contains_key(g) || t.body.tok(k + 1) != Some(&Tok::LParen) {

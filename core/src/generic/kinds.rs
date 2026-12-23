@@ -197,12 +197,16 @@ fn set_place(body: &Scan, s: &str) -> bool {
             || op(after)
             || matches!(before, Some(Tok::Sym('∈' | '∉' | '∂' | '∁' | '⊂' | '⊆' | '⊊' | '⊃' | '⊇' | '⊋')))
             || matches!(after, Some(Tok::Sym('∋' | 'ᶜ' | '⊂' | '⊆' | '⊊' | '⊃' | '⊇' | '⊋')))
-            || after == Some(&Tok::Caret) && matches!(body.tok(k + 3), Some(Tok::Sym('°')))
+            || after == Some(&Tok::Caret) && match body.tok(k + 3) {
+                Some(Tok::Sym('°')) => true,
+                Some(Tok::Var(c)) => c == "c" && body.tok(k + 4) == Some(&Tok::RParen),
+                _ => false,
+            }
             || matches!((before, after), (Some(Tok::LBracket), Some(Tok::RBracket))) && matches!(head, Some(Tok::Var(_) | Tok::RParen))
             || matches!((before, after), (Some(Tok::LParen), Some(Tok::RParen)))
                 && match head {
                     Some(Tok::Func(f)) => *f == crate::functions::Func::Conj,
-                    Some(Tok::Var(m)) => matches!(m.as_str(), "lambda" | "mu"),
+                    Some(Tok::Var(m)) => matches!(m.as_str(), "lambda" | "mu" | "count"),
                     Some(Tok::Op(o)) => matches!(o.as_str(), "cl" | "interior" | "ext" | "supof" | "infof" | "maxof" | "minof" | "ub" | "lb" | "maximal" | "minimal"),
                     _ => false,
                 }

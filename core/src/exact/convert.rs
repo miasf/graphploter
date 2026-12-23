@@ -370,13 +370,18 @@ impl<'a> Converter<'a> {
             }
             return super::diff::subst_checked(&d, var, &value).map_err(|()| Stop::NotFound("0 で割っています".into()));
         }
-        if formal.len() != args.len() {
+        // 点 1 つを渡した f(A)・f((1,2)+v) は、成分ごとの引数（今の道と同じ）
+        let spread = if let ([a], true) = (args, formal.len() > 1) { super::matrix::EMat::of_term(&self.term(a)?).filter(|m| m.a.len() == formal.len() && (m.rows == 1 || m.cols == 1)) } else { None };
+        if formal.len() != args.len() && spread.is_none() {
             return Err(Stop::NotFound(format!("{name} の引数の数が違います")));
         }
         if self.depth >= 32 {
             return Err(Stop::NotFound("定義の呼び出しが深すぎます".into()));
         }
-        let values = args.iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>()?;
+        let values = match spread {
+            Some(m) => m.a,
+            None => args.iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>()?,
+        };
         self.frames.push(Frame { vars: formal.into_iter().zip(values).collect(), barrier: true });
         self.depth += 1;
         let r = self.term(&body);

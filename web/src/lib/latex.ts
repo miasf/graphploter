@@ -3218,6 +3218,15 @@ class Converter {
       case 'mleft':
         this.token('\\left')
         return
+      case 'mapsto':
+      case 'longmapsto': {
+        // 名前の無い関数 T(x\mapsto x+1,3) は、一般の定義に渡す引数（文書 29）。行の全部の写像は convertLatex が先に読む
+        const before = this.toks.slice(0, this.i - 1)
+        if (before.filter((s) => s === '(').length > before.filter((s) => s === ')').length) {
+          this.out += '↦'
+          return
+        }
+      }
     }
     throw new LatexError(`${t} はまだ使えません`)
   }
@@ -8871,6 +8880,8 @@ function trailingCondition(toks: Token[]): { body: Token[]; cond: Token[] } | nu
   if (start <= 0 || (lr ? toks[start] !== '\\left' || toks[start + 1] !== '(' : toks[start] !== '(')) return null
   const cond = toks.slice(start + (lr ? 2 : 1), n - (lr ? 2 : 1))
   if (!topTokens(cond).some((t) => PAREN_CONDITION.has(t))) return null
+  // E(\le,2) の ≤ は、関係を渡す引数（文書 29）
+  if (splitTop(cond, (t) => t === ',').some((part) => PAREN_CONDITION.has(part.filter((t) => !SPACES.has(t)).join('')))) return null
   let b = start - 1
   while (b >= 0 && SPACES.has(toks[b])) b--
   if (b < 0) return null

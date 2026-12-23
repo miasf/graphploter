@@ -168,6 +168,11 @@ pub(super) fn read_row(row: &Row, marked: bool) -> Result<Shaped, String> {
     let body = &*if marked { complemented(body) } else { body.into() };
     let written = if braces { lists(body) } else { Vec::new() };
     if let Ok(set) = crate::parser::parse_set(body, &crate::expand::names()) {
+        // 値が (a, b) の関数の呼び出し c(1) は、区間でなく点（書いた括弧 (a, b) ではないため。⚙ で「区間」を選べば区間）
+        let point = matches!(set, SetE::Interval { lo_open: true, hi_open: true, .. }) && called(body);
+        if point && row.settings.text("read") != Some("interval") {
+            return Ok(Shaped::No);
+        }
         // 名前だけの行は、定義の行の印に従う
         let marked = marked || matches!(&set, SetE::Named(n) if name.is_none() && by_name(row, n)) || super::topology::on_line(&set);
         return if marked { set_row(row, name, head, body, &set) } else { Ok(Shaped::No) };
@@ -177,6 +182,13 @@ pub(super) fn read_row(row: &Row, marked: bool) -> Result<Shaped, String> {
         return Err(GUIDE.into());
     }
     each(row, name, head, body, &written)
+}
+
+/// 関数の定義の呼び出し 1 つか
+fn called(body: &str) -> bool {
+    use crate::parser::Tok;
+    let Ok(toks) = crate::parser::tokenize(body) else { return false };
+    matches!(toks.first().map(|t| &t.tok), Some(Tok::Var(f)) if matches!(crate::expand::current_defs().get(f), Some(crate::expand::Def::Function { .. })))
 }
 
 /// 補集合 `A^(c)`・`⦃1,2⦄^(c)`・`[0,1]^(c)`（集合の肩の c）を `Aᶜ` に。集合でない名前の肩は、そのまま（累乗）。

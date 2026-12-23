@@ -175,6 +175,12 @@ impl World<'_> {
                     found = found.max(Some(*n as usize).filter(|n| (2..=3).contains(n)));
                 }
             }
+            // p∈[-1,1]×[0,2]（ℝ² もこの形で届く）
+            if s.tok(k + 1) == Some(&Tok::Sym('∈')) {
+                let deep = s.around(k);
+                let parts = 1 + (k + 2..b).take_while(|&j| s.around(j).len() > deep.len() || !matches!(s.tok(j), Some(Tok::Sym('∧' | '∨') | Tok::RParen))).filter(|&j| s.tok(j) == Some(&Tok::Cross) && s.around(j) == deep).count();
+                found = found.max(Some(parts).filter(|n| (2..=3).contains(n)));
+            }
             for open in s.around(k).into_iter().filter(|o| *o > a) {
                 let Some(close) = s.close(open) else { continue };
                 let inside = s.arguments(open, close);

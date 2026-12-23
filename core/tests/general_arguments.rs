@@ -164,6 +164,9 @@ fn points_come_back_from_functions() {
     same_value(r, "q(R(R((1,2))))", -21.0);
     let s = with(r).shape("R((1,2))");
     assert_eq!(s.points, vec![[-2.0, 1.0, 0.0]]);
+    // 新しい行でも、区間 (−2, 1) でなく点
+    assert_eq!(with(r).set("line=true").shape("R((1,2))").points, vec![[-2.0, 1.0, 0.0]]);
+    same_value("f(x,y)=x^(2)y ; V(f,p,v,h)=((f(p+hv)-f(p))/(h))", "V(f,(1,2),(3,4),0.5)", 46.0);
     // ふつうの、値が点の関数
     same_value(&format!("{D2} ; c(t)=(3t,4t)"), "d(c(1),(0,0))", 5.0);
 }
@@ -271,4 +274,40 @@ fn wrong_kinds_are_explained() {
     for (defs, row) in [("T(f,x)=f(f(x)) ; f(x)=f(x-1)", "T(f,2)"), ("F(S)=conj(S)∖S", "F(2)")] {
         assert!(!with(defs).error(row).contains('ǀ'));
     }
+}
+
+// ---------------------------------------------------------------------------
+// 本体を止めた試験（GA5）: 定義の行だけで作る概念。ここが通らなくなったら、種類の表か具体化の側を直す（概念ごとの特例を足さない）
+// ---------------------------------------------------------------------------
+
+#[test]
+fn definitions_alone_make_new_concepts() {
+    // 代数: 合成の交換子・剰余類
+    same_value("f(x)=x^(2) ; g(x)=x+1 ; K(a,b)(x)=a(b(x))-b(a(x))", "K(f,g)(3)", 6.0);
+    with("C(a,H)=⦃x∣x-a∈H⦄").member("C(1/3,ℤ)", &["1/3", "4/3", "-2/3"], &["0", "1/2"]);
+    // 解析: ニュートン法の 2 歩・内積・ラプラス変換・動く平均
+    same_value("f(x)=x^(2)-2 ; N(f)(x)=x-((f(x))/(f'(x)))", "N(f)(N(f)(1))", 17.0 / 12.0);
+    same_value("I(f,g)= @int(t,0,1)(f(t)g(t))", "I(x↦x,x↦x^(2))", 0.25);
+    same_value("L(f)(s)= @int(t,0,∞)(f(t)e^(-st))", "L(t↦t)(2)", 0.25);
+    // 確率: 密度 2x の分散
+    same_value("p(x)=2x ; E(g,p)= @int(x,0,1)(g(x)p(x)) ; V(p)=E(x↦x^(2),p)-E(x↦x,p)^(2)", "V(p)", 1.0 / 18.0);
+    // 力学系: 固定点と、周期が 2 を割る点
+    let fixed = "g(x)=x^(2)-1 ; P(f)=⦃x∣f(x)=x⦄";
+    let gold = 5f64.sqrt() / 2.0;
+    for (row, want) in [("P(g)", vec![0.5 - gold, 0.5 + gold]), ("P(g∘g)", vec![-1.0, 0.5 - gold, 0.0, 0.5 + gold])] {
+        let xs = with(fixed).shape(row).xs();
+        assert!(xs.len() == want.len() && xs.iter().zip(&want).all(|(a, b)| (a - b).abs() < 1e-3), "{row}: {xs:?} ≠ {want:?}");
+    }
+    // 測度: 集合の距離
+    same_value("r(A,B)= {lambda} ((A∖B)∪(B∖A))", "r([0,2],[1,4])", 3.0);
+    // 距離: 楕円（2 点からの距離の和）・街区の距離の垂直二等分線
+    let q = "m(p,q)= abs(p-q) ; Q(d,a,b,s)=⦃p∣d(p,a)+d(p,b)=s⦄";
+    same(q, "Q(m,(-2,0),(2,0),6)", "⦃(x,y)∣x^2/9+y^2/5=1⦄");
+    with(&format!("{D1} ; L(d,a,b)=⦃p∣d(p,a)=d(p,b)⦄")).member("L(d,(-1,0),(2,1))", &["(0.5,0.5)", "(0,1)"], &["(0,0)", "(1,1)"]);
+    // 線形代数: 90° 回すと直交
+    same_value("R(p)=(-p_2,p_1) ; c(p,q)=p_1q_1+p_2q_2", "c((2,1),R((2,1)))", 0.0);
+    // 関数の上側・空間の球
+    same(&format!("{G} ; U(f)=⦃(x,y)∣y>=f(x)⦄"), "U(g)", "⦃(x,y)∣y>=x^2⦄");
+    let ball = with("m(p,q)= abs(p-q) ; B(d,c,r)=⦃p∣d(p,c)<=r⦄").solid();
+    ball.member("B(m,(0,0,1),2)", &[(0.0, 0.0, 3.0), (1.0, 1.0, 1.0)], &[(0.0, 0.0, -1.5), (2.0, 0.0, 2.0)]);
 }
