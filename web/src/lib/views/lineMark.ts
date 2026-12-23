@@ -12,6 +12,9 @@ const SINGLE = new RegExp(String.raw`^(?:[^=∈∣]+=)?(?:[ℝℂℤℕℚ]|${HA
 /** 数の集合だけでできた行かもしれない文（名前だけの行も） */
 const NUMBERS = /^(?:[^=∈∣⦃]+=)?[^=∈∣⦃]*[ℝℂℤℕℚ∞][^=∈∣⦃]*$|^[\p{L}\d_{}]+$/u
 
+/** 条件で書いた数直線の集合 {x ∣ …} と、番号で並べた和 ⋃_k {…}・⋃_k [k, k+1)（文書 26 の SN22・SN15。開閉・長さの説明と、数直線の図） */
+const BUILT = /^(?:[^=∈∣⦃]+=)?(?:⦃(?![xyzw]=)[^,∣()]+∣|@big(?:cup|cap)\(.*\)\(*[⦃[(])/s
+
 const attempt = (read: () => string) => {
   try {
     return read()
@@ -27,7 +30,7 @@ export function isSingleSet(latex: string): boolean {
   const set = attempt(() => latexToSetText(latex))
   if (text === null || set === null) return false
   const bare = text.replace(/\s+/g, '')
-  return SINGLE.test(bare) || isSetRowText(text) || set.replace(/\s+/g, '') !== bare
+  return SINGLE.test(bare) || isSetRowText(text) || BUILT.test(bare) || set.replace(/\s+/g, '') !== bare
 }
 
 /** 計算エンジンに送る行の文: 新しい行・「区間」を選んだ行は集合の読み、保存した行は今までの読み（変換できなければ例外） */
@@ -58,4 +61,14 @@ export function withLineMark(view: ViewSettings | undefined, before: string, aft
   const mark = isSingleSet(after)
   const kept = view?.read !== undefined && !readsAsPair(after) ? patchView(view, { read: undefined }) : view
   return mark === (kept?.line === true) ? kept : patchView(kept, { line: mark || undefined })
+}
+
+/** 段に分けて見せられる行か（文書 26 の SN15）: 名前を使って、∪・∩・∖・△・閉包・内部・境界の段が 2 つ以上になる式（定義の行は右辺） */
+export function hasStages(latex: string): boolean {
+  const text = attempt(() => latexToSetText(latex))?.replace(/^[^=∈∣⦃]+=/, '')
+  if (!text || /[=<>≤≥≠∈∉∋⊂⊆⊊⊃⊇⊋⊄⊈⊅⊉∧∨¬⇒⇐⇔]/.test(text)) return false
+  const joins = text.match(/[∪∩∖△]/g)?.length ?? 0
+  const steps = joins + (text.match(/@(?:cl|interior|ext)|∂|conj|°/g)?.length ?? 0)
+  const names = new Set(text.match(/(?<![A-Za-z{@])[A-Z](?:_?\d+)?(?![A-Za-z(])/g) ?? []).size
+  return names >= 1 && (joins >= 1 && names + (steps - joins) >= 2 || steps >= 2)
 }

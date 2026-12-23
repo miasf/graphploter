@@ -194,7 +194,8 @@ for (const [latex, saved, fresh, mark] of [
   [raw`(1,2)\times(3,4)`, '(1,2)×(3,4)', null, false],
   [raw`x=\{1,2\}`, 'x=⦃1,2⦄', null, false],
   [raw`x\in\{1,2\}`, 'x∈⦃1,2⦄', null, false],
-  [raw`\{x\mid x^2<4\}`, '⦃x∣x^(2)<4⦄', null, false],
+  // 条件で書いた数直線の集合: 文と図は同じで、開閉と長さの説明が付く（文書 26 の SN22）
+  [raw`\{x\mid x^2<4\}`, '⦃x∣x^(2)<4⦄', null, true],
   [raw`A+1`, 'A+1', null, false],
 ] as const) {
   check(`${latex}（保存した行）`, latexToText(latex), saved)

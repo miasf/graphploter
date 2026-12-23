@@ -114,8 +114,8 @@ pub fn union(mut v: Vec<SetE>) -> SetE {
     }
 }
 
-/// 区間の並び（重なり・順は自由）の集合。点はまとめて書き並べた有限集合に、重なる区間は 1 つにする
-pub fn line_set(mut segs: Vec<Seg>) -> SetE {
+/// 区間の並び（重なり・順は自由）を、小さい順の、重ならずつながらない並びに
+pub fn merged(mut segs: Vec<Seg>) -> Vec<Seg> {
     segs.retain(|s| !s.is_empty());
     let below = |a: &Seg, b: &Seg| match (&a.lo, &b.lo) {
         (None, None) => Ordering::Equal,
@@ -150,6 +150,12 @@ pub fn line_set(mut segs: Vec<Seg>) -> SetE {
         }
         out.push(s);
     }
+    out
+}
+
+/// 区間の並び（重なり・順は自由）の集合。点はまとめて書き並べた有限集合に、重なる区間は 1 つにする
+pub fn line_set(segs: Vec<Seg>) -> SetE {
+    let out = merged(segs);
     let points: Vec<Expr> = out.iter().filter_map(|s| s.as_point().map(Num::expr)).collect();
     let mut sets: Vec<SetE> = if points.is_empty() { Vec::new() } else { vec![SetE::Finite(points)] };
     sets.extend(out.iter().filter(|s| s.as_point().is_none()).map(Seg::set));

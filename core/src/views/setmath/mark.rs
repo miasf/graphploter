@@ -231,7 +231,7 @@ impl Names<'_> {
                 return self.kind(&c[..c.len() - n]);
             }
         }
-        for head in ["∂", "∁", "@cl", "@interior", "@ext", "conj"] {
+        for head in ["∂", "∁", "@cl", "@interior", "@ext", "@relcl", "@relint", "@relbd", "@relext", "conj"] {
             if starts(c, head) {
                 return self.kind(&c[head.chars().count()..]);
             }
@@ -448,6 +448,16 @@ impl Names<'_> {
                     before = Some(if q.starts_with("@big") { '∪' } else { ',' });
                     skip = end + 1;
                 }
+                continue;
+            }
+            // ∂A + B は (∂A) + B: 境界の印は、和の項の中身（文書 26 の SN22）
+            let summed = c[k] == '∂' && {
+                let stop = outside(&c[k..]).into_iter().find(|&j| RELATIONS.contains(c[k + j]) || JOINS.contains(c[k + j]) || LOGIC.contains(c[k + j])).map_or(c.len(), |j| k + j);
+                outside(&c[k..stop]).into_iter().any(|j| matches!(c[k + j], '+' | '-' | '−'))
+            };
+            // 2∂A の ∂A は、倍率の掛かる項
+            let scaled = c[k] == '∂' && c[..k].iter().rev().find(|c| !c.is_whitespace()).is_some_and(|p| p.is_alphanumeric() || matches!(p, ')' | '}' | '*' | '·'));
+            if summed || scaled {
                 continue;
             }
             if RELATIONS.contains(c[k]) || JOINS.contains(c[k]) || LOGIC.contains(c[k]) || "∂∁ᶜ".contains(c[k]) {
@@ -688,7 +698,7 @@ pub(super) fn maybe(source: &str) -> bool {
     // 倍 2A・a[0,1)
     let mut before = ' ';
     let multiple = source.chars().filter(|c| !c.is_whitespace()).any(|c| {
-        let hit = (c.is_uppercase() || matches!(c, '[' | '⦃' | '(')) && (before.is_alphanumeric() || before == ')');
+        let hit = (c.is_uppercase() || matches!(c, '[' | '⦃' | '(' | '∂')) && (before.is_alphanumeric() || before == ')');
         before = c;
         hit
     });

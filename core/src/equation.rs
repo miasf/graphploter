@@ -3533,13 +3533,13 @@ fn compile_clauses(clauses: Vec<Vec<crate::logic::Lit>>, params: &Params, space:
 /// 論理・集合の記号の無い、閉包・内部・外部の行（`@cl(A)`・`@interior(A)`・`@ext(A)`、底が集合の `conj(A)`・`A^(°)`。
 /// 左辺が名前の定義の行 `B = conj(A)` も）。当てはまらなければ None（`conj(z)`・`30^(°)` は今までどおり共役・度）
 fn topology_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>, String> {
-    if !["@cl", "@interior", "@ext", "conj", "°"].iter().any(|k| source.contains(k)) {
+    if !["@cl", "@interior", "@ext", "@rel", "conj", "°"].iter().any(|k| source.contains(k)) {
         return Ok(None);
     }
     let names = crate::expand::names();
     let lookup = crate::expand::set_def;
     let read = |src: &str| crate::parser::parse_formula(src, &names).ok().filter(|f| crate::logic::topology_on_sets(f, &lookup));
-    let explicit = ["@cl", "@interior", "@ext"].iter().any(|k| source.contains(k));
+    let explicit = ["@cl", "@interior", "@ext", "@rel"].iter().any(|k| source.contains(k));
     if let Some((lhs, rhs)) = source.split_once('=') {
         let name = lhs.trim().trim_start_matches('{').trim_end_matches('}');
         if crate::expand::definable(name) && !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_') {

@@ -204,7 +204,7 @@ pub fn split_point(items: &[Expr], cond: &Formula) -> usize {
     2
 }
 
-fn undefined_set(n: &str) -> String {
+pub(crate) fn undefined_set(n: &str) -> String {
     // 集合の計算 ⟪A+B⟫（文書 26 の SN18）の誤り
     if let Some(reason) = crate::views::setmath::reason(n) {
         return reason;
@@ -354,9 +354,11 @@ pub fn member(p: &Expr, s: &SetE, sets: SetLookup) -> Result<Formula, String> {
         SetE::SymDiff(a, b) => Formula::Xor(Box::new(member(p, a, sets)?), Box::new(member(p, b, sets)?)),
         SetE::Complement(a) => Formula::Not(Box::new(member(p, a, sets)?)),
         // 位相の演算は点の近くを見て決まるので、1 点の条件の式にならない（描くのは [`topology`] の木。文書 11 の BD3）
-        SetE::Boundary(_) | SetE::Closure(_) | SetE::Interior(_) | SetE::Exterior(_) => {
-            return Err("∂・閉包・内部・外部は、ここでは使えません（2D 表示の集合の行で描けます）".into())
-        }
+        // 数直線の集合なら、区間と点に直せる（文書 26 の SN22）
+        SetE::Boundary(_) | SetE::Closure(_) | SetE::Interior(_) | SetE::Exterior(_) => match crate::views::topology::resolved_at(p, s) {
+            Some(found) => member(p, &found?, sets)?,
+            None => return Err("∂・閉包・内部・外部は、ここでは使えません（2D 表示の集合の行で描けます）".into()),
+        },
         SetE::Empty => Formula::False,
         // 逆関係: (p, q) ∈ R⁻¹ は (q, p) ∈ R（文書 13 の RL4）
         SetE::Inverse(a) => {
@@ -1480,54 +1482,52 @@ impl<L> Topo<L> {
 /// （1 段で名前と内包の 2 つ、逆関係などの節でも 1 つ数えるので、定義の段の上限の何倍か）
 const MAX_SET_DEPTH: usize = 8 * crate::expand::cycles::MAX_NESTING;
 
-/// 集合が位相の演算（∂・閉包・内部・外部）を含むか（名前の集合は定義をたどる）
-pub fn set_has_topology(s: &SetE, sets: SetLookup) -> bool {
-    fn go(s: &SetE, sets: SetLookup, depth: usize) -> bool {
-        if depth > MAX_SET_DEPTH {
-            return false;
-        }
-        match s {
-            SetE::Boundary(_) | SetE::Closure(_) | SetE::Interior(_) | SetE::Exterior(_) => true,
-            SetE::Named(n) => sets(n).is_some_and(|d| go(&d, sets, depth + 1)),
-            SetE::Builder { cond, .. } => formula_go(cond, sets, depth + 1),
-            SetE::Product(parts) => parts.iter().any(|p| go(p, sets, depth)),
-            SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => go(a, sets, depth) || go(b, sets, depth),
-            SetE::Complement(a) | SetE::Inverse(a) | SetE::Image(_, a) | SetE::Preimage(_, a) => go(a, sets, depth),
-            SetE::Compose(a, b) => go(a, sets, depth) || go(b, sets, depth),
-            SetE::Class(_, r) => sets(r).is_some_and(|d| go(&d, sets, depth + 1)),
-            SetE::Order(_, a, _) => go(a, sets, depth),
-            SetE::Finite(_) | SetE::Interval { .. } | SetE::Numbers(_) | SetE::Empty => false,
-        }
+/// 集合が位相の演算（∂・閉包・内部・外部）を含むか（名前の集合は定義をたどる）。数直線の集合の演算は、区間と点に直して読む（[`member`]。
+/// 文書 26 の SN22）ので数えない。`line` なら、それも数える
+fn topology_in_set(s: &SetE, sets: SetLookup, line: bool, depth: usize) -> bool {
+    if depth > MAX_SET_DEPTH {
+        return false;
     }
-    fn formula_go(f: &Formula, sets: SetLookup, depth: usize) -> bool {
-        match f {
-            Formula::In(_, s) | Formula::Set(s) => go(s, sets, depth),
-            Formula::Not(a) => formula_go(a, sets, depth),
-            Formula::And(v) | Formula::Or(v) => v.iter().any(|g| formula_go(g, sets, depth)),
-            Formula::Xor(a, b) | Formula::Iff(a, b) | Formula::Implies(a, b) | Formula::Nand(a, b) | Formula::Nor(a, b) => {
-                formula_go(a, sets, depth) || formula_go(b, sets, depth)
-            }
-            Formula::Big { cond, body, .. } => formula_go(cond, sets, depth) || formula_go(body, sets, depth),
-            Formula::Quant { range, body, .. } => range.as_ref().is_some_and(|s| go(s, sets, depth)) || formula_go(body, sets, depth),
-            Formula::True | Formula::False | Formula::Chain(_) | Formula::Ne(..) => false,
-        }
+    let go = |s: &SetE| topology_in_set(s, sets, line, depth);
+    let below = |s: &SetE| topology_in_set(s, sets, line, depth + 1);
+    match s {
+        SetE::Boundary(_) | SetE::Closure(_) | SetE::Interior(_) | SetE::Exterior(_) => line || !crate::views::topology::on_line(s),
+        SetE::Named(n) => sets(n).is_some_and(|d| below(&d)),
+        SetE::Builder { cond, .. } => topology_in_formula(cond, sets, line, depth + 1),
+        SetE::Product(parts) => parts.iter().any(go),
+        SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) | SetE::Compose(a, b) => go(a) || go(b),
+        SetE::Complement(a) | SetE::Inverse(a) | SetE::Image(_, a) | SetE::Preimage(_, a) | SetE::Order(_, a, _) => go(a),
+        SetE::Class(_, r) => sets(r).is_some_and(|d| below(&d)),
+        SetE::Finite(_) | SetE::Interval { .. } | SetE::Numbers(_) | SetE::Empty => false,
     }
-    go(s, sets, 0)
 }
 
-/// 論理式が位相の演算を含むか
-pub fn has_topology(f: &Formula, sets: SetLookup) -> bool {
+fn topology_in_formula(f: &Formula, sets: SetLookup, line: bool, depth: usize) -> bool {
+    let go = |f: &Formula| topology_in_formula(f, sets, line, depth);
     match f {
-        Formula::In(_, s) | Formula::Set(s) => set_has_topology(s, sets),
-        Formula::Not(a) => has_topology(a, sets),
-        Formula::And(v) | Formula::Or(v) => v.iter().any(|g| has_topology(g, sets)),
-        Formula::Xor(a, b) | Formula::Iff(a, b) | Formula::Implies(a, b) | Formula::Nand(a, b) | Formula::Nor(a, b) => {
-            has_topology(a, sets) || has_topology(b, sets)
-        }
-        Formula::Big { cond, body, .. } => has_topology(cond, sets) || has_topology(body, sets),
-        Formula::Quant { range, body, .. } => range.as_ref().is_some_and(|s| set_has_topology(s, sets)) || has_topology(body, sets),
+        Formula::In(_, s) | Formula::Set(s) => topology_in_set(s, sets, line, depth),
+        Formula::Not(a) => go(a),
+        Formula::And(v) | Formula::Or(v) => v.iter().any(go),
+        Formula::Xor(a, b) | Formula::Iff(a, b) | Formula::Implies(a, b) | Formula::Nand(a, b) | Formula::Nor(a, b) => go(a) || go(b),
+        Formula::Big { cond, body, .. } => go(cond) || go(body),
+        Formula::Quant { range, body, .. } => range.as_ref().is_some_and(|s| topology_in_set(s, sets, line, depth)) || go(body),
         Formula::True | Formula::False | Formula::Chain(_) | Formula::Ne(..) => false,
     }
+}
+
+/// 集合が、点の近くを見て描く位相の演算（平面・空間の集合の ∂・閉包・内部・外部）を含むか
+pub fn set_has_topology(s: &SetE, sets: SetLookup) -> bool {
+    topology_in_set(s, sets, false, 0)
+}
+
+/// 論理式が、点の近くを見て描く位相の演算を含むか
+pub fn has_topology(f: &Formula, sets: SetLookup) -> bool {
+    topology_in_formula(f, sets, false, 0)
+}
+
+/// 論理式が位相の演算を含むか（数直線の集合の演算も）
+pub fn mentions_topology(f: &Formula, sets: SetLookup) -> bool {
+    topology_in_formula(f, sets, true, 0)
 }
 
 /// 位相の演算の中身が、全部集合として読めるか（名前は集合の定義があること）。`conj(A)`・`A^(°)` の行を、
@@ -1552,7 +1552,7 @@ pub fn topology_on_sets(f: &Formula, sets: SetLookup) -> bool {
             _ => true,
         }
     }
-    has_topology(f, sets) && go(f, sets)
+    mentions_topology(f, sets) && go(f, sets)
 }
 
 /// 位相の演算の中身が集合でないときの誤り
