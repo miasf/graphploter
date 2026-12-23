@@ -30,6 +30,10 @@ impl Expander<'_> {
                 return Ok(None);
             }
         }
+        // 残ったのが、条件の上の上限で一緒に動く文字だけ（min_{x² + y² = 1} x の y。文書 33 の TI4）なら、点ごとの値ではない
+        if free.iter().all(|v| self.params.contains_key(v) || v.ends_with('′')) {
+            return Ok(None);
+        }
         let up = matches!(op, "supof" | "maxof");
         let attained = matches!(op, "maxof" | "minof");
         let usage = || Err("座標の入った条件の max・min・sup・inf は、{t ∈ [0, 1] ∣ 不等式} か {t ∈ 有限集合 ∣ 条件} の形で書いてください".to_string());

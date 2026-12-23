@@ -1884,6 +1884,13 @@ pub fn matrix_value(e: &Expr, params: &Params) -> Result<Option<(usize, usize, V
     })
 }
 
+/// 式を展開して、数ならその式。行列・ベクトルなら None（文書 33 の TI4）
+pub(crate) fn number_value(e: &Expr, params: &Params) -> Result<Option<Expr>, String> {
+    let defs = current();
+    let v = Expander::new(&defs, params).scalar(e)?;
+    Ok(Mat::of(&v).is_none().then_some(v))
+}
+
 /// `@span(v₁, …, v_k)` の列が v_i の行列（行・列・成分。文書 23 の ST4・D11）
 pub fn span_value(args: &[Expr], params: &Params) -> Result<(usize, usize, Vec<Expr>), String> {
     let defs = current();

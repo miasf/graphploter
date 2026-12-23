@@ -1526,7 +1526,8 @@ check('#145 中身に ∧', quant('\\exists a\\in[0,1],x=a\\land y=a\\land z=0')
 check('#145 ∀ と ∨', quant('\\forall a\\in\\left[0,1\\right],x\\le a\\lor x>a'), '@forall(a,0,1)x<=a∨x>a')
 check('#145 ギリシャ文字の変数', quant('\\exists\\theta\\in[0,\\pi],x=\\cos\\theta'), '@exists(theta,0,pi)x=costheta')
 check('#145 括弧が行の途中で閉じれば外さない', quant('\\exists a\\in[0,1]\\left(x=a\\right)\\land y=0'), '@exists(a,0,1)(x=a)∧y=0')
-for (const bad of ['\\exists a,x=a', '\\exists a\\in[0,1]x=a', '\\exists a\\in[0],x=a', '\\exists a\\in[0,1,x=a']) {
+check('範囲の無い ∃ は実数の全体（文書 33 の TI14）', quant('\\exists a,x=a'), '@exists(a)x=a')
+for (const bad of ['\\exists a\\in[0,1]x=a', '\\exists a\\in[0],x=a', '\\exists a\\in[0,1,x=a']) {
   let message = ''
   try {
     latexToText(bad)

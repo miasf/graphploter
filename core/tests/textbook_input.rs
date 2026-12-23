@@ -150,3 +150,61 @@ fn point_valued_functions_compose() {
     // 三角形の重心は、中線を 2 : 1 に分ける点
     s.same("H(A,M(B,D),2/3)", "T(A,B,D)");
 }
+
+/// 条件を下付きにした上限・最大（文書 33 の TI4）: sup_{条件} E は sup{E ∣ 条件}。ベクトルの成分の数は、行列か ℝⁿ から決まる
+#[test]
+fn extrema_over_conditions() {
+    let s = Sets::new()
+        .set("line=true")
+        .def("A=⟦1,2;0,1⟧")
+        .def("B=⟦2,0,0;0,0,5;0,3,0⟧")
+        .def("K=⟦5,2;2,2⟧")
+        .slider("a", 3.0);
+    let root = 2f64.sqrt();
+    let far = |row: &str, want: f64| {
+        let got = s.mesh(row).values()[5];
+        assert!((got - want).abs() < 1e-9 * (1.0 + want.abs()), "{row}: {got}（期待 {want}）");
+    };
+    // 作用素ノルム: 最大と最小の特異値は √2 + 1 と √2 − 1
+    for v in ["v", "u", "p"] {
+        far(&format!("@sup({v}; @norm({v})=1) @norm(A{v})"), root + 1.0);
+        far(&format!("@inf({v}; @norm({v})=1) @norm(A{v})"), root - 1.0);
+        far(&format!("@sup({v}; {v}≠0) (@norm(A{v}))/(@norm({v}))"), root + 1.0);
+    }
+    far("@max(v; @norm(v)<=1) @norm(Av)", root + 1.0);
+    far("@sup(v; @norm(v)<1) @norm(Av)", root + 1.0);
+    far("(@sup(v; @norm(v)=1) @norm(Av))/(@inf(v; @norm(v)=1) @norm(Av))", 3.0 + 2.0 * root);
+    // 1 ノルムは列の絶対値の和の最大、最大値ノルムは行の
+    far("@sup(v; @lpnorm(v,1)=1) @lpnorm(Av,1)", 3.0);
+    far("@max(v; @norm(v)=1) @norm(Bv)", 5.0);
+    far("@min(v; @norm(v)=1) @norm(Bv)", 2.0);
+    far("@max(v; v∈[-∞,∞]×[-∞,∞], @norm(v)=1) @norm(Av)", root + 1.0);
+    // 2 次形式の最大は、いちばん大きい固有値
+    far("@max(x,y; x^2+y^2=1) (5x^2+4x*y+2y^2)", 6.0);
+    far("@max(v; @norm(v)=1) @dot(v,K*v)", 6.0);
+    // 円・直線・4 次の曲線・球面・動く名前はスライダーと別
+    far("@max(x,y; x^2+y^2=1) (x*y)", 0.5);
+    far("@min(x,y; x^2+y^2=1) x", -1.0);
+    far("@max(x,y; x+y=1) (x*y)", 0.25);
+    far("@max(x,y; a*x+y=6) (x*y)", 3.0);
+    far("@max(x,y; x^4+y^4=1) (x+y)", 2f64.powf(0.75));
+    far("@max(x,y,z; x^2+y^2+z^2=1) (x*y*z)", 3f64.powf(-1.5));
+    far("@min(x,y; x*y=1,x>0) (x+y)", 2.0);
+    far("@max(x,y; 0<=x<=1,0<=y<=2) (x+y-x*y)", 2.0);
+    // 1 つの文字・整数・自然数
+    far("@max(t; t^2<=4) (t^3)", 8.0);
+    far("@max(k∈ℤ∩[1,3]) k^2", 9.0);
+    far("@max(i∈⦃1,4,2⦄) i^2", 16.0);
+    far("@sup(n∈ℕ) (1-1/n)", 1.0);
+    // 定義の集合で書いた形も同じ
+    far("@supof(⦃@norm(Av)∣v∈ℝ^2,@norm(v)=1⦄)+0", root + 1.0);
+    // 取られない最大・決まらない上限は、値を言わない
+    assert!(s.error("@max(v; @norm(v)<1) @norm(Av)").contains("max"));
+    assert!(s.error("@sup(x,y; x*y=1) (x+y)").contains("決められません"));
+    // 閉じ忘れの括弧は、落ちずに誤りにする
+    s.error("max ⦃@norm(Av) abs(∣v∈ℝ^2, @norm(v) =1⦄");
+    // 有界でない・条件に合う点が無い: 探した値を答えにしない
+    for row in ["@sup(t; t>=7) t", "@sup(x,y; x>=0,y>=0) (x+y)", "@max(x,y; x^2+y^2<0) (x+y)", "@sup(v; @norm(v)>=1) @norm(Av)"] {
+        s.error(row);
+    }
+}

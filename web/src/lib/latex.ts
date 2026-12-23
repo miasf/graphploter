@@ -746,6 +746,13 @@ function normalizeSetTokens(toks: Token[]): Token[] {
   const groups: { set: boolean; sep: boolean; paren: number }[] = []
   const isOpen = (t: Token | undefined) => t === '\\{' || t === '\\lbrace'
   const isClose = (t: Token | undefined) => t === '\\}' || t === '\\rbrace'
+  const isNorm = (t: Token | undefined) => t === '\\Vert' || t === '\\|'
+  // 点の側のノルム \|v\|・\Vert v\Vert の閉じの位置（次の縦線が、\left の付かないノルムの縦線のとき）。区切りの || なら -1
+  const normEnd = (k: number) => {
+    const j = toks.findIndex((t, i) => i > k && (isNorm(t) || bar(t) || isClose(t)))
+    return j > k + 1 && isNorm(toks[j]) && !['\\left', '\\right'].includes(toks[j - 1]) ? j : -1
+  }
+  let normUntil = -1
   for (let k = 0; k < toks.length; k++) {
     const t = toks[k]
     const top = groups[groups.length - 1]
@@ -755,7 +762,7 @@ function normalizeSetTokens(toks: Token[]): Token[] {
     else if (isClose(t) && toks[k - 1] !== '\\right' && top?.set) groups.pop()
     else if (top && (t === '(' || t === '[')) top.paren++
     else if (top && (t === ')' || t === ']')) top.paren = Math.max(0, top.paren - 1)
-    else if ((t === '\\Vert' || t === '\\|') && top?.set && !top.sep && top.paren === 0) {
+    else if (isNorm(t) && top?.set && !top.sep && top.paren === 0 && k > normUntil && toks[k - 1] !== '\\right' && (normUntil = normEnd(k)) < 0) {
       // {(x,y) || x | < 1} の || は、区切りと絶対値の開きの縦線
       while (isSpaceTok(out[out.length - 1])) out.pop()
       out.push('\\mid', '|')
@@ -1169,6 +1176,45 @@ class Converter {
       return text
     }
     return null
+  }
+
+  /**
+   * 条件を下付きにした \sup_{\lVert v\rVert=1}・\max_{0\le t\le2}・\max_{x^2+y^2=1}（文書 33 の TI4）。∈ だけ・順序の記号・名前だけの
+   * 下付きなら null（何も読まない）。1 つの名前を数で挟んだ範囲は、区間を書いたときと同じ形（@max(t,0,2)・@sup(t∈(0,∞))。番号の文字
+   * i〜n は整数）、ほかは、動く名前を並べた @sup(v; 条件)
+   */
+  private conditionExtreme(name: string): string | null {
+    if (this.peek() !== '_') return null
+    const save = this.i
+    this.i++
+    const sub = this.rawTokens().filter((x) => !SPACES.has(x) && x !== '~')
+    const relation = (t: Token) => t === '=' || COMPARISONS[t] !== undefined
+    const clauses = splitTop(sub, (t) => t === ',' || t === '\\land' || t === '\\wedge').filter((c) => c.length > 0)
+    // 分割の幅 \max_{1\le k\le n}\Delta x_k は、今までの道
+    if (name === 'max' && this.toks[this.skipSpaces()] === '\\Delta') {
+      this.i = save
+      return null
+    }
+    // v\in\mathbb R^2 のような直積の点を動かすものも、ここで受ける
+    const plane = clauses.length === 1 && /^[A-Za-z]$/.test(sub[0]) && sub[1] === '\\in' && new Converter(sub).run().includes('×')
+    if (!plane && !clauses.some((c) => splitTop(c, relation).length > 1)) {
+      this.i = save
+      return null
+    }
+    const names = new Set<string>()
+    for (const c of clauses) for (const n of subjectNames(c, relation)) names.add(n)
+    // 座標があれば、動くのは座標だけ（ax + by = 1 の a・b はスライダー）
+    const coords = [...names].filter((n) => ['x', 'y', 'z'].includes(n))
+    const moving = coords.length > 0 ? coords : [...names]
+    if (moving.length === 0) throw new LatexError(`\\${name} の下の条件に、動かす文字がありません（\\${name}_{0\\le t\\le1} のように書いてください）`)
+    const range = clauses.length === 1 && moving.length === 1 ? comparedInterval(clauses[0], relation, moving[0]) : null
+    if (range === null) return ` @${name}(${moving.join(',')}; ${new Converter(sub).run().trim()}) `
+    const [open, lo, hi, close] = range
+    const v = moving[0]
+    const text = `${open}${lo},${hi}${close}`
+    if (/^[i-nN]$/.test(v)) return ` @${name}(${v}∈ℤ∩${text}) `
+    if (open === '[' && close === ']') return ` @${name === 'sup' ? 'max' : name === 'inf' ? 'min' : name}(${v},${lo},${hi}) `
+    return ` @${name}(${v}∈${text}) `
   }
 
   /**
@@ -1907,6 +1953,11 @@ class Converter {
    */
   private choiceExtreme(t: Token): boolean {
     if (!['\\sup', '\\inf', '\\max', '\\min'].includes(t) || this.peek() !== '_') return false
+    const over = this.conditionExtreme(t.slice(1))
+    if (over !== null) {
+      this.out += over
+      return true
+    }
     const save = this.i
     this.i++
     const sub = this.rawTokens().filter((x) => !SPACES.has(x))
@@ -2247,8 +2298,10 @@ class Converter {
       // 部分集合を動く ∀C ⊂ P（文書 21 の RD14）は確かめられない
       const comma = this.toks.indexOf(',', this.i)
       if (this.toks.slice(this.i, comma < 0 ? undefined : comma).some((t) => SUBSET_COMMANDS.has(t))) throw new LatexError('部分集合を動く ∀・∃ は確かめられません')
-      const compared = comparedRange(this.toks, this.i)
-      const inAt = compared ? compared.at : this.toks.indexOf('\\in', this.i)
+      // 範囲を書かない ∀x, P(x)・∃y (…) は実数の全体（文書 33 の TI14）
+      const bare = bareHead(this.toks, this.i)
+      const compared = bare !== null ? null : comparedRange(this.toks, this.i)
+      const inAt = bare ?? (compared ? compared.at : this.toks.indexOf('\\in', this.i))
       if (inAt < 0) throw usage()
       // 名前を並べた ∃a,b∈[0,1] は、名前ごとの入れ子 @exists(a,0,1) @exists(b,0,1)（2026-12-08 の AB2a。入れ子は文書 13 の RL3 で描ける）
       const head = new Converter(this.toks.slice(this.i, inAt)).run().replace(/\s+/g, '')
@@ -2261,8 +2314,12 @@ class Converter {
         (this.toks[inAt + 2] === '{' && this.toks[inAt + 3] === 'R' && this.toks[inAt + 4] === '}' ? 4 : 0)
       let span = ''
       const heads = () => not + (pair ? ` @${quant}((${vs.join(',')})${span}) ` : vs.map((v) => ` @${quant}(${v}${span}) `).join(''))
-      const setEnd = compared ? null : setRangeEnd(this.toks, inAt + 1, pair)
-      if (compared) {
+      const setEnd = compared || bare !== null ? null : setRangeEnd(this.toks, inAt + 1, pair)
+      if (bare !== null) {
+        // n・k などの番号の文字は整数（∀n≥1 と同じ決まり）
+        if (vs.every((v) => /^[i-nN]$/.test(v))) span = '∈ℤ'
+        this.i = bare
+      } else if (compared) {
         // 範囲を不等式で書いた ∀ε>0・∃N≥1・∀h≠0（文書 31 の LF1）
         if (pair) throw usage()
         const edge = new Converter(this.toks.slice(inAt + 1, compared.end)).run().trim()
@@ -5106,6 +5163,122 @@ const QUANTIFIERS = new Set(['\\forall', '\\exists', '\\nexists'])
 const COMPARISONS: Record<string, '>' | '≥' | '<' | '≤' | '≠'> = {
   '>': '>', '\\gt': '>', '\\ge': '≥', '\\geq': '≥', '\\geqq': '≥', '\\geqslant': '≥',
   '<': '<', '\\lt': '<', '\\le': '≤', '\\leq': '≤', '\\leqq': '≤', '\\leqslant': '≤', '\\ne': '≠', '\\neq': '≠',
+}
+
+/**
+ * 条件 1 つの主語の側（a < t < b の t、‖v‖ = 1 の ‖v‖、x² + y² = 1 の左辺）に出てくる名前（計算エンジンの書き方。文書 33 の TI4）。
+ * 関数の名前（次が括弧）・e・π・ノルムの添字・転置の T は除く
+ */
+function subjectNames(clause: Token[], relation: (t: Token) => boolean): string[] {
+  const at = clause.indexOf('\\in')
+  const sides = splitTop(at < 0 ? clause : clause.slice(0, at), relation)
+  const side = sides.length > 2 ? sides.slice(1, -1).flat() : sides[0]
+  const out: string[] = []
+  const groupEnd = (k: number) => {
+    if (side[k] !== '{') return k + 1
+    let depth = 0
+    for (let j = k; j < side.length; j++) {
+      if (side[j] === '{') depth++
+      else if (side[j] === '}' && --depth === 0) return j + 1
+    }
+    return side.length
+  }
+  for (let k = 0; k < side.length; ) {
+    const t = side[k]
+    const letter = /^[A-Za-z]$/.test(t) || (t.startsWith('\\') && t !== '\\pi' && isNameCommand(t.slice(1)))
+    if (!letter) {
+      const script = t === '_' || (t === '^' && ['T', '\\top', '\\mathsf', '\\mathrm'].includes(side[k + 1] === '{' ? side[k + 2] : side[k + 1]))
+      k = script ? groupEnd(k + 1) : k + 1
+      continue
+    }
+    const end = side[k + 1] === '_' ? groupEnd(k + 2) : k + 1
+    const call = side[end] === '(' || (side[end] === '\\left' && side[end + 1] === '(')
+    if (t !== 'e' && !(call && /^[f-hF-HP-Q]$/.test(t))) out.push(new Converter(side.slice(k, end)).run().trim())
+    k = end
+  }
+  return [...new Set(out)]
+}
+
+/** 条件が、名前 `v` 1 つを端で挟むか片側から比べる形なら、[開きの括弧, 下の端, 上の端, 閉じの括弧]。向きのそろわない形・= は null */
+function comparedInterval(clause: Token[], relation: (t: Token) => boolean, v: string): [string, string, string, string] | null {
+  const sides = splitTop(clause, relation).map((s) => (s.length > 0 ? new Converter(s).run().trim() : ''))
+  const signs: Token[] = []
+  let depth = 0
+  for (const t of clause) {
+    if (['(', '[', '{'].includes(t)) depth++
+    else if ([')', ']', '}'].includes(t)) depth--
+    else if (depth === 0 && relation(t)) signs.push(t)
+  }
+  const at = sides.indexOf(v)
+  if (at < 0 || sides.length > 3 || (sides.length === 3 && at !== 1) || signs.length !== sides.length - 1) return null
+  let range: [string, string, string, string] = ['(', '-∞', '∞', ')']
+  for (const [k, s] of signs.entries()) {
+    const rel = COMPARISONS[s]
+    if (rel === undefined || rel === '≠') return null
+    // 名前の左に書いた端か右に書いた端か
+    const left = k < at
+    const end = sides[left ? k : k + 1]
+    const below = left === (rel === '<' || rel === '≤')
+    const closed = rel === '≤' || rel === '≥'
+    if (below ? range[1] !== '-∞' : range[2] !== '∞') return null
+    range = below ? [closed ? '[' : '(', end, range[2], range[3]] : [range[0], range[1], end, closed ? ']' : ')']
+  }
+  return range
+}
+
+/**
+ * 範囲を書かない量化の頭 `\forall x,`・`\exists y (…)`・`\forall x,y:` なら、変数の並びの終わりの位置（文書 33 の TI14）。
+ * 並びの続きか本文の始まりかは、名前の次の字句で決める: `\exists y, x=y^2` の x は、次が = なので本文。
+ * `\exists a,b\in S`・`\forall x,y>0` は名前の並びの全部に範囲が付く今までの形だが、`\exists y, x>y` のように、比べる相手に
+ * 並びの名前が出てくるか、同じ名前をもう 1 度書いていれば、そこからが本文
+ */
+function bareHead(toks: Token[], from: number): number | null {
+  const skip = (j: number) => {
+    while (SPACES.has(toks[j] ?? '') || toks[j] === '~') j++
+    return j
+  }
+  /** 添字までの 1 つの名前の終わり */
+  const nameEnd = (j: number): number | null => {
+    const t = toks[j] ?? ''
+    if (!/^[A-Za-z]$/.test(t) && !(isNameCommand(t.slice(1)) && t.startsWith('\\'))) return null
+    if (toks[j + 1] !== '_') return j + 1
+    if (toks[j + 2] !== '{') return j + 3
+    const close = toks.indexOf('}', j + 2)
+    return close < 0 ? null : close + 1
+  }
+  const names: string[] = []
+  // ここまでの名前の並びの終わり
+  let head: number | null = null
+  let at = skip(from)
+  for (;;) {
+    const end = nameEnd(at)
+    if (end === null) return head
+    const name = toks.slice(at, end).join('')
+    const next = skip(end)
+    const t = toks[next] ?? ''
+    if (names.includes(name)) return head
+    if (t === '\\in') return null
+    if (COMPARISONS[t]) {
+      if (head === null) return null
+      const range = comparedRange(toks, at)
+      const other = range ? toks.slice(next + 1, range.end) : []
+      return names.some((n) => !n.includes('_') && other.includes(n)) ? head : null
+    }
+    if (t === ',') {
+      names.push(name)
+      head = end
+      at = skip(next + 1)
+      continue
+    }
+    const group = t === '(' || (t === '\\left' && toks[next + 1] === '(')
+    if (t === ':' || t === '\\colon' || QUANTIFIERS.has(t) || group) {
+      // `∃y, x(…)` の x( は、本文の積
+      return group && head !== null ? head : end
+    }
+    // 空白だけで区切った ∀x\ x^2≥0
+    if (head === null) return next > end && next < toks.length ? end : null
+    return head
+  }
 }
 
 /**

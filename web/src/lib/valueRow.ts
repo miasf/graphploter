@@ -42,6 +42,11 @@ export function isValueText(text: string, sliders: ReadonlySet<string> = new Set
     if (!VALUE_OPS.has(m[1])) return false
     // 微分の変数は、束ねられずに残る
     if (m[1] === 'diff' || m[2] === undefined) continue
+    // 条件の上の上限 @sup(x,y; 条件) は、; の前の名前の全部（文書 33 の TI4）
+    if (/^(sup|inf|max|min)$/.test(m[1]) && /^[^;∈]*;/.test(m[2])) {
+      for (const v of m[2].split(';')[0].split(',')) bound.add(v.trim().replace(/[{}]/g, ''))
+      continue
+    }
     for (const v of m[2].split(m[1] === 'mlim' ? ',' : /[,;∈].*$/s)) bound.add(v.trim().replace(/[{}]/g, ''))
   }
   if (!statement) {

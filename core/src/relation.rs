@@ -21,6 +21,8 @@ pub use finite::enumerate;
 pub mod class;
 /// 順序: 上界と上限・極大元と最大元（文書 13 の PO0）
 pub mod order;
+/// 条件の上の上限・下限（文書 33 の TI4）
+pub(crate) mod optimum;
 /// 式で解けない写像の値 f(x) を数で解く（文書 13 の RL9）
 pub mod implicit;
 

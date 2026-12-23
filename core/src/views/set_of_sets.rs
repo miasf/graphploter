@@ -59,13 +59,22 @@ pub(super) fn split(text: &str, at: impl Fn(char) -> bool) -> Vec<&str> {
     out
 }
 
-/// `text` の頭の開き括弧に対応する閉じ括弧の位置（バイト）
+/// `text` の頭の開き括弧に対応する閉じ括弧の位置（バイト）。丸括弧・角括弧は半開区間のように混ざってよく、ほかは同じ種類で閉じるときだけ
+/// （閉じ忘れの `abs(∣…⦄` で、`⦄` を `)` の幅と数えない）
 fn matching(text: &str) -> Option<usize> {
     let mut depth = 0i32;
-    text.char_indices().find_map(|(k, c)| {
+    let (end, close) = text.char_indices().find_map(|(k, c)| {
         depth += i32::from(matches!(c, '(' | '[' | '⟦' | '⦃' | '{')) - i32::from(matches!(c, ')' | ']' | '⟧' | '⦄' | '}'));
-        (depth == 0).then_some(k)
-    })
+        (depth == 0).then_some((k, c))
+    })?;
+    let paired = match text.chars().next()? {
+        '(' | '[' => matches!(close, ')' | ']'),
+        '⟦' => close == '⟧',
+        '⦃' => close == '⦄',
+        '{' => close == '}',
+        _ => true,
+    };
+    paired.then_some(end)
 }
 
 /// 全体をくくる丸括弧を外す（組 `(0, 1)` はそのまま）

@@ -2375,6 +2375,12 @@ impl Parser<'_> {
         match op_kind(&name) {
             Some(OpKind::Binder) => {
                 self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
+                if crate::expand::extremum::is_name(&name) {
+                    if let Some(vars) = self.names_before_condition() {
+                        let cond = self.formula()?;
+                        return self.extremum_over(&name, &vars, cond);
+                    }
+                }
                 // 添字の i（教科書の Σ_{i=1}^{n}・∫ … di）は、字句では虚数単位なので、ここで変数にする（#163）
                 let (var, imaginary) = match self.next().tok {
                     Tok::Var(v) => (v, false),
@@ -2385,8 +2391,13 @@ impl Parser<'_> {
                     // 範囲を集合で書いた `@min(t∈(0,1)) f`（開いた端・無限の範囲。文書 26 の SN13）
                     self.next();
                     let at = self.pos();
-                    let Some(args) = crate::expand::extremum::range_args(self.set_expr()?) else {
-                        return err(format!("{name} の範囲は、[0, 1]・(0, 1]・(0, ∞) のような区間か ℝ で書いてください"), at);
+                    let set = self.set_expr()?;
+                    let Some(args) = crate::expand::extremum::range_args(set.clone()) else {
+                        // 有限集合・整数・名前の集合: 式の集合の上限
+                        if *self.peek() != Tok::RParen {
+                            return err(format!("{name} の範囲は、[0, 1]・(0, 1]・(0, ∞) のような区間か ℝ で書いてください"), at);
+                        }
+                        return self.extremum_over(&name, std::slice::from_ref(&var), Formula::In(Expr::Var(var.clone()), set));
                     };
                     self.expect(Tok::RParen, "閉じ括弧 ')'")?;
                     args
@@ -3782,6 +3793,43 @@ impl Parser<'_> {
             f if !equal => Formula::Not(Box::new(f)),
             f => f,
         })
+    }
+
+    /// `@sup(v; 条件) 項` の頭の、動く名前の並び（`;` まで読む）。`@max(t,0,1)`・`@max(t∈…)` なら何も読まずに None（文書 33 の TI4）
+    fn names_before_condition(&mut self) -> Option<Vec<String>> {
+        let mut names = Vec::new();
+        let mut k = self.i;
+        loop {
+            names.push(match &self.toks.get(k)?.tok {
+                Tok::Var(v) => v.clone(),
+                Tok::Const(Constant::I) => "i".to_string(),
+                _ => return None,
+            });
+            match self.toks.get(k + 1)?.tok {
+                Tok::Comma => k += 2,
+                Tok::Semi => break,
+                _ => return None,
+            }
+        }
+        self.i = k + 2;
+        Some(names)
+    }
+
+    /// $\sup_{\text{条件}}E$ は、定義のとおり $\sup\{E\mid\text{条件}\}$（`)` の前から、直後の項まで読む）。動く名前は外と混ざらない名前に替える
+    /// （定義のある名前は動かさない: $\sup_{Av=b}$ の A）
+    fn extremum_over(&mut self, name: &str, vars: &[String], cond: Formula) -> Result<Expr, ParseError> {
+        self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+        let body = self.term()?;
+        let own = |n: &str| vars.iter().any(|v| v == n) && !self.names.iter().any(|d| d == n);
+        let fresh = |e: &Expr| {
+            e.rewrite(&|x| match x {
+                Expr::Var(n) if own(n) => Some(Expr::Var(format!("{n}′"))),
+                Expr::Const(Constant::I) if own("i") => Some(Expr::Var("i′".into())),
+                _ => None,
+            })
+        };
+        let set = SetE::Builder { point: fresh(&body), cond: Box::new(cond.rewrite_exprs(&|e| Some(fresh(e)))) };
+        Ok(Expr::Op { op: format!("{name}of"), args: vec![Expr::Cond(Box::new(Formula::Set(set)))] })
     }
 
     /// 文の中の集合の包含 A ⊆ B（∀t ∈ A, t ∈ B）。⊊ は、逆の包含が無いことも

@@ -307,6 +307,8 @@ pub struct Extent {
     pub upper: Vec<Vec<f64>>,
     /// 調べた範囲の端まで続き、その先が分からない（±∞ と言い切れない）
     pub unsure: bool,
+    /// 探し方の注（向きを分けて探した値など）
+    pub note: Option<String>,
 }
 
 impl Extent {
@@ -348,7 +350,22 @@ pub fn analyze(s: &SetE, order: &Order, params: &Params, up: bool, range: Option
     let listed = super::enumerate(&open_points(s, 0), params).or_else(|| crate::value_logic::finite::listed(s, params));
     let e = match listed {
         Some(pts) => finite_extent(&pts, order, params, up)?,
-        None => searched(&shadow(s, params, 0), order, params, up, range)?,
+        None => {
+            // ベクトルを動かすものは、文字を数と読む道に渡さない
+            let vectors = over_condition(s, order, params, up, true);
+            let found = match vectors {
+                Some(e) => e,
+                None => searched(&shadow(s, params, 0), order, params, up, range),
+            };
+            // 決まらなければ、動く点の向きを分けて探す（平面・空間のベクトルなど。文書 33 の TI4）。
+            // 判定が「有界でない」「空集合」と決めた答えは、探した値で置き換えない
+            let sure = matches!(&found, Ok(e) if !e.unsure && matches!(e.attained, Tri::In | Tri::Out) && (!e.bound.is_empty() || e.no_bound.is_some()));
+            match if sure { None } else { over_condition(s, order, params, up, false) } {
+                Some(Ok(e)) => e,
+                Some(Err(why)) => found.map_err(|_| why)?,
+                None => found?,
+            }
+        }
     };
     MEMO.with(|m| {
         let mut m = m.borrow_mut();
@@ -358,6 +375,37 @@ pub fn analyze(s: &SetE, order: &Order, params: &Params, up: bool, range: Option
         m.push((key, e.clone()));
     });
     Ok(e)
+}
+
+/// 式の集合 {f(v) ∣ 条件} の上限を、条件の上で探す（[`super::optimum`]）。実数の ≤ だけ
+fn over_condition(s: &SetE, order: &Order, params: &Params, up: bool, vectors: bool) -> Option<Result<Extent, String>> {
+    let (SetE::Builder { point, cond }, Order::Natural { flip }) = (s, order) else { return None };
+    if matches!(point, Expr::Tuple(_)) {
+        return None;
+    }
+    let best = match super::optimum::over(point, cond, params, up != *flip, vectors)? {
+        Ok(b) => b,
+        Err(e) => return Some(Err(e)),
+    };
+    let top = vec![best.value];
+    Some(Ok(Extent {
+        dim: 1,
+        up,
+        finite: false,
+        order: order.text(1),
+        bound: top.clone(),
+        no_bound: None,
+        attained: if best.open { Tri::Edge } else { best.attained },
+        extremal: match best.attained {
+            _ if best.open => Extremal::Unknown,
+            Tri::In => Extremal::Points(vec![top]),
+            _ => Extremal::None,
+        },
+        range: None,
+        upper: Vec::new(),
+        unsure: best.open,
+        note: Some("動く点の向きを細かく分けて探し、いちばん良い所を詰めた値".into()),
+    }))
 }
 
 thread_local! {
@@ -588,6 +636,7 @@ fn judged_extent(claims: &Claims, j: Judged, s: &SetE, order: &Order, up: bool, 
         range: Some(range),
         upper: Vec::new(),
         unsure: false,
+        note: None,
     };
     if j.bound.is_empty() {
         return Ok(made(Vec::new(), Tri::Out, Extremal::None));
@@ -651,6 +700,7 @@ fn finite_extent(pts: &[Vec<f64>], order: &Order, params: &Params, up: bool) -> 
         range: None,
         upper: Vec::new(),
         unsure: false,
+        note: None,
     };
     if pts.is_empty() {
         return Ok(empty(order));
@@ -663,7 +713,7 @@ fn finite_extent(pts: &[Vec<f64>], order: &Order, params: &Params, up: bool) -> 
             // a が b より上（成分ごと。等しくない）
             let above = |a: &[f64], b: &[f64]| a != b && a.iter().zip(b).all(|(x, y)| sign * x >= sign * y);
             let maximal: Vec<Vec<f64>> = pts.iter().filter(|p| !pts.iter().any(|q| above(q, p))).cloned().collect();
-            Ok(Extent { dim, up, finite: true, order: order.text(dim), bound, no_bound: None, attained, extremal: Extremal::Points(sorted(maximal)), range: None, upper: Vec::new(), unsure: false })
+            Ok(Extent { dim, up, finite: true, order: order.text(dim), bound, no_bound: None, attained, extremal: Extremal::Points(sorted(maximal)), range: None, upper: Vec::new(), unsure: false, note: None })
         }
         Order::Named { .. } => {
             let r = relation(order)?;
@@ -712,7 +762,7 @@ fn finite_extent(pts: &[Vec<f64>], order: &Order, params: &Params, up: bool) -> 
                 .collect();
             let extremal = if uncertain && maximal.is_empty() { Extremal::Unknown } else { Extremal::Points(sorted(maximal)) };
             let upper = sorted(ub.iter().map(|&u| universe[u].clone()).collect());
-            Ok(Extent { dim, up, finite: true, order: order.text(dim), bound, no_bound, attained, extremal, range: None, upper, unsure: false })
+            Ok(Extent { dim, up, finite: true, order: order.text(dim), bound, no_bound, attained, extremal, range: None, upper, unsure: false, note: None })
         }
     }
 }
@@ -879,7 +929,7 @@ fn continuous_extent(s: &SetE, order: &Order, params: &Params, up: bool, range: 
             let f = judge::fibre(&ind, 0.0, (x0, x1), false);
             let edge = edge_of(&f, (x0, x1), up);
             let Some(v) = edge else {
-                return Ok(Extent { dim, up: word_up, finite: false, order: text, bound: Vec::new(), no_bound: None, attained: Tri::Out, extremal: Extremal::None, range: Some(range), upper: Vec::new(), unsure: false });
+                return Ok(Extent { dim, up: word_up, finite: false, order: text, bound: Vec::new(), no_bound: None, attained: Tri::Out, extremal: Extremal::None, range: Some(range), upper: Vec::new(), unsure: false, note: None });
             };
             let v = snap(sharpen(&|b| ind.test(&[0.0], &[b]), v, up, x1 - x0));
             let attained = match if v.is_finite() { ind.test(&[0.0], &[v]) } else { Tri::Out } {
@@ -892,7 +942,7 @@ fn continuous_extent(s: &SetE, order: &Order, params: &Params, up: bool, range: 
                 Tri::Out => Extremal::None,
                 Tri::Edge => Extremal::Unknown,
             };
-            Ok(Extent { dim, up: word_up, finite: false, order: text, bound: vec![v], no_bound: None, attained, extremal, range: Some(range), upper: Vec::new(), unsure: false })
+            Ok(Extent { dim, up: word_up, finite: false, order: text, bound: vec![v], no_bound: None, attained, extremal, range: Some(range), upper: Vec::new(), unsure: false, note: None })
         }
         2 => {
             let scale = (x1 - x0).max(y1 - y0);
@@ -909,7 +959,7 @@ fn continuous_extent(s: &SetE, order: &Order, params: &Params, up: bool, range: 
             let fine = |ind: &Indicator, a: f64, v: Option<f64>| v.map(|v| sharpen_n(&|b| ind.test(&[a], &[b]), v, up, scale, 40));
             let tops: Vec<Option<f64>> = xs.iter().map(|&x| fine(&cols, x, col_edge(x))).collect();
             if tops.iter().all(Option::is_none) {
-                return Ok(Extent { dim, up: word_up, finite: false, order: text, bound: Vec::new(), no_bound: None, attained: Tri::Out, extremal: Extremal::None, range: Some(range), upper: Vec::new(), unsure: false });
+                return Ok(Extent { dim, up: word_up, finite: false, order: text, bound: Vec::new(), no_bound: None, attained: Tri::Out, extremal: Extremal::None, range: Some(range), upper: Vec::new(), unsure: false, note: None });
             }
             let rights: Vec<Option<f64>> = ys.iter().map(|&y| fine(&rows, y, row_edge(y))).collect();
             // 1 つの座標の最大（最小）: 粗い列の最良から、となりの列の間を黄金分割で詰める
@@ -934,7 +984,7 @@ fn continuous_extent(s: &SetE, order: &Order, params: &Params, up: bool, range: 
                 Tri::Edge => Extremal::Unknown,
                 Tri::Out => front(&xs, &tops, &ys, &rights, up, hx.max(hy)),
             };
-            Ok(Extent { dim, up: word_up, finite: false, order: text, bound, no_bound: None, attained, extremal, range: Some(range), upper: Vec::new(), unsure: false })
+            Ok(Extent { dim, up: word_up, finite: false, order: text, bound, no_bound: None, attained, extremal, range: Some(range), upper: Vec::new(), unsure: false, note: None })
         }
         k => Err(format!("{k} 個の成分の点の集合の上限・極大元は、まだ調べられません（実数か平面の集合にしてください）")),
     }
@@ -996,6 +1046,9 @@ pub fn value(op: &str, args: &[Expr], params: &Params) -> Result<Expr, String> {
     let order = if comp.is_some() { Order::Natural { flip: false } } else { order_of(rel, &lookup)? };
     let up = matches!(op, "supof" | "maxof");
     let e = analyze(s, &order, params, up, None)?;
+    if let Some(n) = &e.note {
+        crate::expand::add_note(n);
+    }
     if let Some(k) = comp {
         // ub(S) の所属の中の成分（空なら全部が上界、上に有界でなければ上界は無い）
         if let Some(why) = &e.no_bound {
