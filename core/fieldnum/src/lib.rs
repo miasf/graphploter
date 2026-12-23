@@ -17,4 +17,5 @@ pub mod pde1;
 pub mod pde2;
 pub mod plane;
 pub mod rng;
+pub mod spread;
 pub mod spline;

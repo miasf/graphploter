@@ -28,6 +28,7 @@ import RandomSettings from './RandomSettings.svelte'
 import RiemannSettings from './RiemannSettings.svelte'
 import SignalSettings from './SignalSettings.svelte'
 import SoundBar from './SoundBar.svelte'
+import SpreadSettings from './SpreadSettings.svelte'
 import StatesSettings from './StatesSettings.svelte'
 import StepsSettings from './StepsSettings.svelte'
 import TableSettings from './TableSettings.svelte'
@@ -79,6 +80,7 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'netlimit', settings: NetlimitSettings },
   { feature: 'lines', settings: LinesSettings },
   { feature: 'imagepane', settings: ImagePaneSettings, panel: ImagePanePanel },
+  { feature: 'spread', settings: SpreadSettings },
   { feature: 'sound', panel: SoundBar },
 ]
 

@@ -43,7 +43,7 @@ for (const k of VIEW_KEYS) {
     check(`キー ${k.label}`, (e as Error).message, '')
   }
 }
-check('命令のキー', VIEW_NAMES.filter((v) => !VIEW_KEYS.some((k) => k.label === v.name)).map((v) => v.name), [])
+check('命令のキー', VIEW_NAMES.filter((v) => !VIEW_KEYS.some((k) => k.label === v.name || k.variants?.some((w) => w.label === v.name))).map((v) => v.name), [])
 
 // 4. 行の左辺の名前（計算エンジンの Claim の代表と同じ名前。形だけで分かるものだけ）
 const names: [string, string | null][] = [
@@ -108,7 +108,7 @@ check('定義域つきの関数の行', shown(row('y=x^2,0<x<1', '陰関数の�
 check('切り取った円の行', shown(row('x^2+y^2=1,x>0', '陰関数の曲線（不等式で切り取り）')), [])
 check('曲面の行', shown(row('z=x+y', 'z = f(x, y)')), [])
 check('関数の定義の行', shown(row('f(x)=x^2', 'f の定義（y = f(x)）')), ['sound', 'jumps'])
-check('数列の行', shown(row('a_n=n', 'a の定義（数列の点）')), ['sound'])
+check('数列の行', shown(row('a_n=n', 'a の定義（数列の点）')), ['spread', 'sound'])
 check('ほかの行', [shown(row('z=xy', 'z = f(x, y)')), shown(row('x^2+y^2=1', '陰関数の曲線')), shown(row('a=1', 'パラメータ'))], [[], [], []])
 check('描いた機能', shown(row('u_t=u_{xx}', '時間発展', 'evolve')), ['evolve'])
 check('誤りの行は命令の名前で', shown(row(String.raw`\operatorname{act}(S,f)`)), ['act'])

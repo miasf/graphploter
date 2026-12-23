@@ -1229,7 +1229,7 @@ fn compile_row(source: &str, params: &Params, space: &Space) -> Result<Plot, Str
     // 波括弧の並びの定義の行 `A = ⦃1, 2, 3⦄`（latex.ts の印。文書 13 の FN0・D2）: 丸括弧の組の行 `A = (1, 2, 3)` とまったく同じに描く。
     // 組の行が何も描かない並び（成分が 4 つ以上の定義）・誤りになる並びだけは、説明を「有限集合（n 個）」にする（描く図形は無い）
     // 新しく打った行（文書 26 の D2）は、いつも集合（views/lines.rs）
-    if let Some((name, vector, set)) = crate::expand::brace_list_line(source).filter(|_| !crate::views::lines::marked(&crate::views::settings())) {
+    if let Some((name, vector, set)) = crate::expand::brace_list_line(source).filter(|_| !crate::views::lines::marked(&crate::views::settings()) && !crate::views::spread::wanted(&crate::views::settings())) {
         let finite = || crate::relation::enumerate(&set, params).filter(|_| crate::expand::brace_list(&name));
         return match compile_with(&vector, params, space) {
             Ok(p) => {

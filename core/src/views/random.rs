@@ -42,8 +42,8 @@ const HOW: &str = "∼ の右に書けるのは N(平均, 分散)・U(a, b)・Ex
 const SAMPLE: &str = "#sample";
 
 /// 分布の行の標本の数・$P$・$E$・$V$ の標本の数・曲線の点ごとに平均を取るときの標本の数（⚙ で変えられる。上限なし）
-const DRAWN: f64 = 1_000.0;
-const COUNTED: f64 = 10_000.0;
+pub(super) const DRAWN: f64 = 1_000.0;
+pub(super) const COUNTED: f64 = 10_000.0;
 const PER_POINT: f64 = 2_000.0;
 
 // ---------------------------------------------------------------------------
@@ -51,14 +51,14 @@ const PER_POINT: f64 = 2_000.0;
 // ---------------------------------------------------------------------------
 
 /// 1 つ目の引数（種類）。0〜6 は [`DISTRIBUTIONS`] の番号
-const FROM_TABLE: usize = 7;
-const SHARE: usize = 8;
+pub(super) const FROM_TABLE: usize = 7;
+pub(super) const SHARE: usize = 8;
 const AVERAGE: usize = 9;
 /// 漸化式の道すじ（[`Walks`]）。11・12 は関数の列の段と積分（[`super::steps::STAGE`]・[`super::steps::INTEGRAL`]）
 const WALK: usize = 10;
 
 /// 命令で番号を付けて引く表（式に入らないもの）
-enum Table {
+pub(super) enum Table {
     /// 自分の密度
     Density(Density),
     /// 有限個の値（書いた順。等しい確率）と、小さい順に並べたもの
@@ -72,7 +72,7 @@ enum Table {
 }
 
 /// 点ごとの平均: 標本の列（乱数だけの部分は先に計算しておく）と、列と座標の式
-struct Average {
+pub(super) struct Average {
     columns: Vec<Vec<f64>>,
     /// 変数は、列・座標の順
     parts: Vec<Program>,
@@ -96,12 +96,12 @@ thread_local! {
     static TABLES: RefCell<Vec<(u64, Rc<Table>)>> = const { RefCell::new(Vec::new()) };
 }
 
-fn table(id: u64) -> Option<Rc<Table>> {
+pub(super) fn table(id: u64) -> Option<Rc<Table>> {
     TABLES.with(|t| t.borrow().iter().rev().find(|(k, _)| *k == id).map(|(_, v)| v.clone()))
 }
 
 /// 中身の指紋 `key` の表の番号（無ければ作る）
-fn table_of(key: &str, make: impl FnOnce() -> Result<Table, String>) -> Result<u64, String> {
+pub(super) fn table_of(key: &str, make: impl FnOnce() -> Result<Table, String>) -> Result<u64, String> {
     let id = fieldnum::rng::name_id(key);
     let kept = TABLES.with(|t| {
         let mut t = t.borrow_mut();
@@ -123,12 +123,22 @@ fn table_of(key: &str, make: impl FnOnce() -> Result<Table, String>) -> Result<u
     Ok(id)
 }
 
+/// 有限個の値（等しい確率）の表の番号
+pub(super) fn values_table(values: &[f64]) -> Result<u64, String> {
+    table_of(&timing::digest(&[&"values", &values]), || {
+        let mut sorted = values.to_vec();
+        sorted.sort_by(f64::total_cmp);
+        Ok(Table::Values(values.to_vec(), sorted))
+    })
+}
+
 /// [`Func::RandAt`] の値。引数 7 つ:
 /// - 分布: 種類, 母数 a, b, 種, 名前の番号, 番号 k, 標本の番号
 /// - 表から引く: [`FROM_TABLE`], 表の番号, 0, 種, 名前の番号, 番号 k, 標本の番号
 /// - 割合: [`SHARE`], 表の番号, 値 v, `v` を含まないか, 0, 0, 0
 /// - 点ごとの平均: [`AVERAGE`], 表の番号, 座標 5 つまで
 /// - 漸化式の道すじ: [`WALK`], 表の番号, 何番目の成分か, 0, 0, 番号 n, 標本の番号
+/// - 分位: [`super::spread::LEVEL`], 分布の種類, 母数 a, b, 割合 p, 0, 0
 /// - 関数の列の段: [`super::steps::STAGE`], 段の番号, 引数 5 つまで
 pub(crate) fn rand_at(a: &[C]) -> C {
     let mut v = [0.0; 7];
@@ -156,6 +166,7 @@ pub(crate) fn rand_at_real(v: &[f64; 7]) -> f64 {
         },
         super::steps::STAGE => super::steps::stage_at(v[1] as u64, &v[2..]),
         super::steps::INTEGRAL => super::steps::integral_at(v[1] as u64, &v[2..]),
+        super::spread::LEVEL | super::spread::SLOPE => super::spread::level_at(&v[1..], kind == super::spread::SLOPE),
         _ => {
             let (index, sample) = (v[5].round(), v[6]);
             // 番号は整数だけ
@@ -187,7 +198,7 @@ fn snap(v: f64) -> f64 {
 }
 
 /// 種類の番号と母数の分布
-fn dist(kind: usize, a: f64, b: f64) -> Option<Dist> {
+pub(super) fn dist(kind: usize, a: f64, b: f64) -> Option<Dist> {
     Some(match DISTRIBUTIONS.get(kind)?.0 {
         "N" => Dist::Normal { mean: a, var: b },
         "U" => Dist::Uniform { a, b },
@@ -233,11 +244,11 @@ fn statistic(what: Statistic, columns: &[Vec<f64>]) -> f64 {
 // 式の道具
 // ---------------------------------------------------------------------------
 
-fn num(v: f64) -> Expr {
+pub(super) fn num(v: f64) -> Expr {
     Expr::Num(v)
 }
 
-fn bin(op: BinOp, a: Expr, b: Expr) -> Expr {
+pub(super) fn bin(op: BinOp, a: Expr, b: Expr) -> Expr {
     Expr::Bin(op, Box::new(a), Box::new(b))
 }
 
@@ -257,12 +268,12 @@ fn div(a: Expr, b: Expr) -> Expr {
     bin(BinOp::Div, a, b)
 }
 
-fn call(f: Func, args: Vec<Expr>) -> Expr {
+pub(super) fn call(f: Func, args: Vec<Expr>) -> Expr {
     Expr::Call(f, args)
 }
 
 /// 番号で引く関数の節（引数 7 つに、足りない分は 0）
-fn rand_node(args: Vec<Expr>) -> Expr {
+pub(super) fn rand_node(args: Vec<Expr>) -> Expr {
     let mut args = args;
     args.resize(7, num(0.0));
     call(Func::RandAt, args)
@@ -295,12 +306,12 @@ pub(super) fn walk(e: &Expr, f: &mut dyn FnMut(&Expr) -> bool) {
 }
 
 /// 標本の番号で変わる（乱数の入った）式か
-fn random(e: &Expr) -> bool {
+pub(super) fn random(e: &Expr) -> bool {
     e.uses_var(SAMPLE)
 }
 
 /// 展開した式に残る、スライダーでない名前（座標・Σ の添字・決めていない文字）
-fn free_vars(e: &Expr, params: &Params) -> Vec<String> {
+pub(super) fn free_vars(e: &Expr, params: &Params) -> Vec<String> {
     let mut out = Vec::new();
     e.collect_vars(&mut out);
     out.retain(|v| v != SAMPLE && !params.contains_key(v));
@@ -308,7 +319,7 @@ fn free_vars(e: &Expr, params: &Params) -> Vec<String> {
 }
 
 /// 数とスライダーだけの式の値（使ったスライダーを数える）
-fn constant(e: &Expr, params: &Params) -> Option<f64> {
+pub(super) fn constant(e: &Expr, params: &Params) -> Option<f64> {
     if let Expr::Num(v) = e {
         return Some(*v);
     }
@@ -342,7 +353,7 @@ fn compile(e: &Expr, params: &Params) -> Result<Program, String> {
 }
 
 /// 展開の誤りの文から、標本の番号の内部の名前を消す（数でなければならない所に乱数を書いた）
-fn explain(e: String) -> String {
+pub(super) fn explain(e: String) -> String {
     if !e.contains(SAMPLE) {
         return e;
     }
@@ -369,7 +380,7 @@ pub(super) fn short(v: f64) -> String {
 }
 
 /// ± の幅（有効数字 2 桁）
-fn width_text(v: f64) -> String {
+pub(super) fn width_text(v: f64) -> String {
     if !(v > 0.0 && v.is_finite()) {
         return "0".into();
     }
@@ -492,7 +503,7 @@ fn random_claim(claims: &super::Claims, name: &str) -> bool {
 }
 
 /// 文に、乱数の名前か確率・平均の記号があるか
-fn mentions(text: &str, claims: &super::Claims) -> bool {
+pub(super) fn mentions(text: &str, claims: &super::Claims) -> bool {
     if ["@prob", "@mean", "@var"].iter().any(|n| text.contains(n)) {
         return true;
     }
@@ -617,6 +628,11 @@ fn reading<T>(which: Which, f: impl FnOnce() -> T) -> T {
     }
     let _back = Back(WHICH.replace(which));
     f()
+}
+
+/// 標本の全部で読む間だけ `f` を行う
+pub(super) fn all<T>(f: impl FnOnce() -> T) -> T {
+    reading(Which::All, f)
 }
 
 /// 種（0 以上の整数にする）
@@ -757,11 +773,7 @@ fn draw(x: &mut Expander, line: &str, d: &Declared, of: &Use) -> Result<Val, Str
             }
             let mut nodes = Vec::new();
             for c in columns {
-                let id = table_of(&timing::digest(&[&"values", &c]), || {
-                    let mut sorted = c.clone();
-                    sorted.sort_by(f64::total_cmp);
-                    Ok(Table::Values(c.clone(), sorted))
-                })?;
+                let id = values_table(&c)?;
                 nodes.push(node(FROM_TABLE, num(id as f64), num(0.0)));
             }
             if nodes.len() == 1 { nodes.remove(0) } else { Expr::Tuple(nodes) }
@@ -942,6 +954,10 @@ pub(crate) fn var(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
 
 fn moment(x: &mut Expander, args: &[Expr], what: Statistic, title: &str) -> Result<Val, String> {
     let [a] = args else { return Err(format!("{title} の中は、式 1 つにしてください")) };
+    // 数の並び・有限集合の平均（文書 30 の DF1。前は並びのまま返し、分散は 0 だった）
+    if let Some(v) = super::spread::data_moment(x, args, what == Statistic::Var)? {
+        return Ok(Val::S(num(v)));
+    }
     let parts = inner(x, &[a])?;
     if let Expr::Tuple(items) = &parts[0] {
         // 点の平均は成分ごと
@@ -983,7 +999,7 @@ fn constant_or_nan(e: &Expr, params: &Params) -> Option<f64> {
 }
 
 /// 中身を「標本の全部」で展開する（中の P・E は数にする）
-fn inner(x: &mut Expander, args: &[&Expr]) -> Result<Vec<Expr>, String> {
+pub(super) fn inner(x: &mut Expander, args: &[&Expr]) -> Result<Vec<Expr>, String> {
     let kept = ESTIMATES.with(|e| e.borrow_mut().take());
     let out = reading(Which::All, || args.iter().map(|a| match x.val(a)? {
         Val::S(s) => Ok(s),
@@ -1091,14 +1107,14 @@ fn heavy(influence: &[f64]) -> bool {
 const HEAVY: &str = "飛び離れた標本が 1 つで散らばりの大半を占めています。平均や分散が有限でない量かもしれません（種を替えると大きく変わります）";
 
 /// 標本の数（⚙ の `n`。動かしている間は 1/8）
-fn count(default: f64) -> usize {
+pub(super) fn count(default: f64) -> usize {
     let n = super::settings().number("n", default).max(1.0).floor();
     let coarse = super::CONTEXT.with(|c| c.borrow().as_ref().is_some_and(|c| c.coarse));
     if coarse && n > 200.0 { (n / 8.0) as usize } else { n as usize }
 }
 
 /// 標本の列を `n` 個（時間が来たら途中まで。できた数も返す）
-fn columns(exprs: &[Expr], params: &Params, n: usize) -> Result<(Rc<Vec<Vec<f64>>>, usize), String> {
+pub(super) fn columns(exprs: &[Expr], params: &Params, n: usize) -> Result<(Rc<Vec<Vec<f64>>>, usize), String> {
     use timing::Resumed;
     // 1 つの式が Σ で何万項にもなることがあるので、区切りは細かく（道すじの表のかたまり [`block_of`] と同じ切り方）
     let progs = exprs.iter().map(|e| compile(e, params)).collect::<Result<Vec<_>, _>>()?;
@@ -1231,18 +1247,18 @@ fn rank_curve(event: &Expr, params: &Params) -> Result<Option<Expr>, String> {
 // ---- 正確な値 ----
 
 /// 1 次式 rest + Σ d·節
-struct Linear {
-    rest: Expr,
-    terms: Vec<(Expr, f64)>,
+pub(super) struct Linear {
+    pub(super) rest: Expr,
+    pub(super) terms: Vec<(Expr, f64)>,
 }
 
 /// 乱数の節（番号・種が決まったもの）
-fn is_draw(e: &Expr) -> bool {
+pub(super) fn is_draw(e: &Expr) -> bool {
     matches!(e, Expr::Call(Func::RandAt, args) if matches!(args[6], Expr::Var(_)) && args[..6].iter().all(|a| matches!(a, Expr::Num(_))))
 }
 
 /// `atom` が真の節についての 1 次式に分ける（係数は数かスライダー。1 次でなければ `None`）
-fn linear(e: &Expr, params: &Params, atom: &dyn Fn(&Expr) -> bool) -> Option<Linear> {
+pub(super) fn linear(e: &Expr, params: &Params, atom: &dyn Fn(&Expr) -> bool) -> Option<Linear> {
     if !random(e) {
         return Some(Linear { rest: e.clone(), terms: Vec::new() });
     }
@@ -1444,6 +1460,16 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     if let Some(shaped) = walk_row(row)? {
         return Ok(shaped);
     }
+    // 組 (X, Y)・(X, L) の、分布を比べる見せ方（文書 30 の DF1）
+    if let Some(show) = super::spread::asked(row.settings) {
+        if let Some(items) = super::spread::pair(&mut Expander::new(&defs, row.params), row.source, &defs.views)? {
+            let mut s = Scene::new(format!("分布の比較（{}）", items.iter().map(|i| i.count()).collect::<Vec<_>>().join("・")));
+            if row.draw {
+                super::spread::draw(row, &mut s, show, &items, None)?;
+            }
+            return Ok(Shaped::Scene(s));
+        }
+    }
     let rewritten = brackets(row.source, &defs.views, &taken);
     let text = rewritten.as_deref().unwrap_or(row.source);
     if let Some(e) = quantity(text, &defs.views, row) {
@@ -1593,6 +1619,12 @@ fn quantity_row(row: &Row, e: &Expr) -> Result<Option<Scene>, String> {
     if random(&all) {
         let e = if found.is_empty() { all } else { expand()? };
         return distribution(row, "分布", &e, &[], false).map(Some);
+    }
+    // 分位・中央値などの値（文書 30 の DF1。見積もりには集めない）
+    if found.is_empty() && super::spread::has_value(row.source) {
+        if let Some(v) = constant(&all, row.params) {
+            return Ok(Some(Scene::new(format!("値 {}", short(v)))));
+        }
     }
     if found.is_empty() || matches!(all, Expr::Tuple(_) | Expr::List(..)) {
         // 乱数の入らない値（E[X] だけの点など）は、今までの道で
@@ -1860,7 +1892,7 @@ enum Law {
 }
 
 /// 道すじの表
-struct Walks {
+pub(super) struct Walks {
     names: Vec<String>,
     /// 名前ごとの、値の成分の数と、1 段の並びの中の始まり
     comps: Vec<usize>,
@@ -2747,9 +2779,20 @@ fn distribution(row: &Row, what: &str, e: &Expr, notes: &[String], law: bool) ->
     let (atoms, whole) = atoms(&sorted, even.is_some());
     let times = steps(raw.len(), 24, 20);
     let node = if law { Some(&parts[0]) } else { None };
+    let asked = super::spread::asked(row.settings).filter(|a| *a != super::spread::Show::Bars);
+    let item = |name: String| super::spread::Item { name, values: raw.clone(), drawn: true, node: node.cloned() };
     match show {
+        _ if asked.is_some() => {
+            let show = asked.unwrap_or(super::spread::Show::Smooth);
+            let name = if show.lane() { super::spread::row_name(row.source) } else { String::new() };
+            super::spread::draw(row, &mut s, show, &[item(name)], moving.then_some(&times))?;
+        }
         Show::Density => density_scene(row, &mut s, raw, &sorted, &atoms, whole, node, moving.then_some(&times)),
         _ => rank_scene(row, &mut s, raw, &sorted, &atoms, show, node, moving.then_some(&times)),
+    }
+    if asked.is_none() && matches!(show, Show::Density | Show::Below) {
+        // ⚙「比べる分布」の線
+        super::spread::versus(row, &mut s, &[item(String::new())], show == Show::Below)?;
     }
     if moving {
         // 小さなグラフ: 標本の平均の移り変わり
@@ -2925,6 +2968,16 @@ fn density_scene(row: &Row, s: &mut Scene, raw: &[f64], sorted: &[f64], atoms: &
     }
 }
 
+/// データの棒（ヒストグラムか、重さのある点。文書 30 の DF1）。`tone` は色の番号
+pub(super) fn bars(row: &Row, s: &mut Scene, raw: &[f64], tone: u8) {
+    let mut sorted = raw.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    let (atoms, whole) = atoms(&sorted, false);
+    let from = (s.fills.len(), s.lines.len(), s.points.len());
+    density_scene(row, s, raw, &sorted, &atoms, whole, None, None);
+    s.fills[from.0..].iter_mut().chain(&mut s.lines[from.1..]).chain(&mut s.points[from.2..]).for_each(|l| l.tone = tone);
+}
+
 /// 並びから、両端を残して `most` 個ほどを選ぶ
 fn thin(times: &[usize], most: usize) -> Vec<usize> {
     if times.len() <= most {
@@ -2934,7 +2987,7 @@ fn thin(times: &[usize], most: usize) -> Vec<usize> {
 }
 
 /// 標本の数 N を増やす ▶（初めの絵は最後のコマ）
-fn growing(times: &[usize], tracks: Vec<Track>) -> Frames {
+pub(super) fn growing(times: &[usize], tracks: Vec<Track>) -> Frames {
     Frames {
         name: "N".into(),
         times: times.iter().map(|&n| n as f64).collect(),
@@ -2945,7 +2998,7 @@ fn growing(times: &[usize], tracks: Vec<Track>) -> Frames {
 }
 
 /// 宣言した乱数の正確な密度の線（整数の値なら確率の点。真を返す）
-fn exact_density(row: &Row, node: &Expr, sorted: &[f64]) -> Option<(Vec<P3>, bool)> {
+pub(super) fn exact_density(row: &Row, node: &Expr, sorted: &[f64]) -> Option<(Vec<P3>, bool)> {
     let Expr::Call(Func::RandAt, args) = node else { return None };
     let (Expr::Num(kind), Expr::Num(a), Expr::Num(b)) = (&args[0], &args[1], &args[2]) else { return None };
     let (lo, hi) = (sorted[0], sorted[sorted.len() - 1]);

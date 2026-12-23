@@ -457,6 +457,13 @@ pub fn diff(e: &Expr, var: &str) -> Result<Expr, String> {
                     let du = diff(u, var)?;
                     return Ok(div(du, mul(n.clone(), pow(e.clone(), sub(n.clone(), num(1.0))))));
                 }
+                // 分位・経験分布（文書 30 の DF1）: 式のある分布の分位は 1/密度、表から引くものは段か折れ線
+                (Func::RandAt, a) if a[1..].iter().any(|a| a.uses_var(var)) && crate::views::spread::is_stair(a) => {
+                    return match crate::views::spread::slope_of(a) {
+                        Some(slope) => Ok(mul(slope, diff(&a[4], var)?)),
+                        None => Err("標本・データの分位や経験分布は、細かく見ると段か折れ線なので微分できません（密度は、⚙ の見せ方「滑らかな密度」で見られます）".into()),
+                    };
+                }
                 (Func::Cbrt, [u]) => return diff(&call(Func::Surd, vec![u.clone(), num(3.0)]), var),
                 _ => {}
             }

@@ -2,16 +2,17 @@
 // 部品（.svelte）を読み込まないので、テストからも使える
 import type { PlotItem } from '../types'
 import { isMapRow } from '../imagePane.ts'
+import { isDataLatex, isSpreadShow } from './spreadLanes.ts'
 import { VIEW_NAMES } from './viewNames.ts'
 
 /** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能 */
 export const VIEW_FEATURES = [
   'random', 'data', 'evolve', 'steps', 'table', 'act', 'states', 'signal', 'frame', 'cells', 'family', 'grid', 'numbers', 'quotient',
-  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'sound', 'jumps',
+  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'spread', 'sound', 'jumps',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
-type Row = Pick<PlotItem, 'latex' | 'kind' | 'scene' | 'error' | 'param'>
+type Row = Pick<PlotItem, 'latex' | 'kind' | 'scene' | 'error' | 'param'> & { view?: PlotItem['view'] }
 
 /** 命令の名前 `\operatorname{act}` → 機能（誤りの行・まだ計算していない行でも ⚙ を出すため） */
 const NAMED = new Map(VIEW_NAMES.map((v) => [v.name, v.feature]))
@@ -39,6 +40,16 @@ export function isSequenceRow(item: Row): boolean {
   return !item.error && /（数列の点/.test(item.kind ?? '')
 }
 
+/** 分布の見せ方を選べる、乱数の入らない行か: 数の並び・有限集合・数列・その組（選んだ後の誤りの行も、選び直せるように） */
+function isDataRow(item: Row): boolean {
+  if (item.scene?.feature === 'spread') return true
+  if (item.error) return isSpreadShow(item.view?.show) && !item.latex.includes('\\sim')
+  if (item.scene?.feature === 'random') return false
+  const kind = item.kind ?? ''
+  // 数 2 つのスライダーの点 (A, B) は、並びの組ではない
+  return /数の並び（/.test(kind) || isSequenceRow(item) || (isDataLatex(item.latex) && !/^点(?!.*×)/.test(kind))
+}
+
 /** その機能の ⚙・欄を出す行か */
 export function hasFeature(item: Row, feature: ViewFeature): boolean {
   switch (feature) {
@@ -48,6 +59,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // 跳びの端の ○●（FV20）: 1 変数の関数の行（定義域つき・x = g(y) も）
     case 'jumps':
       return canJump(item)
+    // 分布の見せ方（文書 30 の DF1）: 乱数の入らないデータの行
+    case 'spread':
+      return isDataRow(item)
     // 写した先の小窓（FV14b）: 平面から平面への写像の行
     case 'imagepane':
       return isMapRow(item)
