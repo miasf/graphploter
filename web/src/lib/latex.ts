@@ -2228,15 +2228,19 @@ class Converter {
       // 頭は「変数 → \in → 括弧 1 組 → 区切り」の順に読む（文書 13 の RL0。#145）。括弧は [ ]・( )・\lbrack \rbrack・\left[ \right] など
       // どれでもよく、中の深さを数えるので、[0,1] の中のカンマで切らない。有限の端が開いていれば、範囲を集合で書いた頭 @exists(a∈(0,1]) にする
       // （文書 26 の SN2）。閉じた端・無限の端だけなら今までの @exists(a,0,1)・@exists(a,0,∞)、両端とも無限なら ℝ と同じ @exists(a)
-      const sym = name === 'exists' ? '∃' : name === 'nexists' ? '∄' : '∀'
-      const quant = name === 'nexists' ? 'exists' : name
+      // ただ 1 つ存在する ∃!x∈S は @unique（文書 31 の LF1）
+      const unique = name === 'exists' && this.toks[this.i] === '!'
+      if (unique) this.i++
+      const sym = unique ? '∃!' : name === 'exists' ? '∃' : name === 'nexists' ? '∄' : '∀'
+      const quant = unique ? 'unique' : name === 'nexists' ? 'exists' : name
       const not = name === 'nexists' ? ' ¬' : ''
       // 範囲がほかの集合（{0, 1, 2}・[0, 1] ∪ [2, 3]・ℤ・A）なら、集合を書いた頭 @exists(k∈⦃0,1,2⦄) にする（文書 26 の SN7）
       const usage = () => new LatexError(`${sym} の後には、${sym}a ∈ [0, 1], 中身 の形で変数と範囲と区切りを書いてください（範囲は [0, 1]・(0, 1] のような区間か、{0, 1, 2}・ℤ・A のような集合、区切りは「,」か「:」）`)
       // 部分集合を動く ∀C ⊂ P（文書 21 の RD14）は確かめられない
       const comma = this.toks.indexOf(',', this.i)
       if (this.toks.slice(this.i, comma < 0 ? undefined : comma).some((t) => SUBSET_COMMANDS.has(t))) throw new LatexError('部分集合を動く ∀・∃ は確かめられません')
-      const inAt = this.toks.indexOf('\\in', this.i)
+      const compared = comparedRange(this.toks, this.i)
+      const inAt = compared ? compared.at : this.toks.indexOf('\\in', this.i)
       if (inAt < 0) throw usage()
       // 名前を並べた ∃a,b∈[0,1] は、名前ごとの入れ子 @exists(a,0,1) @exists(b,0,1)（2026-12-08 の AB2a。入れ子は文書 13 の RL3 で描ける）
       const head = new Converter(this.toks.slice(this.i, inAt)).run().replace(/\s+/g, '')
@@ -2250,8 +2254,15 @@ class Converter {
       let span = ''
       const plain = (v: string) => v.replace(/[{}]/g, '')
       const heads = () => not + (pair ? ` @${quant}((${vs.map(plain).join(',')})${span}) ` : vs.map((v) => ` @${quant}(${plain(v)}${span}) `).join(''))
-      const setEnd = setRangeEnd(this.toks, inAt + 1, pair)
-      if (setEnd !== null) {
+      const setEnd = compared ? null : setRangeEnd(this.toks, inAt + 1, pair)
+      if (compared) {
+        // 範囲を不等式で書いた ∀ε>0・∃N≥1・∀h≠0（文書 31 の LF1）
+        if (pair) throw usage()
+        const edge = new Converter(this.toks.slice(inAt + 1, compared.end)).run().trim()
+        const whole = vs.every((v) => /^[i-nN]$/.test(v)) ? 'ℤ∩' : ''
+        span = compared.rel === '≠' ? `∈ℝ∖⦃${edge}⦄` : `∈${whole}${{ '>': `(${edge},∞)`, '≥': `[${edge},∞)`, '<': `(-∞,${edge})`, '≤': `(-∞,${edge}]` }[compared.rel]}`
+        this.i = compared.end
+      } else if (setEnd !== null) {
         // 項ごとに、所属 k ∈ S の右と同じ書き方で（× の右の {0, 1} を組 (0, 1) と読まない）
         const text = (part: Token[]) => {
           const set = new Converter(['k', '\\in', ...part]).run()
@@ -2290,7 +2301,7 @@ class Converter {
       } else if (this.i < this.toks.length) {
         // 区切りの無い形 ∃a∈[0,1] \left( 中身 \right)（括弧が行の終わりまでなら、括弧を外す）。空白 \, \quad だけの区切りも認める
         const body = bracketSpan(this.toks, this.i, ['('])
-        if (!body && !spaced) throw usage()
+        if (!body && !spaced && !QUANTIFIERS.has(sep)) throw usage()
         if (body && body.next === this.toks.length) {
           this.out += `${heads()}${new Converter(body.inner).run()} `
           this.i = body.next
@@ -5074,6 +5085,47 @@ function bracketSpan(toks: Token[], k: number, opens: Token[] = ['[', '(', '\\lb
   return null
 }
 
+/** 量化の記号 */
+const QUANTIFIERS = new Set(['\\forall', '\\exists', '\\nexists'])
+const COMPARISONS: Record<string, '>' | '≥' | '<' | '≤' | '≠'> = {
+  '>': '>', '\\gt': '>', '\\ge': '≥', '\\geq': '≥', '\\geqq': '≥', '\\geqslant': '≥',
+  '<': '<', '\\lt': '<', '\\le': '≤', '\\leq': '≤', '\\leqq': '≤', '\\leqslant': '≤', '\\ne': '≠', '\\neq': '≠',
+}
+
+/**
+ * 量化の頭が「変数 比較 端」（∀ε>0・∃N≥1）なら、比較の位置・向き・端の終わり。∈ が先に来れば null（文書 31 の LF1）。
+ * 端は、区切り（, :）・次の量化・文を包む括弧（中に関係か論理の記号がある \left(…\right)）の手前まで
+ */
+function comparedRange(toks: Token[], from: number): { at: number; rel: '>' | '≥' | '<' | '≤' | '≠'; end: number } | null {
+  let at = from
+  while (at < toks.length && !COMPARISONS[toks[at]]) {
+    if (toks[at] === '\\in' || QUANTIFIERS.has(toks[at]) || toks[at] === '\\left' || toks[at] === '(') return null
+    at++
+  }
+  if (at >= toks.length) return null
+  let end = at + 1
+  while (end < toks.length) {
+    const t = toks[end]
+    if (t === ',' || t === ':' || t === '\\colon' || t === ')' || t === '\\right' || QUANTIFIERS.has(t)) break
+    const span = bracketSpan(toks, end)
+    if (span) {
+      if (end > at + 1 && span.inner.some((x) => COMPARISONS[x] || STATEMENT_SIGNS.has(x) || QUANTIFIERS.has(x))) break
+      end = span.next
+    } else if (t === '{') {
+      let depth = 0
+      for (; end < toks.length; end++) {
+        if (toks[end] === '{') depth++
+        else if (toks[end] === '}' && --depth === 0) break
+      }
+      end++
+    } else end++
+  }
+  while (end > at + 1 && (SPACES.has(toks[end - 1]) || toks[end - 1] === '~')) end--
+  return end > at + 1 ? { at, rel: COMPARISONS[toks[at]], end } : null
+}
+/** 文にだけ出る記号（括弧が文を包んでいるかを見る） */
+const STATEMENT_SIGNS = new Set(['=', '\\in', '\\notin', '\\subset', '\\subseteq', '\\land', '\\lor', '\\wedge', '\\vee', '\\lnot', '\\neg', '\\Rightarrow', '\\implies', '\\iff', '\\Leftrightarrow', '\\mid', '\\equiv'])
+
 /** 集合の演算の記号（量化の範囲をどこまで読むか） */
 const RANGE_OPERATORS = new Set(['\\cup', '\\cap', '\\setminus', '\\smallsetminus', '\\backslash', '\\times', '\\triangle', '\\bigtriangleup'])
 
@@ -5109,6 +5161,9 @@ function setRangeEnd(toks: Token[], k: number, pair: boolean): { end: number; op
     } else if (t === '\\mathbb' || t === '\\overline') {
       if (t === '\\overline' || !['R', '{'].includes(toks[at + 1]) || (toks[at + 1] === '{' && toks[at + 2] !== 'R')) special = true
       at = group(at + 1)
+    } else if (t === '\\mathcal' && bracketSpan(toks, skip(group(at + 1)), ['('])) {
+      special = true
+      at = bracketSpan(toks, skip(group(at + 1)), ['('])!.next
     } else if (/^[A-Za-z]$/.test(t) || t === '\\emptyset' || t === '\\varnothing' || isNameCommand(t.slice(1))) {
       special = true
       at++
