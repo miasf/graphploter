@@ -479,12 +479,27 @@ impl Reader<'_> {
             timing::Resumed::Done(c) | timing::Resumed::Paused(c) => c,
             timing::Resumed::Continue(c) => c.unwrap_or_else(|| Rc::new(Cwt::new(&signal.now, 2f64.powf(y1).min(signal.now.values.len() as f64 * signal.now.dt)))),
         });
+        // 1 マスより短い出来事・細い線も消えないように、マスが受け持つ時刻と周波数の中のいちばん強い所を取る
+        let wide = (x1 - x0) / columns as f64;
+        let inside = |t: f64, least: f64| {
+            let n = (wide / least).ceil().max(1.0) as usize;
+            (0..n).map(move |i| t + ((i as f64 + 0.5) / n as f64 - 0.5) * wide)
+        };
         let (data, ready) = lines(&key, total, |k| match map {
             Map::Stft => {
-                stft.look(&signal.now, times[k]);
-                ys.iter().map(|y| stft.amplitude(y * unit) as f32).collect()
+                let mut best = vec![0.0f32; rows];
+                for t in inside(times[k], 0.5 * width) {
+                    stft.look(&signal.now, t);
+                    best.iter_mut().zip(&ys).for_each(|(b, y)| *b = b.max(stft.strongest(y * unit, finest) as f32));
+                }
+                best
             }
-            Map::Cwt => cwt.as_ref().map(|c| c.row(wavelet, 2f64.powf(ys[k]), &times)).unwrap_or_default().into_iter().map(|v| v as f32).collect(),
+            Map::Cwt => {
+                let s = 2f64.powf(ys[k]);
+                let all: Vec<f64> = times.iter().flat_map(|t| inside(*t, s)).collect();
+                let found = cwt.as_ref().map(|c| c.row(wavelet, s, &all)).unwrap_or_default();
+                found.chunks((all.len() / columns).max(1)).map(|c| c.iter().fold(0.0f64, |m, v| m.max(*v)) as f32).collect()
+            }
         });
         if let Some(c) = &cwt {
             timing::save(&tool, c.clone(), true);
@@ -742,7 +757,8 @@ impl Reader<'_> {
             let xs: Vec<f64> = steps(y0 * unit, y1 * unit).collect();
             let mut st = Stft::new(s, window, width, (y1 - y0) * unit / GRAPH as f64);
             st.look(s, t);
-            let ys = xs.iter().map(|f| st.amplitude(*f)).collect();
+            let step = xs[1] - xs[0];
+            let ys = xs.iter().map(|f| st.strongest(*f, step)).collect();
             scene.graphs.push(MiniSeries { title: "その時のスペクトル（横は周波数）".into(), xs, series: vec![Series { name: "大きさ".into(), ys }], log: [false, false], follow: Follow::At(y * unit) });
         }
     }
@@ -1031,9 +1047,12 @@ fn agree(s: &Signal, t: &Signal, width: f64, (x0, x1): (f64, f64), (f0, f1): (f6
         b.look(&t, at);
         for j in 0..=96 {
             let f = f0 + (f1 - f0) * f64::from(j) / 96.0;
-            let (p, q) = (a.amplitude(f), b.amplitude(f));
+            // 片方の線が、もう片方では同じ所の近くに無いか（刻みの違いで、境の線がどちらに入るかの差は見ない）
+            let (p, q) = (a.strongest(f, finest), b.strongest(f, finest));
+            let near = finest + 0.5 / width;
+            let (near_p, near_q) = (a.strongest(f, near), b.strongest(f, near));
             top = top.max(p).max(q);
-            off = off.max((p - q).abs());
+            off = off.max(p - near_q).max(q - near_p);
         }
     }
     off <= 0.02 * top

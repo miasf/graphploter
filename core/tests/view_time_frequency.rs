@@ -105,7 +105,7 @@ fn decibels_from_the_peak_or_from_one() {
     assert_eq!((max.cell_style.range, max.cell_style.unit), (Some((-60.0, 0.0)), " dB"));
     // 暗い所は −60 dB で切る
     assert!(column(&max, 4.0).iter().all(|v| v[1] >= -60.0));
-    says(&max, "0 dB は図の中でいちばん強い所（大きさ 9.9");
+    says(&max, "0 dB は図の中でいちばん強い所（大きさ 10");
     let one = s.set("tfZero", "one").set("tfFloor", 40).over(0);
     near(at(&one, 2.0), 20.0, 0.05);
     near(at(&one, 6.0), 0.0, 0.1);
@@ -265,6 +265,21 @@ fn the_chosen_moment_is_shown() {
         assert_eq!(s.handles[0].at, [t, 4.0, 0.0]);
         assert_eq!(s.handles[0].write[..2], [Write::Setting("tfT".into()), Write::Setting("tfF".into())]);
         assert_eq!(s.cell_style.pick, Some(["tfT".into(), "tfF".into()]));
+    }
+}
+
+#[test]
+fn thin_lines_and_short_clicks_survive() {
+    // 1 マスが周波数 6 ほど・窓の線の幅が 0.5: 線は消えず、高さも 1
+    let s = sheet(&["y= sin (2 pi *440x)"], [0.0, 8.0], [0.0, 3.0]).set("tfMap", "stft").set("tfUnit", 500).set("tfWidth", 4).set("tfScale", "linear").over(0);
+    near(top(&s, 4.0).0 * 500.0, 440.0, 500.0 * pixel(&s));
+    near(top(&s, 4.0).1, 1.0, 0.02);
+    near(s.graphs[1].series[0].ys.iter().fold(0.0, |m: f64, v| m.max(*v)), 1.0, 0.02);
+    // 1 列の幅 0.083 より短い 0.01 の窓・尺度でも、時刻 3.02 だけの短い音が出る
+    let click = "y=e^(-(1000(x-3.02))^(2))";
+    for (map, y) in [("stft", [0.0, 100.0]), ("cwt", [-12.0, 0.0])] {
+        let s = sheet(&[click], [0.0, 20.0], y).set("tfMap", map).set("tfWidth", 0.01).set("tfWave", "mexican").over(0);
+        assert!(top(&s, 3.02).1 > -1.0, "{map}: {:?}", top(&s, 3.02));
     }
 }
 

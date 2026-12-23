@@ -198,6 +198,13 @@ impl Stft {
         // 2 乗で減らすと、山は 0 の上（と 1/2dt の上）に 1 つだけ残る
         v * (1.0 + (gap * self.width / self.window.reach()).min(1.0).powi(2))
     }
+
+    /// `f` を真ん中にした幅 `wide` の周波数の中の、いちばん大きい波の大きさ（図の 1 マスより細い線も、消えずに本当の高さで出るように）
+    pub fn strongest(&self, f: f64, wide: f64) -> f64 {
+        let unit = 1.0 / (self.now.len() as f64 * self.dt);
+        let (from, to) = (((f - 0.5 * wide) / unit).ceil() as i64, ((f + 0.5 * wide) / unit).floor() as i64);
+        (from..=to).map(|k| self.amplitude(k as f64 * unit)).fold(self.amplitude(f), f64::max)
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -525,6 +532,11 @@ mod tests {
             let edge = 5.0 + 0.5 * window.frequency_share() / 4.0;
             assert!((st.amplitude(edge) - 1.5).abs() < 0.08, "{window:?}: {}", st.amplitude(edge));
         }
+        // 読み取る間隔が線より粗くても、マスの中の山は残る
+        let s = wave(4000, 0.01, |t| 3.0 * (TAU * 5.0 * t).sin());
+        let mut st = Stft::new(&s, Window::Hann, 20.0, 2.0);
+        st.look(&s, 20.0);
+        assert!(st.amplitude(4.4) < 0.01 && (st.strongest(4.4, 2.0) - 3.0).abs() < 0.03 && st.strongest(2.4, 2.0) < 0.01);
         let c = wave(1000, 0.01, |_| -2.0);
         let mut st = Stft::new(&c, Window::Hann, 1.0, 0.1);
         st.look(&c, 5.0);
