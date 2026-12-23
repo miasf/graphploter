@@ -81,12 +81,58 @@ fn complements_and_singletons_first() {
     assert!(k.contains("(−∞, 0) ∪ [1, 2) ∪ (2, ∞)"), "{k}");
 }
 
-/// 平面・複素数の集合の閉包・境界への所属
+/// 平面・複素数・空間の集合の閉包・境界・内部・外部への所属（#388）
 #[test]
-#[ignore = "#388: 平面・複素数の集合の閉包・境界・内部に、点が入るかを決める"]
 fn closures_in_the_plane_contain_points() {
-    let s = Sets::new().def("A=⦃(x,y)∣x^(2)+y^(2)<1⦄").def("B=⦃z∣(z∈ℂ)∧(1<abs(z)<2)⦄").set("line=true");
-    for (row, want) in [("(1,0)∈conj(A)", "真"), ("(1,0)∈∂A", "真"), ("(0,0)∈∂A", "偽"), ("2∈conj(B)", "真")] {
-        assert!(s.shape(row).kind.contains(want), "{row}");
+    #[track_caller]
+    fn all(s: &Sets, rows: &[(&str, bool)]) {
+        for (row, want) in rows {
+            let k = s.shape(row).kind;
+            assert!(k.contains(if *want { "（真）" } else { "（偽）" }), "{row}: {k}");
+        }
     }
+    let s = Sets::new().def("A=⦃(x,y)∣x^(2)+y^(2)<1⦄").def("B=⦃z∣(z∈ℂ)∧(1<abs(z)<2)⦄").set("line=true");
+    all(&s, &[("(1,0)∈conj(A)", true), ("(1,0)∈∂A", true), ("(0,0)∈∂A", false), ("2∈conj(B)", true)]);
+    all(&s, &[("(1,0)∈A", false), ("(2,0)∈conj(A)", false), ("(1,0)∉∂A", false), ("(3/5,4/5)∈∂A", true), ("(1/sqrt(2),1/sqrt(2))∈∂A", true)]);
+    all(&s, &[("(1,0)∈A^(°)", false), ("(1/2,0)∈A^(°)", true), ("(1,0)∈@ext(A)", false), ("(2,0)∈@ext(A)", true)]);
+    all(&s, &[("i∈∂B", true), ("3/2∈∂B", false), ("0∈conj(B)", false)]);
+    // かど・円から除いた点と線・入れ子
+    let s = Sets::new()
+        .def("Q=⦃(x,y)∣(0<x)∧(0<y)⦄")
+        .def("D=⦃(x,y)∣(x^(2)+y^(2)≤1)∧(y≠0)⦄")
+        .def("C=⦃(x,y)∣x^(2)+y^(2)=1⦄")
+        .def("T=⦃(x,y)∣(0<y)∧(y<x)∧(x+y<3)⦄")
+        .set("line=true");
+    all(&s, &[("(0,0)∈conj(Q)", true), ("(0,0)∈∂Q", true), ("(-1,0)∈conj(Q)", false), ("(0,-1)∈∂Q", false), ("(0,2)∈∂Q", true)]);
+    all(&s, &[("(1/2,0)∈D", false), ("(1/2,0)∈∂D", true), ("(1/2,0)∈@interior(conj(D))", true), ("(1/2,0)∈D^(°)", false)]);
+    all(&s, &[("(1,0)∈∂C", true), ("(1,0)∈C^(°)", false), ("(1,0)∈conj(C)", true), ("(0,0)∈∂C", false)]);
+    all(&s, &[("(0,0)∈∂T", true), ("(3,0)∈∂T", true), ("(4,0)∈conj(T)", false), ("(3/2,3/2)∈conj(T)", true)]);
+    // 3 本の線が 1 点で交わる: 6 つの扇のうち 1 つおき
+    let s = Sets::new().def("W=⦃(x,y)∣0<x y (x-y)⦄").def("V=⦃(x,y)∣(0<x)∧(0<y)∧(y<x)⦄").def("P=⦃(0,0),(1,2)⦄").set("line=true");
+    all(&s, &[("(0,0)∈∂V", true), ("(0,0)∈conj(V)", true), ("(-1,-1)∈conj(V)", false), ("(1,2)∈∂P", true), ("(1,2)∈P^(°)", false), ("(1,1)∈conj(P)", false)]);
+    // 自分と交わる点・尖った点・接する線は決めない
+    let s = s.def("U=⦃(x,y)∣(0<y)∧(y<x^(2))⦄");
+    for row in ["(0,0)∈∂W", "(0,0)∈conj(U)"] {
+        let k = s.shape(row).kind;
+        assert!(k.contains("決められません"), "{row}: {k}");
+    }
+    // 空間
+    let s = Sets::new().def("S=⦃(x,y,z)∣(x^(2)+y^(2)+z^(2)<4)∧(0≤z)⦄").set("line=true");
+    all(&s, &[("(0,0,2)∈∂S", true), ("(0,0,2)∈conj(S)", true), ("(2,0,0)∈conj(S)", true), ("(0,0,0)∈S^(°)", false), ("(0,0,1)∈S^(°)", true), ("(0,0,-1)∈conj(S)", false)]);
+}
+
+/// 区間の直積の定義 `L=[0,1]×[0,2)`・`L=[0,1]^2`（画面は括弧に入れて送る）も、名前の付いた集合（前は「定義されていません」）
+#[test]
+fn products_of_intervals_can_be_named() {
+    for (d, edge) in [("L=([0,1]×[0,2))", false), ("L=([0,1]×[0,2])", true), ("L=((0,1]×[0,2])", true)] {
+        let s = Sets::new().def(d).set("line=true");
+        for (row, want) in [("(1/2,2)∈L", edge), ("(1/2,2)∈∂L", true), ("(1/2,2)∈conj(L)", true), ("(1/2,1)∈L^(°)", true), ("(1,2)∈∂L", true), ("(3,1)∈conj(L)", false)] {
+            let k = s.shape(row).kind;
+            assert!(k.contains(if want { "（真）" } else { "（偽）" }), "{d} {row}: {k}");
+        }
+        assert!(s.shape("∂L").solid > 5.9, "{d}");
+        assert!(s.shape("L").area > 1.9, "{d}");
+    }
+    let s = Sets::new().def("K=([0,1]×[0,1]×[0,1])").set("line=true");
+    assert!(s.shape("(1,1/2,1/2)∈∂K").kind.contains("（真）"));
 }

@@ -9,6 +9,8 @@
 //!
 //! 真偽は 3 つ目の「決められない」を持って「かつ・または・でない」を計算するので、片方だけで決まるときは答えが出る
 
+mod near;
+
 use crate::eval::{Params, Program};
 use crate::exact::num::{self, Int, Rat};
 use crate::exact::term::{Atom, Term};
@@ -383,6 +385,12 @@ impl Judge<'_> {
                 None => self.formula(&self.condition(p, s)?, depth + 1),
             },
             SetE::Product(parts) if self.same_size(p, s) => self.product(p, parts, depth),
+            // 平面・空間の集合の位相の演算は、点の近くの様子から（#388）。数直線の集合は [`crate::logic::member`] が区間と点に直す
+            SetE::Boundary(_) | SetE::Closure(_) | SetE::Interior(_) | SetE::Exterior(_)
+                if matches!(crate::logic::arity(s, &lookup), Ok(2..=4)) && self.same_size(p, s) =>
+            {
+                self.near(p, s)
+            }
             // 複素数の像 {f(z) ∣ z ∈ A} は、f(z) = p の解ごとに（文書 26 の SN19）
             SetE::Builder { cond, .. } => {
                 if let Some((conds, complete)) = crate::views::complex_sets::preimages(p, cond, self.params) {

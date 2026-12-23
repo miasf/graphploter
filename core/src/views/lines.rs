@@ -1081,12 +1081,18 @@ fn written_dims(s: &SetE) -> Option<usize> {
     }
 }
 
+/// 括弧の中が、集合の記号の無い区間の直積 `([0,1]×[0,2))` か。角括弧の無い `((1,2)×(3,4))` は、ベクトルの外積と同じ字なので数えない
+fn boxed(right: &str) -> bool {
+    let Some(inner) = right.strip_prefix('(').and_then(|r| r.strip_suffix(')')).filter(|r| r.contains('×') && r.contains(['[', ']'])) else { return false };
+    matches!(crate::parser::parse_set(inner, &[]), Ok(SetE::Product(v)) if v.iter().all(|p| matches!(p, SetE::Interval { .. })))
+}
+
 /// 新しい行の印のある定義の行（`A=(⦃1,2,3⦄)`・`A=⦃x∣x∈([0,1])⦄`。`latex.ts` の `latexToSetText`）と、それを使う要素ごとの計算の定義 `B=A+1`
 pub fn claim(line: &str, known: &Known) -> Option<Claim> {
     let (left, right) = line.split_once('=')?;
     let right = right.trim();
     // 全部の行で呼ばれるので、字の並びで早く返す
-    let form = right.starts_with("(") && right.ends_with(')') && right.contains(|c| LOGIC_CHARS.contains(c)) || right.starts_with("⦃x∣x∈(") && right.ends_with(")⦄");
+    let form = right.starts_with("(") && right.ends_with(')') && (right.contains(|c| LOGIC_CHARS.contains(c)) || boxed(right)) || right.starts_with("⦃x∣x∈(") && right.ends_with(")⦄");
     let uses = !known.claims.is_empty() && !right.contains(|c| LOGIC_CHARS.contains(c));
     if !form && !uses {
         return None;
