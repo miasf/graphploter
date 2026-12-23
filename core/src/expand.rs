@@ -448,6 +448,12 @@ pub fn definable(name: &str) -> bool {
         || name.is_empty())
 }
 
+/// 関数の名前にできるか: [`definable`] に加えて、`u(x) = …`・`v(t) = …`・`w(x) = …` の頭も（文書 30 の NX2。括弧の無い u・v・w は、
+/// 今までどおり媒介変数・座標）
+pub fn callable(name: &str) -> bool {
+    definable(name) || matches!(name, "u" | "v" | "w")
+}
+
 impl Defs {
     /// 式の一覧の行（`\n` 区切り）から、定義の行を集める。定義でない行・誤りのある行は無視する
     /// （誤りは、その行を描くときに出る）。`params` にある名前（スライダー）は定義にしない（`a(x+1)` は今までどおり積）
@@ -463,7 +469,7 @@ impl Defs {
         // 集合の計算 A+B・dom f・距離 d(p,A) は、集合の名前 1 つに包んでから読む（文書 26 の SN18）
         let kept = {
             let _families = crate::views::families::scope(&views, &[]);
-            crate::views::setmath::definitions(crate::views::topology::definitions(views.leave(&lines), params), &views, params)
+            crate::views::setmath::definitions(crate::views::topology::definitions(crate::views::numbers::relations(views.leave(&lines), params), params), &views, params)
         };
         let lines: Vec<&str> = kept.iter().map(String::as_str).collect();
         // 矢印の書き方の行 `@arrow f = ⦃…⦄` は、頭を外した集合の定義（文書 13 の RL2）
@@ -486,7 +492,7 @@ impl Defs {
         let mut repeated: Vec<String> = Vec::new();
         for (k, line) in lines.iter().enumerate() {
             if let Some((name, args)) = definition_head(line) {
-                if definable(&name) && !params.contains_key(&name) {
+                if callable(&name) && !params.contains_key(&name) {
                     match heads.iter().find(|h| h.1 == name) {
                         None => heads.push((k, name, args)),
                         // 同じ文をもう 1 度書いた行は、定義の行のまま
@@ -840,6 +846,11 @@ impl Defs {
 
     pub fn seq(&self, name: &str) -> Option<&Seq> {
         self.seqs.get(name)
+    }
+
+    /// 数列の定義が 1 つでもあるか
+    pub(crate) fn has_sequences(&self) -> bool {
+        !self.seqs.is_empty()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -2017,7 +2028,7 @@ pub(crate) fn set_def_written(name: &str) -> Option<crate::parser::SetE> {
         return Some(s);
     }
     // 定義の中の、漸化式の段 C_k（文書 26 の SN17）は、使う所で番号を値にする
-    defined_set(name).map(|s| crate::views::limits::open(crate::views::recursion::settled(s)))
+    defined_set(name).map(|s| crate::views::terms::open(crate::views::limits::open(crate::views::recursion::settled(s))))
 }
 
 fn defined_set(name: &str) -> Option<crate::parser::SetE> {
@@ -2962,6 +2973,16 @@ impl<'a> Expander<'a> {
         v.map(Some)
     }
 
+    /// 組の成分の値。関数 u(x) を定義していても、曲面 (u, v, u+v) の括弧の無い u・v は媒介変数（文書 30 の NX2）
+    fn component_value(&mut self, e: &Expr) -> Result<Expr, String> {
+        let own = |n: &str| matches!(n, "u" | "v" | "w") && matches!(self.defs.get(n), Some(Def::Function { .. }));
+        if !["u", "v", "w"].iter().any(|n| own(n) && e.uses_var(n)) {
+            return self.scalar(e);
+        }
+        let held = e.substitute(&|n| own(n).then(|| Expr::Var(format!("#{n}"))));
+        Ok(self.scalar(&held)?.substitute(&|n| n.strip_prefix('#').filter(|n| matches!(*n, "u" | "v" | "w")).map(|n| Expr::Var(n.into()))))
+    }
+
     /// 定義の中身を開いた値（[`Expander::def_value`]）
     fn opened(&mut self, name: &str, def: Def) -> Result<Val, String> {
         Ok(match def {
@@ -3228,7 +3249,7 @@ impl<'a> Expander<'a> {
                 }
                 Val::S(Expr::Call(*f, out))
             }
-            Expr::Tuple(items) => Val::S(Expr::Tuple(items.iter().map(|a| self.scalar(a)).collect::<Result<_, _>>()?)),
+            Expr::Tuple(items) => Val::S(Expr::Tuple(items.iter().map(|a| self.component_value(a)).collect::<Result<_, _>>()?)),
             Expr::List(items, ..) if items.iter().any(is_ellipsis) => Val::S(self.arithmetic_list(items)?),
             Expr::List(items, from) => Val::S(Expr::List(items.iter().map(|a| self.scalar(a)).collect::<Result<_, _>>()?, from.clone())),
             // 添字の付いた特殊関数 T_7(x)・1 文字の名前の特殊関数 W(x)（文書 21 の RD2）
@@ -4221,7 +4242,7 @@ impl<'a> Expander<'a> {
     }
 
     /// 添字の値の組 `vals` が条件を満たすか（[`Self::keep_satisfying`]）
-    fn satisfies(&mut self, vars: &[String], cond: &crate::parser::Formula, vals: &[f64]) -> Result<bool, String> {
+    pub(crate) fn satisfies(&mut self, vars: &[String], cond: &crate::parser::Formula, vals: &[f64]) -> Result<bool, String> {
         use crate::logic::{Lit, Op};
         let what = "Σ・Π の条件";
         let lookup = |n: &str| set_def(n);

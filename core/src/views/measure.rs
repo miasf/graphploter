@@ -124,7 +124,7 @@ fn taken(x: &mut Expander, args: &[Expr]) -> Option<Result<Val, String>> {
 
 /// 命令の計算（値の欄・厳密値の欄・絵の行が同じものを使う）
 fn mass(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Mass, String> {
-    let set = lebesgue::named(args.last().and_then(set_of).ok_or("内部エラー: 集合の引数の形")?);
+    let set = super::terms::open(lebesgue::named(args.last().and_then(set_of).ok_or("内部エラー: 集合の引数の形")?));
     let measured = |x: &mut Expander, dim: Option<usize>, what: &str| -> Result<Mass, String> {
         let k = Meter { x }.arity(&set)?;
         match dim {
@@ -180,6 +180,17 @@ fn mass(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Mass, String> {
         _ => {
             // |A|: 有限集合なら個数、ほかは長さ・面積・体積
             let finite = crate::relation::enumerate(&sets::opened(&set, x.params), x.params).is_some();
+            // 条件で決めた集合 {(a,b) ∈ F×F ∣ a+b = 4} も、有限個に決まれば個数（面積 0 とは答えない）
+            if !finite {
+                if let Some(n) = super::set_of_sets::finite_count(&set) {
+                    return Ok(Mass { expr: Expr::Num(n), value: n, exact: true, notes: vec!["有限集合なので、個数".into()] });
+                }
+                // 整数の点の集合は、いつも個数（無限個なら ∞）
+                if let Some(n) = super::set_of_sets::whole_count(&set) {
+                    let n = n?;
+                    return Ok(Mass { expr: Expr::Num(n), value: n, exact: true, notes: vec!["整数の点が無限個あるので、個数は ∞".into()] });
+                }
+            }
             if finite {
                 let mut m = measure_of(x, &Measure::of(Kind::Count, 0), &set)?;
                 m.notes.push("有限集合なので、個数".into());

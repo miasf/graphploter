@@ -19,6 +19,7 @@ use crate::scene::{Layer, Role, Scene, BREAK, P3};
 
 pub(crate) mod grow;
 pub(super) mod scaled;
+pub(crate) use scaled::relations;
 
 const NAMES: [&str; 3] = ["x", "y", "z"];
 /// 点の印（8 px）どうしが近すぎる間隔 [px]。これより詰まった点は、点の集まりの小さい印に、線は細くする

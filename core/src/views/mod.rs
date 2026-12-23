@@ -75,6 +75,7 @@ pub mod signal;
 pub mod states;
 pub mod steps;
 pub mod table;
+pub(crate) mod terms;
 pub(crate) mod topology;
 
 // ---------------------------------------------------------------------------

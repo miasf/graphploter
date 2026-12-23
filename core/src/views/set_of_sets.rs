@@ -14,7 +14,7 @@ use std::rc::Rc;
 use super::setmath::{Num, Seg};
 use super::{Claim, Known, Row, Shaped};
 use crate::expand::{Expander, Val};
-use crate::parser::{Expr, SetE};
+use crate::parser::{Expr, Formula, SetE};
 use crate::scene::Scene;
 
 mod draw;
@@ -344,8 +344,11 @@ fn solved(s: &SetE) -> Option<Vec<Item>> {
             v.clone()
         }
     };
-    let found = super::setmath::solved(cond, &var).ok().flatten().filter(|l| l.complete)?;
-    let values = found.spans.iter().map(|s| Seg::of_span(s).as_point().cloned()).collect::<Option<Vec<Num>>>()?;
+    let points = |l: crate::line_set::LineSet| l.spans.iter().map(|s| Seg::of_span(s).as_point().cloned()).collect::<Option<Vec<Num>>>();
+    let values = match super::setmath::solved(cond, &var).ok().flatten().filter(|l| l.complete).and_then(points) {
+        Some(v) => v,
+        None => integers(cond, std::slice::from_ref(&var))?.into_iter().filter_map(|v| v.first().copied()).map(Num::of).collect(),
+    };
     let at = |v: &Num| {
         let e = crate::expand::expand(&point.substitute(&|n: &str| (n == var).then(|| v.expr())), &sliders).ok()?;
         crate::logic::components(&e).iter().map(super::setmath::number).collect::<Option<Vec<_>>>().map(Item::Point)
@@ -353,9 +356,199 @@ fn solved(s: &SetE) -> Option<Vec<Item>> {
     values.iter().map(at).collect()
 }
 
+/// 整数の点の集合
+enum Whole {
+    /// 有限個
+    Points(Vec<Vec<f64>>),
+    /// 無限個（どこまで遠くへ行っても入る箱がある）
+    Infinite,
+    /// 決められない（無限個かもしれない・範囲が広すぎる・時間が足りない）
+    Unknown,
+}
+
+/// [`whole_points`] が有限個と分かるときの点
+fn integers(cond: &Formula, vars: &[String]) -> Option<Vec<Vec<f64>>> {
+    if let Whole::Points(p) = whole_points(cond, vars)? { Some(p) } else { None }
+}
+
+/// 整数の点の集合 {(x, y) ∈ ℤ² ∣ 条件} の個数（無限個なら ∞、決められなければ誤り、整数の点の集合でなければ None）
+pub(super) fn whole_count(s: &SetE) -> Option<Result<f64, String>> {
+    let mut s = super::terms::open(s.clone());
+    for _ in 0..32 {
+        let SetE::Named(n) = &s else { break };
+        s = crate::expand::set_def(n)?;
+    }
+    let SetE::Builder { point, cond } = &s else { return None };
+    let vars: Vec<String> = crate::bound::distinct_names(point)?.into_iter().map(String::from).collect();
+    Some(match whole_points(cond, &vars)? {
+        Whole::Points(p) => Ok(p.len() as f64),
+        Whole::Infinite => Ok(f64::INFINITY),
+        Whole::Unknown => Err("整数の点の個数を決められません（無限個あるか、範囲が広すぎます）".into()),
+    })
+}
+
+/// 整数の条件 {n ∈ ℤ ∣ n² < 10}・{(x, y) ∈ ℤ² ∣ x² + y² ≤ 4} に入る点の全部。整数という条件を外した式を、箱の上の区間演算で調べ、
+/// 入らないと言える箱を捨てながら半分に割っていき、残った整数の点を 1 つずつ条件で確かめる。整数の条件でなければ None
+fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
+    use crate::interval::{Interval, Range};
+    use crate::logic::Op;
+    const FAR: f64 = 1048576.0;
+    /// 残す点の数と時間 [ms] の限り（超えたら答えない）
+    const MOST: usize = 50_000;
+    const TIME: f64 = 1500.0;
+    let point = if let [v] = vars { Expr::Var(v.clone()) } else { Expr::Tuple(vars.iter().map(|v| Expr::Var(v.clone())).collect()) };
+    let mut parts = Vec::new();
+    crate::relation::conjuncts(cond, &mut parts);
+    let whole = |s: &SetE| matches!(s, SetE::Numbers('ℤ' | 'ℕ'));
+    let mut integral = vec![false; vars.len()];
+    let mut rest = Vec::new();
+    for f in &parts {
+        match f {
+            Formula::In(p, SetE::Product(v)) if *p == point && v.len() == vars.len() && v.iter().all(whole) => integral.fill(true),
+            Formula::In(Expr::Var(n), s) if whole(s) && vars.contains(n) => integral[vars.iter().position(|v| v == n)?] = true,
+            f => rest.push(f.clone()),
+        }
+    }
+    if integral.contains(&false) {
+        return None;
+    }
+    // ℕ は 1 から（式の条件に足し、調べる箱も 1 から始める）
+    let mut natural = vec![false; vars.len()];
+    let at_least_one = |v: &String| Formula::Chain(crate::parser::Chain { exprs: vec![Expr::Var(v.clone()), Expr::Num(1.0)], rels: vec![crate::parser::Rel::Ge], pos: vec![0, 0] });
+    for f in &parts {
+        match f {
+            Formula::In(p, SetE::Product(v)) if *p == point => {
+                v.iter().enumerate().filter(|(_, s)| matches!(s, SetE::Numbers('ℕ'))).for_each(|(k, _)| natural[k] = true);
+            }
+            Formula::In(Expr::Var(n), SetE::Numbers('ℕ')) => vars.iter().position(|v| v == n).into_iter().for_each(|k| natural[k] = true),
+            _ => {}
+        }
+    }
+    rest.extend(vars.iter().zip(&natural).filter(|p| *p.1).map(|p| at_least_one(p.0)));
+    let rest = Formula::And(rest);
+    let params = crate::expand::sliders();
+    let names: Vec<&str> = vars.iter().map(String::as_str).collect();
+    let clauses = crate::logic::clauses(&rest, vars, &crate::expand::set_def).ok()?;
+    let mut tests = Vec::new();
+    for c in &clauses {
+        let mut lits = Vec::new();
+        for l in c {
+            let gap = Expr::Bin(crate::parser::BinOp::Sub, Box::new(l.l.clone()), Box::new(l.r.clone()));
+            let gap = crate::expand::expand(&gap, &params).ok()?;
+            lits.push((crate::eval::Program::compile_with(&gap, &names, &params).ok()?, l.op));
+        }
+        tests.push(lits);
+    }
+    // 箱の中に入る点があるかもしれないか
+    let may = |b: &[Interval]| {
+        tests.iter().any(|c| {
+            c.iter().all(|(p, op)| match (p.eval_interval(b), op) {
+                (Range::Unknown, _) | (_, Op::Ne) => true,
+                (Range::Known(i), Op::Lt | Op::Le) => i.lo <= 0.0,
+                (Range::Known(i), Op::Eq) => i.lo <= 0.0 && i.hi >= 0.0,
+            })
+        })
+    };
+    // 箱の中の点が全部入るか
+    let all = |b: &[Interval]| {
+        tests.iter().any(|c| {
+            c.iter().all(|(p, op)| match (p.eval_interval(b), op) {
+                (Range::Known(i), Op::Lt) => i.hi < 0.0,
+                (Range::Known(i), Op::Le) => i.hi <= 0.0,
+                (Range::Known(i), Op::Ne) => i.lo > 0.0 || i.hi < 0.0,
+                _ => false,
+            })
+        })
+    };
+    // 外側: 座標 1 つが遠く、ほかは何でもよい所
+    let any: Vec<Interval> = natural.iter().map(|n| Interval::new(if *n { 1.0 } else { -1e150 }, 1e150)).collect();
+    let mut unknown = false;
+    for k in 0..vars.len() {
+        for far in [Interval::new(FAR, 1e150), Interval::new(-1e150, -FAR)] {
+            if natural[k] && far.hi < 0.0 {
+                continue;
+            }
+            let mut b = any.clone();
+            b[k] = far;
+            if may(&b) {
+                // 遠くの箱（ほかの座標は、原点の近くのどれか 1 点か、同じ側の遠く）が丸ごと入れば、無限個
+                let near = [-2.0, -1.0, 0.0, 1.0, 2.0].map(|v| Interval::new(v, v));
+                let endless = near.iter().chain([&far]).any(|o| {
+                    let mut c = vec![*o; vars.len()];
+                    c[k] = far;
+                    all(&c)
+                });
+                if endless {
+                    return Some(Whole::Infinite);
+                }
+                unknown = true;
+            }
+        }
+    }
+    if unknown {
+        return Some(Whole::Unknown);
+    }
+    let start = crate::timing::now_ms();
+    let (mut stack, mut near, mut seen) = (vec![natural.iter().map(|n| (if *n { 1.0 } else { -FAR }, FAR)).collect::<Vec<_>>()], Vec::new(), 0usize);
+    while let Some(b) = stack.pop() {
+        seen += 1;
+        if near.len() > MOST || (seen % 256 == 0 && crate::timing::now_ms() - start > TIME) {
+            return Some(Whole::Unknown);
+        }
+        if !may(&b.iter().map(|(l, h)| Interval::new(*l, *h)).collect::<Vec<_>>()) {
+            continue;
+        }
+        let (k, width) = b.iter().map(|(l, h)| h - l).enumerate().fold((0, -1.0), |a, c| if c.1 > a.1 { c } else { a });
+        if width == 0.0 {
+            near.push(b.iter().map(|p| p.0).collect::<Vec<f64>>());
+            continue;
+        }
+        // 端が整数の箱を、重ならない 2 つに
+        let half = ((b[k].0 + b[k].1) / 2.0).floor();
+        let (mut lower, mut upper) = (b.clone(), b);
+        lower[k].1 = half;
+        upper[k].0 = half + 1.0;
+        stack.push(lower);
+        stack.push(upper);
+    }
+    near.sort_by(|a, b| a.iter().zip(b).map(|(a, b)| a.total_cmp(b)).find(|o| o.is_ne()).unwrap_or(std::cmp::Ordering::Equal));
+    let defs = crate::expand::current_defs();
+    let mut x = Expander::new(&defs, &params);
+    let mut found = Vec::new();
+    for (k, v) in near.into_iter().enumerate() {
+        if k % 256 == 255 && crate::timing::now_ms() - start > 2.0 * TIME {
+            return Some(Whole::Unknown);
+        }
+        if x.satisfies(vars, &rest, &v).ok()? {
+            found.push(v);
+        }
+    }
+    Some(Whole::Points(found))
+}
+
 /// 数の有限集合の値の式（有限個に決まらなければ None）
 pub(super) fn finite_values(s: &SetE) -> Option<Vec<Expr>> {
     plain(s).ok()?.items()?.iter().map(|i| if let Item::Point(p) = i { Some(p.first()?.expr()).filter(|_| p.len() == 1) } else { None }).collect()
+}
+
+/// 有限集合の直積から、条件で選んだ点
+fn chosen(s: &SetE, params: &crate::eval::Params) -> Option<Vec<Vec<f64>>> {
+    let mut s = s.clone();
+    for _ in 0..32 {
+        let SetE::Named(n) = &s else { break };
+        s = crate::expand::set_def(n)?;
+    }
+    let SetE::Builder { point, cond } = &s else { return None };
+    let Some(m) = crate::relation::finite::members(point, cond, params) else {
+        let vars: Vec<String> = crate::bound::distinct_names(point)?.into_iter().map(String::from).collect();
+        return if vars.len() > 1 { integers(cond, &vars) } else { None };
+    };
+    (m.checked == m.total && m.edges == 0).then_some(m.inside)
+}
+
+/// 有限個の点に決まる集合の、要素の個数（無限個・決まらないものは None）
+pub(super) fn finite_count(s: &SetE) -> Option<f64> {
+    plain(s).ok()?.items().map(|i| i.len() as f64)
 }
 
 /// ふつうの集合の値（区間・条件の集合は、有限個の点なら並べる）
@@ -364,11 +557,16 @@ fn plain(s: &SetE) -> Result<Set, String> {
     if let Some(e) = crate::expand::broken_use(s) {
         return Err(e);
     }
+    let s = &super::terms::open(s.clone());
     let dims = crate::logic::arity(s, &crate::expand::set_def)?;
     if let Some(p) = super::setmath::points(s) {
         return Ok(Set::of(p.into_iter().map(Item::Point).collect()));
     }
     if let Some(p) = crate::relation::enumerate(s, &params) {
+        return Ok(Set::of(p.into_iter().map(|p| Item::Point(p.into_iter().map(Num::of).collect())).collect()));
+    }
+    // 条件で選んだ有限集合の点 {(a,b) ∈ F×F ∣ a+b = 4}（全部の点を調べ終わり、境目の点が無いときだけ）
+    if let Some(p) = chosen(s, &params) {
         return Ok(Set::of(p.into_iter().map(|p| Item::Point(p.into_iter().map(Num::of).collect())).collect()));
     }
     let segs = if dims <= 1 { super::setmath::segments(s) } else { None };

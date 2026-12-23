@@ -182,6 +182,27 @@ impl Parser<'_> {
         false
     }
 
+    /// 位置 k の `(` の中が、集合の名前で始まり、集合の演算 ∪・∩・∖・△ か直積 × でつながる式か（|A ∩ C|・|A × B|）
+    fn sets_combined(&self, k: usize) -> bool {
+        let Some(end) = self.close_of(k) else { return false };
+        // 番号・点ごとの集合の 1 つ |R(4)|・|F_2|
+        if crate::views::families::member_at(&self.toks, k + 1).is_some_and(|m| m.2 == end) {
+            return true;
+        }
+        if !matches!(self.at(k + 1), Some(Tok::Var(n)) if crate::expand::is_set_name(n)) {
+            return false;
+        }
+        let mut depth = 0i32;
+        (k..end).any(|j| {
+            match self.at(j) {
+                Some(Tok::LParen | Tok::LBracket | Tok::LMat | Tok::Sym('⦃')) => depth += 1,
+                Some(Tok::RParen | Tok::RBracket | Tok::RMat | Tok::Sym('⦄')) => depth -= 1,
+                _ => {}
+            }
+            depth == 1 && matches!(self.at(j), Some(Tok::Cross | Tok::Sym('∪' | '∩' | '∖' | '△')))
+        })
+    }
+
     /// 区間の閉じ括弧の位置（開きと閉じの形が違ってもよい）
     fn close_of_interval(&self, k: usize) -> Option<usize> {
         self.close_of(k)
@@ -465,7 +486,7 @@ impl Parser<'_> {
                 return Ok(Some(op("size", vec![self.set_in_parens()?])));
             }
             // その場に書いた集合 |[0,1]∪[2,3]|（区間 1 つの [0,1] は、今までどおり数の並び）
-            if self.set_like(i) && !matches!((self.at(i + 1), self.close_of(i + 1), self.close_of(i)), (_, Some(a), Some(b)) if a + 1 == b) && !matches!(self.at(i + 1), Some(Tok::Var(_))) {
+            if self.set_like(i) && !matches!((self.at(i + 1), self.close_of(i + 1), self.close_of(i)), (Some(Tok::LBracket | Tok::LParen), Some(a), Some(b)) if a + 1 == b) && (!matches!(self.at(i + 1), Some(Tok::Var(_))) || self.sets_combined(i)) {
                 return Ok(Some(op("size", vec![self.set_in_parens()?])));
             }
             // 条件で定義した集合・区間の集合だけ（波括弧の並びの名前は、今までどおりベクトルの大きさ）

@@ -2350,7 +2350,7 @@ fn compile_logic_row(source: &str, params: &Params, space: &Space) -> Result<Plo
         if crate::expand::definable(name) && name.chars().all(|c| c.is_alphanumeric() || c == '_') {
             if let Ok(f) = crate::parser::parse_formula(rhs, &names) {
                 let families = crate::bound::family::take_texts();
-                let f = crate::bound::freshen(&f, params, space.coord_names.as_ref().map_or(&[][..], |c| c));
+                let f = crate::views::terms::open_formula(crate::bound::freshen(&f, params, space.coord_names.as_ref().map_or(&[][..], |c| c)));
                 if let Some(set) = crate::logic::as_set(&f) {
                     if !params.contains_key(name) {
                         crate::expand::mark_def_line(name, None);
@@ -2377,7 +2377,7 @@ fn compile_logic_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     }
     let formula = crate::parser::parse_formula(source, &names).map_err(|e| set_equality_error(source).unwrap_or_else(|| e.to_string()))?;
     let families = crate::bound::family::take_texts();
-    let formula = crate::bound::freshen(&formula, params, space.coord_names.as_ref().map_or(&[][..], |c| c));
+    let formula = crate::views::terms::open_formula(crate::bound::freshen(&formula, params, space.coord_names.as_ref().map_or(&[][..], |c| c)));
     if let Some(plot) = constant_membership(&formula, params, space) {
         return plot;
     }
