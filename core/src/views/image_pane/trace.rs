@@ -260,18 +260,47 @@ pub fn exact_curves(plot: &Plot, range: (f64, f64)) -> Option<Vec<Path>> {
     }
 }
 
-/// 端の点が同じ線をつなぐ（陰関数の曲線は、短い線の並びで届く）
-pub fn join(runs: Vec<Vec<P>>) -> Vec<Vec<P>> {
+/// 線の端の点に番号を付ける。`tol` より近い点は同じ番号（返すのは、線ごとの [始め, 終わり]）
+fn number_ends(runs: &[Vec<P>], tol: f64) -> Vec<[usize; 2]> {
     use std::collections::HashMap;
-    let key = |p: P| ((p[0] as f32 + 0.0).to_bits(), (p[1] as f32 + 0.0).to_bits());
-    let mut ends: HashMap<(u32, u32), Vec<usize>> = HashMap::new();
-    for (k, r) in runs.iter().enumerate() {
-        for p in [r[0], r[r.len() - 1]] {
-            ends.entry(key(p)).or_default().push(k);
+    let mut seen: Vec<P> = Vec::new();
+    let mut cells: HashMap<[i64; 2], Vec<usize>> = HashMap::new();
+    let mut number = |p: P| {
+        let at = p.map(|v| (v / tol).floor() as i64);
+        let near = (-1..=1).flat_map(|i| (-1..=1).map(move |j| [at[0].saturating_add(i), at[1].saturating_add(j)]));
+        if let Some(k) = near.filter_map(|c| cells.get(&c)).flatten().copied().find(|&k| distance(seen[k], p) <= tol) {
+            return k;
+        }
+        seen.push(p);
+        cells.entry(at).or_default().push(seen.len() - 1);
+        seen.len() - 1
+    };
+    runs.iter().map(|r| [number(r[0]), number(r[r.len() - 1])]).collect()
+}
+
+/// 端の点が同じ線をつなぐ（陰関数の曲線は、短い線の並びで届く）。曲線が格子の点をちょうど通ると、
+/// そこの極く短い線が抜けて端の数がそろわないので、線の長さの 1/1000 までのずれは同じ点と見る
+pub fn join(mut runs: Vec<Vec<P>>) -> Vec<Vec<P>> {
+    let mut steps: Vec<f64> = runs.iter().flat_map(|r| r.windows(2).map(|w| distance(w[0], w[1]))).filter(|d| *d > 0.0).collect();
+    if steps.is_empty() {
+        return Vec::new();
+    }
+    let half = steps.len() / 2;
+    let tol = 1e-3 * *steps.select_nth_unstable_by(half, f64::total_cmp).1;
+    let long = |r: &Vec<P>| r.iter().any(|p| distance(*p, r[0]) > tol);
+    runs.retain(long);
+    let ends = number_ends(&runs, tol);
+    let mut at: Vec<Vec<usize>> = Vec::new();
+    for (k, e) in ends.iter().enumerate() {
+        for &n in e {
+            if at.len() <= n {
+                at.resize(n + 1, Vec::new());
+            }
+            at[n].push(k);
         }
     }
     // つなぐのは、2 本だけが出会う端（枝分かれの点ではつながない）
-    let partner = |p: P, k: usize| ends[&key(p)].iter().copied().find(|j| *j != k).filter(|_| ends[&key(p)].len() == 2);
+    let partner = |n: usize, k: usize| (at[n].len() == 2).then(|| at[n].iter().copied().find(|j| *j != k)).flatten();
     let mut used = vec![false; runs.len()];
     let mut out = Vec::new();
     for start in 0..runs.len() {
@@ -280,22 +309,30 @@ pub fn join(runs: Vec<Vec<P>>) -> Vec<Vec<P>> {
         }
         used[start] = true;
         let mut line = std::collections::VecDeque::from(runs[start].clone());
+        // 線の両端の番号
+        let mut tips = ends[start];
         for back in [false, true] {
             let mut last = start;
-            loop {
-                let p = if back { line[0] } else { line[line.len() - 1] };
-                let Some(k) = partner(p, last).filter(|k| !used[*k]) else { break };
+            let tip = usize::from(!back);
+            while let Some(k) = partner(tips[tip], last).filter(|k| !used[*k]) {
                 used[k] = true;
                 last = k;
                 let r = &runs[k];
-                let ahead = key(r[0]) == key(p);
+                let ahead = ends[k][0] == tips[tip];
+                tips[tip] = ends[k][usize::from(ahead)];
                 let rest: Vec<P> = if ahead { r[1..].to_vec() } else { r[..r.len() - 1].iter().rev().copied().collect() };
                 for q in rest {
                     if back { line.push_front(q) } else { line.push_back(q) }
                 }
             }
         }
-        out.push(line.into());
+        let mut line: Vec<P> = line.into();
+        // 一周して戻ったら、ちょうど閉じる
+        if tips[0] == tips[1] && line.len() > 2 {
+            let n = line.len();
+            line[n - 1] = line[0];
+        }
+        out.push(line);
     }
     out
 }

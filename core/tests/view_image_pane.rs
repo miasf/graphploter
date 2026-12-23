@@ -266,3 +266,17 @@ fn the_plain_row_has_a_button() {
     assert_eq!((s.feature, s.kind.as_str(), s.actions.len()), ("imagepane", "写像 (x, y) ↦ F(x, y)", 1));
     assert!(look("{mapping}((x,y),(x+y,x y,1))").is_err());
 }
+
+/// 陰関数の閉曲線は、格子の点をちょうど通っても（よくある範囲 −10〜10 で整数の円など）閉じた 1 本になる
+#[test]
+fn implicit_loops_close_on_every_grid() {
+    for c in ["(x-1)^(2)+y^(2)=4", "x^(2)+y^(2)=1", "(x-1)^(2)+(y-1)^(2)=4", "(x-2)^(2)+y^(2)=9", "(x-0.3)^(2)+y^(2)=4", "x^(2)+4y^(2)=4", "(x-3)^(2)+y^(2)=25", "abs(x)+abs(y)=2"] {
+        for b in ["-10,10,-10,10", "-10.4,10.4,-10.3,10.3", "-16.2,16.2,-10,10"] {
+            for (map, n) in [("F(x,y)=(x,y)", "1"), ("F(x,y)=(abs(x)+1,y)", "0")] {
+                let a = ask(&[map], &[], &format!("turns;{b};{b};0.1,0.2\n\n{c}")).unwrap_or_else(|e| panic!("{map} {c}: {e}"));
+                let got = note(&a.head);
+                assert!(got.contains(&format!("回った回数 {n}（")), "{map}・{c}・{b}: {got}");
+            }
+        }
+    }
+}

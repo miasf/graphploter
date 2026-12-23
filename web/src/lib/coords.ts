@@ -329,6 +329,13 @@ function boundInSets(text: string): Set<string> {
 /** 自動の座標系の座標の名前（計算エンジン用。直交座標の x・y・z は除く） */
 const COORD_WORDS = ['r', 'theta', 'phi', 'rho']
 
+/** 続けて書いた文字を 1 文字ずつに分けない名前（関数・定数） */
+const LONG_NAME = /^(?:(?:arc|a)?(?:sin|cos|tan|sec|csc|cot)h?|exp|ln|log|sqrt|cbrt|abs|arg|conj|max|min|mod|floor|ceil|sgn|sign|erfc?|gamma|zeta|alpha|beta|delta|epsilon|eta|kappa|lambda|mu|nu|xi|pi|sigma|tau|chi|psi|omega|theta|phi|rho|gcd|lcm|det|tr|dot|rot|div|nCr|nPr|Re|Im)$/
+
+/** 使っている名前（計算エンジンと同じく、続けて書いた文字 `rx`・`it` は 1 文字ずつ。4 文字以上は、名前の命令と見る） */
+const letters = (text: string): string[] =>
+  words(text).flatMap((w) => (w.length > 3 || LONG_NAME.test(ALIAS[w] ?? w) ? [ALIAS[w] ?? w] : [...w].map((c) => ALIAS[c] ?? c)))
+
 /**
  * 座標の名前（r・θ・φ・ρ）を左辺にした定数の行（`r = 0.5`・`phi = (1+sqrt(5))/2`）なら、その名前（計算エンジン用）。
  * 右辺が座標（x・y・z・r・θ・φ・ρ）を使う・関係が 2 つ以上あるなら null（文書 21 の D14）
@@ -339,21 +346,17 @@ export function coordConstantName(text: string): string | null {
   const name = ALIAS[m[1]] ?? m[1]
   const rhs = m[2]
   if (!COORD_WORDS.includes(name) || rhs.trim() === '' || /[=<>≤≥≠∈,;∣⦃]/.test(rhs)) return null
-  return words(rhs).some((w) => ['x', 'y', 'z', ...COORD_WORDS].includes(ALIAS[w] ?? w)) ? null : name
+  return letters(rhs).some((w) => ['x', 'y', 'z', ...COORD_WORDS].includes(w)) ? null : name
 }
-
-/** 続けて書いた文字を 1 文字ずつに分けない名前（関数・定数） */
-const LONG_NAME = /^(?:(?:arc|a)?(?:sin|cos|tan|sec|csc|cot)h?|exp|ln|log|sqrt|cbrt|abs|arg|conj|max|min|mod|floor|ceil|sgn|sign|erfc?|gamma|zeta|alpha|beta|delta|epsilon|eta|kappa|lambda|mu|nu|xi|pi|sigma|tau|chi|psi|omega|theta|phi|rho)$/
 
 /**
  * 関係の無い式 `re^(it)`（範囲つきの `⦃re^(it)∣0<=t<=pi⦄` は ∣ の前）が、曲線の媒介変数 t・u・v か虚数単位と一緒に使う名前（点の式。#385）。
- * 計算エンジンと同じく、続けて書いた文字 re・it は 1 文字ずつ（4 文字以上は、名前の命令と見る）
  */
 function pointNames(text: string): Set<string> {
   const bar = text.indexOf('∣')
   const t = text.startsWith('⦃') && bar > 0 ? text.slice(1, bar) : text
   if (/[=<>≤≥≠∈∣@⦃]/.test(t)) return new Set()
-  const names = new Set(words(t).flatMap((w) => (w.length > 3 || LONG_NAME.test(ALIAS[w] ?? w) ? [ALIAS[w] ?? w] : [...w])))
+  const names = new Set(letters(t))
   return ['t', 'u', 'v', 'i'].some((w) => names.has(w)) ? names : new Set()
 }
 
@@ -368,7 +371,7 @@ export function nonCoordUses(text: string): Set<string> {
   const out = new Set<string>()
   const t = text.trim()
   if (t === '' || coordConstantName(t)) return out
-  const used = new Set(words(t).map((w) => ALIAS[w] ?? w))
+  const used = new Set(letters(t))
   const bound = boundInSets(t)
   const def = /^[A-Za-z]\w*(_\{?\w+\}?)?\s*\(([^()]*)\)\s*=/.exec(t)
   if (def) for (const w of words(def[2])) bound.add(ALIAS[w] ?? w)

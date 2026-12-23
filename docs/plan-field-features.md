@@ -199,7 +199,7 @@
 
 #### FV2
 
-**実装済み・手元の確かめ待ち**（2026-12-22、枝 `claude/fv2`）。`core/src/views/data.rs`・`fieldnum` の `lsq.rs`・`spline.rs`・`expand.rs` の数の並びの定義・`pointInput.ts`・`DataSettings.svelte`・サンプル 6 個・README の見出し。
+**実装済み・手元で確かめた**（2026-12-22、枝 `claude/fv2`）。`core/src/views/data.rs`・`fieldnum` の `lsq.rs`・`spline.rs`・`expand.rs` の数の並びの定義・`pointInput.ts`・`DataSettings.svelte`・サンプル 6 個・README の見出し。
 
 **作ったもの**
 
@@ -297,7 +297,7 @@
 
 #### FV4
 
-**実装済み・手元の確かめ待ち**（2026-12-22、枝 `claude/fv4`）。`core/src/views/steps.rs`・`expand.rs` の勾配・`StepsSettings.svelte`・サンプル 6 個・README の見出し。
+**実装済み・手元で確かめた**（2026-12-22、枝 `claude/fv4`）。`core/src/views/steps.rs`・`expand.rs` の勾配・`StepsSettings.svelte`・サンプル 6 個・README の見出し。
 
 **作ったもの**
 
@@ -422,7 +422,7 @@ F(x,y,z) = (x², y², z²) の ∇·F は点 (1,2,3) で 12 だが、D(x,y,z) = 
 
 #### FV7
 
-**実装済み・手元の確かめ待ち**（2026-12-22、枝 `claude/fv7`）。`core/src/views/states.rs`・`core/tests/view_states.rs`（25 個）・`StatesSettings.svelte`・サンプル 5 個・`web/src/lib/statesView.test.ts`・README の見出し。
+**実装済み・手元で確かめた**（2026-12-22、枝 `claude/fv7`）。`core/src/views/states.rs`・`core/tests/view_states.rs`（25 個）・`StatesSettings.svelte`・サンプル 5 個・`web/src/lib/statesView.test.ts`・README の見出し。
 
 **作ったもの**
 
@@ -472,7 +472,7 @@ F(x,y,z) = (x², y², z²) の ∇·F は点 (1,2,3) で 12 だが、D(x,y,z) = 
 
 #### FV8
 
-**実装済み・手元の確かめ待ち**（2026-12-22、枝 `claude/fv8`）。`core/src/views/signal.rs`・計算の芯 `core/src/views/signal/pieces.rs`・`SignalSettings.svelte`・× のキー 2 つの ∗・サンプル 6 個・README の見出し。
+**実装済み・手元で確かめた**（2026-12-22、枝 `claude/fv8`）。`core/src/views/signal.rs`・計算の芯 `core/src/views/signal/pieces.rs`・`SignalSettings.svelte`・× のキー 2 つの ∗・サンプル 6 個・README の見出し。
 
 **作ったもの**
 
@@ -648,7 +648,7 @@ F(x,y,z) = (x², y², z²) の ∇·F は点 (1,2,3) で 12 だが、D(x,y,z) = 
 
 #### FV12
 
-**実装済み・手元の確かめ待ち**（2026-12-23、枝 `claude/fv12`）。計算の芯は `core/fieldnum/src/plane.rs`、行の命令と集合としての凸包は `core/src/views/data/plane.rs`（`views/data.rs` の中のモジュール。`views/mod.rs` は触っていない）。
+**実装済み・手元で確かめた**（2026-12-23、枝 `claude/fv12`）。計算の芯は `core/fieldnum/src/plane.rs`、行の命令と集合としての凸包は `core/src/views/data/plane.rs`（`views/data.rs` の中のモジュール。`views/mod.rs` は触っていない）。
 
 **作ったもの**
 
@@ -1014,7 +1014,7 @@ F(x,y,z) = (x², y², z²) の ∇·F は点 (1,2,3) で 12 だが、D(x,y,z) = 
 
 #### FV21
 
-**手元の確かめ待ち**（2026-12-22、クラウド、枝 `claude/fv21`）。**絵を描く部品（FV0b）より先に本線へ入れない**: 族として受けた行は `Scene` だけを返すので、FV0b が無い間は図に何も出ない（種類の文だけ出る）。
+**手元で確かめた**（実装は 2026-12-22、クラウド、枝 `claude/fv21`）。**絵を描く部品（FV0b）より先に本線へ入れない**: 族として受けた行は `Scene` だけを返すので、FV0b が無い間は図に何も出ない（種類の文だけ出る）。
 
 **作ったもの**
 

@@ -92,6 +92,8 @@ const round = (v: ArrayLike<number>) => Array.from(v, (x) => Math.round(x * 1e6)
   check('極座標の曲線と並べた r=2 は円のまま', kindWith('r=2', ['r=1+\\cos\\theta'], true), 'polar')
   check('ほかの行が座標でない θ を使えば θ もパラメータ', kindWith('\\theta=1', ['y=\\theta x'], true), null)
   check('組の成分の r はパラメータ', kindWith('r=2', ['(r\\cos t,r\\sin t)'], true), null)
+  check('続けて書いた rx・arx の r もパラメータ', [kindWith('r=1.5', ['y=rx'], true), kindWith('r=1.5', ['y=arx+1']), kindWith('\\theta=1', ['y=2\\theta x'], true)], [null, null, null])
+  check('続けて書いた座標のある右辺は定数の行でない', coordConstantName(t('r=xy')), null)
   // 関係の無い点の式（#385 の 2）
   check('複素数の曲線 re^{it} の r はパラメータ', [kindWith('r=1.5', ['re^{it}'], true), kindWith('r=1.5', ['re^{it}\\ (0\\le t\\le\\pi)'], true), kindWith('r=1.5', ['1+re^{i\\theta}'], true)], [null, null, null])
   check('点の式でない行・積分の中の r は数えない', [kindWith('r=2', ['r^2'], true), kindWith('r=2', ['\\int_0^1re^{it}dr'], true), kindWith('r=2', ['\\arctan t'], true)], ['polar', 'polar', 'polar'])
