@@ -193,6 +193,10 @@ impl<'a> Converter<'a> {
                 if jumps_on_integers(*f) && args.iter().any(beyond_f64) {
                     self.beyond_f64 = true;
                 }
+                // ベクトルの大きさ |(1,2)-(4,6)|（文書 29 の点の引数）
+                if let (crate::functions::Func::Abs, Some(v)) = (*f, args.first().and_then(super::matrix::EMat::of_term).filter(|m| m.rows == 1 || m.cols == 1)) {
+                    return Ok(pow(add(v.a.iter().map(|t| mul(vec![t.clone(), t.clone()])).collect()), Term::rat(1, 2)));
+                }
                 call(*f, args)
             }
             Expr::Tuple(items) => Term::Tuple(items.iter().map(|a| self.term(a)).collect::<Result<_, _>>()?),
@@ -238,6 +242,10 @@ impl<'a> Converter<'a> {
             // 入れ子の … の書き直し（文書 19 の EL3）は数列の極限の中身だけ（厳密値は `seqlimit_handler` から。EL5）
             Expr::Op { op, .. } if op == crate::nest::OP => return Err(Stop::NotFound("入れ子の … の厳密値は求められません".into())),
             Expr::Op { op, .. } => return Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
+            Expr::Index { name, index } if matches!(**index, Expr::Num(k) if k >= 1.0 && k.fract() == 0.0) => {
+                let Expr::Num(k) = **index else { unreachable!() };
+                return self.component(name, k as usize)?.ok_or_else(|| Stop::NotFound(format!("{name} の成分はまだ厳密に計算できません")));
+            }
             other => return Err(Stop::NotFound(format!("この書き方はまだ厳密に計算できません（{}）", short(other)))),
         };
         if t.size() > 100_000 {
@@ -302,6 +310,12 @@ impl<'a> Converter<'a> {
             let im = num::rat_of_literal(c.im).ok_or_else(|| Stop::NotFound(format!("{name} の値が有限ではありません")))?;
             return Ok(add(vec![Term::Num(re), mul(vec![Term::Num(im), Term::Atom(Atom::I)])]));
         }
+        // 名前の付いた点の成分 A_1（字句では 1 つの名前 A1。今の道の `component_var` と同じ）
+        if let Some((point, Ok(k))) = crate::expand::split_subscript(name).map(|(p, d)| (p, d.parse::<usize>())) {
+            if let Some(t) = self.component(point, k)? {
+                return Ok(t);
+            }
+        }
         let is_param_var = matches!(name, "t" | "u" | "v") || name.strip_prefix('t').is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
         if crate::equation::coord_index(name).is_some() || is_param_var {
             // 座標と媒介変数は実数（計画の 2.9）
@@ -311,6 +325,15 @@ impl<'a> Converter<'a> {
             return Ok(Term::Sym(name.to_string()));
         }
         Err(Stop::NotFound(format!("変数 '{name}' はここでは使えません（パラメータとして定義してください）")))
+    }
+
+    /// 引数の無い定義の点・ベクトル `name` の `k` 番目の成分（1 から）
+    fn component(&mut self, name: &str, k: usize) -> Result<Option<Term>, Stop> {
+        if k == 0 || !matches!(self.defs.get(name), Some(Def::Value(_))) {
+            return Ok(None);
+        }
+        let whole = self.var(name)?;
+        Ok(super::matrix::EMat::of_term(&whole).filter(|m| m.rows == 1 || m.cols == 1).and_then(|m| m.a.get(k - 1).cloned()))
     }
 
     fn apply(&mut self, name: &str, primes: u8, args: &[Expr]) -> Result<Term, Stop> {

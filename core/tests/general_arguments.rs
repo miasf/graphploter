@@ -125,3 +125,150 @@ fn a_general_definition_says_what_it_takes() {
     // 積に読める a(x+1) は、今までどおり 2 変数の関数
     assert!(!kind("p(a,x)=a(x+1)").contains("渡して"));
 }
+
+// ---------------------------------------------------------------------------
+// 点（GA2）
+// ---------------------------------------------------------------------------
+
+/// 街区の距離・ふつうの距離・最大の距離
+const D1: &str = "d(p,q)= abs(p_1-q_1)+ abs(p_2-q_2)";
+const D2: &str = "d(p,q)= abs(p-q)";
+const DM: &str = "d(p,q)=  max ( abs(p_1-q_1), abs(p_2-q_2))";
+
+#[track_caller]
+fn area(s: Sets, row: &str, want: f64) {
+    let got = s.shape(row).area;
+    assert!((got - want).abs() < 0.03 * want.max(0.1), "{row}: 面積 {got} ≠ {want}");
+}
+
+#[test]
+fn points_are_passed_to_functions() {
+    same_value(D1, "d((1,2),(4,6))", 7.0);
+    same_value(D2, "d((1,2),(4,6))", 5.0);
+    same_value(&format!("{D2} ; A=(1,2) ; B=(4,6)"), "d(A,B)", 5.0);
+    same_value(&format!("{D1} ; A=(1,2) ; B=(4,6)"), "d(A,2B-A)", 14.0);
+    same_value(&format!("{D2} ; A=(1,2)"), "d(A,(1,0))+1", 3.0);
+    // 添字を文字で書いた成分
+    same_value("q(p)=p_(x)p_(y)", "q((3,4))", 12.0);
+    same_value("q(u,v)=2u_1v_1+u_2v_2", "q((1,2),(3,4))", 14.0);
+    // 座標の組
+    same(D2, "d((x,y),(1,0))=2", "(x-1)^2+y^2=4");
+    // 空間
+    same_value(D2, "d((1,2,2),(0,0,0))", 3.0);
+}
+
+#[test]
+fn points_come_back_from_functions() {
+    let r = "R(p)=(-p_2,p_1) ; q(p)=p_1+10p_2";
+    same_value(r, "q(R((1,2)))", 8.0);
+    same_value(r, "q(R(R((1,2))))", -21.0);
+    let s = with(r).shape("R((1,2))");
+    assert_eq!(s.points, vec![[-2.0, 1.0, 0.0]]);
+    // ふつうの、値が点の関数
+    same_value(&format!("{D2} ; c(t)=(3t,4t)"), "d(c(1),(0,0))", 5.0);
+}
+
+#[test]
+fn balls_follow_the_distance() {
+    let b = |d: &str| with(&format!("{d} ; B(c,r)=⦃p∣d(p,c)<r⦄"));
+    area(b(D1), "B((1,0),2)", 8.0);
+    area(b(D2), "B((1,0),2)", 4.0 * std::f64::consts::PI);
+    area(b(DM), "B((1,0),2)", 16.0);
+    // 距離も引数に
+    let all = with(&format!("{D1} ; m(p,q)= abs(p-q) ; B(d,c,r)=⦃p∣d(p,c)<r⦄"));
+    area(all.clone(), "B(d,(1,0),2)", 8.0);
+    area(all.clone(), "B(m,(1,0),2)", 4.0 * std::f64::consts::PI);
+    // 端は入らない・中心は入る
+    all.member("B(d,(1,0),2)", &[(1.0, 0.0), (2.0, 0.9)], &[(3.0, 0.0), (2.0, 1.1)]);
+    // 半径のスライダー・空の球
+    area(all.clone().slider("r", 1.0), "B(d,(1,0),r)", 2.0);
+    assert!(all.clone().slider("r", -1.0).shape("B(d,(1,0),r)").is_empty());
+    // 数直線の球
+    same(&format!("{D2} ; B(c,r)=⦃p∣d(p,c)<r⦄"), "B(1,2)", "⦃x∣-1<x<3⦄");
+}
+
+#[test]
+fn builders_can_name_the_point() {
+    same("A=(1,0)", "⦃p∣ abs(p-A)<1⦄", "⦃(x,y)∣(x-1)^2+y^2<1⦄");
+    same("A=(1,0)", "⦃p∣p_1<p_2∧ abs(p)<2⦄", "⦃(x,y)∣x<y∧x^2+y^2<4⦄");
+    // 数の集合はそのまま（文字が x でなくても同じ）
+    same("S=⦃x∣0<x<1⦄", "⦃k∣k-2∈S⦄", "⦃x∣2<x<3⦄");
+    same("S=⦃x∣1<x<4⦄ ; g(x)=x^(2)", "⦃k∣g(k)∈S⦄", "⦃x∣1<x^2<4⦄");
+    same("a(x)=x", "⦃p∣ abs(p-1)<1⦄", "⦃x∣0<x<2⦄");
+}
+
+// ---------------------------------------------------------------------------
+// 集合と関係（GA3）
+// ---------------------------------------------------------------------------
+
+#[test]
+fn sets_are_passed_to_sets() {
+    let p = &format!("{G} ; P(f,S)=⦃x∣f(x)∈S⦄");
+    same(p, "P(g,[1,4])", "⦃x∣-2<=x<=-1∨1<=x<=2⦄");
+    same(p, "P(g,(1,4])", "⦃x∣-2<=x<-1∨1<x<=2⦄");
+    same(&format!("{p} ; T=⦃x∣1<=x<=4⦄"), "P(g,T)", "⦃x∣-2<=x<=-1∨1<=x<=2⦄");
+    let s = with(p);
+    s.clone().slider("a", 4.0).same("P(g,[0,a])", "⦃x∣-2<=x<=2⦄");
+    // 集合の演算・閉包
+    let f = "F(S)=conj(S)∖S";
+    same(f, "F((0,1))", "⦃x∣x=0∨x=1⦄");
+    let c = with(&format!("{f} ; A=⦃(x,y)∣x^(2)+y^(2)<1⦄")).shape("F(A)");
+    assert!((c.solid - std::f64::consts::TAU).abs() < 0.02, "{c:?}");
+    // 像
+    same(&format!("{G} ; I(f,S)=⦃f(x)∣x∈S⦄"), "I(g,[1,2])", "⦃x∣1<=x<=4⦄");
+    // 渡した集合の文字が、本体の束縛の文字と同じ
+    same("H(S,a)=⦃x∣x-a∈S⦄", "H(⦃x∣0<x<1⦄,2)", "⦃x∣2<x<3⦄");
+}
+
+#[test]
+fn sets_are_passed_to_numbers() {
+    same_value("m(S)= {lambda} (S)+1", "m([0,2])", 3.0);
+    same_value("m(S)= {lambda} (S)+1", "m([0,2]∪[3,4])", 4.0);
+    same_value(&format!("{G} ; K(f,S)= @intset((x,y),(x,y)∈S; {{d_x}})(f(x))"), "K(g,[0,1])", 1.0 / 3.0);
+}
+
+#[test]
+fn relations_are_passed_to_sets() {
+    let e = "x∼y⇔x-y∈ℤ ; E(R,a)=⦃x∣xRa⦄";
+    same(e, "E(<=,2)", "⦃x∣x<=2⦄");
+    same(e, "E(∼,1/3)", "⦃x∣x-1/3∈ℤ⦄");
+    same("S=⦃(x,y)∣y=x+1⦄ ; E(R,a)=⦃x∣xRa⦄", "E(S,3)", "⦃x∣x=2⦄");
+}
+
+// ---------------------------------------------------------------------------
+// 作用素・名前の無い関数・空けた引数（GA4）
+// ---------------------------------------------------------------------------
+
+#[test]
+fn operators_give_functions() {
+    let d = &format!("{G} ; D(f)(x)=f(x+1)-f(x) ; T(f,x)=f(f(x))+1");
+    same_value(d, "D(g)(3)", 7.0);
+    same(d, "y=D(g)(x)", "y=2x+1");
+    same_value(d, "D(D(g))(5)", 2.0);
+    same_value(d, "T(D(g),1)", 8.0);
+    // 数を先に取る作用素
+    same_value(&format!("{G} ; S(h)(f)(x)=1 ; S(a)(x)=x+a ; T(f,x)=f(f(x))"), "T(S(3),1)", 7.0);
+}
+
+#[test]
+fn functions_without_names() {
+    same_value("T(f,x)=f(f(x))+1", "T(x↦x+1,3)", 6.0);
+    same_value("M(f)= @int(t,0,1)(f(t))", "M(t↦t^(3))", 0.25);
+    same("L(f,c)=⦃(x,y)∣f(x,y)=c⦄", "L((s,k)↦s+2k,1)", "⦃(x,y)∣x+2y=1⦄");
+    same_value(&format!("h(a,b)=a+10b ; {G} ; T(f,x)=f(f(x))"), "T(h(*,2),1)", 41.0);
+    same(&format!("{D2} ; U(f,t)=⦃p∣f(p)<t⦄"), "U(d(*,(1,0)),1)", "⦃(x,y)∣(x-1)^2+y^2<1⦄");
+}
+
+#[test]
+fn wrong_kinds_are_explained() {
+    let e = with(&format!("{G} ; P(f,S)=⦃x∣f(x)∈S⦄")).error("P(g,2)");
+    assert!(e.contains("引数 S には集合") && e.contains("2 は数"), "{e}");
+    let e = with(D1).error("d((1,2),3)");
+    assert!(e.contains("引数 q には点"), "{e}");
+    let e = with("D(f)(x)=f(x+1)-f(x)").error("y=D(x↦ax)(x)");
+    assert!(e.contains("a は決まっていません"), "{e}");
+    // 隠れた名前は見せない
+    for (defs, row) in [("T(f,x)=f(f(x)) ; f(x)=f(x-1)", "T(f,2)"), ("F(S)=conj(S)∖S", "F(2)")] {
+        assert!(!with(defs).error(row).contains('ǀ'));
+    }
+}

@@ -170,12 +170,65 @@ impl Scan {
 
     /// 括弧の外（深さ 0）に、条件に合う字句があるか
     pub(crate) fn outside(&self, f: impl Fn(&Tok) -> bool) -> bool {
+        self.find_outside(f).is_some()
+    }
+
+    /// 括弧の外の、条件に合う 1 つ目の字句の番号
+    pub(crate) fn find_outside(&self, f: impl Fn(&Tok) -> bool) -> Option<usize> {
         let mut depth = 0i32;
-        self.toks.iter().any(|t| {
+        (0..self.toks.len()).find(|&k| {
+            let t = &self.toks[k].tok;
             let d = depth;
-            depth += i32::from(opens(&t.tok)) - i32::from(closes(&t.tok));
-            d == 0 && f(&t.tok)
+            depth += i32::from(opens(t)) - i32::from(closes(t));
+            d == 0 && f(t)
         })
+    }
+
+    /// 字句 `k` を囲む括弧の、開きの番号（内側から）
+    pub(crate) fn around(&self, k: usize) -> Vec<usize> {
+        let mut stack = Vec::new();
+        for j in 0..k {
+            if opens(&self.toks[j].tok) {
+                stack.push(j);
+            } else if closes(&self.toks[j].tok) {
+                stack.pop();
+            }
+        }
+        stack.reverse();
+        stack
+    }
+
+    /// 括弧 `open` が、大きさ・距離・内積の括弧か
+    pub(crate) fn norm(&self, open: usize) -> bool {
+        self.toks[open].tok == Tok::LParen
+            && match open.checked_sub(1).and_then(|j| self.tok(j)) {
+                Some(Tok::Func(f)) => *f == crate::functions::Func::Abs,
+                Some(Tok::Op(o)) => matches!(o.as_str(), "norm" | "dist" | "dot" | "angle"),
+                _ => false,
+            }
+    }
+
+    pub(crate) fn in_norm(&self, k: usize) -> bool {
+        self.around(k).into_iter().any(|o| self.norm(o))
+    }
+
+    /// 点 `p` の成分 `p_1`・`p_x`・`p_(x)` の番号のいちばん大きいもの（1 から）。成分に使われていなければ None
+    pub(crate) fn components(&self, p: &str) -> Option<usize> {
+        (0..self.toks.len()).filter_map(|k| self.component_at(k).filter(|c| c.0 == p).map(|c| c.1 + 1)).max()
+    }
+
+    /// 字句 `k` から始まる成分: 点の名前・番号（0 から）・終わりの字句
+    fn component_at(&self, k: usize) -> Option<(&str, usize, usize)> {
+        let Tok::Var(v) = self.tok(k)? else { return None };
+        if self.tok(k + 1) == Some(&Tok::Sub) {
+            let j = match self.tok(k + 3)? {
+                Tok::Var(l) => ["x", "y", "z"].iter().position(|c| c == l)?,
+                Tok::Num(n) if (1.0..=3.0).contains(n) && n.fract() == 0.0 => *n as usize - 1,
+                _ => return None,
+            };
+            return (self.tok(k + 4) == Some(&Tok::RParen)).then_some((v, j, k + 4));
+        }
+        component(v).map(|(p, j)| (p, j, k))
     }
 
     /// 本体が束縛する変数（Σ・∫・∃ などの 1 つ目の引数と、⦃…∣ の中の文字）。`global` は式の一覧の名前（束縛でない）
@@ -227,8 +280,14 @@ pub(super) struct Filled {
     pub text: String,
     /// 残った引数の文字
     pub params: Vec<String>,
-    /// 集合の式か
-    pub set: bool,
+}
+
+/// `busy` にない文字 1 つ（`busy` に足す）
+pub(super) fn fresh(busy: &mut BTreeSet<String>, global: &dyn Fn(&str) -> bool) -> String {
+    // 1 文字が尽きたら、番号つき
+    let l = FRESH.chars().map(String::from).chain((1..).map(|n| format!("k{n}"))).find(|c| !busy.contains(c) && !global(c)).expect("数は尽きない");
+    busy.insert(l.clone());
+    l
 }
 
 /// 付け替えに使う文字（座標・媒介変数・i・e は意味を持つので使わない）
@@ -240,17 +299,9 @@ pub(super) fn fill(body: &Scan, params: &[String], taken: &[Option<&Taken>], ext
     let incoming: BTreeSet<String> = taken.iter().flatten().flat_map(|t| t.names.iter().chain(&t.locals).cloned()).chain(extra.iter().cloned()).collect();
     let bound = body.bound(global);
     let mut busy: BTreeSet<String> = body.names().into_iter().chain(incoming.iter().cloned()).chain(params.iter().cloned()).collect();
-    let fresh = |busy: &mut BTreeSet<String>| -> String {
-        let l = FRESH.chars().map(String::from).find(|c| !busy.contains(c) && !global(c)).unwrap_or_else(|| {
-            // 1 文字が尽きたら、番号つき
-            (1..).map(|n| format!("k{n}")).find(|c| !busy.contains(c) && !global(c)).expect("数は尽きない")
-        });
-        busy.insert(l.clone());
-        l
-    };
     let mut renamed: Vec<(String, String)> = Vec::new();
     for b in bound.iter().filter(|b| incoming.contains(*b) && !params.contains(b)) {
-        renamed.push((b.clone(), fresh(&mut busy)));
+        renamed.push((b.clone(), fresh(&mut busy, global)));
     }
     // 残る引数の文字と、引数ごとの入れる文
     let mut left: Vec<String> = Vec::new();
@@ -258,12 +309,12 @@ pub(super) fn fill(body: &Scan, params: &[String], taken: &[Option<&Taken>], ext
     for (p, t) in params.iter().zip(taken) {
         match t {
             None => {
-                let l = if incoming.contains(p) { fresh(&mut busy) } else { p.clone() };
+                let l = if incoming.contains(p) { fresh(&mut busy, global) } else { p.clone() };
                 texts.push(Put::One(written(&l)));
                 left.push(l);
             }
             Some(t) if !t.numbers.is_empty() => {
-                let letters: Vec<String> = t.numbers.iter().map(|_| fresh(&mut busy)).collect();
+                let letters: Vec<String> = t.numbers.iter().map(|_| fresh(&mut busy, global)).collect();
                 left.extend(letters.iter().cloned());
                 texts.push(Put::Parts(letters));
             }
@@ -271,22 +322,35 @@ pub(super) fn fill(body: &Scan, params: &[String], taken: &[Option<&Taken>], ext
         }
     }
     left.extend(extra.iter().cloned());
+    Filled { text: put(body, 0..body.toks.len(), params, &texts, &renamed), params: left }
+}
+
+/// 字句の範囲 `range` の中の、`params` の文字を `texts` に、`renamed` の文字を付け替えた、文の全部
+pub(super) fn put(body: &Scan, range: std::ops::Range<usize>, params: &[String], texts: &[Put], renamed: &[(String, String)]) -> String {
     let mut out = String::new();
     let mut done = 0;
-    for k in 0..body.toks.len() {
-        let Tok::Var(v) = &body.toks[k].tok else { continue };
-        let Some(new) = replaced(v, params, &texts, &renamed) else { continue };
+    let mut k = range.start;
+    while k < range.end {
+        let part = body.component_at(k).and_then(|(p, j, end)| match params.iter().position(|q| q == p).map(|i| &texts[i]) {
+            Some(Put::Parts(ls)) => ls.get(j).map(|l| (written(l), end)),
+            _ => None,
+        });
+        let new = part.or_else(|| if let Tok::Var(v) = &body.toks[k].tok { replaced(v, params, texts, renamed).map(|t| (t, k)) } else { None });
+        let Some((new, end)) = new else {
+            k += 1;
+            continue;
+        };
         glue(&mut out, &body.chars(done, body.start(k)));
         glue(&mut out, &new);
-        done = body.end(k);
+        done = body.end(end);
+        k = end + 1;
     }
     glue(&mut out, &body.chars(done, body.len()));
-    let set = Scan::new(&out).is_some_and(|s| is_set(&s));
-    Filled { text: out, params: left, set }
+    out
 }
 
 /// 引数 1 つに入れるもの
-enum Put {
+pub(super) enum Put {
     One(String),
     /// 点の成分の文字
     Parts(Vec<String>),
@@ -300,12 +364,6 @@ fn replaced(v: &str, params: &[String], texts: &[Put], renamed: &[(String, Strin
             Put::Parts(ls) => format!("({})", ls.join(",")),
         });
     }
-    // 点の成分 p_1・p_x
-    if let Some((p, j)) = component(v) {
-        if let Some(Put::Parts(ls)) = params.iter().position(|q| q == p).map(|k| &texts[k]) {
-            return ls.get(j).cloned();
-        }
-    }
     if let Some((_, new)) = renamed.iter().find(|r| r.0 == v) {
         return Some(written(new));
     }
@@ -315,7 +373,7 @@ fn replaced(v: &str, params: &[String], texts: &[Put], renamed: &[(String, Strin
 }
 
 /// 成分の名前 `p1`・`p_x` の、点の名前と番号（0 から）
-pub(super) fn component(v: &str) -> Option<(&str, usize)> {
+fn component(v: &str) -> Option<(&str, usize)> {
     if let Some((p, l)) = v.split_once('_') {
         return ["x", "y", "z"].iter().position(|c| *c == l).map(|j| (p, j));
     }
@@ -324,7 +382,3 @@ pub(super) fn component(v: &str) -> Option<(&str, usize)> {
     (1..=3).contains(&d).then(|| (p, d - 1))
 }
 
-/// 書き方だけで集合と分かる式か
-pub(super) fn is_set(s: &Scan) -> bool {
-    s.outside(|t| matches!(t, Tok::Sym('∪' | '∩' | '∖' | '△' | 'ᶜ' | '∁' | '∂'))) || s.tok(0) == Some(&Tok::Sym('⦃')) && s.close(0) == Some(s.len_tokens() - 1)
-}

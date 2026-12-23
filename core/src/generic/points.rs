@@ -1,0 +1,248 @@
+//! 点の引数（文書 29 の GA2）と、空けた引数 `d(·,c)`（GA4）: 点の式を成分ごとの数の式に開く・点を元に書く集合 `⦃p∣d(p,c)<r⦄` の
+//! p を座標の組に開く
+
+use std::collections::BTreeSet;
+
+use super::body::{fresh, put, written, Put, Scan};
+use super::{kinds, Template, World, MARK};
+use crate::parser::Tok;
+
+/// 点を元に書く集合があるかもしれない行か（一般の定義が 1 つも無いときの、早い見分け）
+pub(super) fn maybe(line: &str) -> bool {
+    line.match_indices('⦃').any(|(at, _)| {
+        let mut cs = line[at + '⦃'.len_utf8()..].chars().filter(|c| !c.is_whitespace());
+        matches!((cs.next(), cs.next()), (Some(p), Some('∣')) if p.is_alphabetic() && !"xyzwt".contains(p)) && (line.contains("abs") || line.contains('_'))
+    })
+}
+
+impl Scan {
+    /// 全体が 2 つか 3 つの組 `(a,b)` なら、その成分の文
+    pub(super) fn tuple(&self) -> Option<Vec<String>> {
+        let last = self.len_tokens().checked_sub(1)?;
+        if self.tok(0) != Some(&Tok::LParen) || self.close(0) != Some(last) || self.tok(last) != Some(&Tok::RParen) {
+            return None;
+        }
+        let parts = self.arguments(0, last);
+        (2..=3).contains(&parts.len()).then_some(parts)
+    }
+}
+
+impl World<'_> {
+    /// 点の式の、成分ごとの数の式。点でなければ None
+    pub(super) fn point(&mut self, text: &str, locals: &[String]) -> Result<Option<Vec<String>>, String> {
+        let Some(s) = Scan::new(text) else { return Ok(None) };
+        let Some(last) = s.len_tokens().checked_sub(1) else { return Ok(None) };
+        if let Some(parts) = s.tuple() {
+            for p in &parts {
+                if self.point(p, locals)?.is_some() {
+                    return Ok(None);
+                }
+            }
+            return Ok(Some(parts));
+        }
+        if s.outside(|t| matches!(t, Tok::Rel(_) | Tok::Comma | Tok::Cross | Tok::Caret | Tok::Sym(_) | Tok::LBracket | Tok::LMat | Tok::Sub)) && !self.atom(&s, 0, last) {
+            return Ok(None);
+        }
+        // 和と差: 項が全部、同じ成分の数の点
+        let mut cuts = Vec::new();
+        let mut from = 0;
+        while let Some(k) = (from..=last).find(|&k| matches!(s.tok(k), Some(Tok::Plus | Tok::Minus)) && s.around(k).is_empty()) {
+            cuts.push(k);
+            from = k + 1;
+        }
+        if !cuts.is_empty() {
+            let mut out: Vec<String> = Vec::new();
+            let mut starts = vec![0];
+            starts.extend(&cuts);
+            for (j, &a) in starts.iter().enumerate() {
+                let b = starts.get(j + 1).copied().unwrap_or(last + 1);
+                if a == b {
+                    continue;
+                }
+                let sign = match s.tok(a) {
+                    Some(Tok::Minus) => "-",
+                    _ => "+",
+                };
+                let term = s.chars(if cuts.contains(&a) { s.end(a) } else { 0 }, if b > last { s.len() } else { s.start(b) });
+                let Some(parts) = self.point(&term, locals)? else { return Ok(None) };
+                if out.is_empty() {
+                    out = parts.iter().map(|p| if sign == "-" { format!("-({p})") } else { format!("({p})") }).collect();
+                } else if out.len() == parts.len() {
+                    out.iter_mut().zip(&parts).for_each(|(o, p)| o.push_str(&format!("{sign}({p})")));
+                } else {
+                    return Ok(None);
+                }
+            }
+            return Ok(Some(out));
+        }
+        // 数の倍 `2A`・`tA`・`A/2`: 点の因子が 1 つだけ
+        let mut found: Option<(usize, usize, Vec<String>)> = None;
+        let mut k = 0;
+        while k <= last {
+            let end = if matches!(s.tok(k), Some(Tok::LParen)) {
+                s.close(k)
+            } else if matches!(s.tok(k), Some(Tok::Var(_))) && matches!(s.tok(k + 1), Some(Tok::LParen)) {
+                s.close(k + 1)
+            } else {
+                Some(k)
+            };
+            let Some(end) = end else { return Ok(None) };
+            if let Some(parts) = self.factor(&s, k, end, locals)? {
+                if found.is_some() || k > 0 && matches!(s.tok(k - 1), Some(Tok::Func(_) | Tok::Op(_) | Tok::Slash)) {
+                    return Ok(None);
+                }
+                found = Some((k, end, parts));
+            }
+            k = end + 1;
+        }
+        let Some((a, b, parts)) = found else { return Ok(None) };
+        let before = s.until(a);
+        let before = before.trim_end_matches(['*', '·', ' ']);
+        let after = s.from(b + 1);
+        let times = if before.is_empty() { "" } else { "*" };
+        Ok(Some(if before.is_empty() && after.is_empty() { parts } else { parts.iter().map(|p| format!("{before}{times}({p}){after}")).collect() }))
+    }
+
+    /// 全体が、添字の付いた点の名前か値が点の呼び出し 1 つか
+    fn atom(&self, s: &Scan, a: usize, b: usize) -> bool {
+        matches!(s.tok(a), Some(Tok::Var(v)) if self.points.contains_key(v) && a == b || self.tuples.contains_key(v) && s.tok(a + 1) == Some(&Tok::LParen) && s.close(a + 1) == Some(b))
+    }
+
+    /// 因子 1 つ（点の名前・括弧・値が点の呼び出し）の成分
+    fn factor(&mut self, s: &Scan, a: usize, b: usize, locals: &[String]) -> Result<Option<Vec<String>>, String> {
+        match s.tok(a) {
+            Some(Tok::LParen) => {
+                let inner = s.chars(s.end(a), s.start(b));
+                if s.arguments(a, b).len() > 1 { self.point(&format!("({inner})"), locals) } else { self.point(&inner, locals) }
+            }
+            Some(Tok::Var(v)) if a == b && !locals.contains(v) => Ok(self.points.get(v).map(|n| (1..=*n).map(|j| format!("{{{v}}}_({j})")).collect())),
+            Some(Tok::Var(v)) if a < b && !locals.contains(v) => {
+                let Some((params, parts)) = self.tuples.get(v).cloned() else { return Ok(None) };
+                let args = s.arguments(a + 1, b);
+                if args.len() != params.len() {
+                    return Ok(None);
+                }
+                let list: Vec<String> = params.iter().map(|p| written(p)).collect();
+                let mut out = Vec::new();
+                for (j, p) in parts.iter().enumerate() {
+                    let mut used = vec![v.clone()];
+                    let right = self.text(p, &params, &mut used)?;
+                    let key = format!("{}{MARK}{}{MARK}", v.trim_end_matches(MARK), ["a", "b", "c"][j]);
+                    let name = self.hide(key.clone(), &list.join(","), &right, true);
+                    self.made.get_mut(&key).expect("今入れた").origins = used;
+                    out.push(format!("{name}({})", args.join(",")));
+                }
+                Ok(Some(out))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// 点を元に書く集合 `⦃p∣…⦄` の p が、点の要る所に使われていれば、座標の組に開く。変わらなければ None
+    pub(super) fn open_builders(&mut self, text: &str, locals: &[String]) -> Result<Option<String>, String> {
+        if !text.contains('⦃') {
+            return Ok(None);
+        }
+        let mut now: Option<String> = None;
+        let mut from = 0;
+        loop {
+            let Some(s) = Scan::new(now.as_deref().unwrap_or(text)) else { return Ok(now) };
+            let Some(k) = (from..s.len_tokens()).find(|&k| s.tok(k) == Some(&Tok::Sym('⦃'))) else { return Ok(now) };
+            from = k + 1;
+            let (Some(Tok::Var(p)), Some(Tok::Sym('∣' | '∈')), Some(end)) = (s.tok(k + 1), s.tok(k + 2), s.close(k)) else { continue };
+            let Some(n) = self.dimension(&s, p, k + 2, end, locals)? else { continue };
+            let global = |n: &str| self.params.contains_key(n) || self.defined.contains(n);
+            let mut busy: BTreeSet<String> = s.names().into_iter().chain(locals.iter().cloned()).collect();
+            let axes = ["x", "y", "z"].map(String::from);
+            // 数と分かるときは、数直線の x に（座標でない 1 文字は、平面の点とも読めるため）
+            let letters: Vec<String> = if axes[..n].iter().all(|a| !busy.contains(a)) { axes[..n].to_vec() } else { (0..n).map(|_| fresh(&mut busy, &global)).collect() };
+            let new = if n == 1 { Put::One(letters[0].clone()) } else { Put::Parts(letters) };
+            now = Some(put(&s, k + 1..end, std::slice::from_ref(p), &[new], &[]));
+        }
+    }
+
+    /// 字句 `a`〜`b` の中の使われ方から分かる、点 `p` の成分の数（数と分かれば 1、分からなければ None）
+    fn dimension(&mut self, s: &Scan, p: &str, a: usize, b: usize, locals: &[String]) -> Result<Option<usize>, String> {
+        let mut found: Option<usize> = s.components(p).map(|n| n.max(2));
+        let inside_made = self.depth > 0;
+        let known = |t: &str| inside_made || Scan::new(t).is_some_and(|s| !s.names().iter().any(|n| locals.contains(n)));
+        let mut number = false;
+        let uses: Vec<usize> = s.uses(p).filter(|k| (a..b).contains(k)).collect();
+        for k in uses {
+            // p∈ℝ^(2)
+            if let (Some(Tok::Sym('∈')), Some(Tok::Sym('ℝ')), Some(Tok::Caret)) = (s.tok(k + 1), s.tok(k + 2), s.tok(k + 3)) {
+                if let Some(Tok::Num(n)) = s.tok(k + 5).filter(|_| s.tok(k + 4) == Some(&Tok::LParen)).or(s.tok(k + 4)) {
+                    found = found.max(Some(*n as usize).filter(|n| (2..=3).contains(n)));
+                }
+            }
+            for open in s.around(k).into_iter().filter(|o| *o > a) {
+                let Some(close) = s.close(open) else { continue };
+                let inside = s.arguments(open, close);
+                let mut others: Vec<String> = Vec::new();
+                if s.norm(open) {
+                    // |p-c| の、p を含まない項
+                    let Some(inner) = Scan::new(&s.chars(s.end(open), s.start(close))) else { continue };
+                    let cut: Vec<usize> = (0..inner.len_tokens()).filter(|&j| matches!(inner.tok(j), Some(Tok::Plus | Tok::Minus | Tok::Comma)) && inner.around(j).is_empty()).collect();
+                    let mut from = 0;
+                    for j in cut.iter().copied().chain([inner.len_tokens()]) {
+                        others.push(inner.chars(from, if j < inner.len_tokens() { inner.start(j) } else { inner.len() }));
+                        from = if j < inner.len_tokens() { inner.end(j) } else { from };
+                    }
+                } else if let Some(Tok::Var(g)) = open.checked_sub(1).and_then(|j| s.tok(j)) {
+                    if inside.len() == 1 && inside[0].trim() == p {
+                        // 2 変数の関数 f(p)
+                        found = found.max(self.arity.get(g).copied().filter(|n| (2..=3).contains(n)));
+                    }
+                    if let Some(t) = self.templates.get(g) {
+                        let slots: Vec<usize> = (0..inside.len()).filter(|&j| takes_point(t, j)).collect();
+                        if let Some(j) = slots.iter().find(|&&j| inside[j].trim() == p) {
+                            found = found.max(t.body.components(&t.params[*j]).map(|n| n.max(2)));
+                            others.extend(slots.iter().map(|&j| inside[j].clone()));
+                            number |= slots.iter().any(|&j| inside[j].trim() != p && known(&inside[j]));
+                        }
+                    }
+                }
+                for o in others.iter().filter(|o| !Scan::new(o).is_some_and(|s| s.uses(p).next().is_some())) {
+                    found = found.max(self.point(o, locals)?.map(|p| p.len()));
+                }
+            }
+        }
+        Ok(found.or(number.then_some(1)))
+    }
+
+    /// 引数を空けた呼び出し `d(·,c)`・`h(·,2)`（空けた所は `*`）: 空けた引数の関数の名前に
+    pub(super) fn placeholders(&mut self, scan: &Scan, at: usize, locals: &[String], used: &mut Vec<String>) -> Result<Option<(String, usize, bool)>, String> {
+        let Some(Tok::Var(name)) = scan.tok(at) else { return Ok(None) };
+        let Some(end) = scan.close(at + 1) else { return Ok(None) };
+        if !(at + 2..end).any(|k| scan.tok(k) == Some(&Tok::Star)) {
+            return Ok(None);
+        }
+        let mut args = scan.arguments(at + 1, end);
+        let empty = |a: &String| matches!(a.trim(), "*" | "·");
+        if !args.iter().any(empty) || !(self.functions.contains(name) || self.templates.contains_key(name)) {
+            return Ok(None);
+        }
+        let mut busy: BTreeSet<String> = scan.names().into_iter().chain(locals.iter().cloned()).collect();
+        // 空けた所が点なら、ほかの点の引数と同じ成分の数
+        let mut wide = 1;
+        let slots: Vec<bool> = (0..args.len()).map(|j| self.templates.get(name).is_some_and(|t| takes_point(t, j))).collect();
+        for (a, _) in args.clone().iter().zip(&slots).filter(|(a, s)| **s && !empty(a)) {
+            wide = wide.max(self.point(a, locals)?.map_or(1, |p| p.len()));
+        }
+        let global = |n: &str| self.params.contains_key(n) || self.defined.contains(n);
+        let mut params: Vec<String> = Vec::new();
+        for (a, s) in args.iter_mut().zip(&slots).filter(|(a, _)| empty(a)) {
+            let own: Vec<String> = (0..if *s { wide } else { 1 }).map(|_| fresh(&mut busy, &global)).collect();
+            *a = if own.len() == 1 { own[0].clone() } else { format!("({})", own.join(",")) };
+            params.extend(own);
+        }
+        let right = self.text(&format!("{}({})", written(name), args.join(",")), locals, used)?;
+        let f = kinds::lambda(self, &params, &right, locals)?;
+        Ok(Some((f.text, end, false)))
+    }
+}
+
+/// `t` の `j` 番目の引数が、点を受け取るか
+pub(super) fn takes_point(t: &Template, j: usize) -> bool {
+    t.slots.get(j).is_some_and(|s| kinds::KINDS.iter().zip(s).any(|(k, b)| *b && k.label == kinds::POINT))
+}

@@ -1,7 +1,7 @@
 //! 引数の種類の表（文書 29）。種類を足すときは、[`KINDS`] に 1 項目を足す: 本体でどう使われていればこの種類か・何を渡せるか・
 //! どう具体化するか。呼び出しを探す所・束縛の付け替え・名前付けは、種類を知らずに動く
 
-use super::body::Scan;
+use super::body::{written, Scan};
 use super::{World, MARK};
 use crate::parser::Tok;
 
@@ -15,9 +15,14 @@ pub(crate) struct Kind {
     pub(super) used: fn(&Scan, &str) -> bool,
     /// 使われ方だけで、この種類と決まるか（渡していなくても、数の関数として描かない）
     pub(super) sure: fn(&Scan, &str) -> bool,
+    /// `sure` の所は、ほかの種類では読めない（数や関数を渡したら誤り）
+    pub(super) strict: bool,
     /// 渡した文を、この種類で受ける（受けないなら None。次の種類か、数として見る）
     pub(super) take: fn(&mut World, &str, &[String]) -> Result<Option<Taken>, String>,
 }
+
+/// 点の種類の呼び名（点を元に書く集合が、表から引く）
+pub(super) const POINT: &str = "点";
 
 /// 渡したものの具体化
 #[derive(Debug, Clone, Default)]
@@ -37,7 +42,8 @@ impl Taken {
     /// 文をそのまま入れる
     pub(super) fn text(world: &World, text: String, locals: &[String]) -> Taken {
         let scan = Scan::new(&text);
-        let names = scan.as_ref().map_or(Vec::new(), Scan::names);
+        let bound = scan.as_ref().map(|s| world.bound(s)).unwrap_or_default();
+        let names: Vec<String> = scan.as_ref().map_or(Vec::new(), Scan::names).into_iter().filter(|n| !bound.contains(n)).collect();
         let mut own = scan.as_ref().map_or(Vec::new(), |s| world.local_letters(s));
         own.extend(locals.iter().filter(|l| names.contains(l) && !own.contains(l)).cloned().collect::<Vec<_>>());
         Taken { key: key(&text), text, numbers: Vec::new(), names, locals: own }
@@ -50,7 +56,17 @@ impl Taken {
 }
 
 /// 種類の表（上から順に、受けたものに決まる）
-pub(super) const KINDS: &[Kind] = &[Kind { label: "関数", example: "g", used: called, sure: surely_called, take: function }];
+pub(super) const KINDS: &[Kind] = &[
+    Kind { label: "関数", example: "g", used: called, sure: surely_called, strict: false, take: function },
+    Kind { label: "関係", example: "≤", used: between, sure: never, strict: false, take: relation },
+    Kind { label: "集合", example: "[0, 1]", used: set_place, sure: set_place, strict: true, take: set },
+    Kind { label: POINT, example: "(1, 2)", used: pointed, sure: surely_pointed, strict: true, take: point },
+    Kind { label: "集合", example: "[0, 1]", used: counted, sure: never, strict: false, take: set_or_number },
+];
+
+fn never(_: &Scan, _: &str) -> bool {
+    false
+}
 
 /// 隠れた名前に入れる字: 英字だけの短い文はそのまま、ほかは文のハッシュを英字で
 fn key(text: &str) -> String {
@@ -58,6 +74,10 @@ fn key(text: &str) -> String {
     if !bare.is_empty() && bare.chars().all(char::is_alphabetic) {
         return bare.to_string();
     }
+    hashed(text)
+}
+
+fn hashed(text: &str) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in text.bytes().filter(|b| !b.is_ascii_whitespace()) {
         h = (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3);
@@ -110,6 +130,9 @@ fn function(world: &mut World, arg: &str, locals: &[String]) -> Result<Option<Ta
             _ => return Ok(None),
         }
     }
+    if let Some(t) = arrow(world, &scan, locals)? {
+        return Ok(Some(t));
+    }
     let functions = world.functions.iter().filter(|f| !locals.contains(f)).cloned().collect();
     if !scan.uncalled(&functions) {
         return Ok(None);
@@ -123,4 +146,153 @@ fn function(world: &mut World, arg: &str, locals: &[String]) -> Result<Option<Ta
     let mut out = Taken::text(world, text, locals);
     out.names.extend(own.names);
     Ok(Some(out))
+}
+
+/// 名前の無い関数 `x↦x+1`・`(x,y)↦xy`: 隠れた定義 1 つに
+fn arrow(world: &mut World, scan: &Scan, locals: &[String]) -> Result<Option<Taken>, String> {
+    let Some(at) = scan.find_outside(|t| *t == Tok::Sym('↦')) else { return Ok(None) };
+    let left = scan.until(at);
+    let bad = || format!("{}↦ の左は、x か (x, y) の形で書いてください", left.trim());
+    let left = Scan::new(&left).ok_or_else(bad)?;
+    let params: Vec<String> = match left.tok(0) {
+        Some(Tok::Var(v)) if left.len_tokens() == 1 => vec![v.clone()],
+        Some(Tok::LParen) if left.close(0) == Some(left.len_tokens() - 1) => left.arguments(0, left.len_tokens() - 1).iter().map(|a| a.trim_matches(['{', '}']).to_string()).collect(),
+        _ => return Err(bad()),
+    };
+    if params.iter().any(|p| !p.chars().all(char::is_alphanumeric) || p.is_empty()) {
+        return Err(bad());
+    }
+    let right = scan.from(at + 1);
+    lambda(world, &params, &right, locals).map(Some)
+}
+
+/// 引数 `params`・右辺 `right` の、隠れた関数
+pub(super) fn lambda(world: &mut World, params: &[String], right: &str, locals: &[String]) -> Result<Taken, String> {
+    let others: Vec<String> = locals.iter().filter(|l| !params.contains(l)).cloned().collect();
+    let own = Taken::text(world, right.trim().into(), &others);
+    let free: Vec<String> = own.locals.iter().filter(|l| !params.contains(l)).cloned().collect();
+    if !free.is_empty() {
+        return Err(format!("名前の無い関数の中の {} は決まっていません（スライダーか定義にしてください）", free.join(", ")));
+    }
+    let key = format!("{}{MARK}", hashed(&format!("{}↦{}", params.join(","), right)));
+    let list: Vec<String> = params.iter().map(|p| written(p)).collect();
+    let text = world.hide(key, &list.join(","), right.trim(), true);
+    let mut out = Taken::text(world, text, locals);
+    out.names.extend(own.names.into_iter().filter(|n| !params.contains(n)));
+    Ok(out)
+}
+
+// ---------------------------------------------------------------------------
+// 集合
+// ---------------------------------------------------------------------------
+
+/// 集合の位置（∈ の右・∪∩∖ の隣・補集合・∂・閉包・測度・∫_S・sup S・像 f[S]）に使われているか
+fn set_place(body: &Scan, s: &str) -> bool {
+    let op = |t: Option<&Tok>| matches!(t, Some(Tok::Sym('∪' | '∩' | '∖' | '△')));
+    body.uses(s).any(|k| {
+        let before = k.checked_sub(1).and_then(|j| body.tok(j));
+        let head = k.checked_sub(2).and_then(|j| body.tok(j));
+        let after = body.tok(k + 1);
+        op(before)
+            || op(after)
+            || matches!(before, Some(Tok::Sym('∈' | '∉' | '∂' | '∁' | '⊂' | '⊆' | '⊊' | '⊃' | '⊇' | '⊋')))
+            || matches!(after, Some(Tok::Sym('∋' | 'ᶜ' | '⊂' | '⊆' | '⊊' | '⊃' | '⊇' | '⊋')))
+            || after == Some(&Tok::Caret) && matches!(body.tok(k + 3), Some(Tok::Sym('°')))
+            || matches!((before, after), (Some(Tok::LBracket), Some(Tok::RBracket))) && matches!(head, Some(Tok::Var(_) | Tok::RParen))
+            || matches!((before, after), (Some(Tok::LParen), Some(Tok::RParen)))
+                && match head {
+                    Some(Tok::Func(f)) => *f == crate::functions::Func::Conj,
+                    Some(Tok::Var(m)) => matches!(m.as_str(), "lambda" | "mu"),
+                    Some(Tok::Op(o)) => matches!(o.as_str(), "cl" | "interior" | "ext" | "supof" | "infof" | "maxof" | "minof" | "ub" | "lb" | "maximal" | "minimal"),
+                    _ => false,
+                }
+    })
+}
+
+/// 個数にも絶対値にも読める `|S|` だけに使われているか
+fn counted(body: &Scan, s: &str) -> bool {
+    body.uses(s).any(|k| k > 1 && body.tok(k - 1) == Some(&Tok::LParen) && body.tok(k - 2) == Some(&Tok::Func(crate::functions::Func::Abs)) && body.tok(k + 1) == Some(&Tok::RParen))
+}
+
+fn set(world: &mut World, arg: &str, locals: &[String]) -> Result<Option<Taken>, String> {
+    let Some(scan) = Scan::new(arg) else { return Ok(None) };
+    Ok(match interval(&scan) {
+        Some(_) => Some(set_text(world, arg, true, locals)),
+        None if world.is_set(&scan, locals) => Some(set_text(world, arg, false, locals)),
+        None => None,
+    })
+}
+
+fn set_or_number(world: &mut World, arg: &str, locals: &[String]) -> Result<Option<Taken>, String> {
+    let open = Scan::new(arg).and_then(|s| interval(&s)) == Some(true);
+    if open { Ok(None) } else { set(world, arg, locals) }
+}
+
+/// 区間の形 `[a,b]`・`(a,b]`・`(a,b)` か。両側とも丸括弧（点とも読める）なら Some(true)
+fn interval(s: &Scan) -> Option<bool> {
+    let last = s.len_tokens().checked_sub(1)?;
+    let shape = matches!(s.tok(0), Some(Tok::LParen | Tok::LBracket)) && matches!(s.tok(last), Some(Tok::RParen | Tok::RBracket)) && s.close(0) == Some(last);
+    (shape && s.arguments(0, last).len() == 2).then(|| s.tok(0) == Some(&Tok::LParen) && s.tok(last) == Some(&Tok::RParen))
+}
+
+/// 集合の文を入れる形に: 名前と記号はそのまま、区間などは隠れた定義に（その場だけの文字があれば、文のまま）
+fn set_text(world: &mut World, arg: &str, interval: bool, locals: &[String]) -> Taken {
+    let arg = arg.trim();
+    let one = Scan::new(arg).is_some_and(|s| s.len_tokens() == 1);
+    if one && !interval {
+        return Taken::text(world, arg.into(), locals);
+    }
+    let whole = if interval { format!("⦃q∣q∈({arg})⦄") } else { arg.to_string() };
+    let own = Taken::text(world, whole.clone(), locals);
+    if !own.locals.is_empty() {
+        let text = if whole.starts_with('⦃') { whole } else { format!("({whole})") };
+        return Taken { text, ..own };
+    }
+    let text = world.hide(format!("{}{MARK}", own.key), "", &whole, false);
+    let mut out = Taken::text(world, text, locals);
+    out.names.extend(own.names);
+    out
+}
+
+// ---------------------------------------------------------------------------
+// 点
+// ---------------------------------------------------------------------------
+
+/// 文字が点として使われているか: 成分 `p_1`・`p_x`、大きさ `|p-q|` の中、`p∈S`、点の足し算 `p+(1,0)`
+fn pointed(body: &Scan, p: &str) -> bool {
+    body.components(p).is_some()
+        || body.uses(p).any(|k| {
+            body.in_norm(k)
+                || matches!(body.tok(k + 1), Some(Tok::Sym('∈' | '∉')))
+                || matches!(body.tok(k + 1), Some(Tok::Plus | Tok::Minus)) && body.tok(k + 2) == Some(&Tok::LParen) && body.close(k + 2).is_some_and(|e| body.arguments(k + 2, e).len() > 1)
+        })
+}
+
+fn surely_pointed(body: &Scan, p: &str) -> bool {
+    body.components(p).is_some()
+}
+
+fn point(world: &mut World, arg: &str, locals: &[String]) -> Result<Option<Taken>, String> {
+    Ok(world.point(arg, locals)?.map(|numbers| Taken { key: "p".repeat(numbers.len()), numbers, ..Taken::default() }))
+}
+
+// ---------------------------------------------------------------------------
+// 関係
+// ---------------------------------------------------------------------------
+
+/// `x R a` のように、2 つの項の間にあるか（積とも読めるので、渡したものが関係のときだけ受ける）
+fn between(body: &Scan, r: &str) -> bool {
+    let ends = |t: Option<&Tok>| matches!(t, Some(Tok::Var(_) | Tok::Num(_) | Tok::RParen));
+    let starts = |t: Option<&Tok>| matches!(t, Some(Tok::Var(_) | Tok::Num(_) | Tok::LParen | Tok::Func(_)));
+    body.uses(r).any(|k| k > 0 && ends(body.tok(k - 1)) && starts(body.tok(k + 1)))
+}
+
+fn relation(world: &mut World, arg: &str, locals: &[String]) -> Result<Option<Taken>, String> {
+    let Some(scan) = Scan::new(arg) else { return Ok(None) };
+    let known = match scan.tok(0) {
+        Some(Tok::Rel(_) | Tok::Sym('∼' | '≼' | '≺' | '≽' | '≻' | '⊆' | '⊂')) => true,
+        Some(Tok::Var(v)) => world.sets.contains(v) && !locals.contains(v),
+        _ => false,
+    };
+    Ok((scan.len_tokens() == 1 && known).then(|| Taken::text(world, arg.trim().into(), locals)))
 }

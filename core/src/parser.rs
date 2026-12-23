@@ -1240,6 +1240,8 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
             | 'ℤ' | 'ℕ' | 'ℂ' | 'ℚ' | '⦃' | '∣' | '⦄' | 'ᶜ' | '∁' | '∂' => Tok::Sym(c),
             // 記号の関係 x ∼ y・x ≼ y（LaTeX の \sim・\preceq・\prec・\succeq・\succ。文書 13 の RL1）
             '∼' | '≼' | '≺' | '≽' | '≻' => Tok::Sym(c),
+            // 名前の無い関数 x ↦ x + 1（一般の定義の引数だけ。`generic` が、読む前に関数の名前に替える。文書 29）
+            '↦' => Tok::Sym(c),
             // 集合の包含（Σ の添字の条件 J ⊆ S。行の全体の包含の主張は claim::sets が字句の前に読む）と、
             // 行列のクロネッカー積 A ⊗ B（文書 21 の RD14・D20・D21）
             c if SUBSET_CHARS.contains(c) || c == '⊗' => Tok::Sym(c),

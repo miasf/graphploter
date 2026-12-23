@@ -2785,7 +2785,7 @@ fn named_point_set(f: &crate::parser::Formula, params: &Params) -> crate::parser
     // 範囲は書いていないが、数としてだけ使える形 {a ∣ a³ = 8}（点では誤りになる）: {x ∣ x³ = 8} と同じ
     let mut names = Vec::new();
     cond.collect_vars(&mut names);
-    if numeric_condition(cond, name) && !names.iter().any(|n| n == "x") {
+    if (numeric_condition(cond, name) || put_in_numbers(cond, name, params)) && !names.iter().any(|n| n == "x") {
         let x = Expr::Var("x".into());
         let cond = crate::logic::substitute(cond, &|v: &str| (v == name).then(|| x.clone()));
         return Formula::Set(SetE::Builder { point: x, cond: Box::new(cond) });
@@ -2859,6 +2859,31 @@ fn numeric_condition(cond: &crate::parser::Formula, name: &str) -> bool {
         Formula::Ne(a, b) => used_as_number(a, name) || used_as_number(b, name),
         Formula::And(v) | Formula::Or(v) => v.iter().any(|g| numeric_condition(g, name)),
         Formula::Not(a) => numeric_condition(a, name),
+        _ => false,
+    }
+}
+
+/// 名前から作った数を、数の集合に入れる条件があるか: k − 2 ∈ S・g(k) ∈ S（S は 1 次元。文書 29）
+fn put_in_numbers(cond: &crate::parser::Formula, name: &str, params: &Params) -> bool {
+    use crate::parser::Formula;
+    match cond {
+        Formula::In(e, set) => stays_number(e, name, params) && crate::logic::arity(set, &crate::expand::set_def) == Ok(1),
+        Formula::And(v) | Formula::Or(v) => v.iter().any(|g| put_in_numbers(g, name, params)),
+        Formula::Not(a) => put_in_numbers(a, name, params),
+        _ => false,
+    }
+}
+
+/// 名前 `name` に数を入れると数になり、点を入れると点か誤りになる式か（|p|・p·A・p_1 は、点から数を作るので偽）
+fn stays_number(e: &Expr, name: &str, params: &Params) -> bool {
+    let go = |e: &Expr| stays_number(e, name, params);
+    let number = |e: &Expr| Program::compile_with(e, &[], params).is_ok();
+    match e {
+        Expr::Var(v) => v == name,
+        Expr::Neg(a) => go(a),
+        Expr::Bin(_, a, b) => go(a) && (go(b) || number(b)) || go(b) && number(a),
+        Expr::Call(f, v) => *f != crate::functions::Func::Abs && matches!(v.as_slice(), [a] if go(a)),
+        Expr::Apply { name: f, args, .. } => matches!(args.as_slice(), [a] if go(a)) && crate::expand::function_sides(f).is_some_and(|(n, _)| n == 1),
         _ => false,
     }
 }
