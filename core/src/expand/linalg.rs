@@ -253,6 +253,12 @@ pub fn binary(op: BinOp, a: &Expr, b: &Expr) -> Result<Option<Expr>, String> {
                 }
                 dot(&u.items, &v.items)?
             }
+            // 組 × 正方行列は、組を横の並びと読む（分布を進める πP^n。文書 30 の DF11。縦のままでは掛けられない）
+            BinOp::Mul if u.is_vector() && u.rows == v.rows && v.rows == v.cols => {
+                crate::expand::add_note("行列の左の組は、横の並び（行ベクトル）として掛けました");
+                // 答えも組のまま（続けて掛けられ、点として描ける）
+                u.transpose().times(&v)?.transpose().into_expr()
+            }
             BinOp::Mul => u.times(&v)?.into_expr(),
             BinOp::Div => return Err("行列・ベクトルでは割れません（逆行列 A^(-1) を掛けてください）".into()),
             BinOp::Pow => return Err("行列・ベクトルのべきの指数は、整数にしてください".into()),

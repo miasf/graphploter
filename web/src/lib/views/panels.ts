@@ -9,6 +9,7 @@ import { hasFeature, type ViewFeature } from './features.ts'
 import ActSettings from './ActSettings.svelte'
 import BandsSettings from './BandsSettings.svelte'
 import CellsSettings from './CellsSettings.svelte'
+import ChainSettings from './ChainSettings.svelte'
 import ChoiceSettings from './ChoiceSettings.svelte'
 import ConvergencePanel from './ConvergencePanel.svelte'
 import ConvergenceSettings from './ConvergenceSettings.svelte'
@@ -105,6 +106,8 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'timefreq', settings: TimeFrequencySettings },
   { feature: 'plane_transform', settings: PlaneTransformSettings, panel: PlaneTransformPanel },
   { feature: 'sound', panel: SoundBar },
+  // 推移の図を入れると subspaces の項目は消えるので、その上に
+  { feature: 'chain', settings: ChainSettings },
   { feature: 'subspaces', settings: SubspacesSettings },
   { feature: 'convergence', settings: ConvergenceSettings, panel: ConvergencePanel },
   { feature: 'transport', settings: TransportSettings },

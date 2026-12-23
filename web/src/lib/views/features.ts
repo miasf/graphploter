@@ -6,6 +6,7 @@ import { isDataLatex, isSpreadShow } from './spreadLanes.ts'
 import { isPairRow, isRandomCurve } from './jointRow.ts'
 import { neighborhoodKind } from './neighborhoodRow.ts'
 import { isApproximation } from './convergence.ts'
+import { isChainRow } from '../chainView.ts'
 import { matrixViews } from '../subspacesView.ts'
 import { isSurfaceRow } from './sphere.ts'
 import { isFlowRow } from './flowRow.ts'
@@ -14,7 +15,7 @@ import { VIEW_NAMES } from './viewNames.ts'
 /** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能、timefreq はほかの機能の行にも重ねるので行の形で決める */
 export const VIEW_FEATURES = [
   'random', 'data', 'evolve', 'steps', 'table', 'act', 'states', 'signal', 'frame', 'cells', 'family', 'grid', 'numbers', 'quotient',
-  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'surface_geometry', 'spread', 'timefreq', 'sound', 'jumps', 'neighborhood', 'subspaces', 'convexity', 'joint', 'bands', 'convergence', 'transport', 'plane_transform',
+  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'surface_geometry', 'spread', 'timefreq', 'sound', 'jumps', 'neighborhood', 'chain', 'subspaces', 'convexity', 'joint', 'bands', 'convergence', 'transport', 'plane_transform',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
@@ -119,6 +120,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // 写した先の小窓（FV14b）: 平面から平面への写像の行
     case 'imagepane':
       return isMapRow(item)
+    // 推移の図（文書 30 の DF11）: 正方行列の行
+    case 'chain':
+      return isChainRow(item)
     // 行列の部分空間・最小二乗・直交化（文書 30 の DF4）: 行列の行・点の並びの行・Ax = b
     case 'subspaces':
       return matrixViews(item).length > 0
