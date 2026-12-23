@@ -4,6 +4,7 @@ import type { PlotItem } from '../types'
 import { isMapRow } from '../imagePane.ts'
 import { isDataLatex, isSpreadShow } from './spreadLanes.ts'
 import { neighborhoodKind } from './neighborhoodRow.ts'
+import { isApproximation } from './convergence.ts'
 import { matrixViews } from '../subspacesView.ts'
 import { isSurfaceRow } from './sphere.ts'
 import { VIEW_NAMES } from './viewNames.ts'
@@ -11,7 +12,7 @@ import { VIEW_NAMES } from './viewNames.ts'
 /** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能、timefreq はほかの機能の行にも重ねるので行の形で決める */
 export const VIEW_FEATURES = [
   'random', 'data', 'evolve', 'steps', 'table', 'act', 'states', 'signal', 'frame', 'cells', 'family', 'grid', 'numbers', 'quotient',
-  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'surface_geometry', 'spread', 'timefreq', 'sound', 'jumps', 'neighborhood', 'subspaces', 'convexity',
+  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'surface_geometry', 'spread', 'timefreq', 'sound', 'jumps', 'neighborhood', 'subspaces', 'convexity', 'convergence',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
@@ -88,6 +89,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
       return isCurveRow(item) || isSequenceRow(item)
     case 'timefreq':
       return signalKind(item) !== null
+    // 誤差の図と傾き（文書 30 の DF5）: 番号か刻みで変わる値の行。⚙ を入れる前から出す
+    case 'convergence':
+      return isApproximation(item)
     // 跳びの端の ○●（FV20）: 1 変数の関数の行（定義域つき・x = g(y) も）
     case 'jumps':
       return canJump(item)

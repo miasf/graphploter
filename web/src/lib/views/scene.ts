@@ -118,6 +118,39 @@ export interface SceneSurface {
   fills: SceneLayer[]
 }
 
+/** 誤差の図の 1 本（文書 30 の DF5。core/src/scene.rs の ErrorCurve） */
+export interface SceneErrorCurve {
+  /** 名前（1 本だけなら空） */
+  name: string
+  /** 番号か刻み（粗い側から） */
+  xs: number[]
+  /** 誤差の絶対値の、10 を底にした対数（0・値なしは null） */
+  logs: (number | null)[]
+  /** 0 数えられるが使わない・1 当てはめに使った・2 丸めの底・3 細かくしすぎて増える所・4 描けない */
+  levels: number[]
+  range: [number, number] | null
+  /** 直線（傾き, 切片）。横は、両対数なら横の対数、縦だけの対数なら横の値 */
+  fit: [number, number] | null
+  order: number | null
+}
+
+/** 誤差の図 */
+export interface SceneErrors {
+  /** 横の量の名前 */
+  across: string
+  /** 横が刻み（小さいほど細かい）か */
+  step: boolean
+  /** 縦だけ対数か */
+  semi: boolean
+  /** 範囲を ⚙ で選んでいるか */
+  own: boolean
+  range: [number, number] | null
+  now: number | null
+  truth: number[]
+  guides: number[]
+  curves: SceneErrorCurve[]
+}
+
 /** 式の下のボタン（どれか 1 つの鍵だけがある。式は LaTeX） */
 export type SceneAction = { label: string } & (
   | { append: string }
@@ -161,6 +194,8 @@ export interface SceneHead {
   /** つかめる点（座標は元の座標）。within は書き込む値の下端・上端（null の端は限らない。分割の点が隣を越えないように） */
   handles: { at: [number, number, number]; write: [SceneWrite, SceneWrite, SceneWrite]; within?: [number | null, number | null] | null }[]
   surface?: SceneSurface | null
+  /** 式の下の誤差の図 */
+  errors?: SceneErrors | null
   actions: SceneAction[]
   /** item.view にまだ無ければ入れる値（行を作った時の表示範囲・乱数の種） */
   keep: Record<string, string>

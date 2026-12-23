@@ -32,7 +32,7 @@
 //! # 行が通る順（`equation.rs` の `compile_row` から [`row`] だけが呼ばれる）
 //!
 //! 利用者の定義と同じ名前なら今までの道 → `VIEWS` → `SHAPES`（上から順）→ どれも `No` なら今までの道。
-//! 形が決まった後、⚙ で「時間と周波数」「自己相関」を入れた行だけ、[`time_frequency`] がその絵に重ねる（文書 30 の DF8）。
+//! 形が決まった後、⚙ で「時間と周波数」「自己相関」を入れた行だけ、[`time_frequency`] がその絵に重ねる（文書 30 の DF8）。「誤差の図」は [`convergence`]（DF5）が同じ道で重ねる。
 //! [`Shaped::Rewrite`] は書き直した文を、[`Shaped::Over`] は元の文を、今までの道で描く（`Over` の絵は後から重ねる）。
 //! [`CLAIMS`] が引き受けた行は、描いたときに自動で「X の定義」の行になり、ほかの行から名前で使える（その行が変わると、使う行も計算し直される）
 
@@ -49,6 +49,7 @@ pub mod act;
 pub mod cells;
 pub mod choice;
 pub(crate) mod complex_sets;
+pub(crate) mod convergence;
 pub(crate) mod convexity;
 pub mod darboux;
 pub mod data;
@@ -264,7 +265,7 @@ pub const BINDERS: &[&str] = &["upint", "lowint", "stieltjes", "lebint"];
 pub const PREFIXES: &[&str] = &["infpart", "suppart"];
 
 /// 絵でなく数だけを頼む口（画面の `askView(…)`。名前, 関数）。音の標本など、行の式の値をまとめて欲しいとき
-pub const ASKS: &[(&str, AskFn)] = &[("samples", samples::answer), ("quotient", quotient::answer), ("sumrows", riemann::pieces::rows::answer), ("imagepane", image_pane::answer), ("convexity", convexity::answer)];
+pub const ASKS: &[(&str, AskFn)] = &[("samples", samples::answer), ("quotient", quotient::answer), ("sumrows", riemann::pieces::rows::answer), ("imagepane", image_pane::answer), ("convexity", convexity::answer), ("convergence", convergence::answer)];
 
 /// 行を見て答える関数
 pub type ViewFn = fn(&Row) -> Result<Shaped, String>;
@@ -867,6 +868,13 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
             feature = "timefreq";
         }
         shaped = time_frequency::attach(&row, shaped);
+    }
+    // 誤差の図と傾き（文書 30 の DF5）: ⚙ で入れた行だけ、どの機能の行にも重ねる
+    if convergence::wanted(&row) {
+        if matches!(shaped, Shaped::No) {
+            feature = "convergence";
+        }
+        shaped = convergence::attach(&row, shaped);
     }
     // 今までの道の絵に重ねる絵を置く（書き直した行は、機能の名前だけの絵。画面が ⚙ の項目を選べるように）
     let overlay = |scene: Scene| {
