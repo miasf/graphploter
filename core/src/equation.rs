@@ -3034,8 +3034,19 @@ fn compile_solved(formula: &crate::parser::Formula, params: &Params, space: &Spa
     let formula = open_derived(&formula, params)?;
     // 条件の途中・集合の中・入れ子の ∃・∀ を、代入・中間値の定理・等分点の最小と最大で消す（文書 13 の RL3）
     // 条件の中の像の所属（x ∈ {1/n ∣ n ∈ ℕ}）も、消すときに ∃ に開く
-    let quantified = crate::logic::has_quantifier(&formula, &lookup) || crate::logic::open_images(&formula, &lookup).is_some();
-    let _loose = LooseNumbers::enter(quantified && !params.is_empty());
+    // 集合の計算 A + B・rA（文書 26 の SN18）の中身は、スライダーの今の値で計算した数の式なので、∃ を消した式と同じに扱う
+    let made = std::cell::Cell::new(false);
+    let watch = |n: &str| {
+        made.set(made.get() || crate::views::setmath::is_made(n));
+        lookup(n)
+    };
+    let quantified = crate::logic::has_quantifier(&formula, &watch) || crate::logic::open_images(&formula, &lookup).is_some();
+    let _loose = LooseNumbers::enter(match () {
+        _ if params.is_empty() => Loose::No,
+        _ if made.get() => Loose::All,
+        _ if quantified => Loose::Most,
+        _ => Loose::No,
+    });
     let formula = eliminate_quantifiers(&formula, params, space)?;
     if quantified {
         if let Some(mut plot) = wide_union(&formula, params, space)? {
@@ -6487,16 +6498,26 @@ fn substituted_system(sides: &[(Expr, Expr)], shown: &[&str; 3], consts: &Params
 }
 
 thread_local! {
-    static LOOSE_NUMBERS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static LOOSE_NUMBERS: std::cell::Cell<Loose> = const { std::cell::Cell::new(Loose::No) };
 }
 
-/// ∃・∀ を消した式を組み立てている間の印。∃t ∈ [0, k] を消すと、k の今の値が数として式に入る。そのまま GLSL にすると、k を動かすたびに
+/// ∃・∀ を消した式と、集合の計算（$K+D$）の式を組み立てている間の印。∃t ∈ [0, k] を消すと、k の今の値が数として式に入る。そのまま GLSL にすると、k を動かすたびに
 /// シェーダーを組み立て直す（▶ が 0.1〜1 秒ずつ止まった）ので、[`gpu_system`] が式の中の数も uniform にする
-struct LooseNumbers(bool);
+struct LooseNumbers(Loose);
+
+/// どの数を uniform にするか
+#[derive(Clone, Copy, PartialEq, PartialOrd)]
+enum Loose {
+    No,
+    /// 式の形を決める小さな数（0・1/2・1・2）は残す
+    Most,
+    /// 全部（集合の計算では、頂点の座標や半径がちょうど 0・1 になる刻みがある）
+    All,
+}
 
 impl LooseNumbers {
-    fn enter(on: bool) -> LooseNumbers {
-        LooseNumbers(LOOSE_NUMBERS.with(|c| c.replace(c.get() || on)))
+    fn enter(on: Loose) -> LooseNumbers {
+        LooseNumbers(LOOSE_NUMBERS.with(|c| c.replace(if on > c.get() { on } else { c.get() })))
     }
 }
 
@@ -6508,13 +6529,41 @@ impl Drop for LooseNumbers {
 
 /// uniform にする数の個数の上限（超えたら、今までどおり式に入れたまま）
 const MAX_LOOSE: usize = 64;
+/// 同じく、集合の計算で。uniform の配列は 1 個で 1 行を使い、どの端末でも使えるのは 224 行まで
+const MAX_LOOSE_ALL: usize = 160;
 
-/// 式の中の数を、uniform の名前 `#値`（値は [`loose_value`] で読む）に替える。冪の指数と、式の形を決める小さな数（0・1/2・1・2）は残す
-fn loosen(e: &Expr, names: &mut Vec<String>) -> Expr {
-    let mut go = |e: &Expr| Box::new(loosen(e, names));
+/// 数だけの式の値（文字や知らない形があれば None）
+fn number(e: &Expr) -> Option<f64> {
+    let v = match e {
+        Expr::Num(v) => *v,
+        Expr::Neg(a) => -number(a)?,
+        Expr::Bin(op, a, b) => {
+            let (a, b) = (number(a)?, number(b)?);
+            match op {
+                BinOp::Add => a + b,
+                BinOp::Sub => a - b,
+                BinOp::Mul => a * b,
+                BinOp::Div => a / b,
+                BinOp::Pow => a.powf(b),
+            }
+        }
+        Expr::Call(crate::functions::Func::Sqrt, args) if args.len() == 1 => number(&args[0])?.sqrt(),
+        _ => return None,
+    };
+    v.is_finite().then_some(v)
+}
+
+/// 式の中の数を、uniform の名前 `#値`・`#番号:値`（値は [`loose_value`] で読む）に替える。冪の指数と、[`Loose::Most`] なら小さな数は残す。
+/// 数だけの部分（$\frac{617}{180}$）は 1 つの数にまとめる（分子と分母を別々に逃がすと、たまたま同じ整数が出るかどうかで式の形が変わる）
+/// `apart` なら、同じ値でも出てくる所ごとに別の名前にする（まとめると、スライダーの刻みでたまたま同じ値になったときに式の形が変わる）
+fn loosen(e: &Expr, all: bool, apart: bool, names: &mut Vec<String>) -> Expr {
+    if let Some(v) = number(e).filter(|_| !matches!(e, Expr::Num(_))) {
+        return loosen(&Expr::Num(v), all, apart, names);
+    }
+    let mut go = |e: &Expr| Box::new(loosen(e, all, apart, names));
     match e {
-        Expr::Num(v) if v.is_finite() && ![0.0, 0.5, 1.0, 2.0].contains(&v.abs()) => {
-            let name = format!("#{v:?}");
+        Expr::Num(v) if v.is_finite() && (all || ![0.0, 0.5, 1.0, 2.0].contains(&v.abs())) => {
+            let name = if apart { format!("#{}:{v:?}", names.len()) } else { format!("#{v:?}") };
             if !names.contains(&name) {
                 names.push(name.clone());
             }
@@ -6523,14 +6572,14 @@ fn loosen(e: &Expr, names: &mut Vec<String>) -> Expr {
         Expr::Neg(a) => Expr::Neg(go(a)),
         Expr::Bin(BinOp::Pow, a, b) => Expr::Bin(BinOp::Pow, go(a), b.clone()),
         Expr::Bin(op, a, b) => Expr::Bin(*op, go(a), go(b)),
-        Expr::Call(f, args) => Expr::Call(*f, args.iter().map(|a| loosen(a, names)).collect()),
+        Expr::Call(f, args) => Expr::Call(*f, args.iter().map(|a| loosen(a, all, apart, names)).collect()),
         _ => e.clone(),
     }
 }
 
 /// [`loosen`] が作った名前の値
 pub fn loose_value(name: &str) -> Option<f64> {
-    name.strip_prefix('#')?.parse().ok()
+    name.strip_prefix('#')?.rsplit(':').next()?.parse().ok()
 }
 
 /// 連立方程式・不等式の、GPU の描き方の式（[`GpuSystem`]）。どれかの式がコンパイルできなければ None（今までどおり、式に畳み込んだ形で描く）
@@ -6566,10 +6615,16 @@ fn gpu_system(rels: &[(Expr, Rel, Expr)], params: &Params, space: &Space) -> Opt
         }
         Some(Box::new(GpuSystem { eqs, cuts, params: names, dims: space.dims }))
     };
-    if LOOSE_NUMBERS.with(std::cell::Cell::get) {
+    let which = LOOSE_NUMBERS.with(std::cell::Cell::get);
+    let tries: &[(bool, usize)] = match which {
+        Loose::No => &[],
+        Loose::Most => &[(false, MAX_LOOSE)],
+        Loose::All => &[(true, MAX_LOOSE_ALL), (false, MAX_LOOSE_ALL)],
+    };
+    for &(apart, most) in tries {
         let mut loose = names.clone();
-        let open: Vec<(bool, Expr)> = sides.iter().map(|(is_eq, e)| (*is_eq, loosen(e, &mut loose))).collect();
-        if loose.len() <= names.len() + MAX_LOOSE {
+        let open: Vec<(bool, Expr)> = sides.iter().map(|(is_eq, e)| (*is_eq, loosen(e, which == Loose::All, apart, &mut loose))).collect();
+        if loose.len() <= names.len() + most {
             if let Some(g) = build(&open, loose) {
                 return Some(g);
             }
