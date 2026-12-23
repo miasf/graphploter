@@ -9544,9 +9544,11 @@ fn outside_triangles(cuts: &[eval::Program], strict: &[bool], dom: mesh::Domain,
 fn system_gpu(
     eqs: &[eval::Program], cuts: &[eval::Program], strict: &[bool], gpu: &Option<Box<equation::GpuSystem>>, space: &equation::Space,
 ) -> Option<gpu2d::Scene2d> {
+    // 長い領域の式は、組み立てが終わらないので計算の図のまま
+    let short = |s: &gpu2d::Scene2d| s.glsl.len() <= gpu2d::MAX_REGION_GLSL;
     match (eqs.len(), gpu) {
-        (0, Some(g)) => gpu2d::scene_affine(None, &g.cuts, strict, g.dims, g.params.len()).ok().map(|s| with_affine(s, space, &g.params)),
-        (0, None) => gpu2d::scene(None, cuts, strict).ok(),
+        (0, Some(g)) => gpu2d::scene_affine(None, &g.cuts, strict, g.dims, g.params.len()).ok().filter(short).map(|s| with_affine(s, space, &g.params)),
+        (0, None) => gpu2d::scene(None, cuts, strict).ok().filter(short),
         (1, Some(g)) => gpu2d::scene_affine(g.eqs.first(), &g.cuts, strict, g.dims, g.params.len()).ok().map(|s| with_affine(s, space, &g.params)),
         (1, None) => gpu2d::scene(Some(&eqs[0]), cuts, strict).ok(),
         _ => None,

@@ -45,7 +45,7 @@ export const SAMPLES: ViewSamples = {
         { latex: R`K=\operatorname{conv}P`, options: { color: ORANGE, opacity: 0.55 } },
         { latex: R`D=\left\{\left(x,y\right)\mid x^2+y^2\le r_0^2\right\}`, options: { visible: false } },
         { latex: 'K+D', options: { color: BLUE, opacity: 0.3 } },
-        { latex: R`\operatorname{dist}\left(\left(x,y\right),K\right)=r_0`, options: { color: RED, lineWidth: 3 } },
+        { latex: R`\operatorname{dist}\left(\left(x,y\right),K\right)=r_0`, options: { color: RED, lineWidth: 7 } },
       ],
     },
     {

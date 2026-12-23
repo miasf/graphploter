@@ -5,7 +5,7 @@
 //! cargo run --profile fasttest --example row_digest -- rows.tsv 出力.tsv [並べる数]
 //! ```
 //!
-//! 欄: 名前・種類の文（描けなければ「誤り: 文」）・頂点・三角形・実線・破線・○・そのほかの線・ハッシュ・途中で区切った知らせ
+//! 欄: 名前・種類の文（描けなければ「誤り: 文」）・頂点・三角形・実線・破線・○・そのほかの線・ハッシュ・途中で区切った知らせ・画素ごとに描く GLSL の長さ
 
 use graph_core::equation::Space;
 use graph_core::eval::Params;
@@ -77,7 +77,7 @@ fn digest(r: &Row) -> String {
     let count = |v: &[f32]| v.chunks(3).filter(|c| c[0].is_finite()).count();
     let extra: usize = lists[3..].iter().map(Vec::len).sum();
     format!(
-        "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{extra}\t{h:016x}\t{}",
+        "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{extra}\t{h:016x}\t{}\t{}",
         r.name,
         clean(&m.kind()),
         count(&pos),
@@ -85,7 +85,8 @@ fn digest(r: &Row) -> String {
         count(&lists[0]),
         count(&lists[1]),
         count(&lists[2]),
-        m.unfinished()
+        m.unfinished(),
+        m.gpu2d_glsl().len()
     )
 }
 

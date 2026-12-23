@@ -517,7 +517,7 @@ fn keys_draw_their_rows() {
 }
 
 /// 集合の計算の中身はスライダーの今の値で計算した数の式なので、数は GLSL に入れず uniform で渡す: ▶ の間にシェーダーを組み立て直さない
-/// （K + D では 1 刻みごとに 1 万 8 千字を組み立て直し、画面が 10 秒以上固まっていた）
+/// （K + D では 1 刻みごとに 1 万 8 千字を組み立て直し、画面が固まっていた）
 #[test]
 fn sliders_do_not_rebuild_the_shader() {
     let defs = "P=[(-2,-1.5),(1.5,-1.2),(2.2,0.6),(-0.6,1.7)]\nK= {conv} P\nD= ⦃(x,y)∣x^(2)+y^(2)<=r_0^(2)⦄";
@@ -526,7 +526,13 @@ fn sliders_do_not_rebuild_the_shader() {
         graph_core::plot(src, &[-4.0, 4.0, -4.0, 4.0, -4.0, 4.0], 60, 40, "t", &[0.0, 5.0], "r0", &[r, 0.0], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0)
             .unwrap_or_else(|_| panic!("{src} が描けない"))
     };
-    for src in ["K+D", "E=K+D", "D-K", "K+D+D", "(K+D)∩D", "⦃(x,y)∣(x,y)∈K+D,x<=r_0⦄", "r_0*D", "D+(r_0,0)", "D∪(D+(r_0,0))"] {
+    // 辺の多い形は GLSL が長く、組み立てに 10 秒以上かかるので、画素ごとの描き方を使わない（計算の図のまま）
+    for src in ["K+D", "E=K+D", "D-K", "K+D+D"] {
+        for r in [0.3, 0.8, 1.0] {
+            assert!(at(src, r).gpu2d_glsl().is_empty(), "{src}: r0 = {r}");
+        }
+    }
+    for src in ["{conv} (⦃(0,0),(2,0)⦄)+D", "r_0*D", "D+(r_0,0)", "D∪(D+(r_0,0))", "⦃(x,y)∣(x,y)∈D+(r_0,0),x<=1⦄", "r_0*K", "K+(r_0,0)"] {
         let first = at(src, 0.3);
         assert!(!first.gpu2d_glsl().is_empty(), "{src}");
         // 0.05 刻みの全部（半径が頂点の座標や 0・1/2・1 とたまたま同じになる所も通る）

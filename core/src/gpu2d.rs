@@ -57,6 +57,9 @@ pub fn set_lines(s: &mut Scene2d, lines: u32) {
 
 /// 等式の上限（0 か 1）と不等式の上限。多いと、画素ごとの計算が重い
 pub const MAX_CUTS: usize = 8;
+/// 領域の GLSL の長さの上限（字）。区間と微分の版まで展開されるので、Windows（Direct3D）の組み立てが急に遅くなる:
+/// 5,700 字の円板 0.6 秒、7,500 字の四角形 1.3 秒、18,700 字の「四角形を円板の幅だけ太らせた形」17 秒（数を uniform にした 27,800 字は 42 秒）
+pub const MAX_REGION_GLSL: usize = 15_000;
 
 /// 2D の図形の GLSL を作る。`eq` は等式 F = 0（無ければ None）、`cuts` は不等式 G ≤ 0、`strict` は不等式ごとに厳密か。
 /// 式の変数は表示中の座標（2 つか 3 つ。3 つ目の縦の座標は uniform の `uPos`）。GPU に移せない式なら Err
