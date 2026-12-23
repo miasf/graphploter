@@ -4,6 +4,8 @@
   // 鍵と既定の値は core/src/views/random.rs（n・seed・show・width・random・margins・sample・copies・steps・spread）と同じ
   import NumberInput from '../NumberInput.svelte'
   import type { ViewPanelProps } from './panels'
+  import SpreadOptions from './SpreadOptions.svelte'
+  import { SPREAD_SHOWS } from './spreadLanes.ts'
 
   let { item, onView }: ViewPanelProps = $props()
 
@@ -64,6 +66,9 @@
         <option value="below">累積（その値以下の割合）</option>
         <option value="above">上側（その値より大きい割合）</option>
         <option value="sorted">大きい順に並べた曲線</option>
+        {#each SPREAD_SHOWS as [value, label] (value)}
+          <option {value}>{label}</option>
+        {/each}
       </select>
     </div>
     <div class="line">
@@ -78,6 +83,8 @@
       <input type="checkbox" checked={view.margins !== false} onchange={(e) => onView({ margins: e.currentTarget.checked ? undefined : false })} />
       散布図の縁にヒストグラム
     </label>
+    <!-- 選んだ見せ方で変わる項目は、いちばん下（上の項目の位置は動かない） -->
+    <SpreadOptions {item} {onView} />
   {/if}
 </div>
 

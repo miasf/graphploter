@@ -72,6 +72,7 @@ pub mod samples;
 pub(crate) mod set_of_sets;
 pub(crate) mod setmath;
 pub mod signal;
+pub mod spread;
 pub mod states;
 pub mod steps;
 pub mod table;
@@ -107,6 +108,8 @@ const SHARED: &[&str] = &["orbit"];
 pub const SHAPES: &[(&str, ViewFn)] = &[
     // 引数に関数・集合などを取る定義の行（文書 29）。描く図形が無いので、ほかの機能に渡さない
     ("general", general::row),
+    // 分布の見せ方（文書 30 の DF1）: 数の並び・有限集合・数列の行を、⚙ で見せ方を選んだときだけ
+    ("spread", spread::row),
     // 冪集合・集合の集合と、その ∈・⊆・= の主張（文書 26 の SN21）
     ("set_of_sets", set_of_sets::row),
     // 行列の集合・成分が 4 つ以上の点の集合（文書 26 の SN21・SN20）
@@ -172,6 +175,11 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
     ("prob", random::prob),
     ("mean", random::mean),
     ("var", random::var),
+    ("quantile", spread::quantile),
+    ("median", spread::median),
+    ("ecdf", spread::ecdf),
+    ("std", spread::std),
+    ("iqr", spread::iqr),
     ("partition", partition::partition),
     ("mesh", partition::mesh),
     ("viewprobe", probe::call),

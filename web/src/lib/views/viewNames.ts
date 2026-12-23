@@ -30,6 +30,11 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'table', feature: 'table', args: ['c', 'm', 'n'], ja: '番号の関数 c(i, j) の表を色のマス目で（table(f, N) は 1〜N を並べる）' },
   { name: 'partition', feature: 'partition', args: ['[0,1]', 'n'], ja: '区間を n 個に等分した分割（partition(0, 0.3, 1) は点を並べたもの）' },
   { name: 'mesh', feature: 'partition', args: ['\\Delta'], ja: '分割 Δ の一番広い幅（|Δ|・‖Δ‖・d(Δ) と同じ）' },
+  { name: 'quantile', feature: 'random', args: ['X', '0.9'], ja: '分位: それ以下になる割合が p の値（乱数・数の並び・有限集合。分かる分布なら正確に）' },
+  { name: 'median', feature: 'random', args: ['X'], ja: '中央値（小さい順の真ん中の値）' },
+  { name: 'ecdf', feature: 'random', args: ['X', 'x'], ja: '経験分布: 標本・データのうち x 以下の割合' },
+  { name: 'std', feature: 'random', args: ['X'], ja: '標準偏差（分散の平方根。データは個数 n で割った分散）' },
+  { name: 'iqr', feature: 'random', args: ['X'], ja: '四分位範囲: 1/4 分位から 3/4 分位までの幅' },
   { name: 'cells', feature: 'cells', args: ['S', 'h'], ja: '図形 S を 1 辺 h のマスで測る（中のマスと境目のマス）' },
 ]
 
@@ -85,7 +90,18 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   },
   {
     group: '乱数', feature: 'random', label: '𝔼[X]', insert: '\\mathbb{E}\\left[X\\right]', ja: '平均（長押しで分散 𝕍[X]）',
-    variants: [{ label: '𝕍[X]', insert: '\\mathbb{V}\\left[X\\right]', ja: '分散' }],
+    variants: [
+      { label: '𝕍[X]', insert: '\\mathbb{V}\\left[X\\right]', ja: '分散' },
+      { label: 'std', insert: '\\operatorname{std}\\left(X\\right)', ja: '標準偏差' },
+    ],
+  },
+  {
+    ...command('乱数', 'quantile'), insert: '\\operatorname{quantile}\\left(X,#?\\right)', ja: '分位: それ以下になる割合が p の値（乱数 X・数の並び L・有限集合。長押しで中央値・四分位範囲・経験分布）',
+    variants: [
+      { label: 'median', insert: '\\operatorname{median}\\left(X\\right)', ja: '中央値' },
+      { label: 'iqr', insert: '\\operatorname{iqr}\\left(X\\right)', ja: '四分位範囲（箱ひげ図の箱の幅）' },
+      { label: 'ecdf', insert: '\\operatorname{ecdf}\\left(X,x\\right)', ja: '経験分布: 標本・データのうち x 以下の割合（y = ecdf(X, x) は階段の曲線）' },
+    ],
   },
   {
     ...command('データ', 'fit'), ja: '点の並び P に式を当てはめる（スライダーの無い文字を決める。長押しで、点の並び・数の並びの決め方）',

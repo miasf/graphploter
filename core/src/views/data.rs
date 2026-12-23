@@ -343,7 +343,7 @@ fn data(x: &mut Expander, e: &Expr) -> Result<Data, String> {
 
 /// 有限個の点の集合の点: 書き並べた集合・名前・番号で並べた集合 {(k, k²) | k ∈ {1, …, 5}}・整数の範囲 {(k, k²) | k ∈ ℤ, 0 ≤ k ≤ n}。
 /// 有限個と分からなければ `None`
-fn set_points(x: &mut Expander, s: &SetE, depth: usize) -> Option<Vec<Vec<f64>>> {
+pub(super) fn set_points(x: &mut Expander, s: &SetE, depth: usize) -> Option<Vec<Vec<f64>>> {
     use crate::parser::Formula as F;
     if let Some(p) = crate::relation::enumerate(s, x.params) {
         return Some(p);
@@ -402,7 +402,7 @@ fn set_points(x: &mut Expander, s: &SetE, depth: usize) -> Option<Vec<Vec<f64>>>
 }
 
 /// 点の成分の値（スライダーは使ったと数える）
-fn value(x: &Expander, c: &Expr, name: &str, k: usize) -> Result<f64, String> {
+pub(super) fn value(x: &Expander, c: &Expr, name: &str, k: usize) -> Result<f64, String> {
     match c {
         Expr::Num(v) if v.is_finite() => return Ok(*v),
         Expr::Neg(a) => {

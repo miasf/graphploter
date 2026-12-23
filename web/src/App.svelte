@@ -38,6 +38,7 @@
   import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
   import { followedViews, joinedFrame, sameQuotient } from './lib/views/quotientFollow'
+  import { laneStarts } from './lib/views/spreadLanes'
   import { DOMAIN_DRAW_MAX, drawableDomain, loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
   import { inlineKey, restoredInlineIndices, restoredSequenceTable, shownInlineIndices } from './lib/shownViews'
   import {
@@ -1321,6 +1322,16 @@
   /** 類の行 [a]_{ℝ/ℤ} → 同じ図の商の行の見方（文書 27 の NQ2）。変わったら、その行を計算し直す */
   const quotientViews = $derived(followedViews(quotientRows()))
   let quotientSeen = new Map<number, string>()
+  /** 分布の箱ひげなどを描く段の始まり（文書 30 の DF1。上の行の段の下に並べる）。変わったら、その行を計算し直す */
+  const spreadLanes = $derived(laneStarts(items.filter((it) => !isAux(it) && !it.param).map((it) => ({ id: it.id, latex: it.latex, view: it.view }))))
+  let lanesSeen = new Map<number, number>()
+  $effect(() => {
+    const [now, before] = [spreadLanes, lanesSeen]
+    lanesSeen = now
+    untrack(() => {
+      for (const it of items) if (now.has(it.id) && before.has(it.id) && now.get(it.id) !== before.get(it.id)) schedule(it, 0)
+    })
+  })
   $effect(() => {
     const now = quotientViews
     const before = quotientSeen
@@ -4313,6 +4324,8 @@
     if (view) req.view = view
     const follow = quotientViews.get(item.id)
     if (follow) req.view = `${view ? `${view}\n` : ''}follow=${follow}`
+    const lane = spreadLanes.get(item.id)
+    if (lane) req.view = `${view ? `${view}\n` : ''}lane=${lane}`
     // 数の集合だけの行（文書 26 の SN5a）: 点の間隔が画素より詰まるかを決める、1 画素の幅
     const shownWidth = flat && VIEW2D ? (ctx ? ctx.compute : flatCompute).viewWidth : null
     if (shownWidth && target && (wantsPixel(source) || item.view?.line === true)) req.view = `${req.view ? `${req.view}\n` : ''}px=${shownWidth / Math.max(1, target.viewSize()[0])}`

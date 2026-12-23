@@ -1735,7 +1735,17 @@ impl Parser<'_> {
         // 利用者が同じ名前の関数を定義していれば、上の呼び出しが先に勝つ。同じ名前のスライダーは views::call が積に戻す
         if primes == 0 && *self.peek() == Tok::LParen && crate::views::named(&name) {
             self.next();
-            let args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
+            // 分布の相手の集合を直に書く median({a_n ∣ 1 ≤ n ≤ 20})（文書 30 の DF1）
+            let mut args = Vec::new();
+            if crate::views::spread::takes_set(&name) && *self.peek() == Tok::Sym('⦃') {
+                args.push(Expr::Cond(Box::new(Formula::Set(self.set_expr()?))));
+                if *self.peek() == Tok::RParen {
+                    self.next();
+                    return Ok(Expr::Op { op: name, args });
+                }
+                self.expect(Tok::Comma, "','")?;
+            }
+            args.extend(self.args_until(Tok::RParen, "閉じ括弧 ')'")?);
             return Ok(Expr::Op { op: name, args });
         }
         if primes > 0 {
