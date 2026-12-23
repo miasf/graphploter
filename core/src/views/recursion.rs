@@ -623,6 +623,10 @@ pub(crate) fn last(index: &Expr, name: &str) -> Result<SetE, String> {
     let found = if bound { None } else { opened(index, name) };
     found.unwrap_or_else(|| {
         vars.retain(|v| bound || !crate::expand::is_slider(v));
+        // 決めていない文字なら、その文字の誤り（画面が「スライダーを追加」を出す）
+        if let Some(e) = crate::eval::param_error_in(index, &[], &crate::expand::sliders()).filter(|_| !bound && !vars.iter().any(|v| v.starts_with(['#', ' ']))) {
+            return Err(e);
+        }
         let shown = name.strip_prefix(MARK).and_then(|n| n.get(1..)).map(crate::expand::pretty_name).unwrap_or_default();
         Err(format!("{shown} の番号 {} の値が決まっていないので、どの段か決められません（番号は、整数かスライダーか、有限個の範囲にしてください）", vars.iter().map(|v| crate::expand::pretty_name(v)).collect::<Vec<_>>().join(", ")))
     })

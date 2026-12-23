@@ -37,6 +37,8 @@ const name = (latex: string) => {
 }
 const STEP = raw`C_{n+1}=\frac{1}{3}C_n\cup\left(\frac{2}{3}+\frac{1}{3}C_n\right)`
 same('段の行の名前', name(STEP), 'C')
+// 隠した行も、ほかの行に渡るように
+for (const first of [raw`C_0=\left[0,1\right]`, raw`C_0=\left\{x\mid0\le x\le1\right\}`, raw`C_0=\left\{0,1\right\}`, raw`C_0=\left[0,1\right)`]) same(`${first} の名前`, name(first), 'C0')
 same('段の行の鍵', definitionKey('C', latexToSetText(STEP)), 'C')
 same('初めの段の行の鍵', definitionKey('C', latexToSetText(raw`C_0=\left[0,1\right]`)), 'C0')
 

@@ -16,21 +16,21 @@ const GRAY = '#9a9aa2'
 export const SAMPLES: ViewSamples = {
   集合の書き方: [
     {
-      label: '真ん中を抜き続けると、長さは何分の 1 になるか — 両端に長さ a 倍の写しを残す（青。いちばん上が C_0、下へ 1 段ずつ）。長さの合計は毎回 2a 倍なので、a = 1/2 なら何も減らず、少しでも小さいと 0 へ近づく（a を ▶）',
+      label: '真ん中を抜き続けると、長さはどれだけ残るか — 両端に a 倍の写しを残すことをくり返す（青。いちばん上が C_0、下へ 1 段ずつ）。5 段目の長さの合計（赤）は 8(2a)⁵。a = 1/2 なら何も減らず、少しでも小さいと 0 へ近づく（a を ▶）',
       flat: true,
       play: 'a',
-      view: { dims: 3, half: 4, xy: [-0.08, 1.08, -6, 1] },
+      view: { dims: 3, half: 5, xy: [-1, 9, -7, 1] },
       items: [
-        { latex: 'a=0.4', param: 'a', options: slider(0.05, 0.5, 0.01) },
-        { latex: R`C_0=\left\{x\mid0\le x\le1\right\}`, options: { visible: false } },
-        { latex: R`C_{n+1}=aC_n\cup\left(1-a+aC_n\right)`, options: { visible: false } },
+        { latex: 'a=0.42', param: 'a', options: slider(0.2, 0.5, 0.01) },
+        { latex: R`C_0=\left\{x\mid0\le x\le8\right\}`, options: { visible: false } },
+        { latex: R`C_{n+1}=aC_n\cup\left(8\left(1-a\right)+aC_n\right)`, options: { color: GRAY } },
         { latex: R`\operatorname{table}\left(C,6\right)`, options: { color: BLUE } },
-        { latex: R`\lambda\left(C_5\right)`, options: { visible: false } },
-        { latex: R`\left(2a\right)^5`, options: { visible: false } },
+        { latex: R`\left\{\left(x,-6\right)\mid0\le x\le\lambda\left(C_5\right)\right\}`, options: { color: RED, lineWidth: 8 } },
+        { latex: R`\left(8\left(2a\right)^5,-6\right)`, options: { color: ORANGE } },
       ],
     },
     {
-      label: 'いくら足しても、縁には届かない — 原点で触れ合う円板を大きくしながら k 枚集める（青）。終わりなく集めたもの（赤）は、破線の縁まで広がるのに縁は入らない。入るのは、どの円板にもある原点だけ（k を ▶）',
+      label: 'いくら足しても、縁には届かない — 原点で触れ合う円板を大きくしながら、k 枚目まで集める（青）。終わりなく集めたもの（赤）は、破線の縁まで広がるのに縁は入らない。入るのは、どの円板にもある原点だけ（k を ▶）',
       flat: true,
       play: 'k',
       view: { dims: 3, half: 1.6, xy: [-0.7, 2.7, -1.3, 1.3] },
@@ -43,8 +43,6 @@ export const SAMPLES: ViewSamples = {
         { latex: R`\left(0,0\right)\in\bigcup_{n=1}^{\infty}D_n`, options: { color: GREEN } },
       ],
     },
-  ],
-  フラクタル: [
     {
       label: '縮めた写し 5 枚を、何段も重ねる — 四隅と真ん中に s 倍の写しを置くことを k 回。s = 1/3 で角どうしが触れ、小さくすると砂粒のように離れる（s を ▶。段の数は k）',
       flat: true,

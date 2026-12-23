@@ -200,7 +200,30 @@ fn stages_inside_other_rows() {
         assert!(s.read("C_2⊆C_1").unwrap().contains("成り立つ（真）"));
         assert!(s.read("C_1⊆C_2").unwrap().contains("成り立たない（偽）"));
         s.same("C_1+[0,1/3]", "⦃x∣0<=x<=4/3⦄");
+        // ∫ x dx は [0, 1/3] で 1/18、[2/3, 1] で 5/18
+        for (s, row) in [(s.clone(), "@intset((x,y),(x,y)∈C_1; {d_x})(x)"), (s.clone().slider("k", 1.0), "@intset((x,y),(x,y)∈C_(k); {d_x})(x)")] {
+            close("積分", value(&s, row), 1.0 / 3.0, 1e-9);
+        }
+        close("指示関数", value(&s, "@indicator( @cases(1, 1/3∈C_2; 0) )"), 1.0, 1e-12);
+        assert!(s.read("@supof(C_3)").unwrap().contains("sup S = 1"));
     }
+}
+
+/// 区間の多い段を使う集合の行も描ける（条件で書くと「または」が多すぎる）
+#[test]
+fn many_pieces_inside_other_rows() {
+    let [s, _] = thirds();
+    let s = s.half(2.0);
+    // 6 段目の区間は 64 個
+    for (row, count) in [("C_6∪[2,3]", 65), ("⦃x∣x∈C_6⦄", 64), ("D=C_6∪(⦃-1⦄)", 65), ("C_7∩[0,1/3]", 64)] {
+        let kind = s.read(row).unwrap_or_else(|e| panic!("{row}: {e}"));
+        let points = if row.contains("-1") { "区間 64 個と点 1 個".to_string() } else { format!("区間 {count} 個") };
+        assert!(kind.contains(&points), "{row}: {kind}");
+    }
+    assert!(s.read("D=C_6∪(⦃-1⦄)").unwrap().starts_with("D の定義"));
+    // 8 × 8 個の升。面積は (8/27)²
+    let g = s.shape("C_3×C_3");
+    close("面積", g.area, (8f64 / 27.0).powi(2), 1e-6);
 }
 
 /// 番号に束縛の文字: 有限個の合併・共通部分・和
@@ -261,7 +284,9 @@ fn definition_rows_and_errors() {
     assert!(s.error("C_1").contains("初めの段は C_2"), "{}", s.error("C_1"));
     // 番号の値が決まらない
     let [s, _] = thirds();
-    assert!(s.read("{lambda} (C_(m))").is_err());
+    for row in ["{lambda} (C_(m))", "C_(m)", "1/2∈C_(m)", "C_(m)∪[2,3]"] {
+        assert!(s.error(row).contains("変数 'm' はここでは使えません"), "{row}: {}", s.error(row));
+    }
     // 自分に戻る定義（ほかの行を通っても、終わらなくならない）
     let s = Sets::new().def("C_0=⦃x∣x∈(A)⦄").def("A=⦃x∣x∈(C_1)⦄").def(THIRDS);
     assert!(s.read("C_1").is_err());

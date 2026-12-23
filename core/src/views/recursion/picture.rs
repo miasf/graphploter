@@ -20,10 +20,7 @@ const SHOWN: usize = 6;
 
 pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     let Some(toks) = tokens(row.source) else { return Ok(Shaped::No) };
-    if let Some((r, index, end)) = term(&toks, 0) {
-        if end != toks.len() {
-            return Ok(Shaped::No);
-        }
+    if let Some((r, index, _)) = term(&toks, 0).filter(|t| t.2 == toks.len()) {
         let Some(k) = super::index_value(&index) else { return Ok(Shaped::No) };
         let k = k?;
         return match level(&r, k) {
@@ -35,7 +32,34 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
             },
         };
     }
-    endless(row, &toks)
+    match endless(row, &toks)? {
+        Shaped::No => combined(row, &toks),
+        s => Ok(s),
+    }
+}
+
+/// 今までの道に任せる、数直線の区間の数（条件で書くと「または」の数になる。多すぎると読めない）
+const SPANS: usize = 32;
+
+/// 段を使う集合の行 `C_8∪[2,3]`・`D=C_8∖[0,1/2]`・`⦃x∣x∈C_8⦄`・`C_5×C_5` のうち、部品の多いもの（少なければ今までの道）
+fn combined(row: &Row, toks: &[Token]) -> Result<Shaped, String> {
+    if !(0..toks.len()).any(|k| term(toks, k).is_some()) || crate::views::measure::value_row(row.source) {
+        return Ok(Shaped::No);
+    }
+    let Some((name, body)) = crate::views::lines::sides(row.source) else { return Ok(Shaped::No) };
+    let Ok(set) = crate::parser::parse_set(body, &crate::expand::names()) else { return Ok(Shaped::No) };
+    let drawn = match crate::logic::arity(&set, &crate::expand::set_def) {
+        Ok(1) => match super::spans(&set, 0).map(crate::views::setmath::shape::merged) {
+            Some(v) if v.len() > SPANS => line(row, &v),
+            _ => None,
+        },
+        Ok(2) if row.flat => match super::bodies(&set, 0) {
+            Some(v) if v.len() > SPANS => plane(row, &v),
+            _ => None,
+        },
+        _ => None,
+    };
+    Ok(drawn.map_or(Shaped::No, |s| Shaped::Scene(crate::views::lines::finish(name, s))))
 }
 
 /// 計算してある、`k` より前のいちばん後ろの段

@@ -59,7 +59,7 @@ pub(super) fn related(text: &str) -> bool {
 }
 
 /// 定義の行 `A=…` の名前と右辺（右辺に関係の無いもの）。`A=…` でなければ、名前なしの行の全体。どちらでもなければ None
-fn sides(text: &str) -> Option<(Option<String>, &str)> {
+pub(super) fn sides(text: &str) -> Option<(Option<String>, &str)> {
     if !outside(text, &RELATIONS) {
         return Some((None, text));
     }
@@ -280,7 +280,7 @@ fn infinite(s: &SetE) -> bool {
     matches!(s, SetE::Interval { lo, hi, .. } if lo.infinity_sign().is_some() || hi.infinity_sign().is_some())
 }
 
-fn finish(name: Option<String>, s: Scene) -> Scene {
+pub(super) fn finish(name: Option<String>, s: Scene) -> Scene {
     if let Some(name) = name {
         crate::expand::mark_def_line(&name, Some(s.kind.clone()));
     }

@@ -324,6 +324,9 @@ export function viewDefinitionName(source: string): string | null {
   // 特殊関数の名前（P_n(x) = 0 は方程式）は除く（core/src/views/steps.rs の step_rule と同じ並び）
   const run = /^([A-Za-z]|\{\w+\})_\([A-Za-z]\)\s*\(\s*x\s*\)\s*=/.exec(text)
   if (run && !/^[xyzwJYIKTUHLPCA]$/.test(run[1])) return plainName(run[1])
+  // 番号の付いた集合の名前 C_0 = {…}（集合の漸化式の初めの段。core/src/views/recursion.rs。番号の無い名前は App.svelte の SET_DEF_HEAD）
+  const start = /^([A-Za-z]|\{\w+\})_(\d+)\s*=.*[⦃∪∩∖△ᶜ∁∂∅]/.exec(text)
+  if (start) return plainName(start[1]) + start[2]
   // 分割 Δ = partition([0,1],n)・Δ_n = …・Δ = {x_k}・Δ: a = x_0 < … < x_n = b（core/src/views/partition.rs の claim）
   const cut = /^([A-Za-z]|\{\w+\})(?:_(?:(\d+)|\([A-Za-z]\)))?\s*=\s*(?:\{partition\}|@nodes)\s*\(/.exec(text)
   if (cut) return plainName(cut[1]) + (cut[2] ?? '')

@@ -655,8 +655,8 @@ fn line_range(args: &[Expr]) -> Option<(SetE, &Expr, Option<String>)> {
     let [d] = modes.as_slice() else { return None };
     let letter = d.strip_prefix("d_").filter(|d| *d == "A" || d.len() == 1 && d.starts_with(|c: char| c.is_ascii_lowercase()) && !matches!(*d, "z" | "s"))?;
     let (set, f) = region(args).ok()?;
-    // 番号・点ごとの集合の 1 つ F(2) は、読むときに中身になっている（点が組なのに数直線の集合なのは、名前で書いた範囲だけ。文書 26 の SN16）
-    let whole = |s: &SetE| matches!(s, SetE::Builder { .. } | SetE::Interval { .. } | SetE::Finite(_)) && matches!(args.first(), Some(Expr::Tuple(_)));
+    // 番号・点ごとの集合の 1 つ F(2)・漸化式の段 C_2 は、読むときに中身になっている（点が組なのに数直線の集合なのは、名前で書いた範囲だけ。文書 26 の SN16・SN17）
+    let whole = |s: &SetE| matches!(s, SetE::Builder { .. } | SetE::Interval { .. } | SetE::Finite(_) | SetE::Union(..) | SetE::Class(..)) && matches!(args.first(), Some(Expr::Tuple(_)));
     if !matches!(set, SetE::Named(_)) && !whole(&set) {
         return None;
     }
