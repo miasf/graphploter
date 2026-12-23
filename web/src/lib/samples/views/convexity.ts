@@ -34,7 +34,7 @@ export const SAMPLES: ViewSamples = {
       view: { dims: 3, half: 2.4, xy: [-3.2, 3.2, -2.4, 2.4] },
       items: [
         { latex: 's=1.2', param: 's', options: slider(0.5, 2, 0.05) },
-        { latex: R`A=\operatorname{conv}\left(\left\{\left(-1.5,-0.7\right),\left(1.2,-1\right),\left(1.4,0.4\right),\left(-0.2,s\right)\right\}\right)`, options: { color: BLUE, opacity: 0.4, view: { polar: 'over', px: 1.4, py: 0.4 } } },
+        { latex: R`A=\operatorname{conv}\left(\left\{\left(-1.5,-0.7\right),\left(1.2,-1\right),\left(1.4,0.42\right),\left(-0.2,s\right)\right\}\right)`, options: { color: BLUE, opacity: 0.4, view: { polar: 'over', px: 1.4, py: 0.42 } } },
         { latex: R`\left(0,\frac{1}{h_A\left(\frac{\pi}{2}\right)}\right)`, options: { color: PURPLE, lineWidth: 5 } },
       ],
     },
