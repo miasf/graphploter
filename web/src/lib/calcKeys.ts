@@ -252,7 +252,6 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       [
         { ...key('{xy|}', '\\left\\{\\left(x,y\\right)\\mid#?\\right\\}', '集合 {(x, y) | 条件}（平面。長押しで空間 {(x, y, z) | …}・数直線 {x | …}・整数 {n ∈ ℤ | …}・a ごとの集合 F_a = …・点ごとの区間 F(x) = [ , ]・切り口 S_x = {y | (x, y) ∈ S}・複素数の集合 {z ∈ ℂ | …}・行列の集合・成分 4 つの集合）'), variants: ['\\left\\{\\left(x,y,z\\right)\\mid#?\\right\\}', '\\left\\{x\\mid#?\\right\\}', '\\left\\{n\\in\\mathbb{Z}\\mid#?\\right\\}', 'F_a=\\left\\{\\left(x,y\\right)\\mid#?\\right\\}', 'F\\left(x\\right)=\\left[#?,#?\\right]', 'S_x=\\left\\{y\\mid\\left(x,y\\right)\\in S\\right\\}', 'S^y=\\left\\{x\\mid\\left(x,y\\right)\\in S\\right\\}', '\\left\\{z\\in\\mathbb{C}\\mid#?\\right\\}', '\\left\\{\\begin{pmatrix}a&b\\\\0&a\\end{pmatrix}\\mid a,b\\in\\mathbb{R}\\right\\}', '\\left\\{\\left(x,y,z,w\\right)\\mid#?\\right\\}'] },
         { ...key('{f(p)|}', '\\left\\{#?\\mid p\\in\\left[#?,#?\\right]\\right\\}', '像 {f(p) | p ∈ 範囲}（p を動かしたときの値を全部集める。長押しで式の族 {y = ax | a ∈ 範囲}・整数の像・複素数の円板の像 {f(z) | |z| ≤ 1}）'), variants: ['\\left\\{y=#?\\mid a\\in\\left[#?,#?\\right]\\right\\}', '\\left\\{#?\\mid k\\in\\mathbb{Z}\\right\\}', '\\left\\{#?\\mid z\\in\\mathbb{C},\\ \\left|z\\right|\\le1\\right\\}'] },
-        { ...key('{f(p)|}', '\\left\\{#?\\mid p\\in\\left[#?,#?\\right]\\right\\}', '像 {f(p) | p ∈ 範囲}（p を動かしたときの値を全部集める。長押しで式の族 {y = ax | a ∈ 範囲}・整数の像）'), variants: ['\\left\\{y=#?\\mid a\\in\\left[#?,#?\\right]\\right\\}', '\\left\\{#?\\mid k\\in\\mathbb{Z}\\right\\}'] },
         { ...key('∈', '\\in', '属する（長押しで ∉ 属さない）'), variants: ['\\notin'] },
         key('∣', '\\mid', '集合の区切りの縦線 {点 ∣ 条件}（消してしまったときに。約数 d ∣ 12 にも）'),
         key('∩', '\\cap', '共通部分'),
@@ -281,8 +280,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('△', '\\triangle', '対称差（集合の XOR）'),
         // 終わりの無い番号と、集合の漸化式（文書 26 の SN17）は長押し
         {
-          ...key('⋃', '\\bigcup_{k=1}^{#?}#?', '添字で並べた和集合 ⋃_{k=1}^{n}（⋃_{k ∈ S} も。長押しで、終わりの無い ⋃_{n=1}^{∞}・前の段から次の段を作る集合の漸化式 C_{n+1} = …。初めの段は C_0 = [0, 1] の行）'),
-          variants: ['\\bigcup_{n=1}^{\\infty}#?', 'C_{n+1}=\\frac{1}{3}C_n\\cup\\left(\\frac{2}{3}+\\frac{1}{3}C_n\\right)'],
+          ...key('⋃', '\\bigcup_{k=1}^{#?}#?', '添字で並べた和集合 ⋃_{k=1}^{n}（⋃_{k ∈ S} も。長押しで、終わりの無い ⋃_{n=1}^{∞}・番号つきの集合 D_n = {…}・前の段から次の段を作る集合の漸化式 C_{n+1} = … と、その初めの段 C_0 = [0, 1]）'),
+          variants: ['\\bigcup_{n=1}^{\\infty}#?', 'D_n=\\left\\{\\left(x,y\\right)\\mid#?\\right\\}', 'C_0=\\left[0,1\\right]', 'C_{n+1}=\\frac{1}{3}C_n\\cup\\left(\\frac{2}{3}+\\frac{1}{3}C_n\\right)'],
         },
         { ...key('⋂', '\\bigcap_{k=1}^{#?}#?', '添字で並べた共通部分 ⋂_{k=1}^{n}（長押しで、終わりの無い ⋂_{n=1}^{∞}）'), variants: ['\\bigcap_{n=1}^{\\infty}#?'] },
       ],

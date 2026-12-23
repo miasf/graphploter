@@ -254,6 +254,19 @@ const cases: [string, string][] = [
   ['A\\cup B\\setminus C', 'A∪B∖C'],
   ['A\\triangle B', 'A△B'],
   ['A^{c}\\cap B^{\\complement}', 'A^(c)∩Bᶜ'],
+  // 括弧の中に集合の演算があれば、肩の c は補集合。数の c 乗は、そのまま
+  ['\\left(A\\cup B\\right)^{c}', '(A∪B)ᶜ'],
+  ['x\\in(A\\setminus B)^c\\cap C', 'x∈(A∖B)ᶜ∩C'],
+  ['(a+b)^c', '(a+b)^(c)'],
+  // 1 要素の集合が先に来ても（∪ の右と同じ）。+ の隣は小数部分のまま
+  ['\\{1\\}\\cup A', '⦃1⦄∪A'],
+  ['(\\left\\{x\\right\\}\\setminus A)', '(⦃x⦄∖A)'],
+  ['\\{x\\}+1', '@fracpart(x) +1'],
+  // 範囲の波括弧の付いた関数の定義は、場合分けの定義
+  ['f(x)=x^2\\{x>0\\}', 'f(x)= @cases(x^(2),x>0)'],
+  ['g(x,y)=x+y\\left\\{x>0\\right\\}\\left\\{y<2\\right\\}', 'g(x,y)= @cases(x+y,(x>0)∧(y<2))'],
+  ['p(s)=(s,s^2)\\{0<s<2\\}', 'p(s)= (@cases(s,0<s<2),@cases(s^(2),0<s<2))'],
+  ['y=x^2\\{x>0\\}', 'y=x^(2), x>0'],
   ['x<0\\oplus y<0', 'x<0⊕y<0'],
   ['x<0\\veebar y<0', 'x<0⊕y<0'],
   ['x<0\\barwedge y<0', 'x<0⊼y<0'],

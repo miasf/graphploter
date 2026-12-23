@@ -1445,6 +1445,19 @@ class Converter {
     return ` hyp${p}F${q}(${[...upper, ...lower, ...x].join(',')}) `
   }
 
+  /** 直前の ')' でくくった中（いちばん外の深さ）に、集合の演算 ∪∩∖△ があるか */
+  private closesSet(): boolean {
+    const s = this.out.trimEnd()
+    if (!s.endsWith(')')) return false
+    let depth = 0
+    for (let k = s.length - 1; k >= 0; k--) {
+      if (s[k] === ')') depth++
+      else if (s[k] === '(' && --depth === 0) return false
+      else if (depth === 1 && /[∪∩∖△]/.test(s[k])) return true
+    }
+    return false
+  }
+
   private superscript(): string {
     // 度・内部: x^{\circ} → x^(°)（底が数なら x·π/180、集合なら内部 A°。計算エンジンが底で読み分ける。文書 11 の BD3）
     if (this.peek() === '\\circ' || (this.peek() === '{' && this.toks[this.i + 1] === '\\circ' && this.toks[this.i + 2] === '}')) {
@@ -2072,7 +2085,9 @@ class Converter {
       return
     }
     if (t === '^') {
-      const exp = this.superscript()
+      const sup = this.superscript()
+      // (A∪B)^c: 中に集合の演算のある括弧の肩の c は補集合（集合の c 乗は無い。A^c・(A+B)^c は計算エンジンが名前を見て決める）
+      const exp = sup === '^(c)' && this.closesSet() ? 'ᶜ' : sup
       // MathLive の入力順にかかわらず、a^{2}_{n+1} は添字付きの項を 2 乗する。
       if (this.peek() === '_') {
         this.i++
@@ -3577,6 +3592,9 @@ class Converter {
     const inner = this.toks.slice(this.i, close).filter((t) => !isSpaceTok(t))
     if (close < 0 || inner.length === 0 || ['(', '\\left', '[', '\\lbrack', '\\{'].includes(inner[0])) return false
     if (/^\s*[A-Z]\s*=\s*$/.test(this.out)) return false
+    // 後ろが集合の演算 {1} ∪ A・{0} ∩ B なら、1 要素の集合（数との ∪ は無い）
+    const next = this.toks.slice(close + (end === '\\right' ? 2 : 1)).find((t) => !isSpaceTok(t))
+    const joined = next !== undefined && ['\\cup', '\\cap', '\\setminus', '\\smallsetminus', '\\triangle', '\\bigtriangleup', '∪', '∩', '∖', '△'].includes(next)
     // 関数・名前のすぐ後の波括弧は引数の括弧（\sin^{2}\left\lbrace x\right\rbrace・f^{p+1}\{x\}）
     if (/[A-Za-z}]\s*(?:\^\([^()]*\))?\s*$/.test(this.out)) return false
     const saved = this.out
@@ -3584,7 +3602,7 @@ class Converter {
     this.seq(end)
     this.i = close + (end === '\\right' ? 2 : 1)
     const x = this.out.trim()
-    this.out = `${saved} @fracpart(${x}) `
+    this.out = joined ? `${saved}⦃${x}⦄` : `${saved} @fracpart(${x}) `
     return true
   }
 
@@ -8241,6 +8259,8 @@ function convertLatex(latex: string): string {
   const curve = bracedCurveRange(latex)
   if (curve !== null) return convertLatex(curve)
   const ranged = peelRangeBraces(latex)
+  const limited = ranged && limitedDefinition(latex)
+  if (limited) return limited
   if (ranged) return `${explicitHeight(convertLatex(ranged.body))}, ${new Converter(tokenize(ranged.cond)).run()}`
   const text = bigIntervalRow(intervalProductRow(new Converter(rowAbbreviations(tokenize(latex))).run()))
   // d\mu で書いた面積 {d_A} に印を付ける: 測度 μ を決めた図では、計算エンジンが面積で計算せずに μ で積む（文書 28 の 2.7）
@@ -8697,6 +8717,45 @@ function peelRangeBraces(latex: string): { body: string; cond: string } | null {
   if (b < 0 || RANGE_BEFORE.has(toks[b].t)) return null
   const innerEnd = toks[n - (lr ? 2 : 1)].at
   return { body: latex.slice(0, toks[start].at), cond: latex.slice(toks[k].at + toks[k].t.length, innerEnd) }
+}
+
+/** 全体が 1 つの組 `(a, b, …)` なら、その成分 */
+function textTupleParts(text: string): string[] | null {
+  if (!text.startsWith('(') || !splitsAtTop(text, 0)) return null
+  const out: string[] = []
+  let depth = 0
+  let from = 1
+  for (let k = 0; k < text.length; k++) {
+    const c = text[k]
+    if (c === '(' || c === '[' || c === '⟦') depth++
+    else if (c === ')' || c === ']' || c === '⟧') depth--
+    if ((c === ',' && depth === 1) || depth === 0) {
+      out.push(text.slice(from, k).trim())
+      from = k + 1
+      if (depth === 0) return k === text.length - 1 ? out : null
+    }
+  }
+  return null
+}
+
+/**
+ * 範囲の波括弧の付いた関数の定義 `f(x)=x^2\{x>0\}` を、場合分けの定義 `f(x)=@cases(x^(2),x>0)` にする（条件の外では値が無い。
+ * `f(x)=x^2, x>0` のままでは定義と読まれず、f が使えない）。引数が名前だけの `名前(引数)=式` でなければ null
+ */
+function limitedDefinition(latex: string): string | null {
+  const conds: string[] = []
+  let body = latex
+  for (let r = peelRangeBraces(body); r; r = peelRangeBraces(body)) {
+    conds.unshift(new Converter(tokenize(r.cond)).run().trim())
+    body = r.body
+  }
+  const m = /^(\s*(?:[A-Za-z]|\{\w+\})(?:_\(?\w+\)?)?\s*\(\s*[A-Za-z]+(?:\s*,\s*[A-Za-z]+)*\s*\)\s*=)([^=<>≠]+)$/.exec(convertLatex(body))
+  if (!m || splitsAtTop(`(${m[2]})`, 0)) return null
+  const cond = conds.length === 1 ? conds[0] : conds.map((c) => `(${c})`).join('∧')
+  const value = m[2].trim()
+  // 組（曲線・ベクトル場の定義）は、成分ごとに
+  const parts = textTupleParts(value)
+  return `${m[1]} ${parts ? `(${parts.map((v) => `@cases(${v},${cond})`).join(',')})` : `@cases(${value},${cond})`}`
 }
 
 /**

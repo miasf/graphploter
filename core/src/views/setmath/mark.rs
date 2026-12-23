@@ -552,6 +552,9 @@ impl Names<'_> {
             let sized = matches!(head, Some(Token { tok: Tok::Op(n), .. }) if matches!(n.as_str(), "measure" | "length" | "area" | "volume" | "size")) || matches!(head, Some(Token { tok: Tok::Func(crate::functions::Func::Abs), .. }));
             // 閉包・内部・外部 conj(A+B)・@interior(A+B) の中も、集合の計算なら（共役 conj(z+1) は集合が無いので、そのまま）
             let near = matches!(head, Some(Token { tok: Tok::Op(n), .. }) if crate::parser::TOPOLOGY_OPS.contains(&n.as_str())) || matches!(head, Some(Token { tok: Tok::Func(crate::functions::Func::Conj), .. }));
+            // 後ろに付ける内部・補集合 (A+B)^(°)・(A+B)^(c)
+            let after: String = c[end + 1..].iter().filter(|x| !x.is_whitespace()).take(4).collect();
+            let near = near || matches!(after.as_str(), "^(°)" | "^(c)") || after.starts_with('ᶜ');
             let near = near && c[k] == '(' && self.arithmetic(body, Place::Row).is_some();
             let mut inside = bound.to_vec();
             if c[k] == '⦃' {
@@ -564,6 +567,11 @@ impl Names<'_> {
             out.push_str(&if c[k] == '⦃' { self.opened_point(marked) } else { marked });
             out.push(c[end]);
             k = end + 1;
+            // 集合の計算の肩の c は補集合（集合の c 乗は無い）
+            if near && after == "^(c)" {
+                out.push('ᶜ');
+                k += c[k..].iter().position(|x| *x == ')').map_or(0, |p| p + 1);
+            }
         }
         Ok(out)
     }

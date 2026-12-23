@@ -39,6 +39,11 @@ fn closures_of_set_sums() {
     line(&s, "conj(A+B)", &[], &[0.0, 1.0, 2.0, 3.0], &[]);
     line(&s, "@interior (A+B)", &[], &[0.0, 1.0, 2.0, 3.0], &[0.0, 1.0, 2.0, 3.0]);
     line(&s, "@cl(A+B)", &[], &[0.0, 1.0, 2.0, 3.0], &[]);
+    for row in ["(A+B)^(°)", "(A+B) ^(°)"] {
+        line(&s, row, &[], &[0.0, 1.0, 2.0, 3.0], &[0.0, 1.0, 2.0, 3.0]);
+    }
+    let k = s.shape("(A+B)^(c)").kind;
+    assert!(k.contains("(−∞, 0) ∪ [1, 2) ∪ [3, ∞)"), "{k}");
     // 名前を付けても
     let s = s.def("C=conj(A+B)");
     line(&s, "C", &[], &[0.0, 1.0, 2.0, 3.0], &[]);
@@ -64,5 +69,24 @@ fn the_power_set_of_complex_roots() {
 fn cubic_sets_with_any_name() {
     for v in ["x", "a", "k", "w", "{zeta}"] {
         line(&Sets::new(), &format!("⦃{v}∣{v}^(3)=8⦄"), &[2.0], &[], &[]);
+    }
+}
+
+/// 括弧の中の集合の演算の補集合・1 要素の集合が先に来る合併（画面の `(A∪B)^c`・`{5}∪A` の届く形）
+#[test]
+fn complements_and_singletons_first() {
+    let s = Sets::new().def("A=⦃x∣x∈([0,1))⦄").def("B=(⦃0,2⦄)").set("line=true");
+    line(&s, "(⦃5⦄∪A)", &[5.0], &[0.0, 1.0], &[1.0]);
+    let k = s.shape("(A∪B)ᶜ").kind;
+    assert!(k.contains("(−∞, 0) ∪ [1, 2) ∪ (2, ∞)"), "{k}");
+}
+
+/// 平面・複素数の集合の閉包・境界への所属
+#[test]
+#[ignore = "#388: 平面・複素数の集合の閉包・境界・内部に、点が入るかを決める"]
+fn closures_in_the_plane_contain_points() {
+    let s = Sets::new().def("A=⦃(x,y)∣x^(2)+y^(2)<1⦄").def("B=⦃z∣(z∈ℂ)∧(1<abs(z)<2)⦄").set("line=true");
+    for (row, want) in [("(1,0)∈conj(A)", "真"), ("(1,0)∈∂A", "真"), ("(0,0)∈∂A", "偽"), ("2∈conj(B)", "真")] {
+        assert!(s.shape(row).kind.contains(want), "{row}");
     }
 }

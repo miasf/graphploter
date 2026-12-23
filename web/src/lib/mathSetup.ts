@@ -548,8 +548,66 @@ export function setKeyboardDims(dims: number) {
   window.mathVirtualKeyboard.layouts = keyboardLayouts(dims)
 }
 
-// 文字だけを縮める。キーの大きさや長押し中の当たり判定は変えない。
+/** 候補の窓の、画面の端との隙間と、内側の余白（左右の合計） */
+const PANEL_GAP = 8
+const PANEL_PADDING = 12
+
+/**
+ * 長押しの候補の窓（MathLive は、どの候補も同じ大きさの箱に入れる）: 長い雛形の候補があるときは、箱を中身の長さに合わせ、
+ * 窓を広げて、押したキー `anchor` の上に置き直す。どの候補も箱に入るなら、今までどおりの升目のまま
+ */
+function layoutVariants(panel: HTMLElement, anchor: HTMLElement | null) {
+  const items = [...panel.querySelectorAll<HTMLElement>('.item')]
+  for (const item of items) for (const name of ['width', 'height', 'flex-grow']) item.style.removeProperty(name)
+  const range = document.createRange()
+  const sizes = items.map(item => {
+    range.selectNodeContents(item)
+    const content = range.getBoundingClientRect()
+    return { width: content.width + 5, height: content.height + 3, box: item.offsetWidth }
+  })
+  if (sizes.every((s, i) => s.width <= s.box && s.height <= items[i].offsetHeight)) return
+  const at = (anchor ?? panel).getBoundingClientRect()
+  const limit = window.innerWidth - 2 * PANEL_GAP
+  const widths = sizes.map(s => Math.min(Math.max(s.box, Math.ceil(s.width) + 13), limit - PANEL_PADDING))
+  const rowHeight = Math.max(items[0].offsetHeight, ...sizes.map(s => Math.ceil(s.height) + 5))
+  // 段の数は、隣の候補と並べてできる数（窓は行の折り返し）
+  const rows = (width: number) => {
+    let [count, used] = [1, 0]
+    for (const w of widths) {
+      if (used + w > width) [count, used] = [count + 1, 0]
+      used += w
+    }
+    return count
+  }
+  // いちばん長い候補の幅から始めて、キーの上の場所に収まり、縦長にならない幅まで広げる
+  const room = Math.floor((at.top - PANEL_GAP - PANEL_PADDING) / rowHeight)
+  let width = Math.max(...widths)
+  while (width < limit - PANEL_PADDING && (rows(width) > room || rows(width) * rowHeight > width)) width = Math.min(width + 20, limit - PANEL_PADDING)
+  items.forEach((item, i) => {
+    item.style.width = `${widths[i]}px`
+    item.style.height = `${rowHeight}px`
+    item.style.flexGrow = '1'
+  })
+  panel.style.maxWidth = 'none'
+  panel.style.height = 'auto'
+  panel.style.width = `${width}px`
+  const { offsetWidth: w, offsetHeight: h } = panel
+  const clamp = (v: number, max: number) => Math.min(Math.max(v, PANEL_GAP), Math.max(max, PANEL_GAP))
+  const above = at.top - h + 5
+  let left = (at.left + at.right - w) / 2
+  // 上に場所が無い（背の低い画面）: 押している指の下に候補が来ないように、キーの右か左へ
+  if (above < 0) left = window.innerWidth - at.right >= at.left ? at.right + 4 : at.left - w - 4
+  panel.style.left = `${clamp(left, window.innerWidth - w - PANEL_GAP)}px`
+  panel.style.top = `${clamp(above, window.innerHeight - h - PANEL_GAP)}px`
+}
+
+// 文字だけを縮める。キーの大きさや長押し中の当たり判定は変えない（長押しの候補の窓は、箱のほうを中身に合わせる）。
 function setupLabelFit(host: HTMLElement) {
+  let pressed: HTMLElement | null = null
+  host.addEventListener('pointerdown', (e) => {
+    const key = e.target instanceof Element ? e.target.closest<HTMLElement>('.MLK__row > div') : null
+    if (key) pressed = key
+  }, true)
   function fit() {
     const keys = host.querySelectorAll<HTMLElement>(
       '.MLK__layer.is-visible .MLK__row > div:not(.separator), .MLK__variant-panel.is-visible .item',
@@ -558,6 +616,8 @@ function setupLabelFit(host: HTMLElement) {
       key.style.removeProperty('font-size')
       key.classList.toggle('jp-label', /[ぁ-ヿ一-龯]/.test(key.textContent ?? ''))
     }
+    const panel = variantPanel()
+    if (panel) layoutVariants(panel, pressed)
     const sizes = new Map<HTMLElement, number>()
     const range = document.createRange()
     for (const key of keys) {
@@ -838,6 +898,9 @@ const mathLabels = new Map(Object.entries({
   // 文書 21 の RD15 で足したキー（f(x) の整数のページと、∑∫∈ の集合のページ）
   '0.3̇': '0.\\dot{3}', '2⅓': '2\\tfrac{1}{3}', '{x}': '\\{x\\}', '[x]': '[x]', 'ₙCᵣ': '{}_n\\mathrm{C}_r',
   'f:A→B': 'f\\colon A\\to B',
+  // 分割と測度（文書 28）の、添字のあるキー
+  'Δx_k': '\\Delta x_k', 'Σf(ζ_k)Δx_k': '\\textstyle\\sum f(\\zeta_k)\\Delta x_k', 'ω_f': '\\omega_f', 'ω_f([a,b])': '\\omega_f([a,b])',
+  'μ_*(A)': '\\mu_*(A)', '‖f‖_{L^p}': '\\|f\\|_{L^p}', 'D_f': 'D_f', 'f_*μ': 'f_*\\mu', 'μ|_A': '\\mu|_A', '𝟏_A': '\\mathbf{1}_A',
 }))
 
 function mathLabel(key: Partial<VirtualKeyboardKeycap>): Partial<VirtualKeyboardKeycap> {

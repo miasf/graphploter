@@ -53,22 +53,59 @@ function command(group: string, name: string): ViewKey {
 }
 
 export const VIEW_KEYS: readonly ViewKey[] = [
-  { group: '乱数', feature: 'random', label: 'X∼N', insert: 'X\\sim N\\left(0,1\\right)', ja: '正規分布の乱数 X ∼ N(平均, 分散)' },
-  { group: '乱数', feature: 'random', label: 'X∼U', insert: 'X\\sim U\\left(0,1\\right)', ja: '一様分布の乱数 X ∼ U(a, b)' },
-  { group: '乱数', feature: 'random', label: 'X∼Exp', insert: 'X\\sim\\operatorname{Exp}\\left(1\\right)', ja: '指数分布（Bin・Poisson・Beta・Gamma も同じ書き方）' },
+  {
+    group: '乱数', feature: 'random', label: 'X∼N', insert: 'X\\sim N\\left(0,1\\right)', ja: '正規分布の乱数 X ∼ N(平均, 分散)（長押しで独立な 2 つ・乱数で進む漸化式）',
+    variants: [
+      { label: 'X,Y∼N', insert: 'X,Y\\sim N\\left(0,1\\right)', ja: '独立な 2 つの乱数' },
+      { label: 'Sₙ₊₁=Sₙ+Xₙ', insert: 'S_{n+1}=S_n+X_n', ja: '乱数で進む道すじ（X_n ∼ …と、初めの段 S_0 = 0 の行と一緒に）' },
+    ],
+  },
+  {
+    group: '乱数', feature: 'random', label: 'X∼U', insert: 'X\\sim U\\left(0,1\\right)', ja: '一様分布の乱数 X ∼ U(a, b)（長押しでサイコロ・自分で決めた密度）',
+    variants: [
+      { label: 'X∼{1,…,6}', insert: 'X\\sim\\left\\{1,2,3,4,5,6\\right\\}', ja: '書き並べた値のどれか（どれも等しい確率）' },
+      { label: 'X∼f', insert: 'X\\sim f', ja: '自分で決めた密度 f(x) ≥ 0（f(x) = … の行を決めておく。合計は 1 に直す）' },
+    ],
+  },
+  {
+    group: '乱数', feature: 'random', label: 'X∼Exp', insert: 'X\\sim\\operatorname{Exp}\\left(1\\right)', ja: '指数分布（長押しで二項・ポアソン・ベータ・ガンマ分布）',
+    variants: [
+      { label: 'Bin(n,p)', insert: 'X\\sim\\operatorname{Bin}\\left(#?,#?\\right)', ja: '二項分布: 確率 p で当たるくじを n 回引いた当たりの数' },
+      { label: 'Poisson(λ)', insert: 'X\\sim\\operatorname{Poisson}\\left(#?\\right)', ja: 'ポアソン分布: 平均 λ 回起きることの回数' },
+      { label: 'Beta(a,b)', insert: 'X\\sim\\operatorname{Beta}\\left(#?,#?\\right)', ja: 'ベータ分布（0 から 1 の値）' },
+      { label: 'Gamma(k,θ)', insert: 'X\\sim\\operatorname{Gamma}\\left(#?,#?\\right)', ja: 'ガンマ分布（平均 kθ）' },
+    ],
+  },
   { group: '乱数', feature: 'random', label: 'Xₖ∼', insert: 'X_k\\sim N\\left(0,1\\right)', ja: '番号ごとに独立な乱数 X₁, X₂, …' },
-  { group: '乱数', feature: 'random', label: 'P(X≤a)', insert: 'P\\left(X\\le #?\\right)', ja: '確率（標本の割合）' },
-  { group: '乱数', feature: 'random', label: '𝔼[X]', insert: '\\mathbb{E}\\left[X\\right]', ja: '平均（分散は 𝕍[X]）' },
-  command('データ', 'fit'), command('データ', 'interp'), command('データ', 'spline'), command('データ', 'bezier'),
+  {
+    group: '乱数', feature: 'random', label: 'P(X≤a)', insert: 'P\\left(X\\le #?\\right)', ja: '確率（標本の割合）（長押しで条件つき確率）',
+    variants: [
+      { label: 'P(X≤a | Y>b)', insert: 'P\\left(X\\le #?\\mid Y>#?\\right)', ja: '条件つき確率' },
+    ],
+  },
+  {
+    group: '乱数', feature: 'random', label: '𝔼[X]', insert: '\\mathbb{E}\\left[X\\right]', ja: '平均（長押しで分散 𝕍[X]）',
+    variants: [{ label: '𝕍[X]', insert: '\\mathbb{V}\\left[X\\right]', ja: '分散' }],
+  },
+  {
+    ...command('データ', 'fit'), ja: '点の並び P に式を当てはめる（スライダーの無い文字を決める。長押しで、点の並び・数の並びの決め方）',
+    variants: [
+      { label: 'P=[(,),…]', insert: 'P=\\left[\\left(#?,#?\\right),\\left(#?,#?\\right),\\left(#?,#?\\right)\\right]', ja: '名前を付けた点の並び' },
+      { label: 'L=[,,]', insert: 'L=\\left[#?,#?,#?\\right]', ja: '名前を付けた数の並び（L_1 が 1 番目。(L, L²) は番号ごとの点）' },
+    ],
+  },
+  command('データ', 'interp'), command('データ', 'spline'), command('データ', 'bezier'),
   command('データ', 'hull'), command('データ', 'voronoi'), command('データ', 'delaunay'),
   {
-    group: '時間発展', feature: 'evolve', label: 'uₜ=uₓₓ', insert: 'u_t=u_{xx},u\\left(x,0\\right)=e^{-x^2}', ja: '熱の広がり（初めの形・端の条件を同じ行に。長押しで平面の上の式）',
+    group: '時間発展', feature: 'evolve', label: 'uₜ=uₓₓ', insert: 'u_t=u_{xx},u\\left(x,0\\right)=e^{-x^2}', ja: '熱の広がり（初めの形・端の条件を同じ行に。長押しで平面の上の式・波動関数・流れの式）',
     variants: [
       { label: 'uₜ=Δu', insert: 'u_t=\\Delta u,u\\left(x,y,0\\right)=e^{-x^2-y^2}', ja: '平面の上の熱の広がり（2D は色、3D は面）' },
       {
         label: 'uₜ, vₜ', insert: 'u_t=\\Delta u+0.1-u+u^2v,v_t=20\\Delta v+0.9-u^2v,u\\left(x,y,0\\right)=1+0.1\\cos0.6x\\cos0.5y,v\\left(x,y,0\\right)=0.9,0\\le t\\le40',
         ja: '平面の上の 2 つの物質（反応しながら広がって模様を作る）',
       },
+      { label: 'iψₜ=…', insert: 'i\\psi_t=-\\frac12\\psi_{xx},\\psi\\left(x,0\\right)=e^{-x^2+2ix}', ja: '波動関数の動き（|ψ|² と実部・虚部。ポテンシャルは + V(x)ψ）' },
+      { label: 'ρₜ+(F)ₓ=0', insert: '\\rho_t+\\left(\\rho\\left(1-\\rho\\right)\\right)_x=0,\\rho\\left(x,0\\right)=0.2+0.6e^{-x^2}', ja: '流れの式（保存則。段ができて進む）' },
     ],
   },
   {
@@ -77,13 +114,32 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   },
   command('反復', 'descent'),
   command('作用', 'act'),
-  command('標構', 'frame'),
+  {
+    ...command('標構', 'frame'), ja: '曲線 γ の t = a での動く標構と接触円（長押しで、曲線 γ・曲面 S の決め方）',
+    variants: [
+      { label: 'γ(t)=', insert: '\\gamma\\left(t\\right)=\\left(#?,#?\\right)', ja: '曲線の定義 γ(t) = (x(t), y(t))（空間なら成分を 3 つに）' },
+      { label: 'S(u,v)=', insert: 'S\\left(u,v\\right)=\\left(#?,#?,#?\\right)', ja: '曲面の定義（frame(S, (a, b)) で、その点の接平面と法線）' },
+    ],
+  },
   { group: '信号', feature: 'signal', label: 'f∗g', insert: '\\left(f\\ast g\\right)\\left(x\\right)', ja: '畳み込み（関数の名前どうしの ∗）' },
   command('信号', 'spectrum'),
   command('表', 'table'), command('表', 'cells'),
   { group: '表', feature: 'table', label: 'ℤ²の点', insert: '\\left\\{\\left(x,y\\right)\\in\\mathbb{Z}^2\\mid x^2+y^2=25\\right\\}', ja: '条件に合う整数の点' },
-  { group: '表', feature: 'grid', label: 'aₙ₊₁(i,j)', insert: 'a_{n+1}\\left(i,j\\right)=a_n\\left(i-1,j\\right)+a_n\\left(i+1,j\\right)', ja: '格子の漸化式（初めの段は a_0(i, j) = …）' },
-  { group: '分割と測度', feature: 'partition', label: 'Δ', insert: '\\Delta', ja: '分割の名前 Δ（Δ=[0,0.3,1] で決める。点は x_k、幅は Δx_k）' },
+  {
+    group: '表', feature: 'grid', label: 'aₙ₊₁(i,j)', insert: 'a_{n+1}\\left(i,j\\right)=a_n\\left(i-1,j\\right)+a_n\\left(i+1,j\\right)', ja: '格子の漸化式（初めの段は a_0(i, j) = …）。長押しで、横 1 列の格子・段の無い格子の表',
+    variants: [
+      { label: 'bₙ₊₁(i)', insert: 'b_{n+1}\\left(i\\right)=b_n\\left(i-1\\right)+b_n\\left(i+1\\right)', ja: '横 1 列の格子（初めの段は b_0(i) = …）' },
+      { label: 'D(i,j)=', insert: 'D\\left(i,j\\right)=D\\left(i-1,j\\right)+D\\left(i,j-1\\right)', ja: '左と下の値から決まる格子（端は D(i, 0) = 1・D(0, j) = 1）' },
+    ],
+  },
+  {
+    group: '分割と測度', feature: 'partition', label: 'Δ', insert: '\\Delta', ja: '分割の名前 Δ（Δ=[0,0.3,1] で決める。点は x_k、幅は Δx_k）。長押しで、刻む点の並び・小区間の幅・和の形',
+    variants: [
+      { label: 'Δ=[,,]', insert: '\\Delta=\\left[#?,#?,#?\\right]', ja: '刻む点を並べて決める' },
+      { label: 'Δx_k', insert: '\\Delta x_k', ja: 'k 番目の小区間の幅 x_k − x_{k−1}' },
+      { label: 'Σf(ζ_k)Δx_k', insert: '\\sum_{k=1}^{n}f\\left(\\zeta_k\\right)\\Delta x_k', ja: 'リーマン和の、もとの形' },
+    ],
+  },
   command('分割と測度', 'partition'), command('分割と測度', 'mesh'),
   {
     group: '分割と測度', feature: 'choice', label: 'ζₖ∈', insert: '\\zeta_k\\in\\left[x_{k-1},x_k\\right]', ja: '小区間ごとに 1 つ選んだ点（代表点）ζ_k。長押しで、集合から選んだ 1 点・2 つ目の番号の代表点',
@@ -165,7 +221,14 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   },
   { group: '分割と測度', feature: 'measure', label: 'f⁻¹(A)', insert: 'f^{-1}\\left(A\\right)', ja: '逆像: f の値が A に入る x の集合' },
   { group: '分割と測度', feature: 'partition', label: '𝟏_A', insert: '\\mathbf{1}_{A}\\left(x\\right)', ja: '指示関数: x が集合 A に入れば 1、入らなければ 0' },
-  { group: '系', feature: 'states', label: "q′,p′", insert: "q'=p,p'=-\\sin q", ja: '好きな文字の微分方程式の系' },
+  {
+    group: '系', feature: 'states', label: "q′,p′", insert: "q'=p,p'=-\\sin q", ja: '好きな文字の微分方程式の系（長押しで 2 階の式・1 つの量の増え方・感染の広がり）',
+    variants: [
+      { label: 'x″=−x', insert: "s''=-s,s\\left(0\\right)=1,s'\\left(0\\right)=0", ja: '2 階の式（ばねの動き。初めの値も同じ行に）' },
+      { label: "N′=", insert: "N'=N\\left(1-\\frac{N}{10}\\right),N\\left(0\\right)=1", ja: '1 つの量の増え方' },
+      { label: 'S′,I′,R′', insert: "S'=-2SI,I'=2SI-I,R'=I,S\\left(0\\right)=0.99,I\\left(0\\right)=0.01,R\\left(0\\right)=0,0\\le t\\le20", ja: '3 つの量の移り変わり（t の範囲も同じ行に）' },
+    ],
+  },
   { group: '系', feature: 'family', label: '族', insert: '\\left\\{\\left(t,kt\\right)\\mid0\\le t\\le1,k\\in\\left\\{0,\\dots,12\\right\\}\\right\\}', ja: '番号 k で並べた曲線の族' },
   // 商と数の集合（文書 27 の NQ6）。1 段の幅 9 にちょうど 3 段なので、足すときは長押しに
   {
