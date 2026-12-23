@@ -386,6 +386,18 @@ pub(crate) fn pretty_name(name: &str) -> String {
     n
 }
 
+/// 画面に出す名前: [`pretty_name`] に、ギリシャ文字は文字そのもので（`varepsilon` → ε、`delta0` → δ_0）
+pub(crate) fn screen_name(name: &str) -> String {
+    const GREEK: [(&str, &str); 24] = [
+        ("alpha", "α"), ("beta", "β"), ("gamma", "γ"), ("delta", "δ"), ("epsilon", "ε"), ("varepsilon", "ε"), ("zeta", "ζ"), ("eta", "η"),
+        ("theta", "θ"), ("iota", "ι"), ("kappa", "κ"), ("lambda", "λ"), ("mu", "μ"), ("nu", "ν"), ("xi", "ξ"), ("rho", "ρ"),
+        ("sigma", "σ"), ("tau", "τ"), ("phi", "φ"), ("varphi", "φ"), ("chi", "χ"), ("psi", "ψ"), ("omega", "ω"), ("pi", "π"),
+    ];
+    let n = pretty_name(name);
+    let (head, rest) = n.split_at(n.find('_').unwrap_or(n.len()));
+    GREEK.iter().find(|(g, _)| *g == head).map_or(n.clone(), |(_, c)| format!("{c}{rest}"))
+}
+
 /// 添字の付いた名前が、どこにも定義されていないか（数列・定義・集合の名前・座標の成分でない）
 fn missing_index_name(defs: &super::Defs, name: &str) -> bool {
     defs.seq(name).is_none() && defs.get(name).is_none() && !defs.lists.contains_key(name) && crate::equation::coord_index(name).is_none()

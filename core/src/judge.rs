@@ -52,10 +52,10 @@ pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot
         return None;
     }
     let (answer, used) = decide(&f, params)?;
-    let mut when: Vec<String> = used.iter().filter_map(|n| params.get(n).map(|v| format!("{} = {}", crate::expand::pretty_name(n), v.re))).collect();
+    let mut when: Vec<String> = used.iter().filter_map(|n| params.get(n).map(|v| format!("{} = {}", crate::expand::screen_name(n), v.re))).collect();
     when.dedup();
     let when = if when.is_empty() { String::new() } else { format!("（{} のとき）", when.join("、")) };
-    let list = |w: &[(String, String)]| w.iter().map(|(n, v)| format!("{} {v}", crate::expand::pretty_name(n))).collect::<Vec<_>>().join("、");
+    let list = |w: &[(String, String)]| w.iter().map(|(n, v)| format!("{} {v}", crate::expand::screen_name(n))).collect::<Vec<_>>().join("、");
     crate::expand::set_kind(match answer {
         Answer::Known(true, w) if w.is_empty() => format!("成り立つ（真）{when}"),
         Answer::Known(true, w) => format!("成り立つ（真）{when}。例: {}", list(&w)),
@@ -407,7 +407,7 @@ fn text(e: &Expr) -> String {
         Expr::Neg(a) => format!("−{}", text(a)),
         Expr::Bin(BinOp::Div, a, b) => format!("{}/{}", text(a), text(b)),
         Expr::Tuple(v) => format!("({})", v.iter().map(text).collect::<Vec<_>>().join(", ")),
-        Expr::Var(v) => crate::expand::pretty_name(v),
+        Expr::Var(v) => crate::expand::screen_name(v),
         _ => crate::expand::numbers(std::slice::from_ref(e), &Params::default()).map_or("（式の値）".into(), |v| format!("{}", v[0])),
     }
 }

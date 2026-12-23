@@ -2026,6 +2026,14 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   | `\{ \mid \}`・`\land`・`\lor`・`\neg`・`\implies`・`\iff`・`\cap`・`\cup`・`\setminus`・`\in`・`\ne`・`\emptyset`・`\mathbb{R}` など | 集合と論理 |
   | `\exists`・`\nexists`（`\lnot\exists` と同じ）・`\forall`・`\bigcup`・`\bigcap`・添字つきの `\max`・`\min` | 範囲で重ねる・等分点 |
   | `\equiv`・`\bmod`・`\mid`・`\perp`・`\parallel`・否定つきの不等号・`^{\circ}`・`\%`・`^{\ast}`・`\overline`・`\binom`・`\gcd` など | 小さな記号（下の表） |
+- **文が真か偽かを調べる**（文書 31。座標 $x,y,z$ が残らない $\forall$・$\exists$・$\exists!$ の行）: 行に「成り立つ（真）」「成り立たない（偽）」と、例・反例を出す
+  - 教科書の書き方のまま入れる: `\forall\varepsilon>0\,\exists\delta>0\,\forall x\in\mathbb R\left(0<|x-2|<\delta\Rightarrow|x^2-4|<\varepsilon\right)` は真、$|\sin\frac1x|<\varepsilon$ なら偽（反例 $\varepsilon=1$）。
+    $\exists N\in\mathbb N\,\forall n\ge N$、$\exists!x\in\mathbb R$、$\forall q\in\mathbb Q$、$\forall p\in\mathbb R^2$（$\lVert p\rVert$ も）、$\forall X\in\mathcal P(\{1,2,3\})$、何段の入れ子でもよい
+  - $\delta$・$\varepsilon$ をスライダーにすると、その値のときの真偽（「d = 0.3 のとき」）と反例が、動かすたびに変わる
+  - **答えは正確**: 式の計算で量化を消すか、数を入れた反例・証拠を正確に確かめたときだけ真・偽と言う。$\sin$・$e^x$・$\ln$・$x^n$・$\lfloor\ \rfloor$ などは、いつも成り立つ不等式で上下から囲む。
+    決まらなければ「真か偽か、この方法では決められません」。証明器ではないので、数論の深い文（素数が無限にある、など）や、囲みでは足りない文は決められない
+  - 確かめ: 答えを手で決めた文 140 個（`core/tests/data/statements.tsv`）が全部合う。無作為に作った約 500 個の文で、答えどうしが食い違わない
+  - キーボードは「極限・論理」の ∀ε>0・∃δ>0・∃!・ε–δ・ε–N（長押しで $n\ge N$・$N\in\mathbb N$ など）
 - **∃・∀・添字つきの max・min**（**近似が混ざる**。ただし中身が $a$ について 2 次以下の式と、2D の $x, y$ の多項式の族の通過領域は正確）
   - `\exists a\in\left[0,1\right],x^2+y^2+\left(z-a\right)^2=1`（球が通る領域）: 中身が等式 1 本なら、$a$ を範囲で重ねるのと同じ。
     中身が「座標 = $a$ の式」で座標が全部決まる（`\exists a\in\left[0,2\pi\right],x=\cos a,y=\sin a,z=0`）なら、$a$ を媒介変数にした曲線
