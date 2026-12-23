@@ -89,7 +89,26 @@ export interface SceneGraph {
  * （つまんだ所を計算エンジンが元の値に戻す。文書 27 の NQ4）・無し。share は、鍵と下端・上端（座標でなく、その間の割合 0〜1 を書く。文書 28 の代表点）。
  * of があれば、この行でなく、その名前を決める行の設定に書く（リーマン和の短冊の上の代表点）
  */
-export type SceneWrite = { number: number } | { setting: string } | { share: [string, number, number]; of?: string } | { param: string } | { turn: string } | null
+export type SceneWrite = { number: number } | { setting: string } | { share: [string, number, number]; of?: string } | { param: string } | { turn: string } | SceneSlide | null
+
+/** 曲面の上の点（views/sphere.ts の slideValue）: ⚙ の鍵 slide に、今の値 + 点の動いた分と slope の内積を書く。around は両端がつながる向き */
+export interface SceneSlide {
+  slide: string
+  value: number
+  slope: [number, number, number]
+  range: [number, number]
+  around: boolean
+}
+
+/** 曲面の行に重ねる絵の、選んだ点（名前・範囲・今の値）と、小窓の単位球に描くもの（座標は球の中心が原点。文書 30 の DF6） */
+export interface SceneSurface {
+  names: string[]
+  ranges: [number, number][]
+  at: number[]
+  lines: SceneLayer[]
+  points: SceneLayer[]
+  fills: SceneLayer[]
+}
 
 /** 式の下のボタン（どれか 1 つの鍵だけがある。式は LaTeX） */
 export type SceneAction = { label: string } & (
@@ -133,6 +152,7 @@ export interface SceneHead {
   band?: boolean
   /** つかめる点（座標は元の座標）。within は書き込む値の下端・上端（null の端は限らない。分割の点が隣を越えないように） */
   handles: { at: [number, number, number]; write: [SceneWrite, SceneWrite, SceneWrite]; within?: [number | null, number | null] | null }[]
+  surface?: SceneSurface | null
   actions: SceneAction[]
   /** item.view にまだ無ければ入れる値（行を作った時の表示範囲・乱数の種） */
   keep: Record<string, string>

@@ -3442,6 +3442,13 @@ export class Viewer {
   }
 
   /** カメラを斜め上からの見やすい位置に戻す（2D 表示なら真上から） */
+  /** 今の視点の、画面の右・上・手前の向き（長さ 1。元の座標で。法線の写す先の小窓を、本体と同じ向きから描く） */
+  cameraLook(): { right: number[]; up: number[]; back: number[] } {
+    const [x, y, z] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
+    new THREE.Matrix4().makeRotationFromQuaternion(this.camera.quaternion).extractBasis(x, y, z)
+    return { right: x.toArray(), up: y.toArray(), back: z.toArray() }
+  }
+
   resetCamera(keepDirection = false) {
     this.wheelPending = 0
     this.dirty = true

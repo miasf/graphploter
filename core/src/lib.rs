@@ -3076,6 +3076,8 @@ fn plot_body(
     equation::mark_value_scene(overlay.as_ref().is_some_and(|s| s.value_only));
     // 跳びの端に ○● を描くか（文書 25 の FV20。⚙ の 1 項目）
     let jump_ends = views::settings().on("jumps", holes::JUMP_ENDS);
+    // 曲面の法線・主方向・平行移動（文書 30 の DF6。面を作った後に重ねる）
+    let surface_view = Some(views::settings()).filter(|s| !poi_only && views::surface_geometry::wanted(s));
     drop(views_entered);
     // 座標を含む ∞ の Σ・Π を展開したか（文書 19 の D28。⚙ の段 m は、曲線・曲面の陽関数の行だけ。入れ子の … の段 m と同じ）
     let series_used = expand::take_series_stage();
@@ -3286,7 +3288,7 @@ fn plot_body(
         }
     }
     // 分野ごとの見方の機能の絵（文書 25）
-    let scene_out = match &plot {
+    let mut scene_out = match &plot {
         equation::Plot::Scene(s) => Some(s.pack(false)),
         _ => overlay.map(|s| s.pack(true)),
     };
@@ -3620,6 +3622,13 @@ fn plot_body(
     } else {
         Vec::new()
     };
+    // 曲面の法線・主方向・平行移動（文書 30 の DF6）: 測地線と同じ図形に、⚙ を入れたときだけ重ねる
+    if let Some(settings) = surface_view.filter(|_| scene_out.is_none() && !geodesic_vars.is_empty()) {
+        match surface_scene(&plot, &built, source, &settings, &geodesic_vars, &ctx) {
+            Ok(s) => scene_out = Some(s.pack(true)),
+            Err(e) => expand::add_note(&e),
+        }
+    }
     // 断面（文書 16 の AC4）は、隠れた座標のスライダーの値で形が変わる（used_params に足して、画面が頼み直すようにする）
     let section_name = built.shape.as_ref().and_then(|s| s.apparent.as_ref()).and_then(|a| match &a.mode {
         apparent::Mode::Section { name, .. } => Some(name.clone()),
@@ -8460,6 +8469,82 @@ fn geodesic_names(plot: &equation::Plot, space: &equation::Space, ctx: &Ctx) -> 
         }
         P::Implicit { .. } => (0..3).map(|k| equation::coord_name(space.axes[k])).collect::<Vec<_>>().join(","),
         _ => String::new(),
+    }
+}
+
+/// 曲面の上に重ねる、法線の写す先・主方向の線・運ぶ矢印（文書 30 の DF6。[`views::surface_geometry`]）
+fn surface_scene(plot: &equation::Plot, b: &Built, source: &str, settings: &views::Settings, names: &str, ctx: &Ctx) -> Result<scene::Scene, String> {
+    use equation::Plot as P;
+    use geodesic::V3;
+    use views::surface_geometry::{draw, Input, Kind, Shape};
+    let dom = ctx.dom;
+    let coarse = !ctx.refine;
+    let used: Vec<(String, String)> = plot.used_params().iter().map(|n| (n.clone(), format!("{:?}", ctx.params.get(n)))).collect();
+    let real = [dom.lo[0], dom.hi[0], dom.lo[1], dom.hi[1], dom.lo[2], dom.hi[2]];
+    let row = views::Row { source, params: ctx.params, space: ctx.space, view: real, flat: false, coarse, draw: true, settings };
+    let names: Vec<String> = names.split(',').map(String::from).collect();
+    let plain = ctx.space.axes == [0, 1, 2] && ctx.space.rotation.iter().all(|a| *a == 0.0);
+    let key = |ranges: &[(f64, f64)]| timing::digest(&[&"surface", &source, &expand::current_defs(), &used, &ranges, &real, &ctx.space.axes]);
+    let run = |shape: Shape, ranges: Vec<(f64, f64)>, mesh: (Vec<V3>, Vec<[usize; 3]>), place: &dyn Fn(V3) -> V3| {
+        let key = key(&ranges);
+        let mut s = draw(&row, &Input { shape, names: names.clone(), ranges, mesh, place, key, plain })?;
+        s.feature = "surface_geometry";
+        Ok(s)
+    };
+    let columns = |uv: &[[f64; 2]]| -> [Vec<f64>; 2] { [uv.iter().map(|p| p[0]).collect(), uv.iter().map(|p| p[1]).collect()] };
+    match plot {
+        P::Surface { sets, vars } if sets.len() == 1 && sets[0].len() == 3 => {
+            let set = eval::ProgramSet::new(&sets[0]);
+            let r = |uv: &[[f64; 2]]| -> Vec<V3> {
+                let [us, vs] = columns(uv);
+                let mut out = Vec::new();
+                set.eval_points(&[&us, &vs], uv.len(), &mut out);
+                out.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect()
+            };
+            let range = [(ctx.range)(&vars[0]), (ctx.range)(&vars[1])];
+            let periodic = geodesic::periodic_dirs(&r, range, 1e-7 * ctx.size);
+            run(Shape { kind: Kind::Param { r: &r, range, periodic }, size: ctx.size, within: None }, range.to_vec(), Default::default(), &|p| ctx.view.apply(&p))
+        }
+        P::Explicit { axis, prog, rotated, .. } => {
+            let (ua, va) = equation::others(*axis);
+            let ax = if *rotated { ctx.space.axes } else { [0, 1, 2] };
+            let ext = if *rotated { rotated_domain(ctx.space, dom) } else { dom };
+            let r = |uv: &[[f64; 2]]| -> Vec<V3> {
+                let [us, vs] = columns(uv);
+                let z = curvature::eval_real(prog, &[us.clone(), vs.clone()]);
+                (0..uv.len())
+                    .map(|k| {
+                        let mut p = [0.0; 3];
+                        (p[ax[ua]], p[ax[va]], p[ax[*axis]]) = (us[k], vs[k], z[k]);
+                        p
+                    })
+                    .collect()
+            };
+            let range = [(ext.lo[ua], ext.hi[ua]), (ext.lo[va], ext.hi[va])];
+            let kind = Kind::Param { r: &r, range, periodic: [false, false] };
+            // 回した面は、表示範囲の箱が元の座標の箱ではないので、箱では切らない
+            let shape = Shape { kind, size: ctx.size, within: (!*rotated).then_some(dom) };
+            if *rotated { run(shape, range.to_vec(), Default::default(), &|p| ctx.view.apply(&p)) } else { run(shape, range.to_vec(), Default::default(), &|p| p) }
+        }
+        P::Implicit { prog, .. } => {
+            let mesh = b.inner.lod_mesh.as_deref().unwrap_or(&b.inner);
+            let list = if mesh.lod.is_empty() { &mesh.indices } else { &mesh.lod };
+            // 使う頂点だけに番号を付け直す（粗い版の三角形は、頂点の一部だけを使う）
+            let mut number = vec![usize::MAX; mesh.positions.len() / 3];
+            let mut points: Vec<V3> = Vec::new();
+            let mut id = |k: &u32| {
+                let k = *k as usize;
+                if number[k] == usize::MAX {
+                    number[k] = points.len();
+                    points.push(origin::abs3(&mesh.positions[3 * k..3 * k + 3]));
+                }
+                number[k]
+            };
+            let tris: Vec<[usize; 3]> = list.chunks_exact(3).map(|t| [id(&t[0]), id(&t[1]), id(&t[2])]).collect();
+            let ranges = (0..3).map(|a| (dom.lo[a], dom.hi[a])).collect();
+            run(Shape { kind: Kind::Implicit { prog }, size: ctx.size, within: Some(dom) }, ranges, (points, tris), &|p| p)
+        }
+        _ => Err("この式では、法線・主方向の見方は使えません".into()),
     }
 }
 

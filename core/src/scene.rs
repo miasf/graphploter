@@ -281,6 +281,9 @@ pub enum Write {
     Param(String),
     /// スライダーの名前。点は商の貼った形（円・円柱・トーラス）の上にあり、つまんだ所を機能に聞いて元の値に戻す（`views/quotient/moves.rs`）
     Turn(String),
+    /// 曲がった面の上の点（曲面の媒介変数。`views/surface_geometry.rs`）: 設定の鍵 `key` に、今の値 `value` + 点の動いた分と `slope` の内積を書く。
+    /// 値は `range` の中に収める（`around` なら両端がつながっているので、回り込む）
+    Slide { key: String, value: f64, slope: P3, range: (f64, f64), around: bool },
 }
 
 /// つかめる点（式の中の数・設定・スライダーに書き戻す）
@@ -324,6 +327,19 @@ pub enum Act {
     Copy(String),
 }
 
+/// 曲面の行に重ねる絵（`views/surface_geometry.rs`）の、⚙ と小窓に渡すもの
+#[derive(Debug, Clone, Default)]
+pub struct SurfaceView {
+    /// 選んだ点の数の名前（媒介変数の 2 つか、座標の 3 つ）と範囲・今の値
+    pub names: Vec<String>,
+    pub ranges: Vec<(f64, f64)>,
+    pub at: Vec<f64>,
+    /// 小窓の単位球に描くもの（原点が中心の座標。空なら小窓を出さない）
+    pub lines: Vec<Layer>,
+    pub points: Vec<Layer>,
+    pub fills: Vec<Layer>,
+}
+
 /// 機能が返す絵。空のままの欄は、画面に何も出さない
 #[derive(Debug, Clone, Default)]
 pub struct Scene {
@@ -351,6 +367,8 @@ pub struct Scene {
     pub value_only: bool,
     pub handles: Vec<InputPoint>,
     pub actions: Vec<Action>,
+    /// 曲面の見方の、選んだ点の範囲と、小窓の単位球の絵
+    pub surface: Option<SurfaceView>,
     /// 行の設定（`view`）に覚えさせる値（鍵, 値）。まだ無い鍵だけに入る（行を作った時の表示範囲・乱数の種）
     pub keep: Vec<(String, String)>,
 }
@@ -488,6 +506,7 @@ impl Scene {
         let cells = self.cells.as_ref().map_or("null".into(), |c| p.cells(c));
         let frames = self.frames.as_ref().map_or("null".into(), |f| p.frames(f));
         let graphs = self.graphs.iter().map(|g| p.graph(g)).collect::<Vec<_>>();
+        let surface = self.surface.as_ref().map_or("null".into(), |s| p.surface(s));
         let labels = self.labels.iter().map(|l| obj(&[("at", nums(&l.at)), ("text", text(&l.text)), ("role", text(l.role.name()))]));
         let handles = self.handles.iter().map(|h| obj(&[("at", nums(&h.at)), ("write", arr(h.write.iter().map(write_json))), ("within", h.within.map_or("null".into(), |w| nums(&w)))]));
         let head = obj(&[
@@ -506,6 +525,7 @@ impl Scene {
             ("graphs", arr(graphs)),
             ("band", self.band.to_string()),
             ("handles", arr(handles)),
+            ("surface", surface),
             ("actions", arr(self.actions.iter().map(action_json))),
             ("keep", obj(&self.keep.iter().map(|(k, v)| (k.as_str(), text(v))).collect::<Vec<_>>())),
         ]);
@@ -540,8 +560,32 @@ impl Packer {
         (at, self.data.len() - at)
     }
 
+    /// 曲面の見方。単位球の座標は、図の基準点を引かずにそのまま渡す
+    fn surface(&mut self, s: &SurfaceView) -> String {
+        let mut list = |layers: &[Layer]| {
+            arr(layers.iter().map(|l| {
+                let span = self.plain(l.points.iter().copied());
+                self.layer_at(l, span)
+            }).collect::<Vec<_>>())
+        };
+        let (lines, points, fills) = (list(&s.lines), list(&s.points), list(&s.fills));
+        obj(&[
+            ("names", arr(s.names.iter().map(|n| text(n)))),
+            ("ranges", arr(s.ranges.iter().map(|(a, b)| nums(&[*a, *b])))),
+            ("at", nums(&s.at)),
+            ("lines", lines),
+            ("points", points),
+            ("fills", fills),
+        ])
+    }
+
     fn layer(&mut self, l: &Layer) -> String {
-        let (at, n) = self.coords(l.points.iter().copied());
+        let span = self.coords(l.points.iter().copied());
+        self.layer_at(l, span)
+    }
+
+    /// 座標を置いた場所 (始まり, 数) の層
+    fn layer_at(&mut self, l: &Layer, (at, n): (usize, usize)) -> String {
         let (vat, vn) = self.plain(l.values.iter().map(|&v| f64::from(v)));
         obj(&[
             ("role", text(l.role.name())),
@@ -674,6 +718,9 @@ fn write_json(w: &Write) -> String {
         Write::ShareOf(n, s, a, b) => obj(&[("share", arr([text(s), num(*a), num(*b)])), ("of", text(n))]),
         Write::Param(s) => obj(&[("param", text(s))]),
         Write::Turn(s) => obj(&[("turn", text(s))]),
+        Write::Slide { key, value, slope, range, around } => {
+            obj(&[("slide", text(key)), ("value", num(*value)), ("slope", nums(slope)), ("range", nums(&[range.0, range.1])), ("around", around.to_string())])
+        }
     }
 }
 

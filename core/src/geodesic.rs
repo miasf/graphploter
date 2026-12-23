@@ -248,7 +248,7 @@ fn grads(prog: &Program, pts: &[V3], d: f64) -> Vec<(f64, V3)> {
 }
 
 /// 点を面 F = 0 の上へ寄せる（ニュートン法を `iters` 回まで）。寄せきれなければ None。`d` は差分の刻み、`limit` は 1 回で動かす量の上限
-fn onto(prog: &Program, p: V3, d: f64, limit: f64, iters: usize) -> Option<(V3, V3)> {
+pub(crate) fn onto(prog: &Program, p: V3, d: f64, limit: f64, iters: usize) -> Option<(V3, V3)> {
     let mut p = p;
     for _ in 0..iters {
         let (v, g) = grads(prog, &[p], d)[0];
