@@ -66,7 +66,7 @@ pub fn arity(s: &SetE, sets: SetLookup) -> Result<usize, String> {
             // 複素数の集合 {z ∈ ℂ ∣ …} は平面の点（文書 26 の SN19）
             _ if crate::views::complex_sets::is_complex(s) => 2,
             Expr::Var(v) => point_var_dim(v, cond, sets).unwrap_or(1),
-            _ => 1,
+            e => element_size(e),
         },
         SetE::Named(n) => arity(&sets(n).ok_or_else(|| undefined_set(n))?, sets)?,
         SetE::Interval { .. } | SetE::Numbers(_) => 1,
@@ -97,6 +97,29 @@ pub fn arity(s: &SetE, sets: SetLookup) -> Result<usize, String> {
             }
         },
     })
+}
+
+/// 式で書いた要素 $p+(2,0)$・$sa+tb$（a・b は点の名前）の成分の数（文書 30 の NX2）
+fn element_size(e: &Expr) -> usize {
+    let mut vector = false;
+    let seen = std::cell::RefCell::new(&mut vector);
+    e.rewrite(&|e| {
+        let found = match e {
+            Expr::Tuple(_) | Expr::Matrix { .. } => true,
+            Expr::Var(n) => crate::expand::is_defined(n) && crate::expand::defined_point(n).is_some(),
+            Expr::Apply { .. } => true,
+            _ => false,
+        };
+        **seen.borrow_mut() |= found;
+        None
+    });
+    if !vector {
+        return 1;
+    }
+    let saved = crate::expand::begin_watch();
+    let value = crate::expand::expand(e, &crate::expand::sliders());
+    crate::expand::end_watch(saved);
+    if let Ok(Expr::Tuple(items)) = value { items.len() } else { 1 }
 }
 
 /// 同値類 [a]_R の R（文書 13 の QT0）

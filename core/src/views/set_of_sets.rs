@@ -434,7 +434,12 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
         let mut lits = Vec::new();
         for l in c {
             let gap = Expr::Bin(crate::parser::BinOp::Sub, Box::new(l.l.clone()), Box::new(l.r.clone()));
-            let gap = crate::expand::expand(&gap, &params).ok()?;
+            // 同じ式どうしの積は 2 乗に（区間演算で負にならないように。ノルムの √ の中）
+            let square = |e: &Expr| match e {
+                Expr::Bin(crate::parser::BinOp::Mul, a, b) if a == b => Some(Expr::Bin(crate::parser::BinOp::Pow, a.clone(), Box::new(Expr::Num(2.0)))),
+                _ => None,
+            };
+            let gap = crate::expand::expand(&gap, &params).ok()?.rewrite(&square);
             lits.push((crate::eval::Program::compile_with(&gap, &names, &params).ok()?, l.op));
         }
         tests.push(lits);

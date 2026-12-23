@@ -167,6 +167,29 @@ pub(crate) fn definition(line: &str) -> Option<Info> {
 /// 式の一覧の行 `src`（`\n` 区切り）と、これから読む行の文 `rows` の、一般の定義の呼び出しを具体化する。返すのは書き換えた `src`
 /// （変わらなければ None）。行の文の中の誤りは Err（一覧のほかの行の誤りは、その行を読むときに出る）
 pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    let Some(src) = indexed(src, rows, params) else { return opened(src, rows, params) };
+    Ok(Some(opened(&src, rows, params)?.unwrap_or(src)))
+}
+
+/// 半径を添字に書く集合 `B_(r)(a)=⦃…⦄`（開球など。文書 30 の NX2）は、`B(r)(a)=⦃…⦄` と同じ定義。同じ名前の別の定義があれば、そのまま
+fn indexed(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
+    let text = |l: &str| l.contains("_(") && l.contains(")(");
+    let all = || src.lines().chain(rows.iter().map(String::as_str)).map(str::trim);
+    if !all().any(text) {
+        return None;
+    }
+    let mut names: Vec<String> = all().filter(|l| text(l)).filter_map(|l| Scan::new(l)?.indexed_head()).collect();
+    names.retain(|n| crate::expand::definable(n) && !params.contains_key(n) && !all().any(|l| left_name(l).is_some_and(|m| m == *n)));
+    if names.is_empty() {
+        return None;
+    }
+    let put = |l: &str| Scan::new(l).and_then(|s| s.index_as_argument(&names)).unwrap_or_else(|| l.to_string());
+    let out = src.lines().map(|l| put(l)).collect::<Vec<_>>().join("\n");
+    rows.iter_mut().for_each(|r| *r = put(r));
+    Some(out)
+}
+
+fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     MEMORY.with(|m| {
         let mut m = m.borrow_mut();
         if !m.origins.is_empty() || !m.row.is_empty() || !m.lines.is_empty() {

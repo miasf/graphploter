@@ -49,6 +49,49 @@ fn binds(op: &str) -> bool {
 }
 
 impl Scan {
+    /// 添字の引数と丸括弧の引数の両方を取る集合の定義の頭 `B_(r)(a)=⦃…⦄` なら、その名前
+    pub(super) fn indexed_head(&self) -> Option<String> {
+        let Tok::Var(name) = self.tok(0)? else { return None };
+        if self.tok(1) != Some(&Tok::Sub) || self.tok(2) != Some(&Tok::LParen) {
+            return None;
+        }
+        let next = self.close(2)? + 1;
+        let end = (self.tok(next) == Some(&Tok::LParen)).then(|| self.close(next))??;
+        let words = |from: usize, to: usize| (from..to).all(|k| matches!(self.tok(k), Some(Tok::Var(_) | Tok::Comma)));
+        let set = self.tok(end + 1) == Some(&Tok::Rel(crate::parser::Rel::Eq)) && self.tok(end + 2) == Some(&Tok::Sym('⦃'));
+        (set && words(3, next - 1) && words(next + 1, end)).then(|| name.clone())
+    }
+
+    /// `names` の呼び出し `B_(r)(a)`・`B_1(a)` の添字を、丸括弧の引数 `B(r)(a)`・`B(1)(a)` に書き直した文（無ければ None）
+    pub(super) fn index_as_argument(&self, names: &[String]) -> Option<String> {
+        let mut out = String::new();
+        let mut from = 0;
+        let mut k = 0;
+        while let Some(tok) = self.tok(k) {
+            if let Tok::Var(v) = tok {
+                if names.contains(v) && self.tok(k + 1) == Some(&Tok::Sub) && self.tok(k + 2) == Some(&Tok::LParen) {
+                    let end = self.close(k + 2)?;
+                    if self.tok(end + 1) == Some(&Tok::LParen) {
+                        out.extend(&self.chars[from..self.toks[k + 1].pos]);
+                        from = self.toks[k + 2].pos;
+                    }
+                } else if self.tok(k + 1) == Some(&Tok::LParen) {
+                    let index = names.iter().find_map(|n| v.strip_prefix(n.as_str()).filter(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit())).map(|d| (n, d)));
+                    if let Some((n, d)) = index {
+                        out.extend(&self.chars[from..self.toks[k].pos]);
+                        glue(&mut out, &format!("{}({d})", written(n)));
+                        from = self.toks[k + 1].pos;
+                    }
+                }
+            }
+            k += 1;
+        }
+        (from > 0).then(|| {
+            out.extend(&self.chars[from..]);
+            out
+        })
+    }
+
     pub(crate) fn new(text: &str) -> Option<Scan> {
         let mut toks = crate::parser::tokenize(text).ok()?;
         if matches!(toks.last(), Some(Token { tok: Tok::Eof, .. })) {

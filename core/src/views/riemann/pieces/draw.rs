@@ -411,6 +411,9 @@ fn columns(row: &Row, x: &mut Expander, p: &Pieces, d: &Drawn, cells: Option<Vec
     if !fine || p.kind != Kind::Tagged {
         return;
     }
+    if !row.settings.on("points", true) {
+        return;
+    }
     // 代表点。つかむと、代表点の行の割合が変わる
     let mut dots = Vec::new();
     let hold = |a: &Sum, k: usize, x: &mut Expander| -> Write {
@@ -499,8 +502,11 @@ fn strips(row: &Row, p: &Pieces, d: &Drawn, bars: bool, out: &mut Scene) {
         let name = if work { "弦（色が、場の進む向きの成分）" } else { "弦（色が関数の値）" };
         out.line(Layer::new(Role::Main, &chords).named(name).colored(values, if minus { Palette::Diverging } else { Palette::Value }));
     }
-    if n <= FINE {
-        let dots: Vec<P3> = (0..n).map(|i| row.place(&point(i))).filter(|p| p.iter().all(|v| v.is_finite())).collect();
+    // 代表点の印: 立てた短冊では、高さを測った上の辺に置く（底の弦を隠さない）。弦の色が値を表す図では、初めは描かない
+    let raised = bars && !row.flat && !work;
+    if n <= FINE && row.settings.on("points", !row.flat) {
+        let at = |i: usize| if raised { plus(&point(i), &[0.0, 0.0, height(i).clamp(-far, far)], 1.0) } else { point(i) };
+        let dots: Vec<P3> = (0..n).map(|i| row.place(&at(i))).filter(|p| p.iter().all(|v| v.is_finite())).collect();
         out.point(Layer::new(Role::Main, &dots).named("代表点"));
     }
     if work && row.settings.on("arrows", true) {
@@ -550,7 +556,7 @@ fn tiles(row: &Row, p: &Pieces, d: &Drawn, bars: bool, out: &mut Scene) {
     } else if bars {
         colored(out, "接する小片（色が関数の値）", flat);
     }
-    if d.n <= FINE && !flux {
+    if d.n <= FINE && !flux && row.settings.on("points", true) {
         let dots: Vec<P3> = (0..d.n).map(|i| row.place(&b.point.iter().map(|c| c[i]).collect::<Vec<_>>())).filter(|p| p.iter().all(|v| v.is_finite())).collect();
         out.point(Layer::new(Role::Main, &dots).named("代表点"));
     }

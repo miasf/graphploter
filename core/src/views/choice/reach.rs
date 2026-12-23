@@ -994,8 +994,13 @@ pub(crate) fn reach_in(x: &mut Expander, e: &Expr, names: &[&str], set: &SetE) -
 
 /// 文字 `var` を `place` の全部で動かした範囲。`var` を使わない式は、その値
 fn moved(x: &mut Expander, e: &Expr, var: &str, place: Place) -> Result<Option<(Reach, Vec<Group>)>, String> {
-    if place.dims() != 1 {
-        return Err("平面・空間の集合の上の上限・下限は、P ∈ … の行を足して sup_P と書いてください".into());
+    let k = place.dims();
+    if k != 1 {
+        // 平面・空間の点の文字は、成分の組に（文書 30 の NX2）
+        let syms: Vec<String> = (1..=k).map(|j| format!("?{var}.{j}")).collect();
+        let body = crate::views::point_letters::put_point(e, var, syms.iter().map(|s| Expr::Var(s.clone())).collect());
+        let g = Group { key: syms[0].clone(), place: Rc::new(place), syms };
+        return solve(x, &body, Mode { groups: vec![g], whole: true, ..Default::default() });
     }
     let sym = format!("?{var}");
     let g = Group { key: sym.clone(), place: Rc::new(place), syms: vec![sym.clone()] };

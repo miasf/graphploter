@@ -11,6 +11,8 @@
   const on = (key: string, usual: boolean) => (typeof item.view?.[key] === 'boolean' ? (item.view[key] as boolean) : usual)
   /** 関数を書いていない和（「短冊を描く」を押した行）は、小さなグラフが初めは切 */
   const suggested = $derived(!!item.scene?.actions.some((a) => a.label === '短冊を消す'))
+  /** 線の色が値を表す図（2D の線積分）では、代表点の印は初めは切 */
+  const coloured = $derived(!!item.scene?.lines.some((l) => l.name.startsWith('弦（色')))
   /** 絵の無い行（リーマン和とも読めると勧めているだけ・極限の行） */
   const blank = $derived(!!item.scene && item.scene.fills.length === 0 && on('bars', true) && item.scene.graphs.length === 0)
 </script>
@@ -23,6 +25,7 @@
 {/snippet}
 
 {@render check('bars', '短冊・柱・小片を描く', true)}
+{@render check('points', '代表点の印', !coloured)}
 {@render check('band', '下の和から上の和までの帯（1 変数の和）', any)}
 {@render check('graph', '幅 |Δ| を細かくしたときの小さなグラフ', !suggested)}
 {@render check('arrows', '場・法線の矢印（線積分・流束の和）', true)}

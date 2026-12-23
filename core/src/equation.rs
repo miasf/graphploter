@@ -4355,7 +4355,12 @@ fn split_vector_relations(chains: Vec<crate::parser::Chain>) -> Result<Vec<crate
             continue;
         }
         let len = |e: &Expr| if let Expr::Tuple(items) = e { items.len() } else { 0 };
-        let n = len(&chain.exprs[0]);
+        let n = chain.exprs.iter().map(len).max().unwrap_or(0);
+        // 相手がベクトルのときの 0 は、零ベクトル（Ax = 0・x ≥ 0。文書 30 の NX2）
+        let zero = Expr::Tuple(vec![Expr::Num(0.0); n]);
+        let exprs = chain.exprs.into_iter().map(|e| if matches!(e, Expr::Num(v) if v == 0.0) { zero.clone() } else { e }).collect();
+        let chain = crate::parser::Chain { exprs, ..chain };
+        let tuples = chain.exprs.iter().filter(|e| matches!(e, Expr::Tuple(_))).count();
         if tuples != chain.exprs.len() || chain.exprs.iter().any(|e| len(e) != n) {
             return Err("ベクトルの等式・不等式は、両側を同じ成分の数のベクトルにしてください".into());
         }

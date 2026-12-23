@@ -297,6 +297,13 @@ fn builder(head: &str, cond: &str, parse: &dyn Fn(&str) -> Result<Expr, String>)
         }
     }
     let own = found.is_some();
+    // 平面・空間の点 x を動かす像 {Ax ∣ x ∈ ℝ²} は、点の集合（文書 30 の NX2）
+    if found.is_none() {
+        let cond = crate::parser::parse_formula(&conds.join(","), &crate::expand::names());
+        if cond.is_ok_and(|c| parse(&head).is_ok_and(|e| super::point_letters::uses_point(&e, &c))) {
+            return Ok(None);
+        }
+    }
     let Some((rows, cols, items)) = (match found {
         Some(f) => Some(f),
         None => match matrix(&parse(&head)?) {
@@ -723,7 +730,7 @@ fn tall(row: &Row, line: &str, name: Option<&str>, text: &str) -> Result<Shaped,
     if !(text.contains('⦃') || marked) || crate::set_image::value_color() {
         return Ok(Shaped::No);
     }
-    let Ok(set) = crate::parser::parse_set(text, &crate::expand::names()) else { return Ok(Shaped::No) };
+    let Ok(set) = crate::parser::parse_set(text, &crate::expand::names()).map(super::point_letters::open) else { return Ok(Shaped::No) };
     let Ok(k) = crate::logic::arity(&set, &crate::expand::set_def) else { return Ok(Shaped::No) };
     if k < 4 {
         return Ok(Shaped::No);

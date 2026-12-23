@@ -15,6 +15,7 @@ const TERMS: usize = 200;
 
 /// 数列の項を開いた集合
 pub(crate) fn open(s: SetE) -> SetE {
+    let s = super::point_letters::open(s);
     let defs = crate::expand::current_defs();
     if !defs.has_sequences() {
         return s;
@@ -24,6 +25,7 @@ pub(crate) fn open(s: SetE) -> SetE {
 
 /// 数列の項を開いた論理式（行の集合）
 pub(crate) fn open_formula(f: Formula) -> Formula {
+    let f = super::point_letters::open_formula(f);
     let defs = crate::expand::current_defs();
     if !defs.has_sequences() {
         return f;
@@ -150,7 +152,8 @@ fn listed(defs: &Defs, point: &Expr, cond: &Formula, moving: &[String]) -> Optio
         crate::expand::add_note(&format!("漸化式の項は、はじめの {TERMS} 個まで並べました"));
     }
     if items.is_empty() {
-        return Some(SetE::Empty);
+        // 番号はあるのに値が 1 つも無い（初めの値を決めていない）: 空集合ではないので、項を引く所の誤りに任せる
+        return ks.is_empty().then_some(SetE::Empty);
     }
     // 行の全体でも点として描くように、{p ∣ p ∈ {…}} の形で渡す
     let size = if let Some(Expr::Tuple(v)) = items.first() { v.len() } else { 1 };

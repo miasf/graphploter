@@ -274,7 +274,7 @@ fn set_row(row: &Row, name: Option<String>, head: &str, body: &str, set: &SetE) 
     if super::topology::on_line(set) {
         return line_topology(row, name, head, body, set);
     }
-    let set = open_builder(set);
+    let set = super::point_letters::open(open_builder(set));
     let flat = if builder && set.has_big() { super::topology::flattened(&set, row.params) } else { None };
     let (builder, set) = match flat.filter(|s| Tree::of(row, s, 0).is_some()) {
         Some(s) => (false, s),

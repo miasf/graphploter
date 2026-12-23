@@ -529,11 +529,14 @@ impl Defs {
                     continue;
                 }
                 let Expr::Var(name) = &chain.exprs[0] else { continue };
-                if !definable(name) || params.contains_key(name) || names.contains(name) {
+                // u・v・w は、ベクトル u = (1, 2)・w = u + v の名前にだけできる
+                let vector = |e: &Expr| has_vector_or_matrix(e) || value_bodies.iter().any(|(n, b)| has_vector_or_matrix(b) && e.uses_var(n));
+                if !(definable(name) || callable(name) && vector(&chain.exprs[1])) || params.contains_key(name) || names.contains(name) {
                     continue;
                 }
                 // 媒介変数 u, v, t を使う値 `W = u + iv` も、使う行で展開する式の定義（#370）
                 if uses_function_value(&chain.exprs[1], &names)
+                    || !definable(name)
                     || has_vector_or_matrix(&chain.exprs[1])
                     || number_list(name, &chain.exprs[1], params)
                     || uses_order_value(&chain.exprs[1])
@@ -2973,11 +2976,20 @@ impl<'a> Expander<'a> {
         v.map(Some)
     }
 
-    /// 組の成分の値。関数 u(x) を定義していても、曲面 (u, v, u+v) の括弧の無い u・v は媒介変数（文書 30 の NX2）
+    /// 組の成分の値。関数 u(x)・ベクトル u = (1, 2) を定義していても、曲面 (u, v, u+v) の括弧の無い u・v は媒介変数（文書 30 の NX2）
     fn component_value(&mut self, e: &Expr) -> Result<Expr, String> {
-        let own = |n: &str| matches!(n, "u" | "v" | "w") && matches!(self.defs.get(n), Some(Def::Function { .. }));
-        if !["u", "v", "w"].iter().any(|n| own(n) && e.uses_var(n)) {
+        let own = |n: &str| matches!(n, "u" | "v" | "w") && matches!(self.defs.get(n), Some(Def::Function { .. } | Def::Value(_)));
+        let mut mine = ["u", "v", "w"].into_iter().filter(|n| own(n) && e.uses_var(n)).peekable();
+        if mine.peek().is_none() {
             return self.scalar(e);
+        }
+        // ベクトルの名前だけなら、成分が数になる使い方（(|u|, u·v)）は定義のほう
+        if mine.all(|n| matches!(self.defs.get(n), Some(Def::Value(_)))) {
+            if let Ok(value) = self.scalar(e) {
+                if !matches!(value, Expr::Tuple(_) | Expr::Matrix { .. }) {
+                    return Ok(value);
+                }
+            }
         }
         let held = e.substitute(&|n| own(n).then(|| Expr::Var(format!("#{n}"))));
         Ok(self.scalar(&held)?.substitute(&|n| n.strip_prefix('#').filter(|n| matches!(*n, "u" | "v" | "w")).map(|n| Expr::Var(n.into()))))
@@ -4274,6 +4286,9 @@ impl<'a> Expander<'a> {
     /// 集合の上の総和・総積 `@sumset(n; 条件) 項`
     fn set_sum(&mut self, sum: bool, args: &[Expr]) -> Result<Expr, String> {
         let sym = if sum { "Σ" } else { "Π" };
+        // Σ_{p ∈ A} の番号が点（文書 30 の NX2）
+        let points = crate::views::point_letters::sum_arguments(args);
+        let args = points.as_deref().unwrap_or(args);
         let [vars, Expr::Cond(cond), body] = args else { return Err("内部エラー: 集合の上の総和の形".into()) };
         let names = Self::index_vars(vars)?;
         let cond = index_condition(sym, &names, cond)?;

@@ -315,7 +315,7 @@ fn calc(text: &str) -> Result<SetE, String> {
     DEPTH.with(|d| d.set(d.get() + 1));
     let out = with_names(true, |n| evaluate(text, n));
     DEPTH.with(|d| d.set(d.get() - 1));
-    let s = out?;
+    let s = super::terms::open(out?);
     // 区間の並びに読めれば、端のはっきりした区間に（dom √(x − 1) は [1, ∞)）
     let set = match &s {
         SetE::Builder { .. } if dims(&s)? == 1 => shape::segments(&s).map_or(s, shape::line_set),

@@ -291,6 +291,7 @@ fn picture(row: &Row, x: &mut Expander, s: &Sum, out: &mut Scene) -> Result<(), 
         let any = s.arbitrary();
         let band = row.settings.on("band", any) && s.weight.is_none();
         let show = row.settings.on("bars", true);
+        let marks = n <= FINE && row.settings.on("points", true);
         // 図に出す小区間（多すぎるときは、隣をまとめて 1 本にする）
         let step = n.div_ceil(KEPT);
         let ks: Vec<usize> = (1..=n).step_by(step).collect();
@@ -317,7 +318,7 @@ fn picture(row: &Row, x: &mut Expander, s: &Sum, out: &mut Scene) -> Result<(), 
                     p = number(x, &g.at(&num(at))).unwrap_or(f64::NAN);
                 }
                 bars.push(Bar { x: e, y: [0.0, h] });
-                if n <= FINE && p.is_finite() && h.is_finite() {
+                if marks && p.is_finite() && h.is_finite() {
                     let point = row.place(&[p, h, 0.0]);
                     dots.push(point);
                     // つかむと、代表点の行の割合が変わる（横にだけ動く）
