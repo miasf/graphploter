@@ -32,6 +32,7 @@ import SoundBar from './SoundBar.svelte'
 import SpreadSettings from './SpreadSettings.svelte'
 import StatesSettings from './StatesSettings.svelte'
 import StepsSettings from './StepsSettings.svelte'
+import SubspacesSettings from './SubspacesSettings.svelte'
 import TableSettings from './TableSettings.svelte'
 
 /** ⚙ の値（item.view）。計算エンジンには「鍵=値」の行で送る（core/src/views/mod.rs の `Row::settings`） */
@@ -85,6 +86,7 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'imagepane', settings: ImagePaneSettings, panel: ImagePanePanel },
   { feature: 'spread', settings: SpreadSettings },
   { feature: 'sound', panel: SoundBar },
+  { feature: 'subspaces', settings: SubspacesSettings },
 ]
 
 /** 行に出す部品（どれも当てはまらなければ空） */

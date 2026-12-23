@@ -383,7 +383,8 @@ export const MATRIX_ROWS: CalcKey[][] = [
     key('tr', '\\operatorname{tr}#?', 'トレース tr A（対角成分の和。その行だけなら値が出る）'),
     key('rank', '\\operatorname{rank}#?', '階数 rank A'),
     key('Aᵀ', '#@^{T}', '転置（直前の行列に付ける）'),
-    key('A⁻¹', '#@^{-1}', '逆行列'),
+    // 擬似逆行列（文書 30 の DF4）
+    { ...key('A⁻¹', '#@^{-1}', '逆行列（長押しで擬似逆行列 A⁺。逆行列の無い行列・正方でない行列にも使え、A⁺b は Ax = b の最小の長さの最小二乗解）'), variants: ['#@^{+}'] },
     key('Aⁿ', '#@^{#?}', '行列のべき（20 までの整数）'),
     key('ker', '\\ker #?', '零空間 ker A（1 行にそれだけなら、点・直線・平面。説明に式も出る。固有値 λ の固有空間は ker(A − λI)、I・E は単位行列）'),
     // 張る空間 span{v₁, v₂}（文書 23 の ST4・D11。列が v_i の行列の Im と同じ図）は Im の長押し
@@ -392,6 +393,11 @@ export const MATRIX_ROWS: CalcKey[][] = [
       variants: ['\\operatorname{span}\\left\\{#?\\right\\}'],
     },
     key('eig', '\\operatorname{eig}#?', '固有値と固有空間（1 行にそれだけ。説明に固有値ごとの固有空間の式、図に固有ベクトル）'),
+    // 行列の値（文書 30 の DF4）
+    {
+      ...key('σₘᵢₙ', '\\sigma_{\\min}\\left(#?\\right)', '最小の特異値 σ_min(M)（いちばん縮む向きの倍率。長押しで、最大の特異値 σ_max(M)・条件数 cond(M)・スペクトル半径 ρ(M)・zI − A の最小の特異値の線・方程式 Ax = b）'),
+      variants: ['\\sigma_{\\max}\\left(#?\\right)', '\\operatorname{cond}\\left(#?\\right)', '\\rho\\left(#?\\right)', '\\sigma_{\\min}\\left(zI-A\\right)=0.5', 'Ax=b'],
+    },
     // クロネッカー積と直和（文書 21 の RD14。数どうしの ⊕ は排他的論理和のまま）
     { ...key('A⊗B', '\\otimes', 'クロネッカー積 A ⊗ B（行列どうし。長押しで直和 A ⊕ B（ブロック対角））'), variants: ['\\oplus'] },
   ],

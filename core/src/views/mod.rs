@@ -76,6 +76,7 @@ pub mod signal;
 pub mod spread;
 pub mod states;
 pub mod steps;
+pub mod subspaces;
 pub mod table;
 pub(crate) mod point_letters;
 pub(crate) mod terms;
@@ -113,6 +114,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("spread", spread::row),
     // ⚙「ε と δ」を入れた極限・関数・数列の行（文書 30 の DF3）。⚙ が切ってあれば何も見ない
     ("neighborhood", neighborhood::row),
+    // 4 つの部分空間・Ax=b の最小二乗・直交化（文書 30 の DF4。⚙ で選んだ行と、今までは誤りの Ax=b だけ）
+    ("subspaces", subspaces::row),
     // 冪集合・集合の集合と、その ∈・⊆・= の主張（文書 26 の SN21）
     ("set_of_sets", set_of_sets::row),
     // 行列の集合・成分が 4 つ以上の点の集合（文書 26 の SN21・SN20）
@@ -186,6 +189,9 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
     ("partition", partition::partition),
     ("mesh", partition::mesh),
     ("viewprobe", probe::call),
+    // 擬似逆行列・条件数（文書 30 の DF4）
+    ("pinv", subspaces::values::pinv),
+    ("cond", subspaces::values::cond),
 ];
 
 /// 記号で書く命令（文書 28）。`\operatorname` の名前ではなく、`latex.ts` か解析器（`parser/notation.rs`）が作る。引数の形は
@@ -234,6 +240,10 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("setdist", setmath::distance),
     // 集合の集合の個数（`set_of_sets::counted` が字句の頭で替える。文書 26 の SN21）
     ("setcount", set_of_sets::count),
+    // σ_min(M)・σ_max(M)・ρ(M)（文書 30 の DF4）
+    ("sigmamin", subspaces::values::sigma_min),
+    ("sigmamax", subspaces::values::sigma_max),
+    ("specrad", subspaces::values::radius),
 ];
 
 /// 変数を束縛する命令: `@upint(x,a,b)(f)`・`@stieltjes(x,a,b)(f,g(x))`・`@lebint(集合; 測度; x)(f)`（[`SIGNS`] の関数が受ける）

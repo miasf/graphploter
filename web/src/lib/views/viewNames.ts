@@ -36,6 +36,8 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'std', feature: 'random', args: ['X'], ja: '標準偏差（分散の平方根。データは個数 n で割った分散）' },
   { name: 'iqr', feature: 'random', args: ['X'], ja: '四分位範囲: 1/4 分位から 3/4 分位までの幅' },
   { name: 'cells', feature: 'cells', args: ['S', 'h'], ja: '図形 S を 1 辺 h のマスで測る（中のマスと境目のマス）' },
+  { name: 'pinv', feature: 'subspaces', args: ['A'], ja: '擬似逆行列 A⁺（A^{+} と同じ。逆行列の無い行列・正方でない行列にも。A⁺b は Ax = b の最小の長さの最小二乗解）' },
+  { name: 'cond', feature: 'subspaces', args: ['A'], ja: '条件数 σ_max/σ_min（大きいほど、Ax = b の解が b の小さなずれで大きく動く）' },
 ]
 
 export interface ViewKey {
@@ -140,6 +142,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   { group: '信号', feature: 'signal', label: 'f∗g', insert: '\\left(f\\ast g\\right)\\left(x\\right)', ja: '畳み込み（関数の名前どうしの ∗）' },
   command('信号', 'spectrum'),
   command('表', 'table'), command('表', 'cells'),
+  command('行列', 'pinv'), command('行列', 'cond'),
   { group: '表', feature: 'table', label: 'ℤ²の点', insert: '\\left\\{\\left(x,y\\right)\\in\\mathbb{Z}^2\\mid x^2+y^2=25\\right\\}', ja: '条件に合う整数の点' },
   {
     group: '表', feature: 'grid', label: 'aₙ₊₁(i,j)', insert: 'a_{n+1}\\left(i,j\\right)=a_n\\left(i-1,j\\right)+a_n\\left(i+1,j\\right)', ja: '格子の漸化式（初めの段は a_0(i, j) = …）。長押しで、横 1 列の格子・段の無い格子の表',
@@ -357,13 +360,14 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'measure',
   'numbers',
   'quotient',
+  'subspaces',
 ]
 
 /** 数式キーボードの「f(x)」のタブに足す分野の頁（まとまりの並び。calcKeys.ts の viewPages が 1 頁 3 段までに並べる） */
 export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[] }[] = [
   { title: '乱数・データ', groups: ['乱数', 'データ'] },
   { title: '発展・作用', groups: ['時間発展', '反復', '作用', '標構', '信号'] },
-  { title: '表・系', groups: ['表', '系'] },
+  { title: '表・系', groups: ['表', '系', '行列'] },
   { title: '分割と測度', groups: ['分割と測度'] },
   { title: '商・数の集合', groups: ['商', '数の集合'] },
 ]

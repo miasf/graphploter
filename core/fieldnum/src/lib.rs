@@ -13,6 +13,7 @@ pub mod closure;
 pub mod dist;
 pub mod lattice;
 pub mod lsq;
+pub mod matrices;
 pub mod pde1;
 pub mod pde2;
 pub mod plane;
