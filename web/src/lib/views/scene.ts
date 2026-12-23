@@ -105,6 +105,8 @@ export interface SceneSurface {
   names: string[]
   ranges: [number, number][]
   at: number[]
+  /** 法線を写した範囲の大きさ（面の広がりとの割合。写していなければ 0） */
+  patch: number
   lines: SceneLayer[]
   points: SceneLayer[]
   fills: SceneLayer[]

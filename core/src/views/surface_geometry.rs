@@ -245,7 +245,10 @@ fn gauss_map(row: &Row, pen: &mut Pen, sheet: &Sheet, l: &Local, flip: bool, vie
     }
 
     // 選んだ範囲: 点のまわりの丸
-    let share = row.settings.number("patch", 0.12).clamp(1e-4, 1.0);
+    // 欄が空なら、面の広がりの 0.12 倍。強く曲がる所では、法線が 0.6 ラジアンほど動く大きさまで
+    let auto = (0.6 / sheet.bent(l) / sheet.extent).clamp(1e-3, 0.12);
+    let share = row.settings.number("patch", auto).clamp(1e-4, 1.0);
+    view.patch = share;
     let radius = share * sheet.extent;
     let (rings, around) = if row.coarse { (6, 36) } else { (16, 72) };
     let dirs = |j: usize| (TAU * j as f64 / around as f64).sin_cos();
@@ -325,9 +328,18 @@ fn whole_image(shape: &Shape, sheet: &Sheet, out: &dyn Fn(V3) -> V3, view: &mut 
         let step = (m - 1) / 16;
         for flip in [false, true] {
             for a in (0..m).step_by(step.max(1)) {
+                let mut before: Option<V3> = None;
                 for b in 0..m {
                     let k = if flip { b * m + a } else { a * m + b };
-                    net.push(sheet.verts[k].filter(|l| shape.inside(l.at, l.p)).map_or(BREAK, |l| out(l.n)));
+                    let n = sheet.verts[k].filter(|l| shape.inside(l.at, l.p)).map(|l| out(l.n));
+                    // 隣の点から大きく離れた所をまっすぐ結ぶと、球の中を通ってしまう
+                    if let (Some(p), Some(q)) = (before, n) {
+                        if dot(p, q) < 0.93 {
+                            net.push(BREAK);
+                        }
+                    }
+                    net.push(n.unwrap_or(BREAK));
+                    before = n;
                 }
                 net.push(BREAK);
             }
@@ -344,10 +356,22 @@ fn whole_image(shape: &Shape, sheet: &Sheet, out: &dyn Fn(V3) -> V3, view: &mut 
 // 主方向の線
 // ---------------------------------------------------------------------------
 
+/// 臍点（面が同じなら覚えたもの。選んだ点を動かしても探し直さない）
+fn marks_of(row: &Row, input: &Input, sheet: &Sheet) -> Umbilics {
+    use crate::timing::{resume, save, Resumed};
+    let key = format!("{} 臍点 {}", input.key, row.coarse);
+    let found = match resume::<Umbilics>(&key) {
+        Resumed::Done(u) => u,
+        _ => lines::umbilics(&input.shape, sheet),
+    };
+    save(&key, found.clone(), true);
+    found
+}
+
 fn whole_lines(row: &Row, pen: &mut Pen, sheet: &Sheet, report: &mut Report) {
     let input = pen.input;
     let shape = &input.shape;
-    match lines::umbilics(shape, sheet) {
+    match marks_of(row, input, sheet) {
         Umbilics::Everywhere => {
             report.everywhere = true;
             // 全部の点が臍点: 印を散らす
@@ -501,7 +525,8 @@ fn track_of(row: &Row, input: &Input, sheet: &Sheet, spot: State, samples: usize
 /// 選んだ点のまわりの点（正多角形の角・円）
 fn around_spot(input: &Input, sheet: &Sheet, spot: State, n: usize, share: f64) -> Result<Vec<State>, String> {
     let l = input.shape.local(spot).ok_or("選んだ点で法線が決まりません（曲線を式で書いてください）")?;
-    let r = share * sheet.extent;
+    // 強く曲がる所では、法線が回りすぎない大きさに
+    let r = (share * sheet.extent).min(1.2 / sheet.bent(&l));
     (0..n)
         .map(|k| {
             let (s, c) = (TAU * k as f64 / n as f64).sin_cos();
@@ -587,7 +612,7 @@ fn carried(row: &Row, pen: &mut Pen, sheet: &Sheet, spot: State, report: &mut Re
         (Closed::Yes, Some(angle)) => {
             report.angle = Some(angle);
             arc(pen, &c, angle, 0.45 * reach);
-            compared(pen, &track, &c, angle, report);
+            compared(pen, &track, &c, angle, row.coarse, report);
         }
         (Closed::Reversed, _) => pen.scene.note("一周すると面の裏側に出ます（表と裏の区別が無い面）。角度の向きが決まらないので、ずれは比べられません"),
         _ => pen.scene.note("曲線が始点に戻らないので、一周のずれは出ません（閉じた曲線にすると、囲んだ所の曲率の積分と比べられます）"),
@@ -608,13 +633,25 @@ fn arc(pen: &mut Pen, c: &Carried, angle: f64, r: f64) {
     pen.scene.line(Layer::new(Role::Result, &points).named("角度のずれ"));
 }
 
+/// 囲んだ所の積分。曲線が同じなら（初めの向きだけを動かしている間など）、覚えたものを使う
+fn enclosed(input: &Input, track: &Track, coarse: bool) -> Inside {
+    use crate::timing::{digest, resume, save, Resumed};
+    let key = digest(&[&"囲んだ所", &input.key, &track.states, &coarse]);
+    let found = match resume::<Inside>(&key) {
+        Resumed::Done(i) => i,
+        _ => transport::inside(&input.shape, track, coarse),
+    };
+    save(&key, found, true);
+    found
+}
+
 /// 一周のずれと、囲んだ所の曲率の積分を並べた文
-fn compared(pen: &mut Pen, track: &Track, c: &Carried, angle: f64, report: &mut Report) {
+fn compared(pen: &mut Pen, track: &Track, c: &Carried, angle: f64, coarse: bool, report: &mut Report) {
     // 丸めの誤差ほどのずれは 0 と書く
     let tidy = |v: f64| if v.abs() < 5e-7 { 0.0 } else { v };
     let shown = tidy(angle);
     pen.scene.note(format!("一周の角度のずれ: {} ラジアン（{}）", num(shown), degrees(shown.to_degrees())));
-    match transport::inside(&pen.input.shape, track) {
+    match enclosed(pen.input, track, coarse) {
         Inside::Sum { curvature, area, tip } => {
             report.integral = Some((curvature, area));
             let turns = ((curvature - angle) / TAU).round();

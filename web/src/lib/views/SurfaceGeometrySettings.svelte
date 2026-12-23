@@ -51,7 +51,7 @@
 
 {#snippet slider(key: string, label: string, name: string, min: number, max: number, step: number, initial: number)}
   {@const value = number(key, initial)}
-  {@const put = (v: number) => onView({ [key]: key.startsWith('spot') || v !== initial ? v : undefined })}
+  {@const put = (v: number) => onView({ [key]: /^(spot|patch)/.test(key) || v !== initial ? v : undefined })}
   <div class="sliders">
     <span class="label">{label}</span>
     <input type="range" {min} {max} {step} {value} aria-label={name} disabled={field(`view.${key}`).expr !== undefined} oninput={(e) => put(e.currentTarget.valueAsNumber)} />
@@ -77,7 +77,7 @@
       {@render slider(`spot${k}`, `点の ${prettyName(name)}`, `選んだ点の ${prettyName(name)}`, Math.min(lo, hi), Math.max(lo, hi), Math.abs(hi - lo) / 400 || 0.01, spot?.at[k] ?? (lo + hi) / 2)}
     {/each}
     {#if on(NORMALS)}
-      {@render slider('patch', '範囲の大きさ', '法線を写す範囲の大きさ（面の広がりとの割合）', 0.01, 0.5, 0.01, 0.12)}
+      {@render slider('patch', '範囲の大きさ', '法線を写す範囲の大きさ（面の広がりとの割合）', 0.01, 0.5, 0.01, Number((spot?.patch || 0.12).toFixed(3)))}
     {/if}
     {#if on(PRINCIPAL)}
       {@render slider('gap', '線の間', '主方向の線の間（面の広がりとの割合）', 0.02, 0.3, 0.01, 0.06)}
@@ -127,7 +127,8 @@
   }
   .ways {
     display: grid;
-    grid-template-rows: auto 34px;
+    grid-template-rows: minmax(48px, auto) minmax(48px, auto);
+    align-items: center;
     gap: 6px;
   }
   .expr {

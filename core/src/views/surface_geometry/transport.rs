@@ -124,8 +124,29 @@ fn forward(path: &[Local], corners: &[usize], k: usize) -> V3 {
             return d;
         }
     }
+    // 端と角は片側の 3 点から（2 点の差だけだと、曲がる分の半歩だけ向きがずれる）
+    let segment_end = corners.iter().copied().find(|c| *c > k).unwrap_or(last);
+    if k + 2 <= segment_end {
+        if let Some(d) = flat(leaving(path, k)) {
+            return d;
+        }
+    } else if k == last && last >= 2 {
+        if let Some(d) = flat(arriving(path, k)) {
+            return d;
+        }
+    }
     let next = (k + 1..=last).find_map(|j| flat(plus(path[j].p, -1.0, from.p)));
     next.or_else(|| (0..k).rev().find_map(|j| flat(plus(from.p, -1.0, path[j].p)))).unwrap_or(from.e)
+}
+
+/// k 番目の点から先へ出る向き・k 番目の点に着く向き（片側の 3 点の 2 次の差分）
+fn leaving(path: &[Local], k: usize) -> V3 {
+    let d = |j: usize| plus(path[k + j].p, -1.0, path[k].p);
+    plus(scaled(d(1), 4.0), -1.0, d(2))
+}
+fn arriving(path: &[Local], k: usize) -> V3 {
+    let d = |j: usize| plus(path[k].p, -1.0, path[k - j].p);
+    plus(scaled(d(1), 4.0), -1.0, d(2))
 }
 
 /// 囲んだ所の曲率の積分
@@ -139,9 +160,10 @@ pub enum Inside {
     Unknown,
 }
 
-pub fn inside(shape: &Shape, track: &Track) -> Inside {
+/// `coarse` なら（動かしている間）、曲線の点を 1/4・内側の点を半分にする
+pub fn inside(shape: &Shape, track: &Track, coarse: bool) -> Inside {
     match &shape.kind {
-        Kind::Param { .. } => inside_param(shape, &track.states),
+        Kind::Param { .. } => inside_param(shape, &track.states, if coarse { (120, 16) } else { (480, 32) }),
         Kind::Implicit { .. } => inside_cone(shape, &track.states),
     }
 }
@@ -169,9 +191,9 @@ fn nodes(n: usize) -> Vec<(f64, f64)> {
         .collect()
 }
 
-fn inside_param(shape: &Shape, all: &[State]) -> Inside {
+fn inside_param(shape: &Shape, all: &[State], (rows, depth): (usize, usize)) -> Inside {
     let Kind::Param { range, .. } = &shape.kind else { return Inside::Unknown };
-    let every = ((all.len() - 1) / 480).max(1);
+    let every = ((all.len() - 1) / rows).max(1);
     if (all.len() - 1) % (2 * every) != 0 {
         return Inside::Unknown;
     }
@@ -201,7 +223,7 @@ fn inside_param(shape: &Shape, all: &[State]) -> Inside {
         }
         _ => return Inside::Around,
     };
-    let gl = nodes(32);
+    let gl = nodes(depth);
     let at: Vec<State> = s
         .iter()
         .flat_map(|p| {
@@ -406,9 +428,7 @@ pub fn interior(c: &Carried, corners: &[usize], left: bool) -> Vec<f64> {
         .map(|&k| {
             let l = &c.path[k];
             let back = if k == 0 { last } else { k };
-            let come = plus(c.path[back].p, -1.0, c.path[back - 1].p);
-            let go = plus(c.path[k + 1].p, -1.0, l.p);
-            let turn = angle_between(come, go, l.n);
+            let turn = angle_between(arriving(&c.path, back), leaving(&c.path, k), l.n);
             PI - if left { turn } else { -turn }
         })
         .collect()

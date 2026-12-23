@@ -49,6 +49,14 @@ impl Sheet {
         Sheet::new(shape, verts, tris)
     }
 
+    /// 点のまわりの曲がりの大きさ: その点の値と、面の真ん中くらいの値の大きいほう（たまたま平らな点でも、波打つ面なら小さく取る）
+    pub fn bent(&self, l: &Local) -> f64 {
+        let mut all: Vec<f64> = self.verts.iter().flatten().map(Local::size).filter(|v| v.is_finite()).collect();
+        let k = all.len() / 2;
+        let middle = if all.is_empty() { 0.0 } else { *all.select_nth_unstable_by(k, f64::total_cmp).1 };
+        l.size().max(middle).max(1e-300)
+    }
+
     /// この面で見える曲がりの大きさ
     pub fn floor(&self) -> f64 {
         1.0 / self.extent

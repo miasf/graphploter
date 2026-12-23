@@ -7351,7 +7351,7 @@
   })
   /** 法線の写す先の小窓（文書 30 の DF6）を出す行と、その場所（ほかの小窓があれば、その上に積む） */
   const sphereItem = $derived(flat ? undefined : sphereRow(items))
-  const sphereBoxNow = $derived(sphereBox(narrowNow, paneOpen && paneBoxNow.right !== undefined ? paneBoxNow.bottom + paneBoxNow.h : 0, viewerH))
+  const sphereBoxNow = $derived.by(() => sphereBox(narrowNow, paneOpen && paneBoxNow.right !== undefined ? paneBoxNow.bottom + paneBoxNow.h : 0, viewerH))
   /** 小窓の値の札（(p, q) = (0.50, −1.20)）。点の行が無ければ、小窓の行が使うスライダーの値（無ければ空で、札を出さない） */
   const paneLabelText = $derived.by(() => {
     const params = currentParams()

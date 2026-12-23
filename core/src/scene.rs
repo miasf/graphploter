@@ -334,6 +334,8 @@ pub struct SurfaceView {
     pub names: Vec<String>,
     pub ranges: Vec<(f64, f64)>,
     pub at: Vec<f64>,
+    /// 法線を写した範囲の大きさ（面の広がりとの割合。写していなければ 0）
+    pub patch: f64,
     /// 小窓の単位球に描くもの（原点が中心の座標。空なら小窓を出さない）
     pub lines: Vec<Layer>,
     pub points: Vec<Layer>,
@@ -573,6 +575,7 @@ impl Packer {
             ("names", arr(s.names.iter().map(|n| text(n)))),
             ("ranges", arr(s.ranges.iter().map(|(a, b)| nums(&[*a, *b])))),
             ("at", nums(&s.at)),
+            ("patch", num(s.patch)),
             ("lines", lines),
             ("points", points),
             ("fills", fills),

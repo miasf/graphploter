@@ -421,6 +421,9 @@ fn a_geodesic_keeps_the_angle() {
     let (a, b) = (run(0.0), run(100.0));
     near(a.report().angle.unwrap(), b.report().angle.unwrap(), 1e-9);
     near(b.report().bearing[0], 100.0, 1e-4);
+    // 終わりの角度は、初めの角度 + 一周のずれ
+    let end = b.report().bearing.last().unwrap() - 100.0;
+    near(wrapped(end.to_radians() - b.report().angle.unwrap()), 0.0, 1e-5);
     assert!((a.report().bearing.last().unwrap() - a.report().bearing[0]).abs() > 90.0);
 }
 
@@ -501,6 +504,21 @@ fn a_bad_curve_does_not_hide_the_rest() {
         let d = look(&[SPHERE], BALL, 2.0, &[], &format!("normals=true\nspot0=1\ncarry=true\n{settings}"));
         d.says(words);
         assert!(d.report().patch.is_some());
+    }
+}
+
+/// 強く曲がる面でも、欄が空のままで比べられる（範囲・曲線が、曲がりに合わせて小さくなる）
+#[test]
+fn defaults_follow_the_curvature() {
+    for (row, x) in [("z=x^2-y^2/2", 0.1), ("z=5x^2+3y^2", 0.1), ("z=sin(3x)cos(3y)", 0.5)] {
+        for path in ["curve", "polygon"] {
+            let d = look(&[row], BALL, 10.0, &[], &format!("normals=true\ncarry=true\npath={path}\nspot0={x}\nspot1=0"));
+            let r = d.report();
+            let (area, image) = r.patch.unwrap();
+            assert!(image * r.gauss > 0.0 && (image / area / r.gauss - 1.0).abs() < 0.5, "{row}: {} と {}", image / area, r.gauss);
+            let (Some(a), Some((k, _))) = (r.angle, r.integral) else { panic!("{row} {path}: {:?}", d.scene().notes) };
+            near(wrapped(a - k), 0.0, 1e-3);
+        }
     }
 }
 
