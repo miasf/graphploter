@@ -645,7 +645,7 @@ impl Reader<'_> {
         if !terms || !(top > 0.0) {
             return 1.0;
         }
-        let unit = nice(0.6 / top);
+        let unit = roomy(0.5, top);
         scene.keep.push(("tfUnit".into(), unit.to_string()));
         unit
     }
@@ -687,7 +687,7 @@ impl Reader<'_> {
             // 途中で時間が来たら、続きの頼みで
             let (Some(p), Some(q)) = (find(m)?, find(m * 11 / 8)?) else { return Ok(()) };
             if p > highest && (p - q).abs() <= 1.5 / long {
-                let unit = nice(p / (0.7 * self.row.view[3].max(1e-300)));
+                let unit = roomy(p, self.row.view[3]);
                 scene.note(format!("いちばん強い波は、図の外の周波数 {} あたりにあります", num_short(p)));
                 scene.actions.push(Action { label: format!("縦の 1 を周波数 {} にする", num_short(unit)), what: Act::Set("tfUnit".into(), unit.to_string()) });
                 return Ok(());
@@ -1157,6 +1157,13 @@ fn nice(v: f64) -> f64 {
     let m = if m < 1.5 { 1.0 } else if m < 3.5 { 2.0 } else if m < 7.5 { 5.0 } else { 10.0 };
     // 0.1 × 3 のような端数を残さない
     format!("{:e}", m * p).parse::<f64>().map_or(m * p, |v| (v * 1e12).round() / 1e12).max(f64::MIN_POSITIVE)
+}
+
+/// 周波数 `f` が画面に収まる、きりのよい縦の目盛り。計算する範囲の上の端 `top` は画面の上の端の 1.5 倍ほどなので、その 6 割までに
+fn roomy(f: f64, top: f64) -> f64 {
+    let v = f / (0.6 * top.max(1e-300));
+    let unit = nice(v);
+    if unit >= v * (1.0 - 1e-9) { unit } else { nice(1.8 * unit) }
 }
 
 /// 範囲の中の、きりのよい目盛り（`most` 個ほどまで。間隔は `least` 以上）

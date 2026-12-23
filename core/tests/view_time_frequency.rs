@@ -191,7 +191,7 @@ fn sequences_stop_at_one_half() {
     assert_eq!([column(&scene, 3.0)[5][2], column(&scene, 20.0)[5][2], column(&scene, 59.0)[5][2]], [0.0, 1.0, 1.0]);
     // 縦の目盛りを決めていなければ、画面の高さに合わせて覚える
     let auto = sheet(&["a_(n)=(-1)^(n)"], [0.0, 60.0], [-1.0, 5.0]).set("tfMap", "stft").over(0);
-    assert_eq!(auto.keep.iter().find(|k| k.0 == "tfUnit").unwrap().1, "0.1");
+    assert_eq!(auto.keep.iter().find(|k| k.0 == "tfUnit").unwrap().1, "0.2");
     assert!(auto.labels.iter().any(|l| l.text == "0.1"));
 }
 
@@ -243,6 +243,8 @@ fn a_wave_outside_the_picture_is_announced() {
     // 押した後は、図の中に入る
     let s = sheet(&["y= sin (2 pi *440x)"], [0.0, 4.0], [0.0, 3.0]).set("tfMap", "stft").set("tfUnit", unit).over(0);
     near(top(&s, 2.0).0 * unit, 440.0, unit * pixel(&s));
+    // 計算する範囲は画面の 1.5 倍ほどなので、上の端に近すぎない
+    assert!(top(&s, 2.0).0 < 0.62 * 3.0, "{}", top(&s, 2.0).0);
     assert!(s.actions.is_empty());
 }
 
