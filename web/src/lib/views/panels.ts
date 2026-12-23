@@ -26,6 +26,8 @@ import NeighborhoodSettings from './NeighborhoodSettings.svelte'
 import NetlimitSettings from './NetlimitSettings.svelte'
 import NumbersSettings from './NumbersSettings.svelte'
 import PartitionSettings from './PartitionSettings.svelte'
+import PlaneTransformPanel from './PlaneTransformPanel.svelte'
+import PlaneTransformSettings from './PlaneTransformSettings.svelte'
 import QuotientSettings from './QuotientSettings.svelte'
 import RandomSettings from './RandomSettings.svelte'
 import RiemannSettings from './RiemannSettings.svelte'
@@ -94,6 +96,7 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'spread', settings: SpreadSettings },
   { feature: 'surface_geometry', settings: SurfaceGeometrySettings },
   { feature: 'timefreq', settings: TimeFrequencySettings },
+  { feature: 'plane_transform', settings: PlaneTransformSettings, panel: PlaneTransformPanel },
   { feature: 'sound', panel: SoundBar },
   { feature: 'subspaces', settings: SubspacesSettings },
 ]

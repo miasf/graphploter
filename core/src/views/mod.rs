@@ -67,6 +67,7 @@ pub mod measure;
 pub(crate) mod neighborhood;
 pub mod numbers;
 pub mod partition;
+pub(crate) mod plane_transform;
 pub mod probe;
 pub mod quotient;
 pub mod random;
@@ -867,6 +868,13 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
             feature = "timefreq";
         }
         shaped = time_frequency::attach(&row, shaped);
+    }
+    // 2 変数のフーリエ変換・ラドン変換（文書 30 の DF9）: ⚙ で入れた、2 変数の関数・平面の集合の行に重ねる
+    if plane_transform::wanted(&row) {
+        if matches!(shaped, Shaped::No) {
+            feature = "plane_transform";
+        }
+        shaped = plane_transform::attach(&row, shaped);
     }
     // 今までの道の絵に重ねる絵を置く（書き直した行は、機能の名前だけの絵。画面が ⚙ の項目を選べるように）
     let overlay = |scene: Scene| {

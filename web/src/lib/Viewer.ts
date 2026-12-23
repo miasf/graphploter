@@ -6986,12 +6986,17 @@ export class Viewer {
   }
 
   /** 画素ごとの描き方の見た目。メッシュの線・面（と GPU が引く実線の境目）は隠し、ほかの境目の線は残す */
+  /** 行のふつうの塗りの代わりに、機能の色の図を出しているか */
+  private covered(id: number): boolean {
+    return this.flat && this.scenes.covers(id)
+  }
+
   private styleGpu2d(id: number, style: PlotStyle) {
     const p = this.plots.get(id)
     const layer = this.gpu2d.get(id)
     const g = layer?.ready ? layer : undefined
     if (!p) return
-    const visible = mainPlotVisible(p, style)
+    const visible = mainPlotVisible(p, style) && !(p.kind !== 'curve' && this.covered(id))
     // ためた格子の層（SL5）を出している間は、メッシュの塗り（古い位置の絵）と、その境目の線を隠す
     const vl = this.volumes.get(id)
     const vol = !!vl && vl.shown && vl.ready
@@ -8803,6 +8808,9 @@ export class Viewer {
       layer.setPath(style.linear?.path)
     }
     this.styleContour(id, style)
+    // 行の塗りの代わりの色の図（周波数を選んで戻した図など。文書 30 の DF9）があれば、ふつうの塗りを隠す
+    const base = this.plots.get(id)
+    if (base && base.kind !== 'curve' && this.covered(id)) base.group.visible = false
     this.styleGpu2d(id, style)
     this.styleGpu3d(id, style)
     this.styleDe(id, style)

@@ -11,7 +11,7 @@ import { VIEW_NAMES } from './viewNames.ts'
 /** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能、timefreq はほかの機能の行にも重ねるので行の形で決める */
 export const VIEW_FEATURES = [
   'random', 'data', 'evolve', 'steps', 'table', 'act', 'states', 'signal', 'frame', 'cells', 'family', 'grid', 'numbers', 'quotient',
-  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'surface_geometry', 'spread', 'timefreq', 'sound', 'jumps', 'neighborhood', 'subspaces', 'convexity',
+  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'surface_geometry', 'spread', 'timefreq', 'sound', 'jumps', 'neighborhood', 'subspaces', 'convexity', 'plane_transform',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
@@ -68,6 +68,13 @@ function isPlaneSet(item: Row): boolean {
   return /^[^（]+ の定義$/.test(item.kind ?? '') && item.scene?.feature !== 'lines' && (/^\s*(?:\\left)?\\\{\s*(?:\\left)?\([^()]*,[^()]*\)\s*\\mid/.test(own) || /\\times/.test(own) || /^[A-Z\d_{}\s]*(?:(?:\\c[ua]p|\\setminus|\+)[A-Z\d_{}\s]*)+$/.test(own))
 }
 
+/** 平面の上の値を決める行か（周波数の図・直線の積分の図の ⚙ を出す。文書 30 の DF9）: 2 変数の関数 z = f(x, y) と、平面の集合 */
+export function isPlaneValue(item: Row): boolean {
+  if (item.error || item.param) return false
+  if (item.view?.pfMode) return true
+  return /(?:^|の定義（)z = [^（）]*\(x, y\)/.test(item.kind ?? '') || isPlaneSet(item)
+}
+
 /** 番号の付いた乱数の宣言の行（X_k ∼ N(0, 1)）か */
 const isIndexedDraw = (item: Row) => item.scene?.feature === 'random' && /^\s*[^=]*_(?:[a-z]|\{[a-z]\})\s*\\sim/.test(item.latex)
 
@@ -106,6 +113,8 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // 曲面の法線・主方向・平行移動（文書 30 の DF6）: 測地線を引ける面の行
     case 'surface_geometry':
       return isSurfaceRow(item)
+    case 'plane_transform':
+      return isPlaneValue(item)
     case 'convexity':
       return isPlaneSet(item)
     default:
