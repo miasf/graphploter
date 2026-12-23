@@ -41,7 +41,7 @@ pub(super) mod almost;
 #[path = "lebesgue/cloud.rs"]
 mod cloud;
 #[path = "lebesgue/converge.rs"]
-pub(super) mod converge;
+pub(in crate::views) mod converge;
 #[path = "lebesgue/draw.rs"]
 pub(super) mod draw;
 #[path = "lebesgue/integral.rs"]

@@ -20,6 +20,7 @@ import LinesSettings from './LinesSettings.svelte'
 import ImagePanePanel from './ImagePanePanel.svelte'
 import ImagePaneSettings from './ImagePaneSettings.svelte'
 import MeasureSettings from './MeasureSettings.svelte'
+import NeighborhoodSettings from './NeighborhoodSettings.svelte'
 import NetlimitSettings from './NetlimitSettings.svelte'
 import NumbersSettings from './NumbersSettings.svelte'
 import PartitionSettings from './PartitionSettings.svelte'
@@ -56,6 +57,8 @@ export interface ViewPanels {
 }
 
 export const PANELS: readonly ViewPanels[] = [
+  // いちばん上: 入れると、ほかの機能の絵（と ⚙ の項目）に替わることがあるので、押したスイッチが動かないように
+  { feature: 'neighborhood', settings: NeighborhoodSettings },
   { feature: 'random', settings: RandomSettings },
   { feature: 'data', settings: DataSettings },
   { feature: 'evolve', settings: EvolveSettings },
