@@ -872,7 +872,7 @@ pub(crate) fn of_letter(x: &Expander, letter: &str) -> Option<String> {
 }
 
 /// 文字が、分割の点の文字か（$x_k$ の x）
-pub(super) fn is_letter(x: &Expander, letter: &str) -> bool {
+pub(crate) fn is_letter(x: &Expander, letter: &str) -> bool {
     x.defs.seq(letter).is_none() && x.defs.get(letter).is_none() && by_letter(&x.defs.views, letter).is_ok_and(|f| f.is_some())
 }
 

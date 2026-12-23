@@ -23,7 +23,7 @@
   <label class="row">
     <span class="name">選び方</span>
     <select value={pick} onchange={(e) => onView({ pick: e.currentTarget.value || undefined })}>
-      <option value="">自分で（つかんで動かす）</option>
+      <option value="">手で動かす（図の点をつかむ）</option>
       <option value="left">左端</option>
       <option value="middle" disabled={plane}>真ん中</option>
       <option value="right">右端</option>

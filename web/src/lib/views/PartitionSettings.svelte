@@ -31,7 +31,7 @@
 <label class="row">
   <span class="name">刻み方</span>
   <select value={kind} onchange={(e) => onView({ split: e.currentTarget.value || undefined })}>
-    <option value="">自分で（書いたとおり）</option>
+    <option value="">書いたとおり（点はつかんで動かせる）</option>
     <option value="even">等分</option>
     <option value="geometric">等比（幅が同じ比で変わる）</option>
     <option value="lean">片寄せ（端の近くを細かく）</option>

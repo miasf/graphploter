@@ -2296,6 +2296,8 @@ pub fn def_line_label() -> Option<String> {
             let name = name.strip_prefix("Delta").map_or_else(|| name.clone(), |d| format!("Δ{d}"));
             // 同じ文字の 2 つ目の族 `F()`・`F_()`（views/families.rs）は F
             let name = name.trim_end_matches("()").trim_end_matches('_').to_string();
+            // zeta の定義 → ζ の定義（数字の付かないギリシャ文字だけ）
+            let name = if name.contains('_') || name.ends_with(|c: char| c.is_ascii_digit()) { name } else { crate::views::choice::greek(&name) };
             match drawn {
                 Some(l) => format!("{name} の定義（{l}）"),
                 None => format!("{name} の定義"),

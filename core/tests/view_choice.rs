@@ -45,7 +45,7 @@ fn a_choice_is_one_point_of_the_set() {
     // 決めていない名前の c∈[0,1] は、まだ動かしていなければ真ん中
     let s = Sheet::new(&["c∈[0,1]", "c"]);
     let scene = s.scene(0);
-    assert!(scene.kind.contains("選んだ元（自分で）"), "{}", scene.kind);
+    assert!(scene.kind.contains("選んだ元（手で動かす）"), "{}", scene.kind);
     assert_eq!(s.read(0).unwrap().def.as_deref(), Some("c"));
     near(value(&["c∈[0,1]"], &[], "c^(2)"), 0.25);
     // 同じ名前のスライダーにもできる
@@ -454,4 +454,16 @@ fn the_index_that_a_limit_moves_is_not_left_over() {
     let s = Sheet::new(&["a_(n)=((1)/(n))", "L=[1,2,3]", "@mlim((a_(n)),(0)) (L_(k)+a_(n))"]);
     let look = s.read(2).unwrap();
     assert!(look.kind.contains("番号 k = 1〜3"), "{}", look.kind);
+}
+
+/// 番号つきの代表点を別の行の式が決めていれば、選ぶ行は、決まっている所と、集合に入っているかを言う（前は「変数 'k' は使えません」）
+#[test]
+fn a_rule_row_settles_the_choice() {
+    let s = Sheet::new(&[DELTA, ZETA, "{zeta}_(k)=(x_(k-1)+x_(k))/(2)"]);
+    let scene = s.scene(1);
+    assert!(scene.kind.contains("ζ は別の行で決まっています"), "{}", scene.kind);
+    assert!(scene.actions.is_empty(), "{:?}", scene.actions);
+    assert!(text(&scene).contains("k = 1〜3 の全部が、この集合に入っています"), "{}", text(&scene));
+    let s = Sheet::new(&[DELTA, ZETA, "{zeta}_(k)=x_(k)^(2)"]);
+    assert!(notes(&s, 1).contains("入っていない点があります: k = 1 の 0.09") || notes(&s, 1).contains("k = 2 の 0.25"), "{}", notes(&s, 1));
 }

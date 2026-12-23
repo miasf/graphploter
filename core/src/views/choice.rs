@@ -2,7 +2,7 @@
 //!
 //! - **行**: 決めていない名前 `c`・番号つきの `{zeta}_(k)` の ∈ の行が「A から 1 つ選ぶ」（[`claim`]・[`row`]）。座標の名前と、もう決めてある名前は
 //!   今までどおり（図・真偽の行）。A は区間・その和・有限集合・条件で書いた集合・平面と空間の図形（`choice/place.rs`）
-//! - **選び方**（⚙ の `pick`。[`Rule`]）: 空（自分で）・left・right・middle・share（割合 `share`）・random（種 `seed`）・max・min（関数 `by` の最大・最小の所）・
+//! - **選び方**（⚙ の `pick`。[`Rule`]）: 空（手で動かす）・left・right・middle・share（割合 `share`）・random（種 `seed`）・max・min（関数 `by` の最大・最小の所）・
 //!   rational・irrational・any（任意）。自分で動かした所は `at`・`at.3`（集合の左端から右端までの割合）、無限の集合は `raw`、平面は `px`・`py`・`pz`
 //! - **ほかの機能から引く入口**: [`choices_of`]（番号 k の値・由来・一般項・任意か）、任意の選び方での式の範囲は [`reach`]、
 //!   1 つの式の範囲を区間の上で求めるのは [`reach_on`]（リーマン和の項ごとの上限・下限）
@@ -218,17 +218,27 @@ impl Rule {
     /// 画面に出す名前
     pub fn label(&self) -> String {
         match self {
-            Rule::Hand => "自分で".into(),
+            Rule::Hand => "手で動かす".into(),
             Rule::Left => "左端".into(),
             Rule::Right => "右端".into(),
             Rule::Middle => "真ん中".into(),
-            Rule::Share(s) => format!("割合 {}", short(*s)),
+            Rule::Share(s) => share_name(*s),
             Rule::Random(_) => "乱数".into(),
             Rule::Best(max, f) => format!("{f} が{}の所", if *max { "最大" } else { "最小" }),
             Rule::Rational => "有理数から".into(),
             Rule::Irrational => "無理数から".into(),
             Rule::Any => "任意".into(),
         }
+    }
+}
+
+/// 小区間の中の割合の名前
+pub(crate) fn share_name(s: f64) -> String {
+    match s {
+        0.0 => "左端".into(),
+        0.5 => "真ん中".into(),
+        1.0 => "右端".into(),
+        s => format!("割合 {}", short(s)),
     }
 }
 
@@ -776,7 +786,7 @@ impl Choices {
                 let sign = if *max { 1.0 } else { -1.0 };
                 Some(reach::climb(r, &|p| sign * score.at(p)))
             }
-            Rule::Middle | Rule::Share(_) => return Err("平面・空間の集合からは、左端・右端・乱数・自分で・関数の最大最小の所・任意で選んでください".into()),
+            Rule::Middle | Rule::Share(_) => return Err("平面・空間の集合からは、左端・右端・乱数・手で動かす・関数の最大最小の所・任意で選んでください".into()),
             Rule::Rational | Rule::Irrational => return Err("平面・空間の集合からは、有理数・無理数だけではまだ選べません".into()),
             Rule::Hand | Rule::Any => {
                 let target = self.held(k, r.dims).unwrap_or_else(|| {
@@ -959,7 +969,9 @@ fn tex_name(name: &str) -> String {
 fn pick_tex(p: &Pick, exact: bool) -> String {
     match &p.value {
         Expr::Num(_) | Expr::Tuple(_) => {
-            let c: Vec<String> = p.at.iter().map(|v| short(*v)).collect();
+            // 端数だけの成分（−3.7e−16）は 0
+            let size = p.at.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+            let c: Vec<String> = p.at.iter().map(|v| short(if v.abs() < 1e-12 * size { 0.0 } else { *v })).collect();
             if let [one] = c.as_slice() { one.clone() } else { format!("\\left({}\\right)", c.join(",")) }
         }
         e if e.node_count() <= if exact { 9 } else { 3 } => crate::ellipsis::tex_of(e),
@@ -1193,6 +1205,13 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     if text.contains('∈') {
         let own = defs.views.iter().find(|c| c.line == text && is_choice(c)).cloned();
         let own = own.or_else(|| claim(text, &Known { claims: &defs.views, params: row.params, lines: &defs.views.lines() }).filter(|c| defs.views.get(c.name()).is_none() && !decided(c, &defs)));
+        // 番号つきの名前を、別の行 ζ_k=… が決めている: 選ぶ行ではなく、その点が集合に入るかを確かめる行
+        let settled = || claim(text, &Known { claims: &defs.views, params: row.params, lines: &defs.views.lines() }).filter(|c| decided(c, &defs) && spec_of(c).is_some_and(|s| s.index.is_some()));
+        if own.is_none() {
+            if let Some(c) = settled() {
+                return checked(row, &c).map(Shaped::Scene);
+            }
+        }
         if let Some(c) = own {
             DRAWING.with(|d| *d.borrow_mut() = Some(c.name().to_string()));
             let out = draw(row, &c);
@@ -1209,6 +1228,43 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         Shaped::No if any => reach::row(row),
         found => Ok(found),
     }
+}
+
+/// 式で決まっている代表点の行 `ζ_k∈[x_{k-1},x_k]`（と `ζ_k=…` の行）: 選ぶボタンは出さず、どこで決まっているかと、集合に入っているかを言う
+fn checked(row: &Row, claim: &Claim) -> Result<Scene, String> {
+    let defs = crate::expand::current_defs();
+    let x = &mut Expander::new(&defs, row.params);
+    let c = choices(x, claim, Settings::default())?;
+    let letter = c.index.clone().unwrap_or_else(|| "k".into());
+    let name = greek(&c.name);
+    let member = crate::ellipsis::tex_of(&Expr::Index { name: c.name.clone(), index: Box::new(Expr::Var(letter.clone())) });
+    let mut s = Scene::new(format!("代表点の条件（{name} は別の行で決まっています）"));
+    s.value_only = true;
+    s.note(format!("今の取り方: ${member}=\\ldots$ の行のとおり（その行を消すと、ここで選べます）"));
+    if !row.draw {
+        return Ok(s);
+    }
+    let to = c.last.unwrap_or(c.first + ENDLESS - 1);
+    // 番号が多くても、行を打つたびに待たせない
+    let end = to.min(c.first + 10_000);
+    for k in c.first..=end {
+        let e = x.scalar(&Expr::Index { name: c.name.clone(), index: Box::new(num(k as f64)) })?;
+        let items = if let Expr::Tuple(v) = e { v } else { vec![e] };
+        let at = items
+            .iter()
+            .map(|i| x.constant_value(i).map(crate::eval::as_real).filter(|v| v.is_finite()))
+            .collect::<Option<Vec<f64>>>()
+            .ok_or_else(|| format!("{name} の {letter} = {k} の値が、数になりません"))?;
+        let place = c.place(x, Some(k))?;
+        let size = at.iter().fold(1.0f64, |m, v| m.max(v.abs()));
+        if place.dims() != at.len() || !place.nearest(&at).is_some_and(|p| dist(&p, &at) <= 1e-9 * size) {
+            let shown: Vec<String> = at.iter().map(|v| short(*v)).collect();
+            s.note(format!("入っていない点があります: {letter} = {k} の {}", if shown.len() == 1 { shown[0].clone() } else { format!("({})", shown.join(", ")) }));
+            return Ok(s);
+        }
+    }
+    s.note(if c.last == Some(end) { format!("{letter} = {}〜{end} の全部が、この集合に入っています", c.first) } else { format!("調べた {letter} = {}〜{end} は、全部この集合に入っています", c.first) });
+    Ok(s)
 }
 
 /// 軸の上の置き方
@@ -1415,7 +1471,7 @@ fn buttons(c: &Choices, plane: bool) -> Vec<Action> {
     if !plane {
         out.push(set("真ん中", "middle"));
     }
-    out.extend([set("右端", "right"), random, set("自分で", "hand"), set("任意", "any")]);
+    out.extend([set("右端", "right"), random, set("手で動かす", "hand"), set("任意", "any")]);
     out
 }
 

@@ -432,3 +432,34 @@ fn limits_of_sums_show_the_integral() {
     let l = Sheet::new(&["@lim(n,∞) @sum(k,1,n) a (((k)/(n)))^(2)((1)/(n))"]).param("a", 2.0).read(0).unwrap();
     assert_eq!(l.used_params, ["a"]);
 }
+
+/// 今の代表点の取り方と、それをどこで決めているかが、いつも 1 行で分かる
+#[test]
+fn the_way_of_choosing_is_always_told() {
+    let told = |rows: &[&str], pick: Option<&str>| {
+        let mut all = vec!["f(x)=x^(2)", "{Delta}=[0,0.2,0.5,0.7,1]"];
+        all.extend(rows);
+        let s = Sheet::new(&all);
+        let s = match pick {
+            Some(p) => s.set("@zeta pick", p),
+            None => s,
+        };
+        // 任意の行だけは、機能の絵（値の範囲）
+        let scene = if pick == Some("any") { s.scene(all.len() - 1) } else { s.over(all.len() - 1) };
+        scene.notes.iter().find_map(|n| n.strip_prefix("代表点の取り方: ").map(String::from)).unwrap_or_else(|| panic!("{rows:?}: {:?}", scene.notes))
+    };
+    let (sum, zeta) = ("R(f, {Delta} , {zeta} )", "{zeta}_(k)∈[x_(k-1),x_(k)]");
+    // 選ぶ行
+    for (pick, name) in [("left", "左端"), ("middle", "真ん中"), ("right", "右端"), ("random", "乱数"), ("rational", "有理数から"), ("any", "任意"), ("hand", "手で動かす")] {
+        assert_eq!(told(&[zeta, sum], Some(pick)), format!("{name}（ζₖ ∈ … の行で選びます）"));
+    }
+    // 式で決まっている（規則が割合なら、その名前で言う）
+    for (rule, name) in [("x_(k-1)", "左端"), ("x_(k)", "右端"), ("(x_(k-1)+x_(k))/(2)", "真ん中"), ("x_(k-1)+(x_(k)-x_(k-1))/(4)", "割合 0.25"), ("x_(k)^(2)+0*k", "式のとおり")] {
+        assert_eq!(told(&[&format!("{{zeta}}_(k)={rule}"), sum], None), format!("{name}（ζₖ = … の行で決まっています）"), "{rule}");
+    }
+    // 選ぶ行と式の両方があれば、式のほう
+    assert_eq!(told(&[zeta, "{zeta}_(k)=(x_(k-1)+x_(k))/(2)", sum], None), "真ん中（ζₖ = … の行で決まっています）");
+    // 書いていない・1 つずつ書いた
+    assert_eq!(told(&["R(f, {Delta} )"], None), "左端（代表点を書いていないので）");
+    assert_eq!(told(&["{zeta}=[0.2,0.3,0.7,0.8]", sum], None), "1 つずつ書いた点");
+}

@@ -386,7 +386,7 @@ fn the_small_graph_gathers_to_the_integral() {
     let s = over(&rows, "R(1, {Delta}_1 × {Delta}_2 ,sigma;S)", &[("@sigma pick", "middle")]);
     let g = &s.graphs[0];
     let last = |n: &str| *g.series.iter().find(|s| s.name == n).unwrap().ys.last().unwrap();
-    assert!((last("真ん中") - 4.0 * PI).abs() < 1e-3 && (last("∫") - 4.0 * PI).abs() < 1e-9);
+    assert!((last("真ん中（今）") - 4.0 * PI).abs() < 1e-3 && (last("∫") - 4.0 * PI).abs() < 1e-9);
 }
 
 // ---------------------------------------------------------------- 5. 任意の代表点

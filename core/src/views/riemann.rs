@@ -353,6 +353,45 @@ impl Sum {
         }
     }
 
+    /// 番号の式・並びで決めた代表点が、どの小区間でも同じ割合の所なら、その割合（調べるのは [`KEPT`] 個まで）
+    pub(super) fn even_share(&self, x: &mut Expander) -> Option<f64> {
+        let mut found: Option<f64> = None;
+        for k in 1..=self.nodes.count().min(KEPT) {
+            let t = self.tag(x, k).ok()?;
+            let (v, a, b) = (number(x, &t).ok()?, self.nodes.at(k - 1), self.nodes.at(k));
+            if b <= a {
+                continue;
+            }
+            let s = (v - a) / (b - a);
+            // 小区間の外・割合が番号で変わる
+            if !(-1e-9..=1.0 + 1e-9).contains(&s) || found.is_some_and(|f| (f - s).abs() > 1e-9 * (1.0 + a.abs().max(b.abs()) / (b - a))) {
+                return None;
+            }
+            found = found.or(Some(s));
+        }
+        found.map(|s| [0.0, 0.5, 1.0].into_iter().find(|n| (n - s).abs() <= 1e-9).unwrap_or(s))
+    }
+
+    /// 代表点の取り方と、それをどこで決めているか（「左端（ζₖ = … の行で決まっています）」）。値を足す和でなければ `None`
+    pub fn manner(&self, x: &mut Expander) -> Option<String> {
+        if self.kind != Kind::Tagged {
+            return None;
+        }
+        let greek = super::choice::greek;
+        let by_rule = |x: &mut Expander, other: &str| self.even_share(x).map_or(other.to_string(), super::choice::share_name);
+        Some(match &self.tags {
+            Tags::Chosen(c) if c.index.is_none() => format!("{}（{} ∈ … の行で選びます）", c.rule.label(), greek(c.name())),
+            Tags::Chosen(c) => format!("{}（{}ₖ ∈ … の行で選びます）", c.rule.label(), greek(c.name())),
+            Tags::Share(s) if !self.written.is_empty() => format!("{}（代表点を書いていないので）", super::choice::share_name(*s)),
+            Tags::Share(s) => format!("{}（式に書いたとおり）", super::choice::share_name(*s)),
+            Tags::Term(_, Expr::Index { name, index }) if matches!(**index, Expr::Var(_)) && !super::partition::is_letter(x, name) => {
+                format!("{}（{}ₖ = … の行で決まっています）", by_rule(x, "式のとおり"), greek(name))
+            }
+            Tags::Term(..) => format!("{}（式に書いたとおり）", by_rule(x, "式の点")),
+            Tags::Items(_) => self.even_share(x).map_or("1 つずつ書いた点".into(), |s| format!("{}（1 つずつ書いた点）", super::choice::share_name(s))),
+        })
+    }
+
     /// k 番目の代表点の式
     pub fn tag(&self, x: &mut Expander, k: usize) -> Result<Expr, String> {
         Ok(match &self.tags {

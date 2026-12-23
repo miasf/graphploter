@@ -86,6 +86,7 @@ fn of_sum(row: &Row, x: &mut Expander, e: &Expr, p: &Pieces) -> Result<Shaped, S
     // 高さが和の値の平面 z = 定数 は、柱や小片を隠すので描かない
     let mut out = Scene { value_only: true, ..Default::default() };
     let st = crate::expand::isolated(|| stages(x, p, Some(v)));
+    manner(x, p, &mut out);
     told(&st, &mut out);
     if p.written.is_empty() {
         out.note(p.label());
@@ -110,6 +111,7 @@ fn any(row: &Row, x: &mut Expander, e: &Expr, p: &Pieces) -> Result<Shaped, Stri
         return Ok(Shaped::Scene(out));
     }
     let (r, exact) = p.range(x)?;
+    manner(x, p, &mut out);
     let left = if p.written.is_empty() { form::written(x, p).map_or("\\text{（値）}".into(), |t| t.0.tex()) } else { form::head(p) };
     out.note(format!("${}$", r.tex(&left)));
     if exact {
@@ -123,6 +125,26 @@ fn any(row: &Row, x: &mut Expander, e: &Expr, p: &Pieces) -> Result<Shaped, Stri
     measured(x, p, v, &mut out);
     picture(row, x, p, &mut out)?;
     Ok(Shaped::Scene(out))
+}
+
+/// 代表点の今の取り方の 1 行（軸ごとに違えば「・」で並べる）
+fn manner(x: &mut Expander, p: &Pieces, out: &mut Scene) {
+    if p.kind != Kind::Tagged {
+        return;
+    }
+    let mut names: Vec<String> = Vec::new();
+    for a in &p.axes {
+        // 書いた名前は、和の全体のほうに付いている
+        let a = Sum { kind: Kind::Tagged, written: p.written.clone(), ..a.clone() };
+        match crate::expand::isolated(|| a.manner(x)) {
+            Some(m) if !names.contains(&m) => names.push(m),
+            Some(_) => {}
+            None => return,
+        }
+    }
+    if !names.is_empty() {
+        out.note(format!("代表点の取り方: {}", names.join("・")));
+    }
 }
 
 /// 小片の数・一番広い幅・∫ との差の 1 行
@@ -565,7 +587,8 @@ fn refined(row: &Row, x: &mut Expander, p: &Pieces) -> Option<MiniSeries> {
     if p.share().is_none() && !p.arbitrary() && p.on(&p.nodes()).is_some() {
         names.push(("この選び方".into(), None));
     }
-    names.extend([("左端", 0.0), ("右端", 1.0), ("真ん中", 0.5)].map(|(n, t)| (n.to_string(), Some(t))));
+    let now = p.share().filter(|_| p.kind == Kind::Tagged);
+    names.extend([("左端", 0.0), ("右端", 1.0), ("真ん中", 0.5)].map(|(n, t)| (if now == Some(t) { format!("{n}（今）") } else { n.to_string() }, Some(t))));
     let most = if p.quick(x) { SMALL } else { SLOW };
     // もう十分に細かい分割では、粗い等分から（等分でなければ出さない）
     let start: Vec<Nodes> = if p.count() * 2f64.powi(p.dims() as i32) <= most {

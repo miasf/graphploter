@@ -158,6 +158,7 @@ fn of_sum(row: &Row, x: &mut Expander, e: &Expr, s: &Sum) -> Result<Shaped, Stri
     let mut out = Scene::default();
     let cells = if s.kind == Kind::Tagged { Vec::new() } else { crate::expand::isolated(|| s.extremes(x))?.cells };
     let st = crate::expand::isolated(|| stages(x, s, Some(v), &cells));
+    manner(x, s, &mut out);
     told(&st, &mut out);
     measured(x, s, Some(v), &mut out);
     if let Some((k, t)) = s.outside(x) {
@@ -202,6 +203,13 @@ pub(super) fn told(st: &Stages, out: &mut Scene) {
     }
 }
 
+/// 代表点の今の取り方と、どこで決めているかの 1 行
+fn manner(x: &mut Expander, s: &Sum, out: &mut Scene) {
+    if let Some(m) = crate::expand::isolated(|| s.manner(x)) {
+        out.note(format!("代表点の取り方: {m}"));
+    }
+}
+
 /// n・|Δ|・∫ との差の 1 行
 fn measured(x: &mut Expander, s: &Sum, v: Option<f64>, out: &mut Scene) {
     let mut t = format!("小区間 {} 個、一番広い幅 {}", s.nodes.count(), short(s.nodes.mesh()));
@@ -224,6 +232,7 @@ fn any(row: &Row, x: &mut Expander, e: &Expr, s: &Sum) -> Result<Shaped, String>
         return Ok(Shaped::Scene(out));
     }
     let r = range(x, s)?;
+    manner(x, s, &mut out);
     // Σ で書いた行は、書いた形のまま（書けない形・長い式は、読み取った形）
     let own = Some(crate::ellipsis::tex_of(e)).filter(|t| !t.contains("\\ldots") && t.len() <= 80);
     let left = if s.written.is_empty() { own.or_else(|| form::written(s).map(|t| t.tex())).unwrap_or_else(|| "\\text{（値）}".into()) } else { form::head(s) };
@@ -375,7 +384,8 @@ fn refined(row: &Row, x: &mut Expander, s: &Sum) -> Option<MiniSeries> {
     if s.kind == Kind::Tagged && s.share().is_none() && s.on(&s.nodes).is_some() && !s.arbitrary() {
         names.push(("この選び方".into(), None));
     }
-    names.extend([("左端", 0.0), ("右端", 1.0), ("真ん中", 0.5)].map(|(n, t)| (n.to_string(), Some(t))));
+    let now = if s.kind == Kind::Tagged { s.share().or_else(|| crate::expand::isolated(|| s.even_share(x))) } else { None };
+    names.extend([("左端", 0.0), ("右端", 1.0), ("真ん中", 0.5)].map(|(n, t)| (if now == Some(t) { format!("{n}（今）") } else { n.to_string() }, Some(t))));
     let own = names.len() - 3;
     let integral = s.integral(x);
     // もう十分に細かい分割では、粗い等分から（等分でなければ出さない）

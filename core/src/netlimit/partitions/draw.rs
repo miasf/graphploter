@@ -32,6 +32,14 @@ pub(super) fn scene(row: &Row, x: &mut Expander, net: &Net, a: &Answer, steps: u
             s.note(format!("この行の選び方（{r}）のままでの値: {}", own_text(a)));
         }
     }
+    // 代表点の今の取り方（どの選び方でも同じ極限でも、この行がどれかは言う）
+    if outside.is_none() {
+        let own = net.asked.parts.iter().find(|p| p.sum.kind == Kind::Tagged);
+        let told = own.filter(|p| p.wide.is_none()).and_then(|p| crate::expand::isolated(|| p.sum.manner(x)));
+        if let Some(m) = told.or_else(|| own.and_then(|_| rule(&net.asked))) {
+            s.note(format!("代表点の取り方: {m}"));
+        }
+    }
     let last = net.next.saturating_sub(1).max(1);
     s.note(format!("数値判定: |Δ| が δ より小さい分割（今の分割を細かくしたもの・等分・片寄せ・乱数）を、δ = {} から {} まで段ごとに {} 通りずつ調べました", net.power(1), net.power(last), net.ways()));
     if let (true, Some(e)) = (net.counts[1] > 0 && !net.own.is_empty(), &net.failed) {

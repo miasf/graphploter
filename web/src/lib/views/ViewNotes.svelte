@@ -8,11 +8,15 @@
   import { IMAGE_ON } from '../imagePane'
   import type { PlotItem } from '../types'
   import type { SceneAction } from './scene'
+  import ChoiceBar from './ChoiceBar.svelte'
+  import { isRuleAction } from './choiceRule'
   import { cellCss, cssOf, rgbOf, roleColor } from './sceneColors'
 
   let { item, onAction }: { item: PlotItem; onAction: (a: SceneAction) => void } = $props()
   const scene = $derived(item.param ? null : (item.scene ?? null))
-  const actions = $derived((scene?.actions ?? []).filter((a) => !('zoom' in a)))
+  /** 選んだ元の行の「取り方」のボタンは、今どれかが分かる並びにまとめて出す（ChoiceBar） */
+  const rules = $derived(scene?.feature === 'choice' ? scene.actions.filter(isRuleAction) : [])
+  const actions = $derived((scene?.actions ?? []).filter((a) => !('zoom' in a) && !rules.includes(a)))
   /**
    * 「図に合わせて拡大」（計算エンジンは、図が表示範囲より小さすぎるときだけ付ける）。押すと図が小さくなくなって届かなくなるので、
    * 押した行では、同じ場所・同じ幅のボタンを「元の範囲に戻す」にして残す（下の部品が動かないように。docs/ui-layout.md）
@@ -71,6 +75,9 @@
         {/each}
       </p>
     {/if}
+  {/if}
+  {#if rules.length > 0}
+    <ChoiceBar {item} plane={!rules.some((a) => a.label === '真ん中')} onView={(v) => { for (const [k, x] of Object.entries(v)) onAction({ label: '', set: [k, String(x)] }) }} />
   {/if}
   {#if actions.length > 0 || zoom}
     <p class="actions">
