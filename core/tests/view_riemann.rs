@@ -463,3 +463,35 @@ fn the_way_of_choosing_is_always_told() {
     assert_eq!(told(&["R(f, {Delta} )"], None), "左端（代表点を書いていないので）");
     assert_eq!(told(&["{zeta}=[0.2,0.3,0.7,0.8]", sum], None), "1 つずつ書いた点");
 }
+
+/// 小片の形（文書 30 の DF14）: 同じ立体を筒と円板で足すと同じ体積に近づき、パップス＝ギュルダンの答えとも合う。描いた形の大きさは項と等しい
+#[test]
+fn solids_add_up_to_the_same_volume() {
+    use std::f64::consts::PI;
+    let cut = |ends: &str, n: usize| format!("{{Delta}} ={{partition}} ([{ends}],{n})");
+    let sum = |rows: &[&str], ends: &str, term: &str| {
+        let d = cut(ends, 200);
+        let rows: Vec<&str> = rows.iter().copied().chain([d.as_str(), ZETA]).collect();
+        value(&rows, &format!("R({term}, {{Delta}} , {{zeta}} )"), &[("@zeta pick", "middle")])
+    };
+    let near = |a: f64, b: f64| assert!((a - b).abs() < 2e-3 * b, "{a} のはずが {b}");
+    // y = 1 − x² を y 軸のまわりに: 筒（x を刻む）と円板（高さを刻む）
+    near(sum(&[], "0,1", "2*pi*x*(1-x^(2))"), PI / 2.0);
+    near(sum(&[], "0,1", "pi*(1-x)"), PI / 2.0);
+    // 半径 1 の円を、軸から 2 の所で回したドーナツ: 円の面積 × 中心の動く道のり
+    near(sum(&["f(x)=2+sqrt(1-x^(2))", "g(x)=2-sqrt(1-x^(2))"], "-1,1", "pi*(f(x)^(2)-g(x)^(2))"), PI * 4.0 * PI);
+
+    // 扇形の面積の合計は、和の値
+    let rows = ["{Delta} ={partition} ([0,2*pi],12)", "R((1+cos(t))^(2)/2, {Delta} )"];
+    let s = Sheet::new(&rows).set("shape", "sector").over(1);
+    has(&s, "扇形");
+    let p = points(&s.fills[0]);
+    let area: f64 = p.chunks(3).map(|t| ((t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[2][0] - t[0][0]) * (t[1][1] - t[0][1])).abs() / 2.0).sum();
+    let total: f64 = (0..12).map(|k| (1.0 + (k as f64 * PI / 6.0).cos()).powi(2) / 2.0 * PI / 6.0).sum();
+    assert!((area - total).abs() < 5e-3 * total, "{area} と {total}");
+
+    // 円板の半径は、切り口の面積 πf(ζ)² の f(ζ)
+    let s = Sheet::new(&["{Delta} =[0,1,3]", "R(pi*(x+1)^(2), {Delta} )"]).set("shape", "disk").solid().over(1);
+    let far = points(&s.fills[0]).iter().map(|p| (p[1] * p[1] + p[2] * p[2]).sqrt()).fold(0.0, f64::max);
+    assert!((far - 2.0).abs() < 1e-3, "{far}");
+}

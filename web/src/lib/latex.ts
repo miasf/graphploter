@@ -1510,6 +1510,31 @@ class Converter {
   }
 
   /**
+   * 関数の名前を分子に書いた微分の、点での値 \frac{df}{dx}(3)・\frac{\partial f}{\partial u}(1,2) → @at(@diff(u) f(u,v),u,1,v,2)（#389。前は f(3) を微分して 0 だった）。
+   * 分子が座標の文字（dy/dx）・後ろに括弧が無いときは何も読まずに null
+   */
+  private derivativeAt(a: string, b: string): string | null {
+    const name = /^(?:d|∂)(?:\^\(\d+\))?([A-Za-z]\w*)$/.exec(a.replace(/\s+/g, ''))?.[1]
+    const of = [...b.replace(/\s+/g, '').matchAll(/(?:d|∂)([A-Za-z]\w*?)(?:\^\(\d+\))?(?=d|∂|$)/g)].map((m) => m[1])
+    if (!name || of.length === 0 || /^[eidxyzt]$/.test(name)) return null
+    let k = this.i
+    while (SPACES.has(this.toks[k] ?? '') || this.toks[k] === '~') k++
+    const args = bracketSpan(this.toks, k, ['('])
+    const parts = args ? splitTop(args.inner, (t) => t === ',') : []
+    if (!args || parts.length === 0 || parts.length > 3 || parts.some((p) => p.length === 0)) return null
+    const letters = parts.length === 1 ? [of[0]] : [['x', 'y', 'z'], ['u', 'v', 'w']].find((l) => of.every((v) => l.slice(0, parts.length).includes(v)))
+    if (!letters || of.some((v) => !letters.includes(v))) {
+      throw new LatexError(`${of.join('・')} が何番目の引数か決められません（点での値は \\left.\\frac{\\partial}{\\partial ${of[0]}}${name}\\left(x,${of[0]}\\right)\\right|_{x=1,${of[0]}=2} の形で書いてください）`)
+    }
+    const f = `${name}(${letters.slice(0, parts.length).join(',')})`
+    const d = derivative(a, b)
+    if (d === null) return null
+    this.i = args.next
+    const point = parts.map((p, j) => `${letters[j]},${new Converter(p).run()}`).join(',')
+    return ` @at(${d.trim().replace(new RegExp(`${name}$`), '')}${f},${point}) `
+  }
+
+  /**
    * 引数の番号の偏微分 D_k f → @pdiff(k) f、D_k f(a, b) → @at(@pdiff(k) f,x,a,y,b)（文書 21 の RD4。点の書き方は方向微分 D_u f と同じ）。
    * k は 1〜3 の数字 1 つ、名前は文字 1 つ（e・i・d を除く）。ほかは何も読まずに false（D_n・D_{u} は数列の項のまま）。
    * 名前 D_k を利用者が定義していれば、計算エンジンが書いたとおりの掛け算にする（2.2）
@@ -2371,7 +2396,7 @@ class Converter {
       case 'cfrac': {
         const a = this.arg()
         const b = this.arg()
-        const d = jacobian(a, b) ?? derivative(a, b)
+        const d = jacobian(a, b) ?? this.derivativeAt(a, b) ?? derivative(a, b)
         // 帯分数 2\frac{1}{3}（整数のすぐ後ろの、整数どうしの分数。D6）→ @mixed(2,1,3)。計算エンジンが 7/3 にして読み方の行を出す
         const whole = /(?:^|[^\w.^_)\]}'])(\d+)\s*$/.exec(this.out)
         if (d === null && whole && /^\d+$/.test(a) && /^\d+$/.test(b)) {
