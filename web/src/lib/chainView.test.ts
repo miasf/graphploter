@@ -1,7 +1,11 @@
 // 確率の推移（マルコフ連鎖。文書 30 の DF11）: ⚙ を出す行・欄の値・式の読み方・キー・サンプル。node --experimental-strip-types で流す
+// @ts-expect-error node の組み込み（このリポジトリは node の型の定義を入れていない）
+import { existsSync, readFileSync } from 'node:fs'
 import { clearedPlaces, evenStart, isChainRow, startOf, stateCount, stateNames, writtenMatrix } from './chainView.ts'
 import { latexToSetText, latexToText } from './latex.ts'
 import { SAMPLES } from './samples/views/chain.ts'
+import { frameCount, readScene } from './views/scene.ts'
+import { viewRequest } from './views/settings.ts'
 import { hasFeature } from './views/features.ts'
 import { VIEW_KEYS } from './views/viewNames.ts'
 import type { PlotItem } from './types.ts'
@@ -65,6 +69,34 @@ for (const s of samples) {
   const params = s.items.filter((i) => i.param !== undefined).map((i) => i.param!)
   check(`${s.label.slice(0, 12)} のスライダー`, params.length > 0 && !params.some((p) => 'wxyztr'.includes(p)), true)
   check(`${s.label.slice(0, 12)} の図`, s.items.some((i) => writtenMatrix(i.latex) && isChainRow(row(i.latex))), true)
+}
+
+// 6. サンプルの図は、スライダーの動く範囲の全部で、確率の図として描ける（WASM を作っていなければ飛ばす。CI は先に作る）
+const wasm = new URL('../wasm-core/graph_core_bg.wasm', import.meta.url)
+if (!existsSync(wasm)) console.log('chainView: WASM が無いので、サンプルの図は飛ばした（npm run wasm -- --fast）')
+else {
+  const api = await import('../wasm-core/graph_core.js')
+  await api.default({ module_or_path: readFileSync(wasm) })
+  const none = new Float64Array(0)
+  let slowest = 0
+  for (const s of samples) {
+    const { param } = s.items.find((i) => i.param !== undefined)!
+    const item = s.items.find((i) => writtenMatrix(i.latex))!
+    const source = latexToText(item.latex)
+    for (let k = 0; k <= 10; k++) {
+      api.definitions(source)
+      api.view_settings(viewRequest(item.options?.view, []))
+      const t = performance.now()
+      const r = api.plot(
+        source, new Float64Array([-10, 10, -10, 10, -10, 10]), 60, 40, '', none, param!, new Float64Array([k / 10, 0]), '', 3, new Uint32Array([0, 1, 2]), new Float64Array(3),
+        new Float64Array(6).fill(NaN), '', none, 16, new Float64Array(10), new Float64Array(5), 0, 0, false, true, 1, true, 0,
+      )
+      slowest = Math.max(slowest, performance.now() - t)
+      const scene = readScene(r.scene_head(), () => r.take_scene_data())
+      check(`${s.label.slice(0, 12)} ${param} = ${k / 10}`, [scene?.feature, scene?.problem, !!scene && frameCount(scene) > 1, /推移の図/.test(r.kind)], ['chain', null, true, true])
+    }
+  }
+  console.log(`chainView: サンプルの図はいちばん長くて ${slowest.toFixed(1)} ms`)
 }
 
 if (failures > 0) throw Error(`${failures} 件が違います`)

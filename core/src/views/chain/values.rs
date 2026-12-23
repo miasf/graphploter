@@ -223,7 +223,7 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     if cols == 1 {
         let kind = format!("{what} = {}", super::tuple(&all));
         if rows <= 3 {
-            crate::expand::set_kind(kind);
+            crate::expand::add_note(&kind);
             return Ok(Shaped::No);
         }
         return Ok(Shaped::Scene(Scene::new(kind)));

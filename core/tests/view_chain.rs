@@ -367,9 +367,9 @@ fn stationary_as_a_value() {
 fn rows_with_only_the_name() {
     // キーで入る式だけの行も、値が説明に出て、点として描ける
     let s = Sheet::new(&[WEATHER, "{stationary} (P)", "(1,0)P^(2)", "{absorbtime} (P)"]);
-    assert_eq!(s.kind(1), "定常分布 π = (5/6, 1/6)");
+    assert_eq!(s.kind(1), "点（定常分布 π = (5/6, 1/6)）");
     assert!(s.kind(2).starts_with("点"), "{}", s.kind(2));
-    assert_eq!(s.kind(3), "吸い込まれるまでの平均の歩数 = (0, 0)");
+    assert_eq!(s.kind(3), "点（吸い込まれるまでの平均の歩数 = (0, 0)）");
     let s = Sheet::new(&[RUIN, "{absorbtime} (P)", "{absorb} (P)"]);
     assert_eq!(s.kind(1), "吸い込まれるまでの平均の歩数 = (0, 3, 4, 3, 0)");
     says(&s.scene(2), "2 から: (3/4, 1/4)");
