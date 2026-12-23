@@ -1464,11 +1464,15 @@ fn missing_before(r: &StepRule, j: i64, start: i64, e: String) -> String {
 
 /// 右辺の文を読んで展開する（`put` は番号の文字と引数に入れる式）
 fn expand_text(x: &mut Expander, params: &Params, text: &str, put: &dyn Fn(&str) -> Option<Expr>) -> Result<Expr, String> {
-    let e = match with_built(params, |b| b.parsed.get(text).cloned()) {
+    // 番号が i の列 ℓ_i(x) = Π_{j ≠ i} … の右辺の i は、虚数単位でなく番号（文書 33 の TI10）
+    let index_i = put("i").is_some();
+    let key = if index_i { format!("i:{text}") } else { text.to_string() };
+    let e = match with_built(params, |b| b.parsed.get(&key).cloned()) {
         Some(e) => e,
         None => {
             let e = crate::parser::parse_with(text, &crate::expand::names()).map_err(|e| e.to_string())?;
-            with_built(params, |b| b.parsed.insert(text.to_string(), e.clone()));
+            let e = if index_i { e.rewrite(&crate::parser::imaginary_to_index) } else { e };
+            with_built(params, |b| b.parsed.insert(key, e.clone()));
             e
         }
     };

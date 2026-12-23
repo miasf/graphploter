@@ -19,6 +19,7 @@ use crate::logic::{Lit, Op};
 use crate::parser::{BinOp, Expr, Formula, SetE};
 
 mod argmin;
+pub(crate) mod quadratic;
 pub(super) mod convex;
 mod dist;
 mod mark;

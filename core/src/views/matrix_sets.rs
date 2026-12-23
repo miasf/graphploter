@@ -309,7 +309,8 @@ fn builder(head: &str, cond: &str, parse: &dyn Fn(&str) -> Result<Expr, String>)
         None => match matrix(&parse(&head)?) {
             // 番号の累乗 {Mᵏ ∣ k ∈ {0, 1, 2, 3}} は、番号を入れて並べる。行列にならない式（Mᵏ(1, 0) など）は今までの道
             Err(e) => match listed(&parse(&head)?, &conds)? {
-                None if head.contains('⟦') => return Err(e),
+                // Aᵏ⟦3; 1⟧ は点（文書 33 の TI10）
+                None if head.contains('⟦') && !vector_at_one(&parse(&head)?) => return Err(e),
                 found => return Ok(found),
             },
             Ok(m) => m,
@@ -351,6 +352,18 @@ fn builder(head: &str, cond: &str, parse: &dyn Fn(&str) -> Result<Expr, String>)
     moving.dedup();
     let set = SetE::Builder { point: crate::logic::tuple_of(items.clone()), cond: Box::new(formula.clone()) };
     Ok(Some(Matrices { rows, cols, set, forms: vec![Form { items, cond: formula, moving }] }))
+}
+
+/// 決まっていない文字に 1 を入れると、縦か横のベクトルになる式か
+fn vector_at_one(head: &Expr) -> bool {
+    let sliders = crate::expand::sliders();
+    let defs = crate::expand::current_defs();
+    let at = head.substitute(&|n: &str| (!sliders.contains_key(n) && defs.get(n).is_none() && defs.seq(n).is_none()).then_some(Expr::Num(1.0)));
+    match crate::expand::expand(&at, &sliders) {
+        Ok(Expr::Tuple(_)) => true,
+        Ok(Expr::Matrix { rows, cols, .. }) => rows == 1 || cols == 1,
+        _ => false,
+    }
 }
 
 /// 文字 1 つが有限個の値を動く {式 ∣ k ∈ S} の、行列の並び

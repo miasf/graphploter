@@ -306,15 +306,16 @@ fn sequence(world: &mut World, arg: &str, locals: &[String]) -> Result<Option<Ta
 
 /// 番号の式で成分を引く所（`@sum(k,1,2) p_(k)q_(k)`）に渡した点: 名前はそのまま、組は隠れた定義に
 fn coordinates(world: &mut World, arg: &str, locals: &[String]) -> Result<Option<Taken>, String> {
-    if world.point(arg, locals)?.is_none() {
-        return Ok(None);
-    }
+    let Some(parts) = world.point(arg, locals)? else { return Ok(None) };
     let own = Taken::text(world, arg.trim().into(), locals);
-    if !own.locals.is_empty() {
-        return Err(format!("番号で成分を引く点 {} に、この場所だけの文字 {} は使えません", arg.trim(), own.locals.join(", ")));
+    if Scan::new(arg).is_some_and(|s| s.len_tokens() == 1) {
+        return Ok(Some(Taken { indexed: true, ..own }));
     }
-    let named = Scan::new(arg).is_some_and(|s| s.len_tokens() == 1);
-    let text = if named { arg.trim().to_string() } else { world.hide(format!("{}{MARK}", own.key), "", arg.trim(), false) };
+    // 座標や、この場所だけの文字を使う点は、成分を引数にする
+    if !own.locals.is_empty() {
+        return point(world, arg, locals);
+    }
+    let text = world.hide_point(format!("{}{MARK}", own.key), arg.trim(), parts.len());
     Ok(Some(Taken { text, indexed: true, ..own }))
 }
 

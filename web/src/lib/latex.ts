@@ -1195,6 +1195,10 @@ class Converter {
       this.i = save
       return null
     }
+    // \min_{(a,b)\in\mathbb R^2} は、組の成分を動かす（文書 33 の TI10）
+    const flat = sub.filter((t) => t !== '\\left' && t !== '\\right')
+    const tuple = flat.slice(0, flat.indexOf('\\in') + 1).join('').match(/^\(([A-Za-z](?:,[A-Za-z])+)\)\\in$/)
+    if (tuple && new Set(tuple[1].split(',')).size === tuple[1].split(',').length) return ` @${name}(${tuple[1]}; ${new Converter(sub).run().trim()}) `
     // v\in\mathbb R^2 のような直積の点を動かすものも、ここで受ける
     const plane = clauses.length === 1 && /^[A-Za-z]$/.test(sub[0]) && sub[1] === '\\in' && new Converter(sub).run().includes('×')
     if (!plane && !clauses.some((c) => splitTop(c, relation).length > 1)) {
@@ -2982,6 +2986,8 @@ class Converter {
             cond.match(/^\s*∅\s*≠\s*([A-Za-z]\w*)\s*[⊆⊂⊊]/)?.[1] ??
             cond.match(/^[^,]*?(?:<=|<|>=|>)\s*([A-Za-z]\w*)\s*(?:<=|<|>=|>)/)?.[1] ??
             cond.match(/^\s*([A-Za-z]\w*)\s*(?:<=|<|>=|>)/)?.[1] ??
+            // 範囲を外の添字に任せた \prod_{j\ne i}（計算エンジンが、外の i と同じ範囲と読む。文書 33 の TI10）
+            cond.match(/^\s*([A-Za-z]\w*)\s*≠\s*[A-Za-z]\w*\s*$/)?.[1] ??
             // 素数の条件が先の \prod_{p\ \text{素数}}（indexSubscript が isprime(p)=1 にしたもの）
             cond.match(/^\s*isprime\s*\(\s*([A-Za-z]\w*)\s*\)/)?.[1]
           if (!v) throw new LatexError(`${sym} の下に、n ∈ S や 1 ≤ n ≤ 10 のように添字を書いてください`)
@@ -3002,6 +3008,14 @@ class Converter {
         }
         if (!m) throw new LatexError(`${sym} の下に n=1 の形で書いてください`)
         if (hi === null || hi.trim() === '') throw new LatexError(`${sym} の上に終わりの値を書いてください`)
+        // 下の行に条件を足した \sum_{\substack{j=1\\j\ne i}}^{n}・\sum_{k=1,\,k\text{ 奇数}}^{n} は、条件の付いた添字の集合（文書 33 の TI10）
+        const [from, ...more] = topCommas(m[2])
+        if (idx.length === 1 && more.length > 0) {
+          const op = name === 'sum' ? 'sumset' : 'prodset'
+          const top = /^\s*∞\s*$/.test(hi) ? '' : `<=${hi.trim()}`
+          this.out += ` @${op}(${idx[0]}; ${from.trim()}<=${idx[0]}${top},${more.join(',').trim()}) `
+          return
+        }
         for (const v of idx) this.out += ` @${name}(${v},${m[2].trim()},${hi.trim()}) `
         return
       }
@@ -5112,6 +5126,19 @@ export function hasIntegral(latex: string): boolean {
 
 /** トークンを LaTeX に戻す（コマンドの後に空白を入れる） */
 const joinToks = (ts: Token[]) => ts.map((t) => (/^\\[A-Za-z]+$/.test(t) ? `${t} ` : t)).join('')
+
+/** 計算エンジンの文を、かっこの外のカンマで分ける */
+function topCommas(text: string): string[] {
+  const out = ['']
+  let depth = 0
+  for (const c of text) {
+    if ('([{⦃⟦'.includes(c)) depth++
+    else if (')]}⦄⟧'.includes(c)) depth--
+    if (c === ',' && depth === 0) out.push('')
+    else out[out.length - 1] += c
+  }
+  return out
+}
 
 /** 括弧の外にある区切り sep で分ける */
 function splitTop(toks: Token[], sep: (t: Token) => boolean): Token[][] {

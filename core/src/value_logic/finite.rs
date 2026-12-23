@@ -189,7 +189,11 @@ impl<'a> Truth<'a> {
         let items = match self.opened.get(&key) {
             Some(v) => v.clone(),
             None => {
-                let v = Rc::new(match crate::expand::expand(e, self.params).map_err(|_| Stop::Unknown)? {
+                let (opened, rounded) = crate::expand::expand_exactly(e, self.params);
+                if rounded {
+                    return Err(Stop::Unknown);
+                }
+                let v = Rc::new(match opened.map_err(|_| Stop::Unknown)? {
                     Expr::Tuple(v) => v,
                     e => vec![e],
                 });

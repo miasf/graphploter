@@ -9,6 +9,8 @@
 //! 囲んだ変数は、[`super::eval`] が「どの値でも成り立つ（強める）」「どれかの値で成り立つ（弱める）」の 2 通りに読む。
 //! 値が定義されない所（分母 0・負の数の根号）の扱いも、同じ 2 通りで決める。
 
+mod identities;
+
 use super::algebra::{atom, and, or, product, power, Cond, Sign, Stop};
 use crate::exact::mpoly::MPoly;
 use crate::exact::num::{self, Int, Rat};
@@ -296,6 +298,9 @@ fn sign_of(d: &Fr, s: Sign) -> R<Cond> {
     Ok(if s == Sign::Lt { lt } else { or(vec![lt, atom(d.num.clone(), Sign::Eq)]) })
 }
 
+/// 正確な値と見る小数の桁
+const LITERAL: usize = 13;
+
 /// 場合ごとの値
 type Cases = Vec<(Cond, Fr)>;
 
@@ -310,12 +315,26 @@ pub(crate) struct Builder {
     pub used: Vec<String>,
     /// 平方和の根を、長さ [`Fun::Norm`] として読む
     norms: bool,
+    /// 三角関数・指数関数を、加法定理などで開いて読む（[`identities`]）
+    identities: bool,
+    /// 開いた角の、項（文字の次数）ごとの分母
+    units: Vec<(Vec<u32>, Int)>,
+    /// 長さ（`identities` なら、開ける関数）を 1 つでも読んだか
     found: bool,
 }
 
 impl Builder {
     pub fn new(params: &Params) -> Builder {
-        Builder { scope: Vec::new(), live: Vec::new(), params: params.clone(), dom: Vec::new(), used: Vec::new(), norms: false, found: false }
+        Builder { scope: Vec::new(), live: Vec::new(), params: params.clone(), dom: Vec::new(), used: Vec::new(), norms: false, identities: false, units: Vec::new(), found: false }
+    }
+
+    /// 三角関数・指数関数を、加法定理などで開いて読む。`units` は、1 回読んだときの角の分母（[`Builder::angles`]）
+    pub fn with_identities(params: &Params, units: Vec<(Vec<u32>, Int)>) -> Builder {
+        Builder { identities: true, units, ..Builder::new(params) }
+    }
+
+    pub fn angles(&self) -> Vec<(Vec<u32>, Int)> {
+        self.units.clone()
     }
 
     /// 平方和の根を、三角不等式だけを持つ「長さ」として読む
@@ -333,8 +352,8 @@ impl Builder {
         b
     }
 
-    /// 長さを 1 つでも読んだか
-    pub fn has_norms(&self) -> bool {
+    /// その読み方（長さ・恒等式）が要る式を 1 つでも読んだか
+    pub fn found(&self) -> bool {
         self.found
     }
 
@@ -428,12 +447,25 @@ impl Builder {
     }
 
     fn compare(&mut self, l: &Expr, r: Rel, m: &Expr) -> R<F> {
-        // 点どうしは成分ごと
-        if let (Expr::Tuple(a), Expr::Tuple(b)) = (l, m) {
-            if r != Rel::Eq || a.len() != b.len() {
+        // 点・ベクトル・行列どうしは成分ごと。v = 0 の 0 は零ベクトル（文書 33 の TI11）
+        let parts = |e: &Expr| match e {
+            Expr::Tuple(v) => Some((v.len(), 1, v.clone())),
+            Expr::Matrix { rows, cols, items } => Some((*rows, *cols, items.clone())),
+            _ => None,
+        };
+        let zeros = |(rows, cols, v): &(usize, usize, Vec<Expr>)| (*rows, *cols, vec![Expr::Num(0.0); v.len()]);
+        let sides = match (parts(l), parts(m)) {
+            (Some(a), Some(b)) => Some((a, b)),
+            (Some(a), None) if *m == Expr::Num(0.0) => Some((a.clone(), zeros(&a))),
+            (None, Some(b)) if *l == Expr::Num(0.0) => Some((zeros(&b), b)),
+            (None, None) => None,
+            _ => return Err(No::Leave),
+        };
+        if let Some(((n, k, a), (p, q, b))) = sides {
+            if r != Rel::Eq || (n, k) != (p, q) || a.iter().chain(&b).any(|e| parts(e).is_some()) {
                 return Err(No::Leave);
             }
-            return Ok(F::all(a.iter().zip(b).map(|(a, b)| self.compare(a, Rel::Eq, b)).collect::<R<_>>()?));
+            return Ok(F::all(a.iter().zip(&b).map(|(a, b)| self.compare(a, Rel::Eq, b)).collect::<R<_>>()?));
         }
         let (l, m, s) = match r {
             Rel::Eq => (l, m, Sign::Eq),
@@ -475,6 +507,7 @@ impl Builder {
                 let g = and(vec![g.clone(), h.clone()]);
                 if g != Cond::False {
                     let d = x.sub(y)?;
+                    let d = if self.identities { self.normal(d)? } else { d };
                     out.push(and(vec![g.clone(), self.rooted(&d, s)?]));
                     parts.push((g, d));
                 }
@@ -947,7 +980,12 @@ impl Builder {
             Expr::Index { name, index } => crate::expand::explicit_term(name, index),
             _ => None,
         });
-        crate::expand::expand(&open, &self.params).map_err(|_| No::Leave)
+        match crate::expand::expand_exactly(&open, &self.params) {
+            (Err(_), _) => Err(No::Leave),
+            // 積分・極限・無限和を数値で求めた値は、正確な値ではない
+            (Ok(_), true) => Err(No::Unknown),
+            (Ok(e), false) => Ok(e),
+        }
     }
 
     fn one(v: Fr) -> Cases {
@@ -989,7 +1027,15 @@ impl Builder {
 
     fn term(&mut self, e: &Expr) -> R<Cases> {
         Ok(match e {
-            Expr::Num(v) => Self::one(Fr::rat(num::rat_of_literal(*v).ok_or(No::Unknown)?)),
+            Expr::Num(v) => {
+                let r = num::rat_of_literal(*v).ok_or(No::Unknown)?;
+                if r.denominator().clone() <= num::Nat::from(10u8).pow(LITERAL) {
+                    return Ok(Self::one(Fr::rat(r)));
+                }
+                // 桁の長い小数は、丸めた値かもしれない。その近くの数とだけ
+                let gap = 1e-12 * (1.0 + v.abs());
+                self.near(v - gap, v + gap)?
+            }
             Expr::Const(Constant::I) => return Err(No::Leave),
             Expr::Const(_) => self.numeric(e)?,
             Expr::Var(v) => {
@@ -1005,7 +1051,7 @@ impl Builder {
                 }
                 let r = num::rat_of_literal(c.re).ok_or(No::Unknown)?;
                 // 短い小数でなければ（a = π など）、その数の近くとだけ
-                if r.denominator().clone() > num::Nat::from(10u8).pow(13) {
+                if r.denominator().clone() > num::Nat::from(10u8).pow(LITERAL) {
                     self.numeric(e)?
                 } else {
                     Self::one(Fr::rat(r))
@@ -1115,6 +1161,8 @@ impl Builder {
     fn root(&mut self, base: Cases, n: u32, _e: &Expr) -> R<Cases> {
         let mut out = Vec::new();
         for (g, u) in base {
+            // √(cos²t + sin²t) = √1
+            let u = if self.identities { self.normal(u)? } else { u };
             if n % 2 == 0 {
                 let c = sign_of(&u.neg(), Sign::Le)?;
                 self.need(&g, c);
@@ -1221,6 +1269,11 @@ impl Builder {
     fn call(&mut self, f: Func, args: &[Expr], e: &Expr) -> R<Cases> {
         if f == Func::Piece {
             return self.pieces(args);
+        }
+        if let (true, [arg]) = (self.identities, args) {
+            if let Some(v) = self.opened(f, arg)? {
+                return Ok(v);
+            }
         }
         let mut v = Vec::new();
         for a in args {
@@ -1408,7 +1461,12 @@ impl Builder {
             return Err(No::Unknown);
         }
         let (lo, hi) = crate::views::neighborhood::enclose(e, &self.params).ok_or(No::Unknown)?;
-        let (Some(l), Some(h)) = (num::rat_of_literal(lo.next_down()), num::rat_of_literal(hi.next_up())) else { return Err(No::Unknown) };
+        self.near(lo.next_down(), hi.next_up())
+    }
+
+    /// `lo` と `hi` の間の、決まった数
+    fn near(&mut self, lo: f64, hi: f64) -> R<Cases> {
+        let (Some(l), Some(h)) = (num::rat_of_literal(lo), num::rat_of_literal(hi)) else { return Err(No::Unknown) };
         // 同じ囲みの数は 1 つに（囲みが同じでも別の数かもしれないので、式が同じときだけ使う引数を鍵にする）
         let key = Fr::rat(l.clone());
         let t = self.fresh()?;

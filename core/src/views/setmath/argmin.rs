@@ -89,13 +89,16 @@ fn by_slope(f: &Expr, var: &str, on: &LineSet, max: bool, program: &Program) -> 
     Some((best, taken))
 }
 
-/// `_(x∈A)f(x)` の (変数, A の文, f の文)
-fn parts(rest: &str) -> Option<(String, String, String)> {
+/// `_(x∈A)f(x)` の (変数, A の文, f の文)。変数は 1 つか、組 `(a,b)∈A`・並び `a,b∈A`（それぞれが A を動く）
+fn parts(rest: &str) -> Option<(Vec<String>, bool, String, String)> {
     let chars: Vec<char> = rest.trim().strip_prefix('_')?.chars().collect();
     let end = super::super::matching(&chars, 0)?;
     let head: String = chars[1..end].iter().collect();
     let (var, set) = head.split_once('∈')?;
-    Some((super::super::unwritten(var), set.trim().into(), chars[end + 1..].iter().collect::<String>().trim().into()))
+    let inner = var.trim().strip_prefix('(').and_then(|v| v.strip_suffix(')'));
+    let names: Vec<String> = inner.unwrap_or(var).split(',').map(|v| super::super::unwritten(v.trim())).collect();
+    let each = inner.is_none() && names.len() > 1;
+    Some((names, each, set.trim().into(), chars[end + 1..].iter().collect::<String>().trim().into()))
 }
 
 fn value(p: &Program, x: f64) -> f64 {
@@ -104,10 +107,87 @@ fn value(p: &Program, x: f64) -> f64 {
     crate::eval::as_real(out[0])
 }
 
+/// 平面・空間の中を動くときの、最小・最大を取る点。全体の上の 2 次式（最小二乗法）は平方完成で正確に、ほかは探した点
+fn over_space(max: bool, vars: &[String], set: SetE, f: &Expr) -> Result<SetE, String> {
+    use super::quadratic::{least, Least};
+    let (name, small) = if max { ("argmax", "最大") } else { ("argmin", "最小") };
+    let sliders = crate::expand::sliders();
+    let n = super::dims(&set)?;
+    if vars.len() > 1 && vars.len() != n {
+        return Err(format!("{name} の動く文字は {} 個ですが、集合の点の成分は {n} 個です", vars.len()));
+    }
+    let own: Vec<String> = (0..n).map(|k| format!(" 91:{}{k}", vars[if vars.len() > 1 { k } else { 0 }])).collect();
+    let tuple = Expr::Tuple(own.iter().map(|v| Expr::Var(v.clone())).collect());
+    let put = |e: &Expr| {
+        e.substitute(&|v: &str| {
+            let k = vars.iter().position(|m| m == v)?;
+            Some(if vars.len() > 1 { Expr::Var(own[k].clone()) } else { tuple.clone() })
+        })
+    };
+    let goal = crate::expand::number_value(&put(f), &sliders)?.ok_or_else(|| format!("{name} の後の式は、数になる式で書いてください（ベクトルなら大きさ ‖v‖ など）"))?;
+    super::note_sliders(&goal);
+    if let Some(e) = {
+        let shown: Vec<&str> = own.iter().map(String::as_str).collect();
+        crate::eval::param_error_in(&goal, &shown, &sliders)
+    } {
+        return Err(e);
+    }
+    let shown = n <= 3;
+    if whole_space(&set) {
+        match least(&goal, &own, max) {
+            Some(Least::Endless) => {
+                crate::expand::add_note(&format!("{small}値は無いので空集合（いくらでも{}なる）", if max { "大きく" } else { "小さく" }));
+                return Ok(SetE::Empty);
+            }
+            Some(Least::At { point, free, .. }) if free.is_empty() => {
+                if !shown {
+                    let text = point.iter().map(|x| super::super::table::number_text(x.v)).collect::<Vec<_>>().join(", ");
+                    return Err(format!("{small}を取る点は ({text}) です（成分が {n} 個なので、図にはできません）"));
+                }
+                return Ok(SetE::Finite(vec![Expr::Tuple(point.iter().map(Num::expr).collect())]));
+            }
+            Some(Least::At { flat, .. }) if shown => {
+                crate::expand::add_note(&format!("{small}を取る点は 1 つに決まらない（1 次方程式の解の全体）"));
+                let letters = ["x", "y", "z"];
+                let named = |e: &Expr| e.substitute(&|v: &str| own.iter().position(|o| o == v).map(|k| Expr::Var(letters[k].into())));
+                let zero = flat.iter().map(|e| Formula::Chain(crate::parser::Chain { exprs: vec![named(e), Expr::Num(0.0)], rels: vec![crate::parser::Rel::Eq], pos: vec![0; 2] })).collect();
+                let point = Expr::Tuple(letters[..n].iter().map(|v| Expr::Var((*v).into())).collect());
+                return Ok(SetE::Builder { point, cond: Box::new(Formula::And(zero)) });
+            }
+            _ => {}
+        }
+    }
+    let undecided = || format!("{small}を取る点は、数値では決められません");
+    if !shown {
+        return Err(undecided());
+    }
+    let cond = Formula::In(tuple, set);
+    let best = crate::relation::optimum::over(&goal, &cond, &sliders, max, false).ok_or_else(undecided)??;
+    if best.open {
+        return Err(undecided());
+    }
+    if best.attained != crate::relation::judge::Tri::In {
+        crate::expand::add_note(&format!("{small}値は無いので空集合"));
+        return Ok(SetE::Empty);
+    }
+    crate::expand::add_note("探して見つけた点（数値の近似。同じ値の点がほかにもあれば、その 1 つ）");
+    Ok(SetE::Finite(vec![Expr::Tuple(best.at.iter().map(|v| Expr::Num(crate::relation::order::snap(*v))).collect())]))
+}
+
+/// 集合が ℝⁿ の全体か
+fn whole_space(s: &SetE) -> bool {
+    match s {
+        SetE::Numbers('ℝ') => true,
+        SetE::Interval { lo, hi, .. } => lo.infinity_sign().is_some_and(|s| s < 0) && hi.infinity_sign().is_some_and(|s| s > 0),
+        SetE::Product(v) => v.iter().all(whole_space),
+        _ => false,
+    }
+}
+
 pub fn set(max: bool, rest: &str, names: &Names) -> Result<SetE, String> {
     let name = if max { "argmax" } else { "argmin" };
     let (small, end) = if max { ("最大", "上限") } else { ("最小", "下限") };
-    let (var, on, body) = parts(rest).ok_or_else(|| format!("{name} は、{name}_{{x ∈ A}} f(x) の形で書いてください"))?;
+    let (vars, each, on, body) = parts(rest).ok_or_else(|| format!("{name} は、{name}_{{x ∈ A}} f(x) の形で書いてください"))?;
     if body.is_empty() {
         return Err(format!("{name} の後に、{small}にする式を書いてください"));
     }
@@ -115,6 +195,15 @@ pub fn set(max: bool, rest: &str, names: &Names) -> Result<SetE, String> {
     let set = super::operand(&names.mark(&chars, Place::Set, &[])?, names)?;
     let sliders = crate::expand::sliders();
     let f = crate::parser::parse_with(&body, &crate::expand::names()).map_err(|e| e.to_string())?;
+    let size = super::dims(&set)?;
+    if each {
+        // argmin_{a,b∈ℝ} f(a,b): それぞれが同じ集合を動く
+        return over_space(max, &vars, SetE::Product(vec![set; vars.len()]), &f);
+    }
+    if vars.len() > 1 || size > 1 && shape::points(&set).is_none() {
+        return over_space(max, &vars, set, &f);
+    }
+    let var = vars.into_iter().next().unwrap_or_default();
     // 動かす文字は、同じ名前のスライダーがあっても、この式の中だけの文字
     let own = " 91:".to_string() + &var;
     // 点の名前（p ∈ 平面の有限集合）は、組を入れる

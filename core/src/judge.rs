@@ -43,7 +43,8 @@ pub(crate) enum Answer {
 pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot, String>> {
     // 名前を付けた文 `P(3)`（文書 31 の LF4）は、∀・∃ が無くても真偽を答える
     let stated = crate::generic::stated();
-    if !stated && !["@exists", "@forall", "@unique"].iter().any(|q| source.contains(q)) {
+    // S ≠ ∅ も、∃ の文（文書 33 の TI2）
+    if !stated && !["@exists", "@forall", "@unique", "∅"].iter().any(|q| source.contains(q)) {
         return None;
     }
     let f = crate::parser::parse_formula(source, &crate::expand::names()).ok()?;
@@ -52,14 +53,17 @@ pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot
     }
     let mut free = Vec::new();
     f.collect_vars(&mut free);
-    if free.iter().any(|v| !params.contains_key(v)) {
+    // 転置 A^T の T は文字でない（ほかの所の T は、式を読むときに断る）
+    if free.iter().any(|v| !params.contains_key(v) && !settled(v, params) && !matches!(v.as_str(), "T" | "†" | "∗")) {
         return None;
     }
     let (answer, used) = decide(&f, params)?;
     let mut when: Vec<String> = used.iter().filter_map(|n| params.get(n).map(|v| format!("{} = {}", crate::expand::screen_name(n), v.re))).collect();
     when.dedup();
     let when = if when.is_empty() { String::new() } else { format!("（{} のとき）", when.join("、")) };
-    let list = |w: &[(String, String)]| w.iter().map(|(n, v)| format!("{} {v}", crate::expand::screen_name(n))).collect::<Vec<_>>().join("、");
+    // S ≠ ∅ を ∃ に直したときの文字 t′ は、利用者の書いていない名前なので、値だけを見せる
+    let own = |n: &str, v: &str| if n == "t′" { v.trim_start_matches(['=', ' ']).to_string() } else { format!("{} {v}", crate::expand::screen_name(n)) };
+    let list = |w: &[(String, String)]| w.iter().map(|(n, v)| own(n, v)).collect::<Vec<_>>().join("、");
     crate::expand::set_kind(match answer {
         Answer::Known(true, w) if w.is_empty() => format!("成り立つ（真）{when}"),
         Answer::Known(true, w) => format!("成り立つ（真）{when}。例: {}", list(&w)),
@@ -69,6 +73,16 @@ pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot
         Answer::Open { tried } => format!("調べた {tried} 個の値では成り立つ（全部で成り立つかは決められません）{when}"),
     });
     Some(Ok(Plot::Multi(Vec::new())))
+}
+
+/// 座標の入らない定義の名前（行列 A・ベクトル b）か。決まった値として、式の中で開く（文書 33 の TI11）
+fn settled(name: &str, params: &Params) -> bool {
+    crate::expand::is_defined(name)
+        && crate::expand::expand(&crate::parser::Expr::Var(name.into()), params).is_ok_and(|e| {
+            let mut vars = Vec::new();
+            e.collect_vars(&mut vars);
+            vars.iter().all(|n| params.contains_key(n))
+        })
 }
 
 /// 論理の記号だけをたどって、∀・∃ があるか
@@ -128,12 +142,24 @@ struct Tried {
 /// 1 回調べる（`ways`: 軽い調べ方か、の並び）。受けない文は None
 fn attempt(f: &Formula, params: &Params, work: i64, ways: &[bool]) -> Option<Tried> {
     let mut used = Vec::new();
-    // 長さが 2 つ以上あれば、三角不等式だけで先に調べる
-    for norms in [true, false] {
-        let mut b = if norms { Builder::with_norms(params) } else { Builder::new(params) };
+    // 長さが 2 つ以上あれば、三角不等式だけで先に調べる。三角関数・指数関数があれば、加法定理などで開いて先に調べる
+    for way in ["norms", "identities", "plain"] {
+        let plain = way == "plain";
+        let mut b = match way {
+            "norms" => Builder::with_norms(params),
+            "identities" => {
+                let mut first = Builder::with_identities(params, Vec::new());
+                let _ = algebra::within(work, || Ok(first.formula(f)));
+                if !first.found() {
+                    continue;
+                }
+                Builder::with_identities(params, first.angles())
+            }
+            _ => Builder::new(params),
+        };
         let made = algebra::within(work, || Ok(b.formula(f))).unwrap_or(Err(No::Big));
         used = b.used.clone();
-        if norms && !b.has_norms() {
+        if !plain && !b.found() {
             continue;
         }
         let tree = match made {

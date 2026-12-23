@@ -674,6 +674,56 @@ pub(crate) fn analyze(
     Ok(report)
 }
 
+/// 値の決まらなかった数列の極限を、$n=2^j$ の値の加速（ε 算法）で決める（文書 33 の TI10）。区分求積 $\sum_{k=1}^{n}\sqrt{k/n}\,\frac1n$ や折れ線の長さは、
+/// 誤差が $c_1n^{-p_1}+c_2n^{-p_2}+\cdots$ の形で、$n=2^j$ では等比数列の和になるので、ε 算法でちょうど消える。
+/// 差が縮んでいて、使う項の数を変えた 2 つの答えがそろうときだけ、値にする
+pub(crate) fn accelerate(sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>, report: &mut Report) {
+    if !matches!(report.outcome(), Outcome::Unknown) || report.target != f64::INFINITY {
+        return;
+    }
+    let ns: Vec<f64> = (3..=12).map(|j| 2f64.powi(j)).collect();
+    let Ok(s) = sample(&ns) else { return };
+    if s.len() != ns.len() || s.iter().any(|v| !v.is_finite()) {
+        return;
+    }
+    let steps: Vec<f64> = s.windows(2).map(|w| (w[1] - w[0]).abs()).collect();
+    if !steps[3..].windows(2).all(|w| w[1] < 0.9 * w[0]) {
+        return;
+    }
+    let (a, b) = (epsilon(&s[1..]), epsilon(&s[3..]));
+    let (Some(a), Some(b)) = (a, b) else { return };
+    let last = steps[steps.len() - 1];
+    if (a - b).abs() <= 1e-9 * (1.0 + a.abs()) && (a - s[s.len() - 1]).abs() <= 20.0 * last {
+        report.right = Behavior::Value(a);
+        report.errors[1] = (a - b).abs();
+    }
+}
+
+/// ウィンの ε 算法（奇数個の値から、最後の偶数番目の列の値）
+fn epsilon(s: &[f64]) -> Option<f64> {
+    let (mut before, mut now) = (vec![0.0; s.len() + 1], s.to_vec());
+    let scale = s.iter().fold(0.0f64, |m, v| m.max(v.abs())).max(1e-300);
+    let mut best = *s.last()?;
+    let mut column = 0;
+    while now.len() > 1 {
+        let mut next = Vec::with_capacity(now.len() - 1);
+        for k in 0..now.len() - 1 {
+            let d = now[k + 1] - now[k];
+            // 差が丸めの程度まで縮んだら、そこまでの値
+            if column % 2 == 0 && d.abs() <= 4e-16 * scale {
+                return Some(now[k + 1]);
+            }
+            next.push(before[k + 1] + 1.0 / d);
+        }
+        (before, now) = (now, next);
+        column += 1;
+        if column % 2 == 0 {
+            best = *now.last()?;
+        }
+    }
+    best.is_finite().then_some(best)
+}
+
 /// 数列は整数の位置だけで調べる。標本を連続して取る区間も設け、等比に増やした添字が周期と重なる場合を検出する。
 pub(crate) fn sequence(
     sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>,

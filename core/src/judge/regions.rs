@@ -94,6 +94,7 @@ fn condition(f: &Formula, scope: &Scope) -> Option<Formula> {
     f.collect_vars(&mut free);
     free.sort();
     free.dedup();
+    free.retain(|v| scope.letters.contains(v) || params.contains_key(v) || !super::settled(v, params));
     let (sliders, letters): (Vec<String>, Vec<String>) = free.into_iter().partition(|v| params.contains_key(v));
     // 決まっていない文字のある条件は、今までの道で「定義してください」と言う
     if letters.iter().any(|v| !scope.letters.contains(v) && crate::equation::coord_index(v).is_none() && !crate::equation::is_param_var(v)) {

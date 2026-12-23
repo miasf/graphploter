@@ -935,8 +935,13 @@ pub(crate) fn rel_of_chain(c: Chain) -> Expr {
 }
 
 /// 虚数単位 i を、添字の名前 i にする（添字に i がある Σ・⋃ の条件と中身。[`Parser::index_set`]）
-fn imaginary_to_index(e: &Expr) -> Option<Expr> {
-    matches!(e, Expr::Const(Constant::I)).then(|| Expr::Var("i".into()))
+pub(crate) fn imaginary_to_index(e: &Expr) -> Option<Expr> {
+    match e {
+        Expr::Const(Constant::I) => Some(Expr::Var("i".into())),
+        // 中の Σ・Π の条件（Σ_i Π_{j ≠ i} の j ≠ i）の i も、外の添字
+        Expr::Cond(f) => Some(Expr::Cond(Box::new(f.rewrite_exprs(&imaginary_to_index)))),
+        _ => None,
+    }
 }
 
 /// 添字 `vars` が名前 1 つで、条件の連鎖の内側にあれば、その連鎖の内側の名前を全部添字にする
@@ -1140,6 +1145,8 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
                             v.push_str(&digits);
                         }
                     }
+                    // e_1・e_2 は、数 e ではなく名前（単位ベクトルなど。文書 33 の TI10）
+                    Some(Token { tok: tok @ Tok::Const(Constant::E), .. }) if !digits.is_empty() => *tok = Tok::Var(format!("e{digits}")),
                     _ => return err("_ の後には数字を書いてください（例: w_2）", us),
                 }
             }
@@ -1592,6 +1599,14 @@ impl Parser<'_> {
                 if let Some((name, primes)) = callable.filter(|(name, _)| self.names.contains(name) && !crate::expand::is_factor_name(name)) {
                     self.next();
                     let args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
+                    // 力学系の教科書では f^n が n 回の合成なので、どちらに読んだかを残す（文書 33 の TI10）
+                    if primes == 0 && args.len() == 1 {
+                        let (f, n, x) = (crate::ellipsis::tex_of(&Expr::Var(name.clone())), crate::ellipsis::tex_of(&exp), crate::ellipsis::tex_of(&args[0]));
+                        let (f, n, x) = (f.trim(), n.trim(), x.trim());
+                        crate::ellipsis::record_note(format!(
+                            r"{f}^{{{n}}}\left({x}\right)\ \text{{を累乗}}\ {f}\left({x}\right)^{{{n}}}\ \text{{と読みました（くり返しの合成は}}\ {f}^{{\circ {n}}}\left({x}\right)\text{{）}}"
+                        ));
+                    }
                     let call = Expr::Apply { name: name.clone(), primes, args };
                     return self.after_primary(Expr::Bin(BinOp::Pow, Box::new(call), Box::new(exp)));
                 }
@@ -2411,7 +2426,7 @@ impl Parser<'_> {
                 // 中身は直後の項（掛け算・割り算のかたまり）
                 let body = self.term()?;
                 // 添字が i なら、中身の i は虚数単位でなく添字（範囲と、この項の外の i は虚数単位のまま）
-                let body = if imaginary { body.rewrite(&|e| matches!(e, Expr::Const(Constant::I)).then(|| Expr::Var("i".into()))) } else { body };
+                let body = if imaginary { body.rewrite(&imaginary_to_index) } else { body };
                 // ∫_a^b f dg（g は定義した関数。文書 28 の 2.5）
                 if name == "int" {
                     if let Some(e) = self.stieltjes(&var, &args, &body) {

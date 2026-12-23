@@ -9,8 +9,6 @@ use crate::parser::{BinOp, Expr};
 
 /// 行列の大きさの上限（6 × 6）
 pub const MAX_SIZE: usize = 6;
-/// 行列のべきの上限
-pub const MAX_POWER: i64 = 20;
 
 /// 行列（成分は展開した後の式。行の順）
 #[derive(Debug, Clone)]
@@ -152,12 +150,9 @@ impl Mat {
         Ok(Mat { rows: n, cols: n, items })
     }
 
-    /// べき（k は −20〜20 の整数。負は逆行列のべき）。繰り返し 2 乗で掛ける
+    /// べき（負は逆行列のべき）。繰り返し 2 乗で掛ける。成分が数なら何乗でもよく、文字があれば式の大きさで止める
     pub fn power(&self, k: i64, max_nodes: usize) -> Result<Mat, String> {
         let n = self.square("行列のべき")?;
-        if k.abs() > MAX_POWER {
-            return Err(format!("行列のべきは {MAX_POWER} 乗までにしてください"));
-        }
         let mut base = if k < 0 { self.inverse()? } else { self.clone() };
         let mut out = Mat::identity(n);
         let mut e = k.unsigned_abs();

@@ -411,7 +411,9 @@ impl<'a> World<'a> {
                 let (arrow, l) = l.strip_prefix("@arrow").map_or((false, *l), |r| (true, r));
                 let (left, right) = l.split_once('=')?;
                 let name = crate::expand::set_def_name(left);
-                let simple = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_') && !params.contains_key(&name) && crate::expand::definable(&name);
+                let simple = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_') && !params.contains_key(&name)
+                    // u・v・w は、右辺がベクトルのときだけ名前
+                    && (crate::expand::definable(&name) || crate::expand::callable(&name) && Scan::new(right).is_some_and(|s| s.tuple().is_some() || s.tok(0) == Some(&Tok::LMat)));
                 if !simple {
                     return None;
                 }
@@ -523,6 +525,10 @@ impl<'a> World<'a> {
             let states = matches!(tok, Tok::Var(v) if self.templates.get(v).is_some_and(|t| t.states));
             let alone = if states { k == 0 && end + 1 >= scan.len_tokens() } else { (k == 0 || matches!(scan.tok(k - 1), Some(Tok::Rel(_)))) && matches!(scan.tok(end + 1), None | Some(Tok::Eof | Tok::Rel(_))) };
             out.push_str(&scan.chars(done, scan.start(k)));
+            // `q((x,y),(1,1))=1` を書き換えた `{…}(x,y)=1` が、定義の行に見えないように
+            if !whole && k == 0 && matches!(scan.tok(end + 1), Some(Tok::Rel(Rel::Eq))) {
+                out.push_str("1*");
+            }
             body::glue(&mut out, &if whole && !alone { format!("({new})") } else { new });
             done = scan.end(end);
             k = end + 1;
@@ -718,6 +724,14 @@ impl<'a> World<'a> {
             }
         }
         format!("{{{key}}}")
+    }
+
+    /// 隠れた点の定義 `名前=(…)`（成分 `n` 個）
+    pub(crate) fn hide_point(&mut self, key: String, right: &str, n: usize) -> String {
+        let name = self.hide(key.clone(), "", right, false);
+        self.sets.remove(&key);
+        self.points.insert(key, n);
+        name
     }
 
     /// 文が自分で束縛している文字

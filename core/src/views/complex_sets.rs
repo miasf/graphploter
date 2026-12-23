@@ -371,6 +371,17 @@ fn builder(point: &Expr, cond: &Formula, top: bool) -> SetE {
     if uses_i(point) && crate::bound::imaginary_element(point, cond).is_some() {
         return SetE::Builder { point: point.clone(), cond: Box::new(cond.clone()) };
     }
+    // 数列の項の番号を動かす量化は、項の中の z が見えるように、先に番号ごとに開く
+    let unrolled = |f: &Formula| match f {
+        Formula::Quant { exists, var, range: Some(range), body } => crate::logic::term_by_term(*exists, var, range, body),
+        _ => None,
+    };
+    let opened = Formula::And(conjuncts(cond).into_iter().flat_map(|f| match unrolled(f) {
+        Some(Formula::And(v)) => v,
+        Some(g) => vec![g],
+        None => vec![f.clone()],
+    }).collect());
+    let cond = if conjuncts(cond).into_iter().any(|f| matches!(f, Formula::Quant { .. })) { &opened } else { cond };
     let given = conjuncts(cond);
     let plain = || SetE::Builder { point: point.clone(), cond: Box::new(lifted(cond, false)) };
     if given.contains(&&mark()) {

@@ -147,9 +147,36 @@ fn bin(op: BinOp, a: Expr, b: Expr) -> Expr {
     Expr::Bin(op, Box::new(a), Box::new(b))
 }
 
+thread_local! {
+    /// 丸めの入る数の計算をしない（[`exactly`]）
+    static EXACT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// `f` の間、数どうしの計算は、丸めの無い整数の答えになるときだけにする。文の判定で式を開くため（丸めた 0.30000000000000004 を
+/// 正確な値と取り違えると、正しい等式が「偽」になる。文書 33 の TI11）
+pub(crate) fn exactly<T>(f: impl FnOnce() -> T) -> T {
+    struct Back(bool);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            EXACT.set(self.0);
+        }
+    }
+    let _back = Back(EXACT.replace(true));
+    f()
+}
+
+pub(crate) fn exact_only() -> bool {
+    EXACT.get()
+}
+
+/// 数 x・y の計算の答え r を、数のまま使ってよいか
+fn clean(x: f64, y: f64, r: f64) -> bool {
+    !exact_only() || x.fract() == 0.0 && y.fract() == 0.0 && r.fract() == 0.0 && x.abs().max(y.abs()).max(r.abs()) <= 9_007_199_254_740_992.0
+}
+
 pub fn add(a: Expr, b: Expr) -> Expr {
     match (as_num(&a), as_num(&b)) {
-        (Some(x), Some(y)) => num(x + y),
+        (Some(x), Some(y)) if clean(x, y, x + y) => num(x + y),
         (Some(x), _) if x == 0.0 => b,
         (_, Some(y)) if y == 0.0 => a,
         _ => bin(BinOp::Add, a, b),
@@ -158,7 +185,7 @@ pub fn add(a: Expr, b: Expr) -> Expr {
 
 pub fn sub(a: Expr, b: Expr) -> Expr {
     match (as_num(&a), as_num(&b)) {
-        (Some(x), Some(y)) => num(x - y),
+        (Some(x), Some(y)) if clean(x, y, x - y) => num(x - y),
         (Some(x), _) if x == 0.0 => neg(b),
         (_, Some(y)) if y == 0.0 => a,
         _ => bin(BinOp::Sub, a, b),
@@ -179,7 +206,7 @@ pub fn nan_outside(g: Expr, inside_le: bool) -> Expr {
 
 pub fn mul(a: Expr, b: Expr) -> Expr {
     match (as_num(&a), as_num(&b)) {
-        (Some(x), Some(y)) => num(x * y),
+        (Some(x), Some(y)) if clean(x, y, x * y) => num(x * y),
         (Some(x), _) | (_, Some(x)) if x == 0.0 => num(0.0),
         (Some(x), _) if x == 1.0 => b,
         (_, Some(y)) if y == 1.0 => a,
@@ -191,7 +218,7 @@ pub fn mul(a: Expr, b: Expr) -> Expr {
 
 pub fn div(a: Expr, b: Expr) -> Expr {
     match (as_num(&a), as_num(&b)) {
-        (Some(x), Some(y)) if y != 0.0 => num(x / y),
+        (Some(x), Some(y)) if y != 0.0 && clean(x, y, x / y) => num(x / y),
         (Some(x), _) if x == 0.0 => num(0.0),
         (_, Some(y)) if y == 1.0 => a,
         _ => bin(BinOp::Div, a, b),

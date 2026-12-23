@@ -38,6 +38,7 @@
 //! - 厳密値の欄は、厳密値の道が [`exact_form`] で同じ値の式を受け取って答える
 //! - テストは `core/tests/view_measure.rs`
 
+mod curve;
 mod draw;
 mod exprs;
 #[path = "lebesgue.rs"]
@@ -78,6 +79,11 @@ fn short(v: f64) -> String {
 /// 式（名前・$2\lambda+3\delta_1$・$f_*\mu$・$\mu|_A$・$\mu\times\nu$）を測度の値に
 pub(crate) fn measure_value(x: &mut Expander, e: &Expr) -> Result<Measure, String> {
     read::of_expr(x, e)
+}
+
+/// 数の式の値
+pub(crate) fn number(e: &Expr, params: &Params) -> Option<f64> {
+    exprs::value(e, params)
 }
 
 /// 集合の大きさ $\mu(A)$
@@ -173,7 +179,11 @@ fn mass(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Mass, String> {
                 Some(v) => Ok(Mass { expr: Expr::Num(v), value: v, exact: false, notes: vec!["凸包の周の長さ".into()] }),
                 None => measured(x, Some(1), "length"),
             },
-            _ => measured(x, Some(1), "length"),
+            // 平面・空間の曲線の集合（文書 33 の TI10）
+            _ => match curve::length(x, &sets::opened(&set, x.params)) {
+                Some(m) => m,
+                None => measured(x, Some(1), "length"),
+            },
         },
         "area" => measured(x, Some(2), "area"),
         "volume" => measured(x, Some(3), "volume"),

@@ -404,7 +404,7 @@ fn over_condition(s: &SetE, order: &Order, params: &Params, up: bool, vectors: b
         range: None,
         upper: Vec::new(),
         unsure: best.open,
-        note: Some("動く点の向きを細かく分けて探し、いちばん良い所を詰めた値".into()),
+        note: (!best.exact).then(|| "動く点の向きを細かく分けて探し、いちばん良い所を詰めた値".into()),
     }))
 }
 
@@ -522,7 +522,7 @@ impl Claims<'_> {
             return Some(sign * f64::INFINITY);
         }
         // t = sign·b で考える: t が大きければ真、小さければ偽
-        let beyond = |t: f64| self.holds(&self.below(k, up, Expr::Num(sign * t)));
+        let beyond = |t: f64| self.holds(&self.below(k, up, dyadic(sign * t)));
         let (mut lo, mut hi) = if beyond(0.0)? { (-1.0, 0.0) } else { (0.0, 1.0) };
         while lo < 0.0 && beyond(lo)? {
             (lo, hi) = (lo * 8.0, lo);
@@ -1308,4 +1308,13 @@ mod tests {
         let flat = [Some(1.0), Some(1.0), Some(1.0), None];
         assert!(matches!(front(&xs, &flat, &xs, &none, true, 1.0), Extremal::Curves(c) if c == vec![vec![[2.0, 1.0]]]));
     }
+}
+
+/// 2 進の小数 v を、ちょうどの分数 m/2ᵏ で書いた式（判定は、桁の長い小数を丸めた値と見るため）
+fn dyadic(v: f64) -> Expr {
+    let mut k = 1.0;
+    while (v * k).fract() != 0.0 && k < 1e300 {
+        k *= 2.0;
+    }
+    if k == 1.0 || !(v * k).is_finite() { Expr::Num(v) } else { Expr::Bin(crate::parser::BinOp::Div, Box::new(Expr::Num(v * k)), Box::new(Expr::Num(k))) }
 }

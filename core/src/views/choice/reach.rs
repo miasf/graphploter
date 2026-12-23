@@ -1015,6 +1015,9 @@ fn extreme(x: &mut Expander, args: &[Expr], max: bool, taken: bool) -> Result<Va
     if let Some(v) = crate::netlimit::partitions::outer(x, of, set, body, max)? {
         return Ok(Val::S(v));
     }
+    if let Some(v) = over_naturals(x, args, max, taken) {
+        return v;
+    }
     let (name, index) = match of {
         Expr::Var(n) => (n.clone(), None),
         Expr::Index { name, index } => (name.clone(), Some((**index).clone())),
@@ -1103,6 +1106,63 @@ fn with_coordinates(x: &mut Expander, body: &Expr, name: &str, max: bool, taken:
     let set = SetE::Interval { lo: p.lo.clone(), hi: p.hi.clone(), lo_open: p.span.lo_open, hi_open: p.span.hi_open };
     let args = if open { crate::expand::extremum::range_args(set).ok_or_else(sorry)? } else { vec![p.lo.clone(), p.hi.clone()] };
     x.val(&Expr::Binder { op: op.into(), var, args, body: Box::new(inner) })
+}
+
+/// 自然数の番号を動かす $\sup_{n\in\mathbb N}a_n$（文書 33 の TI10）: 初めの項と、間を空けた項の値と、$n\to\infty$ の極限から。
+/// 項が数にならない・極限が無いなら None（標本で調べる道）
+fn over_naturals(x: &mut Expander, args: &[Expr], max: bool, taken: bool) -> Option<Result<Val, String>> {
+    const FIRST: i64 = 64;
+    const LAST: i64 = 1024;
+    let [Expr::Var(n), set, body] = args else { return None };
+    if !matches!(crate::views::measure::set_of(set), Some(SetE::Numbers('ℕ'))) {
+        return None;
+    }
+    let sign = if max { 1.0 } else { -1.0 };
+    let mut at: Vec<i64> = (1..=FIRST).collect();
+    let mut k = FIRST;
+    while k < LAST {
+        at.extend([k + k / 2, 2 * k]);
+        k *= 2;
+    }
+    let mut values = Vec::with_capacity(at.len());
+    for k in &at {
+        let e = x.scalar(&body.substitute(&|v: &str| (v == n).then_some(Expr::Num(*k as f64)))).ok();
+        match e.and_then(|e| crate::views::measure::number(&e, x.params)) {
+            Some(v) => values.push(sign * v),
+            // 項の数の多い和は、番号が大きいと式が大きくなりすぎる
+            None if values.len() >= FIRST as usize / 4 => break,
+            None => return None,
+        }
+    }
+    let last = at[values.len() - 1];
+    let limit = Expr::Binder { op: "lim".into(), var: n.clone(), args: vec![Expr::Num(f64::INFINITY)], body: Box::new(body.clone()) };
+    let limit = x.scalar(&limit).ok()?;
+    let limit = sign * if let Some(s) = limit.infinity_sign() { f64::from(s) * f64::INFINITY } else { crate::views::measure::number(&limit, x.params)? };
+    if limit.is_nan() || values.iter().any(|v| v.is_nan()) {
+        return None;
+    }
+    let (word, side) = if max { ("最大", "上限") } else { ("最小", "下限") };
+    if limit == f64::INFINITY {
+        if taken {
+            return Some(Err(format!("{word}は無い（{side}は {}∞。限りがありません）", if max { "" } else { "−" })));
+        }
+        add_note(&format!("{side}は {}∞（限りがありません）", if max { "" } else { "−" }));
+        return Some(Ok(Val::S(num(sign * limit))));
+    }
+    let tol = 1e-11 * (1.0 + limit.abs());
+    let near = crate::relation::order::snap(limit);
+    let limit = if (near - limit).abs() <= tol { near } else { limit };
+    let best = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let first = values.iter().position(|v| *v >= best - 1e-14 * (1.0 + best.abs())).unwrap_or(0);
+    if best > limit + tol || best >= limit - tol && first < 8 {
+        add_note(&format!("{n} = {} で取る（{n} ≤ {last} の値と {n} → ∞ の極限から）", at[first]));
+        return Some(Ok(Val::S(num(sign * best))));
+    }
+    if taken {
+        return Some(Err(format!("{word}は無い（{side}は {}。{n} → ∞ で近づくが、取られない）", short(sign * limit))));
+    }
+    add_note(&format!("{n} → ∞ の極限（{n} ≤ {last} の値は、どれもこれより{}ない）", if max { "大きく" } else { "小さく" }));
+    Some(Ok(Val::S(num(sign * limit))))
 }
 
 pub(crate) fn choicesup(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {

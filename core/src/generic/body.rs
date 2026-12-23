@@ -398,6 +398,19 @@ pub(super) fn put(body: &Scan, range: std::ops::Range<usize>, params: &[String],
             Some(Put::Row(t)) if end == k => Some((format!("{t}_({})", j + 1), end)),
             _ => None,
         });
+        // 番号の式で引いた成分 `p_(k)`: 番号ごとの場合分け（番号が Σ の文字でも、点が座標 (x,y) でも書ける。文書 33 の TI11）
+        let part = part.or_else(|| {
+            let Tok::Var(v) = &body.toks[k].tok else { return None };
+            let Put::Parts(ls) = &texts[params.iter().position(|p| p == v)?] else { return None };
+            if body.tok(k + 1) != Some(&Tok::Sub) || body.tok(k + 2) != Some(&Tok::LParen) {
+                return None;
+            }
+            let end = body.close(k + 2)?;
+            let index = Scan::new(&body.chars(body.end(k + 2), body.start(end)))?;
+            let index = put(&index, 0..index.toks.len(), params, texts, renamed);
+            let cases: Vec<String> = ls.iter().enumerate().map(|(j, l)| format!("{},{}={}", written(l), index.trim(), j + 1)).collect();
+            Some((format!("@cases({})", cases.join(";")), end))
+        });
         let new = part.or_else(|| if let Tok::Var(v) = &body.toks[k].tok { replaced(v, params, texts, renamed).map(|t| (t, k)) } else { None });
         let Some((new, end)) = new else {
             k += 1;

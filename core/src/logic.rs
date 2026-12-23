@@ -1042,6 +1042,41 @@ fn point_var_dim_of(point: &Expr, cond: &Formula, sets: SetLookup) -> Option<usi
     }
 }
 
+/// 本体が $\lvert z_n\rvert\le2$ のように、文字 `var` を数列の項の番号に使っているときの、番号の並びと、ℕ を途中で打ち切ったか（文書 33 の TI10）。
+/// 番号の集合は数の有限集合か ℕ（初めの [`TERMS`] 個）。その形でなければ None
+pub(crate) fn indexed_terms(var: &str, range: &SetE, body: &Formula) -> Option<(Vec<f64>, bool)> {
+    /// ℕ を打ち切る番号
+    const TERMS: usize = 60;
+    let hit = std::cell::Cell::new(false);
+    body.rewrite_exprs(&|e| {
+        e.rewrite(&|x| {
+            hit.set(hit.get() || matches!(x, Expr::Index { name, index } if index.uses_var(var) && crate::expand::seq_def(name).is_some()));
+            None
+        });
+        None
+    });
+    if !hit.get() {
+        return None;
+    }
+    match range {
+        SetE::Finite(v) => Some((v.iter().map(|e| if let Expr::Num(v) = e { Some(*v) } else { None }).collect::<Option<_>>()?, false)),
+        SetE::Numbers('ℕ') => Some(((1..=TERMS).map(|k| k as f64).collect(), true)),
+        _ => None,
+    }
+}
+
+/// 番号が数列の項の番号になっている量化 $\forall n\in S\ \lvert z_n\rvert\le2$ を、番号ごとの「かつ」（∃ は「または」）に開く。
+/// ℕ は打ち切って注を付ける。その形でなければ None
+pub(crate) fn term_by_term(exists: bool, var: &str, range: &SetE, body: &Formula) -> Option<Formula> {
+    let (numbers, more) = indexed_terms(var, range, body)?;
+    if more {
+        let sym = if exists { "∃" } else { "∀" };
+        crate::expand::add_note(&format!("{sym}{var} ∈ ℕ は {var} = 1〜{} まで調べた近似", numbers.len()));
+    }
+    let each = numbers.iter().map(|k| substitute(body, &|n: &str| (n == var).then(|| Expr::Num(*k)))).collect();
+    Some(if exists { Formula::Or(each) } else { Formula::And(each) })
+}
+
 /// 論理式の式に変数の置き換えをする（{点 | 条件} の点の変数は、中で外の同じ名前を隠す）
 pub fn substitute(f: &Formula, s: &dyn Fn(&str) -> Option<Expr>) -> Formula {
     let b = |g: &Formula| Box::new(substitute(g, s));
@@ -2374,7 +2409,12 @@ impl Eliminator<'_> {
                     }
                 }
             }
-            Some(set) => return self.over_set(exists, var, set, body, depth),
+            Some(set) => {
+                if let Some(f) = term_by_term(exists, var, set, body) {
+                    return self.formula(&f, depth);
+                }
+                return self.over_set(exists, var, set, body, depth);
+            }
             None => Span::new(f64::NEG_INFINITY, f64::INFINITY, true, true),
         };
         if span.lo == f64::INFINITY || span.hi == f64::NEG_INFINITY {

@@ -598,7 +598,13 @@ impl Family {
 /// 数直線の集合・リストを使う式・次元より多い成分は `None`（今までの道）
 fn components(point: &Expr, row: &Row) -> Result<Option<Vec<Expr>>, String> {
     use crate::functions::Func;
-    let items = row.expanded(point)?;
+    let mut items = row.expanded(point)?;
+    // 縦・横のベクトル（Aⁿv）も、成分の並び
+    if let [Expr::Matrix { rows, cols, items: m }] = items.as_slice() {
+        if *rows == 1 || *cols == 1 {
+            items = m.clone();
+        }
+    }
     let has = |f: &dyn Fn(&Expr) -> bool| {
         let hit = std::cell::Cell::new(false);
         for e in &items {

@@ -14,10 +14,64 @@ use crate::parser::{Expr, Formula, Rel, SetE};
 const STEPS: f64 = 64.0;
 
 impl Expander<'_> {
+    /// 番号が数列の項の番号になっている条件の最小・最大 $\min\{n\in\{1,\dots\}\mid\lvert z_n\rvert>2\}$ を、番号ごとの場合分けに（文書 33 の TI10）。
+    /// 座標は $z_n$ の中に隠れているので、開いてから見る。座標の無い数列・その形でない条件は None
+    fn first_index(&mut self, op: &str, point: &Expr, cond: &Formula) -> Result<Option<Expr>, String> {
+        let Expr::Var(t) = point else { return Ok(None) };
+        let mut parts = Vec::new();
+        crate::relation::conjuncts(cond, &mut parts);
+        let Some(at) = parts.iter().position(|p| matches!(p, Formula::In(Expr::Var(v), _) if v == t)) else { return Ok(None) };
+        let Formula::In(_, base) = parts.remove(at) else { return Ok(None) };
+        let up = matches!(op, "supof" | "maxof");
+        if up && !matches!(base, SetE::Finite(_)) || !parts.iter().all(|p| matches!(p, Formula::Chain(c) if !c.rels.contains(&Rel::Eq))) {
+            return Ok(None);
+        }
+        let Some((numbers, more)) = crate::logic::indexed_terms(t, &base, &Formula::And(parts.clone())) else { return Ok(None) };
+        let mut numbers = numbers;
+        numbers.sort_by(f64::total_cmp);
+        if up {
+            numbers.reverse();
+        }
+        let mut cases = Vec::new();
+        let mut names = Vec::new();
+        for k in &numbers {
+            let mut margins: Vec<(Expr, bool)> = Vec::new();
+            for p in &parts {
+                let Formula::Chain(c) = crate::logic::substitute(p, &|n: &str| (n == t).then(|| Expr::Num(*k))) else { return Ok(None) };
+                for (j, r) in c.rels.iter().enumerate() {
+                    let (a, b) = (self.scalar(&c.exprs[j])?, self.scalar(&c.exprs[j + 1])?);
+                    a.collect_vars(&mut names);
+                    b.collect_vars(&mut names);
+                    margins.push(match r {
+                        Rel::Le | Rel::Lt | Rel::Eq => (crate::diff::sub(b, a), *r == Rel::Lt),
+                        Rel::Ge | Rel::Gt => (crate::diff::sub(a, b), *r == Rel::Gt),
+                    });
+                }
+            }
+            if margins.len() > 50 {
+                return Ok(None);
+            }
+            cases.push(Expr::Num(margins.len() as f64));
+            cases.push(Expr::Num(margins.iter().enumerate().map(|(k, m)| u64::from(m.1) << k).sum::<u64>() as f64));
+            cases.extend(margins.into_iter().map(|m| m.0));
+            cases.push(Expr::Num(*k));
+        }
+        if names.iter().all(|v| self.params.contains_key(v)) {
+            return Ok(None);
+        }
+        if more {
+            crate::expand::add_note(&format!("{t} = {} まで調べた。それまでに条件に合う番号の無い所は描かない", numbers.len()));
+        }
+        Ok(Some(Expr::Call(Func::Piece, cases)))
+    }
+
     /// `@maxof(S)` などの S の条件に、スライダーでない文字（座標・関数の引数）があれば、点ごとの値の式。無ければ None
     pub(crate) fn pointwise_extent(&mut self, op: &str, args: &[Expr]) -> Result<Option<Expr>, String> {
         let [Expr::Cond(f)] = args else { return Ok(None) };
         let Formula::Set(SetE::Builder { point, cond }) = &**f else { return Ok(None) };
+        if let Some(v) = self.first_index(op, point, cond)? {
+            return Ok(Some(v));
+        }
         let mut free = Vec::new();
         f.collect_vars(&mut free);
         if free.iter().all(|v| self.params.contains_key(v)) {

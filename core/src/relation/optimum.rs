@@ -20,6 +20,10 @@ pub(crate) struct Best {
     pub attained: Tri,
     /// t をいくらでも動かせる所まで続き、値が決まらない
     pub open: bool,
+    /// 取る点（動く文字の成分の順。取る点が無ければ、近づく点）
+    pub at: Vec<f64>,
+    /// 平方完成で求めた、丸めの無い値か
+    pub exact: bool,
 }
 
 /// 動く成分の数の上限
@@ -50,12 +54,16 @@ pub(crate) fn over(point: &Expr, cond: &Formula, params: &Params, up: bool, vect
     let whole = Formula::And(vec![Formula::Chain(crate::parser::Chain { exprs: vec![point.clone()], rels: Vec::new(), pos: vec![0] }), cond.clone()]);
     let kinds: Vec<Kind> = names.iter().map(|n| kind(&whole, n, &names, params)).collect();
     if vectors && kinds.iter().all(|k| *k == Kind::Number) {
-        return None;
+        return whole_quadratic(point, cond, &names, &vec![1; names.len()], params, up).map(Ok);
     }
     let mut last = None;
     for n in 2..=COMPONENTS {
         let sizes: Vec<usize> = kinds.iter().map(|k| match k { Kind::Number => 1, Kind::Vector => n, Kind::Sized(k) => *k }).collect();
         let total: usize = sizes.iter().sum();
+        // 全体の上の 2 次式（最小二乗法 min ‖Av − b‖）は、平方完成で（文書 33 の TI10）
+        if let Some(best) = whole_quadratic(point, cond, &names, &sizes, params, up) {
+            return Some(Ok(best));
+        }
         if total > COMPONENTS {
             last.get_or_insert(Err(format!("動かす成分が {total} 個の上限・下限は、まだ計算できません（{COMPONENTS} 個まで）")));
             break;
@@ -71,6 +79,35 @@ pub(crate) fn over(point: &Expr, cond: &Formula, params: &Params, up: bool, vect
         }
     }
     last
+}
+
+/// 動く文字の成分の名前
+fn parts_of(names: &[String], sizes: &[usize]) -> Vec<Vec<String>> {
+    names.iter().zip(sizes).map(|(v, &n)| if n == 1 { vec![v.clone()] } else { (1..=n).map(|j| format!("{v} {j}")).collect() }).collect()
+}
+
+/// ベクトルの文字を、成分の組に替える
+fn put(e: &Expr, names: &[String], parts: &[Vec<String>]) -> Expr {
+    e.substitute(&|n| {
+        let k = names.iter().position(|v| v == n)?;
+        (parts[k].len() > 1).then(|| Expr::Tuple(parts[k].iter().map(|p| Expr::Var(p.clone())).collect()))
+    })
+}
+
+/// 条件が ℝⁿ の全体で、式が 2 次式（かその平方根）のときの、正確な最小・最大。値が決まらない・その形でないときは None
+fn whole_quadratic(point: &Expr, cond: &Formula, names: &[String], sizes: &[usize], params: &Params, up: bool) -> Option<Best> {
+    use crate::views::setmath::quadratic::{least, Least};
+    let parts = parts_of(names, sizes);
+    let mut c = Conditions::default();
+    let read = c.add(&cond.rewrite_exprs(&|e| Some(put(e, names, &parts))), params, 0).ok()?;
+    if !read || c.holes || !c.least.is_empty() || !c.zero.is_empty() || !c.apart.is_empty() {
+        return None;
+    }
+    let goal = number(&put(point, names, &parts), params).ok()?;
+    match least(&goal, &parts.concat(), up)? {
+        Least::At { value, point, .. } => Some(Best { value: value.v, attained: Tri::In, open: false, at: point.iter().map(|x| x.v).collect(), exact: true }),
+        Least::Endless => None,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -283,13 +320,8 @@ struct Search {
 impl Search {
     /// 読めない条件・等式が 2 本以上（半直線の上では見つからない）なら None
     fn new(point: &Expr, cond: &Formula, names: &[String], sizes: &[usize], params: &Params, up: bool) -> Result<Option<Search>, String> {
-        let parts: Vec<Vec<String>> = names.iter().zip(sizes).map(|(v, &n)| if n == 1 { vec![v.clone()] } else { (1..=n).map(|j| format!("{v} {j}")).collect() }).collect();
-        let put = |e: &Expr| {
-            e.substitute(&|n| {
-                let k = names.iter().position(|v| v == n)?;
-                (sizes[k] > 1).then(|| Expr::Tuple(parts[k].iter().map(|p| Expr::Var(p.clone())).collect()))
-            })
-        };
+        let parts = parts_of(names, sizes);
+        let put = |e: &Expr| put(e, names, &parts);
         let mut c = Conditions::default();
         if !c.add(&cond.rewrite_exprs(&|e| Some(put(e))), params, 0)? {
             return Ok(None);
@@ -511,11 +543,11 @@ impl Search {
         let touching = inside || self.least.iter().all(|(p, _)| at(p) >= 0.0);
         let origin = origin.filter(|_| touching);
         let Some((u, top)) = found.first().cloned() else {
-            return origin.filter(|_| inside).map(|v| Best { value: snap(self.sign * v), attained: Tri::In, open: false });
+            return origin.filter(|_| inside).map(|v| Best { value: snap(self.sign * v), attained: Tri::In, open: false, at: zero, exact: false });
         };
         let scale = 1.0 + top.value.abs();
         if let Some(v) = origin.filter(|v| *v >= top.value - 1e-12 * scale) {
-            return Some(Best { value: snap(self.sign * v), attained: if inside { Tri::In } else { Tri::Out }, open: false });
+            return Some(Best { value: snap(self.sign * v), attained: if inside { Tri::In } else { Tri::Out }, open: false, at: zero, exact: false });
         }
         // t の列の端まで良くなり続ける: 決まらない（‖Av‖/‖v‖ のように、t によらない値なら決まっている）
         let far = top.t >= 0.5 * 10f64.powi(DECADES.1) || top.t <= 2.0 * 10f64.powi(DECADES.0);
@@ -525,6 +557,6 @@ impl Search {
         };
         let open = far && !steady();
         let kept = found.iter().any(|(_, h)| !h.edge && h.value >= top.value - 1e-12 * scale);
-        Some(Best { value: snap(self.sign * top.value), attained: if kept { Tri::In } else { Tri::Out }, open })
+        Some(Best { value: snap(self.sign * top.value), attained: if kept { Tri::In } else { Tri::Out }, open, at: u.iter().map(|c| c * top.t).collect(), exact: false })
     }
 }

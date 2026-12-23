@@ -137,6 +137,24 @@ fn squared(e: &Expr) -> Option<(Expr, bool)> {
     }
 }
 
+/// 実部と虚部に分けてよい式の大きさ
+const SPLIT_LIMIT: f64 = 4000.0;
+
+/// 実部と虚部に分けたときの、式の大きさの見積もり（積は、両方の部分が 2 回ずつ出る）
+fn split_size(e: &Expr) -> f64 {
+    match e {
+        Expr::Neg(a) => split_size(a),
+        Expr::Bin(BinOp::Add | BinOp::Sub, a, b) => split_size(a) + split_size(b),
+        Expr::Bin(BinOp::Mul | BinOp::Div, a, b) => 2.0 * (split_size(a) + split_size(b)),
+        Expr::Bin(BinOp::Pow, a, b) => match **b {
+            Expr::Num(n) if n.abs() <= 64.0 => split_size(a) * 2f64.powf(n.abs().max(1.0).log2().ceil() + 1.0),
+            _ => 2.0 * (split_size(a) + split_size(b)),
+        },
+        Expr::Call(_, v) => 2.0 * v.iter().map(split_size).sum::<f64>(),
+        e => e.node_count() as f64,
+    }
+}
+
 /// 条件を、実数の式の条件に
 pub(super) fn real(f: &Formula) -> Formula {
     let bx = |g: &Formula| Box::new(real(g));
@@ -250,6 +268,10 @@ fn relation(a: &Expr, rel: Rel, b: &Expr) -> Formula {
         return equation(a, b, true);
     }
     if !uses_i(a) && !uses_i(b) {
+        return chain(a.clone(), rel, b.clone());
+    }
+    // 実部と虚部に分けると膨らみすぎる式（漸化式の 10 番目の項など）は、複素数のまま計算する
+    if split_size(a) + split_size(b) > SPLIT_LIMIT && plainly_real(a) && plainly_real(b) {
         return chain(a.clone(), rel, b.clone());
     }
     if let (Some((p, x)), Some((q, y))) = (squared(a), squared(b)) {

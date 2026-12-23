@@ -172,7 +172,10 @@ impl Letters<'_> {
         });
         Some(match e {
             Expr::Tuple(v) => Expr::Tuple(v.iter().map(|e| self.expr(e)).collect::<Option<_>>()?),
-            e => self.swap(&crate::expand::expand(e, &params).ok()?),
+            e => {
+                let (e, rounded) = crate::expand::expand_exactly(e, &params);
+                self.swap(&e.ok().filter(|_| !rounded)?)
+            }
         })
     }
 

@@ -337,3 +337,243 @@ fn bounds_that_depend_on_the_row_letters() {
         assert!(e.contains(why), "{row}: {e}");
     }
 }
+
+/// 行の数の値（組なら成分ごと）
+fn numbers(s: &Sets, row: &str) -> Vec<f64> {
+    s.mesh(row).values().get(5..).unwrap_or_default().chunks(2).map(|v| v[0]).collect()
+}
+
+fn close(got: &[f64], want: &[f64], tol: f64, what: &str) {
+    assert_eq!(got.len(), want.len(), "{what}: {got:?}");
+    assert!(got.iter().zip(want).all(|(a, b)| (a - b).abs() <= tol), "{what}: {got:?} ≠ {want:?}");
+}
+
+/// Σ・Π の添字の i（虚数単位と同じ字）は、中の Σ・Π の条件・列の番号でも添字。範囲の無い j ≠ i は i と同じ範囲（文書 33 の TI10）
+#[test]
+fn inner_conditions_use_the_outer_index() {
+    let s = Sets::new().set("line=true").def("X=[0,2,5]").def("Y=[1,-1,4]");
+    // 3 点を通る 2 次式。x = 1 の値は 8/15·1·… の手計算で −13/15 − …（下は差分商から）
+    let through = |x: f64| 1.0 - x + (8.0 / 15.0) * x * (x - 2.0);
+    let term = "((x-X_(j))/(X_(i)-X_(j)))";
+    for l in [
+        format!("@sum(i,1,3) Y_(i) @prodset(j; 1<=j<=3,j≠i) {term}"),
+        format!("@sum(i,1,3) Y_(i) @prodset(j; j≠i) {term}"),
+        format!("@sumset(i; i∈⦃1,2,3⦄) Y_(i) @prodset(j; i≠j) {term}"),
+    ] {
+        let s = s.clone().def(&format!("L(x)={l}"));
+        for x in [0.0, 1.0, 2.0, 5.0, -3.0] {
+            close(&numbers(&s, &format!("L({x})")), &[through(x)], 1e-12, &l);
+        }
+    }
+    let s = s.def(&format!("{{ell}}_(i)(x)=@prodset(j; 1<=j<=3,j≠i) {term}")).def("P(x)=@sum(i,1,3) Y_(i) {ell}_(i)(x)");
+    close(&numbers(&s, "P(1)"), &[through(1.0)], 1e-12, "ℓ_i");
+    // 1·(2+3) + 2·(1+3) + 3·(1+2)
+    close(&numbers(&s, "@sum(i,1,3) @sumset(j; j≠i) i*j"), &[22.0], 0.0, "i ≠ j");
+    // i² の i は虚数単位のまま
+    close(&numbers(&s, "@sum(k,1,3) (k+i^(2))"), &[3.0], 0.0, "i²");
+}
+
+/// 値がベクトルの関数の成分 γ_1(t)・γ_2′(t) と、2 変数の関数の勾配 ∇E(x, y) = (0, 0)
+#[test]
+fn components_and_planar_gradients() {
+    let s = Sets::new().set("line=true").def("{gamma}(t)=2(cos(t),sin(t))+(1,0)").def("E(x,y)=(x-y-1)^(2)+(x+y-5)^(2)");
+    close(&numbers(&s, "{gamma}_1(0)"), &[3.0], 0.0, "γ₁(0)");
+    close(&numbers(&s, "{gamma}_2'(0)"), &[2.0], 1e-15, "γ₂′(0)");
+    // 半径 2 の円の面積
+    close(&numbers(&s, "@int(t,0,2 pi)({gamma}_1(t) {gamma}_2'(t))"), &[4.0 * std::f64::consts::PI], 1e-12, "∮x dy");
+    for zero in ["(0,0)", "0", "⟦0;0⟧"] {
+        assert!(s.read(&format!("@grad E(x,y)={zero}")).is_ok(), "{zero}");
+    }
+    assert!(s.read("@grad (x^2+y^2+z^2)=(0,0)").is_err());
+}
+
+/// 最小二乗法を定義のとおりに: 全体の上の 2 次式の最小と、最小を取る点
+#[test]
+fn least_squares_by_definition() {
+    // 点 (0,1), (1,2), (3,2) に y = ax + b。正規方程式 10a + 4b = 8, 4a + 3b = 5 から a = 2/7, b = 9/7。残りの 2 乗和は 2/7
+    let s = Sets::new().set("line=true").def("X=[0,1,3]").def("Y=[1,2,2]").def("E(a,b)=@sum(k,1,3) (Y_(k)-a X_(k)-b)^(2)").def("A=⟦0,1;1,1;3,1⟧").def("c=⟦1;2;2⟧");
+    for row in ["{argmin}_(a,b∈ℝ)E(a,b)", "{argmin}_((a,b)∈ℝ×ℝ)E(a,b)", "{argmin}_(v∈ℝ×ℝ)@norm(A v-c)", "{argmin}_(v∈ℝ×ℝ)@norm(A v-c)^(2)"] {
+        let kind = s.read(row).unwrap();
+        assert!(kind.contains("(2/7, 9/7)") && !kind.contains("近似"), "{row}: {kind}");
+    }
+    close(&numbers(&s, "@min(a,b; (a,b)∈ℝ×ℝ) E(a,b)"), &[2.0 / 7.0], 1e-14, "min E");
+    close(&numbers(&s, "@min(v; v∈ℝ×ℝ) @norm(A v-c)"), &[(2.0f64 / 7.0).sqrt()], 1e-14, "min ‖Av − c‖");
+    // 取る点が直線・無い・2 次式でない
+    assert!(s.read("{argmin}_((a,b)∈ℝ×ℝ)(a+b-1)^(2)").unwrap().contains("1 つに決まらない"));
+    assert!(s.read("{argmin}_((a,b)∈ℝ×ℝ)(a^2-b^2)").unwrap().contains("いくらでも小さく"));
+    assert!(s.read("{argmax}_((a,b)∈ℝ×ℝ)(a^2+b^2)").unwrap().contains("いくらでも大きく"));
+    let kind = s.read("{argmax}_((a,b)∈⦃(x,y)∣x^(2)+y^(2)<=1⦄)(a+b)").unwrap();
+    assert!(kind.contains("0.7071") && kind.contains("数値の近似"), "{kind}");
+}
+
+/// 点の漸化式・行列のべきの和と極限
+#[test]
+fn orbits_and_series_of_matrices() {
+    let s = Sets::new().set("line=true").def("A=⟦0.5,0.1;0.2,0.3⟧").def("P=⟦0.9,0.5;0.1,0.5⟧").def("R=⟦0,-1;1,0⟧");
+    close(&numbers(&s, "@sum(k,1,3) (k,k^2)"), &[6.0, 14.0], 0.0, "Σ (k, k²)");
+    // (I − A)⁻¹ の 1 列目は (0.7, 0.2)/0.33
+    close(&numbers(&s, "@sum(n,0,∞) A^(n) ⟦1;0⟧"), &[70.0 / 33.0, 20.0 / 33.0], 1e-14, "Σ Aⁿ");
+    close(&numbers(&s, "@lim(n,∞) P^(n) ⟦1;0⟧"), &[5.0 / 6.0, 1.0 / 6.0], 1e-13, "lim Pⁿ");
+    close(&numbers(&s, "@sum(n,0,∞) (1/n!) R^(n) ⟦1;0⟧"), &[1f64.cos(), 1f64.sin()], 1e-14, "e^R");
+    close(&numbers(&s, "@sum(n,1,∞) (1/2^(n),1/3^(n))"), &[1.0, 0.5], 1e-14, "成分ごと");
+    assert!(s.read("@lim(n,∞) R^(n)").unwrap_err().contains("収束しない"));
+    // 90 度の回転の軌道 (1,0), (0,1), (−1,0), (0,−1), …
+    let orbit = s.clone().def("p_0=(1,0)").def("p_(n+1)=R p_(n)");
+    close(&numbers(&orbit, "p_(4001)"), &[0.0, 1.0], 0.0, "p₄₀₀₁");
+    let kind = orbit.read("p_(n+1)=R p_(n)").unwrap();
+    assert!(kind.contains("数列の軌道（平面の点。番号 0〜100）"), "{kind}");
+}
+
+/// 番号が数列の項の番号の ∀・min を、番号ごとに開く（マンデルブロ集合の定義）
+#[test]
+fn escape_sets_by_definition() {
+    let c = Sets::new().set("line=true").slider("z0", 0.0).def("z_(n+1)=z_(n)^(2)+c");
+    // −1 は 0 と −1 をくり返し、−2 は 2 に止まる。0.3 は 12 回目に 2 を超える
+    c.member("⦃c∣(c∈ℂ)∧(@forall(n∈ℕ) abs(z_(n))<=2)⦄", &["(0,0)", "(-1,0)", "(-2,0)", "(0,1)"], &["(1,0)", "(0.3,0)", "(0.5,0.6)"]);
+    let s = Sets::new().set("line=true").slider("z0", 0.0).def("z_(n+1)=z_(n)^(2)+x+i*y").def("N(x,y)=min ⦃n∣(n∈ℕ)∧(abs(z_(n))>2)⦄");
+    // 隠れた座標にも引数が入る: c = 1 は 1, 2, 5
+    close(&numbers(&s, "N(1,0)"), &[3.0], 0.0, "N(1,0)");
+    close(&numbers(&s, "N(0,3)"), &[1.0], 0.0, "N(0,3)");
+}
+
+/// 曲線の集合の長さは ∫‖γ′‖。同じ所を 2 回通る書き方は断る
+#[test]
+fn length_of_curve_sets() {
+    let s = Sets::new().set("line=true").def("C=⦃(t,t^(3/2))∣0<=t<=4⦄");
+    let tau = 2.0 * std::f64::consts::PI;
+    for (set, want) in [
+        ("C", 8.0 / 27.0 * (10f64.powf(1.5) - 1.0)),
+        ("⦃(cos t,sin t)∣0<=t<2 pi⦄", tau),
+        ("⦃(cos t,sin t,t)∣0<=t<=2 pi⦄", tau * 2f64.sqrt()),
+        ("⦃(x,y)∣y=x^(2),0<=x<=1⦄", 5f64.sqrt() / 2.0 + 2f64.asinh() / 4.0),
+    ] {
+        close(&numbers(&s, &format!("{{length}}({set})")), &[want], 1e-11, set);
+    }
+    assert!(s.read("{length}(⦃(cos t,sin t)∣0<=t<=4 pi⦄)").unwrap_err().contains("2 回以上"));
+}
+
+/// 区分求積と、自然数の上の上限
+#[test]
+fn riemann_sums_and_suprema_over_the_naturals() {
+    let s = Sets::new().set("line=true");
+    for (row, want) in [
+        ("@lim(n,∞) @sum(k,1,n) sqrt(k/n)/n", 2.0 / 3.0),
+        ("@lim(n,∞) @sum(k,1,n) 1/sqrt(n k)", 2.0),
+        ("@choicesup(n∈ℕ) (1+1/n)^(n)", std::f64::consts::E),
+        ("@choicesup(n∈ℕ) n/(n+1)", 1.0),
+        ("@choiceinf(n∈ℕ) 1/n", 0.0),
+        ("@choicemax(n∈ℕ) n^(2)/2^(n)", 9.0 / 8.0),
+        ("@choicesup(n∈ℕ) @sum(k,1,n) 1/k^(2)", std::f64::consts::PI.powi(2) / 6.0),
+    ] {
+        close(&numbers(&s, row), &[want], 1e-9, row);
+    }
+    // 発散する和を、加速で値にしない
+    for row in ["1*@lim(n,∞) @sum(k,2,n) 1/(k ln(k))", "@choicemin(n∈ℕ) 1/n"] {
+        assert!(s.read(row).is_err(), "{row}");
+    }
+}
+
+/// fⁿ(x) を累乗と読んだことを、行の下に残す（力学系の教科書では n 回の合成）
+#[test]
+fn powers_of_a_call_say_how_they_were_read() {
+    let s = Sets::new().set("line=true").def("f(x)=x^(2)-2");
+    close(&numbers(&s, "f^(3)(1)"), &[-1.0], 0.0, "f(1)³");
+    let note = s.mesh("f^(3)(1)").ellipsis_reading();
+    assert!(note.contains("累乗") && note.contains(r"\circ 3"), "{note}");
+    assert!(!s.mesh("sin^(2)(1)").ellipsis_reading().contains("累乗"));
+}
+
+fn truth(s: &Sets, rows: &[(&str, &str)]) {
+    for (row, want) in rows {
+        let kind = s.read(row).unwrap_or_else(|e| format!("誤り: {e}"));
+        assert!(kind.contains(want), "{row}: {kind}（{want} のはず）");
+    }
+}
+
+/// 自分で書いた内積・長さを、別の関数・集合の中で使い直す（文書 33 の TI11）
+#[test]
+fn definitions_by_components_are_reused() {
+    let s = Sets::new().set("line=true").def("q(a,b)=@sum(k,1,2) a_(k)b_(k)").def("N(w)=sqrt(q(w,w))").def("p(a,b)=(q(a,b)/q(b,b)) b").def("u=(3,4)").def("w=(5,12)").def("m=⟦6;8⟧");
+    for (row, want) in [("q((1,2),(3,-1))", 1.0), ("N((3,4))", 5.0), ("N(u)", 5.0), ("N(w)", 13.0), ("N(m)", 10.0), ("q(u,(1,0))+N(u)", 8.0)] {
+        close(&numbers(&s, row), &[want], 1e-15, row);
+    }
+    close(&numbers(&s, "p((1,2),(3,4))"), &[33.0 / 25.0, 44.0 / 25.0], 1e-15, "正射影");
+    // 座標を渡せば図形に。書き換えた文が、定義の行に見えない
+    assert_eq!(s.read("q((x,y),(1,1))=1").unwrap(), "陰関数");
+    let t = Sets::new().set("line=true").def("T(f,x)=f(f(x))+1").def("g(x)=x^(2)");
+    assert_eq!(t.read("T(g,x)=3").unwrap(), "陰関数");
+}
+
+/// ベクトルを動かす文: 固有値・核・解の有無・内積の不等式を、定義のとおりに
+#[test]
+fn statements_about_vectors() {
+    let plane = "[-∞,∞]×[-∞,∞]";
+    let s = Sets::new().set("line=true").def("A=⟦2,1;1,2⟧").def("J=⟦0,1;-1,0⟧").def("D=⟦1,2;2,4⟧").def("b=(1,1)");
+    let rows: Vec<(String, &str)> = [
+        ("@exists(v∈P) v≠0∧Av=3v", "（真）"),
+        ("@exists(v∈P) v≠0∧Av=4v", "（偽）"),
+        ("@exists(v∈P) Av=b", "（真）"),
+        ("@exists(v∈P) Dv=b", "（偽）"),
+        ("@exists(v∈P) v≠0∧Dv=0", "（真）"),
+        ("@forall(v∈P) v*(Jv)=0", "（真）"),
+        ("@forall(v∈P) @norm(Jv)=@norm(v)", "（真）"),
+        ("@forall(u∈P) @forall(v∈P) abs(u*v)<=@norm(u)@norm(v)", "（真）"),
+    ]
+    .iter()
+    .map(|(r, w)| (r.replace('P', plane), *w))
+    .collect();
+    truth(&s, &rows.iter().map(|(r, w)| (r.as_str(), *w)).collect::<Vec<_>>());
+    // 固有値の全体 {1, 3}
+    let s = s.def(&format!("S=⦃l∣(l∈ℝ)∧(@exists(v∈{plane}) v≠0∧Av=lv)⦄"));
+    assert!(s.read("@maxof(S)").unwrap().contains("max S = 3"));
+    assert!(s.read("@minof(S)").unwrap().contains("min S = 1"));
+}
+
+/// もう決めた集合の A = ∅ は、定義のやり直しでなく主張
+#[test]
+fn empty_set_claims() {
+    let s = Sets::new().set("line=true").def("A=⦃x∣x^(2)<0⦄").def("B=⦃x∣x^(2)<2⦄").def("C=⦃(x,y)∣x^(2)+y^(2)<=0⦄");
+    truth(&s, &[("A=∅", "（真）"), ("B=∅", "（偽）"), ("C=∅", "（偽）"), ("A≠∅", "（偽）"), ("C≠∅", "（真）。例: (0, 0)"), ("E=∅", "E の定義")]);
+}
+
+/// 丸めた小数を正確な値と取り違えない。前は、どれも「偽」と答えた
+#[test]
+fn rounded_numbers_do_not_refute_statements() {
+    let s = Sets::new().set("line=true");
+    truth(
+        &s,
+        &[
+            ("@forall(n∈⦃3⦄) @sum(k,1,n) 1/k=11/6", "（真）"),
+            ("@forall(n∈⦃3⦄) @sum(k,1,n) 1/k=11/6+1/10^(9)", "（偽）"),
+            ("@forall(n∈⦃1,2,3,4,5⦄) @sum(k,1,n) 1/(k(k+1))=n/(n+1)", "（真）"),
+            ("@forall(t∈⦃2⦄) @norm((t,t))^(2)=8", "（真）"),
+            ("@forall(x∈⦃0.1⦄) (x,0)*(3,0)=0.3", "（真）"),
+        ],
+    );
+    // 数値で求めた積分・極限・無限和は、正確な値でない: 偽と言わない
+    for row in ["@forall(x∈⦃1⦄) @int(t,0,x) t^(2)=1/3", "@exists(x∈ℝ) x=@lim(n,∞) (1+1/n)^(n)∧x=e", "@forall(x∈⦃1⦄) @sum(k,1,∞) x/k^(2)=pi^(2)/6", "@forall(x∈⦃1⦄) @sum(k,0,∞) x/2^(k)=2"] {
+        assert!(!s.read(row).unwrap().contains("（偽）"), "{row}");
+    }
+}
+
+/// 三角関数・指数関数の恒等式
+#[test]
+fn identities_are_decided() {
+    truth(
+        &Sets::new().set("line=true"),
+        &[
+            ("@forall(t∈ℝ) (cos t)^(2)+(sin t)^(2)=1", "（真）"),
+            ("@forall(a∈ℝ) @forall(b∈ℝ) sin(a+b)=sin(a)cos(b)+cos(a)sin(b)", "（真）"),
+            ("@forall(a∈ℝ) @forall(b∈ℝ) sin(a+b)=sin(a)cos(b)-cos(a)sin(b)", "（偽）"),
+            ("@forall(a∈ℝ) @forall(b∈ℝ) sin(a)+sin(b)=2 sin((a+b)/2)cos((a-b)/2)", "（真）"),
+            ("@forall(t∈ℝ) (sin(t/2))^(2)=(1-cos t)/2", "（真）"),
+            ("@forall(t∈ℝ) sin(t+pi/3)=sin(t)/2+sqrt(3)/2 cos(t)", "（真）"),
+            ("@forall(t∈ℝ) sin(t+pi/3)=sin(t)/2+sqrt(2)/2 cos(t)", "（偽）"),
+            ("@forall(t∈ℝ) cos(pi/2-t)=sin(t)", "（真）"),
+            ("@forall(t∈ℝ) cos(t+pi)=cos(t)", "（偽）"),
+            ("@forall(t∈ℝ) (cosh t)^(2)-(sinh t)^(2)=1", "（真）"),
+            ("@forall(t∈ℝ) @norm((cos t,sin t))=1", "（真）"),
+            ("@forall(t∈ℝ) ⟦cos t,-sin t;sin t,cos t⟧^(T)⟦cos t,-sin t;sin t,cos t⟧=⟦1,0;0,1⟧", "（真）"),
+        ],
+    );
+}

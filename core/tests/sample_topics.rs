@@ -151,10 +151,12 @@ fn st3_errors_kept() {
     let params = [("a".to_string(), num_complex::Complex64::new(1.0, 0.0)), ("b".to_string(), num_complex::Complex64::new(2.0, 0.0))]
         .into_iter()
         .collect();
-    for (src, want) in [("a>0,b>0", "パラメータの定義"), ("a+b>0,b>0", "表示中の座標"), ("w>=0,w<=1", "表示中の座標"), ("x>=0,2a>0", "表示中の座標")] {
+    for (src, want) in [("a>0,b>0", "パラメータの定義"), ("a+b>0,b>0", "表示中の座標"), ("w>=0,w<=1", "表示中の座標"), ("x>=0,2a=2", "表示中の座標"), ("x>=0,a=1", "パラメータの定義")] {
         let e = graph_core::equation::compile_with(src, &params, &space).err().unwrap_or_default();
         assert!(e.contains(want), "{src}: {e}");
     }
+    // 座標の不等式と並ぶ、スライダーだけの不等式は、全体に掛かる条件（文書 33 の TI10）
+    assert!(graph_core::equation::compile_with("x>=0,2a>0", &params, &space).is_ok());
 }
 
 // ---- ST4: 張る空間 span{v₁, …, v_k}（D11）。latex.ts が @span(v₁, …) にし、列が v_i の行列の像（Im）と同じ図・説明にする ----

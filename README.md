@@ -3790,6 +3790,16 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
   - 条件を下に書いた上限・最大（文書 33 の TI4）: `\sup_{\|v\|=1}\|Av\|`・`\max_{x^2+y^2=1}xy`・`\sup_{v\ne0}\frac{\|Av\|}{\|v\|}` は、定義どおり $\sup\{E\mid\text{条件}\}$ と読む。
     動かす文字は条件から決まり（定義のある名前は動かさない）、ベクトルの成分の数は掛ける行列か `v\in\mathbb{R}^2` から決まる。文の判定で決まらないときは、向きを細かく分けて探して詰めた近似の値で、そう注が付く（成分 3 個まで）
   - 範囲を書かない `\forall x,`・`\exists y,`（文書 33 の TI14）は実数、$i,\dots,n$ は整数を動かすと読む
+  - **専用の命令を使わない書き方**（文書 33 の TI10）: 下のどれも、右の定義の行だけで同じ答えになる
+    - 最小二乗: `\operatorname{argmin}_{v\in\mathbb R^2}\lVert Av-b\rVert`・`\min_{(a,b)\in\mathbb R^2}E(a,b)`。$E$ が 2 次以下の式なら正確、ほかは探して見つけた値で、その注が付く
+    - 直交化: `e_1=\frac{u}{\lVert u\rVert}`・`w=v-(v\cdot e_1)e_1`。軌道: `p_{n+1}=Ap_n`（$p_0$ は点）・`\{A^np_0\mid n\in\{0,\dots,20\}\}`
+    - マンデルブロ集合: `\{c\in\mathbb C\mid\forall n\in\mathbb N,\ |z_n|\le2\}`（60 項まで調べた絵で、その注が付く）
+    - 長さ・面積: `\int_a^b\lVert\gamma'(t)\rVert\,dt`・`\frac12\int_a^b\left(\gamma_1(t)\gamma_2'(t)-\gamma_2(t)\gamma_1'(t)\right)dt`。$\gamma_1$ は点の値の関数 $\gamma$ の 1 つ目の成分
+    - ラグランジュ補間: `\sum_{i=1}^{n}Y_i\prod_{j\ne i}\frac{x-X_j}{X_i-X_j}`。$j$ は外の $i$ と同じ範囲を動く
+    - 行列の級数と極限 `\sum_{n=0}^{\infty}A^n`・`\lim_{n\to\infty}A^n`、区分求積 `\lim_{n\to\infty}\sum_{k=1}^{n}f\left(\frac kn\right)\frac1n`（和の並びから加速した近似）
+  - `f^5(1)` は $f(1)^5$。くり返しの合成は `f^{\circ5}(1)`（取り違えやすいので、行の下に読み方を出す）
+  - **ベクトルの文と恒等式**（文書 33 の TI11）: `\exists v\in\mathbb R^2,\ v\ne0\land Av=\lambda v` や `\forall u\in\mathbb R^2,\ \forall v\in\mathbb R^2,\ |u\cdot v|\le\lVert u\rVert\lVert v\rVert` は成分ごとに調べる。
+    加法定理・倍角・半角・$e^{a+b}$・双曲線関数の恒等式は、式を開いて正確に調べる。小数で丸めた値だけでは、真とも偽とも言わない
   **凸性とエピグラフ**（文書 13 の PO1）: `\operatorname{epi}f`・`\operatorname{hypo}f`（`\mathrm{epi}`・`\operatorname{epi}(f)` も）は、$\{(x,y)\mid y\ge f(x)\}$・$\{(x,y)\mid y\le f(x)\}$
   に開くだけの書き方（$f$ は 1 変数の関数の名前。定義の行 `E=\operatorname{epi}f` は集合の定義）。劣位集合は今までどおり `\{x\mid f(x)\le c\}`。
   - ⚙「凸か調べる（弦の判定）」（2D 表示の、1 変数の関数の定義の行と 2D の集合の定義の行だけ。既定は切。群「関係と写像」のサンプル「凸関数とエピグラフ」では入）: 2 点を結ぶ線分（弦）がはみ出ないかを調べる。

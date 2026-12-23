@@ -40,6 +40,16 @@ impl World<'_> {
             }
             return Ok(Some(parts));
         }
+        // 縦に並べたベクトル ⟦3;4⟧
+        if s.tok(0) == Some(&Tok::LMat) && s.close(0) == Some(last) {
+            let cuts: Vec<usize> = (1..last).filter(|&k| s.tok(k) == Some(&Tok::Semi) && s.around(k).len() == 1).collect();
+            if !(1..=2).contains(&cuts.len()) || (1..last).any(|k| s.tok(k) == Some(&Tok::Comma) && s.around(k).len() == 1) {
+                return Ok(None);
+            }
+            let ends: Vec<usize> = cuts.iter().copied().chain([last]).collect();
+            let mut from = s.end(0);
+            return Ok(Some(ends.into_iter().map(|k| { let t = s.chars(from, s.start(k)).trim().to_string(); from = s.end(k); t }).collect()));
+        }
         if s.outside(|t| matches!(t, Tok::Rel(_) | Tok::Comma | Tok::Cross | Tok::Caret | Tok::Sym(_) | Tok::LBracket | Tok::LMat | Tok::Sub)) && !self.atom(&s, 0, last) {
             return Ok(None);
         }

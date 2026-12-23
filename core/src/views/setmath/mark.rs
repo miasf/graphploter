@@ -756,7 +756,13 @@ pub(super) fn line(source: &str, names: &Names) -> Result<Option<(String, bool)>
     }
     let near = |k: usize| crate::parser::TOPOLOGY_OPS.iter().any(|op| starts(&body[k + 1..], op));
     let bare = !outside(body).iter().any(|&k| RELATIONS.contains(body[k]) || "∧∨¬⇒⇐⇔⊕⊙⊼⊽;,".contains(body[k]) || body[k] == '@' && !near(k));
-    let set = bare && crate::parser::parse_set(&new, &[]).is_ok();
+    // argmin_{v} ‖Av − b‖ の後ろの @norm(…) は、最小にする式の中（行の全体が 1 つの集合）
+    let whole = || {
+        let text: Vec<char> = new.trim().chars().collect();
+        let head: String = body.iter().skip_while(|c| c.is_whitespace()).take(8).collect();
+        matches!(head.as_str(), "{argmin}" | "{argmax}") && super::token(&text, 0).is_some_and(|(_, end)| end + 1 == text.len())
+    };
+    let set = (bare || whole()) && crate::parser::parse_set(&new, &[]).is_ok();
     Ok(Some((format!("{}{new}", c[..at].iter().collect::<String>()), set)))
 }
 

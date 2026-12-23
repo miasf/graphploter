@@ -1043,6 +1043,7 @@ fn real_by_construction_in(e: &Expr, params: &Params, space: &Space) -> bool {
         Expr::Bin(BinOp::Pow, a, b) => r(a) && matches!(**b, Expr::Num(k) if k.fract() == 0.0),
         Expr::Bin(_, a, b) => r(a) && r(b),
         Expr::Call(Func::Guard, args) => args.first().is_some_and(r),
+        Expr::Call(Func::Piece, args) => piece_values(args).is_some_and(|v| v.into_iter().all(r)),
         _ => real_by_construction(e, params, space),
     }
 }
@@ -1328,7 +1329,8 @@ fn coordinate_start_line(source: &str) -> Option<Plot> {
         },
         _ => return None,
     };
-    crate::expand::coordinate_start_defined(&name, k).then(|| {
+    let coordinates = chain.exprs[1].uses_var("x") || chain.exprs[1].uses_var("y") || chain.exprs[1].uses_var("z");
+    (coordinates && crate::expand::coordinate_start_defined(&name, k)).then(|| {
         crate::expand::mark_def_line(&name, None);
         crate::expand::set_kind(format!("初項 {name}_{k}（座標を使う）"));
         Plot::Multi(Vec::new())
@@ -1360,6 +1362,15 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     }
     if let Some(p) = crate::claim::subset_row(source, params) {
         return p;
+    }
+    // ほかの行が決めた集合の A = ∅ は、定義のやり直しでなく主張（文書 33 の TI11）
+    if let Some(name) = source.trim().strip_suffix("=∅").map(str::trim) {
+        let name = crate::expand::set_def_name(name);
+        if crate::expand::set_def_written(&name).is_some_and(|s| s != crate::parser::SetE::Empty) {
+            if let Some(p) = crate::judge::statement_row(&format!("¬(@exists(t∈{}) t∈{0})", crate::views::written(&name)), params) {
+                return p;
+            }
+        }
     }
     // 境界・縁の上の積分の向きの矢印（文書 11 の BD7）。中の ∈・∂ は積分の範囲なので、論理式の道より先に受ける
     if source.trim_start().starts_with("@orient(") {
@@ -4415,6 +4426,15 @@ fn split_vector_relations(chains: Vec<crate::parser::Chain>) -> Result<Vec<crate
             continue;
         }
         let len = |e: &Expr| if let Expr::Tuple(items) = e { items.len() } else { 0 };
+        // 2 変数の関数の勾配 ∇E(x, y) は 3 つ目の成分が 0 なので、相手が平面のベクトルなら 2 つの成分で比べる（文書 33 の TI10）
+        let short = chain.exprs.iter().map(len).filter(|n| *n > 0).min().unwrap_or(0);
+        let flat = |e: &Expr| matches!(e, Expr::Tuple(v) if v[short..].iter().all(|c| matches!(c, Expr::Num(z) if *z == 0.0)));
+        let chain = if chain.exprs.iter().all(|e| len(e) == 0 || flat(e)) {
+            let cut = |e| if let Expr::Tuple(mut v) = e { v.truncate(short); Expr::Tuple(v) } else { e };
+            crate::parser::Chain { exprs: chain.exprs.into_iter().map(cut).collect(), ..chain }
+        } else {
+            chain
+        };
         let n = chain.exprs.iter().map(len).max().unwrap_or(0);
         // 相手がベクトルのときの 0 は、零ベクトル（Ax = 0・x ≥ 0。文書 30 の NX2）
         let zero = Expr::Tuple(vec![Expr::Num(0.0); n]);
@@ -4879,6 +4899,13 @@ fn sequence_line(source: &str, params: &Params, space: &Space) -> Result<Option<
     let first = crate::expand::sequence_start(&head, params);
     let from = (lo.ceil() as i64).max(first);
     let to = hi.floor() as i64;
+    // 項が点の漸化式 p_{n+1} = A p_n は、初めの 100 項を順に結んだ軌道（文書 33 の TI10）
+    if let Some(points) = crate::expand::sequence_vectors(&head, first, VECTOR_TERMS, params) {
+        let shown = if points[0].len() == 2 { "平面" } else { "空間" };
+        crate::expand::mark_def_line(name, Some(format!("数列の軌道（{shown}の点。番号 {first}〜{}）", first + points.len() as i64 - 1)));
+        let points = points.iter().map(|p| [p[0], p[1], p.get(2).copied().unwrap_or(0.0)]).collect();
+        return Ok(Some(Plot::Points { points, line: true, sequence: None }));
+    }
     // 座標を使う漸化式だけの行（ほかの行がこの数列を使っていない）は、脱出時間の図 escape(z_0, 100) を描く（文書 21 の D13）。
     // 表示範囲によらないように、初めの 3 項で座標を使うかを見る
     if matches!(crate::expand::sequence_terms(&head, first, first.saturating_add(2), params), Ok(None)) {
@@ -4923,6 +4950,9 @@ fn auto_escape(name: &str, first: i64, params: &Params, space: &Space) -> Option
     });
     Some(plot)
 }
+
+/// 点の漸化式の行が描く項の数
+const VECTOR_TERMS: usize = 101;
 
 /// D13 の自動の脱出時間の図の回数（`escape(z_0, 100)` と同じ）
 const AUTO_ESCAPE_STEPS: u32 = 100;
@@ -6281,8 +6311,26 @@ fn system(chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> 
         }
         return Err(format!("等式が多すぎます（{MAX_EQUATIONS} 本まで）"));
     }
+    // 多すぎる不等式は、端を含むもの・含まないものごとに、差の最大 ≤ 0（< 0）の 1 本にまとめる（文書 33 の TI10）
     if rels.len() - m > MAX_INEQUALITIES {
-        return Err(format!("不等式は {MAX_INEQUALITIES} 本までにしてください"));
+        let (equal, rest): (Vec<_>, Vec<_>) = rels.into_iter().partition(|r| r.1 == Rel::Eq);
+        rels = equal;
+        for strict in [false, true] {
+            let mut sides: Vec<Expr> = Vec::new();
+            for (l, r, rr) in rest.iter().filter(|r| matches!(r.1, Rel::Lt | Rel::Gt) == strict) {
+                let g = if matches!(r, Rel::Lt | Rel::Le) { crate::diff::sub(l.clone(), rr.clone()) } else { crate::diff::sub(rr.clone(), l.clone()) };
+                // 数だけで成り立つ条件は要らない
+                match crate::expand::numbers(std::slice::from_ref(&g), &Params::new()) {
+                    Some(v) if v[0] < 0.0 || !strict && v[0] == 0.0 => {}
+                    _ => sides.push(g),
+                }
+            }
+            let max = |a, b| Expr::Call(crate::functions::Func::Max, vec![a, b]);
+            while sides.len() > 1 {
+                sides = sides.chunks(2).map(|p| if let [a, b] = p { max(a.clone(), b.clone()) } else { p[0].clone() }).collect();
+            }
+            rels.extend(sides.pop().map(|g| (g, if strict { Rel::Lt } else { Rel::Le }, Expr::Num(0.0))));
+        }
     }
     let ranged = space.ranged();
     for (l, _, r) in &rels {
@@ -6335,6 +6383,7 @@ fn hidden_only_relations(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &
     let consts = space.with_hidden(params);
     let mut out = Vec::with_capacity(rels.len());
     let mut any_shown = false;
+    let beside = rels.iter().any(|(l, _, r)| uses_coord(l) || uses_coord(r));
     for (l, rel, r) in rels {
         if uses_shown(&l, &r) {
             any_shown = true;
@@ -6342,10 +6391,19 @@ fn hidden_only_relations(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &
             continue;
         }
         if !uses_coord(&l) && !uses_coord(&r) {
-            return Err(match l {
-                Expr::Var(name) if coord_index(&name).is_none() => "パラメータの定義は、1 行に 1 つだけ書いてください".into(),
+            let refused = match &l {
+                Expr::Var(name) if coord_index(name).is_none() => "パラメータの定義は、1 行に 1 つだけ書いてください".into(),
                 _ => shown_err(),
-            });
+            };
+            // 座標の関係と並ぶ、スライダーと数だけの不等式（漸化式の初めの項の |z_0| ≤ 2）は、全体で成り立つかどうかの条件
+            let known = |e: &Expr| {
+                let mut vars = Vec::new();
+                e.collect_vars(&mut vars);
+                vars.iter().all(|v| params.contains_key(v))
+            };
+            if rel == Rel::Eq || !beside || !known(&l) || !known(&r) {
+                return Err(refused);
+            }
         }
         let (a, b) = match &rot {
             Some(m) => (rotate_coords(&l, m, space), rotate_coords(&r, m, space)),
@@ -7654,8 +7712,22 @@ fn real_by_construction(e: &Expr, params: &Params, space: &Space) -> bool {
         Expr::Bin(_, a, b) => r(a) && r(b),
         Expr::Call(Func::Abs | Func::Re | Func::Im | Func::Arg, _) => true,
         Expr::Call(Func::Guard, args) => args.first().is_some_and(r),
+        Expr::Call(Func::Piece, args) => piece_values(args).is_some_and(|v| v.into_iter().all(r)),
         _ => false,
     }
+}
+
+/// 場合分け [`crate::functions::Func::Piece`] の引数 [条件の数 k, 厳密の印, 余裕 k 個, 値, …] のうち、値だけ
+fn piece_values(args: &[Expr]) -> Option<Vec<&Expr>> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let Expr::Num(k) = args[i] else { return None };
+        i += k as usize + 2;
+        out.push(args.get(i)?);
+        i += 1;
+    }
+    Some(out)
 }
 
 /// 式が虚数単位 i を使っているか
