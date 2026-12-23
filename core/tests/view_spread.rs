@@ -150,6 +150,10 @@ fn values_of_data() {
     near(v("{mean}( ⦃b_(n)∣1<=n<=2⦄ )"), 0.75, 1e-15);
     // 1 ≤ k ≤ 9 の平方
     near(v("{median}( ⦃k^(2)∣(k∈ℤ)∧(1<=k<=9)⦄ )"), 25.0, 0.0);
+    // 並びから作った並び 1, 4, 16, 64（前の作りでは分散が黙って 0）
+    near(v("{median}(L^(2))"), 10.0, 1e-13);
+    near(v("{mean}(2L+1)"), 8.5, 1e-13);
+    near(v("{var}(2M)"), 16.0, 1e-13);
     near(v("{ecdf}(L,2)"), 0.5, 0.0);
     near(v("{ecdf}([0.1,0.2,0.3],0.1+0.2)"), 1.0, 0.0);
     near(v("{ecdf}(L,0.99)"), 0.0, 0.0);
@@ -234,6 +238,7 @@ fn mistakes_are_told() {
         ("y={median}(q)", "q"),
         ("y={median}(ln(X))", "値の無い標本"),
         ("y={median}((X,X))", "成分ごと"),
+        ("y={median}(L+X)", "成分ごと"),
     ] {
         let got = e(row);
         assert!(got.contains(words), "{row}: {got}");
@@ -344,6 +349,11 @@ fn several_side_by_side() {
     let s = Sheet::new(&rows).set("show", "smooth").scene(5);
     assert_eq!(s.fills.len(), 2);
     assert!(notes(&s).contains("L: データ 3 個") && notes(&s).contains("A: データ 2 個"), "{}", notes(&s));
+    // 作った式の成分・分位を比べる図も混ぜられる
+    let s = Sheet::new(&["X∼N(0,1)", "L=[1,2,4]", "(2X,L)"]).set("show", "qq").scene(2);
+    assert_eq!((s.points[0].len(), s.kind.contains("標本 1,000 個・データ 3 個")), (3, true), "{}", s.kind);
+    let s = Sheet::new(&["L=[1,2,4]", "(L,L^(2))"]).set("show", "box").scene(1);
+    assert_eq!(s.labels.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["L", "L²"]);
     // 選ばなければ、組は今までどおり散布図
     assert_eq!(Sheet::new(&["X,Y∼N(0,1)", "(X,Y)"]).scene(1).points[0].name, "標本");
 }

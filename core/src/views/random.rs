@@ -632,7 +632,19 @@ fn reading<T>(which: Which, f: impl FnOnce() -> T) -> T {
 
 /// 標本の全部で読む間だけ `f` を行う
 pub(super) fn all<T>(f: impl FnOnce() -> T) -> T {
-    reading(Which::All, f)
+    // 中の P・E を、行の見積もりに数えない（[`inner`] と同じ）
+    let kept = ESTIMATES.with(|e| e.borrow_mut().take());
+    let out = reading(Which::All, f);
+    ESTIMATES.with(|e| *e.borrow_mut() = kept);
+    out
+}
+
+/// 式に、乱数の名前が書いてあるか
+pub(super) fn named_in(e: &Expr) -> bool {
+    let mut vars = Vec::new();
+    e.collect_vars(&mut vars);
+    let defs = current_defs();
+    vars.iter().any(|v| random_claim(&defs.views, v))
 }
 
 /// 種（0 以上の整数にする）

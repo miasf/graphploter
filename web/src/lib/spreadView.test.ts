@@ -64,6 +64,17 @@ else {
     })
   }
 
+  // 乱数とデータの組は、選ぶ前（誤りの行）も後も spread の欄。乱数だけの組は random
+  {
+    const pair = String.raw`\left(X,L\right)`
+    const shown = (item: object) => (['random', 'spread'] as const).filter((f) => hasFeature(item as PlotItem, f))
+    check(shown({ latex: pair, error: '誤り', kind: '', scene: null }), ['spread'], '選ぶ前の組')
+    for (const [latex, feature] of [[pair, 'spread'], [String.raw`\left(X,Y\right)`, 'random']]) {
+      const got = draw([rows[0], rows[1], rows[5], latex], 3, { show: 'violin' })
+      check(shown({ latex, view: { show: 'violin' }, ...got }), [feature], `${latex} の ⚙`)
+    }
+  }
+
   // 3. どの見せ方も、乱数・並び・組で描ける
   for (const [show] of SPREAD_SHOWS) {
     for (const [k, latex] of [String.raw`\left(X,L\right)`, String.raw`X`, 'L', String.raw`\left(L,A\right)`].entries()) {

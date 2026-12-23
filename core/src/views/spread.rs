@@ -175,6 +175,8 @@ fn listed(x: &mut Expander, e: &Expr) -> Result<Option<Vec<f64>>, String> {
         Ok(Val::S(Expr::List(items, ..))) => items,
         // 式の中の波括弧 {1, 2, 5} は丸括弧で届く。集合なので、同じ値は 1 つ
         Ok(Val::S(Expr::Tuple(items))) => return numbers(x, &items).map(|v| v.map(once)),
+        // 並びの入った式 L²・2L + 1 は、番号ごとの値の並び
+        Ok(Val::S(e)) if crate::equation::first_list(&e).is_some() => crate::equation::expand_lists(&[e])?.into_iter().flatten().collect(),
         _ => return Ok(None),
     };
     numbers(x, &items)
@@ -233,7 +235,7 @@ fn source(x: &mut Expander, e: &Expr, what: &str) -> Result<Source, String> {
         return Ok(Source::Data(v));
     }
     let part = random::inner(x, &[e])?.remove(0);
-    if matches!(part, Expr::Tuple(_) | Expr::List(..)) {
+    if matches!(part, Expr::Tuple(_)) || crate::equation::first_list(&part).is_some() {
         return Err(format!("{what} の相手は、数 1 つの量にしてください（点の組や、乱数を並べたものでなく、成分ごとに書く）"));
     }
     if !random::random(&part) {
@@ -385,6 +387,7 @@ pub(super) fn data_moment(x: &mut Expander, args: &[Expr], var: bool) -> Result<
     let [e] = args else { return Ok(None) };
     let data = match e {
         Expr::Tuple(_) => None,
+        e if random::named_in(e) => None,
         e => random::all(|| listed(x, e))?,
     };
     Ok(data.map(|v| {
@@ -829,10 +832,17 @@ const TERMS: f64 = 100.0;
 pub fn row(row: &Row) -> Result<Shaped, String> {
     let Some(show) = asked(row.settings) else { return Ok(Shaped::No) };
     let defs = current_defs();
-    if row.source.contains(['∼', '⇔', '≤', '<', '>']) && !row.source.contains('⦃') || random::mentions(row.source, &defs.views) {
+    if row.source.contains(['∼', '⇔', '≤', '<', '>']) && !row.source.contains('⦃') {
         return Ok(Shaped::No);
     }
     let mut x = Expander::new(&defs, row.params);
+    if random::mentions(row.source, &defs.views) {
+        // 乱数だけの組は random.rs の行（⚙ の欄が違う）。データの混ざった組 (X, L) だけをここで
+        return match pair(&mut x, row.source, &defs.views)? {
+            Some(items) if items.iter().any(|i| !i.drawn) => finish(row, show, None, items),
+            _ => Ok(Shaped::No),
+        };
+    }
     let (name, text) = match row.source.split_once('=').filter(|(l, _)| !l.contains(['⦃', '[', '∣']) && (!l.contains('(') || l.contains("_("))) {
         Some((l, r)) => (Some(super::unwritten(l)), r.trim()),
         None => (None, row.source),

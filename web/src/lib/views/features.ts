@@ -43,7 +43,8 @@ export function isSequenceRow(item: Row): boolean {
 /** 分布の見せ方を選べる、乱数の入らない行か: 数の並び・有限集合・数列・その組（選んだ後の誤りの行も、選び直せるように） */
 function isDataRow(item: Row): boolean {
   if (item.scene?.feature === 'spread') return true
-  if (item.error) return isSpreadShow(item.view?.show) && !item.latex.includes('\\sim')
+  // 選ぶ前は誤りの組 (X, L) にも出す
+  if (item.error) return (isSpreadShow(item.view?.show) || isDataLatex(item.latex)) && !item.latex.includes('\\sim')
   if (item.scene?.feature === 'random') return false
   const kind = item.kind ?? ''
   // 数 2 つのスライダーの点 (A, B) は、並びの組ではない
