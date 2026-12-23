@@ -65,6 +65,7 @@ pub(super) const KINDS: &[Kind] = &[
     Kind { label: "数列", example: "a", used: surely_indexed, sure: never, strict: false, take: coordinates },
     Kind { label: "集合", example: "[0, 1]", used: set_place, sure: set_place, strict: true, take: set },
     Kind { label: POINT, example: "(1, 2)", used: pointed, sure: surely_pointed, strict: true, take: point },
+    Kind { label: "集合", example: "[0, 1]", used: either, sure: never, strict: false, take: set },
     Kind { label: "集合", example: "[0, 1]", used: counted, sure: never, strict: false, take: set_or_number },
 ];
 
@@ -205,17 +206,27 @@ fn set_place(body: &Scan, s: &str) -> bool {
             || op(after)
             || matches!(before, Some(Tok::Sym('∈' | '∉' | '∂' | '∁' | '⊂' | '⊆' | '⊊' | '⊃' | '⊇' | '⊋')))
             || matches!(after, Some(Tok::Sym('∋' | 'ᶜ' | '⊂' | '⊆' | '⊊' | '⊃' | '⊇' | '⊋')))
-            || after == Some(&Tok::Caret) && match body.tok(k + 3) {
-                Some(Tok::Sym('°')) => true,
-                Some(Tok::Var(c)) => c == "c" && body.tok(k + 4) == Some(&Tok::RParen),
-                _ => false,
-            }
             || matches!((before, after), (Some(Tok::LBracket), Some(Tok::RBracket))) && matches!(head, Some(Tok::Var(_) | Tok::RParen))
             || matches!((before, after), (Some(Tok::LParen), Some(Tok::RParen)))
                 && match head {
-                    Some(Tok::Func(f)) => *f == crate::functions::Func::Conj,
-                    Some(Tok::Var(m)) => matches!(m.as_str(), "lambda" | "mu" | "count"),
+                    Some(Tok::Var(m)) => m == "count",
                     Some(Tok::Op(o)) => matches!(o.as_str(), "cl" | "interior" | "ext" | "supof" | "infof" | "maxof" | "minof" | "ub" | "lb" | "maximal" | "minimal"),
+                    _ => false,
+                }
+    })
+}
+
+/// 数にも集合にも読める所に使われているか: 閉包と共役 `conj(S)`・測度と積 `λ(S)`・補集合と累乗 `S^(c)`・内部と度 `S^(°)`
+fn either(body: &Scan, s: &str) -> bool {
+    body.uses(s).any(|k| {
+        let alone = k > 1 && body.tok(k - 1) == Some(&Tok::LParen) && body.tok(k + 1) == Some(&Tok::RParen);
+        let head = alone.then(|| body.tok(k - 2)).flatten();
+        matches!(head, Some(Tok::Func(crate::functions::Func::Conj)))
+            || matches!(head, Some(Tok::Var(m)) if m == "lambda" || m == "mu")
+            || body.tok(k + 1) == Some(&Tok::Caret)
+                && match body.tok(k + 3) {
+                    Some(Tok::Sym('°')) => true,
+                    Some(Tok::Var(c)) => c == "c" && body.tok(k + 4) == Some(&Tok::RParen),
                     _ => false,
                 }
     })

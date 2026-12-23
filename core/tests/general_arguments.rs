@@ -133,6 +133,11 @@ fn a_general_definition_says_what_it_takes() {
         let k = kind(row);
         assert!(k.contains(takes) && !k.contains(not), "{row}: {k}");
     }
+    // 共役・累乗・度・積にも読めるもの（渡したものが集合のときだけ、集合と読む）
+    for row in ["k(z)= conj(z)^(2)", "k(x)=x^(c)", "k(x)=x^(°)", "k(x)={lambda}(x)"] {
+        let s = s.clone().slider("c", 2.0).slider("lambda", 2.0).def(row);
+        assert!(!s.read(row).unwrap_or_default().contains("渡して"), "{row}");
+    }
     // 積に読める a(x+1) は、今までどおり 2 変数の関数
     assert!(!kind("p(a,x)=a(x+1)").contains("渡して"));
 }
