@@ -146,6 +146,8 @@ fn polynomial(e: &Expr, var: &str, (lo, hi): (f64, f64), params: &Params) -> Opt
 
 /// 等分した点での最小の節の名前。[`sampled`] が作る `@#sweep_min(a, lo, hi, n, 正確か) F` を、命令列（[`crate::eval`]）が 1 つの命令 [`SweepMin`] にする
 pub(crate) const OP: &str = "#sweep_min";
+/// [`OP`] の節の 4 つ目の引数がこれなら、最小でなく「F ≤ 0 になる a のうち、いちばん大きいもの」（無ければ値なし。文書 32 の BA1）
+pub(crate) const LAST: f64 = 2.0;
 
 /// a を `n` 等分した点で $\min_a e$ を求める節（[`SweepMin`]。式の形では書けないので、命令列が点ごとに計算する）。
 /// `exact` は、e が a について 2 次以下で `n` = 2（放物線が元の式そのもの）のとき
@@ -175,6 +177,8 @@ pub struct SweepMin {
     dips: bool,
     /// $\partial^2 F / \partial a^2$（変数は [`SweepMin::body`] と同じ）。頂点を使う近似のときだけ
     curv: Option<Program>,
+    /// 最小でなく、F ≤ 0 になるいちばん大きい a を求める（[`LAST`]）
+    last: bool,
 }
 
 /// 区間演算で a の区間を分ける細かさ（等分の数 n がこれより小さいとき。下限を確かめるときだけ）
@@ -199,7 +203,43 @@ impl SweepMin {
             crate::diff::diff_n(body, var, 2).ok().and_then(|d| Program::compile_with(&d, &vars, params).ok())
         };
         let dips = exact || curv.is_some();
-        Ok(SweepMin { body: generic, slices, lo, hi, n, exact, dips, curv })
+        Ok(SweepMin { body: generic, slices, lo, hi, n, exact, dips, curv, last: false })
+    }
+
+    /// F ≤ 0 になるいちばん大きい a を求める命令にする
+    pub(crate) fn with_last(self, last: bool) -> SweepMin {
+        SweepMin { last, ..self }
+    }
+
+    /// 等分点で F ≤ 0 のいちばん大きい所を見つけ、次の等分点（F > 0）との間を二分法で詰める
+    fn eval_last(&self, cols: &[&[f64]], dst: &mut [f64]) {
+        let len = dst.len();
+        let mut cur = vec![0.0; len];
+        let mut found: Vec<Option<usize>> = vec![None; len];
+        for (k, slice) in self.slices.iter().enumerate() {
+            slice.eval_batch_real(cols, &mut cur);
+            for p in 0..len {
+                if cur[p] <= 0.0 {
+                    found[p] = Some(k);
+                }
+            }
+        }
+        let mut good: Vec<f64> = found.iter().map(|k| k.map_or(f64::NAN, |k| self.at(k))).collect();
+        let mut bad: Vec<f64> = found.iter().map(|k| k.map_or(f64::NAN, |k| self.at((k + 1).min(self.n)))).collect();
+        for _ in 0..50 {
+            let mid: Vec<f64> = good.iter().zip(&bad).map(|(a, b)| 0.5 * (a + b)).collect();
+            let mut inputs = cols.to_vec();
+            inputs.push(&mid);
+            self.body.eval_batch_real(&inputs, &mut cur);
+            for p in 0..len {
+                if cur[p] <= 0.0 {
+                    good[p] = mid[p];
+                } else {
+                    bad[p] = mid[p];
+                }
+            }
+        }
+        dst.copy_from_slice(&good);
     }
 
     /// 中身で使ったパラメータ
@@ -214,6 +254,9 @@ impl SweepMin {
 
     /// `cols` は座標の列（[`SweepMin::body`] の a 以外の変数の順）。結果は `dst`（同じ長さ）
     pub(crate) fn eval(&self, cols: &[&[f64]], dst: &mut [f64]) {
+        if self.last {
+            return self.eval_last(cols, dst);
+        }
         let len = dst.len();
         let (mut f0, mut f1, mut cur) = (vec![f64::NAN; len], vec![f64::NAN; len], vec![0.0; len]);
         dst.fill(f64::NAN);
@@ -281,6 +324,9 @@ impl SweepMin {
     ///   $c = h^2 \partial^2 F / \partial a^2(\xi) \le h^2 K$）ので、下限は $K h^2 / 2$ 下げる（K は 2 階微分の上限。0 以上）
     pub(crate) fn interval(&self, boxes: &[crate::interval::Interval]) -> Option<crate::interval::Interval> {
         use crate::interval::{Interval, Range};
+        if self.last {
+            return None;
+        }
         let (lo, hi) = (self.lo, self.hi);
         let mut all = boxes.to_vec();
         all.push(Interval::new(lo, hi));

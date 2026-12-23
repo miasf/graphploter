@@ -145,6 +145,13 @@ pub enum Func {
     /// 番号で引く乱数（文書 25 の FV1。種・名前・番号・標本の番号から直に決まる値。中身と引数は [`crate::views::random`]）。
     /// 利用者は名前で呼べない（乱数の名前 `X_(k)` を展開して作る）。GPU では描かず、CPU で計算する
     RandAt,
+    /// 値としての ∧・∨・⊕・¬・⇒（文書 32 の BA1。0・1 のほかの数では値なし）。利用者は名前で呼べない（`x∧y` を
+    /// [`crate::value_logic`] が書き直して作る）
+    BAnd,
+    BOr,
+    BXor,
+    BNot,
+    BImp,
     /// 行列の特異値・スペクトル半径（文書 30 の DF4。引数は求める値の番号・大きさ・成分。中身は [`crate::views::subspaces::values`]）。
     /// 利用者は名前で呼べない（$\sigma_{\min}(M)$ などを展開して作る）。GPU では描かず、CPU で計算する
     MatVal,
@@ -281,6 +288,11 @@ const TABLE: &[(Func, &[&str], &[usize])] = &[
     (Func::Guard, &[], &[2]),
     (Func::RandAt, &[], &[]),
     (Func::MatVal, &[], &[]),
+    (Func::BAnd, &[], &[2]),
+    (Func::BOr, &[], &[2]),
+    (Func::BXor, &[], &[2]),
+    (Func::BNot, &[], &[1]),
+    (Func::BImp, &[], &[2]),
 ];
 
 impl Func {
@@ -508,6 +520,10 @@ impl Func {
             (Func::RandAt, 7) => crate::views::random::rand_at(x),
             (Func::MatVal, n) if n > 3 => crate::views::subspaces::values::at_complex(x),
             (Func::Guard, 2) => if x[1].re >= 0.0 { x[0] } else { nan },
+            (Func::BAnd | Func::BOr | Func::BXor | Func::BImp, 2) | (Func::BNot, 1) => {
+                let bits: Vec<f64> = x.iter().map(|z| if z.im == 0.0 { z.re } else { f64::NAN }).collect();
+                r(crate::value_logic::value(self, &bits))
+            }
             (Func::Piece, n) => match piece_index(n, |i| x[i].re) {
                 Some(i) => x[i],
                 None => nan,

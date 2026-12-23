@@ -723,6 +723,14 @@ pub fn members(point: &Expr, cond: &Formula, params: &Params) -> Option<Members>
         return None;
     }
     let factors = factors(&carrier, params)?;
+    // 値としての ∧・∨・⊕・¬ を使う条件は、要素から少しでも離れると値が無いので、分数で正確に調べる（文書 32 の BA1）
+    if crate::value_logic::finite::uses_logic(&cond, params) {
+        let total = factors.iter().fold(1usize, |acc, f| acc.saturating_mul(f.len()));
+        let set = SetE::Builder { point: point.clone(), cond: Box::new(Formula::And(vec![Formula::In(point.clone(), carrier.clone()), cond.clone()])) };
+        if let Some(inside) = crate::value_logic::finite::listed(&set, params) {
+            return Some(Members { inside, edges: 0, checked: total, total, lists: factors.iter().flat_map(|f| (0..f.first().map_or(0, Vec::len)).map(|d| { let mut v: Vec<f64> = Vec::new(); f.iter().for_each(|e| if !v.contains(&e[d]) { v.push(e[d]) }); v }).collect::<Vec<_>>()).collect() });
+        }
+    }
     if factors.iter().any(Vec::is_empty) || factors.iter().map(|f| f[0].len()).sum::<usize>() != vars.len() {
         return None;
     }

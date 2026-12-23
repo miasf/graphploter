@@ -9,9 +9,15 @@
 //! - 結果は機械・`HashMap` の順番に依らないこと（同じ入力なら、いつでも同じ数）
 
 pub mod bins;
+pub mod bdd;
 pub mod cheb;
 pub mod closure;
+pub mod congruence;
+pub mod cube;
 pub mod dist;
+pub mod edge_bits;
+pub mod finite_algebra;
+pub mod kripke;
 pub mod lattice;
 pub mod lsq;
 pub mod markov;
@@ -21,7 +27,12 @@ pub mod pde1;
 pub mod pde2;
 pub mod plane;
 pub mod plane_transform;
+pub mod poset;
 pub mod rng;
-pub mod spread;
 pub mod spline;
+pub mod spread;
 pub mod timefreq;
+pub mod tnorm;
+pub mod transition;
+pub mod walsh;
+pub mod waveform;

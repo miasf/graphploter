@@ -21,8 +21,8 @@
 
 | ステップ | 状態 | 記録 |
 |---|---|---|
-| BA0 目標の表と、空のファイル | まだ | |
-| BA1 値としての $\land,\lor,\oplus,\lnot$ と、足りない書き方 | まだ | |
+| BA0 目標の表と、空のファイル | 済み（2026-12-23） | 下の「記録」。対 94 組のうち、始めに通ったのは 4 組 |
+| BA1 値としての $\land,\lor,\oplus,\lnot$ と、足りない書き方 | 済み（2026-12-23） | BA1 の対 36 組が全部通る（表の全体は 44 / 98）。足りない口は記録に |
 | BA2 代数の行・指定値・妥当 | まだ | |
 | BA3 立方体とブール微分 | まだ | |
 | BA4 スペクトルと実数への拡張 | まだ | |
@@ -38,6 +38,71 @@
 ### 記録
 
 （各ステップの担当が、自分の名前の節をここに足す。作ったもの・計画との違い・足りない口・測った数・手元で見る式）
+
+#### BA0
+
+- **対の表** `core/tests/data/boolean.tsv`: 94 組（偽・値なしが 24）。画面と同じ変換で計算エンジンの文にしたものが `boolean.txt`（新しく打った行の文と、保存した行の文の両方）。
+  作り直しは `web/` で `BOOLEAN_WRITE=1 npm test -- booleanTable`、答え合わせは `core/tests/boolean_pairs.rs`（1 組だけ見るのは `BOOLEAN_ROW=8`）
+- 見張り方は「通った数」でなく、1 行ずつの欄「通る・まだ」にした: 並べて進める担当が同じ数を書き換えてぶつからず、どの組が落ちたかも分かる。通るようになったら、自分の行を「通る」に直す
+- 真理値の全部を 1 つの数で比べる書き方: $\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)$（値が 1 の点の番号の 2 のべきの和）
+- 絵の比べ方は `common/sets.rs` の `Shape`（点・線の端・○・●・長さ・面積）。`common/view.rs` の `Sheet` は機能の絵だけで、今までの道の絵と比べられないため
+- 計画との違い:
+  - `VIEWS` の行の空の関数は `No` でなく「cube は準備中です」の誤りを返す（`No` だと「1 行にそれだけを書いてください」という間違った案内になる）
+  - 新しい機能の `SHAPES`・`CLAIMS` は、どれも一般の定義（`general`）のすぐ後・表の頭に置いた（代数の行 $K=(\dots)$ を、集合・商の行より先に見るため）
+  - 打った字を立体の名前に変える表（`TYPED_VIEW_NAMES`）は、`READY_FEATURES` の機能だけにした（まだ動かない cube・walsh などを打ったとき、文字の積のまま）
+  - サンプルのファイル `valueLogic.ts`（BA1）も足した
+- キーのまとまり: 頁「ブール関数」（ブール関数・スペクトル・状態・波形・辺と情報）と「束と代数」（代数・束・集合の代数・多値・様相）。命令のキーだけ入れてある。記号のキーは各担当が自分のまとまりに足す
+
+#### BA1
+
+- **計算エンジン** `core/src/value_logic.rs` と `value_logic/`: `rewrite.rs`（行を読む前に、値どうしの $\land,\lor,\oplus,\lnot,\Rightarrow$ を関数の呼び出しへ書き直す）・`vectors.rs`（$\{0,1\}^n$ の元の成分）・
+  `finite.rs`（有限の範囲の ∀・∃ を分数で全部の組）・`draw.rs`（0・1 の点の絵）・`extent.rs`（条件に座標の入った最大・最小）。入口は `Defs::parse` の頭・`compile_row` の頭・厳密値の入口の 3 か所
+- **1 章の 36 番**（黙って 0 の平面）を最初に直した。関数の式の全体が 0・1 の演算なら $f|_{x=0}\oplus f|_{x=1}$、ほかの式と混ざれば誤り、定義の行が読めなければ誤り。
+  再発を防ぐテストは `core/tests/bool_values.rs` の `derivative_is_not_a_zero_plane`
+- **対**: BA1 の 36 組（元の 32 組と、足した 95〜98 番）が全部通る。後のステップの組も 83・85・88・94 番が先に通った。表の全体は 44 / 98
+- **テスト**: `core/tests/bool_values.rs`（11 個。新しい行・保存した行の両方、同名のスライダー・空・端の開閉・今までの読み・GLSL が 1 通り）、`exact_boolean.rs` の `ba1_…`、`web/src/lib/latexBoolean.test.ts`
+- **今までの行**: サンプルとテストの式 6529 行の `row_digest` を変更の前後で比べた。サンプルの行に違いは無い。
+  違ったのはテストの式の 3 行だけで、$3\oplus5$（下の「計画との違い」）・誤りの文の言い回し 1 行・時間で切る行 1 行。ほかの 154 行は、同じ版でも流すたびに標本の数が変わるので、種類の文だけを見た
+- **直した前からの誤り**: 有限集合の $\sup\{1,2,3,6\}$ が表示の範囲の外の元を見落として 3／入れ子の個数 $\#\{\dots\}$ が 0／$y=\sup\{t\in\{0,1,2\}\mid t\le x\}$ が水平な線／
+  保存した行の $(x,y)\in\{0,1\}^2$ を開いた区間と読む／新しい行の $\sum_{a\in\{0,1\}}$ が誤り
+- **計画との違い**:
+  - $\bigoplus$ は新しい命令でなく、$\operatorname{mod}(\sum,2)$ に書き直す（中身が 0・1 でなければ値なし）
+  - GPU の命令は足さず、今ある命令の式に直す（$x\land y$ は $xy$ に、0・1 でなければ値なしになる項を足したもの）。区間の計算もそのまま通る
+  - 有限の範囲の文は `judge.rs` を変えず、別のファイルで調べる。値の演算・$\gcd$ を使う文は先に、ほかの文は今までの判定が「決められません」のときだけ
+  - コミットは「前半・後半」でなく「計算エンジンと変換」「キー・サンプル・記録」に分けた。書き方の読みと値の演算が、同じ書き直しの中で絡むため
+  - $3\oplus5$ は前は誤り、今は値なしと案内（テストを 1 行直した）
+- **足りない口**:
+  - 写像の宣言だけの行 $f\colon\{0,1\}^n\to\{0,1\}$（式が無い）は読めない。$x\mapsto\dots$ と 1 つの文字の写像は、値の演算の関数にしない
+  - $\operatorname{Inf}_x(f)=\frac12$ が、関数の列の定義と読まれる（BA3）
+  - 名前の無い 2 成分の写像 $(x,y)\mapsto(x\oplus y,x)$ は点が出ない（BA8）
+  - 条件に座標の入った $\max$ は、不等式を「かつ」でつないだ条件だけ。$[a,b]$ を 64 等分して探すので、それより細い区間は見落とすことがある
+  - $x\land y$ と、0・1 に限らない座標を混ぜた行（$(x\land y)+z=1$）は誤り
+- **測った数**: `row_digest` 6529 行は 96 秒（前は 104 秒の回もあり、差は揺れの中）。0・1 の点の行は 5〜30 ms、条件に座標の入った最大の曲線は約 100 ms
+- **画面**: 2 個のサンプル・打った行 13 個・幅 390 を確かめた。長押しの候補（幅 320・390・1280 と横向き）は、はみ出し 0 個
+- **手元で見る式**: $f(x,y)=x\land y$ と $z=\frac{\partial f}{\partial x}$（奥の 2 点が 1）／$x\oplus y=1$（2 点）／$y=\max\{t\in[0,1]\mid t^2\le x\}$／$\bigoplus_{b\in\{0,1\}^2}f(b)$（1）／$0.3\land0.8$（値なしと案内）
+
+#### BA2
+
+#### BA3
+
+#### BA4
+
+#### BA5
+
+#### BA6
+
+#### BA7
+
+#### BA8
+
+#### BA9
+
+#### BA10
+
+#### BA11
+
+#### BA12
+
 
 ## 1. 今の動き（2026-12-23、公開版 8388bb5c）
 
@@ -177,7 +242,7 @@ $K\models\varphi$ は、定義の形 $\forall x\in B\ ([\![\varphi]\!]_K\in E)$ 
 |---|---|---|
 | `core/src/value_logic.rs` | $\land,\lor,\oplus,\lnot$ を値の演算へ読む（論理の記号が無い行は、文字を見ただけで返す） | BA1 |
 | `core/src/algebra.rs`・`algebra/{read,table,eval,laws}.rs` | 代数の行を読む・番号の表・式の値・法則 | BA2 |
-| `core/fieldnum/src/{finite_algebra,cube,walsh,order,congruence,tnorm,transition,waveform,bdd,kripke,edge_bits}.rs` | 計算の芯（式を知らない純粋な関数） | 各ステップ |
+| `core/fieldnum/src/{finite_algebra,cube,walsh,poset,congruence,tnorm,transition,waveform,bdd,kripke,edge_bits}.rs` | 計算の芯（式を知らない純粋な関数） | 各ステップ |
 | `core/src/views/{algebra,cube,walsh,order,set_algebra,fuzzy,transitions,waveform,modal,edge_bits}.rs` | 行を見つけて絵にする | 各ステップ |
 | `core/tests/bool_<機能>.rs`・`core/tests/data/boolean.tsv` | テストと、対の表 | 全部 |
 | `web/src/lib/views/<機能>Settings.svelte`・`web/src/lib/samples/views/<機能>.ts` | ⚙ とサンプル | 各ステップ |
@@ -400,7 +465,7 @@ BA3・BA4・BA8 は BA2 を待たずに始められる。組 1 の 6 本は触�
 
 ### BA5 束・補元・含意
 
-**担当 B**。`views/order.rs`・`fieldnum/order.rs`・`tests/bool_order.rs` ほか。
+**担当 B**。`views/order.rs`・`fieldnum/poset.rs`・`tests/bool_order.rs` ほか。
 
 - 代数の行の絵にハッセ図（`diagram.rs` の `hasse`・`covers` を使う。新しい並べ方は作らない）。2 つの元を押すと $\land$・$\lor$ への道、原子・補元の組・$\{z\mid a\land z\le b\}$ の色
 - 半順序だけからも作れる: $x\land y$ = 最大の下界、$x\lor y$ = 最小の上界。無い組があれば「束ではない」と、その組

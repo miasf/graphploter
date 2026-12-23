@@ -816,6 +816,10 @@ fn call_latex(f: Func, args: &[Term], power: Option<&Term>, style: &Style) -> St
         Some(k) => format!("{name}^{{{}}}", to_latex(k, style)),
         None => name,
     };
+    // 値としての ∧・∨・⊕・¬（文書 32 の BA1）
+    if let (Some(s), None) = (crate::value_logic::latex(f, &args.iter().map(|a| to_latex(a, style)).collect::<Vec<_>>()), power) {
+        return s;
+    }
     // 実数の n 乗根 surd(x, n)（#165）は根号で書く（入力の \sqrt[n]{x} と同じ意味）
     if let (Func::Surd, [x, n]) = (f, args) {
         let root = format!("\\sqrt[{}]{{{}}}", to_latex(n, style), to_latex(x, style));
@@ -976,7 +980,7 @@ pub fn to_engine(t: &Term) -> String {
         Term::Mul(v) => format!("({})", v.iter().map(to_engine).collect::<Vec<_>>().join("*")),
         Term::Pow(b, e) => format!("({})^({})", to_engine(b), to_engine(e)),
         // 場合分けの中だけの関数には名前が無い（`?` は読み戻せないので、使う側は「書けない形」と分かる）
-        Term::Fn(f, args) => format!("{}({})", f.names().first().copied().unwrap_or("?"), args.iter().map(to_engine).collect::<Vec<_>>().join(",")),
+        Term::Fn(f, args) => format!("{}({})", crate::value_logic::engine_name(*f).unwrap_or_else(|| f.names().first().copied().unwrap_or("?").into()), args.iter().map(to_engine).collect::<Vec<_>>().join(",")),
         Term::Tuple(v) => format!("({})", v.iter().map(to_engine).collect::<Vec<_>>().join(",")),
         Term::List(v) => format!("[{}]", v.iter().map(to_engine).collect::<Vec<_>>().join(",")),
         Term::Matrix(r, c, v) => {

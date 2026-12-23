@@ -85,8 +85,11 @@ fn lists(text: &str) -> Vec<(usize, usize)> {
             }
             '⦄' => {
                 depth -= 1;
+                // ∈ の右の並び（Σ_{a ∈ {0,1}} など）は、いつも集合の位置（文書 32 の BA1。前は計算に使った集合と読んで誤りにした）
                 if let Some((from, _, false)) = open.pop() {
-                    out.push((from, k + c.len_utf8()));
+                    if depth == 0 || !text[..from].trim_end().ends_with(['∈', '∉', '⊆', '⊂', '⊊']) {
+                        out.push((from, k + c.len_utf8()));
+                    }
                 }
             }
             '(' | '[' | '⟦' => depth += 1,
@@ -112,6 +115,10 @@ fn counted(text: &str) -> Vec<(usize, usize)> {
             // 冪集合 𝒫({1,2}) の括弧の中は、集合の位置
             let power = |h: &str| ["_P}", "{wp}"].iter().any(|p| h.trim_end().ends_with(p));
             let call = before.strip_suffix('(').is_some_and(|h| after.starts_with(')') && !power(h) && h.trim_end().ends_with(|c: char| c.is_ascii_alphabetic() || c == '}'));
+            // 直積の冪 v ∈ {0,1}^(3) は、集合の位置（文書 32 の BA1）
+            if after.starts_with("^(") && before.ends_with(['∈', '∉', '×', '∣']) {
+                return false;
+            }
             call || before.ends_with(|c| (sign(c) && !LOGIC_CHARS.contains(c)) || c == ')') || after.starts_with(|c| (sign(c) && !LOGIC_CHARS.contains(c)) || c == '(')
         })
         .collect()
@@ -291,6 +298,11 @@ fn set_row(row: &Row, name: Option<String>, head: &str, body: &str, set: &SetE) 
     }
     let Ok(dims) = crate::logic::arity(&set, &crate::expand::set_def) else { return Ok(Shaped::No) };
     if dims == 1 {
+        // 条件に関数のある有限集合 {z ∈ D ∣ gcd(4,z) ∣ 2} は、要素を並べて調べられるので、符号の表を作らない（文書 32 の BA1。前は表に何十秒もかかった）
+        if builder && crate::value_logic::finite::filtered(&set, row.params) {
+            crate::expand::add_note("ℝ の閉集合・長さ 0");
+            return Ok(Shaped::No);
+        }
         if let Some(tree) = Tree::of(row, &set, 0) {
             let mut s = stages::scene(row, written, tree, &set)?;
             super::topology::facts(&set).into_iter().for_each(|n| s.note(n));

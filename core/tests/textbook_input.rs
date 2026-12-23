@@ -105,7 +105,10 @@ fn bounds_do_not_depend_on_the_view() {
     let s = Sets::new().def("D=⦃(x,y)∣x^2+9*y^2<=36⦄");
     assert_eq!(s.mesh("@supof(⦃x∣(x,y)∈D⦄)-@infof(⦃x∣(x,y)∈D⦄)").values()[5..], [12.0, 0.0]);
     // 行の変数が条件に残るとき、要素と取り違えない
-    assert!(s.error("y=@supof(⦃t∣t^2<=x⦄)").contains("条件に x が残っています"));
+    assert!(s.error("y=@supof(⦃t∣t^2<=x⦄)").contains("座標の入った条件"));
+    // t の範囲を書けば、点ごとに求めて描く: 0 ≤ x ≤ 4 で √x、その先は 2
+    let (curve, known) = (s.shape("y=@supof(⦃t∣t∈[0,2]∧t^2<=x⦄)"), s.shape("y=min(sqrt(x),2)"));
+    assert!(curve.solid > 5.0 && (curve.solid - known.solid).abs() < 0.05, "{curve:?}\n{known:?}");
 }
 
 /// 式の集合を動く量化は、中の番号を動かした文と同じ

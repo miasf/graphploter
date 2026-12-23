@@ -41,6 +41,23 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'stationary', feature: 'chain', args: ['P'], ja: '確率の行列 P（行の和が 1）の定常分布 π（πP = π となる割合。1 つに決まるとき）' },
   { name: 'absorb', feature: 'chain', args: ['P'], ja: '吸い込まれる確率（行が初めの状態、列が、入ると出られないかたまり）' },
   { name: 'absorbtime', feature: 'chain', args: ['P'], ja: '状態ごとの、吸い込まれるまでの平均の歩数' },
+  // ブール代数とその拡張（文書 32 の BA0）
+  { name: 'cube', feature: 'cube', args: ['f'], ja: 'ブール関数 f を、0・1 の点の立方体に描く' },
+  { name: 'Inf', feature: 'cube', args: ['f'], ja: '影響度: 1 つの変数を反転すると値が変わる割合（変数は添字に Inf_x(f)）' },
+  { name: 'anf', feature: 'cube', args: ['f'], ja: '代数標準形: 積の ⊕ だけで書いた形' },
+  { name: 'maj', feature: 'cube', args: ['x', 'y', 'z'], ja: '多数決: 1 のほうが多ければ 1' },
+  { name: 'walsh', feature: 'walsh', args: ['f'], ja: 'ブール関数 f のスペクトル（変数の組ごとの係数）' },
+  { name: 'mle', feature: 'walsh', args: ['f'], ja: '0・1 の点の値を通り、変数ごとに 1 次の、実数への拡張' },
+  { name: 'Stab', feature: 'walsh', args: ['f'], ja: '雑音安定性: 入力を少し乱したときに値が変わりにくいか（ρ は添字に）' },
+  { name: 'hasse', feature: 'order', args: ['K'], ja: '代数・順序 K のハッセ図' },
+  { name: 'atoms', feature: 'order', args: ['K'], ja: '束 K の原子（0 のすぐ上の元）' },
+  { name: 'gen', feature: 'order', args: ['\\land', '\\lor'], ja: '演算の組から作れる関数の全部' },
+  { name: 'ideals', feature: 'set_algebra', args: ['K'], ja: '代数 K のイデアルの全部' },
+  { name: 'ultrafilters', feature: 'set_algebra', args: ['K'], ja: '代数 K の超フィルターの全部' },
+  { name: 'luk', feature: 'fuzzy', args: ['x', 'y'], ja: 'max(0, x+y−1)（ファジィの「かつ」の 1 つ）' },
+  { name: 'transitions', feature: 'transitions', args: ['G'], ja: '0・1 の状態の動き G の図（固定点・周期）' },
+  { name: 'bdd', feature: 'waveform', args: ['f', 'x', 'y', 'z'], ja: '決定図: 変数を順に 0・1 で分け、同じ部分をまとめた図' },
+  { name: 'entropy', feature: 'edge_bits', args: ['f'], ja: '出力の情報の量（ビット）' },
 ]
 
 export interface ViewKey {
@@ -344,6 +361,15 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     group: '数の集合', feature: 'numbers', label: 't∈ℚ', insert: '\\left\\{\\left(#?,#?\\right)\\mid t\\in\\mathbb{Q}\\right\\}', ja: 't を有理数だけで動かした点（空欄は t の式。長押しで無理数だけ）',
     variants: [{ label: 't∉ℚ', insert: '\\left\\{\\left(#?,#?\\right)\\mid t\\notin\\mathbb{Q}\\right\\}', ja: 't を無理数だけで動かした点' }],
   },
+  // ブール代数とその拡張（文書 32）。中身が入るまで READY_FEATURES に入れない。自分のキー・長押しは、自分のまとまりに足す
+  command('ブール関数', 'cube'), command('ブール関数', 'Inf'), command('ブール関数', 'anf'), command('ブール関数', 'maj'),
+  command('スペクトル', 'walsh'), command('スペクトル', 'mle'), command('スペクトル', 'Stab'),
+  command('束', 'hasse'), command('束', 'atoms'), { ...command('束', 'gen'), insert: '\\operatorname{gen}\\left(#?\\right)' },
+  command('集合の代数', 'ideals'), command('集合の代数', 'ultrafilters'),
+  command('多値', 'luk'),
+  command('状態', 'transitions'),
+  command('波形', 'bdd'),
+  command('辺と情報', 'entropy'),
 ]
 
 /**
@@ -382,10 +408,13 @@ export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[]
   { title: '表・系', groups: ['表', '系', '行列'] },
   { title: '分割と測度', groups: ['分割と測度'] },
   { title: '商・数の集合', groups: ['商', '数の集合'] },
+  // ブール代数とその拡張（文書 32）
+  { title: 'ブール関数', groups: ['ブール関数', 'スペクトル', '状態', '波形', '辺と情報'] },
+  { title: '束と代数', groups: ['代数', '束', '集合の代数', '多値', '様相'] },
 ]
 
-/** 打った字を立体の名前に変える命令（4 文字以上。autoNames.ts の OPERATOR_FUNCTIONS） */
-export const TYPED_VIEW_NAMES: readonly string[] = VIEW_NAMES.filter((v) => v.name.length >= 4).map((v) => v.name)
+/** 打った字を立体の名前に変える命令（4 文字以上で、中身の入った機能のもの。autoNames.ts の OPERATOR_FUNCTIONS） */
+export const TYPED_VIEW_NAMES: readonly string[] = VIEW_NAMES.filter((v) => v.name.length >= 4 && READY_FEATURES.includes(v.feature)).map((v) => v.name)
 
 /** 計算エンジンの名前の書き方にそろえる（core/src/views/mod.rs の `unwritten`）: `X_1` → `X1`、`X_(k)` → `X`、`{alpha}` → `alpha`（theta・phi などは波括弧なしで届く） */
 function plainName(text: string): string {

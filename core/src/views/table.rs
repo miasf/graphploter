@@ -362,6 +362,16 @@ fn lucas(mut n: Int, mut k: Int, p: &Int) -> Option<Int> {
     Some(Int::from(out))
 }
 
+/// 数だけの引数での、関数の正確な値（分数にならなければ None）
+pub(crate) fn exact_call(f: Func, args: Vec<Rat>) -> Option<Rat> {
+    call(f, &args.into_iter().map(Node::Num).collect::<Vec<_>>(), &[])
+}
+
+/// 2 つの分数の計算（÷0・分数にならないべきは None）
+pub(crate) fn exact_bin(op: BinOp, a: Rat, b: Rat) -> Option<Rat> {
+    Node::Bin(op, Box::new(Node::Num(a)), Box::new(Node::Num(b))).eval(&[])
+}
+
 fn call(f: Func, args: &[Node], at: &[Int]) -> Option<Rat> {
     let whole = |k: usize| args.get(k)?.whole(at);
     let value = |k: usize| args.get(k)?.eval(at);

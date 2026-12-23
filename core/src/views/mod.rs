@@ -93,6 +93,17 @@ pub(crate) mod terms;
 pub(crate) mod time_frequency;
 pub(crate) mod topology;
 pub mod transport;
+// ブール代数とその拡張（文書 32 の BA0 が先に全部の行を足した。中身は各ステップの担当が書く）
+pub mod algebra;
+pub mod cube;
+pub mod edge_bits;
+pub mod fuzzy;
+pub mod modal;
+pub mod order;
+pub mod set_algebra;
+pub mod transitions;
+pub mod walsh;
+pub mod waveform;
 
 // ---------------------------------------------------------------------------
 // 機能の表（自分の行の関数の中身を書く。行を足すのは FV0a だけ）
@@ -113,6 +124,16 @@ pub const VIEWS: &[(&str, &str, ViewFn)] = &[
     ("delaunay", "data", data::delaunay),
     // 名前の無い写像 (x,y)↦(…)（文書 25 の FV14b。latex.ts が作る）
     ("mapping", "imagepane", image_pane::row),
+    // ブール代数とその拡張（文書 32）
+    ("cube", "cube", cube::cube),
+    ("walsh", "walsh", walsh::walsh),
+    ("hasse", "order", order::hasse),
+    ("atoms", "order", order::atoms),
+    ("gen", "order", order::generated),
+    ("ideals", "set_algebra", set_algebra::ideals),
+    ("ultrafilters", "set_algebra", set_algebra::ultrafilters),
+    ("transitions", "transitions", transitions::transitions),
+    ("bdd", "waveform", waveform::bdd),
 ];
 
 /// 今までの道にも同じ名前の命令があるもの（[`VIEWS`] の関数が先に見て、`No` なら今までの道が読む）
@@ -122,6 +143,17 @@ const SHARED: &[&str] = &["orbit"];
 pub const SHAPES: &[(&str, ViewFn)] = &[
     // 引数に関数・集合などを取る定義の行（文書 29）。描く図形が無いので、ほかの機能に渡さない
     ("general", general::row),
+    // ブール代数とその拡張（文書 32）
+    ("algebra", algebra::shape),
+    ("cube", cube::shape),
+    ("walsh", walsh::shape),
+    ("order", order::shape),
+    ("set_algebra", set_algebra::shape),
+    ("fuzzy", fuzzy::shape),
+    ("transitions", transitions::shape),
+    ("waveform", waveform::shape),
+    ("modal", modal::shape),
+    ("edge_bits", edge_bits::shape),
     // 分布の見せ方（文書 30 の DF1）: 数の並び・有限集合・数列の行を、⚙ で見せ方を選んだときだけ
     ("spread", spread::row),
     // ⚙「ε と δ」を入れた極限・関数・数列の行（文書 30 の DF3）。⚙ が切ってあれば何も見ない
@@ -169,6 +201,17 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
 /// 数・関数の定義として読ませない行（乱数の宣言・時間発展・系・格子の漸化式・関数の列・番号つきの集合）。上から順に試す。
 /// ほかの行が引き受けられるのを見て決めてもよい（`Y = X² + 1` は X が乱数なら乱数。[`Known::claims`]。増えなくなるまで何度も試す）
 pub const CLAIMS: &[(&str, ClaimFn)] = &[
+    // ブール代数とその拡張（文書 32）
+    ("algebra", algebra::claim),
+    ("cube", cube::claim),
+    ("walsh", walsh::claim),
+    ("order", order::claim),
+    ("set_algebra", set_algebra::claim),
+    ("fuzzy", fuzzy::claim),
+    ("transitions", transitions::claim),
+    ("waveform", waveform::claim),
+    ("modal", modal::claim),
+    ("edge_bits", edge_bits::claim),
     ("set_of_sets", set_of_sets::claim),
     ("matrix_sets", matrix_sets::claim),
     ("numbers", numbers::claim),
@@ -212,6 +255,14 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
     ("stationary", chain::values::still),
     ("absorb", chain::values::absorb),
     ("absorbtime", chain::values::absorb_time),
+    // ブール代数とその拡張（文書 32）
+    ("Inf", cube::influence),
+    ("anf", cube::anf),
+    ("maj", cube::maj),
+    ("mle", walsh::mle),
+    ("Stab", walsh::stability),
+    ("luk", fuzzy::luk),
+    ("entropy", edge_bits::entropy),
 ];
 
 /// 記号で書く命令（文書 28）。`\operatorname` の名前ではなく、`latex.ts` か解析器（`parser/notation.rs`）が作る。引数の形は

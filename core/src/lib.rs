@@ -93,6 +93,7 @@ pub mod ftle;
 pub mod raster;
 pub mod multiplicity;
 pub mod value;
+pub(crate) mod value_logic;
 pub mod pointwise;
 pub mod product;
 pub mod primes;

@@ -47,6 +47,16 @@ import TableSettings from './TableSettings.svelte'
 import TimeFrequencySettings from './TimeFrequencySettings.svelte'
 import TransportSettings from './TransportSettings.svelte'
 import TripleSlicesSettings from './TripleSlicesSettings.svelte'
+import AlgebraSettings from './AlgebraSettings.svelte'
+import CubeSettings from './CubeSettings.svelte'
+import WalshSettings from './WalshSettings.svelte'
+import OrderSettings from './OrderSettings.svelte'
+import SetAlgebraSettings from './SetAlgebraSettings.svelte'
+import FuzzySettings from './FuzzySettings.svelte'
+import TransitionsSettings from './TransitionsSettings.svelte'
+import WaveformSettings from './WaveformSettings.svelte'
+import ModalSettings from './ModalSettings.svelte'
+import EdgeBitsSettings from './EdgeBitsSettings.svelte'
 
 /** ⚙ の値（item.view）。計算エンジンには「鍵=値」の行で送る（core/src/views/mod.rs の `Row::settings`） */
 export type ViewValue = number | string | boolean
@@ -113,6 +123,17 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'subspaces', settings: SubspacesSettings },
   { feature: 'convergence', settings: ConvergenceSettings, panel: ConvergencePanel },
   { feature: 'transport', settings: TransportSettings },
+  // ブール代数とその拡張（文書 32）
+  { feature: 'algebra', settings: AlgebraSettings },
+  { feature: 'cube', settings: CubeSettings },
+  { feature: 'walsh', settings: WalshSettings },
+  { feature: 'order', settings: OrderSettings },
+  { feature: 'set_algebra', settings: SetAlgebraSettings },
+  { feature: 'fuzzy', settings: FuzzySettings },
+  { feature: 'transitions', settings: TransitionsSettings },
+  { feature: 'waveform', settings: WaveformSettings },
+  { feature: 'modal', settings: ModalSettings },
+  { feature: 'edge_bits', settings: EdgeBitsSettings },
 ]
 
 /** 行に出す部品（どれも当てはまらなければ空） */
