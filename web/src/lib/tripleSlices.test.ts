@@ -190,6 +190,8 @@ for (const plane of TRIPLE_PLANES) {
 }
 check('位置 0 は付けない', 'flatPos' in sliceRequest(base, { ...spec, plane: XY, at: [1, 2, 0] }), false)
 check('番号は重ならない', new Set([0, 1, 2, 3].flatMap((id) => TRIPLE_PLANES.map((p) => sliceId(id, p)))).size, 12)
+// 本体の図に重ねる周波数の図（DF9）は、断面には送らない（xy の小窓で切り口の線が隠れた）。ほかの ⚙ は残す
+check('周波数の図の ⚙ は送らない', sliceRequest({ ...base, view: 'pfMode=fourier\nn=5\npfH=4\n@X seed=1' }, { ...spec, plane: XY }).view, 'n=5\n@X seed=1')
 // 十字を面に垂直に動かしても・粗くしても鍵は同じ。面の中だけの動きなら位置も同じ（頼まない）
 const key = (more: object, b: PlotRequest = base) => sliceKey(sliceRequest(b, { ...spec, plane: XY, ...more }), ['a'])
 check('位置では鍵が変わらない', key({ at: [1, 2, 9] }), key({}))

@@ -258,6 +258,9 @@ export interface SliceSpec {
   thorough: boolean
 }
 
+/** 行の ⚙ のうち、本体の xy の図に重ねるだけのもの（周波数の図・直線の積分の図。文書 30 の DF9）を外す。残すと、xy の小窓で切り口の線が色の図に隠れる */
+const sliceView = (view: string) => view.split('\n').filter((l) => !l.startsWith('pf')).join('\n')
+
 /**
  * 平面 1 枚の頼み: 行の最後の頼み base（式・スライダー・定義・回転・4 次元の断面の値）を、1 枚の断面の頼み（flatSlice.ts の flatRequestSpace）と同じ形にする。
  * base の axes は巡回させない並び（App の sliceBase）。画面の画素で決まるもの・調べもの（関係の判定・重なりの回数など）は外す
@@ -273,6 +276,7 @@ export function sliceRequest(base: PlotRequest, s: SliceSpec): PlotRequest {
   const flags = base.flags & ~(PLOT_NO_REFINE | PLOT_PREVIEW | PLOT_LOCAL | PLOT_POI | PLOT_THOROUGH)
   return {
     ...rest,
+    ...(base.view === undefined ? {} : { view: sliceView(base.view) }),
     itemId: sliceId(base.itemId, s.plane),
     domain: planeDomain(s.rect, box),
     home: box,
