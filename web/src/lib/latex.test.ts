@@ -2049,7 +2049,7 @@ setRegions({})
   check('LX1 右辺のベクトルが違う', errorOf(String.raw`\vec{x}\mapsto A\vec{y}`), '線形写像の行は x ↦ A x の形（右辺は 行列 × 同じベクトル）で書いてください')
   check('LX1 組の大きさが違う', errorOf(String.raw`\left(x,y\right)\mapsto A\left(x,y,z\right)`), '線形写像の行は x ↦ A x の形（右辺は 行列 × 同じベクトル）で書いてください')
   check('LX1 行列が無い', errorOf(String.raw`\vec{x}\mapsto\vec{x}`), '線形写像の行には行列を書いてください（x ↦ A x の A）')
-  check('LX1 1 文字の左辺は今のまま', errorOf('x\\mapsto Ax'), '写像の行は z ↦ f(z) の形で書いてください')
+  check('LX1 1 文字の左辺は今のまま', errorOf('x\\mapsto Ax'), '名前の無い関数 x ↦ … は、ほかの定義の引数に書いてください（例: T(x ↦ x², 3)）。行にするなら z ↦ f(z) の形です')
 }
 
 // 2 次形式 \vec{x}^{T}A\vec{x}（文書 14 の LX10）: 転置の \top・\intercal・T と太字の \mathbf・\boldsymbol は同じ字になる。

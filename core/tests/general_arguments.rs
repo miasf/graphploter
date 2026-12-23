@@ -122,6 +122,17 @@ fn a_general_definition_says_what_it_takes() {
     let k = kind("T(f,x)=f(f(x))+1");
     assert!(k.contains("T(f, x) の定義") && k.contains("f に関数"), "{k}");
     assert!(s.clone().def("T(f,x)=f(f(x))+1").shape("T(f,x)=f(f(x))+1").is_empty());
+    // 種類は使われ方で言う: 成分なら点、関数に渡しているだけの x は数、⦃p∣d(p,c)<r⦄ の p と並ぶ c は点
+    for (row, takes, not) in [
+        ("d(p,q)= abs(p_1-q_1)+ abs(p_2-q_2)", "p に点、q に点を", "数列"),
+        ("D(f)(x)=f(x+1)-f(x)", "D(f)(x) の定義（f に関数を", "点"),
+        ("B(d,c,r)=⦃p∣d(p,c)<r⦄", "d に関数、c に点を", "r に"),
+        ("S(a,N)= @sum(k,1,N) a_(k)", "a に数列を", "N に"),
+        ("P(f,S)=⦃x∣f(x)∈S⦄", "f に関数、S に集合を", "点"),
+    ] {
+        let k = kind(row);
+        assert!(k.contains(takes) && !k.contains(not), "{row}: {k}");
+    }
     // 積に読める a(x+1) は、今までどおり 2 変数の関数
     assert!(!kind("p(a,x)=a(x+1)").contains("渡して"));
 }

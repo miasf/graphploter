@@ -71,7 +71,17 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('…', '\\ldots', 'くり返しの省略（[1, 2, …, 10]・1 + 2 + ⋯ + n・√(2 + √(2 + ⋯))）'),
         key('x°', '#@^{\\circ}', '度'),
         key('f∘g', '\\circ', '関数の合成'),
-        key('f(x)=', 'f\\left(x\\right)=#?', '関数の定義'),
+        // 関数・点・集合・関係を取る定義（文書 29）は、長押しの候補に
+        {
+          ...key('f(x)=', 'f\\left(x\\right)=#?', '関数の定義（長押しで、関数を取る T(f, x)・関数を返す D(f)(x)・点の条件で決まる集合 B(d, c, r)・名前の無い関数 x ↦ 式・空けた引数 d(·, c)）'),
+          variants: [
+            'T\\left(f,x\\right)=#?',
+            'D\\left(f\\right)\\left(x\\right)=#?',
+            'B\\left(d,c,r\\right)=\\left\\{p\\mid d\\left(p,c\\right)<r\\right\\}',
+            'x\\mapsto #?',
+            'd\\left(\\cdot,#?\\right)',
+          ],
+        },
         // ダランベール演算子（文書 21 の RD14。2 段目は 8 個なので 3 段目の終わりに）
         key('□u', '\\Box #?', 'ダランベール演算子 □u = (1/c²)∂²u/∂t² − ∇²u（中身は式か、定義した関数 f(x, y, t)。c は名前 c で、定義が無ければスライダー）'),
       ],

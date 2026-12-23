@@ -42,6 +42,8 @@ struct Template {
     slots: Vec<Vec<bool>>,
     /// 引数ごとの、使われ方だけで数でないと分かる（1 つでもあれば、渡していなくても、数の関数として描かない）
     firm: Vec<bool>,
+    /// 引数ごとの、関数に渡しているだけ `f(x)` で、点とは限らない（説明では数と言う）
+    loose: Vec<bool>,
 }
 
 impl Template {
@@ -279,7 +281,7 @@ impl<'a> World<'a> {
             }
             let Some(body) = Scan::new(&scan.from(from)) else { continue };
             let slots: Vec<Vec<bool>> = ps.iter().map(|p| KINDS.iter().map(|k| (k.used)(&body, p)).collect()).collect();
-            templates.insert(name.clone(), Template { name, params: ps, first, body, line: l.to_string(), firm: vec![false; slots.len()], slots });
+            templates.insert(name.clone(), Template { name, params: ps, first, body, line: l.to_string(), firm: vec![false; slots.len()], loose: vec![false; slots.len()], slots });
         }
         spread(&mut templates);
         let all: BTreeSet<String> = templates.keys().cloned().collect();
@@ -637,7 +639,13 @@ impl<'a> World<'a> {
         let mut out = BTreeMap::new();
         for t in self.templates.values() {
             if t.sure() || self.called.contains(&t.name) {
-                let params = t.params.iter().zip(&t.slots).map(|(p, s)| (p.clone(), KINDS.iter().zip(s).find(|(_, b)| **b).map(|(k, _)| k))).collect();
+                // いくつもの種類に読める引数は、使われ方で決まる種類を先に言う
+                let kind = |j: usize| {
+                    let used = || KINDS.iter().zip(&t.slots[j]).filter(|(_, b)| **b).map(|(k, _)| k);
+                    let sure = used().find(|k| (k.sure)(&t.body, &t.params[j]));
+                    sure.or_else(|| used().find(|k| !(t.loose[j] && k.label == kinds::POINT)))
+                };
+                let params = t.params.iter().enumerate().map(|(j, p)| (p.clone(), kind(j))).collect();
                 out.insert(t.line.clone(), Info { name: t.name.clone(), params, first: t.first });
             }
         }
@@ -650,14 +658,16 @@ impl<'a> World<'a> {
 fn spread(templates: &mut BTreeMap<String, Template>) {
     // (定義, 引数の番号, 渡した先, その引数の番号)
     let mut passes: Vec<(String, usize, String, usize)> = Vec::new();
-    let mut points: Vec<(String, usize)> = Vec::new();
+    let mut points: Vec<(String, usize, bool)> = Vec::new();
     for t in templates.values() {
         for k in 0..t.body.len_tokens() {
             let Some(Tok::Var(g)) = t.body.tok(k) else { continue };
             // 引数の関数に渡す式の文字 `d(p,c)`・`f(p+hv)` は、点かもしれない（渡されたものが点のときだけ、点として受ける）
             if t.params.contains(g) && t.body.tok(k + 1) == Some(&Tok::LParen) {
                 let Some(end) = t.body.close(k + 1) else { continue };
-                points.extend(t.params.iter().enumerate().filter(|(_, p)| t.body.uses(p).any(|j| k < j && j < end)).map(|(i, _)| (t.name.clone(), i)));
+                // ⦃p∣d(p,c)<r⦄ の p と並ぶ c は、p と同じく点
+                let beside = t.body.arguments(k + 1, end).iter().any(|a| a.trim() != "x" && t.body.gathered(a.trim()));
+                points.extend(t.params.iter().enumerate().filter(|(_, p)| t.body.uses(p).any(|j| k < j && j < end)).map(|(i, _)| (t.name.clone(), i, beside)));
                 continue;
             }
             if !templates.contains_key(g) || t.body.tok(k + 1) != Some(&Tok::LParen) {
@@ -672,8 +682,17 @@ fn spread(templates: &mut BTreeMap<String, Template>) {
         }
     }
     let at = KINDS.iter().position(|k| k.label == kinds::POINT).expect("表にある");
-    for (name, i) in points {
-        templates.get_mut(&name).expect("集めた名前").slots[i][at] = true;
+    let mut close: BTreeSet<(String, usize)> = BTreeSet::new();
+    for (name, i, beside) in points {
+        let t = templates.get_mut(&name).expect("集めた名前");
+        t.loose[i] |= !t.slots[i][at];
+        t.slots[i][at] = true;
+        if beside {
+            close.insert((name, i));
+        }
+    }
+    for (name, i) in close {
+        templates.get_mut(&name).expect("集めた名前").loose[i] = false;
     }
     loop {
         let mut changed = false;

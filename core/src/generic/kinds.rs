@@ -110,11 +110,15 @@ fn operated(body: &Scan, k: usize) -> bool {
         || k > 1 && body.tok(k - 1) == Some(&Tok::LParen) && matches!(body.tok(k - 2), Some(Tok::Op(o)) if matches!(o.as_str(), "taylor" | "fourier"))
 }
 
-/// 関数と決まる使われ方: 積に読めないもの・入れ子の呼び出し `f(f(x))`・関数によく使う文字
+/// 関数と決まる使われ方: 積に読めないもの・入れ子の呼び出し `f(f(x))`・集める文字を渡す `⦃p∣d(p,c)<r⦄`・関数によく使う文字
 fn surely_called(body: &Scan, f: &str) -> bool {
     let usual = matches!(f, "f" | "g" | "h" | "F" | "G" | "H" | "phi" | "varphi" | "psi" | "Phi" | "Psi");
     body.uses(f).any(|k| {
         operated(body, k)
+            || body.tok(k + 1) == Some(&Tok::LParen) && body.close(k + 1).is_some_and(|end| {
+                let args = body.arguments(k + 1, end);
+                args.len() > 1 && args.iter().any(|a| body.gathered(a.trim()))
+            })
             || body.tok(k + 1) == Some(&Tok::LParen) && (usual || body.close(k + 1).is_some_and(|end| body.uses(f).any(|j| k < j && j < end && body.tok(j + 1) == Some(&Tok::LParen))))
     })
 }

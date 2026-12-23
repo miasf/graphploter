@@ -7,6 +7,7 @@ import { GROUP as CURVE_PARAMETRIC } from './samples/curveParametric.ts'
 import { GROUP as GROUP_SURFACES } from './samples/surfaces.ts'
 import { GROUP as GROUP_EXPLICIT } from './samples/explicit.ts'
 import { GROUP as GROUP_MEASURE } from './samples/measure.ts'
+import { GROUP as GROUP_GENERAL } from './samples/general.ts'
 import { GROUP as GROUP_RIEMANN } from './samples/riemannSum.ts'
 import { GROUP as GROUP_CONVEX } from './samples/convex.ts'
 // 文書 23 の ST13（欄「代数曲線と特異点」「対称性と群」）
@@ -1614,6 +1615,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       ...FV16C_RELATION,
     ],
   },
+  GROUP_GENERAL,
   LOGIC,
   SET_WRITING_SAMPLES,
   DISCRETE,

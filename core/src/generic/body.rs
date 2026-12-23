@@ -217,6 +217,11 @@ impl Scan {
         (0..self.toks.len()).filter_map(|k| self.component_at(k).filter(|c| c.0 == p).map(|c| c.1 + 1)).max()
     }
 
+    /// 1 文字の元で集める集合 `⦃p∣…⦄` の p か
+    pub(crate) fn gathered(&self, v: &str) -> bool {
+        (0..self.toks.len()).any(|k| self.toks[k].tok == Tok::Sym('⦃') && matches!(self.tok(k + 1), Some(Tok::Var(p)) if p == v) && self.tok(k + 2) == Some(&Tok::Sym('∣')))
+    }
+
     /// 字句 `k` から、点の成分 `p_1`・`p_x` と読めるか
     pub(crate) fn component_from(&self, k: usize) -> bool {
         self.component_at(k).is_some()

@@ -8261,7 +8261,7 @@ function convertLatex(latex: string): string {
   // 名前の無い写像の行 z\mapsto f(z) は、等角写像の行（文書 4 の C0・D1）。z だけを受け付ける
   const anon = map ? null : latex.match(/^\s*([A-Za-z])\s*\\mapsto(.*)$/s)
   if (anon) {
-    if (anon[1] !== 'z') throw new LatexError('写像の行は z ↦ f(z) の形で書いてください')
+    if (anon[1] !== 'z') throw new LatexError('名前の無い関数 x ↦ … は、ほかの定義の引数に書いてください（例: T(x ↦ x², 3)）。行にするなら z ↦ f(z) の形です')
     return `@conformal(${new Converter(tokenize(anon[2])).run()})`
   }
   // Desmos の範囲の波括弧 y=x^2\{0<x\le1\} は、y=x^2, 0<x<=1（文書 15 の D26。後ろから 1 つずつ外す）
