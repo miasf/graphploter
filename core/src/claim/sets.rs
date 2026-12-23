@@ -170,6 +170,10 @@ struct Verdict {
 
 /// 括弧の外に包含の記号がある行なら、包含の主張として確かめた結果。そうでなければ None
 pub(crate) fn subset_row(source: &str, params: &Params) -> Option<Result<Plot, String>> {
+    // 量化の中の ⊆（∀X ∈ 𝒫(S) (X ⊆ S)）は、集合どうしの主張の行ではない
+    if ["@forall(", "@exists(", "@unique("].iter().any(|q| source.trim_start().starts_with(q)) {
+        return None;
+    }
     let chars: Vec<char> = source.chars().collect();
     let mut depth = 0i32;
     let mut found = false;

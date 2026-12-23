@@ -8,7 +8,7 @@
 //! 整数・有理数の量化も同じ考えで、弱めるときは実数に広げ、強めるときは「長さ 1 の閉区間には整数がある」
 //! 「空でない開区間には有理数がある」を使う。
 
-use super::algebra::{self, and, atom, eliminate, or, Cond, Sign, Stop};
+use super::algebra::{self, and, at_end, atom, eliminate, or, Cond, End, Sign, Stop};
 use super::simplify::assuming;
 use super::build::{cmp, Aux, Fr, Fun, Kind, No, F, N};
 use crate::exact::mpoly::MPoly;
@@ -17,10 +17,32 @@ use crate::exact::num::{self, Int, Rat};
 type R<T> = Result<T, Stop>;
 
 /// 途中の大きさを見る（`JUDGE_TRACE` を立てたテストのときだけ）
-fn trace(f: impl FnOnce() -> String) {
+pub(crate) fn trace(f: impl FnOnce() -> String) {
     if cfg!(not(target_arch = "wasm32")) && std::env::var_os("JUDGE_TRACE").is_some() {
         eprintln!("{}", f());
     }
+}
+
+thread_local! {
+    /// 軽い調べ方か（囲みの不等式を絞り、整数は端だけを試す）
+    static QUICK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// 軽い調べ方（`on`）か、全部の不等式を使う調べ方で計算する
+pub(crate) fn quickly<T>(on: bool, f: impl FnOnce() -> T) -> T {
+    let before = QUICK.with(|q| q.replace(on));
+    let out = f();
+    QUICK.with(|q| q.set(before));
+    out
+}
+
+fn quick() -> bool {
+    QUICK.with(|q| q.get())
+}
+
+/// 囲んだ値について使う不等式
+fn facts(a: &Aux) -> Cond {
+    if quick() { a.light.clone() } else { a.facts.clone() }
 }
 
 /// 途中で使う変数
@@ -41,15 +63,20 @@ pub(crate) fn reduce(f: &F, strong: bool, kinds: &mut Kinds) -> R<Cond> {
         F::True => Cond::True,
         F::False => Cond::False,
         F::Unknown => if strong { Cond::False } else { Cond::True },
-        F::Lit { main, dom } => if strong { and(vec![dom.clone(), main.clone()]) } else { or(vec![dom.not(), main.clone()]) },
+        F::Lit { main, dom, .. } => if strong { and(vec![dom.clone(), main.clone()]) } else { or(vec![dom.not(), main.clone()]) },
         F::And(v) => join(v, true, strong, kinds)?,
         F::Or(v) => join(v, false, strong, kinds)?,
         F::Q { ex, var, kind, aux, body, .. } => {
             kinds.push((*var, *kind));
             let inner = reduce(body, strong, kinds);
             trace(|| format!("{}{} v{var} {kind:?} aux {:?} strong {strong}: 中身 {:?}", if *ex { "∃" } else { "∀" }, "", aux.iter().map(|a| (a.var, a.fun)).collect::<Vec<_>>(), inner.as_ref().map(Cond::size)));
+            let end = if aux.is_empty() { one_way(body, *ex, *var, *kind, kinds) } else { None };
             let out = inner.and_then(|c| {
-                if *ex {
+                if let Some(end) = &end {
+                    let c = if *ex { c } else { c.not() };
+                    let c = at_end(&c, *var, end)?;
+                    Ok(if *ex { c } else { c.not() })
+                } else if *ex {
                     exists(*var, *kind, aux, &c, strong, kinds)
                 } else {
                     Ok(exists(*var, *kind, aux, &c.not(), !strong, kinds)?.not())
@@ -76,6 +103,97 @@ pub(crate) fn reduce(f: &F, strong: bool, kinds: &mut Kinds) -> R<Cond> {
             reduce(all, strong, kinds)?
         }
     })
+}
+
+/// ∃v（`ex` でなければ、否定した ∃v）の中身が、v の片側に行くほど成り立ちやすいとき、その行き先。
+///
+/// $\exists N\,\forall n\ge N$ の $N$（大きいほどよい → $+\infty$）、$\exists\delta>0\,\forall x(\lvert x\rvert<\delta\Rightarrow\dots)$ の
+/// $\delta$（小さいほどよい → $0+$）、$\forall\varepsilon>0$ の $\varepsilon$ など。候補を全部入れるのと同じ答えが、1 回の代入で出る。
+/// 強めた条件では、そこで成り立てば本当に v がある。弱めた条件では、もとの文に v があれば行き先まで成り立ち続ける
+fn one_way(body: &F, ex: bool, v: usize, kind: Kind, kinds: &Kinds) -> Option<End> {
+    // 原子の向き（true: v が大きいほどよい）。片側に決まらなければ None
+    fn atoms(c: &Cond, v: usize, no: bool, out: &mut Vec<bool>) -> bool {
+        let mut ok = true;
+        c.atoms(&mut |p, s| match p.deg_in(v) {
+            0 => {}
+            1 if matches!(s, Sign::Lt | Sign::Le) => match algebra::coefficients(p, v)[1].as_constant() {
+                Some(c) => out.push((num::sign(&c) < 0) != no),
+                None => ok = false,
+            },
+            _ => ok = false,
+        });
+        ok
+    }
+    fn walk(f: &F, v: usize, no: bool, out: &mut Vec<bool>) -> bool {
+        match f {
+            F::True | F::False | F::Unknown => true,
+            F::Lit { main, dom, way } => {
+                !dom.uses(v)
+                    && match way.iter().find(|w| w.0 == v) {
+                        Some((_, up)) => {
+                            out.push(*up != no);
+                            true
+                        }
+                        None => atoms(main, v, no, out),
+                    }
+            }
+            F::And(w) | F::Or(w) => w.iter().all(|g| walk(g, v, no, out)),
+            F::Q { aux, body, .. } => !aux.iter().any(|a| a.args.iter().any(|x| x.uses(v))) && walk(body, v, no, out),
+            F::Unique { .. } => false,
+        }
+    }
+    let parts: &[F] = match (body, ex) {
+        (F::And(w), true) | (F::Or(w), false) => w,
+        _ => std::slice::from_ref(body),
+    };
+    // いちばん外の「かつ」にある下の端 l < v・l ≤ v は、別に数える
+    let mut low: Vec<(MPoly, bool)> = Vec::new();
+    let mut ways = Vec::new();
+    for g in parts {
+        if let F::Lit { main, dom: Cond::True, .. } = g {
+            let c = if ex { main.clone() } else { main.not() };
+            if let Cond::Atom(p, s @ (Sign::Lt | Sign::Le)) = &c {
+                if p.deg_in(v) == 1 {
+                    let g = algebra::coefficients(p, v);
+                    if let Some(a) = g[1].as_constant().filter(|a| num::sign(a) < 0) {
+                        let end = (g[0].scale(&(-Rat::ONE / a)), *s == Sign::Lt);
+                        if !low.contains(&end) {
+                            low.push(end);
+                        }
+                        continue;
+                    }
+                }
+            }
+        }
+        if !walk(g, v, !ex, &mut ways) {
+            return None;
+        }
+    }
+    if ways.iter().all(|up| *up) {
+        return Some(End::Plus);
+    }
+    if ways.iter().any(|up| *up) {
+        return None;
+    }
+    let (l, open) = match &low[..] {
+        [] => return Some(End::Minus),
+        [one] => one.clone(),
+        _ => return None,
+    };
+    let one = |k: Rat| MPoly::constant(N, k);
+    match (kind, l.as_constant()) {
+        (Kind::Real, _) if open => Some(End::Right(l)),
+        (Kind::Real, _) => Some(End::On(l)),
+        (Kind::Int, Some(c)) => Some(End::On(one(if open { Rat::from(c.floor()) + Rat::ONE } else { Rat::from(c.ceil()) }))),
+        (Kind::Int, None) if whole(&l, kinds) => Some(End::On(if open { l.add(&one(Rat::ONE)).ok()? } else { l })),
+        (Kind::Rat, Some(_)) => Some(if open { End::Right(l) } else { End::On(l) }),
+        _ => None,
+    }
+}
+
+/// 整数の値だけを取る式か
+fn whole(p: &MPoly, kinds: &Kinds) -> bool {
+    (0..N).all(|i| p.deg_in(i) == 0 || lattice(kinds, i, true)) && p.t.values().all(|c| num::as_int(c).is_some())
 }
 
 /// ∧（`all`）・∨。量化の無い条件を先に読み、そこから分かることを、量化のある部分の計算に渡す
@@ -109,7 +227,7 @@ fn some_value(aux: &[Aux], phi: &Cond) -> R<Cond> {
     if live(phi).is_empty() {
         return Ok(phi.clone());
     }
-    let facts = aux.iter().map(|a| a.facts.clone()).collect::<Vec<_>>();
+    let facts = aux.iter().map(facts).collect::<Vec<_>>();
     block(aux.iter().map(|a| a.var).collect(), and(facts.into_iter().chain([phi.clone()]).collect()))
 }
 
@@ -171,33 +289,63 @@ fn exists(v: usize, kind: Kind, aux: &[Aux], phi: &Cond, strong: bool, kinds: &K
             let c = some_value(aux, phi)?;
             return integer(v, &c, false, kinds);
         }
-        let facts = aux.iter().map(|a| a.facts.clone());
+        let facts = aux.iter().map(facts);
         return block(aux.iter().map(|a| a.var).chain([v]).collect(), and(facts.chain([phi.clone()]).collect()));
     }
     // 根号は値がちょうど決まるので、∃ のまま。囲んだ値は、どの値でも成り立つ所だけを残す
     let (exact, loose): (Vec<&Aux>, Vec<&Aux>) = aux.iter().partition(|a| a.exact());
     if loose.iter().all(|a| !phi.uses(a.var)) && kind == Kind::Real {
-        let facts = exact.iter().map(|a| a.facts.clone());
+        let facts = exact.iter().map(|a| facts(a));
         return block(exact.iter().map(|a| a.var).chain([v]).collect(), and(facts.chain([phi.clone()]).collect()));
     }
-    let mut c = phi.clone();
-    for a in aux.iter().rev() {
-        if c.uses(a.var) {
-            c = if a.exact() { eliminate(&and(vec![a.facts.clone(), c]), a.var)? } else { eliminate(&and(vec![a.facts.clone(), c.not()]), a.var)?.not() };
-        }
+    let plain = all_values(aux, phi).and_then(|c| match kind {
+        Kind::Real => eliminate(&c, v),
+        Kind::Int => integer(v, &c, true, kinds),
+        Kind::Rat => rational(v, &c, kinds),
+    });
+    if plain == Ok(Cond::True) {
+        return plain;
     }
-    let plain = match kind {
-        Kind::Real => eliminate(&c, v)?,
-        Kind::Int => integer(v, &c, true, kinds)?,
-        Kind::Rat => rational(v, &c, kinds)?,
-    };
-    if plain == Cond::True || kind != Kind::Real {
-        return Ok(plain);
+    // どれかの道で強い条件ができれば、「または」でつなぐ
+    let mut more = Vec::new();
+    if kind == Kind::Real {
+        more.push(attained(v, aux, phi));
     }
-    match attained(v, aux, phi) {
-        Ok(Some(more)) => Ok(or(vec![plain, more])),
-        _ => Ok(plain),
+    more.push(window(v, aux, phi));
+    let mut out: Vec<Cond> = more.into_iter().filter_map(|c| c.ok().flatten()).collect();
+    match plain {
+        Err(e) if out.is_empty() => return Err(e),
+        plain => out.extend(plain.ok()),
     }
+    Ok(or(out))
+}
+
+/// $\sin$・$\cos$ が $\frac12$ 以上（$-\frac12$ 以下）の所は、長さ $\frac{2\pi}3>2$ の区間が $2\pi$ ごとに並ぶ。中身が $kv+l$（$\lvert k\rvert\le2$）なら、
+/// 長さ $9/\lvert k\rvert$ のどの区間にも、そういう整数 v（実数でも有理数でも）がある:
+/// ∃a ∀y ∈ [a, a + 9/|k|] ∀t ∈ [1/2, 1] φ(y, t) なら ∃v φ(v, sin(kv + l))
+fn window(v: usize, aux: &[Aux], phi: &Cond) -> R<Option<Cond>> {
+    let used: Vec<&Aux> = aux.iter().filter(|a| phi.uses(a.var)).collect();
+    let [a] = used[..] else { return Ok(None) };
+    if !matches!(a.fun, Fun::Sin | Fun::Cos) || !a.args[0].den.is_empty() || a.args[0].num.deg_in(v) != 1 {
+        return Ok(None);
+    }
+    let int = |k: i64| Rat::from(Int::from(k));
+    let Some(k) = algebra::coefficients(&a.args[0].num, v)[1].as_constant() else { return Ok(None) };
+    let k = if num::sign(&k) < 0 { -k } else { k };
+    if k > int(2) {
+        return Ok(None);
+    }
+    let (t, y, start) = (Fr::var(a.var), Fr::var(v), Fr::var(S2));
+    let end = Fr::of(start.num.add(&MPoly::constant(N, int(9) / k)).map_err(|_| Stop::Big)?);
+    let le = |a: &Fr, b: &Fr| cmp(a, b, Sign::Le).map_err(stop);
+    let half = int(1) / int(2);
+    let mut out = Vec::new();
+    for (lo, hi) in [(half.clone(), int(1)), (int(-1), -half)] {
+        let bad = and(vec![le(&Fr::rat(lo), &t)?, le(&t, &Fr::rat(hi))?, phi.not()]);
+        let bad = and(vec![le(&start, &y)?, le(&y, &end)?, eliminate(&bad, a.var)?]);
+        out.push(eliminate(&eliminate(&bad, v)?.not(), S2)?);
+    }
+    Ok(Some(or(out)))
 }
 
 /// 関数がどの値も取ることを使って、∃x φ(x, f(g(x))) の強い条件を作る
@@ -274,9 +422,37 @@ fn integer(v: usize, phi: &Cond, strong: bool, kinds: &Kinds) -> R<Cond> {
     if let Some(c) = substitute_equation(v, phi, kinds, true)? {
         out.push(c);
     }
+    // 端の整数（n ≥ N なら n = N）
+    let mut ends: Vec<MPoly> = Vec::new();
+    phi.atoms(&mut |p, s| {
+        if p.deg_in(v) != 1 {
+            return;
+        }
+        let g = algebra::coefficients(p, v);
+        let Some(a) = g[1].as_constant() else { return };
+        let value = g[0].scale(&(-Rat::ONE / a.clone()));
+        if value.as_constant().is_some() || !whole(&value, kinds) {
+            return;
+        }
+        let shift = match s {
+            Sign::Le | Sign::Eq => 0,
+            _ => -i64::from(num::sign(&a)),
+        };
+        if let Ok(e) = value.add(&MPoly::constant(N, Rat::from(Int::from(shift)))) {
+            if !ends.contains(&e) {
+                ends.push(e);
+            }
+        }
+    });
+    for e in ends {
+        out.push(at_end(phi, v, &End::On(e))?);
+    }
     // 小さい整数
     for k in -2..=2 {
         out.push(phi.put(v, &Rat::from(Int::from(k)))?);
+    }
+    if quick() {
+        return Ok(or(out));
     }
     // 長さ 1 の閉区間 [a, a + 1] の全部で成り立つなら、その中の整数でも成り立つ
     let (x, a) = (Fr::var(v), Fr::var(S1));
@@ -401,7 +577,7 @@ fn all_values(aux: &[Aux], phi: &Cond) -> R<Cond> {
     let mut c = phi.clone();
     for a in aux.iter().rev() {
         if c.uses(a.var) {
-            c = if a.exact() { eliminate(&and(vec![a.facts.clone(), c]), a.var)? } else { eliminate(&and(vec![a.facts.clone(), c.not()]), a.var)?.not() };
+            c = if a.exact() { eliminate(&and(vec![facts(a), c]), a.var)? } else { eliminate(&and(vec![facts(a), c.not()]), a.var)?.not() };
         }
     }
     Ok(c)

@@ -9,7 +9,7 @@
 //!
 //! どちらも答えは正確。式が大きくなりすぎたら [`Stop`]（答えを出さない）。
 
-use super::simplify::tidy;
+use super::simplify::{assuming, tidy};
 use crate::exact::mpoly::MPoly;
 use crate::exact::num::{self, Int, Rat};
 use crate::exact::poly::{self, Poly};
@@ -494,6 +494,30 @@ fn far(g: &[MPoly], sign: Sign) -> Cond {
     }
 }
 
+/// 変数の行き先: 条件が片側に行くほど成り立ちやすいとき、∃ はそこだけを見ればよい
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum End {
+    Plus,
+    Minus,
+    /// $l+0$（すぐ右）
+    Right(MPoly),
+    On(MPoly),
+}
+
+/// x が `end` に行ったときの条件
+pub(crate) fn at_end(phi: &Cond, x: usize, end: &End) -> R<Cond> {
+    let root = |l: &MPoly| Root { p: l.clone(), q: MPoly::zero(l.n), r: MPoly::zero(l.n), s: MPoly::one(l.n) };
+    let c = phi.map(&mut |p, s| {
+        place(p, s, x, &mut |g, s| match end {
+            End::Minus => Ok(far(g, s)),
+            End::Plus => Ok(far(&g.iter().enumerate().map(|(k, c)| if k % 2 == 1 { c.neg() } else { c.clone() }).collect::<Vec<_>>(), s)),
+            End::Right(l) => root(l).after(g, s),
+            End::On(l) => root(l).at(g, s),
+        })
+    })?;
+    sized(c)
+}
+
 /// $\exists x\,\varphi$ と同じ意味の、x の無い条件
 pub(crate) fn eliminate(phi: &Cond, x: usize) -> R<Cond> {
     spent()?;
@@ -515,7 +539,7 @@ pub(crate) fn eliminate(phi: &Cond, x: usize) -> R<Cond> {
     if let Cond::And(v) = phi {
         let (with, without): (Vec<Cond>, Vec<Cond>) = v.iter().cloned().partition(|c| c.uses(x));
         if !without.is_empty() {
-            let inner = eliminate(&and(with), x)?;
+            let inner = assuming(&without, || eliminate(&and(with), x))?;
             return sized(and(without.into_iter().chain([inner]).collect()));
         }
     }
@@ -551,6 +575,9 @@ pub(crate) fn eliminate(phi: &Cond, x: usize) -> R<Cond> {
             }
         }
         return Err(Stop::Degree);
+    }
+    if let Some(c) = ends_meet(&phi, x)? {
+        return sized(c);
     }
     let mut out = vec![tidy(&phi.map(&mut |p, s| place(p, s, x, &mut |g, s| Ok(far(g, s))))?)];
     if out[0] == Cond::True {
@@ -588,6 +615,135 @@ pub(crate) fn eliminate(phi: &Cond, x: usize) -> R<Cond> {
         }
     }
     sized(or(out))
+}
+
+/// x について 1 次の不等式だけの条件: 「かつ」の組ごとに、どの下の端もどの上の端より小さいことを書く（フーリエ・モツキンの消去）。
+/// 根を入れて「または」で並べるより、条件がずっと短い。組や、係数の符号の場合が多すぎるときは None
+fn ends_meet(phi: &Cond, x: usize) -> R<Option<Cond>> {
+    const BRANCHES: usize = 24;
+    let mut linear = true;
+    phi.atoms(&mut |p, s| linear &= p.deg_in(x) == 0 || (p.deg_in(x) == 1 && matches!(s, Sign::Lt | Sign::Le)));
+    if !linear {
+        return Ok(None);
+    }
+    // 「かつ」の組の「または」に
+    fn branches(c: &Cond) -> Option<Vec<Vec<Cond>>> {
+        Some(match c {
+            Cond::True => vec![Vec::new()],
+            Cond::False => Vec::new(),
+            Cond::Atom(..) => vec![vec![c.clone()]],
+            Cond::Or(w) => {
+                let mut out = Vec::new();
+                for c in w {
+                    out.extend(branches(c)?);
+                    if out.len() > BRANCHES {
+                        return None;
+                    }
+                }
+                out
+            }
+            Cond::And(w) => {
+                let mut out = vec![Vec::new()];
+                for c in w {
+                    let b = branches(c)?;
+                    if out.len() * b.len() > BRANCHES {
+                        return None;
+                    }
+                    out = out.iter().flat_map(|a: &Vec<Cond>| b.iter().map(move |b| a.iter().chain(b).cloned().collect())).collect();
+                }
+                out
+            }
+        })
+    }
+    /// 端 $r/\lvert c\rvert$ を作る式と、開いた端か
+    struct Ends {
+        low: Vec<(MPoly, MPoly, bool)>,
+        high: Vec<(MPoly, MPoly, bool)>,
+    }
+    // 1 次の不等式を 1 つずつ読む。係数の符号が分からなければ場合に分ける
+    fn read(atoms: &[(MPoly, MPoly, Sign)], free: &[Cond], ends: &mut Ends, left: &mut usize, out: &mut Vec<Cond>) -> R<bool> {
+        let Some(((r, c, s), rest)) = atoms.split_first() else {
+            let mut all = free.to_vec();
+            for (rl, cl, a) in &ends.low {
+                for (rh, ch, b) in &ends.high {
+                    // rl/|cl| < −rh/ch（cl < 0 < ch）
+                    all.push(atom(rl.mul(ch)?.sub(&rh.mul(cl)?)?, if *a || *b { Sign::Lt } else { Sign::Le }));
+                }
+            }
+            out.push(tidy(&and(all)));
+            return Ok(true);
+        };
+        for way in [-1, 0, 1] {
+            let here = match way {
+                -1 => atom(c.clone(), Sign::Lt),
+                0 => atom(c.clone(), Sign::Eq),
+                _ => atom(c.neg(), Sign::Lt),
+            };
+            let mut free = free.to_vec();
+            if here != Cond::True {
+                free.push(here);
+            }
+            if way == 0 {
+                free.push(atom(r.clone(), *s));
+            }
+            let known = tidy(&and(free));
+            if known == Cond::False {
+                continue;
+            }
+            if *left == 0 {
+                return Ok(false);
+            }
+            *left -= 1;
+            let free = match known {
+                Cond::True => Vec::new(),
+                Cond::And(w) => w,
+                c => vec![c],
+            };
+            let side = if way < 0 { &mut ends.low } else { &mut ends.high };
+            if way != 0 {
+                side.push((r.clone(), c.clone(), *s == Sign::Lt));
+            }
+            let ok = read(rest, &free, ends, left, out)?;
+            if way != 0 {
+                if way < 0 { ends.low.pop() } else { ends.high.pop() };
+            }
+            if !ok {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+    let Some(all) = branches(phi) else { return Ok(None) };
+    let mut out = Vec::new();
+    let mut left = 160;
+    for b in all {
+        spent()?;
+        let b = match tidy(&and(b)) {
+            Cond::True => return Ok(Some(Cond::True)),
+            Cond::False => continue,
+            Cond::And(w) => w,
+            c => vec![c],
+        };
+        let (mut atoms, mut free) = (Vec::new(), Vec::new());
+        for c in b {
+            match c {
+                Cond::Atom(p, s @ (Sign::Lt | Sign::Le)) if p.deg_in(x) == 1 => {
+                    let mut g = coefficients(&p, x);
+                    let c = g.remove(1);
+                    atoms.push((g.remove(0), c, s));
+                }
+                c if !c.uses(x) => free.push(c),
+                // 片付けたら別の形（等式など）になった
+                _ => return Ok(None),
+            }
+        }
+        // 符号の決まった係数から読む
+        atoms.sort_by_key(|(_, c, _)| c.as_constant().is_none());
+        if !read(&atoms, &free, &mut Ends { low: Vec::new(), high: Vec::new() }, &mut left, &mut out)? {
+            return Ok(None);
+        }
+    }
+    Ok(Some(or(out)))
 }
 
 fn sized(c: Cond) -> R<Cond> {
@@ -966,6 +1122,27 @@ mod tests {
             let at = |c: &Cond| c.put(1, &Rat::from(Int::from(i))).unwrap().put(2, &Rat::from(Int::from(j))).unwrap() == Cond::True;
             assert_eq!(at(&open), i < j);
             assert_eq!(at(&closed), i <= j);
+        }
+    }
+
+    /// 1 次の不等式の消去が、数を入れて 1 変数で解いた答えと同じか（係数の符号が文字によるもの）
+    #[test]
+    fn linear_ends_meet_exactly_when_a_number_fits() {
+        let (x, a, b) = (v(0), v(1), v(2));
+        let line = |p: &MPoly, q: &MPoly, s: Sign| atom(p.mul(&x).unwrap().add(q).unwrap(), s);
+        // a x + b □ 0 ∧ (b x − 1 □ 0 ∨ −x + a □ 0) ∧ x − 2 □ 0
+        for (s, t) in [(Sign::Lt, Sign::Lt), (Sign::Lt, Sign::Le), (Sign::Le, Sign::Lt), (Sign::Le, Sign::Le)] {
+            let phi = and(vec![line(&a, &b, s), or(vec![line(&b, &c(-1), t), line(&c(-1), &a, t)]), line(&c(1), &c(-2), s)]);
+            let got = ends_meet(&phi, 0).unwrap().expect("1 次だけなので消せる");
+            for (i, j) in (0..121).map(|k| (k / 11 - 5, k % 11 - 5)) {
+                let put = |c: &Cond| c.put(1, &Rat::from(Int::from(i))).unwrap().put(2, &Rat::from(Int::from(j))).unwrap();
+                let want = match put(&phi) {
+                    Cond::True => true,
+                    Cond::False => false,
+                    c => solve_line(&c, 0).unwrap().is_some(),
+                };
+                assert_eq!(put(&got), if want { Cond::True } else { Cond::False }, "a = {i}, b = {j}, {s:?} {t:?}");
+            }
         }
     }
 

@@ -22,6 +22,8 @@ use build::{Builder, Kind, No, F};
 
 /// 1 回の計算の仕事の量（原子の項の数）
 const WORK: i64 = 1_500_000;
+/// 軽い調べ方（絞った不等式・端の整数だけ）の仕事の量
+const QUICK_WORK: i64 = 150_000;
 /// 数を入れて調べるときの、1 回と全部の仕事の量
 const TRY_WORK: i64 = 60_000;
 const TRY_TOTAL: i64 = 3_000_000;
@@ -78,13 +80,15 @@ fn quantified(f: &Formula) -> bool {
 
 /// 文の答えと、使ったスライダー。受けない文は None
 pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
-    let first = attempt(f, params, WORK)?;
+    // 軽い調べ方 → 数を入れる → 全部の不等式を使う調べ方
+    let first = attempt(f, params, QUICK_WORK, &[true])?;
     let used = first.used;
     let mut search = Search { params, left: TRY_TOTAL, tried: 0, holds: 0 };
-    let truth = match first.truth {
-        Some(t) => Some((t, Vec::new())),
-        None => search.look(f),
-    };
+    let truth = first
+        .truth
+        .map(|t| (t, Vec::new()))
+        .or_else(|| search.look(f))
+        .or_else(|| attempt(f, params, WORK, &[false])?.truth.map(|t| (t, Vec::new())));
     Some(match truth {
         Some((t, mut w)) => {
             if w.is_empty() {
@@ -112,26 +116,38 @@ struct Tried {
     used: Vec<String>,
 }
 
-/// 1 回調べる。受けない文は None
-fn attempt(f: &Formula, params: &Params, work: i64) -> Option<Tried> {
-    let mut b = Builder::new(params);
-    let made = algebra::within(work, || Ok(b.formula(f))).unwrap_or(Err(No::Big));
-    let used = b.used.clone();
-    let tree = match made {
-        Ok(t) => t,
-        Err(No::Leave) => return None,
-        Err(_) => return Some(Tried { truth: None, used }),
-    };
-    let constants = b.constants();
-    let side = |strong: bool| algebra::within(work, || eval::reduce(&tree, strong, &mut Vec::new()).and_then(|c| eval::close(c, &constants, strong)));
-    let truth = if side(true) == Ok(Cond::True) {
-        Some(true)
-    } else if side(false) == Ok(Cond::False) {
-        Some(false)
-    } else {
-        None
-    };
-    Some(Tried { truth, used })
+/// 1 回調べる（`ways`: 軽い調べ方か、の並び）。受けない文は None
+fn attempt(f: &Formula, params: &Params, work: i64, ways: &[bool]) -> Option<Tried> {
+    let mut used = Vec::new();
+    // 長さが 2 つ以上あれば、三角不等式だけで先に調べる
+    for norms in [true, false] {
+        let mut b = if norms { Builder::with_norms(params) } else { Builder::new(params) };
+        let made = algebra::within(work, || Ok(b.formula(f))).unwrap_or(Err(No::Big));
+        used = b.used.clone();
+        if norms && !b.has_norms() {
+            continue;
+        }
+        let tree = match made {
+            Ok(t) => t,
+            Err(No::Leave) => return None,
+            Err(_) => continue,
+        };
+        let constants = b.constants();
+        for &quick in ways {
+            let side = |strong: bool| eval::quickly(quick, || algebra::within(work, || eval::reduce(&tree, strong, &mut Vec::new()).and_then(|c| eval::close(c, &constants, strong))));
+            let truth = if side(true) == Ok(Cond::True) {
+                Some(true)
+            } else if side(false) == Ok(Cond::False) {
+                Some(false)
+            } else {
+                None
+            };
+            if truth.is_some() {
+                return Some(Tried { truth, used });
+            }
+        }
+    }
+    Some(Tried { truth: None, used })
 }
 
 /// 数を入れて調べる
@@ -162,8 +178,9 @@ impl Search<'_> {
                         return None;
                     }
                     let (h, exists, names) = put(f, at, &c)?;
-                    self.left -= TRY_WORK / 20;
-                    let got = attempt(&h, self.params, TRY_WORK)?;
+                    let before = algebra::used();
+                    let got = attempt(&h, self.params, TRY_WORK, &[true, false])?;
+                    self.left -= algebra::used() - before + TRY_WORK / 60;
                     self.tried += 1;
                     self.holds += usize::from(got.truth == Some(true));
                     // ∀ を 1 つの値にした文は弱い: それが偽なら偽。∃ なら強い: それが真なら真
@@ -253,7 +270,7 @@ fn evidence(f: &Formula, truth: bool, params: &Params) -> Vec<(String, String)> 
                     Item::Value(e) => crate::logic::substitute(body, &|v| (v == var).then(|| e.clone())),
                     Item::Set(s) => build::put_set(body, var, s),
                 };
-                (attempt(&h, params, TRY_WORK)?.truth == Some(truth)).then_some((shown, h))
+                (attempt(&h, params, TRY_WORK, &[true, false])?.truth == Some(truth)).then_some((shown, h))
             });
             let Some((shown, h)) = found else { break };
             out.push((var.clone(), format!("= {shown}")));

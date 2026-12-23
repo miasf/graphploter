@@ -109,7 +109,9 @@ fn counted(text: &str) -> Vec<(usize, usize)> {
         .into_iter()
         .filter(|&(a, b)| {
             let (before, after) = (text[..a].trim_end(), text[b..].trim_start());
-            let call = before.strip_suffix('(').is_some_and(|h| after.starts_with(')') && h.trim_end().ends_with(|c: char| c.is_ascii_alphabetic() || c == '}'));
+            // 冪集合 𝒫({1,2}) の括弧の中は、集合の位置
+            let power = |h: &str| ["_P}", "{wp}"].iter().any(|p| h.trim_end().ends_with(p));
+            let call = before.strip_suffix('(').is_some_and(|h| after.starts_with(')') && !power(h) && h.trim_end().ends_with(|c: char| c.is_ascii_alphabetic() || c == '}'));
             call || before.ends_with(|c| (sign(c) && !LOGIC_CHARS.contains(c)) || c == ')') || after.starts_with(|c| (sign(c) && !LOGIC_CHARS.contains(c)) || c == '(')
         })
         .collect()

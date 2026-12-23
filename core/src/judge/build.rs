@@ -51,6 +51,8 @@ pub(crate) enum Fun {
     Pow,
     /// 余り $\operatorname{mod}(a, m)$
     Mod,
+    /// 長さ $\sqrt{u_1^2+\dots+u_n^2}$（三角不等式だけを使う）
+    Norm,
     /// 数（囲みだけ分かっている）
     Number,
 }
@@ -63,6 +65,9 @@ pub(crate) struct Aux {
     pub args: Vec<Fr>,
     /// 値についていつも成り立つこと
     pub facts: Cond,
+    /// `facts` のうち、先に試す軽いもの（同じ関数の値が 2 つあれば、その間の不等式だけ）
+    pub light: Cond,
+    paired: bool,
     /// いちばん内側の、値を動かす量化の変数（無ければ定数）
     owner: Option<usize>,
 }
@@ -79,8 +84,8 @@ impl Aux {
 pub(crate) enum F {
     True,
     False,
-    /// 条件と、それが意味を持つ所
-    Lit { main: Cond, dom: Cond },
+    /// 条件と、それが意味を持つ所。`way` は、量化の変数ごとの、成り立ちやすい向き（大きいほどなら `true`。分かったものだけ）
+    Lit { main: Cond, dom: Cond, way: Vec<(usize, bool)> },
     /// 読めるが、ここでは決められない条件
     Unknown,
     And(Vec<F>),
@@ -96,7 +101,7 @@ impl F {
         match self {
             F::True => F::False,
             F::False => F::True,
-            F::Lit { main, dom } => F::Lit { main: main.not(), dom },
+            F::Lit { main, dom, way } => F::Lit { main: main.not(), dom, way: way.into_iter().map(|(v, up)| (v, !up)).collect() },
             F::Unknown => F::Unknown,
             F::And(v) => F::Or(v.into_iter().map(F::not).collect()),
             F::Or(v) => F::And(v.into_iter().map(F::not).collect()),
@@ -303,11 +308,24 @@ pub(crate) struct Builder {
     dom: Vec<Cond>,
     /// 使ったスライダー
     pub used: Vec<String>,
+    /// 平方和の根を、長さ [`Fun::Norm`] として読む
+    norms: bool,
+    found: bool,
 }
 
 impl Builder {
     pub fn new(params: &Params) -> Builder {
-        Builder { scope: Vec::new(), live: Vec::new(), params: params.clone(), dom: Vec::new(), used: Vec::new() }
+        Builder { scope: Vec::new(), live: Vec::new(), params: params.clone(), dom: Vec::new(), used: Vec::new(), norms: false, found: false }
+    }
+
+    /// 平方和の根を、三角不等式だけを持つ「長さ」として読む
+    pub fn with_norms(params: &Params) -> Builder {
+        Builder { norms: true, ..Builder::new(params) }
+    }
+
+    /// 長さを 1 つでも読んだか
+    pub fn has_norms(&self) -> bool {
+        self.found
     }
 
     /// 定数の値の変数（文の全体の外で量化する）
@@ -441,19 +459,57 @@ impl Builder {
             Err(e) => return Err(e),
         };
         let mut out = Vec::new();
+        let mut parts = Vec::new();
         for (g, x) in &a {
             for (h, y) in &b {
                 let g = and(vec![g.clone(), h.clone()]);
                 if g != Cond::False {
-                    out.push(and(vec![g, self.rooted(&x.sub(y)?, s)?]));
+                    let d = x.sub(y)?;
+                    out.push(and(vec![g.clone(), self.rooted(&d, s)?]));
+                    parts.push((g, d));
                 }
             }
         }
+        let way = if s == Sign::Eq { Vec::new() } else { self.ways(&parts) };
         Ok(match or(out) {
             Cond::True if dom == Cond::True => F::True,
             Cond::False if dom == Cond::True => F::False,
-            main => F::Lit { main, dom },
+            main => F::Lit { main, dom, way },
         })
+    }
+
+    /// 場合ごとの条件 $d<0$（$d\le0$）が、どの変数について、どちら向きに成り立ちやすいか。
+    /// $d=cv+r$（$c$・$r$ に v が無い）で、その場合の中で $c$ の符号が決まるもの。分母を払うと見えなくなるので、その前に見る
+    fn ways(&self, parts: &[(Cond, Fr)]) -> Vec<(usize, bool)> {
+        let one = |v: usize| -> Option<bool> {
+            let mut way = None;
+            for (g, d) in parts {
+                if g.uses(v) || d.den.iter().any(|q| q.deg_in(v) > 0) || self.live.iter().any(|a| d.uses(a.var) && a.args.iter().any(|x| x.uses(v))) {
+                    return None;
+                }
+                if d.num.deg_in(v) == 0 {
+                    continue;
+                }
+                if d.num.deg_in(v) != 1 {
+                    return None;
+                }
+                let c = Fr { num: super::algebra::coefficients(&d.num, v).remove(1), den: d.den.clone() }.tidy();
+                let up = match c.constant() {
+                    Some(c) => num::sign(&c) < 0,
+                    None => {
+                        let never = |s: Cond| super::simplify::tidy(&and(vec![g.clone(), s])) == Cond::False;
+                        let zero = Fr::int(0);
+                        if never(cmp(&c, &zero, Sign::Lt).ok()?) { false } else if never(cmp(&zero, &c, Sign::Lt).ok()?) { true } else { return None }
+                    }
+                };
+                if way.is_some_and(|w| w != up) {
+                    return None;
+                }
+                way = Some(up);
+            }
+            way
+        };
+        self.scope.iter().filter_map(|s| Some((s.1, one(s.1)?))).collect()
     }
 
     /// $d\ \square\ 0$。平方根が 1 つだけ入っていれば、根号を消した条件に直す
@@ -1130,6 +1186,19 @@ impl Builder {
                 acc
             }
             Func::Sqrt => {
+                if let Some(parts) = args.first().filter(|_| self.norms).and_then(squares) {
+                    let mut to = Vec::new();
+                    for p in parts {
+                        match &self.term(p)?[..] {
+                            [(Cond::True, x)] if x.den.is_empty() => to.push(x.clone()),
+                            _ => break,
+                        }
+                    }
+                    if to.len() > 1 && to.len() == squares(&args[0]).map_or(0, |v| v.len()) && to.iter().any(|x| x.constant().is_none()) {
+                        self.found = true;
+                        return Ok(Self::one(self.aux(Fun::Norm, to)?));
+                    }
+                }
                 let u = first(&mut v)?;
                 self.root(u, 2, e)?
             }
@@ -1235,7 +1304,7 @@ impl Builder {
         let t = self.fresh()?;
         let v = Fr::var(t);
         let facts = and(vec![cmp(&key, &v, Sign::Lt)?, cmp(&v, &Fr::rat(h), Sign::Lt)?]);
-        self.live.push(Aux { var: t, fun: Fun::Number, args: Vec::new(), facts, owner: None });
+        self.live.push(Aux { var: t, fun: Fun::Number, args: Vec::new(), light: facts.clone(), facts, paired: false, owner: None });
         Ok(Self::one(v))
     }
 
@@ -1245,24 +1314,77 @@ impl Builder {
             return Ok(Fr::var(a.var));
         }
         let var = self.fresh()?;
-        let place = |v: usize| self.scope.iter().position(|s| s.1 == v);
+        let scope: Vec<usize> = self.scope.iter().map(|s| s.1).collect();
+        let place = |v: usize| scope.iter().position(|s| *s == v);
         let owner = (0..N)
             .filter(|i| args.iter().any(|a| a.uses(*i)))
             .filter_map(|i| place(i).or_else(|| self.live.iter().find(|a| a.var == i).and_then(|a| a.owner).and_then(place)))
             .max()
             .map(|k| self.scope[k].1);
         let whole = args.get(1).is_some_and(|e| self.integral(e));
-        let mut facts = facts(fun, &Fr::var(var), &args, whole)?;
-        for o in self.live.iter().filter(|a| a.fun == fun) {
-            let holes = o.args.iter().flat_map(|a| &a.den).map(|d| atom(d.clone(), Sign::Eq));
-            facts.push(or(holes.chain([related(fun, (&Fr::var(var), &args), (&Fr::var(o.var), &o.args))?]).collect()));
-        }
+        let depth = |o: Option<usize>| o.and_then(place).map_or(0, |k| k + 1);
         // 引数の分母が 0 の点では、値について何も言わない
-        let holes = args.iter().flat_map(|a| &a.den).map(|d| atom(d.clone(), Sign::Eq));
-        let facts = or(holes.chain([and(facts)]).collect());
-        self.live.push(Aux { var, fun, args, facts, owner });
+        let guarded = |args: &[&[Fr]], c: Cond| or(args.iter().flat_map(|a| a.iter()).flat_map(|a| &a.den).map(|d| atom(d.clone(), Sign::Eq)).chain([c]).collect());
+        let own = guarded(&[&args], and(facts(fun, &Fr::var(var), &args, whole)?));
+        // ほかの値との間の不等式は、いちばん内側で決まる値に持たせる（外側の値を消すときに、内側の値が残っていないように）
+        let mut pairs: Vec<(Vec<usize>, Cond)> = Vec::new();
+        for (k, o) in self.live.iter().enumerate().filter(|(_, a)| a.fun == fun) {
+            let c = related(fun, (&Fr::var(var), &args), (&Fr::var(o.var), &o.args))?;
+            pairs.push((vec![k], guarded(&[&args, &o.args], c)));
+            if fun == Fun::Norm {
+                for (j, p) in self.live.iter().enumerate().skip(k + 1).filter(|(_, a)| a.fun == fun) {
+                    pairs.push((vec![k, j], triangle((var, &args), (o.var, &o.args), (p.var, &p.args))?));
+                }
+            }
+        }
+        let new = self.live.len();
+        let light = if fun == Fun::Pow && whole { light_power(&Fr::var(var), &args)?.unwrap_or(own.clone()) } else { own.clone() };
+        self.live.push(Aux { var, fun, args, light, facts: own, paired: false, owner });
+        for (with, c) in pairs.into_iter().filter(|(_, c)| *c != Cond::True) {
+            let all: Vec<usize> = with.into_iter().chain([new]).collect();
+            for k in &all {
+                if !std::mem::replace(&mut self.live[*k].paired, true) {
+                    self.live[*k].light = Cond::True;
+                }
+            }
+            let Some(at) = all.into_iter().max_by_key(|k| (depth(self.live[*k].owner), *k)) else { continue };
+            let a = &mut self.live[at];
+            a.light = and(vec![a.light.clone(), c.clone()]);
+            a.facts = and(vec![a.facts.clone(), c]);
+        }
         Ok(Fr::var(var))
     }
+}
+
+/// 2 乗の和 $u_1^2+\dots+u_n^2$ の $u_i$
+fn squares(e: &Expr) -> Option<Vec<&Expr>> {
+    match e {
+        Expr::Bin(BinOp::Add, a, b) => Some([squares(a)?, squares(b)?].concat()),
+        Expr::Bin(BinOp::Pow, a, k) if matches!(**k, Expr::Num(k) if k == 2.0) => Some(vec![a]),
+        Expr::Bin(BinOp::Mul, a, b) if a == b => Some(vec![a]),
+        _ => None,
+    }
+}
+
+/// $u=\pm v\pm w$ なら、3 つの長さは三角不等式を満たす
+fn triangle(u: (usize, &[Fr]), v: (usize, &[Fr]), w: (usize, &[Fr])) -> R<Cond> {
+    if u.1.len() != v.1.len() || u.1.len() != w.1.len() {
+        return Ok(Cond::True);
+    }
+    let made = |s: i64, r: i64| -> R<bool> {
+        for ((a, b), c) in u.1.iter().zip(v.1).zip(w.1) {
+            if !a.sub(&b.mul(&Fr::int(s))?.add(&c.mul(&Fr::int(r))?)?)?.num.is_zero() {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    };
+    if !(made(1, 1)? || made(1, -1)? || made(-1, 1)? || made(-1, -1)?) {
+        return Ok(Cond::True);
+    }
+    let [a, b, c] = [u.0, v.0, w.0].map(Fr::var);
+    let le = |a: &Fr, b: &Fr, c: &Fr| -> R<Cond> { cmp(a, &b.add(c)?, Sign::Le) };
+    Ok(and(vec![le(&a, &b, &c)?, le(&b, &a, &c)?, le(&c, &a, &b)?]))
 }
 
 /// 整数を式に
@@ -1420,8 +1542,32 @@ fn facts(fun: Fun, t: &Fr, args: &[Fr], whole: bool) -> R<Vec<Cond>> {
             let m = &args[1];
             vec![implies(lt(&zero, m)?, and(vec![le(&zero, t)?, lt(t, m)?]))]
         }
+        // どの成分の大きさも、長さを超えない
+        Fun::Norm => args.iter().map(|u| Ok(and(vec![le(u, t)?, le(&u.neg(), t)?]))).chain([le(&zero, t)]).collect::<R<_>>()?,
         Fun::Number => vec![],
     })
+}
+
+/// $t=b^e$（$e$ は整数）の不等式を、$b$ の場合ごとに 1 つにまとめたもの。$0<b\le1,\ e\ge0$ では
+/// $1+e(b-1)\le t\le\frac1{1+e(1-b)}$（右は $\frac1b\ge1+(1-b)$ とベルヌーイの不等式から）
+fn light_power(t: &Fr, args: &[Fr]) -> R<Option<Cond>> {
+    let (b, e) = (&args[0], &args[1]);
+    if b.constant().is_some() || !b.den.is_empty() || !e.den.is_empty() {
+        return Ok(None);
+    }
+    let (zero, one) = (Fr::int(0), Fr::int(1));
+    let lt = |a: &Fr, b: &Fr| cmp(a, b, Sign::Lt);
+    let le = |a: &Fr, b: &Fr| cmp(a, b, Sign::Le);
+    let low = one.add(&e.mul(&b.sub(&one)?)?)?;
+    let high = one.add(&e.mul(&one.sub(b)?)?)?;
+    Ok(Some(or(vec![
+        lt(b, &zero)?,
+        and(vec![cmp(b, &zero, Sign::Eq)?, or(vec![le(e, &zero)?, cmp(t, &zero, Sign::Eq)?])]),
+        // 0 < 1 + e(1 − b) も書いておく（t について解くとき、割る式の符号が分かる）
+        and(vec![lt(&zero, b)?, le(b, &one)?, le(&zero, e)?, lt(&zero, &high)?, lt(&zero, t)?, le(&low, t)?, le(&t.mul(&high)?, &one)?]),
+        and(vec![lt(&zero, b)?, lt(e, &zero)?, lt(&zero, t)?]),
+        and(vec![lt(&one, b)?, le(&zero, e)?, le(&low, t)?]),
+    ])))
 }
 
 /// 同じ関数の 2 つの値の間で、いつも成り立つこと
@@ -1450,6 +1596,21 @@ fn related(fun: Fun, (s, a): (&Fr, &[Fr]), (t, b): (&Fr, &[Fr])) -> R<Cond> {
         ),
         Fun::Sinh => rising()?,
         Fun::Floor => and(vec![implies(le(u, v)?, le(s, t)?), implies(le(v, u)?, le(t, s)?)]),
+        // u = c v なら |u| = |c||v|
+        Fun::Norm if a.len() == b.len() => {
+            let ratio = a.iter().zip(b).find_map(|(x, y)| {
+                let (e, c) = y.num.t.iter().next()?;
+                Some(x.num.t.get(e).cloned().unwrap_or(Rat::ZERO) / c)
+            });
+            let Some(k) = ratio else { return Ok(Cond::True) };
+            for (x, y) in a.iter().zip(b) {
+                if !x.sub(&y.mul(&Fr::rat(k.clone()))?)?.num.is_zero() {
+                    return Ok(Cond::True);
+                }
+            }
+            let k = if num::sign(&k) < 0 { -k } else { k };
+            cmp(s, &t.mul(&Fr::rat(k))?, Sign::Eq)?
+        }
         Fun::Pow if a[1] == b[1] => {
             let plus = and(vec![lt(&zero, u)?, lt(&zero, v)?, lt(&zero, &a[1])?]);
             implies(plus, rising()?)
