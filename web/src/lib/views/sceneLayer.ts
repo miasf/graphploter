@@ -919,6 +919,11 @@ export class SceneLayers {
     this.host.changed()
   }
 
+  /** 行のふつうの塗りの代わりに出す色の図があるか（SceneCells.over。2D の戻した図など） */
+  covers(id: number): boolean {
+    return this.views.get(id)?.scene.cells?.over === true
+  }
+
   /** 見えている絵の点を順に渡す（図の座標） */
   eachPoint(visit: (x: number, y: number) => void): void {
     for (const v of this.views.values()) if (v.group.visible) v.eachPoint(visit)

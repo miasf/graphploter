@@ -49,6 +49,8 @@ export interface SceneCells {
   pick?: [string, string] | null
   /** マスの札の、値の後ろに付ける字（「 dB」） */
   unit?: string
+  /** この行のふつうの塗り（値の色・領域）の代わりに出すか（2D。Viewer がふつうの塗りを隠す） */
+  over?: boolean
   /** マスが大きく見えるとき、値を数で書くか */
   numbers: boolean
   /** 数の代わりに書く短い字（空か、マスの数。下の行から） */
@@ -168,6 +170,19 @@ export type SceneAction = { label: string } & (
   | { copy: string }
 )
 
+/** 小窓の色の図 1 枚（文書 30 の DF9。機能の欄が描く）: w × h 個の値（下の行から）。座標は小窓だけのもの */
+export interface SceneImage {
+  name: string
+  w: number
+  h: number
+  /** [x0, x1, y0, y1] */
+  rect: [number, number, number, number]
+  /** 色の範囲 */
+  range: [number, number]
+  at: number
+  n: number
+}
+
 /** 見出し（`scene_head`） */
 export interface SceneHead {
   /** 描いた機能（views/features.ts の名前。⚙ と式の下の欄を選ぶ） */
@@ -183,6 +198,7 @@ export interface SceneHead {
   /** 矢印。座標は 1 本 6 個（始点・終点） */
   arrows: { at: number; n: number; items: { role: SceneRole; tone: number; tag: string }[] }
   cells: SceneCells | null
+  images?: SceneImage[]
   /** 図の中の札（座標は元の座標） */
   labels: { at: [number, number, number]; text: string; role: SceneRole }[]
   frames: SceneFrames | null

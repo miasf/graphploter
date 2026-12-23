@@ -174,6 +174,23 @@ pub struct CellStyle {
     pub pick: Option<[String; 2]>,
     /// マスの札の、値の後ろに付ける字（「 dB」。空なら付けない）
     pub unit: &'static str,
+    /// この行のふつうの塗り（値の色・領域）の代わりに出すか（2D）。`false` なら、ふつうの塗りも出す
+    pub over: bool,
+}
+
+/// 小窓の色の図 1 枚（[`Scene::images`]）。座標は小窓だけのもの（図の基準点は引かない）
+#[derive(Debug, Clone, Default)]
+pub struct Image {
+    /// 機能の中の名前（「size」「phase」）
+    pub name: &'static str,
+    pub w: usize,
+    pub h: usize,
+    /// [x0, x1, y0, y1]
+    pub rect: [f64; 4],
+    /// 色の範囲
+    pub range: (f64, f64),
+    /// w × h 個（下の行から）
+    pub data: Vec<f32>,
 }
 
 /// マスの番号の付け方（[`Cells::index`]）
@@ -412,6 +429,8 @@ pub struct Scene {
     pub arrows: Vec<Arrow>,
     pub cells: Option<Cells>,
     pub cell_style: CellStyle,
+    /// 式の下の小窓に出す、別の平面の色の図（文書 30 の DF9。機能の欄 `XxxPanel.svelte` が描く）
+    pub images: Vec<Image>,
     pub labels: Vec<Label>,
     pub frames: Option<Frames>,
     /// ▶ と棒に出さない、前のほうのコマの数（商の曲線の行: 商の行の「貼る」▶ に付いていくためのコマ）
@@ -538,6 +557,9 @@ impl Scene {
                 }
             }
         }
+        if self.images.iter().any(|m| m.data.len() != m.w * m.h) {
+            return bad("小窓の図の数が合いません");
+        }
         for g in &self.graphs {
             if g.series.iter().any(|s| s.ys.len() != g.xs.len()) {
                 return bad(&format!("小さなグラフ「{}」の横と縦の数が違います", g.title));
@@ -562,6 +584,7 @@ impl Scene {
             obj(&[("at", at.to_string()), ("n", n.to_string()), ("items", arr(items))])
         };
         let cells = self.cells.as_ref().map_or("null".into(), |c| p.cells(c, &self.cell_style));
+        let images = self.images.iter().map(|m| p.image(m)).collect::<Vec<_>>();
         let frames = self.frames.as_ref().map_or("null".into(), |f| p.frames(f));
         let graphs = self.graphs.iter().map(|g| p.graph(g)).collect::<Vec<_>>();
         let surface = self.surface.as_ref().map_or("null".into(), |s| p.surface(s));
@@ -577,6 +600,7 @@ impl Scene {
             ("fills", arr(fills)),
             ("arrows", arrows),
             ("cells", cells),
+            ("images", arr(images)),
             ("labels", arr(labels)),
             ("frames", frames),
             ("lead", self.lead.to_string()),
@@ -639,6 +663,19 @@ impl Packer {
         ])
     }
 
+    fn image(&mut self, m: &Image) -> String {
+        let (at, n) = self.plain(m.data.iter().map(|&v| f64::from(v)));
+        obj(&[
+            ("name", text(m.name)),
+            ("w", m.w.to_string()),
+            ("h", m.h.to_string()),
+            ("rect", nums(&m.rect)),
+            ("range", nums(&[m.range.0, m.range.1])),
+            ("at", at.to_string()),
+            ("n", n.to_string()),
+        ])
+    }
+
     fn layer(&mut self, l: &Layer) -> String {
         let span = self.coords(l.points.iter().copied());
         self.layer_at(l, span)
@@ -684,6 +721,7 @@ impl Packer {
             ("range", style.range.map_or("null".into(), |(a, b)| nums(&[a, b]))),
             ("pick", style.pick.as_ref().map_or("null".into(), |p| arr(p.iter().map(|k| text(k))))),
             ("unit", text(style.unit)),
+            ("over", style.over.to_string()),
             ("numbers", c.numbers.to_string()),
             ("texts", arr(c.texts.iter().map(|s| text(s)))),
             (

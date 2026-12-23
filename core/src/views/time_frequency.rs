@@ -108,18 +108,19 @@ pub(super) fn attach(row: &Row, shaped: Shaped) -> Shaped {
     }
 }
 
-fn merged(mut base: Scene, mine: Scene) -> Scene {
+pub(super) fn merged(mut base: Scene, mine: Scene) -> Scene {
     base.lines.extend(mine.lines);
     base.points.extend(mine.points);
     base.labels.extend(mine.labels);
     base.handles.extend(mine.handles);
     base.graphs.extend(mine.graphs);
     base.actions.extend(mine.actions);
+    base.images.extend(mine.images);
     base.keep.extend(mine.keep);
     base.notes.extend(mine.notes);
     if mine.cells.is_some() {
         if base.cells.is_some() {
-            base.note("この行の塗りの代わりに、時間と周波数の色を出しています");
+            base.note("この行の塗りの代わりに、⚙ で選んだ色の図を出しています");
             if let Some(f) = &mut base.frames {
                 f.tracks.retain(|t| t.target != crate::scene::Target::Cells);
             }
@@ -528,7 +529,7 @@ impl Reader<'_> {
         }
         scene.cells = Some(Cells { raster, numbers: false, texts: Vec::new(), index: None });
         let vertical = if map == Map::Stft { "tfF" } else { "tfS" };
-        scene.cell_style = CellStyle { range: Some(scale.range), pick: Some(["tfT".into(), vertical.into()]), unit: if scale.zero.is_some() { " dB" } else { "" } };
+        scene.cell_style = CellStyle { range: Some(scale.range), pick: Some(["tfT".into(), vertical.into()]), unit: if scale.zero.is_some() { " dB" } else { "" }, over: false };
         if terms && matches!(input, Input::Terms { .. }) && !self.drawn() {
             let dots: Vec<P3> = signal.now.values.iter().enumerate().map(|(k, v)| row.place(&[signal.now.t0 + k as f64, v[0], 0.0])).filter(|p| p[0] >= a - 1.0 && p[0] <= b + 1.0).collect();
             scene.point(Layer::new(Role::Main, &dots).named("番号ごとの値"));
@@ -1167,7 +1168,7 @@ impl Colors {
 }
 
 /// 近い、きりのよい数（1・2・5 × 10 の累乗）
-fn nice(v: f64) -> f64 {
+pub(super) fn nice(v: f64) -> f64 {
     if !(v > 0.0 && v.is_finite()) {
         return 1.0;
     }
