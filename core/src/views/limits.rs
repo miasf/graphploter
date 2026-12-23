@@ -383,6 +383,26 @@ fn join(or: bool, v: Vec<Formula>) -> Formula {
     }
 }
 
+/// 標本の番号で値が変わらない式を、いつも同じ値とみなしてよいか: 番号が $(-1)^n$・三角関数・余り・床の中にだけ出る。
+/// $e^{-(n-5000)^2}$ のように、標本の間にだけ山のある式は、丸めで変わらなく見えるだけかもしれない
+fn repeats(e: &Expr, n: &str) -> bool {
+    use crate::functions::Func;
+    if !e.uses_var(n) {
+        return true;
+    }
+    match e {
+        Expr::Neg(a) => repeats(a, n),
+        Expr::Bin(BinOp::Pow, a, k) if k.uses_var(n) => {
+            let one = |e: &Expr| matches!(e, Expr::Num(v) if v.abs() == 1.0);
+            one(a) || matches!(&**a, Expr::Neg(b) if one(b))
+        }
+        Expr::Bin(_, a, b) => repeats(a, n) && repeats(b, n),
+        Expr::Call(Func::Sin | Func::Cos | Func::Mod | Func::Floor | Func::Ceil | Func::Round, _) => true,
+        Expr::Call(Func::Abs, a) => a.iter().all(|a| repeats(a, n)),
+        _ => false,
+    }
+}
+
 /// 番号に数を入れた木の条件
 fn placed(t: &Tree, n: &str, at: i64) -> Option<Formula> {
     let value = num(at as f64);
@@ -421,6 +441,10 @@ fn limit(t: &Tree, e: &Endless, params: &Params) -> Option<Formula> {
                 let mut way = 0;
                 rebuilt(t, &mut |s| {
                     let g = tail::growth(s, &e.n, &at, params)?;
+                    let still = |s: &SetE| matches!(s, SetE::Interval { lo, hi, .. } if repeats(lo, &e.n) && repeats(hi, &e.n));
+                    if g == 0 && !still(s) {
+                        return None;
+                    }
                     if g != 0 && way == -g {
                         return None;
                     }

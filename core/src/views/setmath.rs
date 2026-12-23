@@ -429,7 +429,8 @@ fn operand(text: &str, names: &Names) -> Result<SetE, String> {
         }
     }
     dims(&s)?;
-    Ok(s)
+    // 1 次式の写像の像 f(C_n) は、形のまま写す（後でずらせるように）
+    Ok(if matches!(s, SetE::Image(..)) { super::recursion::closed(&s).unwrap_or(s) } else { s })
 }
 
 /// A + B

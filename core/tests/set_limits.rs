@@ -267,6 +267,16 @@ fn deep_stages() {
     s.member("C_12", &["1/4"], &["1/2"]);
 }
 
+/// 記憶に入らない段は、計算できた所までを描いて、そう言う
+#[test]
+fn stages_too_large_to_list() {
+    let s = Sets::new().def("T_0=⦃(x,y)∣0<=x<=1,0<=y<=1⦄").def("T_(n+1)=((1)/(4))T_(n)∪(((1)/(4))T_(n)+((3)/(4),0))∪(((1)/(4))T_(n)+(0,(3)/(4)))∪(((1)/(4))T_(n)+((3)/(4),(3)/(4)))");
+    // 4⁸ = 65,536 個までで、4⁹ 個は並べない
+    let kind = s.read("T_9").unwrap();
+    assert!(kind.contains("T_8: 図形 65536 個"), "{kind}");
+    assert!(s.error("(0,0)∈T_9").contains("多すぎる"));
+}
+
 /// 段の行の説明と、誤りの文
 #[test]
 fn definition_rows_and_errors() {
@@ -341,6 +351,23 @@ fn images_under_affine_maps() {
     for k in 1..7 {
         close(&format!("{k} 段の長さ"), s.shape(&format!("L_{k}")).solid, 2f64.powf(0.5 * k as f64), 1e-3);
     }
+}
+
+/// 写像の像をずらす・倍にする
+#[test]
+fn shifted_images() {
+    let s = Sets::new()
+        .def("T_0=⦃(x,y)∣x>=0∧y>=0∧x+y<=4⦄")
+        .def("f(x,y)=(((x)/(2)),((y)/(2)))")
+        .def("T_(n+1)=f(T_(n))∪(f(T_(n))+(2,0))∪(f(T_(n))+(0,2))");
+    for k in [1, 3, 5] {
+        close(&format!("{k} 段の面積"), s.shape(&format!("T_{k}")).area, 8.0 * 0.75f64.powi(k), 0.03);
+    }
+    assert!(s.read("T_5").unwrap().contains("図形 243 個"));
+    s.member("T_1", &[(2.0, 2.0), (1.0, 1.0), (4.0, 0.0)], &[(1.5, 1.5)]);
+    s.member("f(T_1)+(2,0)", &[(4.0, 0.0), (3.0, 1.0)], &[(1.0, 0.0)]);
+    let s = Sets::new().def("C_0=[0,1]").def("g(x)=((x)/(3))").def("C_(n+1)=g(C_(n))∪(g(C_(n))+((2)/(3)))");
+    close("長さ", value(&s, "{lambda} (C_3)"), 8.0 / 27.0, 1e-12);
 }
 
 /// 円板と、開いた縁
@@ -429,6 +456,20 @@ fn limits_of_other_conditions() {
     s.member("@bigcap(n; 1<=n<=∞) ⦃(x,y)∣y>=nx^(2)⦄", &[(0.0, 0.0), (0.0, 3.0)], &[(0.1, 1.0), (0.0, -1.0)]);
     s.same("@bigcap(n; 1<=n<=∞) ⦃(x,y)∣x^(2)+y^(2)<=n⦄", "⦃(x,y)∣x^(2)+y^(2)<=1⦄");
     s.same("@bigcup(n; 2<=n<=∞) ⦃(x,y)∣x^(2)+y^(2)<=((4)/(n))⦄", "⦃(x,y)∣x^(2)+y^(2)<=2⦄");
+}
+
+/// 標本の間にだけ山のある条件を、「偽」と言わない（n = 5000 だけで成り立つ）
+#[test]
+fn a_narrow_bump_is_not_denied() {
+    let s = Sets::new();
+    for row in ["1/2∈⦃x∣@exists(n∈ℕ) x<e^(-(n-5000)^(2))⦄", "(1/2,0)∈@bigcup(n; 1<=n<=∞) ⦃(x,y)∣x^(2)+y^(2)<e^(-(n-5000)^(2))⦄"] {
+        let kind = s.read(row).unwrap();
+        assert!(!kind.contains("成り立たない（偽）"), "{row}: {kind}");
+    }
+    // 行き来するだけの条件は決まる: 半径² が 1 と 3 の ⋂・⋃
+    let set = "⦃(x,y)∣x^(2)+y^(2)<=2+(-1)^(n)⦄";
+    s.same(&format!("@bigcap(n; 1<=n<=∞) {set}"), "⦃(x,y)∣x^(2)+y^(2)<=1⦄");
+    s.same(&format!("@bigcup(n; 1<=n<=∞) {set}"), "⦃(x,y)∣x^(2)+y^(2)<=3⦄");
 }
 
 /// 上極限・下極限

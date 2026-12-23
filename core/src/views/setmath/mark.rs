@@ -241,6 +241,12 @@ impl Names<'_> {
             if let Some(own) = crate::views::families::whole(&t) {
                 return if own { Kind::Sure } else { Kind::Maybe };
             }
+            // その 1 つの像 f(C_n)（集合の漸化式。SN17）
+            if let [Token { tok: Tok::Var(f), .. }, Token { tok: Tok::LParen, .. }, inner @ .., Token { tok: Tok::RParen, .. }, Token { tok: Tok::Eof, .. }] = t.as_slice() {
+                if (self.function)(f).is_some() && crate::views::families::whole(inner).is_some() {
+                    return Kind::Sure;
+                }
+            }
         }
         if self.is_hull(c) {
             return Kind::Sure;

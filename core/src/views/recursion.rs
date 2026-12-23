@@ -25,8 +25,9 @@ use crate::scene::{Act, Action, Scene};
 
 mod picture;
 
-/// 1 つの段の、区間・多角形の数の限り。これより多い段は、記憶に入らないので計算しない（区間 1 つが 500 バイトほど）
-const PIECES: usize = 200_000;
+/// 1 つの段の、区間・多角形の数の限り。これより多い段は、記憶に入らないので計算しない（区間 1 つが 500 バイト、多角形はその数倍）
+const SPANS: usize = 300_000;
+const BODIES: usize = 80_000;
 /// 式で持つ端（√2 など）の長さの限り。段ごとに伸びるので、これより長ければ値だけにする
 const LONG: usize = 60;
 /// 番号の値を待つ段の、[`SetE::Class`] の名前の頭（利用者は書けない文字）。次の 1 字は、番号の文字が束縛でないか（[`FREE`]）
@@ -282,8 +283,10 @@ fn level(r: &Recursion, k: i64) -> Result<Rc<Level>, String> {
             return Err(format!("{0} を決めるのに、{0} 自身が使われています。右辺の番号は、左辺より小さくしてください", r.shown(j)));
         }
         if let Some(before) = known(&r.name, j - 1).filter(|_| !first.contains_key(&j)) {
+            // 次の段は、前の 2 段と同じ割合で増えるとみて、多すぎれば計算を始めない
             let n = before.pieces.count();
-            if n > PIECES {
+            let rate = known(&r.name, j - 2).map_or(1.0, |b| n as f64 / b.pieces.count().max(1) as f64);
+            if n as f64 * rate.max(1.0) > before.pieces.most() as f64 {
                 return Err(too_many(r, j - 1, n));
             }
         }
@@ -324,6 +327,11 @@ impl Pieces {
             Pieces::Other => 1,
         }
     }
+
+    /// 計算してよい数の限り
+    fn most(&self) -> usize {
+        if matches!(self, Pieces::Plane(_)) { BODIES } else { SPANS }
+    }
 }
 
 /// 集合を、形の分かるもの（区間の並び・多角形の並び）に直す
@@ -343,6 +351,11 @@ fn shaped(s: SetE) -> Result<(SetE, Pieces), String> {
     }
     follow(&s, &mut Vec::new())?;
     Ok((s, Pieces::Other))
+}
+
+/// 集合を閉じた形（区間・多角形の並び）に直したもの（直せなければ None）
+pub(super) fn closed(s: &SetE) -> Option<SetE> {
+    shaped(s.clone()).ok().filter(|(_, p)| !matches!(p, Pieces::Other)).map(|(s, _)| s)
 }
 
 /// 形に直せない集合の中の名前をたどって、今計算している段に戻る定義・読めない定義があれば、その理由（覚えた後だと、終わらない）
