@@ -2184,7 +2184,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   **行列の集合**（文書 26 の SN21。`core/src/views/matrix_sets.rs`。サンプルは「ベクトル・行列」の終わり。キーは「集合」の頁の `{(x,y)|…}` の長押し）:
   - `\left\{\begin{pmatrix}a&b\\0&a\end{pmatrix}\mid a,b\in\mathbb{R}\right\}` は、動く成分 $(a,b)$ の平面に描く。どの成分が横・縦・高さかと、ほかの成分の式は説明に出る。動く成分が 1 つなら数直線、3 つなら空間、4 つなら次元を 4 にした切り口。
     文字のままの成分だけで決まらないとき（回転の行列など）は、違う式の成分（$\cos t$ と $\sin t$）を並べる
-  - 書き方: 条件に `\det`・`\operatorname{tr}`、頭に名前を付けた `\{M=\begin{pmatrix}a&-b\\b&a\end{pmatrix}\mid M^TM=I\}`、全体から選ぶ `\{M\in\mathbb{R}^{2\times2}\mid\det M=1\}`、式 `\{aP+bQ\mid a,b\in\mathbb{R}\}`（$P$・$Q$ は行列）、行列を並べたもの、縦のベクトル
+  - 書き方: 条件に `\det`・`\operatorname{tr}`、頭に名前を付けた `\{M=\begin{pmatrix}a&-b\\b&a\end{pmatrix}\mid M^TM=I\}`、全体から選ぶ `\{M\in\mathbb{R}^{2\times2}\mid\det M=1\}`、式 `\{aP+bQ\mid a,b\in\mathbb{R}\}`（$P$・$Q$ は行列）、番号の累乗 `\{P^k\mid k\in\{0,1,2,3\}\}`、行列を並べたもの、縦のベクトル
   - `G=\{\dots\}` と名前を付けて、`\begin{pmatrix}1&2\\0&1\end{pmatrix}\in G`・`P^2\in G`・`G\cap H`・`G\subseteq H`。大きさの違う行列は入らない
   **成分が 4 つ以上の点の集合** `\{(x,y,z,w)\mid x^2+y^2+z^2+w^2\le1\}`・`[0,1]^4`（文書 26 の SN20）: 式の下の「次元を 4 にする」を押すと、表示していない座標で切った図（点の並びと、文字で書いた像は影）になる。∈ の真偽は、次元を上げなくても出る
 - **数列**: `a_n=1/n^2`（一般項）、`a_{n+1}=a_n^2+a_1` や `a_{n+1}=\log{a_n}+a_1`（漸化式）。
