@@ -7,6 +7,7 @@ import type { ViewAnswer } from '../plotClient'
 import type { ItemFieldProps } from '../fieldExprs'
 import { hasFeature, type ViewFeature } from './features.ts'
 import ActSettings from './ActSettings.svelte'
+import BandsSettings from './BandsSettings.svelte'
 import CellsSettings from './CellsSettings.svelte'
 import ChoiceSettings from './ChoiceSettings.svelte'
 import ConvexityPanel from './ConvexityPanel.svelte'
@@ -17,6 +18,7 @@ import EvolveSettings from './EvolveSettings.svelte'
 import FamilySettings from './FamilySettings.svelte'
 import FrameSettings from './FrameSettings.svelte'
 import GridSettings from './GridSettings.svelte'
+import JointSettings from './JointSettings.svelte'
 import JumpsSettings from './JumpsSettings.svelte'
 import LinesSettings from './LinesSettings.svelte'
 import ImagePanePanel from './ImagePanePanel.svelte'
@@ -92,6 +94,8 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'convexity', settings: ConvexitySettings, panel: ConvexityPanel },
   { feature: 'imagepane', settings: ImagePaneSettings, panel: ImagePanePanel },
   { feature: 'spread', settings: SpreadSettings },
+  { feature: 'joint', settings: JointSettings },
+  { feature: 'bands', settings: BandsSettings },
   { feature: 'surface_geometry', settings: SurfaceGeometrySettings },
   { feature: 'timefreq', settings: TimeFrequencySettings },
   { feature: 'sound', panel: SoundBar },

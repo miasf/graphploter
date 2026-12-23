@@ -46,6 +46,7 @@ use crate::parser::{BinOp, Expr, INDEXED};
 use crate::scene::{InputPoint, Scene, Write, P3};
 
 pub mod act;
+pub(crate) mod bands;
 pub mod cells;
 pub mod choice;
 pub(crate) mod complex_sets;
@@ -61,6 +62,7 @@ pub mod grid;
 pub mod image_pane;
 pub(crate) mod limits;
 pub mod jacobian;
+pub(crate) mod joint;
 pub mod lines;
 pub(crate) mod matrix_sets;
 pub mod measure;
@@ -861,6 +863,9 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
     }
     // 平面の集合の行の ⚙「支持線」「極集合を並べる」「分ける直線」（文書 30 の DF10）
     (feature, shaped) = convexity::decorate(&row, feature, shaped)?;
+    // 2 つの量の点の図の ⚙（周りの分布・マス目・範囲）と、ばらつく曲線の ⚙「分位の帯」（文書 30 の DF2）
+    (feature, shaped) = joint::decorate(&row, feature, shaped)?;
+    shaped = bands::decorate(&row, feature, shaped);
     // 時間と周波数の図・自己相関（文書 30 の DF8）: ⚙ で入れた行だけ、どの機能の行にも重ねる
     if time_frequency::wanted(&row) {
         if matches!(shaped, Shaped::No) {
