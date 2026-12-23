@@ -397,7 +397,8 @@ fn turning(f: &Found, b: &Board, out: &mut Scene) {
     for (t, edge) in &turns {
         let u = unit(*t);
         let side = [-u[1], u[0]];
-        let x = whole(s, *t, *edge);
+        // 近似の形の、丸い縁の刻みの短い線は、点とみなす
+        let x = whole(s, *t, *edge).map(|x| if f.rough && !edge && x.endless == [false, false] { touch::Touch { ends: [x.middle(); 2], ..x } } else { x });
         let turn = number_text((t.to_degrees() * 1e6).round() / 1e6);
         times.push(t.to_degrees());
         hs.push(x.map_or(f64::NAN, |x| clean(x.h)));

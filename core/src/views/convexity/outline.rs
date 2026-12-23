@@ -118,8 +118,35 @@ impl Tests {
 
 /// 凸包の頂点だけの形
 fn hull(v: &[P], open: bool, convex: Option<bool>) -> Found {
-    let v = fieldnum::plane::hull(v).into_iter().map(|k| v[k].map(Num::of)).collect();
-    Found { shape: points(v), convex, rough: true, open }
+    let v: Vec<P> = fieldnum::plane::hull(v).into_iter().map(|k| v[k]).collect();
+    Found { shape: points(straight(v).into_iter().map(|p| p.map(Num::of)).collect()), convex, rough: true, open }
+}
+
+/// まっすぐな辺の上に、丸めの分だけずれて並ぶ頂点を除く（辺 1 本が細切れにならないように）
+fn straight(v: Vec<P>) -> Vec<P> {
+    let size = v.iter().flatten().fold(0.0f64, |m, c| m.max(c.abs()));
+    let on = |a: P, b: P, c: P| {
+        let d = [c[0] - a[0], c[1] - a[1]];
+        ((b[0] - a[0]) * d[1] - (b[1] - a[1]) * d[0]).abs() <= 1e-9 * size * d[0].hypot(d[1])
+    };
+    // 辺の途中から始まらないように、いちばん鋭い角から 1 周する
+    let n = v.len();
+    let bend = |k: usize| {
+        let (a, b, c) = (v[(k + n - 1) % n], v[k], v[(k + 1) % n]);
+        let (p, q) = ([b[0] - a[0], b[1] - a[1]], [c[0] - b[0], c[1] - b[1]]);
+        (p[0] * q[1] - p[1] * q[0]).atan2(p[0] * q[0] + p[1] * q[1])
+    };
+    let Some(first) = (0..n).max_by(|a, b| bend(*a).total_cmp(&bend(*b))) else { return v };
+    let mut out: Vec<P> = Vec::new();
+    for k in 0..=n {
+        let p = v[(first + k) % n];
+        while out.len() > 1 && on(out[out.len() - 2], out[out.len() - 1], p) {
+            out.pop();
+        }
+        out.push(p);
+    }
+    out.pop();
+    out
 }
 
 /// 光線の間を割るのをやめる、縁のふくらみ（全体の大きさに対して）
