@@ -332,14 +332,14 @@ fn columns_over_rectangles() {
     assert!(over(&rows, text, &[("bars", "false")]).fills.is_empty());
 }
 
-/// 高さが和の値の平面 z = 3 は、柱を隠すので描かない（1 変数の和・ふつうの Σ は今までどおり）
+/// 高さが和の値の平面 z = 3 は、柱や短冊・立体を隠すので描かない（1 変数の和も。文書 30 の DF14）。ふつうの Σ は今までどおり
 #[test]
 fn the_plane_of_the_value_is_left_out() {
     let rows = ["{Delta}_1=[0,1]", "{Delta}_2=[0,3]", "{Delta}=[0,3]"];
     let faces = |text: &str| sheet(&rows, text, &[]).solid().mesh(3).indices().len();
     assert_eq!(faces("R(1, {Delta}_1 × {Delta}_2 )"), 0);
     assert_eq!(faces("@sum(i,1,1) @sum(j,1,1) @lap x_(i) @lap y_(j)"), 0);
-    assert!(faces("R(1, {Delta} )") > 0);
+    assert_eq!(faces("R(1, {Delta} )"), 0);
     assert!(faces("@sum(i,1,3) 1") > 0);
 }
 
