@@ -675,6 +675,10 @@ pub(crate) fn claimed_value(x: &mut Expander, e: &Expr) -> Result<Option<Val>, S
     }
     // 分割の点 x_k（文書 28。点の文字 x そのものは、引き受けた名前ではない）
     let Some(claim) = x.defs.views.used(name, x.params) else { return partition::node(x, e) };
+    // 関数の列 f_n と、番号の無い関数 f（極限の関数など）は別のもの
+    if index.is_none() && claim.indexed && x.defs.get(name).is_some() {
+        return Ok(None);
+    }
     match claim.value {
         Some(f) => f(x, &claim, &Use { name, index, args }),
         // 書き直した文が、ふつうの定義になっている

@@ -734,3 +734,28 @@ fn noise_in_a_sequence_of_functions() {
     close(&sheet.graph(3, &XS), &sheet.graph(4, &XS), 1e-12);
     assert_eq!(sheet.scene(2).feature, "steps");
 }
+
+/// 番号の式で決まる列 f_n(x) = x^n（文書 30 の NX2）: 番号を入れれば、ふつうの関数。前は「f_n · x = x^n」と読んで f_2(3) が 3x だった
+#[test]
+fn sequences_given_by_a_formula() {
+    let rows = ["f(x)=2x", "f_(n)(x)=x^(n)", "y=f_2(x)", "y=f_(n+1)(x)+f(x)", "y=@sum(k,0,3) f_(k)(x)", "y=f_(n)(3)", "y=f_(0.5)(4)"];
+    let s = Sheet::new(&rows).param("n", 2.0);
+    let same = |k: usize, f: &dyn Fn(f64) -> f64| close(&s.graph(k, &XS), &XS.iter().map(|x| f(*x)).collect::<Vec<_>>(), 1e-12);
+    same(2, &|x| x * x);
+    same(3, &|x| x * x * x + 2.0 * x);
+    same(4, &|x| 1.0 + x + x * x + x * x * x);
+    same(5, &|_| 9.0);
+    same(6, &|_| 2.0);
+    // 列の行は、段を重ねた図。番号のスライダーがあれば、その段まで
+    assert_eq!(s.scene(1).feature, "steps");
+    assert!(s.kind(1).contains("n = 1〜2"), "{}", s.kind(1));
+    assert!(Sheet::new(&rows[1..2]).kind(0).contains("n = 1〜8"));
+    // 2 変数の列・引数の数の違い
+    assert_eq!(Sheet::new(&["g_(n)(x,y)=x^(n)+y", "y=g_2(3,1)"]).graph(1, &[0.0]), vec![10.0]);
+    assert!(Sheet::new(&["g_(n)(x,y)=x^(n)+y", "y=g_2(3)"]).error(1).contains("引数は 2 個"));
+    // 引数でない座標のある行・数列の名前の行は、方程式のまま
+    for rows in [vec!["b_(n)(x)=y"], vec!["b_(n)=n", "b_(n)(x)=2"]] {
+        let s = Sheet::new(&rows).param("n", 2.0).param("bn", 1.0);
+        assert!(!matches!(s.read(rows.len() - 1).map(|l| l.plot), Ok(Plot::Scene(s)) if s.feature == "steps"), "{rows:?}");
+    }
+}

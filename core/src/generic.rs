@@ -171,9 +171,20 @@ pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
     Ok(Some(opened(&src, rows, params)?.unwrap_or(src)))
 }
 
+thread_local! {
+    /// 添字と丸括弧の両方の引数で定義した名前（[`indexed`]）
+    static INDEXED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+/// 1 つ目の引数を添字に書く名前か（説明に B_r(a) と出す）
+pub(crate) fn by_index(name: &str) -> bool {
+    INDEXED.with(|v| v.borrow().iter().any(|n| n == name))
+}
+
 /// 半径を添字に書く集合 `B_(r)(a)=⦃…⦄`（開球など。文書 30 の NX2）は、`B(r)(a)=⦃…⦄` と同じ定義。同じ名前の別の定義があれば、そのまま
 fn indexed(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
-    let text = |l: &str| l.contains("_(") && l.contains(")(");
+    INDEXED.with(|v| v.borrow_mut().clear());
+    let text = |l: &str| l.contains('⦃') && (l.contains("_(") && l.contains(")(") || l.starts_with("{bar_"));
     let all = || src.lines().chain(rows.iter().map(String::as_str)).map(str::trim);
     if !all().any(text) {
         return None;
@@ -186,6 +197,7 @@ fn indexed(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
     let put = |l: &str| Scan::new(l).and_then(|s| s.index_as_argument(&names)).unwrap_or_else(|| l.to_string());
     let out = src.lines().map(|l| put(l)).collect::<Vec<_>>().join("\n");
     rows.iter_mut().for_each(|r| *r = put(r));
+    INDEXED.with(|v| *v.borrow_mut() = names);
     Some(out)
 }
 
@@ -478,7 +490,11 @@ impl<'a> World<'a> {
         let mut partial = curried;
         if curried && scan.tok(end + 1) == Some(&Tok::LParen) {
             let Some(last) = scan.close(end + 1) else { return Ok(None) };
-            let rest = scan.arguments(end + 1, last);
+            let mut rest = scan.arguments(end + 1, last);
+            // 点を 1 つ取る所に成分を並べた `B_1(1,0)` は、点 (1, 0)
+            if count - first == 1 && (2..=3).contains(&rest.len()) && t.slots[first].iter().zip(KINDS).any(|(u, k)| *u && k.label == kinds::POINT) {
+                rest = vec![format!("({})", rest.join(","))];
+            }
             if rest.len() != count - first {
                 return Err(format!("{name} の 2 つ目の括弧の引数は {} 個です（{} 個あります）", count - first, rest.len()));
             }

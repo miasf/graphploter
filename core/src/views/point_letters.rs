@@ -160,7 +160,9 @@ fn builder(point: Expr, cond: Formula) -> SetE {
     let mut found = Vec::new();
     sizes(&cond, &mut found);
     // 外の名前（⋃ の番号・∃ の文字）の所属は、外側で開く
-    found.retain(|(n, _)| names.contains(n) || !outside(n));
+    // 組 (x, y, z) の中の座標は数（x, y ∈ D の x は、平面の点ではない）
+    let tuple = matches!(point, Expr::Tuple(_));
+    found.retain(|(n, _)| (names.contains(n) || !outside(n)) && !(tuple && names.contains(n) && crate::equation::coord_index(n).is_some()));
     if let (true, Expr::Var(n)) = (found.is_empty(), &point) {
         if normed(&cond, n) {
             found.push((n.clone(), if crate::equation::flat_view() { 2 } else { 3 }));

@@ -80,6 +80,11 @@ fn syms(t: &Term, out: &mut Vec<String>) {
     }
 }
 
+/// 動く文字（座標・媒介変数）か。ベクトルに定義した u・v は動かない（文書 30 の NX2）
+fn moves(name: &str) -> bool {
+    crate::equation::coord_index(name).is_some() || matches!(name, "t" | "u" | "v") && crate::expand::defined_point(name).is_none()
+}
+
 /// 照らし合わせ: 答え `t` と元の式 `body`（今の道）の値を、いくつかの点で比べる。比べられた点が 3 つ以上要る
 fn check(t: &Term, body: &Expr, params: &Params, a: &Assumptions) -> Result<(), String> {
     let mut vars = Vec::new();
@@ -88,7 +93,7 @@ fn check(t: &Term, body: &Expr, params: &Params, a: &Assumptions) -> Result<(), 
     let mut used = Vec::new();
     body.collect_vars(&mut used);
     for v in used {
-        let coord = crate::equation::coord_index(&v).is_some() || matches!(v.as_str(), "t" | "u" | "v");
+        let coord = moves(&v);
         if (coord || params.contains_key(&v)) && !vars.contains(&v) {
             vars.push(v);
         }
@@ -160,7 +165,7 @@ pub fn report(source: &str, params: &Params, work: u64) -> Option<Report> {
     if simplify {
         let mut vs = Vec::new();
         body.collect_vars(&mut vs);
-        if !vs.iter().any(|v| crate::equation::coord_index(v).is_some() || matches!(v.as_str(), "t" | "u" | "v")) {
+        if !vs.iter().any(|v| moves(v)) {
             return None;
         }
     }

@@ -12,6 +12,9 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     let call = |shown: &dyn Fn(usize) -> String| {
         let list = |r: std::ops::Range<usize>| r.map(shown).collect::<Vec<_>>().join(", ");
         let second = if d.first < d.params.len() { format!("({})", list(d.first..d.params.len())) } else { String::new() };
+        if crate::generic::by_index(&d.name) {
+            return format!("{name}_{}{second}", list(0..d.first));
+        }
         format!("{name}({}){second}", list(0..d.first))
     };
     let takes: Vec<String> = d.params.iter().filter_map(|(p, k)| k.map(|k| format!("{} に{}", pretty_name(p), k.label))).collect();

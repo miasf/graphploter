@@ -113,3 +113,80 @@ fn a_relation_through_a_scaled_number_set() {
     says(t, "1∼3", "偽");
     with(t).same("⦃x∣x∼1⦄", "⦃x∣((x-1)/3)∈ℤ⦄");
 }
+
+// ---- NX2 点を表す文字 1 つ ----
+
+const PLANE: &str = "[-∞,∞]×[-∞,∞]";
+const SPACE: &str = "[-∞,∞]×[-∞,∞]×[-∞,∞]";
+
+#[test]
+fn a_letter_can_be_a_point() {
+    let s = Sets::new();
+    s.same(&format!("⦃P∣(P∈{PLANE})∧(@norm(P) <=1)⦄"), "⦃(x,y)∣x^(2)+y^(2)<=1⦄");
+    s.same(&format!("⦃x∣(x∈{PLANE})∧(x_1^(2)+x_2^(2)<=1)⦄"), "⦃(x,y)∣x^(2)+y^(2)<=1⦄");
+    s.same(&format!("⦃p∣(p∈{PLANE})∧(p_1>=p_2)⦄"), "⦃(x,y)∣x>=y⦄");
+    let ball = Sets::new().solid();
+    ball.member(&format!("⦃P∣(P∈{SPACE})∧(@norm(P-(1,0,0)) <=1)⦄"), &[(1.0, 0.0, 0.0), (1.9, 0.0, 0.0), (1.0, 0.0, 0.9)], &[(-0.1, 0.0, 0.0), (1.0, 0.0, 1.1)]);
+    with("P=(1,2)").member(&format!("⦃X∣(X∈{PLANE})∧(@norm(X-P) <1)⦄"), &[(1.0, 2.0), (1.9, 2.0)], &[(0.0, 0.0), (1.0, 0.9)]);
+}
+
+#[test]
+fn points_of_a_set_are_moved() {
+    let disk = "A= ⦃(x,y)∣x^(2)+y^(2)<1⦄";
+    with(disk).member("⦃p+(2,0)∣p∈A⦄", &[(2.0, 0.0), (2.9, 0.0)], &[(0.0, 0.0), (0.9, 0.0)]);
+    with(disk).member("⦃2p∣p∈A⦄", &[(1.9, 0.0), (0.0, -1.9)], &[(2.1, 0.0)]);
+    with("A=(⦃(0,0),(1,1)⦄)").same("⦃p+(2,0)∣p∈A⦄", "(⦃(2,0),(3,1)⦄)");
+    with(&format!("F(x,y)=(x+y,y) ; {disk}")).member("⦃F(p)∣p∈A⦄", &[(1.2, 0.6)], &[(1.2, 0.0)]);
+    // A × A の組は成分が 4 個
+    says("A=(⦃(0,0),(1,0),(3,0)⦄)", "⦃(p,q)∣((p,q)∈A×A)∧(@norm(p-q) <=1)⦄", "成分が 4 個");
+}
+
+#[test]
+fn matrices_and_point_letters() {
+    let a = "A= ⟦2,0;0,1⟧";
+    with(a).same(&format!("⦃x∣(x∈{PLANE})∧(x^(T)Ax<=1)⦄"), "⦃(x,y)∣2x^(2)+y^(2)<=1⦄");
+    with("A= ⟦2,1;1,1⟧ ; b=(1,2)").same(&format!("⦃x∣(x∈{PLANE})∧(Ax<=b)⦄"), "⦃(x,y)∣(2x+y<=1)∧(x+y<=2)⦄");
+    with(a).member(&format!("⦃Ax∣x∈{PLANE}, @norm(x) <=1⦄"), &[(1.9, 0.0), (0.0, 0.9)], &[(2.1, 0.0), (0.0, 1.1)]);
+    // 右の 0 は零ベクトル
+    with("A= ⟦1,1;1,1⟧").read(&format!("⦃x∣(x∈{PLANE})∧(Ax=0)⦄")).unwrap();
+}
+
+#[test]
+fn points_run_through_a_set() {
+    let s = "S=(⦃(0,0),(2,0)⦄)";
+    let union = [(0.0, 0.4), (2.0, 0.4)];
+    with(s).member(&format!("@bigcup(s; s∈S) ⦃x∣(x∈{PLANE})∧(@norm(x-s) <0.5)⦄"), &union, &[(1.0, 0.0)]);
+    with(s).member(&format!("⦃x∣(x∈{PLANE})∧(@exists(s∈S) @norm(x-s) <0.5)⦄"), &union, &[(1.0, 0.0)]);
+    let a = "A=(⦃(0,0),(1,0),(3,0)⦄)";
+    value(a, "@sumset(p; p∈A) @norm(p)", 4.0);
+    with(a).same("((1)/(abs(A))) @sumset(p; p∈A) p", "(4/3,0)");
+    value("", "abs( ⦃p∣(p∈ℤ×ℤ)∧(@norm(p) <=2)⦄ )", 13.0);
+}
+
+#[test]
+fn balls_with_the_radius_below() {
+    let b = format!("B_(r)(a)=⦃x∣(x∈{PLANE})∧(@norm(x-a) <r)⦄");
+    let ball = "⦃(x,y)∣(x-1)^(2)+y^(2)<1⦄";
+    with(&b).same("B_1((1,0))", ball);
+    with(&b).same("B_1(1,0)", ball);
+    with(&format!("{b} ; p=(1,0)")).same("B_1(p)", ball);
+    with(&b).member("@bigcup(k; 1<=k<=3) B_(1/k)((k,0))", &[(1.0, 0.9), (2.0, 0.4), (3.0, 0.3)], &[(2.0, 0.6), (3.0, 0.4)]);
+    value(&b, "abs(B_2((0,0)))", 4.0 * std::f64::consts::PI);
+    says(&b, "(0.5,0)∈B_1((0,0))", "真");
+    says(&b, &b, "B_r(a) の定義");
+    let closed = format!("{{bar_B_r}} (a)=⦃x∣(x∈{PLANE})∧(@norm(x-a) <=r)⦄");
+    with(&closed).same("{bar_B1} ((1,0))", "⦃(x,y)∣(x-1)^(2)+y^(2)<=1⦄");
+    // 添字つきの関数の列は前のまま
+    with("f_(n)(x)=x^(n)").same("y=f_2(x)", "y=x^2");
+    with("f_(n)(x)=x^(n)").same("y=f_2(3)", "y=9");
+}
+
+#[test]
+fn u_v_w_can_be_vectors() {
+    let t = "u=(1,2) ; v=(3,1)";
+    with(t).same("u+v", "(4,3)");
+    value(t, "u*v", 5.0);
+    value("a=(1,2) ; b=(3,1)", "a*b+1", 6.0);
+    value(t, "abs(u)", 5f64.sqrt());
+    says(t, "(u,v,u+v)", "曲面");
+}

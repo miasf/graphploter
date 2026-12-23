@@ -981,6 +981,8 @@ pub(super) struct StepRule {
     right: String,
     /// 同じ行に書いた初めの段（番号, 引数, 式）
     starts: Vec<(i64, Vec<String>, String)>,
+    /// 番号の式で決まる列 $f_n(x)=x^n$（右辺が前の段を使わない。文書 30 の NX2）。番号は整数でなくても、文字のままでもよい
+    explicit: bool,
 }
 
 /// 名前 1 つ（1 文字か、波括弧の中の名前・theta など）
@@ -1018,6 +1020,16 @@ fn indexed_head(text: &str) -> Option<(String, String, Vec<String>, usize)> {
 
 /// 段の行か（文字の並びだけを見る）。番号は `n+1`・`n`・`k-1` の形、引数は番号の文字でない 1 つ以上の名前
 pub(super) fn step_rule(line: &str) -> Option<StepRule> {
+    any_rule(line).filter(|r| !r.explicit)
+}
+
+/// 特殊関数の名前。$P_n(x)=0$ は方程式
+fn special(name: &str) -> bool {
+    matches!(name, "J" | "Y" | "I" | "K" | "T" | "U" | "H" | "L" | "P" | "C" | "A")
+}
+
+/// 段の行か、番号の式で決まる列の行 $f_n(x)=x^n$。右辺に引数でない座標があれば（$a_n(x)=y$）、方程式かもしれないので読まない
+fn any_rule(line: &str) -> Option<StepRule> {
     if !line.contains("_(") {
         return None;
     }
@@ -1045,13 +1057,20 @@ pub(super) fn step_rule(line: &str) -> Option<StepRule> {
         starts.push((digits.parse().ok()?, args, body.to_string()));
         head.contains('(').then_some(())?;
     }
-    // 右辺が自分の段を使わない行は、P_n(x) = 0・P_n(x) = x + n のような特殊関数の方程式かもしれない: 番号が n のままの行と、
-    // 特殊関数の名前の行は、引き受けない（今までの道）
+    // 右辺が自分の段を使わない行は、P_n(x) = 0・P_n(x) = x + n のような特殊関数の方程式かもしれない: 特殊関数の名前の行は、引き受けない（今までの道）
     let own = format!("{}_", super::written(&name));
-    if !right.text.contains(&own) && (shift == 0 || matches!(name.as_str(), "J" | "Y" | "I" | "K" | "T" | "U" | "H" | "L" | "P" | "C" | "A")) {
+    let explicit = !right.text.contains(&own) && shift == 0;
+    if !right.text.contains(&own) && special(&name) || explicit && !starts.is_empty() || right.text.is_empty() || right.text.starts_with('=') {
         return None;
     }
-    (!right.text.is_empty() && !right.text.starts_with('=')).then(|| StepRule { name, var, shift, args, right: right.text.clone(), starts })
+    if explicit {
+        let mut vars = Vec::new();
+        crate::parser::parse_with(&right.text, &crate::expand::names()).ok()?.collect_vars(&mut vars);
+        if vars.iter().any(|v| matches!(v.as_str(), "x" | "y" | "z") && !args.contains(v)) {
+            return None;
+        }
+    }
+    Some(StepRule { name, var, shift, args, right: right.text.clone(), starts, explicit })
 }
 
 fn rule_of(c: &Claim) -> Option<&StepRule> {
@@ -1065,8 +1084,13 @@ fn latex_name(name: &str) -> String {
 
 /// 関数の列の段の行を引き受けるか。初めの段 `F_0(x) = …` は、ふつうの関数 F₀ の定義のまま（引き受けない）
 pub fn claim(line: &str, known: &Known) -> Option<Claim> {
-    let r = step_rule(line)?;
+    let r = any_rule(line)?;
     if !super::random::usable(&r.name) || known.params.contains_key(&r.name) {
+        return None;
+    }
+    // 数列 a_n = … か段の行が別にあれば、a_n(x) = … は引き受けない
+    let other = |l: &str| *l != *line && (step_rule(l).is_some_and(|o| o.name == r.name) || l.split_once('=').is_some_and(|(h, _)| h.trim_end().ends_with(')') && indexed_head(h).is_none() && h.trim().starts_with(&format!("{}_(", super::written(&r.name)))));
+    if r.explicit && known.lines.iter().any(|l| other(l)) {
         return None;
     }
     let mut c = Claim::new("関数の列", line, &[&r.name]);
@@ -1206,6 +1230,9 @@ fn stage_value(x: &mut Expander, claim: &Claim, of: &Use) -> Result<Option<Val>,
     let Some(index) = of.index else {
         return Err(format!("{0} は関数の列です。{0}_5(x) のように、段の番号を付けてください", r.name));
     };
+    if r.explicit {
+        return explicit_value(x, r, index, of.args).map(Some);
+    }
     let k = x.integer(index, &format!("{} の段の番号", r.name))?;
     if !of.args.is_empty() && of.args.len() != r.args.len() {
         return Err(format!("{}_{k} の引数は {} 個です（{} 個あります）", r.name, r.args.len(), of.args.len()));
@@ -1217,6 +1244,29 @@ fn stage_value(x: &mut Expander, claim: &Claim, of: &Use) -> Result<Option<Val>,
         return Ok(Some(Val::Fn { arity: stage.arity, body: call(&stage, args) }));
     }
     Ok(Some(Val::S(call(&stage, args))))
+}
+
+/// 番号の式で決まる列の値: 番号と引数を右辺に入れる
+fn explicit_value(x: &mut Expander, r: &StepRule, index: &Expr, given: &[Expr]) -> Result<Val, String> {
+    if !given.is_empty() && given.len() != r.args.len() {
+        return Err(format!("{}_{} の引数は {} 個です（{} 個あります）", r.name, r.var, r.args.len(), given.len()));
+    }
+    let key = (r.name.clone(), i64::MIN);
+    if MAKING.with(|m| m.borrow().iter().filter(|k| **k == key).count() > 8) {
+        return Err(format!("{0}_{1} の右辺をたどると {0}_{1} に戻ります", r.name, r.var));
+    }
+    let n = x.scalar(index)?;
+    let args = given.iter().map(|a| x.scalar(a)).collect::<Result<Vec<_>, _>>()?;
+    MAKING.with(|m| m.borrow_mut().push(key));
+    let params = x.params;
+    let body = expand_text(x, params, &r.right, &|v| if v == r.var { Some(n.clone()) } else { r.args.iter().position(|a| a == v).map(arg) });
+    MAKING.with(|m| m.borrow_mut().pop());
+    let body = body?;
+    crate::expand::note_used(&r.name);
+    if args.is_empty() {
+        return Ok(Val::Fn { arity: r.args.len(), body });
+    }
+    Ok(Val::S(body.substitute(&|v: &str| v.strip_prefix('#').and_then(|k| args.get(k.parse::<usize>().ok()?).cloned()))))
 }
 
 /// 段の値の式（短ければ式そのもの、長ければ表から引く命令）
@@ -1232,6 +1282,9 @@ fn call(stage: &Stage, args: Vec<Expr>) -> Expr {
 
 /// いちばん小さい、初めの段の番号（同じ行か、F_0(x) = … の行）
 fn first(r: &StepRule) -> Option<i64> {
+    if r.explicit {
+        return Some(1);
+    }
     let defs = crate::expand::current_defs();
     let row = r.starts.iter().map(|s| s.0).min();
     let own = (0..=99).find(|k| matches!(defs.get(&format!("{}{k}", r.name)), Some(crate::expand::Def::Function { .. })));
@@ -1249,13 +1302,13 @@ fn no_start(r: &StepRule) -> String {
 /// 段 k（前の段から順に作る。もうあれば使い回す）
 fn build(params: &Params, r: &StepRule, k: i64) -> Result<Rc<Stage>, String> {
     let start = first(r).ok_or_else(|| no_start(r))?;
-    if k < start {
+    if k < start && !r.explicit {
         return Err(format!("{0}_{k} はありません（{0} は {start} 番の段から始まります）", r.name));
     }
     let found = |j: i64| with_built(params, |b| b.stages.get(&(r.name.clone(), j)).cloned());
     let mut last = None;
     // k まで続けて作ってあれば、その先だけ
-    let from = (start..=k).rev().find(|&j| found(j).is_some()).unwrap_or(start);
+    let from = if r.explicit { k } else { (start..=k).rev().find(|&j| found(j).is_some()).unwrap_or(start) };
     for j in from..=k {
         let made = match found(j) {
             Some(m) => m,
@@ -1302,7 +1355,7 @@ fn make(params: &Params, r: &StepRule, j: i64, start: i64) -> Result<Made, Strin
             }
             _ => return Err(format!("{}_{j} は関数にしてください", r.name)),
         }
-    } else if j == start {
+    } else if j == start && !r.explicit {
         return Err(no_start(r));
     } else {
         let n = (j - r.shift) as f64;
@@ -1924,7 +1977,10 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         }
         return Ok(if text == row.source { Shaped::No } else { Shaped::Rewrite(text) });
     }
-    let Some(r) = step_rule(row.source) else { return Ok(Shaped::No) };
+    let Some(r) = any_rule(row.source) else { return Ok(Shaped::No) };
+    if r.explicit && defs.views.get(&r.name).is_none_or(|c| c.line != row.source) {
+        return Ok(Shaped::No);
+    }
     if row.params.contains_key(&r.name) {
         return Err(format!("{0} という名前のスライダーがあるので、関数の列 {0}_n の名前に使えません（スライダーの行を消すか、別の文字にしてください）", r.name));
     }
@@ -1945,7 +2001,16 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         s.actions = vec![Action { label: format!("初めの段 {}_0 の行を足す", r.name), what: Act::AddRows(vec![line]) }];
         return Ok(Shaped::Scene(s));
     };
-    let last = start + row.settings.number("stages", SHOWN).max(1.0).floor().min(1e15) as i64;
+    // 番号の文字がスライダーなら、その番号の曲線が今の段
+    let slider = r.explicit.then(|| row.params.get(&r.var)).flatten().map(|v| v.re.round().clamp(-1e15, 1e15) as i64);
+    let last = match slider {
+        Some(n) => {
+            crate::expand::note_params(std::slice::from_ref(&r.var));
+            n
+        }
+        None => start + row.settings.number("stages", SHOWN).max(1.0).floor().min(1e15) as i64 - i64::from(r.explicit),
+    };
+    let start = start.min(last);
     if r.args.len() > 1 {
         // 面は 1 つの段だけ（▶ は無い）
         build(row.params, &r, last)?;

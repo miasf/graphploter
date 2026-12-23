@@ -52,14 +52,16 @@ impl Scan {
     /// 添字の引数と丸括弧の引数の両方を取る集合の定義の頭 `B_(r)(a)=⦃…⦄` なら、その名前
     pub(super) fn indexed_head(&self) -> Option<String> {
         let Tok::Var(name) = self.tok(0)? else { return None };
-        if self.tok(1) != Some(&Tok::Sub) || self.tok(2) != Some(&Tok::LParen) {
-            return None;
-        }
-        let next = self.close(2)? + 1;
+        // 閉球 `{bar_B_r}(a)=⦃…⦄` は、画面が添字まで 1 つの名前にする
+        let (name, next) = match name.strip_prefix("bar_").and_then(|n| n.split_once('_')) {
+            Some((base, _)) => (format!("bar_{base}"), 1),
+            None if self.tok(1) == Some(&Tok::Sub) && self.tok(2) == Some(&Tok::LParen) => (name.clone(), self.close(2)? + 1),
+            None => return None,
+        };
         let end = (self.tok(next) == Some(&Tok::LParen)).then(|| self.close(next))??;
         let words = |from: usize, to: usize| (from..to).all(|k| matches!(self.tok(k), Some(Tok::Var(_) | Tok::Comma)));
         let set = self.tok(end + 1) == Some(&Tok::Rel(crate::parser::Rel::Eq)) && self.tok(end + 2) == Some(&Tok::Sym('⦃'));
-        (set && words(3, next - 1) && words(next + 1, end)).then(|| name.clone())
+        (set && (next == 1 || words(3, next - 1)) && words(next + 1, end)).then_some(name)
     }
 
     /// `names` の呼び出し `B_(r)(a)`・`B_1(a)` の添字を、丸括弧の引数 `B(r)(a)`・`B(1)(a)` に書き直した文（無ければ None）
@@ -76,9 +78,14 @@ impl Scan {
                         from = self.toks[k + 2].pos;
                     }
                 } else if self.tok(k + 1) == Some(&Tok::LParen) {
-                    let index = names.iter().find_map(|n| v.strip_prefix(n.as_str()).filter(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit())).map(|d| (n, d)));
+                    let digits = |d: &str| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit());
+                    let index = names.iter().find_map(|n| {
+                        let rest = v.strip_prefix(n.as_str())?;
+                        rest.strip_prefix('_').filter(|r| !r.is_empty() && n.starts_with("bar_")).or(Some(rest).filter(|r| digits(r))).map(|r| (n, r))
+                    });
                     if let Some((n, d)) = index {
                         out.extend(&self.chars[from..self.toks[k].pos]);
+                        let d = if digits(d) { d.to_string() } else { written(d) };
                         glue(&mut out, &format!("{}({d})", written(n)));
                         from = self.toks[k + 1].pos;
                     }

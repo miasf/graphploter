@@ -4340,6 +4340,10 @@ impl<'a> Expander<'a> {
             }
             terms.push(t);
         }
+        // 点の和 Σ_{p ∈ A} p は、成分ごと
+        if sum && terms.iter().any(|t| matches!(t, Expr::Tuple(_))) {
+            return self.scalar(&balanced(terms, BinOp::Add));
+        }
         // 項が全部定数なら、桁を保って計算する（10¹⁶ + 1 − 10¹⁶ を 0 にしない、10²⁰⁰ · 10²⁰⁰ · 10⁻²⁰⁰ を途中であふれさせない。#204）
         if let Some(values) = self.real_values(&terms[..1]).and_then(|_| self.real_values(&terms)) {
             return Ok(Expr::Num(if sum { crate::accurate::sum(&values) } else { crate::accurate::product(&values) }));

@@ -548,3 +548,25 @@ fn integrals_that_cannot_become_rows() {
         assert!(e.contains(want), "{text}: {e}");
     }
 }
+
+/// 代表点の印は、弦（底の線）を隠さない: 立てた短冊では上の辺、弦の色が値の 2D では初めは描かない。⚙ で消せる
+#[test]
+fn marks_do_not_hide_the_chords() {
+    let rows = ["f(x,y)=2", CIRCLE, "{Delta}={partition}([0,2pi],4)", TAU];
+    let text = "R(f,{Delta},{tau};{gamma})";
+    let marks = |solid: bool, set: Option<bool>| {
+        let mut s = sheet(&rows, text, &[]);
+        if solid {
+            s = s.solid();
+        }
+        if let Some(v) = set {
+            s = s.set("points", v);
+        }
+        s.over(rows.len()).points.iter().filter(|l| l.name == "代表点").flat_map(points).collect::<Vec<_>>()
+    };
+    let up = marks(true, None);
+    assert!(up.len() == 4 && up.iter().all(|p| (p[2] - 2.0).abs() < 1e-9), "{up:?}");
+    assert!(marks(true, Some(false)).is_empty());
+    assert!(marks(false, None).is_empty());
+    assert_eq!(marks(false, Some(true)).len(), 4);
+}

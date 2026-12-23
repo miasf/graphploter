@@ -614,6 +614,9 @@ impl<'a> Converter<'a> {
     /// 並べた値は項を足す（掛ける）、k ≥ a の集合は Σ・Π の ∞、素数全体はオイラー積（[`super::infinite_prod::euler_product`]）
     fn set_sum_or_prod(&mut self, sum: bool, args: &[Expr]) -> Result<Term, Stop> {
         use crate::expand::IndexSet;
+        // 番号が点 p ∈ A なら、成分の組に開く（文書 30 の NX2）
+        let points = crate::views::point_letters::sum_arguments(args);
+        let args = points.as_deref().unwrap_or(args);
         let [vars, Expr::Cond(cond), body] = args else { return Err(Stop::NotFound("集合の上の Σ・Π の書き方はまだ厳密に計算できません".into())) };
         let (names, set) = crate::expand::index_set(sum, vars, cond, self.params).map_err(Stop::NotFound)?;
         match set {
@@ -629,6 +632,11 @@ impl<'a> Converter<'a> {
                         bound.push((n.clone(), Term::Num(q)));
                     }
                     parts.push(self.term_with(bound, body)?);
+                }
+                if sum && parts.iter().any(|t| matches!(t, Term::Tuple(_))) {
+                    let mut all = parts.into_iter();
+                    let first = all.next().unwrap_or(Term::int(0));
+                    return all.try_fold(first, |s, t| linear_bin(BinOp::Add, &s, &t)?.ok_or_else(|| Stop::NotFound("点と数は足せません".into())));
                 }
                 Ok(if sum { add(parts) } else { mul(parts) })
             }
@@ -864,6 +872,12 @@ fn linear_bin(op: BinOp, x: &Term, y: &Term) -> Result<Option<Term>, Stop> {
     let (mx, my) = (EMat::of_term(x), EMat::of_term(y));
     if mx.is_none() && my.is_none() {
         return Ok(None);
+    }
+    // 同じ長さのベクトルの積 u·v は内積（描く道と同じ。文書 30 の NX2）
+    if let (BinOp::Mul, Some(a), Some(b)) = (op, &mx, &my) {
+        if a.cols != b.rows && a.cols.min(a.rows) == 1 && b.cols.min(b.rows) == 1 && a.a.len() == b.a.len() {
+            return Ok(Some(add(a.a.iter().zip(&b.a).map(|(p, q)| mul(vec![p.clone(), q.clone()])).collect())));
+        }
     }
     let r = match (op, mx, my) {
         (BinOp::Add, Some(a), Some(b)) => m::add_m(&a, &b)?,

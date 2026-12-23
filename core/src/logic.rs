@@ -101,6 +101,11 @@ pub fn arity(s: &SetE, sets: SetLookup) -> Result<usize, String> {
 
 /// 式で書いた要素 $p+(2,0)$・$sa+tb$（a・b は点の名前）の成分の数（文書 30 の NX2）
 fn element_size(e: &Expr) -> usize {
+    components_of(e).map_or(1, |v| v.len())
+}
+
+/// 要素の式を成分の組に計算したもの（点を使わない式なら None）
+fn components_of(e: &Expr) -> Option<Vec<Expr>> {
     let mut vector = false;
     let seen = std::cell::RefCell::new(&mut vector);
     e.rewrite(&|e| {
@@ -114,12 +119,12 @@ fn element_size(e: &Expr) -> usize {
         None
     });
     if !vector {
-        return 1;
+        return None;
     }
     let saved = crate::expand::begin_watch();
     let value = crate::expand::expand(e, &crate::expand::sliders());
     crate::expand::end_watch(saved);
-    if let Ok(Expr::Tuple(items)) = value { items.len() } else { 1 }
+    if let Ok(Expr::Tuple(items)) = value { Some(items) } else { None }
 }
 
 /// 同値類 [a]_R の R（文書 13 の QT0）
@@ -291,6 +296,14 @@ pub fn member(p: &Expr, s: &SetE, sets: SetLookup) -> Result<Formula, String> {
                 // 式の中に書いたままの複素数の集合（λ(…) の引数など）
                 if let Some(t) = crate::views::complex_sets::planar(s) {
                     return member(p, &t, sets);
+                }
+                // 点を 1 文字で書いた集合 {p+(2,0) ∣ p ∈ A} は、文字を成分に開いて、要素の式を成分の組にする（文書 30 の NX2）
+                if !matches!(point, Expr::Tuple(_)) {
+                    if let SetE::Builder { point, cond } = crate::views::point_letters::open(s.clone()) {
+                        if let Some(point) = components_of(&point).filter(|v| v.len() == ps.len()) {
+                            return member(p, &SetE::Builder { point: Expr::Tuple(point), cond }, sets);
+                        }
+                    }
                 }
                 return Err(format!("点の成分の数（{}）が、集合の点の成分の数（{}）と違います", ps.len(), qs.len()));
             }
@@ -1755,7 +1768,8 @@ pub fn as_set(f: &Formula) -> Option<SetE> {
         Formula::Xor(a, b) => SetE::SymDiff(Box::new(as_set(a)?), Box::new(as_set(b)?)),
         Formula::False => SetE::Empty,
         // ⋃_k {…}・⋂_k {…}: 標準の点の {x ∣ ⋃_k (x ∈ {…})}。番号の名前が点の名前なら読まない（文書 26 の SN6）
-        Formula::Big { or, vars, cond, body } => {
+        Formula::Big { .. } => {
+            let Formula::Big { or, vars, cond, body } = &crate::views::point_letters::open_formula(f.clone()) else { return None };
             let body = as_set(body)?;
             let point = standard_point(arity(&body, &|_| None).ok().filter(|k| *k > 0)?).ok()?;
             if components(&point).iter().any(|c| matches!(c, Expr::Var(v) if vars.uses_var(v))) {
