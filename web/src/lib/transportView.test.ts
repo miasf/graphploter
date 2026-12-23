@@ -52,7 +52,7 @@ else {
         texts[k], new Float64Array([-4, 4, -3, 3, -4, 4]), 60, 40, '', none, Object.keys(sliders).join(','), values, '', 3, new Uint32Array([0, 1, 2]), new Float64Array(3),
         new Float64Array(6).fill(NaN), '', none, 16, new Float64Array(10), new Float64Array(5), 0, 0, false, true, 1, true, 0,
       )
-      if (r.unfinished() === '') return { kind: r.kind as string, scene: readScene(r.scene_head(), () => r.take_scene_data()) }
+      if (r.unfinished === '') return { kind: r.kind as string, scene: readScene(r.scene_head(), () => r.take_scene_data()) }
     }
     throw new Error(`${lines[k]}: 計算が終わらない`)
   }

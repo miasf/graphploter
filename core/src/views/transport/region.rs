@@ -64,7 +64,7 @@ pub struct Carried {
     pub life: usize,
     /// 点を足すのをやめたときの、形が粗くなる初めのコマ
     pub rough: Option<usize>,
-    /// 初めの縁の点の数
+    /// 初めの縁の点の数（長い辺を割った分も）
     pub first: usize,
 }
 
@@ -169,6 +169,8 @@ impl Carried {
                 self.nodes.push(Node { path, next: b, middle: None });
                 self.nodes[a].next = m;
                 self.open.extend([a, m]);
+                // 長い辺を初めに割った分は、曲がって足した点に数えない
+                self.first += usize::from(off.is_none());
             } else {
                 if let Some(k) = off {
                     self.rough = Some(self.rough.map_or(k, |r| r.min(k)));

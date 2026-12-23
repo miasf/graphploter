@@ -186,6 +186,15 @@ fn three_lines_agree_when_the_field_is_steady() {
 }
 
 #[test]
+fn a_slider_can_make_the_lines_agree() {
+    let s = |a: f64| draw(&flow("(y,- sin x+a cos t)", ["1", "0"], "8").param("a", a), 0);
+    says(&s(0.5), "3 つの線は別のものです");
+    says(&s(0.0), "今の値では");
+    let l = s(0.0);
+    line(&l, STREAK, times(&l).len() - 1).iter().for_each(|p| near(p[1] * p[1] / 2.0 - p[0].cos(), -(1f64.cos()), 1e-6));
+}
+
+#[test]
 fn nonlinear_steady_lines_agree() {
     // 振り子 (y, −sin x) の E = y²/2 − cos x は、3 つの線の上で同じ
     let s = draw(&flow("P(x,y)=(y,- sin x)", ["1", "0.5"], "8"), 0);
@@ -379,6 +388,7 @@ fn named_sets_are_carried() {
     // 正方形 [−1, 1] × [0, 2] は、幅だけ e 倍
     let s = draw(&with("A"), 0);
     grows(&s, 4.0, |t| t.exp(), 2e-3);
+    assert!(!has(&s, "点を足して"));
     let edge = line(&s, EDGE, times(&s).len() - 1);
     near(edge.iter().fold(0.0, |m, p| m.max(p[0])), 1f64.exp(), 2e-2);
     // 穴のある輪

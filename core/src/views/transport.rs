@@ -240,7 +240,7 @@ impl Board<'_> {
     /// 今の時刻の矢印（▶ で向きと長さが変わる）。長さの物差しは、全部の時刻でいちばん速い所
     fn arrows(&mut self) {
         let dims = self.flow.dims;
-        let (v, n) = (&self.row.view, if dims == 2 { 16 } else { 6 });
+        let (v, n) = (&self.row.view, if dims == 2 { 16 } else { 8 });
         let step = crate::field::nice_step((0..dims).map(|k| self.width(k)).fold(0.0, f64::max), n);
         let axis = |k: usize| if k < dims { crate::field::lattice(v[2 * k], v[2 * k + 1], step) } else { vec![0.0] };
         let (xs, ys, zs) = (axis(0), axis(1), axis(2));
@@ -343,7 +343,22 @@ impl Board<'_> {
         if let Some((s, x)) = early.filter(|(s, x)| *s > from && stop.is_none_or(|p| x.t < p.t - 1e-9 * (to - from))) {
             self.s.note(format!("t = {} に出た粒子は {}（線はそこで切れます）", num(s), told(&x, s, dims, self.diag)));
         }
-        self.s.note(if timed {
+        // 式に t があっても、今のスライダーの値では変わらないことがある（a cos t の a = 0）
+        let changes = timed && {
+            let here: Vec<V> = path.iter().step_by(path.len().div_ceil(40)).map(|l| l.1).collect();
+            let speed = |t: f64, p: &V| {
+                let mut v = [0.0; 3];
+                self.flow.at(t, &p[..dims], &mut v[..dims]);
+                v
+            };
+            here.iter().any(|p| {
+                let first = speed(from, p);
+                self.times.iter().step_by(5).any(|t| speed(*t, p).iter().zip(&first).any(|(a, b)| (a - b).abs() > 1e-12 * (a.abs() + b.abs())))
+            })
+        };
+        self.s.note(if timed && !changes {
+            "今の値では、粒子の通った所の場が t で変わらない（数値で確かめた範囲）ので、3 つの線は重なります"
+        } else if timed {
             "場が t で変わるので、3 つの線は別のものです: 矢印に沿う線（破線）・1 つの粒子が通った所（実線）・同じ点から出た粒子を今つないだ線（点つき）"
         } else {
             "場が t によらないので、3 つの線は重なります（流線は、前と後ろの両方へ延ばしています）"
