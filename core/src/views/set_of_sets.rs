@@ -353,6 +353,11 @@ fn solved(s: &SetE) -> Option<Vec<Item>> {
     values.iter().map(at).collect()
 }
 
+/// 数の有限集合の値の式（有限個に決まらなければ None）
+pub(super) fn finite_values(s: &SetE) -> Option<Vec<Expr>> {
+    plain(s).ok()?.items()?.iter().map(|i| if let Item::Point(p) = i { Some(p.first()?.expr()).filter(|_| p.len() == 1) } else { None }).collect()
+}
+
 /// ふつうの集合の値（区間・条件の集合は、有限個の点なら並べる）
 fn plain(s: &SetE) -> Result<Set, String> {
     let params = crate::expand::sliders();

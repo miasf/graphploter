@@ -214,7 +214,7 @@ fn power_set(row: &Row) -> Result<(), String> {
         Ok(_) => true,
         Err(_) => false,
     };
-    if is_set { Err("集合の集合（冪集合 𝒫(A)）は、点の図にできません。A の点を描くなら、A だけの行にしてください".into()) } else { Ok(()) }
+    if is_set { Err("冪集合 𝒫(A) は、この書き方の中ではまだ使えません（𝒫(A) だけの行か、∪・∩・∖、∈・⊆・= と一緒に書いてください）".into()) } else { Ok(()) }
 }
 
 /// 開いた括弧の後の文の、閉じ括弧の位置

@@ -299,7 +299,14 @@ fn builder(head: &str, cond: &str, parse: &dyn Fn(&str) -> Result<Expr, String>)
     let own = found.is_some();
     let Some((rows, cols, items)) = (match found {
         Some(f) => Some(f),
-        None => matrix(&parse(&head)?)?,
+        None => match matrix(&parse(&head)?) {
+            // 番号の累乗 {Mᵏ ∣ k ∈ {0, 1, 2, 3}} は、番号を入れて並べる。行列にならない式（Mᵏ(1, 0) など）は今までの道
+            Err(e) => match listed(&parse(&head)?, &conds)? {
+                None if head.contains('⟦') => return Err(e),
+                found => return Ok(found),
+            },
+            Ok(m) => m,
+        },
     }) else {
         return Ok(None);
     };
@@ -337,6 +344,27 @@ fn builder(head: &str, cond: &str, parse: &dyn Fn(&str) -> Result<Expr, String>)
     moving.dedup();
     let set = SetE::Builder { point: crate::logic::tuple_of(items.clone()), cond: Box::new(formula.clone()) };
     Ok(Some(Matrices { rows, cols, set, forms: vec![Form { items, cond: formula, moving }] }))
+}
+
+/// 文字 1 つが有限個の値を動く {式 ∣ k ∈ S} の、行列の並び
+fn listed(head: &Expr, conds: &[String]) -> Result<Option<Matrices>, String> {
+    let sliders = crate::expand::sliders();
+    let Ok(cond) = crate::parser::parse_formula(&conds.join(","), &crate::expand::names()) else { return Ok(None) };
+    let known = |e: &Expr| crate::expand::expand(e, &sliders).is_ok_and(|e| crate::eval::Program::compile_with(&e, &[], &sliders).is_ok());
+    let mut names = Vec::new();
+    crate::bound::declared(&cond, &known, &mut names);
+    names.dedup();
+    let [k] = names.as_slice() else { return Ok(None) };
+    let over = SetE::Builder { point: Expr::Var(k.clone()), cond: Box::new(cond) };
+    let Some(values) = super::set_of_sets::finite_values(&over) else { return Ok(None) };
+    let mut forms = Vec::new();
+    let mut size = None;
+    for v in &values {
+        let Ok(Some((r, c, items))) = matrix(&head.substitute(&|n: &str| (n == k).then(|| v.clone()))) else { return Ok(None) };
+        size = Some((r, c));
+        forms.push(Form { items, cond: Formula::True, moving: Vec::new() });
+    }
+    Ok(size.map(|(rows, cols)| Matrices { rows, cols, set: SetE::Finite(forms.iter().map(|f| crate::logic::tuple_of(f.items.clone())).collect()), forms }))
 }
 
 /// 全体から選ぶ行列 M の (i, j) 成分の名前
@@ -518,9 +546,12 @@ impl Matrices {
         let mut shown: Vec<usize> = (0..n).filter(|k| !steady(*k)).collect();
         // いつも同じ値の成分は 1 つに
         let twin = |a: usize, b: usize| self.forms.iter().all(|f| f.items[a] == f.items[b]);
+        // 並べた行列では、いつも符号だけ違う成分も
+        let listed = matches!(self.set, SetE::Finite(_));
+        let opposite = |a: usize, b: usize| listed && self.forms.iter().all(|f| tidy(&Expr::Neg(Box::new(f.items[a].clone()))) == f.items[b]);
         let mut kept: Vec<usize> = Vec::new();
         for k in shown {
-            if !kept.iter().any(|j| twin(*j, k)) {
+            if !kept.iter().any(|j| twin(*j, k) || opposite(*j, k)) {
                 kept.push(k);
             }
         }

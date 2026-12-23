@@ -397,6 +397,9 @@ fn matrix_sets_are_drawn_by_their_moving_entries() {
     // どの成分が横・縦か
     // ベクトルは、動かない成分も座標のまま
     s.same("⦃⟦a;1⟧∣a∈[0,2]⦄", "⦃(p,1)∣p∈[0,2]⦄");
+    // 番号の累乗は、番号を入れた行列の並び（90° ずつの回転は 4 つ）
+    let g = scene(&["J= ⟦0,-1;1,0⟧"], "⦃J^(k)∣k∈⦃0,1,2,3,4,5⦄⦄");
+    assert_eq!(g.kind, "有限集合（4 個: (1, 0), (0, −1), (−1, 0), (0, 1)）");
     // 動く成分が無ければ、点を打たない
     let one = scene(&[], "⦃⟦1,2;3,4⟧⦄");
     assert!(one.points.is_empty() && one.kind.contains("動く成分が無い"), "{}", one.kind);
