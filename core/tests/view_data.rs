@@ -434,11 +434,12 @@ fn many_points_are_all_used() {
     close(&s.graph(2, &xs), &xs.map(f64::sin), 1e-7);
 }
 
-/// 1 回の頼みの時間が来たら、途中の答えと「どこまで」を返し、続きの頼みで最後まで進む
+/// 1 回の頼みの時間が来たら、途中の答えと「どこまで」を返し、続きの頼みで最後まで進む。
+/// 持ち時間は前の段（点を読む・式の展開）にかかった時間より短くならない（timing::job）ので、当てはめが前の段よりずっと長い式で確かめる
 #[test]
 fn a_long_fit_goes_on_in_slices() {
-    let p = list("P", (0..3000).map(|k| f64::from(k) * 0.01).map(|x| (x, 2.5 * (1.7 * x + 0.6).sin() + 0.4 + 0.01 * (37.0 * x).sin())));
-    let s = Sheet::new(&[&p, "f(x)= {fit} (P,A sin (bx+c)+d)"]);
+    let p = list("P", (0..300).map(|k| f64::from(k) * 0.1).map(|x| (x, 2.5 * (1.7 * x + 0.6).sin() + 1.2 * (0.45 * x).cos() + 0.4 + 0.01 * (37.0 * x).sin())));
+    let s = Sheet::new(&[&p, "f(x)= {fit} (P,A sin (bx+c)+D cos (kx)+d)"]);
     let whole = decided(&s, 1);
     graph_core::timing::set_work_slice(1.0);
     // 機械が混んでいると、前の段にかかった時間の分だけ持ち時間が延びて、1 回で終わることがある（timing::job）。そのときは初めから

@@ -15,6 +15,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use super::measure;
+use super::recursion::Recursion;
 use super::{Claim, Claims, Known, Row, Shaped};
 use crate::expand::split_subscript;
 use crate::parser::{Constant, Expr, Formula, SetE, Tok, Token};
@@ -41,6 +42,8 @@ pub(crate) struct Family {
     set: String,
     /// 同じ文字の、付け方の違う族（F_a と F(x)）がほかの行にある: 代表の名前を `F()`・`F_()` にして分ける
     second: bool,
+    /// 前の段から次の段を作る行（漸化式 `C_(n+1)=…C_(n)…`。`recursion.rs`）
+    step: Option<Rc<Recursion>>,
 }
 
 /// 引き受けた行の種類の文
@@ -153,7 +156,7 @@ pub(super) fn unmarked(right: &str) -> Option<&str> {
 }
 
 /// 端の開閉が違う区間 `[0,x)`・`(0,x]`
-fn half(right: &str) -> bool {
+pub(super) fn half(right: &str) -> bool {
     matches!((right.chars().next(), right.chars().last()), (Some('['), Some(')')) | (Some('('), Some(']'))) && pair(right).is_some()
 }
 
@@ -175,7 +178,7 @@ fn of(line: &str) -> Option<Family> {
     let right = right.trim();
     if let Some((letter, set)) = super::table::numbered_set(line) {
         let name = super::unwritten(left.trim().rsplit_once("_(")?.0);
-        return Some(Family { name, style: Style::Sub, letters: vec![letter], set, second: false });
+        return Some(Family { name, style: Style::Sub, letters: vec![letter], set, second: false, step: None });
     }
     if !set_text(right) {
         return None;
@@ -185,7 +188,7 @@ fn of(line: &str) -> Option<Family> {
     if style == Style::Call && name.starts_with(|c: char| c.is_ascii_lowercase()) && right.starts_with('⦃') && !right.contains('∣') {
         return None;
     }
-    Some(Family { name, style, letters, set: right.into(), second: false })
+    Some(Family { name, style, letters, set: right.into(), second: false, step: None })
 }
 
 /// 引き受けない行 `F(x)=[p,q]`・`F(x)=(p,q)`（大文字の名前だけ）・`A_(n)=[p,q]`: 集合の位置でだけ区間
@@ -197,7 +200,7 @@ fn interval_line(line: &str, name: &str, style: Style) -> Option<Family> {
     }
     let (n, s, letters) = head(left.trim())?;
     let capital = name.starts_with(|c: char| c.is_ascii_uppercase());
-    (n == name && s == style && (capital || style == Style::Sub) && pair(right).is_some()).then(|| Family { name: n, style, letters, set: right.into(), second: false })
+    (n == name && s == style && (capital || style == Style::Sub) && pair(right).is_some()).then(|| Family { name: n, style, letters, set: right.into(), second: false, step: None })
 }
 
 // ---------------------------------------------------------------------------
@@ -241,6 +244,21 @@ fn names() -> Vec<String> {
 
 fn held(c: &Claim) -> Option<&Family> {
     c.data.as_ref().and_then(|d| d.downcast_ref::<Family>())
+}
+
+/// 定義の表を作っている間か（スライダーの値も定義も、まだ引けない）
+pub(super) fn in_scope() -> bool {
+    SCOPE.with(|s| s.borrow().is_some())
+}
+
+/// 集合の漸化式の段の行があるか
+pub(super) fn any_recursion() -> bool {
+    with_claims(|c| c.iter().filter_map(held).any(|f| f.step.is_some()))
+}
+
+/// 名前の漸化式
+pub(super) fn recursion(name: &str) -> Option<Rc<Recursion>> {
+    with_claims(|c| c.iter().filter_map(held).find(|f| f.name == name && f.step.is_some()).and_then(|f| f.step.clone()))
 }
 
 /// 名前と文字の付け方から、族の定義
@@ -322,6 +340,10 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
         c.data = Some(Rc::new(f));
         (!taken).then_some(c)
     };
+    if let Some(r) = super::recursion::of(line, known.lines) {
+        let (name, letters, set) = (r.name().to_string(), vec![r.letter().to_string()], r.right().to_string());
+        return family(Family { name, style: Style::Sub, letters, set, second: false, step: Some(Rc::new(r)) });
+    }
     if let Some(f) = of(line) {
         return family(f);
     }
@@ -335,7 +357,7 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
         return None;
     }
     if let Some((name, style, letters)) = head(left) {
-        return family(Family { name, style, letters, set: right.into(), second: false });
+        return family(Family { name, style, letters, set: right.into(), second: false, step: None });
     }
     let name = crate::expand::set_def_name(left);
     // F_2 = F_1 は定義でなく、等しさの主張（`claim/sets.rs`）
@@ -364,6 +386,9 @@ pub(crate) fn member(name: &str, style: Style, args: &[Expr]) -> Option<SetE> {
 
 /// 族の定義の右辺に、文字の値を入れた集合
 fn opened(f: &Family, args: &[Expr]) -> Result<SetE, String> {
+    if let Some(r) = &f.step {
+        return super::recursion::member(r, args);
+    }
     if args.len() != f.letters.len() {
         return Err(format!("{} の文字は {} 個です", f.shown(&f.letters), f.letters.len()));
     }
@@ -607,6 +632,10 @@ fn latex(letter: &str) -> String {
 /// 族の定義の行・族の 1 つの行・族を使う集合の定義の行
 pub fn row(row: &Row) -> Result<Shaped, String> {
     let text = row.source;
+    match super::recursion::row(row)? {
+        Shaped::No => {}
+        s => return Ok(s),
+    }
     let defs = crate::expand::current_defs();
     let own = defs.views.iter().find(|c| c.line == text).cloned().or_else(|| {
         let c = claim(text, &Known { claims: &defs.views, params: row.params, lines: &defs.views.lines() })?;

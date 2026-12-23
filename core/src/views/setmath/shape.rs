@@ -60,6 +60,12 @@ impl Seg {
         }
     }
 
+    /// $\{cx+q\}$（$c\ne0$）
+    pub fn moved(&self, c: &Num, q: &Num) -> Seg {
+        let end = |e: &Option<(Num, bool)>| e.as_ref().map(|(v, open)| (v.mul(c).add(q), *open));
+        if c.v > 0.0 { Seg { lo: end(&self.lo), hi: end(&self.hi) } } else { Seg { lo: end(&self.hi), hi: end(&self.lo) } }
+    }
+
     pub fn sum(&self, o: &Seg) -> Seg {
         let end = |a: &Option<(Num, bool)>, b: &Option<(Num, bool)>| a.as_ref().zip(b.as_ref()).map(|((a, p), (b, q))| (a.add(b), *p || *q));
         Seg { lo: end(&self.lo, &o.lo), hi: end(&self.hi, &o.hi) }
@@ -114,7 +120,59 @@ pub fn union(mut v: Vec<SetE>) -> SetE {
     }
 }
 
-/// 区間の並び（重なり・順は自由）を、小さい順の、重ならずつながらない並びに
+/// 区間の並び（重なり・順は自由）の集合。点はまとめて書き並べた有限集合に、重なる区間は 1 つにする
+pub fn line_set(segs: Vec<Seg>) -> SetE {
+    let out = merged(segs);
+    let points: Vec<Expr> = out.iter().filter_map(|s| s.as_point().map(Num::expr)).collect();
+    let mut sets: Vec<SetE> = if points.is_empty() { Vec::new() } else { vec![SetE::Finite(points)] };
+    sets.extend(out.iter().filter(|s| s.as_point().is_none()).map(Seg::set));
+    union(sets)
+}
+
+/// 区間の並びの補集合
+pub fn complement(segs: Vec<Seg>) -> Vec<Seg> {
+    let mut out = Vec::new();
+    // 前の区間の右の端（None は −∞ から始まる）
+    let mut from: Option<Option<(Num, bool)>> = Some(None);
+    for s in merged(segs) {
+        if let (Some(lo), Some((v, open))) = (from.take(), &s.lo) {
+            out.push(Seg { lo, hi: Some((v.clone(), !open)) });
+        }
+        from = s.hi.map(|(v, open)| Some((v, !open)));
+    }
+    out.extend(from.map(|lo| Seg { lo, hi: None }));
+    out.retain(|s| !s.is_empty());
+    out
+}
+
+/// 2 つの区間の並びの共通部分（どちらも並べ替えてから、端をたどる）
+pub fn common(a: &[Seg], b: &[Seg]) -> Vec<Seg> {
+    let (a, b) = (merged(a.to_vec()), merged(b.to_vec()));
+    let (mut i, mut j) = (0, 0);
+    let mut out = Vec::new();
+    while let (Some(p), Some(q)) = (a.get(i), b.get(j)) {
+        out.push(p.meet(q));
+        // 右の端が先に来る方を進める
+        let first = match (&p.hi, &q.hi) {
+            (None, _) => false,
+            (_, None) => true,
+            (Some(x), Some(y)) => match x.0.cmp(&y.0) {
+                Ordering::Equal => x.1 || !y.1,
+                c => c == Ordering::Less,
+            },
+        };
+        if first { i += 1 } else { j += 1 }
+    }
+    out.retain(|s| !s.is_empty());
+    out
+}
+
+/// a が b に含まれるか（どちらも [`merged`] の並び）
+pub fn within(a: &[Seg], b: &[Seg]) -> bool {
+    common(a, &complement(b.to_vec())).is_empty()
+}
+
+/// 重なり・つながる区間を 1 つにして、小さい順に
 pub fn merged(mut segs: Vec<Seg>) -> Vec<Seg> {
     segs.retain(|s| !s.is_empty());
     let below = |a: &Seg, b: &Seg| match (&a.lo, &b.lo) {
@@ -151,15 +209,6 @@ pub fn merged(mut segs: Vec<Seg>) -> Vec<Seg> {
         out.push(s);
     }
     out
-}
-
-/// 区間の並び（重なり・順は自由）の集合。点はまとめて書き並べた有限集合に、重なる区間は 1 つにする
-pub fn line_set(segs: Vec<Seg>) -> SetE {
-    let out = merged(segs);
-    let points: Vec<Expr> = out.iter().filter_map(|s| s.as_point().map(Num::expr)).collect();
-    let mut sets: Vec<SetE> = if points.is_empty() { Vec::new() } else { vec![SetE::Finite(points)] };
-    sets.extend(out.iter().filter(|s| s.as_point().is_none()).map(Seg::set));
-    union(sets)
 }
 
 /// 数直線の集合を、区間の並びに読む
@@ -255,7 +304,7 @@ fn difference(l: &Lit) -> Option<Expr> {
 }
 
 /// 変数 2 つの 2 次以下の多項式の係数 [1, x, y, x², xy, y²]
-fn poly(e: &Expr, vars: [&str; 2]) -> Option<[Num; 6]> {
+pub fn poly(e: &Expr, vars: [&str; 2]) -> Option<[Num; 6]> {
     let zero = || std::array::from_fn::<Num, 6, _>(|_| Num::whole(0));
     if !vars.iter().any(|v| !v.is_empty() && e.uses_var(v)) {
         let mut p = zero();
@@ -744,8 +793,7 @@ pub fn moved(s: &SetE, c: &Num, q: &[Num]) -> SetE {
     }
     if q.len() == 1 {
         if let Some(v) = segments(s) {
-            let end = |e: &Option<(Num, bool)>| e.as_ref().map(|(v, open)| (v.mul(c).add(&q[0]), *open));
-            return line_set(v.iter().map(|s| if c.v > 0.0 { Seg { lo: end(&s.lo), hi: end(&s.hi) } } else { Seg { lo: end(&s.hi), hi: end(&s.lo) } }).collect());
+            return line_set(v.iter().map(|s| s.moved(c, &q[0])).collect());
         }
     }
     if q.len() == 2 {

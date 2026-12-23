@@ -198,9 +198,39 @@ pub(crate) fn take_texts() -> Vec<String> {
     TEXTS.take()
 }
 
+/// 伸ばした数の集合を条件で書き直した文 `⦃k∣(((k-(1))/(2))∈ℤ)⦄`（`views/numbers/scaled.rs`）を、書いた形 2ℤ + 1 に
+fn unstretched(src: &str) -> String {
+    const HEAD: &str = "⦃k∣(((k-(";
+    let read = |rest: &str| -> Option<(String, usize)> {
+        let chars: Vec<char> = rest.chars().collect();
+        // `(b))/(a))∈ℤ)⦄`: 開き括弧から
+        let open = HEAD.chars().count() - 1;
+        let b = crate::views::matching(&chars, open)?;
+        if chars.get(b + 1..b + 4)? != [')', '/', '('] {
+            return None;
+        }
+        let a = crate::views::matching(&chars, b + 3)?;
+        let [')', '∈', set @ ('ℤ' | 'ℕ'), ')', '⦄'] = chars.get(a + 1..a + 6)? else { return None };
+        let text = |from: usize, to: usize| chars[from..to].iter().collect::<String>();
+        let shift = text(open + 1, b);
+        let tail = if shift == "0" { String::new() } else { format!("+{shift}") };
+        Some((format!("{}{set}{tail}", text(b + 4, a)), a + 6))
+    };
+    let mut out = String::new();
+    let mut rest = src;
+    while let Some(at) = rest.find(HEAD) {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let (text, used) = read(rest).unwrap_or((HEAD.into(), HEAD.chars().count()));
+        out.push_str(&text);
+        rest = rest.char_indices().nth(used).map_or("", |(k, _)| &rest[k..]);
+    }
+    out + rest
+}
+
 /// 計算エンジンの文を、読みやすい記号に（`1<=r<=2pi` → 1 ≤ r ≤ 2π、`a∈⦃0,1⦄` → a ∈ {0, 1}）
 fn written(src: &str) -> String {
-    let mut s = src.replace("<=", "≤").replace(">=", "≥").replace('⦃', "{").replace('⦄', "}");
+    let mut s = unstretched(src).replace("<=", "≤").replace(">=", "≥").replace('⦃', "{").replace('⦄', "}");
     // |c|（中に括弧の無いもの）
     let mut from = 0;
     while let Some(at) = s[from..].find("abs(").map(|k| k + from) {

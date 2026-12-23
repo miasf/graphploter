@@ -251,6 +251,11 @@ impl<'a> Meter<'_, 'a> {
     // ------------------------------------------------------------ 数直線の密度
 
     fn line(&mut self, g: &Expr, s: &SetE) -> Result<Mass, String> {
+        // 漸化式の段 C_k の長さは、覚えた区間の和（文書 26 の SN17）
+        if let Some(n) = (!g.uses_var("x")).then(|| crate::views::recursion::length(s)).flatten() {
+            let size = self.mass(n.expr(), true)?;
+            return Ok(self.mass(g.clone(), true)?.times(size));
+        }
         let sets = self.sets();
         // 可算な集合（形から分かるもの）は、中身を解かない
         if sets.countable(s) {

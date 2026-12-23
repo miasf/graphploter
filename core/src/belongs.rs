@@ -518,6 +518,12 @@ impl Judge<'_> {
                 if **cond == Formula::True {
                     return Err(e.into());
                 }
+                if let Some(a) = self.along(f, depth) {
+                    return Ok(a);
+                }
+                if let Some(g) = crate::views::limits::decided(f, self.params) {
+                    return self.formula(&g, depth + 1);
+                }
                 let mut names = Vec::new();
                 vars.collect_vars(&mut names);
                 let whole = names.iter().map(|n| Formula::In(Expr::Var(n.clone()), SetE::Numbers('ℤ')));
@@ -532,10 +538,31 @@ impl Judge<'_> {
         }
     }
 
+    /// 漸化式の段の、終わりの無い ⋃・⋂（文書 26 の SN17）
+    #[inline(never)]
+    fn along(&self, f: &Formula, depth: usize) -> Option<Answer> {
+        let mut test = |p: &Expr, s: &SetE| match self.set(p, s, depth + 1) {
+            Ok(Answer::Yes) => Some(true),
+            Ok(Answer::No) => Some(false),
+            _ => None,
+        };
+        Some(match crate::views::limits::along(f, self.params, &mut test)? {
+            Ok(b) => Answer::of(b),
+            Err(why) => Answer::Unsure(why),
+        })
+    }
+
     #[inline(never)]
     fn quantified(&self, exists: bool, f: &Formula, depth: usize) -> Result<Answer, Stop> {
         if depth > MAX_DEPTH {
             return Err(Stop::Fail("∃・∀ の入れ子が深すぎます".into()));
+        }
+        // 終わりの無い番号で、条件が 1 つの向きに変わる（近づく）もの・漸化式の段（文書 26 の SN17）
+        if let Some(a) = self.along(f, depth) {
+            return Ok(a);
+        }
+        if let Some(g) = crate::views::limits::decided(f, self.params) {
+            return self.formula(&g, depth + 1);
         }
         let before = self.numeric.get();
         let answer = if exists { self.exists(&[], f, depth + 1)? } else { self.exists(&[], &negate(f), depth + 1)?.not() };

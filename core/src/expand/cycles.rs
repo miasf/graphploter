@@ -95,7 +95,8 @@ fn names_in(def: &Def) -> BTreeSet<String> {
     names.out
 }
 
-fn names_in_set(s: &SetE) -> BTreeSet<String> {
+/// 集合に出てくる名前（束縛された変数は除く）
+pub(crate) fn names_in_set(s: &SetE) -> BTreeSet<String> {
     let mut names = Names::default();
     names.set(s);
     names.out

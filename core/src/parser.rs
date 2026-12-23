@@ -3224,7 +3224,7 @@ impl SetE {
             SetE::Compose(a, b) => SetE::Compose(bx(a), bx(b)),
             SetE::Image(n, a) => SetE::Image(n.clone(), bx(a)),
             SetE::Preimage(n, a) => SetE::Preimage(n.clone(), bx(a)),
-            SetE::Class(a, r) => SetE::Class(Box::new(a.rewrite(f)), r.clone()),
+            SetE::Class(a, r) => crate::views::recursion::landed(SetE::Class(Box::new(a.rewrite(f)), r.clone())),
             SetE::Order(op, a, r) => SetE::Order(*op, bx(a), r.clone()),
         }
     }
@@ -3232,6 +3232,7 @@ impl SetE {
     /// 逆関係・合成・像・逆像（文書 13 の RL4）・同値類（QT0）を含むか（名前の集合の定義はたどらない）
     pub fn has_derived(&self) -> bool {
         match self {
+            SetE::Class(_, r) if crate::views::recursion::carrier(r) => false,
             SetE::Inverse(_) | SetE::Compose(..) | SetE::Image(..) | SetE::Preimage(..) | SetE::Class(..) | SetE::Order(..) => true,
             SetE::Builder { .. } | SetE::Named(_) | SetE::Numbers(_) | SetE::Empty | SetE::Finite(_) | SetE::Interval { .. } => false,
             SetE::Product(parts) => parts.iter().any(SetE::has_derived),
@@ -3570,6 +3571,10 @@ impl Parser<'_> {
                 };
                 let body = if imaginary { body.rewrite_exprs(&imaginary_to_index) } else { body };
                 let (vars, cond, body) = crate::views::families::index_apart(vars, cond, body);
+                // 平面・空間の集合の、終わりの無い番号の ⋃・⋂（文書 26 の SN17）
+                if let Some(set) = matches!(name.as_str(), "bigcup" | "bigcap").then(|| crate::views::limits::endless(name == "bigcup", &vars, &cond, &body)).flatten() {
+                    return Ok(Formula::Set(set));
+                }
                 // 番号・点ごとの集合の、数の範囲を動く ⋃・⋂（⋃_{a ∈ [0, 1]} F_a）は ∃・∀（文書 26 の SN16）
                 // 族でない中身も、番号が実数の区間を動くなら同じ（⋃_{a ∈ [0, 1]} {(x, y) ∣ y = ax}。整数の 0・1 だけを数えない）
                 let family = crate::views::families::over_reals(&cond) || (start..self.i).any(|k| crate::views::families::member_at(&self.toks, k).is_some());
@@ -4285,6 +4290,10 @@ fn set_of_expr(e: Expr, pos: usize) -> Result<SetE, ParseError> {
         Expr::Op { op, mut args } if op == "compose" && args.len() == 2 => {
             let (b, a) = (args.pop().unwrap_or(Expr::Num(0.0)), args.pop().unwrap_or(Expr::Num(0.0)));
             Ok(SetE::Compose(Box::new(set_of_expr(a, pos)?), Box::new(set_of_expr(b, pos)?)))
+        }
+        // 番号・点ごとの集合の 1 つの像 f(C_n)（文書 26 の SN17）
+        Expr::Apply { name, primes: 0, args } if args.len() == 1 && crate::views::families::of_expr(&args[0]).is_some() => {
+            Ok(SetE::Image(name, Box::new(crate::views::families::of_expr(&args[0]).unwrap_or(SetE::Empty))))
         }
         Expr::Apply { name, primes: 0, mut args } if args.len() == 1 && matches!(&args[0], Expr::Var(a) if crate::expand::definable(a)) => {
             Ok(SetE::Image(name, Box::new(set_of_expr(args.remove(0), pos)?)))
