@@ -1,19 +1,27 @@
-// 定義の名前がぶつかるサンプルを新しいグラフで開く（#280）。
+// 名前がぶつかるサンプルを新しいグラフで開く（#280）。
 // サンプルは今のグラフに足すので、同じ名前の定義（群「線形写像」の行列 A など）があると、上の行の定義が使われ、
 // 足したサンプルの定義が使われない。そういうサンプルは新しいグラフで開き、そのことを知らせる。
-// パラメータどうしは今までどおり共有する（同じ名前のパラメータは足さず、今ある行を使う）。
+// パラメータどうしは、値も範囲も同じなら共有し、違えば新しいグラフで開く（前のグラフの値で描かないため。2026-12-23）。
 
 import type { Sample } from './samples.ts'
+import type { SliderStyle } from './types.ts'
 
-/** グラフ・サンプルの中の名前: 定義の名前と、パラメータの名前 */
+/** グラフ・サンプルの中の名前: 定義の名前と、パラメータの名前（→ 値と範囲の文。[`sliderKey`]） */
 export interface RowNames {
   defs: Set<string>
-  params: Set<string>
+  params: Map<string, string>
+}
+
+/** スライダーの値と範囲を 1 つの文に（同じ文なら、2 つの行はまったく同じスライダー） */
+export function sliderKey(latex: string, slider?: SliderStyle): string {
+  const s = slider ?? { min: -10, max: 10, complex: false, stack: false }
+  return JSON.stringify([latex.replace(/\\[,;:! ]|\s+/g, ''), String(s.min), String(s.max), s.bounds ?? null, s.stepExpr ?? '', s.step ?? null, !!s.complex, !!s.stack])
 }
 
 /**
  * サンプルの名前のうち、今のグラフとぶつかるもの（出てくる順）。
  * 定義がどちらかの定義かパラメータと同じ名前・サンプルのパラメータが今の定義と同じ名前・
+ * パラメータどうしが同じ名前で値か範囲が違う（サンプルが前のグラフの値・範囲で描かれてしまう。まったく同じなら共有する）・
  * 範囲の欄（`regions`）の中身が今の中身と違うもの（どれも、サンプルの式が別のものを指すか、前の行が変わる）
  */
 export function nameClashes(
@@ -24,7 +32,7 @@ export function nameClashes(
 ): string[] {
   const out = new Set<string>()
   for (const d of sample.defs) if (current.defs.has(d) || current.params.has(d)) out.add(d)
-  for (const p of sample.params) if (current.defs.has(p)) out.add(p)
+  for (const [p, key] of sample.params) if (current.defs.has(p) || (current.params.has(p) && current.params.get(p) !== key)) out.add(p)
   for (const [name, latex] of Object.entries(sampleRegions)) {
     const now = (currentRegions[name] ?? '').trim()
     if (now !== '' && now !== latex.trim()) out.add(name)
@@ -35,7 +43,7 @@ export function nameClashes(
 /** 新しいグラフで開いたときの知らせ（名前は 4 つまで） */
 export function clashNotice(names: string[]): string {
   const shown = names.slice(0, 4).join('・') + (names.length > 4 ? ' など' : '')
-  return `定義の名前（${shown}）が前のグラフとぶつかるので、新しいグラフで開きました。前のグラフは「グラフ」の一覧に残っています`
+  return `名前（${shown}）が前のグラフとぶつかるので、新しいグラフで開きました。前のグラフは「グラフ」の一覧に残っています`
 }
 
 /** 読み込み直した後に開くサンプル（このタブだけ。読み込み直しをまたぐ） */

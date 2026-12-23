@@ -52,7 +52,7 @@
   import { noteLayoutShift } from './lib/tapGuard'
   import SampleBrowser from './lib/SampleBrowser.svelte'
   import { SAMPLE_GROUPS, type Sample, type SampleItem, type SampleSlice, type SampleView, type IntegralViewSetting } from './lib/samples'
-  import { clashNotice, nameClashes, savePendingSample, takePendingSample, type RowNames } from './lib/sampleClash'
+  import { clashNotice, nameClashes, savePendingSample, sliderKey, takePendingSample, type RowNames } from './lib/sampleClash'
   import RotationPanel from './lib/RotationPanel.svelte'
   import CoordPanel from './lib/CoordPanel.svelte'
   import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, coordConstantName, nonCoordUses, defaultAngleRange, effectiveRanges, engineName, linearCoordLabel, linearCoordRequest, mapCoordLabel, prettyCoordName, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
@@ -376,7 +376,7 @@
       loaded = true
       updateSpaceRangeErrors()
       items.forEach((it) => replot(it))
-      // 定義の名前がぶつかるので新しいグラフで開いたサンプル（#280）: 読み込み直した後のこのグラフに足して、知らせる
+      // 名前がぶつかるので新しいグラフで開いたサンプル（#280）: 読み込み直した後のこのグラフに足して、知らせる
       const pending = takePendingSample(sessionStorage, (label) => SAMPLE_GROUPS.flatMap((g) => g.samples).find((x) => x.label === label))
       if (pending) {
         await addSample(pending.sample)
@@ -9839,11 +9839,11 @@
 
   /** 今のグラフの定義・パラメータの名前（#280） */
   function currentRowNames(): RowNames {
-    const out: RowNames = { defs: new Set(), params: new Set() }
+    const out: RowNames = { defs: new Set(), params: new Map() }
     for (const it of items) {
       if (isAux(it) || !it.latex.trim()) continue
       const p = it.param?.name ?? (looksLikeParam(it.latex) ? latexParamName(it.latex) : undefined)
-      if (p) out.params.add(p)
+      if (p) out.params.set(p, sliderKey(it.latex, it.slider))
       else {
         const d = it.def ?? staticDefName(it.latex)
         if (d) out.defs.add(d)
@@ -9854,10 +9854,10 @@
 
   /** サンプルの定義・パラメータの名前（#280） */
   function sampleRowNames(sample: Sample): RowNames {
-    const out: RowNames = { defs: new Set(), params: new Set() }
+    const out: RowNames = { defs: new Set(), params: new Map() }
     for (const si of sample.items) {
       const p = si.param || looksLikeParam(si.latex) ? (latexParamName(si.latex) ?? si.param) : undefined
-      if (p) out.params.add(p)
+      if (p) out.params.set(p, sliderKey(si.latex, si.options?.slider))
       else {
         const d = staticDefName(si.latex)
         if (d) out.defs.add(d)
@@ -9873,7 +9873,7 @@
   }
 
   /**
-   * サンプルを開く（#280）。定義の名前が今のグラフとぶつかるサンプルは、新しいグラフで開く
+   * サンプルを開く（#280）。定義の名前や、値・範囲の違うスライダーの名前が今のグラフとぶつかるサンプルは、新しいグラフで開く
    * （今のグラフは一覧に残す。読み込み直した後に addSample で足し、知らせる）。ぶつからなければ今のグラフに足す
    */
   async function openSample(sample: Sample) {

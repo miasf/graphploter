@@ -1,5 +1,5 @@
 // sampleClash.ts のテスト（#280）。実行: npm test
-import { clashNotice, nameClashes, savePendingSample, takePendingSample } from './sampleClash.ts'
+import { clashNotice, nameClashes, savePendingSample, sliderKey, takePendingSample } from './sampleClash.ts'
 import type { Sample } from './samples.ts'
 
 let failures = 0
@@ -9,18 +9,27 @@ function check(name: string, got: unknown, want: unknown) {
     console.log(`NG  ${name}\n    結果: ${JSON.stringify(got)}\n    期待: ${JSON.stringify(want)}`)
   }
 }
-const names = (defs: string[], params: string[] = []) => ({ defs: new Set(defs), params: new Set(params) })
+const names = (defs: string[], params: string[] = [], key = 'k') => ({ defs: new Set(defs), params: new Map(params.map((p) => [p, key])) })
 
 // せん断（a・A）の後に回転（b・A）: A がぶつかる
 check('定義どうし', nameClashes(names(['A'], ['a']), names(['A'], ['b'])), ['A'])
 check('ぶつからない', nameClashes(names(['A'], ['a']), names(['B'], ['b'])), [])
-check('パラメータどうしは共有する', nameClashes(names([], ['a']), names([], ['a'])), [])
+check('値も範囲も同じパラメータどうしは共有する', nameClashes(names([], ['a']), names([], ['a'])), [])
+check('値か範囲の違うパラメータどうし', nameClashes(names([], ['a', 'b'], '前'), names([], ['b', 'c'], '後')), ['b'])
+{
+  const s = { min: 0, max: 3, complex: false, stack: false }
+  check('空白だけの違いは同じ', sliderKey('a = 1', s) === sliderKey('a=1', { ...s }), true)
+  check('値が違う', sliderKey('a=1.2', s) === sliderKey('a=1', s), false)
+  check('範囲が違う', sliderKey('a=1', s) === sliderKey('a=1', { ...s, max: 4 }), false)
+  check('刻みが違う', sliderKey('a=1', s) === sliderKey('a=1', { ...s, stepExpr: '1', step: 1 }), false)
+  check('範囲を書かなければ −10〜10', sliderKey('a=1') === sliderKey('a=1', { min: -10, max: 10, complex: false, stack: false }), true)
+}
 check('定義とパラメータ', nameClashes(names([], ['A']), names(['A'])), ['A'])
 check('パラメータと定義', nameClashes(names(['a']), names([], ['a'])), ['a'])
 check('範囲の欄の中身が違う', nameClashes(names([]), names([]), { D: 'x^2+y^2\\le1' }, { D: '0\\le x\\le1' }), ['D'])
 check('範囲の欄の中身が同じ・今は空', nameClashes(names([]), names([]), { D: 'x^2+y^2\\le1', E: ' ' }, { D: 'x^2+y^2\\le1', E: 'x\\le1' }), [])
-check('知らせ', clashNotice(['A']), '定義の名前（A）が前のグラフとぶつかるので、新しいグラフで開きました。前のグラフは「グラフ」の一覧に残っています')
-check('5 つ以上は「など」', clashNotice(['A', 'B', 'C', 'D', 'E']).startsWith('定義の名前（A・B・C・D など）が'), true)
+check('知らせ', clashNotice(['A']), '名前（A）が前のグラフとぶつかるので、新しいグラフで開きました。前のグラフは「グラフ」の一覧に残っています')
+check('5 つ以上は「など」', clashNotice(['A', 'B', 'C', 'D', 'E']).startsWith('名前（A・B・C・D など）が'), true)
 
 // 読み込み直しをまたいで、1 回だけ取り出す
 {
