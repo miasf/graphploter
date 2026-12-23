@@ -4487,9 +4487,14 @@ pub(crate) fn figure_of(source: &str, row: &views::Row, area: &[f64; 6], ranges:
 /// 行の文 `source` を読んで `use_plot` に渡す（[`figure_of`] と、写した先の小窓 `views/image_pane.rs`）
 pub(crate) fn with_plot<T>(source: &str, row: &views::Row, use_plot: impl FnOnce(&equation::Plot, &equation::Space) -> Result<T, String>) -> Result<T, String> {
     let space = equation::Space::basic(row.space.dims, [0, 1, 2], row.space.slice.clone());
-    let out = equation::compile_with(source, row.params, &space).and_then(|plot| {
+    with_plot_in(source, row.params, &space, |plot| use_plot(plot, &space))
+}
+
+/// [`with_plot`] を、回転・断面のある空間 `space` で（文書 30 の DF12 の十字の点の値 `views/slice_point.rs`）
+pub(crate) fn with_plot_in<T>(source: &str, params: &eval::Params, space: &equation::Space, use_plot: impl FnOnce(&equation::Plot) -> Result<T, String>) -> Result<T, String> {
+    let out = equation::compile_with(source, params, space).and_then(|plot| {
         expand::note_params(&plot.used_params());
-        use_plot(&plot, &space)
+        use_plot(&plot)
     });
     // この行のための置き物（定数の値・画素ごとの式・フラクタルの絵など）は、外の行の結果に混ざらないように捨てる
     let _ = (value::take(), fractal::take_scene(), hyperbolic::take_tiling(), ifs::take_last(), ifs::take_shades());

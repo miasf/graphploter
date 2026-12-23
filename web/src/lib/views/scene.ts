@@ -49,6 +49,8 @@ export interface SceneCells {
   pick?: [string, string] | null
   /** マスの札の、値の後ろに付ける字（「 dB」） */
   unit?: string
+  /** この行のふつうの塗り（値の色・領域）の代わりに出すか（2D。Viewer がふつうの塗りを隠す） */
+  over?: boolean
   /** マスが大きく見えるとき、値を数で書くか */
   numbers: boolean
   /** 数の代わりに書く短い字（空か、マスの数。下の行から） */
@@ -118,6 +120,39 @@ export interface SceneSurface {
   fills: SceneLayer[]
 }
 
+/** 誤差の図の 1 本（文書 30 の DF5。core/src/scene.rs の ErrorCurve） */
+export interface SceneErrorCurve {
+  /** 名前（1 本だけなら空） */
+  name: string
+  /** 番号か刻み（粗い側から） */
+  xs: number[]
+  /** 誤差の絶対値の、10 を底にした対数（0・値なしは null） */
+  logs: (number | null)[]
+  /** 0 数えられるが使わない・1 当てはめに使った・2 丸めの底・3 細かくしすぎて増える所・4 描けない */
+  levels: number[]
+  range: [number, number] | null
+  /** 直線（傾き, 切片）。横は、両対数なら横の対数、縦だけの対数なら横の値 */
+  fit: [number, number] | null
+  order: number | null
+}
+
+/** 誤差の図 */
+export interface SceneErrors {
+  /** 横の量の名前 */
+  across: string
+  /** 横が刻み（小さいほど細かい）か */
+  step: boolean
+  /** 縦だけ対数か */
+  semi: boolean
+  /** 範囲を ⚙ で選んでいるか */
+  own: boolean
+  range: [number, number] | null
+  now: number | null
+  truth: number[]
+  guides: number[]
+  curves: SceneErrorCurve[]
+}
+
 /** 式の下のボタン（どれか 1 つの鍵だけがある。式は LaTeX） */
 export type SceneAction = { label: string } & (
   | { append: string }
@@ -135,6 +170,19 @@ export type SceneAction = { label: string } & (
   | { copy: string }
 )
 
+/** 小窓の色の図 1 枚（文書 30 の DF9。機能の欄が描く）: w × h 個の値（下の行から）。座標は小窓だけのもの */
+export interface SceneImage {
+  name: string
+  w: number
+  h: number
+  /** [x0, x1, y0, y1] */
+  rect: [number, number, number, number]
+  /** 色の範囲 */
+  range: [number, number]
+  at: number
+  n: number
+}
+
 /** 見出し（`scene_head`） */
 export interface SceneHead {
   /** 描いた機能（views/features.ts の名前。⚙ と式の下の欄を選ぶ） */
@@ -150,6 +198,7 @@ export interface SceneHead {
   /** 矢印。座標は 1 本 6 個（始点・終点） */
   arrows: { at: number; n: number; items: { role: SceneRole; tone: number; tag: string }[] }
   cells: SceneCells | null
+  images?: SceneImage[]
   /** 図の中の札（座標は元の座標） */
   labels: { at: [number, number, number]; text: string; role: SceneRole }[]
   frames: SceneFrames | null
@@ -161,6 +210,8 @@ export interface SceneHead {
   /** つかめる点（座標は元の座標）。within は書き込む値の下端・上端（null の端は限らない。分割の点が隣を越えないように） */
   handles: { at: [number, number, number]; write: [SceneWrite, SceneWrite, SceneWrite]; within?: [number | null, number | null] | null }[]
   surface?: SceneSurface | null
+  /** 式の下の誤差の図 */
+  errors?: SceneErrors | null
   actions: SceneAction[]
   /** item.view にまだ無ければ入れる値（行を作った時の表示範囲・乱数の種） */
   keep: Record<string, string>

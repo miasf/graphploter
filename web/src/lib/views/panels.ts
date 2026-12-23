@@ -7,8 +7,12 @@ import type { ViewAnswer } from '../plotClient'
 import type { ItemFieldProps } from '../fieldExprs'
 import { hasFeature, type ViewFeature } from './features.ts'
 import ActSettings from './ActSettings.svelte'
+import BandsSettings from './BandsSettings.svelte'
 import CellsSettings from './CellsSettings.svelte'
+import ChainSettings from './ChainSettings.svelte'
 import ChoiceSettings from './ChoiceSettings.svelte'
+import ConvergencePanel from './ConvergencePanel.svelte'
+import ConvergenceSettings from './ConvergenceSettings.svelte'
 import ConvexityPanel from './ConvexityPanel.svelte'
 import ConvexitySettings from './ConvexitySettings.svelte'
 import DarbouxSettings from './DarbouxSettings.svelte'
@@ -17,6 +21,7 @@ import EvolveSettings from './EvolveSettings.svelte'
 import FamilySettings from './FamilySettings.svelte'
 import FrameSettings from './FrameSettings.svelte'
 import GridSettings from './GridSettings.svelte'
+import JointSettings from './JointSettings.svelte'
 import JumpsSettings from './JumpsSettings.svelte'
 import LinesSettings from './LinesSettings.svelte'
 import ImagePanePanel from './ImagePanePanel.svelte'
@@ -26,6 +31,8 @@ import NeighborhoodSettings from './NeighborhoodSettings.svelte'
 import NetlimitSettings from './NetlimitSettings.svelte'
 import NumbersSettings from './NumbersSettings.svelte'
 import PartitionSettings from './PartitionSettings.svelte'
+import PlaneTransformPanel from './PlaneTransformPanel.svelte'
+import PlaneTransformSettings from './PlaneTransformSettings.svelte'
 import QuotientSettings from './QuotientSettings.svelte'
 import RandomSettings from './RandomSettings.svelte'
 import RiemannSettings from './RiemannSettings.svelte'
@@ -38,6 +45,8 @@ import SubspacesSettings from './SubspacesSettings.svelte'
 import SurfaceGeometrySettings from './SurfaceGeometrySettings.svelte'
 import TableSettings from './TableSettings.svelte'
 import TimeFrequencySettings from './TimeFrequencySettings.svelte'
+import TransportSettings from './TransportSettings.svelte'
+import TripleSlicesSettings from './TripleSlicesSettings.svelte'
 
 /** ⚙ の値（item.view）。計算エンジンには「鍵=値」の行で送る（core/src/views/mod.rs の `Row::settings`） */
 export type ViewValue = number | string | boolean
@@ -92,10 +101,18 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'convexity', settings: ConvexitySettings, panel: ConvexityPanel },
   { feature: 'imagepane', settings: ImagePaneSettings, panel: ImagePanePanel },
   { feature: 'spread', settings: SpreadSettings },
+  { feature: 'joint', settings: JointSettings },
+  { feature: 'bands', settings: BandsSettings },
   { feature: 'surface_geometry', settings: SurfaceGeometrySettings },
   { feature: 'timefreq', settings: TimeFrequencySettings },
+  { feature: 'plane_transform', settings: PlaneTransformSettings, panel: PlaneTransformPanel },
+  { feature: 'tripleslices', settings: TripleSlicesSettings },
   { feature: 'sound', panel: SoundBar },
+  // 推移の図を入れると subspaces の項目は消えるので、その上に
+  { feature: 'chain', settings: ChainSettings },
   { feature: 'subspaces', settings: SubspacesSettings },
+  { feature: 'convergence', settings: ConvergenceSettings, panel: ConvergencePanel },
+  { feature: 'transport', settings: TransportSettings },
 ]
 
 /** 行に出す部品（どれも当てはまらなければ空） */

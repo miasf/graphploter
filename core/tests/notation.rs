@@ -1173,9 +1173,10 @@ fn vector_fields() {
     // 関数の定義の行 F(x, y, z) = (…) も、ベクトル場として描く
     let m = run("F(x, y, z) = (-y, x, 0)", "F(x, y, z) = (-y, x, 0)", &[]).unwrap();
     assert!(m.kind().contains("F の定義（ベクトル場）"), "{}", m.kind());
-    // 媒介変数表示は今までどおり。座標と媒介変数が混ざった組は、今までと同じエラー
+    // 媒介変数表示は今までどおり。座標と媒介変数が混ざった組は、今までと同じエラー（t だけは時刻と読む。文書 30 の DF7）
     assert!(run("(cos(t), sin(t), t)", "", &[]).unwrap().kind().contains("媒介変数表示"));
-    assert!(!error_of("(x, t, 0)", "").is_empty());
+    assert!(!error_of("(x, u, 0)", "").is_empty());
+    assert!(run("(x, t, 0)", "", &[]).unwrap().kind().contains("時間で変わる流れ"));
 }
 
 // ---- M9: 常微分方程式 ----

@@ -38,6 +38,9 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'cells', feature: 'cells', args: ['S', 'h'], ja: '図形 S を 1 辺 h のマスで測る（中のマスと境目のマス）' },
   { name: 'pinv', feature: 'subspaces', args: ['A'], ja: '擬似逆行列 A⁺（A^{+} と同じ。逆行列の無い行列・正方でない行列にも。A⁺b は Ax = b の最小の長さの最小二乗解）' },
   { name: 'cond', feature: 'subspaces', args: ['A'], ja: '条件数 σ_max/σ_min（大きいほど、Ax = b の解が b の小さなずれで大きく動く）' },
+  { name: 'stationary', feature: 'chain', args: ['P'], ja: '確率の行列 P（行の和が 1）の定常分布 π（πP = π となる割合。1 つに決まるとき）' },
+  { name: 'absorb', feature: 'chain', args: ['P'], ja: '吸い込まれる確率（行が初めの状態、列が、入ると出られないかたまり）' },
+  { name: 'absorbtime', feature: 'chain', args: ['P'], ja: '状態ごとの、吸い込まれるまでの平均の歩数' },
 ]
 
 export interface ViewKey {
@@ -143,6 +146,14 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   command('信号', 'spectrum'),
   command('表', 'table'), command('表', 'cells'),
   command('行列', 'pinv'), command('行列', 'cond'),
+  {
+    ...command('行列', 'stationary'), ja: '確率の行列 P の定常分布 π（πP = π。長押しで、吸い込まれる確率・平均の歩数・分布を n 歩進める式）',
+    variants: [
+      { label: 'absorb', insert: '\\operatorname{absorb}\\left(#?\\right)', ja: '吸い込まれる確率（行が初めの状態、列が、入ると出られないかたまり）' },
+      { label: 'absorbtime', insert: '\\operatorname{absorbtime}\\left(#?\\right)', ja: '吸い込まれるまでの平均の歩数' },
+      { label: '(1,0)Pⁿ', insert: '\\left(1,0\\right)P^{#?}', ja: 'n 歩後の分布（左の組は横の並び。P は 2×2 の確率の行列）' },
+    ],
+  },
   { group: '表', feature: 'table', label: 'ℤ²の点', insert: '\\left\\{\\left(x,y\\right)\\in\\mathbb{Z}^2\\mid x^2+y^2=25\\right\\}', ja: '条件に合う整数の点' },
   {
     group: '表', feature: 'grid', label: 'aₙ₊₁(i,j)', insert: 'a_{n+1}\\left(i,j\\right)=a_n\\left(i-1,j\\right)+a_n\\left(i+1,j\\right)', ja: '格子の漸化式（初めの段は a_0(i, j) = …）。長押しで、横 1 列の格子・段の無い格子の表',
@@ -361,6 +372,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'numbers',
   'quotient',
   'subspaces',
+  'chain',
 ]
 
 /** 数式キーボードの「f(x)」のタブに足す分野の頁（まとまりの並び。calcKeys.ts の viewPages が 1 頁 3 段までに並べる） */

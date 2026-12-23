@@ -32,7 +32,7 @@
 //! # 行が通る順（`equation.rs` の `compile_row` から [`row`] だけが呼ばれる）
 //!
 //! 利用者の定義と同じ名前なら今までの道 → `VIEWS` → `SHAPES`（上から順）→ どれも `No` なら今までの道。
-//! 形が決まった後、⚙ で「時間と周波数」「自己相関」を入れた行だけ、[`time_frequency`] がその絵に重ねる（文書 30 の DF8）。
+//! 形が決まった後、⚙ で「時間と周波数」「自己相関」を入れた行だけ、[`time_frequency`] がその絵に重ねる（文書 30 の DF8）。「誤差の図」は [`convergence`]（DF5）が同じ道で重ねる。
 //! [`Shaped::Rewrite`] は書き直した文を、[`Shaped::Over`] は元の文を、今までの道で描く（`Over` の絵は後から重ねる）。
 //! [`CLAIMS`] が引き受けた行は、描いたときに自動で「X の定義」の行になり、ほかの行から名前で使える（その行が変わると、使う行も計算し直される）
 
@@ -46,9 +46,12 @@ use crate::parser::{BinOp, Expr, INDEXED};
 use crate::scene::{InputPoint, Scene, Write, P3};
 
 pub mod act;
+pub(crate) mod bands;
 pub mod cells;
+pub mod chain;
 pub mod choice;
 pub(crate) mod complex_sets;
+pub(crate) mod convergence;
 pub(crate) mod convexity;
 pub mod darboux;
 pub mod data;
@@ -61,12 +64,14 @@ pub mod grid;
 pub mod image_pane;
 pub(crate) mod limits;
 pub mod jacobian;
+pub(crate) mod joint;
 pub mod lines;
 pub(crate) mod matrix_sets;
 pub mod measure;
 pub(crate) mod neighborhood;
 pub mod numbers;
 pub mod partition;
+pub(crate) mod plane_transform;
 pub mod probe;
 pub mod quotient;
 pub mod random;
@@ -76,6 +81,7 @@ pub mod samples;
 pub(crate) mod set_of_sets;
 pub(crate) mod setmath;
 pub mod signal;
+pub mod slice_point;
 pub mod spread;
 pub mod states;
 pub mod steps;
@@ -86,6 +92,7 @@ pub(crate) mod point_letters;
 pub(crate) mod terms;
 pub(crate) mod time_frequency;
 pub(crate) mod topology;
+pub mod transport;
 
 // ---------------------------------------------------------------------------
 // 機能の表（自分の行の関数の中身を書く。行を足すのは FV0a だけ）
@@ -119,6 +126,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("spread", spread::row),
     // ⚙「ε と δ」を入れた極限・関数・数列の行（文書 30 の DF3）。⚙ が切ってあれば何も見ない
     ("neighborhood", neighborhood::row),
+    // 推移の図（文書 30 の DF11。⚙ で選んだ正方行列の行だけ）
+    ("chain", chain::row),
     // 4 つの部分空間・Ax=b の最小二乗・直交化（文書 30 の DF4。⚙ で選んだ行と、今までは誤りの Ax=b だけ）
     ("subspaces", subspaces::row),
     // 冪集合・集合の集合と、その ∈・⊆・= の主張（文書 26 の SN21）
@@ -152,6 +161,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("darboux", darboux::row),
     ("measure", measure::row),
     ("netlimit", crate::netlimit::row),
+    // 時間で変わる流れと、運ばれる領域（文書 30 の DF7）: 今までは誤りの組 (y,-x+cos t) と、⚙ を入れたベクトル場・微分方程式の行だけ
+    ("transport", transport::row),
     ("probe", probe::shape),
 ];
 
@@ -197,6 +208,10 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
     // 擬似逆行列・条件数（文書 30 の DF4）
     ("pinv", subspaces::values::pinv),
     ("cond", subspaces::values::cond),
+    // 確率の行列の定常分布・吸い込まれる確率・平均の歩数（文書 30 の DF11）
+    ("stationary", chain::values::still),
+    ("absorb", chain::values::absorb),
+    ("absorbtime", chain::values::absorb_time),
 ];
 
 /// 記号で書く命令（文書 28）。`\operatorname` の名前ではなく、`latex.ts` か解析器（`parser/notation.rs`）が作る。引数の形は
@@ -264,7 +279,7 @@ pub const BINDERS: &[&str] = &["upint", "lowint", "stieltjes", "lebint"];
 pub const PREFIXES: &[&str] = &["infpart", "suppart"];
 
 /// 絵でなく数だけを頼む口（画面の `askView(…)`。名前, 関数）。音の標本など、行の式の値をまとめて欲しいとき
-pub const ASKS: &[(&str, AskFn)] = &[("samples", samples::answer), ("quotient", quotient::answer), ("sumrows", riemann::pieces::rows::answer), ("imagepane", image_pane::answer), ("convexity", convexity::answer)];
+pub const ASKS: &[(&str, AskFn)] = &[("samples", samples::answer), ("quotient", quotient::answer), ("sumrows", riemann::pieces::rows::answer), ("imagepane", image_pane::answer), ("convexity", convexity::answer), ("convergence", convergence::answer), ("transport", transport::answer), ("slicepoint", slice_point::answer)];
 
 /// 行を見て答える関数
 pub type ViewFn = fn(&Row) -> Result<Shaped, String>;
@@ -861,12 +876,29 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
     }
     // 平面の集合の行の ⚙「支持線」「極集合を並べる」「分ける直線」（文書 30 の DF10）
     (feature, shaped) = convexity::decorate(&row, feature, shaped)?;
+    // 2 つの量の点の図の ⚙（周りの分布・マス目・範囲）と、ばらつく曲線の ⚙「分位の帯」（文書 30 の DF2）
+    (feature, shaped) = joint::decorate(&row, feature, shaped)?;
+    shaped = bands::decorate(&row, feature, shaped);
     // 時間と周波数の図・自己相関（文書 30 の DF8）: ⚙ で入れた行だけ、どの機能の行にも重ねる
     if time_frequency::wanted(&row) {
         if matches!(shaped, Shaped::No) {
             feature = "timefreq";
         }
         shaped = time_frequency::attach(&row, shaped);
+    }
+    // 誤差の図と傾き（文書 30 の DF5）: ⚙ で入れた行だけ、どの機能の行にも重ねる
+    if convergence::wanted(&row) {
+        if matches!(shaped, Shaped::No) {
+            feature = "convergence";
+        }
+        shaped = convergence::attach(&row, shaped);
+    }
+    // 2 変数のフーリエ変換・ラドン変換（文書 30 の DF9）: ⚙ で入れた、2 変数の関数・平面の集合の行に重ねる
+    if plane_transform::wanted(&row) {
+        if matches!(shaped, Shaped::No) {
+            feature = "plane_transform";
+        }
+        shaped = plane_transform::attach(&row, shaped);
     }
     // 今までの道の絵に重ねる絵を置く（書き直した行は、機能の名前だけの絵。画面が ⚙ の項目を選べるように）
     let overlay = |scene: Scene| {

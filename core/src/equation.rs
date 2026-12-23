@@ -3205,9 +3205,20 @@ fn compile_solved(formula: &crate::parser::Formula, params: &Params, space: &Spa
         crate::set_image::join(&mut plots, &parts, params, space);
         return Ok(Plot::Multi(plots));
     }
-    let shown: Vec<String> = space.shown().to_vec();
-    let clauses = crate::logic::clauses(&formula, &shown, &lookup)?;
+    let clauses = crate::logic::clauses(&formula, &point_coords(&formula, space), &lookup)?;
     compile_clauses(clauses, params, space)
+}
+
+/// 集合の点の成分に当てる座標の名前。ふつうは表示中の座標（横・奥・縦の順）。表示中の座標が x, y, z の並べ替え（2D の yz・zx 平面の切り口）で、
+/// 点が 3 成分の集合なら、いつも $(x, y, z)$: 表示の順に当てると、`⦃(x,y,z)∣…⦄` の座標が入れ替わり、同じ条件の不等式の行と違う図になる
+/// （文書 30 の DF12 で見つけた）
+fn point_coords(formula: &crate::parser::Formula, space: &Space) -> Vec<String> {
+    let shown = space.shown().to_vec();
+    let mut order = space.axes;
+    order.sort();
+    let lookup = crate::expand::set_def;
+    let solid = order == [0, 1, 2] && space.axes != order && crate::logic::as_set(formula).is_some_and(|s| crate::logic::arity(&s, &lookup) == Ok(3));
+    if solid { order.map(coord_name).to_vec() } else { shown }
 }
 
 /// ∃・∀ を値ごとの代入で消して、かたまりが上限（[`crate::logic::MAX_CLAUSES`]）を超えた図形（文書 26 の SN7。∃k ∈ {1, …, 200}, x = k/100）を、
@@ -8246,7 +8257,9 @@ mod tests {
         assert_eq!(kind("(u, v, t)"), "媒介変数表示の立体");
         assert_eq!(compile("(u, t, 0)").unwrap().param_vars(), vec!["u", "v", "t"]);
         assert!(kind("(u, t_1, 0)").starts_with("error"));
-        assert!(kind("(t, x, 0)").starts_with("error"));
+        // 座標と t の組は、時間で変わる流れ（文書 30 の DF7。前は誤り）。ほかの媒介変数との組は誤りのまま
+        assert!(!kind("(t, x, 0)").starts_with("error"));
+        assert!(kind("(u, x, 0)").starts_with("error"));
         assert!(kind("(1, 2, 3, 4)").starts_with("error"));
         // 括弧の掛け算は組ではない
         assert_eq!(kind("(x+1)(y-1)"), "z = f(x, y)");

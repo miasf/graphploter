@@ -244,6 +244,14 @@ export function requestInsetShape(req: PlotRequest, baseItemId: number): Promise
 }
 
 /**
+ * 3 つの断面の小窓 1 枚を頼む（文書 30 の DF12。依頼は tripleSlices.ts の sliceRequest で作り、番号は小窓ごとに別）。平面ごとに違う Worker に
+ * 分かれる。式ごとの最新の番号・F の計算を分ける仕組みには乗せない
+ */
+export function requestSlicePane(req: PlotRequest): Promise<PlotResponse> {
+  return send<PlotResponse>(req.itemId % WORKERS, { ...req, requestId: nextId++ })
+}
+
+/**
  * ためた格子を頼む（文書 10 の SL5。依頼は sliceVolume.ts の volumeRequest で作る）。z の層を区切って、空いている Worker に配り（dispatch）、
  * 届いた層をつないで返す。stale() が真になったら残りは配らずに失敗にする（鍵が変わった・式が消えた）。式ごとの最新の番号・覚えた形には触らない。
  * ms は頼んでから全部の層が届くまでの時間

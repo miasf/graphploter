@@ -121,7 +121,9 @@ fn quantiles_from_samples() {
     let at = Sheet::new(&["X∼N(0,1)", "y={median}(X^(2)+x)"]).graph(1, &[0.0, 5.0]);
     near(at[1] - at[0], 5.0, 1e-9);
     near(at[0], 0.454936423119572, 0.03);
-    assert!(error(&["X∼N(0,1)"], "y={median}(X^(2)x)").contains("座標"));
+    // 掛け算で混ざった量は、点ごとの標本から（文書 30 の DF2。前は誤りだった）
+    near(Sheet::new(&["X∼N(0,1)", "y={median}(X^(2)x)"]).graph(1, &[2.0])[0], 2.0 * 0.454936423119572, 0.1);
+    assert!(error(&["X∼N(0,1)"], "y={ecdf}(X^(2)x,1)").contains("座標"));
     near(value(&["X∼N(0,1)"], "{std}(X^(2))"), 2f64.sqrt(), 0.1);
 }
 

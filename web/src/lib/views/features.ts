@@ -3,19 +3,24 @@
 import type { PlotItem } from '../types'
 import { isMapRow } from '../imagePane.ts'
 import { isDataLatex, isSpreadShow } from './spreadLanes.ts'
+import { isPairRow, isRandomCurve } from './jointRow.ts'
 import { neighborhoodKind } from './neighborhoodRow.ts'
+import { isApproximation } from './convergence.ts'
+import { isChainRow } from '../chainView.ts'
 import { matrixViews } from '../subspacesView.ts'
 import { isSurfaceRow } from './sphere.ts'
+import { isFlowRow } from './flowRow.ts'
+import { canSlice } from '../tripleSlices.ts'
 import { VIEW_NAMES } from './viewNames.ts'
 
 /** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能、timefreq はほかの機能の行にも重ねるので行の形で決める */
 export const VIEW_FEATURES = [
   'random', 'data', 'evolve', 'steps', 'table', 'act', 'states', 'signal', 'frame', 'cells', 'family', 'grid', 'numbers', 'quotient',
-  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'surface_geometry', 'spread', 'timefreq', 'sound', 'jumps', 'neighborhood', 'subspaces', 'convexity',
+  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'surface_geometry', 'spread', 'timefreq', 'sound', 'jumps', 'neighborhood', 'chain', 'subspaces', 'convexity', 'joint', 'bands', 'convergence', 'transport', 'plane_transform', 'tripleslices',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
-type Row = Pick<PlotItem, 'latex' | 'kind' | 'scene' | 'error' | 'param' | 'geodesicVars'> & { view?: PlotItem['view'] }
+type Row = Pick<PlotItem, 'latex' | 'kind' | 'scene' | 'error' | 'param' | 'geodesicVars'> & { view?: PlotItem['view']; integralOf?: number; valuePaint?: [number, number] }
 
 /** 命令の名前 `\operatorname{act}` → 機能（誤りの行・まだ計算していない行でも ⚙ を出すため） */
 const NAMED = new Map(VIEW_NAMES.map((v) => [v.name, v.feature]))
@@ -68,6 +73,14 @@ function isPlaneSet(item: Row): boolean {
   return /^[^（]+ の定義$/.test(item.kind ?? '') && item.scene?.feature !== 'lines' && (/^\s*(?:\\left)?\\\{\s*(?:\\left)?\([^()]*,[^()]*\)\s*\\mid/.test(own) || /\\times/.test(own) || /^[A-Z\d_{}\s]*(?:(?:\\c[ua]p|\\setminus|\+)[A-Z\d_{}\s]*)+$/.test(own))
 }
 
+/** 平面の上の値を決める行か（周波数の図・直線の積分の図の ⚙ を出す。文書 30 の DF9）: 2 変数の関数 z = f(x, y) と、平面の集合 */
+export function isPlaneValue(item: Row): boolean {
+  if (item.error || item.param) return false
+  if (item.view?.pfMode) return true
+  // 2D の表示では「z の値で塗り分け」
+  return /(?:^|の定義（)z (?:= [^（）]*\(x, y\)|の値で塗り分け)/.test(item.kind ?? '') || isPlaneSet(item)
+}
+
 /** 番号の付いた乱数の宣言の行（X_k ∼ N(0, 1)）か */
 const isIndexedDraw = (item: Row) => item.scene?.feature === 'random' && /^\s*[^=]*_(?:[a-z]|\{[a-z]\})\s*\\sim/.test(item.latex)
 
@@ -88,26 +101,45 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
       return isCurveRow(item) || isSequenceRow(item)
     case 'timefreq':
       return signalKind(item) !== null
+    // 誤差の図と傾き（文書 30 の DF5）: 番号か刻みで変わる値の行。⚙ を入れる前から出す
+    case 'convergence':
+      return isApproximation(item)
     // 跳びの端の ○●（FV20）: 1 変数の関数の行（定義域つき・x = g(y) も）
     case 'jumps':
       return canJump(item)
     // 分布の見せ方（文書 30 の DF1）: 乱数の入らないデータの行
     case 'spread':
       return isDataRow(item)
+    // 2 つの量の点の図の見方・ばらつく曲線の帯（文書 30 の DF2）: 乱数の行・データの行の ⚙ に足す
+    case 'joint':
+      return isPairRow(item)
+    case 'bands':
+      return isRandomCurve(item)
     // ε と δ（文書 30 の DF3）: 極限・関数・数列の行。⚙ を入れる前から出す
     case 'neighborhood':
       return neighborhoodKind(item) !== null
     // 写した先の小窓（FV14b）: 平面から平面への写像の行
     case 'imagepane':
       return isMapRow(item)
+    // 推移の図（文書 30 の DF11）: 正方行列の行
+    case 'chain':
+      return isChainRow(item)
     // 行列の部分空間・最小二乗・直交化（文書 30 の DF4）: 行列の行・点の並びの行・Ax = b
     case 'subspaces':
       return matrixViews(item).length > 0
     // 曲面の法線・主方向・平行移動（文書 30 の DF6）: 測地線を引ける面の行
     case 'surface_geometry':
       return isSurfaceRow(item)
+    // 流れの線・運ばれる領域（文書 30 の DF7）: ベクトル場・時間で変わる場・座標の微分方程式の行
+    case 'transport':
+      return isFlowRow(item)
+    case 'plane_transform':
+      return isPlaneValue(item)
     case 'convexity':
       return isPlaneSet(item)
+    // 3 つの断面（文書 30 の DF12）: 3 変数の関数・陰関数の曲面・立体の行
+    case 'tripleslices':
+      return canSlice(item)
     default:
       // 描いた機能は計算エンジンが知らせる。誤りのとき（絵が無い）は、書いてある命令の名前で決める
       return item.scene ? item.scene.feature === feature : named(item.latex).includes(feature)

@@ -3615,7 +3615,7 @@
           <!-- 脱出時間の図（文書 3 の F2）・ニュートン法の図（F3）・敷き詰め（Y1）は不透明な画素ごとの塗りなので、面の濃さは出さない（下の ⚙ の色の項目で見た目を変える）。
                3D のフラクタル（I3）も不透明な光線の面 -->
           {#if sceneOnly}{@render lineWidthRow()}{/if}
-          {#if !/^(脱出時間|ニュートン法|敷き詰め)/.test(item.kind ?? '') && !fractal3d && !(sceneOnly && item.scene?.fills.length === 0)}
+          {#if !/^(脱出時間|ニュートン法|敷き詰め)/.test(item.kind ?? '') && !fractal3d && !(sceneOnly && (item.scene?.fills.length === 0 || item.scene?.feature === 'chain'))}
           <div class="sliders">
             <span class="label">面の濃さ</span>
             <input

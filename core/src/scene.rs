@@ -174,6 +174,23 @@ pub struct CellStyle {
     pub pick: Option<[String; 2]>,
     /// マスの札の、値の後ろに付ける字（「 dB」。空なら付けない）
     pub unit: &'static str,
+    /// この行のふつうの塗り（値の色・領域）の代わりに出すか（2D）。`false` なら、ふつうの塗りも出す
+    pub over: bool,
+}
+
+/// 小窓の色の図 1 枚（[`Scene::images`]）。座標は小窓だけのもの（図の基準点は引かない）
+#[derive(Debug, Clone, Default)]
+pub struct Image {
+    /// 機能の中の名前（「size」「phase」）
+    pub name: &'static str,
+    pub w: usize,
+    pub h: usize,
+    /// [x0, x1, y0, y1]
+    pub rect: [f64; 4],
+    /// 色の範囲
+    pub range: (f64, f64),
+    /// w × h 個（下の行から）
+    pub data: Vec<f32>,
 }
 
 /// マスの番号の付け方（[`Cells::index`]）
@@ -354,6 +371,47 @@ pub struct SurfaceView {
     pub fills: Vec<Layer>,
 }
 
+/// 誤差の図（`views/convergence.rs`。文書 30 の DF5）の 1 本
+#[derive(Debug, Clone, Default)]
+pub struct ErrorCurve {
+    /// 名前（1 本だけなら空）
+    pub name: String,
+    /// 番号か刻み（粗い側から）
+    pub xs: Vec<f64>,
+    /// 誤差の絶対値の、10 を底にした対数（0・値なしは `NaN`）
+    pub logs: Vec<f64>,
+    /// 点の見分け: 0 数えられるが使わない・1 当てはめに使った・2 丸めの底・3 細かくしすぎて増える所・4 描けない（0 か値なし）
+    pub levels: Vec<u8>,
+    /// 当てはめに使った範囲（横の値）
+    pub range: Option<(f64, f64)>,
+    /// 直線（傾き, 切片）: 縦は誤差の対数、横は両対数なら横の対数、縦だけの対数なら横の値
+    pub fit: Option<(f64, f64)>,
+    /// 次数（両対数だけ）
+    pub order: Option<f64>,
+}
+
+/// 誤差の図
+#[derive(Debug, Clone, Default)]
+pub struct ErrorPlot {
+    /// 横の量の名前（`h`・`n`・`|Δ|`・`k`）
+    pub across: String,
+    /// 横が刻み（小さいほど細かい）か
+    pub step: bool,
+    /// 縦だけ対数か
+    pub semi: bool,
+    /// 範囲を ⚙ で選んでいるか
+    pub own: bool,
+    /// つまみの位置（横の値）
+    pub range: Option<(f64, f64)>,
+    /// 今の番号・刻み
+    pub now: Option<f64>,
+    /// 本当の値（成分ごと）
+    pub truth: Vec<f64>,
+    /// 基準の傾き（次数）
+    pub guides: Vec<f64>,
+    pub curves: Vec<ErrorCurve>,
+}
+
 /// 機能が返す絵。空のままの欄は、画面に何も出さない
 #[derive(Debug, Clone, Default)]
 pub struct Scene {
@@ -371,6 +429,8 @@ pub struct Scene {
     pub arrows: Vec<Arrow>,
     pub cells: Option<Cells>,
     pub cell_style: CellStyle,
+    /// 式の下の小窓に出す、別の平面の色の図（文書 30 の DF9。機能の欄 `XxxPanel.svelte` が描く）
+    pub images: Vec<Image>,
     pub labels: Vec<Label>,
     pub frames: Option<Frames>,
     /// ▶ と棒に出さない、前のほうのコマの数（商の曲線の行: 商の行の「貼る」▶ に付いていくためのコマ）
@@ -384,6 +444,8 @@ pub struct Scene {
     pub actions: Vec<Action>,
     /// 曲面の見方の、選んだ点の範囲と、小窓の単位球の絵
     pub surface: Option<SurfaceView>,
+    /// 式の下の誤差の図
+    pub errors: Option<ErrorPlot>,
     /// 行の設定（`view`）に覚えさせる値（鍵, 値）。まだ無い鍵だけに入る（行を作った時の表示範囲・乱数の種）
     pub keep: Vec<(String, String)>,
 }
@@ -495,6 +557,9 @@ impl Scene {
                 }
             }
         }
+        if self.images.iter().any(|m| m.data.len() != m.w * m.h) {
+            return bad("小窓の図の数が合いません");
+        }
         for g in &self.graphs {
             if g.series.iter().any(|s| s.ys.len() != g.xs.len()) {
                 return bad(&format!("小さなグラフ「{}」の横と縦の数が違います", g.title));
@@ -519,6 +584,7 @@ impl Scene {
             obj(&[("at", at.to_string()), ("n", n.to_string()), ("items", arr(items))])
         };
         let cells = self.cells.as_ref().map_or("null".into(), |c| p.cells(c, &self.cell_style));
+        let images = self.images.iter().map(|m| p.image(m)).collect::<Vec<_>>();
         let frames = self.frames.as_ref().map_or("null".into(), |f| p.frames(f));
         let graphs = self.graphs.iter().map(|g| p.graph(g)).collect::<Vec<_>>();
         let surface = self.surface.as_ref().map_or("null".into(), |s| p.surface(s));
@@ -534,6 +600,7 @@ impl Scene {
             ("fills", arr(fills)),
             ("arrows", arrows),
             ("cells", cells),
+            ("images", arr(images)),
             ("labels", arr(labels)),
             ("frames", frames),
             ("lead", self.lead.to_string()),
@@ -541,6 +608,7 @@ impl Scene {
             ("band", self.band.to_string()),
             ("handles", arr(handles)),
             ("surface", surface),
+            ("errors", self.errors.as_ref().map_or("null".into(), errors_json)),
             ("actions", arr(self.actions.iter().map(action_json))),
             ("keep", obj(&self.keep.iter().map(|(k, v)| (k.as_str(), text(v))).collect::<Vec<_>>())),
         ]);
@@ -595,6 +663,19 @@ impl Packer {
         ])
     }
 
+    fn image(&mut self, m: &Image) -> String {
+        let (at, n) = self.plain(m.data.iter().map(|&v| f64::from(v)));
+        obj(&[
+            ("name", text(m.name)),
+            ("w", m.w.to_string()),
+            ("h", m.h.to_string()),
+            ("rect", nums(&m.rect)),
+            ("range", nums(&[m.range.0, m.range.1])),
+            ("at", at.to_string()),
+            ("n", n.to_string()),
+        ])
+    }
+
     fn layer(&mut self, l: &Layer) -> String {
         let span = self.coords(l.points.iter().copied());
         self.layer_at(l, span)
@@ -640,6 +721,7 @@ impl Packer {
             ("range", style.range.map_or("null".into(), |(a, b)| nums(&[a, b]))),
             ("pick", style.pick.as_ref().map_or("null".into(), |p| arr(p.iter().map(|k| text(k))))),
             ("unit", text(style.unit)),
+            ("over", style.over.to_string()),
             ("numbers", c.numbers.to_string()),
             ("texts", arr(c.texts.iter().map(|s| text(s)))),
             (
@@ -726,6 +808,33 @@ impl Packer {
             ),
         ])
     }
+}
+
+/// 誤差の図（点の数が少なく、10⁻³⁰⁰ のような誤差も渡すので、数の列でなく見出しに書く）
+fn errors_json(e: &ErrorPlot) -> String {
+    let pair = |p: Option<(f64, f64)>| p.map_or("null".into(), |(a, b)| nums(&[a, b]));
+    let curves = e.curves.iter().map(|c| {
+        obj(&[
+            ("name", text(&c.name)),
+            ("xs", nums(&c.xs)),
+            ("logs", nums(&c.logs)),
+            ("levels", arr(c.levels.iter().map(u8::to_string))),
+            ("range", pair(c.range)),
+            ("fit", pair(c.fit)),
+            ("order", num(c.order.unwrap_or(f64::NAN))),
+        ])
+    });
+    obj(&[
+        ("across", text(&e.across)),
+        ("step", e.step.to_string()),
+        ("semi", e.semi.to_string()),
+        ("own", e.own.to_string()),
+        ("range", pair(e.range)),
+        ("now", num(e.now.unwrap_or(f64::NAN))),
+        ("truth", nums(&e.truth)),
+        ("guides", nums(&e.guides)),
+        ("curves", arr(curves.collect::<Vec<_>>())),
+    ])
 }
 
 fn write_json(w: &Write) -> String {
