@@ -455,7 +455,7 @@ fn op_real(op: &Op) -> bool {
 
 /// 実数だけの計算（[`Code::chunk_real`]）で試せる命令か（[`op_real`] に、点ごとの極限と番号で引く乱数を足したもの。値は実数か NaN）
 fn op_try_real(op: &Op) -> bool {
-    op_real(op) || matches!(op, Op::Limit(..) | Op::Root(..) | Op::CallN(Func::RandAt, _))
+    op_real(op) || matches!(op, Op::Limit(..) | Op::Root(..) | Op::CallN(Func::RandAt | Func::MatVal, _))
 }
 
 /// 実数だけの計算（[`Code::chunk_real`]）で扱える1引数の関数か
@@ -1058,6 +1058,11 @@ impl Code {
                     },
                     _ => D::entire(Dec::Trv),
                 },
+                // 行列の特異値・スペクトル半径（文書 30 の DF4）
+                Op::CallN(Func::MatVal, args) => match crate::views::subspaces::values::over_box(&args.iter().map(|&a| r(a)).collect::<Vec<_>>()) {
+                    Some(v) => D::new(v, Dec::Dac),
+                    None => D::entire(Dec::Trv),
+                },
                 // 場合分け・点ごとの極限など: 値の範囲は言えない
                 Op::CallN(..) | Op::Limit(..) | Op::Root(..) => D::entire(Dec::Trv),
             };
@@ -1237,6 +1242,7 @@ impl Code {
                     }
                 }
                 Op::CallN(Func::RandAt, args) => rand_real(args, done, w, dst),
+                Op::CallN(Func::MatVal, args) => matrix_real(args, done, w, dst),
                 Op::CallN(..) => return false,
                 Op::Limit(l, args) => {
                     let cols: Vec<&[f64]> = args.iter().map(|&a| arg(a)).collect();
@@ -1274,6 +1280,19 @@ fn root_real(m: &crate::relation::implicit::ImplicitRoot, args: &[usize], done: 
 fn rand_real(args: &[usize], done: &[f64], w: usize, dst: &mut [f64]) {
     for (j, d) in dst.iter_mut().enumerate() {
         *d = crate::views::random::rand_at_real(&std::array::from_fn(|k| args.get(k).map_or(0.0, |a| done[a * w + j])));
+    }
+}
+
+/// 行列の特異値・スペクトル半径の命令（[`Func::MatVal`]）を実数の CHUNK で計算する（[`root_real`] と同じ理由で外に置く）
+#[cold]
+#[inline(never)]
+fn matrix_real(args: &[usize], done: &[f64], w: usize, dst: &mut [f64]) {
+    let mut vals = vec![0.0; args.len()];
+    for (j, d) in dst.iter_mut().enumerate() {
+        for (v, &a) in vals.iter_mut().zip(args) {
+            *v = done[a * w + j];
+        }
+        *d = crate::views::subspaces::values::at_point(&vals);
     }
 }
 

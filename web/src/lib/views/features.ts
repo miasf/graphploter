@@ -2,12 +2,13 @@
 // 部品（.svelte）を読み込まないので、テストからも使える
 import type { PlotItem } from '../types'
 import { isMapRow } from '../imagePane.ts'
+import { matrixViews } from '../subspacesView.ts'
 import { VIEW_NAMES } from './viewNames.ts'
 
 /** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能 */
 export const VIEW_FEATURES = [
   'random', 'data', 'evolve', 'steps', 'table', 'act', 'states', 'signal', 'frame', 'cells', 'family', 'grid', 'numbers', 'quotient',
-  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'sound', 'jumps',
+  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'sound', 'jumps', 'subspaces',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
@@ -51,6 +52,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // 写した先の小窓（FV14b）: 平面から平面への写像の行
     case 'imagepane':
       return isMapRow(item)
+    // 行列の部分空間・最小二乗・直交化（文書 30 の DF4）: 行列の行・点の並びの行・Ax = b
+    case 'subspaces':
+      return matrixViews(item).length > 0
     default:
       // 描いた機能は計算エンジンが知らせる。誤りのとき（絵が無い）は、書いてある命令の名前で決める
       return item.scene ? item.scene.feature === feature : named(item.latex).includes(feature)

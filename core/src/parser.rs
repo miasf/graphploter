@@ -1561,6 +1561,21 @@ impl Parser<'_> {
                 return self.after_primary(Expr::Op { op: KRONECKER_POWER.into(), args: vec![base, n] });
             }
         }
+        // 擬似逆行列 A^(+)（文書 30 の DF4）: 底が関数でない定義の名前か、行列・括弧の式のときだけ
+        if *self.peek() == Tok::Caret {
+            let at = |k: usize| self.toks.get(self.i + k).map(|t| &t.tok);
+            let plus = (at(1), at(2), at(3)) == (Some(&Tok::LParen), Some(&Tok::Plus), Some(&Tok::RParen));
+            let matrix = match &base {
+                Expr::Var(n) => self.names.contains(n) && crate::expand::may_be_factor(n),
+                Expr::Matrix { .. } => true,
+                Expr::Num(_) | Expr::Tuple(_) => false,
+                _ => true,
+            };
+            if plus && matrix {
+                self.i += 4;
+                return self.after_primary(Expr::Op { op: "pinv".into(), args: vec![base] });
+            }
+        }
         if *self.peek() == Tok::Caret {
             self.next();
             let exp = self.unary()?;
@@ -1719,6 +1734,12 @@ impl Parser<'_> {
             }
             return Ok(Expr::Apply { name, primes, args });
         }
+        // σ_min(M)・ρ(M)・pinv A（文書 30 の DF4）
+        if primes == 0 && !self.names.contains(&name) {
+            if let Some(e) = self.matrix_value(&name)? {
+                return Ok(e);
+            }
+        }
         // 分割・測度の書き方 R(f, Δ, ζ)・μ([0, 1])・f_*μ（文書 28）
         if primes == 0 && (!self.names.contains(&name) || self.pushes_forward()) {
             if let Some(e) = self.notation_after(&name)? {
@@ -1806,6 +1827,41 @@ impl Parser<'_> {
             }
         }
         Ok(Expr::Var(name))
+    }
+
+    /// 行列の値になる名前 $\sigma_{\min}(M)$・$\sigma_{\max}(M)$・$\rho(M)$（文書 30 の DF4）。括弧が無ければ直後の 1 つに掛かる（`det A` と同じ）。
+    /// $\rho$ は、括弧の中に行列（行列の字句か、定義した値の名前）があるときだけ。行列でなければ、展開の段で ρ との積に戻す
+    fn matrix_value(&mut self, name: &str) -> Result<Option<Expr>, ParseError> {
+        let at = |k: usize| self.toks.get(self.i + k).map(|t| &t.tok);
+        let op = match (name, at(0), at(1), at(2), at(3)) {
+            ("sigma", Some(Tok::Sub), Some(Tok::LParen), Some(Tok::Func(Func::Min)), Some(Tok::RParen)) => "sigmamin",
+            ("sigma", Some(Tok::Sub), Some(Tok::LParen), Some(Tok::Func(Func::Max)), Some(Tok::RParen)) => "sigmamax",
+            ("pinv" | "cond", Some(Tok::Var(_) | Tok::LMat), ..) => name,
+            ("rho", Some(Tok::LParen), ..) => {
+                let mut depth = 0;
+                let inside = self.toks[self.i..].iter().take_while(|t| {
+                    depth += i32::from(t.tok == Tok::LParen) - i32::from(t.tok == Tok::RParen);
+                    depth > 0
+                });
+                if !inside.into_iter().any(|t| matches!(&t.tok, Tok::LMat) || matches!(&t.tok, Tok::Var(v) if self.names.contains(v) && crate::expand::may_be_factor(v))) {
+                    return Ok(None);
+                }
+                let arg = self.primary()?;
+                let factor = self.postfixes(arg.clone(), true)?;
+                return Ok(Some(Expr::Op { op: "specrad".into(), args: vec![arg, factor] }));
+            }
+            _ => return Ok(None),
+        };
+        if name == "sigma" {
+            self.i += 4;
+        }
+        let args = if *self.peek() == Tok::LParen {
+            self.next();
+            self.args_until(Tok::RParen, "閉じ括弧 ')'")?
+        } else {
+            vec![self.power()?]
+        };
+        Ok(Some(Expr::Op { op: op.into(), args }))
     }
 
     /// 番号つきの関数の呼び出し `F_(n)(x)`・`a_(5)(2, 3)`（文書 25）。機能が「番号と引数を取る」と引き受けた名前

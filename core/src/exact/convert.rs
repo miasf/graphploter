@@ -132,7 +132,10 @@ impl<'a> Converter<'a> {
 
     /// 分野ごとの見方の命令のうち、∫ と数の式に直せるもの（[`crate::views::darboux::exact_form`]・[`crate::views::measure::exact_form`]）
     fn view_form(&mut self, op: &str, args: &[Expr]) -> Result<Term, Stop> {
-        let form = crate::views::darboux::exact_form(self.defs, self.params, op, args).or_else(|| crate::views::measure::exact_form(op, args, self.params));
+        if op == "pinv" {
+            return self.matrix_op(op, args);
+        }
+        let form = crate::views::subspaces::values::exact_form(op, args, self.params).or_else(|| crate::views::darboux::exact_form(self.defs, self.params, op, args)).or_else(|| crate::views::measure::exact_form(op, args, self.params));
         match form {
             Some(Ok(e)) => self.term(&e),
             Some(Err(why)) => Err(Stop::NotFound(why)),
@@ -527,6 +530,7 @@ impl<'a> Converter<'a> {
                 add((0..x.rows).map(|i| x.at(i, i).clone()).collect())
             }
             ("inv", [a]) => m::inverse(&mat(a)?)?.into_term(),
+            ("pinv", [a]) => m::pseudo_inverse(&EMat::of_term(a).unwrap_or(EMat { rows: 1, cols: 1, a: vec![a.clone()] }))?.into_term(),
             ("transpose", [a]) => mat(a)?.transpose().into_term(),
             ("rank", [a]) => Term::int(m::rank(&mat(a)?) as i64),
             ("norm", [a]) => {

@@ -219,3 +219,20 @@ pub fn inverse(m: &EMat) -> Result<EMat, Stop> {
 pub fn rank(m: &EMat) -> usize {
     rref(m).1.len()
 }
+
+/// 擬似逆行列（文書 30 の DF4）: 掃き出した 0 でない行 $F$ と、軸の列 $C$ で $A=CF$、$A^+=F^\top(C^\top AF^\top)^{-1}C^\top$。
+/// 成分が実数の数のときだけ（文字があると階数が決まらない。複素数は共役が要る）
+pub fn pseudo_inverse(m: &EMat) -> Result<EMat, Stop> {
+    if m.a.iter().any(|t| !t.is_number() || !ball::value(t, 64).is_ok_and(|b| b.is_real())) {
+        return Err(Stop::NotFound("擬似逆行列は、実数の行列だけ厳密に計算できます".into()));
+    }
+    let (red, piv) = rref(m);
+    let r = piv.len();
+    if r == 0 {
+        return Ok(EMat { rows: m.cols, cols: m.rows, a: vec![Term::zero(); m.a.len()] });
+    }
+    let ft = EMat { rows: r, cols: m.cols, a: red.a[..r * m.cols].to_vec() }.transpose();
+    let ct = EMat { rows: m.rows, cols: r, a: (0..m.rows).flat_map(|i| piv.iter().map(move |&j| m.at(i, j).clone())).collect() }.transpose();
+    let mid = mul_m(&mul_m(&ct, m)?, &ft)?;
+    mul_m(&mul_m(&ft, &inverse(&mid)?)?, &ct)
+}

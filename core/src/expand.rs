@@ -319,6 +319,11 @@ pub fn is_factor_name(name: &str) -> bool {
     FACTOR_OVERRIDE.with(|o| o.borrow().as_ref().map(has)).unwrap_or_else(|| has(&current().factors))
 }
 
+/// [`is_factor_name`] か、定義の表を作り始めたばかりで、まだどちらか分からない名前か（`B = A^(+)`・`r = rho(A)` の行。文書 30 の DF4）
+pub(crate) fn may_be_factor(name: &str) -> bool {
+    is_factor_name(name) || FACTOR_OVERRIDE.with(|o| o.borrow().as_ref().is_some_and(|n| n.is_empty()))
+}
+
 /// 引数の無い定義 `values`（名前と右辺）のうち、値が関数でないもの。右辺が関数（`functions` と、値が関数の定義）を呼び出さずに使えば
 /// 関数とみなす（`h = f + g`・`h = f ∘ g`。`k = 2h` のように定義をたどるので、増えなくなるまで繰り返す）。組・行列そのものは関数でない
 fn factor_names(values: &[(String, Expr)], functions: Vec<String>) -> Vec<String> {

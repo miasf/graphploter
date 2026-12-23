@@ -145,6 +145,9 @@ pub enum Func {
     /// 番号で引く乱数（文書 25 の FV1。種・名前・番号・標本の番号から直に決まる値。中身と引数は [`crate::views::random`]）。
     /// 利用者は名前で呼べない（乱数の名前 `X_(k)` を展開して作る）。GPU では描かず、CPU で計算する
     RandAt,
+    /// 行列の特異値・スペクトル半径（文書 30 の DF4。引数は求める値の番号・大きさ・成分。中身は [`crate::views::subspaces::values`]）。
+    /// 利用者は名前で呼べない（$\sigma_{\min}(M)$ などを展開して作る）。GPU では描かず、CPU で計算する
+    MatVal,
 }
 
 /// 場合分け [`Func::Piece`] の引数（`n` 個。`get(i)` は i 番目の引数の実部）のうち、選ばれた値の番号。どの場合も成り立たなければ None
@@ -277,6 +280,7 @@ const TABLE: &[(Func, &[&str], &[usize])] = &[
     (Func::Piece, &[], &[]),
     (Func::Guard, &[], &[2]),
     (Func::RandAt, &[], &[]),
+    (Func::MatVal, &[], &[]),
 ];
 
 impl Func {
@@ -502,6 +506,7 @@ impl Func {
             (Func::JacobiDN, 2) => sp::jacobi_elliptic(x[0], x[1]).2,
             (Func::LambertW, 1) => sp::lambert_w(0.0, x[0]),
             (Func::RandAt, 7) => crate::views::random::rand_at(x),
+            (Func::MatVal, n) if n > 3 => crate::views::subspaces::values::at_complex(x),
             (Func::Guard, 2) => if x[1].re >= 0.0 { x[0] } else { nan },
             (Func::Piece, n) => match piece_index(n, |i| x[i].re) {
                 Some(i) => x[i],
