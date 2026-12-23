@@ -253,7 +253,7 @@ const SYMBOL_GROUPS: { title: string; section: string; keys: SymbolKey[] }[] = [
       tpl('\\bigsqcup_{#?}#?', '直和（大） \\bigsqcup', '⨆'),
       tpl('\\bigvee_{#?}#?', 'または（大） \\bigvee', '⋁'),
       tpl('\\bigwedge_{#?}#?', 'かつ（大） \\bigwedge', '⋀'),
-      tpl('\\bigoplus_{#?=1}^{#?}#?', '行列の直和（大。ブロック対角に並べる） \\bigoplus', '⨁'),
+      tpl('\\bigoplus_{#?=1}^{#?}#?', '重ねた ⊕（中身が 0・1 の値なら XOR の和、行列ならブロック対角の直和） \\bigoplus', '⨁'),
       tpl('\\bigotimes_{#?=1}^{#?}#?', '行列のクロネッカー積（大） \\bigotimes', '⨂'),
       tpl('\\bigodot_{#?}#?', '\\bigodot', '⨀'),
       tpl('\\biguplus_{#?}#?', '\\biguplus', '⨄'),

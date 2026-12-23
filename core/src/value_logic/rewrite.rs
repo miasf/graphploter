@@ -546,6 +546,10 @@ impl Row<'_> {
 
     /// 演算の無い切れ端: 頭の ¬ と、関係の連鎖か値
     fn atom(&mut self, a: usize, b: usize) -> Result<Item, String> {
+        // 関係の定義の行の左辺 `x R y ⇔`（R がほかの定義と重なっていても、積と読まない）
+        if a == 0 && b == 3 && self.toks[b].tok == Tok::Sym('⇔') && self.toks[..b].iter().all(|t| matches!(t.tok, Tok::Var(_))) {
+            return Ok(Item::Stmt(self.text(a, b)));
+        }
         let neg = (a..b).take_while(|&k| self.toks[k].tok == Tok::Sym('¬')).count();
         let from = a + neg;
         let mut cuts = Vec::new();

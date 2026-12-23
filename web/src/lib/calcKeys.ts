@@ -277,12 +277,16 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('Aᶜ', '#@^{c}', '補集合'),
       ],
       [
-        key('∧', '\\land', 'かつ'),
-        key('∨', '\\lor', 'または'),
-        key('¬', '\\neg', 'でない'),
-        key('⇒', '\\Rightarrow', 'ならば'),
+        // 両側が値（0・1）なら値の演算（文書 32 の BA1）
+        key('∧', '\\land', 'かつ（x > 0 ∧ y > 0 は両方の条件。両側が 0・1 の値なら値の演算: f(x, y) = x ∧ y）'),
+        key('∨', '\\lor', 'または（両側が 0・1 の値なら値の演算: x ∨ y は、どちらかが 1 なら 1）'),
+        key('¬', '\\neg', 'でない（0・1 の値なら ¬0 = 1・¬1 = 0）'),
+        key('⇒', '\\Rightarrow', 'ならば（0・1 の値なら ¬x ∨ y）'),
         key('⇔', '\\Leftrightarrow', '同値'),
-        key('XOR', '\\oplus', '排他的論理和（どちらか一方だけ）', true),
+        {
+          ...key('XOR', '\\oplus', '排他的論理和（どちらか一方だけ。0・1 の値なら 1 ⊕ 1 = 0。長押しで、添字で重ねた ⨁_{k=1}^{n}・0・1 の組の全部で重ねた ⨁・0・1 の n 個の組 {0, 1}ⁿ・ブール関数の微分 ∂f/∂x = f(0, y) ⊕ f(1, y)）', true),
+          variants: ['\\bigoplus_{k=1}^{#?}#?', '\\bigoplus_{b\\in\\left\\{0,1\\right\\}^{#?}}#?', '\\left\\{0,1\\right\\}^{#?}', '\\frac{\\partial f}{\\partial x}'],
+        },
         key('NAND', '\\barwedge', '否定論理積（両方ではない）', true),
         key('NOR', '\\downarrow', '否定論理和（どちらでもない）', true),
       ],
@@ -341,7 +345,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('Π∈', '\\prod_{n\\in#?}#?', '集合の上の総積'),
         key('⋁', '\\bigvee_{k=1}^{#?}#?', '添字で並べた論理和'),
         key('⋀', '\\bigwedge_{k=1}^{#?}#?', '添字で並べた論理積'),
-        { ...key('sup', '\\sup_{t\\in\\left[#?,#?\\right]}#0', '上限（長押しで開いた範囲 (a, b)・ℝ）'), variants: ['\\sup_{t\\in\\left(#?,#?\\right)}#0', '\\sup_{t\\in\\mathbb{R}}#0'] },
+        { ...key('sup', '\\sup_{t\\in\\left[#?,#?\\right]}#0', '上限（長押しで開いた範囲 (a, b)・ℝ・条件に合ういちばん大きい元 max{t ∈ 範囲 | 条件}（無ければ誤り）・いちばん小さい元 min）'), variants: ['\\sup_{t\\in\\left(#?,#?\\right)}#0', '\\sup_{t\\in\\mathbb{R}}#0', '\\max\\left\\{t\\in\\left[#?,#?\\right]\\mid#?\\right\\}', '\\min\\left\\{t\\in\\left[#?,#?\\right]\\mid#?\\right\\}'] },
         { ...key('inf', '\\inf_{t\\in\\left[#?,#?\\right]}#0', '下限（長押しで開いた範囲 (a, b)・ℝ）'), variants: ['\\inf_{t\\in\\left(#?,#?\\right)}#0', '\\inf_{t\\in\\mathbb{R}}#0'] },
         // 部分集合を動く和（文書 21 の RD14）
         key('Σ⊆', '\\sum_{J\\subseteq#?}#?', '部分集合を動く和 Σ_{J ⊆ S}（S は要素を並べた集合。中の |J| は J の要素の数。∅ ≠ J ⊆ S で空集合を除く）'),
