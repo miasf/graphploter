@@ -9,7 +9,6 @@
 
 use graph_core::equation::Space;
 use graph_core::eval::Params;
-use graph_core::expand::{install, Defs};
 use graph_core::{definitions, mesh, plot, MeshResult};
 use num_complex::Complex64;
 use std::io::Write;
@@ -42,8 +41,9 @@ fn draw(src: &str, defs: &str, names: &str, values: &[f64], r: &Row) -> Option<M
 /// 行の種類の文か、誤りの文
 fn read(src: &str, defs: &str, r: &Row, names: &[String], values: &[f64]) -> Result<String, String> {
     let params: Params = names.iter().zip(values.chunks_exact(2)).map(|(n, v)| (n.clone(), Complex64::new(v[0], v[1]))).collect();
-    let _defs = install(Defs::parse(defs, &params));
-    graph_core::views::look(src, &params, &Space::standard(), r.view, r.flat, "").map(|l| l.kind)
+    let mut rows = [src.to_string()];
+    let _defs = graph_core::generic::install(defs, &mut rows, &params)?;
+    graph_core::views::look(&rows[0], &params, &Space::standard(), r.view, r.flat, "").map(|l| l.kind)
 }
 
 fn digest(r: &Row) -> String {

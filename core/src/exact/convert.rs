@@ -314,9 +314,16 @@ impl<'a> Converter<'a> {
     }
 
     fn apply(&mut self, name: &str, primes: u8, args: &[Expr]) -> Result<Term, Stop> {
-        let Some(Def::Function { args: formal, body }) = self.defs.get(name).cloned() else {
-            return Err(Stop::NotFound(format!("{name} はまだ厳密に計算できません")));
+        let opened = match self.defs.get(name).cloned() {
+            Some(Def::Function { args, body }) => Some((args, body)),
+            // 値が関数の、引数の無い定義 `h=f+g`・`h=f∘g`（文書 29）: 展開した中身の引数は #0, #1, …
+            Some(Def::Value(_)) => match crate::expand::Expander::new(&self.defs, &self.params).def_value(name) {
+                Ok(Some(crate::expand::Val::Fn { arity, body })) => Some(((0..arity).map(crate::expand::arg_name).collect(), body)),
+                _ => None,
+            },
+            _ => None,
         };
+        let Some((formal, body)) = opened else { return Err(Stop::NotFound(format!("{name} はまだ厳密に計算できません"))) };
         if primes > 0 {
             // f′(a): 本体を仮引数で微分してから入れる（引数 1 つの関数だけ。文書 8 の DF0）
             let ([f0], [a0]) = (formal.as_slice(), args) else { return Err(Stop::NotFound("引数が 1 つでない関数の f′ はまだ厳密に計算できません".into())) };

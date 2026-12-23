@@ -54,6 +54,7 @@ pub mod evolve;
 pub mod families;
 pub mod family;
 pub mod frame;
+pub(crate) mod general;
 pub mod grid;
 pub mod image_pane;
 pub(crate) mod limits;
@@ -102,6 +103,8 @@ const SHARED: &[&str] = &["orbit"];
 
 /// 形で見つける行（X ∼ N(0,1)・u_t = u_xx・q′ = p・ℤ² の等式・番号で並べた曲線・f(x) = fit(…)）。上から順に試す
 pub const SHAPES: &[(&str, ViewFn)] = &[
+    // 引数に関数・集合などを取る定義の行（文書 29）。描く図形が無いので、ほかの機能に渡さない
+    ("general", general::row),
     // 冪集合・集合の集合と、その ∈・⊆・= の主張（文書 26 の SN21）
     ("set_of_sets", set_of_sets::row),
     // 行列の集合・成分が 4 つ以上の点の集合（文書 26 の SN21・SN20）

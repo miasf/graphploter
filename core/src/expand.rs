@@ -2219,7 +2219,7 @@ pub fn param_range(name: &str) -> Option<(f64, f64)> {
 
 /// 展開で使った定義の名前（重複なし、出てきた順）
 pub fn used() -> Vec<String> {
-    USED.with(|u| u.borrow().clone())
+    crate::generic::origins(USED.with(|u| u.borrow().clone()))
 }
 
 /// 近似を使ったか（[`install`] の後。範囲の形にならない条件で切り取った領域の積分）

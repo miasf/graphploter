@@ -15,7 +15,6 @@
 
 use graph_core::equation::{Plot, Space};
 use graph_core::eval::Params;
-use graph_core::expand::{install, Defs};
 use graph_core::scene::{Role, Scene};
 use graph_core::{definitions, mesh, plot, MeshResult};
 
@@ -131,12 +130,23 @@ impl Sets {
         self.look(row).map(|l| l.kind)
     }
 
+    /// 行の図形の種類
+    pub fn plot(&self, row: &str) -> Result<Plot, String> {
+        self.look(row).map(|l| l.plot)
+    }
+
+    /// 行が使った定義の名前
+    pub fn used(&self, row: &str) -> Result<Vec<String>, String> {
+        self.look(row).map(|l| l.used)
+    }
+
     fn look(&self, row: &str) -> Result<graph_core::views::Look, String> {
         let params: Params = self.params.iter().map(|(n, v)| (n.clone(), num_complex::Complex64::new(*v, 0.0))).collect();
         // 定義の行の族の座標の数は、表示の次元で決まる（SN10。画面の `plot` も、定義より先に入れる）
         graph_core::equation::set_flat_view(self.flat);
-        let _defs = install(Defs::parse(&self.defs.join("\n"), &params));
-        graph_core::views::look(row, &params, &Space::standard(), self.view, self.flat, &self.settings)
+        let mut rows = [row.to_string()];
+        let _defs = graph_core::generic::install(&self.defs.join("\n"), &mut rows, &params)?;
+        graph_core::views::look(&rows[0], &params, &Space::standard(), self.view, self.flat, &self.settings)
     }
 
     /// 誤りの文（誤りにならなければ落ちる）

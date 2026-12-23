@@ -1,0 +1,560 @@
+//! 一般の定義（文書 29）: 引数に関数・点・集合・関係を取る定義 `T(f,x)=f(f(x))+1`・`B(d,c,r)=⦃p∣d(p,c)<r⦄` を、呼び出しごとに
+//! **ふつうの定義**へ具体化する。`y=T(g,x)` は、隠れた定義 `{Tǀgǀǀ}(x)=g(g(x))+1` を作って `y={Tǀgǀǀ}(x)` と読む。
+//!
+//! - 入口は [`open`]。定義の行の全部と、これから読む行の文を書き換える（`lib.rs` の `take_definitions` と、厳密値の入口）。
+//!   一般の定義が 1 つも無ければ、何も変えずにすぐ帰る
+//! - 引数の**種類**は [`kinds::KINDS`] の表に 1 項目ずつ。この本体は種類を知らない（新しい種類は表に足すだけ）
+//! - 具体化は渡した「形」だけで分ける。数は引数のまま残すので、スライダーを動かしても定義の数も GLSL も変わらない
+//! - 渡した名前と、本体の束縛の変数（Σ の添字・⦃x∣…⦄ の x）がぶつかれば、本体の側を付け替える（[`body`]）
+//! - 渡した文の中に、呼び出した所だけの文字（`P(g,[0,r])` の r）があれば、具体化した定義の引数に足す
+//! - 使った定義の名前（[`origins`]）と見せる名前（[`shown`]）は、隠れた名前からもとの名前に戻す
+//! - テストは `core/tests/general_arguments.rs`
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::eval::Params;
+use crate::parser::{Rel, Tok};
+
+mod body;
+mod kinds;
+
+use body::Scan;
+use kinds::{Kind, Taken, KINDS};
+
+/// 隠れた名前の区切り（英字の仲間なので、`{…}` の名前に入る。利用者は打てない）
+pub(crate) const MARK: char = 'ǀ';
+/// 具体化の数と、入れ子の深さの上限（自分を大きくしながら呼ぶ定義で終わらなくなるのを止める）
+const LIMIT: usize = 256;
+const DEPTH: usize = 32;
+
+/// 一般の定義 1 つ
+struct Template {
+    name: String,
+    params: Vec<String>,
+    /// 1 つ目の括弧の引数の数（`D(f)(x)=…` は 1。括弧が 1 つなら `params.len()`）
+    first: usize,
+    body: Scan,
+    /// 定義の行の文
+    line: String,
+    /// 引数ごとの、種類の表の項目ごとの「この種類で使われている」
+    slots: Vec<Vec<bool>>,
+    /// 書き方だけで一般の定義と分かる（使われていなくても、数の関数として描かない）
+    sure: bool,
+}
+
+impl Template {
+    fn curried(&self) -> bool {
+        self.first < self.params.len()
+    }
+}
+
+/// 具体化した定義
+struct Made {
+    /// 定義の行（数の式で引数が残らなければ、呼び出した所へ直に入れる文）
+    text: Option<String>,
+    inline: bool,
+    origins: Vec<String>,
+}
+
+/// 式の一覧から分かる名前と、作った定義
+pub(crate) struct World<'a> {
+    params: &'a Params,
+    templates: BTreeMap<String, Template>,
+    /// 値が関数の名前（`g(x)=…`・`h=f+g`・矢印の写像・具体化した定義）
+    pub(crate) functions: BTreeSet<String>,
+    /// 式の一覧が決めている名前の全部（スライダーを除く）
+    pub(crate) defined: BTreeSet<String>,
+    made: BTreeMap<String, Made>,
+    /// 作った順（定義の行の並び）
+    order: Vec<String>,
+    /// 具体化で渡された一般の定義の名前
+    called: BTreeSet<String>,
+    depth: usize,
+}
+
+/// 引数 1 つの具体化
+enum Slot {
+    /// 数: 具体化した定義の引数に残る
+    Number(String),
+    /// 種類の表の項目が受けた
+    Taken(Taken),
+}
+
+/// 一般の定義の行の説明（描く所が使う。[`definition`]）
+#[derive(Clone)]
+pub(crate) struct Info {
+    pub name: String,
+    /// 引数の名前と、種類（数なら None）
+    pub params: Vec<(String, Option<&'static Kind>)>,
+    pub first: usize,
+}
+
+#[derive(Default)]
+struct Memory {
+    /// 名前 → もとの名前（隠れた定義と、書き換えた行の定義）
+    origins: BTreeMap<String, Vec<String>>,
+    /// 行の文そのものが使った名前（引数が残らず、直に入れた定義）
+    row: Vec<String>,
+    /// 一般の定義の行の文 → 説明
+    lines: BTreeMap<String, Info>,
+}
+
+thread_local! {
+    static MEMORY: RefCell<Memory> = RefCell::new(Memory::default());
+}
+
+/// 隠れた名前か
+pub(crate) fn hidden(name: &str) -> bool {
+    name.contains(MARK)
+}
+
+/// 隠れた名前の、見せる名前（もとの定義の名前）
+pub(crate) fn shown(name: &str) -> &str {
+    name.split(MARK).next().unwrap_or(name)
+}
+
+/// 使った定義の名前を、利用者の書いた名前に戻す
+pub(crate) fn origins(names: Vec<String>) -> Vec<String> {
+    MEMORY.with(|m| {
+        let m = m.borrow();
+        if m.origins.is_empty() && m.row.is_empty() {
+            return names;
+        }
+        let mut out: Vec<String> = Vec::new();
+        let mut add = |n: &String| {
+            if !hidden(n) && !out.contains(n) {
+                out.push(n.clone());
+            }
+        };
+        for n in names.iter().chain(&m.row) {
+            add(n);
+            m.origins.get(n).into_iter().flatten().for_each(&mut add);
+        }
+        out
+    })
+}
+
+/// 行の文が、使われ方から一般の定義と分かる行なら、その説明
+pub(crate) fn definition(line: &str) -> Option<Info> {
+    MEMORY.with(|m| m.borrow().lines.get(line.trim()).cloned())
+}
+
+/// 式の一覧の行 `src`（`\n` 区切り）と、これから読む行の文 `rows` の、一般の定義の呼び出しを具体化する。返すのは書き換えた `src`
+/// （変わらなければ None）。行の文の中の誤りは Err（一覧のほかの行の誤りは、その行を読むときに出る）
+pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    MEMORY.with(|m| {
+        let mut m = m.borrow_mut();
+        if !m.origins.is_empty() || !m.row.is_empty() || !m.lines.is_empty() {
+            *m = Memory::default();
+        }
+    });
+    let mut lines: Vec<&str> = src.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let own: Vec<String> = rows.iter().map(|r| r.trim().to_string()).collect();
+    lines.extend(own.iter().map(String::as_str).filter(|r| !r.is_empty() && !src.lines().any(|l| l.trim() == *r)));
+    let listed = lines.len();
+    let Some(mut world) = World::read(&lines, params) else { return Ok(None) };
+    let mut out: Vec<String> = Vec::new();
+    let mut origins: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for l in &lines[..listed] {
+        let mut used = Vec::new();
+        let text = match world.line(l, &mut used) {
+            Ok(t) => t,
+            Err(e) if own.iter().any(|r| r == l) => return Err(e),
+            Err(_) => l.to_string(),
+        };
+        if let Some(name) = left_name(l).filter(|_| !used.is_empty()) {
+            origins.insert(name, used);
+        }
+        out.push(text);
+    }
+    let mut row = Vec::new();
+    for r in rows.iter_mut() {
+        *r = world.line(r.trim(), &mut row)?;
+    }
+    for name in &world.order {
+        let m = &world.made[name];
+        if let (Some(t), false) = (&m.text, m.inline) {
+            out.push(t.clone());
+        }
+        origins.insert(name.clone(), m.origins.clone());
+    }
+    let mut infos = world.infos();
+    for (old, new) in own.iter().zip(rows.iter()) {
+        if let Some(i) = infos.get(old).cloned() {
+            infos.insert(new.clone(), i);
+        }
+    }
+    MEMORY.with(|m| *m.borrow_mut() = Memory { origins, row, lines: infos });
+    Ok(Some(out.join("\n")))
+}
+
+/// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
+pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    let opened = open(src, rows, params)?;
+    Ok(crate::expand::install(crate::expand::Defs::parse(opened.as_deref().unwrap_or(src), params)))
+}
+
+/// 行の左辺の名前（`f(x)=…`・`h=…`・`A=…`）
+fn left_name(line: &str) -> Option<String> {
+    let scan = Scan::new(line.strip_prefix("@arrow").unwrap_or(line))?;
+    let Tok::Var(v) = scan.tok(0)? else { return None };
+    let end = if scan.tok(1) == Some(&Tok::LParen) { scan.close(1)? + 1 } else { 1 };
+    (scan.tok(end) == Some(&Tok::Rel(Rel::Eq))).then(|| v.clone())
+}
+
+/// 定義の行の頭 `名前(文字, …)=`・`名前(文字, …)(文字, …)=` の、名前・文字・1 つ目の括弧の文字の数・右辺の始まりの字句
+fn head(scan: &Scan) -> Option<(String, Vec<String>, usize, usize)> {
+    let Tok::Var(name) = scan.tok(0)? else { return None };
+    let mut params: Vec<String> = Vec::new();
+    let mut first = 0;
+    let mut k = 1;
+    for round in 0..2 {
+        if scan.tok(k) != Some(&Tok::LParen) {
+            break;
+        }
+        loop {
+            let Tok::Var(p) = scan.tok(k + 1)? else { return None };
+            if p == name || params.contains(p) {
+                return None;
+            }
+            params.push(p.clone());
+            k += 2;
+            match scan.tok(k)? {
+                Tok::Comma => {}
+                Tok::RParen => break,
+                _ => return None,
+            }
+        }
+        k += 1;
+        if round == 0 {
+            first = params.len();
+        }
+    }
+    (first > 0 && scan.tok(k) == Some(&Tok::Rel(Rel::Eq))).then(|| (name.clone(), params, first, k + 1))
+}
+
+impl<'a> World<'a> {
+    /// 式の一覧を読む。一般の定義が無ければ None
+    fn read(lines: &[&str], params: &'a Params) -> Option<World<'a>> {
+        // 早い帰り道: 左辺が `…)` で終わる行だけが候補
+        let candidate = |l: &str| l.split_once('=').is_some_and(|(h, _)| h.trim_end().ends_with(')') && h.contains('(') && !h.starts_with(['@', '(', '⦃', '[']));
+        let mut templates: BTreeMap<String, Template> = BTreeMap::new();
+        for l in lines.iter().filter(|l| candidate(l)) {
+            let Some(scan) = Scan::new(l) else { continue };
+            let Some((name, ps, first, from)) = head(&scan) else { continue };
+            if !crate::expand::definable(&name) || params.contains_key(&name) || templates.contains_key(&name) {
+                continue;
+            }
+            let Some(body) = Scan::new(&scan.from(from)) else { continue };
+            let slots = ps.iter().map(|p| KINDS.iter().map(|k| (k.used)(&body, p)).collect()).collect();
+            templates.insert(name.clone(), Template { name, params: ps, first, body, line: l.to_string(), slots, sure: false });
+        }
+        spread(&mut templates);
+        let all: BTreeSet<String> = templates.keys().cloned().collect();
+        let plain: BTreeSet<String> = templates.values().filter(|t| !t.curried()).map(|t| t.name.clone()).collect();
+        templates.retain(|_, t| t.curried() || t.slots.iter().flatten().any(|b| *b));
+        if templates.is_empty() {
+            return None;
+        }
+        let mut world = World {
+            params,
+            templates,
+            functions: plain,
+            defined: all,
+            made: BTreeMap::new(),
+            order: Vec::new(),
+            called: BTreeSet::new(),
+            depth: 0,
+        };
+        // 引数の無い定義: 名前と、右辺が関数の値のもの（`h=f+g`・`h=f∘g`）・矢印の写像
+        let named: Vec<(String, Scan)> = lines
+            .iter()
+            .filter_map(|l| {
+                let (arrow, l) = l.strip_prefix("@arrow").map_or((false, *l), |r| (true, r));
+                let (left, right) = l.split_once('=')?;
+                let name = crate::expand::set_def_name(left);
+                let simple = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_') && !params.contains_key(&name) && crate::expand::definable(&name);
+                if !simple {
+                    return None;
+                }
+                world.defined.insert(name.clone());
+                if arrow {
+                    world.functions.insert(name);
+                    return None;
+                }
+                Some((name, Scan::new(right)?))
+            })
+            .collect();
+        loop {
+            let before = world.functions.len();
+            for (name, right) in &named {
+                if !world.functions.contains(name) && right.uncalled(&world.functions) {
+                    world.functions.insert(name.clone());
+                }
+            }
+            if world.functions.len() == before {
+                break;
+            }
+        }
+        Some(world)
+    }
+
+    /// 行の文 1 つを書き換える。定義の行なら、左辺はそのまま、右辺の中では引数の文字を行の中だけの文字と見る
+    fn line(&mut self, line: &str, used: &mut Vec<String>) -> Result<String, String> {
+        let Some(scan) = Scan::new(line) else { return Ok(line.into()) };
+        // `T(g,x)=3` は、T の定義の行でなく方程式
+        let own = |name: &String| self.templates.get(name).is_none_or(|t| t.line == line);
+        match head(&scan).filter(|h| own(&h.0)) {
+            Some((_, params, _, from)) => {
+                let right = scan.from(from);
+                let new = self.text(&right, &params, used)?;
+                Ok(if new == right { line.into() } else { format!("{}{new}", scan.until(from)) })
+            }
+            None => self.text(line, &[], used),
+        }
+    }
+
+    /// 文の中の、一般の定義の呼び出しを全部具体化する。`locals` は、この文の中だけの文字（一覧の同じ名前を隠す）
+    pub(crate) fn text(&mut self, text: &str, locals: &[String], used: &mut Vec<String>) -> Result<String, String> {
+        let Some(scan) = Scan::new(text) else { return Ok(text.into()) };
+        let mut out = String::new();
+        let mut done = 0;
+        let mut k = 0;
+        while let Some(tok) = scan.tok(k) {
+            let call = match tok {
+                Tok::Var(v) if self.templates.contains_key(v) && !locals.contains(v) && scan.tok(k + 1) == Some(&Tok::LParen) => self.call(&scan, k, locals, used)?,
+                _ => None,
+            };
+            let Some((new, end, whole)) = call else {
+                k += 1;
+                continue;
+            };
+            // 行か辺の全部が呼び出し 1 つなら、括弧を付けない（`@int(…)` で始まる行などの、形で見分ける行のまま読むため）
+            let alone = (k == 0 || matches!(scan.tok(k - 1), Some(Tok::Rel(_)))) && matches!(scan.tok(end + 1), None | Some(Tok::Eof | Tok::Rel(_)));
+            out.push_str(&scan.chars(done, scan.start(k)));
+            body::glue(&mut out, &if whole && !alone { format!("({new})") } else { new });
+            done = scan.end(end);
+            k = end + 1;
+        }
+        if done == 0 {
+            return Ok(text.into());
+        }
+        body::glue(&mut out, &scan.chars(done, scan.len()));
+        Ok(out)
+    }
+
+    /// `at` から始まる呼び出しの、書き換えた文・終わりの字句・直に入れた式か。書き換えないなら None（中の引数は、続けて見る）
+    fn call(&mut self, scan: &Scan, at: usize, locals: &[String], used: &mut Vec<String>) -> Result<Option<(String, usize, bool)>, String> {
+        let Some(Tok::Var(name)) = scan.tok(at) else { return Ok(None) };
+        let t = &self.templates[name];
+        let (count, first, curried) = (t.params.len(), t.first, t.curried());
+        let Some(mut end) = scan.close(at + 1) else { return Ok(None) };
+        let mut args = scan.arguments(at + 1, end);
+        if args.len() != first {
+            return Ok(None);
+        }
+        // `D(f)(x)` は 2 つの括弧をまとめて。`D(f)` だけなら、残りの引数の関数
+        let mut partial = curried;
+        if curried && scan.tok(end + 1) == Some(&Tok::LParen) {
+            let Some(last) = scan.close(end + 1) else { return Ok(None) };
+            let rest = scan.arguments(end + 1, last);
+            if rest.len() != count - first {
+                return Err(format!("{name} の 2 つ目の括弧の引数は {} 個です（{} 個あります）", count - first, rest.len()));
+            }
+            args.extend(rest);
+            end = last;
+            partial = false;
+        }
+        let args: Vec<String> = args.iter().map(|a| self.text(a, locals, used)).collect::<Result<_, _>>()?;
+        let mut slots = Vec::new();
+        for (j, a) in args.iter().enumerate() {
+            slots.push(self.slot(name, j, a, locals)?);
+        }
+        if !curried && slots.iter().all(|s| matches!(s, Slot::Number(_))) {
+            // 数だけの呼び出しは、今までの道（中の引数だけが変わる）
+            return Ok(None);
+        }
+        if partial {
+            // 残りの引数の関数: 渡した数は、本体に直に入れる
+            for s in slots.iter_mut() {
+                if let Slot::Number(a) = s {
+                    *s = Slot::Taken(Taken::inline(self, a, locals));
+                }
+            }
+        }
+        let (text, whole) = self.instance(name, slots, partial, used)?;
+        Ok(Some((text, end, whole)))
+    }
+
+    /// 引数 1 つを、使われ方と渡したものから、どの種類で受けるか決める
+    fn slot(&mut self, name: &str, j: usize, arg: &str, locals: &[String]) -> Result<Slot, String> {
+        let slots = self.templates[name].slots[j].clone();
+        for (kind, _) in KINDS.iter().zip(slots).filter(|(_, used)| *used) {
+            if let Some(t) = (kind.take)(self, arg, locals)? {
+                return Ok(Slot::Taken(t));
+            }
+        }
+        Ok(Slot::Number(arg.trim().to_string()))
+    }
+
+    /// 具体化した定義を引くか作り、呼び出した所に置く文を返す（直に入れた式なら、2 つ目が真）
+    fn instance(&mut self, name: &str, slots: Vec<Slot>, partial: bool, used: &mut Vec<String>) -> Result<(String, bool), String> {
+        self.called.insert(name.into());
+        if !used.iter().any(|u| u == name) {
+            used.push(name.into());
+        }
+        let mut keys: Vec<&str> = slots.iter().map(|s| if let Slot::Taken(t) = s { t.key.as_str() } else { "" }).collect();
+        keys.resize(self.templates[name].params.len(), "");
+        let clean: String = name.chars().filter(|c| c.is_alphanumeric()).collect();
+        let key = format!("{clean}{MARK}{}{MARK}", keys.join(&MARK.to_string()));
+        // 呼び出した所の引数: 数と、渡した文の中の、その場だけの文字
+        let mut extra: Vec<String> = Vec::new();
+        let mut numbers: Vec<String> = Vec::new();
+        for s in &slots {
+            match s {
+                Slot::Number(a) => numbers.push(a.clone()),
+                Slot::Taken(t) => {
+                    numbers.extend(t.numbers.iter().cloned());
+                    for n in &t.names {
+                        if self.defined.contains(n) && !used.contains(n) {
+                            used.push(n.clone());
+                        }
+                    }
+                    for l in t.locals.iter().filter(|l| !extra.contains(l)).cloned().collect::<Vec<_>>() {
+                        extra.push(l);
+                    }
+                }
+            }
+        }
+        if partial && !extra.is_empty() {
+            return Err(format!("{name} に渡した式の {} は、この場所だけの文字です。残りの引数も書いてください", extra.join(", ")));
+        }
+        if !self.made.contains_key(&key) {
+            self.build(name, &key, &slots, &extra)?;
+        }
+        let made = &self.made[&key];
+        if made.inline {
+            let Some(text) = made.text.clone() else { return Err(format!("{name} の定義が自分自身を使っています")) };
+            for o in made.origins.clone() {
+                if !used.contains(&o) {
+                    used.push(o);
+                }
+            }
+            return Ok((text, true));
+        }
+        numbers.extend(extra);
+        Ok(if partial || numbers.is_empty() { (format!("{{{key}}}"), false) } else { (format!("{{{key}}}({})", numbers.join(",")), false) })
+    }
+
+    fn build(&mut self, name: &str, key: &str, slots: &[Slot], extra: &[String]) -> Result<(), String> {
+        if self.made.len() >= LIMIT || self.depth >= DEPTH {
+            return Err(format!("{name} の定義が、渡すものを変えながら自分を呼び続けています"));
+        }
+        let t = &self.templates[name];
+        let mut taken: Vec<Option<&Taken>> = slots.iter().map(|s| if let Slot::Taken(t) = s { Some(t) } else { None }).collect();
+        taken.resize(t.params.len(), None);
+        // 引数（2 つ目の括弧だけが残る形 `D(f)` でも、残りの引数はそのまま引数）
+        let filled = body::fill(&t.body, &t.params, &taken, extra, &|n| self.params.contains_key(n) || self.defined.contains(n));
+        let set = filled.set;
+        let inline = filled.params.is_empty() && !set;
+        self.made.insert(key.into(), Made { text: None, inline, origins: vec![name.into()] });
+        self.order.push(key.into());
+        self.defined.insert(key.into());
+        if !filled.params.is_empty() {
+            self.functions.insert(key.into());
+        }
+        let mut used = vec![name.to_string()];
+        self.depth += 1;
+        let text = self.text(&filled.text, &filled.params, &mut used);
+        self.depth -= 1;
+        let text = text?;
+        let line = match (inline, filled.params.is_empty()) {
+            (true, _) => text,
+            (false, true) => format!("{{{key}}}={text}"),
+            (false, false) => format!("{{{key}}}({})={text}", filled.params.join(",")),
+        };
+        *self.made.get_mut(key).expect("今入れた") = Made { text: Some(line), inline, origins: used };
+        Ok(())
+    }
+
+    /// 隠れた定義 `名前(引数)=右辺` を足して、その名前を返す（名前の無い関数・組み込みの関数）
+    pub(crate) fn hide(&mut self, key: String, params: &str, right: &str, function: bool) -> String {
+        if !self.made.contains_key(&key) {
+            let line = if params.is_empty() { format!("{{{key}}}={right}") } else { format!("{{{key}}}({params})={right}") };
+            self.made.insert(key.clone(), Made { text: Some(line), inline: false, origins: Vec::new() });
+            self.order.push(key.clone());
+            self.defined.insert(key.clone());
+            if function {
+                self.functions.insert(key.clone());
+            }
+        }
+        format!("{{{key}}}")
+    }
+
+    /// 文の中の文字のうち、スライダーでも定義でもないもの（呼び出した所だけの文字と、座標）
+    pub(crate) fn local_letters(&self, scan: &Scan) -> Vec<String> {
+        let bound = scan.bound(&|n| self.params.contains_key(n) || self.defined.contains(n));
+        scan.names().into_iter().filter(|n| !bound.contains(n) && !self.params.contains_key(n) && !self.defined.contains(n)).collect()
+    }
+
+    /// 一般の定義と分かる行の説明
+    fn infos(&self) -> BTreeMap<String, Info> {
+        let mut out = BTreeMap::new();
+        for t in self.templates.values() {
+            if t.sure || t.curried() || self.called.contains(&t.name) {
+                let params = t.params.iter().zip(&t.slots).map(|(p, s)| (p.clone(), KINDS.iter().zip(s).find(|(_, b)| **b).map(|(k, _)| k))).collect();
+                out.insert(t.line.clone(), Info { name: t.name.clone(), params, first: t.first });
+            }
+        }
+        out
+    }
+}
+
+/// 引数をそのまま、ほかの一般の定義の引数に渡していれば、その種類で使っている（`V(f,x)=T(f,x)+T(f,2x)`）。
+/// 書き方だけで一般の定義と分かるかも、ここで決める
+fn spread(templates: &mut BTreeMap<String, Template>) {
+    // (定義, 引数の番号, 渡した先, その引数の番号)
+    let mut passes: Vec<(String, usize, String, usize)> = Vec::new();
+    for t in templates.values() {
+        for k in 0..t.body.len_tokens() {
+            let Some(Tok::Var(g)) = t.body.tok(k) else { continue };
+            if t.params.contains(g) || !templates.contains_key(g) || t.body.tok(k + 1) != Some(&Tok::LParen) {
+                continue;
+            }
+            let Some(end) = t.body.close(k + 1) else { continue };
+            for (j, a) in t.body.arguments(k + 1, end).iter().enumerate() {
+                if let Some(i) = t.params.iter().position(|p| *p == a.trim().trim_matches(['{', '}'])) {
+                    passes.push((t.name.clone(), i, g.clone(), j));
+                }
+            }
+        }
+    }
+    loop {
+        let mut changed = false;
+        for (from, i, to, j) in &passes {
+            let Some(s) = templates[to].slots.get(*j).cloned() else { continue };
+            let mine = &mut templates.get_mut(from).expect("集めた名前").slots[*i];
+            for (m, b) in mine.iter_mut().zip(s) {
+                changed |= b && !*m;
+                *m |= b;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    for t in templates.values_mut() {
+        t.sure = t.params.iter().zip(&t.slots).any(|(p, s)| KINDS.iter().zip(s).any(|(k, b)| *b && (k.sure)(&t.body, p)));
+    }
+    loop {
+        let sure: BTreeSet<String> = templates.values().filter(|t| t.sure).map(|t| t.name.clone()).collect();
+        let more: Vec<String> = passes.iter().filter(|p| sure.contains(&p.2) && !sure.contains(&p.0) && templates[&p.2].slots.get(p.3).is_some_and(|s| s.iter().any(|b| *b))).map(|p| p.0.clone()).collect();
+        if more.is_empty() {
+            return;
+        }
+        for n in more {
+            templates.get_mut(&n).expect("集めた名前").sure = true;
+        }
+    }
+}

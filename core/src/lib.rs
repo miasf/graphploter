@@ -44,6 +44,7 @@ pub mod logic;
 pub mod lsystem;
 pub mod ifs;
 pub mod functions;
+pub mod generic;
 pub mod gpu2d;
 pub mod interval;
 pub mod linalg;
@@ -1704,8 +1705,8 @@ pub fn coord_grid(
 /// 式に誤りがないかだけを調べる。誤りがあればその説明を投げる。
 #[wasm_bindgen]
 pub fn check_expression(source: &str) -> Result<(), JsError> {
-    let _defs = take_definitions(&eval::Params::new());
-    equation::compile(source).map(|_| ()).map_err(|e| JsError::new(&e))
+    let (_defs, source) = take_definitions_of(&eval::Params::new(), source).map_err(|e| JsError::new(&e))?;
+    equation::compile(&source).map(|_| ()).map_err(|e| JsError::new(&e))
 }
 
 /// 変数を含まない式の値を計算する（媒介変数の範囲の入力用）。例: "2pi" → 6.283...
@@ -1736,8 +1737,8 @@ pub fn eval_range(source: &str, param_names: &str, param_values: &[f64]) -> Resu
         .enumerate()
         .map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1])))
         .collect();
-    let _defs = take_definitions(&consts);
-    let (v, mut used) = equation::eval_constant_with(source, &consts).map_err(|e| JsError::new(&e))?;
+    let (_defs, source) = take_definitions_of(&consts, source).map_err(|e| JsError::new(&e))?;
+    let (v, mut used) = equation::eval_constant_with(&source, &consts).map_err(|e| JsError::new(&e))?;
     for p in expand::used_params() {
         if !used.contains(&p) {
             used.push(p);
@@ -1763,8 +1764,8 @@ pub fn linear_keys_now(source: &str, param_names: &str, param_values: &[f64], st
         .enumerate()
         .map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1])))
         .collect();
-    let _defs = take_definitions(&consts);
-    linear_keys_of(source, &consts, staged).map_err(|e| JsError::new(&e))
+    let (_defs, source) = take_definitions_of(&consts, source).map_err(|e| JsError::new(&e))?;
+    linear_keys_of(&source, &consts, staged).map_err(|e| JsError::new(&e))
 }
 
 /// [`linear_keys_now`] の中身（テストから呼ぶ。定義は入れてあるものを使う）
@@ -1805,7 +1806,8 @@ fn with_pick_setting<R>(
     perspective: f64,
     flat: bool,
     size: f64,
-    f: impl FnOnce(&pick::Setting) -> R,
+    source: &str,
+    f: impl FnOnce(&pick::Setting, &str) -> R,
 ) -> Option<R> {
     let n = dims as usize;
     let split = |s: &str| -> Vec<String> { s.split(',').filter(|s| !s.is_empty()).map(String::from).collect() };
@@ -1831,7 +1833,7 @@ fn with_pick_setting<R>(
     space.rotation = rotation.to_vec();
     space.center = center.to_vec();
     equation::set_flat_view(flat);
-    let _defs = take_definitions(&consts);
+    let (_defs, source) = take_definitions_of(&consts, source).ok()?;
     let range = |name: &str| {
         if let Some(r) = expand::param_range(name) {
             return r;
@@ -1839,7 +1841,7 @@ fn with_pick_setting<R>(
         rnames.iter().position(|m| m == name).map_or((0.0, std::f64::consts::TAU), |k| (ranges[2 * k], ranges[2 * k + 1]))
     };
     let setting = pick::Setting { params: &consts, space: &space, view: space.view(perspective), flat, size, range: &range };
-    Some(f(&setting))
+    Some(f(&setting, &source))
 }
 
 /// 押した点 p（表示中の座標）を、`source` の図形（陰関数・媒介変数の曲線と曲面・軌跡）の上の正確な点に戻す（文書 6 の N4）。
@@ -1867,7 +1869,7 @@ pub fn pick_onto(
 ) -> Vec<f64> {
     PICK_VARS.with(|v| v.borrow_mut().clear());
     let Ok(p) = <[f64; 3]>::try_from(p) else { return Vec::new() };
-    let found = with_pick_setting(param_names, param_values, range_names, ranges, dims, axes, slice, rotation, center, perspective, flat, size, |s| {
+    let found = with_pick_setting(param_names, param_values, range_names, ranges, dims, axes, slice, rotation, center, perspective, flat, size, source, |s, source| {
         pick::onto(source, s, p, tol)
     });
     let Some(Ok(Some((q, kind, vars)))) = found else { return Vec::new() };
@@ -1913,7 +1915,7 @@ pub fn drag_handles(
         return Vec::new();
     }
     let sliders: Vec<(String, f64, f64)> = names.iter().enumerate().map(|(k, n)| (n.to_string(), slider_ranges[2 * k], slider_ranges[2 * k + 1])).collect();
-    let found = with_pick_setting(param_names, param_values, range_names, ranges, dims, axes, slice, rotation, center, perspective, flat, size, |s| {
+    let found = with_pick_setting(param_names, param_values, range_names, ranges, dims, axes, slice, rotation, center, perspective, flat, size, source, |s, source| {
         locus::handles_of(source, s, &sliders)
     });
     match found {
@@ -1940,10 +1942,23 @@ pub fn definitions(src: &str) {
 
 /// [`definitions`] で渡された定義を取り出して入れる（戻り値を捨てるまで）
 fn take_definitions(params: &eval::Params) -> expand::Installed {
+    take_definitions_for(params, &mut []).unwrap_or_else(|_| expand::install(expand::Defs::default()))
+}
+
+/// [`take_definitions`] と同じで、これから読む行の文 `rows` の、一般の定義の呼び出しも書き換える（文書 29。[`generic::open`]）
+fn take_definitions_for(params: &eval::Params, rows: &mut [String]) -> Result<expand::Installed, String> {
     let src = DEFINITIONS.with(|d| std::mem::take(&mut *d.borrow_mut()));
     // ⚙「ブール代数として読む」の定義の行（`@boolean(F(A,B) = …)`。文書 9 の BL6）
     exact::bool_notation::set_defs(&src);
-    expand::install(expand::Defs::parse(&src, params))
+    generic::install(&src, rows, params)
+}
+
+/// 行の文 1 つの [`take_definitions_for`]
+fn take_definitions_of(params: &eval::Params, source: &str) -> Result<(expand::Installed, String), String> {
+    let mut rows = [source.to_string()];
+    let defs = take_definitions_for(params, &mut rows)?;
+    let [source] = rows;
+    Ok((defs, source))
 }
 
 /// 直前の `eval_range` で使った定義の名前（カンマ区切り。範囲の式 [0, f(2)] の f。定義が変わったら描き直すため。#191 #208）
@@ -1954,6 +1969,7 @@ pub fn last_used_defs() -> String {
 
 /// 厳密値の道の結果（計画 `docs/plan-exact-core.md` の EX5。画面では厳密値の Worker が呼ぶ）
 #[wasm_bindgen]
+#[derive(Default)]
 pub struct ExactResult {
     status: u8,
     latex: String,
@@ -2047,10 +2063,14 @@ pub fn exact_eval(source: &str, defs: &str, names: &str, values: &[f64], budget:
         let (re, im) = (values.get(2 * k).copied().unwrap_or(0.0), values.get(2 * k + 1).copied().unwrap_or(0.0));
         params.insert(name.to_string(), num_complex::Complex64::new(re, im));
     }
-    let _defs = expand::install(expand::Defs::parse(defs, &params));
+    let mut rows = [source.to_string()];
+    let installed = generic::install(defs, &mut rows, &params);
     exact::bool_notation::set_defs(defs);
     let limit = if budget > 0.0 { budget as u64 } else { exact::DEFAULT_WORK };
-    let r = exact::evaluate_with(source, &params, limit);
+    let r = match &installed {
+        Ok(_) => exact::evaluate_with(&rows[0], &params, limit),
+        Err(e) => return ExactResult { status: 4, reason: e.clone(), ..Default::default() },
+    };
     let (status, reason) = match &r.outcome {
         exact::Outcome::NotFound(s) => (0, s.clone()),
         exact::Outcome::Found(_) => (1, String::new()),
@@ -2186,6 +2206,21 @@ fn parse_partners(text: &str) -> Vec<PartnerSpec> {
             Some(PartnerSpec { id, coord_map: f[1].to_string(), coord_names: f[2].to_string(), src: f[3].to_string(), domain, ranges })
         })
         .collect()
+}
+
+/// 相手の行の文（[`parse_partners`] が読む行だけ、上から順）を `rows` に替える
+fn with_partner_rows(text: &str, rows: &[String]) -> String {
+    let mut next = rows.iter();
+    let row = |row: &str| -> String {
+        let mut f: Vec<&str> = row.split('\u{1f}').collect();
+        if f.len() >= 4 && f[0].trim().parse::<i32>().is_ok() {
+            if let Some(r) = next.next() {
+                f[3] = r;
+            }
+        }
+        f.join("\u{1f}")
+    };
+    text.split('\u{1e}').map(row).collect::<Vec<_>>().join("\u{1e}")
 }
 
 /// 座標系の行の陽関数 shown[axis] = e(…) の媒介変数にする座標（D30）: e が使う表示中の座標が 1 つならそれ、
@@ -2923,7 +2958,11 @@ fn plot_body(
 
     // 定義の行の式の族の座標の数は、表示の次元で決まるので、定義より先に入れる（文書 26 の SN10）
     equation::set_flat_view(flat);
-    let _defs = take_definitions(&consts);
+    // 交点の相手の行の文も、この行と一緒に書き換える
+    let mut rows: Vec<String> = std::iter::once(source.to_string()).chain(parse_partners(&poi_partners).into_iter().map(|p| p.src)).collect();
+    let _defs = take_definitions_for(&consts, &mut rows).map_err(|e| err(&e))?;
+    let poi_partners = if poi_partners.is_empty() { poi_partners } else { with_partner_rows(&poi_partners, &rows[1..]) };
+    let source: &str = &rows[0];
     // 「…」の読み方の文は、この行の式を読んだ分だけ（定義の行の分は、その行を描くときに出す。文書 19 の EL1）
     let _ = ellipsis::take_readings();
     LAST_POI.with(|p| p.borrow_mut().clear());
@@ -4423,10 +4462,10 @@ pub fn view_answer(what: &str, args: &str, source: &str, param_names: &str, para
     let params: eval::Params = names.iter().enumerate().map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1]))).collect();
     let _slice = timing::begin_slice();
     equation::set_flat_view(true);
-    let _defs = take_definitions(&params);
+    let (_defs, source) = take_definitions_of(&params, source)?;
     equation::reset_row_marks();
     let _entered = views::enter(expand::view_box(), true, false, true, &settings);
-    views::ask(what, args, source, &params, &equation::Space::standard())
+    views::ask(what, args, &source, &params, &equation::Space::standard())
 }
 
 /// 行の文 `source` を描いた形（元の座標 $(x, y, z)$。文書 25 の [`views::figure`]）。範囲・細かさは `row` の表示範囲 `area` と既定の値、
@@ -5397,8 +5436,8 @@ pub fn escape_pick(source: &str, param_names: &str, param_values: &[f64], x: f64
     }
     let consts: eval::Params =
         names.iter().enumerate().map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1]))).collect();
-    let _defs = take_definitions(&consts);
-    let Ok(rule) = fractal::escape_rule_of_line(source, &consts) else { return Vec::new() };
+    let Ok((_defs, source)) = take_definitions_of(&consts, source) else { return Vec::new() };
+    let Ok(rule) = fractal::escape_rule_of_line(&source, &consts) else { return Vec::new() };
     let radius = if radius.is_finite() && radius >= 2.0 { radius } else { fractal::DEFAULT_RADIUS };
     let d = fractal::rule_degree(&rule);
     match fractal::escape_count_at(&rule, x, y, rule.max_iter, radius, d) {
@@ -5418,9 +5457,9 @@ pub fn tiling_pick(source: &str, param_names: &str, param_values: &[f64], x: f64
     }
     let consts: eval::Params =
         names.iter().enumerate().map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1]))).collect();
-    let _defs = take_definitions(&consts);
+    let Ok((_defs, source)) = take_definitions_of(&consts, source) else { return Vec::new() };
     hyperbolic::set_model(model);
-    let scene = hyperbolic::tiling_scene(source, &consts);
+    let scene = hyperbolic::tiling_scene(&source, &consts);
     hyperbolic::set_model(0);
     let Ok(scene) = scene else { return Vec::new() };
     let t = &scene.tiling;
@@ -5440,8 +5479,8 @@ pub fn newton_pick(source: &str, param_names: &str, param_values: &[f64], x: f64
     }
     let consts: eval::Params =
         names.iter().enumerate().map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1]))).collect();
-    let _defs = take_definitions(&consts);
-    let Ok(nr) = fractal::newton_rule_of_line(source, &consts) else { return Vec::new() };
+    let Ok((_defs, source)) = take_definitions_of(&consts, source) else { return Vec::new() };
+    let Ok(nr) = fractal::newton_rule_of_line(&source, &consts) else { return Vec::new() };
     let max = f64::from(nr.rule.max_iter);
     match fractal::newton_at(&nr, x, y) {
         Some((root, k, nu)) => vec![f64::from(k), nu, max, root.re, root.im],
@@ -5483,8 +5522,8 @@ pub fn converge_pick(source: &str, param_names: &str, param_values: &[f64], x: f
     }
     let consts: eval::Params =
         names.iter().enumerate().map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1]))).collect();
-    let _defs = take_definitions(&consts);
-    let Ok(cr) = fractal::converge_rule_of_line(source, &consts) else { return Vec::new() };
+    let Ok((_defs, source)) = take_definitions_of(&consts, source) else { return Vec::new() };
+    let Ok(cr) = fractal::converge_rule_of_line(&source, &consts) else { return Vec::new() };
     let max = f64::from(cr.rule.max_iter);
     match fractal::converge_at(&cr, x, y) {
         Some(a) => vec![f64::from(a.count), a.nu, max, f64::from(a.period), a.point.re, a.point.im],
