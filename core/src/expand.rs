@@ -39,7 +39,7 @@ pub mod geometry;
 pub mod linalg;
 /// 文書 21 の RD14 で意味を付けた記号（⊗・⊕・⨁・⨂・部分集合を動く和・deg・□・上極限）
 mod symbols;
-pub(crate) use symbols::{pretty_name, undefined_terms_in};
+pub(crate) use symbols::{pretty_name, screen_name, undefined_terms_in};
 use linalg::{cross, norm, Mat};
 
 /// 展開した式の節の数の上限（計画 2.5）。球座標で書いた球の体積積分（3 重・体積要素 |det J|）が約 132 万節（展開とコンパイルで 0.4 秒ほど）。

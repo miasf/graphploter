@@ -60,7 +60,7 @@ const JOINS: &str = "∪∩∖△";
 const LOGIC: &str = "∧∨¬⇒⇐⇔⊕⊙⊼⊽∼≈,;∣";
 /// 集合を作る名前
 const KEYWORDS: [&str; 6] = ["{dom}", "{ran}", "{conv}", "{argmin}", "{argmax}", "{polar}"];
-const QUANTIFIED: [&str; 6] = ["@exists", "@forall", "@bigcup", "@bigcap", "@bigvee", "@bigwedge"];
+const QUANTIFIED: [&str; 7] = ["@exists", "@forall", "@unique", "@bigcup", "@bigcap", "@bigvee", "@bigwedge"];
 
 fn text(c: &[char]) -> String {
     c.iter().collect::<String>().trim().to_string()

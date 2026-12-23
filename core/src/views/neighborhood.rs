@@ -72,6 +72,26 @@ enum Kind {
     Family,
 }
 
+/// 変数の無い式の値を囲む区間（文を調べる `judge` が使う）。2 進で書き切れない数（0.2 など）は、その数を含む幅で数える
+pub(crate) fn enclose(e: &Expr, params: &crate::eval::Params) -> Option<(f64, f64)> {
+    let spans = std::cell::RefCell::new(Vec::new());
+    let hole = |v: f64| {
+        let mut s = spans.borrow_mut();
+        s.push(range::Span::new(v.next_down(), v.next_up()));
+        Expr::Var(format!("#judge{}", s.len() - 1))
+    };
+    let e = e.rewrite(&|e| match e {
+        Expr::Num(v) if v.fract() != 0.0 || v.abs() > 9e15 => Some(hole(*v)),
+        Expr::Var(v) => params.get(v).filter(|c| c.im == 0.0).map(|c| if c.re.fract() == 0.0 { Expr::Num(c.re) } else { hole(c.re) }),
+        _ => None,
+    });
+    let spans = spans.into_inner();
+    let names: Vec<String> = (0..spans.len()).map(|k| format!("#judge{k}")).collect();
+    let r = Range::plain(&e, &names.iter().map(String::as_str).collect::<Vec<_>>(), &crate::eval::Params::default()).ok()?;
+    let s = r.over(&spans);
+    (!r.blind && s.full && !s.is_empty() && s.lo.is_finite() && s.hi.is_finite()).then_some((s.lo, s.hi))
+}
+
 fn read(row: &Row) -> Option<Kind> {
     let text = row.source;
     if text.starts_with("@unif(") || text.starts_with("@tends(") {

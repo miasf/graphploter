@@ -1074,7 +1074,7 @@ fn logic_outside(source: &str, cases: bool) -> bool {
         if chars[i] == '@' {
             let name: String = chars[i + 1..].iter().take_while(|c| c.is_ascii_alphanumeric() || **c == '_').collect();
             // ∃・∀ は論理式の記号（条件の途中・入れ子も。行の先頭で RL0 の道が受けないものもここへ来る。文書 13 の RL3）
-            if matches!(name.as_str(), "exists" | "forall") {
+            if matches!(name.as_str(), "exists" | "forall" | "unique") {
                 return true;
             }
             let mut open = i + 1 + name.chars().count();
@@ -1365,6 +1365,10 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     // 順序の行 ub(S)・maximal(S)・sup S など（文書 13 の PO0）
     if let Some(p) = order_line(source, params, space)? {
         return Ok(p);
+    }
+    // 座標の無い ∀・∃ の文は、真か偽かを答える（文書 31 の LF2）
+    if let Some(p) = crate::judge::statement_row(source, params) {
+        return p;
     }
     // ∃・∀（計画 M12）。中身の ∧・∨ は作用域の中の論理なので、論理式の道より先に受ける（文書 13 の RL0。#145）
     if let Some(p) = quantified(source, params, space)? {

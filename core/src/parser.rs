@@ -540,7 +540,7 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         // 回転数 `@ind(経路; a)`（\operatorname{ind}_\gamma(a)。経路は @intset の範囲と同じ書き方。[`Parser::winding_number`] で読む。文書 6 の Z3）
         "ind" => OpKind::Func,
         // ∃・∀（条件の中で logic_atom が読む。行の先頭の形の一部は equation.rs の quantified が先に受ける。計画 M12・文書 13 の RL3）
-        "exists" | "forall" => OpKind::Func,
+        "exists" | "forall" | "unique" => OpKind::Func,
         "cases" | "intset" | "sumset" | "prodset" | "bigcup" | "bigcap" | "bigvee" | "bigwedge" => OpKind::Func,
         // 底のある対数 `@logbase(b) x`（[`Parser::op`] で読む。#164）
         "logbase" => OpKind::Func,
@@ -2321,9 +2321,9 @@ impl Parser<'_> {
             let body = if imaginary { body.rewrite(&imaginary_to_index) } else { body };
             return Ok(Expr::Op { op: name, args: vec![vars, Expr::Cond(Box::new(cond)), body] });
         }
-        if matches!(name.as_str(), "exists" | "forall") {
+        if matches!(name.as_str(), "exists" | "forall" | "unique") {
             // 条件（論理式）の中の ∃・∀ は logic_atom が読む（文書 13 の RL3）。ここに来るのは式の値の位置（y = ∃… など）
-            let sym = if name == "exists" { "∃" } else { "∀" };
+            let sym = match name.as_str() { "exists" => "∃", "unique" => "∃!", _ => "∀" };
             return err(format!("{sym}（@{name}(a, 0, 1)）は、条件（等式・不等式・集合の条件）の中に書いてください（式の値としては使えません）"), pos);
         }
         if matches!(name.as_str(), "bigcup" | "bigcap" | "bigvee" | "bigwedge") {
@@ -3176,6 +3176,22 @@ fn parse_system_reading(src: &str, names: &[String], index: bool) -> Result<Vec<
 /// 論理・集合の記号（この文字を含む式は、論理式として読む）
 pub const LOGIC_CHARS: &str = "⟪⟫∧∨¬⇒⇐⇔⊕⊼⊽∩∪∖△∈∉∋≠⊤⊥∅ℝℤℕℂℚ⦃⦄ᶜ∁∂∼≼≺≽≻";
 
+/// ∃! の 2 つ目の変数の名前（利用者が書けない名前）
+pub(crate) fn other_name(var: &str) -> String {
+    format!("{var}′")
+}
+
+/// ∃!x ∈ S, φ(x) を ∃x ∈ S, φ(x) ∧ ∀x, x′ ∈ S (φ(x) ∧ φ(x′) ⇒ x = x′) に（文書 31 の LF1）
+fn unique_formula(var: &str, range: Option<Box<SetE>>, body: Formula) -> Formula {
+    let other = other_name(var);
+    let second = crate::logic::substitute(&body, &|v| (v == var).then(|| Expr::Var(other.clone())));
+    let same = Formula::Chain(Chain { exprs: vec![Expr::Var(var.into()), Expr::Var(other.clone())], rels: vec![Rel::Eq], pos: vec![0, 0] });
+    let inner = Formula::Implies(Box::new(Formula::And(vec![body.clone(), second])), Box::new(same));
+    let all = |v: String, f: Formula| Formula::Quant { exists: false, var: v, range: range.clone(), body: Box::new(f) };
+    let all = all(var.to_string(), all(other.clone(), inner));
+    Formula::And(vec![Formula::Quant { exists: true, var: var.into(), range: range.clone(), body: Box::new(body) }, all])
+}
+
 /// 集合の包含の記号（文書 21 の RD14・D20）: ⊂ は ⊆ と同じ（等しくてもよい）、⊊ は真部分集合、⊄・⊈ は否定。⊃ の仲間は左右を入れ替えて読む
 pub const SUBSET_CHARS: &str = "⊂⊆⊊⊃⊇⊋⊄⊈⊅⊉";
 
@@ -3597,6 +3613,10 @@ impl Parser<'_> {
 
     /// [`Self::paren_is_formula`] の、`self.toks[at]` の `(` から読む形。中身が括弧 1 つだけ（`((x < 1))`）なら、内側の括弧で決める（#338）
     fn paren_is_formula_at(&self, at: usize) -> bool {
+        // (∀ε>0 …) ⇒ …: 量化で始まる括弧
+        if matches!(self.toks.get(at + 1).map(|t| &t.tok), Some(Tok::Op(n)) if matches!(n.as_str(), "exists" | "forall" | "unique")) {
+            return true;
+        }
         if matches!(self.toks.get(at + 1).map(|t| &t.tok), Some(Tok::LParen)) {
             if let Some(close) = self.matching_close(at + 1) {
                 if matches!(self.toks.get(close + 1).map(|t| &t.tok), Some(Tok::RParen)) {
@@ -3645,7 +3665,53 @@ impl Parser<'_> {
         None
     }
 
+    /// 今の所から、論理の記号の手前までに、集合の包含の記号があるか（深さ 0 だけを見る）
+    fn subset_ahead(&self) -> bool {
+        let mut depth = 0i32;
+        for t in &self.toks[self.i..] {
+            match &t.tok {
+                Tok::LParen | Tok::LBracket | Tok::LMat | Tok::Sym('⦃') => depth += 1,
+                Tok::RParen | Tok::RBracket | Tok::RMat | Tok::Sym('⦄') => {
+                    depth -= 1;
+                    if depth < 0 {
+                        return false;
+                    }
+                }
+                Tok::Sym(c) if depth == 0 && SUBSET_CHARS.contains(*c) => return true,
+                Tok::Sym('∧' | '∨' | '¬' | '⇒' | '⇐' | '⇔' | '⊕' | '⊙' | '⊼' | '⊽' | '∈' | '∉' | '∋' | '≠') | Tok::Rel(_) | Tok::Comma | Tok::Op(_) if depth == 0 => return false,
+                Tok::Eof => return false,
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// 文の中の集合の包含 A ⊆ B（∀t ∈ A, t ∈ B）。⊊ は、逆の包含が無いことも
+    fn subset_atom(&mut self) -> Result<Formula, ParseError> {
+        let a = self.set_expr()?;
+        let pos = self.pos();
+        let Some(c) = self.sym().filter(|c| SUBSET_CHARS.contains(*c)) else { return err("集合の包含は A ⊆ B の形で書いてください", pos) };
+        self.next();
+        let b = self.set_expr()?;
+        let (a, b) = if "⊃⊇⊋⊅⊉".contains(c) { (b, a) } else { (a, b) };
+        let within = |a: &SetE, b: &SetE| Formula::Quant {
+            exists: false,
+            var: "t′".into(),
+            range: Some(Box::new(a.clone())),
+            body: Box::new(Formula::In(Expr::Var("t′".into()), b.clone())),
+        };
+        let f = within(&a, &b);
+        Ok(match c {
+            '⊊' | '⊋' => Formula::And(vec![f, Formula::Not(Box::new(within(&b, &a)))]),
+            '⊄' | '⊈' | '⊅' | '⊉' => Formula::Not(Box::new(f)),
+            _ => f,
+        })
+    }
+
     fn logic_atom(&mut self) -> Result<Formula, ParseError> {
+        if self.subset_ahead() {
+            return self.subset_atom();
+        }
         // ⋃_{k ∈ S} A_k・⋂（⋁・⋀ も）
         if let Tok::Op(name) = self.peek().clone() {
             if matches!(name.as_str(), "bigcup" | "bigcap" | "bigvee" | "bigwedge") {
@@ -3673,8 +3739,8 @@ impl Parser<'_> {
             }
             // ∃・∀ `@exists(a, 0, 1) 中身`・`@exists(a) 中身`（a ∈ ℝ）。中身はいちばん弱い論理式（コンマの「かつ」も）で、
             // 囲む括弧・集合の括弧の終わり（無ければ行の終わり）まで（文書 13 の RL3）
-            if matches!(name.as_str(), "exists" | "forall") {
-                return self.quantifier(name == "exists");
+            if matches!(name.as_str(), "exists" | "forall" | "unique") {
+                return self.quantifier(name == "exists", name == "unique");
             }
         }
         match self.sym() {
@@ -3774,8 +3840,8 @@ impl Parser<'_> {
     /// ∃・∀ の頭 `(a, lo, hi)`・`(a∈S)`・`((a, b)∈S)`・`(a)` と中身（[`Formula::Quant`]。`@exists`・`@forall` の字句の所から）。
     /// 組の範囲は名前ごとの入れ子にする（文書 26 の 2.1）: 直積 (a, b) ∈ A × B は ∃a ∈ A, ∃b ∈ B。直積に分けられない集合（関係の名前など）は
     /// 範囲を付けずに、所属を条件にする（∃a ∃b ((a, b) ∈ S ∧ φ)・∀a ∀b ((a, b) ∈ S ⇒ φ)）
-    fn quantifier(&mut self, exists: bool) -> Result<Formula, ParseError> {
-        let sym = if exists { "∃" } else { "∀" };
+    fn quantifier(&mut self, exists: bool, unique: bool) -> Result<Formula, ParseError> {
+        let sym = if unique { "∃!" } else if exists { "∃" } else { "∀" };
         let pos = self.pos();
         self.next();
         self.expect(Tok::LParen, &format!("{sym} の後の '('"))?;
@@ -3817,6 +3883,9 @@ impl Parser<'_> {
             return err(format!("{sym}{var} の後に、条件を書いてください"), self.pos());
         }
         let mut body = self.formula()?;
+        if unique {
+            return if tuple { err("∃! の変数は 1 つずつ書いてください", pos) } else { Ok(unique_formula(&var, range.map(Box::new), body)) };
+        }
         let ranges: Vec<Option<Box<SetE>>> = match range {
             range if vars.len() == 1 => vec![range.map(Box::new)],
             Some(SetE::Product(parts)) if parts.len() == vars.len() => parts.into_iter().map(|s| Some(Box::new(s))).collect(),
@@ -4097,6 +4166,14 @@ impl Parser<'_> {
 
     fn set_factor(&mut self) -> Result<SetE, ParseError> {
         let pos = self.pos();
+        // 冪集合 𝒫(S)（同じ名前を決めていなければ。文を調べる `judge` が、部分集合を動く範囲として使う）
+        if matches!((self.peek(), self.toks.get(self.i + 1).map(|t| &t.tok)), (Tok::Var(n), Some(Tok::LParen)) if matches!(n.as_str(), "cal_P" | "scr_P" | "frak_P" | "wp") && !crate::expand::is_slider(n) && !self.rels.contains(n)) {
+            self.next();
+            self.next();
+            let inner = self.set_expr()?;
+            self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+            return Ok(SetE::Image(crate::judge::POWER_SET.into(), Box::new(inner)));
+        }
         let s = match (self.peek().clone(), self.sym()) {
             (_, Some('⦃')) => {
                 self.next();

@@ -47,6 +47,7 @@ pub mod functions;
 pub mod generic;
 pub mod gpu2d;
 pub mod interval;
+mod judge;
 pub mod linalg;
 pub mod line_set;
 pub mod linear_kind;

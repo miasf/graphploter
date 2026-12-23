@@ -417,6 +417,8 @@ export function autoCoord(text: string, flat: boolean, defined: Set<string>, non
   const used = new Set(words(t).map((w) => ALIAS[w] ?? w))
   // 集合の書き方の中で範囲の条件に出る r・θ などは媒介変数の領域の媒介変数（#282）。束縛されていない r・θ は今のまま
   const bound = boundInSets(t)
+  // ∀r>0 … のように量化された r・θ も座標ではない（文書 31 の文の行）
+  for (const m of t.matchAll(/@(?:forall|exists|unique)\(\{?([A-Za-z]+)\}?/g)) bound.add(ALIAS[m[1]] ?? m[1])
   if (['r', 'theta', 'phi', 'rho'].some((n) => bound.has(n))) return null
   const free = (n: string) => used.has(n) && !defined.has(n)
   // r だけの式（z = sin r・r = 2）も、x・y を使っていなければ（r x のようにスライダーの r かもしれない式でなければ）
