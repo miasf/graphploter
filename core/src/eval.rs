@@ -2162,7 +2162,8 @@ impl Compiler<'_> {
                 return Err("リスト [a, b] は、今は媒介変数表示 ( … ) の中でだけ使えます".into())
             }
             Expr::Text(_) => return Err(crate::expand::TEXT_HERE.into()),
-            Expr::Apply { .. } | Expr::Binder { .. } | Expr::Op { .. } | Expr::Matrix { .. } | Expr::Index { .. } | Expr::Prime { .. } | Expr::Cond(_) => {
+            Expr::Matrix { .. } => return Err("行列は、点の座標や数の式の中では使えません（行列の集合は {行列 ∣ 条件} だけの行に書いてください）".into()),
+            Expr::Apply { .. } | Expr::Binder { .. } | Expr::Op { .. } | Expr::Index { .. } | Expr::Prime { .. } | Expr::Cond(_) => {
                 return Err("内部エラー: 展開されていない式があります".into())
             }
         })

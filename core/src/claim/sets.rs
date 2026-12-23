@@ -550,6 +550,19 @@ fn proves(x: &SetE, y: &SetE, params: &Params, budget: &mut usize) -> bool {
     }
 }
 
+/// 数・点の集合の x ⊆ y が、はっきり決まるか（標本や見えている範囲だけで調べた「真」は None。集合の集合の包含。文書 26 の SN21）
+pub(crate) fn includes(x: &SetE, y: &SetE, params: &Params) -> Option<bool> {
+    let lookup = crate::expand::set_def;
+    let (a, b) = (crate::logic::arity(x, &lookup).ok()?, crate::logic::arity(y, &lookup).ok()?);
+    // 成分の数が違えば、空でない限り含まれない
+    if a != b && a != 0 && b != 0 {
+        return includes(x, &SetE::Empty, params);
+    }
+    let c = subset(x, y, params).ok()?;
+    let sure = c.unsure.is_none() && if c.holds { matches!(c.how, How::Exact | How::Numeric) } else { !c.empty };
+    sure.then_some(c.holds)
+}
+
 /// x ⊆ y か（偽なら、x にあって y に無い点）
 fn subset(x: &SetE, y: &SetE, params: &Params) -> Result<Check, String> {
     // 自分自身を使う定義（#387）は、式の形で「同じ集合」と答える前に止める
@@ -837,7 +850,7 @@ fn point_text(p: &[f64]) -> String {
 }
 
 /// 集合の文字（と読んだ集合）の中の、定義の無い名前（集合の位置の名前・添字の付いた名前・関数の頭）
-fn undefined_name(text: &str, set: Option<&SetE>, params: &Params) -> Option<String> {
+pub(crate) fn undefined_name(text: &str, set: Option<&SetE>, params: &Params) -> Option<String> {
     let known = |n: &str| {
         crate::expand::is_set_name(n)
             || crate::expand::names().iter().any(|m| m == n)

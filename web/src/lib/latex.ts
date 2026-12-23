@@ -916,6 +916,72 @@ const TOPOLOGY_PLACE = /(?:∂|@(?:cl|interior|ext)|@(?:rel(?:cl|int|bd|ext)|big
 const RELATIVE: Record<string, string> = { '∂': '@relbd', '@cl': '@relcl', '@interior': '@relint', '@ext': '@relext' }
 /** 部分空間の下付きに書いた集合の式か（区間・波括弧・ℝ・集合の演算） */
 const isSpaceText = (t: string) => isIntervalText(t) || /^[ℝℤℕℚ]$|[⦃∪∩∖△]/.test(t)
+/** 集合の集合の行か（文書 26 の SN21。波括弧を、入れ子でも 1 要素でも全部 ⦃…⦄ にする。[`nestsSets`]） */
+let setsOfSets = false
+
+const POWER_SET = /^(?:mathcal|mathscr|mathfrak)$/
+const opensBrace = (toks: Token[], k: number) => toks[k] === '\\{' || toks[k] === '\\lbrace' || (toks[k] === '\\left' && (toks[k + 1] === '\\{' || toks[k + 1] === '\\lbrace'))
+const isEmptySet = (t: Token | undefined) => t === '\\emptyset' || t === '\\varnothing' || t === '∅'
+
+/**
+ * 集合の集合の行か: 冪集合 \mathcal{P}(集合)・∅ を要素に並べた波括弧・頭が部分集合の \{X\subseteq A\mid…\}（どれも前は読めなかった形）と、
+ * 新しい行では、波括弧を要素に並べた波括弧 \{\{1,2\},\{3\}\}
+ */
+function nestsSets(latex: string): boolean {
+  if (!/\\(?:mathcal|mathscr|mathfrak|wp)|\\(?:\{|lbrace)/.test(latex)) return false
+  let toks: Token[]
+  try {
+    toks = tokenize(latex).filter((t) => !isSpaceTok(t))
+  } catch {
+    return false
+  }
+  for (let k = 0; k < toks.length; k++) {
+    const styled = POWER_SET.test(toks[k].slice(1)) ? (toks[k + 1] === '{' && toks[k + 2] === 'P' && toks[k + 3] === '}' ? k + 4 : toks[k + 1] === 'P' ? k + 2 : -1) : toks[k] === '\\wp' ? k + 1 : -1
+    if (styled > 0) {
+      const at = toks[styled] === '\\left' && toks[styled + 1] === '(' ? styled + 2 : toks[styled] === '(' ? styled + 1 : -1
+      // 確率 \mathcal{P}(x) と間違えない: 中が集合の形・大文字の名前で始まるときだけ
+      if (at > 0 && (opensBrace(toks, at) || isEmptySet(toks[at]) || /^[A-Z[]$/.test(toks[at] ?? '') || /^\\(?:left|lbrack|math(?:bb|cal|scr|frak)|wp)$/.test(toks[at] ?? ''))) return true
+    }
+    if (!opensBrace(toks, k)) continue
+    // この波括弧の要素の始まり
+    let depth = 0
+    let start = true
+    for (let j = toks[k] === '\\left' ? k + 2 : k + 1; j < toks.length; j++) {
+      const t = toks[j]
+      if (start && depth === 0) {
+        if (isEmptySet(t) && (toks[j + 1] === ',' || toks[j + 1] === '\\}' || toks[j + 1] === '\\rbrace' || toks[j + 1] === '\\right')) return true
+        if (bracesAreSets && opensBrace(toks, j)) return true
+        if (/^[A-Z]$/.test(t) && toks[j + 1] === '\\subseteq') return true
+      }
+      if (t === '\\left') {
+        depth++
+        j++
+      } else if (t === '\\right') {
+        if (--depth < 0) break
+        j++
+      } else if (t === '\\{' || t === '\\lbrace' || t === '{' || t === '(' || t === '[') depth++
+      else if (t === '\\}' || t === '\\rbrace' || t === '}' || t === ')' || t === ']') {
+        if (--depth < 0) break
+      } else if (depth === 0 && (t === '\\mid' || t === '|' || t === '\\vert' || t === ':')) break
+      start = depth === 0 && t === ','
+    }
+  }
+  return false
+}
+
+/** 集合の集合の行の印を付けて変換する */
+function convertRow(latex: string): string {
+  const before = setsOfSets
+  setsOfSets = nestsSets(latex)
+  try {
+    return convertLatex(latex)
+  } finally {
+    setsOfSets = before
+  }
+}
+
+/** 集合の包含・所属の記号（新しい行の頭の \{0\}\subseteq A） */
+const SET_CLAIM = new Set(['\\subseteq', '\\subset', '\\subsetneq', '\\supseteq', '\\supset', '\\supsetneq', '\\nsubseteq', '\\not', '\\in', '\\notin'])
 
 /** 1 要素の集合 \{2\} の右に来てよいもの（行の終わりか、集合の演算・直積） */
 const afterSingleSet = (t: Token | undefined) => t === undefined || t === ')' || t === '\\times' || WEAK_SET_OPS.has(t)
@@ -923,6 +989,16 @@ const afterSingleSet = (t: Token | undefined) => t === undefined || t === ')' ||
 const BEFORE_SINGLE_SET = /^$|^(?![xyzwrteiuv]=)(?:[A-Za-z](?:_\(?\d+\)?)?|\{\w+\})=$|[∖∪∩△×]$/
 /** 集合の記号で始まる左辺の `=` の後（[0,1]=\{a+1\}・⦃0⦄∪(1,2)=\{0\}。文書 26 の SN12） */
 const AFTER_SET_EQUAL = /^(?:[⦃[∅]|[ℝℤℕℚ][∪∩∖△]).*[⦄\])∅ℝℤℕℚ]=$/s
+/** 括弧の外の字句 */
+function outsideTokens(toks: Token[]): Token[] {
+  let depth = 0
+  return toks.filter((t) => {
+    if (t === '\\{' || t === '\\lbrace' || t === '{' || t === '(' || t === '[' || t === '\\left') depth++
+    else if (t === '\\}' || t === '\\rbrace' || t === '}' || t === ')' || t === ']' || t === '\\right') depth--
+    else return depth === 0
+    return false
+  })
+}
 /** 波括弧の並びを集合にしない前: 関数の名前・引数の途中（\max\{a,b\}・`{hull}(`）。1 つの数の関数（f(\{1,2\})・\sin\{1,2\}・絶対値）は、要素ごとの像 */
 const BRACE_ARGUMENT = /[A-Za-z]{2,}\d*\(?$|\}(?:_\w+)?\(?$|[,;[]$/
 const EACH_ARGUMENT = /(?:^|[^A-Za-z@])(?:a?(?:rc)?(?:sin|cos|tan|cot|sec|csc)h?|exp|ln|log|sqrt|abs|floor|ceil)\(?$/
@@ -3218,12 +3294,29 @@ class Converter {
     }
     if (close < 0) return false
     const after = close + (end === '\\right' ? 2 : 1)
+    // 集合の集合の行（文書 26 の SN21）: 中に波括弧があってもなくても、波括弧はどれも集合
+    if (setsOfSets && !outsideTokens(this.toks.slice(this.i, close)).some((t) => BRACE_CONDITION.has(t) || ELLIPSIS.has(t))) {
+      const saved = this.out
+      this.out = ''
+      this.seq(end)
+      this.i = after
+      this.out = `${saved}⦃${this.out.trim()}⦄`
+      return true
+    }
     const newSet = bracesAreSets && !this.toks.slice(this.i, close).some((t) => BRACE_CONDITION.has(t))
     if (commas.length === 0) {
       // 1 要素の集合 \{2\}・\{(0,0)\}（新しい行だけ。文書 26 の SN5）。2\{x\} のような括弧の代わり・小数部分は今までどおり
       let next = after
       while (next < this.toks.length && SPACES.has(this.toks[next])) next++
       const inner = this.toks.slice(this.i, close).filter((t) => !SPACES.has(t))
+      // 新しい行の頭の 1 要素の集合 \{0\}\subseteq A・\{0\}\in F（∈ は、文字の入る \{x\} なら小数部分のまま。文書 26 の SN21）
+      const claim = SET_CLAIM.has(this.toks[next] ?? '') && (this.toks[next] !== '\\in' && this.toks[next] !== '\\notin' ? inner.length > 0 : inner.length > 0 && inner.every((t) => /^[\d.\-−]$/.test(t)))
+      if (bracesAreSets && claim && this.out.trim() === '') {
+        this.seq(end)
+        this.i = after
+        this.out = `⦃${this.out.trim()}⦄`
+        return true
+      }
       // 座標の入る \{x\} は小数部分・括弧の代わり
       if (!newSet || inner.length === 0 || inner.some((t) => /^[xyzwtuv]$/.test(t)) || !(BEFORE_SINGLE_SET.test(this.out.replace(/\s+/g, '')) || TOPOLOGY_PLACE.test(this.out.replace(/\s+/g, '')) || AFTER_SET_EQUAL.test(this.out.replace(/\s+/g, ''))) || !afterSingleSet(this.toks[next])) return false
       const saved = this.out
@@ -3248,7 +3341,7 @@ class Converter {
     const definition = /^(?:[A-Za-z](?:_\(?\d+\)?)?|\{\w+\})=$/.test(before) && next >= this.toks.length
     const finite = FINITE_SET_PLACE.test(this.out.trimEnd()) || definition || (rest !== undefined && WEAK_SET_OPS.has(rest)) || (newSet && newSetPlace(before))
     if (!dots && !(finite && !FINITE_SET_PLACE.test(this.out.trimEnd()))) return false
-    const [open, shut] = finite ? ['⦃', '⦄'] : ['(', ')']
+    const [open, shut] = finite || setsOfSets ? ['⦃', '⦄'] : ['(', ')']
     if (!dots) {
       const saved = this.out
       this.out = ''
@@ -7914,7 +8007,7 @@ export function latexToText(latex: string): string {
   }
   if (textCache.size >= 2000) textCache.clear()
   try {
-    const text = convertLatex(latex)
+    const text = convertRow(latex)
     textCache.set(latex, text)
     return text
   } catch (e) {
@@ -7940,7 +8033,7 @@ export function latexToSetText(latex: string): string {
   if (setTextCache.size > 2000) setTextCache.clear()
   bracesAreSets = true
   try {
-    const text = setEqualityRow(lineSetRow(convertLatex(latex)))
+    const text = setEqualityRow(lineSetRow(convertRow(latex)))
     setTextCache.set(latex, text)
     return text
   } catch (e) {
