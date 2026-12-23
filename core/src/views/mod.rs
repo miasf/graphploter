@@ -47,6 +47,7 @@ use crate::scene::{InputPoint, Scene, Write, P3};
 
 pub mod act;
 pub mod cells;
+pub mod chain;
 pub mod choice;
 pub(crate) mod complex_sets;
 pub(crate) mod convexity;
@@ -119,6 +120,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("spread", spread::row),
     // ⚙「ε と δ」を入れた極限・関数・数列の行（文書 30 の DF3）。⚙ が切ってあれば何も見ない
     ("neighborhood", neighborhood::row),
+    // 推移の図（文書 30 の DF11。⚙ で選んだ正方行列の行だけ）
+    ("chain", chain::row),
     // 4 つの部分空間・Ax=b の最小二乗・直交化（文書 30 の DF4。⚙ で選んだ行と、今までは誤りの Ax=b だけ）
     ("subspaces", subspaces::row),
     // 冪集合・集合の集合と、その ∈・⊆・= の主張（文書 26 の SN21）
@@ -197,6 +200,10 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
     // 擬似逆行列・条件数（文書 30 の DF4）
     ("pinv", subspaces::values::pinv),
     ("cond", subspaces::values::cond),
+    // 確率の行列の定常分布・吸い込まれる確率・平均の歩数（文書 30 の DF11）
+    ("stationary", chain::values::still),
+    ("absorb", chain::values::absorb),
+    ("absorbtime", chain::values::absorb_time),
 ];
 
 /// 記号で書く命令（文書 28）。`\operatorname` の名前ではなく、`latex.ts` か解析器（`parser/notation.rs`）が作る。引数の形は

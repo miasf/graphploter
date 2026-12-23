@@ -19,6 +19,7 @@ import { SAMPLES as FIGURE } from './figure.ts'
 import { SAMPLES as QUOTIENT } from './quotient.ts'
 import { SAMPLES as CURVE_ENDS } from './curveEnds.ts'
 import { SAMPLES as PARTITION } from './partition.ts'
+import { SAMPLES as CHAIN } from './chain.ts'
 import { SAMPLES as CHOICE } from './choice.ts'
 import { SAMPLES as DARBOUX } from './darboux.ts'
 import { SAMPLES as RIEMANN } from './riemann.ts'
@@ -44,7 +45,7 @@ import { SAMPLES as TIME_FREQUENCY } from './timeFrequency.ts'
 /** 欄の題名（SAMPLE_GROUPS の title）→ 足すサンプル */
 export type ViewSamples = Record<string, Sample[]>
 
-const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, STATES, SIGNAL, SOUND, FRAME, CELLS, FAMILY, GRID, FIGURE, QUOTIENT, CURVE_ENDS, PARTITION, CHOICE, DARBOUX, RIEMANN, INTEGRALS, MEASURE, NETLIMIT, SET_FAMILY, PLANE, EVOLVE2, SET_MATH, LINE_TOPOLOGY, LOG_AXES, IMAGE_PANE, COMPLEX_SETS, SET_OF_SETS, SET_LIMITS, SPREAD, NEIGHBORHOOD, SUBSPACES, SURFACE_GEOMETRY, CONVEXITY, TIME_FREQUENCY]
+const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, STATES, SIGNAL, SOUND, FRAME, CELLS, FAMILY, GRID, FIGURE, QUOTIENT, CURVE_ENDS, PARTITION, CHOICE, DARBOUX, RIEMANN, INTEGRALS, MEASURE, NETLIMIT, SET_FAMILY, PLANE, EVOLVE2, SET_MATH, LINE_TOPOLOGY, LOG_AXES, IMAGE_PANE, COMPLEX_SETS, SET_OF_SETS, SET_LIMITS, SPREAD, NEIGHBORHOOD, SUBSPACES, SURFACE_GEOMETRY, CONVEXITY, TIME_FREQUENCY, CHAIN]
 
 /** 今の欄の終わりに、機能のサンプルを足した欄の並び */
 export function withViewSamples(groups: SampleGroup[]): SampleGroup[] {

@@ -8,6 +8,7 @@ import type { ItemFieldProps } from '../fieldExprs'
 import { hasFeature, type ViewFeature } from './features.ts'
 import ActSettings from './ActSettings.svelte'
 import CellsSettings from './CellsSettings.svelte'
+import ChainSettings from './ChainSettings.svelte'
 import ChoiceSettings from './ChoiceSettings.svelte'
 import ConvexityPanel from './ConvexityPanel.svelte'
 import ConvexitySettings from './ConvexitySettings.svelte'
@@ -95,6 +96,8 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'surface_geometry', settings: SurfaceGeometrySettings },
   { feature: 'timefreq', settings: TimeFrequencySettings },
   { feature: 'sound', panel: SoundBar },
+  // 推移の図を入れると subspaces の項目は消えるので、その上に
+  { feature: 'chain', settings: ChainSettings },
   { feature: 'subspaces', settings: SubspacesSettings },
 ]
 
