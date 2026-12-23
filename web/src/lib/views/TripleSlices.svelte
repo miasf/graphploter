@@ -98,7 +98,7 @@
   async function build(item: PlotItem) {
     const b = base(item)
     if (!b || !volumeBoxOk(box)) return
-    const key = gridStamp(b, box)
+    const key = gridStamp(b, box, item.usedParams)
     if (building.get(item.id) === key) return
     building.set(item.id, key)
     const stale = () => gone || building.get(item.id) !== key || !rows.some((r) => r.id === item.id)

@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 // 3 つの断面（文書 30 の DF12）: 十字と座標の対応・行の見分け・切り替え・スライダーとの結び・保存・頼み。node --experimental-strip-types で流す
 import {
-  boxCenter, canSlice, changedCross, crossOf, crossPlanes, crossScene, crossStep, crossText, crossWrites, draggedPlace, flatCross, fromPixel, HEAD_PX, inPlane, keyMove, LINE_PX,
+  boxCenter, canSlice, changedCross, crossOf, crossPlanes, crossScene, crossStep, crossText, crossWrites, draggedPlace, flatCross, fromPixel, gridStamp, HEAD_PX, inPlane, keyMove, LINE_PX,
   movedInPlane, numberText, outside, planeScene, readingArgs, readingText, sliceKey, slicedRows, sliceId, sliceRequest, sliceSizes, snapCross, toPixel,
   TRIPLE_AT, TRIPLE_BIG, TRIPLE_LEFT, TRIPLE_ON, TRIPLE_PLANES, TRIPLE_SIZE, TRIPLE_TOP, tripleLayout, type P3, type Reading,
 } from './tripleSlices.ts'
@@ -191,11 +191,15 @@ for (const plane of TRIPLE_PLANES) {
 check('位置 0 は付けない', 'flatPos' in sliceRequest(base, { ...spec, plane: XY, at: [1, 2, 0] }), false)
 check('番号は重ならない', new Set([0, 1, 2, 3].flatMap((id) => TRIPLE_PLANES.map((p) => sliceId(id, p)))).size, 12)
 // 十字を面に垂直に動かしても・粗くしても鍵は同じ。面の中だけの動きなら位置も同じ（頼まない）
-const key = (more: object, b: PlotRequest = base) => sliceKey(sliceRequest(b, { ...spec, plane: XY, ...more }))
+const key = (more: object, b: PlotRequest = base) => sliceKey(sliceRequest(b, { ...spec, plane: XY, ...more }), ['a'])
 check('位置では鍵が変わらない', key({ at: [1, 2, 9] }), key({}))
 check('粗さでは鍵が変わらない', key({ moving: true, sizes: { res: 20, ires: 16 } }), key({}))
 check('面の中の動きは位置を変えない', sliceRequest(base, { ...spec, plane: XY, at: [3, -1, 5] }).flatPos, 5)
 check('スライダーで鍵が変わる', key({}, { ...base, params: { a: { re: 5, im: 0, complex: false } } }) === key({}), false)
+const wider = { ...base, params: { ...base.params, s: { re: 2, im: 0, complex: false } } }
+check('行が使わないスライダー（十字だけに結んだもの）では変わらない', key({}, wider), key({}))
+check('格子も、使わないスライダーでは作り直さない', gridStamp(wider, box, ['a']), gridStamp(base, box, ['a']))
+check('格子は、使うスライダーで作り直す', gridStamp(wider, box, ['a', 's']) === gridStamp(base, box, ['a', 's']), false)
 check('本体の番号・粗さ・視点では変わらない', key({}, { ...base, requestId: 99, resolution: 20, flags: base.flags | 1, domain: { ...box, xmin: -9 } }), key({}))
 check('細かさ', [sliceSizes(100, 60, 168), sliceSizes(100, 60, 340), sliceSizes(20, 20, 168)], [{ res: 50, ires: 30 }, { res: 100, ires: 60 }, { res: 20, ires: 16 }])
 

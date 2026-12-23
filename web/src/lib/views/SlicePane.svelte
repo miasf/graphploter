@@ -71,6 +71,8 @@
   /** 行ごとの、最後に描いたもの・頼んでいるもの */
   type Drawn = { key: string; pos: number; fine: boolean; busy: boolean; again: boolean; paint: boolean; style: string }
   const drawn = new Map<number, Drawn>()
+  /** 行ごとの、Viewer に置いたためた格子 */
+  const placedVolume = new Map<number, SliceVolumeData>()
   const budget = new Budget()
   let moving = false
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -92,6 +94,7 @@
       }
       v.onContextRestored = () => {
         drawn.clear()
+        placedVolume.clear()
         changed()
       }
       v.setDark(dark)
@@ -126,11 +129,7 @@
     const [d, n, p] = [flatBox, axisNames, plane]
     untrack(() => {
       if (p !== shownPlane) {
-        for (const id of drawn.keys()) {
-          v.removePlot(id)
-          releasePlot(sliceId(id, shownPlane))
-        }
-        drawn.clear()
+        for (const id of [...drawn.keys()]) forget(v, id, shownPlane)
         shownPlane = p
       }
       v.setAxisNames([...n])
@@ -158,7 +157,7 @@
   })
   // 行・計算の入力・範囲が変わった
   $effect(() => {
-    void [rev, rows.map((r) => r.id).join(), rect, side, sizes.res, sizes.ires, thorough]
+    void [rev, rows.map((r) => `${r.id}:${r.usedParams}`).join(), rect, side, sizes.res, sizes.ires, thorough]
     untrack(changed)
   })
   // 行の見た目（計算し直さない）
@@ -193,16 +192,23 @@
     all()
   }
 
+  /** 行の絵・ためた格子・計算担当が覚えた形を捨てる（of は描いたときの平面） */
+  function forget(v: Viewer, id: number, of: FlatPlane) {
+    v.setSliceVolume(id, null)
+    v.removePlot(id)
+    placedVolume.delete(id)
+    releasePlot(sliceId(id, of))
+    drawn.delete(id)
+    delete errors[id]
+  }
+
   function all() {
     const v = viewer
     if (!v) return
     const shown = new Set(rows.map((r) => r.id))
     for (const id of [...drawn.keys()]) {
       if (shown.has(id)) continue
-      v.removePlot(id)
-      releasePlot(sliceId(id, plane))
-      drawn.delete(id)
-      delete errors[id]
+      forget(v, id, plane)
     }
     for (const r of rows) void refresh(r)
   }
@@ -221,7 +227,7 @@
   const volumeOf = (row: PlotItem) => {
     const vol = volumes.get(row.id)
     const b = vol && base(row)
-    return b && vol.key === gridStamp(b, box) ? vol : undefined
+    return b && vol.key === gridStamp(b, box, row.usedParams) ? vol : undefined
   }
   /** 位置を動かしている間、頼まずに描ける行か（画素ごとの層・ためた格子） */
   const follows = (row: PlotItem, d: Drawn, key: string) => d.key === key && (viewer!.gpuShown(row.id) || (d.paint && volumeOf(row) !== undefined))
@@ -237,13 +243,12 @@
     } else if (!vol && placedVolume.delete(row.id)) v.setSliceVolume(row.id, null)
     v.showSliceVolume(row.id, !!vol && !(d.fine && d.pos === own.depth))
   }
-  const placedVolume = new Map<number, SliceVolumeData>()
 
   async function refresh(row: PlotItem) {
     const v = viewer
     const req = requestOf(row)
     if (!v || !req) return
-    const key = sliceKey(req)
+    const key = sliceKey(req, row.usedParams)
     const pos = req.flatPos ?? 0
     let d = drawn.get(row.id)
     if (!d) drawn.set(row.id, (d = { key: '', pos: NaN, fine: false, busy: false, again: false, paint: false, style: '' }))

@@ -20,7 +20,7 @@
   3 つの断面（xy・yz・zx の切り口を小窓に並べる）
 </label>
 <div class="at">
-  <span class="label">十字の点</span>
+  <span class="label">十字の点（横・奥・縦）</span>
   {#each TRIPLE_AT as key, k (key)}
     <EditableValue chars={5} value={value(key)} label="十字の点の{LABELS[k]}" disabled={!on} onChange={(v) => onView({ [key]: v })} {...field(`view.${key}`)} />
   {/each}

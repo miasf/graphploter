@@ -287,16 +287,19 @@ export function sliceRequest(base: PlotRequest, s: SliceSpec): PlotRequest {
   }
 }
 
-/** 頼みの鍵: 位置・細かさ・動かしている間の印のほかの全部（位置だけが変わったかを見る） */
-export function sliceKey(req: PlotRequest): string {
-  const { requestId: _r, flatPos: _c, resolution: _n, implicitResolution: _i, flags, ...rest } = req
-  return JSON.stringify([flags & ~(PLOT_NO_REFINE | PLOT_THOROUGH), rest])
+/** 行が使うスライダーだけの値（十字だけに結んだスライダーが動いても、図は同じ） */
+const usedOnly = (params: PlotRequest['params'], used: readonly string[]) => Object.entries(params).filter(([name]) => used.includes(name))
+
+/** 頼みの鍵: 位置・細かさ・動かしている間の印・行が使わないスライダー（used が使う名前）のほかの全部（位置だけが変わったかを見る） */
+export function sliceKey(req: PlotRequest, used: readonly string[]): string {
+  const { requestId: _r, flatPos: _c, resolution: _n, implicitResolution: _i, flags, params, ...rest } = req
+  return JSON.stringify([flags & ~(PLOT_NO_REFINE | PLOT_THOROUGH), usedOnly(params, used), rest])
 }
 
 /** ためた格子（sliceVolume.ts）の印: 平面・位置・映っている範囲・細かさによらず、式・スライダー・空間・箱が同じなら同じ */
-export function gridStamp(base: PlotRequest, box: Domain): string {
+export function gridStamp(base: PlotRequest, box: Domain, used: readonly string[]): string {
   const s = base.space
-  return JSON.stringify([base.source, base.params, base.definitions, base.view, base.hidden, base.coord, base.stacks, s.axes, s.slice, s.ranges, s.rotation, s.center, s.perspective, box])
+  return JSON.stringify([base.source, usedOnly(base.params, used), base.definitions, base.view, base.hidden, base.coord, base.stacks, s.axes, s.slice, s.ranges, s.rotation, s.center, s.perspective, box])
 }
 
 /** 平面 plane の位置が、設定の箱の外か（断面は描くが、3D の面は出ない） */
