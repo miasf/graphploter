@@ -265,8 +265,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         { ...key('∈', '\\in', '属する（長押しで ∉ 属さない）'), variants: ['\\notin'] },
         key('∣', '\\mid', '集合の区切りの縦線 {点 ∣ 条件}（消してしまったときに。約数 d ∣ 12 にも）'),
         key('∩', '\\cap', '共通部分'),
-        // 集合の計算 A + B・近傍・凸包（文書 26 の SN18）は長押し
-        { ...key('∪', '\\cup', '和集合（長押しで、点どうしを足した全部 A + B・集合までの距離が r より小さい所・有限個の点の凸包）'), variants: ['#?+#?', '\\left\\{p\\mid d\\left(p,#?\\right)<#?\\right\\}', '\\operatorname{conv}\\left(\\left\\{#?,#?,#?\\right\\}\\right)'] },
+        // 集合の計算 A + B・近傍・凸包（文書 26 の SN18）・支持関数と極集合（文書 30 の DF10）は長押し
+        { ...key('∪', '\\cup', '和集合（長押しで、点どうしを足した全部 A + B・集合までの距離が r より小さい所・有限個の点の凸包・支持関数 h_A(θ)・幅・極集合 polar(A)）'), variants: ['#?+#?', '\\left\\{p\\mid d\\left(p,#?\\right)<#?\\right\\}', '\\operatorname{conv}\\left(\\left\\{#?,#?,#?\\right\\}\\right)', 'h_{#?}\\left(\\theta\\right)', '\\operatorname{width}\\left(#?,\\theta\\right)', '\\operatorname{polar}\\left(#?\\right)'] },
         key('∖', '\\setminus', '差集合'),
         key('Aᶜ', '#@^{c}', '補集合'),
       ],

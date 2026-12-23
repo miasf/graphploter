@@ -59,7 +59,7 @@ const RELATIONS: &str = "=<>≤≥≠∈∉∋⊂⊆⊊⊃⊇⊋⊄⊈⊅⊉";
 const JOINS: &str = "∪∩∖△";
 const LOGIC: &str = "∧∨¬⇒⇐⇔⊕⊙⊼⊽∼≈,;∣";
 /// 集合を作る名前
-const KEYWORDS: [&str; 5] = ["{dom}", "{ran}", "{conv}", "{argmin}", "{argmax}"];
+const KEYWORDS: [&str; 6] = ["{dom}", "{ran}", "{conv}", "{argmin}", "{argmax}", "{polar}"];
 const QUANTIFIED: [&str; 6] = ["@exists", "@forall", "@bigcup", "@bigcap", "@bigvee", "@bigwedge"];
 
 fn text(c: &[char]) -> String {
@@ -419,6 +419,7 @@ impl Names<'_> {
                 "dom" => Some(single(inner).map_or(1, |f| (self.function)(&f).unwrap_or(1))),
                 "ran" => Some(1),
                 "conv" => self.dims_of(&text(inner)).or(Some(2)),
+                "polar" => Some(2),
                 _ => {
                     let head = split(unwrapped(&rest[1..=close(rest, 1)?], '(')?, "∈");
                     self.dims_of(&text(head.get(1)?))
@@ -523,6 +524,11 @@ impl Names<'_> {
         let mut k = 0;
         let toks = tokens(c).unwrap_or_default();
         while k < c.len() {
+            if let Some((s, end)) = self.supporting(&toks, c, k, bound)? {
+                out.push_str(&s);
+                k = end;
+                continue;
+            }
             let made = matches!(c[k], OPEN | OPEN_VALUE);
             if !is_open(c[k]) || made {
                 let end = if made { close(c, k).map_or(c.len(), |e| e + 1) } else { k + 1 };
@@ -574,6 +580,54 @@ impl Names<'_> {
             }
         }
         Ok(out)
+    }
+
+    /// `at` から始まる支持関数 `h_(A)(向き)`・幅 `w_(A)(向き)`・`{width}(A,向き)`・`{width}(A)`（A が集合で、名前を利用者が決めていないとき）を
+    /// `@supportof(向き,⟬A⟭)`・`@widthof(…)` に。2 つ目は、その後ろの位置（文書 30 の DF10）
+    fn supporting(&self, toks: &[Token], c: &[char], at: usize, bound: &[String]) -> Result<Option<(String, usize)>, String> {
+        const WIDTH: &str = "{width}";
+        let mine = |n: &str| (self.known)(n) || (self.function)(n).is_some() || (self.set)(n).is_some();
+        let next = |k: usize| (k..c.len()).find(|&j| !c[j].is_whitespace()).filter(|&j| c[j] == '(');
+        let (set, to, op, end) = if starts(&c[at..], WIDTH) && !mine("width") {
+            let Some(open) = next(at + WIDTH.len()) else { return Ok(None) };
+            let Some(end) = close(c, open) else { return Ok(None) };
+            match split(&c[open + 1..end], ",").as_slice() {
+                [a] => (*a, None, "widthof", end),
+                [a, to @ ..] if to.len() <= 2 => (*a, Some(trimmed(&c[open + 1 + a.len()..end])), "widthof", end),
+                _ => return Ok(None),
+            }
+        } else {
+            let name = match c[at] {
+                'h' => "h",
+                'w' => "w",
+                _ => return Ok(None),
+            };
+            if !starts(&c[at + 1..], "_(") || !toks.iter().any(|t| t.pos == at && matches!(&t.tok, Tok::Var(v) if v == name)) || mine(name) {
+                return Ok(None);
+            }
+            let Some(inner) = close(c, at + 2) else { return Ok(None) };
+            let set = trimmed(&c[at + 3..inner]);
+            if single(set).is_some_and(|s| mine(&format!("{name}{s}")) || mine(&format!("{name}_{s}"))) {
+                return Ok(None);
+            }
+            let Some(open) = next(inner + 1) else { return Ok(None) };
+            let Some(end) = close(c, open) else { return Ok(None) };
+            (set, Some(&c[open + 1..end]), if name == "h" { "supportof" } else { "widthof" }, end)
+        };
+        if set.is_empty() || !(self.kind(set) != Kind::No || self.arithmetic(set, Place::Set).is_some()) {
+            return Ok(None);
+        }
+        let used = free_names(set);
+        if let Some(b) = bound.iter().find(|b| used.contains(b)) {
+            return Err(format!("支持関数の集合 {} の中で、外側の番号・要素の名前 {b} は、まだ使えません", shown(&text(set))));
+        }
+        let set = wrapped(&text(set), true);
+        let Some(to) = to else { return Ok(Some((format!("@{op}({set})"), end + 1))) };
+        // {width}(A, a, b) の残りは「, a, b」
+        let to = trimmed(if let [',', rest @ ..] = to { rest } else { to });
+        let several = split(to, ",").len() > 1;
+        let to = self.mark(to, Place::Value, bound)?;
+        Ok(Some((if several { format!("@{op}(({to}),{set})") } else { format!("@{op}({to},{set})") }, end + 1)))
     }
 
     /// `d(p,A)`・`@dist(p,A)`（A が集合のとき）
@@ -672,7 +726,7 @@ fn free_names(c: &[char]) -> Vec<String> {
 
 /// 誤りの文に出す形（集合の括弧だけ、書いた記号に）
 pub(super) fn shown(t: &str) -> String {
-    t.replace('⦃', "{").replace('⦄', "}").replace('∣', " | ").replace("{dom}", "dom").replace("{ran}", "ran").replace("{conv}", "conv").replace("{hull}", "hull").replace("{argmin}", "argmin").replace("{argmax}", "argmax")
+    t.replace('⦃', "{").replace('⦄', "}").replace('∣', " | ").replace("{dom}", "dom").replace("{ran}", "ran").replace("{conv}", "conv").replace("{hull}", "hull").replace("{polar}", "polar").replace("{argmin}", "argmin").replace("{argmax}", "argmax")
 }
 
 /// 定義の行 `名前=右辺`（右辺に、括弧の外の関係の無いもの）の、頭の長さ（= まで）
@@ -708,7 +762,7 @@ pub(super) fn line(source: &str, names: &Names) -> Result<Option<(String, bool)>
 
 /// 全部の行で呼ばれるので、字の並びだけで早く返す: 集合の計算・距離があるかもしれないか
 pub(super) fn maybe(source: &str) -> bool {
-    if KEYWORDS.iter().any(|k| source.contains(k)) || source.contains("Im") || source.contains("{hull}") || source.contains("d(") || source.contains("@dist") {
+    if KEYWORDS.iter().any(|k| source.contains(k)) || source.contains("Im") || source.contains("{hull}") || source.contains("d(") || source.contains("@dist") || source.contains("h_(") || source.contains("w_(") || source.contains("{width}") {
         return true;
     }
     let sum = source.contains(['+', '-', '−', '/', '*', '·']);

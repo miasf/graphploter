@@ -9,6 +9,8 @@ import { hasFeature, type ViewFeature } from './features.ts'
 import ActSettings from './ActSettings.svelte'
 import CellsSettings from './CellsSettings.svelte'
 import ChoiceSettings from './ChoiceSettings.svelte'
+import ConvexityPanel from './ConvexityPanel.svelte'
+import ConvexitySettings from './ConvexitySettings.svelte'
 import DarbouxSettings from './DarbouxSettings.svelte'
 import DataSettings from './DataSettings.svelte'
 import EvolveSettings from './EvolveSettings.svelte'
@@ -84,6 +86,7 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'measure', settings: MeasureSettings },
   { feature: 'netlimit', settings: NetlimitSettings },
   { feature: 'lines', settings: LinesSettings },
+  { feature: 'convexity', settings: ConvexitySettings, panel: ConvexityPanel },
   { feature: 'imagepane', settings: ImagePaneSettings, panel: ImagePanePanel },
   { feature: 'spread', settings: SpreadSettings },
   { feature: 'surface_geometry', settings: SurfaceGeometrySettings },

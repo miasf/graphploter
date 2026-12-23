@@ -459,8 +459,8 @@ export function viewDefinitionName(source: string): string | null {
   // 文字が 2 つの族 F_{a,b} = {…}
   const pair = /^([A-Za-z]|\{\w+\})_\(\s*[a-z](?:\s*,\s*[a-z])+\s*\)\s*=\s*[⦃[(]/.exec(text)
   if (pair) return plainName(pair[1])
-  // 点の並びの凸包に付けた名前 A = hull(P)・A = hull(P)∪hull(Q)（core/src/views/measure.rs の set_line）
-  const hull = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=(?=.*\{hull\}\s*\()[^=<>≤≥∈]*$/.exec(text)
+  // 点の並びの凸包に付けた名前 A = hull(P)・A = hull(P)∪hull(Q)（core/src/views/measure.rs の set_line）と、極集合 B = polar(A)
+  const hull = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=(?=.*\{(?:hull|polar)\}\s*\()[^=<>≤≥∈]*$/.exec(text)
   if (hull && !/^[xyzwr]$/.test(hull[1])) return plainName(hull[1]) + (hull[2] ?? '')
   // 端の行 D(i,0) = …・D(0,j) = … は、書いたままの D(i,0)
   const edge = /^([A-Za-z]|\{\w+\})\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*=/.exec(text)

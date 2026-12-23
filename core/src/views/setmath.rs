@@ -29,6 +29,7 @@ pub(super) use convex::Num;
 use mark::{Kind, Names, Place, Term};
 pub(super) use argmin::solved;
 pub(super) use shape::{points, segments, Seg};
+pub(super) use dist::paired;
 
 /// 集合の計算を包む括弧（解析器は、中身ごと名前 1 つと読む）。中の字は、行の文を字の並びで見る所（= や ∣ で分けるなど）に
 /// 見えないように、使わない字の番号（[`HIDDEN`] だけずらしたもの）で書く
@@ -173,7 +174,13 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let mut k = 0;
     while let Some(at) = (k..chars.len()).find(|&j| matches!(chars[j], OPEN | OPEN_VALUE)) {
         let Some((name, end)) = token(&chars, at) else { break };
-        calc(content(&name).unwrap_or_default())?;
+        // 支持関数 @supportof(向き,⟬A+B⟭) は、和が閉じた形にならなくても、足せばよい（views/convexity.rs）
+        let before: String = chars[..at].iter().collect();
+        let supported = before.rfind('@').is_some_and(|p| before[p..].starts_with("@supportof(") || before[p..].starts_with("@widthof("));
+        let made = calc(content(&name).unwrap_or_default());
+        if !(made.is_err() && supported && added(&name).is_some()) {
+            made?;
+        }
         k = end + 1;
     }
     if !set {
@@ -431,6 +438,7 @@ fn operand(text: &str, names: &Names) -> Result<SetE, String> {
             "dom" => domain(&rest),
             "ran" => range(&rest),
             "conv" => convex_hull(&rest, names),
+            "polar" => super::convexity::polar(&operand(&rest, names)?),
             k => argmin::set(k == "argmax", &rest, names),
         };
     }
@@ -460,6 +468,18 @@ fn operand(text: &str, names: &Names) -> Result<SetE, String> {
     }
     // 数直線の閉包・内部・境界は、区間と点に直してから（文書 26 の SN22）
     super::topology::resolved(&s).unwrap_or(Ok(s))
+}
+
+/// 包んだ名前 `⟪A+B⟫` が、集合の和（倍率・点の無いもの）なら、足す集合（和が閉じた形にならなくても、支持関数は足せる）
+pub(super) fn added(name: &str) -> Option<Vec<SetE>> {
+    let chars: Vec<char> = content(name)?.chars().collect();
+    with_names(true, |n| {
+        let one = |t: &Term| match t {
+            Term::Set { minus: false, by, set } if by.is_empty() => operand(set, n).ok(),
+            _ => None,
+        };
+        n.arithmetic(&chars, Place::Set)?.iter().map(one).collect::<Option<Vec<_>>>().filter(|v| v.len() > 1)
+    })
 }
 
 /// A + B

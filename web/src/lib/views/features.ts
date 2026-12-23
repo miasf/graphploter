@@ -8,7 +8,7 @@ import { matrixViews } from '../subspacesView.ts'
 import { isSurfaceRow } from './sphere.ts'
 import { VIEW_NAMES } from './viewNames.ts'
 
-/** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能 */
+/** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能、convexity は ⚙ を入れたときだけ計算エンジンが絵を重ねる */
 export const VIEW_FEATURES = [
   'random', 'data', 'evolve', 'steps', 'table', 'act', 'states', 'signal', 'frame', 'cells', 'family', 'grid', 'numbers', 'quotient',
   'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'spread', 'sound', 'jumps', 'neighborhood', 'subspaces',
@@ -21,6 +21,11 @@ type Row = Pick<PlotItem, 'latex' | 'kind' | 'scene' | 'error' | 'param'> & { vi
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
 type Row = Pick<PlotItem, 'latex' | 'kind' | 'scene' | 'error' | 'param' | 'geodesicVars'>
+  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'sound', 'jumps', 'convexity',
+] as const
+export type ViewFeature = (typeof VIEW_FEATURES)[number]
+
+type Row = Pick<PlotItem, 'latex' | 'kind' | 'scene' | 'error' | 'param' | 'view'>
 
 /** 命令の名前 `\operatorname{act}` → 機能（誤りの行・まだ計算していない行でも ⚙ を出すため） */
 const NAMED = new Map(VIEW_NAMES.map((v) => [v.name, v.feature]))
@@ -57,6 +62,18 @@ function isDataRow(item: Row): boolean {
   const kind = item.kind ?? ''
   // 数 2 つのスライダーの点 (A, B) は、並びの組ではない
   return /数の並び（/.test(kind) || isSequenceRow(item) || (isDataLatex(item.latex) && !/^点(?!.*×)/.test(kind))
+/** 平面の集合の行か（支持線・極集合・分ける直線の ⚙ を出す。文書 30 の DF10）: 不等式の領域・点の並びの凸包と、もう ⚙ を入れた行 */
+function isPlaneSet(item: Row): boolean {
+  if (item.error || item.param) return false
+  if (item.view?.support === true || item.view?.polar || item.view?.with) return true
+  // 行の全体（定義なら右辺）が、凸包か極集合
+  const hull = /^\s*(?:[^=]*=)?\s*\\operatorname\{(?:hull|conv|polar)\}[^=]*$/.test(item.latex)
+  const solid = /(?:^|[^A-Za-z])z(?![A-Za-z])/.test(item.latex)
+  if (solid) return false
+  if (hull || /不等式の領域|^像集合/.test(item.kind ?? '')) return !/\\in(?![a-z])/.test(item.latex) || /\\mid/.test(item.latex)
+  // 定義の行の種類の文は「A の定義」だけ: 平面の点 (x, y) の条件・直積か、名前だけの演算（数直線の集合は、線の絵 lines が付く）
+  const own = /=(.*)$/.exec(item.latex)?.[1] ?? ''
+  return /^[^（]+ の定義$/.test(item.kind ?? '') && item.scene?.feature !== 'lines' && (/^\s*(?:\\left)?\\\{\s*(?:\\left)?\([^()]*,[^()]*\)\s*\\mid/.test(own) || /\\times/.test(own) || /^[A-Z\d_{}\s]*(?:(?:\\c[ua]p|\\setminus|\+)[A-Z\d_{}\s]*)+$/.test(own))
 }
 
 /** その機能の ⚙・欄を出す行か */
@@ -83,6 +100,8 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // 曲面の法線・主方向・平行移動（文書 30 の DF6）: 測地線を引ける面の行
     case 'surface_geometry':
       return isSurfaceRow(item)
+    case 'convexity':
+      return isPlaneSet(item)
     default:
       // 描いた機能は計算エンジンが知らせる。誤りのとき（絵が無い）は、書いてある命令の名前で決める
       return item.scene ? item.scene.feature === feature : named(item.latex).includes(feature)

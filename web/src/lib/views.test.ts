@@ -29,7 +29,7 @@ const own = (n: string) => !['viewprobe', 'mapping', 'orbit', 'prob', 'mean', 'v
 check('命令の名前', VIEW_NAMES.map((v) => v.name).sort(), [...new Set([...entries.map((e) => e[0]), ...calls])].filter(own).sort())
 for (const [name, feature] of entries.filter((e) => own(e[0]))) check(`${name} の機能`, VIEW_NAMES.find((v) => v.name === name)?.feature, feature)
 const features = new Set([...table('SHAPES').matchAll(/\("(\w+)"/g)].map((m) => m[1]))
-check('機能の名前', VIEW_FEATURES.filter((f) => !features.has(f) && !entries.some((e) => e[1] === f)), ['surface_geometry', 'sound', 'jumps'])
+check('機能の名前', VIEW_FEATURES.filter((f) => !features.has(f) && !entries.some((e) => e[1] === f)), ['surface_geometry', 'sound', 'jumps']), 'convexity',
 
 // 2. 4 文字以上の名前は、打った字が立体の名前になる。fit・act は文字の積のまま
 check('打った字', ['table', 'cells', 'frame', 'descent', 'interp'].map((n) => FUNCTION_SHORTCUTS[n]), ['table', 'cells', 'frame', 'descent', 'interp'].map((n) => `\\operatorname{${n}}`))
@@ -72,7 +72,7 @@ const names: [string, string | null][] = [
   [String.raw`x'=y,y'=-x`, null],
 ]
 for (const [latex, want] of names) check(latex, viewDefinitionName(latexToText(latex)), want)
-// 今のサンプルの行は、どれも機能の行にならない（定義の名前の見分けが前と同じ）。C_0 = {…} は集合の漸化式の初めの段（文書 26 の SN17）
+// 今のサンプルの行は、どれも機能の行にならない（定義の名前の見分けが前と同じ）。C_0 = {…} は集合の漸化式の初めの段（文書 26 の SN17）、B = hull(Q) は凸包に付けた名前
 const taken = SAMPLE_GROUPS.flatMap((g) => g.samples.flatMap((s) => s.items)).filter((it) => {
   try {
     return viewDefinitionName(latexToText(it.latex)) !== null
@@ -80,7 +80,7 @@ const taken = SAMPLE_GROUPS.flatMap((g) => g.samples.flatMap((s) => s.items)).fi
     return false
   }
 })
-check('サンプルの行', taken.filter((it) => !/\\sim|^(?:c|P|[pq]_k|\\zeta_[ik]|\\xi_i|\\eta_j|\\tau_k|\\sigma_i)\\in|^\\Delta|_\{n\+1\}\\left\(|,0\\right\)|\\left\(0,|^[a-z]_n\\left\(x\\right\)=|^[A-Z]_0=\\left\\\{|^d\\[mn]u=|^\\[mn]u=/.test(it.latex)).map((it) => it.latex), [])
+check('サンプルの行', taken.filter((it) => !/\\sim|^(?:c|P|[pq]_k|\\zeta_[ik]|\\xi_i|\\eta_j|\\tau_k|\\sigma_i)\\in|^\\Delta|_\{n\+1\}\\left\(|,0\\right\)|\\left\(0,|^[a-z]_n\\left\(x\\right\)=|^[A-Z]_0=\\left\\\{|^d\\[mn]u=|^\\[mn]u=|^[A-Z]=\\operatorname\{(?:hull|polar)\}/.test(it.latex)).map((it) => it.latex), [])
 
 // 5. ⚙ の値: 保存の検査・書き換え・計算エンジンへ送る文
 check('保存', savedViewSettings({ n: 100, on: true, kind: '上側', bad: { a: 1 }, 'x=y': 1, nan: NaN }), { n: 100, on: true, kind: '上側' })
