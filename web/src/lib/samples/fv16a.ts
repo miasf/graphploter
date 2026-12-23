@@ -1,5 +1,5 @@
 // 文書 25 の FV16a: 測度・積分・極限・点集合位相のサンプル（動かす・比べると考え方が見えるもの）。
-// 欄ごとの配列にして、samples.ts の「測度とルベーグ積分」「極限」「点集合位相」の終わりへ 1 行ずつ差し込む。
+// 欄ごとの配列にして、samples.ts の「測度とルベーグ積分」「極限」「点集合位相」「座標系」「論理」「数値計算と信号」の終わりへ 1 行ずつ差し込む。
 // どの例も ▶（再生するスライダー）か、2 つの図の重ね合わせを持つ。題名は自分たちの言葉で（文書 23 の 2.5）
 import type { Sample } from '../samples'
 
@@ -15,18 +15,7 @@ const GRAY = '#9a9aa2'
 
 export const FV16A_MEASURE: Sample[] = [
   {
-    label: '山を高さで輪切りにして円板を積む — 段の数 m を増やすと、段の体積の和 (π/m)Σ(1 − k/m) が山の体積 π/2 に近づく（m を ▶）',
-    openFolder: true,
-    play: 'm',
-    view: { dims: 3, half: 1.2 },
-    items: [
-      { latex: 'm=3', param: 'm', options: slider(1, 14, 1) },
-      { latex: String.raw`\left\{\left(x,y,z\right)\mid0\le z\le\frac1m\left\lfloor m\left(1-x^2-y^2\right)\right\rfloor\right\}`, options: { color: BLUE } },
-      { latex: String.raw`z=1-x^2-y^2\left\{x^2+y^2\le1\right\}`, options: { color: RED, opacity: 0.35 } },
-    ],
-  },
-  {
-    label: '高さの目盛りで仕分けて足す — 高さを m 段に分け、同じ段に入る x の長さに、その段の下の高さを掛けて足す。段を細かくすると、下から本当の広さ 1/3 に近づく（m を ▶）',
+    label: '高さの目盛りで仕分けて足す（ルベーグ積分） — 高さを m 段に分け、同じ段に入る x の長さに、その段の下の高さを掛けて足す。段を細かくすると、下から本当の広さ 1/3 に近づく（m を ▶）',
     flat: true,
     openFolder: true,
     play: 'm',
@@ -134,85 +123,6 @@ export const FV16A_MEASURE: Sample[] = [
     ],
   },
   {
-    label: '箱を滑らせた重なりの面積 — 裏返した箱 𝟏[0,1](a − x) を a だけ動かすと、重なった面積が三角の高さになる（a を ▶）',
-    flat: true,
-    openFolder: true,
-    play: 'a',
-    view: { dims: 3, half: 2.5, xy: [-1, 3, -0.4, 1.6] },
-    items: [
-      { latex: 'a=0.7', param: 'a', options: slider(-0.5, 2.5) },
-      { latex: String.raw`f\left(x\right)=\mathbf{1}_{[0,1]}\left(x\right)`, options: { visible: false } },
-      { latex: String.raw`y=f\left(x\right)\left\{-1\le x\le3\right\}`, options: { color: BLUE } },
-      { latex: String.raw`y=f\left(a-x\right)\left\{-1\le x\le3\right\}`, options: { color: ORANGE } },
-      { latex: String.raw`\left\{\left(x,y\right)\mid0\le y\le f\left(x\right)f\left(a-x\right)\right\}`, options: { color: GREEN } },
-      { latex: String.raw`y=\max\left(0,1-\left|x-1\right|\right)`, options: { color: GRAY } },
-      { latex: String.raw`\left(a,\lambda\left(\left[0,1\right]\cap\left[a-1,a\right]\right)\right)`, options: { color: RED } },
-    ],
-  },
-  {
-    label: 'どの向きから近づいても高さは半径の半分以下 — 円 r の上の高さは ±r/2 の 2 つの輪に触れ、r を縮めると 0 へ（r を ▶）',
-    openFolder: true,
-    play: 'r',
-    view: { dims: 3, half: 2 },
-    items: [
-      { latex: 'r=1.2', param: 'r', options: slider(0.05, 1.8) },
-      { latex: String.raw`z=\frac{xy}{\sqrt{x^2+y^2}}`, options: { color: BLUE } },
-      { latex: String.raw`\left(r\cos t,r\sin t,\frac r2\sin2t\right)`, options: { color: RED } },
-      { latex: String.raw`\left(r\cos t,r\sin t,\frac r2\right)`, options: { color: GREEN } },
-      { latex: String.raw`\left(r\cos t,r\sin t,-\frac r2\right)`, options: { color: GREEN } },
-    ],
-  },
-  {
-    label: '球の上の同じ大きさの円を緯度経度の地図で見る — 極に近いほど横に伸び、a を動かすと日付変更線をまたぐ（a を ▶）',
-    flat: true,
-    openFolder: true,
-    play: 'a',
-    view: { dims: 3, half: 3.2, xy: [-3.4, 3.4, -1.9, 1.9] },
-    items: [
-      { latex: 'a=0', param: 'a', options: slider(-3.1, 3.1) },
-      { latex: 'c=0.25', param: 'c', options: slider(0.05, 1) },
-      {
-        latex: String.raw`\cos y\cos\left(x-\left[-2,-1,0,1,2\right]\right)=\cos c\left\{-\frac\pi2\le y\le\frac\pi2\right\}`,
-        options: { color: GRAY },
-      },
-      {
-        latex: String.raw`\sin y\sin1.2+\cos y\cos1.2\cos\left(x-\left[-2,0,2\right]\right)=\cos c\left\{-\frac\pi2\le y\le\frac\pi2\right\}`,
-        options: { color: GREEN },
-      },
-      {
-        latex: String.raw`\sin y\sin1.4+\cos y\cos1.4\cos\left(x-a\right)=\cos c\left\{-\frac\pi2\le y\le\frac\pi2\right\}`,
-        options: { color: RED },
-      },
-      { latex: String.raw`\left|y\right|=\frac\pi2`, options: { color: GRAY } },
-    ],
-  },
-  {
-    label: '長さ 1 の向きを足し続けると円を描く — ∫₀ᵀ e^{ix} dx は複素数の点で、T = 2π で出発点に戻り合計 0（T を ▶）',
-    flat: true,
-    openFolder: true,
-    play: 'T',
-    view: { dims: 3, half: 2.5, xy: [-2.5, 2.5, -0.5, 2.5] },
-    items: [
-      { latex: 'T=1', param: 'T', options: slider(0, 6.2832) },
-      { latex: String.raw`\left(\sin t,1-\cos t\right)\ \left(0\le t\le T\right)`, options: { color: BLUE } },
-      { latex: String.raw`\int_0^Te^{ix}dx`, options: { color: RED } },
-    ],
-  },
-  {
-    label: '長方形を円の座標で巻いて円板に — 外側の升ほど横に伸ばされるので面積に r が掛かる（s を ▶ で長方形から円板へ）',
-    flat: true,
-    openFolder: true,
-    play: 's',
-    view: { dims: 3, half: 7, xy: [-1, 7, -1, 7] },
-    items: [
-      { latex: 's=0', param: 's', options: slider(0, 1) },
-      {
-        latex: String.raw`\left(su\cos v+\left(1-s\right)u,su\sin v+\left(1-s\right)v\right)\ \left(0\le u\le1,0\le v\le2\pi\right)`,
-        options: { color: BLUE },
-      },
-    ],
-  },
-  {
     label: '悪魔の階段を段ごとに組む — 真ん中の 3 分の 1 を平らにする操作を n 回くり返した形（n を ▶ で 0 → 5）',
     flat: true,
     openFolder: true,
@@ -228,21 +138,22 @@ export const FV16A_MEASURE: Sample[] = [
       { latex: String.raw`y=x\left\{0\le x\le1\right\}`, options: { color: GRAY } },
     ],
   },
-  {
-    label: '空洞のある球は影では穴が見えない — 殻 1 ≤ r ≤ 2 を c の高さで切ると穴が見え、c > 1 で消える（c を ▶）',
-    flat: true,
-    openFolder: true,
-    play: 'c',
-    view: { dims: 3, half: 2.5 },
-    items: [
-      { latex: 'c=0.4', param: 'c', options: slider(0, 2) },
-      { latex: String.raw`\left\{\left(x,y\right)\mid\exists s\in\left[-2,2\right],1\le x^2+y^2+s^2\le4\right\}`, options: { color: GRAY } },
-      { latex: String.raw`\left\{\left(x,y\right)\mid1\le x^2+y^2+c^2\le4\right\}`, options: { color: RED } },
-    ],
-  },
 ]
 
 export const FV16A_LIMIT: Sample[] = [
+  {
+    label: 'どの向きから近づいても高さは半径の半分以下 — 円 r の上の高さは ±r/2 の 2 つの輪に触れ、r を縮めると 0 へ（r を ▶）',
+    openFolder: true,
+    play: 'r',
+    view: { dims: 3, half: 2 },
+    items: [
+      { latex: 'r=1.2', param: 'r', options: slider(0.05, 1.8) },
+      { latex: String.raw`z=\frac{xy}{\sqrt{x^2+y^2}}`, options: { color: BLUE } },
+      { latex: String.raw`\left(r\cos t,r\sin t,\frac r2\sin2t\right)`, options: { color: RED } },
+      { latex: String.raw`\left(r\cos t,r\sin t,\frac r2\right)`, options: { color: GREEN } },
+      { latex: String.raw`\left(r\cos t,r\sin t,-\frac r2\right)`, options: { color: GREEN } },
+    ],
+  },
   {
     label: '端を η だけ捨てれば一様に 0 へ — xⁿ の端 1 に近い所を除くと、残りの最大 (1 − η)ⁿ は n で縮む（n を ▶）',
     flat: true,
@@ -329,6 +240,70 @@ export const FV16A_TOPOLOGY: Sample[] = [
       { latex: String.raw`\left\{\left(x,y\right)\mid x^2+y^2\le1,\left|x\right|\ge g\right\}`, options: { color: BLUE } },
       { latex: String.raw`\left(p,0.5\right)`, options: { color: RED } },
       { latex: String.raw`\left(p,0.5\right)\in\left\{\left(x,y\right)\mid x^2+y^2\le1,\left|x\right|\ge g\right\}`, options: { color: GREEN } },
+    ],
+  },
+]
+
+/** 「座標系」 */
+export const FV16A_COORDS: Sample[] = [
+  {
+    label: '球の上の同じ大きさの円を緯度経度の地図で見る — 極に近いほど横に伸び、a を動かすと日付変更線をまたぐ（a を ▶）',
+    flat: true,
+    openFolder: true,
+    play: 'a',
+    view: { dims: 3, half: 3.2, xy: [-3.4, 3.4, -1.9, 1.9] },
+    items: [
+      { latex: 'a=0', param: 'a', options: slider(-3.1, 3.1) },
+      { latex: 'c=0.25', param: 'c', options: slider(0.05, 1) },
+      {
+        latex: String.raw`\cos y\cos\left(x-\left[-2,-1,0,1,2\right]\right)=\cos c\left\{-\frac\pi2\le y\le\frac\pi2\right\}`,
+        options: { color: GRAY },
+      },
+      {
+        latex: String.raw`\sin y\sin1.2+\cos y\cos1.2\cos\left(x-\left[-2,0,2\right]\right)=\cos c\left\{-\frac\pi2\le y\le\frac\pi2\right\}`,
+        options: { color: GREEN },
+      },
+      {
+        latex: String.raw`\sin y\sin1.4+\cos y\cos1.4\cos\left(x-a\right)=\cos c\left\{-\frac\pi2\le y\le\frac\pi2\right\}`,
+        options: { color: RED },
+      },
+      { latex: String.raw`\left|y\right|=\frac\pi2`, options: { color: GRAY } },
+    ],
+  },
+]
+
+/** 「論理」（影 = ∃ で 1 つの座標を消す） */
+export const FV16A_LOGIC: Sample[] = [
+  {
+    label: '空洞のある球は影では穴が見えない — 殻 1 ≤ r ≤ 2 を c の高さで切ると穴が見え、c > 1 で消える（c を ▶）',
+    flat: true,
+    openFolder: true,
+    play: 'c',
+    view: { dims: 3, half: 2.5 },
+    items: [
+      { latex: 'c=0.4', param: 'c', options: slider(0, 2) },
+      { latex: String.raw`\left\{\left(x,y\right)\mid\exists s\in\left[-2,2\right],1\le x^2+y^2+s^2\le4\right\}`, options: { color: GRAY } },
+      { latex: String.raw`\left\{\left(x,y\right)\mid1\le x^2+y^2+c^2\le4\right\}`, options: { color: RED } },
+    ],
+  },
+]
+
+/** 「数値計算と信号」 */
+export const FV16A_NUMERICS: Sample[] = [
+  {
+    label: '箱を滑らせた重なりの面積 — 裏返した箱 𝟏[0,1](a − x) を a だけ動かすと、重なった面積が三角の高さになる（a を ▶）',
+    flat: true,
+    openFolder: true,
+    play: 'a',
+    view: { dims: 3, half: 2.5, xy: [-1, 3, -0.4, 1.6] },
+    items: [
+      { latex: 'a=0.7', param: 'a', options: slider(-0.5, 2.5) },
+      { latex: String.raw`f\left(x\right)=\mathbf{1}_{[0,1]}\left(x\right)`, options: { visible: false } },
+      { latex: String.raw`y=f\left(x\right)\left\{-1\le x\le3\right\}`, options: { color: BLUE } },
+      { latex: String.raw`y=f\left(a-x\right)\left\{-1\le x\le3\right\}`, options: { color: ORANGE } },
+      { latex: String.raw`\left\{\left(x,y\right)\mid0\le y\le f\left(x\right)f\left(a-x\right)\right\}`, options: { color: GREEN } },
+      { latex: String.raw`y=\max\left(0,1-\left|x-1\right|\right)`, options: { color: GRAY } },
+      { latex: String.raw`\left(a,\lambda\left(\left[0,1\right]\cap\left[a-1,a\right]\right)\right)`, options: { color: RED } },
     ],
   },
 ]

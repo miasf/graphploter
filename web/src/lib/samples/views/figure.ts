@@ -6,7 +6,7 @@ const slider = (min: number, max: number) => ({ slider: { min, max, complex: fal
 const R = String.raw
 
 export const SAMPLES: ViewSamples = {
-  測度とルベーグ積分: [
+  'リーマン和とリーマン積分': [
     {
       label: '花びんに水を入れる — 深さ h まで入れた水の量が、小窓の緑の線を登る。びんが太い所ほど（橙の線 = 水面の広さ）、水の量は速く増える。びんの底は z = −1。f(z)（底からの高さ z での半径）を書き換えると、自分の形のびんになる',
       flat: false,

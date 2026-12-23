@@ -2,6 +2,7 @@
 // 曲面・グラフや、数だけの行の真偽で見せる。Lᵖ のノルム、ルジャンドル変換の接線、なめらかな最大、調和関数の最大値の原理も。
 // 題名は自分たちの言葉で（文書 23 の 2.5）
 import type { SampleGroup } from '../samples'
+import { FV17A_CONVEX } from './fv17a.ts'
 import { FV16B_CONVEX } from './fv16b.ts'
 import { knob, hidden, RED, BLUE, GRAY } from './live.ts'
 
@@ -243,5 +244,6 @@ export const GROUP: SampleGroup = {
       ],
     },
     ...FV16B_CONVEX,
+    ...FV17A_CONVEX,
   ],
 }

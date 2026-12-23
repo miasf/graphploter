@@ -72,6 +72,16 @@ export const SAMPLES: ViewSamples = {
         { latex: String.raw`\operatorname{descent}\left(L,\left(0,0\right),0.03,200\right)`, options: { color: '#388c46', view: { numbers: false } } },
       ],
     },
+    {
+      label: '四角い箱が鐘の形になるまで — 幅 1 の窓の中で平均をとるたびに、角が取れて広がる。下のグラフで、段ごとの動きが小さくなる',
+      flat: true,
+      view: { dims: 3, half: 1.5, xy: [-2.2, 2.2, -0.5, 1.3] },
+      items: [
+        { latex: String.raw`F_0\left(x\right)=\mathbf{1}_{[-\frac12,\frac12]}(x)`, options: { visible: false } },
+        { latex: String.raw`F_{n+1}\left(x\right)=\int_{x-\frac12}^{x+\frac12}F_n\left(s\right)ds`, options: { color: '#2d70b3', view: { stages: 6 } } },
+        { latex: String.raw`y=\sqrt{\frac{6}{7\pi}}e^{-\frac{6x^2}{7}}`, options: { color: '#888888' } },
+      ],
+    },
   ],
   常微分方程式: [
     {
@@ -94,18 +104,6 @@ export const SAMPLES: ViewSamples = {
         { latex: 'a=0.5', param: 'a', options: { slider: { min: 0, max: 0.8, step: 0.01, complex: false, stack: false } } },
         { latex: String.raw`F_0\left(x\right)=0`, options: { visible: false } },
         { latex: String.raw`F_{n+1}\left(x\right)=\left|x-\operatorname{round}(x)\right|+aF_n\left(2x\right)`, options: { color: '#6042a6', view: { stages: 10 } } },
-      ],
-    },
-  ],
-  測度とルベーグ積分: [
-    {
-      label: '四角い箱が鐘の形になるまで — 幅 1 の窓の中で平均をとるたびに、角が取れて広がる。下のグラフで、段ごとの動きが小さくなる',
-      flat: true,
-      view: { dims: 3, half: 1.5, xy: [-2.2, 2.2, -0.5, 1.3] },
-      items: [
-        { latex: String.raw`F_0\left(x\right)=\mathbf{1}_{[-\frac12,\frac12]}(x)`, options: { visible: false } },
-        { latex: String.raw`F_{n+1}\left(x\right)=\int_{x-\frac12}^{x+\frac12}F_n\left(s\right)ds`, options: { color: '#2d70b3', view: { stages: 6 } } },
-        { latex: String.raw`y=\sqrt{\frac{6}{7\pi}}e^{-\frac{6x^2}{7}}`, options: { color: '#888888' } },
       ],
     },
   ],

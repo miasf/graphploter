@@ -9,7 +9,7 @@ const PURPLE = '#6042a6'
 const ORANGE = '#fa7e19'
 
 export const SAMPLES: ViewSamples = {
-  '測度とルベーグ積分': [
+  'リーマン和とリーマン積分': [
     {
       label: 'どれを選んでも、この幅の中 — 0 から 2 のどこを選んでも、c³ − 3c は縦の帯（−2 から 2）を出ない。曲線の上の太い線は、選べる点の全部',
       flat: true,

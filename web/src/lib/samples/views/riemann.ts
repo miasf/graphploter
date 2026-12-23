@@ -13,9 +13,9 @@ const slider = (min: number, max: number, step?: number) => ({
 })
 
 export const SAMPLES: ViewSamples = {
-  '測度とルベーグ積分': [
+  'リーマン和とリーマン積分': [
     {
-      label: '代表点をつまんで短冊の高さを変える — 5 つの小区間のどこで高さを測るかは自由。● を横へ引くと短冊が伸び縮みし、分割の点を動かすと幅も変わる',
+      label: '代表点をつまんで短冊の高さを変える（リーマン和） — 5 つの小区間のどこで高さを測るかは自由。● を横へ引くと短冊が伸び縮みし、分割の点を動かすと幅も変わる',
       flat: true,
       openFolder: true,
       playFrames: false,
@@ -42,7 +42,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: 'どんな数から選ぶかで答えが変わる — 有理数の所だけ 1 の関数。代表点を有理数から選ぶと和は 1、無理数から選ぶと 0 で、分割をいくら細かくしても近づかない',
+      label: 'どんな数から選ぶかで答えが変わる（リーマン積分できない） — 有理数の所だけ 1 の関数。代表点を有理数から選ぶと和は 1、無理数から選ぶと 0 で、分割をいくら細かくしても近づかない',
       flat: true,
       openFolder: true,
       playFrames: false,
@@ -71,7 +71,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '選び方の全部を一度に — 代表点を決めないままのリーマン和は、1 つの数でなく幅のある値になる。緑の点を動かしても、和は縦の帯の外へは出ない',
+      label: '選び方の全部を一度に（任意の代表点のリーマン和） — 代表点を決めないままのリーマン和は、1 つの数でなく幅のある値になる。緑の点を動かしても、和は縦の帯の外へは出ない',
       flat: true,
       openFolder: true,
       playFrames: false,
@@ -86,7 +86,7 @@ export const SAMPLES: ViewSamples = {
     },
     // ---- 小片の種類を広げた和（文書 28 の RL9）: 2 重・線・線に沿った場・面 ----
     {
-      label: '柱を並べて山の体積を量る — 床を n × n の正方形に分け、真ん中の高さの柱を立てて足す。n を増やすと柱の頭がなめらかな山に近づく',
+      label: '柱を並べて山の体積を量る（2 重のリーマン和） — 床を n × n の正方形に分け、真ん中の高さの柱を立てて足す。n を増やすと柱の頭がなめらかな山に近づく',
       openFolder: true,
       playFrames: false,
       view: { dims: 3, half: 2.4 },

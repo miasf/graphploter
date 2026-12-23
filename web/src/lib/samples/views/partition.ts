@@ -7,9 +7,9 @@ const BLUE = '#2d70b3'
 const GREEN = '#388c46'
 
 export const SAMPLES: ViewSamples = {
-  '測度とルベーグ積分': [
+  'リーマン和とリーマン積分': [
     {
-      label: '自分で刻んだ区間で足す — 軸の上の点をつかんで動かすと、一番広い幅 |Δ| と、x² を右端・左端の高さで足した和が変わる（本当の面積は 1/3）',
+      label: '自分で刻んだ区間で足す（分割とリーマン和） — 軸の上の点をつかんで動かすと、一番広い幅 |Δ| と、x² を右端・左端の高さで足した和が変わる（本当の面積は 1/3）',
       flat: true,
       openFolder: true,
       playFrames: false,

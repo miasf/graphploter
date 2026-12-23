@@ -7,6 +7,7 @@ import { GROUP as CURVE_PARAMETRIC } from './samples/curveParametric.ts'
 import { GROUP as GROUP_SURFACES } from './samples/surfaces.ts'
 import { GROUP as GROUP_EXPLICIT } from './samples/explicit.ts'
 import { GROUP as GROUP_MEASURE } from './samples/measure.ts'
+import { GROUP as GROUP_RIEMANN } from './samples/riemannSum.ts'
 import { GROUP as GROUP_CONVEX } from './samples/convex.ts'
 // 文書 23 の ST13（欄「代数曲線と特異点」「対称性と群」）
 import { GROUP as GROUP_ALGEBRAIC } from './samples/algebraic.ts'
@@ -25,7 +26,7 @@ import { GROUP as GROUP_NUMBER_THEORY } from './samples/numberTheory.ts'
 import { GROUP as GROUP_PDE } from './samples/pde.ts'
 import { GROUP as GROUP_PHYSICS } from './samples/physics.ts'
 import { GROUP as GROUP_APPLIED } from './samples/applied.ts'
-import { FV16A_LIMIT, FV16A_TOPOLOGY } from './samples/fv16a.ts'
+import { FV16A_COORDS, FV16A_LIMIT, FV16A_TOPOLOGY } from './samples/fv16a.ts'
 // 分野ごとの見方（文書 25）のサンプル: 機能ごとのファイル（samples/views/）が、欄の題名ごとに終わりに足す
 import { withViewSamples } from './samples/views/index.ts'
 import { FV17A_COMPLEX, FV17A_FOURIER } from './samples/fv17a.ts'
@@ -1806,6 +1807,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
     ],
   },
+  GROUP_RIEMANN,
   GROUP_MEASURE,
   GROUP_CONVEX,
   {
@@ -3022,6 +3024,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       ...FV16B_COORD,
+      ...FV16A_COORDS,
     ],
   },
   {
@@ -4461,6 +4464,16 @@ export const SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       ...FV16B_HYPERBOLIC,
+      {
+        label: '半径 r の円の周の長さ — 平面で 2πr、単位球面の上で 2π sin r、双曲平面で 2π sinh r（r が小さいうちは 3 つとも同じ）',
+        flat: true,
+        view: { dims: 3, half: 4, xy: [-0.5, 3.5, -0.5, 8] },
+        items: [
+          { latex: String.raw`y=2\pi x\left\{0\le x\le3\right\}`, options: { color: '#2d70b3' } },
+          { latex: String.raw`y=2\pi\sin x\left\{0\le x\le3\right\}`, options: { color: '#c74440' } },
+          { latex: String.raw`y=2\pi\sinh x\left\{0\le x\le3\right\}`, options: { color: '#388c46' } },
+        ],
+      },
     ],
   },
   GROUP_ALGEBRAIC,
@@ -4574,6 +4587,18 @@ export const SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       ...FV17A_FOURIER,
+      {
+        // 3 行目は足した値の行（1 周の面積は N によらず 2π）
+        label: 'フェイェール核 (1/N)(sin(Nx/2)/sin(x/2))² — 0 より下に行かず、N を増やすと x = 0 に集まる（1 周の面積は 2π のまま）',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 4, xy: [-4, 4, -1, 6] },
+        items: [
+          { latex: 'N=5', param: 'N', options: { slider: { min: 1, max: 10, step: 1, stepExpr: '1', complex: false, stack: false } } },
+          { latex: String.raw`y = \frac{1}{N} \left(\frac{\sin(N x / 2)}{\sin(x / 2)}\right)^2`, options: { color: '#c74440' } },
+          { latex: String.raw`\int_{-\pi}^{\pi}\frac{1}{N}\left(\frac{\sin(Nx/2)}{\sin(x/2)}\right)^2dx`, options: { color: '#388c46' } },
+        ],
+      },
     ],
   },
   {

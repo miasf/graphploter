@@ -1,5 +1,5 @@
 // 文書 25 の FV17a: 複素・関数空間・偏微分方程式・数値計算と信号のサンプル（動かす・比べると考え方が見えるもの）。
-// 欄ごとの配列にして、samples.ts の「複素数・特殊関数」「フーリエ」「測度とルベーグ積分」、samples/special.ts・pde.ts・numerics.ts の
+// 欄ごとの配列にして、samples.ts の「複素数・特殊関数」「フーリエ」「凸と不等式」、samples/special.ts・pde.ts・numerics.ts の
 // 終わりへ 1 行ずつ差し込む。どの例も ▶（再生するスライダー）か、2 つの図の重ね合わせを持つ。題名は自分たちの言葉で（文書 23 の 2.5）
 import type { Sample } from '../samples'
 
@@ -127,7 +127,7 @@ export const FV17A_FOURIER: Sample[] = [
   },
 ]
 
-export const FV17A_MEASURE: Sample[] = [
+export const FV17A_CONVEX: Sample[] = [
   {
     label: '1 次式 x + yt の大きさの測り方 — 平均 ∫₀¹|x + yt|dt（青。積分を符号で場合分けして閉じた式にした）・2 乗平均（赤）・最大（緑）が 1 になる点 (x, y) は、測り方ごとに違う輪になる（点 (a, b) を動かす）',
     flat: true,
