@@ -9,6 +9,7 @@
 //!
 //! どちらも答えは正確。式が大きくなりすぎたら [`Stop`]（答えを出さない）。
 
+use super::simplify::tidy;
 use crate::exact::mpoly::MPoly;
 use crate::exact::num::{self, Int, Rat};
 use crate::exact::poly::{self, Poly};
@@ -178,14 +179,21 @@ fn pair(p: &MPoly, s: Sign, q: &MPoly, t: Sign, all: bool) -> Pair {
 thread_local! {
     /// 残りの仕事の量（原子を作るたびに、項の数だけ減る）
     static LEFT: std::cell::Cell<i64> = const { std::cell::Cell::new(i64::MAX) };
+    static USED: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
 }
 
 /// 仕事の量の上限を決めて `f` を計算する。超えたら [`Stop::Big`]
 pub(crate) fn within<T>(work: i64, f: impl FnOnce() -> Result<T, Stop>) -> Result<T, Stop> {
     let before = LEFT.with(|l| l.replace(work));
     let out = f();
-    LEFT.with(|l| l.set(before));
+    let used = work - LEFT.with(|l| l.get());
+    LEFT.with(|l| l.set(before.saturating_sub(used)));
     out
+}
+
+/// 今までに使った仕事の量
+pub(crate) fn used() -> i64 {
+    USED.with(|u| u.get())
 }
 
 fn spent() -> R<()> {
@@ -195,6 +203,7 @@ fn spent() -> R<()> {
 /// $p\ \square\ 0$。係数を整数にそろえ、見ただけで決まるものは真・偽にする
 pub(crate) fn atom(p: MPoly, s: Sign) -> Cond {
     LEFT.with(|l| l.set(l.get().saturating_sub(1 + p.t.len() as i64)));
+    USED.with(|u| u.set(u.get() + 1 + p.t.len() as i64));
     if let Some(c) = p.as_constant() {
         return truth(num::sign(&c), s);
     }
@@ -290,7 +299,7 @@ impl Cond {
         }
     }
 
-    fn size(&self) -> usize {
+    pub(crate) fn size(&self) -> usize {
         let mut n = 0;
         self.atoms(&mut |_, _| n += 1);
         n
@@ -510,7 +519,7 @@ pub(crate) fn eliminate(phi: &Cond, x: usize) -> R<Cond> {
             return sized(and(without.into_iter().chain([inner]).collect()));
         }
     }
-    let phi = split(phi, x)?;
+    let phi = tidy(&split(&tidy(phi), x)?);
     if matches!(phi, Cond::Or(_)) || !phi.uses(x) {
         return eliminate(&phi, x);
     }
@@ -522,7 +531,7 @@ pub(crate) fn eliminate(phi: &Cond, x: usize) -> R<Cond> {
                 if g.len() <= 3 && g.last().unwrap().as_constant().is_some() {
                     let mut out = Vec::new();
                     for (guard, root) in roots_of(&g)? {
-                        out.push(and(vec![guard, phi.map(&mut |p, s| place(p, s, x, &mut |g, s| root.at(g, s)))?]));
+                        out.push(tidy(&and(vec![guard, phi.map(&mut |p, s| place(p, s, x, &mut |g, s| root.at(g, s)))?])));
                     }
                     return sized(or(out));
                 }
@@ -543,7 +552,7 @@ pub(crate) fn eliminate(phi: &Cond, x: usize) -> R<Cond> {
         }
         return Err(Stop::Degree);
     }
-    let mut out = vec![phi.map(&mut |p, s| place(p, s, x, &mut |g, s| Ok(far(g, s))))?];
+    let mut out = vec![tidy(&phi.map(&mut |p, s| place(p, s, x, &mut |g, s| Ok(far(g, s))))?)];
     if out[0] == Cond::True {
         return Ok(Cond::True);
     }
@@ -567,7 +576,7 @@ pub(crate) fn eliminate(phi: &Cond, x: usize) -> R<Cond> {
                 continue;
             }
             let c = phi.map(&mut |p, s| place(p, s, x, &mut |g, s| if right { root.after(g, s) } else { root.at(g, s) }))?;
-            let c = and(vec![guard, c]);
+            let c = tidy(&and(vec![guard, c]));
             if c == Cond::True {
                 return Ok(Cond::True);
             }
@@ -582,7 +591,7 @@ pub(crate) fn eliminate(phi: &Cond, x: usize) -> R<Cond> {
 }
 
 fn sized(c: Cond) -> R<Cond> {
-    if c.size() > MAX_ATOMS { Err(Stop::Big) } else { Ok(c) }
+    if c.size() > MAX_ATOMS { Err(Stop::Big) } else { Ok(tidy(&c)) }
 }
 
 fn place(p: &MPoly, s: Sign, x: usize, f: &mut dyn FnMut(&[MPoly], Sign) -> R<Cond>) -> R<Cond> {

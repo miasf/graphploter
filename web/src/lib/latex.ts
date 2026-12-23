@@ -2252,8 +2252,7 @@ class Converter {
       const realsLength = this.toks[inAt + 1] !== '\\mathbb' ? 0 : this.toks[inAt + 2] === 'R' ? 2 :
         (this.toks[inAt + 2] === '{' && this.toks[inAt + 3] === 'R' && this.toks[inAt + 4] === '}' ? 4 : 0)
       let span = ''
-      const plain = (v: string) => v.replace(/[{}]/g, '')
-      const heads = () => not + (pair ? ` @${quant}((${vs.map(plain).join(',')})${span}) ` : vs.map((v) => ` @${quant}(${plain(v)}${span}) `).join(''))
+      const heads = () => not + (pair ? ` @${quant}((${vs.join(',')})${span}) ` : vs.map((v) => ` @${quant}(${v}${span}) `).join(''))
       const setEnd = compared ? null : setRangeEnd(this.toks, inAt + 1, pair)
       if (compared) {
         // 範囲を不等式で書いた ∀ε>0・∃N≥1・∀h≠0（文書 31 の LF1）

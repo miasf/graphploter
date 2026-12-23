@@ -19,9 +19,9 @@ const check = (latex: string, want: string) => {
   console.log(`NG  ${latex}\n    結果: ${got}\n    期待: ${want}`)
 }
 // 範囲を不等式で
-check(R`\forall\varepsilon>0\,\exists\delta>0\left(\delta<\varepsilon\right)`, '@forall(varepsilon∈(0,∞)) @exists(delta∈(0,∞)) {delta} < {varepsilon}')
-check(R`\forall\varepsilon>0,\exists\delta>0,\delta<\varepsilon`, '@forall(varepsilon∈(0,∞)) @exists(delta∈(0,∞)) {delta} < {varepsilon}')
-check(R`\forall\varepsilon>0\exists\delta>0:\delta<\varepsilon`, '@forall(varepsilon∈(0,∞)) @exists(delta∈(0,∞)) {delta} < {varepsilon}')
+check(R`\forall\varepsilon>0\,\exists\delta>0\left(\delta<\varepsilon\right)`, '@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) {delta} < {varepsilon}')
+check(R`\forall\varepsilon>0,\exists\delta>0,\delta<\varepsilon`, '@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) {delta} < {varepsilon}')
+check(R`\forall\varepsilon>0\exists\delta>0:\delta<\varepsilon`, '@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) {delta} < {varepsilon}')
 check(R`\forall a\le2\left(a<3\right)`, '@forall(a∈(-∞,2]) a<3')
 check(R`\forall a<b+1,a<3`, '@forall(a∈(-∞,b+1)) a<3')
 check(R`\forall h\ne0\left(h^2>0\right)`, '@forall(h∈ℝ∖⦃0⦄) h^(2)>0')

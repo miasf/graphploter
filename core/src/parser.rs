@@ -540,7 +540,7 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         // 回転数 `@ind(経路; a)`（\operatorname{ind}_\gamma(a)。経路は @intset の範囲と同じ書き方。[`Parser::winding_number`] で読む。文書 6 の Z3）
         "ind" => OpKind::Func,
         // ∃・∀（条件の中で logic_atom が読む。行の先頭の形の一部は equation.rs の quantified が先に受ける。計画 M12・文書 13 の RL3）
-        "exists" | "forall" => OpKind::Func,
+        "exists" | "forall" | "unique" => OpKind::Func,
         "cases" | "intset" | "sumset" | "prodset" | "bigcup" | "bigcap" | "bigvee" | "bigwedge" => OpKind::Func,
         // 底のある対数 `@logbase(b) x`（[`Parser::op`] で読む。#164）
         "logbase" => OpKind::Func,
@@ -2321,9 +2321,9 @@ impl Parser<'_> {
             let body = if imaginary { body.rewrite(&imaginary_to_index) } else { body };
             return Ok(Expr::Op { op: name, args: vec![vars, Expr::Cond(Box::new(cond)), body] });
         }
-        if matches!(name.as_str(), "exists" | "forall") {
+        if matches!(name.as_str(), "exists" | "forall" | "unique") {
             // 条件（論理式）の中の ∃・∀ は logic_atom が読む（文書 13 の RL3）。ここに来るのは式の値の位置（y = ∃… など）
-            let sym = if name == "exists" { "∃" } else { "∀" };
+            let sym = match name.as_str() { "exists" => "∃", "unique" => "∃!", _ => "∀" };
             return err(format!("{sym}（@{name}(a, 0, 1)）は、条件（等式・不等式・集合の条件）の中に書いてください（式の値としては使えません）"), pos);
         }
         if matches!(name.as_str(), "bigcup" | "bigcap" | "bigvee" | "bigwedge") {

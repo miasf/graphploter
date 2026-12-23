@@ -1,7 +1,7 @@
 # 文書 31（docs/plan-foundation.md）の LF0: 目標の文の表。1 行 = 番号 <TAB> 分野 <TAB> 行（LaTeX。;; でつなぐ。最後が調べる文）<TAB> 正しい答え（真・偽）<TAB> 反例・証拠・理由
 # 文は自分たちの言葉で書いたもの。答えは手計算。偽を半分にしてある（何でも「真」と言う判定を見つけるため）。使うスライダーの値は「d=0.2」のような行で決める
-1	極限	d=0.2;;e=1;;\forall x\in\mathbb R\left(0<\left|x-2\right|<d\Rightarrow\left|x^2-4\right|<e\right)	真	|x²−4| < 0.2·4.2 = 0.84
-2	極限	d=0.3;;e=1;;\forall x\in\mathbb R\left(0<\left|x-2\right|<d\Rightarrow\left|x^2-4\right|<e\right)	偽	x = 2.29 で 1.2441
+1	極限	d=0.2;;c=1;;\forall x\in\mathbb R\left(0<\left|x-2\right|<d\Rightarrow\left|x^2-4\right|<c\right)	真	|x²−4| < 0.2·4.2 = 0.84
+2	極限	d=0.3;;c=1;;\forall x\in\mathbb R\left(0<\left|x-2\right|<d\Rightarrow\left|x^2-4\right|<c\right)	偽	x = 2.29 で 1.2441
 3	極限	\forall\varepsilon>0\,\exists\delta>0\,\forall x\in\mathbb R\left(0<\left|x-2\right|<\delta\Rightarrow\left|x^2-4\right|<\varepsilon\right)	真	δ = min(1, ε/5)
 4	極限	\forall\varepsilon>0\,\exists\delta>0\,\forall x\in\mathbb R\left(0<\left|x-2\right|<\delta\Rightarrow\left|x^2-5\right|<\varepsilon\right)	偽	ε = 1/2。x → 2 で |x²−5| → 1
 5	極限	\forall\varepsilon>0\,\exists\delta>0\,\forall x\in\mathbb R\left(0<\left|x\right|<\delta\Rightarrow\left|x\sin\frac{1}{x}\right|<\varepsilon\right)	真	δ = ε

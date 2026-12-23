@@ -9,6 +9,7 @@
 pub(crate) mod algebra;
 mod build;
 mod eval;
+mod simplify;
 
 pub(crate) use build::POWER_SET;
 

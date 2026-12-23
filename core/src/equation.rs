@@ -1074,7 +1074,7 @@ fn logic_outside(source: &str, cases: bool) -> bool {
         if chars[i] == '@' {
             let name: String = chars[i + 1..].iter().take_while(|c| c.is_ascii_alphanumeric() || **c == '_').collect();
             // ∃・∀ は論理式の記号（条件の途中・入れ子も。行の先頭で RL0 の道が受けないものもここへ来る。文書 13 の RL3）
-            if matches!(name.as_str(), "exists" | "forall") {
+            if matches!(name.as_str(), "exists" | "forall" | "unique") {
                 return true;
             }
             let mut open = i + 1 + name.chars().count();

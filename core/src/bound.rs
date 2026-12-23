@@ -389,7 +389,7 @@ pub(crate) struct Scope {
 /// ∃・∀ の変数が i なら、その作用域の字句の i を、虚数単位でなく名前にする（要素の名前の i は [`freshen`]、⋃ の番号の i は
 /// [`crate::parser`] の添字の読みが直す。番号の族の見方は、字句が虚数単位のままの i を自分で番号に読む）
 pub(crate) fn scopes(toks: &mut [Token]) -> Vec<Scope> {
-    let binder = |t: &Tok| matches!(t, Tok::Sym('⦃')) || matches!(t, Tok::Op(n) if matches!(n.as_str(), "exists" | "forall" | "bigcup" | "bigcap" | "bigvee" | "bigwedge"));
+    let binder = |t: &Tok| matches!(t, Tok::Sym('⦃')) || matches!(t, Tok::Op(n) if matches!(n.as_str(), "exists" | "forall" | "unique" | "bigcup" | "bigcap" | "bigvee" | "bigwedge"));
     if !toks.iter().any(|t| binder(&t.tok)) {
         return Vec::new();
     }
@@ -399,7 +399,7 @@ pub(crate) fn scopes(toks: &mut [Token]) -> Vec<Scope> {
     for k in 0..toks.len() {
         let found = match &toks[k].tok {
             Tok::Sym('⦃') => set_scope(toks, &close, k).map(|(names, from, to)| (names, from, to, false)),
-            Tok::Op(n) if matches!(n.as_str(), "exists" | "forall") => quant_scope(toks, &close, k).map(|(names, from, to)| (names, from, to, true)),
+            Tok::Op(n) if matches!(n.as_str(), "exists" | "forall" | "unique") => quant_scope(toks, &close, k).map(|(names, from, to)| (names, from, to, true)),
             t if binder(t) => big_scope(toks, &close, k).map(|(names, from, to)| (names, from, to, false)),
             _ => None,
         };
@@ -558,7 +558,7 @@ fn set_scope(toks: &[Token], close: &[usize], k: usize) -> Option<(Vec<String>, 
         let inside = sides.len() == 1 && !member && toks[first.0].tok == Tok::LParen && close[first.0] + 1 == first.1;
         j = if inside {
             first.0 + 1
-        } else if matches!(&toks[first.0].tok, Tok::Op(n) if matches!(n.as_str(), "exists" | "forall")) && close[first.0 + 1] > 0 {
+        } else if matches!(&toks[first.0].tok, Tok::Op(n) if matches!(n.as_str(), "exists" | "forall" | "unique")) && close[first.0 + 1] > 0 {
             quantified.extend(quant_scope(toks, close, first.0).into_iter().flat_map(|q| q.0));
             close[first.0 + 1] + 1
         } else {

@@ -9,11 +9,19 @@
 //! 「空でない開区間には有理数がある」を使う。
 
 use super::algebra::{self, and, atom, eliminate, or, Cond, Sign, Stop};
+use super::simplify::assuming;
 use super::build::{cmp, Aux, Fr, Fun, Kind, No, F, N};
 use crate::exact::mpoly::MPoly;
 use crate::exact::num::{self, Int, Rat};
 
 type R<T> = Result<T, Stop>;
+
+/// 途中の大きさを見る（`JUDGE_TRACE` を立てたテストのときだけ）
+fn trace(f: impl FnOnce() -> String) {
+    if cfg!(not(target_arch = "wasm32")) && std::env::var_os("JUDGE_TRACE").is_some() {
+        eprintln!("{}", f());
+    }
+}
 
 /// 途中で使う変数
 const S1: usize = N - 1;
@@ -34,29 +42,12 @@ pub(crate) fn reduce(f: &F, strong: bool, kinds: &mut Kinds) -> R<Cond> {
         F::False => Cond::False,
         F::Unknown => if strong { Cond::False } else { Cond::True },
         F::Lit { main, dom } => if strong { and(vec![dom.clone(), main.clone()]) } else { or(vec![dom.not(), main.clone()]) },
-        F::And(v) => {
-            let mut out = Vec::new();
-            for g in v {
-                match reduce(g, strong, kinds)? {
-                    Cond::False => return Ok(Cond::False),
-                    c => out.push(c),
-                }
-            }
-            and(out)
-        }
-        F::Or(v) => {
-            let mut out = Vec::new();
-            for g in v {
-                match reduce(g, strong, kinds)? {
-                    Cond::True => return Ok(Cond::True),
-                    c => out.push(c),
-                }
-            }
-            or(out)
-        }
+        F::And(v) => join(v, true, strong, kinds)?,
+        F::Or(v) => join(v, false, strong, kinds)?,
         F::Q { ex, var, kind, aux, body, .. } => {
             kinds.push((*var, *kind));
             let inner = reduce(body, strong, kinds);
+            trace(|| format!("{}{} v{var} {kind:?} aux {:?} strong {strong}: 中身 {:?}", if *ex { "∃" } else { "∀" }, "", aux.iter().map(|a| (a.var, a.fun)).collect::<Vec<_>>(), inner.as_ref().map(Cond::size)));
             let out = inner.and_then(|c| {
                 if *ex {
                     exists(*var, *kind, aux, &c, strong, kinds)
@@ -65,6 +56,7 @@ pub(crate) fn reduce(f: &F, strong: bool, kinds: &mut Kinds) -> R<Cond> {
                 }
             });
             kinds.pop();
+            trace(|| format!("  v{var} を消した: {:?} 使った量 {}", out.as_ref().map(Cond::size), algebra::used()));
             out?
         }
         F::Unique { neg, one, all } => {
@@ -84,6 +76,26 @@ pub(crate) fn reduce(f: &F, strong: bool, kinds: &mut Kinds) -> R<Cond> {
             reduce(all, strong, kinds)?
         }
     })
+}
+
+/// ∧（`all`）・∨。量化の無い条件を先に読み、そこから分かることを、量化のある部分の計算に渡す
+fn join(v: &[F], all: bool, strong: bool, kinds: &mut Kinds) -> R<Cond> {
+    let (unit, zero) = if all { (Cond::True, Cond::False) } else { (Cond::False, Cond::True) };
+    let mut out = Vec::new();
+    // ψ₁ ∧ ψ₂ の ψ₂ は ψ₁ が真の所だけ、ψ₁ ∨ ψ₂ の ψ₂ は ψ₁ が偽の所だけ見ればよい
+    let mut known = Vec::new();
+    let (plain, deep): (Vec<&F>, Vec<&F>) = v.iter().partition(|g| matches!(g, F::True | F::False | F::Unknown | F::Lit { .. }));
+    for g in plain.into_iter().chain(deep) {
+        let c = assuming(&known, || reduce(g, strong, kinds))?;
+        if c == zero {
+            return Ok(zero);
+        }
+        if c != unit {
+            known.push(if all { c.clone() } else { c.not() });
+            out.push(c);
+        }
+    }
+    Ok(if all { and(out) } else { or(out) })
 }
 
 /// 定数の値（π・sin 1 など）の変数を消す
