@@ -11,21 +11,11 @@ import { VIEW_NAMES } from './viewNames.ts'
 /** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能、convexity は ⚙ を入れたときだけ計算エンジンが絵を重ねる */
 export const VIEW_FEATURES = [
   'random', 'data', 'evolve', 'steps', 'table', 'act', 'states', 'signal', 'frame', 'cells', 'family', 'grid', 'numbers', 'quotient',
-  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'spread', 'sound', 'jumps', 'neighborhood', 'subspaces',
+  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'surface_geometry', 'spread', 'sound', 'jumps', 'neighborhood', 'subspaces', 'convexity',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
-type Row = Pick<PlotItem, 'latex' | 'kind' | 'scene' | 'error' | 'param'> & { view?: PlotItem['view'] }
-  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'surface_geometry', 'sound', 'jumps',
-] as const
-export type ViewFeature = (typeof VIEW_FEATURES)[number]
-
-type Row = Pick<PlotItem, 'latex' | 'kind' | 'scene' | 'error' | 'param' | 'geodesicVars'>
-  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'sound', 'jumps', 'convexity',
-] as const
-export type ViewFeature = (typeof VIEW_FEATURES)[number]
-
-type Row = Pick<PlotItem, 'latex' | 'kind' | 'scene' | 'error' | 'param' | 'view'>
+type Row = Pick<PlotItem, 'latex' | 'kind' | 'scene' | 'error' | 'param' | 'geodesicVars'> & { view?: PlotItem['view'] }
 
 /** 命令の名前 `\operatorname{act}` → 機能（誤りの行・まだ計算していない行でも ⚙ を出すため） */
 const NAMED = new Map(VIEW_NAMES.map((v) => [v.name, v.feature]))
@@ -62,6 +52,8 @@ function isDataRow(item: Row): boolean {
   const kind = item.kind ?? ''
   // 数 2 つのスライダーの点 (A, B) は、並びの組ではない
   return /数の並び（/.test(kind) || isSequenceRow(item) || (isDataLatex(item.latex) && !/^点(?!.*×)/.test(kind))
+}
+
 /** 平面の集合の行か（支持線・極集合・分ける直線の ⚙ を出す。文書 30 の DF10）: 不等式の領域・点の並びの凸包と、もう ⚙ を入れた行 */
 function isPlaneSet(item: Row): boolean {
   if (item.error || item.param) return false
