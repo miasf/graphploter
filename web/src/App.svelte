@@ -5,6 +5,7 @@
   import { onlyColorKeys, rasterDefaults, sheetCount, type RasterInfo } from './lib/rasterColor'
   import { FRACTAL_DEFAULTS, ITERATE_SECONDS_PER_STEP, ZOOM_PLAY_PER_SECOND, fractalRadius, iterateBox, iterateGrid, iterateT, savedFractal, zoomWidth } from './lib/fractalStyle'
   import { requestExact } from './lib/exactClient'
+  import { isValueText } from './lib/valueRow'
   import { complexEvalSource } from './lib/complexEval'
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, isBooleanNotation, offersLogic, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
   import { blankMatrix, linearRowLatex, matrixDefinition, matrixShape, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
@@ -423,7 +424,7 @@
           if (it.visible && it.latex.trim() !== '') schedule(it, 0)
         }
       }
-      else if (it.visible && it.latex.trim() !== '') schedule(it, 0)
+      else if ((it.visible || valueOnlyRow(it)) && it.latex.trim() !== '') schedule(it, 0)
     }
   }
   const exactTimers = new Map<number, ReturnType<typeof setTimeout>>()
@@ -3005,6 +3006,13 @@
     })
   }
 
+  /** 図を描かず値だけを出す行か（非表示でも計算する。積分の図・見方の行は今までどおり、表示したときに計算する） */
+  function valueOnlyRow(item: PlotItem): boolean {
+    if (isAux(item) || item.view?.view || item.boolean) return false
+    const text = engineTextOf(item.latex, item.view)
+    return text !== null && isValueText(text, new Set(items.flatMap((it) => (it.param ? [it.param.name] : []))))
+  }
+
   /** `full` なら、2段階の表示をせずに細かく計算する（2段階の表示の2回目） */
   async function replot(item: PlotItem, full = false) {
     pendingPlot.delete(item.id)
@@ -3012,7 +3020,8 @@
     // （item.param は計算した後に入るので、保存から開いた直後の非表示のスライダーの行は、文字の形で見分ける。
     // 見分けないと、一度も計算されず、そのパラメータを使う式が「変数 'c' はここでは使えません」になる）。
     // 被積分関数の曲面の行（IV6）は、濃さ 0 で隠している間も計算しておく（濃さを上げたときに作り直さない）
-    if (!item.visible && !item.param && pendingParamName(item) === undefined && !item.auxSurfaceRow) {
+    // 値だけの行（定積分・和・極限・数の式）は、描く図が無いか軽く、値は行の右下に出るので、非表示でも計算する（lib/valueRow.ts）
+    if (!item.visible && !item.param && pendingParamName(item) === undefined && !item.auxSurfaceRow && !valueOnlyRow(item)) {
       item.stale = true
       item.sequenceTable = undefined
       const previous = lastDefSource.has(item.id)

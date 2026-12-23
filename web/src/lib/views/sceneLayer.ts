@@ -71,6 +71,17 @@ function shownRange(d: ArrayLike<number>, n: number): [number, number] {
   return [from, Math.max(0, Math.min(n - from, Math.round(d[1]) || 0))]
 }
 
+/**
+ * 重なりの順（renderOrder）が同じ部品どうしを、行の番号の順にする（後の行が上）。順が同じだと three.js は作った順に描くので、
+ * スライダーを動かす間、計算の届いた順で上下が入れ替わり、ちょうど重なった 2 行の線（2 つの積分の集合など）の色がチカチカした。
+ * 足す数は、層の番号の差（1e-4）より小さく
+ */
+export function keepRowOrder(group: THREE.Object3D, id: number): void {
+  group.traverse((o) => {
+    if (o !== group) o.renderOrder += id * 1e-9
+  })
+}
+
 /** 値の色の付け方（層 1 つ分） */
 interface Ramp {
   table: Float32Array
@@ -890,6 +901,7 @@ export class SceneLayers {
     this.remove(id)
     if (!scene) return
     const v = new SceneView(scene, origin ?? [0, 0, 0], this.host, style)
+    keepRowOrder(v.group, id)
     this.views.set(id, v)
     this.host.add(id, v.group)
     // 初めのコマでも読み込む: 見せる範囲（part: shown）は、層の座標には入っていない

@@ -59,7 +59,7 @@ import { DeepGpu, PLAIN_PROGRESSIVE_ITER, type DeepStats, type PixelMap } from '
 import { createDeUniforms, deBox, deMaterial, deMesh, dePixel, deRayRange, DE_MOVING, DE_STILL, setDeInfo, setDePaint, type DeInfo, type DeUniforms } from './deMaterial'
 import type { SceneData } from './views/scene'
 import type { SceneStyle } from './views/sceneColors'
-import { SceneLayers, type SceneHit } from './views/sceneLayer'
+import { keepRowOrder, SceneLayers, type SceneHit } from './views/sceneLayer'
 
 /** 線積分の幕の節と、今の組み立て方（IV4・IV5） */
 interface CurtainState {
@@ -5206,6 +5206,7 @@ export class Viewer {
     layer.setHidden(linearHiddenBits(style.linear))
     layer.setPath(style.linear?.path)
     layer.update(this.linearMorphs.get(id) ?? data.keys.k)
+    keepRowOrder(layer.group, id)
     this.root.add(layer.group)
     this.linearLayers.set(id, layer)
     this.dirty = true
