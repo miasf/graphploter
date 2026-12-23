@@ -755,7 +755,7 @@
     }
   })
   /** 名前が z・w・ζ の集合で ℂ を書いていない行を、複素数の集合に書き換えるボタン（文書 26 の SN19） */
-  const asComplex = $derived(item.param || item.boolean || item.slider ? null : readAsComplex(item.latex))
+  const asComplex = $derived(item.param || item.boolean ? null : readAsComplex(item.latex))
   /** 名前を全部足す。どれも行のすぐ上に足す（足した行の下に行がずれる）ので、前の名前から足すと、上から書いた順に並ぶ */
   function addAll(names: string[]) {
     for (const n of names) onAddSlider(n)

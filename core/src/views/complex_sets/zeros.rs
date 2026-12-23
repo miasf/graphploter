@@ -47,7 +47,7 @@ fn set_has_root(s: &SetE, depth: usize) -> bool {
     let go = |a: &SetE| set_has_root(a, depth);
     match s {
         SetE::Builder { cond, .. } => has_root(cond),
-        SetE::Named(n) => depth < super::DEPTH && crate::expand::set_def(n).is_some_and(|d| set_has_root(&d, depth + 1)),
+        SetE::Named(n) => depth < super::DEPTH && super::is_complex(s) && crate::expand::set_def(n).is_some_and(|d| set_has_root(&d, depth + 1)),
         SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => go(a) || go(b),
         SetE::Complement(a) | SetE::Boundary(a) | SetE::Closure(a) | SetE::Interior(a) | SetE::Exterior(a) => go(a),
         SetE::Product(v) => v.iter().any(go),
@@ -354,7 +354,7 @@ impl Unknown {
                     })
             }
             // 印と、実部・虚部の宣言
-            Formula::In(p, SetE::Numbers('ℂ' | 'ℝ')) if is_root(p) || matches!(p, Expr::Var(_) | Expr::Const(_)) => true,
+            Formula::In(p, SetE::Numbers('ℂ' | 'ℝ')) if super::is_mark(p) || matches!(p, Expr::Var(_)) => true,
             Formula::In(p, s) => {
                 let at = p.substitute(&|n: &str| if n == self.re { Some(Expr::Num(z.re)) } else { (n == self.im).then_some(Expr::Num(z.im)) });
                 match crate::belongs::judge(&at, s, params, &|_| Err("この条件は調べられません".into()))? {

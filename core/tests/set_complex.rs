@@ -181,6 +181,8 @@ fn names_do_not_matter() {
     let c = Sets::new().slider("c", 2.0);
     s.same("⦃c∣(c∈ℂ)∧(c^(4)=1)⦄", "⦃(x,y)∣(x,y)∈⦃(1,0),(-1,0),(0,1),(0,-1)⦄⦄");
     dots(&c, "⦃c∣(c∈ℂ)∧(c^(2)=-1)⦄", &[(0.0, 1.0), (0.0, -1.0)]);
+    // 要素の名前の i は、虚数単位でない
+    s.member("⦃i^2-i∣i∈(0,3)⦄", &["0", "5"], &["6", "-1"]);
     // ζ
     dots(&s, "⦃{zeta}∣({zeta}∈ℂ)∧({zeta}^(2)=-1)⦄", &[(0.0, 1.0), (0.0, -1.0)]);
     dots(&s, "⦃{zeta}∣({zeta}∈ℂ)∧(zeta({zeta}-1)=0)⦄", &[(0.0, 0.0), (1.0, 0.0)]);
@@ -240,6 +242,13 @@ fn set_operations() {
     assert!(close(g.area, 100.0, 1e-2) && close(g.dashed, 5.0, 1e-2), "{g:?}");
     let g = s.shape("A∪[2,4]");
     assert!(close(g.area, 4.0 * PI, 1e-2) && close(g.solid, 2.0, 1e-2), "{g:?}");
+    // 区間と混ぜた定義（保存した行と新しい行の文）も、ほかの行から使える
+    for d in ["C=A∖[0,1]", "C=(A∖[0,1])"] {
+        let s = Sets::new().def(d).def("D=C∪[3,4]").def("A=⦃z∣(z∈ℂ)∧(abs(z)<2)⦄");
+        s.member("C", &["i", "-1", "3/2"], &["1/2", "2"]);
+        s.member("D", &["i", "7/2"], &["1/2", "7/2+i"]);
+        assert!(s.read(d).unwrap().starts_with("C の定義"));
+    }
     // 平面の集合とも
     s.member("A∩⦃(x,y)∣y>0⦄", &["i"], &["-i", "2i"]);
 }
@@ -286,6 +295,10 @@ fn images_of_complex_sets() {
     assert!(close(g.area, PI / 2.0, 2e-2), "{g:?}");
     // 解の像: z⁴ = 1 の 2 乗は ±1
     dots(&Sets::new().def("U=⦃z∣(z∈ℂ)∧(z^(4)=1)⦄"), "⦃z^2∣z∈U⦄", &[(1.0, 0.0), (-1.0, 0.0)]);
+    // 主値の平方根の像は、右半分の円板。e^z の像の所属は、z = πi/2・0 から
+    let g = Sets::new().def("A=⦃z∣(z∈ℂ)∧(abs(z)<=1)⦄").shape("⦃sqrt(z)∣z∈A⦄");
+    assert!(close(g.area, PI / 2.0, 3e-2), "{g:?}");
+    Sets::new().def("A=⦃z∣(z∈ℂ)∧(abs(z)<=2)⦄").member("⦃e^(z)∣z∈A⦄", &["i", "1"], &[]);
     // 逆像 f⁻¹(B): |2z + i| ≤ 1 は中心 −i/2・半径 1/2
     let g = s.shape("⦃z∣(z∈ℂ)∧(f(z)∈A)⦄");
     assert!(close(g.area, PI / 4.0, 1e-2), "{g:?}");

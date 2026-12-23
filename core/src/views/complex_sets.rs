@@ -16,7 +16,8 @@
 mod condition;
 mod zeros;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 
 use crate::expand::{set_def, sliders};
 use crate::functions::Func;
@@ -28,9 +29,11 @@ pub(crate) use zeros::{points, preimages};
 
 /// 平面に直した集合の条件の印（いつも真）の左辺か
 pub(crate) fn is_mark(p: &Expr) -> bool {
-    matches!(p, Expr::Op { op, .. } if op == ROOT || op == IMAGE)
+    matches!(p, Expr::Op { op, .. } if op == ROOT || op == IMAGE || op == PLANE)
 }
 
+/// 平面に直した集合の印の命令の名前
+pub(crate) const PLANE: &str = "complexplane";
 /// 方程式の印 `In(Op{ROOT, [f(z)]}, ℂ)` の命令の名前（いつも真。[`points`] が元の方程式を読むのに使う）
 pub(crate) const ROOT: &str = "complexroot";
 /// 像の印 `In(Op{IMAGE, [f(z)]}, ℂ)` の命令の名前（いつも真。[`preimages`] が、所属を f(z) = w の解で決めるのに使う）
@@ -39,23 +42,47 @@ pub(crate) const IMAGE: &str = "compleximage";
 const DEPTH: usize = 16;
 
 thread_local! {
-    /// 定義の表を作っている間は直さない（関数の定義がまだ引けない。使うときに `set_def` が直す）
-    static LATER: Cell<bool> = const { Cell::new(false) };
+    /// 定義の表を作っている間は直さない（関数の定義がまだ引けない。使うときに `set_def` が直す）。中身は、行の文から分かる
+    /// 複素数の集合の名前（[`beside`] が使う）
+    static LATER: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
     static NESTED: Cell<usize> = const { Cell::new(0) };
+    /// 今の問い（[`is_complex`]）で見た名前の答え
+    static SEEN: RefCell<HashMap<String, bool>> = RefCell::new(HashMap::new());
 }
 
 /// [`later`] の間だけ印を立てる
-pub(crate) struct Later(bool);
+pub(crate) struct Later(Option<Vec<String>>);
 
 impl Drop for Later {
     fn drop(&mut self) {
-        LATER.with(|c| c.set(self.0));
+        LATER.with(|c| *c.borrow_mut() = self.0.take());
     }
 }
 
-/// 戻り値を持っている間、[`lift`] は何もしない（[`crate::expand::Defs::parse`]）
-pub(crate) fn later() -> Later {
-    Later(LATER.with(|c| c.replace(true)))
+/// 戻り値を持っている間、[`lift`] は何もしない（[`crate::expand::Defs::parse`]。`src` は定義を集める行の全部）
+pub(crate) fn later(src: &str) -> Later {
+    // 右辺に ℂ か、複素数の集合の名前がある定義の名前
+    let mut names: Vec<String> = Vec::new();
+    if src.contains('ℂ') {
+        let rows: Vec<(String, &str)> = src.lines().filter_map(|l| l.split_once('=')).map(|(n, right)| (crate::expand::set_def_name(n), right)).collect();
+        loop {
+            let before = names.len();
+            for (name, right) in &rows {
+                let used = |n: &String| crate::parser::tokenize(right).is_ok_and(|t| t.iter().any(|t| matches!(&t.tok, Tok::Var(v) if v == n)));
+                if !names.contains(name) && (right.contains('ℂ') || names.iter().any(used)) {
+                    names.push(name.clone());
+                }
+            }
+            if names.len() == before {
+                break;
+            }
+        }
+    }
+    Later(LATER.with(|c| c.replace(Some(names))))
+}
+
+fn is_later() -> bool {
+    LATER.with(|c| c.borrow().is_some())
 }
 
 fn var(n: String) -> Expr {
@@ -70,9 +97,9 @@ fn im_name(z: &str) -> String {
     format!(" Im {z}")
 }
 
-/// 平面に直した集合の印 $i\in\mathbb C$（いつも真）
+/// 平面に直した集合の印（いつも真）
 fn mark() -> Formula {
-    Formula::In(Expr::Const(Constant::I), SetE::Numbers('ℂ'))
+    Formula::In(Expr::Op { op: PLANE.into(), args: Vec::new() }, SetE::Numbers('ℂ'))
 }
 
 /// 名前の値が実数か（決めていない名前は、座標などの実数の変数）
@@ -118,6 +145,8 @@ fn both(z: &Expr) -> Expr {
 pub(crate) fn is_complex(s: &SetE) -> bool {
     match s {
         SetE::Numbers(c) => *c == 'ℂ',
+        // 要素の名前の i（{i² − i ∣ i ∈ (0, 3)}）は、虚数単位でない
+        SetE::Builder { point, cond } if uses_i(point) && crate::bound::imaginary_element(point, cond).is_some() => false,
         SetE::Builder { point, cond } => {
             let given = conjuncts(cond);
             if given.contains(&&mark()) {
@@ -130,9 +159,18 @@ pub(crate) fn is_complex(s: &SetE) -> bool {
         }
         SetE::Finite(items) => items.iter().any(|e| !matches!(e, Expr::Tuple(_)) && uses_i(e)),
         SetE::Named(n) => {
+            // 1 回の問いで、名前ごとに 1 度だけ定義を見る（同じ名前を何度も使う定義の重なりで、時間が倍々に増えないように）
+            if let Some(known) = SEEN.with(|m| m.borrow().get(n).copied()) {
+                return known;
+            }
             let depth = NESTED.with(|c| c.replace(c.get() + 1));
-            let found = depth < DEPTH && set_def(n).is_some_and(|d| is_complex(&d));
+            SEEN.with(|m| m.borrow_mut().insert(n.clone(), false));
+            let found = crate::expand::set_def_written(n).is_some_and(|d| is_complex(&d));
+            SEEN.with(|m| m.borrow_mut().insert(n.clone(), found));
             NESTED.with(|c| c.set(depth));
+            if depth == 0 {
+                SEEN.with(|m| m.borrow_mut().clear());
+            }
             found
         }
         SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => is_complex(a) || is_complex(b),
@@ -144,12 +182,12 @@ pub(crate) fn is_complex(s: &SetE) -> bool {
 
 /// 数 1 つから数 1 つへの関数の名前か
 fn one_to_one(f: &str) -> bool {
-    set_def(f).is_none() && crate::expand::function_sides(f) == Some((1, 1))
+    crate::expand::set_def_written(f).is_none() && crate::expand::function_sides(f) == Some((1, 1))
 }
 
 /// 論理式の中の複素数の集合を、平面の集合に直す。無ければ None
 pub(crate) fn lift(f: &Formula) -> Option<Formula> {
-    if LATER.with(Cell::get) || !mentions(f) {
+    if is_later() || !mentions(f) {
         return None;
     }
     let out = match row_member(f) {
@@ -172,7 +210,7 @@ fn row_member(f: &Formula) -> Option<Formula> {
 
 /// [`lift`] の集合 1 つ（∈ の右・⊆ の両辺・名前の定義）
 pub(crate) fn lift_set(s: &SetE) -> Option<SetE> {
-    if LATER.with(Cell::get) || !mentions(&Formula::Set(s.clone())) {
+    if is_later() || !mentions(&Formula::Set(s.clone())) {
         return None;
     }
     let out = set(s, false);
@@ -330,6 +368,9 @@ fn set(s: &SetE, top: bool) -> SetE {
 
 /// 内包 {要素 ∣ 条件}
 fn builder(point: &Expr, cond: &Formula, top: bool) -> SetE {
+    if uses_i(point) && crate::bound::imaginary_element(point, cond).is_some() {
+        return SetE::Builder { point: point.clone(), cond: Box::new(cond.clone()) };
+    }
     let given = conjuncts(cond);
     let plain = || SetE::Builder { point: point.clone(), cond: Box::new(lifted(cond, false)) };
     if given.contains(&&mark()) {
@@ -441,7 +482,7 @@ pub(crate) fn beside(toks: &[Token], at: usize) -> bool {
     }
     toks.iter().any(|t| match &t.tok {
         Tok::Sym('ℂ') => true,
-        Tok::Var(n) => is_complex(&SetE::Named(n.clone())),
+        Tok::Var(n) => LATER.with(|c| c.borrow().as_ref().map(|names| names.contains(n))).unwrap_or_else(|| is_complex(&SetE::Named(n.clone()))),
         _ => false,
     })
 }
