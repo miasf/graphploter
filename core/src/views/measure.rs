@@ -582,6 +582,10 @@ pub(crate) fn numbered_set(name: &str, index: &Expr) -> Option<SetE> {
 /// 区間を使った集合の行 `A=[0,1]∪[2,3]`: 今までの数直線の集合の絵。ℚ のあるもの（どの区間にも詰まっている）は、軸の上の線と説明
 fn interval_row(row: &Row, head: &str, body: &str) -> Result<Shaped, String> {
     let s = lebesgue::named(&crate::parser::parse_set(body, &crate::expand::names()).map_err(|e| e.to_string())?);
+    // 複素数の集合と区間の演算 B=A∖[0,1]（文書 26 の SN19）は、平面の集合の道
+    if super::complex_sets::is_complex(&s) {
+        return Ok(Shaped::No);
+    }
     if !sets::rational_inside(&Formula::Set(s.clone()), 0) {
         let text = written(&s, row.params).ok_or("この集合は、まだ描けません")?;
         return set_row(row, &format!("{head}="), &text);

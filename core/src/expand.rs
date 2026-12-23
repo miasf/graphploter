@@ -440,6 +440,8 @@ impl Defs {
     /// （誤りは、その行を描くときに出る）。`params` にある名前（スライダー）は定義にしない（`a(x+1)` は今までどおり積）
     pub fn parse(src: &str, params: &Params) -> Defs {
         let _sliders = crate::bound::family::sliders(params);
+        // 複素数の集合は、定義の表ができてから、引くときに直す（文書 26 の SN19）
+        let _complex = crate::views::complex_sets::later(src);
         // ⚙「ブール代数として読む」の定義の行（`@boolean(…)`）は数の定義ではない（exact::bool_notation が読む。文書 9 の BL6）
         // L システムの行（`@lsystem(…)`）は、規則の文字列の中の = を定義と読まないよう外す（文書 3 の I0）
         let lines: Vec<&str> = src.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("@boolean(") && !l.starts_with("@lsystem")).collect();
@@ -1980,8 +1982,13 @@ pub fn names() -> Vec<String> {
     current().names()
 }
 
-/// 集合の定義（計画 M11）。使ったら、使った定義に数える
+/// 集合の定義（計画 M11）。使ったら、使った定義に数える。複素数の集合は、平面の集合に直して返す（文書 26 の SN19）
 pub fn set_def(name: &str) -> Option<crate::parser::SetE> {
+    set_def_written(name).map(|s| crate::views::complex_sets::lift_set(&s).unwrap_or(s))
+}
+
+/// 書いたままの [`set_def`]
+pub(crate) fn set_def_written(name: &str) -> Option<crate::parser::SetE> {
     // 不連続点の集合 D_f など、名前で運ぶ集合（文書 28 の 2.7a）
     if let Some(s) = crate::views::measure::named_set(name).or_else(|| crate::views::setmath::named_set(name)) {
         return Some(s);

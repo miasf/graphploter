@@ -45,6 +45,9 @@
 | SN18（集合の計算） | 済み（2026-12-23） | (a)〜(d) の全部。記録は下の「#### SN18」 |
 | SN19〜SN21 | まだ | 後の組 |
 | SN22（数直線の位相・相対位相・有理数） | 済み（2026-12-23、`claude/sn22`） | 記録は下の「#### SN22・SN15 の残り」。手元の確かめ待ち |
+| SN17・SN18 | まだ | 後の組 |
+| SN19（複素数の集合） | 済み（2026-12-23、`claude/sn19`） | 記録は下の「#### SN19」。手元の確かめ待ち |
+| SN20〜SN22 | まだ | 後の組 |
 
 ### 記録（計画との違い・足りない口・測った数）
 
@@ -892,6 +895,28 @@ $\sin t+\sin\sqrt2t$ 10.8 → 3.1 ms（$\mathbb R$。取られるかは決まら
 #### SN18
 
 2026-12-23・クラウド・ブランチ `claude/sn18`。手元で全テストを確かめた。(a)〜(d) の全部。
+#### SN19
+
+2026-12-23・クラウド（ブランチ `claude/sn19`）。手元の確かめ待ち。例と性質は `core/tests/set_complex.rs`（答えは手計算）、画面の文・ボタン・サンプルの決まりは `web/src/lib/latexComplexSets.test.ts`。
+
+**始める前の動き**（画面の LaTeX を打って届いた文と、描かれたもの。2D・箱 ±5。保存した行も新しい行も同じ文で届く）。$z\in\mathbb C$ の前置きは `⦃z∣(z∈ℂ)∧(条件)⦄` に開かれて届き、
+SN9 の像の道が 1 行だけの集合はもう描いていた。⚙「z を複素数として読む」（`complexZ`）は波括弧の行には効かず（`complexZLatex` が null）、集合の道とはぶつからない
+
+| 打った式（$\{\dots\}$ は $\{z\in\mathbb C\mid\dots\}$） | 前 | 今 |
+|---|---|---|
+| $\{z^4=1\}$・$\{z^2+z+1=0\}$ | 点（値の文は無い） | 同じ点 + 「点 4 個: 1, i, −1, −i」 |
+| $\{e^z=1\}$ | 点 1 つ | 同じ + 「見えている範囲の解」 |
+| $\{\lvert z-1\rvert<\lvert z+1\rvert\}$・$\{\lvert z\rvert\le1\}$・$\{\operatorname{Re}(z^2)>0\}$・$\{z\overline z\le2\}$ など 8 つ | 像集合の細かい三角形（10 万個ほど） | 平面の領域（2 千〜2 万 6 千個） |
+| $\{0<\arg z<\frac\pi4\}$ | 扇。負の実軸の側に、余分な短い線 | 余分な線なし |
+| $\{\lvert z\rvert=1\}$・$\{z=\overline z\}$ | 円・実軸 | 同じ |
+| $\{\zeta\in\mathbb C\mid\zeta^3=1\}$ | 誤り「ここに値が必要です」（`\zeta^3` を関数の累乗と読む） | 3 点 |
+| $\partial\{\lvert z\rvert<1\}$ | 誤り「数直線の集合の ∂…」 | 円 |
+| $\{\lvert z\rvert<2\}\setminus\{\lvert z\rvert<1\}$ | **黙って実数の区間 2 つ** | 輪 |
+| $\{z\in\mathbb C\setminus\{0\}\mid\lvert z\rvert<1\}$・$\mathbb C\setminus\{0\}$ | **黙って実数の区間** | 0 に ○ のある円板・平面 |
+| $\{1+i,2,-i\}$ | **黙って直線 $x=2$** | 3 点 |
+| $i\in\{z^4=1\}$・$1+i\in\{\lvert z\rvert\le1\}$ | 真・偽 | 同じ |
+| $\{z^2\mid z\in\mathbb C,\lvert z-1\rvert\le1\}$・$\{x+iy\mid x^2+y^2<1\}$ | 像 | 変えていない |
+| $\mathbb C$ の無い $\{z\mid z^4=1\}$・$\{z^2\mid\lvert z-1\rvert\le1\}$ | 実数の 2 点・区間 | 同じ図 + ボタン「複素数として読む」 |
 
 **作ったもの**
 
@@ -937,6 +962,36 @@ $\sin t+\sin\sqrt2t$ 10.8 → 3.1 ms（$\mathbb R$。取られるかは決まら
 
 要素の多い有限集合は、点を 1 つずつ比べる所（`views/lines.rs`）が要素の数の 2 乗だったのを直した（16,000 個の和 73 秒 → 0.2 秒。opt-level 1 の組み立て）。
 円板 100 個の合併・辺の多い凸包は、不等式 1 本にまとめる（前の道では「64 個を超えます」「8 本まで」の誤りになる）。
+| 読んだ論理式・集合の中の複素数の集合を、平面の集合 $\{(\operatorname{Re}z,\operatorname{Im}z)\mid\dots\}$ に直す `lift`・`lift_set`。∂・∪・⊆・$\lambda$・像・番号つきの集合は、平面の今までの道がそのまま受ける | 新しい `core/src/views/complex_sets.rs`（呼ぶのは `parse_formula`・`parse_set`・`set_def`） |
+| 条件を実部と虚部の式に: 絶対値どうしは 2 乗、偏角と数の比べは 1 次の不等式の扇、等式は 2 本（いつも等しい側は落とす） | `complex_sets/condition.rs` |
+| 方程式の解の点 `points`（多項式・分数式は全部、ほかはニュートン法と偏角の原理）、正確な値の文、像の所属 $w\in\{f(z)\mid z\in A\}$ を $f(z)=w$ の解で決める `preimages` | `complex_sets/zeros.rs` |
+| $\subseteq$・$=$ の前に、両辺を平面の集合に揃える `pair` | `claim/sets.rs` の `relation` |
+| 「複素数として読む」 | `web/src/lib/views/complexSet.ts` の `readAsComplex` と `ExpressionItem.svelte` |
+| キー（「集合」の頁の `{(x,y)\|…}`・`{f(p)\|…}` の長押し）・サンプル 3 個（欄「等角写像」） | `calcKeys.ts`・`samples/views/complexSets.ts` |
+
+**計画との違い**
+
+- 要素が式の像 $\{f(z)\mid z\in\mathbb C,\dots\}$ だけの行は、今の図を変えないように SN9 の道のまま。名前を付ける・∈・∪ で使うと、平面の像にする
+- $\arg0$ は値が無いとした（$0\notin\{\arg z=0\}$）。値は $(-\pi,\pi]$ なので、$\{\arg z>0\}$ に負の実軸が入る
+- 複素数の大小 $\{z^2<1\}$ は誤りにせず、両辺が実数の点だけで比べ、注記する
+- 数直線の集合と混ぜた演算 $A\setminus\{0\}$・$\mathbb C\setminus(-\infty,0]$ は、複素数の集合があるときだけ、実軸の上の点として読む。ふつうの平面の集合とは、今までどおり誤り
+- `latex.ts` は 1 か所だけ: 括弧の続かない `\zeta^3` を変数の累乗に（前は誤り）。$\zeta(\zeta-1)$ は、集合の要素の名前が $\zeta$ なら計算エンジンが積と読む
+- 解の点は、描くときと ⊆ の左だけ近似値を使う。所属は元の条件から（$\frac{1+i}{\sqrt2}$ は $z^8=1$ に入る、と正確に出る）
+
+**足りない口・残り**
+
+- $z^2\in[0,1]$ のように、交わる 2 本の線（$xy=0$）の一部だけの図は、交点の近くで短く（約 0.02）切れる。平面の集合 $\{xy=0,\ x^2-y^2\ge0\}$ を描く今までの道の限界
+- 像の測度 $\lambda(\{z^2\mid z\in S\})$ は「∃ は、ここではまだ使えません」。$\lambda(A)$ は正確に出る（半径 2 の円板で $4\pi$）
+- 複素数の分だけのずらし・回転 $A+1+i$・$iA$ は、まだ誤り（`setmath` の足す点・掛ける数は実数）。$\{z+1+i\mid z\in A\}$・$\{iz\mid z\in A\}$ なら描ける。$2A$・$A+A$・$A+(1,1)$ は使える
+- 複素数の入力 2 つの像 $\{zw\mid z\in A,\ w\in B\}$ は、実数の入力が 4 つになるので誤り（今までの上限 3 つ）
+- $\exists w\in\mathbb C$ の量化は、今までどおり誤り
+- 多項式でも正則でもない方程式（$z\lvert z\rvert=2i$）と、$\tan$・$\ln$ の入った方程式の解は、見えている範囲を探した数値で、漏れの確かめが無い（説明の文は「見つけた解（数値）」）
+- `npm run check` の誤り 1 つ（`latexCatalog.test.ts` の 330 行。`looksLikeLogic` を `every` に渡す所）は、始めの版 `fa1b334e` からあるもの。触っていない
+
+**変わった行**（`sample-rows.mjs --all --tests` の 5,620 行を、前後の版で同時に流した）: 今まであったサンプルの行は 0。テストの式は 1 行、文だけ（$\{z\mid z\in\mathbb C,z^2=i\}$ に解の値が付いた）。
+ほかに、3 秒で区切る数え上げの行 1 つと、座標のビットだけが違う 146 行がある。146 行は、前の版どうしで 2 回流しても全部違う
+
+**測った時間**（クラウドの Chrome・SwiftShader。1 行）: $z^n=1$ の点 22〜67 ms、円板 7〜20 ms、扇 7〜45 ms、$\{z^2\mid z\in S\}$ 6 ms、所属 2〜13 ms、$\lambda(A)$ 156 ms（はじめの 1 回）
 
 **手元で見る式**（2D）
 
@@ -1010,6 +1065,16 @@ $\sin t+\sin\sqrt2t$ 10.8 → 3.1 ms（$\mathbb R$。取られるかは決まら
 | $\partial\{x\mid\sin x>0\}$（左右に動かす） | $\pi$ の倍数の点。「見えている範囲の中だけで決めた」 |
 | $A=[0,2]$・$B=[1,3]$・$C=\{1.5\}$ と $A\cup(B\setminus C)$、⚙「段に分けて見せる」 | 5 段。$B\setminus C$ に ○ 1 つ |
 | $\bigcup_{k=1}^3\{4k^2\}$・$A\cup\{(x,y)\mid x^2+y^2\le1\}$ | 点 4, 16, 36／直し方の付いた誤り |
+| $\{z\in\mathbb C\mid z^4=1\}$・$\{z\in\mathbb C\mid\lvert z-1\rvert<\lvert z+1\rvert\}$・$\{z\in\mathbb C\mid\operatorname{Re}(z^2)>0\}$ | 4 点、右半平面、直角の扇 2 つ |
+| $\{z\in\mathbb C\mid0<\arg z<\frac\pi4\}$・$\mathbb C\setminus(-\infty,0]$ | 扇、負の実軸に破線の切れ目 |
+| $A=\{z\in\mathbb C\mid\lvert z\rvert\le1\}$ と $A\setminus\{0\}$・$\partial A$・$1+i\in A$（偽）・$\{z\in\mathbb C\mid z^4=1\}\subseteq A$（真） | 0 に ○、円 |
+| $\{z\mid z^4=1\}$ → ボタン「複素数として読む」 | 2 点 → 4 点 |
+| $\{e^z\mid z\in A\}$ | 円板の像 |
+
+**テスト**: core（nextest）3,557 個が全部通過・飛ばした 124、`fieldnum` 81 個通過、`npm test` 146 ファイルが全部通過、`npm run check` は上に書いた前からの誤り 1 つだけ。新しいテストは `set_complex.rs` 19 個（式は 100 余り）と `latexComplexSets.test.ts`。
+途中で全体を流して見つけ、直した 3 つ: 要素の名前の $i$（$\{i^2-i\mid i\in(0,3)\}$）を虚数単位と読んだ、同じ名前を何度も使う深い定義で複素数かの問いが倍々に増えた（問い 1 回で名前ごとに 1 度に）、$B=A\setminus[0,1]$ の定義の行が測度の道で誤りになった。
+クラウドの Chrome（SwiftShader）で、サンプル 3 個（幅 1300 と 390）・ボタン（押す前後で欄の位置は同じ）・扇・負の実軸の切れ目・点を抜いた円板・∂A・⊆ の行を見て、絵が合い、横のはみ出しと console の誤りは 0
+
 
 ## 1. 調べた結果
 

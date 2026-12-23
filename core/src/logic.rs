@@ -63,6 +63,8 @@ pub fn arity(s: &SetE, sets: SetLookup) -> Result<usize, String> {
         SetE::Builder { point, cond } => match point {
             Expr::Tuple(items) => items.len(),
             // 点の名前 1 つで、条件の中の順序・関係から平面の点と分かるもの（{p ∣ a ≼ p}。文書 13 の PO0）
+            // 複素数の集合 {z ∈ ℂ ∣ …} は平面の点（文書 26 の SN19）
+            _ if crate::views::complex_sets::is_complex(s) => 2,
             Expr::Var(v) => point_var_dim(v, cond, sets).unwrap_or(1),
             _ => 1,
         },
@@ -262,6 +264,10 @@ pub fn member(p: &Expr, s: &SetE, sets: SetLookup) -> Result<Formula, String> {
             let qs = comps(point);
             let ps = comps(p);
             if ps.len() != qs.len() {
+                // 式の中に書いたままの複素数の集合（λ(…) の引数など）
+                if let Some(t) = crate::views::complex_sets::planar(s) {
+                    return member(p, &t, sets);
+                }
                 return Err(format!("点の成分の数（{}）が、集合の点の成分の数（{}）と違います", ps.len(), qs.len()));
             }
             builder_member(&ps, &qs, point, cond, sets, true)
@@ -320,6 +326,8 @@ pub fn member(p: &Expr, s: &SetE, sets: SetLookup) -> Result<Formula, String> {
             let pi_p = Expr::Bin(crate::parser::BinOp::Mul, Box::new(Expr::Const(crate::parser::Constant::Pi)), Box::new(p.clone()));
             let integer = chain(vec![Expr::Call(crate::functions::Func::Sin, vec![pi_p]), Expr::Num(0.0)], vec![Rel::Eq]);
             match c {
+                // 複素数の集合の印（元の方程式・像の式。文書 26 の SN19）は、いつも真
+                'ℂ' if crate::views::complex_sets::is_mark(p) => Formula::True,
                 'ℝ' | 'ℂ' => defined(p, *c == 'ℂ'),
                 'ℤ' => integer,
                 'ℕ' => Formula::And(vec![integer, chain(vec![p.clone(), Expr::Num(1.0)], vec![Rel::Ge])]),
