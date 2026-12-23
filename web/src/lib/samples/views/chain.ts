@@ -15,7 +15,7 @@ export const SAMPLES: ViewSamples = {
         { latex: 'p=0.5', param: 'p', options: slider(0, 1) },
         {
           latex: R`P=\begin{pmatrix}1&0&0&0&0\\1-p&0&p&0&0\\0&1-p&0&p&0\\0&0&1-p&0&p\\0&0&0&0&1\end{pmatrix}`,
-          options: { color: '#2d70b3', view: { chain: true, mcnames: '0点, 1点, 2点, 3点, 4点', mcinit: 2, mcn: 24, mclayout: 'line', mcframe: '0,1.3,2.6,below' } },
+          options: { color: '#2d70b3', view: { chain: true, mcnames: '0点, 1点, 2点, 3点, 4点', mcinit: 2, mcn: 24, mclayout: 'line', mcframe: '0,1.6,2.6,below' } },
         },
       ],
     },
@@ -27,7 +27,7 @@ export const SAMPLES: ViewSamples = {
         { latex: 'c=0.6', param: 'c', options: slider(0, 1) },
         {
           latex: R`T=\begin{pmatrix}0.2&0.5&0.3\\0.4&0.4&0.2\\\frac{1-c}{2}&\frac{1-c}{2}&c\end{pmatrix}`,
-          options: { color: '#388c46', view: { chain: true, mcnames: '山, 森, 浜', mcplay: 'path', mcwalk: 200, mcframe: '-3,0,2.4,right' } },
+          options: { color: '#388c46', view: { chain: true, mcnames: '山, 森, 浜', mcplay: 'path', mcwalk: 200, mcframe: '-2.6,0,1.9,right' } },
         },
       ],
     },
@@ -41,7 +41,7 @@ export const SAMPLES: ViewSamples = {
         { latex: 's=0.2', param: 's', options: slider(0, 1) },
         {
           latex: R`A=\begin{pmatrix}s&1-s&0&0\\\frac{1-s}{2}&s&\frac{1-s}{2}&0\\0&\frac{1-s}{2}&s&\frac{1-s}{2}\\0&0&1-s&s\end{pmatrix}`,
-          options: { color: '#6042a6', view: { chain: true, mcn: 30, mcframe: '-3,0,2.4,right' } },
+          options: { color: '#6042a6', view: { chain: true, mcn: 30, mcframe: '-2.6,0,1.9,right' } },
         },
       ],
     },

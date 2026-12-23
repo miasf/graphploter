@@ -117,7 +117,7 @@
     text-align: left;
   }
   .start {
-    min-height: 40px;
+    min-height: 48px;
   }
   .start.off .label {
     opacity: 0.5;

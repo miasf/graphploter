@@ -1,7 +1,8 @@
 //! 式の中の値（文書 30 の DF11）: $\operatorname{stationary}(P)$ 定常分布・$\operatorname{absorb}(P)$ 吸い込まれる確率・$\operatorname{absorbtime}(P)$ 平均の歩数。
 //!
 //! - 行の和が全部 1 なら行の向き（定常分布は横の並びで、$\pi P=\pi$）、そうでなく列の和が全部 1 なら列の向き（縦の並びで、$P\pi=\pi$）
-//! - 成分に座標・媒介変数・スライダーが入ってよい。0 と書いてある所（スライダーは今の値も見る）だけを「移れない」と読み、答えは成分の式にする。
+//! - 成分に座標・媒介変数・スライダーが入ってよい。いつも 0 の所だけを「移れない」と読み、答えは成分の式にする（スライダーを動かしても、式が
+//!   変わらない）。スライダーの今の値がちょうど 0 で、その式では答えが出ない所（かたまりが変わる所）だけ、今の値で組み直す。
 //!   数だけの行列は分数で計算する
 
 use fieldnum::markov::{absorption, classes, stationary, Class};
@@ -21,7 +22,10 @@ struct Read {
     n: usize,
     p: Vec<Expr>,
     by_columns: bool,
+    /// 今の値での、強くつながったかたまり
     parts: Vec<Class>,
+    /// スライダーが 0 でないとしたときのかたまり（今の値と同じなら `None`）
+    usual: Option<Vec<Class>>,
     /// 数だけの行列の、有理数の成分
     exact: Option<Vec<Rat>>,
 }
@@ -46,19 +50,19 @@ fn read(x: &mut Expander, args: &[Expr], what: &str) -> Result<Read, String> {
                 let t = Table::new(&whole, by_columns);
                 if t.faults().is_empty() {
                     let p = if by_columns { m.transpose().items } else { m.items.clone() };
-                    return Ok(Read { n, p, by_columns, parts: t.classes(), exact: t.exact });
+                    return Ok(Read { n, p, by_columns, parts: t.classes(), usual: None, exact: t.exact });
                 }
             }
             return Err(not_chain(what));
         }
     }
     // 文字には、決まった点を入れて見る（座標は 0 と 1 の間。成分が負になっても、和が 1 なら式としては使える）
-    let mut tables = Vec::new();
-    for k in 0..if free.is_empty() { 1 } else { TRIALS } {
-        let put = |name: &str| free.iter().position(|f| *f == name).map(|i| Expr::Num(0.05 + 0.9 * ((k * 5 + i * 3 + 1) as f64 * 0.7548776662).fract()));
+    let fill = |k: usize, letters: &[&String]| -> Option<Matrix> {
+        let put = |name: &str| letters.iter().position(|f| *f == name).map(|i| trial(k, i));
         let at: Option<Vec<f64>> = m.items.iter().map(|e| x.constant_value(&e.substitute(&put)).filter(|v| v.im == 0.0).map(|v| v.re)).collect();
-        tables.extend(at.map(|a| Matrix::new(n, n, a)));
-    }
+        at.map(|a| Matrix::new(n, n, a))
+    };
+    let tables: Vec<Matrix> = (0..if free.is_empty() { 1 } else { TRIALS }).filter_map(|k| fill(k, &free)).collect();
     if tables.is_empty() {
         return Err(format!("{what} の行列の成分に、値の決まらない文字があります"));
     }
@@ -70,12 +74,17 @@ fn read(x: &mut Expander, args: &[Expr], what: &str) -> Result<Read, String> {
     if free.is_empty() && (0..n * n).any(|k| tables[0].at(k / n, k % n) < -super::TINY) {
         return Err(not_chain(what));
     }
-    let p = if by_columns { m.transpose().items } else { m.items };
-    let some = |i: usize, j: usize| tables.iter().any(|m| (if by_columns { m.at(j, i) } else { m.at(i, j) }).abs() > super::TINY);
-    let parts = classes(n, &some);
-    // 0 になっている成分は、式からも外す
-    let p = p.into_iter().enumerate().map(|(k, e)| if some(k / n, k % n) { e } else { Expr::Num(0.0) }).collect();
-    Ok(Read { n, p, by_columns, parts, exact: None })
+    let p = if by_columns { m.transpose().items } else { m.items.clone() };
+    let split = |tables: &[Matrix]| classes(n, &|i, j| tables.iter().any(|m| (if by_columns { m.at(j, i) } else { m.at(i, j) }).abs() > super::TINY));
+    let parts = split(&tables);
+    let all: Vec<&String> = names.iter().collect();
+    let usual = split(&(0..TRIALS).filter_map(|k| fill(k, &all)).collect::<Vec<_>>());
+    Ok(Read { n, p, by_columns, usual: Some(usual).filter(|u| *u != parts), parts, exact: None })
+}
+
+/// k 回目の試しで、i 番目の文字に入れる数（0 と 1 の間）
+fn trial(k: usize, i: usize) -> Expr {
+    Expr::Num(0.05 + 0.9 * ((k * 5 + i * 3 + 1) as f64 * 0.7548776662).fract())
 }
 
 fn not_chain(what: &str) -> String {
@@ -123,22 +132,44 @@ impl Read {
         self.parts.iter().filter(|c| c.closed).collect()
     }
 
-    fn still(&self) -> Result<Expr, String> {
+    /// 並びを、書いた向きの式にする
+    fn listed(&self, items: Vec<Expr>) -> Expr {
+        let (rows, cols) = if self.by_columns { (self.n, 1) } else { (1, self.n) };
+        Mat { rows, cols, items }.into_expr()
+    }
+
+    /// 出られないかたまり `c` の定常分布の式（全部の状態の並び）
+    fn formula(&self, c: &Class) -> Vec<Expr> {
+        let mut items = vec![Expr::Num(0.0); self.n];
+        for (&i, e) in c.states.iter().zip(stationary(self.n, &self.symbols(), &c.states)) {
+            items[i] = e.0;
+        }
+        items
+    }
+
+    fn still(&self, x: &Expander) -> Result<Expr, String> {
+        // スライダーが 0 でないときの式が、今の値でも有限の数になるなら、それが答え（消す状態のどれからも残りへ行けるので、かたまりは 1 つ）
+        if let Some([one]) = self.usual.as_ref().map(|u| u.iter().filter(|c| c.closed).collect::<Vec<_>>()).as_deref() {
+            let items = self.formula(one);
+            let mut free = Vec::new();
+            items.iter().for_each(|e| e.collect_vars(&mut free));
+            free.retain(|n| !x.params.contains_key(n));
+            let put = |name: &str| free.iter().position(|f| f == name).map(|i| trial(0, i));
+            if items.iter().all(|e| x.constant_value(&e.substitute(&put)).is_some()) {
+                return Ok(self.listed(items));
+            }
+        }
         let closed = self.closed();
         let [one] = closed.as_slice() else {
             let list = closed.iter().map(|c| format!("{{{}}}", c.states.iter().map(|i| (i + 1).to_string()).collect::<Vec<_>>().join(", "))).collect::<Vec<_>>().join("・");
             return Err(format!("定常分布が 1 つに決まりません（出られないかたまりが {} つ: {list}）。行列の行の ⚙「推移の図」に、かたまりごとの定常分布が出ます", closed.len()));
         };
-        let found: Vec<Expr> = match &self.exact {
-            Some(q) => stationary(self.n, q, &one.states).iter().map(fraction).collect(),
-            None => stationary(self.n, &self.symbols(), &one.states).into_iter().map(|s| s.0).collect(),
-        };
+        let Some(q) = &self.exact else { return Ok(self.listed(self.formula(one))) };
         let mut items = vec![Expr::Num(0.0); self.n];
-        for (&i, e) in one.states.iter().zip(found) {
-            items[i] = e;
+        for (&i, v) in one.states.iter().zip(stationary(self.n, q, &one.states)) {
+            items[i] = fraction(&v);
         }
-        let (rows, cols) = if self.by_columns { (self.n, 1) } else { (1, self.n) };
-        Ok(Mat { rows, cols, items }.into_expr())
+        Ok(self.listed(items))
     }
 
     /// 状態 × 出られないかたまりの確率と、平均の歩数
@@ -157,7 +188,7 @@ impl Read {
 }
 
 pub(crate) fn still(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
-    read(x, args, "定常分布 stationary")?.still().map(Val::S)
+    read(x, args, "定常分布 stationary")?.still(x).map(Val::S)
 }
 
 /// 行が状態、列が出られないかたまり（いちばん小さい番号の順）。かたまりが 1 つなら、縦の並び

@@ -317,10 +317,12 @@ fn a_path_follows_the_arrows() {
     same(&share(&s, f.times.len() - 1, 3), &[11.0 / 31.0, 10.0 / 31.0, 10.0 / 31.0]);
     let whole: Vec<&String> = f.times.iter().zip(&f.texts).filter(|(t, _)| t.fract() == 0.0).map(|(_, s)| s).collect();
     assert_eq!(whole[..4], ["n = 0: 1", "n = 1: 2", "n = 2: 3", "n = 3: 1"]);
-    // 整数の歩では、動く点は丸の真ん中
+    // 整数の歩では、動く点は丸の中（つまむ点のすぐ上）
     let t = f.tracks.iter().find(|t| matches!(t.target, Target::Points(_))).unwrap();
     let k = f.times.iter().position(|t| *t == 1.0).unwrap();
-    assert_eq!(t.data[3 * k..3 * k + 3], s.handles[1].at);
+    let at = s.handles[1].at;
+    near(t.data[3 * k], at[0]);
+    assert!((0.0..1.0).contains(&(t.data[3 * k + 1] - at[1])));
 }
 
 #[test]
@@ -369,6 +371,40 @@ fn stationary_with_letters() {
     // スライダー
     let rows = ["Q={stationary} (⟦1-a,a;b,1-b⟧)", "y=Q_(2)"];
     near(Sheet::new(&rows).param("a", 0.2).param("b", 0.3).graph(1, &[0.0])[0], 0.4);
+}
+
+#[test]
+fn sliders_do_not_rebuild_the_shader() {
+    let rows = ["Q={stationary} (⟦1-a,a;b,1-b⟧)", "y<Q_(1)"];
+    let at = |a: f64, b: f64| Sheet::new(&rows).param("a", a).param("b", b).mesh(1).gpu2d_glsl();
+    let one = at(0.3, 0.5);
+    assert!(!one.is_empty());
+    for k in 0..=10 {
+        assert_eq!(at(k as f64 / 10.0, 0.5), one, "a = {k}/10");
+    }
+    // 端で状態が切れても値は正しい: a = 0 なら 1 に、b = 0 なら 2 に落ち着き、両方 0 なら 1 つに決まらない
+    let value = |a: f64, b: f64| Sheet::new(&["Q={stationary} (⟦1-a,a;b,1-b⟧)", "y=Q_(1)"]).param("a", a).param("b", b);
+    near(value(0.0, 0.5).graph(1, &[0.0])[0], 1.0);
+    near(value(0.5, 0.0).graph(1, &[0.0])[0], 0.0);
+    near(value(0.5, 0.25).graph(1, &[0.0])[0], 1.0 / 3.0);
+    assert!(value(0.0, 0.0).error(1).contains("1 つに決まりません"));
+    // 吸い込まれ方も、今の値のかたまりで: c = 0 なら 2 から 1 へは行かず、2 も出られない
+    let steps = |c: f64| Sheet::new(&["B={absorbtime} (⟦1,0;c,1-c⟧)", "y=B_(2)"]).param("c", c).graph(1, &[0.0])[0];
+    near(steps(0.25), 4.0);
+    near(steps(0.0), 0.0);
+}
+
+#[test]
+fn exact_values_are_fractions() {
+    let text = |e: &str| {
+        let r = graph_core::exact::evaluate(e, &graph_core::eval::Params::new());
+        assert!(matches!(r.outcome, graph_core::exact::Outcome::Found(_)), "{e}: {:?}", r.outcome);
+        r.latex.replace(' ', "")
+    };
+    assert!(text("{stationary} (⟦0.9,0.1;0.5,0.5⟧)").contains("frac{5}{6}"), "{}", text("{stationary} (⟦0.9,0.1;0.5,0.5⟧)"));
+    assert!(text("{absorbtime} (⟦1,0,0,0;2/3,0,1/3,0;0,2/3,0,1/3;0,0,0,1⟧)").contains("frac{12}{7}"));
+    let moved = text("(1/4,3/4)⟦9/10,1/10;1/2,1/2⟧");
+    assert!(moved.contains("frac{3}{5}"), "{moved}");
 }
 
 #[test]

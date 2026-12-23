@@ -18,6 +18,8 @@ type P = [f64; 2];
 const ROUND: usize = 24;
 /// コマの数のおよその上限（これより長い歩みは、間を飛ばして見せる。計算は 1 歩ずつ）
 const SHOTS: usize = 600;
+/// 2D で計算する範囲が、画面の何倍か（`web/src/lib/flatView.ts` の VIEW_MARGIN。端の丸めで少し広い）
+const MARGIN: f64 = 1.6;
 
 fn add(a: P, b: P, t: f64) -> P {
     [a[0] + b[0] * t, a[1] + b[1] * t]
@@ -72,6 +74,8 @@ pub(super) struct Board<'a> {
     size: f64,
     /// 棒を下に置くか（横長の図では右）
     below: bool,
+    /// 丸を横 1 列に並べるか
+    line: bool,
     nodes: Vec<P>,
     /// 丸の半径
     r: f64,
@@ -115,11 +119,16 @@ impl<'a> Board<'a> {
                 }
             })
             .collect();
-        Board { row, t, names, study, center, size, below, nodes, r, outward }
+        Board { row, t, names, study, center, size, below, line, nodes, r, outward }
     }
 
     fn place(&self, p: P) -> P3 {
         self.row.place(&[p[0], p[1], 0.0])
+    }
+
+    /// 道すじの点が、状態 i で休む所（つまむ点に隠れないように、丸の真ん中から少し上）
+    fn seat(&self, i: usize) -> P {
+        add(self.nodes[i], [0.0, 1.0], 0.55 * self.r)
     }
 
     /// 状態の色の番号（かたまりごと）
@@ -297,7 +306,14 @@ impl<'a> Board<'a> {
     /// 棒を描く四角 [左, 右, 下, 上]
     fn bar_box(&self) -> [f64; 4] {
         let (c, s) = (self.center, self.size);
-        if self.below { [c[0] - 1.35 * s, c[0] + 1.35 * s, c[1] - 3.3 * s, c[1] - 2.0 * s] } else { [c[0] + 1.95 * s, c[0] + 4.1 * s, c[1] - 1.05 * s, c[1] + 1.05 * s] }
+        if self.below && self.line {
+            // 横 1 列なら、丸のすぐ下から
+            [c[0] - 1.5 * s, c[0] + 1.5 * s, c[1] - 2.3 * s, c[1] - 0.9 * s]
+        } else if self.below {
+            [c[0] - 1.35 * s, c[0] + 1.35 * s, c[1] - 3.3 * s, c[1] - 2.0 * s]
+        } else {
+            [c[0] + 1.95 * s, c[0] + 4.1 * s, c[1] - 1.05 * s, c[1] + 1.05 * s]
+        }
     }
 
     /// ▶ と、棒・丸の濃さ・小さなグラフ
@@ -484,7 +500,7 @@ impl<'a> Board<'a> {
         timing::save(&key, state.clone(), state.k >= steps);
         // 歩みが短ければ、矢印に沿って動く間のコマも作る
         let between = if stride > 1 { 1 } else { (SHOTS as u64 / steps.max(1)).clamp(1, 6) as usize };
-        let mut run = Run { times: vec![0.0], shares: Vec::new(), spots: vec![self.nodes[first]], texts: Vec::new(), last: state.at, done: state.k, stride };
+        let mut run = Run { times: vec![0.0], shares: Vec::new(), spots: vec![self.seat(first)], texts: Vec::new(), last: state.at, done: state.k, stride };
         let share = |c: &[u64]| -> Vec<f64> {
             let all = c.iter().sum::<u64>().max(1) as f64;
             c.iter().map(|v| *v as f64 / all).collect()
@@ -498,7 +514,7 @@ impl<'a> Board<'a> {
             for m in 1..=between {
                 let done = m == between;
                 run.times.push(if done { *k as f64 } else { (*k - 1) as f64 + m as f64 / between as f64 });
-                run.spots.push(if done { self.nodes[*b] } else { path[m * (path.len() - 1) / between] });
+                run.spots.push(if done { self.seat(*b) } else { path[m * (path.len() - 1) / between] });
                 run.shares.push(share(if done { after } else { before }));
                 run.texts.push(if done { say(*k, *b) } else { format!("n = {}: {} → {}", k - 1, self.names[*a], self.names[*b]) });
             }
@@ -562,7 +578,9 @@ fn room(row: &Row) -> (P, f64, bool) {
         }
     }
     let [x0, x1, y0, y1, ..] = row.view;
-    let (w, h) = (x1 - x0, y1 - y0);
+    // 2D の表示範囲には、画面の外の余白（画面の幅の MARGIN 倍まで）も入っている
+    let seen = if row.flat { MARGIN } else { 1.0 };
+    let (w, h) = ((x1 - x0) / seen, (y1 - y0) / seen);
     if !(w > 0.0 && h > 0.0 && w.is_finite() && h.is_finite()) {
         return ([0.0, 0.0], 3.0, false);
     }
