@@ -1,0 +1,82 @@
+# 文書 31（docs/plan-foundation.md）の LF0: 目標の文の表。1 行 = 番号 <TAB> 分野 <TAB> 行（LaTeX。;; でつなぐ。最後が調べる文）<TAB> 正しい答え（真・偽）<TAB> 反例・証拠・理由
+# 文は自分たちの言葉で書いたもの。答えは手計算。偽を半分にしてある（何でも「真」と言う判定を見つけるため）。使うスライダーの値は「d=0.2」のような行で決める
+1	極限	d=0.2;;e=1;;\forall x\in\mathbb R\left(0<\left|x-2\right|<d\Rightarrow\left|x^2-4\right|<e\right)	真	|x²−4| < 0.2·4.2 = 0.84
+2	極限	d=0.3;;e=1;;\forall x\in\mathbb R\left(0<\left|x-2\right|<d\Rightarrow\left|x^2-4\right|<e\right)	偽	x = 2.29 で 1.2441
+3	極限	\forall\varepsilon>0\,\exists\delta>0\,\forall x\in\mathbb R\left(0<\left|x-2\right|<\delta\Rightarrow\left|x^2-4\right|<\varepsilon\right)	真	δ = min(1, ε/5)
+4	極限	\forall\varepsilon>0\,\exists\delta>0\,\forall x\in\mathbb R\left(0<\left|x-2\right|<\delta\Rightarrow\left|x^2-5\right|<\varepsilon\right)	偽	ε = 1/2。x → 2 で |x²−5| → 1
+5	極限	\forall\varepsilon>0\,\exists\delta>0\,\forall x\in\mathbb R\left(0<\left|x\right|<\delta\Rightarrow\left|x\sin\frac{1}{x}\right|<\varepsilon\right)	真	δ = ε
+6	極限	\forall\varepsilon>0\,\exists\delta>0\,\forall x\in\mathbb R\left(0<\left|x\right|<\delta\Rightarrow\left|\sin\frac{1}{x}\right|<\varepsilon\right)	偽	ε = 1/2。x = 2/((4k+1)π) で 1
+7	極限	\exists\delta>0\,\forall\varepsilon>0\,\forall x\in\mathbb R\left(0<\left|x-2\right|<\delta\Rightarrow\left|x^2-4\right|<\varepsilon\right)	偽	順番を入れ替えると偽（ε を小さくすればよい）
+8	極限	\forall\varepsilon>0\left(\forall x\in\mathbb R\left(0<\left|x-2\right|<\min\left(1,\frac{\varepsilon}{5}\right)\Rightarrow\left|x^2-4\right|<\varepsilon\right)\right)	真	|x+2| < 5
+9	極限	\forall\varepsilon>0\left(\forall x\in\mathbb R\left(0<\left|x-2\right|<\frac{\varepsilon}{4}\Rightarrow\left|x^2-4\right|<\varepsilon\right)\right)	偽	ε = 4、x = 2.9 で 4.41
+10	連続	\forall\varepsilon>0\,\exists\delta>0\,\forall x\in\mathbb R\,\forall y\in\mathbb R\left(\left|x-y\right|<\delta\Rightarrow\left|\sin x-\sin y\right|<\varepsilon\right)	真	δ = ε（一様連続）
+11	連続	\forall\varepsilon>0\,\exists\delta>0\,\forall x\in\left(0,1\right)\,\forall y\in\left(0,1\right)\left(\left|x-y\right|<\delta\Rightarrow\left|\frac{1}{x}-\frac{1}{y}\right|<\varepsilon\right)	偽	ε = 1、x = 1/n、y = 1/(2n)
+12	連続	\forall x\in\left(0,1\right)\,\forall\varepsilon>0\,\exists\delta>0\,\forall y\in\left(0,1\right)\left(\left|x-y\right|<\delta\Rightarrow\left|\frac{1}{x}-\frac{1}{y}\right|<\varepsilon\right)	真	点ごとには連続（δ が x による）
+13	連続	\forall\varepsilon>0\,\exists\delta>0\,\forall x\in\mathbb R\left(\left|x\right|<\delta\Rightarrow\left|\left\lfloor x\right\rfloor\right|<\varepsilon\right)	偽	ε = 1/2。x < 0 で −1
+14	連続	\exists L>0\,\forall x\in\left[-1,1\right]\,\forall y\in\left[-1,1\right]\left(\left|x^2-y^2\right|\le L\left|x-y\right|\right)	真	L = 2
+15	連続	\exists L>0\,\forall x\in\left[0,1\right]\,\forall y\in\left[0,1\right]\left(\left|\sqrt{x}-\sqrt{y}\right|\le L\left|x-y\right|\right)	偽	y = 0 で 1/√x ≤ L が破れる
+16	数列	\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\left(\left|\frac{n+1}{n}-1\right|<\varepsilon\right)	真	N > 1/ε
+17	数列	\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\left(\left|\left(-1\right)^n-1\right|<\varepsilon\right)	偽	奇数の n で 2
+18	数列	\forall n\ge100\left(\left|\frac{1}{n}\right|<\frac{1}{50}\right)	真	1/100 < 1/50
+19	数列	\forall n\ge50\left(\left|\frac{1}{n}\right|<\frac{1}{50}\right)	偽	n = 50 で等しい
+20	数列	\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\,\forall m\ge N\left(\left|\frac{1}{n}-\frac{1}{m}\right|<\varepsilon\right)	真	コーシー列。N > 2/ε
+21	数列	\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\left(\left|\ln\left(n+1\right)-\ln n\right|<\varepsilon\right)	真	隣の差は 0 に近づく（コーシー列とは別）
+22	数列	\exists M>0\,\forall n\in\mathbb N\left(n\sin n\le M\right)	偽	有界でない
+23	関数の列	\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\,\forall x\in\left[0,1\right]\left(\left|x^n\left(1-x\right)\right|<\varepsilon\right)	真	最大は (n/(n+1))ⁿ/(n+1)
+24	関数の列	\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\,\forall x\in\left[0,1\right)\left(\left|x^n\right|<\varepsilon\right)	偽	x → 1 で 1（一様でない）
+25	関数の列	\forall x\in\left[0,1\right)\,\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\left(\left|x^n\right|<\varepsilon\right)	真	点ごとには 0 に近づく
+26	関数の列	\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\,\forall x\in\mathbb R\left(\left|\frac{\sin\left(nx\right)}{n}\right|<\varepsilon\right)	真	N > 1/ε
+27	上限	\forall x\in\left[0,1\right)\left(x<1\right)	真	1 は上界
+28	上限	\exists x\in\left[0,1\right)\,\forall y\in\left[0,1\right)\left(y\le x\right)	偽	最大の元は無い
+29	上限	\forall\varepsilon>0\,\exists x\in\left[0,1\right)\left(x>1-\varepsilon\right)	真	x = max(0, 1−ε/2)
+30	上限	\forall\varepsilon>0\,\exists x\in\left[0,1\right)\left(x>2-\varepsilon\right)	偽	ε = 1/2
+31	不等式	\forall x\in\mathbb R\left(x^2-2x+2>0\right)	真	(x−1)²+1
+32	不等式	\forall x\in\mathbb R\left(x^2-2x+1>0\right)	偽	x = 1 で 0
+33	不等式	\forall x\in\mathbb R\,\forall y\in\mathbb R\left(x^2+y^2\ge2xy\right)	真	(x−y)² ≥ 0
+34	不等式	\forall x\in\mathbb R\,\forall y\in\mathbb R\left(x^2+y^2\ge3xy\right)	偽	x = y = 1
+35	不等式	\forall x\in\mathbb R\left(e^x\ge1+x\right)	真	x = 0 で接する
+36	不等式	\forall x\in\left[0,\pi\right]\left(\sin x\ge\frac{x}{2}\right)	偽	x = π
+37	不等式	\forall x>0\,\forall y>0\left(\frac{x+y}{2}\ge\sqrt{xy}\right)	真	相加・相乗
+38	不等式	\forall x\in\mathbb R\left(\left|x\right|<1\Rightarrow x^2<\left|x\right|\right)	偽	x = 0
+39	順番	\forall x\in\mathbb R\,\exists y\in\mathbb R\left(x+y=0\right)	真	y = −x
+40	順番	\exists y\in\mathbb R\,\forall x\in\mathbb R\left(x+y=0\right)	偽	順番を入れ替えた文
+41	順番	\forall x\in\mathbb R\,\exists y\in\mathbb R\left(xy=1\right)	偽	x = 0
+42	順番	\exists!x\in\mathbb R\left(x^3=8\right)	真	x = 2
+43	順番	\exists!x\in\mathbb R\left(x^2=4\right)	偽	2 と −2
+44	順番	\forall x\in\mathbb Q\,\exists y\in\mathbb Z\left(y>x\right)	真	切り上げ + 1
+45	位相	\forall a\in\left(0,1\right)\,\exists r>0\,\forall x\in\mathbb R\left(\left|x-a\right|<r\Rightarrow x\in\left(0,1\right)\right)	真	開集合。r = min(a, 1−a)
+46	位相	\forall a\in\left[0,1\right)\,\exists r>0\,\forall x\in\mathbb R\left(\left|x-a\right|<r\Rightarrow x\in\left[0,1\right)\right)	偽	a = 0
+47	位相	\forall x\in\mathbb R\,\forall\varepsilon>0\,\exists q\in\mathbb Q\left(\left|x-q\right|<\varepsilon\right)	真	稠密
+48	位相	\forall x\in\mathbb R\,\forall\varepsilon>0\,\exists k\in\mathbb Z\left(\left|x-k\right|<\varepsilon\right)	偽	x = 1/2、ε = 1/4
+49	位相	\forall p\in\mathbb R^2\left(\left\|p\right\|<1\Rightarrow\exists r>0\,\forall q\in\mathbb R^2\left(\left\|q-p\right\|<r\Rightarrow\left\|q\right\|<1\right)\right)	真	r = 1−‖p‖
+50	位相	\forall x\in\mathbb R\,\forall y\in\mathbb R\left(\left|x-y\right|\le\left|x\right|+\left|y\right|\right)	真	三角不等式
+51	集合	A=\left\{1,2,3\right\};;\forall x\in A\left(x\le3\right)	真	全部見る
+52	集合	A=\left\{1,2,3\right\};;\forall x\in A\,\exists y\in A\left(x<y\right)	偽	x = 3
+53	集合	A=\left\{1,2,3,4\right\};;\exists x\in A\,\forall y\in A\left(x\le y\right)	真	x = 1
+54	集合	A=\left\{1,2,3,4\right\};;\exists x\in A\,\exists y\in A\left(x\ne y\land x+y=8\right)	偽	4+4 だけ
+55	集合	\forall X\in\mathcal P\left(\left\{1,2,3\right\}\right)\left(X\subseteq\left\{1,2,3\right\}\right)	真	8 個
+56	集合	\forall X\in\mathcal P\left(\left\{1,2\right\}\right)\left(1\in X\lor2\in X\right)	偽	空集合
+57	集合	\forall x\in\varnothing\left(x\ne x\right)	真	空の範囲
+58	集合	\exists x\in\varnothing\left(x=x\right)	偽	空の範囲
+59	整数	\forall n\in\mathbb Z\left(2\mid n\left(n+1\right)\right)	真	余りで 2 通り
+60	整数	\forall n\in\mathbb N\left(n^2+n+41\in\mathbb P\right)	偽	n = 40 で 41²
+61	整数	\exists a\in\mathbb Z\,\exists b\in\mathbb Z\left(6a+10b=2\right)	真	2·6 − 10
+62	整数	\exists a\in\mathbb Z\,\exists b\in\mathbb Z\left(6a+10b=3\right)	偽	偶数だけ
+63	整数	\forall n\in\mathbb N\left(3\mid n^3-n\right)	真	余りで 3 通り
+64	整数	\forall n\in\mathbb N\left(4\mid n^2-n\right)	偽	n = 2
+65	代数	G=\left\{0,1,2,3,4,5\right\};;\forall a\in G\,\exists b\in G\left(\operatorname{mod}\left(a+b,6\right)=0\right)	真	和の逆元
+66	代数	G=\left\{1,2,3,4,5\right\};;\forall a\in G\,\exists b\in G\left(\operatorname{mod}\left(ab,6\right)=1\right)	偽	a = 2
+67	代数	G=\left\{1,2,3,4\right\};;\forall a\in G\,\exists b\in G\left(\operatorname{mod}\left(ab,5\right)=1\right)	真	素数を法とする積
+68	代数	\forall a\in\mathbb Z\,\forall b\in\mathbb Z\,\forall c\in\mathbb Z\left(\left(a-b\right)-c=a-\left(b-c\right)\right)	偽	c = 1
+69	代数	\forall a\in\mathbb R\,\forall b\in\mathbb R\left(\left(a+b\right)^2=a^2+2ab+b^2\right)	真	式の一致
+70	代数	\forall a\in\mathbb R\,\forall b\in\mathbb R\left(\left(a+b\right)^2=a^2+b^2\right)	偽	a = b = 1
+71	線形	f\left(x\right)=3x;;\forall x\in\mathbb R\,\forall y\in\mathbb R\left(f\left(x+y\right)=f\left(x\right)+f\left(y\right)\right)	真	加法的
+72	線形	f\left(x\right)=3x+1;;\forall x\in\mathbb R\,\forall y\in\mathbb R\left(f\left(x+y\right)=f\left(x\right)+f\left(y\right)\right)	偽	x = y = 0
+73	線形	\forall x\in\mathbb R\,\forall y\in\mathbb R\left(2x+3y=0\land x-y=0\Rightarrow x=0\land y=0\right)	真	一次独立
+74	線形	\forall x\in\mathbb R\,\forall y\in\mathbb R\left(2x+4y=0\land x+2y=0\Rightarrow x=0\land y=0\right)	偽	(2, −1)
+75	写像	f\left(x\right)=x^3;;\forall x\in\mathbb R\,\forall y\in\mathbb R\left(f\left(x\right)=f\left(y\right)\Rightarrow x=y\right)	真	単射
+76	写像	f\left(x\right)=x^2;;\forall x\in\mathbb R\,\forall y\in\mathbb R\left(f\left(x\right)=f\left(y\right)\Rightarrow x=y\right)	偽	1 と −1
+77	写像	f\left(x\right)=x^3-x;;\forall y\in\mathbb R\,\exists x\in\mathbb R\left(f\left(x\right)=y\right)	真	全射
+78	写像	f\left(x\right)=e^x;;\forall y\in\mathbb R\,\exists x\in\mathbb R\left(f\left(x\right)=y\right)	偽	y = 0
+79	確率	p=0.3;;\forall k\in\left\{0,1,2,3\right\}\left(\binom{3}{k}p^k\left(1-p\right)^{3-k}\le\frac{1}{2}\right)	真	最大は k = 1 の 0.441
+80	確率	p=0.2;;\forall k\in\left\{0,1,2,3\right\}\left(\binom{3}{k}p^k\left(1-p\right)^{3-k}\le\frac{1}{2}\right)	偽	k = 0 で 0.512
