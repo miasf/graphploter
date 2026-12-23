@@ -1,0 +1,272 @@
+//! $\{0,1\}^n$ の元に付けた 1 つの文字を、成分に開く（文書 32 の BA1）。
+//!
+//! `@sumset(v; v∈⦃0,1⦄^(3)) (-1)^(f(v)+v_1)` → `@sumset((v_1,v_2,v_3); (v_1,v_2,v_3)∈⦃0,1⦄^(3)) (-1)^(f(v_1,v_2,v_3)+v_1)`。
+//!
+//! - 文字を束縛する書き方は 3 つ: Σ・Π の添字、集合 `⦃v∣v∈S^(n)∧…⦄`、`@forall(v∈S^(n))`。S は書き並べた有限集合
+//! - n は数か、整数のスライダー（使ったスライダーに数える）
+//! - 関数の引数の中の式 `f(v⊕e_1)` は、成分ごとの式を引数に並べる。その中の `e_1` は基本ベクトル
+//! - 番号が文字の `v_(i)`・`e_(i)` は、番号ごとの場合分けにする
+
+use super::rewrite::brackets;
+use super::Names;
+use crate::eval::Params;
+use crate::parser::{tokenize, Rel, Tok, Token};
+
+/// 開く文字 1 つ
+struct Vector {
+    name: String,
+    n: usize,
+}
+
+struct Scan {
+    chars: Vec<char>,
+    toks: Vec<Token>,
+    close: Vec<usize>,
+}
+
+impl Scan {
+    fn new(src: &str) -> Option<Scan> {
+        let toks = tokenize(src).ok()?;
+        let close = brackets(&toks)?;
+        Some(Scan { chars: src.chars().collect(), toks, close })
+    }
+
+    fn text(&self, a: usize, b: usize) -> String {
+        self.chars[self.toks[a].pos..self.toks[b].pos].iter().collect()
+    }
+
+    fn tok(&self, k: usize) -> Option<&Tok> {
+        self.toks.get(k).map(|t| &t.tok)
+    }
+
+    /// 字句 `k` を囲む、いちばん内側の開き括弧
+    fn around(&self, k: usize) -> Option<usize> {
+        (0..k).rev().find(|&o| self.close[o] > k)
+    }
+}
+
+/// `v∈⦃0,1⦄^(n)` の n（`at` は ∈ の字句）と、その後ろの字句
+fn power(s: &Scan, at: usize, params: &Params) -> Option<(usize, usize)> {
+    if s.tok(at) != Some(&Tok::Sym('∈')) || s.tok(at + 1) != Some(&Tok::Sym('⦃')) {
+        return None;
+    }
+    let end = s.close[at + 1];
+    if (at + 2..end).any(|k| s.tok(k) == Some(&Tok::Sym('∣'))) || s.tok(end + 1) != Some(&Tok::Caret) || s.tok(end + 2) != Some(&Tok::LParen) || s.tok(end + 4) != Some(&Tok::RParen) {
+        return None;
+    }
+    let n = match s.tok(end + 3)? {
+        Tok::Num(n) => *n,
+        Tok::Var(v) => {
+            let n = params.get(v)?.re;
+            crate::expand::note_params(std::slice::from_ref(v));
+            n
+        }
+        _ => return None,
+    };
+    (n.fract() == 0.0 && (1.0..=64.0).contains(&n)).then_some((n as usize, end + 5))
+}
+
+/// 行の中の、いちばん左の束縛（文字・範囲の始まりと終わりの字句・∈ の後ろの字句）
+fn find(s: &Scan, params: &Params) -> Option<(Vector, usize, usize)> {
+    let end = s.toks.len() - 1;
+    for k in 1..end {
+        let Some(Tok::Var(v)) = s.tok(k) else { continue };
+        let Some((n, _)) = power(s, k + 1, params) else { continue };
+        let Some(open) = s.around(k) else { continue };
+        let op = open.checked_sub(1).and_then(|o| s.tok(o));
+        let vector = || Vector { name: v.clone(), n };
+        // Σ・Π の添字と、∀・∃: 中身は、囲む括弧の終わりまで
+        let binder = matches!(op, Some(Tok::Op(o)) if matches!(o.as_str(), "sumset" | "prodset") && s.tok(open + 1) == Some(&Tok::Var(v.clone())) && s.tok(open + 2) == Some(&Tok::Semi) || matches!(o.as_str(), "forall" | "exists" | "unique") && open + 1 == k);
+        if binder {
+            let stop = s.around(open - 1).map_or(end, |o| s.close[o]);
+            // 同じ文字を束縛し直す所まで
+            let again = (s.close[open] + 1..stop).find(|&i| matches!(s.tok(i), Some(Tok::Op(o)) if matches!(o.as_str(), "sumset" | "prodset" | "forall" | "exists" | "unique")) && s.tok(i + 2) == Some(&Tok::Var(v.clone())));
+            return Some((vector(), open + 1, again.unwrap_or(stop)));
+        }
+        // ⦃v∣…⦄（条件の並びが括弧の中にあってもよい）
+        let set = (0..k).rev().find(|&o| s.close[o] > k && s.tok(o) == Some(&Tok::Sym('⦃')) && s.tok(o + 1) == Some(&Tok::Var(v.clone())) && s.tok(o + 2) == Some(&Tok::Sym('∣')));
+        if let Some(o) = set {
+            return Some((vector(), o + 1, s.close[o]));
+        }
+    }
+    None
+}
+
+/// 成分の名前（計算エンジンの文）。w_2 などは座標の名前なので避ける
+fn component(v: &str, k: usize) -> String {
+    let base = if v == "w" { "omega" } else { v };
+    let written = crate::views::written(base);
+    format!("{written}_{k}")
+}
+
+/// 番号 `index` の文で場合分けした値
+fn chosen(index: &str, values: &[String]) -> String {
+    let cases: Vec<String> = values.iter().enumerate().map(|(k, v)| format!("{v},{index}={}", k + 1)).collect();
+    format!("@cases({})", cases.join(";"))
+}
+
+/// `a..b` の字句の文を、文字を開いて作る。`part` があれば、その番号の成分だけ
+fn open_range(s: &Scan, a: usize, b: usize, v: &Vector, part: Option<usize>, names: &Names) -> String {
+    let mut out = String::new();
+    let mut k = a;
+    while k < b {
+        let index = |k: usize| (s.tok(k + 1) == Some(&Tok::Sub) && s.tok(k + 2) == Some(&Tok::LParen)).then(|| s.close[k + 2]);
+        match s.tok(k) {
+            Some(Tok::Var(n)) if *n == v.name => {
+                if let Some(end) = index(k) {
+                    // v_(i)
+                    let i = open_range(s, k + 3, end, v, None, names);
+                    let all: Vec<String> = (1..=v.n).map(|j| component(&v.name, j)).collect();
+                    out += &match i.trim().parse::<usize>() {
+                        Ok(j) if (1..=v.n).contains(&j) => component(&v.name, j),
+                        _ => chosen(i.trim(), &all),
+                    };
+                    k = end + 1;
+                    continue;
+                }
+                match part {
+                    Some(j) => out += &component(&v.name, j),
+                    None => {
+                        let all: Vec<String> = (1..=v.n).map(|j| component(&v.name, j)).collect();
+                        out += &format!("({})", all.join(","));
+                    }
+                }
+                k += 1;
+            }
+            // 基本ベクトル e_1・e_(i)
+            Some(Tok::Var(n)) if part.is_some() && basis(n).is_some() => {
+                out += if basis(n) == part { "1" } else { "0" };
+                k += 1;
+            }
+            Some(Tok::Var(n)) if n == BASIS && part.is_some() && index(k).is_some() => {
+                let end = index(k).unwrap_or(k);
+                let i = open_range(s, k + 3, end, v, None, names);
+                out += &format!("@cases(1,{0}={1};0,{0}≠{1})", i.trim(), part.unwrap_or(0));
+                k = end + 1;
+            }
+            // 関数の引数: 文字か基本ベクトルを含む引数を、成分ごとに並べる
+            Some(Tok::Var(f)) if s.tok(k + 1) == Some(&Tok::LParen) && *f != v.name && names.functions.contains_key(f) => {
+                let close = s.close[k + 1];
+                out += &s.text(k, k + 2);
+                let mut from = k + 2;
+                let mut args = Vec::new();
+                let mut i = from;
+                while i <= close {
+                    if i == close || s.tok(i) == Some(&Tok::Comma) {
+                        if mentions(s, from, i, v) {
+                            args.extend((1..=v.n).map(|j| open_range(s, from, i, v, Some(j), names)));
+                        } else {
+                            args.push(open_range(s, from, i, v, None, names));
+                        }
+                        from = i + 1;
+                    }
+                    i = if s.close[i] > i { s.close[i] + 1 } else { i + 1 };
+                }
+                out += &args.join(",");
+                out += &s.text(close, close + 1);
+                k = close + 1;
+            }
+            _ => {
+                out += &s.text(k, k + 1);
+                k += 1;
+            }
+        }
+    }
+    out
+}
+
+/// 基本ベクトルの仮の名前（字句は e を数と読むので、先に替える）
+const BASIS: &str = "basisvector";
+
+/// 文の中の `e_1`・`e_(i)` を [`BASIS`] に
+fn named_basis(source: &str) -> String {
+    let mut out = String::new();
+    let mut before = ' ';
+    let mut rest = source;
+    while let Some(c) = rest.chars().next() {
+        if c == 'e' && rest[1..].starts_with('_') && !before.is_alphanumeric() && before != '{' && before != '_' {
+            out += &format!("{{{BASIS}}}");
+        } else {
+            out.push(c);
+        }
+        before = c;
+        rest = &rest[c.len_utf8()..];
+    }
+    out
+}
+
+/// `e_1` → 1
+fn basis(name: &str) -> Option<usize> {
+    name.strip_prefix(BASIS).and_then(|d| d.parse().ok()).filter(|k| *k > 0)
+}
+
+/// 引数が、文字の全体（番号の付かない v）を使うか
+fn mentions(s: &Scan, a: usize, b: usize, v: &Vector) -> bool {
+    (a..b).any(|k| matches!(s.tok(k), Some(Tok::Var(n)) if *n == v.name) && s.tok(k + 1) != Some(&Tok::Sub))
+}
+
+/// 行の中の文字を全部開く（無ければ None）
+pub(super) fn open(source: &str, names: &Names, params: &Params) -> Option<String> {
+    if !source.contains("⦄^(") {
+        return None;
+    }
+    // 束縛する文字が無ければ、名前は替えない
+    let text = named_basis(source);
+    find(&Scan::new(&text)?, params)?;
+    let mut out: Option<String> = Some(text);
+    for _ in 0..16 {
+        let text = out.as_deref().unwrap_or(source);
+        let s = Scan::new(text)?;
+        let Some((v, a, b)) = find(&s, params) else { break };
+        let next = s.text(0, a) + &open_range(&s, a, b, &v, None, names) + &s.text(b, s.toks.len() - 1);
+        out = Some(next);
+    }
+    out
+}
+
+/// 組の範囲 `(x,y)∈⦃0,1⦄^(n)` の指数のスライダーを、今の値にする（無ければ None）
+pub(super) fn exponents(source: &str, params: &Params) -> Option<String> {
+    if !source.contains("⦄^(") {
+        return None;
+    }
+    let s = Scan::new(source)?;
+    for k in 0..s.toks.len() {
+        if let (Some(_), Some(Tok::Var(n))) = (power(&s, k, params), s.close.get(k + 1).and_then(|e| s.tok(e + 3))) {
+            let at = s.close[k + 1] + 3;
+            let value = params.get(n)?.re;
+            let text = s.text(0, at) + &format!("{value}") + &s.text(at + 1, s.toks.len() - 1);
+            return Some(exponents(&text, params).unwrap_or(text));
+        }
+    }
+    None
+}
+
+/// 矢印の書き方 `f: \{0,1\}^n → \{0,1\}, (x,y) ↦ 式`（latex.ts は `@arrow f=⦃(x,y,w)∣((x,y,w)∈⦃0,1⦄^(2)×⦃0,1⦄)∧(w=式)⦄` を送る。n ≥ 2）を、
+/// 関数の定義 `f(x,y)=式`（引数と値は 0・1 だけ）に。ほかの写像は None
+pub(super) fn arrow(source: &str) -> Option<String> {
+    let body = crate::expand::arrow_body(source)?;
+    if !body.contains("⦄^(") {
+        return None;
+    }
+    let s = Scan::new(body)?;
+    let bits = |k: usize| s.tok(k) == Some(&Tok::Sym('⦃')) && s.tok(k + 1) == Some(&Tok::Num(0.0)) && s.tok(k + 2) == Some(&Tok::Comma) && s.tok(k + 3) == Some(&Tok::Num(1.0)) && s.tok(k + 4) == Some(&Tok::Sym('⦄'));
+    let (Some(Tok::Var(_)), Some(Tok::Rel(Rel::Eq)), Some(Tok::Sym('⦃')), Some(Tok::LParen)) = (s.tok(0), s.tok(1), s.tok(2), s.tok(3)) else { return None };
+    let close = s.close[3];
+    let vars: Vec<String> = (4..close).step_by(2).map(|k| if let Some(Tok::Var(v)) = s.tok(k) { Some(v.clone()) } else { None }).collect::<Option<_>>()?;
+    let (out, args) = vars.split_last()?;
+    let member = (close..s.toks.len()).find(|&k| s.tok(k) == Some(&Tok::Sym('∈')))?;
+    let (n, after) = power(&s, member, &Params::new())?;
+    if n != args.len() || !bits(member + 1) || s.tok(after) != Some(&Tok::Cross) || !bits(after + 1) {
+        return None;
+    }
+    // ∧ ( w = 式 )
+    let at = (after..s.toks.len()).find(|&k| s.tok(k) == Some(&Tok::Sym('∧')))? + 1;
+    if s.tok(at) != Some(&Tok::LParen) || s.tok(at + 1) != Some(&Tok::Var(out.clone())) || s.tok(at + 2) != Some(&Tok::Rel(Rel::Eq)) {
+        return None;
+    }
+    let value = s.text(at + 3, s.close[at]);
+    let written: Vec<String> = args.iter().map(|a| crate::views::written(a)).collect();
+    // 引数が 0・1 でなければ値なし: 1 ∨ (x ⊕ y ⊕ …) は、値があればいつも 1
+    let guard = written.iter().skip(1).fold(written[0].clone(), |e, v| format!("@bxor({e},{v})"));
+    Some(format!("{}({})=@band({},@bor(1,{guard}))", s.text(0, 1), written.join(","), value.trim()))
+}

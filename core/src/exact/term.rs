@@ -873,6 +873,11 @@ fn call_rules(f: Func, a: &[Term]) -> Option<Term> {
             let n = int_arg(&one(a)?)?;
             num::is_prime_certain(&n).map(|p| Term::int(p as i64))
         }
+        // 値としての ∧・∨・⊕・¬（文書 32 の BA1）: 0・1 の数だけ
+        f if crate::value_logic::is_op(f) => {
+            let bits: Option<Vec<bool>> = a.iter().map(|t| t.as_rat().and_then(|q| if q.is_zero() { Some(false) } else { (*q == Rat::ONE).then_some(true) })).collect();
+            crate::value_logic::apply(f, &bits?).map(|v| Term::int(v as i64))
+        }
         Func::Mod if a.len() == 2 => {
             // mod(a, b) = a − b⌊a/b⌋（今の道と同じ: 結果は b と同じ符号）
             let (x, y) = (a[0].as_rat()?, a[1].as_rat()?);

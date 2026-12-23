@@ -1,0 +1,97 @@
+//! 条件に座標の入った $\max\{t\in[0,1]\mid T(x,t)\le y\}$・$\sup$・$\min$・$\inf$ を、点ごとの値の式にする（文書 32 の BA1）。
+//! 前は、座標 y があると誤り、座標 x だと集合の点の変数と取り違えて、黙って違う値になった。
+//!
+//! - 動く範囲が有限集合なら、大きい順に条件を見る場合分け（正確）
+//! - 閉区間なら、等分した点で条件に合ういちばん大きい所を見つけ、隣の点との間を二分法で詰める命令（`crate::sweep` の [`crate::sweep::LAST`]）
+//! - 条件は、不等式（有限集合なら等式・割り切るも）を「かつ」でつないだものだけ
+
+use crate::expand::Expander;
+use crate::functions::Func;
+use crate::parser::{Expr, Formula, Rel, SetE};
+
+/// 閉区間を等分する数
+const STEPS: f64 = 64.0;
+
+impl Expander<'_> {
+    /// `@maxof(S)` などの S の条件に、スライダーでない文字（座標・関数の引数）があれば、点ごとの値の式。無ければ None
+    pub(crate) fn pointwise_extent(&mut self, op: &str, args: &[Expr]) -> Result<Option<Expr>, String> {
+        let [Expr::Cond(f)] = args else { return Ok(None) };
+        let Formula::Set(SetE::Builder { point: Expr::Var(t), cond }) = &**f else { return Ok(None) };
+        let mut free = Vec::new();
+        f.collect_vars(&mut free);
+        if free.iter().all(|v| self.params.contains_key(v)) {
+            return Ok(None);
+        }
+        let up = matches!(op, "supof" | "maxof");
+        let attained = matches!(op, "maxof" | "minof");
+        let usage = || Err("座標の入った条件の max・min・sup・inf は、{t ∈ [0, 1] ∣ 不等式} か {t ∈ 有限集合 ∣ 条件} の形で書いてください".to_string());
+        let mut parts = Vec::new();
+        crate::relation::conjuncts(cond, &mut parts);
+        let Some(at) = parts.iter().position(|p| matches!(p, Formula::In(Expr::Var(v), _) if v == t)) else { return usage() };
+        let Formula::In(_, base) = parts.remove(at) else { return usage() };
+        // 条件ごとの「0 以上なら成り立つ」余裕と、端を含まないか
+        let mut margins: Vec<(Expr, bool)> = Vec::new();
+        let mut equal = false;
+        for p in &parts {
+            let Formula::Chain(c) = p else { return usage() };
+            for (k, r) in c.rels.iter().enumerate() {
+                let (a, b) = (self.scalar(&c.exprs[k])?, self.scalar(&c.exprs[k + 1])?);
+                let sub = crate::diff::sub;
+                margins.push(match r {
+                    Rel::Le => (sub(b, a), false),
+                    Rel::Lt => (sub(b, a), true),
+                    Rel::Ge => (sub(a, b), false),
+                    Rel::Gt => (sub(a, b), true),
+                    Rel::Eq => {
+                        equal = true;
+                        (sub(Expr::Num(1e-9), Expr::Call(Func::Abs, vec![sub(a, b)])), false)
+                    }
+                });
+            }
+        }
+        let put = |e: &Expr, v: Expr| e.substitute(&|n: &str| (n == t).then(|| v.clone()));
+        let finite = match &base {
+            SetE::Finite(_) | SetE::Named(_) => crate::relation::enumerate(&base, self.params).or_else(|| super::finite::listed(&base, self.params)),
+            _ => None,
+        };
+        if let Some(items) = finite {
+            let mut values: Vec<f64> = items.iter().filter(|p| p.len() == 1).map(|p| p[0]).collect();
+            values.sort_by(f64::total_cmp);
+            if up {
+                values.reverse();
+            }
+            if margins.len() > 50 {
+                return usage();
+            }
+            let strict: u64 = margins.iter().enumerate().map(|(k, m)| u64::from(m.1) << k).sum();
+            let mut cases = Vec::new();
+            for v in values {
+                cases.push(Expr::Num(margins.len() as f64));
+                cases.push(Expr::Num(strict as f64));
+                cases.extend(margins.iter().map(|m| put(&m.0, Expr::Num(v))));
+                cases.push(Expr::Num(v));
+            }
+            return Ok(Some(if cases.is_empty() { Expr::Num(f64::NAN) } else { Expr::Call(Func::Piece, cases) }));
+        }
+        let SetE::Interval { lo, hi, lo_open, hi_open } = &base else { return usage() };
+        if equal || margins.is_empty() {
+            return usage();
+        }
+        if attained && (margins.iter().any(|m| m.1) || if up { *hi_open } else { *lo_open }) {
+            return Err("端を含まない条件（<）では最大・最小の元が無いことがあります。sup・inf を使うか、≤ で書いてください".into());
+        }
+        let ends = crate::expand::numbers(&[self.scalar(lo)?, self.scalar(hi)?], self.params);
+        let Some([lo, hi]) = ends.as_deref().filter(|v| v.iter().all(|x| x.is_finite()) && v[0] < v[1]) else { return usage() };
+        crate::expand::note_params(&free.iter().filter(|v| self.params.contains_key(*v)).cloned().collect::<Vec<_>>());
+        // 余裕の全部が 0 以上 ⇔ max(−余裕) ≤ 0。下の端は、t の向きを逆にして上の端として求める
+        let body = margins.into_iter().map(|m| crate::diff::neg(m.0)).reduce(|a, b| Expr::Call(Func::Max, vec![a, b])).unwrap_or(Expr::Num(0.0));
+        crate::expand::add_note("max・min の端は、64 等分の点から二分法で詰めた値");
+        let last = |body: Expr, lo: f64, hi: f64| Expr::Binder {
+            op: crate::sweep::OP.into(),
+            var: t.clone(),
+            args: vec![Expr::Num(lo), Expr::Num(hi), Expr::Num(STEPS), Expr::Num(crate::sweep::LAST)],
+            body: Box::new(body),
+        };
+        Ok(Some(if up { last(body, *lo, *hi) } else { crate::diff::neg(last(put(&body, crate::diff::neg(Expr::Var(t.clone()))), -hi, -lo)) }))
+    }
+}

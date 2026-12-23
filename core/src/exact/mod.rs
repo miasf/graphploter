@@ -259,6 +259,9 @@ pub fn evaluate(source: &str, params: &Params) -> Report {
 
 /// [`evaluate`] の仕事の量の上限を決めた版
 pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
+    // 値としての ∧・∨・⊕・¬（文書 32 の BA1）は、描く道と同じ書き直しをしてから読む
+    let opened = crate::value_logic::row(source, params).ok().flatten();
+    let source = opened.as_deref().unwrap_or(source);
     if let Some(rep) = sequential::report(source, params, work_limit) {
         return rep;
     }

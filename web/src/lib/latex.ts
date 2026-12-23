@@ -2952,6 +2952,12 @@ class Converter {
           else if (t2 === '^') hi = this.arg()
         }
         const m = lo?.match(/^\s*([A-Za-z]\w*)\s*=(.+)$/)
+        // 値の XOR を集合の上で足す \bigoplus_{b\in\{0,1\}^2}・\bigoplus_{S\subseteq A}（文書 32 の BA1）→ @bigoplus(b; 条件)
+        const over = name === 'bigoplus' && !m && hi === null ? lo?.match(/^\s*(\([^)]*\)|[A-Za-z]\w*)\s*[∈⊆⊂⊊]/) ?? lo?.match(/^\s*∅\s*≠\s*([A-Za-z]\w*)\s*[⊆⊂⊊]/) : null
+        if (over && lo !== null) {
+          this.out += ` @bigoplus(${over[1]}; ${lo.trim()}) `
+          return
+        }
         if (!m || hi === null || hi.trim() === '') throw new LatexError(`${sym} の下と上に、i=1 と 3 のように添字の範囲を書いてください`)
         this.out += ` @${name}(${m[1]},${m[2].trim()},${hi.trim()}) `
         return
@@ -3481,7 +3487,9 @@ class Converter {
     if (domain.length > 2 || (domain.length === 2 && domain[1].length === 0)) {
       throw new LatexError('所属付きの集合は {x∈A | 条件} の形で書いてください')
     }
-    const predicate = domain.length === 1 ? cond : `(${point}∈${new Converter(domain[1]).run()})∧(${cond})`
+    // 所属の右の波括弧の並びは、保存した行でも集合（(x,y)\in\{0,1\}^2 を、開いた区間の冪 (0,1)^(2) と読まない。文書 32 の BA1）
+    const member = () => new Converter(['\\in', ...domain[1]]).run().replace(/^∈\s*/, '')
+    const predicate = domain.length === 1 ? cond : `(${point}∈${member()})∧(${cond})`
     this.out += ` ⦃${point}∣${predicate}⦄`
     this.i = close + (end === '\\right' ? 2 : 1)
     // 補集合 {…}^{c}・{…}^{\complement}
@@ -3748,7 +3756,8 @@ function jacobian(a: string, b: string): string | null {
  * d/dx → "@diff(x) "、d²/dx² → "@diff(x,2) "、∂²/∂x∂y → "@diff(x) @diff(y) "、df/dx → "@diff(x) f"
  */
 function derivative(a: string, b: string): string | null {
-  const num = a.replace(/\s+/g, '').match(/^(d|∂)(?:\^\((\d+)\))?([A-Za-z]\w*)?$/)
+  // 引数を書いた \frac{\partial f(x,y)}{\partial x} も（文書 32 の BA1）
+  const num = a.replace(/\s+/g, '').match(/^(d|∂)(?:\^\((\d+)\))?([A-Za-z]\w*(?:\([^()=]*\))?)?$/)
   if (!num) return null
   const den = b.replace(/\s+/g, '')
   const parts = [...den.matchAll(/(d|∂)([A-Za-z]\w*?)(?:\^\((\d+)\))?(?=d|∂|$)/g)]
@@ -8717,6 +8726,7 @@ function arrowRow(latex: string): string | null {
 const LINEAR_LHS = /^\s*(?:\\(vec|mathbf|boldsymbol)\s*(?:\{\s*([A-Za-z])\s*\}|([A-Za-z]))|(?:\\left\s*)?\(\s*x\s*,\s*y\s*(,\s*z\s*)?(?:\\right\s*)?\))\s*\\mapsto(.*)$/s
 
 /** 平面の写像の行: (名前とコロン) と、2 つの文字の組、\mapsto、右辺 */
+const LONG_MAP = /^\s*(?:([A-Za-z])\s*(?:\\colon|:|=)\s*)?(?:\\left\s*)?\(\s*((?:[A-Za-z]|\\[A-Za-z]+)(?:\s*,\s*(?:[A-Za-z]|\\[A-Za-z]+)){2,})\s*(?:\\right\s*)?\)\s*\\mapsto(.*)$/s
 const PLANE_MAP = /^\s*(?:([A-Za-z])\s*(?:\\colon|:)\s*)?(?:\\left\s*)?\(\s*([A-Za-z]|\\[A-Za-z]+)\s*,\s*([A-Za-z]|\\[A-Za-z]+)\s*(?:\\right\s*)?\)\s*\\mapsto(.*)$/s
 /** 組だけの右辺（(x,y) そのもの・行列 × (x,y)・大きさの違う組）は、線形写像の行が読む（誤りの文も） */
 const LINEAR_TAIL = /(?:\\left\s*)?\(\s*x\s*,\s*y\s*(?:,\s*z\s*)?(?:\\right\s*)?\)\s*$/
@@ -8726,6 +8736,14 @@ const LINEAR_TAIL = /(?:\\left\s*)?\(\s*x\s*,\s*y\s*(?:,\s*z\s*)?(?:\\right\s*)?
  * 名前つきの `F\colon(x,y)\mapsto(…)` → `F(x,y)=(…)`（文書 25 の FV14b。計算は core/src/views/image_pane.rs）。当てはまらなければ null
  */
 function planeMapRow(latex: string): string | null {
+  // 3 成分以上の写像（文書 32 の BA1）: 名前つきは関数の定義 G(a,b,c)=(b,c,a)。名前の無い 3 成分は、点ごとの矢印（ベクトル場。計算エンジンが読む）
+  const long = latex.match(LONG_MAP)
+  if (long && long[3].trim() !== '' && !/\\(?:to|rightarrow)(?![A-Za-z])/.test(latex)) {
+    const names = long[2].split(',').map((s) => s.trim())
+    if (long[1]) return convertLatex(`${long[1]}\\left(${names.join(',')}\\right)=${long[3]}`)
+    const linear = names.join('') === 'xyz' && LINEAR_TAIL.test(long[3]) && !/^\s*(?:\\left\s*)?\([^()]*\)\s*$/.test(long[3].replace(/\\right\s*/g, ''))
+    if (names.length === 3 && !linear && long[3].trim() !== '(x,y,z)') return `{mapping}((${names.map((s) => new Converter(tokenize(s)).run()).join(',')}),${new Converter(tokenize(long[3])).run()})`
+  }
   const m = latex.match(PLANE_MAP)
   if (!m || m[4].trim() === '') return null
   const [, name, a, b, rhs] = m

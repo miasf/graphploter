@@ -34,10 +34,36 @@ const SHOWN: &str = "panel.image";
 
 /// 名前の無い写像の行 `{mapping}((x,y),(…))`（`(x,y)↦(…)`）。本体には何も描かず、小窓を出すボタンを付ける
 pub fn row(row: &Row) -> Result<Shaped, String> {
+    if let Some(text) = space_map(row) {
+        return Ok(Shaped::Rewrite(text));
+    }
     let map = PlaneMap::read(row)?;
     let mut out = Scene::new(format!("写像 {}", map.label));
     out.actions.push(Action { label: "写した先を小窓に出す".into(), what: Act::Set(SHOWN.into(), "true".into()) });
     Ok(Shaped::Scene(out))
+}
+
+/// 3 成分の写像 `(a,b,c)↦(b,c,a)`（文書 32 の BA1。前は読めなかった）は、点 (x, y, z) から出る値の矢印（ベクトル場）として描く:
+/// 引数の文字を x, y, z に替えた組。値が組でなければ、3 変数の関数の式
+fn space_map(row: &Row) -> Option<String> {
+    let args = row.args();
+    let [vars, value] = args.as_slice() else { return None };
+    let names = super::split_args(vars.text.strip_prefix('(')?.strip_suffix(')')?)?;
+    if names.len() != 3 {
+        return None;
+    }
+    let toks = crate::parser::tokenize(&value.text).ok()?;
+    let chars: Vec<char> = value.text.chars().collect();
+    let mut out = String::new();
+    for w in toks.windows(2) {
+        let text: String = chars[w[0].pos..w[1].pos].iter().collect();
+        let at = if let crate::parser::Tok::Var(v) = &w[0].tok { names.iter().position(|n| super::unwritten(&n.text) == *v) } else { None };
+        out += &match at {
+            Some(k) => format!("{}{}", ["x", "y", "z"][k], &text[text.trim_end().len()..]),
+            None => text,
+        };
+    }
+    Some(out)
 }
 
 /// 頼みに答える

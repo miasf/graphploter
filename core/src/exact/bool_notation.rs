@@ -34,6 +34,8 @@ pub enum BExpr {
     Diff(String, Box<BExpr>),
     /// ほかの ⚙ の行で定義した関数（BL6）。`vars` はその定義の変数（名前で今の行の変数に対応させる）、`on` は真の組（ドントケアは 0）
     Defined { name: String, vars: Vec<String>, on: Vec<u16> },
+    /// 引数を書いた呼び出し `F(0, B, C)`（文書 32 の BA1）。`on` は真の組（引数の順）
+    Applied { name: String, on: Vec<u16>, args: Vec<BExpr> },
 }
 
 thread_local! {
@@ -90,6 +92,7 @@ fn resolve(f: BExpr, except: &[String]) -> Result<BExpr, String> {
         BExpr::Var(v) if !except.contains(&v) && defined(&v).is_some() => load_defined(&v)?,
         BExpr::Not(a) => BExpr::Not(Box::new(resolve(*a, except)?)),
         BExpr::Diff(x, a) => BExpr::Diff(x, Box::new(resolve(*a, except)?)),
+        BExpr::Applied { name, on, args } => BExpr::Applied { name, on, args: args.into_iter().map(|g| resolve(g, except)).collect::<Result<_, _>>()? },
         BExpr::And(v) => BExpr::And(v.into_iter().map(|g| resolve(g, except)).collect::<Result<_, _>>()?),
         BExpr::Or(v) => BExpr::Or(v.into_iter().map(|g| resolve(g, except)).collect::<Result<_, _>>()?),
         BExpr::Xor(a, b) => BExpr::Xor(Box::new(resolve(*a, except)?), Box::new(resolve(*b, except)?)),
@@ -269,8 +272,67 @@ impl P {
         Ok(out)
     }
 
+    /// 今の `(` の中の深さ 1 にカンマがあるか（`F(0, B, C)` は呼び出し、`F(A + B)` は積）
+    fn has_arguments(&self) -> bool {
+        let mut depth = 0i32;
+        for t in &self.toks[self.i.min(self.toks.len() - 1)..] {
+            match t.tok {
+                Tok::LParen => depth += 1,
+                Tok::RParen => depth -= 1,
+                Tok::Comma if depth == 1 => return true,
+                _ => {}
+            }
+            if depth == 0 {
+                return false;
+            }
+        }
+        false
+    }
+
+    /// ほかの ⚙ の行で定義した関数に、引数を入れたもの `F(0, B, C)`
+    fn applied(&mut self, name: String) -> Result<BExpr, String> {
+        let BExpr::Defined { vars, on, .. } = load_defined(&name)? else { return e(format!("{name} は関数ではありません")) };
+        self.expect(Tok::LParen, "(")?;
+        let mut args = vec![self.iff()?];
+        while *self.peek() == Tok::Comma {
+            self.next();
+            args.push(self.iff()?);
+        }
+        self.expect(Tok::RParen, "閉じ括弧 )")?;
+        if args.len() != vars.len() {
+            return e(format!("{name} の引数は {} 個です（{} 個あります）", vars.len(), args.len()));
+        }
+        Ok(BExpr::Applied { name, on, args })
+    }
+
     fn atom(&mut self) -> Result<BExpr, String> {
         match self.next() {
+            // ブール微分の短い書き方 D_A F・D_A D_B (ABC)（文書 32 の BA1。∂/∂A と同じ）
+            Tok::Var(d) if d == "D" && *self.peek() == Tok::Sub => {
+                self.next();
+                self.expect(Tok::LParen, "(")?;
+                let Tok::Var(v) = self.next() else { return e("D の下付きには変数を 1 つ書いてください") };
+                self.expect(Tok::RParen, "閉じ括弧 )")?;
+                let f = self.unary()?;
+                if let BExpr::Var(name) = &f {
+                    if *name != v && defined(name).is_none() {
+                        return e("ブール微分の中身は、定義した関数の名前か、括弧に入れた式で書いてください（D_A (AB+C)）");
+                    }
+                }
+                Ok(BExpr::Diff(v, Box::new(f)))
+            }
+            // latex.ts は D_A を 1 つの名前 {D_A} にする
+            Tok::Var(d) if d.starts_with("D_") && defined(&d).is_none() => {
+                let v = d[2..].to_string();
+                let f = self.unary()?;
+                if let BExpr::Var(name) = &f {
+                    if *name != v && defined(name).is_none() {
+                        return e("ブール微分の中身は、定義した関数の名前か、括弧に入れた式で書いてください（D_A (AB+C)）");
+                    }
+                }
+                Ok(BExpr::Diff(v, Box::new(f)))
+            }
+            Tok::Var(v) if *self.peek() == Tok::LParen && self.has_arguments() && defined(&v).is_some() => self.applied(v),
             Tok::Var(v) => Ok(BExpr::Var(v)),
             Tok::Const(Constant::E) => Ok(BExpr::Var("e".into())),
             Tok::Const(Constant::I) => Ok(BExpr::Var("i".into())),
@@ -332,7 +394,7 @@ fn collect_vars(f: &BExpr, out: &mut Vec<String>) {
             }
             collect_vars(a, out);
         }
-        BExpr::And(v) | BExpr::Or(v) => v.iter().for_each(|g| collect_vars(g, out)),
+        BExpr::And(v) | BExpr::Or(v) | BExpr::Applied { args: v, .. } => v.iter().for_each(|g| collect_vars(g, out)),
         BExpr::Xor(a, b) | BExpr::Xnor(a, b) | BExpr::Implies(a, b) => {
             collect_vars(a, out);
             collect_vars(b, out);
@@ -353,7 +415,7 @@ fn max_term(f: &BExpr, top: &mut u16) {
     match f {
         BExpr::Terms { list, .. } | BExpr::DontCare(list) => *top = (*top).max(list.iter().copied().max().unwrap_or(0)),
         BExpr::Not(a) | BExpr::Diff(_, a) => max_term(a, top),
-        BExpr::And(v) | BExpr::Or(v) => v.iter().for_each(|g| max_term(g, top)),
+        BExpr::And(v) | BExpr::Or(v) | BExpr::Applied { args: v, .. } => v.iter().for_each(|g| max_term(g, top)),
         BExpr::Xor(a, b) | BExpr::Xnor(a, b) | BExpr::Implies(a, b) => {
             max_term(a, top);
             max_term(b, top);
@@ -366,7 +428,7 @@ fn uses_terms(f: &BExpr) -> bool {
     match f {
         BExpr::Terms { .. } | BExpr::DontCare(_) => true,
         BExpr::Not(a) | BExpr::Diff(_, a) => uses_terms(a),
-        BExpr::And(v) | BExpr::Or(v) => v.iter().any(uses_terms),
+        BExpr::And(v) | BExpr::Or(v) | BExpr::Applied { args: v, .. } => v.iter().any(uses_terms),
         BExpr::Xor(a, b) | BExpr::Xnor(a, b) | BExpr::Implies(a, b) => uses_terms(a) || uses_terms(b),
         BExpr::Const(_) | BExpr::Var(_) | BExpr::Defined { .. } => false,
     }
@@ -407,6 +469,15 @@ fn eval(f: &BExpr, vars: &[String], m: u16) -> Result<bool, String> {
                 let k = vars.iter().position(|w| w == v).ok_or_else(|| format!("{name} の変数 {v} が左辺の変数の並びにありません"))?;
                 if m & bit(n, k) != 0 {
                     idx |= bit(dn, j);
+                }
+            }
+            on.binary_search(&idx).is_ok()
+        }
+        BExpr::Applied { on, args, .. } => {
+            let mut idx = 0u16;
+            for (j, a) in args.iter().enumerate() {
+                if eval(a, vars, m)? {
+                    idx |= bit(args.len(), j);
                 }
             }
             on.binary_search(&idx).is_ok()
@@ -686,7 +757,7 @@ fn check_ranges(f: &BExpr, size: u32) -> Result<(), String> {
             None => Ok(()),
         },
         BExpr::Not(a) | BExpr::Diff(_, a) => check_ranges(a, size),
-        BExpr::And(v) | BExpr::Or(v) => v.iter().try_for_each(|g| check_ranges(g, size)),
+        BExpr::And(v) | BExpr::Or(v) | BExpr::Applied { args: v, .. } => v.iter().try_for_each(|g| check_ranges(g, size)),
         BExpr::Xor(a, b) | BExpr::Xnor(a, b) | BExpr::Implies(a, b) => {
             check_ranges(a, size)?;
             check_ranges(b, size)

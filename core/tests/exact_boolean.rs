@@ -608,3 +608,20 @@ fn bl6_multi_output() {
     // 名前の組でない・定義でない組は多出力ではない
     assert!(graph_core::exact::bool_notation::multi_outputs("(S,K)").is_none());
 }
+
+/// 引数を書いた呼び出し F(0,B,C) と、短い微分 D_A（文書 32 の BA1）
+#[test]
+fn ba1_applied_and_short_derivative() {
+    let defs = "@boolean(F(A,B,C)=A*B+C)";
+    let want = "B\\overline{C}";
+    for src in ["@diff(A) F", "D_(A) F", "{D_A} F", "F(0,B,C)⊕F(1,B,C)"] {
+        assert_eq!(with_defs(defs, src).latex, want, "{src}");
+    }
+    // D_A D_B (ABC) = C
+    assert_eq!(with_defs("", "D_(A) D_(B) (A*B*C)").latex, "C");
+    // 引数の順は定義の順: F(C,A,B) = CA + B
+    assert_eq!(with_defs(defs, "F(C,A,B)").latex, with_defs("", "C*A+B").latex);
+    assert!(matches!(with_defs(defs, "F(0,B)").outcome, Outcome::NotFound(_)));
+    // カンマの無い括弧は、今までどおり積
+    assert_eq!(with_defs(defs, "F(A)").latex, with_defs(defs, "F*A").latex);
+}

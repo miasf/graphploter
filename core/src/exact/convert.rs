@@ -940,7 +940,13 @@ fn derivative(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) -> Resul
     let t = c.under(var, Props::NONE, |c| c.with_bound(var, Term::Sym(var.to_string()), |c| c.term(body)))?;
     let mut d = t;
     for _ in 0..k {
-        d = super::diff::diff(&d, var)?;
+        d = match &d {
+            // ブール関数の微分は、0・1 を入れた値の ⊕（文書 32 の BA1）
+            Term::Fn(f, _) if crate::value_logic::is_op(*f) => {
+                call(crate::functions::Func::BXor, vec![super::diff::subst(&d, var, &Term::zero()), super::diff::subst(&d, var, &Term::one())])
+            }
+            _ => super::diff::diff(&d, var)?,
+        };
     }
     c.analytic = true;
     Ok(d)

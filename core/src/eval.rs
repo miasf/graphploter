@@ -2059,7 +2059,7 @@ impl Compiler<'_> {
             self.emit(&Expr::Var(name.clone()))?;
         }
         let coords: Vec<&str> = self.vars.iter().copied().filter(|v| names.iter().any(|n| n == v) && *v != var).collect();
-        let op = crate::sweep::SweepMin::compile(body, &coords, var, self.params, (*lo, *hi), *n as usize, *exact != 0.0)?;
+        let op = crate::sweep::SweepMin::compile(body, &coords, var, self.params, (*lo, *hi), *n as usize, *exact == 1.0)?.with_last(*exact == crate::sweep::LAST);
         // 中身で使ったパラメータ（スライダー）も、この式で使ったものに数える（値が変われば計算し直す）
         for name in op.used_params() {
             if !self.used_params.contains(name) {
@@ -2160,6 +2160,8 @@ impl Compiler<'_> {
                 let zero = self.b.push(Op::Const(C::new(0.0, 0.0)));
                 self.b.push(Op::Bin(BinOp::Div, zero, sg))
             }
+            // 値としての ∧・∨・⊕・¬（文書 32 の BA1）は、今ある命令だけに直す（区間の計算・GPU もそのまま使う）
+            Expr::Call(f, args) if crate::value_logic::is_op(*f) => return self.emit(&crate::value_logic::lowered(*f, args)),
             Expr::Call(f, args) => {
                 let mut ids = Vec::with_capacity(args.len());
                 for a in args {

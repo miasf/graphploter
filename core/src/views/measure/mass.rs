@@ -640,7 +640,8 @@ impl<'a> Meter<'_, 'a> {
                 return self.mass(num(kept.len() as f64), true);
             }
         }
-        if let Some(mut v) = crate::relation::enumerate(&s, self.x.params) {
+        // 条件で絞った有限集合 {(x,y) ∈ A ∣ …} も、要素を並べて数える（文書 32 の BA1）
+        if let Some(mut v) = crate::relation::enumerate(&s, self.x.params).or_else(|| crate::value_logic::finite::listed(&s, self.x.params)) {
             v.sort_by(|a, b| a.iter().zip(b).map(|(a, b)| a.total_cmp(b)).find(|o| o.is_ne()).unwrap_or(std::cmp::Ordering::Equal));
             v.dedup();
             return self.mass(num(v.len() as f64), true);

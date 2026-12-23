@@ -342,7 +342,9 @@ pub fn analyze(s: &SetE, order: &Order, params: &Params, up: bool, range: Option
     if let Some(hit) = MEMO.with(|m| m.borrow().iter().find(|(k, _)| *k == key).map(|(_, e)| e.clone())) {
         return Ok(hit);
     }
-    let e = match super::enumerate(&open_points(s, 0), params) {
+    // 条件で絞った有限集合 {z ∈ D ∣ …} も、要素を並べて全部調べる（文書 32 の BA1。前は端の探索が要素を見落とした）
+    let listed = super::enumerate(&open_points(s, 0), params).or_else(|| crate::value_logic::finite::listed(s, params));
+    let e = match listed {
         Some(pts) => finite_extent(&pts, order, params, up)?,
         None => continuous_extent(s, order, params, up, range)?,
     };
@@ -618,7 +620,11 @@ fn continuous_extent(s: &SetE, order: &Order, params: &Params, up: bool, range: 
                 return Ok(Extent { dim, up: word_up, finite: false, order: text, bound: Vec::new(), no_bound: None, attained: Tri::Out, extremal: Extremal::None, range: Some(range), upper: Vec::new() });
             };
             let v = snap(sharpen(&|b| ind.test(&[0.0], &[b]), v, up, x1 - x0));
-            let attained = if v.is_finite() { ind.test(&[0.0], &[v]) } else { Tri::Out };
+            let attained = match if v.is_finite() { ind.test(&[0.0], &[v]) } else { Tri::Out } {
+                // 数値では境目の上: きれいな分数の端なら、条件に入れて正確に決める（文書 32 の BA1）
+                Tri::Edge => crate::value_logic::finite::contains(s, v, params).map_or(Tri::Edge, |inside| if inside { Tri::In } else { Tri::Out }),
+                t => t,
+            };
             let extremal = match attained {
                 Tri::In => Extremal::Points(vec![vec![v]]),
                 Tri::Out => Extremal::None,

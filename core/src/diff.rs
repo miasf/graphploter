@@ -428,6 +428,8 @@ pub fn diff(e: &Expr, var: &str) -> Result<Expr, String> {
             }
             d
         }
+        // 0・1 だけの演算（文書 32 の BA1）: 式の全体なら差分（[`diff_n_marked`]）。ほかの式の一部では、傾きが無い
+        Expr::Call(f, _) if crate::value_logic::is_op(*f) => return Err("∧・∨・⊕・¬ の値は 0・1 の点だけにあるので、ほかの式と混ぜては微分できません（式の全体が ∧・∨・⊕・¬ なら、差分 f(0) ⊕ f(1) になります）".into()),
         Expr::Call(f, args) => {
             match (f, args.as_slice()) {
                 (Func::Re | Func::Im | Func::Conj, [u]) => return Ok(c1(*f, &diff(u, var)?)),
@@ -573,6 +575,11 @@ pub fn diff_n(e: &Expr, var: &str, k: usize) -> Result<Expr, String> {
 /// 利用者が書いた微分（`d/dx`・`f′`）: [`diff_n`] に、導関数が存在しない点の印を付ける（#161）。
 /// 印は値を変えないか（折れ目）、段差の上だけ NaN にする。停留点・テイラー展開などの中の微分には付けない
 pub fn diff_n_marked(e: &Expr, var: &str, k: usize) -> Result<Expr, String> {
+    // ブール関数の微分は、0・1 を入れた値の差（文書 32 の D3。どちらで読んだかを注に書く）
+    if k > 0 && crate::value_logic::is_boolean(e) {
+        crate::expand::add_note("微分は、0・1 を入れた 2 つの値の ⊕（ブール微分）として");
+        return Ok((0..k).fold(e.clone(), |e, _| crate::value_logic::difference(&e, var)));
+    }
     let before = MARK.replace(true);
     let out = diff_n(e, var, k);
     MARK.set(before);

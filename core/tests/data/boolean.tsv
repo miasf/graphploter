@@ -3,38 +3,38 @@
 # 答え: 数（1/4・0.2）・真・偽・値なし（誤りか、値の無い数）・点 (0,1) (1,0)（塗った点の全部）・絵（両方が同じ絵で、空でない）
 # 自分のステップの行は、書き方が合わなければ直してよい（答えと理由は変えない）。通ったら「通る」にし、web で BOOLEAN_WRITE=1 npm test -- booleanTable を流して boolean.txt を作り直す
 # 真理値表の数 Σ 2^(4a+2b+c) g(a,b,c) は、値が 1 の点の番号（000 が 0、111 が 7）の 2 のべきの和
-1	BA1	1\land0	\min(1,0)	0	まだ	かつ
-2	BA1	0\lor1	\max(0,1)	1	まだ	または
-3	BA1	1\oplus1	\operatorname{mod}(1+1,2)	0	まだ	排他的論理和
-4	BA1	\lnot1	1-1	0	まだ	否定
-5	BA1	0.3\land0.8	\left(0.3\land\lnot0.2\right)\lor0	値なし	まだ	0 と 1 のほかは値なし（D1）
-6	BA1	2\oplus1	\left(2\land\lnot1\right)\lor\left(\lnot2\land1\right)	値なし	まだ	2 は 0・1 でない（mod(2+1,2) = 1 とは違う）
-7	BA1	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=f(x,y,z);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	g(x,y,z)=\max(\min(x,1-y),z);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	186	まだ	f の値は 0,1,0,1,1,1,0,1
-8	BA1	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=\frac{\partial f}{\partial x};;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=f(0,y,z)\oplus f(1,y,z);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	17	まだ	y = z = 0 の 2 点だけで 1
-9	BA1	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=D_xf;;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=f(x,y,z)\oplus f(x\oplus1,y,z);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	17	まだ	同じ微分を、x を反転する形で
-10	BA1	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=\frac{\partial f}{\partial z};;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=f(x,y,0)\oplus f(x,y,1);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	207	まだ	¬x ∨ y
-11	BA1	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=D_xD_yf;;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=f(0,0,z)\oplus f(0,1,z)\oplus f(1,0,z)\oplus f(1,1,z);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	85	まだ	¬z
-12	BA1	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=\frac{\partial^2f}{\partial x\partial y};;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	g(x,y,z)=\lnot z;;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	85	まだ	¬z
-13	BA1	f(x,y)=xy;;g(x,y)=\frac{\partial f}{\partial x};;g(3,5)	g(x,y)=y;;g(3,5)	5	まだ	積で書いた関数はふつうの微分のまま（D3）
-14	BA1	g(x,y)=x\oplus y;;\sum_{(a,b)\in\{0,1\}^2}2^{2a+b}g(a,b)	g(x,y)=(x\land\lnot y)\lor(\lnot x\land y);;\sum_{(a,b)\in\{0,1\}^2}2^{2a+b}g(a,b)	6	まだ	0, 1, 1, 0
-15	BA1	g(x,y)=x\Rightarrow y;;\sum_{(a,b)\in\{0,1\}^2}2^{2a+b}g(a,b)	g(x,y)=\lnot x\lor y;;\sum_{(a,b)\in\{0,1\}^2}2^{2a+b}g(a,b)	11	まだ	(1,0) だけ 0
-16	BA1	x\oplus y=1	\{(x,y)\in\{0,1\}^2\mid x+y=1\}	点 (0,1) (1,0)	まだ	0・1 の 4 点のうち 2 点
-17	BA1	x\land y=1	\{(x,y)\in\{0,1\}^2\mid xy=1\}	点 (1,1)	まだ	
-18	BA1	\{x\in\{0,1\}\mid x\lor0=1\}	\{x\in\{0,1\}\mid\max(x,0)=1\}	点 (1,0)	まだ	x ∨ y = b の y = 0, b = 1
-19	BA1	\{x\in\{0,1\}\mid x\lor1=1\}	\{x\in\{0,1\}\mid\max(x,1)=1\}	点 (0,0) (1,0)	まだ	y = 1, b = 1 では何でもよい
-20	BA1	\#\{x\in\{0,1\}\mid x\lor1=0\}	\#\{x\in\{0,1\}\mid\max(x,1)=0\}	0	まだ	y = 1, b = 0 は解なし
-21	BA1	\forall x,y\in\{0,1\}\left(\lnot(x\land y)=\lnot x\lor\lnot y\right)	\forall x,y\in\{0,1\}\left(1-\min(x,y)=\max(1-x,1-y)\right)	真	まだ	ド・モルガン
-22	BA1	\forall x,y\in\{0,1\}\left(x\oplus y=x\lor y\right)	\forall x,y\in\{0,1\}\left(\operatorname{mod}(x+y,2)=\max(x,y)\right)	偽	まだ	x = y = 1
-23	BA1	\forall x,y\in\{0,1\}\left(x\land y=x\right)	\forall x,y\in\{0,1\}\left(xy=x\right)	偽	まだ	x = 1, y = 0。(x ∧ y) = x と読む（D2）
-24	BA1	\#\{(x,y,z)\in\{0,1\}^3\mid x+y+z\ge2\}	\sum_{(x,y,z)\in\{0,1\}^3}\left((x\land y)\lor(y\land z)\lor(z\land x)\right)	4	まだ	多数決が 1 の点
-25	BA1	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\#\{(x,y,z)\in\{0,1\}^3\mid f(x,y,z)\ne f(1-x,y,z)\}	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\#\{(x,y,z)\in\{0,1\}^3\mid f(x,y,z)\ne f(x\oplus1,y,z)\}	1/4	まだ	x の影響度
-26	BA1	D=\{1,2,3,4,6,12\};;\max\{z\in D\mid\gcd(4,z)\mid2\}	D=\{1,2,3,4,6,12\};;\sup\{z\in D\mid\gcd(4,z)\mid2\}	6	まだ	1, 2, 3, 6 の最大
-27	BA1	\max\{t\in[0,1]\mid\max(0,0.8+t-1)\le0.3\}	\sup\{t\in[0,1]\mid\max(0,0.8+t-1)\le0.3\}	1/2	まだ	端 1/2 は入る
-28	BA1	\max\{t\in\mathbb R\mid0\le t<1\}	\min\{t\in\mathbb R\mid0<t\le1\}	値なし	まだ	上限 1 は入らないので、最大の元は無い（下限 0 も）
-29	BA1	\bigoplus_{k=1}^{3}k	\bigoplus_{k=1}^{3}(1+1)	値なし	まだ	2 は 0・1 でない
-30	BA1	\bigoplus_{k=1}^{3}\operatorname{mod}(k,2)	\operatorname{mod}\left(\sum_{k=1}^{3}\operatorname{mod}(k,2),2\right)	0	まだ	1 ⊕ 0 ⊕ 1
-31	BA1	\forall x,y\in\{0,1\}\left(\left(x\Rightarrow y\right)=\left(y\Rightarrow x\right)\right)	\forall x,y\in\{0,1\}\left(\max(1-x,y)=\max(1-y,x)\right)	偽	まだ	x = 1, y = 0
-32	BA1	\lnot2	2\oplus1	値なし	まだ	1 − 2 = −1 にしない
+1	BA1	1\land0	\min(1,0)	0	通る	かつ
+2	BA1	0\lor1	\max(0,1)	1	通る	または
+3	BA1	1\oplus1	\operatorname{mod}(1+1,2)	0	通る	排他的論理和
+4	BA1	\lnot1	1-1	0	通る	否定
+5	BA1	0.3\land0.8	\left(0.3\land\lnot0.2\right)\lor0	値なし	通る	0 と 1 のほかは値なし（D1）
+6	BA1	2\oplus1	\left(2\land\lnot1\right)\lor\left(\lnot2\land1\right)	値なし	通る	2 は 0・1 でない（mod(2+1,2) = 1 とは違う）
+7	BA1	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=f(x,y,z);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	g(x,y,z)=\max(\min(x,1-y),z);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	186	通る	f の値は 0,1,0,1,1,1,0,1
+8	BA1	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=\frac{\partial f}{\partial x};;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=f(0,y,z)\oplus f(1,y,z);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	17	通る	y = z = 0 の 2 点だけで 1
+9	BA1	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=D_xf;;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=f(x,y,z)\oplus f(x\oplus1,y,z);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	17	通る	同じ微分を、x を反転する形で
+10	BA1	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=\frac{\partial f}{\partial z};;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=f(x,y,0)\oplus f(x,y,1);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	207	通る	¬x ∨ y
+11	BA1	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=D_xD_yf;;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=f(0,0,z)\oplus f(0,1,z)\oplus f(1,0,z)\oplus f(1,1,z);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	85	通る	¬z
+12	BA1	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=\frac{\partial^2f}{\partial x\partial y};;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	g(x,y,z)=\lnot z;;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	85	通る	¬z
+13	BA1	f(x,y)=xy;;g(x,y)=\frac{\partial f}{\partial x};;g(3,5)	g(x,y)=y;;g(3,5)	5	通る	積で書いた関数はふつうの微分のまま（D3）
+14	BA1	g(x,y)=x\oplus y;;\sum_{(a,b)\in\{0,1\}^2}2^{2a+b}g(a,b)	g(x,y)=(x\land\lnot y)\lor(\lnot x\land y);;\sum_{(a,b)\in\{0,1\}^2}2^{2a+b}g(a,b)	6	通る	0, 1, 1, 0
+15	BA1	g(x,y)=x\Rightarrow y;;\sum_{(a,b)\in\{0,1\}^2}2^{2a+b}g(a,b)	g(x,y)=\lnot x\lor y;;\sum_{(a,b)\in\{0,1\}^2}2^{2a+b}g(a,b)	11	通る	(1,0) だけ 0
+16	BA1	x\oplus y=1	\{(x,y)\in\{0,1\}^2\mid x+y=1\}	点 (0,1) (1,0)	通る	0・1 の 4 点のうち 2 点
+17	BA1	x\land y=1	\{(x,y)\in\{0,1\}^2\mid xy=1\}	点 (1,1)	通る	
+18	BA1	\{x\in\{0,1\}\mid x\lor0=1\}	\{x\in\{0,1\}\mid\max(x,0)=1\}	点 (1,0)	通る	x ∨ y = b の y = 0, b = 1
+19	BA1	\{x\in\{0,1\}\mid x\lor1=1\}	\{x\in\{0,1\}\mid\max(x,1)=1\}	点 (0,0) (1,0)	通る	y = 1, b = 1 では何でもよい
+20	BA1	\#\{x\in\{0,1\}\mid x\lor1=0\}	\#\{x\in\{0,1\}\mid\max(x,1)=0\}	0	通る	y = 1, b = 0 は解なし
+21	BA1	\forall x,y\in\{0,1\}\left(\lnot(x\land y)=\lnot x\lor\lnot y\right)	\forall x,y\in\{0,1\}\left(1-\min(x,y)=\max(1-x,1-y)\right)	真	通る	ド・モルガン
+22	BA1	\forall x,y\in\{0,1\}\left(x\oplus y=x\lor y\right)	\forall x,y\in\{0,1\}\left(\operatorname{mod}(x+y,2)=\max(x,y)\right)	偽	通る	x = y = 1
+23	BA1	\forall x,y\in\{0,1\}\left(x\land y=x\right)	\forall x,y\in\{0,1\}\left(xy=x\right)	偽	通る	x = 1, y = 0。(x ∧ y) = x と読む（D2）
+24	BA1	\#\{(x,y,z)\in\{0,1\}^3\mid x+y+z\ge2\}	\sum_{(x,y,z)\in\{0,1\}^3}\left((x\land y)\lor(y\land z)\lor(z\land x)\right)	4	通る	多数決が 1 の点
+25	BA1	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\#\{(x,y,z)\in\{0,1\}^3\mid f(x,y,z)\ne f(1-x,y,z)\}	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\#\{(x,y,z)\in\{0,1\}^3\mid f(x,y,z)\ne f(x\oplus1,y,z)\}	1/4	通る	x の影響度
+26	BA1	D=\{1,2,3,4,6,12\};;\max\{z\in D\mid\gcd(4,z)\mid2\}	D=\{1,2,3,4,6,12\};;\sup\{z\in D\mid\gcd(4,z)\mid2\}	6	通る	1, 2, 3, 6 の最大
+27	BA1	\max\{t\in[0,1]\mid\max(0,0.8+t-1)\le0.3\}	\sup\{t\in[0,1]\mid\max(0,0.8+t-1)\le0.3\}	1/2	通る	端 1/2 は入る
+28	BA1	\max\{t\in\mathbb R\mid0\le t<1\}	\min\{t\in\mathbb R\mid0<t\le1\}	値なし	通る	上限 1 は入らないので、最大の元は無い（下限 0 も）
+29	BA1	\bigoplus_{k=1}^{3}k	\bigoplus_{k=1}^{3}(1+1)	値なし	通る	2 は 0・1 でない
+30	BA1	\bigoplus_{k=1}^{3}\operatorname{mod}(k,2)	\operatorname{mod}\left(\sum_{k=1}^{3}\operatorname{mod}(k,2),2\right)	0	通る	1 ⊕ 0 ⊕ 1
+31	BA1	\forall x,y\in\{0,1\}\left(\left(x\Rightarrow y\right)=\left(y\Rightarrow x\right)\right)	\forall x,y\in\{0,1\}\left(\max(1-x,y)=\max(1-y,x)\right)	偽	通る	x = 1, y = 0
+32	BA1	\lnot2	2\oplus1	値なし	通る	1 − 2 = −1 にしない
 33	BA2	B=\left(\{0,1\},\land,\lor,\lnot,0,1\right);;B\models x\lor\lnot x	\forall x\in\{0,1\}\left(x\lor\lnot x=1\right)	真	まだ	2 値
 34	BA2	K=\left(\left\{0,\frac12,1\right\},\min,\max,x\mapsto1-x,0,1;\{1\}\right);;K\models x\lor\lnot x	\forall x\in\left\{0,\frac12,1\right\}\left(\max(x,1-x)\in\{1\}\right)	偽	まだ	反例 x = 1/2
 35	BA2	K=\left(\left\{0,\frac12,1\right\},\min,\max,x\mapsto1-x,0,1;\left\{\frac12,1\right\}\right);;K\models x\lor\lnot x	\forall x\in\left\{0,\frac12,1\right\}\left(\max(x,1-x)\in\left\{\frac12,1\right\}\right)	真	まだ	3 個の全部
@@ -85,15 +85,19 @@
 80	BA7	T(x,y)=\max(0,x+y-1);;\forall x\in[0,1]\left(T(x,x)=x\right)	\forall x\in[0,1]\left(\max(0,2x-1)=x\right)	偽	通る	べき等でない（x = 1/2）
 81	BA7	S(x,y)=x+y-xy;;\forall x\in[0,1]\left(S(x,1-x)=1\right)	\forall x\in[0,1]\left(1-x(1-x)=1\right)	偽	通る	補元が成り立たない（x = 1/2 で 3/4）
 82	BA7	\operatorname{luk}(0.6,0.6)=0.36	\max(0,0.6+0.6-1)=0.6\cdot0.6	偽	まだ	積とは違う
-83	BA8	x_{n+1}=x_n\oplus1;;x_0=0;;x_5	a_{n+1}=\operatorname{mod}(a_n+1,2);;a_0=0;;a_5	1	まだ	1 段ごとに反転
+83	BA8	x_{n+1}=x_n\oplus1;;x_0=0;;x_5	a_{n+1}=\operatorname{mod}(a_n+1,2);;a_0=0;;a_5	1	通る	1 段ごとに反転
 84	BA8	G(x,y)=(x\oplus y,x);;\operatorname{transitions}(G)	(x,y)\mapsto(x\oplus y,x)	絵	まだ	00 は固定点、ほかは 3 周期
-85	BA8	G(x,y)=(x\oplus y,x);;G(G(G(1,0)))	G(x,y)=(\operatorname{mod}(x+y,2),x);;G(G(G(1,0)))	点 (1,0)	まだ	3 周期
+85	BA8	G(x,y)=(x\oplus y,x);;G(G(G(1,0)))	G(x,y)=(\operatorname{mod}(x+y,2),x);;G(G(G(1,0)))	点 (1,0)	通る	3 周期
 86	BA8	g(x,y)=x\land y;;h(x,y)=x\lor y;;\forall a,b,c,d\in\{0,1\}\left(g(a,b)=g(c,d)\land h(a,b)=h(c,d)\Rightarrow a=c\right)	\min(0,1)=\min(1,0)\land\max(0,1)=\max(1,0)\land0=1	偽	まだ	01 と 10 が同じ先へ行くので可逆でない
 87	BA9	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{bdd}(f,x,y,z)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{bdd}\left((\lnot x\land f(0,y,z))\lor(x\land f(1,y,z)),x,y,z\right)	絵	まだ	節は 3 個
-88	BA9	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\forall x,y,z\in\{0,1\}\left(f(x,y,z)=(\lnot x\land f(0,y,z))\lor(x\land f(1,y,z))\right)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\forall x,y,z\in\{0,1\}\left(f(x,y,z)=(1-x)f(0,y,z)+xf(1,y,z)\right)	真	まだ	1 段ずつ開く式
+88	BA9	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\forall x,y,z\in\{0,1\}\left(f(x,y,z)=(\lnot x\land f(0,y,z))\lor(x\land f(1,y,z))\right)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\forall x,y,z\in\{0,1\}\left(f(x,y,z)=(1-x)f(0,y,z)+xf(1,y,z)\right)	真	通る	1 段ずつ開く式
 89	BA10	R=\{(0,1),(1,2),(2,0),(2,3)\};;W=\{0,1,2,3\};;P=\{2,3\};;\Diamond_RP	R=\{(0,1),(1,2),(2,0),(2,3)\};;W=\{0,1,2,3\};;P=\{2,3\};;\{x\in W\mid\exists y\in P\left((x,y)\in R\right)\}	点 (1,0) (2,0)	まだ	
 90	BA10	R=\{(0,1),(1,2),(2,0),(2,3)\};;W=\{0,1,2,3\};;P=\{2,3\};;\Box_RP	R=\{(0,1),(1,2),(2,0),(2,3)\};;W=\{0,1,2,3\};;P=\{2,3\};;\{x\in W\mid\forall y\in W\left((x,y)\in R\Rightarrow y\in P\right)\}	点 (1,0) (3,0)	まだ	3 は行き先が無いので入る
 91	BA10	U=(-1,0)\cup(0,1);;\operatorname{int}(\mathbb R\setminus\operatorname{int}(\mathbb R\setminus U))=U	U=(-1,0)\cup(0,1);;(-1,1)=U	偽	まだ	穴 0 が埋まる
 92	BA11	f(x,y)=x\oplus y;;\operatorname{entropy}(f)	-2\cdot\frac12\log_2\frac12	1	まだ	
 93	BA11	f(x,y)=x\land y;;\operatorname{entropy}(f)	-\frac14\log_2\frac14-\frac34\log_2\frac34	0.811278	まだ	
-94	BA11	p(i,j)=\operatorname{mod}(ij+i,2);;\forall i,j\in\{0,1,2,3\}\left(p(i,j)\oplus p(i+1,j)\oplus p(i+1,j)\oplus p(i+1,j+1)\oplus p(i+1,j+1)\oplus p(i,j+1)\oplus p(i,j+1)\oplus p(i,j)=0\right)	p(i,j)=\operatorname{mod}(ij+i,2);;\forall i,j\in\{0,1,2,3\}\left(\operatorname{mod}(2p(i,j)+2p(i+1,j)+2p(i+1,j+1)+2p(i,j+1),2)=0\right)	真	まだ	頂点から作った辺の XOR は、閉じた道で 0
+94	BA11	p(i,j)=\operatorname{mod}(ij+i,2);;\forall i,j\in\{0,1,2,3\}\left(p(i,j)\oplus p(i+1,j)\oplus p(i+1,j)\oplus p(i+1,j+1)\oplus p(i+1,j+1)\oplus p(i,j+1)\oplus p(i,j+1)\oplus p(i,j)=0\right)	p(i,j)=\operatorname{mod}(ij+i,2);;\forall i,j\in\{0,1,2,3\}\left(\operatorname{mod}(2p(i,j)+2p(i+1,j)+2p(i+1,j+1)+2p(i,j+1),2)=0\right)	真	通る	頂点から作った辺の XOR は、閉じた道で 0
+95	BA1	f(x,y)=x\lor\lnot y;;z=\frac{\partial f}{\partial x}	f(x,y)=x\lor\lnot y;;z=f(x,y)\oplus f(x\oplus1,y)	絵	通る	x によらない微分も、正方形の 4 点に描く
+96	BA1	y=\max\{t\in[0,1]\mid t^2\le x\}	y=\sup\{t\in[0,1]\mid t^2\le x\}	絵	通る	条件に座標の入った最大。√x と 1 の小さいほう
+97	BA1	f(x,y)=x\land y;;\bigoplus_{b\in\{0,1\}^2}f(b)	f(x,y)=x\land y;;f(0,0)\oplus f(0,1)\oplus f(1,0)\oplus f(1,1)	1	通る	1 は (1,1) だけ
+98	BA1	0.5\oplus1	f(x,y)=x\oplus y;;f(0.5,1)	値なし	通る	0・1 のほかの数には値が無い

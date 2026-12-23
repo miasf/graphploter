@@ -23,7 +23,7 @@ struct Answer {
 }
 
 /// 値が無いことを言う誤りの文（読めない式の誤りを「値なし」に数えないため）
-const NO_VALUE: [&str; 3] = ["0 と 1", "最大の元", "最小の元"];
+const NO_VALUE: [&str; 3] = ["0 と 1", "max S は無い", "min S は無い"];
 
 /// ␞ で並べた行の、最後の行の答え
 fn answer(rows: &str) -> Result<Answer, String> {
@@ -34,9 +34,8 @@ fn answer(rows: &str) -> Result<Answer, String> {
     let row = parts.pop().unwrap_or_default();
     let mut ctx = Sets::new().set("line=true");
     for p in parts {
-        ctx = match p.split_once('=').and_then(|(n, v)| Some((n.trim(), v.trim().parse::<f64>().ok()?))) {
-            // 初項 x_0 = 0 は定義、a = 2 はスライダー
-            Some((n, v)) if !n.contains('_') => ctx.slider(n, v),
+        ctx = match p.split_once('=').and_then(|(n, v)| Some((n.trim().replace('_', ""), v.trim().parse::<f64>().ok()?))) {
+            Some((n, v)) => ctx.slider(&n, v),
             _ => ctx.def(p),
         };
     }
@@ -44,8 +43,13 @@ fn answer(rows: &str) -> Result<Answer, String> {
     let kind = ctx.read(row)?;
     // 値: [形, 個数, 長さ, 数値か, 全部の個数, (re, im)…]
     let values = ctx.mesh(row).values();
-    let value = (values.first() == Some(&1.0)).then(|| values.get(5).copied()).flatten();
-    Ok(Answer { kind, value, shape: ctx.shape(row) })
+    let mut value = (values.first() == Some(&1.0)).then(|| values.get(5).copied()).flatten();
+    let shape = ctx.shape(row);
+    // 上限・最大の行は、数直線の点で答える
+    if let (None, true, [p]) = (value, kind.starts_with(['上', '下', '最']), shape.points.as_slice()) {
+        value = Some(p[0]);
+    }
+    Ok(Answer { kind, value, shape })
 }
 
 /// 答えの欄の数（`1/4`・`0.2`）

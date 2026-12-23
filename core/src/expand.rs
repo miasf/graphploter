@@ -469,6 +469,9 @@ impl Defs {
         // ⚙「ブール代数として読む」の定義の行（`@boolean(…)`）は数の定義ではない（exact::bool_notation が読む。文書 9 の BL6）
         // L システムの行（`@lsystem(…)`）は、規則の文字列の中の = を定義と読まないよう外す（文書 3 の I0）
         let lines: Vec<&str> = src.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("@boolean(") && !l.starts_with("@lsystem")).collect();
+        // 値としての ∧・∨・⊕・¬ は、0・1 の演算の呼び出しに書き直してから読む（文書 32 の BA1）
+        let logic = crate::value_logic::definitions(&lines, params);
+        let lines: Vec<&str> = logic.as_ref().map_or(lines, |v| v.iter().map(String::as_str).collect());
         // 分野ごとの見方の機能が引き受ける行（X ∼ N(0,1)・u_t = u_xx など）は、数・関数の定義から外す（文書 25 の 2.1。表は views::CLAIMS）
         let views = crate::views::claims(&lines, params);
         // 集合の計算 A+B・dom f・距離 d(p,A) は、集合の名前 1 つに包んでから読む（文書 26 の SN18）
@@ -3241,6 +3244,9 @@ impl<'a> Expander<'a> {
             }
             Expr::Call(f, args) => {
                 let vals = args.iter().map(|a| self.val(a)).collect::<Result<Vec<_>, _>>()?;
+                if crate::value_logic::is_op(*f) {
+                    return self.bit_operation(*f, vals);
+                }
                 // 1 引数の関数に関数を渡したら合成（sin(f) = sin ∘ f）
                 if let [Val::Fn { arity, body }] = vals.as_slice() {
                     return Ok(Val::Fn { arity: *arity, body: Expr::Call(*f, vec![body.clone()]) });
@@ -3377,6 +3383,12 @@ impl<'a> Expander<'a> {
                     }
                     _ => return Err("微分は d/dx か d²/dx² の形で書いてください".into()),
                 };
+                // 読めない定義の行の名前を、x によらない文字とみなして 0 にしない（文書 32 の 1 章の 36 番）
+                if let Expr::Var(n) = &**body {
+                    if n != var && !self.params.contains_key(n) && self.defs.get(n).is_none() && crate::value_logic::unread(n) {
+                        return Err(format!("{n} の定義の行が読めないので、微分できません（{n} の行の誤りを直してください）"));
+                    }
+                }
                 match self.val(body)? {
                     Val::S(s) => Val::S(crate::diff::diff_n_marked(&s, var, k)?),
                     // df/dx（f は引数 1 つの関数）は f'(x)
@@ -3512,6 +3524,10 @@ impl<'a> Expander<'a> {
             }
             // 上限・下限・最大・最小 `@supof(S)` など（文書 13 の PO0）: 実数の集合は数、平面は点。最大・最小が無ければ誤り
             Expr::Op { op, args } if crate::parser::ORDER_VALUES.contains(&op.as_str()) => {
+                // 条件に座標が入っていれば、点ごとの値（文書 32 の BA1）
+                if let Some(v) = self.pointwise_extent(op, args)? {
+                    return Ok(Val::S(v));
+                }
                 let v = crate::relation::order::value(op, args, self.params)?;
                 return self.val(&v);
             }

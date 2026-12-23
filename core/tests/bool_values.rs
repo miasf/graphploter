@@ -1,0 +1,230 @@
+//! 値としての ∧・∨・⊕・¬（文書 32 の BA1）。答えは手で計算したもの。短い名前と定義の対は `boolean_pairs.rs`
+#[path = "common/sets.rs"]
+mod sets;
+
+use sets::{same_points, Sets, P3};
+
+/// `定義 ; 定義 ; 見る行`。`a=0.5` の形はスライダー。`line`: 新しく打った行の印
+fn rows(text: &str, line: bool) -> (Sets, String) {
+    let mut parts: Vec<&str> = text.split(" ; ").collect();
+    let row = parts.pop().unwrap().to_string();
+    let mut c = if line { Sets::new().set("line=true") } else { Sets::new() };
+    for p in parts {
+        c = match p.split_once('=').and_then(|(n, v)| Some((n.trim(), v.trim().parse::<f64>().ok()?))) {
+            Some((n, v)) => c.slider(n, v),
+            None => c.def(p),
+        };
+    }
+    (c.def(&row), row)
+}
+
+/// 新しい行・保存した行のどちらでも、この値（NaN は値なし）
+#[track_caller]
+fn value(text: &str, want: f64) {
+    for line in [true, false] {
+        let (c, row) = rows(text, line);
+        let kind = c.read(&row).unwrap_or_else(|e| panic!("{text}: {e}"));
+        let v = c.mesh(&row).values();
+        let got = *v.get(5).unwrap_or_else(|| panic!("{text}: 値が無い（{kind}）"));
+        assert!((got - want).abs() < 1e-9 || got.is_nan() && want.is_nan(), "{text} = {got}（答え {want}）");
+    }
+}
+
+/// 点の行（種類の文に「0・1 の値」）
+#[track_caller]
+fn points(text: &str, want: &[P3]) {
+    for line in [true, false] {
+        let (c, row) = rows(text, line);
+        let s = c.shape(&row);
+        assert!(s.kind.contains("0・1 の値"), "{text}: {}", s.kind);
+        assert!(same_points(&s.points, want) && s.solid == 0.0 && s.area == 0.0, "{text}: {:?}", s.points);
+    }
+}
+
+/// 値の行 z = …: 1 の点（●）と 0 の点（○）
+#[track_caller]
+fn heights(text: &str, ones: &[P3], zeros: &[P3]) {
+    for line in [true, false] {
+        let (c, row) = rows(text, line);
+        let s = c.shape(&row);
+        assert!(same_points(&s.marks, ones) && same_points(&s.holes, zeros), "{text}: ● {:?} ○ {:?}（{}）", s.marks, s.holes, s.kind);
+    }
+}
+
+#[track_caller]
+fn kind(text: &str) -> String {
+    let (c, row) = rows(text, true);
+    c.read(&row).unwrap_or_else(|e| panic!("{text}: {e}"))
+}
+
+#[track_caller]
+fn error(text: &str, part: &str) {
+    let (c, row) = rows(text, true);
+    let e = c.error(&row);
+    assert!(e.contains(part), "{text}: {e}");
+}
+
+#[track_caller]
+fn truth(text: &str, want: bool) {
+    let k = kind(text);
+    assert!(k.contains(if want { "（真）" } else { "（偽）" }), "{text}: {k}");
+}
+
+const O: P3 = [0.0, 0.0, 0.0];
+const X: P3 = [1.0, 0.0, 0.0];
+const Y: P3 = [0.0, 1.0, 0.0];
+const XY: P3 = [1.0, 1.0, 0.0];
+
+/// 1 章の 36 番の再発を防ぐ: ∂f/∂x が黙って 0 の平面になっていた（答えは y）
+#[test]
+fn derivative_is_not_a_zero_plane() {
+    for row in ["@diff(x) f", "z= @diff(x) f", "@diff(x) f(x,y)", "D_(x) f", "z=f(0,y)⊕f(1,y)", "z=f(x,y)⊕f(x⊕1,y)"] {
+        heights(&format!("f(x,y)=x∧y ; {row}"), &[Y, XY], &[O, X]);
+    }
+    // 差分で読んだことを言う。数の関数の微分は今までどおり
+    assert!(kind("f(x,y)=x∧y ; z= @diff(x) f").contains("ブール微分"));
+    let k = kind("f(x,y)=x*y ; z= @diff(x) f(x,y)");
+    assert!(!k.contains("ブール") && !k.contains("0・1"), "{k}");
+    // 0・1 の値とほかの式を混ぜた式・読めない定義は、0 にせず誤り
+    error("f(x,y)=x∧y ; z= @diff(x) (2f(x,y))", "混ぜては微分できません");
+    error("f(x,y)=x∧>y ; z= @diff(x) f", "読めない");
+}
+
+#[test]
+fn values_of_a_function() {
+    let f = "f(x,y,z)=(x∧¬y)∨z";
+    for (k, want) in [0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0].into_iter().enumerate() {
+        value(&format!("{f} ; f({},{},{})", k >> 2 & 1, k >> 1 & 1, k & 1), want);
+    }
+    // ∂f/∂x = ¬y∧¬z、∂f/∂z = ¬x∨y、D_xD_y f = ¬z（y・z の 4 通り）
+    for (y, z) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+        value(&format!("{f} ; f_(x)(0,{y},{z})"), f64::from(u8::from(y == 0 && z == 0)));
+        value(&format!("{f} ; f(0,0,{z})⊕f(0,1,{z})⊕f(1,0,{z})⊕f(1,1,{z})"), f64::from(u8::from(z == 0)));
+        value(&format!("{f} ; f({y},{z},0)⊕f({y},{z},1)"), f64::from(u8::from(y == 0 || z == 1)));
+    }
+}
+
+#[test]
+fn strength_and_constants() {
+    value("1∨1∧0", 1.0);
+    value("(1∨1)∧0", 0.0);
+    // ∧ は ⊕ より強く、⊕ は ∨ より強い
+    value("1⊕1∧0", 1.0);
+    value("1∨1⊕1", 1.0);
+    value("¬0∧0", 0.0);
+    value("¬(1∧0)", 1.0);
+    // ⇒ は右から: 0⇒(1⇒0) = 1。左からなら 0
+    value("f(x,y)=x⇒y ; f(0,f(1,0))", 1.0);
+    value("2(1∧1)+1", 3.0);
+}
+
+#[test]
+fn only_zero_and_one() {
+    value("0.3∧0.8", f64::NAN);
+    value("a=0.5 ; a∧1", f64::NAN);
+    value("f(x,y)=x∧y ; f(0.5,1)", f64::NAN);
+    // 0 を掛けても消えない
+    value("0∧2", f64::NAN);
+    assert!(kind("0.3∧0.8").contains("0 と 1 の数どうし"));
+    value("a=1 ; a∧1", 1.0);
+}
+
+#[test]
+fn points_of_equations() {
+    points("x⊕y=1", &[X, Y]);
+    points("x∧y=1", &[XY]);
+    points("x∨¬x=0", &[]);
+    points("y=x∧1", &[O, XY]);
+    points("⦃(x,y)∣x∨y=1⦄", &[X, Y, XY]);
+    points("A=⦃(x,y)∣x∨y=1⦄ ; A", &[X, Y, XY]);
+    points("f(x,y)=x∧y ; f(x-1,y)=1", &[[2.0, 1.0, 0.0]]);
+    points("x∧y=1∧z=0", &[XY]);
+    // 式に出てこない横の座標も 0・1 の両方で
+    heights("f(x,y)=x∨¬y ; z=f(0,y)⊕f(1,y)", &[Y, XY], &[O, X]);
+    // 引数と同じ名前のスライダー
+    value("a=0.5 ; f(a,b)=a∧b ; f(1,1)", 1.0);
+    heights("a=0.5 ; f(a,b)=a∧b ; z=f(x,y)", &[XY], &[O, X, Y]);
+}
+
+#[test]
+fn repeated_xor() {
+    // 1+0+1 = 2 個 → 0
+    value("a_(n)=mod(n,2) ; @bigoplus(k,1,3) a_(k)", 0.0);
+    value("a_(n)=mod(n,2) ; @bigoplus(k,1,5) a_(k)", 1.0);
+    // 空の重ね
+    value("@bigoplus(k,1,0) 1", 0.0);
+    value("@bigoplus(S; S⊆⦃1,2⦄) 1", 0.0);
+    value("@bigoplus(S; ∅≠S⊆⦃1,2⦄) 1", 1.0);
+    // |S| は 2 にもなる
+    value("@bigoplus(S; S⊆⦃1,2⦄) abs(S)", f64::NAN);
+    value("f(x,y)=x∧y ; @bigoplus(b; b∈⦃0,1⦄^(2)) f(b)", 1.0);
+    // 行列は今までどおり直和
+    error("⟦1,2;3,4⟧⊕⟦5,0;0,6⟧", "4×4 の行列");
+}
+
+#[test]
+fn quantifiers_and_vectors() {
+    truth("@forall(x∈⦃0,1⦄) x∨¬x=1", true);
+    truth("@exists(x∈⦃0,1⦄) x∧¬x=1", false);
+    truth("@exists(x∈⦃0,1⦄) @forall(y∈⦃0,1⦄) x∨y=1", true);
+    truth("@forall(x∈⦃0,1⦄) @exists(y∈⦃0,1⦄) x⊕y=1", true);
+    truth("@unique(x∈⦃0,1⦄) x∧1=1", true);
+    truth("@forall(x∈∅) x∧0=1", true);
+    // スライダー b の値での答え
+    truth("b=1 ; @forall(x∈⦃0,1⦄) x∧b=x", true);
+    truth("b=0 ; @forall(x∈⦃0,1⦄) x∧b=x", false);
+    truth("@forall(v∈⦃0,1⦄^(3)) v_(1)∧v_(2)∧v_(3)=min(v_(1),v_(2),v_(3))", true);
+    value("{count}(⦃(x,y)∣x∨y=1⦄)", 3.0);
+    // 値だけは文でない・範囲に 2 が入る
+    error("@forall(x∈⦃0,1⦄) x∨¬x", "条件になりません");
+    error("@forall(x∈⦃0,2⦄) x∨1=1", "0 と 1");
+}
+
+#[test]
+fn largest_elements() {
+    value(" @maxof(⦃t∣(t∈[0,1])∧(t<=0.5)⦄)+1", 1.5);
+    value(" @minof(⦃t∣(t∈[0,1])∧(t>=0.25)⦄)+1", 1.25);
+    // 端が開いている・空: 上限と混ぜない
+    error(" @maxof(⦃t∣(t∈[0,1])∧(t<1)⦄)+1", "max S は無い");
+    error(" @minof(⦃t∣(t∈[0,1])∧(t>0)⦄)+1", "min S は無い");
+    assert!(rows("x", true).0.read(" @maxof(⦃t∣(t∈[0,1])∧(t>2)⦄)+1").is_err());
+    value("D=(⦃1,2,3,4,6,12⦄) ; @maxof(⦃z∣(z∈D)∧(z<5)⦄)+1", 5.0);
+}
+
+/// 今までの読み: 条件・集合・行列・命題論理の行
+#[test]
+fn old_readings_stay() {
+    let (c, _) = rows("x>0", true);
+    for (row, inside, outside) in [
+        ("x>0∧y>0", (1.0, 1.0), (1.0, -1.0)),
+        ("x>0∨y>0", (1.0, -1.0), (-1.0, -1.0)),
+        ("¬(x>0)", (-1.0, 0.5), (1.0, 0.5)),
+        ("x>0⇒y>0", (-1.0, -1.0), (1.0, -1.0)),
+        ("x>0 ⊕ y>0", (1.0, -1.0), (1.0, 1.0)),
+    ] {
+        c.member(&format!("⦃(x,y)∣{row}⦄"), &[inside], &[outside]);
+        assert!(!kind(row).contains("0・1"), "{row}: {}", kind(row));
+    }
+    let k = kind("p∨¬p");
+    assert!(!k.contains("0・1 の値の"), "{k}");
+    assert!(kind("@unif((x^(n)),(0),x,0,0.5) ⇔ @unif((x^(n)),(0),x,0,0.5)").contains("（真）"));
+    // 値と不等式をつないだ行は、書き方を頼む
+    error("x∧y>0", "= 1");
+}
+
+/// 値の式の入った領域でも、スライダーで GLSL を組み直さない
+#[test]
+fn sliders_do_not_rebuild_the_shader() {
+    let at = |a: f64| rows(&format!("a={a} ; b=1 ; c=0.4 ; x^(2)+y^(2)<1+(a∧b)"), true).0.mesh("x^(2)+y^(2)<1+(a∧b)");
+    let first = at(0.0);
+    assert!(!first.gpu2d_glsl().is_empty());
+    assert!(at(1.0).gpu2d_glsl() == first.gpu2d_glsl());
+    assert_ne!(at(1.0).gpu2d_values(), first.gpu2d_values());
+}
+
+/// 3 成分の写像は、点ごとの矢印
+#[test]
+fn map_of_three_components() {
+    assert!(kind("{mapping}((a,b,c),(b,c,a))").contains("ベクトル場"));
+    assert!(kind("G(a,b,c)=(b,c,a) ; G(1,0,0)").contains('点'));
+}

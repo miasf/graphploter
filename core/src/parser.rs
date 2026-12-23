@@ -638,6 +638,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         // 一様収束 `@unif(f_n, f)`・`@unif(f_n, f, x, a, b)`・収束 `@tends(a_n, a)`・`@tends(f_n, f, x, a, b)`
         "asymp" | "unif" | "tends" => OpKind::Func,
         // 分割・測度の、変数を束縛する命令と、直後の項に掛かる命令（文書 28。表は views::BINDERS・PREFIXES）
+        // 値としての ∧・∨・⊕・¬・⇒（文書 32 の BA1）
+        _ if crate::value_logic::function(name).is_some() => OpKind::Func,
         _ if crate::views::BINDERS.contains(&name) => OpKind::Binder,
         _ if crate::views::PREFIXES.contains(&name) => OpKind::Prefix,
         // 分野ごとの見方の命令 @fit(P, ax+b)・@table(c, m, n)・@prob(…) など（文書 25。名前の表は views。ここには足さない）
@@ -2254,6 +2256,12 @@ impl Parser<'_> {
         // 分割・測度の書き方（文書 28）
         if let Some(e) = self.notation_op(&name)? {
             return Ok(e);
+        }
+        // 値としての ∧・∨・⊕・¬（`value_logic` が行の文を書き直して作る。文書 32 の BA1）
+        if let Some(f) = crate::value_logic::function(&name) {
+            self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
+            let args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
+            return if f.arities().contains(&args.len()) { Ok(Expr::Call(f, args)) } else { err(format!("@{name} の引数の数が違います"), pos) };
         }
         // 評価の角括弧 [F]_a^b。端点の外側の変数と、中身の変数を区別する。
         if name == "evaldiff" {
@@ -4194,7 +4202,8 @@ impl Parser<'_> {
                         return err("集合の括弧 } が閉じていません", self.pos());
                     }
                     self.next();
-                    return Ok(SetE::Finite(items));
+                    // 直積の冪 {0, 1}^(3)（文書 32 の BA1）
+                    return self.set_suffix(SetE::Finite(items));
                 }
                 if self.sym() != Some('∣') {
                     return err(SET_FORMS, self.pos());

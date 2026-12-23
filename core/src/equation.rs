@@ -1150,7 +1150,8 @@ fn set_value_row(source: &str) -> bool {
         let found = std::cell::Cell::new(false);
         e.rewrite(&|x| {
             if let Expr::Op { op, args } | Expr::Binder { op, args, .. } = x {
-                if crate::views::has(op) && args.iter().any(|a| matches!(a, Expr::Cond(f) if matches!(**f, crate::parser::Formula::Set(_)))) {
+                // 行の全体が数の `@maxof(⦃…⦄)+1` も（文書 32 の BA1。前は条件と読んで誤り）
+                if (crate::views::has(op) || crate::parser::ORDER_VALUES.contains(&op.as_str())) && args.iter().any(|a| matches!(a, Expr::Cond(f) if matches!(**f, crate::parser::Formula::Set(_)))) {
                     found.set(true);
                 }
             }
@@ -1158,7 +1159,8 @@ fn set_value_row(source: &str) -> bool {
         });
         found.get()
     }
-    source.contains('(') && parse_system_with(source, &crate::expand::names()).is_ok_and(|chains| chains.iter().flat_map(|c| &c.exprs).any(takes_set))
+    let ordered = ["@supof", "@infof", "@maxof", "@minof"].iter().any(|n| source.contains(n));
+    source.contains('(') && parse_system_with(source, &crate::expand::names()).is_ok_and(|chains| (!ordered || chains.iter().all(|c| c.rels.is_empty())) && chains.iter().flat_map(|c| &c.exprs).any(takes_set))
 }
 
 /// 論理式として読む行か: 論理・集合の記号がある（[`logic_outside_integrals`]）か、関係の名前が中置の位置にある（`x R y`。文書 13 の RL1）
@@ -1269,6 +1271,10 @@ fn compile_row(source: &str, params: &Params, space: &Space) -> Result<Plot, Str
     if source.trim_start().starts_with("@lsystem") {
         return crate::lsystem::lsystem_line(source, params);
     }
+    // 値としての ∧・∨・⊕・¬（文書 32 の BA1）は、0・1 の演算の呼び出しに書き直してから読む
+    if let Some(text) = crate::value_logic::row(source, params)? {
+        return compile_row(&text, params, space);
+    }
     // 分野ごとの見方の機能（文書 25）。**入口はここ 1 つ**で、どの行をどう読むかは views の表が決める
     let rest = |source: &str| -> Result<Plot, String> {
         if let Some(plot) = limit_line(source, params, space)? {
@@ -1367,8 +1373,13 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
         return Ok(p);
     }
     // 座標の無い ∀・∃ の文は、真か偽かを答える（文書 31 の LF2）
-    if let Some(p) = crate::judge::statement_row(source, params) {
+    // 値としての ∧・∨ を使う有限の範囲の文は、全部の組で調べる（文書 32 の BA1。ほかの文は、今までの判定が決められないときだけ）
+    if let Some(p) = crate::value_logic::finite::statement(source, params, false) {
         return p;
+    }
+    if let Some(p) = crate::judge::statement_row(source, params) {
+        let open = crate::expand::kind_label().is_some_and(|k| k.contains("決められません"));
+        return if open { crate::value_logic::finite::statement(source, params, true).unwrap_or(p) } else { p };
     }
     // ∃・∀（計画 M12）。中身の ∧・∨ は作用域の中の論理なので、論理式の道より先に受ける（文書 13 の RL0。#145）
     if let Some(p) = quantified(source, params, space)? {
@@ -1556,7 +1567,12 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
         }
         return Ok(Plot::Multi(plots));
     }
+    // 座標に値としての ∧・∨・⊕・¬ を使う行は、0・1 の点を調べて点で描く（文書 32 の BA1）
+    if let Some(p) = crate::value_logic::draw::chains(&chains, params, space)? {
+        return Ok(p);
+    }
     if let Some(e) = lone(&chains) {
+        crate::value_logic::explain_value(&e, params);
         // 積分で始まる値だけの行（文書 21 の D11）: 座標を使わなければ、平面を描かない印を立てる（値・使うスライダーは今までどおり）
         let head = source.trim_start();
         if ["@int(", "@intset(", "@pvint("].iter().any(|h| head.starts_with(h)) {
@@ -3069,6 +3085,10 @@ fn eliminate_quantifiers(f: &crate::parser::Formula, params: &Params, space: &Sp
 
 /// 論理式・集合を描く（[`compile_logic`] の本体）。∃ の等式が解けない集合は、範囲で重ねる道（[`swept_set`]）で
 fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Space) -> Result<Plot, String> {
+    // 座標に値としての ∧・∨・⊕・¬ を使う条件・集合は、0・1 の点を調べて点で描く（文書 32 の BA1）
+    if let Some(plot) = crate::value_logic::draw::formula(formula, params, space)? {
+        return Ok(plot);
+    }
     let notes = crate::expand::notes();
     compile_solved(formula, params, space).or_else(|e| {
         // 途中までの注記は、別の道の図には付けない

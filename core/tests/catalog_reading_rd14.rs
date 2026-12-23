@@ -161,8 +161,8 @@ fn kronecker_and_direct_sum() {
     // 抽象の V_i は定義が無い（315）
     let _d = install(Defs::parse("", &Params::new()));
     assert_eq!(eval_constant("@bigoplus(i,1,3) V_(i)").unwrap_err(), "V_i の定義がありません（V_i = … の行で定義してください）");
-    // 数の ⊕ は今のまま（論理式の XOR。数どうしの値の式ではない）
-    assert!(error("3⊕5", "").starts_with("条件には"), "{}", error("3⊕5", ""));
+    // 数の ⊕ は 0・1 の値の XOR（文書 32 の BA1）。0・1 でない数は値なし
+    assert!(eval_constant("3⊕5").map_or(true, |v| v.is_nan()));
     assert!(compiled("x>0 ⊕ y>0", "").is_ok(), "論理の ⊕ が読めない");
     assert_eq!(error("3⊗5", ""), "⊗ は行列どうしで使えます（数どうしの積は · で書いてください）");
     // 6×6 を超える積は誤り
