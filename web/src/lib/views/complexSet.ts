@@ -55,8 +55,13 @@ const letters = (s: string) =>
 function saysReal(name: string, cond: string): boolean {
   const n = name === 'ζ' ? '\\\\zeta' : name
   const less = '(?:<|>|\\\\(?:leqslant|geqslant|leq|geq|le|ge|lt|gt)(?![a-zA-Z]))'
-  const text = cond.replace(/\\left|\\right|\\[,;:! ]|\s+/g, '')
-  return text.split(/,|\\land(?![a-zA-Z])|\\lor(?![a-zA-Z])/).some((part) => new RegExp(`^${n}(?:\\\\in(?![a-zA-Z])|${less})|${less}${n}(?:$|${less})`).test(part))
+  // 空白を消すと、命令と次の文字がつながって別の命令に見える（\in S → \inS）。そこだけ ~ を残す
+  const text = cond
+    .replace(/\\left(?![a-zA-Z])|\\right(?![a-zA-Z])|\\[,;:! ]|~/g, ' ')
+    .replace(/(\\[a-zA-Z]+)\s+(?=[a-zA-Z])/g, '$1~')
+    .replace(/\s+/g, '')
+  const real = new RegExp(`^~?${n}(?:\\\\in(?![a-zA-Z])|${less})|${less}~?${n}(?:$|${less})`)
+  return text.split(/,|\\land(?![a-zA-Z])|\\lor(?![a-zA-Z])/).some((part) => real.test(part))
 }
 
 const NAMES = ['z', 'w', 'ζ']

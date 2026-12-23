@@ -61,6 +61,10 @@ const READ: [string, string | null][] = [
   [r`\left|z\right|<1`, null],
   [r`\left\{z\mid\right\}`, null],
   [r`\left\{z\in S\mid z^2=1\right\}`, null],
+  // 条件の側で「ほかの集合の要素」と決めている（命令の後ろの空白があっても）
+  [r`\left\{z^2\mid z\in S\right\}`, null],
+  [r`\left\{z\mid0\le z\right\}`, null],
+  [r`\left\{z\mid z\ne0\land z\in S\right\}`, null],
 ]
 for (const [latex, want] of READ) check(`${latex} のボタン`, readAsComplex(latex)?.latex ?? null, want)
 
