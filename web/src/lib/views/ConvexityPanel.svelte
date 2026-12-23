@@ -72,7 +72,7 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    flex: 1 1 120px;
+    flex: 1 1 90px;
     min-width: 0;
     font-size: 12px;
     color: var(--muted);

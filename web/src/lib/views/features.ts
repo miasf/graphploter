@@ -46,7 +46,11 @@ function isPlaneSet(item: Row): boolean {
   // 行の全体（定義なら右辺）が、凸包か極集合
   const hull = /^\s*(?:[^=]*=)?\s*\\operatorname\{(?:hull|conv|polar)\}[^=]*$/.test(item.latex)
   const solid = /(?:^|[^A-Za-z])z(?![A-Za-z])/.test(item.latex)
-  return !solid && (hull || /不等式の領域/.test(item.kind ?? '')) && !/が成り立(?:つ|たない)|等高/.test(item.kind ?? '')
+  if (solid) return false
+  if (hull || /不等式の領域|^像集合/.test(item.kind ?? '')) return !/\\in(?![a-z])/.test(item.latex) || /\\mid/.test(item.latex)
+  // 定義の行の種類の文は「A の定義」だけ: 平面の点 (x, y) の条件・直積か、名前だけの演算（数直線の集合は、線の絵 lines が付く）
+  const own = /=(.*)$/.exec(item.latex)?.[1] ?? ''
+  return /^[^（]+ の定義$/.test(item.kind ?? '') && item.scene?.feature !== 'lines' && (/^\s*(?:\\left)?\\\{\s*(?:\\left)?\([^()]*,[^()]*\)\s*\\mid/.test(own) || /\\times/.test(own) || /^[A-Z\d_{}\s]*(?:(?:\\c[ua]p|\\setminus|\+)[A-Z\d_{}\s]*)+$/.test(own))
 }
 
 /** その機能の ⚙・欄を出す行か */

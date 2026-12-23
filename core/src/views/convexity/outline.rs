@@ -190,7 +190,7 @@ pub fn image(point: &Expr, cond: &Formula) -> Result<Found, String> {
     let mut all: Vec<P> = Vec::new();
     for s in &on {
         let Seg { lo: Some((lo, _)), hi: Some((hi, _)) } = s else { return Err(ONLY.into()) };
-        const N: usize = 4096;
+        const N: usize = 2048;
         let ts: Vec<f64> = (0..=N).map(|k| lo.v + (hi.v - lo.v) * k as f64 / N as f64).collect();
         let mut out = [vec![0.0; ts.len()], vec![0.0; ts.len()]];
         for (p, out) in progs.iter().zip(&mut out) {

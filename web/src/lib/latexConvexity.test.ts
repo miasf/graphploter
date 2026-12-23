@@ -45,8 +45,8 @@ for (const v of ['h_{#?}\\left(\\theta\\right)', '\\operatorname{width}\\left(#?
 const row = (latex: string, kind: string, error?: string) => ({ latex, kind, error }) as unknown as Parameters<typeof hasFeature>[0]
 const shown = (latex: string, kind: string, error?: string) => hasFeature(row(latex, kind, error), 'convexity')
 const SET = 'A=\\left\\{\\left(x,y\\right)\\mid x^2+y^2\\le1\\right\\}'
-check('出す行', [shown(SET, 'A の定義（不等式の領域）'), shown('x^2+y^2\\le1', '不等式の領域'), shown('\\operatorname{hull}\\left(P\\right)', '凸包（頂点 5 個）'), shown('A+B', '不等式の領域（2 本）')], [true, true, true, true])
-check('出さない行', [shown('y=x^2', 'y = f(x)'), shown('x^2+y^2=1', '陰関数の曲線'), shown('\\left\\{x\\mid0<x\\right\\}', '数直線の集合'), shown('x^2+y^2+z^2\\le1', '不等式の領域'), shown(SET, 'A の定義（不等式の領域）', '誤り')], [false, false, false, false, false])
+check('出す行', [shown(SET, 'A の定義（不等式の領域）'), shown('x^2+y^2\\le1', '不等式の領域'), shown('\\operatorname{hull}\\left(P\\right)', '凸包（頂点 5 個）'), shown('A+B', '不等式の領域（2 本）'), shown(SET, 'A の定義'), shown('C=A\\cup B', 'C の定義'), shown('A=\\left[0,1\\right]\\times\\left[0,2\\right]', 'A の定義')], [true, true, true, true, true, true, true])
+check('出さない行', [shown('y=x^2', 'y = f(x)'), shown('x^2+y^2=1', '陰関数の曲線'), shown('\\left\\{x\\mid0<x\\right\\}', '数直線の集合'), shown('x^2+y^2+z^2\\le1', '不等式の領域'), shown(SET, 'A の定義（不等式の領域）', '誤り'), shown('x\\in\\left[0,1\\right]', '不等式の領域（2D）'), shown('A=\\left\\{x\\mid0<x\\right\\}', 'A の定義'), shown('f\\left(x\\right)=x^2', 'f の定義（y = f(x)）'), shown('c=a+b', 'c の定義')], [false, false, false, false, false, false, false, false, false])
 
 // 4. 小窓の線: 中心が原点で、上が正
 const layer = (at: number, n: number) => ({ at, n }) as SceneLayer

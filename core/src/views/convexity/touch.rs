@@ -75,8 +75,19 @@ fn plain(p: &P2) -> P {
     [p[0].v, p[1].v]
 }
 
-/// 候補の点の中から、いちばん外にある所
+/// 候補の点の中から、いちばん外にある所。`near` は h の丸めの分。丸い縁が角で終わる所では、縁の点と角が丸めの分の高さで並ぶことが
+/// あるので、線の長さが $\sqrt{near}$ の程度（全体の 10 万分の 1）までなら点とみなす
 fn outermost(v: impl Iterator<Item = P>, u: P, near: f64) -> Option<Touch> {
+    let v: Vec<P> = v.collect();
+    let t = widest(v.iter().copied(), u, near)?;
+    if t.ends[0] != t.ends[1] && far(t.ends[0], t.ends[1]) <= 1e7 * near {
+        let top = v.iter().copied().max_by(|p, q| dot(u, *p).total_cmp(&dot(u, *q)))?;
+        return Some(Touch { ends: [top, top], ..t });
+    }
+    Some(t)
+}
+
+fn widest(v: impl Iterator<Item = P>, u: P, near: f64) -> Option<Touch> {
     let along = |p: P| u[0] * p[1] - u[1] * p[0];
     let mut best: Option<Touch> = None;
     for p in v {
@@ -282,6 +293,17 @@ fn collect_rays(s: &Shape, out: &mut Vec<P>) {
     }
 }
 
+impl Around {
+    /// 縁の点を並べた細かい多角形（近似）から、もとの形の角と辺だけを残す: 扇の狭い角は丸い縁を刻んだもの、辺は両端が角のものだけ
+    /// （平らに近い丸い縁を辺と言わない。丸い縁になめらかにつながる辺は、辺のコマが付かないだけ）
+    pub fn plain(mut self) -> Around {
+        self.corners.retain(|c| c.to - c.from > 0.03);
+        let ends = |t: f64, side: fn(&Corner) -> f64| self.corners.iter().any(|c| (wrap(side(c) - t + 1.0) - 1.0).abs() < 1e-6);
+        self.edges.retain(|t| ends(*t, |c| c.from) && ends(*t, |c| c.to));
+        self
+    }
+}
+
 /// 角 t のすぐ近くで、触れる所が線になる向き。t の両側の触れる点から、辺の法線を作り直す
 fn line_near(s: &Shape, t: f64) -> Option<f64> {
     if touch(s, unit(t)).is_some_and(|x| !x.is_point()) {
@@ -380,12 +402,9 @@ pub fn between(a: &Shape, b: &Shape) -> Between {
         let flip = s > e;
         (if t.endless[usize::from(flip)] { f64::NEG_INFINITY } else { v.0 }, if t.endless[usize::from(!flip)] { f64::INFINITY } else { v.1 })
     };
-    let flat = |t: &Touch, back: bool| {
-        // b の側は向きが逆なので、限りなく続く端も入れ替わる
-        let t = if back { Touch { ends: [t.ends[1], t.ends[0]], endless: [t.endless[1], t.endless[0]], ..*t } } else { *t };
-        ends(&Touch { endless: t.endless, ..t })
-    };
-    let (p, q) = (flat(&x, false), flat(&y, true));
+    // b の側は向きが逆なので、限りなく続く端も入れ替わる
+    let back = Touch { ends: [y.ends[1], y.ends[0]], endless: [y.endless[1], y.endless[0]], ..y };
+    let (p, q) = (ends(&x), ends(&back));
     let (lo, hi) = (p.0.max(q.0), p.1.min(q.1));
     let place = |s: f64, h: f64| [u[0] * h - u[1] * s, u[1] * h + u[0] * s];
     let (s, single) = if hi - lo > 1e-9 * scale {

@@ -27,15 +27,15 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '角は辺に、辺は角に入れ替わる — 多角形 A と、その極集合。A の点 a をつかんで縁に沿って動かすと、対応する直線 a·y = 1 が極集合の縁をなでていく。s で A の上の角を下げて原点に近づけると、極集合は上へ伸びていく',
+      label: '角は辺に、辺は角に入れ替わる — 多角形 A と、その極集合。A の点 a をつかんで縁に沿って動かすと、対応する直線 a·y = 1 が極集合の縁をなでていく。s で A の上の角を下げて原点に近づけると、極集合は上へ伸びていく（紫の点は、上向きの支持関数の逆数の高さ）',
       flat: true,
       openFolder: true,
       play: 's',
       view: { dims: 3, half: 2.4, xy: [-3.2, 3.2, -2.4, 2.4] },
       items: [
         { latex: 's=1.2', param: 's', options: slider(0.5, 2, 0.05) },
-        { latex: R`A=\operatorname{conv}\left(\left\{\left(-1.5,-0.7\right),\left(1.2,-1\right),\left(1.4,0.4\right),\left(-0.2,s\right)\right\}\right)`, options: { color: BLUE, view: { polar: 'over', px: 1.4, py: 0.4 } } },
-        { latex: R`\operatorname{area}\left(A\right)\operatorname{area}\left(\operatorname{polar}\left(A\right)\right)`, options: { color: PURPLE } },
+        { latex: R`A=\operatorname{conv}\left(\left\{\left(-1.5,-0.7\right),\left(1.2,-1\right),\left(1.4,0.4\right),\left(-0.2,s\right)\right\}\right)`, options: { color: BLUE, opacity: 0.4, view: { polar: 'over', px: 1.4, py: 0.4 } } },
+        { latex: R`\left(0,\frac{1}{h_A\left(\frac{\pi}{2}\right)}\right)`, options: { color: PURPLE, lineWidth: 5 } },
       ],
     },
   ],

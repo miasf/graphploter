@@ -131,9 +131,11 @@ pub(crate) fn width(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     let (f, _) = argument(set)?;
     tell(&f, "凸包の幅");
     let Some(to) = to else {
-        let (w, t) = narrowest(&f.shape);
-        if w.is_finite() {
-            crate::expand::add_note(&format!("いちばん狭いのは {}° の向き", number_text(t.to_degrees())));
+        let (w, t, same) = narrowest(&f.shape);
+        if same {
+            crate::expand::add_note("どの向きの幅も同じ");
+        } else if w.is_finite() {
+            crate::expand::add_note(&format!("いちばん狭いのは {}° の向き", number_text((t.to_degrees() * 1e6).round() / 1e6)));
         }
         return Ok(Val::S(Num::of(clean(w)).expr()));
     };
@@ -151,8 +153,8 @@ fn clean(v: f64) -> f64 {
     if (v - r).abs() < 1e-12 * v.abs().max(1.0) { r } else { v }
 }
 
-/// いちばん狭い幅と、その向き。どの向きにも伸びるなら ∞
-fn narrowest(s: &Shape) -> (f64, f64) {
+/// いちばん狭い幅と、その向き・どの向きでも同じ幅か。どの向きにも伸びるなら ∞
+fn narrowest(s: &Shape) -> (f64, f64, bool) {
     let at = |t: f64| {
         let u = unit(t);
         match (touch_at(s, u), touch_at(s, [-u[0], -u[1]])) {
@@ -171,7 +173,11 @@ fn narrowest(s: &Shape) -> (f64, f64) {
         }
     };
     around(s).edges.iter().map(|t| if *t >= 0.5 * TURN { t - 0.5 * TURN } else { *t }).for_each(&mut put);
-    (0..STEPS).for_each(|k| put(step * k as f64));
+    let all: Vec<f64> = (0..STEPS).map(|k| step * k as f64).collect();
+    all.iter().copied().for_each(&mut put);
+    if best.0.is_finite() && all.iter().all(|t| at(*t) - best.0 <= 1e-9 * best.0.abs()) {
+        return (best.0, 0.0, true);
+    }
     let (mut a, mut b) = (best.1 - step, best.1 + step);
     if best.0.is_finite() {
         for _ in 0..80 {
@@ -183,7 +189,7 @@ fn narrowest(s: &Shape) -> (f64, f64) {
             best = (w, t);
         }
     }
-    best
+    (best.0, best.1, false)
 }
 
 /// 集合 `polar(A)`（`setmath` の計算から）
@@ -327,7 +333,7 @@ fn overlay(row: &Row, polar: Option<&str>, with: Option<&str>) -> Result<Scene, 
         out.note("入らない縁があるので、触れる所が集合に入らないことがあります（h は上限）");
     }
     if row.settings.on("support", false) {
-        turning(&f.shape, &b, &mut out);
+        turning(&f, &b, &mut out);
     }
     if let Some(how) = polar {
         paired(&f.shape, &b, how == "over", &mut out);
@@ -376,13 +382,14 @@ fn pair(p: P) -> String {
 }
 
 /// 支持線を 1 周回す
-fn turning(s: &Shape, b: &Board, out: &mut Scene) {
-    let a = around(s);
+fn turning(f: &Found, b: &Board, out: &mut Scene) {
+    let s = &f.shape;
+    let a = if f.rough { around(s).plain() } else { around(s) };
     let row = b.row;
     if row.settings.on("fan", true) {
         fans(&a, b, out);
     }
-    let mut turns = angles(&a, if row.coarse { 60 } else { 180 });
+    let mut turns = angles(&a, if row.coarse { 72 } else { 360 });
     turns.push((TURN, turns.first().is_some_and(|t| t.1)));
     let (mut line, mut seg, mut foot, mut ends, mut arrows) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let (mut times, mut texts, mut hs, mut widths) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
@@ -393,9 +400,9 @@ fn turning(s: &Shape, b: &Board, out: &mut Scene) {
         let x = whole(s, *t, *edge);
         let turn = number_text((t.to_degrees() * 1e6).round() / 1e6);
         times.push(t.to_degrees());
-        hs.push(x.map_or(f64::NAN, |x| x.h));
+        hs.push(x.map_or(f64::NAN, |x| clean(x.h)));
         widths.push(match (x, touch_at(s, [-u[0], -u[1]])) {
-            (Some(x), Some(y)) => x.h + y.h,
+            (Some(x), Some(y)) => clean(x.h + y.h),
             _ => f64::NAN,
         });
         let Some(x) = x else {
@@ -574,10 +581,10 @@ fn paired(s: &Shape, b: &Board, over: bool, out: &mut Scene) {
     let place = |p: P| b.at(p);
     let rim = if over { dual_layers(s, most, &place, out) } else { dual_rim(s, 1e9) };
     if over {
-        out.line(Layer::new(Role::Result, &dual_line(a, b)).tone(3).named("a に対応する直線"));
+        out.line(Layer::new(Role::Result, &dual_line(a, b)).named("a に対応する直線"));
     }
     out.handles.push(InputPoint { at: b.at(a), write: [Write::Setting("px".into()), Write::Setting("py".into()), Write::None], within: None });
-    out.point(Layer::new(Role::Result, &[b.at(a)]).tone(3));
+    out.point(Layer::new(Role::Result, &[b.at(a)]));
     out.labels.push(Label { at: b.at(a), text: "a".into(), role: Role::Result });
     out.note(format!("{}（点 a = {} をつかんで動かせます）", relation(a, &rim), pair(a)));
     out.note(dual_note(s));
@@ -684,7 +691,7 @@ pub fn answer(row: &Row, args: &str) -> Result<Answer, String> {
             let plain = |p: P| [p[0], p[1], 0.0];
             let mut out = Scene::default();
             dual_layers(&f.shape, 4.0 * half, &plain, &mut out);
-            out.line(Layer::new(Role::Result, &dual_line(a, &board)).tone(3));
+            out.line(Layer::new(Role::Result, &dual_line(a, &board)));
             out.keep.push(("half".into(), format!("{half}")));
             out.check()?;
             let p = out.pack(false);

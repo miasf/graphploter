@@ -297,6 +297,14 @@ fn widths() {
     assert_eq!(value("{width}(H)"), f64::INFINITY);
     // 定幅の図形: 1 辺 2 の正三角形の角を中心に、半径 2 の円板 3 つの重なり
     let round = "S=⦃(x,y)∣x^(2)+y^(2)<=4,(x-2)^(2)+y^(2)<=4,(x-1)^(2)+(y-3^((1)/(2)))^(2)<=4⦄";
+    let k = Sets::new().def(round).read("{width}(S)").unwrap();
+    assert!(k.contains("どの向きの幅も同じ"), "{k}");
+    // 丸い縁が角で終わる向きを、辺と取り違えない
+    let s = picture(&[round], 0, &[("support", "true")]);
+    assert!(s.frames.as_ref().unwrap().texts.iter().all(|t| !t.contains("辺の全体")), "{:?}", s.frames.unwrap().texts);
+    let fan = s.fills.iter().find(|l| l.name == "角の法線の扇").unwrap();
+    // 角 3 つの扇は、どれも 60°
+    assert_eq!(fan.points.len() / 9, 3 * 21);
     for t in [0.0, 0.2, 0.7, 1.1, 1.9, 2.8] {
         let got = value_with(&[round], &format!("{{width}}(S,{t:?})"));
         assert!((got - 2.0).abs() < 1e-9, "{t}: {got}");
@@ -501,6 +509,10 @@ fn support_works_on_every_way_to_write_a_set() {
     assert!(frame(&s, 45.0).contains("辺の全体 (1, 0) – (0, 1)"), "{}", frame(&s, 45.0));
     // 平面の集合でない行は、誤りにせずに、そう言う
     has(&picture(&["y=x^(2)"], 0, &[("support", "true")]), "平面の集合ではありません");
+    // 縁を数値で求めた形でも、刻んだだけの短い辺を「辺」と言わない。まっすぐな辺と角は残る
+    let s = picture(&["⦃(x,y)∣x^(4)+y^(4)<=1,y>=0⦄"], 0, &[("support", "true")]);
+    let edges = s.frames.as_ref().unwrap().texts.iter().filter(|t| t.contains("辺の全体")).count();
+    assert_eq!((edges, s.fills[0].points.len() / 9), (1, 2 * 32), "{:?}", s.frames.as_ref().unwrap().texts);
     // 凸でなければ、輪郭と知らせ
     let s = picture(&["⦃(x,y)∣(x,y)∈[0,2]×[0,1]⦄∪⦃(x,y)∣(x,y)∈[0,1]×[0,2]⦄"], 0, &[("support", "true")]);
     has(&s, "凸でないので、凸包");
