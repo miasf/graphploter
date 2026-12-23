@@ -26,7 +26,7 @@ use crate::views::riemann::form::number_tex;
 use crate::views::{Row, Shaped};
 
 /// 番号の代わりの文字（利用者が書けない名前）
-const INDEX: &str = "#modes";
+pub(in crate::views) const INDEX: &str = "#modes";
 /// 3 つの数を調べる番号（2 のべきだけだと、2 のべきで組になる列の一部しか見えない）
 const NUMBERS: [f64; 19] = [1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1e3, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5, 1e6];
 /// 表に書く番号の数（初めから。残りは行き先の判定にだけ使う）
@@ -92,9 +92,9 @@ pub(super) fn decide(ns: &[f64], v: &[f64]) -> Says {
 }
 
 /// 関数の列と行き先（$x$ の式。列は番号 [`INDEX`] も）
-struct Run {
-    f: Expr,
-    goal: Expr,
+pub(in crate::views) struct Run {
+    pub(in crate::views) f: Expr,
+    pub(in crate::views) goal: Expr,
     on: SetE,
 }
 
@@ -241,8 +241,8 @@ fn body_of(text: &str) -> Option<Expr> {
     None
 }
 
-/// 行の読み: 列・行き先・範囲
-fn read(row: &Row, x: &mut Expander) -> Result<Option<Run>, String> {
+/// 行の読み: 列・行き先・範囲（ε と N の絵 `neighborhood/uniform.rs` も使う）
+pub(in crate::views) fn read(row: &Row, x: &mut Expander) -> Result<Option<Run>, String> {
     let Some(inner) = ["@tends(", "@unif("].iter().find_map(|h| row.source.strip_prefix(h)).and_then(|t| t.strip_suffix(')')) else { return Ok(None) };
     let Some(args) = crate::views::split_outside(inner, ',') else { return Ok(None) };
     let bare = |t: &str| t.trim().strip_prefix('(').and_then(|t| t.strip_suffix(')')).unwrap_or(t.trim()).to_string();

@@ -61,6 +61,7 @@ pub(crate) mod limits;
 pub mod lines;
 pub(crate) mod matrix_sets;
 pub mod measure;
+pub(crate) mod neighborhood;
 pub mod numbers;
 pub mod partition;
 pub mod probe;
@@ -110,6 +111,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("general", general::row),
     // 分布の見せ方（文書 30 の DF1）: 数の並び・有限集合・数列の行を、⚙ で見せ方を選んだときだけ
     ("spread", spread::row),
+    // ⚙「ε と δ」を入れた極限・関数・数列の行（文書 30 の DF3）。⚙ が切ってあれば何も見ない
+    ("neighborhood", neighborhood::row),
     // 冪集合・集合の集合と、その ∈・⊆・= の主張（文書 26 の SN21）
     ("set_of_sets", set_of_sets::row),
     // 行列の集合・成分が 4 つ以上の点の集合（文書 26 の SN21・SN20）

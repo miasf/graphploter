@@ -3,12 +3,13 @@
 import type { PlotItem } from '../types'
 import { isMapRow } from '../imagePane.ts'
 import { isDataLatex, isSpreadShow } from './spreadLanes.ts'
+import { neighborhoodKind } from './neighborhoodRow.ts'
 import { VIEW_NAMES } from './viewNames.ts'
 
 /** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能 */
 export const VIEW_FEATURES = [
   'random', 'data', 'evolve', 'steps', 'table', 'act', 'states', 'signal', 'frame', 'cells', 'family', 'grid', 'numbers', 'quotient',
-  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'spread', 'sound', 'jumps',
+  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'spread', 'sound', 'jumps', 'neighborhood',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
@@ -63,6 +64,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // 分布の見せ方（文書 30 の DF1）: 乱数の入らないデータの行
     case 'spread':
       return isDataRow(item)
+    // ε と δ（文書 30 の DF3）: 極限・関数・数列の行。⚙ を入れる前から出す
+    case 'neighborhood':
+      return neighborhoodKind(item) !== null
     // 写した先の小窓（FV14b）: 平面から平面への写像の行
     case 'imagepane':
       return isMapRow(item)
