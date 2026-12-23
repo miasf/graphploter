@@ -2018,7 +2018,9 @@ pub fn eliminate(f: &Formula, params: &crate::eval::Params, opts: &QuantOptions,
         return Ok((f.clone(), Vec::new()));
     }
     let near = approximated(f, params, opts, sets);
-    if near.as_ref().is_ok_and(|(_, notes)| notes.is_empty()) {
+    // 「または」で分けると多すぎて描けない式になっていないか
+    let heavy = |g: &Formula| resolve(g, &opts.coords, sets).is_ok_and(|g| dnf(&nnf(&g, false), MAX_CLAUSES).is_none());
+    if near.as_ref().is_ok_and(|(g, notes)| notes.is_empty() && !heavy(g)) {
         return near;
     }
     // 等分点の近似になる・読めない条件は、式の計算だけで正確に消せれば、そちらで（文書 31 の LF4）

@@ -1085,7 +1085,7 @@ fn logic_outside(source: &str, cases: bool) -> bool {
             // 軌跡の範囲 `t ∈ ℝ`（文書 6 の L5）も、その行の中だけの記号。
             // 集合の上の Σ・Π の添字の条件 `@sumset(n; n ∈ ⦃1, 4, 9⦄)` も、その和の中だけの記号（行を論理式にしない。2026-12-09 の AB3）。
             // 最小・最大の範囲 `@min(t∈(0,1)) f` も（文書 26 の SN13）。指示関数 1_ℚ(ζ_k) は数で、選んだ元の上限の下の集合 `@choicesup(c∈A)` も（文書 28）
-            if (matches!(name.as_str(), "intset" | "locus" | "envelope" | "sumset" | "prodset" | "max" | "min" | "sup" | "inf" | "indicator") || name.starts_with("choice") || (cases && name == "cases")) && chars.get(open) == Some(&'(') {
+            if (matches!(name.as_str(), "intset" | "locus" | "envelope" | "sumset" | "prodset" | "max" | "min" | "sup" | "inf" | "supof" | "infof" | "maxof" | "minof" | "indicator") || name.starts_with("choice") || (cases && name == "cases")) && chars.get(open) == Some(&'(') {
                 // 対応する ')' まで飛ばす
                 let mut depth = 0usize;
                 let mut j = open;
@@ -1174,6 +1174,7 @@ pub fn compile(source: &str) -> Result<Plot, String> {
 /// 式をコンパイルする。`params` はほかの行で定義されたパラメータ。
 pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
     let _sliders = crate::bound::family::sliders(params);
+    let _row = crate::relation::order::row_scope(source);
     // 自分自身を使う集合の定義の行（#387）は、その行の名前で誤りを書く
     if let Some(e) = crate::expand::self_use_error(source) {
         return Err(e);
@@ -8207,11 +8208,11 @@ mod tests {
         assert_eq!(parts.len(), 2);
         // 等式 1 本と a を含まない不等式の「かつ」は、範囲で重ねる（コンマの連立と同じ種類）
         assert_eq!(kind("@exists(a,0,1) x^2 + y^2 + (z - a)^2 = 1 ∧ x ≥ 0"), kind("@exists(a,0,1) x^2 + y^2 + (z - a)^2 = 1, x ≥ 0"));
-        // 対応外の組み合わせは、作用域と制約が分かる誤り
-        let e = kind("@forall(a,0,1) x = a ∨ y > 0");
-        assert!(e.contains("∀a の作用域の中の等式"), "{e}");
-        let e = kind("@exists(a,0,1) x ≠ a ∧ y > 0");
-        assert!(e.contains("∃a の作用域の中の ≠"), "{e}");
+        // a を含む等式の ∀・≠ の ∃ は、同じ意味の量化の無い条件に直す（文書 31 の LF4）: どちらも y > 0
+        for src in ["@forall(a,0,1) x = a ∨ y > 0", "@exists(a,0,1) x ≠ a ∧ y > 0"] {
+            let (g, strict) = cut_values(src, &grid);
+            assert!(strict && grid.iter().zip(&g).all(|(p, v)| p[1].abs() < 1e-9 || (*v < 0.0) == (p[1] > 0.0)), "{src}");
+        }
         // この道で描けない形・入れ子・条件の途中の ∃ は、論理式の道で消す（文書 13 の RL3。前は誤り）
         for src in ["@exists(a,0,1) x = a ∧ y^2 = a", "@exists(a,0,1) x = a ∧ @exists(b,0,1) y = b", "x > 0 ∧ @exists(a,0,1) y = a"] {
             assert!(!kind(src).starts_with("error"), "{src}: {}", kind(src));

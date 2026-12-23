@@ -3686,6 +3686,96 @@ impl Parser<'_> {
         false
     }
 
+    /// 今の所から、論理の記号の手前までが、集合どうしの = ・≠ か（文書 33 の TI2）: `S ≠ ∅`・`∅ = S ∩ T`・`A ∪ B = C`。
+    /// 両側が集合と分かる形だけ（∅、または、集合の記号・集合の名前のある式どうし。`A ∩ x = 1` は「A かつ x = 1」のまま）。
+    /// 行の全体が `S = ⦃x ∣ ∃y …⦄`・`F(n) = …` なら、文でなく定義の行
+    fn set_equation_ahead(&self) -> bool {
+        if self.i == 0 && self.defines_a_name() {
+            return false;
+        }
+        // (集合と分かるか, ∅ だけか, 何かあるか)
+        let mut side = (false, false, false);
+        let mut left: Option<(bool, bool)> = None;
+        let mut depth = 0i32;
+        for t in &self.toks[self.i..] {
+            let tok = &t.tok;
+            let ends = match tok {
+                Tok::RParen | Tok::RBracket | Tok::RMat | Tok::Sym('⦄') if depth == 0 => true,
+                Tok::Eof | Tok::Semi => true,
+                Tok::Sym('∧' | '∨' | '¬' | '⇒' | '⇐' | '⇔' | '⊕' | '⊙' | '⊼' | '⊽' | '∣') | Tok::Comma if depth == 0 => true,
+                _ => false,
+            };
+            if ends {
+                break;
+            }
+            match tok {
+                Tok::Sym('≠') | Tok::Rel(Rel::Eq) if depth == 0 => {
+                    if left.is_some() || !side.2 {
+                        return false;
+                    }
+                    left = Some((side.0, side.1));
+                    side = (false, false, false);
+                    continue;
+                }
+                Tok::Sym('∈' | '∉' | '∋') | Tok::Rel(_) | Tok::Op(_) if depth == 0 => return false,
+                _ => {}
+            }
+            if depth == 0 {
+                let named = matches!(tok, Tok::Var(n) if !side.2 && crate::expand::is_set_name(n));
+                let sign = matches!(tok, Tok::Sym('∩' | '∪' | '∖' | '△' | 'ᶜ' | '∁' | '∅' | '⦃' | 'ℝ' | 'ℤ' | 'ℕ' | 'ℂ' | 'ℚ'));
+                side = (side.0 || named || sign, !side.2 && matches!(tok, Tok::Sym('∅')), true);
+            }
+            match tok {
+                Tok::LParen | Tok::LBracket | Tok::LMat | Tok::Sym('⦃') => depth += 1,
+                Tok::RParen | Tok::RBracket | Tok::RMat | Tok::Sym('⦄') => depth -= 1,
+                _ => {}
+            }
+        }
+        left.is_some_and(|(set, empty)| side.2 && (empty || side.1 || (set && side.0)))
+    }
+
+    /// 行の全体が「名前 = …」・「名前(…) = …」で、右辺の後に論理の記号が無いか
+    fn defines_a_name(&self) -> bool {
+        let tok = |k: usize| self.toks.get(k).map(|t| &t.tok);
+        let mut depth = 0i32;
+        let mut outside = Vec::new();
+        for t in &self.toks {
+            match &t.tok {
+                Tok::RParen | Tok::RBracket | Tok::RMat | Tok::Sym('⦄') => depth -= 1,
+                open => {
+                    if depth == 0 {
+                        outside.push(open);
+                    }
+                    depth += i32::from(matches!(open, Tok::LParen | Tok::LBracket | Tok::LMat | Tok::Sym('⦃')));
+                }
+            }
+        }
+        let head = if outside.get(1) == Some(&&Tok::LParen) { 2 } else { 1 };
+        matches!(tok(0), Some(Tok::Var(_)))
+            && outside.get(head) == Some(&&Tok::Rel(Rel::Eq))
+            && !outside.iter().any(|t| matches!(t, Tok::Sym('∧' | '∨' | '¬' | '⇒' | '⇐' | '⇔' | '⊕' | '⊙' | '⊼' | '⊽')))
+    }
+
+    /// 文の中の集合の相等。S ≠ ∅ は ∃t ∈ S、A = B は A ⊆ B かつ B ⊆ A（教科書の定義のとおり）
+    fn set_equation(&mut self) -> Result<Formula, ParseError> {
+        let a = self.set_expr()?;
+        let equal = self.sym() != Some('≠');
+        self.next();
+        let b = self.set_expr()?;
+        let quant = |exists: bool, s: &SetE, body: Formula| Formula::Quant { exists, var: "t′".into(), range: Some(Box::new(s.clone())), body: Box::new(body) };
+        let within = |a: &SetE, b: &SetE| quant(false, a, Formula::In(Expr::Var("t′".into()), b.clone()));
+        let f = match (&a, &b) {
+            (SetE::Empty, SetE::Empty) => Formula::True,
+            (s, SetE::Empty) | (SetE::Empty, s) => Formula::Not(Box::new(quant(true, s, Formula::True))),
+            _ => Formula::And(vec![within(&a, &b), within(&b, &a)]),
+        };
+        Ok(match f {
+            Formula::Not(some) if !equal => *some,
+            f if !equal => Formula::Not(Box::new(f)),
+            f => f,
+        })
+    }
+
     /// 文の中の集合の包含 A ⊆ B（∀t ∈ A, t ∈ B）。⊊ は、逆の包含が無いことも
     fn subset_atom(&mut self) -> Result<Formula, ParseError> {
         let a = self.set_expr()?;
@@ -3711,6 +3801,9 @@ impl Parser<'_> {
     fn logic_atom(&mut self) -> Result<Formula, ParseError> {
         if self.subset_ahead() {
             return self.subset_atom();
+        }
+        if self.set_equation_ahead() {
+            return self.set_equation();
         }
         // ⋃_{k ∈ S} A_k・⋂（⋁・⋀ も）
         if let Tok::Op(name) = self.peek().clone() {

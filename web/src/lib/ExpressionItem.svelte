@@ -35,7 +35,7 @@
   import type { SceneAction } from './views/scene'
   import ViewNotes from './views/ViewNotes.svelte'
   import PairChoice from './views/PairChoice.svelte'
-  import { readsAsPair, rowText } from './views/lineMark'
+  import { readAsInterval, readsAsPair, rowText } from './views/lineMark'
   import ViewPanel from './views/ViewPanel.svelte'
   import ViewSettings from './views/ViewSettings.svelte'
   import SequenceTable from './SequenceTable.svelte'
@@ -995,7 +995,7 @@
   /** 「点｜区間」を選べる行 (0, 1)（文書 26 の D5） */
   const pairRow = $derived(readsAsPair(item.latex))
   /** 「区間」を選んでいる行: 点の値「= (0, 1)」は見せずに、場所だけ残す（押した前後で下の行が動かない） */
-  const asInterval = $derived(pairRow && item.view?.read === 'interval')
+  const asInterval = $derived(pairRow && readAsInterval(item.view))
   /** その行の、最後に出た点の厳密値 */
   let pairExact = $state.raw<{ latex: string; exact: NonNullable<PlotItem['exact']> } | undefined>()
   $effect.pre(() => {

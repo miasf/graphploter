@@ -35,7 +35,7 @@
   import { axisOrigin } from './lib/origin'
   import { withPoint } from './lib/pointInput'
   import { canPutItem, cutIndex, dropItem, putItem } from './lib/views/partitionText'
-  import { readsAsPair, rowText, wantsPixel, withLineMark } from './lib/views/lineMark'
+  import { pairReadings, readAsInterval, readsAsPair, rowText, wantsPixel, withLineMark } from './lib/views/lineMark'
   import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
   import { followedViews, joinedFrame, sameQuotient } from './lib/views/quotientFollow'
@@ -1345,6 +1345,16 @@
     quotientSeen = now
     untrack(() => {
       for (const it of items) if (it.scene?.feature === 'quotient' && now.get(it.id) !== before.get(it.id)) schedule(it, 0)
+    })
+  })
+
+  /** A = (0, 1) を、ほかの行で集合として使っていれば開区間と読む（文書 33 の TI1）。変わった行と、その名前を使う行を計算し直す */
+  const changedPairs = $derived(pairReadings(items.filter((it) => !isAux(it) && !it.param)))
+  $effect(() => {
+    const changed = changedPairs
+    if (changed.size === 0) return
+    untrack(() => {
+      for (const it of items) if (changed.has(it.id)) setView(it, { read: changed.get(it.id) })
     })
   })
 
@@ -4564,7 +4574,7 @@
     const exactSource = exactOdeSource(source, inputLatex, res.odeStates, item.ode)
     // 分野ごとの見方の行は値を出さないが、量が近づく極限の行（文書 28 の RL3）だけは極限の厳密値を出す
     // 「区間」を選んだ (0, 1) も、点の値を求めて場所だけ取る（「点｜区間」を押した前後で下の行が動かない。文書 26 の D5）
-    if (item.view?.read === 'interval' && !res.defName && readsAsPair(inputLatex)) scheduleExact(item, latexToText(inputLatex), false)
+    if (readAsInterval(item.view) && !res.defName && readsAsPair(inputLatex)) scheduleExact(item, latexToText(inputLatex), false)
     else scheduleExact(item, exactSource, (!!res.defName && !recurrenceRow && !item.boolean && !isBooleanNotation(item.latex)) || !!res.param || (!!res.mesh.scene && !keepsExact(res.mesh.scene, exactSource)))
     item.odeStates = res.odeStates && res.odeStates.length > 0 ? res.odeStates : undefined
     item.odeVar = res.odeVar

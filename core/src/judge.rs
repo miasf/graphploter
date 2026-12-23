@@ -106,6 +106,11 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
     })
 }
 
+/// 文の真偽だけを、軽い調べ方で。決められなければ None
+pub(crate) fn holds(f: &Formula, params: &Params) -> Option<bool> {
+    attempt(f, params, QUICK_WORK, &[true])?.truth
+}
+
 /// 中身に ∃ の無い ∀ だけの文か
 fn only_all(f: &Formula) -> bool {
     match f {
@@ -375,6 +380,12 @@ fn first_value(f: &Formula, truth: bool, params: &Params) -> Option<(String, Opt
 
 fn value_of(f: &Formula, truth: bool, params: &Params, work: i64) -> Option<(String, Option<Expr>)> {
     let mut b = Builder::new(params);
+    // 式の集合 {f(t) ∣ …} を動く変数は、判定では t に替わっている（t の値を、その変数の値と言わない）
+    if let Formula::Quant { exists, var, range, body } = f {
+        if b.through_image(*exists, var, range.as_deref(), body).ok()?.is_some() {
+            return None;
+        }
+    }
     let tree = algebra::within(WORK, || Ok(b.formula(f))).ok()?.ok()?;
     let constants = b.constants();
     // 余りごとに分けた整数は、当たる余りを探す

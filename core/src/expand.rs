@@ -3196,7 +3196,13 @@ impl<'a> Expander<'a> {
                         } else {
                             body
                         };
-                        Val::S(self.apply(name, arity, &body, args)?)
+                        let vectors = args.iter().any(|a| matches!(a, Expr::Tuple(_) | Expr::Matrix { .. }));
+                        let out = self.apply(name, arity, &body, args)?;
+                        // 点を渡した値 M(A, B) = (A + B)/2 は、組に計算しておく（文書 33 の TI5）。組どうしの和のままだと、次の呼び出し M(M(A, B), B) が点と気づけない
+                        let depth = self.stack.len();
+                        let done = if vectors { self.scalar(&out).ok() } else { None };
+                        self.stack.truncate(depth);
+                        Val::S(done.unwrap_or(out))
                     }
                     // 関数でない定義（行列・ベクトル・数）の直後の括弧は、掛け算（A (x, y, z)）
                     Val::S(s) if *primes == 0 => {

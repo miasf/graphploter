@@ -32,3 +32,118 @@ fn polar_forms_do_not_glue_commands() {
     let r = graph_core::exact_eval("ln(-1)", "", "", &[], 0.0);
     assert_eq!(r.polar(), r"\pi e^{\frac{\pi}{2}i}");
 }
+
+/// 文の中の集合の相等（文書 33 の TI2）: S ≠ ∅ は「S の要素がある」、S = T は互いに含む
+#[test]
+fn sets_are_compared_inside_statements() {
+    let s = Sets::new().set("line=true").def("A=⦃x∣x∈(1,3]⦄").def("B=⦃0,2⦄");
+    for (row, truth) in [
+        ("@exists(r) (r>0∧(r,2*r)∩A=∅)", true),
+        ("@forall(r) (r>0⇒(r,2*r)∩A≠∅)", false),
+        ("@forall(r) (0<r<3⇒(0,r)∖B≠∅)", true),
+        ("@exists(r) (r>0∧(2-r,2+r)∩B=⦃2⦄)", true),
+        ("@forall(r) (r>0⇒(2-r,2+r)∩B=⦃2⦄)", false),
+        ("@exists(r) (r>0∧∅≠A∩(5-r,5))", true),
+    ] {
+        let kind = s.mesh(row).kind();
+        assert!(kind.contains(if truth { "成り立つ（真）" } else { "成り立たない（偽）" }), "{row}: {kind}");
+    }
+    // 境界の定義: どの近くにも A の点と A でない点がある
+    let near = "⦃x∣@forall(r) (r>0⇒((x-r,x+r)∩A≠∅∧(x-r,x+r)∖A≠∅))⦄";
+    let edge = s.shape(near);
+    assert_eq!((edge.xs(), edge.kind.contains("近似")), (vec![1.0, 3.0], false), "{}", edge.kind);
+    // 集積点: 自分以外の B の点が近くにいつもある（有限集合には無い）
+    assert!(s.shape("⦃x∣@forall(r) (r>0⇒((x-r,x+r)∩B)∖⦃x⦄≠∅)⦄").is_empty());
+    // 集合どうしでない A ∩ x = 2 は、今までどおり「A に入り、x = 2」の縦線
+    let line = s.shape("A∩x=2");
+    assert!(line.ends.len() == 2 && line.ends.iter().all(|p| (p[0] - 2.0).abs() < 1e-5), "{line:?}");
+    assert!(s.shape("A∩x=0").is_empty());
+}
+
+/// 右辺に ∃・∀ のある定義の行は、文（S と右辺が等しいか）でなく定義。行の絵も出る
+#[test]
+fn definitions_with_quantifiers_stay_definitions() {
+    let s = Sets::new().set("line=true").slider("c", 4.0);
+    for (name, set) in [
+        ("S", "⦃x∣@exists(y) (x-1)^(2)+y^(2)<=4⦄"),
+        ("E", "⦃x∣@exists(p∈(-sqrt(c),sqrt(c))) x=p^(2)⦄"),
+        ("U", "⦃x∣@forall(t) (0<t<1⇒x>t)⦄"),
+        ("F(n)", "⦃x∣@exists(k∈⦃1,2⦄) abs(x-k)<n/8⦄"),
+    ] {
+        let row = format!("{name}={set}");
+        let kind = s.clone().def(&row).mesh(&row).kind();
+        assert!(kind.starts_with(&format!("{name} の定義")), "{row}: {kind}");
+    }
+    let s = s.def("S=⦃x∣@exists(y) (x-1)^(2)+y^(2)<=4⦄");
+    assert!(!s.shape("S=⦃x∣@exists(y) (x-1)^(2)+y^(2)<=4⦄").is_empty());
+    s.same("S", "⦃x∣-1<=x<=3⦄");
+}
+
+/// 上限・下限は、表示の箱（±5）によらない（文書 33 の TI3）。箱の外まで続くだけの集合を「有界でない」と言わない
+#[test]
+fn bounds_do_not_depend_on_the_view() {
+    let s = Sets::new();
+    for (row, said, not) in [
+        ("@supof(⦃x∣2<=x<=70⦄)", "sup S = 70 · max S = 70", "無い"),
+        ("@infof(⦃x^2-8*x∣x∈ℝ⦄)", "inf S = −16 · min S = −16", "無い"),
+        ("@supof(⦃x∣x^2<30⦄)", "sup S = 5.477226 · max S は無い", "判定できません"),
+        ("@supof(⦃x∣0<x<1∨200<x<200.5⦄)", "sup S = 200.5 · max S は無い", "判定できません"),
+        ("@supof(⦃x∣x>=7⦄)", "sup S は無い（上に有界でない）", "="),
+        ("@supof(⦃x∣x^2+1<0⦄)", "sup S は無い（空集合）", "="),
+        // 番号で並ぶ値: 入らない上限
+        ("@supof(⦃3-2/n∣n∈ℕ⦄)", "sup S = 3 · max S は無い", "判定できません"),
+        ("@infof(⦃cos(x)∣x∈ℝ⦄)", "inf S = −1", "無い"),
+        ("@supof(ℤ∩[0,44.5])", "sup S = 44 · max S = 44", "無い"),
+        // 平面の集合の影
+        ("@supof(⦃x∣(x,y)∈⦃(x,y)∣4*x^2+y^2<=1⦄⦄)", "sup S = 0.5 · max S = 0.5", "無い"),
+    ] {
+        let kind = s.read(row).unwrap_or_else(|e| panic!("{row}: {e}"));
+        let kind = kind.split_once('·').map_or(kind.as_str(), |k| k.1);
+        assert!(kind.contains(said) && !kind.contains(not), "{row}: {kind}");
+    }
+    // 値として: 影の幅
+    let s = Sets::new().def("D=⦃(x,y)∣x^2+9*y^2<=36⦄");
+    assert_eq!(s.mesh("@supof(⦃x∣(x,y)∈D⦄)-@infof(⦃x∣(x,y)∈D⦄)").values()[5..], [12.0, 0.0]);
+    // 行の変数が条件に残るとき、要素と取り違えない
+    assert!(s.error("y=@supof(⦃t∣t^2<=x⦄)").contains("条件に x が残っています"));
+}
+
+/// 式の集合を動く量化は、中の番号を動かした文と同じ
+#[test]
+fn elements_of_image_sets() {
+    let s = Sets::new();
+    for (row, truth) in [
+        ("@forall(s∈⦃3-2/n∣n∈ℕ⦄) s<3", true),
+        ("@forall(s∈⦃3-2/n∣n∈ℕ⦄) s<2.99", false),
+        ("@forall(s) (s∈⦃t^2∣t∈ℝ⦄⇔s>=0)", true),
+        ("@exists(n) (n∈⦃2*n∣n∈[0,1]⦄∧@forall(m∈⦃n+k∣k∈[0,1]⦄) m>=2)", true),
+        ("@exists(s∈⦃t^2∣t∈[0,2]⦄) s>4", false),
+    ] {
+        let kind = s.read(row).unwrap_or_else(|e| panic!("{row}: {e}"));
+        assert!(kind.contains(if truth { "成り立つ（真）" } else { "成り立たない（偽）" }), "{row}: {kind}");
+        // 番号の値を、要素の値と言わない
+        assert!(!kind.contains("s = "), "{row}: {kind}");
+    }
+}
+
+/// 点を返す自作の関数を、重ねて使う（文書 33 の TI5）。名前や重みを替えても同じ
+#[test]
+fn point_valued_functions_compose() {
+    let s = Sets::new().set("line=true").def("A=(0,0)").def("B=(4,2)").def("D=(1,5)").def("M(U,V)=(U+V)/2").def("H(P,Q,t)=(1-t)*P+t*Q").def("T(P,Q,R)=(P+Q+R)/3").def("C=M(A,B)");
+    for (row, [x, y]) in [
+        ("M(A,B)", [2.0, 1.0]),
+        ("M(M(A,B),B)", [3.0, 1.5]),
+        ("M(C,B)", [3.0, 1.5]),
+        ("M(B,M(B,A))", [3.0, 1.5]),
+        ("M(M(M(A,B),B),B)", [3.5, 1.75]),
+        ("H(H(A,B,1/2),B,1/2)", [3.0, 1.5]),
+        ("T(A,M(A,B),D)", [1.0, 2.0]),
+        ("H(M(A,D),D,1/3)", [2.0 / 3.0, 10.0 / 3.0]),
+        ("2*M(M(A,B),B)-B", [2.0, 1.0]),
+    ] {
+        let got = s.shape(row).points;
+        assert!(matches!(got.as_slice(), [p] if (p[0] - x).abs() < 1e-5 && (p[1] - y).abs() < 1e-5), "{row}: {got:?}");
+    }
+    // 三角形の重心は、中線を 2 : 1 に分ける点
+    s.same("H(A,M(B,D),2/3)", "T(A,B,D)");
+}

@@ -3,7 +3,7 @@
 import { latexToSetText, latexToText } from './latex.ts'
 import { followedViews, joinedFrame, sameQuotient } from './views/quotientFollow.ts'
 import { viewDefinitionName } from './views/viewNames.ts'
-import { isSingleSet, readsAsPair, rowText, wantsPixel, withLineMark } from './views/lineMark.ts'
+import { isSingleSet, pairReadings, readsAsPair, rowText, wantsPixel, withLineMark } from './views/lineMark.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -258,6 +258,19 @@ for (const [latex, shown, text] of [
 }
 check('組のまま直しても選択は残る', withLineMark({ read: 'interval' }, '(0,1)', '(0,2)'), { read: 'interval' })
 check('組でなくなれば外れる', withLineMark({ read: 'interval' }, '(0,1)', '[0,1)'), { line: true })
+check(
+  '使われ方で区間と読む',
+  [...pairReadings([
+    { id: 1, latex: raw`A=(0,1)` },
+    { id: 2, latex: raw`B=(2,3)` },
+    { id: 3, latex: raw`C=(2,3)`, view: { read: 'point' } },
+    { id: 4, latex: raw`D=(4,5)`, view: { read: 'used' } },
+    { id: 5, latex: raw`A\cup C` },
+    { id: 6, latex: raw`2B` },
+  ])],
+  [[1, 'used'], [4, undefined]].map(([a, b]) => [a, b]),
+)
+check('使われ方で決まった行の文', rowText(raw`A=(0,1)`, { read: 'used' }), 'A=⦃x∣x∈((0,1))⦄')
 check('点の行に印は付かない', withLineMark(undefined, '', '(0,1)'), undefined)
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)

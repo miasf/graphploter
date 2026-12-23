@@ -1,14 +1,14 @@
 <script lang="ts">
   // 数 2 つの組だけの行 (0, 1)・A = (0, 1) の「点｜区間」の選択（文書 26 の D5）。選ぶ前も後もいつも同じ所・同じ大きさで出す（docs/ui-layout.md）。
-  // 選んだ値は行に保存する（view.read = 'interval'。無ければ点）
+  // 選んだ値は行に保存する（view.read = 'interval'・'point'）。選んでいなければ、ほかの行での使われ方で決まる（'used' = 区間、無ければ点。文書 33 の TI1）
   import type { PlotItem } from '../types'
   import type { ViewPanelProps } from './panels'
-  import { readsAsPair } from './lineMark'
+  import { readAsInterval, readsAsPair } from './lineMark'
 
   let { item, onView }: { item: PlotItem; onView: ViewPanelProps['onView'] } = $props()
 
   const shown = $derived(readsAsPair(item.latex))
-  const interval = $derived(item.view?.read === 'interval')
+  const interval = $derived(readAsInterval(item.view))
   const choices = [
     [false, '点', '平面の点 (a, b)'],
     [true, '区間', '数直線の開区間 (a, b)（端は入らない）'],
@@ -26,7 +26,7 @@
         class:on={interval === value}
         {title}
         onmousedown={(e) => e.preventDefault()}
-        onclick={() => onView({ read: value ? 'interval' : undefined })}>{label}</button
+        onclick={() => onView({ read: value ? 'interval' : 'point' })}>{label}</button
       >
     {/each}
   </div>

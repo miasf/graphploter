@@ -4,6 +4,7 @@
 // 波括弧の並び・区間・集合の演算の行も同じ（core/src/views/lines.rs）。印のある行は、計算エンジンに送る文も集合の読みになる（rowText）
 import { isSetRowText, latexToSetText, latexToText, numberPair } from '../latex.ts'
 import { patchView, type ViewSettings } from './settings.ts'
+import { pairName, usedAsSet } from './setUse.ts'
 
 /** 片方の端が ∞ の区間 */
 const HALF = String.raw`(?:\(-∞,[^=∩×∣]+[)\]]|[(\[][^=∩×∣]+,∞\))`
@@ -37,12 +38,32 @@ export function isSingleSet(latex: string): boolean {
 
 /** 計算エンジンに送る行の文: 新しい行・「区間」を選んだ行は集合の読み、保存した行は今までの読み（変換できなければ例外） */
 export function rowText(latex: string, view: ViewSettings | undefined): string {
-  if (view?.read === 'interval' && readsAsPair(latex)) {
+  if (readAsInterval(view) && readsAsPair(latex)) {
     const text = latexToText(latex)
     const row = numberPair(text)
     if (row) return row.head === '' ? `⦃x∣x∈${row.pair}⦄` : `${row.head}⦃x∣x∈(${row.pair})⦄`
   }
   return view?.line === true ? latexToSetText(latex) : latexToText(latex)
+}
+
+/** 数 2 つの組の行を開区間と読むか: 「区間」を選んだ行（interval）と、使われ方で決まった行（used。文書 33 の TI1） */
+export const readAsInterval = (view: ViewSettings | undefined) => view?.read === 'interval' || view?.read === 'used'
+
+/**
+ * 使われ方で「点」から「区間」へ、または元へ変わる行: 行の id → 新しい `view.read`。
+ * 手で「点」「区間」を選んだ行（point・interval）は変えない
+ */
+export function pairReadings(rows: readonly { id: number; latex: string; view?: ViewSettings }[]): Map<number, 'used' | undefined> {
+  const out = new Map<number, 'used' | undefined>()
+  rows.forEach((row, k) => {
+    const read = row.view?.read
+    if ((read !== undefined && read !== 'used') || !/=\s*(?:\\left)?\s*\(/.test(row.latex)) return
+    const name = pairName(row.latex)
+    if (name === null || !readsAsPair(row.latex)) return
+    const want = usedAsSet(name, rows.filter((_, j) => j !== k).map((r) => r.latex)) ? 'used' : undefined
+    if (want !== read) out.set(row.id, want)
+  })
+  return out
 }
 
 /** 「点｜区間」を選ぶ行か: 数 2 つの組だけの行 (0, 1) と、その定義 A = (0, 1)（文書 26 の D5） */

@@ -611,6 +611,16 @@ impl Builder {
             SetE::Complement(a) => self.member(e, a, d)?.not(),
             SetE::Builder { point, cond } => {
                 let point_e = self.expand(e)?;
+                // 式の集合 {f(t) ∣ t ∈ A} の要素: ある t で e = f(t)
+                if let Some((names, point, cond)) = self.image(point, cond) {
+                    let sides: Vec<(Expr, Expr)> = match (point_e, point) {
+                        (Expr::Tuple(a), Expr::Tuple(b)) if a.len() == b.len() => a.into_iter().zip(b).collect(),
+                        (Expr::Tuple(_), _) | (_, Expr::Tuple(_)) => return Err(No::Leave),
+                        (a, b) => vec![(a, b)],
+                    };
+                    let equal = sides.into_iter().map(|(a, b)| Formula::Chain(crate::parser::Chain { exprs: vec![a, b], rels: vec![Rel::Eq], pos: Vec::new() })).collect();
+                    return self.formula(&over_image(true, &names, cond, Formula::And(equal)));
+                }
                 let names: Vec<&String> = match point {
                     Expr::Var(v) => vec![v],
                     Expr::Tuple(v) => v.iter().map(|x| if let Expr::Var(n) = x { Ok(n) } else { Err(No::Unknown) }).collect::<R<_>>()?,
@@ -665,10 +675,40 @@ impl Builder {
         })
     }
 
+    /// 要素が名前だけでない集合 {f(t) ∣ 条件} の、束縛する名前・要素の式・条件。名前は、外側・内側と重ならないものに替える。
+    /// 要素が名前（の組）だけなら None
+    fn image(&self, point: &Expr, cond: &Formula) -> Option<(Vec<String>, Expr, Formula)> {
+        let plain = |e: &Expr| matches!(e, Expr::Var(_));
+        if plain(point) || matches!(point, Expr::Tuple(v) if v.iter().all(plain)) {
+            return None;
+        }
+        let names = crate::bound::names(point, cond, &|n| self.params.contains_key(n) || self.scope.iter().any(|s| s.0 == n));
+        if names.is_empty() {
+            return None;
+        }
+        let fresh = |n: &str| format!("{n}′{}", self.scope.len());
+        let to = |v: &str| names.iter().any(|n| n == v).then(|| Expr::Var(fresh(v)));
+        Some((names.iter().map(|n| fresh(n)).collect(), point.substitute(&to), crate::logic::substitute(cond, &to)))
+    }
+
     // ---- 量化 ----
+
+    /// 量化の変数が式の集合 {f(t) ∣ t ∈ A} を動くなら、t を動かす同じ文
+    pub(super) fn through_image(&self, ex: bool, var: &str, range: Option<&SetE>, body: &Formula) -> R<Option<Formula>> {
+        let Some((set, rest)) = range.map_or_else(|| element_of(ex, var, body), |s| Some((s.clone(), body.clone()))) else { return Ok(None) };
+        let SetE::Builder { point, cond } = self.open(&set, 0)? else { return Ok(None) };
+        Ok(self.image(&point, &cond).map(|(names, point, cond)| {
+            let rest = crate::logic::substitute(&rest, &|v| (v == var).then(|| point.clone()));
+            over_image(ex, &names, cond, rest)
+        }))
+    }
 
     fn quant(&mut self, ex: bool, var: &str, range: Option<&SetE>, body: &Formula) -> R<F> {
         let join = |v: Vec<F>| if ex { F::any(v) } else { F::all(v) };
+        // 式の集合を動く s ∈ {f(t) ∣ t ∈ A} は、t ∈ A を動かして s に f(t) を入れる（どちらの書き方も同じ文）
+        if let Some(f) = self.through_image(ex, var, range, body)? {
+            return self.formula(&f);
+        }
         let range = range.map(|s| self.open(s, 0)).transpose()?;
         match &range {
             Some(SetE::Empty) => return Ok(if ex { F::False } else { F::True }),
@@ -1688,4 +1728,49 @@ fn related(fun: Fun, (s, a): (&Fr, &[Fr]), (t, b): (&Fr, &[Fr])) -> R<Cond> {
         // 根はそれぞれの式で決まっている
         _ => Cond::True,
     })
+}
+
+/// 集合 {f(t) ∣ 条件} の名前を動かす量化。条件の中の `t ∈ A` は、量化の範囲にする
+fn over_image(ex: bool, names: &[String], cond: Formula, body: Formula) -> Formula {
+    let mut parts = match cond {
+        Formula::And(v) => v,
+        Formula::True => Vec::new(),
+        f => vec![f],
+    };
+    let ranges: Vec<Option<Box<SetE>>> = names
+        .iter()
+        .map(|n| {
+            let k = parts.iter().position(|f| matches!(f, Formula::In(Expr::Var(v), _) if v == n))?;
+            let Formula::In(_, s) = parts.remove(k) else { return None };
+            Some(Box::new(s))
+        })
+        .collect();
+    let body = match (parts.is_empty(), ex) {
+        (true, _) => body,
+        (_, true) => {
+            parts.push(body);
+            Formula::And(parts)
+        }
+        _ => Formula::Implies(Box::new(Formula::And(parts)), Box::new(body)),
+    };
+    names.iter().zip(ranges).rev().fold(body, |b, (n, range)| Formula::Quant { exists: ex, var: n.clone(), range, body: Box::new(b) })
+}
+
+/// 範囲を条件に書いた量化（∃s (s ∈ S かつ …)・∀s (s ∈ S ⇒ …)）の、S と残りの中身
+fn element_of(ex: bool, var: &str, body: &Formula) -> Option<(SetE, Formula)> {
+    let mine = |f: &Formula| matches!(f, Formula::In(Expr::Var(v), _) if v == var);
+    let split = |f: &Formula| -> Option<(SetE, Vec<Formula>)> {
+        let mut parts = if let Formula::And(v) = f { v.clone() } else { vec![f.clone()] };
+        let k = parts.iter().position(mine)?;
+        let Formula::In(_, s) = parts.remove(k) else { return None };
+        Some((s, parts))
+    };
+    match body {
+        Formula::Implies(a, b) if !ex => {
+            let (s, rest) = split(a)?;
+            Some((s, if rest.is_empty() { (**b).clone() } else { Formula::Implies(Box::new(Formula::And(rest)), b.clone()) }))
+        }
+        f if ex => split(f).map(|(s, rest)| (s, if rest.is_empty() { Formula::True } else { Formula::And(rest) })),
+        _ => None,
+    }
 }

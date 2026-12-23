@@ -145,7 +145,9 @@ fn solved(f: &Formula, params: &Params, names: &[String]) -> Option<Formula> {
             let gap = and(vec![high, low.not()]);
             algebra::within(WORK, || eval::some(&(0..names.len()).collect::<Vec<_>>(), gap)).ok()? == Cond::False
         };
-        (same && low.size() <= ATOMS).then(|| formula(&shorter(low, names.len()), names))
+        // 長いまま残っても、短くまとまることがある（どの点でも偽、など）
+        let low = if same && low.size() <= 8 * ATOMS { shorter(low, names.len()) } else { low };
+        (same && low.size() <= ATOMS).then(|| formula(&low, names))
     };
     // 軽い不等式だけで決まることが多い
     let out = if constants.is_empty() && !valued(&tree) { decide(false) } else { decide(true).or_else(|| decide(false)) };
@@ -166,6 +168,12 @@ fn shorter(c: Cond, n: usize) -> Cond {
         return c;
     }
     let vars: Vec<usize> = (0..n).collect();
+    // どの点でも偽・どの点でも真なら、それだけに
+    for (g, all) in [(c.clone(), Cond::False), (c.clone().not(), Cond::True)] {
+        if algebra::within(WORK, || eval::some(&vars, g)).is_ok_and(|c| c == Cond::False) {
+            return all;
+        }
+    }
     // a ⇒ b か（決められなければ偽）
     let implies = |a: &Cond, b: &Cond| a == b || eval::some(&vars, and(vec![a.clone(), b.not()])).is_ok_and(|c| c == Cond::False);
     let mut best = c;
