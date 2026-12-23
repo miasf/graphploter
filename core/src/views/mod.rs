@@ -86,6 +86,7 @@ pub(crate) mod point_letters;
 pub(crate) mod terms;
 pub(crate) mod time_frequency;
 pub(crate) mod topology;
+pub mod transport;
 
 // ---------------------------------------------------------------------------
 // 機能の表（自分の行の関数の中身を書く。行を足すのは FV0a だけ）
@@ -152,6 +153,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("darboux", darboux::row),
     ("measure", measure::row),
     ("netlimit", crate::netlimit::row),
+    // 時間で変わる流れと、運ばれる領域（文書 30 の DF7）: 今までは誤りの組 (y,-x+cos t) と、⚙ を入れたベクトル場・微分方程式の行だけ
+    ("transport", transport::row),
     ("probe", probe::shape),
 ];
 
@@ -264,7 +267,7 @@ pub const BINDERS: &[&str] = &["upint", "lowint", "stieltjes", "lebint"];
 pub const PREFIXES: &[&str] = &["infpart", "suppart"];
 
 /// 絵でなく数だけを頼む口（画面の `askView(…)`。名前, 関数）。音の標本など、行の式の値をまとめて欲しいとき
-pub const ASKS: &[(&str, AskFn)] = &[("samples", samples::answer), ("quotient", quotient::answer), ("sumrows", riemann::pieces::rows::answer), ("imagepane", image_pane::answer), ("convexity", convexity::answer)];
+pub const ASKS: &[(&str, AskFn)] = &[("samples", samples::answer), ("quotient", quotient::answer), ("sumrows", riemann::pieces::rows::answer), ("imagepane", image_pane::answer), ("convexity", convexity::answer), ("transport", transport::answer)];
 
 /// 行を見て答える関数
 pub type ViewFn = fn(&Row) -> Result<Shaped, String>;

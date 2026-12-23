@@ -6,12 +6,13 @@ import { isDataLatex, isSpreadShow } from './spreadLanes.ts'
 import { neighborhoodKind } from './neighborhoodRow.ts'
 import { matrixViews } from '../subspacesView.ts'
 import { isSurfaceRow } from './sphere.ts'
+import { isFlowRow } from './flowRow.ts'
 import { VIEW_NAMES } from './viewNames.ts'
 
 /** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能、timefreq はほかの機能の行にも重ねるので行の形で決める */
 export const VIEW_FEATURES = [
   'random', 'data', 'evolve', 'steps', 'table', 'act', 'states', 'signal', 'frame', 'cells', 'family', 'grid', 'numbers', 'quotient',
-  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'surface_geometry', 'spread', 'timefreq', 'sound', 'jumps', 'neighborhood', 'subspaces', 'convexity',
+  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'surface_geometry', 'spread', 'timefreq', 'sound', 'jumps', 'neighborhood', 'subspaces', 'convexity', 'transport',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
@@ -106,6 +107,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // 曲面の法線・主方向・平行移動（文書 30 の DF6）: 測地線を引ける面の行
     case 'surface_geometry':
       return isSurfaceRow(item)
+    // 流れの線・運ばれる領域（文書 30 の DF7）: ベクトル場・時間で変わる場・座標の微分方程式の行
+    case 'transport':
+      return isFlowRow(item)
     case 'convexity':
       return isPlaneSet(item)
     default:

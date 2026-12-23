@@ -35,6 +35,8 @@
   const METHODS = [
     ['euler', 'オイラー（傾きの向きへまっすぐ進む）'],
     ['symplectic', '半陰的オイラー（先に進めた値を使う）'],
+    ['leapfrog', 'リープフロッグ（位置と速さを半歩ずつずらす）'],
+    ['midpoint', '陰的中点（1 歩の真ん中の点を方程式で決める）'],
     ['rk4', '4 次のルンゲ・クッタ（途中の 4 つの傾きの平均）'],
   ] as const
   const h = $derived(Number(item.view?.h ?? 0.1))
@@ -77,6 +79,7 @@
       <span class="label">刻み h</span>
       <NumberInput value={h} label="解き方を比べる刻み h" onChange={(v) => onView({ h: v === 0.1 ? undefined : v })} />
     </div>
+    {@render check('drift', '見張る量の、初めからのずれのグラフ（縦は対数）', false)}
   </div>
   {@render check('graph', '時間のグラフ（全部の状態）', true)}
 </div>

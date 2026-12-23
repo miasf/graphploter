@@ -5,9 +5,9 @@
 //! - 行の形を読むのは [`read`]（式の意味は見ない）。どの道で描くかは [`row`] が決める:
 //!   座標だけの系（x' = y, y' = −x）は [`Shaped::No`] で今までの道。引数を省いた $\frac{\partial H}{\partial y}$ があれば、補った文を [`Shaped::Rewrite`]
 //! - 式の中の状態の文字は、展開する前に書けない名前 `#s0, #s1, …` に替える（[`Names::expr`]）。同じ名前のスライダー・ほかの系の行と混ざらない
-//! - 解くのは [`Run`]（`crate::ode::solve_with_tol` と、決まった刻みの 3 つ）。時間で区切り、途中を覚えて続きから進める
+//! - 解くのは [`Run`]（`crate::ode::solve_with_tol` と、決まった刻みの 5 つ）。時間で区切り、途中を覚えて続きから進める
 //! - ⚙ の鍵: `axes`（`q,p`・`x_1,y_1;x_2,y_2`）・`watch`（`p^(2)/2-cos q`。`,` で並べる。空の文なら見張らない）・`from`・`to`（時間）・`graph`・
-//!   `euler`・`symplectic`・`rk4`・`h`・`init.q`（条件を書いていない状態の初めの値。導関数は `init.q.1`）。式は計算エンジンの文
+//!   `euler`・`symplectic`・`rk4`・`leapfrog`・`midpoint`・`h`・`drift`（見張る量のずれのグラフ）・`init.q`（条件を書いていない状態の初めの値。導関数は `init.q.1`）。式は計算エンジンの文
 //! - テストは `core/tests/view_states.rs`
 
 use std::cell::RefCell;
@@ -176,6 +176,13 @@ fn defined(name: &str) -> bool {
     defs.get(name).is_some() || crate::expand::is_set_name(name)
 }
 
+/// 座標だけの 1 階の系 `x'=…,y'=…（,z'=…）` の右の式の文（x, y, z の順。`views/transport.rs` が流れとして使う）。ほかの行は `None`
+pub(super) fn coordinate_field(row: &Row) -> Option<Vec<String>> {
+    let shape = read(row.source).filter(|s| s.odd.is_empty() && (2..=3).contains(&s.equations.len()))?;
+    let one = |n: &&str| shape.equations.iter().find(|e| e.name == **n && e.order == 1).map(|e| e.rhs.clone());
+    ["x", "y", "z"][..shape.equations.len()].iter().map(one).collect()
+}
+
 /// 系の行を引き受けるか: 状態の文字が、ほかの行で「決めていない名前」にならないように名前を集める。
 /// 導関数の式 1 本だけの行（`f' = g`）は、関数の等式かもしれず、行だけでは決まらないので引き受けない（初めの条件があれば引き受ける）
 pub fn claim(line: &str, _: &Known) -> Option<Claim> {
@@ -244,7 +251,7 @@ fn latex(name: &str) -> String {
 }
 
 /// 有効数字 5 桁の数
-fn num(v: f64) -> String {
+pub(super) fn num(v: f64) -> String {
     if !v.is_finite() {
         return "値なし".into();
     }
@@ -534,6 +541,10 @@ enum Method {
     /// 半陰的オイラー（成分を順に、新しい値を使って進める）
     Symplectic,
     Rk4,
+    /// 半分の刻みで成分を順に進め、残りの半分は逆の順に進める（位置と速さに分かれる系では、半歩ずつずらすリープフロッグ）
+    Leapfrog,
+    /// 陰的中点: 1 歩の真ん中の点での傾きで進める（真ん中の点は方程式を解いて決める）
+    Midpoint,
 }
 
 impl Method {
@@ -543,6 +554,8 @@ impl Method {
             Method::Euler => "オイラー",
             Method::Symplectic => "半陰的オイラー",
             Method::Rk4 => "4 次のルンゲ・クッタ",
+            Method::Leapfrog => "リープフロッグ",
+            Method::Midpoint => "陰的中点",
         }
     }
 }
@@ -662,6 +675,22 @@ impl Run {
                         y[i] += h * a[i];
                     }
                 }
+                Method::Leapfrog => {
+                    y.copy_from_slice(&self.y);
+                    for (&i, t) in order.iter().map(|i| (i, t)).chain(order.iter().rev().map(|i| (i, t + h))) {
+                        f(t, &y, &mut a);
+                        y[i] += h / 2.0 * a[i];
+                    }
+                }
+                Method::Midpoint => {
+                    if middle(f, t + h / 2.0, &self.y, h / 2.0, &mut b) {
+                        for i in 0..n {
+                            y[i] = 2.0 * b[i] - self.y[i];
+                        }
+                    } else {
+                        y.fill(f64::NAN);
+                    }
+                }
                 Method::Rk4 => {
                     let mid = |k: &[f64], w: f64, y0: &[f64], out: &mut Vec<f64>| out.iter_mut().zip(y0.iter().zip(k)).for_each(|(o, (y, k))| *o = y + w * k);
                     f(t, &self.y, &mut a);
@@ -696,6 +725,62 @@ impl Run {
         }
         Ok(())
     }
+}
+
+/// 方程式 m = y + w·f(t, m) を解いて `m` に書く（陰的中点の、1 歩の真ん中の点）。くり返しの代入で決まらなければニュートン法。解けなければ偽
+fn middle(f: &mut dyn FnMut(f64, &[f64], &mut [f64]), t: f64, y: &[f64], w: f64, m: &mut [f64]) -> bool {
+    let n = y.len();
+    let size = y.iter().fold(f64::MIN_POSITIVE, |a, v| a.max(v.abs()));
+    let mut k = vec![0.0; n];
+    m.copy_from_slice(y);
+    let mut before = f64::INFINITY;
+    for _ in 0..60 {
+        f(t, m, &mut k);
+        let gap = (0..n).map(|i| (y[i] + w * k[i] - m[i]).abs()).fold(0.0f64, |a, v| if v.is_nan() { f64::INFINITY } else { a.max(v) });
+        if !gap.is_finite() || (gap >= 0.7 * before && gap > 1e-13 * size) {
+            break;
+        }
+        (0..n).for_each(|i| m[i] = y[i] + w * k[i]);
+        if gap <= 1e-16 * size || gap >= 0.7 * before {
+            return true;
+        }
+        before = gap;
+    }
+    // ニュートン法: (I − w·∂f/∂m) d = y + w·f(m) − m
+    m.copy_from_slice(y);
+    for _ in 0..50 {
+        f(t, m, &mut k);
+        let base = k.clone();
+        let mut a: Vec<Vec<f64>> = (0..n).map(|i| [vec![0.0; n], vec![y[i] + w * base[i] - m[i]]].concat()).collect();
+        for j in 0..n {
+            let (old, d) = (m[j], 1e-7 * m[j].abs().max(1e-3 * size));
+            m[j] = old + d;
+            f(t, m, &mut k);
+            m[j] = old;
+            (0..n).for_each(|i| a[i][j] = f64::from(u8::from(i == j)) - w * (k[i] - base[i]) / d);
+        }
+        for c in 0..n {
+            let Some(p) = (c..n).max_by(|p, q| a[*p][c].abs().total_cmp(&a[*q][c].abs())) else { return false };
+            if !(a[p][c].abs() > 0.0) || !a[p][c].is_finite() {
+                return false;
+            }
+            a.swap(c, p);
+            for i in (0..n).filter(|i| *i != c) {
+                let r = a[i][c] / a[c][c];
+                (c..=n).for_each(|j| a[i][j] -= r * a[c][j]);
+            }
+        }
+        let d: Vec<f64> = (0..n).map(|i| a[i][n] / a[i][i]).collect();
+        (0..n).for_each(|i| m[i] += d[i]);
+        let most = d.iter().fold(0.0f64, |a, v| if v.is_nan() { f64::INFINITY } else { a.max(v.abs()) });
+        if !most.is_finite() {
+            return false;
+        }
+        if most <= 1e-14 * m.iter().fold(size, |a, v| a.max(v.abs())) {
+            return true;
+        }
+    }
+    false
 }
 
 /// 半陰的オイラーの、成分を進める順。$q' = p,\ p' = -\sin q$ のように 2 つの組に分かれて、互いに相手だけで決まるなら、
@@ -923,7 +1008,7 @@ fn system(row: &Row, shape: &Shape) -> Result<Shaped, String> {
         None => 0.1,
     };
     let rivals: Vec<Method> =
-        [("euler", Method::Euler), ("symplectic", Method::Symplectic), ("rk4", Method::Rk4)].into_iter().filter(|m| on(m.0)).map(|m| m.1).collect();
+        [("euler", Method::Euler), ("symplectic", Method::Symplectic), ("leapfrog", Method::Leapfrog), ("midpoint", Method::Midpoint), ("rk4", Method::Rk4)].into_iter().filter(|m| on(m.0)).map(|m| m.1).collect();
     if !rivals.is_empty() && h <= 0.0 {
         return Err("解き方を比べる刻み h は、正の数にしてください（例: 0.1）".into());
     }
@@ -983,6 +1068,17 @@ fn system(row: &Row, shape: &Shape) -> Result<Shaped, String> {
             } else {
                 format!("半陰的オイラーは、{list} の順に進めます（状態が 2 つの組に分かれないので、保存量を保つ性質は期待できません）")
             });
+        }
+        if rivals.contains(&Method::Leapfrog) {
+            let own = rhs.iter().enumerate().any(|(k, e)| e.uses_var(&slot(k)));
+            s.note(if split && !own {
+                "リープフロッグは、片方の組を半歩 → もう片方を 1 歩 → 初めの組を残りの半歩、と進めます".to_string()
+            } else {
+                "リープフロッグは、状態を順に半歩ずつ、逆の順に残りの半歩ずつ進めます（互いに相手だけで決まる 2 つの組に分かれないので、保存量を保つ性質は期待できません）".to_string()
+            });
+        }
+        if rivals.contains(&Method::Midpoint) {
+            s.note("陰的中点は、1 歩の真ん中の点を方程式を解いて決め、そこでの傾きで進めます（2 次式の保存量は、刻みが粗くても保たれます）");
         }
         if watches.is_empty() {
             for (m, p) in methods.iter().zip(paths.chunks(start.values.len())).skip(1) {
@@ -1412,7 +1508,21 @@ fn graphs(row: &Row, s: &mut Scene, names: &Names, watches: &[Watch], paths: &[P
             series.iter_mut().flat_map(|l| &mut l.ys).filter(|v| v.is_finite()).for_each(|v| *v = 0.0);
         }
         s.graphs.push(MiniSeries { title: format!("見張る量 {}", w.name), xs: xs.clone(), series, log: [false, false], follow: Follow::Frames });
+        if row.settings.on("drift", false) {
+            s.graphs.push(drifts(w, paths, solutions, &xs, size));
+        }
     }
+}
+
+/// 見張る量の、初めの値からのずれの大きさ（解き方ごと。縦は対数）。項の大きさの丸め 10⁻¹⁶ より小さいずれは、その高さに置く
+fn drifts(w: &Watch, paths: &[Path], solutions: usize, xs: &[f64], size: f64) -> MiniSeries {
+    let floor = (1e-16 * size).max(f64::MIN_POSITIVE);
+    let one = |p: &Path| {
+        let vs = p.values(&w.program);
+        let ys = xs.iter().map(|t| p.at(&vs, *t).map_or(f64::NAN, |v| (v - vs[p.origin]).abs().max(floor))).collect();
+        Series { name: p.method.name().into(), ys }
+    };
+    MiniSeries { title: format!("{} の、初めからのずれ", w.name), xs: xs.to_vec(), series: paths.iter().step_by(solutions).map(one).collect(), log: [false, true], follow: Follow::Frames }
 }
 
 // ---------------------------------------------------------------------------
@@ -1472,7 +1582,7 @@ fn watched(s: &mut Scene, w: &Watch, paths: &[Path], solutions: usize, still: bo
         } else {
             format!("行き来します（ずれは {} まで）", rough(far, 1))
         };
-        let stop = if p.stops.is_empty() { String::new() } else { format!("。t = {} で発散", num(p.ts[p.ts.len() - 1])) };
+        let stop = if p.stops.is_empty() { String::new() } else { format!("。t = {} で{}", num(p.ts[p.ts.len() - 1]), if p.method == Method::Midpoint { "、次の 1 歩の方程式が解けなくなりました" } else { "発散" }) };
         s.note(format!("{}（h = {}）では、{} が{how}{stop}", p.method.name(), num(h), w.name));
     }
 }
