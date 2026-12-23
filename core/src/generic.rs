@@ -79,6 +79,8 @@ pub(crate) struct World<'a> {
     arity: BTreeMap<String, usize>,
     /// 集合の名前（集合の族 `B(r)` の B も。使うときは括弧つき）
     pub(crate) sets: BTreeSet<String>,
+    /// 数列の名前（`a_(n)=…` の a）
+    pub(crate) sequences: BTreeSet<String>,
     /// 点の名前と、成分の数
     points: BTreeMap<String, usize>,
     /// 値が点の関数: 引数と、成分の式
@@ -223,6 +225,15 @@ fn left_name(line: &str) -> Option<String> {
     (scan.tok(end) == Some(&Tok::Rel(Rel::Eq))).then(|| v.clone())
 }
 
+/// 数列の定義の行 `a_(n)=…`・`a_(n+1)=…,a_1=1` の名前
+fn sequence_name(line: &str) -> Option<String> {
+    let (left, _) = line.split_once("_(")?;
+    let scan = Scan::new(line).filter(|_| !left.contains(['=', '(']))?;
+    let Tok::Var(v) = scan.tok(0)? else { return None };
+    let end = (2..scan.len_tokens()).find(|&k| scan.tok(k) == Some(&Tok::RParen) && scan.around(k + 1).is_empty())?;
+    (scan.tok(1) == Some(&Tok::Sub) && scan.tok(end + 1) == Some(&Tok::Rel(Rel::Eq))).then(|| v.clone())
+}
+
 /// 定義の行の頭 `名前(文字, …)=`・`名前(文字, …)(文字, …)=` の、名前・文字・1 つ目の括弧の文字の数・右辺の始まりの字句
 fn head(scan: &Scan) -> Option<(String, Vec<String>, usize, usize)> {
     let Tok::Var(name) = scan.tok(0)? else { return None };
@@ -292,6 +303,7 @@ impl<'a> World<'a> {
             functions: plain,
             arity,
             sets: BTreeSet::new(),
+            sequences: lines.iter().filter_map(|l| sequence_name(l)).collect(),
             points: BTreeMap::new(),
             tuples,
             defined: all,
@@ -300,6 +312,8 @@ impl<'a> World<'a> {
             called: BTreeSet::new(),
             depth: 0,
         };
+        let sequences = world.sequences.clone();
+        world.defined.extend(sequences);
         // 引数の無い定義: 名前と、右辺が関数の値のもの（`h=f+g`・`h=f∘g`）・矢印の写像
         let named: Vec<(String, Scan)> = lines
             .iter()
@@ -582,14 +596,20 @@ impl<'a> World<'a> {
         Ok(())
     }
 
-    /// 隠れた定義 `名前(引数)=右辺` を足して、その名前を返す（名前の無い関数・組み込みの関数）
+    /// 隠れた定義 `名前(引数)=右辺`（`params` が `_(n)` なら数列）を足して、その名前を返す（名前の無い関数・組み込みの関数）
     pub(crate) fn hide(&mut self, key: String, params: &str, right: &str, function: bool) -> String {
         if !self.made.contains_key(&key) {
-            let line = if params.is_empty() { format!("{{{key}}}={right}") } else { format!("{{{key}}}({params})={right}") };
+            let line = match params {
+                "" => format!("{{{key}}}={right}"),
+                p if p.starts_with('_') => format!("{{{key}}}{p}={right}"),
+                p => format!("{{{key}}}({p})={right}"),
+            };
             self.made.insert(key.clone(), Made { text: Some(line), inline: false, origins: Vec::new() });
             self.order.push(key.clone());
             self.defined.insert(key.clone());
-            if function {
+            if params.starts_with('_') {
+                self.sequences.insert(key.clone());
+            } else if function {
                 self.functions.insert(key.clone());
                 if !params.is_empty() {
                     self.arity.insert(key.clone(), params.split(',').count());

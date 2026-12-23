@@ -3,6 +3,7 @@
   // 値は item.view に入れる（onView({ 鍵: 値 })。計算エンジンには「鍵=値」の行で届く）。鍵と既定の値は core/src/views/choice.rs と同じ。
   // 使えない項目は消さずに薄くする（選び方を変えても、ほかの項目の位置が動かない。docs/ui-layout.md）
   import EditableValue from '../EditableValue.svelte'
+  import { definedElsewhere, isRuleAction } from './choiceRule'
   import type { ViewPanelProps } from './panels'
 
   let { item, onView, field }: ViewPanelProps = $props()
@@ -11,7 +12,7 @@
   const chooses = $derived(/\\in(?![A-Za-z])/.test(item.latex))
   const pick = $derived(String(item.view?.pick ?? '') === 'hand' ? '' : String(item.view?.pick ?? ''))
   /** 平面・空間の集合（「真ん中」のボタンが無い） */
-  const plane = $derived(!!item.scene && !item.scene.actions.some((a) => a.label === '真ん中'))
+  const plane = $derived(!!item.scene && !definedElsewhere(item.scene.actions.filter(isRuleAction)) && !item.scene.actions.some((a) => a.label === '真ん中'))
   const share = $derived(Math.min(1, Math.max(0, Number(item.view?.share ?? 0.5)) || 0))
   const setShare = (v: number) => onView({ share: Math.min(1, Math.max(0, v)) })
   const best = $derived(pick === 'max' || pick === 'min')
@@ -24,6 +25,7 @@
     <span class="name">選び方</span>
     <select value={pick} onchange={(e) => onView({ pick: e.currentTarget.value || undefined })}>
       <option value="">手で動かす（図の点をつかむ）</option>
+      <option value="own">自分で決める（別の行に式を書く）</option>
       <option value="left">左端</option>
       <option value="middle" disabled={plane}>真ん中</option>
       <option value="right">右端</option>

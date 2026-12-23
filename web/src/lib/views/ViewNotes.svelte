@@ -9,7 +9,7 @@
   import type { PlotItem } from '../types'
   import type { SceneAction } from './scene'
   import ChoiceBar from './ChoiceBar.svelte'
-  import { isRuleAction } from './choiceRule'
+  import { definedElsewhere, isRuleAction } from './choiceRule'
   import { cellCss, cssOf, rgbOf, roleColor } from './sceneColors'
 
   let { item, onAction }: { item: PlotItem; onAction: (a: SceneAction) => void } = $props()
@@ -77,7 +77,7 @@
     {/if}
   {/if}
   {#if rules.length > 0}
-    <ChoiceBar {item} plane={!rules.some((a) => a.label === '真ん中')} onView={(v) => { for (const [k, x] of Object.entries(v)) onAction({ label: '', set: [k, String(x)] }) }} />
+    <ChoiceBar {item} defined={definedElsewhere(rules)} plane={!definedElsewhere(rules) && !rules.some((a) => a.label === '真ん中')} onView={(v) => { for (const [k, x] of Object.entries(v)) onAction({ label: '', set: [k, String(x)] }) }} />
   {/if}
   {#if actions.length > 0 || zoom}
     <p class="actions">

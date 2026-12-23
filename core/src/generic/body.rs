@@ -217,6 +217,11 @@ impl Scan {
         (0..self.toks.len()).filter_map(|k| self.component_at(k).filter(|c| c.0 == p).map(|c| c.1 + 1)).max()
     }
 
+    /// 字句 `k` から、点の成分 `p_1`・`p_x` と読めるか
+    pub(crate) fn component_from(&self, k: usize) -> bool {
+        self.component_at(k).is_some()
+    }
+
     /// 字句 `k` から始まる成分: 点の名前・番号（0 から）・終わりの字句
     fn component_at(&self, k: usize) -> Option<(&str, usize, usize)> {
         let Tok::Var(v) = self.tok(k)? else { return None };
@@ -318,6 +323,7 @@ pub(super) fn fill(body: &Scan, params: &[String], taken: &[Option<&Taken>], ext
                 left.extend(letters.iter().cloned());
                 texts.push(Put::Parts(letters));
             }
+            Some(t) if t.indexed => texts.push(Put::Row(t.text.clone())),
             Some(t) => texts.push(Put::One(t.text.clone())),
         }
     }
@@ -333,6 +339,8 @@ pub(super) fn put(body: &Scan, range: std::ops::Range<usize>, params: &[String],
     while k < range.end {
         let part = body.component_at(k).and_then(|(p, j, end)| match params.iter().position(|q| q == p).map(|i| &texts[i]) {
             Some(Put::Parts(ls)) => ls.get(j).map(|l| (written(l), end)),
+            // 1 つの字句の番号 `a1`（`a_(k)` は、名前だけが替わる）
+            Some(Put::Row(t)) if end == k => Some((format!("{t}_({})", j + 1), end)),
             _ => None,
         });
         let new = part.or_else(|| if let Tok::Var(v) = &body.toks[k].tok { replaced(v, params, texts, renamed).map(|t| (t, k)) } else { None });
@@ -354,13 +362,15 @@ pub(super) enum Put {
     One(String),
     /// 点の成分の文字
     Parts(Vec<String>),
+    /// 番号つきで使う名前
+    Row(String),
 }
 
 /// 字句 `v` に替わる文
 fn replaced(v: &str, params: &[String], texts: &[Put], renamed: &[(String, String)]) -> Option<String> {
     if let Some(k) = params.iter().position(|p| p == v) {
         return Some(match &texts[k] {
-            Put::One(t) => t.clone(),
+            Put::One(t) | Put::Row(t) => t.clone(),
             Put::Parts(ls) => format!("({})", ls.join(",")),
         });
     }

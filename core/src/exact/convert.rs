@@ -14,6 +14,7 @@
 use super::assume::{self, Props, Sign};
 use super::num::{self, Int, Rat};
 use dashu::base::{Abs, BitTest, UnsignedAbs};
+use std::collections::{BTreeMap, HashMap};
 use super::term::{add, call, div, mul, neg, pow, sub, Atom, Term};
 use super::{exhausted, Stop};
 use crate::eval::Params;
@@ -31,6 +32,8 @@ pub struct Converter<'a> {
     params: &'a Params,
     frames: Vec<Frame>,
     depth: usize,
+    /// 求めた数列の項（漸化式を、番号ごとに 1 回だけ計算する）
+    terms: HashMap<String, BTreeMap<i64, Term>>,
     /// 入力に小数の字句があった（答えも小数で出す。計画の 2.7）
     pub decimal: bool,
     /// 四則と整数の関数以外の規則（極限・積分など）を使った。照らし合わせの相手が無いとき、答えを捨てる（計画の 2.4）
@@ -99,7 +102,7 @@ pub fn numeric_notation(op: &str) -> Option<super::hiprec::Notation> {
 
 impl<'a> Converter<'a> {
     pub fn new(defs: &'a Defs, params: &'a Params) -> Self {
-        Converter { defs, params, frames: Vec::new(), depth: 0, decimal: false, analytic: false, uses_ln: false, antiderivative: None, integral_rules: Vec::new(), keep_params: false, beyond_f64: false, assume: assume::Assumptions::new() }
+        Converter { defs, params, frames: Vec::new(), depth: 0, terms: HashMap::new(), decimal: false, analytic: false, uses_ln: false, antiderivative: None, integral_rules: Vec::new(), keep_params: false, beyond_f64: false, assume: assume::Assumptions::new() }
     }
 
     /// 定義とスライダー（ほかのファイルにある記法の計算が、式を読み直すのに使う）
@@ -242,9 +245,15 @@ impl<'a> Converter<'a> {
             // 入れ子の … の書き直し（文書 19 の EL3）は数列の極限の中身だけ（厳密値は `seqlimit_handler` から。EL5）
             Expr::Op { op, .. } if op == crate::nest::OP => return Err(Stop::NotFound("入れ子の … の厳密値は求められません".into())),
             Expr::Op { op, .. } => return Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
+            Expr::Index { name, index } if self.defs.seq(name).is_some() => return self.sequence(name, index),
             Expr::Index { name, index } if matches!(**index, Expr::Num(k) if k >= 1.0 && k.fract() == 0.0) => {
                 let Expr::Num(k) = **index else { unreachable!() };
                 return self.component(name, k as usize)?.ok_or_else(|| Stop::NotFound(format!("{name} の成分はまだ厳密に計算できません")));
+            }
+            Expr::Index { name, index } if matches!(self.defs.get(name), Some(Def::Value(_))) => {
+                let k = if let Term::Num(r) = self.term(index)? { num::as_int(&r).and_then(|n| usize::try_from(n).ok()) } else { None };
+                let part = if let Some(k) = k { self.component(name, k)? } else { None };
+                return part.ok_or_else(|| Stop::NotFound(format!("{name} の成分はまだ厳密に計算できません")));
             }
             other => return Err(Stop::NotFound(format!("この書き方はまだ厳密に計算できません（{}）", short(other)))),
         };
@@ -334,6 +343,51 @@ impl<'a> Converter<'a> {
         }
         let whole = self.var(name)?;
         Ok(super::matrix::EMat::of_term(&whole).filter(|m| m.rows == 1 || m.cols == 1).and_then(|m| m.a.get(k - 1).cloned()))
+    }
+
+    /// 数列の項 `a_(k)`: 番号の式で決まる数列は、番号を入れる。漸化式は、番号が整数のときだけ、分かっている項から順に
+    fn sequence(&mut self, name: &str, index: &Expr) -> Result<Term, Stop> {
+        let at = self.term(index)?;
+        let seq = self.defs.seq(name).cloned().ok_or_else(|| Stop::NotFound(format!("{name} は数列ではありません")))?;
+        let unknown = || Stop::NotFound(format!("{name} の項はまだ厳密に計算できません"));
+        let whole = if let Term::Num(r) = &at { num::as_int(r).and_then(|n| i64::try_from(n).ok()) } else { None };
+        let given = |s: &Self, k: i64| s.params.contains_key(&format!("{name}{k}"));
+        if let (Some((n, body)), false) = (seq.explicit(), whole.is_some_and(|k| given(self, k))) {
+            return self.inside(name, n, at, body);
+        }
+        let k = whole.ok_or_else(unknown)?;
+        // 分かっている項（スライダーの初項・もう求めた項）まで戻って、そこから順に
+        let known = |s: &Self, j: i64| given(s, j) || s.terms.get(name).is_some_and(|t| t.contains_key(&j));
+        let mut from = k;
+        while !known(self, from) && k - from < 200 && seq.rule_at(from).is_some_and(|r| r.3) {
+            from -= 1;
+        }
+        for j in from..=k {
+            if self.terms.get(name).is_some_and(|t| t.contains_key(&j)) {
+                continue;
+            }
+            let t = if given(self, j) {
+                self.var(&format!("{name}{j}"))?
+            } else {
+                let (n, at, body, _) = seq.rule_at(j).ok_or_else(unknown)?;
+                self.inside(name, n, Term::Num(Rat::from(Int::from(at))), body)?
+            };
+            self.terms.entry(name.to_string()).or_default().insert(j, t);
+        }
+        self.terms.get(name).and_then(|t| t.get(&k)).cloned().ok_or_else(unknown)
+    }
+
+    /// 数列の右辺を、番号の文字 `n` を `at` として読む
+    fn inside(&mut self, name: &str, n: &str, at: Term, body: &Expr) -> Result<Term, Stop> {
+        if self.depth >= 32 {
+            return Err(Stop::NotFound(format!("数列 {name} の計算が深すぎます")));
+        }
+        self.frames.push(Frame { vars: vec![(n.to_string(), at)], barrier: true });
+        self.depth += 1;
+        let r = self.term(body);
+        self.depth -= 1;
+        self.frames.pop();
+        r
     }
 
     fn apply(&mut self, name: &str, primes: u8, args: &[Expr]) -> Result<Term, Stop> {

@@ -311,3 +311,21 @@ fn definitions_alone_make_new_concepts() {
     let ball = with("m(p,q)= abs(p-q) ; B(d,c,r)=⦃p∣d(p,c)<=r⦄").solid();
     ball.member("B(m,(0,0,1),2)", &[(0.0, 0.0, 3.0), (1.0, 1.0, 1.0)], &[(0.0, 0.0, -1.5), (2.0, 0.0, 2.0)]);
 }
+
+/// 拡張の試験: 数列は、種類の表に 1 項目を足して入れた（呼び出し・付け替え・名前付けは触っていない）
+#[test]
+fn sequences_are_one_more_kind() {
+    const SD: &str = "b_(n)=n^(2) ; S(a,N)= @sum(k,1,N) a_(k) ; D(a)(n)=a_(n+1)-a_(n)";
+    same_value(SD, "S(b,4)", 30.0);
+    same_value(SD, "D(b)(3)", 7.0);
+    // 作用素の結果も、名前の無い関数も、関数の名前も、数列として渡せる
+    same_value(SD, "D(D(b))(3)", 2.0);
+    same_value(SD, "S(D(b),3)", 15.0);
+    same_value(SD, "S(n↦1/n,4)", 25.0 / 12.0);
+    same_value(&format!("{SD} ; g(x)=x^(2)"), "S(g,3)", 14.0);
+    same_value("b_(n)=n^(2) ; T(a)=a_1+a_2", "T(b)", 5.0);
+    // 番号の式で成分を引く: 次元によらない内積
+    same_value("A=(1,2,3) ; I(p,q,n)= @sum(k,1,n) p_(k)q_(k)", "I(A,(4,5,6),3)", 32.0);
+    let e = with(SD).error("S(3,4)");
+    assert!(e.contains("数列を渡してください"), "{e}");
+}

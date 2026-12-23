@@ -462,8 +462,35 @@ fn a_rule_row_settles_the_choice() {
     let s = Sheet::new(&[DELTA, ZETA, "{zeta}_(k)=(x_(k-1)+x_(k))/(2)"]);
     let scene = s.scene(1);
     assert!(scene.kind.contains("ζ は別の行で決まっています"), "{}", scene.kind);
-    assert!(scene.actions.is_empty(), "{:?}", scene.actions);
+    // 並びには「自分で決める」だけ（画面は、それを塗って、ほかを薄くする）
+    assert_eq!(scene.actions.iter().map(|a| a.label.as_str()).collect::<Vec<_>>(), ["自分で決める"]);
     assert!(text(&scene).contains("k = 1〜3 の全部が、この集合に入っています"), "{}", text(&scene));
     let s = Sheet::new(&[DELTA, ZETA, "{zeta}_(k)=x_(k)^(2)"]);
     assert!(notes(&s, 1).contains("入っていない点があります: k = 1 の 0.09") || notes(&s, 1).contains("k = 2 の 0.25"), "{}", notes(&s, 1));
+}
+
+/// 「自分で決める」: 定義の行が無いうちは誤りで書き方を示し、式があれば、ボタンに関係なく式のとおり（2026-12-23 の利用者の依頼）
+#[test]
+fn deciding_it_yourself_waits_for_a_definition() {
+    let s = zeta(&["y=x+f({zeta}_(1))"], "own");
+    // ζ を使う行も、同じことを言う
+    let told = s.read(3).map(|l| l.kind);
+    assert!(matches!(&told, Err(e) if e.contains("ζ_k の取り方がまだ決まっていません")), "{told:?}");
+    // 選ぶ行そのものには、⚙ の値が名前なしで届く
+    let scene = Sheet::new(&[DELTA, ZETA]).set("pick", "own").scene(1);
+    let problem = scene.problem.clone().unwrap_or_default();
+    assert!(problem.starts_with("ζ_k の取り方がまだ決まっていません") && problem.contains("(x_(k-1) + x_k)/2"), "{problem}");
+    // ほかのボタンは残り、書き出しの行を足せる
+    assert!(scene.actions.iter().any(|a| a.label == "左端"));
+    let row = scene.actions.iter().find(|a| a.label == "定義の行を足す").map(|a| format!("{:?}", a.what)).unwrap_or_default();
+    assert!(row.contains("zeta_{k}=") && row.contains("frac{x_{k-1}+x_{k}}{2}"), "{row}");
+    // 式を書くと、選んだボタンが何でも、式のとおり
+    for pick in ["own", "left"] {
+        let s = Sheet::new(&[DELTA, ZETA, "{zeta}_(k)=(x_(k-1)+x_(k))/(2)"]).set("pick", pick);
+        assert!(s.scene(1).problem.is_none());
+        assert!(s.scene(1).kind.contains("ζ は別の行で決まっています"));
+    }
+    // 番号の無い元
+    let s = Sheet::new(&["c∈[0,1]"]).set("pick", "own");
+    assert!(s.scene(0).problem.unwrap_or_default().starts_with("c の値がまだ決まっていません"));
 }

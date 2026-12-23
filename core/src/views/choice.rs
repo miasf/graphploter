@@ -2,7 +2,7 @@
 //!
 //! - **行**: 決めていない名前 `c`・番号つきの `{zeta}_(k)` の ∈ の行が「A から 1 つ選ぶ」（[`claim`]・[`row`]）。座標の名前と、もう決めてある名前は
 //!   今までどおり（図・真偽の行）。A は区間・その和・有限集合・条件で書いた集合・平面と空間の図形（`choice/place.rs`）
-//! - **選び方**（⚙ の `pick`。[`Rule`]）: 空（手で動かす）・left・right・middle・share（割合 `share`）・random（種 `seed`）・max・min（関数 `by` の最大・最小の所）・
+//! - **選び方**（⚙ の `pick`。[`Rule`]）: 空（手で動かす）・own（自分で決める。定義の行を待つ）・left・right・middle・share（割合 `share`）・random（種 `seed`）・max・min（関数 `by` の最大・最小の所）・
 //!   rational・irrational・any（任意）。自分で動かした所は `at`・`at.3`（集合の左端から右端までの割合）、無限の集合は `raw`、平面は `px`・`py`・`pz`
 //! - **ほかの機能から引く入口**: [`choices_of`]（番号 k の値・由来・一般項・任意か）、任意の選び方での式の範囲は [`reach`]、
 //!   1 つの式の範囲を区間の上で求めるのは [`reach_on`]（リーマン和の項ごとの上限・下限）
@@ -184,6 +184,8 @@ pub(crate) fn is_choice(c: &Claim) -> bool {
 pub(crate) enum Rule {
     /// 自分で（つかんで動かす。まだ動かしていない番号は真ん中）
     Hand,
+    /// 自分で決める（定義の行 `ζ_k=…` を書く。あればそれが選び方になるので、ここに来るのは、まだ書いていないとき）
+    Own,
     Left,
     Right,
     Middle,
@@ -211,6 +213,7 @@ impl Rule {
             "rational" => Rule::Rational,
             "irrational" => Rule::Irrational,
             "any" => Rule::Any,
+            "own" => Rule::Own,
             _ => Rule::Hand,
         }
     }
@@ -219,6 +222,7 @@ impl Rule {
     pub fn label(&self) -> String {
         match self {
             Rule::Hand => "手で動かす".into(),
+            Rule::Own => "自分で決める".into(),
             Rule::Left => "左端".into(),
             Rule::Right => "右端".into(),
             Rule::Middle => "真ん中".into(),
@@ -460,7 +464,46 @@ impl Choices {
     /// 番号 k の元（番号の無いものは `None`）。平面・空間の点は組
     pub fn at(&self, x: &mut Expander, k: Option<i64>) -> Result<Pick, String> {
         let place = self.place(x, k)?;
+        if self.rule == Rule::Own {
+            return Err(self.undefined());
+        }
         self.choose(x, &place, k)
+    }
+
+    /// 小区間 $[x_{k-1}, x_k]$ の点の文字 x（小区間から選んでいなければ `None`）
+    fn node_name(&self) -> Option<String> {
+        self.cells.as_ref()?;
+        index::uses_in_set(&self.set, INDEX).into_iter().next().map(|u| u.name)
+    }
+
+    /// 「自分で決める」なのに、定義の行がまだ無い
+    fn undefined(&self) -> String {
+        let name = greek(&self.name);
+        match &self.index {
+            Some(k) => {
+                let points = self.node_name().map_or(String::new(), |x| {
+                    let x = greek(&x);
+                    format!("。例: {name}_{k} = ({x}_({k}-1) + {x}_{k})/2")
+                });
+                format!("{name}_{k} の取り方がまだ決まっていません。別の行に {name}_{k} = … の式を書いてください{points}")
+            }
+            None => format!("{name} の値がまだ決まっていません。別の行に {name} = … を書いてください"),
+        }
+    }
+
+    /// 「自分で決める」の、書き出しの行（真ん中を取る式。ここから書き換えてもらう）
+    fn starter(&self, x: &mut Expander) -> Option<String> {
+        match (&self.index, self.node_name()) {
+            (Some(k), Some(node)) => {
+                let node = tex_name(&node);
+                Some(format!(r"{}_{{{k}}}=\frac{{{node}_{{{k}-1}}+{node}_{{{k}}}}}{{2}}", tex_name(&self.name)))
+            }
+            (None, _) => {
+                let p = self.with_rule(Rule::Middle).at(x, None).ok().filter(|p| p.at.len() == 1)?;
+                Some(format!("{}={}", tex_name(&self.name), short(p.at[0])))
+            }
+            _ => None,
+        }
     }
 
     fn key(&self, base: &str, k: Option<i64>) -> String {
@@ -696,6 +739,7 @@ impl Choices {
                     _ => Ok(one(v, value)),
                 }
             }
+            Rule::Own => Err(self.undefined()),
             Rule::Best(max, f) => self.best_on_line(x, pieces, class, *max, f),
         }
     }
@@ -786,6 +830,7 @@ impl Choices {
                 let sign = if *max { 1.0 } else { -1.0 };
                 Some(reach::climb(r, &|p| sign * score.at(p)))
             }
+            Rule::Own => return Err(self.undefined()),
             Rule::Middle | Rule::Share(_) => return Err("平面・空間の集合からは、左端・右端・乱数・手で動かす・関数の最大最小の所・任意で選んでください".into()),
             Rule::Rational | Rule::Irrational => return Err("平面・空間の集合からは、有理数・無理数だけではまだ選べません".into()),
             Rule::Hand | Rule::Any => {
@@ -1240,7 +1285,9 @@ fn checked(row: &Row, claim: &Claim) -> Result<Scene, String> {
     let member = crate::ellipsis::tex_of(&Expr::Index { name: c.name.clone(), index: Box::new(Expr::Var(letter.clone())) });
     let mut s = Scene::new(format!("代表点の条件（{name} は別の行で決まっています）"));
     s.value_only = true;
-    s.note(format!("今の取り方: ${member}=\\ldots$ の行のとおり（その行を消すと、ここで選べます）"));
+    s.note(format!("${member}=\\ldots$ の行で決まっています"));
+    // 並びには「自分で決める」だけを送る（画面は、ほかのボタンを薄くして並べる）
+    s.actions = vec![Action { label: Rule::Own.label(), what: Act::Set("pick".into(), "own".into()) }];
     if !row.draw {
         return Ok(s);
     }
@@ -1297,6 +1344,9 @@ fn draw(row: &Row, claim: &Claim) -> Result<Scene, String> {
     let first = match c.at(x, start) {
         Ok(p) => p,
         Err(e) => {
+            if let Some(line) = c.starter(x).filter(|_| c.rule == Rule::Own) {
+                s.actions.push(Action { label: "定義の行を足す".into(), what: Act::AddRows(vec![line]) });
+            }
             s.problem = Some(e);
             return Ok(s);
         }
@@ -1471,7 +1521,7 @@ fn buttons(c: &Choices, plane: bool) -> Vec<Action> {
     if !plane {
         out.push(set("真ん中", "middle"));
     }
-    out.extend([set("右端", "right"), random, set("手で動かす", "hand"), set("任意", "any")]);
+    out.extend([set("右端", "right"), random, set("手で動かす", "hand"), set("自分で決める", "own"), set("任意", "any")]);
     out
 }
 

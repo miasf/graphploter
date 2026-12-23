@@ -33,6 +33,8 @@ pub(super) struct Taken {
     pub key: String,
     /// 引数として残す数（点の成分）。空なら `text` を入れる
     pub numbers: Vec<String>,
+    /// 番号つき `a_1`・`a_(k)` で使う名前か（1 つの字句の `a1` も、この名前の番号に）
+    pub indexed: bool,
     /// 文の中の名前と、そのうち呼び出した所だけの文字（具体化した定義の引数に足す）
     pub names: Vec<String>,
     pub locals: Vec<String>,
@@ -46,7 +48,7 @@ impl Taken {
         let names: Vec<String> = scan.as_ref().map_or(Vec::new(), Scan::names).into_iter().filter(|n| !bound.contains(n)).collect();
         let mut own = scan.as_ref().map_or(Vec::new(), |s| world.local_letters(s));
         own.extend(locals.iter().filter(|l| names.contains(l) && !own.contains(l)).cloned().collect::<Vec<_>>());
-        Taken { key: key(&text), text, numbers: Vec::new(), names, locals: own }
+        Taken { key: key(&text), text, numbers: Vec::new(), indexed: false, names, locals: own }
     }
 
     /// 数の式を、括弧で囲って入れる
@@ -59,6 +61,8 @@ impl Taken {
 pub(super) const KINDS: &[Kind] = &[
     Kind { label: "関数", example: "g", used: called, sure: surely_called, strict: false, take: function },
     Kind { label: "関係", example: "≤", used: between, sure: never, strict: false, take: relation },
+    Kind { label: "数列", example: "a", used: indexed, sure: surely_indexed, strict: true, take: sequence },
+    Kind { label: "数列", example: "a", used: surely_indexed, sure: never, strict: false, take: coordinates },
     Kind { label: "集合", example: "[0, 1]", used: set_place, sure: set_place, strict: true, take: set },
     Kind { label: POINT, example: "(1, 2)", used: pointed, sure: surely_pointed, strict: true, take: point },
     Kind { label: "集合", example: "[0, 1]", used: counted, sure: never, strict: false, take: set_or_number },
@@ -256,6 +260,47 @@ fn set_text(world: &mut World, arg: &str, interval: bool, locals: &[String]) -> 
     let mut out = Taken::text(world, text, locals);
     out.names.extend(own.names);
     out
+}
+
+// ---------------------------------------------------------------------------
+// 数列
+// ---------------------------------------------------------------------------
+
+/// 添字つきで使われているか（`a_1`・`a_(k)`・`a_(n+1)`）
+fn indexed(body: &Scan, a: &str) -> bool {
+    body.components(a).is_some() || surely_indexed(body, a)
+}
+
+/// 添字が番号の式か（点の成分 `p_1`・`p_x` には読めない）
+fn surely_indexed(body: &Scan, a: &str) -> bool {
+    body.uses(a).any(|k| body.tok(k + 1) == Some(&Tok::Sub) && !body.component_from(k))
+}
+
+/// 数列の名前はそのまま、関数（名前・`n↦n^2`）は、その値を並べた数列に
+fn sequence(world: &mut World, arg: &str, locals: &[String]) -> Result<Option<Taken>, String> {
+    let name = arg.trim().trim_matches(['{', '}']);
+    if world.sequences.contains(name) && !locals.iter().any(|l| l == name) {
+        return Ok(Some(Taken { indexed: true, ..Taken::text(world, arg.trim().into(), locals) }));
+    }
+    let Some(f) = function(world, arg, locals)? else { return Ok(None) };
+    let text = world.hide(format!("{}{MARK}n{MARK}", f.key), "_(n)", &format!("{}(n)", f.text), true);
+    let mut out = Taken { indexed: true, ..Taken::text(world, text, locals) };
+    out.names.extend(f.names);
+    Ok(Some(out))
+}
+
+/// 番号の式で成分を引く所（`@sum(k,1,2) p_(k)q_(k)`）に渡した点: 名前はそのまま、組は隠れた定義に
+fn coordinates(world: &mut World, arg: &str, locals: &[String]) -> Result<Option<Taken>, String> {
+    if world.point(arg, locals)?.is_none() {
+        return Ok(None);
+    }
+    let own = Taken::text(world, arg.trim().into(), locals);
+    if !own.locals.is_empty() {
+        return Err(format!("番号で成分を引く点 {} に、この場所だけの文字 {} は使えません", arg.trim(), own.locals.join(", ")));
+    }
+    let named = Scan::new(arg).is_some_and(|s| s.len_tokens() == 1);
+    let text = if named { arg.trim().to_string() } else { world.hide(format!("{}{MARK}", own.key), "", arg.trim(), false) };
+    Ok(Some(Taken { text, indexed: true, ..own }))
 }
 
 // ---------------------------------------------------------------------------

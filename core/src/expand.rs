@@ -119,6 +119,19 @@ impl Seq {
             _ => None,
         }
     }
+
+    /// 番号の式 1 つで決まる数列 `a_(n) = 右辺`（自分自身も場合分けも使わない）なら（番号の文字, 右辺）
+    pub(crate) fn explicit(&self) -> Option<(&str, &Expr)> {
+        match self.rules.as_slice() {
+            [r] if r.index.step == 1 && r.index.shift == 0 && !r.recursive && !r.has_cases => Some((&r.index.var, &r.body)),
+            _ => None,
+        }
+    }
+
+    /// 番号 k を決める規則の（番号の文字, その値, 右辺, 自分自身を使うか）。場合分けのある規則は返さない
+    pub(crate) fn rule_at(&self, k: i64) -> Option<(&str, i64, &Expr, bool)> {
+        self.rules.iter().find_map(|r| r.index.parameter(k).map(|n| (r, n))).filter(|(r, _)| !r.has_cases).map(|(r, n)| (r.index.var.as_str(), n, &r.body, r.recursive))
+    }
 }
 
 #[derive(Debug, Clone)]

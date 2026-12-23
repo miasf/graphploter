@@ -21,6 +21,7 @@ export const MAIN_RULES: ChoiceRule[] = [
   { key: 'right', label: '右端', now: (each) => `${each}右の端` },
   { key: 'random', label: '乱数', now: () => 'でたらめな所（もう一度押すと引き直す）' },
   { key: 'hand', label: '手で動かす', now: () => '図の点をつかんで動かせます（初めは真ん中）' },
+  { key: 'own', label: '自分で決める', now: () => '別の行に書いた式のとおり（まだ書いていなければ、上の説明のように書いてください）' },
   { key: 'any', label: '任意', now: () => '1 つに決めず、全部の取り方の範囲を見る' },
 ]
 
@@ -36,8 +37,12 @@ export const OTHER_RULES: ChoiceRule[] = [
 /** 今の取り方（決めていなければ「手で動かす」） */
 export function currentRule(item: Pick<PlotItem, 'view'>): ChoiceRule {
   const pick = String(item.view?.pick ?? '')
-  return [...MAIN_RULES, ...OTHER_RULES].find((r) => r.key === pick) ?? MAIN_RULES[4]
+  return [...MAIN_RULES, ...OTHER_RULES].find((r) => r.key === pick) ?? MAIN_RULES.find((r) => r.key === 'hand')!
 }
+
+/** 別の行の式で決まっているか（計算エンジンは「自分で決める」だけを送る。ボタンの選び方より、式が勝つ） */
+export const definedElsewhere = (rules: SceneAction[]): boolean => rules.length === 1 && 'set' in rules[0] && rules[0].set[1] === 'own'
+export const DEFINED_NOW = '今は「自分で決める」: 別の行の式のとおり（その行を消すと、ほかの取り方も選べます）'
 
 /** 取り方のボタンか（計算エンジンの送る並びから外して、まとめて出す） */
 export const isRuleAction = (a: SceneAction): boolean => 'set' in a && (a.set[0] === 'pick' || (a.set[0] === 'seed' && a.label === '乱数'))
