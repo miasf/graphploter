@@ -19,6 +19,7 @@
     ask,
     field,
     onFrame,
+    onCursor,
   }: ViewPanelProps & {
     /** ▶ のコマを変えた（図の絵は App が Viewer に渡す。計算し直さない） */
     onFrame: (k: number) => void
@@ -141,7 +142,7 @@
 {/if}
 {#each extras as p (p.feature)}
   {@const Panel = p.panel!}
-  <Panel {item} {onView} {ask} {field} />
+  <Panel {item} {onView} {ask} {field} {onCursor} />
 {/each}
 
 <style>

@@ -1035,7 +1035,7 @@
     const item = items.find((it) => it.id === r.id)
     clearPick()
     if (!item || !r.scene) return
-    if (r.scene.set) setViewByHand(item, { [r.scene.set[0]]: r.scene.set[1] })
+    if (r.scene.set) setViewByHand(item, Object.fromEntries(r.scene.set))
     if (!r.scene.text || (flat && !pickOn())) return
     viewer?.showPick([...r.point], r.scene.text, item.color, item.id, null)
     pickLabelFor = { id: item.id, key: pickKey(item, poiBase.get(item.id)) }
@@ -11871,6 +11871,7 @@
               return base ? askView(base, what, args) : Promise.reject(new Error('まだ計算していません'))
             }}
             onViewFrame={(k) => setViewFrame(item, k)}
+            onViewCursor={(x) => viewerFor(item.id)?.setSceneCursor(item.id, x)}
             onSceneAction={(a) => runSceneAction(item, a)}
             {pointsAddable}
             addingPoints={pointAdder?.id === item.id}

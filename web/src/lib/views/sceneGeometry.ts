@@ -156,7 +156,7 @@ export function cellText(cells: SceneCells, k: number, v: number): string | null
   const own = cells.texts[k]
   if (!own && !Number.isFinite(v)) return null
   const name = cells.kind === 'value' ? undefined : cells.labels[Math.round(v)]
-  const value = own || shortNumber(v)
+  const value = own || (cells.unit ? `${shortNumber(v, 3)}${cells.unit}` : shortNumber(v))
   const text = name && name !== value ? `${value}（${name}）` : value
   const ix = cells.index
   if (!ix) return text

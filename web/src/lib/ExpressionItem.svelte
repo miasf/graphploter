@@ -445,6 +445,8 @@
     onAskView: ViewPanelProps['ask']
     /** 式の下の ▶ のコマを選ぶ */
     onViewFrame: (k: number) => void
+    /** 音の鳴っている所（横の座標。止まったら null）を、図の上に出す */
+    onViewCursor?: (x: number | null) => void
     /** 計算エンジンが付けた、式の下のボタンを押した */
     onSceneAction: (a: SceneAction) => void
     /** 図をたたいて点を足せる表示か・今この行に足している間か・⚙「点を足す」を押した */
@@ -653,6 +655,7 @@
     onView,
     onAskView,
     onViewFrame,
+    onViewCursor,
     onSceneAction,
     pointsAddable,
     addingPoints,
@@ -2889,7 +2892,7 @@
       <!-- (0, 1) の「点｜区間」（文書 26 の D5）: 式の形で決まるので、選んでも・計算の結果でも出入りしない -->
       <PairChoice {item} {onView} />
       <!-- 分野ごとの見方の ▶・小さなグラフ・機能だけの欄（文書 25）: 高さは行の絵が届いた時から変わらない。出入りする説明の欄より上 -->
-      <ViewPanel {item} {onView} ask={onAskView} field={fieldProps} onFrame={onViewFrame} />
+      <ViewPanel {item} {onView} ask={onAskView} field={fieldProps} onFrame={onViewFrame} onCursor={onViewCursor} />
       {@render fieldLineRows(fieldLines('frames'), true)}
     {/if}
     <div class="status" bind:this={statusEl} style:min-height={statusMin > 0 ? `${statusMin}px` : null}>

@@ -92,6 +92,8 @@ export class Reader {
   /** 数列が途中までになった理由（計算エンジンの誤りの文） */
   cut = ''
   private complete = false
+  /** 初めの点の x・初めの項の番号 */
+  first: number
 
   constructor(ask: Ask, settings: SoundSettings) {
     const { seconds, speed, from } = settings
@@ -100,6 +102,7 @@ export class Reader {
     if (from !== undefined && !Number.isFinite(from)) throw new SoundError('始まりは、有限の数にしてください')
     this.ask = ask
     this.settings = settings
+    this.first = from ?? 0
     this.total = Math.max(2, Math.ceil((seconds * RATE) / perPoint(settings) - 1e-9))
     if (settings.kind === 'sequence') this.total = Math.max(1, Math.ceil(seconds * speed - 1e-9))
   }
@@ -149,6 +152,7 @@ export class Reader {
         if (r.data.length === 0) break
         ;({ args, data } = r)
         next = r.to + 1
+        if (k === 0) this.first = next - data.length
       } else data = (await this.get(args)).data
       this.known += data.length
       this.blocks.push({ args, data: this.known <= CACHE ? data : null })
@@ -503,6 +507,8 @@ export class Playing {
   private startedAt = NaN
   private ctx: AudioContext | null = null
   private report: (s: SoundState) => void
+  /** 音の初めの x・項の番号（図の上の、鳴っている所の線に使う） */
+  begin = 0
 
   constructor(report: (s: SoundState) => void) {
     this.report = report
@@ -573,6 +579,7 @@ export class Playing {
       }
       stats.end()
       const plan = planOf(stats, reader)
+      this.begin = reader.first
       await Promise.race([opened, wait(3000)])
       if (this.over) return
       if (this.ctx!.state !== 'running') throw new SoundError('音を出せません（ブラウザが音を止めています）。もう一度押してください')

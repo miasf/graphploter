@@ -12,7 +12,7 @@
   import { isSequenceRow } from './features'
   import type { ViewPanelProps } from './panels'
 
-  let { item, onView, ask }: ViewPanelProps = $props()
+  let { item, onView, ask, onCursor }: ViewPanelProps = $props()
 
   const kind = $derived(isSequenceRow(item) ? 'sequence' : 'function')
   const settings = $derived(soundSettings(item.view, kind))
@@ -34,6 +34,10 @@
 
   function follow() {
     at = playing?.position() ?? 0
+    // 時間と周波数の図の上の縦線（文書 30 の DF8）。数列は、鳴っている項の番号
+    const on = sound.phase === 'playing' && at < sound.seconds
+    const steps = settings.speed * at
+    onCursor?.(on ? (playing?.begin ?? 0) + (sequence ? Math.floor(steps) : steps) : null)
     frame = sound.phase === 'playing' ? requestAnimationFrame(follow) : 0
   }
 
@@ -51,7 +55,7 @@
         heard = s
         cancelAnimationFrame(frame)
         frame = requestAnimationFrame(follow)
-      }
+      } else if (s.phase !== 'computing') onCursor?.(null)
     })
     print = fingerprint(ask, settings)
   }
@@ -96,6 +100,7 @@
   onDestroy(() => {
     cancelAnimationFrame(frame)
     playing?.stop()
+    onCursor?.(null)
   })
 
   const num = (v: number) => String(Number(v.toPrecision(6))).replace('-', '−')

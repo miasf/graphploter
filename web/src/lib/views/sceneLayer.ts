@@ -51,8 +51,8 @@ export interface SceneHit {
   text: string
   /** 元の座標 */
   point: [number, number, number]
-  /** 設定（item.view）への書き込み（たたいたかたまりの番号） */
-  set?: [string, number]
+  /** 設定（item.view）への書き込み（たたいたかたまりの番号・たたいた所の座標） */
+  set?: [string, number][]
 }
 type Found = Omit<SceneHit, 'id'>
 
@@ -546,6 +546,7 @@ uniform vec2 uCells;
 uniform vec3 uEdge;
 uniform float uEdges;
 uniform float uPale;
+uniform float uFade;
 varying vec2 vUv;
 #include <clipping_planes_pars_fragment>
 ${RASTER_COLOR_GLSL}
@@ -555,6 +556,8 @@ void main() {
   if (uPale > 0.5 && abs(d.r) < 0.5) d.r = -3.0;
   vec4 c = rasterColor(d.r, d.g);
   if (c.a <= 0.0) discard;
+  // 値のマス目の 2 つ目のチャンネルは確かさ: 当てにできない所（端の影響）は地の色へ薄く
+  if (uFade > 0.5) c.rgb = mix(uEdge, c.rgb, 0.35 + 0.65 * clamp(d.g, 0.0, 1.0));
   // マスの境の線（マスが 6 px より大きく見えるときだけ。大きいほど濃く）
   vec2 g = vUv * uCells;
   vec2 w = max(fwidth(g), vec2(1e-6));
@@ -581,7 +584,7 @@ class CellPart implements Drawn {
     this.data = this.rest = part(scene, cells)
     const value = cells.kind === 'value'
     const smooth = value && !cells.numbers && !cells.index && cells.texts.length === 0
-    this.range = value ? valueRange(null, 'value', valueLists(scene, 'cells', 0, this.data)) : [0, 1]
+    this.range = value ? valueRange(cells.range ?? null, 'value', valueLists(scene, 'cells', 0, this.data)) : [0, 1]
     const { w, h, rect, channels, labels } = cells
     const info = { kind: value ? RASTER_VALUE : RASTER_CLASS, w, h, rect, channels, labels, data: this.data } as const
     this.tex = rasterTexture(info, env.floatLinear)
@@ -591,7 +594,7 @@ class CellPart implements Drawn {
     mat.fragmentShader = CELL_FRAGMENT
     mat.clipping = true
     mat.clippingPlanes = env.clip
-    Object.assign(mat.uniforms, { uCells: { value: new THREE.Vector2(w, h) }, uEdge: { value: new THREE.Color(env.background) }, uEdges: { value: smooth ? 0 : 1 }, uPale: { value: paleZero(cells) ? 1 : 0 } })
+    Object.assign(mat.uniforms, { uCells: { value: new THREE.Vector2(w, h) }, uEdge: { value: new THREE.Color(env.background) }, uEdges: { value: smooth ? 0 : 1 }, uPale: { value: paleZero(cells) ? 1 : 0 }, uFade: { value: value && cells.channels > 1 ? 1 : 0 } })
     mat.depthTest = mat.depthWrite = !env.flat
     // 3D で、平面の上の線・点がマスの塗りに負けないように
     mat.polygonOffset = !env.flat
@@ -657,7 +660,9 @@ class CellPart implements Drawn {
   find(plane: readonly [number, number]): Found | null {
     const k = cellAt(this.cells, plane[0], plane[1])
     const text = k < 0 ? null : cellText(this.cells, k, this.data[k * this.cells.channels])
-    return text === null ? null : { text, point: this.center(k) }
+    if (text === null) return null
+    const { pick } = this.cells
+    return { text, point: this.center(k), ...(pick ? { set: [[pick[0], plane[0]], [pick[1], plane[1]]] as [string, number][] } : {}) }
   }
 
   dispose(): void {
@@ -679,6 +684,8 @@ class SceneView {
   private s: Style
   /** 今見せているコマ */
   k = -1
+  /** 今の所の縦線（cursor が作る） */
+  private now: LineSegments2 | null = null
 
   constructor(
     readonly scene: SceneData,
@@ -760,10 +767,34 @@ class SceneView {
   clip(planes: THREE.Plane[]): void {
     for (const { obj } of this.all) (obj.material as THREE.Material).clippingPlanes = planes
     this.text.setClipping(planes)
+    if (this.now) this.now.material.clippingPlanes = planes
   }
 
   resize(w: number, h: number): void {
     for (const p of this.all) p.resize?.(w, h)
+    this.now?.material.resolution.set(w, h)
+  }
+
+  /** 色の図の上の、今の所の縦線（音の鳴っている所。横の座標 x、null なら消す）。変わったら真 */
+  cursor(x: number | null): boolean {
+    if (!this.cells) return false
+    const [x0, x1, y0, y1] = this.cells.cells.rect
+    const on = x !== null && x >= x0 && x <= x1
+    if (!on && !this.now?.visible) return false
+    if (!this.now) {
+      const env = this.host.env()
+      const mat = new LineMaterial({ linewidth: 3, color: 0xffffff, clippingPlanes: env.clip, transparent: true, depthTest: false, depthWrite: false })
+      mat.resolution.set(env.size[0], env.size[1])
+      this.now = new LineSegments2(new LineSegmentsGeometry(), mat)
+      this.now.geometry.setPositions([0, y0 - this.origin[1], -this.origin[2], 0, y1 - this.origin[1], -this.origin[2]])
+      this.now.frustumCulled = false
+      this.now.raycast = () => {}
+      this.now.renderOrder = 3
+      this.group.add(this.now)
+    }
+    this.now.visible = on
+    if (on) this.now.position.x = x - this.origin[0]
+    return true
   }
 
   /** 画面の点 (sx, sy)（CSS の画素）にある、札の付いたかたまり（kinds の順に探す） */
@@ -784,7 +815,7 @@ class SceneView {
       const piece = pieceOf(p.layer.pieces, vertex)
       if (piece < 0) continue
       const point = [0, 1, 2].map((j) => this.origin[j] + w.reduce((s, x, q) => s + x * p.points[3 * (vertex + q) + j], 0)) as [number, number, number]
-      return { text: p.layer.tags[piece] ?? '', point, ...(p.layer.pick ? { set: [p.layer.pick, piece] as [string, number] } : {}) }
+      return { text: p.layer.tags[piece] ?? '', point, ...(p.layer.pick ? { set: [[p.layer.pick, piece]] as [string, number][] } : {}) }
     }
     return null
   }
@@ -797,6 +828,10 @@ class SceneView {
     for (const p of this.all) {
       this.host.retire(p.obj.material as THREE.Material)
       p.dispose()
+    }
+    if (this.now) {
+      this.host.retire(this.now.material)
+      this.now.geometry.dispose()
     }
     for (const m of this.text.dispose()) this.host.retire(m)
   }
@@ -893,6 +928,11 @@ export class SceneLayers {
     if (now === v.k) return
     v.frame(now)
     this.host.changed()
+  }
+
+  /** 色の図の上に、今の所の縦線を出す（音の鳴っている所。null は消す） */
+  cursor(id: number, x: number | null): void {
+    if (this.views.get(id)?.cursor(x)) this.host.changed()
   }
 
   resize(w: number, h: number): void {

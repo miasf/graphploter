@@ -37,6 +37,7 @@ import StepsSettings from './StepsSettings.svelte'
 import SubspacesSettings from './SubspacesSettings.svelte'
 import SurfaceGeometrySettings from './SurfaceGeometrySettings.svelte'
 import TableSettings from './TableSettings.svelte'
+import TimeFrequencySettings from './TimeFrequencySettings.svelte'
 
 /** ⚙ の値（item.view）。計算エンジンには「鍵=値」の行で送る（core/src/views/mod.rs の `Row::settings`） */
 export type ViewValue = number | string | boolean
@@ -51,6 +52,8 @@ export interface ViewPanelProps {
   ask: (what: string, args: string) => Promise<ViewAnswer>
   /** 数の欄（EditableValue）に渡す、パラメータの式の props（文書 20）。鍵は `view.<item.view の鍵>`（`{...field('view.n')}`） */
   field: (key: string) => ItemFieldProps
+  /** 今の所の縦線を図の上に出す（音の鳴っている所の横の座標。null は消す） */
+  onCursor?: (x: number | null) => void
 }
 
 export interface ViewPanels {
@@ -90,6 +93,7 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'imagepane', settings: ImagePaneSettings, panel: ImagePanePanel },
   { feature: 'spread', settings: SpreadSettings },
   { feature: 'surface_geometry', settings: SurfaceGeometrySettings },
+  { feature: 'timefreq', settings: TimeFrequencySettings },
   { feature: 'sound', panel: SoundBar },
   { feature: 'subspaces', settings: SubspacesSettings },
 ]

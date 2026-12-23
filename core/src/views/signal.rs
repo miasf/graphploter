@@ -1392,11 +1392,11 @@ fn digits(v: f64, digits: i32) -> String {
     s.replace('-', "−")
 }
 
-fn num(v: f64) -> String {
+pub(super) fn num(v: f64) -> String {
     digits(v, 5)
 }
 
-fn num_short(v: f64) -> String {
+pub(super) fn num_short(v: f64) -> String {
     digits(v, 3)
 }
 

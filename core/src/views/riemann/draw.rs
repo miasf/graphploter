@@ -164,6 +164,8 @@ fn of_sum(row: &Row, x: &mut Expander, e: &Expr, s: &Sum) -> Result<Shaped, Stri
     if let Some((k, t)) = s.outside(x) {
         out.note(format!("代表点 {} は [{}, {}] の外です（{k} 番目の小区間）", short(t), short(s.nodes.at(k - 1)), short(s.nodes.at(k))));
     }
+    // 3D では、高さが和の値の平面 z = 定数 は、短冊や立体を隠すので描かない
+    out.value_only = !row.flat && !s.written.is_empty();
     picture(row, x, s, &mut out)?;
     // R・U・L の行は、種類の文も自分で（「z = 定数」では何の行か分からない）。Σ で書いた行は今までの文のまま
     if !s.written.is_empty() {
@@ -341,8 +343,6 @@ fn picture(row: &Row, x: &mut Expander, s: &Sum, out: &mut Scene) -> Result<(), 
             tags = bars.iter().map(|b| 0.5 * (b.x[0] + b.x[1])).collect();
         }
         if let (true, Some(shape)) = (show, &shape) {
-            // 高さが和の値の平面 z = 定数 は、立体を隠すので描かない
-            out.value_only = !row.flat;
             super::solid::draw(row, x, shape, &bars, &tags, n <= FINE, out);
         } else if show {
             // 面積の符号: 横の向き（減る g）と高さの符号の積

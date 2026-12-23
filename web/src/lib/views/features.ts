@@ -8,10 +8,10 @@ import { matrixViews } from '../subspacesView.ts'
 import { isSurfaceRow } from './sphere.ts'
 import { VIEW_NAMES } from './viewNames.ts'
 
-/** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能、convexity は ⚙ を入れたときだけ計算エンジンが絵を重ねる */
+/** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能、timefreq はほかの機能の行にも重ねるので行の形で決める */
 export const VIEW_FEATURES = [
   'random', 'data', 'evolve', 'steps', 'table', 'act', 'states', 'signal', 'frame', 'cells', 'family', 'grid', 'numbers', 'quotient',
-  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'surface_geometry', 'spread', 'sound', 'jumps', 'neighborhood', 'subspaces', 'convexity',
+  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'surface_geometry', 'spread', 'timefreq', 'sound', 'jumps', 'neighborhood', 'subspaces', 'convexity',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
@@ -68,12 +68,26 @@ function isPlaneSet(item: Row): boolean {
   return /^[^（]+ の定義$/.test(item.kind ?? '') && item.scene?.feature !== 'lines' && (/^\s*(?:\\left)?\\\{\s*(?:\\left)?\([^()]*,[^()]*\)\s*\\mid/.test(own) || /\\times/.test(own) || /^[A-Z\d_{}\s]*(?:(?:\\c[ua]p|\\setminus|\+)[A-Z\d_{}\s]*)+$/.test(own))
 }
 
+/** 番号の付いた乱数の宣言の行（X_k ∼ N(0, 1)）か */
+const isIndexedDraw = (item: Row) => item.scene?.feature === 'random' && /^\s*[^=]*_(?:[a-z]|\{[a-z]\})\s*\\sim/.test(item.latex)
+
+/** 時間と周波数の図・自己相関（文書 30 の DF8）の相手の種類: 1 変数の関数・媒介変数の曲線・番号ごとの値。使えない行なら null */
+export function signalKind(item: Row): 'function' | 'curve' | 'terms' | null {
+  const kind = item.kind ?? ''
+  if (item.error || item.param) return null
+  if (isCurveRow(item)) return 'function'
+  if (isSequenceRow(item) || /数の並び（|数列の軌道（/.test(kind) || isIndexedDraw(item)) return 'terms'
+  return /^媒介変数表示の曲線(?!.*×)|の定義（曲線/.test(kind) ? 'curve' : null
+}
+
 /** その機能の ⚙・欄を出す行か */
 export function hasFeature(item: Row, feature: ViewFeature): boolean {
   switch (feature) {
     // 音（FV9）: 1 変数の関数の行と、数列の行
     case 'sound':
       return isCurveRow(item) || isSequenceRow(item)
+    case 'timefreq':
+      return signalKind(item) !== null
     // 跳びの端の ○●（FV20）: 1 変数の関数の行（定義域つき・x = g(y) も）
     case 'jumps':
       return canJump(item)

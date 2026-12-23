@@ -205,7 +205,7 @@ export interface PickResult {
   /** 交点の相手の行の id（同じ点の交点の全部。文書 15 の PI4） */
   partners?: number[]
   /** 分野ごとの見方の絵の、札の付いたかたまり・マス（文書 25）: 札の文と、設定（item.view）への書き込み */
-  scene?: { text: string; set?: [string, number] }
+  scene?: { text: string; set?: [string, number][] }
   /** 押した所（clientX, clientY）。選んでいない行を押したとき、点が届いた後で近くの注目する点へ札を寄せる（D11） */
   screen?: [number, number]
   /** 脱出時間の図（文書 3 の F2）の平面を押した（札に、その点の回数を出す） */
@@ -1324,6 +1324,11 @@ export class Viewer {
   /** 式の下の ▶ のコマ（null は絵の初めのコマ）。計算エンジンには頼まない（文書 25 の FV0b） */
   setSceneFrame(id: number, k: number | null) {
     this.scenes.frame(id, k)
+  }
+
+  /** 時間と周波数の図の上の、音の鳴っている所の縦線（null は消す。文書 30 の DF8） */
+  setSceneCursor(id: number, x: number | null) {
+    this.scenes.cursor(id, x)
   }
 
   /**

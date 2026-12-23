@@ -32,6 +32,7 @@
 //! # 行が通る順（`equation.rs` の `compile_row` から [`row`] だけが呼ばれる）
 //!
 //! 利用者の定義と同じ名前なら今までの道 → `VIEWS` → `SHAPES`（上から順）→ どれも `No` なら今までの道。
+//! 形が決まった後、⚙ で「時間と周波数」「自己相関」を入れた行だけ、[`time_frequency`] がその絵に重ねる（文書 30 の DF8）。
 //! [`Shaped::Rewrite`] は書き直した文を、[`Shaped::Over`] は元の文を、今までの道で描く（`Over` の絵は後から重ねる）。
 //! [`CLAIMS`] が引き受けた行は、描いたときに自動で「X の定義」の行になり、ほかの行から名前で使える（その行が変わると、使う行も計算し直される）
 
@@ -83,6 +84,7 @@ pub mod surface_geometry;
 pub mod table;
 pub(crate) mod point_letters;
 pub(crate) mod terms;
+pub(crate) mod time_frequency;
 pub(crate) mod topology;
 
 // ---------------------------------------------------------------------------
@@ -859,6 +861,13 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
     }
     // 平面の集合の行の ⚙「支持線」「極集合を並べる」「分ける直線」（文書 30 の DF10）
     (feature, shaped) = convexity::decorate(&row, feature, shaped)?;
+    // 時間と周波数の図・自己相関（文書 30 の DF8）: ⚙ で入れた行だけ、どの機能の行にも重ねる
+    if time_frequency::wanted(&row) {
+        if matches!(shaped, Shaped::No) {
+            feature = "timefreq";
+        }
+        shaped = time_frequency::attach(&row, shaped);
+    }
     // 今までの道の絵に重ねる絵を置く（書き直した行は、機能の名前だけの絵。画面が ⚙ の項目を選べるように）
     let overlay = |scene: Scene| {
         CONTEXT.with(|c| {
@@ -1164,6 +1173,12 @@ pub struct Answer {
 /// 数だけの頼み（[`ASKS`]）に答える。`source` は行の文
 pub(crate) fn ask(what: &str, args: &str, source: &str, params: &Params, space: &Space) -> Result<Answer, String> {
     let Some((_, f)) = ASKS.iter().find(|a| a.0 == what) else { return Err(format!("内部エラー: 頼み {what} がありません")) };
+    // 数だけの頼みでは、時間と周波数の図（文書 30 の DF8）は作らない
+    CONTEXT.with(|c| {
+        if let Some(c) = c.borrow_mut().as_mut() {
+            c.settings.own.retain(|(k, _)| !k.starts_with("tf"));
+        }
+    });
     let settings = settings();
     f(&Row { source: source.trim(), params, space, view: crate::expand::view_box(), flat: true, coarse: false, draw: true, settings: &settings }, args)
 }

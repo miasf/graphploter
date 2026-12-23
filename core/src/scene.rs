@@ -164,6 +164,18 @@ pub struct Cells {
     pub index: Option<CellIndex>,
 }
 
+/// マス目の、値の色の付け方と、たたいたときの書き込み（[`Scene::cell_style`]。使わなければ既定のまま）。
+/// [`RasterKind::Value`] でチャンネルが 2 つあるマス目は、2 つ目が確かさ（1 はそのまま、0 は地の色へ薄く。端の影響のある所など）
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CellStyle {
+    /// 値の色の範囲（`None` なら、画面が値の最小〜最大にする）
+    pub range: Option<(f64, f64)>,
+    /// たたいた所の横・縦の座標を書き込む設定（`view`）の鍵
+    pub pick: Option<[String; 2]>,
+    /// マスの札の、値の後ろに付ける字（「 dB」。空なら付けない）
+    pub unit: &'static str,
+}
+
 /// マスの番号の付け方（[`Cells::index`]）
 #[derive(Debug, Clone, PartialEq)]
 pub struct CellIndex {
@@ -358,6 +370,7 @@ pub struct Scene {
     pub fills: Vec<Layer>,
     pub arrows: Vec<Arrow>,
     pub cells: Option<Cells>,
+    pub cell_style: CellStyle,
     pub labels: Vec<Label>,
     pub frames: Option<Frames>,
     /// ▶ と棒に出さない、前のほうのコマの数（商の曲線の行: 商の行の「貼る」▶ に付いていくためのコマ）
@@ -505,7 +518,7 @@ impl Scene {
             let items = self.arrows.iter().map(|a| obj(&[("role", text(a.role.name())), ("tone", a.tone.to_string()), ("tag", text(&a.tag))]));
             obj(&[("at", at.to_string()), ("n", n.to_string()), ("items", arr(items))])
         };
-        let cells = self.cells.as_ref().map_or("null".into(), |c| p.cells(c));
+        let cells = self.cells.as_ref().map_or("null".into(), |c| p.cells(c, &self.cell_style));
         let frames = self.frames.as_ref().map_or("null".into(), |f| p.frames(f));
         let graphs = self.graphs.iter().map(|g| p.graph(g)).collect::<Vec<_>>();
         let surface = self.surface.as_ref().map_or("null".into(), |s| p.surface(s));
@@ -607,7 +620,7 @@ impl Packer {
         ])
     }
 
-    fn cells(&mut self, c: &Cells) -> String {
+    fn cells(&mut self, c: &Cells, style: &CellStyle) -> String {
         let r = &c.raster;
         let (at, n) = self.plain(r.data.iter().map(|&v| f64::from(v)));
         let kind = match r.kind {
@@ -624,6 +637,9 @@ impl Packer {
             ("at", at.to_string()),
             ("n", n.to_string()),
             ("labels", arr(r.labels.iter().map(|s| text(s)))),
+            ("range", style.range.map_or("null".into(), |(a, b)| nums(&[a, b]))),
+            ("pick", style.pick.as_ref().map_or("null".into(), |p| arr(p.iter().map(|k| text(k))))),
+            ("unit", text(style.unit)),
             ("numbers", c.numbers.to_string()),
             ("texts", arr(c.texts.iter().map(|s| text(s)))),
             (
