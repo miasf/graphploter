@@ -187,9 +187,9 @@ export function fieldText(v: number, span: number): string {
 
 /**
  * カーソルの下の点 p から、新しいパラメータ（欄）の値。動かせなければ null。
- * `now` は今のスライダーの値、`pixel` は 1 画素の長さ（表示中の座標で）、`span` は表示範囲の幅（欄の刻み）
+ * `now` は今のスライダーの値、`pixel` は 1 画素の長さ（表示中の座標で）、`span` は表示範囲の幅（欄の刻み。対数の軸では座標ごと）
  */
-export function valuesFor(h: Handle, p: Vec3, now: Record<string, number>, pixel: number, span = pixel * 1000): Record<string, number> | null {
+export function valuesFor(h: Handle, p: Vec3, now: Record<string, number>, pixel: number, span: number | readonly number[] = pixel * 1000): Record<string, number> | null {
   switch (h.kind) {
     case 'along': {
       const v = alongValue(h.curve, p, now[h.param] ?? NaN, pixel)
@@ -202,7 +202,7 @@ export function valuesFor(h: Handle, p: Vec3, now: Record<string, number>, pixel
     case 'field': {
       const out: Record<string, number> = {}
       h.fields.forEach((f, k) => {
-        if (f !== null) out[f] = Number(fieldText(p[k], span))
+        if (f !== null) out[f] = Number(fieldText(p[k], typeof span === 'number' ? span : (span[k] ?? span[0])))
       })
       return Object.keys(out).length > 0 ? out : null
     }

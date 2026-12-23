@@ -1799,7 +1799,7 @@ fn copy_curves(row: &Row, chains: &[crate::parser::Chain], first: u64, copies: u
             let e = one(&body).ok()?;
             let prog = Program::compile_with(&e, &[var.as_str()], row.params).ok()?;
             const POINTS: usize = 1200;
-            let xs: Vec<f64> = (0..=POINTS).map(|j| lo + (hi - lo) * j as f64 / POINTS as f64).collect();
+            let xs: Vec<f64> = crate::log_axes::spread(lo, hi, POINTS);
             let mut ys = vec![0.0; xs.len()];
             prog.eval_batch_real(&[&xs], &mut ys);
             let at = |x: f64| {

@@ -1176,8 +1176,16 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
         }
         let mut values = evaluate_map(&set, &inner.positions);
         let can_split = if source.curve { image.inputs == 1 } else { flat };
-        if ctx.refine && image.arity > 1 && can_split && refine_mapped(&mut inner, &values, image.arity, source.curve, image.arity) {
-            values = evaluate_map(&set, &inner.positions);
+        if ctx.refine && image.arity > 1 && can_split {
+            // 対数の軸（文書 25 の FV23b）では、写した先の長さで分ける。小さい側の線分は何桁も伸びるので、くり返す
+            let logs = ctx.logs;
+            for _ in 0..if logs.any() { 3 } else { 1 } {
+                let bent = logs.any().then(|| values.iter().enumerate().map(|(i, &v)| if logs.on(i % image.arity) { v.log10() } else { v }).collect::<Vec<_>>());
+                if !refine_mapped(&mut inner, bent.as_ref().unwrap_or(&values), image.arity, source.curve, image.arity) {
+                    break;
+                }
+                values = evaluate_map(&set, &inner.positions);
+            }
         }
         let bounds = [0, 1, 2].map(|axis| Interval::new(dom.lo[axis], dom.hi[axis]));
         let guards: Vec<_> = image

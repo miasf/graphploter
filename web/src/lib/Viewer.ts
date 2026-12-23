@@ -8,7 +8,8 @@ import { LineMaterial, type LineMaterialParameters } from 'three/examples/jsm/li
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { axisTicks, axisTickText } from './axisTicks'
-import { besideAxis, clampZoom, labelSpot, tickLines, view2dEnabled, view2dRecompute, viewTicks, visibleRect, VIEW_SETTLE_MS, ViewWatch, type Rect, type ViewTicks } from './flatView'
+import { anyLog, fromLog, LINEAR, logLines, logTicks, sameLog, toLog, type LogAxes, type LogTicks } from './logAxes'
+import { besideAxis, clampZoom, labelSpot, tickLines, view2dEnabled, view2dRecompute, viewTicks, visibleRect, zoomLimits, VIEW_SETTLE_MS, ViewWatch, type Rect, type ViewTicks } from './flatView'
 import { flatViewHeight } from './view2dSave'
 import { mixPositions, vertexNormals, weldGroups, weldNormals } from './coords'
 import { applyKeyFrom, isIdentityKey, keyAt, moveNormals, type Keys } from './linearKeys'
@@ -576,7 +577,7 @@ export class Viewer {
    */
   private readonly view2dCompute = view2dRecompute()
   /** 2D の枠（方眼・軸）を作ったときの目盛りの間隔と、線を引いた範囲（画面の 1.5 倍）。null なら次に描く前に作る */
-  private flatFrame: { step: number; stepY: number; up: number; drawn: Rect } | null = null
+  private flatFrame: { step: number; stepY: number; up: number; log: string; drawn: Rect } | null = null
   /** 今の 2D の数字・軸の名前 */
   private flatLabels: FlatLabel[] = []
   /** 2D の数字（種類と文字 → 数字）。枠を作り直しても、同じ文字はテクスチャを作り直さずに使い回す（置いた位置の記憶も残るので点滅しない） */
@@ -978,8 +979,14 @@ export class Viewer {
     this.dirty = true
   }
 
-  /** 画面の点の、縦 0 の平面の上の座標 */
+  /** 画面の点の、縦 0 の平面の上の座標（対数の軸では本当の値） */
   private flatPoint(clientX: number, clientY: number): [number, number] | null {
+    const q = this.rootPoint(clientX, clientY)
+    return q && fromLog(q, this.logs)
+  }
+
+  /** 画面の点の、縦 0 の平面の上の、図形の座標（対数の軸では log₁₀ の値） */
+  private rootPoint(clientX: number, clientY: number): [number, number] | null {
     const w = this.rayAt(clientX, clientY).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Vector3())
     const q = w && this.fromWorld(w)
     return q && Number.isFinite(q.x) && Number.isFinite(q.y) ? [q.x, q.y] : null
@@ -996,7 +1003,7 @@ export class Viewer {
       f.x = e.clientX
       f.y = e.clientY
       // 描いている途中の線（式の色ではなく、文字の色の細い線）
-      const pts = f.pts.map(([x, y]) => new THREE.Vector3(x, y, 0))
+      const pts = f.pts.map((p) => new THREE.Vector3(...toLog(p, this.logs), 0))
       if (!f.line) {
         f.line = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: this.theme.text, depthTest: false }))
         f.line.renderOrder = 10
@@ -1082,12 +1089,13 @@ export class Viewer {
       this.dirty = true
       return
     }
-    const shown = list.filter(draggable)
+    // 対数の軸に無い点（x = 0 の初期値など。文書 25 の FV23b）は置かない
+    const shown = list.filter((h) => draggable(h) && this.put(h.at).every(Number.isFinite))
     let dots: THREE.Points | null = null
     if (shown.length > 0) {
       const color = new THREE.Color(this.styles.get(id)?.color ?? '#2b6cb0').getHex()
       dots = makeFlatDots(
-        shown.map((h) => ({ p: [h.at[0], h.at[1], this.flat ? 0 : h.at[2]] as [number, number, number], px: HANDLE_PX, filled: true, color, ring: 0xffffff })),
+        shown.map((h) => ({ p: [...this.put(h.at), this.flat ? 0 : h.at[2]] as [number, number, number], px: HANDLE_PX, filled: true, color, ring: 0xffffff })),
         this.theme.background,
         1e6 + 1,
       )
@@ -1123,7 +1131,7 @@ export class Viewer {
       for (let k = 0; k < set.list.length; k++) {
         const h = set.list[k]
         if (!draggable(h)) continue
-        const q = this.toScreen(this.toWorld(new THREE.Vector3(h.at[0], h.at[1], this.flat ? 0 : h.at[2])))
+        const q = this.toScreen(this.toWorld(new THREE.Vector3(...this.put(h.at), this.flat ? 0 : h.at[2])))
         if (!q) continue
         const d = Math.hypot(q.x - sx, q.y - sy)
         if (d <= px && (!best || d < best.d)) best = { id, k, d }
@@ -1134,7 +1142,7 @@ export class Viewer {
 
   /** 点 p の所の、画面の 1 画素の長さ（表示中の座標で） */
   pixelSizeAt(p: Vec3): number {
-    const a = new THREE.Vector3(p[0], p[1], this.flat ? 0 : p[2])
+    const a = new THREE.Vector3(...(anyLog(this.logs) ? this.put(p.map((v) => Math.max(v, 1e-300))) : [p[0], p[1]] as const), this.flat ? 0 : p[2])
     const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0).normalize()
     const qa = this.toScreen(a)
     const qb = this.toScreen(a.clone().add(right))
@@ -1361,8 +1369,9 @@ export class Viewer {
     const p = this.pickAt
     if (p && poi) {
       const tol = 1e-7 * (1 + Math.abs(p.x) + Math.abs(p.y))
+      const at = (k: number) => this.put([poi[k], poi[k + 1]])
       for (let k = 0; k + POI_STRIDE <= poi.length; k += POI_STRIDE) {
-        if (Math.abs(poi[k] - p.x) <= tol && Math.abs(poi[k + 1] - p.y) <= tol && (this.flat || Math.abs(poi[k + 2] - p.z) <= tol)) {
+        if (Math.abs(at(k)[0] - p.x) <= tol && Math.abs(at(k)[1] - p.y) <= tol && (this.flat || Math.abs(poi[k + 2] - p.z) <= tol)) {
           this.poiStates.set(k / POI_STRIDE, 'pressed')
           break
         }
@@ -1410,7 +1419,7 @@ export class Viewer {
     const sy = clientY - rect.top
     let best: { k: number; d: number } | null = null
     for (let k = 0; k + POI_STRIDE <= poi.length; k += POI_STRIDE) {
-      const q = this.toScreen(this.toWorld(new THREE.Vector3(poi[k], poi[k + 1], this.flat ? 0 : poi[k + 2])))
+      const q = this.toScreen(this.toWorld(new THREE.Vector3(...this.put([poi[k], poi[k + 1]]), this.flat ? 0 : poi[k + 2])))
       if (!q) continue
       const d = Math.hypot(q.x - sx, q.y - sy)
       if (d <= px && (!best || d < best.d)) best = { k, d }
@@ -1490,7 +1499,7 @@ export class Viewer {
       if (this.poiDots instanceof THREE.Points) setDotSize(this.poiDots, r.index!, DOT_PX.active)
       this.dirty = true
       if (text === null) return
-      this.showHover(r.id, new THREE.Vector3(r.point[0], r.point[1], this.flat ? 0.001 : r.point[2]), text)
+      this.showHover(r.id, new THREE.Vector3(...this.put(r.point), this.flat ? 0.001 : r.point[2]), text)
     }
     el.addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'mouse' || e.buttons !== 0) {
@@ -1580,8 +1589,16 @@ export class Viewer {
     return { x: ((v.x + 1) / 2) * this.viewW, y: ((1 - v.y) / 2) * this.viewH }
   }
 
-  /** 画面の上の点 (clientX, clientY) にある、式の点（注目する点 → 曲線 → 曲面の順に探す） */
+  /** 画面の上の点 (clientX, clientY) にある、式の点（注目する点 → 曲線 → 曲面の順に探す）。点は本当の値（対数の軸でも） */
   pickAtScreen(clientX: number, clientY: number): PickResult | null {
+    const r = this.pickRoot(clientX, clientY)
+    // 注目する点は、はじめから本当の値
+    if (!r || r.poi !== undefined || !anyLog(this.logs)) return r
+    return { ...r, point: [...fromLog(r.point, this.logs), r.point[2]] }
+  }
+
+  /** [`pickAtScreen`] の中身。注目する点のほかは図形の座標 */
+  private pickRoot(clientX: number, clientY: number): PickResult | null {
     const rect = this.renderer.domElement.getBoundingClientRect()
     const sx = clientX - rect.left
     const sy = clientY - rect.top
@@ -1594,7 +1611,7 @@ export class Viewer {
       if (!shown(id)) continue
       const near = id === this.pickFor ? 12 : 6
       for (let k = 0; k + POI_STRIDE <= poi.length; k += POI_STRIDE) {
-        const q = this.toScreen(this.toWorld(new THREE.Vector3(poi[k], poi[k + 1], this.flat ? 0 : poi[k + 2])))
+        const q = this.toScreen(this.toWorld(new THREE.Vector3(...this.put([poi[k], poi[k + 1]]), this.flat ? 0 : poi[k + 2])))
         if (!q) continue
         const d = Math.hypot(q.x - sx, q.y - sy)
         if (d <= near && (!best || d < best.d)) best = { r: this.poiResult(id, poi, k), d }
@@ -1663,7 +1680,7 @@ export class Viewer {
 
   /** 2D の画面の点にある、分野ごとの見方の表のマス（文書 25） */
   private cellAt(clientX: number, clientY: number): SceneHit | null {
-    const q = this.flat ? this.flatPoint(clientX, clientY) : null
+    const q = this.flat ? this.rootPoint(clientX, clientY) : null
     return q && this.scenes.hover(q)
   }
 
@@ -1732,7 +1749,7 @@ export class Viewer {
       if (this.pickLabel) this.pickLabel.hidden = true
       return
     }
-    const p = new THREE.Vector3(point[0], point[1], this.flat ? 0.001 : point[2])
+    const p = new THREE.Vector3(...this.put(point), this.flat ? 0.001 : point[2])
     // 曲面の上の点は、面と同じ色だと見えないので、濃い色にする
     const onSurface = id !== null && this.plots.get(id)?.kind === 'surface'
     this.pickColor = onSurface ? '#1b1b1f' : color
@@ -1856,7 +1873,7 @@ export class Viewer {
     if (this.flat) {
       const dots = makeFlatDots(
         Array.from({ length: n }, (_, i) => ({
-          p: (far ? [poi[S * i] - a[0], poi[S * i + 1] - a[1], 0] : [poi[S * i], poi[S * i + 1], 0]) as [number, number, number],
+          p: (far ? [poi[S * i] - a[0], poi[S * i + 1] - a[1], 0] : [...this.put([poi[S * i], poi[S * i + 1]]), 0]) as [number, number, number],
           px: this.poiStates.has(i) ? DOT_PX.active : DOT_PX.poi,
           filled: poi[S * i + 4] !== 0,
           color: POI_COLOR,
@@ -2137,7 +2154,7 @@ export class Viewer {
         // 文書 10 の VW2: zoomLimits（原点の近くは深く拡大でき、遠い所では浅い。縮小は画面の幅 1e30 まで）
         // 深い拡大に入れる 2D・深い拡大の間は、限度を f64 の刻みまで広げる（文書 3 の K1）
         const deep = this.deep.capable || this.deep.k !== null
-        f = clampZoom(this.flatViewRect(), factor, this.viewW, [pivot.x, pivot.y], deep ? (r, px) => deepZoomLimits(r, px, this.deep.k) : undefined)
+        f = clampZoom(this.flatViewRect(), factor, this.viewW, [pivot.x, pivot.y], deep ? (r, px) => deepZoomLimits(r, px, this.deep.k) : anyLog(this.logs) ? (r, px) => this.logZoomLimits(r, px) : undefined)
         // 深い拡大に入れる 2D の限度は、止まって置き直すまでの一時的なもの（止まれば先へ進める）なので「これ以上は拡大できません」は出さない
         // （深さの上限 10⁻³⁰⁰ の知らせは K4）
         if (factor < 1 && f > factor && !deep) this.showZoomLimit()
@@ -3574,6 +3591,34 @@ export class Viewer {
     this.viewJump()
   }
 
+  /**
+   * 2D の対数の軸（文書 25 の FV23b。横・縦）。図形・方眼・計算する範囲の座標は log₁₀ の値（図形の座標）、
+   * App と受け渡す点（押した点・取っ手・注目する点・なぞった点）は本当の値
+   */
+  private logs: LogAxes = LINEAR
+  setLogs(l: LogAxes) {
+    const next: LogAxes = this.flat ? [l[0], l[1]] : LINEAR
+    if (sameLog(next, this.logs)) return
+    this.logs = next
+    // 前の軸の数字・印を捨てる
+    this.flatFrame = null
+    this.showPick(null)
+    this.dirty = true
+  }
+
+  /** 本当の値の点 → 図形の座標（横・縦） */
+  private put(p: readonly number[]): [number, number] {
+    return anyLog(this.logs) ? toLog(p, this.logs) : [p[0], p[1]]
+  }
+
+  /** 対数の軸の拡大縮小の限度: 縮小は 60 桁まで（その先は、どの数も 64 ビットの端に近い） */
+  private logZoomLimits(r: Rect, px: number): { minWidth: number; maxWidth: number } {
+    const { minWidth, maxWidth } = zoomLimits(r, px)
+    const across = this.logs[0] ? 60 : Infinity
+    const up = this.logs[1] ? (60 * this.tickScale() * (r.x1 - r.x0)) / (r.y1 - r.y0) : Infinity
+    return { minWidth, maxWidth: Math.min(maxWidth, across, up) }
+  }
+
   /** 縦の目盛りの値 → 世界の座標の倍率（利用者の縦の倍率。長さで開いた図の目盛りは、倍率を掛けた長さなので 1） */
   private tickScale(): number {
     const [hu, hv] = this.unrollScale
@@ -4680,7 +4725,14 @@ export class Viewer {
       const ups = up === 1 ? ticks : viewTicks(v.y0 / up, v.y1 / up, this.shownH())
       const f = this.flatFrame
       const inside = f && c.x0 >= f.drawn.x0 && c.x1 <= f.drawn.x1 && c.y0 >= f.drawn.y0 && c.y1 <= f.drawn.y1
-      if (!f || ticks.step !== f.step || ups.step !== f.stepY || up !== f.up || !inside) this.buildFlatFrame(c, ticks, ups)
+      const logs: [LogTicks | null, LogTicks | null] = [
+        this.logs[0] ? logTicks(v.x0, v.x1, width) : null,
+        this.logs[1] ? logTicks(v.y0 / up, v.y1 / up, this.shownH()) : null,
+      ]
+      const log = logs.map((l) => l?.key ?? '').join('|')
+      // 対数の軸では、ふつうの間隔が変わっても線は同じ
+      const moved = (!logs[0] && ticks.step !== f?.step) || (!logs[1] && ups.step !== f?.stepY)
+      if (!f || moved || log !== f.log || up !== f.up || !inside) this.buildFlatFrame(c, ticks, ups, logs)
       this.placeFlatLabels(v, width, this.shownH())
     }
     this.flatStats.ms += performance.now() - t0
@@ -4691,7 +4743,7 @@ export class Viewer {
    * 2D の方眼（主線・補助線）・軸・数字を作る（D13）。線は画面の 1.5 倍の範囲に引いておく（少し動かすたびに作り直さない）。
    * 設定の箱の外枠は描かない。横・縦の間隔は同じ（画素は正方形）。縦の倍率（FV23a）があれば、縦は縦の値の間隔 ups
    */
-  private buildFlatFrame(v: Rect, ticks: ViewTicks, ups: ViewTicks) {
+  private buildFlatFrame(v: Rect, ticks: ViewTicks, ups: ViewTicks, logs: [LogTicks | null, LogTicks | null]) {
     this.flatStats.builds++
     this.clearFrame(false)
     const t = this.theme
@@ -4702,10 +4754,13 @@ export class Viewer {
     const drawn: Rect = { x0: cx - hw, x1: cx + hw, y0: cy - hh, y1: cy + hh }
     const step = ticks.step
     const divisions = Math.round(step / ticks.minor)
-    const xs = tickLines(drawn.x0, drawn.x1, step, divisions)
+    // 対数の軸（文書 25 の FV23b）は、桁ごとの線と 2〜9 の細い線。軸の線（0）は無い
+    const lx = logs[0] && logLines(drawn.x0, drawn.x1, logs[0])
+    const xs = lx ?? tickLines(drawn.x0, drawn.x1, step, divisions)
     // 縦の倍率があるときの線・数字の位置は、縦の値 × 倍率
     const up = this.tickScale()
-    const ys = tickLines(drawn.y0 / up, drawn.y1 / up, ups.step, Math.round(ups.step / ups.minor))
+    const ly = logs[1] && logLines(drawn.y0 / up, drawn.y1 / up, logs[1])
+    const ys = ly ?? tickLines(drawn.y0 / up, drawn.y1 / up, ups.step, Math.round(ups.step / ups.minor))
     if (up !== 1) for (const l of [ys.major, ys.minorLines]) l.forEach((y, k) => (l[k] = y * up))
 
     // 線の頂点は (cx, cy) からの差で持つ（頂点は 32 ビットなので、原点から遠い所を深く拡大しても線がずれないように）
@@ -4733,14 +4788,14 @@ export class Viewer {
       return pts
     }
     lines([...vertical(xs.minorLines, false), ...horizontal(ys.minorLines, false)], t.minor, -10002)
-    lines([...vertical(xs.major, true), ...horizontal(ys.major, true)], t.grid, -10001)
+    lines([...vertical(xs.major, !lx), ...horizontal(ys.major, !ly)], t.grid, -10001)
     // 座標軸（x = 0・y = 0 の線。線を引いた範囲の端から端まで）。深い拡大の間（K1）は画面の座標の 0 が中心なので、軸の色の線は引かない
     const deepK = this.deep.k
     if (deepK !== null) {
       lines([...vertical([0], false), ...horizontal([0], false)], t.grid, -10001)
     } else {
-      if (drawn.y0 <= 0 && 0 <= drawn.y1) lines([drawn.x0 - cx, -cy, 0, drawn.x1 - cx, -cy, 0], 0xd9534f, -10000)
-      if (drawn.x0 <= 0 && 0 <= drawn.x1) lines([-cx, drawn.y0 - cy, 0, -cx, drawn.y1 - cy, 0], 0x4caf50, -10000)
+      if (!ly && drawn.y0 <= 0 && 0 <= drawn.y1) lines([drawn.x0 - cx, -cy, 0, drawn.x1 - cx, -cy, 0], 0xd9534f, -10000)
+      if (!lx && drawn.x0 <= 0 && 0 <= drawn.x1) lines([-cx, drawn.y0 - cy, 0, -cx, drawn.y1 - cy, 0], 0x4caf50, -10000)
     }
 
     // 数字（主線ごとに 1 つ。0 は 1 つだけ）と軸の名前
@@ -4765,13 +4820,15 @@ export class Viewer {
     take('xname', 0, deepK !== null ? `Δ${this.axisNames[0]}` : this.axisNames[0])
     take('yname', 0, deepK !== null ? `Δ${this.axisNames[1]}` : this.axisNames[1])
     let zero = false
-    for (const x of xs.major) {
+    if (lx) for (const l of lx.labels) take('x', l.at, l.text)
+    else for (const x of xs.major) {
       if (x === 0) zero = true
       else take('x', x, tickText(x))
     }
     // 上下を反転した図（座標面の地図）では、世界の座標の奥 −y が座標の値 y（長さで開いた図は倍率を掛けた長さ）
     const ySign = this.flatFlip ? -1 : 1
-    for (const y of ys.major) {
+    if (ly) for (const l of ly.labels) take('y', l.at * up, l.text)
+    else for (const y of ys.major) {
       if (y === 0) zero = true
       else take('y', y, tickText((ySign * y) / up, ups.step))
     }
@@ -4789,7 +4846,7 @@ export class Viewer {
         this.flatLabelCache.delete(key)
       }
     }
-    this.flatFrame = { step, stepY: ups.step, up, drawn }
+    this.flatFrame = { step, stepY: ups.step, up, log: logs.map((l) => l?.key ?? '').join('|'), drawn }
     this.applyLineScale(this.pixelScale.value)
   }
 
@@ -4799,8 +4856,9 @@ export class Viewer {
    */
   private placeFlatLabels(v: Rect, width: number, height: number) {
     const pix = (v.y1 - v.y0) / height
-    const xAxis = 0 > v.y1 ? -Infinity : 0 // 横の軸（y = 0）の高さ。上の外なら下の端へ
-    const yAxis = 0 > v.x1 ? -Infinity : 0 // 縦の軸（x = 0）の位置。右の外なら左の端へ
+    // 対数の軸には 0 の線が無いので、いつも端に
+    const xAxis = this.logs[1] || 0 > v.y1 ? -Infinity : 0 // 横の軸（y = 0）の高さ。上の外なら下の端へ
+    const yAxis = this.logs[0] || 0 > v.x1 ? -Infinity : 0 // 縦の軸（x = 0）の位置。右の外なら左の端へ
     // 上下を反転した図（座標面の地図。奥の座標 ≥ 0 が軸の下に並ぶ）では、横の数字を軸の上、横の軸の名前を下にする（数字が図の中に重ならないように）
     const tickSide: -1 | 1 = this.flatFlip ? 1 : -1
     for (const { label: l, kind, value } of this.flatLabels) {
@@ -4821,6 +4879,7 @@ export class Viewer {
       step: this.flatFrame?.step ?? null,
       stepY: this.flatFrame?.stepY ?? null,
       aspect: this.tickScale(),
+      logs: this.logs,
       view: this.flat ? this.flatViewRect() : null,
       visible: this.flatLabels
         .filter((e) => e.label.sprite.visible)

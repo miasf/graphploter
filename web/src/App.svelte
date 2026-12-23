@@ -105,7 +105,8 @@
   import { Viewer, type PickResult } from './lib/Viewer'
   import { FlatCompute, marginResolution, planeDomain, view2dRecompute, type Rect, type ViewItem } from './lib/flatView'
   import { bounceStep, cycle, cycleDomain, flatRequestSpace, planeOf, planeRange, playStep, positionOf, positionsOf, uncycle, type FlatPlane } from './lib/flatSlice'
-  import { domainWithView, fitAspect, sameView2d, savedAspect, savedView2d, screenAxes, view2dOf, viewText, type View2d } from './lib/view2dSave'
+  import { anyLog, LINEAR, logDomain, positiveRange, sameLog, savedLog, toLog, type LogAxes } from './lib/logAxes'
+  import { domainWithView, fitAspect, niceAspect, sameView2d, savedAspect, savedView2d, screenAxes, view2dOf, viewText, type View2d } from './lib/view2dSave'
   import FlatSliceBar from './lib/FlatSliceBar.svelte'
   import { nextStage, readSliceArea, sliceAreaKey, type SliceAreaData } from './lib/sliceArea'
   import { INSET_MARGIN, INSET_SHAPE_BUDGET_MS, insetKey, insetRequest, insetSize } from './lib/sliceInset'
@@ -360,6 +361,7 @@
       viewer?.setPerspective(flat ? 0 : perspective / 100)
       viewer?.setAspect(aspect2d)
       viewer?.setFlat(flat, viewerDomain())
+      viewer?.setLogs(logNow())
       // 保存した 2D の画面（VW4）: 設定の箱 → 2D → カメラの順に置く（setDomain の視点のリセットの後で、跳びとして。R もここで決まる）
       if (flat && restoredView) viewer?.setFlatView(restoredView, true)
       savedView = flat && VIEW2D ? restoredView : undefined
@@ -827,7 +829,10 @@
     const names = screenNames
     const v = flat ? viewRect : null
     const d = viewerDomain()
-    const spans = [v ? v.x1 - v.x0 : d.xmax - d.xmin, v ? v.y1 - v.y0 : d.ymax - d.ymin, d.zmax - d.zmin]
+    const logs = logNow()
+    // 対数の軸では、桁は点の大きさから
+    const span = (k: 0 | 1, wide: number) => (logs[k] ? Math.abs(pt[k]) : wide)
+    const spans = [span(0, v ? v.x1 - v.x0 : d.xmax - d.xmin), span(1, v ? v.y1 - v.y0 : d.ymax - d.ymin), d.zmax - d.zmin]
     // 2D の切り口（断面。D24・PI6）では、どの行も 3 つの座標: 画面に垂直な座標に切り口の位置 c を入れ、yz・zx 平面では巡回を戻して (x, y, z) の順に。
     // 投影では、縦の座標を使う行だけ 3 つ目に 0（D5）。z = f(x, y) の塗り分けは (x, y) と次の行に z の値（D23）
     const third = flat && !heatRows.has(item.id) && (flatSlice || usesVertical.has(item.id))
@@ -1193,11 +1198,14 @@
   function moveHandleTo(item: PlotItem, h: Handle, p: Vec3, pixel: number, span: number) {
     if (h.kind === 'text') return moveSceneHandle(item, h, p, span)
     const now = Object.fromEntries(Object.entries(currentParams()).map(([n, v]) => [n, v.re]))
-    const v = valuesFor(h, p, now, pixel, span)
+    const logs = logNow()
+    // 対数の軸（文書 25 の FV23b）: 曲線に沿う点は画面で一番近い点を選び、欄の刻みは値の大きさから
+    const bent = anyLog(logs) && h.kind === 'along'
+    const v = bent ? valuesFor({ ...h, curve: logCurve(h.curve, logs) }, [...toLog(p, logs), 0], now, pixel) : valuesFor(h, p, now, pixel, spansAt(p, span))
     if (!v) return
     if (h.kind === 'field') {
       for (const [f, x] of Object.entries(v)) {
-        const text = fieldText(x, span)
+        const text = fieldText(x, spansAt(p, span)[Math.max(0, h.fields.indexOf(f))])
         if (f === 't0') setOdeStart(item, text)
         else setOdeInit(item, Number(f.slice(5)), text)
       }
@@ -1208,6 +1216,18 @@
       // 刻みにそろえて今の値と同じなら動かさない（小窓の点の追従は 1 コマごとに来るので、同じ値で頼み直さない）
       if (slider && Number.isFinite(x) && sliderValue(x, slider.slider) !== slider.param!.re) setParam(slider, x, 0)
     }
+  }
+
+  /** 欄に書く刻みの元（座標ごと）。対数の軸では、その点の値の大きさ */
+  function spansAt(p: Vec3, span: number): number[] {
+    const logs = logNow()
+    return p.map((v, k) => (logs[k] && v > 0 ? v : span))
+  }
+  /** 曲線に沿う取っ手の曲線 [値, x, y, z, …] の点を、対数の軸の画面の座標に（0 以下は切れ目） */
+  function logCurve(c: Float64Array, logs: LogAxes): Float64Array {
+    const out = Float64Array.from(c)
+    for (let i = 0; i + 3 < c.length; i += 4) [out[i + 1], out[i + 2]] = toLog([c[i + 1], c[i + 2]], logs)
+    return out
   }
 
   /** 商の類の点をつまんでいる間の、つまみ始めのスライダーの値と、その点が手前に見えていたか（離すと null） */
@@ -1233,7 +1253,7 @@
     h.write.forEach((w, j) => {
       if (!w || !Number.isFinite(p[j])) return
       // 分割の点は隣の点を越えない（文書 28。丸めた後の数で見る）
-      const v = withinRange(Number(fieldText(p[j], span)), h.within)
+      const v = withinRange(Number(fieldText(p[j], spansAt(p, span)[j])), h.within)
       if ('number' in w) latex = rewriteNumber(latex, w.number, v) ?? latex
       else if ('setting' in w) patch[w.setting] = v
       else if ('share' in w) {
@@ -1706,6 +1726,7 @@
       // 2D で拡大・移動した画面（VW4。設定の箱の長方形のままなら無し）
       view2d: flat && savedView ? savedView : undefined,
       aspect2d: aspect2d === 1 ? undefined : aspect2d,
+      log2d: anyLog(log2d) ? [log2d[0], log2d[1]] : undefined,
       // 深い拡大（文書 3 の K1）: 中心の文字列と画面の高さ（view2d はその f64 の近似。古い版はそれで開く）
       deep: flat ? deepSaved() : undefined,
       flatSlice,
@@ -1814,6 +1835,8 @@
     // 2D の画面（VW4）は、Viewer に設定の箱と 2D を渡した後で置く（開くときの処理の最後）。無ければ設定の箱の長方形
     restoredView = flat ? savedView2d(s.view2d) : undefined
     aspect2d = savedAspect(s.aspect2d)
+    log2d = savedLog(s.log2d)
+    linearRange = [null, null]
     restoredDeep = flat ? savedDeep(s.deep) : undefined
     flatSlice = s.flatSlice ?? false
     insetOpen = s.sliceInset !== false
@@ -2338,6 +2361,61 @@
     if (flat) replotAll(0)
   }
 
+  /** 2D の対数の軸（文書 25 の FV23b。横・縦）。範囲の欄・保存する表示範囲は本当の値、画面（savedView も）は log₁₀ の値 */
+  let log2d = $state<LogAxes>(LINEAR)
+  /** 対数にするときに 0 以下があって置き換えた範囲（[前の範囲, 置き換えた範囲]）。手で変えていなければ、ふつうの軸に戻したときに戻す */
+  let linearRange: [[number, number][] | null, [number, number][] | null] = [null, null]
+
+  /** 今の図に効いている対数の軸（2D の xy 平面だけ。3D・ほかの平面・座標面・斜めの断面では、設定を持ったまま使わない） */
+  function logNow(on = flat): LogAxes {
+    return on && VIEW2D && planeOf(space) === 2 && !surfaceSys() && !tiltActive() ? log2d : LINEAR
+  }
+  // 平面・切り口・座標面を変えて、効くかどうかが変わったとき（範囲と依頼は、変えた所が置き直す）
+  $effect(() => {
+    const l = logNow()
+    if (loaded) viewer?.setLogs(l)
+  })
+
+  /** 横（0）・縦（1）の軸を、対数（on）かふつうにする。0 以下を含む範囲は正の範囲に置き換え、縦横が画面に収まる倍率にする */
+  function setLogAxis(k: 0 | 1, on: boolean) {
+    if (log2d[k] === on) return
+    const next: [boolean, boolean] = [log2d[0], log2d[1]]
+    next[k] = on
+    const a = k === 0 ? 'x' : 'y'
+    const now: [number, number] = [domain[`${a}min`], domain[`${a}max`]]
+    const kept = linearRange[k]
+    let to = now
+    if (on) {
+      to = positiveRange(...now)
+      linearRange[k] = to[0] === now[0] && to[1] === now[1] ? null : [now, to]
+    } else {
+      if (kept && kept[1][0] === now[0] && kept[1][1] === now[1]) to = kept[0]
+      linearRange[k] = null
+    }
+    if (deepFrame) setDeepFrame(null)
+    if (to !== now) dropDomainExprs()
+    log2d = next
+    domain[`${a}min`] = to[0]
+    domain[`${a}max`] = to[1]
+    domainError = ''
+    aspectNote = ''
+    // 両方が対数なら 1 桁の長さをそろえる（べきの傾きがそのまま見える）。片方だけなら、範囲の箱が画面に入る倍率
+    const d = logDomain(domain, next)
+    const [w, h] = viewer?.viewSize() ?? [1, 1]
+    aspect2d = next[0] === next[1] ? 1 : niceAspect(((d.xmax - d.xmin) * h) / (w * (d.ymax - d.ymin)))
+    flatCompute.reset()
+    savedView = undefined
+    viewer?.setLogs(logNow())
+    viewer?.setAspect(aspect2d)
+    viewer?.setDomain(viewerDomain(), true)
+    if (flat) replotAll(0)
+    for (const it of items) if (!isAux(it) && integralItem(it)) updateIntegral(it, 0)
+  }
+
+  /** 対数の軸の範囲の端が 0 以下か（欄 key の値 v） */
+  const outsideLog = (key: string, v: number) => v <= 0 && ((key.startsWith('x') && logNow()[0]) || (key.startsWith('y') && logNow()[1]))
+  const LOG_POSITIVE = '対数の軸の範囲は、0 より大きい数にしてください'
+
   /** 今の横の範囲に映っている図形が縦いっぱいに入るように、縦の倍率と表示範囲を決める */
   function fitAspect2d() {
     const r = viewer?.flatView()
@@ -2349,7 +2427,7 @@
     }
     setAspect2d(to.aspect)
     dropDomainExprs()
-    domain = domainWithView(domain, to.view, planeOf(space))
+    domain = domainWithView(domain, to.view, planeOf(space), logNow())
     domainError = ''
     viewer?.setDomain(viewerDomain(), true)
     replotAll(0)
@@ -2397,7 +2475,7 @@
    * 行の誤りは見ない（開いた直後、定義の行の計算を待つ間の一瞬の誤りで、深い拡大から出ないように）
    */
   function deepCapable(): boolean {
-    return flat && VIEW2D && aspect2d === 1 && planeOf(space) === 2 && !surfaceSys() && items.some((it) => it.visible && (escapeIds.has(it.id) || isEscapeLine(it)) && !noDeepIds.has(it.id))
+    return flat && VIEW2D && aspect2d === 1 && !anyLog(logNow()) && planeOf(space) === 2 && !surfaceSys() && items.some((it) => it.visible && (escapeIds.has(it.id) || isEscapeLine(it)) && !noDeepIds.has(it.id))
   }
   /** 深い拡大の間も計算する行（脱出時間の行・スライダーの行・定義の行。描くのは脱出時間の行だけ） */
   function deepComputes(it: PlotItem): boolean {
@@ -2680,7 +2758,9 @@
       const st = coordStateOf(space)
       return { axes: [space.axes[0], space.axes[1], space.axes[2]] as [number, number, number], domain: surfaceDomain(surfaceRanges(sys), surfaceOrder(st.plane, st.swap[st.plane])), pos: currentFlatPos() }
     }
-    return flatRequestSpace(space.axes, domain, flatState(), on, flatSlice)
+    const r = flatRequestSpace(space.axes, domain, flatState(), on, flatSlice)
+    // 対数の軸（文書 25 の FV23b）: 画面と依頼の箱は log₁₀ の値
+    return { ...r, domain: logDomain(r.domain, logNow(on)) }
   }
   /** 画面（Viewer）の箱: 2D なら平面に合わせて巡回させた設定の箱（最初の画面・⟲ の戻り先・色の範囲）、3D なら設定の箱 */
   const viewerDomain = (on = flat): Domain => flatRequest(on).domain
@@ -3924,6 +4004,10 @@
       domainExprNote = `${domainTooBig()}。前の範囲のままです`
       return
     }
+    if ((['xmin', 'ymin'] as const).some((k) => outsideLog(k, next[k]))) {
+      domainExprNote = `${LOG_POSITIVE}。前の範囲のままです`
+      return
+    }
     if (next.xmin >= next.xmax || next.ymin >= next.ymax || next.zmin >= next.zmax) {
       domainExprNote = '表示範囲: 最小値が最大値以上になるので、前の範囲のままです'
       return
@@ -4188,6 +4272,9 @@
     // 縦の倍率（文書 25 の FV23a）: 矢じり・画像の画素の形だけに効く
     const up = flat && !ctx ? (viewer?.aspectNow() ?? 1) : 1
     if (up !== 1) req.aspect = up
+    // 対数の軸（文書 25 の FV23b）: 範囲は log₁₀ の値で、計算エンジンが本当の値に直す
+    const logs = ctx ? LINEAR : logNow()
+    if (anyLog(logs)) req.log = [logs[0], logs[1]]
     // 設定だけ後で変えた場合も、差分のない格子では従来どおり描画時に勾配を計算できる。
     const fog = item.hidden
     if (fog && ((fog.blend ?? 'over') !== 'over' || (fog.lit === false && fog.opacity !== 'zero'))) req.skipVolumeGradient = true
@@ -6715,7 +6802,7 @@
     const view = integralItem(item)
     if (!viewer || !view) return
     const data = view.auxComplex && !item.error ? item.contour : undefined
-    viewerFor(view.id)?.setContour(view.id, data ? contourDrawing(data, item.integralProgress ?? 1, Math.max(domain.xmax - domain.xmin, domain.ymax - domain.ymin)) : undefined, item.color)
+    viewerFor(view.id)?.setContour(view.id, data && !anyLog(logNow()) ? contourDrawing(data, item.integralProgress ?? 1, Math.max(domain.xmax - domain.xmin, domain.ymax - domain.ymin)) : undefined, item.color)
   }
 
   /** 元の式・範囲の欄が書き換えられたとき: 描いている積分を作り直す（積分が無くなったら消す） */
@@ -9846,6 +9933,12 @@
       if (!view) schedule(row, 0)
     }
     if (view) {
+      if (!sameLog(log2d, sample.log ?? LINEAR)) {
+        log2d = sample.log ?? LINEAR
+        flatCompute.reset()
+      }
+      linearRange = [null, null]
+      viewer?.setLogs(logNow())
       setAspect2d(sample.aspect ?? 1)
       applyView(view)
     }
@@ -11322,6 +11415,10 @@
       domainError = `${domainTooBig()}。前の値 ${domain[key]} のままにしました`
       return
     }
+    if (outsideLog(key, value)) {
+      domainError = `${LOG_POSITIVE}。前の値 ${domain[key]} のままにしました`
+      return
+    }
     domain[key] = value
     if (domain.xmin >= domain.xmax || domain.ymin >= domain.ymax || domain.zmin >= domain.zmax) {
       domainError = '最小値は最大値より小さくしてください'
@@ -11342,6 +11439,9 @@
     dropDomainExprs()
     domain = { ...HOME_DOMAIN }
     domainError = ''
+    log2d = LINEAR
+    linearRange = [null, null]
+    viewer?.setLogs(logNow())
     setAspect2d(1)
     savedView = undefined
     viewer?.setDomain(viewerDomain(), true)
@@ -11355,7 +11455,7 @@
     const r = viewer?.flatView() ?? shownRect
     if (!flat || !r) return
     dropDomainExprs()
-    domain = domainWithView(domain, r, planeOf(space))
+    domain = domainWithView(domain, r, planeOf(space), logNow())
     domainError = ''
     viewer?.setDomain(viewerDomain())
     replotAll(300)
@@ -12159,6 +12259,21 @@
                   title="今の横の範囲に映っている図形が、画面の縦いっぱいに入るようにする（表示範囲もその範囲になる）">図形に合わせる</button>
               </div>
               <p class="note">縦の 1 目盛りを、横の何倍の長さで描くか。1 でないときは、円は楕円に、直角は直角でなく見えます</p>
+              <!-- 対数の軸（文書 25 の FV23b） -->
+              {@const logOk = planeOf(space) === 2 && !surfaceSys() && !tiltActive()}
+              <div class="log-row">
+                {#each [0, 1] as const as k (k)}
+                  <div class="log-axis" role="group" aria-label="{k === 0 ? '横' : '縦'}の軸の目盛り">
+                    <span class="axis">{k === 0 ? '横' : '縦'}の軸</span>
+                    {#each [false, true] as on (on)}
+                      <button class="secondary small" aria-pressed={log2d[k] === on} disabled={!logOk}
+                        title={logOk ? (on ? '1・10・100 が同じ間隔に並ぶ目盛りにする（範囲の欄は本当の値のまま）' : 'ふつうの目盛りにする') : '対数の軸は、xy 平面の 2D 表示で使えます'}
+                        onclick={() => setLogAxis(k, on)}>{on ? '対数' : 'ふつう'}</button>
+                    {/each}
+                  </div>
+                {/each}
+              </div>
+              <p class="note">対数の軸では 0 以下の所は描けません。べき乗は両方、指数関数は縦だけを対数にすると直線になります</p>
               {#if aspectNote}<p class="error">{aspectNote}</p>{/if}
             {/if}
             {#if domainError}<p class="error">{domainError}</p>{/if}
@@ -12182,7 +12297,7 @@
             {/if}
             {#if flat && shownRect}
               {@const [h, v] = cycle([0, 1, 2] as const, planeOf(space))}
-              <p class="view-now">今の画面: {viewText(shownRect, prettyName(axisNames[h]), prettyName(axisNames[v]))}</p>
+              <p class="view-now">今の画面: {viewText(shownRect, prettyName(axisNames[h]), prettyName(axisNames[v]), logNow())}</p>
               <button class="secondary" onclick={useViewAsDomain} title="設定の表示範囲の横・縦を、今 2D の画面に映っている範囲にする（3D の箱・⟲ で戻る画面になる）">今の画面を表示範囲にする</button>
             {/if}
 
@@ -13110,6 +13225,22 @@
   .aspect-row {
     grid-template-columns: auto 1fr auto;
     margin-top: 10px;
+  }
+  .log-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    margin-top: 10px;
+  }
+  .log-axis {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .log-axis button[aria-pressed='true'] {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
   }
   .axis {
     font: 14px var(--mono);

@@ -7,6 +7,7 @@
 import type { Domain } from './types'
 import type { Rect } from './flatView.ts'
 import { cycle, uncycle, type FlatPlane } from './flatSlice.ts'
+import { fromLog, LINEAR, roundReal, type LogAxes } from './logAxes.ts'
 
 /** 保存する 2D の画面（中心と、画面の縦に映っている高さ） */
 export interface View2d {
@@ -90,11 +91,19 @@ export function endText(v: number, width: number): string {
   return s.replace(/^-/, '−').replace(/^−(0\.?0*)$/, '$1') // −0.00 は 0.00
 }
 
-/** 「−3.214 ≤ x ≤ 4.073、−2.000 ≤ y ≤ 2.000」（h・v は画面の横・縦の座標の名前） */
-export function viewText(r: Rect, h: string, v: string): string {
-  const w = r.x1 - r.x0
-  const t = r.y1 - r.y0
-  return `${endText(r.x0, w)} ≤ ${h} ≤ ${endText(r.x1, w)}、${endText(r.y0, t)} ≤ ${v} ≤ ${endText(r.y1, t)}`
+/** 「−3.214 ≤ x ≤ 4.073、−2.000 ≤ y ≤ 2.000」（h・v は画面の横・縦の座標の名前）。対数の軸 log（文書 25 の FV23b）は本当の値で */
+export function viewText(r: Rect, h: string, v: string, log: LogAxes = LINEAR): string {
+  const real = realEnds(r, log)
+  const side = (k: 0 | 1, a: number, b: number, name: string) =>
+    log[k] ? `${real[k][0]} ≤ ${name} ≤ ${real[k][1]}` : `${endText(a, b - a)} ≤ ${name} ≤ ${endText(b, b - a)}`
+  return `${side(0, r.x0, r.x1, h)}、${side(1, r.y0, r.y1, v)}`
+}
+
+/** 画面の範囲の端の、本当の値（有効 4 桁） */
+function realEnds(r: Rect, log: LogAxes): [[number, number], [number, number]] {
+  const [x0, y0] = fromLog([r.x0, r.y0], log).map(roundReal)
+  const [x1, y1] = fromLog([r.x1, r.y1], log).map(roundReal)
+  return [[x0, x1], [y0, y1]]
 }
 
 const sides = (d: Domain): [[number, number], [number, number], [number, number]] => [
@@ -105,14 +114,16 @@ const sides = (d: Domain): [[number, number], [number, number], [number, number]
 
 /**
  * 「今の画面を表示範囲にする」（D12）: 設定の箱のうち、平面 plane の画面の横・縦の座標の範囲を画面の範囲 r にする（書く桁に丸める。viewText と同じ数）。
- * 平面に垂直な座標（断面を動かす範囲・色の範囲）はそのまま
+ * 平面に垂直な座標（断面を動かす範囲・色の範囲）はそのまま。対数の軸 log（文書 25 の FV23b）は本当の値にして入れる
  */
-export function domainWithView(d: Domain, r: Rect, plane: FlatPlane): Domain {
+export function domainWithView(d: Domain, r: Rect, plane: FlatPlane, log: LogAxes = LINEAR): Domain {
   const s = cycle(sides(d), plane)
   const w = r.x1 - r.x0
   const t = r.y1 - r.y0
   s[0] = [roundEnd(r.x0, w), roundEnd(r.x1, w)]
   s[1] = [roundEnd(r.y0, t), roundEnd(r.y1, t)]
+  const real = realEnds(r, log)
+  for (const k of [0, 1] as const) if (log[k]) s[k] = real[k]
   const [x, y, z] = uncycle(s, plane)
   return { xmin: x[0], xmax: x[1], ymin: y[0], ymax: y[1], zmin: z[0], zmax: z[1] }
 }

@@ -208,6 +208,42 @@ impl Program {
         Program { code: Code::new(b, vec![root]), vars: self.vars.clone(), used_params: self.used_params.clone() }
     }
 
+    /// 対数の軸（文書 25 の FV23b。[`crate::log_axes`]）: `inputs[k]` が真の変数 $k$ を $10^{x_k}$ に置き換え、`out` なら値の $\log_{10}$ をとった式
+    pub fn log_axes(&self, inputs: &[bool], out: bool) -> Program {
+        let mut b = Builder::like(&self.code);
+        let ten = b.push(Op::Const(C::new(10.0, 0.0)));
+        let vars: Vec<Option<usize>> = (0..self.vars.len()).map(|k| inputs.get(k).copied().unwrap_or(false).then(|| b.push(Op::Var(k)))).collect();
+        let at = b.append_code(&self.code, &|k| vars.get(k).copied().flatten().map_or(Op::Var(k), |v| Op::Bin(BinOp::Pow, ten, v)));
+        let mut root = at[self.code.outs[0]];
+        if out {
+            root = b.push(Op::Call1(Func::Log10, root));
+        }
+        Program { code: Code::new(b, vec![root]), vars: self.vars.clone(), used_params: self.used_params.clone() }
+    }
+
+    /// 差 $a - b$（和 $a + b$）の式を、符号と零点を変えずに $(a - b)/(\lvert a\rvert + \lvert b\rvert)$ にそろえる（ほかの形の式はそのまま）。
+    /// 対数の軸では、同じ画面の中で値の大きさが何桁も違い、最大の値と比べて 0 とみなす許しに小さい側が埋もれるため。
+    /// `boxes` は変数の範囲（いつも 0 以上と分かる項には絶対値を付けない）
+    pub fn balanced(&self, boxes: &[Interval]) -> Program {
+        let Op::Bin(op @ (BinOp::Sub | BinOp::Add), x, y) = self.code.ops[self.code.outs[0]] else { return self.clone() };
+        // 片方が 0 なら、比べる相手が無い（$(x-1)^2 = 0$ はいつも 1 になり、触れるだけの零点が消える）
+        if self.is_zero_op(x) || self.is_zero_op(y) || self.has_complex_const() {
+            return self.clone();
+        }
+        let positive = |i: usize| boxes.len() == self.vars.len() && self.op_interval(i, boxes).is_some_and(|r| r.lo >= 0.0);
+        let mut b = Builder::like(&self.code);
+        let at = b.append_code(&self.code, &Op::Var);
+        let size = |b: &mut Builder, i: usize| if positive(i) { at[i] } else { b.push(Op::Call1(Func::Abs, at[i])) };
+        let (p, q) = (size(&mut b, x), size(&mut b, y));
+        let sum = b.push(Op::Bin(BinOp::Add, p, q));
+        // 両方が 0 の点で 0/0 にしない
+        let tiny = b.push(Op::Const(C::new(1e-30, 0.0)));
+        let sum = b.push(Op::Bin(BinOp::Add, sum, tiny));
+        let diff = b.push(Op::Bin(op, at[x], at[y]));
+        let root = b.push(Op::Bin(BinOp::Div, diff, sum));
+        Program { code: Code::new(b, vec![root]), vars: self.vars.clone(), used_params: self.used_params.clone() }
+    }
+
     /// −F（領域の不等式の向きを変える）
     pub fn negated(&self) -> Program {
         let mut b = Builder::like(&self.code);

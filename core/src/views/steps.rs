@@ -1976,7 +1976,7 @@ fn stages_scene(row: &Row, r: &StepRule, start: i64, last: i64) -> Result<Scene,
     use timing::Resumed;
     let points = if row.coarse { 201 } else { 801 };
     let (lo, hi) = (row.view[0], row.view[1]);
-    let xs: Vec<f64> = (0..points).map(|k| lo + (hi - lo) * k as f64 / (points - 1) as f64).collect();
+    let xs = crate::log_axes::spread(lo, hi, points - 1);
     let key = row.key("stages") + &timing::digest(&[&row.settings.text("stages"), &start, &build(row.params, r, start + 1)?.id]);
     let mut done = match timing::resume::<Stages>(&key) {
         Resumed::Done(d) | Resumed::Paused(d) => d,

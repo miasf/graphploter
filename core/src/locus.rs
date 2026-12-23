@@ -16,6 +16,7 @@ use crate::parser::{BinOp, Expr};
 use num_complex::Complex64 as C;
 
 /// 軌跡の行（[`crate::equation::Plot::Locus`]）
+#[derive(Clone)]
 pub struct Locus {
     /// 曲線の成分（座標の順に、空間の次元の数。リストがあれば組み合わせの数だけ）。変数は `var`
     pub sets: Vec<Vec<Program>>,

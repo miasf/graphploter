@@ -603,7 +603,7 @@ pub(in crate::views::measure) fn split_row(row: &Row) -> Option<Shaped> {
     if row.draw {
         let (lo, hi) = (row.view[0], row.view[1]);
         let n = 1200;
-        let xs: Vec<f64> = (0..=n).map(|k| lo + (hi - lo) * f64::from(k) / f64::from(n)).collect();
+        let xs = crate::log_axes::spread(lo, hi, n);
         let at = |x: f64, y: f64| row.place(&[x, y, 0.0]);
         let tall = (row.view[3] - row.view[2]).abs();
         let out = |y: f64| !y.is_finite() || y < row.view[2] - tall || y > row.view[3] + tall;
