@@ -146,7 +146,7 @@ fn solved(f: &Formula, params: &Params, names: &[String]) -> Option<Formula> {
             algebra::within(WORK, || eval::some(&(0..names.len()).collect::<Vec<_>>(), gap)).ok()? == Cond::False
         };
         // 長いまま残っても、短くまとまることがある（どの点でも偽、など）
-        let low = if same && low.size() <= 8 * ATOMS { shorter(low, names.len()) } else { low };
+        let low = if same && low.size() <= 8 * ATOMS { shorter(low, names.len(), &Cond::True) } else { low };
         (same && low.size() <= ATOMS).then(|| formula(&low, names))
     };
     // 軽い不等式だけで決まることが多い
@@ -162,20 +162,21 @@ fn solved(f: &Formula, params: &Params, names: &[String]) -> Option<Formula> {
 }
 
 /// 要らない部分を落とし、$p<0\lor p=0$ のように分かれた境目を $p\le0$ にまとめた、同じ意味の条件。
-/// 条件には否定が無いので、一部をゆるめれば全体もゆるみ、一部を落とせば（∨ なら）せまくなる。逆向きだけを調べればよい
-fn shorter(c: Cond, n: usize) -> Cond {
-    if c.size() < 2 {
+/// 条件には否定が無いので、一部をゆるめれば全体もゆるみ、一部を落とせば（∨ なら）せまくなる。逆向きだけを調べればよい。
+/// `given` は、いつも成り立つと分かっていること
+pub(super) fn shorter(c: Cond, n: usize, given: &Cond) -> Cond {
+    if c.size() < 2 && *given == Cond::True {
         return c;
     }
     let vars: Vec<usize> = (0..n).collect();
     // どの点でも偽・どの点でも真なら、それだけに
     for (g, all) in [(c.clone(), Cond::False), (c.clone().not(), Cond::True)] {
-        if algebra::within(WORK, || eval::some(&vars, g)).is_ok_and(|c| c == Cond::False) {
+        if algebra::within(WORK, || eval::some(&vars, and(vec![given.clone(), g]))).is_ok_and(|c| c == Cond::False) {
             return all;
         }
     }
     // a ⇒ b か（決められなければ偽）
-    let implies = |a: &Cond, b: &Cond| a == b || eval::some(&vars, and(vec![a.clone(), b.not()])).is_ok_and(|c| c == Cond::False);
+    let implies = |a: &Cond, b: &Cond| a == b || eval::some(&vars, and(vec![given.clone(), a.clone(), b.not()])).is_ok_and(|c| c == Cond::False);
     let mut best = c;
     let _ = algebra::within(WORK, || {
         for step in [relaxed as fn(&Cond, &mut usize) -> Option<Cond>, dropped] {
@@ -266,7 +267,7 @@ fn valued(f: &F) -> bool {
     }
 }
 
-fn formula(c: &Cond, names: &[String]) -> Formula {
+pub(super) fn formula(c: &Cond, names: &[String]) -> Formula {
     match c {
         Cond::True => Formula::True,
         Cond::False => Formula::False,
@@ -287,7 +288,7 @@ fn formula(c: &Cond, names: &[String]) -> Formula {
 }
 
 /// 多項式の、係数が正（`minus` なら負の項の符号を変えたもの）の項の和
-fn side(p: &MPoly, names: &[String], minus: bool) -> Expr {
+pub(super) fn side(p: &MPoly, names: &[String], minus: bool) -> Expr {
     let bin = |op, a, b| Expr::Bin(op, Box::new(a), Box::new(b));
     let mut sum: Option<Expr> = None;
     for (e, c) in p.t.iter().rev() {

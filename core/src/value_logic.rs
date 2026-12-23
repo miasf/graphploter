@@ -21,7 +21,7 @@ use crate::functions::Func;
 use crate::parser::{BinOp, Expr};
 
 pub(crate) mod draw;
-mod extent;
+pub(crate) mod extent;
 pub(crate) mod finite;
 mod rewrite;
 mod vectors;

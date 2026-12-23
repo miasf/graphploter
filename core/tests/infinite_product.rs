@@ -193,7 +193,7 @@ fn exponential_series_on_wide_view() {
         assert!(err <= 1e-9 * scale, "x = {x}: {} と {want}", v.re);
     }
     let notes = expand::notes().join(" ");
-    assert!(notes.contains("までの和") && notes.contains("表示範囲の外では、まだ収束していないかもしれません"), "{notes}");
+    assert!(notes.contains("収束する範囲は すべての x"), "{notes}");
     expand::set_view_box([-10.0, 10.0, -10.0, 10.0, -10.0, 10.0]);
 }
 

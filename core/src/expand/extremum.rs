@@ -305,10 +305,17 @@ impl Expander<'_> {
                 None => Expr::Num(found.value),
             });
         }
+        let range = SetE::Interval { lo: lo.clone(), hi: hi.clone(), lo_open: ends & LO_OPEN != 0, hi_open: ends & HI_OPEN != 0 };
         if a.is_finite() && b.is_finite() {
-            return Ok(self.undecided(max, bound, var, &lo, &hi, &g));
+            return Ok(match self.exact_extremum(max, !bound, var, range, &g) {
+                Some(e) => e,
+                None => self.undecided(max, bound, var, &lo, &hi, &g),
+            });
         }
-        self.quadratic(max, bound, var, &span, &g)
+        self.quadratic(max, bound, var, &span, &g).or_else(|e| match e == ENDLESS {
+            true => self.exact_extremum(max, !bound, var, range, &g).ok_or(e),
+            false => Err(e),
+        })
     }
 
     /// ほかの文字によって変わる最小・最大（有限の範囲）: 閉じた範囲と同じ、等分点の式

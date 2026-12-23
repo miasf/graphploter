@@ -6846,7 +6846,25 @@ impl<'a> Expander<'a> {
         if let Some(e) = crate::views::setmath::clamped_minimum(&g, var, &lo, &hi).filter(|_| !max) {
             return Ok(e);
         }
+        let range = crate::parser::SetE::Interval { lo: lo.clone(), hi: hi.clone(), lo_open: false, hi_open: false };
+        if let Some(e) = self.exact_extremum(max, true, var, range, &g) {
+            return Ok(e);
+        }
         Ok(self.sampled_extremum(max, var, &lo, &hi, &g))
+    }
+
+    /// 座標などによって変わる最大・最小（`attained`）・上限・下限が、式の計算だけで求まれば、その場合分けの式（文書 33 の TI9）
+    pub(crate) fn exact_extremum(&self, max: bool, attained: bool, var: &str, range: crate::parser::SetE, g: &Expr) -> Option<Expr> {
+        let cond = crate::parser::Formula::In(Expr::Var(var.into()), range);
+        let b = crate::judge::bounds::exact(g, &cond, vec![var.to_string()], max, attained, self.params)?.ok()?;
+        let name = match (max, attained) {
+            (true, true) => "max",
+            (false, true) => "min",
+            (true, false) => "sup",
+            (false, false) => "inf",
+        };
+        crate::value_logic::extent::tell(&b, name);
+        Some(b.value)
     }
 
     /// 座標などによって変わる最大・最小の、等分した点での式
@@ -10181,6 +10199,9 @@ impl<'a> Expander<'a> {
     /// その先は、調べるのにかかった時間 × (1 + [`SUM_DRAW_FACTOR`]) が 1 行の目安 [`SUM_LINE_MS`] を超えるまで続ける
     /// （軽い項・速い機械ほど多く足す。描き方が時間で変わるので、比べるテストは `mesh::set_fixed_timing(true)` で、そのときは 400 項）
     fn truncated_sum(&mut self, var: &str, a: i64, g: &Expr) -> Result<Expr, String> {
+        if let Some(e) = self.power_series(var, a, g) {
+            return Ok(e);
+        }
         const CAP: i64 = 400;
         let started = crate::timing::now_ms();
         let mut vars: Vec<String> = Vec::new();
@@ -10292,7 +10313,7 @@ impl<'a> Expander<'a> {
                 terms.push(Expr::Num(0.0));
             }
             add_note(&format!("Σ の ∞ は {var} = {last} までの和。その先の項は {var} = {} まで表示範囲で 0", n - 1));
-            add_note("表示範囲の外では、まだ収束していないかもしれません");
+            warn_outside();
             return Ok(balanced(terms, BinOp::Add));
         }
         add_note(&if converged {
@@ -10301,12 +10322,101 @@ impl<'a> Expander<'a> {
             format!("Σ の ∞ は {var} = {} までで打ち切り（項がまだ小さくならない）", n - 1)
         });
         // 調べたのは表示範囲の点だけ（文書 8 の LM5）
-        add_note("表示範囲の外では、まだ収束していないかもしれません");
+        warn_outside();
         if converged {
             return Ok(balanced(terms, BinOp::Add));
         }
         // 打ち切ったときは、項が小さくならない点を描かない（文書 19 の EL8。D18）
-        Ok(Self::divergence_guard(terms, var, n - 1, &names, &samples, self.params))
+        Ok(Self::divergence_guard(terms, var, n - 1, &names, &samples, self.params, true))
+    }
+
+    /// 変数 1 つのべき級数（[`crate::exact::power_series`]。文書 33 の TI8）: 収束する範囲を項の比の極限と端の判定から決め、
+    /// 範囲の外は描かない。閉じた形があれば、項の比が ½ より大きい所はそれで計算する（端のすぐ近くまで正確）。
+    /// 無ければ決まった数の項の和で、足りない端の近くは描かない。時間で項の数を変えないので、絵と説明はいつも同じ
+    fn power_series(&mut self, var: &str, a: i64, g: &Expr) -> Option<Expr> {
+        const TERMS: i64 = 400;
+        let mut vars: Vec<String> = Vec::new();
+        g.collect_vars(&mut vars);
+        vars.retain(|v| v != var && !self.params.contains_key(v));
+        vars.sort();
+        vars.dedup();
+        let [x] = vars.as_slice() else { return None };
+        // 関数の定義 f(x) = Σ … の中の引数（内部の名前 #0）は、読める名前にしてから渡し、答えの式で戻す
+        let plain = if x.starts_with('#') { "x" } else { x.as_str() };
+        let body = if plain == x { g.clone() } else { g.substitute(&|v: &str| (v == x).then(|| Expr::Var(plain.to_string()))) };
+        let mut r = crate::exact::power_series::of_body(&body, var, a, plain, self.params)?;
+        if plain != x {
+            r.text = r.text.replace(plain, "引数");
+        }
+        let engine = |this: &mut Self, t: &crate::exact::term::Term| {
+            let e = crate::parser::parse(&crate::exact::latex::to_engine(t)).ok().and_then(|e| this.scalar(&e).ok())?;
+            Some(if plain == x { e } else { e.substitute(&|v: &str| (v == plain).then(|| Expr::Var(x.clone()))) })
+        };
+        let term = |n: i64| g.substitute(&|v: &str| (v == var).then_some(Expr::Num(n as f64)));
+        let bin = |op: BinOp, l: Expr, r: Expr| Expr::Bin(op, Box::new(l), Box::new(r));
+        let abs = |e: Expr| Expr::Call(Func::Abs, vec![e]);
+        let base = engine(self, &r.base)?;
+        if r.nowhere {
+            add_note(&format!("Σ が収束するのは {}（項の比が限りなく大きくなる）", r.text));
+            return Some(Expr::Call(Func::Guard, vec![term(a), Expr::Neg(Box::new(abs(base)))]));
+        }
+        let ratio = match &r.ratio {
+            Some(t) => Some(engine(self, t)?),
+            None => None,
+        };
+        // 1 − |比|（範囲の中で正）。比 q がちょうど ±1 の端は、収束するなら描き、発散するなら描かない（1/(1 − x) は x = −1 でも ½ になる）:
+        // 余裕に δ₀ + δ₁q を足して、q = 1 で ±10⁻¹⁵、q = −1 で ±10⁻¹⁵ にする
+        let [plus, minus] = r.ends.map(|kept| if kept { 1e-15 } else { -1e-15 });
+        let inside = ratio.clone().map(|q| {
+            let tilt = bin(BinOp::Mul, Expr::Num((plus - minus) / 2.0), q.clone());
+            bin(BinOp::Add, bin(BinOp::Sub, Expr::Num(1.0 + (plus + minus) / 2.0), abs(q)), tilt)
+        });
+        let guard = |e: Expr| match &inside {
+            Some(m) => Expr::Call(Func::Guard, vec![e, m.clone()]),
+            None => e,
+        };
+        let part = |count: i64| (a..a + count).map(term).collect::<Vec<_>>();
+        let names = [x.as_str()];
+        let eval = |e: &Expr, at: f64| -> Option<f64> {
+            let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+            crate::eval::Program::compile_with(e, &names, self.params).ok()?.eval_batch(&[&[at]], &mut out);
+            (out[0].re.is_finite() && out[0].im.abs() < 1e-12).then_some(out[0].re)
+        };
+        // 閉じた形は、部分和と合うときだけ使う（比が ½ 〜 0.8 の点で比べる）
+        let size = ratio.clone().unwrap_or_else(|| base.clone());
+        let closed = r.closed.as_ref().and_then(|t| engine(self, t)).filter(|c| {
+            let sum = balanced(part(200), BinOp::Add);
+            let sizes = if ratio.is_some() { [0.5, 0.6, 0.7, 0.8] } else { [1.0, 2.0, 4.0, 6.0] };
+            sizes.iter().flat_map(|&u| r.at(u)).all(|at| match (eval(&sum, at), eval(c, at)) {
+                (Some(s), Some(v)) => (s - v).abs() <= 1e-9 * (1.0 + s.abs()),
+                _ => false,
+            })
+        });
+        let says = format!("Σ の収束する範囲は {}", r.text);
+        if let Some(c) = closed {
+            add_note(&format!("{says}。閉じた形の和で描いています"));
+            // 比が小さい所（閉じた形が 0/0 や桁落ちになる中心の近く）は部分和、ほかは閉じた形
+            let (few, edge) = if ratio.is_some() { (80, 0.5) } else { (30, 1.0) };
+            let near = bin(BinOp::Sub, Expr::Num(edge), abs(size));
+            let args = vec![Expr::Num(1.0), Expr::Num(0.0), near, balanced(part(few), BinOp::Add), Expr::Num(0.0), Expr::Num(0.0), c];
+            return Some(guard(Expr::Call(Func::Piece, args)));
+        }
+        // どこでも収束する級数は、今までの道が表示範囲で項が小さくなるまで足す（説明の「範囲の外」の断りは要らない）
+        if ratio.is_none() {
+            add_note(&says);
+            return None;
+        }
+        let samples: Vec<f64> = {
+            let vb = view_box();
+            let (lo, hi) = match crate::equation::coord_index(x) {
+                Some(k @ 0..=2) => (vb[2 * k], vb[2 * k + 1]),
+                _ => (-10.0, 10.0),
+            };
+            (0..257).map(|i| lo + (hi - lo) * i as f64 / 256.0).filter(|&v| eval(&size, v).is_some_and(|q| q.abs() < 1.0)).collect()
+        };
+        add_note(&format!("{says}。{TERMS} 項の和で描き、それで足りない端の近くは描いていません"));
+        let sum = if samples.is_empty() { balanced(part(TERMS), BinOp::Add) } else { Self::divergence_guard(part(TERMS), var, a + TERMS - 1, &names, &[samples], self.params, false) };
+        Some(guard(sum))
     }
 
     /// 打ち切った ∞ の和 `terms`（最後の添字 `last`）を、項が小さくならない点で NaN にする式にする（文書 19 の EL8。D18）。
@@ -10322,7 +10432,7 @@ impl<'a> Expander<'a> {
     /// 印を付けたときは、同じ項の式は命令列で 1 つにまとまるので（`eval.rs` の `Builder`）、増える計算は |項| と足し算だけ。
     /// 説明に、表示範囲の調べた点のうち描かない点の数（変数が 1 つなら、描かない範囲を二分法で 4 桁まで）を出す
     /// もう 1 つ、項が等比で減る点で、打ち切った後の残りの見積もりが和の 10⁻⁶ 倍を超える点も描かない（Σ xᵏ の |x| が 1 のすぐ内側。#293）
-    fn divergence_guard(terms: Vec<Expr>, var: &str, last: i64, names: &[&str], samples: &[Vec<f64>], params: &Params) -> Expr {
+    fn divergence_guard(terms: Vec<Expr>, var: &str, last: i64, names: &[&str], samples: &[Vec<f64>], params: &Params, told: bool) -> Expr {
         let len = terms.len();
         let q = len / 4;
         if q == 0 {
@@ -10372,6 +10482,9 @@ impl<'a> Expander<'a> {
             prog.eval_batch(&[&[x]], &mut o);
             !(o[0].re >= 0.0)
         };
+        if !told {
+            return Expr::Call(Func::Guard, vec![sum, margin]);
+        }
         let place = match samples {
             _ if count == m => Some("表示範囲の全体".to_string()),
             [xs] => Some(Self::bad_ranges(names[0], xs, &flags, &at)),
@@ -11530,6 +11643,13 @@ fn is_ellipsis(e: &Expr) -> bool {
 }
 
 /// 項を、深さが log₂ になるように組んで足す・掛ける（左に偏った木にしない）
+/// 打ち切った ∞ の和は、表示範囲の点しか調べていない。どこで収束するかを項の比から言えたとき（[`Expander::power_series`]）は要らない
+fn warn_outside() {
+    if !noted(&|n| n.starts_with("Σ の収束する範囲は")) {
+        add_note("表示範囲の外では、まだ収束していないかもしれません");
+    }
+}
+
 fn balanced(mut terms: Vec<Expr>, op: BinOp) -> Expr {
     while terms.len() > 1 {
         let mut next = Vec::with_capacity(terms.len().div_ceil(2));

@@ -31,6 +31,7 @@ pub mod hiprec;
 pub mod identities;
 pub mod infinite_prod;
 pub mod infinite_sum;
+pub mod power_series;
 pub mod integrate;
 pub mod latex;
 pub mod limit;

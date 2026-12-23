@@ -286,7 +286,7 @@ fn truth(sign: i32, s: Sign) -> Cond {
 }
 
 /// 正の数を掛けて、係数を互いに素な整数にする。`either` なら符号もそろえる（= と ≠）
-fn primitive(p: MPoly, either: bool) -> MPoly {
+pub(crate) fn primitive(p: MPoly, either: bool) -> MPoly {
     let mut den = Int::ONE;
     for c in p.t.values() {
         den = num::lcm(&den, &Int::from(c.denominator().clone()));
@@ -306,6 +306,16 @@ fn primitive(p: MPoly, either: bool) -> MPoly {
 }
 
 impl Cond {
+    /// $x\to-x$ とした条件
+    pub(crate) fn flipped(&self, x: usize) -> Cond {
+        match self {
+            Cond::Atom(p, s) => atom(p.flip(x), *s),
+            Cond::And(v) => and(v.iter().map(|c| c.flipped(x)).collect()),
+            Cond::Or(v) => or(v.iter().map(|c| c.flipped(x)).collect()),
+            c => c.clone(),
+        }
+    }
+
     pub(crate) fn not(&self) -> Cond {
         match self {
             Cond::True => Cond::False,
@@ -428,11 +438,12 @@ pub(crate) fn coefficients(p: &MPoly, x: usize) -> Vec<MPoly> {
 }
 
 /// 根の候補 $\frac{p+q\sqrt r}{s}$
-struct Root {
-    p: MPoly,
-    q: MPoly,
-    r: MPoly,
-    s: MPoly,
+#[derive(Debug, Clone)]
+pub(crate) struct Root {
+    pub p: MPoly,
+    pub q: MPoly,
+    pub r: MPoly,
+    pub s: MPoly,
 }
 
 /// $P+Q\sqrt r\ \square\ 0$（r ≥ 0 のとき）
@@ -828,6 +839,56 @@ fn roots_of(g: &[MPoly]) -> R<Vec<(Cond, Root)>> {
         _ => return Err(Stop::Degree),
     }
     Ok(out)
+}
+
+/// 次数を下げた条件、下に有界でない所、端になれる根（あるための条件つき）
+#[allow(clippy::type_complexity)]
+pub(crate) fn ends(phi: &Cond, x: usize) -> R<(Cond, Cond, Vec<(Cond, Root)>)> {
+    let phi = tidy(&split(&tidy(phi), x)?);
+    let endless = tidy(&at_end(&phi, x, &End::Minus)?);
+    let mut points: Vec<MPoly> = Vec::new();
+    phi.atoms(&mut |p, _| {
+        let p = primitive(p.clone(), true);
+        if p.deg_in(x) > 0 && !points.contains(&p) {
+            points.push(p);
+        }
+    });
+    let mut roots = Vec::new();
+    for p in points {
+        roots.extend(roots_of(&coefficients(&p, x))?.into_iter().filter(|r| r.0 != Cond::False));
+    }
+    Ok((phi, endless, roots))
+}
+
+/// $\inf\{x\mid\varphi\}$（文書 33 の TI9）
+pub(crate) struct Least {
+    /// この条件のとき、下限はこの根
+    pub cases: Vec<(Cond, Root)>,
+    /// 下に有界でない所・元が無い所
+    pub endless: Cond,
+    pub empty: Cond,
+}
+
+/// 下限になる根 $e$: $e$ か $e+0$ が条件に合い、$e$ より小さい元が無い（`attained` なら、$e$ そのものが合う）。`y` は使っていない変数
+pub(crate) fn least(phi: &Cond, x: usize, y: usize, attained: bool) -> R<Least> {
+    let (phi, endless, roots) = ends(phi, x)?;
+    let n = MPoly::one(super::build::N).n;
+    let empty = tidy(&eliminate(&phi, x)?.not());
+    let less = atom(MPoly::var(n, x).sub(&MPoly::var(n, y))?, Sign::Lt);
+    let below = eliminate(&and(vec![phi.clone(), less]), x)?;
+    let mut cases = Vec::new();
+    for (guard, root) in roots {
+        let mut near = vec![phi.map(&mut |p, s| place(p, s, x, &mut |g, s| root.at(g, s)))?];
+        if !attained {
+            near.push(phi.map(&mut |p, s| place(p, s, x, &mut |g, s| root.after(g, s)))?);
+        }
+        let before = below.map(&mut |p, s| place(p, s, y, &mut |g, s| root.at(g, s)))?;
+        let c = sized(tidy(&and(vec![guard, or(near), before.not()])))?;
+        if c != Cond::False {
+            cases.push((c, root));
+        }
+    }
+    Ok(Least { cases, endless, empty })
 }
 
 /// 次数を下げる: $x^k$ がくくり出せる式と、ほかの原子の式で割り切れる式を、積に分ける

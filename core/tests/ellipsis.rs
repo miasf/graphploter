@@ -1022,9 +1022,11 @@ fn el8_divergent_points_of_power_series() {
     let (a, b) = (mesh(sigma), mesh(dots));
     assert!(!a.0.is_empty());
     assert_eq!(a, b);
-    // x = −1 の辺り（400 項の部分和は 0 の近くで表示範囲に入る）に頂点が無い
-    let worst = a.0.chunks(3).map(|p| p[0]).fold(f32::INFINITY, f32::min);
-    assert!(worst > -0.9995, "x = {worst} に頂点がある");
+    // 頂点は収束する範囲 −1 < x < 1 の中だけで、x = −1 のすぐ右でも 1/(1 − x)（400 項の部分和ではなく閉じた形。文書 33 の TI8）
+    for p in a.0.chunks(3) {
+        // 端の x = −1 は f32 の丸め。表示範囲（y ≤ 3）の外の頂点は高さを止めてある
+        assert!(p[0].abs() <= 1.0 && (p[1] > 3.0 || (p[1] * (1.0 - p[0]) - 1.0).abs() < 1e-3), "{p:?}");
+    }
     // |x| ≤ 0.9 で 1/(1 − x) と 10⁻⁹ 以内、|x| ≥ 1.02 は NaN（描かない）
     let xs: Vec<f64> = (0..=600).map(|i| -3.0 + 0.01 * i as f64).collect();
     for src in [sigma, dots] {
@@ -1041,9 +1043,9 @@ fn el8_divergent_points_of_power_series() {
         values_in_x(&sigma[2..], &xs).iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
         values_in_x(&dots[2..], &xs).iter().map(|v| v.to_bits()).collect::<Vec<_>>()
     );
-    // 説明に描かない範囲と点の数
+    // 説明に収束する範囲
     let kind = run(sigma, "", &[]).unwrap().kind().to_string();
-    assert!(kind.contains("x ≤ −0.9569, 0.9661 ≤ x は k = 399 まで項が十分に小さくならないので、収束しない・収束が遅い所として描きません（表示範囲の 257 点のうち 174 点）"), "{kind}");
+    assert!(kind.contains("収束する範囲は −1 < x < 1。"), "{kind}");
 }
 
 /// D18 の「収束する例の絵は変わらない」: 項が小さくなって打ち切った和（ワイエルシュトラウス関数）は印を付けない。
@@ -1207,7 +1209,7 @@ fn el11_stage_m_for_series() {
     let m = run_2d("y=@sum(k,0,∞) x^(k)", (-3.0, 3.0), 0);
     assert!(m.kind().contains("Σ の ∞ を k = 0 から 3 項の部分和で打ち切った値（⚙ の段 m）"), "{}", m.kind());
     // 段を外すと元に戻る
-    assert!(run_2d("y=@sum(k,0,∞) x^(k)", (-3.0, 3.0), 0).kind().contains("Σ の ∞ は"));
+    assert!(run_2d("y=@sum(k,0,∞) x^(k)", (-3.0, 3.0), 0).kind().contains("Σ の収束する範囲は"));
     // 座標を含まない行（定数の Σ・Π）は段 m を出さない。入れ子の行は今まで通り（stage_series は立たない）
     for src in ["y=@prod(k,1,∞) (4k^2/(4k^2-1))", "y=@sum(k,1,∞) 1/k^2"] {
         let m = run_2d(src, (-3.0, 3.0), 0);

@@ -215,7 +215,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       [
         { ...key('∃', '\\exists a\\in\\left[#?,#?\\right],', '存在する（a を範囲で動かした和。2D の x, y の多項式の族は境目が正確、ほかは近似が混ざる。長押しで開いた範囲 (a, b)・有限の集合・整数）'), variants: ['\\exists a\\in\\left(#?,#?\\right),', '\\exists k\\in\\left\\{#?,#?\\right\\},', '\\exists n\\in\\mathbb{Z},'] },
         { ...key('∀', '\\forall a\\in\\left[#?,#?\\right],', '任意の（不等式だけ。近似。長押しで開いた範囲 (a, b)・有限の集合・整数）'), variants: ['\\forall a\\in\\left(#?,#?\\right),', '\\forall k\\in\\left\\{#?,#?\\right\\},', '\\forall n\\in\\mathbb{Z},'] },
-        { ...key('max_t', '\\max_{t\\in\\left[#?,#?\\right]}#?', '範囲での最大（ほかの文字によって変わるときは 64 等分の点での近似。長押しで開いた範囲 (a, b)・ℝ）'), variants: ['\\max_{t\\in\\left(#?,#?\\right)}#?', '\\max_{t\\in\\mathbb{R}}#?'] },
+        { ...key('max_t', '\\max_{t\\in\\left[#?,#?\\right]}#?', '範囲での最大（ほかの文字によって変わるときは場合分けの式。式で決まらなければ 64 等分の点での近似。長押しで開いた範囲 (a, b)・ℝ）'), variants: ['\\max_{t\\in\\left(#?,#?\\right)}#?', '\\max_{t\\in\\mathbb{R}}#?'] },
         { ...key('min_t', '\\min_{t\\in\\left[#?,#?\\right]}#?', '範囲での最小（長押しで開いた範囲 (a, b)・ℝ。端でだけ近づくなら「最小値は無い」と出る）'), variants: ['\\min_{t\\in\\left(#?,#?\\right)}#?', '\\min_{t\\in\\mathbb{R}}#?'] },
         key('≡', '\\equiv', '合同 a ≡ b（\\pmod{n} を後ろに付ける）'),
         key('(mod n)', '\\pmod{#?}', '合同の法'),

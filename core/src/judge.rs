@@ -7,6 +7,7 @@
 //! どれでも決まらなければ「決められない」と答える。見本の点だけで「真」とは言わない。
 
 pub(crate) mod algebra;
+pub(crate) mod bounds;
 mod build;
 mod eval;
 pub(crate) mod regions;

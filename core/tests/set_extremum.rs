@@ -222,10 +222,11 @@ fn with_coordinates() {
     s.same("y=@min(t∈(-1,2)) (x+t^2)", "y=x");
     s.same("y=@min(t∈ℝ) (t^2-2x t)", "y=-x^2");
     let k = s.read("y=@min(t∈(0,1)) (x t)").unwrap();
-    assert!(k.contains("確かめ"), "{k}");
+    // 最小が取られるのは x = 0 だけ（文書 33 の TI9）
+    assert!(k.contains("x ≠ 0 では最小の元が無い"), "{k}");
     // 閉じた範囲には何も足さない
     let k = s.read("y=@min(t,0,1) (x t)").unwrap();
-    assert!(!k.contains("確かめ"), "{k}");
+    assert!(!k.contains("元が無い") && !k.contains("等分"), "{k}");
     // 無限の範囲で、x ごとに変わる最小は、黙って違う図を出さない
     assert!(s.error("y=@max(t∈ℝ) (x t-e^t)").contains("有限の範囲"));
 }

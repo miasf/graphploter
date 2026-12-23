@@ -105,7 +105,7 @@ fn bounds_do_not_depend_on_the_view() {
     let s = Sets::new().def("D=⦃(x,y)∣x^2+9*y^2<=36⦄");
     assert_eq!(s.mesh("@supof(⦃x∣(x,y)∈D⦄)-@infof(⦃x∣(x,y)∈D⦄)").values()[5..], [12.0, 0.0]);
     // 行の変数が条件に残るとき、要素と取り違えない
-    assert!(s.error("y=@supof(⦃t∣t^2<=x⦄)").contains("座標の入った条件"));
+    // 範囲が無くても、式の計算で決まる（TI9 の試験）
     // t の範囲を書けば、点ごとに求めて描く: 0 ≤ x ≤ 4 で √x、その先は 2
     let (curve, known) = (s.shape("y=@supof(⦃t∣t∈[0,2]∧t^2<=x⦄)"), s.shape("y=min(sqrt(x),2)"));
     assert!(curve.solid > 5.0 && (curve.solid - known.solid).abs() < 0.05, "{curve:?}\n{known:?}");
@@ -240,4 +240,100 @@ fn sliders_written_as_formulas_stay_exact() {
     assert_eq!(exact("3k", "", &[("k=1/3", 1.0 / 3.0)]), "1");
     // 動かした後（値が式と違う）は、今の値
     assert_eq!(exact("2a", "", &[("a=pi/3", 0.25)]), "0.5");
+}
+
+/// べき級数の収束する範囲（文書 33 の TI8）: 範囲は項の比の極限から、端は別に。絵は範囲の中だけ
+#[test]
+fn power_series_say_where_they_converge() {
+    let s = Sets::new().slider("a", 0.5).def("g(t)=@sum(n,0,∞) t^n");
+    for (row, range) in [
+        ("y=@sum(n,0,∞) x^n", "−1 < x < 1。"),
+        ("y=@sum(k,1,∞) x^k/k", "−1 ≤ x < 1。"),
+        ("y=@sum(k,1,∞) (-1)^k x^k/k", "−1 < x ≤ 1。"),
+        ("y=@sum(n,1,∞) x^n/n^3", "−1 ≤ x ≤ 1。"),
+        ("y=@sum(n,1,∞) x^n/sqrt(n)", "−1 ≤ x < 1。"),
+        ("y=@sum(n,0,∞) (x-3)^n/2^n", "1 < x < 5。"),
+        ("y=@sum(n,0,∞) x^(2n)/3^n", "−√3 < x < √3。"),
+        ("y=@sum(n,0,∞) ((2n)!)/((n!)^2) x^n", "−1/4 ≤ x < 1/4。"),
+        ("y=@sum(n,1,∞) x^(-n)", "x < −1, 1 < x。"),
+        ("y=@sum(n,0,∞) x^n/(n!)", "すべての x"),
+        ("y=@sum(n,0,∞) (a*x)^n", "−2 < x < 2。"),
+        ("y=g(x)", "−1 < 引数 < 1。"),
+    ] {
+        let kind = s.read(row).unwrap_or_else(|e| panic!("{row}: {e}"));
+        assert!(kind.contains(&format!("収束する範囲は {range}")) && !kind.contains("まだ収束していない"), "{row}: {kind}");
+    }
+    assert!(s.read("y=@sum(n,0,∞) (n!) x^n").unwrap().contains("x = 0 だけ"));
+    // 値の無い項（n = 0 で 1/0）があれば、範囲を言わない
+    assert!(!s.read("y=@sum(n,0,∞) x^n/n").is_ok_and(|k| k.contains("収束する範囲")));
+    // 絵は、範囲の中だけの閉じた形と同じ（√(1 − x²) を掛けた 0 で、範囲の外を消す）
+    for (row, known) in [
+        ("y=@sum(n,0,∞) x^n", "y=1/(1-x)+0*sqrt(1-x^2)"),
+        ("y=@sum(k,1,∞) x^k/k", "y=-ln(1-x)+0*sqrt(1-x^2)"),
+        ("y=@sum(k,1,∞) k*x^k", "y=x/(1-x)^2+0*sqrt(1-x^2)"),
+        ("y=@sum(n,0,∞) (a*x)^n", "y=1/(1-x/2)+0*sqrt(4-x^2)"),
+        ("y=@sum(n,0,∞) (-1)^n x^n/(n!)", "y=exp(-x)"),
+        ("y=g(x)", "y=1/(1-x)+0*sqrt(1-x^2)"),
+        // 負の大きな x でも桁落ちしない（部分和だと x = −9 で 10⁻¹³ ほど、広い範囲では絵が乱れる）
+        ("y=@sum(n,0,∞) x^n/(n!)", "y=exp(x)"),
+    ] {
+        let (a, b) = (s.shape(row), s.shape(known));
+        assert!(b.solid > 3.0 && (a.solid - b.solid).abs() < 0.02 * b.solid, "{row}: {} と {}", a.solid, b.solid);
+    }
+}
+
+/// 条件に行の文字が残る上限・下限（文書 33 の TI9）: 範囲を書かなくても、値は文字の式になる。絵は、手で書いた式と同じ
+#[test]
+fn bounds_that_depend_on_the_row_letters() {
+    let s = Sets::new().slider("a", 2.0).def("f(x)=@supof(⦃t∣t^2<=x⦄)").def("g(u)=u^2");
+    for (row, known) in [
+        ("y=@supof(⦃t∣t^2<=x⦄)", "y=sqrt(x)"),
+        ("y=@infof(⦃t∣(t∈ℝ)∧(t^2<=x)⦄)", "y=-sqrt(x)"),
+        ("y=max ⦃t∣t^2<=x⦄", "y=sqrt(x)"),
+        ("y=@supof(⦃t∣g(t)<=x⦄)", "y=sqrt(x)"),
+        ("y=f(x)", "y=sqrt(x)"),
+        ("y=f(x-1)+1", "y=sqrt(x-1)+1"),
+        ("y=@supof(⦃t∣t^2<a*x⦄)", "y=sqrt(2x)"),
+        ("y=@supof(⦃t∣t^2+2t<=x⦄)", "y=sqrt(x+1)-1"),
+        ("y=@supof(⦃t∣e^(t)<=x⦄)", "y=ln(x)"),
+        ("y=@infof(⦃t∣2^(t)>=x⦄)", "y=ln(x)/ln(2)"),
+        ("y=@supof(⦃t∣ln(t)<=x⦄)", "y=exp(x)"),
+        ("y=@supof(⦃t∣t^3<=x⦄)", "y=surd(x,3)"),
+        ("y=@supof(⦃t∣t^4<=x⦄)", "y=sqrt(sqrt(x))"),
+        ("y=@supof(⦃t∣t<=sin(x), t<=cos(x)⦄)", "y=min(sin(x),cos(x))"),
+        ("y=@infof(⦃t∣t>=x, t>=x^2⦄)", "y=max(x,x^2)"),
+        ("y=@supof(⦃t∣abs(t)+abs(x)<=2⦄)", "y=2-abs(x)+0*sqrt(4-x^2)"),
+        ("y=@supof(⦃t∣(t∈ℚ)∧(t^2<x)⦄)", "y=sqrt(x)"),
+        ("y=@supof(⦃t∣@forall(s,0,1) (t<=s^2+x*s)⦄)", "y=min(max(-x/2,0),1)^2+x*min(max(-x/2,0),1)"),
+        ("y=@max(t,-1,1) (x*t-t^2)", "y=x*min(max(x/2,-1),1)-min(max(x/2,-1),1)^2"),
+        ("y=@supof(⦃n∣(n∈ℤ)∧(n<=x)⦄)", "y=floor(x)"),
+        ("y=max ⦃n∣(n∈ℤ)∧(2n<x)⦄", "y=ceil(x/2)-1"),
+        ("y=@infof(⦃n∣(n∈ℤ)∧(n>x)⦄)", "y=floor(x)+1"),
+        ("y=@supof(⦃n∣(n∈ℕ)∧(n^2<=x)⦄)", "y=floor(sqrt(x))+0*sqrt(x-1)"),
+    ] {
+        s.read(row).unwrap_or_else(|e| panic!("{row}: {e}"));
+        let (a, b) = (s.shape(row), s.shape(known));
+        assert!(b.solid > 2.0 && (a.solid - b.solid).abs() < 0.02 * b.solid, "{row}: {} と {known}: {}", a.solid, b.solid);
+    }
+    for (row, text) in [
+        ("y=@supof(⦃t∣t^2<=x⦄)", "上限は √x（x ≥ 0）"),
+        ("y=@supof(⦃t∣t^2<=x⦄)", "x < 0 では集合が空"),
+        ("y=@supof(⦃t∣t^2<=a*x⦄)", "上限は √(ax)（ax ≥ 0）"),
+        ("y=@infof(⦃t∣e^(t)>=x⦄)", "x ≤ 0 では下に有界でない"),
+        ("y=@max(t,-1,1) (x*t-t^2)", "x²/4（x ≥ −2 かつ x ≤ 2）"),
+    ] {
+        let kind = s.read(row).unwrap();
+        assert!(kind.contains(text), "{row}: {kind}");
+    }
+    // 無いものは、無いと言う。作れないときは、違う値を出さずに断る
+    for (row, why) in [
+        ("y=@supof(⦃t∣t>=x⦄)", "上に有界でない"),
+        ("y=max ⦃t∣t<x⦄", "最大の元がありません"),
+        ("y=@supof(⦃t∣t<x, t>x⦄)", "空なので"),
+        ("y=@supof(⦃t∣sin(t)<=x⦄)", "作れませんでした"),
+        ("y=@supof(⦃t∣(t∈ℚ)∧(t^2=x)⦄)", "作れませんでした"),
+    ] {
+        let e = s.read(row).unwrap_err();
+        assert!(e.contains(why), "{row}: {e}");
+    }
 }

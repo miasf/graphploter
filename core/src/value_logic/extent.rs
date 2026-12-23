@@ -7,6 +7,7 @@
 
 use crate::expand::Expander;
 use crate::functions::Func;
+use crate::judge::bounds::{Bound, Nowhere};
 use crate::parser::{Expr, Formula, Rel, SetE};
 
 /// 閉区間を等分する数
@@ -16,7 +17,7 @@ impl Expander<'_> {
     /// `@maxof(S)` などの S の条件に、スライダーでない文字（座標・関数の引数）があれば、点ごとの値の式。無ければ None
     pub(crate) fn pointwise_extent(&mut self, op: &str, args: &[Expr]) -> Result<Option<Expr>, String> {
         let [Expr::Cond(f)] = args else { return Ok(None) };
-        let Formula::Set(SetE::Builder { point: Expr::Var(t), cond }) = &**f else { return Ok(None) };
+        let Formula::Set(SetE::Builder { point, cond }) = &**f else { return Ok(None) };
         let mut free = Vec::new();
         f.collect_vars(&mut free);
         if free.iter().all(|v| self.params.contains_key(v)) {
@@ -30,13 +31,24 @@ impl Expander<'_> {
                 return Ok(None);
             }
         }
+        // 条件の上の上限（sup_{t² ≤ x} xt）で動く文字は、′ の付いた名前。ほかの集合は、外に残らない文字が動く
+        let mut names = Vec::new();
+        point.collect_vars(&mut names);
+        cond.collect_vars(&mut names);
+        let marked = names.iter().any(|v| v.ends_with('′'));
+        names.retain(|v| if marked { v.ends_with('′') } else { !free.contains(v) });
         // 残ったのが、条件の上の上限で一緒に動く文字だけ（min_{x² + y² = 1} x の y。文書 33 の TI4）なら、点ごとの値ではない
         if free.iter().all(|v| self.params.contains_key(v) || v.ends_with('′')) {
             return Ok(None);
         }
         let up = matches!(op, "supof" | "maxof");
         let attained = matches!(op, "maxof" | "minof");
-        let usage = || Err("座標の入った条件の max・min・sup・inf は、{t ∈ [0, 1] ∣ 不等式} か {t ∈ 有限集合 ∣ 条件} の形で書いてください".to_string());
+        // 式の計算だけで求まれば、範囲が無くても正確に（文書 33 の TI9）
+        if let Some(b) = crate::judge::bounds::exact(point, cond, names, up, attained, self.params) {
+            return self.exact_extent(b, op).map(Some);
+        }
+        let usage = || Err("この条件からは、上限・下限の式を作れませんでした。{t ∈ [0, 1] ∣ 不等式} か {t ∈ 有限集合 ∣ 条件} のように、動く範囲を書いてください".to_string());
+        let Expr::Var(t) = point else { return usage() };
         let mut parts = Vec::new();
         crate::relation::conjuncts(cond, &mut parts);
         let Some(at) = parts.iter().position(|p| matches!(p, Formula::In(Expr::Var(v), _) if v == t)) else { return usage() };
@@ -105,5 +117,44 @@ impl Expander<'_> {
             body: Box::new(body),
         };
         Ok(Some(if up { last(body, *lo, *hi) } else { crate::diff::neg(last(put(&body, crate::diff::neg(Expr::Var(t.clone()))), -hi, -lo)) }))
+    }
+
+    /// 正確に求まった上限・下限の値と、注
+    fn exact_extent(&self, b: Result<Bound, Nowhere>, op: &str) -> Result<Expr, String> {
+        let (side, name) = words(op);
+        let b = b.map_err(|n| match n {
+            Nowhere::Endless => format!("この集合はどの点でも{side}に有界でないので、{name}がありません"),
+            Nowhere::Empty => format!("この集合はどの点でも空なので、{name}がありません"),
+            Nowhere::Open => format!("端を含まない条件（<）なので、{name}の元がありません。sup・inf を使うか、≤ で書いてください"),
+        })?;
+        tell(&b, op);
+        Ok(b.value)
+    }
+}
+
+fn words(op: &str) -> (&'static str, &'static str) {
+    match op.trim_end_matches("of") {
+        "sup" => ("上", "上限"),
+        "max" => ("上", "最大"),
+        "inf" => ("下", "下限"),
+        _ => ("下", "最小"),
+    }
+}
+
+/// 求まった式と、値の無い所の注
+pub(crate) fn tell(b: &Bound, op: &str) {
+    let (side, name) = words(op);
+    match &b.text {
+        Some(t) => crate::expand::add_note(&format!("{name}は {t}")),
+        None => crate::expand::add_note(&format!("{name}を、条件の境目の式で正確に求めています")),
+    }
+    if let Some(c) = &b.endless {
+        crate::expand::add_note(&format!("{c} では{side}に有界でないので描きません"));
+    }
+    if let Some(c) = &b.open {
+        crate::expand::add_note(&format!("{c} では{name}の元が無い（端が取られない）ので描きません"));
+    }
+    if let Some(c) = &b.empty {
+        crate::expand::add_note(&format!("{c} では集合が空なので描きません"));
     }
 }

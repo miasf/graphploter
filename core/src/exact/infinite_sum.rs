@@ -42,7 +42,7 @@ fn words(q: &Rat) -> u64 {
     ((q.numerator().unsigned_abs().bit_len() + q.denominator().bit_len()) / 64) as u64 + 1
 }
 
-fn has(t: &Term, x: &str) -> bool {
+pub(super) fn has(t: &Term, x: &str) -> bool {
     match t {
         Term::Sym(s) => s == x,
         Term::Num(_) | Term::Atom(_) => false,
@@ -52,7 +52,7 @@ fn has(t: &Term, x: &str) -> bool {
 }
 
 /// $e = a k + b$ なら (a, b)（a, b は k を含まない数）
-fn linear_in(e: &Term, k: &str) -> Option<(Term, Term)> {
+pub(super) fn linear_in(e: &Term, k: &str) -> Option<(Term, Term)> {
     let a = super::diff::diff(e, k).ok()?;
     if has(&a, k) {
         return None;
@@ -62,7 +62,7 @@ fn linear_in(e: &Term, k: &str) -> Option<(Term, Term)> {
 }
 
 /// 項を c · r^k · 残り に分ける（底が k を含まず、指数が k の 1 次式の因子を集める）
-fn split_geometric(t: &Term, k: &str) -> (Term, Term, Term) {
+pub(super) fn split_geometric(t: &Term, k: &str) -> (Term, Term, Term) {
     let fs: Vec<Term> = match t {
         Term::Mul(v) => v.clone(),
         other => vec![other.clone()],
@@ -342,6 +342,16 @@ fn factorial_series(t: &Term, k: &str, lo: &Int) -> Result<Option<Term>, Stop> {
         return Ok(Some(mul(vec![c, Term::Num(p.0.first().cloned().unwrap_or(Rat::ZERO)), v])));
     }
     Err(nf("この階乗の形の級数はまだ求められません"))
+}
+
+/// $\sum_{k \ge lo}^{\infty} t$ の閉じた形。公比に文字があってもよい（収束する範囲は [`super::power_series`] が別に調べる）
+pub(super) fn symbolic_sum(t: &Term, k: &str, lo: &Int) -> Result<Term, Stop> {
+    if let Some(v) = factorial_series(t, k, lo)? {
+        return Ok(v);
+    }
+    let (c, r, rest) = split_geometric(t, k);
+    let (n, d) = poly::to_rational(&rest, k).ok_or_else(|| nf("この形の級数はまだ求められません"))?;
+    Ok(mul(vec![c, geometric_rational(&r, &n, &d, lo)?]))
 }
 
 /// $\sum_{k \ge lo}^{\infty} t$
