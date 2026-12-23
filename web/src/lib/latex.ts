@@ -2371,7 +2371,7 @@ class Converter {
       case 'cfrac': {
         const a = this.arg()
         const b = this.arg()
-        const d = derivative(a, b)
+        const d = jacobian(a, b) ?? derivative(a, b)
         // 帯分数 2\frac{1}{3}（整数のすぐ後ろの、整数どうしの分数。D6）→ @mixed(2,1,3)。計算エンジンが 7/3 にして読み方の行を出す
         const whole = /(?:^|[^\w.^_)\]}'])(\d+)\s*$/.exec(this.out)
         if (d === null && whole && /^\d+$/.test(a) && /^\d+$/.test(b)) {
@@ -3690,6 +3690,22 @@ class Converter {
     this.out = saved
     return r
   }
+}
+
+/**
+ * ヤコビアンの分数（変換した後の分子 a・分母 b。文書 30 の DF14）。そうでなければ null。
+ * ∂(x,y)/∂(u,v) → 行列式 "@det(@jacobianof((x,y),u,v))"、∂F/∂(u,v) → 行列 "@jacobianof(F,u,v)"
+ */
+function jacobian(a: string, b: string): string | null {
+  const vars = /^∂\(([^()]+,[^()]+)\)$/.exec(b.replace(/\s+/g, ''))?.[1]
+  const top = a.trim()
+  if (!vars || !top.startsWith('∂')) return null
+  const inside = top.slice(1).trim()
+  if (!inside) throw new LatexError('∂(u, v) で割る分子には、∂F か ∂(x, y) を書いてください')
+  if (!inside.startsWith('(')) return ` @jacobianof(${inside},${vars}) `
+  const parts = splitOutside(inside.slice(1, -1), (c) => c === ',') ?? []
+  if (parts.length !== vars.split(',').length) throw new LatexError('∂(x, y)/∂(u, v) の分子と分母は、同じ個数にしてください')
+  return ` @det(@jacobianof(${inside},${vars})) `
 }
 
 /**

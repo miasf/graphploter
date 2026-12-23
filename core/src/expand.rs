@@ -6839,6 +6839,14 @@ impl<'a> Expander<'a> {
     }
 
     /// 今展開している関数の定義の、引数の名前（定義の外・引数の無い定義では None）
+    /// 関数の定義の引数の名前（無ければ x, y, z。J_F と点を省いたとき）
+    pub(crate) fn names_of(&self, name: &str) -> Vec<String> {
+        match self.defs.get(name) {
+            Some(Def::Function { args, .. }) => args.clone(),
+            _ => ["x", "y", "z"].map(String::from).to_vec(),
+        }
+    }
+
     fn formal_args(&self) -> Option<&'a [String]> {
         match self.defs.get(self.stack.last()?) {
             Some(Def::Function { args, .. }) => Some(args),

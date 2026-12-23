@@ -13,7 +13,7 @@ const slider = (min: number, max: number, step: number) => ({ slider: { min, max
 export const SAMPLES: ViewSamples = {
   'リーマン和とリーマン積分': [
     {
-      label: '上と下から挟んで、すき間が消える（上積分と下積分） — 段のある曲線でも、区間を細かくすると、上の和と下の和の間の帯がやせていき、2 つの積分が同じ値になる（段の高さ h を動かす）',
+      label: '【定積分・上積分と下積分】上と下から挟んで、すき間が消える — 段のある曲線でも、区間を細かくすると、上の和と下の和の間の帯がやせていき、2 つの積分が同じ値になる（段の高さ h を動かす）',
       flat: true,
       openFolder: true,
       playFrames: true,
@@ -26,7 +26,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: 'いくら刻んでも閉じないすき間（リーマン積分できない） — 有理数の所だけ x、ほかは 0 の関数。どの細い区間にも両方あるので、上の和は三角形の面積、下の和は 0 のまま（右の端 b を動かす）',
+      label: '【リーマン積分できない】いくら刻んでも閉じないすき間 — 有理数の所だけ x、ほかは 0 の関数。どの細い区間にも両方あるので、上の和は三角形の面積、下の和は 0 のまま（右の端 b を動かす）',
       flat: true,
       openFolder: true,
       playFrames: true,
@@ -68,7 +68,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '階段で重みを付けた積分（スティルチェス積分） — 横に g、縦に f を取ると、g が跳ぶ所は幅が跳びの大きさの四角、なめらかな所は曲線の下の面積になる（傾き c を動かす）',
+      label: '【スティルチェス積分】階段で重みを付けた積分 — 横に g、縦に f を取ると、g が跳ぶ所は幅が跳びの大きさの四角、なめらかな所は曲線の下の面積になる（傾き c を動かす）',
       flat: true,
       openFolder: true,
       playFrames: false,

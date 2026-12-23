@@ -473,7 +473,7 @@ pub struct SubCall<'a> {
 
 impl SubCall<'_> {
     /// 節を作る
-    fn expr(name: &str, sub: Option<Expr>, sup: Option<Expr>, args: Vec<Expr>) -> Expr {
+    pub(crate) fn expr(name: &str, sub: Option<Expr>, sup: Option<Expr>, args: Vec<Expr>) -> Expr {
         let none = || Expr::Text(String::new());
         let mut all = vec![Expr::Text(name.into()), sub.unwrap_or_else(none), sup.unwrap_or_else(none)];
         all.extend(args);
@@ -1791,6 +1791,12 @@ impl Parser<'_> {
                     return Ok(Expr::Op { op: INDEXED.into(), args });
                 }
             }
+            // ヤコビ行列 J_F(u, v)・J_F（F は定義した名前。関数でなければ、展開の段でベッセル関数・文字に戻す。文書 30 の DF14）
+            if let ("J", false, Expr::Var(f)) = (name.as_str(), self.names.iter().any(|n| n == "J"), &index) {
+                if self.names.contains(f) {
+                    return self.jacobian(f.clone());
+                }
+            }
             // 添字の付いた特殊関数 J_(nu)(x)・C_(n)^(r)（RD2。組の添字は行列の成分のまま）
             if !matches!(index, Expr::Tuple(_)) {
                 if let Some(call) = self.special_sub_call(&name, Some(index.clone())) {
@@ -1830,6 +1836,10 @@ impl Parser<'_> {
                 }
             }
         }
+        // 1 つの名前になった {J_F}（\det J_F）
+        if let Some(f) = name.strip_prefix("J_").filter(|f| self.names.iter().any(|n| n == f)) {
+            return self.jacobian(f.to_string());
+        }
         // 1 文字の名前の特殊関数 W(x)・η(x)（D2）
         if name == "W" || name == "eta" {
             if let Some(call) = self.special_sub_call(&name, None) {
@@ -1837,6 +1847,16 @@ impl Parser<'_> {
             }
         }
         Ok(Expr::Var(name))
+    }
+
+    /// ヤコビ行列 $J_F$ の後: 点の括弧があれば読む
+    fn jacobian(&mut self, f: String) -> Result<Expr, ParseError> {
+        let mut args = vec![Expr::Var(f)];
+        if *self.peek() == Tok::LParen {
+            self.next();
+            args.extend(self.args_until(Tok::RParen, "閉じ括弧 ')'")?);
+        }
+        Ok(Expr::Op { op: "jacobian".into(), args })
     }
 
     /// 行列の値になる名前 $\sigma_{\min}(M)$・$\sigma_{\max}(M)$・$\rho(M)$（文書 30 の DF4）。括弧が無ければ直後の 1 つに掛かる（`det A` と同じ）。

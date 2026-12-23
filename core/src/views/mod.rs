@@ -59,6 +59,7 @@ pub(crate) mod general;
 pub mod grid;
 pub mod image_pane;
 pub(crate) mod limits;
+pub mod jacobian;
 pub mod lines;
 pub(crate) mod matrix_sets;
 pub mod measure;
@@ -249,6 +250,9 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("sigmamin", subspaces::values::sigma_min),
     ("sigmamax", subspaces::values::sigma_max),
     ("specrad", subspaces::values::radius),
+    // ヤコビ行列 J_F(u,v)・∂(X,Y)/∂(u,v)（文書 30 の DF14）
+    ("jacobian", jacobian::jacobian),
+    ("jacobianof", jacobian::jacobianof),
 ];
 
 /// 変数を束縛する命令: `@upint(x,a,b)(f)`・`@stieltjes(x,a,b)(f,g(x))`・`@lebint(集合; 測度; x)(f)`（[`SIGNS`] の関数が受ける）

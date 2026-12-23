@@ -1,5 +1,5 @@
 //! 種類を広げたリーマン和の行の絵（文書 28 の 2.5a の (c)）。2 重は柱（2D 表示では色の付いた長方形）、線は弦と、曲線の上に立てた短冊
-//! （ベクトル場なら接ベクトルの向きの成分）、面は接する小片（色が値）、流束は小片の法線の矢印と柱、3 重で恒等なら小さな箱。ほかは値と式だけ
+//! （ベクトル場なら接ベクトルの向きの成分）、面は接する小片（色が値）、流束は小片の法線の矢印と柱、3 重以上で恒等なら小さな箱、3 次元以上の図形は小片の場所の点
 //!
 //! ⚙: `bars`（柱・短冊・小片。既定は入）・`arrows`（矢印。既定は入）・`graph`（小さなグラフ。既定は入）
 
@@ -323,14 +323,14 @@ fn figure(row: &Row, x: &mut Expander, p: &Pieces, out: &mut Scene) -> Result<()
     {
         let sort = p.sort()?;
         let shown = match sort {
-            Sort::Volume => p.dims() == 2 || p.dims() == 3 && !row.flat,
+            Sort::Volume => p.dims() == 2 || !row.flat,
             Sort::Curve | Sort::Work => p.space <= 3,
             Sort::Surface => p.space <= 3,
             Sort::Flux => true,
-            Sort::Body | Sort::HyperFlux => false,
+            Sort::Body | Sort::HyperFlux => !row.flat,
         };
-        if !shown && p.dims() == 3 && sort == Sort::Volume {
-            out.note("3 重の和の小さな箱は、3D 表示で描きます");
+        if !shown && p.dims() >= 3 {
+            out.note(if sort == Sort::Volume { "3 重以上の和の小さな箱は、3D 表示で描きます" } else { "小片の場所の点は、3D 表示で描きます" });
         }
         if shown {
             let d = drawn(x, p)?;
@@ -343,6 +343,7 @@ fn figure(row: &Row, x: &mut Expander, p: &Pieces, out: &mut Scene) -> Result<()
                 Sort::Volume if p.dims() == 2 => columns(row, x, p, &d, extremes.map(|e| e.cells), bars, out),
                 Sort::Volume => boxes(row, &d, bars, out),
                 Sort::Curve | Sort::Work => strips(row, p, &d, bars, out),
+                Sort::Body | Sort::HyperFlux => cloud(row, &d, bars, out),
                 _ => tiles(row, p, &d, bars, out),
             }
         }
@@ -439,18 +440,48 @@ fn columns(row: &Row, x: &mut Expander, p: &Pieces, d: &Drawn, cells: Option<Vec
     out.point(Layer::new(Role::Main, &dots).named("代表点"));
 }
 
-/// 3 重: 代表点のまわりの小さな箱（色が値）
+/// 3 次元以上の図形: 小片ごとに、代表点の写った先の初めの 3 つの座標に点を打つ（色は 4 つ目の座標。3 つまでなら関数の値）
+fn cloud(row: &Row, d: &Drawn, bars: bool, out: &mut Scene) {
+    let b = &d.block;
+    if !bars || b.point.len() < 3 {
+        return;
+    }
+    let deep = b.point.len() > 3;
+    let color = if deep { &b.point[3] } else { &b.value[0] };
+    let mut dots = Vec::new();
+    let mut values = Vec::new();
+    for i in 0..d.n {
+        let at = row.place(&[b.point[0][i], b.point[1][i], b.point[2][i]]);
+        if at.iter().chain([&color[i]]).all(|v| v.is_finite()) {
+            dots.push(at);
+            values.push(color[i] as f32);
+        }
+    }
+    if dots.is_empty() {
+        return;
+    }
+    let minus = values.iter().any(|v| *v < 0.0);
+    let name = if deep { "小片の場所（初めの 3 つの座標。色が 4 つ目の座標）" } else { "小片の場所（色が関数の値）" };
+    out.point(Layer::new(Role::Main, &dots).named(name).colored(values, if minus { Palette::Diverging } else { Palette::Value }));
+}
+
+/// 3 重: 代表点のまわりの小さな箱（色が値）。4 重以上なら、初めの 3 つの軸の箱に、残りの軸で足した値を塗る
 fn boxes(row: &Row, d: &Drawn, bars: bool, out: &mut Scene) {
     if !bars {
         return;
     }
-    let mut ink = Ink::new(row, d.n <= FINE);
-    for i in 0..d.n {
-        let v = d.block.value[0][i];
+    let span = &d.block.span;
+    // 初めの 3 つの軸の小区間が同じものは、続いて並んでいる（後ろの軸ほど速く動く）
+    let same = |i: usize| (0..d.n - i).take_while(|k| span[..3].iter().all(|s| s[i + k] == s[i])).count().max(1);
+    let group = if d.n == 0 { 1 } else { same(0) };
+    let mut ink = Ink::new(row, d.n / group <= FINE);
+    for i in (0..d.n).step_by(group) {
+        let wide = |k: usize| span[3..].iter().map(|s| s[k][1] - s[k][0]).product::<f64>();
+        let v: f64 = (i..i + group).map(|k| d.block.value[0][k] * wide(k)).sum();
         if !v.is_finite() {
             continue;
         }
-        let ends: Vec<[f64; 2]> = d.block.span.iter().map(|s| {
+        let ends: Vec<[f64; 2]> = span[..3].iter().map(|s| {
             let (c, h) = (0.5 * (s[i][0] + s[i][1]), 0.5 * BOX * (s[i][1] - s[i][0]));
             [c - h, c + h]
         }).collect();
@@ -458,7 +489,7 @@ fn boxes(row: &Row, d: &Drawn, bars: bool, out: &mut Scene) {
         let base = [vec![a[0], b[0], z[0]], vec![a[1], b[0], z[0]], vec![a[1], b[1], z[0]], vec![a[0], b[1], z[0]]];
         ink.prism(&base, &[0.0, 0.0, z[1] - z[0]], v);
     }
-    colored(out, "小さな箱（色が関数の値）", ink);
+    colored(out, if span.len() > 3 { "小さな箱（色が、残りの軸で足した値）" } else { "小さな箱（色が関数の値）" }, ink);
 }
 
 /// 線: 弦と、弦の上に立てた短冊。ベクトル場なら、弦の向きの成分の高さと色・場の矢印

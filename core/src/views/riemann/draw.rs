@@ -173,7 +173,8 @@ fn of_sum(row: &Row, x: &mut Expander, e: &Expr, s: &Sum) -> Result<Shaped, Stri
             Kind::Upper => "上の和",
             Kind::Lower => "下の和",
         };
-        crate::expand::set_kind(kind.into());
+        let shape = if s.weight.is_none() { super::solid::read(row) } else { None };
+        crate::expand::set_kind(shape.map_or(kind.to_string(), |s| format!("{kind}（{}）", s.name())));
     }
     Ok(Shaped::Over(out))
 }
@@ -291,7 +292,9 @@ fn picture(row: &Row, x: &mut Expander, s: &Sum, out: &mut Scene) -> Result<(), 
         let any = s.arbitrary();
         let band = row.settings.on("band", any) && s.weight.is_none();
         let show = row.settings.on("bars", true);
-        let marks = n <= FINE && row.settings.on("points", true);
+        // 短冊でない形（円板・筒・扇形など）。代表点の印は短冊だけ
+        let shape = if s.weight.is_none() { super::solid::read(row) } else { None };
+        let marks = n <= FINE && shape.is_none() && row.settings.on("points", true);
         // 図に出す小区間（多すぎるときは、隣をまとめて 1 本にする）
         let step = n.div_ceil(KEPT);
         let ks: Vec<usize> = (1..=n).step_by(step).collect();
@@ -307,6 +310,7 @@ fn picture(row: &Row, x: &mut Expander, s: &Sum, out: &mut Scene) -> Result<(), 
             out.fill(Layer::new(Role::Faint, &layers(row, &bars).0).named("下の和から上の和まで"));
         }
         let mut bars = Vec::new();
+        let mut tags = Vec::new();
         let mut dots = Vec::new();
         if s.kind == Kind::Tagged {
             let g = s.weight.clone();
@@ -318,6 +322,7 @@ fn picture(row: &Row, x: &mut Expander, s: &Sum, out: &mut Scene) -> Result<(), 
                     p = number(x, &g.at(&num(at))).unwrap_or(f64::NAN);
                 }
                 bars.push(Bar { x: e, y: [0.0, h] });
+                tags.push(p);
                 if marks && p.is_finite() && h.is_finite() {
                     let point = row.place(&[p, h, 0.0]);
                     dots.push(point);
@@ -333,8 +338,13 @@ fn picture(row: &Row, x: &mut Expander, s: &Sum, out: &mut Scene) -> Result<(), 
         } else {
             let side = usize::from(s.kind == Kind::Upper);
             bars = ks.iter().enumerate().map(|(j, &k)| Bar { x: edge(k), y: [0.0, level(&cells, j)[side]] }).collect();
+            tags = bars.iter().map(|b| 0.5 * (b.x[0] + b.x[1])).collect();
         }
-        if show {
+        if let (true, Some(shape)) = (show, &shape) {
+            // 高さが和の値の平面 z = 定数 は、立体を隠すので描かない
+            out.value_only = !row.flat;
+            super::solid::draw(row, x, shape, &bars, &tags, n <= FINE, out);
+        } else if show {
             // 面積の符号: 横の向き（減る g）と高さの符号の積
             let sign = |b: &Bar| (b.y[1] < 0.0) != (b.x[1] < b.x[0]);
             for (tone, minus) in [(0, false), (1, true)] {

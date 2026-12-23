@@ -38,6 +38,7 @@ pub(crate) mod draw;
 pub(crate) mod form;
 pub(crate) mod pieces;
 pub(crate) mod read;
+mod solid;
 
 /// 計算の中だけの変数（利用者が書けない名前）
 const POINT: &str = "#riemann";
@@ -74,6 +75,16 @@ pub(crate) enum Integrand {
     Body(String, Expr),
 }
 
+/// 式のまま書いた関数の変数: x。x が無く、ほかの変数の文字が 1 つだけなら、その文字（`R(1+cos t, Δ, τ)` の t）
+fn own_letter(x: &Expander, e: &Expr) -> String {
+    let free = |v: &&str| e.uses_var(v) && !x.params.contains_key(*v) && x.defs.get(v).is_none();
+    let mut found = ["t", "u", "v", "s", "r", "theta", "phi"].into_iter().filter(|v| free(&v));
+    match (e.uses_var("x"), found.next(), found.next()) {
+        (false, Some(v), None) => v.into(),
+        _ => "x".into(),
+    }
+}
+
 impl Integrand {
     /// 引数の式から（`f`・`x^(2)`・`f+g`・`{one_Q}`）
     pub fn of(x: &mut Expander, e: &Expr) -> Result<Integrand, String> {
@@ -106,7 +117,7 @@ impl Integrand {
         match crate::expand::isolated(|| Expander::new(x.defs, x.params).val(e)) {
             Ok(Val::Fn { arity: 1, body }) => Ok(Integrand::Body(crate::expand::arg_name(0), body)),
             Ok(Val::Fn { arity, .. }) => many(arity),
-            _ => Ok(Integrand::Body("x".into(), e.clone())),
+            _ => Ok(Integrand::Body(own_letter(x, e), e.clone())),
         }
     }
 

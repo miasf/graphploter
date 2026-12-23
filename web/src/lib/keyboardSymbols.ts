@@ -274,6 +274,8 @@ const SYMBOL_GROUPS: { title: string; section: string; keys: SymbolKey[] }[] = [
       tpl('\\nabla\\cdot #?', '発散 ∇·F（div）', '∇·'),
       tpl('\\nabla\\times #?', '回転 ∇×F（rot）', '∇×'),
       tpl('\\nabla^{2}#?', 'ラプラシアン ∇²f', '∇²'),
+      tpl('J_{#?}\\left(#?,#?\\right)', 'ヤコビ行列 J_F(u, v)（関数 F の偏微分を並べた行列。行列式は det J_F(u, v)）', 'J_F'),
+      tpl('\\frac{\\partial\\left(#?,#?\\right)}{\\partial\\left(#?,#?\\right)}', 'ヤコビアン ∂(x, y)/∂(u, v)（変数変換の面積の倍率）', '∂(x,y)/∂(u,v)'),
       tpl('\\int_{\\left\\{\\left(#?\\right)\\mid#?\\right\\}}#?\\,ds', 'スカラー場の線積分 ∫_C f ds（曲線は {(cos t, sin t) | 0 ≤ t ≤ 2π} でも {(x, y) | x² + y² = 1} でも）', '∫_C ds'),
       tpl('\\oint_{\\left\\{\\left(#?\\right)\\mid#?\\right\\}}#?\\cdot d\\mathbf{r}', 'ベクトル場の線積分 ∮_C F · dr（接線成分の積分。向きに依る）', '∮ F·dr'),
       tpl('\\iint_{\\left\\{\\left(#?\\right)\\mid#?\\right\\}}#?\\,dS', 'スカラー場の面積分 ∬_S f dS（曲面は媒介変数表示 {r(u, v) | …} でも等式 {(x, y, z) | x² + y² + z² = 1} でも）', '∬ dS'),

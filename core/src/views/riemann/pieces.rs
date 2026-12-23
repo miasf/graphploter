@@ -340,12 +340,19 @@ impl Pieces {
         match (self.kind, self.sorted()) {
             (Kind::Upper, _) => format!("{m} 重の上の和"),
             (Kind::Lower, _) => format!("{m} 重の下の和"),
-            (_, Sort::Volume) => format!("{m} 重のリーマン和"),
-            (_, Sort::Curve) => "曲線の上のリーマン和".into(),
-            (_, Sort::Work) => "曲線に沿ったベクトル場のリーマン和".into(),
-            (_, Sort::Surface) => "曲面の上のリーマン和".into(),
-            (_, Sort::Flux) => "曲面を通り抜けるベクトル場のリーマン和（流束）".into(),
-            (_, Sort::Body) => format!("{m} 次元の図形の上のリーマン和"),
+            (_, Sort::Volume) => format!("{m} 重のリーマン和（{}）", match m {
+                2 => "二重積分".to_string(),
+                3 => "三重積分".to_string(),
+                m => format!("{m} 重積分"),
+            }),
+            (_, Sort::Curve) => "曲線の上のリーマン和（線積分）".into(),
+            (_, Sort::Work) => "曲線に沿ったベクトル場のリーマン和（線積分）".into(),
+            // 平面から平面への写像なら、小片は写した升に触れる平行四辺形で、大きさは |det J|×(元の升)
+            (_, Sort::Surface) if self.space == 2 => "平面の写像で写した升のリーマン和（変数変換。升の大きさは |det J| 倍）".into(),
+            (_, Sort::Surface) => "曲面の上のリーマン和（面積分）".into(),
+            (_, Sort::Flux) => "曲面を通り抜けるベクトル場のリーマン和（面積分・流束）".into(),
+            (_, Sort::Body) if self.space == m => format!("{m} 次元の写像で写した升のリーマン和（変数変換。升の大きさは |det J| 倍）"),
+            (_, Sort::Body) => format!("{m} 次元の曲がった空間の上のリーマン和（曲空間積分）"),
             (_, Sort::HyperFlux) => format!("{m} 次元の図形を通り抜けるベクトル場のリーマン和（流束）"),
         }
     }

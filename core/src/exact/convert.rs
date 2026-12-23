@@ -135,6 +135,9 @@ impl<'a> Converter<'a> {
         if op == "pinv" {
             return self.matrix_op(op, args);
         }
+        if matches!(op, "jacobian" | "jacobianof") {
+            return self.jacobian(op, args);
+        }
         let form = crate::views::subspaces::values::exact_form(op, args, self.params).or_else(|| crate::views::darboux::exact_form(self.defs, self.params, op, args)).or_else(|| crate::views::measure::exact_form(op, args, self.params));
         match form {
             Some(Ok(e)) => self.term(&e),
@@ -549,6 +552,79 @@ impl<'a> Converter<'a> {
             }
             _ => return Err(Stop::NotFound(format!("@{op} の書き方はまだ厳密に計算できません"))),
         })
+    }
+
+    /// ヤコビ行列 J_F(u, v)・∂(X, Y)/∂(u, v)（文書 30 の DF14。今の道の [`crate::views::jacobian`] と同じ意味）
+    fn jacobian(&mut self, op: &str, args: &[Expr]) -> Result<Term, Stop> {
+        let table = |v: &Term, vars: &[String]| -> Result<Term, Stop> {
+            let parts = if let Term::Tuple(items) = v { items.clone() } else { vec![v.clone()] };
+            let mut a = Vec::new();
+            for p in &parts {
+                for x in vars {
+                    a.push(super::diff::diff(p, x)?);
+                }
+            }
+            Ok(super::matrix::EMat { rows: parts.len(), cols: vars.len(), a }.into_term())
+        };
+        let defs = self.defs;
+        let known = |n: &str| match defs.get(n) {
+            Some(Def::Function { args, .. }) => Some(args.len()),
+            _ => None,
+        };
+        self.analytic = true;
+        if op == "jacobianof" {
+            let [top, vars @ ..] = args else { return Err(Stop::NotFound("ヤコビ行列の書き方が違います".into())) };
+            let names: Vec<String> = vars.iter().filter_map(|v| if let Expr::Var(n) = v { Some(n.clone()) } else { None }).collect();
+            let top = crate::views::jacobian::numerator(top, vars, &known).map_err(Stop::NotFound)?;
+            // 定義 g(u, v) = ∂(…)/∂(u, v) の中では、u・v にもう渡した値がある。文字のまま微分してから、その値を入れる
+            let at = vars.iter().map(|v| self.term(v)).collect::<Result<Vec<_>, _>>();
+            let v = self.symbols(&names, |c| c.term(&top))?;
+            let hold: Vec<String> = (0..names.len()).map(|k| format!("#j{k}")).collect();
+            let mut t = table(&v, &names)?;
+            let Ok(at) = at else { return Ok(t) };
+            for (n, h) in names.iter().zip(&hold) {
+                t = super::diff::subst(&t, n, &Term::Sym(h.clone()));
+            }
+            for (h, v) in hold.iter().zip(&at) {
+                t = super::diff::subst_checked(&t, h, v).map_err(|()| Stop::NotFound("0 で割っています".into()))?;
+            }
+            return Ok(t);
+        }
+        let Some(Expr::Var(f)) = args.first() else { return Err(Stop::NotFound("ヤコビ行列の書き方が違います".into())) };
+        let Some(n) = known(f) else { return Err(Stop::NotFound(format!("{f} のヤコビ行列はまだ厳密に計算できません"))) };
+        let given = if args.len() == 1 {
+            let Some(Def::Function { args, .. }) = defs.get(f) else { unreachable!() };
+            args.iter().map(|a| self.term(&Expr::Var(a.clone()))).collect::<Result<Vec<_>, _>>()?
+        } else {
+            args[1..].iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>()?
+        };
+        let at = match given.as_slice() {
+            [Term::Tuple(items)] => items.clone(),
+            _ => given,
+        };
+        if at.len() != n {
+            return Err(Stop::NotFound(format!("{f} の引数の数が違います")));
+        }
+        let names: Vec<String> = (0..n).map(|k| format!("#j{k}")).collect();
+        let call = Expr::Apply { name: f.clone(), primes: 0, args: names.iter().map(|n| Expr::Var(n.clone())).collect() };
+        let v = self.symbols(&names, |c| c.term(&call))?;
+        let mut t = table(&v, &names)?;
+        for (x, v) in names.iter().zip(&at) {
+            t = super::diff::subst_checked(&t, x, v).map_err(|()| Stop::NotFound("0 で割っています".into()))?;
+        }
+        Ok(t)
+    }
+
+    /// 名前を、性質の無い文字のまま使って変換する
+    fn symbols<T>(&mut self, names: &[String], f: impl FnOnce(&mut Self) -> Result<T, Stop>) -> Result<T, Stop> {
+        let saved: Vec<Option<Props>> = names.iter().map(|n| self.assume.set(n, Props::NONE)).collect();
+        self.frames.push(Frame { vars: names.iter().map(|n| (n.clone(), Term::Sym(n.clone()))).collect(), barrier: false });
+        let r = f(self);
+        self.frames.pop();
+        for (n, old) in names.iter().zip(saved).rev() {
+            self.assume.restore(n, old);
+        }
+        r
     }
 
     /// ∇・∇·・∇×・∇²（座標 x, y, z について。今の道の `vector_operator` と同じ意味。文書 8 の DF0）

@@ -170,6 +170,12 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('a×b', '\\times', '外積（スカラーなら掛け算）'),
         key('|a|', '\\left|#0\\right|', 'ベクトルの大きさ（スカラーなら絶対値）'),
         key('∠(u,v)', '\\angle\\left(#?,#?\\right)', '2 つのベクトルのなす角'),
+        // ヤコビ行列と変数変換の倍率（文書 30 の DF14）
+        {
+          ...key('J_F', 'J_{#?}\\left(#?,#?\\right)', 'ヤコビ行列 J_F(u, v)（F(u,v) = (…) と決めた関数の、偏微分を並べた行列。長押しで行列式 det J_F と、行列の形の ∂F/∂(u,v)）'),
+          variants: ['\\left|\\det J_{#?}\\left(#?,#?\\right)\\right|', '\\frac{\\partial #?}{\\partial\\left(u,v\\right)}'],
+        },
+        key('∂(x,y)/∂(u,v)', '\\frac{\\partial\\left(#?,#?\\right)}{\\partial\\left(u,v\\right)}', 'ヤコビアン ∂(x, y)/∂(u, v)（変数変換で面積が何倍になるか。上には u, v の式か、X(u,v) = … と決めた関数の名前を書く）'),
       ],
       [
         key('∇f', '\\nabla #?', '勾配 grad'),
