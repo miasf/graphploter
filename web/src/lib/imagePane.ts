@@ -98,7 +98,7 @@ export const askTurns = (from: Rect4, pane: Rect4, about: readonly [number, numb
 /** 点 1 つの写した先: u, v・面積の倍率・小さな円の行き先の長い軸と短い軸（値が無ければ null） */
 export type ImagePoint = [number, number, number | null, number | null, number | null] | null
 
-const num = (v: number) => (Math.abs(v) < 5e-7 ? '0' : Math.abs(v) >= 1e5 || Math.abs(v) < 1e-3 ? v.toExponential(2) : String(Number(v.toFixed(Math.abs(v) >= 100 ? 1 : 3)))).replace('-', '−')
+const num = (v: number) => (Math.abs(v) < 5e-7 ? '0' : Math.abs(v) >= 1e5 || Math.abs(v) < 1e-3 ? v.toExponential(2) : String(Number(v.toFixed(Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 3)))).replace('-', '−')
 
 /** カーソルの文: (1, 2) → (−3, 4)・面積 ×20 */
 export function cursorText(p: readonly [number, number], to: ImagePoint): string {
@@ -110,6 +110,9 @@ export function cursorText(p: readonly [number, number], to: ImagePoint): string
   if (Math.abs(det) <= 1e-9 * long * long || long === 0) return `${where}・面積 ×0（つぶれる）`
   return `${where}・面積 ×${num(Math.abs(det))}${det < 0 ? '（裏返る）' : ''}・円の伸び ${num(long / short)} : 1`
 }
+
+/** 面積の倍率の文: どこでも同じ倍率なら「−1〜−1」でなく「−1」 */
+export const areaText = (note: string | undefined): string | undefined => note?.replace(/ (\S+)〜\1（/, ' $1（')
 
 /** 平面の点だけの絵（計算エンジンを通さず、その場で作る） */
 export function dotScene(points: readonly (readonly [number, number])[], role: 'main' | 'result' = 'result'): SceneData {

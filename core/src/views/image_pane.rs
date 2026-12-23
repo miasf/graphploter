@@ -118,10 +118,10 @@ fn lift(list: &[[f64; 2]]) -> Vec<P3> {
     list.iter().map(|p| if finite(p) { [p[0], p[1], 0.0] } else { crate::scene::BREAK }).collect()
 }
 
-/// 格子の写した先。横の線と縦の線は色を分け、座標軸は太くする
+/// 格子の写した先。横の線と縦の線は色を分け、座標軸は太くする。線は本体の細い線と同じく間隔の半分ごと、円は間隔ごと
 fn grid(map: &PlaneMap, area: &[f64; 4], pane: &Window, step: f64, shade: bool, round: bool) -> Scene {
     let mut out = Scene::new("写した先");
-    let (xs, ys) = (ticks(area[0], area[1], step), ticks(area[2], area[3], step));
+    let (xs, ys) = (ticks(area[0], area[1], step / 2.0), ticks(area[2], area[3], step / 2.0));
     if shade {
         shades(&mut out, map, area, pane, step);
     }
@@ -139,7 +139,7 @@ fn grid(map: &PlaneMap, area: &[f64; 4], pane: &Window, step: f64, shade: bool, 
         }
     }
     if round {
-        ellipses(&mut out, map, &xs, &ys, step);
+        ellipses(&mut out, map, &ticks(area[0], area[1], step), &ticks(area[2], area[3], step), step);
     }
     out
 }

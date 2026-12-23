@@ -9,7 +9,7 @@
   import { imagePoints } from '../evalExpr'
   import { askView } from '../plotClient'
   import {
-    askFigure, askGrid, askTurns, CURSOR_ID, cursorText, dotScene, GRID_ID, IMAGE_ABOUT, IMAGE_AREA, IMAGE_CIRCLES, IMAGE_ID, isCurveKind, isPointKind,
+    areaText, askFigure, askGrid, askTurns, CURSOR_ID, cursorText, dotScene, GRID_ID, IMAGE_ABOUT, IMAGE_AREA, IMAGE_CIRCLES, IMAGE_ID, isCurveKind, isPointKind,
     paneMoved, sourceRect, TURNS_ID, turnsRow, type ImageInfo, type Rect4,
   } from '../imagePane'
   import type { SceneData } from './scene'
@@ -111,7 +111,7 @@
     const [area, circles] = [own[IMAGE_AREA] === true, own[IMAGE_CIRCLES] === true]
     run('grid', map.id, () => (plain ? askGrid('grid', from(), paneRect(), gridStep(), area, circles) : null), (scene, error) => {
       pane.setOverlay(GRID_ID, scene, { color: GREY, lineWidth: 2, opacity: 1 })
-      tell({ problem: error || undefined, area: scene?.notes[0] })
+      tell({ problem: error || undefined, area: areaText(scene?.notes[0]) })
     })
     if (circles && plain) {
       run('circles', map.id + 1, () => askGrid('circles', from(), paneRect(), gridStep(), false, true), (scene) => {
@@ -129,7 +129,7 @@
       const req = plain && mapped(id) ? request(id) : undefined
       return req ? askFigure(from(), paneRect(), req.ranges, req.source) : null
     }, (scene) => {
-      const now = mapped(id)
+      const now = plain ? mapped(id) : undefined
       pane.setOverlay(IMAGE_ID + id, now && !dots.has(id) ? scene : null, now)
     })
   }
@@ -245,7 +245,10 @@
   })
   $effect(() => {
     tell({ problem: plain ? undefined : 'x, y をそのまま表示しているとき（xy 平面・回転なし）だけ写せます' })
-    if (!plain) for (const id of [GRID_ID, TURNS_ID, CURSOR_ID]) pane.setOverlay(id, null)
+    if (plain) return
+    for (const id of [GRID_ID, TURNS_ID, CURSOR_ID, ...untrack(() => rows.map((it) => IMAGE_ID + it.id))]) pane.setOverlay(id, null)
+    for (const id of [GRID_ID, CURSOR_ID]) main.setOverlay(id, null)
+    onInfo({ cursor: undefined, area: undefined })
   })
   // 明暗を切り替えたら、薄い色を作り直す（色は背景で決まる）
   $effect(() => {

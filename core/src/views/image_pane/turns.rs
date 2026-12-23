@@ -101,7 +101,9 @@ fn walk(map: &PlaneMap, path: &Path, q: P) -> Result<Walk, Fail> {
 /// 標本の間で q に触れて戻る所（向きが変わらないので、差だけでは見つからない）を、距離の小さい所を狭めて探す
 fn touches(seen: &dyn Fn(&[f64]) -> Vec<P>, list: &[(f64, P)], zero: f64) -> bool {
     let d = |k: usize| size(list[k].1);
-    (1..list.len() - 1).filter(|&k| d(k) <= d(k - 1) && d(k) <= d(k + 1)).any(|k| {
+    // 隣の標本までの動きよりずっと遠い所からは、間で q に届かない
+    let reach = |k: usize| 4.0 * (distance(list[k - 1].1, list[k].1) + distance(list[k].1, list[k + 1].1));
+    (1..list.len() - 1).filter(|&k| d(k) <= d(k - 1) && d(k) <= d(k + 1) && d(k) <= reach(k)).any(|k| {
         let (mut a, mut b) = (list[k - 1].0, list[k + 1].0);
         for _ in 0..80 {
             let (p, r) = (a + (b - a) / 3.0, b - (b - a) / 3.0);

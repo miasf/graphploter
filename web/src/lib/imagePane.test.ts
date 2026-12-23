@@ -1,7 +1,8 @@
 // 写した先の小窓（文書 25 の FV14b）: 行の見分け・範囲・文・頼みと答え。node --experimental-strip-types で流す
+// @ts-expect-error node の組み込み（このリポジトリは node の型の定義を入れていない）
 import { existsSync, readFileSync } from 'node:fs'
 import {
-  askFigure, askGrid, askTurns, cursorText, dotScene, IMAGE_CURVE, IMAGE_ON, imageRow, isCurveKind, isMapRow, isPointKind, paneMoved, sourceRect, turnsRow,
+  areaText, askFigure, askGrid, askTurns, cursorText, dotScene, IMAGE_CURVE, IMAGE_ON, imageRow, isCurveKind, isMapRow, isPointKind, paneMoved, sourceRect, turnsRow,
 } from './imagePane.ts'
 import { latexToText } from './latex.ts'
 import { part, type SceneData } from './views/scene.ts'
@@ -70,6 +71,7 @@ check('カーソル', cursorText([1, 2], [-3, 4, 20, 4.4721, 4.4721]), '(1, 2) �
 check('裏返り', cursorText([0, 1], [0, 0, -2, 2, 1]), '(0, 1) → (0, 0)・面積 ×2（裏返る）・円の伸び 2 : 1')
 check('つぶれ', cursorText([0, 0], [0, 0, 0, 0, 0]), '(0, 0) → (0, 0)・面積 ×0（つぶれる）')
 check('値なし', cursorText([0, 0], null), '(0, 0) → 値がありません')
+check('同じ倍率', [areaText('面積の倍率は −1〜−1（小窓'), areaText('面積の倍率は 0〜3（小窓'), areaText(undefined)], ['面積の倍率は −1（小窓', '面積の倍率は 0〜3（小窓', undefined])
 check('点の行', ['点', 'P の定義（点）', '点 × 3', '媒介変数表示の曲線'].map(isPointKind), [true, true, true, false])
 check('曲線の行', ['媒介変数表示の曲線', '陰関数の曲線', '不等式の領域（2D）', '点', 'y = f(x)'].map(isCurveKind), [true, true, true, false, false])
 const curves = [{ latex: 'A' }, { latex: 'B' }]

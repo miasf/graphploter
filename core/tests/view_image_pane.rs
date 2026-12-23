@@ -125,7 +125,7 @@ fn finite(data: &[f32]) -> Vec<[f32; 2]> {
 #[test]
 fn the_grid_goes_to_the_right_curves() {
     // z² の格子: 横の線 y = c は、放物線 u = v²/(4c²) − c²（c = 0 は半直線 u ≥ 0, v = 0）
-    let a = ask(&["f(z)=z^(2)"], &[], &format!("grid;{BOX};-9,9,-9,9;1;0;0")).unwrap();
+    let a = ask(&["f(z)=z^(2)"], &[], &format!("grid;{BOX};-9,9,-9,9;2;0;0")).unwrap();
     assert_eq!(layers(&a.head, "lines"), 4);
     let pts = finite(&a.data);
     assert!(pts.len() > 500);

@@ -11954,7 +11954,7 @@
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         class="julia-window pane-window"
-        class:waiting={!paneHostItem && !paneReady(paneShown, paneState)}
+        class:waiting={!paneHostItem && !imageItem && !paneReady(paneShown, paneState)}
         style:width="{paneBoxNow.w}px"
         style:height="{paneBoxNow.h}px"
         style:right={paneBoxNow.right === undefined ? undefined : `${paneBoxNow.right}px`}
