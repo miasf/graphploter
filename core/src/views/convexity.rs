@@ -397,7 +397,12 @@ fn turning(f: &Found, b: &Board, out: &mut Scene) {
     for (t, edge) in &turns {
         let u = unit(*t);
         let side = [-u[1], u[0]];
-        let x = whole(s, *t, *edge);
+        let x = whole(s, *t, *edge).map(|x| {
+            // 数値で求めた縁: 辺と決まらなかった向きで、刻みの 1 つが触れているだけなら、その真ん中の点
+            let m = x.middle();
+            let step = x.endless == [false, false] && (x.ends[0][0] - x.ends[1][0]).hypot(x.ends[0][1] - x.ends[1][1]) < 0.05 * touch::size(s);
+            if f.rough && !*edge && step { touch::Touch { ends: [m, m], ..x } } else { x }
+        });
         let turn = number_text((t.to_degrees() * 1e6).round() / 1e6);
         times.push(t.to_degrees());
         hs.push(x.map_or(f64::NAN, |x| clean(x.h)));
