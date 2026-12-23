@@ -23,6 +23,33 @@ pub(crate) fn trace(f: impl FnOnce() -> String) {
     }
 }
 
+/// 長くかかった処理を名指しする（`JUDGE_TRACE` を立てたテストのときだけ）
+#[cfg(test)]
+pub(crate) fn timed<T>(name: &str, info: impl Fn() -> String, f: impl FnOnce() -> T) -> T {
+    let start = std::time::Instant::now();
+    let before = algebra::used();
+    let out = f();
+    let ms = start.elapsed().as_millis();
+    TOTALS.with(|t| {
+        let mut t = t.borrow_mut();
+        let e = t.entry(name.to_string()).or_insert((0, 0, 0));
+        *e = (e.0 + 1, e.1 + start.elapsed().as_micros(), e.2 + algebra::used() - before);
+    });
+    if ms > 200 {
+        trace(|| format!("長い {name} {ms} ms 仕事 {} {}", algebra::used() - before, info()));
+    }
+    out
+}
+#[cfg(test)]
+thread_local! {
+    /// 処理ごとの、回数・かかった時間（µs。中の処理も含む）・仕事の量
+    pub(crate) static TOTALS: std::cell::RefCell<std::collections::BTreeMap<String, (u64, u128, i64)>> = std::cell::RefCell::default();
+}
+#[cfg(not(test))]
+pub(crate) fn timed<T>(_: &str, _: impl Fn() -> String, f: impl FnOnce() -> T) -> T {
+    f()
+}
+
 thread_local! {
     /// 軽い調べ方か（囲みの不等式を絞り、整数は端だけを試す）
     static QUICK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -191,9 +218,38 @@ fn one_way(body: &F, ex: bool, v: usize, kind: Kind, kinds: &Kinds) -> Option<En
     }
 }
 
-/// 整数の値だけを取る式か
+/// 整数の値だけを取る式か（$\frac{n^2+n}2$ のように、係数が整数でなくても、分母を法とするどの余りでも割り切れればよい）
 fn whole(p: &MPoly, kinds: &Kinds) -> bool {
-    (0..N).all(|i| p.deg_in(i) == 0 || lattice(kinds, i, true)) && p.t.values().all(|c| num::as_int(c).is_some())
+    let vars: Vec<usize> = (0..N).filter(|i| p.deg_in(*i) > 0).collect();
+    if !vars.iter().all(|i| lattice(kinds, *i, true)) {
+        return false;
+    }
+    let d = p.t.values().fold(Int::ONE, |d, c| num::lcm(&d, &Int::from(c.denominator().clone())));
+    if d == Int::ONE {
+        return true;
+    }
+    let Some(m) = i64::try_from(d).ok().filter(|m| *m <= 60 && vars.len() <= 3 && m.pow(vars.len() as u32) <= 5000) else { return false };
+    residues(&p.scale(&Rat::from(Int::from(m))), &vars, m).all(|r| r == 0)
+}
+
+/// 整数の係数の式の、変数の余りの組ごとの値（m を法とする）
+fn residues(p: &MPoly, vars: &[usize], m: i64) -> impl Iterator<Item = i64> {
+    let terms: Vec<(i64, Vec<u32>)> = p
+        .t
+        .iter()
+        .map(|(e, c)| (i64::try_from(num::modulo(&num::as_int(c).unwrap_or(Int::ZERO), &Int::from(m))).unwrap_or(0), vars.iter().map(|v| e[*v]).collect()))
+        .collect();
+    let n = vars.len();
+    (0..m.pow(n as u32)).map(move |mut code| {
+        let r: Vec<i64> = (0..n)
+            .map(|_| {
+                let d = code % m;
+                code /= m;
+                d
+            })
+            .collect();
+        terms.iter().fold(0, |sum, (c, e)| (sum + e.iter().zip(&r).fold(*c, |t, (k, r)| (0..*k).fold(t, |t, _| t * r % m))) % m)
+    })
 }
 
 /// ∧（`all`）・∨。量化の無い条件を先に読み、そこから分かることを、量化のある部分の計算に渡す
@@ -232,7 +288,11 @@ fn some_value(aux: &[Aux], phi: &Cond) -> R<Cond> {
 }
 
 /// 続いた ∃ を、消しやすい順に消す
-fn block(mut vars: Vec<usize>, phi: Cond) -> R<Cond> {
+fn block(vars: Vec<usize>, phi: Cond) -> R<Cond> {
+    timed("組", || format!("変数 {vars:?} 原子 {}", phi.size()), || ordered(vars.clone(), phi.clone()))
+}
+
+fn ordered(mut vars: Vec<usize>, phi: Cond) -> R<Cond> {
     // ∃ は ∨ に分けられる。分けてから、それぞれに合う順で
     if let Cond::Or(v) = &phi {
         let mut out = Vec::new();
@@ -288,6 +348,9 @@ fn exists(v: usize, kind: Kind, aux: &[Aux], phi: &Cond, strong: bool, kinds: &K
         if kind == Kind::Int {
             let c = some_value(aux, phi)?;
             return integer(v, &c, false, kinds);
+        }
+        if kind == Kind::Rat && phi.vars() == [v] {
+            return Ok(if algebra::rational_in(phi, v)? { Cond::True } else { Cond::False });
         }
         let facts = aux.iter().map(facts);
         return block(aux.iter().map(|a| a.var).chain([v]).collect(), and(facts.chain([phi.clone()]).collect()));
@@ -471,6 +534,9 @@ fn rational(v: usize, phi: &Cond, kinds: &Kinds) -> R<Cond> {
     if !phi.uses(v) {
         return Ok(phi.clone());
     }
+    if phi.vars() == [v] {
+        return Ok(if algebra::rational_in(phi, v)? { Cond::True } else { Cond::False });
+    }
     if let Cond::Or(w) = phi {
         return Ok(or(w.iter().map(|c| rational(v, c, kinds)).collect::<R<_>>()?));
     }
@@ -510,7 +576,7 @@ fn substitute_equation(v: usize, phi: &Cond, kinds: &Kinds, int: bool) -> R<Opti
         let g = algebra::coefficients(p, v);
         let Some(a) = g[1].as_constant() else { continue };
         let value = g[0].scale(&(-Rat::ONE / a));
-        let ok = (0..N).all(|i| value.deg_in(i) == 0 || lattice(kinds, i, int)) && (!int || value.t.values().all(|c| num::as_int(c).is_some()));
+        let ok = if int { whole(&value, kinds) } else { (0..N).all(|i| value.deg_in(i) == 0 || lattice(kinds, i, false)) };
         if ok {
             return Ok(Some(eliminate(phi, v)?));
         }
@@ -532,24 +598,7 @@ fn no_residue(p: &MPoly, kinds: &Kinds) -> bool {
         return g != Int::ZERO && num::modulo(&c, &g) != Int::ZERO;
     }
     moduli.retain(|m| m.pow(vars.len() as u32) <= 5000);
-    moduli.into_iter().any(|m| {
-        let terms: Vec<(i64, Vec<u32>)> = p
-            .t
-            .iter()
-            .map(|(e, c)| (i64::try_from(num::modulo(&num::as_int(c).unwrap_or(Int::ZERO), &Int::from(m))).unwrap_or(0), vars.iter().map(|v| e[*v]).collect()))
-            .collect();
-        (0..m.pow(vars.len() as u32)).all(|mut code| {
-            let r: Vec<i64> = vars
-                .iter()
-                .map(|_| {
-                    let d = code % m;
-                    code /= m;
-                    d
-                })
-                .collect();
-            terms.iter().fold(0, |sum, (c, e)| (sum + e.iter().zip(&r).fold(*c, |t, (k, r)| (0..*k).fold(t, |t, _| t * r % m))) % m) != 0
-        })
-    })
+    moduli.into_iter().any(|m| residues(p, &vars, m).all(|r| r != 0))
 }
 
 /// 真の ∃・偽の ∀ の、いちばん外側の変数に入れる値

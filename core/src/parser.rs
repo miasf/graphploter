@@ -3613,6 +3613,10 @@ impl Parser<'_> {
 
     /// [`Self::paren_is_formula`] の、`self.toks[at]` の `(` から読む形。中身が括弧 1 つだけ（`((x < 1))`）なら、内側の括弧で決める（#338）
     fn paren_is_formula_at(&self, at: usize) -> bool {
+        // (∀ε>0 …) ⇒ …: 量化で始まる括弧
+        if matches!(self.toks.get(at + 1).map(|t| &t.tok), Some(Tok::Op(n)) if matches!(n.as_str(), "exists" | "forall" | "unique")) {
+            return true;
+        }
         if matches!(self.toks.get(at + 1).map(|t| &t.tok), Some(Tok::LParen)) {
             if let Some(close) = self.matching_close(at + 1) {
                 if matches!(self.toks.get(close + 1).map(|t| &t.tok), Some(Tok::RParen)) {

@@ -9,6 +9,7 @@
 //!
 //! どちらも答えは正確。式が大きくなりすぎたら [`Stop`]（答えを出さない）。
 
+use super::eval::{timed, trace};
 use super::simplify::{assuming, tidy};
 use crate::exact::mpoly::MPoly;
 use crate::exact::num::{self, Int, Rat};
@@ -58,7 +59,10 @@ pub(crate) enum Cond {
 }
 
 /// 条件の原子の数の上限（超えたら [`Stop::Big`]）
-const MAX_ATOMS: usize = 60_000;
+const MAX_ATOMS: usize = 20_000;
+/// 1 変数の条件を解くとき、根をまとめて見る多項式の次数の上限と、根を分ける仕事の量
+const MAX_DEGREE: i64 = 40;
+const ROOT_WORK: u64 = 2_000_000;
 
 pub(crate) fn and(v: Vec<Cond>) -> Cond {
     join(v, true)
@@ -87,6 +91,7 @@ fn join(v: Vec<Cond>, all: bool) -> Cond {
                 let (mut p, mut s) = (p, s);
                 let mut keep = true;
                 let mut k = 0;
+                note(out.len() as i64 / 16);
                 while k < out.len() {
                     let Cond::Atom(q, t) = &out[k] else {
                         k += 1;
@@ -155,7 +160,7 @@ fn pair(p: &MPoly, s: Sign, q: &MPoly, t: Sign, all: bool) -> Pair {
     };
     let flip = if p == q {
         false
-    } else if p.t.len() == q.t.len() && *p == q.neg() {
+    } else if p.t.len() == q.t.len() && p.t.iter().zip(&q.t).all(|((e, c), (f, d))| num::sign(c) != num::sign(d) && e == f && (c + d).is_zero()) {
         true
     } else {
         return Pair::Apart;
@@ -196,14 +201,39 @@ pub(crate) fn used() -> i64 {
     USED.with(|u| u.get())
 }
 
+/// 原子を作らない仕事（1 変数の根など）も数える
+fn charge(n: u64) -> R<()> {
+    note(i64::try_from(n).unwrap_or(i64::MAX));
+    spent()
+}
+
+/// 仕事の量を数えるだけ（超えたかは、次の [`spent`] で分かる）
+fn note(n: i64) {
+    LEFT.with(|l| l.set(l.get().saturating_sub(n)));
+    USED.with(|u| u.set(u.get().saturating_add(n)));
+}
+
+/// 片付けの仕事を数える。もう残りが無ければ false（片付けずに返して、呼んだ側で止まる）
+pub(super) fn afford(n: usize) -> bool {
+    note(n as i64);
+    spent().is_ok()
+}
+
+/// 1 変数の根を分ける計算の上限と、使った量を数えること
+fn rooted<T>(f: impl FnOnce(&Budget) -> R<T>) -> R<T> {
+    let budget = Budget::new(ROOT_WORK);
+    let out = f(&budget);
+    charge(budget.used() / 4)?;
+    out
+}
+
 fn spent() -> R<()> {
     if LEFT.with(|l| l.get()) < 0 { Err(Stop::Big) } else { Ok(()) }
 }
 
 /// $p\ \square\ 0$。係数を整数にそろえ、見ただけで決まるものは真・偽にする
 pub(crate) fn atom(p: MPoly, s: Sign) -> Cond {
-    LEFT.with(|l| l.set(l.get().saturating_sub(1 + p.t.len() as i64)));
-    USED.with(|u| u.set(u.get() + 1 + p.t.len() as i64));
+    note(1 + p.t.len() as i64);
     if let Some(c) = p.as_constant() {
         return truth(num::sign(&c), s);
     }
@@ -410,7 +440,8 @@ pub(crate) fn radical(p: MPoly, q: MPoly, r: &MPoly, s: Sign) -> R<Cond> {
     if q.is_zero() || r.is_zero() {
         return Ok(atom(p, s));
     }
-    // D = P² − Q² r
+    // D = P² − Q² r。項の数の 2 乗だけ掛け算をする
+    charge(((p.len() * p.len() + q.len() * q.len() * r.len()) / 8) as u64)?;
     let d = p.mul(&p)?.sub(&q.mul(&q)?.mul(r)?)?;
     let a = |p: &MPoly, s| atom(p.clone(), s);
     Ok(match s {
@@ -520,6 +551,10 @@ pub(crate) fn at_end(phi: &Cond, x: usize, end: &End) -> R<Cond> {
 
 /// $\exists x\,\varphi$ と同じ意味の、x の無い条件
 pub(crate) fn eliminate(phi: &Cond, x: usize) -> R<Cond> {
+    timed("消去", || format!("原子 {}", phi.size()), || eliminated(phi, x))
+}
+
+fn eliminated(phi: &Cond, x: usize) -> R<Cond> {
     spent()?;
     if !phi.uses(x) {
         return Ok(phi.clone());
@@ -543,7 +578,8 @@ pub(crate) fn eliminate(phi: &Cond, x: usize) -> R<Cond> {
             return sized(and(without.into_iter().chain([inner]).collect()));
         }
     }
-    let phi = tidy(&split(&tidy(phi), x)?);
+    let phi = tidy(phi);
+    let phi = tidy(&timed("分解", || format!("原子 {} 次数 {}", phi.size(), phi.degree(x)), || split(&phi, x))?);
     if matches!(phi, Cond::Or(_)) || !phi.uses(x) {
         return eliminate(&phi, x);
     }
@@ -576,7 +612,7 @@ pub(crate) fn eliminate(phi: &Cond, x: usize) -> R<Cond> {
         }
         return Err(Stop::Degree);
     }
-    if let Some(c) = ends_meet(&phi, x)? {
+    if let Some(c) = timed("端", || format!("原子 {}", phi.size()), || ends_meet(&phi, x))? {
         return sized(c);
     }
     let mut out = vec![tidy(&phi.map(&mut |p, s| place(p, s, x, &mut |g, s| Ok(far(g, s))))?)];
@@ -597,6 +633,7 @@ pub(crate) fn eliminate(phi: &Cond, x: usize) -> R<Cond> {
         }
     });
     let mut total = 0;
+    trace(|| format!("  候補: 原子 {} 点 {} 次数 {}", phi.size(), points.len(), phi.degree(x)));
     for (p, right) in points {
         for (guard, root) in roots_of(&coefficients(&p, x))? {
             if guard == Cond::False {
@@ -622,20 +659,22 @@ pub(crate) fn eliminate(phi: &Cond, x: usize) -> R<Cond> {
 fn ends_meet(phi: &Cond, x: usize) -> R<Option<Cond>> {
     const BRANCHES: usize = 24;
     let mut linear = true;
-    phi.atoms(&mut |p, s| linear &= p.deg_in(x) == 0 || (p.deg_in(x) == 1 && matches!(s, Sign::Lt | Sign::Le)));
+    phi.atoms(&mut |p, _| linear &= p.deg_in(x) <= 1);
     if !linear {
         return Ok(None);
     }
     // 「かつ」の組の「または」に
-    fn branches(c: &Cond) -> Option<Vec<Vec<Cond>>> {
+    fn branches(c: &Cond, x: usize) -> Option<Vec<Vec<Cond>>> {
         Some(match c {
             Cond::True => vec![Vec::new()],
             Cond::False => Vec::new(),
+            // ≠ は < か >
+            Cond::Atom(p, Sign::Ne) if p.deg_in(x) > 0 => vec![vec![atom(p.clone(), Sign::Lt)], vec![atom(p.neg(), Sign::Lt)]],
             Cond::Atom(..) => vec![vec![c.clone()]],
             Cond::Or(w) => {
                 let mut out = Vec::new();
                 for c in w {
-                    out.extend(branches(c)?);
+                    out.extend(branches(c, x)?);
                     if out.len() > BRANCHES {
                         return None;
                     }
@@ -645,7 +684,7 @@ fn ends_meet(phi: &Cond, x: usize) -> R<Option<Cond>> {
             Cond::And(w) => {
                 let mut out = vec![Vec::new()];
                 for c in w {
-                    let b = branches(c)?;
+                    let b = branches(c, x)?;
                     if out.len() * b.len() > BRANCHES {
                         return None;
                     }
@@ -713,7 +752,7 @@ fn ends_meet(phi: &Cond, x: usize) -> R<Option<Cond>> {
         }
         Ok(true)
     }
-    let Some(all) = branches(phi) else { return Ok(None) };
+    let Some(all) = branches(phi, x) else { return Ok(None) };
     let mut out = Vec::new();
     let mut left = 160;
     for b in all {
@@ -731,6 +770,14 @@ fn ends_meet(phi: &Cond, x: usize) -> R<Option<Cond>> {
                     let mut g = coefficients(&p, x);
                     let c = g.remove(1);
                     atoms.push((g.remove(0), c, s));
+                }
+                // = は ≤ と ≥
+                Cond::Atom(p, Sign::Eq) if p.deg_in(x) == 1 => {
+                    for p in [p.neg(), p] {
+                        let mut g = coefficients(&p, x);
+                        let c = g.remove(1);
+                        atoms.push((g.remove(0), c, Sign::Le));
+                    }
                 }
                 c if !c.uses(x) => free.push(c),
                 // 片付けたら別の形（等式など）になった
@@ -816,20 +863,33 @@ fn split(phi: &Cond, x: usize) -> R<Cond> {
     })
 }
 
-/// 積 $\prod f_i\ \square\ 0$ を、因子ごとの条件に
+/// 積 $\prod f_i\ \square\ 0$ を、因子ごとの条件に。同じ因子は 1 つにまとめる（偶数個なら符号に関わらず、0 でないことだけが要る）。
+/// まとめないと、$x^{24}$ だけで $2^{24}$ 通りの符号を並べてしまう
 pub(crate) fn product(f: &[MPoly], s: Sign) -> R<Cond> {
-    let each = |s: Sign| f.iter().map(|p| atom(p.clone(), s)).collect::<Vec<_>>();
+    let mut each: Vec<(&MPoly, bool)> = Vec::new();
+    for p in f {
+        match each.iter_mut().find(|(q, _)| *q == p) {
+            Some((_, odd)) => *odd = !*odd,
+            None => each.push((p, true)),
+        }
+    }
+    let all = |s: Sign| each.iter().map(|(p, _)| atom((*p).clone(), s)).collect::<Vec<_>>();
     Ok(match s {
-        Sign::Eq => or(each(Sign::Eq)),
-        Sign::Ne => and(each(Sign::Ne)),
-        Sign::Le => or(vec![or(each(Sign::Eq)), product(f, Sign::Lt)?]),
+        Sign::Eq => or(all(Sign::Eq)),
+        Sign::Ne => and(all(Sign::Ne)),
+        Sign::Le => or(vec![or(all(Sign::Eq)), product(f, Sign::Lt)?]),
         Sign::Lt => {
             // 負の因子の数が奇数
-            fn odd(f: &[MPoly], want: bool) -> Cond {
+            fn odd(f: &[&MPoly], want: bool) -> Cond {
                 let Some((p, rest)) = f.split_first() else { return if want { Cond::False } else { Cond::True } };
-                or(vec![and(vec![atom(p.clone(), Sign::Lt), odd(rest, !want)]), and(vec![atom(p.neg(), Sign::Lt), odd(rest, want)])])
+                or(vec![and(vec![atom((*p).clone(), Sign::Lt), odd(rest, !want)]), and(vec![atom(p.neg(), Sign::Lt), odd(rest, want)])])
             }
-            odd(f, true)
+            let (single, twice): (Vec<(&MPoly, bool)>, Vec<(&MPoly, bool)>) = each.iter().copied().partition(|e| e.1);
+            if single.len() > 10 {
+                return Err(Stop::Big);
+            }
+            let single: Vec<&MPoly> = single.into_iter().map(|e| e.0).collect();
+            and(twice.into_iter().map(|e| atom(e.0.clone(), Sign::Ne)).chain([odd(&single, true)]).collect())
         }
     })
 }
@@ -870,9 +930,38 @@ pub(crate) enum Sample {
 
 /// 変数が x だけの条件を満たす点（無ければ None）。見つかる中で、いちばん書きやすい数を選ぶ
 pub(crate) fn solve_line(phi: &Cond, x: usize) -> R<Option<Sample>> {
-    let budget = Budget::new(20_000_000);
-    let all = squarefree_product(phi, x);
-    let cuts = roots::isolate(&all, &budget)?;
+    // 「または」は 1 つずつ（全部の式の根をまとめると、次数が大きくなりすぎる）。書きやすい有理数を先に
+    if let Cond::Or(w) = phi {
+        let (mut best, mut near, mut failed): (Option<Rat>, _, _) = (None, None, None);
+        for c in w {
+            match solve_line(c, x) {
+                Ok(Some(Sample::Exact(v))) => {
+                    if best.as_ref().is_none_or(|b| cost(&v) < cost(b)) {
+                        best = Some(v);
+                    }
+                }
+                Ok(Some(s)) => near = near.or(Some(s)),
+                Ok(None) => {}
+                Err(e) => failed = Some(e),
+            }
+            // 0 と小さい整数より書きやすい数は無い
+            if best.as_ref().is_some_and(|b| cost(b) <= Int::from(5)) {
+                break;
+            }
+        }
+        return match (best.map(Sample::Exact), near, failed) {
+            (Some(v), ..) => Ok(Some(v)),
+            // 近い値だけ見つかり、ほかに解けなかったものがあるときも、あることは確か
+            (None, Some(v), None) => Ok(Some(v)),
+            (None, _, Some(e)) => Err(e),
+            _ => Ok(None),
+        };
+    }
+    use dashu::base::BitTest;
+    let bits = |p: &Poly| p.0.iter().map(|c| c.numerator().bit_len()).max().unwrap_or(0);
+    let all = timed("積", || format!("原子 {}", phi.size()), || squarefree_product(phi, x))?;
+    let cuts = timed("根", || format!("次数 {} 桁 {}", all.deg(), bits(&all)), || rooted(|b| Ok(roots::isolate(&all, b)?)))?;
+    charge((cuts.len() as u64 + 1) * phi.size() as u64 * 2)?;
     let test = |v: &Rat| holds(phi, &|p: &MPoly| num::sign(&univariate(p, x).eval(v)));
     let mut found: Vec<Rat> = Vec::new();
     // 根と根の間（区間の端は根ではないので、隣り合う閉じ込めの間の 1 点で足りる）
@@ -895,20 +984,21 @@ pub(crate) fn solve_line(phi: &Cond, x: usize) -> R<Option<Sample>> {
             found.push(c.lo.clone());
         }
     }
+    trace(|| format!("  1 変数: 原子 {} 次数 {} 見つけた {}", phi.size(), all.deg(), found.len()));
     if let Some(v) = found.into_iter().min_by_key(cost) {
         return Ok(Some(Sample::Exact(v)));
     }
     for c in cuts.iter().filter(|c| !c.is_exact()) {
         if holds(phi, &|p| sign_at(p, x, c, &all)) {
             let width = Rat::ONE / Rat::from(Int::ONE << 50);
-            return Ok(Some(Sample::Near(roots::refine(&all, c, &width, &budget)?.mid_f64())));
+            return Ok(Some(Sample::Near(rooted(|b| Ok(roots::refine(&all, c, &width, b)?))?.mid_f64())));
         }
     }
     Ok(None)
 }
 
 /// 条件に出てくる式の、重ならない根を全部持つ多項式
-fn squarefree_product(phi: &Cond, x: usize) -> Poly {
+fn squarefree_product(phi: &Cond, x: usize) -> R<Poly> {
     let mut all = Poly::constant(Rat::ONE);
     let mut seen: Vec<Poly> = Vec::new();
     phi.atoms(&mut |p, _| {
@@ -921,11 +1011,15 @@ fn squarefree_product(phi: &Cond, x: usize) -> Poly {
         }
     });
     for u in &seen {
+        charge(((all.deg() + 1) * (u.deg() + 1) * 4) as u64)?;
         let g = poly::gcd(&all, u);
         all = all.mul(&u.divrem(&g).0);
+        if all.deg() > MAX_DEGREE {
+            return Err(Stop::Big);
+        }
     }
     let g = poly::gcd(&all, &all.deriv());
-    if g.deg() > 0 { all.divrem(&g).0 } else { all }
+    Ok(if g.deg() > 0 { all.divrem(&g).0 } else { all })
 }
 
 /// 無理数の根（`all` の根を閉じ込めた区間 c の中の 1 つ）での p の符号
@@ -947,14 +1041,13 @@ fn sign_at(p: &MPoly, x: usize, c: &roots::Interval, all: &Poly) -> i32 {
 
 /// 条件を満たす無理数の根の数
 fn near_roots(phi: &Cond, x: usize) -> R<usize> {
-    let all = squarefree_product(phi, x);
-    let cuts = roots::isolate(&all, &Budget::new(20_000_000))?;
+    let all = squarefree_product(phi, x)?;
+    let cuts = rooted(|b| Ok(roots::isolate(&all, b)?))?;
     Ok(cuts.iter().filter(|c| !c.is_exact() && holds(phi, &|p| sign_at(p, x, c, &all))).count())
 }
 
 /// 変数が x だけの条件の、根の近くの整数（条件を満たす整数があれば、この中にある）
 fn near_integers(phi: &Cond, x: usize) -> R<Vec<Int>> {
-    let budget = Budget::new(20_000_000);
     let quarter = Rat::ONE / Rat::from(Int::from(4));
     let mut out: Vec<Int> = (-2..=2).map(Int::from).collect();
     let mut polys: Vec<Poly> = Vec::new();
@@ -967,8 +1060,8 @@ fn near_integers(phi: &Cond, x: usize) -> R<Vec<Int>> {
     for u in polys {
         let g = poly::gcd(&u, &u.deriv());
         let u = if g.deg() > 0 { u.divrem(&g).0 } else { u };
-        for c in roots::isolate(&u, &budget)? {
-            let c = roots::refine(&u, &c, &quarter, &budget)?;
+        for c in rooted(|b| Ok(roots::isolate(&u, b)?))? {
+            let c = rooted(|b| Ok(roots::refine(&u, &c, &quarter, b)?))?;
             let (lo, hi) = (c.lo.floor(), c.hi.ceil());
             let mut k = lo - Int::from(2);
             while k <= hi.clone() + Int::from(2) {
@@ -984,6 +1077,7 @@ fn near_integers(phi: &Cond, x: usize) -> R<Vec<Int>> {
 
 fn integers(phi: &Cond, x: usize) -> R<Vec<Int>> {
     let mut v = near_integers(phi, x)?;
+    charge(v.len() as u64 * phi.size() as u64 * 2)?;
     v.retain(|k| {
         let k = Rat::from(k.clone());
         holds(phi, &|p: &MPoly| num::sign(&univariate(p, x).eval(&k)))
@@ -996,7 +1090,34 @@ pub(crate) fn integer_in(phi: &Cond, x: usize) -> R<Option<Int>> {
     if phi.vars().iter().any(|v| *v != x) {
         return Err(Stop::Degree);
     }
+    if let Cond::Or(w) = phi {
+        let mut best: Option<Int> = None;
+        for c in w {
+            if let Some(k) = integer_in(c, x)? {
+                let easy = cost(&Rat::from(k.clone()));
+                if best.as_ref().is_none_or(|b| easy < cost(&Rat::from(b.clone()))) {
+                    best = Some(k);
+                }
+                if easy <= Int::from(5) {
+                    break;
+                }
+            }
+        }
+        return Ok(best);
+    }
     Ok(integers(phi, x)?.into_iter().min_by_key(|k| cost(&Rat::from(k.clone()))))
+}
+
+/// 変数が x だけの条件を満たす有理数があるか
+pub(crate) fn rational_in(phi: &Cond, x: usize) -> R<bool> {
+    Ok(match solve_line(phi, x)? {
+        None => false,
+        Some(Sample::Exact(_)) => true,
+        // 区間には無いので、残るのは根だけ
+        Some(Sample::Near(_)) => rooted(|b| Ok(poly::rational_roots(&squarefree_product(phi, x)?, b)?))?
+            .iter()
+            .any(|v| holds(phi, &|p: &MPoly| num::sign(&univariate(p, x).eval(v)))),
+    })
 }
 
 /// 変数が x だけの条件を満たす数の個数（2 つ以上は 2）
@@ -1125,13 +1246,30 @@ mod tests {
         }
     }
 
+    /// 重なった因子のある積の符号: x²⁴ y³ (x − 1) □ 0 を、数を入れた値と比べる
+    #[test]
+    fn a_product_reads_repeated_factors_once() {
+        let (x, y) = (v(0), v(1));
+        let mut f = vec![x.clone(); 24];
+        f.extend([y.clone(), y.clone(), y.clone(), x.sub(&c(1)).unwrap()]);
+        for (s, ok) in [(Sign::Lt, [true, false, false]), (Sign::Le, [true, true, false]), (Sign::Eq, [false, true, false]), (Sign::Ne, [true, false, true])] {
+            let got = product(&f, s).unwrap();
+            assert!(got.size() < 20, "{}", got.size());
+            for (i, j) in (0..25).map(|k| (k / 5 - 2, k % 5 - 2)) {
+                let sign = if i == 0 { 0 } else { ((j as i64).signum() * (i as i64 - 1).signum()) as i32 };
+                let at = got.put(0, &Rat::from(Int::from(i))).unwrap().put(1, &Rat::from(Int::from(j))).unwrap();
+                assert_eq!(at == Cond::True, ok[(sign + 1) as usize], "x = {i}, y = {j}, {s:?}");
+            }
+        }
+    }
+
     /// 1 次の不等式の消去が、数を入れて 1 変数で解いた答えと同じか（係数の符号が文字によるもの）
     #[test]
     fn linear_ends_meet_exactly_when_a_number_fits() {
         let (x, a, b) = (v(0), v(1), v(2));
         let line = |p: &MPoly, q: &MPoly, s: Sign| atom(p.mul(&x).unwrap().add(q).unwrap(), s);
         // a x + b □ 0 ∧ (b x − 1 □ 0 ∨ −x + a □ 0) ∧ x − 2 □ 0
-        for (s, t) in [(Sign::Lt, Sign::Lt), (Sign::Lt, Sign::Le), (Sign::Le, Sign::Lt), (Sign::Le, Sign::Le)] {
+        for (s, t) in [(Sign::Lt, Sign::Lt), (Sign::Lt, Sign::Le), (Sign::Le, Sign::Lt), (Sign::Le, Sign::Le), (Sign::Le, Sign::Eq), (Sign::Ne, Sign::Le), (Sign::Eq, Sign::Ne)] {
             let phi = and(vec![line(&a, &b, s), or(vec![line(&b, &c(-1), t), line(&c(-1), &a, t)]), line(&c(1), &c(-2), s)]);
             let got = ends_meet(&phi, 0).unwrap().expect("1 次だけなので消せる");
             for (i, j) in (0..121).map(|k| (k / 11 - 5, k % 11 - 5)) {

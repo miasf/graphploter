@@ -21,12 +21,12 @@ use algebra::{Cond, Sample};
 use build::{Builder, Kind, No, F};
 
 /// 1 回の計算の仕事の量（原子の項の数）
-const WORK: i64 = 1_500_000;
+const WORK: i64 = 700_000;
 /// 軽い調べ方（絞った不等式・端の整数だけ）の仕事の量
 const QUICK_WORK: i64 = 150_000;
 /// 数を入れて調べるときの、1 回と全部の仕事の量
 const TRY_WORK: i64 = 60_000;
-const TRY_TOTAL: i64 = 3_000_000;
+const TRY_TOTAL: i64 = 1_200_000;
 
 /// 答え
 #[derive(Debug, Clone, PartialEq)]
@@ -204,6 +204,16 @@ fn candidates(f: &Formula, at: usize, pair: bool, params: &Params) -> Vec<Vec<Ex
         g = body;
     }
     let Some((ex, range)) = heads.get(at) else { return Vec::new() };
+    // 点の変数には点を
+    let next = heads.get(at + 1).filter(|h| h.0 == *ex);
+    if dims(*range) > 1 || (pair && next.is_some_and(|h| dims(h.1) > 1)) {
+        let one = points(dims(*range));
+        if !pair {
+            return one.into_iter().map(|p| vec![p]).collect();
+        }
+        let two = next.map_or(Vec::new(), |h| points(dims(h.1)));
+        return one.iter().flat_map(|p| two.iter().map(move |q| vec![p.clone(), q.clone()])).collect();
+    }
     let int = |r: &Option<&SetE>| r.is_some_and(|s| matches!(Builder::new(params).range_kind(s), Some(Kind::Int)));
     let num = |k: f64| Expr::Num(k);
     let part = |a: f64, b: f64| if b == 1.0 { num(a) } else { Expr::Bin(BinOp::Div, Box::new(num(a)), Box::new(num(b))) };
@@ -223,6 +233,28 @@ fn candidates(f: &Formula, at: usize, pair: bool, params: &Params) -> Vec<Vec<Ex
         return (0..=120).flat_map(|k| if k == 0 { vec![0.0] } else { vec![k as f64, -(k as f64)] }).map(|k| vec![num(k)]).collect();
     }
     reals.iter().map(|(a, b)| vec![part(*a, *b)]).collect()
+}
+
+/// 範囲の点の成分の数
+fn dims(range: Option<&SetE>) -> usize {
+    range.map_or(1, |s| crate::logic::arity(s, &crate::expand::set_def).unwrap_or(1))
+}
+
+/// 入れてみる点（1 次元なら少しの数）
+fn points(n: usize) -> Vec<Expr> {
+    let half = || Expr::Bin(BinOp::Div, Box::new(Expr::Num(1.0)), Box::new(Expr::Num(2.0)));
+    if n == 1 {
+        return vec![Expr::Num(0.0), Expr::Num(1.0), Expr::Num(-1.0), half(), Expr::Num(2.0)];
+    }
+    let mut out = vec![Expr::Tuple(vec![Expr::Num(0.0); n])];
+    for v in [1.0, -1.0] {
+        for k in 0..n {
+            out.push(Expr::Tuple((0..n).map(|i| Expr::Num(if i == k { v } else { 0.0 })).collect()));
+        }
+    }
+    out.push(Expr::Tuple(vec![Expr::Num(1.0); n]));
+    out.push(Expr::Tuple((0..n).map(|k| if k == 0 { half() } else { Expr::Num(0.0) }).collect()));
+    out
 }
 
 /// at 番目からの量化に数を入れた文（向きが違う量化は入れない）
@@ -264,10 +296,18 @@ fn evidence(f: &Formula, truth: bool, params: &Params) -> Vec<(String, String)> 
             break;
         }
         // 書き並べた範囲
-        if let Some(items) = range.as_deref().and_then(listed) {
+        let many = dims(range.as_deref());
+        let items = if many > 1 {
+            // 点: 範囲の中の点を入れてみる
+            Some(points(many).into_iter().map(|p| (text(&p), Item::Point(p))).collect())
+        } else {
+            range.as_deref().and_then(listed)
+        };
+        if let Some(items) = items {
             let found = items.into_iter().find_map(|(shown, g)| {
                 let h = match &g {
                     Item::Value(e) => crate::logic::substitute(body, &|v| (v == var).then(|| e.clone())),
+                    Item::Point(e) => put(&f, 0, std::slice::from_ref(e))?.0,
                     Item::Set(s) => build::put_set(body, var, s),
                 };
                 (attempt(&h, params, TRY_WORK, &[true, false])?.truth == Some(truth)).then_some((shown, h))
@@ -292,6 +332,7 @@ fn evidence(f: &Formula, truth: bool, params: &Params) -> Vec<(String, String)> 
 }
 
 enum Item {
+    Point(Expr),
     Value(Expr),
     Set(SetE),
 }
@@ -326,6 +367,10 @@ fn listed(s: &SetE) -> Option<Vec<(String, Item)>> {
 
 /// いちばん外側の変数の値（文と、正確に書ければその式）
 fn first_value(f: &Formula, truth: bool, params: &Params) -> Option<(String, Option<Expr>)> {
+    [(true, QUICK_WORK), (false, QUICK_WORK)].into_iter().find_map(|(quick, work)| eval::quickly(quick, || value_of(f, truth, params, work)))
+}
+
+fn value_of(f: &Formula, truth: bool, params: &Params, work: i64) -> Option<(String, Option<Expr>)> {
     let mut b = Builder::new(params);
     let tree = algebra::within(WORK, || Ok(b.formula(f))).ok()?.ok()?;
     let constants = b.constants();
@@ -336,7 +381,7 @@ fn first_value(f: &Formula, truth: bool, params: &Params) -> Option<(String, Opt
     };
     for t in trees {
         let F::Q { step, .. } = t else { continue };
-        let Some(sample) = algebra::within(WORK, || Ok(eval::witness(t, truth, &constants))).ok().flatten() else { continue };
+        let Some(sample) = algebra::within(work, || Ok(eval::witness(t, truth, &constants))).ok().flatten() else { continue };
         return Some(match sample {
             Sample::Exact(v) => {
                 let v = v * Rat::from(Int::from(step.0)) + Rat::from(Int::from(step.1));
@@ -364,5 +409,108 @@ fn text(e: &Expr) -> String {
         Expr::Tuple(v) => format!("({})", v.iter().map(text).collect::<Vec<_>>().join(", ")),
         Expr::Var(v) => crate::expand::pretty_name(v),
         _ => crate::expand::numbers(std::slice::from_ref(e), &Params::default()).map_or("（式の値）".into(), |v| format!("{}", v[0])),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 1 つの文だけを調べる: `JUDGE_TEXT="@forall(x) …" JUDGE_TRACE=1 cargo test --lib one_statement -- --ignored --nocapture`
+    #[test]
+    #[ignore = "JUDGE_TEXT の文を手で調べるとき"]
+    fn one_statement() {
+        let text = std::env::var("JUDGE_TEXT").expect("JUDGE_TEXT に文を");
+        for text in text.lines() {
+            let f = crate::parser::parse_formula(text, &[]).unwrap();
+            let start = std::time::Instant::now();
+            let got = decide(&f, &Params::default());
+            println!("{} ms {got:?} {text}", start.elapsed().as_millis());
+            eval::TOTALS.with(|t| t.take().iter().for_each(|(k, (n, us, w))| println!("計 {k}: {n} 回 {} ms 仕事 {w}", us / 1000)));
+        }
+    }
+
+    /// 無作為に作った文で、答えどうしが食い違わないか: ∀x φ(x) が真なら、どの数 c でも φ(c) は偽にならない。偽なら ∃x ¬φ(x) は偽にならない。
+    /// ∃ はその逆。（「決められない」は、どちらとも食い違わない）
+    /// 8 本に分けて並べる（1 本だと 2 分かかる）
+    #[test]
+    fn answers_never_contradict_each_other() {
+        let all: Vec<(usize, usize)> = std::thread::scope(|s| {
+            let runs: Vec<_> = (0..8u64).map(|k| std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(s, move || contradictions(20261223 + 7919 * k, 63)).unwrap()).collect();
+            runs.into_iter().map(|r| r.join().unwrap()).collect()
+        });
+        let (decided, compared) = all.iter().fold((0, 0), |(a, b), (c, d)| (a + c, b + d));
+        // 何も比べないテストになっていないか
+        assert!(decided > 250 && compared > 300, "決まった文 {decided}・比べた数 {compared}");
+        println!("決まった文 {decided} / 504、比べた数 {compared}");
+    }
+
+    /// `count` 個の文を作って調べ、決まった文の数と、比べた数を返す
+    fn contradictions(mut seed: u64, count: usize) -> (usize, usize) {
+        let mut pick = |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n as u64) as usize
+        };
+        let ranges = ["", "∈(0,∞)", "∈[0,1]", "∈(0,1)", "∈ℤ", "∈ℕ", "∈ℚ"];
+        let inside = |r: usize, c: f64| match r {
+            0 | 6 => true,
+            1 => c > 0.0,
+            2 => (0.0..=1.0).contains(&c),
+            3 => c > 0.0 && c < 1.0,
+            4 => c.fract() == 0.0,
+            _ => c.fract() == 0.0 && c >= 1.0,
+        };
+        let terms = ["x", "y", "z", "1", "2", "x+y", "x-z", "x*y", "x^2", "y^2", "abs(x-y)", "abs(z)", "sin(x)", "sin(y)", "cos(z)", "exp(x)", "1/y", "x/(1+y^2)", "sqrt(z)", "floor(x)", "2x-1", "y*z", "max(x,y)"];
+        // JUDGE_TRACE を立てると、終わらない文・遅い文が分かる
+        let known = |f: &Formula, what: &dyn Fn() -> String| {
+            let start = std::time::Instant::now();
+            eval::trace(|| format!("始め {:?} {}", std::thread::current().id(), what()));
+            let t = match decide(f, &Params::default()) {
+                Some((Answer::Known(t, _), _)) => Some(t),
+                _ => None,
+            };
+            eval::trace(|| format!("終わり {:?} {} ms {t:?}", std::thread::current().id(), start.elapsed().as_millis()));
+            t
+        };
+        let (mut decided, mut compared) = (0, 0);
+        for _ in 0..count {
+            let mut atom = || format!("{} {} {}", terms[pick(terms.len())], ["<", "<=", "=", "<"][pick(4)], terms[pick(terms.len())]);
+            let (a, b, c) = (atom(), atom(), atom());
+            let body = match pick(4) {
+                0 => a,
+                1 => format!("({a}) ∧ ({b})"),
+                2 => format!("({a}) ⇒ ({b})"),
+                _ => format!("(({a}) ∧ ({b})) ⇒ ({c})"),
+            };
+            let mut heads: Vec<(usize, &str, usize)> = ["x", "y", "z"].iter().map(|v| (pick(2), *v, pick(ranges.len()))).collect();
+            let k = pick(3);
+            heads.swap(0, k);
+            let write = |h: &[(usize, &str, usize)], body: &str| h.iter().rev().fold(body.to_string(), |s, (e, v, r)| format!("{}({v}{}) ({s})", ["@forall", "@exists"][*e], ranges[*r]));
+            let text = write(&heads, &body);
+            let parse = |t: &str| crate::parser::parse_formula(t, &[]).unwrap_or_else(|e| panic!("{t}: {e}"));
+            let f = parse(&text);
+            let Some(truth) = known(&f, &|| text.clone()) else { continue };
+            decided += 1;
+            let (first, rest) = heads.split_first().unwrap();
+            let exists = first.0 == 1;
+            // 否定した文の答えは逆
+            let other = known(&Formula::Not(Box::new(f.clone())), &|| format!("¬ {text}"));
+            assert_ne!(other, Some(truth), "否定と同じ答え: {text}");
+            if truth == exists {
+                continue;
+            }
+            // ∀ が真・∃ が偽: どの数を入れても同じ答え
+            let inner = parse(&write(rest, &body));
+            for c in [0.0, 1.0, -1.0, 0.5, 2.0, -3.0, 0.125, 10.0].into_iter().filter(|c| inside(first.2, *c)) {
+                let g = crate::logic::substitute(&inner, &|v| (v == first.1).then_some(Expr::Num(c)));
+                if let Some(t) = known(&g, &|| format!("{} = {c} を入れた {text}", first.1)) {
+                    compared += 1;
+                    assert_eq!(t, truth, "{text}\n {} = {c} では {t}、全体は {truth}", first.1);
+                }
+            }
+        }
+        (decided, compared)
     }
 }

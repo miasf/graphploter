@@ -5,7 +5,7 @@
 //! 変数ごとの区間 [`Iv`] も持ち、$n\ge N,\ N\ge1$ から $n>0$・$nN>0$ を出す。符号の分かった変数は、条件から割って落とす。
 //! 量化を 1 つ消すごとに条件は何倍かに増えるので、そのたびに片付けないと、すぐに大きくなりすぎる。
 
-use super::algebra::{and, atom, Cond, Sign};
+use super::algebra::{afford, and, atom, Cond, Sign};
 use crate::exact::mpoly::MPoly;
 use crate::exact::num::{self, Rat};
 use std::rc::Rc;
@@ -403,6 +403,10 @@ fn back(q: &MPoly, b: &Rat, r: Rel) -> Cond {
 
 /// 同じ意味の、短い条件（[`assuming`] のことが成り立つ所で）
 pub(crate) fn tidy(c: &Cond) -> Cond {
+    super::eval::timed("片付け", || format!("原子 {}", c.size()), || tidied(c))
+}
+
+fn tidied(c: &Cond) -> Cond {
     let given = GIVEN.with(|g| g.borrow().clone());
     go(c, &given)
 }
@@ -411,6 +415,9 @@ fn go(c: &Cond, known: &Known) -> Cond {
     match c {
         Cond::True | Cond::False => c.clone(),
         Cond::Atom(p, s) => {
+            if !afford(p.t.len() / 2 + known.list.len() / 16) {
+                return c.clone();
+            }
             let short = known.cancel(p);
             if short.as_constant().is_some() {
                 return atom(short, *s);
@@ -429,6 +436,9 @@ fn go(c: &Cond, known: &Known) -> Cond {
 }
 
 fn all(v: Vec<Cond>, outer: &Known) -> Cond {
+    if !afford(v.len() + outer.list.len()) {
+        return and(v);
+    }
     let mut known = outer.clone();
     let mut touched: Vec<usize> = Vec::new();
     let mut rest = v;

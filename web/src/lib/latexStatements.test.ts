@@ -39,9 +39,16 @@ check(R`\forall a\in\left[0,1\right],x<a`, '@forall(a,0,1) x<a')
 check(R`\exists a\in\left(0,1\right],\forall b\in\mathbb Z:a<b`, '@exists(a∈(0,1]) @forall(b∈ℤ) a<b')
 
 const lines: string[] = readFileSync(new URL('../../../core/tests/data/statements.tsv', import.meta.url), 'utf8').split(/\r?\n/).filter((l: string) => l && !l.startsWith('#'))
-if (lines.length !== 80) throw new Error(`表の行が ${lines.length} 個`)
-for (const l of lines) {
+// 計算エンジンの答え合わせ（core/tests/statements.rs）が使う、直した行。今の変換と違ったら作り直す
+const converted: string[] = readFileSync(new URL('../../../core/tests/data/statements.txt', import.meta.url), 'utf8').split(/\r?\n/).filter(Boolean)
+if (lines.length < 140 || lines.length !== converted.length) throw new Error(`表の行が ${lines.length} 個、直した行が ${converted.length} 個`)
+for (const [k, l] of lines.entries()) {
   const [n, , rows] = l.split('\t')
+  const now = rows.split(';;').map(read).join(' ; ')
+  if (now !== converted[k].split(' ; ').map((t) => t.replace(/\s+/g, ' ').trim()).join(' ; ')) {
+    failures++
+    console.log(`NG  ${n} 番: statements.txt と違う\n    今: ${now}\n    表: ${converted[k]}`)
+  }
   const bad = rows.split(';;').map(read).filter((t) => t.startsWith('誤り'))
   if (bad.length === 0) continue
   failures++

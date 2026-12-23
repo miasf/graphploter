@@ -80,3 +80,64 @@
 78	写像	f\left(x\right)=e^x;;\forall y\in\mathbb R\,\exists x\in\mathbb R\left(f\left(x\right)=y\right)	偽	y = 0
 79	確率	p=0.3;;\forall k\in\left\{0,1,2,3\right\}\left(\binom{3}{k}p^k\left(1-p\right)^{3-k}\le\frac{1}{2}\right)	真	最大は k = 1 の 0.441
 80	確率	p=0.2;;\forall k\in\left\{0,1,2,3\right\}\left(\binom{3}{k}p^k\left(1-p\right)^{3-k}\le\frac{1}{2}\right)	偽	k = 0 で 0.512
+# 81 番から: 80 個が全部合った後に、合わせ込みでないかを見るために足した文（2026-12-23。直す前の成績は 60 個中 55 個、誤り 0）
+81	追加	\forall\varepsilon>0\,\exists\delta>0\,\forall x\in\mathbb R\left(0<\left|x-3\right|<\delta\Rightarrow \left|\frac{1}{x}-\frac{1}{3}\right|<\varepsilon\right)	真	手で決めた答え
+82	追加	\forall\varepsilon>0\,\exists\delta>0\,\forall x\in\mathbb R\left(0<\left|x\right|<\delta\Rightarrow \left|\cos x-1\right|<\varepsilon\right)	真	手で決めた答え
+83	追加	\forall\varepsilon>0\,\exists\delta>0\,\forall x\in\mathbb R\left(0<\left|x\right|<\delta\Rightarrow \left|\frac{e^{x}-1}{x}-1\right|<\varepsilon\right)	真	手で決めた答え
+84	追加	\forall\varepsilon>0\,\exists\delta>0\,\forall x\in\mathbb R\left(0<\left|x\right|<\delta\Rightarrow \left|\frac{e^{x}-1}{x}-2\right|<\varepsilon\right)	偽	手で決めた答え
+85	追加	\forall M>0\,\exists\delta>0\,\forall x\in\mathbb R\left(0<\left|x\right|<\delta\Rightarrow \frac{1}{x^2}>M\right)	真	手で決めた答え
+86	追加	\forall M>0\,\exists\delta>0\,\forall x\in\mathbb R\left(0<\left|x\right|<\delta\Rightarrow \frac{1}{x}>M\right)	偽	手で決めた答え
+87	追加	\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\left(\left|\frac{2n+1}{n+3}-2\right|<\varepsilon\right)	真	手で決めた答え
+88	追加	\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\left(\left|\frac{2n+1}{n+3}-1\right|<\varepsilon\right)	偽	手で決めた答え
+89	追加	\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\left(\left|\frac{\sin n}{n}\right|<\varepsilon\right)	真	手で決めた答え
+90	追加	\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\left(\left|\sin n\right|<\varepsilon\right)	偽	手で決めた答え
+91	追加	\exists M>0\,\forall n\in\mathbb N\left(\left|\sin n\right|\le M\right)	真	手で決めた答え
+92	追加	\exists M>0\,\forall n\in\mathbb N\left(\frac{n^2}{n+1}\le M\right)	偽	手で決めた答え
+93	追加	\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\left(\left|\frac{1}{2^{n}}\right|<\varepsilon\right)	真	手で決めた答え
+94	追加	\exists r>0\,\forall x\in\mathbb R\left(\left|x\right|<r\Rightarrow x^2<x\right)	偽	手で決めた答え
+95	追加	\forall x\in\mathbb R\,\exists y\in\mathbb R\left(x+y=0\right)	真	手で決めた答え
+96	追加	\exists y\in\mathbb R\,\forall x\in\mathbb R\left(x+y=0\right)	偽	手で決めた答え
+97	追加	\forall x\in\mathbb R\left(x\ne0\Rightarrow\exists y\in\mathbb R\left(xy=1\right)\right)	真	手で決めた答え
+98	追加	\forall a\in\mathbb R\,\forall b\in\mathbb R\,\forall c\in\mathbb R\left(a<b\land c<0\Rightarrow ac>bc\right)	真	手で決めた答え
+99	追加	\forall a\in\mathbb R\,\forall b\in\mathbb R\left(a^2=b^2\Rightarrow a=b\right)	偽	手で決めた答え
+100	追加	\forall n\in\mathbb Z\,\exists k\in\mathbb Z\left(n^2+n=2k\right)	真	手で決めた答え
+101	追加	\exists m\in\mathbb Z\,\exists n\in\mathbb Z\left(m^2-4n=2\right)	偽	手で決めた答え
+102	追加	\forall x\in\mathbb Q\,\exists y\in\mathbb Q\left(x<y\land y<x+1\right)	真	手で決めた答え
+103	追加	\forall x\in\mathbb R\,\exists q\in\mathbb Q\left(\left|x-q\right|<\frac{1}{1000}\right)	真	手で決めた答え
+104	追加	\exists q\in\mathbb Q\left(q^2=2\right)	偽	手で決めた答え
+105	追加	\exists x\in\mathbb R\left(x^2=2\right)	真	手で決めた答え
+106	追加	\forall p\in\mathbb R^2\,\forall q\in\mathbb R^2\left(\left\|p+q\right\|\le\left\|p\right\|+\left\|q\right\|\right)	真	手で決めた答え
+107	追加	\forall p\in\mathbb R^2\,\forall q\in\mathbb R^2\left(\left\|p+q\right\|=\left\|p\right\|+\left\|q\right\|\right)	偽	手で決めた答え
+108	追加	\forall p\in\mathbb R^2\left(\left\|p\right\|\le1\Rightarrow\exists r>0\,\forall q\in\mathbb R^2\left(\left\|q-p\right\|<r\Rightarrow\left\|q\right\|\le1\right)\right)	偽	手で決めた答え
+109	追加	\forall x\in\left[0,1\right]\,\forall y\in\left[0,1\right]\left(\left|x^2-y^2\right|\le\left|x-y\right|\right)	偽	手で決めた答え
+110	追加	\exists L>0\,\forall x\in\mathbb R\,\forall y\in\mathbb R\left(\left|\sin x-\sin y\right|\le L\left|x-y\right|\right)	真	手で決めた答え
+111	追加	\exists L>0\,\forall x\in\mathbb R\,\forall y\in\mathbb R\left(\left|x^2-y^2\right|\le L\left|x-y\right|\right)	偽	手で決めた答え
+112	追加	\exists!x\in\mathbb R\left(x^3=2\right)	真	手で決めた答え
+113	追加	\exists!x\in\mathbb R\left(x^2=4\right)	偽	手で決めた答え
+114	追加	\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\,\forall x\in\left[0,1\right]\left(\left|\frac{x}{1+nx}\right|<\varepsilon\right)	真	手で決めた答え
+115	追加	\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\,\forall x\in\left[0,1\right]\left(\left|\frac{nx}{1+n^2x^2}\right|<\varepsilon\right)	偽	手で決めた答え
+116	追加	\forall x\in\left[0,1\right]\,\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\left(\left|\frac{nx}{1+n^2x^2}\right|<\varepsilon\right)	真	手で決めた答え
+117	追加	\forall\varepsilon>0\,\exists\delta>0\,\forall x\in\mathbb R\,\forall y\in\mathbb R\left(\left|x-y\right|<\delta\Rightarrow\left|x^2-y^2\right|<\varepsilon\right)	偽	手で決めた答え
+118	追加	\forall x\in\mathbb R\left(e^{x}\ge1+x\right)	真	手で決めた答え
+119	追加	\forall x\in\mathbb R\left(e^{x}>x^2\right)	偽	手で決めた答え
+120	追加	\forall x>0\left(\ln x\le x-1\right)	真	手で決めた答え
+121	追加	\forall x>0\,\exists y\in\mathbb R\left(e^{y}=x\right)	真	手で決めた答え
+122	追加	\forall x\in\mathbb R\,\exists y\in\mathbb R\left(e^{y}=x\right)	偽	手で決めた答え
+123	追加	\forall y\in\left[-1,1\right]\,\exists x\in\mathbb R\left(\sin x=y\right)	真	手で決めた答え
+124	追加	\forall y\in\mathbb R\,\exists x\in\mathbb R\left(\sin x=y\right)	偽	手で決めた答え
+125	追加	\exists M>0\,\forall x\in\left(0,1\right)\left(\frac{1}{x}\le M\right)	偽	手で決めた答え
+126	追加	\exists M>0\,\forall x\in\left(0,1\right)\left(\frac{x}{1+x}\le M\right)	真	手で決めた答え
+127	追加	\forall n\in\mathbb N\,\exists m\in\mathbb N\left(m>n\right)	真	手で決めた答え
+128	追加	\exists m\in\mathbb N\,\forall n\in\mathbb N\left(m\ge n\right)	偽	手で決めた答え
+129	追加	\exists m\in\mathbb N\,\forall n\in\mathbb N\left(m\le n\right)	真	手で決めた答え
+130	追加	\forall x\in\mathbb R\,\exists n\in\mathbb N\left(n>x\right)	真	手で決めた答え
+131	追加	\forall\varepsilon>0\,\exists n\in\mathbb N\left(\frac{1}{n}<\varepsilon\right)	真	手で決めた答え
+132	追加	\forall\varepsilon>0\,\exists\delta>0\,\forall x\in\left[0,1\right]\,\forall y\in\left[0,1\right]\left(\left|x-y\right|<\delta\Rightarrow\left|\sqrt{x}-\sqrt{y}\right|<\varepsilon\right)	真	手で決めた答え
+133	追加	\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\left(\left|\sqrt{n+1}-\sqrt{n}\right|<\varepsilon\right)	真	手で決めた答え
+134	追加	\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\left(\left|\frac{n}{n+1}-1\right|\le\varepsilon\right)	真	手で決めた答え
+135	追加	\forall\varepsilon\ge0\,\exists\delta>0\,\forall x\in\mathbb R\left(\left|x\right|<\delta\Rightarrow\left|x\right|\le\varepsilon\right)	偽	手で決めた答え
+136	追加	\forall a\in\mathbb R\,\forall b\in\mathbb R\left(a<b\Rightarrow\exists q\in\mathbb Q\left(a<q\land q<b\right)\right)	真	手で決めた答え
+137	追加	\forall a\in\mathbb R\,\forall b\in\mathbb R\left(a<b\Rightarrow\exists n\in\mathbb Z\left(a<n\land n<b\right)\right)	偽	手で決めた答え
+138	追加	\forall x\in\mathbb R\left(\left(\forall\varepsilon>0\left(\left|x\right|<\varepsilon\right)\right)\Rightarrow x=0\right)	真	手で決めた答え
+139	追加	\forall x\in\mathbb R\,\exists\varepsilon>0\left(\left|x\right|<\varepsilon\right)	真	手で決めた答え
+140	追加	\forall x\in\mathbb R\left(\left\lfloor x\right\rfloor\le x\right)	真	手で決めた答え
