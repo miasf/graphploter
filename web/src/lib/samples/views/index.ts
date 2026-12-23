@@ -40,11 +40,24 @@ import { SAMPLES as SUBSPACES } from './subspaces.ts'
 import { SAMPLES as SURFACE_GEOMETRY } from './surfaceGeometry.ts'
 import { SAMPLES as CONVEXITY } from './convexity.ts'
 import { SAMPLES as TIME_FREQUENCY } from './timeFrequency.ts'
+import { SAMPLES as VALUE_LOGIC } from './valueLogic.ts'
+import { SAMPLES as ALGEBRA } from './algebra.ts'
+import { SAMPLES as CUBE } from './cube.ts'
+import { SAMPLES as WALSH } from './walsh.ts'
+import { SAMPLES as ORDER } from './order.ts'
+import { SAMPLES as SET_ALGEBRA } from './setAlgebra.ts'
+import { SAMPLES as FUZZY } from './fuzzy.ts'
+import { SAMPLES as TRANSITIONS } from './transitions.ts'
+import { SAMPLES as WAVEFORM } from './waveform.ts'
+import { SAMPLES as MODAL } from './modal.ts'
+import { SAMPLES as EDGE_BITS } from './edgeBits.ts'
 
 /** 欄の題名（SAMPLE_GROUPS の title）→ 足すサンプル */
 export type ViewSamples = Record<string, Sample[]>
 
-const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, STATES, SIGNAL, SOUND, FRAME, CELLS, FAMILY, GRID, FIGURE, QUOTIENT, CURVE_ENDS, PARTITION, CHOICE, DARBOUX, RIEMANN, INTEGRALS, MEASURE, NETLIMIT, SET_FAMILY, PLANE, EVOLVE2, SET_MATH, LINE_TOPOLOGY, LOG_AXES, IMAGE_PANE, COMPLEX_SETS, SET_OF_SETS, SET_LIMITS, SPREAD, NEIGHBORHOOD, SUBSPACES, SURFACE_GEOMETRY, CONVEXITY, TIME_FREQUENCY]
+const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, STATES, SIGNAL, SOUND, FRAME, CELLS, FAMILY, GRID, FIGURE, QUOTIENT, CURVE_ENDS, PARTITION, CHOICE, DARBOUX, RIEMANN, INTEGRALS, MEASURE, NETLIMIT, SET_FAMILY, PLANE, EVOLVE2, SET_MATH, LINE_TOPOLOGY, LOG_AXES, IMAGE_PANE, COMPLEX_SETS, SET_OF_SETS, SET_LIMITS, SPREAD, NEIGHBORHOOD, SUBSPACES, SURFACE_GEOMETRY, CONVEXITY, TIME_FREQUENCY,
+  // ブール代数とその拡張（文書 32）
+  VALUE_LOGIC, ALGEBRA, CUBE, WALSH, ORDER, SET_ALGEBRA, FUZZY, TRANSITIONS, WAVEFORM, MODAL, EDGE_BITS]
 
 /** 今の欄の終わりに、機能のサンプルを足した欄の並び */
 export function withViewSamples(groups: SampleGroup[]): SampleGroup[] {

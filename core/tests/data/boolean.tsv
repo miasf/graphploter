@@ -1,0 +1,99 @@
+# 文書 32（docs/plan-boolean-algebra.md）の目標の対の表。短い名前の行と、教科書の定義を書いた行が、同じ答え・同じ絵になること
+# 1 行 = 番号 <TAB> ステップ <TAB> 短い行（LaTeX。;; でつなぐ。最後が見る行）<TAB> 定義の行 <TAB> 答え <TAB> 今の状態（通る・まだ）<TAB> 理由
+# 答え: 数（1/4・0.2）・真・偽・値なし（誤りか、値の無い数）・点 (0,1) (1,0)（塗った点の全部）・絵（両方が同じ絵で、空でない）
+# 自分のステップの行は、書き方が合わなければ直してよい（答えと理由は変えない）。通ったら「通る」にし、web で BOOLEAN_WRITE=1 npm test -- booleanTable を流して boolean.txt を作り直す
+# 真理値表の数 Σ 2^(4a+2b+c) g(a,b,c) は、値が 1 の点の番号（000 が 0、111 が 7）の 2 のべきの和
+1	BA1	1\land0	\min(1,0)	0	まだ	かつ
+2	BA1	0\lor1	\max(0,1)	1	まだ	または
+3	BA1	1\oplus1	\operatorname{mod}(1+1,2)	0	まだ	排他的論理和
+4	BA1	\lnot1	1-1	0	まだ	否定
+5	BA1	0.3\land0.8	\left(0.3\land\lnot0.2\right)\lor0	値なし	まだ	0 と 1 のほかは値なし（D1）
+6	BA1	2\oplus1	\left(2\land\lnot1\right)\lor\left(\lnot2\land1\right)	値なし	まだ	2 は 0・1 でない（mod(2+1,2) = 1 とは違う）
+7	BA1	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=f(x,y,z);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	g(x,y,z)=\max(\min(x,1-y),z);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	186	まだ	f の値は 0,1,0,1,1,1,0,1
+8	BA1	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=\frac{\partial f}{\partial x};;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=f(0,y,z)\oplus f(1,y,z);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	17	まだ	y = z = 0 の 2 点だけで 1
+9	BA1	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=D_xf;;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=f(x,y,z)\oplus f(x\oplus1,y,z);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	17	まだ	同じ微分を、x を反転する形で
+10	BA1	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=\frac{\partial f}{\partial z};;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=f(x,y,0)\oplus f(x,y,1);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	207	まだ	¬x ∨ y
+11	BA1	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=D_xD_yf;;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=f(0,0,z)\oplus f(0,1,z)\oplus f(1,0,z)\oplus f(1,1,z);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	85	まだ	¬z
+12	BA1	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=\frac{\partial^2f}{\partial x\partial y};;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	g(x,y,z)=\lnot z;;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	85	まだ	¬z
+13	BA1	f(x,y)=xy;;g(x,y)=\frac{\partial f}{\partial x};;g(3,5)	g(x,y)=y;;g(3,5)	5	まだ	積で書いた関数はふつうの微分のまま（D3）
+14	BA1	g(x,y)=x\oplus y;;\sum_{(a,b)\in\{0,1\}^2}2^{2a+b}g(a,b)	g(x,y)=(x\land\lnot y)\lor(\lnot x\land y);;\sum_{(a,b)\in\{0,1\}^2}2^{2a+b}g(a,b)	6	まだ	0, 1, 1, 0
+15	BA1	g(x,y)=x\Rightarrow y;;\sum_{(a,b)\in\{0,1\}^2}2^{2a+b}g(a,b)	g(x,y)=\lnot x\lor y;;\sum_{(a,b)\in\{0,1\}^2}2^{2a+b}g(a,b)	11	まだ	(1,0) だけ 0
+16	BA1	x\oplus y=1	\{(x,y)\in\{0,1\}^2\mid x+y=1\}	点 (0,1) (1,0)	まだ	0・1 の 4 点のうち 2 点
+17	BA1	x\land y=1	\{(x,y)\in\{0,1\}^2\mid xy=1\}	点 (1,1)	まだ	
+18	BA1	\{x\in\{0,1\}\mid x\lor0=1\}	\{x\in\{0,1\}\mid\max(x,0)=1\}	点 (1,0)	まだ	x ∨ y = b の y = 0, b = 1
+19	BA1	\{x\in\{0,1\}\mid x\lor1=1\}	\{x\in\{0,1\}\mid\max(x,1)=1\}	点 (0,0) (1,0)	まだ	y = 1, b = 1 では何でもよい
+20	BA1	\#\{x\in\{0,1\}\mid x\lor1=0\}	\#\{x\in\{0,1\}\mid\max(x,1)=0\}	0	まだ	y = 1, b = 0 は解なし
+21	BA1	\forall x,y\in\{0,1\}\left(\lnot(x\land y)=\lnot x\lor\lnot y\right)	\forall x,y\in\{0,1\}\left(1-\min(x,y)=\max(1-x,1-y)\right)	真	まだ	ド・モルガン
+22	BA1	\forall x,y\in\{0,1\}\left(x\oplus y=x\lor y\right)	\forall x,y\in\{0,1\}\left(\operatorname{mod}(x+y,2)=\max(x,y)\right)	偽	まだ	x = y = 1
+23	BA1	\forall x,y\in\{0,1\}\left(x\land y=x\right)	\forall x,y\in\{0,1\}\left(xy=x\right)	偽	まだ	x = 1, y = 0。(x ∧ y) = x と読む（D2）
+24	BA1	\#\{(x,y,z)\in\{0,1\}^3\mid x+y+z\ge2\}	\sum_{(x,y,z)\in\{0,1\}^3}\left((x\land y)\lor(y\land z)\lor(z\land x)\right)	4	まだ	多数決が 1 の点
+25	BA1	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\#\{(x,y,z)\in\{0,1\}^3\mid f(x,y,z)\ne f(1-x,y,z)\}	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\#\{(x,y,z)\in\{0,1\}^3\mid f(x,y,z)\ne f(x\oplus1,y,z)\}	1/4	まだ	x の影響度
+26	BA1	D=\{1,2,3,4,6,12\};;\max\{z\in D\mid\gcd(4,z)\mid2\}	D=\{1,2,3,4,6,12\};;\sup\{z\in D\mid\gcd(4,z)\mid2\}	6	まだ	1, 2, 3, 6 の最大
+27	BA1	\max\{t\in[0,1]\mid\max(0,0.8+t-1)\le0.3\}	\sup\{t\in[0,1]\mid\max(0,0.8+t-1)\le0.3\}	1/2	まだ	端 1/2 は入る
+28	BA1	\max\{t\in\mathbb R\mid0\le t<1\}	\min\{t\in\mathbb R\mid0<t\le1\}	値なし	まだ	上限 1 は入らないので、最大の元は無い（下限 0 も）
+29	BA1	\bigoplus_{k=1}^{3}k	\bigoplus_{k=1}^{3}(1+1)	値なし	まだ	2 は 0・1 でない
+30	BA1	\bigoplus_{k=1}^{3}\operatorname{mod}(k,2)	\operatorname{mod}\left(\sum_{k=1}^{3}\operatorname{mod}(k,2),2\right)	0	まだ	1 ⊕ 0 ⊕ 1
+31	BA1	\forall x,y\in\{0,1\}\left(\left(x\Rightarrow y\right)=\left(y\Rightarrow x\right)\right)	\forall x,y\in\{0,1\}\left(\max(1-x,y)=\max(1-y,x)\right)	偽	まだ	x = 1, y = 0
+32	BA1	\lnot2	2\oplus1	値なし	まだ	1 − 2 = −1 にしない
+33	BA2	B=\left(\{0,1\},\land,\lor,\lnot,0,1\right);;B\models x\lor\lnot x	\forall x\in\{0,1\}\left(x\lor\lnot x=1\right)	真	まだ	2 値
+34	BA2	K=\left(\left\{0,\frac12,1\right\},\min,\max,x\mapsto1-x,0,1;\{1\}\right);;K\models x\lor\lnot x	\forall x\in\left\{0,\frac12,1\right\}\left(\max(x,1-x)\in\{1\}\right)	偽	まだ	反例 x = 1/2
+35	BA2	K=\left(\left\{0,\frac12,1\right\},\min,\max,x\mapsto1-x,0,1;\left\{\frac12,1\right\}\right);;K\models x\lor\lnot x	\forall x\in\left\{0,\frac12,1\right\}\left(\max(x,1-x)\in\left\{\frac12,1\right\}\right)	真	まだ	3 個の全部
+36	BA2	K=\left(\left\{0,\frac12,1\right\},\min,\max,x\mapsto1-x,0,1;\{1\}\right);;x\land\lnot x\models_Ky	\forall x,y\in\left\{0,\frac12,1\right\}\left(\min(x,1-x)\in\{1\}\Rightarrow y\in\{1\}\right)	真	まだ	前提が満たされない
+37	BA2	K=\left(\left\{0,\frac12,1\right\},\min,\max,x\mapsto1-x,0,1;\left\{\frac12,1\right\}\right);;x\land\lnot x\models_Ky	\forall x,y\in\left\{0,\frac12,1\right\}\left(\min(x,1-x)\in\left\{\frac12,1\right\}\Rightarrow y\in\left\{\frac12,1\right\}\right)	偽	まだ	x = 1/2, y = 0
+38	BA2	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;K\models x\lor\lnot x=1	D=\{1,2,3,5,6,10,15,30\};;\forall x\in D\left(\operatorname{lcm}\left(x,\frac{30}{x}\right)=30\right)	真	まだ	8 個の全部
+39	BA2	D=\{1,2,3,4,6,9,12,18,36\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{36}{x},1,36\right);;K\models x\lor\lnot x=1	D=\{1,2,3,4,6,9,12,18,36\};;\forall x\in D\left(\operatorname{lcm}\left(x,\frac{36}{x}\right)=36\right)	偽	まだ	反例 2（ほかに 3, 6, 12, 18）
+40	BA2	L=\left([0,1],\min,\max,x\mapsto1-x,0,1\right);;L\models x\lor\lnot x=1	\forall x\in[0,1]\left(\max(x,1-x)=1\right)	偽	まだ	x = 1/2
+41	BA2	L=\left([0,1],\min,\max,x\mapsto1-x,0,1\right);;L\models x\land(y\lor z)=(x\land y)\lor(x\land z)	\forall x,y,z\in[0,1]\left(\min(x,\max(y,z))=\max(\min(x,y),\min(x,z))\right)	真	まだ	min と max は分配する
+42	BA2	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;6\land_K10	\gcd(6,10)	2	まだ	
+43	BA2	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;2\le_K6	\gcd(2,6)=2	真	まだ	2 は 6 を割り切る
+44	BA2	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;6\le_K10	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;6\land_K10=6	偽	まだ	gcd(6, 10) = 2
+45	BA2	L=\left([0,1],\min,\max,x\mapsto1-x,0,1\right);;0.3\land_L0.8	\min(0.3,0.8)	0.3	まだ	
+46	BA2	x\star y=\max(0,x+y-1);;0.6\star0.6	\max(0,0.6+0.6-1)	0.2	まだ	演算の定義の行
+47	BA3	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{Inf}_x(f)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\#\{v\in\{0,1\}^3\mid f(v)\ne f(v\oplus e_1)\}	1/4	まだ	
+48	BA3	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{Inf}_z(f)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\#\{v\in\{0,1\}^3\mid f(v)\ne f(v\oplus e_3)\}	3/4	まだ	
+49	BA3	m(x,y,z)=\left(x\land y\right)\lor\left(y\land z\right)\lor\left(z\land x\right);;\operatorname{Inf}_y(m)	m(x,y,z)=\left(x\land y\right)\lor\left(y\land z\right)\lor\left(z\land x\right);;2^{-3}\#\{v\in\{0,1\}^3\mid m(v)\ne m(v\oplus e_2)\}	1/2	まだ	多数決は 12 本の辺のうち 6 本
+50	BA3	g(x,y,z)=\operatorname{maj}(x,y,z);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	g(x,y,z)=\left(x\land y\right)\lor\left(y\land z\right)\lor\left(z\land x\right);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	232	まだ	011, 101, 110, 111
+51	BA3	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;g(x,y,z)=\operatorname{anf}(f);;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	g(x,y,z)=x\oplus z\oplus xy\oplus xz\oplus xyz;;\sum_{(a,b,c)\in\{0,1\}^3}2^{4a+2b+c}g(a,b,c)	186	まだ	代数標準形も同じ関数
+52	BA3	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{cube}(f)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\{(x,y,z)\in\{0,1\}^3\mid f(x,y,z)=1\}	絵	まだ	立方体の塗った頂点
+53	BA3	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{Inf}_x(f)=\frac12	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\#\{v\in\{0,1\}^3\mid f(v)\ne f(v\oplus e_1)\}=\frac12	偽	まだ	1/4
+54	BA3	f(x,y)=xy\oplus x;;\operatorname{Inf}_x(f)	f(x,y)=xy\oplus x;;2^{-2}\#\{v\in\{0,1\}^2\mid f(v)\ne f(v\oplus e_1)\}	1/2	まだ	y = 0 のときだけ変わる
+55	BA4	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{walsh}(f)(0,0,0)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\sum_{v\in\{0,1\}^3}(-1)^{f(v)+0}	-1/4	まだ	
+56	BA4	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{walsh}(f)(0,0,1)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\sum_{v\in\{0,1\}^3}(-1)^{f(v)+v_3}	3/4	まだ	
+57	BA4	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{walsh}(f)(1,1,1)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\sum_{v\in\{0,1\}^3}(-1)^{f(v)+v_1+v_2+v_3}	1/4	まだ	
+58	BA4	f(x,y)=x\lor y;;g(x,y)=\operatorname{mle}(f);;g\left(\frac12,\frac12\right)	f(x,y)=x\lor y;;g(x,y)=\sum_{b\in\{0,1\}^2}f(b)x^{b_1}(1-x)^{1-b_1}y^{b_2}(1-y)^{1-b_2};;g\left(\frac12,\frac12\right)	3/4	まだ	x + y − xy
+59	BA4	f(x,y)=x\oplus y;;z=\operatorname{mle}(f)	z=x+y-2xy	絵	まだ	同じ曲面
+60	BA4	f(x)=x\land x;;g(x)=\operatorname{mle}(f);;g(0.3)=0.09	0.3=0.3^2	偽	まだ	x ∧ x の拡張は x（x² ではない）
+61	BA4	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{Stab}_{\frac12}(f)	\frac{59}{128}	59/128	まだ	
+62	BA5	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;6\Rightarrow_K10	D=\{1,2,3,5,6,10,15,30\};;\max\{z\in D\mid\gcd(6,z)\mid10\}	10	まだ	
+63	BA5	D=\{1,2,3,4,6,9,12,18,36\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{36}{x},1,36\right);;6\Rightarrow_K2	D=\{1,2,3,4,6,9,12,18,36\};;\max\{z\in D\mid\gcd(6,z)\mid2\}	4	まだ	lcm(36/6, 2) = 6 とは違う
+64	BA5	D=\{1,2,3,4,6,9,12,18,36\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{36}{x},1,36\right);;\left(6\Rightarrow_K2\right)=\left(\lnot_K6\lor_K2\right)	4=\operatorname{lcm}(6,2)	偽	まだ	ブール代数でないので 2 つの式が違う
+65	BA5	D=\{1,2,3,4,6,9,12,18,36\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{36}{x},1,36\right);;6\Rightarrow_K1	D=\{1,2,3,4,6,9,12,18,36\};;\max\{z\in D\mid\gcd(6,z)=1\}	1	まだ	擬補元
+66	BA5	D=\{1,2,3,4,6,12\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{12}{x},1,12\right);;\forall a,b,c\in K\left(a\land_K(b\lor_Kc)=(a\land_Kb)\lor_K(a\land_Kc)\right)	D=\{1,2,3,4,6,12\};;\forall a,b,c\in D\left(\gcd(a,\operatorname{lcm}(b,c))=\operatorname{lcm}(\gcd(a,b),\gcd(a,c))\right)	真	まだ	約数の束は分配する
+67	BA5	D=\{1,2,3,4,6,12\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{12}{x},1,12\right);;\forall a\in K\,\exists b\in K\left(a\land_Kb=1\land a\lor_Kb=12\right)	D=\{1,2,3,4,6,12\};;\forall a\in D\,\exists b\in D\left(\gcd(a,b)=1\land\operatorname{lcm}(a,b)=12\right)	偽	まだ	2 と 6 に補元が無い
+68	BA5	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;\#\operatorname{atoms}(K)	D=\{1,2,3,5,6,10,15,30\};;\#\{a\in D\mid\#\{z\in D\mid z\mid a\}=2\}	3	まだ	2, 3, 5
+69	BA6	A=\{1,2\};;B=\{2,3\};;A\triangle B	A=\{1,2\};;B=\{2,3\};;(A\setminus B)\cup(B\setminus A)	点 (1,0) (3,0)	通る	環の和
+70	BA6	A=\{1,2\};;B=\{2,3\};;A\triangle B=A\cup B	A=\{1,2\};;B=\{2,3\};;(A\setminus B)\cup(B\setminus A)=\{1,2,3\}	偽	まだ	2 は入らない
+71	BA6	K=\left(\mathcal P(\{1,2,3\}),\cap,\cup,{}^c,\varnothing,\{1,2,3\}\right);;\#\operatorname{ideals}(K)	2^3	8	まだ	元ごとに 1 つ
+72	BA6	K=\left(\mathcal P(\{1,2,3\}),\cap,\cup,{}^c,\varnothing,\{1,2,3\}\right);;\#\operatorname{ultrafilters}(K)	\#\{1,2,3\}	3	まだ	原子ごとに 1 つ
+73	BA6	h(S)=S\cap\{1,2\};;\forall A,B\in\mathcal P(\{1,2,3\})\left(h(A\cup B)=h(A)\cup h(B)\right)	\forall A,B\in\mathcal P(\{1,2,3\})\left((A\cup B)\cap\{1,2\}=(A\cap\{1,2\})\cup(B\cap\{1,2\})\right)	真	まだ	準同型
+74	BA6	h(S)=S\cup\{3\};;h(\varnothing)=\varnothing	\varnothing\cup\{3\}=\varnothing	偽	まだ	0 を 0 に写さない
+75	BA7	\operatorname{luk}(0.6,0.6)	\max(0,0.6+0.6-1)	0.2	まだ	
+76	BA7	z=\operatorname{luk}(x,y)	z=\max(0,x+y-1)	絵	まだ	同じ曲面
+77	BA7	T(x,y)=\max(0,x+y-1);;S=T^*;;S(0.3,0.4)	T(x,y)=\max(0,x+y-1);;S(x,y)=1-T(1-x,1-y);;S(0.3,0.4)	0.7	まだ	双対は min(1, x+y)
+78	BA7	T(x,y)=\max(0,x+y-1);;0.8\Rightarrow_T0.3	T(x,y)=\max(0,x+y-1);;\max\{z\in[0,1]\mid T(0.8,z)\le0.3\}	0.5	まだ	
+79	BA7	T(x,y)=\max(0,x+y-1);;C=\left\{0,\frac14,\frac12,\frac34,1\right\};;\forall a,b,c\in C\left(T(a,b)\le c\Leftrightarrow b\le\min(1,1-a+c)\right)	C=\left\{0,\frac14,\frac12,\frac34,1\right\};;\forall a,b,c\in C\left(\max(0,a+b-1)\le c\Leftrightarrow b\le\min(1,1-a+c)\right)	真	通る	125 組の全部
+80	BA7	T(x,y)=\max(0,x+y-1);;\forall x\in[0,1]\left(T(x,x)=x\right)	\forall x\in[0,1]\left(\max(0,2x-1)=x\right)	偽	通る	べき等でない（x = 1/2）
+81	BA7	S(x,y)=x+y-xy;;\forall x\in[0,1]\left(S(x,1-x)=1\right)	\forall x\in[0,1]\left(1-x(1-x)=1\right)	偽	通る	補元が成り立たない（x = 1/2 で 3/4）
+82	BA7	\operatorname{luk}(0.6,0.6)=0.36	\max(0,0.6+0.6-1)=0.6\cdot0.6	偽	まだ	積とは違う
+83	BA8	x_{n+1}=x_n\oplus1;;x_0=0;;x_5	a_{n+1}=\operatorname{mod}(a_n+1,2);;a_0=0;;a_5	1	まだ	1 段ごとに反転
+84	BA8	G(x,y)=(x\oplus y,x);;\operatorname{transitions}(G)	(x,y)\mapsto(x\oplus y,x)	絵	まだ	00 は固定点、ほかは 3 周期
+85	BA8	G(x,y)=(x\oplus y,x);;G(G(G(1,0)))	G(x,y)=(\operatorname{mod}(x+y,2),x);;G(G(G(1,0)))	点 (1,0)	まだ	3 周期
+86	BA8	g(x,y)=x\land y;;h(x,y)=x\lor y;;\forall a,b,c,d\in\{0,1\}\left(g(a,b)=g(c,d)\land h(a,b)=h(c,d)\Rightarrow a=c\right)	\min(0,1)=\min(1,0)\land\max(0,1)=\max(1,0)\land0=1	偽	まだ	01 と 10 が同じ先へ行くので可逆でない
+87	BA9	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{bdd}(f,x,y,z)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{bdd}\left((\lnot x\land f(0,y,z))\lor(x\land f(1,y,z)),x,y,z\right)	絵	まだ	節は 3 個
+88	BA9	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\forall x,y,z\in\{0,1\}\left(f(x,y,z)=(\lnot x\land f(0,y,z))\lor(x\land f(1,y,z))\right)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\forall x,y,z\in\{0,1\}\left(f(x,y,z)=(1-x)f(0,y,z)+xf(1,y,z)\right)	真	まだ	1 段ずつ開く式
+89	BA10	R=\{(0,1),(1,2),(2,0),(2,3)\};;W=\{0,1,2,3\};;P=\{2,3\};;\Diamond_RP	R=\{(0,1),(1,2),(2,0),(2,3)\};;W=\{0,1,2,3\};;P=\{2,3\};;\{x\in W\mid\exists y\in P\left((x,y)\in R\right)\}	点 (1,0) (2,0)	まだ	
+90	BA10	R=\{(0,1),(1,2),(2,0),(2,3)\};;W=\{0,1,2,3\};;P=\{2,3\};;\Box_RP	R=\{(0,1),(1,2),(2,0),(2,3)\};;W=\{0,1,2,3\};;P=\{2,3\};;\{x\in W\mid\forall y\in W\left((x,y)\in R\Rightarrow y\in P\right)\}	点 (1,0) (3,0)	まだ	3 は行き先が無いので入る
+91	BA10	U=(-1,0)\cup(0,1);;\operatorname{int}(\mathbb R\setminus\operatorname{int}(\mathbb R\setminus U))=U	U=(-1,0)\cup(0,1);;(-1,1)=U	偽	まだ	穴 0 が埋まる
+92	BA11	f(x,y)=x\oplus y;;\operatorname{entropy}(f)	-2\cdot\frac12\log_2\frac12	1	まだ	
+93	BA11	f(x,y)=x\land y;;\operatorname{entropy}(f)	-\frac14\log_2\frac14-\frac34\log_2\frac34	0.811278	まだ	
+94	BA11	p(i,j)=\operatorname{mod}(ij+i,2);;\forall i,j\in\{0,1,2,3\}\left(p(i,j)\oplus p(i+1,j)\oplus p(i+1,j)\oplus p(i+1,j+1)\oplus p(i+1,j+1)\oplus p(i,j+1)\oplus p(i,j+1)\oplus p(i,j)=0\right)	p(i,j)=\operatorname{mod}(ij+i,2);;\forall i,j\in\{0,1,2,3\}\left(\operatorname{mod}(2p(i,j)+2p(i+1,j)+2p(i+1,j+1)+2p(i,j+1),2)=0\right)	真	まだ	頂点から作った辺の XOR は、閉じた道で 0
