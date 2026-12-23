@@ -35,15 +35,16 @@ export const SAMPLES: ViewSamples = {
   ],
   '確率・統計・情報': [
     {
-      label: '前の値をどれだけ覚えているか — 乱数に、前の値の b 倍を足していく列。点の棒は k だけずらした自分との似かた（自己相関）で、b のべき b^k（曲線）に沿って消える。b を 0 にすると、k = 1 から先は細い線（関係の無い乱数ならほぼ収まる幅）の中に入る',
+      label: '前の値をどれだけ覚えているか — 乱数に、前の値の b 倍を足していく列。縦の棒は k だけずらした自分との似かた（自己相関）で、曲線 b^x に沿って消える。b を 0 にすると、k = 1 から先はほとんど、細い線の間（関係の無い乱数ならほぼ収まる幅）に入る',
       flat: true,
-      view: { dims: 3, half: 5, xy: [-0.5, 16, -4, 4] },
+      view: { dims: 3, half: 5, xy: [-0.5, 10, -3, 3] },
       items: [
-        { latex: 'b=0.8', param: 'b', options: slider(-0.95, 0.95, 0.05) },
+        { latex: 'b=0.8', param: 'b', options: slider(0, 0.95, 0.05) },
         { latex: String.raw`X_n\sim N\left(0,\frac{1}{4}\right)`, options: { visible: false } },
         { latex: String.raw`a_0=0`, options: { visible: false } },
-        { latex: String.raw`a_{n+1}=ba_n+X_{n+1}`, options: { color: '#2d70b3', view: { tfAcf: true, tfDraw: true, tfN: 2000, tfLag: 16, spread: false, copies: 1 } } },
-        { latex: String.raw`y=\left|b\right|^x`, options: { color: '#c74440' } },
+        { latex: String.raw`a_{n+1}=ba_n+X_{n+1}`, options: { visible: false } },
+        { latex: String.raw`c_n=a_n`, options: { color: '#2d70b3', view: { tfAcf: true, tfDraw: true, tfN: 1000, tfLag: 12 } } },
+        { latex: String.raw`y=b^x`, options: { color: '#388c46' } },
       ],
     },
   ],

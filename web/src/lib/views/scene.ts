@@ -47,6 +47,8 @@ export interface SceneCells {
   range?: [number, number] | null
   /** たたいた所の横・縦の座標を書き込む設定（item.view）の鍵 */
   pick?: [string, string] | null
+  /** マスの札の、値の後ろに付ける字（「 dB」） */
+  unit?: string
   /** マスが大きく見えるとき、値を数で書くか */
   numbers: boolean
   /** 数の代わりに書く短い字（空か、マスの数。下の行から） */

@@ -218,7 +218,10 @@ impl Wavelet {
     pub const EDGE: f64 = std::f64::consts::SQRT_2;
 
     /// 波の値が 0 とみてよくなる所（真ん中から尺度の何倍か）
-    const REACH: f64 = 6.5;
+    const REACH: f64 = 6.0;
+
+    /// 尺度 1 の応えに足りる標本の間隔（周波数 $0.4/dt$ までが元のまま残る。[`halved`]）
+    const FINE: f64 = 0.19;
 
     /// 高さをそろえる前のフーリエ変換
     fn raw(self, w: f64) -> f64 {
@@ -252,23 +255,11 @@ impl Wavelet {
         }
     }
 
-    /// 尺度 1 の波の値（実部, 虚部。高さをそろえる前）
-    fn pair(self, t: f64) -> [f64; 2] {
-        let e = (-0.5 * t * t).exp();
-        match self {
-            Wavelet::Morlet(w0) => {
-                let (s, c) = (w0 * t).sin_cos();
-                [(c - (-0.5 * w0 * w0).exp()) * e, s * e]
-            }
-            Wavelet::Mexican => [(1.0 - t * t) * e, 0.0],
-        }
-    }
-
     /// 応えが 0 とみてよくなる角周波数の範囲（尺度 1）
     pub fn band(self) -> [f64; 2] {
         match self {
-            Wavelet::Morlet(w0) => [(w0 - 7.0).max(0.0), w0 + 7.0],
-            Wavelet::Mexican => [-8.0, 8.0],
+            Wavelet::Morlet(w0) => [(w0 - 5.0).max(0.0), w0 + 5.0],
+            Wavelet::Mexican => [-6.0, 6.0],
         }
     }
 
@@ -293,90 +284,108 @@ impl Wavelet {
     }
 }
 
-/// 尺度ごとの行を作る道具。波が短い（標本が少ない）尺度は、時刻ごとにそのまま足す。長い尺度は、信号のフーリエ変換
-/// （初めて要るときに 1 回だけ作って覚える）に波のフーリエ変換を掛けて戻す
+/// 尺度ごとの行を作る道具。信号を半分ずつ粗くした列（[`halved`]）を覚えておき、尺度に合う細かさの列で、波の値を掛けて足す。
+/// どの尺度でも 1 つの時刻に 70〜140 個の和なので、尺度の範囲がどれだけ広くても重くならない
 #[derive(Debug, Clone)]
 pub struct Cwt {
-    signal: Signal,
-    /// 変換の長さ
-    n: usize,
-    spectrum: std::cell::OnceCell<Vec<[f64; 2]>>,
+    /// 細かい順
+    levels: Vec<Signal>,
+}
+
+/// 粗くするときの重みの片側の長さ
+const TAPS: usize = 31;
+
+/// 標本の間隔を 2 倍にした列。間に入らない高い周波数は、先に消しておく（周波数 $0.2/dt$ までは変えず、$0.3/dt$ から上を消す）。
+/// 端の外は 0 として、にじんだ分も両側に残す
+fn halved(s: &Signal) -> Signal {
+    // カイザー窓を掛けた sin(πk/2)/(πk)。偶数番目は真ん中のほか 0
+    let bessel = |x: f64| (1..40).fold((1.0, 1.0), |(sum, term), k| { let t: f64 = term * (0.5 * x / f64::from(k)).powi(2); (sum + t, t) }).0;
+    let beta = 8.0;
+    let mut weights: Vec<f64> = (0..=TAPS)
+        .map(|k| {
+            let u = k as f64 / (TAPS + 1) as f64;
+            let sinc = if k == 0 { 0.5 } else { (0.5 * PI * k as f64).sin() / (PI * k as f64) };
+            sinc * bessel(beta * (1.0 - u * u).sqrt()) / bessel(beta)
+        })
+        .collect();
+    let total = weights[0] + 2.0 * weights[1..].iter().sum::<f64>();
+    weights.iter_mut().for_each(|w| *w /= total);
+    let v = &s.values;
+    let reach = TAPS.div_ceil(2);
+    let get = |k: i64| usize::try_from(k).ok().and_then(|k| v.get(k)).copied().unwrap_or([0.0; 2]);
+    let one = |j: usize| {
+        let c = 2 * (j as i64 - reach as i64);
+        let mut sum = get(c).map(|x| x * weights[0]);
+        for k in (1..=TAPS).step_by(2) {
+            let (a, b) = (get(c - k as i64), get(c + k as i64));
+            sum[0] += weights[k] * (a[0] + b[0]);
+            sum[1] += weights[k] * (a[1] + b[1]);
+        }
+        sum
+    };
+    Signal { t0: s.t0 - (2 * reach) as f64 * s.dt, dt: 2.0 * s.dt, values: (0..v.len().div_ceil(2) + 2 * reach).map(one).collect(), real: s.real }
 }
 
 impl Cwt {
-    /// 使ういちばん大きい尺度 `most`（変換が輪につながって反対の端が混ざらないように、後ろに 0 を足す長さを決める）
+    /// 使ういちばん大きい尺度 `most`（どこまで粗い列を作っておくか）
     pub fn new(s: &Signal, most: f64) -> Cwt {
-        let extra = (7.0 * most / s.dt).ceil() as usize;
-        Cwt { signal: s.clone(), n: (s.values.len() + extra).max(2).next_power_of_two(), spectrum: Default::default() }
-    }
-
-    fn spectrum(&self) -> &[[f64; 2]] {
-        self.spectrum.get_or_init(|| {
-            let mut x = self.signal.values.clone();
-            x.resize(self.n, [0.0; 2]);
-            Fft::new(self.n).run(&mut x, false);
-            x
-        })
-    }
-
-    /// 時刻ごとに、波の値を掛けてそのまま足す（時刻は、いちばん近い標本の時刻に丸める）
-    fn direct(&self, w: Wavelet, s: f64, times: &[f64], scale: f64) -> Vec<f64> {
-        let Signal { t0, dt, values, .. } = &self.signal;
-        let half = (Wavelet::REACH * s / dt).ceil() as i64;
-        let unit = scale * dt / s / (TAU.sqrt() * w.raw(w.peak()));
-        let wave: Vec<[f64; 2]> = (-half..=half).map(|k| w.pair(k as f64 * dt / s)).map(|v| [v[0] * unit, v[1] * unit]).collect();
-        times
-            .iter()
-            .map(|t| {
-                let from = ((t - t0) / dt).round() as i64 - half;
-                let skip = (-from).clamp(0, wave.len() as i64) as usize;
-                let at = usize::try_from(from.max(0)).unwrap_or(usize::MAX).min(values.len());
-                let sum = wave[skip..].iter().zip(&values[at..]).fold([0.0; 2], |a, (p, v)| {
-                    // 共役を掛ける
-                    [a[0] + p[0] * v[0] + p[1] * v[1], a[1] + p[0] * v[1] - p[1] * v[0]]
-                });
-                sum[0].hypot(sum[1])
-            })
-            .collect()
+        let mut levels = vec![s.clone()];
+        while levels[levels.len() - 1].dt * 2.0 <= Wavelet::FINE * most && levels.len() < 64 {
+            levels.push(halved(&levels[levels.len() - 1]));
+        }
+        Cwt { levels }
     }
 
     /// 尺度 `s` の、時刻ごとの大きさ $\left|\frac1s\int f(u)\,\overline{\psi}\!\left(\frac{u-t}{s}\right)du\right|$
     /// （$A\sin(2\pi\nu t)$ が、いちばん強く応える尺度で $A$ になる倍率。メキシカンハットは波の値のまま揺れ、その山が $A$）
     pub fn row(&self, w: Wavelet, s: f64, times: &[f64]) -> Vec<f64> {
-        let (n, t0, dt) = (self.n, self.signal.t0, self.signal.dt);
-        let unit = TAU / (n as f64 * dt);
-        let half = n as i64 / 2;
-        let [lo, hi] = w.band().map(|b| b / (s * unit));
-        let (first, last) = ((lo.ceil().max(-half as f64)) as i64, (hi.floor().min(half as f64)) as i64);
-        if first > last {
-            return vec![0.0; times.len()];
-        }
-        // 帯の幅の 8 倍の細かさで戻す（大きさは、周波数を全部ずらしても変わらない）
-        let p = (8 * (last - first + 1) as usize).max(16).next_power_of_two();
+        // ω₀ の大きいモルレーは速く揺れるので、その分だけ細かい列で
+        let fine = Wavelet::FINE * s * (11.0 / w.band()[1]).min(1.0);
+        let level = self.levels.iter().rev().find(|l| l.dt <= fine).unwrap_or(&self.levels[0]);
+        let Signal { t0, dt, values, real } = level;
         // 実数の波（メキシカンハット）は正と負の周波数の両方に応えるので、足さなくてよい
-        let twice = if self.signal.real && matches!(w, Wavelet::Morlet(_)) { 2.0 } else { 1.0 };
-        // 手間の少ないほうで（どちらも同じ値。変換の手間は p log p の数倍）
-        let steps = 2.0 * Wavelet::REACH * s / dt * times.len() as f64;
-        if steps < 4.0 * p as f64 * (p as f64).log2() {
-            return self.direct(w, s, times, twice);
-        }
-        let spectrum = self.spectrum();
-        let mut out = vec![[0.0; 2]; p];
-        let scale = twice / (w.raw(w.peak()) * n as f64);
-        for (o, k) in out.iter_mut().zip(first..=last) {
-            let v = spectrum[k.rem_euclid(n as i64) as usize];
-            let g = scale * w.raw(k as f64 * unit * s);
-            *o = [v[0] * g, v[1] * g];
-        }
-        Fft::new(p).run(&mut out, true);
-        let long = n as f64 * dt;
+        let twice = if *real && matches!(w, Wavelet::Morlet(_)) { 2.0 } else { 1.0 };
+        let half = (Wavelet::REACH * s / dt).ceil() as i64;
+        let unit = twice * dt / s / (TAU.sqrt() * w.raw(w.peak()));
+        // 波の値は、真ん中から外へ掛け算だけで作る（e^{−t²/2} の比も、回転も、1 歩ごとに決まった数を掛ければよい）
+        let h = dt / s;
+        let bend = (-h * h).exp();
+        let (turn, below) = match w {
+            Wavelet::Morlet(w0) => ([(w0 * h).cos(), (w0 * h).sin()], (-0.5 * w0 * w0).exp()),
+            Wavelet::Mexican => ([1.0, 0.0], 0.0),
+        };
         times
             .iter()
             .map(|t| {
-                let at = ((t - t0) / long * p as f64).rem_euclid(p as f64);
-                let (k, part) = (at.floor() as usize % p, at.fract());
-                let size = |k: usize| out[k % p][0].hypot(out[k % p][1]);
-                size(k) * (1.0 - part) + size(k + 1) * part
+                let at = (t - t0) / dt;
+                let middle = at.round() as i64;
+                let start = (middle as f64 - at) * h;
+                let mut sum = [0.0; 2];
+                for side in [1i64, -1] {
+                    let sign = side as f64;
+                    let (mut u, mut e, mut ratio) = (start, (-0.5 * start * start).exp(), (-sign * start * h - 0.5 * h * h).exp());
+                    let mut spin = match w {
+                        Wavelet::Morlet(w0) => [(w0 * start).cos(), (w0 * start).sin()],
+                        Wavelet::Mexican => [1.0, 0.0],
+                    };
+                    for step in 0..=half {
+                        // 真ん中は 1 回だけ
+                        if let Some(v) = usize::try_from(middle + side * step).ok().and_then(|k| values.get(k)).filter(|_| step > 0 || side > 0) {
+                            let p = match w {
+                                Wavelet::Morlet(_) => [(spin[0] - below) * e, spin[1] * e],
+                                Wavelet::Mexican => [(1.0 - u * u) * e, 0.0],
+                            };
+                            // 共役を掛ける
+                            sum[0] += p[0] * v[0] + p[1] * v[1];
+                            sum[1] += p[0] * v[1] - p[1] * v[0];
+                        }
+                        u += sign * h;
+                        e *= ratio;
+                        ratio *= bend;
+                        spin = [spin[0] * turn[0] - sign * spin[1] * turn[1], spin[1] * turn[0] + sign * spin[0] * turn[1]];
+                    }
+                }
+                unit * sum[0].hypot(sum[1])
             })
             .collect()
     }
@@ -570,18 +579,23 @@ mod tests {
     }
 
     #[test]
-    fn both_ways_agree() {
-        // そのまま足す道と、変換の道が同じ値になる（端の近くも）
-        let s = wave(3000, 0.01, |t| (TAU * 2.0 * t).sin() + 0.3 * (t * t).cos());
-        let cwt = Cwt::new(&s, 2.0);
-        for w in [Wavelet::Morlet(6.0), Wavelet::Mexican] {
-            for scale in [0.2, 0.7, 2.0] {
-                // 時刻が 1 つなら足す道、多ければ変換の道
-                let times: Vec<f64> = (0..3000).map(|k| k as f64 * 0.01).collect();
-                let many = cwt.row(w, scale, &times);
-                for k in [0, 20, 1234, 2999] {
-                    let one = cwt.row(w, scale, &times[k..=k])[0];
-                    assert!((many[k] - one).abs() < 0.02, "{w:?} {scale} {k}: {} と {one}", many[k]);
+    fn coarser_signals_keep_slow_waves() {
+        // 粗くしても、残した周波数は同じ値・消す周波数は 0
+        let s = wave(2000, 0.01, |t| (TAU * 15.0 * t).sin());
+        let h = halved(&s);
+        let fast = halved(&wave(2000, 0.01, |t| (TAU * 35.0 * t).sin()));
+        for k in 100..900 {
+            let t = h.t0 + k as f64 * h.dt;
+            assert!((h.values[k][0] - (TAU * 15.0 * t).sin()).abs() < 1e-3 && fast.values[k][0].abs() < 1e-3, "{k}");
+        }
+        // 端の応えも、元の細かさで足したものと同じ
+        let s = wave(20000, 0.001, |t| 1.0 + (TAU * 0.5 * t).cos());
+        let (one, many) = (Cwt { levels: vec![s.clone()] }, Cwt::new(&s, 2.0));
+        assert!(many.levels.len() > 7);
+        for w in [Wavelet::Morlet(6.0), Wavelet::Morlet(20.0), Wavelet::Mexican] {
+            for scale in [0.05, 0.4, 2.0] {
+                for (a, b) in one.row(w, scale, &[0.0, 0.3, 7.7, 19.9]).iter().zip(many.row(w, scale, &[0.0, 0.3, 7.7, 19.9])) {
+                    assert!((a - b).abs() < 2e-3, "{w:?} {scale}: {a} と {b}");
                 }
             }
         }

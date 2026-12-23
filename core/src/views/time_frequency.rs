@@ -20,7 +20,7 @@ use num_complex::Complex64 as C;
 
 use super::signal::{num, num_short};
 use super::{Row, Shaped, CONTEXT, DEPTH, PASSED};
-use crate::equation::{compile_with, Plot};
+use crate::equation::Plot;
 use crate::eval::{as_real, Program};
 use crate::expand::{current_defs, Expander, Val};
 use crate::parser::Expr;
@@ -32,7 +32,7 @@ use crate::timing;
 const COLUMNS: usize = 240;
 const ROWS: usize = 240;
 /// 1 枚の図のために取る標本の数の目安の上限（これより細かく要る所は描かずに、そう書く）
-const MOST: f64 = 1_048_576.0;
+const MOST: f64 = 524_288.0;
 /// 標本の間隔を細かくしながら比べるのをやめる標本の数
 const SETTLE: usize = 1 << 18;
 /// 数列・乱数で、表示範囲が狭くても使う項の数
@@ -96,7 +96,9 @@ pub(super) fn attach(row: &Row, shaped: Shaped) -> Shaped {
     match shaped {
         Shaped::No => Shaped::Over(mine),
         Shaped::Scene(s) => {
-            let s = if instead { Scene { kind: s.kind, feature: s.feature, notes: s.notes, actions: s.actions, keep: s.keep, ..Default::default() } } else { s };
+            // 三角形の層は、中身だけ空にして残す（⚙ の「面の濃さ」の欄が消えて、下の項目が動かないように）
+            let fills = s.fills.iter().map(|_| Layer::default()).collect();
+            let s = if instead { Scene { fills, kind: s.kind, feature: s.feature, notes: s.notes, actions: s.actions, keep: s.keep, ..Default::default() } } else { s };
             Shaped::Scene(merged(s, mine))
         }
         Shaped::Over(s) => Shaped::Over(merged(s, mine)),
@@ -244,11 +246,16 @@ impl Reader<'_> {
         let view = crate::expand::view_x();
         let passed = PASSED.with(|p| p.replace(true));
         crate::expand::set_view_x(from, to);
-        let plot = crate::expand::isolated(|| compile_with(self.text, row.params, row.space));
+        let read = crate::expand::isolated(|| crate::with_plot(self.text, row, |plot, _| self.shape(plot, most)));
         crate::expand::set_view_x(view.0, view.1);
         PASSED.with(|p| p.set(passed));
-        let plot = plot?;
-        crate::expand::note_params(&plot.used_params());
+        read
+    }
+
+    /// 今までの道で読んだ形 → 信号
+    fn shape(&self, plot: &Plot, most: Option<i64>) -> Result<Input, String> {
+        let row = self.row;
+        let defs = current_defs();
         const WHICH: &str = "1 変数の関数・媒介変数の曲線・数の並び・数列・番号の付いた乱数の行で使えます";
         let key = |parts: &[Program]| {
             let views: Vec<_> = parts.iter().map(Program::view).collect();
@@ -256,16 +263,15 @@ impl Reader<'_> {
         };
         match plot {
             Plot::Explicit { axis: 1, prog, rotated: false, .. } if !prog.uses_var_index(1) => {
-                let key = key(std::slice::from_ref(&prog));
-                Ok(Input::Function { parts: vec![prog], vars: 2, slot: 0, key })
+                let key = key(std::slice::from_ref(prog));
+                Ok(Input::Function { parts: vec![prog.clone()], vars: 2, slot: 0, key })
             }
-            Plot::Curve { mut sets, vars } if sets.len() == 1 && vars.len() == 1 && sets[0].len() >= 2 => {
-                let mut c = sets.remove(0);
-                c.truncate(2);
+            Plot::Curve { sets, vars } if sets.len() == 1 && vars.len() == 1 && sets[0].len() >= 2 => {
+                let c = &sets[0];
                 let parts = match row.settings.text("tfPart").filter(|_| self.name.is_none()) {
-                    Some("x") => vec![c.remove(0)],
-                    Some("xy") => c,
-                    _ => vec![c.remove(1)],
+                    Some("x") => vec![c[0].clone()],
+                    Some("xy") => c[..2].to_vec(),
+                    _ => vec![c[1].clone()],
                 };
                 let key = key(&parts);
                 Ok(Input::Function { parts, vars: 1, slot: 0, key })
@@ -443,8 +449,9 @@ impl Reader<'_> {
             Input::Function { .. } => {
                 let margin = if map == Map::Stft { 0.5 * width } else { far(2f64.powf(y1)) };
                 let (lo, hi) = limits.unwrap_or((x0 - margin, x1 + margin));
-                let narrow = if map == Map::Stft { width } else { ((hi - lo) / 6.0).max(1e-300) };
-                let dt = (0.25 / highest).min(narrow / 32.0).min((hi - lo) / 64.0);
+                let dt = (0.25 / highest).min(if map == Map::Stft { width / 32.0 } else { f64::INFINITY }).min((hi - lo) / 64.0);
+                // 尺度の図では、いちばん細かい所だけを短い窓で比べる
+                let narrow = if map == Map::Stft { width } else { (1024.0 * dt).min((hi - lo) / 6.0) };
                 // 図の見えている範囲だけで比べる（細かくしても変わらなければ、高い波が低い周波数に化けていない）
                 let (f0, f1) = if map == Map::Stft { (y0 * unit, y1 * unit) } else { (0.0, highest) };
                 let same = move |s: &Signal, t: &Signal| agree(s, t, narrow, (x0, x1), (f0, f1));
@@ -466,7 +473,7 @@ impl Reader<'_> {
         let finest = (y1 - y0) * unit / rows as f64;
         let total = if map == Map::Stft { columns } else { rows };
         let mut stft = Stft::new(&signal.now, window_of(row), width, finest);
-        // 尺度の図の道具（信号のフーリエ変換を覚えている）は、続きの頼みでも使い回す
+        // 尺度の図の道具（信号を粗くした列を覚えている）は、続きの頼みでも使い回す
         let tool = timing::digest(&[&"tf-cwt", &signal.print(), &y1]);
         let cwt = (map == Map::Cwt).then(|| match timing::resume::<Rc<Cwt>>(&tool) {
             timing::Resumed::Done(c) | timing::Resumed::Paused(c) => c,
@@ -506,7 +513,7 @@ impl Reader<'_> {
         }
         scene.cells = Some(Cells { raster, numbers: false, texts: Vec::new(), index: None });
         let vertical = if map == Map::Stft { "tfF" } else { "tfS" };
-        scene.cell_style = CellStyle { range: Some(scale.range), pick: Some(["tfT".into(), vertical.into()]) };
+        scene.cell_style = CellStyle { range: Some(scale.range), pick: Some(["tfT".into(), vertical.into()]), unit: if scale.zero.is_some() { " dB" } else { "" } };
         if terms && matches!(input, Input::Terms { .. }) && !self.drawn() {
             let dots: Vec<P3> = signal.now.values.iter().enumerate().map(|(k, v)| row.place(&[signal.now.t0 + k as f64, v[0], 0.0])).filter(|p| p[0] >= a - 1.0 && p[0] <= b + 1.0).collect();
             scene.point(Layer::new(Role::Main, &dots).named("番号ごとの値"));
@@ -515,6 +522,8 @@ impl Reader<'_> {
         // 選んだ点と、窓 1 つ分の四角
         let middle = 0.5 * (x0 + x1);
         let t = row.settings.number("tfT", middle).clamp(x0, x1);
+        // 番号ごとの値では、いちばん近い番号に
+        let t = if terms { t.round().clamp((x0 + 0.5).ceil(), (x1 - 0.5).floor()) } else { t };
         let strongest = |values: &dyn Fn(usize) -> f64| (0..rows).max_by(|&p, &q| values(p).total_cmp(&values(q))).map_or(0.5 * (y0 + y1), |j| ys[j]);
         let column = ((t - x0) / (x1 - x0) * columns as f64).floor().clamp(0.0, columns as f64 - 1.0) as usize;
         let at = |j: usize| data.get(if map == Map::Stft { column * rows + j } else { j * columns + column }).map_or(-1.0, |v| f64::from(*v));
@@ -545,6 +554,27 @@ impl Reader<'_> {
             self.edges(map, width, (start, stop), [x0, x1, y0, y1], scene);
         }
 
+        // 縦の目盛りの札。計算する範囲は画面より広いので（どれだけ広いかは分からない）、2 つの列のどちらかが見える所に置く
+        let mut label = |y: f64, text: String| {
+            for share in [0.22, 0.62] {
+                let x = a + share * (b - a);
+                if x >= x0 && x <= x1 {
+                    scene.labels.push(Label { at: row.place(&[x, y, 0.0]), text: text.clone(), role: Role::Aux });
+                }
+            }
+        };
+        if map == Map::Cwt {
+            for k in ticks(y0, y1, 12, 1.0) {
+                let s = 2f64.powf(k);
+                let name = if k < 0.0 && k >= -10.0 { format!("1/{}", num(1.0 / s)) } else { num_short(s) };
+                label(k, format!("尺度 {name}（周波数 {}）", num_short(wavelet.frequency(s))));
+            }
+        } else if unit != 1.0 {
+            for f in ticks(y0 * unit, y1 * unit, 8, 0.0) {
+                label(f / unit, num_short(f));
+            }
+        }
+
         // 説明
         let word = if terms { "番号" } else { "時刻" };
         match map {
@@ -554,11 +584,6 @@ impl Reader<'_> {
                 let up = if unit == 1.0 { "周波数".to_string() } else { format!("周波数（縦の 1 が周波数 {}）", num(unit)) };
                 scene.note(format!("横は{word}、縦は{up}。{}・幅 {} で切り取った所ごとのスペクトル", window_name(w), num(width)));
                 scene.note(format!("四角は窓 1 つ分の細かさ: {size}。幅を広げると縦が細かく横が粗くなり、狭くすると逆（面積はいつも {}）", num_short(w.time_share() * w.frequency_share())));
-                if unit != 1.0 {
-                    for f in ticks(y0 * unit, y1 * unit, 6) {
-                        scene.labels.push(Label { at: row.place(&[x0, f / unit, 0.0]), text: num_short(f), role: Role::Aux });
-                    }
-                }
             }
             Map::Cwt => {
                 let name = match wavelet {
@@ -567,17 +592,13 @@ impl Reader<'_> {
                 };
                 scene.note(format!("横は{word}、縦の y は log₂(尺度)。上ほど長い波。{name}。だいたいの周波数は {} ÷ 尺度", num_short(wavelet.frequency(1.0))));
                 scene.note(format!("四角は波 1 つ分の細かさ: {size}。尺度の小さい所は時間が、大きい所は周波数が細かい"));
-                for k in ticks(y0, y1, 7).into_iter().filter(|k| k.fract() == 0.0) {
-                    let s = 2f64.powf(k);
-                    let name = if k < 0.0 && k >= -10.0 { format!("1/{}", num(1.0 / s)) } else { num_short(s) };
-                    scene.labels.push(Label { at: row.place(&[x0, k, 0.0]), text: format!("尺度 {name}（周波数 {}）", num_short(wavelet.frequency(s))), role: Role::Aux });
-                }
             }
         }
         scene.note(scale.text(peak));
         if faded {
             let why = if map == Map::Stft { "窓が信号の端からはみ出しています".to_string() } else { "端から尺度の √2 倍までです".into() };
-            scene.note(format!("薄い所は、{why}（信号の外は 0 として計算するので、値を当てにできません）"));
+            let outside = if limits.is_none() && signal.missing == 0 { "ここでは、計算した範囲の端のことです。範囲の外" } else { "信号の外" };
+            scene.note(format!("薄い所は、{why}（{outside}は 0 として計算するので、値を当てにできません）"));
         }
         if signal.missing > 0 {
             scene.note(format!("値の無い標本 {} 個は 0 として計算しました", timing::count_text(signal.missing as f64)));
@@ -634,7 +655,7 @@ impl Reader<'_> {
         let mut line: Vec<P3> = Vec::new();
         for side in [1.0, -1.0] {
             let from = if side > 0.0 { start } else { stop };
-            let points = (0..=64).map(|k| y0 + (y1 - y0) * f64::from(k) / 64.0).map(|y| {
+            let points = (0..=480).map(|k| y0 + (y1 - y0) * f64::from(k) / 480.0).map(|y| {
                 let room = if map == Map::Stft { 0.5 * width } else { Wavelet::EDGE * 2f64.powf(y) };
                 [from + side * room, y]
             });
@@ -655,18 +676,16 @@ impl Reader<'_> {
         // 標本を細かくしながら、いちばん強い周波数が 2 回続けて同じになる所を探す
         let long = (x1 - x0).min(4096.0 / highest);
         let mid = 0.5 * (x0 + x1);
-        let find = |m: usize| {
-            let dt = long / m as f64;
-            let ts: Vec<f64> = (0..m).map(|k| mid - 0.5 * long + k as f64 * dt).collect();
-            let values = input.eval(&ts).into_iter().map(|v| if v[0].is_finite() && v[1].is_finite() { v } else { [0.0; 2] }).collect();
-            let s = Signal { t0: ts[0], dt, values, real: signal.now.real };
-            let mut st = Stft::new(&s, Window::Hann, long, 1.0 / long);
-            st.look(&s, mid);
-            (2..m / 2).map(|k| (k as f64 / long, st.amplitude(k as f64 / long))).max_by(|p, q| p.1.total_cmp(&q.1)).map_or(0.0, |p| p.0)
+        let find = |m: usize| -> Result<Option<f64>, String> {
+            let Some(s) = self.sample(input, mid - 0.5 * long, mid + 0.5 * long, long / m as f64, None)? else { return Ok(None) };
+            let mut st = Stft::new(&s.now, Window::Hann, long, 1.0 / long);
+            st.look(&s.now, mid);
+            Ok((2..m / 2).map(|k| (k as f64 / long, st.amplitude(k as f64 / long))).max_by(|p, q| p.1.total_cmp(&q.1)).map(|p| p.0))
         };
         let mut m = 1 << 12;
         while m <= 1 << 16 {
-            let (p, q) = (find(m), find(m * 11 / 8));
+            // 途中で時間が来たら、続きの頼みで
+            let (Some(p), Some(q)) = (find(m)?, find(m * 11 / 8)?) else { return Ok(()) };
             if p > highest && (p - q).abs() <= 1.5 / long {
                 let unit = nice(p / (0.7 * self.row.view[3].max(1e-300)));
                 scene.note(format!("いちばん強い波は、図の外の周波数 {} あたりにあります", num_short(p)));
@@ -821,20 +840,26 @@ impl Reader<'_> {
             series.push(Series { name: String::new(), ys: vec![-band; xs.len()] });
         }
         if row.settings.on("tfDraw", false) {
-            self.overlay(&xs, &ys, terms.then_some(band), if with.is_some() { "相互相関" } else { "自己相関" }, u8::from(with.is_some()) + 1, scene);
+            self.overlay(&xs, &ys, terms.then_some(band), if with.is_some() { "相互相関" } else { "自己相関" }, 3 + u8::from(with.is_some()), scene);
         }
         scene.graphs.push(MiniSeries { title, xs, series, log: [false, false], follow: Follow::None });
         let count = if terms { format!("{about} の {} 個", timing::count_text(n as f64)) } else { about };
         let how = if beyond { "区間の外の値も使っています" } else if overlap { "重なる組の数で割っています" } else { "全部の個数で割っているので、大きくずらすほど小さめに出ます" };
         match with {
             None => {
-                scene.note(format!("自己相関は、{count} を k だけずらした自分とどれだけ似ているか（平均を引いて、ずらさないときを 1 に。{how}）"));
+                scene.note(format!("自己相関は、{count}{}を k だけずらした自分とどれだけ似ているか（平均を引いて、ずらさないときを 1 に。{how}）", if terms { "" } else { " " }));
                 if terms {
                     let out = (1..=most).filter(|k| r[most + k].abs() > band).count();
+                    let judge = if out == 0 {
+                        ""
+                    } else if out as f64 > 0.05 * most as f64 + 2.0 * (0.05 * most as f64).sqrt() + 1.0 {
+                        "で、関係の無い乱数にしては多すぎます"
+                    } else {
+                        "（関係の無い乱数でも、これくらいは外に出ます）"
+                    };
                     scene.note(format!(
-                        "線 ±2/√N = ±{} は、項どうしに関係の無い乱数なら 20 個に 19 個ほどが中に入る幅。k = 1〜{most} のうち外は {out} 個{}",
+                        "線 ±2/√N = ±{} は、項どうしに関係の無い乱数なら 20 個に 19 個ほどが中に入る幅。k = 1〜{most} のうち外は {out} 個{judge}",
                         num_short(band),
-                        if out as f64 > 0.05 * most as f64 + 2.0 * (0.05 * most as f64).sqrt() + 1.0 { "で、関係の無い乱数にしては多すぎます" } else { "（関係の無い乱数でも、これくらいは外に出ます）" }
                     ));
                 } else if let Some((at, v)) = second_peak(&r[most..]) {
                     scene.note(format!("はじめの谷の後でいちばん高い山は、ずらし {}（相関 {}）。くり返しがあるときの周期の目安です", num_short(at as f64 * dt), num_short(v)));
@@ -997,7 +1022,9 @@ fn agree(s: &Signal, t: &Signal, width: f64, (x0, x1): (f64, f64), (f0, f1): (f6
     let (s, t) = (filled(s), filled(t));
     let finest = (f1 - f0) / 96.0;
     let (mut a, mut b) = (Stft::new(&s, Window::Hann, width, finest), Stft::new(&t, Window::Hann, width, finest));
-    let (mut top, mut off) = (0.0f64, 0.0f64);
+    // 見えている大きさが信号の揺れに比べて無いも同じなら（波が図の外にある）、裾の細かい違いは見ない
+    let power = s.values.iter().map(|v| v[0] * v[0] + v[1] * v[1]).sum::<f64>() / s.values.len().max(1) as f64;
+    let (mut top, mut off) = (1e-3 * power.sqrt(), 0.0f64);
     for k in 0..5 {
         let at = x0 + (x1 - x0) * (f64::from(k) + 0.5) / 5.0;
         a.look(&s, at);
@@ -1132,9 +1159,9 @@ fn nice(v: f64) -> f64 {
     format!("{:e}", m * p).parse::<f64>().map_or(m * p, |v| (v * 1e12).round() / 1e12).max(f64::MIN_POSITIVE)
 }
 
-/// 範囲の中の、きりのよい目盛り（`most` 個ほどまで）
-fn ticks(lo: f64, hi: f64, most: usize) -> Vec<f64> {
-    let step = nice((hi - lo) / most as f64).max(if most == 7 { 1.0 } else { 0.0 });
+/// 範囲の中の、きりのよい目盛り（`most` 個ほどまで。間隔は `least` 以上）
+fn ticks(lo: f64, hi: f64, most: usize, least: f64) -> Vec<f64> {
+    let step = nice((hi - lo) / most as f64).max(least);
     let first = (lo / step - 1e-9).ceil() as i64;
     (first..).map(|k| k as f64 * step).take_while(|v| *v <= hi + 1e-9 * step).take(4 * most).collect()
 }

@@ -77,6 +77,7 @@ check('つぶれた三角形', insideTriangle(1, 0, [0, 0], [2, 0], [4, 0]), nul
   check('名前の無い番号', cellText({ ...cells, labels: [] }, 9, 1), '(2, 3): 1')
   check('字のあるマス', cellText({ ...cells, labels: [], texts: Array(12).fill('e') }, 0, NaN), '(1, 1): e')
   check('値の無いマス', cellText(cells, 0, NaN), null)
+  check('単位の付いた値', cellText({ ...cells, kind: 'value', labels: [], index: null, unit: ' dB' }, 9, -19.1944), '−19.2 dB')
   check('番号の無い塗り', cellText({ ...cells, kind: 'value', index: null }, 0, -0.25), '−0.25')
   // 転置した表（右で j、下で i が増える）
   check('行列の並び', cellText({ ...cells, labels: [], index: { first: [3, 1], right: [0, 1], up: [-1, 0] } }, 5, 2), '(2, 2): 2')

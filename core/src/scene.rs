@@ -172,6 +172,8 @@ pub struct CellStyle {
     pub range: Option<(f64, f64)>,
     /// たたいた所の横・縦の座標を書き込む設定（`view`）の鍵
     pub pick: Option<[String; 2]>,
+    /// マスの札の、値の後ろに付ける字（「 dB」。空なら付けない）
+    pub unit: &'static str,
 }
 
 /// マスの番号の付け方（[`Cells::index`]）
@@ -590,6 +592,7 @@ impl Packer {
             ("labels", arr(r.labels.iter().map(|s| text(s)))),
             ("range", style.range.map_or("null".into(), |(a, b)| nums(&[a, b]))),
             ("pick", style.pick.as_ref().map_or("null".into(), |p| arr(p.iter().map(|k| text(k))))),
+            ("unit", text(style.unit)),
             ("numbers", c.numbers.to_string()),
             ("texts", arr(c.texts.iter().map(|s| text(s)))),
             (

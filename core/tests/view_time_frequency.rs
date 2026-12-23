@@ -102,7 +102,7 @@ fn decibels_from_the_peak_or_from_one() {
     let max = s.clone().over(0);
     near(at(&max, 2.0), 0.0, 0.05);
     near(at(&max, 6.0), -20.0, 0.1);
-    assert_eq!(max.cell_style.range, Some((-60.0, 0.0)));
+    assert_eq!((max.cell_style.range, max.cell_style.unit), (Some((-60.0, 0.0)), " dB"));
     // 暗い所は −60 dB で切る
     assert!(column(&max, 4.0).iter().all(|v| v[1] >= -60.0));
     says(&max, "0 dB は図の中でいちばん強い所（大きさ 9.9");
@@ -238,6 +238,8 @@ fn a_wave_outside_the_picture_is_announced() {
         Act::Set(k, v) if k == "tfUnit" => v.parse::<f64>().unwrap(),
         a => panic!("{a:?}"),
     };
+    // 波が図の外にあるだけなら、標本の間隔は十分
+    assert!(!s.notes.iter().any(|n| n.contains("図が変わり続けます")), "{:?}", s.notes);
     // 押した後は、図の中に入る
     let s = sheet(&["y= sin (2 pi *440x)"], [0.0, 4.0], [0.0, 3.0]).set("tfMap", "stft").set("tfUnit", unit).over(0);
     near(top(&s, 2.0).0 * unit, 440.0, unit * pixel(&s));
@@ -480,7 +482,9 @@ fn unusual_names_and_same_name_sliders() {
 fn declared_noise_is_drawn_in_order() {
     // 宣言の行は、分布の棒の代わりに番号の順の点。平らなスペクトル
     let s = sheet(&["X_(k)∼U(-1,1)"], [0.0, 64.0], [-1.0, 6.0]).set("tfMap", "stft").scene(0);
-    assert!(s.fills.is_empty() && s.frames.is_none());
+    assert!(s.fills.iter().all(|l| l.is_empty()) && !s.fills.is_empty() && s.frames.is_none());
+    // 選んだ時刻は、番号の上
+    assert_eq!(s.handles[0].at[0].fract(), 0.0);
     let dots = points(&s.points[0]);
     assert!(dots[0][0] == 1.0 && dots.iter().all(|p| p[1].abs() <= 1.0));
     assert_eq!(cells(&s).raster.rect[0], 0.5);
