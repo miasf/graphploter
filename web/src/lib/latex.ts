@@ -8117,6 +8117,9 @@ function convertLatex(latex: string): string {
   // 写像の書き方 f\colon x\mapsto x^2 は、関数の定義 f(x)=x^2 と同じ
   const map = latex.match(/^\s*([A-Za-z])\s*(?:\\colon|:)\s*([A-Za-z])\s*\\mapsto(.*)$/s)
   if (map) latex = `${map[1]}\\left(${map[2]}\\right)=${map[3]}`
+  // 平面から平面への写像 (x,y)\mapsto(x^2-y^2,2xy)・F\colon(u,v)\mapsto(…)（文書 25 の FV14b）。(x,y)\mapsto A(x,y) は下の線形写像の行のまま
+  const plane = map ? null : planeMapRow(latex)
+  if (plane !== null) return plane
   // 左辺がベクトルの写像の行 \vec{x}\mapsto A\vec{x} は、線形写像の行（文書 14 の LX1・D1。読み分けは名前つき → ベクトル → 1 文字の順。6 章）
   const linear = map ? null : linearRow(latex)
   if (linear !== null) return linear
@@ -8480,6 +8483,26 @@ function arrowRow(latex: string): string | null {
 
 /** 線形写像の行の左辺: \vec{x}・\mathbf{x}・\boldsymbol{x}（括弧なしの \vec x も）・(x, y)・(x, y, z)（\left・\right は付いても付かなくても） */
 const LINEAR_LHS = /^\s*(?:\\(vec|mathbf|boldsymbol)\s*(?:\{\s*([A-Za-z])\s*\}|([A-Za-z]))|(?:\\left\s*)?\(\s*x\s*,\s*y\s*(,\s*z\s*)?(?:\\right\s*)?\))\s*\\mapsto(.*)$/s
+
+/** 平面の写像の行: (名前とコロン) と、2 つの文字の組、\mapsto、右辺 */
+const PLANE_MAP = /^\s*(?:([A-Za-z])\s*(?:\\colon|:)\s*)?(?:\\left\s*)?\(\s*([A-Za-z]|\\[A-Za-z]+)\s*,\s*([A-Za-z]|\\[A-Za-z]+)\s*(?:\\right\s*)?\)\s*\\mapsto(.*)$/s
+/** 組だけの右辺（(x,y) そのもの・行列 × (x,y)・大きさの違う組）は、線形写像の行が読む（誤りの文も） */
+const LINEAR_TAIL = /(?:\\left\s*)?\(\s*x\s*,\s*y\s*(?:,\s*z\s*)?(?:\\right\s*)?\)\s*$/
+
+/**
+ * 平面から平面への写像の行 `(x,y)\mapsto(x^2-y^2,2xy)` → `{mapping}((x,y),(x^(2)-y^(2),2xy))`、
+ * 名前つきの `F\colon(x,y)\mapsto(…)` → `F(x,y)=(…)`（文書 25 の FV14b。計算は core/src/views/image_pane.rs）。当てはまらなければ null
+ */
+function planeMapRow(latex: string): string | null {
+  const m = latex.match(PLANE_MAP)
+  if (!m || m[4].trim() === '') return null
+  const [, name, a, b, rhs] = m
+  if (name) return convertLatex(`${name}\\left(${a},${b}\\right)=${rhs}`)
+  // (x,y)\mapsto A(x,y) は線形写像。足した形 A(x,y)+(1,2)・(x,y)+(1,2) はこちら
+  if (a === 'x' && b === 'y' && LINEAR_TAIL.test(rhs) && !/[+-]/.test(rhs.replace(LINEAR_TAIL, '').replace(/\\begin.*?\\end\{\w+\}/gs, '').replace(/[({].*?[)}]/gs, ''))) return null
+  const text = (s: string) => new Converter(tokenize(s)).run()
+  return `{mapping}((${text(a).trim()},${text(b).trim()}),${text(rhs)})`
+}
 
 /**
  * 線形写像の行 `\vec{x}\mapsto A\vec{x}` → `@linear(A)`（文書 14 の LX1）。左辺がベクトルでなければ null。

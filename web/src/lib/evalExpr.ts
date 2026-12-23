@@ -7,6 +7,7 @@ import { latexToText } from './latex'
 import { missingParams } from './params'
 import type { ParamValue } from './types'
 import { wasmSource } from './wasmLoad'
+import type { ImagePoint } from './imagePane'
 
 let wasm: 'none' | 'loading' | 'ready' = 'none'
 /** 読み込み中に値を頼んだ所（読み込み終わったら全部呼ぶ。前は最初の 1 つだけを呼んでいたので、ほかの欄は計算中のままになった） */
@@ -327,6 +328,26 @@ export function quotientMove(
     const answer = view_ask('quotient', args, v.source, Object.keys(v.params).join(','), values)
     try {
       return JSON.parse(answer.head()) as Record<string, number>
+    } finally {
+      answer.free()
+    }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 写像の行で点を写した先（文書 25 の FV14b。core/src/views/image_pane.rs の points）。本体の点と同じコマで小窓に描くため、画面のスレッドで計算する。
+ * 計算の準備待ち・写像でないなら null
+ */
+export function imagePoints(v: Pick<PickView, 'source' | 'defs' | 'params'>, points: readonly (readonly [number, number])[]): ImagePoint[] | null {
+  if (!ready(() => {})) return null
+  try {
+    definitions(v.defs ? `${v.defs}\n${v.source}` : v.source)
+    const values = new Float64Array(Object.values(v.params).flatMap((p) => [p.re, p.im]))
+    const answer = view_ask('imagepane', `points;${points.map((p) => p.join(',')).join(',')}`, v.source, Object.keys(v.params).join(','), values)
+    try {
+      return (JSON.parse(answer.head()) as { ok: ImagePoint[] }).ok
     } finally {
       answer.free()
     }

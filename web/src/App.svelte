@@ -113,6 +113,8 @@
   import { JULIA_MARGIN, JULIA_START_C, juliaSize } from './lib/juliaWindow'
   import { boundNames, movable, paneArrowCount, paneBox, paneClosed, paneHost, paneKind, paneLabel, paneLabelNames, panePending, panePressAction, paneReady, paneRangeFilled, paneRangeOf, paneResolution, paneSettingsRow, placeOf, placeWhy, planeAxisNames, savedPane, savedPlace, type PaneFieldsView, type PanePlaceView, type PaneRange } from './lib/paramPane'
   import { paneNameTop } from './lib/paramPane'
+  import { imageRow, IMAGE_ON } from './lib/imagePane'
+  import ImagePaneLayer from './lib/views/ImagePaneLayer.svelte'
   import { deFitDomain, HOME_DOMAIN } from './lib/deFit'
   import { nextVolumeStage, volumeBoxOk, volumeBytes, volumeKey, volumeRequest, VOLUME_MIN_MS, type SliceVolumeData } from './lib/sliceVolume'
   import { flowStackKey, flowStackRequest, mergeStack, newSlices, nextFlowStage, stackPositions, type FlowStackData } from './lib/flowStack'
@@ -1698,7 +1700,7 @@
       lift: it.lift,
       // パラメータの平面の小窓（文書 18 の PP3）: 入れたときだけ。範囲は 4 つとも読めるときだけ。追従か固定か・小窓の中で動かした範囲は持たない（D8・D10）
       // 小窓を選んだ行（文書 25 の FV14a）は範囲・大きさだけでも残す。点の ⚙ を切ったことは、選んだ行がある図だけ（無ければ「切 = 無い」のまま）
-      pane: savedPane(it.pane, paneRangeReadable, it.place === 'pane' || (it.pane?.on === false && items.some((x) => x.place === 'pane'))),
+      pane: savedPane(it.pane, paneRangeReadable, it.place === 'pane' || it.view?.[IMAGE_ON] === true || (it.pane?.on === false && items.some((x) => x.place === 'pane'))),
       place: savedPlace(it.place),
       // この式の数の欄に書いた式（文書 20 の PF2・D6）。数は上の opacity などに今の値で残す（古い版はそれで開く）。x₀ の式は保存しない
       fieldExprs: savedItemFieldExprs(it.fieldExprs),
@@ -2862,6 +2864,7 @@
     }
     // 止まったら、動かしている間に粗く計算した式を細かく（スライダーなどで粗く頼んだものも）
     if (stopped) refine()
+    if (!moving) imageLayer?.viewMoved(v, paneCtx?.viewRect ?? null)
     // 止まったら、関係の判定を今の画面の範囲で調べ直す（文書 13 の RL7）
     if (stopped) relationRecheck(v)
     // 凸性（文書 13 の PO1）も同じく
@@ -4879,6 +4882,11 @@
       const o = res.mesh.origin ?? [0, 0, 0]
       if (/^複素平面の点/.test(res.kind) && ps.length >= 3 && [0, 1, 2].every((k) => Number.isFinite(ps[k]))) complexPointAt.set(item.id, [ps[0] + o[0], ps[1] + o[1], ps[2] + o[2]])
       else complexPointAt.delete(item.id)
+      if (!ctx) {
+        const at: [number, number] | null = res.mesh.curve && Number.isFinite(ps[0]) && Number.isFinite(ps[1]) ? [ps[0] + o[0], ps[1] + o[1]] : null
+        drawnPoints.set(item.id, at)
+        imageLayer?.rowDrawn(item, at)
+      }
     }
     refreshHandles(item)
     recordBreakdown(item.id, { ...res.timing, transfer, setPlot: performance.now() - s0, source, kind: res.kind, reprojected: !!res.reprojected, transformOnly: !!res.mesh.transformOnly, triangles: res.mesh.indices.length / 3 })
@@ -5405,6 +5413,7 @@
     if (trailGroups.includes(-item.id)) trailGroups = trailGroups.filter((id) => id !== -item.id)
     items.splice(items.indexOf(item), 1)
     poiBase.delete(item.id)
+    drawnPoints.delete(item.id)
     dropInsetShape(item.id)
     dropVolume(item.id)
     volumeKeys.delete(item.id)
@@ -7313,8 +7322,18 @@
   const placeWant = (item: PlotItem) => placeOf(item, paneHostItem, paneBound, mapPlace(item), paneState)
   /** 小窓の行のうち見えているもの */
   const paneShown = $derived(items.filter((it) => it.visible && placeWant(it) === 'pane'))
+  /** 小窓に写した先を出す写像の行（文書 25 の FV14b。無ければ undefined） */
+  const imageItem = $derived(imageRow(items))
   /** 小窓の範囲・大きさの欄を持つ行: 小窓を出す点の行。無ければ小窓を選んだ行のどれか 1 つ（もう 1 つの図。文書 25 の FV14a） */
-  const paneOwner = $derived(paneHostItem ?? (panePending(items) ? undefined : paneSettingsRow(items, (it) => it.place === 'pane' && placeWant(it) === 'pane')))
+  const paneOwner = $derived(paneHostItem ?? (panePending(items) ? undefined : (imageItem ?? paneSettingsRow(items, (it) => it.place === 'pane' && placeWant(it) === 'pane'))))
+  let imageLayer = $state<ReturnType<typeof ImagePaneLayer> | null>(null)
+  /** 点 1 つの行の、本体に描いた場所（小窓の点を、本体の点と同じコマで動かすため） */
+  const drawnPoints = new Map<number, [number, number] | null>()
+  // 写した先の絵の部品ができたら、もう描いてある行を渡す
+  $effect(() => {
+    const layer = imageLayer
+    if (layer) untrack(() => layer.start(viewRect, paneCtx?.viewRect ?? null, [...drawnPoints].filter(([id]) => items.some((it) => it.id === id))))
+  })
   /** 小窓を作れなかった点の行と理由（点の ⚙ の下に出す。⚙ を切ると消える。PP0 の測定から足したこと 5） */
   let paneError = $state<{ id: number; text: string } | null>(null)
   /** 小窓を出すか（小窓を出す点か、小窓を選んだ見えている行がある。2D・3D のどちらの表示でも、小窓の中は 2D。作れなかったら出さない） */
@@ -7547,6 +7566,7 @@
       else it.stale = true
     }
     if (stopped) refine()
+    if (!moving) imageLayer?.viewMoved(viewRect, v)
   }
   // 小窓を出す・消す（paneOpen の間だけ。入れ物は {#if} の中なので、DOM ができてから作る）
   $effect(() => {
@@ -7619,6 +7639,7 @@
    */
   function panePlaceOf(item: PlotItem): PanePlaceView | undefined {
     const host = paneHostItem
+    if (item === imageItem) return { choice: 'auto', why: '', point: !!host, image: true, fields: paneOwner?.id === item.id ? paneFieldsOf(item) : undefined }
     if (item.id === host?.id || item.param || item.def !== undefined || isAux(item) || item.latex.trim() === '') return undefined
     const kind = flat ? item.kind : item.kind2d?.latex === item.latex ? item.kind2d.kind : undefined
     if (!host && item.place === undefined && !(kind === undefined && !flat ? item.kind !== undefined && !item.condition : paneKind(kind))) return undefined
@@ -7646,6 +7667,7 @@
   }
   /** 小窓の ×: 点の行があればその ⚙ を切る。無ければ、小窓を選んだ行を自動に戻す（本体に描く。範囲・大きさは、選び直したときのために残す） */
   function closePaneRows() {
+    for (const it of items) if (it.view?.[IMAGE_ON] === true) setView(it, { [IMAGE_ON]: undefined })
     if (paneHostItem) return setPaneOn(paneHostItem, false)
     for (const it of items) if (it.place === 'pane') it.place = undefined
   }
@@ -7738,9 +7760,23 @@
   // 本体の Viewer に、平面の上の動き・押下をつなぐ（2D 表示で、点の行の小窓を出している間だけ）
   $effect(() => {
     const on = flat && paneOpen && !!paneCtx && !!paneHostItem
+    // 写した先の小窓（文書 25 の FV14b）: カーソル（指なら押した所）の点を写す
+    const image = flat && imageLayer
     if (!viewer) return
-    viewer.onFlatHover = on ? paneHover : null
-    viewer.onFlatPress = on ? onPanePress : null
+    viewer.onFlatHover =
+      on || image
+        ? (p, pixel, span) => {
+            if (on) paneHover(p, pixel, span)
+            if (image) image.hover(p[0], p[1])
+          }
+        : null
+    viewer.onFlatPress =
+      on || image
+        ? (p, pixel, span, touch, hit) => {
+            if (on) onPanePress(p, pixel, span, touch, hit)
+            if (image) image.hover(p[0], p[1])
+          }
+        : null
   })
   // 小窓を閉じた・出す点が替わった・2D ⇄ 3D: 固定に戻す（D4）
   $effect(() => {
@@ -12018,7 +12054,7 @@
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         class="julia-window pane-window"
-        class:waiting={!paneHostItem && !paneReady(paneShown, paneState)}
+        class:waiting={!paneHostItem && !imageItem && !paneReady(paneShown, paneState)}
         style:width="{paneBoxNow.w}px"
         style:height="{paneBoxNow.h}px"
         style:right={paneBoxNow.right === undefined ? undefined : `${paneBoxNow.right}px`}
@@ -12028,11 +12064,34 @@
         ondblclick={paneHome}
       >
         <div class="pane-canvas" bind:this={paneEl}></div>
+        <!-- 写した先（文書 25 の FV14b）: 小窓の Viewer に絵を足すだけで、画面には何も置かない -->
+        {#if imageItem && paneCtx && viewer}
+          {#key imageItem.id}
+            <ImagePaneLayer
+              bind:this={imageLayer}
+              map={imageItem}
+              {items}
+              main={viewer}
+              pane={paneCtx.viewer}
+              domain={viewerDomain(true)}
+              paneDomain={paneViewDomain()}
+              plain={planeOf(space) === 2 && space.flatCoord === undefined && space.axes.every((a, k) => a === k) && space.rotation.every((a) => a === 0)}
+              {flat}
+              {dark}
+              source={engineTextOf(imageItem.latex, imageItem.view)}
+              params={currentParams()}
+              definitions={currentDefinitions(imageItem)}
+              inMain={(it) => placeWant(it) !== 'pane'}
+              request={(id) => poiBase.get(id)}
+              onInfo={(patch) => untrack(() => { if (imageItem) imageItem.image = patch && { ...imageItem.image, ...patch } || undefined })}
+            />
+          {/key}
+        {/if}
         <!-- 値の札。追従中は「（追従）」。マウスのある端末では「（追従）」の幅を先に取り、入り切りで札の幅が変わらない（PP2）。
              狭い画面の小窓（160 px）は札に収まらないので、札の下に別の札で出す（札・× は動かない） -->
         {#if paneLabelText}<span class="julia-c pane-label">{paneLabelText}{#if !narrowNow && paneHostItem && flat}<span class="pane-follow" class:on={paneFollow}>（追従）</span>{/if}</span>{/if}
         {#if narrowNow && paneFollow}<span class="julia-c pane-follow-tag">追従</span>{/if}
-        <button class="julia-close" title={paneHostItem ? '小窓を閉じる（点の ⚙ の「この点で小窓を動かす」を切る）' : '小窓を閉じる（小窓の行を本体に描く。式の ⚙ の「出す場所」でまた出せる）'} aria-label="小窓を閉じる" onclick={closePaneRows}>×</button>
+        <button class="julia-close" title={imageItem && !paneHostItem ? '小窓を閉じる（写像の ⚙ の「写した先を小窓に出す」を切る）' : paneHostItem ? '小窓を閉じる（点の ⚙ の「この点で小窓を動かす」を切る）' : '小窓を閉じる（小窓の行を本体に描く。式の ⚙ の「出す場所」でまた出せる）'} aria-label="小窓を閉じる" onclick={closePaneRows}>×</button>
       </div>
     {/if}
   </main>

@@ -5,6 +5,7 @@
   // 注の中の `$…$` は数式（代表点の一般項 ζ_k = …・任意の選び方の範囲。文書 28）。長い式は、行の高さを変えずに横へ送る
   import { convertLatexToMarkup } from 'mathlive'
   import 'mathlive/static.css'
+  import { IMAGE_ON } from '../imagePane'
   import type { PlotItem } from '../types'
   import type { SceneAction } from './scene'
   import { cellCss, cssOf, rgbOf, roleColor } from './sceneColors'
@@ -80,7 +81,7 @@
       {/if}
       {#each actions as a, n (n)}
         <!-- 押した瞬間に入力欄からフォーカスが外れると配置が動いて押せなくなるので、フォーカスは動かさない（誤りのボタンと同じ） -->
-        <button type="button" class="action" onmousedown={(e) => e.preventDefault()} onclick={() => onAction(a)}>{a.label}</button>
+        <button type="button" class="action" disabled={'set' in a && a.set[0] === IMAGE_ON && item.view?.[IMAGE_ON] === true} onmousedown={(e) => e.preventDefault()} onclick={() => onAction(a)}>{a.label}</button>
       {/each}
     </p>
   {/if}
