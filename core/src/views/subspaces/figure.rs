@@ -8,10 +8,10 @@ use crate::linalg::{orthonormalize, Matrix, RankHow};
 use crate::scene::{Arrow, InputPoint, Label, Layer, Role, Scene, Write, BREAK, P3};
 use crate::views::Row;
 
-/// 色の番号（$A$ で移り合う行空間と像は同じ色）
-const ROW: u8 = 1;
+/// 色の番号（$A$ で移り合う行空間と像は同じ色）。結果の矢印の橙・残差の赤と紛れない番号
+const ROW: u8 = 4;
 const KERNEL: u8 = 2;
-const LEFT: u8 = 3;
+const LEFT: u8 = 5;
 
 /// ⚙ の鍵
 const SIDE: &str = "side";
@@ -118,6 +118,15 @@ fn round_down(v: f64) -> f64 {
     [8.0, 5.0, 4.0, 3.0, 2.0, 1.0].into_iter().find(|k| k * p <= v * (1.0 + 1e-9)).unwrap_or(1.0) * p
 }
 
+/// 初めの点の座標を、有効 2 桁に
+fn tidy(v: f64) -> f64 {
+    if v == 0.0 || !v.is_finite() {
+        return v;
+    }
+    let p = 10i32.pow((1 - v.abs().log10().floor() as i32).clamp(0, 9) as u32) as f64;
+    (v * p).round() / p
+}
+
 impl Stage {
     fn new(row: &Row, out: &mut Scene, cols: usize, rows: usize) -> Stage {
         let room = if row.flat { 2 } else { 3 };
@@ -187,7 +196,9 @@ impl Panel {
             }
             2 => {
                 let c = [go(&[-r, -r]), go(&[r, -r]), go(&[r, r]), go(&[-r, r])];
-                out.fill(Layer::new(role, &[c[0], c[1], c[2], c[0], c[2], c[3]]).tone(tone).named(name));
+                // 面は薄く（後ろの矢印・影の足が見えるように）
+                let thin = if role == Role::Main { Role::Aux } else { role };
+                out.fill(Layer::new(thin, &[c[0], c[1], c[2], c[0], c[2], c[3]]).tone(tone).named(name));
                 out.line(Layer::new(role, &[c[0], c[1], c[2], c[3], c[0]]).tone(tone));
             }
             // 空間の全体: 立方体の辺
@@ -226,7 +237,12 @@ impl Panel {
             // 0 次元の空間は、相手が全体なら原点の点だけ（重なって見えないので、小さく）
             self.flat(row, out, &s.unit, &origin, Role::Main, tone, name);
             let end: V = match s.unit.first() {
-                Some(q) => q.iter().map(|x| 0.92 * self.reach * x).collect(),
+                // 行空間・像の札は、x・Ax の矢印と逆の端に（矢印は右上へ出ることが多い）
+                Some(q) => {
+                    let up = q.iter().sum::<f64>() >= 0.0;
+                    let s = if (k == 0) == up { -0.92 } else { 0.92 };
+                    q.iter().map(|x| s * self.reach * x).collect()
+                }
                 None => (0..self.dims).map(|i| if i == k % self.dims { 0.12 * self.reach } else { 0.0 }).collect(),
             };
             self.label(row, out, &end, name, Role::Main);
@@ -291,7 +307,7 @@ fn follow(row: &Row, out: &mut Scene, stage: &Stage, m: &Matrix, f: &Four) {
     let x: V = (0..p.dims)
         .map(|k| {
             let shift = if k == 0 { p.center } else { 0.0 };
-            row.settings.number(keys[k], shift + start[k] * fit * stage.reach) - shift
+            row.settings.number(keys[k], shift + tidy(start[k] * fit * stage.reach)) - shift
         })
         .collect();
     let origin = vec![0.0; p.dims];
@@ -299,8 +315,8 @@ fn follow(row: &Row, out: &mut Scene, stage: &Stage, m: &Matrix, f: &Four) {
     let rest = minus(&x, &along);
     p.arrow(row, out, &origin, &x, Role::Result, 0, "x");
     if f.kernel.dim() > 0 && f.row.dim() > 0 {
-        p.arrow(row, out, &origin, &along, Role::Main, ROW, "x_r");
-        p.arrow(row, out, &origin, &rest, Role::Main, KERNEL, "x_n");
+        p.arrow(row, out, &origin, &along, Role::Main, ROW, "xᵣ");
+        p.arrow(row, out, &origin, &rest, Role::Main, KERNEL, "xₙ");
         let at = |v: &[f64]| p.at(row, v);
         out.line(Layer::new(Role::Aux, &[at(&along), at(&x), at(&rest)]));
     }
@@ -316,7 +332,7 @@ fn follow(row: &Row, out: &mut Scene, stage: &Stage, m: &Matrix, f: &Four) {
     }
     let mut text = format!("x = {} → Ax = {}", vector_text(&x), vector_text(&y));
     if f.kernel.dim() > 0 {
-        text.push_str("。核の成分 x_n は 0 に移るので、Ax = A x_r");
+        text.push_str("。核の成分 xₙ は 0 に移るので、Ax = Axᵣ");
     }
     out.note(text);
 }
@@ -390,7 +406,8 @@ pub(super) fn fit(row: &Row, e: &Equation) -> Result<Scene, String> {
         q.arrow(row, &mut out, &origin, b, Role::Main, 0, "b");
         if !solved {
             q.arrow(row, &mut out, &origin, &p, Role::Result, 0, "p");
-            q.arrow(row, &mut out, &p, b, Role::Warn, 0, "残差");
+            q.arrow(row, &mut out, &p, b, Role::Warn, 0, "");
+            q.label(row, &mut out, &p.iter().zip(b).map(|(p, b)| 0.5 * (p + b)).collect::<V>(), "残差", Role::Warn);
             let toward = if size(&p) > 1e-9 * stage.reach { Some(p.iter().map(|c| -c / size(&p)).collect::<V>()) } else { f.image.unit.first().cloned() };
             if let Some(u) = toward {
                 q.corner(row, &mut out, &p, &u, &rest.iter().map(|c| c / size(&rest)).collect::<V>());

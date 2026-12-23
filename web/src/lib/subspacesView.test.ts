@@ -35,7 +35,8 @@ const rows: [string, string, object, string[]][] = [
   [R`\vec{x}\mapsto A\vec{x}`, '線形写像 x ↦ A x（2×2）', {}, []],
   ['y=x^2', 'y = f(x)', {}, []],
   ['a=1', '', { param: 'a' }, []],
-  [R`P=\left[\left(0,1\right),\left(1,2\right)\right]`, '点の並び', scene('data'), []],
+  [R`P=\left[\left(0,1\right),\left(1,2\right)\right]`, '点の並び', scene('data'), ['qr']],
+  [R`T=\begin{pmatrix}1&2\\2&4\end{pmatrix}`, '', scene('table'), []],
 ]
 for (const [latex, kind, more, want] of rows) check(`⚙ ${latex}`, matrixViews(row(latex, kind, more)), want)
 

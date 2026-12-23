@@ -8,12 +8,12 @@ const R = String.raw
 export const SAMPLES: ViewSamples = {
   'ベクトル・行列': [
     {
-      label: '行列が消してしまう向き — a が 2 になった時だけ、行列は平面を 1 本の直線に潰す。左（入力側）に消える向き（核）と、それに直角な行空間、右（出力側）に届く所（像）と、それに直角な左の核。左の x の先をつかんで動かすと、核の向きに動かす間は右の Ax が動かない',
+      label: '行列が消してしまう向き — a が 1 になった時だけ、行列は平面を 1 本の直線に潰す。左（入力側）に消える向き（核）と、それに直角な行空間、右（出力側）に届く所（像）と、それに直角な左の核。左の x の先をつかんで動かすと、核の向きに動かす間は右の Ax が動かない',
       flat: true,
       view: { dims: 3, half: 10 },
       items: [
-        { latex: 'a=2', param: 'a', options: slider(0, 4) },
-        { latex: R`A=\begin{pmatrix}1&a\\2&4\end{pmatrix}`, options: { color: '#2d70b3', lineWidth: 4, view: { linalg: 'four', reach: 4 } } },
+        { latex: 'a=1', param: 'a', options: slider(0, 2) },
+        { latex: R`A=\begin{pmatrix}0.5&a\\0.25&0.5\end{pmatrix}`, options: { color: '#2d70b3', lineWidth: 4, view: { linalg: 'four', reach: 4 } } },
       ],
     },
   ],

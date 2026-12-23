@@ -272,8 +272,8 @@ fn four_subspaces_of_other_shapes() {
 fn a_vector_splits_into_two_parts() {
     // x = (3, 1) = (1, 2) + (2, −1)。A x = A(1, 2) = (5, 10)
     let s = Sheet::new(&["A= ⟦1,2;2,4⟧"]).set("linalg", "four").set("side", "input").set("qx", 3).set("qy", 1).scene(0);
-    let (_, r) = arrow(&s, "x_r");
-    let (_, n) = arrow(&s, "x_n");
+    let (_, r) = arrow(&s, "xᵣ");
+    let (_, n) = arrow(&s, "xₙ");
     near(r[0], 1.0);
     near(r[1], 2.0);
     near(n[0], 2.0);
@@ -292,7 +292,8 @@ fn least_squares_when_there_is_no_solution() {
     let s = Sheet::new(&rows).solid().scene(2);
     assert!(s.kind.contains("解けない。最小二乗解 x⁺ = (0.833333, 1.5)"), "{}", s.kind);
     // 残差 (1/6, −1/3, 1/6) は像に直角
-    let (from, to) = arrow(&s, "残差");
+    let a = s.arrows.iter().find(|a| a.role == Role::Warn).unwrap();
+    let (from, to) = (a.from, a.to);
     let r = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
     near(r[0] + r[1] + r[2], 0.0);
     near(r[1] + 2.0 * r[2], 0.0);
@@ -392,4 +393,55 @@ fn the_size_of_the_figure_is_kept() {
     s.view = [-1.0, 1.0, -1.0, 1.0, -1.0, 1.0];
     assert_eq!(line(&s.clone().set("reach", 4).scene(0), "核"), before);
     assert_eq!(s.scene(0).keep[0].1, "0.4");
+}
+
+// ---- 厳密値 ----
+
+/// 厳密値の道の答え（LaTeX）
+fn exact(defs: &str, e: &str) -> String {
+    let params = graph_core::eval::Params::new();
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(defs, &params));
+    let r = graph_core::exact::evaluate(e, &params);
+    assert!(matches!(r.outcome, graph_core::exact::Outcome::Found(_)), "{e}: {:?}", r.outcome);
+    r.latex.replace(' ', "")
+}
+
+#[test]
+fn exact_values_are_fractions_and_roots() {
+    let a = "A= ⟦1,2;2,4⟧\nT= ⟦1,0;1,1;1,2⟧\nM= ⟦3,0;4,5⟧\nG= ⟦1,1;1,0⟧\nR= ⟦0,-2;2,0⟧";
+    // A⁺ = Aᵀ/25
+    let p = exact(a, "A^(+)");
+    for f in [r"\frac{1}{25}", r"\frac{2}{25}", r"\frac{4}{25}"] {
+        assert!(p.contains(f), "{p}");
+    }
+    // 最小二乗: (p, q) = (5/6, 3/2)
+    let p = exact(a, "T^(+)(1,2,4)");
+    assert!(p.contains(r"\frac{5}{6}") && p.contains(r"\frac{3}{2}"), "{p}");
+    assert_eq!(exact(a, "{sigma}_(min)(M)"), r"\sqrt{5}");
+    assert_eq!(exact(a, "{sigma}_(max)(M)"), r"3\sqrt{5}");
+    assert_eq!(exact(a, "{cond}(M)"), "3");
+    assert_eq!(exact(a, "{sigma}_(min)(A)"), "0");
+    assert_eq!(exact(a, "rho (R)"), "2");
+    // フィボナッチの行列: 黄金比
+    let g = exact(a, "rho (G)");
+    assert!(g.contains(r"\sqrt{5}") && g.contains('2'), "{g}");
+}
+
+/// サンプルの行は、スライダーの範囲の全部で誤りが無い（web/src/lib/samples/views/subspaces.ts）
+#[test]
+fn sample_rows_work_over_the_whole_range() {
+    for k in 0..=20 {
+        let t = k as f64 / 20.0;
+        let four = Sheet::new(&["A= ⟦0.5,a;0.25,0.5⟧"]).param("a", 2.0 * t).set("linalg", "four").set("reach", 4);
+        assert!(four.kind(0).contains(if k == 10 { "階数 1" } else { "階数 2" }), "{}", four.kind(0));
+        assert_eq!(four.scene(0).lines.is_empty(), false);
+        for e in ["0.1", "0.3", "0.6"] {
+            let row = format!("{{sigma}}_(min)(zI-A)={e}");
+            let s = Sheet::new(&["A= ⟦0,c;0,1⟧", &row]).param("c", 6.0 * t);
+            assert!(!s.mesh(1).positions().is_empty(), "c = {}", 6.0 * t);
+        }
+        let h = -1.0 + 5.0 * t;
+        let fit = Sheet::new(&["A= ⟦1,0;1,1;1,2⟧", "b=(1,h,3)", "Ax=b"]).param("h", h).solid().set("side", "output").set("reach", 3);
+        assert_eq!(fit.kind(2).contains("解けない"), (h - 2.0).abs() > 1e-12, "h = {h}: {}", fit.kind(2));
+    }
 }
