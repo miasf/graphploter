@@ -4,7 +4,7 @@
   import 'mathlive/static.css'
   import { tick } from 'svelte'
   import { indexToSpacing, spacingOptions, spacingToIndex } from './gridSpacing'
-  import { RIEMANN_METHODS, complexZLatex, isBooleanNotation, looksLikeLogic, fenceBareDelimiters, latexToText, hasIntegral, inlineRegions, integralKinds, joinTuple, limitBody, partialLatex, regionFieldEmpty, regionLabel, regionsUsed, splitTuple, withSheetSets, integralTargets, SECTION_COLOR, type RiemannMethod } from './latex'
+  import { RIEMANN_METHODS, complexZLatex, isBooleanNotation, offersLogic, fenceBareDelimiters, latexToText, hasIntegral, inlineRegions, integralKinds, joinTuple, limitBody, partialLatex, regionFieldEmpty, regionLabel, regionsUsed, splitTuple, withSheetSets, integralTargets, SECTION_COLOR, type RiemannMethod } from './latex'
   import { MAX_MATH_PASTE_LENGTH, normalizeExternalLatex } from './latexPaste'
   import { FIELD_MACROS } from './mathSetup'
   import { matrixDefinition, matrixShape } from './matrixEdit'
@@ -773,7 +773,7 @@
   const rangeSliders = $derived(item.error ? (item.rangeSliders ?? null) : null)
   const sliderRangeText = $derived(rangeSliders ? rangeLabel(rangeSliders, rangeSliders.some((s) => s.step === 1)) : '')
   /** 論理式らしい行で、まだブール代数として読んでいない（RD12） */
-  const logicHint = $derived(!item.boolean && !item.param && looksLikeLogic(item.latex, item.kind))
+  const logicHint = $derived(!item.boolean && !item.param && offersLogic(item.latex, item.kind))
   /** 底を書かない log（底 10）を使っている（説明に底を出す。Q6） */
   const logHint = $derived(!item.error && usesCommonLog(item.latex))
   /** 次元が足りなくてエラーになっているなら、必要な次元（その次元にするボタンを出す） */
