@@ -61,12 +61,13 @@
   {@render choice('pfN', '1 辺のマスの数', [['256', '256（ふつう）'], ['128', '128（粗い・速い）'], ['512', '512（細かい）'], ['1024', '1024（とても細かい）']], mode === '')}
   {@render choice('pfWindow', '端の窓', [['', '無し（切り取るだけ）'], ['hann', 'ハン（端へ向かって 0 に）'], ['gauss', 'ガウス']], !waves)}
   {@render choice('pfPass', '通す周波数', PASSES, !waves)}
-  {@render value('pfR', '半径（輪は外側）', !waves || pass === '' || pass === 'strip', 0)}
+  {@render value('pfR', '半径（輪は外側）', !waves || !['low', 'high', 'ring'].includes(pass), 0)}
   {@render value('pfQ', '輪の内側の半径', !waves || pass !== 'ring', 0)}
   {@render value('pfA', '帯の向き（°）', !waves || pass !== 'strip')}
   {@render value('pfW', '帯の半分の幅', !waves || pass !== 'strip', 0)}
   {@render value('pfU', '点の横 u', !waves || pass !== 'spot')}
   {@render value('pfV', '点の縦 v', !waves || pass !== 'spot')}
+  {@render value('pfP', '点のまわりの半径', !waves || pass !== 'spot', 0)}
   {@render check('pfSoft', '縁をなだらかにする（波打ちが減る）', false, !waves || pass === '')}
   {@render check('pfSwap', '通す所と止める所を入れかえる', false, !waves || pass === '')}
   {@render check('pfDraw', '戻した図を、本体の図に重ねる', true, !waves)}

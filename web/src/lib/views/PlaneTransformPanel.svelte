@@ -56,7 +56,7 @@
   let pointed = $state<[number, number] | null>(null)
   /** 欄に式が書いてある値は、つまんでも動かさない（式の値ですぐ戻るため） */
   const bound = (keys: string[]) => keys.some((k) => field(`view.${k}`).expr !== undefined)
-  const keysOf = (g: Grab) => (g === 'at' ? ['pfU', 'pfV'] : [g])
+  const keysOf = (g: Grab) => (g === 'at' ? ['pfU', 'pfV'] : [g === 'pfR' && shape.kind === 'spot' ? 'pfP' : g])
   function movePass(e: PointerEvent) {
     const [u, v] = placeOf(e, [-edge, edge, -edge, edge])
     pointed = [u, v]
@@ -70,7 +70,7 @@
     movePass(e)
   }
   /** 今の形で、欄の式が決めている値 */
-  const fixed = $derived({ '': [], low: ['pfR'], high: ['pfR'], ring: ['pfR', 'pfQ'], strip: ['pfA', 'pfW'], spot: ['pfR', 'pfU', 'pfV'] }[shape.kind].some((k) => bound([k])))
+  const fixed = $derived({ '': [], low: ['pfR'], high: ['pfR'], ring: ['pfR', 'pfQ'], strip: ['pfA', 'pfW'], spot: ['pfP', 'pfU', 'pfV'] }[shape.kind].some((k) => bound([k])))
   const hint = $derived(
     fixed ? '⚙ の欄に式を書いた値は、その式で決まります（つまんでは動きません）'
     : shape.kind === '' ? '円・輪・帯を選ぶと、通す所が図に出ます'

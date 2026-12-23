@@ -6985,12 +6985,12 @@ export class Viewer {
     }
   }
 
-  /** 画素ごとの描き方の見た目。メッシュの線・面（と GPU が引く実線の境目）は隠し、ほかの境目の線は残す */
   /** 行のふつうの塗りの代わりに、機能の色の図を出しているか */
   private covered(id: number): boolean {
     return this.flat && this.scenes.covers(id)
   }
 
+  /** 画素ごとの描き方の見た目。メッシュの線・面（と GPU が引く実線の境目）は隠し、ほかの境目の線は残す */
   private styleGpu2d(id: number, style: PlotStyle) {
     const p = this.plots.get(id)
     const layer = this.gpu2d.get(id)

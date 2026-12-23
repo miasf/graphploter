@@ -18,7 +18,7 @@ export type PassKind = (typeof PASSES)[number][0]
 /** 通す所の形（周波数の座標。角度は度） */
 export interface PassShape {
   kind: PassKind
-  /** 円・輪の外・1 点のまわりの半径 */
+  /** 円・輪の外の半径（鍵 pfR）・1 点のまわりの半径（鍵 pfP） */
   r: number
   /** 輪の内の半径 */
   q: number
@@ -35,7 +35,7 @@ export function passShape(item: Pick<PlotItem, 'view' | 'scene'>): PassShape {
   const kind = String(item.view?.pfPass ?? '')
   return {
     kind: PASSES.find((p) => p[0] === kind)?.[0] ?? '',
-    r: value('pfR'), q: value('pfQ'), a: value('pfA'), w: value('pfW'), u: value('pfU'), v: value('pfV'),
+    r: value(kind === 'spot' ? 'pfP' : 'pfR'), q: value('pfQ'), a: value('pfA'), w: value('pfW'), u: value('pfU'), v: value('pfV'),
   }
 }
 
@@ -46,7 +46,7 @@ export function rounded(v: number, step: number): number {
   return Number(v.toFixed(digits)) || 0
 }
 
-/** つまんだ所: どの ⚙ の値を動かすか（置いた所にいちばん近い縁） */
+/** つまんだ所: どの ⚙ の値を動かすか（置いた所にいちばん近い縁。1 点のまわりの半径は pfR と書いて、書く先は pfP） */
 export type Grab = 'pfR' | 'pfQ' | 'pfA' | 'pfW' | 'at'
 
 export function grabOf(s: PassShape, u: number, v: number): Grab | null {
@@ -80,7 +80,7 @@ export function dragged(s: PassShape, grab: Grab, u: number, v: number, step: nu
   switch (grab) {
     case 'pfR': {
       if (s.kind !== 'spot') return { pfR: rounded(s.kind === 'ring' ? Math.max(d, s.q) : d, step) }
-      return { pfR: rounded(Math.min(Math.hypot(u - s.u, v - s.v), Math.hypot(u + s.u, v + s.v)), step) }
+      return { pfP: rounded(Math.min(Math.hypot(u - s.u, v - s.v), Math.hypot(u + s.u, v + s.v)), step) }
     }
     case 'pfQ':
       return { pfQ: rounded(Math.min(d, s.r), step) }
@@ -123,7 +123,7 @@ export function phaseColor(angle: number): Rgb {
   return [0, 2, 1].map((k) => 0.5 + 0.42 * Math.cos(2 * Math.PI * (h + (k === 0 ? 0 : k === 2 ? -1 / 3 : 1 / 3)))) as unknown as Rgb
 }
 
-/** 図 1 枚を、画像（上の行から）の画素に。fade は、同じ大きさの図の値（範囲の下の端で背景、上から 1/4 で元の色） */
+/** 図 1 枚を、画像（上の行から）の画素に。fade は、同じ大きさの図の値（範囲の下の端で背景、真ん中から上は元の色） */
 export function paint(scene: SceneData, image: SceneImage, out: Uint8ClampedArray, background: Rgb, fade?: SceneImage): void {
   const { w, h, range } = image
   const data = part(scene, image)
@@ -138,7 +138,7 @@ export function paint(scene: SceneData, image: SceneImage, out: Uint8ClampedArra
       if (!Number.isFinite(data[k])) {
         for (let c = 0; c < 3; c++) out[o + c] = back[c]
       } else if (pale) {
-        const t = Math.min(1, Math.max(0, (pale[k] - fade.range[0]) / (0.75 * (fade.range[1] - fade.range[0]))))
+        const t = Math.min(1, Math.max(0, (pale[k] - fade.range[0]) / (0.5 * (fade.range[1] - fade.range[0]))))
         const hue = phaseColor(data[k])
         for (let c = 0; c < 3; c++) out[o + c] = back[c] + (255 * hue[c] - back[c]) * t
       } else {

@@ -18,7 +18,8 @@ const row = (latex: string, kind: string, more: object = {}) => ({ latex, kind, 
 for (const [r, want] of [
   [row('z=x+y', 'z = f(x, y)'), true],
   [row('f(x,y)=x+y', 'f の定義（z = f(x, y)）'), true],
-  [row('z=xy', 'z = f(x, y) の値で塗り分け'), true],
+  [row('z=xy', 'z の値で塗り分け'), true],
+  [row('f(x,y)=xy', 'f の定義（z の値で塗り分け）'), true],
   [row(String.raw`x^2+y^2\le1`, '不等式の領域'), true],
   [row(String.raw`A=\left\{(x,y)\mid x^2+y^2\le1\right\}`, 'A の定義'), true],
   [row('y=x^2', 'y = f(x)'), false],
@@ -37,7 +38,7 @@ check('輪の近いほうの縁', [grabOf(shape('ring'), 1.2, 0), grabOf(shape('
 check('輪の内と外は追い越さない', [dragged(shape('ring'), 'pfQ', 3, 0, 0.1), dragged(shape('ring'), 'pfR', 0.5, 0, 0.1)], [{ pfQ: 2 }, { pfR: 1 }])
 check('帯の縁と真ん中', [grabOf(shape('strip'), 3, 0.45), grabOf(shape('strip'), 3, 0.05)], ['pfW', 'pfA'])
 check('帯の幅と向き', [dragged(shape('strip'), 'pfW', 3, -0.7, 0.1), dragged(shape('strip'), 'pfA', -1, -1, 0.1), dragged(shape('strip'), 'pfA', -1, 0, 0.1)], [{ pfW: 0.7 }, { pfA: 45 }, { pfA: 0 }])
-check('点を置く・反対側の縁', [grabOf(shape('spot', { r: 0.2 }), 0, 1), dragged(shape('spot'), 'at', 0.123, -0.456, 0.1), grabOf(shape('spot', { r: 0.2 }), -1.2, 0), dragged(shape('spot', { r: 0.2 }), 'pfR', -1.5, 0, 0.1)], ['at', { pfU: 0.12, pfV: -0.46 }, 'pfR', { pfR: 0.5 }])
+check('点を置く・反対側の縁', [grabOf(shape('spot', { r: 0.2 }), 0, 1), dragged(shape('spot'), 'at', 0.123, -0.456, 0.1), grabOf(shape('spot', { r: 0.2 }), -1.2, 0), dragged(shape('spot', { r: 0.2 }), 'pfR', -1.5, 0, 0.1)], ['at', { pfU: 0.12, pfV: -0.46 }, 'pfR', { pfP: 0.5 }])
 check('丸め', [rounded(0.123456, 0.01), rounded(123.456, 10), rounded(-0.0001, 0.1)], [0.123, 123, 0])
 check('同じ直線', [sinogramPoint(30, 1), sinogramPoint(210, 1), sinogramPoint(-150, 1), sinogramPoint(180, 0.5)], [[30, 1], [30, -1], [30, -1], [0, -0.5]])
 check('覚えさせた値', passShape({ view: { pfPass: 'low' }, scene: { keep: { pfR: '0.7' } } as unknown as SceneData }).r, 0.7)

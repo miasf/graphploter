@@ -72,7 +72,8 @@ function isPlaneSet(item: Row): boolean {
 export function isPlaneValue(item: Row): boolean {
   if (item.error || item.param) return false
   if (item.view?.pfMode) return true
-  return /(?:^|の定義（)z = [^（）]*\(x, y\)/.test(item.kind ?? '') || isPlaneSet(item)
+  // 2D の表示では「z の値で塗り分け」
+  return /(?:^|の定義（)z (?:= [^（）]*\(x, y\)|の値で塗り分け)/.test(item.kind ?? '') || isPlaneSet(item)
 }
 
 /** 番号の付いた乱数の宣言の行（X_k ∼ N(0, 1)）か */

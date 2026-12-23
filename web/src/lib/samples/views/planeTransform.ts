@@ -9,10 +9,9 @@ export const SAMPLES: ViewSamples = {
     {
       label: 'しま模様の汚れだけを消す — 2 つの山に、細かい斜めのしまが重なった図。小窓では、しまは真ん中を挟む明るい 2 点になる。円の中の低い周波数だけを通すので、2 点が円の外にある間は、しまが消えて山だけが残る。小窓の円の縁をつまんで広げるか、しまを粗く（k を小さく）して 2 点が円に入ると、しまが戻る',
       flat: true,
-      play: 'k',
       view: { dims: 3, half: 5, xy: [-5, 5, -5, 5] },
       items: [
-        // 範囲の幅 8 に、しまの波がちょうど収まる刻み（端で切れた跡が出ないように）
+        // 範囲の幅 8 に、しまの波がちょうど収まる刻み（端で切れた跡が出ないように。▶ は刻みの間も通るので、開いたときには動かさない）
         { latex: 'k=1', param: 'k', options: slider(0.25, 1.25, 0.125) },
         {
           latex: String.raw`f\left(x,y\right)=2e^{-\left(x+1\right)^2-\left(y+1\right)^2}+e^{-2\left(x-2\right)^2-2\left(y-1\right)^2}+\frac{1}{2}\cos\left(2\pi k\left(2x+y\right)\right)`,

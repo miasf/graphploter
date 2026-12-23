@@ -3,13 +3,13 @@
 //! 自分の行は持たない。平面の上の値を決める行（$z=f(x,y)$・関数の定義 $f(x,y)=\dots$）と、平面の集合の行（1 と 0 の関数とみる）の ⚙ で入れると、
 //! その行の絵に重ねる: `views/mod.rs` の `row` が、行の形が決まった後に [`wanted`] を見て [`attach`] を呼ぶ。⚙ が切ってあれば何も見ない。
 //!
-//! - 調べるのは正方形（真ん中 `pfX`・`pfY`、半分の幅 `pfH`）の中だけ。決めていなければ、見えている範囲から決めて覚えさせる（[`Scene::keep`]）
+//! - 調べるのは正方形（真ん中 `pfX`・`pfY`、半分の幅 `pfH`）の中だけ。決めていなければ、見えている範囲と、その中の図の広がりから決めて覚えさせる（[`Scene::keep`]）
 //! - **周波数の図**（`pfMode=fourier`）: 小窓の絵（[`Scene::images`]）に大きさ `size`（dB。0 dB はいちばん強い所）と位相 `phase`、本体に、通した周波数だけで
 //!   戻した図。通す所は `pfPass`（`low`・`high`・`ring`・`strip`・`spot`。無ければ全部）
 //! - **直線の積分の図**（`pfMode=radon`）: 本体に直線（角度 `pfT` 度・正方形の真ん中からの距離 `pfS`）、小窓に角度と距離の図 `radon`、
 //!   式の下にその角度の投影のグラフ。`pfBack`（`plain`・`ramp`・`hann`）で、投影を足し戻した図を角度の数ごとのコマにする
-//! - ほかの ⚙ の鍵: `pfN`（1 辺のマスの数）・`pfWindow`（`hann`・`gauss`）・`pfR`（円・輪の外・1 点のまわりの半径）・`pfQ`（輪の内の半径）・
-//!   `pfA`（帯の向き。度）・`pfW`（帯の半分の幅）・`pfU`・`pfV`（1 点）・`pfSoft`（縁をなだらかに）・`pfSwap`（通す所と止める所を入れかえる）・
+//! - ほかの ⚙ の鍵: `pfN`（1 辺のマスの数）・`pfWindow`（`hann`・`gauss`）・`pfR`（円・輪の外の半径）・`pfQ`（輪の内の半径）・
+//!   `pfA`（帯の向き。度）・`pfW`（帯の半分の幅）・`pfU`・`pfV`・`pfP`（1 点と、そのまわりの半径）・`pfSoft`（縁をなだらかに）・`pfSwap`（通す所と止める所を入れかえる）・
 //!   `pfF`（小窓に見せる周波数の端。0 は自動）
 //! - 計算の芯は `core/fieldnum/src/plane_transform.rs`。テストは `core/tests/view_plane_transform.rs`
 
@@ -66,18 +66,26 @@ pub(super) fn wanted(row: &Row) -> bool {
 pub(super) fn attach(row: &Row, shaped: Shaped) -> Shaped {
     let Some(mode) = mode_of(row) else { return shaped };
     let mut mine = Scene::default();
-    let (square, keep) = square(row);
-    mine.keep = keep;
-    let made = with_source(row, &shaped, |source| match mode {
-        Mode::Fourier => fourier(row, source, square, &mut mine),
-        Mode::Radon => radon(row, source, square, &mut mine),
+    let made = with_source(row, &shaped, |source| {
+        let (square, keep) = square(row, source);
+        mine.keep = keep;
+        match mode {
+            Mode::Fourier => fourier(row, source, square, &mut mine),
+            Mode::Radon => radon(row, source, square, &mut mine),
+        }
     });
     if let Err(e) = made {
         mine.note(format!("{}: {e}", if mode == Mode::Fourier { "周波数の図" } else { "直線の積分の図" }));
     }
     match shaped {
         Shaped::No => Shaped::Over(mine),
-        Shaped::Scene(s) => Shaped::Scene(merged(s, mine)),
+        Shaped::Scene(mut s) => {
+            // 色の図に替えるときは、塗りの中身だけを空にする（⚙ の「面の濃さ」の欄が消えて、下の項目が動かないように）
+            if mine.cells.is_some() {
+                s.fills.iter_mut().for_each(|l| *l = Layer::default());
+            }
+            Shaped::Scene(merged(s, mine))
+        }
         Shaped::Over(s) => Shaped::Over(merged(s, mine)),
         Shaped::Rewrite(t) => Shaped::Recast(t, mine),
         Shaped::Recast(t, s) => Shaped::Recast(t, merged(s, mine)),
@@ -143,9 +151,23 @@ fn with_source<T>(row: &Row, shaped: &Shaped, f: impl FnOnce(&Source) -> Result<
                 };
                 f(&Source { at: &at, set: true, key: timing::digest(&[&key(text), &height]) })
             }
-            // 面積の無い図形・平面の全体に値が無い行
-            Plot::Explicit { .. } | Plot::Curve { .. } | Plot::Points { .. } | Plot::Param { .. } | Plot::Field { .. } | Plot::Arrows { .. } => Err(WHICH.into()),
-            _ => {
+            // 条件の付いた関数 z = f(x, y), x > 0: 条件の外は 0
+            Plot::System { base: Some(base), eqs, cuts, strict, .. } if eqs.len() == 1 => match &**base {
+                Plot::Explicit { axis: 2, prog, rotated: false, .. } => {
+                    let scene = SetScene::from_cuts(cuts, strict);
+                    let at = |xs: &[f64], ys: &[f64]| {
+                        let mut out = vec![0.0; xs.len()];
+                        prog.eval_batch_real(&[xs, ys], &mut out);
+                        let inside = scene.member_cols(&[xs.to_vec(), ys.to_vec(), out.clone()]);
+                        out.iter_mut().zip(inside).filter(|(_, b)| !b).for_each(|(v, _)| *v = 0.0);
+                        out
+                    };
+                    f(&Source { at: &at, set: false, key: key(text) })
+                }
+                _ => Err(WHICH.into()),
+            },
+            // 式で中と外を決められない集合（像）: 描いた三角形の中
+            Plot::SetImage(_) | Plot::Scene(_) => {
                 let turn = (0.0, std::f64::consts::TAU);
                 let figure = crate::figure_built(plot, row, space, &row.view, &[turn; 3])?;
                 let tiles = Tiles::new(figure.fills.chunks_exact(9));
@@ -154,6 +176,8 @@ fn with_source<T>(row: &Row, shaped: &Shaped, f: impl FnOnce(&Source) -> Result<
                 }
                 f(&Source { at: &|xs, ys| tiles.at(xs, ys), set: true, key: timing::digest(&[&key(text), &row.view]) })
             }
+            // 面積の無い図形・平面の点ごとの値が無い行
+            _ => Err(WHICH.into()),
         })
     });
     PASSED.with(|p| p.set(passed));
@@ -207,7 +231,7 @@ impl Tiles {
 // ---------------------------------------------------------------------------
 
 /// 調べる正方形と、⚙ に覚えさせる値
-fn square(row: &Row) -> (Square, Vec<(String, String)>) {
+fn square(row: &Row, source: &Source) -> (Square, Vec<(String, String)>) {
     let s = row.settings;
     let v = row.view.map(|v| if row.flat { v / WIDER } else { v });
     // 広げた範囲は、真ん中のまわりに 1.5 倍
@@ -219,13 +243,24 @@ fn square(row: &Row) -> (Square, Vec<(String, String)>) {
     let (center, half) = if room >= 0.4 * least { ([0.0; 2], room) } else { (mid.map(tidy), least) };
     let half = if half > 0.0 && half.is_finite() { tidy(half) } else { 1.0 };
     let given = s.number("pfH", 0.0);
-    let half = if given > 0.0 { given } else { half };
     let center = [s.number("pfX", center[0]), s.number("pfY", center[1])];
+    let half = if given > 0.0 { given } else { snug(source, center, half) };
     let n = s.number("pfN", CELLS).clamp(32.0, 4096.0) as usize;
     let n = n.next_power_of_two();
     let n = if row.coarse { (n / 2).max(COARSE) } else { n };
     let keep = [("pfX", center[0]), ("pfY", center[1]), ("pfH", half)].map(|(k, v)| (k.to_string(), format!("{v}"))).to_vec();
     (Square { center, half, n }, keep)
+}
+
+/// 見えている範囲の中の図の広がりに合わせた、半分の幅: 図が真ん中のほうだけにあれば、その 2 倍ほど（まわりに余白を残す）。端まで続いていれば `half` のまま
+fn snug(source: &Source, center: [f64; 2], half: f64) -> f64 {
+    let sq = Square { center, half, n: 128 };
+    let (xs, ys): (Vec<f64>, Vec<f64>) = (0..sq.n * sq.n).map(|k| (sq.at(0, k % sq.n), sq.at(1, k / sq.n))).unzip();
+    let f = (source.at)(&xs, &ys);
+    let top = f.iter().filter(|v| v.is_finite()).fold(0.0f64, |m, v| m.max(v.abs()));
+    let far = |k: usize| (xs[k] - center[0]).abs().max((ys[k] - center[1]).abs()) + sq.step();
+    let reach = (0..f.len()).filter(|k| f[*k].is_finite() && f[*k].abs() > 1e-3 * top).map(far).fold(0.0, f64::max);
+    if reach > 0.0 && 2.0 * reach < half { tidy(2.0 * reach) } else { half }
 }
 
 /// 2 桁に丸めた数
@@ -372,9 +407,20 @@ fn picture(sq: &Square, data: Vec<f32>) -> Cells {
     Cells { raster: Raster { data, ..Raster::new(RasterKind::Value, rect, sq.n, sq.n, 1) }, numbers: false, texts: Vec::new(), index: None }
 }
 
+/// 画面の横と縦が、元の座標の x と y のままか（yz 平面・回転した表示では、本体に何も重ねない）
+fn plain(row: &Row) -> bool {
+    let at = |p: [f64; 2]| row.place(&p);
+    [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]].iter().all(|p| {
+        let q = at(*p);
+        (q[0] - p[0]).abs() < 1e-9 && (q[1] - p[1]).abs() < 1e-9
+    })
+}
+
 /// 本体に色の図を重ねられる表示か（重ねられなければ、わけ）
 fn covers(row: &Row) -> Option<&'static str> {
-    if !row.flat {
+    if !plain(row) {
+        Some("xy 平面を回さずに表示していると、図の上に出ます")
+    } else if !row.flat {
         Some("2D 表示にすると、図の上に大きく出ます")
     } else if crate::log_axes::now() != [false; 2] {
         Some("対数の軸では、図の上には出せません")
@@ -440,7 +486,9 @@ fn fourier(row: &Row, source: &Source, square: Square, out: &mut Scene) -> Resul
     let taken = Taken::of(source, square);
     let sq = taken.square;
     let spectrum = once(&timing::digest(&[&"plane-waves", &source.key, &sq, &taper]), || Spectrum::of(&taken, taper));
-    out.line(frame(&sq));
+    if plain(row) {
+        out.line(frame(&sq));
+    }
     if spectrum.top.1 <= 0.0 {
         return Err(format!("この範囲では、どこも 0 です（{}）", range_text(&sq, source, &taken)));
     }
@@ -479,10 +527,14 @@ fn fourier(row: &Row, source: &Source, square: Square, out: &mut Scene) -> Resul
         text += &if spectrum.top.0 == [0, 0] { format!("。原点のほかで強いのは ({}) の {}（波長 {}）", at(w), num(size), num(long)) } else { format!("（波長 {}）", num(long)) };
     }
     out.note(text);
-    let cut: Vec<&str> = spectrum.jumps.iter().zip(["左右の端で値が合わないので、横の軸", "上下の端で値が合わないので、縦の軸"]).filter(|(j, _)| **j > JUMP).map(|(_, t)| t).collect();
-    if !cut.is_empty() {
-        let shape = if cut.len() == 2 { "軸に沿った十字" } else { "軸に沿った筋" };
-        out.note(format!("⚠ 範囲の{}に沿った明るい筋が混ざります。この{shape}は、切り取った跡で、図そのものの成分とは限りません（窓を掛けるか、範囲を変えると弱まります）", cut.join("に、")));
+    let cut = match spectrum.jumps.map(|j| j > JUMP) {
+        [true, true] => Some("左右の端も上下の端も値が合わないので、縦横の軸に沿った明るい十字"),
+        [true, false] => Some("左右の端で値が合わないので、横の軸に沿った明るい筋"),
+        [false, true] => Some("上下の端で値が合わないので、縦の軸に沿った明るい筋"),
+        _ => None,
+    };
+    if let Some(cut) = cut {
+        out.note(format!("⚠ 範囲の{cut}が混ざります。これは切り取った跡で、図そのものの成分とは限りません（窓を掛けるか、範囲を変えると弱まります）"));
         out.images.push(Image { name: "cut", w: 2, h: 1, rect: [0.0, 1.0, 0.0, 1.0], range: (0.0, 1.0), data: spectrum.jumps.map(|j| if j > JUMP { 1.0 } else { 0.0 }).to_vec() });
     }
     let same = if taper == Taper::None { "元の図" } else { "窓を掛けた図" };
@@ -562,7 +614,7 @@ fn pass_of(row: &Row, limit: f64) -> (Pass, Option<String>, Vec<(String, String)
             (Region::Strip(a.to_radians(), w), false, format!("原点を通る {}° の向きの、半分の幅 {} の帯{}", num(a), num(w), word(true)))
         }
         Some("spot") => {
-            let (r, u, v) = (size("pfR", 0.1), size("pfU", 0.4), s.number("pfV", 0.0));
+            let (r, u, v) = (size("pfP", 0.1), size("pfU", 0.4), s.number("pfV", 0.0));
             let u = s.number("pfU", u);
             (Region::Spot([u, v], r), false, format!("({}, {}) と反対側の点の、半径 {} のまわり{}", num(u), num(v), num(r), if outside { "の外" } else { "" }))
         }
@@ -585,7 +637,6 @@ fn radon(row: &Row, source: &Source, square: Square, out: &mut Scene) -> Result<
     let sq = taken.square;
     let key = |what: &str| timing::digest(&[&what, &source.key, &sq]);
     let gram = once(&key("plane-radon"), || Sinogram::of(&sq, &taken.values, ANGLES, BINS));
-    out.line(frame(&sq));
     // 直線
     let degrees = s.number("pfT", 30.0);
     let offset = s.number("pfS", tidy(0.25 * sq.half));
@@ -599,18 +650,21 @@ fn radon(row: &Row, source: &Source, square: Square, out: &mut Scene) -> Result<
     // 値の無い点は 0
     let mut value = |xs: &[f64], ys: &[f64]| -> Vec<f64> { (source.at)(xs, ys).into_iter().map(|v| if v.is_finite() { v } else { 0.0 }).collect() };
     let total = line_integral(&sq, theta, offset, &mut value);
-    if let Some([a, b]) = piece {
+    if let Some([a, b]) = piece.filter(|_| plain(row)) {
         out.line(Layer::new(Role::Result, &[at(offset, a), at(offset, b)]));
     }
-    out.line(Layer::new(Role::Aux, &[at(0.0, 0.0), at(offset, 0.0), BREAK, at(offset, -100.0 * sq.half), at(offset, 100.0 * sq.half)]));
     // つかめる点 2 つ: 真ん中にいちばん近い所（距離だけ）と、その先（角度だけ）
     let slide = |key: &str, value: f64, slope: P3, range: (f64, f64), around: bool| Write::Slide { key: key.into(), value, slope, range, around };
-    out.handles.push(InputPoint { at: at(offset, 0.0), write: [slide("pfS", offset, [cos, sin, 0.0], (-gram.reach, gram.reach), false), Write::None, Write::None], within: None });
     let arm = 0.6 * sq.half;
     // 点は直線の上を、真ん中を軸に回る: 角度が dθ 増えると、点は (−s sin θ − t cos θ, s cos θ − t sin θ) dθ だけ動く
     let run = [-offset * sin - arm * cos, offset * cos - arm * sin];
     let long = run[0] * run[0] + run[1] * run[1];
-    out.handles.push(InputPoint { at: at(offset, arm), write: [slide("pfT", degrees.rem_euclid(360.0), [run[0].to_degrees() / long, run[1].to_degrees() / long, 0.0], (0.0, 360.0), true), Write::None, Write::None], within: None });
+    if plain(row) {
+        out.line(frame(&sq));
+        out.line(Layer::new(Role::Aux, &[at(0.0, 0.0), at(offset, 0.0), BREAK, at(offset, -100.0 * sq.half), at(offset, 100.0 * sq.half)]));
+        out.handles.push(InputPoint { at: at(offset, 0.0), write: [slide("pfS", offset, [cos, sin, 0.0], (-gram.reach, gram.reach), false), Write::None, Write::None], within: None });
+        out.handles.push(InputPoint { at: at(offset, arm), write: [slide("pfT", degrees.rem_euclid(360.0), [run[0].to_degrees() / long, run[1].to_degrees() / long, 0.0], (0.0, 360.0), true), Write::None, Write::None], within: None });
+    }
     // 小窓: 横が角度（度）、縦が距離
     let tall = ends(&gram.data);
     let data = (0..BINS * ANGLES).map(|k| gram.data[(k % ANGLES) * BINS + k / ANGLES] as f32).collect();

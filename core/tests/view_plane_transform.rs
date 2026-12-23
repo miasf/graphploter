@@ -229,7 +229,7 @@ fn rings_strips_and_spots() {
     same(&waves(&row, 4.0).set("pfPass", "ring").set("pfQ", 0.25).set("pfR", 1).over(0), 1e-5, |x, _| (PI * x).cos());
     // 縦（90°）の帯: 横の波だけが消える
     same(&waves(&row, 4.0).set("pfPass", "strip").set("pfA", 90).set("pfW", 0.2).over(0), 1e-5, |_, y| 1.0 + 2.0 * (4.0 * PI * y).cos());
-    same(&waves(&row, 4.0).set("pfPass", "spot").set("pfU", 0).set("pfV", -2).set("pfR", 0.2).over(0), 1e-5, |_, y| 2.0 * (4.0 * PI * y).cos());
+    same(&waves(&row, 4.0).set("pfPass", "spot").set("pfU", 0).set("pfV", -2).set("pfP", 0.2).over(0), 1e-5, |_, y| 2.0 * (4.0 * PI * y).cos());
     // 決めていない大きさは、覚えさせる
     let s = waves(&row, 4.0).set("pfPass", "ring").over(0);
     assert!(["pfR", "pfQ"].iter().all(|k| s.keep.iter().any(|(n, _)| n == k)), "{:?}", s.keep);
@@ -388,12 +388,51 @@ fn a_cut_figure_is_told() {
 #[test]
 fn the_square_follows_the_first_view() {
     // 決めていなければ、見えている範囲（頼みの範囲の 1/1.5）の、原点のまわりの正方形を覚えさせる
-    let mut s = Sheet::new(&["x^(2)+y^(2)<=1"]).set("pfMode", "fourier");
+    let mut s = Sheet::new(&["y<=x"]).set("pfMode", "fourier");
     s.view = [-9.0, 9.0, -6.0, 6.0, -10.0, 10.0];
     let keep = |s: &Sheet| s.over(0).keep.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(" ");
     assert!(keep(&s).starts_with("pfX=0 pfY=0 pfH=4"), "{}", keep(&s));
     s.view = [97.0, 103.0, 17.0, 23.0, -10.0, 10.0];
     assert!(keep(&s).starts_with("pfX=100 pfY=20 pfH=2"), "{}", keep(&s));
+    // 図が見えている範囲の真ん中だけにあれば、その 2 倍ほどの正方形
+    let mut s = Sheet::new(&["x^(2)+y^(2)<=1"]).set("pfMode", "radon");
+    s.view = [-30.0, 30.0, -30.0, 30.0, -10.0, 10.0];
+    let half: f64 = s.over(0).keep.iter().find(|(k, _)| k == "pfH").unwrap().1.parse().unwrap();
+    assert!((2.0..3.0).contains(&half), "{half}");
+    assert!(total(&s.over(0)) > 1.0);
+}
+
+#[test]
+fn a_function_with_a_condition_is_zero_outside() {
+    // z = 3 の、円板の中だけ: 直線の上の積分は 3 × 弦の長さ
+    let s = lines(&["z=3,x^(2)+y^(2)<=1"], 3.0, 10.0, 0.6).over(0);
+    near(total(&s), 3.0 * 1.6, 1e-3);
+    // 数で書いた関数にも、変わる条件（スライダー）にも
+    let s = lines(&["z=x,x>=0,x<=a,abs(y)<=1"], 3.0, 90.0, 0.5).param("a", 2.0).over(0);
+    near(total(&s), 2.0, 1e-3);
+}
+
+#[test]
+fn the_picture_replaces_the_fill_of_a_drawn_figure() {
+    // 機能が描く行（凸包）: 戻した図を出す間は塗りの中身を空に、線は残す
+    let s = waves(&["{hull}([(-1,-1),(1,-1),(1,1),(-1,1)])"], 4.0).scene(0);
+    assert!(s.cells.is_some() && s.fills.iter().all(|l| l.is_empty()) && s.lines.len() > 1);
+    note(&s, "いちばん強い (0, 0) の 4。");
+}
+
+#[test]
+fn another_plane_gets_nothing_over_it() {
+    // 横が y・縦が z の表示: x と y の図は重ねられないので、小窓だけに出す
+    use graph_core::{equation::Space, eval::Params, expand::{install, Defs}, views::look};
+    let params = Params::new();
+    let _defs = install(Defs::parse("x^(2)+y^(2)<=1", &params));
+    for mode in ["pfMode=fourier", "pfMode=radon\npfBack=ramp"] {
+        let space = Space::basic(3, [1, 2, 0], vec![0.0; 3]);
+        let s = look("x^(2)+y^(2)<=1", &params, &space, [-5.0, 5.0, -5.0, 5.0, -5.0, 5.0], true, &format!("{mode}\npfX=0\npfY=0\npfH=3")).unwrap().over.unwrap();
+        assert!(s.cells.is_none() && s.lines.is_empty() && s.handles.is_empty() && s.frames.is_none());
+        note(&s, "小窓に出しています（xy 平面");
+        assert!(image(&s, "back").data.len() > 1000);
+    }
 }
 
 #[test]
