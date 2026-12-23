@@ -13,7 +13,7 @@ fn with(defs: &str) -> Sets {
 
 /// 行の数の値（厳密値の道の近似）
 fn value(defs: &str, row: &str) -> f64 {
-    let r = exact_eval(row, &defs.replace(" ; ", "\n"), "", &[], 0.0);
+    let r = exact_eval(row, &defs.replace(" ; ", "\n"), "", &[], "", 0.0);
     assert!(r.status() == 1, "{row} の厳密値が出ない: {} {}", r.status(), r.reason());
     r.approx()[0]
 }

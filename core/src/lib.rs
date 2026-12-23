@@ -2057,9 +2057,10 @@ impl ExactResult {
 }
 
 /// 式の厳密値を求める（計画 `docs/plan-exact-core.md` の EX5）。`defs` は [`definitions`] と同じ行の一覧、
-/// `names` はスライダーの名前（カンマ区切り）、`values` はその値（実部と虚部の組を順に）。`budget` は仕事の量の上限（0 なら既定）
+/// `names` はスライダーの名前（カンマ区切り）、`values` はその値（実部と虚部の組を順に）、`written` は式で書いたスライダーの行
+/// （`a=pi/3`。改行区切り。文書 33 の TI6）。`budget` は仕事の量の上限（0 なら既定）
 #[wasm_bindgen]
-pub fn exact_eval(source: &str, defs: &str, names: &str, values: &[f64], budget: f64) -> ExactResult {
+pub fn exact_eval(source: &str, defs: &str, names: &str, values: &[f64], written: &str, budget: f64) -> ExactResult {
     let mut params = eval::Params::new();
     for (k, name) in names.split(',').filter(|n| !n.is_empty()).enumerate() {
         let (re, im) = (values.get(2 * k).copied().unwrap_or(0.0), values.get(2 * k + 1).copied().unwrap_or(0.0));
@@ -2068,6 +2069,7 @@ pub fn exact_eval(source: &str, defs: &str, names: &str, values: &[f64], budget:
     let mut rows = [source.to_string()];
     let installed = generic::install(defs, &mut rows, &params);
     exact::bool_notation::set_defs(defs);
+    exact::convert::set_written(written, &params);
     let limit = if budget > 0.0 { budget as u64 } else { exact::DEFAULT_WORK };
     let r = match &installed {
         Ok(_) => exact::evaluate_with(&rows[0], &params, limit),

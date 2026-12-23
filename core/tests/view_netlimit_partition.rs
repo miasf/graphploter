@@ -292,7 +292,7 @@ fn two_partitions_at_once() {
 fn exact_values_only_when_every_choice_agrees() {
     let exact = |rows: &[&str], last: &str| {
         let rows: Vec<&str> = rows.iter().copied().chain([last]).collect();
-        let r = graph_core::exact_eval(last, &rows.join("\n"), "", &[], 0.0);
+        let r = graph_core::exact_eval(last, &rows.join("\n"), "", &[], "", 0.0);
         r.latex()
     };
     assert_eq!(exact(&[F, DELTA, ZETA], &format!("{TO0} {R}")), r"\frac{1}{3}");

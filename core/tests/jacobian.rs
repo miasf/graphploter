@@ -23,7 +23,7 @@ fn sheet(rows: &[&str], text: &str, sets: &[(&str, &str)]) -> Sheet {
 #[track_caller]
 fn both(rows: &[&str], text: &str, want: f64) {
     close(sheet(rows, &format!("y={text}"), &[]).graph(rows.len(), &[0.0])[0], want);
-    let r = exact_eval(text, &rows.join("\n"), "", &[], 0.0);
+    let r = exact_eval(text, &rows.join("\n"), "", &[], "", 0.0);
     assert_eq!(r.status(), 1, "{text}: {}", r.reason());
     close(r.approx()[0], want);
 }

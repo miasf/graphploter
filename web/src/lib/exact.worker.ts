@@ -12,7 +12,7 @@ self.onmessage = async (ev: MessageEvent<{ id: number; job: ExactJob; budget: nu
   const { id, job, budget } = ev.data
   let reply: ExactReply
   try {
-    const r = exact_eval(job.source, job.defs, job.names.join(','), new Float64Array(job.values), budget)
+    const r = exact_eval(job.source, job.defs, job.names.join(','), new Float64Array(job.values), job.written, budget)
     reply = {
       id,
       status: r.status(),

@@ -132,7 +132,7 @@
   import { STORY_STAGE_NAMES, storyState, type StoryKind, type StoryState } from './lib/integralStory'
   import { digitsFor, freeListName, pointsToLatex, replaceEpicycleCurve, simplify as simplifyFreehand } from './lib/freehand'
   import { motionModeOf, type MotionMode } from './lib/motionQuality'
-  import { exactOdeSource, fieldsFromRow, rowWithInit, rowWithStart } from './lib/odeConditions'
+  import { exactOdeSource, fieldsFromRow, givenConditions, looseCondition, odeConditions, rowWithInit, rowWithStart, type GivenConditions } from './lib/odeConditions'
   import { countedKind, curveSizeText, pointKind } from './lib/dotRuns'
   import { dropPosition, folderSpan, placeBlock, placeItem, stepFolder, stepItem, type DropRow } from './lib/reorder'
 
@@ -448,7 +448,8 @@
     const names = Object.keys(params)
     const values = names.flatMap((n) => [params[n].re, params[n].im])
     const defs = currentDefinitions(item)
-    const key = JSON.stringify([source, defs, names, values])
+    const written = writtenSliders()
+    const key = JSON.stringify([source, defs, names, values, written])
     if (item.exactKey === key) return
     // 古い厳密値は、式が変わった時点で消す（違う式の厳密値を見せない）
     item.exact = undefined
@@ -460,7 +461,7 @@
         const slow = setTimeout(() => {
           if (item.exactKey === key && !item.exact) item.exact = { kind: 'computing' }
         }, 500)
-        const state = await requestExact(item.id, { source, defs, names, values })
+        const state = await requestExact(item.id, { source, defs, names, values, written })
         clearTimeout(slow)
         if (item.exactKey !== key || !items.includes(item)) return
         // 見つからない結果は、元の問題の高い精度の数値（50 桁。文書 7 の D9）があるときだけ持つ（値の行の 3 段目に使う）
@@ -1146,7 +1147,7 @@
     // 常微分方程式の初期値（回していない・表示する軸を入れ替えていない画面だけ。欄の値がそのまま画面の座標）
     const plain = space.rotation.every((a) => a === 0)
     if (item.odeStates && plain) {
-      const h = odeFieldHandle(item.odeStates, item.odeVar, item.ode?.init ?? [], item.ode?.t0, lastOdeT0.get(item.id) ?? 0, flat ? screenNames.slice(0, 2) : screenNames, flat)
+      const h = odeFieldHandle(item.odeStates, item.odeVar, odeFields(item)?.init ?? [], odeFields(item)?.t0, lastOdeT0.get(item.id) ?? 0, flat ? screenNames.slice(0, 2) : screenNames, flat)
       if (h) list.push(h)
     }
     // 複素数のスライダーそのものの点（行が `c` だけ）。複素平面の横・奥がそのまま実部・虚部の画面（回していない・軸を入れ替えていない）だけ
@@ -1357,6 +1358,42 @@
       for (const it of items) if (changed.has(it.id)) setView(it, { read: changed.get(it.id) })
     })
   })
+
+  /**
+   * 方程式の行の未知関数の名前（行の式が同じ間）。境界値問題になると計算エンジンは名前を返さない（初期値の欄を出さない）ので、
+   * item.odeStates だけを見ると、別の行の条件が付く ⇄ 外れるを繰り返す
+   */
+  let odeKnown = $state.raw<Record<number, { latex: string; states: string[] }>>({})
+  /**
+   * 条件だけの行 y(0) = 2 を、常微分方程式の行の初期条件にする（文書 33 の TI7）。方程式の行の id → 条件。
+   * 変わったら、方程式の行と条件の行を計算し直す
+   */
+  const odeGiven = $derived(givenConditions(items.filter((it) => !isAux(it) && !it.param).map((it) => ({ id: it.id, latex: it.latex, states: odeKnown[it.id]?.latex === it.latex ? odeKnown[it.id].states : it.odeStates }))))
+  let odeGivenSeen = new Map<number, GivenConditions>()
+  /** 初期値・初期時刻の欄に出す値。別の行の条件があれば、その値を重ねる（保存する欄は変えない。条件の行を消せば元の欄に戻る） */
+  const odeFields = (item: PlotItem): PlotItem['ode'] => {
+    const given = odeGiven.get(item.id)
+    if (!given || !item.odeStates) return item.ode
+    return fieldsFromRow(`${item.latex},\\ ${given.latex}`, item.odeStates, item.ode) ?? item.ode
+  }
+  $effect(() => {
+    const [now, before] = [odeGiven, odeGivenSeen]
+    odeGivenSeen = now
+    untrack(() => {
+      const again = new Set<number>()
+      for (const id of new Set([...now.keys(), ...before.keys()])) {
+        const [a, b] = [now.get(id), before.get(id)]
+        if (a?.latex === b?.latex && a?.rows.join() === b?.rows.join()) continue
+        for (const k of [id, ...(a?.rows ?? []), ...(b?.rows ?? [])]) again.add(k)
+      }
+      for (const it of items) if (again.has(it.id)) schedule(it, 0)
+    })
+  })
+  /** 条件だけの行が付いた方程式の行 */
+  const odeOwner = (item: PlotItem) => {
+    for (const [id, g] of odeGiven) if (g.rows.includes(item.id)) return items.find((it) => it.id === id)
+    return undefined
+  }
 
   /** 式の下のボタン（計算エンジンが絵に付けたもの） */
   function runSceneAction(item: PlotItem, a: SceneAction) {
@@ -3119,6 +3156,17 @@
     return out
   }
 
+  /** 式で書いたままのスライダーの行（`a=\frac{\pi}{3}`。動かすと行は小数に書き直される）。厳密値の道は、小数の値でなくこの式を使う（文書 33 の TI6） */
+  function writtenSliders(): string {
+    const out: string[] = []
+    for (const it of items) {
+      if (!it.param || it.error || /=\s*-?[\d.]+\s*$/.test(it.latex)) continue
+      const text = engineTextOf(it.latex, it.view)
+      if (text && !text.includes('\n')) out.push(text)
+    }
+    return out.join('\n')
+  }
+
   /**
    * 計算エンジン用の式の、関数の定義の左辺 `f(x, y) =`・`f_1(x, y) =`（添字の _ は計算エンジンでは消える: f_1 → f1。
    * 隠した行は計算しないので、この形だけで定義と分かる必要がある。IFS の写像を隠したサンプル（文書 3 の I2）で見つけた）
@@ -4148,6 +4196,30 @@
       refreshConditions()
       return
     }
+    // 別の行の方程式の初期条件（文書 33 の TI7）: 図形は描かず、どの行に使ったかを言う
+    const owner = odeOwner(item)
+    const loose = owner ? null : looseCondition(item.latex)
+    if (owner || (loose && !items.some((it) => it !== item && loose.includes(defNameOf(it) ?? '')))) {
+      latest.set(item.id, (latest.get(item.id) ?? 0) + 1) // 前に頼んだ描き直しの返事は捨てる
+      target.removePlot(item.id)
+      dropVolume(item.id)
+      item.error = undefined
+      item.limit = undefined
+      item.multiLimit = undefined
+      item.vectorLimit = undefined
+      item.preimageLimit = undefined
+      item.value = undefined
+      item.directional = undefined
+      item.contour = undefined
+      item.rangeSliders = undefined
+      item.usedParams = []
+      scheduleExact(item, '', true)
+      item.info = owner
+        ? '微分方程式の条件（いちばん近い方程式の行の解に使っています）'
+        : `微分方程式の条件（使う方程式の行がありません。${loose!.join(', ')} の方程式で、この条件をまだ書いていない行に付きます）`
+      noteDefinition(item, null, '')
+      return
+    }
     // 条件の行（a \in [0, 2]・0 \le a \le 2・n \in \mathbb{N}）の名前のスライダーがまだ無い: 図形にせず、範囲つきの
     // 「スライダーを追加」を出す（2026-12-08 の Q2。足すと条件の行になる）
     const pendingSliders = missingRangeSliders(item)
@@ -4212,7 +4284,10 @@
     let spaceRanges: Space['ranges']
     let coord: ReturnType<typeof coordRequest>
     const inputLatex = item.latex
-    const initialLatex = sequenceInitialLatex(inputLatex, (name) => items.some((other) => {
+    // 別の行の条件 y(0) = 2 は、同じ行に並べて書いたのと同じ（文書 33 の TI7）
+    const given = odeGiven.get(item.id)
+    const wholeLatex = given ? `${inputLatex},\\ ${given.latex}` : inputLatex
+    const initialLatex = sequenceInitialLatex(wholeLatex, (name) => items.some((other) => {
       if (other === item) return false
       try {
         return sequenceDefinitionName(latexToText(other.latex)) === name
@@ -4571,13 +4646,16 @@
     // ⚙「ブール代数として読む」の定義の行（F(A,B) = …）も、最小の形を出す（文書 9 の BL6）
     const recurrenceRow = !!res.defName && sequenceDefinitionName(source) !== null
     // 常微分方程式の行は、初期値の欄も行の条件として送る（厳密値の道が特殊解を出す。文書 8 の OD0・OD1。2 階以上・連立は全部の成分を同じ点で）
-    const exactSource = exactOdeSource(source, inputLatex, res.odeStates, item.ode)
+    const exactSource = exactOdeSource(source, wholeLatex, res.odeStates, item.ode)
     // 分野ごとの見方の行は値を出さないが、量が近づく極限の行（文書 28 の RL3）だけは極限の厳密値を出す
     // 「区間」を選んだ (0, 1) も、点の値を求めて場所だけ取る（「点｜区間」を押した前後で下の行が動かない。文書 26 の D5）
     if (readAsInterval(item.view) && !res.defName && readsAsPair(inputLatex)) scheduleExact(item, latexToText(inputLatex), false)
     else scheduleExact(item, exactSource, (!!res.defName && !recurrenceRow && !item.boolean && !isBooleanNotation(item.latex)) || !!res.param || (!!res.mesh.scene && !keepsExact(res.mesh.scene, exactSource)))
     item.odeStates = res.odeStates && res.odeStates.length > 0 ? res.odeStates : undefined
     item.odeVar = res.odeVar
+    if (item.odeStates && item.latex === inputLatex && (odeKnown[item.id]?.latex !== inputLatex || odeKnown[item.id].states.join() !== item.odeStates.join())) {
+      odeKnown = { ...odeKnown, [item.id]: { latex: inputLatex, states: item.odeStates } }
+    }
     // 行の条件 y(0) = 0.5 を、初期値・初期時刻の欄に写す（#168。計算エンジンは行の条件を欄より優先して解いている）
     if (item.odeStates && item.latex === inputLatex) {
       const synced = fieldsFromRow(item.latex, item.odeStates, item.ode)
@@ -4619,7 +4697,7 @@
       for (const it of items.slice(k + 1)) if (it.param?.name === name) schedule(it, 0)
       const prev = item.param
       item.param = res.param
-      if (initialLatex !== inputLatex && item.latex === inputLatex) item.latex = initialLatex
+      if (!given && initialLatex !== inputLatex && item.latex === inputLatex) item.latex = initialLatex
       if (res.param.im !== 0) item.slider.complex = true
       // 値がスライダーの範囲の外なら、範囲を広げる（範囲の中なら、そのまま）
       const { re, im } = res.param
@@ -8472,6 +8550,13 @@
 
   /** 常微分方程式の初期値の欄を変えた（計画 M9） */
   function setOdeInit(item: PlotItem, k: number, latex: string) {
+    // 条件が別の行にあれば、その行を書き換える（文書 33 の TI7）。打ち直しで空になった間は、行を消さない
+    for (const other of items.filter((it) => odeGiven.get(item.id)?.rows.includes(it.id))) {
+      if (!item.odeStates || !odeConditions(other.latex).some((c) => c.label === item.odeStates![k])) continue
+      const next = latex.trim() === '' ? null : rowWithInit(other.latex, item.odeStates, k, latex)
+      if (next !== null) setLatex(other, next)
+      return
+    }
     const init = [...(item.ode?.init ?? [])]
     while (init.length <= k) init.push('')
     init[k] = latex
@@ -8484,6 +8569,14 @@
 
   /** 常微分方程式の初期時刻の欄を変えた（#131。空なら 0） */
   function setOdeStart(item: PlotItem, latex: string) {
+    const others = items.filter((it) => odeGiven.get(item.id)?.rows.includes(it.id))
+    if (others.length > 0) {
+      for (const other of others) {
+        const next = latex.trim() === '' ? null : rowWithStart(other.latex, latex)
+        if (next !== null) setLatex(other, next)
+      }
+      return
+    }
     item.ode = { init: [...(item.ode?.init ?? [])], t0: latex }
     item.odeLegacy = undefined
     // 行に条件 y(0) = … があれば、条件の点も書き換える（#168）
@@ -11834,6 +11927,7 @@
             onComplexEval={(on) => setComplexEval(item, on)}
             onComplexZ={(on) => setComplexZ(item, on)}
             onField={(patch) => setField(item, patch)}
+            odeFields={odeFields(item)}
             onOdeInit={(k, s) => setOdeInit(item, k, s)}
             onOdeStart={(s) => setOdeStart(item, s)}
             flatView={rowFlat(item)}

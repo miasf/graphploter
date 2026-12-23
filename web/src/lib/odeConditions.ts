@@ -246,3 +246,57 @@ export function exactOdeSource(source: string, latex: string, states: string[] |
     return source
   }
 }
+
+/** 行の全部が条件（`y(0)=2`・`y(0)=2,\ y'(0)=1`）なら、その条件。ほかの部分が混ざれば null */
+export function initialRow(latex: string): OdeCondition[] | null {
+  // 速い見分け: 1 文字の名前で始まり = がある行だけを細かく読む
+  if (!/^[\s\\,;:!~]*[A-Za-z]\s*(?:['’^{(\\]|$)/.test(latex) || !latex.includes('=')) return null
+  const toks = tokenize(latex)
+  const conds = odeConditions(latex)
+  const all = parts(toks, depths(toks)).filter((p) => p.to > p.from)
+  return conds.length > 0 && conds.length === all.length ? conds : null
+}
+
+/**
+ * 方程式が無ければ意味の無い条件の行（`y(0)=2`・`y'(1)=3`）の成分の名前。`y(0)` は積 $y\cdot0$ とも読めるが、図形にならない。
+ * 座標の名前で、導関数か 0 での値だけのときに限る（`y(2)=4` は今までどおり $2y=4$）。そうでなければ null
+ */
+export function looseCondition(latex: string): string[] | null {
+  const conds = initialRow(latex)
+  if (!conds?.every((c) => /^[xyz]/.test(c.label) && (c.label.endsWith("'") || pointKey(c.at) === '0'))) return null
+  return [...new Set(conds.map((c) => c.label[0]))]
+}
+
+/** 方程式の行に付く、別の行の条件 */
+export interface GivenConditions {
+  /** `,` でつないだ条件（方程式の後ろに足す） */
+  latex: string
+  /** 条件の行の id（上から順） */
+  rows: number[]
+}
+
+/**
+ * 条件だけの行を、常微分方程式の行に割り当てる（文書 33 の TI7）。同じ行に並べて書いたのと同じ意味にする。
+ * 条件の文字を全部未知関数に持つ、いちばん近い上の方程式に付ける（上に無ければ、いちばん近い下）。
+ * 方程式の行が自分で同じ成分の条件を持っていれば、そちらを使い、別の行の条件は付けない。`states` は計算エンジンが返した状態の名前
+ */
+export function givenConditions(rows: { id: number; latex: string; states?: string[] }[]): Map<number, GivenConditions> {
+  const out = new Map<number, GivenConditions>()
+  if (!rows.some((r) => r.states?.length)) return out
+  rows.forEach((row, k) => {
+    if (row.states?.length) return
+    const conds = initialRow(row.latex)
+    if (!conds) return
+    const fits = (r: (typeof rows)[number]) => {
+      if (!r.states?.length) return false
+      const own = odeConditions(r.latex).filter((c) => r.states!.includes(c.label))
+      return conds.every((c) => r.states!.includes(c.label) && !own.some((o) => o.label === c.label && pointKey(o.at) === pointKey(c.at)))
+    }
+    const owner = rows.slice(0, k).findLast(fits) ?? rows.slice(k + 1).find(fits)
+    if (!owner) return
+    const had = out.get(owner.id)
+    const text = row.latex.trim()
+    out.set(owner.id, had ? { latex: `${had.latex},\\ ${text}`, rows: [...had.rows, row.id] } : { latex: text, rows: [row.id] })
+  })
+  return out
+}

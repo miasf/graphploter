@@ -2233,6 +2233,16 @@ fn record_used_params(names: &[String]) {
     });
 }
 
+/// 読み方の試し。うまくいかなければ、途中で付いた注記を捨てる（使わなかった読み方の注を、答えに付けない）
+pub(crate) fn trial<T>(f: impl FnOnce() -> Option<T>) -> Option<T> {
+    let before = NOTES.with(|n| n.borrow().clone());
+    let out = f();
+    if out.is_none() {
+        NOTES.set(before);
+    }
+    out
+}
+
 pub fn add_note(s: &str) {
     NOTES.with(|n| {
         let mut n = n.borrow_mut();

@@ -1,5 +1,5 @@
 // odeConditions.ts のテスト（#168）。実行: npm test
-import { exactOdeSource, fieldsFromRow, odeConditions, rowWithInit, rowWithStart } from './odeConditions.ts'
+import { givenConditions, looseCondition, exactOdeSource, fieldsFromRow, odeConditions, rowWithInit, rowWithStart } from './odeConditions.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -71,6 +71,20 @@ check('行の条件に足りない成分の空欄は既定の値', exactOdeSourc
 check('境界値問題はそのまま', exactOdeSource("y''+y=0,y(0)=1,y(pi)=0", "y''+y=0,y(0)=1,y(\\pi)=0", S2, { init: ['1', '0'] }), "y''+y=0,y(0)=1,y(pi)=0")
 check('連立', exactOdeSource("x'=-y,y'=x", "x'=-y,\\ y'=x", ['x', 'y'], { init: ['', '2'] }), "x'=-y,y'=x, x(0)=1, y(0)=2")
 check('常微分方程式でない行', exactOdeSource('x^2', 'x^2', undefined, undefined), 'x^2')
+
+// 別の行に書いた条件（文書 33 の TI7）
+const given = (rows: [string, string[]?][]) => [...givenConditions(rows.map(([latex, states], id) => ({ id, latex, states })))].map(([id, g]) => [id, g.latex, g.rows.join()])
+check('下の 2 行の条件', given([["y''+y=0", S2], ['y(0)=2'], ["y'(0)=1"]]), [[0, "y(0)=2,\\ y'(0)=1", '1,2']])
+check('1 行に 2 つ', given([["y''+y=0", S2], ["y\\left(0\\right)=2,\\ y'\\left(0\\right)=1"]]), [[0, "y\\left(0\\right)=2,\\ y'\\left(0\\right)=1", '1']])
+check('上に書いた条件', given([['y(0)=2'], ["y'=y", S1]]), [[1, 'y(0)=2', '0']])
+check('近い上の方程式に付く', given([["y'=y", S1], ['y(0)=2'], ["y''+y=0", S2], ['y(0)=3'], ["y'(0)=1"]]), [[0, 'y(0)=2', '1'], [2, "y(0)=3,\\ y'(0)=1", '3,4']])
+check('導関数の条件は 1 階の式に付かない', given([["y''+y=0", S2], ["y'=y", S1], ["y'(0)=1"]]), [[0, "y'(0)=1", '2']])
+check('境界の条件', given([["y''+y=0", S2], ['y(0)=0'], ['y(\\pi)=1']]), [[0, 'y(0)=0,\\ y(\\pi)=1', '1,2']])
+check('連立', given([["x'=-y,\\ y'=x", ['x', 'y']], ['x(0)=1'], ['y(0)=0']]), [[0, 'x(0)=1,\\ y(0)=0', '1,2']])
+check('方程式の行の条件が先', given([["y'=y,y(0)=1", S1], ['y(0)=5']]), [])
+check('ほかの文字・方程式なし', [given([["y'=y", S1], ['f(0)=1'], ['y=2'], ['y(0)=2+x,z=1']]), given([['y(0)=2']])], [[], []])
+
+check('方程式の無い条件', ["y(0)=2", "y'(1)=3", 'y(2)=4', 'f(0)=1', "x(0)=1,\\ y(0)=2", 'y=2'].map(looseCondition), [['y'], ['y'], null, null, ['x', 'y'], null])
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('odeConditions.ts: すべて成功')

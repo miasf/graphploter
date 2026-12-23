@@ -273,7 +273,7 @@ fn the_kind_is_enough_when_no_picture_is_needed() {
 
 /// 厳密値の道の答え（LaTeX）
 fn exact(rows: &[&str]) -> String {
-    let r = graph_core::exact_eval(rows[rows.len() - 1], &rows.join("\n"), "", &[], 0.0);
+    let r = graph_core::exact_eval(rows[rows.len() - 1], &rows.join("\n"), "", &[], "", 0.0);
     format!("{}{}", r.latex(), if r.latex().is_empty() { r.reason() } else { String::new() })
 }
 

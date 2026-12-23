@@ -29,7 +29,7 @@ fn cancelled_sums_keep_their_value() {
 /// 極形式の大きさと e が、つながって別の命令にならない
 #[test]
 fn polar_forms_do_not_glue_commands() {
-    let r = graph_core::exact_eval("ln(-1)", "", "", &[], 0.0);
+    let r = graph_core::exact_eval("ln(-1)", "", "", &[], "", 0.0);
     assert_eq!(r.polar(), r"\pi e^{\frac{\pi}{2}i}");
 }
 
@@ -201,10 +201,43 @@ fn extrema_over_conditions() {
     // 取られない最大・決まらない上限は、値を言わない
     assert!(s.error("@max(v; @norm(v)<1) @norm(Av)").contains("max"));
     assert!(s.error("@sup(x,y; x*y=1) (x+y)").contains("決められません"));
+    // 使わなかった読み方（v を関数と見た L² ノルム）の注を付けない
+    let kind = s.read("@sup(v; @lpnorm(v,2)=1) @lpnorm(Av,2)").unwrap();
+    assert!(kind.contains("向きを細かく分けて") && !kind.contains("積分"), "{kind}");
     // 閉じ忘れの括弧は、落ちずに誤りにする
     s.error("max ⦃@norm(Av) abs(∣v∈ℝ^2, @norm(v) =1⦄");
     // 有界でない・条件に合う点が無い: 探した値を答えにしない
     for row in ["@sup(t; t>=7) t", "@sup(x,y; x>=0,y>=0) (x+y)", "@max(x,y; x^2+y^2<0) (x+y)", "@sup(v; @norm(v)>=1) @norm(Av)"] {
         s.error(row);
     }
+}
+
+/// 式で書いたスライダー（a = π/3）は、厳密値の道では小数でなく式のまま（文書 33 の TI6）
+#[test]
+fn sliders_written_as_formulas_stay_exact() {
+    let exact = |source: &str, defs: &str, rows: &[(&str, f64)]| {
+        let names: Vec<&str> = rows.iter().map(|(r, _)| r.split('=').next().unwrap()).collect();
+        let values: Vec<f64> = rows.iter().flat_map(|(_, v)| [*v, 0.0]).collect();
+        let written: Vec<&str> = rows.iter().map(|(r, _)| *r).collect();
+        let r = graph_core::exact_eval(source, defs, &names.join(","), &values, &written.join("\n"), 0.0);
+        assert_eq!(r.status(), 1, "{source}: {} {}", r.latex(), r.reason());
+        r.latex()
+    };
+    let third = ("a=pi/3", std::f64::consts::FRAC_PI_3);
+    for (source, want) in [
+        ("cos(a)", r"\frac{1}{2}"),
+        ("sin(2a)", r"\frac{\sqrt{3}}{2}"),
+        ("a^2", r"\frac{\pi^{2}}{9}"),
+        ("@int(x,0,a) sin(x)", r"\frac{1}{2}"),
+        ("@lim(x,a) (sin(x)-sin(a))/(x-a)", r"\frac{1}{2}"),
+        ("f(a)", r"\frac{3}{4}"),
+    ] {
+        assert_eq!(exact(source, "f(x)=sin(x)^2", &[third]), want, "{source}");
+    }
+    // ほかのスライダーを使う式・分数・根号
+    let root = 2f64.sqrt();
+    assert_eq!(exact("b*a", "", &[("a=sqrt(2)", root), ("b=3a", 3.0 * root)]), "6");
+    assert_eq!(exact("3k", "", &[("k=1/3", 1.0 / 3.0)]), "1");
+    // 動かした後（値が式と違う）は、今の値
+    assert_eq!(exact("2a", "", &[("a=pi/3", 0.25)]), "0.5");
 }

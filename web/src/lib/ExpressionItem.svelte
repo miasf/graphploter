@@ -174,6 +174,8 @@
     /** ベクトル場の矢印の数・長さをそろえるか */
     onField?: (patch: FieldOptions) => void
     /** 常微分方程式の初期値の欄を変えた（成分の番号と LaTeX） */
+    /** 初期値・初期時刻の欄に出す値（別の行に書いた条件を重ねたもの。文書 33 の TI7） */
+    odeFields?: PlotItem['ode']
     onOdeInit?: (k: number, latex: string) => void
     /** 常微分方程式の初期時刻の欄を変えた（LaTeX。空なら 0。#131） */
     onOdeStart?: (latex: string) => void
@@ -507,6 +509,7 @@
     onComplexEval,
     onComplexZ,
     onField,
+    odeFields,
     onOdeInit,
     onOdeStart,
     flatView = false,
@@ -941,7 +944,7 @@
   function prettyOde(st: string): string {
     const name = st.replace(/'+$/, '')
     // 数か 1 つの名前（スライダーの文字）ならそのまま、式なら x₀（初期時刻の欄の名前）
-    const t0 = (item.ode?.t0 ?? '').trim()
+    const t0 = (odeFields?.t0 ?? '').trim()
     let at = '0'
     if (t0 !== '') {
       let text = ''
@@ -2845,7 +2848,7 @@
           <span>初期時刻 {prettyName(item.odeVar ?? 't')}₀ =</span>
           <MathInput
             small
-            value={item.ode?.t0 ?? ''}
+            value={odeFields?.t0 ?? ''}
             placeholder="0"
             label="初期時刻"
             onInput={(v) => onOdeStart(v)}
@@ -2858,7 +2861,7 @@
           <span>{prettyOde(st)}</span>
           <MathInput
             small
-            value={item.ode?.init[k] ?? ''}
+            value={odeFields?.init[k] ?? ''}
             placeholder={st.endsWith("'") ? '0' : '1'}
             label="{st} の初期値"
             onInput={(v) => onOdeInit(k, v)}

@@ -960,6 +960,8 @@ export interface ExactJob {
   /** スライダーの名前と値（実部, 虚部 の順に並べたもの） */
   names: string[]
   values: number[]
+  /** 式で書いたままのスライダーの行 `a=pi/3`（改行で区切る。文書 33 の TI6） */
+  written: string
 }
 
 /** 厳密値の Worker の返事 */

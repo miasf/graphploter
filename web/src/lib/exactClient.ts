@@ -135,7 +135,7 @@ function pump() {
 
 /** 行の厳密値を頼む。同じ行の新しい依頼で置き換えられたら null */
 export function requestExact(itemId: number, job: ExactJob): Promise<ExactState | null> {
-  const key = JSON.stringify([job.source, job.defs, job.names, job.values])
+  const key = JSON.stringify([job.source, job.defs, job.names, job.values, job.written])
   const hit = cache.get(key)
   if (hit) return Promise.resolve(hit)
   // まだ始まっていない同じ行の依頼は捨てる

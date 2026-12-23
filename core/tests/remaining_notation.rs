@@ -25,7 +25,7 @@ fn exact(defs: &str, row: &str) -> (u8, String, f64) {
     let (rows, sliders) = split(defs);
     let names: Vec<&str> = sliders.iter().map(|s| s.0).collect();
     let values: Vec<f64> = sliders.iter().flat_map(|s| [s.1, 0.0]).collect();
-    let r = exact_eval(row, &rows.join("\n"), &names.join(","), &values, 0.0);
+    let r = exact_eval(row, &rows.join("\n"), &names.join(","), &values, "", 0.0);
     (r.status(), format!("{}{}", r.latex(), r.reason()), r.approx().first().copied().unwrap_or(f64::NAN))
 }
 

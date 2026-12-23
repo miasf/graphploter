@@ -27,6 +27,28 @@ struct Frame {
     barrier: bool,
 }
 
+thread_local! {
+    /// スライダーの行に式で書いた値（名前 → 今の値と式。文書 33 の TI6）。動かすと行は小数に書き直されるので、式が残るのは動かす前だけ
+    static WRITTEN: std::cell::RefCell<std::collections::BTreeMap<String, (num_complex::Complex64, Expr)>> = const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
+}
+
+/// スライダーの行の一覧（`a=pi/3`。改行区切り）を覚える。式の値が今のスライダーの値と違う行は使わない
+pub fn set_written(rows: &str, params: &Params) {
+    let mut out = std::collections::BTreeMap::new();
+    for row in rows.lines() {
+        let Some((name, body)) = row.split_once('=') else { continue };
+        let Some(now) = params.get(name.trim()) else { continue };
+        let Ok(value) = crate::equation::eval_constant_complex(body, params) else { continue };
+        if (value - now).norm() > 1e-12 * now.norm().max(1.0) {
+            continue;
+        }
+        if let Ok(e) = crate::equation::constant_expression(body, params) {
+            out.insert(name.trim().to_string(), (*now, e));
+        }
+    }
+    WRITTEN.with(|w| *w.borrow_mut() = out);
+}
+
 pub struct Converter<'a> {
     defs: &'a Defs,
     params: &'a Params,
@@ -314,6 +336,9 @@ impl<'a> Converter<'a> {
         if self.keep_params && self.params.contains_key(name) {
             return Ok(Term::Sym(name.to_string()));
         }
+        if let Some(t) = self.written_value(name) {
+            return Ok(t);
+        }
         if let Some(c) = self.params.get(name) {
             let re = num::rat_of_literal(c.re).ok_or_else(|| Stop::NotFound(format!("{name} の値が有限ではありません")))?;
             if c.re.fract() != 0.0 {
@@ -340,6 +365,25 @@ impl<'a> Converter<'a> {
             return Ok(Term::Sym(name.to_string()));
         }
         Err(Stop::NotFound(format!("変数 '{name}' はここでは使えません（パラメータとして定義してください）")))
+    }
+
+    /// スライダーの行に式で書いた値（[`set_written`]）。厳密に計算できない式なら None（小数の値を使う）
+    fn written_value(&mut self, name: &str) -> Option<Term> {
+        let now = *self.params.get(name)?;
+        let e = WRITTEN.with(|w| w.borrow().get(name).filter(|(v, _)| *v == now).map(|(_, e)| e.clone()))?;
+        if self.depth >= 32 {
+            return None;
+        }
+        let decimal = self.decimal;
+        self.frames.push(Frame { vars: Vec::new(), barrier: true });
+        self.depth += 1;
+        let r = self.term(&e);
+        self.depth -= 1;
+        self.frames.pop();
+        if r.is_err() {
+            self.decimal = decimal;
+        }
+        r.ok()
     }
 
     /// 引数の無い定義の点・ベクトル `name` の `k` 番目の成分（1 から）

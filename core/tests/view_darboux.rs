@@ -37,7 +37,7 @@ fn error(rows: &[&str]) -> String {
 fn exact(rows: &[&str]) -> String {
     set_fixed_timing(true);
     let k = rows.len() - 1;
-    let r = graph_core::exact_eval(rows[k], &rows[..k].join("\n"), "", &[], 0.0);
+    let r = graph_core::exact_eval(rows[k], &rows[..k].join("\n"), "", &[], "", 0.0);
     if r.status() == 1 { r.latex() } else { format!("なし: {}", r.reason()) }
 }
 

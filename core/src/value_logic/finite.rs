@@ -458,7 +458,7 @@ pub(crate) fn listed(s: &SetE, params: &Params) -> Option<Vec<Vec<f64>>> {
         return None;
     }
     let mut t = Truth::new(params);
-    let found = t.elements(s).ok()?;
+    let found = crate::expand::trial(|| t.elements(s).ok())?;
     crate::expand::note_params(&t.used);
     Some(found.iter().map(|p| p.iter().map(|v| v.to_f64().value()).collect()).collect())
 }
