@@ -964,7 +964,7 @@ fn linear_bin(op: BinOp, x: &Term, y: &Term) -> Result<Option<Term>, Stop> {
         (BinOp::Sub, Some(a), Some(b)) => m::add_m(&a, &m::scale(&Term::int(-1), &b))?,
         (BinOp::Mul, Some(a), Some(b)) if a.cols == b.rows => m::mul_m(&a, &b)?,
         // 組 × 正方行列は、組を横の並びと読む（今の道の `expand/linalg.rs` と同じ）
-        (BinOp::Mul, Some(a), Some(b)) if a.cols == 1 && a.rows == b.rows && b.rows == b.cols => m::mul_m(&a.transpose(), &b)?,
+        (BinOp::Mul, Some(a), Some(b)) if a.cols == 1 && a.rows == b.rows && b.rows == b.cols => m::mul_m(&a.transpose(), &b)?.transpose(),
         (BinOp::Mul, Some(a), None) => m::scale(y, &a),
         (BinOp::Mul, None, Some(b)) => m::scale(x, &b),
         (BinOp::Div, Some(a), None) => m::scale(&pow(y.clone(), Term::int(-1)), &a),

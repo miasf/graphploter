@@ -310,7 +310,7 @@ fn matrix_of(row: &Row) -> Result<Option<(Matrix, Option<String>)>, String> {
 
 pub fn row(row: &Row) -> Result<Shaped, String> {
     if !row.settings.on("chain", false) {
-        return Ok(Shaped::No);
+        return values::row(row);
     }
     let Some((m, name)) = matrix_of(row)? else { return Ok(Shaped::No) };
     let by_columns = row.settings.text("mcby") == Some("cols");

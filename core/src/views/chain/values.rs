@@ -1,18 +1,20 @@
 //! 式の中の値（文書 30 の DF11）: $\operatorname{stationary}(P)$ 定常分布・$\operatorname{absorb}(P)$ 吸い込まれる確率・$\operatorname{absorbtime}(P)$ 平均の歩数。
 //!
-//! - 行の和が全部 1 なら行の向き（定常分布は横の並びで、$\pi P=\pi$）、そうでなく列の和が全部 1 なら列の向き（縦の並びで、$P\pi=\pi$）
+//! - 行の和が全部 1 なら行の向き（$\pi P=\pi$。行列の左に書いた組は横の並びと読む）、そうでなく列の和が全部 1 なら列の向き（$P\pi=\pi$）
 //! - 成分に座標・媒介変数・スライダーが入ってよい。いつも 0 の所だけを「移れない」と読み、答えは成分の式にする（スライダーを動かしても、式が
 //!   変わらない）。スライダーの今の値がちょうど 0 で、その式では答えが出ない所（かたまりが変わる所）だけ、今の値で組み直す。
 //!   数だけの行列は分数で計算する
 
 use fieldnum::markov::{absorption, classes, stationary, Class};
 
-use super::{Rat, Table};
+use super::{Cell, Rat, Show, Table};
 use crate::diff::{add, div, mul};
 use crate::expand::linalg::Mat;
 use crate::expand::{Expander, Val};
 use crate::linalg::{rational_value, Matrix};
 use crate::parser::{BinOp, Expr};
+use crate::scene::Scene;
+use crate::views::{Row, Shaped};
 
 /// 決まっていない文字（座標など）に入れて試す点の数
 const TRIALS: usize = 4;
@@ -21,7 +23,6 @@ const TRIALS: usize = 4;
 struct Read {
     n: usize,
     p: Vec<Expr>,
-    by_columns: bool,
     /// 今の値での、強くつながったかたまり
     parts: Vec<Class>,
     /// スライダーが 0 でないとしたときのかたまり（今の値と同じなら `None`）
@@ -50,7 +51,7 @@ fn read(x: &mut Expander, args: &[Expr], what: &str) -> Result<Read, String> {
                 let t = Table::new(&whole, by_columns);
                 if t.faults().is_empty() {
                     let p = if by_columns { m.transpose().items } else { m.items.clone() };
-                    return Ok(Read { n, p, by_columns, parts: t.classes(), usual: None, exact: t.exact });
+                    return Ok(Read { n, p, parts: t.classes(), usual: None, exact: t.exact });
                 }
             }
             return Err(not_chain(what));
@@ -79,12 +80,16 @@ fn read(x: &mut Expander, args: &[Expr], what: &str) -> Result<Read, String> {
     let parts = split(&tables);
     let all: Vec<&String> = names.iter().collect();
     let usual = split(&(0..TRIALS).filter_map(|k| fill(k, &all)).collect::<Vec<_>>());
-    Ok(Read { n, p, by_columns, usual: Some(usual).filter(|u| *u != parts), parts, exact: None })
+    Ok(Read { n, p, usual: Some(usual).filter(|u| *u != parts), parts, exact: None })
 }
 
 /// k 回目の試しで、i 番目の文字に入れる数（0 と 1 の間）
 fn trial(k: usize, i: usize) -> Expr {
     Expr::Num(0.05 + 0.9 * ((k * 5 + i * 3 + 1) as f64 * 0.7548776662).fract())
+}
+
+fn listed(items: Vec<Expr>) -> Expr {
+    Mat { rows: items.len(), cols: 1, items }.into_expr()
 }
 
 fn not_chain(what: &str) -> String {
@@ -132,12 +137,6 @@ impl Read {
         self.parts.iter().filter(|c| c.closed).collect()
     }
 
-    /// 並びを、書いた向きの式にする
-    fn listed(&self, items: Vec<Expr>) -> Expr {
-        let (rows, cols) = if self.by_columns { (self.n, 1) } else { (1, self.n) };
-        Mat { rows, cols, items }.into_expr()
-    }
-
     /// 出られないかたまり `c` の定常分布の式（全部の状態の並び）
     fn formula(&self, c: &Class) -> Vec<Expr> {
         let mut items = vec![Expr::Num(0.0); self.n];
@@ -156,7 +155,7 @@ impl Read {
             free.retain(|n| !x.params.contains_key(n));
             let put = |name: &str| free.iter().position(|f| f == name).map(|i| trial(0, i));
             if items.iter().all(|e| x.constant_value(&e.substitute(&put)).is_some()) {
-                return Ok(self.listed(items));
+                return Ok(listed(items));
             }
         }
         let closed = self.closed();
@@ -164,12 +163,12 @@ impl Read {
             let list = closed.iter().map(|c| format!("{{{}}}", c.states.iter().map(|i| (i + 1).to_string()).collect::<Vec<_>>().join(", "))).collect::<Vec<_>>().join("・");
             return Err(format!("定常分布が 1 つに決まりません（出られないかたまりが {} つ: {list}）。行列の行の ⚙「推移の図」に、かたまりごとの定常分布が出ます", closed.len()));
         };
-        let Some(q) = &self.exact else { return Ok(self.listed(self.formula(one))) };
+        let Some(q) = &self.exact else { return Ok(listed(self.formula(one))) };
         let mut items = vec![Expr::Num(0.0); self.n];
         for (&i, v) in one.states.iter().zip(stationary(self.n, q, &one.states)) {
             items[i] = fraction(&v);
         }
-        Ok(self.listed(items))
+        Ok(listed(items))
     }
 
     /// 状態 × 出られないかたまりの確率と、平均の歩数
@@ -200,6 +199,40 @@ pub(crate) fn absorb(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
 pub(crate) fn absorb_time(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     let m = read(x, args, "吸い込まれるまでの平均の歩数 absorbtime")?;
     Ok(Val::S(Mat { rows: m.n, cols: 1, items: m.sink().1 }.into_expr()))
+}
+
+/// 命令だけの行 `stationary(P)`・`absorb(P)`: 値を種類の文に（数の組が 3 つまでなら、今までの道が点として描く）
+pub(super) fn row(row: &Row) -> Result<Shaped, String> {
+    if !["{stationary}", "{absorb}", "{absorbtime}"].iter().any(|w| row.source.starts_with(w)) {
+        return Ok(Shaped::No);
+    }
+    let Ok(e) = crate::parser::parse_with(row.source, &crate::expand::names()) else { return Ok(Shaped::No) };
+    let what = match &e {
+        Expr::Op { op, .. } if op == "stationary" => "定常分布 π",
+        Expr::Op { op, .. } if op == "absorb" => "吸い込まれる確率",
+        Expr::Op { op, .. } if op == "absorbtime" => "吸い込まれるまでの平均の歩数",
+        _ => return Ok(Shaped::No),
+    };
+    let Some((rows, cols, items)) = crate::expand::matrix_value(&e, row.params)? else { return Ok(Shaped::No) };
+    crate::expand::note_names(&items);
+    let Some(m) = Matrix::from_items(rows, cols, &items, row.params) else { return Ok(Shaped::No) };
+    let all: Vec<Cell> = match m.rationals() {
+        Some(q) => super::cells(&q),
+        None => (0..rows * cols).map(|k| m.at(k / cols, k % cols).cell()).collect(),
+    };
+    if cols == 1 {
+        let kind = format!("{what} = {}", super::tuple(&all));
+        if rows <= 3 {
+            crate::expand::set_kind(kind);
+            return Ok(Shaped::No);
+        }
+        return Ok(Shaped::Scene(Scene::new(kind)));
+    }
+    let mut out = Scene::new(format!("{what}（{rows} 状態、入ると出られないかたまり {cols} つ）"));
+    for (i, line) in all.chunks(cols).enumerate() {
+        out.note(format!("{} から: {}", i + 1, super::tuple(line)));
+    }
+    Ok(Shaped::Scene(out))
 }
 
 /// 厳密値の道（`exact/convert.rs`）に渡す式。自分の命令でなければ None
