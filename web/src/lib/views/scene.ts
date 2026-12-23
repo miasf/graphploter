@@ -43,6 +43,10 @@ export interface SceneCells {
   n: number
   /** 番号ごとの名前（凡例） */
   labels: string[]
+  /** 値の色の範囲（無ければ最小〜最大）。kind が value でチャンネルが 2 つなら、2 つ目は確かさ（0 は地の色へ薄く） */
+  range?: [number, number] | null
+  /** たたいた所の横・縦の座標を書き込む設定（item.view）の鍵 */
+  pick?: [string, string] | null
   /** マスが大きく見えるとき、値を数で書くか */
   numbers: boolean
   /** 数の代わりに書く短い字（空か、マスの数。下の行から） */

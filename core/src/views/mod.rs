@@ -76,6 +76,7 @@ pub mod states;
 pub mod steps;
 pub mod table;
 pub(crate) mod terms;
+pub(crate) mod time_frequency;
 pub(crate) mod topology;
 
 // ---------------------------------------------------------------------------
@@ -822,6 +823,13 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
             }
         }
     }
+    // 時間と周波数の図・自己相関（文書 30 の DF8）: ⚙ で入れた行だけ、どの機能の行にも重ねる
+    if time_frequency::wanted(&row) {
+        if matches!(shaped, Shaped::No) {
+            feature = "timefreq";
+        }
+        shaped = time_frequency::attach(&row, shaped);
+    }
     // 今までの道の絵に重ねる絵を置く（書き直した行は、機能の名前だけの絵。画面が ⚙ の項目を選べるように）
     let overlay = |scene: Scene| {
         CONTEXT.with(|c| {
@@ -1127,6 +1135,12 @@ pub struct Answer {
 /// 数だけの頼み（[`ASKS`]）に答える。`source` は行の文
 pub(crate) fn ask(what: &str, args: &str, source: &str, params: &Params, space: &Space) -> Result<Answer, String> {
     let Some((_, f)) = ASKS.iter().find(|a| a.0 == what) else { return Err(format!("内部エラー: 頼み {what} がありません")) };
+    // 数だけの頼みでは、時間と周波数の図（文書 30 の DF8）は作らない
+    CONTEXT.with(|c| {
+        if let Some(c) = c.borrow_mut().as_mut() {
+            c.settings.own.retain(|(k, _)| !k.starts_with("tf"));
+        }
+    });
     let settings = settings();
     f(&Row { source: source.trim(), params, space, view: crate::expand::view_box(), flat: true, coarse: false, draw: true, settings: &settings }, args)
 }
