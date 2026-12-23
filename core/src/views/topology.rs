@@ -990,6 +990,13 @@ fn relative_note(a: &SetE, y: &SetE) -> Option<String> {
     Some(format!("{an} は {yn} の中で{}", worded(open, closed)))
 }
 
+const LENGTH: &str = "長さ ";
+
+/// いまの行の説明に [`facts`] の長さがあるか（数直線の全体で、集合が区間と点に正確に決まった）
+pub(crate) fn settled() -> bool {
+    crate::expand::noted(&|n| n.split('・').any(|p| p.starts_with(LENGTH)))
+}
+
 /// 数直線の集合の行に添える文: 開閉と長さ、相対位相なら「A は Y の中で開」
 pub(super) fn facts(s: &SetE) -> Vec<String> {
     let mut out = Vec::new();
@@ -1002,7 +1009,7 @@ pub(super) fn facts(s: &SetE) -> Vec<String> {
         (false, false) => "ℝ の中で開でも閉でもない".into(),
         _ => format!("ℝ の{}集合", worded(open, closed)),
     });
-    let long = length(&state).map(|l| format!("長さ {l}"));
+    let long = length(&state).map(|l| format!("{LENGTH}{l}"));
     let text: Vec<String> = open.into_iter().chain(long).collect();
     if !text.is_empty() {
         out.push(text.join("・"));

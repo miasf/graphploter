@@ -1002,7 +1002,15 @@ function outsideTokens(toks: Token[]): Token[] {
 /** 波括弧の並びを集合にしない前: 関数の名前・引数の途中（\max\{a,b\}・`{hull}(`）。1 つの数の関数（f(\{1,2\})・\sin\{1,2\}・絶対値）は、要素ごとの像 */
 const BRACE_ARGUMENT = /[A-Za-z]{2,}\d*\(?$|\}(?:_\w+)?\(?$|[,;[]$/
 const EACH_ARGUMENT = /(?:^|[^A-Za-z@])(?:a?(?:rc)?(?:sin|cos|tan|cot|sec|csc)h?|exp|ln|log|sqrt|abs|floor|ceil)\(?$/
-const newSetPlace = (before: string) => TOPOLOGY_PLACE.test(before) || !BRACE_ARGUMENT.test(before) || EACH_ARGUMENT.test(before)
+/** 利用者が名前を付けた文・関数の引数 `\operatorname{Max}(\{1,2,5\},5)`（文書 31 の LF4）。小文字で始まる名前（`hull`・`conv` など元からある命令）は今までどおり */
+const NAMED_ARGUMENT = {
+  test(before: string): boolean {
+    const m = /(?:\{([\p{L}\d]+)\}|(?:^|[^\p{L}@])(\p{Lu}\p{L}+))\((?:[^()]*,)?$/u.exec(before)
+    const name = m?.[1] ?? m?.[2]
+    return name !== undefined && !/^[a-z]/.test(name) && !ENGINE_NAME_SET.has(name)
+  },
+}
+const newSetPlace = (before: string) => TOPOLOGY_PLACE.test(before) || NAMED_ARGUMENT.test(before) || !BRACE_ARGUMENT.test(before) || EACH_ARGUMENT.test(before)
 /** 波括弧の中の関係・条件（Desmos の範囲・場合分け）: 集合の並びではない */
 /** 分割の名前 Δ・点の重み δ_a の後に来てよいもの（掛かる相手の無い所）。| と ‖ は [`Converter.endsName`] */
 const NAME_ENDS = new Set([
@@ -3377,7 +3385,7 @@ class Converter {
         return true
       }
       // 座標の入る \{x\} は小数部分・括弧の代わり
-      if (!newSet || inner.length === 0 || inner.some((t) => /^[xyzwtuv]$/.test(t)) || !(BEFORE_SINGLE_SET.test(this.out.replace(/\s+/g, '')) || TOPOLOGY_PLACE.test(this.out.replace(/\s+/g, '')) || AFTER_SET_EQUAL.test(this.out.replace(/\s+/g, ''))) || !afterSingleSet(this.toks[next])) return false
+      if (!newSet || inner.length === 0 || inner.some((t) => /^[xyzwtuv]$/.test(t)) || !(BEFORE_SINGLE_SET.test(this.out.replace(/\s+/g, '')) || TOPOLOGY_PLACE.test(this.out.replace(/\s+/g, '')) || AFTER_SET_EQUAL.test(this.out.replace(/\s+/g, '')) || NAMED_ARGUMENT.test(this.out.replace(/\s+/g, ''))) || !(afterSingleSet(this.toks[next]) || (this.toks[next] === ',' || this.toks[next] === '\\right') && NAMED_ARGUMENT.test(this.out.replace(/\s+/g, '')))) return false
       const saved = this.out
       this.out = ''
       this.seq(end)
@@ -8129,13 +8137,77 @@ export function latexToText(latex: string): string {
   }
   if (textCache.size >= 2000) textCache.clear()
   try {
-    const text = convertRow(latex)
+    const text = statementDefinition(latex, convertRow) ?? convertRow(plainEquals(latex))
     textCache.set(latex, text)
     return text
   } catch (e) {
     if (e instanceof LatexError) textCache.set(latex, e)
     throw e
   }
+}
+
+/** 定義の ⇔（`:\Leftrightarrow`・`\overset{\mathrm{def}}{\iff}`・`\iff_{\mathrm{def}}` など。文書 31 の LF4） */
+const IFF = '\\\\(?:iff|Leftrightarrow|Longleftrightarrow)(?![A-Za-z])'
+const DEF_WORD = '(?:\\{\\s*)?(?:\\\\(?:mathrm|text|textrm|rm|operatorname)\\s*)?\\{?\\s*(?:def|定義)\\.?\\s*\\}?(?:\\s*\\})?'
+const DEFINING = new RegExp(
+  `:\\s*(?:\\\\[,;:! ]\\s*)*${IFF}|\\\\(?:overset|stackrel)\\s*${DEF_WORD}\\s*(?:\\{\\s*${IFF}\\s*\\}|${IFF})|${IFF}\\s*(?:_|\\^)\\s*${DEF_WORD}`,
+)
+/** 定義の左辺: 名前と、文字だけの引数（`P`・`P(x)`・`\operatorname{Cont}(f,a)`・`\text{連続}(f,a)`） */
+const STATEMENT_NAME = '(?:\\\\(?:operatorname|mathrm|text|textrm|mathsf|textbf|mathbf)\\s*\\{[^{}\\\\]+\\}|[A-Za-z](?:_\\{?\\w\\}?)?)'
+const STATEMENT_HEAD = new RegExp(`^\\s*(${STATEMENT_NAME})\\s*((?:\\\\left)?\\((?:[^()]*)(?:\\\\right)?\\))?\\s*$`)
+/** 文と分かる記号（`P(x): x>0` のコロンや `:=` を、文の定義と読むため） */
+const STATES = /\\(?:forall|exists|nexists|land|lor|wedge|vee|lnot|neg|Rightarrow|implies|iff|Leftrightarrow|in|notin|subseteq|subset|le|leq|leqq|leqslant|ge|geq|geqq|geqslant|ne|neq|mid|equiv|lt|gt)(?![A-Za-z])|[<>=]/
+
+/** 行の頭の定義の記号 `A:=…`・`A\coloneqq…` を、ふつうの `=` に（集合の行の読み方が、左辺の後ろの `=` を見る） */
+function plainEquals(latex: string): string {
+  const m = /^([^=:<>]*?)(?::\s*=|\\(?:coloneqq|coloneq|colonequals|triangleq)(?![A-Za-z]))/.exec(latex)
+  return m && STATEMENT_HEAD.test(m[1]) ? `${m[1]}=${latex.slice(m[0].length)}` : latex
+}
+
+/** 括弧の中を除いた文（全体が 1 つの丸括弧なら、その中）。`\sum_{k=1}^n`・`P(X\le x)` の中の記号を見ないため */
+function outermost(body: string): string {
+  const strip = (s: string) => {
+    for (let k = 0; k < 40; k++) {
+      const next = s.replace(/\{[^{}]*\}|\([^()]*\)/g, ' ')
+      if (next === s) break
+      s = next
+    }
+    return s
+  }
+  const plain = body.replace(/\\(?:left|right)(?=[()])/g, '')
+  const out = strip(plain)
+  return out.trim() === '' && plain.includes('(') ? strip(plain.trim().slice(1, -1)) : out
+}
+
+/**
+ * 文に名前を付ける定義の行（文書 31 の LF4）→ `名前(引数):⇔文`。教科書の書き方のどれでも: `P(x):\Leftrightarrow…`・`\overset{\mathrm{def}}{\iff}`・
+ * 引数のある名前なら `P(x):\ …`・`P(x):=…`（右が文のとき）も。定義の行でなければ null
+ */
+function statementDefinition(latex: string, convert: (latex: string) => string): string | null {
+  if (!latex.includes(':') && !/\\(?:overset|stackrel|coloneqq|coloneq|colon|triangleq)|(?:iff|ightarrow)\s*[_^]/.test(latex)) return null
+  const sign = DEFINING.exec(latex)
+  let head: RegExpExecArray | null = null
+  let body = ''
+  if (sign) {
+    head = STATEMENT_HEAD.exec(latex.slice(0, sign.index))
+    body = latex.slice(sign.index + sign[0].length)
+  } else {
+    const m = /:\s*=|\\(?:coloneqq|coloneq|colon|triangleq)(?![A-Za-z])|:/.exec(latex)
+    if (!m) return null
+    head = STATEMENT_HEAD.exec(latex.slice(0, m.index))
+    body = latex.slice(m.index + m[0].length)
+    if (!head?.[2] || !STATES.test(outermost(body)) || /\\(?:to|mapsto|rightarrow)(?![A-Za-z])/.test(body.split(STATES)[0]) || /^\s*\\left\\\{|^\s*\\\{/.test(body)) return null
+    // 値の定義 `f(x):=x^2`・場合分けは今までの道（右のいちばん外に文の記号が無い）
+    if (/\\begin/.test(body)) return null
+  }
+  if (!head || body.trim() === '') return null
+  const letters = (head[2] ?? '').replace(/^(?:\\left)?\(|(?:\\right)?\)$/g, '')
+  if (head[2] && !letters.split(',').every((p) => /^\s*(?:[A-Za-z]|\\[A-Za-z]+|\{\\[A-Za-z]+\})(?:_\{?\w\}?)?\s*$/.test(p))) return null
+  // 角の括弧で囲んだ本体 `P:⇔ [ … ]` は、そのまま
+  const word = /\{([^{}]+)\}$/.exec(head[1])
+  const name = word ? `{${word[1].trim()}} ` : convert(head[1])
+  if (word && !/^[\p{L}\p{N}]+$/u.test(word[1].trim())) return null
+  return `${name}${head[2] ? `(${letters.split(',').map((p) => convert(p).trim()).join(',')})` : ''}:⇔${convert(body)}`
 }
 
 const setTextCache = new Map<string, string | LatexError>()
@@ -8155,7 +8227,7 @@ export function latexToSetText(latex: string): string {
   if (setTextCache.size > 2000) setTextCache.clear()
   bracesAreSets = true
   try {
-    const text = setEqualityRow(lineSetRow(convertRow(latex)))
+    const text = statementDefinition(latex, convertRow) ?? setEqualityRow(lineSetRow(convertRow(plainEquals(latex))))
     setTextCache.set(latex, text)
     return text
   } catch (e) {

@@ -132,8 +132,9 @@ fn forall_inside_conditions() {
     // ∀a ∈ [0, 1], x ≠ a ∧ y > 0 は (x < 0 ∨ x > 1) ∧ y > 0
     let (n, _) = agrees("y<-2∨ @forall(a,0,1) x≠a∧y>0", "", |x, y| y < -2.0 || ((x < 0.0 || x > 1.0) && y > 0.0), |x, y| near(x, y) || (y + 2.0).abs() < 0.05);
     assert!(n > 800, "{n}");
-    // ∀ の中の a を含む等式は、まだ描けない（計画の「やらないこと」）
-    assert!(error_of("x>0∧ @forall(a,0,1) y=a", "").contains("∀a の作用域の中の等式"));
+    // ∀ の中の a を含む等式も、同じ意味の ∀ の無い条件に直す（文書 31 の LF4）: どの a でも y = a となる y は無い
+    let (n, notes) = agrees("x<-1∨ @forall(a,0,1) y=a", "", |x, _| x < -1.0, |x, _| (x + 1.0).abs() < 0.05);
+    assert!(n > 900 && notes.is_empty(), "{n} {notes:?}");
 }
 
 /// 範囲の無い ∃（a ∈ ℝ）・端が無限の範囲: 代入で消せればそのまま、等分点なら表示範囲で探して注記に範囲を出す（D10）
@@ -145,9 +146,13 @@ fn ranges_without_ends() {
     // ∃a ∈ [0, ∞), y = a は y ≥ 0
     let (n, notes) = agrees("x>-5∧( @exists(a,0,∞) y=a)", "", |_, y| y >= 0.0, |_, y| y.abs() < 0.05);
     assert!(n > 900 && notes.is_empty(), "{n} {notes:?}");
-    // ∃a ∈ ℝ, y > (x − a)² + 1 は y > 1（不等式だけなので表示範囲で探す。範囲を注記に出す）
+    // ∃a ∈ ℝ, y > (x − a)² + 1 は y > 1（多項式の不等式なので、a を正確に消す。文書 31 の LF4）
     let (n, notes) = agrees("x>-5∧( @exists(a) y>(x-a)^(2)+1)", "", |x, y| ex(-10.0, 10.0, 20000, |a| y > (x - a).powi(2) + 1.0), |_, y| (y - 1.0).abs() < 0.05);
-    assert!(n > 900, "{n}");
+    assert!(n > 900 && notes.is_empty(), "{n} {notes:?}");
+    // 多項式でない式は、表示範囲で探す（範囲を注記に出す）
+    let low = |x: f64| (0..4000).map(|i| f64::from(i) * 0.005 - 10.0).map(|a| (x - a).powi(2) + a.sin()).fold(f64::INFINITY, f64::min);
+    let (n, notes) = agrees("x>-5∧( @exists(a) y>(x-a)^(2)+sin(a))", "", |x, y| y > low(x), |x, y| (y - low(x)).abs() < 0.1);
+    assert!(n > 800, "{n}");
     assert!(notes.iter().any(|s| s.contains("∃ は a の範囲を表示範囲の [")), "{notes:?}");
 }
 
@@ -220,9 +225,9 @@ fn line_start_shapes_rl0_could_not_draw() {
         let on: Vec<[f64; 3]> = [0.2_f64, 0.8].iter().map(|&x| [x, x.sqrt(), 0.5]).collect();
         assert!(eval(&eqs[0], &on).iter().all(|v| v.abs() < 1e-12), "{src}");
     }
-    // ∃a ∈ [0, 1], x ≠ a ∧ y > 0 は ≠ の原子が a を含むので、まだ描けない（a について解ける等式と組なら描ける）
-    let e = error_of("@exists(a,0,1) x ≠ a ∧ y > 0", "");
-    assert!(e.contains("∃a の作用域の中の ≠"), "{e}");
+    // ∃a ∈ [0, 1], x ≠ a ∧ y > 0 は y > 0（x と違う a は必ずある。文書 31 の LF4）
+    let (n, notes) = agrees("@exists(a,0,1) x ≠ a ∧ y > 0", "", |_, y| y > 0.0, |_, y| y.abs() < 0.05);
+    assert!(n > 900 && notes.is_empty(), "{n} {notes:?}");
     // a を含まない ≠ は、そのまま残る: ∃a (x ≠ 0 ∧ y < a) は x ≠ 0 かつ y < 1
     let (n, _) = agrees("@exists(a,0,1) x≠0∧y<a", "", |x, y| ex(0.0, 1.0, 1000, |a| x != 0.0 && y < a), |x, y| x.abs() < 0.05 || (y - 1.0).abs() < 0.05);
     assert!(n > 900, "{n}");

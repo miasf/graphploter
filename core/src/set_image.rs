@@ -158,7 +158,10 @@ struct Part {
 
 impl Image {
     pub fn label(&self) -> &'static str {
-        if self.arity == 1 {
+        if self.arity == 1 && crate::views::topology::settled() {
+            // 端も、開いているか閉じているかも、式から正確に決まった
+            "像集合（数直線）"
+        } else if self.arity == 1 {
             "像集合（数直線・近似）"
         } else {
             "像集合（近似）"

@@ -17,6 +17,9 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
         }
         format!("{name}({}){second}", list(0..d.first))
     };
+    if d.states {
+        return Ok(Shaped::Scene(statement(row, &d, &call)?));
+    }
     let takes: Vec<String> = d.params.iter().filter_map(|(p, k)| k.map(|k| format!("{} に{}", pretty_name(p), k.label))).collect();
     let kind = "一般の定義".to_string();
     crate::expand::mark_def_line(&d.name, None);
@@ -24,4 +27,26 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     let mut s = Scene::new(kind);
     s.note(format!("使い方の例: {}", call(&|j| d.params[j].1.map_or(pretty_name(&d.params[j].0), |k| k.example.into()))));
     Ok(Shaped::Scene(s))
+}
+
+/// 文の定義 `Cont(f,a):⇔…`（文書 31 の LF4）。引数の無い定義は、その文の真偽も言う
+fn statement(row: &Row, d: &crate::generic::Info, call: &dyn Fn(&dyn Fn(usize) -> String) -> String) -> Result<Scene, String> {
+    let name = pretty_name(&d.name);
+    crate::expand::mark_def_line(&d.name, None);
+    let mut s = Scene::new("文の定義".to_string());
+    if d.params.is_empty() {
+        let text = d.text.clone().unwrap_or_default();
+        let truth = crate::judge::statement_row(&text, row.params).and_then(Result::ok).and_then(|_| crate::expand::kind_label());
+        crate::expand::set_kind(match truth {
+            Some(k) => format!("{name} は{k}"),
+            None => format!("文 {name} の定義"),
+        });
+        return Ok(s);
+    }
+    let takes: Vec<String> = d.params.iter().filter_map(|(p, k)| k.map(|k| format!("{} に{}", pretty_name(p), k.label))).collect();
+    let takes = if takes.is_empty() { String::new() } else { format!("（{}を渡して使います）", takes.join("、")) };
+    crate::expand::set_kind(format!("文 {} の定義{takes}", call(&|j| pretty_name(&d.params[j].0))));
+    let example = call(&|j| d.params[j].1.map_or("1".into(), |k| k.example.into()));
+    s.note(format!("使い方の例: {example}（真か偽かを答えます）"));
+    Ok(s)
 }

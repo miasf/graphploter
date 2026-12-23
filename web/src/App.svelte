@@ -47,7 +47,7 @@
   } from './lib/library'
   import GraphsDialog from './lib/GraphsDialog.svelte'
   import { complexCoordsOff, complexCoordsOn, dimsFor, savedComplexFrom } from './lib/complexCoords'
-  import { calledAsFunction, complexLatex, coordName, definitionKey, fitRotation, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, stopValue } from './lib/params'
+  import { calledAsFunction, complexLatex, coordName, definitionKey, fitRotation, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, statementName, stopValue } from './lib/params'
   import { rewriteRow } from './lib/ellipsisRewrite'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
   import { keepFieldFocus, setKeyboardDims, watchKeyboardOcclusion } from './lib/mathSetup'
@@ -3121,6 +3121,8 @@
   function sourceDefinitionName(source: string): string | null {
     const list = POINT_LIST_HEAD.exec(source)
     if (list) return list[1] + list[2]
+    const statement = statementName(source)
+    if (statement) return statement
     return (source.match(DEF_HEAD) ?? source.match(SET_DEF_HEAD))?.[1].replace(/^([A-Za-z])_(?=\d)/, '$1') ?? sequenceDefinitionName(source) ?? viewDefinitionName(source)
   }
 

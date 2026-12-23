@@ -9,6 +9,7 @@
 pub(crate) mod algebra;
 mod build;
 mod eval;
+pub(crate) mod regions;
 mod simplify;
 
 pub(crate) use build::POWER_SET;
@@ -39,11 +40,13 @@ pub(crate) enum Answer {
 
 /// ∀・∃ の行（座標を使わないもの）の答え。受けない行は None（今までの道で）
 pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot, String>> {
-    if !["@exists", "@forall", "@unique"].iter().any(|q| source.contains(q)) {
+    // 名前を付けた文 `P(3)`（文書 31 の LF4）は、∀・∃ が無くても真偽を答える
+    let stated = crate::generic::stated();
+    if !stated && !["@exists", "@forall", "@unique"].iter().any(|q| source.contains(q)) {
         return None;
     }
     let f = crate::parser::parse_formula(source, &crate::expand::names()).ok()?;
-    if !quantified(&f) {
+    if !stated && !quantified(&f) {
         return None;
     }
     let mut free = Vec::new();

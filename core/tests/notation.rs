@@ -1634,7 +1634,8 @@ fn quantifiers() {
     // ⋃（M11 で入れた書き方）: 3 つの球
     let p = points("@bigcup(k; 1 ≤ k ≤ 3) ⦃(x, y, z) ∣ (x - k + 2)^2 + y^2 + z^2 ≤ 0.2⦄", "");
     assert!(p.iter().any(|v| v[0] > 0.7) && p.iter().any(|v| v[0] < -0.7) && p.iter().any(|v| v[0].abs() < 0.3));
-    assert!(error_of("@forall(a,0,1) x = a", "").contains("不等式だけ"));
+    // どの a でも x = a となる x は無い（文書 31 の LF4）
+    assert!(run("@forall(a,0,1) x = a", "", &[]).unwrap().kind().contains("空集合"));
     // 中身の ∧・∨ は作用域の中で閉じる（文書 13 の RL0。#145）: ∧ はコンマの連立と同じメッシュ
     for src in ["@exists(a,0,1) x = a ∧ y = a ∧ z = 0", "@forall(a,0,1) x ≤ a ∨ x > a"] {
         assert_eq!(error_of(src, ""), "", "{src}");

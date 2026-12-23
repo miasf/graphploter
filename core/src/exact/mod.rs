@@ -417,6 +417,14 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
             None => check::against_f64(&t, source, params),
         })
     };
+    // 四則と整数の関数だけの式で、f64 が桁落ちしている（2^{100} + 1 − 2^{100} は f64 で 0）: 厳密の値が f64 の丸めの幅の中なら、
+    // 食い違いではなく、相手の桁が足りないだけ
+    let verdict = match verdict {
+        check::Check::Disagree { exact, .. } if !c.analytic && items.is_none() && exact.1 == 0.0 && crate::value::within_rounding(source, params, exact.0) => {
+            check::Check::NoPartner("f64 では桁が足りません".into())
+        }
+        v => v,
+    };
     match verdict {
         check::Check::Agree => {}
         check::Check::Disagree { exact, other } => {

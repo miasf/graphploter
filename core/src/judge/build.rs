@@ -323,6 +323,16 @@ impl Builder {
         Builder { norms: true, ..Builder::new(params) }
     }
 
+    /// 量化しない文字 `names`（番号は 0 から順に）が残る条件
+    pub fn with_free(params: &Params, names: &[String]) -> Builder {
+        let mut b = Builder::new(params);
+        for (k, n) in names.iter().enumerate() {
+            b.params.remove(n);
+            b.scope.push((n.clone(), k, Kind::Real));
+        }
+        b
+    }
+
     /// 長さを 1 つでも読んだか
     pub fn has_norms(&self) -> bool {
         self.found
@@ -892,7 +902,12 @@ impl Builder {
     // ---- 数の式 ----
 
     fn expand(&mut self, e: &Expr) -> R<Expr> {
-        crate::expand::expand(e, &self.params).map_err(|_| No::Leave)
+        // 番号の式で決まる数列 a_n = 1/n の、文字の番号の項
+        let open = e.rewrite(&|x| match x {
+            Expr::Index { name, index } => crate::expand::explicit_term(name, index),
+            _ => None,
+        });
+        crate::expand::expand(&open, &self.params).map_err(|_| No::Leave)
     }
 
     fn one(v: Fr) -> Cases {
@@ -1121,13 +1136,68 @@ impl Builder {
         Ok(out)
     }
 
+    /// 場合分け（[`Func::Piece`] の並び: 条件の数・狭義の印・条件（≥ 0）…・値、のくり返し）。初めに合う場合の値
+    fn pieces(&mut self, args: &[Expr]) -> R<Cases> {
+        let count = |e: Option<&Expr>| if let Some(Expr::Num(v)) = e { Ok(*v as u64) } else { Err(No::Unknown) };
+        // 場合の中だけで要る「意味を持つ所」
+        let inside = |me: &mut Self, guard: &Cond, e: &Expr| -> R<Cases> {
+            let before = me.dom.len();
+            let v = me.term(e)?;
+            for d in me.dom.split_off(before) {
+                me.need(guard, d);
+            }
+            Ok(v)
+        };
+        let (mut out, mut rest, mut k) = (Vec::new(), Cond::True, 0);
+        while k < args.len() {
+            let (n, strict) = (count(args.get(k))? as usize, count(args.get(k + 1))?);
+            let value = args.get(k + 2 + n).ok_or(No::Unknown)?;
+            let mut here = vec![rest.clone()];
+            for (j, m) in args[k + 2..k + 2 + n].iter().enumerate() {
+                let s = if strict >> j & 1 == 1 { Sign::Lt } else { Sign::Le };
+                let parts = inside(self, &rest, m)?.into_iter().map(|(g, x)| Ok(and(vec![g, sign_of(&x.neg(), s)?]))).collect::<R<Vec<_>>>()?;
+                here.push(or(parts));
+            }
+            let here = and(here);
+            if here != Cond::False {
+                for (g, v) in inside(self, &here, value)? {
+                    let g = and(vec![here.clone(), g]);
+                    if g != Cond::False {
+                        out.push((g, v));
+                    }
+                }
+            }
+            if out.len() > MAX_CASES {
+                return Err(No::Big);
+            }
+            rest = and(vec![rest, here.not()]);
+            k += n + 3;
+        }
+        // どの場合にも合わない所には、値が無い
+        self.need(&Cond::True, rest.not());
+        if out.is_empty() { Err(No::Unknown) } else { Ok(out) }
+    }
+
     fn call(&mut self, f: Func, args: &[Expr], e: &Expr) -> R<Cases> {
+        if f == Func::Piece {
+            return self.pieces(args);
+        }
         let mut v = Vec::new();
         for a in args {
             v.push(self.term(a)?);
         }
         let first = |v: &mut Vec<Cases>| if v.is_empty() { Err(No::Unknown) } else { Ok(v.remove(0)) };
         let zero = Fr::int(0);
+        // 奇関数・偶関数は、引数の頭の項が正の形にそろえる（cos(−x) と cos x を同じ値に）
+        let folded = |fun: Fun, me: &mut Self, x: Fr| -> R<Fr> {
+            let odd = matches!(fun, Fun::Sin | Fun::Atan | Fun::Tanh | Fun::Sinh);
+            let even = matches!(fun, Fun::Cos | Fun::Cosh);
+            if (odd || even) && x.num.t.iter().next_back().is_some_and(|(_, c)| num::sign(c) < 0) {
+                let v = me.aux(fun, vec![x.neg()])?;
+                return Ok(if odd { v.neg() } else { v });
+            }
+            me.aux(fun, vec![x])
+        };
         let simple = |fun: Fun, me: &mut Self, v: Cases, at_zero: i64| -> R<Cases> {
             v.into_iter()
                 .map(|(g, x)| match x.constant() {
@@ -1136,7 +1206,7 @@ impl Builder {
                         let mut n = me.numeric(e)?;
                         Ok((g, n.remove(0).1))
                     }
-                    None => Ok((g, me.aux(fun, vec![x])?)),
+                    None => Ok((g, folded(fun, me, x)?)),
                 })
                 .collect()
         };

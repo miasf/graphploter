@@ -3,6 +3,7 @@
 // 画面側は s（0〜1）で (1 − s) q + s T(q) と混ぜる。s を動かしても式は計算し直さない。
 
 import type { AutoCoordKind, CoordPreset, CoordSystem } from './types'
+import { statementName } from './params.ts'
 
 /** 用意した座標系の、式（LaTeX。変数は x, y, z）と作る範囲 */
 export const COORD_PRESETS: Record<
@@ -409,7 +410,8 @@ export interface AutoCoord {
  */
 export function autoCoord(text: string, flat: boolean, defined: Set<string>, nonCoord: ReadonlySet<string> = new Set(), addedSlider = false): AutoCoord | null {
   const t = text.trim()
-  if (t === '' || t.startsWith('(') || !/[=<>≤≥]/.test(t)) return null
+  // 文の定義 P(r) :⇔ r > 0（文書 31 の LF4）の r も座標ではない
+  if (t === '' || t.startsWith('(') || !/[=<>≤≥]/.test(t) || statementName(t)) return null
   const own = coordConstantName(t)
   if (own && (addedSlider || nonCoord.has(own))) return null
   // 左辺が f(…) の形（関数の定義）

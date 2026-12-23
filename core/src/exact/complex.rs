@@ -225,7 +225,9 @@ pub fn polar_latex(t: &Term, st: &super::latex::Style) -> Option<String> {
     let r_latex = if r.is_one() { String::new() } else { super::latex::to_latex(&r, st) };
     // 大きさが和（1 + √2）なら括弧
     let r_latex = if matches!(r, Term::Add(_)) { format!("\\left({r_latex}\\right)") } else { r_latex };
-    Some(format!("{r_latex}e^{{{}{angle}i}}", if neg_angle { "-" } else { "" }))
+    // \pi の後にすぐ e を続けると、\pie という別の命令になる
+    let gap = if r_latex.ends_with(|c: char| c.is_ascii_alphabetic()) { " " } else { "" };
+    Some(format!("{r_latex}{gap}e^{{{}{angle}i}}", if neg_angle { "-" } else { "" }))
 }
 
 // ---------------------------------------------------------------- 多項式の複素数の根

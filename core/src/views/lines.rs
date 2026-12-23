@@ -179,6 +179,10 @@ pub(super) fn read_row(row: &Row, marked: bool) -> Result<Shaped, String> {
         let marked = marked || matches!(&set, SetE::Named(n) if name.is_none() && by_name(row, n)) || super::topology::on_line(&set);
         return if marked { set_row(row, name, head, body, &set) } else { Ok(Shaped::No) };
     }
+    // 中身の全部が括弧の中の文 `∀n∈{4,5} (…)` は、文の道が読む（文書 31）
+    if ["@forall(", "@exists(", "@unique("].iter().any(|q| body.contains(q)) && crate::parser::parse_formula(body, &crate::expand::names()).is_ok() {
+        return Ok(Shaped::No);
+    }
     // 直積にできないもの（ベクトルとの ×）
     if !written.is_empty() && outside(body, &['×']) {
         return Err(GUIDE.into());
@@ -302,7 +306,11 @@ fn set_row(row: &Row, name: Option<String>, head: &str, body: &str, set: &SetE) 
                 return Ok(Shaped::Scene(finish(name, s)));
             }
         }
-        super::topology::facts(&set).iter().for_each(|n| crate::expand::add_note(n));
+        // {P ∣ |P| < 1} の P は、この後で平面の点と読まれる。数直線の開閉・長さは言わない
+        let plane = matches!(crate::equation::named_point_set(&crate::parser::Formula::Set(set.clone()), row.params), crate::parser::Formula::Set(SetE::Builder { point: Expr::Tuple(_), .. }));
+        if !plane {
+            super::topology::facts(&set).iter().for_each(|n| crate::expand::add_note(n));
+        }
         let combined = matches!(
             set,
             SetE::Union(..) | SetE::Inter(..) | SetE::Diff(..) | SetE::SymDiff(..) | SetE::Complement(_) | SetE::Interval { .. } | SetE::Numbers(_)

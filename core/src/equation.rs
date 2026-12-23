@@ -2775,7 +2775,7 @@ pub(crate) fn constant_membership(f: &crate::parser::Formula, params: &Params, s
 /// 条件で決まる軌跡（`docs/plan-locus-complex-integral.md` の L3）: `⦃P ∣ |P − A| = 2|P − B|⦄` の点の名前 P が、
 /// 座標・媒介変数・パラメータ・定義のどれでもなければ、P を表示中の座標の組 (x, y)（条件の中の点が 3 成分なら (x, y, z)）に置き換える。
 /// 角の条件 ∠APB = π/2（`@angle(A, P, B) = π/2`）は、P = A・B で 0/0 にならないように、内積 (A − P)·(B − P) = 0 に直す
-fn named_point_set(f: &crate::parser::Formula, params: &Params) -> crate::parser::Formula {
+pub(crate) fn named_point_set(f: &crate::parser::Formula, params: &Params) -> crate::parser::Formula {
     use crate::parser::{Chain, Formula, SetE};
     let Formula::Set(SetE::Builder { point: Expr::Var(name), cond }) = f else { return f.clone() };
     let defined = crate::expand::expand(&Expr::Var(name.clone()), params).map_or(true, |e| e != Expr::Var(name.clone()));
@@ -2789,7 +2789,7 @@ fn named_point_set(f: &crate::parser::Formula, params: &Params) -> crate::parser
     // 範囲は書いていないが、数としてだけ使える形 {a ∣ a³ = 8}（点では誤りになる）: {x ∣ x³ = 8} と同じ
     let mut names = Vec::new();
     cond.collect_vars(&mut names);
-    if (numeric_condition(cond, name) || put_in_numbers(cond, name, params)) && !names.iter().any(|n| n == "x") {
+    if (numeric_condition(cond, name, &[]) || put_in_numbers(cond, name, params)) && !names.iter().any(|n| n == "x") {
         let x = Expr::Var("x".into());
         let cond = crate::logic::substitute(cond, &|v: &str| (v == name).then(|| x.clone()));
         return Formula::Set(SetE::Builder { point: x, cond: Box::new(cond) });
@@ -2840,29 +2840,53 @@ fn named_point_set(f: &crate::parser::Formula, params: &Params) -> crate::parser
     Formula::Set(SetE::Builder { point, cond: Box::new(cond) })
 }
 
-/// 式の中で、名前 `name` を数としてだけ使える形で使っているか: 累乗 a³・数との和 a + 1（点では、どちらも誤り）
-fn used_as_number(e: &Expr, name: &str) -> bool {
+/// 式の中で、名前 `name` を数としてだけ使える形で使っているか: 累乗 a³・e^a・数との和 a + 1・sin a（点では、どれも誤り）
+/// `reals` は、数の範囲を動く束縛した名前（|a − t²| < 1 の t）
+fn used_as_number(e: &Expr, name: &str, reals: &[String]) -> bool {
     let itself = |e: &Expr| matches!(e, Expr::Var(v) if v == name);
-    let number = |e: &Expr| matches!(e, Expr::Num(_) | Expr::Const(_));
-    let go = |e: &Expr| used_as_number(e, name);
+    fn scalar(e: &Expr, reals: &[String]) -> bool {
+        match e {
+            Expr::Num(_) | Expr::Const(_) => true,
+            Expr::Var(v) => reals.contains(v),
+            Expr::Neg(a) => scalar(a, reals),
+            Expr::Bin(_, a, b) => scalar(a, reals) && scalar(b, reals),
+            Expr::Call(_, v) => v.iter().all(|a| scalar(a, reals)),
+            _ => false,
+        }
+    }
+    let number = |e: &Expr| scalar(e, reals);
+    let go = |e: &Expr| used_as_number(e, name, reals);
     match e {
-        Expr::Bin(BinOp::Pow, a, b) if itself(a) && number(b) => true,
+        Expr::Bin(BinOp::Pow, a, b) if itself(a) && number(b) || number(a) && itself(b) => true,
         Expr::Bin(BinOp::Add | BinOp::Sub, a, b) if itself(a) && number(b) || number(a) && itself(b) => true,
         Expr::Bin(_, a, b) => go(a) || go(b),
         Expr::Neg(a) => go(a),
-        Expr::Call(_, v) => v.iter().any(go),
+        // |P| は点の長さ、Re・Im・arg・共役は複素数の点にも
+        Expr::Call(f, v) => {
+            use crate::functions::Func;
+            !matches!(f, Func::Abs | Func::Re | Func::Im | Func::Arg | Func::Conj) && matches!(v.as_slice(), [a] if itself(a)) || v.iter().any(go)
+        }
         _ => false,
     }
 }
 
 /// 条件のどこかに、名前 `name` を数としてだけ使える形があるか
-fn numeric_condition(cond: &crate::parser::Formula, name: &str) -> bool {
+fn numeric_condition(cond: &crate::parser::Formula, name: &str, reals: &[String]) -> bool {
     use crate::parser::Formula;
+    let used = |e: &Expr| used_as_number(e, name, reals);
+    let go = |g: &Formula| numeric_condition(g, name, reals);
     match cond {
-        Formula::Chain(c) => c.exprs.iter().any(|e| used_as_number(e, name)),
-        Formula::Ne(a, b) => used_as_number(a, name) || used_as_number(b, name),
-        Formula::And(v) | Formula::Or(v) => v.iter().any(|g| numeric_condition(g, name)),
-        Formula::Not(a) => numeric_condition(a, name),
+        Formula::Chain(c) => c.exprs.iter().any(used),
+        Formula::Ne(a, b) => used(a) || used(b),
+        Formula::And(v) | Formula::Or(v) => v.iter().any(go),
+        Formula::Not(a) => go(a),
+        Formula::Implies(a, b) | Formula::Iff(a, b) => go(a) || go(b),
+        Formula::Quant { var, range, body, .. } if var != name => {
+            let real = range.as_ref().is_none_or(|s| crate::logic::arity(s, &crate::expand::set_def) == Ok(1));
+            let mut inner: Vec<String> = reals.iter().filter(|v| *v != var).cloned().collect();
+            inner.extend(real.then(|| var.clone()));
+            numeric_condition(body, name, &inner)
+        }
         _ => false,
     }
 }
@@ -7825,6 +7849,11 @@ pub fn compile_1var(source: &str, var: &str, params: &Params) -> Result<Program,
 pub fn compile_vars(source: &str, vars: &[&str], params: &Params) -> Result<Program, String> {
     let e = parse_at(source, 0, params)?;
     Program::compile_with(&e, vars, params)
+}
+
+/// 定数の式を、展開した式に
+pub(crate) fn constant_expression(source: &str, params: &Params) -> Result<Expr, String> {
+    parse_at(source, 0, params)
 }
 
 /// 定数の式の複素数の値（厳密値の道の照らし合わせの相手。計画 `docs/plan-exact-core.md` の 2.4）。

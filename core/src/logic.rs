@@ -2017,6 +2017,19 @@ pub fn eliminate(f: &Formula, params: &crate::eval::Params, opts: &QuantOptions,
     if !has_quantifier(f, sets) {
         return Ok((f.clone(), Vec::new()));
     }
+    let near = approximated(f, params, opts, sets);
+    if near.as_ref().is_ok_and(|(_, notes)| notes.is_empty()) {
+        return near;
+    }
+    // 等分点の近似になる・読めない条件は、式の計算だけで正確に消せれば、そちらで（文書 31 の LF4）
+    match crate::judge::regions::exact(f, params, sets, &opts.coords) {
+        Some(g) => Ok((settle_points(g, params), Vec::new())),
+        None => near,
+    }
+}
+
+/// [`eliminate`] の、内側から 1 つずつ消す道
+fn approximated(f: &Formula, params: &crate::eval::Params, opts: &QuantOptions, sets: SetLookup) -> Result<(Formula, Vec<String>), String> {
     let run = |n: usize| -> Result<(Formula, Vec<String>), String> {
         let ranges = opts.coords.iter().cloned().zip(opts.ranges.iter().copied()).collect();
         let mut e = Eliminator { params, opts, sets, n, bound: Vec::new(), ranges, notes: Vec::new() };

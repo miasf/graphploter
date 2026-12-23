@@ -287,6 +287,11 @@ fn some_value(aux: &[Aux], phi: &Cond) -> R<Cond> {
     block(aux.iter().map(|a| a.var).collect(), and(facts.into_iter().chain([phi.clone()]).collect()))
 }
 
+/// $\exists$ `vars` を消した条件
+pub(crate) fn some(vars: &[usize], phi: Cond) -> R<Cond> {
+    block(vars.to_vec(), phi)
+}
+
 /// 続いた ∃ を、消しやすい順に消す
 fn block(vars: Vec<usize>, phi: Cond) -> R<Cond> {
     timed("組", || format!("変数 {vars:?} 原子 {}", phi.size()), || ordered(vars.clone(), phi.clone()))

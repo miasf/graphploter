@@ -7,7 +7,8 @@
 //! 値の 1 つ 1 つは「近似値」と「厳密値（この計画では常に無し）」の組（[`Shown`]）。将来の厳密値の計画は `exact` を埋めれば画面に出る。
 
 use crate::eval::{Params, Program};
-use crate::parser::Expr;
+use crate::interval::{DecInterval, Interval};
+use crate::parser::{BinOp, Expr};
 use num_complex::Complex64 as C;
 use std::cell::RefCell;
 
@@ -119,7 +120,84 @@ fn number(e: &Expr, params: &Params) -> Option<Shown> {
             return Some(Shown { approx: Approx::Real(z.re), exact: None });
         }
     }
+    if let Some(v) = settled(e, z, params) {
+        return Some(Shown { approx: Approx::of(v), exact: None });
+    }
     Some(Shown { approx: Approx::of(z), exact: None })
+}
+
+/// f64 の値の幅（区間演算の囲み）が、値のこの割合を超えたら、桁が足りない（画面に出す 10 桁）
+const SHORT: f64 = 1e-10;
+
+/// 定数の式を f64 で計算したときの、値の幅（丸めの誤差が全部入る区間）。区間演算が使えない式は None。
+/// 数だけの式は組み立てのときに 1 つの数に畳まれて幅が 0 になるので、書いた数を変数に置き換え、その値の 1 点の箱で計算する
+/// （べきの指数は、整数のべきと分かるように数のまま）
+fn spread(e: &Expr, params: &Params) -> Option<DecInterval> {
+    fn open(e: &Expr, params: &Params, found: &mut Vec<f64>) -> Expr {
+        let mut put = |x: f64| {
+            found.push(x);
+            Expr::Var(format!("\u{1}{}", found.len()))
+        };
+        match e {
+            Expr::Num(x) => put(*x),
+            Expr::Var(v) => match params.get(v) {
+                Some(c) if c.im == 0.0 && c.re.is_finite() => put(c.re),
+                _ => e.clone(),
+            },
+            Expr::Neg(a) => Expr::Neg(Box::new(open(a, params, found))),
+            Expr::Bin(BinOp::Pow, a, b) => Expr::Bin(BinOp::Pow, Box::new(open(a, params, found)), b.clone()),
+            Expr::Bin(o, a, b) => {
+                let a = open(a, params, found);
+                Expr::Bin(*o, Box::new(a), Box::new(open(b, params, found)))
+            }
+            Expr::Call(f, v) => Expr::Call(*f, v.iter().map(|a| open(a, params, found)).collect()),
+            _ => e.clone(),
+        }
+    }
+    let mut found = Vec::new();
+    let opened = open(e, params, &mut found);
+    let names: Vec<String> = (1..=found.len()).map(|k| format!("\u{1}{k}")).collect();
+    let prog = Program::compile_with(&opened, &names.iter().map(String::as_str).collect::<Vec<_>>(), params).ok()?;
+    if !prog.supports_interval() {
+        return None;
+    }
+    let i = prog.eval_interval_dec(&found.iter().map(|&x| Interval::point(x)).collect::<Vec<_>>());
+    (i.lo.is_finite() && i.hi.is_finite()).then_some(i)
+}
+
+/// 足し引きのある式か（桁落ちは足し引きだけで起きる）
+fn has_sum(e: &Expr) -> bool {
+    match e {
+        Expr::Bin(BinOp::Add | BinOp::Sub, ..) => true,
+        Expr::Bin(_, a, b) => has_sum(a) || has_sum(b),
+        Expr::Neg(a) => has_sum(a),
+        Expr::Call(_, v) => v.iter().any(has_sum),
+        _ => false,
+    }
+}
+
+/// 桁落ちで f64 の桁が足りない式 $2^{100}+1-2^{100}$ の、厳密の道でまとめてから計算した値（図と同じまとめ方。文書 22 の RC16）。
+/// 桁が足りている・まとめられないなら None
+fn settled(e: &Expr, z: C, params: &Params) -> Option<C> {
+    if z.im != 0.0 || !z.re.is_finite() || !has_sum(e) {
+        return None;
+    }
+    let wide = |i: DecInterval, x: f64| i.hi - i.lo > SHORT * x.abs();
+    if !wide(spread(e, params)?, z.re) {
+        return None;
+    }
+    let better = crate::claim::combined_value(e, params)?.expr;
+    let prog = Program::compile_with(&better, &[], params).ok()?;
+    let mut out = [C::new(0.0, 0.0)];
+    prog.eval_batch(&[], &mut out);
+    let sure = out[0].re == 0.0 || !has_sum(&better) || spread(&better, params).is_some_and(|i| !wide(i, out[0].re));
+    (out[0].re.is_finite() && out[0].im == 0.0 && sure).then_some(out[0])
+}
+
+/// 定数の式 `source` を f64 で計算した値の幅の中に、値 `v` があるか（f64 の値との違いは、桁落ちで説明がつく）
+pub(crate) fn within_rounding(source: &str, params: &Params, v: f64) -> bool {
+    let Ok(e) = crate::equation::constant_expression(source, params) else { return false };
+    spread(&e, params).is_some_and(|i| i.lo <= v && v <= i.hi)
 }
 
 /// 組なら成分ごと、そうでなければ 1 つの数

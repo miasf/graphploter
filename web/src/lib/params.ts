@@ -121,6 +121,12 @@ function oneEditApart(a: string, b: string): boolean {
 }
 
 /** 計算エンジン用の式から、数列の定義の名前を取り出す。左辺の項にはべきが付くこともある。 */
+/** 計算エンジン用の文の、文の定義 `Cont(f,a):⇔…`・`P:⇔…`・`P(x)⇔…` の名前（文書 31 の LF4）。定義の行でなければ null */
+export function statementName(source: string): string | null {
+  const m = /^\s*(?:\{([\p{L}\p{N}_]+)\}|([\p{L}]+(?:_?\d+)?))\s*(\(\s*\{?[\p{L}\p{N}_]+\}?(?:\s*,\s*\{?[\p{L}\p{N}_]+\}?)*\s*\))?\s*(:?)⇔/u.exec(source)
+  return m && (m[3] || m[4]) ? (m[1] ?? m[2]).replace(/_(?=\d)/, '') : null
+}
+
 export function sequenceDefinitionName(source: string): string | null {
   const relation = /[=<>]/.exec(source)
   if (relation?.[0] !== '=') return null

@@ -2019,6 +2019,14 @@ pub(crate) fn current_defs() -> Rc<Defs> {
     current()
 }
 
+/// 番号の式 1 つで決まる数列 `a_(n) = 右辺` の、番号 `index` の項の式（漸化式・場合分けの数列は None）
+pub(crate) fn explicit_term(name: &str, index: &Expr) -> Option<Expr> {
+    let defs = current();
+    let (var, body) = defs.seq(name)?.explicit()?;
+    note_used(name);
+    Some(body.substitute(&|v: &str| (v == var).then(|| index.clone())))
+}
+
 /// 今の定義の名前
 pub fn names() -> Vec<String> {
     current().names()
@@ -2222,6 +2230,11 @@ pub fn add_note(s: &str) {
             n.push(s.to_string());
         }
     });
+}
+
+/// 式の説明に、条件に合う注意があるか
+pub(crate) fn noted(ok: &dyn Fn(&str) -> bool) -> bool {
+    NOTES.with(|n| n.borrow().iter().any(|n| ok(n)))
 }
 
 /// 式の説明に足した注意を消す（値が出ずに、別の道で描き直すとき。文書 2 の X3）

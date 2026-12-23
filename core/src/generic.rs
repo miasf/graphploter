@@ -19,6 +19,7 @@ use crate::parser::{Rel, Tok};
 mod body;
 mod kinds;
 mod points;
+mod statements;
 
 use body::Scan;
 use kinds::{Kind, Taken, KINDS};
@@ -44,6 +45,8 @@ struct Template {
     firm: Vec<bool>,
     /// 引数ごとの、関数に渡しているだけ `f(x)` で、点とは限らない（説明では数と言う）
     loose: Vec<bool>,
+    /// 文の定義 `P(x):⇔…`（文書 31 の LF4。[`statements`]）
+    states: bool,
 }
 
 impl Template {
@@ -53,7 +56,7 @@ impl Template {
 
     /// 書き方だけで一般の定義と分かるか
     fn sure(&self) -> bool {
-        self.curried() || self.firm.contains(&true)
+        self.states || self.curried() || self.firm.contains(&true)
     }
 
     /// 点を元に書く集合 `⦃p∣d(p,c)<r⦄` で、点か数かが引数で決まるか（数だけを渡しても具体化する）
@@ -112,6 +115,10 @@ pub(crate) struct Info {
     /// 引数の名前と、種類（数なら None）
     pub params: Vec<(String, Option<&'static Kind>)>,
     pub first: usize,
+    /// 文の定義か
+    pub states: bool,
+    /// 引数の無い文の定義 `P:⇔…` の、定義を全部展開した文
+    pub text: Option<String>,
 }
 
 #[derive(Default)]
@@ -122,6 +129,8 @@ struct Memory {
     row: Vec<String>,
     /// 一般の定義の行の文 → 説明
     lines: BTreeMap<String, Info>,
+    /// 行の文が、文の定義を使った
+    stated: bool,
 }
 
 thread_local! {
@@ -157,6 +166,11 @@ pub(crate) fn origins(names: Vec<String>) -> Vec<String> {
         }
         out
     })
+}
+
+/// これから読む行が、文の定義 `P(x):⇔…` を使った行か（∀・∃ の無い `P(3)` も、文として真偽を答える）
+pub(crate) fn stated() -> bool {
+    MEMORY.with(|m| m.borrow().stated)
 }
 
 /// 行の文が、使われ方から一般の定義と分かる行なら、その説明
@@ -202,9 +216,20 @@ fn indexed(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
 }
 
 fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // 英字の並びの文の名前 `Cont(f,1)` を、1 つの名前に
+    let names: Vec<String> = src.lines().chain(rows.iter().map(String::as_str)).filter_map(|l| statements::head_name(statements::split(l)?.0)).filter(|n| n.chars().count() > 1).collect();
+    if !names.is_empty() {
+        let new = statements::braced(src, &names);
+        let mut own: Vec<String> = rows.iter().map(|r| statements::braced(r, &names)).collect();
+        if new != src || own.iter().zip(rows.iter()).any(|(a, b)| a != b) {
+            let out = opened(&new, &mut own, params)?;
+            rows.clone_from_slice(&own);
+            return Ok(Some(out.unwrap_or(new)));
+        }
+    }
     MEMORY.with(|m| {
         let mut m = m.borrow_mut();
-        if !m.origins.is_empty() || !m.row.is_empty() || !m.lines.is_empty() {
+        if !m.origins.is_empty() || !m.row.is_empty() || !m.lines.is_empty() || m.stated {
             *m = Memory::default();
         }
     });
@@ -212,10 +237,24 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
     let own: Vec<String> = rows.iter().map(|r| r.trim().to_string()).collect();
     lines.extend(own.iter().map(String::as_str).filter(|r| !r.is_empty() && !src.lines().any(|l| l.trim() == *r)));
     let listed = lines.len();
-    let Some(mut world) = World::read(&lines, params) else { return Ok(None) };
+    let Some(mut world) = World::read(&lines, params) else {
+        return if own.iter().any(|r| r.contains(statements::SIGN)) { Err(statements::SHAPE.into()) } else { Ok(None) };
+    };
+    for r in own.iter().filter(|r| r.contains(statements::SIGN) && !world.templates.values().any(|t| t.states && t.line == **r)) {
+        let name = statements::head_name(r).unwrap_or_default();
+        return Err(if world.templates.contains_key(&name) || world.defined.contains(&name) || params.contains_key(&name) {
+            format!("{name} はほかの行で定義しています。別の名前にしてください")
+        } else {
+            statements::SHAPE.to_string()
+        });
+    }
     let mut out: Vec<String> = Vec::new();
     let mut origins: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for l in &lines[..listed] {
+        // 文の定義は、使う所へ展開してあるので、ふつうの定義の表には要らない
+        if world.templates.values().any(|t| t.states && t.line == *l) {
+            continue;
+        }
         let mut used = Vec::new();
         let text = match world.line(l, &mut used) {
             Ok(t) => t,
@@ -239,12 +278,19 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
         origins.insert(name.clone(), m.origins.clone());
     }
     let mut infos = world.infos();
+    for r in &own {
+        if let Some(i) = infos.get_mut(r).filter(|i| i.states && i.params.is_empty()) {
+            let body = world.templates[&i.name].body.from(0);
+            i.text = Some(world.text(&body, &[], &mut row)?);
+        }
+    }
+    let stated = row.iter().any(|n| world.templates.get(n).is_some_and(|t| t.states));
     for (old, new) in own.iter().zip(rows.iter()) {
         if let Some(i) = infos.get(old).cloned() {
             infos.insert(new.clone(), i);
         }
     }
-    MEMORY.with(|m| *m.borrow_mut() = Memory { origins, row, lines: infos });
+    MEMORY.with(|m| *m.borrow_mut() = Memory { origins, row, lines: infos, stated });
     Ok(Some(out.join("\n")))
 }
 
@@ -316,21 +362,28 @@ impl<'a> World<'a> {
             }
             let Some(body) = Scan::new(&scan.from(from)) else { continue };
             let slots: Vec<Vec<bool>> = ps.iter().map(|p| KINDS.iter().map(|k| (k.used)(&body, p)).collect()).collect();
-            templates.insert(name.clone(), Template { name, params: ps, first, body, line: l.to_string(), firm: vec![false; slots.len()], loose: vec![false; slots.len()], slots });
+            templates.insert(name.clone(), Template { name, params: ps, first, body, line: l.to_string(), firm: vec![false; slots.len()], loose: vec![false; slots.len()], slots, states: false });
+        }
+        for l in lines {
+            let Some((h, b, _)) = statements::split(l) else { continue };
+            let Some(t) = Self::template(l, b, h) else { continue };
+            if !templates.contains_key(&t.name) && !params.contains_key(&t.name) && !lines.iter().any(|o| left_name(o).is_some_and(|n| n == t.name)) {
+                templates.insert(t.name.clone(), t);
+            }
         }
         spread(&mut templates);
         let all: BTreeSet<String> = templates.keys().cloned().collect();
-        let plain: BTreeSet<String> = templates.values().filter(|t| !t.curried()).map(|t| t.name.clone()).collect();
+        let plain: BTreeSet<String> = templates.values().filter(|t| !t.curried() && !t.states).map(|t| t.name.clone()).collect();
         let mut arity = BTreeMap::new();
         let mut tuples = BTreeMap::new();
-        for t in templates.values().filter(|t| !t.curried()) {
+        for t in templates.values().filter(|t| !t.curried() && !t.states) {
             arity.insert(t.name.clone(), t.params.len());
             if let Some(parts) = t.body.tuple() {
                 tuples.insert(t.name.clone(), (t.params.clone(), parts));
             }
         }
-        let families: Vec<(String, Scan)> = templates.values().filter_map(|t| Some((t.name.clone(), Scan::new(&t.body.from(0))?))).collect();
-        templates.retain(|_, t| t.curried() || t.slots.iter().flatten().any(|b| *b));
+        let families: Vec<(String, Scan)> = templates.values().filter(|t| !t.states).filter_map(|t| Some((t.name.clone(), Scan::new(&t.body.from(0))?))).collect();
+        templates.retain(|_, t| t.states || t.curried() || t.slots.iter().flatten().any(|b| *b));
         if templates.is_empty() && !lines.iter().any(|l| points::maybe(l)) {
             return None;
         }
@@ -426,6 +479,9 @@ impl<'a> World<'a> {
 
     /// 行の文 1 つを書き換える。定義の行なら、左辺はそのまま、右辺の中では引数の文字を行の中だけの文字と見る
     fn line(&mut self, line: &str, used: &mut Vec<String>) -> Result<String, String> {
+        if self.templates.values().any(|t| t.states && t.line == line) {
+            return Ok(line.into());
+        }
         let Some(scan) = Scan::new(line) else { return Ok(line.into()) };
         // `T(g,x)=3` は、T の定義の行でなく方程式
         let own = |name: &String| self.templates.get(name).is_none_or(|t| t.line == line);
@@ -451,6 +507,7 @@ impl<'a> World<'a> {
         let mut k = 0;
         while let Some(tok) = scan.tok(k) {
             let call = match tok {
+                Tok::Var(v) if !locals.contains(v) && self.templates.get(v).is_some_and(|t| t.states) => self.state(&scan, k, locals, used)?.map(|(t, end)| (t, end, true)),
                 Tok::Var(v) if !locals.contains(v) && scan.tok(k + 1) == Some(&Tok::LParen) => match self.placeholders(&scan, k, locals, used)? {
                     Some(f) => Some(f),
                     None if self.templates.contains_key(v) => self.call(&scan, k, locals, used)?,
@@ -463,7 +520,8 @@ impl<'a> World<'a> {
                 continue;
             };
             // 行か辺の全部が呼び出し 1 つなら、括弧を付けない（`@int(…)` で始まる行などの、形で見分ける行のまま読むため）
-            let alone = (k == 0 || matches!(scan.tok(k - 1), Some(Tok::Rel(_)))) && matches!(scan.tok(end + 1), None | Some(Tok::Eof | Tok::Rel(_)));
+            let states = matches!(tok, Tok::Var(v) if self.templates.get(v).is_some_and(|t| t.states));
+            let alone = if states { k == 0 && end + 1 >= scan.len_tokens() } else { (k == 0 || matches!(scan.tok(k - 1), Some(Tok::Rel(_)))) && matches!(scan.tok(end + 1), None | Some(Tok::Eof | Tok::Rel(_))) };
             out.push_str(&scan.chars(done, scan.start(k)));
             body::glue(&mut out, &if whole && !alone { format!("({new})") } else { new });
             done = scan.end(end);
@@ -682,10 +740,11 @@ impl<'a> World<'a> {
                 let kind = |j: usize| {
                     let used = || KINDS.iter().zip(&t.slots[j]).filter(|(_, b)| **b).map(|(k, _)| k);
                     let sure = used().find(|k| (k.sure)(&t.body, &t.params[j]));
-                    sure.or_else(|| used().find(|k| !(t.loose[j] && k.label == kinds::POINT)))
+                    // 文の中の `|x-a|` の a は、数でも点でもよい
+                    sure.or_else(|| used().find(|k| !((t.loose[j] || t.states) && k.label == kinds::POINT)))
                 };
                 let params = t.params.iter().enumerate().map(|(j, p)| (p.clone(), kind(j))).collect();
-                out.insert(t.line.clone(), Info { name: t.name.clone(), params, first: t.first });
+                out.insert(t.line.clone(), Info { name: t.name.clone(), params, first: t.first, states: t.states, text: None });
             }
         }
         out
