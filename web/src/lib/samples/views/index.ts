@@ -33,11 +33,12 @@ import { SAMPLES as IMAGE_PANE } from './imagePane.ts'
 import { SAMPLES as COMPLEX_SETS } from './complexSets.ts'
 import { SAMPLES as SET_OF_SETS } from './setOfSets.ts'
 import { SAMPLES as SET_LIMITS } from './setLimits.ts'
+import { SAMPLES as CONVEXITY } from './convexity.ts'
 
 /** 欄の題名（SAMPLE_GROUPS の title）→ 足すサンプル */
 export type ViewSamples = Record<string, Sample[]>
 
-const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, STATES, SIGNAL, SOUND, FRAME, CELLS, FAMILY, GRID, FIGURE, QUOTIENT, CURVE_ENDS, PARTITION, CHOICE, DARBOUX, RIEMANN, MEASURE, NETLIMIT, SET_FAMILY, PLANE, EVOLVE2, SET_MATH, LINE_TOPOLOGY, LOG_AXES, IMAGE_PANE, COMPLEX_SETS, SET_OF_SETS, SET_LIMITS]
+const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, STATES, SIGNAL, SOUND, FRAME, CELLS, FAMILY, GRID, FIGURE, QUOTIENT, CURVE_ENDS, PARTITION, CHOICE, DARBOUX, RIEMANN, MEASURE, NETLIMIT, SET_FAMILY, PLANE, EVOLVE2, SET_MATH, LINE_TOPOLOGY, LOG_AXES, IMAGE_PANE, COMPLEX_SETS, SET_OF_SETS, SET_LIMITS, CONVEXITY]
 
 /** 今の欄の終わりに、機能のサンプルを足した欄の並び */
 export function withViewSamples(groups: SampleGroup[]): SampleGroup[] {

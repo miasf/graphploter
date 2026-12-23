@@ -287,7 +287,7 @@ fn segments_at(s: &SetE, depth: usize) -> Option<Vec<Seg>> {
 // ---------------------------------------------------------------------------
 
 /// 条件の選言標準形（量化・位相・≠ のあるものは None）
-fn clauses(cond: &Formula, vars: &[String]) -> Option<Vec<Vec<Lit>>> {
+pub fn clauses(cond: &Formula, vars: &[String]) -> Option<Vec<Vec<Lit>>> {
     if crate::logic::has_quantifier(cond, &set_def) || crate::logic::has_topology(cond, &set_def) {
         return None;
     }
@@ -297,7 +297,7 @@ fn clauses(cond: &Formula, vars: &[String]) -> Option<Vec<Vec<Lit>>> {
 }
 
 /// 左 − 右（展開したもの）
-fn difference(l: &Lit) -> Option<Expr> {
+pub fn difference(l: &Lit) -> Option<Expr> {
     let sliders = crate::expand::sliders();
     let part = |e: &Expr| crate::expand::expand(e, &sliders).ok();
     Some(diff::sub(part(&l.l)?, part(&l.r)?))
@@ -356,7 +356,7 @@ pub fn poly(e: &Expr, vars: [&str; 2]) -> Option<[Num; 6]> {
 }
 
 /// 式を「多項式の最大」に分ける（|u| は u と −u の最大）。できなければ None
-fn largest(e: &Expr, vars: [&str; 2]) -> Option<Vec<[Num; 6]>> {
+pub fn largest(e: &Expr, vars: [&str; 2]) -> Option<Vec<[Num; 6]>> {
     if let Some(p) = poly(e, vars) {
         return Some(vec![p]);
     }
@@ -414,7 +414,7 @@ pub fn single(cond: &Formula, vars: [&str; 2]) -> Option<([Num; 6], bool)> {
     Some((poly(&difference(l)?, vars)?, l.op == Op::Eq))
 }
 
-fn half(p: &[Num; 6], strict: bool) -> Option<Half> {
+pub fn half(p: &[Num; 6], strict: bool) -> Option<Half> {
     p[3..].iter().all(Num::is_zero).then(|| Half { n: [p[1].clone(), p[2].clone()], c: p[0].neg(), strict })
 }
 

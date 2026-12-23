@@ -48,6 +48,7 @@ pub mod act;
 pub mod cells;
 pub mod choice;
 pub(crate) mod complex_sets;
+pub(crate) mod convexity;
 pub mod darboux;
 pub mod data;
 pub mod evolve;
@@ -220,6 +221,9 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("choicemin", choice::choicemin),
     // 点と集合の距離（`setmath` が d(p,A) を書き直す。文書 26 の SN18）
     ("setdist", setmath::distance),
+    // 支持関数 h_A(θ) と幅（`setmath` が書き直す。文書 30 の DF10）
+    ("supportof", convexity::support),
+    ("widthof", convexity::width),
     // 集合の集合の個数（`set_of_sets::counted` が字句の頭で替える。文書 26 の SN21）
     ("setcount", set_of_sets::count),
 ];
@@ -231,7 +235,7 @@ pub const BINDERS: &[&str] = &["upint", "lowint", "stieltjes", "lebint"];
 pub const PREFIXES: &[&str] = &["infpart", "suppart"];
 
 /// 絵でなく数だけを頼む口（画面の `askView(…)`。名前, 関数）。音の標本など、行の式の値をまとめて欲しいとき
-pub const ASKS: &[(&str, AskFn)] = &[("samples", samples::answer), ("quotient", quotient::answer), ("sumrows", riemann::pieces::rows::answer), ("imagepane", image_pane::answer)];
+pub const ASKS: &[(&str, AskFn)] = &[("samples", samples::answer), ("quotient", quotient::answer), ("sumrows", riemann::pieces::rows::answer), ("imagepane", image_pane::answer), ("convexity", convexity::answer)];
 
 /// 行を見て答える関数
 pub type ViewFn = fn(&Row) -> Result<Shaped, String>;
@@ -822,6 +826,8 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
             }
         }
     }
+    // 平面の集合の行の ⚙「支持線」「極集合を並べる」「分ける直線」（文書 30 の DF10）
+    (feature, shaped) = convexity::decorate(&row, feature, shaped)?;
     // 今までの道の絵に重ねる絵を置く（書き直した行は、機能の名前だけの絵。画面が ⚙ の項目を選べるように）
     let overlay = |scene: Scene| {
         CONTEXT.with(|c| {
