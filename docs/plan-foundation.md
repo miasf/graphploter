@@ -9,7 +9,7 @@
 | ステップ | 状態 | 記録 |
 |---|---|---|
 | LF0 目標の文の表 | 済み（2026-12-23） | `core/tests/data/statements.tsv`。下の「記録」 |
-| LF1 文を読む | まだ | |
+| LF1 文を読む | 画面の側は済み（2026-12-23）。計算エンジンの側はこれから | 下の「記録」 |
 | LF2 判定の芯 | まだ | |
 | LF3 ε–δ とその仲間 | まだ | |
 | LF4 文に名前を付ける定義 | まだ | |
@@ -27,6 +27,17 @@
 - **今の結果: 真偽を言うもの 0 個**。読めない 55 個・図になる 22 個（真なら全部を塗り、偽なら「図形なし」。種類の文は「不等式の領域」だけで、2 番（偽）と 1 番（真）の文が同じ）・20 秒で終わらない 3 個（59・63・64。$2\mid n(n+1)$ の形を整数の全部で調べようとする）
 - 読めない理由: 範囲の中の $\forall\varepsilon>0$・$n\ge N$・カンマの無い入れ子・$\exists!$・$\forall X\in\mathcal P(A)$（読むほう）、$\forall$ の中の等式・座標の無い文・$\mathbb Q$ の範囲・「または」64 個の上限（調べるほう）、$\mathbb P$（素数の集合。今はベクトルの名前 $\mathbf P$ と読む）
 - LF1 の物差し: 80 個が全部「文」として読めること。LF2・LF3 の物差し: 間違い 0 個（真と偽を取り違えない）のまま、答えられる数を増やす。確かめは web のテスト（`latexToSetText` → 計算エンジン）で、表の数を下回らないこと
+
+#### LF1
+
+- 画面の側（`web/src/lib/latex.ts` の `comparedRange`。テストは `latexStatements.test.ts`）: 範囲を不等式で書く $\forall\varepsilon>0$・$n\ge N$・$h\ne0$ は `@forall(varepsilon∈(0,∞))`・`@forall(n∈ℤ∩[N,∞))`・`ℝ∖⦃0⦄`。文字 $i,j,k,l,m,n,N$ は整数、ほかは実数。
+  区切りの無い入れ子、$\exists!$ は `@unique(x∈S)`、範囲の $\mathcal P(A)$ は `{cal_P} (A)`。目標の文 80 個は全部変換できる
+- 計算エンジンの側でこれからすること:
+  - `parser.rs` の `quantifier` に `@unique` を足す: $\exists!x\in S\,\varphi(x)$ を $\exists x\in S(\varphi(x)\land\forall x'\in S(\varphi(x')\Rightarrow x'=x))$ に開く（`logic::substitute` で名前を替える）
+  - 入れ口は `equation.rs` の `compile_plain_row` の、`quantified(...)` の前。量化の記号があり、量化の外に座標 $x,y,z$ が残っていない行だけを、新しい `core/src/judge/` に渡して真偽の行にする（D4: 座標が残る行は今までどおり塗る。スライダーは今の値）。
+    量化された $x$ は座標でないので、`Formula::collect_vars` の結果で見る
+  - `vec_P` が定義されていないときの $n\in\mathbb P$ は素数の集合
+  - 範囲の中の $\mathcal P(A)$ は、今は `Expr` の掛け算の形で届く。`views/set_of_sets/read.rs` の読みを使う
 
 ## 1. 今の状態（2026-12-23 に 16 個の文を流した）
 
