@@ -1,0 +1,396 @@
+//! 調べられる形の文 [`F`] の量化を内側から消して、残った文字の条件にする（文書 31 の LF2）。
+//!
+//! 囲んだ値（$\sin x$ など）・決められない条件・値の定義されない所があるので、答えを 2 通り作る:
+//!
+//! - **強める**（`strong`）: もとの文より強い条件。これが真なら、もとの文は真
+//! - **弱める**: もとの文より弱い条件。これが偽なら、もとの文は偽
+//!
+//! 整数・有理数の量化も同じ考えで、弱めるときは実数に広げ、強めるときは「長さ 1 の閉区間には整数がある」
+//! 「空でない開区間には有理数がある」を使う。
+
+use super::algebra::{self, and, atom, eliminate, or, Cond, Sign, Stop};
+use super::build::{cmp, Aux, Fr, Fun, Kind, No, F, N};
+use crate::exact::mpoly::MPoly;
+use crate::exact::num::{self, Int, Rat};
+
+type R<T> = Result<T, Stop>;
+
+/// 途中で使う変数
+const S1: usize = N - 1;
+const S2: usize = N - 2;
+
+fn stop(n: No) -> Stop {
+    let _ = n;
+    Stop::Big
+}
+
+/// 変数の種類（量化の外側から順に）
+pub(crate) type Kinds = Vec<(usize, Kind)>;
+
+/// 量化の無い条件に直す
+pub(crate) fn reduce(f: &F, strong: bool, kinds: &mut Kinds) -> R<Cond> {
+    Ok(match f {
+        F::True => Cond::True,
+        F::False => Cond::False,
+        F::Unknown => if strong { Cond::False } else { Cond::True },
+        F::Lit { main, dom } => if strong { and(vec![dom.clone(), main.clone()]) } else { or(vec![dom.not(), main.clone()]) },
+        F::And(v) => {
+            let mut out = Vec::new();
+            for g in v {
+                match reduce(g, strong, kinds)? {
+                    Cond::False => return Ok(Cond::False),
+                    c => out.push(c),
+                }
+            }
+            and(out)
+        }
+        F::Or(v) => {
+            let mut out = Vec::new();
+            for g in v {
+                match reduce(g, strong, kinds)? {
+                    Cond::True => return Ok(Cond::True),
+                    c => out.push(c),
+                }
+            }
+            or(out)
+        }
+        F::Q { ex, var, kind, aux, body, .. } => {
+            kinds.push((*var, *kind));
+            let inner = reduce(body, strong, kinds);
+            let out = inner.and_then(|c| {
+                if *ex {
+                    exists(*var, *kind, aux, &c, strong, kinds)
+                } else {
+                    Ok(exists(*var, *kind, aux, &c.not(), !strong, kinds)?.not())
+                }
+            });
+            kinds.pop();
+            out?
+        }
+        F::Unique { neg, one, all } => {
+            // 1 変数だけの条件なら、解を数える
+            if let F::Q { var, kind, aux, body, .. } = &**one {
+                if aux.is_empty() {
+                    kinds.push((*var, *kind));
+                    let c = reduce(body, strong != *neg, kinds);
+                    kinds.pop();
+                    let c = c?;
+                    if c.vars().iter().all(|v| v == var) && *kind != Kind::Rat {
+                        let n = algebra::count(&c, *var, *kind == Kind::Int)?;
+                        return Ok(if (n == 1) != *neg { Cond::True } else { Cond::False });
+                    }
+                }
+            }
+            reduce(all, strong, kinds)?
+        }
+    })
+}
+
+/// 定数の値（π・sin 1 など）の変数を消す
+pub(crate) fn close(c: Cond, constants: &[Aux], strong: bool) -> R<Cond> {
+    if strong { Ok(some_value(constants, &c.not())?.not()) } else { some_value(constants, &c) }
+}
+
+/// 囲んだ値がどれかのとき: ∃t (K ∧ φ)
+fn some_value(aux: &[Aux], phi: &Cond) -> R<Cond> {
+    let live = |phi: &Cond| -> Vec<usize> { (0..aux.len()).filter(|k| phi.uses(aux[*k].var)).collect() };
+    if live(phi).is_empty() {
+        return Ok(phi.clone());
+    }
+    let facts = aux.iter().map(|a| a.facts.clone()).collect::<Vec<_>>();
+    block(aux.iter().map(|a| a.var).collect(), and(facts.into_iter().chain([phi.clone()]).collect()))
+}
+
+/// 続いた ∃ を、消しやすい順に消す
+fn block(mut vars: Vec<usize>, phi: Cond) -> R<Cond> {
+    // ∃ は ∨ に分けられる。分けてから、それぞれに合う順で
+    if let Cond::Or(v) = &phi {
+        let mut out = Vec::new();
+        for c in v {
+            match block(vars.clone(), c.clone())? {
+                Cond::True => return Ok(Cond::True),
+                c => out.push(c),
+            }
+        }
+        return Ok(or(out));
+    }
+    vars.retain(|v| phi.uses(*v));
+    if vars.is_empty() {
+        return Ok(phi);
+    }
+    let score = |v: usize| -> u32 {
+        let mut best = 10 * phi.degree(v);
+        if let Cond::And(w) = &phi {
+            for c in w {
+                if let Cond::Atom(p, Sign::Eq) = c {
+                    if p.deg_in(v) == 1 && algebra::coefficients(p, v)[1].as_constant().is_some() {
+                        best = 0;
+                    }
+                }
+            }
+        }
+        best
+    };
+    vars.sort_by_key(|v| score(*v));
+    let mut last = Stop::Degree;
+    for k in 0..vars.len() {
+        match eliminate(&phi, vars[k]) {
+            Ok(c) => {
+                let mut rest = vars.clone();
+                rest.remove(k);
+                match block(rest, c) {
+                    Ok(c) => return Ok(c),
+                    Err(e) => last = e,
+                }
+            }
+            Err(e) => last = e,
+        }
+        if last == Stop::Big {
+            break;
+        }
+    }
+    Err(last)
+}
+
+/// ∃v φ を消す。`strong` なら強い条件、そうでなければ弱い条件
+fn exists(v: usize, kind: Kind, aux: &[Aux], phi: &Cond, strong: bool, kinds: &Kinds) -> R<Cond> {
+    if !strong {
+        if kind == Kind::Int {
+            let c = some_value(aux, phi)?;
+            return integer(v, &c, false, kinds);
+        }
+        let facts = aux.iter().map(|a| a.facts.clone());
+        return block(aux.iter().map(|a| a.var).chain([v]).collect(), and(facts.chain([phi.clone()]).collect()));
+    }
+    // 根号は値がちょうど決まるので、∃ のまま。囲んだ値は、どの値でも成り立つ所だけを残す
+    let (exact, loose): (Vec<&Aux>, Vec<&Aux>) = aux.iter().partition(|a| a.exact());
+    if loose.iter().all(|a| !phi.uses(a.var)) && kind == Kind::Real {
+        let facts = exact.iter().map(|a| a.facts.clone());
+        return block(exact.iter().map(|a| a.var).chain([v]).collect(), and(facts.chain([phi.clone()]).collect()));
+    }
+    let mut c = phi.clone();
+    for a in aux.iter().rev() {
+        if c.uses(a.var) {
+            c = if a.exact() { eliminate(&and(vec![a.facts.clone(), c]), a.var)? } else { eliminate(&and(vec![a.facts.clone(), c.not()]), a.var)?.not() };
+        }
+    }
+    let plain = match kind {
+        Kind::Real => eliminate(&c, v)?,
+        Kind::Int => integer(v, &c, true, kinds)?,
+        Kind::Rat => rational(v, &c, kinds)?,
+    };
+    if plain == Cond::True || kind != Kind::Real {
+        return Ok(plain);
+    }
+    match attained(v, aux, phi) {
+        Ok(Some(more)) => Ok(or(vec![plain, more])),
+        _ => Ok(plain),
+    }
+}
+
+/// 関数がどの値も取ることを使って、∃x φ(x, f(g(x))) の強い条件を作る
+fn attained(v: usize, aux: &[Aux], phi: &Cond) -> R<Option<Cond>> {
+    let used: Vec<&Aux> = aux.iter().filter(|a| phi.uses(a.var)).collect();
+    let [a] = used[..] else { return Ok(None) };
+    let t = Fr::var(a.var);
+    let small = |k: i64, d: i64| Fr::rat(Rat::from(Int::from(k)) / Rat::from(Int::from(d)));
+    let between = |lo: &Fr, x: &Fr, hi: &Fr, s: Sign| -> R<Cond> { Ok(and(vec![cmp(lo, x, s).map_err(stop)?, cmp(x, hi, s).map_err(stop)?])) };
+    // x が関数の中だけにあり、中身が 1 次式なら、x の代わりに関数の値を動かす
+    let g = &a.args[0];
+    if !phi.uses(v) && a.args.len() == 1 && g.den.is_empty() && g.num.deg_in(v) == 1 && algebra::coefficients(&g.num, v)[1].as_constant().is_some() {
+        let range = match a.fun {
+            Fun::Exp => cmp(&small(0, 1), &t, Sign::Lt).map_err(stop)?,
+            Fun::Sin | Fun::Cos => between(&small(-1, 1), &t, &small(1, 1), Sign::Le)?,
+            Fun::Tanh => between(&small(-1, 1), &t, &small(1, 1), Sign::Lt)?,
+            Fun::Atan => between(&small(-157, 100), &t, &small(157, 100), Sign::Lt)?,
+            Fun::Sinh | Fun::Ln => Cond::True,
+            _ => return Ok(None),
+        };
+        return Ok(Some(eliminate(&and(vec![range, phi.clone()]), a.var)?));
+    }
+    // sin・cos は、長さ 2π の区間でどの値も取る:
+    // ∃t ∈ [−1, 1] ∃a ∀y ∈ [a, a + 7] ∃x (g(x) = y ∧ φ(x, t))
+    if !matches!(a.fun, Fun::Sin | Fun::Cos) {
+        return Ok(None);
+    }
+    let (y, start) = (Fr::var(S1), Fr::var(S2));
+    let mut hit = vec![cmp(g, &y, Sign::Eq).map_err(stop)?, phi.clone()];
+    hit.extend(g.den.iter().map(|d| atom(d.clone(), Sign::Ne)));
+    let inner = eliminate(&and(hit), v)?;
+    let end = Fr::of(start.num.add(&MPoly::constant(N, Rat::from(Int::from(7)))).map_err(|_| Stop::Big)?);
+    let c = eliminate(&and(vec![between(&start, &y, &end, Sign::Le)?, inner.not()]), S1)?.not();
+    let c = eliminate(&c, S2)?;
+    Ok(Some(eliminate(&and(vec![between(&small(-1, 1), &t, &small(1, 1), Sign::Le)?, c]), a.var)?))
+}
+
+/// v の種類が整数の仲間か（`int` が false なら有理数でもよい）
+fn lattice(kinds: &Kinds, v: usize, int: bool) -> bool {
+    kinds.iter().any(|(w, k)| *w == v && (*k == Kind::Int || (!int && *k == Kind::Rat)))
+}
+
+/// ∃n ∈ ℤ φ
+fn integer(v: usize, phi: &Cond, strong: bool, kinds: &Kinds) -> R<Cond> {
+    if !phi.uses(v) {
+        return Ok(phi.clone());
+    }
+    if let Cond::Or(w) = phi {
+        let mut out = Vec::new();
+        for c in w {
+            match integer(v, c, strong, kinds)? {
+                Cond::True => return Ok(Cond::True),
+                c => out.push(c),
+            }
+        }
+        return Ok(or(out));
+    }
+    // 1 変数だけなら、ちょうど決まる
+    if phi.vars() == [v] {
+        return Ok(if algebra::integer_in(phi, v)?.is_some() { Cond::True } else { Cond::False });
+    }
+    if !strong {
+        if let Cond::And(w) = phi {
+            if w.iter().any(|c| matches!(c, Cond::Atom(p, Sign::Eq) if no_residue(p, kinds))) {
+                return Ok(Cond::False);
+            }
+        }
+        if matches!(phi, Cond::Atom(p, Sign::Eq) if no_residue(p, kinds)) {
+            return Ok(Cond::False);
+        }
+        return eliminate(phi, v);
+    }
+    let mut out = Vec::new();
+    if let Some(c) = substitute_equation(v, phi, kinds, true)? {
+        out.push(c);
+    }
+    // 小さい整数
+    for k in -2..=2 {
+        out.push(phi.put(v, &Rat::from(Int::from(k)))?);
+    }
+    // 長さ 1 の閉区間 [a, a + 1] の全部で成り立つなら、その中の整数でも成り立つ
+    let (x, a) = (Fr::var(v), Fr::var(S1));
+    let end = Fr::of(a.num.add(&MPoly::one(N)).map_err(|_| Stop::Big)?);
+    let inside = and(vec![cmp(&a, &x, Sign::Le).map_err(stop)?, cmp(&x, &end, Sign::Le).map_err(stop)?]);
+    match eliminate(&and(vec![inside, phi.not()]), v).and_then(|c| eliminate(&c.not(), S1)) {
+        Ok(c) => out.push(c),
+        Err(Stop::Big) => return Err(Stop::Big),
+        Err(_) => {}
+    }
+    Ok(or(out))
+}
+
+/// ∃q ∈ ℚ φ の強い条件: 開いた条件にせばめる（空でない開集合には有理数がある）
+fn rational(v: usize, phi: &Cond, kinds: &Kinds) -> R<Cond> {
+    if !phi.uses(v) {
+        return Ok(phi.clone());
+    }
+    if let Cond::Or(w) = phi {
+        return Ok(or(w.iter().map(|c| rational(v, c, kinds)).collect::<R<_>>()?));
+    }
+    let mut out = Vec::new();
+    if let Some(c) = substitute_equation(v, phi, kinds, false)? {
+        out.push(c);
+    }
+    for k in -1..=1 {
+        out.push(phi.put(v, &Rat::from(Int::from(k)))?);
+    }
+    out.push(eliminate(&opened(phi, v), v)?);
+    Ok(or(out))
+}
+
+/// v の入った ≤ を < に、= を偽にする
+fn opened(c: &Cond, v: usize) -> Cond {
+    match c {
+        Cond::Atom(p, s) if p.deg_in(v) > 0 => match s {
+            Sign::Le => atom(p.clone(), Sign::Lt),
+            Sign::Eq => Cond::False,
+            _ => c.clone(),
+        },
+        Cond::And(w) => and(w.iter().map(|c| opened(c, v)).collect()),
+        Cond::Or(w) => or(w.iter().map(|c| opened(c, v)).collect()),
+        _ => c.clone(),
+    }
+}
+
+/// 「かつ」の中の 1 次の等式から v = （整数・有理数の値だけを取る式）と解ければ、それを入れた条件
+fn substitute_equation(v: usize, phi: &Cond, kinds: &Kinds, int: bool) -> R<Option<Cond>> {
+    let parts: Vec<&Cond> = if let Cond::And(w) = phi { w.iter().collect() } else { vec![phi] };
+    for c in parts {
+        let Cond::Atom(p, Sign::Eq) = c else { continue };
+        if p.deg_in(v) != 1 {
+            continue;
+        }
+        let g = algebra::coefficients(p, v);
+        let Some(a) = g[1].as_constant() else { continue };
+        let value = g[0].scale(&(-Rat::ONE / a));
+        let ok = (0..N).all(|i| value.deg_in(i) == 0 || lattice(kinds, i, int)) && (!int || value.t.values().all(|c| num::as_int(c).is_some()));
+        if ok {
+            return Ok(Some(eliminate(phi, v)?));
+        }
+    }
+    Ok(None)
+}
+
+/// 整数の変数だけの等式 p = 0 が、ある数を法として解を持たないか
+fn no_residue(p: &MPoly, kinds: &Kinds) -> bool {
+    let vars: Vec<usize> = (0..N).filter(|i| p.deg_in(*i) > 0).collect();
+    if vars.is_empty() || vars.len() > 3 || !vars.iter().all(|v| lattice(kinds, *v, true)) || !p.t.values().all(|c| num::as_int(c).is_some()) {
+        return false;
+    }
+    let mut moduli: Vec<i64> = vec![2, 3, 4, 5, 7, 8, 9, 11, 13, 16];
+    // 1 次式なら、係数の最大公約数で決まる
+    if p.t.keys().all(|e| e.iter().sum::<u32>() <= 1) {
+        let g = p.t.iter().filter(|(e, _)| e.iter().any(|k| *k > 0)).fold(Int::ZERO, |g, (_, c)| num::gcd(&g, &num::as_int(c).unwrap_or(Int::ZERO)));
+        let c = p.t.get(&vec![0; N]).and_then(num::as_int).unwrap_or(Int::ZERO);
+        return g != Int::ZERO && num::modulo(&c, &g) != Int::ZERO;
+    }
+    moduli.retain(|m| m.pow(vars.len() as u32) <= 5000);
+    moduli.into_iter().any(|m| {
+        let terms: Vec<(i64, Vec<u32>)> = p
+            .t
+            .iter()
+            .map(|(e, c)| (i64::try_from(num::modulo(&num::as_int(c).unwrap_or(Int::ZERO), &Int::from(m))).unwrap_or(0), vars.iter().map(|v| e[*v]).collect()))
+            .collect();
+        (0..m.pow(vars.len() as u32)).all(|mut code| {
+            let r: Vec<i64> = vars
+                .iter()
+                .map(|_| {
+                    let d = code % m;
+                    code /= m;
+                    d
+                })
+                .collect();
+            terms.iter().fold(0, |sum, (c, e)| (sum + e.iter().zip(&r).fold(*c, |t, (k, r)| (0..*k).fold(t, |t, _| t * r % m))) % m) != 0
+        })
+    })
+}
+
+/// 真の ∃・偽の ∀ の、いちばん外側の変数に入れる値
+pub(crate) fn witness(f: &F, truth: bool, constants: &[Aux]) -> Option<algebra::Sample> {
+    let F::Q { ex, var, kind, aux, body, .. } = f else { return None };
+    if *ex != truth {
+        return None;
+    }
+    // 証拠の側から見て強い条件（真なら φ、偽なら ¬φ）
+    let c = reduce(body, truth, &mut vec![(*var, *kind)]).ok()?;
+    let c = if truth { c } else { c.not() };
+    let c = close(all_values(aux, &c).ok()?, constants, true).ok()?;
+    if c == Cond::True {
+        return Some(algebra::Sample::Exact(Rat::ZERO));
+    }
+    match kind {
+        Kind::Int => algebra::integer_in(&c, *var).ok().flatten().map(|n| algebra::Sample::Exact(Rat::from(n))),
+        _ if c.vars() == [*var] => algebra::solve_line(&c, *var).ok().flatten(),
+        _ => None,
+    }
+}
+
+/// 囲んだ値がどれでも成り立つ所
+fn all_values(aux: &[Aux], phi: &Cond) -> R<Cond> {
+    let mut c = phi.clone();
+    for a in aux.iter().rev() {
+        if c.uses(a.var) {
+            c = if a.exact() { eliminate(&and(vec![a.facts.clone(), c]), a.var)? } else { eliminate(&and(vec![a.facts.clone(), c.not()]), a.var)?.not() };
+        }
+    }
+    Ok(c)
+}

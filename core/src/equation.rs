@@ -1366,6 +1366,10 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     if let Some(p) = order_line(source, params, space)? {
         return Ok(p);
     }
+    // 座標の無い ∀・∃ の文は、真か偽かを答える（文書 31 の LF2）
+    if let Some(p) = crate::judge::statement_row(source, params) {
+        return p;
+    }
     // ∃・∀（計画 M12）。中身の ∧・∨ は作用域の中の論理なので、論理式の道より先に受ける（文書 13 の RL0。#145）
     if let Some(p) = quantified(source, params, space)? {
         return Ok(p);
