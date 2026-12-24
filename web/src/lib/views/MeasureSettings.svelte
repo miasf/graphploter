@@ -1,7 +1,8 @@
 <script lang="ts">
   // 測度と、測度の積分の ⚙ の項目（文書 28 の RL2・RL5・RL7）: 塗り・点の重みの棒・区間で覆う ▶ の段の数・値域を刻む・収束の種類を見比べる
   // 値は item.view に入れる（onView({ 鍵: 値 })。計算エンジンには「鍵=値」の行で届く）。鍵と既定の値は core/src/views/measure/draw.rs・
-  // core/src/views/lebesgue/slices.rs（slice・slicen・slicenodes）・converge.rs（modes・modeseps・modesp）と同じ。
+  // core/src/views/lebesgue/slices.rs（slice・slicen・slicenodes）・converge.rs（modes・modeseps・modesp）・
+  // core/src/views/measure/capacity/draw.rs（caplayers・capcut。文書 41 の CG8）と同じ。
   // 使わない項目も消さずに薄くする（行を書き換えても・入り切りしても、ほかの項目の位置が動かない。docs/ui-layout.md）
   import EditableValue from '../EditableValue.svelte'
   import type { ViewPanelProps } from './panels'
@@ -69,6 +70,10 @@
 <div class="row" class:off={!on('modes')}>
   <span class="name">ノルムの p</span>
   <EditableValue chars={6} value={num('modesp', 1)} label="L^p ノルムの p" onChange={(v) => onView({ modesp: v >= 1 ? v : undefined })} {...field('view.modesp')} />
+</div>
+<div class="row">
+  <span class="name">切る層の数</span>
+  <EditableValue chars={6} value={num('caplayers', 12)} label="(C)∫・(S)∫ の図で、関数を横に切る層の数" onChange={(v) => onView({ caplayers: Math.max(1, Math.round(v)) })} {...field('view.caplayers')} />
 </div>
 
 <style>

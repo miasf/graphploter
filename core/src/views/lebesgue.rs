@@ -88,7 +88,7 @@ pub(super) fn exactly(v: f64) -> Expr {
 }
 
 /// 式に、計算の途中で丸めた数（1.5707963…）が入っているか（厳密値の道へ渡さない）
-fn rounded(e: &Expr) -> bool {
+pub(super) fn rounded(e: &Expr) -> bool {
     let found = std::cell::Cell::new(false);
     e.rewrite(&|n| {
         if let Expr::Num(v) = n {
@@ -177,7 +177,7 @@ fn at_rationals(x: &Expander, e: &Expr, dim: usize) -> Result<Expr, String> {
 }
 
 /// 測度 0 の点を除いた式（長さ・面積で積分するときに使う）
-fn almost(x: &Expander, e: &Expr, dim: usize) -> Result<Expr, String> {
+pub(super) fn almost(x: &Expander, e: &Expr, dim: usize) -> Result<Expr, String> {
     Ok(simple(&generic(x, e, dim)?, &COORDS[..dim.min(3)], x.params))
 }
 
@@ -589,6 +589,12 @@ pub(crate) fn exact_integral(v: &str, args: &[Expr], body: &Expr, params: &Param
     rational_form(&mut x, v, args, body)?.0.ok()
 }
 
+/// 厳密値の道の、高さの動く集合の大きさ $\nu(\{f\ge t\})$ を積む $\int_a^b$ を、大きさの式の切れ目ごとに分けた形（文書 41 の CG8）
+pub(crate) fn exact_levels(v: &str, args: &[Expr], body: &Expr, params: &Params) -> Option<Expr> {
+    let defs = crate::expand::current_defs();
+    super::capacity::by_levels(&mut Expander::new(&defs, params), v, args, body)
+}
+
 // ---------------------------------------------------------------------------
 // 命令
 // ---------------------------------------------------------------------------
@@ -596,6 +602,10 @@ pub(crate) fn exact_integral(v: &str, args: &[Expr], body: &Expr, params: &Param
 /// 命令 `lebint` の値（絵・厳密値の欄も同じもの）。引数は [動く文字, 集合, 測度の式, 中身]
 fn lebint_mass(x: &mut Expander, args: &[Expr]) -> Result<Mass, String> {
     let [Expr::Var(v), set, m, f] = args else { return Err("内部エラー: 測度の積分の形".into()) };
+    // 足し算の成り立たない集合関数での積分・(C)∫・(S)∫（文書 41 の CG8）
+    if let Some(r) = super::capacity::mass(x, args) {
+        return r;
+    }
     let set = super::set_of(set).ok_or("内部エラー: 集合の引数の形")?;
     if matches!(m, Expr::Var(m) if m == "dx") {
         return plain(x, f, v, set);
@@ -717,6 +727,9 @@ pub(super) fn painted(x: &mut Expander, e: &Expr) -> Option<(Ask, &'static str)>
 fn running(x: &mut Expander, args: &[Expr]) -> Option<Result<Expr, String>> {
     let [Expr::Var(v), set, m, f] = args else { return None };
     let SetE::Interval { lo, hi, lo_open, hi_open } = super::set_of(set)? else { return None };
+    if super::capacity::pointed(x, args) {
+        return None;
+    }
     let (a, b) = (x.scalar(lo).ok()?, x.scalar(hi).ok()?);
     let moves = |e: &Expr| COORDS.iter().any(|n| e.uses_var(n));
     if !moves(&a) && !moves(&b) {

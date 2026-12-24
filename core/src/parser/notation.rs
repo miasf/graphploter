@@ -12,6 +12,8 @@ use super::*;
 pub const PARTITION: &str = "%partition";
 pub const NODE: &str = "%node";
 pub const MEASURE: &str = "%measure";
+/// 集合の文字の印（集合の関数の行 $\nu(A)=\lambda(A)^2$ の A。文書 41 の CG8）
+pub(crate) const LETTER: &str = "%setletter";
 
 /// 決めていなくても、集合の書き方の括弧が続けば測度と読む名前（`count` は数える測度 `\#`）
 pub(crate) const MEASURE_NAMES: [&str; 5] = ["mu", "nu", "lambda", "m", "count"];
@@ -148,7 +150,7 @@ impl Parser<'_> {
             {
                 return true
             }
-            Some(Tok::Var(n)) if end == k + 2 => return crate::expand::is_set_name(n) || crate::expand::interval_name(n) || numbered(n).is_some(),
+            Some(Tok::Var(n)) if end == k + 2 => return self.marked(n, LETTER) || crate::expand::is_set_name(n) || crate::expand::interval_name(n) || numbered(n).is_some(),
             // 不連続点の集合 D_(f)・{disc}(f)
             Some(Tok::Var(n)) if n == "D" && self.at(k + 2) == Some(&Tok::Sub) && self.close_of(k + 3) == Some(end - 1) && self.function_name(k + 4).is_some() => return end == k + 6,
             Some(Tok::Var(n)) if n == "disc" && self.close_of(k + 2) == Some(end - 1) && self.function_name(k + 3).is_some() => return end == k + 5,
@@ -498,6 +500,35 @@ impl Parser<'_> {
         self.at(k) == Some(&Tok::LParen) && (self.marked(name, MEASURE) || ((point || increment || MEASURE_NAMES.contains(&name)) && self.set_like(k)))
     }
 
+    /// 足し算でない積分 `(C) @lebint(…)(…)`・`(S) @lebint(…)(…)`（初めの `(` は読んだ後。文書 41 の CG8）: 測度の引数を `choquet(…)`・`sugeno(…)` で包む。
+    /// C・S という名前のスライダー・数の行があれば、今までどおり積
+    pub(super) fn nonadditive(&mut self) -> Result<Option<Expr>, ParseError> {
+        let i = self.i;
+        let Some(Tok::Var(n)) = self.at(i).cloned() else { return Ok(None) };
+        let way = match n.as_str() {
+            "C" => "choquet",
+            "S" => "sugeno",
+            _ => return Ok(None),
+        };
+        let own = crate::expand::is_slider(&n) || crate::expand::is_defined(&n) && !crate::expand::is_set_name(&n) && !crate::expand::interval_name(&n);
+        let integral = self.at(i + 1) == Some(&Tok::RParen) && matches!(self.at(i + 2), Some(Tok::Op(o)) if o == "lebint" || o == "int");
+        if !integral || own {
+            return Ok(None);
+        }
+        self.i += 2;
+        match self.primary()? {
+            Expr::Binder { op, var, mut args, body } if op == "lebint" && args.len() == 2 => {
+                let m = args.pop().unwrap_or(Expr::Num(f64::NAN));
+                args.push(Expr::Op { op: way.into(), args: vec![m] });
+                Ok(Some(Expr::Binder { op, var, args, body }))
+            }
+            _ => {
+                self.i = i;
+                Ok(None)
+            }
+        }
+    }
+
     /// 測度の式の括弧と集合 `( mu × nu )([0,1]×[0,1])`・`( {lambda} + {delta}_0)([0,1])`（初めの `(` は読んだ後）。当てはまらなければ何も読まずに None
     pub(super) fn measure_group(&mut self) -> Result<Option<Expr>, ParseError> {
         let Some(end) = self.close_of(self.i - 1) else { return Ok(None) };
@@ -754,6 +785,11 @@ impl Parser<'_> {
 
     /// `∫_a^b f dg`（`@int(g,a,b)(f)`。g は定義した関数で、中身に数としての g が無い）は、スティルチェス積分。ほかは None
     pub(super) fn stieltjes(&self, var: &str, args: &[Expr], body: &Expr) -> Option<Expr> {
+        // ∫_a^b x dP（P は測度・集合関数の行の名前）は、P の上の積分（P を積む文字と読まない。文書 41 の CG8）
+        if let ([a, b], true) = (args, self.marked(var, MEASURE) && !body.uses_var(var) && !crate::expand::is_slider(var)) {
+            let on = set_value(SetE::closed(a.clone(), b.clone()));
+            return Some(Expr::Binder { op: "lebint".into(), var: moving_letter(body, self.names), args: vec![on, Expr::Var(var.into())], body: Box::new(body.clone()) });
+        }
         if args.len() != 2 || !(matches!(var, "f" | "g" | "h") || var.len() == 1 && var.starts_with(|c: char| c.is_ascii_uppercase()) && !crate::expand::is_factor_name(var)) || !self.names.iter().any(|n| n == var) || body.uses_var(var) {
             return None;
         }

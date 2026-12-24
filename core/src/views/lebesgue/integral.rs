@@ -338,7 +338,7 @@ impl<'a> Meter<'_, 'a> {
     }
 
     /// 点での値
-    pub(super) fn value_at(&mut self, e: &Expr, at: &[Expr]) -> Result<Mass, String> {
+    pub(in crate::views::measure) fn value_at(&mut self, e: &Expr, at: &[Expr]) -> Result<Mass, String> {
         let here = put_coords(e, at);
         let open = super::settled(&self.x.scalar(&here)?, self.x.params);
         let place = || {

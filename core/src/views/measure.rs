@@ -23,6 +23,7 @@
 //! - `measure/mass.rs`: 測度の値 [`Measure`] と、集合の大きさ [`Mass`]（[`Meter`]）
 //! - `measure/increment.rs`: 関数の増分で測る測度 $\mu_F$（文書 41 の CG1）
 //! - `measure/selfsimilar.rs`: 自己相似な測度（カントール関数の増分・$\mu=\sum p_i(f_i)_*\mu$）
+//! - `measure/capacity.rs`: 足し算の成り立たない集合関数 $\nu(A)=\lambda(A)^2$ と、ショケ積分・上限と最小の積分（文書 41 の CG8）
 //! - `measure/compare.rs`: $\nu\ll\mu$・$\nu\perp\mu$・密度 $\frac{d\nu}{d\mu}$・ルベーグ分解
 //! - `measure/spikes.rs`: 1 次式でない $\delta(g(x))$ の積分
 //! - `measure/read.rs`: 測度の書き方を読む（行 [`claim`] と、式の中の測度）
@@ -43,6 +44,7 @@
 //! - 厳密値の欄は、厳密値の道が [`exact_form`] で同じ値の式を受け取って答える
 //! - テストは `core/tests/view_measure.rs`
 
+mod capacity;
 mod compare;
 mod curve;
 mod draw;
@@ -237,6 +239,9 @@ fn mass(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Mass, String> {
     };
     match op {
         "measure" | "outermeasure" | "innermeasure" => {
+            if let Some(m) = capacity::value(x, &args[0], &set) {
+                return if op == "measure" { m } else { Err(capacity::not_a_measure(&expr_text(&args[0]).unwrap_or_default())) };
+            }
             let m = measure_value(x, &args[0])?;
             let mut out = measure_of(x, &m, &set)?;
             if let Some(name) = &m.assumed {
@@ -298,6 +303,10 @@ fn mass(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Mass, String> {
         _ => {
             // |A|: 有限集合なら個数、ほかは長さ・面積・体積
             let count = |n: f64, note: &str| Mass { expr: Expr::Num(n), value: n, exact: true, notes: vec![note.into()] };
+            // 値の決まっていない文字のある条件は、どの要素も当てはまらず 0 個と数えてしまうので、数えない
+            if let Some(v) = unsettled(&set, x.params).filter(|_| sets::Sets::new(x.params).countable(&set)) {
+                return Err(format!("変数 '{v}' の値が決まらないので、集合の個数を決められません"));
+            }
             // 条件で決めた集合 {(a,b) ∈ F×F ∣ a+b = 4} も、有限個に決まれば個数（面積 0 とは答えない）
             if let Some(n) = super::set_of_sets::finite_count(&set) {
                 return Ok(count(n, "有限集合なので、個数"));
@@ -339,9 +348,21 @@ fn moving(x: &mut Expander, op: &str, args: &[Expr]) -> Option<Result<Expr, Stri
         return None;
     }
     let set = args.last().and_then(set_of)?;
-    // 数えられる集合の |A| は、長さの式でなく個数
-    if op == "size" && sets::Sets::new(x.params).countable(set) {
-        return None;
+    if let Some(e) = args.first().filter(|_| op == "measure").and_then(|m| capacity::moving(x, m, set)) {
+        return Some(e);
+    }
+    // 数えられる集合の |A| は、長さの式でなく個数。並べられる集合なら、高さごとの段
+    if op == "size" && (sets::Sets::new(x.params).countable(set) || lebesgue::layers::read(x, set).is_some_and(|l| capacity::scattered(x, &l.on))) {
+        // 並べられなければ断る（決まっていない文字のまま数えて、0 個と答えない）。文字の名前を言うのは、定義の引数（#0）なら、値を入れてから求め直すため
+        let level = lebesgue::layers::read(x, set)?;
+        return Some(lebesgue::layers::moving(x, &Measure::of(Kind::Count, 0), set)?.map_err(|e| {
+            let mut vars = Vec::new();
+            level.c.collect_vars(&mut vars);
+            match vars.into_iter().find(|v| !x.params.contains_key(v) && !crate::expand::is_defined(v)) {
+                Some(v) => format!("変数 '{v}' の値が決まらないので、集合の個数を決められません"),
+                None => e,
+            }
+        }));
     }
     let m = if op == "measure" { measure_value(x, &args[0]).ok()? } else { Measure::lebesgue() };
     let e = lebesgue::layers::moving(x, &m, set)?;
@@ -686,8 +707,24 @@ fn set_line<'l>(line: &'l str, known: &Known) -> Option<(String, &'l str)> {
     (read && !toks.iter().any(|t| matches!(&t.tok, Tok::Var(v) if *v == name))).then_some((name, right))
 }
 
+/// 足し算の成り立たない集合関数の行 $\nu(A)=\lambda(A)^2$ か（文書 41 の CG8。`lines` は式の一覧の行の全部）
+pub(crate) fn set_function_line<S: AsRef<str>>(line: &str, lines: &[S], params: &Params) -> bool {
+    if !line.contains(')') {
+        return false;
+    }
+    let lines: Vec<&str> = lines.iter().map(AsRef::as_ref).collect();
+    capacity::held(line, &Known { claims: &super::Claims::default(), params, lines: &lines }).is_some()
+}
+
 /// 測度の行・集合の行を引き受ける
 pub fn claim(line: &str, known: &Known) -> Option<Claim> {
+    if let Some((name, held)) = capacity::held(line, known) {
+        let mut c = Claim::new(capacity::LABEL, line, &[&name]);
+        c.marks = vec![format!("{name}{MEASURE}")];
+        c.data = Some(std::rc::Rc::new(held));
+        c.value = Some(capacity::no_value);
+        return Some(c);
+    }
     if let Some((name, held)) = read::held(line, known) {
         let mut c = Claim::new(LABEL, line, &[&name]);
         c.marks = vec![format!("{name}{MEASURE}")];
@@ -1009,12 +1046,16 @@ fn lebesgue_row(row: &Row) -> Option<Shaped> {
             return None;
         }
     }
-    if !row.draw || !text.starts_with("@lebint(") && !text.starts_with("@intset(") {
+    let nonadditive = text.starts_with("(C)") || text.starts_with("(S)");
+    if !row.draw || !text.starts_with("@lebint(") && !text.starts_with("@intset(") && !nonadditive {
         return None;
     }
     let e = crate::parser::parse_with(text, &crate::expand::names()).ok()?;
     let defs = crate::expand::current_defs();
     let mut x = Expander::new(&defs, row.params);
+    if let Some(scene) = capacity::over(row, &mut x, &e) {
+        return Some(Shaped::Over(scene));
+    }
     let (q, kind) = lebesgue::painted(&mut x, &e)?;
     crate::expand::set_kind(kind.into());
     if lebesgue::slices::on(row) {
@@ -1048,6 +1089,9 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let own = defs.views.iter().find(|c| c.line == text).cloned().or_else(|| claim(text, &Known { claims: &defs.views, params: row.params, lines: &defs.views.lines() }));
     if let Some(c) = &own {
         let data = c.data.as_ref();
+        if let Some(held) = data.and_then(|d| d.downcast_ref::<capacity::Held>()) {
+            return capacity::definition(row, c.name(), held).map(Shaped::Scene);
+        }
         if let Some(held) = data.and_then(|d| d.downcast_ref::<Held>()) {
             let mut x = Expander::new(&defs, row.params);
             let m = read::of_held(&mut x, held)?;
@@ -1085,6 +1129,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         return Ok(shaped);
     }
     lebesgue::almost::riemann_note(text, row.params);
+    capacity::told(row);
     if let Some(shaped) = lebesgue_row(row).or_else(|| slices_row(row)) {
         return Ok(shaped);
     }
@@ -1094,7 +1139,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     if new_set(text) && alone(text) && set_only(text) {
         return set_row(row, "", text);
     }
-    let any = defs.views.iter().any(|c| c.label == LABEL);
+    let any = defs.views.iter().any(|c| c.label == LABEL || c.label == capacity::LABEL);
     if !alone(&text.replace(['+', '*', '/', ','], " ")) || (!any && !COMMANDS.iter().any(|m| text.contains(m))) {
         return Ok(Shaped::No);
     }
@@ -1124,6 +1169,8 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     }
     let inside = last_group(text).unwrap_or_default();
     let scene = match op.as_str() {
+        // ν(A) は値だけ。絵は、測っている集合
+        "measure" if capacity::is_capacity(&x, &args[0]) => draw::set_scene(row, &Measure::lebesgue(), set, &inside),
         "measure" => {
             let m = measure_value(&mut x, &args[0])?;
             draw::set_scene(row, &m, set, &inside)
@@ -1141,7 +1188,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
 
 /// 集合の記号が、集合を取る命令 μ(…)・|A|・length(…) の中だけにある、数の式の行か（論理式の行と読まない。`equation.rs` から）
 pub(crate) fn value_row(text: &str) -> bool {
-    if text.contains(['⇔', '⇒', '∧', '∨']) && !text.contains(['⦃', '∣']) || !text.contains("@lebint(") && !COMMANDS.iter().any(|m| text.contains(m)) && !crate::expand::current_defs().views.iter().any(|c| c.label == LABEL) {
+    if text.contains(['⇔', '⇒', '∧', '∨']) && !text.contains(['⦃', '∣']) || !text.contains("@lebint(") && !COMMANDS.iter().any(|m| text.contains(m)) && !crate::expand::current_defs().views.iter().any(|c| c.label == LABEL || c.label == capacity::LABEL) {
         return false;
     }
     let sized = |e: &Expr| {

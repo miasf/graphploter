@@ -7,7 +7,7 @@
 
 use super::super::exprs::{self, mul, num, sub, total, var};
 use super::super::mass::{pulled, Kind, Mass, Measure, Meter, Part, LISTED};
-use super::super::sets::{self, Sets, UNKNOWN};
+use super::super::sets::{Sets, UNKNOWN};
 use super::{almost, put_coords, uses_coords, Ask};
 use crate::expand::Expander;
 use crate::functions::Func;
@@ -19,14 +19,14 @@ use crate::views::darboux::shape::{rises, shape, tiny};
 const FAR: f64 = crate::line_set::image::FAR;
 
 /// 集合 $\{u\in A\mid f(u)\mathrel{r}c\}$ の読み取り
-struct Level {
-    f: Expr,
+pub(in crate::views::measure) struct Level {
+    pub f: Expr,
     /// 点の文字
-    v: String,
-    on: SetE,
-    r: Rel,
+    pub v: String,
+    pub on: SetE,
+    pub r: Rel,
     /// 動く高さの式
-    c: Expr,
+    pub c: Expr,
 }
 
 /// 決まっていない文字（スライダーでも定義でも点の文字でもない）を使う式か
@@ -38,7 +38,7 @@ fn free(x: &mut Expander, e: &Expr, point: &str) -> bool {
 }
 
 /// 高さの動く集合か（ほかの集合は `None`）
-fn read(x: &mut Expander, s: &SetE) -> Option<Level> {
+pub(in crate::views::measure) fn read(x: &mut Expander, s: &SetE) -> Option<Level> {
     let SetE::Builder { point: Expr::Var(v), cond } = s else { return None };
     let mut parts = Vec::new();
     crate::relation::conjuncts(cond, &mut parts);
@@ -99,7 +99,7 @@ fn apart(x: &mut Expander, q: &Ask, r: Rel, t: &Expr) -> Option<Mass> {
 }
 
 /// 場合分け: `[(余白, 狭い不等号か)…] → 値` の並びと、ほかの値
-fn cases(list: Vec<(Vec<(Expr, bool)>, Expr)>, other: Expr) -> Expr {
+pub(in crate::views::measure) fn cases(list: Vec<(Vec<(Expr, bool)>, Expr)>, other: Expr) -> Expr {
     let mut args = Vec::new();
     for (margins, value) in list {
         let bits = margins.iter().enumerate().fold(0u32, |b, (j, m)| b | u32::from(m.1) << j);
@@ -123,7 +123,7 @@ fn step(v: Expr, r: Rel, c: &Expr, size: Expr) -> Expr {
 }
 
 /// 測度の部分ごとの項
-fn parts(x: &mut Expander, m: &Measure, on: &SetE, f: &Expr, r: Rel, c: &Expr) -> Result<Vec<Expr>, String> {
+pub(in crate::views::measure) fn parts(x: &mut Expander, m: &Measure, on: &SetE, f: &Expr, r: Rel, c: &Expr) -> Result<Vec<Expr>, String> {
     let mut out = Vec::new();
     for p in &m.parts {
         let on = match &p.on {
@@ -150,12 +150,9 @@ fn parts(x: &mut Expander, m: &Measure, on: &SetE, f: &Expr, r: Rel, c: &Expr) -
                 terms
             }
             Kind::Count => {
-                let points = crate::relation::enumerate(&sets::opened(&on, x.params), x.params)
+                let points = super::super::capacity::points(x, &on)
                     .ok_or_else(|| format!("{UNKNOWN}（高さの動く集合の個数は、有限集合の上だけ曲線にできます）"))?;
-                let mut at: Vec<f64> = points.into_iter().filter_map(|p| p.first().copied()).collect();
-                at.sort_by(f64::total_cmp);
-                at.dedup();
-                at.into_iter().map(|p| Ok(step((Meter { x }).value_at(f, &[super::exactly(p)])?.expr, r, c, num(1.0)))).collect::<Result<_, String>>()?
+                points.into_iter().map(|p| Ok(step((Meter { x }).value_at(f, &[p])?.expr, r, c, num(1.0)))).collect::<Result<_, String>>()?
             }
             Kind::Cdf { ends, size, .. } => {
                 let parts: Vec<Part> = super::steps::of_cdf(&mut Meter { x }, ends, size, &on)?;
@@ -240,6 +237,29 @@ fn dense(x: &mut Expander, g: &Expr, on: &SetE, f: &Expr, r: Rel, c: &Expr) -> R
     Ok(out)
 }
 
+/// 2 次式 $e(x)=ax^2+bx+c_0$ の、$e(x)=c$ の解 2 つの式（c は文字 `name`）
+fn quadratic(x: &Expander, e: &Expr, name: &str) -> Option<[Expr; 2]> {
+    let first = crate::diff::diff(e, "x").ok()?;
+    let second = crate::diff::diff(&first, "x").ok()?;
+    let third = crate::diff::diff(&second, "x").ok()?;
+    let zero = |e: &Expr| !e.uses_var("x") && exprs::value(e, x.params) == Some(0.0);
+    let at = |e: &Expr| exprs::value(&exprs::put(e, "x", &num(0.0)), x.params).filter(|v| v.is_finite());
+    if !zero(&third) && !exprs::is_zero(&third, "x", x.params) {
+        return None;
+    }
+    let (a, b, c) = (at(&second)? / 2.0, at(&first)?, at(e)?);
+    // 係数が短く書ける数のときだけ（丸めた数で「厳密」と言わない）
+    if a == 0.0 || [a, b, c].iter().any(|v| super::rounded(&super::exactly(*v))) {
+        return None;
+    }
+    let [a, b, c] = [a, b, c].map(super::exactly);
+    let inside = sub(mul(b.clone(), b.clone()), mul(mul(num(4.0), a.clone()), sub(c, var(name))));
+    let root = Expr::Call(Func::Sqrt, vec![inside]);
+    let below = mul(num(2.0), a);
+    let side = |s: f64| exprs::div(exprs::add(mul(num(-1.0), b.clone()), mul(num(s), root.clone())), below.clone());
+    Some([side(1.0), side(-1.0)])
+}
+
 /// 単調な区間 $(a,b)$ の上の、$e(u)=c$ の解 $u$ の式
 fn inverse(x: &Expander, e: &Expr, c: &Expr, a: f64, b: f64) -> Result<Expr, String> {
     let mid = match (a > -FAR, b < FAR) {
@@ -251,11 +271,12 @@ fn inverse(x: &Expander, e: &Expr, c: &Expr, a: f64, b: f64) -> Result<Expr, Str
     let near = |k: f64| if a > -FAR && b < FAR { a + (b - a) * k } else if a > -FAR { a + 4.0 * k } else if b < FAR { b - 4.0 * k } else { 8.0 * k - 4.0 };
     let name = "layerlevel";
     let ks = [0.07, 0.31, 0.5, 0.77, 0.94].map(near);
-    let made = exprs::undone(e, var(name), "x", mid, x.params).filter(|u| {
+    let fits = |u: &Expr| {
         // 値を戻すと、もとの点になるか
         let Some(v) = exprs::values(e, "x", &ks, x.params) else { return false };
         exprs::values(u, name, &v, x.params).is_some_and(|w| w.iter().zip(&ks).all(|(w, k)| (w - k).abs() <= 1e-7 * (1.0 + k.abs())))
-    });
+    };
+    let made = exprs::undone(e, var(name), "x", mid, x.params).filter(|u| fits(u)).or_else(|| quadratic(x, e, name).into_iter().flatten().find(|u| fits(u)));
     if let Some(u) = made {
         return Ok(exprs::put(&u, name, c));
     }

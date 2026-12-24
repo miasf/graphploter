@@ -7,6 +7,10 @@ use crate::scene::Scene;
 
 pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     let Some(d) = crate::generic::definition(row.source) else { return Ok(Shaped::No) };
+    // 足し算の成り立たない集合関数 ν(A) = |A|²（文書 41 の CG8）は、測度の機能が性質を言う
+    if crate::views::measure::set_function_line(row.source, &crate::expand::current_defs().views.lines(), row.params) {
+        return Ok(Shaped::No);
+    }
     if super::edge_bits::is_edges(&d) {
         return Ok(Shaped::No);
     }

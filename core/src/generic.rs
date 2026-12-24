@@ -532,6 +532,10 @@ impl<'a> World<'a> {
                 continue;
             }
             let Some(body) = Scan::new(&scan.from(from)) else { continue };
+            // 測度で決めた集合関数 ν(A) = λ(A)²・P_X(A)²・A⊆[0,1]（文書 41 の CG8）は、文に入れずに、測った大きさから計算する
+            if (l.contains("{lambda}") || l.contains("P_(") || l.contains('⊆')) && crate::views::measure::set_function_line(l, lines, params) {
+                continue;
+            }
             // d がスライダーか仮の引数なら、`d a` は積（W(a,b,c,d)=ad−bc）
             let product = params.contains_key("d") || ps.iter().any(|p| p == "d");
             let slots: Vec<Vec<bool>> = ps.iter().map(|p| KINDS.iter().map(|k| !(product && k.label == kinds::FORM) && (k.used)(&body, p)).collect()).collect();

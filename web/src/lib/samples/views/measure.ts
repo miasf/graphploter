@@ -225,5 +225,47 @@ export const SAMPLES: ViewSamples = {
         { latex: String.raw`\int_0^1g\left(x\right)\,dx`, options: { color: GREEN, view: { graph: false } } },
       ],
     },
+    // ---- 足し算でない積分（文書 41 の CG8） ----
+    {
+      label: '【いろいろな測度・足し算でない積分】幅の数え方を曲げると、同じ山の量が変わる — 山を横に切り、層の幅 λ を λᵖ に替えて帯に並べ直す。p = 1 なら普通の面積、p を下げると細いてっぺんの層まで長くなる（p を動かす。▶ で上から切る）',
+      flat: true,
+      openFolder: true,
+      playFrames: false,
+      view: { dims: 3, half: 1.6, xy: [-0.3, 3.6, -0.3, 1.4] },
+      items: [
+        { latex: 'p=0.5', param: 'p', options: slider(0.2, 3, 0.1) },
+        { latex: String.raw`\nu\left(A\right)=\lambda\left(A\right)^p`, options: { color: BLUE } },
+        { latex: String.raw`f\left(x\right)=4x\left(1-x\right)`, options: { color: GREEN, visible: false } },
+        { latex: String.raw`\left(C\right)\int_{\left[0,1\right]}f\,d\nu`, options: { color: RED } },
+        { latex: String.raw`\int_{\left[0,1\right]}f\,d\lambda`, options: { color: GREEN, view: { graph: false } } },
+      ],
+    },
+    {
+      label: '【いろいろな測度・足し算でない積分】2 人そろうと、1 人ずつの和より大きい — 1 番の仕事量 2 と 2 番の仕事量 5 を、組の力の表で足す。そろったときの力 c が 0.7 なら、ただの重みつきの和。そこから上げるほど、2 人で働く下の層だけが太る（c を動かす）',
+      flat: true,
+      openFolder: true,
+      playFrames: false,
+      view: { dims: 3, half: 3, xy: [-0.4, 6.8, -1.1, 5.7] },
+      items: [
+        { latex: 'c=1.4', param: 'c', options: slider(0.4, 2, 0.1) },
+        { latex: String.raw`\nu\left(\varnothing\right)=0,\ \nu\left(\left\{1\right\}\right)=0.3,\ \nu\left(\left\{2\right\}\right)=0.4,\ \nu\left(\left\{1,2\right\}\right)=c`, options: { color: BLUE } },
+        { latex: String.raw`f\left(x\right)=3x-1`, options: { color: GREEN, visible: false } },
+        { latex: String.raw`\left(C\right)\int_{\left\{1,2\right\}}f\,d\nu`, options: { color: RED } },
+        { latex: String.raw`0.3f\left(1\right)+0.4f\left(2\right)`, options: { color: GREEN, view: { graph: false } } },
+      ],
+    },
+    {
+      label: '【いろいろな測度・足し算でない積分】帯に入る、いちばん大きい正方形 — 高さ a/x の棒 8 本を横に切って、高さごとの本数を帯にする。その中の正方形の 1 辺が「h 回以上のものが h 本ある」の h（a を動かす）',
+      flat: true,
+      openFolder: true,
+      playFrames: false,
+      view: { dims: 3, half: 8, xy: [-1.4, 20, -1.2, 13.8] },
+      items: [
+        { latex: 'a=12', param: 'a', options: slider(1, 13, 0.5) },
+        { latex: String.raw`\nu\left(A\right)=\left|A\right|`, options: { color: BLUE } },
+        { latex: String.raw`f\left(x\right)=\frac{a}{x}`, options: { color: GREEN, visible: false } },
+        { latex: String.raw`\left(S\right)\int_{\left\{1,2,3,4,5,6,7,8\right\}}f\,d\nu`, options: { color: RED } },
+      ],
+    },
   ],
 }
