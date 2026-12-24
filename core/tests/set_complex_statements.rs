@@ -489,3 +489,28 @@ fn bounded_images_are_drawn_as_before() {
         assert!(g.kind.starts_with("像集合") && (g.area - area).abs() < 0.02, "{row}: {} {}", g.area, g.kind);
     }
 }
+
+/// 動かす文字と同じ名前のスライダーがあっても、答えは同じ
+#[test]
+fn sliders_with_the_same_name() {
+    for v in [-1.0, 0.0, 2.0] {
+        let s = Sets::new().slider("a", v).slider("b", v).slider("t", v).slider("s", v);
+        rows(
+            &s,
+            &[
+                ("⦃a+bi∣a,b∈ℝ⦄=ℂ", true),
+                ("⦃a+bi∣a∈ℝ,b>0⦄=ℂ", false),
+                ("⦃se^(it)∣s>=0,0<=t<=pi⦄=⦃z∣(z∈ℂ)∧(Im z>=0)⦄", true),
+                ("⦃se^(it)∣s>0,0<=t<=pi⦄=⦃z∣(z∈ℂ)∧(Im z>=0)⦄", false),
+                ("@forall(a∈ℝ) a+i∈⦃z∣(z∈ℂ)∧(Im z>0)⦄", true),
+                ("@forall(a∈ℝ) a+i∈⦃z∣(z∈ℂ)∧(Re z>0)⦄", false),
+                ("@forall(a∈ℝ) @exists(z∈ℂ) az=1", false),
+                ("@forall(a∈ℝ) (a≠0⇒@exists(z∈ℂ) az=1)", true),
+                ("@forall(a∈ℂ) @exists(b∈ℂ) ab=1", false),
+                ("@forall(a∈ℂ) @exists(b∈ℂ) a+b=1", true),
+            ],
+        );
+        let k = s.read("@forall(a∈ℂ) @exists(b∈ℂ) ab=1").unwrap();
+        assert!(k.contains("反例: a = 0"), "{k}");
+    }
+}

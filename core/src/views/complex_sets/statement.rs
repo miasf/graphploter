@@ -380,6 +380,12 @@ fn merged(names: &[Head], w: &[(String, String)]) -> Vec<(String, String)> {
 
 /// 文の答え。複素数の式を実部と虚部に直せなければ None
 pub(crate) fn decide(f: &Formula, params: &Params) -> Option<Found> {
+    let mut found = decided(&region::hidden(f), params)?;
+    found.at.iter_mut().for_each(|(n, _)| *n = region::plain_name(n));
+    Some(found)
+}
+
+fn decided(f: &Formula, params: &Params) -> Option<Found> {
     let real = lower(f)?;
     let head = heads(f);
     let ready = match &real {

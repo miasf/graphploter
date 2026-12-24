@@ -278,6 +278,7 @@ pub(super) fn lower(f: &Formula) -> Option<Formula> {
             lower(&Formula::Quant { exists: *or, var: n.clone(), range: Some(Box::new(SetE::Numbers('ℤ'))), body: Box::new(body) })?
         }
         Formula::Big { .. } => return None,
+        Formula::Quant { var, .. } if crate::expand::is_slider(var) => lower(&hidden(f))?,
         Formula::Quant { exists, var: z, range, body } => {
             let given = match range {
                 Some(s) => Some(((**s).clone(), (**body).clone())),
@@ -341,6 +342,34 @@ pub(super) fn lower(f: &Formula) -> Option<Formula> {
             }
         }
     })
+}
+
+/// スライダーと同じ名前の ∀・∃ の変数（中身の ∀・∃ も）を、別の名前に。スライダーの値で符号などを決めないように
+pub(super) fn hidden(f: &Formula) -> Formula {
+    match f {
+        Formula::Quant { exists, var, range, body } => {
+            let body = hidden(body);
+            let (var, body) = if crate::expand::is_slider(var) {
+                let new = fresh(var);
+                let body = substitute(&body, &|n: &str| (n == var).then(|| self::var(&new)));
+                (new, body)
+            } else {
+                (var.clone(), body)
+            };
+            Formula::Quant { exists: *exists, var, range: range.clone(), body: Box::new(body) }
+        }
+        Formula::Not(a) => Formula::Not(Box::new(hidden(a))),
+        Formula::And(v) => Formula::And(v.iter().map(hidden).collect()),
+        Formula::Or(v) => Formula::Or(v.iter().map(hidden).collect()),
+        Formula::Implies(a, b) => Formula::Implies(Box::new(hidden(a)), Box::new(hidden(b))),
+        Formula::Iff(a, b) => Formula::Iff(Box::new(hidden(a)), Box::new(hidden(b))),
+        f => f.clone(),
+    }
+}
+
+/// [`fresh`] の付けた印を除いた、書いたままの名前
+pub(super) fn plain_name(n: &str) -> String {
+    n.split("′r").next().unwrap_or(n).to_string()
 }
 
 /// ∃z ∈ ℂ (f(z) = c)（c に z は無い。ほかの文字があってもよい）の、z の無い条件。f の値の全部が分かるとき（[`onto`]）だけ
