@@ -408,8 +408,35 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   command('集合の代数', 'ideals'), command('集合の代数', 'ultrafilters'),
   command('多値', 'luk'),
   command('状態', 'transitions'),
-  command('波形', 'bdd'),
-  command('辺と情報', 'entropy'),
+  {
+    group: '波形', feature: 'waveform', label: 'h(t)=x∧¬x(t−1)', insert: 'h\\left(t\\right)=x\\left(t\\right)\\land\\lnot x\\left(t-1\\right)', ja: '0・1 の波形: 入力 x(t) と、1 だけ遅れた波形を組み合わせた式を、上下に並べた段の線で（x(t) の行が要る。長押しで入力の波形）',
+    variants: [
+      { label: 'x(t): 段', insert: 'x\\left(t\\right)=\\begin{cases}1&t<0\\\\0&t\\ge0\\end{cases}', ja: '時刻 0 で 1 から 0 に変わる波形' },
+      { label: 'x(t): 時計', insert: 'x\\left(t\\right)=\\operatorname{mod}\\left(\\lfloor t\\rfloor,2\\right)', ja: '1 ごとに 0 と 1 をくり返す波形' },
+    ],
+  },
+  {
+    ...command('波形', 'bdd'), insert: '\\operatorname{bdd}\\left(#?;x,y,z\\right)',
+    ja: '決定図: 変数を上の段から順に 0・1 で分け、同じ部分をまとめた図（空欄は 0・1 の関数、後ろは変数の順。長押しで、順を書かない形・1 段を開く定義の式）',
+    variants: [
+      { label: 'bdd(f)', insert: '\\operatorname{bdd}\\left(#?\\right)', ja: '変数の順は、関数の引数の順（⚙ で替えられる）' },
+      { label: '(¬x∧f₀)∨(x∧f₁)', insert: '\\left(\\lnot x\\land f\\left(0,y,z\\right)\\right)\\lor\\left(x\\land f\\left(1,y,z\\right)\\right)', ja: '1 段を開く式（3 変数の f。値は f(x, y, z) と同じ）' },
+    ],
+  },
+  {
+    group: '辺と情報', feature: 'edge_bits', label: 'φ(p)⊕φ(q)', insert: 'e\\left(p,q\\right)=\\phi\\left(p\\right)\\oplus\\phi\\left(q\\right)', ja: '格子の辺の 0・1: 両端の頂点の値が違えば 1（φ(i, j) の行が要る。たたくと反転。長押しで、頂点の値・直接書く形）',
+    variants: [
+      { label: 'φ(i,j)=', insert: '\\phi\\left(i,j\\right)=\\operatorname{mod}\\left(ij+i,2\\right)', ja: '格子の頂点 (i, j) の 0・1' },
+      { label: 'e(p,q)=', insert: 'e\\left(p,q\\right)=\\operatorname{mod}\\left(p_1q_2,2\\right)', ja: '辺の値を、両端の点 p, q の成分で直接書く' },
+    ],
+  },
+  {
+    ...command('辺と情報', 'entropy'), ja: '出力の情報の量（ビット）: 入力を等しい割合で選んだときの −Σ p log₂ p（空欄は 0・1 の関数か、0・1 の組の写像。長押しで定義の和）',
+    variants: [
+      { label: 'p(b)=', insert: 'p\\left(b\\right)=2^{-2}\\#\\left\\{v\\in\\left\\{0,1\\right\\}^{2}\\mid f\\left(v\\right)=b\\right\\}', ja: '2 変数の f の出力が b になる割合' },
+      { label: '−Σp log₂p', insert: '-\\sum_{b\\in\\left\\{0,1\\right\\}}p\\left(b\\right)\\log_{2}p\\left(b\\right)', ja: '情報の量の定義（p(b) の行が要る。割合が 0 の出力があると値なし）' },
+    ],
+  },
 ]
 
 /**
@@ -443,6 +470,8 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'cube',
   'walsh',
   // 'transitions',
+  'waveform',
+  'edge_bits',
 ]
 
 /** 数式キーボードの「f(x)」のタブに足す分野の頁（まとまりの並び。calcKeys.ts の viewPages が 1 頁 3 段までに並べる） */
@@ -547,6 +576,9 @@ export function viewDefinitionName(source: string): string | null {
   // 点の並びの凸包に付けた名前 A = hull(P)・A = hull(P)∪hull(Q)（core/src/views/measure.rs の set_line）と、極集合 B = polar(A)
   const hull = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=(?=.*\{(?:hull|polar)\}\s*\()[^=<>≤≥∈]*$/.exec(text)
   if (hull && !/^[xyzwr]$/.test(hull[1])) return plainName(hull[1]) + (hull[2] ?? '')
+  // 波括弧なしで届くギリシャ文字の関数 φ(i,j) = …・θ(t) = …（隠したまま開いた行も、使う行に届くように。App.svelte の DEF_HEAD は英字 1 つと {…} だけ）
+  const greek = /^(theta|phi|rho|sigma|tau|psi)(?:_(\d+))?\s*\(\s*[A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*\s*\)\s*=/.exec(text)
+  if (greek) return greek[1] + (greek[2] ?? '')
   // 端の行 D(i,0) = …・D(0,j) = … は、書いたままの D(i,0)
   const edge = /^([A-Za-z]|\{\w+\})\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*=/.exec(text)
   if (edge && [edge[2], edge[3]].some((a) => /^\d+$/.test(a))) return `${plainName(edge[1])}(${edge[2]},${edge[3]})`

@@ -69,13 +69,13 @@ fn hazard() {
     let s = scene(&format!("{X} ; h(t)=(x(t)∧y(t))∨(¬x(t-2)∧z(t))"));
     assert_eq!(result(&s), ["h(t) = 1（t < 0）", "h(t) = 0（0 ≤ t < 2）", "h(t) = 1（2 ≤ t）"]);
     says(&s, "一瞬だけ変わる所: 0 ≤ t < 2 で 0（遅れが無ければ起きない）");
-    says(&s, "見えている範囲で 2 回変わる");
+    says(&s, "描いた範囲（−5 ≤ t ≤ 5）で 2 回変わる");
     let s = scene(&format!("{X} ; h(t)=(x(t)∧y(t))∨(¬x(t-2)∧z(t))∨(y(t)∧z(t))"));
-    says(&s, "見えている範囲ではいつも 1");
-    says(&s, "見えている範囲に無い");
+    says(&s, "ではいつも 1");
+    says(&s, "描いた範囲に無い");
     // 遅れが無ければ、始めから起きない
     let s = scene(&format!("{X} ; h(t)=(x(t)∧y(t))∨(¬x(t)∧z(t))"));
-    says(&s, "見えている範囲ではいつも 1");
+    says(&s, "ではいつも 1");
     says(&s, "遅れも無い");
 }
 
@@ -108,7 +108,7 @@ fn open_and_closed_ends() {
     assert_eq!(s.points.iter().filter(|p| p.role == Role::Warn).count(), 1);
     // 片方が閉じていれば、いつも 1
     let s = scene("a(t)= @cases(1, t<1; 0) ; b(t)= @cases(1, t>=1; 0) ; h(t)=a(t)∨b(t)");
-    says(&s, "いつも 1");
+    says(&s, "ではいつも 1");
     // 値のある点 ● と、無い点 ○
     let s = scene("a(t)= @cases(1, t<1; 0) ; h(t)=¬a(t)");
     let at = |r: Role| s.points.iter().find(|p| p.role == r).unwrap().points.clone();
@@ -121,7 +121,7 @@ fn late_pulses() {
     let p = "u(t)= @cases(1, 0<=t<1; 0)";
     let s = scene(&format!("{p} ; v(t)=u(t-2)⊕0"));
     assert_eq!(result(&s)[1], "v(t) = 1（2 ≤ t < 3）");
-    says(&s, "見えている範囲に無い");
+    says(&s, "描いた範囲に無い");
     // 立ち上がりを見つける式は、遅れだけで作った波
     let s = scene("u(t)= @cases(1, t>=0; 0) ; v(t)=u(t)∧¬u(t-0.5)");
     says(&s, "一瞬だけ変わる所: 0 ≤ t < 0.5 で 1");
@@ -155,9 +155,9 @@ fn lanes() {
     // ▶ は時刻を左から右へ。点は波形の数だけ
     let s = scene(&format!("{X} ; {text}"));
     let f = s.frames.as_ref().unwrap();
-    assert!(f.at == 0 && f.times[0] == -5.0 && *f.times.last().unwrap() == 5.0 && f.times.contains(&0.0) && f.times.contains(&2.0));
-    let k = f.times.iter().position(|t| *t == 1.0).unwrap();
-    assert_eq!(f.texts[k], "t = 1: x(t) = 0、y(t) = 1、x(t − 2) = 1、z(t) = 1、h(t) = 0");
+    assert!(f.at == 0 && (f.times[0] + 10.0 / 3.0).abs() < 1e-9 && (f.times.last().unwrap() - 10.0 / 3.0).abs() < 1e-9 && f.times.contains(&0.0) && f.times.contains(&2.0));
+    let k = f.times.iter().position(|t| *t == 0.0).unwrap();
+    assert_eq!(f.texts[k], "t = 0: x(t) = 0、y(t) = 1、x(t − 2) = 1、z(t) = 1、h(t) = 0");
 }
 
 /// 0・1 の点にしか値の無い関数・0・1 でない値を取る関数は、波形にしない（今までの道）
@@ -194,7 +194,8 @@ const PAIRS: &str = "f(x_1,x_2,x_3,x_4,x_5,x_6)=(x_1∧x_2)∨(x_3∧x_4)∨(x_5
 #[track_caller]
 fn nodes(text: &str, want: usize) {
     let s = scene(text);
-    assert!(s.kind.contains(&format!("節 {want} 個")), "{text}: {}", s.kind);
+    // けたをそろえる空白は除いて見る
+    assert!(s.kind.replace('\u{2007}', "").contains(&format!("節 {want} 個")), "{text}: {}", s.kind);
 }
 
 #[test]
@@ -244,11 +245,16 @@ fn reordering() {
 /// 割り当ての道
 #[test]
 fn paths() {
-    says(&scene(&format!("{F} ; ⚙bddat=4 ; {{bdd}} (f;x,y,z)")), "(x, y, z) = (1, 0, 0) のとき x = 1 → y = 0 → 値は 1");
-    says(&scene(&format!("{F} ; ⚙bddat=6 ; {{bdd}} (f;x,y,z)")), "(1, 1, 0) のとき x = 1 → y = 1 → z = 0 → 値は 0");
+    let way = |text: &str, note: &str, tag: &str| {
+        let s = scene(text);
+        says(&s, note);
+        assert_eq!(s.lines.iter().find(|l| l.name == "選んだ割り当ての道").unwrap().tags, [tag], "{text}");
+    };
+    way(&format!("{F} ; ⚙bddat=4 ; {{bdd}} (f;x,y,z)"), "(x, y, z) = (1, 0, 0) のとき、見る変数は 2 個で、値は 1", "x = 1 → y = 0 → 値は 1");
+    way(&format!("{F} ; ⚙bddat=6 ; {{bdd}} (f;x,y,z)"), "(1, 1, 0) のとき、見る変数は 3 個で、値は 0", "x = 1 → y = 1 → z = 0 → 値は 0");
     // 順を替えても、割り当ては f の引数の順
-    says(&scene(&format!("{F} ; ⚙bddat=6 ; {{bdd}} (f;z,x,y)")), "(1, 1, 0) のとき z = 0 → x = 1 → y = 1 → 値は 0");
-    says(&scene(&format!("{F} ; ⚙bddat=1 ; {{bdd}} (f;z,x,y)")), "(0, 0, 1) のとき z = 1 → 値は 1");
+    way(&format!("{F} ; ⚙bddat=6 ; {{bdd}} (f;z,x,y)"), "(1, 1, 0) のとき", "z = 0 → x = 1 → y = 1 → 値は 0");
+    way(&format!("{F} ; ⚙bddat=1 ; {{bdd}} (f;z,x,y)"), "(0, 0, 1) のとき、見る変数は 1 個", "z = 1 → 値は 1");
 }
 
 /// ▶: 上から 1 段ずつ。多数決は、z の段で 3 本が 1 つに… 書いた順 x, y, z: y の段 2 個、z の段に着く枝は 2 本（x≠y）で 1 個

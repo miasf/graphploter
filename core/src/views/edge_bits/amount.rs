@@ -153,11 +153,10 @@ fn draw(row: &Row, s: &mut Scene, out: &Outputs, counts: &BTreeMap<usize, usize>
         tags: keys.iter().zip(&done).map(|(v, c)| format!("出力 {} の割合 {}（分かると {} ビット）", out.text(*v), share(*c), super::super::signal::num_short((all as f64 / *c as f64).log2()))).collect(),
         ..Layer::new(Role::Main, &bars(&done))
     });
-    // 狭い画面でも隣の字と重ならないように、長い名前は 1 つおきに下げる
-    if keys.len() <= 16 {
+    // 棒の上に、出力と割合（下に置くと、軸の目盛りの数と重なる）。多ければ、たたいたときの札だけ
+    if keys.len() <= 8 {
         for (k, (v, c)) in keys.iter().zip(&done).enumerate() {
-            mark(row, s, at(place(k), if out.m > 1 && k % 2 == 1 { -0.24 } else { 0.0 }), false, out.text(*v));
-            mark(row, s, at(place(k), *c as f64 / all as f64), true, share(*c));
+            mark(row, s, at(place(k), *c as f64 / all as f64), true, if keys.len() <= 4 { format!("出力 {} が {}", out.text(*v), share(*c)) } else { share(*c) });
         }
     }
     // ▶: 入力を順に入れる

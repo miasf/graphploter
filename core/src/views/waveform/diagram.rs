@@ -68,12 +68,15 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     written.extend(&left);
     let order = chosen(row, t.n()).unwrap_or_else(|| written.clone());
     let d = build(&t.values, &order);
-    let mut s = Scene::new(format!("{name} の決定図（{} 変数、節 {} 個。0・1 の箱は数えない）", t.n(), d.nodes.len()));
     let names_of = |o: &[usize]| o.iter().map(|k| screen_name(&t.vars[*k])).collect::<Vec<_>>().join(", ");
     let before = build(&t.values, &written).nodes.len();
-    s.note(format!("節の数: 書いた順 ({}) で {before} 個 → 今の順 ({}) で {} 個", names_of(&written), names_of(&order), d.nodes.len()));
-    if t.n() <= ORDERS {
-        let [few, many] = extremes(&t.values);
+    let ends = (t.n() <= ORDERS).then(|| extremes(&t.values));
+    // 数のけたをそろえる（順を替えて 14 個が 6 個になっても、文の折り返しが変わらず、下の行が動かないように）
+    let digits = ends.as_ref().map_or(before.max(d.nodes.len()), |e| e[1].1).to_string().len();
+    let count = |k: usize| padded(k, digits);
+    let mut s = Scene::new(format!("{name} の決定図（{} 変数、節 {} 個。0・1 の箱は数えない）", t.n(), count(d.nodes.len())));
+    s.note(format!("節の数: 書いた順 ({}) で {} 個 → 今の順 ({}) で {} 個", names_of(&written), count(before), names_of(&order), count(d.nodes.len())));
+    if let Some([few, many]) = ends {
         s.note(if few.1 == many.1 {
             format!("変数をどの順にしても {} 個", few.1)
         } else {
@@ -100,6 +103,12 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
         Picture { row, t: &t, name, place: layout(&d), d: &d, code }.draw(&mut s);
     }
     Ok(Shaped::Scene(s))
+}
+
+/// 数字と同じ幅の空白で、けたをそろえた数
+fn padded(k: usize, digits: usize) -> String {
+    let text = k.to_string();
+    format!("{}{text}", "\u{2007}".repeat(digits.saturating_sub(text.len())))
 }
 
 /// ⚙ の順（0〜n−1 の並べ替えでなければ None）
@@ -298,11 +307,11 @@ impl Picture<'_> {
         targets.push(Target::Lines(s.line(Layer::new(Role::Aux, &copy))));
         targets.push(Target::Lines(s.line(Layer::new(Role::Main, &boxes))));
         self.words(s);
-        let (path, end) = self.path(s);
-        self.play(s, &targets, path, &end);
+        let path = self.path(s);
+        self.play(s, &targets, path);
         let wide = self.place.edges.iter().flatten().flatten().map(|p| p.0.abs()).chain(self.place.leaves.map(f64::abs)).fold(0.0, f64::max);
         let half = 0.6 * (FLOOR * n as f64 + 1.0).max(2.0 * wide + 2.0);
-        s.actions.push(Action { label: "図に合わせて拡大".into(), what: Act::Zoom(if self.row.flat { [-0.3, 0.0, 0.0, half] } else { [-0.3, 0.0, 0.0, half] }) });
+        s.actions.push(Action { label: "図に合わせて拡大".into(), what: Act::Zoom([-0.3, 0.0, 0.0, half]) });
     }
 
     /// 段の変数の名前（左）と、箱の 0・1
@@ -327,8 +336,8 @@ impl Picture<'_> {
         }
     }
 
-    /// 選んだ割り当ての道。線の層と、最後の文
-    fn path(&self, s: &mut Scene) -> (Option<usize>, String) {
+    /// 選んだ割り当ての道（線の層の番号）
+    fn path(&self, s: &mut Scene) -> usize {
         let (steps, value) = self.d.path(self.code);
         let mut line = Vec::new();
         for (i, one) in &steps {
@@ -338,14 +347,18 @@ impl Picture<'_> {
         let ring = self.ring(self.place.leaves[usize::from(value)], self.height(self.n()), true);
         line.extend(ring);
         let bits: Vec<&str> = (0..self.n()).map(|k| if self.code & bit(self.n(), k) != 0 { "1" } else { "0" }).collect();
+        // 道の長さは順で変わるので、文には個数だけを書く（道の中身は、線の札）
         let way: Vec<String> = steps.iter().map(|(i, one)| format!("{} = {}", self.var(self.d.nodes[*i].level), u8::from(*one))).collect();
-        let text = format!("光る道: ({}) = ({}) のとき {} → 値は {}", self.t.vars.iter().map(|v| screen_name(v)).collect::<Vec<_>>().join(", "), bits.join(", "), if way.is_empty() { "どの変数も見ない".into() } else { way.join(" → ") }, u8::from(value));
-        s.note(text.clone());
-        (Some(s.line(Layer::new(Role::Result, &line).named("選んだ割り当ての道"))), text)
+        let names = self.t.vars.iter().map(|v| screen_name(v)).collect::<Vec<_>>().join(", ");
+        s.note(format!("光る道: ({names}) = ({}) のとき、見る変数は {} 個で、値は {}", bits.join(", "), padded(steps.len(), self.n().to_string().len()), u8::from(value)));
+        let mut layer = Layer::new(Role::Result, &line).named("選んだ割り当ての道");
+        layer.pieces = vec![0];
+        layer.tags = vec![format!("{} → 値は {}", if way.is_empty() { "どの変数も見ない".into() } else { way.join(" → ") }, u8::from(value))];
+        s.line(layer)
     }
 
     /// ▶: 段ごとに、分ける → まとめる
-    fn play(&self, s: &mut Scene, targets: &[Target], path: Option<usize>, last: &str) {
+    fn play(&self, s: &mut Scene, targets: &[Target], path: usize) {
         let (n, nodes) = (self.n(), self.d.nodes.len());
         if nodes == 0 {
             return;
@@ -412,14 +425,12 @@ impl Picture<'_> {
             here.iter().for_each(|i| stage.nodes[*i] = true);
             stage.leaves |= l == n;
             let text = if from > kinds { format!("{what}: 同じ関数をまとめて {from} 個 → {kinds} 個") } else { format!("{before}{what}: {kinds} 個（同じ関数は無い）") };
-            put(&stage, if l == n { format!("{text}。節は全部で {nodes} 個。{last}") } else { text });
+            put(&stage, if l == n { format!("{text}。節は全部で {nodes} 個") } else { text });
         }
         let count = texts.len();
         let mut tracks: Vec<Track> = targets.iter().zip(data).map(|(t, data)| Track { target: *t, part: Part::All, data }).collect();
-        if let Some(k) = path {
-            let all = s.lines[k].len() as f64;
-            tracks.push(Track { target: Target::Lines(k), part: Part::Shown, data: (0..count).flat_map(|c| [0.0, if c + 1 == count { all } else { 0.0 }]).collect() });
-        }
+        let all = s.lines[path].len() as f64;
+        tracks.push(Track { target: Target::Lines(path), part: Part::Shown, data: (0..count).flat_map(|c| [0.0, if c + 1 == count { all } else { 0.0 }]).collect() });
         s.frames = Some(Frames { name: "段".into(), times: (0..count).map(|k| k as f64).collect(), at: count - 1, tracks, texts });
     }
 }

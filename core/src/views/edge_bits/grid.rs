@@ -74,15 +74,19 @@ pub(super) fn row(row: &Row, d: &crate::generic::Info) -> Result<Shaped, String>
     let mut s = Scene::new(format!("{name} の定義（{} × {} の格子の辺の 0・1）", g.w, g.h));
     crate::expand::mark_def_line(&d.name, Some(s.kind.clone()));
     crate::expand::note_used(&d.name);
+    // たたいて数が変わっても、文の折り返しが変わらないように、けたをそろえる
+    let digits = squares.len().to_string().len();
+    let pad = |k: usize| format!("{k:\u{2007}>digits$}");
+    let turned_now = points.iter().chain(&lines).filter(|v| **v).count();
     s.note(if ones == 0 {
-        format!("四角の値（4 辺の ⊕）は {} 個とも 0。だから、図の中のどの閉じた道でも、辺の ⊕ は 0", squares.len())
+        format!("値（4 辺の ⊕）が 1 の四角は {} 個のうち {} 個。どの閉じた道でも、辺の ⊕ は 0", squares.len(), pad(0))
     } else {
-        format!("四角の値（4 辺の ⊕）が 1 の所は {} 個のうち {ones} 個。それを奇数個囲む道では、辺の ⊕ が 1", squares.len())
+        format!("値（4 辺の ⊕）が 1 の四角は {} 個のうち {} 個。奇数個を囲む道では、⊕ は 1", squares.len(), pad(ones))
     });
     s.note(match (&values, named) {
-        (Some(_), true) => format!("頂点の ● は 1、○ は 0。たたくと反転（頂点は、集まる辺を全部。辺は 1 本だけ。{} か所を反転中）", points.iter().chain(&lines).filter(|v| **v).count()),
-        (Some(_), false) => format!("辺の値は、頂点の値（● = 1、○ = 0。左下を 0 とした）の ⊕ で書ける。たたくと反転（{} か所を反転中）", points.iter().chain(&lines).filter(|v| **v).count()),
-        (None, _) => format!("辺の値は、頂点の値の ⊕ では書けない。たたくと反転（{} か所を反転中）", points.iter().chain(&lines).filter(|v| **v).count()),
+        (Some(_), true) => format!("頂点の ● は 1、○ は 0。頂点か辺をたたくと反転（反転中 {} か所）", pad(turned_now)),
+        (Some(_), false) => format!("頂点の値 ●・○（左下は 0）の ⊕ で書ける。たたくと反転（反転中 {} か所）", pad(turned_now)),
+        (None, _) => format!("頂点の値（●・○）の ⊕ では書けない。たたくと反転（反転中 {} か所）", pad(turned_now)),
     });
     if turned > 0 {
         s.note(format!("{name}(p, q) と {name}(q, p) が違う辺が {turned} 本あります。図は、左か下の頂点を p とした値"));
@@ -207,7 +211,7 @@ impl Picture<'_> {
             path.push(self.at(*v));
             texts.push(format!("{} へ: {} ⊕ {} = {}", self.pair(*v), u8::from(before), u8::from(self.bits[*e]), u8::from(sum)));
         }
-        let end = format!("長方形の周りの ⊕ は {}。囲んだ四角のうち値が 1 のものは {inside} 個で、その偶奇と同じ", u8::from(sum));
+        let end = format!("長方形の周りの ⊕ は {}。囲んだ四角のうち値が 1 のものは {inside:\u{2007}>1$} 個で、その偶奇と同じ", u8::from(sum), self.squares.len().to_string().len());
         s.note(end.clone());
         if rim.is_empty() {
             return;

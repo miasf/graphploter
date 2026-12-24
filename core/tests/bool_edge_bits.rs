@@ -91,7 +91,7 @@ fn from_vertices() {
     assert_eq!(lit(&s).len(), 10);
     assert!(lit(&s).contains(&[0.0, 0.0, 1.0, 0.0]) && lit(&s).contains(&[1.0, 0.0, 1.0, 1.0]) && !lit(&s).contains(&[0.0, 1.0, 1.0, 1.0]));
     assert!(squares(&s).is_empty() && s.kind.contains("e の定義（3 × 2"), "{}", s.kind);
-    assert!(s.notes[0].contains("6 個とも 0") && s.notes[2].contains("周りの ⊕ は 0"), "{:?}", s.notes);
+    assert!(s.notes[0].contains("6 個のうち 0 個") && s.notes[2].contains("周りの ⊕ は 0"), "{:?}", s.notes);
 }
 
 /// どの書き方でも同じ絵: 成分で・mod で・点を引数にした φ で・名前と文字を変えて
@@ -103,6 +103,8 @@ fn written_forms() {
         format!("{PHI} ; e(p,q)= mod ( phi (p)+ phi (q),2)"),
         format!("{PHI} ; k(p,q)= phi (p)⊕ phi (q)"),
         format!("{PHI} ; k(a,b)= mod ( phi (a_1,a_2)+ phi (b_1,b_2),2)"),
+        "a=1 ; phi (i,j)= mod (ij+ai,2) ; e(p,q)= phi (p)⊕ phi (q)".into(),
+        "a=1 ; phi (m,n)= mod (m n+a m,2) ; e(p,q)= phi (p)⊕ phi (q)".into(),
         "s(p)= mod (p_1p_2+p_1,2) ; e(p,q)=s(p)⊕s(q)".into(),
         "s(m,n)= mod (m n+m,2) ; e(b,c)=(s(b)∧¬s(c))∨(¬s(b)∧s(c))".into(),
         "e(p,q)= mod (p_1p_2+p_1,2)⊕ mod (q_1q_2+q_1,2)".into(),

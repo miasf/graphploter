@@ -7,6 +7,7 @@
 
 use fieldnum::waveform::{glitches, Run, Wave};
 
+use super::super::walsh::draw::mark;
 use super::super::{Row, Shaped};
 use crate::breakpoints::Kind;
 use crate::equation::format_number;
@@ -14,7 +15,7 @@ use crate::eval::{Params, Program};
 use crate::expand::{screen_name, Def, Expander, Val};
 use crate::functions::Func;
 use crate::parser::{BinOp, Expr, Rel};
-use crate::scene::{Act, Action, Arrow, Frames, Layer, Part, Role, Scene, Target, Track, BREAK, P3};
+use crate::scene::{Act, Action, Frames, Layer, Part, Role, Scene, Target, Track, BREAK, P3};
 use crate::value_logic::is_boolean;
 
 /// 上下の波形の間隔（1 本の高さは 1）
@@ -25,6 +26,8 @@ const MOST: usize = 4000;
 const DOTS: usize = 40;
 /// ▶ で時刻を進めるコマの数
 const FRAMES: usize = 80;
+/// 2D で計算する範囲は、見えている範囲のこの倍（画面が、少し動かしても描き直さないように広げて頼む）
+const MARGIN: f64 = 1.5;
 /// 1 次式でない境目を探す、範囲の分け方の数
 const SAMPLES: usize = 4096;
 
@@ -354,6 +357,17 @@ impl Sheet<'_> {
         screen_name(self.var)
     }
 
+    /// 描いた範囲の文
+    fn drawn(&self) -> String {
+        format!("{} ≤ {} ≤ {}", number(self.lo), self.t(), number(self.hi))
+    }
+
+    /// 画面に見えている範囲（だいたい）。名前と ▶ は、この中に置く
+    fn window(&self) -> (f64, f64) {
+        let (c, half) = (0.5 * (self.lo + self.hi), 0.5 * (self.hi - self.lo) / if self.row.flat { MARGIN } else { 1.0 });
+        (c - half, c + half)
+    }
+
     /// 範囲の文「0 ≤ t < 2」「t = 0」
     fn span(&self, r: &Run) -> String {
         let t = self.t();
@@ -363,7 +377,7 @@ impl Sheet<'_> {
             (Some((a, p)), Some((b, q))) => format!("{} {} {t} {} {}", number(a), sign(p), sign(q), number(b)),
             (Some((a, p)), None) => format!("{} {} {t}", number(a), sign(p)),
             (None, Some((b, q))) => format!("{t} {} {}", sign(q), number(b)),
-            (None, None) => format!("見えている {t} の全部"),
+            (None, None) => format!("描いた {t} の全部"),
         }
     }
 
@@ -372,14 +386,14 @@ impl Sheet<'_> {
         let n = out.changes().iter().filter(|t| **t >= self.lo && **t <= self.hi).count();
         if n == 0 {
             let now = runs.iter().find(|r| r.has(0.5 * (self.lo + self.hi))).map_or(0, |r| u8::from(r.value));
-            return format!("{title} は、見えている範囲ではいつも {now}");
+            return format!("{title} は、描いた範囲（{}）ではいつも {now}", self.drawn());
         }
-        format!("{title} は、見えている範囲で {n} 回変わる")
+        format!("{title} は、描いた範囲（{}）で {n} 回変わる", self.drawn())
     }
 
     fn brief(&self, list: &[Run], reach: f64) -> String {
         let Some(first) = list.first() else {
-            return if reach == 0.0 { "一瞬だけ変わる所は無い（遅れも無い）".into() } else { "遅れのせいで一瞬だけ変わる所は、見えている範囲に無い".into() };
+            return if reach == 0.0 { "一瞬だけ変わる所は無い（遅れも無い）".into() } else { "遅れのせいで一瞬だけ変わる所は、描いた範囲に無い".into() };
         };
         let more = if list.len() > 1 { format!("など {} か所", list.len()) } else { String::new() };
         let why = if first.from.map(|e| e.0) == first.to.map(|e| e.0) { "境目の 1 点だけ" } else { "遅れが無ければ起きない" };
@@ -458,11 +472,10 @@ impl Sheet<'_> {
             s.line(Layer::new(Role::Aux, &rise).tone(tone));
         }
         s.line(l);
-        // 名前は線の上のすき間に、左の端から少し入った所へ（見えないほど短い矢印の先に付けると、字が真ん中でそろう）
-        let at = self.at(self.lo + 0.12 * (self.hi - self.lo), base + 1.05);
-        let mut from = at;
-        from[if self.row.flat { 1 } else { 2 }] -= 1e-4;
-        s.arrows.push(Arrow { role: Role::Aux, tone, from, to: at, tag: text.into() });
+        // 名前は線の上のすき間に、見えている範囲の左の端から少し入った所へ
+        let (a, b) = self.window();
+        mark(self.row, s, self.at(a + 0.14 * (b - a), base + 1.02), true, text.into());
+        s.arrows.last_mut().expect("今足した").tone = tone;
     }
 
     /// 式の波形の、変わる所の ●・○
@@ -486,9 +499,10 @@ impl Sheet<'_> {
     /// ▶: 時刻の縦の線を左から右へ
     fn play(&self, s: &mut Scene, title: &str, lanes: &[(String, Wave<f64>)], out: &Wave<f64>, top: f64) {
         let runs: Vec<(&str, f64, Vec<Run>)> = lanes.iter().enumerate().map(|(k, (n, w))| (n.as_str(), STEP * (lanes.len() - k) as f64, w.runs())).chain([(title, 0.0, out.runs())]).collect();
-        let mut times: Vec<f64> = (0..=FRAMES).map(|k| crate::relation::order::snap(self.lo + (self.hi - self.lo) * k as f64 / FRAMES as f64)).collect();
+        let (lo, hi) = self.window();
+        let mut times: Vec<f64> = (0..=FRAMES).map(|k| crate::relation::order::snap(lo + (hi - lo) * k as f64 / FRAMES as f64)).collect();
         // 変わる時刻でちょうど止まる
-        times.extend(out.cuts.iter().filter(|t| **t > self.lo && **t < self.hi).take(2 * FRAMES));
+        times.extend(out.cuts.iter().filter(|t| **t > lo && **t < hi).take(2 * FRAMES));
         tidy(&mut times);
         let (mut line, mut dots, mut texts) = (Vec::new(), Vec::new(), Vec::new());
         for t in &times {
@@ -501,7 +515,7 @@ impl Sheet<'_> {
             }
             texts.push(format!("{} = {}: {}", self.t(), number(*t), words.join("、")));
         }
-        let l = s.line(Layer::new(Role::Aux, &[self.at(self.lo, -0.25), self.at(self.lo, top + 0.1)]));
+        let l = s.line(Layer::new(Role::Aux, &[self.at(times[0], -0.25), self.at(times[0], top + 0.1)]));
         let first: Vec<P3> = dots[..3 * runs.len()].chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
         let p = s.point(Layer::new(Role::Result, &first));
         s.frames = Some(Frames {
