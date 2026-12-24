@@ -129,6 +129,9 @@ fn cross_check() {
     let r = evaluate("mod(3^40, 7)", &params);
     assert!(matches!(&r.outcome, Outcome::Found(t) if *t == Term::int(4)), "{r:?}");
     // 解析の規則を使った答えは、相手が無ければ採らない（2^53 を超えても同じ）
-    let r = evaluate("mod(3^40, 7) + @int(x,0,1) x", &params);
+    let r = evaluate("gcd(2^60+1, 3^40) + @int(x,0,1) x", &params);
     assert!(!matches!(&r.outcome, Outcome::Found(_)), "{r:?}");
+    // べきの余りは今の道も正確になったので、相手がある（文書 33）: 4 + 1/2
+    let r = evaluate("mod(3^40, 7) + @int(x,0,1) x", &params);
+    assert!(matches!(&r.outcome, Outcome::Found(t) if *t == q(9, 2)), "{r:?}");
 }

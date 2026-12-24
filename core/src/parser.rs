@@ -21,6 +21,7 @@ use crate::functions::Func;
 use std::fmt;
 
 /// 分割・リーマン和・測度の書き方（文書 28 の RL0）
+mod at_point;
 pub(crate) mod notation;
 pub use notation::{MEASURE, NODE, PARTITION};
 
@@ -1351,6 +1352,10 @@ struct Parser<'a> {
     cfrac_dots: Vec<usize>,
     /// 集合・∃・⋃ が束縛している名前の作用域（文書 26 の SN3。論理式を読むときだけ。[`crate::bound::scopes`]）
     bound: Vec<crate::bound::Scope>,
+    /// 微分の後ろの呼び出しから作った点での値: 式に置いた形と `@at` の節（[`at_point`]。その外側の微分は、点を入れる前にする）
+    values_at: Vec<(Expr, Expr)>,
+    /// 2⁵³ を超える整数の字句の、もとの桁の並び（余りを正確に取るため。[`crate::modular`]）
+    literals: crate::modular::Literals,
 }
 
 impl Parser<'_> {
@@ -1435,9 +1440,10 @@ impl Parser<'_> {
                     BinOp::Div
                 }
                 Tok::Mod => {
+                    let pos = self.pos();
                     self.next();
                     let rhs = self.unary()?;
-                    lhs = Expr::Call(Func::Mod, vec![lhs, rhs]);
+                    lhs = self.remainder(vec![lhs, rhs], pos)?;
                     continue;
                 }
                 Tok::Cross | Tok::Compose => {
@@ -1482,6 +1488,21 @@ impl Parser<'_> {
             }
             lhs = Expr::Bin(op, Box::new(lhs), Box::new(rhs));
         }
+    }
+
+    /// 余り `a mod m`。大きなべき・逆元のある数だけの式は、ここで正確に計算する（[`crate::modular`]）
+    fn remainder(&self, args: Vec<Expr>, pos: usize) -> Result<Expr, ParseError> {
+        if let [a, m] = args.as_slice() {
+            match crate::modular::fold(a, m, &self.literals) {
+                Some(Ok(v)) => return Ok(Expr::Num(v)),
+                Some(Err(message)) => return err(message, pos),
+                None => {}
+            }
+            if let Some(e) = crate::modular::inverse_call(a, m) {
+                return Ok(e);
+            }
+        }
+        Ok(Expr::Call(Func::Mod, args))
     }
 
     /// `⊛` の片側が関数そのもの（呼び出しの値でなく）か: 定義した名前・その導関数・畳み込みの結果・引数の無い指示関数 `{one_A}`。
@@ -1609,6 +1630,14 @@ impl Parser<'_> {
                 return self.after_primary(Expr::Op { op: KRONECKER_POWER.into(), args: vec![base, n] });
             }
         }
+        // くり返しの合成 f^(∘3)(x) = f(f(f(x)))（LaTeX の f^{\circ 3}）
+        if let (Expr::Var(name), Tok::Caret, false) = (&base, self.peek(), grouped) {
+            let at = |k: usize| self.toks.get(self.i + k).map(|t| &t.tok);
+            if (at(1), at(2)) == (Some(&Tok::LParen), Some(&Tok::Compose)) && self.names.contains(name) && !crate::expand::is_factor_name(name) {
+                let name = name.clone();
+                return self.iterated(name);
+            }
+        }
         // 擬似逆行列 A^(+)（文書 30 の DF4）: 底が関数でない定義の名前か、行列・括弧の式のときだけ
         if *self.peek() == Tok::Caret {
             let at = |k: usize| self.toks.get(self.i + k).map(|t| &t.tok);
@@ -1653,6 +1682,45 @@ impl Parser<'_> {
             return Ok(Expr::Bin(BinOp::Pow, Box::new(base), Box::new(exp)));
         }
         Ok(base)
+    }
+
+    /// `f` の後の `^(∘n)`（と、あれば引数）。n は数かスライダー
+    fn iterated(&mut self, name: String) -> Result<Expr, ParseError> {
+        let pos = self.pos();
+        self.i += 3;
+        let count = self.expr()?;
+        self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+        let n = match &count {
+            Expr::Num(v) => Some(*v),
+            Expr::Var(s) if crate::expand::is_slider(s) => {
+                crate::expand::note_params(std::slice::from_ref(s));
+                crate::expand::sliders().get(s).map(|v| v.re)
+            }
+            _ => None,
+        };
+        let Some(n) = n.filter(|n| *n >= 0.0 && n.fract() == 0.0 && *n <= 1000.0) else {
+            return err(format!("くり返しの合成 {name}^(∘n) の n は、0 から 1000 までの整数（か、整数のスライダー）にしてください"), pos);
+        };
+        let n = n as usize;
+        if *self.peek() != Tok::LParen {
+            // f^(∘3) だけなら、合成した関数 f ∘ f ∘ f
+            let f = Expr::Var(name);
+            return match n {
+                0 => err("恒等写像 f^(∘0) は、引数を付けて書いてください".to_string(), pos),
+                _ => Ok((1..n).fold(f.clone(), |g, _| Expr::Op { op: "compose".into(), args: vec![f.clone(), g] })),
+            };
+        }
+        self.next();
+        let args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
+        if !crate::expand::iteration_fits(&name, n, &args) {
+            return err(format!("{name} を {n} 回合成した式が大きくなりすぎます（回数を減らしてください）"), pos);
+        }
+        let e = if n == 0 {
+            if args.len() == 1 { args.into_iter().next().unwrap_or(Expr::Num(0.0)) } else { Expr::Tuple(args) }
+        } else {
+            (1..n).fold(Expr::Apply { name: name.clone(), primes: 0, args }, |e, _| Expr::Apply { name: name.clone(), primes: 0, args: vec![e] })
+        };
+        self.after_primary(e)
     }
 
     /// 今の字句から `^((n))`・`^((-n))`（括弧 2 重の整数の指数。LaTeX の f^{(2)}・\sin^{(-1)} がこの形で届く）なら、
@@ -1713,7 +1781,14 @@ impl Parser<'_> {
                     return Ok(Expr::Tuple(items));
                 }
                 self.expect(Tok::RParen, "閉じ括弧 ')'")?;
-                self.derived(e)
+                let e = self.derived(e)?;
+                // (∇f)(1, 2)・(∂_x f)(1, 2) は点での値（後ろの括弧との積ではない）
+                if *self.peek() == Tok::LParen {
+                    if let Some(value) = self.derivative_then_point(&e)? {
+                        return Ok(value);
+                    }
+                }
+                Ok(e)
             }
             // ψ(x) = … と定義した ψ は、digamma でなく定義の関数（波動関数の書き方。#333）
             Tok::Func(Func::Digamma) if self.names.iter().any(|n| n == PSI) => self.after_name(PSI.into()),
@@ -2496,6 +2571,9 @@ impl Parser<'_> {
                     Vec::new()
                 };
                 // 中身は直後の項（掛け算・割り算のかたまり）
+                if name == "diff" {
+                    self.open_function_name();
+                }
                 let body = self.term()?;
                 // 添字が i なら、中身の i は虚数単位でなく添字（範囲と、この項の外の i は虚数単位のまま）
                 let body = if imaginary { body.rewrite(&imaginary_to_index) } else { body };
@@ -2505,16 +2583,22 @@ impl Parser<'_> {
                         return Ok(e);
                     }
                 }
-                Ok(Expr::Binder { op: name, var, args, body: Box::new(body) })
+                let node = Expr::Binder { op: name, var, args, body: Box::new(body) };
+                Ok(self.derivative(node))
             }
-            Some(OpKind::Prefix) => Ok(Expr::Op { op: name, args: vec![self.term()?] }),
+            Some(OpKind::Prefix) => {
+                self.open_function_name();
+                let node = Expr::Op { op: name, args: vec![self.term()?] };
+                Ok(self.derivative(node))
+            }
             Some(OpKind::Directed) => {
                 self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
                 let dir = self.expr()?;
                 self.expect(Tok::RParen, "閉じ括弧 ')'")?;
                 // 中身は直後の項（d/dx と同じ）
+                self.open_function_name();
                 let body = self.term()?;
-                Ok(Expr::Op { op: name, args: vec![dir, body] })
+                Ok(self.derivative(Expr::Op { op: name, args: vec![dir, body] }))
             }
             // 行列の演算子は、括弧が無ければ直後の 1 つに掛かる（det A・dim ker A。sin x と同じ読み方）
             Some(OpKind::Func) if matches!(name.as_str(), "det" | "tr" | "ker" | "im" | "dim" | "rank" | "eig" | "diagonalize" | "jordan" | "crit" | "deg") && *self.peek() != Tok::LParen => {
@@ -2965,7 +3049,7 @@ impl Parser<'_> {
         if f == crate::functions::Func::Surd && args.len() == 1 {
             args.push(Expr::Num(3.0));
         }
-        let call = Expr::Call(f, args);
+        let call = if f == Func::Mod { self.remainder(args, pos)? } else { Expr::Call(f, args) };
         Ok(match power {
             Some(p) => Expr::Bin(BinOp::Pow, Box::new(call), Box::new(p)),
             None => call,
@@ -3108,7 +3192,7 @@ pub fn parse_with(src: &str, names: &[String]) -> Result<Expr, ParseError> {
 fn parse_raw_with(src: &str, names: &[String]) -> Result<(Expr, Vec<usize>), ParseError> {
     let mut toks = tokenize(src)?;
     let mut dots = ellipsis_positions(src, &mut toks)?;
-    let mut p = Parser { toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new(), bound: Vec::new() };
+    let mut p = Parser { toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new(), bound: Vec::new(), values_at: Vec::new(), literals: crate::modular::literals(src) };
     if *p.peek() == Tok::Eof {
         return err("式が空です", 0);
     }
@@ -3221,7 +3305,7 @@ fn parse_system_reading(src: &str, names: &[String], index: bool) -> Result<Vec<
         index_letters(&mut toks);
     }
     let dots = ellipsis_positions(src, &mut toks)?;
-    let mut p = Parser { toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new(), bound: Vec::new() };
+    let mut p = Parser { toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new(), bound: Vec::new(), values_at: Vec::new(), literals: crate::modular::literals(src) };
     if *p.peek() == Tok::Eof {
         return err("式が空です", 0);
     }
@@ -3246,6 +3330,10 @@ fn parse_system_reading(src: &str, names: &[String], index: bool) -> Result<Vec<
             Tok::Eof => break,
             _ => return err("ここで式が終わるはずです（余分な文字があります）", p.pos()),
         }
+    }
+    // d/dt (x, y) = (y, −x) は、成分ごとの x' = y, y' = −x
+    if may_have_derivative(src) {
+        out = crate::views::matrix_rows::split_rates(out);
     }
     // 行のどこかに虚数単位 i があれば、行全体の n 乗根を主値にする（[`principal_roots`]）
     if out.iter().any(|c| c.exprs.iter().any(uses_i)) {
@@ -4798,7 +4886,7 @@ pub fn parse_formula(src: &str, names: &[String]) -> Result<Formula, ParseError>
     crate::bound::family::begin();
     let mut toks = tokenize(src)?;
     let bound = crate::bound::scopes(&mut toks);
-    let mut p = Parser { toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new(), bound };
+    let mut p = Parser { toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new(), bound, values_at: Vec::new(), literals: crate::modular::literals(src) };
     if *p.peek() == Tok::Eof {
         return err("式が空です", 0);
     }
@@ -4822,7 +4910,7 @@ pub fn parse_set(src: &str, names: &[String]) -> Result<SetE, ParseError> {
     crate::bound::family::begin();
     let mut toks = tokenize(src)?;
     let bound = crate::bound::scopes(&mut toks);
-    let mut p = Parser { toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new(), bound };
+    let mut p = Parser { toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new(), bound, values_at: Vec::new(), literals: crate::modular::literals(src) };
     if *p.peek() == Tok::Eof {
         return err("式が空です", 0);
     }

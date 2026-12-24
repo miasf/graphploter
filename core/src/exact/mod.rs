@@ -178,12 +178,14 @@ pub fn convert_source_with(source: &str, params: &Params, work: u64) -> (Result<
         Ok(e) => e,
         Err(e) => return (Err(Stop::NotFound(format!("式を読めません: {e}"))), 0),
     };
+
     with_work_limit(work, || {
         // 前の式で残った理由の文を捨てる
         limit::take_notes();
         nest::take_notes();
         let mut c = convert::Converter::new(&defs, params);
-        let t = c.term(&e)?;
+        let opened = crate::views::matrix_rows::opened(&e, params);
+        let t = c.term(opened.as_ref().unwrap_or(&e))?;
         if exhausted() {
             return Err(Stop::TimeUp);
         }
@@ -275,6 +277,9 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
     // 2^53 以上の整数の字句を、下の桁を失わない式に
     let split = fractions::long_integers(source);
     let source = split.as_deref().unwrap_or(source);
+    if source.contains('∘') && crate::parser::parse_with(source, &crate::expand::names()).is_ok_and(|e| crate::expand::deep_iteration(&e)) {
+        return Report::new(Outcome::NotFound(DEEP.into()));
+    }
     if let Some(rep) = sequential::report(source, params, work_limit) {
         return rep;
     }
@@ -540,6 +545,16 @@ fn hi_digits(v: &hiprec::HiValue) -> String {
 
 /// 厳密値が見つからなかったとき（`rep` は見つからない）: 元の問題を高い精度の数値で計算し（EX10）、近似値と 50 桁（D9）を付ける。
 /// 100 桁の値が出れば、形を推定する（EX11。受け入れの基準は [`pslq`]）。数値の道の無い問題（積分・∞ までの和・極限を含まない）はそのまま
+/// くり返しの合成が深すぎるときの理由
+const DEEP: &str = "合成の回数が多いので、分数の桁が大きくなりすぎて厳密には計算できません";
+
+/// 描く道（`expand.rs`）の値。数 1 つにならなければ None
+fn drawn_value(source: &str, params: &Params) -> Option<f64> {
+    let e = crate::parser::parse_with(source, &crate::expand::names()).ok()?;
+    let e = crate::expand::expand(&e, params).ok()?;
+    crate::expand::numbers(&[e], params)?.first().copied().filter(|v| v.is_finite())
+}
+
 fn numeric_fallback(source: &str, params: &Params, work_limit: u64, mut rep: Report) -> Report {
     if !matches!(rep.outcome, Outcome::NotFound(_)) {
         return rep;
@@ -552,6 +567,10 @@ fn numeric_fallback(source: &str, params: &Params, work_limit: u64, mut rep: Rep
     // 今の道の値と食い違う・今の道が振動や左右の違いを見つけた値は、推定も桁も出さない（どちらかが誤り。どちらかは決められない）
     if !check::fallback_agrees(v.to_f64(), source, params) {
         rep.rules.push("高い精度の数値が、今の道の値と食い違ったので出さなかった");
+        return rep;
+    }
+    // 遠い所の細い山を見落とした積分（∫ e^{−(x−200)²} dx の 0）は、描く道の値と食い違う。食い違う値からは推定しない
+    if source.contains("@int(") && crate::expand::isolated(|| drawn_value(source, params)).is_some_and(|w| (w - v.to_f64().0).abs() > 1e-6 * w.abs().max(v.to_f64().0.abs())) {
         return rep;
     }
     rep.approx = Some(v.to_f64());

@@ -68,6 +68,7 @@ pub(crate) mod limits;
 pub mod jacobian;
 pub(crate) mod joint;
 pub mod lines;
+pub(crate) mod matrix_rows;
 pub(crate) mod matrix_sets;
 pub mod measure;
 pub(crate) mod neighborhood;
@@ -327,7 +328,7 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("restrict", measure::restrict),
     ("pointmass", measure::pointmass),
     ("lebint", measure::lebint),
-    ("lpnorm", measure::lpnorm),
+    ("lpnorm", matrix_rows::lp_norm),
     ("lpnormon", measure::lpnormon),
     // 「〜が収束」の条件を、決められなかったとき（文書 33 の TS4）
     (disc::condition::CONVERGES, disc::undecided),

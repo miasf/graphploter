@@ -205,9 +205,12 @@ fn minors(m: &Mat, rows: &[usize], cols: &[usize]) -> Expr {
     go(m, rows, (1u32 << cols.len()) - 1, cols, &mut memo)
 }
 
-/// ベクトルの大きさ √(Σ cᵢ²)
+/// ベクトルの大きさ √(Σ |cᵢ|²)。実数の成分は √(Σ cᵢ²)（微分できる形）、i のある成分は絶対値の 2 乗
 pub fn norm(items: &[Expr]) -> Expr {
-    let s = items.iter().fold(Expr::Num(0.0), |s, c| add(s, mul(c.clone(), c.clone())));
+    let s = items.iter().fold(Expr::Num(0.0), |s, c| {
+        let c = if crate::parser::uses_i(c) { Expr::Call(Func::Abs, vec![c.clone()]) } else { c.clone() };
+        add(s, mul(c.clone(), c))
+    });
     Expr::Call(Func::Sqrt, vec![s])
 }
 
@@ -286,7 +289,7 @@ pub fn binary(op: BinOp, a: &Expr, b: &Expr) -> Result<Option<Expr>, String> {
 const IDENTITY: [&str; 2] = ["I", "E"];
 
 /// 式が単位行列の何倍か（I・3I・λI・−2E・I/2）。単位行列を含まない・ほかの形なら None
-fn identity_multiple(e: &Expr) -> Option<Expr> {
+pub(crate) fn identity_multiple(e: &Expr) -> Option<Expr> {
     let is_id = |e: &Expr| matches!(e, Expr::Var(n) if IDENTITY.contains(&n.as_str()));
     let no_id = |e: &Expr| !IDENTITY.iter().any(|n| e.uses_var(n));
     match e {

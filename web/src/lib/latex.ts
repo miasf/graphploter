@@ -3645,7 +3645,7 @@ class Converter {
     }
     // 終わりが文字の式の並びだけの集合 A_n=\{1,2,\dots,n\} は、整数の範囲の集合
     const letters = integerRange(items, isDots)
-    if (letters) {
+    if (letters && Number.isFinite(Number(letters[0]))) {
       const j = ['j', 'k', 'm', 'l', 'q'].find((c) => !this.toks.includes(c)) ?? 'j'
       this.out += `⦃${j}∣(${j}∈ℤ)∧(${letters[0]}<=${j}<=${letters[1]})⦄`
       this.i = after
@@ -10022,6 +10022,15 @@ function pmodItems(toks: Token[]): Token[] {
         start = k + 1
         break
       }
+      // 場合分け・行列の、前の行の終わりと、始まりの \begin{cases} の後
+      if (depth === 0 && (t === '\\\\' || t === '\\cr' || (t === '&' && toks[k + 1] !== '\\equiv'))) {
+        start = k + 1
+        break
+      }
+      if (depth === 0 && t === '\\begin') {
+        start = closingBrace(toks, k + 1) + 1
+        break
+      }
       if (depth === 0 && t === '\\equiv' && eq < 0) eq = k
     }
     let q = p + 1
@@ -10038,7 +10047,8 @@ function pmodItems(toks: Token[]): Token[] {
       end = q + 1
     }
     if (eq < 0 || n.length === 0) return toks
-    const a = toks.slice(start, eq)
+    // 桁をそろえる & は ≡ の前に書く
+    const a = toks.slice(start, eq).filter((t) => t !== '&')
     const b = toks.slice(eq + 1, p)
     toks = [...toks.slice(0, start), 'm', 'o', 'd', '(', '(', ...a, ')', '-', '(', ...b, ')', ',', ...n, ')', '=', '0', ...toks.slice(end)]
     p = toks.indexOf('\\pmod')
@@ -10046,9 +10056,56 @@ function pmodItems(toks: Token[]): Token[] {
   return toks
 }
 
-/** 行の略記の読み替え（字句のまま）: 合同式・1 行の場合分け・後ろの括弧の条件・一般解の整数・値の並び */
+const SET_OPENS = new Set(['[', '(', '\\{', '\\lbrack', '\\lbrace'])
+const SET_CLOSES = new Set([']', ')', '\\}', '\\rbrack', '\\rbrace'])
+
+/**
+ * 集合の直積 `\prod_{i=1}^{2}[0,1]` → `[0,1]\times[0,1]`、`\prod_{i=1}^{3}\{0,1\}` → `\{0,1\}\times\{0,1\}\times\{0,1\}`（数の積と読んで [0, 1] の積になっていた）。
+ * 中身が、区間（両端とも丸括弧の組は除く）か波括弧で、後ろが行の終わりか集合の記号・`=`・区切りのときだけ。中の番号には数を入れる
+ */
+function productsOfSets(toks: Token[]): Token[] {
+  for (let p = toks.indexOf('\\prod'); p >= 0; p = toks.indexOf('\\prod', p + 1)) {
+    const { sub, sup, k } = limitsAt(toks, p)
+    const solid = (l: Token[]) => l.filter((t) => !SPACES.has(t))
+    const lower = solid(sub ?? [])
+    let at = k
+    while (SPACES.has(toks[at] ?? '') || toks[at] === '~') at++
+    const first = toks[at] === '\\left' ? at + 1 : at
+    if (!sup || !SET_OPENS.has(toks[first] ?? '')) continue
+    let depth = 0
+    let commas = 0
+    let end = first
+    for (; end < toks.length; end++) {
+      const t = toks[end]
+      if (SET_OPENS.has(t) || t === '{') depth++
+      else if ((SET_CLOSES.has(t) || t === '}') && --depth === 0) break
+      else if (t === ',' && depth === 1) commas++
+    }
+    if (end >= toks.length) continue
+    const brace = toks[first] === '\\{' || toks[first] === '\\lbrace'
+    if (!brace && (commas !== 1 || (toks[first] === '(' && toks[end] === ')'))) continue
+    let next = end + 1
+    while (SPACES.has(toks[next] ?? '')) next++
+    if (toks[next] !== undefined && !['=', ',', '\\times', '\\cup', '\\cap', '\\setminus', '\\subset', '\\subseteq', '\\ne', '\\neq', '\\}', ')', '\\right', '}'].includes(toks[next])) continue
+    const from = Number(lower.slice(2).join(''))
+    const to = Number(solid(sup).join(''))
+    const n = to - from + 1
+    if (lower[1] !== '=' || !Number.isInteger(n) || n < 1 || n > 3) {
+      throw new LatexError('集合の直積 \\prod は、番号の範囲を数で、3 つまでにして書いてください（例: \\prod_{i=1}^{2}[0,1]）')
+    }
+    const factors = Array.from({ length: n }, (_, j) => [
+      ...(j > 0 ? ['\\times'] : []),
+      ...toks.slice(at, end + 1).flatMap((t) => (t === lower[0] ? [...String(from + j)] : [t])),
+    ])
+    toks = [...toks.slice(0, p), ...factors.flat(), ...toks.slice(end + 1)]
+  }
+  return toks
+}
+
+/** 行の略記の読み替え（字句のまま）: 合同式・集合の直積・1 行の場合分け・後ろの括弧の条件・一般解の整数・値の並び */
 function rowAbbreviations(toks: Token[]): Token[] {
   if (toks.includes('\\pmod')) toks = pmodItems(toks)
+  if (toks.includes('\\prod')) toks = productsOfSets(toks)
   // ∃a∈[0,1] \left(…\right) の括弧は中身（文書 13 の RL0）
   if (toks.includes(')') && !toks.some((t) => t === '\\exists' || t === '\\nexists' || t === '\\forall')) {
     const cases = inlineCases(toks)

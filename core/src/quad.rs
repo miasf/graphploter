@@ -568,6 +568,97 @@ pub fn end_check(f: &mut dyn FnMut(&[f64], &mut [f64]), a: f64, dir: f64, h: f64
     toward_end(f, a, dir, h, Tol { rel: 1e-10, panels: 2000, ends: false }, &budget).err()
 }
 
+/// 中身の山 1 つ（[`humps`]）: 頂上に近い点・その高さ・高さが 1000 分の 1 に落ちるまでの幅・区間を分ける、頂上からの離れ
+/// （その幅から 4 倍ずつ、高さの 10⁻¹⁷ まで。裾の分も落とさない）
+struct Hump {
+    at: f64,
+    height: f64,
+    width: f64,
+    steps: Vec<f64>,
+}
+
+/// 点 `centers`（式から分かる山の真ん中の候補）と区間の端・0 の近くを、幅を √2 倍ずつ広げながら見て、山を探す
+fn humps(f: &mut dyn FnMut(&[f64], &mut [f64]), a: f64, b: f64, centers: &[f64]) -> Vec<Hump> {
+    let mut starts: Vec<f64> = centers.iter().copied().chain([0.0, a, b]).filter(|c| c.is_finite() && *c >= a && *c <= b).collect();
+    starts.sort_by(f64::total_cmp);
+    starts.dedup();
+    let reach = if (b - a).is_finite() { b - a } else { 1e15 };
+    let steps = (2.0 * reach.max(1.0).log2()).ceil() as i32;
+    let size = |f: &mut dyn FnMut(&[f64], &mut [f64]), t: f64| {
+        let mut out = [0.0];
+        f(&[t], &mut out);
+        if out[0].is_finite() { out[0].abs() } else { 0.0 }
+    };
+    let mut found = Vec::new();
+    for c in starts {
+        let (mut at, mut height) = (c, size(f, c));
+        for k in -20..=steps {
+            let d = 2f64.powf(0.5 * k as f64);
+            for t in [c - d, c + d] {
+                if t > a && t < b {
+                    let v = size(f, t);
+                    if v > height {
+                        (at, height) = (t, v);
+                    }
+                }
+            }
+        }
+        if height == 0.0 {
+            continue;
+        }
+        // 両側とも小さくなる幅（ならない側は区間の外まで続く）
+        let low = |f: &mut dyn FnMut(&[f64], &mut [f64]), t: f64| t <= a || t >= b || size(f, t) < 1e-3 * height;
+        let width = (-20..=steps).map(|k| 2f64.powf(0.5 * k as f64)).find(|&d| low(f, at - d) && low(f, at + d)).unwrap_or(f64::INFINITY);
+        let mut steps = vec![width];
+        while let Some(&d) = steps.last().filter(|d| **d < reach && steps.len() < 16) {
+            if [at - d, at + d].iter().all(|&t| t <= a || t >= b || size(f, t) < 1e-17 * height) {
+                break;
+            }
+            steps.push(4.0 * d);
+        }
+        found.push(Hump { at, height, width, steps });
+    }
+    found
+}
+
+/// [`integrate_split`] の後で、中身の山（`centers` は式から分かる真ん中の候補）を本当に見たかを確かめる。区間が山よりずっと広いと、
+/// 求積の点が 1 つも山に入らず、0 をよい精度の答えとして返すため（$\int_{-10^5}^{10^5}e^{-t^2}dt$）。見ていない山があれば、そこで分けて求め直す
+#[allow(clippy::too_many_arguments)]
+pub fn integrate_humps(f: &mut dyn FnMut(&[f64], &mut [f64]), a: f64, b: f64, cuts: &[f64], centers: &[f64], pv: bool, tol: Tol, budget: &Budget) -> Result<f64, Trouble> {
+    if a > b {
+        return integrate_humps(f, b, a, cuts, centers, pv, tol, budget).map(|v| -v);
+    }
+    // 主値は、分ける点が特異点なので足さない。短い区間の求積は、点が山より細かい
+    if pv || a.is_nan() || b.is_nan() || (b - a < 64.0 && centers.is_empty()) {
+        return integrate_split(f, a, b, cuts, pv, tol, budget);
+    }
+    let found = humps(f, a, b, centers);
+    let top = found.iter().fold(0.0f64, |m, h| m.max(h.height));
+    let watched: Vec<&Hump> = found.iter().filter(|h| h.height > 1e-10 * top && h.width.is_finite()).collect();
+    let nearest = Cell::new(vec![f64::INFINITY; watched.len()]);
+    let value = {
+        let mut seen = |ts: &[f64], out: &mut [f64]| {
+            let mut near = nearest.take();
+            for (n, h) in near.iter_mut().zip(&watched) {
+                *n = ts.iter().fold(*n, |m, t| m.min((t - h.at).abs()));
+            }
+            nearest.set(near);
+            f(ts, out);
+        };
+        integrate_split(&mut seen, a, b, cuts, pv, tol, budget)?
+    };
+    let missed = nearest.take().iter().zip(&watched).any(|(n, h)| *n > 0.5 * h.width);
+    if !missed {
+        return Ok(value);
+    }
+    let mut more = cuts.to_vec();
+    for h in &watched {
+        more.push(h.at);
+        more.extend(h.steps.iter().flat_map(|d| [h.at - d, h.at + d]));
+    }
+    integrate_split(f, a, b, &more, pv, tol, budget)
+}
+
 /// 区間 [a, b]（端は ±∞ でもよい。a > b なら符号を変える）の f の積分を、点 `cuts` で分けて求める。
 /// 有限の端（分けた点も、小区間の端になる）ごとに [`toward_end`] で発散しないかを確かめる。
 /// `pv` なら、区間の中の点 c では、c から等しい距離の両側をまとめて積分する（コーシーの主値。$\frac1t$ の打ち消し合いを使う）
@@ -939,11 +1030,18 @@ pub fn integrate_ends2(f: &mut dyn FnMut(&[f64], &mut [f64]), a: f64, b: f64, to
 
 /// 極限の標本では、長い区間の端や、原点へ近づく端の寄与を拾えるように分割する。
 pub(crate) fn integrate_wide(f: &mut dyn FnMut(&[f64], &mut [f64]), a: f64, b: f64, tol: Tol, budget: &Budget) -> f64 {
-    if !a.is_finite() || !b.is_finite() {
-        return integrate(f, a, b, tol, budget);
-    }
     if a > b {
         return -integrate_wide(f, b, a, tol, budget);
+    }
+    if !a.is_finite() || !b.is_finite() {
+        // 端が 0 の向こう側で遠いと（∫_{−∞}^x の x → ∞）、0 の近くの山が変換した区間の中の細い所になる
+        if a < 0.0 && b > 1.0 && b.is_finite() {
+            return integrate(f, a, 0.0, tol, budget) + integrate_wide(f, 0.0, b, tol, budget);
+        }
+        if a < -1.0 && b > 0.0 && a.is_finite() {
+            return integrate_wide(f, a, 0.0, tol, budget) + integrate(f, 0.0, b, tol, budget);
+        }
+        return integrate(f, a, b, tol, budget);
     }
     if b - a > 32.0 && a < 0.0 && b > 0.0 {
         return integrate_wide(f, a, 0.0, tol, budget) + integrate_wide(f, 0.0, b, tol, budget);
