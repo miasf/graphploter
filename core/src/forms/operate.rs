@@ -359,7 +359,7 @@ impl Book<'_> {
     }
 
     /// 整理した係数（0 の項は除く）。式のまま計算できない係数は、文のまま
-    fn tidy(&self, f: Form) -> Form {
+    pub(super) fn tidy(&self, f: Form) -> Form {
         let mut out = Form { terms: BTreeMap::new(), ..f.clone() };
         for (key, c) in f.terms {
             match self.term(&c).ok().map(|(t, a)| vanish::simple(&t, &a)) {
@@ -493,9 +493,14 @@ impl Book<'_> {
     pub(super) fn operate(&self, t: &Text, k: usize, b: usize, depth: usize) -> Result<Form, String> {
         let next = self.operator_end(t, k, b).ok_or("微分形式の演算を読めません")?;
         let f = self.product(t, next, b, depth)?;
+        self.worked_on(t, k, next, &f)
+    }
+
+    /// 字句 k の演算（相手の始まりが `next`）を、形式 1 つに働かせる
+    pub(super) fn worked_on(&self, t: &Text, k: usize, next: usize, f: &Form) -> Result<Form, String> {
         match self.operator(t, k, next).ok_or("微分形式の演算を読めません")? {
-            Operator::Insert(x) => f.contracted(&self.along(&x, &f)?),
-            Operator::Pull(m) => self.pulled(&f, &m),
+            Operator::Insert(x) => f.contracted(&self.along(&x, f)?),
+            Operator::Pull(m) => self.pulled(f, &m),
         }
     }
 

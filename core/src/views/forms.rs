@@ -23,10 +23,10 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
 }
 
 /// 項 1 つ: 座標の組と係数
-type Item = (Vec<Coord>, Term);
+pub(crate) type Item = (Vec<Coord>, Term);
 
 /// 簡約した係数（座標の組と式。0 の項は無い）
-fn simplified(book: &Book, f: &Form) -> Result<Vec<Item>, String> {
+pub(crate) fn simplified(book: &Book, f: &Form) -> Result<Vec<Item>, String> {
     let mut out = Vec::new();
     for (key, text) in &f.terms {
         if let Some(v) = book.constants(text).first() {
@@ -42,7 +42,7 @@ fn simplified(book: &Book, f: &Form) -> Result<Vec<Item>, String> {
     Ok(out)
 }
 
-fn basis(key: &[Coord], wedge: &str) -> String {
+pub(super) fn basis(key: &[Coord], wedge: &str) -> String {
     key.iter().map(|k| format!("d{}", crate::expand::screen_name(&k.name()))).collect::<Vec<_>>().join(wedge)
 }
 
@@ -77,7 +77,7 @@ fn joined(terms: &[Item], coef: impl Fn(&Term) -> String, base: impl Fn(&[Coord]
 }
 
 /// 係数の LaTeX（θ・α などの文字は、その命令に）
-fn coefficient(t: &Term) -> String {
+pub(super) fn coefficient(t: &Term) -> String {
     let mut vars = Vec::new();
     crate::exact::solve::collect_syms(t, &mut vars);
     let mut t = t.clone();
@@ -94,12 +94,12 @@ fn coefficient(t: &Term) -> String {
     to_latex(&t, &Style { decimal: false, input: false })
 }
 
-fn latex(terms: &[Item], tensor: bool) -> String {
+pub(super) fn latex(terms: &[Item], tensor: bool) -> String {
     joined(terms, coefficient, |k| basis_latex(k, tensor), r"\,", '-', false)
 }
 
 /// 長い係数の LaTeX を、説明の文の中の字に（分数は /、指数は上付きの字か ^( )）
-pub(super) fn words(latex: &str) -> String {
+pub(crate) fn words(latex: &str) -> String {
     fn group(s: &str) -> (&str, &str) {
         let Some(inner) = s.strip_prefix('{') else {
             let n = s.chars().next().map_or(0, char::len_utf8);
@@ -161,7 +161,7 @@ pub(super) fn words(latex: &str) -> String {
 }
 
 /// 説明の文の中の形
-fn plain(terms: &[Item], tensor: bool) -> String {
+pub(crate) fn plain(terms: &[Item], tensor: bool) -> String {
     joined(terms, |t| crate::exact::plain::text(&lettered(t)).unwrap_or_else(|| words(&coefficient(t))), |k| basis(k, sign(tensor)), " ", '−', true)
 }
 
@@ -212,7 +212,7 @@ pub(crate) fn report(source: &str, params: &Params) -> Option<Report> {
         return None;
     }
     let book = Book::new(lines, params);
-    if book.equation(source).is_some() {
+    if book.equation(source).is_some() || unequal(&book, source).is_some() {
         return Some(Report::new(Outcome::NotFound("真偽は式の下に書きました".into())));
     }
     let text = forms::definition(source, &book).map_or(source, |d| d.1);
@@ -244,6 +244,13 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     }
     forms::note_names(row.source, &lines, row.params);
     let book = Book::new(lines, row.params);
+    // α∧dα の行: α = 0 の平面に接する曲面があるか（文書 39 の WF7）
+    if let Some(told) = book.tangent_surface(row.source, row.params) {
+        crate::expand::add_note(&told);
+    }
+    if let Some((l, r)) = unequal(&book, row.source) {
+        return different(&book, &l, &r, row.params).map(|k| Shaped::Scene(Scene::new(k)));
+    }
     if let Some((l, r)) = book.equation(row.source) {
         return equation(&book, &l, &r, row.params).map(|k| Shaped::Scene(Scene::new(k)));
     }
@@ -338,6 +345,35 @@ fn constant(row: &Row, coef: [String; 3]) -> Result<Scene, String> {
     Ok(scene)
 }
 
+/// $\alpha\wedge d\alpha\ne0$ のような、形式どうしの ≠ の行の両側
+fn unequal(book: &Book, source: &str) -> Option<(String, String)> {
+    let (l, r) = source.split_once('≠').filter(|(_, r)| !r.contains(['≠', '=']))?;
+    let (l, r) = (l.trim(), r.trim());
+    let side = |s: &str| s == "0" || book.is_form(s);
+    (!l.contains('=') && side(l) && side(r) && (l != "0" || r != "0")).then(|| (l.to_string(), r.to_string()))
+}
+
+/// ≠ の行の答え: 形式として等しくなければ真（どの点でも違う、という意味ではないことを添える）
+fn different(book: &Book, l: &str, r: &str, params: &Params) -> Result<String, String> {
+    let said = equation(book, l, r, params)?;
+    if let Some(rest) = said.strip_prefix(HOLDS) {
+        return Ok(format!("{FAILS}。左右は等しい{rest}"));
+    }
+    if let Some(rest) = said.strip_prefix("一般には成り立たない。反例: ") {
+        return Ok(format!("真か偽かは、関数で変わります。{rest}"));
+    }
+    let Some(rest) = said.strip_prefix(FAILS) else { return Ok(said) };
+    let gap = book.read(l)?.minus(book.read(r)?)?;
+    let everywhere = gap.terms.values().any(|c| {
+        let now = book.term(c).ok().and_then(|(t, a)| Some(vanish::simple(&vanish::at_sliders(&t, params)?, &a)));
+        now.is_some_and(|t| crate::forms::contact::never_zero(&t))
+    });
+    Ok(format!("{HOLDS}{rest}{}", if everywhere { "（どの点でも 0 でない）" } else { "（形式として等しくないという意味。係数が 0 になる点はあるかもしれません）" }))
+}
+
+const HOLDS: &str = "成り立つ（真）";
+const FAILS: &str = "成り立たない（偽）";
+
 /// 等式の行の答え。係数の差が全部、式のまま 0 になるときだけ真
 fn equation(book: &Book, l: &str, r: &str, params: &Params) -> Result<String, String> {
     let (a, b) = (book.read(l)?, book.read(r)?);
@@ -396,7 +432,7 @@ fn equation(book: &Book, l: &str, r: &str, params: &Params) -> Result<String, St
 }
 
 /// 係数が割っている式（座標の入ったもの。0 になる所では、形式が決まらない）
-fn excluded(book: &Book, f: &Form) -> Vec<String> {
+pub(crate) fn excluded(book: &Book, f: &Form) -> Vec<String> {
     fn walk(t: &Term, out: &mut Vec<Term>) {
         match t {
             Term::Pow(b, e) => {

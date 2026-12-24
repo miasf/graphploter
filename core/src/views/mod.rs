@@ -150,6 +150,7 @@ pub mod algebra;
 pub mod cube;
 pub mod edge_bits;
 pub mod fuzzy;
+pub(crate) mod matrix_forms;
 pub mod modal;
 pub mod order;
 pub mod set_algebra;
@@ -240,6 +241,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     // 差分・q 解析・分数階の、文字の入った等式（文書 41 の CG4。今までは「変数 a は使えません」の行だけ）
     ("discrete", crate::discrete::letters::row),
     // 微分形式・未定乗数の条件・偏微分の文（文書 36 の RG2）
+    // 成分が微分形式の行列（文書 39 の WF7）。1 つの形式の行より先に
+    ("matrix_forms", matrix_forms::row),
     ("forms", forms::row),
     ("lagrange", lagrange::row),
     ("partials", partials::row),
@@ -324,6 +327,7 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
 /// ほかの行が引き受けられるのを見て決めてもよい（`Y = X² + 1` は X が乱数なら乱数。[`Known::claims`]。増えなくなるまで何度も試す）
 pub const CLAIMS: &[(&str, ClaimFn)] = &[
     // 微分形式の定義（文書 36 の RG2）
+    ("matrix_forms", matrix_forms::claim),
     ("forms", forms::claim),
     ("permutation", permutation::claim),
     ("landau", landau::claim),
