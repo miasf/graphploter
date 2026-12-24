@@ -763,6 +763,12 @@ fn parse_expanded_forms(source: &str, params: &Params) -> Result<(Vec<crate::par
 
 /// 読んだ行の関係の鎖を展開する（[`parse_expanded_forms`] の後半。主張の行の、恒等式を除いた残り（文書 21 の RD8）も同じ道で）
 pub(crate) fn expand_chains(chains: &mut [crate::parser::Chain], params: &Params) -> Result<(), String> {
+    if chains.iter().any(|c| c.exprs.iter().any(crate::expand::has_vector_operator)) {
+        VECTOR_ROW.with(|f| f.set(true));
+    }
+    if chains.iter().any(|c| c.exprs.iter().any(|e| crate::expand::has_vector_operator(e) || crate::expand::has_field_cross(e))) {
+        chains.iter_mut().flat_map(|c| &mut c.exprs).for_each(|e| *e = crate::expand::fields_at_coordinates(e));
+    }
     for chain in chains {
         // 逆関数 y = f⁻¹(x) → f(y) = x
         if chain.rels == [Rel::Eq] {
@@ -877,6 +883,8 @@ thread_local! {
     /// 今の行が、値が定数の組でもベクトル場として描く行か（∇・∇× を座標を使う場に掛けた行・ベクトル場の定義の行。文書 21 の RD11）。
     /// [`compile_plain_row`] の始めに下ろし、[`compile_prepared`] が組の行を読み分けるときに見る
     static FIELD_ROW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// ∇・∇·・∇×・Δ のある行か（等式なら、図の前に恒等式かを確かめる）
+    static VECTOR_ROW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// 今の行が、積分で始まる値だけの行（∫_0^π sin x dx。文書 21 の D11）か。`lib.rs` の `build` が、高さがその値の平面を描かない
     static INTEGRAL_VALUE_ROW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// 今の行に重ねる絵が、高さが値の平面を描かないと決めたか（[`crate::scene::Scene::value_only`]）
@@ -904,6 +912,7 @@ pub fn reset_row_marks() {
     FIELD_ROW.with(|f| f.set(false));
     VALUE_SCENE_ROW.with(|f| f.set(false));
     INTEGRAL_VALUE_ROW.with(|f| f.set(false));
+    VECTOR_ROW.with(|f| f.set(false));
 }
 
 /// 微分の演算子 ∇・∇× を、座標を使う場（か関数の名前）に掛けただけの行か（文書 21 の RD11。`\nabla \times (-y, x, 0)` の値は
@@ -1474,6 +1483,7 @@ fn note_statement(source: &str, params: &Params) {
 
 fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
     FIELD_ROW.with(|f| f.set(false));
+    VECTOR_ROW.with(|f| f.set(false));
     INTEGRAL_VALUE_ROW.with(|f| f.set(false));
     if let Some(p) = coordinate_start_line(source) {
         return Ok(p);
@@ -4108,7 +4118,22 @@ pub(crate) fn compile_chains(mut chains: Vec<crate::parser::Chain>, params: &Par
     // 略記 −1 ≤ x, y, z ≤ 1（x・y・z がどれも −1 以上 1 以下）・x, y ≥ 0・0 ≤ x, y, z・|x|, |y| ≤ 1 を、式ごとの行に分ける
     chains = crate::parser::expand_shared_bounds_in_row(chains);
     // ベクトル = ベクトルは、成分ごとの等式の連立（(x, y, z) = (1, 2, 3) は x = 1, y = 2, z = 3）。計画 M6
+    let one_vector_equation = crate::claim::vectors::is_equation(&chains, VECTOR_ROW.with(|f| f.get()));
     chains = split_vector_relations(chains)?;
+    // どの点でも等しい・どの点でも等しくないベクトルの等式（grad f = (2xy, x², 0)・rot(grad f) = 0）は、図ではなく真偽
+    if one_vector_equation {
+        match crate::claim::vectors::settle(chains, params, space) {
+            Ok(rest) => chains = rest,
+            Err(text) => {
+                crate::expand::set_kind(text);
+                return Ok(Plot::Multi(Vec::new()));
+            }
+        }
+    }
+    // (x, y) = (cos t, sin t)・x = cos t, y = sin t は、媒介変数表示の組と同じ図
+    if let Some(shape) = parametric_equations(&chains, params, space) {
+        chains = vec![shape];
+    }
     // 2D の切り口の位置 c（文書 10 の SL1）: 関係の行は、元の座標をずらしてから、今の「縦 = 0」の道を通す
     if space.flat_slice && space.flat_pos != 0.0 {
         if let Some(shifted) = shift_chains(&chains, params, space) {
@@ -4626,6 +4651,36 @@ fn compile_prepared(mut chains: Vec<crate::parser::Chain>, params: &Params, spac
         return Ok(Plot::Multi(plots));
     }
     compile_pair(l, r, params, space)
+}
+
+/// 「表示中の座標 = 媒介変数の式」だけが 2 つか 3 つ並んだ行（$(x,y)=(\cos t,\sin t)$・$x=\cos t,\ y=\sin t$）を、媒介変数表示の組
+/// $(\cos t,\sin t)$ にする。媒介変数（t・u・v）がスライダーなら、その値の点の連立方程式のまま。書いていない座標は 0
+fn parametric_equations(chains: &[crate::parser::Chain], params: &Params, space: &Space) -> Option<crate::parser::Chain> {
+    if !matches!(chains.len(), 2 | 3) || space.complex_coords {
+        return None;
+    }
+    let shown = space.shown();
+    let mut items = vec![None; 3];
+    let mut moving = false;
+    for c in chains {
+        let ([Expr::Var(name), r], [Rel::Eq]) = (c.exprs.as_slice(), c.rels.as_slice()) else { return None };
+        let k = shown.iter().position(|s| s == name).filter(|&k| items[k].is_none())?;
+        let mut vars = Vec::new();
+        r.collect_vars(&mut vars);
+        if vars.iter().any(|v| coord_index(v).is_some()) {
+            return None;
+        }
+        moving |= vars.iter().any(|v| is_param_var(v) && !params.contains_key(v));
+        items[k] = Some(r.clone());
+    }
+    if !moving {
+        return None;
+    }
+    if items[2].is_none() {
+        items.pop();
+    }
+    let items = items.into_iter().map(|e| e.unwrap_or(Expr::Num(0.0))).collect();
+    Some(crate::parser::Chain { exprs: vec![Expr::Tuple(items)], rels: Vec::new(), pos: chains[0].pos.clone() })
 }
 
 /// 関係の両側が全部ベクトル（組）の行を、成分ごとの行に分ける。ベクトルとスカラーが混ざっていればエラー。

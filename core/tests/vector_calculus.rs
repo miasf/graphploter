@@ -427,3 +427,100 @@ fn a_difference_and_an_increment_are_not_read_as_something_else() {
     is(&["F(x)=floor(x)", "@lebint((0,4]; {dx}; F)(x)"], 10.0, "10");
     is(&["F(x)=floor(x)", "@lebint((0,4]; {dx}; x)(x)"], 8.0, "8");
 }
+
+// ---- ベクトルの等式の真偽（成分ごと） ----
+
+#[test]
+fn vector_identities_are_true_or_false_not_a_picture() {
+    let f3 = "f(x,y,z)=x^(2)y+z^(3)";
+    let f2 = "f(x,y)=x^(2)y";
+    for (rows, want) in [
+        // ∇f = (2xy, x², 3z²)。0 になる成分があっても読む
+        (vec![f3, "@grad f=(2xy,x^(2),3z^(2))"], TRUE),
+        (vec!["f(x,y,z)=x^(2)y", "@grad f=(2xy,x^(2),0)"], TRUE),
+        (vec!["f(x,y,z)=x^(2)y", "@grad f=(2xy,x^(2),1)"], FALSE),
+        (vec![f2, "@grad f=(2xy,x^(2))"], TRUE),
+        (vec![f2, "@grad f=(2xy,x^(2)+1)"], FALSE),
+        (vec!["@grad (x^(2)y)=(2xy,x^(2))"], TRUE),
+        // rot grad = 0、rot (yz, xz, xy) = 0、rot (yz, 2xz, xy) = (−x, 0, z)
+        (vec![f3, "@rot ( @grad f)=0"], TRUE),
+        (vec!["F(x,y,z)=(y z,x z,x y)", "@rot F=0"], TRUE),
+        (vec!["F(x,y,z)=(y z,2x z,x y)", "@rot F=(-x,0,z)"], TRUE),
+        (vec!["F(x,y,z)=(y z,2x z,x y)", "@rot F=(-x,2,z)"], FALSE),
+        // 定数の勾配: ∇x = (1, 0, 0)
+        (vec!["((x+y)^(2),x)=(x^(2)+2xy+y^(2),x)"], TRUE),
+    ] {
+        let k = kind(&rows);
+        assert!(k.starts_with(want), "{rows:?}: {k}");
+    }
+    assert!(kind(&["f(x,y,z)=x^(2)y", "@grad f=(2xy,x^(2),1)"]).contains("第 3 成分の差（左 − 右）が −1"));
+}
+
+#[test]
+fn vector_equations_that_hold_somewhere_keep_their_picture() {
+    // ∇(x²+y²) = (1, 1) は 1 点、(x, y, z) = (1, 2, 3) は 1 点
+    for rows in [vec!["f(x,y)=x^(2)+y^(2)", "@grad f=(1,1)"], vec!["(x,y,z)=(1,2,3)"], vec!["f(x,y,z)=x^(2)y", "@grad f=(1,1,0)"], vec!["f(x,y,z)=x^(2)y", "@grad f=0"]] {
+        let k = kind(&rows);
+        assert!(!k.contains("（真）") && !k.contains("（偽）"), "{rows:?}: {k}");
+    }
+}
+
+#[test]
+fn product_rules_read_the_names_of_fields() {
+    // ベクトル解析の行では、名前だけの場 f・F を f(x, y, z) と読む（教科書の公式のまま）
+    let f = "f(x,y,z)=x^(2)y";
+    let g = "g(x,y,z)=x z";
+    let a = "F(x,y,z)=(y z^(2),2x z,x y)";
+    let b = "G(x,y,z)=(x z,y^(2),x y)";
+    for row in [
+        "@grad (f g)=f @grad g+g @grad f",
+        "@grad (f+g)=@grad f+@grad g",
+        "@div (f F)=f @div F+F*@grad f",
+        "@rot (f F)=f @rot F+(@grad f)×F",
+        "@rot (f F)=f @rot F+@grad f×F",
+        "@grad f*@grad g=(@grad f)*(@grad g)",
+        "@grad f*@grad g=2x y z",
+        "@grad f*F=F*@grad f",
+        "@grad (f g)*F=f @grad g*F+g @grad f*F",
+        "F×G=-G×F",
+        "@div (F×G)=G*@rot F-F*@rot G",
+        "@rot (@rot F)=@grad (@div F)-@lap F",
+        "@div (@rot F)=0",
+        "@lap f=@div (@grad f)",
+        "@lap (f g)=f @lap g+2(@grad f)*(@grad g)+g @lap f",
+    ] {
+        let k = kind(&[f, g, a, b, row]);
+        assert!(k.starts_with(TRUE), "{row}: {k}");
+    }
+    // 符号や項を変えると偽か、成り立つ点の図（真にはならない）
+    for row in ["@grad (f g)=f @grad g-g @grad f", "@div (F×G)=G*@rot F+F*@rot G", "@rot (@rot F)=@grad (@div F)+@lap F", "@div (@grad f)=@lap f+1"] {
+        let k = kind(&[f, g, a, b, row]);
+        assert!(!k.contains("（真）"), "{row}: {k}");
+    }
+    assert!(kind(&[f, "@div (@grad f)=@lap f+1"]).starts_with("成り立たない（偽）。どの点でも、差（左 − 右）が −1"));
+}
+
+#[test]
+fn identities_away_from_a_pole_say_where() {
+    // Δ(1/r) = 0・∇r = (x/r, y/r, z/r)（原点では値が無い）
+    let r = "r(x,y,z)=sqrt(x^(2)+y^(2)+z^(2))";
+    for row in ["@lap (1/r)=0", "@grad r=(x/r,y/r,z/r)"] {
+        let k = kind(&[r, row]);
+        assert!(k.starts_with("成り立つ（真）。両辺の値がある、どの点でも"), "{row}: {k}");
+    }
+    assert!(kind(&[r, "@lap r=2/r"]).starts_with(TRUE));
+}
+
+#[test]
+fn coordinates_given_by_a_parameter_are_a_curve() {
+    for (row, want) in [
+        ("(x,y)=(cos t,sin t)", "媒介変数表示の曲線"),
+        ("x=cos t,y=sin t", "媒介変数表示の曲線"),
+        ("(x,y,z)=(cos t,sin t,t)", "媒介変数表示の曲線"),
+        ("(x,y,z)=(cos u sin v,sin u sin v,cos v)", "媒介変数表示の曲面"),
+    ] {
+        assert_eq!(kind(&[row]), want, "{row}");
+    }
+    // 座標を使う連立は、今までどおり
+    assert!(kind(&["(x,y)=(1,x^(2))"]).starts_with("連立方程式"));
+}

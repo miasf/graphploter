@@ -10629,6 +10629,8 @@ function trailingCondition(toks: Token[]): { body: Token[]; cond: Token[] } | nu
   if (before === 'P' && isEvent(splitTop(cond, (t) => t === '\\mid')[0])) return null
   // 括弧の前が値の終わり（数・文字 1 つ・閉じ括弧・名前の命令）のときだけ。演算・関係・\neg の後や、続けて書いた名前 @cases(…)・f o r(…) の引数は条件にしない
   const valueEnd = /^[A-Za-z0-9.'!|)\]}]$/.test(before) ||
+    // \sin\theta (0\le\theta\le\pi): ギリシャ文字の後は、括弧の中がその文字の範囲だけのとき
+    (PARAM_GREEK.has(before) && spansOf(cond)?.some((s) => s.name === before)) ||
     (before.startsWith('\\') && (isNameCommand(before.slice(1)) || ['\\pi', '\\infty', '\\prime', '\\rvert', '\\vert', '\\rfloor', '\\rceil', '\\rbrack', '\\rVert', '\\Vert'].includes(before)))
   if (!valueEnd || (/^[A-Za-z]$/.test(before) && (toks[b - 1] === '@' || (/^[A-Za-z]$/.test(toks[b - 1] ?? '') && !(spansOf(cond) && !callName(toks, b)))))) return null
   if (before === '}') {
@@ -10736,6 +10738,8 @@ export interface ParamRangeRow {
  * 組でない・範囲に座標 x, y, z を使う（点の条件）なら null
  */
 function bracedCurveRange(latex: string): string | null {
+  const listed = listedCurveRange(latex)
+  if (listed) return listed
   const conds: string[] = []
   let body = latex
   for (let r = peelRangeBraces(body); r; r = peelRangeBraces(body)) {
@@ -10745,6 +10749,40 @@ function bracedCurveRange(latex: string): string | null {
   if (conds.length === 0) return null
   const cond = conds.join(',')
   return parametricRange(tokenize(body), tokenize(cond)) ? `${body}\\left(${cond}\\right)` : null
+}
+
+/**
+ * 範囲をカンマか空きの後に続けて書いた曲線・曲面 `x=\cos t,\ y=\sin t,\ 0\le t\le\pi`・`(\cos t,\sin t)\quad t\in[0,\pi]` を、
+ * 丸括弧で書いた形 `x=\cos t,\ y=\sin t\left(0\le t\le\pi\right)` にする。当てはまらなければ null
+ */
+function listedCurveRange(latex: string): string | null {
+  if (!/\\le|\\lt|<|≤|\\in(?![a-z])|∈/.test(latex)) return null
+  // 括弧（半開区間 (0, 1] も）が、その中で閉じているか
+  const closed = (text: string) => {
+    let depth = 0
+    for (const c of text) {
+      depth += '([{'.includes(c) ? 1 : ')]}'.includes(c) ? -1 : 0
+      if (depth < 0) return false
+    }
+    return depth === 0
+  }
+  for (const m of latex.matchAll(/,|\\q?quad(?![a-z])/g)) {
+    const body = latex.slice(0, m.index).replace(/(?:,|\\[,;: ]|\\q?quad|\s)+$/, '')
+    const cond = latex.slice(m.index + m[0].length).replace(/^(?:,|\\[,;: ]|\\q?quad|\s)+/, '')
+    if (body === '' || cond === '' || cond.startsWith('(') || cond.startsWith('\\left') || cond.includes('=') || !closed(body) || !closed(cond)) continue
+    let b: Token[]
+    let c: Token[]
+    try {
+      b = tokenize(body)
+      c = tokenize(cond)
+    } catch {
+      // 途中のカンマで切ると、読めない（閉じていない括弧など）
+      continue
+    }
+    if (!isSpan(c) || !spansOf(c)) continue
+    if (coordinateEquations(b) || (b.includes(',') && parametricRange(b, c))) return `${body}\\left(${cond}\\right)`
+  }
+  return null
 }
 
 /** 範囲 1 つ（a ≤ t ≤ b） */
@@ -10892,18 +10930,54 @@ function curveDefinition(toks: Token[]): ParamRangeRow | null {
 }
 
 /**
+ * 座標を媒介変数の式で書いた本体 `(x,y)=(\cos t,\sin t)`・`x=\cos t,\ y=\sin t`・`\begin{cases}x=\cos t\\y=\sin t\end{cases}` を、
+ * 媒介変数の組 `(\cos t,\sin t)` にする（範囲の無い行は計算エンジンが同じに読む）。書いていない座標は 0。当てはまらなければ null
+ */
+function coordinateEquations(body: Token[]): Token[] | null {
+  let ts = body.filter((t) => !SPACES.has(t) && t !== '&')
+  const text = ts.join('')
+  if (/^\\begin\{(cases|aligned)\}/.test(text)) {
+    const close = ts.indexOf('}')
+    const end = ts.lastIndexOf('\\end')
+    if (end < close || ts[ts.length - 1] !== '}' || ts.indexOf('\\begin', close) > 0) return null
+    ts = ts.slice(close + 1, end).map((t) => (t === '\\\\' ? ',' : t))
+    while (ts[ts.length - 1] === ',') ts.pop()
+  }
+  const parts = splitTop(ts, (t) => t === ',').map((p) => splitTop(p, (t) => t === '='))
+  if (parts.some((p) => p.length !== 2)) return null
+  let names = parts.map((p) => p[0].join(''))
+  let values = parts.map((p) => p[1])
+  if (parts.length === 1) {
+    const inside = (side: Token[]) => {
+      const span = bracketSpan(side, 0, ['('])
+      return span !== null && span.next === side.length ? splitTop(span.inner, (t) => t === ',') : []
+    }
+    names = inside(parts[0][0]).map((n) => n.join(''))
+    values = inside(parts[0][1])
+  }
+  const axes = ['x', 'y', 'z']
+  if (names.length < 2 || names.length !== values.length || new Set(names).size < names.length || names.some((n) => !axes.includes(n))) return null
+  if (values.some((v) => v.length === 0 || v.some((t) => COORD_LETTERS.has(t)))) return null
+  const items = (names.includes('z') ? axes : axes.slice(0, 2)).map((a) => values[names.indexOf(a)] ?? ['0'])
+  return ['\\left', '(', ...items.flatMap((v, k) => (k > 0 ? [',', ...v] : v)), '\\right', ')']
+}
+
+/**
  * 行が「媒介変数の組 (後ろの括弧に媒介変数ごとの範囲)」なら、その本体と範囲（AB3）。
  * 条件が名前ごとの区間（a ≤ t ≤ b・t ∈ [a, b]・並べた名前の略）だけで、端が媒介変数を使わないときだけ。ほかは null（今までの集合の読み）
  */
 export function paramRangeRow(latex: string): ParamRangeRow | null {
-  if (!/\)|'|\\d?dot/.test(latex)) return null
   latex = bracedCurveRange(latex) ?? latex
+  if (!/\)|'|\\d?dot/.test(latex)) return null
   let toks: Token[]
   try {
     toks = tokenize(normalizeExternalLatex(latex))
   } catch {
     return null
   }
+  const written = trailingCondition(toks)
+  const tuple = written && coordinateEquations(written.body)
+  if (tuple) toks = [...tuple, '(', ...written.cond, ')']
   if (toks.some((t) => t === '\\exists' || t === '\\nexists' || t === '\\forall' || t === '\\pmod') || inlineCases(toks)) return null
   const later = odeRange(toks) ?? curveDefinition(toks) ?? mapRange(toks) ?? manyRanges(toks)
   if (later) return later

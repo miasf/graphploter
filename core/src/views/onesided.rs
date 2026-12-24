@@ -51,7 +51,6 @@ struct Side<'a> {
     v: &'a str,
     /// 右から近づくか（$x+$）
     right: bool,
-    params: &'a Params,
 }
 
 /// 中身の近づき方の 3 通り（上から・下から・動かない）の答え
@@ -206,8 +205,8 @@ impl Side<'_> {
 }
 
 /// 展開した式 `e` の、変数 `v` を片側から近づけた極限を、`v` の式で（跳びの無い式ならそのまま）
-pub(crate) fn sided(e: &Expr, v: &str, right: bool, params: &Params) -> Result<Expr, String> {
-    Side { v, right, params }.of(e)
+pub(crate) fn sided(e: &Expr, v: &str, right: bool) -> Result<Expr, String> {
+    Side { v, right }.of(e)
 }
 
 // ---------------------------------------------------------------------------
@@ -291,7 +290,7 @@ pub(crate) fn at_number(e: &Expr, v: &str, at: &Expr, right: bool, params: &Para
     if tail.iter().any(|y| y.is_nan()) {
         return Err(format!("x = {} の{side}側に、関数の値の無い所があります", super::measure::shown_number(place)));
     }
-    let open = sided(e, v, right, params)?;
+    let open = sided(e, v, right)?;
     // 場合分けを先に決めてから、式が値を持たない点（0/0・1/0）は、厳密値の道の極限で
     let put = |e: &Expr| e.substitute(&|n: &str| (n == v).then(|| at.clone()));
     let found = settled(&put(&open), params).filter(|e| super::measure::number(e, params).is_some_and(f64::is_finite));
@@ -344,7 +343,7 @@ pub(crate) fn value(e: &Expr, v: &str, at: &Expr, right: bool, params: &Params) 
     if super::measure::number(at, params).is_some() {
         return at_number(e, v, at, right, params).ok();
     }
-    let open = sided(e, v, right, params).ok()?;
+    let open = sided(e, v, right).ok()?;
     Some(open.substitute(&|n: &str| (n == v).then(|| at.clone())))
 }
 

@@ -24,6 +24,26 @@ check('ギリシャの名前と ∈', row(raw`(\cos\theta,\sin\theta)\ (\theta\i
 check('大きい方から', row(raw`(\cos t,\sin t)\ (\pi\ge t\ge0)`), { body: '(cost,sint)', ranges: { t: ['0', '\\pi'] }, written: { t: 't' } })
 check('端にスライダー', row(raw`(\cos t,a\sin t)\ (-a\le t\le a)`), { body: '(cost,asint)', ranges: { t: ['-a', 'a'] }, written: { t: 't' } })
 
+// 座標を媒介変数の式で書いた形（教科書の書き方）
+const circle = { body: '(cost,sint)', ranges: { t: ['0', '\\pi'] }, written: { t: 't' } }
+check('座標の組 = 式の組', row(raw`(x,y)=(\cos t,\sin t)\ (0\le t\le\pi)`), circle)
+check('\\left の座標の組', row(raw`\left(x,y\right)=\left(\cos t,\sin t\right)\quad\left(0\le t\le\pi\right)`), circle)
+check('座標ごとの式', row(raw`x=\cos t,\ y=\sin t\ (0\le t\le\pi)`), circle)
+check('波括弧で並べた式', row(raw`\begin{cases}x=\cos t\\y=\sin t\end{cases}\ (0\le t\le\pi)`), circle)
+check('θ で', row(raw`x=\cos\theta,\ y=\sin\theta\ (0\le\theta\le\pi)`), { ...circle, written: { t: '\\theta' } })
+check('順番が逆でも', row(raw`y=\sin t,\ x=\cos t\ (0\le t\le\pi)`), circle)
+check('空間の曲線', row(raw`(x,y,z)=(\cos t,\sin t,t)\ (0\le t\le\pi)`), { ...circle, body: '(cost,sint,t)' })
+check('曲面', row(raw`(x,y,z)=(u,v,uv)\ (0\le u,v\le1)`), { body: '(u,v,uv)', ranges: { u: ['0', '1'], v: ['0', '1'] }, written: { u: 'u', v: 'v' } })
+check('カンマの後の範囲', row(raw`x=\cos t,\ y=\sin t,\ 0\le t\le\pi`), circle)
+check('空きの後の範囲', row(raw`(x,y)=(\cos t,\sin t)\quad t\in[0,\pi]`), circle)
+check('組の後のカンマと範囲', row(raw`(\cos t,\sin t),\ 0\le t\le\pi`), circle)
+check('波括弧の後の範囲', row(raw`\begin{cases}x=\cos t\\y=\sin t\end{cases}\quad 0\le t\le\pi`), circle)
+check('カンマの範囲は、欄を変えると括弧の形に', withParamRanges(raw`x=\cos t,\ y=\sin t,\ 0\le t\le\pi`, { t: ['0', '1'] }), raw`x=\cos t,\ y=\sin t\left(0\le t\le 1\right)`)
+check('座標の範囲は、今までどおり', row(raw`(x,y),\ 0\le x\le1`), null)
+check('点と不等式は、今までどおり', row(raw`y=x,\ 0\le x\le1`), null)
+check('座標を使う連立は、今までどおり', row(raw`x=\cos t,\ y=x\ (0\le t\le\pi)`), null)
+check('場合分けは、今までどおり', row(raw`y=\begin{cases}x&x>0\\0&x\le0\end{cases}`), null)
+
 // 組に数を掛けた・足した式、複素数の式（#385 の 3）
 check('係数の付いた組', row(raw`2(\cos t,\sin t)\ (0\le t\le\pi)`), { body: '2(cost,sint)', ranges: { t: ['0', '\\pi'] }, written: { t: 't' } })
 check('中心と半径', row(raw`(1,2)+r\left(\cos\theta,\sin\theta\right)\ (0\le\theta\le\pi)`), { body: '(1,2)+r(cost,sint)', ranges: { t: ['0', '\\pi'] }, written: { t: '\\theta' } })
@@ -49,6 +69,7 @@ check('最大を変える', withParamRanges(raw`(\cos t,\sin t)\ (0\le t\le\pi)`
 check('\\left( は残す', withParamRanges(raw`\left(\cos t,\sin t\right)\ \left(0\le t\le\pi\right)`, { t: ['-1', raw`\pi`] }), raw`\left(\cos t,\sin t\right)\ \left(-1\le t\le \pi\right)`)
 check('並べた略から名前ごとへ', withParamRanges(raw`(s,t,st)\ (0\le s,t\le1)`, { u: ['0', '2'] }), raw`(s,t,st)\ (0\le s\le 2,\ 0\le t\le 1)`)
 check('同じ範囲なら並べた略', withParamRanges(raw`(s,t,st)\ (0\le s\le 2,\ 0\le t\le 1)`, { u: ['0', '1'] }), raw`(s,t,st)\ (0\le s,t\le 1)`)
+check('座標の組の行も書き直せる', withParamRanges(raw`(x,y)=(\cos t,\sin t)\ (0\le t\le\pi)`, { t: ['0', raw`2\pi`] }), raw`(x,y)=(\cos t,\sin t)\ (0\le t\le 2\pi)`)
 check('< は残す・名前は行の名前', withParamRanges(raw`(\cos\theta,\sin\theta)\ (0<\theta<\pi)`, { t: ['0', '1'] }), raw`(\cos\theta,\sin\theta)\ (0<\theta<1)`)
 check('書き直した行も同じに読める', row(withParamRanges(raw`(s,t,st)\ (0\le s,t\le1)`, { v: ['-1', '1'] })!), { body: '(u,v,uv)', ranges: { u: ['0', '1'], v: ['-1', '1'] }, written: { u: 's', v: 't' } })
 check('範囲の欄の行でなければ書き直さない', withParamRanges(raw`y=x^2\ (0\le x\le2)`, { t: ['0', '1'] }), null)

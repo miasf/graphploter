@@ -787,7 +787,7 @@ fn running(x: &mut Expander, args: &[Expr]) -> Option<Result<Expr, String>> {
 fn moved_ends(x: &mut Expander, m: &Measure, c: &Expr, ends: [&Expr; 2], open: [bool; 2]) -> Option<Expr> {
     let [super::mass::Part { kind: super::mass::Kind::Increment { f, weight: Expr::Num(1.0), .. }, scale, on: None, .. }] = m.parts.as_slice() else { return None };
     let c = x.scalar(c).ok().filter(|c| !uses_coords(c, 3))?;
-    let at = |right: bool, e: &Expr| crate::views::onesided::sided(f, "x", right, x.params).ok().map(|f| exprs::put(&f, "x", e));
+    let at = |right: bool, e: &Expr| crate::views::onesided::sided(f, "x", right).ok().map(|f| exprs::put(&f, "x", e));
     let size = exprs::sub(at(!open[1], ends[1])?, at(open[0], ends[0])?);
     let empty = exprs::sub(ends[1].clone(), ends[0].clone());
     let strict = f64::from(u8::from(open[0] || open[1]));

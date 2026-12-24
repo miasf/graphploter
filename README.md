@@ -165,6 +165,9 @@
   - 曲面の格子線は u, v に沿って引ける（範囲を何等分するかをスライダーで選ぶ）
   - 入力欄では成分を x =, y =, z =, w =, w₂ = … の縦に並べて編集できる（「1行で編集」で元に戻せる）。
     「＋ w₂ 成分を追加」で次の座標の成分を足せる（次元が足りなければ自動で増やす）
+  - 座標の等式でも書ける: $(x,y)=(\cos t,\sin t)$・$x=\cos t,\ y=\sin t$・$\begin{cases}x=\cos t\\y=\sin t\end{cases}$。後ろの範囲（$0\le t\le2\pi$。括弧・カンマ・空きのどれの後でも）は、行の範囲の欄に入る
+- ベクトルの等式: $\nabla f=(2xy,x^2,0)$・$\nabla\times(\nabla f)=0$・$\nabla(fg)=f\nabla g+g\nabla f$・$\nabla\times(\nabla\times F)=\nabla(\nabla\cdot F)-\Delta F$ は、成分ごとに式のまま確かめて真・偽を言う。
+  一部の点だけで成り立つ等式（$\nabla f=(1,1)$）は、成り立つ点を描く。∇・Δ・外積のある行では、名前だけの場 $f$・$F$ を $f(x,y,z)$ と読む
 - 数式の見た目のまま入力できる欄と、スマホ用の数式キーボード（括弧の自動補完、pi → π などの自動変換つき）
   - 関数名は、打つと立体の関数名になる（sin・floor・abs・erfc・max・besselJ など、計算エンジンの関数のほとんど。`autoNames.ts`）。
     長い名前を優先するので、sinc・sinh・loggamma も 1 つの名前になる。2 文字の名前（Ci・Si・li など）とギリシャ文字と同じ名前（beta・zeta・psi）は、

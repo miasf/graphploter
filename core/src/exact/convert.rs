@@ -1257,6 +1257,14 @@ impl<'a> Converter<'a> {
     fn vector_operator(&mut self, op: &str, arg: &Expr) -> Result<Term, Stop> {
         use super::diff::diff;
         const XYZ: [&str; 3] = ["x", "y", "z"];
+        // ∇f · ∇g は (∇f) · (∇g)
+        if op == "grad" {
+            if let Some((f, field, whole)) = crate::expand::gradient_factor(arg) {
+                if matches!(self.term(field)?, Term::Tuple(_)) && !matches!(self.term(f)?, Term::Tuple(_)) {
+                    return self.term(&whole);
+                }
+            }
+        }
         let v = self.term(arg)?;
         self.analytic = true;
         let sub = |a: Term, b: Term| add(vec![a, neg(b)]);
