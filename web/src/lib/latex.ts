@@ -483,6 +483,12 @@ function fractionDifferentials(toks: Token[]): Token[] {
           let r = at
           while (r > 0 && SPACES.has(num[r - 1])) r--
           const rest = num.slice(0, r)
+          // 分子が ∧ でつないだ形式 \frac{\bar\partial f\wedge dz}{z-a} なら、分母だけを前に出す（文書 39 の WF6）
+          if (rest.includes('\\wedge')) {
+            out.push(t, '{', '1', '}', '{', ...den, '}', '\\left', '(', ...num.slice(0, q), '\\right', ')')
+            k = denEnd
+            continue
+          }
           out.push(t, '{', ...(rest.length > 0 ? rest : ['1']), '}', '{', ...den, '}', '\\,', ...num.slice(at, q))
           k = denEnd
           continue
@@ -2930,9 +2936,10 @@ class Converter {
         this.out += ` @relbd(${v}) `
         return
       }
-      // 複素数の \partial_{\bar z}f（文書 41 の CG2）
-      if (v === 'conj(z)') {
-        this.out += ' @diff({bar_z}) '
+      // 複素数の \partial_{\bar z}f（文書 39 の WF6・文書 41 の CG2）
+      const bar = barredLetter(v)
+      if (bar) {
+        this.out += ` @diff(${bar}) `
         return
       }
       if (!/^([A-Za-z]\w*|\{\w+\})$/.test(v)) throw new LatexError('\\partial_ の下には、偏微分する変数を書いてください（例: \\partial_x f）')
@@ -2972,7 +2979,7 @@ class Converter {
       case 'cfrac': {
         const a = this.arg()
         const b = this.arg()
-        const d = this.measureDensity(a, b) ?? jacobian(a, b) ?? this.derivativeAt(a, b) ?? derivative(a, b)
+        const d = this.measureDensity(a, b) ?? jacobian(a, b) ?? this.derivativeAt(a, b) ?? barDerivative(a, b) ?? derivative(a, b)
         // 帯分数 2\frac{1}{3}（整数のすぐ後ろの、整数どうしの分数。D6）→ @mixed(2,1,3)。計算エンジンが 7/3 にして読み方の行を出す
         const whole = /(?:^|[^\w.^_)\]}'])(\d+)\s*$/.exec(this.out)
         if (d === null && whole && /^\d+$/.test(a) && /^\d+$/.test(b)) {
@@ -4511,6 +4518,31 @@ function derivative(a: string, b: string): string | null {
   if (order !== total) throw new LatexError('微分の分子と分母の階数をそろえてください')
   const ops = parts.map((m) => (m[3] && m[3] !== '1' ? `@diff(${m[2]},${m[3]}) ` : `@diff(${m[2]}) `)).join('')
   return ` ${ops}${num[3] ?? ''} `
+}
+
+/** \bar z・\bar z_1・\overline{z_1} を写した文なら、その文字の名前 `{bar_z}`・`{bar_z1}`（文書 39 の WF6） */
+function barredLetter(text: string): string | null {
+  const m = /^(?:conj\(([a-z]|\{zeta\})(?:_(\d+))?\)|\{bar_([a-z])(\d*)\})$/.exec(text.replace(/\s+/g, ''))
+  return m && `{bar_${(m[1] ?? m[3]).replace(/[{}]/g, '')}${m[2] ?? m[4] ?? ''}}`
+}
+
+/**
+ * 分母に \bar z のある微分 \frac{\partial f}{\partial\bar z}・\frac{\partial^2f}{\partial z\partial\bar z}（文書 39 の WF6）→ `(@diff(z) @diff({bar_z}) f)`。
+ * 分子に関数があれば括弧でくくる（後ろに続く因子まで微分しない）。\bar z が無ければ null（[`derivative`] が読む）
+ */
+function barDerivative(a: string, b: string): string | null {
+  const den = b.replace(/\s+/g, '')
+  if (!/∂(?:conj\(|\{bar_)/.test(den)) return null
+  const num = /^∂(?:\^\((\d+)\))?(.*)$/s.exec(a.trim())
+  const parts = [...den.matchAll(/∂(conj\([^()]*\)|\{bar_[a-z]\d*\}|[a-z](?:_\d+)?|\{zeta\}(?:_\d+)?)(?:\^\((\d+)\))?/g)]
+  if (!num || parts.map((m) => m[0]).join('') !== den) return null
+  const names = parts.map((m) => barredLetter(m[1]) ?? m[1])
+  if (names.some((v) => v.startsWith('conj'))) return null
+  const total = parts.reduce((s, m) => s + Number(m[2] ?? 1), 0)
+  if (Number(num[1] ?? 1) !== total) throw new LatexError('微分の分子と分母の階数をそろえてください')
+  const ops = parts.map((m, k) => `@diff(${names[k]}${m[2] && m[2] !== '1' ? `,${m[2]}` : ''}) `).join('')
+  const f = num[2].trim()
+  return f ? ` (${ops}${f}) ` : ` ${ops}`
 }
 
 /** 分子が、括弧でくくった式の微分 `∂(x^(2)y)`・`d(sin x)` なら、[全体, 記号, 階数, 式]（∂(x,y) はヤコビアン） */

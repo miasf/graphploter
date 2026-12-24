@@ -6,7 +6,7 @@
 use super::{Claim, Known, Row, Shaped};
 use crate::eval::Params;
 use crate::exact::latex::{to_engine, to_latex, Style};
-use crate::exact::term::Term;
+use crate::exact::term::{add, mul, Atom, Term};
 use crate::exact::vanish::{self, Zero};
 use crate::exact::{Outcome, Report};
 use crate::forms::{self, engine_text, Book, Coord, Form};
@@ -25,8 +25,11 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
     if line.trim_start().starts_with('g') && line.contains('⟦') && book.metric_row(line).is_some() {
         return Some(Claim::new("計量", line, &["g"]));
     }
-    let (name, _) = forms::definition(line, &book)?;
-    Some(Claim::new("微分形式", line, &[&name]))
+    if let Some((name, _)) = forms::definition(line, &book) {
+        return Some(Claim::new("微分形式", line, &[&name]));
+    }
+    // d g(x) = g′(x) dx・d z̄ = dx − i dy を、関数 g・conj の定義と読ませない
+    (line.trim_start().starts_with("d ") && book.equation(line).is_some()).then(|| Claim::new("微分形式の等式", line, &[&format!("#form {line}")]))
 }
 
 /// 項 1 つ: 座標の組と係数
@@ -41,7 +44,7 @@ fn simplified(book: &Book, f: &Form) -> Result<Vec<Item>, String> {
             return Err(format!("変数 '{v}' はここでは使えません（パラメータとして定義してください）"));
         }
         let (t, a) = book.term(text).map_err(|e| format!("係数 {text} を式のまま計算できません（{e}）"))?;
-        let t = Book::readable(&vanish::simple(&t, &a));
+        let t = Book::readable(&whole(book, &t, &a).unwrap_or_else(|| vanish::simple(&t, &a)));
         if !t.is_zero() {
             out.push((key.clone(), t));
         }
@@ -49,12 +52,23 @@ fn simplified(book: &Book, f: &Form) -> Result<Vec<Item>, String> {
     Ok(out)
 }
 
+/// 複素の係数を「実部 + i 虚部」に整理した式（実数の係数なら None）
+fn whole(book: &Book, t: &Term, a: &crate::exact::assume::Assumptions) -> Option<Term> {
+    let (re, im) = halves(book, t, a)?;
+    Some(add(vec![re, mul(vec![Term::Atom(Atom::I), im])]))
+}
+
+/// 複素の係数の実部と虚部（実数の係数なら None）
+fn halves(book: &Book, t: &Term, a: &crate::exact::assume::Assumptions) -> Option<(Term, Term)> {
+    (book.is_complex() || crate::exact::term::has_i(t)).then(|| book.real_and_imaginary(t, a))?
+}
+
 fn basis(key: &[Coord], wedge: &str) -> String {
-    key.iter().map(|k| format!("d{}", crate::expand::screen_name(&k.name()))).collect::<Vec<_>>().join(wedge)
+    key.iter().map(|k| format!("d{}", forms::bar_name(&k.name(), false).unwrap_or_else(|| crate::expand::screen_name(&k.name())))).collect::<Vec<_>>().join(wedge)
 }
 
 fn basis_latex(key: &[Coord], tensor: bool) -> String {
-    key.iter().map(|k| format!("d{}", crate::exact::boolean::name_latex(&k.name()))).collect::<Vec<_>>().join(if tensor { r"\otimes " } else { r"\wedge " })
+    key.iter().map(|k| format!("d{}", forms::bar_name(&k.name(), true).unwrap_or_else(|| crate::exact::boolean::name_latex(&k.name())))).collect::<Vec<_>>().join(if tensor { r"\otimes " } else { r"\wedge " })
 }
 
 /// 項の並び。`coef` は係数の文（頭の − はそのまま符号に）、`gap` は係数と dx の間
@@ -89,7 +103,7 @@ fn coefficient(t: &Term) -> String {
     crate::exact::solve::collect_syms(t, &mut vars);
     let mut t = t.clone();
     for v in vars {
-        let shown = crate::exact::boolean::name_latex(&v);
+        let shown = forms::bar_name(&v, true).unwrap_or_else(|| crate::exact::boolean::name_latex(&v));
         if let Some(renamed) = Some(&shown).filter(|s| **s != v).and_then(|s| {
             // x_{2} は、指数を付けても括弧が要らない
             let bare = s.split_once("_{").is_some_and(|(h, d)| h.chars().count() == 1 && d.trim_end_matches('}').bytes().all(|b| b.is_ascii_digit()));
@@ -144,6 +158,12 @@ pub(super) fn words(latex: &str) -> String {
             match name {
                 "left" | "right" | "," | ";" | "!" => {}
                 "cdot" => out.push('·'),
+                "bar" => {
+                    let (a, after) = group(rest);
+                    out.push_str(&format!("{}\u{304}", words(a)));
+                    s = after;
+                    continue;
+                }
                 "pi" => out.push('π'),
                 name => {
                     let name = crate::expand::screen_name(name);
@@ -188,9 +208,34 @@ fn lettered(t: &Term) -> Term {
     let mut vars = Vec::new();
     crate::exact::solve::collect_syms(t, &mut vars);
     vars.into_iter().fold(t.clone(), |t, v| match crate::expand::screen_name(&v) {
-        s if s != v && s.contains('_') => crate::exact::diff::subst_checked(&t, &v, &Term::Sym(s)).unwrap_or(t),
+        s if s != v && (s.contains('_') || matches!(v.as_str(), "zeta" | "xi" | "eta")) => crate::exact::diff::subst_checked(&t, &v, &Term::Sym(s)).unwrap_or(t),
         _ => t,
     })
+}
+
+/// 項の並びの文。0 次の値 1 つなら、括弧でくくらない
+fn value_text(terms: &[Item]) -> String {
+    match terms {
+        [(key, t)] if key.is_empty() => crate::exact::plain::text(&lettered(t)).unwrap_or_else(|| words(&coefficient(t))),
+        _ => plain(terms, false),
+    }
+}
+
+/// dz・dz̄ の答えに、dx・dy の答えも並べる長さの上限（字の数）
+const LONG_BASIS: usize = 90;
+
+/// 複素の形式の種類の文「複素の 2 次の微分形式（(1, 1) 形式）dz∧dz̄ = −2i dx∧dy」
+fn complex_kind(f: &Form, z: &[Item], xy: &[Item]) -> String {
+    let z: Vec<Item> = z.iter().map(|(k, t)| (k.clone(), Book::readable(t))).collect();
+    let (a, b) = (value_text(&z), value_text(xy));
+    let both = if a == b || b.chars().count() > LONG_BASIS { a } else { format!("{a} = {b}") };
+    let bars = |k: &[Coord]| k.iter().filter(|c| forms::bar_name(&c.name(), false).is_some()).count();
+    let types: Vec<(usize, usize)> = z.iter().map(|(k, _)| (k.len() - bars(k), bars(k))).collect();
+    match types.first() {
+        _ if f.degree == 0 => format!("複素数の値の関数 {both}"),
+        Some(t) if types.iter().all(|u| u == t) => format!("複素の {} 次の微分形式（({}, {}) 形式）{both}", f.degree, t.0, t.1),
+        _ => format!("複素の {} 次の微分形式 {both}", f.degree),
+    }
 }
 
 fn sign(tensor: bool) -> &'static str {
@@ -240,12 +285,26 @@ pub(crate) fn report(source: &str, params: &Params) -> Option<Report> {
     if book.fields(source).is_some() || book.equation(source).is_some() {
         return Some(Report::new(Outcome::NotFound("真偽は式の下に書きました".into())));
     }
-    let text = forms::definition(source, &book).map_or(source, |d| d.1);
-    let terms = match book.read(text).and_then(|f| Ok((simplified(&book, &f)?, f.tensor))) {
+    let value = book.wirtinger_row(source);
+    if value.as_ref().is_some_and(|v| v.1.is_some()) {
+        return Some(Report::new(Outcome::NotFound("真偽は式の下に書きました".into())));
+    }
+    let text = value.map(|v| v.0).unwrap_or_else(|| forms::definition(source, &book).map_or(source, |d| d.1).to_string());
+    let terms = match book.read(&text).and_then(|f| Ok((simplified(&book, &f)?, f.tensor, book.in_z(&f)))) {
         Ok(t) => t,
         Err(e) => return Some(Report::new(Outcome::NotFound(e))),
     };
-    Some(found(latex(&terms.0, terms.1), "微分形式: dx∧dx = 0・dy∧dx = −dx∧dy と、係数の偏微分"))
+    let shown = latex(&terms.0, terms.1);
+    // 複素の形式は、dz・dz̄ でも dx・dy でも
+    let one = |v: &[Item], text: String| if let [(k, t)] = v { if k.is_empty() { coefficient(t) } else { text } } else { text };
+    let shown = match terms.2.map(|z| z.into_iter().map(|(k, t)| (k, Book::readable(&t))).collect::<Vec<Item>>()).map(|z| one(&z, latex(&z, false))) {
+        Some(z) => {
+            let xy = one(&terms.0, shown);
+            if z == xy || value_text(&terms.0).chars().count() > LONG_BASIS { z } else { format!("{z}={xy}") }
+        }
+        None => shown,
+    };
+    Some(found(shown, "微分形式: dx∧dx = 0・dy∧dx = −dx∧dy と、係数の偏微分"))
 }
 
 fn found(shown: String, rule: &'static str) -> Report {
@@ -289,8 +348,11 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         return compare(&book, a.as_form(), b.as_form(), row.params, true).map(|k| Shaped::Scene(Scene::new(told(k))));
     }
     if let Some((l, r)) = book.equation(row.source) {
-        let (a, b) = (book.read(&l)?, book.read(&r)?);
-        return compare(&book, a, b, row.params, false).map(|k| Shaped::Scene(Scene::new(told(k))));
+        let said = compare(&book, book.read(&l)?, book.read(&r)?, row.params, false)?;
+        if let Some(why) = book.reading() {
+            crate::expand::add_note(&why);
+        }
+        return Ok(Shaped::Scene(Scene::new(told(said))));
     }
     if let Some(f) = book.field(row.source) {
         return field(&book, &f, &told);
@@ -298,10 +360,28 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     if let Some(e) = book.fault().filter(|_| row.source.contains('♯') && !row.source.contains('=')) {
         return Err(e);
     }
-    let text = forms::definition(row.source, &book).map_or(row.source, |d| d.1);
-    let f = book.read(text)?;
+    let value = book.wirtinger_row(row.source);
+    if let Some((l, Some(r))) = &value {
+        let said = compare(&book, book.read(l)?, book.read(r)?, row.params, false)?;
+        if let Some(why) = book.reading() {
+            crate::expand::add_note(&why);
+        }
+        return Ok(Shaped::Scene(Scene::new(said)));
+    }
+    let text = value.map(|v| v.0).unwrap_or_else(|| forms::definition(row.source, &book).map_or(row.source, |d| d.1).to_string());
+    let f = book.read(&text)?;
     let terms = simplified(&book, &f)?;
-    let kind = told(described(&f, &terms));
+    let kind = told(match book.in_z(&f) {
+        Some(z) => complex_kind(&f, &z, &terms),
+        None => described(&f, &terms),
+    });
+    let read_as = || {
+        if let Some(why) = book.reading() {
+            crate::expand::add_note(&why);
+        }
+    };
+    // 複素の係数の図は、実部（0 なら虚部）
+    let (terms, part) = drawn(&book, &f, terms);
     let key = |axes: &[usize]| axes.iter().map(|k| Coord::named(["x", "y", "z"][*k])).collect::<Vec<_>>();
     let space = terms.iter().any(|(k, _)| k.contains(&key(&[2])[0])) || terms.iter().any(|(_, t)| crate::exact::solve::contains(t, "z"));
     let known = |t: &Term| {
@@ -311,38 +391,46 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     };
     let drawable = !terms.is_empty() && !f.tensor && terms.iter().all(|(k, t)| k.len() == f.degree && k.iter().all(|k| k.axis().is_some()) && known(t));
     if !drawable {
+        read_as();
         return Ok(Shaped::Scene(Scene::new(kind)));
     }
     let get = |axes: &[usize], sign: &str| terms.iter().find(|t| t.0 == key(axes)).map_or("0".to_string(), |t| format!("{sign}({})", engine_text(&t.1).unwrap_or_else(|| to_engine(&t.1))));
     let moves = terms.iter().any(|(_, t)| ["x", "y", "z"].iter().any(|v| crate::exact::solve::contains(t, v)));
-    let note = |what: &str| crate::expand::add_note(&format!("{kind}。{what}"));
+    let note = |what: &str| {
+        crate::expand::add_note(&format!("{kind}。{what}"));
+        read_as();
+    };
     Ok(match (f.degree, space) {
         (1, _) if !moves => {
             let mut s = constant(row, [get(&[0], ""), get(&[1], ""), get(&[2], "")])?;
-            s.kind = format!("{kind}（矢印は係数）");
+            s.kind = format!("{kind}（矢印は{part}係数）");
+            read_as();
             Shaped::Scene(s)
         }
         (1, false) => {
-            note("矢印は係数 (P, Q)");
+            note(&format!("矢印は{part}係数 (P, Q)"));
             Shaped::Rewrite(format!("({},{})", get(&[0], ""), get(&[1], "")))
         }
         (1, true) => {
-            note("矢印は係数 (P, Q, R)");
+            note(&format!("矢印は{part}係数 (P, Q, R)"));
             Shaped::Rewrite(format!("({},{},{})", get(&[0], ""), get(&[1], ""), get(&[2], "")))
         }
         (0, _) if moves => {
-            note("図は、この関数の値");
+            note(&if part.is_empty() { "図は、この関数の値".to_string() } else { format!("図は、この関数の{}", part.trim_end_matches('の')) });
             Shaped::Rewrite(format!("{}={}", if space { "w" } else { "z" }, get(&[], "")))
         }
         (2, true) if moves => {
-            note("矢印は係数 (P, Q, R)（P dy∧dz + Q dz∧dx + R dx∧dy）");
+            note(&format!("矢印は{part}係数 (P, Q, R)（P dy∧dz + Q dz∧dx + R dx∧dy）"));
             Shaped::Rewrite(format!("({},{},{})", get(&[1, 2], ""), get(&[0, 2], "-"), get(&[0, 1], "")))
         }
         (2, false) if moves => {
-            note("図は dx∧dy の係数の値");
+            note(&if part.is_empty() { "図は dx∧dy の係数の値".to_string() } else { format!("図は dx∧dy の係数の{}", part.trim_end_matches('の')) });
             Shaped::Rewrite(format!("z={}", get(&[0, 1], "")))
         }
-        _ => Shaped::Scene(Scene::new(kind)),
+        _ => {
+            read_as();
+            Shaped::Scene(Scene::new(kind))
+        }
     })
 }
 
@@ -363,6 +451,24 @@ fn field(book: &Book, f: &forms::Field, told: &dyn Fn(String) -> String) -> Resu
     }
     let names: Vec<String> = f.names.iter().map(|c| crate::expand::screen_name(&c.name())).collect();
     Ok(Shaped::Scene(Scene::new(format!("ベクトル場 {kind}（成分は ∂/∂{} の順）", names.join(", ∂/∂")))))
+}
+
+/// 描く係数: 複素の係数があれば、実部（全部 0 なら虚部）の項と、その名前
+fn drawn(book: &Book, f: &Form, terms: Vec<Item>) -> (Vec<Item>, &'static str) {
+    if !terms.iter().any(|(_, t)| crate::exact::term::has_i(t)) {
+        return (terms, "");
+    }
+    let mut parts = (Vec::new(), Vec::new());
+    for (key, text) in &f.terms {
+        let Some((re, im)) = book.term(text).ok().and_then(|(t, a)| book.real_and_imaginary(&t, &a)) else { return (Vec::new(), "") };
+        if !re.is_zero() {
+            parts.0.push((key.clone(), re));
+        }
+        if !im.is_zero() {
+            parts.1.push((key.clone(), im));
+        }
+    }
+    if parts.0.is_empty() { (parts.1, "虚部の") } else { (parts.0, "実部の") }
 }
 
 /// 面積・体積の要素と形式を等号で結んだ行 $dV=dx\wedge dy\wedge dz$ の説明（真偽でなく、向きの話。文書 39 の D2）
@@ -410,7 +516,7 @@ fn constant(row: &Row, coef: [String; 3]) -> Result<Scene, String> {
 
 /// 等式の行の答え。係数の差が全部、式のまま 0 になるときだけ真
 fn compare(book: &Book, a: Form, b: Form, params: &Params, vector: bool) -> Result<String, String> {
-    let empty = |f: &Form| f.terms.values().map(|c| book.term(c).map(|(t, a)| vanish::simple(&t, &a).is_zero())).collect::<Result<Vec<_>, _>>().map(|v| v.iter().all(|z| *z));
+    let empty = |f: &Form| f.terms.values().map(|c| book.term(c).map(|(t, a)| whole(book, &t, &a).unwrap_or_else(|| vanish::simple(&t, &a)).is_zero())).collect::<Result<Vec<_>, _>>().map(|v| v.iter().all(|z| *z));
     if a.degree != b.degree && !a.mixed && !b.mixed && !empty(&a)? && !empty(&b)? {
         return Ok(format!("成り立たない（偽）。左は {} 次、右は {} 次の形式です", a.degree, b.degree));
     }
@@ -436,6 +542,8 @@ fn compare(book: &Book, a: Form, b: Form, params: &Params, vector: bool) -> Resu
                 continue;
             }
         };
+        let split = halves(book, &t, &assume);
+        let t = whole(book, &t, &assume).unwrap_or(t);
         if !general.is_empty() && !vanish::simple(&t, &assume).is_zero() {
             let Some((functions, gap)) = book.counterexample(&vanish::simple(&t, &assume)) else {
                 unknown = true;
@@ -445,12 +553,22 @@ fn compare(book: &Book, a: Form, b: Form, params: &Params, vector: bool) -> Resu
             let gap = crate::exact::plain::text(&gap).unwrap_or_else(|| words(&coefficient(&gap)));
             return Ok(format!("一般には成り立たない。反例: {functions} なら、{what}の差（左 − 右）が {gap}"));
         }
-        match vanish::decide(&t, &assume, &[], params) {
+        // 複素の係数は、実部と虚部のどちらも 0 のときだけ 0
+        let (answer, half) = match split {
+            None => (vanish::decide(&t, &assume, &[], params), ""),
+            Some((re, im)) => match (vanish::decide(&re, &assume, &[], params), vanish::decide(&im, &assume, &[], params)) {
+                (Zero::Always(a), Zero::Always(b)) => (Zero::Always(a || b), ""),
+                (n @ Zero::Never(..), _) => (n, "の実部"),
+                (_, n @ Zero::Never(..)) => (n, "の虚部"),
+                _ => (Zero::Unknown, ""),
+            },
+        };
+        match answer {
             Zero::Always(at) => now |= at,
             Zero::Never(p, v) => {
                 let at = if p.is_empty() { String::new() } else { format!("{} で、", vanish::point_text(&p)) };
                 let what = part(key);
-                return Ok(format!("成り立たない（偽）。{at}{what}の差（左 − 右）が {}", crate::critical::num_text(v)));
+                return Ok(format!("成り立たない（偽）。{at}{what}の差（左 − 右）{half}が {}", crate::critical::num_text(v)));
             }
             Zero::Unknown => unknown = true,
         }
@@ -474,7 +592,7 @@ fn compare(book: &Book, a: Form, b: Form, params: &Params, vector: bool) -> Resu
 
 /// 係数が割っている式（座標の入ったもの。0 になる所では、形式が決まらない）
 fn excluded(book: &Book, forms: [&Form; 2]) -> Vec<String> {
-    forms.iter().flat_map(|f| f.terms.values()).filter_map(|c| book.term(c).ok()).for_each(|(t, _)| book.note_poles(&t));
+    forms.iter().flat_map(|f| f.terms.values()).filter_map(|c| book.term(c).ok()).for_each(|(t, a)| book.note_poles(&whole(book, &t, &a).unwrap_or(t)));
     // 0 にならないと分かる式（スライダーだけの式・正の数）は書かない
     let found = book.divisors();
     let moves = |t: &Term| {

@@ -86,6 +86,23 @@ for (const [latex, want] of [
   [R`ds^2=dr^2+r^2d\theta^2`, 'ds^(2)=dr^(2)+r^(2)dtheta^(2)'],
   [R`\int_C\star X^\flat`, IN('x,y', 'C', '⋆X^(♭)')],
   [R`\int_C\star\omega`, IN('x,y', 'C', '⋆{omega}')],
+  // 複素の形式（文書 39 の WF6）。z̄ は conj(z)・{bar_z1}、∂̄ は @cl(∂)。計算は core/tests/complex_forms.rs
+  [R`dz\wedge d\bar z=-2i\,dx\wedge dy`, 'dz∧dconj(z)=-2idx∧dy'],
+  [R`\bar{\partial}f=\frac{\partial f}{\partial\bar{z}}\,d\bar{z}`, '@cl(∂)f=(@diff({bar_z})f)dconj(z)'],
+  [R`\overline\partial f=0`, '@cl(∂)f=0'],
+  [R`\partial\bar\partial f=-\bar\partial\partial f`, '∂@cl(∂)f=-@cl(∂)∂f'],
+  [R`\frac{\partial f}{\partial z}dz`, '@diff(z)fdz'],
+  [R`\frac{\partial}{\partial\bar z}(z\bar z)`, '@diff({bar_z})(zconj(z))'],
+  [R`\frac{\partial^2f}{\partial z\partial\bar z}`, '(@diff(z)@diff({bar_z})f)'],
+  [R`\frac{\partial^2f}{\partial\bar z^2}`, '(@diff({bar_z},2)f)'],
+  [R`\frac{\partial f}{\partial\bar z_1}`, '(@diff({bar_z1})f)'],
+  [R`\frac{\partial f}{\partial\overline{z_2}}`, '(@diff({bar_z2})f)'],
+  [R`\partial_{\bar z}f`, '@diff({bar_z})f'],
+  [R`\partial_xf`, '@diff(x)f'],
+  [R`\frac{\partial f}{\partial x}`, '@diff(x)f'],
+  [R`\partial D`, '∂D'],
+  [R`\oint_{\partial D}\bar z\,dz=\int_Dd\bar z\wedge dz`, '@intset((x,y),(x,y)∈∂(D);{d_z})(conj(z))=@intset((x,y),(x,y)∈D;{form})(dconj(z)∧dz)'],
+  [R`\int_D\frac{\bar\partial f\wedge dz}{z-a}`, IN('x,y', 'D', '((1)/(z-a))(@cl(∂)f∧dz)')],
   // 今までの読み
   [R`\mathcal{L}[t]`, '@laplace(t)(t)'],
   [R`\delta_{ij}`, '@cdiff(ij)'],
@@ -120,6 +137,9 @@ for (const [latex, name] of [
   [R`Z=[X,Y]`, 'Z'],
   [R`h=\mathcal L_Xf`, 'h'],
   [R`\star dx=dy`, null],
+  [R`\omega=\bar z\,dz`, 'omega'],
+  [R`d\bar z=dx-i\,dy`, null],
+  [R`\bar\partial f=0`, null],
 ] as [string, string | null][]) {
   const got = viewDefinitionName(latexToText(latex))
   if (got !== name) failures.push(`${latex} の名前\n    結果: ${got}\n    期待: ${name}`)

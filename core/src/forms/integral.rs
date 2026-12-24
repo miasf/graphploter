@@ -94,10 +94,17 @@ impl Book<'_> {
     }
 
     fn integral(&self, head: &str, body: &str) -> Result<Option<String>, String> {
+        // 複素の形式（[`super::complex`]）: z で書いた範囲と、平面の範囲の上の f dz
+        if let Some((head, body)) = self.planar(head, body)? {
+            return self.integral(&head, &body);
+        }
         let Some((region, marks)) = head.rsplit_once(';') else { return Ok(None) };
         let marks: Vec<&str> = marks.split(',').map(str::trim).collect();
         let rev = marks.contains(&"{rev}");
-        let range = self.range(region, 0);
+        let range = self.range(region, 0).map(|r| match r.comps.as_deref() {
+            Some([c]) if r.path => self.two_parts(c).map_or(r.clone(), |(x, y)| Range { n: 2, comps: Some(vec![x, y]), ..r.clone() }),
+            _ => r,
+        });
         let mut density = false;
         let form = if marks.contains(&"{form}") {
             if let Some((c, f)) = self.unsigned(body)? {
@@ -157,6 +164,10 @@ impl Book<'_> {
             if !(form.terms.is_empty() && form.degree > 0) {
                 return Err(format!("範囲は {k} 次元なので、{k} 次の形式を積分します（中身は {} 次の形式です）", form.degree));
             }
+        }
+        // 複素の係数は、実部と虚部を別々に積分する
+        if let Some(halves) = self.halves(&form)?.filter(|_| !density) {
+            return self.by_halves(region, halves, |head, body| self.integral(head, body), rev).map(Some);
         }
         let axes = |n: usize| self.used(&form).iter().all(|c| c.axis().is_some_and(|a| a < n));
         match &range {
@@ -412,6 +423,8 @@ impl Book<'_> {
 
     /// 向きの無い密度 `f |ω|`: 掛ける数の文と、絶対値の中の形式
     fn unsigned(&self, body: &str) -> Result<Option<(String, Form)>, String> {
+        let open = self.opened(body);
+        let body = open.as_deref().unwrap_or(body);
         let Some(t) = Text::read(body).filter(|t| t.toks.iter().any(|t| t.tok == Tok::Func(crate::functions::Func::Abs))) else { return Ok(None) };
         let n = t.toks.len();
         if t.signs(0, n).iter().any(|k| *k > 0) {
@@ -582,7 +595,7 @@ fn split_member(cond: &str) -> Option<(String, String)> {
 }
 
 /// 「かつ」で並べた条件
-fn conjuncts(cond: &str) -> Vec<String> {
+pub(super) fn conjuncts(cond: &str) -> Vec<String> {
     match crate::views::split_outside(bare(cond), '∧') {
         Some(v) if v.len() > 1 => v.iter().flat_map(|c| conjuncts(&c.text)).collect(),
         _ => vec![bare(cond).to_string()],

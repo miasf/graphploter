@@ -62,6 +62,15 @@ fn shown(rows: &[&str]) -> String {
     value_with(rows, &[]).1
 }
 
+/// 引数を書かない関数でできた名前 g=u+v も、座標で動く（前は dg=0 が真になっていた）
+#[test]
+fn a_sum_of_named_functions_moves() {
+    let rows = |last: &'static str| ["u(x,y)=x^2", "v(x,y)=x y", "g=u+v", last];
+    decided(&[(&rows("d g=(2x+y) dx+x dy"), true), (&rows("d g=(2x+y) dx-x dy"), false), (&rows("d(d g)=0"), true), (&rows("d(g)=0"), false)]);
+    // 自分自身を使う行は断る
+    assert!(error(&["u(x,y)=x^2", "g=g+u", "d g=0"]).contains("自身を使っています"));
+}
+
 // ---- WF0 座標 ----
 
 #[test]
