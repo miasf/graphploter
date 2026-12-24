@@ -3,7 +3,7 @@
 //! 図は係数を今までの道で描く: 平面の 1 次は矢印の場 $(P,Q)$、空間の 1 次・2 次は $(P,Q,R)$、平面の 2 次 $f\,dx\wedge dy$ は値 $f$。
 //! 係数が全部数の 1 次の形式だけは、点の行に見えないように、ここで同じ矢印を並べる。
 
-use super::{Claim, Known, Row, Shaped};
+use super::{form_pictures, Claim, Known, Row, Shaped};
 use crate::eval::Params;
 use crate::exact::latex::{to_engine, to_latex, Style};
 use crate::exact::term::{add, mul, Atom, Term};
@@ -344,11 +344,19 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     }
     // ストークスの等式と、鎖の等式 ∂∂M = 0（文書 39 の WF3）
     if let Some(a) = forms::chain_row(row.source, &lines, row.params)? {
-        return Ok(Shaped::Scene(Scene { notes: a.notes, ..Scene::new(a.kind) }));
+        let mut out = Scene { notes: a.notes, ..Scene::new(a.kind) };
+        if let Some(d) = &a.picture {
+            form_pictures::edges(row, d, &mut out);
+        }
+        return Ok(Shaped::Scene(out));
     }
     if let Some(kind) = Book::new(lines.clone(), row.params).chain_kind(row.source) {
         forms::note_names(row.source, &lines, row.params);
-        return Ok(Shaped::Scene(Scene::new(kind)));
+        let mut out = Scene::new(kind);
+        if let Some(d) = Book::new(lines.clone(), row.params).chain_picture(row.source) {
+            form_pictures::chain(row, &d, &mut out);
+        }
+        return Ok(Shaped::Scene(out));
     }
     if !forms::owns(row.source, &lines, row.params) {
         return Ok(Shaped::No);
@@ -365,7 +373,9 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         let (root, assumed) = book.root_of(&m);
         let root = written(&[(Vec::new(), root.clone())], |_| String::new());
         let given = if assumed.is_empty() { String::new() } else { format!("。{} の所で", assumed.join("・")) };
-        return Ok(Shaped::Scene(Scene::new(format!("計量 {}（座標の順: {}。√|det g| = {root}{given}）", m.text(), m.order()))));
+        let mut out = Scene::new(format!("計量 {}（座標の順: {}。√|det g| = {root}{given}）", m.text(), m.order()));
+        form_pictures::metric(row, &book, &m.names, &m.rows, &mut out)?;
+        return Ok(Shaped::Scene(out));
     }
     // α∧dα の行: α = 0 の平面に接する曲面があるか（文書 39 の WF7）
     if let Some(told) = book.tangent_surface(row.source, row.params) {
@@ -417,6 +427,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         }
     };
     // 複素の係数の図は、実部（0 なら虚部）
+    let real = !book.is_complex() && !terms.iter().any(|(_, t)| crate::exact::term::has_i(t));
     let (terms, part) = drawn(&book, &f, terms);
     let key = |axes: &[usize]| axes.iter().map(|k| Coord::named(["x", "y", "z"][*k])).collect::<Vec<_>>();
     let space = terms.iter().any(|(k, _)| k.contains(&key(&[2])[0])) || terms.iter().any(|(_, t)| crate::exact::solve::contains(t, "z"));
@@ -426,12 +437,24 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         vars.iter().all(|v| row.params.contains_key(v) || matches!(v.as_str(), "x" | "y" | "z"))
     };
     let drawable = !terms.is_empty() && !f.tensor && terms.iter().all(|(k, t)| k.len() == f.degree && k.iter().all(|k| k.axis().is_some()) && known(t));
+    // 平行線の束・平行四辺形・引き戻しの格子（文書 39 の WF5）。`plain` は、⚙ に渡す見せ方の並びだけを持つ
+    let moves = terms.iter().any(|(_, t)| ["x", "y", "z"].iter().any(|v| crate::exact::solve::contains(t, v)));
+    let mut plain = Scene::new(kind.clone());
+    if real && !terms.is_empty() && form_pictures::form(row, &book, &text, &f, drawable && (f.degree == 1 || moves), &mut plain)? {
+        read_as();
+        return Ok(Shaped::Scene(plain));
+    }
+    // 計量 g = dx²+4dy² の行: 長さ 1 の輪
+    if f.tensor && f.degree == 2 {
+        if let Some(m) = forms::definition(row.source, &book).and_then(|d| book.named_metric(&d.0)) {
+            form_pictures::metric(row, &book, &m.names, &m.rows, &mut plain)?;
+        }
+    }
     if !drawable {
         read_as();
-        return Ok(Shaped::Scene(Scene::new(kind)));
+        return Ok(Shaped::Scene(plain));
     }
     let get = |axes: &[usize], sign: &str| terms.iter().find(|t| t.0 == key(axes)).map_or("0".to_string(), |t| format!("{sign}({})", engine_text(&t.1).unwrap_or_else(|| to_engine(&t.1))));
-    let moves = terms.iter().any(|(_, t)| ["x", "y", "z"].iter().any(|v| crate::exact::solve::contains(t, v)));
     let note = |what: &str| {
         crate::expand::add_note(&format!("{kind}。{what}"));
         read_as();
@@ -440,16 +463,17 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         (1, _) if !moves => {
             let mut s = constant(row, [get(&[0], ""), get(&[1], ""), get(&[2], "")])?;
             s.kind = format!("{kind}（矢印は{part}係数）");
+            s.knobs = plain.knobs;
             read_as();
             Shaped::Scene(s)
         }
         (1, false) => {
             note(&format!("矢印は{part}係数 (P, Q)"));
-            Shaped::Rewrite(format!("({},{})", get(&[0], ""), get(&[1], "")))
+            Shaped::Recast(format!("({},{})", get(&[0], ""), get(&[1], "")), knobs(plain))
         }
         (1, true) => {
             note(&format!("矢印は{part}係数 (P, Q, R)"));
-            Shaped::Rewrite(format!("({},{},{})", get(&[0], ""), get(&[1], ""), get(&[2], "")))
+            Shaped::Recast(format!("({},{},{})", get(&[0], ""), get(&[1], ""), get(&[2], "")), knobs(plain))
         }
         (0, _) if moves => {
             note(&if part.is_empty() { "図は、この関数の値".to_string() } else { format!("図は、この関数の{}", part.trim_end_matches('の')) });
@@ -457,17 +481,22 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         }
         (2, true) if moves => {
             note(&format!("矢印は{part}係数 (P, Q, R)（P dy∧dz + Q dz∧dx + R dx∧dy）"));
-            Shaped::Rewrite(format!("({},{},{})", get(&[1, 2], ""), get(&[0, 2], "-"), get(&[0, 1], "")))
+            Shaped::Recast(format!("({},{},{})", get(&[1, 2], ""), get(&[0, 2], "-"), get(&[0, 1], "")), knobs(plain))
         }
         (2, false) if moves => {
             note(&if part.is_empty() { "図は dx∧dy の係数の値".to_string() } else { format!("図は dx∧dy の係数の{}", part.trim_end_matches('の')) });
-            Shaped::Rewrite(format!("z={}", get(&[0, 1], "")))
+            Shaped::Recast(format!("z={}", get(&[0, 1], "")), knobs(plain))
         }
         _ => {
             read_as();
-            Shaped::Scene(Scene::new(kind))
+            Shaped::Scene(plain)
         }
     })
+}
+
+/// 今までの道で描く行に重ねる、⚙ の見せ方の並びだけの絵
+fn knobs(s: Scene) -> Scene {
+    Scene { knobs: s.knobs, ..Default::default() }
 }
 
 /// ベクトル場の行 $[X,Y]$・$(df)^\sharp$: 座標が x, y, z なら矢印の場、ほかの座標なら成分だけ

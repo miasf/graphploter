@@ -1295,6 +1295,11 @@
         const to = slideValue(w, h.at, p)
         if (slider && sliderValue(to, slider.slider) !== slider.param!.re) setParam(slider, to, 0)
       }
+      // 形式に入れたベクトルの成分（文書 39 の WF5）: 矢先の動いた分を、行の中の数に足す
+      else if ('slide' in w && w.slide.startsWith('number:')) {
+        const to = Number(fieldText(slideValue(w, h.at, p), Math.abs(w.range[1] - w.range[0])))
+        latex = rewriteNumber(latex, Number(w.slide.slice(7)), to) ?? latex
+      }
       // 曲面の上の点（文書 30 の DF6）: 点の動いた分を、媒介変数の値に直す
       else if ('slide' in w) patch[w.slide] = Number(fieldText(slideValue(w, h.at, p), Math.abs(w.range[1] - w.range[0])))
       else if ('param' in w) {

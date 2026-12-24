@@ -20,6 +20,9 @@ const plate = (c: number) => ({
   options: { color: GRAY, opacity: 0.45 },
 })
 
+/** 図を、ほかの行の式で描いてあるサンプルの行（文書 39 の WF5 の図を重ねない） */
+const DRAWN = { view: { formpic: 'none' } }
+
 export const SAMPLES: ViewSamples = {
   積分定理: [
     {
@@ -58,7 +61,7 @@ export const SAMPLES: ViewSamples = {
           options: hidden,
         },
         { latex: R`F^{\ast}\left(dx\wedge dy\right)=dx\wedge dy` },
-        { latex: R`F^{\ast}\left(dx\wedge dy\right)` },
+        { latex: R`F^{\ast}\left(dx\wedge dy\right)`, options: DRAWN },
         { latex: R`\left(u,v\right)\left\{0.6\le u\le2,-0.5\le v\le0.5\right\}`, options: { color: BLUE, opacity: 0.35 } },
         { latex: R`\left(e^{-ks}\left(u\cos\left(s\left(u^2+v^2\right)\right)-v\sin\left(s\left(u^2+v^2\right)\right)\right),e^{-ks}\left(u\sin\left(s\left(u^2+v^2\right)\right)+v\cos\left(s\left(u^2+v^2\right)\right)\right)\right)\left\{0.6\le u\le2,-0.5\le v\le0.5\right\}`, options: { color: RED, opacity: 0.6 } },
       ],

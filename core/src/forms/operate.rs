@@ -40,6 +40,13 @@ pub(super) struct Application {
     pub end: usize,
 }
 
+impl Application {
+    /// 書いてある点
+    pub(super) fn place(&self) -> Option<&Vector> {
+        self.point.as_ref()
+    }
+}
+
 /// 形式の左に書く演算
 pub(super) enum Operator {
     Pull(Map),

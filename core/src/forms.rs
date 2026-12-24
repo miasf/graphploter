@@ -5,6 +5,7 @@
 //! - [`algebra`]: 座標の並びと、∧・⊗・挿入・値の計算。[`read`]: 式の読み。[`operate`]: 点での値 $\omega_p(v)$・引き戻し $F^*$・$\iota_X$。
 //!   [`lie`]: リー微分と交換子。[`metric`]: 計量・星・♭・♯・余微分。
 //!   [`matrix`]: 成分が形式の行列。[`integral`]: 積分（範囲 × 形式か密度）。[`chains`]・[`shapes`]・[`stokes`]: 鎖と境界、ストークスの等式の行。[`index`]: 上の添字と ⋯。[`unknown`]: 決めていない係数の関数。
+//!   [`picture`]: 図に渡す値（文書 39 の WF5）。
 //!   [`complex`]: 複素の形式 $dz,d\bar z$ と $\partial,\bar\partial$（読む前に実の座標の文へ開く）
 //! - 積分 $\int_D d\omega$・$\oint_{\partial D}\omega$（`latex.ts` の印 `{form}` か、d の文字が形式の名前 `{d_omega}`）と、ベクトルを入れた値は、
 //!   [`rewrite`] が今までの式に書き直す
@@ -25,6 +26,7 @@ pub(crate) mod matrix;
 mod metric;
 pub(crate) mod normal;
 mod operate;
+pub(crate) mod picture;
 mod read;
 mod shapes;
 mod stokes;

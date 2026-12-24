@@ -242,6 +242,13 @@ impl Book<'_> {
         Some(self.built(source, &BTreeSet::new()))
     }
 
+    /// 計量の形の定義の行 `name = dx²+…` の計量（図のため。計量として読めなければ None）
+    pub(crate) fn named_metric(&self, name: &str) -> Option<Rc<Metric>> {
+        let source = self.metric_source(Some(name))?;
+        self.gather(&source.2);
+        self.built(source, &BTreeSet::new()).ok()
+    }
+
     /// 形式・ベクトルの文字 `used` のある所の計量
     pub(super) fn metric(&self, name: Option<&str>, used: &BTreeSet<Coord>) -> Result<Rc<Metric>, String> {
         let shown_name = name.map(crate::expand::screen_name);

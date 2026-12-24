@@ -11,6 +11,9 @@ const R = String.raw
 
 const slider = (min: number, max: number, step: number) => ({ slider: { min, max, step, complex: false, stack: false } })
 
+/** 図を、ほかの行の式で描いてあるサンプルの行（文書 39 の WF5 の図を重ねない） */
+const DRAWN = { view: { formpic: 'none' } }
+
 export const SAMPLES: ViewSamples = {
   積分定理: [
     {
@@ -23,7 +26,7 @@ export const SAMPLES: ViewSamples = {
         { latex: 'h=0.5', param: 'h', options: slider(0.1, 1, 0.05) },
         { latex: R`F\left(x,y\right)=\left(x^2-y^2,2xy\right)`, options: { visible: false } },
         { latex: R`F^{\ast}\left(dx\wedge dy\right)=4\left(x^2+y^2\right)\,dx\wedge dy` },
-        { latex: R`\left(F^{\ast}\left(dx\wedge dy\right)\right)_{\left(a,b\right)}\left(\left(h,0\right),\left(0,h\right)\right)` },
+        { latex: R`\left(F^{\ast}\left(dx\wedge dy\right)\right)_{\left(a,b\right)}\left(\left(h,0\right),\left(0,h\right)\right)`, options: DRAWN },
         { latex: R`\left(a+hu,b+hv\right)\left\{0\le u\le1,0\le v\le1\right\}`, options: { color: BLUE, opacity: 0.6 } },
         { latex: R`\left(\left(a+hu\right)^2-\left(b+hv\right)^2,2\left(a+hu\right)\left(b+hv\right)\right)\left\{0\le u\le1,0\le v\le1\right\}`, options: { color: RED, opacity: 0.6 } },
         { latex: R`\left(a,b\right)`, options: { color: BLACK } },
@@ -38,8 +41,8 @@ export const SAMPLES: ViewSamples = {
         { latex: 'b=0.5', param: 'b', options: slider(-2.4, 2.4, 0.1) },
         { latex: 'm=0.5', param: 'm', options: slider(-3, 3, 0.1) },
         { latex: 'n=1.5', param: 'n', options: slider(-2.4, 2.4, 0.1) },
-        { latex: R`\left(dx\wedge dy\right)\left(\left(a,b\right),\left(m,n\right)\right)` },
-        { latex: R`\left(dx\wedge dy\right)\left(\left(m,n\right),\left(a,b\right)\right)` },
+        { latex: R`\left(dx\wedge dy\right)\left(\left(a,b\right),\left(m,n\right)\right)`, options: DRAWN },
+        { latex: R`\left(dx\wedge dy\right)\left(\left(m,n\right),\left(a,b\right)\right)`, options: DRAWN },
         { latex: R`\left(as+mt,bs+nt\right)\left\{0\le s\le1,0\le t\le1\right\}`, options: { color: PURPLE, opacity: 0.35 } },
         { latex: R`\left(as,bs\right)\left\{0\le s\le1\right\}`, options: { color: RED, lineWidth: 4 } },
         { latex: R`\left(ms,ns\right)\left\{0\le s\le1\right\}`, options: { color: BLUE, lineWidth: 4 } },
@@ -58,7 +61,7 @@ export const SAMPLES: ViewSamples = {
         { latex: R`X\left(x,y\right)=\left(x,ky\right)`, options: { color: PURPLE, opacity: 0.45 } },
         { latex: R`F\left(x,y\right)=\left(xe^s,ye^{ks}\right)`, options: { visible: false } },
         { latex: R`\mathcal{L}_X\left(dx\wedge dy\right)` },
-        { latex: R`F^{\ast}\left(dx\wedge dy\right)` },
+        { latex: R`F^{\ast}\left(dx\wedge dy\right)`, options: DRAWN },
         { latex: R`\left(0.4+0.8u,0.4+0.8v\right)\left\{0\le u\le1,0\le v\le1\right\}`, options: { color: BLUE, opacity: 0.6 } },
         { latex: R`\left(\left(0.4+0.8u\right)e^s,\left(0.4+0.8v\right)e^{ks}\right)\left\{0\le u\le1,0\le v\le1\right\}`, options: { color: RED, opacity: 0.6 } },
       ],
@@ -73,7 +76,7 @@ export const SAMPLES: ViewSamples = {
         { latex: 'p=1.5', param: 'p', options: slider(-3, 3, 0.1) },
         { latex: 'q=0.8', param: 'q', options: slider(-2, 2, 0.1) },
         { latex: R`f\left(x,y\right)=\frac{x^2}{4}+\frac{y^2}{2}`, options: { visible: false } },
-        { latex: R`g=dx^2+2b\,dx\,dy+dy^2` },
+        { latex: R`g=dx^2+2b\,dx\,dy+dy^2`, options: DRAWN },
         { latex: R`V=\left(df\right)^{\sharp}`, options: { color: PURPLE, opacity: 0.4 } },
         { latex: R`\frac{x^2}{4}+\frac{y^2}{2}=\frac{p^2}{4}+\frac{q^2}{2}`, options: { color: BLUE } },
         { latex: R`\left(x-p\right)^2+2b\left(x-p\right)\left(y-q\right)+\left(y-q\right)^2=0.5`, options: { color: GREEN } },
@@ -105,7 +108,7 @@ export const SAMPLES: ViewSamples = {
         { latex: 'a=1', param: 'a', options: slider(0, 1.8, 0.1) },
         { latex: R`\omega=x\,dy`, options: { visible: false } },
         { latex: R`M=\left\{\left(x,y\right)\mid a^2\le x^2+y^2\le4\right\}`, options: { visible: false } },
-        { latex: R`\oint_{\partial M}\omega=\int_Md\omega` },
+        { latex: R`\oint_{\partial M}\omega=\int_Md\omega`, options: DRAWN },
         { latex: R`\left(u\cos v,u\sin v\right)\left\{a\le u\le2,0\le v\le2\pi\right\}`, options: { color: BLUE, opacity: 0.35, grid: { enabled: false, x: 1, y: 1, z: 0, u: 1, v: 1, w: 1, width: 1 } } },
         { latex: R`\left(2\cos t,2\sin t\right)`, options: { color: GREEN, lineWidth: 5 } },
         { latex: R`\left(a\cos t,a\sin t\right)`, options: { color: RED, lineWidth: 5 } },
@@ -120,7 +123,7 @@ export const SAMPLES: ViewSamples = {
         { latex: 's=0.5', param: 's', options: slider(0, 1, 0.05) },
         { latex: 'c=0.5', param: 'c', options: slider(-1, 2, 0.1) },
         { latex: R`\omega=x_1\,dx_2\wedge dx_3\wedge dx_4+cx_4\,dx_1\wedge dx_2\wedge dx_3`, options: { visible: false } },
-        { latex: R`\int_{\partial\left[0,1\right]^4}\omega=\int_{\left[0,1\right]^4}d\omega` },
+        { latex: R`\int_{\partial\left[0,1\right]^4}\omega=\int_{\left[0,1\right]^4}d\omega`, options: DRAWN },
         { latex: R`\partial\left(\partial\left[0,1\right]^4\right)=0` },
         { latex: R`\max\left(\left|x\right|,\left|y\right|,\left|z\right|\right)=0.6+0.8s`, options: { color: RED, opacity: 0.25 } },
         { latex: R`\max\left(\left|x\right|,\left|y\right|,\left|z\right|\right)=1.4`, options: { color: BLUE, opacity: 0.12 } },
@@ -137,8 +140,8 @@ export const SAMPLES: ViewSamples = {
         { latex: R`\omega=x\,dy+z^2\,dx`, options: { visible: false } },
         { latex: R`S=\left\{\left(x,y,z\right)\mid z=h\left(1-x^2-y^2\right),x^2+y^2\le1\right\}`, options: { color: BLUE, opacity: 0.5 } },
         { latex: R`T=\left\{\left(x,y,z\right)\mid z=0,x^2+y^2\le1\right\}`, options: { color: GREEN, opacity: 0.5 } },
-        { latex: R`\int_{\partial S}\omega=\int_Sd\omega` },
-        { latex: R`\int_{\partial S}\omega=\int_Td\omega` },
+        { latex: R`\int_{\partial S}\omega=\int_Sd\omega`, options: DRAWN },
+        { latex: R`\int_{\partial S}\omega=\int_Td\omega`, options: DRAWN },
         { latex: R`\partial\left(S-T\right)=0` },
         { latex: R`\left(\cos t,\sin t,0\right)`, options: { color: RED, lineWidth: 4 } },
       ],

@@ -67,6 +67,7 @@ pub(crate) mod evidence;
 pub(crate) mod exterior;
 pub mod evolve;
 pub mod families;
+pub(crate) mod form_pictures;
 pub(crate) mod forms;
 pub(crate) mod lagrange;
 pub(crate) mod partials;

@@ -1373,8 +1373,13 @@ fn compile_row(source: &str, params: &Params, space: &Space) -> Result<Plot, Str
         return crate::lsystem::lsystem_line(source, params);
     }
     // 微分形式の積分 ∮_C ω と、数のベクトルの u∧v は、今までの書き方に直してから読む（文書 36 の RG2）
+    crate::forms::picture::take();
     if let Some(text) = crate::forms::rewrite(source, params)? {
-        return compile_row(&text, params, space);
+        let drawn = crate::forms::picture::take();
+        let plot = compile_row(&text, params, space)?;
+        // 値に直した行の図（文書 39 の WF5）
+        crate::views::form_pictures::lay(source, drawn, params, space);
+        return Ok(plot);
     }
     // 値としての ∧・∨・⊕・¬（文書 32 の BA1）は、0・1 の演算の呼び出しに書き直してから読む
     if let Some(text) = crate::value_logic::row(source, params)? {

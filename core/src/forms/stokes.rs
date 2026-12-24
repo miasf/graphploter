@@ -10,6 +10,7 @@ use super::algebra::{ordered, Coord, Form};
 use super::chains::{map_of, Arg, number, plainly, put, tidy, uses, Cell, Chain, CUT};
 use super::integral::bare;
 use super::operate::engine_text;
+use super::picture::{drawn, keep, Drawn, Share};
 use super::read::{Book, Text};
 use crate::eval::{Params, Program};
 use crate::exact::limit::{limit, Lim, Point};
@@ -19,6 +20,7 @@ use crate::exact::Outcome;
 use crate::functions::Func;
 use crate::interval::{Interval, Range};
 use crate::parser::{Rel, Tok};
+use std::rc::Rc;
 
 /// 積分の値
 #[derive(Debug, Clone)]
@@ -29,7 +31,7 @@ enum Size {
 }
 
 /// 片 1 つの寄与（重みを掛けた値）
-struct Part {
+pub(super) struct Part {
     label: String,
     size: Size,
 }
@@ -57,6 +59,8 @@ struct Side {
 pub(crate) struct Answer {
     pub kind: String,
     pub notes: Vec<String>,
+    /// 図に描くもの（文書 39 の WF5）
+    pub picture: Option<Rc<Drawn>>,
 }
 
 /// 等式の片側が読めない理由
@@ -438,6 +442,11 @@ impl Book<'_> {
         if let Some(n) = turned(&chain) {
             crate::expand::add_note(&n);
         }
+        let whole = match bare(&set).strip_prefix('∂') {
+            Some(inner) => self.chain(inner, names.as_deref(), 0)?,
+            None => None,
+        };
+        keep(Some(drawn(&chain, whole.as_ref(), &parts)));
         match settled(&sum(&parts.iter().map(|p| &p.size).collect::<Vec<_>>()))? {
             Size::Exact(t) => Ok(Some(format!("({})", engine_text(&t).ok_or("積分の値を書けません")?))),
             Size::Near(..) => self.reopened(&form, &chain).map(Some),
@@ -575,7 +584,7 @@ impl Book<'_> {
                     return Ok(None);
                 }
                 let told = |s: &Result<String, String>| s.clone().unwrap_or_else(|e| format!("値なし（{e}）"));
-                return Ok(Some(Answer { kind: format!("真か偽かを言えません。左 = {}、右 = {}{}", told(&a), told(&b), self.when(source)), notes: vec!["左右の両方の値が決まるときだけ、等式を比べます。ストークスの定理は使えません".into()] }));
+                return Ok(Some(Answer { kind: format!("真か偽かを言えません。左 = {}、右 = {}{}", told(&a), told(&b), self.when(source)), notes: vec!["左右の両方の値が決まるときだけ、等式を比べます。ストークスの定理は使えません".into()], picture: None }));
             }
         };
         let mut notes = Vec::new();
@@ -627,7 +636,7 @@ impl Book<'_> {
         if let Some(n) = self.theorem(&l, &r)? {
             notes.push(n);
         }
-        Ok(Some(Answer { kind, notes }))
+        Ok(Some(Answer { kind, notes, picture: edge_picture(&l, &r).map(Rc::new) }))
     }
 
     /// 右下の式の欄を出さない行か（同じ計算を 2 度しない）
@@ -793,7 +802,7 @@ impl Book<'_> {
         if !left.twisted.is_empty() {
             notes.push(format!("同じ辺を同じ向きに 2 度通ります（{}）", left.twisted.join("、")));
         }
-        Ok(Some(Answer { kind, notes }))
+        Ok(Some(Answer { kind, notes, picture: None }))
     }
 
     /// 残った片が、0 でない鎖か: 多項式の形式を 1 つ積分して 0 でない値が出れば、0 でない
@@ -847,30 +856,61 @@ fn place(p: &[Term], sure: bool) -> String {
     format!("{} ({at})", if p.iter().all(Term::is_zero) { "原点" } else { "点" })
 }
 
+/// 片ごとの寄与の名前・値の文・値と、その合計。つぶれた縁も並べておく（スライダーで穴を開くと、ここに寄与が出る）
+pub(super) fn tagged(edge: bool, chain: &Chain, parts: &[Part]) -> (Vec<Share>, Option<Share>) {
+    let share = |label: String, size: &Size| {
+        let size = settled(size);
+        let value = match &size {
+            Ok(Size::Exact(t)) => number(t).unwrap_or(f64::NAN),
+            Ok(Size::Near(v, _)) => *v,
+            Err(_) => f64::NAN,
+        };
+        Share { label, text: size.map_or_else(|e| e, |s| shown(&s)), value }
+    };
+    if parts.is_empty() {
+        return (Vec::new(), None);
+    }
+    let mut list: Vec<Share> = parts
+        .iter()
+        .enumerate()
+        .map(|(k, p)| {
+            let label = if p.label.is_empty() { format!("{} 番目", k + 1) } else { p.label.replace(&format!("= {CUT}"), "= ∞").replace(&format!("= −{CUT}"), "= −∞") };
+            share(label, &p.size)
+        })
+        .collect();
+    if edge {
+        list.extend(chain.collapsed.iter().map(|c| Share { label: c.clone(), text: "0".into(), value: 0.0 }));
+    }
+    (list, Some(share("合計".into(), &sum(&parts.iter().map(|p| &p.size).collect::<Vec<_>>()))))
+}
+
+/// 等式の行の図: 縁の積分の側の、片ごとの寄与と、もう片方の側の値
+fn edge_picture(l: &Side, r: &Side) -> Option<Drawn> {
+    let (own, other) = if l.pieces.iter().any(|p| p.whole.is_some()) { (l, r) } else { (r, l) };
+    let p = own.pieces.iter().find(|p| p.whole.is_some())?;
+    let mut out = drawn(&p.chain, p.whole.as_ref(), &p.parts);
+    // 縁の積分 1 つと、中の積分 1 つを、同じ倍で比べる行だけ、もう片方の値も並べる
+    if let ([_], [q]) = (&own.pieces[..], &other.pieces[..]) {
+        if own.rest.is_zero() && other.rest.is_zero() && q.whole.is_none() && tidy(&term::sub(p.by.clone(), q.by.clone())).is_zero() {
+            out.other = tagged(false, &q.chain, &q.parts).1.map(|s| Share { label: "中".into(), ..s });
+        }
+    }
+    Some(out)
+}
+
 /// 縁の片ごとの寄与の文
 fn described(set: &str, chain: &Chain, parts: &[Part]) -> String {
     let edge = bare(set).starts_with('∂');
     let what = if edge { "縁の片ごとの寄与" } else { "片ごとの寄与" };
     let gone = if chain.cancelled > 0 { format!("。逆向きに 2 度通る辺 {} 組は、打ち消し合います", chain.cancelled) } else { String::new() };
-    if parts.is_empty() {
+    let (shares, Some(total)) = tagged(edge, chain, parts) else {
         return format!("{}（空の鎖）。値は 0{gone}", if edge { "縁の片は残りません" } else { "片は残りません" });
-    }
+    };
     const MOST: usize = 12;
-    let list: Vec<String> = parts
-        .iter()
-        .take(MOST)
-        .enumerate()
-        .map(|(k, p)| {
-            let value = settled(&p.size).map_or_else(|e| e, |s| shown(&s));
-            let label = if p.label.is_empty() { format!("{} 番目", k + 1) } else { p.label.replace(&format!("= {CUT}"), "= ∞").replace(&format!("= −{CUT}"), "= −∞") };
-            format!("{label} → {value}")
-        })
-        .collect();
-    // つぶれた縁も並べておく（スライダーで穴を開くと、ここに寄与が出る）
-    let gone_flat = if edge { chain.collapsed.iter().map(|c| format!("、{c} → 0（1 点につぶれた縁）")).collect::<String>() } else { String::new() };
+    let list: Vec<String> = shares.iter().take(parts.len().min(MOST)).map(|s| format!("{} → {}", s.label, s.text)).collect();
+    let gone_flat: String = shares[parts.len()..].iter().map(|s| format!("、{} → {}（1 点につぶれた縁）", s.label, s.text)).collect();
     let more = if parts.len() > MOST { format!("、ほか {} 片", parts.len() - MOST) } else { String::new() };
-    let total = settled(&sum(&parts.iter().map(|p| &p.size).collect::<Vec<_>>())).map_or_else(|e| e, |s| shown(&s));
-    format!("{what}: {}{gone_flat}{more}（合計 {total}）{gone}", list.join("、"))
+    format!("{what}: {}{gone_flat}{more}（合計 {}）{gone}", list.join("、"), total.text)
 }
 
 /// 向きの付かない面の説明
