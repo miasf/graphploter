@@ -5177,7 +5177,7 @@ $\operatorname{cells}(S, h)$: 図形 $S$ を 1 辺 $h$ のマスで覆い、**�
 | $S(a)=(0,a_1,a_2,\dots)$・$T(a)=(a_2,a_3,\dots)$（同じ規則の項を 2 つ以上。係数も変わるなら 3 つ以上） | $T(S(a))=a$（真）・$S(T(a))=a$（偽。$a=(1,0,0,\dots)$）・$S^2(a)$・$TS-ST$・$S(e_1)=e_2$ |
 | $T(a)_n=a_{n+1}-a_n$・$(Ta)_n=na_n$・$S(a)_1=0,\ S(a)_n=a_{n-1}\ (n\ge2)$ | $T(a)_3$（$a_n=\frac1n$ の行があれば数）・$T(T(a))_n=a_{n+2}-2a_{n+1}+a_n$ |
 | $D(p)=p'$・$M(p)=xp$・$E(p)=p(x+1)$・$J(p)=\int_0^xp(t)\,dt$・$L(p)=((1-x^2)p')'$ | $[D,M]=I$・$DM-MD=I$・$D(M(p))-M(D(p))=p$・$J(D(p))=p-p(0)$・$D(pq)=D(p)q+pD(q)$・$D(D(x^3))=6x$・$y=D(x^3)$ |
-| $a_n=\frac1n$・$a=(1,\frac12,\frac14,\dots)$ | $a\in\ell^2$・$a\notin\ell^1$・$a\in\ell^\infty$・$a\in c_0$・$a\in c_{00}$・$\lVert a\rVert_2$（$\frac{\pi}{\sqrt6}$）・$\lVert a\rVert_1$（∞）・$\lVert a\rVert_\infty$・$\lVert S(b)\rVert_2=\lVert b\rVert_2$ |
+| $a_n=\frac1n$・$a=(1,\frac12,\frac14,\dots)$ | $a\in\ell^2$・$a\notin\ell^1$・$a\in\ell^\infty$・$a\in c_0$・$a\in c_{00}$・$\lVert a\rVert_2$（$\frac{\pi}{\sqrt6}$）・$\lVert a\rVert_1$（∞）・$\lVert a\rVert_\infty$・$\lVert S(b)\rVert_2=\lVert b\rVert_2$・$\lVert S\rVert$・$\langle a,b\rangle$（$\sum a_nb_n$） |
 | $\langle f,g\rangle=\int_0^1f(x)g(x)\,dx$・$V(f)(x)=\int_0^xf(t)\,dt$・$W(f)(x)=\int_x^1f(t)\,dt$ | $\langle V(f),g\rangle=\langle f,W(g)\rangle$・$\lVert x\rVert$・数列なら $S^*=T$・$\langle S(a),b\rangle=\langle a,T(b)\rangle$ |
 | $s_k(x)=\sin(kx)$ と内積の行 | $y=\sum_{k=1}^n\frac{\langle f,s_k\rangle}{\langle s_k,s_k\rangle}s_k(x)$（直交する列への射影。内積は 1 つずつ正確に積分）・$P(P(f))=P(f)$ |
 
