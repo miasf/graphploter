@@ -212,6 +212,15 @@
 手元で見る式: `\mathbb{T}=\left[0,1\right]\cup\left\{2,3\right\}` と `\int_{\mathbb{T}}t\,\Delta t`（$\frac72$）、`y=D^{\alpha}\sin x`（α のスライダー）、
 `\sum_{k=a}^{b-1}\Delta f\left(k\right)=f\left(b\right)-f\left(a\right)`（`f\left(k\right)=k^2` の行と）、`D_qx^3=\left(1+q+q^2\right)x^2`
 
+**確かめた結果**（`5fd46b01`）: core の全体（nextest）4986 個が全部通過・飛ばした 125。`npm test` 219 ファイル、`npm run check` 誤り 0。
+`row_digest` でサンプル 3795 行とテストの式 6874 行を前後で比べ、変更による違いは 0（163 行は同じ版でも流すたびにハッシュが変わるので、種類の文と、頂点・線・点の数だけを比べた）。
+Chrome（幅 390 も）でサンプル 3 個のスライダーを動かし、行・ボタンの位置が変わらないことを測った。時間を測るテスト（`--features timing`）と `test:gpu` は流していない
+
+**途中で出した退行**（全体の確認で見つけて直し、テストを足した。ほかの枝が Δ・∇・$D$ の読みを足すときの注意）
+
+- $\nabla f(p_n)$（勾配降下）・点を取る定義 $V(p)=\nabla f(p)$ は、点での勾配。引数が 2 つ以上の関数は、定義の仮引数が番号の文字のときだけ差分に読む
+- 文字の等式の行は `SHAPES` のいちばん後ろに置く。前に置くと、ブール関数の $D_xf=\lnot y\land\lnot z$ や、格子の漸化式 `a_(n+1)(i,j)=@sum…` を取ってしまう
+
 ### CG2 微分の種類（2026-12-25）
 
 **作ったもの**（`core/src/derivatives.rs` と `derivatives/`。`textbook::open` の頭で、行の文の書き方を開く）
