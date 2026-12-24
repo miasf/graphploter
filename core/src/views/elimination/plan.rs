@@ -413,7 +413,7 @@ fn build<F: Shown>(f: &F, g: &Grid<F::E>, p: &Problem, goal: Goal, ops: &str, ex
         }
         Right::Identity if left.rows == left.cols => notes.push(match elim::left_inverse(f, &left).ok_or(BIG)? {
             Some(b) => format!("右側が逆行列: {name}⁻¹ {eq} {}", matrix_text(f, &b)),
-            None => format!("左側が単位行列にならない（rank {name} = {} < {}）ので、逆行列はない", pivots.len(), left.rows),
+            None => format!("逆行列はない（rank {name} = {} < {}）", pivots.len(), left.rows),
         }),
         Right::Identity => notes.push(match elim::left_inverse(f, &left).ok_or(BIG)? {
             Some(b) => format!("右側の上 {} 行が左逆行列の 1 つ: {}", left.cols, matrix_text(f, &b)),

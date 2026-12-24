@@ -129,7 +129,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         (None, Some(Goal::Echelon)) => format!("{} の掃き出し（階段形まで）", p.label),
         _ => format!("{} の掃き出し", p.label),
     };
-    let mut out = Scene::new(if count == 0 { format!("{what}（もう終わっている形）") } else { format!("{what}（{count} 手）") });
+    let mut out = Scene::new(format!("{what}（{count} 手）"));
     plan.notes.iter().for_each(|n| out.note(n.clone()));
     if row.draw {
         figure::draw(row, &p, &plan, &mut out);

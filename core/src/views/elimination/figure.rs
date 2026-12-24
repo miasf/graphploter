@@ -141,6 +141,10 @@ fn polygon(row: &Row, r: &[f64]) -> [P3; 6] {
 /// コマの並び: (時刻, 手の番号, 途中の割合)
 fn clock(plan: &Plan) -> Vec<(f64, usize, f64)> {
     let mut out = vec![(0.0, 0, 0.0)];
+    if plan.moves.is_empty() {
+        // 手が無くても ▶ の棒は残す（スライダーを動かしている間に、下の行が動かないように）
+        out.push((1.0, 0, 0.0));
+    }
     for k in 0..plan.moves.len() {
         out.extend((1..=STEPS).map(|i| { let t = i as f64 / STEPS as f64; (k as f64 + t, k, t) }));
     }
@@ -154,10 +158,14 @@ fn told(p: &Problem, plan: &Plan, k: usize) -> String {
         (Kind::Add { to, .. }, Right::Vector) => {
             let r = &plan.board(k + 1).value[to * p.cols..(to + 1) * p.cols];
             let text = &plan.board(k + 1).text[(to + 1) * p.cols - 1];
-            if r[..p.lead].iter().any(|v| *v != 0.0) { String::new() } else if r[p.lead] == 0.0 { format!("。{} は 0 = 0（いらない式だった）", circled(to)) } else { format!("。{} は 0 = {text}（矛盾。解なし）", circled(to)) }
+            if r[..p.lead].iter().any(|v| *v != 0.0) { None } else if r[p.lead] == 0.0 { Some("（0 = 0。いらない式）".to_string()) } else { Some(format!("（0 = {text}。矛盾）")) }
         }
-        _ => String::new(),
+        _ => None,
     };
+    // 1 行に収める（det の倍率は、下の表にもある）
+    if let Some(gone) = gone {
+        return format!("{} 手目 {}{gone}", k + 1, m.say);
+    }
     let square = p.lead == p.rows;
     let det = match m.kind {
         _ if !square => String::new(),
@@ -165,15 +173,21 @@ fn told(p: &Problem, plan: &Plan, k: usize) -> String {
         Kind::Swap(..) => "（det は −1 倍）".into(),
         Kind::Scale(..) => format!("（det は {} 倍）", m.factor),
     };
-    format!("{} 手目 {}{det}{gone}", k + 1, m.say)
+    format!("{} 手目 {}{det}", k + 1, m.say)
 }
 
 /// 図の全部（種類の文と注は、もう入っている）
 pub(super) fn draw(row: &Row, p: &Problem, plan: &Plan, out: &mut Scene) {
     let clock = clock(plan);
     let at = row.settings.number(super::plan::AT, 0.0).max(0.0) as usize;
-    let start = "はじめの行列".to_string();
-    let texts: Vec<String> = clock.iter().map(|&(t, k, _)| if t == 0.0 { start.clone() } else { told(p, plan, k) }).collect();
+    let texts: Vec<String> = clock
+        .iter()
+        .map(|&(t, k, _)| match t {
+            _ if plan.moves.is_empty() => "はじめから、もう終わっている形".into(),
+            0.0 => "はじめの行列".into(),
+            _ => told(p, plan, k),
+        })
+        .collect();
     let mut frames = Frames { name: "手".into(), times: clock.iter().map(|c| c.0).collect(), at: (at * STEPS).min(clock.len() - 1), tracks: Vec::new(), texts };
     let room = if row.flat { 2 } else { 3 };
     let shapes: Vec<Vec<Vec<f64>>> = clock.iter().map(|&(_, k, t)| between(p, plan, k, t)).collect();

@@ -199,7 +199,17 @@ fn a_vanished_row_has_no_line() {
     let s = Sheet::new(&["A=⟦1,2;2,4⟧", "b=(1,3)", "[A∣b]"]).scene(2);
     let f = s.frames.as_ref().unwrap();
     assert!(line_at(&s, 1, f.times.len() - 1).iter().all(|v| v.is_nan()));
-    assert!(f.texts.iter().any(|t| t.contains("0 = 1（矛盾")), "{:?}", f.texts.last());
+    assert!(f.texts.iter().any(|t| t.contains("（0 = 1。矛盾）")), "{:?}", f.texts.last());
+}
+
+#[test]
+fn a_finished_matrix_keeps_the_bar() {
+    // スライダーで手が 0 になっても、▶ の棒と段の文は残る（下の行が動かない）
+    let at = |a: f64| Sheet::new(&["A=⟦1,a;a,1⟧", "b=(1,1)", "[A∣b]"]).param("a", a).scene(2);
+    let s = at(0.0);
+    let f = s.frames.as_ref().unwrap();
+    assert!(s.kind.ends_with("（0 手）"));
+    assert!(f.times.len() == 2 && f.texts[1].contains("もう終わっている形") && s.lines.len() == at(0.5).lines.len());
 }
 
 #[test]

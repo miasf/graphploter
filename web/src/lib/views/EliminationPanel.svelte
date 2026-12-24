@@ -151,18 +151,17 @@
     <div class="wide">
       {@render matrix(grid, table.cols, wide, table.lead < table.cols ? table.lead : null, `${k} 手の後の行列`, true)}
     </div>
-    {#if table.moves.length > 0}
-      <div class="pair wide">
-        <figure>
-          {@render matrix(move?.elementary ?? unit, table.rows, side, null, 'この手の基本行列', false)}
-          <figcaption>この手の E</figcaption>
-        </figure>
-        <figure>
-          {@render matrix(move?.product ?? unit, table.rows, side, null, 'ここまでの基本行列の積', false)}
-          <figcaption>ここまでの積 E⋯E₁</figcaption>
-        </figure>
-      </div>
-    {/if}
+    <!-- 手が 0 のときも場所を取る（スライダーで手の数が変わっても、下が動かない） -->
+    <div class="pair wide">
+      <figure>
+        {@render matrix(move?.elementary ?? unit, table.rows, side, null, 'この手の基本行列', false)}
+        <figcaption>この手の E</figcaption>
+      </figure>
+      <figure>
+        {@render matrix(move?.product ?? unit, table.rows, side, null, 'ここまでの基本行列の積', false)}
+        <figcaption>ここまでの積 E⋯E₁</figcaption>
+      </figure>
+    </div>
     {#if table.square}
       <p class="det"><span>det の倍率: この手 <b>{move?.factor ?? '1'}</b>、ここまで <b>{move?.total ?? '1'}</b></span><span>はじめの行列の det = {table.det ?? '—'}</span></p>
     {/if}
