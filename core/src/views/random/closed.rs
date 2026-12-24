@@ -48,6 +48,17 @@ fn form(what: Statistic, parts: &[Expr], params: &Params) -> Option<Expr> {
     if parts.iter().any(|p| matches!(p, Expr::Tuple(_)) || !free_vars(p, params).is_empty()) {
         return None;
     }
+    // ブラウン運動の道に沿った積分（文書 41 の CG5）
+    use crate::views::stochastic::{closed, What};
+    let path = match (what, parts) {
+        (Statistic::Mean, [g]) => closed(What::Mean, &[g], params),
+        (Statistic::Var, [g]) => closed(What::Var, &[g], params),
+        (Statistic::Cov, [a, b]) => closed(What::Cov, &[a, b], params),
+        _ => None,
+    };
+    if path.is_some() {
+        return path;
+    }
     let square = |e: &Expr| bin(BinOp::Pow, e.clone(), num(2.0));
     match (what, parts) {
         (Statistic::Mean, [g]) => mean(g, None, params),

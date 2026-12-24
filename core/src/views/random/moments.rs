@@ -70,6 +70,13 @@ enum Reached {
 
 /// 平均か分散を、和・積分で求める（条件の確率が 0 なら誤り）
 fn reached(e: &Expr, cond: Option<&Expr>, what: Statistic, params: &Params) -> Result<Reached, String> {
+    // ブラウン運動の道に沿った積分は、伊藤の等長性などから（文書 41 の CG5）
+    if cond.is_none() {
+        use crate::views::stochastic::{known, What};
+        if let Some(r) = known(if what == Statistic::Var { What::Var } else { What::Mean }, &[e], params) {
+            return r.map(|(v, exact)| Reached::Value(v, if exact { How::Sum } else { How::Integral }));
+        }
+    }
     let mut t = Terms::new(cond, params);
     let chance = if cond.is_some() {
         match t.chance() {
@@ -265,6 +272,9 @@ fn joint(x: &mut Expander, args: &[Expr], what: Statistic) -> Result<Val, String
 
 /// 2 つの量の共分散を、分布の式か、和・積分で
 fn together(a: &Expr, b: &Expr, params: &Params) -> Result<Reached, String> {
+    if let Some(r) = crate::views::stochastic::known(crate::views::stochastic::What::Cov, &[a, b], params) {
+        return r.map(|(v, exact)| Reached::Value(v, if exact { How::Sum } else { How::Integral }));
+    }
     if let (Some((_, p)), Some((_, q))) = (parts_of(a, params), parts_of(b, params)) {
         // 共通の乱数の分だけ。共通の乱数が無くても、平均の無い量があれば決まらない
         let known = |l: &[(Expr, f64)]| l.iter().all(|t| moments(&t.0).is_some_and(|(m, _)| matches!(m, Expr::Num(v) if v.is_finite())));

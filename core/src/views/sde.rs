@@ -18,6 +18,11 @@
 //!
 //! 方程式の行と、過程だけの式の行 $X_t^2$・$(X_t,Y_t)$・$W_t$（[`process`]）を描く。⚙ の鍵: `copies`（重ねる道の数）・`sample`・`n`・`until`（終わりの時刻。
 //! 0 は自動）・`fine`・`bandFrom`・`bandTo`（帯の割合 %）・`seed`。テストは `core/tests/view_sde.rs`
+//!
+//! # ブラウン運動の宣言と、道に沿った積分（文書 41 の CG5。中身は [`super::stochastic`]）
+//!
+//! `W∼{Brown}` の行は、方程式の無いブラウン運動 [`wieners`]。積分 $\int_a^bf\,dW$ は、同じ道の表に足した量 $dI=f\,dW$（[`Integral`]・[`added`]）で、
+//! 種・刻み・標本の番号が $W$ の行と同じなので、同じ道の値になる
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -71,7 +76,7 @@ fn noise_letter(w: &str) -> String {
     format!("sdenoise_{w}")
 }
 
-fn state_letter(x: &str) -> String {
+pub(super) fn state_letter(x: &str) -> String {
     format!("sdestate_{x}")
 }
 
@@ -222,13 +227,57 @@ fn held(c: &Claim) -> Option<&Raw> {
     Some(&c.data.as_ref()?.downcast_ref::<Held>()?.0)
 }
 
-/// 過程（方程式で決めた $X$ か、そのブラウン運動 $W$）を決めた行か
+/// ブラウン運動の宣言の行 `W∼{Brown}`・`W_(t)∼{Wiener}`・`W,B∼{Brown}` の名前（ほかの行なら `None`）
+pub(super) fn wieners(line: &str) -> Option<Vec<String>> {
+    let (left, right) = line.split_once('∼')?;
+    if !matches!(right.trim().trim_matches(['{', '}']), "Brown" | "Brownian" | "Wiener" | "BM") {
+        return None;
+    }
+    let names: Vec<String> = split_args(left)?.iter().map(|a| super::unwritten(a.text.trim().trim_end_matches("_(t)"))).collect();
+    let fine = |n: &String| !n.is_empty() && !n.starts_with(|c: char| c.is_ascii_digit()) && n.chars().all(|c| c.is_alphanumeric() || c == '_');
+    names.iter().all(fine).then_some(names)
+}
+
+/// 宣言の行で決めたブラウン運動
+struct Wiener;
+
+fn is_wiener(c: &Claim) -> bool {
+    c.data.as_ref().is_some_and(|d| d.is::<Wiener>())
+}
+
+/// 過程（方程式で決めた $X$ か、ブラウン運動 $W$）を決めた行か
 pub(super) fn is_process(c: &Claim) -> bool {
-    held(c).is_some()
+    held(c).is_some() || is_wiener(c)
+}
+
+/// 名前 `name` がブラウン運動か（宣言の行か、方程式の右辺の $dW_t$）
+pub(super) fn is_noise(name: &str) -> bool {
+    current_defs().views.iter().any(|c| if is_wiener(c) { c.names.iter().any(|n| n == name) } else { held(c).is_some_and(|r| r.name != name && r.noises.iter().any(|w| w == name)) })
+}
+
+/// 行が決める過程の名前（式の一覧を定義にする前に、文だけで見る）: 方程式の過程と、ブラウン運動
+pub(super) fn named_processes(lines: &[&str]) -> (Vec<String>, Vec<String>) {
+    let all: Vec<Raw> = lines.iter().filter_map(|l| read(l, &|_| false)).collect();
+    let mut noises: Vec<String> = all.iter().flat_map(|r| r.noises.clone()).chain(lines.iter().filter_map(|l| wieners(l)).flatten()).collect();
+    let states: Vec<String> = all.into_iter().map(|r| r.name).collect();
+    noises.sort();
+    noises.dedup();
+    noises.retain(|n| !states.contains(n));
+    (states, noises)
 }
 
 /// 行を引き受けるか。名前は $X$ と、この行が決めるブラウン運動
 pub fn claim(line: &str, known: &Known) -> Option<Claim> {
+    if let Some(names) = wieners(line) {
+        if names.iter().any(|n| known.params.contains_key(n)) {
+            return None;
+        }
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let mut c = Claim::new("ブラウン運動", line, &names);
+        c.value = Some(value);
+        c.data = Some(Rc::new(Wiener));
+        return Some(c);
+    }
     let all = processes(known.lines);
     let raw = read(line, &|n| all.iter().any(|p| p == n))?;
     if known.params.contains_key(&raw.name) {
@@ -239,7 +288,7 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
         // 同じブラウン運動を使う行が 2 つ以上なら、名前の順で初めの行が決めたことにする（描く行は一覧の最後に付いて届くので、
         // 並びの順では、行ごとに答えが変わる）。利用者がほかに決めた名前は除く
         let before = known.lines.iter().filter_map(|l| read(l, &|_| false)).any(|r| r.name < raw.name && r.noises.contains(w));
-        let own = known.params.contains_key(w) || known.lines.iter().any(|l| crate::parser::assigns(l, w) || l.split_once('∼').is_some_and(|(a, _)| super::unwritten(a.trim()) == *w));
+        let own = known.params.contains_key(w) || known.lines.iter().any(|l| crate::parser::assigns(l, w) || wieners(l).is_some_and(|n| n.contains(w)) || l.split_once('∼').is_some_and(|(a, _)| super::unwritten(a.trim()) == *w));
         if !before && !own && !all.contains(w) && *w != raw.name {
             names.push(w.clone());
         }
@@ -309,6 +358,52 @@ struct System {
     fine: u32,
     /// √ の中を 0 以上に切った係数があるか
     cut: bool,
+    /// 終わりに足した、道に沿った積分の量（無ければ空）
+    integrals: Vec<Added>,
+}
+
+/// 何で足すか
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Kind {
+    /// $\int f\,dX$（左の端の値で足す）
+    Ito,
+    /// $\int f\circ dX$（両端の平均で足す）
+    Strat,
+    /// $\int f\,dt$
+    Time,
+}
+
+/// 道に沿った積分 $\int_a^{\cdot}f\,dX$。中身は `t` と、過程の文字 [`state_letter`] の式
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Integral {
+    pub kind: Kind,
+    /// 積む過程（[`Kind::Time`] なら空）
+    pub by: String,
+    pub body: Expr,
+    pub from: Expr,
+    /// 中身に出てくる内側の積分（文字の名前と中身）
+    pub inner: Vec<(String, Rc<Integral>)>,
+}
+
+/// 表の量が何か
+#[derive(Debug, Clone)]
+pub(super) enum Meaning {
+    /// ブラウン運動
+    Wiener(String),
+    /// 方程式で決めた過程
+    Process,
+    Integral(Rc<Integral>),
+}
+
+/// 足した積分の量
+struct Added {
+    of: Rc<Integral>,
+    /// 積み始める時刻
+    from: f64,
+    /// 刻みの中の動きの補正: $\frac h2(\dots)\Delta W_m$・$(\dots)(\Delta W_m^3-3h\Delta W_m)$ の係数（ブラウン運動ごと）と、$h^2$ の係数
+    cross: Vec<Expr>,
+    cubic: Vec<Expr>,
+    lift: Expr,
 }
 
 impl System {
@@ -320,12 +415,17 @@ impl System {
 
 /// 過程 `name`（かブラウン運動）から始めて、右辺に出てくる過程を全部集める
 fn system(name: &str, params: &Params) -> Result<System, String> {
+    system_of(vec![name.to_string()], params)
+}
+
+fn system_of(mut states: Vec<String>, params: &Params) -> Result<System, String> {
     let defs = current_defs();
     let mut x = Expander::new(&defs, params);
     let raws: Vec<(String, &Raw)> = defs.views.iter().filter_map(|c| Some((c.name().to_string(), held(c)?))).collect();
     let equation = |n: &str| raws.iter().find(|r| r.1.name == n);
-    let noise = |n: &str| raws.iter().any(|r| r.1.noises.iter().any(|w| w == n));
-    let mut states = vec![name.to_string()];
+    let declared = |n: &str| defs.views.iter().find(|c| is_wiener(c) && c.names.iter().any(|w| w == n));
+    let noise = |n: &str| declared(n).is_some() || raws.iter().any(|r| r.1.noises.iter().any(|w| w == n));
+    let asked = states.clone();
     let (mut drift, mut parts, mut noises, mut starts) = (Vec::new(), Vec::new(), Vec::<String>::new(), Vec::new());
     let mut fine = 0.0f64;
     let mut from: Option<i64> = None;
@@ -435,15 +535,147 @@ fn system(name: &str, params: &Params) -> Result<System, String> {
     let seeds = noises
         .iter()
         .map(|w| {
-            let owner = defs.views.iter().find(|c| held(c).is_some() && c.names[1..].contains(w)).or_else(|| defs.views.iter().find(|c| held(c).is_some_and(|r| r.noises.contains(w))));
+            let owner = declared(w).or_else(|| defs.views.iter().find(|c| held(c).is_some() && c.names[1..].contains(w))).or_else(|| defs.views.iter().find(|c| held(c).is_some_and(|r| r.noises.contains(w))));
             owner.inspect(|c| crate::expand::note_used(c.name())).map_or(1.0, |c| settings_of(c.name()).number("seed", 1.0)).abs().floor().min(9e15)
         })
         .collect::<Vec<f64>>();
-    if fine == 0.0 && raws.iter().all(|r| r.1.name != name) {
-        // ブラウン運動だけの行: それを使う方程式と同じ刻み
-        fine = raws.iter().filter(|r| r.1.noises.iter().any(|w| w == name)).map(|r| settings_of(&r.0).number("fine", FINE).floor().clamp(0.0, FINEST)).fold(0.0, f64::max);
+    if fine == 0.0 && raws.iter().all(|r| !asked.contains(&r.1.name)) {
+        // ブラウン運動だけの行: 宣言の行の刻みか、それを使う方程式と同じ刻み
+        let own = asked.iter().filter_map(|n| declared(n)).map(|c| settings_of(c.name()).number("fine", FINE).floor().clamp(0.0, FINEST)).fold(0.0, f64::max);
+        fine = raws.iter().filter(|r| own == 0.0 && r.1.noises.iter().any(|w| asked.contains(w))).map(|r| settings_of(&r.0).number("fine", FINE).floor().clamp(0.0, FINEST)).fold(own, f64::max);
     }
-    Ok(System { states, from: from.unwrap_or(0), starts, drift, noises: noises.into_iter().zip(seeds).collect(), spread, fine: fine as u32, cut })
+    Ok(System { states, from: from.unwrap_or(0), starts, drift, noises: noises.into_iter().zip(seeds).collect(), spread, fine: fine as u32, cut, integrals: Vec::new() })
+}
+
+/// 積分 `of` の値の量を足す（内側の積分が先）。`letter` は量の名前
+fn added(s: &mut System, letter: &str, of: &Rc<Integral>, params: &Params) -> Result<(), String> {
+    for (name, inner) in &of.inner {
+        if !s.states.contains(name) {
+            added(s, name, inner, params)?;
+        }
+    }
+    let a = random::constant(&of.from, params).ok_or("積分の下の端は、決まった数にしてください")?;
+    if a < s.from as f64 {
+        return Err(format!("過程は時刻 {} から始まるので、積分の下の端は {} 以上にしてください（今は {}）", s.from, s.from, short(a)));
+    }
+    let zero = || num(0.0);
+    let f = &of.body;
+    let letters: Vec<String> = s.states.iter().map(|x| state_letter(x)).collect();
+    let slope = |e: &Expr, v: &str| if e.uses_var(v) { diff(e, v).unwrap_or_else(|_| zero()) } else { zero() };
+    // Σ_j ∂_j e · b_j の、ブラウン運動 m の分
+    let along = |e: &Expr, m: usize| letters.iter().enumerate().fold(zero(), |sum, (j, v)| if s.spread[j][m] == num(0.0) { sum } else { add(sum, mul(slope(e, v), s.spread[j][m].clone())) });
+    let (drift, spread) = if of.kind == Kind::Time {
+        (f.clone(), vec![zero(); s.noises.len()])
+    } else {
+        let k = s.states.iter().position(|x| *x == of.by).ok_or("内部エラー: 積む過程が表にありません")?;
+        let spread: Vec<Expr> = s.spread[k].iter().map(|b| mul(f.clone(), b.clone())).collect();
+        let mut drift = mul(f.clone(), s.drift[k].clone());
+        if of.kind == Kind::Strat {
+            // ∫ f∘dX = ∫ f dX + ½[f, X]
+            for m in 0..s.noises.len() {
+                drift = add(drift, mul(num(0.5), mul(along(f, m), s.spread[k][m].clone())));
+            }
+        }
+        (drift, spread)
+    };
+    // 刻みの中で中身が動く分（伊藤・テイラー展開の次の項）。∫W dt・∫t dW が、左の端の和より 1 桁細かくなる
+    let second = |e: &Expr| {
+        (0..s.noises.len()).fold(zero(), |sum, m| {
+            let inside = letters.iter().enumerate().fold(zero(), |t, (j, v)| if s.spread[j][m] == num(0.0) { t } else { add(t, mul(along(&slope(e, v), m), s.spread[j][m].clone())) });
+            add(sum, mul(num(0.5), inside))
+        })
+    };
+    let moving = |e: &Expr| letters.iter().zip(&s.drift).fold(add(slope(e, "t"), second(e)), |sum, (v, a)| if *a == num(0.0) { sum } else { add(sum, mul(slope(e, v), a.clone())) });
+    // 方程式の過程で積むときは、その道と同じ計算にそろえる（∫dX が X の増えとちょうど同じになるように）
+    let refined = of.kind == Kind::Time || s.noises.iter().any(|w| w.0 == of.by);
+    let cross = if !refined { vec![zero(); spread.len()] } else { spread.iter().enumerate().map(|(m, b)| add(if *b == num(0.0) { zero() } else { moving(b) }, along(&drift, m))).collect() };
+    let cubic = if !refined { vec![zero(); spread.len()] } else { spread.iter().enumerate().map(|(m, b)| if *b == num(0.0) { zero() } else { mul(num(1.0 / 6.0), along(&along(b, m), m)) }).collect() };
+    let lift = if refined { mul(num(0.5), second(&drift)) } else { zero() };
+    s.integrals.push(Added { of: of.clone(), from: a, cross, cubic, lift });
+    s.states.push(letter.into());
+    s.starts.push(zero());
+    s.drift.push(drift);
+    s.spread.push(spread);
+    Ok(())
+}
+
+/// 積分 `of` の表の番号と、その中の番号。`lenient` なら、決めていない文字があっても（値の無い表で）答える
+pub(super) fn integral_paths(of: &Rc<Integral>, params: &Params, lenient: bool) -> Result<(u64, usize), String> {
+    fn used(of: &Integral, out: &mut Vec<String>) {
+        let mut vars = Vec::new();
+        of.body.collect_vars(&mut vars);
+        out.extend(vars.iter().filter_map(|v| v.strip_prefix("sdestate_")).filter(|v| of.inner.iter().all(|i| i.0 != *v)).map(String::from));
+        if of.kind != Kind::Time {
+            out.push(of.by.clone());
+        }
+        of.inner.iter().for_each(|i| used(&i.1, out));
+    }
+    let mut names = Vec::new();
+    used(of, &mut names);
+    names.sort();
+    names.dedup();
+    let made = || -> Result<System, String> {
+        let mut s = system_of(names.clone(), params)?;
+        added(&mut s, "sdewhole", of, params)?;
+        Ok(s)
+    };
+    let s = match made() {
+        Ok(s) => s,
+        Err(_) if lenient => {
+            let key = format!("sdeblank{}", timing::digest(&[of]));
+            return Ok((table_of(&key, || Ok(Table::Paths(Paths::blank(of))))?, 0));
+        }
+        Err(e) => return Err(e),
+    };
+    let all: Vec<&Expr> = s.starts.iter().chain(&s.drift).chain(s.spread.iter().flatten()).collect();
+    let key = format!("sdewith{}", timing::digest(&[of, &s.states, &s.from, &s.noises, &s.fine, &random::print_of(&all, params), &random::constant(&of.from, params)]));
+    let mut vars = Vec::new();
+    all.iter().for_each(|e| e.collect_vars(&mut vars));
+    of.from.collect_vars(&mut vars);
+    vars.retain(|v| params.contains_key(v));
+    crate::expand::note_params(&vars);
+    let column = s.states.len() - 1;
+    match table_of(&key, || Paths::new(&s, params).map(Table::Paths)) {
+        Ok(id) => Ok((id, column)),
+        Err(_) if lenient => {
+            let key = format!("sdeblank{}", timing::digest(&[of]));
+            Ok((table_of(&key, || Ok(Table::Paths(Paths::blank(of))))?, 0))
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// 2 つの過程の 2 次変分 $[X,Y]_t$ の、密度 $\sum_mb_{X,m}b_{Y,m}$（`t` と過程の文字の式）
+pub(super) fn bracket(x: &str, y: &str, params: &Params) -> Result<Expr, String> {
+    let s = system_of(if x == y { vec![x.into()] } else { vec![x.into(), y.into()] }, params)?;
+    let at = |n: &str| s.states.iter().position(|v| v == n).map(|k| &s.spread[k]).ok_or("内部エラー: 過程が表にありません".to_string());
+    Ok(at(x)?.iter().zip(at(y)?).fold(num(0.0), |sum, (a, b)| add(sum, mul(a.clone(), b.clone()))))
+}
+
+/// 過程 `x` の方程式の係数: $dt$ の係数と、ブラウン運動ごとの係数（ブラウン運動そのものなら 0 と 1）、使う過程の名前
+pub(super) struct Law {
+    pub states: Vec<String>,
+    pub drift: Vec<Expr>,
+    pub noises: Vec<String>,
+    pub spread: Vec<Vec<Expr>>,
+}
+
+pub(super) fn law(names: Vec<String>, params: &Params) -> Result<Law, String> {
+    let s = system_of(names, params)?;
+    Ok(Law { states: s.states, drift: s.drift, noises: s.noises.into_iter().map(|n| n.0).collect(), spread: s.spread })
+}
+
+/// 式の節が道の表の値なら、量の意味と時刻の式
+pub(super) fn meaning_of(e: &Expr) -> Option<(Meaning, &Expr, String)> {
+    let Expr::Call(Func::RandAt, a) = e else { return None };
+    let (Expr::Num(kind), Expr::Num(id), Expr::Num(column)) = (&a[0], &a[1], &a[2]) else { return None };
+    if *kind as usize != PATH {
+        return None;
+    }
+    match random::table(*id as u64).as_deref() {
+        Some(Table::Paths(p)) => p.meanings.get(*column as usize).map(|m| (m.0.clone(), &a[5], m.1.clone())),
+        _ => None,
+    }
 }
 
 fn uses_state(e: &Expr) -> bool {
@@ -482,7 +714,21 @@ pub(super) struct Paths {
     spread: Vec<Vec<Option<Program>>>,
     /// $\frac12\sum_j b_{jm}\partial_jb_{km}$（量 k・ブラウン運動 m）
     curve: Vec<Vec<Option<Program>>>,
+    /// 量ごとの意味と名前
+    meanings: Vec<(Meaning, String)>,
+    /// 終わりの量の、積分の補正（[`Added`]）
+    integrals: Vec<Refined>,
     blocks: RefCell<Vec<Block>>,
+}
+
+/// [`Added`] を計算する命令にしたもの
+struct Refined {
+    column: usize,
+    /// 積み始める段
+    first: i64,
+    cross: Vec<Option<Program>>,
+    cubic: Vec<Option<Program>>,
+    lift: Option<Program>,
 }
 
 struct Block {
@@ -558,6 +804,34 @@ impl Paths {
             Ok::<Program, String>(p)
         };
         let some = |e: &Expr| if random::constant(e, params) == Some(0.0) { Ok(None) } else { compile(e, &vars).map(Some) };
+        let first = s.states.len() - s.integrals.len();
+        let integrals = s
+            .integrals
+            .iter()
+            .enumerate()
+            .map(|(k, i)| {
+                Ok(Refined {
+                    column: first + k,
+                    first: ((i.from - s.from as f64) / 0.5f64.powi(s.fine as i32) - 1e-7).ceil() as i64,
+                    cross: i.cross.iter().map(some).collect::<Result<_, String>>()?,
+                    cubic: i.cubic.iter().map(some).collect::<Result<_, String>>()?,
+                    lift: some(&i.lift)?,
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let meanings = s
+            .states
+            .iter()
+            .enumerate()
+            .map(|(k, n)| {
+                let m = match s.integrals.get(k.wrapping_sub(first)) {
+                    Some(i) => Meaning::Integral(i.of.clone()),
+                    None if s.noises.iter().any(|w| w.0 == *n) => Meaning::Wiener(n.clone()),
+                    None => Meaning::Process,
+                };
+                (m, n.clone())
+            })
+            .collect();
         let mut curve = Vec::new();
         for own in &s.spread {
             let mut row = Vec::new();
@@ -581,8 +855,27 @@ impl Paths {
             noises: s.noises.iter().map(|(w, seed)| (*seed as u64, fieldnum::rng::name_id(&format!("#wiener{w}")))).collect(),
             spread: s.spread.iter().map(|own| own.iter().map(some).collect()).collect::<Result<_, _>>()?,
             curve,
+            meanings,
+            integrals,
             blocks: RefCell::default(),
         })
+    }
+
+    /// 値の無い表（決めていない文字のある積分の、式の意味だけ）
+    fn blank(of: &Rc<Integral>) -> Paths {
+        Paths {
+            from: 0,
+            fine: 0,
+            states: 0,
+            starts: Vec::new(),
+            drift: Vec::new(),
+            noises: Vec::new(),
+            spread: Vec::new(),
+            curve: Vec::new(),
+            meanings: vec![(Meaning::Integral(of.clone()), "sdewhole".into())],
+            integrals: Vec::new(),
+            blocks: RefCell::default(),
+        }
     }
 
     fn step_size(&self) -> f64 {
@@ -621,6 +914,29 @@ impl Paths {
                     // √ の中を 0 に切った所では、傾きが決まらない（0 × ∞）。そこは 1 次の項だけ
                     own.iter_mut().enumerate().filter(|(i, _)| c[*i].is_finite()).for_each(|(i, v)| *v += c[i] * (gains[i] * gains[i] - h));
                 }
+            }
+        }
+        for i in &self.integrals {
+            let own = &mut next[i.column * n..(i.column + 1) * n];
+            let old = &x[i.column * n..(i.column + 1) * n];
+            if b.step < i.first {
+                own.copy_from_slice(old);
+                continue;
+            }
+            let mut put = |p: &Option<Program>, by: &dyn Fn(usize) -> f64| {
+                if let Some(p) = p {
+                    let c = run(std::slice::from_ref(p), t, x);
+                    own.iter_mut().enumerate().filter(|(i, _)| c[*i].is_finite()).for_each(|(i, v)| *v += c[i] * by(i));
+                }
+            };
+            for (m, g) in gains.iter().enumerate() {
+                put(&i.cross[m], &|j| 0.5 * h * g[j]);
+                put(&i.cubic[m], &|j| g[j] * (g[j] * g[j] - 3.0 * h));
+            }
+            put(&i.lift, &|_| h * h);
+            // 初めの段だけは、値の無い端（t^{−1/4} の 0）を飛ばす
+            if b.step == i.first {
+                own.iter_mut().zip(old).filter(|(v, _)| !v.is_finite()).for_each(|(v, o)| *v = *o);
             }
         }
         b.last = std::mem::replace(&mut b.now, next);
@@ -713,15 +1029,15 @@ fn value(x: &mut Expander, claim: &Claim, of: &Use) -> Result<Option<Val>, Strin
     crate::expand::note_used(claim.name());
     let at = x.scalar(index)?;
     // 初めの値がまだ無いときの X_0 は、決めていない文字のまま（行 X_0 = 1 が、スライダーになるように）
-    let known = |c: &Claim| held(c).is_some_and(|r| r.name != of.name || !r.starts.is_empty());
+    let known = |c: &Claim| is_noise(of.name) || held(c).is_some_and(|r| r.name != of.name || !r.starts.is_empty());
     if random::constant(&at, x.params) == Some(0.0) && !known(claim) && (0..=50).all(|k| random::start_of(of.name, k, x.params).is_none()) {
         return Ok(None);
     }
     let (id, column, from, _) = paths(of.name, x.params)?;
     let at = match random::constant(&at, x.params) {
         Some(v) if v < from as f64 => return Err(format!("{0} は時刻 {from} から始まるので、{0}_t の t は {from} 以上にしてください（今は {1}）", of.name, short(v))),
-        Some(v) => num(v),
-        None => at,
+        Some(v) if !super::stochastic::keeps_letters() => num(v),
+        _ => at,
     };
     let sample = random::sample_expr();
     Ok(Some(Val::S(rand_node(vec![num(PATH as f64), num(id as f64), num(column as f64), num(0.0), num(0.0), at, sample]))))
@@ -737,7 +1053,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     if let Some(own) = defs.views.iter().find(|c| c.line.trim() == row.source && is_process(c)) {
         let name = own.name().to_string();
         OWN.with(|o| *o.borrow_mut() = Some(name.clone()));
-        let out = equation_scene(row, own, &name);
+        let out = if is_wiener(own) { wiener_scene(row, own) } else { equation_scene(row, own, &name) };
         OWN.with(|o| *o.borrow_mut() = None);
         return out.map(Shaped::Scene);
     }
@@ -749,6 +1065,18 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         return Ok(Shaped::No);
     }
     process(row).map(|s| s.map_or(Shaped::No, Shaped::Scene))
+}
+
+/// 宣言の行 `W∼{Brown}`
+fn wiener_scene(row: &Row, own: &Claim) -> Result<Scene, String> {
+    let at = |n: &String| Expr::Index { name: n.clone(), index: Box::new(Expr::Var("t".into())) };
+    let parts = own.names.iter().take(3).map(|n| random::all(|| crate::expand::expand(&at(n), row.params))).collect::<Result<Vec<_>, _>>()?;
+    let names = own.names.iter().map(|n| format!("{}_t", crate::expand::screen_name(n))).collect::<Vec<_>>().join("・");
+    let mut s = drawn(row, &parts, 0, &format!("ブラウン運動 {names} の道"), false)?;
+    s.note("0 から始まり、増え W_t − W_s は平均 0・分散 t − s の正規分布（重ならない時間の増えは独立）");
+    let seed = row.settings.number("seed", 1.0).abs().floor();
+    s.actions.push(Action { label: "引き直す".into(), what: Act::Set("seed".into(), format!("{}", seed + 1.0)) });
+    Ok(s)
 }
 
 fn equation_scene(row: &Row, own: &Claim, name: &str) -> Result<Scene, String> {
@@ -805,6 +1133,10 @@ fn process(row: &Row) -> Result<Option<Scene>, String> {
     if parts.len() > 3 || parts.iter().any(|p| random::free_vars(p, row.params).iter().any(|v| v != "t") || matches!(p, Expr::Tuple(_) | Expr::List(..))) {
         return Ok(None);
     }
+    // 時刻が残らない式（E[…]・P(…) の値や、積分の値）は、ほかの行
+    if !parts.iter().any(|p| p.uses_var("t")) {
+        return Ok(None);
+    }
     let (mut from, mut still) = (i64::MIN, true);
     for n in &names {
         let (_, _, start, s) = paths(n, row.params)?;
@@ -840,7 +1172,7 @@ struct Course {
 }
 
 /// 量 `parts`（時刻 `t` の式）の道の束・平均・帯と、時刻の ▶
-fn drawn(row: &Row, parts: &[Expr], from: i64, title: &str, still: bool) -> Result<Scene, String> {
+pub(super) fn drawn(row: &Row, parts: &[Expr], from: i64, title: &str, still: bool) -> Result<Scene, String> {
     use timing::Resumed;
     let size = parts.len();
     let until = row.settings.number("until", 0.0);

@@ -136,6 +136,7 @@ pub mod slice_point;
 pub mod spread;
 pub mod states;
 pub mod steps;
+pub(crate) mod stochastic;
 pub mod subspaces;
 pub(crate) mod supremum;
 pub mod surface_geometry;
@@ -221,6 +222,8 @@ const SHARED: &[&str] = &["orbit"];
 ///
 /// ほかの行（X ∼ N(0,1)・u_t = u_xx・q′ = p・ℤ² の等式・番号で並べた曲線・f(x) = fit(…)）。上から順に試す
 pub const SHAPES: &[(&str, ViewFn)] = &[
+    // 確率積分（文書 41 の CG5）。過程の行が 1 つも無ければすぐ帰る
+    ("sde", stochastic::row),
     // 性質だけで決めた写像の行 `@axiom(番号)`（文書 35 の DT3。`axioms::open` が作る。無ければすぐ帰る）
     ("axioms", axioms::row),
     // 大きさが文字の行列の行 `@family(番号)`（文書 37 の LN2。`family::open` が作る。無ければすぐ帰る）
@@ -522,10 +525,15 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("tsnext", crate::discrete::tsnext),
     ("tsprev", crate::discrete::tsprev),
     ("tsgrain", crate::discrete::tsgrain),
+    // 確率積分 ∫ f dW・∫ f∘dW、道に沿った ∫ f dt、2 次変分（文書 41 の CG5。`stochastic.rs`）
+    ("ito", stochastic::ito),
+    ("strat", stochastic::strat),
+    ("dtint", stochastic::dtint),
+    ("qvar", stochastic::qvar),
 ];
 
 /// 変数を束縛する命令: `@upint(x,a,b)(f)`・`@stieltjes(x,a,b)(f,g(x))`・`@lebint(集合; 測度; x)(f)`（[`SIGNS`] の関数が受ける）
-pub const BINDERS: &[&str] = &["upint", "lowint", "stieltjes", "lebint", "increment"];
+pub const BINDERS: &[&str] = &["upint", "lowint", "stieltjes", "lebint", "increment", "ito", "strat", "dtint"];
 
 /// 直後の項に掛かる命令: `@infpart U(f,Δ)`・`@suppart L(f,Δ)`
 pub const PREFIXES: &[&str] = &["infpart", "suppart"];
@@ -938,7 +946,8 @@ impl Claims {
 /// 行を機能に順に見せて、引き受けた機能の答え
 fn claimed_by(line: &str, known: &Known) -> Option<Claim> {
     // m_A(B) = O は、最小多項式に行列を入れた等式（文書 37 の LN4）
-    if matrix_functions::is_claim(line, known.lines.iter().copied()) {
+    // d(W_t³) = 3W_t² dW_t + … は、関数 d の定義でなく、微分の等式（文書 41 の CG5）
+    if matrix_functions::is_claim(line, known.lines.iter().copied()) || stochastic::is_differential(line) {
         return None;
     }
     CLAIMS.iter().find_map(|(feature, f)| f(line, known).map(|c| Claim { feature, ..c }))
