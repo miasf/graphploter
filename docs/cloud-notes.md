@@ -52,7 +52,7 @@ Claude Code のクラウドの実行環境（人の見ていない予定の実�
 - サンプル: スライダーの名前に w・x・y・z・t・r を使わない／開いたときに図が画面に大きく映る／ほかの行の塗りに隠れない／題は自分の言葉／動かせるものがある／スライダーの動く範囲の全部で誤りが無い。README と `sampleTopics.test.ts` の数も直す
 - ⚙ や説明を足しても、押す前後でほかの欄の位置が動かない。幅 390 の画面ではみ出さない
 - LaTeX やバックスラッシュを含むファイルは、Bash のヒアドキュメントで書かずに Write で書く
-- 重い組み立てを 2 つ同時に流さない（メモリが足りなくなる）。途中は触った所のテストだけ。最後に 1 回、全部を流す: core は `cargo nextest run --cargo-profile fasttest < /dev/null`、web は `npm run wasm -- --fast`・`npm run check`・`npm test`。長いテストを裏で流したときも、結果を見るまで返事を終えない
+- 重い組み立てを 2 つ同時に流さない（メモリが足りなくなる）。`cargo nextest run` を 1 回で流すと、ライブラリの組み立てが 2 つ並んでメモリ不足（15 GB）で落ちることがある。`cargo nextest run … --lib` と `--test '*'` に分けるか `CARGO_BUILD_JOBS=1` を付ける（2026-12-25）。途中は触った所のテストだけ。最後に 1 回、全部を流す: core は `cargo nextest run --cargo-profile fasttest < /dev/null`、web は `npm run wasm -- --fast`・`npm run check`・`npm test`。長いテストを裏で流したときも、結果を見るまで返事を終えない
 - Chrome で絵を撮って、自分の目で見る（上の `xvfb-run`）
 - push するのは自分の枝だけ。既定の枝・main・ほかの枝には push しない。PR・issue・コメントは作らない。`git stash` は使わない。動いた所で一度 push しておく
 - 個人の情報や、外の資料の文・題・例の番号を書かない。コミットの文は日本語で、終わりに `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`

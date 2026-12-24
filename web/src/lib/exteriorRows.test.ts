@@ -20,11 +20,23 @@ for (const [latex, want] of [
   [R`D=\{a\mid\forall z\in\Lambda^nV,\ (\Lambda^nT)z=az\}`, 'D=⦃a∣@forall(z∈{Lambda}^(n)V)({Lambda}^(n)T)z=az⦄'],
   [R`\Lambda^2T=5\,\mathrm{id}_{\Lambda^2V}`, '{Lambda}^(2)T=5{id}'],
   [R`\bigwedge V^*=\bigoplus_{k=0}^{m}\bigwedge^kV^*`, '{Lambda}V^(∗)=@bigoplus(k,0,m)@wedgepow(k)V^(∗)'],
+  // 途中の次数（EA3）
+  [R`\operatorname{Pf}(A)^2=\det A`, '{Pf}(A)^(2)=@detA'],
+  [R`\mathrm{Pf}(A)^2=\det A`, '{Pf}(A)^(2)=@detA'],
+  [R`\exists u,v\in V,\ \xi=u\wedge v`, '@exists(u∈V)@exists(v∈V){xi}=u∧v'],
+  [R`\forall\xi\in\Lambda^3\left(\mathbb R^4\right),\ \exists u\in V,\ \xi=u\wedge\xi`, '@forall({xi}∈{Lambda}^(3)(ℝ^(4)))@exists(u∈V){xi}=u∧{xi}'],
+  [R`\exists\omega\in\Lambda^2V,\ \eta\wedge\omega=0`, '@exists({omega}∈{Lambda}^(2)V){eta}∧{omega}=0'],
+  [R`f:V\times V\to\mathbb R`, '@mapdecl(f;V,V;1)'],
+  [R`f\colon V\times\mathbb R^2\to\mathbb R`, '@mapdecl(f;V,2;1)'],
+  [R`e^i(e_j)=\delta_{ij}`, 'e^(i)(e_(j))=@cdiff(ij)'],
   // 今までの読みは変わらない
   [R`\left\langle u,v\right\rangle`, '@dot(u,v)'],
   [R`\bigwedge_{i=1}^{3}A_i`, '@bigcap(i;1<=i<=3)A_(i)'],
   [R`\bigoplus_{i=1}^{3}A_i`, '@bigoplus(i,1,3)A_(i)'],
   [R`\forall a\in\left[0,1\right],\ x<a`, '@forall(a,0,1)x<a'],
+  [R`\operatorname{Pf}\int_{-1}^{1}\frac{1}{x^2}dx`, '@fpint(x,-1,1)(((1)/(x^(2))))'],
+  [R`\mathrm{Pf}\int_{-1}^{1}\frac{1}{x^2}dx`, '@fpint(x,-1,1)(((1)/(x^(2))))'],
+  [R`f:K\to L`, 'f:K→L'],
 ] as const) {
   check(latex, plain(latexToText(latex)), want)
   check(`${latex}（新しい行）`, plain(latexToSetText(latex)), want)
@@ -40,6 +52,9 @@ check('行き先', names([R`T(e_1)=3e_1+e_2`, R`T(e_2)=e_1+2e_2`]), ['T', 'T'])
 check('誘導する写像', names([R`g(u\wedge v)=f(u,v)`]), ['g'])
 check('積の決まり', names([R`e_i^2=0`, R`e_ie_j=-e_je_i`]), ['e', 'e'])
 check('元と空間', names([R`\xi=2e_1\wedge e_3-e_2\wedge e_5`, R`V=\mathbb F_2^3`, R`I=\langle v\otimes v\mid v\in V\rangle`, R`E=T(V)/I`]), ['xi', 'V', 'I', 'E'])
+check('行列になる値', names([R`\eta=e_1\wedge e_2`, R`B=\Lambda^2A`, R`C=A^{[2]}`, R`\operatorname{rank}B=3`], ['A']), ['eta', 'B', 'C', null])
+check('双対の基底', names([R`e^i(e_j)=\delta_{ij}`, R`\alpha=2e^1-e^3`, R`y=e^2x`]), [null, 'alpha', null])
+check('双対の基底の行が無い一覧', names([R`e_1\wedge e_2=0`, R`\alpha=2e^1-e^3`]), [null, null])
 check('論理の値の関数', names([R`f(x)=x\wedge x`, R`h(t)=x(t)\wedge b(t)`]), [null, null])
 check('4 次元の空間', names([R`V=\mathbb R^4`, R`e_1\wedge e_2\in\Lambda^2V`]), ['V', null])
 check('次元が文字の空間', names([R`V=\mathbb R^n`, R`\dim\Lambda^kV=\binom nk`]), ['V', null])

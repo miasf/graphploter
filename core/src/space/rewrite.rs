@@ -328,7 +328,7 @@ impl World<'_> {
                 "{Lambda}^" => {
                     let end = operand(&cs, k);
                     let text: String = cs[k..end].iter().collect();
-                    let new = if self.space(&text).is_ok_and(|s| s.is_some()) { None } else { self.operator(&text)?.map(|o| matrix_text(&o.linear.matrix)) };
+                    let new = if self.space(&text).is_ok_and(|s| s.is_some()) { None } else { self.operator(&text)?.map(|o| if o.linear.matrix.rows * o.linear.matrix.cols == 0 { Err("次数が次元より大きいので、大きさ 0 の行列です".to_string()) } else { Ok(matrix_text(&o.linear.matrix)) }).transpose()? };
                     (end, new)
                 }
                 "@dim" => {

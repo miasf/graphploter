@@ -10503,6 +10503,11 @@ function mapDeclaration(name: string, domain: Token[], codomain: Token[]): strin
     return parts.every((p) => p !== null) ? parts.flat() : null
   }
   const [from, to] = [sizes(domain), sizes(codomain)]
+  // 名前を付けた空間からの宣言 f:V\times V\to\mathbb R（文書 40 の EA3）。大きさは計算エンジンが V=\mathbb R^3 の行から決める
+  if (from === null && to !== null && to.length === 1) {
+    const names = domain.filter((t) => t !== '\\left' && t !== '\\right').join('').split('\\times').map((t) => (/^[A-Z]$/.test(t) ? t : (sizes(rawTokenize(t))?.join(',') ?? null)))
+    if (names.length <= 6 && names.every((t) => t !== null)) return `@mapdecl(${name};${names.join(',')};${to[0]})`
+  }
   if (from === null || to === null || to.length !== 1 || [...from, ...to].some((n) => /^0/.test(n)) || from.length > 6) return null
   return `@mapdecl(${name};${from.join(',')};${to[0]})`
 }

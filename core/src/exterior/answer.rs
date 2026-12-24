@@ -9,7 +9,7 @@ use fieldnum::canonical::Ring;
 use fieldnum::exterior::tensor::Flaw;
 
 use super::read::{Env, Multilinear, Reader};
-use super::say::{below, space, Style};
+use super::say::{below, space, Sign, Style};
 use super::value::{say, Elem, Field, Got, Grade, Halt, How, Kind, Map, Ten, Value};
 use super::scalar::C;
 use super::{Part, Shown};
@@ -114,6 +114,11 @@ fn gaps(r: &Reader, a: &Value, b: &Value) -> Got<Claim> {
         (Value::Space(_) | Value::General(_) | Value::Ideal(_), _) | (_, Value::Space(_) | Value::General(_) | Value::Ideal(_)) => say(format!("{}と{}は比べられません", a.what(), b.what())),
         (Value::Map(m), Value::Map(n)) => whole(&m.plus(&r.s, n, true)?),
         (Value::Map(m), o) | (o, Value::Map(m)) if zero(o) => whole(m),
+        // 成分 1 つの行列 Λ²A Λ²B と数 det(AB)。文字の無いものは、数の行列の道が答える
+        (Value::Map(m), Value::Num(c)) | (Value::Num(c), Value::Map(m)) if m.grade != Grade::K(1) => match m.table(&r.s)? {
+            Some(t) if t.cols == 1 && t.rows.len() == 1 && (r.s.rational(c).is_none() || r.s.rational(&t.rows[0][0]).is_none()) => Ok(Claim::Gaps(vec![("成分".into(), r.s.ring.sub(&t.rows[0][0], c))])),
+            _ => say(format!("{}と{}は比べられません", a.what(), b.what())),
+        },
         (Value::Map(_), _) | (_, Value::Map(_)) => say(format!("{}と{}は比べられません", a.what(), b.what())),
         (Value::Class(_), _) | (_, Value::Class(_)) => match a.plus(&r.s, b, true) {
             Ok(Value::Class(t)) => Ok(words(&t)),
@@ -128,6 +133,7 @@ fn gaps(r: &Reader, a: &Value, b: &Value) -> Got<Claim> {
         _ => {
             let (Some(p), Some(q)) = (a.element(&r.s), b.element(&r.s)) else { return Err(Halt::Not) };
             p.join(&q)?;
+            let sign = if p.side(&q)? { Sign::Dual } else { Sign::Wedge };
             let x = p.x.sub(&r.s.ring, &q.x);
             // 次数が違い、どちらも 0 でないと分かっているとき
             if let (Some(Some(m)), Some(Some(n))) = (p.x.degree(), q.x.degree()) {
@@ -136,7 +142,7 @@ fn gaps(r: &Reader, a: &Value, b: &Value) -> Got<Claim> {
                     return Ok(Claim::Fixed(false, format!("左は {}（{}）、右は {}（{}）", Style::Plain.elem(&r.s, &p), shape(&p), Style::Plain.elem(&r.s, &q), shape(&q))));
                 }
             }
-            Ok(Claim::Gaps(x.terms.iter().map(|(k, c)| (named(k, false), c.clone())).collect()))
+            Ok(Claim::Gaps(x.terms.iter().map(|(k, c)| (if k.is_empty() { "数の部分".into() } else { format!("{} の係数", Style::Plain.basis(k, sign)) }, c.clone())).collect()))
         }
     }
 }
@@ -163,7 +169,8 @@ fn member(r: &Reader, x: &Value, v: &Value) -> Got<Claim> {
     let rational = |e: &Elem| v.field != Field::Q || e.x.terms.values().all(|c| r.s.rational(c).is_some());
     match (x, &v.kind) {
         _ if zero => Ok(Claim::Fixed(true, format!("0 は {name} の元です"))),
-        (Value::Num(_) | Value::Elem(_) | Value::Ten(_), _) if v.dual => Ok(Claim::Fixed(false, format!("ベクトルの側の元なので、双対の側の {name} の元ではありません"))),
+        (Value::Elem(e), Kind::Base | Kind::Power(_) | Kind::Whole | Kind::Graded(..)) if e.dual && !v.dual && !e.x.terms.keys().all(Vec::is_empty) => Ok(Claim::Fixed(false, format!("双対の側の元なので、{name} の元ではありません"))),
+        (Value::Num(_) | Value::Elem(_) | Value::Ten(_), _) if v.dual && !matches!(x, Value::Elem(e) if e.dual) => Ok(Claim::Fixed(false, format!("ベクトルの側の元なので、双対の側の {name} の元ではありません"))),
         (Value::Num(_) | Value::Elem(_), Kind::Base | Kind::Power(_) | Kind::Whole | Kind::Graded(..)) => {
             let Some(e) = x.element(&r.s) else { return Err(Halt::Not) };
             if let Some(why) = small(e.dim, e.top()) {
@@ -199,12 +206,15 @@ fn member(r: &Reader, x: &Value, v: &Value) -> Got<Claim> {
 }
 
 /// 頭の ∀ を環境に入れて、中身の始まりを返す
-fn quantified(r: &Reader, t: &Scan, mut a: usize, b: usize, env: &mut Env, names: &mut Vec<String>) -> Got<usize> {
+pub(super) fn quantified(r: &Reader, t: &Scan, mut a: usize, b: usize, env: &mut Env, names: &mut Vec<String>) -> Got<usize> {
     while t.tok(a) == Some(&Tok::Op("forall".into())) {
         let close = t.close(a + 1).filter(|e| *e < b).ok_or(Halt::Not)?;
         let Some(Tok::Var(v)) = t.tok(a + 2) else { return Err(Halt::Not) };
         let v = v.clone();
-        let x = if t.tok(a + 3) == Some(&Tok::Sym('∈')) {
+        let x = if let Some(m) = r.any_matrix(&v, t, a + 3, close)? {
+            r.sure.set(true);
+            Value::Map(m)
+        } else if t.tok(a + 3) == Some(&Tok::Sym('∈')) {
             match r.range(t, a + 4, close, env)? {
                 Value::Space(s) => generic(r, &v, &s)?,
                 Value::Num(c) if close == a + 5 && matches!(t.tok(a + 4), Some(Tok::Var(n)) if n.chars().count() == 1) && (a..b).any(|k| t.tok(k) == Some(&Tok::Sym('∧'))) && !(a..b).any(|k| matches!(t.tok(k), Some(Tok::Sym('⇔' | '⇒' | '→')))) && r.s.named(&[&c]).iter().any(|n| !r.sheet.params.contains_key(n)) => {
@@ -230,10 +240,10 @@ fn quantified(r: &Reader, t: &Scan, mut a: usize, b: usize, env: &mut Env, names
 }
 
 /// 空間の全部を動く元（係数を、動く文字にする）
-fn generic(r: &Reader, name: &str, s: &super::value::Space) -> Got<Value> {
+pub(super) fn generic(r: &Reader, name: &str, s: &super::value::Space) -> Got<Value> {
     let k = match s.kind {
         // 数
-        Kind::Base if s.n == 1 => return Ok(Value::Num(r.s.letter(super::scalar::Letter::Moving(name.into())))),
+        Kind::Base if s.n == 1 && !s.dual => return Ok(Value::Num(r.s.letter(super::scalar::Letter::Moving(name.into())))),
         Kind::Base => 1,
         Kind::Power(k) => k,
         _ => return say("∀ で動かせるのは、V の元と Λ^k V の元です"),
@@ -244,7 +254,7 @@ fn generic(r: &Reader, name: &str, s: &super::value::Space) -> Got<Value> {
         let at = key.iter().map(|i| (i + 1).to_string()).collect::<Vec<_>>().join("");
         x.put(&r.s.ring, key, r.s.letter(super::scalar::Letter::Moving(format!("{name}_{at}"))));
     }
-    Ok(Value::Elem(Elem { dim: Some(s.n), x }))
+    Ok(Value::Elem(Elem { dim: Some(s.n), x, dual: s.dual }))
 }
 
 /// 文 1 つ（字句 a..b）。∀ の文字は環境に入れる
@@ -393,7 +403,7 @@ fn condition(r: &Reader, items: &[C]) -> Condition {
 }
 
 /// 動く文字の係数ごとに分ける（どの元でも 0 ⇔ 係数が全部 0）
-fn spread(r: &Reader, gaps: Vec<Gap>) -> Vec<Gap> {
+pub(super) fn spread(r: &Reader, gaps: Vec<Gap>) -> Vec<Gap> {
     gaps.into_iter().flat_map(|(at, c)| c.split(|v| r.s.moves(v)).into_values().map(move |c| (at.clone(), c)).collect::<Vec<_>>()).filter(|(_, c)| !r.s.ring.is_zero(c)).collect()
 }
 
@@ -461,6 +471,11 @@ pub(super) fn verdict(r: &Reader, claims: Vec<Claim>, scope: &str) -> Shown {
     // 数の違いが 1 つでもあれば偽
     if let Some((at, c)) = gaps.iter().find(|g| known(&g.1).is_some()) {
         let moving = raw.iter().find(|g| g.0 == *at && r.s.rational(&g.1).is_none()).map(|g| Style::Plain.coef(&r.s, &g.1));
+        // 行列の成分が全部動く等式の、長い差は、反例で見せる
+        let whole = raw.iter().find(|g| g.0 == *at).map(|g| &g.1);
+        if let Some((place, value)) = whole.filter(|_| moving.as_ref().is_some_and(|m| m.chars().count() > 100)).and_then(|c| super::grades::counterexample(r, c)) {
+            return Shown { kind: format!("成り立たない（偽）。例えば {place} のとき、{at}の差（左 − 右）が {value}"), uses, ..Shown::default() };
+        }
         let gap = moving.map_or_else(|| Style::Plain.coef(&r.s, c), |m| format!("{m}（いつも 0 ではない）"));
         return Shown { kind: format!("成り立たない（偽）。{at}の差（左 − 右）が {gap}{}", correction(r)), uses, ..Shown::default() };
     }
@@ -522,7 +537,7 @@ pub(super) fn value(r: &Reader, v: &Value) -> Got<Shown> {
             out.latex = Some(Style::Latex.coef(s, c));
         }
         Value::Elem(_) | Value::Ten(_) | Value::Class(_) => {
-            let (kind, terms, tensor) = match v {
+            let (kind, terms, sign) = match v {
                 Value::Elem(e) => {
                     let kind = match e.x.degree() {
                         Some(None) => "外積代数の元".into(),
@@ -531,26 +546,26 @@ pub(super) fn value(r: &Reader, v: &Value) -> Got<Shown> {
                         Some(Some(k)) => format!("{k} 次の外積の元"),
                         None => "次数の混じった、外積代数の元".into(),
                     };
-                    (kind, &e.x.terms, false)
+                    if e.dual { (match e.x.degree() { Some(Some(1)) => "双対 V* の元".into(), Some(Some(k)) if k > 1 => format!("双対の側の {k} 次の元"), _ => kind }, &e.x.terms, Sign::Dual) } else { (kind, &e.x.terms, Sign::Wedge) }
                 }
-                Value::Ten(t) => (t.x.degree().flatten().map_or("テンソル".into(), |k| format!("{k} 階のテンソル")), &t.x.terms, true),
-                Value::Class(t) => ("商 T(V)/I の類".into(), &t.x.terms, true),
+                Value::Ten(t) => (t.x.degree().flatten().map_or("テンソル".into(), |k| format!("{k} 階のテンソル")), &t.x.terms, Sign::Tensor),
+                Value::Class(t) => ("商 T(V)/I の類".into(), &t.x.terms, Sign::Tensor),
                 _ => return Err(Halt::Not),
             };
             let wrap = |t: String, latex: bool| if !matches!(v, Value::Class(_)) { t } else if latex { format!("\\left[{t}\\right]") } else { format!("[{t}]") };
-            out.kind = format!("{kind} {}{over}", wrap(Style::Plain.terms(s, terms.iter(), tensor), false));
-            out.latex = Some(wrap(Style::Latex.terms(s, terms.iter(), tensor), true));
+            out.kind = format!("{kind} {}{over}", wrap(Style::Plain.terms(s, terms.iter(), sign), false));
+            out.latex = Some(wrap(Style::Latex.terms(s, terms.iter(), sign), true));
             if opaque && !matches!(v, Value::Class(_)) {
                 let mut keys: Vec<_> = terms.iter().collect();
                 keys.sort_by_key(|(k, _)| k.len());
-                out.parts = keys.into_iter().map(|(k, c)| Part { plain: Style::Plain.basis(k, tensor), latex: Style::Latex.basis(k, tensor), coef: Style::Engine.coef(s, c) }).collect();
+                out.parts = keys.into_iter().map(|(k, c)| Part { plain: Style::Plain.basis(k, sign), latex: Style::Latex.basis(k, sign), coef: Style::Engine.coef(s, c) }).collect();
                 out.kind = kind;
             } else {
                 // スライダーの今の値
                 let now: Option<BTreeMap<Vec<usize>, C>> = terms.iter().map(|(k, c)| s.at_sliders(c, r.sheet.params).map(|c| (k.clone(), c))).collect();
                 if let Some(now) = now.filter(|n| n != terms && !out.uses.is_empty() && out.add.is_empty()) {
                     let now = now.into_iter().filter(|(_, c)| !s.ring.is_zero(c)).collect::<BTreeMap<_, _>>();
-                    let text = wrap(Style::Plain.terms(s, now.iter(), tensor), false);
+                    let text = wrap(Style::Plain.terms(s, now.iter(), sign), false);
                     out.notes.push(format!("スライダーの今の値では {text}"));
                 }
             }

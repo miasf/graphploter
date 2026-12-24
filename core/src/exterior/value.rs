@@ -42,6 +42,8 @@ impl Halt {
 pub(super) struct Elem {
     pub dim: Option<usize>,
     pub x: Ext<C>,
+    /// $\Lambda V^*$ の元か（双対の基底 $e^i$ で書いた元）
+    pub dual: bool,
 }
 
 /// $T(V)$ の元
@@ -188,12 +190,27 @@ fn fits(dim: Option<usize>, top: Option<usize>) -> Got<()> {
 }
 
 impl Elem {
+    /// $\Lambda V$ の元
+    pub fn new(dim: Option<usize>, x: Ext<C>) -> Elem {
+        Elem { dim, x, dual: false }
+    }
+
+    /// 一緒に計算できるか。返すのは、答えが双対の側か（数は、どちらの側でもある）
+    pub fn side(&self, o: &Elem) -> Got<bool> {
+        let number = |e: &Elem| e.x.terms.keys().all(Vec::is_empty);
+        match (self.dual, o.dual) {
+            (a, b) if a == b || number(o) => Ok(a),
+            (_, b) if number(self) => Ok(b),
+            _ => say("V の元 e₁, e₂, … と、双対 V* の元 e¹, e², … は、足したり ∧ でつないだりできません（形式にベクトルを入れるなら (e^1∧e^2)(u,v) の形です）"),
+        }
+    }
+
     pub fn top(&self) -> Option<usize> {
         self.x.terms.keys().flatten().max().copied()
     }
 
     pub fn vector(s: &Scalars, items: &[C]) -> Elem {
-        Elem { dim: Some(items.len()), x: Ext::vector(&s.ring, items) }
+        Elem::new(Some(items.len()), Ext::vector(&s.ring, items))
     }
 
     /// 1 次の元の成分
@@ -229,7 +246,7 @@ impl Ten {
         match v {
             Value::Num(c) => Some(Ten { dim: None, x: Tensor::scalar(&s.ring, c.clone()) }),
             Value::Ten(t) => Some(t.clone()),
-            Value::Elem(e) if e.x.terms.keys().all(|k| k.len() <= 1) => Some(Ten { dim: e.dim, x: Tensor { terms: e.x.terms.clone() } }),
+            Value::Elem(e) if !e.dual && e.x.terms.keys().all(|k| k.len() <= 1) => Some(Ten { dim: e.dim, x: Tensor { terms: e.x.terms.clone() } }),
             _ => None,
         }
     }
@@ -286,6 +303,9 @@ impl Map {
 
     /// 写像の値
     pub fn apply(&self, s: &Scalars, v: &Elem) -> Got<Elem> {
+        if v.dual {
+            return say("この写像は V の元に使います（双対の側 V* の元は、引き戻しで動きます）");
+        }
         if let Grade::K(k) = self.grade {
             if !v.is_degree(k) {
                 let given = v.x.degree().flatten().map_or("次数の混じった元".into(), |d| format!("{d} 次の元"));
@@ -296,10 +316,10 @@ impl Map {
             }
         }
         match &self.how {
-            How::Scalar(c) => Ok(Elem { dim: v.dim, x: v.x.scale(&s.ring, c) }),
+            How::Scalar(c) => Ok(Elem::new(v.dim, v.x.scale(&s.ring, c))),
             How::Induced(m) => {
                 fits_map(v, m.cols)?;
-                Ok(Elem { dim: Some(m.rows.len()), x: done(core::induced(&s.ring, m, &v.x))? })
+                Ok(Elem::new(Some(m.rows.len()), done(core::induced(&s.ring, m, &v.x))?))
             }
             How::Table(m) => {
                 let Grade::K(k) = self.grade else { return Err(Halt::Not) };
@@ -312,7 +332,7 @@ impl Map {
                     let Some(c) = v.x.terms.get(key) else { continue };
                     rows.iter().zip(m.column(j)).for_each(|(i, a)| out.put(&s.ring, i.clone(), s.ring.mul(&a, c)));
                 }
-                Ok(Elem { dim: Some(to), x: out })
+                Ok(Elem::new(Some(to), out))
             }
         }
     }
@@ -401,7 +421,7 @@ impl Value {
     /// $\Lambda V$ の元として（数は 0 次の元）
     pub fn element(&self, s: &Scalars) -> Option<Elem> {
         match self {
-            Value::Num(c) => Some(Elem { dim: None, x: Ext::scalar(&s.ring, c.clone()) }),
+            Value::Num(c) => Some(Elem::new(None, Ext::scalar(&s.ring, c.clone()))),
             Value::Elem(e) => Some(e.clone()),
             _ => None,
         }
@@ -410,6 +430,7 @@ impl Value {
     pub fn what(&self) -> &'static str {
         match self {
             Value::Num(_) => "数",
+            Value::Elem(e) if e.dual => "双対の側の元",
             Value::Elem(e) if e.is_degree(1) => "ベクトル",
             Value::Elem(_) => "外積代数の元",
             Value::Ten(_) => "テンソル",
@@ -442,7 +463,7 @@ impl Value {
                     return say(format!("{}と{}は足せません", self.what(), o.what()));
                 };
                 let x = if minus { a.x.sub(&s.ring, &b.x) } else { a.x.add(&s.ring, &b.x) };
-                Ok(Value::Elem(Elem { dim: a.join(&b)?, x }))
+                Ok(Value::Elem(Elem { dim: a.join(&b)?, x, dual: a.side(&b)? }))
             }
         }
     }
@@ -450,7 +471,7 @@ impl Value {
     pub fn scaled(&self, s: &Scalars, c: &C) -> Got<Value> {
         Ok(match self {
             Value::Num(a) => Value::Num(s.ring.mul(c, a)),
-            Value::Elem(e) => Value::Elem(Elem { dim: e.dim, x: e.x.scale(&s.ring, c) }),
+            Value::Elem(e) => Value::Elem(Elem { dim: e.dim, x: e.x.scale(&s.ring, c), dual: e.dual }),
             Value::Ten(t) => Value::Ten(Ten { dim: t.dim, x: t.x.scale(&s.ring, c) }),
             Value::Class(t) => Value::Class(Ten { dim: t.dim, x: t.x.scale(&s.ring, c) }),
             Value::Map(m) => Value::Map(m.scaled(s, c)?),
@@ -463,7 +484,7 @@ impl Value {
             return say(format!("{}と{}の外積はありません", self.what(), o.what()));
         };
         let dim = a.join(&b)?;
-        Ok(Value::Elem(Elem { dim, x: done(a.x.wedge(&s.ring, &b.x))? }))
+        Ok(Value::Elem(Elem { dim, dual: a.side(&b)?, x: done(a.x.wedge(&s.ring, &b.x))? }))
     }
 
     pub fn tensor(&self, s: &Scalars, o: &Value) -> Got<Value> {
