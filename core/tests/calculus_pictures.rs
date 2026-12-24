@@ -400,7 +400,9 @@ fn limits_and_integrals_side_by_side() {
         ("@lim(n,∞) @int(x,0,1)(x^(n))", "= 0、", "= 0", "同じ値です"),
         ("@lim(n,∞) @int(x,0,1)(n x e^(-n x))", "= 0、", "= 0", "同じ値です"),
         ("@lim(n,∞) @int(x,0,1)(x+x^(2)/n)", "= 1/2、", "= 1/2", "同じ値です"),
-        ("@lim(n,∞) @int(x,0,1)(x+1/n)=@int(x,0,1)(@lim(n,∞) (x+1/n))", "= 1/2、", "= 1/2", "同じ値です"),
+        ("@lim(n,∞) @int(x,0,1)(x+1/n)", "= 1/2、", "= 1/2", "同じ値です"),
+        // 低く広がる山
+        ("@lim(n,∞) @int(x,0,∞)(x/n^(2) e^(-x/n))", "= 1、", "= 0", "違います"),
         // 行き先を決められないもの
         ("@lim(n,∞) @int(x,0,1)(sin(n x))", "= 0、", "決められません", "決められません"),
     ] {
@@ -412,7 +414,7 @@ fn limits_and_integrals_side_by_side() {
         // コマの面積（塗り）は、その番号の積分の値
         let size = &s.graphs[0].series[0].ys;
         let Some(t) = f.tracks.iter().find(|t| t.target == Target::Fills(0)) else { panic!() };
-        if s.fills.len() == 1 {
+        if s.fills.len() == 1 && !text.contains("∞)(x/") {
             for k in [0, 5, 12] {
                 let (from, n) = (t.data[2 * k] as usize, t.data[2 * k + 1] as usize);
                 let part = Layer { points: s.fills[0].points[3 * from..3 * (from + n)].to_vec(), ..Default::default() };
@@ -422,10 +424,19 @@ fn limits_and_integrals_side_by_side() {
     }
 }
 
-/// 極限と積分の組でない行には、重ねない
+/// 終わりの無い範囲でも、どの番号の面積も出る（∫₀^∞ (x/n²)e^{−x/n} dx = 1）
+#[test]
+fn areas_of_spreading_hills() {
+    let s = over("@lim(n,∞) @int(x,0,∞)(x/n^(2) e^(-x/n))", &[]);
+    for v in &s.graphs[0].series[0].ys {
+        close(*v, 1.0, "面積");
+    }
+}
+
+/// 極限と積分の組でない行・2 つを比べる等式の行には、重ねない
 #[test]
 fn other_limits_stay() {
-    for text in ["@lim(n,∞) (1+1/n)^(n)", "@int(x,0,1)(x^(2))", "@lim(n,∞) @int(x,0,1)(x^(2))", "@lim(n,∞) @sum(k,1,n)(1/2^(k))"] {
+    for text in ["@lim(n,∞) @int(x,0,1)(n x^(n)) = @int(x,0,1)(@lim(n,∞) n x^(n))", "@lim(n,∞) @int(x,0,1)(n x^(n))=1","@lim(n,∞) (1+1/n)^(n)", "@int(x,0,1)(x^(2))", "@lim(n,∞) @int(x,0,1)(x^(2))", "@lim(n,∞) @sum(k,1,n)(1/2^(k))"] {
         let (s, k) = sheet(text);
         assert!(s.read(k).unwrap().over.is_none_or(|s| s.feature != "limit_steps"), "{text}");
     }

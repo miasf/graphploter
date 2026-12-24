@@ -213,13 +213,12 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '【ルベーグ積分・収束定理】山は細く消えていくのに、面積は 1 のまま — 山は左の壁ぎわへ寄って、どの点の高さも 0 に沈む。先に積分すれば 1、先に行き先を取れば 0 で、順番は替えられない（▶ で n を進める）',
+      label: '【ルベーグ積分・収束定理】低く広がって、地面に溶ける山 — どこの高さもそろって 0 に沈むのに、面積は 12 のまま右へ逃げていく。先に積分すれば 12、先に行き先を取れば 0（▶ で n を進める）',
       flat: true,
       openFolder: true,
-      view: { dims: 3, half: 1.6, xy: [-0.25, 1.6, -0.4, 3.4] },
+      view: { dims: 3, half: 6, xy: [-1, 14, -1.6, 5.4] },
       items: [
-        { latex: String.raw`\lim_{n\to\infty}\int_0^1n^2xe^{-nx}\,dx`, options: { color: RED, limitValueHidden: true, limitSourceHidden: true } },
-        { latex: String.raw`\int_0^1\lim_{n\to\infty}n^2xe^{-nx}\,dx`, options: { color: BLUE, visible: false } },
+        { latex: String.raw`\lim_{n\to\infty}\int_0^{\infty}\frac{12x}{n^2}e^{-\frac{x}{n}}\,dx`, options: { color: RED, limitValueHidden: true, limitSourceHidden: true } },
       ],
     },
     {

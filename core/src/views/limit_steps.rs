@@ -1,8 +1,8 @@
 //! 極限と積分の順番の図（文書 41 の CG7）: $\lim_{n\to\infty}\int_a^bf_n\,dx$ の行に、$f_n$ の山と面積を ▶ で描き、
 //! $\lim\int$ と $\int\lim$ の 2 つの値を並べる。
 //!
-//! - 読む行: $\lim\int$ だけの行・$\int\lim$ だけの行・その 2 つを比べる行（$\lim\int f_n=\int\lim f_n$）。番号は ∞ へ、または数へ
-//!   （$\lim_{\varepsilon\to0+}$）
+//! - 読む行: $\lim\int$ だけの行と、$\int\lim$ だけの行。番号は ∞ へ、または数へ（$\lim_{\varepsilon\to0+}$）。比べる等式の行は、真偽だけを
+//!   答えるほかの行と同じく、図を足さない（並べた自分の絵を隠さないように）
 //! - 2 つの値は、**別々に**状態として求める（[`crate::limits_state::eval`]。片方からもう片方を作らない）。同じ・違うは、式で示せたときだけ言い、
 //!   決まらなければ「決められません」。▶ の面積は数値の積分
 //! - 行の値・真偽は今までの道のまま。ここは絵と、その下の 2 行だけ
@@ -60,12 +60,7 @@ pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
     if !row.draw || !head || !(text.contains("lim(") && text.contains("@int(")) {
         return Ok(Shaped::No);
     }
-    let Ok(chains) = crate::parser::parse_system_with(text, &crate::expand::names()) else { return Ok(Shaped::No) };
-    let [chain] = chains.as_slice() else { return Ok(Shaped::No) };
-    if chain.exprs.len() > 2 {
-        return Ok(Shaped::No);
-    }
-    let Some(q) = chain.exprs.iter().find_map(Ask::of) else { return Ok(Shaped::No) };
+    let Some(q) = crate::parser::parse_with(text, &crate::expand::names()).ok().and_then(|e| Ask::of(&e)) else { return Ok(Shaped::No) };
     Ok(match crate::expand::isolated(|| scene(row, &q)) {
         Some(s) => Shaped::Over(s),
         None => Shaped::No,
@@ -131,6 +126,13 @@ fn scene(row: &Row, q: &Ask) -> Option<Scene> {
     let stages: Vec<f64> = STAGES.iter().take(if row.coarse { 10 } else { STAGES.len() }).map(|n| if target.is_finite() { target + side / n } else { *n }).collect();
     let mut sizes = vec![f64::NAN; stages.len()];
     area.eval_batch_real(&[&stages], &mut sizes);
+    // 数値の積分で決まらない番号（広い範囲・細かい波）は、式で
+    for (n, size) in stages.iter().zip(sizes.iter_mut()).filter(|(_, v)| !v.is_finite()) {
+        let e = q.integral(q.f.substitute(&|v| (v == q.n).then(|| Expr::Num(*n))));
+        if let Ok(State::Value(t)) = eval::of_expr(&e, row.params, eval::LIGHT_WORK).0 {
+            *size = crate::exact::ball::eval(&t, 64).map_or(f64::NAN, |v| v.to_f64().0);
+        }
+    }
     let tall = (row.view[3] - row.view[2]).abs();
     let at = |x: f64, y: f64| row.place(&[x, y.clamp(-50.0 * tall, 50.0 * tall), 0.0]);
     let mut fills: [Vec<P3>; 2] = Default::default();
