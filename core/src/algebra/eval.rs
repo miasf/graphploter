@@ -184,6 +184,13 @@ pub(crate) struct Opened {
 pub(crate) fn open_table(k: &str, params: &Params) -> Result<Option<Opened>, String> {
     let world = super::world();
     let source = world.source(k)?;
+    // 直積・商のような、ほかの代数から作った組
+    if source.derived.is_some() {
+        let Some(a) = table(k, params)? else { return Ok(None) };
+        let Some(f) = &a.finite else { return Ok(Some(Opened { a: (*a).clone(), n: 0, tables: Vec::new() })) };
+        let tables = if a.single { vec![f.meet.clone()] } else { vec![f.meet.clone(), f.join.clone()] };
+        return Ok(Some(Opened { a: (*a).clone(), n: f.n, tables }));
+    }
     let key = crate::timing::digest(&[&"open", &*source, params, &crate::expand::current_defs()]);
     let mut b = Build::new(&source, world.flavor(&source), params, &key)?;
     let n = b.a.elems.len();

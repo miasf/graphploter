@@ -79,7 +79,7 @@ thread_local! {
     /// これから読む行が、性質の行を通して使ったスライダー
     static DEPENDS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     static SHOWN: RefCell<Vec<(String, Shown)>> = const { RefCell::new(Vec::new()) };
-    static KNOWN: RefCell<Vec<(String, Rc<Answer>)>> = const { RefCell::new(Vec::new()) };
+    static KNOWN: RefCell<Vec<(String, String, Rc<Answer>)>> = const { RefCell::new(Vec::new()) };
 }
 
 /// 書き直した行 `@axiom(番号)` の答え
@@ -250,7 +250,9 @@ fn answers(sheet: &Sheet) -> Vec<Rc<Answer>> {
         let values: Vec<_> = reach.iter().filter_map(|n| sheet.params.get_key_value(n)).collect();
         let sliders: Vec<&String> = sheet.params.keys().collect();
         let key = crate::timing::digest(&[&n, &sheet.lines, &values, &sliders]);
-        let found = KNOWN.with(|m| m.borrow().iter().find(|x| x.0 == key).map(|x| x.1.clone()));
+        // 決まっていない定数 c は、行に字が無くても、スライダーがあればその値で絵が変わる
+        let fixed = |a: &Answer| crate::timing::digest(&[&a.atoms.iter().map(|n| sheet.params.get(n)).collect::<Vec<_>>()]);
+        let found = KNOWN.with(|m| m.borrow().iter().find(|x| x.0 == key && x.1 == fixed(&x.2)).map(|x| x.2.clone()));
         out.push(found.unwrap_or_else(|| {
             let sliders = reach.into_iter().filter(|n| sheet.params.contains_key(n)).collect();
             let a = Rc::new(Answer { sliders, ..answer(sheet, n, rows) });
@@ -259,7 +261,7 @@ fn answers(sheet: &Sheet) -> Vec<Rc<Answer>> {
                 if m.len() >= 32 {
                     m.remove(0);
                 }
-                m.push((key, a.clone()));
+                m.push((key, fixed(&a), a.clone()));
             });
             a
         }));

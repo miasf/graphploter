@@ -11,7 +11,12 @@ use crate::parser::{Constant, Expr};
 
 /// 決めていなければ行列の書き方として読む名前（単位行列・零行列）か
 pub(crate) fn free(name: &str) -> bool {
-    !crate::expand::is_defined(name) && !crate::expand::is_slider(name)
+    !crate::expand::is_defined(name) && !crate::expand::is_slider(name) && !numbered(name)
+}
+
+/// 式の一覧に、番号で決める行 `E_(n)=…`・`E_(n+1)=…` があるか
+fn numbered(name: &str) -> bool {
+    name.len() == 1 && crate::expand::current_defs().views.lines().iter().any(|l| l.contains('=') && l.trim_start().strip_prefix(name).is_some_and(|r| r.starts_with("_(")))
 }
 
 /// 単位行列（`I`・`E`）・零行列（`O`）
@@ -27,12 +32,10 @@ pub(crate) fn sized(name: &str) -> Option<Expr> {
     (matches!(head, "I" | "E" | "O") && name.len() == 2 && free(name) && !given(name)).then(|| unit(head, n, n))
 }
 
-/// 式の一覧に、この名前を決めようとした行 `I_2=…` か、番号で決める行 `E_(n)=…`・`E_(n+1)=…` があるか
-/// （定義の表に入らない行でも、黙って単位行列にしない）
+/// 式の一覧に、この名前を決めようとした行 `I_2=…` があるか（定義の表に入らない行でも、黙って単位行列にしない）
 fn given(name: &str) -> bool {
-    crate::expand::current_defs().views.lines().iter().any(|l| {
-        let numbered = l.trim_start().strip_prefix(&name[..1]).is_some_and(|r| r.starts_with("_("));
-        l.split_once('=').is_some_and(|(left, _)| numbered || left.chars().filter(|c| c.is_alphanumeric()).eq(name.chars()))
+    numbered(&name[..1]) || crate::expand::current_defs().views.lines().iter().any(|l| {
+        l.split_once('=').is_some_and(|(left, _)| left.chars().filter(|c| c.is_alphanumeric()).eq(name.chars()))
     })
 }
 

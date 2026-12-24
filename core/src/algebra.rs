@@ -278,6 +278,10 @@ impl World {
                     continue;
                 }
                 let Some(d) = crate::views::set_algebra::derived::read(right, &|n| out.sources.contains_key(n)) else { continue };
+                // 群の剰余類 G/H は、構造の側が読む
+                if matches!(&d, crate::views::set_algebra::derived::Derived::Quotient(k, _) if out.sources[k].as_ref().is_ok_and(|s| s.shape != Shape::Algebra)) {
+                    continue;
+                }
                 let key = match name {
                     Some(n) if !out.sources.contains_key(&n) => n,
                     n => format!("{}{MARK}{}", n.unwrap_or_default(), out.rows.len()),
@@ -285,7 +289,7 @@ impl World {
                 out.rows.insert(l.clone(), key.clone());
                 let from = d.uses().iter().flat_map(|n| [n.clone()].into_iter().chain(out.sources.get(n).and_then(|s| s.as_ref().ok()).into_iter().flat_map(|s| s.from.clone()))).collect();
                 let single = d.uses().first().and_then(|n| out.sources.get(n)).is_some_and(|s| s.as_ref().is_ok_and(|s| s.single));
-                out.sources.insert(key.clone(), Ok(Rc::new(Source { name: key, sliders: table.mentions(l), derived: Some(d), from, single, ..Source::default() })));
+                out.sources.insert(key.clone(), Ok(Rc::new(Source { name: key, sliders: table.mentions(l), derived: Some(d), from, single, shape: if single { Shape::One } else { Shape::default() }, ..Source::default() })));
             }
             if out.rows.len() == before {
                 break;
@@ -593,7 +597,9 @@ pub(crate) fn declare(src: &str, rows: &mut [String], params: &Params) -> Option
     let map = |l: &str| {
         let maybe = l.contains(['≅', '→']) || l.starts_with("@arrow");
         let one = |h: &str| table.tables.get(h).filter(|t| t.rows.is_empty()).cloned();
-        maybe.then(|| crate::views::set_algebra::maps::read(l, &|n| world.sources.contains_key(n), &one)).flatten()
+        // 矢印の書き方で、両側が群・環などの構造なら、`structure::maps` が読む
+        let ours = |n: &str| world.sources.get(n).is_some_and(|s| !l.starts_with("@arrow") || s.as_ref().is_ok_and(|s| s.shape == Shape::Algebra));
+        maybe.then(|| crate::views::set_algebra::maps::read(l, &ours, &one)).flatten()
     };
     // 行が、代数を決める行か
     let query = |l: &str| -> Option<Query> {

@@ -407,8 +407,8 @@ fn determinants_by_size() {
         .def("E_(n)=2E_(n-1)-E_(n-2),E_1=2,E_2=3");
     truths(&s, &[("5=D_4", true), ("2=D_1", true), ("4=D_4", false), ("0=D_5-E_5", true), ("0=D_5-E_4", false), ("@sum(k,1,4) D_(k)=14", true)]);
     // 番号で決めた E_n・I_n は、単位行列 E_5・I_4 と読まない
-    let s = Sets::new().def("E_1=2").def("E_(n+1)=E_(n)+1").def("I_(n)=n^(2)");
-    truths(&s, &[("E_5=6", true), ("E_5=5", false), ("I_4=16", true), ("I_4=15", false)]);
+    let s = Sets::new().slider("E1", 2.0).def("E_(n+1)=E_(n)+1").def("I_(n)=n^(2)");
+    truths(&s, &[("6=E_5", true), ("5=E_5", false), ("16=I_4", true), ("15=I_4", false)]);
 }
 
 #[test]

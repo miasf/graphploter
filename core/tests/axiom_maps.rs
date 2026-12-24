@@ -327,6 +327,10 @@ fn sliders() {
     // 残った定数 c のスライダー
     let p = page(&base).with("c", 3.0);
     assert_eq!(p.exact("D((1,2),(3,4))"), "-6");
+    // 定数のスライダーを動かすと、性質の行の図の値も変わる（前の値の答えを使い回さない）
+    let picture = |c: f64| format!("{:?}", page(&base).with("c", c).scene(SWAP));
+    let shown = [2.0, 1.5, 2.0].map(picture);
+    assert!(shown[0] != shown[1] && shown[0] == shown[2] && shown[0].contains("= 10") && shown[1].contains("= 7.5"), "{}", shown[1]);
     // 値の行の右辺のスライダー
     let p = page(&format!("{base} ; D(e_1,e_2)=q")).with("q", 2.0);
     assert_eq!(p.exact("D((1,2),(3,4))"), "-4");
