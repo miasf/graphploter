@@ -6,7 +6,12 @@
 //!   $\sup_x \lvert f_n(x) - f(x)\rvert \to 0$（$n \to \infty$）か。x の範囲が無ければ表示範囲（説明に書く）
 //! - 収束 `@tends(a_n, a)`・`@tends(f_n, f, x, a, b)`（`\lim` の外の `a_n \to a`）: $n \to \infty$ の極限か。座標を使えば範囲の格子の各点で
 //!
+//! 答えは 3 通り（[`Seen`]）: 一様収束は、x の点の見本（山を細かく追う。`limits/peaks.rs`）でしか調べていないので、0 に近づいても「真」でなく
+//! 「調べた点では成り立つ」と言う。
+//!
 //! 2 つを `⇔` で結んだ行は、両方の真偽が同じなら真。極限は今の `@lim` の道（`limit.rs`）で求める
+
+mod peaks;
 
 use crate::equation::Plot;
 use crate::eval::{Params, Program};
@@ -14,8 +19,22 @@ use crate::parser::{parse_system_with, Expr};
 use num_complex::Complex64 as C;
 
 const HEADS: [&str; 3] = ["@asymp(", "@unif(", "@tends("];
-/// 一様収束で sup を取る格子の点の数
-const SUP_POINTS: usize = 401;
+/// 主張の答え
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Seen {
+    True,
+    /// 調べた点では成り立つ（全部の点では決められない）
+    Sampled,
+    False,
+    /// 決められない
+    Unknown,
+}
+
+impl From<bool> for Seen {
+    fn from(t: bool) -> Seen {
+        if t { Seen::True } else { Seen::False }
+    }
+}
 /// 点ごとの収束で確かめる格子の点の数
 const POINTWISE_POINTS: usize = 41;
 
@@ -71,7 +90,17 @@ fn judge_parts(parts: &[String], params: &Params) -> Result<Plot, String> {
     let reading = if pi { "（π(x) を π·x と読みました）" } else { "" };
     let kind = match results.as_slice() {
         [(t, why)] => format!("{}: {why}{reading}", truth(*t)),
-        [(a, wa), (b, wb)] => format!("{}: 左は{}（{wa}）、右は{}（{wb}）{reading}", truth(a == b), short_truth(*a), short_truth(*b)),
+        [(a, wa), (b, wb)] => {
+            let both = match (a, b) {
+                // 同じ主張どうし
+                _ if parts[0].trim() == parts[1].trim() => Seen::True,
+                (Seen::Unknown, _) | (_, Seen::Unknown) => Seen::Unknown,
+                (Seen::Sampled, Seen::False) | (Seen::False, Seen::Sampled) => Seen::False,
+                (Seen::Sampled, _) | (_, Seen::Sampled) => Seen::Sampled,
+                _ => (a == b).into(),
+            };
+            format!("{}: 左は{}（{wa}）、右は{}（{wb}）{reading}", truth(both), short_truth(*a), short_truth(*b))
+        }
         _ => return Err(ONE_ROW.into()),
     };
     crate::expand::set_kind(kind);
@@ -80,12 +109,22 @@ fn judge_parts(parts: &[String], params: &Params) -> Result<Plot, String> {
 
 const ONE_ROW: &str = "∼（x → a）・⇉・→ の主張は、1 行にそれだけを書いてください（⇔ で 2 つを結ぶのはよい）";
 
-fn truth(t: bool) -> &'static str {
-    if t { "成り立つ（真）" } else { "成り立たない（偽）" }
+fn truth(t: Seen) -> &'static str {
+    match t {
+        Seen::True => "成り立つ（真）",
+        Seen::Sampled => "調べた点では成り立つ",
+        Seen::False => "成り立たない（偽）",
+        Seen::Unknown => "真か偽か、数値では決められません",
+    }
 }
 
-fn short_truth(t: bool) -> &'static str {
-    if t { "真" } else { "偽" }
+fn short_truth(t: Seen) -> &'static str {
+    match t {
+        Seen::True => "真",
+        Seen::Sampled => "調べた点では真",
+        Seen::False => "偽",
+        Seen::Unknown => "不明",
+    }
 }
 
 /// 数の文（有効数字 4 桁で 1.000 のように桁をそろえる）
@@ -105,7 +144,7 @@ fn no_limit(e: &str) -> bool {
 }
 
 /// 漸近等価 f ∼ g（x → a）
-fn asymptotic(args: &[Expr], params: &Params) -> Result<(bool, String), String> {
+fn asymptotic(args: &[Expr], params: &Params) -> Result<(Seen, String), String> {
     let (var, target, side, f, g) = match args {
         [Expr::Var(v), t, f, g] => (v, t, None, f, g),
         [Expr::Var(v), t, s, f, g] => (v, t, Some(s), f, g),
@@ -116,8 +155,11 @@ fn asymptotic(args: &[Expr], params: &Params) -> Result<(bool, String), String> 
     let ratio = Expr::Bin(crate::parser::BinOp::Div, Box::new(f.clone()), Box::new(g.clone()));
     let lim = Expr::Binder { op: "lim".into(), var: var.clone(), args: largs, body: Box::new(ratio) };
     match crate::expand::expand(&lim, params).and_then(|e| value(&e, params)) {
-        Ok(v) => Ok(((v - 1.0).abs() <= 1e-6, format!("f/g → {}", value_text(v)))),
-        Err(e) if no_limit(&e) => Ok((false, format!("f/g の極限がありません（{e}）"))),
+        Ok(v) => {
+            let t = super::sign_between(&lim, &Expr::Num(1.0)).map_or(same(v, 1.0), |o| o.is_eq());
+            Ok((t.into(), format!("f/g → {}", target_text(v, 1.0, t))))
+        }
+        Err(e) if no_limit(&e) => Ok((Seen::False, format!("f/g の極限がありません（{e}）"))),
         Err(e) => Err(e),
     }
 }
@@ -164,36 +206,34 @@ fn compiled(e: &Expr, vars: &[&str], params: &Params) -> Result<Program, String>
 }
 
 /// 一様収束 f_n ⇉ f
-fn uniform(args: &[Expr], params: &Params) -> Result<(bool, String), String> {
+fn uniform(args: &[Expr], params: &Params) -> Result<(Seen, String), String> {
     let [l, r, rest @ ..] = args else { return Err("⇉ の左右に式を書いてください".into()) };
     let (x, a, b, note) = range(rest, params)?;
-    let fl = compiled(l, &["n", &x], params)?;
+    let fl = compiled(&at_integers(l), &["n", &x], params)?;
     let fr = compiled(r, &[&x], params)?;
-    let xs: Vec<f64> = (0..SUP_POINTS).map(|k| a + (b - a) * k as f64 / (SUP_POINTS - 1) as f64).collect();
-    let mut limit_vals = vec![C::new(0.0, 0.0); xs.len()];
-    fr.eval_batch(&[&xs], &mut limit_vals);
-    let mut sample = |ns: &[f64]| -> Result<Vec<f64>, String> {
-        Ok(ns
-            .iter()
-            .map(|&n| {
-                let col = vec![n; xs.len()];
-                let mut out = vec![C::new(0.0, 0.0); xs.len()];
-                fl.eval_batch(&[&col, &xs], &mut out);
-                out.iter().zip(&limit_vals).map(|(p, q)| (p - q).norm()).fold(0.0, |m: f64, d| if d.is_nan() { f64::INFINITY } else { m.max(d) })
-            })
-            .collect())
+    // 番号 n での |f_n − f|
+    let gap = |n: f64, xs: &[f64]| -> Vec<f64> {
+        let col = vec![n; xs.len()];
+        let (mut p, mut q) = (vec![C::new(0.0, 0.0); xs.len()], vec![C::new(0.0, 0.0); xs.len()]);
+        fl.eval_batch(&[&col, xs], &mut p);
+        fr.eval_batch(&[xs], &mut q);
+        p.iter().zip(&q).map(|(p, q)| (p - q).norm()).collect()
     };
+    let peaks = peaks::Peaks::new(a, b, &gap);
+    let mut sample = |ns: &[f64]| -> Result<Vec<f64>, String> { Ok(ns.iter().map(|&n| peaks.sup(n, &gap)).collect()) };
     // 格子の上の sup が n ごとに揺れる列（sin(nx)/n）は、`@lim` の $\sin n / n$ と同じく遠くの添字も見て決める（#361）
     match crate::limit::sequence_closed_form(&mut sample, "n", false, 1.0).and_then(|(_, report)| report.value()) {
-        Ok(v) => Ok((v.abs() <= 1e-6, format!("sup|f_n − f| → {}{note}", value_text(v)))),
-        Err(e) if no_limit(&e) => Ok((false, format!("sup|f_n − f| が 0 に近づきません（{e}）{note}"))),
+        Ok(v) if v.abs() <= 1e-6 => Ok((Seen::Sampled, format!("sup|f_n − f| → 0（x の点の見本で。全部の点で成り立つかは決められません）{note}"))),
+        Ok(v) => Ok((Seen::False, format!("sup|f_n − f| → {}{note}", value_text(v)))),
+        Err(e) if no_limit(&e) => Ok((Seen::False, format!("sup|f_n − f| が 0 に近づきません（{e}）{note}"))),
         Err(e) => Err(e),
     }
 }
 
 /// 収束 a_n → a（座標を使えば、範囲の格子の各点で）
-fn tends(args: &[Expr], params: &Params) -> Result<(bool, String), String> {
+fn tends(args: &[Expr], params: &Params) -> Result<(Seen, String), String> {
     let [l, r, rest @ ..] = args else { return Err("→ の左右に式を書いてください".into()) };
+    let l = &at_integers(l);
     let expanded = crate::expand::expand(l, params)?;
     let mut free = Vec::new();
     expanded.collect_vars(&mut free);
@@ -202,8 +242,28 @@ fn tends(args: &[Expr], params: &Params) -> Result<(bool, String), String> {
         let lim = Expr::Binder { op: "lim".into(), var: "n".into(), args: vec![Expr::Num(f64::INFINITY)], body: Box::new(l.clone()) };
         let target = value(&crate::expand::expand(r, params)?, params)?;
         return match crate::expand::expand(&lim, params).and_then(|e| value(&e, params)) {
-            Ok(v) => Ok((same(v, target), format!("極限 {}", value_text(v)))),
-            Err(e) if no_limit(&e) => Ok((false, format!("極限がありません（{e}）"))),
+            Ok(v) => {
+                // 厳密の道で極限と行き先の差の符号が分かれば、それで決める（10⁻⁹ → 0 は偽）
+                if let Some(order) = super::sign_between(&lim, r) {
+                    let shown = if order.is_eq() { target } else { v };
+                    return Ok((order.is_eq().into(), format!("極限 {}", target_text(shown, target, order.is_eq()))));
+                }
+                let t = same(v, target);
+                // 有限の値に近づくはずの列が、調べた番号までで大きくなり続けた（n/(n + 10⁸)）のかもしれない
+                if !t && v.is_infinite() && target.is_finite() && settles(l, params) {
+                    return Ok((Seen::Unknown, "番号が小さいうちの増え方からは、極限が分かりません".into()));
+                }
+                Ok((t.into(), format!("極限 {}", target_text(v, target, t))))
+            }
+            Err(e) if no_limit(&e) => {
+                let p = compiled(l, &["n"], params)?;
+                let stays = stays_at(target, &|ns: &[f64]| {
+                    let mut out = vec![C::new(0.0, 0.0); ns.len()];
+                    p.eval_batch(&[ns], &mut out);
+                    out
+                });
+                Ok(if stays { (Seen::True, format!("極限 {}", value_text(target))) } else { (Seen::False, format!("極限がありません（{e}）")) })
+            }
             Err(e) => Err(e),
         };
     }
@@ -224,22 +284,116 @@ fn tends(args: &[Expr], params: &Params) -> Result<(bool, String), String> {
         };
         let ok = match crate::limit::sequence_closed_form(&mut sample, "n", false, 1.0).and_then(|(_, report)| report.value()) {
             Ok(v) => target[0].im == 0.0 && same(v, target[0].re),
-            Err(e) if no_limit(&e) => false,
+            Err(e) if no_limit(&e) => {
+                target[0].im == 0.0
+                    && stays_at(target[0].re, &|ns: &[f64]| {
+                        let col = vec![at; ns.len()];
+                        let mut out = vec![C::new(0.0, 0.0); ns.len()];
+                        fl.eval_batch(&[ns, &col], &mut out);
+                        out
+                    })
+            }
             Err(e) => {
                 unsure.get_or_insert(e);
                 continue;
             }
         };
         if !ok {
-            return Ok((false, format!("x = {} で近づきません{note}", crate::limit::number_text(at))));
+            return Ok((Seen::False, format!("x = {} で近づきません{note}", crate::limit::number_text(at))));
         }
     }
     if let Some(e) = unsure {
         return Err(e);
     }
-    Ok((true, format!("範囲の {POINTWISE_POINTS} 点で近づきます{note}")))
+    Ok((Seen::True, format!("範囲の {POINTWISE_POINTS} 点で近づきます{note}")))
 }
 
+/// 数値で求めた極限 `a` が `b` と言えるか（±∞ は、同じ ±∞ だけ）
 fn same(a: f64, b: f64) -> bool {
-    a == b || (a - b).abs() <= 1e-6 * (1.0 + a.abs().max(b.abs()))
+    a == b || (a.is_finite() && b.is_finite() && (a - b).abs() <= 1e-6 * (1.0 + a.abs().max(b.abs())))
+}
+
+/// 極限の値の文。行き先と違うのに同じ文になるときは、差も書く
+fn target_text(v: f64, target: f64, same: bool) -> String {
+    let t = value_text(v);
+    if same || t != value_text(target) && !(target == 0.0 && t.trim_start_matches('−') == "0.000") { t } else { format!("{t}（行き先との差 {}）", super::tiny_text(v - target)) }
+}
+
+/// どの番号でも、丸めの差のほかは `target` のままか（$\sin n\pi$ の値は 0 と $10^{-16}$ を行き来するので、そのままだと「振動」に見える）
+fn stays_at(target: f64, terms: &dyn Fn(&[f64]) -> Vec<C>) -> bool {
+    let ns: Vec<f64> = (1..=64).map(f64::from).chain((7..=40).flat_map(|k| (0..8).map(move |j| 2f64.powi(k) + f64::from(j)))).collect();
+    target.is_finite() && terms(&ns).iter().all(|v| (v - target).norm() <= 1e-14 * (1.0 + target.abs()))
+}
+
+/// 遠い番号（$2^{50}$〜$2^{200}$）では、数列の値が動かなくなるか
+fn settles(l: &Expr, params: &Params) -> bool {
+    let Ok(p) = compiled(l, &["n"], params) else { return false };
+    let ns: Vec<f64> = (50..=200).step_by(10).map(|k| 2f64.powi(k)).collect();
+    let mut out = vec![C::new(0.0, 0.0); ns.len()];
+    p.eval_batch(&[&ns], &mut out);
+    let first = out[0];
+    out.iter().all(|v| v.re.is_finite() && (v - first).norm() <= 1e-3 * (1.0 + first.norm()))
+}
+
+/// 番号 $n$ は整数なので、$\sin$・$\cos$・$\tan$ の中の $\frac pqn\pi$ を $\frac{pn\bmod2q}q\pi$ に直した式。
+/// そのまま計算すると、大きい $n$ で丸めが育って $\sin n\pi$ が 0 から離れる
+fn at_integers(e: &Expr) -> Expr {
+    use crate::functions::Func;
+    use crate::parser::{BinOp, Constant};
+    /// 和の項（真なら符号が逆）
+    fn terms<'a>(e: &'a Expr, minus: bool, out: &mut Vec<(&'a Expr, bool)>) {
+        match e {
+            Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) => {
+                terms(a, minus, out);
+                terms(b, minus != (*op == BinOp::Sub), out);
+            }
+            Expr::Neg(a) => terms(a, !minus, out),
+            _ => out.push((e, minus)),
+        }
+    }
+    /// 積の、整数の分子・分母と、π・n の数
+    fn turn(e: &Expr) -> Option<(f64, f64, u32, u32)> {
+        match e {
+            Expr::Num(v) if v.fract() == 0.0 && *v != 0.0 && v.abs() <= 1e6 => Some((*v, 1.0, 0, 0)),
+            Expr::Const(Constant::Pi) => Some((1.0, 1.0, 1, 0)),
+            Expr::Var(v) if v == "n" => Some((1.0, 1.0, 0, 1)),
+            Expr::Neg(a) => turn(a).map(|(p, q, i, j)| (-p, q, i, j)),
+            Expr::Bin(BinOp::Mul, a, b) => {
+                let ((p, q, i, j), (r, s, k, l)) = (turn(a)?, turn(b)?);
+                Some((p * r, q * s, i + k, j + l))
+            }
+            Expr::Bin(BinOp::Div, a, b) => {
+                let ((p, q, i, j), (r, s, 0, 0)) = (turn(a)?, turn(b)?) else { return None };
+                Some((p * s, q * r, i, j))
+            }
+            _ => None,
+        }
+    }
+    let bin = |op, a: Expr, b: Expr| Expr::Bin(op, Box::new(a), Box::new(b));
+    e.rewrite(&|x| {
+        let Expr::Call(f @ (Func::Sin | Func::Cos | Func::Tan), args) = x else { return None };
+        let [arg] = &args[..] else { return None };
+        let mut parts = Vec::new();
+        terms(arg, false, &mut parts);
+        let mut hit = false;
+        let mut sum: Option<Expr> = None;
+        for (t, minus) in parts {
+            let made = match turn(t) {
+                Some((p, q, 1, 1)) if p.abs() <= 1e6 && q.abs() <= 1e6 => {
+                    hit = true;
+                    let (p, q) = if q < 0.0 { (-p, -q) } else { (p, q) };
+                    let left = Expr::Call(Func::Mod, vec![bin(BinOp::Mul, Expr::Num(p), Expr::Var("n".into())), Expr::Num(2.0 * q)]);
+                    bin(BinOp::Mul, bin(BinOp::Div, left, Expr::Num(q)), Expr::Const(Constant::Pi))
+                }
+                _ => t.clone(),
+            };
+            sum = Some(match (sum, minus) {
+                (None, false) => made,
+                (None, true) => Expr::Neg(Box::new(made)),
+                (Some(s), false) => bin(BinOp::Add, s, made),
+                (Some(s), true) => bin(BinOp::Sub, s, made),
+            });
+        }
+        if hit { Some(Expr::Call(*f, vec![sum?])) } else { None }
+    })
 }

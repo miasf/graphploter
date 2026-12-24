@@ -69,6 +69,11 @@ fn all() -> Span {
     Span::new(f64::NEG_INFINITY, f64::INFINITY, true, true)
 }
 
+/// [`all`] の別の名前（同じ名前の変数のある所で使う）
+fn whole_line() -> Span {
+    all()
+}
+
 fn line(spans: Vec<Span>) -> LineSet {
     LineSet::of(spans, &|_| 0.0)
 }
@@ -133,10 +138,11 @@ impl Reader<'_> {
             SetE::Complement(a) => self.set(a, depth + 1)?.complement(),
             _ => {
                 let found = crate::logic::member(&Expr::Var(VAR.into()), s, &crate::expand::set_def).ok().and_then(|f| self.formula(&f, VAR));
-                match found {
+                let found = match found.filter(|_| !broken_image(s)) {
                     Some(l) if l.complete() => l,
                     found => self.image(s).or(found)?,
-                }
+                };
+                self.settled(found, s)
             }
         })
     }
@@ -223,6 +229,59 @@ impl Reader<'_> {
         set
     }
 
+    /// $t\to\pm\infty$ で近づく端（$\arctan t$ の $\frac\pi2$）の値を、遠くの t の値に詰め直す。像の計算は端を極限から求めて 9 桁に丸めるので、
+    /// そのままでは本当の端を少しはみ出し、$\arctan t<\frac\pi2$ に反例があるように見える
+    fn with_far_end(&self, mut out: LineSet, f: &Expr, sign: f64) -> LineSet {
+        let Ok(p) = Program::compile_with(f, &[VAR], self.params) else { return out };
+        let ts: Vec<f64> = [300, 150, 60, 30, 18].map(|k| sign * 10f64.powi(k)).to_vec();
+        let mut v = vec![C::new(0.0, 0.0); ts.len()];
+        p.eval_batch(&[&ts], &mut v);
+        // 大きすぎて計算できない t は除き、残りが同じ値に落ち着いているとき
+        let v: Vec<f64> = v.into_iter().map(crate::eval::as_real).filter(|x| x.is_finite()).collect();
+        let Some(&far) = v.first().filter(|x| v.len() > 1 && v.iter().all(|y| (*x - y).abs() <= 1e-14 * (1.0 + x.abs()))) else { return out };
+        let place = |e: f64| if e != far && (e - far).abs() <= 1e-9 * (1.0 + far.abs()) { far } else { e };
+        for s in &mut out.spans {
+            *s = Span { lo: place(s.lo), hi: place(s.hi), ..*s };
+        }
+        out
+    }
+
+    /// とびのある関数の像 {f(t) ∣ 条件} の閉じた端 e を、∃t（条件 かつ f(t) = e）の判定で確かめる。取らないと分かれば e を除き、
+    /// 決められなければ「調べ切れていない」にする
+    fn settled(&self, mut out: Line, s: &SetE) -> Line {
+        let SetE::Builder { point, cond } = s else { return out };
+        if matches!(point, Expr::Tuple(_) | Expr::Var(_)) || !out.complete() || !super::sets::expanded(point, self.params).is_ok_and(|f| jumps(&f)) {
+            return out;
+        }
+        let names = crate::bound::names(point, cond, &crate::expand::is_slider);
+        let [name] = names.as_slice() else { return out };
+        let taken = |e: f64| -> Option<bool> {
+            let equal = Formula::Chain(Chain { exprs: vec![point.clone(), Expr::Num(e)], rels: vec![Rel::Eq], pos: vec![0, 0] });
+            let some = Formula::Quant { exists: true, var: name.clone(), range: None, body: Box::new(Formula::And(vec![(**cond).clone(), equal])) };
+            crate::judge::holds(&some, self.params).or_else(|| crate::judge::truth(&some, self.params))
+        };
+        /// 調べる端の数（1 つに 1 秒ほどかかることがある）
+        const ENDS: usize = 8;
+        let ends = |s: &Span| [(s.lo, s.lo_open), (s.hi, s.hi_open)].into_iter().filter(|(e, open)| !open && e.is_finite() && !is_rounded(*e)).map(|e| e.0).collect::<Vec<f64>>();
+        let mut all: Vec<f64> = out.whole.spans.iter().chain(&out.rest.spans).flat_map(ends).collect();
+        all.sort_by(f64::total_cmp);
+        all.dedup();
+        if all.len() > ENDS {
+            return out;
+        }
+        for e in all {
+            match taken(e) {
+                Some(true) => {}
+                Some(false) => {
+                    let without = Line::of(line(vec![Span::point(e)]).complement(whole_line()));
+                    out = out.zip(&without, LineSet::inter);
+                }
+                None => out.rest.complete = false,
+            }
+        }
+        out
+    }
+
     /// 像 {f(t) ∣ 条件}（名前 1 つ）。t の範囲を解いてから写す
     fn image(&self, s: &SetE) -> Option<Line> {
         let SetE::Builder { point, cond } = s else { return None };
@@ -236,7 +295,13 @@ impl Reader<'_> {
         let t = whole.formula(&crate::logic::substitute(cond, &put), VAR)?;
         let f = super::sets::expanded(&point.substitute(&put), self.params).ok()?;
         let out = if t.whole == t.rest {
-            t.rest.map(&f, VAR, self.params)
+            let mut out = t.rest.map(&f, VAR, self.params);
+            for sign in [1.0, -1.0] {
+                if t.rest.spans.iter().any(|s| if sign > 0.0 { s.hi == f64::INFINITY } else { s.lo == f64::NEG_INFINITY }) {
+                    out = self.with_far_end(out, &f, sign);
+                }
+            }
+            out
         } else if t.rest.spans.is_empty() && t.finite() {
             let p = Program::compile_with(&f, &[VAR], self.params).ok()?;
             let mut ks = Vec::new();
@@ -264,6 +329,34 @@ impl Reader<'_> {
     }
 }
 
+/// とびのある関数を使うか。とびの手前の行き先（$t-\lfloor t\rfloor$ の 1）は、取らない値かもしれない
+fn jumps(f: &Expr) -> bool {
+    use crate::functions::Func;
+    let found = std::cell::Cell::new(false);
+    f.rewrite(&|x| {
+        found.set(found.get() || matches!(x, Expr::Call(Func::Floor | Func::Ceil | Func::Mod | Func::Sign | Func::Piece, _)));
+        None
+    });
+    found.get()
+}
+
+/// 論理式の ∃ を消す道（`logic.rs`）に渡せない像が中にあるか: $t-\lfloor t\rfloor$ のように、とびのある関数とほかの項の混ざった要素。
+/// 消す道は、とびのある関数の傾きを 0 と見て $t-\lfloor t\rfloor$ を 1 次式と読み、像を ℝ の全部にする
+pub(super) fn broken_image(s: &SetE) -> bool {
+    use crate::functions::Func;
+    let two = |a: &SetE, b: &SetE| broken_image(a) || broken_image(b);
+    match super::sets::open(s) {
+        SetE::Builder { point, .. } => {
+            let mut parts: Vec<Expr> = crate::logic::components(&point).into_iter().map(|e| crate::expand::expand(&e, &Params::default()).unwrap_or(e)).collect();
+            parts.retain(|e| !matches!(e, Expr::Call(Func::Floor | Func::Ceil | Func::Sign | Func::Piece, _)));
+            parts.iter().any(jumps)
+        }
+        SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => two(&a, &b),
+        SetE::Complement(a) => broken_image(&a),
+        _ => false,
+    }
+}
+
 /// 原子が「`var` は整数」（真）・「`var` は整数でない」（偽）か。`logic.rs` が sin(πx) = 0・≠ 0 に書き直したもの
 fn whole_number(l: &Lit, var: &str) -> Option<bool> {
     let (Expr::Call(crate::functions::Func::Sin, args), Expr::Num(0.0)) = (&l.l, &l.r) else { return None };
@@ -285,6 +378,11 @@ fn whole_ends(s: &Span) -> (f64, f64) {
     ((s.lo - slack(s.lo)).ceil(), (s.hi + slack(s.hi)).floor())
 }
 
+/// 13 桁より長く書いた、丸めた値でない小数（$1.41421356237309$）。丸めた値のとても近くにあっても、違う数として書いたのかもしれない
+fn spelled_out(x: f64) -> bool {
+    x.fract() != 0.0 && !is_rounded(x) && format!("{x:e}").split('e').next().is_some_and(|m| m.bytes().filter(u8::is_ascii_digit).count() >= 13)
+}
+
 /// 2 つの集合の端をそろえる: 丸めた値の入った、とても近い端は同じ点。戻り値の 3 つ目は、両側の端が合わさった所に丸めた値があるか
 fn aligned(a: &LineSet, b: &LineSet) -> (LineSet, LineSet, bool) {
     let ends = |s: &LineSet, left: bool| s.spans.iter().flat_map(|s| [s.lo, s.hi]).filter(|x| x.is_finite()).map(|x| (x, left)).collect::<Vec<_>>();
@@ -296,7 +394,7 @@ fn aligned(a: &LineSet, b: &LineSet) -> (LineSet, LineSet, bool) {
     for (x, left) in all {
         let round = is_rounded(x);
         match groups.last_mut() {
-            Some(g) if x == g.1 || (x - g.1 <= NEAR * (1.0 + x.abs()) && (round || is_rounded(g.1))) => {
+            Some(g) if x == g.1 || (x - g.1 <= if spelled_out(x) || spelled_out(g.1) { 1e-15 } else { NEAR } * (1.0 + x.abs()) && (round || is_rounded(g.1))) => {
                 g.1 = x;
                 g.3[usize::from(left)] = true;
                 if !round && is_rounded(g.2) {

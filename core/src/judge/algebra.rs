@@ -1058,6 +1058,16 @@ pub(crate) fn solve_line(phi: &Cond, x: usize) -> R<Option<Sample>> {
     Ok(None)
 }
 
+/// 最大公約数（互除法）の仕事を、計算の前に数える。余りの係数は、低いほうの次数に比例して桁が伸びるので、1 回の掛け算が重くなる
+/// （次数 38・775 ビットで 22 秒かかった。数えないと、仕事の量の上限で止まらない）
+fn division_work(a: &Poly, b: &Poly) -> R<()> {
+    use dashu::base::BitTest;
+    let bits = |p: &Poly| p.0.iter().map(|c| c.numerator().bit_len().max(c.denominator().bit_len())).max().unwrap_or(0) as u64;
+    let (low, high) = (a.deg().min(b.deg()).max(0) as u64, a.deg().max(b.deg()).max(0) as u64);
+    let words = low * bits(a).max(bits(b)) / 64;
+    charge((low * high).saturating_mul(words.saturating_mul(words)) / 300)
+}
+
 /// 条件に出てくる式の、重ならない根を全部持つ多項式
 fn squarefree_product(phi: &Cond, x: usize) -> R<Poly> {
     let mut all = Poly::constant(Rat::ONE);
@@ -1073,13 +1083,16 @@ fn squarefree_product(phi: &Cond, x: usize) -> R<Poly> {
     });
     for u in &seen {
         charge(((all.deg() + 1) * (u.deg() + 1) * 4) as u64)?;
+        division_work(&all, u)?;
         let g = poly::gcd(&all, u);
         all = all.mul(&u.divrem(&g).0);
         if all.deg() > MAX_DEGREE {
             return Err(Stop::Big);
         }
     }
-    let g = poly::gcd(&all, &all.deriv());
+    let slope = all.deriv();
+    division_work(&all, &slope)?;
+    let g = poly::gcd(&all, &slope);
     Ok(if g.deg() > 0 { all.divrem(&g).0 } else { all })
 }
 

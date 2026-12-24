@@ -178,30 +178,26 @@ fn turns(e: &Expr) -> Option<(i64, Option<Expr>)> {
             Some((-k, a.map(|a| Expr::Neg(Box::new(a)))))
         }
         _ => {
-            let k = share(e)? * 12.0;
-            ((k - k.round()).abs() < 1e-9 && k.abs() < 1e6).then(|| (k.round() as i64, None))
+            // 近い倍数に丸めない（sin(x + 10⁻¹¹π) は sin x と違う）
+            let k = num::as_int(&(share(e)? * Rat::from(Int::from(12))))?;
+            i64::try_from(k).ok().filter(|k| k.abs() < 1_000_000).map(|k| (k, None))
         }
     }
 }
 
 /// $\pi$ の有理数倍の、その倍率
-fn share(e: &Expr) -> Option<f64> {
+fn share(e: &Expr) -> Option<Rat> {
+    let number = |e: &Expr| if let Expr::Num(v) = e { crate::judge::literal::exact(*v) } else { None };
     match e {
-        Expr::Const(Constant::Pi) => Some(1.0),
+        Expr::Const(Constant::Pi) => Some(Rat::ONE),
         Expr::Neg(a) => Some(-share(a)?),
         Expr::Bin(BinOp::Mul, a, b) => match (&**a, &**b) {
-            (Expr::Num(k), b) => Some(k * share(b)?),
-            (a, Expr::Num(k)) => Some(k * share(a)?),
-            (Expr::Bin(BinOp::Div, p, q), b) => match (&**p, &**q) {
-                (Expr::Num(p), Expr::Num(q)) if *q != 0.0 => Some(p / q * share(b)?),
-                _ => None,
-            },
+            (k @ Expr::Num(_), b) => Some(number(k)? * share(b)?),
+            (a, k @ Expr::Num(_)) => Some(number(k)? * share(a)?),
+            (Expr::Bin(BinOp::Div, p, q), b) => Some(number(p)? / number(q).filter(|q| *q != Rat::ZERO)? * share(b)?),
             _ => None,
         },
-        Expr::Bin(BinOp::Div, a, b) => match **b {
-            Expr::Num(k) if k != 0.0 => Some(share(a)? / k),
-            _ => None,
-        },
+        Expr::Bin(BinOp::Div, a, b) => Some(share(a)? / number(b).filter(|k| *k != Rat::ZERO)?),
         _ => None,
     }
 }

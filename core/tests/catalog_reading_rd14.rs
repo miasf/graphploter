@@ -38,6 +38,12 @@ fn is_true(src: &str, defs: &str) -> String {
     k
 }
 
+fn on_samples(src: &str) -> String {
+    let k = kind(src, "");
+    assert!(k.starts_with("調べた点では成り立つ") && !k.contains("（真）"), "{src}: {k}");
+    k
+}
+
 fn is_false(src: &str, defs: &str) -> String {
     let k = kind(src, defs);
     assert!(k.starts_with("成り立たない（偽）"), "{src}: {k}");
@@ -206,7 +212,8 @@ fn asymptotic_equivalence() {
 /// 一様収束 ⇉・収束 →（D23）: sup|f_n − f| → 0、a_n → a。抽象の f_n は定義が無い（907）
 #[test]
 fn uniform_convergence_and_tends() {
-    is_true("@unif((x^(n)),(0),x,0,0.5)", "");
+    // x は点の見本でしか調べていないので、0 に近づいても「真」とは言わない（文書 33 の誤った真偽の直し 1）
+    on_samples("@unif((x^(n)),(0),x,0,0.5)");
     let k = is_false("@unif((x^(n)),(0),x,0,1)", "");
     assert!(k.contains("sup|f_n − f| → 1.000"), "{k}");
     is_true("@tends((((1)/(n))),(0))", "");
@@ -216,12 +223,12 @@ fn uniform_convergence_and_tends() {
     let k = is_false("@tends((x^(n)),(0),x,0,1)", "");
     assert!(k.contains("x = 1 で近づきません"), "{k}");
     // 範囲が無ければ表示範囲（説明に書く）。sup|x/n| = 10/n
-    let k = is_true("@unif((((x)/(n))),(0))", "");
+    let k = on_samples("@unif((((x)/(n))),(0))");
     assert!(k.contains("表示範囲"), "{k}");
-    // sup が n ごとに揺れる sin(nx)/n も、数列の極限が遠くの添字を見るようになって（#361）真と言える（sup ≤ 1/n）
-    is_true("@unif((((sin (n x))/(n))),(0))", "");
-    // 0 に近づかない sin(nx) は、sup が 1 の近くで揺れて確かめられない（誤り。偽の「真」は出さない）
-    assert!(error("@unif((sin (n x)),(0))", "").contains("確認できません"));
+    // sup が n ごとに揺れる sin(nx)/n も、数列の極限が遠くの添字を見るようになって（#361）0 に近づくと言える（sup ≤ 1/n）
+    on_samples("@unif((((sin (n x))/(n))),(0))");
+    // sin(nx) は、山の頂上を追えば sup が 1 のままと分かる
+    is_false("@unif((sin (n x)),(0))", "");
     // ⇔ で結んだ行
     is_true("@unif((x^(n)),(0),x,0,0.5) ⇔ @unif((x^(n)),(0),x,0,0.5)", "");
     is_false("@unif((x^(n)),(0),x,0,0.5) ⇔ @unif((x^(n)),(0),x,0,1)", "");

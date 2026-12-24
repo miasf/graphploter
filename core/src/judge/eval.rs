@@ -114,16 +114,27 @@ pub(crate) fn reduce(f: &F, strong: bool, kinds: &mut Kinds) -> R<Cond> {
             out?
         }
         F::Unique { neg, one, all } => {
-            // 1 変数だけの条件なら、解を数える
+            // 1 変数だけの条件なら、解を数える。強めた条件の解はどれも本当の解で、本当の解はどれも弱めた条件の解なので、
+            // 強めた条件に 1 つ・弱めた条件に 1 つまでなら真、強めた条件に 2 つか、弱めた条件に 1 つも無ければ偽
             if let F::Q { var, kind, aux, body, .. } = &**one {
-                if aux.is_empty() {
-                    kinds.push((*var, *kind));
-                    let c = reduce(body, strong != *neg, kinds);
-                    kinds.pop();
-                    let c = c?;
-                    if c.vars().iter().all(|v| v == var) && *kind != Kind::Rat {
-                        let n = algebra::count(&c, *var, *kind == Kind::Int)?;
-                        return Ok(if (n == 1) != *neg { Cond::True } else { Cond::False });
+                if aux.is_empty() && *kind != Kind::Rat {
+                    let mut count = |strong: bool| -> R<Option<usize>> {
+                        kinds.push((*var, *kind));
+                        let c = reduce(body, strong, kinds);
+                        kinds.pop();
+                        let c = c?;
+                        Ok(if c.vars().iter().all(|v| v == var) { Some(algebra::count(&c, *var, *kind == Kind::Int)?) } else { None })
+                    };
+                    let (sure, may) = (count(true)?, count(false)?);
+                    let only = if sure.is_some_and(|n| n >= 2) || may == Some(0) {
+                        Some(false)
+                    } else if sure == Some(1) && may == Some(1) {
+                        Some(true)
+                    } else {
+                        None
+                    };
+                    if let Some(only) = only {
+                        return Ok(if only != *neg { Cond::True } else { Cond::False });
                     }
                 }
             }
@@ -219,7 +230,7 @@ fn one_way(body: &F, ex: bool, v: usize, kind: Kind, kinds: &Kinds) -> Option<En
 }
 
 /// 整数の値だけを取る式か（$\frac{n^2+n}2$ のように、係数が整数でなくても、分母を法とするどの余りでも割り切れればよい）
-fn whole(p: &MPoly, kinds: &Kinds) -> bool {
+pub(super) fn whole(p: &MPoly, kinds: &Kinds) -> bool {
     let vars: Vec<usize> = (0..N).filter(|i| p.deg_in(*i) > 0).collect();
     if !vars.iter().all(|i| lattice(kinds, *i, true)) {
         return false;
@@ -394,7 +405,7 @@ fn exists(v: usize, kind: Kind, aux: &[Aux], phi: &Cond, strong: bool, kinds: &K
 fn window(v: usize, aux: &[Aux], phi: &Cond) -> R<Option<Cond>> {
     let used: Vec<&Aux> = aux.iter().filter(|a| phi.uses(a.var)).collect();
     let [a] = used[..] else { return Ok(None) };
-    if !matches!(a.fun, Fun::Sin | Fun::Cos) || !a.args[0].den.is_empty() || a.args[0].num.deg_in(v) != 1 {
+    if nested(a, aux) || !matches!(a.fun, Fun::Sin | Fun::Cos) || !a.args[0].den.is_empty() || a.args[0].num.deg_in(v) != 1 {
         return Ok(None);
     }
     let int = |k: i64| Rat::from(Int::from(k));
@@ -416,10 +427,19 @@ fn window(v: usize, aux: &[Aux], phi: &Cond) -> R<Option<Cond>> {
     Ok(Some(or(out)))
 }
 
+/// 引数に、同じ変数で動く別の値（$\sin(x-\lfloor x\rfloor)$ の $\lfloor x\rfloor$）が入っているか。そのときは、引数が 1 次式に見えても、
+/// どの値も取るとは言えない
+fn nested(a: &Aux, aux: &[Aux]) -> bool {
+    a.args.iter().any(|g| aux.iter().any(|b| g.uses(b.var)))
+}
+
 /// 関数がどの値も取ることを使って、∃x φ(x, f(g(x))) の強い条件を作る
 fn attained(v: usize, aux: &[Aux], phi: &Cond) -> R<Option<Cond>> {
     let used: Vec<&Aux> = aux.iter().filter(|a| phi.uses(a.var)).collect();
     let [a] = used[..] else { return Ok(None) };
+    if nested(a, aux) {
+        return Ok(None);
+    }
     let t = Fr::var(a.var);
     let small = |k: i64, d: i64| Fr::rat(Rat::from(Int::from(k)) / Rat::from(Int::from(d)));
     let between = |lo: &Fr, x: &Fr, hi: &Fr, s: Sign| -> R<Cond> { Ok(and(vec![cmp(lo, x, s).map_err(stop)?, cmp(x, hi, s).map_err(stop)?])) };

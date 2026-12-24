@@ -12,6 +12,7 @@ mod build;
 mod eval;
 mod induction;
 mod integral;
+mod literal;
 pub(crate) mod regions;
 mod simplify;
 
@@ -65,6 +66,7 @@ fn statement(source: &str, params: &Params, stated: bool) -> Option<Result<Plot,
     if !stated && !quantified(&f) {
         return None;
     }
+    let f = literal::restored(source, &f);
     let mut free = Vec::new();
     f.collect_vars(&mut free);
     // 転置 A^T の T は文字でない（ほかの所の T は、式を読むときに断る）
@@ -103,7 +105,7 @@ pub(crate) fn extreme_row(source: &str, params: &Params) -> Option<Result<Plot, 
     if crate::logic::arity(&set, &crate::expand::set_def) != Ok(1) {
         return None;
     }
-    let f = extreme(&op, &set, &value);
+    let f = literal::restored(source, &extreme(&op, &set, &value));
     let mut free = Vec::new();
     f.collect_vars(&mut free);
     if free.iter().any(|n| !params.contains_key(n) && !settled(n, params)) {
@@ -184,7 +186,7 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
         .map(|t| (t, Vec::new()))
         // 番号の入った和・漸化式の項は、帰納法で（文書 33 の TI16）
         .or_else(|| {
-            let g = induction::by_induction(f)?;
+            let g = induction::by_induction(f, params)?;
             let sure = attempt(&g, params, WORK, &[true, false])?.truth == Some(true);
             sure.then(|| {
                 crate::expand::add_note("帰納法で確かめた: 初めの番号で成り立ち、n で成り立てば n + 1 でも成り立つ");
@@ -220,9 +222,27 @@ pub(crate) fn is_extreme(op: &str, set: &SetE, value: &Expr, params: &Params) ->
     }
 }
 
+/// 数の式の値（分数に決まるとき）
+pub(crate) fn rational(e: &Expr) -> Option<Rat> {
+    algebra::within(QUICK_WORK, || Ok(Builder::new(&Params::default()).rational(e))).ok().flatten()
+}
+
+/// 行の文字 `text` を読んだ式 `e` の、f64 に収まらない数を、書いてある桁に戻す。どの桁か分からなければ None
+pub(crate) fn with_digits(text: &str, e: &Expr) -> Option<Expr> {
+    literal::restored_expr(text, e)
+}
+
 /// 文の真偽だけを、軽い調べ方で。決められなければ None
 pub(crate) fn holds(f: &Formula, params: &Params) -> Option<bool> {
     attempt(f, params, QUICK_WORK, &[true])?.truth
+}
+
+/// 文の真偽（数を入れる調べ方も使う）。決められなければ None
+pub(crate) fn truth(f: &Formula, params: &Params) -> Option<bool> {
+    match decide(f, params)?.0 {
+        Answer::Known(t, _) => Some(t),
+        Answer::Open { .. } => None,
+    }
 }
 
 /// 中身に ∃ の無い ∀ だけの文か
@@ -527,19 +547,12 @@ fn value_of(f: &Formula, truth: bool, params: &Params, work: i64) -> Option<(Str
         return Some(match sample {
             Sample::Exact(v) => {
                 let v = v * Rat::from(Int::from(step.0)) + Rat::from(Int::from(step.1));
-                (format!("= {v}"), Some(ratio(&v)))
+                (format!("= {v}"), Some(literal::written(&v)))
             }
             Sample::Near(v) => (format!("≈ {}", (v * 1e6).round() / 1e6), None),
         });
     }
     None
-}
-
-fn ratio(v: &Rat) -> Expr {
-    let int = |k: Int| Expr::Num(k.to_f64().value());
-    let n = int(v.numerator().clone());
-    let d = Int::from(v.denominator().clone());
-    if d == Int::ONE { n } else { Expr::Bin(BinOp::Div, Box::new(n), Box::new(int(d))) }
 }
 
 /// 値の文
