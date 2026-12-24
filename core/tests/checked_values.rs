@@ -121,7 +121,7 @@ fn expanded_squares_are_drawn_like_their_roots() {
         let p = sets::Sets::new().set("line=true").mesh(row).positions();
         p.windows(6).step_by(3).filter(|w| w.iter().all(|v| v.is_finite())).map(|w| f64::from(w[3] - w[0]).hypot(f64::from(w[4] - w[1]))).sum::<f64>()
     };
-    for (a, b) in [("x^2-2x y+y^2 = 0", "x-y = 0"), ("x^4-2x^2 y^2+y^4 = 0", "x^2-y^2 = 0"), ("x^2-4x y+4y^2 = 0", "x-2y = 0"), ("4x^2+9y^2 = 12x y", "2x-3y = 0")] {
+    for (a, b) in [("x^2-2x y+y^2 = 0", "x-y = 0"), ("x^4-2x^2 y^2+y^4 = 0", "x^2-y^2 = 0"), ("x^2-4x y+4y^2 = 0", "x-2y = 0"), ("4x^2+9y^2 = 12x y", "2x-3y = 0"), ("cos(x+y) = 1", "sin((x+y)/2) = 0"), ("sin(x y) = 1", "cos(x y/2+pi/4) = 0")] {
         let (got, want) = (length(a), length(b));
         assert!(want > 1.0 && (got - want).abs() < 1e-3 * want, "{a}: {got} と {want}");
     }

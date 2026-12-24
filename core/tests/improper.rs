@@ -250,3 +250,25 @@ fn iterated_moving_breakpoints_that_merge() {
         Err(e) => assert!(e.contains("確かめられません"), "{e}"),
     }
 }
+
+/// 2 つの速さで揺れる積分: 積を和に直すと、位相が 1 つの項ごとに収束を確かめられる。
+/// 値は ∫_{-∞}^∞ e^{i(x² + bx)} dx = √π e^{iπ/4} e^{−ib²/4} から
+#[test]
+fn products_of_waves_are_taken_apart() {
+    let half = |b: f64| 0.5 * PI.sqrt() * (PI / 4.0 - b * b / 4.0).cos();
+    close("@int(x,0,∞)(cos x cos x^(2))", half(1.0), 1e-8);
+    close("@int(x,0,∞)(cos (2x) cos (x^(2)))", half(2.0), 1e-8);
+    close("@int(x,-∞,∞)(cos x cos x^(2))", 2.0 * half(1.0), 1e-8);
+    close("@int(x,0,∞)(cos x sin x^(2))", 0.5 * PI.sqrt() * (PI / 4.0 - 0.25).sin(), 1e-8);
+    // 奇関数との積（全体では 0）と、和の形で書いた行・定義どおりに分けた行が、同じ値
+    close("@int(x,-∞,∞)(sin x cos x^(2))", 0.0, 1e-8);
+    let v = eval_constant("@int(x,0,∞)(sin x sin x^(2))").unwrap();
+    close("@int(x,0,∞)(((cos (x^(2)-x)- cos (x^(2)+x))/(2)))", v, 1e-9);
+    assert!((v - 0.491_699_677_7).abs() < 1e-8, "{v}");
+    // 定数の項が残るもの・大きさが減らないものは、値を出さない
+    refused("@int(x,0,∞)(cos ^(2)(x^(2)))", "収束しない");
+    refused("@int(x,0,∞)((cos x^(2))^(2))", "収束しない");
+    for src in ["@int(x,0,∞)(sin x cos x)", "@int(x,0,∞)(cos x cos (2x))", "@int(x,0,∞)(x cos x cos x^(2))", "@int(x,1,∞)(((sin x cos x)/(x^(0.05))))"] {
+        assert!(eval_constant(src).is_err(), "{src} に値を出した");
+    }
+}

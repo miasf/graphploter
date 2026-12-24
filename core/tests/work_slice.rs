@@ -128,13 +128,15 @@ fn prime_sieve_is_sliced_and_resumed() {
 fn list_parts_are_sliced_and_resumed() {
     // 要素ごとの図形 1,024 個: 1 回目は作った分だけと知らせ、続けると 1 回で作った図とビットまで同じ
     let src = "z=[1,…,32] x+[1,…,32]";
+    // 先に 1 回作って、式の準備を済ませておく: 1 回目の頼みは、準備にかかった時間と同じだけ仕事を進める（timing::job）ので、
+    // 混んだ機械で準備に時間がかかると、1 回目で全部作り終わる（2026-12-25 の CI）
+    let once = at_once(src);
     let (first, last, calls) = until_done(src, 40.0);
     assert!(calls > 2, "{calls} 回");
     assert!(first.unfinished().starts_with("図形 1,024 個のうち "), "{}", first.unfinished());
     assert!(first.kind().contains("個まで描きました"), "{}", first.kind());
     assert!(first.positions().len() < last.positions().len());
     assert!(last.unfinished().is_empty() && last.kind().starts_with("z = f(x, y) × 1024"), "{}", last.kind());
-    let once = at_once(src);
     assert_eq!(last.kind(), once.kind());
     let bits = |m: &MeshResult| m.positions().iter().map(|v| v.to_bits()).collect::<Vec<_>>();
     assert_eq!(bits(&last), bits(&once));

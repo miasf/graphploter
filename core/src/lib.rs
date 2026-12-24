@@ -138,6 +138,7 @@ mod orbit;
 mod recurrence_rule;
 /// 高い精度の数（文書 3 の K1。深い拡大の中心）
 pub mod bigfloat;
+mod oscillation;
 mod perfect_square;
 mod permutation;
 pub mod perturb;

@@ -7474,12 +7474,39 @@ impl<'a> Expander<'a> {
     /// [`Self::closed_integral`]。`pv` ならコーシーの主値（区間の中の特異点の両側を、等しい距離でまとめて積分する）
     fn closed_integral_pv(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr, pv: bool) -> Result<Option<num_complex::Complex64>, String> {
         // 端に ∞ がある積分で誤差が目標に届かないのは、ほとんど発散しているとき（∫₀^∞ 1 dt など）
-        match self.closed_integral_value(var, lo, hi, body, pv) {
+        let found = self.closed_integral_value(var, lo, hi, body, pv);
+        let unsure = matches!(&found, Some(Ok((_, true, true)))) || matches!(&found, Some(Err(e)) if e.starts_with(SLOW_WAVES));
+        if let Some(v) = if unsure && !pv { self.waves_apart(var, lo, hi, body) } else { None } {
+            return Ok(Some(v));
+        }
+        match found {
             Some(Err(e)) => Err(e),
             Some(Ok((_, true, true))) => Err("積分が収束しないようです（∞ までの積分が発散する・とても遅く 0 に近づく・範囲の中に中身が定義されない所がある）".to_string()),
             Some(Ok((v, _, _))) => Ok(Some(v)),
             None => Ok(None),
         }
+    }
+
+    /// 三角関数の積を和に直して、項ごとに積分する（[`crate::oscillation`]）。どの項も収束を確かめられたときだけ
+    fn waves_apart(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Option<num_complex::Complex64> {
+        let mut local = "#wave".to_string();
+        while body.uses_var(&local) {
+            local.push('#');
+        }
+        let depth = self.stack.len();
+        let integral_depth = self.int_depth;
+        self.int_depth += 1;
+        let expanded = self.scalar(&body.substitute(&|v| (v == var).then(|| Expr::Var(local.clone()))));
+        self.stack.truncate(depth);
+        self.int_depth = integral_depth;
+        let mut sum = num_complex::Complex64::default();
+        for t in crate::oscillation::terms(&expanded.ok()?, &local)? {
+            match self.closed_integral_value(&local, lo, hi, &t, false) {
+                Some(Ok((v, false, _))) if v.is_finite() => sum += v,
+                _ => return None,
+            }
+        }
+        Some(sum)
     }
 
     /// [`Self::closed_integral`] の本体。(値, 誤差が目標に届かなかったか, 端に ∞ があるか)。値を出せない理由が分かれば Err。
@@ -12887,6 +12914,8 @@ fn signed_number(v: f64) -> String {
     if v > 0.0 { format!("+{s}") } else { s }
 }
 
+/// 揺れる積分の収束を確かめられないときの理由の始まり
+const SLOW_WAVES: &str = "振動の小さくなり方が遅すぎて";
 const NO_EDGE_NOTE: &str = "縁がありません（閉じた曲面。値は 0）";
 
 /// 曲面の縁の説明（文書 11 の BD6）

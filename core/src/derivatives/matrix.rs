@@ -311,6 +311,8 @@ impl Reader<'_> {
                 }
                 still(Val::letter(n, (self.matrices)(n)))
             }
+            // 決めていない行列の文字との式の中の I_2 は、大きさの合う単位行列
+            Expr::Index { name, index } if name == "I" && matches!(**index, Expr::Num(_)) && !taken(self.sheet, "I") => still(Val { matrix: true, ..Val::number(1, 1) }),
             Expr::Neg(a) => {
                 let a = go(a)?;
                 Pair { v: a.v.scaled(-1, 1)?, d: a.d.scaled(-1, 1)? }
@@ -611,7 +613,13 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     }
     out.push_str(&s.chars(from, s.len()));
     let left = Scan::new(&out).map(|s| s.names()).unwrap_or_default();
-    if !left.iter().any(|n| open(n) && !matches!(n.as_str(), "T" | "I")) {
+    // 大きさを書いた I_2・行列単位 E_12 は、決めていない文字ではない
+    let unit = |n: &str| {
+        let sized = |c: char| out.match_indices(&format!("{c}_")).any(|(i, m)| out[i + m.len()..].starts_with(|c: char| c.is_ascii_digit()));
+        let digits = |r: &str| !r.is_empty() && r.chars().all(|c| c.is_ascii_digit());
+        matches!(n, "T" | "I") || n == "E" && sized('E') || n.strip_prefix(['I', 'E']).is_some_and(digits)
+    };
+    if !left.iter().any(|n| open(n) && !unit(n)) {
         notes.push("行列の写像の微分を、積の順を保って計算しました".into());
         return Ok(Some(out));
     }

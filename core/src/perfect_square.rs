@@ -3,8 +3,12 @@
 //! $G^2$ は符号が変わらないので、格子の上の符号の変わり目からは曲線が見つからず、とびとびの点になっていた。
 //! `(x − y)^2 = 0` のように 2 乗の形で書いた式は [`crate::equation::zero_set_reduced`] が直す。係数は有理数で計算し、
 //! $G^2$ がもとの式に戻ることを確かめる（近い値での判定はしない）。
+//!
+//! $\cos u=\pm1$・$\sin u=\pm1$ も、山の頂上・谷の底に触れるだけで符号が変わらない。$1-\cos u=2\sin^2\frac u2$ などの恒等式で、
+//! 符号の変わる $\sin\frac u2=0$ に直す（[`touching`]。解の集合は同じ）。
 use crate::exact::num::{rat_of_literal, Rat};
-use crate::parser::{BinOp, Expr};
+use crate::functions::Func;
+use crate::parser::{BinOp, Constant, Expr};
 use std::collections::BTreeMap;
 
 /// 変数の名前（`vars` の番号）ごとの指数 → 係数
@@ -131,8 +135,86 @@ fn expr(p: &Poly, vars: &[String]) -> Option<Expr> {
     sum
 }
 
+/// $k\,W+c$（$W$ は $\cos u$・$\sin u$ かその 2 乗）
+struct Wave<'a> {
+    k: f64,
+    c: f64,
+    wave: Option<(Func, &'a Expr, bool)>,
+}
+
+/// a ± b（三角関数は 1 つだけ）
+fn joined<'a>(a: Wave<'a>, b: Wave<'a>, sign: f64) -> Option<Wave<'a>> {
+    let (k, wave) = match (a.wave, b.wave) {
+        (None, w) => (sign * b.k, w),
+        (w, None) => (a.k, w),
+        _ => return None,
+    };
+    Some(Wave { k, c: a.c + sign * b.c, wave })
+}
+
+fn wave(e: &Expr) -> Option<Wave<'_>> {
+    Some(match e {
+        Expr::Num(c) => Wave { k: 0.0, c: *c, wave: None },
+        Expr::Call(f @ (Func::Sin | Func::Cos), a) if a.len() == 1 => Wave { k: 1.0, c: 0.0, wave: Some((*f, &a[0], false)) },
+        Expr::Bin(BinOp::Pow, a, n) if matches!(**n, Expr::Num(n) if n == 2.0) => {
+            let w = wave(a)?;
+            let (f, u, square) = w.wave?;
+            if square || w.c != 0.0 {
+                return None;
+            }
+            Wave { k: w.k * w.k, c: 0.0, wave: Some((f, u, true)) }
+        }
+        Expr::Neg(a) => scaled(wave(a)?, -1.0),
+        Expr::Bin(BinOp::Add, a, b) => joined(wave(a)?, wave(b)?, 1.0)?,
+        Expr::Bin(BinOp::Sub, a, b) => joined(wave(a)?, wave(b)?, -1.0)?,
+        Expr::Bin(BinOp::Mul, a, b) => match (&**a, &**b) {
+            (Expr::Num(n), w) | (w, Expr::Num(n)) => scaled(wave(w)?, *n),
+            _ => return None,
+        },
+        _ => return None,
+    })
+}
+
+fn scaled(w: Wave<'_>, n: f64) -> Wave<'_> {
+    Wave { k: w.k * n, c: w.c * n, wave: w.wave }
+}
+
+/// $\cos u=\pm1$・$\sin u=\pm1$・$\cos^2u=1$・$\sin^2u=1$ の、符号の変わる形。u に文字が 2 つ以上あるとき
+fn touching(l: &Expr, r: &Expr) -> Option<Expr> {
+    let (a, b) = (wave(l)?, wave(r)?);
+    let (k, c, (f, u, square)) = match (a.wave, b.wave) {
+        (Some(w), None) => (a.k, b.c - a.c, w),
+        (None, Some(w)) => (b.k, a.c - b.c, w),
+        _ => return None,
+    };
+    let mut vars = Vec::new();
+    u.collect_vars(&mut vars);
+    vars.sort();
+    vars.dedup();
+    if vars.len() < 2 || k == 0.0 || c.abs() != k.abs() {
+        return None;
+    }
+    let call = |f: Func, u: Expr| Expr::Call(f, vec![u]);
+    let half = |u: &Expr| Expr::Bin(BinOp::Div, Box::new(u.clone()), Box::new(Expr::Num(2.0)));
+    let top = c == k;
+    if square {
+        // cos²u = 1 ⇔ sin u = 0（−1 になることは無い）
+        return top.then(|| call(if f == Func::Cos { Func::Sin } else { Func::Cos }, u.clone()));
+    }
+    Some(if f == Func::Cos {
+        call(if top { Func::Sin } else { Func::Cos }, half(u))
+    } else {
+        // 1 ∓ sin u = 2 sin²(u/2 ∓ π/4)
+        let quarter = Expr::Bin(BinOp::Div, Box::new(Expr::Const(Constant::Pi)), Box::new(Expr::Num(4.0)));
+        call(Func::Sin, Expr::Bin(if top { BinOp::Sub } else { BinOp::Add }, Box::new(half(u)), Box::new(quarter)))
+    })
+}
+
 /// l = r が、有理数の係数の多項式の完全平方（の定数倍）= 0 なら、その G（零点の集合は同じ）
 pub(crate) fn reduced(l: &Expr, r: &Expr) -> Option<Expr> {
+    if let Some(g) = touching(l, r) {
+        return Some(g);
+    }
     let mut vars = Vec::new();
     l.collect_vars(&mut vars);
     r.collect_vars(&mut vars);
@@ -182,6 +264,34 @@ mod tests {
         same("-x^2+2x-1", "0", "x-1");
         same("x^4+y^4+1+2x^2 y^2-2x^2-2y^2", "0", "x^2+y^2-1");
         same("x^4-4x^3 y+6x^2 y^2-4x y^3+y^4", "0", "x-y");
+    }
+
+    /// 山の頂上・谷の底に触れる等式: 直した式は、もとの解の上で 0 で、そこを横切ると符号が変わる
+    #[test]
+    fn touching_waves_cross_zero() {
+        for (l, r, at) in [
+            ("cos(x+y)", "1", 0.0),
+            ("1", "cos(x+y)", 0.0),
+            ("cos(x+y)", "-1", std::f64::consts::PI),
+            ("sin(x+y)", "1", std::f64::consts::FRAC_PI_2),
+            ("sin(x+y)", "-1", -std::f64::consts::FRAC_PI_2),
+            ("2cos(x+y)-2", "0", 0.0),
+            ("3-3sin(x+y)", "0", std::f64::consts::FRAC_PI_2),
+            ("cos(x+y)^2", "1", std::f64::consts::PI),
+            ("sin(x+y)^2", "1", std::f64::consts::FRAC_PI_2),
+        ] {
+            let g = red(l, r).unwrap_or_else(|| panic!("{l} = {r}"));
+            let p = crate::eval::Program::compile_with(&g, &["x", "y"], &Default::default()).unwrap();
+            let f = |t: f64| {
+                let mut out = [num_complex::Complex64::default()];
+                p.eval_batch(&[&[0.3], &[t - 0.3]], &mut out);
+                out[0].re
+            };
+            assert!(f(at).abs() < 1e-12 && f(at - 0.1) * f(at + 0.1) < 0.0, "{l} = {r}: {g:?}");
+        }
+        for (l, r) in [("cos(x+y)", "0.5"), ("cos(x+y)", "2"), ("cos(x+y)^2", "-1"), ("cos(x)", "1"), ("cos(x+y)+sin(x)", "1"), ("cos(x+y)", "x"), ("cos(x+y)^2", "0.25")] {
+            assert_eq!(red(l, r), None, "{l} = {r}");
+        }
     }
 
     #[test]
