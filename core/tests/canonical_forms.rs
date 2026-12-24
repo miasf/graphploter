@@ -355,6 +355,11 @@ fn pictures_follow_the_numbers() {
     assert!(s.notes.iter().any(|n| n == "A²v = 2v + 5Av"), "{:?}", s.notes);
     assert_eq!(s.arrows.len(), 3);
     assert_eq!(s.handles.len(), 1);
+    // 格子の図の基底は M の列の格子に入り、面積は |det M| = 6
+    let s = Sheet::new(&["{smith} (⟦2,1;0,3⟧)"]).scene(0);
+    let ends: Vec<[f64; 3]> = s.arrows.iter().filter(|a| a.role == graph_core::scene::Role::Result).map(|a| a.to).collect();
+    assert_eq!((ends[0][0] * ends[1][1] - ends[0][1] * ends[1][0]).abs(), 6.0);
+    assert!(ends.iter().all(|v| v[1] % 3.0 == 0.0 && (v[0] - v[1] / 3.0) % 2.0 == 0.0), "{ends:?}");
     // 格子: 対角 (2, 3) の指数は 6
     assert!(kind(&["{smith} (⟦2,1;0,3⟧)"]).contains("6 分の 1"));
     assert!(kind(&["{hermite} (⟦2,3;4,5⟧)"]).contains("(2, 0), (0, 1)"));

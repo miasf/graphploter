@@ -154,13 +154,13 @@ fn flow(row: &Row) -> Result<Option<Scene>, String> {
         v
     };
     let half = 0.5 * (row.view[1] - row.view[0]).max(row.view[3] - row.view[2]);
-    // −SPAN〜SPAN 秒の行列。大きくなりすぎた所からは道すじを切る
+    // −2〜2 秒の行列。大きくなりすぎた所からは道すじを切る
     let count = if row.coarse { 60 } else { 240 };
-    let mats: Vec<[f64; 4]> = (0..=2 * count).map(|k| at(SPAN * (k as f64 / count as f64 - 1.0))).collect();
+    let mats: Vec<[f64; 4]> = (0..=2 * count).map(|k| at(0.5 * SPAN * (k as f64 / count as f64 - 1.0))).collect();
     let map = |m: &[f64; 4], p: [f64; 2]| [m[0] * p[0] + m[1] * p[1], m[2] * p[0] + m[3] * p[1]];
     let mut lines: Vec<P3> = Vec::new();
-    for k in 0..16 {
-        let a = std::f64::consts::TAU * k as f64 / 16.0;
+    for k in 0..8 {
+        let a = std::f64::consts::TAU * k as f64 / 8.0;
         let p = [0.45 * half * a.cos(), 0.45 * half * a.sin()];
         for m in &mats {
             let q = map(m, p);
@@ -184,7 +184,7 @@ fn flow(row: &Row) -> Result<Option<Scene>, String> {
     let ends = arrows(&frames[start]);
     out.arrows = vec![
         Arrow { role: Role::Result, tone: 0, from: ends[0], to: ends[1], tag: "e₁ の先".into() },
-        Arrow { role: Role::Main, tone: 1, from: ends[2], to: ends[3], tag: "e₂ の先".into() },
+        Arrow { role: Role::Main, tone: 2, from: ends[2], to: ends[3], tag: "e₂ の先".into() },
     ];
     out.frames = Some(Frames {
         name: "t".into(),
@@ -494,13 +494,11 @@ fn gershgorin(row: &Row, arg: &Arg) -> Result<Scene, String> {
     let mut kinds: Vec<usize> = part.clone();
     kinds.sort_unstable();
     kinds.dedup();
-    if kinds.len() > 1 {
+    {
         out.note(format!("離れた {} つの塊に、円板の枚数と同じ数の固有値が入る（{}）", kinds.len(), kinds.iter().map(|k| part.iter().filter(|p| *p == k).count().to_string()).collect::<Vec<_>>().join("・")));
     }
     let clear = (0..n).all(|i| center[i].0.hypot(center[i].1) > radius[i]);
-    if clear {
-        out.note("どの円板も 0 を含まないので、A は正則（対角優位）");
-    }
+    out.note(if clear { "どの円板も 0 を含まないので、A は正則（対角優位）" } else { "0 を含む円板があるので、これだけでは正則か分からない" });
     if !row.draw {
         return Ok(out);
     }
@@ -619,8 +617,8 @@ fn neumann(row: &Row, arg: &Arg) -> Result<Scene, String> {
         power = times(&power, &m.a);
     }
     let peak = (0..norms.len()).filter(|&k| norms[k].is_finite()).max_by(|&a, &b| norms[a].total_cmp(&norms[b]).then(b.cmp(&a))).unwrap_or(0);
-    if matches!(told, Circle::Inside) && peak > 0 {
-        out.note(format!("‖Aᵏ‖ は、k = {peak} で {} まで大きくなってから 0 に近づく", short(norms[peak])));
+    if matches!(told, Circle::Inside) {
+        out.note(format!("‖Aᵏ‖ は、k = {peak} の {} がいちばん大きく、その後 0 に近づく", short(norms[peak])));
     }
     if matches!(told, Circle::Inside) && norms.iter().any(|v| *v < 1e-300) {
         out.note("A はべき零なので、和は有限で終わる");
@@ -696,7 +694,18 @@ fn lattice(row: &Row, m: &Numbers, smith: bool) -> Option<Scene> {
     let basis: Vec<([i64; 2], i64)> = if smith {
         let q = canon::smith(&Whole, &canon::Mat::new(2, m.cols, a.clone()))?;
         let diagonal = q.diagonal();
-        (0..2).map(|k| ([*q.u_inv.at(0, k), *q.u_inv.at(1, k)], diagonal[k])).collect()
+        let mut u = [0, 1].map(|k| [*q.u_inv.at(0, k), *q.u_inv.at(1, k)]);
+        // 短い向きに選び直す: u₂ に u₁ の整数倍、u₁ に (d₂/d₁)u₂ の整数倍を足しても、格子の基底のまま
+        for _ in 0..8 {
+            for (k, step) in [(1, 1), (0, diagonal[1] / diagonal[0])] {
+                let w = u[1 - k].map(|x| x * step);
+                let c = ((u[k][0] * w[0] + u[k][1] * w[1]) as f64 / (w[0] * w[0] + w[1] * w[1]) as f64).round() as i64;
+                u[k] = [u[k][0] - c * w[0], u[k][1] - c * w[1]];
+            }
+        }
+        // 右上の側に向ける
+        let up = |v: [i64; 2]| if v[1] < 0 || v[1] == 0 && v[0] < 0 { v.map(|x| -x) } else { v };
+        (0..2).map(|k| (up(u[k]), diagonal[k])).collect()
     } else {
         vec![([g, s], 1), ([0, d], 1)]
     };

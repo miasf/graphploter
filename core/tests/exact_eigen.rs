@@ -81,8 +81,10 @@ fn jordan_chains() {
     // 根号の固有値の重なり（(λ² − 2)²）: Q(√2) の中で鎖を作る
     let l = latex("", "@jordan(⟦0,1,1,0;2,0,0,1;0,0,0,1;0,0,2,0⟧)");
     assert!(l.contains(r"J=\begin{pmatrix}-\sqrt{2} & 1 & 0 & 0\\0 & -\sqrt{2} & 0 & 0\\0 & 0 & \sqrt{2} & 1\\0 & 0 & 0 & \sqrt{2}\end{pmatrix}"), "{l}");
-    // 大きさの上限（D4）: ジョルダン標準形は 4 × 4 まで
-    assert!(matches!(answer("", "@jordan(⟦1,0,0,0,0;0,1,0,0,0;0,0,1,0,0;0,0,0,1,0;0,0,0,0,1⟧)"), Outcome::NotFound(_)));
+    // 大きさの上限: 8 × 8 まで（文書 37 の LN4 で 4 から広げた）
+    let unit = |n: usize| format!("@jordan(⟦{}⟧)", (0..n).map(|i| (0..n).map(|j| if i == j { "1" } else { "0" }).collect::<Vec<_>>().join(",")).collect::<Vec<_>>().join(";"));
+    assert!(matches!(answer("", &unit(8)), Outcome::Found(_)));
+    assert!(matches!(answer("", &unit(9)), Outcome::NotFound(_)));
 }
 
 #[test]

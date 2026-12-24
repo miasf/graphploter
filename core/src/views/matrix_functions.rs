@@ -439,7 +439,7 @@ pub(crate) fn polynomial_at(x: &mut Expander, name: &str, body: &Expr, t: &str, 
     let held = body.substitute(&|v: &str| (v == t).then(|| Expr::Var(HELD.into())));
     Some(x.scalar(&held).and_then(|e| {
         let c = coefficients(&e, HELD).ok_or_else(|| format!("{name} を多項式に直せないので、行列を入れられません"))?;
-        crate::expand::add_note(&format!("{name} を {t} の多項式として、行列を入れました（定数項は単位行列の倍）"));
+        crate::expand::add_note(&format!("{name} に行列を入れました（定数項は単位行列の倍）"));
         Ok(Val::S(at_matrix(&c, m)?.into_expr()))
     }))
 }

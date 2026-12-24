@@ -2984,7 +2984,7 @@
     {#if complexEvalHint}
       <p class="hint complex-eval-hint">値が実数でないので描けません。⚙ で複素数として評価できます（複素平面の点になります）</p>
     {/if}
-    {#if shadowedDef && !item.error}
+    {#if shadowedDef && !item.error && !/^成り立/.test(item.kind ?? '')}
       <!-- 同じ名前の定義が上の行にある（上の行の定義を使う）。この行の定義は使われないか、方程式として読まれている（文書 3 の Y3） -->
       <p class="hint shadowed-def">
         {prettyName(shadowedDef.name)} は式 {shadowedDef.row + 1} ですでに定義されているので、{item.def === shadowedDef.name
