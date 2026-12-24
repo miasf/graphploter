@@ -10,6 +10,7 @@
 //! | [`patterns`] | 引数を組で書いた関数 `M((a,b),(c,d))=(…)` |
 //! | [`sequences`] | 数列の関係 `(a_(n))∼(b_(n))⇔…` と、数列の集まり `ℚ^(ℕ)` |
 //! | [`classes`] | 下付きの無い同値類 `[(1,3)]=[(2,4)]` と、`x≈y⇔…` で決めた関係の `≈` |
+//! | [`listed`] | 2 点の並びの名前 `L=[A,B]` と、並びの個数 `{length}(L)` |
 //! | [`lengths`] | 関数の定義の中の長さ `S(a)=a{lambda}(A)`（積分 ∫_A 1 dx に） |
 //! | [`again`] | もう決めた集合の名前を左に書いた等式 `A=ℕ`（これから読む行だけ） |
 //!
@@ -29,6 +30,7 @@ mod endless;
 pub(crate) mod growth;
 mod least;
 mod lengths;
+mod listed;
 mod patterns;
 mod sequences;
 pub(crate) mod terms;
@@ -50,7 +52,7 @@ pub(crate) struct Sheet<'a> {
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[classes::approx, endless::read, least::read, patterns::read, sequences::read, classes::read, lengths::read];
+const STEPS: &[Step] = &[classes::approx, endless::read, least::read, patterns::read, sequences::read, classes::read, listed::read, lengths::read];
 /// これから読む行だけに掛ける段
 const ROW_STEPS: &[Step] = &[again::read];
 
