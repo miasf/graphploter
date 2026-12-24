@@ -219,6 +219,14 @@ pub(crate) fn holds(f: &Formula, params: &Params) -> Option<bool> {
     attempt(f, params, QUICK_WORK, &[true])?.truth
 }
 
+/// 文の真偽（数を入れる調べ方も使う）。決められなければ None
+pub(crate) fn truth(f: &Formula, params: &Params) -> Option<bool> {
+    match decide(f, params)?.0 {
+        Answer::Known(t, _) => Some(t),
+        Answer::Open { .. } => None,
+    }
+}
+
 /// 中身に ∃ の無い ∀ だけの文か
 fn only_all(f: &Formula) -> bool {
     match f {

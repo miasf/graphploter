@@ -39,30 +39,25 @@ pub(super) struct Members {
     clauses: Vec<Vec<usize>>,
 }
 
-/// 原子が成り立つか（許す差は 10⁻⁹。[`super::sets`] の格子・有限集合の判定）
+/// 原子が成り立つか（[`super::sets`] の格子・有限集合の判定と、境目の点の判定）。
+/// = と ≤ は、丸めの程度（10⁻¹¹）の差を許す。< と ≠ は、値が等しいとみなせる（10⁻¹³）ときだけ成り立たない。
+/// 許す差を広く取ると、$\lvert x-y\rvert<10^{-12}$ の中の点 (0, 0) を「入らない」と言う
 fn holds(op: Op, a: f64, b: f64) -> bool {
-    let tol = 1e-9 * (1.0 + a.abs().max(b.abs()));
+    let size = 1.0 + a.abs().max(b.abs());
     match op {
-        Op::Lt => a < b - tol,
-        Op::Le => a <= b + tol,
-        Op::Eq => (a - b).abs() <= tol,
-        Op::Ne => (a - b).abs() > tol,
-    }
-}
-
-/// 丸めの程度（10⁻¹¹）で成り立つか
-fn holds_tightly(op: Op, a: f64, b: f64) -> bool {
-    let tol = 1e-11 * (1.0 + a.abs().max(b.abs()));
-    match op {
-        Op::Le => a <= b + tol,
-        Op::Eq => (a - b).abs() <= tol,
-        Op::Lt | Op::Ne => holds(op, a, b),
+        Op::Lt => a < b - 1e-13 * size,
+        Op::Le => a <= b + 1e-11 * size,
+        Op::Eq => (a - b).abs() <= 1e-11 * size,
+        Op::Ne => (a - b).abs() > 1e-13 * size,
     }
 }
 
 impl Members {
     pub(super) fn new(s: &SetE, dim: usize, params: &Params) -> Result<Members, String> {
         let lookup = crate::expand::set_def;
+        if super::line::broken_image(s) {
+            return Err("集合の条件を正確に解けません（とびのある関数の像）".into());
+        }
         let vars: Vec<String> = (0..dim).map(|i| format!("#pt{i}")).collect();
         let point = if dim == 1 { Expr::Var(vars[0].clone()) } else { Expr::Tuple(vars.iter().map(|v| Expr::Var(v.clone())).collect()) };
         let cond = crate::logic::member(&point, s, &lookup)?;
@@ -99,19 +94,41 @@ impl Members {
         Ok(out)
     }
 
-    fn by_clauses(&self, cols: &[Vec<f64>], test: fn(Op, f64, f64) -> bool) -> Vec<bool> {
+    /// 点の列が属するか
+    pub(super) fn contains(&self, cols: &[Vec<f64>]) -> Vec<bool> {
         let count = cols[0].len();
         let atoms: Vec<Vec<bool>> = self
             .atoms
             .iter()
-            .map(|a| values(&a.l, cols).iter().zip(values(&a.r, cols)).map(|(&l, r)| test(a.op, l, r)).collect())
+            .map(|a| values(&a.l, cols).iter().zip(values(&a.r, cols)).map(|(&l, r)| holds(a.op, l, r)).collect())
             .collect();
         (0..count).map(|i| self.clauses.iter().any(|c| c.iter().all(|&k| atoms[k][i]))).collect()
     }
 
-    /// 点の列が属するか
-    pub(super) fn contains(&self, cols: &[Vec<f64>]) -> Vec<bool> {
-        self.by_clauses(cols, holds)
+    /// 点 p が属さないと言い切れるか: どのかたまりにも、点の座標の丸めでは変わらない破れがある。
+    /// 丸めた座標の点（$\arctan$ の値の行き先 1.5707…）が、< や ≠ の境目の上に見えるだけのときは、言い切らない
+    fn excludes(&self, p: &[f64]) -> bool {
+        let one = |q: &[f64]| -> Cols { q.iter().map(|&v| vec![v]).collect() };
+        let rounded = p.len() == 1 && crate::belongs::is_rounded(p[0]);
+        let gap = |a: &Atom, q: &[f64]| (values(&a.l, &one(q))[0], values(&a.r, &one(q))[0]);
+        self.clauses.iter().all(|clause| {
+            clause.iter().any(|&k| {
+                let a = &self.atoms[k];
+                let (l, r) = gap(a, p);
+                if holds(a.op, l, r) {
+                    return false;
+                }
+                let noise = (0..p.len())
+                    .flat_map(|k| [1.0, -1.0].map(|s| p.iter().enumerate().map(|(j, &v)| if j == k { v + s * 4e-16 * v.abs() } else { v }).collect::<Vec<f64>>()))
+                    .map(|q| gap(a, &q))
+                    .map(|(x, y)| ((x - y) - (l - r)).abs())
+                    .fold(0.0f64, f64::max);
+                match a.op {
+                    Op::Lt | Op::Ne => !rounded || a.op == Op::Lt && l - r > 8.0 * noise + 1e-10 * (1.0 + l.abs().max(r.abs())),
+                    Op::Le | Op::Eq => !((l - r).abs() <= 8.0 * noise),
+                }
+            })
+        })
     }
 
     /// 点 p が「左にあって右に無い」と言い切れるか。
@@ -119,7 +136,7 @@ impl Members {
     /// δ が丸めより大きければ、右の条件の破れが、δ の何倍か動かしたときの値の変わりより大きいことを確かめる
     fn refutes(&self, right: &Members, p: &[f64]) -> bool {
         let one = |q: &[f64]| -> Cols { q.iter().map(|&v| vec![v]).collect() };
-        if right.contains(&one(p))[0] {
+        if !right.excludes(p) {
             return false;
         }
         let at = |a: &Atom, q: &[f64]| (values(&a.l, &one(q))[0], values(&a.r, &one(q))[0]);
@@ -130,7 +147,7 @@ impl Members {
         let mut best = f64::INFINITY;
         for clause in &self.clauses {
             let sides: Vec<(f64, f64)> = clause.iter().map(|&k| at(&self.atoms[k], p)).collect();
-            if !clause.iter().zip(&sides).all(|(&k, &(l, r))| holds_tightly(self.atoms[k].op, l, r)) {
+            if !clause.iter().zip(&sides).all(|(&k, &(l, r))| holds(self.atoms[k].op, l, r)) {
                 continue;
             }
             let mut slack = 0.0f64;
@@ -186,10 +203,11 @@ pub(super) fn first_missing(left: Option<&Members>, right: &Members, mut points:
     let dim = points.first()?.len();
     let cols = columns(&points, dim);
     let covered = right.contains(&cols);
-    let inside = left.map(|l| l.by_clauses(&cols, holds_tightly));
+    let inside = left.map(|l| l.contains(&cols));
     let norm = |p: &[f64]| p.iter().map(|v| v * v).sum::<f64>();
-    let missing = (0..points.len()).filter(|&i| !covered[i] && inside.as_ref().is_none_or(|v| v[i]));
-    missing.min_by(|&i, &j| norm(&points[i]).total_cmp(&norm(&points[j]))).map(|i| points[i].clone())
+    let mut missing: Vec<usize> = (0..points.len()).filter(|&i| !covered[i] && inside.as_ref().is_none_or(|v| v[i])).collect();
+    missing.sort_by(|&i, &j| norm(&points[i]).total_cmp(&norm(&points[j])));
+    missing.into_iter().take(200).find(|&i| right.excludes(&points[i])).map(|i| points[i].clone())
 }
 
 /// 境目・角・孤立した点のうち、左にあって右に無いもの（原点にいちばん近いもの）と、左にある点が 1 つでもあったか
@@ -204,7 +222,7 @@ pub(super) fn search(left: &Members, right: &Members, grid: &Cols, n: usize) -> 
         return (None, false);
     }
     let cols = columns(&points, dim);
-    let inside = left.by_clauses(&cols, holds_tightly);
+    let inside = left.contains(&cols);
     let covered = right.contains(&cols);
     let norm = |p: &[f64]| p.iter().map(|v| v * v).sum::<f64>();
     let mut open: Vec<&Vec<f64>> = points.iter().zip(inside.iter().zip(&covered)).filter(|(_, (&i, &c))| i && !c).map(|(p, _)| p).collect();
