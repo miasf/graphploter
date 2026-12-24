@@ -1355,11 +1355,16 @@ fn planes_with_letters_and_other_forms() {
     p.when(&format!("{UV}p e_1∧e_2+q e_3∧e_4=u∧v"), "pq = 0");
     has(&page("V=ℝ^(4)").with("p", 1.0).with("q", 2.0).kind(&format!("{UV}p e_1∧e_2+q e_3∧e_4=u∧v")), "今の値（p = 1・q = 2）では偽");
     has(&page("V=ℝ^(4)").with("p", 1.0).with("q", 0.0).kind(&format!("{UV}p e_1∧e_2+q e_3∧e_4=u∧v")), "今の値（p = 1・q = 0）では真");
-    // 今の値で真なら、その例（スライダーを動かしても、注の数は同じ）
+    // 例は文字のまま（スライダーを動かしても、注の文は同じ）
     let row = format!("{UV}e_1∧e_2+p e_1∧e_3+q e_2∧e_4+2e_3∧e_4=u∧v");
     let (hit, miss) = (page("V=ℝ^(4)").with("p", 1.0).with("q", 2.0), page("V=ℝ^(4)").with("p", 1.0).with("q", 1.0));
-    has(&hit.all(&row), "今の値での例: u = (1, 0, 0, −2)、v = (0, 1, 1, 0)");
-    assert_eq!(hit.scene(&row).notes.len(), miss.scene(&row).notes.len());
+    has(&hit.all(&row), "成り立つときの例: u = (1, 0, 0, −q)、v = (0, 1, p, 0)");
+    assert_eq!(hit.scene(&row).notes, miss.scene(&row).notes);
+    // 掛けた値と、もとの元の違いは、関係式 2 − pq の所だけ
+    page("V=ℝ^(4)").when("(1,0,0,-q)∧(0,1,p,0)=e_1∧e_2+p e_1∧e_3+q e_2∧e_4+2e_3∧e_4", "qp − 2 = 0");
+    // 係数 c が 1 でないとき: 3e₁∧e₂ + p e₁∧e₃ + q e₂∧e₃
+    let l = page("V=ℝ^(4)").kind(&format!("{UV}3e_1∧e_2+p e_1∧e_3+q e_3∧e_4=u∧v"));
+    has(&l, "q = 0");
     // 係数・順番・左右
     p.holds(&format!("{UV}3v∧u=e_1∧e_2+e_1∧e_4"));
     p.fails(&format!("{UV}3v∧u=e_1∧e_2+e_3∧e_4"));

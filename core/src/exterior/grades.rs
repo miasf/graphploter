@@ -601,7 +601,6 @@ fn exists(r: &Reader, t: &Scan) -> Got<Option<Shown>> {
     let scope = every.iter().map(|n| format!("どの {n} でも")).collect::<Vec<_>>().join("・");
     let uses = |g: &[Gap]| r.s.named(&g.iter().map(|x| &x.1).collect::<Vec<_>>());
     let plain = gaps.is_empty() || gaps.iter().any(|g| r.s.rational(&g.1).is_some());
-    let example = asked.example.clone();
     let answer = if gaps.is_empty() {
         Found::Yes(asked.example)
     } else if let Some((at, (place, value))) = asked.gaps.iter().filter(|g| !every.is_empty() && r.s.rational(&g.1).is_none()).find_map(|g| Some((&g.0, counterexample(r, &g.1)?))) {
@@ -617,8 +616,8 @@ fn exists(r: &Reader, t: &Scan) -> Got<Option<Shown>> {
             return say("「存在しない」の文は、文字の無い式で使えます（∃ の文にすると、成り立つ条件を答えます）");
         }
         let mut out = answer::verdict(r, vec![Claim::Gaps(asked.gaps)], &scope);
-        // 真になる今の値では、その例を。行の高さが変わらないように、説明と入れ替える
-        out.notes.push(if example.is_empty() { asked.about } else { format!("今の値での例: {}", example.join("、")) });
+        // スライダーを動かしても行の高さが変わらないように、例は文字のまま（今の値の例は出さない）
+        out.notes.push(asked.letters.unwrap_or(asked.about));
         return Ok(Some(out));
     }
     let truth = matches!(answer, Found::Yes(_)) != denied;
@@ -651,6 +650,8 @@ struct Asked {
     gaps: Vec<Gap>,
     /// 見つけた元（`u = (1, 0, 0)`）
     example: Vec<String>,
+    /// 係数が文字のときの、条件が成り立つときの例（`u = (1, 0, 0, −q)`）
+    letters: Option<String>,
     /// 見つけた元が、スライダーの今の値でのものか
     now: Option<bool>,
     /// 無い理由
@@ -724,8 +725,7 @@ fn split(r: &Reader, found: &[(String, Value)], rows: Rows, name: Option<&str>) 
     let mut example = Vec::new();
     let now = number_terms(r, &xi);
     let changed = now.as_ref().is_some_and(|x| x.len() != xi.terms.len() || xi.terms.iter().any(|(i, c)| r.s.rational(c).as_ref() != x.get(i)));
-    let fits = answer::spread(r, gaps.clone()).iter().all(|g| r.s.at_sliders(&g.1, r.sheet.params).is_some_and(|c| ring.is_zero(&c)));
-    if let (true, Some(terms)) = (fits, now) {
+    if let (true, Some(terms)) = (answer::spread(r, gaps.clone()).is_empty(), now) {
         let base = &ring.base;
         let x = Ext { terms };
         let vectors = if x.is_zero() {
@@ -740,7 +740,14 @@ fn split(r: &Reader, found: &[(String, Value)], rows: Rows, name: Option<&str>) 
             example = found.iter().zip(&v).map(|((n, _), v)| format!("{} = ({})", screen_name(n), v.iter().map(|q| Style::Plain.rat(q)).collect::<Vec<_>>().join(", "))).collect();
         }
     }
-    Ok(Asked { gaps, example, now: Some(changed), reason, about: format!("{k} 本の外積に分けられるのは、係数の関係式が全部 0 のときだけ"), fine: format!("係数の関係式が全部 0 になるので、{k} 本の外積に分けられます") })
+    // 数の係数 c のまわりの組 w₁, w₂/c, … は、関係式が 0 なら、いつも掛けて ξ になる
+    let letters = xi.terms.iter().find_map(|(i, c)| Some((i, r.s.rational(c)?))).filter(|_| !xi.terms.values().any(|c| c.letters().iter().any(|v| r.s.moves(*v)))).map(|(i, c)| {
+        let by = ring.number(ring.base.inv(&c));
+        let one = |(s, w): (usize, Vec<C>)| w.iter().map(|x| Style::Plain.coef(&r.s, &if s == 0 { x.clone() } else { ring.mul(&by, x) })).collect::<Vec<_>>().join(", ");
+        let text: Vec<String> = core::around(ring, &xi, i, n).into_iter().enumerate().zip(found).map(|(w, (n, _))| format!("{} = ({})", screen_name(n), one(w))).collect();
+        format!("成り立つときの例: {}", text.join("、"))
+    }).filter(|t| t.chars().count() <= 160);
+    Ok(Asked { gaps, example, letters, now: Some(changed), reason, about: format!("{k} 本の外積に分けられるのは、係数の関係式が全部 0 のときだけ"), fine: format!("係数の関係式が全部 0 になるので、{k} 本の外積に分けられます") })
 }
 
 /// 係数を、スライダーの今の値の数に（決めていない文字があれば None）
@@ -845,7 +852,7 @@ fn solved(r: &Reader, found: &[(String, Value)], ids: &BTreeSet<u32>, rows: Rows
             now = None;
         }
     }
-    Ok(Asked { gaps, example, now, reason: Some("動く文字の 1 次の連立方程式に、解がありません".into()), about: "動く文字の 1 次の連立方程式に解があるか".into(), fine: "動く文字の 1 次の連立方程式に解があります".into() })
+    Ok(Asked { gaps, example, letters: None, now, reason: Some("動く文字の 1 次の連立方程式に、解がありません".into()), about: "動く文字の 1 次の連立方程式に解があるか".into(), fine: "動く文字の 1 次の連立方程式に解があります".into() })
 }
 
 // ---- 階数と小行列式 ----

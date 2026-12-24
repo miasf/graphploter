@@ -383,8 +383,8 @@ pub enum Plane<E> {
     Mixed { at: Key },
 }
 
-/// 番号 `pivot` のまわりから組み立てた $k$ 本 $w_s=\sum_j\xi_{I[s\to j]}e_j$（$n$ は空間の次元）
-fn around<R: Ring>(r: &R, x: &Ext<R::E>, pivot: &[usize], n: usize) -> Vec<Vec<R::E>> {
+/// 番号 `pivot` のまわりから組み立てた $k$ 本 $w_s=\sum_j\xi_{I[s\to j]}e_j$（$n$ は空間の次元）。$\xi$ が分けられれば $\xi_I^{k-1}\xi=w_1\wedge\cdots\wedge w_k$
+pub fn around<R: Ring>(r: &R, x: &Ext<R::E>, pivot: &[usize], n: usize) -> Vec<Vec<R::E>> {
     let entry = |s: usize, j: usize| {
         let mut written = pivot.to_vec();
         written[s] = j;
