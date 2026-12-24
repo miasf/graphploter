@@ -60,10 +60,10 @@
 55	BA4	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{walsh}(f)(0,0,0)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\sum_{v\in\{0,1\}^3}(-1)^{f(v)+0}	-1/4	通る	
 56	BA4	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{walsh}(f)(0,0,1)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\sum_{v\in\{0,1\}^3}(-1)^{f(v)+v_3}	3/4	通る	
 57	BA4	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{walsh}(f)(1,1,1)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\sum_{v\in\{0,1\}^3}(-1)^{f(v)+v_1+v_2+v_3}	1/4	通る	
-58	BA4	f(x,y)=x\lor y;;g(x,y)=\operatorname{mle}(f);;g\left(\frac12,\frac12\right)	f(x,y)=x\lor y;;g(x,y)=\sum_{b\in\{0,1\}^2}f(b)x^{b_1}(1-x)^{1-b_1}y^{b_2}(1-y)^{1-b_2};;g\left(\frac12,\frac12\right)	3/4	まだ	x + y − xy
-59	BA4	f(x,y)=x\oplus y;;z=\operatorname{mle}(f)	z=x+y-2xy	絵	まだ	同じ曲面
-60	BA4	f(x)=x\land x;;g(x)=\operatorname{mle}(f);;g(0.3)=0.09	0.3=0.3^2	偽	まだ	x ∧ x の拡張は x（x² ではない）
-61	BA4	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{Stab}_{\frac12}(f)	\frac{59}{128}	59/128	まだ	
+58	BA4	f(x,y)=x\lor y;;g(x,y)=\operatorname{mle}(f);;g\left(\frac12,\frac12\right)	f(x,y)=x\lor y;;g(x,y)=\sum_{b\in\{0,1\}^2}f(b)x^{b_1}(1-x)^{1-b_1}y^{b_2}(1-y)^{1-b_2};;g\left(\frac12,\frac12\right)	3/4	通る	x + y − xy
+59	BA4	f(x,y)=x\oplus y;;z=\operatorname{mle}(f)	z=x+y-2xy	絵	通る	同じ曲面
+60	BA4	f(x)=x\land x;;g(x)=\operatorname{mle}(f);;g(0.3)=0.09	0.3=0.3^2	偽	通る	x ∧ x の拡張は x（x² ではない）
+61	BA4	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{Stab}_{\frac12}(f)	\frac{59}{128}	59/128	通る	
 62	BA5	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;6\Rightarrow_K10	D=\{1,2,3,5,6,10,15,30\};;\max\{z\in D\mid\gcd(6,z)\mid10\}	10	まだ	
 63	BA5	D=\{1,2,3,4,6,9,12,18,36\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{36}{x},1,36\right);;6\Rightarrow_K2	D=\{1,2,3,4,6,9,12,18,36\};;\max\{z\in D\mid\gcd(6,z)\mid2\}	4	まだ	lcm(36/6, 2) = 6 とは違う
 64	BA5	D=\{1,2,3,4,6,9,12,18,36\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{36}{x},1,36\right);;\left(6\Rightarrow_K2\right)=\left(\lnot_K6\lor_K2\right)	4=\operatorname{lcm}(6,2)	偽	まだ	ブール代数でないので 2 つの式が違う

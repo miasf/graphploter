@@ -192,10 +192,85 @@ impl<'a> Converter<'a> {
         Some(std::iter::once(Expr::Matrix { rows: m.rows, cols: m.cols, items }).chain(rest.iter().cloned()).collect())
     }
 
+    /// 条件が全部、有理数どうしの比べになる場合分けの、当てはまる値。番号の付いた成分 $p_i$（`@cases(p_1,i=1;p_2,i=2)`）は、
+    /// Σ・Π が番号を入れると必ずここに来る
+    fn chosen_case(&mut self, cases: &[Expr]) -> Result<Term, Stop> {
+        let unknown = || Stop::NotFound("記法 cases はまだ厳密に計算できません".into());
+        for case in cases {
+            let Expr::Op { op, args } = case else { return Err(unknown()) };
+            let [value, conditions @ ..] = args.as_slice() else { return Err(unknown()) };
+            if op != "case" {
+                return Err(unknown());
+            }
+            let mut holds = true;
+            for c in conditions {
+                let Expr::Op { op, args } = c else { return Err(unknown()) };
+                let Some(rels) = op.strip_prefix("rel:") else { return Err(unknown()) };
+                let mut sides = Vec::new();
+                for a in args {
+                    let Term::Num(v) = self.term(a)? else { return Err(unknown()) };
+                    sides.push(v);
+                }
+                for (w, r) in sides.windows(2).zip(rels.chars()) {
+                    holds &= match r {
+                        '<' => w[0] < w[1],
+                        '≤' => w[0] <= w[1],
+                        '>' => w[0] > w[1],
+                        '≥' => w[0] >= w[1],
+                        '=' => w[0] == w[1],
+                        _ => return Err(unknown()),
+                    };
+                }
+            }
+            if holds {
+                return self.term(value);
+            }
+        }
+        Err(unknown())
+    }
+
+    /// ブール関数の係数・拡張・雑音安定性（文書 32 の BA4）。`at` は後ろの括弧の引数 $\operatorname{walsh}(f)(0,0,1)$。無ければ、
+    /// 値が関数のものは座標（定義の中なら、その引数）に当てはめる
+    fn walsh_form(&mut self, op: &str, args: &[Expr], at: Option<&Expr>) -> Result<Term, Stop> {
+        use crate::expand::{arg_name, Expander, Val};
+        let e = Expr::Op { op: op.into(), args: args.to_vec() };
+        let (arity, body) = match Expander::new(self.defs, self.params).val(&e).map_err(Stop::NotFound)? {
+            Val::Fn { arity, body } => (arity, body),
+            Val::S(v) if at.is_none() => return self.term(&v),
+            Val::S(_) => return Err(Stop::NotFound("数の後ろの括弧は、引数になりません".into())),
+        };
+        let values: Vec<Term> = match at {
+            Some(Expr::Tuple(items)) => items.iter().map(|a| self.term(a)).collect::<Result<_, _>>()?,
+            Some(a) => {
+                let v = self.term(a)?;
+                match super::matrix::EMat::of_term(&v) {
+                    Some(m) if m.rows == 1 || m.cols == 1 => m.a,
+                    _ => vec![v],
+                }
+            }
+            None => {
+                let formal: Vec<String> = self.frames.last().map(|f| f.vars.iter().map(|v| v.0.clone()).collect()).unwrap_or_default();
+                let named: Vec<String> = (0..arity).map(crate::equation::coord_name).collect();
+                let names = if formal.len() == arity && !named.iter().any(|n| formal.contains(n)) { formal } else { named };
+                names.into_iter().map(|n| self.term(&Expr::Var(n))).collect::<Result<_, _>>()?
+            }
+        };
+        if values.len() != arity {
+            return Err(Stop::NotFound(format!("{op} の後ろの引数は {arity} 個です")));
+        }
+        self.frames.push(Frame { vars: values.into_iter().enumerate().map(|(k, v)| (arg_name(k), v)).collect(), barrier: true });
+        let r = self.term(&body);
+        self.frames.pop();
+        r
+    }
+
     /// 分野ごとの見方の命令のうち、∫ と数の式に直せるもの（[`crate::views::darboux::exact_form`]・[`crate::views::measure::exact_form`]）
     fn view_form(&mut self, op: &str, args: &[Expr]) -> Result<Term, Stop> {
         if op == "pinv" {
             return self.matrix_op(op, args);
+        }
+        if crate::views::walsh::FUNCTIONS.contains(&op) {
+            return self.walsh_form(op, args, None);
         }
         if matches!(op, "jacobian" | "jacobianof") {
             return self.jacobian(op, args);
@@ -243,6 +318,10 @@ impl<'a> Converter<'a> {
             Expr::Const(Constant::Catalan) => Term::Atom(Atom::Catalan),
             Expr::Var(name) => self.var(name)?,
             Expr::Neg(a) => neg(self.term(a)?),
+            Expr::Bin(BinOp::Mul, a, b) if matches!(&**a, Expr::Op { op, args } if crate::views::walsh::FUNCTIONS.contains(&op.as_str()) && args.len() == 1) => {
+                let Expr::Op { op, args } = &**a else { return Err(Stop::NotFound("内部エラー: 命令の形".into())) };
+                self.walsh_form(op, args, Some(b))?
+            }
             Expr::Bin(op, a, b) => {
                 let (x, y) = (self.term(a)?, self.term(b)?);
                 if let Some(t) = linear_bin(*op, &x, &y)? {
@@ -292,6 +371,7 @@ impl<'a> Converter<'a> {
                 self.view_form(op, &args)?
             }
             Expr::Op { op, args } if crate::views::has(op) => self.view_form(op, args)?,
+            Expr::Op { op, args } if op == "cases" => self.chosen_case(args)?,
             Expr::Binder { op, var, args, body } => match handler(op) {
                 Some(h) => match h(self, var, args, body) {
                     // 𝟏_ℚ を使う積分は、測度 0 の点を除いた式で（文書 28 の D3）

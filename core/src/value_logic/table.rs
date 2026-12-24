@@ -35,13 +35,30 @@ pub(crate) fn of(x: &mut Expander, f: &Expr) -> Result<Table, String> {
     let (arity, body) = match x.val(f)? {
         Val::Fn { arity, body } => (arity, body),
         Val::S(Expr::Var(v)) if matches!(f, Expr::Var(n) if *n == v) => return Err(format!("{name} は定義されていません（{name}(x, y) = x ∧ y のように、関数の行を足してください）")),
-        Val::S(_) => return Err(format!("{name} は関数ではありません。引数を書かずに、0・1 の関数の名前を入れてください")),
+        // 値の演算の式 x∧y をそのまま渡したとき（文書 32 の BA4）
+        Val::S(e) => match of_expression(&e, x.params) {
+            Some((vars, body)) => return tabulate(&name, vars, &body, x.params),
+            None => return Err(format!("{name} は関数ではありません。引数を書かずに、0・1 の関数の名前を入れてください")),
+        },
     };
     let vars = match (f, x.defs.get(if let Expr::Var(n) = f { n } else { "" })) {
         (Expr::Var(_), Some(crate::expand::Def::Function { args, .. })) if args.len() == arity => args.clone(),
         _ => (0..arity).map(crate::equation::coord_name).collect(),
     };
     tabulate(&name, vars, &body, x.params)
+}
+
+/// 値の演算を使う式 `x∧y` の変数（座標は x, y, z, … の順、ほかは出てきた順。スライダーは除く）と、変数を `#0, #1, …` にした本体
+pub(crate) fn of_expression(e: &Expr, params: &Params) -> Option<(Vec<String>, Expr)> {
+    let mut vars = Vec::new();
+    e.collect_vars(&mut vars);
+    vars.retain(|v| !params.contains_key(v));
+    if vars.is_empty() || !super::uses(e) {
+        return None;
+    }
+    vars.sort_by_key(|v| crate::equation::coord_index(v).unwrap_or(usize::MAX));
+    let body = e.substitute(&|v| vars.iter().position(|n| n == v).map(|k| Expr::Var(arg_name(k))));
+    Some((vars, body))
 }
 
 /// 式の一覧で定義した関数 `name` の表。`views::Row` を受ける機能が使う

@@ -1905,7 +1905,7 @@ impl Parser<'_> {
                 self.expect(Tok::Comma, "','")?;
             }
             args.extend(self.args_until(Tok::RParen, "閉じ括弧 ')'")?);
-            return Ok(Expr::Op { op: name, args });
+            return self.applied(Expr::Op { op: name, args });
         }
         if primes > 0 {
             return Ok(Expr::Prime { name, order: primes });
@@ -2056,6 +2056,17 @@ impl Parser<'_> {
         let mut args = vec![index];
         args.extend(self.args_until(Tok::RParen, "閉じ括弧 ')'")?);
         Ok(Some(Expr::Op { op: op.into(), args }))
+    }
+
+    /// 関数を返す命令の後ろの引数 `{walsh}(f)(0,0,1)^(2)`（文書 32 の BA4）: 累乗は、当てはめた値に掛かる
+    fn applied(&mut self, f: Expr) -> Result<Expr, ParseError> {
+        if *self.peek() != Tok::LParen || !matches!(&f, Expr::Op { op, .. } if crate::views::walsh::FUNCTIONS.contains(&op.as_str())) {
+            return Ok(f);
+        }
+        self.next();
+        let mut args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
+        let arg = if args.len() == 1 { args.remove(0) } else { Expr::Tuple(args) };
+        Ok(Expr::Bin(BinOp::Mul, Box::new(f), Box::new(arg)))
     }
 
     /// 番号つきの関数の呼び出し `F_(n)(x)`・`a_(5)(2, 3)`（文書 25）。機能が「番号と引数を取る」と引き受けた名前

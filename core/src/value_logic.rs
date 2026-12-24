@@ -237,7 +237,8 @@ pub(crate) fn definitions(lines: &[&str], params: &Params) -> Option<Vec<String>
     for _ in 0..4 {
         let before = names.booleans.len();
         for (k, l) in lines.iter().enumerate() {
-            if !candidate(l) || crate::generic::definition(l).is_some() {
+            // 点を取る一般の定義でも、{0,1}^n の Σ で成分の数が決まる g(p) は、成分の関数としても使えるように開く
+            if !candidate(l) || crate::generic::definition(l).is_some() && vectors::argument(l, params).is_none() {
                 continue;
             }
             if let Ok(Some(t)) = rewrite::line(l, &names, params) {
