@@ -88,7 +88,9 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     // dz・dz̄ のある行（∂̄f = (∂f/∂z̄) dz̄）と形式の積分は、微分形式の道（core/src/forms/complex.rs）が読む
     let lines: Vec<&str> = sheet.lines.iter().map(String::as_str).collect();
     let book = crate::forms::Book::new(lines, sheet.params);
-    if line.contains("{form}") || book.is_form(line) || line.contains('=') && book.equation(line).is_some() {
+    // ∂f/∂x・∂f/∂y と並ぶ行（∂f/∂z̄ = ½(∂f/∂x + i ∂f/∂y)）も、実の座標で両辺を開く向こうの道
+    let real = ["@diff(x)", "@diff(y)"].iter().any(|d| line.contains(d));
+    if line.contains("{form}") || real && book.wirtinger_row(line).is_some() || book.is_form(line) || line.contains('=') && book.equation(line).is_some() {
         return Ok(None);
     }
     let Some(s) = Scan::new(line) else { return Ok(None) };
