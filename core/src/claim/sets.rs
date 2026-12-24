@@ -19,6 +19,7 @@ use crate::eval::{Params, Program};
 use crate::parser::{parse_set, parse_system_with, Expr, SetE, SUBSET_CHARS};
 use super::line::{self, Outcome, Reach};
 use super::points::{self, Members};
+use super::shapes;
 use num_complex::Complex64 as C;
 
 /// 包含の関係
@@ -106,11 +107,13 @@ struct Check {
     skipped: bool,
     /// 決められない理由（`holds` は真にしておく: 反例は見つかっていない）
     unsure: Option<String>,
+    /// 集合の形（[`shapes`]）で決めた
+    shaped: bool,
 }
 
 impl Check {
     fn exact(holds: bool, witness: Option<String>) -> Check {
-        Check { holds, witness: if holds { None } else { witness }, point: Vec::new(), how: How::Exact, empty: false, skipped: false, unsure: None }
+        Check { holds, witness: if holds { None } else { witness }, point: Vec::new(), how: How::Exact, empty: false, skipped: false, unsure: None, shaped: false }
     }
 
     fn unsure(why: String) -> Check {
@@ -137,7 +140,7 @@ impl Check {
     }
 
     fn sampled(point: Option<Vec<f64>>, how: How) -> Check {
-        Check { holds: point.is_none(), witness: point.as_deref().map(point_text), point: point.unwrap_or_default(), how, empty: false, skipped: false, unsure: None }
+        Check { holds: point.is_none(), witness: point.as_deref().map(point_text), point: point.unwrap_or_default(), how, empty: false, skipped: false, unsure: None, shaped: false }
     }
 
     /// 左の和集合の 2 つの答えを合わせる（偽なら、原点に近い反例）
@@ -152,6 +155,7 @@ impl Check {
                 empty: self.empty && other.empty,
                 skipped: self.skipped || other.skipped || self.empty != other.empty,
                 unsure: self.unsure.or(other.unsure),
+                shaped: self.shaped || other.shaped,
                 ..Check::exact(true, None)
             },
         }
@@ -169,6 +173,8 @@ struct Verdict {
     skipped: bool,
     /// 決められない理由
     unsure: Option<String>,
+    /// 「真」に付ける短い理由
+    reason: Option<String>,
 }
 
 /// 括弧の外に包含の記号がある行なら、包含の主張として確かめた結果。そうでなければ None
@@ -293,8 +299,8 @@ fn equality_row(chars: &[char], params: &Params) -> bool {
     }
     sides.iter().enumerate().all(|(k, text)| match parse_set(text.trim(), &names) {
         Ok(SetE::Named(n)) => k >= from && crate::expand::is_set_name(&n),
-        // ℕ = {0, 1, 2, …} は、記号の決め直し（今までの定義の行）
-        Ok(SetE::Numbers(_)) => k >= from,
+        // ℕ = {0, 1, 2, …} は、記号の決め直し（今までの定義の行）。ほかの行で決めた集合との ℤ = A は主張（文書 34 の NS3）
+        Ok(SetE::Numbers(_)) => k >= from || sides[1..].iter().all(|t| parse_set(t.trim(), &names).is_ok_and(|s| of_names(&s))),
         Ok(s) => {
             let mut at = Vec::new();
             ends(&s, &mut at);
@@ -302,6 +308,24 @@ fn equality_row(chars: &[char], params: &Params) -> bool {
         }
         Err(_) => false,
     })
+}
+
+/// ほかの行で決めた集合の名前（と、名前・数の集合の演算）だけで書いた集合か
+fn of_names(s: &SetE) -> bool {
+    fn only(s: &SetE, named: &mut bool) -> bool {
+        match s {
+            SetE::Named(n) => {
+                *named = true;
+                crate::expand::is_set_name(n)
+            }
+            SetE::Numbers(_) => true,
+            SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => only(a, named) && only(b, named),
+            SetE::Complement(a) | SetE::Closure(a) | SetE::Interior(a) => only(a, named),
+            _ => false,
+        }
+    }
+    let mut named = false;
+    only(s, &mut named) && named
 }
 
 fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, String> {
@@ -363,6 +387,7 @@ fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, S
     let total = relations.len();
     let (mut grid, mut unproven, mut skipped) = (false, false, false);
     let (mut how, mut unsure) = (How::Exact, None);
+    let mut reason = None;
     let note = |how: How, grid: bool, unproven: bool, skipped: bool| {
         let base = match how {
             How::Edge if !unproven => "条件の境目の点で確かめました",
@@ -382,6 +407,7 @@ fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, S
             unsure = unsure.or(v.unsure);
             continue;
         }
+        reason = if total == 1 { v.reason.clone() } else { None };
         grid |= v.how == How::Grid;
         if !v.holds {
             let place = if total == 1 { String::new() } else { format!("{} つ目の {c} が成り立ちません", k + 1) };
@@ -402,7 +428,10 @@ fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, S
     }
     crate::expand::set_kind(match unsure {
         Some(why) => format!("真偽は決められません（{why}）"),
-        None => format!("成り立つ（真）{}", note(if grid { How::Grid } else { how }, grid, unproven, skipped)),
+        None => match reason.filter(|_| how == How::Exact && !grid && !unproven) {
+            Some(why) => format!("成り立つ（真）（{why}）"),
+            None => format!("成り立つ（真）{}", note(if grid { How::Grid } else { how }, grid, unproven, skipped)),
+        },
     });
     Ok(Plot::Multi(Vec::new()))
 }
@@ -422,7 +451,7 @@ fn relation(rel: SetRel, a: &SetE, b: &SetE, params: &Params) -> Result<Verdict,
     let left_not_right = |c: &Check| c.witness.as_ref().map(|w| format!("{w} は左にあって右にありません"));
     let right_not_left = |c: &Check| c.witness.as_ref().map(|w| format!("{w} は右にあって左にありません"));
     // 「含まれる」という答え c を使った判定（標本だけなら証明ではない）
-    let by = |holds: bool, why: Option<String>, c: &Check| Verdict { holds, why, how: c.how, unproven: c.holds && c.how.sampled(), skipped: c.skipped, unsure: c.unsure.clone() };
+    let by = |holds: bool, why: Option<String>, c: &Check| Verdict { holds, why, how: c.how, unproven: c.holds && c.how.sampled(), skipped: c.skipped, unsure: c.unsure.clone(), reason: None };
     Ok(match rel {
         SetRel::SubEq => {
             let c = sub(a, b)?;
@@ -468,7 +497,8 @@ fn relation(rel: SetRel, a: &SetE, b: &SetE, params: &Params) -> Result<Verdict,
                 return Ok(by(false, right_not_left(&d), &d));
             }
             let both = c.both(d);
-            by(true, None, &both)
+            let reason = if both.shaped { shapes::shape_text(a, params) } else { None };
+            Verdict { reason, ..by(true, None, &both) }
         }
         SetRel::NotEqual => {
             let same = relation(SetRel::Equal, a, b, params)?;
@@ -632,6 +662,13 @@ fn subset(x: &SetE, y: &SetE, params: &Params) -> Result<Check, String> {
     }
     let one_dim = |s: &SetE| matches!(crate::logic::arity(s, &lookup), Ok(0 | 1));
     if one_dim(x) && one_dim(y) {
+        // 区間・等間隔の点・分数の格子の形に直せれば、数直線の全体でちょうど決まる
+        match shapes::subset(x, y, params) {
+            Some(shapes::Inclusion::Holds) => return Ok(Check { shaped: true, ..Check::exact(true, None) }),
+            Some(shapes::Inclusion::Fails(None)) => return Ok(Check { shaped: true, ..Check::exact(false, None) }),
+            Some(shapes::Inclusion::Fails(Some((text, v)))) => return Ok(Check { shaped: true, point: vec![v], ..Check::exact(false, Some(text)) }),
+            None => {}
+        }
         if let Some(o) = line::subset(x, y, params) {
             // 端を数値で比べただけの「含まれる」と、近すぎて決まらなかった端は、端の式で確かめ直す（√3 と 1.7320508075688）
             if matches!(o, Outcome::Holds { reach: Reach::Numeric, .. } | Outcome::Unsure(_)) && past_an_end(x, y, params) {
@@ -654,7 +691,39 @@ fn subset(x: &SetE, y: &SetE, params: &Params) -> Result<Check, String> {
             return Ok(subset(&a, y, params)?.both(subset(&b, y, params)?));
         }
     }
+    // ℚ の入った集合は、格子の点では調べられない（どの格子の点も有理数）
+    if one_dim(x) && one_dim(y) && (rational_inside(x, 0) || rational_inside(y, 0)) {
+        return Ok(Check::unsure(NO_SHAPE.into()));
+    }
     grid_subset(x, y, params)
+}
+
+const NO_SHAPE: &str = "有理数を条件に使う集合の片方が、区間・等間隔の点・分数の格子に直せません";
+
+/// ℚ を（定義の中も）使うか
+fn rational_inside(s: &SetE, depth: usize) -> bool {
+    let go = |s: &SetE| rational_inside(s, depth + 1);
+    fn formula(f: &crate::parser::Formula, go: &dyn Fn(&SetE) -> bool) -> bool {
+        use crate::parser::Formula as F;
+        match f {
+            F::In(_, s) | F::Set(s) => go(s),
+            F::Not(a) => formula(a, go),
+            F::And(v) | F::Or(v) => v.iter().any(|f| formula(f, go)),
+            F::Xor(a, b) | F::Iff(a, b) | F::Implies(a, b) | F::Nand(a, b) | F::Nor(a, b) => formula(a, go) || formula(b, go),
+            F::Quant { range, body, .. } => range.as_deref().is_some_and(go) || formula(body, go),
+            F::Big { cond, body, .. } => formula(cond, go) || formula(body, go),
+            F::True | F::False | F::Chain(_) | F::Ne(..) => false,
+        }
+    }
+    depth <= MAX_NAMES
+        && match s {
+            SetE::Numbers(c) => *c == 'ℚ',
+            SetE::Named(n) => crate::expand::set_def(n).is_some_and(|d| go(&d)),
+            SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => go(a) || go(b),
+            SetE::Complement(a) | SetE::Boundary(a) | SetE::Closure(a) | SetE::Interior(a) | SetE::Exterior(a) => go(a),
+            SetE::Builder { cond, .. } => formula(cond, &go),
+            _ => false,
+        }
 }
 
 /// 数直線の集合 x の点か区間の端が、y の端を（丸めの幅の中で）はみ出しているか。端を式に直せて、大小がはっきり決まるときだけ真

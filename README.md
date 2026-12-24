@@ -2935,6 +2935,11 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     決まらなければ「真偽は決められません（理由）」
   - 等しさ `\{x\mid x^2<4\}=(-2,2)`・`\{0\}\cup(0,1)=[0,1)`・`A\cup B=B\cup A`: 行の全体が「集合 = 集合」なら、2 つの包含で確かめ、偽なら反例
     「2 は右にあって左にありません」。左辺が名前だけの行 `A=\{1,2\}` は今までどおり定義。
+    左辺が数の集合の記号の行は、右辺がほかの行の集合なら等しいかの文（`\mathbb Z=A`）、直に書いた集合なら記号の定義（`\mathbb N=\{0,1,2,\dots\}`）
+  - 書き方の違う数の集合（文書 34 の NS3。`core/src/claim/shapes.rs`）: 区間・等間隔の点・分数の格子に直して、数直線の全体でちょうど比べる。
+    `\{3k\mid k\in\mathbb Z\}\cup\{3k+1\mid k\in\mathbb Z\}\cup\{3k-1\mid k\in\mathbb Z\}=\mathbb Z`・`\{a-b\mid a,b\in\mathbb N\}=\mathbb Z`・
+    `\{\frac{a}{b}\mid a\in\mathbb Z,\ b\in\mathbb N\}=\mathbb Q`・`\{x\in\mathbb R\mid\sin\pi x=0\}=\mathbb Z`・`\overline{\mathbb Q}=\mathbb R` は真で、短い理由「どちらも等間隔の点（間 1）」が付く。
+    `\{\frac{a}{2^n}\mid a\in\mathbb Z,\ n\in\mathbb N\}=\mathbb Q` は偽（$\frac13$ は右にあって左に無い）。形に直せない集合は「決められません」
     部分集合を動く ∀・∃（`\forall C\subset P`）は誤り
   - 漸近等価: 行の後ろに `(x\to a)` を付けた `\frac{x^2+1}{x}\sim x\quad(x\to\infty)` は $\lim_{x\to a} f/g = 1$ の主張（説明に「f/g → 1.000」、偽なら極限）。
     付いていない `x\sim y` は今までどおり関係。$\pi(x)$ は $\pi \cdot x$ と読み、説明にそう書く（素数の個数の関数は無い）

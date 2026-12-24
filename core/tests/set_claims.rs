@@ -25,6 +25,8 @@ const TRUE: &str = "成り立つ（真）";
 const FALSE: &str = "成り立たない（偽）";
 const NUMERIC: &str = "成り立つ（真）（端は数値で確かめました）";
 const SEEN: &str = "成り立つ（真）（見えている範囲で確かめました）";
+/// 等間隔の点は、見えている範囲でなく全部で（文書 34 の NS3）
+const WHOLE: &str = "成り立つ（真）（どちらも等間隔の点（間 1））";
 
 fn exactly(rows: &[(&str, &str)]) {
     let wrong: Vec<String> = rows
@@ -124,8 +126,10 @@ fn equality_is_two_inclusions() {
     ];
     let holds = |s: String| {
         let k = read(&s, "", &[]).unwrap_or_else(|e| panic!("{s}: {e}"));
-        assert!(k == TRUE || k.starts_with(FALSE), "{s}: {k}");
-        k == TRUE
+        // 等間隔の点には、短い理由が付く
+        let sure = k == TRUE || k.starts_with(&format!("{TRUE}（どちらも"));
+        assert!(sure || k.starts_with(FALSE), "{s}: {k}");
+        sure
     };
     for (a, b, same) in pairs {
         assert_eq!(holds(format!("{a}={b}")), same, "{a} = {b}");
@@ -170,7 +174,8 @@ fn one_point_apart() {
 /// 端が √2 のような数なら、数値で確かめたと書く。離れていれば偽
 #[test]
 fn irrational_ends() {
-    exactly(&[("⦃x∣x^2≤2⦄=[-sqrt(2),sqrt(2)]", NUMERIC), ("⦃x∣x^2<2⦄⊆⦃x∣x^2≤2⦄", NUMERIC)]);
+    // 有理数の係数の 2 次の条件は、端を式のまま比べる（文書 34 の NS3）。次数の高いものは数値で
+    exactly(&[("⦃x∣x^2≤2⦄=[-sqrt(2),sqrt(2)]", TRUE), ("⦃x∣x^2<2⦄⊆⦃x∣x^2≤2⦄", TRUE), ("⦃x∣x^4≤2⦄=[-2^(1/4),2^(1/4)]", NUMERIC)]);
     refuted(&[("⦃x∣x^2≤2⦄⊆⦃x∣x^2<2⦄", "1.414"), ("⦃x∣x^2≤2⦄=[-1.4142,1.4142]", "は左にあって")]);
 }
 
@@ -181,7 +186,7 @@ fn ends_not_taken_and_far_points() {
         ("⦃t/sqrt(1+t^2)∣t∈ℝ⦄=(-1,1)", TRUE),
         ("⦃e^t∣t∈ℝ⦄=(0,∞)", TRUE),
         ("⦃0,1⦄×⦃0,1⦄=⦃(0,0),(0,1),(1,0),(1,1)⦄", TRUE),
-        ("⦃2k∣k∈ℤ⦄∪⦃2k+1∣k∈ℤ⦄=ℤ", SEEN),
+        ("⦃2k∣k∈ℤ⦄∪⦃2k+1∣k∈ℤ⦄=ℤ", WHOLE),
     ]);
     refuted(&[("⦃1⦄⊆⦃t/sqrt(1+t^2)∣t∈ℝ⦄", "1 は左にあって"), ("⦃t/sqrt(1+t^2)∣t∈ℝ⦄=[-1,1]", "1 は右にあって"), ("ℤ⊆⦃x∣x>-100⦄", "−100 は左にあって"), ("⦃1/n∣n∈ℕ⦄=(0,1]", "は右にあって")]);
     for row in ["⦃x∣x=10^(20)⦄=∅", "⦃x∣ln(x)=50⦄=∅", "⦃x∣ln(x)<50⦄=(0,∞)"] {
