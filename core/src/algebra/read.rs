@@ -63,6 +63,8 @@ pub(crate) enum OpDef {
     Table(OpTable),
     /// 補集合 ᶜ
     Complement,
+    /// 代数の順序で最大（`true`）・最小の元 `a⇒_(K)b=max⦃z∣…a∧_(K)z<=_(K)b⦄`: 引数の文字・動く文字・条件の文
+    Best(Vec<String>, bool, String, String),
 }
 
 /// 見出しつきの演算表（1 つの引数の表は `rows` が空）
@@ -109,6 +111,10 @@ pub(crate) struct Source {
     pub designated: Option<String>,
     /// 演算 1 つの構造
     pub single: bool,
+    /// 順序だけで決めた代数（`K=(D,≼)`）の、順序の関係の記号・名前
+    pub order: Option<String>,
+    /// 書き並べた関係 `R=⦃(a,b),…⦄` の組
+    pub pairs: Option<Vec<(String, String)>>,
     /// 決めている行に出てくるスライダー
     pub sliders: Vec<String>,
     /// この代数を決めている行の名前（変わったら計算し直す）
@@ -123,7 +129,12 @@ pub(crate) struct Lines<'a> {
     pub tables: BTreeMap<String, OpTable>,
     /// 名前 → 決めている行の文
     texts: BTreeMap<String, String>,
+    /// `x≼y⇔…`・`a H b⇔…` で決めた関係の名前
+    relations: Vec<String>,
 }
+
+/// 順序の記号（台の後ろに書く。`K=(D,≼)`）
+const ORDERS: [&str; 9] = ["≼", "≽", "<=", ">=", "∣", "⊆", "⊇", "⊂", "⊃"];
 
 /// 台が元の並びだけの集合 `⦃a,b⦄` の中身
 fn braces(t: &str) -> Option<&str> {
@@ -160,9 +171,14 @@ fn is_word(t: &str) -> bool {
 
 impl<'a> Lines<'a> {
     pub fn read(lines: &[String], params: &'a Params) -> Lines<'a> {
-        let mut out = Lines { params, values: BTreeMap::new(), arity: BTreeMap::new(), tables: BTreeMap::new(), texts: BTreeMap::new() };
+        let mut out = Lines { params, values: BTreeMap::new(), arity: BTreeMap::new(), tables: BTreeMap::new(), texts: BTreeMap::new(), relations: Vec::new() };
         for l in lines {
             let l = l.trim();
+            if let Some(name) = related(l) {
+                out.texts.entry(name.clone()).or_insert(l.to_string());
+                out.relations.push(name);
+                continue;
+            }
             let Some((left, right)) = l.strip_prefix("@arrow").unwrap_or(l).split_once('=') else { continue };
             let (left, right) = (left.trim(), right.trim());
             let (head, args) = match left.split_once('(') {
@@ -308,6 +324,7 @@ impl<'a> Lines<'a> {
             // (a,b)↦(b,a) は、組を 1 つ受ける関数とも読める
             OpDef::Rule(p, body) if p.len() == 2 => if parens(body).and_then(split_args).is_some_and(|v| v.len() > 1) && p.iter().all(|q| q.len() == 1) { 0 } else { 2 },
             OpDef::Rule(p, _) => p.len(),
+            OpDef::Best(p, ..) => p.len(),
             OpDef::Name(n) => self.arity.get(n).copied().unwrap_or(0),
             OpDef::Table(t) => if t.rows.is_empty() { 1 } else { 2 },
         }
@@ -324,6 +341,13 @@ impl<'a> Lines<'a> {
         let mut halves = split_outside(inner, ';')?.into_iter();
         let parts: Vec<String> = split_args(&halves.next()?.text)?.into_iter().map(|a| a.text).collect();
         let first = parts.first()?;
+        if let [_, sign] = &parts[..] {
+            if let Some(s) = self.ordered(first, sign) {
+                let name = crate::expand::set_def_name(left);
+                let extra = halves.next().is_some();
+                return Some((name.clone(), if extra { Err(format!("{name} は順序で決めた代数なので、指定値は書けません")) } else { Ok(Source { name, ..s }) }));
+            }
+        }
         // 1 つ目が集合で、2 つ目が演算
         let named = is_word(first);
         let carrier = self.carrier(first)?;
@@ -336,6 +360,38 @@ impl<'a> Lines<'a> {
         let designated = halves.next().map(|a| set_text(&a.text));
         let read = self.parts(&name, carrier, &parts, designated);
         Some((name, if halves.next().is_some() { Err("代数の行の「;」は 1 つだけです（; の後ろは指定値の集合）".into()) } else { read }))
+    }
+
+    /// 書き並べた関係 `R=⦃(a,b),…⦄` の組
+    pub fn pairs(&self, name: &str) -> Option<Vec<(String, String)>> {
+        let listed = set_text(self.values.get(name)?);
+        let inner = braces(&listed).filter(|t| !t.contains('∣'))?;
+        split_args(inner)?
+            .iter()
+            .map(|p| match &split_args(parens(&p.text)?)?[..] {
+                [x, y] => Some((x.text.clone(), y.text.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// 台と順序の組 `(D,≼)`・`(D,R)`。順序と読めなければ None
+    pub fn ordered(&self, set: &str, sign: &str) -> Option<Source> {
+        let sign = sign.trim();
+        let name = unwritten(sign);
+        let listed = self.values.get(&name).map(|r| set_text(r)).filter(|r| r.starts_with("⦃("));
+        let named = is_word(sign) && (self.relations.contains(&name) || listed.is_some());
+        if !named && !ORDERS.contains(&sign) {
+            return None;
+        }
+        let carrier = self.carrier(set)?;
+        let from = carrier.named.then(|| unwritten(&carrier.text)).into_iter().chain((named || self.relations.contains(&name)).then(|| name.clone())).collect();
+        // (a, a) の組が 1 つも無い並びは順序ではなく、グラフ G=(V,E) などの組
+        let pairs = self.pairs(&name);
+        if pairs.as_ref().is_some_and(|p| !p.iter().any(|(x, y)| x == y)) {
+            return None;
+        }
+        Some(Source { carrier: Some(carrier), order: Some(sign.to_string()), pairs, from, ..Source::default() })
     }
 
     fn parts(&self, name: &str, carrier: Carrier, parts: &[String], designated: Option<String>) -> Result<Source, String> {
@@ -463,8 +519,51 @@ impl<'a> Lines<'a> {
             }
             _ => return None,
         }
+        if let (Some(k), Some((up, z, cond))) = (&of, best(&right)) {
+            if args.iter().all(|a| a.len() == 1) && [">=_(", "<=_(", "<_(", ">_("].iter().any(|s| cond.contains(&format!("{s}{k})"))) {
+                return Some((c, of, OpDef::Best(args.concat(), up, z, cond)));
+            }
+        }
         Some((c, of, OpDef::Rule(args, right.trim().to_string())))
     }
+}
+
+/// `max⦃z∣…⦄`・`min⦃z∣…⦄` の、最大か・動く文字・条件
+pub(super) fn best(text: &str) -> Option<(bool, String, String)> {
+    let t = text.trim();
+    let (up, rest) = match t.strip_prefix("max") {
+        Some(r) => (true, r),
+        None => (false, t.strip_prefix("min")?),
+    };
+    let set = set_text(rest);
+    let inner = split_outside(braces(&set)?, '∣')?;
+    let [z, cond @ ..] = &inner[..] else { return None };
+    (is_word(&z.text) && !cond.is_empty()).then(|| (up, unwritten(&z.text), cond.iter().map(|c| c.text.as_str()).collect::<Vec<_>>().join("∣")))
+}
+
+/// 関係の行 `x≼y⇔…`・`a H b⇔…` が決める関係の名前
+fn related(line: &str) -> Option<String> {
+    let (left, _) = line.split_once('⇔')?;
+    let toks = tokenize(left).ok()?;
+    let mut depth = 0i32;
+    let mut out = Vec::new();
+    for t in &toks {
+        match &t.tok {
+            Tok::LParen => {
+                if depth == 0 {
+                    out.push(None);
+                }
+                depth += 1;
+            }
+            Tok::RParen => depth -= 1,
+            Tok::Eof => {}
+            _ if depth > 0 => {}
+            Tok::Var(v) => out.push(Some(v.clone())),
+            Tok::Sym(c @ ('≼' | '≽' | '∼')) => out.push(Some(c.to_string())),
+            _ => return None,
+        }
+    }
+    if let [_, Some(r), _] = &out[..] { Some(r.clone()) } else { None }
 }
 
 /// `x`・`(x,y)`・`((a,b),(c,d))` の、引数ごとの文字
