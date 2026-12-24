@@ -4,6 +4,7 @@
 //! |---|---|---|
 //! | 行列（`A=⟦…⟧`・`A`・`A B`） | `four` | 入力側に行空間と核、出力側に像と左の核（[`figure::four`]） |
 //! | 行列・点の並び `[(1,2),(3,4)]`・`@gramschmidt(…)` | `qr` | 列（並び）の直交化を 1 段ずつ（[`stages::row`]） |
+//! | 行列・`‖A‖`・`σ_max(A)`・`cond(A)`・`sup_{‖v‖=1}‖Av‖` など | `norm` | 単位円と像の楕円、いちばん伸びる・縮む向き（[`stretch::row`]。文書 33 の TS3） |
 //! | `Ax=b`・`A{vec_x}={vec_b}` | （いつも） | 像への射影・残差・最小の長さの解と、解の全部（[`figure::fit`]） |
 //! | `A⟦x;y⟧=⟦1;2⟧`（座標で書いた方程式） | `fit` | 同じ（入れなければ、今までどおり方程式の図） |
 //!
@@ -12,6 +13,7 @@
 
 mod figure;
 mod stages;
+mod stretch;
 pub(crate) mod values;
 
 use super::{Row, Shaped};
@@ -30,6 +32,11 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     }
     value_kind(row);
     let show = row.settings.text(SHOW).unwrap_or("");
+    if matches!(show, "" | "norm") {
+        if let Some(shaped) = stretch::row(row, show == "norm") {
+            return Ok(shaped);
+        }
+    }
     let solving = may_solve(row.source);
     if show.is_empty() && !solving {
         return Ok(Shaped::No);
@@ -50,6 +57,10 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let scene = match show {
         "four" => match numbers(row, expr)? {
             Some(m) if m.cols > 1 => Some(figure::four(row, &label(expr), &m)?),
+            _ => None,
+        },
+        "norm" => match numbers(row, expr)? {
+            Some(m) if m.cols > 1 => Some(stretch::picture(row, &stretch::Found::matrix(m, label(expr)))),
             _ => None,
         },
         "qr" => match columns(row, expr)? {
@@ -145,6 +156,7 @@ struct Equation {
 fn label(e: &Expr) -> String {
     match e {
         Expr::Op { op, args } if op == "pinv" && args.len() == 1 => format!("{}⁺", matrix_label(&args[0])),
+        Expr::Op { op, args } if op == "inv" && args.len() == 1 => format!("{}⁻¹", matrix_label(&args[0])),
         Expr::Bin(BinOp::Mul, a, b) => format!("{}{}", label(a), label(b)),
         e => matrix_label(e),
     }

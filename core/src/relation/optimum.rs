@@ -7,6 +7,8 @@
 //! 良かった所を詰める。条件の形（どのノルムか・楕円か・直線か）を見分けないので、どの書き方でも同じ道になる。
 //! ベクトルかどうかと成分の数は、使われ方（ノルムの中・行列との積・$v\in\mathbb R^2$）で決める。
 
+pub(crate) mod ball;
+
 use super::judge::Tri;
 use super::order::snap;
 use crate::eval::{Params, Program};
@@ -22,7 +24,7 @@ pub(crate) struct Best {
     pub open: bool,
     /// 取る点（動く文字の成分の順。取る点が無ければ、近づく点）
     pub at: Vec<f64>,
-    /// 平方完成で求めた、丸めの無い値か
+    /// 向きを探した値でなく、式から決めた値か（平方完成・特異値）
     pub exact: bool,
 }
 
@@ -42,31 +44,28 @@ const ON_EDGE: f64 = 1e-9;
 /// 集合 {`point` ∣ `cond`} の上限（`up` でなければ下限）。読めない条件・点の見つからない条件なら None。
 /// `vectors` なら、ベクトルを動かすときだけ
 pub(crate) fn over(point: &Expr, cond: &Formula, params: &Params, up: bool, vectors: bool) -> Option<Result<Best, String>> {
-    let bound = |n: &String| !params.contains_key(n) && !crate::expand::is_defined(n);
-    let mut names = Vec::new();
-    cond.collect_vars(&mut names);
-    names.retain(bound);
-    let mut used = Vec::new();
-    point.collect_vars(&mut used);
-    if names.is_empty() || used.iter().any(|n| bound(n) && !names.contains(n)) {
-        return None;
-    }
-    let whole = Formula::And(vec![Formula::Chain(crate::parser::Chain { exprs: vec![point.clone()], rels: Vec::new(), pos: vec![0] }), cond.clone()]);
-    let kinds: Vec<Kind> = names.iter().map(|n| kind(&whole, n, &names, params)).collect();
+    let (names, kinds) = ball::moving(point, cond, params)?;
     if vectors && kinds.iter().all(|k| *k == Kind::Number) {
         return whole_quadratic(point, cond, &names, &vec![1; names.len()], params, up).map(Ok);
     }
     let mut last = None;
-    for n in 2..=COMPONENTS {
+    for n in 2..=ball::TRY {
         let sizes: Vec<usize> = kinds.iter().map(|k| match k { Kind::Number => 1, Kind::Vector => n, Kind::Sized(k) => *k }).collect();
         let total: usize = sizes.iter().sum();
         // 全体の上の 2 次式（最小二乗法 min ‖Av − b‖）は、平方完成で（文書 33 の TI10）
         if let Some(best) = whole_quadratic(point, cond, &names, &sizes, params, up) {
             return Some(Ok(best));
         }
+        // 単位球の上の線形写像の伸び（作用素ノルム）は、特異値で（文書 33 の TS3）
+        if let Some(best) = ball::best(point, cond, &names, &sizes, params, up) {
+            return Some(Ok(best));
+        }
         if total > COMPONENTS {
             last.get_or_insert(Err(format!("動かす成分が {total} 個の上限・下限は、まだ計算できません（{COMPONENTS} 個まで）")));
-            break;
+            if !kinds.contains(&Kind::Vector) {
+                break;
+            }
+            continue;
         }
         match Search::new(point, cond, &names, &sizes, params, up) {
             Ok(Some(s)) => return s.run().map(Ok).or(last),
@@ -136,11 +135,26 @@ fn kind(f: &Formula, name: &str, moving: &[String], params: &Params) -> Kind {
     }
     let matrix = |e: &Expr| !moving.iter().any(|m| e.uses_var(m)) && matches!(crate::expand::matrix_value(e, params), Ok(Some((r, c, _))) if r * c > 1);
     let found = std::cell::Cell::new(false);
+    // 組 (x, y) の中の文字は、組の成分の数
+    let uses = |e: &Expr| {
+        let hit = std::cell::Cell::new(false);
+        e.rewrite(&|x| match x {
+            Expr::Tuple(_) | Expr::Matrix { .. } => Some(x.clone()),
+            // A(x, y)
+            Expr::Apply { args, .. } if args.len() > 1 => Some(x.clone()),
+            Expr::Var(n) if n == name => {
+                hit.set(true);
+                None
+            }
+            _ => None,
+        });
+        hit.get()
+    };
     f.rewrite_exprs(&|e| {
         e.rewrite(&|x| {
             let hit = match x {
-                Expr::Op { op, args } => matches!(op.as_str(), "norm" | "lpnorm" | "dot" | "transpose") && args.iter().take(2).any(|a| a.uses_var(name)),
-                Expr::Bin(BinOp::Mul, a, b) => a.uses_var(name) && matrix(b) || b.uses_var(name) && matrix(a),
+                Expr::Op { op, args } => matches!(op.as_str(), "norm" | "lpnorm" | "dot" | "transpose") && args.iter().take(2).any(uses),
+                Expr::Bin(BinOp::Mul, a, b) => uses(a) && matrix(b) || uses(b) && matrix(a),
                 _ => false,
             };
             if hit {
@@ -307,6 +321,12 @@ struct Hit {
     edge: bool,
 }
 
+/// 向きごとに見る t の列
+fn lengths() -> Vec<f64> {
+    let count = (DECADES.1 - DECADES.0) as usize * PER_DECADE;
+    (0..=count).map(|k| 10f64.powf(DECADES.0 as f64 + k as f64 / PER_DECADE as f64)).collect()
+}
+
 struct Search {
     n: usize,
     goal: Program,
@@ -370,21 +390,31 @@ impl Search {
         if (near - mid).abs() <= 4.0 * (b - a) + 1e-14 * mid { near } else { mid }
     }
 
+    /// 半直線 `u` の上の、値が 0 になる t（`v` は t = `ts` の値）
+    fn crossings(&self, p: &Program, v: &[f64], u: &[f64], ts: &[f64]) -> Vec<f64> {
+        let mut out = Vec::new();
+        for k in 0..ts.len() {
+            if v[k] == 0.0 {
+                out.push(ts[k]);
+            } else if k > 0 && v[k] * v[k - 1] < 0.0 {
+                out.push(self.root(p, u, ts[k - 1], ts[k], v[k - 1] < 0.0));
+            }
+        }
+        out
+    }
+
+    /// 半直線 `u` が、条件の形の縁と交わるいちばん遠い t
+    fn edge(&self, u: &[f64], ts: &[f64]) -> Option<f64> {
+        let near = |p: &Program, t: f64| self.along(p, u, &[t])[0] >= -ON_EDGE * (1.0 + t);
+        let ends: Vec<f64> = self.zero.iter().chain(self.least.iter().map(|l| &l.0)).flat_map(|p| self.crossings(p, &self.along(p, u, ts), u, ts)).collect();
+        ends.into_iter().filter(|t| self.least.iter().all(|(p, _)| near(p, *t))).max_by(f64::total_cmp)
+    }
+
     /// 半直線 `u` の上の、いちばん良い点
     fn ray(&self, u: &[f64], ts: &[f64]) -> Option<Hit> {
         let sides: Vec<Vec<f64>> = self.least.iter().map(|(p, _)| self.along(p, u, ts)).collect();
         let mut tries: Vec<(f64, bool)> = Vec::new();
-        let crossings = |p: &Program, v: &[f64]| -> Vec<f64> {
-            let mut out = Vec::new();
-            for k in 0..ts.len() {
-                if v[k] == 0.0 {
-                    out.push(ts[k]);
-                } else if k > 0 && v[k] * v[k - 1] < 0.0 {
-                    out.push(self.root(p, u, ts[k - 1], ts[k], v[k - 1] < 0.0));
-                }
-            }
-            out
-        };
+        let crossings = |p: &Program, v: &[f64]| self.crossings(p, v, u, ts);
         if let Some(z) = &self.zero {
             tries.extend(crossings(z, &self.along(z, u, ts)).into_iter().map(|t| (t, false)));
         } else {
@@ -516,8 +546,7 @@ impl Search {
     }
 
     fn run(&self) -> Option<Best> {
-        let count = (DECADES.1 - DECADES.0) as usize * PER_DECADE;
-        let ts: Vec<f64> = (0..=count).map(|k| 10f64.powf(DECADES.0 as f64 + k as f64 / PER_DECADE as f64)).collect();
+        let ts = lengths();
         let (dirs, step) = self.directions();
         let hits: Vec<Option<Hit>> = dirs.iter().map(|u| self.ray(u, &ts)).collect();
         let mut order: Vec<usize> = (0..dirs.len()).filter(|&k| hits[k].is_some()).collect();

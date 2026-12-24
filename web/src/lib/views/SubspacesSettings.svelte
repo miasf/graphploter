@@ -7,11 +7,14 @@
 
   let { item, onView, field }: ViewPanelProps = $props()
 
-  const NAMES = { four: '4 つの部分空間', qr: '直交化（▶ で 1 段ずつ）', fit: '最小二乗（射影と残差）' } as const
+  const NAMES = { four: '4 つの部分空間', qr: '直交化（▶ で 1 段ずつ）', fit: '最小二乗（射影と残差）', norm: '作用素ノルムと条件数（単位円の像）' } as const
   const views = $derived(matrixViews(item))
   const show = $derived(String(item.view?.[MATRIX_VIEW] ?? ''))
   /** 入力側と出力側を描く図か */
-  const sides = $derived(show === 'four' || show === 'fit' || isEquationFigure(item))
+  const sides = $derived(show === 'four' || show === 'fit' || show === 'norm' || isEquationFigure(item))
+  /** 円と像は、選ばなければ原点に重ねる（ほかの図は並べる） */
+  const side = $derived(String(item.view?.side ?? (show === 'norm' ? 'over' : 'both')))
+  const setSide = (v: string) => onView({ side: v === (show === 'norm' ? 'over' : 'both') ? undefined : v })
   const reach = $derived(Number(item.view?.reach ?? 4))
 </script>
 
@@ -41,7 +44,10 @@
 {#if views.length === 0 || views[0] !== 'qr'}
   <div class="sliders">
     <span class="label">並べ方</span>
-    <select value={String(item.view?.side ?? 'both')} disabled={!sides} aria-label="入力側と出力側の並べ方" onchange={(e) => onView({ side: e.currentTarget.value === 'both' ? undefined : e.currentTarget.value })}>
+    <select value={side} disabled={!sides} aria-label="入力側と出力側の並べ方" onchange={(e) => setSide(e.currentTarget.value)}>
+      {#if views.includes('norm')}
+        <option value="over" disabled={show !== 'norm'}>原点に重ねる（単位円の像だけ）</option>
+      {/if}
       <option value="both">入力側と出力側を並べる</option>
       <option value="input">入力側だけ（原点に）</option>
       <option value="output">出力側だけ（原点に）</option>
@@ -53,8 +59,9 @@
     <span class="value"><EditableValue chars={5} value={reach} label="描く広さ" onChange={(v) => v > 0 && onView({ reach: v })} {...field('view.reach')} /></span>
   </div>
 {/if}
-{#if views[0] === 'four'}
-  {@render check('vector', '動かせる点 x と、行空間・核の成分', true, show === 'four')}
+{#if views.includes('norm')}
+  <!-- 行列の行では、4 つの部分空間の x と同じ項目（見せ方を替えても、項目の位置が動かない） -->
+  {@render check('vector', views[0] === 'four' ? '動かせる点（x の成分・円の上の v）' : '円の上の動かせる v と Av', true, show === 'four' || show === 'norm')}
 {/if}
 {#if views.includes('qr')}
   {@render check('unit', '直交化の終わりに、長さを 1 にする', false, show === 'qr')}

@@ -203,6 +203,9 @@ fn extrema_over_conditions() {
     assert!(s.error("@sup(x,y; x*y=1) (x+y)").contains("決められません"));
     // 使わなかった読み方（v を関数と見た L² ノルム）の注を付けない
     let kind = s.read("@sup(v; @lpnorm(v,2)=1) @lpnorm(Av,2)").unwrap();
+    // 2 ノルムは特異値で決まるので、探した値という注も付かない（文書 33 の TS3）。1 ノルムは探す
+    assert!(!kind.contains("向きを細かく分けて") && !kind.contains("積分"), "{kind}");
+    let kind = s.read("@sup(v; @lpnorm(v,1)=1) @lpnorm(Av,1)").unwrap();
     assert!(kind.contains("向きを細かく分けて") && !kind.contains("積分"), "{kind}");
     // 閉じ忘れの括弧は、落ちずに誤りにする
     s.error("max ⦃@norm(Av) abs(∣v∈ℝ^2, @norm(v) =1⦄");

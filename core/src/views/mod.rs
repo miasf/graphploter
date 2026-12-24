@@ -850,6 +850,11 @@ pub(crate) fn take_overlay() -> Option<Scene> {
     CONTEXT.with(|c| c.borrow_mut().as_mut().and_then(|c| c.over.take()))
 }
 
+/// 今の行に重ねる絵が、値の図（高さが値の平面・数直線の点）の代わりをするか（[`Scene::value_only`]）
+pub(crate) fn overlay_replaces_value() -> bool {
+    CONTEXT.with(|c| c.borrow().as_ref().and_then(|c| c.over.as_ref()).is_some_and(|s| s.value_only))
+}
+
 /// 今の行の ⚙ の値（`holes.rs` など、`views/` の外の道が自分の項目を読むとき）
 pub fn settings() -> Settings {
     CONTEXT.with(|c| c.borrow().as_ref().map(|c| c.settings.clone())).unwrap_or_default()

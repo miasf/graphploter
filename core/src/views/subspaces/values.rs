@@ -114,6 +114,57 @@ pub(crate) fn radius(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     }
 }
 
+/// 行列の $\lVert A\rVert$: 作用素ノルム（いちばん大きく伸ばす倍率。最大の特異値。文書 33 の TS3）
+pub(crate) fn operator_norm(x: &Expander, m: &Mat) -> Expr {
+    crate::expand::add_note("行列の ‖ ‖ は作用素ノルム（いちばん大きく伸ばす倍率 = 最大の特異値）と読みました");
+    value(x, m, What::Greatest)
+}
+
+/// `‖A‖_p` の p
+#[derive(Clone, Copy, PartialEq)]
+enum Power {
+    One,
+    Two,
+    Infinite,
+    /// 成分の 2 乗の和の平方根（フロベニウスノルム）
+    Frobenius,
+}
+
+fn power(e: &Expr) -> Option<Power> {
+    match e {
+        Expr::Num(v) if *v == 1.0 => Some(Power::One),
+        Expr::Num(v) if *v == 2.0 => Some(Power::Two),
+        Expr::Var(n) if n == "F" => Some(Power::Frobenius),
+        e if e.infinity_sign() == Some(1) => Some(Power::Infinite),
+        _ => None,
+    }
+}
+
+/// 2 列以上の行列の `‖A‖_p`（引数は [A, p]）。行列でなければ None
+pub(crate) fn matrix_norm(x: &mut Expander, args: &[Expr]) -> Result<Option<Val>, String> {
+    let [a, p] = args else { return Ok(None) };
+    // 関数の L^p ノルムなど、行列でない中身は試すだけ（注記を残さない）
+    let read = crate::expand::isolated(|| Expander::new(x.defs, x.params).scalar(a).ok().and_then(|v| Mat::of(&v)));
+    if read.is_none_or(|m| m.cols < 2) {
+        return Ok(None);
+    }
+    let m = matrix(x, std::slice::from_ref(a), "行列のノルム")?;
+    crate::expand::not_a_scaled_matrix(a, &m.items, x.params)?;
+    let size = |e: &Expr| root(size2(&parts(e, &|n: &str| !n.starts_with('#') && x.params.get(n).is_none_or(|v| v.im == 0.0))));
+    let largest = |lines: Vec<Expr>| lines.into_iter().reduce(|a, b| match (&a, &b) {
+        (Expr::Num(p), Expr::Num(q)) => num(p.max(*q)),
+        _ => Expr::Call(Func::Max, vec![a, b]),
+    }).unwrap_or(ZERO);
+    let (rows, cols) = (0..m.rows, 0..m.cols);
+    Ok(Some(Val::S(match power(p) {
+        Some(Power::Two) => operator_norm(x, &m),
+        Some(Power::One) => largest(cols.map(|j| sum(rows.clone().map(|i| size(m.at(i, j))))).collect()),
+        Some(Power::Infinite) => largest(rows.map(|i| sum(cols.clone().map(|j| size(m.at(i, j))))).collect()),
+        Some(Power::Frobenius) => root(sum(m.items.iter().map(|e| size2(&parts(e, &|n: &str| !n.starts_with('#') && x.params.get(n).is_none_or(|v| v.im == 0.0)))))),
+        None => return Err("行列のノルム ‖A‖_p の p は、1・2・∞ か F にしてください".into()),
+    })))
+}
+
 type Z = (Expr, Expr);
 
 fn num(v: f64) -> Expr {
@@ -471,6 +522,16 @@ fn reduced(mut a: Vec<Rat>, m: usize, n: usize) -> Option<(Vec<Rat>, Vec<usize>)
 /// 厳密値の道（`exact/convert.rs`）に渡す式: 有理数の行列（スライダーなし）の特異値・条件数・スペクトル半径を、根号の式に。
 /// 短い辺が 2 まで（スペクトル半径は 2 × 2 で固有値が実数のとき）。自分の命令でなければ None
 pub(crate) fn exact_form(op: &str, args: &[Expr], params: &crate::eval::Params) -> Option<Result<Expr, String>> {
+    // 行列の ‖A‖・‖A‖_p（ベクトル・関数のノルムは、ほかの道）
+    let shape = |e: &Expr| matches!(crate::expand::isolated(|| crate::expand::matrix_value(e, params)), Ok(Some((_, c, _))) if c > 1);
+    let (op, args) = match (op, args) {
+        ("norm", [a]) if shape(a) => ("sigmamax", &args[..1]),
+        ("lpnorm", [a, p]) if shape(a) => match power(p)? {
+            Power::Two => ("sigmamax", &args[..1]),
+            p => return Some(exact_entries(a, p, params).ok_or_else(|| "この行列のノルムは、まだ厳密に計算できません".into())),
+        },
+        _ => (op, args),
+    };
     if !matches!(op, "sigmamin" | "sigmamax" | "cond" | "specrad") {
         return None;
     }
@@ -523,6 +584,43 @@ pub(crate) fn exact_form(op: &str, args: &[Expr], params: &crate::eval::Params) 
         Some(e) => Some(Ok(e)),
         None => hard(),
     }
+}
+
+/// 厳密値の道に渡す式: 単位球の上の $\lVert Av\rVert$ の上限・下限（`@supof` など）。この形でなければ None
+pub(crate) fn exact_extreme(op: &str, args: &[Expr], params: &crate::eval::Params) -> Option<Result<Expr, String>> {
+    use crate::parser::Formula;
+    use crate::relation::optimum::ball;
+    let [Expr::Cond(f)] = args else { return None };
+    let Formula::Set(s) = &**f else { return None };
+    let r = ball::of_set(s, params)?;
+    let up = matches!(op, "supof" | "maxof");
+    if !r.exact(up) || op == "maxof" && r.ball == Some(ball::Ball::Solid(true)) {
+        return None;
+    }
+    let short = r.map.rows.min(r.map.cols);
+    // 核の向きは 0
+    if !up && (r.map.cols > r.map.rows || r.map.reduce_exact().is_some_and(|a| a.pivots.len() < short)) {
+        return Some(Ok(ZERO));
+    }
+    // スライダーの今の値が短い小数なら、その分数（ほかの行列の命令と同じ）
+    let q = r.map.rationals().or_else(|| Matrix::new(r.map.rows, r.map.cols, r.map.a.clone()).rationals())?;
+    let m = Expr::Matrix { rows: r.map.rows, cols: r.map.cols, items: q.iter().map(fraction).collect::<Option<_>>()? };
+    exact_form(if up { "sigmamax" } else { "sigmamin" }, &[m], params)
+}
+
+/// 有理数の行列の、成分から決まるノルム
+fn exact_entries(a: &Expr, p: Power, params: &crate::eval::Params) -> Option<Expr> {
+    let (rows, cols, items) = crate::expand::matrix_value(a, params).ok()??;
+    let q = Matrix::from_items(rows, cols, &items, params)?.rationals()?;
+    let total = |v: &mut dyn Iterator<Item = Rat>| -> Option<Rat> { let mut s = Rat::zero(); for r in v { s = s.add(&r)?; } Some(s) };
+    if p == Power::Frobenius {
+        let squares = q.iter().map(|r| r.mul(r)).collect::<Option<Vec<_>>>()?;
+        return Some(call(Func::Sqrt, fraction(&total(&mut squares.into_iter())?)?));
+    }
+    let size = |r: &Rat| if r.f() < 0.0 { r.neg() } else { r.clone() };
+    let (lines, across) = if p == Power::One { (cols, rows) } else { (rows, cols) };
+    let sums = (0..lines).map(|k| total(&mut (0..across).map(|j| size(&q[if p == Power::One { j * cols + k } else { k * cols + j }])))).collect::<Option<Vec<_>>>()?;
+    fraction(sums.iter().max_by(|a, b| a.f().total_cmp(&b.f()))?)
 }
 
 /// 分数の式（分子と分母が、f64 の整数でちょうど表せるときだけ）

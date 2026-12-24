@@ -43,7 +43,7 @@
 | TI16 番号の入った和の等式 $\forall n\in\mathbb N,\ \sum_{k=1}^{n}k=\frac{n(n+1)}2$ | 済み | 帰納法 |
 | TS1 上限・下限の証拠の絵 | まだ | |
 | TS2 $\varepsilon$–$\delta$ の対話の絵 | まだ | |
-| TS3 作用素ノルムと条件数の絵 | まだ | |
+| TS3 作用素ノルムと条件数の絵 | 済み | |
 | TS4 べき級数の収束円と、端での振る舞い | まだ | |
 | TS5 点の計算の作図 | 済み | 点の行・軌跡の行の ⚙「作図の途中」 |
 | TS6 独自の関数と定義の対の一覧 | まだ | |
@@ -187,6 +187,40 @@
 画面では、⚙ を押しても項目の位置が変わらないこと（幅 1400 と 390）、点をつかむと途中の点も動くこと、40 段の合成で止まらないことを見た。クラウドの Chrome なので、描く速さは見ていない。
 
 手元で見る式（$A=(a,b)$・$B=(4,2)$・$C=(1,5)$・$M(P,Q)=\frac{P+Q}2$ のもとで、⚙「作図の途中」を入れる）: $M(M(A,B),C)$・`\operatorname{mid}(\operatorname{mid}(A,B),C)`・$\frac{A+B+C}3$・$A+B$・$2A-C$・$\frac{B\cdot C}{B\cdot B}B$・`\operatorname{circumcenter}(A,B,C)`
+
+**TS3** ⚙「見せ方」の「作用素ノルムと条件数（単位円の像）」。`views/subspaces/stretch.rs`（絵）・`relation/optimum/ball.rs`（定義の読み）・`expand/given.rs`（行列を渡す関数）。README の「行列の部分空間・最小二乗・直交化」。
+
+決めた形:
+- 今ある絵との重なり: 線形写像の行 $\vec x\mapsto A\vec x$ に「特異値の軸」、行列の行に「4 つの部分空間」（⚙ の `linalg`）がある。どちらも、値の行（$\lVert A\rVert$・$\sup$）には出ない。
+  新しい機能は作らず、`linalg` に値 `norm` を 1 つ足し、並べ方・広さの部品も部分空間の図と共有した（並べ方に「原点に重ねる」を足し、この絵ではそれが既定）
+- 行の見分けは文字の並びでなく中身: 自作の関数と名前を開き、出てくる伸びの因子（$\lVert M\rVert$・$\sigma$・$\operatorname{cond}$・$\sup\{\dots\}$）が、全部同じ行列かその逆行列なら、その行列の絵。違う行列が混ざる行（$\lVert A\rVert\,\lVert B\rVert$）には出さない
+- 定義の側は、式を成分まで開いて「動く成分の 1 次式の平方の和の根」と「単位球面・閉じた球・比」になっているかで読み、係数の行列にする。専用の名前と同じ行列になるので、値・絵・文・厳密値が同じになる。向きを探す近似も要らなくなり、注（「向きを細かく分けて探し…」）が消えた。成分 4 個以上（12 まで）でも値が出る
+- 画面は、計算エンジンが重ねる空の絵で ⚙ を出す行を知る（LaTeX の形で決めない）
+
+合わせて直したもの:
+- **前からの誤り（P0）**: $\kappa(M)=\lVert M\rVert\,\lVert M^{-1}\rVert$ と定義して $\kappa(A)$ を使うと、$\lvert\det A\rvert\,\lvert\det A^{-1}\rvert=1$ が黙って出ていた（$h(M)=\lVert M\rVert$ なら $\lvert\det A\rvert$）。仮引数を数と読んで先に展開していたため。
+  行列・ベクトルを渡したときは、本体に入れてから展開する。$f(v)=Av$ の $f((1,2))$、$N(M)=\sup_{\lVert v\rVert=1}\lVert Mv\rVert$ の $N(A)$ も通るようになった。厳密値の道は、仮引数と同じ名前のほかの行列を取り違えないようにした
+- 行列の $\lVert A\rVert$ は今まで誤り。作用素ノルムと読み、そう書き添える。$\lVert A\rVert_1$・$\lVert A\rVert_2$・$\lVert A\rVert_\infty$・$\lVert A\rVert_F$ も値になる
+- $\lVert Av\rVert$ の $v$ を数とみなして $\lvert v\rvert\,\lVert A\rVert$ にしない（成分の数が決まらなければ誤り）。集合に名前を付けた $\inf S$、条件に引数の残る $T(r)=\min_{\lVert v\rVert=r}\lVert Av\rVert$ で要る守り
+- 同じ集合の「最大 ÷ 最小」で最小が 0 なら ∞ と読む（注を付ける）。ほかの 0 での割り算は今までどおり値なし
+
+計画との違い:
+- 横長の行列は、$\sigma_{\max}/\sigma_{\min}$（$\operatorname{cond}$）と、核も入れた「最大 ÷ 最小」（∞）が違う。どちらも正しいので、値はそれぞれのまま、絵の文で両方を言う
+- $\lVert A\rVert\,\lVert A^{-1}\rVert$ は、逆行列が無ければ ∞ でなく誤り（式の値が無い）。⚙ は出したままなので切れる
+- ほかのノルム・ほかの条件（$\sup_{\lVert v\rVert_1=1}\lVert Av\rVert_1$・$\lVert A\rVert_1$・半径 2 の円）では、円の代わりに条件の形を写す
+
+足りない口・残り:
+- $\max_{t\in[0,2\pi]}\lVert A(\cos t,\sin t)\rVert$（円を角度で書いた形）と $\sqrt{\rho(A^{\mathsf T}A)}$ は、値だけで絵が出ない。$A^{\mathsf T}$（`\mathsf T`）は画面から読めない（$A^T$ なら読める）
+- 動くベクトルの成分 $v_1$ を条件に書く形（$4v_1^2+v_2^2=1$）・等式 2 本の条件（$\lVert v\rVert=1,\ v\cdot u=0$）は、まだ計算できないと断る
+- $\sup v\cdot Av$・$\sup\lVert Av\rVert^2$・$\sup\lVert Av-u\rVert$ は、伸びの向きと違う（か、値が 2 乗な）ので、値だけ。複素数の行列にも絵は出ない
+
+手元で見る式: `A=\begin{pmatrix}1&1.5\\0&1\end{pmatrix}` の下に `\lVert A\rVert`・`\sup_{\lVert v\rVert=1}\lVert Av\rVert`・`\max\{\lVert Av\rVert\mid\lVert v\rVert=1\}`・`\operatorname{cond}(A)`・`\lVert A\rVert\,\lVert A^{-1}\rVert`、
+`\kappa(M)=\frac{\max_{\lVert v\rVert=1}\lVert Mv\rVert}{\min_{\lVert v\rVert=1}\lVert Mv\rVert}` と `\kappa(A)`。⚙ → 見せ方。$A$ を $\begin{pmatrix}1&2\\2&4\end{pmatrix}$（∞）・回転（条件数 1）・$2\times3$（3D 表示）に替える。
+
+確かめたこと: `core/tests/view_stretch.rs` 18 個（答えは手計算）。core の全体は 4073 個のうち 1 個だけ落ち、それは $\sup_{\lVert v\rVert_2=1}$ に「向きを探した」という注が付くことを期待していた `extrema_over_conditions`（探さなくなったので、期待のほうを直した）。
+直した後は、触った 3 つのテストのファイルの 63 個だけを流し直して全部通過（全体は流し直していない）。web は 175 ファイル全部通過、`npm run check` は誤り 0。
+今あるサンプルとテストの式 6824 行の図を前の版と比べ、変わったのは新しいサンプルの行と、時間で区切る 1 行だけ（旧版どうしでも違う 155 行は、数と文が同じ）。
+画面（幅 1400 と 390）では、⚙ を入れても欄の位置が動かず、はみ出しが無いこと、$v$ をつかんで回せることを見た。`npm run test:gpu` と本物の GPU での見た目は見ていない。サンプルは 3 個。
 
 ## 1. 残りのステップ
 

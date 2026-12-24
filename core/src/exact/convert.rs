@@ -152,6 +152,29 @@ impl<'a> Converter<'a> {
         r
     }
 
+    /// 式が、関数の仮引数など、いま値を結び付けている文字を使っているか（行の外の定義から読む命令には渡せない。同じ名前の行列と取り違える）
+    fn framed(&self, args: &[Expr]) -> bool {
+        self.frames.iter().flat_map(|f| &f.vars).any(|(n, _)| args.iter().any(|a| a.uses_var(n)))
+    }
+
+    /// 引数の行列を先に計算して、有理数の成分の行列にそろえた引数（仮引数・逆行列 A⁻¹ も、特異値の命令がそのまま読めるように）。
+    /// 2 列以上の有理数の行列でなければ None
+    fn plain_matrix(&mut self, args: &[Expr]) -> Option<Vec<Expr>> {
+        let (first, rest) = args.split_first()?;
+        let m = super::matrix::EMat::of_term(&self.term(first).ok()?).filter(|m| m.cols > 1)?;
+        let part = |v: f64| (v.abs() < 9e15).then_some(Expr::Num(v));
+        let items = m
+            .a
+            .iter()
+            .map(|t| {
+                let Term::Num(q) = t else { return None };
+                let (n, d) = (part(q.numerator().to_string().parse().ok()?)?, part(q.denominator().to_string().parse().ok()?)?);
+                Some(if d == Expr::Num(1.0) { n } else { Expr::Bin(BinOp::Div, Box::new(n), Box::new(d)) })
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(std::iter::once(Expr::Matrix { rows: m.rows, cols: m.cols, items }).chain(rest.iter().cloned()).collect())
+    }
+
     /// 分野ごとの見方の命令のうち、∫ と数の式に直せるもの（[`crate::views::darboux::exact_form`]・[`crate::views::measure::exact_form`]）
     fn view_form(&mut self, op: &str, args: &[Expr]) -> Result<Term, Stop> {
         if op == "pinv" {
@@ -160,6 +183,16 @@ impl<'a> Converter<'a> {
         if matches!(op, "jacobian" | "jacobianof") {
             return self.jacobian(op, args);
         }
+        let ready = if matches!(op, "sigmamin" | "sigmamax" | "cond" | "specrad" | "lpnorm") {
+            let ready = self.plain_matrix(args);
+            if ready.is_none() && self.framed(args) {
+                return Err(Stop::NotFound("関数に渡した行列の特異値・固有値は、まだ厳密に計算できません".into()));
+            }
+            ready
+        } else {
+            None
+        };
+        let args = ready.as_deref().unwrap_or(args);
         let form = crate::views::subspaces::values::exact_form(op, args, self.params).or_else(|| crate::views::chain::values::exact_form(self.defs, self.params, op, args)).or_else(|| crate::views::darboux::exact_form(self.defs, self.params, op, args)).or_else(|| crate::views::measure::exact_form(op, args, self.params));
         match form {
             Some(Ok(e)) => self.term(&e),
@@ -262,6 +295,11 @@ impl<'a> Converter<'a> {
                     super::multiple::region(self, args)?
                 }
             }
+            // 単位球の上の ‖Av‖ の上限・下限（作用素ノルム。文書 33 の TS3）は、特異値の式に
+            Expr::Op { op, args } if crate::parser::ORDER_VALUES.contains(&op.as_str()) => match crate::views::subspaces::values::exact_extreme(op, args, self.params).filter(|_| !self.framed(args)) {
+                Some(form) => self.term(&form.map_err(Stop::NotFound)?)?,
+                None => return Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
+            },
             Expr::Op { op, args } if matches!(op.as_str(), "det" | "tr" | "inv" | "transpose" | "rank" | "norm" | "dot") => self.matrix_op(op, args)?,
             Expr::Matrix { rows, cols, items } => {
                 let a = items.iter().map(|x| self.term(x)).collect::<Result<Vec<_>, _>>()?;
@@ -474,6 +512,17 @@ impl<'a> Converter<'a> {
             }
             return super::diff::subst_checked(&d, var, &value).map_err(|()| Stop::NotFound("0 で割っています".into()));
         }
+        // 行列・ベクトルを渡した関数は、本体に入れてから（特異値・上限の命令は、式の中の行列を読む。文書 33 の TS3）
+        if self.frames.is_empty() && self.depth < 32 {
+            let shown = |a: &Expr| matches!(crate::expand::isolated(|| crate::expand::matrix_value(a, self.params)), Ok(Some((_, c, _))) if c > 1);
+            let form = if args.iter().any(shown) { crate::expand::inlined(&Expr::Apply { name: name.into(), primes: 0, args: args.to_vec() }) } else { None };
+            if let Some(form) = form {
+                self.depth += 1;
+                let r = self.term(&form);
+                self.depth -= 1;
+                return r;
+            }
+        }
         // 点 1 つを渡した f(A)・f((1,2)+v) は、成分ごとの引数（今の道と同じ）
         let spread = if let ([a], true) = (args, formal.len() > 1) { super::matrix::EMat::of_term(&self.term(a)?).filter(|m| m.a.len() == formal.len() && (m.rows == 1 || m.cols == 1)) } else { None };
         if formal.len() != args.len() && spread.is_none() {
@@ -565,6 +614,12 @@ impl<'a> Converter<'a> {
     /// 行列の演算（文書 8 の LA0）
     fn matrix_op(&mut self, op: &str, args: &[Expr]) -> Result<Term, Stop> {
         use super::matrix::{self as m, EMat};
+        if op == "norm" {
+            // 行列の ‖A‖（文書 33 の TS3）
+            if let Some(form) = self.plain_matrix(args).and_then(|a| crate::views::subspaces::values::exact_form(op, &a, self.params)) {
+                return self.term(&form.map_err(Stop::NotFound)?);
+            }
+        }
         let vals = args.iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>()?;
         let mat = |t: &Term| EMat::of_term(t).ok_or_else(|| Stop::NotFound(format!("@{op} は行列かベクトルに使ってください")));
         Ok(match (op, vals.as_slice()) {
@@ -585,6 +640,9 @@ impl<'a> Converter<'a> {
                     // 数の ‖x‖ は |x|（今の道と同じ）
                     return self.term(&Expr::Call(crate::functions::Func::Abs, vec![args[0].clone()]));
                 };
+                if x.rows > 1 && x.cols > 1 {
+                    return Err(Stop::NotFound("この行列の作用素ノルムは、まだ厳密に計算できません".into()));
+                }
                 pow(add(x.a.iter().map(|t| mul(vec![t.clone(), t.clone()])).collect()), Term::rat(1, 2))
             }
             ("dot", [a, b]) => {

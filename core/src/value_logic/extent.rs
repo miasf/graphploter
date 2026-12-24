@@ -77,6 +77,10 @@ impl Expander<'_> {
         if free.iter().all(|v| self.params.contains_key(v)) {
             return Ok(None);
         }
+        // min_{‖v‖ = r} ‖Av‖ の v を数とみなさない（文書 33 の TS3）
+        if free.iter().any(|v| !v.ends_with('′') && !self.params.contains_key(v)) && crate::relation::optimum::ball::multiplied(point, cond, self.params) {
+            return Err("条件に座標や引数の残る、ベクトルを動かす上限・下限は、まだ計算できません（数を入れれば計算できます）".into());
+        }
         // {x ∣ (x, y) ∈ D} の y は、行のほかの所に座標が無ければ「ある y で」（文書 33 の TI3）。点ごとの値ではない
         if let Formula::Set(set) = &**f {
             let mut left = Vec::new();
