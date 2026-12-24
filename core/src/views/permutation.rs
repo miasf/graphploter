@@ -358,7 +358,12 @@ fn board(row: &Row, sum: &Sum, entries: &[f64], all: &[Vec<usize>], values: &[f6
             })
             .collect()
     };
-    let diagonal = |p: &[usize]| -> Vec<P3> { cells(p).into_iter().map(|(i, j)| corner(i, j)).map(|[x, y]| row.place(&[x + side / 2.0, y - side / 2.0])).collect() };
+    // 斜めの線は、マスの真ん中の数字に重ならないように、マスとマスの間だけに引く
+    let diagonal = |p: &[usize]| -> Vec<P3> {
+        let middles: Vec<[f64; 2]> = cells(p).into_iter().map(|(i, j)| corner(i, j)).map(|[x, y]| [x + side / 2.0, y - side / 2.0]).collect();
+        let between = |a: [f64; 2], b: [f64; 2], t: f64| row.place(&[a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        middles.windows(2).flat_map(|w| [between(w[0], w[1], 0.28), between(w[0], w[1], 0.72), BREAK]).collect()
+    };
     let first = &all[0];
     let mut tracks = Vec::new();
     for (odd, name) in [(0, "符号 +"), (1, "符号 −")] {
