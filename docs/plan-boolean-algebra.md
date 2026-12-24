@@ -203,7 +203,7 @@
   - 保存した行の `\{1,3\}` は (1,3) と同じ字で届くので、集合どうしの等式・商と比べる行だけ、集合と読むようにした（`latex.ts` の `comparesSets`）
   - 「測度 0 の違いを無視する代数」（$\lambda(A\triangle B)=0$）のサンプルは作っていない（前からある文で書ける）
 - **直した、この仕事の途中で見つけた誤り**: 札の集合の △ が数の集合の道に入り、$\{a\}\triangle\{a,b\}=\{b\}$ が偽になっていた・$x\sim y\Leftrightarrow x\oplus_Ky\in I$ の行そのものが誤りになっていた・$F=\operatorname{free}(x,y)$ の行があると $\{F\subseteq K\mid\dots\}$ の F を代数と読んでいた
-- **テスト**: `core/tests/bool_set_algebra.rs` 23 個、`fieldnum` の `congruence` 7 個、`set_algebra`・`tails` の中のテスト 4 個、`web/src/lib/latexSetAlgebra.test.ts`・`setAlgebraView.test.ts`。対の表は、足した 13 対が真 4・偽 4・数 2・絵 3
+- **テスト**: `core/tests/bool_set_algebra.rs` 23 個、`fieldnum` の `congruence` 7 個、`set_algebra`・`tails` の中のテスト 4 個、`web/src/lib/latexSetAlgebra.test.ts`・`setAlgebraView.test.ts`。対の表は、足した 13 対が真 4・偽 4・数 2・絵 3。最後に core の全体 4475 個（ほかに、時間のテストなど飛ばすもの 125 個）と web の 190 ファイルが全部通った。`npm run test:gpu` は流していない
 - **今までの行**: サンプルとテストの式 8535 行の `row_digest` を前の版と比べ、違ったのは、同じ版を 2 回流しても揺れる 157 行だけ
 - **位置**（Chrome、幅 1400 と 390）: 比べる演算・元の選び直し・元をたたく・スライダー $m$ を動かす前後で、行・ボタンの位置は同じ。▶ の無い見せ方（演算表・包含の図）へ替えると ▶ の欄が消えて下の行が 35〜74 px 上がっていたので、`ViewPanel.svelte` で、一度取った高さを保つようにした（初めて ▶ の出る見せ方にしたときだけ、その行がのびる）
 - **測った数**: 商の行 5 ms・イデアル 8 個 4 ms・$K\times L$（32 元）47 ms・準同型 14〜35 ms・表現 26 ms（クラウドの機械の Chrome で）
