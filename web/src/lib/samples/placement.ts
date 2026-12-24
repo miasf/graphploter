@@ -13,6 +13,7 @@ import { SAMPLES as ACT } from './views/act.ts'
 import { SAMPLES as CUBE } from './views/cube.ts'
 import { SAMPLES as EDGE_BITS } from './views/edgeBits.ts'
 import { SAMPLES as ELIMINATION } from './views/elimination.ts'
+import { SAMPLES as EXTERIOR } from './views/exterior.ts'
 import { SAMPLES as MODAL } from './views/modal.ts'
 import { SAMPLES as PERMUTATION } from './views/permutation.ts'
 import { SAMPLES as SET_ALGEBRA } from './views/setAlgebra.ts'
@@ -21,7 +22,7 @@ import { SAMPLES as WAVEFORM } from './views/waveform.ts'
 
 /** 規則の file に書ける名前 → そのファイルのサンプル（旧い欄の題名ごと） */
 const FILES: Record<string, Record<string, Sample[]>> = {
-  act: ACT, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, modal: MODAL,
+  act: ACT, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, modal: MODAL,
   permutation: PERMUTATION, setAlgebra: SET_ALGEBRA, walsh: WALSH, waveform: WAVEFORM,
 }
 
@@ -1105,6 +1106,7 @@ export const PLACEMENT: readonly Placement[] = [
         'ずらしても、面積は変わらない — 2 本目の列 q に 1 本目の列 p の k 倍を足すと、平行四辺形は上の辺が灰色の直線の上をすべるだけ。k を動かしても行列式は 5 のまま',
         'かける順を変えると形は変わるのに、面積は同じ — 青は AB、赤は BA の列が張る平行四辺形。a を動かすと別々に傾くが、行列式はいつもそろう。下の 2 行は、行列の全部での答え（面積のほうは真、AB = BA は反例つきで偽）',
       ] },
+      { old: 'ベクトル・行列', file: 'exterior' },
       { old: 'ベクトル・行列', file: 'permutation' },
       { old: 'ベクトル・行列', labels: [
         '行列式の式は、書かなくても決まる — 決めたのは 3 つの約束だけ。▶ で、4 つに分けた平行四辺形のうち 2 つがつぶれ、残りが u₁v₂ − u₂v₁ にまとまる。u・v の先はつかんで動かせる',

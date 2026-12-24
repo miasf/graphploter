@@ -46,14 +46,16 @@ pub(crate) struct Part {
     pub coef: String,
 }
 
-/// 平面の 2 本のベクトルの張る、向きつきの平行四辺形
+/// 平面の 2 本・空間の 3 本のベクトルの張る、向きつきの平行四辺形・平行六面体
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Tile {
-    pub u: [f64; 2],
-    pub v: [f64; 2],
-    pub names: [String; 2],
-    /// $e_1\wedge e_2$ の係数の文
-    pub value: String,
+pub(crate) struct Block {
+    /// ベクトルの成分（本数 = 次元）
+    pub columns: Vec<Vec<f64>>,
+    pub names: Vec<String>,
+    /// $e_1\wedge\cdots\wedge e_n$ の係数
+    pub value: f64,
+    /// 成分がスライダー 1 つなら、その名前（つかんで動かせる）
+    pub sliders: Vec<Vec<Option<String>>>,
 }
 
 /// 外積の行の答え
@@ -73,7 +75,7 @@ pub(crate) struct Shown {
     pub parts: Vec<Part>,
     /// 式のままの塊のある等式の、0 になるはずの係数（名前と、計算エンジンの文）
     pub judge: Vec<(String, String)>,
-    pub picture: Option<Tile>,
+    pub picture: Option<Block>,
 }
 
 thread_local! {
@@ -269,7 +271,8 @@ fn fates(lines: &[String], params: &Params) -> Vec<Fate> {
             let names = scan.as_ref().map(Scan::names).unwrap_or_default();
             let mine = names.iter().any(|n| owned.contains(n));
             // e_i だけの行（ξ=2+e_1）は、外積の行がほかにあるときだけ
-            let basis = wedges && names.iter().any(|n| (read::unit(n).is_some() || n == "vec_e") && !sheet.defs.contains_key(n) && !params.contains_key(n));
+            let given = names.iter().any(|n| matches!(sheet.defs.get(n), Some(Def::Multiplier(..) | Def::Induced(..))));
+            let basis = given || wedges && names.iter().any(|n| (read::unit(n).is_some() || n == "vec_e") && !sheet.defs.contains_key(n) && !params.contains_key(n));
             if done[k] || !(mine || basis || maybe(&lines[k])) {
                 continue;
             }
@@ -301,7 +304,7 @@ fn reach(sheet: &Sheet, text: &str) -> BTreeSet<String> {
             continue;
         }
         let bodies: Vec<&String> = match sheet.defs.get(&n) {
-            Some(Def::Value(b) | Def::Function(_, b) | Def::Sequence(_, b) | Def::Induced(_, b)) => vec![b],
+            Some(Def::Value(b) | Def::Function(_, b) | Def::Sequence(_, b) | Def::Induced(_, b) | Def::Multiplier(_, b)) => vec![b],
             Some(Def::Images(v)) => v.values().collect(),
             _ => Vec::new(),
         };
@@ -387,7 +390,13 @@ fn read_row(sheet: &Sheet, line: &str, original: &str, mine: bool, field: Field,
     let free = |n: &String| !sheet.defs.contains_key(n) && !sheet.params.contains_key(n);
     let field = !sheet.defs.contains_key("vec_F") && (line.contains("={vec_F}_") || line.contains("= {vec_F}_") || line.contains("=(ℤ/"));
     let clear = field || signs && Scan::new(line).is_some_and(|s| s.names().iter().any(|n| (read::unit(n).is_some() || n == "vec_e") && free(n)));
-    match row(&r, line, original) {
+    let read = row(&r, line, original);
+    if matches!(read, Err(Halt::Not)) {
+        if let Some(f) = substituted(&r, original) {
+            return f;
+        }
+    }
+    match read {
         Ok(f) => f,
         Err(e @ (Halt::Say(_) | Halt::Big)) if clear || r.sure.get() || r.basis.get() && sheet.lines.iter().any(|l| l.contains('∧')) => Fate::Fail(e.text()),
         Err(Halt::Not) if mine => Fate::Fail("外積代数の元を使ったこの書き方は、まだ読めません（∧・⊗・+・−・数の倍・Λ^k T・= が使えます）".into()),
@@ -416,6 +425,9 @@ fn row(r: &Reader, line: &str, original: &str) -> Got<Fate> {
     if read::rules(&r.sheet.lines).iter().any(|l| *l == line) {
         return relations(r, line);
     }
+    if let Some((name, Def::Multiplier(letter, _))) = r.sheet.defs.iter().find(|(_, d)| matches!(d, Def::Multiplier(_, l) if l == line)) {
+        return multiplier(r, line, &t, name, letter);
+    }
     let own = read::definition(line).filter(|(name, _)| read::unit(name).is_none() || !matches!(r.sheet.defs.get(name), None | Some(Def::Images(_))));
     let own = own.filter(|(name, d)| same_definition(r.sheet.defs.get(name), d));
     let vectors = numeric(r.sheet, line, r.field);
@@ -434,7 +446,8 @@ fn row(r: &Reader, line: &str, original: &str) -> Got<Fate> {
         if !r.sure.get() && (coordinates || !r.basis.get()) {
             return Err(Halt::Not);
         }
-        return Ok(Fate::Mine(Box::new(Shown { uses: used(r, line, &shown.uses), ..shown })));
+        let picture = t.find_outside(|x| *x == Tok::Rel(Rel::Eq)).and_then(|k| picture(r, &t, 0, k));
+        return Ok(Fate::Mine(Box::new(Shown { uses: used(r, line, &shown.uses), picture, ..shown })));
     }
     // 名前の無い集合 {a ∣ ∀z …}
     if t.tok(0) == Some(&Tok::Sym('⦃')) && t.close(0) == Some(n - 1) {
@@ -582,6 +595,65 @@ fn unique(r: &Reader, line: &str, name: Option<&str>, letter: &str, found: Only)
     }
 }
 
+/// 倍率を決める行 $T(e_1)\wedge T(e_2)=D(T)\,e_1\wedge e_2$: $\det$ を書かずに、行列式ができる
+fn multiplier(r: &Reader, line: &str, t: &Scan, name: &str, letter: &str) -> Got<Fate> {
+    r.sure.set(true);
+    let (d, l) = (screen_name(name), screen_name(letter));
+    let mut out = Shown { uses: used(r, line, &[]), ..Shown::default() };
+    let map = match r.sheet.defs.get(letter) {
+        None if !r.sheet.params.contains_key(letter) => {
+            out.kind = format!("{d}({l}) の定義（写像か行列 {l} を決めると、倍率が決まります）");
+            return Ok(Fate::Mine(Box::new(out)));
+        }
+        _ => match r.text(&crate::views::written(letter), &Env::new())? {
+            Value::Map(m) => m,
+            v => return value::say(format!("{l} は{}です。倍率を決める {d}({l}) の {l} は、写像か行列にしてください", v.what())),
+        },
+    };
+    let c = answer::multiplier(r, name, letter, line, &map)?;
+    let shown = answer::value(r, &Value::Num(c.clone()))?;
+    let zero = fieldnum::canonical::Ring::is_zero(&r.s.ring, &c);
+    out.kind = format!("{d}({l}) の定義。{d}({l}) = {}{}", Style::Plain.coef(&r.s, &c), if zero { "（1 次従属なので、つぶれる）" } else { "" });
+    out.latex = Some(format!("{}({})={}", crate::axioms::latex_name(name), crate::axioms::latex_name(letter), Style::Latex.coef(&r.s, &c)));
+    out.add = shown.add;
+    out.notes.push(format!("この式を満たす数がただ 1 つ決まります。ほかの行で {d}({l}) を数として使え、{d} にほかの写像・行列も渡せます"));
+    if let (Some(now), false) = (r.s.at_sliders(&c, r.sheet.params).filter(|x| r.s.rational(x).is_some()), r.s.rational(&c).is_some()) {
+        out.notes.push(format!("スライダーの今の値では {}", Style::Plain.coef(&r.s, &now)));
+    }
+    out.picture = t.find_outside(|x| *x == Tok::Rel(Rel::Eq)).and_then(|k| picture(r, t, 0, k));
+    Ok(Fate::Mine(Box::new(out)))
+}
+
+/// ほかの式の中の $D(T)$・$\bar f(\xi)$・$\dim\Lambda^kV$ を、その値に替えた文
+fn substituted(r: &Reader, original: &str) -> Option<Fate> {
+    let t = Scan::new(original)?;
+    let n = t.len_tokens();
+    let (mut out, mut from, mut k, mut count) = (String::new(), 0, 0, 0);
+    while k < n {
+        let head = match t.tok(k) {
+            Some(Tok::Var(v)) => t.tok(k + 1) == Some(&Tok::LParen) && matches!(r.sheet.defs.get(v), Some(Def::Multiplier(..) | Def::Induced(..))),
+            Some(Tok::Op(o)) => o == "dim",
+            _ => false,
+        } || read::barred(&t, k).is_some_and(|(f, next)| t.tok(next) == Some(&Tok::LParen) && r.sheet.defs.contains_key(&f));
+        if head {
+            let mut at = k;
+            if let Ok(Value::Num(c)) = r.factor(&t, &mut at, n, &Env::new()) {
+                if r.s.named(&[&c]).iter().all(|n| r.sheet.params.contains_key(n)) && r.field.p().is_none() {
+                    out.push_str(&t.chars(from, t.start(k)));
+                    out.push_str(&format!("({})", Style::Engine.coef(&r.s, &c)));
+                    from = t.end(at - 1);
+                    k = at;
+                    count += 1;
+                    continue;
+                }
+            }
+        }
+        k += 1;
+    }
+    out.push_str(&t.chars(from, t.len()));
+    (count > 0).then(|| Fate::Pass(out, Vec::new(), used(r, original, &[])))
+}
+
 /// 定義の行
 fn defined(r: &Reader, line: &str, original: &str, name: &str, def: &Def, vectors: bool) -> Got<Fate> {
     let bare = name.strip_prefix("bar_").unwrap_or(name);
@@ -670,7 +742,7 @@ fn defined(r: &Reader, line: &str, original: &str, name: &str, def: &Def, vector
             let text = format!("{}({letter})={}{letter}", crate::views::written(name), Style::Engine.matrix(&r.s, a));
             Ok(Fate::Pass(text, vec![format!("行き先を列に並べた行列 {} の線型写像", Style::Plain.matrix(&r.s, a))], uses))
         }
-        Def::Sequence(..) | Def::Other => Err(Halt::Not),
+        Def::Sequence(..) | Def::Multiplier(..) | Def::Other => Err(Halt::Not),
     }
 }
 
@@ -692,7 +764,7 @@ fn result(r: &Reader, line: &str, original: &str, name: Option<&str>, v: &Value,
         notes.extend(shown.notes);
         return Ok(Fate::Pass(original.to_string(), notes, uses));
     }
-    let mine = |r: &Reader, picture: Option<Tile>| -> Got<Fate> {
+    let mine = |r: &Reader, picture: Option<Block>| -> Got<Fate> {
         let mut s = answer::value(r, v)?;
         s.uses = used(r, line, &s.uses);
         s.name = name.map(Into::into);
@@ -713,7 +785,10 @@ fn result(r: &Reader, line: &str, original: &str, name: Option<&str>, v: &Value,
                 return mine(r, None);
             }
             let note = format!("外積代数で計算した値: {}", Style::Plain.coef(&r.s, c));
-            Ok(Fate::Pass(format!("{head}{}", Style::Engine.coef(&r.s, c)), if r.s.opaque(c) { Vec::new() } else { vec![note] }, uses))
+            // 数だけの右辺 c=5 は、スライダーの行と読まれて定義の表に入らないので、1 次の行列式の形で渡す
+            let text = Style::Engine.coef(&r.s, c);
+            let text = if name.is_some() { format!("{head}@det ⟦{text}⟧") } else { text };
+            Ok(Fate::Pass(text, if r.s.opaque(c) { Vec::new() } else { vec![note] }, uses))
         }
         Value::Elem(e) if e.is_degree(1) && !e.x.is_zero() => {
             let column = |t: &Scan, a: usize| t.tok(a) == Some(&Tok::LMat);
@@ -741,7 +816,8 @@ fn result(r: &Reader, line: &str, original: &str, name: Option<&str>, v: &Value,
             if !r.sure.get() && !r.basis.get() {
                 return Err(Halt::Not);
             }
-            mine(r, picture(r, &t, v))
+            let start = usize::from(t.tok(1) == Some(&Tok::Rel(Rel::Eq))) * 2;
+            mine(r, picture(r, &t, start, t.len_tokens()))
         }
         // 数のベクトルの u⊗v は、今までの 4 成分のベクトルのまま（⊗ の形を書き足す）
         Value::Ten(x) if !r.sure.get() && !r.basis.get() && r.field.p().is_none() => {
@@ -756,7 +832,9 @@ fn result(r: &Reader, line: &str, original: &str, name: Option<&str>, v: &Value,
         },
         Value::Space(s) => {
             // 平面・空間の全体 ℝ²・ℝ³ は、今までどおり描ける
-            if s.kind == Kind::Base && s.n <= 3 && !matches!(s.field, Field::P(_)) {
+            // 剰余の組 (ℤ/2ℤ)² も、2 次元までは前からトーラスの上の点として描ける
+            let drawn = if matches!(s.field, Field::P(_)) { s.n <= 2 && line.contains('ℤ') } else { s.n <= 3 };
+            if s.kind == Kind::Base && drawn {
                 return Err(Halt::Not);
             }
             mine(r, None)
@@ -765,45 +843,59 @@ fn result(r: &Reader, line: &str, original: &str, name: Option<&str>, v: &Value,
     }
 }
 
-/// 平面の 2 本のベクトルの外積の行の絵: `u∧v`・`(Λ²T)(e_1∧e_2)`
-fn picture(r: &Reader, t: &Scan, v: &Value) -> Option<Tile> {
-    let Value::Elem(all) = v else { return None };
-    if !all.is_degree(2) || r.field.p().is_some() || all.top().is_some_and(|k| k > 1) {
+/// 平面の 2 本・空間の 3 本の外積（字句 a..b）の絵: `u∧v`・`T(e_1)∧T(e_2)`・`(Λ²T)(e_1∧e_2)`
+fn picture(r: &Reader, t: &Scan, a: usize, b: usize) -> Option<Block> {
+    if r.field.p().is_some() || a >= b {
         return None;
     }
-    let start = usize::from(t.tok(1) == Some(&Tok::Rel(Rel::Eq))) * 2;
-    let n = t.len_tokens();
-    let wedge = |a: usize, b: usize| (a..b).find(|k| t.tok(*k) == Some(&Tok::Sym('∧')) && t.around(*k).iter().all(|o| *o < a));
-    let vector = |a: usize, b: usize| match r.range(t, a, b, &Env::new()) {
+    let around = |k: usize, from: usize| t.around(k).iter().all(|o| *o < from);
+    // a..b を ∧ で分けた因子。項の和には、張る平行四辺形が無い
+    let factors = |a: usize, b: usize| -> Option<Vec<(usize, usize)>> {
+        let mut cuts = vec![a];
+        for k in a..b {
+            if around(k, a) {
+                match t.tok(k) {
+                    Some(Tok::Sym('∧')) => cuts.extend([k, k + 1]),
+                    Some(Tok::Plus | Tok::Minus | Tok::Rel(_)) if k > a => return None,
+                    _ => {}
+                }
+            }
+        }
+        cuts.push(b);
+        Some(cuts.chunks(2).map(|c| (c[0], c[1])).collect())
+    };
+    let vector = |(a, b): (usize, usize)| match r.range(t, a, b, &Env::new()) {
         Ok(Value::Elem(e)) if e.is_degree(1) => Some(e),
         _ => None,
     };
-    let text = |a: usize, b: usize| pretty(&t.chars(t.start(a), t.end(b - 1)));
-    let (u, v, names) = if let Some(k) = wedge(start, n) {
-        (vector(start, k)?, vector(k + 1, n)?, [text(start, k), text(k + 1, n)])
+    let text = |(a, b): (usize, usize)| pretty(&t.chars(t.start(a), t.end(b - 1)));
+    let whole = factors(a, b)?;
+    let (vectors, names): (Vec<Elem>, Vec<String>) = if whole.len() > 1 {
+        (whole.iter().map(|x| vector(*x)).collect::<Option<_>>()?, whole.iter().map(|x| text(*x)).collect())
     } else {
-        // 写像の値: 最後の括弧の中が 2 本の外積
-        let open = (start..n).find(|k| t.tok(*k) == Some(&Tok::LParen) && t.close(*k) == Some(n - 1))?;
-        let k = wedge(open + 1, n - 1)?;
-        let Ok(Value::Map(m)) = r.range(t, start, open, &Env::new()) else { return None };
-        let How::Induced(a) = &m.how else { return None };
-        let plain = value::Map::plain(a.clone());
-        let image = |a: usize, b: usize| vector(a, b).and_then(|e| plain.apply(&r.s, &e).ok());
-        let name = |s: String| format!("T({s})");
-        (image(open + 1, k)?, image(k + 1, n - 1)?, [name(text(open + 1, k)), name(text(k + 1, n - 1))])
+        // 写像の値: 最後の括弧の中がベクトルの外積
+        let open = (a..b).find(|k| t.tok(*k) == Some(&Tok::LParen) && t.close(*k) == Some(b - 1) && *k > a)?;
+        let Ok(Value::Map(m)) = r.range(t, a, open, &Env::new()) else { return None };
+        let How::Induced(x) = &m.how else { return None };
+        let plain = value::Map::plain(x.clone());
+        let inner = factors(open + 1, b - 1).filter(|v| v.len() > 1)?;
+        let map = (a..open).rev().find_map(|k| if let Some(Tok::Var(v)) = t.tok(k) { Some(screen_name(v)) } else { None }).unwrap_or("T".into());
+        (inner.iter().map(|x| vector(*x).and_then(|e| plain.apply(&r.s, &e).ok())).collect::<Option<_>>()?, inner.iter().map(|x| format!("{map}({})", text(*x))).collect())
     };
-    // 2 本の外積が、行の値と同じ（ほかの項・倍率が無い）ときだけ
-    let whole = Value::Elem(u.clone()).wedge(&r.s, &Value::Elem(v.clone())).ok()?;
-    if !matches!(&whole, Value::Elem(e) if e.x == all.x) {
+    let n = vectors.len();
+    if !(2..=3).contains(&n) || vectors.iter().any(|e| e.dim.is_some_and(|d| d != n) || e.top().is_some_and(|k| k >= n)) {
         return None;
     }
-    let numbers = |e: &Elem| -> Option<[f64; 2]> {
-        let c = e.components(&r.s, 2);
-        let at = |k: usize| r.s.rational(&r.s.at_sliders(&c[k], r.sheet.params)?).map(|q| q.to_f64().value());
-        Some([at(0)?, at(1)?])
+    let parts: Vec<Vec<scalar::C>> = vectors.iter().map(|e| e.components(&r.s, n)).collect();
+    let number = |c: &scalar::C| r.s.rational(&r.s.at_sliders(c, r.sheet.params)?).map(|q| q.to_f64().value());
+    let columns: Vec<Vec<f64>> = parts.iter().map(|v| v.iter().map(number).collect()).collect::<Option<_>>()?;
+    let slider = |c: &scalar::C| match r.s.named(&[c]).as_slice() {
+        [n] if *c == r.s.letter(scalar::Letter::Named(n.clone())) && r.sheet.params.contains_key(n) => Some(n.clone()),
+        _ => None,
     };
-    let value = r.s.at_sliders(&all.x.at(&r.s.ring, &[0, 1]), r.sheet.params)?;
-    Some(Tile { u: numbers(&u)?, v: numbers(&v)?, names, value: Style::Plain.coef(&r.s, &value) })
+    let product = fieldnum::exterior::product(&r.s.ring, &parts)?;
+    let value = number(&product.at(&r.s.ring, &(0..n).collect::<Vec<_>>()))?;
+    Some(Block { columns, names, value, sliders: parts.iter().map(|v| v.iter().map(slider).collect()).collect() })
 }
 
 /// 計算エンジンの文を、札の字に

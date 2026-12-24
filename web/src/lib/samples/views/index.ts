@@ -73,6 +73,7 @@ import { SAMPLES as DEFINITIONS } from './definitions.ts'
 import { SAMPLES as TEXTBOOK_VALUES } from './textbookValues.ts'
 import { SAMPLES as DETERMINANTS } from './determinants.ts'
 import { SAMPLES as AXIOMS } from './axioms.ts'
+import { SAMPLES as EXTERIOR } from './exterior.ts'
 import { SAMPLES as CANONICAL } from './canonical.ts'
 import { SAMPLES as VECTOR_CALCULUS } from './vectorCalculus.ts'
 import { SAMPLES as CHANCE } from './chance.ts'
@@ -91,6 +92,7 @@ const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, ST
   DETERMINANTS,
   // 性質だけで決めた写像（文書 35 の DT3）
   AXIOMS,
+  EXTERIOR,
   // 固有値・標準形・行列の関数（文書 37 の LN4）
   CANONICAL,
   // ベクトル解析（文書 36 の RG2）

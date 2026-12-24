@@ -43,6 +43,8 @@ pub(super) enum Def {
     Images(BTreeMap<usize, String>),
     /// $\bar f(u\wedge v)=f(u,v)$ の形で決めた写像（文字と右辺）
     Induced(Vec<String>, String),
+    /// $T(e_1)\wedge T(e_2)=D(T)\,e_1\wedge e_2$ の形で決めた、写像の倍率 D（写像の文字と、行の文）
+    Multiplier(String, String),
     /// 名前はあるが、ここでは読めない定義
     Other,
 }
@@ -79,7 +81,7 @@ pub(super) fn arrow(line: &str) -> Option<(String, String, String)> {
 
 impl<'a> Sheet<'a> {
     pub fn new(lines: Vec<String>, params: &'a Params) -> Sheet<'a> {
-        let mut defs: BTreeMap<String, Def> = BTreeMap::new();
+        let mut defs: BTreeMap<String, Def> = lines.iter().filter_map(|l| multiplier(l, &lines, params)).collect();
         for l in &lines {
             let Some((name, def)) = definition(l) else { continue };
             match (defs.get_mut(&name), def) {
@@ -99,6 +101,26 @@ impl<'a> Sheet<'a> {
         let spaces = lines.iter().filter_map(|l| definition(l)).filter(|(_, d)| matches!(d, Def::Value(t) if space(t))).map(|d| d.0).collect();
         Sheet { params, lines, defs, spaces }
     }
+}
+
+/// 倍率を決める行 $T(e_1)\wedge T(e_2)=D(T)\,e_1\wedge e_2$ の、D と T。D はほかで決めていない名前で、行に 1 度だけ出る
+fn multiplier(line: &str, lines: &[String], params: &Params) -> Option<(String, Def)> {
+    if !line.contains('=') || !(line.contains('∧') || line.contains("{Lambda}")) || line.contains(['⦃', '@']) {
+        return None;
+    }
+    let s = Scan::new(line)?;
+    s.find_outside(|t| *t == Tok::Rel(Rel::Eq))?;
+    let valued = |n: &str| params.contains_key(n) || lines.iter().any(|l| matches!(definition(l), Some((m, d)) if m == n && !matches!(&d, Def::Function(p, _) if p.len() == 1)));
+    (0..s.len_tokens()).find_map(|k| {
+        let (Some(Tok::Var(d)), Some(Tok::LParen), Some(Tok::Var(t)), Some(Tok::RParen)) = (s.tok(k), s.tok(k + 1), s.tok(k + 2), s.tok(k + 3)) else { return None };
+        let free = !matches!(d.as_str(), LAMBDA | "T" | "id" | "vec_F" | "x" | "y" | "z") && d != t && unit(t).is_none() && unit(d).is_none();
+        (free && s.uses(d).count() == 1 && s.uses(t).count() >= 2 && !valued(d) && !own_function(lines, d, t)).then(|| (d.clone(), Def::Multiplier(t.clone(), line.to_string())))
+    })
+}
+
+/// D が、写像 T と関係の無い文字の関数 `D(a)=2a` として決めてあるか（`D(T)=5` は、値を確かめる等式）
+fn own_function(lines: &[String], d: &str, t: &str) -> bool {
+    lines.iter().any(|l| matches!(definition(l), Some((m, Def::Function(p, b))) if m == d && !(p.len() == 1 && (p[0] == t || lines.iter().any(|l| matches!(definition(l), Some((n, _)) if n == p[0])))) && !b.is_empty()))
 }
 
 /// 行が決める名前と、決め方
@@ -164,7 +186,7 @@ pub(super) fn definition(line: &str) -> Option<(String, Def)> {
 }
 
 /// 字句 `k` が $\bar f$・$\tilde f$・$\hat f$ なら、f の名前と、その次の字句
-fn barred(s: &Scan, k: usize) -> Option<(String, usize)> {
+pub(super) fn barred(s: &Scan, k: usize) -> Option<(String, usize)> {
     match s.tok(k)? {
         Tok::Func(Func::Conj) if s.tok(k + 1) == Some(&Tok::LParen) && s.tok(k + 3) == Some(&Tok::RParen) => {
             if let Some(Tok::Var(f)) = s.tok(k + 2) { Some((f.clone(), k + 4)) } else { None }
@@ -201,6 +223,8 @@ pub(super) struct Reader<'a> {
     /// 今の値で読んだスライダーと、使った定義
     pub used: RefCell<BTreeSet<String>>,
     pub divided: RefCell<Option<std::rc::Rc<Divided>>>,
+    /// 前に比べた等式の両辺（偽の答えに書く）
+    pub sides: RefCell<Option<(Value, Value)>>,
     /// 並べて書いた積 $e_1e_2$ を、テンソルの積と読む（関係式を読む間）
     free: Cell<bool>,
     depth: Cell<usize>,
@@ -217,6 +241,7 @@ impl<'a> Reader<'a> {
             basis: Cell::new(false),
             used: RefCell::default(),
             divided: RefCell::default(),
+            sides: RefCell::default(),
             free: Cell::new(false),
             depth: Cell::new(0),
         }
@@ -482,6 +507,11 @@ impl<'a> Reader<'a> {
 
     fn times(&self, a: Value, b: Value, dotted: bool) -> Got<Value> {
         match (&a, &b) {
+            // 決めていない T を、数と思ってベクトルに掛けない（T(e_1)・Te_1 は写像か行列の値）
+            (Value::Num(c), Value::Elem(_)) if !dotted && self.unknown_map(c).is_some() => {
+                let n = self.unknown_map(c).unwrap_or_default();
+                say(format!("{n} が決まっていません。写像なら {n}(x)=Ax、行列なら {n} の成分を行で決めてください"))
+            }
             (Value::Num(c), _) => b.scaled(&self.s, c),
             (_, Value::Num(c)) => a.scaled(&self.s, c),
             (Value::Map(m), Value::Elem(v)) => {
@@ -515,6 +545,14 @@ impl<'a> Reader<'a> {
         }
     }
 
+    /// 決めていない大文字 1 つだけの係数なら、その名前
+    fn unknown_map(&self, c: &C) -> Option<String> {
+        match self.s.named(&[c]).as_slice() {
+            [n] if n.starts_with(|c: char| c.is_ascii_uppercase()) && *c == self.s.letter(Letter::Named(n.clone())) && !self.sheet.params.contains_key(n) => Some(crate::expand::screen_name(n)),
+            _ => None,
+        }
+    }
+
     fn dot(&self, u: &Elem, v: &Elem) -> Got<Value> {
         if !u.is_degree(1) || !v.is_degree(1) {
             return Err(Halt::Not);
@@ -530,7 +568,7 @@ impl<'a> Reader<'a> {
     }
 
     /// 1 つの因子と、後ろに付いたべき・転置
-    fn factor(&self, t: &Scan, at: &mut usize, end: usize, env: &Env) -> Got<Value> {
+    pub fn factor(&self, t: &Scan, at: &mut usize, end: usize, env: &Env) -> Got<Value> {
         let from = *at;
         let mut v = self.atom(t, at, end, env)?;
         while *at < end {
@@ -682,6 +720,11 @@ impl<'a> Reader<'a> {
                 *at = close + 1;
                 return self.lifted(&f, &x);
             }
+            if !self.sheet.params.contains_key(&f) && matches!(self.range(t, next + 1, close, env), Ok(Value::Elem(_))) {
+                self.sure.set(true);
+                let f = crate::expand::screen_name(&f);
+                return say(format!("{f} が決まっていません。{f}(u,v)=u_1v_2−u_2v_1 のように、交代な写像を行で決めてください"));
+            }
         }
         let k = *at;
         *at += 1;
@@ -825,7 +868,12 @@ impl<'a> Reader<'a> {
                     }
                 }
             }
-            if let Some(d) = self.sheet.defs.get(v).filter(|d| matches!(d, Def::Function(..) | Def::Images(_) | Def::Induced(..))) {
+            // 倍率を決める行を読む間の D(T)
+            if let Some(x) = env.get(&format!("{v}()")) {
+                *at = t.close(*at).filter(|e| *e < end).ok_or(Halt::Not)? + 1;
+                return Ok(x.clone());
+            }
+            if let Some(d) = self.sheet.defs.get(v).filter(|d| matches!(d, Def::Function(..) | Def::Images(_) | Def::Induced(..) | Def::Multiplier(..))) {
                 let close = t.close(*at).filter(|e| *e < end).ok_or(Halt::Not)?;
                 let args = t.arguments(*at, close);
                 let given: Vec<Value> = args.iter().map(|a| self.text(a, env)).collect::<Got<_>>()?;
@@ -1426,6 +1474,13 @@ impl<'a> Reader<'a> {
                 let inner: Env = letters.iter().cloned().zip(given).collect();
                 self.deeper(|| self.text(body, &inner))
             }
+            Def::Multiplier(letter, line) => match given.as_slice() {
+                [Value::Map(m)] => {
+                    self.sure.set(true);
+                    self.deeper(|| super::answer::multiplier(self, name, letter, line, m)).map(Value::Num)
+                }
+                _ => Err(Halt::Not),
+            },
             Def::Images(_) => {
                 let m = self.linear(name, None)?;
                 match given.as_slice() {

@@ -104,7 +104,7 @@ fn gaps(r: &Reader, a: &Value, b: &Value) -> Got<Claim> {
             if let (Some(Some(m)), Some(Some(n))) = (p.x.degree(), q.x.degree()) {
                 let sure = |e: &Elem| e.x.terms.values().any(|c| matches!(r.s.rational(c), Some(q) if !q.is_zero()));
                 if m != n && (sure(&p) || sure(&q)) {
-                    return Ok(Claim::Fixed(false, format!("左は{}、右は{}です", shape(&p), shape(&q))));
+                    return Ok(Claim::Fixed(false, format!("左は {}（{}）、右は {}（{}）", Style::Plain.elem(&r.s, &p), shape(&p), Style::Plain.elem(&r.s, &q), shape(&q))));
                 }
             }
             let _ = dim;
@@ -246,7 +246,10 @@ pub(super) fn claim(r: &Reader, t: &Scan, a: usize, b: usize, env: &Env, names: 
             }
         };
         out.push(match t.tok(k) {
-            Some(Tok::Rel(_)) => gaps(r, &left, &right)?,
+            Some(Tok::Rel(_)) => {
+                r.sides.replace(Some((left.clone(), right.clone())));
+                gaps(r, &left, &right)?
+            }
             Some(Tok::Sym('≠')) => flip(gaps(r, &left, &right)?, r)?,
             Some(Tok::Sym('∈')) => member(r, &left, &right)?,
             Some(Tok::Sym('∉')) => flip(member(r, &left, &right)?, r)?,
@@ -353,6 +356,44 @@ fn spread(r: &Reader, gaps: Vec<Gap>) -> Vec<Gap> {
     gaps.into_iter().flat_map(|(at, c)| c.split(|v| r.s.moves(v)).into_values().map(move |c| (at.clone(), c)).collect::<Vec<_>>()).filter(|(_, c)| !r.s.ring.is_zero(c)).collect()
 }
 
+/// 偽の等式の、両辺の値と、右が 1 つの基底の倍なら正しい倍率
+fn correction(r: &Reader) -> String {
+    let sides = r.sides.borrow();
+    let Some((a, b)) = sides.as_ref() else { return String::new() };
+    let (Some(a), Some(b)) = (a.element(&r.s), b.element(&r.s)) else { return String::new() };
+    let fixed = |e: &Elem| e.x.terms.values().all(|c| !c.letters().iter().any(|v| r.s.moves(*v)) && !r.s.opaque(c));
+    let (p, q) = (Style::Plain.elem(&r.s, &a), Style::Plain.elem(&r.s, &b));
+    if !fixed(&a) || !fixed(&b) || p.chars().count() + q.chars().count() > 90 {
+        return String::new();
+    }
+    // 左が、右の基底の倍
+    let key = b.x.terms.keys().next().filter(|k| b.x.terms.len() == 1 && !k.is_empty() && a.x.terms.keys().all(|j| j == *k));
+    let right = key.map_or(String::new(), |k| format!("。正しい倍率は {}", Style::Plain.coef(&r.s, &a.x.at(&r.s.ring, k))));
+    format!("。左は {p}、右は {q}{right}")
+}
+
+/// 倍率を決める行 $T(e_1)\wedge T(e_2)=D(T)\,e_1\wedge e_2$ を、写像 `m` で解いた $D$ の値
+pub(super) fn multiplier(r: &Reader, name: &str, letter: &str, line: &str, m: &Map) -> Got<C> {
+    let t = Scan::new(line).ok_or(Halt::Not)?;
+    let own = r.s.letter(super::scalar::Letter::Moving(format!("{name}(·)")));
+    let id = own.letters().into_iter().next().ok_or(Halt::Not)?;
+    let env = Env::from([(letter.to_string(), Value::Map(m.clone())), (format!("{name}()"), Value::Num(own))]);
+    let mut gaps = Vec::new();
+    for c in claim(r, &t, 0, t.len_tokens(), &env, &mut Vec::new())? {
+        match c {
+            Claim::Gaps(g) => gaps.extend(g.into_iter().map(|g| g.1)),
+            Claim::Fixed(true, _) => {}
+            Claim::Fixed(false, why) => return say(format!("{name}({letter}) を決める式が成り立ちません（{why}）")),
+        }
+    }
+    let n = crate::expand::pretty_name(name);
+    match solved(r, &gaps, id, &format!("{n}({letter})"))? {
+        Only::One(c) => Ok(c),
+        Only::Empty => say(format!("{n} を決める式を満たす数はありません（左が、右の倍になっていません）")),
+        Only::All => say(format!("{n} を決める式は、どの数でも成り立つので、1 つに決まりません")),
+    }
+}
+
 /// 真偽の行の答え。`scope` は「どの u, v でも」「どの番号 i, j でも」
 pub(super) fn verdict(r: &Reader, claims: Vec<Claim>, scope: &str) -> Shown {
     let mut gaps: Vec<Gap> = Vec::new();
@@ -380,7 +421,7 @@ pub(super) fn verdict(r: &Reader, claims: Vec<Claim>, scope: &str) -> Shown {
     if let Some((at, c)) = gaps.iter().find(|g| known(&g.1).is_some()) {
         let moving = raw.iter().find(|g| g.0 == *at && r.s.rational(&g.1).is_none()).map(|g| Style::Plain.coef(&r.s, &g.1));
         let gap = moving.map_or_else(|| Style::Plain.coef(&r.s, c), |m| format!("{m}（いつも 0 ではない）"));
-        return Shown { kind: format!("成り立たない（偽）。{at}の差（左 − 右）が {gap}"), uses, ..Shown::default() };
+        return Shown { kind: format!("成り立たない（偽）。{at}の差（左 − 右）が {gap}{}", correction(r)), uses, ..Shown::default() };
     }
     if gaps.iter().any(|g| r.s.opaque(&g.1)) {
         let judge = gaps.iter().map(|(at, c)| (at.clone(), Style::Engine.coef(&r.s, c))).collect();
@@ -432,6 +473,7 @@ pub(super) fn value(r: &Reader, v: &Value) -> Got<Shown> {
                 Value::Elem(e) => {
                     let kind = match e.x.degree() {
                         Some(None) => "外積代数の元".into(),
+                        Some(Some(0)) => "数".into(),
                         Some(Some(1)) => "ベクトル".into(),
                         Some(Some(k)) => format!("{k} 次の外積の元"),
                         None => "次数の混じった、外積代数の元".into(),
@@ -585,10 +627,15 @@ pub(super) fn only(r: &Reader, t: &Scan, open: usize, close: usize) -> Got<(Stri
             Claim::Gaps(g) => gaps.extend(g.into_iter().map(|g| g.1)),
         }
     }
+    Ok((a.clone(), solved(r, &gaps, id, &screen_name(&a))?))
+}
+
+/// 全部 0 になる `gaps` の、文字 `id`（1 次）の値
+fn solved(r: &Reader, gaps: &[C], id: u32, a: &str) -> Got<Only> {
     // ほかの動く文字の係数ごとに、a の式
     let equations: Vec<C> = gaps.iter().flat_map(|c| c.split(|v| v != id && r.s.moves(v)).into_values()).filter(|c| !r.s.ring.is_zero(c)).collect();
     if equations.is_empty() {
-        return Ok((a, Only::All));
+        return Ok(Only::All);
     }
     // αa + β = 0 で、α が 0 でない数の式
     let found = equations.iter().find_map(|c| {
@@ -603,17 +650,17 @@ pub(super) fn only(r: &Reader, t: &Scan, open: usize, close: usize) -> Got<(Stri
     let Some(root) = found else {
         // a の入らない、0 でない数の条件
         if equations.iter().any(|c| r.s.rational(c).is_some()) {
-            return Ok((a, Only::Empty));
+            return Ok(Only::Empty);
         }
-        return say(format!("{} の条件が、{} について 1 次の式になりません", screen_name(&a), screen_name(&a)));
+        return say(format!("{a} の条件が、{a} について 1 次の式になりません"));
     };
     let left: Vec<C> = equations.iter().map(|c| r.s.ring.replace(c, id, &root)).filter(|c| !r.s.ring.is_zero(c)).collect();
     if left.is_empty() {
-        return Ok((a, Only::One(root)));
+        return Ok(Only::One(root));
     }
     match condition(r, &left) {
-        Condition::Never(_) => Ok((a, Only::Empty)),
+        Condition::Never(_) => Ok(Only::Empty),
         Condition::When(s) => say(format!("元があるかは、文字の値で変わります（{s}だけ、ただ 1 つの元 {}）", Style::Plain.coef(&r.s, &root))),
-        Condition::Always => Ok((a, Only::One(root))),
+        Condition::Always => Ok(Only::One(root)),
     }
 }

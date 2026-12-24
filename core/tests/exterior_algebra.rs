@@ -4,7 +4,7 @@
 
 use graph_core::equation::{Plot, Space};
 use graph_core::eval::Params;
-use graph_core::scene::{Act, Scene};
+use graph_core::scene::{Act, Scene, Write};
 use graph_core::views::{look, Look};
 use num_complex::Complex64;
 
@@ -229,6 +229,19 @@ fn the_type_decides_the_sign() {
     let s = page("").scene("a e_1∧e_2");
     assert!(matches!(&s.actions[0].what, Act::AddRows(v) if v == &["a=1"]), "{:?}", s.actions);
     assert!(page("").with("a", 2.0).scene("a e_1∧e_2").actions.is_empty());
+}
+
+/// 決めていない写像を、数と思って掛けない。前から絵のある剰余の組は、そのまま
+#[test]
+fn unknown_maps_are_not_numbers() {
+    let p = page("");
+    p.refused("T(e_1)∧T(e_2)", "T が決まっていません");
+    p.refused("Ae_1∧Ae_2", "A が決まっていません");
+    p.refused("conj(f) (e_1∧e_2)", "f が決まっていません");
+    // 小文字・スライダーは数
+    assert_eq!(p.exact("ae_1∧be_2"), "a be1∧e2");
+    assert_eq!(page("").with("A", 2.0).exact("Ae_1∧e_2"), "Ae1∧e2");
+    has(&p.kind("(ℤ/2ℤ)^(2)"), "4 個の類");
 }
 
 #[test]
@@ -691,16 +704,17 @@ fn every_way_gives_the_same_number() {
 #[test]
 fn the_parallelogram_shows_the_orientation() {
     let p = page("T(e_1)=3e_1+e_2;;T(e_2)=e_1+2e_2");
-    let wide = |s: &Scene, k: usize| s.fills[k].points.iter().map(|v| v.abs()).fold(0.0, f64::max);
+    // 三角形の面積の和
+    let wide = |s: &Scene, k: usize| s.fills[k].points.chunks(9).map(|t| ((t[3] - t[0]) * (t[7] - t[1]) - (t[4] - t[1]) * (t[6] - t[0])).abs() / 2.0).sum::<f64>();
     let s = p.scene("( {Lambda} ^(2)T)(e_1∧e_2)");
-    assert!(wide(&s, 0) >= 4.0 && wide(&s, 1) == 0.0);
-    assert_eq!(s.labels[0].text, "5 e₁∧e₂");
+    assert!((wide(&s, 0) - 5.0).abs() < 1e-9 && wide(&s, 1) == 0.0);
+    assert_eq!(s.labels[0].text, "+5 e₁∧e₂");
     let t = p.scene("( {Lambda} ^(2)T)(e_2∧e_1)");
-    assert!(wide(&t, 0) == 0.0 && wide(&t, 1) >= 4.0);
+    assert!(wide(&t, 0) == 0.0 && (wide(&t, 1) - 5.0).abs() < 1e-9);
     assert_eq!(t.labels[0].text, "−5 e₁∧e₂");
     assert_eq!((s.lines.len(), s.arrows.len()), (t.lines.len(), t.arrows.len()));
-    // 倍率の付いた式・和には、張る 2 本が無いので描かない
-    assert!(p.scene("2( {Lambda} ^(2)T)(e_1∧e_2)").fills.is_empty());
+    // 和には、張る 2 本が無いので描かない
+    assert!(p.scene("( {Lambda} ^(2)T)(e_1∧e_2)+e_1∧e_2").fills.is_empty());
     assert!(page("").scene("e_1∧e_2+e_1∧e_3").fills.is_empty());
 }
 
@@ -710,4 +724,119 @@ fn too_large_is_said() {
     page("").refused("@bigcap(i; 1<=i<=40) (e_(i)+e_(i+1)+a e_(i+2)+b e_(i+3))", "大きすぎ");
     page("V=ℝ^(20);;I={ideal}(v⊗v∣v∈V)").refused("E=T(V)/I", "大きすぎ");
     lacks(&page("").kind("e_1∧e_90"), "大きすぎ");
+}
+
+// ---- 外積で表した行列式 ----
+
+#[test]
+fn the_determinant_written_with_the_wedge() {
+    let p = page("A=⟦3,1;1,2⟧;;T(x)=Ax");
+    assert_eq!(p.exact("T(e_1)∧T(e_2)"), "5e1∧e2");
+    p.holds("( {Lambda} ^(2)T)(e_1∧e_2)=@det (A) e_1∧e_2");
+    let wrong = p.kind("( {Lambda} ^(2)T)(e_1∧e_2)=4 e_1∧e_2");
+    has(&wrong, "成り立たない（偽）");
+    has(&wrong, "正しい倍率は 5");
+    p.fails("T(e_1)∧T(e_2)=@det (A) e_2∧e_1");
+    // 3 次: 列 (2,0,1)・(1,3,-1)・(0,5,4) → 2(12+5) − 1(0−5) + 0 = 39
+    let q = page("A=⟦2,1,0;0,3,5;1,-1,4⟧");
+    q.holds("Ae_1∧Ae_2∧Ae_3=@det (A) e_1∧e_2∧e_3");
+    q.holds("Ae_1∧Ae_2∧Ae_3=39 e_1∧e_2∧e_3");
+    q.holds("Ae_2∧Ae_1∧Ae_3=-@det (A) e_1∧e_2∧e_3");
+    q.fails("Ae_1∧Ae_2∧Ae_3=38 e_1∧e_2∧e_3");
+    q.fails("Ae_2∧Ae_1∧Ae_3=@det (A) e_1∧e_2∧e_3");
+    // 文字の成分
+    let l = page("A=⟦a,b;c,d⟧");
+    l.holds("Ae_1∧Ae_2=(a d-b c) e_1∧e_2");
+    l.fails("Ae_1∧Ae_2=(a d-b c+1) e_1∧e_2");
+    l.when("Ae_1∧Ae_2=(a d+b c) e_1∧e_2", "bc = 0");
+}
+
+/// $\det$ を 1 度も書かずに、倍率 D を自分で決める
+#[test]
+fn a_determinant_of_ones_own() {
+    let define = "T(e_1)∧T(e_2)=D(T) e_1∧e_2";
+    // (列 1, 列 2, 値)
+    for (a, n) in [("⟦3,1;1,2⟧", 5), ("⟦0,1;1,0⟧", -1), ("⟦1,2;2,4⟧", 0), ("⟦2,-1;4,3⟧", 10)] {
+        let p = page(&format!("A={a};;T(x)=A x;;{define};;B=⟦1,4;0,2⟧;;G(x)=B x"));
+        has(&p.kind(define), &format!("D(T) = {}", n.to_string().replace('-', "−")));
+        assert_eq!(p.exact(define), format!("D(T)={n}"));
+        // ほかの行で数として
+        assert_eq!(p.exact("D(T)"), n.to_string());
+        assert_eq!(p.exact("2D(T)+1"), (2 * n + 1).to_string());
+        assert_eq!(p.exact("c=D(T)"), n.to_string());
+        assert!(p.kind("y=D(T) x").starts_with("y = f(x"), "{}", p.kind("y=D(T) x"));
+        p.holds(&format!("D(T)={n}"));
+        p.fails(&format!("D(T)={}", n + 1));
+        // ほかの写像・行列にも
+        assert_eq!(p.exact("D(B)"), "2");
+        p.holds("D(G∘T)=D(G)D(T)");
+        p.fails("D(G∘T)=D(G)D(T)+1");
+        // 置換の和で書いた行と同じ値
+        let sum = "@sumset(sigma; sigma ∈S_2) sign ( sigma ) @prod(i,1,2) A_(i, sigma (i))";
+        assert!(p.kind(&format!("{sum}=D(T)")).starts_with("成り立つ"), "{}", p.kind(&format!("{sum}=D(T)")));
+        assert!(p.kind(&format!("{sum}=D(T)+1")).starts_with("成り立たない"));
+        // 数として決めた名前も、ほかの行で使える
+        assert_eq!(page(&format!("A={a};;T(x)=A x;;{define};;c=D(T)")).exact("2c+1"), (2 * n + 1).to_string());
+        p.holds("D(A)=@det (A)");
+        p.fails("D(A)=@det (A)+1");
+    }
+    // 書き方を変えて（行列のまま・Λ²・3 次）
+    let q = page("A=⟦2,1,0;0,3,5;1,-1,4⟧;;Ae_1∧Ae_2∧Ae_3=V(A) e_1∧e_2∧e_3");
+    assert_eq!(q.exact("V(A)"), "39");
+    let r = page("A=⟦3,1;1,2⟧;;T(x)=A x;;( {Lambda} ^(2)T)(e_1∧e_2)=d_1(T) e_1∧e_2");
+    assert_eq!(r.exact("d_1(T)"), "5");
+    // 文字の行列
+    let s = page(&format!("A=⟦a,1;1,b⟧;;T(x)=A x;;{define}")).with("a", 3.0).with("b", 2.0);
+    has(&s.kind(define), "D(T) = ab − 1");
+    assert_eq!(s.exact("D(T)"), "5");
+    assert_eq!(s.look(define).used_params, ["a", "b"]);
+    // T がまだ無い
+    has(&page("").kind(define), "決めると、倍率が決まります");
+    // 決まらない式
+    page("A=⟦3,1;1,2⟧;;T(x)=A x").refused("T(e_1)∧T(e_2)=D(T) e_1∧e_1", "決める式");
+    // ふつうの関数 D(a)=2a は、そのまま
+    let f = page("D(a)=2a;;A=⟦3,1;1,2⟧;;T(x)=A x");
+    assert_eq!(f.exact("D(3)"), "6");
+}
+
+/// 図: もとの正方形・4 枚に分ける ▶・段の式。符号は色と字と回る矢印
+#[test]
+fn the_unfolding_of_a_wedge() {
+    let p = page("A=⟦a,b;c,d⟧;;T(x)=A x").with("a", 3.0).with("b", 1.0).with("c", 1.0).with("d", 2.0);
+    let s = p.scene("T(e_1)∧T(e_2)");
+    let f = s.frames.as_ref().unwrap();
+    for (part, n) in [("(3 e₁ + e₂)∧(e₁ + 2 e₂)", 0), ("3 e₁∧e₁ + 6 e₁∧e₂ + e₂∧e₁ + 2 e₂∧e₂", 0), ("つぶれる", 0), ("裏返る", 0), ("(6 − 1) e₁∧e₂", 0), ("5 倍、向きは同じ", 0)] {
+        assert!(f.texts.iter().any(|t| t.contains(part)), "{part}（{n}）");
+        // 図の中にも、同じ式
+        assert!(s.arrows.iter().any(|a| a.tag.contains(part)), "{part}");
+    }
+    assert_eq!(s.labels[0].text, "+5 e₁∧e₂");
+    // T e₁ = (a, c)・T e₂ = (b, d) をつかむ
+    assert_eq!(s.handles.len(), 2);
+    assert_eq!(s.handles[0].write[..2], [Write::Param("a".into()), Write::Param("c".into())]);
+    // 物の数は、つぶれても裏返っても同じ
+    let count = |s: &Scene| (s.fills.len(), s.lines.len(), s.arrows.len(), s.labels.len(), s.notes.len());
+    let flat = p.clone().with("d", 1.0 / 3.0).scene("T(e_1)∧T(e_2)");
+    let turned = p.clone().with("d", -2.0).scene("T(e_1)∧T(e_2)");
+    assert_eq!(count(&s), count(&turned));
+    assert_eq!((s.fills.len(), s.arrows.len()), (flat.fills.len(), flat.arrows.len()));
+    assert_eq!(turned.labels[0].text, "−7 e₁∧e₂");
+    assert_eq!(p.clone().with("b", 6.0).scene("T(e_1)∧T(e_2)").labels[0].text, "0（1 次従属）");
+    // 等式と定義の行にも同じ絵
+    for row in ["T(e_1)∧T(e_2)=D(T) e_1∧e_2", "( {Lambda} ^(2)T)(e_1∧e_2)=5 e_1∧e_2"] {
+        assert_eq!(count(&p.scene(row)).0, s.fills.len(), "{row}");
+    }
+}
+
+#[test]
+fn six_terms_of_a_solid() {
+    let s = page("A=⟦2,1,0;0,3,5;1,-1,4⟧").scene("Ae_1∧Ae_2∧Ae_3");
+    let f = s.frames.as_ref().unwrap();
+    // 全体・6 項・まとめ
+    assert_eq!(f.texts.len(), 8);
+    has(&f.texts[0], "27 項");
+    has(&f.texts[6], "ここまでの和 39");
+    has(&f.texts[7], "39 倍");
+    assert_eq!(s.graphs[0].series[0].ys.last(), Some(&39.0));
+    assert_eq!(s.labels[0].text, "+39 e₁∧e₂∧e₃");
 }
