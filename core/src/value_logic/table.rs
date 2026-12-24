@@ -116,10 +116,10 @@ mod tests {
     fn other_values_are_errors() {
         for (rows, part) in [
             ("f(x,y)=x+y", "f(1, 1) は 2"),
-            ("f(x,y)=x-y", "f(0, 1) は -1"),
+            ("f(x,y)=x-y", "f(0, 1) は −1"),
             ("f(x,y)=x/y", "f(0, 0) には値がありません"),
             ("f(x,y)=(x+y)/2", "f(0, 1) は 0.5"),
-            ("f=3", "関数ではありません"),
+            ("f=(1,2)", "関数ではありません"),
             ("g(x)=x", "f は定義されていません"),
         ] {
             let e = table(rows, "f", &Params::new()).unwrap_err();

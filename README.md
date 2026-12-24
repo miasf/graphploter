@@ -4773,7 +4773,11 @@ $\land$・$\lor$・$\oplus$・$\lnot$・$\Rightarrow$ の両側が**値**（$0$�
 | $f(x,y)=x\land\lnot y$ と $f(1,0)$ | 値 1 |
 | $z=f(x,y)$・$x\oplus y=1$・$\{(x,y)\mid x\lor y=1\}$ | 座標が 0・1 の点。$z=\dots$ は ● が 1、○ が 0 |
 | $\frac{\partial f}{\partial x}$・$D_xf$・$f(0,y)\oplus f(1,y)$・$f(x,y)\oplus f(x\oplus1,y)$ | ブール関数の微分（差分）。4 つとも同じ点。差分で読んだことを種類の文に出す |
+| $D_{(1,1,0)}f$・$D_{\mathbf v}f$・$f(x,y,z)\oplus f(x\oplus1,y\oplus1,z)$ | ブール関数の向きつきの差分 $f(x)\oplus f(x\oplus v)$。$v$ は 0 と 1 の組（変数はいくつでも）で、ほかの数なら誤り。数の関数では、今までどおり単位ベクトルの向きの微分 |
+| $2^{-3}\#\{v\in\{0,1\}^3\mid f(v)\ne f(v\oplus e_1)\}$・$\sum_{i=1}^3\sum_v(f(v)\oplus f(v\oplus e_i))$ | $e_1$・$e_i$ は基本ベクトル。$v\oplus(1,0,0)$ と書いてもよい |
 | $\forall v\in\{0,1\}^3\,(v_1\land v_2=v_2\land v_1)$ | 範囲が有限なら、全部の組を分数で計算して真・偽。偽なら反例 |
+| $\forall x,y\in\{0,1\}\,(G(G(G(x,y)))=(x,y))$・$\{(x,y)\in\{0,1\}^2\mid G(x,y)=(x,y)\}$ | 組どうしの等式（成分ごと）。写像の反復・固定点。$H(x,y)=G(G(x,y))$ と名前も付けられる |
+| $\operatorname{walsh}(f)(0,0,1)$ | $f$ のスペクトルの係数 $2^{-n}\sum_v(-1)^{f(v)+S\cdot v}$（$S=(0,0,1)$）。0・1 でない値を取る関数は誤り |
 | $\bigoplus_{k=1}^{n}a_k$・$\bigoplus_{b\in\{0,1\}^2}f(b)$・$\bigoplus_{S\subseteq A}\dots$ | 重ねた ⊕（1 の個数の偶奇）。中身が行列なら直和のまま |
 | $\max\{t\in[0,1]\mid t^2\le x\}$・$\min\{\dots\}$ | いちばん大きい（小さい）元。端が入らなければ「max S は無い（sup S = …）」。$\sup$・$\inf$ とは分ける |
 | $(a,b,c)\mapsto(b,c,a)$・$G\colon(a,b,c)\mapsto(b,c,a)$ | 3 つの成分の写像。名前つきは定義、名前なしは点ごとの矢印 |
