@@ -982,11 +982,14 @@ fn search(
     let width = if a.is_finite() && b.is_finite() { b - a } else { 1.0 };
     let mut singular = Vec::new();
     let mut other = Vec::new();
+    let mut cut_short = false;
     for (p, kind) in parts {
         let value = |p: &Program, t: f64| one(p, t);
         let ys: Vec<f64> = batch(p, &xs);
         let scale = ys.iter().filter(|y| y.is_finite()).fold(0.0f64, |m, y| m.max(y.abs()));
         let target = if *kind == Kind::Singular { &mut singular } else { &mut other };
+        // 上限は、この式の分だけで数える（max(0, ⌊x²⌋) では、もう片方の式の 0 の点が先に入っている）
+        let room = target.len() + most;
         for k in 0..xs.len() - 1 {
             let (x0, x1, y0, y1) = (xs[k], xs[k + 1], ys[k], ys[k + 1]);
             if !(y0.is_finite() && y1.is_finite()) {
@@ -997,7 +1000,7 @@ fn search(
                     // 整数をまたぐ所を、二分法で詰める
                     // 標本の 1 歩で整数を 2 つ以上またぐ（x = 30 の近くの x²）なら、x1 と同じ段に着くまで続ける（1 つ目だけで済ませると、残りの段差を黙って見落とす）
                     let (mut from, mut side) = (x0, y0.floor());
-                    while side != y1.floor() && target.len() <= most {
+                    while side != y1.floor() && target.len() <= room {
                         let (mut lo, mut hi) = (from, x1);
                         for _ in 0..80 {
                             let m = 0.5 * (lo + hi);
@@ -1013,6 +1016,8 @@ fn search(
                         }
                         (from, side) = (hi, next);
                     }
+                    // 途中でやめたら、重なりを除いた後の数が上限以下でも、捨てたことを知らせる
+                    cut_short |= target.len() > room;
                 }
                 continue;
             }
@@ -1092,7 +1097,7 @@ fn search(
     let mut all = singular.clone();
     all.extend(clean(other));
     let mut all = clean(all);
-    if all.len() > most {
+    if all.len() > most || cut_short {
         found.dropped = true;
         // 飛ぶ・折れる所が多すぎる（floor を長い区間で積分した）: 発散しうる点だけで分ける
         all = singular;
