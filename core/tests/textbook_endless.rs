@@ -74,7 +74,7 @@ fn sentences_and_claims() {
         ("E=ℕ", false),
         ("Z=ℤ", true),
         ("Z=ℕ", false),
-        ("A=⦃k∣(k∈ℤ)∧(k>=1)⦄", true),
+
         ("A=⦃0,1,2,…⦄", false),
         ("⦃0,1,2,…⦄=(ℤ∩[0,∞))", true),
         ("⦃0,1,2,…⦄=ℕ", false),

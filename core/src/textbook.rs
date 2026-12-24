@@ -6,6 +6,7 @@
 //! | 段 | 書き方 |
 //! |---|---|
 //! | [`endless`] | 終わりの無い列挙 `⦃1,2,3,…⦄`・`⦃…,-1,0,1,…⦄` |
+//! | [`least`] | 始めの元と閉じている演算で作る集合 `@capof ⦃K⊆ℝ∣0∈K, ∀x∈K x+1∈K⦄` |
 //! | [`patterns`] | 引数を組で書いた関数 `M((a,b),(c,d))=(…)` |
 //! | [`sequences`] | 数列の関係 `(a_(n))∼(b_(n))⇔…` と、数列の集まり `ℚ^(ℕ)` |
 //! | [`classes`] | 下付きの無い同値類 `[(1,3)]=[(2,4)]` と、`x≈y⇔…` で決めた関係の `≈` |
@@ -22,6 +23,7 @@ use crate::eval::Params;
 mod again;
 mod classes;
 mod endless;
+mod least;
 mod patterns;
 mod sequences;
 
@@ -41,7 +43,7 @@ pub(crate) struct Sheet<'a> {
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[classes::approx, endless::read, patterns::read, sequences::read, classes::read];
+const STEPS: &[Step] = &[classes::approx, endless::read, least::read, patterns::read, sequences::read, classes::read];
 /// これから読む行だけに掛ける段
 const ROW_STEPS: &[Step] = &[again::read];
 
@@ -130,11 +132,18 @@ fn remember(old: &str, new: &str, mut notes: Vec<String>) {
     });
 }
 
+/// 書き直した行か（終わりの無い列挙・作られる集合）
+fn rewritten(line: &str) -> bool {
+    NOTES.with(|n| n.borrow().iter().any(|x| x.0 == line))
+}
+
 /// 行を読んだ後に、その行の注を付ける
 pub(crate) fn explain(source: &str) {
     USED.with(|u| {
         for (_, names) in u.borrow().iter().filter(|x| x.0 == source.trim()) {
-            names.iter().for_each(|n| crate::expand::note_used(n));
+            let (params, defs): (Vec<String>, Vec<String>) = names.iter().cloned().partition(|n| crate::expand::is_slider(n));
+            crate::expand::note_params(&params);
+            defs.iter().for_each(|n| crate::expand::note_used(n));
         }
     });
     NOTES.with(|n| {

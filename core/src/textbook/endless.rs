@@ -112,7 +112,7 @@ fn progression(items: &[&str], line: &str, sheet: &Sheet, notes: &mut Vec<String
 }
 
 /// 端の数 `a`・差 `d` の等差の集合の文
-fn rule(a: &Rat, d: &Rat, (before, after): Ends, k: &str) -> String {
+pub(super) fn rule(a: &Rat, d: &Rat, (before, after): Ends, k: &str) -> String {
     // 差は正にそろえる
     let (up, d) = if *d < Rat::ZERO { (!after, -d.clone()) } else { (after, d.clone()) };
     // 番号の始まり: a = d·m + r（0 ≤ r < d）

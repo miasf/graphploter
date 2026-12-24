@@ -40,7 +40,7 @@ fn sample(i: &Item) -> String {
 }
 
 /// 条件の文を、読みやすい字に
-pub(super) fn shown(text: &str) -> String {
+pub(crate) fn shown(text: &str) -> String {
     let mut t = quoted(text);
     for (from, to) in [("@forall(", "∀"), ("@exists(", "∃")] {
         while let Some(k) = t.find(from) {

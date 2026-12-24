@@ -26,6 +26,7 @@ mod order;
 mod read;
 mod value;
 
+pub(crate) use chosen::shown as condition_text;
 pub(crate) use read::{conjuncts, quoted};
 
 pub(crate) use value::{Item, Set};
