@@ -3,6 +3,7 @@
 use crate::coords::{evaluate_map, refine_mapped};
 use crate::equation::{self, Plot, Space};
 use crate::eval::{self, Params, Program, ProgramSet};
+use crate::functions::Func;
 use crate::interval::{Dec, Interval};
 use crate::line_set::{LineSet, Span};
 use crate::logic::Op;
@@ -348,15 +349,31 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
     let mut consts = Params::new();
     let mut aliases = Vec::new();
     for (i, (name, value)) in params.iter().enumerate() {
+        // 複素数のスライダーの実部・虚部は、実数の値のまま使う（式の全体が実数の計算で済むように）
+        if value.im != 0.0 {
+            for (part, v) in [("Re", value.re), ("Im", value.im)] {
+                let alias = format!(" set image parameter {i} {part}");
+                aliases.push((alias.clone(), name.clone()));
+                consts.insert(alias, num_complex::Complex64::new(v, 0.0));
+            }
+        }
         let alias = format!(" set image parameter {i}");
         aliases.push((alias.clone(), name.clone()));
         consts.insert(alias, *value);
     }
+    let halves = |expr: &Expr| {
+        expr.rewrite(&|e| {
+            let Expr::Call(f @ (Func::Re | Func::Im), args) = e else { return None };
+            let [Expr::Var(n)] = args.as_slice() else { return None };
+            let part = if *f == Func::Re { " Re" } else { " Im" };
+            aliases.iter().find(|(alias, name)| name == n && alias.ends_with(part)).map(|(alias, _)| Expr::Var(alias.clone()))
+        })
+    };
     let prepare = |expr: &Expr| {
-        rename(&expr.substitute(&|n| {
+        rename(&halves(expr).substitute(&|n| {
             aliases
                 .iter()
-                .find(|(_, name)| name == n)
+                .find(|(alias, name)| name == n && !alias.ends_with(" Re") && !alias.ends_with(" Im"))
                 .map(|(alias, _)| Expr::Var(alias.clone()))
         }))
     };
