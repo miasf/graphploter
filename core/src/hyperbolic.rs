@@ -274,6 +274,12 @@ fn read_complex(e: &Expr, params: &Params, usage: &str) -> Result<C, String> {
     }
 }
 
+/// 円板の外の点の誤り。上半平面の点（Im w > 0）なら、模型の選び方も言う（文書 33 の TI12: 式だけを貼ると、模型は円板のまま）
+fn outside_disc(w: C) -> String {
+    let hint = if w.im > 0.0 { "。上半平面の点なら、⚙ の「双曲平面の模型」を「上半平面」にしてください" } else { "" };
+    format!("双曲平面の点は |p| < 1 にしてください（|{}| = {}）{hint}", point_text(w), text(w.norm()))
+}
+
 /// 点の入力（複素数か組 (x, y)）を円板の点にする（上半平面の模型なら $\operatorname{Im} w > 0$ を確かめてから移す）
 fn read_point(e: &Expr, params: &Params, usage: &str, model: Model) -> Result<C, String> {
     let w = read_complex(e, params, usage)?;
@@ -282,7 +288,7 @@ fn read_point(e: &Expr, params: &Params, usage: &str, model: Model) -> Result<C,
             if w.norm() < 1.0 {
                 Ok(w)
             } else {
-                Err(format!("双曲平面の点は |p| < 1 にしてください（|{}| = {}）", point_text(w), text(w.norm())))
+                Err(outside_disc(w))
             }
         }
         Model::Upper => {
@@ -446,7 +452,7 @@ pub fn expand_value(op: &str, args: &[Expr], constant: impl Fn(&Expr) -> Option<
         if let Some(w) = constant(a) {
             match model {
                 Model::Disc if w.norm() >= 1.0 => {
-                    return Err(format!("双曲平面の点は |p| < 1 にしてください（|{}| = {}）", point_text(w), text(w.norm())));
+                    return Err(outside_disc(w));
                 }
                 Model::Upper if w.im <= 0.0 => return Err(format!("上半平面の模型の点は Im w > 0 にしてください（w = {}）", point_text(w))),
                 _ => {}

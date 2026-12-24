@@ -2290,7 +2290,8 @@ setRegions({})
     [String.raw`P(1,2)`, 'P(1,2)'],
     [String.raw`X\le1,Y\le1`, 'X<=1,Y<=1'],
     [String.raw`y=x^2 (0\le x\le2)`, 'y=x^(2),0<=x<=2'],
-    [String.raw`(1-t)A+tP (0\le t\le1)`, '(1-t)A+tP(0<=t<=1)'],
+    // 後ろの括弧は確率でなく範囲（文書 33 の TI12。前は括弧のまま残って誤りだった。範囲は paramRangeRow が欄に入れる）
+    [String.raw`(1-t)A+tP (0\le t\le1)`, '(1-t)A+tP,0<=t<=1'],
     [String.raw`E[X]`, 'E[X]'],
     // ∗ は ⊛（関数どうしなら畳み込み、ほかは積。計算エンジンが分ける）。上付きは共役のまま
     [String.raw`y=(f\ast g)(x)`, 'y=(f ⊛ g)(x)'],

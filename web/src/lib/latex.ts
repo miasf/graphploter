@@ -8370,7 +8370,7 @@ export function latexToText(latex: string): string {
   }
   if (textCache.size >= 2000) textCache.clear()
   try {
-    const text = statementDefinition(latex, convertRow) ?? convertRow(plainEquals(latex))
+    const text = statementDefinition(latex, convertRow) ?? initialValueList(convertRow(plainEquals(latex)))
     textCache.set(latex, text)
     return text
   } catch (e) {
@@ -8460,7 +8460,7 @@ export function latexToSetText(latex: string): string {
   if (setTextCache.size > 2000) setTextCache.clear()
   bracesAreSets = true
   try {
-    const text = markPowers(statementDefinition(latex, convertRow) ?? setEqualityRow(lineSetRow(convertRow(plainEquals(latex)))))
+    const text = markPowers(statementDefinition(latex, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(plainEquals(latex)))))))
     setTextCache.set(latex, text)
     return text
   } catch (e) {
@@ -8591,6 +8591,37 @@ function isIntervalSum(body: string): boolean {
   return terms !== undefined && terms.length > 1 && terms.every(isIntervalText) && terms.some((t) => !/^\(.*\)$/s.test(t))
 }
 
+/**
+ * 座標を関数と書いた新しい行 `y(x)=x^2`・`z(x,y)=…`・`y'(x)=-y(x)` を、`y=x^2`・`z=…`・`y'=-y` と同じにする（文書 33 の TI12）。
+ * 保存した行の `y(x)` は積 y·x のまま（`y(x)=x^2` は直線 y = x、`y'(x)=2x` は y' = 2 になる。教科書の意味ではない）
+ */
+function functionNotation(text: string): string {
+  const head = /^\s*([xyz])\s*\(\s*([xyz](?:\s*,\s*[xyz])?)\s*\)\s*=(?!=)(.*)$/s.exec(text)
+  const bare = (e: string, n: string) => e.replace(/\{\w+\}|@?[A-Za-z]{2,}(?=\s*\()|[A-Za-z]_\(?\w+/g, ' ').includes(n)
+  if (head && !head[2].includes(head[1]) && !/[<>≤≥≠⦃]/.test(head[3]) && !(splitOutside(head[3], (c) => c === ',' || c === '=')?.[1]) && !bare(head[3], head[1])) return `${head[1]}=${head[3].trim()}`
+  // 時刻の微分方程式の x(t)・y'(t)
+  if (/[xyz]'+\s*\(\s*t\s*\)|@diff\(t\)\s*[xyz]\b/.test(text)) return text.replace(/(?<![A-Za-z_{@])([xyz])('*)\s*\(\s*t\s*\)/g, '$1$2')
+  // 微分方程式の中の y(x)・y'(x)（独立変数は x）
+  if (/y'+\s*\(\s*x\s*\)|@diff\(x\)\s*y\b/.test(text)) return text.replace(/(?<![A-Za-z_{@])y('*)\s*\(\s*x\s*\)/g, 'y$1')
+  return text
+}
+
+/** 初期値を波括弧で並べた条件 `y(0)=⦃0.2,0.5⦄`（1 つだけなら、変換では小数部分 `y(0)= @fracpart(3)`） */
+const LISTED_VALUE = /^(\s*(?:[A-Za-z]|\{\w+\})'*\s*\([^=]*\)\s*=\s*)(?:⦃([^∣⦃⦄]*)⦄|@fracpart\((.*)\))\s*$/s
+
+/**
+ * 常微分方程式の行の条件 `y'=x-y, y(0)=⦃1,2⦄` の波括弧は、集合ではなく、重ねて描く初期値の並び `y(0)=(1,2)`（文書 33 の TI12。
+ * 保存した行ではいつもこの読みで、新しい行だけが誤りになっていた）。方程式（導関数のある等式）が同じ行に無ければ、そのまま
+ */
+function initialValueList(text: string): string {
+  if (!/⦃|@fracpart\(/.test(text) || !/'|@diff\(/.test(text)) return text
+  const parts = splitOutside(text, (c) => c === ',')
+  if (!parts) return text
+  const listed = parts.map((p) => LISTED_VALUE.exec(p))
+  if (listed.every((m) => m === null) || !parts.some((p, k) => !listed[k] && /(?:'|@diff\().*=|=.*(?:'|@diff\()/s.test(p))) return text
+  return parts.map((p, k) => (listed[k] ? `${listed[k][1]}(${(listed[k][2] ?? listed[k][3]).trim()})` : p)).join(',')
+}
+
 /** 新しい行の、波括弧と区間だけの集合・直積・演算の行（[`latexToSetText`]）。当てはまらなければ、そのまま返す */
 function lineSetRow(text: string): string {
   // 点・番号ごとの区間 F(x)=[0,x]・A_n=[0,1/n]（大文字の名前で、端が引数を使うもの。文書 26 の SN16）は、集合の印の括弧を付ける: 値が並びの関数でなく、集合の族
@@ -8678,6 +8709,8 @@ function convertLatex(latex: string): string {
   const ranged = peelRangeBraces(latex)
   const limited = ranged && limitedDefinition(latex)
   if (limited) return limited
+  const bounded = ranged ? null : boundedDefinition(latex)
+  if (bounded) return bounded
   if (ranged) return `${explicitHeight(convertLatex(ranged.body))}, ${new Converter(tokenize(ranged.cond)).run()}`
   const text = bigIntervalRow(intervalProductRow(new Converter(rowAbbreviations(tokenize(latex))).run()))
   // d\mu で書いた面積 {d_A} に印を付ける: 測度 μ を決めた図では、計算エンジンが面積で計算せずに μ で積む（文書 28 の 2.7）
@@ -9185,6 +9218,29 @@ function limitedDefinition(latex: string): string | null {
 }
 
 /**
+ * 定義域を後ろに書いた関数の定義 `f(x)=x^2\ (0\le x\le1)`・`f(x)=x^2,\ x>0`（文書 33 の TI12）を、波括弧の `f(x)=x^2\{…\}` と同じ場合分けに。
+ * 前は「変数 'f' はここでは使えません」の誤り。条件が引数の範囲で、右辺が 1 つの式のときだけ（曲線の定義は [`curveDefinition`]）
+ */
+function boundedDefinition(latex: string): string | null {
+  if (!/\)\s*=/.test(latex) || !/[<>]|\\(?:lt|gt|leq?|geq?|leqq|geqq|leqslant|geqslant|in|neq?)(?![A-Za-z])/.test(latex)) return null
+  const toks = tokenize(latex)
+  if (toks.some((t) => t === '\\forall' || t === '\\exists' || t === '\\nexists' || t === '\\mid' || t === '\\mathbb') || inlineCases(toks) || curveDefinition(toks)) return null
+  const items = splitTop(toks, (t) => t === ',')
+  const at = items.findIndex((it, k) => k > 0 && topTokens(it).some((t) => PAREN_CONDITION.has(t)) && !topTokens(it).includes('='))
+  const tail = items.length === 1 ? trailingCondition(toks) : null
+  const body = tail ? tail.body : at === 1 ? items[0] : null
+  const cond = tail ? tail.cond : at === 1 && items.slice(1).every((it) => topTokens(it).some((t) => PAREN_CONDITION.has(t))) ? items.slice(1).flatMap((it, k) => (k > 0 ? [',', ...it] : it)) : null
+  if (!body || !cond) return null
+  const sides = splitTop(body, (t) => t === '=')
+  if (sides.length !== 2 || topTokens(body).some((t) => PAREN_CONDITION.has(t))) return null
+  const head = sides[0].filter((t) => !SPACES.has(t) && t !== '\\left' && t !== '\\right')
+  const args = head.slice(head.indexOf('(') + 1, -1).filter((t) => t !== ',')
+  // 引数の無い条件・引数を使わない値は、定義ではなく値の等式かもしれない
+  if (head[0] === undefined || COORD_LETTERS.has(head[0]) || !args.some((a) => cond.includes(a)) || !args.some((a) => sides[1].includes(a))) return null
+  return attemptNull(() => limitedDefinition(`${joinToks(body)}\\left\\{${joinToks(cond)}\\right\\}`))
+}
+
+/**
  * 範囲の波括弧の付いた、左辺の無い式 `f(x,y)\{条件\}` の本体（計算エンジンの文）に `z=` を付ける（#383）。
  * 条件の無い `f(x,y)` は計算エンジンが z = f(x, y) と読むが、`f(x,y), 条件` の並びは `|x|, |y| ≤ 1` と同じ略記（どちらも ≤ 1）に読まれるため。
  * 付けるのは x か y を使う 1 つの式だけ。関係・カンマ・集合の記号のある式、組（媒介変数表示・ベクトル場）、z・w・媒介変数を使う式、
@@ -9205,6 +9261,16 @@ function explicitHeight(text: string): string {
   // 関数の名前・{名前} を除いた、1 文字ずつの名前
   const letters = text.replace(/@\w+|\{\w+\}/g, ' ').replace(/[A-Za-z]{2,}/g, (w) => (ENGINE_NAME_SET.has(w) ? ' ' : w))
   return /[xy]/.test(letters) && !/[zwtuv]/.test(letters) ? `z=${text.trimStart()}` : text
+}
+
+/** 変換できなければ null */
+function attemptNull<T>(read: () => T): T | null {
+  try {
+    return read()
+  } catch (e) {
+    if (e instanceof LatexError) return null
+    throw e
+  }
 }
 
 /** `text[open]` の括弧の中の、いちばん外側にカンマがあるか */
@@ -9308,7 +9374,7 @@ function trailingCondition(toks: Token[]): { body: Token[]; cond: Token[] } | nu
   // 括弧の前が値の終わり（数・文字 1 つ・閉じ括弧・名前の命令）のときだけ。演算・関係・\neg の後や、続けて書いた名前 @cases(…)・f o r(…) の引数は条件にしない
   const valueEnd = /^[A-Za-z0-9.'!|)\]}]$/.test(before) ||
     (before.startsWith('\\') && (isNameCommand(before.slice(1)) || ['\\pi', '\\infty', '\\prime', '\\rvert', '\\vert', '\\rfloor', '\\rceil', '\\rbrack', '\\rVert', '\\Vert'].includes(before)))
-  if (!valueEnd || (/^[A-Za-z]$/.test(before) && /^[A-Za-z@]$/.test(toks[b - 1] ?? ''))) return null
+  if (!valueEnd || (/^[A-Za-z]$/.test(before) && (toks[b - 1] === '@' || (/^[A-Za-z]$/.test(toks[b - 1] ?? '') && !(spansOf(cond) && !callName(toks, b)))))) return null
   if (before === '}') {
     // \operatorname{locus}(…)・\mathrm{f}(…) は名前の関数の引数
     let d = 0
@@ -9320,6 +9386,13 @@ function trailingCondition(toks: Token[]): { body: Token[]; cond: Token[] } | nu
     if (NAME_FONTS.has(toks[k - 1] ?? '')) return null
   }
   return { body: toks.slice(0, b + 1), cond }
+}
+
+/** 字句 b で終わる続けて書いた英字が、命令の名前（@cases など）か、よく使う関数・つなぎの語か（文字の積 -hy・zx ではない） */
+function callName(toks: Token[], b: number): boolean {
+  let k = b
+  while (k >= 0 && /^[A-Za-z]$/.test(toks[k])) k--
+  return toks[k] === '@' || /^(?:for|if|when|or|and|mod|max|min|gcd|lcm|sin|cos|tan|exp|log|ln|det|dim|sup|inf)$/.test(toks.slice(k + 1, b + 1).join(''))
 }
 
 /**
@@ -9418,29 +9491,20 @@ function bracedCurveRange(latex: string): string | null {
   return parametricRange(tokenize(body), tokenize(cond)) ? `${body}\\left(${cond}\\right)` : null
 }
 
-/**
- * 行が「媒介変数の組 (後ろの括弧に媒介変数ごとの範囲)」なら、その本体と範囲（AB3）。
- * 条件が名前ごとの区間（a ≤ t ≤ b・t ∈ [a, b]・並べた名前の略）だけで、端が媒介変数を使わないときだけ。ほかは null（今までの集合の読み）
- */
-export function paramRangeRow(latex: string): ParamRangeRow | null {
-  if (!latex.includes(')')) return null
-  latex = bracedCurveRange(latex) ?? latex
-  let toks: Token[]
-  try {
-    toks = tokenize(normalizeExternalLatex(latex))
-  } catch {
-    return null
-  }
-  if (toks.some((t) => t === '\\exists' || t === '\\nexists' || t === '\\forall' || t === '\\pmod') || inlineCases(toks)) return null
-  const tail = trailingCondition(toks)
-  if (!tail || !parametricRange(tail.body, tail.cond)) return null
-  const conds = paramConditions(joinToks(tail.cond))
-  if (!conds) return null
-  let b = tail.body.length
-  while (b > 0 && SPACES.has(tail.body[b - 1])) b--
-  const body = tail.body.slice(0, b)
+/** 範囲 1 つ（a ≤ t ≤ b） */
+interface Span {
+  name: Token
+  lo: string
+  hi: string
+  strict: [boolean, boolean]
+}
+
+/** 条件が名前ごとの区間（a ≤ t ≤ b・t ∈ [a, b]・並べた名前の略）だけなら、その並び */
+function spansOf(cond: Token[]): Span[] | null {
+  const conds = paramConditions(joinToks(cond))
+  if (!conds || conds.length === 0) return null
   const isName = (t: Token) => (/^[A-Za-z]$/.test(t) && !COORD_LETTERS.has(t) && t !== 'e' && t !== 'i' && t !== 'd') || PARAM_GREEK.has(t)
-  const found: { name: Token; lo: string; hi: string; strict: [boolean, boolean] }[] = []
+  const found: Span[] = []
   for (const c of conds) {
     if (c.parts.length !== 3 || c.integer !== undefined) return null
     const less = c.rels.every((r) => r === '<' || r === '<=')
@@ -9451,17 +9515,164 @@ export function paramRangeRow(latex: string): ParamRangeRow | null {
     const strict = c.rels.map((r) => r === '<' || r === '>') as [boolean, boolean]
     found.push({ name, lo: lo.trim(), hi: hi.trim(), strict: less ? strict : [strict[1], strict[0]] })
   }
+  return found
+}
+
+/**
+ * 1 つの値の式の後ろの範囲 `B(s)+tB'(s)\ (0\le t\le1)`・`P(a,u,v)\ (0\le u,v\le1)`・`\frac1{1+it}\ (0\le t\le9)`（文書 33 の TI12）。
+ * 前は「= か不等号を付けて」の誤り。値が点・複素数になる式かは計算エンジンが決める
+ */
+function isCurveValue(body: Token[], cond: Token[]): boolean {
+  return !topTokens(body).some((t) => t === ',' || t === '\\mid' || isRelationTok(t)) && !body.some((t) => COORD_LETTERS.has(t) || t === '\\{') && !cond.some((t) => COORD_LETTERS.has(t)) && isSpan(cond)
+}
+
+/**
+ * 時刻 t の微分方程式の行に書いた、解く時間 `x'=y,\ y'=-x\ (0\le t\le40)`・`…,\ 0\le t\le40`（文書 33 の TI12）。前は「行ごとに x' = 式」の誤り。
+ * t が時刻と分かる行（x の導関数か、t のある行）だけ。y' = f(x, y) の独立変数は x なので、t の範囲は意味が無い
+ */
+function odeRange(toks: Token[]): ParamRangeRow | null {
+  if (!toks.some((t) => t === "'" || t === '\\prime' || t === '\\dot' || t === '\\ddot' || t === '\\frac')) return null
+  const found: Span[] = []
+  const rest: Token[][] = []
+  for (const item of splitTop(toks, (t) => t === ',')) {
+    const top = topTokens(item)
+    const alone = !top.includes('=') && top.some((t) => PAREN_CONDITION.has(t))
+    const tail = alone ? null : trailingCondition(item)
+    const spans = alone ? spansOf(item) : tail && spansOf(tail.cond)
+    if (alone && !spans) return null
+    if (spans) found.push(...spans)
+    if (!alone) rest.push(spans ? tail!.body : item)
+  }
+  if (found.length !== 1 || found[0].name !== 't' || rest.length === 0 || !rest.every((r) => r.includes('='))) return null
+  const body = joinToks(rest.flatMap((r, k) => (k > 0 ? [',', ...r] : r))).trim()
+  const flat = body.replace(/[\s{}]/g, '')
+  const derivative = /[A-Za-z](?:'|\^\\prime)|\\d?dot[A-Za-z]|\\frac(?:d[A-Za-z]|d\^2[A-Za-z])/
+  if (!derivative.test(flat) || !(/x(?:'|\^\\prime)|\\d?dotx|\\frac(?:d|d\^2)xd/.test(flat) || rest.flat().includes('t'))) return null
+  const [f] = found
+  return { body, ranges: { t: [f.lo, f.hi] }, strict: { t: f.strict }, written: { t: 't' } }
+}
+
+/** 字句ごとに、命令の名前 `\operatorname{…}`・`\mathrm{…}` の中の字か */
+function commandLetters(ts: Token[]): boolean[] {
+  const out = ts.map(() => false)
+  for (let k = 0; k < ts.length; k++) {
+    if (!NAME_FONTS.has(ts[k]) || ts[k + 1] !== '{') continue
+    for (let j = k + 2; j < ts.length && ts[j] !== '}'; j++) out[j] = true
+  }
+  return out
+}
+
+/** 名前 n が積分の変数（∫ … dn）か */
+const integrated = (ts: Token[], n: Token) => ts.some((t) => SINGLE_INTEGRALS.has(t)) && ts.some((t, k) => t === 'd' && ts.slice(k + 1).find((u) => !SPACES.has(u)) === n)
+
+/** 写像の行の範囲 `z\mapsto z^2\ (-1\le\operatorname{Re}z\le1,\ 0\le\operatorname{Im}z\le2)`（文書 33 の TI12）→ 行の範囲の欄 re・im */
+function mapRange(toks: Token[]): ParamRangeRow | null {
+  if (!toks.includes('\\mapsto')) return null
+  const tail = trailingCondition(toks)
+  if (!tail) return null
+  const row: ParamRangeRow = { body: joinToks(tail.body).trim(), ranges: {}, strict: {}, written: {} }
+  for (const part of splitTop(tail.cond, (t) => t === ',')) {
+    const rels = topTokens(part).filter(isRelationTok)
+    const sides = splitTop(part, isRelationTok).map((e) => joinToks(e.filter((t) => !SPACES.has(t))).trim())
+    const name = /^\\(?:operatorname\s*\{(Re|Im)\}|(Re|Im|real|imag))\s*(?:\\left)?\(?\s*z\s*(?:\\right)?\)?$/.exec(sides[1] ?? '')
+    if (sides.length !== 3 || !name || !rels.every((r) => LESS.has(r))) return null
+    const k = /^(?:Re|real)$/.test(name[1] ?? name[2]) ? 're' : 'im'
+    if (k in row.ranges) return null
+    row.ranges[k] = [sides[0], sides[2]]
+    row.strict[k] = rels.map((r) => r === '<' || r === '\\lt') as [boolean, boolean]
+    row.written[k] = sides[1]
+  }
+  return Object.keys(row.ranges).length > 0 ? row : null
+}
+
+/**
+ * 4 つ以上の番号つきの媒介変数の範囲 `(t_1\cos t_2,…)\ (0\le t_1\le1,\ …,\ 0\le t_4\le1)`（文書 33 の TI12。前は「入力変数は 3 つまで」の誤り）。
+ * 名前だけの組 `(t_1,t_2,t_3,t_4)` は、今までどおり点の集合の領域
+ */
+function manyRanges(toks: Token[]): ParamRangeRow | null {
+  const tail = trailingCondition(toks)
+  if (!tail || !parametricRange(tail.body, tail.cond)) return null
+  const conds = paramConditions(joinToks(tail.cond))
+  if (!conds || conds.length < 4) return null
+  const body = joinToks(tail.body).trim()
+  const row: ParamRangeRow = { body, ranges: {}, strict: {}, written: {} }
+  for (const c of conds) {
+    const name = /^t_\{?(\d)\}?$/.exec((c.parts[1] ?? '').replace(/\s/g, ''))
+    if (!name || c.parts.length !== 3 || c.integer !== undefined || !c.rels.every((r) => r === '<' || r === '<=') || /t_/.test(c.parts[0] + c.parts[2])) return null
+    const k = `t${name[1]}`
+    if (k in row.ranges || !new RegExp(`t_\\{?${name[1]}`).test(body.replace(/\s/g, ''))) return null
+    row.ranges[k] = [c.parts[0].trim(), c.parts[2].trim()]
+    row.strict[k] = c.rels.map((r) => r === '<') as [boolean, boolean]
+    row.written[k] = c.parts[1]
+  }
+  return /^(?:\\left)?\((?:t_\{?\d\}?,?)+(?:\\right)?\)$/.test(body.replace(/\s/g, '')) ? null : row
+}
+
+/**
+ * 曲線・曲面の定義の後ろの範囲 `\gamma(t)=(\cos t,\sin t)\ (0\le t\le4\pi)`（文書 33 の TI12）。前は「両側を同じ成分の数に」の誤り。
+ * 定義の行は引数の名前のまま渡し、範囲は引数の順に欄 t（2 つ以上なら u・v・t）に入れる
+ */
+function curveDefinition(toks: Token[]): ParamRangeRow | null {
+  const tail = trailingCondition(toks)
+  if (!tail || !isSpan(tail.cond)) return null
+  const sides = splitTop(tail.body, (t) => t === '=')
+  if (sides.length !== 2) return null
+  const head = sides[0].filter((t) => !SPACES.has(t) && t !== '\\left' && t !== '\\right')
+  const open = head.indexOf('(')
+  if (open < 1 || head[head.length - 1] !== ')' || !parametricRange(sides[1].filter((t) => !SPACES.has(t)), tail.cond)) return null
+  const args = head.slice(open + 1, -1).filter((t) => t !== ',')
+  const found = spansOf(tail.cond)
+  if (!found || args.length === 0 || args.length > 3 || new Set(args).size < args.length || args.some((t) => COORD_LETTERS.has(t))) return null
+  if (found.some((f) => !args.includes(f.name) || rawTokenize(`${f.lo} ${f.hi}`).some((t) => args.includes(t)))) return null
+  const fields = args.length === 1 ? ['t'] : ['u', 'v', 't']
+  const row: ParamRangeRow = { body: joinToks(tail.body).trim(), ranges: {}, strict: {}, written: {} }
+  for (const f of found) {
+    const k = fields[args.indexOf(f.name)]
+    row.ranges[k] = [f.lo, f.hi]
+    row.strict[k] = f.strict
+    row.written[k] = f.name
+  }
+  return row
+}
+
+/**
+ * 行が「媒介変数の組 (後ろの括弧に媒介変数ごとの範囲)」なら、その本体と範囲（AB3）。
+ * 条件が名前ごとの区間（a ≤ t ≤ b・t ∈ [a, b]・並べた名前の略）だけで、端が媒介変数を使わないときだけ。ほかは null（今までの集合の読み）
+ */
+export function paramRangeRow(latex: string): ParamRangeRow | null {
+  if (!/\)|'|\\d?dot/.test(latex)) return null
+  latex = bracedCurveRange(latex) ?? latex
+  let toks: Token[]
+  try {
+    toks = tokenize(normalizeExternalLatex(latex))
+  } catch {
+    return null
+  }
+  if (toks.some((t) => t === '\\exists' || t === '\\nexists' || t === '\\forall' || t === '\\pmod') || inlineCases(toks)) return null
+  const later = odeRange(toks) ?? curveDefinition(toks) ?? mapRange(toks) ?? manyRanges(toks)
+  if (later) return later
+  const tail = trailingCondition(toks)
+  if (!tail || !(parametricRange(tail.body, tail.cond) || isCurveValue(tail.body, tail.cond))) return null
+  const found = spansOf(tail.cond)
+  if (!found) return null
+  let b = tail.body.length
+  while (b > 0 && SPACES.has(tail.body[b - 1])) b--
+  const body = tail.body.slice(0, b)
   const names = found.map((f) => f.name)
   // 端に媒介変数（長方形でない範囲 0 ≤ s ≤ t）・本体に使っていない名前は、集合の読みのまま
   if (found.some((f) => rawTokenize(`${f.lo} ${f.hi}`).some((t) => names.includes(t)))) return null
-  if (found.length === 0 || found.length > 3 || names.some((n) => !body.includes(n))) return null
+  // 命令の名前 \operatorname{round} の中の字は、媒介変数ではない
+  const named = commandLetters(body)
+  const letters = body.filter((_, k) => !named[k])
+  if (found.length === 0 || found.length > 3 || names.some((n) => !letters.includes(n))) return null
   // 媒介変数の名前を t・u・v に付け替える（集合の読みと同じ: 1 つなら t、2 つ以上なら u, v, t）。本体の付け替え先の文字が媒介変数でなければ、集合の読みのまま
   const targets = names.length === 1 ? ['t'] : ['u', 'v', 't'].slice(0, Math.max(names.length, 2))
-  if (body.some((t) => ['t', 'u', 'v'].includes(t) && !names.includes(t))) return null
+  // 積分の変数 ∫_0^t cos(u²) du の u は、付け替え先に使わなければ、そのままでよい
   const free = targets.filter((n) => !names.includes(n))
+  if (letters.some((t) => ['t', 'u', 'v'].includes(t) && !names.includes(t) && (!integrated(letters, t) || names.some((n) => !targets.includes(n))))) return null
   const rename = new Map<Token, Token>(names.map((n) => [n, targets.includes(n) ? n : free.shift()!]))
   if ([...rename.values()].some((v) => v === undefined)) return null
-  const row: ParamRangeRow = { body: joinToks(body.map((t) => rename.get(t) ?? t)).trim(), ranges: {}, strict: {}, written: {} }
+  const row: ParamRangeRow = { body: joinToks(body.map((t, k) => (named[k] ? t : (rename.get(t) ?? t)))).trim(), ranges: {}, strict: {}, written: {} }
   for (const f of found) {
     const k = rename.get(f.name)!
     row.ranges[k] = [f.lo, f.hi]
@@ -9486,6 +9697,10 @@ export function withParamRanges(latex: string, ranges: Record<string, [string, s
   for (const m of latex.matchAll(re)) {
     const t = m[0]
     if (t === '(' || t === ')' || /^\\(left|right)\s*[()]$/.test(t)) marks.push({ s: m.index, e: m.index + t.length, open: t.endsWith('('), lr: t.startsWith('\\') })
+  }
+  if (row.written.t === 't' && odeRange(tokenize(normalizeExternalLatex(latex)))) {
+    const [lo, hi] = ranges.t ?? row.ranges.t
+    return `${row.body}\\ \\left(${lo}${row.strict.t[0] ? '<' : '\\le '}t${row.strict.t[1] ? '<' : '\\le '}${hi}\\right)`
   }
   const end = marks.at(-1)
   if (!end || end.open || latex.slice(end.e).trim() !== '') return null
@@ -9707,7 +9922,8 @@ function rowAbbreviations(toks: Token[]): Token[] {
     const cases = inlineCases(toks)
     if (cases) return cases
     const tail = trailingCondition(toks)
-    if (tail) toks = parametricRange(tail.body, tail.cond) ?? [...tail.body, ',', ...tail.cond]
+    // 範囲つきの曲線の定義は、範囲を欄（paramRangeRow）で渡すので、文は本体だけ
+    if (tail) toks = parametricRange(tail.body, tail.cond) ?? (curveDefinition(toks) ? tail.body : [...tail.body, ',', ...tail.cond])
   }
   return integerFamily(toks) ?? listedValues(toks, false)
 }

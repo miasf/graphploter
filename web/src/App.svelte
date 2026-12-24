@@ -4617,6 +4617,8 @@
       // 1 行に 2 つ以上の定義（a, b = 1・f(x) = …, g(x) = …）は、分けた行を出す文にする（「N 行に分ける」のボタン。Q1）。
       // y を x の関数とみなす dy/dx は、f'(x) の書き方を出す（Q8）
       item.error = splitDefinitions(item.latex)?.message ?? derivativeOfCoordinateMessage(item.latex, item.error) ?? item.error
+      // 式だけを貼った複素関数 1/(1+z²)（文書 33 の TI12）: 座標の z と自動では見分けない（文書 6 の Z6）ので、選ぶ所を言う
+      if (item.error.startsWith('z を含む式は') && complexZLatex(item.latex) !== null) item.error += '。複素関数 f(z) なら、⚙ の「z を複素数 x + iy として読む」を選んでください'
       item.info = undefined
       dropParam(item)
       // パラメータの行が誤りになったら、それを待っていた式を計算し直す（今度は誤りを出す）

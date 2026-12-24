@@ -1637,9 +1637,13 @@ pub fn topology_on_sets(f: &Formula, sets: SetLookup) -> bool {
     mentions_topology(f, sets) && go(f, sets)
 }
 
-/// 位相の演算の中身が集合でないときの誤り
-fn not_a_set(op: TopoOp) -> String {
+/// 位相の演算の中身の名前 `n` が集合でないときの誤り
+fn not_a_set(op: TopoOp, n: &str) -> String {
     match op {
+        // ∮_{∂D} の D がまだ決まっていない（文書 33 の TI12。小文字の ∂x は偏微分のつもりの書き方）
+        TopoOp::Boundary if n.starts_with(|c: char| c.is_ascii_uppercase()) => {
+            format!("集合 {n} が決まっていません。{n} = {{(x, y) | …}} か {n}: x^2 + y^2 ≤ 1 のような行で決めてください")
+        }
         TopoOp::Boundary => crate::parser::NOT_A_SET_AFTER_PARTIAL.into(),
         TopoOp::Closure => "閉包（\\overline{A}・cl A）の中には集合を書いてください".into(),
         TopoOp::Interior => "内部（A^{\\circ}・int A）の中には集合を書いてください".into(),
@@ -1699,7 +1703,7 @@ fn check_bases(s: &SetE, sets: SetLookup) -> Result<(), String> {
                         SetE::Interior(_) => TopoOp::Interior,
                         _ => TopoOp::Exterior,
                     };
-                    return Err(not_a_set(op));
+                    return Err(not_a_set(op, n));
                 }
             }
             check_bases(a, sets)
@@ -1734,7 +1738,7 @@ fn set_topology(p: &Expr, s: &SetE, sets: SetLookup, depth: usize) -> Result<Top
             };
             if let SetE::Named(n) = &**a {
                 if sets(n).is_none() {
-                    return Err(not_a_set(op));
+                    return Err(not_a_set(op, n));
                 }
             }
             Topo::Op(op, Box::new(t(a)?))

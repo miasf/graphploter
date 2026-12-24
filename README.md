@@ -3216,6 +3216,10 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     媒介変数の組の後ろの括弧が媒介変数だけの範囲 `(\cos t,\sin t)\ (0\le t\le\pi)`・`(s,t,st)\ (0\le s,t\le1)`・`(\cos\theta,\sin\theta)\ (\theta\in[0,\pi])` なら、
     行は書いたまま、普通の媒介変数の曲線・曲面として描き、範囲を式の下の範囲の欄に入れる（欄には行に書いた名前 $s$・$\theta$ を出す）。
     欄を手で変えると、行の後ろの括弧も書き直す（全部同じ範囲なら `0\le s,t\le1`、違えば名前ごと。空の欄は書き直さない）。
+    点や複素数を返す式の後ろの範囲（`B(s)+tB'(s)\ (0\le t\le1)`・`\Gamma(1+it)\ (-4\le t\le4)`）、曲線の定義（`\gamma(t)=(\cos t,\sin t)\ (0\le t\le4\pi)`）、
+    時刻の微分方程式を解く時間（`x'=y,\ y'=-x\ (0\le t\le40)`。`,\ 0\le t\le40` でも）、写像の範囲（`z\mapsto z^2\ (-1\le\operatorname{Re}z\le1,\ 0\le\operatorname{Im}z\le2)`）も同じ。
+    数の関数の定義域 `f(x)=x^2\ (0\le x\le1)`・`f(x)=x^2,\ x>0` は、波括弧の `f(x)=x^2\{0\le x\le1\}` と同じ。
+    新しく打った行では、座標を関数と書いた `y(x)=x^2`・`z(x,y)=xy`・`y''(x)=-y(x)`・`x'(t)=y(t)` を `y=x^2`・`z=xy`・`y''=-y`・`x'=y` と読む（保存した行は今までどおり積 $y\cdot x$）。
     範囲が長方形でない（`0\le s\le t`）・範囲でない条件がある（`t
 e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合の点で描く）。
     一般解の整数 `x=\frac{\pi}{2}+k\pi\ (k\in\mathbb{Z})`・`y=x^n,\ n\in\mathbb{N}` は、$k$ ごとの図形を全部描く平面の集合 `\{(x,y)\mid x=\frac{\pi}{2}+k\pi,\ k\in\mathbb{Z}\}`（$z$ を使う行はまだ）。
