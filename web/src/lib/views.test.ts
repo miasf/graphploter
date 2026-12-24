@@ -76,6 +76,8 @@ const names: [string, string | null][] = [
   [String.raw`x\sim y\iff x-y\in\mathbb{Z}`, null],
   [String.raw`f(x)\sim x^2`, null],
   [String.raw`y=x^2`, null],
+  [String.raw`s\in\partial f\left(0\right)`, null],
+  [String.raw`c\in\partial A`, 'c'],
   [String.raw`f(x,y)=0`, null],
   [String.raw`x'=y,y'=-x`, null],
 ]
