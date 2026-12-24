@@ -413,6 +413,9 @@ pub(crate) fn exact_form(op: &str, args: &[Expr], params: &Params) -> Option<Res
         if let Some(e) = lebesgue::spread_out(&mut x, args) {
             return Some(e);
         }
+        if let Some(e) = capacity::lettered(&mut x, args) {
+            return Some(e);
+        }
     }
     if !own {
         return lebesgue::exact_form(&mut x, op, args).map(ready);
@@ -515,6 +518,10 @@ pub(crate) fn pointmass(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
 
 /// $\int_A f\,d\mu$（計算は `lebesgue.rs`）
 pub(crate) fn lebint(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    // 端が文字の、足し算でない積分
+    if let Some(e) = capacity::lettered(x, args) {
+        return e.and_then(|e| x.scalar(&e)).map(Val::S);
+    }
     lebesgue::lebint(x, args)
 }
 

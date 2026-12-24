@@ -237,13 +237,19 @@ impl Scale {
     }
 
     /// 0 に集まる点の並びが 0 を含むか（閉じているか）を確かめる
-    fn closed(self) -> Result<Scale, String> {
+    fn closed(mut self) -> Result<Scale, String> {
         let gathers = self.pieces.iter().any(|p| match p {
             Piece::Powers { qv, from, .. } => from.is_none() || *qv < 1.0,
             _ => false,
         });
         let zero = self.pieces.iter().any(|p| matches!(p, Piece::Span { l, h, .. } if *l <= 0.0 && 0.0 <= *h));
         if gathers && !zero && self.window.0 <= 0.0 {
+            // q^ℤ は、いつも 0 を足して閉じたもの（教科書の上線）として使う
+            if self.window.1 >= 0.0 && self.pieces.iter().any(|p| matches!(p, Piece::Powers { from: None, .. })) {
+                crate::expand::add_note("q^ℤ の点は 0 に集まるので、0 も入れて閉じた集合にしました");
+                self.pieces.push(Piece::Span { lo: num(0.0), hi: num(0.0), l: 0.0, h: 0.0 });
+                return Ok(self);
+            }
             return Err("時間尺度 𝕋 は閉じた集合です。点が 0 に集まるので、0 も入れてください（𝕋 = q^ℕ ∪ {0}）".into());
         }
         Ok(self)
@@ -443,15 +449,15 @@ impl Scale {
     }
 }
 
-pub(super) fn form(x: &mut Expander, op: &str, args: &[Expr], _exact: bool) -> Result<Expr, String> {
+pub(super) fn form(x: &mut Expander, op: &str, args: &[Expr], exact: bool) -> Result<Expr, String> {
     match (op, args) {
         ("tsint", [Expr::Var(t), Expr::Text(set), body]) => {
             let s = current(x, Some(set))?;
-            whole(x, &s, t, body)
+            whole(x, &s, t, body, exact)
         }
         ("tsint", [Expr::Var(t), a, b, body]) => {
             let s = current(x, None)?;
-            between(x, s, t, a, b, body)
+            between(x, s, t, (a, b), body, exact)
         }
         ("tsdiff", [Expr::Var(t), at, body]) => {
             let s = current(x, None)?;
@@ -532,7 +538,7 @@ fn series(lo: Expr, hi: Expr, body: Expr) -> Expr {
 }
 
 /// 𝕋 の全体の上の積分
-fn whole(x: &mut Expander, s: &Scale, t: &str, body: &Expr) -> Result<Expr, String> {
+fn whole(x: &mut Expander, s: &Scale, t: &str, body: &Expr, exact: bool) -> Result<Expr, String> {
     let f = |p: &Expr| put(body, t, p);
     let inf = || Expr::Num(f64::INFINITY);
     let k = || var(K);
@@ -546,16 +552,18 @@ fn whole(x: &mut Expander, s: &Scale, t: &str, body: &Expr) -> Result<Expr, Stri
             });
         }
         Some(Plain::Powers(q, qv, from)) => {
-            // 隣の点 q^{k+1} との間 |q − 1| q^k
-            let at = |k: Expr| bin(BinOp::Pow, q.clone(), k);
+
             return match from {
                 Some(n) if qv > 1.0 => {
-                    let gap = bin(BinOp::Mul, bin(BinOp::Sub, q.clone(), num(1.0)), at(k()));
-                    Ok(series(num(n as f64), inf(), bin(BinOp::Mul, gap, f(&at(k())))))
+                    Ok(rising(x, q, n, &f, exact))
                 }
                 // 点は q^n から 0 へ下がる。左の点 q^{k+1} の右の間は q^k − q^{k+1}
                 Some(n) => Ok(falling(q, n, &f)),
-                None => Err("q^ℤ の全体の上の積分は、まだ計算できません（∫_a^b の形で、端を書いてください）".into()),
+                None => {
+                    // 1 から右と、0 から 1 まで。どちらも、大きいほうの q で
+                    let (big, small) = if qv > 1.0 { (q.clone(), bin(BinOp::Div, num(1.0), q.clone())) } else { (bin(BinOp::Div, num(1.0), q.clone()), q.clone()) };
+                    Ok(bin(BinOp::Add, rising(x, &big, 0, &f, exact), falling(&small, 0, &f)))
+                }
             };
         }
         _ => {}
@@ -570,6 +578,13 @@ fn falling(q: &Expr, n: i64, f: &dyn Fn(&Expr) -> Expr) -> Expr {
     let next = at(bin(BinOp::Add, var(K), num(1.0)));
     let gap = bin(BinOp::Mul, bin(BinOp::Sub, num(1.0), q.clone()), at(var(K)));
     series(num(n as f64), Expr::Num(f64::INFINITY), bin(BinOp::Mul, gap, f(&next)))
+}
+
+/// q > 1 の、$q^n$ から ∞ までの積分 $\sum_{k\ge n}(q-1)q^kf(q^k)$
+fn rising(x: &mut Expander, q: &Expr, n: i64, f: &dyn Fn(&Expr) -> Expr, exact: bool) -> Expr {
+    let at = bin(BinOp::Pow, q.clone(), var(K));
+    let gap = bin(BinOp::Mul, bin(BinOp::Sub, q.clone(), num(1.0)), at.clone());
+    super::endless_sum(x, K, n, bin(BinOp::Mul, gap, f(&at)), exact)
 }
 
 /// 左から順の点と区間の上の和
@@ -587,7 +602,7 @@ fn accumulate(parts: &[(Expr, Expr, f64, f64)], t: &str, body: &Expr) -> Expr {
 }
 
 /// $\int_a^bf\,\Delta t$
-fn between(x: &mut Expander, mut s: Scale, t: &str, a: &Expr, b: &Expr, body: &Expr) -> Result<Expr, String> {
+fn between(x: &mut Expander, mut s: Scale, t: &str, (a, b): (&Expr, &Expr), body: &Expr, exact: bool) -> Result<Expr, String> {
     if matches!(s.plain(), Some(Plain::Real)) {
         return Ok(Expr::Binder { op: "int".into(), var: t.into(), args: vec![a.clone(), b.clone()], body: Box::new(body.clone()) });
     }
@@ -614,7 +629,7 @@ fn between(x: &mut Expander, mut s: Scale, t: &str, a: &Expr, b: &Expr, body: &E
         }
     }
     if av > bv {
-        return Ok(Expr::Neg(Box::new(between(x, s, t, b, a, body)?)));
+        return Ok(Expr::Neg(Box::new(between(x, s, t, (b, a), body, exact)?)));
     }
     if av == bv {
         return Ok(Expr::Num(0.0));
@@ -636,9 +651,15 @@ fn between(x: &mut Expander, mut s: Scale, t: &str, a: &Expr, b: &Expr, body: &E
         Some(Plain::Powers(q, qv, _)) => {
             let place = |v: f64| v.ln() / qv.ln();
             if qv > 1.0 && bv.is_infinite() && av > 0.0 {
-                let at = bin(BinOp::Pow, q.clone(), var(K));
-                let gap = bin(BinOp::Mul, bin(BinOp::Sub, q.clone(), num(1.0)), at.clone());
-                return Ok(series(index(place(av)), Expr::Num(f64::INFINITY), bin(BinOp::Mul, gap, f(&at))));
+                return Ok(rising(x, q, place(av).round() as i64, &f, exact));
+            }
+            if bv.is_infinite() && matches!(s.plain(), Some(Plain::Powers(_, _, None))) {
+                if av == 0.0 {
+                    return whole(x, &s, t, body, exact);
+                }
+                if qv < 1.0 {
+                    return Ok(rising(x, &bin(BinOp::Div, num(1.0), q.clone()), -place(av).round() as i64, &f, exact));
+                }
             }
             if av == 0.0 {
                 // 0 に集まる並び（q > 1 なら、1/q の並びとして）
