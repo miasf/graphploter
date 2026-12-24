@@ -192,6 +192,8 @@ pub(super) fn boolean_head(source: &str, known: &std::collections::BTreeSet<Stri
             Tok::Op(o) if o == "diff" => {}
             Tok::Op(o) if o == "ddir" => at = close[k + 1] + 1,
             Tok::Var(v) if known.contains(v) => logic = true,
+            // 代数標準形・多数決の命令（文書 32 の BA3）の値も 0・1 だけ
+            Tok::Var(v) if matches!(v.as_str(), "anf" | "maj") => logic = true,
             Tok::Var(v) if params.contains(v) => {}
             Tok::Num(v) if *v == 0.0 || *v == 1.0 => {}
             Tok::LParen | Tok::RParen | Tok::Comma => {}
@@ -713,6 +715,10 @@ impl Row<'_> {
                         }
                         out += &self.group(end)?;
                         end = self.close[end] + 1;
+                        if let Some(args) = self.normal_form_arguments(k, end) {
+                            out += &format!("({args})");
+                            self.changed.set(true);
+                        }
                     }
                     kind = kind.max(own);
                     k = end;
@@ -823,6 +829,25 @@ impl Row<'_> {
         self.with_arguments(end + 1, b, x)
     }
 
+    /// 式の中の代数標準形 `{anf}(f)`（`at` から `end` の前まで）に付ける引数: 定義の行 g(x,y,z)=anf(f) は左辺の引数、
+    /// ほかの行は座標。引数を書いてあるか、行がこれだけなら None
+    fn normal_form_arguments(&self, at: usize, end: usize) -> Option<String> {
+        if self.toks[at].tok != Tok::Var("anf".into()) || self.toks[end].tok == Tok::LParen || at == 0 && end + 1 == self.toks.len() {
+            return None;
+        }
+        let head = head_params(&self.toks, &self.close);
+        let count = match (&self.toks[at + 2].tok, end == at + 4) {
+            (Tok::Var(f), true) => self.names.functions.get(f).map(Vec::len),
+            _ => None,
+        };
+        let args = match count {
+            Some(n) if head.is_empty() => (0..n).map(crate::equation::coord_name).collect(),
+            None if head.is_empty() => return None,
+            _ => head,
+        };
+        Some(args.iter().map(|a| crate::views::written(a)).collect::<Vec<_>>().join(","))
+    }
+
     fn with_arguments(&self, f: usize, b: usize, x: &str) -> Option<(usize, String)> {
         let Tok::Var(name) = &self.toks.get(f).filter(|_| f < b)?.tok else { return None };
         let args = self.names.functions.get(name).filter(|a| a.len() > 1 && a.iter().any(|a| a == x))?;
@@ -871,7 +896,7 @@ impl Row<'_> {
             if args.iter().any(|a| a == v) || written || crate::equation::coord_index(v).is_some() {
                 return Ok(false);
             }
-            if self.names.kinds.contains_key(v) && !self.params.contains_key(v) {
+            if !self.params.contains_key(v) && (self.names.kinds.contains_key(v) || super::basis_index(v).is_some_and(|k| k <= args.len())) {
                 return Ok(true);
             }
             Err(format!("D_{v} の {v} は、関数の変数でも、向きを決めた名前でもありません（{v}=(1,0) のように、0 と 1 の組の行を足してください）"))

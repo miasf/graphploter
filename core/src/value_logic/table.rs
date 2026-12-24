@@ -45,14 +45,14 @@ pub(crate) fn of(x: &mut Expander, f: &Expr) -> Result<Table, String> {
 }
 
 /// 式の一覧で定義した関数 `name` の表。`views::Row` を受ける機能が使う
-#[allow(dead_code)] // BA3・BA4・BA8 の絵が使う
+#[allow(dead_code)] // BA4・BA8 の絵が使う
 pub(crate) fn named(name: &str, params: &Params) -> Result<Table, String> {
     let defs = crate::expand::current_defs();
     of(&mut Expander::new(&defs, params), &Expr::Var(name.into()))
 }
 
 /// 仮引数が `#0, #1, …` の本体を、全部の組で計算する
-fn tabulate(name: &str, vars: Vec<String>, body: &Expr, params: &Params) -> Result<Table, String> {
+pub(crate) fn tabulate(name: &str, vars: Vec<String>, body: &Expr, params: &Params) -> Result<Table, String> {
     let n = vars.len();
     if n > LARGEST {
         return Err(format!("{name} は {n} 変数です。0・1 の全部の組を調べられるのは {LARGEST} 変数までです"));

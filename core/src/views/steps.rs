@@ -1074,6 +1074,10 @@ fn any_rule(line: &str) -> Option<StepRule> {
         return None;
     }
     let (name, index, args, used) = indexed_head(line)?;
+    // Inf_x(f) = 1/4 は、影響度の命令の値を比べる文（文書 32）
+    if super::subscripted(&name).is_some() {
+        return None;
+    }
     let var = single_name(&index.chars().take_while(|c| c.is_alphabetic()).collect::<String>())?;
     let shift: i64 = match &index[var.len()..] {
         "" => 0,
@@ -1129,10 +1133,6 @@ fn latex_name(name: &str) -> String {
 /// 関数の列の段の行を引き受けるか。初めの段 `F_0(x) = …` は、ふつうの関数 F₀ の定義のまま（引き受けない）
 pub fn claim(line: &str, known: &Known) -> Option<Claim> {
     let r = any_rule(line)?;
-    // Inf_x(f) = 1/4 は、影響度の命令の値を比べる文（文書 32）
-    if super::subscripted(&r.name).is_some() {
-        return None;
-    }
     if !super::random::usable(&r.name) || known.params.contains_key(&r.name) {
         return None;
     }

@@ -156,7 +156,15 @@ impl Expander<'_> {
             let bodies = bodies.ok_or("∧・∨・⊕・¬ の片側が関数なら、もう片側も引数の数が同じ関数にしてください（値どうしなら f(x) のように引数を書きます）")?;
             return Ok(Val::Fn { arity, body: Expr::Call(f, bodies) });
         }
-        let args: Vec<Expr> = vals.into_iter().filter_map(|v| if let Val::S(e) = v { Some(e) } else { None }).collect();
+        let mut args: Vec<Expr> = vals.into_iter().filter_map(|v| if let Val::S(e) = v { Some(e) } else { None }).collect();
+        // (x,y,z) ⊕ e_1 の e_1 は、同じ成分の数の基本ベクトル
+        if let Some(n) = args.iter().find_map(|a| if let Expr::Tuple(v) = a { Some(v.len()) } else { None }) {
+            for a in &mut args {
+                if let Some(e) = self.basis_vector(a, n) {
+                    *a = e;
+                }
+            }
+        }
         if let Some(n) = args.iter().find_map(|a| if let Expr::Tuple(v) = a { Some(v.len()) } else { None }) {
             let parts: Option<Vec<&Vec<Expr>>> = args.iter().map(|a| if let Expr::Tuple(v) = a { (v.len() == n).then_some(v) } else { None }).collect();
             let parts = parts.ok_or("∧・∨・⊕・¬ の片側が組なら、もう片側も成分の数が同じ組にしてください")?;
@@ -168,6 +176,18 @@ impl Expander<'_> {
         explain(&args, self.params);
         Ok(Val::S(Expr::Call(f, args)))
     }
+
+    /// 決めていない名前 `e_1`・`e_2`・… なら、n 成分の基本ベクトルの組
+    pub(crate) fn basis_vector(&self, e: &Expr, n: usize) -> Option<Expr> {
+        let Expr::Var(name) = e else { return None };
+        let k = basis_index(name).filter(|k| *k <= n && !self.params.contains_key(name) && self.defs.get(name).is_none())?;
+        Some(Expr::Tuple((1..=n).map(|j| Expr::Num(f64::from(u8::from(j == k)))).collect()))
+    }
+}
+
+/// 名前 `e1` → 1（基本ベクトル e₁ の番号）
+fn basis_index(name: &str) -> Option<usize> {
+    name.strip_prefix('e').and_then(|d| d.trim_start_matches('_').parse().ok()).filter(|k| *k > 0)
 }
 
 /// 値だけの行 `f(0.5,1)` が、0・1 でない数のために値なしなら、案内を注に足す
@@ -222,7 +242,7 @@ pub(crate) struct Names {
 
 /// 書き直しが要るかもしれない文か（文字を見るだけ）
 fn candidate(line: &str) -> bool {
-    line.contains(['∧', '∨', '⊕', '⊙', '⊼', '⊽', '¬', '⇒', '⇔']) || line.contains("⦄^(") || line.contains("max ⦃") || line.contains("min ⦃") || line.contains("@bigoplus") || line.contains("D_(") || line.contains("@diff(")
+    line.contains(['∧', '∨', '⊕', '⊙', '⊼', '⊽', '¬', '⇒', '⇔']) || line.contains("⦄^(") || line.contains("max ⦃") || line.contains("min ⦃") || line.contains("@bigoplus") || line.contains("D_(") || line.contains("@diff(") || line.contains("{anf}")
 }
 
 /// 定義の行を書き直す（どの行も変わらなければ None）
