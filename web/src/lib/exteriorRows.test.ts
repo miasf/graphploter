@@ -41,6 +41,9 @@ check('誘導する写像', names([R`g(u\wedge v)=f(u,v)`]), ['g'])
 check('積の決まり', names([R`e_i^2=0`, R`e_ie_j=-e_je_i`]), ['e', 'e'])
 check('元と空間', names([R`\xi=2e_1\wedge e_3-e_2\wedge e_5`, R`V=\mathbb F_2^3`, R`I=\langle v\otimes v\mid v\in V\rangle`, R`E=T(V)/I`]), ['xi', 'V', 'I', 'E'])
 check('論理の値の関数', names([R`f(x)=x\wedge x`, R`h(t)=x(t)\wedge b(t)`]), [null, null])
+check('4 次元の空間', names([R`V=\mathbb R^4`, R`e_1\wedge e_2\in\Lambda^2V`]), ['V', null])
+check('次元が文字の空間', names([R`V=\mathbb R^n`, R`\dim\Lambda^kV=\binom nk`]), ['V', null])
+check('外積の無い 4 次元', names([R`A=\mathbb R^4`, R`(1,2,3,4)\in A`, R`x>0\wedge y>0`, R`p\wedge q`]), [null, null, null, null])
 check('ちがう行', names([R`p\wedge q`, R`x>0\wedge y>0`, R`u\wedge v=5`, R`e_1\wedge e_2=-e_2\wedge e_1`, R`y=e^x`, R`\xi\wedge\xi=0`]), [null, null, null, null, null, null])
 
 // 行列式のサンプル 2 個: 絵を出すのは外積の行だけで、等式の行（D(T)=ad-bc・D(A)=det A）は何も描かない

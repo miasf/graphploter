@@ -8,6 +8,7 @@
  * | `T(e_1)=3e_1+e_2`・`T(e_2)=…` | T（何行かで 1 つ） |
  * | `g(u∧v)=f(u,v)` | g |
  * | `e_(i)^(2)=0`・`e_(i)e_(j)=-e_(j)e_(i)` | e（積の決まり。何行かで 1 つ） |
+ * | `V=ℝ^(4)`・`V=ℝ^(n)`（外積の行があるとき） | V |
  * | `{xi}=2e_1∧e_3`・`V={vec_F}_2^(3)`・`I={ideal}(…)`・`E=T(V)/I` | 左辺 |
  */
 const NAME = String.raw`(?:[A-Za-z](?:_?\d+)?|\{\w+\}(?:_\d+)?)`
@@ -31,6 +32,14 @@ function sides(text: string): [string, string] | null {
   return at < 0 ? null : [text.slice(0, at).trim(), text.slice(at + 1).trim()]
 }
 
+/** 4 次元以上か、次元が文字の空間の名前 `V=ℝ^(4)`・`V=ℝ^(n)`。外積の行があるときだけ、空間として読む */
+const SPACE = /^\s*[ℝℚℂ]\s*\^\s*\(?\s*(?:[4-9]|\d{2,}|[a-z])\s*\)?\s*$/
+
+/** 空間の名前の行を読むために一緒に渡す、外積の行（計算エンジンは、ほかに外積の行があるかで読みを決める）。無ければ null */
+export function exteriorContext(sources: readonly (string | null)[]): string | null {
+  return sources.find((s) => s !== null && (/\{Lambda\}|@wedgepow/.test(s) || (s.includes('∧') && !/[<>≤≥]/.test(s) && new RegExp(`@forall|${UNIT}`).test(s)))) ?? null
+}
+
 /** `taken` は、スライダーか、値の行（行列・ベクトル）が決めた名前。ちがう行は null */
 export function exteriorNames(sources: readonly (string | null)[], taken: ReadonlySet<string>): (string | null)[] {
   if (!sources.some((s) => s !== null && /[∧⊗]|\{Lambda\}|\(\s*e_|\{vec_e\}|\{vec_F\}_|\{ideal\}|e_\(/.test(s))) return sources.map(() => null)
@@ -42,6 +51,7 @@ export function exteriorNames(sources: readonly (string | null)[], taken: Readon
     if (m && !functions.has(plain(m[1]))) functions.set(plain(m[1]), plain(m[2]))
   }
   const multipliers = new Set<string>()
+  const context = exteriorContext(sources) !== null
   return rows.map((r, k) => {
     if (r === null) return null
     // 共役の書き方で届く \bar f の、関数の名前の字は見ない
@@ -70,6 +80,8 @@ export function exteriorNames(sources: readonly (string | null)[], taken: Readon
     if (induced && /\(/.test(r[1])) return plain(induced[1])
     // 積の決まり
     if (/^[\s\de_()ijkl^+\-*]+$/.test(text.replace(/=/g, '')) && /e_\(|e_\d/.test(r[0]) && /\)\s*e_|\d\s*e_\d|\^\(\d+\)/.test(text)) return 'e'
+    // 描けない次元の空間
+    if (context && SPACE.test(r[1]) && /^[A-Z]$/.test(r[0])) return r[0]
     // 外積の元・空間・イデアル
     const value = new RegExp(`^(${NAME})$`).exec(r[0])
     if (value && !/^(?:x|y|z)$/.test(value[1]) && /(?:^|[^A-Za-z{_])e_\d|\{vec_e\}|\{vec_F\}_|\{ideal\}|\{freealgebra\}|T\([A-Z]\)\//.test(r[1])) return plain(value[1])
