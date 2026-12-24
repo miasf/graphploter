@@ -157,12 +157,12 @@ impl LineSet {
     /// ±∞ まで続く所を [lo, hi] の端で切る。切った端は閉じた端（集合の本当の端ではないので、○ を付けない）。[lo, hi] の外だけの半直線は取る
     pub(crate) fn clipped(&self, lo: f64, hi: f64) -> LineSet {
         let mut out = self.clone();
-        // 画面の座標（32 ビット）に収まらない端も、±∞ と同じ
+        // 画面の座標（32 ビット）に収まらない端も、±∞ と同じ。切らない側（端が無限）では、大きいだけの有限の端 e¹⁰⁰ を ∞ にしない
         for s in &mut out.spans {
-            if s.lo < -1e30 {
+            if s.lo < -1e30 && lo.is_finite() {
                 s.lo = f64::NEG_INFINITY;
             }
-            if s.hi > 1e30 {
+            if s.hi > 1e30 && hi.is_finite() {
                 s.hi = f64::INFINITY;
             }
         }

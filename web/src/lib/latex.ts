@@ -5696,6 +5696,13 @@ export function expandListedRanges(cond: Token[]): Token[] {
     const last = items[j]
     const r = upperAt(last)
     const lastIsUpper = r > 0
+    // 量化の頭 \forall x, y, z > 0: 名前の並びは頭のもの。後ろの y, z > 0 だけを条件に開くと、z が量化から外れる
+    const quantifier = first.findLastIndex((t) => QUANTIFIERS.has(t))
+    if (quantifier >= 0 && isVar(first.slice(quantifier + 1)) && j > k + 1) {
+      out.push(...raw.slice(k, j + 1))
+      k = j
+      continue
+    }
     if (relAt > 0 && isVar(first.slice(relAt + 1))) {
       const lo = first.slice(0, relAt + 1)
       // 両側 a ≤ x, y ≤ b

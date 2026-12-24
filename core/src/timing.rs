@@ -165,12 +165,14 @@ pub struct Job {
 /// 仕事を始める: 締め切りは頼みの締め切りか、頼みの始めからこの仕事までにかかった時間と同じだけ先の、遅いほう
 /// （前の段（式の展開・要素ごとの式の命令列）が持ち時間を使い切っていても、1 回の頼みの半分以上は仕事を進める。
 /// 進めないと、続きの頼みが前の段をくり返すだけになる）
+/// 延ばすのは区切りの 1000 倍まで（ふだんの 250 ms では届かない。区切りをとても小さくしたテストが、機械がよそに取られた間の分だけ
+/// 1 回で終わりまで進んで落ちた。2026-12-25 の CI）
 pub fn job() -> Job {
     let deadline = match SLICE.with(Cell::get) {
         Some((_, end)) if !crate::mesh::fixed_timing() => {
             let now = now_ms();
             let begin = end - work_slice();
-            end.max(now + (now - begin))
+            end.max(now + (now - begin).min(1e3 * work_slice()))
         }
         _ => f64::INFINITY,
     };

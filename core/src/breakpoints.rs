@@ -15,6 +15,8 @@ use num_complex::Complex64 as C;
 
 /// 区間を分ける点の数の上限
 pub const MAX_POINTS: usize = 200;
+/// 飛ぶ所だけの中身（⌊x²⌋）の 1 重の積分で、分ける点の上限（[`find_jumps`]）
+pub const MAX_JUMPS: usize = 20_000;
 /// 集める、もとになる式の数の上限（超えたら残りは集めない）
 pub(crate) const MAX_PARTS: usize = 64;
 /// 符号の変わり目を探すときの、区間の分け方の数
@@ -36,6 +38,8 @@ pub struct Found {
     pub points: Vec<f64>,
     /// 発散しうる点が多すぎて、全部は分けられない（tan t を長い区間で積分したなど）
     pub too_many_singular: bool,
+    /// 飛ぶ・折れる所が [`MAX_POINTS`] を超えたので、`points` に入れていない（⌊x²⌋ を長い区間で積分した）
+    pub dropped: bool,
 }
 
 /// 式 `e` から、区間を分ける点のもとになる式を集める（変数 `var` を使うものだけ）
@@ -771,7 +775,19 @@ pub fn find(f: &Expr, var: &str, params: &Params, a: f64, b: f64) -> Found {
     let mut parts = Vec::new();
     collect(f, var, &mut parts);
     let progs: Vec<(Program, Kind)> = parts.iter().filter_map(|(g, kind)| Program::compile_with(g, &[var], params).ok().map(|p| (p, *kind))).collect();
-    search(&progs, a, b, SAMPLES, &|p: &Program, xs: &[f64]| xs.iter().map(|&t| value(p, t)).collect(), &value, false)
+    search(&progs, a, b, SAMPLES, &|p: &Program, xs: &[f64]| xs.iter().map(|&t| value(p, t)).collect(), &value, false, MAX_POINTS)
+}
+
+/// [`find`] が捨てた、多すぎる飛ぶ・折れる所（[`MAX_JUMPS`] 個まで）。発散しうる点があるか、それより多ければ None
+pub fn find_jumps(f: &Expr, var: &str, params: &Params, a: f64, b: f64) -> Option<Vec<f64>> {
+    let mut parts = Vec::new();
+    collect(f, var, &mut parts);
+    if parts.iter().any(|(_, kind)| *kind == Kind::Singular) {
+        return None;
+    }
+    let progs: Vec<(Program, Kind)> = parts.iter().map(|(g, kind)| Program::compile_with(g, &[var], params).ok().map(|p| (p, *kind))).collect::<Option<_>>()?;
+    let found = search(&progs, a, b, SAMPLES, &|p: &Program, xs: &[f64]| xs.iter().map(|&t| value(p, t)).collect(), &value, false, MAX_JUMPS);
+    (!found.dropped && !found.too_many_singular).then_some(found.points)
 }
 
 /// 累次積分のいちばん内側の積分の、外側の変数で動く区間を分ける点（#356。$\int_0^1\int_0^1 |x - y|^{-1/2}\,dx\,dy$ の $x = y$）。
@@ -816,7 +832,7 @@ impl Moving {
             vals.into_iter().map(as_real).collect()
         };
         let one = |p: &Program, t: f64| batch(p, &[t])[0];
-        search(&self.parts, a, b, MOVING_SAMPLES, &batch, &one, fine)
+        search(&self.parts, a, b, MOVING_SAMPLES, &batch, &one, fine, MAX_POINTS)
     }
 
     /// 外側の変数（いちばん内側のすぐ外。それより外の変数は `fixed` に決めた値）が [lo, hi] を動くとき、
@@ -955,9 +971,10 @@ fn search(
     batch: &dyn Fn(&Program, &[f64]) -> Vec<f64>,
     one: &dyn Fn(&Program, f64) -> f64,
     fine: bool,
+    most: usize,
 ) -> Found {
     let (a, b) = (a.min(b), a.max(b));
-    let mut found = Found { points: Vec::new(), too_many_singular: false };
+    let mut found = Found { points: Vec::new(), too_many_singular: false, dropped: false };
     if !(a < b) {
         return found;
     }
@@ -978,15 +995,24 @@ fn search(
             if *kind == Kind::Integer {
                 if y0.floor() != y1.floor() {
                     // 整数をまたぐ所を、二分法で詰める
-                    let (mut lo, mut hi, side) = (x0, x1, y0.floor());
-                    for _ in 0..80 {
-                        let m = 0.5 * (lo + hi);
-                        if m == lo || m == hi {
+                    // 標本の 1 歩で整数を 2 つ以上またぐ（x = 30 の近くの x²）なら、x1 と同じ段に着くまで続ける（1 つ目だけで済ませると、残りの段差を黙って見落とす）
+                    let (mut from, mut side) = (x0, y0.floor());
+                    while side != y1.floor() && target.len() <= most {
+                        let (mut lo, mut hi) = (from, x1);
+                        for _ in 0..80 {
+                            let m = 0.5 * (lo + hi);
+                            if m == lo || m == hi {
+                                break;
+                            }
+                            if value(p, m).floor() == side { lo = m } else { hi = m }
+                        }
+                        target.push(0.5 * (lo + hi));
+                        let next = value(p, hi).floor();
+                        if !next.is_finite() || next == side || hi <= from {
                             break;
                         }
-                        if value(p, m).floor() == side { lo = m } else { hi = m }
+                        (from, side) = (hi, next);
                     }
-                    target.push(0.5 * (lo + hi));
                 }
                 continue;
             }
@@ -1066,7 +1092,8 @@ fn search(
     let mut all = singular.clone();
     all.extend(clean(other));
     let mut all = clean(all);
-    if all.len() > MAX_POINTS {
+    if all.len() > most {
+        found.dropped = true;
         // 飛ぶ・折れる所が多すぎる（floor を長い区間で積分した）: 発散しうる点だけで分ける
         all = singular;
     }
