@@ -5,7 +5,7 @@
 
 use super::super::exprs::{self, div, num};
 use super::super::mass::{Kind, Mass, Measure, Meter, Part, COORDS, LISTED};
-use super::super::sets::{Sets, UNKNOWN};
+use super::super::sets::{Classes, Sets, UNKNOWN};
 use super::super::{set_of, short};
 use super::integral::cut;
 use super::{almost, exactly, put_coords, simple, Ask};
@@ -259,6 +259,8 @@ fn dense(x: &mut Expander, g: &Expr, on: &SetE, f: &Expr, dim: usize) -> Result<
     }
     let sets = Sets::new(x.params);
     let c = sets.line(&on).ok_or_else(|| sets.unknown(&on))?;
+    // 数直線の全体の上の、周期のある関数は、1 周期だけ見る（値は全部出てくる。文書 36 の RG4）
+    let c = Classes { irrational: crate::views::setmath::one_period(c.irrational, &e, "x"), ..c };
     sets.learn(&on);
     let mut best: Option<Mass> = None;
     for s in c.irrational.spans.iter().filter(|s| s.hi > s.lo) {

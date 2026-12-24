@@ -24,7 +24,7 @@ fn square(e: &Expr) -> Expr {
     Expr::Bin(crate::parser::BinOp::Pow, Box::new(e.clone()), Box::new(num(2.0)))
 }
 
-fn length(d: &[Expr]) -> Expr {
+pub(super) fn length(d: &[Expr]) -> Expr {
     let sum = d.iter().map(square).reduce(diff::add).unwrap_or(num(0.0));
     call(Func::Sqrt, vec![sum])
 }
@@ -103,7 +103,7 @@ pub fn to_body(p: &[Expr; 2], b: &Body) -> Expr {
 }
 
 /// 閉じた形の式。読めなければ None、空なら `Some(None)`
-fn closed(p: &[Expr], s: &SetE) -> Option<Option<Expr>> {
+pub(super) fn closed(p: &[Expr], s: &SetE) -> Option<Option<Expr>> {
     match (p, s) {
         (_, SetE::Named(n)) => return closed(p, &crate::expand::set_def(n)?),
         ([x], SetE::Numbers('ℤ')) => return Some(Some(call(Func::Abs, vec![diff::sub(x.clone(), call(Func::Round, vec![x.clone()]))]))),
@@ -208,7 +208,7 @@ pub fn clamped(g: &Expr, var: &str, lo: &Expr, hi: &Expr) -> Option<Expr> {
 pub fn value(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     let [p, Expr::Var(name)] = args else { return Err("距離は d(点, 集合) の形で書いてください".into()) };
     if matches!(p, Expr::Var(n) if super::content(n).is_some()) {
-        return Err("集合どうしの距離は、まだ計算できません（d(点, 集合) の形で書いてください）".into());
+        return super::extent::gap_value(p, &args[1]);
     }
     let set = crate::expand::set_def(name).ok_or_else(|| super::reason(name).unwrap_or_default())?;
     let at = match x.val(p)? {

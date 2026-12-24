@@ -1,6 +1,9 @@
 //! 平面・空間の集合の包含で、格子と境目（[`super::points`]）のほかに調べる点（文書 26 の SN12）:
 //! 左の像 $\{(\cos t, \sin t) \mid 0 \le t \le 2\pi\}$ の点と、両側に書いてある有限集合の点（数の上限は無い）。
-//! 像の点は、名前ごとの範囲を等分して作る標本なので、反例が無いことは証明ではない
+//! 像の点は、名前ごとの範囲を等分して作る標本なので、反例が無いことは証明ではない。
+//!
+//! 像の書き方をそろえるのもここ（文書 36 の RG4）: ∃ で書いた像 `{x ∣ ∃t∈S (x = g(t))}` を `{g(t) ∣ t∈S}` に（[`unfold`]）、
+//! 写像の名前の像 `f[A]` を `{f(t) ∣ t∈A}` に（[`spelled`]）
 
 use crate::eval::{Params, Program};
 use crate::logic::{Lit, Op};
@@ -125,4 +128,174 @@ fn image_points(s: &SetE, params: &Params) -> Option<Vec<Vec<f64>>> {
         out.extend((0..total).filter(|&i| keep[i]).map(|i| made.iter().map(|c| c[i] + 0.0).collect::<Vec<f64>>()));
     }
     Some(out)
+}
+
+// ---------------------------------------------------------------------------
+// 像の書き方をそろえる（文書 36 の RG4）
+// ---------------------------------------------------------------------------
+
+/// ∃ で書いた像を、今までの道が t について解けないときだけ、要素を式で書いた像に直した集合
+pub(crate) fn unfold(s: SetE) -> SetE {
+    let go = |a: Box<SetE>| Box::new(unfold(*a));
+    match s {
+        SetE::Builder { point, cond } => match by_formula(&point, &cond) {
+            Some(image) => settled(SetE::Builder { point, cond }, image),
+            None => SetE::Builder { point, cond },
+        },
+        SetE::Union(a, b) => SetE::Union(go(a), go(b)),
+        SetE::Inter(a, b) => SetE::Inter(go(a), go(b)),
+        SetE::Diff(a, b) => SetE::Diff(go(a), go(b)),
+        SetE::SymDiff(a, b) => SetE::SymDiff(go(a), go(b)),
+        SetE::Product(v) => SetE::Product(v.into_iter().map(unfold).collect()),
+        SetE::Complement(a) => SetE::Complement(go(a)),
+        SetE::Closure(a) => SetE::Closure(go(a)),
+        SetE::Interior(a) => SetE::Interior(go(a)),
+        SetE::Boundary(a) => SetE::Boundary(go(a)),
+        s => s,
+    }
+}
+
+/// 行の集合・所属の中の [`unfold`]
+pub(crate) fn unfold_formula(f: Formula) -> Formula {
+    let all = |v: Vec<Formula>| v.into_iter().map(unfold_formula).collect();
+    match f {
+        Formula::Set(s) => Formula::Set(unfold(s)),
+        Formula::In(p, s) => Formula::In(p, unfold(s)),
+        Formula::Not(a) => Formula::Not(Box::new(unfold_formula(*a))),
+        Formula::And(v) => Formula::And(all(v)),
+        Formula::Or(v) => Formula::Or(all(v)),
+        f => f,
+    }
+}
+
+/// $\{(x,y)\mid\exists t\in S\,(x=f(t)\land y=g(t)\land\varphi)\}$ と同じ集合 $\{(f(t),g(t))\mid t\in S,\ \varphi\}$。
+/// 要素のどの成分にも、ほかの成分を使わない式との等式があるときだけ（残りの条件の成分には、その式を入れる）
+pub(super) fn by_formula(point: &Expr, cond: &Formula) -> Option<SetE> {
+    if !matches!(cond, Formula::Quant { exists: true, .. } | Formula::And(_)) {
+        return None;
+    }
+    let names: Vec<String> = crate::bound::distinct_names(point)?.into_iter().map(String::from).collect();
+    let mut open = Vec::new();
+    crate::relation::conjuncts(cond, &mut open);
+    let mut rest = Vec::new();
+    let mut moving: Vec<String> = Vec::new();
+    // ∃ の頭を外して、束縛した名前の範囲を条件に
+    while let Some(f) = open.pop() {
+        let Formula::Quant { exists: true, var, range, body } = f else {
+            rest.push(f);
+            continue;
+        };
+        if moving.contains(&var) || names.contains(&var) {
+            return None;
+        }
+        // 複素数の像は複素数の集合の道（views/complex_sets.rs）、整数・有理数を動く像は、番号で並べる道（set_image/discrete.rs など）が読む
+        if matches!(range.as_deref(), Some(SetE::Numbers(k)) if *k != 'ℝ') {
+            return None;
+        }
+        rest.push(Formula::In(Expr::Var(var.clone()), range.map_or(SetE::Numbers('ℝ'), |r| *r)));
+        moving.push(var);
+        crate::relation::conjuncts(&body, &mut open);
+    }
+    if moving.is_empty() || crate::logic::has_quantifier(&Formula::And(rest.clone()), &crate::expand::set_def) {
+        return None;
+    }
+    let free = |e: &Expr| !names.iter().any(|n| e.uses_var(n));
+    let mut values: Vec<Option<Expr>> = vec![None; names.len()];
+    rest.reverse();
+    rest.retain(|f| {
+        let Formula::Chain(c) = f else { return true };
+        let ([l, r], [crate::parser::Rel::Eq]) = (c.exprs.as_slice(), c.rels.as_slice()) else { return true };
+        for (a, b) in [(l, r), (r, l)] {
+            // (x, y) = (f(t), g(t)) は成分ごと
+            let pairs: Vec<(&Expr, &Expr)> = match (a, b) {
+                (Expr::Tuple(a), Expr::Tuple(b)) if a.len() == b.len() => a.iter().zip(b).collect(),
+                _ => vec![(a, b)],
+            };
+            let own = |(a, b): &(&Expr, &Expr)| match a {
+                Expr::Var(v) if free(b) => names.iter().position(|n| n == v),
+                _ => None,
+            };
+            let at: Option<Vec<usize>> = pairs.iter().map(own).collect();
+            if let Some(at) = at.filter(|at| at.iter().all(|&k| values[k].is_none())) {
+                at.iter().zip(&pairs).for_each(|(&k, p)| values[k] = Some(p.1.clone()));
+                return false;
+            }
+        }
+        true
+    });
+    let values: Vec<Expr> = values.into_iter().collect::<Option<_>>()?;
+    if !values.iter().any(|e| moving.iter().any(|t| e.uses_var(t))) {
+        return None;
+    }
+    let put = |v: &str| names.iter().position(|n| n == v).map(|k| values[k].clone());
+    let mut parts: Vec<Formula> = rest.iter().map(|f| crate::logic::substitute(f, &put)).collect();
+    let cond = if parts.len() == 1 { parts.swap_remove(0) } else { Formula::And(parts) };
+    Some(SetE::Builder { point: crate::logic::tuple_of(values), cond: Box::new(cond) })
+}
+
+thread_local! {
+    /// 開くかを決めた ∃ の集合と、その答え（名前の集合は、使うたびに引かれるので）。定義の表と表示範囲が同じ間だけ使える
+    static KNOWN: std::cell::RefCell<Known> = std::cell::RefCell::new(Known::default());
+}
+
+#[derive(Default)]
+struct Known {
+    defs: Option<std::rc::Rc<crate::expand::Defs>>,
+    view: [f64; 6],
+    list: Vec<(SetE, SetE)>,
+}
+
+/// ∃ で書いた集合 `written` を、像 `image` に替えるか
+fn settled(written: SetE, image: SetE) -> SetE {
+    let (defs, view) = (crate::expand::current_defs(), crate::expand::view_box());
+    let known = KNOWN.with(|k| {
+        let mut k = k.borrow_mut();
+        if k.view != view || !k.defs.as_ref().is_some_and(|d| std::rc::Rc::ptr_eq(d, &defs)) {
+            *k = Known { defs: Some(defs), view, list: Vec::new() };
+        }
+        k.list.iter().find(|p| p.0 == written).map(|p| p.1.clone())
+    });
+    if let Some(s) = known {
+        return s;
+    }
+    let out = match &written {
+        SetE::Builder { point, cond } if solvable(point, cond) => written.clone(),
+        _ => image,
+    };
+    KNOWN.with(|k| k.borrow_mut().list.push((written, out.clone())));
+    out
+}
+
+/// 今までの道が、∃ を消せるか
+fn solvable(point: &Expr, cond: &Formula) -> bool {
+    let [x0, x1, ..] = crate::expand::view_box();
+    let coords = crate::bound::distinct_names(point).unwrap_or_default().into_iter().map(String::from).collect();
+    let opts = crate::logic::QuantOptions { samples: 16, view: (x0, x1), coords, ranges: Vec::new() };
+    crate::logic::solved(cond, &crate::expand::sliders(), &opts, &crate::expand::set_def)
+}
+
+/// 写像の像 `f[A]` を、要素を式で書いた像 `{f(t) ∣ t∈A}` に（集合の演算の中も。写像でない名前は、そのまま）
+pub(super) fn spelled(s: &SetE, params: &Params) -> SetE {
+    let go = |a: &SetE| Box::new(spelled(a, params));
+    match s {
+        SetE::Image(f, a) => {
+            let a = go(a);
+            match crate::equation::map_image(f, &a, params) {
+                // 値が点の写像 f(t) = (cos t, sin t) は、成分を並べた組に
+                Some(SetE::Builder { point, cond }) => match super::sets::expanded(&point, params) {
+                    Ok(e @ Expr::Tuple(_)) => SetE::Builder { point: e, cond },
+                    _ => SetE::Builder { point, cond },
+                },
+                Some(s) => s,
+                None => SetE::Image(f.clone(), a),
+            }
+        }
+        SetE::Preimage(f, a) => SetE::Preimage(f.clone(), go(a)),
+        SetE::Union(a, b) => SetE::Union(go(a), go(b)),
+        SetE::Inter(a, b) => SetE::Inter(go(a), go(b)),
+        SetE::Diff(a, b) => SetE::Diff(go(a), go(b)),
+        SetE::SymDiff(a, b) => SetE::SymDiff(go(a), go(b)),
+        SetE::Complement(a) => SetE::Complement(go(a)),
+        s => s.clone(),
+    }
 }

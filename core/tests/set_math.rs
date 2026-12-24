@@ -332,7 +332,8 @@ fn distance_values() {
     }
     assert!(s.read("d((3,4),D)").is_ok());
     refuses(&s, "d(3,D)", "成分の数");
-    refuses(&s, "d(D,L)", "集合どうし");
+    // 集合どうしの距離（文書 36 の RG4）: 円板と、原点から右へ出る線分は重なる
+    says(&s, "d(D,L)", "共通の点");
 }
 
 #[test]

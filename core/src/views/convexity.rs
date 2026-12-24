@@ -192,6 +192,38 @@ fn narrowest(s: &Shape) -> (f64, f64, bool) {
     (best.0, best.1, false)
 }
 
+/// いちばん広い幅と、その両側の支持線に触れる点（凸包の幅の最大は、直径に等しい）。限りなく伸びるなら `None`
+pub(super) fn widest(s: &Shape) -> Option<(f64, [P; 2])> {
+    let at = |t: f64| Some((touch_at(s, unit(t))?, touch_at(s, unit(t + 0.5 * TURN))?));
+    let wide = |t: f64| at(t).map(|(a, b)| a.h + b.h);
+    const STEPS: usize = 720;
+    let step = 0.5 * TURN / STEPS as f64;
+    let all: Vec<f64> = (0..STEPS).map(|k| wide(step * k as f64)).collect::<Option<_>>()?;
+    let top = all.iter().copied().fold(0.0, f64::max);
+    // 山が 2 つ以上あるかもしれないので、まわりより広い向きのうち、いちばん広いものに近い向きを全部詰める
+    let peaks = (0..STEPS).filter(|&k| all[k] >= all[(k + STEPS - 1) % STEPS] && all[k] >= all[(k + 1) % STEPS] && all[k] >= top * (1.0 - 1e-3));
+    let mut best: Option<(f64, f64)> = None;
+    for k in peaks.take(16) {
+        let (mut a, mut b) = (step * (k as f64 - 1.0), step * (k as f64 + 1.0));
+        for _ in 0..80 {
+            let (p, q) = (a + (b - a) / 3.0, b - (b - a) / 3.0);
+            if wide(p)? >= wide(q)? { b = q } else { a = p }
+        }
+        for t in [step * k as f64, 0.5 * (a + b)] {
+            let w = wide(t)?;
+            if best.is_none_or(|b| w > b.0 + 1e-13 * w) {
+                best = Some((w, t));
+            }
+        }
+    }
+    let (w, t) = best?;
+    let (a, b) = at(t)?;
+    // 辺で触れるときは、いちばん離れた端どうし
+    let far = |p: P, q: P| (p[0] - q[0]).hypot(p[1] - q[1]);
+    let ends = b.ends.iter().flat_map(|p| a.ends.iter().map(|q| [*p, *q])).max_by(|x, y| far(x[0], x[1]).total_cmp(&far(y[0], y[1])))?;
+    Some((w.max(far(ends[0], ends[1])), ends))
+}
+
 /// 集合 `polar(A)`（`setmath` の計算から）
 pub(super) fn polar(set: &SetE) -> Result<SetE, String> {
     match crate::logic::arity(set, &crate::expand::set_def)? {

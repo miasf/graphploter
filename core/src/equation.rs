@@ -2812,7 +2812,7 @@ fn open_derived(f: &crate::parser::Formula, params: &Params) -> Result<crate::pa
 }
 
 /// 写像 f（関数か、値に解ける関係）の像 f[A] の像集合 {f(t) ∣ t ∈ A}（入力は t・(u, v)・(t, u, v)。文書 13 の RL4）。写像でなければ None
-fn map_image(f: &str, a: &crate::parser::SetE, params: &Params) -> Option<crate::parser::SetE> {
+pub(crate) fn map_image(f: &str, a: &crate::parser::SetE, params: &Params) -> Option<crate::parser::SetE> {
     use crate::parser::{Formula, SetE};
     let k = crate::logic::arity(a, &crate::expand::set_def).ok()?;
     let inputs = match crate::expand::function_sides(f) {

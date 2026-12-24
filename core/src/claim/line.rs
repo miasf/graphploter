@@ -282,9 +282,14 @@ impl Reader<'_> {
         out
     }
 
-    /// 像 {f(t) ∣ 条件}（名前 1 つ）。t の範囲を解いてから写す
+    /// 像 {f(t) ∣ 条件}（名前 1 つ。∃ で書いた像も。文書 36 の RG4）。t の範囲を解いてから写す
     fn image(&self, s: &SetE) -> Option<Line> {
         let SetE::Builder { point, cond } = s else { return None };
+        let opened = super::images::by_formula(point, cond);
+        let (point, cond) = match &opened {
+            Some(SetE::Builder { point, cond }) => (point, cond),
+            _ => (point, cond),
+        };
         if matches!(point, Expr::Tuple(_)) {
             return None;
         }

@@ -42,6 +42,7 @@ mod curve;
 mod draw;
 mod ends;
 mod exprs;
+mod jordan;
 #[path = "lebesgue.rs"]
 pub(crate) mod lebesgue;
 mod mass;
@@ -332,6 +333,10 @@ pub(crate) fn exact_form(op: &str, args: &[Expr], params: &Params) -> Option<Res
     let own = matches!(op, "measure" | "outermeasure" | "innermeasure" | "outercontent" | "innercontent" | "length" | "area" | "volume" | "size");
     let defs = crate::expand::current_defs();
     let mut x = Expander::new(&defs, params);
+    // 集合の直径・距離（文書 36 の RG4）
+    if let Some(e) = super::setmath::extent::exact_form(&mut x, op, args) {
+        return Some(e);
+    }
     if !own {
         return lebesgue::exact_form(&mut x, op, args).map(ready);
     }
@@ -411,6 +416,11 @@ pub(crate) fn pushforward(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
 
 /// 制限 $\mu|_A$
 pub(crate) fn restrict(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
+    Err(NOT_A_NUMBER.into())
+}
+
+/// 全変動・正の部分・負の部分の測度 $\lvert\nu\rvert$・$\nu^\pm$
+pub(crate) fn jordan(_: &mut Expander, _: &[Expr]) -> Result<Val, String> {
     Err(NOT_A_NUMBER.into())
 }
 
@@ -657,6 +667,11 @@ pub(crate) fn claimed_set(claims: &super::Claims, name: &str, params: &Params) -
 /// 終わりの無い ⋃・⋂・上極限・下極限を、区間の和に直したもの（直せなければ None）
 pub(crate) fn open_endless(s: &SetE, params: &Params) -> Option<SetE> {
     tail::open(s, params)
+}
+
+/// 数の式の文（計算エンジンの文。直せなければ None）
+pub(crate) fn expr_text(e: &Expr) -> Option<String> {
+    exprs::text(e, &crate::expand::sliders())
 }
 
 /// 集合の文（説明・誤りに出す）

@@ -270,6 +270,10 @@ fn sure_set(text: &str) -> bool {
 /// 文が、集合の集合か（集合の位置の文の形から）
 fn is_family(text: &str) -> bool {
     let t = bare(text);
+    // 有限集合の商 A/R（quotient/finite.rs）
+    if super::quotient::finite::is_quotient(t) {
+        return true;
+    }
     let ops = split(t, |c| OPERATIONS.contains(&c));
     if ops.len() > 1 {
         return ops.iter().any(|o| is_family(o));
@@ -303,7 +307,7 @@ fn is_family(text: &str) -> bool {
 
 /// 全部の行・式で呼ばれるので、字の並びだけで早く返す: 集合の集合が出てくるかもしれない文か
 fn maybe(text: &str) -> bool {
-    text.contains("_P}") || text.contains("@cupof") || text.contains("@capof") || text.contains("{wp}") || text.contains(['∅', '⦃']) || crate::expand::current_defs().views.iter().any(|c| c.label == LABEL) || text.contains(|c: char| c.is_ascii_digit()) && digits::on() || made(text)
+    text.contains("_P}") || text.contains(super::quotient::FINITE) || text.contains("@cupof") || text.contains("@capof") || text.contains("{wp}") || text.contains(['∅', '⦃']) || crate::expand::current_defs().views.iter().any(|c| c.label == LABEL) || text.contains(|c: char| c.is_ascii_digit()) && digits::on() || made(text)
 }
 
 /// 集合の集合を返す自作の定義を呼んでいるかもしれない文か（`p(1,2)=p(2,1)`）
@@ -391,6 +395,11 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     if !maybe(text) {
         return Ok(Shaped::No);
     }
+    // 有限集合の商だけの行 A/R・Q=A/R の図は、quotient/finite.rs が描く
+    let whole = |t: &str| super::quotient::finite::is_quotient(t);
+    if whole(text) || definition(text).is_some_and(|d| whole(d.1)) {
+        return Ok(Shaped::No);
+    }
     PARTIAL.with(|p| p.set(false));
     let defs = crate::expand::current_defs();
     if let Some(t) = defs.views.iter().filter(|c| c.label == LABEL && c.line == text).find_map(|c| c.data.clone()?.downcast::<numerals::Tower>().ok()) {
@@ -462,7 +471,7 @@ fn logical(row: &Row, text: &str) -> Result<Shaped, String> {
 
 /// 定義の行 `F=⦃∅,⦃0⦄⦄`・`Q={cal_P}(A)`・段の行 `v_(n+1)=v_(n)∪⦃v_(n)⦄`
 pub fn claim(line: &str, known: &Known) -> Option<Claim> {
-    if !line.contains(['∅', '⦃', '⊆']) && !line.contains("_(") && !line.contains("pof") && !line.contains("_P}") && !line.contains("{wp}") && known.claims.is_empty() {
+    if !line.contains(['∅', '⦃', '⊆']) && !line.contains(super::quotient::FINITE) && !line.contains("_(") && !line.contains("pof") && !line.contains("_P}") && !line.contains("{wp}") && known.claims.is_empty() {
         return None;
     }
     let found = known.claims.iter().filter(|c| c.label == LABEL).map(|c| c.name().to_string()).collect::<Vec<_>>();
