@@ -6,7 +6,7 @@
 //!   「反例を探した（n 組）」とだけ言う。演算が台の外に出る組・値の決まらない組は「閉じていない」と言い、法則の反例にはしない
 //! - 短い書き方（$e_G$・$\operatorname{ord}_G(a)$・$a\star_GH$・$B_X(c,r)$）は [`short`]。隠れたふつうの定義に直すので、定義の行で
 //!   書いたものと同じ道で計算する
-//! - 図は [`draw`]。⚙ の値: `draw`（`table`・`times`・`graph`・`order`）・`gens`（生成元。「1, 3」）
+//! - 図は [`draw`]。⚙ の値: `draw`（`table`・`plus`・`times`・`graph`・`order`・`none`）・`gens`（生成元。「1, 3」）
 //! - 「群である」などの名前は、文の中では使えない。$\operatorname{Gr}(G):\Leftrightarrow\dots$ の定義の行を書く（定義の棚）
 
 use std::collections::BTreeMap;
@@ -115,6 +115,9 @@ fn is_ring(s: &Source, o: &Opened) -> bool {
 pub(crate) fn scene(row: &Row, k: &str) -> Result<Option<Scene>, String> {
     let source = crate::algebra::world().source(k)?;
     let s = &*source;
+    // ⚙「図」の「描かない」: 法則の答えだけ
+    let quiet = Row { draw: row.draw && row.settings.text("draw") != Some("none"), ..*row };
+    let row = if s.shape == Shape::Algebra { row } else { &quiet };
     let shown = crate::generic::shown(k);
     let name = pretty_name(shown);
     let made = match s.shape {
@@ -123,7 +126,7 @@ pub(crate) fn scene(row: &Row, k: &str) -> Result<Option<Scene>, String> {
                 return Ok(None);
             }
             match open_table(k, row.params) {
-                Ok(Some(o)) if is_ring(s, &o) => ring(row, k, s, &name, o)?,
+                Ok(Some(o)) if is_ring(s, &o) => ring(&quiet, k, s, &name, o)?,
                 _ => return Ok(None),
             }
         }

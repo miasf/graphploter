@@ -22,7 +22,7 @@ export const SAMPLES: ViewSamples = {
       items: [
         knob('n', 6, 2, 12, 1),
         { latex: String.raw`G=\left(\mathbb{Z}/n\mathbb{Z},\times\right)` },
-        { latex: String.raw`F=\left(\mathbb{Z}/n\mathbb{Z},+,\times\right)`, options: { visible: false } },
+        { latex: String.raw`F=\left(\mathbb{Z}/n\mathbb{Z},+,\times\right)`, options: { view: { draw: 'none' } } },
       ],
     },
     {
@@ -32,7 +32,7 @@ export const SAMPLES: ViewSamples = {
       items: [
         { latex: String.raw`\left(a,s\right)\star\left(b,t\right)=\left(\operatorname{mod}\left(a+\left(-1\right)^sb,4\right),\operatorname{mod}\left(s+t,2\right)\right)`, options: { visible: false } },
         { latex: String.raw`D=\left(\left\{0,1,2,3\right\}\times\left\{0,1\right\},\star\right)`, options: { view: { draw: 'graph', gens: '(1,0),(0,1)' } } },
-        { latex: String.raw`A=\left(D,\left\{0,1,2,3\right\},\left(\left(a,s\right),k\right)\mapsto\operatorname{mod}\left(a+\left(-1\right)^sk,4\right)\right)`, options: { visible: false } },
+        { latex: String.raw`A=\left(D,\left\{0,1,2,3\right\},\left(\left(a,s\right),k\right)\mapsto\operatorname{mod}\left(a+\left(-1\right)^sk,4\right)\right)`, options: { view: { draw: 'none' } } },
         { latex: String.raw`D/\left\{\left(0,0\right),\left(0,1\right)\right\}`, options: { visible: false } },
       ],
     },
@@ -47,7 +47,7 @@ export const SAMPLES: ViewSamples = {
         knob('b', 1, -3, 3, 0.5),
         knob('r', 2.5, 0.5, 4, 0.1),
         { latex: String.raw`d\left(p,q\right)=\begin{cases}\left|p_2-q_2\right|&p_1=q_1\\\left|p_2\right|+\left|p_1-q_1\right|+\left|q_2\right|&p_1\ne q_1\end{cases}`, options: { visible: false } },
-        { latex: String.raw`X=\left(\mathbb{R}^2,d\right)`, options: { visible: false } },
+        { latex: String.raw`X=\left(\mathbb{R}^2,d\right)` },
         { latex: String.raw`B_X\left(\left(a,b\right),r\right)`, options: { color: BLUE } },
         { latex: String.raw`\left(a,b+rt\right)`, options: { color: RED, ranges: { t: ['-1', '1'] } } },
         { latex: String.raw`\left(a,b\right)`, options: { color: RED } },

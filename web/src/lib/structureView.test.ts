@@ -1,5 +1,6 @@
 // 構造の行（文書 31 の LF6）: LaTeX → 計算エンジンの文（core/tests/structures.rs の式）と、⚙ の見分け。実行: npm test
 import { latexToSetText, latexToText } from './latex.ts'
+import { readsAsPair } from './views/lineMark.ts'
 import { structureKind } from './views/structureKind.ts'
 import { viewDefinitionName } from './views/viewNames.ts'
 
@@ -62,6 +63,9 @@ for (const bad of [raw`\langle a\rangle`]) {
 for (const [latex, name] of [[raw`G=(\mathbb Z/6\mathbb Z,+)`, 'G'], [raw`X=(\mathbb R^2,d)`, 'X'], [raw`P=(\{1,2\},\sim)`, 'P'], [raw`T=(\{1\},O)`, 'T']]) {
   same(`${latex} の名前`, viewDefinitionName(latexToText(latex)), name)
 }
+// 「点｜区間」の選択は出さない（数の組でない）
+for (const latex of [raw`G=(\mathbb Z/n\mathbb Z,\times)`, raw`X=(\mathbb R^2,d)`]) same(`${latex} の選択`, readsAsPair(latex), false)
+same('A=(0,1) の選択', readsAsPair('A=(0,1)'), true)
 // ⚙
 for (const [kind, want] of [
   ['可換群 G（元 6 個）', 'operation'], ['構造 G（元は無限個）', 'operation'], ['体 F（元 5 個、演算 2 つ）', 'ring'], ['構造 R（元 3 個、演算 2 つ）', 'ring'],

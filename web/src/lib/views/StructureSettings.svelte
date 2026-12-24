@@ -2,19 +2,21 @@
   // 構造の行 G=(ℤ/6ℤ,+)・P=(D,∼)・X=(D,d)・A=(G,X,·) の ⚙ の項目（文書 31 の LF6）: 図の種類と、矢印の図の生成元。
   // 欄は、図の種類を切り替えても増えたり減ったりしない（押した欄が動かない）。値は item.view の draw・gens（読む側は core/src/structure/draw.rs）
   import type { ViewPanelProps } from './panels'
-  import { structureKind } from './structureKind'
+  import { structureKind, type StructureKind } from './structureKind'
 
   let { item, onView }: ViewPanelProps = $props()
 
   const kind = $derived(structureKind(item.kind ?? ''))
   /** 図の種類（値, 名前） */
-  const pictures = $derived<[string, string][]>(
-    kind === 'operation' ? [['', '演算の表'], ['graph', '矢印の図（▶ で道をたどる）']]
-    : kind === 'ring' ? [['', '壊れた法則の表（なければ和）'], ['plus', '和の表'], ['times', '積の表'], ['graph', '和の矢印の図']]
-    : kind === 'relation' ? [['', '自動（順序なら段の図）'], ['graph', '矢印の図'], ['table', '表']]
-    : kind === 'distance' ? [['', '点と距離（平面の点のとき）'], ['table', '距離の表']]
-    : [],
-  )
+  const PICTURES: Record<StructureKind, [string, string][]> = {
+    operation: [['', '演算の表'], ['graph', '矢印の図（▶ で道をたどる）']],
+    ring: [['', '壊れた法則の表（なければ和）'], ['plus', '和の表'], ['times', '積の表'], ['graph', '和の矢印の図']],
+    relation: [['', '自動（順序なら段の図）'], ['graph', '矢印の図'], ['table', '表']],
+    distance: [['', '点と距離（平面の点のとき）'], ['table', '距離の表']],
+    family: [['', '点と囲み']],
+    action: [['', '矢印の図']],
+  }
+  const pictures = $derived<[string, string][]>(kind ? [...PICTURES[kind], ['none', '描かない（法則の答えだけ）']] : [])
   /** 生成元の欄 */
   const gens = $derived(kind === 'operation' || kind === 'ring' ? '生成元' : kind === 'action' ? '動かす元' : '')
 </script>

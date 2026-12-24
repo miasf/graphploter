@@ -546,6 +546,8 @@ pub(crate) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Result
         }
         *r = plain(r);
         if let Some((k, h)) = world.quotient(r) {
+            // 保存した行では、波括弧が丸括弧で届く
+            let h = &read::set_text(h);
             if let Some(a) = Reader::new(h, &world).and_then(|x| x.whole().ok()) {
                 own.push(k.clone());
                 let text = match h.split_once("gen").map(|x| x.1).and_then(|t| t.rsplit_once('(')) {

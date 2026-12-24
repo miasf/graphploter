@@ -203,7 +203,7 @@ pub(super) fn parens(t: &str) -> Option<&str> {
 
 /// 集合の文にそろえる: `(⦃0,1⦄)` の外の括弧を外し、1 つだけの波括弧（画面では小数部分と同じ字）`@fracpart(1)` と、保存した行の
 /// `(0,1/2,1)` を `⦃…⦄` に
-pub(super) fn set_text(t: &str) -> String {
+pub(crate) fn set_text(t: &str) -> String {
     let t = t.trim();
     if let Some(inner) = t.strip_prefix("@fracpart").map(str::trim).and_then(parens) {
         return format!("⦃{inner}⦄");

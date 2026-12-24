@@ -238,6 +238,9 @@ fn cosets() {
     let s = k(&format!("{SQUARE} ; D/⦃(0,0),(2,0)⦄"));
     assert!(s.kind.contains("（4 個") && s.notes[1].contains("正規部分群"), "{:#?}", s.notes);
     assert!(k(&format!("{Z6} ; G/{{gen_G}}(2)")).kind.starts_with("剰余類 G/⟨2⟩（2 個"));
+    // 保存した行では、波括弧が丸括弧で届く
+    assert!(k(&format!("{SQUARE} ; D/((0,0),(2,0))")).kind.contains("（4 個"));
+    assert!(k(&format!("{Z6} ; G/(0,3)")).kind.contains("（3 個"));
     error(&format!("{Z6} ; G/⦃0,2⦄"), "2 + 2 = 4 が入っていません");
     error(&format!("{Z6} ; G/⦃1⦄"), "部分群ではありません");
     error("G=(ℤ/6ℤ,×) ; G/⦃1,5⦄", "群のときに使えます");
@@ -388,6 +391,9 @@ fn pictures() {
     // 四角形: 回転の輪が 2 つ
     let s = scene(&format!(":draw=graph ; {SQUARE}"));
     assert_eq!((s.arrows.len(), s.labels.len()), (8, 8));
+    // 描かない: 法則の答えだけ
+    let s = scene(":draw=none ; G=(ℤ/6ℤ,×)");
+    assert!(s.cells.is_none() && s.lines.is_empty() && s.notes.iter().any(|n| n.starts_with("× 逆元")));
     // 関係: 足りない矢印は破線、光る矢印は 2 本
     let s = scene("a∼b⇔abs(a-b)<=1 ; P=(⦃1,2,3⦄,∼)");
     assert_eq!((warn(&s), s.arrows.iter().filter(|a| a.role == Role::Warn).count()), (1, 2));
