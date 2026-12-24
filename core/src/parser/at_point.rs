@@ -1,0 +1,248 @@
+//! 微分の後ろの、点での値: $\nabla f(1,2)$・$\partial_xf(1,2)$・$\frac{d}{dx}g(2)$・$(\nabla f)(1,2)$。
+//!
+//! 書いたとおりに「点を入れてから微分」すると、定数の微分でいつも 0 になる。引数に微分する文字が無ければ、教科書では
+//! 「微分してから点を入れた値」の書き方なので、点での値の節 `@at(微分 f(x,y), x, 1, y, 2)` に直す（$\left.\nabla f\right|_{x=1,y=2}$ と同じ節なので、
+//! 描く道も厳密値の道もそのまま読める）。$\frac{d}{dx}g(2x)$・$\nabla f(x,2y)$ のように文字が入る形は、合成した式の微分のまま。
+//!
+//! - 引数と文字の対応は、定義の仮引数（`f(r,s)=…` の $\partial_rf(1,2)$）。分からなければ x, y, z か u, v, w の順
+//! - $\frac{\partial}{\partial x}\bigl(f(x)+g(y)\bigr)$ の $g(y)$ は、ほかの変数だけの式なので 0 のまま
+//! - 本体に、仮引数でない微分の文字が残る定義（$g(x)=x+t$ の $\frac{d}{dt}g(2)=1$）は、書いたとおりの微分
+
+use super::*;
+use crate::expand::Def;
+
+/// 座標・媒介変数の文字（同じ名前のスライダーがあれば数）
+const MOVING: [&str; 11] = ["x", "y", "z", "w", "t", "u", "v", "r", "theta", "phi", "rho"];
+const XYZ: [&str; 3] = ["x", "y", "z"];
+
+/// 微分の節か（中身は [`body_of`]）
+fn is_derivative(op: &str) -> bool {
+    matches!(op, "diff" | "grad" | "div" | "rot" | "curl" | "lap" | "pdiff" | "ddir")
+}
+
+/// 微分の節の中身
+fn body_of(e: &Expr) -> Option<&Expr> {
+    match e {
+        Expr::Binder { op, body, .. } if op == "diff" => Some(body),
+        Expr::Op { op, args } if is_derivative(op) => args.last(),
+        _ => None,
+    }
+}
+
+/// 微分の節の中身を取り替える
+fn with_body(e: &Expr, new: Expr) -> Expr {
+    match e {
+        Expr::Binder { op, var, args, .. } => Expr::Binder { op: op.clone(), var: var.clone(), args: args.clone(), body: Box::new(new) },
+        Expr::Op { op, args } => {
+            let mut args = args.clone();
+            if let Some(last) = args.last_mut() {
+                *last = new;
+            }
+            Expr::Op { op: op.clone(), args }
+        }
+        _ => new,
+    }
+}
+
+/// 微分する文字。∇ の仲間・D_k・D_u は座標 x, y, z
+fn variables(e: &Expr) -> Vec<&str> {
+    match e {
+        Expr::Binder { var, .. } => vec![var],
+        _ => XYZ.to_vec(),
+    }
+}
+
+fn uses_any(e: &Expr, names: &[&str]) -> bool {
+    names.iter().any(|n| e.uses_var(n))
+}
+
+fn point_value(of: Expr, letters: &[String], point: &[Expr]) -> Expr {
+    let pairs = letters.iter().zip(point).flat_map(|(l, p)| [Expr::Var(l.clone()), p.clone()]);
+    Expr::Op { op: "at".into(), args: std::iter::once(of).chain(pairs).collect() }
+}
+
+/// 関数 `name` の、点の成分の並び。点の名前 1 つ（$\nabla f(P)$）は、成分 $P_1, P_2$ に分ける
+fn point_of(name: &str, args: &[Expr]) -> Vec<Expr> {
+    if let [one] = args {
+        let defs = crate::expand::current_defs();
+        let arity = match defs.get(name) {
+            Some(Def::Function { args, .. }) => args.len(),
+            _ => 1,
+        };
+        match one {
+            Expr::Tuple(items) if items.len() == arity => return items.clone(),
+            Expr::Var(p) if arity > 1 && matches!(defs.get(p), Some(Def::Value(_))) => {
+                return (1..=arity).map(|k| Expr::Index { name: p.clone(), index: Box::new(Expr::Num(k as f64)) }).collect();
+            }
+            _ => {}
+        }
+    }
+    args.to_vec()
+}
+
+/// 関数 `name` の引数 n 個に当てる文字。微分する文字 `vars` がどの引数か決まらなければ None
+fn letters_for(name: &str, n: usize, node: &Expr) -> Option<Vec<String>> {
+    if n == 0 || n > 3 {
+        return None;
+    }
+    let owned = |l: &[&str]| l[..n].iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let defs = crate::expand::current_defs();
+    let def = match defs.get(name) {
+        Some(Def::Function { args, body }) => Some((args, body)),
+        _ => None,
+    };
+    if def.is_some_and(|(args, _)| args.len() != n) {
+        return None;
+    }
+    let Expr::Binder { var, .. } = node else { return Some(owned(&XYZ)) };
+    match def {
+        Some((args, _)) if args.contains(var) => return Some(args.clone()),
+        Some((_, body)) if body.uses_var(var) => return None,
+        _ => {}
+    }
+    if n == 1 {
+        return Some(vec![var.clone()]);
+    }
+    [XYZ, ["u", "v", "w"]].iter().find(|l| l[..n].contains(&var.as_str())).map(|l| owned(l))
+}
+
+/// 点での値にした因子
+struct Found {
+    /// その因子を入れた積の全体
+    whole: Expr,
+    /// 式に置く形（[`shown`]）と、`@at` の節
+    shown: Expr,
+    at: Expr,
+    /// もとの呼び出し（外側の微分から見たときは None）
+    call: Option<Expr>,
+}
+
+/// 式に置く形。2 変数の関数の勾配の値 $\nabla f(1,2)$ は、成分 2 つの組 $(f_x,f_y)$ にする（座標の場 $\nabla f$ は 3 成分で、点の値だけでは $(4,5,0)$ になる）
+fn shown(at: &Expr) -> Expr {
+    let Expr::Op { args, .. } = at else { return at.clone() };
+    match &args[0] {
+        Expr::Op { op, args: inner } if op == "grad" && args.len() == 5 && !args[1..].iter().skip(1).step_by(2).any(|p| uses_any(p, &XYZ)) => {
+            let part = |k: usize| {
+                let d = Expr::Binder { op: "diff".into(), var: XYZ[k].into(), args: Vec::new(), body: Box::new(inner[0].clone()) };
+                Expr::Op { op: "at".into(), args: std::iter::once(d).chain(args[1..].iter().cloned()).collect() }
+            };
+            Expr::Tuple(vec![part(0), part(1)])
+        }
+        _ => at.clone(),
+    }
+}
+
+impl Parser<'_> {
+    /// `(f)(1,2)` の名前だけの括弧を外す（$\operatorname{div}(F)(1,2)$）
+    pub(super) fn open_function_name(&mut self) {
+        let at = |k: usize| self.toks.get(self.i + k).map(|t| &t.tok);
+        if let (Some(Tok::LParen), Some(Tok::Var(f)), Some(Tok::RParen), Some(Tok::LParen)) = (at(0), at(1), at(2), at(3)) {
+            // 束縛の作用域は字句の番号で持っているので、あるときは字句を動かさない
+            if self.bound.is_empty() && self.names.contains(f) && !crate::expand::is_factor_name(f) {
+                self.toks.remove(self.i + 2);
+                self.toks.remove(self.i);
+            }
+        }
+    }
+
+    /// 微分の節 `node` を読んだ後: 中身の積の因子に、数の点での呼び出しがあれば、その因子を点での値にする
+    pub(super) fn derivative(&mut self, node: Expr) -> Expr {
+        let Some(body) = body_of(&node) else { return node };
+        let Some(found) = self.at_factor(&node, body) else { return node };
+        if let (Expr::Binder { var, .. }, Some(Expr::Apply { name, args, .. })) = (&node, &found.call) {
+            let point = args.iter().map(|a| crate::ellipsis::tex_of(a).trim().to_string()).collect::<Vec<_>>().join(",");
+            let (f, v, d) = (crate::ellipsis::tex_of(&Expr::Var(name.clone())), crate::ellipsis::tex_of(&Expr::Var(var.clone())), if args.len() == 1 { "d" } else { r"\partial" });
+            let (f, v) = (f.trim(), v.trim());
+            crate::ellipsis::record_note(format!(r"\frac{{{d}}}{{{d} {v}}}{f}\left({point}\right)\ \text{{を、微分してから}}\ {point}\ \text{{を入れた値と読みました}}"));
+        }
+        self.values_at.push((found.shown, found.at));
+        found.whole
+    }
+
+    /// 因子を 1 つ点での値にした積
+    fn at_factor(&self, node: &Expr, body: &Expr) -> Option<Found> {
+        match body {
+            Expr::Bin(op @ (BinOp::Mul | BinOp::Div), a, b) => {
+                let vars = variables(node);
+                if !uses_any(b, &vars) {
+                    if let Some(f) = self.at_factor(node, a) {
+                        return Some(Found { whole: Expr::Bin(*op, Box::new(f.whole), b.clone()), ..f });
+                    }
+                }
+                if *op == BinOp::Mul && !uses_any(a, &vars) {
+                    let f = self.at_factor(node, b)?;
+                    return Some(Found { whole: Expr::Bin(*op, a.clone(), Box::new(f.whole)), ..f });
+                }
+                None
+            }
+            Expr::Neg(a) => self.at_factor(node, a).map(|f| Found { whole: Expr::Neg(Box::new(f.whole)), ..f }),
+            Expr::Apply { name, primes, args } => {
+                let point = point_of(name, args);
+                let letters = letters_for(name, point.len(), node)?;
+                let moving = |a: &Expr| MOVING.iter().any(|m| a.uses_var(m) && !crate::expand::is_slider(m));
+                if point.iter().any(|a| uses_any(a, &variables(node))) || (letters.len() == 1 && matches!(node, Expr::Binder { .. }) && moving(&point[0])) {
+                    return None;
+                }
+                let call = Expr::Apply { name: name.clone(), primes: *primes, args: letters.iter().cloned().map(Expr::Var).collect() };
+                let at = point_value(with_body(node, call), &letters, &point);
+                let shown = shown(&at);
+                Some(Found { whole: shown.clone(), shown, at, call: Some(body.clone()) })
+            }
+            // ∂_x∂_y f(1, 2): 内側の微分がもう点での値になっている。点は、全部微分した後に入れる
+            _ => {
+                let (_, at) = self.values_at.iter().find(|(shown, _)| shown == body)?;
+                let Expr::Op { op, args } = at else { return None };
+                if matches!(node, Expr::Binder { var, .. } if !args[1..].iter().step_by(2).any(|l| *l == Expr::Var(var.clone()))) {
+                    return None;
+                }
+                let mut args = args.clone();
+                args[0] = with_body(node, args[0].clone());
+                let at = Expr::Op { op: op.clone(), args };
+                let shown = shown(&at);
+                Some(Found { whole: shown.clone(), shown, at, call: None })
+            }
+        }
+    }
+
+    /// 括弧に入れた導関数の後ろの点 $(\nabla f)(1,2)$・$(\partial_xf)(1,2)$（`e` は括弧の中身。次の字句は `(`）。
+    /// 中身が関数の名前だけの微分でなければ None で、何も読まない（今までどおり積）
+    pub(super) fn derivative_then_point(&mut self, e: &Expr) -> Result<Option<Expr>, ParseError> {
+        let mut chain = vec![e];
+        while let Some(inner) = body_of(chain[chain.len() - 1]) {
+            chain.push(inner);
+        }
+        let Some((end, nodes)) = chain.split_last() else { return Ok(None) };
+        // (∇f(x, y))(1, 2) の f(x, y) も、名前だけの f と同じ
+        let name = match end {
+            Expr::Var(name) => name,
+            Expr::Apply { name, primes: 0, args } if args.iter().enumerate().all(|(k, a)| matches!(a, Expr::Var(_)) && !args[..k].contains(a)) => name,
+            _ => return Ok(None),
+        };
+        if nodes.is_empty() || !self.names.contains(name) || crate::expand::is_factor_name(name) {
+            return Ok(None);
+        }
+        let start = self.i;
+        self.next();
+        let args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
+        let point = point_of(name, &args);
+        // 微分する文字が全部そろう当て方
+        let letters = nodes.iter().filter_map(|n| letters_for(name, point.len(), n)).find(|l| {
+            nodes.iter().all(|n| match n {
+                Expr::Binder { var, .. } => l.contains(var),
+                _ => true,
+            })
+        });
+        let Some(letters) = letters else {
+            self.i = start;
+            return Ok(None);
+        };
+        let mut d = Expr::Apply { name: name.clone(), primes: 0, args: letters.iter().cloned().map(Expr::Var).collect() };
+        for n in nodes.iter().rev() {
+            d = with_body(n, d);
+        }
+        let at = point_value(d, &letters, &point);
+        let value = shown(&at);
+        self.values_at.push((value.clone(), at));
+        Ok(Some(value))
+    }
+}
