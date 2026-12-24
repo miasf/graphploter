@@ -25,6 +25,14 @@ for (const [latex, saved, typed] of [
   [R`\{\frac12,\frac32,\frac52,\dots\}`, '⦃((1)/(2)),((3)/(2)),((5)/(2)),…⦄'],
   [R`7\in\{1,2,3,\dots\}`, '7∈⦃1,2,3,…⦄'],
   [R`\forall n\in\{0,1,2,\dots\},\ n\ge0`, '@forall(n∈⦃0,1,2,…⦄)n>=0'],
+  // 関係の記号 ≈・≅・≃ と、下付きの類
+  [R`(a,b)\cong(c,d)\iff ad=bc`, '(a,b)≅(c,d)⇔ad=bc'],
+  [R`(a,b)\simeq(c,d)`, '(a,b)≃(c,d)'],
+  [R`[(1,2)]_{\approx}=[(3,6)]_\approx`, '@class((1,2),≈)=@class((3,6),≈)'],
+  [R`[(1,3)]=[(2,4)]`, '@gauss((1,3))=@gauss((2,4))'],
+  // 合同の左辺は、⇔・⇒ より前へは広がらない
+  [R`a\sim b\iff a\equiv b\pmod{3}`, 'a∼b⇔mod((a)-(b),3)=0'],
+  [R`x\equiv1\pmod4\Rightarrow x\equiv1\pmod2`, 'mod((x)-(1),4)=0⇒mod((x)-(1),2)=0'],
   // 終わりのある並びは今までどおり
   [R`A=\{1,2,\dots,5\}`, 'A=⦃1,2,3,4,5⦄', 'A=(⦃1,2,3,4,5⦄)'],
   [R`A_n=\{1,2,\dots,n\}`, 'A_(n)=⦃j∣(j∈ℤ)∧(1<=j<=n)⦄'],

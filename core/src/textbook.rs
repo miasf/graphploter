@@ -6,6 +6,7 @@
 //! | 段 | 書き方 |
 //! |---|---|
 //! | [`endless`] | 終わりの無い列挙 `⦃1,2,3,…⦄`・`⦃…,-1,0,1,…⦄` |
+//! | [`classes`] | 下付きの無い同値類 `[(1,3)]=[(2,4)]` と、`x≈y⇔…` で決めた関係の `≈` |
 //! | [`again`] | もう決めた集合の名前を左に書いた等式 `A=ℕ`（これから読む行だけ） |
 //!
 //! - 読んだ規則は、その行の注に出す（[`explain`]）。注は書き直した行の文で覚えるので、使うだけの行には付かない
@@ -17,6 +18,7 @@ use std::cell::RefCell;
 use crate::eval::Params;
 
 mod again;
+mod classes;
 mod endless;
 
 /// 書き直した文（変わらなければ None）
@@ -33,7 +35,7 @@ pub(crate) struct Sheet<'a> {
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[endless::read];
+const STEPS: &[Step] = &[classes::approx, endless::read, classes::read];
 /// これから読む行だけに掛ける段
 const ROW_STEPS: &[Step] = &[again::read];
 

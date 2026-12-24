@@ -137,6 +137,11 @@ thread_local! {
     static MEMORY: RefCell<Memory> = RefCell::new(Memory::default());
 }
 
+/// 文の中に、名前 `name` が出てくるか（字句で見る）
+pub(crate) fn uses(text: &str, name: &str) -> bool {
+    Scan::new(text).is_some_and(|s| s.uses(name).next().is_some())
+}
+
 /// 隠れた名前か
 pub(crate) fn hidden(name: &str) -> bool {
     name.contains(MARK)

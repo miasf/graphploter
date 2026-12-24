@@ -194,6 +194,8 @@ const SYMBOLS: Record<string, string> = {
   mid: '∣',
   // 記号の関係 x ∼ y・x ≼ y（文書 13 の RL1。x ∼ y ⇔ … の行で定義して使う。\succeq・\succ は \preceq・\prec の左右を入れ替えて読める）
   sim: '∼',
+  cong: '≅',
+  simeq: '≃',
   preceq: '≼',
   prec: '≺',
   succeq: '≽',
@@ -5614,6 +5616,9 @@ function stripParens(toks: Token[]): Token[] {
 /** 同値類 [a]_R の下付き（文書 13 の QT0）: 関係の記号（∼ ≼ ≺ ≽ ≻）・比較（≤ < ≥ > =）・1 文字の英字の名前なら、計算エンジンの文字。ほかは null */
 const CLASS_SYMBOLS: Record<string, string> = {
   '\\sim': '∼',
+  '\\approx': '≈',
+  '\\cong': '≅',
+  '\\simeq': '≃',
   '\\preceq': '≼',
   '\\prec': '≺',
   '\\succeq': '≽',
@@ -10089,7 +10094,7 @@ function pmodItems(toks: Token[]): Token[] {
         start = k + 1
         break
       }
-      if (depth === 0 && [',', '\\mid', '∣', '\\land', '\\wedge', '\\lor', '\\vee', '\\colon', ':'].includes(t)) {
+      if (depth === 0 && [',', '\\mid', '∣', '\\land', '\\wedge', '\\lor', '\\vee', '\\colon', ':', '\\iff', '\\Leftrightarrow', '\\Longleftrightarrow', '\\Rightarrow', '\\Longrightarrow', '\\implies', '\\lnot', '\\neg'].includes(t)) {
         start = k + 1
         break
       }
