@@ -3295,7 +3295,8 @@
     const heads = sources.map((s) => (s === null ? null : sourceDefinitionName(s)))
     const plain = sources.map((s, k) => (heads[k] === null ? s : null))
     const functions = heads.flatMap((n) => (n === null ? [] : [n.replace(/^\{|\}$/g, '')]))
-    return new Map(valueDefinitionNames(plain, functions).flatMap((n, k): [number, string][] => (n === null ? [] : [[rows[k].id, n]])))
+    const sliders = items.flatMap((it) => (it.param ? [it.param.name] : []))
+    return new Map(valueDefinitionNames(plain, functions, sliders).flatMap((n, k): [number, string][] => (n === null ? [] : [[rows[k].id, n]])))
   })
 
   /**

@@ -23,6 +23,11 @@ check('成分がスライダーの行列', names([raw`R=\begin{pmatrix}\cos a&-\
 check('行列の積・逆行列', names([raw`P=X(X^TX)^{-1}X^T`, 'C=AB', A, B, raw`X=\begin{pmatrix}1&0\\1&1\\1&2\end{pmatrix}`, 'D=C^{-1}']), ['P', 'C', 'A', 'B', 'X', 'D'])
 check('関数の合成', names([raw`h=f\circ g`, 'k=2h'], ['f', 'g']), ['h', 'k'])
 
+// 行列の括弧の無い定義（文書 37 の LN1）。同じ名前を数で決めてあれば、そちら
+check('単位行列・行列単位・1 のベクトル', names(['J=E_{21}-E_{12}', 'C=I_2+kE_{12}', raw`Z=O_{2\times3}`, raw`N=\frac{\mathbf 1\mathbf 1^{\mathsf T}}{3}`, 'D=JC']), ['J', 'C', 'Z', 'N', 'D'])
+check('スライダー E_12 があるとき', valueDefinitionNames(['q=2E_12', 'c=I_3'].map((r) => latexToText(r)), [], ['E12', 'I3']), [null, null])
+check('電流・特殊関数', names(['V=I_1R', 'c=I_2(1)', 'E=5', 'q=E_{12}']), [null, null, null, null])
+
 // 定義でないもの: 方程式・パラメータ・関数の呼び出しだけの式・座標と媒介変数の名前・1 行に 2 つ以上の式
 check(
   '定義でない行',
