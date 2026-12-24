@@ -10221,7 +10221,7 @@
     if (!flat) return { screen: null }
     if (flatSlice && (planeOf(space) !== 2 || space.flatCoord !== undefined)) return null
     const r = viewer?.flatView()
-    return r ? { screen: { ...r } } : null
+    return r ? { screen: { xmin: r.x0, xmax: r.x1, ymin: r.y0, ymax: r.y1 } } : null
   }
 
   function showScreen(r: Screen) {
@@ -10360,6 +10360,7 @@
       added.set(si, row)
       if (!view) schedule(row, 0)
     }
+    let keep: 'no' | 'screen' | 'all' = 'no'
     if (view) {
       if (!sameLog(log2d, sample.log ?? LINEAR)) {
         log2d = sample.log ?? LINEAR
@@ -10373,11 +10374,11 @@
       const screen = free && flat && wasFlat ? seen.screen : null
       const want = sampleBox(view)
       const before = { ...domain }
-      const keep = !free ? 'no' : keepRange ? 'all' : fitsNow(want, screen ?? domain) ? 'screen' : 'no'
+      keep = !free ? 'no' : keepRange ? 'all' : fitsNow(want, screen ?? domain) ? 'screen' : 'no'
       sampleRange = free ? { want, before, screen, flat } : null
       applyView(view, keep)
     }
-    if (view || sample.slice) finishSampleSlice(sample.slice)
+    if (view || sample.slice) finishSampleSlice(sample.slice, keep === 'no')
     // 積分の図を出す例（学習用。進み具合を途中にしておく）。integralView は、見せ方の設定（文書 12 の IV9）も開いたときの値にする
     if (sample.integral !== undefined || sample.integralView) {
       const iv = sample.integralView
@@ -10485,7 +10486,7 @@
   }
 
   /** サンプルの断面の仕上げ（applyView の後。座標面の位置は設定の箱から決まる作る範囲で決める）: 全部を 1 回頼み直し、▶ を始める */
-  function finishSampleSlice(sl: SampleSlice | undefined) {
+  function finishSampleSlice(sl: SampleSlice | undefined, resetCamera: boolean) {
     const sys = surfaceSys()
     if (sl?.coord && sys) {
       // 固定した座標は例の値（無ければ作る範囲の中ほど）、ほかの座標は範囲の外なら中ほど
@@ -10497,7 +10498,7 @@
       }
       space.flatCoordState = withCoordState(space, sys.id, st)
     }
-    surfaceRearranged()
+    surfaceRearranged(resetCamera)
     if (sl?.play) toggleFlatPlay()
     if (sl?.playTilt) toggleTiltPlay()
   }
@@ -10858,7 +10859,7 @@
   }
 
   /** 座標面の座標系・固定する座標・並びが変わった: 箱・計算する範囲を決め直し、全部を頼み直す */
-  function surfaceRearranged() {
+  function surfaceRearranged(resetCamera = true) {
     flatCompute.reset()
     computedRect = null
     viewRect = null
@@ -10868,7 +10869,7 @@
       viewer?.setInsetSurface(null, 0, 1)
     }
     syncViewerFlatPos()
-    viewer?.setDomain(viewerDomain(), true)
+    viewer?.setDomain(viewerDomain(), resetCamera)
     refreshSurfaceShape()
     replotAll(0)
   }

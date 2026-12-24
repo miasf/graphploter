@@ -1,6 +1,8 @@
 // 数式の入力欄の右クリックメニュー。MathLive の既定のメニューには、色・枠・書体・モードなど、このアプリの式では使えないものが
 // あるので、使えるものだけで作り直す
-import type { MathfieldElement, MenuItem } from 'mathlive'
+import type { MathfieldElement } from 'mathlive'
+
+type MenuItem = MathfieldElement['menuItems'][number]
 
 interface Insert { ja: string; latex: string; /** テストで空欄に入れるもの */ fill?: string[] }
 
