@@ -142,6 +142,7 @@ pub mod states;
 pub mod steps;
 pub(crate) mod stochastic;
 pub mod subspaces;
+pub(crate) mod support;
 pub(crate) mod supremum;
 pub mod surface_geometry;
 pub mod table;
@@ -1195,6 +1196,8 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
     }
     // 平面の集合の行の ⚙「支持線」「極集合を並べる」「分ける直線」（文書 30 の DF10）
     (feature, shaped) = convexity::decorate(&row, feature, shaped)?;
+    // 劣微分だけの行 ∂f(a)（文書 41 の CG7）: 集合の図に、支える直線・平面を足す
+    (feature, shaped) = support::decorate(&row, feature, shaped)?;
     // 2 つの量の点の図の ⚙（周りの分布・マス目・範囲）と、ばらつく曲線の ⚙「分位の帯」（文書 30 の DF2）
     (feature, shaped) = joint::decorate(&row, feature, shaped)?;
     shaped = bands::decorate(&row, feature, shaped);

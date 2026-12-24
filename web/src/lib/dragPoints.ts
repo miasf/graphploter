@@ -38,6 +38,9 @@ export function classHandle(at: Vec3, write: readonly SceneWrite[], sliders: Rea
   return { kind: 'class', at, names, glued: write.some((w) => w !== null && 'turn' in w) }
 }
 
+/** 縦（z）にだけ動く取っ手か（支える平面の縁の点など。文書 41 の CG7） */
+export const upright = (h: Handle) => h.kind === 'text' && !h.write[0] && !h.write[1] && !!h.write[2]
+
 /** 値 v を、書き込んでよい範囲（分割の点なら、隣の点の手前まで。文書 28）に収める */
 export function withinRange(v: number, within: readonly [number | null, number | null] | null | undefined): number {
   return within ? Math.min(within[1] ?? Infinity, Math.max(within[0] ?? -Infinity, v)) : v

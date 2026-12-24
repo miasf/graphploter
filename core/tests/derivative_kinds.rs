@@ -190,7 +190,7 @@ fn smooth_and_nonconvex_functions_have_one_or_no_support() {
     truths("f(x)=x^(4)-2x^(2)", &["∂f(1)=⦃0⦄", "∂f(-1)=⦃0⦄", "∂f(0)=∅"], &["∂f(1)=∅", "0∈∂f(0)", "∂f(0)=⦃0⦄"]);
     // √|x| は凸でないが、0 では 0 だけが支える（片側の傾きは ±∞）
     truths("f(x)=sqrt(abs(x))", &["∂f(0)=⦃0⦄"], &["1∈∂f(0)"]);
-    refuses("f(x,y)=abs(x)+abs(y)", "∂f(0,0)", "1 変数の関数");
+    refuses("f(x,y,z)=abs(x)+abs(y)", "∂f(0,0,0)", "1・2 変数の関数");
 }
 
 #[test]
@@ -201,7 +201,8 @@ fn notes_write_the_point_in_words() {
 
 #[test]
 fn the_subdifferential_row_is_a_set_on_the_line() {
-    let s = with(TENT).set("line=true");
+    // 支える直線の図（文書 41 の CG7）を外せば、集合の行と同じ図
+    let s = with(TENT).set("line=true").set("prop=false");
     s.same("∂f(0)", "⦃x∣x∈([-1,2])⦄");
     s.same("∂f(1)", "⦃2⦄");
     // 集合の名前の ∂ は、今までどおり境界
@@ -486,7 +487,7 @@ fn definitions_can_use_the_new_notations() {
 
 #[test]
 fn sliders_move_the_answers() {
-    let s = |a: f64| Sets::new().def("f(x)=max(a x,-x)").slider("a", a).set("line=true");
+    let s = |a: f64| Sets::new().def("f(x)=max(a x,-x)").slider("a", a).set("line=true").set("prop=false");
     s(2.0).same("∂f(0)", "⦃x∣x∈([-1,2])⦄");
     s(3.0).same("∂f(0)", "⦃x∣x∈([-1,3])⦄");
     // f の中のスライダーも、使ったと数える（動かしたら計算し直すため）。値にして文から消した行・式の答えの行も

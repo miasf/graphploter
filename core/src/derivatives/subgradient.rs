@@ -4,18 +4,56 @@
 //! 1. $q$ の極限（$x\to a$ と $x\to\pm\infty$）は端の候補。その値で「全部の $x$ で支える」と文の判定（[`crate::judge`]）が示せば、ちょうど端
 //! 2. 示せなければ、上限・下限を式の計算で求める（[`crate::judge::bounds`]）
 //!
-//! どちらでも決まらなければ断る。見本の点だけで決めない。
+//! どちらでも決まらなければ断る。見本の点だけで決めない。2 変数の関数は [`super::planes`]（平面の集合）
 //!
 //! **クラークの劣微分**: $a$ のそばでリプシッツ連続な $f$ の、導関数の極限の全部を含むいちばん小さい区間。左右それぞれの
 //! $f'$ の極限（振動していれば上極限と下極限。[`crate::exact::limit::swing`]）の、いちばん小さい値からいちばん大きい値まで
 
-use super::{function, letter, limit_of, number, with_definitions, Edge};
+use super::{function, letter, planes, limit_of, number, with_definitions, Edge};
 use crate::exact::latex::to_engine;
 use crate::exact::term::Term;
 use crate::exact::values::real_sign;
 use crate::generic::Scan;
 use crate::parser::Tok;
 use crate::textbook::{Read, Sheet};
+use std::cell::RefCell;
+
+/// 行の全体が $\partial f(a)$ のとき、書き直した集合の行に重ねる図（[`crate::views::support`]）の材料
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Support {
+    /// 関数の名前（文の書き方）
+    pub name: String,
+    /// 点の座標
+    pub at: Vec<f64>,
+    pub slopes: Supports,
+}
+
+/// 支える傾きの集合（数で）
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Supports {
+    Empty,
+    /// 1 変数: 下の端と上の端（無ければ ±∞）
+    Between(f64, f64),
+    /// 2 変数: 頂点（左回り）
+    Hull(Vec<[f64; 2]>),
+    /// 2 変数: 中心と、行列 $Q$ の成分 11, 12, 22
+    Oval([f64; 2], [f64; 3]),
+}
+
+thread_local! {
+    /// 書き直した行の文と、図の材料
+    static SUPPORTS: RefCell<Vec<(String, Support)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// 書き直した行の、図の材料
+pub(crate) fn picture_of(source: &str) -> Option<Support> {
+    SUPPORTS.with(|s| s.borrow().iter().rev().find(|x| x.0 == source.trim()).map(|x| x.1.clone()))
+}
+
+/// 前の頼みの分を忘れる
+pub(crate) fn forget() {
+    SUPPORTS.with(|s| s.borrow_mut().clear());
+}
 
 /// 数直線の区間。空・端の無い側は None
 enum Slopes {
@@ -23,7 +61,7 @@ enum Slopes {
     Between(Option<Term>, Option<Term>),
 }
 
-fn not_above(a: &Term, b: &Term) -> Option<bool> {
+pub(super) fn not_above(a: &Term, b: &Term) -> Option<bool> {
     let d = crate::exact::term::sub(b.clone(), a.clone());
     if d.is_zero() || crate::exact::ball::is_zero(&d, &mut Vec::new()) == Some(true) {
         return Some(true);
@@ -32,7 +70,7 @@ fn not_above(a: &Term, b: &Term) -> Option<bool> {
 }
 
 /// 文が真か（全部の x で）
-fn always(text: &str, sheet: &Sheet) -> Option<bool> {
+pub(super) fn always(text: &str, sheet: &Sheet) -> Option<bool> {
     let f = crate::parser::parse_formula(text, &crate::expand::names()).ok()?;
     crate::expand::isolated(|| crate::judge::truth(&f, sheet.params))
 }
@@ -249,6 +287,36 @@ fn found(s: &Scan, k: usize, own_c: bool, f: &dyn Fn(&str) -> bool) -> Option<Fo
     Some(Found { name: name.clone(), at: args.join(","), from: k, to, clarke })
 }
 
+fn keep(text: &str, p: Support) {
+    SUPPORTS.with(|s| s.borrow_mut().push((text.into(), p)));
+}
+
+fn supports(s: &planes::Shape) -> Supports {
+    let n = |t: &Term| planes::float(t).unwrap_or(f64::NAN);
+    match s {
+        planes::Shape::Empty => Supports::Empty,
+        planes::Shape::Hull(v) => Supports::Hull(v.iter().map(|p| [n(&p[0]), n(&p[1])]).collect()),
+        planes::Shape::Oval { c, q } => Supports::Oval([n(&c[0]), n(&c[1])], [n(&q[0]), n(&q[1]), n(&q[2])]),
+    }
+}
+
+/// 2 変数の関数 `g` の、点 `at`（`0,0`・点の名前 `p`）での劣微分・点の文・点の数
+fn in_plane(g: &str, at: &str, sheet: &Sheet) -> Result<(planes::Shape, String, Option<Vec<f64>>), String> {
+    let shown = crate::expand::screen_name(g.trim_matches(['{', '}']));
+    let wrong = || format!("劣微分 ∂{shown}({at}) の点は、数かスライダーの組 (a, b) で書いてください");
+    let Some(Term::Tuple(p)) = crate::exact::evaluate_term(&format!("({at})"), sheet.params).ok().map(|t| t.0) else { return Err(wrong()) };
+    let [a, b] = p.as_slice() else { return Err(wrong()) };
+    if ![a, b].iter().all(|t| super::real(t) && !t.has_division_by_zero()) {
+        return Err(wrong());
+    }
+    let set = planes::slopes(g, [a.clone(), b.clone()], sheet)?;
+    let text = match at.split(',').collect::<Vec<_>>().as_slice() {
+        [a, b] => format!("{}, {}", super::point_text(a, sheet), super::point_text(b, sheet)),
+        _ => super::point_text(at, sheet),
+    };
+    Ok((set, text, planes::float(a).zip(planes::float(b)).map(|(a, b)| vec![a, b])))
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if !line.contains('∂') && !line.contains("@diff(C)") || line.contains("/(∂") {
         return Ok(None);
@@ -266,16 +334,33 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         let (args, _) = function(sheet, &f.name).unwrap_or_default();
         let name = crate::expand::screen_name(&f.name);
         let what = if f.clarke { "クラークの劣微分" } else { "劣微分" };
-        if args.len() != 1 {
-            return Err(format!("{what}は、1 変数の関数で計算できます（{name} は {} 変数です）", args.len()));
-        }
         let g = crate::views::written(&f.name);
-        let (set, at) = with_definitions(sheet, || {
-            if number(&f.at, sheet).is_none() {
-                return Err(format!("{what} ∂{name}({}) の点は、数かスライダーで書いてください", f.at));
+        let whole = from == 0 && f.from == 0 && f.to + 1 == s.len_tokens();
+        if args.len() == 2 && !f.clarke {
+            let (set, at, numbers) = with_definitions(sheet, || in_plane(&g, &f.at, sheet))?;
+            notes.push(format!("∂{name}({at}) = {}（劣微分。支える平面の傾き）", planes::shown(&set)));
+            let t = planes::text(&set);
+            if let (true, Some(at)) = (whole, numbers) {
+                keep(&t, Support { name: g, at, slopes: supports(&set) });
             }
+            let mut names = vec![f.name.clone()];
+            names.extend(super::slope::names(&f.at, sheet));
+            out.push_str(&s.chars(from, s.start(f.from)));
+            out.push_str(&t);
+            from = s.end(f.to);
+            k = f.to + 1;
+            super::remember(names);
+            continue;
+        }
+        if args.len() != 1 {
+            return Err(format!("{what}は、{} 変数の関数で計算できます（{name} は {} 変数です）", if f.clarke { "1" } else { "1・2" }, args.len()));
+        }
+        let (set, at, place) = with_definitions(sheet, || {
+            let Some(place) = number(&f.at, sheet) else {
+                return Err(format!("{what} ∂{name}({}) の点は、数かスライダーで書いてください", f.at));
+            };
             let set = if f.clarke { clarke(&g, &f.at, sheet) } else { slopes(&g, &f.at, sheet) }?;
-            Ok((set, super::point_text(&f.at, sheet)))
+            Ok((set, super::point_text(&f.at, sheet), planes::float(&place)))
         })?;
         notes.push(format!("∂{}{name}({}) = {}（{what}）", if f.clarke { "°" } else { "" }, at, shown(&set)));
         // 値を式に入れてしまうので、使った名前を覚えておく
@@ -283,7 +368,18 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         names.extend(super::slope::names(&f.at, sheet));
         let v = if crate::generic::uses(line, "x") { letter(sheet, &[line]) } else { "x".into() };
         out.push_str(&s.chars(from, s.start(f.from)));
-        out.push_str(&text(&set, &v));
+        let t = text(&set, &v);
+        if let (true, false, Some(a)) = (whole, f.clarke, place) {
+            let end = |t: &Option<Term>, far: f64| t.as_ref().map_or(Some(far), planes::float);
+            let slopes = match &set {
+                Slopes::Empty => Some(Supports::Empty),
+                Slopes::Between(l, h) => end(l, f64::NEG_INFINITY).zip(end(h, f64::INFINITY)).map(|(l, h)| Supports::Between(l, h)),
+            };
+            if let Some(slopes) = slopes {
+                keep(&t, Support { name: g, at: vec![a], slopes });
+            }
+        }
+        out.push_str(&t);
         from = s.end(f.to);
         k = f.to + 1;
         super::remember(names);

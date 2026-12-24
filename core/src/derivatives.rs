@@ -34,11 +34,12 @@ mod formula;
 mod functional;
 mod matrix;
 pub(crate) mod operators;
+mod planes;
 mod products;
 mod show;
 mod sided;
 mod slope;
-mod subgradient;
+pub(crate) mod subgradient;
 mod wirtinger;
 
 /// 書き直しの段（上から順に掛ける）
@@ -116,6 +117,8 @@ fn reached(names: Vec<String>, sheet: &Sheet) -> Vec<String> {
 fn maybe(line: &str) -> bool {
     line.contains(['D', '∂', '\'']) || ["@diff(", "@bdiff(", "{delta}", "dirac"].iter().any(|w| line.contains(w))
 }
+
+use subgradient::not_above;
 
 thread_local! {
     /// 値にして文から消した名前（その行が変わったら計算し直すため）

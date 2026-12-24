@@ -37,6 +37,8 @@ export const VIEW_FEATURES = [
   'permutation',
   // 確率微分方程式（文書 36 の RG1）
   'sde',
+  // 劣微分を支える直線・平面（文書 41 の CG7）
+  'support',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
@@ -186,6 +188,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // 確率微分方程式（文書 36 の RG1）: 方程式の行は、誤りのときも（刻みを戻せるように）
     case 'sde':
       return item.scene?.feature === 'sde' || (!!item.error && isEquationRow(item.latex))
+    // 支える直線・平面（文書 41 の CG7）: 劣微分だけの行。1 変数の集合の図は lines の行のままなので、行の形で決める
+    case 'support':
+      return !item.error && /（劣微分/.test(item.kind ?? '') && /^\s*\\partial\s*(?!_|\^)[^=<>∈]*\)\s*$/.test(item.latex) && !/\\in(?![a-z])/.test(item.latex)
     default:
       // 描いた機能は計算エンジンが知らせる。誤りのとき（絵が無い）は、書いてある命令の名前で決める
       return item.scene ? item.scene.feature === feature : named(item.latex).includes(feature)

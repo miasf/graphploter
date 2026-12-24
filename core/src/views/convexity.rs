@@ -288,7 +288,7 @@ pub(super) fn decorate(row: &Row, feature: &'static str, shaped: Shaped) -> Resu
 }
 
 /// 絵 a の上に b を重ねる（コマは b のもの。層の番号をずらす）
-fn together(mut a: Scene, mut b: Scene) -> Scene {
+pub(super) fn together(mut a: Scene, mut b: Scene) -> Scene {
     if let Some(f) = &mut b.frames {
         for t in &mut f.tracks {
             t.target = match t.target {

@@ -49,7 +49,7 @@ import { applyVolumeStyle, createVolumeMaterial, createVolumeUniforms, fogNormal
 import { hiddenOf, type CapData, type CutRequest, type Domain, type LocusData, type MeshData, type ParamSpan, type PlotStyle } from './types'
 import { addTrailPoint, trailBands, type ParamTrail } from './locusTrail'
 import type { ContourDrawing } from './contourView'
-import { HANDLE_HIT_PX, draggable, type Handle, type Vec3 } from './dragPoints'
+import { HANDLE_HIT_PX, draggable, upright, type Handle, type Vec3 } from './dragPoints'
 import { chooseOrigin, isZeroOrigin, type Origin } from './origin.ts'
 import { LinearLayer, type LinearStyle } from './linearLayer'
 import { pressHit } from './paramPane'
@@ -1219,7 +1219,7 @@ export class Viewer {
         el.setPointerCapture(e.pointerId)
         this.stopInertia()
         const h = this.handleSets.get(hit.id)!.list[hit.k]
-        const plane = this.flat ? null : this.grabPlane(new THREE.Vector3(...h.at))
+        const plane = this.flat ? null : ((upright(h) && this.standingPlane(new THREE.Vector3(...h.at))) || this.grabPlane(new THREE.Vector3(...h.at)))
         this.handleDrag = { ...hit, pointer: e.pointerId, plane, moved: false, x: e.clientX, y: e.clientY, held: h }
         el.style.cursor = 'grabbing'
         this.onDragState?.(true)
@@ -2037,6 +2037,13 @@ export class Viewer {
     c._sphericalDelta?.set(0, 0, 0)
     c._panOffset?.set(0, 0, 0)
     if (c._scale !== undefined) c._scale = 1
+  }
+
+  /** 縦にだけ動く取っ手の、つかんで動かす面: 点 p を通る、画面を向いた縦の面（真上から見ているときは null） */
+  private standingPlane(p: THREE.Vector3): THREE.Plane | null {
+    const dir = this.controls.target.clone().sub(this.camera.position).normalize()
+    const normal = new THREE.Vector3(dir.x, dir.y, 0)
+    return normal.length() < 0.1 ? null : new THREE.Plane().setFromNormalAndCoplanarPoint(normal.normalize(), p)
   }
 
   /** つかんで動かす面: 上から見下ろしているなら点 p を通る水平な面、横から見ているなら画面に平行な面 */
