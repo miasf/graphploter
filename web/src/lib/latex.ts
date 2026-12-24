@@ -5473,12 +5473,111 @@ function tupleSize(body: string): number {
   return n
 }
 
+/** 同じ深さの字句だけを見る（\left・\right と括弧の対の中は飛ばす）。位置と字句 */
+function outerTokens(toks: Token[]): [number, Token][] {
+  const out: [number, Token][] = []
+  let depth = 0
+  for (let k = 0; k < toks.length; k++) {
+    const t = toks[k]
+    if (t === '\\left' || t === '\\right') {
+      if (t === '\\left' && depth === 0) out.push([k, toks[k + 1]])
+      depth += t === '\\left' ? 1 : -1
+      k++
+      continue
+    }
+    if ([')', ']', '}', '\\}', '\\rbrace', '\\rbrack'].includes(t)) depth--
+    else {
+      if (depth === 0) out.push([k, t])
+      if (['(', '[', '{', '\\{', '\\lbrace', '\\lbrack'].includes(t)) depth++
+    }
+  }
+  return out
+}
+
+/** 範囲 1 つに見えるか: 名前・集合・∂・括弧・写像の像 φ(…)・区間の直積 */
+function chainAtom(toks: Token[]): 'plain' | 'image' | null {
+  const head = toks[0] === '\\left' ? toks[1] : toks[0]
+  if (toks.length === 0) return null
+  if (regionNameOf(toks) !== null) return 'plain'
+  if (toks[0] === '\\partial' && toks[1] !== '_') return chainAtom(toks.slice(1)) === null ? null : 'plain'
+  const outer = outerTokens(toks)
+  if (['\\{', '\\lbrace', '[', '\\lbrack', '('].includes(head)) return outer.some(([, t]) => t === '+' || t === '-' || t === '=' || RELATIONS.has(t)) ? null : 'plain'
+  // φ([0,1]^2)・F_1(D): 名前のすぐ後ろが括弧で、そこで終わる。点ごとの集合 F(2) は違う
+  const at = outer.findIndex(([, t]) => t === '(' || t === '[')
+  const name = at < 1 ? [] : toks.slice(0, outer[at][0])
+  if (at < 1 || at !== outer.length - 1 || (regionNameOf(name) === null && !(name.length === 1 && greekEngineName(name[0]) !== null))) return null
+  const inside = toks.slice(outer[at][0]).filter((t) => t !== '\\left')[1] ?? ''
+  return /^[A-Z[(]$/.test(inside) || inside.startsWith('\\') ? 'image' : null
+}
+
+/** 範囲が鎖の書き方（和・差・倍・写像の像と、その境界）か。x+y\le1 のような条件は違う */
+function isChainRegion(sub: Token[]): boolean {
+  const toks = stripParens(sub.filter((t) => t !== ' ' && !SPACES.has(t)))
+  if (toks.length < 2) return false
+  // 片側が無限の直積 [0,\infty)\times[0,1]
+  if (toks.includes('\\infty') && toks.includes('\\times') && !toks.includes('\\mid') && toks.some((t) => t === '(' || t === ')') && ['[', '('].includes(toks[0] === '\\left' ? toks[1] : toks[0])) return true
+  const outer = outerTokens(toks)
+  if (outer.some(([, t]) => t === '=' || t === ',' || t === '\\mid' || t === '\\in' || RELATIONS.has(t))) return false
+  if (toks[0] === '\\partial' && toks[1] !== '_' && !outer.some(([, t]) => t === '+' || t === '-')) return isChainRegion(toks.slice(1))
+  const cuts = outer.filter(([, t]) => t === '+' || t === '-').map(([k]) => k)
+  if (cuts.length > 0) {
+    const edges = cuts[0] === 0 ? cuts : [-1, ...cuts]
+    const terms = edges.map((k, i) => toks.slice(k + 1, edges[i + 1] ?? toks.length))
+    return terms.every((t) => chainAtom(t) !== null || chainMultiple(t))
+  }
+  return chainAtom(toks) === 'image' || chainMultiple(toks)
+}
+
+/** 数（かスライダー 1 文字・分数）と範囲の積 2C・a\partial D・\frac12(C_1+C_2) か */
+function chainMultiple(toks: Token[]): boolean {
+  let k = 0
+  while (/^[0-9.]$/.test(toks[k] ?? '')) k++
+  if (k === 0 && toks[0] === '\\frac') {
+    for (k = 1; k < 3; k++) if (!/^\d$/.test(toks[k] ?? '') && toks[k] !== '{') return false
+    // \frac{…}{…} の 2 つの引数
+    let depth = 0
+    let args = 0
+    for (k = 1; k < toks.length && args < 2; k++) {
+      if (toks[k] === '{') depth++
+      else if (toks[k] === '}') depth--
+      if (depth === 0) args++
+    }
+  } else if (k === 0 && /^[a-z]$/.test(toks[0] ?? '') && toks[1] !== '_') k = 1
+  if (k === 0) return false
+  while (toks[k] === '\\cdot' || toks[k] === '\\times') k++
+  const rest = toks.slice(k)
+  // a(D) は、写像 a の像（a が数なら、計算エンジンが倍と読む）
+  return chainAtom(rest) !== null || (stripParens(rest).length < rest.length && isChainRegion(rest))
+}
+
+/** 鎖の範囲の、@intset の引数「(x,y),(x,y)∈鎖」。点の文字は使われない（座標は、計算エンジンが形式から決める）。鎖でなければ null */
+function chainRegion(sub: Token[], multi: number): string | null {
+  if (!isChainRegion(sub)) return null
+  const toks = sub.filter((t) => t !== ' ')
+  const out: Token[] = []
+  for (let k = 0; k < toks.length; k++) {
+    // 範囲の欄に中身のある名前は、その集合に
+    const len = toks[k + 1] !== '_' ? 1 : toks[k + 2] === '{' ? toks.indexOf('}', k) - k + 1 : 3
+    const name = toks[k - 1] === '_' ? null : regionNameOf(toks.slice(k, k + len))
+    const def = name === null ? '' : (REGIONS[name] ?? '').trim()
+    if (def === '' || def.includes('\\placeholder')) out.push(toks[k])
+    else {
+      out.push('(', ...regionTokens(tokenize(def), [], multi), ')')
+      k += len - 1
+    }
+  }
+  return `(x,y),(x,y)∈${new Converter(out).run().trim()}`
+}
+
 /**
  * 積分の範囲（積分記号の下）を、計算エンジンの @intset の範囲の引数の並びにする（足し合わせる範囲ごとに 1 つ）。
  * - 集合どうしの ∩・∪・∖（点が同じ変数の組）は、条件「(x, y) ∈ A ∩ B」の 1 つの範囲
  * - 媒介変数で書いた曲線・曲面どうしの ∪（折れ線の経路など）は、それぞれの範囲の積分の和
  */
 function regionsOf(sub: Token[], vars: string[], multi: number, components = 0): string[] {
+  // 鎖（文書 39 の WF3）: C_1+C_2・2C・\partial(S-T)・\varphi([0,1]^2)
+  const chain = chainRegion(sub, multi)
+  if (chain !== null) return [chain]
   // 集合の境界 ∂D（文書 11 の BD5）
   const bd = boundaryRegion(sub, multi, components)
   if (bd !== null) return [bd]
