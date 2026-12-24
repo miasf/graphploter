@@ -40,6 +40,7 @@ mod picture;
 mod sums;
 
 use form::{Reached, Verdict, OUTER};
+pub(super) use limits::closed_integral;
 
 /// 積分の中の時刻の、展開の間の名前（スライダー t と分ける）
 const INSIDE: &str = "sdetime";
