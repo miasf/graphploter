@@ -59,6 +59,9 @@ fn factors_are_defined_by_their_row() {
     yes(&["B=⟦1,2,1;2,4,3⟧", "B=CR", "C-⟦1,1;2,3⟧=0"]);
     yes(&["B=⟦1,2,1;2,4,3⟧", "B=CR", "R-{rref} (B)=0"]);
     no(&["B=⟦1,2,1;2,4,3⟧", "B=CR", "R-⟦1,2,1;0,0,1⟧=0"]);
+    // 式の下の文も、行に書いた名前で
+    let n = notes(&Sheet::new(&["K_1=⟦0,2;3,4⟧", "QK_1=L_1U_1"]).scene(1));
+    assert!(n.contains("Q = (0, 1; 1, 0)") && n.contains("L₁ = (1, 0; 0, 1)") && n.contains("U₁ = (3, 4; 0, 2)"), "{n}");
     // 名前を並べた形（左辺の名前は何でも。もとは式でもよい）
     yes(&[A, "(X,Y,Z)={plu}(A+A)", "2X A-Y Z=0"]);
     yes(&[A, "(X,Y)={lu}(A)", "X Y=A"]);
@@ -156,6 +159,12 @@ fn line_at(s: &Scene, i: usize, k: usize) -> Vec<f64> {
     let t = s.frames.as_ref().unwrap().tracks.iter().find(|t| t.target == Target::Lines(i) && t.part == Part::All).unwrap();
     let n = s.lines[i].points.len();
     t.data[k * n..(k + 1) * n].to_vec()
+}
+
+#[test]
+fn the_solution_is_written_as_fractions() {
+    let s = Sheet::new(&["A=⟦1,1/2;1/2,1⟧", "b=(1,1)", "[A∣b]"]).scene(2);
+    assert_eq!(s.labels.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["解 (2/3, 2/3)"]);
 }
 
 #[test]

@@ -73,10 +73,10 @@ fn problem(row: &Row) -> Result<Option<(Problem, Option<String>)>, String> {
 
 /// 分解の行・分解の命令 `plu(A)` が掃き出す行列
 fn decomposed(row: &Row) -> Result<Option<Problem>, String> {
-    let (how, source) = match super::head(row.source) {
+    let (how, source, names) = match super::head(row.source) {
         Some(h) if Split::of_command(&h.name).is_some() && !row.params.contains_key(&h.name) && crate::expand::current_defs().get(&h.name).is_none() => {
             let (Some(how), Some([a])) = (Split::of_command(&h.name), h.args.as_deref()) else { return Ok(None) };
-            (how, a.text.clone())
+            (how, a.text.clone(), how.names().iter().map(|n| n.to_string()).collect())
         }
         _ => {
             let Some(line) = claims::read(row.source) else { return Ok(None) };
@@ -84,13 +84,20 @@ fn decomposed(row: &Row) -> Result<Option<Problem>, String> {
             if !own {
                 return Ok(None);
             }
-            (line.how, line.source)
+            (line.how, line.source, line.names.iter().map(|n| shown(n)).collect())
         }
     };
     let e = crate::parser::parse_with(&source, &crate::expand::names()).map_err(|e| e.to_string())?;
     let p = Problem::matrix(&Row { settings: &super::Settings::default(), ..*row }, &e)?;
     let p = p.ok_or_else(|| format!("{source} は、成分が数とスライダーの行列にしてください"))?;
-    Ok(Some(Problem { split: Some(how), ..p }))
+    Ok(Some(Problem { split: Some(how), names, ..p }))
+}
+
+/// 見せる名前（`L_1` → L₁）
+fn shown(name: &str) -> String {
+    let (head, digits) = name.split_once('_').unwrap_or((name, ""));
+    let low = digits.chars().filter_map(|c| "₀₁₂₃₄₅₆₇₈₉".chars().nth(c.to_digit(10)? as usize)).collect::<String>();
+    format!("{}{low}", head.trim_matches(['{', '}']))
 }
 
 /// 全部の名前が決まっている $A=LU$・$PA=LU$: 成り立つか

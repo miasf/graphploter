@@ -264,7 +264,7 @@ fn solution(row: &Row, p: &Problem, plan: &Plan, out: &mut Scene) {
         [] => {
             let at = place(x);
             out.point(Layer::new(Role::Result, &[at]).named("解"));
-            out.labels.push(Label { at, text: format!("解 {}", crate::equation::vector_text(x)), role: Role::Result });
+            out.labels.push(Label { at, text: format!("解 {}", plan.place), role: Role::Result });
         }
         [d] if p.lead == 3 => {
             let reach = 2.0 * (0..3).map(|k| row.view[2 * k + 1] - row.view[2 * k]).fold(0.0, f64::max) / dot(d, d).sqrt();

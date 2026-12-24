@@ -49,6 +49,8 @@ pub(super) struct Problem {
     pub right: Right,
     /// 分解の行なら、その種類
     pub split: Option<Split>,
+    /// 分解の部品の、行に書いた名前（「L₁」。[`Split::names`] の順）
+    pub names: Vec<String>,
     /// 初めから決まっている行き先
     pub goal: Option<Goal>,
     pub numbers: Numbers,
@@ -77,7 +79,7 @@ impl Problem {
     fn new(row: &Row, label: String, table: Table, lead: usize, right: Right) -> Option<Problem> {
         let (rows, cols, items) = table;
         let numbers = Numbers::read(rows, cols, &items, row.params)?;
-        Some(Problem { label, items, rows, cols, lead, right, split: None, goal: None, numbers })
+        Some(Problem { label, items, rows, cols, lead, right, split: None, names: Vec::new(), goal: None, numbers })
     }
 
     /// 行列 1 つの行（⚙ で単位行列を並べたものも）
@@ -212,6 +214,8 @@ pub(super) struct Plan {
     pub notes: Vec<String>,
     /// 解（連立方程式で、あるとき）: 特解と、核の向き
     pub answer: Option<(Vec<f64>, Vec<Vec<f64>>)>,
+    /// 特解の文「(2/3, 1)」
+    pub place: String,
 }
 
 fn board<F: Shown>(f: &F, g: &Grid<F::E>) -> Board {
@@ -329,7 +333,7 @@ fn build<F: Shown>(f: &F, g: &Grid<F::E>, p: &Problem, goal: Goal, ops: &str, ex
     let pivots = match p.split {
         Some(how) => {
             let parts = split(f, g, how).ok_or(BIG)??;
-            notes.extend(how.names().iter().zip(&parts).map(|(n, m)| format!("{n} {eq} {}", matrix_text(f, m))));
+            notes.extend(p.names.iter().zip(&parts).map(|(n, m)| format!("{n} {eq} {}", matrix_text(f, m))));
             match how {
                 Split::Lu | Split::Ldl => {
                     let l = &parts[0];
@@ -382,7 +386,7 @@ fn build<F: Shown>(f: &F, g: &Grid<F::E>, p: &Problem, goal: Goal, ops: &str, ex
     }
     let left = g.pick(&(0..p.lead).collect::<Vec<_>>());
     let det = if left.rows == left.cols { Some(f.text(&elim::det(f, &left).ok_or(BIG)?)) } else { None };
-    let mut answer = None;
+    let (mut answer, mut place) = (None, String::new());
     let name = if p.right == Right::Nothing { p.label.clone() } else { p.label.trim_start_matches('[').split('∣').next().unwrap_or("A").to_string() };
     match p.right {
         Right::Vector => {
@@ -395,6 +399,7 @@ fn build<F: Shown>(f: &F, g: &Grid<F::E>, p: &Problem, goal: Goal, ops: &str, ex
                     };
                     notes.push(format!("{count}: x {eq} {}", general(f, &x.a, &s.kernel)));
                     notes.push(format!("rank {name} = rank {} = {}", p.label, s.rank));
+                    place = vector(f, &x.a);
                     answer = Some((x.a.iter().map(|e| f.value(e)).collect(), s.kernel.iter().map(|v| v.iter().map(|e| f.value(e)).collect()).collect()));
                 }
                 (None, Some(y)) => {
@@ -427,7 +432,7 @@ fn build<F: Shown>(f: &F, g: &Grid<F::E>, p: &Problem, goal: Goal, ops: &str, ex
     if !exact {
         notes.push(format!("成分が分数で表せないので小数の計算（最大の成分の {:e} 倍より小さい数を 0 とみなした近似）", crate::linalg::RANK_TOL).replace("e-", "×10^−").replace("1×", ""));
     }
-    Ok(Plan { start: board(f, g), moves, pivots, own, det, notes, answer })
+    Ok(Plan { start: board(f, g), moves, pivots, own, det, notes, answer, place })
 }
 
 impl Plan {
