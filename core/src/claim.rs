@@ -20,6 +20,7 @@ mod limits;
 pub(crate) mod line;
 mod points;
 mod sets;
+mod shapes;
 
 pub(crate) use limits::limit_claim_row;
 pub(crate) use sets::{includes, is_set_equality, subset_row, undefined_name};
