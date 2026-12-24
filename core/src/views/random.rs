@@ -914,6 +914,18 @@ struct Estimate {
     /// 標本の列（比のときは分子と分母）
     columns: Rc<Vec<Vec<f64>>>,
     exact: Option<f64>,
+    /// 有限でないと分かっているもの（[`endless_moment`]）
+    endless: Endless,
+}
+
+/// 平均・分散のうち、積分が収束しないと分かったもの
+#[derive(Clone, Copy, PartialEq)]
+enum Endless {
+    No,
+    /// 見積もりの散らばり（± の元）が有限でない
+    Spread,
+    /// 見積もる値そのものが有限でない（名前つき）
+    Value(&'static str),
 }
 
 /// 見積もりの変数の名前（値の行の式の中）
@@ -1004,19 +1016,32 @@ fn one_moment(x: &mut Expander, e: Expr, what: Statistic) -> Result<Expr, String
         return Err(format!("この乱数の{}は有限になりません（裾が重すぎます）", if what == Statistic::Var { "分散" } else { "平均" }));
     }
     // 標本の平均は、有限でない平均（E[1/X]）にも数を出すので、先に中身 × 密度の積分が収束するかを見る
+    let mut endless = Endless::No;
     if exact.is_none() {
-        let endless = |power: i32| endless_moment(&e, power, x.params);
-        if endless(1) {
-            return Err("この量の平均は有限になりません（大きさ × 密度の積分が収束しません）".into());
-        }
-        if endless(2) {
-            if what == Statistic::Var {
-                return Err("この量の分散は有限になりません（2 乗 × 密度の積分が収束しません）".into());
-            }
-            crate::expand::add_note("この量の分散は有限でないので、± は誤差の目安になりません");
-        }
+        let diverges = |power: i32| endless_moment(&e, power, x.params);
+        endless = match what {
+            Statistic::Var if diverges(2) => Endless::Value("分散"),
+            Statistic::Mean if diverges(1) => Endless::Value("平均"),
+            Statistic::Mean if diverges(2) => Endless::Spread,
+            _ => Endless::No,
+        };
     }
-    match summarize(x, vec![e], what, exact)? {
+    // 値の行は、標本の移り変わりの絵と一緒に「有限になりません」と出す（[`value_scene`]）。ほかの式の中では値にしない
+    let collecting = ESTIMATES.with(|e| e.borrow().is_some());
+    match endless {
+        Endless::Value(name) if !collecting => return Err(format!("この量の{name}は有限になりません（大きさ × 密度の積分が収束しません）")),
+        Endless::Spread if !collecting => crate::expand::add_note("この量の分散は有限でないので、± は誤差の目安になりません"),
+        _ => {}
+    }
+    let out = summarize(x, vec![e], what, exact)?;
+    if collecting && endless != Endless::No {
+        ESTIMATES.with(|e| {
+            if let Some(last) = e.borrow_mut().as_mut().and_then(|v| v.last_mut()) {
+                last.endless = endless;
+            }
+        });
+    }
+    match out {
         Val::S(s) => Ok(s),
         Val::Fn { .. } => Err("内部エラー: 平均が関数になりました".into()),
     }
@@ -1136,7 +1161,7 @@ fn summarize(x: &mut Expander, parts: Vec<Expr>, what: Statistic, exact: Option<
         let k = ESTIMATES.with(|e| {
             let mut e = e.borrow_mut();
             let list = e.get_or_insert_with(Vec::new);
-            list.push(Estimate { what, columns, exact: fixed });
+            list.push(Estimate { what, columns, exact: fixed, endless: Endless::No });
             list.len() - 1
         });
         return Ok(Val::S(Expr::Var(estimate_name(k))));
@@ -1828,8 +1853,13 @@ fn value_scene(row: &Row, e: &Expr, vars: &[String], found: &[Estimate]) -> Resu
     if !value.is_finite() {
         return Err("値が有限の実数になりません（0 で割る・負の数の √ など）".into());
     }
-    let mut s = Scene::new(if exact.is_some() {
+    let endless = found.iter().find_map(|f| if let Endless::Value(name) = f.endless { Some(name) } else { None });
+    let mut s = Scene::new(if let Some(name) = endless {
+        format!("{name}は有限になりません（大きさ × 密度の積分が収束しません。標本からの数は、標本を増やしても落ち着きません）")
+    } else if exact.is_some() {
         format!("値 {}（正確）", short(value))
+    } else if found.iter().any(|f| f.endless == Endless::Spread) {
+        format!("値 {}（標本 {count} 個から。分散が有限でないので、± は出せません）", short(value))
     } else {
         // 値は ± の桁の 1 つ下まで
         let text = if error > 0.0 { format!("{value:.0$}", (1 - error.log10().floor() as i32).clamp(0, 12) as usize).replace('-', "−") } else { short(value) };
@@ -2954,7 +2984,7 @@ fn distribution(row: &Row, what: &str, e: &Expr, notes: &[String], law: bool) ->
     if moving {
         // 小さなグラフ: 標本の平均の移り変わり
         let xs = steps(raw.len(), 160, 1);
-        let one = [Estimate { what: Statistic::Mean, columns: Rc::new(cols.clone()), exact: None }];
+        let one = [Estimate { what: Statistic::Mean, columns: Rc::new(cols.clone()), exact: None, endless: Endless::No }];
         let mut series = vec![Series { name: "標本の平均".into(), ys: running(&xs, &one).into_iter().map(|p| p[0]).collect() }];
         if let Some((m, _)) = node.and_then(|n| moments(n)).and_then(|(m, v)| Some((constant(&m, row.params)?, v))) {
             series.push(Series { name: "平均".into(), ys: vec![m; xs.len()] });
@@ -3340,7 +3370,7 @@ fn cloud(row: &Row, s: &mut Scene, cols: &[Vec<f64>], moving: bool) {
             .iter()
             .enumerate()
             .map(|(k, c)| {
-                let one = [Estimate { what: Statistic::Mean, columns: Rc::new(vec![c.clone()]), exact: None }];
+                let one = [Estimate { what: Statistic::Mean, columns: Rc::new(vec![c.clone()]), exact: None, endless: Endless::No }];
                 Series { name: format!("成分 {} の平均", k + 1), ys: running(&xs, &one).into_iter().map(|p| p[0]).collect() }
             })
             .collect();
