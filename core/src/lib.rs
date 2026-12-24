@@ -9154,13 +9154,15 @@ fn measure_dimension(
 fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
     use equation::Plot as P;
     // 積分で始まる値だけの行（文書 21 の D11）: 高さがその値の平面を描かない（画面が「∫ 積分を描く」の図を出して始める。値は行に出す）
-    if let P::Explicit { axis: 2, prog, .. } = plot {
+    if let P::Explicit { axis: 2, prog, names, .. } = plot {
         if equation::integral_value_row() && !prog.uses_var_index(0) && !prog.uses_var_index(1) {
             return Ok(Built { kind: "積分の値".into(), ..Default::default() });
         }
         // 柱・小片で描く和の行も、値の平面は描かない（文書 28 の RL9）
         if equation::value_scene_row() && !prog.uses_var_index(0) && !prog.uses_var_index(1) {
-            return Ok(Built { kind: plot.kind_label(), ..Default::default() });
+            // 2D の種類の文は、絵を重ねないときと同じに（画面の ⚙ の項目が、絵の入り切りで増えたり減ったりしない。文書 33 の TS3）
+            let kind = if ctx.flat && !ctx.flat_slice { format!("{} = 定数（2D では塗らない）", names[2]) } else { plot.kind_label() };
+            return Ok(Built { kind, ..Default::default() });
         }
     }
     if let P::SetImage(image) = plot {

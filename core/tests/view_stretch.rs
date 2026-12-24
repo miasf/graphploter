@@ -403,3 +403,18 @@ fn sliders_move_the_picture() {
     let l = Sheet::new(&["A= ⟦1,a;0,1⟧", "@norm(A)"]).param("a", 1.0).set("linalg", "norm").read(1).unwrap();
     assert!(l.used_params.contains(&"a".to_string()));
 }
+
+/// サンプルの動く範囲の、階数が落ちる値（b = 1・h = 0）でも誤りにならず、∞ と言う
+#[test]
+fn sliders_pass_through_a_lost_rank() {
+    let s = |b: f64| Sheet::new(&["A= ⟦1,1;1,b⟧", RATIO, "c(A)"]).param("b", b).set("linalg", "norm");
+    for k in -10..=20 {
+        s(k as f64 / 10.0).over(2);
+    }
+    has(&s(1.0).over(2), "条件数 = ∞");
+    let y = Sheet::new(&["A= ⟦1,1;1,b⟧", RATIO, "y=c(A)"]).param("b", 1.0).graph(2, &[0.0])[0];
+    assert_eq!(y, f64::INFINITY);
+    let ball = |h: f64| Sheet::new(&["A= ⟦2,0.5,0;0,1.5,0;0,0,h⟧", "max ⦃@norm(Av)∣@norm(v) =1⦄"]).param("h", h).set("linalg", "norm").solid().over(1);
+    has(&ball(0.0), "楕円の板");
+    has(&ball(0.6), "楕円体");
+}
