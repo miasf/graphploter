@@ -143,3 +143,27 @@ pub(super) fn set_side(text: &str) -> bool {
     }
     super::sure_set(t) || super::settled(t) || call(t).is_some() || name_of(t).is_some_and(|n| super::is_set(&n))
 }
+
+/// 商 $D/R$ の関係が同値関係でない理由（同値関係なら None）。有限集合の全部の組で確かめる
+pub(super) fn not_equivalence(d: &crate::textbook::cosets::Divided) -> Result<Option<String>, String> {
+    let set = node(&d.set, &[], 0)?.value(&mut Vec::new())?.listed()?;
+    let items = set.items().ok_or_else(|| format!("{} は無限個の集合なので、類を 1 つずつ並べられません", set.text()))?;
+    let scope = d.vars.clone();
+    let c = condition(&d.body, &scope, 0)?;
+    let mut table = Vec::with_capacity(items.len());
+    for a in items {
+        let mut row = Vec::with_capacity(items.len());
+        for b in items {
+            row.push(c.holds(&mut vec![(scope[0].clone(), a.clone()), (scope[1].clone(), b.clone())])?);
+        }
+        table.push(row);
+    }
+    Ok(fieldnum::congruence::not_equivalence(&table).map(|w| {
+        let t = |k: usize| items[k].text();
+        match w {
+            fieldnum::congruence::Broken::Reflexive(a) => format!("反射律をみたしません（{} が自分と同じ仲間でない）", t(a)),
+            fieldnum::congruence::Broken::Symmetric(a, b) => format!("対称律をみたしません（{} と {} の片方の向きだけ）", t(a), t(b)),
+            fieldnum::congruence::Broken::Transitive(a, b, c) => format!("推移律をみたしません（{} と {}、{} と {} は仲間なのに、{} と {} は仲間でない）", t(a), t(b), t(b), t(c), t(a), t(c)),
+        }
+    }))
+}

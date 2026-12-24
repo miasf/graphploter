@@ -35,5 +35,14 @@ check(raw`\forall X,Y\subseteq A\left(X\subseteq Y\Rightarrow c(Y)\subseteq c(X)
 check(raw`\exists X\subseteq\{1,2\}\,(X\cup\{3\}=\{3\})`, '@exists(X∈{cal_P}(⦃1,2⦄))X∪⦃3⦄=⦃3⦄')
 check(raw`\forall C\subset P,\ C=P`, '誤り: 部分集合を動く ∀・∃ は確かめられません')
 
+// 有限の関係の商
+check(raw`D/{\sim}`, 'D/(∼)')
+check(raw`\#(D/{\sim})`, '{count}(D/(∼))')
+check(raw`\{1,3\}\in D/{\sim}`, '⦃1,3⦄∈D/(∼)')
+check(raw`D/{\sim}=\{\{1,3\},\{2,4\}\}`, 'D/(∼)=⦃⦃1,3⦄,⦃2,4⦄⦄')
+check(raw`\{5,10\}\in K/\{1,2\}`, '⦃5,10⦄∈K/⦃1,2⦄')
+check(raw`\frac{D}{R}`, '((D)/(R))')
+check(raw`\mathbb R/\mathbb Z`, 'ℝ/ℤ')
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latexSetAlgebra.test.ts: ok')

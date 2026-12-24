@@ -192,6 +192,12 @@ pub(super) fn node(text: &str, scope: &[String], depth: usize) -> Result<Node, S
         }
     }
     if let Some(inner) = braced(t) {
+        // 商 D/R は、同値関係のときだけ
+        if let Some(d) = crate::textbook::cosets::divided(t) {
+            if let Some(why) = super::sentence::not_equivalence(&d)? {
+                return Err(format!("{} は作れません。関係 {} が{why}", quoted(&d.shown), quoted(&d.relation)));
+            }
+        }
         let sides = split(inner, |c| c == '∣');
         return match sides.as_slice() {
             [""] => Ok(Node::Const(Set::empty())),

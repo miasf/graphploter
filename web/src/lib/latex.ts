@@ -1105,6 +1105,8 @@ function convertRow(latex: string): string {
 function comparesSets(latex: string): boolean {
   // ∀X\subseteq\{1,2\}（[`Converter.subsetHead`]）
   if (/\\(?:forall|exists)\s*[A-Za-z](?:\s*,\s*[A-Za-z])*\s*\\subseteq\s*(?:\\left\s*)?\\(?:\{|lbrace)/.test(latex)) return true
+  // 商 D/{\sim}・K/I と並べた波括弧（\{1,3\}\in D/{\sim}・K/\{1,2\}）
+  if (/\\(?:\{|lbrace)/.test(latex) && /\/\s*\{?\s*\\sim(?![A-Za-z])|[A-Z]\s*\/\s*(?:[A-Z]|\\(?:\{|lbrace)\s*(?:\d|\\(?:varnothing|emptyset|\{)))/.test(latex)) return true
   if (!/\\(?:\{|lbrace)/.test(latex) || !/=|\\(?:ne|sub|sup)/.test(latex) || /\\(?:mid|vert)|\|/.test(latex)) return false
   let toks: Token[]
   try {

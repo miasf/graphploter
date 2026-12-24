@@ -318,6 +318,46 @@ fn definitions(k: &str, s: &Source, flavor: Flavor, stars: &BTreeMap<char, Strin
     Ok(out)
 }
 
+/// 式 `body` の文字 `names` に、括弧で囲った文を入れる
+pub(crate) fn put(body: &str, names: &[&String], args: &[String]) -> Option<String> {
+    rewrite::substitute(body, names, args)
+}
+
+/// 式の一覧の代数の行 `name=(台,…)` の、台の文（代数の行でなければ None）
+pub(crate) fn carrier_text(name: &str, sheet: &crate::textbook::Sheet) -> Option<String> {
+    if !sheet.lines.iter().any(|l| tupled(l)) {
+        return None;
+    }
+    let table = Lines::read(&sheet.lines, sheet.params);
+    sheet.lines.iter().filter(|l| tupled(l)).find_map(|l| table.algebra(l).filter(|a| a.0 == name)).and_then(|a| Some(a.1.ok()?.carrier?.text))
+}
+
+/// 代数の行 `k` の環の和 $a\oplus b=(a\land\lnot b)\lor(\lnot a\land b)$ の、計算エンジンの文。元が札・組の代数は、式にできないので None
+pub(crate) fn difference_text(k: &str, sheet: &crate::textbook::Sheet, [a, b]: &[String; 2]) -> Option<String> {
+    let table = Lines::read(&sheet.lines, sheet.params);
+    let source = sheet.lines.iter().filter(|l| tupled(l)).find_map(|l| table.algebra(l).filter(|x| crate::views::unwritten(&x.0) == crate::views::unwritten(k)))?.1.ok()?;
+    match flavor(&source, &table).ok()? {
+        Flavor::Table => None,
+        Flavor::Rule => {
+            let (and, or, not) = (hidden(&source.name, "and"), hidden(&source.name, "or"), hidden(&source.name, "not"));
+            source.ops.contains_key(&Role::Not).then(|| format!("{or}({and}({a},{not}({b})),{and}({not}({a}),{b}))"))
+        }
+        // ∩・∪・補集合の代数だけ
+        Flavor::Sets => {
+            let plain = |r: Role, c: char| source.ops.get(&r) == Some(&OpDef::Sign(c));
+            (plain(Role::And, '∩') && plain(Role::Or, '∪') && source.ops.get(&Role::Not) == Some(&OpDef::Complement)).then(|| format!("({a}△{b})"))
+        }
+    }
+}
+
+/// `K/I`・分数の形 `((K)/(I))` の、割られる名前と割る側の文
+pub(crate) fn quotient_sides(text: &str) -> Option<(String, String)> {
+    use crate::views::set_of_sets::{bare, name_of, split};
+    let sides = split(bare(text), |c| c == '/');
+    let [l, r] = sides[..] else { return None };
+    Some((name_of(bare(l))?, bare(r).to_string())).filter(|s| !s.1.is_empty())
+}
+
 /// 式の一覧 `src` とこれから読む行 `rows` の、代数・演算・演算表の行を読む。返すのは、それらの行を隠れた定義に替えた `src`
 /// （代数の書き方がどこにも無ければ None）。読む行が代数の行なら、印の行に替える
 pub(crate) fn declare(src: &str, rows: &mut [String], params: &Params) -> Option<String> {

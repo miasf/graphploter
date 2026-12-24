@@ -11,7 +11,7 @@ fn rows(text: &str, line: bool) -> (Sets, String) {
     let row = parts.pop().unwrap().to_string();
     let mut c = if line { Sets::new().set("line=true") } else { Sets::new() };
     for p in parts {
-        c = match p.split_once('=').and_then(|(n, v)| Some((n.trim(), v.trim().parse::<f64>().ok()?))) {
+        c = match p.split_once('=').and_then(|(n, v)| Some((n.trim(), v.trim().parse::<f64>().ok()?))).filter(|(n, _)| n.chars().all(char::is_alphanumeric)) {
             Some((n, v)) => c.slider(n, v),
             None => c.def(p),
         };
@@ -40,6 +40,33 @@ fn yes(text: &str) {
 fn no(text: &str, shown: &str) {
     let k = kind(text);
     assert!(k.contains("（偽）") && k.contains(shown), "{text} は偽（{shown}）のはず: {k}");
+}
+
+#[track_caller]
+fn error(text: &str, shown: &str) {
+    for line in [true, false] {
+        let (c, row) = rows(text, line);
+        let e = c.error(&row);
+        assert!(e.contains(shown), "{text}: {e}");
+    }
+}
+
+#[track_caller]
+fn value(text: &str, want: f64) {
+    for line in [true, false] {
+        let (c, row) = rows(text, line);
+        let k = c.read(&row).unwrap_or_else(|e| panic!("{text}: {e}"));
+        let v = c.mesh(&row).values();
+        let got = *v.get(5).unwrap_or_else(|| panic!("{text}: 値が無い（{k}）"));
+        assert!((got - want).abs() < 1e-9, "{text} = {got}（答え {want}）");
+    }
+}
+
+/// 種類の文に `shown` がある
+#[track_caller]
+fn says(text: &str, shown: &str) {
+    let k = kind(text);
+    assert!(k.contains(shown), "{text}: {k}（{shown} のはず）");
 }
 
 /// 部分集合を動く ∀ の頭
@@ -125,4 +152,74 @@ fn other_shapes_of_statements() {
     yes("F(x)=⦃y∣0<=y<=x⦄ ; @forall(x) F(x)⊆F(x+1)");
     // 空の範囲・空集合だけの範囲
     yes("h(S)=S∪⦃3⦄ ; @forall(X∈{cal_P} (∅)) h(X)=⦃3⦄");
+}
+
+// ---------------------------------------------------------------------------
+// 有限の関係の商（前からの誤りの直し）と、イデアルで割った商の類
+// ---------------------------------------------------------------------------
+
+const D4: &str = "D=(⦃1,2,3,4⦄)";
+const EVEN: &str = "x∼y⇔ mod (x-y,2)=0";
+const D30: &str = "D=(⦃1,2,3,5,6,10,15,30⦄) ; K=(D, gcd , lcm ,x↦((30)/(x)),1,30)";
+const P3: &str = "K=( {cal_P} (⦃1,2,3⦄),∩,∪,()^(c),∅,⦃1,2,3⦄)";
+
+/// 商は、類の集まり $\{\{y\in D\mid x\sim y\}\mid x\in D\}$ と同じ
+#[test]
+fn quotients_by_finite_relations() {
+    let two = "（2 個: {1, 3}, {2, 4}）";
+    says(&format!("{D4} ; {EVEN} ; D/(∼)"), two);
+    says(&format!("{D4} ; {EVEN} ; ⦃⦃y∣(y∈D)∧( mod (x-y,2)=0)⦄∣x∈D⦄"), two);
+    says(&format!("{D4} ; R=⦃(x,y)∣((x,y)∈D×D)∧( mod (x-y,2)=0)⦄ ; D/R"), two);
+    says(&format!("{D4} ; R=⦃(x,y)∣((x,y)∈D×D)∧( mod (x-y,2)=0)⦄ ; ((D)/(R))"), two);
+    says(&format!("{D4} ; p∼q⇔2∣p-q ; D/(∼)"), two);
+    says(&format!("{D4} ; a R b⇔abs(a-b)∈⦃0,2⦄ ; D/R"), two);
+    says("⦃1,2,3⦄/(∼) ; x∼y⇔x=y ; ⦃1,2,3⦄/(∼)", "（3 個: {1}, {2}, {3}）");
+    // 同じ図
+    let shape = |t: &str| {
+        let (c, row) = rows(t, true);
+        c.shape(&row)
+    };
+    let (a, b) = (shape(&format!("{D4} ; {EVEN} ; D/(∼)")), shape(&format!("{D4} ; {EVEN} ; ⦃⦃y∣(y∈D)∧( mod (x-y,2)=0)⦄∣x∈D⦄")));
+    assert!(!a.is_empty() && a.differs(&b).is_none(), "{:?}", a.differs(&b));
+    // 個数・所属・等式・名前
+    value(&format!("{D4} ; {EVEN} ; {{count}} (D/(∼))"), 2.0);
+    value(&format!("{D4} ; {EVEN} ; 10+abs(D/(∼))"), 12.0);
+    yes(&format!("{D4} ; {EVEN} ; ⦃1,3⦄∈D/(∼)"));
+    no(&format!("{D4} ; {EVEN} ; ⦃1,2⦄∈D/(∼)"), "");
+    yes(&format!("{D4} ; {EVEN} ; D/(∼)=⦃⦃2,4⦄,⦃1,3⦄⦄"));
+    no(&format!("{D4} ; {EVEN} ; D/(∼)=⦃⦃2,4⦄,⦃1⦄,⦃3⦄⦄"), "");
+    yes(&format!("{D4} ; {EVEN} ; Q=D/(∼) ; ⦃2,4⦄∈Q"));
+    // スライダーの入った関係: mod 3 なら 3 類
+    value(&format!("n=3 ; {D4} ; x∼y⇔ mod (x-y,n)=0 ; {{count}} (D/(∼))"), 3.0);
+}
+
+/// 同値関係でなければ、破れた律と元を言う。値だけを使う行も、黙って数を出さない
+#[test]
+fn relations_that_do_not_divide() {
+    error(&format!("{D4} ; x∼y⇔x<=y ; D/(∼)"), "対称律をみたしません（1 と 2 の片方の向きだけ）");
+    error(&format!("{D4} ; x∼y⇔abs(x-y)<=1 ; D/(∼)"), "推移律をみたしません（1 と 2、2 と 3 は仲間なのに、1 と 3 は仲間でない）");
+    error(&format!("{D4} ; x∼y⇔x+y=4 ; D/(∼)"), "反射律をみたしません（1 が");
+    error(&format!("{D4} ; R=(⦃(1,1),(2,2),(3,3)⦄) ; D/R"), "反射律をみたしません（4 が");
+    error(&format!("{D4} ; x∼y⇔x<=y ; {{count}} (D/(∼))"), "対称律");
+    error(&format!("{D30} ; {{count}} (K/⦃1,2,3⦄)"), "x ⊕ y ∈ {1,2,3} が推移律");
+    // 数の集合を割る商は、今までどおり
+    says("ℝ/ℤ", "周の長さ 1 の円");
+    says("[0,1]/(0∼1)", "周の長さ 1 の円");
+}
+
+/// $K/I$ は $x\sim y\iff x\oplus y\in I$ の類。$\{\varnothing,\{2\}\}$ で割ると 4 類、各 2 元
+#[test]
+fn cosets_of_ideals() {
+    let i = "I=(⦃1,2⦄)";
+    says(&format!("{D30} ; {i} ; x∼y⇔x⊕_(K)y∈I ; D/(∼)"), "（4 個: {1, 2}, {3, 6}, {5, 10}, {15, 30}）");
+    says(&format!("{D30} ; {i} ; x∼y⇔(( lcm (x,y))/( gcd (x,y)))∈I ; D/(∼)"), "（4 個: {1, 2}, {3, 6}, {5, 10}, {15, 30}）");
+    yes(&format!("{D30} ; {i} ; x∼y⇔x⊕_(K)y∈I ; K/I=D/(∼)"));
+    value(&format!("{D30} ; {i} ; {{count}} (K/I)"), 4.0);
+    yes(&format!("{D30} ; ⦃5,10⦄∈K/⦃1,2⦄"));
+    no(&format!("{D30} ; ⦃5,15⦄∈K/⦃1,2⦄"), "");
+    let j = "I=(⦃∅,⦃2⦄⦄)";
+    value(&format!("{P3} ; {j} ; {{count}} (K/I)"), 4.0);
+    yes(&format!("{P3} ; {j} ; P= {{cal_P}} (⦃1,2,3⦄) ; X∼Y⇔X△Y∈I ; P/(∼)=K/I"));
+    yes(&format!("{P3} ; {j} ; ⦃⦃1⦄,⦃1,2⦄⦄∈K/I"));
+    no(&format!("{P3} ; {j} ; ⦃⦃1⦄,⦃1,3⦄⦄∈K/I"), "");
 }

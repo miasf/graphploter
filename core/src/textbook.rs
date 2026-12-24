@@ -10,6 +10,7 @@
 //! | [`patterns`] | 引数を組で書いた関数 `M((a,b),(c,d))=(…)` |
 //! | [`sequences`] | 数列の関係 `(a_(n))∼(b_(n))⇔…` と、数列の集まり `ℚ^(ℕ)` |
 //! | [`classes`] | 下付きの無い同値類 `[(1,3)]=[(2,4)]` と、`x≈y⇔…` で決めた関係の `≈` |
+//! | [`cosets`] | 有限集合を関係で割った商 `D/R`・`D/(∼)` と、代数をイデアルで割った商 `K/I` の類の全部 |
 //! | [`again`] | もう決めた集合の名前を左に書いた等式 `A=ℕ`（これから読む行だけ） |
 //!
 //! - 読んだ規則は、その行の注に出す（[`explain`]）。注は書き直した行の文で覚えるので、使うだけの行には付かない
@@ -22,6 +23,7 @@ use crate::eval::Params;
 
 mod again;
 mod classes;
+pub(crate) mod cosets;
 mod endless;
 mod least;
 mod patterns;
@@ -43,7 +45,7 @@ pub(crate) struct Sheet<'a> {
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[classes::approx, endless::read, least::read, patterns::read, sequences::read, classes::read];
+const STEPS: &[Step] = &[classes::approx, endless::read, least::read, patterns::read, sequences::read, classes::read, cosets::read];
 /// これから読む行だけに掛ける段
 const ROW_STEPS: &[Step] = &[again::read];
 
@@ -76,6 +78,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     NOTES.with(|n| n.borrow_mut().clear());
     ROLES.with(|r| r.borrow_mut().clear());
     USED.with(|u| u.borrow_mut().clear());
+    cosets::forget();
     let mut now: Option<Vec<String>> = None;
     for step in STEPS {
         let mut lines: Vec<String> = now.take().unwrap_or_else(|| src.lines().map(|l| l.trim().to_string()).collect());
