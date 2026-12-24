@@ -12,6 +12,7 @@ import CellsSettings from './CellsSettings.svelte'
 import PermutationSettings from './PermutationSettings.svelte'
 import ChainSettings from './ChainSettings.svelte'
 import ChoiceSettings from './ChoiceSettings.svelte'
+import ConditionsPanel from './ConditionsPanel.svelte'
 import ConstructSettings from './ConstructSettings.svelte'
 import ConvergencePanel from './ConvergencePanel.svelte'
 import ConvergenceSettings from './ConvergenceSettings.svelte'
@@ -145,6 +146,7 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'subspaces', settings: SubspacesSettings, top: true },
   // 見せ方で「掃き出し」を選ぶと出るので、その下に（文書 37 の LN3）
   { feature: 'elimination', settings: EliminationSettings, panel: EliminationPanel },
+  { feature: 'conditions', panel: ConditionsPanel },
   { feature: 'convergence', settings: ConvergenceSettings, panel: ConvergencePanel },
   { feature: 'transport', settings: TransportSettings },
   { feature: 'set_of_sets', settings: SetOfSetsSettings },

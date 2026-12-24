@@ -552,56 +552,80 @@ impl<'a> Reader<'a> {
         out
     }
 
-    /// 階数の入った関係: $\operatorname{rank}M\ge k$ は、$k$ 次の小行列式のどれかが 0 でないこと
+    /// 階数の入った関係: $\operatorname{rank}M\ge k$ は、$k$ 次の小行列式のどれかが 0 でないこと。両辺のどこに何個あってもよく
+    /// （$\operatorname{rank}(AB)\le\min(\operatorname{rank}A,\operatorname{rank}B)$）、階数のとりうる値の組ごとに分ける。$\dim\ker M$ は、列の数 − 階数
     fn ranks(&mut self, l: &Expr, r: Rel, m: &Expr, pos: bool) -> Option<C> {
-        let inside = |e: &Expr| match e {
-            Expr::Op { op, args } if op == "rank" && args.len() == 1 => Some(args[0].clone()),
-            _ => None,
-        };
-        let (a, b) = (inside(l), inside(m));
-        if a.is_none() && b.is_none() {
+        let mut atoms: Vec<Expr> = Vec::new();
+        for e in [l, m] {
+            let found = std::cell::RefCell::new(Vec::new());
+            e.rewrite(&|x| {
+                rank_atom(x)?;
+                found.borrow_mut().push(x.clone());
+                Some(x.clone())
+            });
+            for x in found.into_inner() {
+                if !atoms.contains(&x) {
+                    atoms.push(x);
+                }
+            }
+        }
+        if atoms.is_empty() || atoms.len() > 4 {
             return None;
         }
-        // 階数のとりうる値と、その値になる条件
-        let ways = |me: &mut Self, e: &Expr, of: Option<Expr>| -> Option<Vec<(Expr, C)>> {
-            let Some(x) = of else { return Some(vec![(e.clone(), C::True)]) };
-            let x = Mat::of(&me.open(&x).ok()?)?;
-            let least = x.rows.min(x.cols);
-            if least > 4 {
-                return None;
-            }
-            let some = |me: &mut Self, k: usize, pos: bool| -> C {
-                if k == 0 {
-                    return if pos { C::True } else { C::False };
+        let ways = atoms.iter().map(|x| self.ways(x)).collect::<Option<Vec<_>>>()?;
+        let mut all = Vec::new();
+        let total: usize = ways.iter().map(Vec::len).product();
+        for k in 0..total {
+            let mut rest = k;
+            let pick: Vec<usize> = ways.iter().map(|w| { let j = rest % w.len(); rest /= w.len(); j }).collect();
+            let put = |e: &Expr| e.rewrite(&|x| atoms.iter().position(|a| a == x).map(|i| num(ways[i][pick[i]].0)));
+            let (a, b) = (put(l), put(m));
+            // 両辺とも数になれば、その場で比べる（min・max も）
+            let c = match (whole_number(&a), whole_number(&b)) {
+                (Some(a), Some(b)) => {
+                    let yes = match r { Rel::Eq => a == b, Rel::Lt => a < b, Rel::Le => a <= b, Rel::Gt => a > b, Rel::Ge => a >= b };
+                    if yes == pos { C::True } else { C::False }
                 }
-                let mut v = Vec::new();
-                for i in chosen(x.rows, k) {
-                    for j in chosen(x.cols, k) {
-                        let items = i.iter().flat_map(|&i| j.iter().map(move |&j| (i, j))).map(|(i, j)| x.at(i, j).clone()).collect();
-                        let d = me.open(&op("det", built(k, k, items))).unwrap_or(num(f64::NAN));
-                        v.push(me.compare(&d, Rel::Eq, &num(0.0), !pos));
-                    }
-                }
-                if pos { or(v) } else { and(v) }
+                _ => self.relation(&a, r, &b, pos),
             };
-            Some(
-                (0..=least)
-                    .map(|k| {
-                        let above = if k == least { C::True } else { some(me, k + 1, false) };
-                        (num(k as f64), and(vec![some(me, k, true), above]))
-                    })
-                    .collect(),
-            )
-        };
-        let (a, b) = (ways(self, l, a)?, ways(self, m, b)?);
-        let mut v = Vec::new();
-        for (x, cx) in &a {
-            for (y, cy) in &b {
-                let c = self.relation(x, r, y, pos);
-                v.push(and(vec![cx.clone(), cy.clone(), c]));
+            if c == C::False {
+                continue;
             }
+            all.push(and(pick.iter().zip(&ways).map(|(j, w)| w[*j].1.clone()).chain([c]).collect()));
         }
-        Some(or(v))
+        Some(or(all))
+    }
+
+    /// 階数・核の次元のとりうる値と、その値になる条件
+    fn ways(&mut self, e: &Expr) -> Option<Vec<(f64, C)>> {
+        let (inner, kernel) = rank_atom(e)?;
+        let x = Mat::of(&self.open(inner).ok()?)?;
+        let least = x.rows.min(x.cols);
+        if least > 4 {
+            return None;
+        }
+        let some = |me: &mut Self, k: usize, pos: bool| -> C {
+            if k == 0 {
+                return if pos { C::True } else { C::False };
+            }
+            let mut v = Vec::new();
+            for i in chosen(x.rows, k) {
+                for j in chosen(x.cols, k) {
+                    let items: Vec<Expr> = i.iter().flat_map(|&i| j.iter().map(move |&j| (i, j))).map(|(i, j)| x.at(i, j).clone()).collect();
+                    let d = if k == 1 { items[0].clone() } else { me.open(&op("det", built(k, k, items))).unwrap_or(num(f64::NAN)) };
+                    v.push(me.compare(&d, Rel::Eq, &num(0.0), !pos));
+                }
+            }
+            if pos { or(v) } else { and(v) }
+        };
+        Some(
+            (0..=least)
+                .map(|k| {
+                    let above = if k == least { C::True } else { some(self, k + 1, false) };
+                    ((if kernel { x.cols - k } else { k }) as f64, and(vec![some(self, k, true), above]))
+                })
+                .collect(),
+        )
     }
 
     fn compare(&mut self, a: &Expr, r: Rel, b: &Expr, pos: bool) -> C {
@@ -710,6 +734,33 @@ impl<'a> Reader<'a> {
             _ => return None,
         };
         Some(Frac::of(MPoly::var(LETTERS, i)))
+    }
+}
+
+/// $\operatorname{rank}M$・$\dim\ker M$ の M と、核の次元か
+fn rank_atom(e: &Expr) -> Option<(&Expr, bool)> {
+    let Expr::Op { op, args } = e else { return None };
+    match (op.as_str(), args.as_slice()) {
+        ("rank", [m]) => Some((m, false)),
+        ("dim", [Expr::Op { op, args }]) if op == "ker" && args.len() == 1 => Some((&args[0], true)),
+        _ => None,
+    }
+}
+
+/// 整数だけの式の値（和・差・積・min・max）
+fn whole_number(e: &Expr) -> Option<f64> {
+    match e {
+        Expr::Num(v) if v.fract() == 0.0 => Some(*v),
+        Expr::Neg(a) => Some(-whole_number(a)?),
+        Expr::Bin(o, a, b) => {
+            let (a, b) = (whole_number(a)?, whole_number(b)?);
+            match o { BinOp::Add => Some(a + b), BinOp::Sub => Some(a - b), BinOp::Mul => Some(a * b), _ => None }
+        }
+        Expr::Call(f @ (Func::Min | Func::Max), v) => {
+            let v = v.iter().map(whole_number).collect::<Option<Vec<_>>>()?;
+            v.into_iter().reduce(|a, b| if *f == Func::Min { a.min(b) } else { a.max(b) })
+        }
+        _ => None,
     }
 }
 
@@ -1211,7 +1262,7 @@ fn about_matrices(f: &Formula) -> bool {
 fn shows_matrix(e: &Expr, depth: usize) -> bool {
     match e {
         Expr::Matrix { .. } => true,
-        Expr::Op { op, .. } => matches!(op.as_str(), "det" | "tr" | "rank" | "inv" | "transpose" | "adj" | "diag" | "submat" | "falling" | "hadamardpow" | "vec"),
+        Expr::Op { op, .. } => matches!(op.as_str(), "det" | "tr" | "rank" | "ker" | "inv" | "transpose" | "adj" | "diag" | "submat" | "falling" | "hadamardpow" | "vec"),
         Expr::Bin(BinOp::Pow, _, t) => matches!(&**t, Expr::Var(t) if t == "T"),
         Expr::Var(n) => matches!(crate::expand::current_defs().get(n), Some(crate::expand::Def::Value(Expr::Matrix { .. }))) || crate::expand::units::mentions(e),
         Expr::Apply { name, .. } if depth > 0 => {
@@ -1271,6 +1322,51 @@ pub(crate) fn row(source: &str, params: &Params, first: bool) -> Option<Result<P
             super::report(Answer::Open { tried: 0 }, &used, params)
         }
     }
+}
+
+fn free_letter(v: &str, params: &Params) -> bool {
+    !params.contains_key(v) && !crate::expand::is_defined(v) && !v.starts_with('#')
+}
+
+/// 名前を決めた行列を、成分を書いた行列に替えた式。成分の決めていない文字を `letters` に足す
+pub(crate) fn entries_written(e: &Expr, params: &Params, letters: &std::cell::RefCell<Vec<String>>) -> Expr {
+    e.rewrite(&|x| {
+        let Expr::Var(n) = x else { return None };
+        if !crate::expand::is_defined(n) {
+            return None;
+        }
+        let v = crate::expand::isolated(|| crate::expand::expand(x, params)).ok().filter(|v| matches!(v, Expr::Matrix { .. }))?;
+        let mut names = Vec::new();
+        v.collect_vars(&mut names);
+        names.retain(|n| free_letter(n, params));
+        letters.borrow_mut().extend(names);
+        Some(v)
+    })
+}
+
+/// 成分に決めていない文字のある行列（$X=\begin{pmatrix}a&b\\c&d\end{pmatrix}$）の文が、その文字のどの実数でも成り立つか。
+/// 答え・文字・反例。文字が行列の定義の中に無い文・座標の入った文・決められない文は None（文書 37 の LN8）
+#[allow(clippy::type_complexity)]
+pub(crate) fn general(source: &str, params: &Params) -> Option<(bool, Vec<String>, Vec<(String, String)>)> {
+    let f = crate::parser::parse_formula(source, &crate::expand::names()).ok()?;
+    if matches!(&f, Formula::Chain(c) if c.rels.is_empty() || matches!(c.exprs[0], Expr::Var(_))) || matches!(f, Formula::Set(_)) || !about_matrices(&f) {
+        return None;
+    }
+    let letters = std::cell::RefCell::new(Vec::<String>::new());
+    let free = |v: &String| free_letter(v, params);
+    let f = digits::restored(source, &f).rewrite_exprs(&|e| Some(entries_written(e, params, &letters)));
+    let mut letters = letters.into_inner();
+    letters.sort();
+    letters.dedup();
+    let mut own = Vec::new();
+    f.collect_vars(&mut own);
+    let coordinate = letters.iter().any(|n| crate::equation::coord_index(n).is_some());
+    if letters.is_empty() || coordinate || own.iter().any(|v| free(v) && !letters.contains(v) && !notation(v, params) && !crate::expand::units::mentions(&var(v)) && !element(&f, v)) {
+        return None;
+    }
+    let all = letters.iter().rev().fold(f, |b, n| Formula::Quant { exists: false, var: n.clone(), range: Some(Box::new(SetE::Numbers('ℝ'))), body: Box::new(b) });
+    let found = decide(&all, params).ok()?;
+    Some((found.truth?, letters, found.at))
 }
 
 /// 大きさに使った文字

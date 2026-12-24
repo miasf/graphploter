@@ -538,6 +538,11 @@ impl<'a> Converter<'a> {
         if op == "beside" {
             return self.beside(args);
         }
+        // 大きい順の固有値 λ_k(H)（文書 37 の LN8）
+        if let (crate::views::conditions::EIGEN, [k, m]) = (op, args) {
+            let m = super::matrix::EMat::of_term(&self.term(m)?).ok_or_else(|| Stop::NotFound("λ_k(M) の M は、行列にしてください".into()))?;
+            return crate::views::conditions::exact_eigenvalue(k, &m);
+        }
         if op == crate::views::decompose::values::TABLE {
             return crate::views::decompose::exact_table(self, args);
         }

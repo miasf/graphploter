@@ -25,6 +25,8 @@ export const VIEW_FEATURES = [
   'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'surface_geometry', 'spread', 'timefreq', 'sound', 'jumps', 'neighborhood', 'chain', 'subspaces', 'convexity', 'joint', 'bands', 'convergence', 'transport', 'plane_transform', 'tripleslices', 'construct', 'supremum', 'evidence', 'disc',
   // 掃き出し・分解（文書 37 の LN3）
   'elimination',
+  // 同値な条件の表（文書 37 の LN8）
+  'conditions',
   // 内積・直交化・分解と誤差（文書 37 の LN6）
   'decompose',
   // 行列の標準形（文書 37 の LN4）

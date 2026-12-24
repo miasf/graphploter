@@ -88,6 +88,7 @@ import { SAMPLES as BOOL_FINISH } from './boolFinish.ts'
 import { SAMPLES as MATRIX_FAMILY } from './matrixFamily.ts'
 import { SAMPLES as SPACES } from './spaces.ts'
 import { SAMPLES as OPERATORS } from './operators.ts'
+import { SAMPLES as LINEAR_THEOREMS } from './linearTheorems.ts'
 
 /** 旧い欄の題名（samples.ts の OLD_SAMPLE_GROUPS の title）→ 足すサンプル。画面の欄は placement.ts が決める */
 export type ViewSamples = Record<string, Sample[]>
@@ -125,7 +126,9 @@ const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, ST
   // 空間と写像（文書 37 の LN5）
   SPACES,
   // 数列・多項式・関数の作用素（文書 37 の LN7）
-  OPERATORS]
+  OPERATORS,
+  // 線型代数の定理のつながり（文書 37 の LN8）
+  LINEAR_THEOREMS]
 
 /** 今の欄の終わりに、機能のサンプルを足した欄の並び */
 export function withViewSamples(groups: SampleGroup[]): SampleGroup[] {

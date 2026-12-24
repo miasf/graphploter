@@ -75,7 +75,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('fₓ', '#@_{x}', '偏微分の添字 f_x = ∂f/∂x（定義した関数の名前の後ろに。f_{yx} は y、x の順に微分。添字は x, y, z）'),
         {
           ...key('D₁f', 'D_{1}#?', '1 番目の変数での偏微分 D₁f（f(x, y) なら ∂f/∂x。D₂f は 2 番目）。長押しで、向き v の微分 D_v f(p)・2 つの向きの D²f(p)[u, v]・行列の写像の微分 Df(X)[H]・D det(A)[H]'),
-          variants: ['D_{\\left(#?,#?\\right)}f\\left(#?,#?\\right)', 'D^{2}f\\left(#?,#?\\right)\\left[\\left(1,0\\right),\\left(0,1\\right)\\right]', 'Df\\left(X\\right)\\left[H\\right]', 'D\\det\\left(A\\right)\\left[H\\right]'],
+          variants: ['D_{\\left(#?,#?\\right)}f\\left(#?,#?\\right)', 'D^{2}f\\left(#?,#?\\right)\\left[\\left(1,0\\right),\\left(0,1\\right)\\right]', 'Df\\left(X\\right)\\left[H\\right]', 'D\\left(A^{-1}\\right)\\left[H\\right]', 'D\\det\\left(A\\right)\\left[H\\right]'],
         },
       ],
       [
@@ -449,7 +449,16 @@ export const MATRIX_ROWS: CalcKey[][] = [
   [
     { ...key('det', '\\det #?', '行列式 det A（その行だけなら値が出る。長押しで、列を並べた det(a, b)・余因子行列 adj A・固有値の方程式 det(A − λI) = 0）'), variants: ['\\det\\left(#?,#?\\right)', '\\operatorname{adj}\\left(#?\\right)', '\\det\\left(A-\\lambda I\\right)=0'] },
     key('tr', '\\operatorname{tr}#?', 'トレース tr A（対角成分の和。その行だけなら値が出る）'),
-    key('rank', '\\operatorname{rank}#?', '階数 rank A'),
+    // 可逆の同値な条件・階数の文（文書 37 の LN8）
+    {
+      ...key('rank', '\\operatorname{rank}#?', '階数 rank A（長押しで、可逆と同値な条件の表 invertible(A)・同値の文 det A ≠ 0 ⇔ ker A = {0}・積の階数の不等式・逆行列の成分が全部整数か A⁻¹ ∈ ℤ²ˣ²）'),
+      variants: [
+        '\\operatorname{invertible}\\left(#?\\right)',
+        '\\det A\\ne0\\iff\\ker A=\\left\\{0\\right\\}',
+        '\\operatorname{rank}\\left(AB\\right)\\le\\min\\left(\\operatorname{rank}A,\\operatorname{rank}B\\right)',
+        'A^{-1}\\in\\mathbb{Z}^{2\\times2}',
+      ],
+    },
     { ...key('Aᵀ', '#@^{T}', '転置（直前の行列に付ける。長押しで、逆行列の転置 A⁻ᵀ）'), variants: ['#@^{-T}'] },
     // 擬似逆行列（文書 30 の DF4）
     { ...key('A⁻¹', '#@^{-1}', '逆行列（長押しで擬似逆行列 A⁺。逆行列の無い行列・正方でない行列にも使え、A⁺b は Ax = b の最小の長さの最小二乗解。有限の関係 R なら R⁺ は推移閉包、R* は反射推移閉包）'), variants: ['#@^{+}', '#@^{\\ast}'] },
@@ -461,7 +470,11 @@ export const MATRIX_ROWS: CalcKey[][] = [
       ...key('Im', '\\operatorname{Im}#?', '像 Im A（列ベクトルが張る空間。1 行にそれだけなら、点・直線・平面。説明に式も出る。長押しで張る空間 span{v₁, v₂}（ベクトルをカンマで並べる。1 本なら直線））'),
       variants: ['\\operatorname{span}\\left\\{#?\\right\\}'],
     },
-    key('eig', '\\operatorname{eig}#?', '固有値と固有空間（1 行にそれだけ。説明に固有値ごとの固有空間の式、図に固有ベクトル）'),
+    // 大きい順の固有値（文書 37 の LN8）
+    {
+      ...key('eig', '\\operatorname{eig}#?', '固有値と固有空間（1 行にそれだけ。説明に固有値ごとの固有空間の式、図に固有ベクトル。長押しで、大きい順の固有値 λ₁(A)・いちばん小さい λ_min(A)・いちばん大きい λ_max(A)）'),
+      variants: ['\\lambda_{1}\\left(#?\\right)', '\\lambda_{\\min}\\left(#?\\right)', '\\lambda_{\\max}\\left(#?\\right)'],
+    },
     // 行列の値（文書 30 の DF4）
     {
       ...key('σₘᵢₙ', '\\sigma_{\\min}\\left(#?\\right)', '最小の特異値 σ_min(M)（いちばん縮む向きの倍率。長押しで、最大の特異値 σ_max(M)・作用素ノルム ‖A‖・条件数 cond(M)・その定義 ‖A‖‖A⁻¹‖・スペクトル半径 ρ(M)・zI − A の最小の特異値の線・方程式 Ax = b。⚙ で単位円の像の絵）'),

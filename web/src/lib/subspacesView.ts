@@ -1,8 +1,8 @@
-// 行列の部分空間・最小二乗・直交化の ⚙（文書 30 の DF4）と掃き出し（文書 37 の LN3）を、どの行に出すか。計算エンジンの側は core/src/views/subspaces.rs・elimination.rs
+// 行列の部分空間・最小二乗・直交化の ⚙（文書 30 の DF4）と掃き出し（文書 37 の LN3）・同値な条件の表（LN8）を、どの行に出すか。計算エンジンの側は core/src/views/subspaces.rs・elimination.rs・conditions.rs
 import type { PlotItem } from './types'
 
 /** ⚙「行列の見せ方」の値（`item.view.linalg`。無ければ、ふつうの図） */
-export type MatrixView = 'four' | 'qr' | 'fit' | 'norm' | 'elim'
+export type MatrixView = 'four' | 'qr' | 'fit' | 'norm' | 'elim' | 'equiv'
 
 /** 見せ方の鍵 */
 export const MATRIX_VIEW = 'linalg'
@@ -19,8 +19,8 @@ const UNKNOWN = /\\begin\{[pb]matrix\} ?x ?\\\\ ?y(?: ?\\\\ ?z)? ?\\end\{[pb]mat
 export function matrixViews(item: Row): MatrixView[] {
   const text = bare(item.latex)
   const swept = item.scene?.feature === 'elimination'
-  const chosen = item.scene?.feature === 'subspaces' || swept
-  if (item.param !== undefined || fixedElimination(item)) return []
+  const chosen = item.scene?.feature === 'subspaces' || swept || (item.scene?.feature === 'conditions' && !fixedConditions(item))
+  if (item.param !== undefined || fixedElimination(item) || fixedConditions(item)) return []
   if (UNKNOWN.test(text)) return ['fit', 'elim']
   if (isMatrixEquation(item) || isLinearSystem(item)) return ['elim']
   // 点の並び P = [(1,1),(2,0)]・グラム・シュミット
@@ -30,8 +30,8 @@ export function matrixViews(item: Row): MatrixView[] {
   // 行列の定義・行列だけの行（種類の文は計算エンジンの「列ベクトル」。2・3 行でない行列の定義は、文に出ない）
   const matrix = /列ベクトル/.test(item.kind ?? '') && !/^det/.test(item.kind ?? '')
   const defined = new RegExp(`^${NAME}\\\\begin\\{[pb]matrix\\}`).test(text) && MATRIX.test(text) && /&/.test(text) && !/の集合|線形写像/.test(item.kind ?? '')
-  const shown = chosen && /部分空間|直交化|作用素ノルムと条件数|の掃き出し/.test(item.kind ?? '')
-  if (matrix || defined || shown) return ['four', 'qr', 'norm', 'elim']
+  const shown = chosen && /部分空間|直交化|作用素ノルムと条件数|の掃き出し|同値な 8 つの条件|可逆の条件/.test(item.kind ?? '')
+  if (matrix || defined || shown) return ['four', 'qr', 'norm', 'elim', 'equiv']
   // 作用素ノルム・条件数の行（文書 33 の TS3）: 専用の名前でも、定義 sup_{‖v‖=1} ‖Av‖ でも、計算エンジンが見つけて空の絵を重ねる。
   // Ax = b と、ベクトルを渡す関数の定義 f(v) = Av は違う
   return chosen && !/x *= *b|^[^（]+ の定義（(?:行列|ベクトル)を渡して使います）/.test(item.kind ?? '') ? ['norm'] : kept(item)
@@ -40,7 +40,7 @@ export function matrixViews(item: Row): MatrixView[] {
 /** 絵を入れたまま誤りになった行（スライダーで逆行列が無くなった ‖A‖‖A⁻¹‖ など）でも、切れるように出しておく */
 const kept = (item: Row): MatrixView[] => {
   const v = item.view?.[MATRIX_VIEW]
-  return v === 'norm' || v === 'elim' ? [v] : []
+  return v === 'norm' || v === 'elim' || v === 'equiv' ? [v] : []
 }
 
 /** 今の図が方程式 Ax = b の図か */
@@ -51,6 +51,11 @@ export function isEquationFigure(item: Row): boolean {
 /** 見せ方を選ばなくても、いつも掃き出しの図になる行か: 右に並べた [A∣b]・分解の行 PA = LU・plu(A) */
 export function fixedElimination(item: Row): boolean {
   return item.scene?.feature === 'elimination' && (/^\[.*\\mid/.test(bare(item.latex)) || /分解|^成り立/.test(item.kind ?? ''))
+}
+
+/** 見せ方を選ばなくても、いつも条件の答えになる行か: A は可逆・A⁻¹ ∈ ℤ²ˣ² */
+export function fixedConditions(item: Row): boolean {
+  return item.scene?.feature === 'conditions' && /^(?:成り立|決められ)/.test(item.kind ?? '')
 }
 
 /** 右辺のある行（連立方程式）か: Ax = b・1 次式の連立・[A∣b] */

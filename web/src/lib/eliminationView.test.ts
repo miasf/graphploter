@@ -21,9 +21,9 @@ const M = R`A=\begin{pmatrix}2&1\\4&5\end{pmatrix}`
 
 // 1. 見せ方の選択肢は、掃き出しを選んだ前後で同じ（選んだ欄が動かない）
 const both: [string, string, object, string, string[]][] = [
-  [M, 'A の定義（列ベクトル）', {}, 'A の定義（A の掃き出し（4 手））', ['four', 'qr', 'norm', 'elim']],
-  ['AB', '行列の列ベクトル', {}, '(AB) の掃き出し（4 手）', ['four', 'qr', 'norm', 'elim']],
-  [R`\operatorname{rref}\left(A\right)`, '行列の列ベクトル', {}, 'A の掃き出し（4 手）', ['four', 'qr', 'norm', 'elim']],
+  [M, 'A の定義（列ベクトル）', {}, 'A の定義（A の掃き出し（4 手））', ['four', 'qr', 'norm', 'elim', 'equiv']],
+  ['AB', '行列の列ベクトル', {}, '(AB) の掃き出し（4 手）', ['four', 'qr', 'norm', 'elim', 'equiv']],
+  [R`\operatorname{rref}\left(A\right)`, '行列の列ベクトル', {}, 'A の掃き出し（4 手）', ['four', 'qr', 'norm', 'elim', 'equiv']],
   ['Ax=b', 'Ax = b の解 x = (0.5, 0)', { scene: { feature: 'subspaces' } }, '[A∣b] の掃き出し（4 手）', ['elim']],
   [R`A\vec{x}=\vec{b}`, 'Ax = b の解 x = (0.5, 0)', { scene: { feature: 'subspaces' } }, '[A∣b] の掃き出し（4 手）', ['elim']],
   [R`A\begin{pmatrix}x\\y\end{pmatrix}=\begin{pmatrix}1\\2\end{pmatrix}`, '', {}, '[A∣b] の掃き出し（4 手）', ['fit', 'elim']],

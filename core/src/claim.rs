@@ -386,6 +386,8 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
             format!("{n} つ目の {} ", link.rel.symbol())
         }
     };
+    // 答えには式が残らないので、行列式の中で数に畳まれたスライダーも、使ったと数える（|det N| = 1 が、動かしても前の値のまま残っていた）
+    crate::expand::note_params(&used);
     // 積分の範囲・集合の中など、展開の途中で値を使ったスライダーも書く（∮_{∂D} の D の a）
     let mut told = used.clone();
     crate::expand::used_params().into_iter().for_each(|n| if !told.contains(&n) { told.push(n) });

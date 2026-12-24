@@ -1,0 +1,193 @@
+# 文書 37（docs/plan-linear-algebra.md）の LN8: 定理のつながりの、答えの表。1 行 = 番号 <TAB> 分野 <TAB> 行（LaTeX。;; でつなぐ。最後が調べる文）<TAB> 正しい答え（真・偽）<TAB> 理由
+# 答えは手計算。大きさ・成分・名前・書き方を変え、真の例とほぼ同じ数の偽の例を入れてある
+1	同値	A=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\det A\ne0\iff\ker A=\{0\}	真	det 5。どちらも真
+2	同値	S=\begin{pmatrix}1&2\\2&4\end{pmatrix};;\det S\ne0\iff\ker S=\{0\}	真	どちらも偽
+3	同値	A=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\det A=0\iff\ker A=\{0\}	偽	左が偽、右が真
+4	同値	S=\begin{pmatrix}1&2\\2&4\end{pmatrix};;\det S=0\iff\ker S=\{0\}	偽	左が真、右が偽
+5	同値	B=\begin{pmatrix}1&2&0\\0&1&1\\1&0&1\end{pmatrix};;\operatorname{rank}B=3\iff\det B\ne0	真	det 3
+6	同値	G=\begin{pmatrix}1&2&3\\4&5&6\\7&8&9\end{pmatrix};;\operatorname{rank}G=2\iff\det G\ne0	偽	階数 2、det 0
+7	同値	W=\begin{pmatrix}1&2&3\\0&1&4\end{pmatrix};;\ker W=\{0\}\iff\operatorname{rank}W=2	偽	核は 1 次元、階数 2
+8	同値	L=\begin{pmatrix}1&0\\2&1\\3&5\end{pmatrix};;\ker L=\{0\}\iff\operatorname{rank}L=2	真	どちらも真
+9	同値	A=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\ker A=\{0\}\Rightarrow\operatorname{rank}A=2	真	どちらも真
+10	同値	W=\begin{pmatrix}1&2&3\\0&1&4\end{pmatrix};;\operatorname{rank}W=2\Rightarrow\ker W=\{0\}	偽	階数 2 でも核は直線
+11	同値	A=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\operatorname{Im}A=\mathbb R^2\iff\ker A=\{0\}	真	どちらも真
+12	同値	W=\begin{pmatrix}1&2&3\\0&1&4\end{pmatrix};;\operatorname{Im}W=\mathbb R^2\iff\ker W=\{0\}	偽	像は全部、核は直線
+13	同値	A=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\ker A=\{0\}\land\det A=5	真	どちらも真
+14	同値	S=\begin{pmatrix}1&2\\2&4\end{pmatrix};;\ker S\ne\{0\}\land\det S=1	偽	det 0
+15	同値	S=\begin{pmatrix}1&2\\2&4\end{pmatrix};;\det S\ne0\lor\ker S=\{0\}	偽	どちらも偽
+16	定義	A=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\forall x\in\mathbb R^2,\ Ax=0\Rightarrow x=0	真	det 5
+17	定義	S=\begin{pmatrix}1&2\\2&4\end{pmatrix};;\forall x\in\mathbb R^2,\ Sx=0\Rightarrow x=0	偽	x = (2, −1)
+18	定義	B=\begin{pmatrix}1&2&0\\0&1&1\\1&0&1\end{pmatrix};;\forall v\in\mathbb R^3,\ Bv=0\Rightarrow v=0	真	det 3
+19	定義	G=\begin{pmatrix}1&2&3\\4&5&6\\7&8&9\end{pmatrix};;\forall v\in\mathbb R^3,\ Gv=0\Rightarrow v=0	偽	v = (1, −2, 1)
+20	定義	W=\begin{pmatrix}1&2&3\\0&1&4\end{pmatrix};;\forall v\in\mathbb R^3,\ Wv=0\Rightarrow v=0	偽	3 列で階数 2
+21	定義	L=\begin{pmatrix}1&0\\2&1\\3&5\end{pmatrix};;\forall u\in\mathbb R^2,\ Lu=0\Rightarrow u=0	真	2 列で階数 2
+22	定義	A=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\forall b\in\mathbb R^2,\ \exists x\in\mathbb R^2,\ Ax=b	真	逆行列がある
+23	定義	S=\begin{pmatrix}1&2\\2&4\end{pmatrix};;\forall b\in\mathbb R^2,\ \exists x\in\mathbb R^2,\ Sx=b	偽	b = (1, 0)
+24	定義	W=\begin{pmatrix}1&2&3\\0&1&4\end{pmatrix};;\forall b\in\mathbb R^2,\ \exists v\in\mathbb R^3,\ Wv=b	真	階数 2 が行の数
+25	定義	L=\begin{pmatrix}1&0\\2&1\\3&5\end{pmatrix};;\forall b\in\mathbb R^3,\ \exists u\in\mathbb R^2,\ Lu=b	偽	階数 2 は 3 より小さい
+26	定義	B=\begin{pmatrix}1&2&0\\0&1&1\\1&0&1\end{pmatrix};;\forall b\in\mathbb R^3,\ \exists v\in\mathbb R^3,\ Bv=b	真	逆行列がある
+27	定義	A=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\exists B\in\mathbb R^{2\times2},\ AB=I	真	逆行列がある
+28	定義	S=\begin{pmatrix}1&2\\2&4\end{pmatrix};;\exists B\in\mathbb R^{2\times2},\ SB=I	偽	det 0
+29	どの行列でも	\forall A\in\mathbb R^{2\times2},\ \det A\ne0\iff\forall x\in\mathbb R^2(Ax=0\Rightarrow x=0)	真	2 次の可逆の条件
+30	どの行列でも	\forall A\in\mathbb R^{2\times2},\ \det A\ne0\iff\exists x\in\mathbb R^2(Ax=0)	偽	x = 0 はいつも解
+31	どの行列でも	\forall A\in\mathbb R^{2\times2},\ \det A\ne0\iff\ker A=\{0\}	真	2 次の可逆の条件
+32	どの行列でも	\forall A\in\mathbb R^{2\times2},\ \det A=0\iff\ker A=\{0\}	偽	A = I
+33	どの行列でも	\forall A\in\mathbb R^{2\times2},\ \det A\ne0\iff \operatorname{rank}A=2	真	2 次の可逆の条件
+34	どの行列でも	\forall A\in\mathbb R^{2\times2},\ \det A\ne0\iff \operatorname{rank}A=1	偽	A = I
+35	階数	M=\begin{pmatrix}1&2\\3&4\end{pmatrix};;K=\begin{pmatrix}0&1\\1&1\end{pmatrix};;\operatorname{rank}(MK)\le\min(\operatorname{rank}M,\operatorname{rank}K)	真	2 ≤ 2
+36	階数	N=\begin{pmatrix}0&1\\0&0\end{pmatrix};;D=\begin{pmatrix}1&1\\1&1\end{pmatrix};;\operatorname{rank}(ND)\le\min(\operatorname{rank}N,\operatorname{rank}D)	真	1 ≤ 1
+37	階数	M=\begin{pmatrix}1&2\\3&4\end{pmatrix};;D=\begin{pmatrix}1&1\\1&1\end{pmatrix};;\operatorname{rank}(MD)\ge\max(\operatorname{rank}M,\operatorname{rank}D)	偽	1 と 2
+38	階数	N=\begin{pmatrix}0&1\\0&0\end{pmatrix};;\operatorname{rank}(N^2)\ge \operatorname{rank}N	偽	0 と 1
+39	階数	M=\begin{pmatrix}1&2\\3&4\end{pmatrix};;K=\begin{pmatrix}0&1\\1&1\end{pmatrix};;\operatorname{rank}M+\operatorname{rank}K-2\le \operatorname{rank}(MK)	真	2 ≤ 2
+40	階数	N=\begin{pmatrix}0&1\\0&0\end{pmatrix};;\operatorname{rank}N+\operatorname{rank}N-2\le \operatorname{rank}(N^2)	真	0 ≤ 0
+41	階数	N=\begin{pmatrix}0&1\\0&0\end{pmatrix};;\operatorname{rank}N+\operatorname{rank}N-1\le \operatorname{rank}(N^2)	偽	1 ≤ 0
+42	階数	W=\begin{pmatrix}1&2&3\\0&1&4\end{pmatrix};;L=\begin{pmatrix}1&0\\2&1\\3&5\end{pmatrix};;\operatorname{rank}(WL)\le\min(\operatorname{rank}W,\operatorname{rank}L)	真	2 ≤ 2
+43	階数	W=\begin{pmatrix}1&2&3\\0&1&4\end{pmatrix};;L=\begin{pmatrix}1&0\\2&1\\3&5\end{pmatrix};;\operatorname{rank}W+\operatorname{rank}L-3\le \operatorname{rank}(WL)	真	1 ≤ 2
+44	階数	W=\begin{pmatrix}1&2&3\\0&1&4\end{pmatrix};;L=\begin{pmatrix}1&0\\2&1\\3&5\end{pmatrix};;\operatorname{rank}W+\operatorname{rank}L-1\le \operatorname{rank}(LW)	偽	3 ≤ 2
+45	階数	M=\begin{pmatrix}1&2\\3&4\end{pmatrix};;D=\begin{pmatrix}1&1\\1&1\end{pmatrix};;\operatorname{rank}(M+D)\le \operatorname{rank}M+\operatorname{rank}D	真	2 ≤ 3
+46	階数	D=\begin{pmatrix}1&1\\1&1\end{pmatrix};;\operatorname{rank}(D+D)=\operatorname{rank}D+\operatorname{rank}D	偽	1 と 2
+47	階数	W=\begin{pmatrix}1&2&3\\0&1&4\end{pmatrix};;\operatorname{rank}W=\operatorname{rank}(W^{\mathsf T}W)	真	2 と 2
+48	階数	N=\begin{pmatrix}0&1\\0&0\end{pmatrix};;\operatorname{rank}N=\operatorname{rank}(N^2)	偽	1 と 0
+49	階数	W=\begin{pmatrix}1&2&3\\0&1&4\end{pmatrix};;\operatorname{rank}W+\dim\ker W=3	真	2 + 1
+50	階数	W=\begin{pmatrix}1&2&3\\0&1&4\end{pmatrix};;\operatorname{rank}W+\dim\ker W=2	偽	2 + 1
+51	どの行列でも	\forall A,B\in\mathbb R^{2\times2},\ \operatorname{rank}(AB)\le \operatorname{rank}A	真	積の階数
+52	どの行列でも	\forall A,B\in\mathbb R^{2\times2},\ \operatorname{rank}(AB)\ge \operatorname{rank}A	偽	B = O
+53	どの行列でも	\forall A,B\in\mathbb R^{2\times2},\ \operatorname{rank}(AB)\le\min(\operatorname{rank}A,\operatorname{rank}B)	真	積の階数
+54	どの行列でも	\forall A,B\in\mathbb R^{2\times2},\ \operatorname{rank}(AB)=\min(\operatorname{rank}A,\operatorname{rank}B)	偽	2 乗して O になる行列
+55	どの行列でも	\forall A,B\in\mathbb R^{2\times2},\ \operatorname{rank}A+\operatorname{rank}B-2\le \operatorname{rank}(AB)	真	シルベスター
+56	どの行列でも	\forall A,B\in\mathbb R^{2\times2},\ \operatorname{rank}A+\operatorname{rank}B-1\le \operatorname{rank}(AB)	偽	A = B = I なら 3 ≤ 2
+57	トレース	M=\begin{pmatrix}1&2\\3&4\end{pmatrix};;K=\begin{pmatrix}0&1\\1&1\end{pmatrix};;C=\begin{pmatrix}2&0\\1&1\end{pmatrix};;\operatorname{tr}(MKC)=\operatorname{tr}(KCM)	真	14
+58	トレース	M=\begin{pmatrix}1&2\\3&4\end{pmatrix};;K=\begin{pmatrix}0&1\\1&1\end{pmatrix};;C=\begin{pmatrix}2&0\\1&1\end{pmatrix};;\operatorname{tr}(MKC)=\operatorname{tr}(MCK)	偽	14 と 16
+59	トレース	W=\begin{pmatrix}1&2&3\\0&1&4\end{pmatrix};;L=\begin{pmatrix}1&0\\2&1\\3&5\end{pmatrix};;\operatorname{tr}(WL)=\operatorname{tr}(LW)	真	長方形でも同じ
+60	トレース	W=\begin{pmatrix}1&2&3\\0&1&4\end{pmatrix};;L=\begin{pmatrix}1&0\\2&1\\3&5\end{pmatrix};;\operatorname{tr}(WL)=2\operatorname{tr}(LW)	偽	0 でない
+61	どの行列でも	\forall A,B,C\in\mathbb R^{2\times2},\ \operatorname{tr}(ABC)=\operatorname{tr}(BCA)	真	巡回
+62	どの行列でも	\forall A,B,C\in\mathbb R^{2\times2},\ \operatorname{tr}(ABC)=\operatorname{tr}(ACB)	偽	逆回り
+63	どの行列でも	\forall A\in\mathbb R^{2\times3},\ \forall B\in\mathbb R^{3\times2},\ \operatorname{tr}(AB)=\operatorname{tr}(BA)	真	長方形
+64	どの行列でも	\forall A,B\in\mathbb R^{2\times2},\ \operatorname{tr}(AB)=\operatorname{tr}(A)\operatorname{tr}(B)	偽	A = B = I なら 2 と 4
+65	文字の成分	X=\begin{pmatrix}a&b\\c&d\end{pmatrix};;Y=\begin{pmatrix}p&q\\r&s\end{pmatrix};;\operatorname{tr}(XY)=\operatorname{tr}(YX)	真	ap+br+cq+ds
+66	文字の成分	X=\begin{pmatrix}a&b\\c&d\end{pmatrix};;Y=\begin{pmatrix}p&q\\r&s\end{pmatrix};;\operatorname{tr}(XY)=\operatorname{tr}(X)\operatorname{tr}(Y)	偽	a = p = d = s = 1
+67	文字の成分	U=\begin{pmatrix}1&a\\a&1\end{pmatrix};;V=\begin{pmatrix}b&2\\0&1\end{pmatrix};;\det(UV)=\det U\det V	真	b(1−a²)
+68	文字の成分	U=\begin{pmatrix}1&a\\a&1\end{pmatrix};;V=\begin{pmatrix}b&2\\0&1\end{pmatrix};;\det(UV)=\det U+\det V	偽	a = 0, b = 1
+69	文字の成分	X=\begin{pmatrix}a&b\\c&d\end{pmatrix};;X^2-\operatorname{tr}(X)X+\det(X)I=O	真	ケーリー・ハミルトン
+70	文字の成分	X=\begin{pmatrix}a&b\\c&d\end{pmatrix};;X^2+\operatorname{tr}(X)X+\det(X)I=O	偽	符号が違う
+71	文字の成分	U=\begin{pmatrix}1&a\\a&1\end{pmatrix};;\det U\ne0\iff \operatorname{rank}U=2	真	a² ≠ 1
+72	文字の成分	U=\begin{pmatrix}1&a\\a&1\end{pmatrix};;\det U\ne0\iff \operatorname{rank}U=1	偽	a = 0
+73	文字の成分	U=\begin{pmatrix}1&a\\a&1\end{pmatrix};;\det U\ne0\iff\ker U=\{0\}	真	a² ≠ 1
+74	文字の成分	U=\begin{pmatrix}1&a\\a&1\end{pmatrix};;\det U=0\iff\ker U=\{0\}	偽	a = 0
+75	固有値	A=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\rho(A)>0	真	3.618
+76	固有値	A=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\det(\rho(A)I-A)=0	真	正の行列では、ρ 自身が固有値
+77	固有値	A=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\det(2\rho(A)I-A)=0	偽	7.236 は固有値でない
+78	固有値	A=\begin{pmatrix}2&1\\1&3\end{pmatrix};;3\le\rho(A)\land\rho(A)\le4	真	行の和 3・4 の間
+79	固有値	A=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\rho(A)\le3	偽	3.618
+80	固有値	A=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\rho(A)\le\lVert A\rVert_\infty	真	3.618 ≤ 4
+81	固有値	A=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\lVert A\rVert_\infty\le\rho(A)	偽	4 と 3.618
+82	固有値	H=\begin{pmatrix}2&1&0\\1&3&1\\0&1&4\end{pmatrix};;\lambda_{\min}(H)\le2	真	対角の最小より小さい。3−√3
+83	固有値	H=\begin{pmatrix}2&1&0\\1&3&1\\0&1&4\end{pmatrix};;\lambda_{\max}(H)\ge4	真	3+√3
+84	固有値	H=\begin{pmatrix}2&1&0\\1&3&1\\0&1&4\end{pmatrix};;\lambda_{\min}(H)\ge2	偽	1.268
+85	固有値	H=\begin{pmatrix}2&1&0\\1&3&1\\0&1&4\end{pmatrix};;\lambda_{\max}(H)\le4	偽	4.732
+86	固有値	H=\begin{pmatrix}2&1&0\\1&3&1\\0&1&4\end{pmatrix};;\lambda_1(H)=3+\sqrt3	真	固有値は 3±√3 と 3
+87	固有値	H=\begin{pmatrix}2&1&0\\1&3&1\\0&1&4\end{pmatrix};;\lambda_1(H)=3-\sqrt3	偽	大きい順の 1 番目は 3+√3
+88	固有値	H=\begin{pmatrix}2&1&0\\1&3&1\\0&1&4\end{pmatrix};;\lambda_1(H)+\lambda_2(H)+\lambda_3(H)=\operatorname{tr} H	真	9
+89	はさみ込み	H=\begin{pmatrix}2&1&0\\1&3&1\\0&1&4\end{pmatrix};;J=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\lambda_3(H)\le\lambda_2(J)\le\lambda_2(H)\le\lambda_1(J)\le\lambda_1(H)	真	1.27 ≤ 1.38 ≤ 3 ≤ 3.62 ≤ 4.73
+90	はさみ込み	H=\begin{pmatrix}2&1&0\\1&3&1\\0&1&4\end{pmatrix};;J=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\lambda_2(J)\le\lambda_3(H)\le\lambda_1(J)	偽	1.38 ≤ 1.27 が偽
+91	はさみ込み	H=\begin{pmatrix}2&1&0\\1&3&1\\0&1&4\end{pmatrix};;J=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\lambda_1(H)\ge\lambda_1(J)\land\lambda_1(J)\ge\lambda_2(H)	真	同じ並び
+92	はさみ込み	H=\begin{pmatrix}2&1&0\\1&3&1\\0&1&4\end{pmatrix};;J=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\lambda_1(J)\ge\lambda_1(H)	偽	3.62 と 4.73
+93	微分	f(X)=X^{-1};;M=\begin{pmatrix}1&2\\3&4\end{pmatrix};;H=\begin{pmatrix}1&0\\0&2\end{pmatrix};;Df(M)[H]=-M^{-1}HM^{-1}	真	逆行列の微分
+94	微分	f(X)=X^{-1};;M=\begin{pmatrix}1&2\\3&4\end{pmatrix};;H=\begin{pmatrix}1&0\\0&2\end{pmatrix};;Df(M)[H]=M^{-1}HM^{-1}	偽	符号
+95	微分	f(X)=X^{-1};;M=\begin{pmatrix}1&2\\3&4\end{pmatrix};;H=\begin{pmatrix}1&0\\0&2\end{pmatrix};;Df(M)[H]=-HM^{-2}	偽	積の順
+96	微分	M=\begin{pmatrix}1&2\\3&4\end{pmatrix};;H=\begin{pmatrix}1&0\\0&2\end{pmatrix};;D(M^{-1})[H]=-M^{-1}HM^{-1}	真	逆行列の微分
+97	微分	M=\begin{pmatrix}1&2\\3&4\end{pmatrix};;H=\begin{pmatrix}1&0\\0&2\end{pmatrix};;D(M^{-1})[H]=M^{-1}HM^{-1}	偽	符号
+98	微分	M=\begin{pmatrix}1&2\\3&4\end{pmatrix};;H=\begin{pmatrix}1&0\\0&2\end{pmatrix};;D(M^{2})[H]=MH+HM	真	積の微分
+99	微分	M=\begin{pmatrix}1&2\\3&4\end{pmatrix};;H=\begin{pmatrix}1&0\\0&2\end{pmatrix};;D(M^{2})[H]=2MH	偽	積の順
+100	微分	X=\begin{pmatrix}a&b\\c&d\end{pmatrix};;H=\begin{pmatrix}1&0\\0&2\end{pmatrix};;D(X^{-1})[H]=-X^{-1}HX^{-1}	真	文字の成分
+101	微分	X=\begin{pmatrix}a&b\\c&d\end{pmatrix};;H=\begin{pmatrix}1&0\\0&2\end{pmatrix};;D(X^{-1})[H]=-HX^{-2}	偽	文字の成分。積の順
+102	整数	A=\begin{pmatrix}2&0\\0&1\end{pmatrix};;A^{-1}\in\mathbb Z^{2\times2}	偽	成分 1/2
+103	整数	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;A^{-1}\in\mathbb Z^{2\times2}	真	det 1
+104	整数	A=\begin{pmatrix}2&3\\3&4\end{pmatrix};;A^{-1}\in\mathbb Z^{2\times2}	真	det −1
+105	整数	M=\begin{pmatrix}1&2\\3&4\end{pmatrix};;M^{-1}\in M_2(\mathbb Z)	偽	det −2
+106	整数	A=\begin{pmatrix}2&3\\3&4\end{pmatrix};;A^{-1}\in M_2(\mathbb Z)	真	det −1
+107	整数	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;A\in\mathbb Z^{2\times2}	真	成分が全部整数
+108	整数	A=\begin{pmatrix}\frac12&0\\0&2\end{pmatrix};;A\in\mathbb Z^{2\times2}	偽	成分 1/2
+109	整数	M=\begin{pmatrix}1&2\\3&4\end{pmatrix};;M^{-1}\in\mathbb Q^{2\times2}	真	成分は分数
+110	整数	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;A^{-1}\in\mathbb Z^{3\times3}	偽	大きさが違う
+111	整数	A=\begin{pmatrix}2&3\\3&4\end{pmatrix};;|\det A|=1\iff A^{-1}\in\mathbb Z^{2\times2}	真	どちらも真
+112	整数	M=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\det M\ne0\iff M^{-1}\in\mathbb Z^{2\times2}	偽	det −2
+113	コーシー・ビネ	W=\begin{pmatrix}1&2&3\\0&1&4\end{pmatrix};;L=\begin{pmatrix}1&0\\2&1\\3&5\end{pmatrix};;\det(WL)=\det(W_{:,\{1,2\}})\det(L_{\{1,2\},:})+\det(W_{:,\{1,3\}})\det(L_{\{1,3\},:})+\det(W_{:,\{2,3\}})\det(L_{\{2,3\},:})	真	3 つの小行列式の積の和
+114	コーシー・ビネ	W=\begin{pmatrix}1&2&3\\0&1&4\end{pmatrix};;L=\begin{pmatrix}1&0\\2&1\\3&5\end{pmatrix};;\det(WL)=\det(W_{:,\{1,2\}})\det(L_{\{1,2\},:})+\det(W_{:,\{1,3\}})\det(L_{\{1,3\},:})	偽	1 つ足りない
+115	可逆	Q=\begin{pmatrix}2&-1&0\\-1&2&-1\\0&-1&2\end{pmatrix};;\operatorname{invertible}(Q)	真	det 4
+116	可逆	T=\begin{pmatrix}1&0&0&1\\0&1&0&0\\0&0&1&0\\1&0&0&1\end{pmatrix};;\operatorname{invertible}(T)	偽	1 行目と 4 行目が同じ
+117	可逆	R=\begin{pmatrix}1&2\\2&4\\3&6\end{pmatrix};;\operatorname{invertible}(R)	偽	正方でない
+118	可逆	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A\text{ は可逆}	真	det −2
+119	可逆	S=\begin{pmatrix}2&4\\1&2\end{pmatrix};;S\text{は正則}	偽	det 0
+120	可逆	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;S=\begin{pmatrix}2&4\\1&2\end{pmatrix};;AS\text{ が可逆}	偽	det 0
+121	可逆	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A-5I\text{ is invertible}	真	固有値は 5 でない
+122	可逆	B=\begin{pmatrix}\sqrt2&1\\2&\sqrt2\end{pmatrix};;\operatorname{invertible}(B)	偽	√2·√2 − 2 = 0
+123	可逆	B=\begin{pmatrix}\sqrt2&1\\1&\sqrt2\end{pmatrix};;\operatorname{invertible}(B)	真	2 − 1 = 1
+124	可逆	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\operatorname{invertible}(A)\iff\det A\ne0	真	どちらも真
+125	可逆	S=\begin{pmatrix}2&4\\1&2\end{pmatrix};;\operatorname{invertible}(S)\iff\det S=0	偽	左が偽、右が真
+126	可逆	R=\begin{pmatrix}1&2\\2&4\\3&6\end{pmatrix};;\operatorname{invertible}(R)\lor\operatorname{rank}R=2	偽	正方でなく、階数 1
+127	書き方	Q=\begin{pmatrix}2&-1&0\\-1&2&-1\\0&-1&2\end{pmatrix};;\det Q\neq 0\Leftrightarrow\ker(Q)=\left\{0\right\}	真	どちらも真
+128	書き方	S=\begin{pmatrix}2&4\\1&2\end{pmatrix};;\ker S=\left\{0\right\}\Leftrightarrow\operatorname{rank}(S)=2	真	どちらも偽
+129	書き方	S=\begin{pmatrix}2&4\\1&2\end{pmatrix};;\left\{0\right\}=\ker S\Rightarrow\det S=7	真	仮定が偽
+130	書き方	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\left\{0\right\}=\ker A\Rightarrow\det A=7	偽	det −2
+131	書き方	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;S=\begin{pmatrix}2&4\\1&2\end{pmatrix};;\ker(AS)=\{0\}\iff\det(AS)\ne0	真	どちらも偽
+132	書き方	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;S=\begin{pmatrix}2&4\\1&2\end{pmatrix};;\ker(AS)\ne\{0\}\land\operatorname{rank}(AS)=1	真	階数 1
+133	書き方	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;S=\begin{pmatrix}2&4\\1&2\end{pmatrix};;\ker(A+S)=\{0\}\land\ker S=\{0\}	偽	S の核は直線
+134	書き方	Q=\begin{pmatrix}2&-1&0\\-1&2&-1\\0&-1&2\end{pmatrix};;\neg(\ker Q=\{0\})	偽	核は 0 だけ
+135	書き方	S=\begin{pmatrix}2&4\\1&2\end{pmatrix};;\neg(\ker S=\{0\})	真	核は直線
+136	書き方	R=\begin{pmatrix}1&2\\2&4\\3&6\end{pmatrix};;\operatorname{Im}R=\mathbb R^2\lor\det(R^{\mathsf T}R)=0	真	右が真
+137	書き方	R=\begin{pmatrix}1&2\\2&4\\3&6\end{pmatrix};;\operatorname{Im}R=\mathbb R^3\lor\operatorname{rank}R=3	偽	どちらも偽
+138	書き方	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\operatorname{Im}A=\mathbb R^3\lor\det A=0	偽	2 次元の中
+139	書き方	T=\begin{pmatrix}1&0&0&1\\0&1&0&0\\0&0&1&0\\1&0&0&1\end{pmatrix};;\ker T=\{0\}\iff\det T\ne0	真	どちらも偽。4 次
+140	書き方	T=\begin{pmatrix}1&0&0&1\\0&1&0&0\\0&0&1&0\\1&0&0&1\end{pmatrix};;\dim\ker T=1\iff\operatorname{rank}T=3	真	どちらも真
+141	どの行列でも	\forall M\in\mathbb R^{2\times3},\ \operatorname{rank}M\le2	真	行は 2 つ
+142	どの行列でも	\forall M\in\mathbb R^{2\times3},\ \operatorname{rank}M=2	偽	M = O
+143	どの行列でも	\forall M\in\mathbb R^{2\times3},\ \ker M\ne\{0\}	真	3 列は 2 次元で必ず従属
+144	どの行列でも	\forall M\in\mathbb R^{2\times3},\ \operatorname{Im}M=\mathbb R^2	偽	M = O
+145	どの行列でも	\forall M\in\mathbb R^{2\times3},\ \operatorname{rank}M+\dim\ker M=3	真	次元の公式
+146	どの行列でも	\forall M\in\mathbb R^{2\times3},\ \operatorname{rank}M+\dim\ker M=2	偽	3 になる
+147	どの行列でも	\forall A\in\mathbb R^{2\times2},\ \operatorname{invertible}(A)\Rightarrow\operatorname{rank}(A^2)=2	真	可逆の 2 乗
+148	どの行列でも	\forall A\in\mathbb R^{2\times2},\ \operatorname{rank}(A^2)=\operatorname{rank}A	偽	2 乗して O
+149	どの行列でも	\forall A\in\mathbb R^{2\times2},\ \operatorname{rank}(A^{\mathsf T}A)=\operatorname{rank}A	真	実数の行列
+150	どの行列でも	\forall A,B\in\mathbb R^{2\times2},\ \operatorname{rank}(A+B)\le\operatorname{rank}A+\operatorname{rank}B	真	和の階数
+151	どの行列でも	\forall A,B\in\mathbb R^{2\times2},\ \operatorname{rank}(A+B)=\operatorname{rank}A+\operatorname{rank}B	偽	A = B = I
+152	どの行列でも	\forall A,B\in\mathbb R^{2\times2},\ \det(AB)\ne0\iff\det A\ne0\land\det B\ne0	真	積の行列式
+153	どの行列でも	\forall A,B\in\mathbb R^{2\times2},\ \det(A+B)\ne0\iff\det A\ne0\land\det B\ne0	偽	B = −A
+154	文字の成分	U=\begin{pmatrix}p&1\\1&p\end{pmatrix};;\det U=p^2-1	真	p² − 1
+155	文字の成分	U=\begin{pmatrix}p&1\\1&p\end{pmatrix};;\det U=p^2+1	偽	p² − 1
+156	文字の成分	U=\begin{pmatrix}p&1\\1&p\end{pmatrix};;W=\begin{pmatrix}s&t\\t&s\end{pmatrix};;UW=WU	真	どちらも巡回
+157	文字の成分	W=\begin{pmatrix}s&t\\t&s\end{pmatrix};;A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;WA=AW	偽	t(…)が残る
+158	文字の成分	Z=\begin{pmatrix}a&b&c\\b&c&a\\c&a&b\end{pmatrix};;\det Z=3abc-a^3-b^3-c^3	真	展開
+159	文字の成分	Z=\begin{pmatrix}a&b&c\\b&c&a\\c&a&b\end{pmatrix};;\det Z=3abc+a^3+b^3+c^3	偽	符号
+160	文字の成分	W=\begin{pmatrix}s&t\\t&s\end{pmatrix};;\lambda_2(W)\le s\land s\le\lambda_1(W)	真	s ± |t|
+161	文字の成分	W=\begin{pmatrix}s&t\\t&s\end{pmatrix};;\lambda_1(W)=s+t	偽	t < 0 で違う
+162	文字の成分	U=\begin{pmatrix}p&1\\1&p\end{pmatrix};;\operatorname{rank}U\ge1	真	1 の成分がある
+163	文字の成分	U=\begin{pmatrix}p&1\\1&p\end{pmatrix};;\operatorname{rank}U=2	偽	p = 1
+164	文字の成分	W=\begin{pmatrix}s&t\\t&s\end{pmatrix};;\operatorname{tr}(W^{\mathsf T}W)\ge0	真	平方の和
+165	文字の成分	W=\begin{pmatrix}s&t\\t&s\end{pmatrix};;\operatorname{tr}(W^{\mathsf T}W)>0	偽	s = t = 0
+166	固有値	P=\begin{pmatrix}0.5&0.25\\0.5&0.75\end{pmatrix};;\rho(P)=1	真	列の和が 1
+167	固有値	P=\begin{pmatrix}0.5&0.25\\0.5&0.75\end{pmatrix};;\rho(P)<1	偽	ちょうど 1
+168	固有値	P=\begin{pmatrix}0.5&0.25\\0.5&0.75\end{pmatrix};;\lambda_1(P)=1	真	1 と 1/4
+169	固有値	P=\begin{pmatrix}0.5&0.25\\0.5&0.75\end{pmatrix};;\lambda_2(P)=\frac14	真	trace 5/4
+170	固有値	P=\begin{pmatrix}0.5&0.25\\0.5&0.75\end{pmatrix};;\lambda_{\min}(P)=\frac13	偽	1/4
+171	固有値	D=\begin{pmatrix}5&0\\0&-7\end{pmatrix};;\lambda_{\max}(D)=\rho(D)	偽	5 と 7
+172	固有値	D=\begin{pmatrix}5&0\\0&-7\end{pmatrix};;\lambda_{\min}(D)=-\rho(D)	真	−7
+173	固有値	Q=\begin{pmatrix}2&-1&0\\-1&2&-1\\0&-1&2\end{pmatrix};;\lambda_1(Q)=2+\sqrt2	真	2 ± √2 と 2
+174	固有値	Q=\begin{pmatrix}2&-1&0\\-1&2&-1\\0&-1&2\end{pmatrix};;\lambda_1(Q)\lambda_2(Q)\lambda_3(Q)=\det Q	真	4
+175	固有値	Q=\begin{pmatrix}2&-1&0\\-1&2&-1\\0&-1&2\end{pmatrix};;\lambda_1(Q)+\lambda_3(Q)=2\lambda_2(Q)	真	4 = 4
+176	固有値	Q=\begin{pmatrix}2&-1&0\\-1&2&-1\\0&-1&2\end{pmatrix};;\lambda_1(Q)+\lambda_3(Q)=\lambda_2(Q)	偽	4 と 2
+177	微分	Q=\begin{pmatrix}2&-1&0\\-1&2&-1\\0&-1&2\end{pmatrix};;H=\begin{pmatrix}1&0&0\\0&0&0\\0&0&0\end{pmatrix};;D(Q^{-1})[H]=-Q^{-1}HQ^{-1}	真	3 次
+178	微分	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;K=\begin{pmatrix}0&1\\1&0\end{pmatrix};;D(A^3)[K]=A^2K+AKA+KA^2	真	順を保つ
+179	微分	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;K=\begin{pmatrix}0&1\\1&0\end{pmatrix};;D(A^3)[K]=3A^2K	偽	順が違う
+180	微分	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;K=\begin{pmatrix}0&1\\1&0\end{pmatrix};;D(A^{\mathsf T}A)[K]=K^{\mathsf T}A+A^{\mathsf T}K	真	積の微分
+181	微分	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;K=\begin{pmatrix}0&1\\1&0\end{pmatrix};;D(A^{\mathsf T}A)[K]=2A^{\mathsf T}K	偽	対称にならない
+182	微分	U=\begin{pmatrix}p&1\\1&p\end{pmatrix};;K=\begin{pmatrix}0&1\\1&0\end{pmatrix};;D(U^2)[K]=UK+KU	真	文字の成分
+183	微分	U=\begin{pmatrix}p&1\\1&p\end{pmatrix};;K=\begin{pmatrix}0&1\\1&0\end{pmatrix};;D(U^2)[K]=UK-KU	偽	文字の成分
+184	整数	N=\begin{pmatrix}2&1\\3&2\end{pmatrix};;F=\begin{pmatrix}1&2\\3&5\end{pmatrix};;(NF)^{-1}\in\mathbb Z^{2\times2}	真	det 1·(−1)
+185	整数	N=\begin{pmatrix}2&1\\3&2\end{pmatrix};;A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;(NA)^{-1}\in\mathbb Z^{2\times2}	偽	det −2
+186	整数	N=\begin{pmatrix}2&1\\3&2\end{pmatrix};;N^{-1}\in\mathbb Z^{2\times2}\land\det N=1	真	どちらも真
+187	整数	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A^{-1}\in\mathbb Z^{2\times2}\lor\det A=-2	真	右が真
+188	整数	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A^{-1}\notin\mathbb Z^{2\times2}	真	成分 3/2
+189	整数	N=\begin{pmatrix}2&1\\3&2\end{pmatrix};;N^{-1}\notin M_2(\mathbb Z)	偽	成分は整数
+190	整数	N=\begin{pmatrix}2&1\\3&2\end{pmatrix};;\frac12N\in M_2(\mathbb Q)	真	分数
+191	整数	N=\begin{pmatrix}2&1\\3&2\end{pmatrix};;\frac12N\in\mathbb Z^{2\times2}	偽	1/2

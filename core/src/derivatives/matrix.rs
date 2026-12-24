@@ -503,12 +503,24 @@ struct Found {
 enum Map {
     Named(String),
     Op(String),
+    /// 式のまま書いた写像 $D(X^{-1})[H]$（文書 37 の LN8）。動かす行列は、式の中の H でない行列の名前
+    Body,
 }
 
 fn found(s: &Scan, k: usize) -> Option<Found> {
     if let Some((1, f, args, dirs, to)) = super::direction::applied(s, k) {
         let ([a], [h]) = (args.as_slice(), dirs.as_slice()) else { return None };
         return Some(Found { body: Map::Named(f), at: a.clone(), along: h.clone(), from: k, to });
+    }
+    // D(X^{-1})[H]
+    if let (Some(Tok::Var(d)), Some(Tok::LParen)) = (s.tok(k), s.tok(k + 1)) {
+        if d == "D" {
+            let end = s.close(k + 1)?;
+            let (dirs, to) = slots(s, end + 1)?;
+            let at = s.arguments(k + 1, end);
+            let ([a], [h]) = (at.as_slice(), dirs.as_slice()) else { return None };
+            return Some(Found { body: Map::Body, at: a.clone(), along: h.clone(), from: k, to });
+        }
     }
     // D det(A)[H]・D tr(A)[H]
     let (Tok::Var(d), Some(Tok::Op(o)), Some(Tok::LParen)) = (s.tok(k)?, s.tok(k + 1), s.tok(k + 2)) else { return None };
@@ -588,10 +600,30 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             return Err("行列には名前を付けてください（X = … の行を足して、Df(X)[H] の形で）".into());
         }
         let parse = |t: &str| crate::parser::parse_with(t, &names).map_err(|e| e.to_string());
-        let x = reader.both(&parse(&f.at)?, &[], 0)?.v;
+        // 式のまま書いた写像は、動かす行列の文字で
+        let moved = match f.body {
+            Map::Body => {
+                let mut inside = Scan::new(&f.at).map(|s| s.names()).unwrap_or_default();
+                let along = Scan::new(&f.along).map(|s| s.names()).unwrap_or_default();
+                inside.retain(|n| matrices(n) && !along.contains(n) && !matches!(n.as_str(), "I" | "T" | "O"));
+                inside.sort();
+                inside.dedup();
+                match inside.as_slice() {
+                    [one] => Some(one.clone()),
+                    [] => return Err("D(…)[H] の中に、動かす行列の名前がありません".into()),
+                    many => return Err(format!("{} のどれで微分するか決まりません（f(X)=… の行を足して、Df(A)[H] と書いてください）", many.join("・"))),
+                }
+            }
+            _ => None,
+        };
+        let x = match &moved {
+            Some(n) => Val::letter(n, true),
+            None => reader.both(&parse(&f.at)?, &[], 0)?.v,
+        };
         let h = reader.both(&parse(&f.along)?, &[], 0)?.v;
         let (letters, body) = match &f.body {
             Map::Op(o) => ("X".to_string(), Expr::Op { op: o.clone(), args: vec![Expr::Var("X".into())] }),
+            Map::Body => (moved.clone().unwrap_or_default(), parse(&f.at)?),
             Map::Named(n) => {
                 let Some((v, b)) = function(sheet, n) else { return Err(format!("関数 {} が決まっていません", crate::expand::screen_name(n))) };
                 let [v] = v.as_slice() else { return Err(format!("{} は 1 つの行列の関数にしてください", crate::expand::screen_name(n))) };
