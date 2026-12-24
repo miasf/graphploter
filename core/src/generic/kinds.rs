@@ -138,11 +138,60 @@ fn surely_called(body: &Scan, f: &str) -> bool {
     })
 }
 
+/// 関数によく使う文字が、文の中で束縛した文字 1 つを入れて `g(x)` とだけ使われているか（積分・和の中の関数）
+pub(super) fn integrand(body: &Scan, f: &str, bound: &std::collections::BTreeSet<String>) -> bool {
+    let usual = matches!(f, "f" | "g" | "h" | "F" | "G" | "H" | "phi" | "varphi" | "psi" | "Phi" | "Psi");
+    let mut uses = body.uses(f).peekable();
+    usual && uses.peek().is_some() && uses.all(|k| {
+        body.tok(k + 1) == Some(&Tok::LParen) && matches!(body.tok(k + 2), Some(Tok::Var(v)) if bound.contains(v)) && body.tok(k + 3) == Some(&Tok::RParen)
+    })
+}
+
+/// 関数の名前の累乗の入った式 `f^(2)`・`f^(2)+g` を、値の計算の式に（`f(x)^(2)`）。逆関数 `f^(-1)`・合成・導関数が混ざれば None
+fn valued(world: &World, scan: &Scan, locals: &[String]) -> Option<String> {
+    let own = |v: &String| world.functions.contains(v) && !locals.contains(v);
+    let mut powers = false;
+    let mut out = String::new();
+    let mut from = 0;
+    for k in 0..scan.len_tokens() {
+        match scan.tok(k)? {
+            Tok::Compose | Tok::Prime | Tok::Sym(_) | Tok::Comma | Tok::Rel(_) => return None,
+            Tok::Var(v) if own(v) && scan.tok(k + 1) != Some(&Tok::LParen) => {
+                if world.arity.get(v).is_some_and(|n| *n != 1) {
+                    return None;
+                }
+                if scan.tok(k + 1) == Some(&Tok::Caret) {
+                    let positive = match (scan.tok(k + 2), scan.tok(k + 3), scan.tok(k + 4)) {
+                        (Some(Tok::LParen), Some(Tok::Num(n)), Some(Tok::RParen)) => *n > 0.0,
+                        (Some(Tok::Num(n)), ..) => *n > 0.0,
+                        _ => false,
+                    };
+                    if !positive {
+                        return None;
+                    }
+                    powers = true;
+                }
+                out.push_str(&scan.chars(from, scan.end(k)));
+                out.push_str("(x)");
+                from = scan.end(k);
+            }
+            _ => {}
+        }
+    }
+    out.push_str(&scan.chars(from, scan.len()));
+    powers.then_some(out)
+}
+
 fn function(world: &mut World, arg: &str, locals: &[String]) -> Result<Option<Taken>, String> {
     let Some(scan) = Scan::new(arg) else { return Ok(None) };
     if scan.len_tokens() == 1 {
         match scan.tok(0) {
             Some(Tok::Var(v)) if world.functions.contains(v) && !locals.contains(v) => return Ok(Some(Taken::text(world, arg.trim().into(), locals))),
+            // 指示関数 1_B（B は集合の名前）
+            Some(Tok::Var(v)) if v.strip_prefix("one_").is_some_and(|b| world.sets.contains(b)) => {
+                let right = format!("@indicator(@cases(1, x∈{}; 0))", written(&v["one_".len()..]));
+                return lambda(world, &["x".into()], &right, locals).map(Some);
+            }
             // 組み込みの関数は、隠れた定義 1 つに
             Some(Tok::Func(_) | Tok::Recip(..)) => {
                 let name = arg.trim();
@@ -159,6 +208,10 @@ fn function(world: &mut World, arg: &str, locals: &[String]) -> Result<Option<Ta
     let functions = world.functions.iter().filter(|f| !locals.contains(f)).cloned().collect();
     if !scan.uncalled(&functions) {
         return Ok(None);
+    }
+    if let Some(right) = valued(world, &scan, locals) {
+        world.squared = true;
+        return lambda(world, &["x".into()], &right, locals).map(Some);
     }
     // 関数の式 `f∘g`・`2f+g`・`f'` は、引数の無い定義 `h=f∘g` と同じ
     let own = Taken::text(world, arg.trim().into(), locals);

@@ -10,6 +10,7 @@
 //! | [`patterns`] | 引数を組で書いた関数 `M((a,b),(c,d))=(…)` |
 //! | [`sequences`] | 数列の関係 `(a_(n))∼(b_(n))⇔…` と、数列の集まり `ℚ^(ℕ)` |
 //! | [`classes`] | 下付きの無い同値類 `[(1,3)]=[(2,4)]` と、`x≈y⇔…` で決めた関係の `≈` |
+//! | [`lengths`] | 関数の定義の中の長さ `S(a)=a{lambda}(A)`（積分 ∫_A 1 dx に） |
 //! | [`again`] | もう決めた集合の名前を左に書いた等式 `A=ℕ`（これから読む行だけ） |
 //!
 //! 書き直しでなく計算の部品: 番号の式の動き（[`growth`]・[`waves`]）と、番号で並べた数の上限・下限（[`terms`]）。
@@ -27,6 +28,7 @@ mod classes;
 mod endless;
 pub(crate) mod growth;
 mod least;
+mod lengths;
 mod patterns;
 mod sequences;
 pub(crate) mod terms;
@@ -48,7 +50,7 @@ pub(crate) struct Sheet<'a> {
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[classes::approx, endless::read, least::read, patterns::read, sequences::read, classes::read];
+const STEPS: &[Step] = &[classes::approx, endless::read, least::read, patterns::read, sequences::read, classes::read, lengths::read];
 /// これから読む行だけに掛ける段
 const ROW_STEPS: &[Step] = &[again::read];
 
@@ -133,6 +135,18 @@ fn remember(old: &str, new: &str, mut notes: Vec<String>) {
         }
         if !notes.is_empty() && !n.iter().any(|x| x.0 == new) {
             n.push((new.into(), notes));
+        }
+    });
+}
+
+/// ほかの段（[`crate::generic`]）が読んだ規則を、その行の注に足す
+pub(crate) fn tell(line: &str, note: &str) {
+    NOTES.with(|n| {
+        let mut n = n.borrow_mut();
+        match n.iter_mut().find(|x| x.0 == line.trim()) {
+            Some(x) if x.1.iter().any(|t| t == note) => {}
+            Some(x) => x.1.push(note.into()),
+            None => n.push((line.trim().into(), vec![note.into()])),
         }
     });
 }
