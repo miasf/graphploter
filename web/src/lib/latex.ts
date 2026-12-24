@@ -2497,9 +2497,8 @@ class Converter {
       const not = name === 'nexists' ? ' ¬' : ''
       // 範囲がほかの集合（{0, 1, 2}・[0, 1] ∪ [2, 3]・ℤ・A）なら、集合を書いた頭 @exists(k∈⦃0,1,2⦄) にする（文書 26 の SN7）
       const usage = () => new LatexError(`${sym} の後には、${sym}a ∈ [0, 1], 中身 の形で変数と範囲と区切りを書いてください（範囲は [0, 1]・(0, 1] のような区間か、{0, 1, 2}・ℤ・A のような集合、区切りは「,」か「:」）`)
-      // 部分集合を動く ∀C ⊂ P（文書 21 の RD14）は確かめられない
-      const comma = this.toks.indexOf(',', this.i)
-      if (this.toks.slice(this.i, comma < 0 ? undefined : comma).some((t) => SUBSET_COMMANDS.has(t))) throw new LatexError('部分集合を動く ∀・∃ は確かめられません')
+      // 部分集合を動く ∀s ⊆ X は、冪集合の要素を動く ∀s ∈ 𝒫(X)（文書 31 の LF7）
+      this.toks = subsetsAsMembers(this.toks, this.i)
       // 範囲を書かない ∀x, P(x)・∃y (…) は実数の全体（文書 33 の TI14）
       const bare = bareHead(this.toks, this.i)
       const compared = bare !== null ? null : comparedRange(this.toks, this.i)
@@ -5663,6 +5662,21 @@ const STATEMENT_SIGNS = new Set(['=', '\\in', '\\notin', '\\subset', '\\subseteq
 const RANGE_OPERATORS = new Set(['\\cup', '\\cap', '\\setminus', '\\smallsetminus', '\\backslash', '\\times', '\\triangle', '\\bigtriangleup'])
 
 /**
+ * ∀・∃ の頭（`at` から）が部分集合 `s\subseteq X` なら、同じ意味の `s\in\mathcal P(X)` に書き直した並び。頭でなければそのまま
+ * （`\forall y\in x\,(y\subseteq x)` の ⊆ は中身）。真部分集合・⊇ と、言葉で条件を付けたもの（`\forall C\subset P\,(\text{chain})`）は誤り
+ */
+function subsetsAsMembers(toks: Token[], at: number): Token[] {
+  let k = at
+  while (k < toks.length && (/^[A-Za-z\d,_{}]$/.test(toks[k]) || SPACES.has(toks[k]) || isNameCommand(toks[k].slice(1)))) k++
+  if (k === at || !SUBSET_COMMANDS.has(toks[k] ?? '')) return toks
+  const range = ['\\subset', '\\subseteq', '\\subseteqq'].includes(toks[k]) ? setRangeEnd(toks, k + 1, true) : null
+  const after = range ? toks.slice(range.end).findIndex((t) => !SPACES.has(t) && t !== '~') : -1
+  const note = range && after >= 0 ? bracketSpan(toks, range.end + after, ['(']) : null
+  if (!range || note?.inner.includes('\\text')) throw new LatexError('部分集合を動く ∀・∃ は確かめられません')
+  return [...toks.slice(0, k), '\\in', '\\mathcal', 'P', '(', ...toks.slice(k + 1, range.end), ')', ...toks.slice(range.end)]
+}
+
+/**
  * toks[k] から始まる量化の範囲が、区間 1 つ・ℝ のほかの集合（{0,1,2}・[0,1]∪[2,3]・ℤ・A・∅・Aᶜ）なら、その終わりの位置と、項をつなぐ記号の位置。
  * 項（括弧 1 組・波括弧 1 組・数の集合・名前と上下の添字）を演算の記号でつないだ所まで。区間 1 つ・ℝ（組の変数 `pair` でないとき）・読めない形は null
  */
@@ -5697,6 +5711,10 @@ function setRangeEnd(toks: Token[], k: number, pair: boolean): { end: number; op
     } else if (t === '\\mathcal' && bracketSpan(toks, skip(group(at + 1)), ['('])) {
       special = true
       at = bracketSpan(toks, skip(group(at + 1)), ['('])!.next
+    } else if (/^\d+$/.test(t)) {
+      // 0=∅ と決めたグラフの、集合としての数 ∀x∈3（文書 31 の LF7）
+      special = true
+      while (/^\d+$/.test(toks[at] ?? '')) at++
     } else if (/^[A-Za-z]$/.test(t) || t === '\\emptyset' || t === '\\varnothing' || isNameCommand(t.slice(1))) {
       special = true
       at++
@@ -8930,7 +8948,9 @@ function setEqualityRow(text: string): string {
   const single = sides.map(singleBrace)
   const sure = (s: string) => /[⦃[∪∩∖△∅ℝℤℕℚ]/.test(outsideText(s))
   const numbers = single.every((e) => e !== undefined && /^-?[\d./()]+$/.test(e))
-  if (!numbers && !sides.some(sure)) return text
+  // 数を集合で決める 1={0}・n+1={n}（文書 31 の LF7）: 整数の小数部分は 0 なので、小数部分の式としては意味が無い
+  const digit = sides.length === 2 && (/^[1-9]\d*$/.test(sides[0]) && /^\d+$/.test(single[1] ?? '') || /^[kmn]\s*\+\s*1$/.test(sides[0]) && single[1]?.trim() === sides[0][0])
+  if (!numbers && !digit && !sides.some(sure)) return text
   return sides
     .map((s, k) => {
       const e = single[k]

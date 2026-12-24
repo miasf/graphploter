@@ -30,6 +30,8 @@ pub(crate) const MARK: char = 'ǀ';
 /// 具体化の数と、入れ子の深さの上限（自分を大きくしながら呼ぶ定義で終わらなくなるのを止める）
 const LIMIT: usize = 256;
 const DEPTH: usize = 32;
+/// 集合の名前の表に入れる、`0=∅` の行がある印
+const ZERO: &str = "0";
 
 /// 一般の定義 1 つ
 struct Template {
@@ -463,6 +465,10 @@ impl<'a> World<'a> {
             called: BTreeSet::new(),
             depth: 0,
         };
+        // `0=∅` と決めたグラフでは、数字も集合として渡せる（文書 31 の LF7）
+        if lines.iter().any(|l| l.split_once('=').is_some_and(|(a, b)| a.trim() == ZERO && b.trim() == "∅")) {
+            world.sets.insert(ZERO.into());
+        }
         let sequences = world.sequences.clone();
         world.defined.extend(sequences);
         // 引数の無い定義: 名前と、右辺が関数の値のもの（`h=f+g`・`h=f∘g`）・矢印の写像
@@ -533,6 +539,7 @@ impl<'a> World<'a> {
             Some(Tok::Var(v)) if self.sets.contains(v) && !locals.contains(v) => {
                 last == 0 || s.tok(1) == Some(&Tok::LParen) && s.close(1) == Some(last) || s.tok(1) == Some(&Tok::Caret) && matches!(s.tok(3), Some(Tok::Sym('°')))
             }
+            Some(Tok::Num(v)) => last == 0 && v.fract() == 0.0 && *v >= 0.0 && self.sets.contains(ZERO),
             Some(Tok::LParen) => inner(0),
             Some(Tok::Op(o)) if matches!(o.as_str(), "cl" | "interior" | "ext") => inner(1),
             Some(Tok::Func(f)) if *f == crate::functions::Func::Conj => inner(1),

@@ -171,7 +171,7 @@ fn collect(c: &Cond, env: &mut Env, sets: &mut Vec<SetE>, marks: &mut Vec<Num>) 
             marks.extend(order.as_ref()?.iter().cloned());
             Some(())
         }
-        Cond::Quant { bind, body, .. } => {
+        Cond::Quant { bind, body, .. } | Cond::One { bind, body } => {
             sets.push(expression(&bind.over.value(env).ok()?)?);
             collect(body, env, sets, marks)
         }

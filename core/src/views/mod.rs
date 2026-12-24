@@ -350,6 +350,8 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("widthof", convexity::width),
     // 集合の集合の個数（`set_of_sets::counted` が字句の頭で替える。文書 26 の SN21）
     ("setcount", set_of_sets::count),
+    // 集合の階数 rank(V_3)（文書 31 の LF7）
+    ("setrank", set_of_sets::rank),
     // σ_min(M)・σ_max(M)・ρ(M)（文書 30 の DF4）
     ("sigmamin", subspaces::values::sigma_min),
     ("sigmamax", subspaces::values::sigma_max),

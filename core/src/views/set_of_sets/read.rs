@@ -43,7 +43,7 @@ pub(super) enum Elem {
 /// 文字が動く集合
 #[derive(Debug)]
 pub(super) struct Bind {
-    var: String,
+    pub var: String,
     pub over: Node,
 }
 
@@ -58,6 +58,8 @@ pub(super) enum Cond {
     /// 数の比べ（差の式の、文字と個数の値を入れる命令）。`order` は、文字どうし・文字と数の大小だけのときの、比べる数
     Num { program: Box<Program>, vars: Vec<Slot>, rel: char, order: Option<Vec<Num>> },
     Quant { all: bool, bind: Box<Bind>, body: Box<Cond> },
+    /// ただ 1 つ ∃!
+    One { bind: Box<Bind>, body: Box<Cond> },
 }
 
 /// 数の式に入れる値
@@ -67,6 +69,8 @@ pub(super) enum Slot {
     Var(String),
     /// 集合の個数（束縛した文字が数なら絶対値）
     Count(Node),
+    /// 集合の階数
+    Rank(Node),
 }
 
 /// 今の文字の値
@@ -99,9 +103,20 @@ pub(super) fn stage(right: &str, last: (&str, Set), index: (&str, i64)) -> Resul
     super::with_letters(&scope[..1], || node(&text, &scope, 0))?.value(&mut vec![(own, Item::Set(last.1)), (index.0.to_string(), number)])
 }
 
-/// 文の真偽（∀・∃・かつ・またはの入った、集合の集合の文）
-pub(super) fn truth(text: &str) -> Result<bool, String> {
-    condition(text, &[], 0)?.holds(&mut Vec::new())
+/// 次の数 `n+1=右辺` を、`letter` に前の数の集合を入れて計算する
+pub(super) fn successor(right: &str, letter: &str, last: Set) -> Result<Set, String> {
+    let scope = [letter.to_string()];
+    super::with_letters(&scope, || node(right, &scope, 0))?.value(&mut vec![(letter.to_string(), Item::Set(last))])
+}
+
+/// 文を条件の木に
+pub(super) fn sentence(text: &str) -> Result<Cond, String> {
+    condition(text, &[], 0)
+}
+
+/// 集合の階数
+pub(super) fn rank(s: &Set) -> Result<f64, String> {
+    super::universe::rank(s).map(|n| n as f64).ok_or_else(|| format!("{} の階数は決まりません（空集合から作った、有限の段の集合だけです）", s.text()))
 }
 
 pub(crate) fn quoted(text: &str) -> String {
@@ -138,12 +153,18 @@ fn node(text: &str, scope: &[String], depth: usize) -> Result<Node, String> {
     }
     let t = bare(text);
     let free = mentions(t, scope);
+    if super::digits::is(t) {
+        return super::digits::set(t).map(Node::Const);
+    }
     // 文字も集合の集合も無い、ふつうの集合
     if !free && !is_family(t) {
-        return ordinary(t).map(Node::Const);
+        return ordinary(t).and_then(super::digits::lift_all).map(Node::Const);
     }
     if let Some(s) = super::numerals::all(t) {
         return Ok(Node::Const(s));
+    }
+    if t.strip_prefix("@bigcup").is_some_and(super::numerals::endless) {
+        return Err("終わりの無い段の和（全部の有限の段を集めたもの）は、有限の計算では調べ切れません。V_4 のように、段を 1 つ決めてください".into());
     }
     // 演算（∪・∖・△ は左から、∩ はそれより強い）
     for signs in [&['∪', '∖', '△'][..], &['∩'][..]] {
@@ -272,8 +293,10 @@ fn elem(text: &str, scope: &[String], depth: usize) -> Result<Elem, String> {
         return Ok(Elem::Expr(e));
     }
     crate::views::note_sliders(t, &crate::expand::sliders());
-    point(&e, t).map(Elem::Const)
+    point(&e, t).and_then(super::digits::lift).map(Elem::Const)
 }
+
+const QUANTIFIERS: [&str; 3] = ["@forall", "@exists", "@unique"];
 
 /// 条件の「かつ」の並び（全体をくくる括弧・カンマも開く）
 pub(crate) fn conjuncts(text: &str) -> Vec<&str> {
@@ -286,7 +309,7 @@ pub(crate) fn conjuncts(text: &str) -> Vec<&str> {
         }
     }
     // ∃・∀ は後ろの全部に掛かる。ただし、動く文字の出てこない所からは、次の条件（∀x∈A ∃y∈A (x<y), A≠ℚ）
-    if t.starts_with("@forall") || t.starts_with("@exists") {
+    if QUANTIFIERS.iter().any(|q| t.starts_with(q)) {
         return match after_scope(t) {
             Some((k, next)) => {
                 let mut v = vec![t[..k].trim()];
@@ -311,7 +334,7 @@ pub(crate) fn conjuncts(text: &str) -> Vec<&str> {
 fn after_scope(t: &str) -> Option<(usize, usize)> {
     let mut vars = Vec::new();
     let mut at = 0;
-    while let Some(open) = ["@forall", "@exists"].iter().find_map(|q| t[at..].strip_prefix(q)).map(|r| t.len() - r.trim_start().len()) {
+    while let Some(open) = QUANTIFIERS.iter().find_map(|q| t[at..].strip_prefix(q)).map(|r| t.len() - r.trim_start().len()) {
         let end = open + matching(&t[open..]).filter(|_| t[open..].starts_with('('))?;
         vars.extend(words(t[open + 1..end].split(['∈', ';']).next()?));
         at = end + 1 + (t[end + 1..].len() - t[end + 1..].trim_start().len());
@@ -323,7 +346,7 @@ fn after_scope(t: &str) -> Option<(usize, usize)> {
         let rest = &t[k + c.len_utf8()..];
         let next = outside(rest, |c| c == ',').first().map_or(rest, |e| &rest[..e.0]);
         let mut own: Vec<String> = Vec::new();
-        for q in ["@forall(", "@exists("] {
+        for q in ["@forall(", "@exists(", "@unique("] {
             own.extend(next.split(q).skip(1).filter_map(|p| words(p.split('∈').next()?).next()));
         }
         let free = words(next).any(|w| vars.contains(&w) && !own.contains(&w));
@@ -349,6 +372,8 @@ fn builder(head: &str, cond: &str, scope: &[String], depth: usize) -> Result<Nod
     let used: Vec<String> = words(&head).collect();
     // m, n ∈ S の、カンマで分かれた前の名前
     let mut waiting: Vec<String> = Vec::new();
+    // 集合の集合を動く文字（条件と頭の 𝒫(x) の中でも集合）
+    let mut sets: Vec<String> = Vec::new();
     for p in &parts {
         let at = outside(p, |c| super::RELATIONS.contains(&c) || "<>≤≥".contains(c));
         if let ([], Some(n)) = (at.as_slice(), name_of(p)) {
@@ -362,6 +387,9 @@ fn builder(head: &str, cond: &str, scope: &[String], depth: usize) -> Result<Nod
                 let fresh = names.iter().all(|n| used.contains(n) && !binds.iter().any(|b: &Bind| b.var == *n)) && !crate::expand::is_set_name(&names[0]);
                 if fresh {
                     let right = &p[k + c.len_utf8()..];
+                    if *c != '∈' || is_family(right) {
+                        sets.extend_from_slice(&names);
+                    }
                     for n in names {
                         let over = node(right, &inner, depth)?;
                         let over = if *c == '∈' { over } else { Node::Power(Box::new(over)) };
@@ -389,18 +417,20 @@ fn builder(head: &str, cond: &str, scope: &[String], depth: usize) -> Result<Nod
     if binds.is_empty() {
         return Err(format!("{} の中で動く文字の範囲を、X ⊆ A や n ∈ {{1, 2, 3}} のように書いてください", quoted(&head)));
     }
-    let conds = later.iter().map(|p| Ok((p.clone(), condition(p, &inner, depth)?))).collect::<Result<_, String>>()?;
-    Ok(Node::Builder { binds, conds: Rc::new(conds), head: Box::new(elem(&head, &inner, depth)?) })
+    super::with_letters(&sets, || {
+        let conds = later.iter().map(|p| Ok((p.clone(), condition(p, &inner, depth)?))).collect::<Result<_, String>>()?;
+        Ok(Node::Builder { binds, conds: Rc::new(conds), head: Box::new(elem(&head, &inner, depth)?) })
+    })
 }
 
 /// 条件
 fn condition(text: &str, scope: &[String], depth: usize) -> Result<Cond, String> {
     let t = bare(text);
     let go = |s: &str| condition(s, scope, depth);
-    if let (true, Some((k, next))) = (t.starts_with("@forall") || t.starts_with("@exists"), after_scope(t)) {
+    if let (true, Some((k, next))) = (QUANTIFIERS.iter().any(|q| t.starts_with(q)), after_scope(t)) {
         return Ok(Cond::And(vec![go(&t[..k])?, go(&t[next..])?]));
     }
-    for (op, all) in [("@forall", true), ("@exists", false)] {
+    for op in QUANTIFIERS {
         let Some(rest) = t.strip_prefix(op) else { continue };
         let bad = || format!("{} の書き方が読めません（∀a∈X, a>0 の形で書いてください）", quoted(t));
         let rest = rest.trim_start();
@@ -411,7 +441,10 @@ fn condition(text: &str, scope: &[String], depth: usize) -> Result<Cond, String>
         let bind = Bind { var: var.clone(), over: node(over, scope, depth)? };
         let inner: Vec<String> = scope.iter().cloned().chain([var]).collect();
         let body = rest[end + 1..].trim_start_matches([' ', ',']);
-        return Ok(Cond::Quant { all, bind: Box::new(bind), body: Box::new(condition(body, &inner, depth)?) });
+        // 集合の集合を動く文字は、中身の 𝒫(x)・x∪⦃x⦄ の中でも集合
+        let body = if is_family(over) { super::with_letters(&inner[inner.len() - 1..], || condition(body, &inner, depth)) } else { condition(body, &inner, depth) };
+        let (bind, body) = (Box::new(bind), Box::new(body?));
+        return Ok(if op == "@unique" { Cond::One { bind, body } } else { Cond::Quant { all: op == "@forall", bind, body } });
     }
     let parts = split(t, |c| c == ',');
     if parts.len() > 1 {
@@ -441,7 +474,7 @@ fn condition(text: &str, scope: &[String], depth: usize) -> Result<Cond, String>
     let mut out = Vec::new();
     for (k, (_, c)) in at.iter().enumerate() {
         let (a, b) = (sides[k], sides[k + 1]);
-        let number = |s: &str| s.contains("abs(") || s.contains("{count}");
+        let number = |s: &str| s.contains("abs(") || s.contains("{count}") || s.contains("@rank");
         let word = |s: &str| name_of(bare(s)).is_some_and(|n| scope.contains(&n));
         let named = |s: &str| name_of(bare(s)).is_some_and(|n| !scope.contains(&n) && !crate::expand::sliders().contains_key(&n) && crate::expand::is_set_name(&n));
         // = は、集合が見えるか、文字どうしなら要素の比べ
@@ -465,7 +498,7 @@ fn compare(a: &str, rel: char, b: &str, scope: &[String], depth: usize) -> Resul
     let mut opened = |s: &str| -> Result<String, String> {
         let mut out = String::new();
         let mut rest = s;
-        while let Some((at, head)) = ["abs(", "{count}"].iter().filter_map(|h| Some((rest.find(h)?, *h))).min() {
+        while let Some((at, head)) = ["abs(", "{count}", "@rank"].iter().filter_map(|h| Some((rest.find(h)?, *h))).min() {
             let after = rest[at + head.len() - usize::from(head == "abs(")..].trim_start();
             let (inner, tail) = if after.starts_with('(') {
                 matching(after).map(|end| (&after[1..end], &after[end + 1..]))
@@ -483,7 +516,8 @@ fn compare(a: &str, rel: char, b: &str, scope: &[String], depth: usize) -> Resul
                 continue;
             }
             let name = format!("setcount{}", char::from(b'a' + (vars.len() % 26) as u8));
-            vars.push(Slot::Count(node(t, scope, depth)?));
+            let set = node(t, scope, depth)?;
+            vars.push(if head == "@rank" { Slot::Rank(set) } else { Slot::Count(set) });
             names.push(name.clone());
             out.push_str(&rest[..at]);
             out.push_str(&format!(" {{{name}}} "));
@@ -547,7 +581,7 @@ impl Node {
             }
             Node::Power(b) => Set::Power(Rc::new(b.value(env)?)),
             Node::List(v) => Set::of(v.iter().map(|e| e.value(env)).collect::<Result<_, _>>()?),
-            Node::Plain(s) => super::plain(&filled(s, env))?,
+            Node::Plain(s) => super::digits::lift_all(super::plain(&filled(s, env))?)?,
             Node::Builder { binds, conds, head } => {
                 // 無限個の部分集合から選ぶ {A ⊆ ℚ ∣ …} は、条件のまま持つ
                 if let ([b], Elem::Var(h)) = (binds.as_slice(), &**head) {
@@ -619,7 +653,7 @@ impl Elem {
                     Some((_, Item::Point(p))) if p.len() == 1 => Some(p[0].expr()),
                     _ => None,
                 });
-                point(&e, "この集合")
+                point(&e, "この集合").and_then(super::digits::lift)
             }
         }
     }
@@ -640,14 +674,23 @@ fn all_hold(conds: &[(String, Cond)], env: &mut Env) -> Result<bool, String> {
 impl Cond {
     /// 成り立たない条件の、∀ の文字の値（外側から）
     pub(super) fn broken(&self, env: &mut Env) -> Vec<(String, Item)> {
-        let Cond::Quant { all: true, bind, body } = self else { return Vec::new() };
+        self.evidence(false, env)
+    }
+
+    /// 真偽が `truth` である訳: 偽なら ∀ の反例、真なら ∃ の例（外側の量化から順に）
+    pub(super) fn evidence(&self, truth: bool, env: &mut Env) -> Vec<(String, Item)> {
+        let (bind, body) = match self {
+            Cond::Not(c) => return c.evidence(!truth, env),
+            Cond::Quant { all, bind, body } if *all != truth => (bind, body),
+            _ => return Vec::new(),
+        };
         let Ok((items, _)) = moved(bind, body, env) else { return Vec::new() };
-        for i in items {
+        for i in items.iter() {
             env.push((bind.var.clone(), i.clone()));
             let mut out = Vec::new();
-            if body.holds(env) == Ok(false) {
-                out.push((bind.var.clone(), i));
-                out.extend(body.broken(env));
+            if body.holds(env) == Ok(truth) {
+                out.push((bind.var.clone(), i.clone()));
+                out.extend(body.evidence(truth, env));
             }
             env.pop();
             if !out.is_empty() {
@@ -655,6 +698,11 @@ impl Cond {
             }
         }
         Vec::new()
+    }
+
+    /// 外側の量化の、文字・範囲の元・中身（範囲の途中で区切って続きから調べるため）
+    pub(super) fn outer(&self) -> Option<(bool, &Bind, &Cond)> {
+        if let Cond::Quant { all, bind, body } = self { Some((*all, bind, body)) } else { None }
     }
 
     pub(super) fn holds(&self, env: &mut Env) -> Result<bool, String> {
@@ -687,12 +735,15 @@ impl Cond {
                     values.push(match v {
                         Slot::Var(n) => match look(env, n)? {
                             Item::Point(p) if p.len() == 1 => p[0].v,
+                            // 0=∅ のグラフの、数 n と同じ集合
+                            Item::Set(s) if super::digits::on() && s.numeral().is_some() => s.numeral().unwrap_or_default() as f64,
                             _ => return Err(format!("{n} は数ではないので、大小の条件には使えません")),
                         },
                         Slot::Count(Node::Var(n)) if matches!(look(env, n)?, Item::Point(p) if p.len() == 1) => match look(env, n)? {
                             Item::Point(p) => p[0].v.abs(),
                             Item::Set(_) => f64::NAN,
                         },
+                        Slot::Rank(n) => rank(&n.value(env)?)?,
                         Slot::Count(n) => n.value(env)?.count().ok_or("無限個の要素を持つ集合の個数は、条件に使えません")?,
                     });
                 }
@@ -715,13 +766,17 @@ impl Cond {
             Cond::Quant { all, bind, body } => {
                 let (items, mut short) = moved(bind, body, env)?;
                 let partial = short.is_some();
-                for i in items {
-                    env.push((bind.var.clone(), i));
+                for (k, i) in items.iter().enumerate() {
+                    if k % 64 == 63 && super::axioms::late() {
+                        return Err(super::axioms::LATE.into());
+                    }
+                    env.push((bind.var.clone(), i.clone()));
                     let hit = body.holds(env);
                     env.pop();
                     match hit {
                         Ok(h) if h != *all => return Ok(!*all),
                         Ok(_) => {}
+                        Err(e) if e == super::axioms::LATE => return Err(e),
                         // 決まらない数があっても、ほかの数の反例・例を探す
                         Err(e) if partial => {
                             short.get_or_insert(e);
@@ -734,18 +789,56 @@ impl Cond {
                     None => *all,
                 }
             }
+            Cond::One { bind, body } => {
+                if matches!(bind.over.value(env)?, Set::Region(_)) {
+                    return Err("∃! の文字が動く集合の要素が無限個あるので、ただ 1 つかを調べられません".into());
+                }
+                let (items, _) = moved(bind, body, env)?;
+                let mut found = 0;
+                for (k, i) in items.iter().enumerate() {
+                    if k % 64 == 63 && super::axioms::late() {
+                        return Err(super::axioms::LATE.into());
+                    }
+                    env.push((bind.var.clone(), i.clone()));
+                    let hit = body.holds(env);
+                    env.pop();
+                    found += usize::from(hit?);
+                    if found > 1 {
+                        return Ok(false);
+                    }
+                }
+                found == 1
+            }
         })
     }
 }
 
+/// ∀・∃ の文字に入れる要素の並び
+pub(super) enum Moved {
+    /// 並べた集合の元（写さずに使う）
+    Whole(Set),
+    Picked(Vec<Item>),
+}
+
+impl std::ops::Deref for Moved {
+    type Target = [Item];
+    fn deref(&self) -> &[Item] {
+        match self {
+            Moved::Whole(s) => s.items().unwrap_or_default(),
+            Moved::Picked(v) => v,
+        }
+    }
+}
+
 /// ∀・∃ の文字に入れる要素の全部（無限個の数なら、並び方の種類ごとに 1 つ。[`range`]）
-fn moved(bind: &Bind, body: &Cond, env: &mut Env) -> Result<(Vec<Item>, Option<String>), String> {
+pub(super) fn moved(bind: &Bind, body: &Cond, env: &mut Env) -> Result<(Moved, Option<String>), String> {
     let over = bind.over.value(env)?;
     if matches!(over, Set::Region(_)) {
-        return range(&over, body, env);
+        return range(&over, body, env).map(|(v, short)| (Moved::Picked(v), short));
     }
     let over = over.listed()?;
-    Ok((over.items().ok_or("∀・∃ の文字が動く集合の要素が無限個あるので、調べられません")?.to_vec(), None))
+    over.items().ok_or("∀・∃ の文字が動く集合の要素が無限個あるので、調べられません")?;
+    Ok((Moved::Whole(over), None))
 }
 
 /// 要素どうしの関係
@@ -918,13 +1011,26 @@ fn subsets_of_line(s: &Set) -> bool {
     base.set_expr().is_some_and(|e| crate::logic::arity(&e, &crate::expand::set_def) == Ok(1))
 }
 
+/// 理由に書く文。`0=∅` のグラフでは、数に見えるものは数で。段 $V_4$ は $\mathcal P(\mathcal P(\dots))$ のまま持っているので、小さければ中を並べて書く
+fn brief(s: &Set) -> String {
+    match s {
+        s if super::digits::on() => super::universe::name(&Item::Set(s.clone()), true),
+        Set::Power(b) if matches!(**b, Set::Power(_)) => match s.base_len().filter(|n| *n <= 4).and_then(|_| s.listed().ok()) {
+            Some(l) => l.text(),
+            None => format!("𝒫({})", brief(b)),
+        },
+        s => s.text(),
+    }
+}
+
 /// 偽の理由
 fn reason(c: char, a: &Item, b: &Item) -> Option<String> {
-    let missing = |x: &Set, y: &Set, side: [&str; 2]| x.outsider(y).map(|i| format!("{} は{}にあって{}にありません", i.text(), side[0], side[1]));
+    let item = |i: &Item| if let Item::Set(s) = i { brief(s) } else { i.text() };
+    let missing = |x: &Set, y: &Set, side: [&str; 2]| x.outsider(y).map(|i| format!("{} は{}にあって{}にありません", item(&i), side[0], side[1]));
     match (c, a, b) {
         ('∈', Item::Point(_), Item::Set(Set::Power(_))) | ('∋', Item::Set(Set::Power(_)), Item::Point(_)) => Some("冪集合の要素は集合です（数や点は入りません）".into()),
         ('∈', Item::Set(s), Item::Set(Set::Power(base))) | ('∋', Item::Set(Set::Power(base)), Item::Set(s)) => {
-            Some(s.outsider(base).map_or_else(|| format!("{} は {} に含まれません", s.text(), base.text()), |i| format!("{} の要素 {} が {} にありません", s.text(), i.text(), base.text())))
+            Some(s.outsider(base).map_or_else(|| format!("{} は {} に含まれません", brief(s), brief(base)), |i| format!("{} の要素 {} が {} にありません", brief(s), item(&i), brief(base))))
         }
         ('∈', Item::Set(s), Item::Set(o)) if o.items().is_none_or(|v| v.iter().all(|i| matches!(i, Item::Point(_)))) && o.count() != Some(0.0) => {
             Some(format!("{} の要素は数か点で、集合 {} は入っていません", o.text(), s.text()))

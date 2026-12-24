@@ -82,6 +82,10 @@ export function readsAsPair(latex: string): boolean {
 /** 画面の 1 画素の幅を知らせる行か（計算エンジンの文。点が詰まりすぎるかを決めるのに使う） */
 export const wantsPixel = (source: string) => NUMBERS.test(source.replace(/\s+/g, '')) || FAMILY.test(source)
 
+/** ∈ の図（⚙ `draw`。文書 31 の LF7）の行と、その図の上で反例を光らせる文の行か（札が重なるかを、画面の幅で決める） */
+export const worldPixel = (source: string, view: ViewSettings | undefined, others: readonly { view?: ViewSettings }[]) =>
+  ['in', 'nest', 'tree'].includes(String(view?.draw)) || (/^\s*@(?:forall|exists|unique)\(/.test(source) && others.some((it) => it.view?.draw === 'in'))
+
 /**
  * 行の式が before から after に書き換わったときの ⚙ の値。集合の行になれば印を付け、ならなくなれば外す。数 2 つの組でなくなれば「区間」の選択も外す。
  * 書き方だけが変わったとき（保存した行を開いて、入力欄が書き直した）は、そのまま

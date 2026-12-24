@@ -154,6 +154,11 @@ fn all(it: impl Iterator<Item = Option<bool>>) -> Option<bool> {
     out
 }
 
+thread_local! {
+    /// 並べた冪集合の、もとの集合と、並べたもの（[`Set::listed`]）
+    static LAST: std::cell::RefCell<Option<(Rc<List>, Set)>> = const { std::cell::RefCell::new(None) };
+}
+
 impl Set {
     pub fn empty() -> Set {
         Set::of(Vec::new())
@@ -304,7 +309,20 @@ impl Set {
         if items.len() > LISTED {
             return Err(format!("{} の要素は {} 個あり、1 つずつは並べられません", self.text(), power_text(items.len())));
         }
-        Ok(Set::of((0..1u64 << items.len()).map(|m| Item::Set(chosen(items, m))).collect()))
+        let make = || Set::of((0..1u64 << items.len()).map(|m| Item::Set(chosen(items, m))).collect());
+        // 大きいもの（V_5 は 65536 個）は、文の中の量化ごとに並べ直さないように、いちばん新しい 1 つを覚える
+        let Set::List(own) = &base else { return Ok(make()) };
+        if items.len() < 8 {
+            return Ok(make());
+        }
+        LAST.with(|l| {
+            if let Some((_, made)) = l.borrow().as_ref().filter(|l| Rc::ptr_eq(&l.0, own) || !own.loose && !l.0.loose && Set::List(l.0.clone()).cmp(&base) == Ordering::Equal) {
+                return Ok(made.clone());
+            }
+            let made = make();
+            *l.borrow_mut() = Some((own.clone(), made.clone()));
+            Ok(made)
+        })
     }
 
     /// `i` が要素か

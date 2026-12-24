@@ -35,7 +35,7 @@
   import { axisOrigin } from './lib/origin'
   import { withPoint } from './lib/pointInput'
   import { canPutItem, cutIndex, dropItem, putItem } from './lib/views/partitionText'
-  import { pairReadings, readAsInterval, readsAsPair, rowText, wantsPixel, withLineMark } from './lib/views/lineMark'
+  import { pairReadings, readAsInterval, readsAsPair, rowText, wantsPixel, withLineMark, worldPixel } from './lib/views/lineMark'
   import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
   import { followedViews, joinedFrame, sameQuotient } from './lib/views/quotientFollow'
@@ -47,7 +47,7 @@
   } from './lib/library'
   import GraphsDialog from './lib/GraphsDialog.svelte'
   import { complexCoordsOff, complexCoordsOn, dimsFor, savedComplexFrom } from './lib/complexCoords'
-  import { calledAsFunction, complexLatex, coordName, definitionKey, fitRotation, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, statementName, stopValue } from './lib/params'
+  import { calledAsFunction, complexLatex, coordName, definitionKey, digitDefinitionName, fitRotation, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, statementName, stopValue } from './lib/params'
   import { rewriteRow } from './lib/ellipsisRewrite'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
   import { keepFieldFocus, setKeyboardDims, watchKeyboardOcclusion } from './lib/mathSetup'
@@ -3255,6 +3255,8 @@
     if (list) return list[1] + list[2]
     const statement = statementName(source)
     if (statement) return statement
+    const digit = digitDefinitionName(source)
+    if (digit) return digit
     return (source.match(DEF_HEAD) ?? source.match(SET_DEF_HEAD) ?? source.match(NUMBER_SET_HEAD))?.[1].replace(/^([A-Za-z])_(?=\d)/, '$1') ?? sequenceDefinitionName(source) ?? viewDefinitionName(source)
   }
 
@@ -3385,7 +3387,8 @@
     updateSpaceRangeErrors()
     for (const it of items) {
       if (it === except) continue
-      const uses = it.usedDefs?.some((n) => names.includes(n))
+      // 0=∅ の行が出入りすると、集合の行の数字の読みが変わる（文書 31 の LF7）
+      const uses = it.usedDefs?.some((n) => names.includes(n)) || (names.includes('0') && /\d/.test(it.latex))
       if (uses || it.error || running.has(it.id)) schedule(it, 0)
       // 積分の図: 途中までの値・近似の値は画面側で計算しているので、定義が変わったら計算し直す（パラメータと同じ。#190）
       if (uses && !isAux(it) && integralItem(it)) updateIntegral(it, 0)
@@ -4508,7 +4511,7 @@
     if (lane) req.view = `${view ? `${view}\n` : ''}lane=${lane}`
     // 数の集合だけの行（文書 26 の SN5a）: 点の間隔が画素より詰まるかを決める、1 画素の幅
     const shownWidth = flat && VIEW2D ? (ctx ? ctx.compute : flatCompute).viewWidth : null
-    if (shownWidth && target && (wantsPixel(source) || item.view?.line === true)) req.view = `${req.view ? `${req.view}\n` : ''}px=${shownWidth / Math.max(1, target.viewSize()[0])}`
+    if (shownWidth && target && (wantsPixel(source) || worldPixel(source, item.view, items) || item.view?.line === true)) req.view = `${req.view ? `${req.view}\n` : ''}px=${shownWidth / Math.max(1, target.viewSize()[0])}`
     // 双曲平面の模型（文書 3 の Y0。既定の円板なら付けない）
     if (item.hyperbolicModel === 'upper') req.hyperbolicModel = 1
     // 内部・境界・外部の塗り分け（文書 11 の PT0。2D の領域の行だけ。計算エンジンが外部の三角形も作る）

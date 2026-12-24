@@ -390,6 +390,35 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     group: '数の集合', feature: 'numbers', label: 't∈ℚ', insert: '\\left\\{\\left(#?,#?\\right)\\mid t\\in\\mathbb{Q}\\right\\}', ja: 't を有理数だけで動かした点（空欄は t の式。長押しで無理数だけ）',
     variants: [{ label: 't∉ℚ', insert: '\\left\\{\\left(#?,#?\\right)\\mid t\\notin\\mathbb{Q}\\right\\}', ja: 't を無理数だけで動かした点' }],
   },
+  // 集合だけで作る世界（文書 31 の LF7）
+  {
+    group: '集合だけの世界', feature: 'set_of_sets', label: 'Vₙ₊₁=𝒫(Vₙ)', insert: 'V_{n+1}=\\mathcal{P}\\left(V_n\\right)', ja: '前の段の部分集合を全部集めて、次の段を作る（V_0 = ∅ の行と一緒に。V_4 や V_n の行の ⚙ で ∈ の図）。長押しで初めの段・階数・推移的',
+    variants: [
+      { label: 'V₀=∅', insert: 'V_0=\\varnothing', ja: '初めの段（空集合）' },
+      { label: 'rank', insert: '\\operatorname{rank}\\left(#?\\right)', ja: '集合の階数: 元の階数 + 1 のうち、いちばん大きいもの（∅ は 0。中が行列なら行列の階数）' },
+      { label: '推移的', insert: 'T\\left(x\\right):\\Leftrightarrow\\forall y\\in x\\left(y\\subseteq x\\right)', ja: '元の元が、いつも元でもある集合。T(V_3) のように使う' },
+    ],
+  },
+  {
+    group: '集合だけの世界', feature: 'set_of_sets', label: '0=∅', insert: '0=\\varnothing', ja: 'この行のあるグラフでは、∈・⊆・波括弧の中の数字を集合として読む（3 = {0, 1, 2}、2 ∈ 3）。長押しで次の数・別の決め方・順序対',
+    variants: [
+      { label: '3={0,1,2}', insert: '3=\\left\\{0,1,2\\right\\}', ja: '0 = ∅ の行があれば、成り立つかを調べる' },
+      { label: 'S(x)=x∪{x}', insert: 'S\\left(x\\right)=x\\cup\\left\\{x\\right\\}', ja: '次の数を作る（S(2) = 3）' },
+      { label: 'n+1={n}', insert: 'n+1=\\left\\{n\\right\\}', ja: '数の別の決め方（この行があると 3 = {2}、2 = {1}）' },
+      { label: '(a,b)={{a},{a,b}}', insert: 'p\\left(a,b\\right)=\\left\\{\\left\\{a\\right\\},\\left\\{a,b\\right\\}\\right\\}', ja: '順序対を集合で作る（p(1, 2) と p(2, 1) は違う集合）' },
+    ],
+  },
+  {
+    group: '集合だけの世界', feature: 'set_of_sets', label: '(M,∈)', insert: '\\forall x\\in M\\,\\forall y\\in M\\left(\\left(\\forall z\\in M\\left(z\\in x\\Leftrightarrow z\\in y\\right)\\right)\\Rightarrow x=y\\right)',
+    ja: '小さい世界 M（M = V_3 などの行）の中で「元が同じなら同じ集合」が成り立つか。長押しで、対・和集合・べき集合・部分集合の取り出し・底がある',
+    variants: [
+      { label: '対', insert: '\\forall a\\in M\\,\\forall b\\in M\\,\\exists p\\in M\\,\\forall z\\in M\\left(z\\in p\\Leftrightarrow z=a\\lor z=b\\right)', ja: 'どの 2 つにも、それだけを元に持つ集合があるか' },
+      { label: '和集合', insert: '\\forall x\\in M\\,\\exists u\\in M\\,\\forall z\\in M\\left(z\\in u\\Leftrightarrow\\exists y\\in M\\left(y\\in x\\land z\\in y\\right)\\right)', ja: '元の元を全部集めた集合があるか' },
+      { label: 'べき集合', insert: '\\forall x\\in M\\,\\exists p\\in M\\,\\forall z\\in M\\left(z\\in p\\Leftrightarrow z\\subseteq x\\right)', ja: '部分集合を全部集めた集合があるか' },
+      { label: '取り出し', insert: '\\forall x\\in M\\,\\forall s\\subseteq x\\,\\exists y\\in M\\,\\forall z\\in M\\left(z\\in y\\Leftrightarrow z\\in x\\land z\\in s\\right)', ja: '部分集合を取り出しても、まだ M の中か' },
+      { label: '底がある', insert: '\\forall x\\in M\\left(x\\ne\\varnothing\\Rightarrow\\exists y\\in x\\ y\\cap x=\\varnothing\\right)', ja: '空でない集合には、自分と元を共有しない元があるか（正則性）' },
+    ],
+  },
   // ブール代数とその拡張（文書 32）。中身が入るまで READY_FEATURES に入れない。自分のキー・長押しは、自分のまとまりに足す
   command('ブール関数', 'cube'),
   {
@@ -626,6 +655,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'quotient',
   'subspaces',
   'chain',
+  'set_of_sets',
   // ブール代数とその拡張（文書 32 の組 1）。機能が入ったら、自分の行の // だけを外す
   'algebra',
   'cube',
@@ -647,7 +677,7 @@ export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[]
   // ブール代数とその拡張（文書 32）
   { title: 'ブール関数', groups: ['ブール関数', 'スペクトル', '状態', '波形', '辺と情報'] },
   { title: '束と代数', groups: ['代数', '束', '集合の代数'] },
-  { title: '集合の極限・多値', groups: ['集合の極限', '多値', '様相'] },
+  { title: '集合の世界・多値', groups: ['集合だけの世界', '集合の極限', '多値', '様相'] },
 ]
 
 /** 打った字を立体の名前に変える命令（4 文字以上で、中身の入った機能のもの。autoNames.ts の OPERATOR_FUNCTIONS） */

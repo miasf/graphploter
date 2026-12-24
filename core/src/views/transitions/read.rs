@@ -80,6 +80,9 @@ struct Scan {
 
 impl Scan {
     fn new(text: &str) -> Option<Scan> {
+        // 字句に分ける所が、集合の個数・階数を命令に替えるので、位置が合うように、先に替えた文で見る
+        let counted = crate::views::set_of_sets::counted(text);
+        let text = counted.as_deref().unwrap_or(text);
         Some(Scan { toks: tokenize(text).ok()?, chars: text.chars().collect() })
     }
 
