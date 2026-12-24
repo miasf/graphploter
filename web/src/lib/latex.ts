@@ -242,6 +242,8 @@ const SYMBOLS: Record<string, string> = {
   // \square はグラフの直積の記号でもあるので読まない）
   deg: ' @deg ',
   Box: ' @dalembert ',
+  // 様相 \Diamond_R P・\Box_R P（文書 32 の BA10。添字の付いた \Box は algebraIndex が □ にする。添字の無い \Box P は計算エンジンが P の種類で決める）
+  Diamond: '◇',
   // 指示関数の値の印（indicatorValues が引数のある \mathbf{1}_S(x) の場合分けの前に置く。文書 23 の ST1）。計算エンジンが読み方の行を出す
   gpindicator: ' @indicator',
   prime: "'",
@@ -1781,11 +1783,37 @@ class Converter {
       this.i = save
       return false
     }
-    if (!/[∧∨¬⇒⇐⇔⊕⊓⊔⋆⊨⊭∘=<>]\s*$/.test(this.out)) return false
-    const before = this.out.trimEnd()
+    if (!/(?:[∧∨¬⇒⇐⇔⊕⊓⊔⋆⊨⊭∘=<>◇]|@dalembert)\s*$/.test(this.out)) return false
+    const before = this.out.trimEnd().replace(/\s*@dalembert$/, '□')
     const sub = this.arg().trim()
     if (sub === '') throw new LatexError('記号の添字には、代数の名前を書いてください（例: x ∧_K y）')
     this.out = `${before}_(${sub})`
+    return true
+  }
+
+  /** ∀・∃ の頭 `P\subseteq W`・`P\subseteq\{0,1\}` を `P\in\mathcal{P}(W)` に書き直す（範囲が大文字の名前か波括弧のときだけ） */
+  private subsetRange(): boolean {
+    let k = this.i
+    while (/^[A-Z,]$/.test(this.toks[k] ?? '') || SPACES.has(this.toks[k])) k++
+    if (k === this.i || (this.toks[k] !== '\\subseteq' && this.toks[k] !== '\\subset')) return false
+    let from = k + 1
+    while (SPACES.has(this.toks[from])) from++
+    let end = from
+    if (/^[A-Z]$/.test(this.toks[from] ?? '')) {
+      end++
+      if (this.toks[end] === '_') end = this.toks[end + 1] === '{' ? this.toks.indexOf('}', end) + 1 : end + 2
+    } else {
+      if (this.toks[end] === '\\left') end++
+      if (this.toks[end] !== '\\{' && this.toks[end] !== '\\lbrace') return false
+      let depth = 0
+      for (; end < this.toks.length; end++) {
+        if (this.toks[end] === '\\{' || this.toks[end] === '\\lbrace') depth++
+        else if ((this.toks[end] === '\\}' || this.toks[end] === '\\rbrace') && --depth === 0) break
+      }
+      if (end >= this.toks.length) return false
+      end++
+    }
+    this.toks = [...this.toks.slice(0, k), '\\in', '\\mathcal', '{', 'P', '}', '(', ...this.toks.slice(from, end), ')', ...this.toks.slice(end)]
     return true
   }
 
@@ -2497,9 +2525,10 @@ class Converter {
       const not = name === 'nexists' ? ' ¬' : ''
       // 範囲がほかの集合（{0, 1, 2}・[0, 1] ∪ [2, 3]・ℤ・A）なら、集合を書いた頭 @exists(k∈⦃0,1,2⦄) にする（文書 26 の SN7）
       const usage = () => new LatexError(`${sym} の後には、${sym}a ∈ [0, 1], 中身 の形で変数と範囲と区切りを書いてください（範囲は [0, 1]・(0, 1] のような区間か、{0, 1, 2}・ℤ・A のような集合、区切りは「,」か「:」）`)
-      // 部分集合を動く ∀C ⊂ P（文書 21 の RD14）は確かめられない
+      // 部分集合を動く ∀P ⊆ W, …: 範囲が集合の名前か、並べた波括弧なら、冪集合 ∀P ∈ 𝒫(W)（文書 32 の BA10）。ほか（文書 21 の RD14）は確かめられない
+      const chosen = this.subsetRange()
       const comma = this.toks.indexOf(',', this.i)
-      if (this.toks.slice(this.i, comma < 0 ? undefined : comma).some((t) => SUBSET_COMMANDS.has(t))) throw new LatexError('部分集合を動く ∀・∃ は確かめられません')
+      if (!chosen && this.toks.slice(this.i, comma < 0 ? undefined : comma).some((t) => SUBSET_COMMANDS.has(t))) throw new LatexError('部分集合を動く ∀・∃ は確かめられません')
       // 範囲を書かない ∀x, P(x)・∃y (…) は実数の全体（文書 33 の TI14）
       const bare = bareHead(this.toks, this.i)
       const compared = bare !== null ? null : comparedRange(this.toks, this.i)

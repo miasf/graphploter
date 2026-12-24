@@ -307,6 +307,33 @@ fn definition(line: &str) -> Option<(String, &str)> {
     (crate::expand::definable(&name) && outside(right, |c| RELATIONS.contains(&c)).is_empty()).then_some((name, right))
 }
 
+/// 集合の式の答えが数の有限集合なら、要素の分数の文
+pub(crate) fn number_items(text: &str) -> Option<Vec<String>> {
+    let set = read::set(text).ok()?;
+    let one = |i: &Item| if let Item::Point(p) = i { p[0].q.as_ref().filter(|_| p.len() == 1).map(|q| q.0.to_string()) } else { None };
+    set.items()?.iter().map(one).collect()
+}
+
+/// 要素が全部、数の有限集合の集合の集合なら、要素の文 `⦃1,2⦄`・`∅` の並び（代数の台に使う）
+pub(crate) fn member_texts(text: &str) -> Result<Vec<String>, String> {
+    let set = read::set(text)?;
+    let Some(items) = set.items() else { return Err("有限個の集合の集まりにしてください".into()) };
+    let fraction = |p: &[Num]| {
+        let q = p[0].q.as_ref().filter(|_| p.len() == 1)?;
+        Some(format!("(({})/({}))", q.0.numerator(), q.0.denominator()))
+    };
+    let one = |i: &Item| -> Option<String> {
+        let Item::Set(s) = i else { return None };
+        let v = s.items()?;
+        if v.is_empty() {
+            return Some("∅".into());
+        }
+        let texts = v.iter().map(|p| if let Item::Point(p) = p { fraction(p) } else { None }).collect::<Option<Vec<_>>>()?;
+        Some(format!("⦃{}⦄", texts.join(",")))
+    };
+    items.iter().map(|i| one(i).ok_or_else(|| "元は、数を並べた有限集合にしてください".to_string())).collect()
+}
+
 /// 主張の関係
 const RELATIONS: [char; 14] = ['∈', '∉', '∋', '⊆', '⊂', '⊊', '⊇', '⊃', '⊋', '⊄', '⊈', '⊉', '=', '≠'];
 

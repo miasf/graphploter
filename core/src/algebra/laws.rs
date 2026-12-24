@@ -73,6 +73,12 @@ fn infinite(k: &str, law: &Law, params: &Params) -> Outcome {
     Outcome::Holds
 }
 
+/// 開集合の代数なら、切った開集合の代数（演算が開集合を出さなければ、その誤り）
+pub(crate) fn open_sets(k: &str, params: &Params) -> Option<Result<Rc<Algebra>, String>> {
+    let source = super::world().source(k).ok().filter(|s| super::opens::is(s))?;
+    Some(super::opens::sample(&source, params))
+}
+
 /// 全部の法則の答え。時間が来たら途中まで返し、続きは次の頼みで調べる（2 つ目が偽）
 pub(crate) fn all(a: &Rc<Algebra>, key: &str, params: &Params) -> (Vec<(&'static str, Outcome)>, bool) {
     let (mut done, job) = match crate::timing::resume::<Vec<Outcome>>(key) {
@@ -88,7 +94,16 @@ pub(crate) fn all(a: &Rc<Algebra>, key: &str, params: &Params) -> (Vec<(&'static
     };
     while done.len() < LAWS.len() {
         let law = &LAWS[done.len()];
-        let one = if a.finite.is_some() { finite(a, law, params) } else { infinite(&a.name, law, params) };
+        let one = match (&a.finite, open_sets(&a.name, params)) {
+            (Some(_), _) => finite(a, law, params),
+            // 無限個の開集合: 反例だけを探す
+            (None, Some(Ok(sample))) => match finite(&sample, law, params) {
+                Outcome::Holds => Outcome::Unknown,
+                o => o,
+            },
+            (None, Some(Err(_))) => Outcome::Unknown,
+            (None, None) => infinite(&a.name, law, params),
+        };
         // 有限の法則が決まらないのは、時間が来たときだけ
         let paused = a.finite.is_some() && one == Outcome::Unknown;
         if !paused {

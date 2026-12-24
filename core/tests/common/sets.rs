@@ -154,11 +154,6 @@ impl Sets {
         graph_core::views::look(&rows[0], &params, &Space::standard(), self.view, self.flat, &self.settings)
     }
 
-    /// 今までの道の絵に、機能が重ねた絵（重ねていなければ None）
-    pub fn over(&self, row: &str) -> Option<Scene> {
-        self.look(row).ok()?.over
-    }
-
     /// 誤りの文（誤りにならなければ落ちる）
     pub fn error(&self, row: &str) -> String {
         match self.read(row) {
