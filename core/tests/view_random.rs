@@ -359,25 +359,27 @@ fn values_that_repeat_are_sticks_and_steps() {
 
 #[test]
 fn the_ratio_that_goes_to_pi() {
-    // U, V は別々の行。4P(U² + V² ≤ 1) は π ± の幅の中
+    // U, V は別々の行。4P(U² + V² ≤ 1) は、2 重積分から π（文書 36 の RG9）。標本からの値は注に出て、π ± の幅の中
     let sheet = Sheet::new(&["U∼U(0,1)", "V∼U(0,1)", "4 @prob(@cases(1,U^(2)+V^(2)<=1;0))"]);
     let mut hits = 0;
     for seed in 1..=20 {
         let s = sheet.clone().set("@U seed", seed).scene(2);
-        let (v, w) = (number_after(&s.kind, "値 "), number_after(&s.kind, "±"));
+        assert!(s.kind.contains("値 3.14159（密度の積分から）"), "{}", s.kind);
+        let note = s.notes.iter().find(|n| n.contains("標本")).unwrap();
+        let (v, w) = (number_after(note, "個からは "), number_after(note, "±"));
         // 幅は 2·4·√(p(1 − p)/n) = 0.0328
-        assert!((w - 0.033).abs() < 0.002, "{}", s.kind);
-        assert!((v - std::f64::consts::PI).abs() < 2.5 * w, "{}", s.kind);
+        assert!((w - 0.033).abs() < 0.002, "{note}");
+        assert!((v - std::f64::consts::PI).abs() < 2.5 * w, "{note}");
         hits += ((v - std::f64::consts::PI).abs() < w) as u32;
     }
     // およそ 95 % が幅の中（幅の書き間違いを見つける）
     assert!((15..=20).contains(&hits), "{hits}");
-    // 小さなグラフの終わりは、その値
+    // 小さなグラフの終わりは、標本からの値
     let s = sheet.scene(2);
-    assert!((s.graphs[0].series[0].ys.last().unwrap() - number_after(&s.kind, "値 ")).abs() < 1e-2);
+    assert!((s.graphs[0].series[0].ys.last().unwrap() - number_after(&s.notes[0], "個からは ")).abs() < 1e-2);
     // 同じ標本を使う見積もりどうし: P(A) + P(A でない) の幅は 0
     let s = Sheet::new(&["X,Y∼N(0,1)", "@prob(@cases(1,X Y>0;0))+ @prob(@cases(1,X Y<=0;0))"]).scene(1);
-    assert!(number_after(&s.kind, "値 ") == 1.0 && s.kind.contains("±0。"), "{}", s.kind);
+    assert!(number_after(&s.kind, "値 ") == 1.0 && s.notes[0].contains("（±0）"), "{} {:?}", s.kind, s.notes);
 }
 
 #[test]
@@ -527,7 +529,7 @@ fn mistakes_say_what_to_do() {
         (&["X∼N(0,1)", "@prob(@cases(1,x<=1;0))"], 1, "乱数がありません"),
         (&["X∼N(0,1)", "Y= ln (X)", "@mean(Y)"], 2, "値の無い標本"),
         (&["X∼N(0,1)", "Y= ln (-1-X^(2))"], 1, "1 つもありません"),
-        (&["X∼N(0,1)", "@prob(@cases(1,X^(2)>0;0),@cases(1,X^(2)>1000;0))"], 1, "条件に合う標本がありません"),
+        (&["X,Y,Z∼N(0,1)", "@prob(@cases(1,X^(2)>0;0),@cases(1,X^(2)+Y^(2)+Z^(2)>1000;0))"], 1, "条件に合う標本がありません"),
         (&["X∼N(0,1)", "Y=Y+X"], 1, "自身を使って"),
         (&["X_(k)∼N(0,1)", "(X_1,X_2,X_3,X_4)"], 1, "3 つまで"),
         (&["X∼(1,(2,3))"], 0, "成分の数"),

@@ -103,6 +103,14 @@ fn reached(e: &Expr, cond: Option<&Expr>, what: Statistic, params: &Params) -> R
     })
 }
 
+/// 条件の無い量の平均（`square` なら分散）の、和か積分での値
+pub(super) fn fixed(e: &Expr, square: bool, params: &Params) -> Option<f64> {
+    match reached(e, None, if square { Statistic::Var } else { Statistic::Mean }, params).ok()? {
+        Reached::Value(v, _) => Some(v),
+        _ => None,
+    }
+}
+
 /// 離散の乱数だけの条件の確率 $P(A)$・$P(A\mid B)$（`parts` は $\mathbf 1_{A\cap B}$ と $\mathbf 1_B$）。連続の乱数があれば `None`
 pub(super) fn share(parts: &[Expr], params: &Params) -> Option<Result<f64, String>> {
     let all: Vec<Expr> = parts.iter().map(nodes).collect::<Option<Vec<_>>>()?.concat();
@@ -116,6 +124,28 @@ pub(super) fn share(parts: &[Expr], params: &Params) -> Option<Result<f64, Strin
         return Some(Err(NEVER.into()));
     }
     Some(Ok(t.total(&parts[0]).ok()? / whole))
+}
+
+/// 続いた値の乱数の入った条件の確率 $P(A)$・$P(A\mid B)$ を、積分で（`parts` は [`share`] と同じ）
+pub(super) fn double(parts: &[Expr], params: &Params) -> Option<Result<f64, String>> {
+    let mut t = Terms::new(None, params);
+    let whole = match parts.get(1) {
+        Some(b) => t.total(b).ok()?,
+        None => 1.0,
+    };
+    if whole <= 0.0 {
+        return Some(Err(NEVER.into()));
+    }
+    let v = t.total(&parts[0]).ok()? / whole;
+    // 境目を見落としていないかを、標本とも比べる
+    let what = if parts.len() == 2 { Statistic::Ratio } else { Statistic::Mean };
+    if let Ok((cols, _)) = columns(parts, params, 4_000) {
+        let enough = parts.len() == 1 || cols[1].iter().sum::<f64>() >= 20.0;
+        if enough && (statistic(what, &cols) - v).abs() > 10.0 * spread(what, &cols).max(1.0 / 4_000.0) {
+            return None;
+        }
+    }
+    Some(Ok(v.clamp(0.0, 1.0)))
 }
 
 fn one_moment(x: &mut Expander, e: Expr, cond: Option<&Expr>, what: Statistic) -> Result<Expr, String> {
@@ -141,6 +171,10 @@ fn one_moment(x: &mut Expander, e: Expr, cond: Option<&Expr>, what: Statistic) -
         return Err(if missing { format!("この乱数の{name}はありません（裾が重く、大きさ × 密度の積分が収束しません）") } else { format!("この乱数の{name}は有限になりません（裾が重すぎます）") });
     }
     let mut exact = exact.map(|e| (e, How::Sum));
+    // 端に座標の入った条件（E[Z ∣ Z > x]）は、切り取った積率の式（文書 36 の RG9）
+    if let Some(c) = cond.filter(|c| exact.is_none() && !free_vars(c, x.params).is_empty()) {
+        exact = truncated::conditional(&e, c, spread, x.params).map(|e| (e, How::Sum));
+    }
     // 標本の平均は、有限でない平均（E[1/X]）にも数を出すので、先に中身 × 密度の積分が収束するかを見る
     let mut endless = Endless::No;
     let fixed = free_vars(&e, x.params).is_empty() && cond.is_none_or(|c| free_vars(c, x.params).is_empty());

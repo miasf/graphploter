@@ -37,6 +37,8 @@ mod closed;
 mod expect;
 pub(super) mod laws;
 mod moments;
+mod pairs;
+mod truncated;
 mod words;
 use expect::How;
 use laws::HOW;
@@ -74,6 +76,8 @@ pub(super) enum Table {
     Sorted(Vec<f64>),
     /// 点ごとの平均（$\mathbb{E}[\cos(xX)]$ の曲線）
     Average(Average),
+    /// 2 つの乱数の量の分布（文書 36 の RG9）
+    Curve(pairs::Curve),
     /// 漸化式の道すじ
     Walks(Walks),
     /// 確率微分方程式の道（文書 36 の RG1）
@@ -190,6 +194,7 @@ pub(crate) fn rand_at_real(v: &[f64; 7]) -> f64 {
             // 書いた数（0.3 など）の丸めで、ちょうどの値を取りこぼさない
             Some(Table::Values(_, s)) => share_below(s, v[2] + snap(v[2]) * if v[3] != 0.0 { -1.0 } else { 1.0 }, v[3] != 0.0),
             Some(Table::Density(d, _)) => d.cdf(v[2]),
+            Some(Table::Curve(c)) => c.cdf(v[2]),
             _ => f64::NAN,
         },
         AVERAGE => match table(v[1] as u64).as_deref() {
@@ -1010,6 +1015,10 @@ pub(crate) fn prob(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     if let (true, Some(v)) = (exact.is_none() && fixed, moments::share(&parts, x.params)) {
         return summarize(x, parts, what, Some((num(v?), How::Sum)));
     }
+    // 続いた値の乱数 2 つの条件は、2 重積分（文書 36 の RG9）
+    if let (true, Some(v)) = (exact.is_none() && fixed, moments::double(&parts, x.params)) {
+        return summarize(x, parts, what, Some((num(v?), How::Integral)));
+    }
     summarize(x, parts, what, exact.map(|e| (e, How::Sum)))
 }
 
@@ -1329,6 +1338,14 @@ fn rank_curve(event: &Expr, params: &Params) -> Result<Option<Expr>, String> {
     if columns[0].iter().any(|v| v.is_nan()) {
         return Ok(None);
     }
+    // 続いた値の乱数 2 つの量（和・積・最大）は、2 重積分の累積の表
+    let mut sorted: Vec<f64> = columns[0].iter().step_by(4).copied().filter(|v| v.is_finite()).collect();
+    sorted.sort_by(f64::total_cmp);
+    if let Some(node) = pairs::law(&total, &sorted, params) {
+        crate::expand::add_note("標本でなく、密度の積分から求めた曲線です（点の間はなめらかにつないでいます）");
+        let edge = Expr::Neg(Box::new(l.rest));
+        return Ok(Some(sub(num(1.0), cdf(&node, edge, !*strict).ok_or("内部エラー: 分布の表")?)));
+    }
     let id = table_of(&timing::digest(&[&"sorted", &done, &print_of(&[&total], params)]), || {
         let mut s = columns[0].clone();
         s.sort_by(f64::total_cmp);
@@ -1590,6 +1607,7 @@ fn known_moments(kind: usize, a: f64, b: f64) -> Option<(f64, f64)> {
     }
     match &*table(a as u64)? {
         Table::Density(d, _) => Some((d.mean, d.var)),
+        Table::Curve(c) if c.mean.is_finite() => Some((c.mean, c.var)),
         Table::Values(v, _) => {
             let v = std::slice::from_ref(v);
             Some((statistic(Statistic::Mean, v), statistic(Statistic::Var, v)))
@@ -2970,7 +2988,12 @@ fn distribution(row: &Row, what: &str, e: &Expr, notes: &[String], law: bool) ->
     };
     let (atoms, whole) = atoms(&sorted, even.is_some());
     let times = steps(raw.len(), 24, 20);
-    let node = if law { Some(&parts[0]) } else { None };
+    // 続いた値の乱数 2 つの量なら、2 重積分の密度の線（文書 36 の RG9）
+    let made = if law || !atoms.is_empty() || row.coarse { None } else { pairs::law(&parts[0], &sorted, row.params) };
+    if let Some((m, v)) = made.as_ref().and_then(moments).and_then(|(m, v)| Some((constant(&m, row.params)?, constant(&v, row.params)?))) {
+        s.note(format!("密度の線は、標本でなく 2 重積分から（平均 {}、分散 {}）", short(m), short(v)));
+    }
+    let node = if law { Some(&parts[0]) } else { made.as_ref() };
     let asked = super::spread::asked(row.settings).filter(|a| *a != super::spread::Show::Bars);
     let item = |name: String| super::spread::Item { name, values: raw.clone(), drawn: true, node: node.cloned() };
     match show {
@@ -3231,6 +3254,7 @@ pub(super) fn exact_density(row: &Row, node: &Expr, sorted: &[f64]) -> Option<(V
             let h = 1e-3 * (hi - lo) / 2.0;
             (t.cdf(x + h) - t.cdf(x - h)) / (2.0 * h)
         }
+        (None, Some(Table::Curve(c))) => c.pdf(x),
         _ => f64::NAN,
     };
     const POINTS: usize = 600;

@@ -15,7 +15,7 @@ use super::*;
 
 const INF: f64 = f64::INFINITY;
 /// 積分の変数の名前
-const V: &str = "v";
+pub(super) const V: &str = "v";
 
 /// 値の行の文を、命令の文に直したもの（乱数の図でないか、直す所が無ければ `None`）
 pub(crate) fn exact_row(source: &str, params: &Params) -> Option<String> {
@@ -218,7 +218,7 @@ fn mean(g: &Expr, cond: Option<&Expr>, params: &Params) -> Option<Expr> {
 }
 
 /// 変数 [`V`] の多項式（6 次まで。係数は 2 進の短い小数）なら、低い次数からの係数。0〜9 での値の差分から読む
-fn polynomial(g: &Expr, params: &Params) -> Option<Vec<f64>> {
+pub(super) fn polynomial(g: &Expr, params: &Params) -> Option<Vec<f64>> {
     const DEGREE: usize = 6;
     let prog = Program::compile_with(g, &[V], params).ok()?;
     let xs: Vec<f64> = (0..10).map(f64::from).collect();
