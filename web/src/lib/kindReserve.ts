@@ -64,6 +64,9 @@ export function truthGhosts(info: string | undefined, sliders: string[]): string
   // 行列の等式 p(A) = O（文書 37 の LN4）: 違う成分と、多項式に入れたという注
   const given = /（[^（）]*に行列を入れました（[^（）]*））/.exec(info)?.[0]
   if (given) return [`成り立たない（偽）（(1, 2) 成分の差が −1.234567）${given}${ms}`]
+  // 積分・級数・極限の等式（文書 41 の CG3）: 左右の値と、文字の条件つきの答え「（p > 1 のとき 1/(p − 1)、p ≤ 1 のとき +∞）」
+  const cases = /（[^（）]* のとき [^（）]*、[^（）]* のとき [^（）]*）/.exec(info)?.[0]
+  if (cases) return [`成り立たない（偽）（左 −1.234…、右 −1.234…）（${sliders.map((n) => `${n} = −1.25`).join('、')} のとき）${cases}${ms}`]
   const head = `成り立たない（偽）（${sliders.map((n) => `${n} = −1.25`).join('、')} のとき）。反例: `
   return [`${head}ε = 1/2、n = −1${ms}`, ...matrixGhosts(info).map((t) => `${head}${t}${ms}`)]
 }

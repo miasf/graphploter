@@ -43,7 +43,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       [
         { ...key('Σ', '\\sum_{n=1}^{#?}#?', '総和 Σ（中身は直後の項）。長押しで、範囲を下に書く形 Σ_{k∈A}・Σ_{1≤k≤9}'), variants: ['\\sum_{k\\in #?}#?', '\\sum_{#?}#?'] },
         { ...key('Π', '\\prod_{n=1}^{#?}#?', '総積 Π。長押しで、範囲を下に書く形 Π_{k∈A}・Π_{1≤k≤9}'), variants: ['\\prod_{k\\in #?}#?', '\\prod_{#?}#?'] },
-        { ...key('∫ₐᵇ', '\\int_{#?}^{#?}#?\\,dx', '定積分。長押しで、範囲を下に書く形 ∫_{[0,1]}・∫_{0≤x≤1}・∫_A'), variants: ['\\int_{#?}#?\\,dx', '\\int_{x\\in #?}#?\\,dx', '\\iint_{#?}#?\\,dx\\,dy', '\\iiint_{#?}#?\\,dx\\,dy\\,dz'] },
+        { ...key('∫ₐᵇ', '\\int_{#?}^{#?}#?\\,dx', '定積分。長押しで、範囲を下に書く形 ∫_{[0,1]}・∫_{0≤x≤1}・∫_A と、主値 PV・有限部分 f.p.'), variants: ['\\operatorname{PV}\\int_{#?}^{#?}#?\\,dx', '\\operatorname{f.p.}\\int_{#?}^{#?}#?\\,dx', '\\int_{#?}#?\\,dx', '\\int_{x\\in #?}#?\\,dx', '\\iint_{#?}#?\\,dx\\,dy', '\\iiint_{#?}#?\\,dx\\,dy\\,dz'] },
         key('∫dx', '\\int #?\\,dx', '不定積分（積分定数を省く）'),
         key('d/dx', '\\frac{d}{dx}#?', '微分'),
         { ...key('∂/∂x', '\\frac{\\partial}{\\partial x}#?', '偏微分。長押しで、決めた関数 u(x,t) が満たすかを調べる文 u_t = u_xx・Δu = 0'), variants: ['u_t=u_{xx}', '\\Delta u=0'] },
@@ -554,7 +554,7 @@ export const FUNCTION_PAGES = [
       [key('ℒ', '\\mathcal{L}\\left[#0\\right]', 'ラプラス変換（t の式。後ろに (2) と書くと s = 2 での値）'), key('ℒ⁻¹', '\\mathcal{L}^{-1}\\left[#0\\right]', '逆ラプラス変換（s の式）'),
         key('H', '\\operatorname{H}\\left(#0\\right)', 'ヘヴィサイドの階段関数'), key('δ', '\\delta\\left(#0\\right)', 'ディラックのデルタ関数')],
       [key('Res', '\\operatorname{Res}_{z=#?}#0', '留数（点・式）'), key('ind', '\\operatorname{ind}_{|z|=1}\\left(#0\\right)', '回転数（単位円の例）'),
-        key('PV∫', '\\operatorname{PV}\\int_{#?}^{#?}#0\\,dt', 'コーシーの主値積分')],
+        { ...key('PV∫', '\\operatorname{PV}\\int_{#?}^{#?}#0\\,dt', 'コーシーの主値積分（長押しで、アダマールの有限部分 f.p. ∫）'), variants: ['\\operatorname{f.p.}\\int_{#?}^{#?}#0\\,dt'] }],
     ],
   },
 ]

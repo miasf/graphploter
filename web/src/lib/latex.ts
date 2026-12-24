@@ -623,24 +623,35 @@ function boldCoordinates(toks: Token[]): Token[] {
 }
 
 /** コーシーの主値の印（\operatorname{PV}・\mathrm{p.v.}・PV など）の名前 */
-const PV_NAMES = new Set(['PV', 'P.V.', 'pv', 'p.v.', 'Pv'])
+const PV_NAMES = new Set(['PV', 'P.V.', 'pv', 'p.v.', 'Pv', 'v.p.', 'V.P.', 'vp'])
+/** アダマールの有限部分の印（\mathrm{f.p.}・\operatorname{FP} など）の名前（文書 41 の CG3） */
+const FP_NAMES = new Set(['FP', 'F.P.', 'fp', 'f.p.', 'Fp', 'Pf', 'Pf.', 'p.f.'])
+/** 積分の前に付ける約束の印（主値・有限部分）の字句か */
+const isWayMark = (t: Token | undefined) => t === '\\PV' || t === '\\FP'
+/** 約束の印を、LaTeX に戻す（印が無ければ空） */
+const wayLatex = (t: Token | undefined) => (t === '\\PV' ? '\\operatorname{PV}' : t === '\\FP' ? '\\operatorname{f.p.}' : '')
 
 /**
  * 定積分の前のコーシーの主値の印を、1 つの字句 `\PV` にする（計画 stage2b。決めたこと 1）。
  * `\operatorname{PV}\int …`・`\mathrm{p.v.}\int …`・`PV\int …`（打った文字のまま）・`PV\left(\int … \right)`。
+ * 有限部分 `\mathrm{f.p.}\int …`・`\operatorname{FP}\int …` は `\FP` に。
  * 後ろに積分記号が無ければ、そのまま（P と V の掛け算・名前のまま）
  */
 function markPrincipalValue(toks: Token[]): Token[] {
   const out: Token[] = []
   for (let k = 0; k < toks.length; k++) {
     let end = -1
+    let mark = '\\PV'
     if (['\\operatorname', '\\mathrm', '\\text', '\\mathit', '\\mathbf'].includes(toks[k]) && toks[k + 1] === '{') {
       const close = toks.indexOf('}', k + 2)
-      if (close > 0 && PV_NAMES.has(toks.slice(k + 2, close).join(''))) end = close + 1
+      const word = toks.slice(k + 2, close).join('')
+      if (close > 0 && (PV_NAMES.has(word) || FP_NAMES.has(word))) end = close + 1
+      if (FP_NAMES.has(word)) mark = '\\FP'
     } else if (toks[k] === 'P' && toks[k + 1] === 'V') {
       end = k + 2
-    } else if (toks[k] === 'P' && toks[k + 1] === '.' && toks[k + 2] === 'V' && toks[k + 3] === '.') {
+    } else if (toks[k + 1] === '.' && toks[k + 3] === '.' && ['PV', 'pv', 'fp', 'FP'].includes(`${toks[k]}${toks[k + 2]}`)) {
       end = k + 4
+      if (toks[k].toLowerCase() === 'f') mark = '\\FP'
     }
     if (end > 0) {
       let j = end
@@ -649,7 +660,7 @@ function markPrincipalValue(toks: Token[]): Token[] {
       else if (toks[j] === '(') j++
       // 重積分・線積分の前でも印にする（変換のときに「1 重の定積分だけ」と知らせる）
       if (INTEGRALS.has(toks[j] ?? '')) {
-        out.push('\\PV')
+        out.push(mark)
         k = end - 1
         continue
       }
@@ -1257,8 +1268,8 @@ class Converter {
   private bars = 0
   /** \left なしの ‖ で開いているノルムの数 */
   private norms = 0
-  /** 直前にコーシーの主値の印 \PV があったか（次の積分を主値にする） */
-  private pv = false
+  /** 直前にコーシーの主値・有限部分の印 \PV があったか（次の積分を主値にする） */
+  private pv: 'pvint' | 'fpint' | null = null
   /** 直前に読んだ関数の名前（\sin・\log_2・\operatorname{sinc}）の次の字句の位置（[`endsBareArgument`]） */
   private bareFrom = -1
   /** 直前の ⋃・⋂ の添字（\bigcup_{r>0}\bigcap_{r<t} の内側で動く文字を決める） */
@@ -2855,7 +2866,10 @@ class Converter {
     switch (name) {
       case 'PV':
         // コーシーの主値 PV ∫_a^b f dt（印は markPrincipalValue が、積分記号の前にだけ付ける）
-        this.pv = true
+        this.pv = 'pvint'
+        return
+      case 'FP':
+        this.pv = 'fpint'
         return
       case 'frac':
       case 'dfrac':
@@ -3543,7 +3557,7 @@ class Converter {
         // 測度で積む ∫_A f dμ・スティルチェス積分 ∫_a^b f dg(x)（文書 28 の 2.5・2.7）。∫ … dx は当てはまらない
         if (multi === 1 && name !== 'oint' && !this.pv && !exteriorAt(this.toks, limitsAt(this.toks, this.i - 1)) && this.measureIntegral()) return
         const pv = this.pv
-        this.pv = false
+        this.pv = null
         let subToks: Token[] | null = null
         let hi: string | null = null
         while (LIMIT_SCRIPTS.has(this.peek() ?? '')) {
@@ -3574,7 +3588,7 @@ class Converter {
         const { body, vector } = integrand
         const vars = integrand.vars.map(engineVar)
         if (pv && (subToks === null || hi === null || multi > 1 || vars.length !== 1 || vector)) {
-          throw new LatexError('主値（PV）は、∫_a^b … dt の形の 1 重の定積分に付けてください')
+          throw new LatexError(`${pv === 'fpint' ? '有限部分（f.p.）' : '主値（PV）'}は、∫_a^b … dt の形の 1 重の定積分に付けてください`)
         }
         // 複素積分（文書 6 の Z1）: 弧長 |dz|・折れ線 0 → 1 → 1 + i・名前で定義した経路 ∮_γ（γ(t) = … の行）
         const arc = integrand.arc
@@ -3619,7 +3633,7 @@ class Converter {
           if (lo === '') throw new LatexError('積分の範囲を書いてください（∫ の下と上）')
           if (hi.trim() === '') throw new LatexError('∫ の上の端を書いてください。範囲を下だけに書くなら、[0,1]・0≤x≤1・D のように')
           if (/^[A-Za-z]\w*\s*=/.test(lo.trim())) throw new LatexError(`∫ の下の文字（${lo.split('=')[0].trim()}）と、d の後の文字（${vars[0]}）をそろえてください`)
-          this.out += ` @${pv ? 'pvint' : 'int'}(${vars[0]},${lo},${hi.trim()})(${body}) `
+          this.out += ` @${pv ?? 'int'}(${vars[0]},${lo},${hi.trim()})(${body}) `
           return
         }
         if (subToks === null) throw new LatexError('積分の範囲を書いてください（∫ の下と上）')
@@ -7367,7 +7381,7 @@ export function integralTargets(latex: string, regions: Record<string, string> =
 
 /** その積分だけの LaTeX（主値の印 \PV は、その積分の一部として入れる。後ろの空白は除く） */
 function targetLabel(toks: Token[], p: { at: number; end: number }): string {
-  const from = toks[p.at - 1] === '\\PV' ? p.at - 1 : p.at
+  const from = isWayMark(toks[p.at - 1]) ? p.at - 1 : p.at
   let to = p.end
   while (to > from && SPACES.has(toks[to - 1])) to--
   return joinToks(toks.slice(from, to))
@@ -8002,7 +8016,7 @@ export function complexZLatex(latex: string): string | null {
  */
 function rowDrawsIntegral(toks: Token[], p: { at: number; end: number } | undefined): boolean {
   if (!p) return false
-  const from = toks[p.at - 1] === '\\PV' ? p.at - 1 : p.at
+  const from = isWayMark(toks[p.at - 1]) ? p.at - 1 : p.at
   const keep = (ts: Token[]) => ts.filter((t) => !SPACES.has(t) && t !== ' ')
   if (keep(toks.slice(p.end)).length > 0) return false
   const head = keep(toks.slice(0, from)).join(' ')
@@ -8270,6 +8284,7 @@ export function riemannDisplay(latex: string, method: RiemannMethod, nIn: number
     if (i < 0) return null
     // \intop・\smallint も \int と同じ（#195）
     if (!SINGLE_INTEGRALS.has(toks[i])) throw new LatexError('近似は、1 変数の定積分 ∫_a^b f dx で描けます')
+    if (toks[i - 1] === '\\FP') throw new LatexError('有限部分（f.p.）の積分は、近似を描けません（限りなく大きくなる分を除いた値なので、長方形の和では近づけません）')
     if (toks[i - 1] === '\\PV') throw new LatexError('主値（PV）の積分は、近似を描けません（区間の中の特異点の両側を打ち消し合わせた値なので、長方形の和では近づけません）')
     const head = limitsAt(toks, i)
     if (head.sub === null || head.sup === null || head.sub.length === 0 || head.sup.length === 0) throw new LatexError('近似は、上下の端のある定積分で描けます')
@@ -8624,8 +8639,8 @@ function integralView(
     // 主値（PV）は、∫_a^b の形のまま途中の端にする（主値は範囲の集合の形では書けない）
     const partial = !sw
       ? undefined
-      : toks[i - 1] === '\\PV' && names.length === 1
-        ? `\\operatorname{PV}\\int_{${joinToks(sw.lo)}}^{${between(sw.lo, sw.hi, progress)}}${joinToks(body)}\\,d${names[0]}`
+      : isWayMark(toks[i - 1]) && names.length === 1
+        ? `${wayLatex(toks[i - 1])}\\int_{${joinToks(sw.lo)}}^{${between(sw.lo, sw.hi, progress)}}${joinToks(body)}\\,d${names[0]}`
         : `${sym}_{${set(paren(names.join(',')), joinToks(cond))}}${joinToks(body)}\\,${names.map((n) => `d${n}`).join('\\,')}`
     const swept = { sweep: sw?.name, partial, extras: fieldExtra() }
     // 積分の変数でない座標 x, y, z が残っていると、1 つの図形にならない（∫_0^x … dt は x ごとに違う図形）
@@ -8914,7 +8929,7 @@ function singleView(
   evaluate: NumberEval | undefined,
   opts: AccumOptions | undefined,
 ): IntegralView {
-  const pv = toks[i - 1] === '\\PV'
+  const pv = wayLatex(toks[i - 1])
   const paren = (s: string) => `\\left(${s}\\right)`
   const set = (point: string, cond: string) => `\\left\\{${point}\\mid ${cond}\\right\\}`
   const at = opts?.at !== undefined && Number.isFinite(opts.at) && accumulates(ends.lo, ends.hi, body0, v) ? opts.at : undefined
@@ -8937,7 +8952,7 @@ function singleView(
   const f = joinToks(body)
   const dv = `\\,d${v}`
   /** 下の端から b までの積分（向きのまま） */
-  const integral = (g: string, b: Token[] = end) => `${pv ? '\\operatorname{PV}' : ''}\\int_{${joinToks(lo)}}^{${joinToks(b)}}${g}${dv}`
+  const integral = (g: string, b: Token[] = end) => `${pv}\\int_{${joinToks(lo)}}^{${joinToks(b)}}${g}${dv}`
   const partial = pv || reversed || at !== undefined ? integral(f) : `\\int_{${set(paren(v), joinToks(cond))}}${f}${dv}`
   // 正の部分・負の部分（∫ max(0, f)・∫ min(0, f)。向きが逆なら入れ替える）。主値は両側が発散するので出さない
   const parts = pv
@@ -8970,9 +8985,9 @@ function singleView(
   const x0 = numTex(at)
   const F = integral(f, hi)
   const F0 = evaluate ? evaluate(F) : null
-  const original = `${pv ? '\\operatorname{PV}' : ''}\\int_{${joinToks(ends.lo)}}^{${joinToks(ends.hi)}}${joinToks(body0)}${dv}`
+  const original = `${pv}\\int_{${joinToks(ends.lo)}}^{${joinToks(ends.hi)}}${joinToks(body0)}${dv}`
   const toX0 = (ts: Token[]) => joinToks(putLetter(ts, 'x', ['x', '_', '0']))
-  const formula = `F\\left(x_0\\right)=${pv ? '\\operatorname{PV}' : ''}\\int_{${toX0(ends.lo)}}^{${toX0(ends.hi)}}${toX0(body0)}${dv}`
+  const formula = `F\\left(x_0\\right)=${pv}\\int_{${toX0(ends.lo)}}^{${toX0(ends.hi)}}${toX0(body0)}${dv}`
   // 上端がちょうど x で、下の端と中身に x が無ければ F′(x₀) = f(x₀)（微積分の基本定理）
   const plain = (ts: Token[]) => ts.filter((t) => !SPACES.has(t))
   const exact = plain(ends.hi).join('') === 'x' && !bareLetters(ends.lo).has('x') && !bareLetters(body0).has('x')
@@ -9001,7 +9016,7 @@ function singleView(
     // 行がまだ F のグラフを描いていなければ（y = の無い形・3D 表示）、累積関数の曲線を足す。積分の変数は t と重ねない
     const w = freshLetter([...toks, ...body0], ['t', 'x'])
     const at_ = (ts: Token[]) => joinToks(putLetter(ts, 'x', tokenize(X)))
-    const Fx = `${pv ? '\\operatorname{PV}' : ''}\\int_{${at_(ends.lo)}}^{${at_(ends.hi)}}${at_(renameLetter(body0, v, w))}\\,d${w}`
+    const Fx = `${pv}\\int_{${at_(ends.lo)}}^{${at_(ends.hi)}}${at_(renameLetter(body0, v, w))}\\,d${w}`
     extras.push({ role: 'accum', latex: pt(X, Fx), label: '累積関数 F' })
   }
   if (fAt !== null && Number.isFinite(fAt) && nb !== null) {
