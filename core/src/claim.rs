@@ -22,6 +22,7 @@ mod points;
 mod sets;
 mod shapes;
 
+pub(crate) use images::{unfold, unfold_formula};
 pub(crate) use limits::limit_claim_row;
 pub(crate) use sets::{includes, is_set_equality, shaped, subset_row, undefined_name};
 

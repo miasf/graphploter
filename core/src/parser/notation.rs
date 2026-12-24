@@ -394,6 +394,12 @@ impl Parser<'_> {
                     return Ok(Some(op("measure", vec![var(), self.set_in_parens()?])));
                 }
             }
+            // 正の部分・負の部分 ν^+(A)・ν^-(A)（文書 36 の RG4）
+            Tok::Caret if self.at(i + 1) == Some(&Tok::LParen) && matches!(self.at(i + 2), Some(Tok::Plus | Tok::Minus)) && self.at(i + 3) == Some(&Tok::RParen) && self.marked(name, MEASURE) => {
+                let part = if self.at(i + 2) == Some(&Tok::Plus) { "posmeasure" } else { "negmeasure" };
+                self.i += 4;
+                return self.part_of_measure(op(part, vec![var()])).map(Some);
+            }
             // 外測度 μ^∗(A)
             Tok::Caret if self.at(i + 1) == Some(&Tok::LParen) && self.at(i + 2) == Some(&Tok::Var("∗".into())) && self.at(i + 3) == Some(&Tok::RParen) && self.measures(name, i + 4) => {
                 self.i += 4;
@@ -553,10 +559,22 @@ impl Parser<'_> {
         Ok(Some(op(kind, vec![f, lo, hi])))
     }
 
+    /// 測度の部分 `m` の後ろに集合の括弧が続けば、その大きさ
+    fn part_of_measure(&mut self, m: Expr) -> Result<Expr, ParseError> {
+        Ok(if *self.peek() == Tok::LParen { op("measure", vec![m, self.set_in_parens()?]) } else { m })
+    }
+
     /// 関数の字句の後ろの書き方（字句は読んだ後）: 幅 `abs({Delta})`・集合の大きさ `abs(A)`・上の和 `conj(S)(f,Δ)`・外容積 `conj(J)(A)`
     pub(super) fn notation_call(&mut self, f: Func) -> Result<Option<Expr>, ParseError> {
         let i = self.i;
         if f == Func::Abs {
+            // 測度の全変動 |ν|(A)（文書 36 の RG4）
+            if let (Some(Tok::LParen), Some(Tok::Var(n)), Some(Tok::RParen)) = (self.at(i), self.at(i + 1).cloned(), self.at(i + 2)) {
+                if self.marked(&n, MEASURE) {
+                    self.i += 3;
+                    return self.part_of_measure(op("absmeasure", vec![Expr::Var(n)])).map(Some);
+                }
+            }
             if self.only_partition(i) {
                 self.next();
                 let p = self.expr()?;

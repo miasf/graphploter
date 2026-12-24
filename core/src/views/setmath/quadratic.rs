@@ -208,3 +208,20 @@ fn signed(q: &Quadratic, names: &[String], max: bool) -> Least {
         Least::Endless => Least::Endless,
     }
 }
+
+/// 球の式 $k\lVert v-c\rVert^2-kr^2$（$k>0$。どの文字も同じ係数）なら、中心 c と $r^2$
+pub(super) fn ball(f: &Expr, names: &[String]) -> Option<(Vec<Num>, Num)> {
+    if names.len() > LETTERS {
+        return None;
+    }
+    let q = Quadratic::read(f, names)?;
+    let k = &q.h[0][0];
+    let round = (0..names.len()).all(|i| (0..names.len()).all(|j| if i == j { q.h[i][i].cmp(k) == Ordering::Equal } else { q.h[i][j].is_zero() }));
+    if !round || k.sign_at(1.0) != Ordering::Greater {
+        return None;
+    }
+    match q.least(names) {
+        Least::At { value, point, .. } => Some((point, value.neg().div(k))),
+        Least::Endless => None,
+    }
+}

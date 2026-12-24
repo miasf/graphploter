@@ -369,7 +369,11 @@ fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, S
         for text in sets {
             let text = text.trim();
             // 上極限・下極限は、決まれば区間の和にして比べる
-            let open = |s: SetE| crate::views::measure::open_endless(&s, params).unwrap_or(s);
+            // 写像の像 f[A] は、要素を式で書いた像にして（文書 36 の RG4）
+            let open = |s: SetE| {
+                let s = super::images::spelled(&s, params);
+                crate::views::measure::open_endless(&s, params).unwrap_or(s)
+            };
             let set = parse_set(text, &names).map(open).map_err(|e| e.message.clone());
             if let Some(n) = undefined_name(text, set.as_ref().ok(), params) {
                 return Err(format!("集合 {n} の定義がありません"));

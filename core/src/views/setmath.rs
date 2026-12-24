@@ -12,7 +12,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use super::{Row, Shaped};
+use super::{topology, Row, Shaped};
 use crate::expand::{Def, Expander, Val};
 use crate::functions::Func;
 use crate::logic::{Lit, Op};
@@ -22,13 +22,15 @@ mod argmin;
 pub(crate) mod quadratic;
 pub(crate) mod convex;
 mod dist;
+pub(super) mod extent;
+mod image;
 mod mark;
 pub(super) mod shape;
 
 use convex::Body;
 pub(crate) use convex::Num;
 use mark::{Kind, Names, Place, Term};
-pub(super) use argmin::solved;
+pub(super) use argmin::{one_period, solved};
 pub(super) use shape::{points, segments, Seg};
 pub(super) use dist::paired;
 
@@ -61,7 +63,7 @@ pub(super) fn wrapped(text: &str, value: bool) -> String {
 }
 
 /// 命令の引数にする文を、名前 1 つに包む（`@setcount(⟬…⟭)`。文書 26 の SN21）
-pub(super) fn hidden(text: &str) -> String {
+pub(crate) fn hidden(text: &str) -> String {
     wrapped(text, true)
 }
 
@@ -84,6 +86,11 @@ pub(crate) fn is_made(name: &str) -> bool {
 pub(crate) fn defined_as(left: &str, right: &str) -> bool {
     let Some(Def::Set(SetE::Named(n))) = crate::expand::current_defs().get(&crate::expand::set_def_name(left)).cloned() else { return false };
     matches!(crate::parser::parse_set(right.trim(), &[]), Ok(SetE::Named(m)) if m == n)
+}
+
+/// 包んだ中身が名前 1 つなら、その名前
+fn shown_name(name: &str) -> Option<String> {
+    content(name).and_then(super::set_of_sets::name_of)
 }
 
 /// 包んだ名前の中身
@@ -166,10 +173,22 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     if made(&super::unwritten(row.source)) {
         return super::lines::read_row(row, true);
     }
-    if !mark::maybe(row.source) {
+    if let Some(drawn) = extent::row(row) {
+        return drawn;
+    }
+    if !mark::maybe(row.source) && !image::maybe(row.source) {
         return Ok(Shaped::No);
     }
-    let Some((text, set)) = with_names(super::lines::marked(row.settings), |n| mark::line(row.source, n))? else { return Ok(Shaped::No) };
+    let marked = super::lines::marked(row.settings);
+    // 像 f(A∩B)・f([0,2])=[0,4] は、角括弧の形に（文書 36 の RG4）
+    let imaged = if image::maybe(row.source) { with_names(marked, |n| image::line(row.source, n)) } else { None };
+    let source = imaged.as_deref().unwrap_or(row.source);
+    let read = if mark::maybe(row.source) || imaged.is_some() { with_names(marked, |n| mark::line(source, n))? } else { None };
+    let (text, set) = match (read, &imaged) {
+        (Some(read), _) => read,
+        (None, Some(t)) => (t.clone(), crate::parser::parse_set(t, &[]).is_ok()),
+        (None, None) => return Ok(Shaped::No),
+    };
     // 誤りは、書いた式の言葉で先に出す
     let chars: Vec<char> = text.chars().collect();
     let mut k = 0;
@@ -197,7 +216,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
 
 /// 定義の行の中の集合の計算・距離を書き直す（[`crate::expand::Defs::parse`] から）。`C=A+B` は `C=⟪A+B⟫`（集合の定義）になる
 pub(crate) fn definitions(lines: Vec<String>, views: &super::Claims, params: &crate::eval::Params) -> Vec<String> {
-    if !lines.iter().any(|l| mark::maybe(l)) {
+    if !lines.iter().any(|l| mark::maybe(l) || image::defines(l)) {
         return lines;
     }
     let heads: Vec<(String, usize)> = lines.iter().filter_map(|l| crate::parser::definition_head(l)).map(|(n, a)| (n, a.len())).collect();
@@ -250,7 +269,14 @@ pub(crate) fn definitions(lines: Vec<String>, views: &super::Claims, params: &cr
         let names = Names { set: &set, known: &known, function: &function, listed: &listed, marked: false, hulls: false };
         let new: Vec<String> = lines
             .iter()
-            .map(|l| if mark::maybe(l) { mark::line(l, &names).ok().flatten().map_or_else(|| l.clone(), |(t, _)| t) } else { l.clone() })
+            .map(|l| {
+                let imaged = if image::defines(l) { image::line(l, &names) } else { None };
+                if imaged.is_none() && !mark::maybe(l) {
+                    return l.clone();
+                }
+                let l = imaged.unwrap_or_else(|| l.clone());
+                mark::line(&l, &names).ok().flatten().map_or(l, |(t, _)| t)
+            })
             .collect();
         if new == lines {
             break;
@@ -457,6 +483,7 @@ fn operand(text: &str, names: &Names) -> Result<SetE, String> {
         return match k {
             "dom" => domain(&rest),
             "ran" => range(&rest),
+            "supp" => support(&rest),
             "conv" => convex_hull(&rest, names),
             "polar" => super::convexity::polar(&operand(&rest, names)?),
             k => argmin::set(k == "argmax", &rest, names),
@@ -576,29 +603,39 @@ fn defined(e: &Expr) -> Option<Formula> {
     match e {
         Expr::Neg(a) => defined(a),
         Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => Some(Formula::And(vec![defined(a)?, defined(b)?])),
-        // 場合分けの節: [条件の数, 狭い不等号の印, 条件…, 値] の並び
-        Expr::Call(Func::Piece, args) => {
-            let (mut out, mut passed) = (Vec::new(), Vec::new());
-            let mut rest = args.as_slice();
-            while let [Expr::Num(n), Expr::Num(strict), more @ ..] = rest {
-                let (conds, more) = more.split_at_checked(*n as usize)?;
-                let (value, more) = more.split_first()?;
-                let lit = |(k, m): (usize, &Expr)| {
-                    let op = if *strict as u64 >> k & 1 == 1 { Op::Lt } else { Op::Le };
-                    crate::logic::lit_formula(Lit { l: Expr::Num(0.0), op, r: m.clone() })
-                };
-                let here = Formula::And(conds.iter().enumerate().map(lit).collect());
-                let mut all: Vec<Formula> = passed.clone();
-                all.push(here.clone());
-                all.push(defined(value)?);
-                out.push(Formula::And(all));
-                passed.push(Formula::Not(Box::new(here)));
-                rest = more;
-            }
-            Some(Formula::Or(out))
+        Expr::Call(Func::Piece, args) if !args.is_empty() => {
+            let known = Cell::new(true);
+            let all = branches(e, &|value| defined(value).unwrap_or_else(|| {
+                known.set(false);
+                Formula::False
+            }))?;
+            known.get().then_some(all)
         }
         _ => None,
     }
+}
+
+/// 場合分けの節 [条件の数, 狭い不等号の印, 条件…, 値] の並びの、「合う場合の条件と、その値についての文 `of`」の合併
+fn branches(e: &Expr, of: &dyn Fn(&Expr) -> Formula) -> Option<Formula> {
+    let Expr::Call(Func::Piece, args) = e else { return None };
+    let (mut out, mut passed) = (Vec::new(), Vec::new());
+    let mut rest = args.as_slice();
+    while let [Expr::Num(n), Expr::Num(strict), more @ ..] = rest {
+        let (conds, more) = more.split_at_checked(*n as usize)?;
+        let (value, more) = more.split_first()?;
+        let lit = |(k, m): (usize, &Expr)| {
+            let op = if *strict as u64 >> k & 1 == 1 { Op::Lt } else { Op::Le };
+            crate::logic::lit_formula(Lit { l: Expr::Num(0.0), op, r: m.clone() })
+        };
+        let here = Formula::And(conds.iter().enumerate().map(lit).collect());
+        let mut all: Vec<Formula> = passed.clone();
+        all.push(here.clone());
+        all.push(of(value));
+        out.push(Formula::And(all));
+        passed.push(Formula::Not(Box::new(here)));
+        rest = more;
+    }
+    Some(Formula::Or(out))
 }
 
 const NO_DOMAIN: &str = "値のある範囲の分からない関数が入っているので、定義域は数値では決められません";
@@ -632,6 +669,78 @@ fn domain(text: &str) -> Result<SetE, String> {
         return Ok(if k == 1 { SetE::Numbers('ℝ') } else { SetE::Product(vec![SetE::Numbers('ℝ'); k]) });
     }
     Ok(SetE::Builder { point: crate::logic::standard_point(k)?, cond: Box::new(Formula::And(conds)) })
+}
+
+/// 台 $\operatorname{supp}f=\overline{\{x\mid f(x)\ne0\}}$
+fn support(text: &str) -> Result<SetE, String> {
+    let (e, k) = function(text)?;
+    if matches!(e, Expr::Tuple(_)) {
+        return Err("台 supp f は、値が数 1 つの関数だけに使えます".into());
+    }
+    note_sliders(&e);
+    let whole = defined(&e).ok_or(NO_DOMAIN)?;
+    // どこでも値のある解析的な関数は、0 でなければ、0 になる点の全部に内側が無い（sin x の台は ℝ の全体）
+    if crate::logic::domain(&e) == Some(Formula::True) && analytic(&e) && somewhere(&e, k) {
+        return Ok(if k == 1 { SetE::Numbers('ℝ') } else { SetE::Product(vec![SetE::Numbers('ℝ'); k]) });
+    }
+    let cond = Formula::And(vec![nonzero(&e), whole]);
+    let open = SetE::Builder { point: crate::logic::standard_point(k)?, cond: Box::new(cond) };
+    if k > 1 {
+        return Ok(SetE::Closure(Box::new(open)));
+    }
+    // 数直線は、周期のある関数・零点の終わらない関数もあるので、閉包まで決まるときだけ
+    match topology::resolved(&SetE::Closure(Box::new(open))) {
+        Some(s) => s,
+        None => Err(format!("{} の台は、数値では決められません", mark::shown(text.trim()))),
+    }
+}
+
+/// 書いた形だけで解析的と分かる式か（折れ・場合分け・整数でない累乗が無い）
+fn analytic(e: &Expr) -> bool {
+    match e {
+        Expr::Num(_) | Expr::Const(_) | Expr::Var(_) => true,
+        Expr::Neg(a) => analytic(a),
+        Expr::Bin(BinOp::Pow, a, b) => match (&**a, &**b) {
+            (a, Expr::Num(k)) => *k >= 0.0 && k.fract() == 0.0 && analytic(a),
+            // e^x
+            (Expr::Const(_), b) => analytic(b),
+            (Expr::Num(c), b) => *c > 0.0 && analytic(b),
+            _ => false,
+        },
+        Expr::Bin(_, a, b) => analytic(a) && analytic(b),
+        Expr::Call(Func::Sin | Func::Cos | Func::Exp | Func::Sinh | Func::Cosh | Func::Tanh | Func::Atan, a) => a.iter().all(analytic),
+        _ => false,
+    }
+}
+
+/// 値がはっきり 0 でない点があるか
+fn somewhere(e: &Expr, k: usize) -> bool {
+    let names = ["x", "y", "z"];
+    [0.37, 1.13, -0.71].iter().any(|t| {
+        let at = e.substitute(&|v: &str| names[..k].iter().position(|n| *n == v).map(|i| Expr::Num(t + 0.29 * i as f64)));
+        number(&at).is_some_and(|v| v.v.abs() > 1e-6)
+    })
+}
+
+/// 値が 0 でない条件。$\max(0,g)\ne0$ は $g>0$ のように、零点の並ぶ所を不等式で
+fn nonzero(e: &Expr) -> Formula {
+    let zero = |l: Expr, op: Op, r: Expr| crate::logic::lit_formula(Lit { l, op, r });
+    let is_zero = |e: &Expr| matches!(e, Expr::Num(0.0));
+    match e {
+        Expr::Num(v) => if *v == 0.0 { Formula::False } else { Formula::True },
+        Expr::Neg(a) => nonzero(a),
+        Expr::Bin(BinOp::Mul, a, b) => Formula::And(vec![nonzero(a), nonzero(b)]),
+        Expr::Bin(BinOp::Div, a, _) => nonzero(a),
+        Expr::Bin(BinOp::Pow, a, b) if matches!(**b, Expr::Num(k) if k > 0.0) => nonzero(a),
+        Expr::Call(Func::Abs | Func::Sqrt, a) if a.len() == 1 => nonzero(&a[0]),
+        Expr::Call(Func::Exp, _) => Formula::True,
+        Expr::Call(f @ (Func::Max | Func::Min), a) => match a.as_slice() {
+            [z, g] | [g, z] if is_zero(z) => if *f == Func::Max { zero(Expr::Num(0.0), Op::Lt, g.clone()) } else { zero(g.clone(), Op::Lt, Expr::Num(0.0)) },
+            _ => zero(e.clone(), Op::Ne, Expr::Num(0.0)),
+        },
+        Expr::Call(Func::Piece, _) => branches(e, &nonzero).unwrap_or_else(|| zero(e.clone(), Op::Ne, Expr::Num(0.0))),
+        _ => zero(e.clone(), Op::Ne, Expr::Num(0.0)),
+    }
 }
 
 /// 値域。1 変数で、定義域の全部での像の端が決まるときだけ
@@ -740,6 +849,11 @@ pub(super) fn point_norm(x: &mut Expander, args: &[Expr]) -> Result<Option<Val>,
 }
 
 pub(crate) use dist::clamped as clamped_minimum;
+
+/// 直径 `@setdiam(⟬A⟭)`
+pub(super) fn diameter(_: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    extent::value(args)
+}
 
 /// 式の中の距離 `@setdist(p,⟪A⟫)`
 pub(super) fn distance(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {

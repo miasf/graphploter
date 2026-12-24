@@ -14,6 +14,7 @@
 //!   `d([p]_X,[q]_X)` は `quotient/far.rs`、商の上の曲線 `[(t,kt)]_X` は `quotient/trace.rs`（NQ4）
 //! - 割る側が詰まった商（ℝ/ℚ。NQ5）は `quotient/dense.rs`
 //! - 関係 $\sim$ の類どうしの等しさ $[(1,3)]=[(2,4)]$（文書 34 の NS6）は `quotient/classes.rs`、数列どうしの関係は `quotient/sequences.rs`
+//! - 有限集合の商 $A/R$（文書 36 の RG4）は `quotient/finite.rs`
 //! - 多項式の剰余環 $\mathbb R[X]/(X^2+1)$（文書 34 の NS7）は `quotient/ring.rs`
 
 use std::f64::consts::{PI, TAU};
@@ -33,6 +34,7 @@ use crate::scene::{Act, Action, Arrow, Frames, Label, Layer, Palette, Part, Role
 mod classes;
 pub(super) mod dense;
 mod far;
+pub(super) mod finite;
 mod glued;
 mod identify;
 mod moves;
@@ -42,6 +44,7 @@ mod shapes;
 mod trace;
 
 pub use moves::answer;
+pub(crate) use finite::FINITE;
 
 /// 貼る動きのコマの数（スライダーで計算し直しても同じ数。変えると、進み具合が戻る）
 const FRAMES: usize = 49;
@@ -271,7 +274,7 @@ fn read_row(row: &Row) -> Option<Line> {
 /// 商の行・類の行・その名前の行・距離の行
 pub fn row(row: &Row) -> Result<Shaped, String> {
     // 関係 ∼ の類どうしの等しさ（群で割った商・名前つきの商の類は、下で）
-    for read in [ring::row, sequences::row, classes::row] {
+    for read in [finite::row, ring::row, sequences::row, classes::row] {
         match read(row)? {
             Shaped::No => {}
             s => return Ok(s),

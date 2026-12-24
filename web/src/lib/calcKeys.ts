@@ -279,12 +279,12 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
     rows: [
       [
         { ...key('{xy|}', '\\left\\{\\left(x,y\\right)\\mid#?\\right\\}', '集合 {(x, y) | 条件}（平面。長押しで空間 {(x, y, z) | …}・数直線 {x | …}・整数 {n ∈ ℤ | …}・a ごとの集合 F_a = …・点ごとの区間 F(x) = [ , ]・切り口 S_x = {y | (x, y) ∈ S}・複素数の集合 {z ∈ ℂ | …}・行列の集合・成分 4 つの集合）'), variants: ['\\left\\{\\left(x,y,z\\right)\\mid#?\\right\\}', '\\left\\{x\\mid#?\\right\\}', '\\left\\{n\\in\\mathbb{Z}\\mid#?\\right\\}', 'F_a=\\left\\{\\left(x,y\\right)\\mid#?\\right\\}', 'F\\left(x\\right)=\\left[#?,#?\\right]', 'S_x=\\left\\{y\\mid\\left(x,y\\right)\\in S\\right\\}', 'S^y=\\left\\{x\\mid\\left(x,y\\right)\\in S\\right\\}', '\\left\\{z\\in\\mathbb{C}\\mid#?\\right\\}', '\\left\\{\\begin{pmatrix}a&b\\\\0&a\\end{pmatrix}\\mid a,b\\in\\mathbb{R}\\right\\}', '\\left\\{\\left(x,y,z,w\\right)\\mid#?\\right\\}'] },
-        { ...key('{f(p)|}', '\\left\\{#?\\mid p\\in\\left[#?,#?\\right]\\right\\}', '像 {f(p) | p ∈ 範囲}（p を動かしたときの値を全部集める。長押しで式の族 {y = ax | a ∈ 範囲}・整数の像・複素数の円板の像 {f(z) | |z| ≤ 1}）'), variants: ['\\left\\{y=#?\\mid a\\in\\left[#?,#?\\right]\\right\\}', '\\left\\{#?\\mid k\\in\\mathbb{Z}\\right\\}', '\\left\\{#?\\mid z\\in\\mathbb{C},\\ \\left|z\\right|\\le1\\right\\}'] },
+        { ...key('{f(p)|}', '\\left\\{#?\\mid p\\in\\left[#?,#?\\right]\\right\\}', '像 {f(p) | p ∈ 範囲}（p を動かしたときの値を全部集める。長押しで式の族 {y = ax | a ∈ 範囲}・∃ で書いた像 {x | ∃t ∈ 範囲, x = 式}・整数の像・複素数の円板の像 {f(z) | |z| ≤ 1}）'), variants: ['\\left\\{y=#?\\mid a\\in\\left[#?,#?\\right]\\right\\}', '\\left\\{x\\mid\\exists t\\in\\left[#?,#?\\right],\\ x=#?\\right\\}', '\\left\\{#?\\mid k\\in\\mathbb{Z}\\right\\}', '\\left\\{#?\\mid z\\in\\mathbb{C},\\ \\left|z\\right|\\le1\\right\\}'] },
         { ...key('∈', '\\in', '属する（長押しで ∉ 属さない）'), variants: ['\\notin'] },
         key('∣', '\\mid', '集合の区切りの縦線 {点 ∣ 条件}（消してしまったときに。約数 d ∣ 12 にも）'),
         key('∩', '\\cap', '共通部分'),
         // 集合の計算 A + B・近傍・凸包（文書 26 の SN18）・支持関数と極集合（文書 30 の DF10）は長押し
-        { ...key('∪', '\\cup', '和集合（長押しで、点どうしを足した全部 A + B・集合までの距離が r より小さい所・有限個の点の凸包・支持関数 h_A(θ)・幅・極集合 polar(A)）'), variants: ['#?+#?', '\\left\\{p\\mid d\\left(p,#?\\right)<#?\\right\\}', '\\operatorname{conv}\\left(\\left\\{#?,#?,#?\\right\\}\\right)', 'h_{#?}\\left(\\theta\\right)', '\\operatorname{width}\\left(#?,\\theta\\right)', '\\operatorname{polar}\\left(#?\\right)'] },
+        { ...key('∪', '\\cup', '和集合（長押しで、点どうしを足した全部 A + B・集合までの距離が r より小さい所・有限個の点の凸包・支持関数 h_A(θ)・幅・極集合 polar(A)・直径 diam(A)・集合どうしの距離 dist(A, B)）'), variants: ['#?+#?', '\\left\\{p\\mid d\\left(p,#?\\right)<#?\\right\\}', '\\operatorname{conv}\\left(\\left\\{#?,#?,#?\\right\\}\\right)', 'h_{#?}\\left(\\theta\\right)', '\\operatorname{width}\\left(#?,\\theta\\right)', '\\operatorname{polar}\\left(#?\\right)', '\\operatorname{diam}\\left(#?\\right)', '\\operatorname{dist}\\left(#?,#?\\right)'] },
         key('A×B', '\\times', '直積 A × B（組 (a, b) の全部。[0, 1] × [0, 2] は長方形、{1, 2} × {3, 4} は 4 点。ベクトルどうしなら外積）'),
         { ...key('∖', '\\setminus', '差集合（長押しで対称差 △。どちらか一方だけに入る点の全部）'), variants: ['\\triangle'] },
         { ...key('A/R', '#@/#?', '商集合 A/R（同値関係 R で同じとみなした類の全部。R = {(x, y) ∈ A² | …} を別の行に。長押しで、x ∼ y ⇔ … で決めた関係の A/∼・類 [a]_R・剰余類 ℤ/nℤ）'), variants: ['#@/{\\sim}', '\\left[#?\\right]_{#?}', '\\mathbb{Z}/#?\\mathbb{Z}'] },
@@ -338,7 +338,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
           variants: ['\\mathbb{1}_{#?}'],
         },
         // 写像の矢印の形とエピグラフ（文書 13 の RL2・PO1。文書 21 の RD15 で棚に入れた）
-        { ...key('f:A→B', 'f\\colon #?\\to #?,\\ x\\mapsto #?', '写像の定義 f: A → B, x ↦ 式（f(2)・y = f(x) と関数のように使える。値は x が A に、値が B に入るときだけ。長押しで定義域 dom f・値域 ran f・最小や最大を取る点の集合 argmin・argmax）'), variants: ['\\operatorname{dom}#?', '\\operatorname{ran}#?', '\\operatorname{argmin}_{x\\in\\left[#?,#?\\right]}#?', '\\operatorname{argmax}_{x\\in\\left[#?,#?\\right]}#?'] },
+        { ...key('f:A→B', 'f\\colon #?\\to #?,\\ x\\mapsto #?', '写像の定義 f: A → B, x ↦ 式（f(2)・y = f(x) と関数のように使える。値は x が A に、値が B に入るときだけ。長押しで定義域 dom f・値域 ran f・最小や最大を取る点の集合 argmin・argmax・台 supp f・像の等式 f([0, 2]) = [0, 4]）'), variants: ['\\operatorname{dom}#?', '\\operatorname{ran}#?', '\\operatorname{argmin}_{x\\in\\left[#?,#?\\right]}#?', '\\operatorname{argmax}_{x\\in\\left[#?,#?\\right]}#?', '\\operatorname{supp}#?', 'f\\left(\\left[#?,#?\\right]\\right)=\\left[#?,#?\\right]'] },
         { ...key('epi', '\\operatorname{epi}#?', 'エピグラフ epi f = {(x, y) | y ≥ f(x)}（f は 1 変数の関数の名前。長押しでハイポグラフ hypo f）'), variants: ['\\operatorname{hypo}#?'] },
       ],
     ],

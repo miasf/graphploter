@@ -2190,14 +2190,20 @@ class Converter {
     this.i++
     const sub = this.rawTokens().filter((t) => !SPACES.has(t))
     if (sub[0] !== 'L') return ` @lpnorm(${inner},${new Converter(sub).run()}) `
+    const { p, set, measure } = this.lebesgueSpace(sub)
+    return set !== null ? ` @lpnormon(${inner},${p},${set}) ` : ` @lpnorm(${inner},${p}${measure === null ? '' : `,${measure}`}) `
+  }
+
+  /** 下付きの L^p・L^p(\mu)・L^2([0,1])（`sub` は L から）の、p の文と、集合か測度の文 */
+  private lebesgueSpace(sub: Token[]): { p: string; set: string | null; measure: string | null } {
     const { sup, k } = limitsAt(sub, 0)
     if (!sup) throw new LatexError('ノルムの下付きは、L^p・L^p(\\mu) か p の形で書いてください')
     const p = new Converter(sup).run()
     const over = bracketSpan(sub, k, ['('])
-    if (!over) return ` @lpnorm(${inner},${p}) `
+    if (!over) return { p, set: null, measure: null }
     // 平面の L^2([0,1]×[0,1]) は、区間の直積
     const set = lineSetText(over.inner, false) ?? (over.inner.includes('\\times') && over.inner.includes('[') ? setText(over.inner) : null)
-    return set !== null ? ` @lpnormon(${inner},${p},${set}) ` : ` @lpnorm(${inner},${p},${new Converter(over.inner).run()}) `
+    return { p, set, measure: set === null ? new Converter(over.inner).run() : null }
   }
 
   /** 番号で並べた波括弧 `\{x_k\}_{k=0}^{n}`（`open` は開きの括弧の位置）→ `@nodes(x_(k),k,0,n)`。下付きが k=… でなければ false */
@@ -4083,6 +4089,18 @@ class Converter {
       return
     }
     if (items.length === 1) throw new LatexError('⟨X⟩ は 2 つの内積 ⟨a, b⟩ だけ読めます')
+    // 関数の内積 ⟨f, g⟩_{L^2([0,1])}（文書 36 の RG4）→ {inneron}(f,g,[0,1])・{innerin}(f,g)・{innerin}(f,g,測度)。積分にするのは計算エンジン（textbook/quantities.rs）
+    if (items.length === 2 && this.peek() === '_') {
+      const from = this.i++
+      const sub = this.rawTokens().filter((t) => !SPACES.has(t))
+      if (sub[0] === 'L') {
+        const { p, set, measure } = this.lebesgueSpace(sub)
+        if (p.trim() !== '2') throw new LatexError('関数の内積は L^2 だけにあります（L^p のノルムは p = 2 のときだけ内積から決まります）')
+        this.out += set !== null ? ` {inneron}(${items.join(',')},${set}) ` : ` {innerin}(${items.join(',')}${measure === null ? '' : `,${measure}`}) `
+        return
+      }
+      this.i = from
+    }
     this.out += ` @dot(${items.join(',')}) `
   }
 
@@ -9136,7 +9154,7 @@ export function latexToText(latex: string): string {
   }
   if (textCache.size >= 2000) textCache.clear()
   try {
-    const text = statementDefinition(latex, convertRow) ?? initialValueList(convertRow(plainEquals(latex)))
+    const text = statementDefinition(latex, convertRow) ?? initialValueList(convertRow(textbookQuantity(plainEquals(latex))))
     textCache.set(latex, text)
     return text
   } catch (e) {
@@ -9161,6 +9179,25 @@ const STATES = /\\(?:forall|exists|nexists|land|lor|wedge|vee|lnot|neg|Rightarro
 function plainEquals(latex: string): string {
   const m = /^([^=:<>]*?)(?::\s*=|\\(?:coloneqq|coloneq|colonequals|triangleq)(?![A-Za-z]))/.exec(latex)
   return m && STATEMENT_HEAD.test(m[1]) ? `${m[1]}=${latex.slice(m[0].length)}` : latex
+}
+
+/**
+ * 文書 36 の RG4 の、行の全体の形で決まる書き方。2 つの文字の上限と、関数の内積の決まりの行 `\langle f,g\rangle=\int_a^b fg`・`…=\int_a^b f\overline{g}\,dx`（文書 36 の RG4）: 変数を省いた f・g を f(x)・g(x) に、
+ * 省いた dx を足す。関数に引数が書いてある行・ほかの文字で積分する行は、そのまま
+ */
+function textbookQuantity(latex: string): string {
+  // 2 つの文字を動かす上限・下限 \sup_{p,q\in A}\lVert p-q\rVert（直径・集合どうしの距離の定義）は、集合の上限 \sup\{…\mid p,q\in A\} と同じ
+  const pair = /^\s*\\(sup|inf)\s*_\s*\{([^{}]*,[^{}]*\\in(?![A-Za-z])[^{}]*)\}\s*((?:\\left)?(?:\\[lL]?[vV]ert|\\\||\|)[^=<>]*(?:\\[rL]?[vV]ert|\\\||\|))\s*$/s.exec(latex)
+  if (pair) return `\\${pair[1]}\\left\\{${pair[3]}\\mid ${pair[2]}\\right\\}`
+  const m = /^(\s*(?:\\left)?\\langle\s*([a-zA-Z])\s*,\s*([a-zA-Z])\s*(?:\\right)?\\rangle\s*(?::\s*)?=\s*\\int(?![A-Za-z])\s*(?:[_^]\s*(?:\{[^{}]*\}|\\[A-Za-z]+|[^\s\\{}])\s*){0,2})(.*)$/s.exec(latex)
+  if (!m || m[2] === m[3]) return latex
+  const end = /(?:\\[,;:! ]\s*)*\s*d\s*x\s*$/.exec(m[4])
+  const body = end ? m[4].slice(0, end.index) : m[4]
+  const bare = new RegExp(String.raw`(?<![A-Za-z\\])(?:${m[2]}|${m[3]})(?![A-Za-z])(?!\s*(?:\\left\s*)?\()`, 'g')
+  // 1 文字ずつの並び fg を分けて見る
+  const letters = body.replace(/\\[A-Za-z]+/g, (c) => `${c} `).replace(new RegExp(`(?<![A-Za-z\\\\])([${m[2]}${m[3]}])(?=[${m[2]}${m[3]}](?![A-Za-z]))`, 'g'), '$1 ')
+  if (!end && /(?<![A-Za-z\\])d\s*(?:[a-z]|\\[a-z]+)/.test(letters) || !bare.test(letters)) return latex
+  return `${m[1]}${letters.replace(bare, '$&(x)')}\\,dx`
 }
 
 /** 括弧の中を除いた文（全体が 1 つの丸括弧なら、その中）。`\sum_{k=1}^n`・`P(X\le x)` の中の記号を見ないため */
@@ -9287,7 +9324,7 @@ export function latexToSetText(latex: string): string {
   if (setTextCache.size > 2000) setTextCache.clear()
   bracesAreSets = true
   try {
-    const text = markPowers(statementDefinition(latex, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(plainEquals(latex)))))))
+    const text = markPowers(statementDefinition(latex, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(plainEquals(latex))))))))
     setTextCache.set(latex, text)
     return text
   } catch (e) {
@@ -9387,8 +9424,20 @@ function setEqualityRow(text: string): string {
   if (!sides || sides.length < 2 || sides.some((s) => s === '') || SET_HEAD.test(text) || /^[ℝℤℕℚℂ]$/.test(sides[0])) return text
   // `=` のほかの関係・論理の記号が括弧の外にある行は、別の読み
   if (sides.some((s) => (splitOutside(s, (c) => SET_RELATIONS.test(c) || c === ',')?.length ?? 2) > 1)) return text
+  // 1 要素の集合の像 f(\{2\})=\{4\}（文書 36 の RG4）
+  const imaged = (s: string) => {
+    const call = /^((?:[A-Za-z]|\{\w+\})(?:\^\(-1\))?)\s*\((.*)\)$/s.exec(s)
+    const e = call ? singleBrace(call[2].trim()) : undefined
+    return call && e !== undefined && !usesCoordinate(e) ? `${call[1]}(⦃${e}⦄)` : null
+  }
+  if (sides.some((s) => imaged(s) !== null)) sides.forEach((s, k) => (sides[k] = imaged(s) ?? s))
   const single = sides.map(singleBrace)
-  const sure = (s: string) => /[⦃[∪∩∖△∅ℝℤℕℚ]/.test(outsideText(s))
+  // 集合の像 f(\{-1,1\})・f(A\cap B) の辺も集合
+  const image = (s: string) => {
+    const call = /^(?:[A-Za-z]|\{\w+\})(?:\^\(-1\))?\s*\((.*)\)$/s.exec(s)
+    return call !== null && /[⦃∪∩∖△ℝℤℕℚ]/.test(outsideText(call[1]))
+  }
+  const sure = (s: string) => /[⦃[∪∩∖△∅ℝℤℕℚ]/.test(outsideText(s)) || image(s)
   const numbers = single.every((e) => e !== undefined && /^-?[\d./()]+$/.test(e))
   // 数を集合で決める 1={0}・n+1={n}（文書 31 の LF7）: 整数の小数部分は 0 なので、小数部分の式としては意味が無い
   const digit = sides.length === 2 && (/^[1-9]\d*$/.test(sides[0]) && /^\d+$/.test(single[1] ?? '') || /^[kmn]\s*\+\s*1$/.test(sides[0]) && single[1]?.trim() === sides[0][0])

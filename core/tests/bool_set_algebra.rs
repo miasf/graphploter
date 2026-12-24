@@ -171,20 +171,16 @@ const P3: &str = "K=( {cal_P} (⦃1,2,3⦄),∩,∪,()^(c),∅,⦃1,2,3⦄)";
 #[test]
 fn quotients_by_finite_relations() {
     let two = "（2 個: {1, 3}, {2, 4}）";
-    says(&format!("{D4} ; {EVEN} ; D/(∼)"), two);
+    // 書き並べた定義の行は集合の集合の図、短い名前は類ごとに色を分けた図（文書 36 の RG4）。中身と個数は同じ
+    let classes = "2 個の類";
+    says(&format!("{D4} ; {EVEN} ; D/(∼)"), classes);
     says(&format!("{D4} ; {EVEN} ; ⦃⦃y∣(y∈D)∧( mod (x-y,2)=0)⦄∣x∈D⦄"), two);
-    says(&format!("{D4} ; R=⦃(x,y)∣((x,y)∈D×D)∧( mod (x-y,2)=0)⦄ ; D/R"), two);
-    says(&format!("{D4} ; R=⦃(x,y)∣((x,y)∈D×D)∧( mod (x-y,2)=0)⦄ ; ((D)/(R))"), two);
-    says(&format!("{D4} ; p∼q⇔2∣p-q ; D/(∼)"), two);
-    says(&format!("{D4} ; a R b⇔abs(a-b)∈⦃0,2⦄ ; D/R"), two);
-    says("⦃1,2,3⦄/(∼) ; x∼y⇔x=y ; ⦃1,2,3⦄/(∼)", "（3 個: {1}, {2}, {3}）");
-    // 同じ図
-    let shape = |t: &str| {
-        let (c, row) = rows(t, true);
-        c.shape(&row)
-    };
-    let (a, b) = (shape(&format!("{D4} ; {EVEN} ; D/(∼)")), shape(&format!("{D4} ; {EVEN} ; ⦃⦃y∣(y∈D)∧( mod (x-y,2)=0)⦄∣x∈D⦄")));
-    assert!(!a.is_empty() && a.differs(&b).is_none(), "{:?}", a.differs(&b));
+    says(&format!("{D4} ; R=⦃(x,y)∣((x,y)∈D×D)∧( mod (x-y,2)=0)⦄ ; D/R"), classes);
+    says(&format!("{D4} ; R=⦃(x,y)∣((x,y)∈D×D)∧( mod (x-y,2)=0)⦄ ; ((D)/(R))"), classes);
+    says(&format!("{D4} ; p∼q⇔2∣p-q ; D/(∼)"), classes);
+    says(&format!("{D4} ; a R b⇔abs(a-b)∈⦃0,2⦄ ; D/R"), classes);
+    says("⦃1,2,3⦄/(∼) ; x∼y⇔x=y ; ⦃1,2,3⦄/(∼)", "3 個の類");
+    yes(&format!("{D4} ; {EVEN} ; D/(∼)=⦃⦃y∣(y∈D)∧( mod (x-y,2)=0)⦄∣x∈D⦄"));
     // 個数・所属・等式・名前
     value(&format!("{D4} ; {EVEN} ; {{count}} (D/(∼))"), 2.0);
     value(&format!("{D4} ; {EVEN} ; 10+abs(D/(∼))"), 12.0);
@@ -200,10 +196,10 @@ fn quotients_by_finite_relations() {
 /// 同値関係でなければ、破れた律と元を言う。値だけを使う行も、黙って数を出さない
 #[test]
 fn relations_that_do_not_divide() {
-    error(&format!("{D4} ; x∼y⇔x<=y ; D/(∼)"), "対称律をみたしません（1 と 2 の片方の向きだけ）");
-    error(&format!("{D4} ; x∼y⇔abs(x-y)<=1 ; D/(∼)"), "推移律をみたしません（1 と 2、2 と 3 は仲間なのに、1 と 3 は仲間でない）");
-    error(&format!("{D4} ; x∼y⇔x+y=4 ; D/(∼)"), "反射律をみたしません（1 が");
-    error(&format!("{D4} ; R=(⦃(1,1),(2,2),(3,3)⦄) ; D/R"), "反射律をみたしません（4 が");
+    error(&format!("{D4} ; x∼y⇔x<=y ; D/(∼)"), "対称律が壊れています");
+    error(&format!("{D4} ; x∼y⇔abs(x-y)<=1 ; D/(∼)"), "推移律が壊れています");
+    error(&format!("{D4} ; x∼y⇔x+y=4 ; D/(∼)"), "反射律が壊れています: 1");
+    error(&format!("{D4} ; R=(⦃(1,1),(2,2),(3,3)⦄) ; D/R"), "反射律が壊れています: 4");
     error(&format!("{D4} ; x∼y⇔x<=y ; {{count}} (D/(∼))"), "対称律");
     error(&format!("{D30} ; {{count}} (K/⦃1,2,3⦄)"), "x ⊕ y ∈ {1,2,3} が推移律");
     // 数の集合を割る商は、今までどおり

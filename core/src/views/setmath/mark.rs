@@ -55,19 +55,19 @@ pub(super) enum Term {
     Point { minus: bool, text: String },
 }
 
-const RELATIONS: &str = "=<>≤≥≠∈∉∋⊂⊆⊊⊃⊇⊋⊄⊈⊅⊉";
-const JOINS: &str = "∪∩∖△";
+pub(super) const RELATIONS: &str = "=<>≤≥≠∈∉∋⊂⊆⊊⊃⊇⊋⊄⊈⊅⊉";
+pub(super) const JOINS: &str = "∪∩∖△";
 const LOGIC: &str = "∧∨¬⇒⇐⇔⊕⊙⊼⊽∼≈,;∣";
 /// 集合を作る名前
-const KEYWORDS: [&str; 6] = ["{dom}", "{ran}", "{conv}", "{argmin}", "{argmax}", "{polar}"];
+const KEYWORDS: [&str; 7] = ["{dom}", "{ran}", "{conv}", "{argmin}", "{argmax}", "{polar}", "{supp}"];
 const QUANTIFIED: [&str; 7] = ["@exists", "@forall", "@unique", "@bigcup", "@bigcap", "@bigvee", "@bigwedge"];
 
-fn text(c: &[char]) -> String {
+pub(super) fn text(c: &[char]) -> String {
     c.iter().collect::<String>().trim().to_string()
 }
 
 /// `at` の開き括弧に合う閉じ括弧の位置（`⟪…⟫` も括弧）
-fn close(c: &[char], at: usize) -> Option<usize> {
+pub(super) fn close(c: &[char], at: usize) -> Option<usize> {
     let mut depth = 0;
     (at..c.len()).find(|&k| {
         match c[k] {
@@ -84,7 +84,7 @@ fn is_open(c: char) -> bool {
 }
 
 /// 括弧の外の位置を順に
-fn outside(c: &[char]) -> Vec<usize> {
+pub(super) fn outside(c: &[char]) -> Vec<usize> {
     let mut out = Vec::new();
     let mut k = 0;
     while k < c.len() {
@@ -95,7 +95,7 @@ fn outside(c: &[char]) -> Vec<usize> {
 }
 
 /// 全体をくくる括弧の中身
-fn unwrapped(c: &[char], open: char) -> Option<&[char]> {
+pub(super) fn unwrapped(c: &[char], open: char) -> Option<&[char]> {
     let end = match open {
         '(' => ')',
         '[' => ']',
@@ -105,7 +105,7 @@ fn unwrapped(c: &[char], open: char) -> Option<&[char]> {
     (c.first() == Some(&open) && c.last() == Some(&end) && close(c, 0) == Some(c.len() - 1)).then(|| &c[1..c.len() - 1])
 }
 
-fn trimmed(mut c: &[char]) -> &[char] {
+pub(super) fn trimmed(mut c: &[char]) -> &[char] {
     while c.first().is_some_and(|x| x.is_whitespace()) {
         c = &c[1..];
     }
@@ -115,7 +115,7 @@ fn trimmed(mut c: &[char]) -> &[char] {
     c
 }
 
-fn split<'c>(c: &'c [char], by: &str) -> Vec<&'c [char]> {
+pub(super) fn split<'c>(c: &'c [char], by: &str) -> Vec<&'c [char]> {
     let mut from = 0;
     let mut out = Vec::new();
     for k in outside(c) {
@@ -128,12 +128,12 @@ fn split<'c>(c: &'c [char], by: &str) -> Vec<&'c [char]> {
     out
 }
 
-fn tokens(c: &[char]) -> Option<Vec<Token>> {
+pub(super) fn tokens(c: &[char]) -> Option<Vec<Token>> {
     crate::parser::tokenize(&c.iter().collect::<String>()).ok()
 }
 
 /// 名前 1 つだけの文なら、その名前
-fn single(c: &[char]) -> Option<String> {
+pub(super) fn single(c: &[char]) -> Option<String> {
     let t = tokens(c)?;
     match t.as_slice() {
         [Token { tok: Tok::Var(n), .. }, Token { tok: Tok::Eof, .. }] => Some(n.clone()),
@@ -417,7 +417,7 @@ impl Names<'_> {
         if let Some((k, rest)) = keyword(c, self) {
             let inner = unwrapped(rest, '(').unwrap_or(rest);
             return match k {
-                "dom" => Some(single(inner).map_or(1, |f| (self.function)(&f).unwrap_or(1))),
+                "dom" | "supp" => Some(single(inner).map_or(1, |f| (self.function)(&f).unwrap_or(1))),
                 "ran" => Some(1),
                 "conv" => self.dims_of(&text(inner)).or(Some(2)),
                 "polar" => Some(2),
@@ -727,7 +727,7 @@ fn free_names(c: &[char]) -> Vec<String> {
 
 /// 誤りの文に出す形（集合の括弧だけ、書いた記号に）
 pub(super) fn shown(t: &str) -> String {
-    t.replace('⦃', "{").replace('⦄', "}").replace('∣', " | ").replace("{dom}", "dom").replace("{ran}", "ran").replace("{conv}", "conv").replace("{hull}", "hull").replace("{polar}", "polar").replace("{argmin}", "argmin").replace("{argmax}", "argmax")
+    t.replace('⦃', "{").replace('⦄', "}").replace('∣', " | ").replace("{dom}", "dom").replace("{ran}", "ran").replace("{supp}", "supp").replace("{conv}", "conv").replace("{hull}", "hull").replace("{polar}", "polar").replace("{argmin}", "argmin").replace("{argmax}", "argmax")
 }
 
 /// 定義の行 `名前=右辺`（右辺に、括弧の外の関係の無いもの）の、頭の長さ（= まで）

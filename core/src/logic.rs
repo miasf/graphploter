@@ -2091,6 +2091,19 @@ pub fn eliminate(f: &Formula, params: &crate::eval::Params, opts: &QuantOptions,
     }
 }
 
+/// ∃・∀ を消せるか（中間値の定理などの近似でも）。初等関数の入った条件は、多項式の計算（[`crate::judge::regions`]）では消せないので、そこは試さない
+pub(crate) fn solved(f: &Formula, params: &crate::eval::Params, opts: &QuantOptions, sets: SetLookup) -> bool {
+    if approximated(f, params, opts, sets).is_ok() {
+        return true;
+    }
+    let calls = std::cell::Cell::new(false);
+    f.rewrite_exprs(&|e: &Expr| {
+        calls.set(calls.get() || matches!(e, Expr::Call(..)));
+        None
+    });
+    !calls.get() && crate::judge::regions::exact(f, params, sets, &opts.coords).is_some()
+}
+
 /// [`eliminate`] の、内側から 1 つずつ消す道
 fn approximated(f: &Formula, params: &crate::eval::Params, opts: &QuantOptions, sets: SetLookup) -> Result<(Formula, Vec<String>), String> {
     let run = |n: usize| -> Result<(Formula, Vec<String>), String> {

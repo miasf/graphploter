@@ -431,6 +431,9 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("pushforward", measure::pushforward),
     ("restrict", measure::restrict),
     ("pointmass", measure::pointmass),
+    ("absmeasure", measure::jordan),
+    ("posmeasure", measure::jordan),
+    ("negmeasure", measure::jordan),
     ("lebint", measure::lebint),
     ("lpnorm", measure::lpnorm),
     ("lpnormon", measure::lpnormon),
@@ -445,6 +448,8 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("choicemin", choice::choicemin),
     // 点と集合の距離（`setmath` が d(p,A) を書き直す。文書 26 の SN18）
     ("setdist", setmath::distance),
+    // 集合の直径（`setmath/words.rs` が diam(A) を書き直す。文書 36 の RG4）
+    ("setdiam", setmath::diameter),
     // 支持関数 h_A(θ) と幅（`setmath` が書き直す。文書 30 の DF10）
     ("supportof", convexity::support),
     ("widthof", convexity::width),

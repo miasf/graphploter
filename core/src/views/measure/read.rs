@@ -3,6 +3,7 @@
 //! | 届く文 | 読み |
 //! |---|---|
 //! | `mu=2{lambda}+3{delta}_1`・`mu={count}`・`mu=@restrict({lambda},A)`・`nu=f_(*)mu`・`nu=mu∘f^(-1)`・`rho=mu×nu`・`mu={P_X}` | 測度の式（[`Held::Terms`]） |
+//! | `mu=abs(nu)`・`mu=nu^(+)`・`mu=nu^(-)` | 全変動・正の部分・負の部分（`jordan.rs`） |
 //! | `d mu=e^(-x)dx,x>=0`・`d mu=x y dA`・`d nu=x d mu`・`d mu=2dx+3{delta}_1` | 密度（[`Held::Densities`]） |
 //! | `mu((a,b])=F(b)-F(a)` | 区間の大きさの式（[`Held::Cdf`]） |
 //! | `mu(A)=@intset((x,y),(x,y)∈A;{d_x})(…)`・`mu(A)={lambda}(A∩B)+{count}(A)`・`mu(A)={lambda}(f^(-1)(A))` | 集合の関数（[`Held::SetFunction`]） |
@@ -68,6 +69,8 @@ fn shaped(e: &Expr, free: &dyn Fn(&str) -> bool) -> bool {
         Expr::Binder { op, body, .. } => op == "sum" && go(body),
         Expr::Op { op, args } => match op.as_str() {
             "pointmass" => true,
+            // 全変動・正の部分・負の部分（文書 36 の RG4）
+            "absmeasure" | "posmeasure" | "negmeasure" => args.first().is_some_and(go),
             "pushforward" | "restrict" => true,
             "compose" => args.first().is_some_and(go),
             "cross" => args.iter().all(go),
@@ -153,7 +156,7 @@ pub(super) fn only_lebesgue(e: &Expr) -> bool {
         Expr::Var(n) => LEBESGUE.contains(&n.as_str()) || !(n == "count" || n.starts_with("P_") || delta_point(n).is_some()),
         Expr::Neg(a) => only_lebesgue(a),
         Expr::Bin(_, a, b) => only_lebesgue(a) && only_lebesgue(b),
-        Expr::Op { op, .. } => !matches!(op.as_str(), "pointmass" | "pushforward" | "restrict" | "compose" | "cross"),
+        Expr::Op { op, .. } => !matches!(op.as_str(), "pointmass" | "pushforward" | "restrict" | "compose" | "cross" | "absmeasure" | "posmeasure" | "negmeasure"),
         Expr::Binder { body, .. } => only_lebesgue(body),
         _ => true,
     }
@@ -401,6 +404,10 @@ pub(crate) fn of_expr(x: &mut Expander, e: &Expr) -> Result<Measure, String> {
                 };
                 let dim = at.len();
                 Ok(Measure::of(Kind::Point(at), dim))
+            }
+            ("absmeasure" | "posmeasure" | "negmeasure", [m]) => {
+                let m = of_expr(x, m)?;
+                super::jordan::split(x, &m, super::jordan::Side::of(op).ok_or("内部エラー: 測度の部分")?)
             }
             ("restrict", [m, s]) => {
                 let s = set_of(s).ok_or("制限 μ|_A の A は、集合にしてください")?.clone();

@@ -358,7 +358,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   },
   {
     group: '分割と測度', feature: 'darboux', label: 'ω_f', insert: '\\omega_{f}\\left(x\\right)', ja: '点 x での f の振れ幅（連続なら 0。長押しで区間の上の振れ幅）',
-    variants: [{ label: 'ω_f([a,b])', insert: '\\omega_{f}\\left(\\left[#?,#?\\right]\\right)', ja: '区間の上の f の上限と下限の差' }],
+    variants: [{ label: 'ω_f([a,b])', insert: '\\omega_{f}\\left(\\left[#?,#?\\right]\\right)', ja: '区間の上の f の上限と下限の差' }, { label: 'osc f', insert: '\\operatorname{osc}_{x\\in\\left[#?,#?\\right]}#?', ja: '式の振れ幅（上限 − 下限。空欄は範囲と式）' }],
   },
   {
     group: '分割と測度', feature: 'darboux', label: 'V(f)', insert: 'V_{#?}^{#?}\\left(f\\right)', ja: '全変動: 上がりと下がりの大きさの合計（長押しで上がりだけ・下がりだけ）',
@@ -369,7 +369,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   },
   { group: '分割と測度', feature: 'darboux', label: '∫f d(g)', insert: '\\int_{#?}^{#?}#?\\,d\\left(x^2\\right)', ja: 'g の増えた分で重みを付けた積分（スティルチェス積分。g は ⌊x⌋ のように跳んでもよい）' },
   {
-    group: '分割と測度', feature: 'measure', label: 'μ(A)', insert: '\\mu\\left(#?\\right)', ja: '集合の測度（決めていなければ長さ・面積）。長押しで λ・個数・外測度・容積・層の大きさ',
+    group: '分割と測度', feature: 'measure', label: 'μ(A)', insert: '\\mu\\left(#?\\right)', ja: '集合の測度（決めていなければ長さ・面積）。長押しで λ・個数・外測度・容積・層の大きさ・符号つき測度の全変動 |ν|・ν⁺・ν⁻',
     variants: [
       { label: 'λ(A)', insert: '\\lambda\\left(#?\\right)', ja: '長さ・面積・体積（ルベーグ測度）' },
       { label: '#(A)', insert: '\\#\\left(#?\\right)', ja: '元の個数' },
@@ -377,6 +377,9 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'μ*(A)', insert: '\\mu^{*}\\left(#?\\right)', ja: '外測度: 開いた区間で覆う長さの下限' },
       { label: 'μ_*(A)', insert: '\\mu_{*}\\left(#?\\right)', ja: '内測度: 中に入る閉じた集合の上限' },
       { label: 'J̄(A)', insert: '\\overline{J}\\left(#?\\right)', ja: '外容積: 有限個の区間や長方形で覆う大きさ' },
+      { label: '|ν|(A)', insert: '\\left|\\nu\\right|\\left(#?\\right)', ja: '符号つき測度の全変動: 負の重みも正に数えた大きさ（ν は、ほかの行で決めた測度）' },
+      { label: 'ν⁺(A)', insert: '\\nu^+\\left(#?\\right)', ja: '符号つき測度の、正の部分だけの大きさ' },
+      { label: 'ν⁻(A)', insert: '\\nu^-\\left(#?\\right)', ja: '符号つき測度の、負の部分だけの大きさ' },
       { label: 'J̲(A)', insert: '\\underline{J}\\left(#?\\right)', ja: '内容積: 有限個の区間や長方形で中を埋める大きさ' },
     ],
   },
@@ -412,9 +415,10 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '分割と測度', feature: 'measure', label: '∫f dμ', insert: '\\int_{#?}#?\\,d\\mu', ja: '測度 μ での積分（ルベーグ積分。長押しで L^p ノルム・本質的な上限・a.e.・不連続点の集合）',
+    group: '分割と測度', feature: 'measure', label: '∫f dμ', insert: '\\int_{#?}#?\\,d\\mu', ja: '測度 μ での積分（ルベーグ積分。長押しで L^p ノルム・関数の内積・本質的な上限・a.e.・不連続点の集合）',
     variants: [
       { label: '‖f‖_{L^p}', insert: '\\left\\|f\\right\\|_{L^{#?}\\left(\\mu\\right)}', ja: 'L^p ノルム: |f|^p の積分の p 乗根' },
+      { label: '⟨f,g⟩_{L²}', insert: '\\left\\langle #?,#?\\right\\rangle_{L^2\\left(\\left[#?,#?\\right]\\right)}', ja: '関数の内積: 区間の上の f(x)g(x) の積分（空欄は 2 つの関数と区間の両端）' },
       { label: 'ess sup', insert: '\\operatorname{ess\\,sup}_{#?}#?', ja: '本質的な上限: 測度 0 の点での値を数えない上限（空欄は範囲と関数）' },
       { label: 'f=g a.e.', insert: 'f=g\\ \\text{a.e.}', ja: 'ほとんど至る所で等しい: 違う所の測度が 0 か' },
       { label: 'D_f', insert: 'D_f', ja: 'f の不連続点の集合' },
@@ -458,10 +462,11 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   },
   { group: '商', feature: 'quotient', label: 'ℂ/Λ', insert: '\\mathbb{C}/\\left(\\mathbb{Z}+#?\\mathbb{Z}\\right)', ja: '複素平面を格子 ℤ + τℤ で割ったトーラス（空欄は τ。虚部が 0 でない数）' },
   {
-    group: '商', feature: 'quotient', label: 'ℤ/nℤ', insert: '\\mathbb{Z}/#?\\mathbb{Z}', ja: 'n で割った余りの円（長押しで 2 つの積・整数の格子で割った商）',
+    group: '商', feature: 'quotient', label: 'ℤ/nℤ', insert: '\\mathbb{Z}/#?\\mathbb{Z}', ja: 'n で割った余りの円（長押しで 2 つの積・整数の格子で割った商・有限集合の商 A/∼）',
     variants: [
       { label: 'ℤ/m×ℤ/n', insert: '\\mathbb{Z}/#?\\mathbb{Z}\\times\\mathbb{Z}/#?\\mathbb{Z}', ja: '余りの円 2 つの積' },
       { label: 'ℤ²/⟨u,v⟩', insert: '\\mathbb{Z}^2/\\left\\langle\\left(#?,#?\\right),\\left(#?,#?\\right)\\right\\rangle', ja: '整数の点を、整数の格子で割った商' },
+      { label: 'A/∼', insert: 'A/{\\sim}', ja: '有限集合 A を、ほかの行で x∼y⇔… と決めた関係で分けた類の一覧と図（同値関係でなければ、壊れた組を示す）' },
     ],
   },
   {

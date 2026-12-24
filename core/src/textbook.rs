@@ -15,6 +15,9 @@
 //! | [`listed`] | 2 点の並びの名前 `L=[A,B]` と、並びの個数 `{length}(L)` |
 //! | [`lengths`] | 関数の定義の中の長さ `S(a)=a{lambda}(A)`（積分 ∫_A 1 dx に） |
 //! | [`cosets`] | 有限集合を関係で割った商 `D/R`・`D/(∼)` と、代数をイデアルで割った商 `K/I` の類の全部 |
+//! | [`quotients`] | 有限集合の商 $A/R$・$A/{\sim}$（文書 36 の RG4） |
+//! | [`quantities`] | 直径・集合どうしの距離・振れ幅・関数の内積（文書 36 の RG4） |
+//! | [`layers`] | 層ケーキの積分 $\int_a^b\mu(\{f>t\})\,dt$（文書 36 の RG4） |
 //! | [`again`] | もう決めた集合の名前を左に書いた等式 `A=ℕ`（これから読む行だけ） |
 //!
 //! 書き直しでなく計算の部品: 番号の式の動き（[`growth`]・[`waves`]）と、番号で並べた数の上限・下限（[`terms`]）。
@@ -33,11 +36,14 @@ pub(crate) mod cosets;
 mod endless;
 pub(crate) mod entries;
 pub(crate) mod growth;
+mod layers;
 mod least;
 mod lengths;
 mod listed;
 mod patterns;
 pub(crate) mod permutations;
+mod quantities;
+mod quotients;
 mod sequences;
 pub(crate) mod terms;
 pub(crate) mod waves;
@@ -62,7 +68,7 @@ pub(crate) struct Sheet<'a> {
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[permutations::read, entries::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, classes::read, listed::read, lengths::read, cosets::read];
+const STEPS: &[Step] = &[quotients::read, permutations::read, entries::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read];
 /// これから読む行だけに掛ける段
 const ROW_STEPS: &[Step] = &[again::read];
 

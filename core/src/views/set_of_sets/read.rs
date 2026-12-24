@@ -158,6 +158,10 @@ pub(super) fn node(text: &str, scope: &[String], depth: usize) -> Result<Node, S
         return Err("集合の定義が、自分自身を使っています".into());
     }
     let t = bare(text);
+    // 有限集合の商 A/R は、類を書き並べた集合の集合（文書 36 の RG4）
+    if let Some(made) = crate::views::quotient::finite::family(t) {
+        return node(&made?, &[], depth + 1);
+    }
     let free = mentions(t, scope);
     if super::digits::is(t) {
         return super::digits::set(t).map(Node::Const);

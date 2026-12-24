@@ -15,7 +15,7 @@ const TERMS: usize = 200;
 
 /// 数列の項を開いた集合
 pub(crate) fn open(s: SetE) -> SetE {
-    let s = super::point_letters::open(s);
+    let s = crate::claim::unfold(super::point_letters::open(s));
     let defs = crate::expand::current_defs();
     if !defs.has_sequences() {
         return s;
@@ -25,7 +25,7 @@ pub(crate) fn open(s: SetE) -> SetE {
 
 /// 数列の項を開いた論理式（行の集合）
 pub(crate) fn open_formula(f: Formula) -> Formula {
-    let f = super::point_letters::open_formula(f);
+    let f = crate::claim::unfold_formula(super::point_letters::open_formula(f));
     let defs = crate::expand::current_defs();
     if !defs.has_sequences() {
         return f;

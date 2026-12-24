@@ -2331,6 +2331,20 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     要素も $\exists$ の文字も整数の全部を動く条件でも、範囲が決まって全部を調べられる（$12=d(2k+1)$・$n=dk$（$n$ はスライダー）・$\frac6d\in\mathbb Z$ も）。$0=dk$ は $k=0$ でどの $d$ でも成り立つ
   - **点の名前を並べる** `L=[A,B]`（`core/src/textbook/listed.rs`）: `A`・`B` が点（点の組・点の計算 `2A+(1,1)`・点を返す関数）なら点の並び、数なら区間。`L_1` が 1 番目、`\operatorname{length}(L)` が個数、
     ⚙「点を順に線で結ぶ」で折れ線。長押しは「データ」の fit のキー
+  **集合と関数の量**（文書 36 の RG4。サンプルは「集合の書き方」「凸と不等式」「測度とルベーグ積分」の終わりの 5 個。キーは「集合」の頁の {f(p)|}・∪・f:A→B と、「分割と測度」の頁の ω_f・μ(A)・∫f dμ、「商」の頁の ℤ/nℤ の長押し）:
+  - **像の等式** `f([0,2])=[0,4]`・`f(A)=B`・`f(A\cap B)\subseteq f(A)\cap f(B)`・`f^{-1}(f(A))=A`・`\sin(\mathbb R)=[-1,1]` の真偽。偽なら、片方にだけある点を言う。
+    集合どうしの関係の中の `f([0,2])` は像で、`f([0,2])` だけの行は、今までどおり端の値の並び（`f(A)` だけの行は像）。平面の曲線になる像は、含まれるかは調べるが、ちょうど等しいかは決められないことが多い
+  - **∃ で書いた像** `\{x\mid\exists t\in\mathbb R,\ x=\arctan t\}`・`\{(x,y)\mid\exists t,\ x=\cos t\land y=\sin t\}` は、$t$ について解けないとき `\{\arctan t\mid t\in\mathbb R\}` と同じに読む（`core/src/claim/images.rs`）
+  - **有限集合の商** `A/R`・`A/{\sim}`（`core/src/views/quotient/finite.rs`）: `x\sim y\Leftrightarrow 3\mid x-y`（`:\Leftrightarrow` も）か 2 つ組の集合 `R=\{(x,y)\mid\dots\}` で決めた関係で、有限集合 $A$ を類に分け、類の一覧と、類ごとの色の図。
+    同値関係でなければ、壊れた法則と組（「4 R 4 が成り立ちません」）を言って断る。`\left|A/R\right|`・`\{1,4\}\in A/R`・`A/R=\{\{1,4\},\dots\}`・`Q=A/R` も。商の行があれば、下付きの無い `[2]` はその関係の類
+  - **直径** `\operatorname{diam}(A)`・**集合どうしの距離** `\operatorname{dist}(A,B)`（`core/src/views/setmath/extent.rs`）: 定義の行 `\sup\{\lVert p-q\rVert\mid p,q\in A\}`・`\inf\{\lVert a-b\rVert\mid a\in A,b\in B\}` と同じ答えで、
+    その長さを取る 2 点を図に描く（集合に入らない端は ○。「上限で、取られない」と言う）。区間・直積・有限集合・球・多角形・円板は厳密値、ほかの平面の集合と曲線は数値。有界でなければ ∞
+  - **台** `\operatorname{supp}f` は $\overline{\{x\mid f(x)\ne0\}}$、**振れ幅** `\operatorname{osc}_{[0,2]}f`・`\operatorname{osc}_{x\in A}f(x)`・`\operatorname{osc}(f,A)` は上限 − 下限（`\omega_f(A)` と同じ）
+  - **関数の内積** `\langle f,g\rangle_{L^2([a,b])}` は $\int_a^bf\,\overline g$（関数の名前か $x$ の式を入れる）。`\langle f,g\rangle=\int_0^1fg` と決まりの行を書けば、`\langle x,x^2\rangle` がその積分になる（数の組 `\langle(1,2),(3,4)\rangle` は今までどおり）。
+    `\lVert\sin\rVert_\infty` のように、数直線の全体の上の周期のある関数は、1 周期から決める
+  - **符号つき測度** $\nu$（`\nu=\delta_{-1}-2\delta_0+\delta_1`・`d\nu=x\,dx`）の全変動 `|\nu|(E)`・正の部分 `\nu^+(E)`・負の部分 `\nu^-(E)`（`core/src/views/measure/jordan.rs`）。`\mu=|\nu|` と名前を付けて描ける。同じ点の重みは足してから符号を見る。
+    写した測度・分布関数・積の測度は、打ち消し合うかが分からないので答えない
+  - **層ケーキの積分** `\int_0^1\mu(\{(x,y)\in D\mid f(x,y)>t\})\,dt` は、順序を入れ替えて $D$ の上の 1 つの積分で計算する（`core/src/textbook/layers.rs`）。条件だけを並べた `\mu(\{x^2+y^2\le1,\ 1-x^2-y^2>t\})` も
   **数直線の集合の閉包・内部・境界**（文書 26 の SN22。`core/src/views/topology.rs`。サンプルは「点集合位相」の終わりの 3 個。キーは「集合」の頁の ∂A・Ā・A° と、その長押し）:
   - 平面の集合と同じ書き方（`\partial A`・`\overline{A}`・`A^{\circ}`・`\operatorname{cl}A`・`\operatorname{int}A`・`\operatorname{ext}A`）が、数直線の集合でも使える。
     `\partial(0,1]` は $\{0,1\}$、`\overline{[0,1)\cup(1,2]}` は $[0,2]$ で、その内部は $(0,2)$。端は丸める前の値で決める
@@ -5194,6 +5208,10 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
 | centroid | $\operatorname{centroid}(A,B,C)$（重心） | $\frac{A+B+C}{3}$ |  |
 | divide | $\operatorname{divide}(A,B,m,n)$（内分点） | $\frac{nA+mB}{m+n}$ |  |
 | dist | $\operatorname{dist}(A,B)$（距離） | $\lVert A-B\rVert$ |  |
+| dist（集合） | $\operatorname{dist}(A,B)\ (A,B\text{ は集合})$（集合どうしの距離） | $\inf\{\lVert a-b\rVert\mid a\in A,\ b\in B\}$ | 区間・多角形・円板など（「集合と関数の量」） |
+| diam | $\operatorname{diam}(A)$（集合の直径） | $\sup\{\lVert p-q\rVert\mid p,q\in A\}$ | 数直線・平面の集合、直積、有限集合、球 |
+| osc | $\operatorname{osc}_{x\in A}f(x)$（振れ幅） | $\sup_{x\in A}f(x)-\inf_{x\in A}f(x)$ |  |
+| supp | $\operatorname{supp}f$（関数の台） | $\overline{\{x\mid f(x)\ne0\}}$ |  |
 | foot | $\operatorname{foot}(P,A,B)$（垂線の足） | $A+\frac{(P-A)\cdot(B-A)}{(B-A)\cdot(B-A)}(B-A)$ | A ≠ B |
 | reflect | $\operatorname{reflect}(P,A,B)$（直線での折り返し） | $2F-P\;(F\text{ は垂線の足})$ | A ≠ B |
 | rotate | $\operatorname{rotate}(P,A,\theta)$（回転） | $A+\begin{pmatrix}\cos\theta&-\sin\theta\\\sin\theta&\cos\theta\end{pmatrix}(P-A)$ |  |
