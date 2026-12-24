@@ -37,18 +37,20 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     if space.coord_names.is_some() || space.complex_coords || space.surface.is_some() {
         return Ok(Shaped::No);
     }
-    let Some(family) = analyze(&line, row)? else {
+    // 前からの道に任せる（⋃ の中が点 1 つなら、集合の形に開いて）
+    let usual = || {
         // ⋃ の中の点が番号を使う行は、番号の条件を中に入れた 1 つの集合として描く（今までの道は、点の中の番号を展開しない）
         let open = line.defines.is_none() && row.source.starts_with("@bigcup") && (!row.source.contains('∣') || line.union.iter().any(|v| line.point.uses_var(v)));
-        return Ok(opened(row.source).filter(|_| open).map_or(Shaped::No, Shaped::Rewrite));
+        Ok(opened(row.source).filter(|_| open).map_or(Shaped::No, Shaped::Rewrite))
     };
+    let Some(family) = analyze(&line, row)? else { return usual() };
     // 座標の入った漸化式の項（分岐図）は、項の式を作らずに、数で進める
     if let Some(scene) = orbit::scene(&line, &family, row)? {
         return Ok(Shaped::Scene(scene));
     }
     // 終わりの無い番号は、分岐図だけ（ほかは今までの道）
     if family.indices.iter().any(|i| i.endless) {
-        return Ok(Shaped::No);
+        return usual();
     }
     let Some(member) = Member::new(&line.point, &family, row)? else { return Ok(Shaped::No) };
     if is_sequence(&line, &family, &member, row) {
