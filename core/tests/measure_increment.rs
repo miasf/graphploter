@@ -353,6 +353,32 @@ fn a_delta_of_a_function() {
     is(&["@int(x,-∞,∞)(dirac (2x-3)x)"], 0.75, r"\frac{3}{4}");
 }
 
+#[test]
+fn definitions_give_the_same_values() {
+    // δ(g(x)) は、細い山 e^{-(g/ε)²}/(ε√π) の極限（ε を 10 分の 1 にすると、ずれは 100 分の 1）
+    let exact = value(&["@int(x,0,3)(dirac (x^(2)-4)e^(x))"], &[]).0.unwrap();
+    let bump = |eps: f64| {
+        let n = 2_000_000;
+        let h = 3.0 / f64::from(n);
+        (0..n).map(|k| (f64::from(k) + 0.5) * h).map(|x| x.exp() * (-((x * x - 4.0) / eps).powi(2)).exp()).sum::<f64>() * h / (eps * std::f64::consts::PI.sqrt())
+    };
+    let (coarse, fine) = ((bump(1e-1) - exact).abs(), (bump(1e-2) - exact).abs());
+    assert!(fine < 1e-4 && fine < 0.02 * coarse, "{coarse} → {fine}");
+    // F(2−) は F(2 − 1/n) の極限、F(2+) は F(2 + 1/n) の極限
+    let f = "F(x)=x floor(x)+@cases(x, x<2; 7, x=2; 3x)";
+    for (side, sign) in [("-1", "-"), ("1", "+")] {
+        let here = value(&[f, &format!("( @lim(t,2,{side}) F(t))")], &[]).0.unwrap();
+        let near = value(&[f, &format!("F(2{sign}10^(-9))")], &[]).0.unwrap();
+        assert!((here - near).abs() < 1e-7, "{side}: {here} ≠ {near}");
+    }
+    // ν = ν_ac + ν_s を、集合ごとに
+    let m = "d nu=2x dx+3{delta}_1";
+    for set in ["[0,1]", "[0,1)", "(1/2,3]"] {
+        holds(&[m, &format!("{{nu}}_(ac)({set})+{{nu}}_(s)({set})=nu({set})")], true);
+        holds(&[m, &format!("{{nu}}_(ac)({set})+{{nu}}_(s)({set})=nu({set})+1")], false);
+    }
+}
+
 // ---- 6. カントール関数 ----
 
 const CANTOR: &str = "C(x)=cantor(x)";
