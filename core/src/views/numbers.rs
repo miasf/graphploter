@@ -219,10 +219,15 @@ fn product_claim(line: &str, known: &Known) -> Option<Claim> {
 pub fn row(row: &Row) -> Result<Shaped, String> {
     let marked = row.settings.on("line", false);
     let mut by_name = false;
-    // ℝ+iℝ は、複素数の式の集合（文書 34 の NS4）
-    if let s @ Shaped::Rewrite(_) = strips::row(row) {
-        return Ok(s);
-    }
+    // ℝ+iℝ は、複素数の式の集合。{a + bi ∣ a, b ∈ ℚ} の図は ℚ×ℚ（文書 34 の NS4）
+    let strip = strips::opened(row.source);
+    let written = strips::product(strip.as_deref().unwrap_or(row.source));
+    let complex = written.is_some();
+    let row = &match (&written, strip) {
+        (Some(t), _) => Row { source: t, params: row.params, space: row.space, view: row.view, flat: row.flat, coarse: row.coarse, draw: row.draw, settings: row.settings },
+        (None, Some(t)) => return Ok(Shaped::Rewrite(t)),
+        (None, None) => Row { source: row.source, params: row.params, space: row.space, view: row.view, flat: row.flat, coarse: row.coarse, draw: row.draw, settings: row.settings },
+    };
     let (name, set, marked) = if let Some(set) = read(row.source) {
         (None, set, marked)
     } else if let Some((name, right)) = definition(row.source) {
@@ -264,7 +269,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         if has('ℕ') {
             s.note("ℕ は 1 から（0 も入れるなら ℕ₀）");
         }
-        if has('ℂ') && axes.len() == 2 {
+        if (has('ℂ') || complex) && axes.len() == 2 {
             s.note("x 軸が実部、y 軸が虚部");
         }
         draw(row, &axes, &mut s);

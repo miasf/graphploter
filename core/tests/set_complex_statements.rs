@@ -387,3 +387,70 @@ fn sliders_in_the_set() {
         assert_eq!(kind(&s, "-i∈A").0 == T::Yes, minus, "a = {a}");
     }
 }
+
+// ---------------------------------------------------------------------------
+// D: 図（箱は ±5 なので、平面の全部の面積は 100）
+// ---------------------------------------------------------------------------
+
+/// 単独の行・定義の行・名前だけの行の図: 塗りの面積、○、破線（入らない縁）と実線（入る縁）の長さ
+#[track_caller]
+fn drawn(set: &str, area: f64, holes: &[(f64, f64)], dashed: f64, solid: f64) {
+    let near = |a: f64, b: f64| (a - b).abs() <= 0.01 * b.abs().max(1.0);
+    for (s, row) in [(Sets::new(), set.to_string()), (Sets::new(), format!("A={set}")), (Sets::new().def(&format!("A={set}")), "A".to_string())] {
+        let g = s.shape(&row);
+        let at: Vec<[f64; 3]> = holes.iter().map(|p| [p.0, p.1, 0.0]).collect();
+        assert!(near(g.area, area) && near(g.dashed, dashed) && near(g.solid, solid) && sets::same_points(&g.holes, &at), "{row}（A は {set}）: 面積 {}・○ {:?}・破線 {}・実線 {} {}", g.area, g.holes, g.dashed, g.solid, g.kind);
+    }
+}
+
+#[test]
+fn drawings_of_the_whole_plane() {
+    for set in [
+        "⦃a+bi∣a,b∈ℝ⦄",
+        "⦃a+b(1+i)∣a,b∈ℝ⦄",
+        "⦃re^(i{theta})∣r>=0,0<={theta}<2pi⦄",
+        "⦃r(cos{theta}+i sin{theta})∣r>=0,{theta}∈ℝ⦄",
+        "⦃e^(w)∣w∈ℂ⦄∪⦃0⦄",
+        "⦃z^(2)∣z∈ℂ⦄",
+        "@bigcup(n; n>=1) ⦃z∣(z∈ℂ)∧(abs(z)<=n)⦄",
+        "ℝ+iℝ",
+    ] {
+        drawn(set, 100.0, &[], 0.0, 0.0);
+    }
+}
+
+#[test]
+fn drawings_with_missing_parts() {
+    use std::f64::consts::PI;
+    drawn("⦃e^(w)∣w∈ℂ⦄", 100.0, &[(0.0, 0.0)], 0.0, 0.0);
+    drawn("⦃re^(it)∣r>0,t∈ℝ⦄", 100.0, &[(0.0, 0.0)], 0.0, 0.0);
+    drawn("⦃re^(it)∣r>=0,0<=t<=pi⦄", 50.0, &[], 0.0, 10.0);
+    drawn("⦃a+bi∣a∈ℝ,b>0⦄", 50.0, &[], 10.0, 0.0);
+    drawn("⦃z∣(z∈ℂ)∧(abs(z)≠1)⦄", 100.0, &[], 2.0 * PI, 0.0);
+    // 抜けた半直線は破線
+    drawn("⦃re^(it)∣r>=0,0<t<2pi⦄", 100.0, &[], 5.0, 0.0);
+    drawn("⦃re^(it)∣r>=0,0<=t<=(3pi)/(2)⦄", 75.0, &[], 0.0, 10.0);
+    drawn("⦃1+i+2re^(it)∣r>1,t∈ℝ⦄", 100.0 - 4.0 * PI, &[], 4.0 * PI, 0.0);
+    drawn("⦃(1)/(z)∣(z∈ℂ)∧(abs(z)>1)⦄", PI, &[(0.0, 0.0)], 2.0 * PI, 0.0);
+    drawn("⦃e^(w)∣(w∈ℂ)∧(Re w<0)⦄", PI, &[(0.0, 0.0)], 2.0 * PI, 0.0);
+    drawn("⦃tan(z)∣z∈ℂ⦄", 100.0, &[(0.0, 1.0), (0.0, -1.0)], 0.0, 0.0);
+}
+
+/// 有理数の点は、点の図と、詰まっていることの説明
+#[test]
+fn drawings_of_rational_points() {
+    for (s, row) in [(Sets::new(), "⦃a+bi∣a,b∈ℚ⦄"), (Sets::new(), "A=⦃a+bi∣a,b∈ℚ⦄"), (Sets::new().def("A=⦃a+bi∣a,b∈ℚ⦄"), "A"), (Sets::new(), "ℚ+iℚ")] {
+        let g = s.shape(row);
+        assert!(g.points.len() > 1000 && g.kind.contains("有理数") && g.kind.contains("y 軸が虚部"), "{row}: {} 点 {}", g.points.len(), g.kind);
+    }
+}
+
+/// 文字が有界な式の集合・曲線は、今までの図のまま
+#[test]
+fn bounded_images_are_drawn_as_before() {
+    let s = Sets::new();
+    for (row, area) in [("⦃x+iy∣x^(2)+y^(2)<1⦄", std::f64::consts::PI), ("⦃e^(it)∣0<=t<=pi⦄", 0.0), ("⦃t+ti∣t∈ℝ⦄", 0.0)] {
+        let g = s.shape(row);
+        assert!(g.kind.starts_with("像集合") && (g.area - area).abs() < 0.02, "{row}: {} {}", g.area, g.kind);
+    }
+}

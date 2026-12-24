@@ -364,12 +364,37 @@ fn closed(s: &SetE) -> Option<SetE> {
 fn condition_set(s: &SetE) -> Option<SetE> {
     let (x, y) = (var(re_name("z")), var(im_name("z")));
     let f = region::region(s, &x, &y).filter(region::is_closed)?;
+    Some(on_condition(x, y, f))
+}
+
+/// 複素数の集合の文が、実部と虚部のそれぞれ別の数の集合への所属だけで決まるなら、その 2 つの文字（$\{a+bi\mid a,b\in\mathbb Q\}$ は ℚ と ℚ）
+pub(crate) fn number_sides(text: &str) -> Option<[char; 2]> {
+    let s = written(|| crate::parser::parse_set(text, &crate::expand::names())).ok()?;
+    if !is_complex(&s) {
+        return None;
+    }
+    let (x, y) = (re_name("z"), im_name("z"));
+    let f = region::region(&s, &var(x.clone()), &var(y.clone()))?;
+    let mut out = ['ℝ', 'ℝ'];
+    for g in conjuncts(&f) {
+        match g {
+            Formula::True => {}
+            Formula::In(Expr::Var(n), SetE::Numbers(c)) if *n == x && out[0] == 'ℝ' => out[0] = *c,
+            Formula::In(Expr::Var(n), SetE::Numbers(c)) if *n == y && out[1] == 'ℝ' => out[1] = *c,
+            _ => return None,
+        }
+    }
+    Some(out)
+}
+
+/// 平面の点 (x, y) の条件 f の集合
+fn on_condition(x: Expr, y: Expr, f: Formula) -> SetE {
     let real = |v: &Expr| Formula::In(v.clone(), SetE::Numbers('ℝ'));
     let cond = condition::and(vec![mark(), real(&x), real(&y), f]);
-    Some(match cond {
+    match cond {
         Formula::False => SetE::Diff(Box::new(plane(&SetE::Numbers('ℂ'))), Box::new(plane(&SetE::Numbers('ℂ')))),
         cond => SetE::Builder { point: Expr::Tuple(vec![x, y]), cond: Box::new(cond) },
-    })
+    }
 }
 
 /// 要素が式の、複素数の集合があるか
@@ -515,6 +540,10 @@ fn builder(point: &Expr, cond: &Formula, top: bool) -> SetE {
     let plain = || SetE::Builder { point: point.clone(), cond: Box::new(lifted(cond, false)) };
     if given.contains(&&mark()) {
         return SetE::Builder { point: point.clone(), cond: Box::new(cond.clone()) };
+    }
+    // 文字が限り無く動く式の集合（re^{iθ}・e^w・a + bi）は、像の標本では画面の隅・縁・抜けた点が出ないので、平面の条件に（文書 34 の NS4）
+    if let Some(s) = region::endless_image(point, cond) {
+        return s;
     }
     // 条件が z ∈ S（S は複素数の集合）と宣言した名前
     let mut inputs: Vec<&String> = Vec::new();

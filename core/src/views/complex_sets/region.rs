@@ -639,6 +639,73 @@ fn image(point: &Expr, cond: &Formula, items: Vec<Formula>, u: &Expr, v: &Expr) 
     Some(exists(&im.names, all))
 }
 
+/// 文字が限り無く動く、広がりのある式の集合 {f(t) ∣ 条件} を、平面の条件の集合に。文字が有界・曲線や点の集合・解けない f は None
+pub(super) fn endless_image(point: &Expr, cond: &Formula) -> Option<SetE> {
+    if matches!(point, Expr::Tuple(_) | Expr::Var(_)) || conjuncts(cond).iter().any(|f| matches!(f, Formula::Quant { .. } | Formula::Big { .. })) {
+        return None;
+    }
+    let s = SetE::Builder { point: point.clone(), cond: Box::new(cond.clone()) };
+    if !is_complex(&s) || !endless(point, cond) {
+        return None;
+    }
+    let (x, y) = (var(&re_name("z")), var(&im_name("z")));
+    let f = region(&s, &x, &y).filter(|f| is_closed(f) && wide(f))?;
+    Some(super::on_condition(x, y, f))
+}
+
+/// 広がりのある（曲線・点・格子でない）平面の集合の条件か: 「かつ」の中に、等式・数の集合への所属が無い
+fn wide(f: &Formula) -> bool {
+    match f {
+        Formula::And(v) => v.iter().all(wide),
+        Formula::Or(v) => v.iter().any(wide),
+        Formula::Chain(c) => !c.rels.contains(&Rel::Eq),
+        Formula::In(_, s) => matches!(s, SetE::Interval { .. } | SetE::Numbers('ℝ')),
+        // 広がりのある集合の外（扇の外など）は、広がりがあるとは限らないので、比べ 1 つか、曲線・点の外だけ
+        Formula::Not(g) => !wide(g) || matches!(**g, Formula::Chain(_)) || matches!(&**g, Formula::And(v) if v.iter().all(|h| matches!(h, Formula::Chain(_)))),
+        Formula::Ne(..) | Formula::True => true,
+        _ => false,
+    }
+}
+
+/// 条件を満たしたまま、文字のどれかが限り無く大きくなれるか（遠くの点を入れて調べる。分からなければ偽）
+fn endless(point: &Expr, cond: &Formula) -> bool {
+    const FAR: f64 = 1e6;
+    let mut names = Vec::new();
+    let mut items = Vec::new();
+    let bound = crate::bound::names(point, cond, &crate::expand::is_slider);
+    let put = |w: &str| given(cond).iter().any(|f| matches!(f, Formula::In(Expr::Var(z), s) if z == w && is_complex(s))).then(|| number(&var(&re_name(w)), &var(&im_name(w))));
+    for n in &bound {
+        if put(n).is_some() { names.extend([re_name(n), im_name(n)]) } else { names.push(n.clone()) }
+    }
+    for f in given(cond) {
+        let Some(f) = lower(&substitute(&f, &put)) else { return false };
+        items.push(f);
+    }
+    let all = and(items);
+    if names.is_empty() || names.len() > 3 {
+        return false;
+    }
+    let near = [1.0, -1.0, 0.0, 0.5];
+    (0..names.len()).any(|k| {
+        [FAR, -FAR].iter().any(|far| {
+            (0..near.len().pow(names.len() as u32 - 1)).any(|mut code| {
+                let at: Vec<Expr> = (0..names.len())
+                    .map(|j| {
+                        if j == k {
+                            return num(*far);
+                        }
+                        let v = near[code % near.len()];
+                        code /= near.len();
+                        num(v)
+                    })
+                    .collect();
+                let f = substitute(&all, &|w: &str| names.iter().position(|n| n == w).map(|j| at[j].clone()));
+                super::statement::exactly(&f, &sliders()) == Some(true)
+            })
+        })
+    })
+}
+
 /// ∃names (items)。条件に出てこない名前は落とす
 fn exists(names: &[String], items: Vec<Formula>) -> Formula {
     let mut used = Vec::new();
