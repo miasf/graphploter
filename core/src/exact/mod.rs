@@ -286,6 +286,10 @@ pub fn evaluate(source: &str, params: &Params) -> Report {
 
 /// [`evaluate`] の仕事の量の上限を決めた版
 pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
+    // 大きさが文字の行列（文書 37 の LN2）
+    if let Some(rep) = crate::family::report(source) {
+        return rep;
+    }
     // y 以外の名前の未知関数 u と (pu')'（文書 36 の RG2）
     if let Some(o) = crate::ode::prepared(source, params) {
         let mut rep = evaluate_with(&o.text, params, work_limit);

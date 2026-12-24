@@ -105,6 +105,16 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     entries::forget();
     cosets::forget();
     let mut now: Option<Vec<String>> = None;
+    // 大きさが文字の行列（文書 37 の LN2）
+    let listed: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
+    let before: Vec<String> = rows.to_vec();
+    if let Some((lines, used)) = crate::family::open(&listed, rows, params)? {
+        now = Some(lines);
+        for (old, new) in before.iter().zip(rows.iter()).filter(|(old, new)| old != new) {
+            remember(old.trim(), new, Vec::new());
+            depends(new, used.clone());
+        }
+    }
     for step in STEPS {
         let mut lines: Vec<String> = now.take().unwrap_or_else(|| src.lines().map(|l| l.trim().to_string()).collect());
         let sheet = Sheet::new(params, &lines, rows);

@@ -933,6 +933,8 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     variants: [
       { label: '(xᵢʲ⁻¹)', insert: 'V=\\left(i^{j-1}\\right)_{1\\le i,j\\le4}', ja: '括弧の右下に番号の範囲を書く形' },
       { label: '[·]ᵢ,ⱼ₌₁ⁿ', insert: '\\left[\\min\\left(i,j\\right)\\right]_{i,j=1}^{3}', ja: '角括弧と、番号の下の端・上の端' },
+      { label: 'Kₙ=(·)ₙ', insert: 'K_n=\\left(\\max\\left(i,j\\right)\\right)_{i,j=1}^{n}', ja: '大きさ n を決めない行列（K_5・det K_n・K_n⁻¹ のように使う）' },
+      { label: 'det Kₙ', insert: '\\det K_n', ja: 'n が文字のままの行列式（K_n = … の行が要る。rank K_n・tr K_n も）' },
       { label: 'D(M)=', insert: 'D\\left(M\\right)=M_{11}M_{22}-M_{12}M_{21}', ja: '行列を引数に取る関数（D(A) のように使う）' },
     ],
   },
