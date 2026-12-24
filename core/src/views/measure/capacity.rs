@@ -426,7 +426,7 @@ fn compare_entries(a: &Entry, b: &Entry) -> Ordering {
 }
 
 /// 有限個か、離れた点の並びの集合か（$|A|$ を個数と読む）
-fn scattered(x: &mut Expander, s: &SetE) -> bool {
+pub(super) fn scattered(x: &mut Expander, s: &SetE) -> bool {
     let sets = Sets::new(x.params);
     sets.countable(s) || sets.discrete(s) || points(x, s).is_some()
 }

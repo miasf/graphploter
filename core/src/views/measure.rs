@@ -352,8 +352,17 @@ fn moving(x: &mut Expander, op: &str, args: &[Expr]) -> Option<Result<Expr, Stri
         return Some(e);
     }
     // 数えられる集合の |A| は、長さの式でなく個数。並べられる集合なら、高さごとの段
-    if op == "size" && (sets::Sets::new(x.params).countable(set) || lebesgue::layers::read(x, set).is_some_and(|l| capacity::points(x, &l.on).is_some())) {
-        return lebesgue::layers::moving(x, &Measure::of(Kind::Count, 0), set)?.ok().map(Ok);
+    if op == "size" && (sets::Sets::new(x.params).countable(set) || lebesgue::layers::read(x, set).is_some_and(|l| capacity::scattered(x, &l.on))) {
+        // 並べられなければ断る（決まっていない文字のまま数えて、0 個と答えない）。文字の名前を言うのは、定義の引数（#0）なら、値を入れてから求め直すため
+        let level = lebesgue::layers::read(x, set)?;
+        return Some(lebesgue::layers::moving(x, &Measure::of(Kind::Count, 0), set)?.map_err(|e| {
+            let mut vars = Vec::new();
+            level.c.collect_vars(&mut vars);
+            match vars.into_iter().find(|v| !x.params.contains_key(v) && !crate::expand::is_defined(v)) {
+                Some(v) => format!("変数 '{v}' の値が決まらないので、集合の個数を決められません"),
+                None => e,
+            }
+        }));
     }
     let m = if op == "measure" { measure_value(x, &args[0]).ok()? } else { Measure::lebesgue() };
     let e = lebesgue::layers::moving(x, &m, set)?;

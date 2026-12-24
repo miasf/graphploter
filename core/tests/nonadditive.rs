@@ -231,6 +231,10 @@ fn choquet_on_a_finite_set() {
     near(&[TABLE, "(C) @lebint(ℝ; nu)(x)"], 1.4);
     near(&[TABLE, "f(x)=x^(3)", "(C) @lebint(ℝ; nu)(f)"], 3.8);
     near(&[TABLE, "X=⦃1,2⦄", "(C) @lebint(X; nu)(x)"], 1.4);
+    // 関数の名前だけの層 {f ≥ t} は、表の全体の中で: 1 + 3·0.4
+    near(&[TABLE, "f(x)=x^(2)", "@int(t,0,∞)(nu (⦃f>=t⦄))"], 2.2);
+    near(&[TABLE, "f(x)=x^(2)", "@sup(t∈[0,∞)) min (t,nu (⦃f>=t⦄) )"], 1.0);
+    near(&[TABLE, "f(x)=x^(2)", "(S) @lebint(ℝ; nu)(f)"], 1.0);
     near(&[TABLE, "(C) @lebint(⦃1,2⦄; nu; x)(x)"], 1.4);
 }
 
@@ -257,6 +261,16 @@ fn definition_rows_that_were_silently_zero() {
     near(&["@int(t,0,∞)({count} (⦃x∣(x∈⦃1,2⦄)∧(x>=t)⦄)^(3))"], 9.0);
     near(&["@int(t,0,∞)(abs(⦃x∣(x∈[0,2])∧(x>=t)⦄))"], 2.0);
     near(&["mu (A)= {lambda} (A)", "@int(t,0,∞)(mu (⦃x∣(x∈[0,2])∧(x^(2)>=t)⦄))"], 8.0 / 3.0);
+    // 番号の全体を絞る個数は、0 個と数えない: 引数を入れれば数え、並べられない層は断る
+    near(&["g(m)=abs(⦃k∣(k∈ℤ)∧(k^(2)<=m)⦄)", "g(4)"], 5.0);
+    near(&["@sum(m,1,4) abs(⦃k∣(k∈ℕ)∧(k<=m)⦄)"], 10.0);
+    // √ のある有限集合を条件で絞ると、3 だけが残る
+    near(&["nu (A)= abs(A)^(2)", "(C) @lebint(⦃x∣(x∈⦃sqrt(2),3⦄)∧(x>2)⦄; nu)(x)"], 3.0);
+    near(&["N(t)=abs(⦃k∣(k∈ℤ)∧(k^(2)<=t)⦄)", "N(4)"], 5.0);
+    // 高さごとに数え直して積む: 0 + 1 + 2。跳びが目標の細かさに届かなければ、0 と言わずに断る
+    near(&["@int(t,0,3)(abs(⦃k∣(k∈ℕ)∧(k<=t)⦄))"], 3.0);
+    refused(&["@int(t,0,3)(abs(⦃k∣(k∈ℤ)∧(k^(2)<=t)⦄))"], "実数の値になりません");
+    refused(&["abs(⦃k∣(k∈ℕ)∧(k<=t)⦄)"], "個数を決められません");
     // 曲線 y = ν({f ≥ x}) は段になる
     let s = Sheet::new(&["nu (A)= abs(A)^(2)", "y=nu (⦃u∣(u∈⦃1,2,3⦄)∧(u>=x)⦄)"]);
     assert_eq!(s.graph(1, &[0.5, 1.0, 1.5, 2.5, 3.0, 3.5]), [9.0, 9.0, 4.0, 1.0, 1.0, 0.0]);

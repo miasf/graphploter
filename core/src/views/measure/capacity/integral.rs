@@ -200,11 +200,19 @@ pub(in crate::views::measure) fn listed(x: &mut Expander, on: &SetE) -> Option<V
         v.dedup();
         return Some(v.into_iter().map(lebesgue::exactly).collect());
     }
-    // 条件で絞った有限集合 {x ∈ {√2, 3} ∣ x > 0}: 数直線の計算で、点だけになるか
+    // 条件で絞った有限集合 {x ∈ {√2, 3} ∣ x > 0}: 数直線の計算で、点だけになるか（ℤ は、整数の側が区間なので違う）
     let found = sets::Sets::new(x.params);
-    let c = found.line(on).filter(|c| c.irrational.spans.iter().all(|s| s.is_point()) && !c.mixed())?;
+    let c = found.line(on).filter(|c| [&c.whole, &c.rational, &c.irrational].iter().all(|l| l.spans.iter().all(|s| s.is_point())))?;
     found.learn(on);
-    c.irrational.spans.iter().map(|s| Some(found.end(s.lo).0)).collect()
+    // 整数の点は整数の側に、ほかの点は有理数・無理数の両方の側にあるもの（片方だけなら、入るかどうかが決まらない）
+    let at = |l: &crate::line_set::LineSet, whole: bool| l.spans.iter().map(|s| s.lo).filter(|v| (v.fract() == 0.0) == whole).collect::<Vec<f64>>();
+    let (mut points, others) = (at(&c.whole, true), at(&c.rational, false));
+    if others != at(&c.irrational, false) {
+        return None;
+    }
+    points.extend(others);
+    points.sort_by(f64::total_cmp);
+    Some(points.into_iter().map(|v| found.end(v).0).collect())
 }
 
 /// 高さの動く集合の大きさを積む $\int_a^b\nu(\{f\ge t\})\,dt$ を、大きさの式の切れ目ごとに分けた積分の和（厳密値の道のため。中身は書いた式のまま）
