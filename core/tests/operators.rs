@@ -104,7 +104,6 @@ fn values_go_on_to_the_ordinary_calculation() {
         (vec!["a=(1,((1)/(2)),((1)/(4)),…)", "@lpnorm(a,1)"], "2"),
         (vec![D, "g(x)=D^(2)(x^(3))", "g(2)"], "12"),
         (vec![D, "g(x)=D(x^(3))", "g(2)"], "12"),
-        (vec![S, a, "b_(n)=S @falling(a,n)", "b_4"], "\\frac{1}{3}"),
         (vec!["(Tf)(x)= @int(t,0,x)(f(t))", "f(x)=x^(2)", "(Tf)(2)"], "\\frac{8}{3}"),
         (vec!["@dot(f,g) = @int(x,0,1)(f(x)g(x))", "@norm(x)"], "\\frac{\\sqrt{3}}{3}"),
         (vec!["@dot(f,g) = @int(x,0,1)(f(x)g(x))", D, "@dot(D(x^(2)),x)"], "\\frac{2}{3}"),
@@ -113,6 +112,8 @@ fn values_go_on_to_the_ordinary_calculation() {
     }
     check(&[
         (&[a, "@lpnorm(a,1)"], &["ノルムは ∞", "ℓ^1 に入りません"]),
+        (&[S, a, "b_(n)=S @falling(a,n)", "3b_4=1"], &["（真）"]),
+        (&[S, a, "b_(n)=S @falling(a,n)", "4b_4=1"], &["（偽）"]),
         (&["a_(n)=n", "@lpnorm(a,∞)"], &["ノルムは ∞"]),
         (&[a, "@lpnorm(a,1) <∞"], &["（偽）"]),
         (&[a, "@lpnorm(a,2) <∞"], &["（真）"]),
@@ -138,6 +139,42 @@ fn commutators_kernels_and_corners() {
         (&["a_(n)=((sin (n))/(n))", "a∈ {ell} ^(1)"], &["決められません", "!（真）", "!（偽）"]),
         (&["N(p)=p p'", "N(2p)=4N(p)"], &["決められません", "!（真）", "!（偽）"]),
     ]);
+}
+
+/// 直交の列への射影: $\\langle f,s_k\\rangle$ を正確に積分して、項の和の式に
+#[test]
+fn projections_onto_orthogonal_functions() {
+    let whole = "@dot(f,g) = @int(x,- pi,pi)(f(x)g(x))";
+    let s = "s_(k)(x)= sin (kx)";
+    let sum = |n: &str| format!("y= @sum(k,1,{n}) ((@dot(f,s_(k)))/(@dot(s_(k),s_(k))))s_(k)(x)");
+    let p = "P(f)(x)= @sum(k,1,3) ((@dot(f,s_(k)))/(@dot(s_(k),s_(k))))s_(k)(x)";
+    let legendre = ["@dot(f,g) = @int(x,-1,1)(f(x)g(x))", "p_0(x)=1", "p_1(x)=x", "p_2(x)=((3x^(2)-1)/(2))"];
+    let part = |f: &str| (0..3).map(|k| format!("((@dot({f},p_{k}))/(@dot(p_{k},p_{k})))p_{k}(x)")).collect::<Vec<_>>().join("+");
+    let mut cases: Vec<(Vec<String>, &str)> = Vec::new();
+    let own = |rows: &[&str], last: &str| rows.iter().map(|r| r.to_string()).chain([last.to_string()]).collect::<Vec<_>>();
+    // x = 2 sin x − sin 2x + (2/3) sin 3x − …
+    let at = [whole, s, "f(x)=x"];
+    cases.push((own(&at, "@sum(k,1,3) ((@dot(f,s_(k)))/(@dot(s_(k),s_(k))))s_(k)(x)=2 sin x- sin (2x)+((2)/(3)) sin (3x)"), "（真）"));
+    cases.push((own(&at, "@sum(k,1,3) ((@dot(f,s_(k)))/(@dot(s_(k),s_(k))))s_(k)(x)=2 sin x+ sin (2x)+((2)/(3)) sin (3x)"), "（偽）"));
+    // 2 回射影しても同じ・x² は偶関数なので sin だけの列へは 0
+    cases.push((own(&[whole, s, p, "f(x)=x"], "P(P(f))=P(f)"), "（真）"));
+    cases.push((own(&[whole, s, p, "f(x)=x"], "P(f)=f"), "（偽）"));
+    cases.push((own(&[whole, s, p, "g(x)=x^(2)"], "P(g)=0"), "（真）"));
+    cases.push((own(&[whole, s, p, "g(x)=x^(2)"], "P(g)=g"), "（偽）"));
+    // ルジャンドルの多項式の 2 次までへ: x³ → (3/5)x
+    cases.push((own(&[&legendre[..], &["h(x)=x^(3)"]].concat(), &format!("{}=((3)/(5))x", part("h"))), "（真）"));
+    cases.push((own(&[&legendre[..], &["h(x)=x^(3)"]].concat(), &format!("{}=((1)/(3))x", part("h"))), "（偽）"));
+    for (rows, want) in cases {
+        let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+        let got = read(&rows);
+        assert!(got.contains(want), "{rows:?}: {got}");
+    }
+    let row = sum("3");
+    assert!(read(&[whole, s, "f(x)=x", &row]).starts_with("y = f(x"), "{}", read(&[whole, s, "f(x)=x", &row]));
+    // 上の端がスライダー
+    let row = sum("m");
+    let l = Sheet::new(&[whole, s, "f(x)=x", &row]).param("m", 5.0).read(3).unwrap();
+    assert!(l.used_params.contains(&"m".to_string()), "{:?}", l.used_params);
 }
 
 /// 作用素の行が無い一覧・ふつうの関数は、今までのまま

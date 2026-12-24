@@ -180,17 +180,6 @@ impl Coef {
         Zeros::Few(found)
     }
 
-    /// 分母が 0 になる、`from` 以上の番号
-    pub fn poles(&self, from: i64) -> Option<Vec<i64>> {
-        let mut out = Vec::new();
-        for (_, q) in self.0.values() {
-            out.extend(rational_roots(q, &Budget::new(400_000)).ok()?.iter().filter_map(small).filter(|k| *k >= from));
-        }
-        out.sort_unstable();
-        out.dedup();
-        Some(out)
-    }
-
     /// $\sum_n|c(n)|^p$ が収束するか（偶数の番号と奇数の番号に分けて、それぞれ一番大きい公比と次数の差から）
     pub fn summable(&self, p: &Rat) -> Option<bool> {
         for odd in [false, true] {

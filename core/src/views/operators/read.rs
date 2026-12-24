@@ -74,6 +74,8 @@ pub(super) struct Rule {
     body: Body,
     /// `(Tf)(x)=…`・`T(f)(x)=…` と、変数も書いて決めたか
     pub curried: bool,
+    /// 内積・有限の和を使って決めたか（文書 41 の D7 の道では計算できない）
+    pub sums: bool,
     /// ほかの作用素があるので、作用素とも読める行（$xp$・$2p$）
     pub weak: bool,
     /// 決めた行
@@ -108,6 +110,8 @@ pub(super) struct World<'a> {
     /// 一般項の分かる数列と、決めた行
     pub seqs: BTreeMap<String, (Result<Seq, String>, String)>,
     funs: BTreeMap<String, (String, Expr)>,
+    /// 番号の付いた関数 $s_k(x)=\sin kx$: 番号の文字・変数・右辺
+    families: BTreeMap<String, (String, String, Expr)>,
     values: BTreeMap<String, Expr>,
     pub start: i64,
     defs: Defs,
@@ -319,7 +323,7 @@ impl<'a> World<'a> {
     pub fn new(mut lines: Vec<String>, params: &'a Params) -> World<'a> {
         named_delta(&mut lines);
         let mut w = World {
-            params, lines, rules: BTreeMap::new(), seqs: BTreeMap::new(), funs: BTreeMap::new(), values: BTreeMap::new(), start: 1, defs: Defs::default(),
+            params, lines, rules: BTreeMap::new(), seqs: BTreeMap::new(), funs: BTreeMap::new(), families: BTreeMap::new(), values: BTreeMap::new(), start: 1, defs: Defs::default(),
             used: RefCell::default(), letters: RefCell::default(), busy: RefCell::default(),
         };
         w.scan();
@@ -351,6 +355,18 @@ impl<'a> World<'a> {
                 }
             }
         }
+        // s_(k)(x) = …
+        for l in &lines {
+            let Some((left, right)) = sides(l) else { continue };
+            let Some(s) = Scan::new(&left).filter(|s| s.len_tokens() == 8) else { continue };
+            if let (Some(Tok::Var(name)), Some(Tok::Sub), Some(Tok::Var(k)), Some(Tok::LParen), Some(Tok::Var(x))) = (s.tok(0), s.tok(1), s.tok(3), s.tok(5), s.tok(6)) {
+                if !self.params.contains_key(k) && k != x {
+                    if let Some(e) = self.expr(&right, &[]) {
+                        self.families.entry(name.clone()).or_insert((k.clone(), x.clone(), e));
+                    }
+                }
+            }
+        }
         let mut weak: Vec<(String, String, String, String)> = Vec::new();
         for l in &lines {
             let parts = World::pieces(l);
@@ -367,7 +383,7 @@ impl<'a> World<'a> {
                             if let Some((heads, general)) = self.listed(&items, Some(&a)) {
                                 if self.mentions(&general, &a) || heads.values().any(|e| self.mentions(e, &a)) {
                                     let from = self.start + heads.len() as i64;
-                                    self.rules.insert(name, Rule { kind: Kind::Seq, param: a, body: Body::Entries { heads, general: Some((from, general)) }, curried: false, weak: false, lines: vec![l.clone()] });
+                                    self.rules.insert(name, Rule { kind: Kind::Seq, param: a, body: Body::Entries { heads, general: Some((from, general)) }, curried: false, weak: false, sums: false, lines: vec![l.clone()] });
                                 }
                             }
                         } else if VARIABLES.contains(&a.as_str()) || a == "y" {
@@ -394,7 +410,7 @@ impl<'a> World<'a> {
                 if kind.contains(&Kind::Seq) && !kind.contains(&Kind::Fun) || self.operators(right).iter().any(|k| *k == Kind::Seq) {
                     if let Some(e) = self.expr(right, &[a.clone()]) {
                         let weak = self.operators(right).is_empty();
-                        self.rules.insert(name.clone(), Rule { kind: Kind::Seq, param: a.clone(), body: Body::Whole(e, String::new()), curried: false, weak, lines: vec![l.clone()] });
+                        self.rules.insert(name.clone(), Rule { kind: Kind::Seq, param: a.clone(), body: Body::Whole(e, String::new()), curried: false, weak, sums: false, lines: vec![l.clone()] });
                     }
                 } else if kind.contains(&Kind::Fun) {
                     let weak = self.operators(right).is_empty() && !crate::generic::uses(right, "x") && !crate::generic::uses(right, "t");
@@ -463,7 +479,7 @@ impl<'a> World<'a> {
             VARIABLES.iter().find(|v| own.iter().any(|n| n == *v) && !right.contains(&format!("@int({v}"))).map_or("x", |v| v).to_string()
         });
         if let Some(e) = self.expr(right, &[f.clone()]) {
-            self.rules.insert(name, Rule { kind: Kind::Fun, param: f, body: Body::Whole(e, var), curried, weak: false, lines: vec![line.into()] });
+            self.rules.insert(name, Rule { kind: Kind::Fun, param: f, body: Body::Whole(e, var), curried, weak: false, sums: right.contains("@dot(") || right.contains("@sum("), lines: vec![line.into()] });
         }
     }
 
@@ -503,7 +519,7 @@ impl<'a> World<'a> {
         if !known && at.is_err() && !self.mentions(&e, &a) && !right.contains("@falling(") {
             return;
         }
-        let rule = self.rules.entry(name).or_insert_with(|| Rule { kind: Kind::Seq, param: a, body: Body::Entries { heads: BTreeMap::new(), general: None }, curried: false, weak: false, lines: Vec::new() });
+        let rule = self.rules.entry(name).or_insert_with(|| Rule { kind: Kind::Seq, param: a, body: Body::Entries { heads: BTreeMap::new(), general: None }, curried: false, weak: false, sums: false, lines: Vec::new() });
         let Body::Entries { heads, general } = &mut rule.body else { return };
         match at {
             Ok(k) if !heads.contains_key(&k) => {
@@ -598,8 +614,8 @@ impl<'a> World<'a> {
     /// 等式の並び
     pub fn chain(&self, text: &str, more: &[String]) -> Option<(Vec<Expr>, Vec<Rel>)> {
         let ops: BTreeSet<String> = self.rules.keys().cloned().collect();
-        let text = indexed(&powers(text, &ops), &ops);
-        let mut names: Vec<String> = ops.iter().cloned().chain(self.funs.keys().cloned()).chain(more.iter().cloned()).collect();
+        let text = self.placed(&indexed(&powers(text, &ops), &ops));
+        let mut names: Vec<String> = ops.iter().cloned().chain(self.funs.keys().cloned()).chain(self.families.keys().map(|n| format!("{n}{TIMES}at"))).chain(["at".to_string()]).chain(more.iter().cloned()).collect();
         if let Some(s) = Scan::new(&text) {
             names.extend(s.names().into_iter().filter(|n| n.contains(TIMES)));
         }
@@ -615,6 +631,33 @@ impl<'a> World<'a> {
             })
         }
         Some((c.exprs.iter().map(|e| put(e, &values, &self.used, 0)).collect(), c.rels))
+    }
+
+    /// 点での値 `D(f)(x)` を `{at}(D(f),x)` に、番号の付いた関数 `s_(k)`・`s_(k)(x)` を `{sǃat}(k)`・`{at}({sǃat}(k),x)` に
+    fn placed(&self, text: &str) -> String {
+        let mut text = text.to_string();
+        for _ in 0..60 {
+            let Some(s) = Scan::new(&text) else { return text };
+            let family = (0..s.len_tokens()).find_map(|k| match s.tok(k) {
+                Some(Tok::Var(v)) if self.families.contains_key(v) && s.tok(k + 1) == Some(&Tok::Sub) => Some((k, s.close(k + 2)?, format!("{{{v}{TIMES}at}}"))),
+                _ => None,
+            });
+            if let Some((k, end, name)) = family {
+                text = format!("{}{name}({}){}", s.until(k), s.chars(s.end(k + 2), s.start(end)), s.chars(s.end(end), s.len()));
+                continue;
+            }
+            // {sǃat}(k)(x)・P(f)(x)
+            let call = (0..s.len_tokens()).find_map(|k| match s.tok(k) {
+                Some(Tok::Var(v)) if (v.contains(TIMES) || self.rules.contains_key(v)) && s.tok(k + 1) == Some(&Tok::LParen) => {
+                    let end = s.close(k + 1)?;
+                    (s.tok(end + 1) == Some(&Tok::LParen)).then(|| Some((k, end, s.close(end + 1)?)))?
+                }
+                _ => None,
+            });
+            let Some((k, mid, end)) = call else { return text };
+            text = format!("{}{{at}}({},{}){}", s.until(k), s.chars(s.start(k), s.end(mid)), s.chars(s.end(mid + 1), s.start(end)), s.chars(s.end(end), s.len()));
+        }
+        text
     }
 
     /// 決まった数・スライダーだけの式を、厳密な式に。`table` は、文字に入れる値
@@ -819,7 +862,7 @@ impl<'a> World<'a> {
                 found.push(v.into());
             }
         };
-        names.iter().filter(|n| VARIABLES.contains(&n.as_str()) && !self.params.contains_key(*n) && !self.values.contains_key(*n)).for_each(|n| add(n));
+        names.iter().filter(|n| VARIABLES.contains(&n.as_str()) && !self.knows(n) && !self.families.contains_key(*n)).for_each(|n| add(n));
         for n in &names {
             if let Some(Body::Whole(e, v)) = self.rules.get(n.split(TIMES).next().unwrap_or(n)).map(|r| &r.body) {
                 let bare = e.uses_var(v) || self.rules.get(n).is_some_and(|r| r.curried);
@@ -930,6 +973,42 @@ impl<'a> World<'a> {
             }
             Expr::Op { op, args } if op == "falling" && args.len() == 2 => self.pick(&again(&args[0])?, &args[1]),
             Expr::Index { name, index } => self.pick(&self.letter(name, scope)?, index),
+            Expr::Apply { name, args, .. } if name == "at" && args.len() == 2 => {
+                let (f, u) = (function(&again(&args[0])?)?, function(&again(&args[1])?)?);
+                if !u.parts.is_empty() {
+                    return halt("決まっていない関数を、関数の中には入れられません");
+                }
+                Ok(Val::Fun(f.compose(&u.rest)?))
+            }
+            Expr::Apply { name, args, .. } if args.len() == 1 && name.strip_suffix("at").and_then(|n| n.strip_suffix(TIMES)).is_some_and(|n| self.families.contains_key(n)) => {
+                let base = name.trim_end_matches("at").trim_end_matches(TIMES);
+                let (k, x, body) = &self.families[base];
+                self.used.borrow_mut().insert(base.into());
+                let Val::Num(at) = again(&args[0])? else { return halt("番号の式が、数ではありません") };
+                let Some(at) = integer(&at) else { return halt(format!("{} の番号は、整数にしてください", crate::expand::screen_name(base))) };
+                let body = body.substitute(&|v| (v == k).then(|| Expr::Num(at as f64)));
+                function(&self.value(&body, &Scope { var: Some(x), ..Scope::new(Kind::Fun) })?).map(Val::Fun)
+            }
+            // 有限の和
+            Expr::Binder { op, var, args, body } if op == "sum" && args.len() == 2 && scope.kind == Kind::Fun => {
+                let ends = [again(&args[0])?, again(&args[1])?].map(|v| if let Val::Num(t) = v { integer(&t) } else { None });
+                let [Some(lo), Some(hi)] = ends else { return halt("和の端は、整数にしてください（終わりの無い和は、まだ計算できません）") };
+                if hi - lo > 80 {
+                    return halt("計算が大きすぎます（和の項は 80 個まで）");
+                }
+                let mut out = Val::Num(Term::zero());
+                for k in lo..=hi {
+                    out = plus(&out, &again(&body.substitute(&|v| (v == var).then(|| Expr::Num(k as f64))))?)?;
+                }
+                Ok(out)
+            }
+            // 決まった関数どうしの内積
+            Expr::Op { op, args } if op == "dot" && args.len() == 2 && scope.kind == Kind::Fun => {
+                let Some(rule) = self.pairing() else { return halt("関数の内積の決まりがありません（⟨f, g⟩ = ∫₀¹ f(x)g(x) dx の行を足してください）") };
+                let inner = Scope { var: Some(rule.var()), ..*scope };
+                let (f, g) = (function(&self.value(&args[0], &inner)?)?, function(&self.value(&args[1], &inner)?)?);
+                Ok(Val::Num(self.product_value(&rule, &f, &g)?))
+            }
             Expr::Apply { name, primes, args } if args.len() == 1 => {
                 if self.rules.contains_key(name) || name.contains(TIMES) {
                     if *primes > 0 {

@@ -103,7 +103,7 @@ pub(crate) fn explain(params: &Params) {
 fn worth(lines: &[&str]) -> bool {
     lines.iter().any(|l| {
         let l = l.trim();
-        ["{ell}", "@lpnorm", "∈c_0", "∉c_0", "@falling(", "…", "@norm("].iter().any(|w| l.contains(w)) || l.contains('=') && (read::defines(l) || l.starts_with("@dot") && l.contains("@sum"))
+        ["{ell}", "@lpnorm", "∈c_0", "∉c_0", "@falling(", "…", "@norm("].iter().any(|w| l.contains(w)) || l.contains('=') && (read::defines(l) || l.starts_with("@dot"))
     })
 }
 
@@ -227,16 +227,25 @@ impl World<'_> {
         })
     }
 
+    /// 直交の列への射影の行か（内積の決まりと、内積の入った和・番号の付いた関数）
+    fn projecting(&self, line: &str) -> bool {
+        line.contains("@dot(") && (line.contains("(x)") || line.contains("@sum(")) && !line.trim_start().starts_with("@dot(") && self.pairing().is_some()
+    }
+
     /// 変数も書いて使う `T(f)(x)` があるか（自分で決めた微分・積分。文書 41 の D7 の道が計算する）
     fn applied(&self, line: &str) -> bool {
         let Some(s) = Scan::new(line) else { return false };
-        (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if self.rules.contains_key(v)) && s.tok(k + 1) == Some(&Tok::LParen) && s.close(k + 1).is_some_and(|e| s.tok(e + 1) == Some(&Tok::LParen)))
+        (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if self.rules.get(v).is_some_and(|r| !r.sums)) && s.tok(k + 1) == Some(&Tok::LParen) && s.close(k + 1).is_some_and(|e| s.tok(e + 1) == Some(&Tok::LParen)))
     }
 
     fn answer(&self, line: &str) -> Answer {
         if let Some((name, r)) = self.rules.iter().find(|(_, r)| r.lines.iter().any(|l| l == line)) {
             if r.weak {
                 return Ok(None);
+            }
+            if r.sums {
+                let sums = Shown { kind: format!("{} の定義（f に、式の決まった関数を渡して使います。内積は 1 つずつ正確に積分します）", say::name_text(name)), defines: Some(name.clone()), ..Shown::default() };
+                return Ok(Some(Out::Shown(sums)));
             }
             if r.curried {
                 return Ok(curried(line).map(|t| Out::Text(t, Vec::new())));
@@ -261,6 +270,9 @@ impl World<'_> {
         }
         if let Some(out) = self.sum_row(line) {
             return Ok(Some(out));
+        }
+        if self.projecting(line) {
+            return self.statement(line);
         }
         if !self.decided(line) || self.applied(line) {
             return Ok(None);
@@ -357,7 +369,7 @@ impl World<'_> {
             }));
         }
         let kinds = self.operators(line);
-        let kind = kinds[0];
+        let kind = kinds.first().copied().unwrap_or(Kind::Fun);
         if kinds.iter().any(|k| *k != kind) {
             return Err("数列の作用素と、関数の作用素が混ざっています".into());
         }

@@ -28,6 +28,10 @@ pub(super) struct Rule {
 }
 
 impl Rule {
+    pub(super) fn var(&self) -> &str {
+        &self.var
+    }
+
     pub(super) fn is_var(&self, v: &str) -> bool {
         self.var == v
     }
@@ -280,6 +284,12 @@ impl World<'_> {
     fn body(&self, rule: &Rule, f: &Fun, g: &Fun) -> R<Fun> {
         let given = BTreeMap::from([(rule.names[0].clone(), f.clone()), (rule.names[1].clone(), g.clone())]);
         self.value(&rule.body, &Scope { var: Some(&rule.var), given: &given, ..Scope::new(Kind::Fun) }).and_then(|v| function(&v))
+    }
+
+    /// 決まった 2 つの関数の内積の値
+    pub(super) fn product_value(&self, rule: &Rule, f: &Fun, g: &Fun) -> R<Term> {
+        let v = self.body(rule, f, g)?.integral(&self.end(&rule.ends[0])?, &self.end(&rule.ends[1])?)?;
+        if v.parts.is_empty() { Ok(v.rest) } else { Err(Halt::Curved) }
     }
 
     fn functions(&self, rule: &Rule, a: &[(Rat, Fun, Fun)], b: &[(Rat, Fun, Fun)]) -> R<Judged> {
