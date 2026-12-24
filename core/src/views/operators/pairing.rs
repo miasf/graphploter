@@ -18,6 +18,9 @@ use super::read::{function, halt, said, Kind, Scope, Val, World, R};
 use super::seq::{Seq, Verdict};
 use super::{say, Judged, Out, Shown};
 
+/// 内積の決まりの行の名前（`textbook/quantities.rs` と同じ）
+const INNER: &str = "inner";
+
 /// 関数の内積の決まり: 2 つの文字・動く文字・両端・中身
 #[derive(Debug, Clone)]
 pub(super) struct Rule {
@@ -142,6 +145,9 @@ impl World<'_> {
             }
             let Expr::Binder { op, var, args, body } = self.expr(&s.from(end + 2), &names)? else { return None };
             let [lo, hi] = <[Expr; 2]>::try_from(args).ok()?;
+            if op == "int" {
+                self.used.borrow_mut().insert(INNER.into());
+            }
             (op == "int").then_some(Rule { names, var, ends: [lo, hi], body: *body })
         })
     }
@@ -182,7 +188,7 @@ impl World<'_> {
     pub(super) fn sum_row(&self, line: &str) -> Option<Out> {
         let (names, ..) = self.sum_rule(line)?;
         let [a, b] = names.map(|n| crate::expand::screen_name(&n));
-        Some(Out::Shown(Shown { kind: format!("数列の内積の決まり。⟨S({a}), {b}⟩ = ⟨{a}, T({b})⟩ のように使います"), defines: Some("dot".into()), ..Shown::default() }))
+        Some(Out::Shown(Shown { kind: format!("数列の内積の決まり。⟨S({a}), {b}⟩ = ⟨{a}, T({b})⟩ のように使います"), defines: Some(INNER.into()), ..Shown::default() }))
     }
 
     /// 決まっていない数列・関数の内積の等式。受けなければ None
@@ -358,7 +364,7 @@ impl World<'_> {
             }
         });
         let shown = names.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join(", ");
-        Ok(if total.0.is_empty() { Judged::True(format!("部分積分で左右が同じ式になる（連続などの {shown} でも）")) } else { Judged::Unknown })
+        Ok(if total.0.is_empty() { Judged::True(format!("どの多項式 {shown} でも（微分できる関数でも）、部分積分で左右が同じ式になる")) } else { Judged::Unknown })
     }
 }
 

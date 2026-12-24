@@ -15,7 +15,7 @@ export const SAMPLES: ViewSamples = {
     {
       label: '1 つ左へ詰めると、先頭が消える — ▶ で棒が 1 つずつ左へ引っ越して、a₁ だけ行き場を失う。右へずらしてから戻すと元どおり。順番を逆にすると、もう戻らない',
       flat: true,
-      view: { dims: 3, half: 5, xy: [-0.8, 9.2, -4.8, 4.2] },
+      view: { dims: 3, half: 5, xy: [-0.8, 9.2, -4.6, 4.6] },
       items: [
         { latex: R`T\left(a\right)=\left(a_2,a_3,\dots\right)`, options: { color: BLUE } },
         { latex: R`S\left(a\right)=\left(0,a_1,a_2,\dots\right)`, options: { visible: false, color: GREEN } },
@@ -41,7 +41,7 @@ export const SAMPLES: ViewSamples = {
     {
       label: '終わりの無い行列の、角をのぞく — 微分は「1 つ上へずらして、番号を掛ける」マス目だった。左上だけを切り取って計算すると、右下のすみに −3 というおつりが残る',
       flat: true,
-      view: { dims: 3, half: 5, xy: [-1.6, 7.6, -7, 1.2] },
+      view: { dims: 3, half: 5, xy: [-0.8, 8.6, -7.6, 0.6] },
       items: [
         { latex: R`D\left(p\right)=p'`, options: { color: BLUE } },
         { latex: R`M\left(p\right)=xp`, options: { visible: false } },
@@ -64,15 +64,15 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '終わりの無い矢印に、長さはあるか — c を下げると棒の減り方がゆるくなる。まず全部の高さの合計が無限大になり（c = 1）、0.5 まで下げると、長さまで無限大になる',
+      label: '終わりの無い棒を、全部つなぐと — c を下げると棒の減り方がゆるくなる。c が 1 まで下がると、つないだ長さが急に無限大に化ける。高さはどれも 0 に近づくのに',
       flat: true,
       play: 'c',
-      view: { dims: 3, half: 5, xy: [-1, 13, -0.4, 1.4] },
+      view: { dims: 3, half: 5, xy: [-1, 11, -3, 5] },
       items: [
         { latex: 'c=0.75', param: 'c', options: slider(0.25, 2, 0.25) },
-        { latex: R`a_n=\frac{1}{n^c}`, options: { visible: false } },
+        { latex: R`a_n=\frac{3}{n^c}`, options: { visible: false } },
         { latex: R`a\in\ell^{1}`, options: { color: PURPLE } },
-        { latex: R`a\in\ell^{2}`, options: { visible: false } },
+        { latex: R`a\in\ell^{2}`, options: { visible: false, color: GREEN } },
         { latex: R`a\in c_{0}`, options: { visible: false } },
       ],
     },

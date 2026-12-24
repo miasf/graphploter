@@ -57,10 +57,10 @@ fn moves(row: &Row, start: i64, rows: &[Vec<(i64, f64)>], input: &[f64], names: 
     let half = 0.36;
     let column = |i: f64| start as f64 + i;
     // 上の段の底と、下の段の底。棒は 1 で段の高さ
-    const TOP: f64 = 0.6;
+    const TOP: f64 = 1.1;
     const DOWN: f64 = -3.8;
     const TALL: f64 = 3.0;
-    zoom(out, [column(3.6), 0.0], 5.4);
+    zoom(out, [column(3.6), 0.2], 5.6);
     let first = input[0].max(1e-9);
     let a: Vec<f64> = (0..COLUMNS).map(|k| {
         let x = row.settings.number(&format!("seq{k}"), input[k] / first);
@@ -116,7 +116,7 @@ fn moves(row: &Row, start: i64, rows: &[Vec<(i64, f64)>], input: &[f64], names: 
     let lost: Vec<usize> = (0..COLUMNS).filter(|k| !used[*k] && (*k as i64) < last as i64 - 1).collect();
     for k in &lost {
         let x = column(*k as f64);
-        movers.push(Mover { from: (x, TOP, TOP + TALL * a[*k]), to: (x, TOP - 0.6, TOP - 0.6), tone: TONES[k % TONES.len()] });
+        movers.push(Mover { from: (x, TOP, TOP + TALL * a[*k]), to: (x, TOP, TOP), tone: TONES[k % TONES.len()] });
         out.labels.push(Label { at: f.at(row, x, TOP - 0.75), text: "消える".into(), role: Role::Warn });
     }
     if movers.is_empty() {
@@ -168,17 +168,18 @@ fn terms(row: &Row, start: i64, series: &[(String, Vec<f64>)], out: &mut Scene) 
 /// 基底 1, x, x², … での行列の左上
 fn table(row: &Row, name: &str, rows: &[Vec<f64>], var: &str, out: &mut Scene) {
     let n = rows.len();
-    // 1 マス = 1 目盛り。左上の角が原点
+    // 1 マス = 1 目盛り。軸の目盛りの字と重ならないように、右下に離して置く
     let side = 1.0;
-    let (x0, y0) = (0.0, -(n as f64));
-    zoom(out, [n as f64 / 2.0, y0 / 2.0], n as f64 / 2.0 + 1.4);
+    let (x0, y0) = (1.0, -(n as f64) - 1.0);
+    zoom(out, [n as f64 / 2.0 + 0.7, -(n as f64) / 2.0 - 0.4], n as f64 / 2.0 + 1.0);
     let show = |v: f64| if v == 0.0 { "0".into() } else { crate::equation::format_number((v * 1e3).round() / 1e3) };
     let mut data = Vec::new();
     let mut texts = Vec::new();
     // 下の行から
     for r in rows.iter().rev() {
         for v in r {
-            data.push(*v as f32);
+            // 0 のマスは塗らない
+            data.push(if *v == 0.0 { f32::NAN } else { *v as f32 });
             texts.push(show(*v));
         }
     }
@@ -199,11 +200,11 @@ fn table(row: &Row, name: &str, rows: &[Vec<f64>], var: &str, out: &mut Scene) {
     let top = y0 + side * n as f64;
     for k in 0..n {
         let c = x0 + side * (k as f64 + 0.5);
-        out.labels.push(label(c, top + 0.32 * side, power(k), Role::Aux));
+        out.labels.push(label(c, top + 0.3 * side, power(k), Role::Aux));
         out.labels.push(label(x0 - 0.42 * side, top - side * (k as f64 + 0.5), power(k), Role::Aux));
     }
     out.labels.push(label(x0 + side * (n as f64 + 0.35), top - side * 0.5, "…".into(), Role::Aux));
     out.labels.push(label(x0 + side * 0.5, y0 - side * 0.3, "⋮".into(), Role::Aux));
     let name = if name.is_empty() { "行列".to_string() } else { name.to_string() };
-    out.labels.push(label(x0 - 0.42 * side, top + 0.32 * side, name, Role::Result));
+    out.labels.push(label(x0 - 0.42 * side, top + 0.3 * side, name, Role::Result));
 }

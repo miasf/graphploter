@@ -90,6 +90,9 @@ const names: [string, string | null][] = [
   [String.raw`(Tf)(x)=\int_0^xf(t)\,dt`, 'T'],
   [String.raw`S(a)_1=0,\ S(a)_n=a_{n-1}`, 'S'],
   [String.raw`(x)_3=6`, null],
+  [String.raw`\langle f,g\rangle=\int_0^1f(x)g(x)\,dx`, 'inner'],
+  [String.raw`\langle a,b\rangle=\sum_{n=1}^\infty a_nb_n`, 'inner'],
+  [String.raw`\langle u,v\rangle=0`, null],
   [String.raw`a\in\ell^2`, null],
   [String.raw`a\in c_{00}`, null],
 ]
@@ -103,7 +106,7 @@ const taken = SAMPLE_GROUPS.flatMap((g) => g.samples.flatMap((s) => s.items)).fi
     return false
   }
 })
-check('サンプルの行', taken.filter((it) => !/^d[A-Z]_t=|\\sim|^PA=LU$|^(?:c|P|[pq]_k|\\zeta_[ik]|\\xi_i|\\eta_j|\\tau_k|\\sigma_i)\\in|^\\Delta|_\{n\+1\}\\left\(|,0\\right\)|\\left\(0,|^[a-z]_[nk]\\left\(x\\right\)=|^v_(?:0=\\varnothing$|3=)|^[A-Z]_0=(?:\\left\\\{|\\varnothing)|^d\\[mn]u=|^\\[mn]u=|^[A-Z]=\\operatorname\{(?:hull|polar|Up|Sub)\}|^[a-z]=\\operatorname\{span\}|^[A-Z]=\\left\(\\(?:operatorname\{Up\}|mathcal\{O\})|^[A-Z]=\\left\((?:\\left(?:\\\{|\[)|[DES],|\\mathcal|\\mathbb\{)|\\star\\left\(|^[A-Z]=\\begin\{pmatrix\}\\l(?:and|or)&|^\\(?:phi|theta|rho)\\left\(|^\\sigma=\\begin\{pmatrix\}|\\operatorname\{svd\}|^(?:\\omega|A)=.*\\,d[xyz]|^[A-Z]\\left\([^()]*\\right\)\\left\([^()]*\\right\)=|^[A-Z]=\\operatorname\{span\}|^V=\\mathbb\{R\}\\left\[|^[xa]\\o(?:plus|dot) [xy]=/.test(it.latex)).map((it) => it.latex), [])
+check('サンプルの行', taken.filter((it) => !/^d[A-Z]_t=|\\sim|^PA=LU$|^(?:c|P|[pq]_k|\\zeta_[ik]|\\xi_i|\\eta_j|\\tau_k|\\sigma_i)\\in|^\\Delta|_\{n\+1\}\\left\(|,0\\right\)|\\left\(0,|^[a-z]_[nk]\\left\(x\\right\)=|^v_(?:0=\\varnothing$|3=)|^[A-Z]_0=(?:\\left\\\{|\\varnothing)|^d\\[mn]u=|^\\[mn]u=|^[A-Z]=\\operatorname\{(?:hull|polar|Up|Sub)\}|^[a-z]=\\operatorname\{span\}|^[A-Z]=\\left\(\\(?:operatorname\{Up\}|mathcal\{O\})|^[A-Z]=\\left\((?:\\left(?:\\\{|\[)|[DES],|\\mathcal|\\mathbb\{)|\\star\\left\(|^[A-Z]=\\begin\{pmatrix\}\\l(?:and|or)&|^\\(?:phi|theta|rho)\\left\(|^\\sigma=\\begin\{pmatrix\}|\\operatorname\{svd\}|^(?:\\omega|A)=.*\\,d[xyz]|^[A-Z]\\left\([^()]*\\right\)\\left\([^()]*\\right\)=|^[A-Z]=\\operatorname\{span\}|^\\left\\langle f,g|^V=\\mathbb\{R\}\\left\[|^[xa]\\o(?:plus|dot) [xy]=/.test(it.latex)).map((it) => it.latex), [])
 
 // 5. ⚙ の値: 保存の検査・書き換え・計算エンジンへ送る文
 check('保存', savedViewSettings({ n: 100, on: true, kind: '上側', bad: { a: 1 }, 'x=y': 1, nan: NaN }), { n: 100, on: true, kind: '上側' })

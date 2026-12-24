@@ -71,8 +71,15 @@ type Answer = Result<Option<Out>, String>;
 
 thread_local! {
     static SHOWN: RefCell<Vec<(String, Shown)>> = const { RefCell::new(Vec::new()) };
+    /// 計算した式の文に書き直したか（スライダーがあるとき）
+    static PUT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// 書き直した行の、注と使った名前
     static TOLD: RefCell<Vec<(Vec<String>, Vec<String>)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// 行の式に、スライダーで変わる数を入れたか（[`crate::space::numbers_put`] と同じ役目）
+pub(crate) fn numbers_put() -> bool {
+    PUT.with(|p| p.get())
 }
 
 fn shown(source: &str) -> Option<Shown> {
@@ -111,6 +118,7 @@ fn worth(lines: &[&str]) -> bool {
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     SHOWN.with(|s| s.borrow_mut().clear());
     TOLD.with(|s| s.borrow_mut().clear());
+    PUT.with(|p| p.set(false));
     let listed: Vec<&str> = src.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
     let all: Vec<&str> = listed.iter().copied().chain(rows.iter().map(|r| r.trim())).collect();
     if !worth(&all) {
@@ -148,6 +156,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
                 key
             }
             Out::Text(t, notes) => {
+                PUT.with(|p| p.set(!params.is_empty()));
                 TOLD.with(|x| x.borrow_mut().push((notes, uses)));
                 t
             }
@@ -628,7 +637,9 @@ fn quantified(line: &str) -> &str {
         let cs: Vec<char> = l.chars().collect();
         let Some(end) = crate::views::matching(&cs, 7) else { break };
         let var = rest.split(['∈', ')', ',']).next().unwrap_or_default().trim();
-        if var.chars().count() != 1 {
+        // 動く範囲は、反例に使う数列（有限個だけ 0 でない）・多項式の全部が入る空間だけ
+        let room: String = cs[8..end].iter().filter(|c| **c != ' ').collect::<String>().split_once('∈').map(|p| p.1.to_string()).unwrap_or_default();
+        if var.chars().count() != 1 || !(room.is_empty() || room.starts_with("{ell}") || ["c_0", "c_(0)", "c_00", "c_(00)", "ℝ@gauss(x)"].contains(&room.as_str())) {
             break;
         }
         let at: usize = cs[..=end].iter().map(|c| c.len_utf8()).sum();

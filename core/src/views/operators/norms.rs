@@ -477,7 +477,17 @@ impl World<'_> {
                 format!("{verdict}。{own} は {name}に{}（{}）", if b { "入る" } else { "入らない" }, why[usize::from(!b)])
             }
         };
-        let picture = say::values(&s).map(|v| Picture::Terms { start: s.start, series: vec![(own, v)] });
+        // ℓᵖ なら、足し合わせる |項|ᵖ の棒
+        let picture = say::values(&s).map(|v| {
+            let (own, v) = match &room {
+                Room::Ell(Power::Of(p)) => {
+                    let e = p.to_f64().value();
+                    (format!("足し合わせる |項|{}", if *p == Rat::ONE { String::new() } else { raised(p) }), v.iter().map(|x| x.abs().powf(e)).collect())
+                }
+                _ => (own, v),
+            };
+            Picture::Terms { start: s.start, series: vec![(own, v)] }
+        });
         Ok(Some(Out::Shown(Shown { kind, notes: say::general(&s).into_iter().collect(), picture, ..Shown::default() })))
     }
 

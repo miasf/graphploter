@@ -9,10 +9,12 @@ const NAME = String.raw`(?:([A-Za-z])(?:_?(\d+))?|\{(\w+)\}|(@lap))`
  * - `T @falling(a,n)=…`（T(a)_n = …）・`@falling(Ta,n)=…`（(Ta)_n = …）
  * - `(Tf)(x)=…`
  * - `S(a_1,a_2,…)=(…)`
+ * - `@dot(f,g)=…`（内積の決まり。名前は、計算エンジンと同じ inner）
  */
 export function operatorDefinition(text: string): string | null {
   const of = (m: RegExpExecArray | null, at = 1) => (m ? (m[at + 3] ? 'Delta' : (m[at] ?? m[at + 2]) + (m[at + 1] ?? '')) : null)
   const arg = String.raw`(?:[A-Za-z]|\{\w+\})`
+  if (/^@dot\s*\(\s*[A-Za-z]\s*,\s*[A-Za-z]\s*\)\s*=(?!=)\s*@(?:int|sum)\(/.test(text)) return 'inner'
   return (
     of(new RegExp(String.raw`^${NAME}\s*@falling\(\s*${arg}\s*,[^()=]*\)\s*=(?!=)`).exec(text)) ??
     of(new RegExp(String.raw`^@falling\(\s*${NAME}\s*${arg}\s*,[^()=]*\)\s*=(?!=)`).exec(text)) ??

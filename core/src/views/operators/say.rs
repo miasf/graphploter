@@ -33,9 +33,10 @@ pub(super) fn pretty(t: &Term) -> Option<String> {
     use crate::exact::term::Atom;
     let closed = |t: &Term| -> Option<String> {
         let s = pretty(t)?;
-        let bare = matches!(t, Term::Sym(_) | Term::Atom(_) | Term::Fn(..)) || t.as_rat().is_some_and(|r| crate::exact::num::sign(r) >= 0 && crate::exact::num::as_int(r).is_some());
+        let bare = matches!(t, Term::Sym(_) | Term::Atom(_) | Term::Fn(..) | Term::Pow(..)) || t.as_rat().is_some_and(|r| crate::exact::num::sign(r) >= 0 && crate::exact::num::as_int(r).is_some());
         Some(if bare { s } else { format!("({s})") })
     };
+    let base = |t: &Term| -> Option<String> { if matches!(t, Term::Pow(..)) { pretty(t).map(|s| format!("({s})")) } else { closed(t) } };
     Some(match t {
         Term::Num(r) => fun::fraction(r),
         Term::Atom(Atom::Pi) => "π".into(),
@@ -71,12 +72,12 @@ pub(super) fn pretty(t: &Term) -> Option<String> {
             Some(r) if crate::exact::num::sign(r) < 0 => format!("1/{}", closed(&crate::exact::term::pow((**b).clone(), Term::Num(-r.clone())))?),
             Some(r) if r.to_string() == "1/2" => format!("√{}", closed(b)?),
             Some(r) => match super::coef::small(r) {
-                Some(k) => format!("{}{}", closed(b)?, fun::raised(k)),
-                None => format!("{}^({})", closed(b)?, fun::fraction(r)),
+                Some(k) => format!("{}{}", base(b)?, fun::raised(k)),
+                None => format!("{}^({})", base(b)?, fun::fraction(r)),
             },
             None => match &**e {
-                Term::Sym(s) if s == "n" => format!("{}ⁿ", closed(b)?),
-                e => format!("{}^({})", closed(b)?, pretty(e)?),
+                Term::Sym(s) if s == "n" => format!("{}ⁿ", base(b)?),
+                e => format!("{}^({})", base(b)?, pretty(e)?),
             },
         },
         Term::Fn(f, v) => format!("{}({})", f.names().first()?, v.iter().map(pretty).collect::<Option<Vec<_>>>()?.join(", ")),
