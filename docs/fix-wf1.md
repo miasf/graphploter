@@ -8,6 +8,15 @@
 `git fetch origin && git checkout -b claude/wf1 origin/claude/wf1`（この指示のファイルだけを足した枝。最後に docs/fix-wf1.md を消してから終わる）
 まず docs/cloud-notes.md を全部読み、「共通の決まり」に従ってください。次に docs/plan-differential-forms.md（文書 39）の全部、core/src/forms.rs と core/src/views/forms.rs、core/src/exact/vanish.rs、web/src/lib/latex.ts の微分形式の所（formOver・scaledForm・manifoldPoint）、README の「ベクトル解析の行」、docs/ui-layout.md、触る所のコードと、その頭の説明を読む。
 
+# 途中で足した指示（2026-12-24 23:50。始めた後に足したので、ここを先に読む）
+利用者の希望で、微分形式の下に外積代数の土台を置くことになった（docs/plan-exterior-algebra.md、文書 40）。芯 `core/fieldnum/src/exterior.rs` を、この枝に足してある。
+- **$\wedge$ の符号・評価・引き戻し・$\iota$・星の計算は、この芯を呼ぶ**（`merge`・`Ext::wedge`・`evaluate`・`pullback`・`contract`・`star`）。係数は「式の文」の `Ring` を 1 つ作って渡す。`forms.rs` の `ordered` のような符号の計算を、新しく書かない・残さない
+- もう自分で書いてしまった分は、そのままでよいが、最後に芯の呼び出しへ替えて、答えが同じことをテストで見る
+- `forms.rs` に残すのは、座標・点・$d$・係数の移し替え・読み取りだけ
+- ベクトルの側（$e_1\wedge e_2$・$\Lambda^kT$・$u\otimes v$）は別の担当（枝 ea1）が作る。ここでは触らない。形式とベクトルの $\wedge$ が並んだら断る
+- 引き戻しは、定義の評価・$dy^i\mapsto dF^i$ の代入・小行列式の 3 つの道で同じになるテストを置く
+- 9 の「積分を 1 つに」には、利用者から積分の例がもっと届く見込み。1〜8 を先に push し、9 は D2 のとおりに進める
+
 # 進め方
 1. 下の「下調べ」は、少し前の版で試した結果。行の番号はずれているので、名前で探す。答えの値は手計算で確かめ直してから使う。
 2. 1 件ごとに、テストを先に書く。名前・数・向き・開閉を変えた例を入れ、真の例と同じ数だけ偽の例を入れる。文字列を 1 つずつ見分けて答えを返す直し方はしない。
