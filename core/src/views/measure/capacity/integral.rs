@@ -155,8 +155,13 @@ fn value(x: &mut Expander, q: &Asked) -> Result<Mass, String> {
     if q.way == Way::Choquet {
         if q.by.measure.is_some() {
             notes.push(format!("{n} は足し算の成り立つ測度なので、ショケ積分は普通の積分 ∫ f d{n} と同じです"));
-        } else if q.by.adds_up(x, &q.on) == Some(true) {
-            notes.push(format!("この集合の上では {n} の足し算が成り立つので、ショケ積分は普通の積分と同じです"));
+        } else if let Some(sums) = q.by.adds_up(x, &q.on) {
+            // どちらのときも 1 文（スライダーで切り替わっても、下の行の位置が動かないように）
+            notes.push(if sums {
+                format!("この集合の上では {n} の足し算が成り立つので、普通の積分と同じです")
+            } else {
+                format!("この集合の上では {n} の足し算が成り立たないので、普通の積分とは違う量です")
+            });
         }
     }
     out.notes = notes;

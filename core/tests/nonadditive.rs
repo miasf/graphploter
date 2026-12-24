@@ -118,16 +118,16 @@ fn values_of_a_table() {
 fn the_definition_row_says_what_it_found() {
     let k = kind(&["nu (A)= {lambda} (A)^(2)"]);
     assert!(k.contains("ν の定義（集合関数。増えるだけ"), "{k}");
-    assert!(notes(&["nu (A)= {lambda} (A)^(2)"]).contains("ν([0, 1]) + ν((1, 2]) = 1 + 1、ν([0, 2]) = 4"));
+    assert!(notes(&["nu (A)= {lambda} (A)^(2)"]).contains("ν([0, 1]) + ν((1, 2]) = 1 + 1、ν([0, 2]) = 4（足し算は成り立ちません）"));
     let t = notes(&[TABLE]);
     assert!(t.contains("増えるだけ") && t.contains("足し算は成り立ちません") && t.contains("凸:"), "{t}");
     let low = notes(&["nu (⦃1⦄) =0.7, nu (⦃2⦄) =0.6, nu (⦃1,2⦄) =1"]);
     assert!(low.contains("凹:"), "{low}");
     let sum = notes(&["nu (⦃1⦄) =0.7, nu (⦃2⦄) =0.3, nu (⦃1,2⦄) =1"]);
-    assert!(sum.contains("測度です"), "{sum}");
+    assert!(sum.contains("測度: "), "{sum}");
     // 0.1 + 0.2 = 0.3（丸めても、分数で比べる）
     let sum = notes(&["nu (⦃1⦄) =0.1, nu (⦃2⦄) =0.2, nu (⦃1,2⦄) =0.3"]);
-    assert!(sum.contains("測度です"), "{sum}");
+    assert!(sum.contains("測度: "), "{sum}");
 }
 
 #[test]
@@ -326,7 +326,7 @@ fn a_measure_gives_the_usual_integral() {
     near(&sum, 1.3);
     assert!(kind(&sum).contains("足し算が成り立つ"), "{}", kind(&sum));
     let bent = [TABLE, "(C) @lebint(⦃1,2⦄; nu)(x)"];
-    assert!(!kind(&bent).contains("普通の積分と同じ"), "{}", kind(&bent));
+    assert!(kind(&bent).contains("普通の積分とは違う量"), "{}", kind(&bent));
 }
 
 #[test]
@@ -375,12 +375,19 @@ fn the_picture_puts_the_layers_side_by_side() {
     assert!(f.tracks.iter().all(|t| t.part == Part::Shown));
     // 帯の面積の合計は、値に近い（12 枚の真ん中の高さで）
     let last = |k: usize| *s.graphs[0].series[k].ys.last().unwrap();
-    assert!((last(0) - 2.0 / 3.0).abs() < 5e-3 && (last(1) - 0.5).abs() < 1e-9, "{} {}", last(0), last(1));
+    assert!((last(0) - 2.0 / 3.0).abs() < 1e-3 && (last(1) - 0.5).abs() < 1e-9, "{} {}", last(0), last(1));
     assert_eq!(s.handles.len(), 1);
     // 切る高さを動かす
     let s = Sheet::new(&["nu (A)= sqrt({lambda} (A))", "(C) @lebint([0,1]; nu)(x)"]).set("capcut", 0.75).set("caplayers", 5).over(1);
     assert_eq!(s.frames.as_ref().unwrap().times.len(), 5);
     assert!(s.notes.join("").contains("t = 0.75 で切ると、ν({f ≥ t}) = 0.5"), "{:?}", s.notes);
+    // ν の形を変えるスライダーを動かしても、普通の測度の帯と、帯の始まりの場所は動かない
+    let place = |p: f64| {
+        let s = Sheet::new(&["nu (A)= {lambda} (A)^(p)", "(C) @lebint([0,1]; nu)(x)"]).param("p", p).over(1);
+        let left = |k: usize| view::points(&s.fills[k]).iter().map(|q| q[0]).fold(f64::INFINITY, f64::min);
+        (s.fills[0].points.clone(), s.fills[2].points.clone(), left(1))
+    };
+    assert_eq!(place(0.3), place(2.5));
     // 有限集合は、値の所で切る
     let s = Sheet::new(&[TABLE, "(C) @lebint(⦃1,2⦄; nu)(x)"]).over(1);
     assert_eq!(s.frames.as_ref().unwrap().times.len(), 2);

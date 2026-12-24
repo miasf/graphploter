@@ -231,7 +231,7 @@ export const SAMPLES: ViewSamples = {
       flat: true,
       openFolder: true,
       playFrames: false,
-      view: { dims: 3, half: 1.6, xy: [-0.25, 3.05, -0.25, 1.35] },
+      view: { dims: 3, half: 1.6, xy: [-0.3, 3.6, -0.3, 1.4] },
       items: [
         { latex: 'p=0.5', param: 'p', options: slider(0.2, 3, 0.1) },
         { latex: String.raw`\nu\left(A\right)=\lambda\left(A\right)^p`, options: { color: BLUE } },
@@ -245,7 +245,7 @@ export const SAMPLES: ViewSamples = {
       flat: true,
       openFolder: true,
       playFrames: false,
-      view: { dims: 3, half: 3, xy: [-0.4, 7.2, -0.9, 5.9] },
+      view: { dims: 3, half: 3, xy: [-0.4, 6.8, -1.1, 5.7] },
       items: [
         { latex: 'c=1.4', param: 'c', options: slider(0.4, 2, 0.1) },
         { latex: String.raw`\nu\left(\varnothing\right)=0,\ \nu\left(\left\{1\right\}\right)=0.3,\ \nu\left(\left\{2\right\}\right)=0.4,\ \nu\left(\left\{1,2\right\}\right)=c`, options: { color: BLUE } },
@@ -259,7 +259,7 @@ export const SAMPLES: ViewSamples = {
       flat: true,
       openFolder: true,
       playFrames: false,
-      view: { dims: 3, half: 8, xy: [-1.2, 26.5, -1.5, 13.5] },
+      view: { dims: 3, half: 8, xy: [-1.4, 20, -1.2, 13.8] },
       items: [
         { latex: 'a=12', param: 'a', options: slider(1, 13, 0.5) },
         { latex: String.raw`\nu\left(A\right)=\left|A\right|`, options: { color: BLUE } },

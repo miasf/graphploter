@@ -1,9 +1,10 @@
 //! 足し算でない積分の絵（文書 41 の CG8）。
 //!
-//! 関数の下を横に切った層（集合 $\{f\ge t\}$ の上の横長の帯）と、その右に、層ごとの $\nu(\{f\ge t\})$ を長さにした帯を同じ高さ・同じ色で並べる。
-//! その右には、普通の測度（$\lambda$・個数・表なら 1 点ずつの $\nu$ の和）での帯。帯の面積の合計が、それぞれの積分の値。
+//! 関数の下を横に切った層（集合 $\{f\ge t\}$ の上の横長の帯）の右に、普通の測度（$\lambda$・個数・表なら 1 点ずつの $\nu$ の和）で測った帯、
+//! その右に $\nu(\{f\ge t\})$ を長さにした帯を、同じ高さ・同じ色で並べる。帯の面積の合計が、それぞれの積分の値。
+//! 普通の測度の帯を先に置くのは、$\nu$ のスライダーを動かしても、ほかの帯の場所が動かないように。
 //! ▶ は、いちばん高い層から 1 枚ずつ切る。左の ● をつかむと、切る高さ $t$ が動き、そこでの $\nu(\{f\ge t\})$ を言う。
-//! $(S)\int$ では、帯の形に入るいちばん大きい正方形（1 辺が値）を重ねる
+//! $(S)\int$ では、普通の測度の帯は出さず、$\nu$ の帯の形に入るいちばん大きい正方形（1 辺が値）を重ねる
 //!
 //! ⚙: `caplayers`（層の数。数直線の関数）・`capcut`（切る高さの、下端から上端までの割合）
 
@@ -21,6 +22,8 @@ use crate::views::Row;
 const LAYERS: f64 = 12.0;
 /// 絵の標本の数（範囲の幅あたり）
 const SAMPLES: usize = 480;
+/// 層 1 枚の帯の長さの平均を取る、高さの数
+const FINE: usize = 16;
 /// 段がこれより多い有限集合は、数直線の関数と同じく、同じ厚さの層で切る
 const FEW: usize = 48;
 
@@ -50,12 +53,18 @@ pub(in crate::views::measure) fn definition(row: &Row, name: &str, held: &Held) 
         Rule::Table { points, .. } => {
             let whole = SetE::Finite(points.iter().map(|p| p.1.clone()).collect());
             if let Some(l) = c.lattice(&mut x, &whole) {
+                // 値のスライダーを動かして性質が変わっても、行の数と形は変えない（下の行の位置が動かないように）
+                let v = |m: u64| short(l.values[m as usize]);
+                let t = |m: u64| super::subset(&l.points, m);
+                let sum = |a: u64, b: u64, says: &str| format!("{n}({}) + {n}({}) = {} + {}、{n}({}) = {}（{says}）", t(a), t(b), v(a), v(b), t(a | b), v(a | b));
                 match l.additive() {
-                    Ok(()) => out.note("足し算が成り立つので、測度です（ショケ積分は普通の積分と同じ）"),
+                    Ok(()) if l.points.len() < 2 => out.note("足し算が成り立つので、測度です"),
+                    Ok(()) => {
+                        out.note(sum(1, 2, "足し算が成り立ちます"));
+                        out.note(format!("測度: どの A・B でも {n}(A∪B) + {n}(A∩B) = {n}(A) + {n}(B)"));
+                    }
                     Err((a, b)) => {
-                        let v = |m: u64| short(l.values[m as usize]);
-                        let t = |m: u64| super::subset(&l.points, m);
-                        out.note(format!("足し算は成り立ちません: {n}({}) + {n}({}) = {} + {}、{n}({}) = {}", t(a), t(b), v(a), v(b), t(a | b), v(a | b)));
+                        out.note(sum(a, b, "足し算は成り立ちません"));
                         let bend = l.bend();
                         out.note(match (bend.convex, bend.concave) {
                             (Ok(()), _) => format!("凸: どの A・B でも {n}(A∪B) + {n}(A∩B) ≥ {n}(A) + {n}(B)"),
@@ -75,7 +84,7 @@ pub(in crate::views::measure) fn definition(row: &Row, name: &str, held: &Held) 
     Ok(out)
 }
 
-/// 足し算の崩れる 2 つの集合（実際に測ったもの）
+/// 足し算の崩れる 2 つの集合（実際に測ったもの。崩れなければ、合っている 2 つ）
 fn apart(x: &mut Expander, c: &Capacity) -> Option<String> {
     let span = |a: f64, b: f64| SetE::Interval { lo: num(a), hi: num(b), lo_open: a > 0.0, hi_open: false };
     let set = |v: &[f64]| SetE::Finite(v.iter().map(|v| num(*v)).collect());
@@ -85,20 +94,23 @@ fn apart(x: &mut Expander, c: &Capacity) -> Option<String> {
         ([set(&[1.0]), set(&[2.0]), set(&[1.0, 2.0])], ["{1}", "{2}", "{1, 2}"]),
     ];
     let n = c.name.clone();
+    let mut fits = None;
     for (sets, texts) in list {
         let v: Vec<Option<f64>> = sets.iter().map(|s| crate::expand::isolated(|| c.size(x, s)).ok().map(|m| m.value)).collect();
         if let [Some(a), Some(b), Some(ab)] = v[..] {
+            let say = |says: &str| format!("{n}({}) + {n}({}) = {} + {}、{n}({}) = {}（{says}）", texts[0], texts[1], short(round(a)), short(round(b)), texts[2], short(round(ab)));
             if ab.is_finite() && super::order(a + b, ab) != std::cmp::Ordering::Equal {
-                return Some(format!("足し算は成り立ちません: {n}({}) + {n}({}) = {} + {}、{n}({}) = {}", texts[0], texts[1], short(a), short(b), texts[2], short(ab)));
+                return Some(say("足し算は成り立ちません"));
             }
+            fits = fits.or_else(|| Some(say("この 2 つでは合っています")));
         }
     }
-    None
+    fits
 }
 
 /// 比べる普通の測度（層の帯の 2 つ目）と、その名前
 fn usual(q: &Asked) -> Option<Capacity> {
-    if q.by.measure.is_some() {
+    if q.by.measure.is_some() || q.way == Way::Sugeno {
         return None;
     }
     match &q.by.rule {
@@ -216,14 +228,15 @@ fn scene(row: &Row, x: &mut Expander, q: &Asked) -> Result<Scene, String> {
         Graph::Line(_) => 0.0,
     };
     let (left, right) = (left - half, right + half);
-    // 帯の左端: 関数の右。2 つ目は、1 つ目のいちばん長い帯の右
+    // 帯の左端: 関数の右に普通の測度（second）、そのいちばん長い帯の右に ν（first）
     let longest = |b: &Bars| cuts.windows(2).map(|w| b.length(0.5 * (w[0] + w[1]), row)).filter(|v| v.is_finite()).fold(0.0, f64::max);
-    let first = right + gap;
-    let second = first + longest(&bars) + gap;
+    let second = right + gap;
+    let first = other.as_ref().map_or(second, |o| second + longest(&o.0) + gap);
     let at = |x: f64, y: f64| row.place(&[x, y, 0.0]);
     let name = format!("{} の帯", q.by.name);
     let other_name = other.as_ref().map(|o| format!("{}の帯", o.2)).unwrap_or_default();
     let cap = |v: f64| if v.is_finite() { v } else { 4.0 * wide };
+    let tall = row.view[3] - row.view[2];
     // 高い層から
     let mut layers_: Vec<[f64; 2]> = cuts.windows(2).map(|w| [w[0], w[1]]).collect();
     layers_.reverse();
@@ -238,7 +251,7 @@ fn scene(row: &Row, x: &mut Expander, q: &Asked) -> Result<Scene, String> {
         let mut block = |k: usize, p: f64, q: f64| {
             if q > p {
                 // 層の間に、細いすき間
-                let thin = 0.06 * (b - a);
+                let thin = (0.06 * (b - a)).min(0.0035 * tall);
                 fills[k].0.extend([at(p, a + thin), at(q, a + thin), at(q, b - thin), at(p, a + thin), at(q, b - thin), at(p, b - thin)]);
                 fills[k].1.extend([color; 6]);
             }
@@ -246,15 +259,17 @@ fn scene(row: &Row, x: &mut Expander, q: &Asked) -> Result<Scene, String> {
         for (p, q) in graph.spans(mid, half) {
             block(0, p, q);
         }
+        // 合計は、層の中を細かく見た平均で
+        let mean = |bars: &Bars| (0..FINE).map(|j| bars.length(a + (b - a) * (j as f64 + 0.5) / FINE as f64, row)).sum::<f64>() / FINE as f64;
         let long = bars.length(mid, row);
         block(1, first, first + cap(long));
         let sign = if mid < 0.0 { -1.0 } else { 1.0 };
-        sums.0 += sign * long * (b - a);
+        sums.0 += sign * mean(&bars) * (b - a);
         let mut text = format!("t = {}: {} = {}", short(round(mid)), size_text(&q.by.name, mid), short(round(long)));
         if let Some((o, ..)) = &other {
             let long = o.length(mid, row);
             block(2, second, second + cap(long));
-            sums.1 += sign * long * (b - a);
+            sums.1 += sign * mean(o) * (b - a);
             text += &format!("、{} {}", o_name(&other), short(round(long)));
         }
         texts.push(text);
@@ -280,15 +295,16 @@ fn scene(row: &Row, x: &mut Expander, q: &Asked) -> Result<Scene, String> {
     out.line(Layer::new(Role::Aux, &stand));
     curve(&mut out, row, &graph);
     // 積分の値と、普通の積分の値
-    let tall = row.view[3] - row.view[2];
-    let above = |v: f64| at(v, high + 0.05 * tall);
+    // （上は、幅の狭い画面で表示の切り替えのボタンに隠れるので、軸の下に）
+    let under = |v: f64| at(v, low - 0.07 * tall);
     match q.way {
-        Way::Choquet => out.labels.push(Label { at: above(first), text: format!("{}: 面積 {}", q.by.name, short(value.value)), role: Role::Result }),
-        Way::Sugeno => square(&mut out, row, first, &value, &above),
+        Way::Choquet => out.labels.push(Label { at: under(first), text: format!("{}: 面積 {}", q.by.name, short(value.value)), role: Role::Result }),
+        Way::Sugeno => square(&mut out, row, first, &value, &under),
     }
     if let Some((_, v, n)) = &other {
-        // 1 つ目の札と重ならないように、下の側へ
-        out.labels.push(Label { at: at(second, low - 0.06 * tall), text: format!("{n}: 面積 {}", short(*v)), role: Role::Aux });
+        // 隣の札と重なるほど近ければ、もう 1 段下へ
+        let place = if first - second > 0.25 * wide { under(second) } else { at(second, low - 0.13 * tall) };
+        out.labels.push(Label { at: place, text: format!("{n}: 面積 {}", short(*v)), role: Role::Aux });
     }
     cut(&mut out, row, q, &bars, &graph, (low, high), (left, first), half);
     if layers_.len() > 1 {
@@ -403,7 +419,7 @@ fn curve(out: &mut Scene, row: &Row, g: &Graph) {
 }
 
 /// $(S)\int$ の、帯の形に入る正方形
-fn square(out: &mut Scene, row: &Row, first: f64, value: &Mass, above: &dyn Fn(f64) -> P3) {
+fn square(out: &mut Scene, row: &Row, first: f64, value: &Mass, under: &dyn Fn(f64) -> P3) {
     let s = value.value;
     let at = |x: f64, y: f64| row.place(&[x, y, 0.0]);
     if s.is_finite() && s > 0.0 {
@@ -411,7 +427,7 @@ fn square(out: &mut Scene, row: &Row, first: f64, value: &Mass, above: &dyn Fn(f
         out.line(Layer::new(Role::Result, &edge).named("入る正方形"));
         out.point(Layer::new(Role::Result, &[at(first + s, s)]));
     }
-    out.labels.push(Label { at: above(first), text: format!("正方形の 1 辺 {}", short(s)), role: Role::Result });
+    out.labels.push(Label { at: under(first), text: format!("正方形の 1 辺 {}", short(s)), role: Role::Result });
 }
 
 /// 切る高さの線・つかめる ●・そこでの大きさ
@@ -432,5 +448,5 @@ fn cut(out: &mut Scene, row: &Row, q: &Asked, bars: &Bars, g: &Graph, (low, high
         out.line(Layer::new(Role::Result, &[at(first, t), at(end, t)]));
     }
     out.handles.push(InputPoint { at: at(grip, t), write: [Write::None, Write::Share("capcut".into(), low, high), Write::None], within: Some([low, high]) });
-    out.note(format!("高さ t = {} で切ると、{} = {}（左の ● をつかんで動かせます）", short(round(t)), size_text(&q.by.name, t), short(round(long))));
+    out.note(format!("高さ t = {} で切ると、{} = {}（左の端の ● をつかんで動かせます）", short(round(t)), size_text(&q.by.name, t), short(round(long))));
 }
