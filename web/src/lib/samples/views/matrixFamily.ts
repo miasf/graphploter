@@ -45,8 +45,8 @@ export const SAMPLES: ViewSamples = {
         { latex: 'a=0.6', param: 'a', options: slider(0.05, 1) },
         { latex: 'n=6', param: 'n', options: slider(2, 10, 1) },
         { latex: R`S_n=\left(a^{\left|i-j\right|}\right)_{i,j=1}^{n}` },
-        { latex: R`\det S_n` },
         { latex: R`\det S_m=\left(1-a^2\right)^{m-1}` },
+        { latex: R`\det S_n` },
       ],
     },
     {
