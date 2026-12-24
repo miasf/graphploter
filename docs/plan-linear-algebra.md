@@ -147,3 +147,6 @@ LN3・LN4・LN6 は、計算の芯が別々のファイルなので並べて進�
 - **残り**: 3 次以上の既約因数の固有値が入った $P$・$J$・$e^{tA}$ の厳密な式（小数の値と図は出る）・$\mathbb F_p$ で 1 次式に分かれない因数の、そこから先の因数分解・エルミート（複素数）の成分の標準形・
   答えの行列 $P$・$J$ を名前にして次の式で使うこと（LN1 の「行列を返す命令」と一緒に）・行列の入力の小窓で 7 次以上に広げること（貼り付け・打ち込みではできる）
 - 手元で見る式: `A=\begin{pmatrix}2&1&0\\0&2&0\\0&0&3\end{pmatrix}` の後に `\operatorname{jordanblocks}(A)`・`\operatorname{minpoly}(A)`・`\chi_A(A)=O`・`e^{tA}`、`\operatorname{diagonalize}\left(\begin{pmatrix}0&-1\\1&0\end{pmatrix},\mathbb F_5\right)`
+- テスト: `core/tests/canonical_forms.rs` 12 個・`fieldnum` の `canonical` 9 個・`web/src/lib/latexCanonical.test.ts`。core の全体は 4626 個のうち 4623 個が通った。
+  落ちた 3 個のうち `set_counts::sets_differ`・`set_of_sets::matrix_membership` は、この変更の前の版でも落ちる。`diagram::tests::sliced_closure_resumes` は時計の刻みに頼るテストで、触っていない所（単独でも落ちる。前の版では流していない）。
+  前からあるサンプルの行の種類の文と形の数は、変更の前後で同じ（`row_digest`）
