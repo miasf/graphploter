@@ -753,7 +753,11 @@ impl<'a> Book<'a> {
             return None;
         }
         // 名前を決めている行 ω = z̄ dz そのものは、z を開く前の右辺で見分ける
-        let named = |l: &str, r: &str| self.sides(&crate::views::unwritten(l)).is_some_and(|(a, right)| a.is_empty() && right == r.trim());
+        let named = |l: &str, r: &str| {
+            let name = crate::views::unwritten(l);
+            // {i_X} {alpha} のような 2 つの名前の並びは、名前 1 つでない
+            !name.contains(['{', '}', ' ']) && self.sides(&name).is_some_and(|(a, right)| a.is_empty() && right == r.trim())
+        };
         if text.split_once('=').is_some_and(|(l, r)| named(l, r)) {
             return None;
         }
