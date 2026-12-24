@@ -89,6 +89,21 @@ fn beyond_f64(t: &Term) -> bool {
     t.as_rat().is_some_and(|q| q.numerator().unsigned_abs().bit_len() > 53 || q.denominator().bit_len() > 53)
 }
 
+/// ベクトルの長さ $\sqrt{\sum\lvert c\rvert^2}$。i のある成分は (実部)² + (虚部)²
+fn length(items: &[Term]) -> Result<Term, Stop> {
+    let square = |t: &Term| mul(vec![t.clone(), t.clone()]);
+    let mut out = Vec::new();
+    for t in items {
+        if super::term::has_i(t) {
+            let (re, im) = super::term::re_im(t).ok_or_else(|| Stop::NotFound("成分の実部と虚部を分けられません".into()))?;
+            out.extend([square(&re), square(&im)]);
+        } else {
+            out.push(square(t));
+        }
+    }
+    Ok(pow(add(out), Term::rat(1, 2)))
+}
+
 /// 束縛する記法（`Binder { op, … }`）の表
 fn handler(op: &str) -> Option<Handler> {
     match op {
@@ -226,7 +241,7 @@ impl<'a> Converter<'a> {
                 }
                 // ベクトルの大きさ |(1,2)-(4,6)|（文書 29 の点の引数）
                 if let (crate::functions::Func::Abs, Some(v)) = (*f, args.first().and_then(super::matrix::EMat::of_term).filter(|m| m.rows == 1 || m.cols == 1)) {
-                    return Ok(pow(add(v.a.iter().map(|t| mul(vec![t.clone(), t.clone()])).collect()), Term::rat(1, 2)));
+                    return length(&v.a);
                 }
                 call(*f, args)
             }
@@ -585,7 +600,11 @@ impl<'a> Converter<'a> {
                     // 数の ‖x‖ は |x|（今の道と同じ）
                     return self.term(&Expr::Call(crate::functions::Func::Abs, vec![args[0].clone()]));
                 };
-                pow(add(x.a.iter().map(|t| mul(vec![t.clone(), t.clone()])).collect()), Term::rat(1, 2))
+                // 行列の ‖A‖ は作用素ノルム（最大の特異値）
+                if x.rows > 1 && x.cols > 1 {
+                    return self.view_form(op, args);
+                }
+                length(&x.a)?
             }
             ("dot", [a, b]) => {
                 let (x, y) = (mat(a)?, mat(b)?);

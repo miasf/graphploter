@@ -207,7 +207,10 @@ fn minors(m: &Mat, rows: &[usize], cols: &[usize]) -> Expr {
 
 /// ベクトルの大きさ √(Σ cᵢ²)
 pub fn norm(items: &[Expr]) -> Expr {
-    let s = items.iter().fold(Expr::Num(0.0), |s, c| add(s, mul(c.clone(), c.clone())));
+    let s = items.iter().fold(Expr::Num(0.0), |s, c| {
+        let c = if crate::parser::uses_i(c) { Expr::Call(Func::Abs, vec![c.clone()]) } else { c.clone() };
+        add(s, mul(c.clone(), c))
+    });
     Expr::Call(Func::Sqrt, vec![s])
 }
 

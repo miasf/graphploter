@@ -10117,7 +10117,11 @@ impl<'a> Expander<'a> {
     fn accurate_norm(&self, items: &[Expr]) -> Expr {
         match self.real_values(items) {
             Some(v) => Expr::Num(crate::accurate::norm(&v)),
-            None => norm(items),
+            // 複素数の成分（複素数のスライダーも）は、実部と虚部を並べた長さ
+            None => match items.iter().map(|e| self.constant_value(e)).collect::<Option<Vec<_>>>() {
+                Some(v) if !crate::diff::exact_only() => Expr::Num(crate::accurate::norm(&v.iter().flat_map(|c| [c.re, c.im]).collect::<Vec<_>>())),
+                _ => norm(items),
+            },
         }
     }
 
