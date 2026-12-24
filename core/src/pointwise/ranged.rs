@@ -156,6 +156,21 @@ pub(crate) fn node(shape: &Shape, v: &str, term: &Expr) -> Expr {
     Expr::Binder { op: super::OP.into(), var: local, args: outer, body: Box::new(Expr::Op { op: OP.into(), args }) }
 }
 
+/// 節 [`node`] が、条件の付かない和 $\sum_{lo\le v\le hi}a(v)$（素数だけも）なら、（素数だけか, 下の端, 上の端, 添字, 項）
+pub(crate) fn simple_sum(e: &Expr) -> Option<(bool, &Expr, &Expr, &str, &Expr)> {
+    let Expr::Binder { op, var, body, .. } = e else { return None };
+    let Expr::Op { op: inner, args } = &**body else { return None };
+    if op != super::OP || inner != OP {
+        return None;
+    }
+    match args.as_slice() {
+        [Expr::Num(1.0), Expr::Num(prime), Expr::Tuple(target), Expr::Tuple(lo), Expr::Tuple(hi), _, Expr::Tuple(rest), term] if target.is_empty() && rest.is_empty() => {
+            Some((*prime != 0.0, lo.first()?, hi.first()?, var, term))
+        }
+        _ => None,
+    }
+}
+
 /// 前から足した（掛けた）表
 struct Prefix {
     /// `dense[k]` は、下の端から `from + k` までの値

@@ -104,7 +104,7 @@ const WRITTEN_WORK: u64 = 300_000;
 
 pub struct Converter<'a> {
     defs: &'a Defs,
-    params: &'a Params,
+    pub(crate) params: &'a Params,
     frames: Vec<Frame>,
     depth: usize,
     /// 求めた数列の項（漸化式を、番号ごとに 1 回だけ計算する）
@@ -1864,6 +1864,8 @@ const NO_CASE: &str = "記法 cases はまだ厳密に計算できません";
 
 fn limit_plain(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, sequence: bool) -> Result<Term, Stop> {
     use super::limit::{limit, Lim, Point};
+    let main = crate::views::landau::theorems::main_part(var, args, body, c.params);
+    let body = main.as_ref().unwrap_or(body);
     let (target, side) = match args {
         [t] => (t, 0),
         [t, s] => (t, if s.is_minus_one() { -1 } else { 1 }),

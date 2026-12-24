@@ -317,6 +317,8 @@ impl<'a> Reader<'a> {
     }
 
     fn limit(&mut self, sequence: bool, var: &str, args: &[Expr], body: &Expr) -> Result<State, Stop> {
+        let main = crate::views::landau::theorems::main_part(var, args, body, self.c.params);
+        let body = main.as_ref().unwrap_or(body);
         let (to, side) = match args {
             [t] => (t, 0),
             [t, s] => (t, if s.is_minus_one() { -1 } else { 1 }),

@@ -7081,7 +7081,7 @@ function topLevel(toks: Token[]): boolean[] {
  */
 function limitClaimRow(latex: string): string | null {
   if (!/\\(?:sim|rightrightarrows|to)(?![A-Za-z])/.test(latex) || /\\(?:colon|mapsto)(?![A-Za-z])|:/.test(latex)) return null
-  const toks = tokenize(latex)
+  const toks = arithmeticSymbols(tokenize(latex))
   const top = topLevel(toks)
   const parts: Token[][] = [[]]
   toks.forEach((t, k) => {
@@ -7182,8 +7182,10 @@ const LANDAU_FONTS = new Set(['\\mathcal', '\\mathrm', '\\mathscr', '\\mathit'])
  * 向きの無い `f=O(g)` は、ふつうに直した文のまま（計算エンジンが、n だけなら n → ∞ と読み、ほかは案内を出す）。当てはまらない行は null
  */
 function landauRow(latex: string): string | null {
-  if (!/\\ll(?![A-Za-z])|\\to(?![A-Za-z])|\\rightarrow|→|\\in(?![A-Za-z])|\\mathcal|\\mathrm|\\mathscr/.test(latex) || /\\(?:colon|mapsto|lim|forall|exists|int|sum)(?![A-Za-z])|:/.test(latex)) return null
-  let body = tokenize(latex)
+  if (!/\\ll(?![A-Za-z])|\\to(?![A-Za-z])|\\rightarrow|→|\\in(?![A-Za-z])|\\mathcal|\\mathrm|\\mathscr/.test(latex) || /\\(?:colon|mapsto|lim|forall|exists)(?![A-Za-z])|:/.test(latex)) return null
+  // Σ・∫ のある行は、漸近の記号か ∼・≪ のあるものだけ（文書 36 の RG9。Σ の下の端の矢印などは、今までの読みのまま）
+  if (/\\(?:int|sum)(?![A-Za-z])/.test(latex) && !/(?<![A-Za-z\\])[Oo]\s*\}?\s*(?:\\left\s*)?\(|\\(?:Theta|sim|ll)(?![A-Za-z])/.test(latex)) return null
+  let body = arithmeticSymbols(tokenize(latex))
   const trim = () => {
     const blank = (t: Token | undefined) => t !== undefined && (SPACES.has(t) || t === '~')
     while (blank(body[0])) body.shift()

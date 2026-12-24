@@ -54,10 +54,15 @@ fn main() {
         }
         let start = std::time::Instant::now();
         let _ = graph_core::ellipsis::take_readings();
-        let kind = {
-            graph_core::views::look(src, &params, &Space::standard(), [-10.0, 10.0, -10.0, 10.0, -10.0, 10.0], true, "").map(|l| l.kind)
-        };
-        println!("  種類: {kind:?} [{} ms]", start.elapsed().as_millis());
+        let look = graph_core::views::look(src, &params, &Space::standard(), [-10.0, 10.0, -10.0, 10.0, -10.0, 10.0], true, "");
+        println!("  種類: {:?} [{} ms]", look.as_ref().map(|l| &l.kind), start.elapsed().as_millis());
+        // 図に付く注
+        if let Ok(l) = &look {
+            let own = if let graph_core::equation::Plot::Scene(s) = &l.plot { s.notes.clone() } else { Vec::new() };
+            for n in own.into_iter().chain(l.over.iter().flat_map(|s| s.notes.clone())) {
+                println!("  図の注: {n}");
+            }
+        }
         for n in graph_core::expand::notes() {
             println!("  注: {n}");
         }

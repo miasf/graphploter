@@ -33,6 +33,11 @@ const rows: [string, string][] = [
   [R`f(x)=\Theta(x^2)\ (x\to\infty)`, '@toward(x,∞)f(x)={Theta} (x^(2))'],
   [R`x^3\in\mathcal{O}(x^2)\ (x\to0)`, '@toward(x,0)x^(3)=O(x^(2))'],
   [R`x\ll x^2\ (x\to\infty)`, '@toward(x,∞)@ll((x),(x^(2)))'],
+  // Σ・∫ のある主張と、素数の個数の記号（文書 36 の RG9）
+  [R`\sum_{n\le x}\frac1n=\ln x+O(1)\ (x\to\infty)`, '@toward(x,∞)@sumset(n; n<=x) ((1)/(n))=ln x+O(1)'],
+  [R`\sum_{p\le x}\ln p=x+o(x),\ x\to\infty`, '@toward(x,∞)@sumset(p; p<=x) ln p=x+o(x)'],
+  [R`\pi_{\mathbb P}(x)\sim\frac{x}{\ln x}\ (x\to\infty)`, '@asymp(x,∞,(primepi (x)),(((x)/(ln x))))'],
+  [R`\pi_{\mathbb P}(x)=O(x)\ (x\to\infty)`, '@toward(x,∞)primepi (x)=O(x)'],
   [R`n\ll n^2`, '@ll((n),(n^(2)))'],
   // 前からある読みは変えない
   [R`\sin x\sim x\quad(x\to0)`, '@asymp(x,0,(sin x),(x))'],

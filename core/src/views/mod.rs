@@ -88,6 +88,7 @@ pub(crate) mod product_integral;
 pub(crate) mod matrix_sets;
 pub(crate) mod matrix_words;
 pub mod measure;
+mod integer_rows;
 pub(crate) mod landau;
 pub(crate) mod neighborhood;
 pub(crate) mod nets;
@@ -276,6 +277,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("spread", spread::row),
     // 漸近の主張 f = O(g)・f = h + o(g)・f = Θ(g)（文書 36 の RG3）
     ("landau", landau::row),
+    // 整数の文字の等式 gcd(n, 12) = n（文書 36 の RG9）
+    ("integer_rows", integer_rows::row),
     // ⚙「ε と δ」を入れた極限・関数・数列の行（文書 30 の DF3）。⚙ が切ってあれば何も見ない
     ("neighborhood", neighborhood::row),
     // ⚙「証拠・反例」を入れた ∀・∃ の文の行（文書 33 の TS2・文書 31 の LF5）。⚙ が切ってあれば何も見ない

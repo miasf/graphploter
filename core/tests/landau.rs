@@ -98,10 +98,10 @@ fn sequences() {
     ]);
     assert!(s.read("n!=O(n^(n))").unwrap().contains("n → ∞ と読みました"));
     assert!(s.read("@ll((n),(n^(2)))").unwrap().contains("O と同じ意味"));
-    for row in ["n sin n=O(1)", "sin (n pi )=o(1)"] {
-        let got = s.read(row).unwrap();
-        assert!(got.contains("決められません"), "{row}: {got}");
-    }
+    // 角が n そのものなら広がり、nπ ならいつも 0（文書 36 の RG9）。n² の角は言い切らない
+    truths(&s, &[("n sin n=O(1)", false), ("sin (n pi )=o(1)", true)]);
+    let got = s.read("n sin (n^(2))=O(1)").unwrap();
+    assert!(got.contains("決められません"), "{got}");
 }
 
 /// 定義の文 ∃C>0 ∃δ>0 ∀x と同じ答え
