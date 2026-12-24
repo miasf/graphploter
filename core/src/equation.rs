@@ -1202,6 +1202,9 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
 /// 束縛された名前（Σ の添字など）・定義の左辺の添字 n・仮引数・座標・媒介変数 t, u, v・角度 θ, φ（と、それを使う行の r）・
 /// 定義した名前は数えない
 fn note_row_names(source: &str, err: &str, params: &Params) {
+    if crate::views::sde::is_equation(source) {
+        return;
+    }
     let Some(first) = err.strip_prefix("変数 '").and_then(|r| r.split_once('\'')).filter(|(_, r)| r.starts_with(" はここでは使えません")).map(|(n, _)| n)
     else {
         return;

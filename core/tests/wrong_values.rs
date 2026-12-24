@@ -446,10 +446,20 @@ fn endless_means_have_no_estimate() {
         let e = Sheet::new(&[law, &format!("y=x+{src}")]).error(1);
         assert!(e.contains("有限になりません"), "{law} {src}: {e}");
     }
-    for (law, src) in [("X∼N(0,1)", "@mean(X^4)"), ("X∼N(0,1)", "@mean(e^X)"), ("X∼U(1,2)", "@mean(1/X)"), ("X∼ {Exp} (1)", "@mean(e^(X/4))"), ("X∼N(0,1)", "@var(sin(X))")] {
-        assert!(Sheet::new(&[law, src]).kind(1).contains('±'), "{law} {src}");
+    // 有限なものは値を出す（文書 36 の RG1 からは、標本でなく密度の積分）: 3・√e・ln 2・4/3・(1 − e⁻²)/2
+    for (law, src, want) in [
+        ("X∼N(0,1)", "@mean(X^4)", 3.0),
+        ("X∼N(0,1)", "@mean(e^X)", 0.5f64.exp()),
+        ("X∼U(1,2)", "@mean(1/X)", 2f64.ln()),
+        ("X∼ {Exp} (1)", "@mean(e^(X/4))", 4.0 / 3.0),
+        ("X∼N(0,1)", "@var(sin(X))", 0.5 * (1.0 - (-2f64).exp())),
+    ] {
+        let s = Sheet::new(&[law, src]).scene(1);
+        assert!(s.kind.contains("積分から") && s.notes.iter().any(|n| n.contains('±')), "{law} {src}: {} {:?}", s.kind, s.notes);
+        let v = Sheet::new(&[law, &format!("y={src}")]).graph(1, &[0.0])[0];
+        assert!((v - want).abs() < 1e-9 * want, "{law} {src}: {v}");
     }
-    // E[1/√X] = 2 だが E[1/X] = ∞: 値は出すが、± は出さない
-    let kind = Sheet::new(&["X∼U(0,1)", "@mean(1/sqrt(X))"]).kind(1);
-    assert!(kind.starts_with("値 ") && kind.contains("± は出せません"), "{kind}");
+    // E[1/√X] = 2 だが E[1/X] = ∞: 値は出すが、標本からの値に ± は付けない
+    let s = Sheet::new(&["X∼U(0,1)", "@mean(1/sqrt(X))"]).scene(1);
+    assert!(s.kind.starts_with("値 2（") && s.notes.iter().any(|n| n.contains("± は出せません")), "{} {:?}", s.kind, s.notes);
 }

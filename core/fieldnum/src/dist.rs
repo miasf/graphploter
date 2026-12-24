@@ -1,4 +1,5 @@
-//! 分布（文書 25 の FV1）: [`crate::rng`] の一様な数から、正規・一様・指数・ガンマ・ベータ・二項・ポアソンの値を作る。
+//! 分布（文書 25 の FV1・文書 36 の RG1）: [`crate::rng`] の一様な数から、正規・一様・指数・ガンマ・ベータ・二項・ポアソンと、
+//! 負の二項（幾何）・超幾何・t・F・コーシー・対数正規・ワイブルの値を作る。
 //! 自分の密度は [`Density`]（累積の表を作って逆に引く）。
 //!
 //! 棄却法は `draw` を増やして引き直す（番号で引けることを保つ）。母数の範囲は [`Dist::check`] が調べる（範囲の外なら [`Dist::sample`] は `NaN`）
@@ -18,6 +19,20 @@ pub enum Dist {
     Beta { a: f64, b: f64 },
     Binomial { n: f64, p: f64 },
     Poisson { rate: f64 },
+    /// $r$ 回目の成功までの試行の回数（$k \ge r$。$r = 1$ が幾何分布）
+    NegBinomial { r: f64, p: f64 },
+    /// `total` 個のうち `marked` 個が当たりの袋から `drawn` 個を引いたときの、当たりの数（戻さない）
+    Hypergeometric { total: f64, marked: f64, drawn: f64 },
+    /// 自由度
+    StudentT { nu: f64 },
+    /// 自由度 2 つ
+    FRatio { d1: f64, d2: f64 },
+    /// 真ん中と、半分の高さになるまでの幅
+    Cauchy { at: f64, width: f64 },
+    /// 対数の平均と分散
+    LogNormal { mean: f64, var: f64 },
+    /// 形と尺度
+    Weibull { k: f64, lambda: f64 },
 }
 
 /// 乱数を引く場所（種・名前・番号・標本の番号）。`next` を呼ぶたびに次の一様な数
@@ -98,14 +113,33 @@ impl Dist {
                 ok((0.0..=1.0).contains(&p), format!("二項分布 Bin(n, p) の p は 0 から 1 の間にしてください（今は {p}）"))
             }
             Dist::Poisson { rate } => ok(rate.is_finite() && rate >= 0.0, format!("ポアソン分布 Poisson(λ) の λ は 0 以上にしてください（今は {rate}）")),
+            Dist::NegBinomial { r, p } => {
+                ok(r.is_finite() && r >= 1.0 && r.fract() == 0.0, format!("負の二項分布 NB(r, p) の r は 1 以上の整数にしてください（今は {r}）"))?;
+                ok(p > 0.0 && p <= 1.0, format!("成功の確率 p は、0 より大きく 1 以下にしてください（今は {p}）"))
+            }
+            Dist::Hypergeometric { total, marked, drawn } => {
+                let whole = |v: f64| v.is_finite() && v >= 0.0 && v.fract() == 0.0;
+                ok(
+                    whole(total) && whole(marked) && whole(drawn) && total >= 1.0 && marked <= total && drawn <= total,
+                    format!("超幾何分布 HG(N, K, n) は、全部の個数 N・当たりの個数 K・引く個数 n を 0 以上の整数で、K と n を N 以下にしてください（今は {total}・{marked}・{drawn}）"),
+                )
+            }
+            Dist::StudentT { nu } => ok(nu.is_finite() && nu > 0.0, format!("t 分布 t(ν) の自由度 ν は正の数にしてください（今は {nu}）")),
+            Dist::FRatio { d1, d2 } => ok(d1.is_finite() && d2.is_finite() && d1 > 0.0 && d2 > 0.0, format!("F 分布 F(d₁, d₂) の自由度は、どちらも正の数にしてください（今は {d1} と {d2}）")),
+            Dist::Cauchy { at, width } => ok(at.is_finite() && width.is_finite() && width > 0.0, format!("コーシー分布 Cauchy(x₀, γ) の幅 γ は正の数にしてください（今は {width}）")),
+            Dist::LogNormal { mean, var } => ok(mean.is_finite() && var.is_finite() && var > 0.0, format!("対数正規分布 LogNormal(μ, σ²) の σ² は正の数にしてください（今は {var}）")),
+            Dist::Weibull { k, lambda } => {
+                ok(k.is_finite() && lambda.is_finite() && k > 0.0 && lambda > 0.0, format!("ワイブル分布 Weibull(k, λ) の形 k と尺度 λ は正の数にしてください（今は {k} と {lambda}）"))
+            }
         }
     }
 
     /// 整数の値だけを取る分布か
     pub fn discrete(&self) -> bool {
-        matches!(self, Dist::Binomial { .. } | Dist::Poisson { .. })
+        matches!(self, Dist::Binomial { .. } | Dist::Poisson { .. } | Dist::NegBinomial { .. } | Dist::Hypergeometric { .. })
     }
 
+    /// 平均（正に無限大なら ∞、決まらない（コーシー分布など）なら NaN）
     pub fn mean(&self) -> f64 {
         match *self {
             Dist::Normal { mean, .. } => mean,
@@ -115,9 +149,17 @@ impl Dist {
             Dist::Beta { a, b } => a / (a + b),
             Dist::Binomial { n, p } => n * p,
             Dist::Poisson { rate } => rate,
+            Dist::NegBinomial { r, p } => r / p,
+            Dist::Hypergeometric { total, marked, drawn } => drawn * marked / total,
+            Dist::StudentT { nu } => if nu > 1.0 { 0.0 } else { f64::NAN },
+            Dist::FRatio { d2, .. } => if d2 > 2.0 { d2 / (d2 - 2.0) } else { f64::INFINITY },
+            Dist::Cauchy { .. } => f64::NAN,
+            Dist::LogNormal { mean, var } => (mean + 0.5 * var).exp(),
+            Dist::Weibull { k, lambda } => lambda * ln_gamma(1.0 + 1.0 / k).exp(),
         }
     }
 
+    /// 分散（無限大なら ∞、平均が決まらなければ NaN）
     pub fn var(&self) -> f64 {
         match *self {
             Dist::Normal { var, .. } => var,
@@ -127,6 +169,45 @@ impl Dist {
             Dist::Beta { a, b } => a * b / ((a + b) * (a + b) * (a + b + 1.0)),
             Dist::Binomial { n, p } => n * p * (1.0 - p),
             Dist::Poisson { rate } => rate,
+            Dist::NegBinomial { r, p } => r * (1.0 - p) / (p * p),
+            Dist::Hypergeometric { total, .. } if total <= 1.0 => 0.0,
+            Dist::Hypergeometric { total, marked, drawn } => drawn * (marked / total) * (1.0 - marked / total) * (total - drawn) / (total - 1.0),
+            Dist::StudentT { nu } => match nu {
+                nu if nu > 2.0 => nu / (nu - 2.0),
+                nu if nu > 1.0 => f64::INFINITY,
+                _ => f64::NAN,
+            },
+            Dist::FRatio { d1, d2 } => match d2 {
+                d2 if d2 > 4.0 => 2.0 * d2 * d2 * (d1 + d2 - 2.0) / (d1 * (d2 - 2.0) * (d2 - 2.0) * (d2 - 4.0)),
+                d2 if d2 > 2.0 => f64::INFINITY,
+                _ => f64::NAN,
+            },
+            Dist::Cauchy { .. } => f64::NAN,
+            Dist::LogNormal { mean, var } => var.exp_m1() * (2.0 * mean + var).exp(),
+            // Γ(1 + 2/k) − Γ(1 + 1/k)²
+            Dist::Weibull { k, lambda } => {
+                let (a, b) = (ln_gamma(1.0 + 2.0 / k), 2.0 * ln_gamma(1.0 + 1.0 / k));
+                lambda * lambda * b.exp() * (a - b).exp_m1()
+            }
+        }
+    }
+
+    /// 裾がべき（か、それに近い遅さ）で減るか（遠くまで見ないと、平均が有限か分からない）
+    pub fn heavy_tail(&self) -> bool {
+        matches!(self, Dist::StudentT { .. } | Dist::FRatio { .. } | Dist::Cauchy { .. })
+    }
+
+    /// 真ん中の目安と散らばりの目安（どちらもいつも有限。平均・標準偏差が決まらない分布では、中央値と四分位の幅ほどの値）
+    pub fn middle(&self) -> (f64, f64) {
+        let (mean, sd) = (self.mean(), self.var().sqrt());
+        if mean.is_finite() && sd.is_finite() {
+            return (mean, sd);
+        }
+        match *self {
+            Dist::Cauchy { at, width } => (at, width),
+            Dist::FRatio { .. } => (1.0, 1.0),
+            Dist::LogNormal { mean, .. } => (mean.exp(), mean.exp()),
+            _ => (0.0, 1.0),
         }
     }
 
@@ -164,6 +245,53 @@ impl Dist {
                 let part = if x == 0.0 { 0.0 } else { x * rate.ln() };
                 (part - rate - ln_gamma(x + 1.0)).exp()
             }
+            Dist::NegBinomial { r, p } => {
+                if x < r || x.fract() != 0.0 {
+                    return 0.0;
+                }
+                let miss = if x == r { 0.0 } else { (x - r) * (-p).ln_1p() };
+                (ln_gamma(x) - ln_gamma(r) - ln_gamma(x - r + 1.0) + r * p.ln() + miss).exp()
+            }
+            Dist::Hypergeometric { total, marked, drawn } => {
+                let (first, last) = self.whole_range();
+                if x < first || x > last || x.fract() != 0.0 {
+                    return 0.0;
+                }
+                let choose = |n: f64, k: f64| ln_gamma(n + 1.0) - ln_gamma(k + 1.0) - ln_gamma(n - k + 1.0);
+                (choose(marked, x) + choose(total - marked, drawn - x) - choose(total, drawn)).exp()
+            }
+            Dist::StudentT { nu } => (ln_gamma(0.5 * (nu + 1.0)) - ln_gamma(0.5 * nu) - 0.5 * (nu * PI).ln() - 0.5 * (nu + 1.0) * (x * x / nu).ln_1p()).exp(),
+            Dist::FRatio { d1, d2 } => match x {
+                x if x > 0.0 => {
+                    let (a, b) = (0.5 * d1, 0.5 * d2);
+                    let r = d1 * x / d2;
+                    (a * (d1 / d2).ln() + (a - 1.0) * x.ln() - (a + b) * r.ln_1p() + ln_gamma(a + b) - ln_gamma(a) - ln_gamma(b)).exp()
+                }
+                x if x < 0.0 || d1 > 2.0 => 0.0,
+                _ if d1 == 2.0 => 1.0,
+                _ => f64::INFINITY,
+            },
+            Dist::Cauchy { at, width } => {
+                let z = (x - at) / width;
+                1.0 / (PI * width * (1.0 + z * z))
+            }
+            Dist::LogNormal { mean, var } => if x > 0.0 { (-(x.ln() - mean).powi(2) / (2.0 * var)).exp() / (x * (TAU * var).sqrt()) } else { 0.0 },
+            Dist::Weibull { k, lambda } => match x / lambda {
+                z if z > 0.0 => k / lambda * ((k - 1.0) * z.ln() - z.powf(k)).exp(),
+                z if z < 0.0 || k > 1.0 => 0.0,
+                _ if k == 1.0 => 1.0 / lambda,
+                _ => f64::INFINITY,
+            },
+        }
+    }
+
+    /// 整数の値の分布の、いちばん小さい値と大きい値
+    pub fn whole_range(&self) -> (f64, f64) {
+        match *self {
+            Dist::Binomial { n, .. } => (0.0, n),
+            Dist::NegBinomial { r, .. } => (r, f64::INFINITY),
+            Dist::Hypergeometric { total, marked, drawn } => ((drawn - (total - marked)).max(0.0), drawn.min(marked)),
+            _ => (0.0, f64::INFINITY),
         }
     }
 
@@ -182,35 +310,57 @@ impl Dist {
                 let (g, h) = (d.ln_gamma_value(a), d.ln_gamma_value(b));
                 1.0 / (1.0 + (h - g).exp())
             }
-            Dist::Binomial { .. } | Dist::Poisson { .. } => self.whole(d),
+            // 初めて成功するまで: P(X > k) = (1 − p)^k の逆
+            Dist::NegBinomial { r: 1.0, p } => if p == 1.0 { 1.0 } else { (d.next().ln() / (-p).ln_1p()).ceil().max(1.0) },
+            Dist::Binomial { .. } | Dist::Poisson { .. } | Dist::NegBinomial { .. } | Dist::Hypergeometric { .. } => self.whole(d),
+            // Z/√(V/ν)（V は自由度 ν のカイ二乗）
+            Dist::StudentT { nu } => d.normal() * (-0.5 * (d.ln_gamma_value(0.5 * nu) - (0.5 * nu).ln())).exp(),
+            Dist::FRatio { d1, d2 } => {
+                let (g, h) = (d.ln_gamma_value(0.5 * d1) - d1.ln(), d.ln_gamma_value(0.5 * d2) - d2.ln());
+                (g - h).exp()
+            }
+            Dist::Cauchy { at, width } => at + width * (PI * (d.next() - 0.5)).tan(),
+            Dist::LogNormal { mean, var } => (mean + var.sqrt() * d.normal()).exp(),
+            Dist::Weibull { k, lambda } => lambda * (-d.next().ln()).powf(1.0 / k),
         }
     }
 
     /// 整数の値の標本: いちばん出やすい値から外側へ、確率を足していって、一様な数を超えた所の値（歩数は標準偏差ほど）
     fn whole(&self, d: &mut Draws) -> f64 {
-        let (sd, last) = (self.var().sqrt(), if let Dist::Binomial { n, .. } = *self { n } else { f64::INFINITY });
+        let (sd, (first, last)) = (self.var().sqrt(), self.whole_range());
         if sd == 0.0 {
             return self.mean();
         }
         // 標準偏差が 1 万を超えたら、ゆがみまで直した正規分布を丸める（累積の誤差は 1/σ² = 10⁻⁸ ほどで、標本では見分けられない）
         if sd > 1e4 {
+            // 負の二項は形 r が小さいと正規分布に近づかない: 失敗の回数は、平均がガンマ分布の値のポアソン分布
+            if let Dist::NegBinomial { r, p } = *self {
+                let rate = (1.0 - p) / p * d.ln_gamma_value(r).exp();
+                return r + Dist::Poisson { rate }.sample(d);
+            }
             let z = d.normal();
-            let skew = if let Dist::Binomial { p, .. } = *self { (1.0 - 2.0 * p) / sd } else { 1.0 / sd };
-            return (self.mean() + sd * (z + skew * (z * z - 1.0) / 6.0)).round().clamp(0.0, last);
+            let skew = match *self {
+                Dist::Binomial { p, .. } => (1.0 - 2.0 * p) / sd,
+                Dist::Hypergeometric { total, marked, drawn } => (1.0 - 2.0 * marked / total) * (1.0 - 2.0 * drawn / total) / sd,
+                _ => 1.0 / sd,
+            };
+            return (self.mean() + sd * (z + skew * (z * z - 1.0) / 6.0)).round().clamp(first, last);
         }
         // 隣の値の確率との比 P(k + 1)/P(k)
         let ratio = |k: f64| match *self {
             Dist::Binomial { n, p } => (n - k) / (k + 1.0) * p / (1.0 - p),
             Dist::Poisson { rate } => rate / (k + 1.0),
+            Dist::NegBinomial { r, p } => k / (k + 1.0 - r) * (1.0 - p),
+            Dist::Hypergeometric { total, marked, drawn } => (marked - k) / (k + 1.0) * (drawn - k) / (total - marked - drawn + k + 1.0),
             _ => 0.0,
         };
-        let mode = self.mean().floor().min(last);
+        let mode = self.mean().floor().clamp(first, last);
         let top = self.pdf(mode);
         let mut rest = d.next() - top;
         let (mut lo, mut hi, mut below, mut above) = (mode, mode, top, top);
         while rest > 0.0 {
             above = if hi < last { above * ratio(hi) } else { 0.0 };
-            below = if lo > 0.0 { below / ratio(lo - 1.0) } else { 0.0 };
+            below = if lo > first { below / ratio(lo - 1.0) } else { 0.0 };
             if above == 0.0 && below == 0.0 {
                 // 足し算の丸めで 1 に届かなかった
                 return mode;
@@ -533,6 +683,85 @@ mod tests {
                 let (p, share) = (d.pdf(k as f64), v.iter().filter(|x| **x == k as f64).count() as f64 / n as f64);
                 assert!((share - p).abs() < 4.5 * (p * (1.0 - p) / n as f64).sqrt() + 1e-12, "{d:?} {k}: {share} と {p}");
             }
+        }
+    }
+
+    /// 文書 36 の RG1 で足した分布: 平均・分散（手で計算した値）と、標本の平均・分散が合う
+    #[test]
+    fn more_distributions() {
+        let mean_only = f64::INFINITY;
+        let cases = [
+            // 幾何（k ≥ 1）: 平均 1/p = 10/3、分散 (1 − p)/p² = 70/9
+            (Dist::NegBinomial { r: 1.0, p: 0.3 }, 10.0 / 3.0, 70.0 / 9.0),
+            (Dist::NegBinomial { r: 1.0, p: 1.0 }, 1.0, 0.0),
+            // 3 回当たるまで: 3 倍
+            (Dist::NegBinomial { r: 3.0, p: 0.3 }, 10.0, 70.0 / 3.0),
+            // 50 個のうち当たり 5 個から 10 個: 平均 1、分散 10·0.1·0.9·40/49
+            (Dist::Hypergeometric { total: 50.0, marked: 5.0, drawn: 10.0 }, 1.0, 36.0 / 49.0),
+            // 当たりが必ず入る: 10 個のうち 8 個、5 個引くと 3〜5 個。平均 4、分散 5·0.8·0.2·5/9
+            (Dist::Hypergeometric { total: 10.0, marked: 8.0, drawn: 5.0 }, 4.0, 4.0 / 9.0),
+            (Dist::StudentT { nu: 10.0 }, 0.0, 1.25),
+            (Dist::StudentT { nu: 2.0 }, 0.0, mean_only),
+            // F(4, 12): 平均 12/10、分散 2·144·14/(4·100·8)
+            (Dist::FRatio { d1: 4.0, d2: 12.0 }, 1.2, 1.26),
+            // 対数正規: e^(1/8)、(e^(1/4) − 1)e^(1/4)
+            (Dist::LogNormal { mean: 0.0, var: 0.25 }, 0.125f64.exp(), (0.25f64.exp() - 1.0) * 0.25f64.exp()),
+            // ワイブル（形 2、尺度 3）: 3·√π/2、9(1 − π/4)。形 1 は指数分布
+            (Dist::Weibull { k: 2.0, lambda: 3.0 }, 1.5 * PI.sqrt(), 9.0 * (1.0 - PI / 4.0)),
+            (Dist::Weibull { k: 1.0, lambda: 2.0 }, 2.0, 4.0),
+        ];
+        let n = 40_000u64;
+        for (d, mean, var) in cases {
+            assert!(d.check().is_ok());
+            assert!((d.mean() - mean).abs() < 1e-12 * (1.0 + mean.abs()), "{d:?}: {}", d.mean());
+            assert!(d.var() == var || (d.var() - var).abs() < 1e-12 * (1.0 + var.abs()), "{d:?}: {}", d.var());
+            let v: Vec<f64> = (0..n).map(|s| d.sample(&mut Draws::new(3, 5, 0, s))).collect();
+            let m = v.iter().sum::<f64>() / n as f64;
+            if var.is_finite() {
+                assert!((m - mean).abs() <= 4.5 * (var / n as f64).sqrt(), "{d:?}: 標本の平均 {m}");
+                let s2 = v.iter().map(|x| (x - m) * (x - m)).sum::<f64>() / n as f64;
+                assert!((s2 - var).abs() <= 0.1 * var, "{d:?}: 標本の分散 {s2}");
+            }
+            // 密度の合計は 1、累積は標本の割合に合う
+            if d.discrete() {
+                let (a, b) = d.whole_range();
+                let total: f64 = (0..=(b.min(2000.0) - a) as i64).map(|k| d.pdf(a + k as f64)).sum();
+                assert!((total - 1.0).abs() < 1e-12 && v.iter().all(|x| d.pdf(*x) > 0.0), "{d:?}: {total}");
+            }
+        }
+        // 平均が決まらない分布と、無限大の分布
+        assert!(Dist::Cauchy { at: 1.0, width: 2.0 }.mean().is_nan() && Dist::StudentT { nu: 1.0 }.mean().is_nan());
+        assert_eq!((Dist::FRatio { d1: 3.0, d2: 2.0 }.mean(), Dist::FRatio { d1: 3.0, d2: 4.0 }.var()), (f64::INFINITY, f64::INFINITY));
+        assert_eq!(Dist::Cauchy { at: 1.0, width: 2.0 }.middle(), (1.0, 2.0));
+        // コーシー: 半分が x₀ ± γ の中。t(1) はコーシー(0, 1)
+        let half = (0..n).filter(|&s| (Dist::Cauchy { at: 1.0, width: 2.0 }.sample(&mut Draws::new(1, 1, 0, s)) - 1.0).abs() < 2.0).count();
+        assert!((half as f64 / n as f64 - 0.5).abs() < 0.0125, "{half}");
+        for x in [-3.0, 0.0, 0.7] {
+            assert!((Dist::StudentT { nu: 1.0 }.pdf(x) - Dist::Cauchy { at: 0.0, width: 1.0 }.pdf(x)).abs() < 1e-14);
+        }
+        // F(2, 4) の密度は 1/(1 + x/2)³、t(2) は (2 + x²)^(−3/2)
+        assert!((Dist::FRatio { d1: 2.0, d2: 4.0 }.pdf(2.0) - 0.125).abs() < 1e-14 && (Dist::StudentT { nu: 2.0 }.pdf(1.0) - 3f64.powf(-1.5)).abs() < 1e-14);
+        // 標準偏差が 1 万を超える負の二項: 平均 r/p
+        let d = Dist::NegBinomial { r: 2.0, p: 1e-5 };
+        let m = (0..n).map(|s| d.sample(&mut Draws::new(2, 1, 0, s))).sum::<f64>() / n as f64;
+        assert!((m / 2e5 - 1.0).abs() < 0.02, "{m}");
+    }
+
+    #[test]
+    fn wrong_parameters_of_more_distributions() {
+        for d in [
+            Dist::NegBinomial { r: 0.0, p: 0.5 },
+            Dist::NegBinomial { r: 1.5, p: 0.5 },
+            Dist::NegBinomial { r: 1.0, p: 0.0 },
+            Dist::Hypergeometric { total: 10.0, marked: 11.0, drawn: 1.0 },
+            Dist::Hypergeometric { total: 10.0, marked: 1.0, drawn: 2.5 },
+            Dist::StudentT { nu: 0.0 },
+            Dist::FRatio { d1: 1.0, d2: -1.0 },
+            Dist::Cauchy { at: 0.0, width: 0.0 },
+            Dist::LogNormal { mean: 0.0, var: 0.0 },
+            Dist::Weibull { k: 0.0, lambda: 1.0 },
+        ] {
+            assert!(d.check().is_err() && d.sample(&mut Draws::new(1, 1, 1, 1)).is_nan(), "{d:?}");
         }
     }
 

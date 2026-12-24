@@ -160,15 +160,31 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '乱数', feature: 'random', label: 'X∼Exp', insert: 'X\\sim\\operatorname{Exp}\\left(1\\right)', ja: '指数分布（長押しで二項・ポアソン・ベータ・ガンマ分布）',
+    group: '乱数', feature: 'random', label: 'X∼Exp', insert: 'X\\sim\\operatorname{Exp}\\left(1\\right)', ja: '指数分布（長押しで二項・ポアソン・幾何・t・χ²・F・コーシーなど、ほかの分布）',
     variants: [
+      { label: 'Ber(p)', insert: 'X\\sim\\operatorname{Ber}\\left(#?\\right)', ja: 'ベルヌーイ分布: 確率 p で 1、ほかは 0' },
+      { label: 'Geom(p)', insert: 'X\\sim\\operatorname{Geom}\\left(#?\\right)', ja: '幾何分布: 確率 p のくじに初めて当たるまでに引く回数（1 以上）' },
+      { label: 'NB(r,p)', insert: 'X\\sim\\operatorname{NB}\\left(#?,#?\\right)', ja: '負の二項分布: 確率 p のくじに r 回当たるまでに引く回数' },
+      { label: 'HG(N,K,n)', insert: 'X\\sim\\operatorname{HG}\\left(#?,#?,#?\\right)', ja: '超幾何分布: N 個のうち K 個が当たりの袋から、戻さずに n 個引いたときの当たりの数' },
+      { label: 't(ν)', insert: 'X\\sim t\\left(#?\\right)', ja: 't 分布（自由度 ν）' },
+      { label: 'χ²(ν)', insert: 'X\\sim\\chi^2\\left(#?\\right)', ja: 'カイ二乗分布（自由度 ν）' },
+      { label: 'F(d₁,d₂)', insert: 'X\\sim F\\left(#?,#?\\right)', ja: 'F 分布（自由度 2 つ）' },
+      { label: 'Cauchy(x₀,γ)', insert: 'X\\sim\\operatorname{Cauchy}\\left(0,1\\right)', ja: 'コーシー分布（真ん中と幅。平均が無い）' },
+      { label: 'LogNormal(μ,σ²)', insert: 'X\\sim\\operatorname{LogNormal}\\left(0,1\\right)', ja: '対数正規分布: ln X が正規分布 N(μ, σ²)' },
+      { label: 'Weibull(k,λ)', insert: 'X\\sim\\operatorname{Weibull}\\left(#?,#?\\right)', ja: 'ワイブル分布（形と尺度）' },
       { label: 'Bin(n,p)', insert: 'X\\sim\\operatorname{Bin}\\left(#?,#?\\right)', ja: '二項分布: 確率 p で当たるくじを n 回引いた当たりの数' },
       { label: 'Poisson(λ)', insert: 'X\\sim\\operatorname{Poisson}\\left(#?\\right)', ja: 'ポアソン分布: 平均 λ 回起きることの回数' },
       { label: 'Beta(a,b)', insert: 'X\\sim\\operatorname{Beta}\\left(#?,#?\\right)', ja: 'ベータ分布（0 から 1 の値）' },
       { label: 'Gamma(k,θ)', insert: 'X\\sim\\operatorname{Gamma}\\left(#?,#?\\right)', ja: 'ガンマ分布（平均 kθ）' },
     ],
   },
-  { group: '乱数', feature: 'random', label: 'Xₖ∼', insert: 'X_k\\sim N\\left(0,1\\right)', ja: '番号ごとに独立な乱数 X₁, X₂, …' },
+  {
+    group: '乱数', feature: 'random', label: 'Xₖ∼', insert: 'X_k\\sim N\\left(0,1\\right)', ja: '番号ごとに独立な乱数 X₁, X₂, …（長押しで、時刻とともに揺れて進む確率微分方程式）',
+    variants: [
+      { label: 'dXₜ=…dWₜ', insert: 'dX_t=-X_t\\,dt+0.5\\,dW_t', ja: '確率微分方程式: 揺れながら進む道（初めの値 X_0 = 1 の行と一緒に。W_t はブラウン運動）' },
+      { label: 'dSₜ=Sₜ(…)', insert: 'dS_t=0.1S_t\\,dt+0.2S_t\\,dW_t', ja: '割合で揺れる値段の動き（幾何ブラウン運動。初めの値 S_0 = 1 の行と一緒に）' },
+    ],
+  },
   {
     group: '乱数', feature: 'random', label: 'P(X≤a)', insert: 'P\\left(X\\le #?\\right)', ja: '確率（標本の割合）（長押しで条件つき確率）',
     variants: [
@@ -176,8 +192,14 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '乱数', feature: 'random', label: '𝔼[X]', insert: '\\mathbb{E}\\left[X\\right]', ja: '平均（長押しで分散 𝕍[X]）',
+    group: '乱数', feature: 'random', label: '𝔼[X]', insert: '\\mathbb{E}\\left[X\\right]', ja: '平均（長押しで条件つきの平均・分散・共分散・相関）',
     variants: [
+      { label: 'E[X | X>a]', insert: 'E\\left[X\\mid X>#?\\right]', ja: '条件つきの平均: 条件に合うときだけの平均' },
+      { label: 'E[X | Y]', insert: 'E\\left[X\\mid Y\\right]', ja: 'Y の値ごとの X の平均（Y が続いた値なら、散布図の上の曲線）' },
+      { label: 'Var(X)', insert: '\\operatorname{Var}\\left(X\\right)', ja: '分散（V(X)・𝕍[X] とも書ける）' },
+      { label: 'σ(X)', insert: '\\sigma\\left(X\\right)', ja: '標準偏差（分散の平方根）' },
+      { label: 'Cov(X,Y)', insert: '\\operatorname{Cov}\\left(X,Y\\right)', ja: '共分散 E[(X − E[X])(Y − E[Y])]' },
+      { label: 'ρ(X,Y)', insert: '\\rho\\left(X,Y\\right)', ja: '相関係数（−1 から 1。Corr(X, Y) とも書ける）' },
       { label: '𝕍[X]', insert: '\\mathbb{V}\\left[X\\right]', ja: '分散' },
       { label: 'std', insert: '\\operatorname{std}\\left(X\\right)', ja: '標準偏差' },
     ],
@@ -999,8 +1021,9 @@ function isAlgebraText(text: string): boolean {
   return parts.length > 2 && /^(?:[⦃[(ℝℤℕℚ]|\{(?:cal_O|scr_O|cal_P|Up)\}|[A-Z](?:_\d+)?$)/.test(set) && /^(?:[∧∨∩∪△⊓⊔⋆⊗+*]|\{?(?:min|max|gcd|lcm|luk)\}?|[A-Z](?:_\d+)?|.*↦.*)$/s.test(op)
 }
 
-/** 分布の名前と引数の数（core/src/views/random.rs の DISTRIBUTIONS と同じ） */
-const DISTRIBUTION = /^\{?(?:N|U|Exp|Bin|Poisson|Beta|Gamma)\}?\s*\(.*\)$/
+/** 分布の書き方（core/src/views/random/laws.rs の TABLE と同じ名前。χ² は `{chi} ^(2)(5)`・`{chi}_5^(2)`、t と F は添字も） */
+const DISTRIBUTION =
+  /^(?:\{?(?:N|U|Exp|Bin|Poisson|Po|Beta|Gamma|Ber|Bernoulli|Bern|Geom|Geo|Ge|Geometric|NB|NegBin|NegativeBinomial|HG|Hyp|HGeom|Hypergeom|Hypergeometric|t|F|Cauchy|LogNormal|Lognormal|LN|Weibull)\}?\s*\(.*\)|\{?(?:t|F)_(?:\w+\}?|\(.*\))|\{chi.*\^\(2\)(?:\(.*\))?|U?⦃.*⦄)$/
 
 /**
  * 計算エンジンの文から、機能が引き受ける行（core/src/views/mod.rs の CLAIMS）の代表の名前。今までの定義の形（f(x) = …・a_n = …・S = {…}）は
@@ -1021,6 +1044,9 @@ export function viewDefinitionName(source: string): string | null {
     const names = left.split(/,(?![^()]*\))/).map((s) => s.trim())
     return names.every((n) => /^(?:[A-Za-z]|theta|phi|rho|sigma|tau|mu|nu|psi|\{\w+\})(?:_(?:\d+|\([^()]*\)))?$/.test(n)) ? plainName(names[0]) : null
   }
+  // 確率微分方程式 dX_t = a dt + b dW_t（core/src/views/sde.rs）の代表は X
+  const flow = /^d\s*([A-Za-z]|theta|phi|rho|sigma|tau|mu|nu|psi|\{\w+\})_\(t\)\s*=.*d/.exec(text)
+  if (flow) return plainName(flow[1])
   // 代数（文書 32 の BA2。core/src/algebra.rs の declare）: 演算の行 x∧_(D)y=…・¬_(D)x=…・x⋆y=… は D∧・D¬・⋆、組の行 K=(…)・演算表の行は K
   const operands = '(?:[A-Za-z]\\w*|\\([A-Za-z]\\w*(?:,[A-Za-z]\\w*)*\\))'
   const operation = new RegExp(`^(?:${operands})?\\s*([∧∨¬⇒⊓⊔⋆⊗])(?:_\\((\\w+)\\))?\\s*${operands}\\s*=`).exec(text)

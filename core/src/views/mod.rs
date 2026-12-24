@@ -94,6 +94,7 @@ pub mod random;
 pub(crate) mod recursion;
 pub mod riemann;
 pub mod samples;
+pub mod sde;
 pub(crate) mod set_of_sets;
 pub(crate) mod set_size;
 pub(crate) use set_of_sets::exact_points as relation_points;
@@ -212,6 +213,8 @@ const SHARED: &[&str] = &["orbit"];
 pub const SHAPES: &[(&str, ViewFn)] = &[
     // 性質だけで決めた写像の行 `@axiom(番号)`（文書 35 の DT3。`axioms::open` が作る。無ければすぐ帰る）
     ("axioms", axioms::row),
+    // 両辺が乱数の平均・分散の値の等式 Var(X) = E[X²] − E[X]²（文書 36 の RG1）。関数の定義の形なので先に
+    ("random", random::equality),
     // 引数に関数・集合などを取る定義の行（文書 29）。描く図形が無いので、ほかの機能に渡さない
     ("general", general::row),
     // 微分形式・未定乗数の条件・偏微分の文（文書 36 の RG2）
@@ -267,6 +270,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("table", table::lattice_row),
     ("family", family::row),
     ("grid", grid::row),
+    // 確率微分方程式と、その過程だけの式（文書 36 の RG1）
+    ("sde", sde::row),
     ("evolve", evolve::row),
     ("states", states::row),
     // 分割の幅が 0 に近づく極限（文書 28 の RL6）。任意の代表点でも、極限の行として先に見る
@@ -312,6 +317,8 @@ pub const CLAIMS: &[(&str, ClaimFn)] = &[
     ("elimination", elimination::claim),
     ("quotient", quotient::claim),
     ("lines", lines::claim),
+    // 乱数から作った量 Y = X_1² が見るので、乱数より先に
+    ("sde", sde::claim),
     ("random", random::claim),
     ("evolve", evolve::claim),
     ("states", states::claim),
@@ -387,6 +394,11 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
 /// 記号で書く命令（文書 28）。`\operatorname` の名前ではなく、`latex.ts` か解析器（`parser/notation.rs`）が作る。引数の形は
 /// docs/plan-integration-theory.md の記録「RL0」の表。変数を束縛するもの（[`BINDERS`]）の引数は [変数, 頭の引数…, 中身]
 pub(crate) const SIGNS: &[(&str, CallFn)] = &[
+    // 共分散・相関係数・値ごとの条件つきの平均と分散（文書 36 の RG1。`random/words.rs` が書き直す）
+    ("cov", random::cov),
+    ("corr", random::corr),
+    ("meangiven", random::given_mean),
+    ("vargiven", random::given_var),
     // 分割
     ("nodes", partition::nodes),
     ("nodewidth", partition::nodewidth),
@@ -1072,7 +1084,7 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
     }
     let defs = crate::expand::current_defs();
     // 引き受けた行（定義に自分の行が入っていない頼みでは、ここで調べる）
-    let own = defs.views.iter().find(|c| c.line == text).cloned().or_else(|| {
+    let own = defs.views.iter().find(|c| c.line.trim() == text).cloned().or_else(|| {
         let known = Known { claims: &defs.views, params, lines: &defs.views.lines() };
         claimed_by(text, &known).filter(|c| !c.names.iter().any(|n| defs.views.get(n).is_some()) && !choice::decided(c, &defs))
     });

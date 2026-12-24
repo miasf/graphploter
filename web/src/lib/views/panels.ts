@@ -66,6 +66,7 @@ import WaveformSettings from './WaveformSettings.svelte'
 import ModalSettings from './ModalSettings.svelte'
 import EdgeBitsSettings from './EdgeBitsSettings.svelte'
 import OrbitSettings from './OrbitSettings.svelte'
+import SdeSettings from './SdeSettings.svelte'
 
 /** ⚙ の値（item.view）。計算エンジンには「鍵=値」の行で送る（core/src/views/mod.rs の `Row::settings`） */
 export type ViewValue = number | string | boolean
@@ -104,6 +105,7 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'construct', settings: ConstructSettings },
   { feature: 'supremum', settings: SupremumSettings },
   { feature: 'random', settings: RandomSettings },
+  { feature: 'sde', settings: SdeSettings },
   { feature: 'data', settings: DataSettings },
   { feature: 'evolve', settings: EvolveSettings },
   { feature: 'steps', settings: StepsSettings },

@@ -1064,7 +1064,7 @@ function rawTokenize(src: string): Token[] {
  * 有限集合の直積の × の後、像・逆像の角括弧のすぐ後（f[\{1, 2\}]・f^{-1}[\{1\}]。要素 1 つでも集合。文書 13 の RL4）、包含の記号 ⊂・⊆ などの後（文書 21 の RD14）
  * （変換した後の文字列の終わり）
  */
-const FINITE_SET_PLACE = /(?:[∈∉∖∪∩△⊂⊆⊊⊃⊇⊋⊄⊈⊅⊉]|⦄\s*×|[A-Za-z]\s*(?:\^\(-1\)\s*)?\[)$/
+const FINITE_SET_PLACE = /(?:[∈∉∖∪∩△⊂⊆⊊⊃⊇⊋⊄⊈⊅⊉]|⦄\s*×|∼\s*U|[A-Za-z]\s*(?:\^\(-1\)\s*)?\[)$/
 
 /** 新しく打った行か（波括弧の並びをいつも集合と読む。文書 26 の D2。[`latexToSetText`] だけが立てる） */
 let bracesAreSets = false
@@ -2088,6 +2088,21 @@ class Converter {
     return true
   }
 
+  /**
+   * 縦棒 1 本で書いた条件 `E[X|X>0]`・`P(X>0|Y>0)`・`\operatorname{Var}(X|Y)` の縦棒を、`\mid` と同じに読む（位置 k から括弧。文書 36 の RG1）。
+   * 絶対値は縦棒が 2 本なので、いちばん外に 1 本だけのときに限る
+   */
+  private conditionBar(k: number): void {
+    const open = this.skipSpaces(k)
+    const span = bracketSpan(this.toks, open)
+    if (!span) return
+    const bar = (t: Token) => t === '|' || t === '\\vert'
+    const sides = splitTop(span.inner, bar)
+    if (sides.length !== 2 || sides.some((s) => s.every((t) => SPACES.has(t)))) return
+    const start = open + (this.toks[open] === '\\left' ? 2 : 1)
+    this.toks[start + sides[0].length] = '\\mid'
+  }
+
   // ---- 分割と測度（文書 28 の RL0）。どの文にするかの表は docs/plan-integration-theory.md の記録「RL0」----
 
   /** 次の、空白でない字句の位置 */
@@ -2558,6 +2573,7 @@ class Converter {
     // 分割と測度（文書 28 の RL0）
     if (this.measureNotation(t)) return
     // 確率 P(X\le1)（括弧の中が乱数の条件のときだけ。P(x)・P(1,2) は今までどおり。文書 25 の FV0）
+    if (t === 'P' || t === 'E' || t === 'V') this.conditionBar(this.i)
     if (t === 'P' && this.probability(false)) return
     if (!t.startsWith('\\')) {
       this.out += t
@@ -2711,6 +2727,7 @@ class Converter {
     }
     // 確率 \Pr(X\le1)（文書 25 の FV0）
     if (name === 'Pr') {
+      this.conditionBar(this.i)
       if (this.probability(true)) return
       throw new LatexError('\\Pr の後には、\\Pr(X\\le1) のように条件を括弧に入れて書いてください')
     }
@@ -2942,6 +2959,7 @@ class Converter {
           return
         }
         // 平均 \mathbb{E}[X]・分散 \mathbb{V}[X]・確率 \mathbb{P}(X\le1)（文書 25 の FV0）
+        if (c === 'P' || c === 'E' || c === 'V') this.conditionBar(this.i)
         if (c === 'P' && this.probability(false)) return
         if (c === 'E' || c === 'V') {
           let k = this.i
@@ -3046,6 +3064,8 @@ class Converter {
           this.out += ` {vec_${s}} `
           return
         }
+        // 縦棒 1 本の条件 \operatorname{Var}(X|Y)（文書 36 の RG1）
+        if (s === 'Var') this.conditionBar(this.i)
         // 指示関数 \mathbf{1}_A(x)（文書 21 の RD3）
         if (name === 'mathbf' && s === '1' && this.peek() === '_') {
           this.indicatorName()

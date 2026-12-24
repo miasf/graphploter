@@ -2,7 +2,8 @@
 //!
 //! - 届く文: `X∼N(0,1)`・`X_(k)∼U(0,1)`・`X,Y∼ {Exp} (1)`・`X∼(1,2,3)`（有限集合 {1,2,3} も丸括弧で届く）・`X∼f`・
 //!   `M=((1)/(30)) @sum(k,1,30) X_(k)`・`y= @prob(@cases(1,Y>x;0))`（$P(Y > x)$。条件つき確率は引数 2 つ）・`@mean(X)`（$\mathbb{E}[X]$）。
-//!   `E[X]`・`V[X]` は文字のまま届く（リストを掛けた式と同じ文なので、括弧の中に乱数があって E が利用者の名前でないときだけ平均と読む。[`brackets`]）
+//!   `E[X]`・`V[X]` は文字のまま届く（リストを掛けた式と同じ文なので、括弧の中に乱数があって E が利用者の名前でないときだけ平均と読む。`E(X)`・`{Var} (X)`・
+//!   ` sigma (X)`・`{Cov} (X,Y)`・` rho (X,Y)`・条件つきの `E[X∣X>0]`・`E[X∣Y]` も。[`words`]）
 //! - `∼` は関係・漸近の記号でもある。分布と読むのは、左が名前（番号つき・カンマの並びも）で、右の全体が分布のときだけ（[`declared`]）
 //!
 //! # 芯: 乱数は 1 つの関数の値（[`Func::RandAt`]）
@@ -32,14 +33,20 @@ use crate::parser::{BinOp, Constant, Expr, Rel, Tok};
 use crate::scene::{Act, Action, Follow, Frames, Layer, MiniSeries, Part, Role, Scene, Series, Target, Track, BREAK, P3};
 use crate::timing;
 
-/// 分布の名前と引数の数（`∼` の右のときだけ。ほかの所の N・U・Beta は今までどおり）
-pub const DISTRIBUTIONS: &[(&str, usize)] = &[("N", 2), ("U", 2), ("Exp", 1), ("Bin", 2), ("Poisson", 1), ("Beta", 2), ("Gamma", 2)];
-
-/// 分布の書き方（誤りの文に出す）
-const HOW: &str = "∼ の右に書けるのは N(平均, 分散)・U(a, b)・Exp(λ)・Bin(n, p)・Poisson(λ)・Beta(a, b)・Gamma(k, θ)、有限集合 {1, 2, 3}、1 変数の関数（密度）の名前です";
+mod closed;
+mod expect;
+pub(super) mod laws;
+mod moments;
+mod words;
+use expect::How;
+use laws::HOW;
+pub(crate) use closed::{exact_form, exact_row};
+pub use moments::equality;
+pub(crate) use moments::{corr, cov, given_mean, given_var, mean, var};
+pub(super) use laws::dist;
 
 /// 標本の番号の変数（標本の全部のとき。利用者は書けない名前）
-const SAMPLE: &str = "#sample";
+pub(super) const SAMPLE: &str = "#sample";
 
 /// 分布の行の標本の数・$P$・$E$・$V$ の標本の数・曲線の点ごとに平均を取るときの標本の数（⚙ で変えられる。上限なし）
 pub(super) const DRAWN: f64 = 1_000.0;
@@ -50,7 +57,7 @@ pub(super) const PER_POINT: f64 = 2_000.0;
 // 番号で引く関数（計算する命令 Func::RandAt の中身）
 // ---------------------------------------------------------------------------
 
-/// 1 つ目の引数（種類）。0〜6 は [`DISTRIBUTIONS`] の番号
+/// 1 つ目の引数（種類）。0〜6 と 32〜 は名前のある分布（[`laws`]）
 pub(super) const FROM_TABLE: usize = 7;
 pub(super) const SHARE: usize = 8;
 const AVERAGE: usize = 9;
@@ -59,8 +66,8 @@ const WALK: usize = 10;
 
 /// 命令で番号を付けて引く表（式に入らないもの）
 pub(super) enum Table {
-    /// 自分の密度
-    Density(Density),
+    /// 自分の密度と、その式（割る前）
+    Density(Density, Own),
     /// 有限個の値（書いた順。等しい確率）と、小さい順に並べたもの
     Values(Vec<f64>, Vec<f64>),
     /// 標本を小さい順に並べたもの（$P(Y \le x)$ の曲線）
@@ -69,8 +76,16 @@ pub(super) enum Table {
     Average(Average),
     /// 漸化式の道すじ
     Walks(Walks),
+    /// 確率微分方程式の道（文書 36 の RG1）
+    Paths(super::sde::Paths),
     /// 点ごとの分位（乱数と座標の混ざった量。文書 30 の DF2）
     Levels(super::bands::Pointwise),
+}
+
+/// 自分の密度の式（変数は [`SAMPLE`]。合計で割る前）
+pub(super) struct Own {
+    body: Expr,
+    prog: Program,
 }
 
 /// 点ごとの平均: 標本の列（乱数だけの部分は先に計算しておく）と、列と座標の式
@@ -83,12 +98,26 @@ pub(super) struct Average {
     stepped: bool,
 }
 
-/// 平均・分散・割合の比（条件つき確率・条件つきの平均）
+/// 標本の列から出す量
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Statistic {
     Mean,
     Var,
+    /// 条件つき確率（列は「両方」と「条件」の 0・1）
     Ratio,
+    /// 条件つきの平均・分散（列は、条件の外で 0 にした量と、条件の 0・1）
+    Given,
+    GivenVar,
+    /// 2 つの量の共分散・相関係数
+    Cov,
+    Corr,
+}
+
+impl Statistic {
+    /// 条件で割るもの
+    fn conditional(self) -> bool {
+        matches!(self, Statistic::Ratio | Statistic::Given | Statistic::GivenVar)
+    }
 }
 
 /// 覚えておく表の数（古いものから忘れる。1 つの行が使う数よりずっと多い）
@@ -160,7 +189,7 @@ pub(crate) fn rand_at_real(v: &[f64; 7]) -> f64 {
             Some(Table::Sorted(s)) => share_below(s, v[2], v[3] != 0.0),
             // 書いた数（0.3 など）の丸めで、ちょうどの値を取りこぼさない
             Some(Table::Values(_, s)) => share_below(s, v[2] + snap(v[2]) * if v[3] != 0.0 { -1.0 } else { 1.0 }, v[3] != 0.0),
-            Some(Table::Density(d)) => d.cdf(v[2]),
+            Some(Table::Density(d, _)) => d.cdf(v[2]),
             _ => f64::NAN,
         },
         AVERAGE => match table(v[1] as u64).as_deref() {
@@ -170,6 +199,8 @@ pub(crate) fn rand_at_real(v: &[f64; 7]) -> f64 {
         super::steps::STAGE => super::steps::stage_at(v[1] as u64, &v[2..]),
         super::steps::INTEGRAL => super::steps::integral_at(v[1] as u64, &v[2..]),
         super::bands::POINT => super::bands::level_at(v[1] as u64, &v[2..]),
+        laws::SHARE_OF => laws::share_at(&v[1..]),
+        super::sde::PATH => super::sde::path_at(&v[1..]),
         super::spread::LEVEL | super::spread::SLOPE => super::spread::level_at(&v[1..], kind == super::spread::SLOPE),
         _ => {
             let (index, sample) = (v[5].round(), v[6]);
@@ -186,7 +217,7 @@ pub(crate) fn rand_at_real(v: &[f64; 7]) -> f64 {
             let mut draws = Draws::new(v[3] as u64, v[4] as u64, index as i64, sample as u64);
             if kind == FROM_TABLE {
                 return match table(v[1] as u64).as_deref() {
-                    Some(Table::Density(d)) => d.sample(&mut draws),
+                    Some(Table::Density(d, _)) => d.sample(&mut draws),
                     Some(Table::Values(s, _)) => s[((draws.next() * s.len() as f64) as usize).min(s.len() - 1)],
                     _ => f64::NAN,
                 };
@@ -199,19 +230,6 @@ pub(crate) fn rand_at_real(v: &[f64; 7]) -> f64 {
 /// 整数・有限個の値と比べるときに見逃す、丸めの幅
 fn snap(v: f64) -> f64 {
     1e-9 * v.abs().max(1.0)
-}
-
-/// 種類の番号と母数の分布
-pub(super) fn dist(kind: usize, a: f64, b: f64) -> Option<Dist> {
-    Some(match DISTRIBUTIONS.get(kind)?.0 {
-        "N" => Dist::Normal { mean: a, var: b },
-        "U" => Dist::Uniform { a, b },
-        "Exp" => Dist::Exp { rate: a },
-        "Bin" => Dist::Binomial { n: a, p: b },
-        "Poisson" => Dist::Poisson { rate: a },
-        "Beta" => Dist::Beta { a, b },
-        _ => Dist::Gamma { k: a, theta: b },
-    })
 }
 
 impl Average {
@@ -237,10 +255,21 @@ impl Average {
 fn statistic(what: Statistic, columns: &[Vec<f64>]) -> f64 {
     let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
     let m = mean(&columns[0]);
+    // 2 つの列の、平均からのずれの積の平均
+    let cross = |a: &[f64], b: &[f64]| {
+        let (p, q) = (mean(a), mean(b));
+        a.iter().zip(b).map(|(x, y)| (x - p) * (y - q)).sum::<f64>() / a.len() as f64
+    };
     match what {
         Statistic::Mean => m,
         Statistic::Var => columns[0].iter().map(|x| (x - m) * (x - m)).sum::<f64>() / columns[0].len() as f64,
-        Statistic::Ratio => m / mean(&columns[1]),
+        Statistic::Ratio | Statistic::Given => m / mean(&columns[1]),
+        Statistic::GivenVar => {
+            let (count, m) = (columns[1].iter().sum::<f64>(), m / mean(&columns[1]));
+            columns[0].iter().zip(&columns[1]).map(|(x, w)| w * (x - m) * (x - m)).sum::<f64>() / count
+        }
+        Statistic::Cov => cross(&columns[0], &columns[1]),
+        Statistic::Corr => cross(&columns[0], &columns[1]) / (cross(&columns[0], &columns[0]) * cross(&columns[1], &columns[1])).sqrt(),
     }
 }
 
@@ -399,7 +428,7 @@ pub(super) fn width_text(v: f64) -> String {
 /// 分布の書き方（引数はまだ文のまま）
 #[derive(Debug, Clone, PartialEq)]
 enum Spec {
-    /// [`DISTRIBUTIONS`] の番号と引数
+    /// 分布の種類（[`laws`]）と引数
     Named(usize, Vec<String>),
     /// 有限集合の要素
     Finite(Vec<String>),
@@ -449,23 +478,20 @@ fn left_names(left: &str) -> Option<(Vec<String>, Vec<String>)> {
     all.iter().all(|n| n.1 == index).then(|| (all.into_iter().map(|n| n.0).collect(), index))
 }
 
-/// 分布の名前の文（`N`・`{Exp}`・`{cal_N}`）
-fn distribution_name(text: &str) -> &str {
-    let n = text.trim().trim_start_matches('{').trim_end_matches('}');
-    n.strip_prefix("cal_").unwrap_or(n)
-}
-
 /// 乱数の宣言 `左 ∼ 分布` を読む（文字の並びだけを見る。密度の関数が本当にあるかは見ない）
 fn declared(line: &str) -> Option<Declared> {
     let (left, right) = sides(line)?;
     let (names, index) = left_names(left)?;
     let inside = |open: char, close: char| Some(split_args(right.strip_prefix(open)?.strip_suffix(close)?)?.into_iter().map(|a| a.text).collect::<Vec<_>>());
-    let spec = if let Some(items) = inside('(', ')').or_else(|| inside('⦃', '⦄')) {
+    // U{1, 2, 3}（どれも等しい確率）は、有限集合だけを書いたのと同じ
+    let many = right.strip_prefix('U').map(str::trim_start).and_then(|r| r.strip_prefix('(')?.strip_suffix(')')).and_then(split_args).filter(|v| v.len() > 2);
+    let even = right.strip_prefix('U').map(str::trim_start).and_then(|r| r.strip_prefix('⦃')?.strip_suffix('⦄')).and_then(split_args).or(many).map(|v| v.into_iter().map(|a| a.text).collect::<Vec<_>>());
+    let spec = if let Some(items) = inside('(', ')').or_else(|| inside('⦃', '⦄')).or(even) {
         (!items.is_empty() && items.iter().all(|i| !i.is_empty())).then_some(Spec::Finite(items))?
-    } else if let Some(open) = right.find('(') {
-        let kind = DISTRIBUTIONS.iter().position(|d| d.0 == distribution_name(&right[..open]))?;
-        let args: Vec<String> = split_args(right[open..].strip_prefix('(')?.strip_suffix(')')?)?.into_iter().map(|a| a.text).collect();
-        (args.len() == DISTRIBUTIONS[kind].1).then_some(Spec::Named(kind, args))?
+    } else if let Some((kind, args)) = laws::read(right) {
+        Spec::Named(kind, args)
+    } else if right.contains('(') {
+        return None;
     } else {
         // 密度の名前: 小文字かギリシャ文字の 1 つの名前（大文字どうし A ∼ B は関係のことが多い）
         let (f, sub) = named(right)?;
@@ -492,6 +518,8 @@ enum Held {
     Start(String),
     /// 乱数を使う関数・数列の定義（今までの道が読む。前の項を使う数列の項は、道すじの表から引く。[`walk_value`]）
     Passed,
+    /// 乱数を引数に取る定義 $\operatorname{Var}(X)=E[(X-E[X])^2]$: 引数の名前と、書き直した右辺の文
+    Rule(Vec<String>, String),
 }
 
 const LABEL: &str = "乱数";
@@ -502,50 +530,16 @@ fn held(c: &Claim) -> Option<&Held> {
 
 /// 名前（`X`・`X1`）を決めた乱数の行
 fn random_claim(claims: &super::Claims, name: &str) -> bool {
-    let of = |n: &str| claims.get(n).is_some_and(|c| held(c).is_some());
+    let of = |n: &str| claims.get(n).is_some_and(|c| held(c).is_some() || super::sde::is_process(c));
     of(name) || crate::expand::split_subscript(name).is_some_and(|(h, _)| of(h))
 }
 
 /// 文に、乱数の名前か確率・平均の記号があるか
 pub(super) fn mentions(text: &str, claims: &super::Claims) -> bool {
-    if ["@prob", "@mean", "@var"].iter().any(|n| text.contains(n)) {
+    if ["@prob", "@mean", "@var", "@cov", "@corr"].iter().any(|n| text.contains(n)) {
         return true;
     }
     !claims.is_empty() && crate::parser::tokenize(text).is_ok_and(|toks| toks.iter().any(|t| matches!(&t.tok, Tok::Var(v) if random_claim(claims, v))))
-}
-
-/// `E[…]`・`V[…]` を `@mean(…)`・`@var(…)` に書き直した文（E・V が利用者の名前でなく、括弧の中に乱数があるとき）。直す所が無ければ `None`
-fn brackets(text: &str, claims: &super::Claims, taken: &dyn Fn(&str) -> bool) -> Option<String> {
-    if claims.is_empty() || !text.contains('[') {
-        return None;
-    }
-    let chars: Vec<char> = text.chars().collect();
-    let mut out = String::new();
-    let (mut k, mut changed) = (0, false);
-    while k < chars.len() {
-        let op = match chars[k] {
-            'E' => "mean",
-            'V' => "var",
-            _ => "",
-        };
-        // 前が文字・添字の続き（`vec_E` など）なら、別の名前
-        let whole = k == 0 || !(chars[k - 1].is_alphanumeric() || matches!(chars[k - 1], '_' | '{' | '@'));
-        if !op.is_empty() && whole && chars.get(k + 1) == Some(&'[') && !taken(&chars[k].to_string()) {
-            if let Some(end) = super::matching(&chars, k + 1) {
-                let inner: String = chars[k + 2..end].iter().collect();
-                if mentions(&inner, claims) {
-                    // 中にも E[…] があるかもしれない（V[X − E[X]]）
-                    let inner = brackets(&inner, claims, taken).unwrap_or(inner);
-                    out.push_str(&format!(" @{op}({inner})"));
-                    (k, changed) = (end + 1, true);
-                    continue;
-                }
-            }
-        }
-        out.push(chars[k]);
-        k += 1;
-    }
-    changed.then_some(out)
 }
 
 /// 乱数の宣言・乱数から作った量の行を引き受けるか
@@ -574,11 +568,16 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
         return None;
     }
     let (left, right) = line.split_once('=')?;
-    if left.ends_with(['<', '>', '!', ':']) || !mentions(line, known.claims) {
+    if let Some((name, args, body)) = words::rule(line, known.params, known.claims, known.lines) {
+        let mut c = with(&[name], Held::Rule(args, body));
+        c.callable = true;
+        return Some(c);
+    }
+    if left.ends_with(['<', '>', '!', ':']) || !mentions(line, known.claims) || words::is_statement(line, known.claims) {
         return None;
     }
     let left = left.trim();
-    let taken = |n: &str| known.params.contains_key(n);
+    let taken = |n: &str| words::taken(n, line, known.params, known.claims, known.lines);
     // 引数・番号の付いた左辺 f(x) = …・a_(n) = …（と、初めの項 a_0 = …）は、今までの道が読む定義
     let base = left.split_once('(').map_or(left, |(b, _)| b.trim_end_matches('_'));
     let (name, _) = named(base)?;
@@ -586,14 +585,18 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
         return None;
     }
     let first = crate::expand::split_subscript(&name).is_some_and(|(_, d)| d == "0");
+    // 過程の初めの値 X_0 = 1（確率微分方程式。sde.rs）は、乱数を使わなければふつうのスライダー・数の定義
+    if first && !mentions(right, known.claims) && crate::expand::split_subscript(&name).is_some_and(|(s, _)| known.claims.get(s).is_some_and(super::sde::is_process)) {
+        return None;
+    }
     if left.contains('(') || first {
-        let start = if first { Held::Start(brackets(right, known.claims, &taken).unwrap_or_else(|| right.trim().into())) } else { Held::Passed };
+        let start = if first { Held::Start(words::rewritten(right, known.claims, &taken).unwrap_or_else(|| right.trim().into())) } else { Held::Passed };
         let mut c = with(&[name], start);
-        c.instead = Some(brackets(line, known.claims, &taken).unwrap_or_else(|| line.into()));
+        c.instead = Some(words::rewritten_row(line, known.claims, &taken).unwrap_or_else(|| line.into()));
         return Some(c);
     }
     // 作った量: 右辺に座標・媒介変数が無い 1 つの式
-    let right = brackets(right, known.claims, &taken).unwrap_or_else(|| right.trim().into());
+    let right = words::rewritten(right, known.claims, &taken).unwrap_or_else(|| right.trim().into());
     let e = crate::parser::parse(&right).ok()?;
     let mut vars = Vec::new();
     e.collect_vars(&mut vars);
@@ -670,6 +673,17 @@ pub(super) fn single_sample() -> Option<u64> {
     }
 }
 
+/// 今の読み方での標本の番号の式（標本 1 本なら数で、使ったと数える）
+pub(super) fn sample_expr() -> Expr {
+    match single_sample() {
+        None => Expr::Var(SAMPLE.into()),
+        Some(k) => {
+            SINGLE.set(SINGLE.get() + 1);
+            num(k as f64)
+        }
+    }
+}
+
 /// 標本の番号の変数か
 pub(super) fn is_sample(name: &str) -> bool {
     name == SAMPLE
@@ -687,7 +701,7 @@ pub(super) fn any_binder(e: &Expr) -> bool {
 
 /// `S0` が、乱数の数列 S の初めの項か
 fn starts_walk(name: &str) -> bool {
-    crate::expand::split_subscript(name).is_some_and(|(s, _)| random_sequence(s))
+    crate::expand::split_subscript(name).is_some_and(|(s, _)| random_sequence(s) || current_defs().views.get(s).is_some_and(super::sde::is_process))
 }
 
 /// 引き受けた名前の値
@@ -695,6 +709,14 @@ fn value(x: &mut Expander, claim: &Claim, of: &Use) -> Result<Option<Val>, Strin
     match held(claim) {
         Some(Held::Base(d)) => draw(x, claim.name(), d, of).map(Some),
         Some(Held::Passed) => walk_value(x, claim, of),
+        Some(Held::Rule(names, text)) => {
+            if of.args.len() != names.len() {
+                return Err(format!("{} の引数は {} 個です", of.name, names.len()));
+            }
+            // 引数は、計算する前の式のまま右辺に入れる（平均の中で、標本の全部を動く）
+            let e = crate::parser::parse_with(text, &crate::expand::names()).map_err(|e| e.to_string())?;
+            x.val(&e.substitute(&|v: &str| names.iter().position(|n| n == v).map(|k| of.args[k].clone()))).map(Some)
+        }
         Some(Held::Start(_)) if !starts_walk(claim.name()) => Ok(None),
         Some(Held::Made(text) | Held::Start(text)) => {
             if of.index.is_some() {
@@ -736,13 +758,7 @@ fn draw(x: &mut Expander, line: &str, d: &Declared, of: &Use) -> Result<Val, Str
             }
         }
     }
-    let sample = match WHICH.get() {
-        Which::All => Expr::Var(SAMPLE.into()),
-        Which::One(k) => {
-            SINGLE.set(SINGLE.get() + 1);
-            num(k.or_else(single_sample).unwrap_or(0) as f64)
-        }
-    };
+    let sample = sample_expr();
     let id = fieldnum::rng::name_id(name) as f64;
     // 番号 2 つは 1 つの整数に詰める（|j| < 2²⁵ なら重ならない）
     let at = match index.as_slice() {
@@ -759,7 +775,7 @@ fn draw(x: &mut Expander, line: &str, d: &Declared, of: &Use) -> Result<Val, Str
     Ok(Val::S(match &d.spec {
         Spec::Named(kind, args) => {
             let mut args = args.iter().map(|a| parameter(x, a, &d.index, &index)).collect::<Result<Vec<_>, _>>()?;
-            args.resize(2, num(0.0));
+            args.resize(args.len().max(2), num(0.0));
             let mut fixed = Vec::new();
             for a in args.iter_mut() {
                 if let Some(v) = constant(a, x.params) {
@@ -768,8 +784,12 @@ fn draw(x: &mut Expander, line: &str, d: &Declared, of: &Use) -> Result<Val, Str
                 }
             }
             // 母数が全部決まっていれば、範囲を確かめる（番号・乱数で変わる母数は、範囲の外の所が値なしになる）
-            if let [a, b] = fixed[..] {
-                dist(*kind, a, b).map_or(Ok(()), |d| d.check())?;
+            if fixed.len() == args.len() {
+                laws::check(*kind, &fixed)?;
+            }
+            let mut args = laws::packed(args);
+            if let Some(v) = args.get(1).and_then(|b| constant(b, x.params)) {
+                args[1] = num(v);
             }
             let b = args.pop().unwrap_or(num(0.0));
             node(*kind, args.pop().unwrap_or(num(0.0)), b)
@@ -818,8 +838,8 @@ fn parameter(x: &mut Expander, text: &str, names: &[String], index: &[Expr]) -> 
 
 /// 乱数の分布（$P_X$。測度の値にするため。文書 28 の 2.6）
 pub(super) enum Spread {
-    /// [`DISTRIBUTIONS`] の名前と母数（1 つの分布は、2 つ目が 0）
-    Named(&'static str, Expr, Expr),
+    /// 分布の種類（[`laws`]）と母数 2 つ（1 つの分布は 2 つ目が 0、超幾何分布は詰めたもの）
+    Named(usize, Expr, Expr),
     /// 等しい確率の点
     Values(Vec<Vec<Expr>>),
     /// 密度の関数の名前（全体が 1 とは限らない）
@@ -850,12 +870,13 @@ pub(super) fn law_of(x: &mut Expander, name: &str) -> Result<Option<Spread>, Str
             match &d.spec {
                 Spec::Named(kind, args) => {
                     let mut v = args.iter().map(|a| parameter(x, a, &d.index, &at)).collect::<Result<Vec<_>, _>>()?;
-                    v.resize(2, num(0.0));
-                    if let (Some(a), Some(b)) = (constant(&v[0], x.params), constant(&v[1], x.params)) {
-                        dist(*kind, a, b).map_or(Ok(()), |d| d.check())?;
+                    v.resize(v.len().max(2), num(0.0));
+                    if let Some(fixed) = v.iter().map(|e| constant(e, x.params)).collect::<Option<Vec<_>>>() {
+                        laws::check(*kind, &fixed)?;
                     }
+                    let mut v = laws::packed(v);
                     let b = v.pop().unwrap_or(num(0.0));
-                    Spread::Named(DISTRIBUTIONS[*kind].0, v.pop().unwrap_or(num(0.0)), b)
+                    Spread::Named(*kind, v.pop().unwrap_or(num(0.0)), b)
                 }
                 Spec::Finite(items) => {
                     let points = items.iter().map(|i| parameter(x, i, &d.index, &at).map(|e| if let Expr::Tuple(p) = e { p } else { vec![e] }));
@@ -898,7 +919,7 @@ fn density(x: &mut Expander, f: &str) -> Result<(u64, Expr), String> {
     let prog = compile(&body, x.params)?;
     let id = table_of(&print_of(&[&body], x.params), || {
         let made = Density::new(&|xs, ys| prog.eval_batch_real(&[xs], ys));
-        made.map(Table::Density).map_err(|e| match e {
+        made.map(|d| Table::Density(d, Own { body: body.clone(), prog })).map_err(|e| match e {
             DensityError::Negative(x) => format!("{f} は密度にできません: 値が負の所があります（x = {} の近く）。0 以上の関数にしてください", short(x)),
             DensityError::Infinite => format!("{f} は密度にできません: 全部を足した大きさ（−∞ から ∞ までの積分）が有限になりません。区間の外を 0 にしてください（例: {f}(x) に 1_[0, 1](x) を掛ける）"),
             DensityError::Zero => format!("{f} は密度にできません: どこでも 0 です（山の幅がとても狭いと見つけられません）"),
@@ -916,7 +937,8 @@ struct Estimate {
     what: Statistic,
     /// 標本の列（比のときは分子と分母）
     columns: Rc<Vec<Vec<f64>>>,
-    exact: Option<f64>,
+    /// 標本でなく求めた値と、求め方
+    exact: Option<(f64, How)>,
     /// 有限でないと分かっているもの（[`endless_moment`]）
     endless: Endless,
 }
@@ -970,84 +992,15 @@ pub(crate) fn prob(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     if let Some(curve) = ranked {
         return Ok(Val::S(curve));
     }
-    summarize(x, parts, what, exact)
-}
-
-/// `@mean(式)`: 平均
-pub(crate) fn mean(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
-    moment(x, args, Statistic::Mean, "平均 E[…]")
-}
-
-/// `@var(式)`: 分散
-pub(crate) fn var(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
-    moment(x, args, Statistic::Var, "分散 V[…]")
-}
-
-fn moment(x: &mut Expander, args: &[Expr], what: Statistic, title: &str) -> Result<Val, String> {
-    let [a] = args else { return Err(format!("{title} の中は、式 1 つにしてください")) };
-    // 数の並び・有限集合の平均（文書 30 の DF1。前は並びのまま返し、分散は 0 だった）
-    if let Some(v) = super::spread::data_moment(x, args, what == Statistic::Var)? {
-        return Ok(Val::S(num(v)));
+    if what == Statistic::Ratio && exact.as_ref().is_some_and(|e| constant_or_nan(e, x.params).is_some_and(f64::is_nan)) {
+        return Err(moments::NEVER.into());
     }
-    let parts = inner(x, &[a])?;
-    if let Expr::Tuple(items) = &parts[0] {
-        // 点の平均は成分ごと
-        if what == Statistic::Var {
-            return Err("分散 V[…] の中は、数 1 つの量にしてください（点なら成分ごとに書く）".into());
-        }
-        let out = items.iter().map(|e| one_moment(x, e.clone(), what)).collect::<Result<Vec<_>, _>>()?;
-        return Ok(Val::S(Expr::Tuple(out)));
+    // 離散の乱数だけの条件（サイコロ 2 つの和など）は、値の組の和
+    let fixed = parts.iter().all(|p| free_vars(p, x.params).is_empty());
+    if let (true, Some(v)) = (exact.is_none() && fixed, moments::share(&parts, x.params)) {
+        return summarize(x, parts, what, Some((num(v?), How::Sum)));
     }
-    one_moment(x, parts[0].clone(), what).map(Val::S)
-}
-
-fn one_moment(x: &mut Expander, e: Expr, what: Statistic) -> Result<Expr, String> {
-    if !random(&e) {
-        // 決まった量の平均はその量、分散は 0
-        return Ok(if what == Statistic::Var { num(0.0) } else { e });
-    }
-    // 独立な乱数の 1 次式なら正確な値: E = c + Σ dᵢ μᵢ、V = Σ dᵢ² σᵢ²
-    let exact = linear(&e, x.params, &|e| is_draw(e)).and_then(|l| {
-        let mut out = if what == Statistic::Var { num(0.0) } else { l.rest };
-        for (node, d) in l.terms {
-            let (m, v) = moments(&node)?;
-            out = add(out, if what == Statistic::Var { mul(num(d * d), v) } else { mul(num(d), m) });
-        }
-        Some(out)
-    });
-    if exact.as_ref().and_then(|e| constant_or_nan(e, x.params)).is_some_and(f64::is_nan) {
-        return Err(format!("この乱数の{}は有限になりません（裾が重すぎます）", if what == Statistic::Var { "分散" } else { "平均" }));
-    }
-    // 標本の平均は、有限でない平均（E[1/X]）にも数を出すので、先に中身 × 密度の積分が収束するかを見る
-    let mut endless = Endless::No;
-    if exact.is_none() {
-        let diverges = |power: i32| endless_moment(&e, power, x.params);
-        endless = match what {
-            Statistic::Var if diverges(2) => Endless::Value("分散"),
-            Statistic::Mean if diverges(1) => Endless::Value("平均"),
-            Statistic::Mean if diverges(2) => Endless::Spread,
-            _ => Endless::No,
-        };
-    }
-    // 値の行は、標本の移り変わりの絵と一緒に「有限になりません」と出す（[`value_scene`]）。ほかの式の中では値にしない
-    let collecting = ESTIMATES.with(|e| e.borrow().is_some());
-    match endless {
-        Endless::Value(name) if !collecting => return Err(format!("この量の{name}は有限になりません（大きさ × 密度の積分が収束しません）")),
-        Endless::Spread if !collecting => crate::expand::add_note("この量の分散は有限でないので、± は誤差の目安になりません"),
-        _ => {}
-    }
-    let out = summarize(x, vec![e], what, exact)?;
-    if collecting && endless != Endless::No {
-        ESTIMATES.with(|e| {
-            if let Some(last) = e.borrow_mut().as_mut().and_then(|v| v.last_mut()) {
-                last.endless = endless;
-            }
-        });
-    }
-    match out {
-        Val::S(s) => Ok(s),
-        Val::Fn { .. } => Err("内部エラー: 平均が関数になりました".into()),
-    }
+    summarize(x, parts, what, exact.map(|e| (e, How::Sum)))
 }
 
 /// 乱数 1 つだけの量 g(X) で、$\int\lvert g\rvert^{\text{power}}\cdot$ 密度 が発散すると分かるか（連続の分布だけ。分からなければ false）。
@@ -1063,7 +1016,7 @@ fn endless_moment(e: &Expr, power: i32, params: &Params) -> bool {
         hit
     });
     let [node] = nodes.as_slice() else { return false };
-    let Some((law, mean)) = law_of_node(node) else { return false };
+    let Some((law, _)) = law_of_node(node) else { return false };
     if law.discrete() {
         return false;
     }
@@ -1077,16 +1030,11 @@ fn endless_moment(e: &Expr, power: i32, params: &Params) -> bool {
         prog.eval_batch_real(&[xs], &mut out);
         out
     };
-    let sd = law.var().sqrt();
+    let (mean, sd) = law.middle();
     if !(sd > 0.0 && sd.is_finite() && mean.is_finite()) {
         return false;
     }
-    let (a, b) = match law {
-        Dist::Uniform { a, b } => (a, b),
-        Dist::Beta { .. } => (0.0, 1.0),
-        Dist::Exp { .. } | Dist::Gamma { .. } => (0.0, f64::INFINITY),
-        _ => (f64::NEG_INFINITY, f64::INFINITY),
-    };
+    let (a, b) = law.support();
     let (lo, hi) = (a.max(mean - 12.0 * sd), b.min(mean + 12.0 * sd));
     let mut f = |xs: &[f64], out: &mut [f64]| {
         for ((o, v), x) in out.iter_mut().zip(value(xs)).zip(xs) {
@@ -1102,9 +1050,10 @@ fn endless_moment(e: &Expr, power: i32, params: &Params) -> bool {
     }) {
         return true;
     }
-    // 裾: |x| を増やしても ln(|g|^power · 密度) が −ln|x| より速く減らない
+    // 裾: |x| を増やしても ln(|g|^power · 密度) が −ln|x| より速く減らない（べきで減る裾は、遠くで見ないと傾きが分からない）
+    let far = if law.heavy_tail() { [1e4, 1e5, 1e6, 1e7, 1e8] } else { [10.0, 14.0, 18.0, 22.0, 26.0] };
     [(b, 1.0), (a, -1.0)].into_iter().filter(|e| e.0.is_infinite()).any(|(_, dir)| {
-        let xs: Vec<f64> = [10.0, 14.0, 18.0, 22.0, 26.0].iter().map(|k| mean + dir * k * sd).collect();
+        let xs: Vec<f64> = far.iter().map(|k| mean + dir * k * sd).collect();
         let size: Vec<f64> = value(&xs).iter().zip(&xs).map(|(v, x)| f64::from(power) * v.abs().ln() + law.pdf(*x).ln() + x.abs().ln()).collect();
         size.iter().all(|v| !v.is_nan() && *v > f64::NEG_INFINITY) && size.windows(2).all(|w| w[1] >= w[0] - 1e-6 || w[1] == f64::INFINITY)
     })
@@ -1127,7 +1076,7 @@ pub(super) fn inner(x: &mut Expander, args: &[&Expr]) -> Result<Vec<Expr>, Strin
 }
 
 /// 標本（か正確な式）から、確率・平均・分散の式を作る
-fn summarize(x: &mut Expander, parts: Vec<Expr>, what: Statistic, exact: Option<Expr>) -> Result<Val, String> {
+fn summarize(x: &mut Expander, parts: Vec<Expr>, what: Statistic, exact: Option<(Expr, How)>) -> Result<Val, String> {
     let params = x.params;
     let free: Vec<String> = parts.iter().flat_map(|e| free_vars(e, params)).fold(Vec::new(), |mut a, v| {
         if !a.contains(&v) {
@@ -1135,21 +1084,21 @@ fn summarize(x: &mut Expander, parts: Vec<Expr>, what: Statistic, exact: Option<
         }
         a
     });
-    let title = match what {
-        Statistic::Mean | Statistic::Ratio if exact.is_some() => "正確な値です（標本でなく、分布の式から）",
-        _ => "",
+    let title = |how: How| match how {
+        How::Sum => "正確な値です（標本でなく、分布の式から）",
+        How::Integral => "標本でなく、密度の積分から求めた値です",
     };
     if !free.is_empty() {
-        if let Some(e) = exact {
-            crate::expand::add_note(title);
+        if let Some((e, how)) = exact {
+            crate::expand::add_note(title(how));
             return Ok(Val::S(e));
         }
         return average_curve(parts, what, free, params).map(Val::S);
     }
     let collecting = ESTIMATES.with(|e| e.borrow().is_some());
-    let fixed = exact.as_ref().and_then(|e| constant(e, params));
-    if let (Some(v), false) = (fixed, collecting) {
-        crate::expand::add_note("正確な値です（標本でなく、分布の式から）");
+    let fixed = exact.as_ref().and_then(|(e, how)| Some((constant(e, params)?, *how)));
+    if let (Some((v, how)), false) = (fixed, collecting) {
+        crate::expand::add_note(title(how));
         return Ok(Val::S(num(v)));
     }
     let n = count(COUNTED);
@@ -1157,8 +1106,9 @@ fn summarize(x: &mut Expander, parts: Vec<Expr>, what: Statistic, exact: Option<
     if columns.iter().flatten().any(|v| !v.is_finite()) {
         return Err("平均を取る量に、値の無い標本があります（ln や √ の中が負になる・0 で割るなど）。場合分けで外してください".into());
     }
-    if what == Statistic::Ratio && columns[1].iter().all(|v| *v == 0.0) && fixed.is_none() {
-        return Err(format!("条件に合う標本がありません（{} 個のうち 0 個）。⚙ の標本の数を増やすか、条件をゆるめてください", timing::count_text(done as f64)));
+    if what.conditional() && columns[1].iter().all(|v| *v == 0.0) && fixed.is_none() {
+        let point = if what == Statistic::Ratio { "" } else { "（続いた値の量が、ちょうど 1 つの値になる確率は 0 です。Y の値ごとの平均は E[X ∣ Y] の行で見られます）" };
+        return Err(format!("条件に合う標本がありません（{} 個のうち 0 個）。⚙ の標本の数を増やすか、条件をゆるめてください{point}", timing::count_text(done as f64)));
     }
     if collecting {
         let k = ESTIMATES.with(|e| {
@@ -1187,9 +1137,22 @@ fn influence(what: Statistic, columns: &[Vec<f64>]) -> Vec<f64> {
             let m = mean(&columns[0]);
             columns[0].iter().map(|x| (x - m) * (x - m) - v).collect()
         }
-        Statistic::Ratio => {
+        Statistic::Ratio | Statistic::Given => {
             let b = mean(&columns[1]);
             columns[0].iter().zip(&columns[1]).map(|(a, c)| (a - v * c) / b).collect()
+        }
+        Statistic::GivenVar => {
+            let b = mean(&columns[1]);
+            let m = mean(&columns[0]) / b;
+            columns[0].iter().zip(&columns[1]).map(|(a, c)| c * ((a - m) * (a - m) - v) / b).collect()
+        }
+        Statistic::Cov | Statistic::Corr => {
+            let (p, q) = (mean(&columns[0]), mean(&columns[1]));
+            let sd = |c: &[f64]| if what == Statistic::Corr { statistic(Statistic::Var, &[c.to_vec()]).sqrt() } else { 1.0 };
+            let (s, t) = (sd(&columns[0]), sd(&columns[1]));
+            // 相関は、標準偏差の見積もりの揺れの分も引く
+            let own = |a: f64, b: f64| if what == Statistic::Corr { 0.5 * v * (a * a + b * b) } else { v };
+            columns[0].iter().zip(&columns[1]).map(|(x, y)| ((x - p) / s, (y - q) / t)).map(|(a, b)| a * b - own(a, b)).collect()
         }
     }
 }
@@ -1208,8 +1171,8 @@ fn error_of(influence: &[f64]) -> f64 {
 fn spread(what: Statistic, columns: &[Vec<f64>]) -> f64 {
     let e = error_of(&influence(what, columns));
     // 1 つも（または全部が）当てはまらなかった割合は、幅 0 でなく 3/n
-    if e == 0.0 && what != Statistic::Var && columns[0].iter().all(|v| *v == 0.0 || *v == 1.0) {
-        let n = if what == Statistic::Ratio { columns[1].iter().sum::<f64>() } else { columns[0].len() as f64 };
+    if e == 0.0 && matches!(what, Statistic::Mean | Statistic::Ratio | Statistic::Given) && columns[0].iter().all(|v| *v == 0.0 || *v == 1.0) {
+        let n = if what.conditional() { columns[1].iter().sum::<f64>() } else { columns[0].len() as f64 };
         return 3.0 / n;
     }
     e
@@ -1533,9 +1496,6 @@ fn between(node: &Expr, low: Option<(Expr, bool)>, high: Option<(Expr, bool)>, p
 fn law_of_node(node: &Expr) -> Option<(Dist, f64)> {
     let Expr::Call(Func::RandAt, args) = node else { return None };
     let (Expr::Num(kind), Expr::Num(a), Expr::Num(b)) = (&args[0], &args[1], &args[2]) else { return None };
-    if *kind as usize == FROM_TABLE {
-        return None;
-    }
     let d = dist(*kind as usize, *a, *b)?;
     let mean = d.mean();
     Some((d, mean))
@@ -1564,6 +1524,11 @@ fn tail(node: &Expr, v: Expr, strict: bool) -> Option<Expr> {
             let inside = call(Func::Min, vec![above(m.clone()), num(n - 1.0)]);
             let some = call(Func::BetaReg, vec![num(p), add(inside.clone(), num(1.0)), sub(num(n), inside)]);
             when(sub(m.clone(), num(n)), num(0.0), if n > 0.0 { when(m, some, num(1.0)) } else { num(1.0) })
+        }
+        _ => {
+            let Expr::Call(_, args) = node else { return None };
+            let (Expr::Num(kind), Expr::Num(a), Expr::Num(b)) = (&args[0], &args[1], &args[2]) else { return None };
+            return laws::share(*kind as usize, *a, *b, v, strict, true);
         }
     })
 }
@@ -1597,6 +1562,7 @@ fn cdf(node: &Expr, v: Expr, strict: bool) -> Option<Expr> {
             let some = call(Func::BetaReg, vec![num(1.0 - p), sub(num(n), inside.clone()), add(inside, num(1.0))]);
             when(sub(m.clone(), num(n)), num(1.0), if n > 0.0 { when(m, some, num(0.0)) } else { num(0.0) })
         }
+        _ => return laws::share(*kind as usize, a, b, v, strict, false),
     })
 }
 
@@ -1613,7 +1579,7 @@ fn known_moments(kind: usize, a: f64, b: f64) -> Option<(f64, f64)> {
         return dist(kind, a, b).map(|d| (d.mean(), d.var()));
     }
     match &*table(a as u64)? {
-        Table::Density(d) => Some((d.mean, d.var)),
+        Table::Density(d, _) => Some((d.mean, d.var)),
         Table::Values(v, _) => {
             let v = std::slice::from_ref(v);
             Some((statistic(Statistic::Mean, v), statistic(Statistic::Var, v)))
@@ -1632,10 +1598,10 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         return declaration_row(row);
     }
     let defs = current_defs();
-    if !mentions(row.source, &defs.views) {
+    let taken = |n: &str| defs.get(n).is_some() || words::taken(n, row.source, row.params, &defs.views, &defs.views.lines());
+    if !mentions(row.source, &defs.views) && !words::spelled(row.source, &taken) {
         return Ok(Shaped::No);
     }
-    let taken = |n: &str| row.params.contains_key(n) || defs.get(n).is_some();
     // 道すじの初めの項の行 S_0 = 1・P_0 = (0, 0)（右辺に乱数が無い）は、今までどおりスライダー・点の行
     if let Some((left, right)) = row.source.split_once('=') {
         if named(left).is_some_and(|(n, index)| index.is_empty() && starts_walk(&n)) && !mentions(right, &defs.views) {
@@ -1655,8 +1621,12 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
             return Ok(Shaped::Scene(s));
         }
     }
-    let rewritten = brackets(row.source, &defs.views, &taken);
+    let rewritten = words::rewritten_row(row.source, &defs.views, &taken);
     let text = rewritten.as_deref().unwrap_or(row.source);
+    // 値ごとの条件つきの平均 E[X ∣ Y] だけの行
+    if let Some(scene) = moments::given_row(row, text)? {
+        return Ok(Shaped::Scene(scene));
+    }
     if let Some(e) = quantity(text, &defs.views, row) {
         if let Some(scene) = quantity_row(row, &e)? {
             return Ok(Shaped::Scene(scene));
@@ -1709,7 +1679,7 @@ fn declaration_row(row: &Row) -> Result<Shaped, String> {
         if relation || !meant {
             return Ok(Shaped::No);
         }
-        let known = right.find('(').and_then(|open| DISTRIBUTIONS.iter().find(|d| d.0 == distribution_name(&right[..open])));
+        let known = right.rfind('(').into_iter().chain(right.find('(')).find_map(|open| laws::find(&right[..open])).map(|(k, n)| (laws::name(k), n));
         if known.is_some() && right.matches('(').count() > right.matches(')').count() {
             return Err("分布の括弧が閉じていません".into());
         }
@@ -1763,19 +1733,28 @@ fn declaration_scene(row: &Row, d: &Declared) -> Result<Scene, String> {
     let what = match &d.spec {
         Spec::Named(kind, texts) => {
             let shown: Vec<String> = texts.iter().zip(&args[1..]).map(|(t, v)| if v.is_nan() { t.clone() } else { short(*v) }).collect();
-            format!("{}({})", DISTRIBUTIONS[*kind].0, shown.join(", "))
+            notes.extend(laws::note(*kind).map(str::to_string));
+            // 詰めた母数（超幾何分布）は、書いた文の値を出す
+            let shown = if texts.len() > 2 { texts.iter().map(|t| parameter(&mut x, t, &d.index, &vec![num(1.0); d.index.len()]).ok().and_then(|e| constant(&e, row.params)).map_or(t.clone(), short)).collect() } else { shown };
+            format!("{}({})", laws::name(*kind), shown.join(", "))
         }
         Spec::Finite(items) => format!("{{{}}} のどれか（どれも確率 1/{}）", items.join(", "), items.len()),
         Spec::Density(f) => {
-            if let Some(Table::Density(t)) = table(args[1] as u64).as_deref() {
+            if let Some(Table::Density(t, _)) = table(args[1] as u64).as_deref() {
                 notes.push(format!("{f} の全部の合計は {}（これで割って密度にしました）", short(t.total)));
             }
             format!("密度 {f}")
         }
     };
     if let Some((m, v)) = known_moments(args[0] as usize, args[1], args[2]).filter(|_| !matches!(e, Expr::Tuple(_)) && !args[1].is_nan()) {
-        let or = |v: f64| if v.is_finite() { short(v) } else { "有限になりません".into() };
-        notes.push(format!("平均 {}、分散 {}{}", or(m), or(v), if v.is_finite() { format!("（標準偏差 {}）", short(v.sqrt())) } else { String::new() }));
+        // 自分の密度の NaN は「有限にならない」、名前のある分布の NaN は「決まらない」
+        let or = |v: f64| match v {
+            v if v.is_finite() => format!(" {}", short(v)),
+            v if v.is_nan() && laws::is_named(args[0] as usize) => "はありません".into(),
+            v if v.is_nan() => " 有限になりません".into(),
+            _ => "は無限大".into(),
+        };
+        notes.push(format!("平均{}、分散{}{}", or(m), or(v), if v.is_finite() { format!("（標準偏差 {}）", short(v.sqrt())) } else { String::new() }));
     }
     if !d.index.is_empty() {
         let given = matches!(&d.spec, Spec::Named(_, a) if a.iter().any(|a| crate::parser::tokenize(a).is_ok_and(|t| t.iter().any(|t| matches!(&t.tok, Tok::Var(v) if d.index.contains(v))))));
@@ -1836,8 +1815,8 @@ fn value_scene(row: &Row, e: &Expr, vars: &[String], found: &[Estimate]) -> Resu
         out[0]
     };
     let sampled: Vec<f64> = found.iter().map(|f| statistic(f.what, &f.columns)).collect();
-    let exact: Option<Vec<f64>> = found.iter().map(|f| f.exact).collect();
-    let best: Vec<f64> = found.iter().zip(&sampled).map(|(f, s)| f.exact.unwrap_or(*s)).collect();
+    let exact: Option<Vec<(f64, How)>> = found.iter().map(|f| f.exact).collect();
+    let best: Vec<f64> = found.iter().zip(&sampled).map(|(f, s)| f.exact.map_or(*s, |e| e.0)).collect();
     // 値の ±: 見積もりごとの傾き × 標本ごとの寄与をまとめてから、散らばりを見る（同じ標本を使う見積もりどうしの相関も入る）
     let n = found.iter().map(|f| f.columns[0].len()).min().unwrap_or(0);
     let mut z = vec![0.0; n];
@@ -1862,8 +1841,9 @@ fn value_scene(row: &Row, e: &Expr, vars: &[String], found: &[Estimate]) -> Resu
     let endless = found.iter().find_map(|f| if let Endless::Value(name) = f.endless { Some(name) } else { None });
     let mut s = Scene::new(if let Some(name) = endless {
         format!("{name}は有限になりません（大きさ × 密度の積分が収束しません。標本からの数は、標本を増やしても落ち着きません）")
-    } else if exact.is_some() {
-        format!("値 {}（正確）", short(value))
+    } else if let Some(all) = &exact {
+        let how = if all.iter().any(|e| e.1 == How::Integral) { "密度の積分から" } else { "正確" };
+        format!("値 {}（{how}）", short(value))
     } else if found.iter().any(|f| f.endless == Endless::Spread) {
         format!("値 {}（標本 {count} 個から。分散が有限でないので、± は出せません）", short(value))
     } else {
@@ -1875,7 +1855,8 @@ fn value_scene(row: &Row, e: &Expr, vars: &[String], found: &[Estimate]) -> Resu
         s.note(HEAVY);
     }
     if exact.is_some() {
-        s.note(format!("標本 {count} 個からは {}（±{}）", short(at(&sampled)), width_text(error)));
+        let width = if found.iter().any(|f| f.endless == Endless::Spread) { "分散が有限でないので、± は出せません".to_string() } else { format!("±{}", width_text(error)) };
+        s.note(format!("標本 {count} 個からは {}（{width}）", short(at(&sampled))));
     }
     if !row.draw {
         return Ok(s);
@@ -1909,7 +1890,11 @@ fn running(steps: &[usize], found: &[Estimate]) -> Vec<Vec<f64>> {
             o.push(match f.what {
                 Statistic::Mean => mean,
                 Statistic::Var => b / n - (mean - shift) * (mean - shift),
-                Statistic::Ratio => a / c,
+                Statistic::Ratio | Statistic::Given => a / c,
+                Statistic::GivenVar | Statistic::Cov | Statistic::Corr => {
+                    let first: Vec<Vec<f64>> = f.columns.iter().map(|v| v[..m].to_vec()).collect();
+                    statistic(f.what, &first)
+                }
             });
         }
     }
@@ -2118,7 +2103,7 @@ struct Block {
 }
 
 /// 標本の番号のかたまり（始まりと大きさ）
-fn block_of(sample: usize) -> (usize, usize) {
+pub(super) fn block_of(sample: usize) -> (usize, usize) {
     if sample < FIRST_BLOCK {
         (0, FIRST_BLOCK)
     } else if sample < BLOCK {
@@ -2285,7 +2270,7 @@ fn rewrite_terms(e: &Expr, params: &Params, f: &dyn Fn(&str, &Expr) -> Option<Ex
 }
 
 /// 初めの項の式（スライダー S0・同じ行の S_0 = 1・乱数 S_0 ∼ …・乱数から作った S_0 = 2X・点 P_0 = (0, 0)）
-fn start_of(name: &str, k: i64, params: &Params) -> Option<Expr> {
+pub(super) fn start_of(name: &str, k: i64, params: &Params) -> Option<Expr> {
     let defs = current_defs();
     let own = format!("{name}{k}");
     if params.contains_key(&own) {
@@ -3228,7 +3213,7 @@ pub(super) fn exact_density(row: &Row, node: &Expr, sorted: &[f64]) -> Option<(V
     let share = |x: f64| match (&named, held.as_deref()) {
         (Some(d), _) => d.pdf(x),
         // 自分の密度: 累積の差（関数 f を読み直さない）
-        (None, Some(Table::Density(t))) => {
+        (None, Some(Table::Density(t, _))) => {
             let h = 1e-3 * (hi - lo) / 2.0;
             (t.cdf(x + h) - t.cdf(x - h)) / (2.0 * h)
         }
@@ -3241,7 +3226,7 @@ pub(super) fn exact_density(row: &Row, node: &Expr, sorted: &[f64]) -> Option<(V
     // 端の跳び（一様分布など）は、すぐ両側に点を取る
     let ends: Vec<f64> = match named {
         Some(Dist::Uniform { a, b }) => vec![a, b],
-        Some(Dist::Exp { .. } | Dist::Gamma { .. }) => vec![0.0],
+        Some(Dist::Exp { .. } | Dist::Gamma { .. } | Dist::FRatio { .. } | Dist::LogNormal { .. } | Dist::Weibull { .. }) => vec![0.0],
         Some(Dist::Beta { .. }) => vec![0.0, 1.0],
         _ => Vec::new(),
     };
@@ -3440,6 +3425,9 @@ mod tests {
         assert_eq!(declared("X∼f").unwrap().spec, Spec::Density("f".into()));
         assert_eq!(declared("X∼f_1").unwrap().spec, Spec::Density("f1".into()));
         assert_eq!(declared("X∼ {cal_N} (0,1)").unwrap().spec, Spec::Named(0, vec!["0".into(), "1".into()]));
+        // 文書 36 の RG1
+        assert_eq!(declared("T∼t_5").unwrap().spec, Spec::Named(laws::find("t").unwrap().0, vec!["5".into()]));
+        assert_eq!(declared("X∼U⦃1,2⦄").unwrap().spec, Spec::Finite(vec!["1".into(), "2".into()]));
         // 関係・漸近・引数の数の違うもの・後ろに続きのあるものは、分布でない
         for line in ["x∼y", "x∼y⇔x-y=0", "x∼N", "f(x)∼x^2", "x∼N(y)", "X∼N(0,1)+1", "x+1∼U(0,1)", "N(0,1)", "A∼B", "a∼b", "X∼x", "X∼N(0,1)=1"] {
             assert!(declared(line).is_none(), "{line}");

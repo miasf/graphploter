@@ -66,5 +66,7 @@ export function keepsExact(scene: Pick<SceneHead, 'feature' | 'over'>, source: s
   if (scene.feature === 'netlimit' || scene.feature === 'darboux') return true
   // μ(A)・∫_A f dμ の行に重ねた絵（core/src/views/measure.rs の exact_form）。測度の定義・a.e. の行（重ねた絵ではない）には、値が無い
   if (scene.feature === 'measure') return scene.over
+  // 乱数の平均・分散・共分散の値（core/src/views/random/closed.rs の exact_form）。宣言・分布の絵の行には値が無い
+  if (scene.feature === 'random') return !source.includes('∼') && /(?:^|[^A-Za-z_{@])[EV]\s*[[(]|\{(?:Var|Cov|Corr|vec_[EV])\}|(?:sigma|rho)\s*(?:\^\(2\))?\s*\(|@(?:mean|var|prob)/.test(source)
   return scene.feature === 'riemann' && scene.over && !/\{Delta\}|_\(|\{partition\}|@choice|@nodes/.test(source)
 }
