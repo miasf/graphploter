@@ -33,6 +33,13 @@ for (const [latex, saved, typed] of [
   // 合同の左辺は、⇔・⇒ より前へは広がらない
   [R`a\sim b\iff a\equiv b\pmod{3}`, 'a∼b⇔mod((a)-(b),3)=0'],
   [R`x\equiv1\pmod4\Rightarrow x\equiv1\pmod2`, 'mod((x)-(1),4)=0⇒mod((x)-(1),2)=0'],
+  // 引数を組で書いた関数と、プライムの付いた文字を動かす ∀
+  [R`M((a,b),(c,d))=(ac+bd,ad+bc)`, 'M((a,b),(c,d))=(ac+bd,ad+bc)'],
+  [R`M\left(\left(1,3\right),\left(2,5\right)\right)`, 'M((1,3),(2,5))'],
+  [R`\forall a,b,a',b'\in\mathbb N,\ a+b'=b+a'`, '@forall(a∈ℕ)@forall(b∈ℕ)@forall({aʹ}∈ℕ)@forall({bʹ}∈ℕ)a+{bʹ}=b+{aʹ}'],
+  [R`\forall a,a^{\prime}\in\mathbb N,\ a=a^\prime`, '@forall(a∈ℕ)@forall({aʹ}∈ℕ)a={aʹ}'],
+  [R`\exists x'\in A,\ x'>x_1`, '@exists({xʹ}∈A){xʹ}>x_1'],
+  [R`\forall x\in\mathbb R,\ f'(x)>0`, "@forall(x)f'(x)>0"],
   // 終わりのある並びは今までどおり
   [R`A=\{1,2,\dots,5\}`, 'A=⦃1,2,3,4,5⦄', 'A=(⦃1,2,3,4,5⦄)'],
   [R`A_n=\{1,2,\dots,n\}`, 'A_(n)=⦃j∣(j∈ℤ)∧(1<=j<=n)⦄'],

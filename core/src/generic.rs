@@ -21,7 +21,7 @@ mod kinds;
 mod points;
 mod statements;
 
-use body::Scan;
+pub(crate) use body::Scan;
 use kinds::{Kind, Taken, KINDS};
 
 /// 隠れた名前の区切り（英字の仲間なので、`{…}` の名前に入る。利用者は打てない）

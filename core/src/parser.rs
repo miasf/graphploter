@@ -4256,8 +4256,13 @@ impl Parser<'_> {
         };
         self.next();
         let right = self.expr()?;
+        // 平面の点どうしの関係の、値が点の関数 M((1,3),(2,5)) ∼ (6,0) は、成分に開く（文書 34 の NS6）
+        let wide = matches!(&left, Expr::Apply { .. } | Expr::Bin(..) | Expr::Neg(_)) || matches!(&right, Expr::Apply { .. } | Expr::Bin(..) | Expr::Neg(_));
+        let wide = wide && crate::expand::set_def(&name).is_some_and(|s| crate::logic::arity(&s, &crate::expand::set_def) == Ok(4));
         let comps = |e: Expr| match e {
             Expr::Tuple(items) => items,
+            Expr::Var(_) => vec![e],
+            e if wide => crate::relation::order::flat_points(&e),
             e => vec![e],
         };
         let (a, b) = if swap { (right, left) } else { (left, right) };

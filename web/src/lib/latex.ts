@@ -8880,8 +8880,35 @@ export function numberPair(text: string): { head: string; pair: string } | null 
   return row && /^\(.*\)$/s.test(row.body) && isIntervalText(row.body) ? { head: row.head, pair: row.body.replace(/\s+/g, ' ') } : null
 }
 
+/**
+ * ∀・∃ で動かす、プライムの付いた文字 `\forall a,b,a',b'\in\mathbb N` を、1 つの名前 `{aʹ}` にして変換する（文書 34 の NS6）。
+ * プライムは微分の記号なので、束縛した文字のものだけ。変換の間は、行の中で使っていない番号の文字 a_{71} にしておく。無ければ null
+ */
+function boundPrimes(latex: string): string | null {
+  if (!/\\(?:forall|exists|nexists)/.test(latex) || !/'|\\prime/.test(latex)) return null
+  const primed = "([A-Za-z])((?:'|\\s*\\^\\s*\\{?\\s*(?:\\\\prime\\s*)+\\}?)+)"
+  const names = new Map<string, string>()
+  for (const m of latex.matchAll(/\\(?:forall|exists|nexists)(?![A-Za-z])((?:\s|\\[ ,;!]|\\left|\\right|\\prime|[A-Za-z(),'^{}!])*)/g)) {
+    for (const [, letter, marks] of m[1].matchAll(new RegExp(primed, 'g'))) {
+      const count = marks.replace(/\\prime/g, "'").replace(/[^']/g, '').length
+      const key = letter + "'".repeat(count)
+      if (names.has(key)) continue
+      let k = 70 + count
+      while (new RegExp(`${letter}_\\{?${k}(?!\\d)`).test(latex) || [...names.values()].includes(`${letter}_{${k}}`)) k++
+      names.set(key, `${letter}_{${k}}`)
+    }
+  }
+  if (names.size === 0) return null
+  const plain = latex.replace(new RegExp(`(?<!\\\\[A-Za-z]*)${primed}`, 'g'), (whole, letter: string, marks: string) => names.get(letter + marks.replace(/\\prime/g, "'").replace(/[^']/g, '')) ?? whole)
+  let text = convertLatex(plain)
+  for (const [name, own] of names) text = text.replace(new RegExp(`${own.replace(/[{}]/g, '')}(?!\\d)`, 'g'), `{${name.replace(/'/g, 'ʹ')}}`)
+  return text
+}
+
 function convertLatex(latex: string): string {
   latex = normalizeExternalLatex(latex)
+  const primes = boundPrimes(latex)
+  if (primes !== null) return primes
   // 点の名前の行 \mathrm{A}(1,2) は点の定義 A=(1,2)、図形の名前の行 C: x^2+y^2=1 は集合の定義 C=\{(x,y)\mid …\}（AB2c の Q7・Q10）
   latex = namedFigureLatex(latex) ?? latex
   // 最小・最大を取る点 \arg\min_{x\in A}f(x) は \operatorname{argmin} と同じ（文書 26 の SN18）

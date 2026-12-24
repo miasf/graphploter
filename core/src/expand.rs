@@ -573,6 +573,20 @@ impl Defs {
             }
         }
         names.extend(components.iter().map(|c| c.0.clone()));
+        // 値が点の関数（右辺が組か、値が点の関数の呼び出し）。`A = F(1, 2)` は点の定義（文書 34 の NS6）
+        let mut pointed: Vec<String> = Vec::new();
+        loop {
+            let before = pointed.len();
+            for (k, name, _) in heads.iter().filter(|_| lines.iter().any(|l| !l.contains('∣'))) {
+                let point = || matches!(parse_system_with(lines[*k], &names).ok()?.as_slice(), [c] if c.rels == [Rel::Eq] && (matches!(c.exprs[1], Expr::Tuple(_)) || calls_point(&c.exprs[1], &pointed))).then_some(());
+                if !pointed.contains(name) && point().is_some() {
+                    pointed.push(name.clone());
+                }
+            }
+            if pointed.len() == before {
+                break;
+            }
+        }
         // 引数の無い定義 `h = f + g`: 右辺が関数の名前を（呼び出さずに）使う行。h もほかの行から使えるので、増えなくなるまで繰り返す
         let mut values: Vec<(usize, String)> = Vec::new();
         let mut value_bodies: Vec<(String, Expr)> = Vec::new();
@@ -597,6 +611,7 @@ impl Defs {
                 if uses_function_value(&chain.exprs[1], &names)
                     || !definable(name)
                     || has_vector_or_matrix(&chain.exprs[1])
+                    || calls_point(&chain.exprs[1], &pointed)
                     || number_list(name, &chain.exprs[1], params)
                     || uses_order_value(&chain.exprs[1])
                     || !free_param_vars(&chain.exprs[1], params).is_empty()
@@ -1811,6 +1826,17 @@ fn vector_component(e: &Expr, j: usize) -> Option<Expr> {
 }
 
 /// 式が、組（ベクトル）か行列を含むか（`{vec_b} = (1, 2, 3)`・`A = ⟦1, 2; 3, 4⟧` を定義として読むため）
+/// 値が点の関数 `names` の呼び出しと、その和・差・数の倍か
+fn calls_point(e: &Expr, names: &[String]) -> bool {
+    match e {
+        Expr::Apply { name, primes: 0, .. } => names.contains(name),
+        Expr::Neg(a) => calls_point(a, names),
+        Expr::Bin(BinOp::Add | BinOp::Sub, a, b) => calls_point(a, names) || calls_point(b, names),
+        Expr::Bin(BinOp::Mul | BinOp::Div, a, b) => calls_point(a, names) != calls_point(b, names),
+        _ => false,
+    }
+}
+
 fn has_vector_or_matrix(e: &Expr) -> bool {
     match e {
         Expr::Tuple(_) | Expr::Matrix { .. } => true,

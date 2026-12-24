@@ -565,7 +565,9 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
         let d = declared(line)?;
         let fresh = d.names.iter().all(|n| usable(n) && !known.params.contains_key(n));
         let slider = matches!(&d.spec, Spec::Density(f) if known.params.contains_key(f));
-        return (fresh && !slider).then(|| with(&d.names.clone(), Held::Base(d)));
+        // ほかの行で決めた点 p の p∼(2,4) は、宣言でなく関係
+        let settled = d.names.iter().any(|n| known.lines.iter().any(|l| *l != line && crate::parser::assigns(l, n)));
+        return (fresh && !slider && !settled).then(|| with(&d.names.clone(), Held::Base(d)));
     }
     if known.claims.is_empty() {
         return None;
@@ -1697,6 +1699,9 @@ fn declaration_row(row: &Row) -> Result<Shaped, String> {
     }
     // ∼ を関係として定義した図では、分布の名前と有限集合のほかは関係
     let relation = crate::expand::relation_line("∼").is_some() || crate::expand::is_set_name("∼");
+    if relation && left_names(left).is_some_and(|(names, _)| names.iter().any(|n| crate::expand::is_defined(n))) {
+        return Ok(Shaped::No);
+    }
     let Some(d) = declared(row.source) else {
         // 乱数のつもりの書き間違い: 左が大文字かギリシャ文字の名前
         let meant = left_names(left).is_some_and(|(names, _)| names.iter().all(|n| usable(n) && (n.chars().next().is_some_and(char::is_uppercase) || n.chars().count() > 1)));

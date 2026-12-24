@@ -76,7 +76,7 @@ fn brackets(line: &str) -> Vec<Bracket> {
 }
 
 /// 中身が、書いた形で組と分かれば、成分の数
-fn tuple(inner: &str) -> Option<usize> {
+pub(super) fn tuple(inner: &str) -> Option<usize> {
     let whole = inner.starts_with('(') && matching(inner) == Some(inner.len() - 1);
     whole.then(|| split(&inner[1..inner.len() - 1], |c| c == ',').len()).filter(|n| *n > 1)
 }

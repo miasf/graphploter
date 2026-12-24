@@ -6,6 +6,7 @@
 //! | 段 | 書き方 |
 //! |---|---|
 //! | [`endless`] | 終わりの無い列挙 `⦃1,2,3,…⦄`・`⦃…,-1,0,1,…⦄` |
+//! | [`patterns`] | 引数を組で書いた関数 `M((a,b),(c,d))=(…)` |
 //! | [`classes`] | 下付きの無い同値類 `[(1,3)]=[(2,4)]` と、`x≈y⇔…` で決めた関係の `≈` |
 //! | [`again`] | もう決めた集合の名前を左に書いた等式 `A=ℕ`（これから読む行だけ） |
 //!
@@ -20,6 +21,7 @@ use crate::eval::Params;
 mod again;
 mod classes;
 mod endless;
+mod patterns;
 
 /// 書き直した文（変わらなければ None）
 pub(crate) type Read = Result<Option<String>, String>;
@@ -35,7 +37,7 @@ pub(crate) struct Sheet<'a> {
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[classes::approx, endless::read, classes::read];
+const STEPS: &[Step] = &[classes::approx, endless::read, patterns::read, classes::read];
 /// これから読む行だけに掛ける段
 const ROW_STEPS: &[Step] = &[again::read];
 
@@ -62,8 +64,13 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
         now = Some(lines);
     }
     let sheet = Sheet::new(params, now.as_deref().unwrap_or_default(), rows);
+    let before: Vec<String> = rows.iter().map(|r| r.trim().to_string()).collect();
     for step in ROW_STEPS {
         step_rows(*step, &sheet, rows)?;
+    }
+    // 定義でなくなった行は、定義の一覧からも外す
+    for old in before.iter().zip(rows.iter()).filter(|(old, new)| old != new).map(|p| p.0) {
+        now.as_mut().into_iter().for_each(|l| l.retain(|x| x != old));
     }
     Ok(now.map(|l| l.join("\n")).filter(|t| t != src))
 }

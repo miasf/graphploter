@@ -148,7 +148,7 @@ fn chain(row: &Row, all: &[Equal]) -> Result<String, String> {
         let r = relation_of(e.rel)?;
         crate::expand::note_used(e.rel);
         let same = same(row, &r, e)?;
-        let (p, q, sign) = (point_text(e.p), point_text(e.q), sign_text(e.rel));
+        let (p, q, sign) = (value_text(row, e.p), value_text(row, e.q), sign_text(e.rel));
         match same {
             None => unsure = Some(format!("真偽は決められません（[{p}] と [{q}] が同じ類かを、式から決められません）")),
             Some(s) if s == e.not => {
@@ -159,6 +159,15 @@ fn chain(row: &Row, all: &[Equal]) -> Result<String, String> {
         }
     }
     Ok(unsure.unwrap_or_else(|| "成り立つ（真）".into()))
+}
+
+/// 名前・関数の値で書いた点は、成分の値で見せる
+fn value_text(row: &Row, p: &str) -> String {
+    let written = p.starts_with(|c: char| c == '(' || c == '-' || c.is_ascii_digit()) && !p.contains(crate::generic::MARK);
+    match super::values(row, p, "点") {
+        Ok((v, decimal)) if !written && v.len() > 1 => format!("({})", v.iter().map(|z| super::term_text(&z.0, decimal)).collect::<Vec<_>>().join(", ")),
+        _ => point_text(p),
+    }
 }
 
 fn point_text(p: &str) -> String {
