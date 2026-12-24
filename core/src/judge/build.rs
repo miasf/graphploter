@@ -1213,6 +1213,12 @@ impl Builder {
         let base = self.term(a)?;
         // (−1)ⁿ: n の偶奇が決まれば数
         if base.iter().all(|(_, x)| x.constant().is_some_and(|c| c == -Rat::ONE)) {
+            // 整数でない指数の値は複素数で、大小も言えない
+            for (g, y) in &exponent {
+                let whole = self.integral_where(y)?.ok_or(No::Unknown)?;
+                self.partial |= whole != Cond::True;
+                self.need(g, whole);
+            }
             let two = Self::one(Fr::int(2));
             let out = self.remainder(&exponent, &two)?;
             return Ok(out
@@ -1255,6 +1261,27 @@ impl Builder {
         x.den.is_empty()
             && x.num.t.values().all(|c| num::as_int(c).is_some())
             && (0..N).all(|i| !x.uses(i) || (self.kind(i) == Kind::Int && self.scope.iter().any(|s| s.1 == i)))
+    }
+
+    /// 式の値が整数になる条件（整数の値だけを取るなら [`Cond::True`]）。分からなければ None
+    fn integral_where(&self, x: &Fr) -> R<Option<Cond>> {
+        if !x.den.is_empty() {
+            return Ok(None);
+        }
+        let mut kinds: super::eval::Kinds = self.scope.iter().map(|s| (s.1, s.2)).collect();
+        let mut when = Vec::new();
+        for a in self.live.iter().filter(|a| x.uses(a.var)) {
+            let whole = |k: usize| a.args.get(k).is_some_and(|u| self.integral(u));
+            match a.fun {
+                Fun::Floor => {}
+                Fun::Mod if whole(0) && whole(1) => {}
+                // 整数の、0 以上の整数乗
+                Fun::Pow if whole(0) && whole(1) => when.push(cmp(&Fr::int(0), &a.args[1], Sign::Le)?),
+                _ => return Ok(None),
+            }
+            kinds.push((a.var, Kind::Int));
+        }
+        Ok(super::eval::whole(&x.num, &kinds).then(|| and(when)))
     }
 
     fn integer_power(&mut self, base: Cases, k: i64) -> R<Cases> {

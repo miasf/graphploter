@@ -230,7 +230,7 @@ fn one_way(body: &F, ex: bool, v: usize, kind: Kind, kinds: &Kinds) -> Option<En
 }
 
 /// 整数の値だけを取る式か（$\frac{n^2+n}2$ のように、係数が整数でなくても、分母を法とするどの余りでも割り切れればよい）
-fn whole(p: &MPoly, kinds: &Kinds) -> bool {
+pub(super) fn whole(p: &MPoly, kinds: &Kinds) -> bool {
     let vars: Vec<usize> = (0..N).filter(|i| p.deg_in(*i) > 0).collect();
     if !vars.iter().all(|i| lattice(kinds, *i, true)) {
         return false;
