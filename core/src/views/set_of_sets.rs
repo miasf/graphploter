@@ -213,7 +213,8 @@ fn maker(line: &str) -> Option<Vec<String>> {
     (matching(&head[k..]) == Some(head.len() - 1 - k) && !CALLS.with(|c| c.borrow().contains(&name))).then_some(())?;
     let params: Vec<String> = split(&head[k + 1..head.len() - 1], |c| c == ',').into_iter().map(name_of).collect::<Option<_>>()?;
     CALLS.with(|c| c.borrow_mut().push(name));
-    let family = with_letters(&params, || is_family(body));
+    // 引数は数かもしれない（`R(n)=⦃1,2,n⦄` は数の集合）ので、何を渡しても集合の集合になるものだけ
+    let family = is_family(body);
     CALLS.with(|c| c.borrow_mut().pop());
     family.then_some(params)
 }
