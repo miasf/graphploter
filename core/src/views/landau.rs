@@ -376,10 +376,8 @@ impl Judge<'_> {
         let mut parts = Vec::new();
         terms(e, false, &mut parts);
         if parts.len() > 1 {
-            return parts.iter().try_fold((0.0, 0.0), |(lo, hi), (t, minus)| {
-                let (a, b) = self.spread(t, side)?;
-                Some(if *minus { (lo - b, hi - a) } else { (lo + a, hi + b) })
-            });
+            let each = parts.iter().map(|(t, minus)| self.spread(t, side).map(|(a, b)| if *minus { (-b, -a) } else { (a, b) }));
+            return each.collect::<Option<Vec<_>>>().map(|v| total(&v));
         }
         if let Expr::Call(f, args) = e {
             return self.bounded(*f, args);
@@ -473,7 +471,7 @@ impl Judge<'_> {
             _ => {}
         }
         if let Some((lo, hi)) = self.spread(&whole, side).or_else(|| {
-            parts.iter().try_fold((0.0, 0.0), |(lo, hi), t| self.spread(t, side).map(|(a, b)| (lo + a, hi + b)))
+            parts.iter().map(|t| self.spread(t, side)).collect::<Option<Vec<_>>>().map(|v| total(&v))
         }) {
             let known = match sign {
                 Sign::Big | Sign::Less => Some(true),
@@ -538,9 +536,29 @@ fn smooth(e: &Expr) -> bool {
     ok.get()
 }
 
+/// 範囲の和。小数の丸めで 0 を取り違えないように、0 でない範囲が 2 つ以上あれば、大きさの $10^{-12}$ 倍だけ外へ広げる
+/// （$0.3-0.1\sin x-0.2\sin x$ の下の端は、そのまま足すと $2.7\times10^{-17}$ になり、0 に戻らないことになる）
+fn total(all: &[(f64, f64)]) -> (f64, f64) {
+    let solid: Vec<&(f64, f64)> = all.iter().filter(|(lo, hi)| *lo != 0.0 || *hi != 0.0).collect();
+    let (lo, hi) = solid.iter().fold((0.0, 0.0), |(lo, hi), (a, b)| (lo + a, hi + b));
+    let size: f64 = solid.iter().map(|(a, b)| a.abs().max(b.abs())).sum();
+    let margin = if solid.len() > 1 { 1e-12 * size } else { 0.0 };
+    (lo - margin, hi + margin)
+}
+
 fn times((a, b): (f64, f64), (c, d): (f64, f64)) -> (f64, f64) {
     let all = [a * c, a * d, b * c, b * d];
     (all.iter().copied().fold(f64::INFINITY, f64::min) + 0.0, all.iter().copied().fold(f64::NEG_INFINITY, f64::max) + 0.0)
+}
+
+/// 見せる端の数（[`total`] で広げた分を丸める）
+fn tidy(v: f64) -> f64 {
+    if v == 0.0 {
+        return 0.0;
+    }
+    let unit = 10f64.powi(9 - v.abs().log10().floor() as i32);
+    let r = (v * unit).round() / unit;
+    if r.is_finite() && v.abs() > 1e-9 { r + 0.0 } else { 0.0 }
 }
 
 /// 比について分かったこと
@@ -571,7 +589,7 @@ impl Ratio {
         match self {
             Ratio::Limit(v) if v.is_infinite() => format!("比 → {}", if *v > 0.0 { "+∞" } else { "−∞" }),
             Ratio::Limit(v) => format!("比 → {}", crate::claim::landau_value(*v)),
-            Ratio::Between(lo, hi) => format!("比は {} 以上 {} 以下に収まる（端は、いくらでも小さい幅を足して）", number_text(*lo), number_text(*hi)),
+            Ratio::Between(lo, hi) => format!("比は {} 以上 {} 以下に収まる（端は、いくらでも小さい幅を足して）", number_text(tidy(*lo)), number_text(tidy(*hi))),
             Ratio::Unbounded => "比の振れ幅がいくらでも大きくなる".into(),
             Ratio::Swings => "比が振動して、極限がない".into(),
             Ratio::Returns => "比が何度も 0 に戻るので、下から押さえられない".into(),
@@ -695,11 +713,16 @@ fn picture(row: &Row, s: &mut Scene, c: &Claimed, [f, g]: [&Expr; 2], h: Option<
         s.line(Layer::new(Role::Main, &part(true)).named("帯の中"));
         s.line(Layer::new(Role::Warn, &part(false)).named("帯の外"));
     }
-    // つまみ: 近づく先から離れた所の、帯の上の縁
-    let grip = (0..xs.len())
-        .filter(|&k| gs[k].is_finite() && gs[k] != 0.0 && top[k] > y0 && top[k] < y1)
-        .map(|k| (k, (xs[k] - (x0 + 0.8 * (x1 - x0))).abs()))
-        .min_by(|a, b| a.1.total_cmp(&b.1));
+    // つまみ: 帯の上の縁の、画面の真ん中から右へ 3 割の所（つかんでいる間・スライダーを動かす間に、横へ動かない）。
+    // そこが画面の外なら、真ん中に近い所（渡される範囲は画面より広いことがあるので、端には置かない）
+    let (cx, cy) = (0.5 * (x0 + x1), 0.5 * (y0 + y1));
+    let up = |k: usize| (top[k] - cy).abs() / (y1 - y0) * 2.0;
+    let away = |k: usize| ((xs[k] - cx).abs() / (x1 - x0) * 2.0).max(up(k));
+    let usable = |k: &usize| gs[*k].is_finite() && gs[*k] != 0.0 && top[*k] > y0 && top[*k] < y1;
+    let nearest = |cost: &dyn Fn(usize) -> f64| (0..xs.len()).filter(usable).map(|k| (k, cost(k))).min_by(|a, b| a.1.total_cmp(&b.1));
+    let grip = nearest(&|k| (xs[k] - cx - 0.15 * (x1 - x0)).abs())
+        .filter(|(k, off)| *off < 0.02 * (x1 - x0).max(1.0) && up(*k) < 0.8)
+        .or_else(|| nearest(&|k| (away(k) - 0.3).abs() + if xs[k] < cx { 0.05 } else { 0.0 }));
     if let Some((k, _)) = grip {
         let p = row.place(&[xs[k], top[k], 0.0]);
         let write = Write::Slide { key: KEY.into(), value: big, slope: [0.0, 1.0 / gs[k].abs(), 0.0], range: (0.0, 10.0 * big.max(usual)), around: false };

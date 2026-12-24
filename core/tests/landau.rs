@@ -57,11 +57,23 @@ fn oscillating_ratios() {
         ("@toward(x,∞)x(2+ sin x)={Theta} (x)", true),
         ("@toward(x,∞)x(2+ sin x)=o(x)", false),
         ("@toward(x,∞)2x+ cos x={Theta} (x)", true),
+        ("@toward(x,∞)x(0.3-0.1 sin x-0.1 cos x)={Theta} (x)", true),
         ("@toward(x,0)x sin ((1)/(x))=o(1)", true),
         ("@toward(x,0)sin ((1)/(x))=O(1)", true),
         ("@toward(x,0)sin ((1)/(x))=o(1)", false),
         ("@toward(x,0)((1)/(x)) sin ((1)/(x))=O(1)", false),
     ]);
+}
+
+/// 囲んだ端がちょうど 0 になる比（0 に戻るかは、囲むだけでは分からない）を、丸めの差で Θ と言わない
+#[test]
+fn rounding_does_not_decide() {
+    for row in ["@toward(x,∞)x(0.3-0.1 sin x-0.2 sin x)={Theta} (x)", "@toward(x,∞)x(1- sin x)={Theta} (x)", "@toward(x,∞)x(0.3-0.1 sin x-0.2 sin (2x))={Theta} (x)"] {
+        let got = Sets::new().read(row).unwrap();
+        assert!(!got.contains("（真）"), "{row}: {got}");
+    }
+    let got = Sets::new().read("@toward(x,∞)x(2+ sin x)={Theta} (x)").unwrap();
+    assert!(got.contains("1 以上 3 以下"), "{got}");
 }
 
 /// 番号の列: 向きを書かなければ n → ∞。標本では決めず、sin n の列は言い切らない
@@ -148,16 +160,19 @@ fn band() {
     let row = "@toward(x,0)sin x=O(x)";
     let s = scene("", row);
     let [handle] = s.handles.as_slice() else { panic!("つまみ {}", s.handles.len()) };
-    // 既定の C = 1.2（比の極限 1 より少し大きい）: つまみは直線 y = 1.2x の上、x = 3 のそば
+    // 既定の C = 1.2（比の極限 1 より少し大きい）: つまみは直線 y = 1.2x の上、右へ 3 割の所（x = 1.5）
     let Write::Slide { key, value, slope, .. } = &handle.write[1] else { panic!("{:?}", handle.write) };
     assert_eq!((key.as_str(), *value), ("landauC", 1.2));
-    assert!((handle.at[1] - 1.2 * handle.at[0]).abs() < 1e-9 && (handle.at[0] - 3.0).abs() < 0.02, "{:?}", handle.at);
+    assert!((handle.at[1] - 1.2 * handle.at[0]).abs() < 1e-9 && (handle.at[0] - 1.5).abs() < 0.02, "{:?}", handle.at);
     // 上へ 1 動かすと C は 1/|g| だけ増える
     assert!((slope[1] - 1.0 / handle.at[0]).abs() < 1e-9);
     let outside = |s: &graph_core::scene::Scene| s.lines.iter().filter(|l| l.role == Role::Warn).flat_map(|l| &l.points).filter(|v| v.is_finite()).count();
     // |sin x| ≤ 1.2|x| はどこでも成り立つ。C = 0.5 では 0 のそばで外に出る
     assert_eq!(outside(&s), 0);
     assert!(outside(&scene("landauC=0.5", row)) > 0);
+    // C を変えても、つまみは横へ動かない
+    assert_eq!(scene("landauC=0.5", row).handles[0].at[0], s.handles[0].at[0]);
+    assert_eq!(scene("landauC=2.5", row).handles[0].at[0], s.handles[0].at[0]);
     // h のある主張は、帯が h のまわり
     let s = scene("landauC=1", "@toward(x,0)sin x=x+O(x^(3))");
     let top: Vec<[f64; 2]> = s.lines[0].points.chunks(3).filter(|p| p[0].is_finite()).map(|p| [p[0], p[1]]).collect();

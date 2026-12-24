@@ -1539,6 +1539,11 @@ impl Program {
         self.code.ops.iter().any(|op| matches!(op, Op::Limit(m, _) if !m.is_ranged()))
     }
 
+    /// 範囲に座標の入る Σ・Π（階段のグラフ）を使うか
+    pub fn has_stairs(&self) -> bool {
+        self.code.ops.iter().any(|op| matches!(op, Op::Limit(m, _) if m.is_ranged()) || matches!(op, Op::Call1(Func::PrimePi, _)))
+    }
+
     /// 点ごとの極限の命令を使うか（範囲に座標の入る Σ・Π も）
     pub fn has_pointwise(&self) -> bool {
         self.code.ops.iter().any(|op| matches!(op, Op::Limit(..)))

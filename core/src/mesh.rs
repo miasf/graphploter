@@ -8529,6 +8529,19 @@ thread_local! {
 /// `f` の間、曲線を細かくする回を、始めてから `ms` ミリ秒を過ぎたら止める（[`set_fixed_timing`] の間は止めない）。
 /// 座標を含む ∞ の積の曲線（1 点ごとに項の対数の和を求める。1 点 0.1〜0.3 ms）で、表示の外へ急に伸びる所
 /// （1/(1 − x^k) の x → 1、1/Γ(x) の x < −8）を 14 回細かくすると 11 万点・20 秒かかるので（文書 19 の EL11）
+/// `f` の間に作る曲線を、階段（範囲に座標の入る Σ・Π。文書 36 の RG3）として切る
+fn with_stairs<T>(stairs: bool, f: impl FnOnce() -> T) -> T {
+    let before = STAIRS.with(|s| s.replace(stairs));
+    let out = f();
+    STAIRS.with(|s| s.set(before));
+    out
+}
+
+thread_local! {
+    /// 作っている曲線が階段か（[`with_stairs`]）
+    static STAIRS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 pub(crate) fn with_curve_ms<T>(ms: f64, f: impl FnOnce() -> T) -> T {
     let before = CURVE_MS.with(|c| c.replace(ms));
     let out = f();
@@ -8606,12 +8619,14 @@ fn curve_nd_ts_passes(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64)
         todo = ntodo;
     }
 
-    // 分け直しきれなかった長い区間は、値が飛んでいる（例: tan t の極）とみなして線を切る
-    let jump = tol * 200.0;
+    // 分け直しきれなかった長い区間は、値が飛んでいる（例: tan t の極）とみなして線を切る。
+    // 階段（[`with_stairs`]）は、狭めきった区間なら低い段でも切る（狭めきれないほど段が混んだ所は、つないだまま）
+    let (jump, stairs) = (tol * 200.0, STAIRS.with(std::cell::Cell::get));
+    let narrow = |k: usize| stairs && ts[k] - ts[k - 1] <= 1e-5 * (t.1 - t.0).abs() && dist(&ps[k - 1], &ps[k]) > tol;
     let mut points = Vec::with_capacity(ps.len() * d);
     let mut params = Vec::with_capacity(ps.len());
     for k in 0..ps.len() {
-        if k > 0 && todo[k - 1] && finite(&ps[k - 1]) && finite(&ps[k]) && dist(&ps[k - 1], &ps[k]) > jump {
+        if k > 0 && todo[k - 1] && finite(&ps[k - 1]) && finite(&ps[k]) && (dist(&ps[k - 1], &ps[k]) > jump || narrow(k)) {
             points.extend(std::iter::repeat_n(f64::NAN, d));
             params.push(f64::NAN);
         }
@@ -9173,7 +9188,8 @@ pub(crate) fn explicit_curve_passes(
                 positions.extend([f32::NAN; 3]);
             }
             let n = (EXPLICIT_CURVE_POINTS as f64 * ((right.0 - left.0) / (hi - lo))).ceil() as usize;
-            positions.extend(crate::origin::seq32(curve_nd_passes(&eval, 3, (left.0, right.0), n, tol, passes)));
+            let part = with_stairs(prog.has_stairs(), || curve_nd_passes(&eval, 3, (left.0, right.0), n, tol, passes));
+            positions.extend(crate::origin::seq32(part));
         }
         if let Some(next) = next {
             // 跳びの端の ○● は、値を含むかで分けて lib.rs の `curve_ends` が置く

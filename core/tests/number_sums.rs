@@ -168,6 +168,18 @@ fn staircases() {
     assert_eq!(values("y= @sum(n,1,floor(x)) mu (n)", &ns), [1.0, 0.0, -1.0, -1.0, -2.0, -1.0, -2.0, -2.0, -2.0, -1.0]);
 }
 
+/// 引いた表示の、低い段の階段でも、段どうしを線で結ばない（丸は混みすぎるので描かない）
+#[test]
+fn low_stairs_are_not_joined() {
+    for row in ["y= @sumset(p; p<=x) ln p", "y= @sum(n,1,floor(x)) mu (n)", "y= primepi (x)"] {
+        let m = mesh(&[row], [-5.0, 205.0], [-60.0, 60.0]);
+        let p: Vec<[f64; 2]> = m.positions().chunks_exact(3).map(|p| [f64::from(p[0]), f64::from(p[1])]).collect();
+        let joined = p.windows(2).filter(|w| !w[0][0].is_nan() && !w[1][0].is_nan() && (w[0][1] - w[1][1]).abs() > 1e-6).count();
+        assert_eq!(joined, 0, "{row}");
+        assert!(p.iter().filter(|p| p[0].is_nan()).count() > 40, "{row}");
+    }
+}
+
 /// 上の端のほかにも x が入る和（表を引かない道）・積・下の端が動く和
 #[test]
 fn other_moving_ranges() {
