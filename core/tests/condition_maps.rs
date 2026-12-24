@@ -216,6 +216,8 @@ fn used_like_any_function() {
     assert_eq!(h.exact("h(2)"), "\\sqrt{2}");
     assert_eq!(h.exact("@int(x,0,4) h(x)"), "\\frac{16}{3}");
     assert!(h.scene(&h.rows[0]).notes.iter().any(|n| n.contains("\\sqrt{x}")), "{:?}", h.scene(&h.rows[0]).notes);
+    // 合成の微分: g(10) = 2、g(2) = 1 なので g'(2) g'(10) = 1/4 · 1/13
+    page("y=g(x):⇔y^(3)+y=x ; h(x)=g(g(x))").near("h'(10)", 1.0 / 52.0);
     // 写像を使う写像
     let two = page("y=f(x):⇔2y=x ; y=g(x):⇔y^(3)+y=f(x)");
     two.near("g(20)", 2.0);

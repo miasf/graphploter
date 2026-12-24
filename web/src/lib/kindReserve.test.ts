@@ -1,5 +1,5 @@
 // 平衡点の種類の文の行の高さを先に取る写し（文書 18 の区切りの決めごと 2。kindReserve.ts）のテスト。実行: npm test
-import { LONGEST_KIND_TEXTS, kindGhosts, kindText, truthGhosts } from './kindReserve.ts'
+import { LONGEST_KIND_TEXTS, conditionGhosts, kindGhosts, kindText, truthGhosts } from './kindReserve.ts'
 
 let failed = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -65,6 +65,15 @@ check('行列の文の写しは 2 つ', matrix.map((g) => g?.length), [2, 2])
 check('真と偽で同じ', matrix[0], matrix[1])
 check('ほかの行', truthGhosts('y = f(x) · 401 個の点 · 20 ms', ['a']), undefined)
 check('説明が無い真偽の行', truthGhosts(undefined, ['a']), undefined)
+
+// 条件で決める写像の行（文書 36 の RG5）: 前に出た長い説明の高さを保つ。スライダーを使う行は、初めから長い例の高さ
+const MANY = 'k は 1 つに決まりません（y が 2 つ以上ある x がある。x = 4 のとき y は −2、2） · 8 ms'
+const ONE = 'k の定義: どの x にも、y がちょうど 1 つに決まる · 8 ms'
+check('初めの説明', conditionGhosts(1, MANY, []), undefined)
+check('短くなった説明', conditionGhosts(1, ONE, []), [MANY])
+check('ほかの行', conditionGhosts(2, ONE, []), undefined)
+check('スライダーを使う行', conditionGhosts(3, ONE, ['a'])?.length, 1)
+check('使うだけの行', conditionGhosts(4, '1 つに決まりません（k(4) の候補 2 個） · 8 ms', ['a']), undefined)
 
 if (failed > 0) throw new Error(`kindReserve: ${failed} 個が違う`)
 console.log('kindReserve: 全部通った')
