@@ -114,16 +114,27 @@ pub(crate) fn reduce(f: &F, strong: bool, kinds: &mut Kinds) -> R<Cond> {
             out?
         }
         F::Unique { neg, one, all } => {
-            // 1 変数だけの条件なら、解を数える
+            // 1 変数だけの条件なら、解を数える。強めた条件の解はどれも本当の解で、本当の解はどれも弱めた条件の解なので、
+            // 強めた条件に 1 つ・弱めた条件に 1 つまでなら真、強めた条件に 2 つか、弱めた条件に 1 つも無ければ偽
             if let F::Q { var, kind, aux, body, .. } = &**one {
-                if aux.is_empty() {
-                    kinds.push((*var, *kind));
-                    let c = reduce(body, strong != *neg, kinds);
-                    kinds.pop();
-                    let c = c?;
-                    if c.vars().iter().all(|v| v == var) && *kind != Kind::Rat {
-                        let n = algebra::count(&c, *var, *kind == Kind::Int)?;
-                        return Ok(if (n == 1) != *neg { Cond::True } else { Cond::False });
+                if aux.is_empty() && *kind != Kind::Rat {
+                    let mut count = |strong: bool| -> R<Option<usize>> {
+                        kinds.push((*var, *kind));
+                        let c = reduce(body, strong, kinds);
+                        kinds.pop();
+                        let c = c?;
+                        Ok(if c.vars().iter().all(|v| v == var) { Some(algebra::count(&c, *var, *kind == Kind::Int)?) } else { None })
+                    };
+                    let (sure, may) = (count(true)?, count(false)?);
+                    let only = if sure.is_some_and(|n| n >= 2) || may == Some(0) {
+                        Some(false)
+                    } else if sure == Some(1) && may == Some(1) {
+                        Some(true)
+                    } else {
+                        None
+                    };
+                    if let Some(only) = only {
+                        return Ok(if only != *neg { Cond::True } else { Cond::False });
                     }
                 }
             }
