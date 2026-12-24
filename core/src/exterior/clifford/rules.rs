@@ -783,7 +783,28 @@ fn elsewhere(sheet: &Sheet, metric: Option<&str>) -> Option<usize> {
     top.filter(|n| *n > 0)
 }
 
+/// 一覧の決まり。1 行を描くたびに一覧の全部を読むので、同じ一覧・同じスライダーの値の答えは覚えておく
 pub(super) fn find(lines: &[String], params: &Params) -> Option<Recipe> {
+    thread_local! {
+        static KNOWN: RefCell<Vec<(String, Option<Recipe>)>> = const { RefCell::new(Vec::new()) };
+    }
+    let values: BTreeSet<_> = params.iter().map(|(n, v)| (n, v.re.to_bits(), v.im.to_bits())).collect();
+    let key = crate::timing::digest(&[&lines, &values]);
+    if let Some(r) = KNOWN.with(|k| k.borrow().iter().find(|x| x.0 == key).map(|x| x.1.clone())) {
+        return r;
+    }
+    let r = found(lines, params);
+    KNOWN.with(|k| {
+        let mut k = k.borrow_mut();
+        if k.len() >= 16 {
+            k.remove(0);
+        }
+        k.push((key, r.clone()));
+    });
+    r
+}
+
+fn found(lines: &[String], params: &Params) -> Option<Recipe> {
     let sheet = Sheet::new(lines.to_vec(), params);
     let free = |n: &str| !sheet.defs.contains_key(n) && !params.contains_key(n);
     let empty = Recipe {

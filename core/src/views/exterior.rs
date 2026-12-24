@@ -93,19 +93,24 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
         block(row, t, &mut out);
     }
     if let Some(a) = s.arrows.as_ref().filter(|_| row.draw) {
-        arrow(row, a, &mut out);
+        arrow(row, a, s.name.as_deref(), !s.uses.iter().all(|n| !row.params.contains_key(n)), &mut out);
     }
     Ok(Shaped::Scene(out))
 }
 
-/// 原点からの矢印と、先の成分の札
-fn arrow(row: &Row, a: &Arrows, out: &mut Scene) {
+/// 原点からの矢印。名前があれば名前の字を、無ければ先の成分の札を付ける。今の成分は式の下にも（いつも 1 行）
+fn arrow(row: &Row, a: &Arrows, name: Option<&str>, moves: bool, out: &mut Scene) {
     let Some(v) = a.items.iter().map(|t| crate::equation::eval_constant_with(t, row.params).ok().map(|x| x.0)).collect::<Option<Vec<f64>>>() else { return };
     let part = |j: usize| v.get(j).copied().unwrap_or(0.0);
     let tip = row.place(&[part(0), part(1), part(2)]);
-    out.arrows.push(Arrow { from: row.place(&[0.0; 3]), to: tip, role: Role::Main, tone: 0, tag: String::new() });
+    out.arrows.push(Arrow { from: row.place(&[0.0; 3]), to: tip, role: Role::Main, tone: 0, tag: name.map(crate::expand::screen_name).unwrap_or_default() });
     let text = format!("({})", v.iter().map(|x| number_text((x * 1e3).round() / 1e3)).collect::<Vec<_>>().join(", "));
-    out.labels.push(Label { at: tip, text, role: Role::Main });
+    if moves {
+        out.note(format!("今の値では {text}"));
+    }
+    if name.is_none() {
+        out.labels.push(Label { at: tip, text, role: Role::Main });
+    }
 }
 
 /// 右下の式
