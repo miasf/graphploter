@@ -5,6 +5,7 @@
 //! | $\Diamond_RP$・$\Box_RP$・$\operatorname{Up}(W,R)$・$\operatorname{int}_T(A)$ | 行を読む前に、定義の集合の文に書き直す（[`open`]・`modal/notation.rs`） |
 //! | その集合の入った文 $\Box_RP\subseteq P$・$\forall P\subseteq W\,(P\subseteq\Box_R\Diamond_RP)$ | 有限なら、要素を並べて全部調べる（`modal/claims.rs`） |
 //! | 上に閉じた集合の代数の値・反例 | 点の矢印の図に塗る（[`shown_states`]） |
+//! | 平面の部分空間 $a\cap(b+c)$・$L=(\{\{0\},a,b,c,\mathbb R^2\},\cap,+,{}^\perp,\dots)$ | 印の行に替えて `modal/plane.rs` が答える |
 //! | 定義の文 $\{x\in W\mid\exists y\in W\,((x,y)\in R\land y\in P)\}$（短い名前から来た行も同じ文） | 今までの道の点の絵。⚙ `modal=arrows` で、関係の矢印の図の上に（`modal/graph.rs`） |
 //!
 //! ⚙ の値: `modal`（`arrows` なら矢印の図）・`modalat`（理由を見る点の番号。図の点を押しても入る）・
@@ -26,6 +27,7 @@ use crate::value_logic::finite::Truth;
 mod claims;
 mod graph;
 mod notation;
+mod plane;
 
 thread_local! {
     /// 区間に替えた名前（定義の行の名前と、使った名前。読む行は空の名前）。[`origins`] が、計算し直しの印にする
@@ -34,7 +36,7 @@ thread_local! {
 
 /// 書き直すものがあるかもしれない一覧か（文字を見るだけ）
 fn maybe(line: &str) -> bool {
-    line.contains(['◇', '□']) || ["@dalembert", "{Up}", "@relint(", "@relcl(", "@relbd(", "@relext("].iter().any(|t| line.contains(t))
+    line.contains(['◇', '□']) || ["@dalembert", "{Up}", "@relint(", "@relcl(", "@relbd(", "@relext(", "@span"].iter().any(|t| line.contains(t))
 }
 
 /// 式の一覧 `src` とこれから読む行 `rows` の中の、様相・区間の名前などの書き方を、定義の文に書き直す（無ければ None）。
@@ -46,6 +48,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     let table = notation::Rows::read(lines().chain(own.iter().map(String::as_str)), params);
     let intervals = notation::intervals(&table);
     let written = lines().chain(own.iter().map(String::as_str)).any(maybe);
+    let written = written || lines().any(|l| l.contains("∈ℝ⦄"));
     if !written && intervals.is_empty() && !own.iter().any(|r| r.starts_with('(')) {
         return None;
     }
@@ -68,7 +71,9 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         text
     };
     let new: Vec<String> = lines().map(|l| one(l, false)).collect();
-    let mine: Vec<String> = own.iter().map(|r| one(r, true)).collect();
+    let mut mine: Vec<String> = own.iter().map(|r| one(r, true)).collect();
+    // 平面の部分空間の行は、印の行に
+    plane::open(&mut mine, &new, &table);
     let changed = new.iter().map(String::as_str).ne(lines()) || mine != own;
     if !changed {
         return None;
@@ -208,6 +213,9 @@ pub(super) fn decorate(row: &Row, feature: &'static str, shaped: Shaped) -> (&'s
 /// 形で見つける行
 pub fn shape(row: &Row) -> Result<Shaped, String> {
     let text = row.source;
+    if let Some(answer) = plane::answer(row) {
+        return answer;
+    }
     if !quantified(text) {
         return Ok(Shaped::No);
     }

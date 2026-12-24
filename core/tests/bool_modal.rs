@@ -378,3 +378,93 @@ fn intervals_named_like_points() {
     let (c, row) = rows("U=(-1,0) ; U∪(0,1)", true);
     assert!(c.used(&row).unwrap().contains(&"U".to_string()));
 }
+
+/// 3 本の直線（どれも違う）
+const LINES: &str = "a=@span((1,0)) ; b=@span((1,1)) ; c=@span((0,1))";
+const SUB: &str = "L=(⦃⦃0⦄,a,b,c,ℝ^(2)⦄,∩,+,()^(⟂),⦃0⦄,ℝ^(2))";
+
+/// 部分空間の値（直線は、図の線の両端の向き）
+#[track_caller]
+fn space(text: &str, want: &str) {
+    let k = kind(text);
+    assert!(k.contains(&format!("答えは {want}）")), "{text}: {k}");
+}
+
+/// 分配の法則の両辺が、違う部分空間になる
+#[test]
+fn three_lines_break_distribution() {
+    for (row, want) in [
+        ("a∩(b+c)", "a"), ("(a∩b)+(a∩c)", "{0}"), ("a∩b", "{0}"), ("a+b", "ℝ²"), ("a+a", "a"), ("b∩ℝ^(2)", "b"), ("b+⦃0⦄", "b"), ("a^(⟂)", "span{(0, 1)}"),
+        ("b^(⟂)", "span{(−1, 1)}"), ("(a+b)^(⟂)", "{0}"), ("⦃u+v∣u∈a,v∈b⦄", "ℝ²"), ("a∩@span((2,0))", "a"),
+    ] {
+        space(&format!("{LINES} ; {row}"), want);
+    }
+    // 束の記号でも、台の書き方を変えても同じ
+    for l in [SUB, "L=(⦃⦃0⦄,a,b,c,ℝ^(2)⦄,⊆)", "L={Sub}(a,b,c)", "L=(⦃⦃(0,0)⦄,a,b,c,ℝ^(2)⦄,∩,+,⦃(0,0)⦄,ℝ^(2))"] {
+        let d = format!("{LINES} ; {l}");
+        space(&format!("{d} ; a∧_(L)(b∨_(L)c)"), "a");
+        space(&format!("{d} ; (a∧_(L)b)∨_(L)(a∧_(L)c)"), "{0}");
+        space(&format!("{d} ; ¬_(L)a"), "span{(0, 1)}");
+        no(&format!("{d} ; a∧_(L)(b∨_(L)c)=(a∧_(L)b)∨_(L)(a∧_(L)c)"), "左辺は a、右辺は {0}");
+        no(&format!("{d} ; L⊨x∧(y∨z)=(x∧y)∨(x∧z)"), "x = a、y = b、z = c");
+        yes(&format!("{d} ; L⊨x∨y=y∨x"));
+        yes(&format!("{d} ; a∧_(L)b<=_(L)c"));
+        assert!(kind(&d).contains("元 5 個: {0}・a・b・c・ℝ²"), "{}", kind(&d));
+        let s = scene(&d, &[]);
+        noted(&s, "× 分配（反例 x = a, y = b, z = c）");
+        assert_eq!(names(&s), ["{0}", "a", "b", "c", "ℝ²"]);
+    }
+    pair(&format!("{LINES} ; {SUB}"), "a∧_(L)(b∨_(L)c)", "a∩(b+c)");
+    no(&format!("{LINES} ; a∩(b+c)=(a∩b)+(a∩c)"), "左辺は a、右辺は {0}");
+    yes(&format!("{LINES} ; a∩(b+c)=a"));
+    yes(&format!("{LINES} ; a^(⟂)=c"));
+    no(&format!("{LINES} ; b^(⟂)=c"), "");
+    yes(&format!("{LINES} ; a⊆a+b"));
+    no(&format!("{LINES} ; a+b⊆a"), "");
+    yes(&format!("{LINES} ; a≠b"));
+    // 直線を定義の文で書いても
+    space("A=⦃t(1,0)∣t∈ℝ⦄ ; B=⦃t(1,1)∣t∈ℝ⦄ ; A∩B", "{0}");
+    no("a=⦃t(1,0)∣t∈ℝ⦄ ; b=⦃t(1,1)∣t∈ℝ⦄ ; c=⦃t(0,1)∣t∈ℝ⦄ ; a∩(b+c)=(a∩b)+(a∩c)", "左辺は a、右辺は {0}");
+    // 混ぜた式は、括弧が無ければ読まない。3 成分は、平面だけと言う
+    error(&format!("{LINES} ; a∩b+c"), "");
+    error("a=@span((1,0,0)) ; b=@span((1,1,0)) ; a∩b", "平面の部分空間");
+}
+
+/// 2 つの円: 左は太い直線、右は真ん中の点。直線の名前は両方に
+#[test]
+fn both_sides_are_drawn() {
+    let s = scene(&format!("{LINES} ; a∩(b+c)=(a∩b)+(a∩c)"), &[]);
+    assert_eq!(names(&s), ["a", "b", "c", "左辺 = a", "a", "b", "c", "右辺 = {0}"]);
+    let thick: Vec<_> = s.lines.iter().filter(|l| l.role == Role::Result).collect();
+    assert_eq!(thick.len(), 1);
+    assert!(thick[0].points.chunks(3).all(|p| p[0] < 0.0 && p[1].abs() < 1e-9), "左の円の横の直線");
+    let dot: Vec<_> = s.points.iter().filter(|l| l.role == Role::Result).collect();
+    assert_eq!((dot.len(), dot[0].points[0] > 0.0), (1, true));
+}
+
+/// 直線を回して重なっても、誤りにならない。重なった瞬間だけ、分配が成り立つ
+#[test]
+fn turning_a_line_never_fails() {
+    for k in 0..=24 {
+        let t = k as f64 / 24.0;
+        let d = format!("a=@span((1,0)) ; b=@span((1,1)) ; c=@span((cos(pi*p),sin(pi*p))) ; p={t} ; L={{Sub}}(a,b,c)");
+        let (same, size) = match k {
+            0 | 24 => ("a = c", 4),
+            6 => ("b = c", 4),
+            _ => ("", 5),
+        };
+        let l = kind(&d);
+        assert!(l.contains(&format!("元 {size} 個")) && l.contains(same), "p = {t}: {l}");
+        let law = format!("{d} ; a∩(b+c)=(a∩b)+(a∩c)");
+        if size == 5 { no(&law, "右辺は {0}") } else { yes(&law) }
+        kind(&format!("{d} ; L⊨x∧(y∨z)=(x∧y)∨(x∧z)"));
+        kind(&format!("{d} ; c^(⟂)"));
+    }
+    // 直交する空間が全部そろう台では、¬ の法則も調べる
+    let s = scene("a=@span((1,2)) ; b=@span((-2,1)) ; L={Sub}(a,b)", &[]);
+    noted(&s, "○ べき等・交換・結合・吸収・0 と 1・分配・二重否定・ド・モルガン・補元");
+    // 直線の行が変われば、使う行を計算し直す
+    let (c, row) = rows(&format!("{LINES} ; {SUB} ; a∧_(L)(b∨_(L)c)=a"), true);
+    let used = c.used(&row).unwrap();
+    assert!(["a", "b", "c"].iter().all(|n| used.contains(&n.to_string())), "{used:?}");
+}

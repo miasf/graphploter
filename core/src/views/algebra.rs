@@ -147,7 +147,7 @@ fn algebra(row: &Row, k: &str) -> Result<Scene, String> {
 }
 
 /// 法則の ○・× の欄
-fn outcomes(s: &mut Scene, found: &[(&str, Outcome)]) {
+pub(super) fn outcomes(s: &mut Scene, found: &[(&str, Outcome)]) {
     let names = |want: &Outcome| found.iter().filter(|l| l.1 == *want).map(|l| l.0).collect::<Vec<_>>().join("・");
     let yes = names(&Outcome::Holds);
     if !yes.is_empty() {
