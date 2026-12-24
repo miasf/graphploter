@@ -43,9 +43,13 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       [
         { ...key('Σ', '\\sum_{n=1}^{#?}#?', '総和 Σ（中身は直後の項）。長押しで、範囲を下に書く形 Σ_{k∈A}・Σ_{1≤k≤9}'), variants: ['\\sum_{k\\in #?}#?', '\\sum_{#?}#?'] },
         { ...key('Π', '\\prod_{n=1}^{#?}#?', '総積 Π。長押しで、範囲を下に書く形 Π_{k∈A}・Π_{1≤k≤9}'), variants: ['\\prod_{k\\in #?}#?', '\\prod_{#?}#?'] },
-        { ...key('∫ₐᵇ', '\\int_{#?}^{#?}#?\\,dx', '定積分。長押しで、範囲を下に書く形 ∫_{[0,1]}・∫_{0≤x≤1}・∫_A と、主値 PV・有限部分 f.p.'), variants: ['\\operatorname{PV}\\int_{#?}^{#?}#?\\,dx', '\\operatorname{f.p.}\\int_{#?}^{#?}#?\\,dx', '\\int_{#?}#?\\,dx', '\\int_{x\\in #?}#?\\,dx', '\\iint_{#?}#?\\,dx\\,dy', '\\iiint_{#?}#?\\,dx\\,dy\\,dz'] },
+        { ...key('∫ₐᵇ', '\\int_{#?}^{#?}#?\\,dx', '定積分。長押しで、範囲を下に書く形 ∫_{[0,1]}・∫_{0≤x≤1}・∫_A、とびとびの点 𝕋 の上の ∫ f Δt、q 積分 ∫ f d_q x と、主値 PV・有限部分 f.p.'), variants: ['\\operatorname{PV}\\int_{#?}^{#?}#?\\,dx', '\\operatorname{f.p.}\\int_{#?}^{#?}#?\\,dx', '\\int_{#?}#?\\,dx', '\\int_{x\\in #?}#?\\,dx', '\\iint_{#?}#?\\,dx\\,dy', '\\iiint_{#?}#?\\,dx\\,dy\\,dz', '\\int_{\\mathbb{T}}#?\\,\\Delta t', '\\int_{0}^{#?}#?\\,d_{q}x'] },
         key('∫dx', '\\int #?\\,dx', '不定積分（積分定数を省く）'),
-        key('d/dx', '\\frac{d}{dx}#?', '微分'),
+        // 分数階・q 微分・時間尺度の微分（文書 41 の CG4）は長押しに
+        {
+          ...key('d/dx', '\\frac{d}{dx}#?', '微分（長押しで、分数階の微分 D^{1/2}・カプートの ᶜD^{1/2}・始まりの点 a を書く形・分数階の積分 I^{1/2}・q 微分 D_q・時間尺度の微分 f^Δ）'),
+          variants: ['D^{1/2}#?', '{}^{C}D^{1/2}#?', '{}_{#?}D_{x}^{\\alpha}#?', 'I^{1/2}#?', 'D_{q}#?', 'f^{\\Delta}\\left(#?\\right)'],
+        },
         { ...key('∂/∂x', '\\frac{\\partial}{\\partial x}#?', '偏微分。長押しで、決めた関数 u(x,t) が満たすかを調べる文 u_t = u_xx・Δu = 0'), variants: ['u_t=u_{xx}', '\\Delta u=0'] },
         { ...key('d²/dx²', '\\frac{d^{2}}{dx^{2}}#?', '2 階の微分。長押しで、端 2 つの条件の行 −u″ = f, u(0) = 0, u(1) = 0'), variants: ['-u\'\'=#?,\\ u\\left(0\\right)=0,\\ u\\left(1\\right)=0', '-\\left(#?\\,u\'\\right)\'=#?,\\ u\\left(0\\right)=0,\\ u\\left(1\\right)=0'] },
         { ...key("f′", "#@^{\\prime}", '導関数 f′（定義した関数・括弧の式 (x^x)′・絶対値 |x|′ の後ろに。長押しで k 回の導関数の値 f⁽ᵏ⁾(a)。k は Σ の番号でもよい）'), variants: ['f^{\\left(#?\\right)}\\left(#?\\right)'] },
@@ -56,8 +60,12 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
           ...key('lim', LIMIT_TEMPLATE, '極限（片側極限は近づく先に上付きの + または −。長押しで右から近づく x ↘ a・左から近づく x ↗ a の形と、片側の値 f(a+0)・f(a−0)（f は定義した関数）'),
           variants: ['\\lim_{#?\\searrow#?}#?', '\\lim_{#?\\nearrow#?}#?', 'f\\left(#?+0\\right)', 'f\\left(#?-0\\right)'],
         },
-        key('Δₓ', '\\Delta_{x}#?', '前進差分 f(x+h) − f(x)（幅は Δ_{x, h}）'),
-        key('∇ₓ', '\\nabla_{x}#?', '後退差分 f(x) − f(x−h)'),
+        // 番号 n の差分・ずらし・下降階乗・q 数（文書 41 の CG4）は長押しに
+        {
+          ...key('Δₓ', '\\Delta_{x}#?', '前進差分 f(x+h) − f(x)（幅は Δ_{x, h}。長押しで、数列の差分 Δaₙ・k 階の差分 Δᵏf(0)・ずらし Eaₙ・下降階乗・q 数 [n]_q）'),
+          variants: ['\\Delta a_{n}', '\\Delta^{#?}f\\left(0\\right)', 'Ea_{n}', '#@^{\\underline{#?}}', '\\left[#?\\right]_{q}', '\\left[#?\\right]_{q}!'],
+        },
+        { ...key('∇ₓ', '\\nabla_{x}#?', '後退差分 f(x) − f(x−h)（長押しで、数列の後退差分 ∇aₙ）'), variants: ['\\nabla a_{n}'] },
         key('δₓ', '\\delta_{x}#?', '中心差分 f(x+h/2) − f(x−h/2)'),
         key('∬_D', '\\iint_{D}#?\\,dA', '平面の領域 D の上の 2 重積分（D の範囲は式の下の欄に書く。線積分・面積分は「積分」のページ）'),
         key('∭_V', '\\iiint_{V}#?\\,dV', '空間の領域 V の上の 3 重積分（V の範囲は式の下の欄に書く）'),

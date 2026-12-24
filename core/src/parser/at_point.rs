@@ -17,13 +17,13 @@ const XYZ: [&str; 3] = ["x", "y", "z"];
 
 /// 微分の節か（中身は [`body_of`]）
 fn is_derivative(op: &str) -> bool {
-    matches!(op, "diff" | "grad" | "div" | "rot" | "curl" | "lap" | "pdiff" | "ddir")
+    matches!(op, "diff" | "grad" | "div" | "rot" | "curl" | "lap" | "pdiff" | "ddir") || crate::discrete::keeps_variable(op)
 }
 
 /// 微分の節の中身
 fn body_of(e: &Expr) -> Option<&Expr> {
     match e {
-        Expr::Binder { op, body, .. } if op == "diff" => Some(body),
+        Expr::Binder { op, body, .. } if is_derivative(op) => Some(body),
         Expr::Op { op, args } if is_derivative(op) => args.last(),
         _ => None,
     }
@@ -182,7 +182,11 @@ impl Parser<'_> {
     pub(super) fn derivative(&mut self, node: Expr) -> Expr {
         let Some(body) = body_of(&node) else { return node };
         let Some(found) = self.at_factor(&node, body) else { return node };
-        if let (Expr::Binder { var, .. }, Some(Expr::Apply { name, args, .. })) = (&node, &found.call) {
+        if let (Expr::Binder { op, var, .. }, Some(Expr::Apply { name, args, .. })) = (&node, &found.call) {
+            if op != "diff" {
+                self.values_at.push((found.shown, found.at));
+                return found.whole;
+            }
             let point = args.iter().map(|a| crate::ellipsis::tex_of(a).trim().to_string()).collect::<Vec<_>>().join(",");
             let (f, v, d) = (crate::ellipsis::tex_of(&Expr::Var(name.clone())), crate::ellipsis::tex_of(&Expr::Var(var.clone())), if args.len() == 1 { "d" } else { r"\partial" });
             let (f, v) = (f.trim(), v.trim());

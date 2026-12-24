@@ -498,6 +498,7 @@ impl Defs {
     /// 式の一覧の行（`\n` 区切り）から、定義の行を集める。定義でない行・誤りのある行は無視する
     /// （誤りは、その行を描くときに出る）。`params` にある名前（スライダー）は定義にしない（`a(x+1)` は今までどおり積）
     pub fn parse(src: &str, params: &Params) -> Defs {
+        crate::discrete::note_rows(src, params);
         let _sliders = crate::bound::family::sliders(params);
         // 複素数の集合は、定義の表ができてから、引くときに直す（文書 26 の SN19）
         let _complex = crate::views::complex_sets::later(src);
@@ -2580,7 +2581,9 @@ pub fn def_line_label() -> Option<String> {
     DEF_LINE.with(|d| {
         d.borrow().as_ref().map(|(name, drawn)| {
             // ベクトルの名前 vec_F は「ベクトル F」と出す（矢印を重ねる文字や太字の数学用文字は、スマホの字体によって □ になる）
-            let name = name.strip_prefix("vec_").map_or_else(|| name.clone(), |v| format!("ベクトル {v}"));
+            // 時間尺度 𝕋 の行（文書 41 の CG4）
+            let scale = name == "vec_T" && crate::discrete::scale::is_row_text();
+            let name = if scale { "𝕋".to_string() } else { name.strip_prefix("vec_").map_or_else(|| name.clone(), |v| format!("ベクトル {v}")) };
             // 分割の名前 Delta・Delta1 は Δ・Δ1（文書 28）
             let name = name.strip_prefix("Delta").map_or_else(|| name.clone(), |d| format!("Δ{d}"));
             // 同じ文字の 2 つ目の族 `F()`・`F_()`（views/families.rs）は F
@@ -4107,7 +4110,7 @@ impl<'a> Expander<'a> {
             // 分野ごとの見方の命令 fit(P, ax+b)・f ⊛ g・@prob(…) など（文書 25。表は views::CALLS）
             Expr::Op { op, args } if crate::views::has(op) => crate::views::call(self, op, args)?,
             // 変数を束縛する命令 @upint(x, a, b) f・@lebint(…)（文書 28。引数は [変数, 頭の引数…, 中身]）
-            Expr::Binder { op, var, args, body } if crate::views::BINDERS.contains(&op.as_str()) => {
+            Expr::Binder { op, var, args, body } if crate::views::BINDERS.contains(&op.as_str()) || crate::discrete::is_name(op) => {
                 let all: Vec<Expr> = std::iter::once(Expr::Var(var.clone())).chain(args.iter().cloned()).chain(std::iter::once((**body).clone())).collect();
                 crate::views::call(self, op, &all)?
             }
@@ -4661,7 +4664,9 @@ impl<'a> Expander<'a> {
             _ => return Err(format!("行列 {name} の成分は {name}_(1, 2) のように、行と列の番号で書いてください")),
         };
         if i < 1 || j < 1 || i as usize > m.rows || j as usize > m.cols {
-            return Err(format!("{name} は{}なので、({i}, {j}) 成分はありません", m.describe()));
+            // 番号 1 つで書いた成分 w_{i+1} は、番号だけを言う
+            let which = if m.cols == 1 && !matches!(index, Expr::Tuple(_)) { format!("{i} 番目の") } else { format!("({i}, {j}) ") };
+            return Err(format!("{name} は{}なので、{which}成分はありません", m.describe()));
         }
         Ok(m.at(i as usize - 1, j as usize - 1).clone())
     }
@@ -10914,7 +10919,7 @@ impl<'a> Expander<'a> {
     }
 
     /// 式の値（数）。`what` はエラーの文に入れる名前（「Σ の範囲」など）。座標・媒介変数を含めばエラー
-    fn number(&mut self, e: &Expr, what: &str) -> Result<f64, String> {
+    pub(crate) fn number(&mut self, e: &Expr, what: &str) -> Result<f64, String> {
         let s = self.scalar(e)?;
         let prog = crate::eval::Program::compile_with(&s, &[], self.params).map_err(|err| {
             match err.strip_prefix("変数 '").and_then(|r| r.split_once('\'')) {
@@ -13343,7 +13348,7 @@ const TAYLOR_DIFF_NODES: usize = 4_000;
 
 /// 多項式 e（[`is_polynomial_in`]）の var についての係数 c₀, c₁, …（係数は var を含まない式）。
 /// 次数が 1024 を超えるか、係数の式が大きくなりすぎれば None
-fn polynomial_coefficients(e: &Expr, var: &str) -> Option<Vec<Expr>> {
+pub(crate) fn polynomial_coefficients(e: &Expr, var: &str) -> Option<Vec<Expr>> {
     use crate::diff::{add, div, mul, neg, sub};
     const MAX_DEGREE: usize = 1024;
     const MAX_COEF_NODES: usize = 200_000;
@@ -13420,7 +13425,7 @@ fn polynomial_shift(f: &Expr, var: &str, by: &Expr) -> Option<Expr> {
     (sum.node_count() <= MAX_NODES).then_some(sum)
 }
 
-fn is_polynomial_in(e: &Expr, var: &str) -> bool {
+pub(crate) fn is_polynomial_in(e: &Expr, var: &str) -> bool {
     if !e.uses_var(var) {
         return true;
     }

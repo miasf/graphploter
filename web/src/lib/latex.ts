@@ -7,6 +7,7 @@
 //
 // 文字が続けて書かれた部分（例: "floor"）はそのまま残し、エンジン側の「関数名の最長一致」で読ませる。
 
+import { RAW, discreteTokens } from './discreteText.ts'
 import { matrixIndex, onesVectors } from './matrixText.ts'
 import { engineNameOf, isAccentCommand, isNameCommand } from './names.ts'
 import { ENGINE_NAMES } from './autoNames.ts'
@@ -1279,7 +1280,9 @@ class Converter {
 
   constructor(toks: Token[]) {
     // 条件の並びの省略形 a ≤ x, y ≤ b（関係の連立・集合・場合分け・Σ の下、どこに書いても同じに読む）
-    this.toks = toks.length > 4 && toks.includes(',') ? expandListedRanges(toks) : toks
+    const listed = toks.length > 4 && toks.includes(',') ? expandListedRanges(toks) : toks
+    // 差分・q 解析・分数階・時間尺度の書き方（文書 41 の CG4）
+    this.toks = discreteTokens(listed)
   }
 
   run(): string {
@@ -2560,6 +2563,11 @@ class Converter {
   }
 
   private token(t: Token) {
+    // 計算エンジンの文をそのまま（discreteText.ts が作る）
+    if (t.startsWith(RAW)) {
+      this.out += t.slice(RAW.length)
+      return
+    }
     // 文字列 "F+F--F+F"（lsystemStrings が作る。文書 3 の I0）は、そのまま
     if (t.length >= 2 && t.startsWith('"') && t.endsWith('"')) {
       this.out += t
@@ -5927,7 +5935,14 @@ export interface IntegralExtra {
 
 /** 式に積分記号があるか（「積分を描く」のボタンを出すかどうか） */
 export function hasIntegral(latex: string): boolean {
-  return /\\(?:o?i{1,3}nt|intop|smallint)(?![A-Za-z])/.test(latex)
+  if (!/\\(?:o?i{1,3}nt|intop|smallint)(?![A-Za-z])/.test(latex)) return false
+  // とびとびの点の積分 ∫ f Δt・∫ f d_q x は、面積の図の対象でない（値だけを出す。文書 41 の CG4）
+  if (!/\\Delta|_/.test(latex)) return true
+  try {
+    return discreteTokens(tokenize(latex)).some((t) => /^\\(?:o?i{1,3}nt|intop|smallint)$/.test(t))
+  } catch {
+    return true
+  }
 }
 
 /** トークンを LaTeX に戻す（コマンドの後に空白を入れる） */

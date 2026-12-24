@@ -225,6 +225,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("condition_maps", condition_maps::row),
     // 引数に関数・集合などを取る定義の行（文書 29）。描く図形が無いので、ほかの機能に渡さない
     ("general", general::row),
+    // 差分・q 解析・分数階の、文字の入った等式（文書 41 の CG4。今までは「変数 a は使えません」の行だけ）
+    ("discrete", crate::discrete::letters::row),
     // 微分形式・未定乗数の条件・偏微分の文（文書 36 の RG2）
     ("forms", forms::row),
     ("lagrange", lagrange::row),
@@ -491,6 +493,21 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("hadamardpow", matrix_language::entrywise_power),
     // 関係の合成 R ∘_(max,min) S（文書 32 の BA7。`fuzzy/notation.rs` が書き直す）
     ("relcomp", fuzzy::relcomp),
+    // とびとびの微積分・q 解析・分数階（文書 41 の CG4。`discrete.rs`）
+    ("fracd", crate::discrete::fracd),
+    ("capd", crate::discrete::capd),
+    ("glfd", crate::discrete::glfd),
+    ("fraci", crate::discrete::fraci),
+    ("qdiff", crate::discrete::qdiff),
+    ("qint", crate::discrete::qint),
+    ("qnum", crate::discrete::qnum),
+    ("qfact", crate::discrete::qfact),
+    ("qbinom", crate::discrete::qbinom),
+    ("tsdiff", crate::discrete::tsdiff),
+    ("tsint", crate::discrete::tsint),
+    ("tsnext", crate::discrete::tsnext),
+    ("tsprev", crate::discrete::tsprev),
+    ("tsgrain", crate::discrete::tsgrain),
 ];
 
 /// 変数を束縛する命令: `@upint(x,a,b)(f)`・`@stieltjes(x,a,b)(f,g(x))`・`@lebint(集合; 測度; x)(f)`（[`SIGNS`] の関数が受ける）

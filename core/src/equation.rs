@@ -1745,7 +1745,7 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
         crate::value_logic::explain_value(&e, params);
         // 積分で始まる値だけの行（文書 21 の D11）: 座標を使わなければ、平面を描かない印を立てる（値・使うスライダーは今までどおり）
         let head = source.trim_start();
-        if ["@int(", "@intset(", "@pvint(", "@fpint("].iter().any(|h| head.starts_with(h)) {
+        if ["@int(", "@intset(", "@pvint(", "@fpint(", "@tsint(", "@qint("].iter().any(|h| head.starts_with(h)) {
             let mut vars = Vec::new();
             e.collect_vars(&mut vars);
             let shown = space.shown();
