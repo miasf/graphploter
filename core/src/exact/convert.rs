@@ -69,6 +69,8 @@ pub struct Converter<'a> {
     /// 2^53 を超える整数を、値が跳ぶ整数の関数（`mod`・`gcd` など）に渡した。今の道の f64 は下の桁を持てないので、
     /// 照らし合わせの相手にならない（文書 8 の DM0）
     pub beyond_f64: bool,
+    /// 値が跳ぶ関数に、ちょうど整数になる引数を渡した（照らし合わせで f64 の道が 1 つずれうる）
+    pub on_step: bool,
     /// スライダーの文字を今の値にせず、文字 `Sym` のままにする（式の表示 `f(x+2)` → $a(x+2)^2$。`expression.rs`）
     pub keep_params: bool,
     /// 文字の性質（EX8）。座標・媒介変数は出てきたときに実数、束縛した文字は記法ごとに決めて、束縛の外で戻す
@@ -124,7 +126,7 @@ pub fn numeric_notation(op: &str) -> Option<super::hiprec::Notation> {
 
 impl<'a> Converter<'a> {
     pub fn new(defs: &'a Defs, params: &'a Params) -> Self {
-        Converter { defs, params, frames: Vec::new(), depth: 0, terms: HashMap::new(), decimal: false, analytic: false, uses_ln: false, antiderivative: None, integral_rules: Vec::new(), keep_params: false, beyond_f64: false, assume: assume::Assumptions::new() }
+        Converter { defs, params, frames: Vec::new(), depth: 0, terms: HashMap::new(), decimal: false, analytic: false, uses_ln: false, antiderivative: None, integral_rules: Vec::new(), keep_params: false, beyond_f64: false, on_step: false, assume: assume::Assumptions::new() }
     }
 
     /// 定義とスライダー（ほかのファイルにある記法の計算が、式を読み直すのに使う）
@@ -256,6 +258,9 @@ impl<'a> Converter<'a> {
                 let args = args.iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>()?;
                 if jumps_on_integers(*f) && args.iter().any(beyond_f64) {
                     self.beyond_f64 = true;
+                }
+                if jumps_on_integers(*f) && args.iter().any(|a| a.is_number() && super::ball::value(a, 64).is_ok_and(|b| { let v = b.to_f64().0; (v - v.round()).abs() <= 1e-12 * v.abs().max(1.0) })) {
+                    self.on_step = true;
                 }
                 // ベクトルの大きさ |(1,2)-(4,6)|（文書 29 の点の引数）
                 if let (crate::functions::Func::Abs, Some(v)) = (*f, args.first().and_then(super::matrix::EMat::of_term).filter(|m| m.rows == 1 || m.cols == 1)) {

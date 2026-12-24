@@ -27,6 +27,7 @@ pub mod eigen;
 pub mod expression;
 pub mod finite_prod;
 pub mod finite_sum;
+pub mod fractions;
 pub mod gruntz;
 pub mod hiprec;
 pub mod identities;
@@ -156,6 +157,8 @@ pub struct Converted {
     pub integral_rules: Vec<&'static str>,
     /// 2^53 を超える整数を整数の関数に渡した（今の道の f64 は相手にならない）
     pub beyond_f64: bool,
+    /// 値が跳ぶ関数（⌊x⌋ など）に、ちょうど整数になる引数を渡した（f64 の道では 1 つずれうる）
+    pub on_step: bool,
     /// 極限をはさみうちで示した理由の文（[`limit::take_notes`]。文書 8 の LM4）
     pub notes: Vec<String>,
     /// 入れ子の … の厳密値の注（ほかの不動点。[`nest::take_notes`]。文書 19 の EL5）
@@ -186,7 +189,7 @@ pub fn convert_source_with(source: &str, params: &Params, work: u64) -> (Result<
         }
         let notes = limit::take_notes();
         let nest_notes = nest::take_notes();
-        Ok(Converted { term: t, decimal: c.decimal, analytic: c.analytic, uses_ln: c.uses_ln, antiderivative: c.antiderivative.take(), integral_rules: std::mem::take(&mut c.integral_rules), beyond_f64: c.beyond_f64, notes, nest_notes })
+        Ok(Converted { term: t, decimal: c.decimal, analytic: c.analytic, uses_ln: c.uses_ln, antiderivative: c.antiderivative.take(), integral_rules: std::mem::take(&mut c.integral_rules), beyond_f64: c.beyond_f64, on_step: c.on_step, notes, nest_notes })
     })
 }
 
@@ -269,6 +272,9 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
     let source = powers.as_deref().unwrap_or(source);
     let limits = crate::set_limit::row(source, params);
     let source = limits.as_deref().unwrap_or(source);
+    // 2^53 以上の整数の字句を、下の桁を失わない式に
+    let split = fractions::long_integers(source);
+    let source = split.as_deref().unwrap_or(source);
     if let Some(rep) = sequential::report(source, params, work_limit) {
         return rep;
     }
@@ -435,6 +441,20 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
         }
         v => v,
     };
+    // 分数だけで直接計算できる式なら、f64 でなくその値と比べる（桁落ちする有限和・有理数の行列）
+    let verdict = match verdict {
+        check::Check::Disagree { exact, other } if !c.analytic => match check::against_fractions(&t, source, params) {
+            Some(true) => {
+                rep.rules.push("分数の直接の計算と照らし合わせた");
+                check::Check::Agree
+            }
+            Some(false) => check::Check::Disagree { exact, other },
+            // 引数がちょうど整数に当たる ⌊log₁₀ 1000⌋: f64 は 1 つ下の整数になりうるので、相手にならない
+            None if c.on_step => check::Check::NoPartner("f64 では、引数が整数のどちら側か決まりません".into()),
+            None => check::Check::Disagree { exact, other },
+        },
+        v => v,
+    };
     match verdict {
         check::Check::Agree => {}
         check::Check::Disagree { exact, other } => {
@@ -529,14 +549,25 @@ fn numeric_fallback(source: &str, params: &Params, work_limit: u64, mut rep: Rep
     let v = hiprec::evaluate(source, params, hiprec::DIGITS, &budget);
     rep.work += budget.used();
     let Some(v) = v else { return rep };
+    // 今の道の値と食い違う・今の道が振動や左右の違いを見つけた値は、推定も桁も出さない（どちらかが誤り。どちらかは決められない）
+    if !check::fallback_agrees(v.to_f64(), source, params) {
+        rep.rules.push("高い精度の数値が、今の道の値と食い違ったので出さなかった");
+        return rep;
+    }
     rep.approx = Some(v.to_f64());
     rep.digits = Some(hi_digits(&v));
     rep.rules.push("元の問題の高い精度の数値を出した");
     // 推定には 100 桁の値が要る（計画の EX11 の 4）
     // 1 問の予算の残りを全部使ってよい（重い中身の積分 ∫ arctan(x)/x は 100 桁に 700 万ほど要り、予算の中では推定できない）
     let budget = Budget::new(work_limit.saturating_sub(rep.work));
-    let w = hiprec::evaluate_full(source, params, pslq::HI_DIGITS, &budget);
-    let g = w.ok().and_then(|w| pslq::guess(&w, pslq::Area::of_source(source), &budget).map(|g| (g, w)));
+    let w = hiprec::evaluate_again(source, params, pslq::HI_DIGITS, &budget);
+    // 60 桁の値と合うものだけ
+    let same = |w: &hiprec::HiValue| {
+        let ball = |h: &hiprec::HiValue| ball::Ball::new(h.re.clone(), h.im.clone(), ball::Mag::ZERO, 256);
+        ball::add(&ball(w), &ball::neg(&ball(&v))).mag().lt(&w.err.add(v.err).scale(4.0).add(ball::Mag::pow2(-90)))
+    };
+    let w = w.ok().filter(same);
+    let g = w.and_then(|w| pslq::guess(&w, pslq::Area::of_source(source), &budget).map(|g| (g, w)));
     rep.work += budget.used();
     let Some((g, w)) = g else { return rep };
     rep.rules.push("元の問題の 100 桁の値から形を推定した（PSLQ）");

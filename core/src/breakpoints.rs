@@ -515,6 +515,74 @@ pub fn long_tail(f: &Expr, var: &str) -> Option<(f64, f64)> {
     found
 }
 
+/// 指数の肩が `var` の 2 次式の山 $e^{-c(t-\mu)^2 + d}$（底は 1 と違う正の数でもよい）の (頂点 $\mu$, 幅 $\frac{1}{\sqrt{2c}}$)。
+/// 求積の標本が山に当たらないと 0 になるので、山のまわりで区間を分けるのに使う（$\int_{-\infty}^\infty e^{-(x-1000)^2}dx$）
+pub fn peaks(f: &Expr, var: &str, params: &Params) -> Vec<(f64, f64)> {
+    let mut found = Vec::new();
+    exponents(f, var, params, &mut found);
+    let mut out: Vec<(f64, f64)> = Vec::new();
+    for g in found {
+        // 2 次式か: 2 階微分が変数を含まない数
+        let Ok(d1) = crate::diff::diff(&g, var) else { continue };
+        let at0 = |e: &Expr| e.substitute(&|v| (v == var).then(|| Expr::Num(0.0)));
+        let Some(curve) = crate::diff::diff(&d1, var).ok().and_then(|d2| constant_only(&d2, params)) else { continue };
+        let Some(slope) = constant_only(&at0(&d1), params) else { continue };
+        let peak = (-slope / curve, (-1.0 / curve).sqrt());
+        if curve < 0.0 && peak.0.is_finite() && peak.1.is_finite() && !out.contains(&peak) {
+            out.push(peak);
+        }
+    }
+    out
+}
+
+/// `var` を含む指数の肩（底は 1 と違う正の数。$a^{g}$ は $g\ln a$）
+fn exponents(e: &Expr, var: &str, params: &Params, out: &mut Vec<Expr>) {
+    if out.len() >= MAX_PARTS {
+        return;
+    }
+    match e {
+        Expr::Call(Func::Exp, a) if a.len() == 1 && a[0].uses_var(var) => out.push(a[0].clone()),
+        Expr::Bin(BinOp::Pow, a, n) if n.uses_var(var) => {
+            if let Some(b) = constant_only(a, params).filter(|b| *b > 0.0 && *b != 1.0) {
+                out.push(crate::diff::mul(Expr::Num(b.ln()), (**n).clone()));
+            }
+        }
+        Expr::Neg(a) => exponents(a, var, params, out),
+        Expr::Bin(_, a, b) => {
+            exponents(a, var, params, out);
+            exponents(b, var, params, out);
+        }
+        Expr::Call(_, v) => v.iter().for_each(|a| exponents(a, var, params, out)),
+        _ => {}
+    }
+}
+
+/// 肩が 2 次以下の式でない指数（$e^{-(x-3000)^4}$）を含むか。山の場所が [`peaks`] で分からないので、標本が全部 0 でも積分が 0 とは言えない
+pub fn hidden_peaks(f: &Expr, var: &str, params: &Params) -> bool {
+    let mut found = Vec::new();
+    exponents(f, var, params, &mut found);
+    found.iter().any(|g| {
+        let twice = crate::diff::diff(g, var).and_then(|d| crate::diff::diff(&d, var));
+        !twice.is_ok_and(|d| constant_only(&d, params).is_some())
+    })
+}
+
+/// 区間 [a, b]（端は ±∞ でもよい）の求積で、[`peaks`] の山を見落とさないように足す、分ける点（頂点と、その両側の幅の 10 倍の所）。
+/// 山が区間に比べて広い・無限の区間の始まりのすぐそばにあるときは足さない（今までどおりで当たる）
+pub fn peak_cuts(f: &Expr, var: &str, params: &Params, a: f64, b: f64) -> Vec<f64> {
+    let (a, b) = (a.min(b), a.max(b));
+    let base = if a.is_finite() { a } else if b.is_finite() { b } else { 0.0 };
+    let sharp = |&(c, w): &(f64, f64)| {
+        if a.is_finite() && b.is_finite() { w < 0.02 * (b - a) } else { (c - base).abs() > 6.0 * w || w < 0.05 * base.abs().max(1.0) }
+    };
+    let near = peaks(f, var, params).into_iter().filter(sharp).take(MAX_PARTS);
+    let clear_of_ends = |t: f64| [a, b].iter().all(|e| !e.is_finite() || (t - e).abs() > 1e-9 * (1.0 + e.abs()));
+    near.flat_map(|(c, w)| [c - 10.0 * w, c, c + 10.0 * w]).filter(|&t| a < t && t < b)
+        // 端のすぐそばの点は足さない（端の扱いは、幅の無い区間を調べられない）
+        .filter(|t| clear_of_ends(*t))
+        .collect()
+}
+
 /// 座標（パラメータでない変数）だけを使う式 `e` が座標の 1 次式 $\alpha + \sum_i \beta_i x_i$ なら、その短い式
 /// （係数が整数に 10⁻¹² まで近ければ整数にする）。原点と単位の点で係数を求め、ほかの 3 点で確かめる（相対 10⁻¹²）
 fn affine_center(e: &Expr) -> Option<Expr> {
