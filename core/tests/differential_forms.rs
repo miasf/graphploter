@@ -79,7 +79,8 @@ fn coordinates_are_the_letters_that_are_written() {
     }
     assert!(kind(&["dp∧dq"]).contains("座標の順: q, p"));
     assert!(kind(&["x_5 dx_1∧dx_2"]).contains("x_5 dx_1∧dx_2"), "{}", kind(&["x_5 dx_1∧dx_2"]));
-    // 測度の密度の行・文の定義は、形式と読まない
+    // 測度の密度の行・文の定義・確率微分方程式は、形式と読まない
+    assert!(!Sheet::new(&["dX_(t)=-X_(t) dt+dW_(t)"]).read(0).is_ok_and(|l| l.kind.contains("係数の差")));
     assert!(kind(&["d nu =e^(-x) dx"]).contains("測度"), "{}", kind(&["d nu =e^(-x) dx"]));
     assert!(!kind(&["Big(n):⇔n>3∧n<9"]).contains("形式"), "{}", kind(&["Big(n):⇔n>3∧n<9"]));
 }
@@ -460,4 +461,18 @@ fn a_shell_is_compared_exactly_and_quickly() {
     decided(&[(&[w, m, &format!("{i}=28pi")], true), (&[w, m, &format!("{i}=27pi")], false), (&[w, m, &format!("{i}=28pi+10^(-8)")], false)]);
     // 中身が動く・半径が違う: ∫ z² = 4π/3 · (3⁵ − 2⁵)/5
     is(&["M=⦃(x,y,z)∣4<=x^(2)+y^(2)+z^(2)<=9⦄", "@intset((x,y,z),(x,y,z)∈M; {d_V})(z^(2))"], 4.0 * PI / 3.0 * 211.0 / 5.0);
+}
+
+/// 係数・ベクトルのスライダーを動かしても、画素ごとに描く GLSL は組み立て直さない（値だけが変わる）
+#[test]
+fn sliders_do_not_rebuild_the_shader() {
+    // 係数をじかに書いた行と同じだけ変わらない（値が 0・1 のときだけ式を縮めるのは、今までの行も同じ）
+    let forms: [(&[&str], &str); 2] = [(&["{omega}=a x dy", "X(x,y)=(y,x-a)", "z={omega}(X)"], "z=a*x*(x-a)"), (&["F(x,y)=(x^(2)-a y^(2),2x y)", "F^(∗)(dx∧dy)"], "z=4x^(2)+4a*y^(2)")];
+    for (rows, plain) in forms {
+        let glsl = |rows: &[&str], a: f64| sheet(rows, &[("a", a)]).mesh(rows.len() - 1).gpu2d_glsl();
+        for a in [0.0, 0.5, 1.0, 1.7, -2.0] {
+            let own = glsl(rows, a) == glsl(rows, 0.3);
+            assert!(own || glsl(&[plain], a) != glsl(&[plain], 0.3), "{rows:?}: a = {a} で GLSL が変わる");
+        }
+    }
 }

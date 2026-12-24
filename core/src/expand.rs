@@ -10069,8 +10069,18 @@ impl<'a> Expander<'a> {
         let names = [x.as_str(), y.as_str(), z.as_str()];
         // 条件 r − l = c − k (x² + y² + z²)
         let (mut inner, mut outer) = (0.0f64, f64::INFINITY);
+        // 名前の集合 (x, y, z) ∈ M の条件は、min でまとめた 1 本で届く
+        fn parts(e: &Expr, out: &mut Vec<Expr>) {
+            match e {
+                Expr::Call(Func::Min, v) => v.iter().for_each(|e| parts(e, out)),
+                e => out.push(e.clone()),
+            }
+        }
+        let mut conditions = Vec::new();
         for (l, _, r) in pairs {
-            let mut g = sub(r.clone(), l.clone());
+            if *l == Expr::Num(0.0) { parts(r, &mut conditions) } else { conditions.push(sub(r.clone(), l.clone())) }
+        }
+        for mut g in conditions {
             let mut k = None;
             for v in names {
                 let (_, _, c, Some(p), Some(q)) = crate::solve::quadratic(&g, v, &names, self.params)? else { return None };

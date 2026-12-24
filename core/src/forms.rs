@@ -280,7 +280,7 @@ mod tests {
         for yes in ["x dy", "d {omega}", "2 {omega}", "d f", "d(x y)", "{omega}∧dx", "((x dy-y dx)/(x^(2)+y^(2)))", "sin x dx", "dq", "x_1 dx_2", "f(x,y) dx∧dy", "d(7)", "d(k x)"] {
             assert!(book.is_form(yes), "{yes}");
         }
-        for no in ["x y", "x>0∧y>0", "a", "f(x,y)", "sin x", "@diff(x) y", "p∧q", "x=1∧y=2", "d(Δ)", "d(p,q)", "d a", "b d c", "dx((1,2))", "(dx∧dy)((1,0),(0,1))"] {
+        for no in ["x y", "x>0∧y>0", "a", "f(x,y)", "sin x", "@diff(x) y", "p∧q", "x=1∧y=2", "d(Δ)", "d(p,q)", "d b", "b d c", "dx((1,2))", "(dx∧dy)((1,0),(0,1))"] {
             assert!(!book.is_form(no), "{no}");
         }
         let mut params = Params::new();

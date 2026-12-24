@@ -44,12 +44,15 @@ impl Book<'_> {
         let mut todo = vec![text.to_string()];
         let mut bare: Vec<String> = Vec::new();
         let mut coords: Vec<Coord> = Vec::new();
+        // 確率微分方程式 dX_t = −X_t dt + dW_t の X・W のように、d の付く名前は、係数の関数でない
+        let mut moved: Vec<String> = Vec::new();
         while let Some(s) = todo.pop() {
             let Some(t) = Text::read(&s).filter(|_| seen.len() < 8 * DEEP) else { continue };
             for k in 0..t.toks.len() {
                 let Some(v) = t.var(k) else { continue };
                 if t.var(k.wrapping_sub(1)) == Some("d") {
                     coords.extend(self.coord(v));
+                    moved.push(v.to_string());
                 }
                 if self.params.contains_key(v) || self.coord(v).is_some() || matches!(v, "d" | "e" | "i" | "T") || !v.starts_with(|c: char| c.is_ascii_alphabetic()) {
                     continue;
@@ -77,7 +80,7 @@ impl Book<'_> {
         coords.sort();
         coords.dedup();
         if !coords.is_empty() {
-            for v in bare {
+            for v in bare.into_iter().filter(|v| !moved.contains(v)) {
                 self.unknown.borrow_mut().entry(v).or_insert_with(|| coords.clone());
             }
         }

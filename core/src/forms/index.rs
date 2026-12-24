@@ -4,6 +4,9 @@
 //!   その行にふつうの $x$・$dx$ が無ければ、係数の $x^2$ も番号つきの座標 $x_2$
 //! - $\cdots$ は、終わりの番号が決まっていれば全部書いた形に開く。$n$ が決まっていなければ、小さい $n$ で合うことから真と言わずに、$n$ を聞く
 
+/// 番号の式の付いた基本ベクトル `e_(j)` の e（字句では自然対数の底になり、添字が読めないので、読む間だけの名前）
+const BASIS: &str = "{unitvector}";
+
 use super::algebra::Coord;
 use super::read::{glue, step, Book, Text};
 use crate::parser::Tok;
@@ -51,13 +54,13 @@ impl Book<'_> {
         if !source.contains("e_") {
             return None;
         }
-        let t = Text::read(source)?;
+        let t = Text::read(&marked(source))?;
         let n = t.toks.len();
         let mut out = String::new();
         let mut changed = false;
         let mut k = 0;
         while k < n {
-            let basis = matches!(t.tok(k), Some(Tok::Const(crate::parser::Constant::E))) && t.tok(k + 1) == Some(&Tok::Sub) && t.tok(k + 2) == Some(&Tok::LParen) && t.tok(k + 4) == Some(&Tok::RParen);
+            let basis = is_basis(&t, k) && t.tok(k + 1) == Some(&Tok::Sub) && t.tok(k + 2) == Some(&Tok::LParen) && t.tok(k + 4) == Some(&Tok::RParen);
             if let Some(j) = basis.then(|| self.whole(&t, k + 3)).flatten() {
                 glue(&mut out, &format!("e_{j}"));
                 (k, changed) = (k + 5, true);
@@ -74,7 +77,7 @@ impl Book<'_> {
             glue(&mut out, &t.slice(k, k + 1));
             k += 1;
         }
-        changed.then(|| out.trim().to_string())
+        changed.then(|| out.trim().replace(BASIS, "e").replace("e _", "e_"))
     }
 
     /// 番号を決めていない双対基底の行 $dx^i(e_j)=\delta^i_j$ の答え。$e_j$ の $x_i$ 成分が $\delta^i_j$ なので、この形そのものなら、どの番号でも真。
@@ -83,7 +86,7 @@ impl Book<'_> {
         if !source.contains("e_(") || !source.contains('d') || !source.contains('=') {
             return None;
         }
-        let t = Text::read(source)?;
+        let t = Text::read(&marked(source))?;
         let n = t.toks.len();
         let [cut] = t.outside(0, n, |k| matches!(t.toks[k].tok, Tok::Rel(_)))[..] else { return None };
         if t.toks[cut].tok != Tok::Rel(crate::parser::Rel::Eq) {
@@ -91,7 +94,13 @@ impl Book<'_> {
         }
         // d x ^ ( i ) ( e _ ( j ) )
         let whole = |a: usize, b: usize| -> Option<(String, String)> {
-            let shape = b == a + 12 && t.var(a) == Some("d") && t.var(a + 1).is_some_and(|v| Coord::standard(v).is_some()) && t.tok(a + 2) == Some(&Tok::Caret) && matches!(t.tok(a + 7), Some(Tok::Const(crate::parser::Constant::E))) && t.tok(a + 8) == Some(&Tok::Sub);
+            let shape = b == a + 13
+                && t.var(a) == Some("d")
+                && t.var(a + 1).is_some_and(|v| Coord::standard(v).is_some())
+                && t.tok(a + 2) == Some(&Tok::Caret)
+                && t.tok(a + 6) == Some(&Tok::LParen)
+                && is_basis(&t, a + 7)
+                && t.tok(a + 8) == Some(&Tok::Sub);
             shape.then(|| (t.slice(a + 4, a + 5), t.slice(a + 10, a + 11)))
         };
         let (l, r) = ((0, cut), (cut + 1, n));
@@ -202,6 +211,25 @@ impl Book<'_> {
         }
         Ok((out != source).then_some(out))
     }
+}
+
+/// `e_(j)` の e を、字句に読める名前に
+fn marked(source: &str) -> String {
+    let chars: Vec<char> = source.chars().collect();
+    let mut out = String::new();
+    for (k, c) in chars.iter().enumerate() {
+        let alone = k == 0 || !chars[k - 1].is_alphanumeric() && !matches!(chars[k - 1], '_' | '{');
+        if *c == 'e' && alone && chars.get(k + 1) == Some(&'_') && chars.get(k + 2) == Some(&'(') {
+            out.push_str(BASIS);
+        } else {
+            out.push(*c);
+        }
+    }
+    out
+}
+
+fn is_basis(t: &Text, k: usize) -> bool {
+    t.var(k) == Some(BASIS.trim_matches(['{', '}']))
 }
 
 /// 字句 k から始まるクロネッカーの δ `@cdiff(ij)`・`@cdiff(i,j)`・`{delta}_21` の 2 つの番号と、終わり
