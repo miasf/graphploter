@@ -40,6 +40,7 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'cond', feature: 'subspaces', args: ['A'], ja: '条件数 σ_max/σ_min（大きいほど、Ax = b の解が b の小さなずれで大きく動く）' },
   { name: 'adj', feature: 'subspaces', args: ['A'], ja: '余因子行列（A と掛けると det(A) 倍の単位行列。行列式が 0 でもある）' },
   { name: 'diag', feature: 'subspaces', args: ['1', '2', '3'], ja: '対角行列（数・行列を対角に並べ、ほかは 0）' },
+  { name: 'vec', feature: 'subspaces', args: ['A'], ja: '行列 A の列を、左から順に縦に積んだベクトル' },
   { name: 'stationary', feature: 'chain', args: ['P'], ja: '確率の行列 P（行の和が 1）の定常分布 π（πP = π となる割合。1 つに決まるとき）' },
   { name: 'absorb', feature: 'chain', args: ['P'], ja: '吸い込まれる確率（行が初めの状態、列が、入ると出られないかたまり）' },
   { name: 'absorbtime', feature: 'chain', args: ['P'], ja: '状態ごとの、吸い込まれるまでの平均の歩数' },
@@ -166,7 +167,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   { group: '信号', feature: 'signal', label: 'f∗g', insert: '\\left(f\\ast g\\right)\\left(x\\right)', ja: '畳み込み（関数の名前どうしの ∗）' },
   command('信号', 'spectrum'),
   command('表', 'table'), command('表', 'cells'),
-  command('行列', 'pinv'), command('行列', 'cond'), command('行列', 'adj'), command('行列', 'diag'),
+  command('行列', 'pinv'), command('行列', 'cond'), command('行列', 'adj'), command('行列', 'diag'), command('行列', 'vec'),
   {
     ...command('行列', 'stationary'), ja: '確率の行列 P の定常分布 π（πP = π。長押しで、吸い込まれる確率・平均の歩数・分布を n 歩進める式）',
     variants: [

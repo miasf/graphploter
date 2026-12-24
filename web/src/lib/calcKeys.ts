@@ -409,7 +409,7 @@ const pm = (rows: number, cols: number, env = 'pmatrix') =>
 export const MATRIX_ROWS: CalcKey[][] = [
   [
     key('(⋮⋮)', pm(2, 2), '2×2 の行列（大きさは、行列の中で出る帯・Enter・カンマで変える）'),
-    { ...key('(⋮⋮⋮)', pm(3, 3), '3×3 の行列（長押しで、対角行列 diag(a, b, c)・単位行列 I₃・行列を並べたブロック行列）'), variants: ['\\operatorname{diag}\\left(#?,#?,#?\\right)', 'I_{3}', '\\begin{pmatrix}A & B\\\\ O & D\\end{pmatrix}'] },
+    { ...key('(⋮⋮⋮)', pm(3, 3), '3×3 の行列（長押しで、対角行列 diag(a, b, c)・単位行列 I₃・零行列 O₂ₓ₃・行列を並べたブロック行列と、大きさを周りから決める行列単位 E₁₂・全部 1 のベクトル）'), variants: ['\\operatorname{diag}\\left(#?,#?,#?\\right)', 'I_{3}', 'O_{2\\times3}', '\\begin{pmatrix}A & B\\\\ O & D\\end{pmatrix}', 'E_{12}', 'A\\mathbf{1}'] },
     key('(⋮)₂', pm(2, 1), '2 成分の列ベクトル'),
     key('(⋮)₃', pm(3, 1), '3 成分の列ベクトル'),
     key('[⋮⋮]', pm(2, 2, 'bmatrix'), '2×2 の行列（角括弧）'),
@@ -421,10 +421,10 @@ export const MATRIX_ROWS: CalcKey[][] = [
     { ...key('det', '\\det #?', '行列式 det A（その行だけなら値が出る。長押しで、列を並べた det(a, b)・余因子行列 adj A・固有値の方程式 det(A − λI) = 0）'), variants: ['\\det\\left(#?,#?\\right)', '\\operatorname{adj}\\left(#?\\right)', '\\det\\left(A-\\lambda I\\right)=0'] },
     key('tr', '\\operatorname{tr}#?', 'トレース tr A（対角成分の和。その行だけなら値が出る）'),
     key('rank', '\\operatorname{rank}#?', '階数 rank A'),
-    key('Aᵀ', '#@^{T}', '転置（直前の行列に付ける）'),
+    { ...key('Aᵀ', '#@^{T}', '転置（直前の行列に付ける。長押しで、逆行列の転置 A⁻ᵀ）'), variants: ['#@^{-T}'] },
     // 擬似逆行列（文書 30 の DF4）
     { ...key('A⁻¹', '#@^{-1}', '逆行列（長押しで擬似逆行列 A⁺。逆行列の無い行列・正方でない行列にも使え、A⁺b は Ax = b の最小の長さの最小二乗解。有限の関係 R なら R⁺ は推移閉包、R* は反射推移閉包）'), variants: ['#@^{+}', '#@^{\\ast}'] },
-    { ...key('Aⁿ', '#@^{#?}', '行列のべき（20 までの整数。長押しで行列の指数関数 e^A）'), variants: ['e^{#?}'] },
+    { ...key('Aⁿ', '#@^{#?}', '行列のべき（整数。成分が整数・分数なら 1000 乗でも正確に。長押しで行列の指数関数 e^A・成分ごとのべき）'), variants: ['e^{#?}', '#@^{\\circ#?}'] },
     key('ker', '\\ker #?', '零空間 ker A（1 行にそれだけなら、点・直線・平面。説明に式も出る。固有値 λ の固有空間は ker(A − λI)、I・E は単位行列）'),
     // 張る空間 span{v₁, v₂}（文書 23 の ST4・D11。列が v_i の行列の Im と同じ図）は Im の長押し
     {
@@ -438,7 +438,7 @@ export const MATRIX_ROWS: CalcKey[][] = [
       variants: ['\\sigma_{\\max}\\left(#?\\right)', '\\lVert #?\\rVert', '\\operatorname{cond}\\left(#?\\right)', '\\lVert A\\rVert\\lVert A^{-1}\\rVert', '\\rho\\left(#?\\right)', '\\sigma_{\\min}\\left(zI-A\\right)=0.5', 'Ax=b'],
     },
     // クロネッカー積と直和（文書 21 の RD14。数どうしの ⊕ は排他的論理和のまま）
-    { ...key('A⊗B', '\\otimes', 'クロネッカー積 A ⊗ B（行列どうし。長押しで直和 A ⊕ B（ブロック対角））'), variants: ['\\oplus'] },
+    { ...key('A⊗B', '\\otimes', 'クロネッカー積 A ⊗ B（行列どうし。長押しで直和 A ⊕ B（ブロック対角）・成分ごとの積 A ∘ B・交換子 [A, B] = AB − BA・列を縦に積んだ vec(A)）'), variants: ['\\oplus', '\\circ', '\\left[A,B\\right]', '\\operatorname{vec}\\left(#?\\right)'] },
   ],
 
   [
@@ -455,7 +455,7 @@ export const MATRIX_ROWS: CalcKey[][] = [
     key('⟨a,b⟩', '\\left\\langle#?,#?\\right\\rangle', '内積 ⟨a, b⟩'),
     // 縦に並べた \begin{Vmatrix}（文書 21 の RD5）は長押しに
     { ...key('‖a‖', '\\left\\Vert#0\\right\\Vert', 'ノルム（大きさ。長押しで成分を縦に並べた形 \\begin{Vmatrix}）', true), variants: ['\\begin{Vmatrix}#?\\\\#?\\end{Vmatrix}'] },
-    key('Aᵢⱼ', '#@_{#?,#?}', '成分 A_{i,j}'),
+    { ...key('Aᵢⱼ', '#@_{#?,#?}', '成分 A_{i,j}（長押しで、式の成分 (AB)_{i,j}・列 (A)_{:,j}・行 (A)_{i,:}・選んだ行と列）'), variants: ['\\left(#0\\right)_{#?,#?}', '\\left(#0\\right)_{:,#?}', '\\left(#0\\right)_{#?,:}', '\\left(#0\\right)_{\\{1,3\\},\\{1,2\\}}'] },
     key('A†', '#@^{\\dagger}', '共役転置'),
     key('dim', '\\dim #?', '次元 dim ker A など'),
   ],

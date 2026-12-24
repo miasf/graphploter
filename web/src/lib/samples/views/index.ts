@@ -70,6 +70,7 @@ import { SAMPLES as DEFINITIONS } from './definitions.ts'
 import { SAMPLES as TEXTBOOK_VALUES } from './textbookValues.ts'
 import { SAMPLES as DETERMINANTS } from './determinants.ts'
 import { SAMPLES as AXIOMS } from './axioms.ts'
+import { SAMPLES as MATRIX_LANGUAGE } from './matrixLanguage.ts'
 
 /** 欄の題名（SAMPLE_GROUPS の title）→ 足すサンプル */
 export type ViewSamples = Record<string, Sample[]>
@@ -82,7 +83,9 @@ const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, ST
   // 行列式の定理（文書 35 の DT2）
   DETERMINANTS,
   // 性質だけで決めた写像（文書 35 の DT3）
-  AXIOMS]
+  AXIOMS,
+  // 行列の式の書き方（文書 37 の LN1）
+  MATRIX_LANGUAGE]
 
 /** 今の欄の終わりに、機能のサンプルを足した欄の並び */
 export function withViewSamples(groups: SampleGroup[]): SampleGroup[] {
