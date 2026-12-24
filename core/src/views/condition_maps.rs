@@ -13,6 +13,8 @@ use crate::scene::{Act, Action, Frames, InputPoint, Label, Layer, Part, Role, Sc
 const AT: &str = "cmapx";
 /// ▶ のコマの数
 const STEPS: usize = 72;
+/// 渡される範囲のうち、画面に映ると見る割合
+const SHOWN: f64 = 0.62;
 /// 1 本の縦線に描く点の数
 const MOST: usize = 6;
 
@@ -76,9 +78,12 @@ impl Cut {
 
 /// つかめる縦線と、交わる点
 fn test_line(row: &Row, s: &Shown, p: &Picture, out: &mut Scene) {
-    let [x0, x1, y0, y1, ..] = row.view;
+    let [left, right, y0, y1, ..] = row.view;
     let Some(cut) = crate::implicit_maps::cutter(&p.text, row.params, [y0, y1]) else { return };
-    let home = x0 + 0.7 * (x1 - x0);
+    // 渡される範囲は、画面に映る範囲より広い。縦線は、映る所だけを動かす
+    let shown = |a: f64, b: f64, t: f64| 0.5 * (a + b) + 0.5 * (b - a) * SHOWN * t;
+    let (x0, x1) = (shown(left, right, -1.0), shown(left, right, 1.0));
+    let home = shown(left, right, 0.4);
     let at = row.settings.number(AT, (home * 10.0).round() / 10.0);
     let mut xs: Vec<f64> = (0..=STEPS).map(|k| x0 + (x1 - x0) * k as f64 / STEPS as f64).collect();
     let k = xs.iter().position(|x| *x >= at).unwrap_or(xs.len());
@@ -98,9 +103,8 @@ fn test_line(row: &Row, s: &Shown, p: &Picture, out: &mut Scene) {
     let layer = |role, points| Layer { role, points, ..Default::default() };
     let lines = [out.line(layer(Role::Aux, line(true)(c)).named("縦線（交わる点が 1 つ）")), out.line(layer(Role::Warn, line(false)(c)).named("縦線（交わる点が 1 つでない）"))];
     let points = [out.point(layer(Role::Result, one(c))), out.point(layer(Role::Warn, many(c)))];
-    let span = y1 - y0;
-    out.labels.push(Label { at: place(c.x, y1 - 0.08 * span), text: c.text(s, p), role: if c.ys.len() == 1 { Role::Result } else { Role::Warn } });
-    out.handles.push(InputPoint { at: place(at, 0.0f64.clamp(y0, y1)), write: [Write::Setting(AT.into()), Write::None, Write::None], within: None });
+    out.labels.push(Label { at: place(c.x, shown(y0, y1, 0.75)), text: c.text(s, p), role: if c.ys.len() == 1 { Role::Result } else { Role::Warn } });
+    out.handles.push(InputPoint { at: place(at, shown(y0, y1, -0.75)), write: [Write::Setting(AT.into()), Write::None, Write::None], within: None });
     if cuts.len() > 1 {
         let track = |target, f: &dyn Fn(&Cut) -> Vec<f64>| Track { target, part: Part::All, data: cuts.iter().flat_map(f).collect() };
         out.frames = Some(Frames {

@@ -40,6 +40,30 @@
     }).filter((p) => p.text !== '')
   }
 
+  /** 欄の高さを、同じ幅で前に出た高さより低くしない（`on` のときだけ） */
+  function hold(node: HTMLElement, on: boolean) {
+    let [width, tallest] = [0, 0]
+    const look = () => {
+      if (!on) return
+      if (node.clientWidth !== width) [width, tallest, node.style.minHeight] = [node.clientWidth, 0, '']
+      const h = node.getBoundingClientRect().height
+      if (h > tallest) {
+        tallest = h
+        node.style.minHeight = `${h}px`
+      }
+    }
+    const watch = new ResizeObserver(look)
+    watch.observe(node)
+    return {
+      update(next: boolean) {
+        on = next
+        if (!on) [tallest, node.style.minHeight] = [0, '']
+        else look()
+      },
+      destroy: () => watch.disconnect(),
+    }
+  }
+
   /** 凡例: 名前の付いた層と、番号の色の名前 */
   const legend = $derived.by(() => {
     if (!scene) return []
@@ -60,12 +84,14 @@
   })
 </script>
 
+<!-- 条件で決める写像（文書 36 の RG5）は、条件を足すボタンが注の行に替わるので、前に出た高さを保つ（下の行が動かない） -->
+<div use:hold={scene?.feature === 'condition_maps'} class:condition={scene?.feature === 'condition_maps'} class:reserve={scene?.feature === 'condition_maps' && item.usedParams.length > 0}>
 {#if scene}
   {#if !item.error}
     {#each scene.notes as note, n (n)}
       {@const parts = pieces(note)}
       <!-- 定数の残った値 = −2c（性質だけで決めた写像。文書 35 の DT3）は、値の行と同じ高さ・右寄せ（c のスライダーを足すと、値の行に替わる） -->
-      {@const answer = scene.feature === 'axioms' && note.startsWith('$=')}
+      {@const answer = (scene.feature === 'axioms' && note.startsWith('$=')) || (scene.feature === 'condition_maps' && note.startsWith('$\\{'))}
       <p class="note" class:formula={!answer && parts.length === 1 && parts[0].markup !== ''} class:answer>
         {#each parts as p, k (k)}{#if p.markup}<span class="math" role="math" aria-label={p.text}>{@html p.markup}</span>{:else}{p.text}{/if}{/each}
       </p>
@@ -95,8 +121,16 @@
     </p>
   {/if}
 {/if}
+</div>
 
 <style>
+  /* 注の行（式の入った 1 行）に替わっても、同じ高さ */
+  .condition .actions {
+    margin-top: 12px;
+  }
+  .reserve {
+    min-height: 84px;
+  }
   .note {
     margin: 2px 0 0;
     font-size: 12px;

@@ -408,5 +408,7 @@ pub(super) fn candidates(a: &Answer, args: &[String], sheet: &[String], params: 
         Some([v]) => format!("{name} の候補は {} だけ。{}", say::values(std::slice::from_ref(v)), a.why),
         Some(v) => format!("1 つに決まりません: {name} の候補は {}", say::values(v)),
     };
-    Ok(Shown { name: map.name.clone(), kind, uses: a.shown.uses.clone(), ..Default::default() })
+    // 値の行と同じ高さの、候補の集合（条件を足して 1 つに決まると、同じ場所が値の行に替わる）
+    let notes = found.as_deref().and_then(|v| say::set(v, params)).into_iter().collect();
+    Ok(Shown { name: map.name.clone(), kind, notes, uses: a.shown.uses.clone(), ..Default::default() })
 }

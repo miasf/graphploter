@@ -10,7 +10,7 @@
 | RG2 ベクトル解析（範囲に式をじかに・微分形式・未定乗数・偏微分の文） | まだ | |
 | RG3 数論の関数と、漸近の記法 | まだ | |
 | RG4 集合と関数の量（直径・像の等式・商・内積・全変動） | まだ | |
-| RG5 値の決まる写像を、条件で定義する（$y=f(x):\Leftrightarrow\varphi(x,y)$） | まだ。文書 35 の DT3 の後 | |
+| RG5 値の決まる写像を、条件で定義する（$y=f(x):\Leftrightarrow\varphi(x,y)$） | 済み（2026-12-24） | 下の「RG5」の記録 |
 
 共通の決まり:
 
@@ -92,3 +92,33 @@
   （`core/src/claim/points.rs` の `settled`）。確かめられない点は反例にせず、「決められません」と言う
 - 多項式の不等式だけの集合は、格子より先に文の判定で決める（同じファイルの `proves`）。$\{x^2+y^2<0\}=\varnothing$ が「格子の点が無い」という誤りだった
 - 数の列の上極限・下極限の厳密値（#390）: 番号を $n=pm+r$ に分けて、類ごとの極限のうちいちばん大きいもの（`core/src/exact/convert.rs` の `tail_limit`）
+
+#### RG5
+
+（2026-12-24）
+
+**場所**
+
+- `core/src/implicit_maps.rs`: 入口 `open`（`generic::open` の頭）。条件の行を読み、答えに合わせてふつうの定義の行に替える。条件の行が無ければ、字の並びだけ見て帰る
+- `implicit_maps/real.rs`: 数から数への写像。`solve::isolate`・2 次式で解く → $F_y$ の符号と端の極限（`monotone`）→ 文の判定 `judge` の順
+- `implicit_maps/whole.rs`: 整数の値。条件から出る範囲の整数を全部調べる（`Func::CondInt`。GPU では描かず CPU で）
+- `implicit_maps/given.rs`・`points.rs`: 集合・点・行列を渡した値ごとに解く。候補は条件に入れて `judge` で確かめる
+- `implicit_maps/say.rs`: 4 通りの文・足す条件のボタン・定義の行。`views/condition_maps.rs`: 縦線の判定の絵
+- 画面: `latex.ts` の `conditionMap`・`params.ts` の `conditionMapName`。サンプルは `samples/views/conditionMaps.ts`（5 個）、キーは「:⇔」の長押し
+- テスト: `core/tests/condition_maps.rs`（11 個。短い名前との対と、2 つ以上・無い・断る例）・`web/src/lib/latexConditionMaps.test.ts`
+
+**決めたこと**
+
+- 根の節（文書 13 の RL9）に、値がいつも 1 つあると確かめた印を付け、`judge` が根を文字のまま使えるようにした。$\forall x\ g(x)^3+g(x)=x$ が真、$\forall x\ g(x)\ge0$ が偽と決まる
+- 厳密値: 多項式の、範囲の中のただ 1 つの根が分数なら、その分数（$g(10)=2$・$g(\frac58)=\frac12$）。分数でなければ数値だけ
+- $g(x):=\exists!y\dots$ を写像と読むのは、名前が小文字のときだけ。大文字の $P(x):=\exists!\dots$ は、今までどおり真偽の定義
+- $\forall x\in A\,(x\le u)\Rightarrow m\le u$ の括弧は、条件の行の中でだけ、$\forall$ の中身の全体と読む（ほかの行の読みは、今までどおり中身が終わりまで続く）
+- 値の文字が大文字・太字なら引数と同じ形（点なら点、行列なら行列）、小文字なら数
+- 整数の写像は、見本の引数（1 から）を全部調べ、「調べた…では 1 つ」と範囲を書く。全部の引数で 1 つとは、`judge` で決まったときだけ言う。使うときは、渡した値で 1 つかを確かめる
+
+**残したもの**
+
+- 集合・点・行列を渡す写像は、決まった値だけ渡せる（座標やスライダーでない文字の入った点は断る）。成分は分数に決まるものだけ。スライダーの点は動く
+- 集合を値にする写像（補集合など）は断る
+- $\forall x\forall y\ (x<y\Rightarrow g(x)<g(y))$ のように、根の値を 2 つ比べる文は「決められません」
+- 引数が 2 つ以上の写像には、縦線の絵を出さない（$z=g(x,y)$ の行で曲面は描ける）

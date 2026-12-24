@@ -117,6 +117,9 @@ fn unique_maps_in_every_way_of_writing() {
         ("y=g(x):⇔(x>=0∧y=x^(2))∨(x<0∧y=2x)", "g(-3)", -6.0),
         ("y=g(x):⇔-y^(3)-y=x", "g(10)", -2.0),
         ("y=g(x):⇔y- sin(y)/2=x", "g(0)", 0.0),
+        ("y=g(x):⇔ tan(y)=x∧-pi/2<y∧y<pi/2", "g(1)", std::f64::consts::FRAC_PI_4),
+        // y + y³/3 = x
+        ("y=g(x):⇔ @int(t,0,y) (1+t^2)=x", "g(4/3)", 1.0),
     ] {
         let p = page(row);
         assert!(p.kind().contains(ONE) && p.kind().contains("どの"), "{row}: {}", p.kind());
@@ -137,6 +140,10 @@ fn maps_on_a_part_of_the_line() {
         ("y=h(x):⇔y>=0∧y^(3)+y=x", "x ≥ 0", "h(10)", 2.0, "h(-10)"),
         ("y=h(x):⇔y>=1∧y^(3)+y=x", "x ≥ 2", "h(10)", 2.0, "h(0)"),
         ("y=q(x):⇔ln(x)=y", "x > 0", "q(1)", 0.0, "q(0)"),
+        ("y=q(x):⇔ cos(y)=x∧0<=y<=pi", "−1 ≤ x ≤ 1", "q(1/2)", std::f64::consts::FRAC_PI_3, "q(2)"),
+        ("y=q(x):⇔ sin(y)=x∧-pi/2<=y<=pi/2", "−1 ≤ x ≤ 1", "q(1/2)", std::f64::consts::FRAC_PI_6, "q(-2)"),
+        ("y=q(x):⇔y*e^(y)=x∧y>=-1", "x ≥ $-\\frac{1}{e}$", "q(e)", 1.0, "q(-1)"),
+        ("y=q(x):⇔x*y=1", "x < 0 か x > 0", "q(4)", 0.25, "q(0)"),
     ] {
         let p = page(row);
         assert!(p.kind().contains(ONE) && p.kind().contains(place), "{row}: {}", p.kind());
@@ -164,6 +171,7 @@ fn many_valued_conditions_are_not_maps() {
         let kind = p.kind();
         assert!(kind.contains("1 つに決まりません") && kind.contains(example), "{row}: {kind}");
         assert!(p.look(call).kind.contains(list), "{row} の {call}: {}", p.look(call).kind);
+        assert!(p.scene(call).notes[0].starts_with("$\\{"), "{:?}", p.scene(call).notes);
         p.refuses(&format!("{call}+1"), "1 つに決まりません");
         // グラフは、候補の枝を薄く
         let s = p.scene("y=k(x)");
@@ -257,6 +265,9 @@ fn integer_valued_maps_agree_with_the_short_names() {
     for (a, b) in [(17, 5), (20, 4), (3, 8)] {
         rem.near(&format!("R({a},{b})-mod({a},{b})"), 0.0);
     }
+    // 平方根の整数の部分・k の次の素数
+    page("n=k(x):⇔n∈ℕ∧n^(2)<=x∧x<(n+1)^(2)").near("k(17)", 4.0);
+    page("p=n(k):⇔p∈ℕ∧p>k∧(@forall(d∈ℕ) d∣p⇒d=1∨d=p)∧(@forall(m∈ℕ) (m>k∧m<p⇒(@exists(d∈ℕ) d∣m∧1<d∧d<m)))").near("n(24)", 29.0);
     // 2 つ以上・無い
     let divisor = page("d=t(a):⇔d∈ℕ∧d∣a");
     assert!(divisor.kind().contains("1 つに決まりません"), "{}", divisor.kind());
@@ -312,6 +323,9 @@ fn maps_of_points_and_matrices() {
     let det = page("d=D(A):⇔d*I=A*A");
     assert_eq!(det.exact("D(⟦0,2;2,0⟧)"), "4");
     det.refuses("D(⟦1,2;3,4⟧)", "値はありません");
+    // 成分の添字・2 つある点
+    assert_eq!(page("t=q(A):⇔t=A_1+A_2").exact("q((3,4))"), "7");
+    page("P=r(A):⇔ @norm(P-A) =5 ∧ @norm(P) =5").refuses("r((6,0))", "候補は (3, -4)、(3, 4)");
     // 点が動けば値も動く
     let moving = page("P=c(A,B):⇔P-A=B-P ; A=(k,0)").with("k", 4.0);
     assert_eq!(moving.exact("c(A,(0,2))"), "(2,1)");
@@ -331,6 +345,8 @@ fn truth_definitions_keep_their_reading() {
     let q = page("P(x,y):⇔y^(3)+y=x ; y=g(x):⇔P(x,y)");
     q.near("g(10)", 2.0);
     page("y=g(x):⇔y^(3)+b*y=x").refuses("y=g(x):⇔y^(3)+b*y=x", "b が決まっていません");
+    page("y=g(x):⇔y^(3)+y=x").look("g(x)=1");
+    page("S=c(A):⇔ @forall(x) (x∈S⇔¬(x∈A))").refuses("S=c(A):⇔ @forall(x) (x∈S⇔¬(x∈A))", "集合を値にする写像は");
     page("y=g(x):⇔x>0").refuses("y=g(x):⇔x>0", "条件に出てきません");
 }
 
@@ -347,4 +363,61 @@ fn the_vertical_line_counts_the_values() {
     // 文字が x・y でなくても
     let s = page("m=k(t):⇔m^(2)=t").scene("m=k(t):⇔m^(2)=t");
     assert!(s.labels[0].text.contains("t = ") && s.labels[0].text.contains("m が"), "{}", s.labels[0].text);
+}
+
+/// 無作為に作った条件で、答えと、細かく刻んで数えた根の数を比べる。「1 つに決まる」と言った条件に、根が 2 つある x は無い。
+/// 「どの x にも」と言った条件には、広い範囲で必ず根がある
+#[test]
+fn verdicts_agree_with_counting() {
+    let mut seed = 20261224u64;
+    let mut pick = |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % n as u64) as usize
+    };
+    type Part = (&'static str, fn(f64, f64) -> f64);
+    let parts: [Part; 12] = [
+        ("y", |_, y| y),
+        ("2y", |_, y| 2.0 * y),
+        ("y^(3)", |_, y| y * y * y),
+        ("y^(2)", |_, y| y * y),
+        ("e^(y)", |_, y| y.exp()),
+        (" sin(y)", |_, y| y.sin()),
+        ("x*y", |x, y| x * y),
+        ("x^(2)*y", |x, y| x * x * y),
+        ("y/2", |_, y| y / 2.0),
+        (" atan(y)", |_, y| y.atan()),
+        ("1", |_, _| 1.0),
+        ("abs(y)", |_, y| y.abs()),
+    ];
+    let bounds: [(&str, f64, f64); 5] = [("", f64::NEG_INFINITY, f64::INFINITY), ("∧y>=0", 0.0, f64::INFINITY), ("∧y<=1", f64::NEG_INFINITY, 1.0), ("∧0<=y∧y<=2", 0.0, 2.0), ("∧y>=-1", -1.0, f64::INFINITY)];
+    let (mut one, mut many) = (0, 0);
+    for _ in 0..60 {
+        let terms: Vec<(Part, f64)> = (0..2 + pick(2)).map(|_| (parts[pick(parts.len())], if pick(3) == 0 { -1.0 } else { 1.0 })).collect();
+        let (bound, lo, hi) = bounds[pick(bounds.len())];
+        let left: String = terms.iter().map(|((t, _), s)| format!("{}{t}", if *s > 0.0 { "+" } else { "-" })).collect();
+        let row = format!("y=g(x):⇔0{left}=x{bound}");
+        let Ok(l) = page(&row).try_look(&row) else { continue };
+        let count = |x: f64| {
+            let f = |y: f64| terms.iter().map(|((_, f), s)| s * f(x, y)).sum::<f64>() - x;
+            let (a, b) = (lo.max(-60.0), hi.min(60.0));
+            let n = 24_000;
+            let at = |k: usize| f(a + (b - a) * k as f64 / n as f64);
+            (0..n).filter(|&k| { let (p, q) = (at(k), at(k + 1)); p < -1e-9 && q > 1e-9 || p > 1e-9 && q < -1e-9 }).count()
+        };
+        let xs = [-7.3, -2.1, -0.77, 0.13, 0.9, 1.7, 3.3, 8.9];
+        if l.kind.contains(ONE) {
+            one += 1;
+            for x in xs {
+                let n = count(x);
+                assert!(n <= 1, "{row}: x = {x} で {n} 個。答えは {}", l.kind);
+                assert!(n == 1 || !l.kind.contains("どの x"), "{row}: x = {x} で無い。答えは {}", l.kind);
+            }
+        } else if l.kind.contains("1 つに決まりません") {
+            many += 1;
+        }
+    }
+    // 何も比べないテストになっていないか
+    assert!(one >= 10 && many >= 10, "1 つ {one}・2 つ以上 {many}");
 }

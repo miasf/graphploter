@@ -73,6 +73,37 @@ pub(super) fn tex(e: &Expr, names: &[String], params: &Params) -> Option<String>
     term(e, names, params, &|n| n.to_string()).map(|t| latex::to_latex(&t, &latex::Style::default()))
 }
 
+/// どこでも値のある f の $\int_a^{u}f(t)\,dt$ を、原始関数の差 $P(u)-P(a)$ に（端が動く積分は、展開の段では近似の和になるため）
+pub(super) fn integrated(e: &Expr, params: &Params) -> Expr {
+    e.rewrite(&|e| {
+        let Expr::Binder { op, var, args, body } = e else { return None };
+        let ([lo, hi], true) = (args.as_slice(), op == "int") else { return None };
+        let mut holes = Vec::new();
+        let body = open(body, params).ok()?;
+        super::real::domain(&body, params, &mut holes)?;
+        if !holes.is_empty() {
+            return None;
+        }
+        let mut names = Vec::new();
+        body.collect_vars(&mut names);
+        let f = term(&body, &names, params, &|n| n.to_string())?;
+        let p = crate::exact::with_work_limit(WORK, || crate::exact::integrate::antiderivative(&f, var).ok().flatten()).0?;
+        let p = crate::parser::parse(&latex::to_engine(&p)).ok()?;
+        // 原始関数にも、値の無い所・跳びが無いこと
+        let mut holes = Vec::new();
+        super::real::domain(&p, params, &mut holes)?;
+        let jumps = std::cell::Cell::new(false);
+        let _ = p.rewrite(&|e| {
+            if matches!(e, Expr::Call(Func::Floor | Func::Ceil | Func::Round | Func::Sign | Func::Tan, _)) {
+                jumps.set(true);
+            }
+            None
+        });
+        let at = |x: &Expr| p.substitute(&|n| (n == var).then(|| x.clone()));
+        (holes.is_empty() && !jumps.get()).then(|| bin(BinOp::Sub, at(hi), at(lo)))
+    })
+}
+
 /// 書いてあるままの、計算エンジンの文
 pub(super) fn plain(e: &Expr) -> Option<String> {
     let list = |v: &[Expr]| v.iter().map(plain).collect::<Option<Vec<_>>>().map(|v| v.join(","));

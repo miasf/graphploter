@@ -43,6 +43,18 @@ pub(super) fn values(v: &[Given]) -> String {
     format!("{}{more}", v.iter().take(6).map(one).collect::<Vec<_>>().join("、"))
 }
 
+/// 候補の集合の LaTeX `$\\{-2,\\ 2\\}$`
+pub(super) fn set(v: &[Given], params: &Params) -> Option<String> {
+    let one = |g: &Given| match g {
+        Given::Exact(e) => text::tex(e, &[], params),
+        Given::Near(v) => Some(number((v * 1e6).round() / 1e6).replace('−', "-")),
+        Given::Set(_) => None,
+    };
+    let list: Vec<String> = v.iter().take(6).map(one).collect::<Option<_>>()?;
+    let more = if v.len() > 6 { ",\\ \\dots" } else { "" };
+    (!list.is_empty()).then(|| format!("$\\{{{}{more}\\}}$", list.join(",\\ ")))
+}
+
 /// 引数の値 `x = 4`
 fn at(map: &Map, x: &[String]) -> String {
     map.args.iter().zip(x).map(|(a, v)| format!("{} = {v}", screen_name(a))).collect::<Vec<_>>().join("、")

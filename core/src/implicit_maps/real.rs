@@ -165,6 +165,7 @@ impl Ask<'_> {
 
     /// 積分・和などの残る式は、厳密値の道で計算できれば、その式（$\int_0^y(1+t^2)dt=y+\frac{y^3}3$）
     fn opened(&self, e: &Expr) -> Option<Expr> {
+        let e = &super::text::integrated(e, self.params);
         if super::text::plain(e).is_none() {
             let names: Vec<String> = self.args.iter().cloned().chain([self.value.to_string()]).collect();
             let made = super::text::engine(e, &names, self.params).and_then(|t| crate::parser::parse(&t).ok()).and_then(|e| super::text::open(&e, self.params).ok());
@@ -653,7 +654,7 @@ impl Ask<'_> {
             [0.31, 0.57, 0.83].iter().any(|t| self.number(&d.substitute(&|n| (n == self.value).then(|| num(inner(*t))))).is_some_and(|v| v.abs() > 1e-6))
         };
         // 傾きの大きさが c 以上なら、±∞ の端で F も ±∞
-        // $e^u>0$ で割った傾きの符号も同じ（$(1+y)e^y$）
+        // $e^u>0$ で割った傾き（$(1+y)e^y$）・0 にならない分母の 2 乗を掛けた傾き（$\frac1{\cos^2y}$）の符号も同じ
         let mut lighter = vec![d.clone()];
         let mut powers = Vec::new();
         exponents(&d, &mut powers);
@@ -661,6 +662,15 @@ impl Ask<'_> {
         for u in powers.iter().take(2) {
             let less = bin(BinOp::Mul, d.clone(), Expr::Call(Func::Exp, vec![Expr::Neg(Box::new(u.clone()))]));
             lighter.extend(super::text::engine(&less, &names, self.params).and_then(|t| crate::parser::parse(&t).ok()));
+        }
+        if !nonzero.is_empty() {
+            let fractions = d.rewrite(&|e| match e {
+                Expr::Call(Func::Tan, a) => Some(bin(BinOp::Div, Expr::Call(Func::Sin, a.clone()), Expr::Call(Func::Cos, a.clone()))),
+                Expr::Call(Func::Sec, a) => Some(bin(BinOp::Div, num(1.0), Expr::Call(Func::Cos, a.clone()))),
+                _ => None,
+            });
+            let times = nonzero.iter().fold(fractions, |d, q| bin(BinOp::Mul, d, bin(BinOp::Pow, q.clone(), num(2.0))));
+            lighter.extend(super::text::engine(&times, &names, self.params).and_then(|t| crate::parser::parse(&t).ok()));
         }
         let sign = |up: bool, c: f64, strict: bool| {
             let list = if c == 0.0 { &lighter[..] } else { &lighter[..1] };
