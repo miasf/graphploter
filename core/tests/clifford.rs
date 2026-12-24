@@ -196,6 +196,10 @@ fn later_rules_are_checked() {
     p.holds("e_1^(2)=1, e_2^(2)=1, e_1e_2=-e_2e_1");
     p.fails("e_1^(2)=1, e_2^(2)=-1, e_1e_2=-e_2e_1");
     page(PLANE[0]).fails("e_1e_2=e_2e_1");
+    // 次元を決めていないとき、番号が全部ちがう場合まで調べる（2 次元だけなら真になる）
+    let q = page("e_(i)^(2)=1;;e_(i)e_(j)=-e_(j)e_(i)");
+    q.fails("e_(i)e_(j)e_(k)=e_(k)e_(j)e_(i)");
+    page("V=ℝ^(2);;e_(i)^(2)=1;;e_(i)e_(j)=-e_(j)e_(i)").holds("e_(i)e_(j)e_(k)=e_(k)e_(j)e_(i)");
     page("v=(1,2);;v^(2)=g(v,v)").fails("e_1^(2)=-1");
 }
 

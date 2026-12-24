@@ -322,6 +322,10 @@ fn statement(recipe: &Recipe, r: &Reader, line: &str, t: &Scan) -> Got<Fate> {
         env.insert(v.clone(), Value::Elem(r.moving(&v, recipe.n)));
         names.push(screen_name(&v));
     }
+    // ∀ を書いていない u, v は、この代数の空間を動く
+    if !names.is_empty() && recipe.space.is_none() {
+        scope.push(format!("ℝ{} の中で", super::say::raised(recipe.n)));
+    }
     // 不等式などの両辺に積があれば、読めないと言う（成分の積と読む今までの道に渡さない）
     if let Some(k) = t.find_outside(|x| matches!(x, Tok::Rel(o) if *o != crate::parser::Rel::Eq)) {
         let _ = (r.range(t, 0, k, &env), r.range(t, k + 1, t.len_tokens(), &env));

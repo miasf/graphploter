@@ -13,6 +13,7 @@ import { SAMPLES as ACT } from './views/act.ts'
 import { SAMPLES as CUBE } from './views/cube.ts'
 import { SAMPLES as EDGE_BITS } from './views/edgeBits.ts'
 import { SAMPLES as ELIMINATION } from './views/elimination.ts'
+import { SAMPLES as CLIFFORD } from './views/clifford.ts'
 import { SAMPLES as EXTERIOR } from './views/exterior.ts'
 import { SAMPLES as MODAL } from './views/modal.ts'
 import { SAMPLES as PERMUTATION } from './views/permutation.ts'
@@ -22,7 +23,7 @@ import { SAMPLES as WAVEFORM } from './views/waveform.ts'
 
 /** 規則の file に書ける名前 → そのファイルのサンプル（旧い欄の題名ごと） */
 const FILES: Record<string, Record<string, Sample[]>> = {
-  act: ACT, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, modal: MODAL,
+  act: ACT, clifford: CLIFFORD, cube: CUBE, edgeBits: EDGE_BITS, elimination: ELIMINATION, exterior: EXTERIOR, modal: MODAL,
   permutation: PERMUTATION, setAlgebra: SET_ALGEBRA, walsh: WALSH, waveform: WAVEFORM,
 }
 
@@ -1237,6 +1238,7 @@ export const PLACEMENT: readonly Placement[] = [
         '行列が消してしまう向き — a が 1 になった時だけ、行列は平面を 1 本の直線に潰す。左（入力側）に消える向き（核）と、それに直角な行空間、右（出力側）に届く所（像）と、それに直角な左の核。左の x の先をつかんで動かすと、核の向きに動かす間は右の Ax が動かない',
         '回る 3 つの約束から、直角に立つ矢印が出てくる — e₁, e₂, e₃ を順に回す約束と線型だけで、外積の 6 つの項が全部決まる。s を動かしても、赤い矢印（C(P, Q) の半分）は P にも Q にも垂直',
       ] },
+      { old: 'ベクトル・行列', file: 'clifford' },
       // 終わりの無い数列・多項式・関数の作用素（文書 37 の LN7）
       { old: 'ベクトル・行列', labels: [
         '1 つ左へ詰めると、先頭が消える — ▶ で棒が 1 つずつ左へ引っ越して、a₁ だけ行き場を失う。右へずらしてから戻すと元どおり。順番を逆にすると、もう戻らない',

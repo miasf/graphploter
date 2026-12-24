@@ -973,8 +973,13 @@ fn rules(lines: &[String], sheet: &Sheet) -> Option<Recipe> {
     };
     let highest = |only: Option<&BTreeSet<usize>>| rows.iter().filter(|(k, _)| only.is_none_or(|o| o.contains(k))).flat_map(|(_, s)| s).flat_map(|s| index(&s.text)).filter_map(|u| u.number()).max();
     let n = if letters {
-        let all = lines.iter().filter_map(|l| Scan::new(l)).flat_map(|s| units(&s)).filter(|u| u.base == "vec_e").filter_map(|u| u.number()).max();
-        known.unwrap_or(0).max(all.unwrap_or(0)).max(if known.is_some() { 1 } else { 2 })
+        // 次元を決める行が無ければ、書いてある番号の最大 + 番号の文字の数（文字が全部ちがう番号になる場合まで調べる）
+        let wide = |l: &String| {
+            let all: Vec<Unit> = Scan::new(l).map(|s| units(&s)).unwrap_or_default().into_iter().filter(|u| u.base == "vec_e").collect();
+            let letters: BTreeSet<&String> = all.iter().filter(|u| u.number().is_none()).map(|u| &u.index).collect();
+            all.iter().filter_map(Unit::number).max().unwrap_or(0) + if known.is_none() { letters.len() } else { 0 }
+        };
+        known.unwrap_or(2).max(lines.iter().map(wide).max().unwrap_or(0))
     } else {
         let wide = highest(None)?;
         // 決まりにならない等式の番号は数えない

@@ -1879,6 +1879,21 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     - 図: 平面の 2 本の外積の行は、向きつきの平行四辺形（もとの正方形を薄く重ねる）。▶ で 4 枚に分け、同じものがつぶれ、裏返った 1 枚を差し引いて 1 枚にまとまる。
       空間の 3 本は平行六面体で、▶ で行列式の 6 つの項を 1 つずつ足す。成分がスライダーなら、矢印の先をつかんで動かせる
     - 係数の掛け算の数に上限があり、超えたら「計算が大きすぎて、正確な答えを出せません」と言う（途中の答えは出さない）
+  - **クリフォード代数の積**（文書 40 の EA6。`core/src/exterior/clifford.rs`・`core/src/exterior/clifford/`・`core/fieldnum/src/exterior/clifford.rs`・`web/src/lib/cliffordRows.ts`）
+    - 決まりの行が一覧のどこかにあるときだけ、並べて書いた $uv$・$e_1e_2$・$v^2$ をクリフォードの積と読む。無い一覧の $uv$・$e_1$・$i$・$\gamma$ は今までどおり。決まりがあっても、この積を使わない行は変わらない
+    - 計量 $g$ を決める行が無ければ標準の内積。符号の約束（$v^2=+g(v,v)$ か $-g(v,v)$ か）は行の決まりから読んで、行の下に書く。決まりが足りなければ、足りない組を言う
+    - 決まりがそろった後の行（$e_1^2=-1$ など）は、確かめる等式
+
+    | 書き方 | 答え |
+    |---|---|
+    | `e_1^2=1,\ e_2^2=1,\ e_1e_2=-e_2e_1`（1 行ずつでも。符号は混ぜてよい）・`e_ie_j+e_je_i=2\delta_{ij}`・`\gamma_\mu\gamma_\nu+\gamma_\nu\gamma_\mu=2g_{\mu\nu}` と `g=\operatorname{diag}(1,-1,-1,-1)` | 生成元の決まりで始める。μ・ν の番号で 4 次以上の計量なら、番号は 0 から |
+    | `v^2=g(v,v)`・`\forall v\in V,\ v^2=-g(v,v)`・`v^2=q(v)` と、`g(u,v)=u_1v_1-u_2v_2` か行列 `g=\begin{pmatrix}2&1\\1&3\end{pmatrix}` | $v^2$ の決まりで始める（直交していない計量でも） |
+    | `\operatorname{Cl}(V,g)=T(V)/\langle v\otimes v-g(v,v)\rangle`・`C=T(V)/\langle\dots\mid v\in V\rangle`・`\dim\operatorname{Cl}(\mathbb R^3)=8` | 商で始める。$\operatorname{Cl}(A)$（引数 1 つ）は今までどおり集合の閉包 |
+    | `(2+e_1)(e_1+3e_2)`・`v^{-1}`・`\tilde R`（逆順）・`\bar q`（共役）・`e^{-\frac t2e_1e_2}` | 次数の混じった元。$g(v,v)=0$ の $v$ には、逆元が無いと答える |
+    | `uv=g(u,v)+u\wedge v`・`uv+vu=2g(u,v)`・`v^{-1}=\frac v{g(v,v)}` | どの $u,v$ でも成り立つか。成分が文字なら、成り立つ条件 |
+    | `-nvn^{-1}`・`Rv\tilde R`（$R=\cos\frac t2-\sin\frac t2e_1e_2$） | 鏡で写した矢印・$t$ だけ回した矢印。`w=Rv\tilde R` と名前を付ければ、ほかの行でベクトルとして使える。`f(v)=-nvn^{-1}` は行列に直る |
+    | `i^2=j^2=k^2=ijk=-1` | 四元数。この行がある一覧では $i$ は虚数単位でない。`i=e_2e_3` のように決めれば、クリフォード代数の中で確かめる |
+    | $\gamma_0=\begin{pmatrix}\cdots\end{pmatrix}$ などを行で決めた一覧の `\gamma_\mu\gamma_\nu+\gamma_\nu\gamma_\mu=2g_{\mu\nu}I` | 決まりではなく、行列の積を番号の組ごとに計算して確かめる |
   - **行列式の定義式**（文書 35 の DT1。`core/src/permutation.rs`・`core/src/textbook/permutations.rs`・`core/src/textbook/entries.rs`・`core/src/views/permutation.rs`）
     - 置換: $\sigma=\begin{pmatrix}1&2&3\\2&1&3\end{pmatrix}$・$\sigma=(1\ 2\ 3)$（番号の間は空白 `\ `）・場合分けの $\sigma(k)=\dots$。
       $\sigma(i)$・$\sigma\circ\tau$（先に $\tau$）・$\sigma^{-1}$・$\sigma^k$・$\operatorname{sgn}(\sigma)$・転倒の数 $\ell(\sigma)$。行は、上の番号から行き先への矢印の図（交わりが転倒）
