@@ -77,7 +77,7 @@ fn sym(t: &Tok) -> Option<char> {
 
 const QUANTIFIERS: [&str; 3] = ["exists", "forall", "unique"];
 /// 代数の名前をそのまま受け取る命令（BA5・BA6）
-const TAKES: [&str; 7] = ["hasse", "atoms", "gen", "ideals", "ultrafilters", "transitions", "table"];
+const TAKES: [&str; 8] = ["hasse", "atoms", "gen", "ideals", "filters", "ultrafilters", "transitions", "table"];
 
 impl<'a> Reader<'a> {
     pub fn new(text: &str, world: &'a World) -> Option<Reader<'a>> {
@@ -441,6 +441,13 @@ impl Ast {
         }
     }
 
+    /// 条件で集める集合 `⦃…∣…⦄`・個数や `=` の片側の集合の集まりがあるか（元の番号の表では調べられない行）
+    pub fn gathers(&self) -> bool {
+        let mut found = false;
+        self.walk(&mut |x| found |= matches!(x, Ast::Group(o, v, _) if o.trim() == "⦃" && v.iter().any(|i| i.1.contains('∣'))));
+        found
+    }
+
     /// 中の節を全部見る（自分も）
     pub fn walk(&self, f: &mut dyn FnMut(&Ast)) {
         f(self);
@@ -548,7 +555,11 @@ impl World {
     /// 演算 1 つの文
     fn applied(&self, k: &str, role: Role, args: &[String]) -> Read<String> {
         let s = self.source(k)?;
-        match self.flavor(&s) {
+        let flavor = match self.flavor(&s) {
+            Flavor::Table if super::set_like(&s) => Flavor::Sets,
+            f => f,
+        };
+        match flavor {
             Flavor::Rule => {
                 if role != Role::Imp && !s.ops.contains_key(&role) {
                     return Err(format!("{k} に {} が決まっていません（代数の行か、演算の行で決めてください）", role.sign()));
@@ -587,7 +598,7 @@ impl World {
     pub(super) fn constant(&self, k: &str, one: bool) -> Read<String> {
         let s = self.source(k)?;
         let found = if one { s.one.clone() } else { s.zero.clone() };
-        if one && self.flavor(&s) == Flavor::Sets && found.is_some() {
+        if one && (self.flavor(&s) == Flavor::Sets || super::set_like(&s)) && found.is_some() {
             return self.universe(&s);
         }
         found.or_else(|| self.found_bounds(k, one)).ok_or_else(|| format!("{k} の {} が決まっていません（代数の行の終わりに 0 と 1 を書いてください）", u8::from(one)))

@@ -451,6 +451,8 @@ pub fn definable(name: &str) -> bool {
         || name.strip_prefix('t').is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
     !(crate::equation::coord_index(name).is_some()
         || matches!(name, "e" | "i" | "theta" | "phi" | "rho")
+        // 代数から決まる集まり `ideals(K)=⦃…⦄` は、定義でなく等式（文書 32 の BA6）
+        || matches!(name, "ideals" | "filters" | "ultrafilters")
         || is_param_var
         || name.is_empty())
 }

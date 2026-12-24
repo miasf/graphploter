@@ -152,6 +152,9 @@ pub(super) fn node(text: &str, scope: &[String], depth: usize) -> Result<Node, S
     if let Some(s) = super::numerals::all(t) {
         return Ok(Node::Const(s));
     }
+    if let Some(s) = super::super::set_algebra::family_value(t).filter(|_| super::from_algebra(t)) {
+        return s.map(Node::Const);
+    }
     // 演算（∪・∖・△ は左から、∩ はそれより強い）
     for signs in [&['∪', '∖', '△'][..], &['∩'][..]] {
         if let Some((k, c)) = outside(t, |c| signs.contains(&c)).last() {
@@ -202,8 +205,14 @@ pub(super) fn node(text: &str, scope: &[String], depth: usize) -> Result<Node, S
         return match sides.as_slice() {
             [""] => Ok(Node::Const(Set::empty())),
             [list] => {
-                let items = split(list, |c| c == ',').into_iter().map(|i| elem(i, scope, depth + 1)).collect::<Result<_, _>>()?;
-                fold(Node::List(items), free)
+                let parts = split(list, |c| c == ',');
+                let read = |i: &str| crate::parser::parse_with(i, &crate::expand::names()).ok().filter(|_| !mentions(i, scope));
+                let tags = parts.iter().any(|i| read(i).is_some_and(|e| tag(&e).is_some()));
+                let one = |i: &str| match read(i).filter(|e| tags && matches!(e, Expr::Var(_) | Expr::Const(_))) {
+                    Some(e) => member(&e, t).map(Elem::Const),
+                    None => elem(i, scope, depth + 1),
+                };
+                fold(Node::List(parts.into_iter().map(one).collect::<Result<_, _>>()?), free)
             }
             [head, cond] => {
                 // 外に同じ名前の文字があるときも、内側の文字が勝つ（計算は後ろから引く）
@@ -237,11 +246,42 @@ fn ordinary(t: &str) -> Result<Set, String> {
             return Err(format!("集合 {n} の定義がありません"));
         }
     }
+    // 名前の先の、並べた集合
+    let mut listed = set.clone();
+    for _ in 0..DEEP {
+        let SetE::Named(n) = &listed else { break };
+        let Some(s) = crate::expand::set_def(n) else { break };
+        listed = s;
+    }
+    let tags = matches!(&listed, SetE::Finite(items) if items.iter().any(|e| tag(e).is_some()));
     // 要素の値が無い・決めていない文字を使っている
-    if let SetE::Finite(items) = &set {
-        return Ok(Set::of(items.iter().map(|e| point(e, t)).collect::<Result<_, _>>()?));
+    if let (SetE::Finite(items), true) = (&listed, tags || matches!(set, SetE::Finite(_))) {
+        return Ok(Set::of(items.iter().map(|e| if tags { member(e, t) } else { point(e, t) }).collect::<Result<_, _>>()?));
     }
     super::plain(&set)
+}
+
+/// 値を決めていない 1 つの文字なら、その名前（$\mathcal P(\{a,b,c\})$ の a。数でなく、札として見分ける）
+fn tag(e: &Expr) -> Option<String> {
+    let Expr::Var(n) = e else { return None };
+    let free = !crate::expand::sliders().contains_key(n) && !crate::expand::is_defined(n) && crate::expand::defined_point(n).is_none();
+    free.then(|| n.clone())
+}
+
+/// 札の混ざった並びの要素（$\{a,b,c,d,e\}$ の e も、数でなく札）
+fn member(e: &Expr, text: &str) -> Result<Item, String> {
+    use crate::parser::Constant;
+    Ok(match e {
+        Expr::Const(Constant::E) => Item::Tag("e".into()),
+        Expr::Const(Constant::I) => Item::Tag("i".into()),
+        e => match tag(e) {
+            Some(n) => {
+                super::TAGS.with(|t| t.borrow_mut().push(n.clone()));
+                Item::Tag(n)
+            }
+            None => point(e, text)?,
+        },
+    })
 }
 
 /// 数か点の式の値
@@ -288,8 +328,18 @@ fn elem(text: &str, scope: &[String], depth: usize) -> Result<Elem, String> {
     if mentions(t, scope) {
         return Ok(Elem::Expr(e));
     }
+    // 並べた集合に出てきた札
+    if let Some(n) = tag(&e).filter(|n| super::TAGS.with(|t| t.borrow().contains(n))) {
+        return Ok(Elem::Const(Item::Tag(n)));
+    }
     crate::views::note_sliders(t, &crate::expand::sliders());
     point(&e, t).map(Elem::Const)
+}
+
+/// 途中から始まる ∀・∃ の位置まで（その後ろの記号は、∀・∃ の中のもの: `p∧∀x∈A (x∈F∨x∈G)`）
+fn before_scope(t: &str) -> &str {
+    let at = outside(t, |c| c == '@').into_iter().map(|p| p.0).find(|k| t[*k..].starts_with("@forall") || t[*k..].starts_with("@exists"));
+    &t[..at.unwrap_or(t.len())]
 }
 
 /// 条件の「かつ」の並び（全体をくくる括弧・カンマも開く）
@@ -313,8 +363,9 @@ pub(crate) fn conjuncts(text: &str) -> Vec<&str> {
             None => vec![t],
         };
     }
+    let near = before_scope(t);
     match outside(t, |c| c == ',' || c == '∧').first() {
-        _ if !outside(t, |c| "∨⇒⇔⊕".contains(c)).is_empty() && outside(t, |c| c == ',').is_empty() => vec![t],
+        _ if !outside(near, |c| "∨⇒⇔⊕".contains(c)).is_empty() && outside(t, |c| c == ',').is_empty() => vec![t],
         Some((k, c)) => {
             let mut v = conjuncts(&t[..*k]);
             v.extend(conjuncts(&t[k + c.len_utf8()..]));
@@ -434,14 +485,15 @@ pub(super) fn condition(text: &str, scope: &[String], depth: usize) -> Result<Co
     if parts.len() > 1 {
         return parts.into_iter().map(go).collect::<Result<_, _>>().map(Cond::And);
     }
-    if let Some((k, c)) = outside(t, |c| c == '⇔').first() {
+    let near = before_scope(t);
+    if let Some((k, c)) = outside(near, |c| c == '⇔').first() {
         return Ok(Cond::Iff(Box::new(go(&t[..*k])?), Box::new(go(&t[k + c.len_utf8()..])?)));
     }
-    if let Some((k, c)) = outside(t, |c| c == '⇒').first() {
+    if let Some((k, c)) = outside(near, |c| c == '⇒').first() {
         return Ok(Cond::Or(vec![Cond::Not(Box::new(go(&t[..*k])?)), go(&t[k + c.len_utf8()..])?]));
     }
     for (sign, make) in [('∨', Cond::Or as fn(Vec<Cond>) -> Cond), ('∧', Cond::And)] {
-        if let Some((k, c)) = outside(t, |c| c == sign).first() {
+        if let Some((k, c)) = outside(near, |c| c == sign).first() {
             return Ok(make(vec![go(&t[..*k])?, go(&t[k + c.len_utf8()..])?]));
         }
     }
@@ -564,7 +616,7 @@ impl Node {
             Node::Const(s) => s.clone(),
             Node::Var(n) => match look(env, n)? {
                 Item::Set(s) => s.clone(),
-                Item::Point(_) => return Err(format!("{n} は数なので、集合としては使えません")),
+                i => return Err(format!("{n} は{}なので、集合としては使えません", if matches!(i, Item::Tag(_)) { "文字" } else { "数" })),
             },
             Node::Op(c, a, b) => {
                 let a = a.value(env)?;
@@ -716,7 +768,7 @@ impl Cond {
                         },
                         Slot::Count(Node::Var(n)) if matches!(look(env, n)?, Item::Point(p) if p.len() == 1) => match look(env, n)? {
                             Item::Point(p) => p[0].v.abs(),
-                            Item::Set(_) => f64::NAN,
+                            _ => f64::NAN,
                         },
                         Slot::Count(n) => n.value(env)?.count().ok_or("無限個の要素を持つ集合の個数は、条件に使えません")?,
                     });

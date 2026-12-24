@@ -30,7 +30,8 @@ mod value;
 pub(crate) use chosen::shown as condition_text;
 pub(crate) use read::{conjuncts, quoted};
 
-pub(crate) use value::{Item, Set};
+pub(crate) use draw::Place;
+pub(crate) use value::{Item, Set, SHOWN};
 
 /// 引き受けた行の種類
 const LABEL: &str = "集合の集合";
@@ -115,6 +116,16 @@ fn power_head(text: &str) -> Option<(&str, &str)> {
     (set_like(inner) || own_stage(inner) || numerals::is_stage(inner) || name_of(inner).is_some_and(|n| LETTERS.with(|l| l.borrow().contains(&n)))).then(|| (inner, rest[end + 1..].trim_start()))
 }
 
+/// 代数から決まる集まり `{ideals}(K)` の全体か
+fn from_algebra(text: &str) -> bool {
+    text.starts_with('{') && super::set_algebra::is_family(text)
+}
+
+/// 集合の集合の図（種類の文つき）
+pub(crate) fn picture(row: &Row, set: &Set) -> Result<Scene, String> {
+    draw::scene(row, set)
+}
+
 /// 冪集合の全体なら、もとの集合の文
 fn power(text: &str) -> Option<&str> {
     power_head(text).filter(|(_, rest)| rest.is_empty()).map(|p| p.0)
@@ -164,6 +175,8 @@ thread_local! {
     static ROWS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     /// 右辺を見ている途中の、自作の定義の名前（自分を使う定義 `F(n)=F(n-1)∪⦃n⦄`・`F_(a)=F_(a)∪…` で、たどり続けない。[`call`]）
     static CALLS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// 今の行の、並べた集合に出てきた札（`a∈X` の a を、札と読んでよいか）
+    static TAGS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     /// 途中で時間を区切った結果があるか
     static PARTIAL: Cell<bool> = const { Cell::new(false) };
 }
@@ -248,7 +261,7 @@ fn is_family(text: &str) -> bool {
     if ops.len() > 1 {
         return ops.iter().any(|o| is_family(o));
     }
-    if power(t).is_some() || name_of(t).is_some_and(|n| is_family_name(&n)) {
+    if power(t).is_some() || from_algebra(t) || name_of(t).is_some_and(|n| is_family_name(&n)) {
         return true;
     }
     if numerals::is_stage(t) || call(t).is_some() || big(t).is_some() || t.strip_prefix("@bigcup").is_some_and(numerals::endless) {
@@ -277,7 +290,7 @@ fn is_family(text: &str) -> bool {
 
 /// 全部の行・式で呼ばれるので、字の並びだけで早く返す: 集合の集合が出てくるかもしれない文か
 fn maybe(text: &str) -> bool {
-    text.contains("_P}") || text.contains("@cupof") || text.contains("@capof") || text.contains("{wp}") || text.contains(['∅', '⦃']) || crate::expand::current_defs().views.iter().any(|c| c.label == LABEL)
+    text.contains("_P}") || text.contains("{ideals}") || text.contains("filters}") || text.contains("@cupof") || text.contains("@capof") || text.contains("{wp}") || text.contains(['∅', '⦃']) || crate::expand::current_defs().views.iter().any(|c| c.label == LABEL)
 }
 
 // ---------------------------------------------------------------------------
@@ -315,6 +328,7 @@ const RELATIONS: [char; 14] = ['∈', '∉', '∋', '⊆', '⊂', '⊊', '⊇', 
 pub fn row(row: &Row) -> Result<Shaped, String> {
     // 頭の `1*` は、自作の定義の呼び出しを書き換えた行の、定義に見えないための印（`generic.rs`）
     let text = row.source.strip_prefix("1*").filter(|t| t.contains(crate::generic::MARK)).unwrap_or(row.source);
+    TAGS.with(|t| t.borrow_mut().clear());
     if let Some(t) = image_alone(text) {
         return Ok(Shaped::Rewrite(t));
     }
@@ -437,7 +451,7 @@ fn logical(text: &str) -> Result<Shaped, String> {
 
 /// 定義の行 `F=⦃∅,⦃0⦄⦄`・`Q={cal_P}(A)`・段の行 `v_(n+1)=v_(n)∪⦃v_(n)⦄`
 pub fn claim(line: &str, known: &Known) -> Option<Claim> {
-    if !line.contains(['∅', '⦃', '⊆']) && !line.contains("_(") && !line.contains("pof") && !line.contains("_P}") && !line.contains("{wp}") && known.claims.is_empty() {
+    if !line.contains(['∅', '⦃', '⊆']) && !line.contains("{ideals}") && !line.contains("filters}") && !line.contains("_(") && !line.contains("pof") && !line.contains("_P}") && !line.contains("{wp}") && known.claims.is_empty() {
         return None;
     }
     let found = known.claims.iter().filter(|c| c.label == LABEL).map(|c| c.name().to_string()).collect::<Vec<_>>();
@@ -493,7 +507,7 @@ pub(crate) fn counted(text: &str) -> Option<String> {
         let found = if after.starts_with('(') {
             matching(after).map(|end| (after[1..end].trim(), &after[end + 1..]))
         } else {
-            power_head(after).map(|(_, r)| (after[..after.len() - r.len()].trim(), r))
+            power_head(after).map(|p| p.1).or_else(|| super::set_algebra::family_rest(after)).map(|r| (after[..after.len() - r.len()].trim(), r))
         };
         match found.filter(|(inner, _)| is_family(inner)) {
             Some((inner, r)) => {
@@ -516,6 +530,7 @@ pub(crate) fn counted(text: &str) -> Option<String> {
 pub(super) fn count(_: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     let [Expr::Var(name)] = args else { return Err("集合の個数の書き方が読めません".into()) };
     let text = super::setmath::shown_text(name).ok_or("集合の個数の書き方が読めません")?;
+    TAGS.with(|t| t.borrow_mut().clear());
     let set = crate::timing::whole(|| read::set(&text))?;
     match set.count() {
         Some(n) => Ok(Val::S(Expr::Num(n))),
@@ -862,6 +877,13 @@ pub(crate) fn divided(s: &SetE, params: &crate::eval::Params) -> Option<Vec<Vec<
 pub(crate) fn exact_points(s: &SetE, params: &crate::eval::Params) -> Option<Vec<Vec<Num>>> {
     let all = Set::of(listing::points(s, params)?.into_iter().map(Item::Point).collect());
     all.items()?.iter().map(|i| if let Item::Point(p) = i { Some(p.clone()) } else { None }).collect()
+}
+
+/// 集合の文の、文字を並べた元の名前（数だけの集合・並べられない集合は None）
+pub(crate) fn letters_of(text: &str) -> Option<Vec<String>> {
+    let set = read::set(text).ok()?;
+    let items = set.items()?;
+    items.iter().any(|i| matches!(i, Item::Tag(_))).then(|| items.iter().map(Item::text).collect())
 }
 
 /// ふつうの集合の値（区間・条件の集合は、有限個の点なら並べる）

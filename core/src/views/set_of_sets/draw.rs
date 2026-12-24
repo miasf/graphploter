@@ -15,15 +15,15 @@ const LETTER: f64 = 8.0;
 const NEAREST: f64 = 4.0;
 
 /// 置く枠と、画面の 1 画素の幅
-struct Place<'a> {
+pub(crate) struct Place<'a> {
     row: &'a Row<'a>,
     /// [横の最小, 最大, 縦の最小, 最大]
-    frame: [f64; 4],
-    px: f64,
+    pub frame: [f64; 4],
+    pub px: f64,
 }
 
 impl<'a> Place<'a> {
-    fn new(row: &'a Row<'a>, s: &mut Scene) -> Place<'a> {
+    pub fn new(row: &'a Row<'a>, s: &mut Scene) -> Place<'a> {
         let v = row.view;
         // 3D では、立てた平面（横と縦）に置く。2D の計算する範囲は、画面の 1.5 倍
         let (key, up, shrink) = if row.flat { ("box", 2, 1.5) } else { ("box3", 4, 1.0) };
@@ -40,7 +40,7 @@ impl<'a> Place<'a> {
         Place { row, frame, px: super::super::numbers::pixel(row) }
     }
 
-    fn at(&self, p: [f64; 2]) -> P3 {
+    pub fn at(&self, p: [f64; 2]) -> P3 {
         if self.row.flat {
             self.row.place(&[p[0], p[1], 0.0])
         } else {

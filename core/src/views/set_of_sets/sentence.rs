@@ -88,7 +88,11 @@ pub(super) fn takes(text: &str) -> bool {
     }
     let sets = outside(bare(body), |c| "=≠⊆⊂⊊⊇⊃⊋∈∉".contains(c)).into_iter().next().is_some() || body.contains(['∪', '∩', '∖', '△']);
     let listed = || over.iter().any(|o| super::power(bare(o)).is_some()) && body.contains(['⦃', '∅']);
-    sets && (listed() || calls(body)) && over.iter().all(|o| node(o, &[], 0).and_then(|n| n.value(&mut Vec::new())).is_ok_and(|s| s.count().is_some_and(|n| n <= f64::from(1 << 20))))
+    // もとの集合の元が札の、部分集合
+    let tagged = || {
+        over.iter().filter_map(|o| super::power(bare(o))).any(|b| node(b, &[], 0).and_then(|n| n.value(&mut Vec::new())).is_ok_and(|s| s.items().is_some_and(|v| v.iter().any(|i| matches!(i, super::Item::Tag(_))))))
+    };
+    sets && (listed() || calls(body) || tagged()) && over.iter().all(|o| node(o, &[], 0).and_then(|n| n.value(&mut Vec::new())).is_ok_and(|s| s.count().is_some_and(|n| n <= f64::from(1 << 20))))
 }
 
 /// 調べた答え

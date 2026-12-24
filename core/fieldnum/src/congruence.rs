@@ -75,6 +75,28 @@ fn closed(f: &Finite, set: &[u32], end: u32, op: &dyn Fn(u32, u32) -> u32, towar
     set.iter().find_map(|&a| (0..f.n as u32).find(|&b| toward(b, a) && !m[b as usize]).map(|b| NotIdeal::Down(a, b)))
 }
 
+/// 束でない理由: $a\land b=a$ で決めた順序で、∧ が最大の下界（∨ が最小の上界）でない最初の組。束なら None。
+/// 束の法則（交換・結合・吸収・べき等）を全部みたすことと同じ
+pub fn not_lattice(f: &Finite) -> Option<(char, u32, u32)> {
+    let words = f.n.div_ceil(64);
+    let set = |keep: &dyn Fn(u32) -> bool| {
+        let mut m = vec![0u64; words];
+        (0..f.n as u32).filter(|&x| keep(x)).for_each(|x| m[x as usize / 64] |= 1 << (x % 64));
+        m
+    };
+    let down: Vec<Vec<u64>> = (0..f.n as u32).map(|a| set(&|x| f.le(x, a))).collect();
+    let up: Vec<Vec<u64>> = (0..f.n as u32).map(|a| set(&|x| f.le(a, x))).collect();
+    // 2 つの元の下界の全部が、a ∧ b の下の全部と同じ
+    let both = |s: &[Vec<u64>], a: usize, b: usize, m: u32| s[a].iter().zip(&s[b]).zip(&s[m as usize]).all(|((x, y), z)| x & y == *z);
+    let pairs = || (0..f.n).flat_map(|a| (0..f.n).map(move |b| (a, b)));
+    // 順序が反対称: 下の全部が同じ元は 1 つだけ
+    let twice = pairs().find(|&(a, b)| a < b && down[a] == down[b]);
+    if let Some((a, b)) = twice.or_else(|| pairs().find(|&(a, b)| !both(&down, a, b, f.meet(a as u32, b as u32)))) {
+        return Some(('∧', a as u32, b as u32));
+    }
+    pairs().find(|&(a, b)| !both(&up, a, b, f.join(a as u32, b as u32))).map(|(a, b)| ('∨', a as u32, b as u32))
+}
+
 /// 束のイデアルの全部（元の少ない順）。0 が無ければ空
 pub fn ideals(f: &Finite) -> Vec<Vec<u32>> {
     let Some(zero) = f.zero else { return Vec::new() };
@@ -294,8 +316,8 @@ mod tests {
         let p = power(3);
         assert_eq!((ideals(&p).len(), filters(&p).iter().filter(|s| s.len() < 8).count()), (8, 7));
         assert_eq!(ultrafilters(&p).unwrap().iter().map(Vec::len).collect::<Vec<_>>(), [4, 4, 4]);
-        // 12 の約数: 2 も ¬2 = 6 も入らない真のフィルターは {3, 6, 12}…。x か ¬x が必ず入るのは、2 か 3 の上の全部だけ
-        assert_eq!(ultrafilters(&divisors(12).1).unwrap().len(), by_definition(&divisors(12).1).2.len());
+        // 12 の約数では、2 の上の全部と 3 の上の全部の 2 つ
+        assert_eq!(ultrafilters(&divisors(12).1).unwrap().len(), 2);
     }
 
     #[test]
@@ -361,6 +383,21 @@ mod tests {
         let b = beneath(&f, &a).unwrap();
         // 1, 2, 3, 4, 6, 12
         assert_eq!((at.len(), b), (6, vec![0, 1, 2, 1, 3, 3]));
+    }
+
+    #[test]
+    fn lattices() {
+        for f in [power(0), power(3), divisors(12).1, divisors(36).1] {
+            assert_eq!(not_lattice(&f), None);
+        }
+        // ∧ と ∨ を入れ替えると、a ∧ b = a の順序が逆になるだけで、束のまま。∨ だけを ∧ にすると束でない
+        let p = power(2);
+        assert_eq!(not_lattice(&Finite { meet: p.join.clone(), join: p.meet.clone(), ..p.clone() }), None);
+        assert_eq!(not_lattice(&Finite { join: p.meet.clone(), ..p.clone() }), Some(('∨', 0, 1)));
+        // 3 で割った余りの足し算
+        let sum: Vec<u32> = (0..9).map(|k| (k / 3 + k % 3) % 3).collect();
+        assert!(not_lattice(&Finite { n: 3, meet: sum.clone(), join: sum, ..Finite::default() }).is_some());
+        assert_eq!(not_lattice(&Finite::default()), None);
     }
 
     #[test]

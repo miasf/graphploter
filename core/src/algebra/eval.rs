@@ -145,6 +145,11 @@ impl Algebra {
         }
     }
 
+    /// 部分集合の元の `k` 番目が数なら、その数
+    pub(crate) fn atom(&self, k: u32) -> Option<Rat> {
+        number(self.atoms.get(k as usize)?, &Params::new()).filter(|v| rat_text(v) == self.atoms[k as usize])
+    }
+
     #[allow(dead_code)]
     pub fn latex(&self, a: u32) -> String {
         match &self.elems[a as usize] {
@@ -175,6 +180,12 @@ impl Algebra {
         }
         // 名前を付けた集合 A
         let named = self.elems.iter().any(|e| matches!(e, Elem::Set(_))) && text.trim().starts_with(|c: char| c.is_alphabetic() || c == '{');
+        // 元が札の集合
+        if let Some(letters) = named.then(|| crate::views::set_of_sets::letters_of(text.trim())).flatten() {
+            let mut v = letters.iter().map(|l| self.atoms.iter().position(|a| a == l).map(|k| k as u32)).collect::<Option<Vec<_>>>()?;
+            v.sort_unstable();
+            return self.index(&Elem::Set(v));
+        }
         let points = named.then(|| crate::value_logic::finite::points(text.trim(), params)).flatten()?;
         let mut v = points.iter().map(|p| self.atoms.iter().position(|a| p.len() == 1 && *a == rat_text(&p[0])).map(|k| k as u32)).collect::<Option<Vec<_>>>()?;
         v.sort_unstable();

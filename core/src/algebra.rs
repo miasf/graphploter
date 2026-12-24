@@ -241,6 +241,12 @@ impl World {
     }
 }
 
+/// 部分集合の代数で、演算が集合の式で書いてあるもの（もとの集合の元が札でも、集合の式にできる）
+fn set_like(s: &Source) -> bool {
+    let plain = s.ops.values().all(|o| matches!(o, OpDef::Sign(_) | OpDef::Rule(..) | OpDef::Complement));
+    plain && matches!(s.carrier.as_ref().map(|c| &c.form), Some(Form::Power(_)))
+}
+
 /// 元の種類と演算から、計算のしかたを決める
 fn flavor(s: &Source, lines: &Lines) -> Result<Flavor, String> {
     let tables = s.ops.values().any(|o| matches!(o, OpDef::Table(_)));
@@ -251,8 +257,7 @@ fn flavor(s: &Source, lines: &Lines) -> Result<Flavor, String> {
         Form::Infinite if tables => return Err(format!("{} の台には元が無限個あるので、演算を表では決められません", s.name)),
         Form::Infinite => Flavor::Rule,
         Form::Power(items) => {
-            let plain = s.ops.values().all(|o| matches!(o, OpDef::Sign(_) | OpDef::Rule(..) | OpDef::Complement));
-            if plain && items.iter().all(|e| lines.numeric(e)) { Flavor::Sets } else { Flavor::Table }
+            if set_like(s) && items.iter().all(|e| lines.numeric(e)) { Flavor::Sets } else { Flavor::Table }
         }
         Form::Listed(items) => {
             for (k, e) in items.iter().enumerate() {
@@ -271,8 +276,8 @@ fn flavor(s: &Source, lines: &Lines) -> Result<Flavor, String> {
 fn definitions(k: &str, s: &Source, flavor: Flavor, stars: &BTreeMap<char, String>) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     match flavor {
-        Flavor::Table => return Ok(out),
-        Flavor::Sets => {
+        Flavor::Table if !set_like(s) => return Ok(out),
+        Flavor::Table | Flavor::Sets => {
             if let Some(Form::Power(items)) = s.carrier.as_ref().map(|c| &c.form) {
                 out.push(format!("{}=(⦃{}⦄)", hidden(k, "top"), items.join(",")));
             }
@@ -337,13 +342,13 @@ pub(crate) fn difference_text(k: &str, sheet: &crate::textbook::Sheet, [a, b]: &
     let table = Lines::read(&sheet.lines, sheet.params);
     let source = sheet.lines.iter().filter(|l| tupled(l)).find_map(|l| table.algebra(l).filter(|x| crate::views::unwritten(&x.0) == crate::views::unwritten(k)))?.1.ok()?;
     match flavor(&source, &table).ok()? {
-        Flavor::Table => None,
+        Flavor::Table if !set_like(&source) => None,
         Flavor::Rule => {
             let (and, or, not) = (hidden(&source.name, "and"), hidden(&source.name, "or"), hidden(&source.name, "not"));
             source.ops.contains_key(&Role::Not).then(|| format!("{or}({and}({a},{not}({b})),{and}({not}({a}),{b}))"))
         }
         // ∩・∪・補集合の代数だけ
-        Flavor::Sets => {
+        Flavor::Table | Flavor::Sets => {
             let plain = |r: Role, c: char| source.ops.get(&r) == Some(&OpDef::Sign(c));
             (plain(Role::And, '∩') && plain(Role::Or, '∪') && source.ops.get(&Role::Not) == Some(&OpDef::Complement)).then(|| format!("({a}△{b})"))
         }
@@ -442,6 +447,11 @@ pub(crate) fn listed() -> bool {
     MEMORY.with(|m| !m.borrow().world.sources.is_empty())
 }
 
+/// どれかの代数の台が、名前 `name` の集合の部分集合か
+pub(crate) fn powers(name: &str) -> bool {
+    MEMORY.with(|m| m.borrow().world.sources.values().flatten().filter_map(|s| s.carrier.as_ref()).any(|c| c.text.starts_with("{cal_P}") && crate::generic::uses(&c.text, name)))
+}
+
 /// 文書 29 の引数の種類「代数」: 名前が代数か
 pub(crate) fn is_name(n: &str) -> bool {
     MEMORY.with(|m| m.borrow().world.is_name(n))
@@ -507,9 +517,11 @@ pub(crate) fn rewrite(src: &str, rows: &mut [String]) -> Result<Option<String>, 
         let tables = used.iter().find(|k| world.flavors.get(*k) == Some(&Flavor::Table));
         let asked = Asked(Rc::new(a));
         let a = asked.0.clone();
+        // 元が札の部分集合の代数は、{I ⊆ K ∣ …} のような集合の行なら、集合の式で
+        let family = tables.is_some_and(|k| world.source(k).is_ok_and(|s| set_like(&s))) && a.gathers();
         let query = match (&*a, tables) {
             (Ast::Models(..), _) => Some(Query::Models(asked)),
-            (_, Some(k)) if used.len() == 1 => Some(Query::Statement(k.clone(), asked)),
+            (_, Some(k)) if used.len() == 1 && !family => Some(Query::Statement(k.clone(), asked)),
             _ => None,
         };
         note(&a, &world);

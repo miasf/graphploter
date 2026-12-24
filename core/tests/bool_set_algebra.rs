@@ -161,6 +161,10 @@ fn other_shapes_of_statements() {
 const D4: &str = "D=(⦃1,2,3,4⦄)";
 const EVEN: &str = "x∼y⇔ mod (x-y,2)=0";
 const D30: &str = "D=(⦃1,2,3,5,6,10,15,30⦄) ; K=(D, gcd , lcm ,x↦((30)/(x)),1,30)";
+const D12: &str = "D=(⦃1,2,3,4,6,12⦄) ; K=(D, gcd , lcm ,x↦((12)/(x)),1,12)";
+const ABC: &str = "K=( {cal_P} (⦃a,b,c⦄),∩,∪,()^(c),∅,⦃a,b,c⦄)";
+/// 札だけの 3 元の鎖 0 < u < 1
+const CHAIN: &str = "T= @optable(0,u,1;0,0,0,0;u,0,u,u;1,0,u,1) ; S= @optable(0,u,1;0,0,u,1;u,u,u,1;1,1,1,1) ; M=(⦃0,u,1⦄,T,S,0,1)";
 const P3: &str = "K=( {cal_P} (⦃1,2,3⦄),∩,∪,()^(c),∅,⦃1,2,3⦄)";
 
 /// 商は、類の集まり $\{\{y\in D\mid x\sim y\}\mid x\in D\}$ と同じ
@@ -222,4 +226,130 @@ fn cosets_of_ideals() {
     yes(&format!("{P3} ; {j} ; P= {{cal_P}} (⦃1,2,3⦄) ; X∼Y⇔X△Y∈I ; P/(∼)=K/I"));
     yes(&format!("{P3} ; {j} ; ⦃⦃1⦄,⦃1,2⦄⦄∈K/I"));
     no(&format!("{P3} ; {j} ; ⦃⦃1⦄,⦃1,3⦄⦄∈K/I"), "");
+}
+
+// ---------------------------------------------------------------------------
+// 元が札（値を決めていない文字）の部分集合
+// ---------------------------------------------------------------------------
+
+#[test]
+fn letters_are_elements() {
+    says("{cal_P} (⦃a,b,c⦄)", "2³ = 8 個: ∅, {a}, {b}, {c}, {a, b}, {a, c}, {b, c}, {a, b, c}");
+    // x・e・i も、並びの中では名前
+    says("{cal_P} (⦃x,y⦄)", "4 個: ∅, {x}, {y}, {x, y}");
+    says("{cal_P} (⦃c,d,e⦄)", "∅, {c}, {d}, {e}");
+    // スライダーのある文字は、その値
+    says("a=1 ; {cal_P} (⦃a,b⦄)", "∅, {1}, {b}, {1, b}");
+    says("A=(⦃a,b⦄) ; {cal_P} (A)", "∅, {a}, {b}, {a, b}");
+    value("{count} {cal_P} (⦃p,q,r,s⦄)", 16.0);
+    yes("⦃a⦄∈ {cal_P} (⦃a,b,c⦄)");
+    no("⦃a,d⦄∈ {cal_P} (⦃a,b,c⦄)", "d が {a, b, c} にありません");
+    says("⦃X∣(X∈{cal_P} (⦃a,b,c⦄))∧(a∈X)⦄", "（4 個: {a}, {a, b}, {a, c}, {a, b, c}）");
+    says("⦃X⊆⦃a,b,c⦄∣abs(X)=2⦄", "（3 個: {a, b}, {a, c}, {b, c}）");
+    let ab = all("AB", "⦃a,b,c⦄");
+    yes(&format!("{ab}A∪B=B∪A"));
+    yes(&format!("h(S)=S∩⦃a,b⦄ ; {ab}h(A∪B)=h(A)∪h(B)"));
+    no(&format!("{ab}A∩B=A"), "A = {a}、B = ∅");
+    // 並びに無い、決めていない文字は、黙って札にしない
+    let (c, row) = rows("⦃X⊆⦃1,2,3⦄∣n∈X⦄", true);
+    assert!(c.error(&row).contains("'n'"), "{}", c.error(&row));
+    // 代数の台の集合
+    let (c, row) = rows("K=( {cal_P} (A),∩,∪,()^(c),∅,A) ; A=(⦃a,b,c⦄)", true);
+    let k = c.read(&row).unwrap();
+    assert!(k.contains("値を決めていない文字 3 個の集合"), "{k}");
+    says("A=(⦃a,b,c⦄) ; K=( {cal_P} (A),∩,∪,()^(c),∅,A) ; K⊨x∨¬x=1", "（真）。8 組");
+    // 札の代数の演算を、集合の条件の中で
+    says(&format!("{ABC} ; ⦃X∣(X∈K)∧(¬_(K)X=⦃a⦄)⦄"), "（1 個: {b, c}）");
+}
+
+// ---------------------------------------------------------------------------
+// イデアル・フィルター・超フィルター
+// ---------------------------------------------------------------------------
+
+/// 定義の条件: イデアル・フィルター・超フィルター（`k` は代数の名前）
+fn ideal(k: &str) -> String {
+    format!("⦃I⊆{k}∣0_({k})∈I∧ @forall(x∈I) @forall(y∈I) (x∨_({k})y∈I)∧ @forall(x∈I) @forall(y∈{k}) x∧_({k})y∈I⦄")
+}
+fn filter(k: &str) -> String {
+    format!("⦃F⊆{k}∣1_({k})∈F∧ @forall(x∈F) @forall(y∈F) (x∧_({k})y∈F)∧ @forall(x∈F) @forall(y∈{k}) x∨_({k})y∈F⦄")
+}
+fn ultra(k: &str) -> String {
+    format!("⦃F⊆{k}∣1_({k})∈F∧0_({k})∉F∧ @forall(x∈F) @forall(y∈F) (x∧_({k})y∈F)∧ @forall(x∈F) @forall(y∈{k}) (x∨_({k})y∈F)∧ @forall(x∈{k}) (x∈F∨¬_({k})x∈F)⦄")
+}
+
+/// 命令 `ideals(K)` は、定義の条件で部分集合の全部から選んだ集まりと同じ集合・同じ図
+#[test]
+fn ideals_match_the_definition() {
+    for k in [P3, ABC, D30, D12] {
+        for (name, by) in [("ideals", ideal("K")), ("filters", filter("K")), ("ultrafilters", ultra("K"))] {
+            yes(&format!("{k} ; {{{name}}} (K)={by}"));
+            let shape = |t: &str| {
+                let (c, row) = rows(&format!("{k} ; {t}"), true);
+                c.shape(&row)
+            };
+            let (a, b) = (shape(&format!("{{{name}}} (K)")), shape(&by));
+            assert!(!a.is_empty() && a.differs(&b).is_none(), "{name}: {:?}", a.differs(&b));
+        }
+    }
+    // 1 つ条件を落とすと、違う集まり（下に閉じる、を落とす）
+    no(&format!("{P3} ; {{ideals}} (K)=⦃I⊆K∣0_(K)∈I∧ @forall(x∈I) @forall(y∈I) x∨_(K)y∈I⦄"), "");
+}
+
+#[test]
+fn numbers_of_ideals() {
+    for k in [P3, ABC] {
+        value(&format!("{k} ; {{count}} {{ideals}} (K)"), 8.0);
+        value(&format!("{k} ; {{count}} {{ultrafilters}} (K)"), 3.0);
+        value(&format!("{k} ; abs({{filters}} (K))-1"), 7.0);
+        says(&format!("{k} ; {{filters}} (K)"), "フィルター 8 個（全体のほかは 7 個）");
+    }
+    says(&format!("{ABC} ; {{ultrafilters}} (K)"), "超フィルター 3 個: {{a}, {a, b}, {a, c}, {a, b, c}}, {{b}");
+    yes(&format!("{ABC} ; ⦃∅,⦃b⦄⦄∈{{ideals}} (K)"));
+    no(&format!("{ABC} ; ⦃∅,⦃b⦄,⦃c⦄⦄∈{{ideals}} (K)"), "");
+    // 12 の約数のイデアルは、元ごとに 1 つ
+    value(&format!("{D12} ; {{count}} {{ideals}} (K)"), 6.0);
+    says(&format!("{D12} ; {{ideals}} (K)"), "{1}, {1, 2}, {1, 3}, {1, 2, 4}, {1, 2, 3, 6}");
+    // 3 値の鎖・札の鎖
+    says("K=(⦃0,((1)/(2)),1⦄, min , max ,x↦1-x,0,1) ; {ideals} (K)", "イデアル 3 個: {0}, {0, 0.5}, {0, 0.5, 1}");
+    says(&format!("{CHAIN} ; {{ideals}} (M)"), "イデアル 3 個: {0}, {0, u}");
+    value(&format!("{CHAIN} ; {{count}} {{filters}} (M)"), 3.0);
+    // 名前を付けて使う
+    let (c, row) = rows(&format!("{D12} ; J={{ideals}} (K) ; ⦃1,2⦄∈J"), true);
+    assert!(c.read(&row).unwrap().contains("（真）"));
+    // 調べられないとき
+    error(&format!("{CHAIN} ; {{ultrafilters}} (M)"), "¬ が決まっていません");
+    error("L=([0,1], min , max ,x↦1-x,0,1) ; {ideals} (L)", "元は並べられない");
+    error("D=(⦃1,2,3⦄) ; {ideals} (D)", "代数 D の行がありません");
+    error("G=(⦃0,1,2⦄,(a,b)↦ mod (a+b,3)) ; {ideals} (G)", "演算 1 つの構造");
+    // かけ算と「足して 1 まで」は、束の ∧・∨ でない
+    error("K=(⦃0,((1)/(2)),1⦄,(x,y)↦ max (0,x+y-1),(x,y)↦ min (1,x+y),x↦1-x,0,1) ; {ideals} (K)", "束の法則をみたさない");
+}
+
+/// ⚙ で、代数の図の上に 1 つずつ塗る
+#[test]
+fn painted_ideals() {
+    let look = |set: &[&str], name: &str| {
+        let (mut c, row) = rows(&format!("{ABC} ; {{{name}}} (K)"), true);
+        for s in set {
+            c = c.set(s);
+        }
+        match c.plot(&row) {
+            Ok(graph_core::equation::Plot::Scene(s)) => *s,
+            _ => panic!("絵でない"),
+        }
+    };
+    let s = look(&["show=paint"], "ideals");
+    let f = s.frames.as_ref().unwrap();
+    assert_eq!((f.times.len(), f.texts[0].as_str()), (8, "1 / 8: {∅}（∅ の下の全部）"));
+    // 元は 8 個、線は 12 本。● の層は、コマごとにイデアルの元の数だけ
+    assert_eq!((s.points[0].len(), s.lines[0].len()), (8, 36));
+    let shown = |k: usize| f.tracks[0].data[24 * k..24 * (k + 1)].chunks(3).filter(|p| p[0].is_finite()).count();
+    assert_eq!((0..8).map(shown).collect::<Vec<_>>(), [1, 2, 2, 2, 4, 4, 4, 8]);
+    // たたいた元（番号 5 = {a, c}）の下の全部
+    let s = look(&["show=paint", "end=5"], "ideals");
+    let f = s.frames.as_ref().unwrap();
+    assert_eq!(f.texts[f.at], "6 / 8: {∅, {a}, {c}, {a, c}}（{a, c} の下の全部）");
+    // 超フィルターは、原子の上の全部
+    let s = look(&["show=paint"], "ultrafilters");
+    assert!(s.frames.as_ref().unwrap().texts[0].ends_with("（{a} の上の全部）"));
 }
