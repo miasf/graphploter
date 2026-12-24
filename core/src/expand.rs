@@ -7292,7 +7292,7 @@ impl<'a> Expander<'a> {
         if let Expr::Var(q) = arg {
             let coordinate = crate::equation::coord_index(q).is_some() || q.starts_with('#') || matches!(q.as_str(), "r" | "theta" | "phi" | "rho" | "t");
             if !coordinate && self.undefined_name(q) {
-                return Err(format!("{NO_FUNCTION} {q} が決まっていません（{q}(x, y) = … の行を足してください）"));
+                return Err(format!("{NO_FUNCTION} {q} がありません（{q} が決まっていません。{q}(x, y) = … の行を足してください）"));
             }
         }
         // 引数が x, y, z のどれでもない定義の中の ∇·F(a, b)・∇²f(r(t), s(t)): F のほうの答えに、書いた引数を入れる（勾配と同じ）

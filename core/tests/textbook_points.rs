@@ -287,6 +287,7 @@ fn equations_between_matrices_are_statements() {
     // 未知数のある式は方程式のまま: A(x, y) = (3, 3) は点 (1, 1)
     assert!(!s.read("A(x,y)=(3,3)").unwrap().contains("成り立"));
     // 定義の行も、定義のまま
+    assert!(!Sets::new().solid().def("F(x,y,z)=(1,0,0)").read("F(x,y,z)=(1,0,0)").unwrap().contains("成り立"));
     assert!(s.read("A=⟦2,1;1,2⟧").unwrap().starts_with("A の定義"));
 }
 

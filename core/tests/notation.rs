@@ -734,7 +734,9 @@ fn grad_div_rot() {
     assert!(max_diff("z = abs(@rot(@grad(sin(x y) + x^3))) + x", "z = x", "") < 1e-6);
     // 定義したベクトル場・関数の名前に
     assert!(max_diff("z = @div F", "z = 2x + 1", "F(x, y, z) = (x^2, y, 0)") < 1e-4);
-    assert!(max_diff("z = (@grad f)(1, 0, 0)", "z = 2x", "f(x, y, z) = x^2 + y") < 1e-4);
+    assert!(max_diff("z = (@grad f)*(1, 0, 0)", "z = 2x", "f(x, y, z) = x^2 + y") < 1e-4);
+    // 関数の名前の勾配の後ろの括弧は、積でなく点（文書 33）: ∇f(3, 0, 0) = (6, 1, 0)
+    assert!(max_diff("z = (@grad f)(3, 0, 0)*(1, 0, 0) + x", "z = 6 + x", "f(x, y, z) = x^2 + y") < 1e-4);
 }
 
 #[test]

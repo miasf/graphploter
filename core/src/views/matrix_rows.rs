@@ -113,8 +113,13 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
     }
     let names = crate::expand::names();
     let (l, r) = (crate::parser::parse_with(left, &names).ok()?, crate::parser::parse_with(right, &names).ok()?);
-    // `A = …` は定義の行、`(x', y') = …` は微分方程式
-    if claim == Claim::Equal && matches!(l, Expr::Var(_)) || rates(&l).is_some() {
+    // `A = …`・`F(x, y) = …` は定義の行、`(x', y') = …` は微分方程式
+    let head = match &l {
+        Expr::Var(_) => true,
+        Expr::Apply { name, primes: 0, args } => !crate::expand::is_factor_name(name) && args.iter().all(|a| matches!(a, Expr::Var(_))),
+        _ => false,
+    };
+    if claim == Claim::Equal && head || rates(&l).is_some() {
         return None;
     }
     let zero = |e: &Expr| matches!(e, Expr::Num(v) if *v == 0.0) || matches!(e, Expr::Var(n) if n == "O" && free("O", params));

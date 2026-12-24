@@ -117,11 +117,11 @@ struct Found {
     call: Option<Expr>,
 }
 
-/// 式に置く形。2 変数の関数の勾配の値 $\nabla f(1,2)$ は、成分 2 つの組 $(f_x,f_y)$ にする（座標の場 $\nabla f$ は 3 成分で、点の値だけでは $(4,5,0)$ になる）
+/// 式に置く形。2 変数の関数の勾配の値 $\nabla f(1,2)$ は、成分 2 つの組 $(f_x,f_y)$ にする（座標の場 $\nabla f$ と曲線の上の $\nabla f(t,2t)$ は、今までどおり 3 成分）
 fn shown(at: &Expr) -> Expr {
     let Expr::Op { args, .. } = at else { return at.clone() };
     match &args[0] {
-        Expr::Op { op, args: inner } if op == "grad" && args.len() == 5 && !args[1..].iter().skip(1).step_by(2).any(|p| uses_any(p, &XYZ)) => {
+        Expr::Op { op, args: inner } if op == "grad" && args.len() == 5 && !args[1..].iter().skip(1).step_by(2).any(|p| uses_any(p, &MOVING)) => {
             let part = |k: usize| {
                 let d = Expr::Binder { op: "diff".into(), var: XYZ[k].into(), args: Vec::new(), body: Box::new(inner[0].clone()) };
                 Expr::Op { op: "at".into(), args: std::iter::once(d).chain(args[1..].iter().cloned()).collect() }
