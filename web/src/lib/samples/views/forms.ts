@@ -55,10 +55,11 @@ export const SAMPLES: ViewSamples = {
       items: [
         { latex: 'a=1', param: 'a', options: slider(0, 1.8, 0.1) },
         { latex: R`\omega=x\,dy`, options: { visible: false } },
-        { latex: R`M=\left\{\left(x,y\right)\mid a^2\le x^2+y^2\le4\right\}`, options: { color: BLUE, opacity: 0.35 } },
+        { latex: R`M=\left\{\left(x,y\right)\mid a^2\le x^2+y^2\le4\right\}`, options: { visible: false } },
         { latex: R`\oint_{\partial M}\omega=\int_Md\omega` },
-        { latex: R`\left(2\cos t,2\sin t\right)`, options: { color: GREEN, lineWidth: 4 } },
-        { latex: R`\left(a\cos t,a\sin t\right)`, options: { color: RED, lineWidth: 4 } },
+        { latex: R`\left(u\cos v,u\sin v\right)\left\{a\le u\le2,0\le v\le2\pi\right\}`, options: { color: BLUE, opacity: 0.35, grid: { enabled: false, x: 1, y: 1, z: 0, u: 1, v: 1, w: 1, width: 1 } } },
+        { latex: R`\left(2\cos t,2\sin t\right)`, options: { color: GREEN, lineWidth: 5 } },
+        { latex: R`\left(a\cos t,a\sin t\right)`, options: { color: RED, lineWidth: 5 } },
       ],
     },
     {
@@ -72,9 +73,9 @@ export const SAMPLES: ViewSamples = {
         { latex: R`\omega=x_1\,dx_2\wedge dx_3\wedge dx_4+cx_4\,dx_1\wedge dx_2\wedge dx_3`, options: { visible: false } },
         { latex: R`\int_{\partial\left[0,1\right]^4}\omega=\int_{\left[0,1\right]^4}d\omega` },
         { latex: R`\partial\left(\partial\left[0,1\right]^4\right)=0` },
-        { latex: R`\max\left(\left|x\right|,\left|y\right|,\left|z\right|\right)=0.6+0.8s`, options: { color: RED, opacity: 0.55 } },
+        { latex: R`\max\left(\left|x\right|,\left|y\right|,\left|z\right|\right)=0.6+0.8s`, options: { color: RED, opacity: 0.25 } },
         { latex: R`\max\left(\left|x\right|,\left|y\right|,\left|z\right|\right)=1.4`, options: { color: BLUE, opacity: 0.12 } },
-        { latex: R`\max\left(\left|x\right|,\left|y\right|,\left|z\right|\right)=0.6`, options: { color: GREEN, opacity: 0.5 } },
+        { latex: R`\max\left(\left|x\right|,\left|y\right|,\left|z\right|\right)=0.6`, options: { color: GREEN, opacity: 0.8 } },
       ],
     },
     {

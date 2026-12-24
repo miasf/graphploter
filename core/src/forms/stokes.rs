@@ -677,7 +677,9 @@ impl Book<'_> {
             return Ok(None);
         }
         if m.minus(&inside.chain).is_none_or(|c| !c.cells.is_empty()) {
-            return Ok(Some("左右の範囲が違うので、ストークスの定理の形ではありません".into()));
+            // 別の面でも、縁が同じなら、dω の積分は同じ
+            let shared = inside.chain.boundary().ok().and_then(|b| b.minus(&edge.chain)).is_some_and(|c| c.cells.is_empty());
+            return Ok(Some(if shared { "左右の範囲は違いますが、縁が同じです。ストークスの定理を両方に使うと、dω の積分は縁だけで決まります" } else { "左右の範囲が違うので、ストークスの定理の形ではありません" }.into()));
         }
         let d = self.derivative(&edge.form)?;
         let gap = d.minus(inside.form.clone())?;
