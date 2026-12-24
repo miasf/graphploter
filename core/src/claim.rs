@@ -385,7 +385,8 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
     for (&link, [a, b]) in constants.iter().zip(&values) {
         let tol = link.approx_tolerance();
         // 差が丸めの許し（10⁻⁹）の中なら、厳密の道で差の符号を決め直す（6004799503160661/2⁵⁴ は 1/3 と同じ f64 だが、等しくない）
-        let whole = used.iter().all(|n| params.get(n).is_some_and(|v| v.im == 0.0 && v.re.fract() == 0.0));
+        // 式で書いたスライダー a = √2 は、その式の値で
+        let whole = used.iter().all(|n| params.get(n).is_some_and(|v| v.im == 0.0 && v.re.fract() == 0.0) || by_formula(n, params));
         let exact = if whole { exact_order(link, &used, params, *a, *b) } else { None };
         let verdict = match &exact {
             Some((order, _)) => Ok(link.rel.accepts(*order)),
@@ -627,24 +628,30 @@ fn exact_order(link: &Link, used: &[String], params: &Params, a: C, b: C) -> Opt
         return None;
     }
     let given: Params = params.iter().filter(|(n, _)| used.contains(n)).map(|(n, v)| (n.clone(), *v)).collect();
-    if used.is_empty() || link.numeric {
+    let written = used.iter().any(|n| by_formula(n, params));
+    if used.is_empty() || link.numeric || written {
         if let Some(found) = compare_exactly(l, r, rounded, &given) {
             return Some(found);
         }
     }
     if !link.numeric {
-        return if used.is_empty() { compare_exactly(&link.l, &link.r, rounded, &given) } else { None };
+        return if used.is_empty() || written { compare_exactly(&link.l, &link.r, rounded, &given) } else { None };
     }
     // 数値で求めた値は比べに使えない。式の形で決まる積分（奇関数・三角関数の積）を開いて、残りが無ければ比べる
     // 開いても数値の値が残る側は、書いた式のまま厳密の道に渡す
     let open = |e: &Expr| {
-        let e = by_definition(&e.substitute(&|v| given.get(v).map(|v| Expr::Num(v.re))));
+        let e = by_definition(&e.substitute(&|v| given.get(v).filter(|_| !by_formula(v, params)).map(|v| Expr::Num(v.re))));
         match crate::expand::expand_exactly(&e, params) {
             (Ok(e), false) => e,
             _ => e,
         }
     };
     compare_exactly(&open(l), &open(r), rounded, &given)
+}
+
+/// 正確な値の分かる式で書いたスライダーか
+fn by_formula(name: &str, params: &Params) -> bool {
+    crate::exact::convert::written_term(name, params).is_some()
 }
 
 /// 定義から値がすぐ決まる極限を開いた式:

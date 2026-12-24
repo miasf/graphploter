@@ -145,6 +145,11 @@ impl Sets {
         self.look(row).map(|l| l.used)
     }
 
+    /// 行が使ったスライダーの名前（変わったら、画面が計算し直す）
+    pub fn used_sliders(&self, row: &str) -> Result<Vec<String>, String> {
+        self.look(row).map(|l| l.used_params)
+    }
+
     fn look(&self, row: &str) -> Result<graph_core::views::Look, String> {
         let params: Params = self.params.iter().map(|(n, v)| (n.clone(), num_complex::Complex64::new(*v, 0.0))).collect();
         // 定義の行の族の座標の数は、表示の次元で決まる（SN10。画面の `plot` も、定義より先に入れる）

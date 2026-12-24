@@ -1954,6 +1954,12 @@ pub fn definitions(src: &str) {
     DEFINITIONS.with(|d| *d.borrow_mut() = src.to_string());
 }
 
+/// 式で書いたままのスライダーの行（`a=sqrt(2)`。改行区切り）。次に呼ぶまで効く。文の真偽・所属は、小数の値でなくこの式から決める（文書 33 の TI6）
+#[wasm_bindgen]
+pub fn written_sliders(rows: &str) {
+    exact::convert::set_written(rows);
+}
+
 /// [`definitions`] で渡された定義を取り出して入れる（戻り値を捨てるまで）
 fn take_definitions(params: &eval::Params) -> expand::Installed {
     take_definitions_for(params, &mut []).unwrap_or_else(|_| expand::install(expand::Defs::default()))
@@ -2081,7 +2087,7 @@ pub fn exact_eval(source: &str, defs: &str, names: &str, values: &[f64], written
     let mut rows = [source.to_string()];
     let installed = generic::install(defs, &mut rows, &params);
     exact::bool_notation::set_defs(defs);
-    exact::convert::set_written(written, &params);
+    exact::convert::set_written(written);
     let limit = if budget > 0.0 { budget as u64 } else { exact::DEFAULT_WORK };
     let r = match &installed {
         Ok(_) => exact::evaluate_with(&rows[0], &params, limit),

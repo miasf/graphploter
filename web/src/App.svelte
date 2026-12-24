@@ -63,6 +63,7 @@
   import { clipToDomain, coordStateOf, coordStatesOf, startPosition, surfaceDomain, surfaceFlip, surfaceOrder, withCoordState, withoutCoordState, type CoordPlane } from './lib/flatCoord'
   import SpacePanel from './lib/SpacePanel.svelte'
   import { MAX_HOLDS, staleError } from './lib/staleReply'
+  import { computedDefinition } from './lib/exactRows'
   import { buildPlotRequest, perspectiveDistance, releasePlot, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSliceArea, restartWorkers, sendPlotRequest, workersBroken, requestSliceVolume, whenIdle, requestFlowStack, requestSurfaceShape, askView } from './lib/plotClient'
   import { distortionText, infoAt, readSurfaceInfo, surfaceMarks, surfaceNodes, surfaceShapeKey, unrollable, unrolledName, unrollScale, type SurfaceShapeData } from './lib/surfaceShape'
   import { tapPatch } from './lib/views/tapFlip'
@@ -457,7 +458,8 @@
     const params = currentParams()
     const names = Object.keys(params)
     const values = names.flatMap((n) => [params[n].re, params[n].im])
-    const defs = currentDefinitions(item)
+    // 値の定義の行は、自分の定義があって初めて、定義と分かる
+    const defs = [currentDefinitions(item), ...(computedDefinition(source) ? [source] : [])].filter(Boolean).join('\n')
     const written = writtenSliders()
     const key = JSON.stringify([source, defs, names, values, written])
     if (item.exactKey === key) return
@@ -4469,6 +4471,9 @@
       homeFor(ctx),
       tallFor(item, flat),
     )
+    // 式で書いたスライダー（文書 33 の TI6）: 文の真偽・所属は、小数の値でなく式から決める
+    const written = writtenSliders()
+    if (written) req.written = written
     // 縦の倍率（文書 25 の FV23a）: 矢じり・画像の画素の形だけに効く
     const up = flat && !ctx ? (viewer?.aspectNow() ?? 1) : 1
     if (up !== 1) req.aspect = up
@@ -4734,7 +4739,7 @@
     // 分野ごとの見方の行は値を出さないが、量が近づく極限の行（文書 28 の RL3）だけは極限の厳密値を出す
     // 「区間」を選んだ (0, 1) も、点の値を求めて場所だけ取る（「点｜区間」を押した前後で下の行が動かない。文書 26 の D5）
     if (readAsInterval(item.view) && !res.defName && readsAsPair(inputLatex)) scheduleExact(item, latexToText(inputLatex), false)
-    else scheduleExact(item, exactSource, (!!res.defName && !recurrenceRow && !item.boolean && !isBooleanNotation(item.latex)) || !!res.param || (!!res.mesh.scene && !keepsExact(res.mesh.scene, exactSource)))
+    else scheduleExact(item, exactSource, (!!res.defName && !recurrenceRow && !computedDefinition(exactSource) && !item.boolean && !isBooleanNotation(item.latex)) || !!res.param || (!!res.mesh.scene && !keepsExact(res.mesh.scene, exactSource)))
     item.odeStates = res.odeStates && res.odeStates.length > 0 ? res.odeStates : undefined
     item.odeVar = res.odeVar
     if (item.odeStates && item.latex === inputLatex && (odeKnown[item.id]?.latex !== inputLatex || odeKnown[item.id].states.join() !== item.odeStates.join())) {

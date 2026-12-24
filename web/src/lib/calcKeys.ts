@@ -377,7 +377,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       ],
       // 文を調べる（文書 31）: 座標を使わない ∀・∃ の行は、真か偽かと、例・反例を答える
       [
-        { ...key('∀ε>0', '\\forall\\varepsilon>0\\,', '範囲を不等式で書く「任意の」。座標を使わない文は、真か偽かと反例を答える（長押しで n ≥ N・M > 0・x ∈ ℝ）'), variants: ['\\forall n\\ge N\\,', '\\forall M>0\\,', '\\forall x\\in\\mathbb{R}\\,'] },
+        { ...key('∀ε>0', '\\forall\\varepsilon>0\\,', '範囲を不等式で書く「任意の」。座標を使わない文は、真か偽かと反例を答える（長押しで n ≥ N・M > 0・x ∈ ℝ・どの n でも和が c より小さい）'), variants: ['\\forall n\\ge N\\,', '\\forall M>0\\,', '\\forall x\\in\\mathbb{R}\\,', '\\forall n\\in\\mathbb{N},\\ \\sum_{k=1}^{n}#?<#?'] },
         { ...key('∃δ>0', '\\exists\\delta>0\\,', '範囲を不等式で書く「存在する」（長押しで N ∈ ℕ・L > 0・x ∈ ℝ）'), variants: ['\\exists N\\in\\mathbb{N}\\,', '\\exists L>0\\,', '\\exists x\\in\\mathbb{R}\\,'] },
         key('∃!', '\\exists!x\\in\\mathbb{R}\\,', 'ただ 1 つ存在する'),
         { ...key('ε–δ', '\\forall\\varepsilon>0\\,\\exists\\delta>0\\,\\forall x\\in\\mathbb{R}\\left(0<\\left|x-#?\\right|<\\delta\\Rightarrow\\left|#?\\right|<\\varepsilon\\right)', '関数の極限の定義。真か偽かを調べる（近づく先と、f(x) − 極限を入れる。ε や δ に数を入れたスライダーも使える。⚙「証拠・反例」で図に。長押しで一様連続・x → ∞・右からの極限）'), variants: ['\\forall\\varepsilon>0\\,\\exists\\delta>0\\,\\forall x\\in\\left[#?,#?\\right]\\,\\forall y\\in\\left[#?,#?\\right]\\left(\\left|x-y\\right|<\\delta\\Rightarrow\\left|f\\left(x\\right)-f\\left(y\\right)\\right|<\\varepsilon\\right)', '\\forall\\varepsilon>0\\,\\exists M>0\\,\\forall x>M\\left(\\left|#?\\right|<\\varepsilon\\right)', '\\forall\\varepsilon>0\\,\\exists\\delta>0\\,\\forall x\\in\\mathbb{R}\\left(0<x-#?<\\delta\\Rightarrow\\left|#?\\right|<\\varepsilon\\right)'] },

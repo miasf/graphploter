@@ -113,6 +113,18 @@ pub(crate) fn exact_rational(e: &Expr, params: &Params) -> Option<Rat> {
     n.term.as_ref().and_then(Term::as_rat).cloned()
 }
 
+/// 座標の無い文の真偽。決まらない・数値の近さでしか分からなければ None
+pub(crate) fn holds(f: &Formula, params: &Params) -> Option<bool> {
+    let judge = Judge { params, eliminate: &|_| Err(String::new()), numeric: Cell::new(false), names: Cell::new(0), until: RefCell::new(None) };
+    let answer = judge.formula(f, 0).ok()?;
+    match answer {
+        _ if judge.numeric.get() => None,
+        Answer::Yes => Some(true),
+        Answer::No => Some(false),
+        Answer::Unsure(_) => None,
+    }
+}
+
 /// 数とスライダーだけの式 a と b の大小（−1・0・1。±∞ も）。丸めた値の近さでしか分からなければ None
 pub(crate) fn order(a: &Expr, b: &Expr, params: &Params) -> Option<i32> {
     match (a.infinity_sign(), b.infinity_sign()) {
@@ -263,7 +275,7 @@ impl Judge<'_> {
             Some(_) if term.is_none() && !self.has_value(&open) => None,
             v => v,
         };
-        let rounded = has_rounded_number(&open) || vars.iter().any(|v| self.params.get(v).is_some_and(|c| is_rounded(c.re) || is_rounded(c.im)));
+        let rounded = has_rounded_number(&open) || vars.iter().any(|v| self.params.get(v).is_some_and(|c| is_rounded(c.re) || is_rounded(c.im)) && convert::written_term(v, self.params).is_none());
         let huge = value.is_none() && beyond && e.infinity_sign().is_none() && self.has_value(&open);
         Ok(Number { term, value, rounded, huge })
     }
@@ -1372,7 +1384,7 @@ pub(crate) fn is_rounded(v: f64) -> bool {
     v.fract() != 0.0 && format!("{v:e}").split('e').next().is_some_and(|m| m.bytes().filter(u8::is_ascii_digit).count() >= 16)
 }
 
-fn has_rounded_number(e: &Expr) -> bool {
+pub(crate) fn has_rounded_number(e: &Expr) -> bool {
     let found = Cell::new(false);
     e.rewrite(&|x| {
         found.set(found.get() || matches!(x, Expr::Num(v) if is_rounded(*v)));
@@ -1394,7 +1406,7 @@ pub fn rational(p: &Expr) -> Option<Result<bool, String>> {
     if vars.iter().any(|v| !sliders.contains_key(v)) {
         return None;
     }
-    if has_rounded_number(&open) || vars.iter().any(|v| sliders.get(v).is_some_and(|c| is_rounded(c.re))) {
+    if has_rounded_number(&open) || vars.iter().any(|v| sliders.get(v).is_some_and(|c| is_rounded(c.re)) && convert::written_term(v, &sliders).is_none()) {
         return Some(Err(ROUNDED.into()));
     }
     // 選んだ元 c・ζ_k は、選んだ値の式（分数・√2 の倍数）から決める

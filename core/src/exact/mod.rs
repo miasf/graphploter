@@ -289,6 +289,10 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
     if let Some(rep) = boolean::report(source, params, work_limit) {
         return rep;
     }
+    // 値の定義の行 H = orthocenter(P, Q, R)・S = ∬_D 1 dA は、右辺の値（文書 33 の残りの組 1）
+    if let Some(value) = defined_value(source) {
+        return evaluate_with(value, params, work_limit);
+    }
     if let Some(rep) = recurrence::report(source, params, work_limit) {
         return rep;
     }
@@ -519,6 +523,18 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
     rep.engine = latex::to_engine(&t);
     rep.outcome = Outcome::Found(t);
     rep
+}
+
+/// 行が、引数の無い定義 `名前 = 式` なら、右辺の文。関数・集合・数列の定義は None
+fn defined_value(source: &str) -> Option<&str> {
+    let (left, right) = source.split_once('=')?;
+    let name = match crate::parser::parse_with(left, &[]).ok()? {
+        crate::parser::Expr::Var(name) => name,
+        _ => return None,
+    };
+    let defs = crate::expand::current_defs();
+    let same = matches!(defs.get(&name), Some(crate::expand::Def::Value(_)));
+    (same && crate::parser::parse_with(right, &defs.names()).is_ok()).then(|| right.trim())
 }
 
 /// 照らし合わせの高い精度の数値（EX10）に使ってよい仕事の量: 1 問の予算の 40%（計画の EX10 の「1 問 1 秒以内」）

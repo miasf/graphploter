@@ -24,7 +24,7 @@ use super::term::{add, call, mul, neg, pow, split_coeff, sub, Atom, Term};
 use super::{ball, poly, Stop};
 use crate::expand::Def;
 use crate::functions::Func;
-use crate::parser::Expr;
+use crate::parser::{Chain, Expr, Formula, Rel};
 use std::cell::RefCell;
 
 fn nf(m: impl Into<String>) -> Stop {
@@ -988,6 +988,11 @@ pub fn region(c: &mut Converter, args: &[Expr]) -> Result<Term, Stop> {
                     return Err(nf("この積分の書き方はまだ厳密に計算できません"));
                 }
             }
+            // 名前を付けた領域 (x, y) ∈ D は、その条件で
+            Expr::Cond(f) => {
+                let rels = conditions(f, 0).ok_or_else(|| nf("この領域の条件はまだ厳密に扱えません"))?;
+                chains.extend(rels);
+            }
             other => chains.push(other.clone()),
         }
     }
@@ -1050,6 +1055,34 @@ pub fn region(c: &mut Converter, args: &[Expr]) -> Result<Term, Stop> {
         c.assume.restore(&n, old);
     }
     r
+}
+
+/// 「かつ」と大小だけでできた条件を、関係の連鎖の並びに。集合 (x, y) ∈ D・D ∩ E・[0, 1] × [0, 2] は、定義の条件を開く。ほかの形（∪ など）は None
+fn conditions(f: &Formula, depth: usize) -> Option<Vec<Expr>> {
+    if depth > 16 {
+        return None;
+    }
+    match f {
+        Formula::True => Some(Vec::new()),
+        Formula::And(v) => v.iter().map(|g| conditions(g, depth + 1)).collect::<Option<Vec<_>>>().map(|v| v.concat()),
+        // 等式は、領域でなく曲線の条件
+        Formula::Chain(c) if !c.rels.contains(&Rel::Eq) => Some(vec![crate::parser::rel_of_chain(c.clone())]),
+        // ∖ の後ろの集合の条件 1 つ（境目の線の面積は 0）
+        Formula::Not(g) => match &**g {
+            Formula::Chain(c) => match (&c.exprs[..], &c.rels[..]) {
+                ([a, b], [r]) if *r != Rel::Eq => {
+                    let back = if matches!(r, Rel::Lt | Rel::Le) { Rel::Ge } else { Rel::Le };
+                    Some(vec![crate::parser::rel_of_chain(Chain { exprs: vec![a.clone(), b.clone()], rels: vec![back], pos: vec![0; 2] })])
+                }
+                _ => None,
+            },
+            Formula::Not(h) => conditions(h, depth + 1),
+            Formula::In(p, s) => conditions(&Formula::Not(Box::new(crate::logic::member(p, s, &crate::expand::set_def).ok()?)), depth + 1),
+            _ => None,
+        },
+        Formula::In(p, s) => conditions(&crate::logic::member(p, s, &crate::expand::set_def).ok()?, depth + 1),
+        _ => None,
+    }
 }
 
 /// 条件の中の、座標（`names`）を含む絶対値の中身（同じものは 1 つ）

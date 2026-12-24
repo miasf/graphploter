@@ -996,7 +996,7 @@
   let valueReserveSeen: ValueReserve | null = null
   const valueReserve = $derived.by(() => {
     const v = item.value ?? hiValue
-    valueReserveSeen = nextValueReserve(valueReserveSeen, { latex: item.latex, usedParams: item.usedParams, exact: item.exact, value: v ? valueText(v, valueLevel >= 1) : null })
+    valueReserveSeen = nextValueReserve(valueReserveSeen, { latex: item.latex, usedParams: item.usedParams, exact: item.exact, value: v ? valueText(v, valueLevel >= 1) : null, follows: !!item.def && !!item.usedDefs?.length })
     return item.error || item.param || exactReserve || item.directional || item.contour?.rows ? null : valueReserveSeen
   })
   /** 「点｜区間」を選べる行 (0, 1)（文書 26 の D5） */
