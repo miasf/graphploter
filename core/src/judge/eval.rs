@@ -394,7 +394,7 @@ fn exists(v: usize, kind: Kind, aux: &[Aux], phi: &Cond, strong: bool, kinds: &K
 fn window(v: usize, aux: &[Aux], phi: &Cond) -> R<Option<Cond>> {
     let used: Vec<&Aux> = aux.iter().filter(|a| phi.uses(a.var)).collect();
     let [a] = used[..] else { return Ok(None) };
-    if !matches!(a.fun, Fun::Sin | Fun::Cos) || !a.args[0].den.is_empty() || a.args[0].num.deg_in(v) != 1 {
+    if nested(a, aux) || !matches!(a.fun, Fun::Sin | Fun::Cos) || !a.args[0].den.is_empty() || a.args[0].num.deg_in(v) != 1 {
         return Ok(None);
     }
     let int = |k: i64| Rat::from(Int::from(k));
@@ -416,10 +416,19 @@ fn window(v: usize, aux: &[Aux], phi: &Cond) -> R<Option<Cond>> {
     Ok(Some(or(out)))
 }
 
+/// 引数に、同じ変数で動く別の値（$\sin(x-\lfloor x\rfloor)$ の $\lfloor x\rfloor$）が入っているか。そのときは、引数が 1 次式に見えても、
+/// どの値も取るとは言えない
+fn nested(a: &Aux, aux: &[Aux]) -> bool {
+    a.args.iter().any(|g| aux.iter().any(|b| g.uses(b.var)))
+}
+
 /// 関数がどの値も取ることを使って、∃x φ(x, f(g(x))) の強い条件を作る
 fn attained(v: usize, aux: &[Aux], phi: &Cond) -> R<Option<Cond>> {
     let used: Vec<&Aux> = aux.iter().filter(|a| phi.uses(a.var)).collect();
     let [a] = used[..] else { return Ok(None) };
+    if nested(a, aux) {
+        return Ok(None);
+    }
     let t = Fr::var(a.var);
     let small = |k: i64, d: i64| Fr::rat(Rat::from(Int::from(k)) / Rat::from(Int::from(d)));
     let between = |lo: &Fr, x: &Fr, hi: &Fr, s: Sign| -> R<Cond> { Ok(and(vec![cmp(lo, x, s).map_err(stop)?, cmp(x, hi, s).map_err(stop)?])) };
