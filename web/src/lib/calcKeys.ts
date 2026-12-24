@@ -496,7 +496,7 @@ export const MATRIX_ROWS: CalcKey[][] = [
         'V=\\mathbb{F}_{2}^{#?}',
         '\\exists u,v\\in\\mathbb{R}^{#?},\\ \\xi=u\\wedge v',
         '\\operatorname{rank}\\Lambda^{2}A',
-        'A^{\\left[2\\right]}\\left(u\\wedge v\\right)=Au\\wedge v+u\\wedge Av',
+        '\\forall u,v\\in\\mathbb{R}^{#?},\\ A^{\\left[2\\right]}\\left(u\\wedge v\\right)=Au\\wedge v+u\\wedge Av',
         '\\operatorname{Pf}\\left(#?\\right)',
         'e^i\\left(e_j\\right)=\\delta_{ij}',
       ],

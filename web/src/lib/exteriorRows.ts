@@ -10,6 +10,7 @@
  * | `e_(i)^(2)=0`・`e_(i)e_(j)=-e_(j)e_(i)` | e（積の決まり。何行かで 1 つ） |
  * | `V=ℝ^(4)`・`V=ℝ^(n)`（外積の行があるとき） | V |
  * | `B={Lambda}^(2)A`・`C=A^(@gauss(2))`（外積の行がある一覧で） | B・C（ほかの行には行列として渡る） |
+ * | `e^(i)(e_(j))=@cdiff(ij)` | e（ほかの行の e^1 を、双対の基底と読む） |
  * | `{alpha}=2e^(1)-e^(3)`（双対の基底の行 `e^(i)(e_(j))=…` がある一覧で） | alpha |
  * | `{xi}=2e_1∧e_3`・`V={vec_F}_2^(3)`・`I={ideal}(…)`・`E=T(V)/I` | 左辺 |
  */
@@ -55,9 +56,12 @@ export function exteriorNames(sources: readonly (string | null)[], taken: Readon
   const multipliers = new Set<string>()
   const context = exteriorContext(sources) !== null
   /** 双対の基底の行 e^i(e_j)=δ_ij があるか */
-  const dual = sources.some((s) => s !== null && /^\s*e\s*\^\s*\(\s*\w+\s*\)\s*\(\s*e_/.test(s))
+  const paired = (s: string | null) => s !== null && /^\s*e\s*\^\s*\(\s*\w+\s*\)\s*\(\s*e_/.test(s)
+  const dual = sources.some(paired)
   return rows.map((r, k) => {
     if (r === null) return null
+    // 双対の基底の行は、ほかの行の e^1 の読みを決める
+    if (paired(sources[k])) return 'e'
     // 共役の書き方で届く \bar f の、関数の名前の字は見ない
     const text = (sources[k] ?? '').replace(/conj\s*\(/g, '(')
     // 倍率を決める行

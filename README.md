@@ -1872,7 +1872,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     | `A^{[2]}(u\wedge v)=Au\wedge v+u\wedge Av` | 1 本ずつに当てた和（微分としての作用。$\Lambda^2A$ とは別）。外積の行がある一覧でだけこの読みになり、無ければ $[2]$ は今までどおりガウス記号 |
     | `\exists u,v\in\mathbb R^4,\ \xi=u\wedge v` | 1 枚の平面に戻せるか。戻せるなら $u,v$ の例、戻せないなら 0 にならない関係式の値。係数が文字なら条件。`\exists u\in V,\ e_1\wedge u=\eta` のような 1 次の等式も |
     | `\operatorname{Pf}(A)`・`\omega=\sum_{i<j}A_{ij}\,e_i\wedge e_j` と `\omega^{\wedge2}=2!\operatorname{Pf}(A)\,e_1\wedge\cdots` | 交代行列のパフィアン（交代でなければ断る）。`y=\operatorname{Pf}(M(x))` はグラフ。$\operatorname{Pf}\int$ は、今までどおり有限部分 |
-    | `(e^1\wedge e^2)(u,v)`・`e^i(e_j)=\delta_{ij}` の行と `\alpha=2e^1-e^3` | 双対の基底。∧ の両側が $e^i$ だけの所か、$e^i(e_j)=\delta_{ij}$ の行がある一覧で読む。ほかの $e^2$ は自然対数の底のべき |
+    | `(e^1\wedge e^2)(u,v)`・`e^i(e_j)=\delta_{ij}` の行と `\alpha=2e^1-e^3` | 双対の基底。∧ の両側が $e^i$ だけの所か、$e^i(e_j)=\delta_{ij}$ の行がある一覧で読む。$\alpha$ の行は、$\delta_{ij}$ の行の後に書く。ほかの $e^2$ は自然対数の底のべき |
     | `V^\vee`・`f:V\times V\to\mathbb R` | $V^*$ と同じ・写像の宣言だけの行（$V=\mathbb R^3$ の行が要る） |
 
     - 等式は、係数の差を式のまま比べる。文字が残れば「$t=0$ のときだけ成り立つ」のように条件で答え、スライダーの今の値での真偽も添える
