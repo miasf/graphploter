@@ -2055,7 +2055,7 @@ impl Parser<'_> {
         let op = match (name, at(0), at(1), at(2), at(3)) {
             ("sigma", Some(Tok::Sub), Some(Tok::LParen), Some(Tok::Func(Func::Min)), Some(Tok::RParen)) => "sigmamin",
             ("sigma", Some(Tok::Sub), Some(Tok::LParen), Some(Tok::Func(Func::Max)), Some(Tok::RParen)) => "sigmamax",
-            ("pinv" | "cond", Some(Tok::Var(_) | Tok::LMat), ..) => name,
+            ("pinv" | "cond" | "chol" | "inertia" | "qr" | "svd", Some(Tok::Var(_) | Tok::LMat), ..) => name,
             ("rho", Some(Tok::LParen), ..) => {
                 let mut depth = 0;
                 let inside = self.toks[self.i..].iter().take_while(|t| {
@@ -2104,6 +2104,10 @@ impl Parser<'_> {
             return Ok(None);
         }
         self.next();
+        // 極分解 polar_Q(A)。添字の無い polar(A) は極集合（文書 30 の DF10）
+        let op = if op == "polar" { "polardec" } else { op };
+        // 直交化・分解の添字は、1 つ目のベクトルと紛れないように包む（文書 37 の LN6）
+        let index = if crate::views::decompose::values::Op::of(op).is_some() { Expr::Op { op: crate::views::decompose::values::SUBSCRIPT.into(), args: vec![index] } } else { index };
         let mut args = vec![index];
         args.extend(self.args_until(Tok::RParen, "閉じ括弧 ')'")?);
         Ok(Some(Expr::Op { op: op.into(), args }))

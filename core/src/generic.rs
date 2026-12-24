@@ -192,6 +192,11 @@ pub(crate) fn definition(line: &str) -> Option<Info> {
 /// 式の一覧の行 `src`（`\n` 区切り）と、これから読む行の文 `rows` の、一般の定義の呼び出しを具体化する。返すのは書き換えた `src`
 /// （変わらなければ None）。行の文の中の誤りは Err（一覧のほかの行の誤りは、その行を読むときに出る）
 pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // 関数の並びの直交化は、内積 H を具体化する前に、内積の表に（文書 37 の LN6）
+    let opened = crate::views::decompose::notation::open(src, rows, params);
+    if let Some(src) = opened {
+        return Ok(Some(open(&src, rows, params)?.unwrap_or(src)));
+    }
     // 教科書の書き方（終わりの無い列挙など。文書 34）を、今までの形に
     let Some(read) = crate::textbook::open(src, rows, params)? else { return declared(src, rows, params) };
     Ok(Some(declared(&read, rows, params)?.unwrap_or(read)))

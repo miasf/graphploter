@@ -255,7 +255,7 @@ pub struct Report {
 }
 
 impl Report {
-    fn new(outcome: Outcome) -> Report {
+    pub(crate) fn new(outcome: Outcome) -> Report {
         Report { outcome, latex: String::new(), input_latex: String::new(), engine: String::new(), approx: None, digits: None, decimal: false, uses_ln: false, rules: Vec::new(), notes: Vec::new(), work: 0, equation: false, add_row: false, ode_plot: String::new(), truth: None, logic: None, conditions: Vec::new() }
     }
 }
@@ -279,6 +279,10 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
     let source = split.as_deref().unwrap_or(source);
     if source.contains('∘') && crate::parser::parse_with(source, &crate::expand::names()).is_ok_and(|e| crate::expand::deep_iteration(&e)) {
         return Report::new(Outcome::NotFound(DEEP.into()));
+    }
+    // 行列の分解の行 (Q,R)=qr(A)（文書 37 の LN6）。左が組なので、方程式の行より先に
+    if let Some(rep) = crate::views::decompose::report(source, params, work_limit) {
+        return rep;
     }
     if let Some(rep) = sequential::report(source, params, work_limit) {
         return rep;

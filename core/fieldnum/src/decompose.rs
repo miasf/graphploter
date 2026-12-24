@@ -42,6 +42,12 @@ pub enum Fault {
 
 type Vector<S> = Vec<S>;
 
+/// 平方根の取れる数（長さを 1 にそろえる所だけで使う）
+pub trait Root: Scalar {
+    /// 0 以上の数の平方根
+    fn root(&self) -> Self;
+}
+
 /// 直交化の結果
 #[derive(Debug, Clone, PartialEq)]
 pub struct Orth<S> {
@@ -78,8 +84,9 @@ pub fn standard<S: Scalar>(x: &[S], y: &[S]) -> S {
 /// グラム・シュミットの直交化。前のベクトルの 1 次結合は除く。
 /// 小数の丸めのために、引き算は 2 回する（正確な数では 2 回目の射影が 0）。
 /// `tol` は、残りの長さが元の長さの何倍以下なら 1 次結合とみなすか。
-/// `exact`: 成分から「0 のベクトルか」を決める（長さだけ 0 なら [`Fault::Null`]）。偽なら、長さが 0 のものは 0 とみなす（関数の内積）
-pub fn orthogonalize<S: Scalar>(vs: &[Vector<S>], inner: &dyn Fn(&[S], &[S]) -> S, tol: f64, exact: bool) -> Result<Orth<S>, Fault> {
+/// `vectors`: 並びが本物の座標か。真なら、0 でないベクトルの長さが 0 のとき [`Fault::Null`]。
+/// 偽（関数の係数。$1,\sin^2,\cos^2$ のように、係数が 0 でなくても 0 の関数がある）なら、長さが 0 のものは 0 とみなす
+pub fn orthogonalize<S: Scalar>(vs: &[Vector<S>], inner: &dyn Fn(&[S], &[S]) -> S, tol: f64, vectors: bool) -> Result<Orth<S>, Fault> {
     let mut out = Orth { w: Vec::new(), d: Vec::new(), kept: Vec::new(), r: Vec::new() };
     for (k, v) in vs.iter().enumerate() {
         let size = inner(v, v);
@@ -102,19 +109,20 @@ pub fn orthogonalize<S: Scalar>(vs: &[Vector<S>], inner: &dyn Fn(&[S], &[S]) -> 
             }
         }
         let d = inner(&w, &w);
-        let gone = if exact {
-            let mut gone = true;
-            for c in &w {
-                gone &= c.is_zero(&S::one(), 0.0).ok_or(Fault::Undecided)?;
-            }
-            gone
-        } else {
-            false
-        };
+        let gone = vectors && standard(&w, &w).is_zero(&standard(v, v), tol * tol).ok_or(Fault::Undecided)?;
         let null = gone || d.is_zero(&size, tol * tol).ok_or(Fault::Undecided)?;
-        if null && !gone && exact {
-            // 正確な数で、0 でないベクトルの長さが 0
+        if null && !gone && vectors {
             return Err(Fault::Null(k));
+        }
+        // 関数の並びで長さが 0 なのに、ほかとの内積が 0 でないものは、0 の関数ではない（正定値の内積ではない）
+        if null && !vectors {
+            for u in vs {
+                let c = inner(&w, u);
+                let all = size.mul(&inner(u, u));
+                if !c.mul(&c.conj()).is_zero(&all, tol).ok_or(Fault::Undecided)? {
+                    return Err(Fault::Null(k));
+                }
+            }
         }
         for (row, c) in out.r.iter_mut().zip(column) {
             row.push(c);
@@ -267,6 +275,46 @@ pub fn inertia<S: Scalar>(d: &[S]) -> Result<[usize; 3], Fault> {
     Ok(out)
 }
 
+/// 列を並べた行列（行の順）
+pub fn from_columns<S: Scalar>(columns: &[Vector<S>], rows: usize) -> Vec<S> {
+    (0..rows).flat_map(|i| columns.iter().map(move |c| c[i].clone())).collect()
+}
+
+/// 行列（行の順）の列
+pub fn columns<S: Scalar>(rows: usize, cols: usize, a: &[S]) -> Vec<Vector<S>> {
+    (0..cols).map(|j| (0..rows).map(|i| a[i * cols + j].clone()).collect()).collect()
+}
+
+/// $A=QR$ の $Q$ の列（内積について長さ 1）と、$R$（行の順。残った本数 × もとの本数。対角は正）
+pub fn unit_columns<S: Root>(o: &Orth<S>, count: usize) -> (Vec<Vector<S>>, Vec<S>) {
+    let len: Vec<S> = o.d.iter().map(Root::root).collect();
+    let q = o.w.iter().zip(&len).map(|(w, l)| w.iter().map(|c| c.div(l)).collect()).collect();
+    let r = o.r.iter().zip(&len).flat_map(|(row, l)| (0..count).map(move |j| row[j].mul(l))).collect();
+    (q, r)
+}
+
+/// コレスキー分解 $A=LL^*$ の $L$（対角は 0 以上。半正定値なら 0 の列が出る）
+pub fn cholesky<S: Root>(n: usize, a: &[S], tol: f64) -> Result<Vec<S>, Fault> {
+    let (l, d) = ldl(n, a, tol)?;
+    let mut scale = Vec::with_capacity(n);
+    for x in &d {
+        let zero = x.is_zero(&S::one(), 0.0).ok_or(Fault::Undecided)?;
+        scale.push(if zero { S::zero() } else { x.root() });
+    }
+    Ok((0..n * n).map(|k| l[k].mul(&scale[k % n])).collect())
+}
+
+/// $u$ の、`onto` の張る空間への影（内積 `inner` で直角に落とす）。`onto` は 1 次従属でもよい
+pub fn project<S: Scalar>(u: &[S], onto: &[Vector<S>], inner: &dyn Fn(&[S], &[S]) -> S, tol: f64) -> Result<Vector<S>, Fault> {
+    let o = orthogonalize(onto, inner, tol, true)?;
+    let mut rest = u.to_vec();
+    for (w, d) in o.w.iter().zip(&o.d) {
+        let c = inner(w, &rest).div(d);
+        rest = rest.iter().zip(w).map(|(p, q)| p.sub(&c.mul(q))).collect();
+    }
+    Ok(u.iter().zip(&rest).map(|(p, q)| p.sub(q)).collect())
+}
+
 /// 最小二乗の答え
 #[derive(Debug, Clone, PartialEq)]
 pub struct Fit<S> {
@@ -285,7 +333,7 @@ pub struct Fit<S> {
 /// 重み $W$ の最小二乗: $(b-Ax)^*W(b-Ax)$ をいちばん小さくする $x$（`a` は m 行 n 列）。
 /// 列を $W$ の内積で直交化して、$b$ の影の倍率を逆にたどる。正規方程式を作らないので、小数でも桁が落ちにくい
 pub fn least_squares<S: Scalar>(m: usize, n: usize, a: &[S], w: Option<&[S]>, b: &[S], tol: f64) -> Result<Fit<S>, Fault> {
-    let columns: Vec<Vector<S>> = (0..n).map(|j| (0..m).map(|i| a[i * n + j].clone()).collect()).collect();
+    let columns = columns(m, n, a);
     let weighted = w.map(|w| table(w, m));
     let inner = |x: &[S], y: &[S]| weighted.as_ref().map_or_else(|| standard(x, y), |f| f(x, y));
     let q = orthogonalize(&columns, &inner, tol, true)?;
@@ -376,6 +424,12 @@ impl Scalar for C {
     }
 }
 
+impl Root for C {
+    fn root(&self) -> C {
+        C(self.0.max(0.0).sqrt(), 0.0)
+    }
+}
+
 /// 特異値分解 $A=U\Sigma V^*$。$U$ は $m\times m$、$V$ は $n\times n$（どちらも列が正規直交。行の順）、特異値は大きい順
 #[derive(Debug, Clone, PartialEq)]
 pub struct Svd {
@@ -407,10 +461,6 @@ fn complete(mut q: Vec<Vec<C>>, n: usize) -> Vec<Vec<C>> {
         q.push(e.iter().map(|c| C(c.0 / len, c.1 / len)).collect());
     }
     q
-}
-
-fn from_columns(q: &[Vec<C>], rows: usize) -> Vec<C> {
-    (0..rows).flat_map(|i| q.iter().map(move |c| c[i])).collect()
 }
 
 /// 特異値分解（片側ヤコビ法）。有限でない成分があれば None
@@ -522,6 +572,21 @@ pub fn hermitian_eigen(n: usize, a: &[C]) -> Option<(Vec<f64>, Vec<C>)> {
     let values = order.iter().map(|&k| m[k * n + k].0).collect();
     let vectors = (0..n).flat_map(|i| order.iter().map(|&k| v[i * n + k]).collect::<Vec<_>>()).collect();
     Some((values, vectors))
+}
+
+/// 極分解 $A=QS$（$m\ge n$）: $S=V\Sigma V^*$ は半正定値、$Q=UV^*$ は列が正規直交。階数が落ちていると $Q$ は 1 つに決まらない（ここでは 1 つを選ぶ）
+pub fn polar(m: usize, n: usize, f: &Svd) -> (Vec<C>, Vec<C>) {
+    let one = Svd { u: f.u.clone(), s: vec![1.0; f.s.len()], v: f.v.clone() };
+    let mut s = vec![C::zero(); n * n];
+    for p in 0..f.s.len() {
+        for i in 0..n {
+            for j in 0..n {
+                let c = f.v[i * n + p].mul(&f.v[j * n + p].conj());
+                s[i * n + j] = s[i * n + j].add(&C(c.0 * f.s[p], c.1 * f.s[p]));
+            }
+        }
+    }
+    (low_rank(m, n, &one, n), s)
 }
 
 /// 大きさの順の `k` 段までで作った行列 $\sum_{i<k}\sigma_iu_iv_i^*$（いちばん近い階数 k の行列）
@@ -714,6 +779,9 @@ mod tests {
         assert_eq!(orthogonalize(&e, &table(&whole(&[1, 0, 0, -1]), 2), 0.0, true), Err(Fault::Negative(1)));
         assert_eq!(orthogonalize(&e, &table(&whole(&[1, 1, 1, 1]), 2), 0.0, true), Err(Fault::Null(1)));
         assert!(orthogonalize(&e, &table(&whole(&[2, 1, 1, 2]), 2), 0.0, true).is_ok());
+        // 関数の係数でも、長さ 0 なのに、ほかとの内積が残れば断る（∫ fg t dt の 1 と t）
+        assert_eq!(orthogonalize(&e, &table(&whole(&[0, 1, 1, 0]), 2), 0.0, false), Err(Fault::Null(0)));
+        assert_eq!(orthogonalize(&e, &table(&whole(&[0, 0, 0, 1]), 2), 0.0, false).unwrap().kept, [1]);
         // 0 のベクトルは、除くだけ
         assert_eq!(orthogonalize(&[whole(&[0, 0]), whole(&[0, 2])], &standard, 0.0, true).unwrap().kept, [1]);
     }
@@ -817,6 +885,32 @@ mod tests {
         let gap: Vec<C> = near.iter().zip(real(&[3.0, 0.0, 4.0, 5.0])).map(|(x, y)| x.sub(&y)).collect();
         assert!((crate::matrices::singular_values(2, 2, &pairs(&gap))[0] - 5f64.sqrt()).abs() < 1e-14);
         assert_eq!(svd(1, 1, &[C(f64::NAN, 0.0)]), None);
+    }
+
+    #[test]
+    fn unit_columns_cholesky_and_polar_multiply_back() {
+        // 3 本目が従属の 3 × 3
+        let a = real(&[3.0, 1.0, 4.0, 4.0, 2.0, 6.0, 0.0, 5.0, 5.0]);
+        let o = orthogonalize(&columns(3, 3, &a), &standard, 1e-9, true).unwrap();
+        let (q, r) = unit_columns(&o, 3);
+        assert_eq!((q.len(), o.kept.as_slice()), (2, [0, 1].as_slice()));
+        close(&times(&from_columns(&q, 3), &r, 3, 2, 3), &a, 1e-13);
+        let s = real(&[4.0, 2.0, 2.0, 5.0]);
+        let l = cholesky(2, &s, 1e-12).unwrap();
+        close(&l, &real(&[2.0, 0.0, 1.0, 2.0]), 1e-15);
+        let b = real(&[1.0, 2.0, 3.0, 4.0, 5.0, 7.0]);
+        let (q, s) = polar(3, 2, &svd(3, 2, &b).unwrap());
+        close(&times(&q, &s, 3, 2, 2), &b, 1e-13);
+        close(&times(&star(&q, 3, 2), &q, 2, 3, 2), &real(&[1.0, 0.0, 0.0, 1.0]), 1e-13);
+    }
+
+    #[test]
+    fn shadows_with_a_weight() {
+        // (2, 0) の (1, 1) への影: ふつうは (1, 1)、重み diag(3, 1) では 6/4 倍の (3/2, 3/2)
+        let (u, v) = (whole(&[2, 0]), [whole(&[1, 1]), whole(&[2, 2])]);
+        assert_eq!(project(&u, &v, &standard, 0.0).unwrap(), whole(&[1, 1]));
+        assert_eq!(project(&u, &v, &table(&whole(&[3, 0, 0, 1]), 2), 0.0).unwrap(), [q(3, 2), q(3, 2)]);
+        assert_eq!(project(&u, &[whole(&[0, 0])], &standard, 0.0).unwrap(), whole(&[0, 0]));
     }
 
     #[test]

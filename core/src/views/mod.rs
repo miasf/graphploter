@@ -56,6 +56,7 @@ pub(crate) mod convergence;
 pub(crate) mod convexity;
 pub mod darboux;
 pub mod data;
+pub(crate) mod decompose;
 pub(crate) mod disc;
 pub(crate) mod evidence;
 pub mod evolve;
@@ -193,6 +194,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("chain", chain::row),
     // 4 つの部分空間・Ax=b の最小二乗・直交化（文書 30 の DF4。⚙ で選んだ行と、今までは誤りの Ax=b だけ）
     ("subspaces", subspaces::row),
+    // 分解の行 (Q,R)=qr(A)・svd(A)・polar(A)（文書 37 の LN6）
+    ("decompose", decompose::row),
     // 冪集合・集合の集合と、その ∈・⊆・= の主張（文書 26 の SN21）
     ("set_of_sets", set_of_sets::row),
     // 行列の集合・成分が 4 つ以上の点の集合（文書 26 の SN21・SN20）
@@ -258,6 +261,7 @@ pub const CLAIMS: &[(&str, ClaimFn)] = &[
     ("families", families::claim),
     ("table", table::claim),
     ("partition", partition::claim),
+    ("decompose", decompose::claim),
     ("choice", choice::claim),
     ("measure", measure::claim),
     ("probe", probe::claim),
@@ -284,6 +288,17 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
     // 擬似逆行列・条件数（文書 30 の DF4）
     ("pinv", subspaces::values::pinv),
     ("cond", subspaces::values::cond),
+    // 直交化・分解・最小二乗（文書 37 の LN6）
+    ("gramschmidt", decompose::values::gramschmidt),
+    ("orthogonalize", decompose::values::orthogonalize),
+    ("qr", decompose::values::qr),
+    ("svd", decompose::values::svd),
+    ("polardec", decompose::values::polar),
+    ("chol", decompose::values::chol),
+    ("proj", decompose::values::proj),
+    ("lstsq", decompose::values::lstsq),
+    ("lowrank", decompose::values::lowrank),
+    ("inertia", decompose::values::inertia),
     // 確率の行列の定常分布・吸い込まれる確率・平均の歩数（文書 30 の DF11）
     ("stationary", chain::values::still),
     ("absorb", chain::values::absorb),
@@ -356,6 +371,8 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("sigmamin", subspaces::values::sigma_min),
     ("sigmamax", subspaces::values::sigma_max),
     ("specrad", subspaces::values::radius),
+    (decompose::values::TABLE, decompose::values::gram_table),
+    (decompose::values::FUNCTIONS, decompose::values::on_functions),
     // ヤコビ行列 J_F(u,v)・∂(X,Y)/∂(u,v)（文書 30 の DF14）
     ("jacobian", jacobian::jacobian),
     ("jacobianof", jacobian::jacobianof),
@@ -412,12 +429,12 @@ pub fn has(name: &str) -> bool {
 
 /// 今度の機能の名前か（今までの命令と同じ名前は入れない）。解析器が `{名前}(…)` を命令と読むのに使う
 pub fn named(name: &str) -> bool {
-    name.len() >= 3 && !SHARED.contains(&name) && (VIEWS.iter().any(|v| v.0 == name) || CALLS.iter().any(|c| c.0 == name))
+    (name.len() >= 3 || name == "qr") && !SHARED.contains(&name) && (VIEWS.iter().any(|v| v.0 == name) || CALLS.iter().any(|c| c.0 == name))
 }
 
 /// 添字を取る命令 $\operatorname{Inf}_x(f)$・$\operatorname{Stab}_{1/2}(f)$（[`CALLS`] の名前）。添字は、関数の引数の頭に入る:
 /// `Inf_x(f)` は `[x, f]`、`Inf(f)` は `[f]`
-const SUBSCRIPTED: &[&str] = &["Inf", "Stab"];
+const SUBSCRIPTED: &[&str] = &["Inf", "Stab", "gramschmidt", "orthogonalize", "qr", "svd", "polardec", "polar", "proj"];
 
 /// 字句の名前が添字を取る命令なら、その命令と、名前に付いて届いた添字（`Inf1` → `1`・`Stab_rho` → `rho`。`{Inf}_(x)` の `Inf` なら無し）
 pub fn subscripted(name: &str) -> Option<(&'static str, Option<&str>)> {
@@ -767,6 +784,8 @@ impl Claims {
                 Some(c) => c.instead.clone(),
                 None => Some(l.to_string()),
             })
+            // 1 行で名前をいくつも決めるもの（(Q,R)=qr(A)）は、名前ごとの行に
+            .flat_map(|l| l.split('\n').map(str::to_string).collect::<Vec<_>>())
             .collect()
     }
 }

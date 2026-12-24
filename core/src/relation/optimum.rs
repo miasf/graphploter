@@ -8,6 +8,7 @@
 //! ベクトルかどうかと成分の数は、使われ方（ノルムの中・行列との積・$v\in\mathbb R^2$）で決める。
 
 pub(crate) mod ball;
+pub(crate) mod rayleigh;
 
 use super::judge::Tri;
 use super::order::snap;
@@ -44,6 +45,7 @@ const ON_EDGE: f64 = 1e-9;
 /// 集合 {`point` ∣ `cond`} の上限（`up` でなければ下限）。読めない条件・点の見つからない条件なら None。
 /// `vectors` なら、ベクトルを動かすときだけ
 pub(crate) fn over(point: &Expr, cond: &Formula, params: &Params, up: bool, vectors: bool) -> Option<Result<Best, String>> {
+    let (point, cond) = (&rayleigh::turned(point, params), &cond.rewrite_exprs(&|e| Some(rayleigh::turned(e, params))));
     let (names, kinds) = ball::moving(point, cond, params)?;
     if let ([x], [Kind::Number]) = (names.as_slice(), kinds.as_slice()) {
         if let Some(best) = stepped(point, cond, x, params, up) {
@@ -65,6 +67,10 @@ pub(crate) fn over(point: &Expr, cond: &Formula, params: &Params, up: bool, vect
         if let Some(best) = ball::best(point, cond, &names, &sizes, params, up) {
             return Some(Ok(best));
         }
+        // 二次形式の、球・楕円の上の最大と最小（レイリー商）は、固有値で（文書 37 の LN6）
+        if let Some(best) = rayleigh::best(point, cond, &names, &sizes, params, up) {
+            return Some(Ok(best));
+        }
         if total > COMPONENTS {
             last.get_or_insert(Err(format!("動かす成分が {total} 個の上限・下限は、まだ計算できません（{COMPONENTS} 個まで）")));
             if !kinds.contains(&Kind::Vector) {
@@ -83,6 +89,13 @@ pub(crate) fn over(point: &Expr, cond: &Formula, params: &Params, up: bool, vect
         }
     }
     last
+}
+
+/// 動く文字と、成分の数の組み合わせ（ベクトルの成分の数は 2 から順に）
+fn kind_sizes(point: &Expr, cond: &Formula, params: &Params) -> Option<Vec<(Vec<String>, Vec<usize>)>> {
+    let (names, kinds) = ball::moving(point, cond, params)?;
+    let most = if kinds.contains(&Kind::Vector) { ball::TRY } else { 2 };
+    Some((2..=most).map(|n| (names.clone(), kinds.iter().map(|k| match k { Kind::Number => 1, Kind::Vector => n, Kind::Sized(k) => *k }).collect())).collect())
 }
 
 /// 動く文字が 1 つの数で、式に跳ぶ所・値の無い所があるとき（[`super::optimum_line`]）。式がなめらか・条件が読めないなら None

@@ -23,6 +23,12 @@ struct Quadratic {
     h: Vec<Vec<Num>>,
 }
 
+/// 1 次の項の無い 2 次式の、対称な係数の表（行の順）と定数。その形でなければ None
+pub(crate) fn form(e: &Expr, names: &[String]) -> Option<(Vec<Num>, Num)> {
+    let q = Quadratic::read(e, names)?;
+    q.g.iter().all(Num::is_zero).then(|| (q.h.concat(), q.c))
+}
+
 /// 最小（最大）を取る所
 pub(crate) enum Least {
     /// 値と、取る点。`free` は、いくら動かしてもよい向きの残る文字の番号（空なら、点はただ 1 つ）

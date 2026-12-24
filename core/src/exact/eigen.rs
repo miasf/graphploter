@@ -353,6 +353,13 @@ fn root_vectors(g: &Group, root: &Term) -> Vec<Vec<Term>> {
         .collect()
 }
 
+/// 固有値ごとの、固有空間の基底（根が 2 次までの方程式で書けるときだけ。特異値分解が使う）
+pub(crate) fn spaces(e: &Eigen) -> Option<Vec<(Term, Vec<Vec<Term>>)>> {
+    let roots = ordered_roots(e);
+    let whole = e.groups.iter().all(|g| g.factor.deg() <= 2 && g.roots.is_some());
+    whole.then(|| roots.into_iter().map(|(r, gi)| (r.clone(), root_vectors(&e.groups[gi], &r))).collect())
+}
+
 /// 有理数の行列 × 数のベクトル
 fn apply(a: &[Vec<Rat>], v: &[Term]) -> Vec<Term> {
     a.iter().map(|row| add(row.iter().zip(v).filter(|(q, _)| !q.is_zero()).map(|(q, x)| mul(vec![Term::Num(q.clone()), x.clone()])).collect())).collect()
@@ -690,27 +697,11 @@ fn dot(x: &[Term], y: &[Term]) -> Term {
 /// グラム・シュミット。1 次結合で長さが 0 になったベクトルは除く（今の道の `orthonormalize` と同じ）。(単位ベクトル, 除いた番号)
 fn gram_schmidt(vs: &[Vec<Term>], st: &Style, budget: &Budget) -> Result<(Vec<Unit>, Vec<usize>), Stop> {
     let rational = vs.iter().flatten().all(|t| t.as_rat().is_some());
-    let mut ws: Vec<Vec<Term>> = Vec::new();
+    charge(budget, (vs.len() * vs.len() * vs.first().map_or(0, Vec::len)) as u64 as usize)?;
+    let o = fieldnum::decompose::orthogonalize(vs, &fieldnum::decompose::standard, 0.0, true).map_err(|_| nf("値を確かめられません"))?;
     let mut out = Vec::new();
-    let mut dropped = Vec::new();
-    for (k, v) in vs.iter().enumerate() {
-        charge(budget, v.len() * (ws.len() + 1))?;
-        let mut u = v.clone();
-        for w in &ws {
-            let c = super::term::div(dot(v, w), dot(w, w));
-            u = u.iter().zip(w).map(|(a, b)| add(vec![a.clone(), neg(mul(vec![c.clone(), b.clone()]))])).collect();
-        }
-        let mut zero = true;
-        for c in &u {
-            if !is_zero_number(c)? {
-                zero = false;
-                break;
-            }
-        }
-        if zero {
-            dropped.push(k);
-            continue;
-        }
+    let dropped = (0..vs.len()).filter(|k| !o.kept.contains(k)).collect();
+    for u in o.w {
         if rational {
             // 整数の互いに素な成分にそろえる（正の倍なので向きは同じ）
             let mut fv: Vec<FVec> = vec![u.iter().map(|t| Poly::constant(t.as_rat().cloned().unwrap_or(Rat::ZERO))).collect()];
@@ -728,12 +719,10 @@ fn gram_schmidt(vs: &[Vec<Term>], st: &Style, budget: &Budget) -> Result<(Vec<Un
             let s = pow(n2, Term::rat(-1, 2));
             let unit: Vec<Term> = w.iter().map(|c| mul(vec![c.clone(), s.clone()])).collect();
             out.push(Unit { unit, latex: format!("{coef}{}", col_latex(&w, st)) });
-            ws.push(w);
         } else {
             let s = pow(dot(&u, &u), Term::rat(-1, 2));
             let unit: Vec<Term> = u.iter().map(|c| mul(vec![c.clone(), s.clone()])).collect();
             out.push(Unit { latex: col_latex(&unit, st), unit });
-            ws.push(u);
         }
     }
     Ok((out, dropped))
@@ -795,7 +784,7 @@ pub fn report(source: &str, params: &crate::eval::Params, work: u64) -> Option<R
     let names = defs.names();
     let e = crate::parser::parse_with(source, &names).ok()?;
     let crate::parser::Expr::Op { op, args } = &e else { return None };
-    if !OPS.contains(&op.as_str()) {
+    if !OPS.contains(&op.as_str()) || crate::views::decompose::values::indexed(args) {
         return None;
     }
     let (r, used) = super::with_work_limit(work, || -> Result<Report, Stop> {

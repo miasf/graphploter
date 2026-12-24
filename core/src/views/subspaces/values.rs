@@ -592,7 +592,7 @@ pub(crate) fn exact_extreme(op: &str, args: &[Expr], params: &crate::eval::Param
     use crate::relation::optimum::ball;
     let [Expr::Cond(f)] = args else { return None };
     let Formula::Set(s) = &**f else { return None };
-    let r = ball::of_set(s, params)?;
+    let Some(r) = ball::of_set(s, params) else { return crate::relation::optimum::rayleigh::exact(op, s, params).map(Ok) };
     let up = matches!(op, "supof" | "maxof");
     if !r.exact(up) || op == "maxof" && r.ball == Some(ball::Ball::Solid(true)) {
         return None;

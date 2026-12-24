@@ -16,7 +16,7 @@
 
 mod fit;
 mod nest;
-mod show;
+pub(crate) mod show;
 
 use crate::parser::{BinOp, Expr};
 use fit::{Family, Index, Signs, Q};

@@ -1972,7 +1972,7 @@ fn matrix_line(source: &str, params: &Params, space: &Space) -> Result<Option<Pl
             };
             eigen(&label, &m, params, space).map(Some)
         }
-        Expr::Op { op, args } if op == "gramschmidt" && !args.is_empty() => {
+        Expr::Op { op, args } if op == "gramschmidt" && !args.is_empty() && !crate::views::decompose::values::indexed(args) => {
             // 引数はベクトルの並び、または行列 1 つ（列ベクトル）
             let mut vs: Vec<Vec<f64>> = Vec::new();
             // 成分が全部有理数なら、前のベクトルの 1 次結合かどうかを正確に決める（#354）
