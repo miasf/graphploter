@@ -201,7 +201,8 @@ pub(crate) fn shown(e: &Expr, dims: usize, params: &crate::eval::Params) -> bool
 /// 行列を返す関数の定義の行 $R(t)=e^{tA}$。t に数を入れるまで成分が決まらない（誤り `why`）のは、誤りではない。
 /// 仮引数に数を入れれば計算できることを確かめてから、定義と言う。ほかの行・ほかの誤りは、そのまま
 pub(crate) fn function_row(source: &str, params: &crate::eval::Params, why: String) -> Result<crate::equation::Plot, String> {
-    if !why.starts_with(super::matrix_words::EXP_NEEDS_NUMBERS) {
+    // t のまま成分が出る e^{tA} は、行列の等式と読んだ誤りで来る（文書 37 の LN4 の後）
+    if !why.starts_with(super::matrix_words::EXP_NEEDS_NUMBERS) && !why.contains(crate::equation::MATRIX_EQUATION) {
         return Err(why);
     }
     let made = || -> Option<String> {
@@ -209,7 +210,7 @@ pub(crate) fn function_row(source: &str, params: &crate::eval::Params, why: Stri
         let (left, right) = source.split_once('=')?;
         let (name, args) = left.trim().strip_suffix(')')?.split_once('(')?;
         let name = name.trim().trim_matches(['{', '}']).replace('_', "");
-        let word = |t: &str| !t.is_empty() && t.chars().all(char::is_alphanumeric);
+        let word = |t: &str| t.starts_with(char::is_alphabetic) && t.chars().all(char::is_alphanumeric);
         let letters: Vec<&str> = args.split(',').map(str::trim).collect();
         if !word(&name) || !letters.iter().all(|l| word(l)) {
             return None;

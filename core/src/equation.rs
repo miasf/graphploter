@@ -1169,6 +1169,9 @@ fn logic_outside(source: &str, cases: bool) -> bool {
     false
 }
 
+/// 行列どうしの等式の行の誤り
+pub(crate) const MATRIX_EQUATION: &str = "の行列どうしの等式は描けません";
+
 /// 行列の直和 `A ⊕ B`（ブロック対角。文書 21 の RD14・D21）の行か: 論理・集合の記号が ⊕ のほかに無く、⊕ を直和の節に読んだもの。
 /// 数・論理の ⊕（XOR）は今までどおり論理式の道
 pub(crate) fn direct_sum_row(source: &str) -> bool {
@@ -4632,7 +4635,7 @@ fn split_vector_relations(chains: Vec<crate::parser::Chain>) -> Result<Vec<crate
     for chain in chains {
         if let Some(Expr::Matrix { rows, cols, .. }) = chain.exprs.iter().find(|e| matches!(e, Expr::Matrix { .. })) {
             if !chain.rels.is_empty() {
-                return Err(format!("{rows}×{cols} の行列どうしの等式は描けません（成分ごとに書いてください）"));
+                return Err(format!("{rows}×{cols} {MATRIX_EQUATION}（成分ごとに書いてください）"));
             }
         }
         let tuples = chain.exprs.iter().filter(|e| matches!(e, Expr::Tuple(_))).count();

@@ -948,13 +948,15 @@ pub(crate) fn rel_of_chain(c: Chain) -> Expr {
     Expr::Op { op: format!("rel:{rels}"), args: c.exprs }
 }
 
-/// `index` を変数にした $\Delta f(n)$（画面は `@lap` で送る）を、差分 `@fdiff(n) f(n)` に。x, y, z のある式はラプラシアンのまま
+/// `index` を変数にした $\Delta f(n)$（画面は `@lap` で送る）を、差分 f(n+1) − f(n) に。x, y, z のある式はラプラシアンのまま
 fn difference_of_index(e: &Expr, index: &str) -> Option<Expr> {
     match e {
         Expr::Op { op, args } if op == "lap" => match args.as_slice() {
             [f] if f.uses_var(index) && !["x", "y", "z"].iter().any(|v| f.uses_var(v)) => {
                 let f = f.rewrite(&|e| difference_of_index(e, index));
-                Some(Expr::Binder { op: "fdiff".into(), var: index.into(), args: Vec::new(), body: Box::new(f) })
+                let next = Expr::Bin(BinOp::Add, Box::new(Expr::Var(index.into())), Box::new(Expr::Num(1.0)));
+                let shifted = f.substitute(&|n| (n == index).then(|| next.clone()));
+                Some(Expr::Bin(BinOp::Sub, Box::new(shifted), Box::new(f)))
             }
             _ => None,
         },

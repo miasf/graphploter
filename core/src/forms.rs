@@ -432,6 +432,10 @@ impl<'a> Book<'a> {
             if v.starts_with("iota") || v == "delta" && !self.params.contains_key(v) && self.sides(v).is_none() {
                 return Err("微分形式の ι_X・δ は、まだ計算できません".into());
             }
+            // 右辺に ∧ があるのに形式と読めない名前（座標にまだ使えない dx_5 など）を、数の関数と読まない（dA が 0 になる）
+            if self.sides(v).is_some_and(|(args, right)| args.is_empty() && right.contains('∧') && right.contains('d')) && !self.is_form(v) {
+                return Err(format!("{v} を、微分形式として読めません（座標は x, y, z, w などで書いてください）"));
+            }
             // x_5 のような番号つきの文字は、座標にまだ使えない
             // （x_5 は、字句では 1 つの名前 x5）
             let numbered = v.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end_matches('_').len() < v.len();
