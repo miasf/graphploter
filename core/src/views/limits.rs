@@ -461,8 +461,35 @@ fn limit(t: &Tree, e: &Endless, params: &Params) -> Option<Formula> {
     })
 }
 
+/// 番号の入った $(-1)^n$ があるか
+fn has_sign(f: &Formula, n: &str) -> bool {
+    let found = std::cell::Cell::new(false);
+    let _ = f.rewrite_exprs(&|x| {
+        found.set(found.get() || matches!(x, Expr::Bin(BinOp::Pow, a, k) if k.uses_var(n) && matches!(&**a, Expr::Neg(b) if **b == num(1.0))));
+        None
+    });
+    found.get()
+}
+
 /// 決まれば、番号の無い条件
 fn solve(e: &Endless, coords: &[String], most: i64, params: &Params) -> Option<Formula> {
+    if e.tail {
+        // 平面の式の中の (−1)^n は、番号の偶奇で分けて、それぞれの値に（(x − (−1)^n)² を開いても、点の式と番号の式に分かれるように）
+        let half = |j: f64| {
+            let at = add(mul(num(2.0), Expr::Var(e.n.clone())), num(j));
+            let body = e.body.rewrite_exprs(&|x| matches!(x, Expr::Var(v) if *v == e.n).then(|| at.clone()));
+            body.rewrite_exprs(&|x| match tail::settled_signs(x, &e.n, params) {
+                s if s != *x => Some(s),
+                _ => None,
+            })
+        };
+        if has_sign(&e.body, &e.n) {
+            let parts = [0.0, 1.0].map(|j| half(j)).into_iter().map(|body| (!has_sign(&body, &e.n)).then(|| solve(&Endless { n: e.n.clone(), body, ..*e }, coords, most, params)).flatten());
+            if let Some(v) = parts.collect::<Option<Vec<_>>>() {
+                return Some(join(e.or, v));
+            }
+        }
+    }
     let body = crate::logic::resolve(&e.body, coords, &crate::expand::set_def).ok()?;
     if crate::logic::has_quantifier(&body, &crate::expand::set_def) || crate::logic::has_topology(&body, &crate::expand::set_def) {
         return None;

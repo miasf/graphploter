@@ -153,6 +153,20 @@ fn stepped(e: &Expr) -> bool {
     found.get()
 }
 
+/// 類の中で符号の変わらない $(-1)^{pm+j}$ を、その値に（$\frac{(-1)^n}n$ の極限が求まるように）
+pub(in crate::views) fn settled_signs(e: &Expr, n: &str, params: &Params) -> Expr {
+    use crate::parser::BinOp;
+    e.rewrite(&|x| {
+        let Expr::Bin(BinOp::Pow, a, k) = x else { return None };
+        if a.uses_var(n) || !k.uses_var(n) || exprs::value(a, params) != Some(-1.0) {
+            return None;
+        }
+        let ks: Vec<f64> = NEAR.map(|m| m as f64).collect();
+        let v = exprs::values(x, n, &ks, params)?;
+        (v[0].abs() == 1.0 && v.iter().all(|s| *s == v[0])).then(|| num(v[0]))
+    })
+}
+
 /// 端の式 `e`（番号の文字 `n`）の、番号 $n = pm + j$ での動き
 fn way(e: &Expr, n: &str, p: i64, j: i64, params: &Params) -> Option<Way> {
     if !e.uses_var(n) {
@@ -170,7 +184,7 @@ fn way(e: &Expr, n: &str, p: i64, j: i64, params: &Params) -> Option<Way> {
         let k = v.iter().rposition(|x| *x != last).map_or(0, |k| k + 1);
         return Some(Way::Still(exprs::put(e, n, &num(ks[k]))));
     }
-    let inner = exprs::put(e, n, &add(mul(num(p as f64), var(STEP)), num(j as f64)));
+    let inner = settled_signs(&exprs::put(e, n, &add(mul(num(p as f64), var(STEP)), num(j as f64))), STEP, params);
     match exprs::limit_at_infinity(&inner, STEP, params)? {
         Err(s) => Some(Way::Away(s)),
         Ok(l) => {

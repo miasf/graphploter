@@ -159,7 +159,7 @@ impl Parser<'_> {
             }
             // 区間 1 つ（括弧がもう 1 組ある）
             Some(Tok::LBracket | Tok::LParen) if self.close_of_interval(k + 1) == Some(end - 1) => return self.commas(k + 1) == 1,
-            Some(Tok::Op(n)) if matches!(n.as_str(), "bigcup" | "bigcap" | "limsup" | "liminf" | "cl" | "interior" | "ext" | "relcl" | "relint" | "relbd" | "relext") => return true,
+            Some(Tok::Op(n)) if matches!(n.as_str(), "bigcup" | "bigcap" | "limsup" | "liminf" | "limset" | "cl" | "interior" | "ext" | "relcl" | "relint" | "relbd" | "relext") => return true,
             _ => {}
         }
         let mut depth = 0i32;
@@ -709,7 +709,7 @@ impl Parser<'_> {
             }
         }
         match self.peek().clone() {
-            Tok::Op(name) if name == "limsup" || name == "liminf" => {
+            Tok::Op(name) if matches!(name.as_str(), "limsup" | "liminf" | "limset") => {
                 self.next();
                 self.expect(Tok::LParen, "'('")?;
                 let Tok::Var(n) = self.next().tok else { return err("集合の上極限・下極限は、n → ∞ の形で書いてください", self.pos()) };
@@ -719,8 +719,13 @@ impl Parser<'_> {
                 if to.infinity_sign() != Some(1) {
                     return err("集合の上極限・下極限は、n → ∞ の形で書いてください", self.pos());
                 }
+                let at = self.pos();
                 let body = self.set_factor()?;
-                Ok(Some(crate::views::limits::open(tail_sets(name == "limsup", &n, body))))
+                let side = |upper: bool| crate::views::limits::open(tail_sets(upper, &n, body.clone()));
+                if name == "limset" {
+                    return crate::set_limit::settled(side(true), side(false)).map(Some).or_else(|e| err(e, at));
+                }
+                Ok(Some(side(name == "limsup")))
             }
             Tok::Var(name) if name == "disc" && self.at(i + 1) == Some(&Tok::LParen) => {
                 let Some(f) = self.function_name(i + 2).filter(|_| self.at(i + 3) == Some(&Tok::RParen)) else { return Ok(None) };

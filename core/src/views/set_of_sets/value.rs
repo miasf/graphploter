@@ -23,6 +23,8 @@ pub(crate) enum Set {
     Region(Rc<Region>),
     /// 冪集合（もとの集合）
     Power(Rc<Set>),
+    /// フォン・ノイマンの自然数 0, 1, 2, … の全部（除いた数。小さい順）。`numerals.rs`
+    Numerals(Rc<Vec<i64>>),
 }
 
 #[derive(Debug)]
@@ -41,6 +43,8 @@ pub(crate) struct Region {
 
 /// 要素を並べる冪集合の、もとの集合の要素の数。これより多いと 1 つずつは持てない（2²⁶ 個で 1 GB を超える）
 const LISTED: usize = 24;
+/// 集合の文の長さの目安（バイト。これを超えたら、残りの要素は個数だけ書く）
+const LONG: usize = 400;
 /// 文に並べる要素の数
 pub(super) const SHOWN: usize = 8;
 
@@ -191,8 +195,12 @@ impl Set {
             Set::List(_) => 0,
             Set::Power(_) => 1,
             Set::Region(_) => 2,
+            Set::Numerals(_) => 3,
         };
         match (self, o) {
+            // 段で作った集合は、同じものを分け合う（入れ子を毎回たどらない）
+            (Set::List(a), Set::List(b)) if Rc::ptr_eq(a, b) => Ordering::Equal,
+            (Set::Numerals(a), Set::Numerals(b)) => a.cmp(b),
             (Set::List(a), Set::List(b)) => a.items.len().cmp(&b.items.len()).then_with(|| {
                 a.items.iter().zip(&b.items).map(|(x, y)| x.cmp(y)).find(|o| *o != Ordering::Equal).unwrap_or(Ordering::Equal)
             }),
@@ -214,26 +222,61 @@ impl Set {
     pub fn count(&self) -> Option<f64> {
         match self {
             Set::List(l) => Some(l.items.len() as f64),
-            Set::Region(_) => None,
+            Set::Region(_) | Set::Numerals(_) => None,
             Set::Power(b) => b.count().map(f64::exp2),
         }
     }
 
     pub fn text(&self) -> String {
+        let mut out = String::new();
+        self.write(&mut out);
+        out
+    }
+
+    /// 文を書き足す。入れ子で長くなりすぎたら（$v_{10}$ は 1,000 字を超える）、残りの要素は個数だけ
+    fn write(&self, out: &mut String) {
         match self {
-            Set::List(l) if l.items.is_empty() => "∅".into(),
+            Set::List(l) if l.items.is_empty() => out.push('∅'),
             Set::List(l) => {
-                let shown: Vec<String> = l.items.iter().take(SHOWN).map(Item::text).collect();
-                let more = if l.items.len() > SHOWN { format!(", …（{} 個）", l.items.len()) } else { String::new() };
-                format!("{{{}{more}}}", shown.join(", "))
+                out.push('{');
+                for (k, i) in l.items.iter().enumerate() {
+                    if k > 0 {
+                        out.push_str(", ");
+                    }
+                    if k == SHOWN || k > 0 && out.len() > LONG {
+                        out.push_str(&format!("…（{} 個）", l.items.len()));
+                        break;
+                    }
+                    match i {
+                        Item::Set(s) => s.write(out),
+                        i => out.push_str(&i.text()),
+                    }
+                }
+                out.push('}');
             }
-            Set::Region(r) => r.text.clone().unwrap_or_else(|| match &r.set {
+            Set::Region(r) => out.push_str(&r.text.clone().unwrap_or_else(|| match &r.set {
                 SetE::Named(n) => n.clone(),
                 SetE::Numbers(c) => c.to_string(),
                 _ => "条件で書いた集合".into(),
-            }),
-            Set::Power(b) => format!("𝒫({})", b.text()),
+            })),
+            Set::Power(b) => {
+                out.push_str("𝒫(");
+                b.write(out);
+                out.push(')');
+            }
+            Set::Numerals(w) => {
+                let first: Vec<String> = super::numerals::first(w.last().map_or(0, |n| *n as usize + 1).max(2) + 1, w).iter().take(3).map(Item::text).collect();
+                out.push_str(&format!("{{{}, …}}", first.join(", ")));
+            }
         }
+    }
+
+    /// フォン・ノイマンの自然数 $n=\{0,1,\dots,n-1\}$ なら、その数
+    pub fn numeral(&self) -> Option<usize> {
+        let l = self.items()?;
+        let sets: Vec<&Rc<List>> = l.iter().map(|i| if let Item::Set(Set::List(l)) = i { Some(l) } else { None }).collect::<Option<_>>()?;
+        // 要素の少ない順に並ぶので、k 番目は、それより前の k 個の集合
+        (0..sets.len()).all(|k| sets[k].items.len() == k && (0..k).all(|j| sets[k].items[j].cmp(&l[j]) == Ordering::Equal)).then_some(l.len())
     }
 
     /// 数・点の集合の式（集合の要素があれば None）
@@ -242,7 +285,7 @@ impl Set {
             Set::List(l) if l.items.is_empty() => Some(SetE::Empty),
             Set::List(l) => l.items.iter().map(Item::expr).collect::<Option<_>>().map(SetE::Finite),
             Set::Region(r) => Some(r.set.clone()),
-            Set::Power(_) => None,
+            Set::Power(_) | Set::Numerals(_) => None,
         }
     }
 
@@ -279,6 +322,10 @@ impl Set {
                 Item::Point(_) => Some(false),
                 Item::Set(s) => s.within(b),
             },
+            Set::Numerals(w) => match i {
+                Item::Set(s) => Some(s.numeral().is_some_and(|n| !w.contains(&(n as i64)))),
+                Item::Point(_) => Some(false),
+            },
         }
     }
 
@@ -286,6 +333,14 @@ impl Set {
     pub fn within(&self, o: &Set) -> Option<bool> {
         match (self, o) {
             (Set::List(l), _) => all(l.items.iter().map(|i| o.has(i))),
+            (Set::Numerals(a), Set::Numerals(b)) => Some(b.iter().all(|n| a.contains(n))),
+            // どの n も {0, …, n−1} なので、ω の全部を含む集合の冪集合にだけ入る
+            (Set::Numerals(_), Set::Power(b)) => Set::Numerals(Rc::default()).within(b),
+            (Set::Numerals(_), _) => Some(false),
+            (Set::Power(a), Set::Numerals(_)) => match a.count() {
+                Some(_) => self.listed().ok()?.within(o),
+                None => Some(false),
+            },
             (Set::Power(a), Set::Power(b)) => a.within(b),
             // ∅ が要素なので、数の集合には入らない
             (Set::Power(_), Set::Region(_)) => Some(false),
@@ -296,7 +351,7 @@ impl Set {
             (Set::Region(r), _) => {
                 let empty = || includes(&r.set, &SetE::Empty);
                 match o {
-                    Set::Power(_) => empty(),
+                    Set::Power(_) | Set::Numerals(_) => empty(),
                     Set::Region(s) => includes(&r.set, &s.set),
                     Set::List(l) => {
                         let points: Vec<Expr> = l.items.iter().filter_map(Item::expr).collect();
@@ -322,7 +377,7 @@ impl Set {
             // 𝒫(A) ⊄ 𝒫(B) なら A 自身が入らない
             Set::Power(a) if matches!(o, Set::Power(_)) => Some(Item::Set((**a).clone())),
             Set::Power(_) => self.base_len().filter(|n| *n <= 12).and_then(|_| self.listed().ok()?.outsider(o)),
-            Set::Region(_) => None,
+            Set::Region(_) | Set::Numerals(_) => None,
         }
     }
 
@@ -333,6 +388,28 @@ impl Set {
         }
         if sign == '△' {
             return self.combine('∖', o)?.combine('∪', &o.combine('∖', self)?);
+        }
+        // ω から数を除く・ω に数を戻す
+        let numbers = |s: &Set| s.items()?.iter().map(|i| if let Item::Set(s) = i { s.numeral().map(|n| n as i64) } else { None }).collect::<Option<Vec<i64>>>();
+        let kept = |mut w: Vec<i64>| {
+            w.sort_unstable();
+            w.dedup();
+            Set::Numerals(Rc::new(w))
+        };
+        match (self, sign, o) {
+            (Set::Numerals(a), '∩', Set::Numerals(b)) => return Ok(kept(a.iter().chain(b.iter()).copied().collect())),
+            (Set::Numerals(a), '∪', Set::Numerals(b)) => return Ok(kept(a.iter().filter(|n| b.contains(n)).copied().collect())),
+            (Set::Numerals(a), '∖', Set::Numerals(b)) => return Ok(Set::of(super::numerals::first(b.last().map_or(0, |n| *n as usize + 1), &[]).into_iter().enumerate().filter(|(k, _)| b.contains(&(*k as i64)) && !a.contains(&(*k as i64))).map(|p| p.1).collect())),
+            (Set::Numerals(a), '∖', Set::List(l)) => {
+                let gone = l.items.iter().filter_map(|i| if let Item::Set(s) = i { s.numeral().map(|n| n as i64) } else { None });
+                return Ok(kept(a.iter().copied().chain(gone).collect()));
+            }
+            (Set::Numerals(a), '∪', l) | (l, '∪', Set::Numerals(a)) => {
+                if let Some(v) = numbers(l) {
+                    return Ok(kept(a.iter().filter(|n| !v.contains(n)).copied().collect()));
+                }
+            }
+            _ => {}
         }
         // 区間などの混ざる、数・点の集合どうし
         if matches!(self, Set::Region(_)) || (matches!(o, Set::Region(_)) && sign == '∪') {

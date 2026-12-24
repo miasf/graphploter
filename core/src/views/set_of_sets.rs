@@ -18,6 +18,7 @@ use crate::parser::{Expr, Formula, SetE};
 use crate::scene::Scene;
 
 mod draw;
+mod numerals;
 mod read;
 mod value;
 
@@ -105,7 +106,7 @@ fn power_head(text: &str) -> Option<(&str, &str)> {
     let end = matching(rest).filter(|_| rest.starts_with('('))?;
     // 確率・多項式の空間 𝒫(x) と間違えない: 中が集合（大文字の名前・波括弧・区間・数の集合・冪集合）のときだけ
     let inner = rest[1..end].trim();
-    set_like(inner).then(|| (inner, rest[end + 1..].trim_start()))
+    (set_like(inner) || own_stage(inner) || numerals::is_stage(inner) || name_of(inner).is_some_and(|n| LETTERS.with(|l| l.borrow().contains(&n)))).then(|| (inner, rest[end + 1..].trim_start()))
 }
 
 /// 冪集合の全体なら、もとの集合の文
@@ -149,8 +150,62 @@ thread_local! {
     static FOUND: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     /// 定義を集めている間の、集合と決まっている名前
     static SETS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// 読んでいる間だけ、集合と決まっている文字（段の右辺の前の段・自作の定義の引数）
+    static LETTERS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// 段の行か見ている間の、その段の名前（[`numerals::of`]）
+    static STAGE: RefCell<Option<String>> = const { RefCell::new(None) };
+    /// 定義を集めている間の、式の一覧の行
+    static ROWS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     /// 途中で時間を区切った結果があるか
     static PARTIAL: Cell<bool> = const { Cell::new(false) };
+}
+
+/// `letters` を集合の文字とみなして `f` をする
+fn with_letters<T>(letters: &[String], f: impl FnOnce() -> T) -> T {
+    let before = LETTERS.with(|l| l.borrow().len());
+    LETTERS.with(|l| l.borrow_mut().extend_from_slice(letters));
+    let out = f();
+    LETTERS.with(|l| l.borrow_mut().truncate(before));
+    out
+}
+
+/// 段 `name_(…)` を集合とみなして `f` をする
+fn with_stage<T>(name: &str, f: impl FnOnce() -> T) -> T {
+    let before = STAGE.with(|s| s.replace(Some(name.into())));
+    let out = f();
+    STAGE.with(|s| *s.borrow_mut() = before);
+    out
+}
+
+/// 今見ている段の行の、前の段か
+fn own_stage(text: &str) -> bool {
+    STAGE.with(|s| s.borrow().as_ref().is_some_and(|n| text.strip_prefix(n.as_str()).or_else(|| text.strip_prefix(&format!("{{{n}}}"))).is_some_and(|r| r.starts_with("_(") && matching(&r[1..]) == Some(r.len() - 2))))
+}
+
+/// 自作の定義 `s(A)=A∪⦃A⦄` の呼び出し `s(v_(n))` なら、引数の名前・渡した文・右辺の文（右辺が集合の集合になるものだけ）
+fn call(text: &str) -> Option<(Vec<String>, Vec<String>, String)> {
+    let t = bare(text);
+    let open = t.find('(').filter(|_| matching(&t[t.find('(').unwrap_or(0)..]) == Some(t.len() - 1 - t.find('(').unwrap_or(0)))?;
+    let name = name_of(&t[..open])?;
+    let args: Vec<String> = split(&t[open + 1..t.len() - 1], |c| c == ',').into_iter().map(String::from).collect();
+    let defs = crate::expand::current_defs();
+    let rows: Vec<String> = ROWS.with(|r| r.borrow().clone());
+    let rows: Vec<&str> = if rows.is_empty() { defs.views.lines() } else { rows.iter().map(String::as_str).collect() };
+    rows.iter().find_map(|l| {
+        let (head, body) = l.split_once('=')?;
+        let head = head.trim();
+        let k = head.find('(')?;
+        (name_of(&head[..k])? == name && matching(&head[k..]) == Some(head.len() - 1 - k)).then_some(())?;
+        let params: Vec<String> = split(&head[k + 1..head.len() - 1], |c| c == ',').into_iter().map(name_of).collect::<Option<_>>()?;
+        (params.len() == args.len() && with_letters(&params, || is_family(body))).then(|| (params, args.clone(), body.trim().to_string()))
+    })
+}
+
+/// 集合の集まりの和・共通部分 `@cupof F`・`@capof(F)`
+fn big(text: &str) -> Option<(char, &str)> {
+    let (sign, rest) = [('∪', "@cupof"), ('∩', "@capof")].into_iter().find_map(|(c, h)| Some((c, text.strip_prefix(h)?.trim_start())))?;
+    let whole = braced(rest).is_some() || rest.starts_with('(') && matching(rest) == Some(rest.len() - 1) || name_of(rest).is_some() || numerals::is_stage(rest);
+    whole.then(|| (sign, bare(rest)))
 }
 
 /// 集合の集合と決めた名前か
@@ -167,7 +222,8 @@ fn settled(text: &str) -> bool {
 /// 要素の文が、書いた形だけで集合と分かるか
 fn sure_set(text: &str) -> bool {
     let t = bare(text);
-    t == "∅" || braced(t).is_some() || interval(t) || power(t).is_some() || name_of(t).is_some_and(|n| is_family_name(&n)) || !outside(t, |c| OPERATIONS.contains(&c)).is_empty()
+    let letter = |n: &String| LETTERS.with(|l| l.borrow().contains(n));
+    t == "∅" || braced(t).is_some() || interval(t) || power(t).is_some() || name_of(t).is_some_and(|n| is_family_name(&n) || letter(&n)) || own_stage(t) || numerals::is_stage(t) || call(t).is_some() || !outside(t, |c| OPERATIONS.contains(&c)).is_empty()
 }
 
 /// 文が、集合の集合か（集合の位置の文の形から）
@@ -178,6 +234,9 @@ fn is_family(text: &str) -> bool {
         return ops.iter().any(|o| is_family(o));
     }
     if power(t).is_some() || name_of(t).is_some_and(|n| is_family_name(&n)) {
+        return true;
+    }
+    if numerals::is_stage(t) || call(t).is_some() || big(t).is_some() || t.strip_prefix("@bigcup").is_some_and(numerals::endless) {
         return true;
     }
     let Some(inner) = braced(t) else { return false };
@@ -203,12 +262,28 @@ fn is_family(text: &str) -> bool {
 
 /// 全部の行・式で呼ばれるので、字の並びだけで早く返す: 集合の集合が出てくるかもしれない文か
 fn maybe(text: &str) -> bool {
-    text.contains("_P}") || text.contains("{wp}") || text.contains(['∅', '⦃']) || crate::expand::current_defs().views.iter().any(|c| c.label == LABEL)
+    text.contains("_P}") || text.contains("@cupof") || text.contains("@capof") || text.contains("{wp}") || text.contains(['∅', '⦃']) || crate::expand::current_defs().views.iter().any(|c| c.label == LABEL)
 }
 
 // ---------------------------------------------------------------------------
 // 行
 // ---------------------------------------------------------------------------
+
+/// 定義を集めている間だけ、式の一覧の行を覚える
+struct Rows;
+
+impl Rows {
+    fn set(lines: &[&str]) -> Rows {
+        ROWS.with(|r| *r.borrow_mut() = lines.iter().map(|l| l.to_string()).collect());
+        Rows
+    }
+}
+
+impl Drop for Rows {
+    fn drop(&mut self) {
+        ROWS.with(|r| r.borrow_mut().clear());
+    }
+}
 
 /// 定義の行 `F=右辺`
 fn definition(line: &str) -> Option<(String, &str)> {
@@ -223,14 +298,22 @@ const RELATIONS: [char; 14] = ['∈', '∉', '∋', '⊆', '⊂', '⊊', '⊇', 
 
 /// 行を見る
 pub fn row(row: &Row) -> Result<Shaped, String> {
-    let text = row.source;
+    // 頭の `1*` は、自作の定義の呼び出しを書き換えた行の、定義に見えないための印（`generic.rs`）
+    let text = row.source.strip_prefix("1*").filter(|t| t.contains(crate::generic::MARK)).unwrap_or(row.source);
     if !maybe(text) {
         return Ok(Shaped::No);
     }
     PARTIAL.with(|p| p.set(false));
+    let defs = crate::expand::current_defs();
+    if let Some(t) = defs.views.iter().filter(|c| c.label == LABEL && c.line == text).find_map(|c| c.data.clone()?.downcast::<numerals::Tower>().ok()) {
+        return t.row().map(Shaped::Scene);
+    }
+    if text.starts_with("@forall") || text.starts_with("@exists") || !outside(text, |c| "∧∨¬⇒⇔".contains(c)).is_empty() {
+        return logical(text);
+    }
     // ほかの行で決めた族どうしの `F=G` は、定義でなく等しさの主張
-    let twice = |name: &str, right: &str| crate::expand::current_defs().views.get(name).is_some_and(|c| c.label == LABEL && c.line != text) && name_of(right).is_some();
-    if let Some((name, right)) = definition(text).filter(|(n, r)| !twice(n, r)) {
+    let twice = |name: &str, right: &str| crate::expand::current_defs().views.get(name).is_some_and(|c| c.label == LABEL && c.line != text) && (name_of(right).is_some() || is_family(right));
+    if let Some((name, right)) = definition(text).filter(|(n, r)| !twice(n, r) && text == row.source && numerals::stage(text.split('=').next().unwrap_or_default()).is_none()) {
         if row.params.contains_key(&name) || !is_family(right) {
             return counted(text).map_or(Ok(Shaped::No), |t| Ok(Shaped::Rewrite(t)));
         }
@@ -258,22 +341,50 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     Ok(Shaped::Scene(Scene::new(kind)))
 }
 
-/// 定義の行 `F=⦃∅,⦃0⦄⦄`・`Q={cal_P}(A)`
+/// ∀・∃・かつ・またはの入った文。段か集合の集合が出てくるものだけ
+fn logical(text: &str) -> Result<Shaped, String> {
+    // フォン・ノイマンの自然数の文は、数の文に直して、数の判定に渡す（終わりの無い範囲も決まる）
+    if let Some(t) = numerals::sentence(text) {
+        return Ok(Shaped::Rewrite(t));
+    }
+    if !read::words(text).any(|w| is_family_name(&w)) {
+        return Ok(counted(text).map_or(Shaped::No, Shaped::Rewrite));
+    }
+    match read::truth(text) {
+        _ if PARTIAL.with(|p| p.get()) => Ok(Shaped::Scene(Scene::new("真偽は、まだ調べている途中です"))),
+        Ok(v) => Ok(Shaped::Scene(Scene::new(if v { "成り立つ（真）" } else { "成り立たない（偽）" }))),
+        Err(e) => Err(e),
+    }
+}
+
+/// 定義の行 `F=⦃∅,⦃0⦄⦄`・`Q={cal_P}(A)`・段の行 `v_(n+1)=v_(n)∪⦃v_(n)⦄`
 pub fn claim(line: &str, known: &Known) -> Option<Claim> {
-    if !line.contains(['∅', '⦃', '⊆']) && !line.contains("_P}") && !line.contains("{wp}") && known.claims.is_empty() {
+    if !line.contains(['∅', '⦃', '⊆']) && !line.contains("_(") && !line.contains("pof") && !line.contains("_P}") && !line.contains("{wp}") && known.claims.is_empty() {
         return None;
+    }
+    let found = known.claims.iter().filter(|c| c.label == LABEL).map(|c| c.name().to_string()).collect::<Vec<_>>();
+    let _rows = Rows::set(known.lines);
+    if line.contains("_(") {
+        let before = FOUND.with(|f| f.replace(found.clone()));
+        let tower = numerals::of(line, known.lines);
+        FOUND.with(|f| *f.borrow_mut() = before);
+        if let Some(t) = tower.filter(|t| !known.params.contains_key(&t.name) && !found.contains(&t.name)) {
+            let mut c = Claim::new(LABEL, line, &[&t.name.clone()]);
+            c.value = Some(|_, _, u| Err(format!("{0} の段は集合の集合なので、式の中では使えません（{0}_3 だけの行・A ∈ {0}_3・個数 |{0}_3| で使ってください）", u.name)));
+            c.data = Some(Rc::new(t));
+            return Some(c);
+        }
     }
     let (name, right) = definition(line)?;
     if known.params.contains_key(&name) {
         return None;
     }
-    let found = known.claims.iter().filter(|c| c.label == LABEL).map(|c| c.name().to_string()).collect();
     // 集合と決まっている名前: 新しい書き方の定義と、条件・演算で決めた集合
     let sets = || {
-        let new = |r: &str| r.starts_with("(⦃") || r.starts_with("([") || braced(r).is_some_and(|i| i.contains('∣')) || !outside(r, |c| OPERATIONS.contains(&c)).is_empty();
+        let new = |r: &str| r.trim() == "∅" || r.starts_with("(⦃") || r.starts_with("([") || braced(r).is_some_and(|i| i.contains('∣')) || !outside(r, |c| OPERATIONS.contains(&c)).is_empty();
         known.lines.iter().filter_map(|l| definition(l)).filter(|(_, r)| new(r)).map(|d| d.0).collect::<Vec<_>>()
     };
-    let list = braced(bare(right)).is_some_and(|i| outside(i, |c| c == '∣').is_empty());
+    let list = split(bare(right), |c| OPERATIONS.contains(&c)).iter().any(|r| braced(bare(r)).is_some_and(|i| outside(i, |c| c == '∣').is_empty()));
     let before = (FOUND.with(|f| f.replace(found)), SETS.with(|s| s.replace(if list { sets() } else { Vec::new() })));
     let hit = is_family(right);
     FOUND.with(|f| *f.borrow_mut() = before.0);
@@ -309,7 +420,8 @@ pub(crate) fn counted(text: &str) -> Option<String> {
         match found.filter(|(inner, _)| is_family(inner)) {
             Some((inner, r)) => {
                 hit = true;
-                out.push_str(&format!("@setcount({})", super::setmath::hidden(inner)));
+                // フォン・ノイマンの自然数の段の個数 |v_n| は n
+                out.push_str(&numerals::size(inner).unwrap_or_else(|| format!("@setcount({})", super::setmath::hidden(inner))));
                 rest = r;
             }
             None => {

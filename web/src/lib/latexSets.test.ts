@@ -198,6 +198,9 @@ for (const [latex, saved, fresh, mark] of [
   // 条件で書いた数直線の集合: 文と図は同じで、開閉と長さの説明が付く（文書 26 の SN22）
   [raw`\{x\mid x^2<4\}`, '⦃x∣x^(2)<4⦄', null, true],
   [raw`A+1`, 'A+1', null, false],
+  // 終わりが文字の並びの集合と、集合の列の極限 A_∞ の要素の数（|…| の閉じ括弧）
+  [raw`A_n=\{1,2,\dots,n\}`, 'A_(n)=⦃j∣(j∈ℤ)∧(1<=j<=n)⦄', null, true],
+  [raw`|A_\infty|`, 'abs( {A_infty} )', null, false],
   // 名前の冪（直積か要素ごとの冪かは、計算エンジンが A の中身で決める）。数や式の冪には印を付けない
   [raw`A^2`, 'A^(2)', 'A^( 2)', true],
   [raw`B=A^2`, 'B=A^(2)', 'B=A^( 2)', true],
@@ -277,6 +280,7 @@ check(
   [[1, 'used'], [4, undefined]].map(([a, b]) => [a, b]),
 )
 check('使われ方で決まった行の文', rowText(raw`A=(0,1)`, { read: 'used' }), 'A=⦃x∣x∈((0,1))⦄')
+check('下付きの無い ⋃・⋂', [raw`\bigcup v_3`, raw`W=\bigcap\{I\mid\varnothing\in I\}`].map((l) => rowText(l, { line: true }).replace(/\s+/g, ' ').trim()), ['@cupof v_3', 'W= @capof ⦃I∣∅∈I⦄'])
 check('点の行に印は付かない', withLineMark(undefined, '', '(0,1)'), undefined)
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)

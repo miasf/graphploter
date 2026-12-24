@@ -79,6 +79,7 @@ pub mod proxy;
 pub mod special;
 pub mod system;
 mod set_image;
+mod set_limit;
 mod set_power;
 pub mod timing;
 pub mod topology;

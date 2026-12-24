@@ -1451,7 +1451,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   矢印を略した `\lim_n a_n`・`\lim_{n}`（下が文字 1 つだけ）は $n \to \infty$。
   上極限・下極限 `\limsup_{n\to\infty}(-1)^n\left(1+\frac1n\right)`・`\liminf`（`\overline{\lim}`・`\underline{\lim}`・`\varlimsup` も。下付きは `\lim` と同じ）は、
   数列なら末尾の上限 $s_N = \max_{N \le k \le 4N} a_k$ を $N = 2^j$ で並べて今の極限と同じ外挿で（外挿が決まらなければ $k \le 16384$ までの上限）、
-  関数なら近づく先の穴あきの近傍の上限を狭めて求める（下極限は下限。文書 21 の RD14）。集合の列の上極限 $\limsup A_n$ はまだ使えない。
+  関数なら近づく先の穴あきの近傍の上限を狭めて求める（下極限は下限。文書 21 の RD14）。集合の列でも同じ書き方で、極限 `\lim_{n\to\infty}A_n` は上極限と下極限が等しいときだけ決まる（$[0,1-\frac1n]$ の極限は $[0,1)$。等しくなければ「極限はありません」）。`A_\infty` は、自分で定義していなければその略記（`core/src/set_limit.rs`）。
   片側の値の略記 `f(a+0)`・`f(a-0)`・`f(a+)`・`f(a-)`・`f(a^{+})`・`f(a^{-})`・`f(+0)` は、`\lim_{t\to a+0}f(t)` などと同じ（文書 21 の RD7。
   関数の名前が文字 1 つで、括弧の中の終わりがこの形のときだけ。`f(a+1)`・`f(a+0,b)` は今までどおり）。
   向きを省いた有限点では左右の結果を比べる。`x\to\infty`・`x\to-\infty` も使える。
@@ -2267,6 +2267,10 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     $2^n$ 個が画素より詰まるときは、要素の個数ごとの帯（長さが通り数）で描き、拡大すると 1 つずつ分かれる。区間などの無限の集合も要素にできる。集合でない要素（数・点）は ○
   - 真偽: `\{0\}\in\mathcal{P}(A)`・`\emptyset\in F`・`F\subseteq\mathcal{P}(A)`・`\mathcal{P}(A)\cap\mathcal{P}(B)=\mathcal{P}(A\cap B)`。偽なら、入らない要素も出る。
     `\mathcal{P}(\mathbb{R})` のような無限の集合の冪集合は、図にはできないが、`\mathbb{Z}\in\mathcal{P}(\mathbb{R})` などの真偽は出る
+  - **フォン・ノイマンの自然数**（文書 34 の NS5。`core/src/views/set_of_sets/numerals.rs`）: `v_0=\varnothing`・`v_{n+1}=v_n\cup\{v_n\}`（自作の `s(A)=A\cup\{A\}` を通した `v_{n+1}=s(v_n)` も）の 2 行で、`v_3`・`v_k` が集合の集合になる。
+    `v_2\in v_3`・`\left|v_4\right|=4`・`\forall x\in v_4,x\subseteq v_4` と、終わりの無い `\forall m,n\in\mathbb{N}_0,(m<n\iff v_m\in v_n)` の真偽が出る。
+    全部の集合は `\{v_n\mid n\in\mathbb{N}_0\}`・`\bigcup_{n=0}^{\infty}v_n`・`\bigcap\{I\mid\varnothing\in I\land\forall x\in I,s(x)\in I\}` のどれでもよい。累積階層 `V_{n+1}=\mathcal{P}(V_n)` も同じ書き方
+  - 集合の集まりの和・共通部分 `\bigcup F`・`\bigcap F`（下付きの無い形）
   - 個数 `\left|\mathcal{P}(A)\right|`・`\left|F\right|`・`\#\mathcal{P}(A)` は、式の中のどこでも数として使える
   - 条件に使えるのは、∈・⊆・=（≠・∉ なども）、$\left|X\right|$ と数の大小、∧・∨・¬・⇒・⇔、`\forall a\in X`・`\exists a\in X`。調べる部分集合が多いときは、時間で区切って続きを足す
   - 波括弧を並べた `\{\{1,2\},\{3\}\}` と、行の頭の `\{0\}\in F` は、新しく打った行だけが集合（前に保存した行は、今までどおり小数部分とベクトルの読み）

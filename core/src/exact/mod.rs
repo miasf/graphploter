@@ -266,6 +266,8 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
     let source = opened.as_deref().unwrap_or(source);
     let powers = crate::set_power::row(source, params);
     let source = powers.as_deref().unwrap_or(source);
+    let limits = crate::set_limit::row(source, params);
+    let source = limits.as_deref().unwrap_or(source);
     if let Some(rep) = sequential::report(source, params, work_limit) {
         return rep;
     }

@@ -1058,7 +1058,7 @@ class Converter {
   /** 直前に出力したものが「値の終わり」か（| が開きか閉じかの判定に使う） */
   private afterValue(): boolean {
     const t = this.out.trimEnd()
-    return /[\w)!.]$/.test(t) || (bracesAreSets && t.endsWith('⦄')) || t.endsWith('{Delta}')
+    return /[\w)!.]$/.test(t) || (bracesAreSets && t.endsWith('⦄')) || t.endsWith('{Delta}') || t.endsWith('_infty}')
   }
 
   /**
@@ -2981,6 +2981,11 @@ class Converter {
         }
         const big = name.startsWith('big')
         const sym = name === 'sum' ? 'Σ' : name === 'prod' ? 'Π' : name === 'bigcup' ? '⋃' : name === 'bigcap' ? '⋂' : name === 'bigvee' ? '⋁' : '⋀'
+        // 下付きの無い \bigcup F・\bigcap\{I\mid …\} は、集合の集まりの要素の全部の和・共通部分（文書 34 の NS5）
+        if (big && lo === null && hi === null && (name === 'bigcup' || name === 'bigcap')) {
+          this.out += name === 'bigcup' ? ' @cupof ' : ' @capof '
+          return
+        }
         // 添字は 1 つか、カンマで並べた複数（\sum_{x,y,z=0}^{n} は x・y・z それぞれ 0〜n の 3 重の和）
         const m = lo?.match(/^\s*([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\s*=(.+)$/)
         const idx = m ? m[1].split(',').map((v) => v.trim()) : []
@@ -3517,6 +3522,14 @@ class Converter {
     if (index && range) {
       this.out = this.out.trimEnd().slice(0, -1).trimEnd().slice(0, -index[1].length)
       this.out += `(${index[1]}∈ℤ)∧(${range[0]}<=${index[1]}<=${range[1]})`
+      this.i = after
+      return true
+    }
+    // 終わりが文字の式の並びだけの集合 A_n=\{1,2,\dots,n\} は、整数の範囲の集合
+    const letters = integerRange(items, isDots)
+    if (letters) {
+      const j = ['j', 'k', 'm', 'l', 'q'].find((c) => !this.toks.includes(c)) ?? 'j'
+      this.out += `⦃${j}∣(${j}∈ℤ)∧(${letters[0]}<=${j}<=${letters[1]})⦄`
       this.i = after
       return true
     }

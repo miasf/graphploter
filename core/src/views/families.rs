@@ -143,6 +143,10 @@ fn set_text(right: &str) -> bool {
     if "⦃∅∁∂ℝℤℕℚℂ".contains(first) || command || marked || half(right) {
         return true;
     }
+    // 直積 [0,1/n]×[0,1]（(1,n)×(2,3) はベクトルの外積）
+    if crate::expand::product_of_sets(right, &[], &|_| false).is_some() {
+        return true;
+    }
     let mut depth = 0i32;
     right.chars().any(|c| {
         depth += i32::from("([⦃⟦".contains(c)) - i32::from(")]⦄⟧".contains(c));
@@ -259,6 +263,11 @@ pub(super) fn any_recursion() -> bool {
 /// 名前の漸化式
 pub(super) fn recursion(name: &str) -> Option<Rc<Recursion>> {
     with_claims(|c| c.iter().filter_map(held).find(|f| f.name == name && f.step.is_some()).and_then(|f| f.step.clone()))
+}
+
+/// 段を重ねて作る列が、初めの 2 段の包含だけで縮む・広がると決まるなら、初めの段の番号（極限 `set_limit.rs` から）
+pub(crate) fn monotone_steps(name: &str) -> Option<i64> {
+    recursion(name)?.steady_from()
 }
 
 /// 名前と文字の付け方から、族の定義
@@ -730,12 +739,22 @@ fn definition(row: &Row, f: &Family) -> Result<Shaped, String> {
     let example = f.shown(&vec!["2".to_string(); f.letters.len()]);
     s.note(format!("{letters} に数を入れた {example} が、1 つの集合です（ほかの行で使えます）"));
     s.actions.extend(button(row, f));
+    s.actions.extend(limit_button(f));
     Ok(Shaped::Scene(s))
 }
 
-/// 番号つきの集合の定義の行の、スライダーを足すボタン（`table.rs` の説明の行に付ける）
-pub(super) fn slider_button(row: &Row) -> Option<Action> {
-    button(row, &of(row.source)?)
+/// 番号つきの集合の定義の行の、スライダーを足すボタンと、極限の行を足すボタン（`table.rs` の説明の行に付ける）
+pub(super) fn buttons(row: &Row) -> Vec<Action> {
+    of(row.source).map_or(Vec::new(), |f| button(row, &f).into_iter().chain(limit_button(&f)).collect())
+}
+
+/// $\lim_{n\to\infty}A_n$ の行を足すボタン（番号の文字 i〜n の、1 文字の添字だけ）
+fn limit_button(f: &Family) -> Option<Action> {
+    let [n] = f.letters.as_slice() else { return None };
+    if f.style != Style::Sub || !matches!(n.as_str(), "i" | "j" | "k" | "l" | "m" | "n") {
+        return None;
+    }
+    Some(Action { label: format!("{n} → ∞ の極限を描く"), what: Act::AddRows(vec![format!("\\lim_{{{n}\\to\\infty}}{}_{{{n}}}", latex_name(&f.name))]) })
 }
 
 fn button(row: &Row, f: &Family) -> Option<Action> {

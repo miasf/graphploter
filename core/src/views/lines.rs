@@ -1178,7 +1178,7 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
         return None;
     }
     let name = crate::expand::set_def_name(left);
-    if name.is_empty() || !name.chars().all(char::is_alphanumeric) || !crate::expand::definable(&name) || known.params.contains_key(&name) || outside(right, &RELATIONS) {
+    if !crate::expand::set_name_form(&name) || !crate::expand::definable(&name) || known.params.contains_key(&name) || outside(right, &RELATIONS) {
         return None;
     }
     let mut c = Claim::new(LABEL, line, &[&name]);

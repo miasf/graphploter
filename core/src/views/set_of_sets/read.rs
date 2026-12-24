@@ -20,6 +20,12 @@ enum Node {
     /// 文字の入った、ふつうの集合 [0, n]
     Plain(SetE),
     Builder { binds: Vec<Bind>, cond: Box<Cond>, head: Box<Elem> },
+    /// 段 v_(k)（番号の式）
+    Stage(Rc<super::numerals::Tower>, Expr),
+    /// 自作の定義 s(A)=A∪⦃A⦄ に集合を渡したもの
+    Call { params: Vec<String>, args: Vec<Elem>, body: Box<Node> },
+    /// 集合の集合の、要素の全部の和・共通部分
+    Big(char, Box<Node>),
 }
 
 /// 要素の式
@@ -72,6 +78,30 @@ pub(super) fn set(text: &str) -> Result<Set, String> {
     node(text, &[], 0)?.value(&mut Vec::new())
 }
 
+/// 段の右辺を、前の段と番号を値にして計算する
+pub(super) fn stage(right: &str, last: (&str, Set), index: (&str, i64)) -> Result<Set, String> {
+    // 前の段 v_(…) を、束縛した文字 1 つに替える
+    let own = "laststage".to_string();
+    let mut text = String::new();
+    let mut rest = right;
+    while let Some(k) = rest.find(&format!("{}_(", last.0)).or_else(|| rest.find(&format!("{{{}}}_(", last.0))) {
+        let open = k + rest[k..].find('(').unwrap_or(0);
+        let end = matching(&rest[open..]).ok_or("段の番号の括弧が閉じていません")?;
+        text.push_str(&rest[..k]);
+        text.push_str(&format!("{{{own}}}"));
+        rest = &rest[open + end + 1..];
+    }
+    text.push_str(rest);
+    let scope = [own.clone(), index.0.to_string()];
+    let number = Item::Point(vec![Num::of(index.1 as f64)]);
+    super::with_letters(&scope[..1], || node(&text, &scope, 0))?.value(&mut vec![(own, Item::Set(last.1)), (index.0.to_string(), number)])
+}
+
+/// 文の真偽（∀・∃・かつ・またはの入った、集合の集合の文）
+pub(super) fn truth(text: &str) -> Result<bool, String> {
+    condition(text, &[], 0)?.holds(&mut Vec::new())
+}
+
 fn quoted(text: &str) -> String {
     text.replace("{cal_P}", "𝒫").replace('⦃', "{").replace('⦄', "}").trim().to_string()
 }
@@ -91,7 +121,7 @@ fn mentions(text: &str, scope: &[String]) -> bool {
 }
 
 /// 文の中の名前（字句に分ける。分けられなければ全部の文字）
-fn words(text: &str) -> impl Iterator<Item = String> {
+pub(super) fn words(text: &str) -> impl Iterator<Item = String> {
     let toks: Vec<String> = match crate::parser::tokenize(text) {
         Ok(t) => t.into_iter().filter_map(|t| if let crate::parser::Tok::Var(v) = t.tok { Some(v) } else { None }).collect(),
         Err(_) => text.chars().filter(|c| c.is_alphabetic()).map(String::from).collect(),
@@ -110,6 +140,9 @@ fn node(text: &str, scope: &[String], depth: usize) -> Result<Node, String> {
     if !free && !is_family(t) {
         return ordinary(t).map(Node::Const);
     }
+    if let Some(s) = super::numerals::all(t) {
+        return Ok(Node::Const(s));
+    }
     // 演算（∪・∖・△ は左から、∩ はそれより強い）
     for signs in [&['∪', '∖', '△'][..], &['∩'][..]] {
         if let Some((k, c)) = outside(t, |c| signs.contains(&c)).last() {
@@ -124,6 +157,22 @@ fn node(text: &str, scope: &[String], depth: usize) -> Result<Node, String> {
         if scope.contains(&name) {
             return Ok(Node::Var(name));
         }
+    }
+    if let Some((tower, index)) = super::numerals::stage(t) {
+        let e = crate::parser::parse_with(index, &crate::expand::names()).map_err(|e| format!("番号「{index}」を読めません: {e}"))?;
+        crate::views::note_sliders(index, &crate::expand::sliders());
+        return fold(Node::Stage(tower, e), free);
+    }
+    if let Some((params, args, body)) = super::call(t) {
+        crate::expand::note_used(&name_of(&t[..t.find('(').unwrap_or(0)]).unwrap_or_default());
+        let args = args.iter().map(|a| elem(a, scope, depth + 1)).collect::<Result<_, _>>()?;
+        let body = super::with_letters(&params, || node(&body, &params, depth + 1))?;
+        return fold(Node::Call { params, args, body: Box::new(body) }, free);
+    }
+    if let Some((sign, inner)) = super::big(t) {
+        return fold(Node::Big(sign, Box::new(node(inner, scope, depth + 1)?)), free);
+    }
+    if let Some(name) = name_of(t) {
         if is_family_name(&name) {
             let defs = crate::expand::current_defs();
             let claim = defs.views.get(&name).filter(|c| c.label == LABEL).ok_or_else(|| format!("集合 {name} は定義されていません"))?;
@@ -210,7 +259,7 @@ fn elem(text: &str, scope: &[String], depth: usize) -> Result<Elem, String> {
         Ok(SetE::Numbers(_)) => true,
         _ => false,
     };
-    if is_family(t) || t == "∅" || braced(t).is_some() || interval(t) || named() || !outside(t, |c| OPERATIONS.contains(&c)).is_empty() || super::super::families::alone(t).is_some() {
+    if is_family(t) || super::numerals::stage(t).is_some() || t == "∅" || braced(t).is_some() || interval(t) || named() || !outside(t, |c| OPERATIONS.contains(&c)).is_empty() || super::super::families::alone(t).is_some() {
         return Ok(match node(t, scope, depth)? {
             Node::Const(s) => Elem::Const(Item::Set(s)),
             n => Elem::Set(Box::new(n)),
@@ -439,6 +488,37 @@ impl Node {
             Node::List(v) => Set::of(v.iter().map(|e| e.value(env)).collect::<Result<_, _>>()?),
             Node::Plain(s) => super::plain(&filled(s, env))?,
             Node::Builder { binds, cond, head } => gather(binds, cond, head, env)?,
+            Node::Stage(tower, index) => match Elem::Expr(index.clone()).value(env)? {
+                Item::Point(p) if p.len() == 1 && p[0].v.fract() == 0.0 && p[0].v.abs() < 1e9 => tower.level(p[0].v as i64)?,
+                i => return Err(format!("{} の番号は整数です（{} になっています）", tower.name, i.text())),
+            },
+            Node::Call { params, args, body } => {
+                let values = args.iter().map(|a| a.value(env)).collect::<Result<Vec<_>, _>>()?;
+                body.value(&mut params.iter().cloned().zip(values).collect())?
+            }
+            Node::Big(sign, inner) => {
+                let all = inner.value(env)?;
+                // ⋃ω = ω（どの n も {0, …, n−1}）
+                if let Set::Numerals(w) = &all {
+                    let least = (0..).find(|n| !w.contains(n)).unwrap_or(0);
+                    return Ok(if *sign == '∪' { Set::Numerals(Rc::default()) } else { Set::of(super::numerals::first(least as usize, &[])) });
+                }
+                let all = all.listed()?;
+                let items = all.items().ok_or("⋃・⋂ の中の集合が無限個あるので、計算できません")?;
+                let mut out: Option<Set> = None;
+                for i in items {
+                    let Item::Set(s) = i else { return Err(format!("{} は集合でないので、⋃・⋂ に入れられません", i.text())) };
+                    out = Some(match out {
+                        Some(o) => o.combine(*sign, s)?,
+                        None => s.clone(),
+                    });
+                }
+                match out {
+                    Some(o) => o,
+                    None if *sign == '∪' => Set::empty(),
+                    None => return Err("空の集まりの ⋂ は、全体を決めないと決まりません".into()),
+                }
+            }
         })
     }
 }

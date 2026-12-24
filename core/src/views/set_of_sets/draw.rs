@@ -87,6 +87,11 @@ pub(super) fn scene(row: &Row, set: &Set) -> Result<Scene, String> {
         }
         // 演算の答えが、数の集合になった
         Set::Region(_) => {}
+        Set::Numerals(without) => {
+            let place = Place::new(row, &mut s);
+            family(&place, &mut s, &super::numerals::first(6, without));
+            s.note("描いたのは、はじめの 6 つまで。上の段ほど大きい数で、下の段の全部を要素に持ちます");
+        }
     }
     Ok(s)
 }
@@ -99,6 +104,7 @@ fn explain(s: &mut Scene) {
 
 fn kind(set: &Set, partial: bool) -> String {
     match set {
+        Set::Numerals(_) => format!("フォン・ノイマンの自然数の集合（{}）", set.text()),
         Set::Power(base) => match small(base).items() {
             Some(b) => {
                 let n = b.len();

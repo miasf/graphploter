@@ -629,7 +629,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         // 文書 21 の RD14（D19〜D23）: ダランベール演算子 `@dalembert u`（\Box u。直後の項に掛かる）
         "dalembert" => OpKind::Prefix,
         // 上極限・下極限 `@limsup(n, ∞) a_n`（\lim と同じ引数）、添字で重ねた直和・クロネッカー積 `@bigoplus(i, 1, k) A_i`
-        "limsup" | "liminf" | "bigoplus" | "bigotimes" => OpKind::Binder,
+        // 集合の列の極限 `@limset(n, ∞) A_n`（`@lim` から set_limit.rs が書き直す）
+        "limsup" | "liminf" | "limset" | "bigoplus" | "bigotimes" => OpKind::Binder,
         // 多項式の全次数 `@deg(p)`・`@deg p`（括弧が無ければ直後の 1 つ）
         "deg" => OpKind::Func,
         // 外冪 ⋀^k（\bigwedge^k。抽象のベクトル空間の記号で、展開で「計算できません」の誤り）

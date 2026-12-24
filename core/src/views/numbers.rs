@@ -184,7 +184,7 @@ fn half_line(s: &SetE) -> Option<(End, End)> {
 fn definition(text: &str) -> Option<(String, &str)> {
     let (left, right) = text.split_once('=')?;
     let name = crate::expand::set_def_name(left);
-    (quick(right) && !quick(left) && crate::expand::definable(&name) && name.chars().all(char::is_alphanumeric)).then(|| (name, right.trim()))
+    (quick(right) && !quick(left) && crate::expand::definable(&name) && crate::expand::set_name_form(&name)).then(|| (name, right.trim()))
 }
 
 /// 積・略記の定義の行と、伸ばした集合の定義 `A=2ℤ` を引き受ける

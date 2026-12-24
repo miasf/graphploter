@@ -1393,7 +1393,7 @@ pub fn lattice_row(row: &Row) -> Result<Shaped, String> {
             level_set(&set, 1).and_then(|f| Level::new(row, &f))?;
             let mut s = Scene::new("番号つきの集合");
             s.note(format!("ほかの行に table({}, 段の数) と書くと、番号ごとの段に積んで描きます", set.name));
-            s.actions.extend(super::families::slider_button(row));
+            s.actions.extend(super::families::buttons(row));
             return Ok(Shaped::Scene(s));
         }
     }

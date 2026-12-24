@@ -155,6 +155,31 @@ impl Recursion {
         &self.right
     }
 
+    /// 初めの段が 1 つで、右辺が前の 1 段だけから、番号によらず、包含の向きを保って決まるなら、初めの段の番号
+    /// （$C_1\subseteq C_0$ なら、どの段も前の段に含まれる。$\setminus$・補集合・条件の中では保たれない）
+    pub(super) fn steady_from(&self) -> Option<i64> {
+        if self.right.contains(['∖', '△', '∁', 'ᶜ', '⦃', '∉', '¬', '⇒', '⇔', '@', '#']) {
+            return None;
+        }
+        let toks = tokens(&self.right)?;
+        let mut at = Vec::new();
+        for k in 0..toks.len() {
+            if toks[k].tok == Tok::Var(self.name.clone()) {
+                let (_, s, _) = index(&toks, k + 2)?;
+                (s == self.shift - 1).then_some(())?;
+                at.push(k + 3);
+            }
+        }
+        // 番号の文字は、段の名前の添字にだけ
+        if (0..toks.len()).any(|k| is_letter(&toks[k].tok, &self.letter) && !at.contains(&k)) {
+            return None;
+        }
+        let defs = crate::expand::current_defs();
+        let lines = defs.views.lines();
+        let first = starts(&self.name, &lines);
+        (first.len() == 1).then(|| first.keys().next().copied()).flatten()
+    }
+
     /// 説明に出す名前 $C_3$
     fn shown(&self, k: i64) -> String {
         let name = crate::expand::pretty_name(&self.name);
@@ -835,7 +860,7 @@ fn definition(r: &Recursion, lines: &[&str]) -> Result<Shaped, String> {
 }
 
 /// 名前の LaTeX（`C`・`C_0`・`{alpha}`）
-fn latex(name: &str) -> String {
+pub(super) fn latex(name: &str) -> String {
     let (base, rest) = name.split_once('_').map_or((name, String::new()), |(b, r)| (b, format!("_{r}")));
     let base = base.trim_matches(['{', '}']);
     if base.chars().count() > 1 { format!("\\{base}{rest}") } else { format!("{base}{rest}") }

@@ -394,7 +394,7 @@ pub(crate) fn named_set(name: &str) -> Option<SetE> {
 
 /// 文が、今まで行として読めなかった集合（逆像・上極限・下極限）を使っているか
 fn new_set(text: &str) -> bool {
-    text.contains("@limsup(") || text.contains("@liminf(") || text.contains("^(-1)(") || text.contains("^(-1)[") || text.contains("{hull}")
+    text.contains("@limsup(") || text.contains("@liminf(") || text.contains("@limset(") || text.contains("^(-1)(") || text.contains("^(-1)[") || text.contains("{hull}")
 }
 
 /// 上極限・下極限の入る文が、数の式か: 前後に集合の記号の無い式の中にあるか、中身が関数・数で始まる
@@ -484,7 +484,7 @@ fn set_line<'l>(line: &'l str, known: &Known) -> Option<(String, &'l str)> {
     }
     let name = crate::expand::set_def_name(left);
     let fresh = |n: &str| crate::expand::definable(n) && !known.params.contains_key(n);
-    if name.is_empty() || !name.chars().all(char::is_alphanumeric) || !fresh(&name) {
+    if !crate::expand::set_name_form(&name) || !fresh(&name) {
         return None;
     }
     // 関係・有限の写像 f の逆像 f^(-1)[{1}] は、今までの道が読む。ここは、関数 f(x) = … の逆像だけ

@@ -461,6 +461,11 @@ pub fn callable(name: &str) -> bool {
     definable(name) || matches!(name, "u" | "v" | "w")
 }
 
+/// 集合の名前の形か: 英数字の `A`・`C1` と、書体や言葉の添字の付いた `cal_C`（𝒞）・`A_infty`（A_∞）・`C_A`
+pub(crate) fn set_name_form(name: &str) -> bool {
+    name.starts_with(char::is_alphabetic) && !name.ends_with('_') && name.chars().all(|c| c.is_alphanumeric() || c == '_')
+}
+
 /// 直積の成分が全部集合か（名前は `is_set` で見る）
 fn factors_are_sets(s: &crate::parser::SetE, is_set: &dyn Fn(&str) -> bool) -> bool {
     match s {
@@ -497,6 +502,9 @@ impl Defs {
         // 名前の集合の冪 A^2 は、直積 A×A に書き直してから読む
         let powers = crate::set_power::definitions(&lines, params);
         let lines: Vec<&str> = powers.as_ref().map_or(lines, |v| v.iter().map(String::as_str).collect());
+        // 集合の列の極限 lim A_n・A_∞
+        let limits = crate::set_limit::definitions(&lines, params);
+        let lines: Vec<&str> = limits.as_ref().map_or(lines, |v| v.iter().map(String::as_str).collect());
         // 分野ごとの見方の機能が引き受ける行（X ∼ N(0,1)・u_t = u_xx など）は、数・関数の定義から外す（文書 25 の 2.1。表は views::CLAIMS）
         let views = crate::views::claims(&lines, params);
         // 集合の計算 A+B・dom f・距離 d(p,A) は、集合の名前 1 つに包んでから読む（文書 26 の SN18）
@@ -625,7 +633,7 @@ impl Defs {
             for line in &lines {
                 let Some((name, rhs)) = line.split_once('=') else { continue };
                 let name = &set_def_name(name);
-                let simple = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric());
+                let simple = set_name_form(name);
                 if !simple || !definable(name) || params.contains_key(name) || names.iter().any(|n| n == name) {
                     continue;
                 }
@@ -665,7 +673,7 @@ impl Defs {
             for line in &lines {
                 let Some((name, rhs)) = line.split_once('=') else { continue };
                 let name = &set_def_name(name);
-                let simple = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric());
+                let simple = set_name_form(name);
                 if !simple || map.contains_key(name.as_str()) || !definable(name) || params.contains_key(name) || names.iter().any(|n| n == name) {
                     continue;
                 }
@@ -697,7 +705,7 @@ impl Defs {
             for line in &lines {
                 let Some((name, rhs)) = line.split_once('=') else { continue };
                 let name = &set_def_name(name);
-                let simple = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric());
+                let simple = set_name_form(name);
                 let value = values.iter().any(|v| v.1 == *name);
                 if !simple || map.contains_key(name.as_str()) || !definable(name) || params.contains_key(name) || (names.iter().any(|n| n == name) && !value) {
                     continue;
@@ -725,7 +733,7 @@ impl Defs {
             for line in &lines {
                 let Some((name, rhs)) = line.split_once('=').filter(|(_, r)| r.contains('×')) else { continue };
                 let name = &set_def_name(name);
-                let simple = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric());
+                let simple = set_name_form(name);
                 let value = values.iter().any(|v| v.1 == *name);
                 if !simple || map.contains_key(name.as_str()) || !definable(name) || params.contains_key(name) || (names.iter().any(|n| n == name) && !value) {
                     continue;
@@ -2492,6 +2500,9 @@ pub fn def_line_label() -> Option<String> {
             let name = name.trim_end_matches("()").trim_end_matches('_').to_string();
             // zeta の定義 → ζ の定義（数字の付かないギリシャ文字だけ）
             let name = if name.contains('_') || name.ends_with(|c: char| c.is_ascii_digit()) { name } else { crate::views::choice::greek(&name) };
+            // 筆記体の cal_C は C、C_infty は C_∞
+            let written = ["cal_", "scr_", "frak_"].iter().any(|p| name.starts_with(p)) || name.ends_with("_infty");
+            let name = if written { pretty_name(&name) } else { name };
             match drawn {
                 Some(l) => format!("{name} の定義（{l}）"),
                 None => format!("{name} の定義"),
