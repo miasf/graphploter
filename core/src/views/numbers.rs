@@ -19,6 +19,7 @@ use crate::scene::{Layer, Role, Scene, BREAK, P3};
 
 pub(crate) mod grow;
 pub(super) mod scaled;
+mod strips;
 pub(crate) use scaled::relations;
 
 const NAMES: [&str; 3] = ["x", "y", "z"];
@@ -189,7 +190,12 @@ fn definition(text: &str) -> Option<(String, &str)> {
 
 /// 積・略記の定義の行と、伸ばした集合の定義 `A=2ℤ` を引き受ける
 pub fn claim(line: &str, known: &Known) -> Option<Claim> {
-    product_claim(line, known).or_else(|| scaled::claim(line, known))
+    product_claim(line, known).or_else(|| strips::claim(line, known)).or_else(|| scaled::claim(line, known))
+}
+
+/// 複素数の集合 ℝ+iℝ の和か
+pub(super) fn is_strip(text: &str) -> bool {
+    strips::opened(text).is_some()
 }
 
 /// 積・略記の定義の行を引き受ける（ℝ・ℤ・ℚ だけの定義は、今までの道がそのまま読む）
@@ -213,6 +219,10 @@ fn product_claim(line: &str, known: &Known) -> Option<Claim> {
 pub fn row(row: &Row) -> Result<Shaped, String> {
     let marked = row.settings.on("line", false);
     let mut by_name = false;
+    // ℝ+iℝ は、複素数の式の集合（文書 34 の NS4）
+    if let s @ Shaped::Rewrite(_) = strips::row(row) {
+        return Ok(s);
+    }
     let (name, set, marked) = if let Some(set) = read(row.source) {
         (None, set, marked)
     } else if let Some((name, right)) = definition(row.source) {

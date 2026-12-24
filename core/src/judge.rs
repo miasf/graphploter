@@ -53,7 +53,8 @@ pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot
     // ほかの道で試したときの注（積分の近似など）は、この道の答えには付けない
     let before = crate::expand::notes();
     crate::expand::clear_notes();
-    let out = statement(source, params, stated);
+    // 複素数を動く ∀z・∃z は、実部と虚部の文に直してから（文書 34 の NS4）
+    let out = crate::views::complex_sets::statement::row(source, params).or_else(|| statement(source, params, stated));
     if out.is_none() {
         crate::expand::clear_notes();
         before.iter().for_each(|n| crate::expand::add_note(n));
@@ -136,7 +137,7 @@ fn extreme(op: &str, set: &SetE, value: &Expr) -> Formula {
 }
 
 /// 文の答えを、行の説明に
-fn report(answer: Answer, used: &[String], params: &Params) -> Option<Result<Plot, String>> {
+pub(crate) fn report(answer: Answer, used: &[String], params: &Params) -> Option<Result<Plot, String>> {
     let mut when: Vec<String> = used.iter().filter_map(|n| params.get(n).map(|v| format!("{} = {}", crate::expand::screen_name(n), v.re))).collect();
     when.dedup();
     let when = if when.is_empty() { String::new() } else { format!("（{} のとき）", when.join("、")) };
@@ -155,7 +156,7 @@ fn report(answer: Answer, used: &[String], params: &Params) -> Option<Result<Plo
 }
 
 /// 座標の入らない定義の名前（行列 A・ベクトル b）か。決まった値として、式の中で開く（文書 33 の TI11）
-fn settled(name: &str, params: &Params) -> bool {
+pub(crate) fn settled(name: &str, params: &Params) -> bool {
     crate::expand::is_defined(name)
         && crate::expand::expand(&crate::parser::Expr::Var(name.into()), params).is_ok_and(|e| {
             let mut vars = Vec::new();
@@ -165,7 +166,7 @@ fn settled(name: &str, params: &Params) -> bool {
 }
 
 /// 論理の記号だけをたどって、∀・∃ があるか
-fn quantified(f: &Formula) -> bool {
+pub(crate) fn quantified(f: &Formula) -> bool {
     match f {
         Formula::Quant { .. } => true,
         Formula::Not(a) => quantified(a),
@@ -556,7 +557,7 @@ fn value_of(f: &Formula, truth: bool, params: &Params, work: i64) -> Option<(Str
 }
 
 /// 値の文
-fn text(e: &Expr) -> String {
+pub(crate) fn text(e: &Expr) -> String {
     match e {
         Expr::Num(v) => format!("{v}"),
         Expr::Neg(a) => format!("−{}", text(a)),

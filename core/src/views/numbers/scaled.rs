@@ -49,7 +49,7 @@ fn closing(chars: &[char], open: usize) -> Option<usize> {
 }
 
 /// いちばん外の + と − で分けた項（符号つき）
-fn terms(text: &str) -> Option<Vec<(bool, String)>> {
+pub(super) fn terms(text: &str) -> Option<Vec<(bool, String)>> {
     let mut out: Vec<(bool, String)> = Vec::new();
     let (mut depth, mut now, mut minus) = (0i32, String::new(), false);
     for c in text.chars() {
@@ -319,7 +319,7 @@ fn builder(row: &Row, s: &Sum) -> Result<String, String> {
 }
 
 /// 集合の文を分ける字（いちばん外で）
-fn separates(c: char) -> bool {
+pub(super) fn separates(c: char) -> bool {
     "∈∉∋∩∪∖△ᶜ∁∧∨¬⇒⇐⇔,;:=≠<>≤≥∣⊂⊆⊊⊃⊇⊋⊄⊈×".contains(c)
 }
 

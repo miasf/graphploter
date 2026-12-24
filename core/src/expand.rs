@@ -641,7 +641,8 @@ impl Defs {
                     continue;
                 }
                 // 決めた後の A = ∅ は主張（文書 33 の TI11）。画面は、調べる行そのものも最後の定義として渡す
-                if rhs.trim() == "∅" && map.contains_key(name.as_str()) {
+                // A = ℂ も（文書 34 の NS4）
+                if matches!(rhs.trim(), "∅" | "ℂ") && map.contains_key(name.as_str()) {
                     continue;
                 }
                 if !rhs.chars().any(|c| crate::parser::LOGIC_CHARS.contains(c)) {

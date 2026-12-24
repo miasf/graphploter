@@ -223,7 +223,9 @@ fn equality_row(chars: &[char], params: &Params) -> bool {
             // 集合の列の極限・上極限・下極限の等しさ lim A_n = [0, 1]（数の列なら、下で集合と読めない）
             let limit = c == '@' && matches!(name.as_str(), "limsup" | "liminf" | "limset");
             signs |= limit;
-            if ",;:<>≤≥≈≒∈∉∋∣∧∨¬⇒⇐⇔∼@".contains(c) && !topology && !limit {
+            // 複素数の集合の ⋃・⋂（文書 34 の NS4）
+            let joined = c == '@' && matches!(name.as_str(), "bigcup" | "bigcap") && chars.contains(&'ℂ');
+            if ",;:<>≤≥≈≒∈∉∋∣∧∨¬⇒⇐⇔∼@".contains(c) && !topology && !limit && !joined {
                 return false;
             }
         }
@@ -252,6 +254,12 @@ fn equality_row(chars: &[char], params: &Params) -> bool {
     // `A = B` は、どちらも（ほかの行で）集合と決めてあれば等しさの主張。A が決まっていなければ今までのまま
     // 番号・点ごとの集合の 1 つどうし F_1 = F_2 も（文書 26 の SN16）
     let all_named = sides.iter().all(|t| matches!(parse_set(t.trim(), &names), Ok(SetE::Named(n)) if crate::expand::is_set_name(&n)) || crate::views::families::alone(t).is_some());
+    // ほかの行で ℂ でない集合と決めた名前の A = ℂ・ℂ = A は、主張（文書 34 の NS4）
+    let is_plane = |t: &str| t.trim() == "ℂ";
+    let other = |t: &str| matches!(parse_set(t.trim(), &names), Ok(SetE::Named(n)) if crate::expand::set_def_written(&n).is_some_and(|d| d != SetE::Numbers('ℂ')));
+    if sides.iter().any(|t| is_plane(t)) && sides.iter().all(|t| is_plane(t) || other(t)) {
+        return true;
+    }
     // 閉包・内部の等しさ conj(A) = A（文書 26 の SN22）
     let topological = sides.iter().enumerate().all(|(k, t)| match parse_set(t.trim(), &names) {
         Ok(SetE::Named(n)) => k >= from && crate::expand::is_set_name(&n),
@@ -328,8 +336,11 @@ fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, S
     let names = crate::expand::names();
     // 全部の集合を読み、先に定義の無い名前を探す（読めない集合の誤りより先に）
     let mut parsed: Vec<Vec<Result<SetE, String>>> = Vec::new();
+    // 複素数の集合は、平面の集合に直す前の、書いたままの形も（文書 34 の NS4）
+    let mut complex: Vec<Vec<Option<SetE>>> = Vec::new();
     for (sets, _) in &items {
         let mut row = Vec::new();
+        complex.push(sets.iter().map(|t| crate::views::complex_sets::written(|| parse_set(t.trim(), &names)).ok()).collect());
         for text in sets {
             let text = text.trim();
             // 上極限・下極限は、決まれば区間の和にして比べる
@@ -343,7 +354,7 @@ fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, S
         parsed.push(row);
     }
     let mut relations = Vec::new();
-    for ((sets, rels), row) in items.iter().zip(&parsed) {
+    for (((sets, rels), row), complex) in items.iter().zip(&parsed).zip(&complex) {
         if rels.is_empty() {
             return Err(format!("包含の行の項目「{}」に関係（⊆・⊂・=）がありません", sets[0].trim()));
         }
@@ -354,7 +365,7 @@ fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, S
                     if t.contains('…') { "… を含む包含の鎖は確かめられません（集合を全部書いてください）".to_string() } else { format!("集合「{t}」を読めません: {e}") }
                 })
             };
-            relations.push((c, side(k)?, side(k + 1)?));
+            relations.push((c, side(k)?, side(k + 1)?, complex[k].clone().zip(complex[k + 1].clone())));
         }
     }
     if relations.iter().any(|(c, ..)| *c == '⊂' || *c == '⊃') {
@@ -375,9 +386,9 @@ fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, S
         let part = if skipped { "。左の集合の一部は、表示範囲に点が見つからず調べていません" } else { "" };
         format!("（{base}{doubt}{part}）")
     };
-    for (k, (c, a, b)) in relations.iter().enumerate() {
+    for (k, (c, a, b, complex)) in relations.iter().enumerate() {
         let rel = SetRel::of(*c).unwrap();
-        let v = relation(rel, a, b, params)?;
+        let v = relation(rel, a, b, complex.as_ref(), params)?;
         if v.unsure.is_some() {
             unsure = unsure.or(v.unsure);
             continue;
@@ -407,12 +418,19 @@ fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, S
     Ok(Plot::Multi(Vec::new()))
 }
 
-/// 関係 1 つの真偽と、偽のときの説明
-fn relation(rel: SetRel, a: &SetE, b: &SetE, params: &Params) -> Result<Verdict, String> {
+/// 関係 1 つの真偽と、偽のときの説明。`complex` は、両辺の書いたままの形
+fn relation(rel: SetRel, a: &SetE, b: &SetE, complex: Option<&(SetE, SetE)>, params: &Params) -> Result<Verdict, String> {
     // 複素数の集合は、平面の集合どうしで比べる（文書 26 の SN19）
     let plane = crate::views::complex_sets::pair(a, b, params);
     let (a, b) = plane.as_ref().map_or((a, b), |(p, q)| (p, q));
     let sub = |x: &SetE, y: &SetE| -> Result<Check, String> {
+        // 複素数の集合は、まず実部と虚部の条件で正確に（文書 34 の NS4）。決まらなければ、平面の集合どうしの今までの道
+        if let (Some(_), Some((p, q))) = (&plane, complex) {
+            let (p, q) = if std::ptr::eq(x, a) { (p, q) } else { (q, p) };
+            if let Some((holds, at)) = crate::views::complex_sets::statement::subset(p, q, params) {
+                return Ok(Check::exact(holds, at));
+            }
+        }
         let c = subset(x, y, params)?;
         if c.empty {
             return Err("左の集合に表示範囲の格子の点が無く、包含を確かめられません".into());
@@ -471,7 +489,7 @@ fn relation(rel: SetRel, a: &SetE, b: &SetE, params: &Params) -> Result<Verdict,
             by(true, None, &both)
         }
         SetRel::NotEqual => {
-            let same = relation(SetRel::Equal, a, b, params)?;
+            let same = relation(SetRel::Equal, a, b, complex, params)?;
             // 見つからなかっただけの「等しい」からは、≠ が偽とは言えない
             let doubt = (same.holds && (same.unproven || same.how == How::Seen) && same.unsure.is_none()).then(|| "見えている範囲では、違う点が見つかりません".to_string());
             let why = if same.holds { Some("左と右が等しい集合です".to_string()) } else { None };

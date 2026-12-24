@@ -374,7 +374,8 @@ impl Names<'_> {
             }
         }
         // 今までの集合の書き方と、数の集合だけの 2ℤ+1・ℤ+√2ℤ・2(ℤ×ℤ)（views/numbers/scaled.rs）
-        if texts.iter().all(|t| t.contains(['ℤ', 'ℕ', 'ℚ'])) || crate::parser::parse_set(&text(c), &[]).is_ok() {
+        // ℝ+iℝ は複素数の式の集合（views/numbers/strips.rs）
+        if texts.iter().all(|t| t.contains(['ℤ', 'ℕ', 'ℚ'])) || crate::views::numbers::is_strip(&text(c)) || crate::parser::parse_set(&text(c), &[]).is_ok() {
             return None;
         }
         // 要素ごとの計算 A+1・2A（views/lines.rs）
