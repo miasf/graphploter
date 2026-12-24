@@ -37,7 +37,7 @@ fn reduced_forms() {
     let k = |rows: &[&str]| Sheet::new(rows).kind(rows.len() - 1);
     let m = "M=⟦sqrt(2),2;1,sqrt(2)⟧";
     assert_eq!(k(&[m, "{rref} (M)-⟦1,sqrt(2);0,0⟧=0"]), "成り立つ（真）");
-    assert_eq!(k(&[m, "R={rref} (M)", "R=⟦1,sqrt(2);0,0⟧"]), "成り立つ（真）");
+    assert_eq!(k(&[m, "R={rref} (M)", "2R=⟦2,2sqrt(2);0,0⟧"]), "成り立つ（真）");
     // わずかに違うものを、等しいと言わない
     no(&[m, "{rref} (M)-⟦1,1.41421356237;0,0⟧=0"]);
     let near = k(&["M=⟦sqrt(2),2;1,sqrt(2)+10^(-12)⟧", "{rref} (M)-⟦1,sqrt(2);0,0⟧=0"]);
