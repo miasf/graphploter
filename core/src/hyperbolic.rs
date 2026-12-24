@@ -495,6 +495,14 @@ pub fn expand_value(op: &str, args: &[Expr], constant: impl Fn(&Expr) -> Option<
     Ok(Expr::Call(Func::Guard, vec![e1(Func::Re, value), least]))
 }
 
+/// [`expand_value`] の双曲距離の式なら、2 点の余裕の小さいほう。距離に値があるのは、これが正の所の全部（根と対数と割り算の条件も、ここで成り立つ）
+pub(crate) fn distance_room(e: &Expr) -> Option<&Expr> {
+    let Expr::Call(Func::Guard, args) = e else { return None };
+    let [Expr::Call(Func::Re, value), least @ Expr::Call(Func::Min, _)] = args.as_slice() else { return None };
+    let [Expr::Bin(crate::parser::BinOp::Mul, two, log)] = value.as_slice() else { return None };
+    (matches!(**two, Expr::Num(v) if v == 2.0) && matches!(**log, Expr::Call(Func::Ln, _))).then_some(least)
+}
+
 /// 組 (x, y) の点を x + iy にする（値の関数の引数）
 pub fn complex_point(e: Expr) -> Expr {
     match e {

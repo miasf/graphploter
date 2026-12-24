@@ -1112,7 +1112,13 @@ impl Code {
     }
 
     fn chunk_real(&self, inputs: &[&[f64]], start: usize, len: usize, w: usize, regs: &mut [f64]) -> bool {
+        // 値のある範囲の外（[`Func::Guard`] が NaN にした点）が混ざっている命令。無ければ空のまま（[`guarded`]）
+        let mut cut: Vec<usize> = Vec::new();
         for (i, op) in self.ops.iter().enumerate() {
+            // 四則のほかの命令（最小など）が範囲の外の点を読むときは、今までどおり複素数で計算し直す
+            if !cut.is_empty() && !passes_nan(op) && reads(op, &cut) {
+                return false;
+            }
             let (done, rest) = regs.split_at_mut(i * w);
             let dst = &mut rest[..len];
             let arg = |a: usize| &done[a * w..a * w + len];
@@ -1298,10 +1304,45 @@ impl Code {
             // 和を 8 本に分けて足す（1 本だと、足し算が前の足し算の結果を待つ鎖になり、命令ごとにこの確かめが
             // 計算そのものより遅くなる。NaN が出るかどうかは足す順番によらない）
             if !all_finite(dst) {
-                return false;
+                if !guarded(op, done, dst, w, &cut) {
+                    return false;
+                }
+                cut.push(i);
             }
         }
         true
+    }
+}
+
+/// NaN を NaN のまま通す命令（四則と、範囲の外を NaN にする命令）か
+#[cold]
+fn passes_nan(op: &Op) -> bool {
+    matches!(op, Op::Neg(_) | Op::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div, ..) | Op::Call2(Func::Guard, ..))
+}
+
+/// 命令が `cut` のどれかの結果を読むか
+#[cold]
+fn reads(op: &Op, cut: &[usize]) -> bool {
+    match op {
+        Op::Const(_) | Op::Var(_) => false,
+        Op::Neg(a) | Op::Call1(_, a) => cut.contains(a),
+        Op::Bin(_, a, b) | Op::Call2(_, a, b) => cut.contains(a) || cut.contains(b),
+        Op::CallN(_, v) | Op::Limit(_, v) | Op::Sweep(_, v) | Op::Root(_, v) => v.iter().any(|a| cut.contains(a)),
+    }
+}
+
+/// 有限でない値が、どれも「値のある範囲の外」の点だけか: 範囲を付ける命令が外と決めた点と、そういう点から四則で来た NaN。
+/// 範囲の外の点は複素数で計算しても値が無いので、ほかの点まで複素数で計算し直さなくてよい（双曲円の行の時間の 7 割だった。文書 33）
+#[cold]
+#[inline(never)]
+fn guarded(op: &Op, done: &[f64], dst: &[f64], w: usize, cut: &[usize]) -> bool {
+    let lane = |a: usize, j: usize| done[a * w + j];
+    let known = |a: usize, j: usize| cut.contains(&a) && lane(a, j).is_nan();
+    match op {
+        Op::Call2(Func::Guard, v, m) => dst.iter().enumerate().all(|(j, d)| d.is_finite() || lane(*m, j) < 0.0 || known(*v, j)),
+        Op::Neg(a) => dst.iter().enumerate().all(|(j, d)| d.is_finite() || known(*a, j)),
+        Op::Bin(_, a, b) => passes_nan(op) && dst.iter().enumerate().all(|(j, d)| d.is_finite() || known(*a, j) || known(*b, j)),
+        _ => false,
     }
 }
 
