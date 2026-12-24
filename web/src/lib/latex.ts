@@ -9643,6 +9643,15 @@ function pmodItems(toks: Token[]): Token[] {
         start = k + 1
         break
       }
+      // 場合分け・行列の、前の行の終わりと、始まりの \begin{cases} の後
+      if (depth === 0 && (t === '\\\\' || t === '\\cr' || (t === '&' && toks[k + 1] !== '\\equiv'))) {
+        start = k + 1
+        break
+      }
+      if (depth === 0 && t === '\\begin') {
+        start = closingBrace(toks, k + 1) + 1
+        break
+      }
       if (depth === 0 && t === '\\equiv' && eq < 0) eq = k
     }
     let q = p + 1
@@ -9659,7 +9668,8 @@ function pmodItems(toks: Token[]): Token[] {
       end = q + 1
     }
     if (eq < 0 || n.length === 0) return toks
-    const a = toks.slice(start, eq)
+    // 桁をそろえる & は ≡ の前に書く
+    const a = toks.slice(start, eq).filter((t) => t !== '&')
     const b = toks.slice(eq + 1, p)
     toks = [...toks.slice(0, start), 'm', 'o', 'd', '(', '(', ...a, ')', '-', '(', ...b, ')', ',', ...n, ')', '=', '0', ...toks.slice(end)]
     p = toks.indexOf('\\pmod')

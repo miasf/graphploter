@@ -88,6 +88,7 @@ pub mod fourier;
 pub mod section;
 pub mod slice_area;
 pub mod surface;
+mod step_equations;
 pub mod lic;
 pub mod ftle;
 pub mod raster;

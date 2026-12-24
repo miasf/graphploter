@@ -6290,6 +6290,7 @@ fn system(chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> 
     if shape.is_none() {
         if let Some(reduced) = reduce_linear(&rels, params, space)? {
             let only_eq = reduced.len() == 1 && reduced[0].1 == Rel::Eq;
+    rels = crate::step_equations::open(rels, params)?;
             if reduced.is_empty() {
                 crate::expand::add_note("どの点も解（0 = 0）");
                 return Ok(Plot::Multi(Vec::new()));
@@ -6476,6 +6477,10 @@ fn reduce_linear(rels: &[(Expr, Rel, Expr)], params: &Params, space: &Space) -> 
         for (k, name) in coords.iter().enumerate() {
             if !e.uses_var(name) {
                 continue;
+        // ⌊x⌋・場合分けは、微分が定数でも 1 次式ではない
+        if crate::step_equations::calls_with_coordinates(&e) {
+            return Ok(None);
+        }
             }
             let Ok(d) = crate::diff::diff(&e, name) else { return Ok(None) };
             let Some(c) = value(&d) else { return Ok(None) };
