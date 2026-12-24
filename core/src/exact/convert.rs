@@ -229,6 +229,14 @@ impl<'a> Converter<'a> {
         r
     }
 
+    /// 決めていない文字 `free` を文字のまま（`whole` は整数、ほかは実数として）変換する（文書 41 の CG4 の、文字の等式）
+    pub(crate) fn with_letters(&mut self, free: &[String], whole: &[String], e: &Expr) -> Result<Term, Stop> {
+        for n in free {
+            self.assume.set(n, if whole.contains(n) { Props::INTEGER } else { Props::REAL });
+        }
+        self.term_with(free.iter().map(|n| (n.clone(), Term::Sym(n.clone()))).collect(), e)
+    }
+
     /// 多項式 `body`（文字 `var`）の、範囲 `args` の中の根がちょうど 1 つで、有理数なら、その値
     fn only_root(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<Term, Stop> {
         let no = |why: &str| Stop::NotFound(format!("条件で決まる値を、式で書けません（{why}）"));
@@ -451,6 +459,10 @@ impl<'a> Converter<'a> {
             None
         };
         let args = ready.as_deref().unwrap_or(args);
+        // とびとびの微積分・q 解析・分数階（文書 41 の CG4）
+        if let Some(form) = crate::discrete::exact_form(self.defs, self.params, op, args) {
+            return self.term(&form.map_err(Stop::NotFound)?);
+        }
         let form = crate::views::matrix_rows::exact_norm(op, args, self.params).or_else(|| crate::views::subspaces::values::exact_form(op, args, self.params)).or_else(|| crate::views::chain::values::exact_form(self.defs, self.params, op, args)).or_else(|| crate::views::darboux::exact_form(self.defs, self.params, op, args)).or_else(|| crate::views::measure::exact_form(op, args, self.params)).or_else(|| crate::views::random::exact_form(self.defs, self.params, op, args));
         match form {
             Some(Ok(e)) => self.term(&e),
@@ -1389,6 +1401,18 @@ fn finite_sum_or_prod(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, 
     // 端が文字の和・積（数列の極限の中の Σ_{k=1}^{n}・Π_{k=1}^{n} など）は閉じた形（文書 8 の DM1・文書 19 の EL12）
     let (lo_t, hi_t) = (c.term(lo)?, c.term(hi)?);
     if !lo_t.is_number() || !hi_t.is_number() {
+        // 差分の和 Σ (F(k+1) − F(k)) は、F(上端+1) − F(下端)（文書 41 の CG4）
+        if let (true, Expr::Bin(BinOp::Sub, next, here)) = (sum, body) {
+            let one = || Expr::Num(1.0);
+            let k = Expr::Bin(BinOp::Add, Box::new(Expr::Var(var.into())), Box::new(one()));
+            let symbolic = |c: &mut Converter, e: &Expr| c.under(var, Props::INTEGER, |c| c.symbol_body(var, e));
+            if symbolic(c, next)? == symbolic(c, &crate::discrete::put(here, var, &k))? {
+                let end = Expr::Bin(BinOp::Add, Box::new(hi.clone()), Box::new(one()));
+                let (up, low) = (c.term(&crate::discrete::put(here, var, &end))?, c.term(&crate::discrete::put(here, var, lo))?);
+                c.analytic = true;
+                return Ok(sub(up, low));
+            }
+        }
         let t = c.under(var, Props::INTEGER, |c| c.symbol_body(var, body))?;
         c.analytic = true;
         let budget = super::Budget::new(super::DEFAULT_WORK);

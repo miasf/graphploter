@@ -1,0 +1,232 @@
+//! 決めていない文字の入った等式 $\sum_{k=a}^{b-1}\Delta f(k)=f(b)-f(a)$・$n^{\underline3}=n(n-1)(n-2)$・$D_qx^3=(1+q+q^2)x^2$ の行。
+//!
+//! 今までは「変数 a は使えません」の誤りだった行だけを受け、どの値でも成り立つかを答える:
+//!
+//! 1. 左辺と右辺を**別々に**式の値にする（片方をもう片方に書き直さない）。差が式の計算だけで 0 になれば「どの値でも成り立つ」
+//! 2. そうでなければ、文字に数を入れて両辺を比べる。違う値が 1 つでもあれば、それを反例にして「偽」
+//! 3. どちらでもなければ「調べた何個では成り立つ（全部で成り立つかは決められません）」。数の近さだけで真とは言わない
+//!
+//! 番号の文字と、和・時間尺度の端の文字は整数として、小さい順に入れる（端は $a\le b$）。$q$ と階数は 0 と 1 の間の数、ほかは実数
+
+use super::shown;
+use crate::eval::{Params, Program};
+use crate::exact::term::{neg, Term};
+use crate::exact::zero_test::{self, Verdict};
+use crate::parser::{Expr, Rel};
+use crate::scene::Scene;
+use crate::views::{Row, Shaped};
+
+/// この機能の書き方の文（これが無い行は、読まずに返す）
+const SIGNS: [&str; 17] = [
+    "@findiff", "@backdiff", "@lap", "@grad", "@under", "@over", "@fracd", "@capd", "@fraci", "@qint", "@qnum", "@qbinom", "@tsint", "@class", "D_(", "D^(", "I^(",
+];
+/// Σ の端が文字の行も（定義のままの $\sum(f(k+1)-f(k))$ を、短い記号と同じに答える）
+const ALSO: [&str; 3] = ["@sum(", "({Delta})", "Ea"];
+
+const XYZT: [&str; 4] = ["x", "y", "z", "t"];
+
+/// 記号で 0 と示せるか
+fn vanishes(d: &Term, letters: &[String]) -> bool {
+    if d.is_zero() || crate::exact::commands::expand(d).is_zero() {
+        return true;
+    }
+    letters.iter().any(|v| zero_test::is_zero(d, v) == Verdict::Zero)
+}
+
+pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
+    let s = row.source;
+    if let Some(scene) = super::scale::scene(row) {
+        return scene.map(Shaped::Scene);
+    }
+    // [n]_q だけの行: 同値類の行でなく q 数（q という名前の関係を決めていれば、今までどおり）
+    if let Some(rest) = s.strip_prefix("@class(") {
+        if rest.contains(",q)") && !s.contains('=') && !crate::expand::is_set_name("q") && !super::taken("q") | row.params.contains_key("q") {
+            return Ok(Shaped::Rewrite(format!("@qnum({rest}")));
+        }
+    }
+    if !s.contains('=') || !SIGNS.iter().chain(&ALSO).any(|w| s.contains(w)) || s.contains(|c| "⇔⇒∧∨¬∈⦃∣≠<>≤≥;".contains(c)) {
+        return Ok(Shaped::No);
+    }
+    let Ok(chains) = crate::parser::parse_system_with(s, &crate::expand::names()) else { return Ok(Shaped::No) };
+    let [chain] = chains.as_slice() else { return Ok(Shaped::No) };
+    if chain.exprs.len() < 2 || chain.rels.iter().any(|r| *r != Rel::Eq) || matches!(chain.exprs[0], Expr::Var(_) | Expr::Apply { .. } | Expr::Index { .. }) {
+        return Ok(Shaped::No);
+    }
+    // 決めていない文字
+    let mut names = Vec::new();
+    chain.exprs.iter().for_each(|e| e.collect_vars(&mut names));
+    names.sort();
+    names.dedup();
+    let known = |n: &String| row.params.contains_key(n) || crate::expand::is_defined(n);
+    let free: Vec<String> = names.into_iter().filter(|n| !known(n) && !n.contains('′')).collect();
+    let letters: Vec<String> = free.iter().filter(|n| !XYZT.contains(&n.as_str())).cloned().collect();
+    // 1 文字の名前だけ（関数の名前 u・v や、決め忘れた長い名前は、今までの誤りの案内へ）
+    // f^Δ(t) = 2t + 1 の t（𝕋 の点の文字）も、決めていない文字に数える
+    let scale = s.contains("({Delta})") || s.contains("^(@lap)");
+    let alone = scale && !free.is_empty() && free.iter().all(|n| n == "t");
+    let own = SIGNS.iter().chain(&ALSO).any(|w| !matches!(*w, "@lap" | "@grad" | "@sum(" | "@class") && s.contains(w));
+    // 座標の文字だけの等式（I^{1/2}I^{1/2}f(x) = x³/3）は、どの x でも成り立つときだけ答える。ほかは、今までどおり x の方程式
+    if letters.is_empty() && !alone && own && matches!(free.as_slice(), [x] if x == "x" || x == "t") {
+        if chain.exprs.windows(2).all(|p| proved(&p[0], &p[1], &free, &[], row.params)) {
+            return Ok(Shaped::Scene(Scene::new(format!("成り立つ（真）。両辺が決まるどの {} でも（両辺を別々に計算した式が同じ）", free[0]))));
+        }
+        return Ok(Shaped::No);
+    }
+    let letters = if alone { free.clone() } else { letters };
+    let short = |n: &String| n.chars().count() == 1 || matches!(n.as_str(), "alpha" | "beta" | "gamma" | "nu" | "lambda");
+    if letters.is_empty() || !letters.iter().all(|n| short(n) && !matches!(n.as_str(), "u" | "v" | "D" | "I" | "E")) {
+        return Ok(Shaped::No);
+    }
+    let mut ends = Vec::new();
+    let mut whole = integers(&chain.exprs, &letters, &mut ends);
+    if scale && free.iter().any(|n| n == "t") {
+        whole.push("t".into());
+    }
+    if !row.draw {
+        return Ok(Shaped::Scene(Scene::new("文字の等式")));
+    }
+
+    let mut undecided = false;
+    let mut tried = 0;
+    let mut kind = String::new();
+    for pair in chain.exprs.windows(2) {
+        if proved(&pair[0], &pair[1], &free, &whole, row.params) {
+            continue;
+        }
+        undecided = true;
+        let mut good = 0;
+        for k in 0..12 {
+            let at = assignment(&free, &whole, k);
+            let mut params = row.params.clone();
+            params.extend(at.iter().map(|(n, v)| (n.clone(), num_complex::Complex64::new(*v, 0.0))));
+            // 端の順が逆の和（Σ_{k=5}^{2}）になる値は試さない
+            if !ends.iter().all(|(lo, hi)| number(lo, &params).zip(number(hi, &params)).is_none_or(|(l, h)| l.0 <= h.0 + 1.0)) {
+                continue;
+            }
+            let (Some(p), Some(q)) = (number(&pair[0], &params), number(&pair[1], &params)) else { continue };
+            let gap = (p.0 - q.0).abs();
+            let size = p.0.abs().max(q.0.abs()).max(1.0);
+            // 数値の積分などを通った値は、その誤差より十分に大きく違うときだけ
+            if gap > if p.1 || q.1 { 1e-4 } else { 1e-8 } * size {
+                let when = at.iter().map(|(n, v)| format!("{} = {}", crate::expand::screen_name(n), shown(*v))).collect::<Vec<_>>().join("、");
+                kind = format!("成り立たない（偽）。反例: {when} のとき、左辺 {}・右辺 {}", shown(p.0), shown(q.0));
+                break;
+            }
+            good += 1;
+        }
+        tried = good;
+        if !kind.is_empty() || good == 0 {
+            break;
+        }
+    }
+    let list = |v: Vec<String>| v.join("、");
+    let title = |n: &&String| crate::expand::screen_name(n).to_string();
+    if kind.is_empty() {
+        let ints: Vec<String> = whole.iter().collect::<Vec<_>>().iter().map(title).collect();
+        let reals: Vec<String> = free.iter().filter(|n| !whole.contains(n)).collect::<Vec<_>>().iter().map(title).collect();
+        kind = if undecided && tried == 0 {
+            "真か偽か、この方法では決められません".into()
+        } else if undecided {
+            format!("調べた {tried} 組の値では成り立つ（全部で成り立つかは決められません）")
+        } else {
+            let mut about = Vec::new();
+            if scale && whole.iter().any(|n| n == "t") {
+                about.push("𝕋 の点 t".to_string());
+            }
+            let ints: Vec<String> = ints.into_iter().filter(|n| !(scale && n == "t")).collect();
+            if !ints.is_empty() {
+                about.push(format!("整数 {}", list(ints)));
+            }
+            if !reals.is_empty() {
+                about.push(list(reals));
+            }
+            let order = if ends.is_empty() { "" } else { "。和・積分の下の端 ≦ 上の端のとき" };
+            format!("成り立つ（真）。両辺が決まるどの {} でも（両辺を別々に計算した式が同じ{order}）", about.join("、"))
+        };
+    }
+    Ok(Shaped::Scene(Scene::new(kind)))
+}
+
+/// 整数を入れる文字: 番号の文字と、Σ・Δt の端に出てくる文字
+fn integers(sides: &[Expr], letters: &[String], pairs: &mut Vec<(Expr, Expr)>) -> Vec<String> {
+    let mut ends: Vec<String> = Vec::new();
+    let pairs = std::cell::RefCell::new(pairs);
+    for e in sides {
+        let cell = std::cell::RefCell::new(&mut ends);
+        // 全部の節を見るだけの書き換え
+        let _ = e.rewrite(&|e| {
+            if let Expr::Binder { op, args, .. } = e {
+                if matches!(op.as_str(), "sum" | "prod" | "tsint") {
+                    args.iter().for_each(|a| a.collect_vars(&mut cell.borrow_mut()));
+                    if let [lo, hi] = args.as_slice() {
+                        let mut v = Vec::new();
+                        lo.collect_vars(&mut v);
+                        hi.collect_vars(&mut v);
+                        // 外の番号を使う内側の和は、値を入れて比べられない
+                        if v.iter().any(|n| letters.contains(n)) {
+                            pairs.borrow_mut().push((lo.clone(), hi.clone()));
+                        }
+                    }
+                }
+            }
+            if let Expr::Op { op, args } = e {
+                if matches!(op.as_str(), "qnum" | "qfact" | "qbinom") {
+                    args[..args.len() - 1].iter().for_each(|a| a.collect_vars(&mut cell.borrow_mut()));
+                }
+            }
+            None
+        });
+    }
+    letters.iter().filter(|n| matches!(n.as_str(), "n" | "k" | "m" | "j" | "l" | "N" | "M") || ends.contains(n)).cloned().collect()
+}
+
+/// 両辺の式の差が、式の計算だけで 0 になるか
+fn proved(a: &Expr, b: &Expr, free: &[String], whole: &[String], params: &Params) -> bool {
+    let defs = crate::expand::current_defs();
+    let work = crate::exact::DEFAULT_WORK / 5;
+    crate::exact::with_work_limit(work, || {
+        let side = |e: &Expr| {
+            let mut c = crate::exact::convert::Converter::new(&defs, params);
+            c.with_letters(free, whole, e).ok().filter(|t| !t.has_division_by_zero())
+        };
+        let (Some(p), Some(q)) = (side(a), side(b)) else { return false };
+        p == q || vanishes(&crate::exact::term::add(vec![p, neg(q)]), free)
+    })
+    .0
+}
+
+/// k 番目に試す値
+fn assignment(free: &[String], whole: &[String], k: usize) -> Vec<(String, f64)> {
+    let mut step = 0;
+    let mut real = 0;
+    free.iter()
+        .map(|n| {
+            let v = if whole.contains(n) {
+                step += 1;
+                // a < b < … になる整数と、その逆の順
+                let at = if k < 6 { step } else { whole.len() + 1 - step };
+                (at * (k % 6 / 2 + 1) + k % 3) as f64
+            } else if matches!(n.as_str(), "q" | "alpha" | "beta" | "gamma" | "nu") {
+                [0.5, 0.3, 0.7, 0.2, 0.9, 0.4][k % 6]
+            } else {
+                real += 1;
+                [0.7, 1.3, 2.1, 0.4, 3.2, 1.9][(k + real - 1) % 6] + 0.1 * real as f64
+            };
+            (n.clone(), v)
+        })
+        .collect()
+}
+
+/// 値と、数値の手続きを通ったか
+fn number(e: &Expr, params: &Params) -> Option<(f64, bool)> {
+    let (out, rough) = crate::expand::numeric_in(|| {
+        crate::expand::isolated(|| {
+            let e = crate::expand::expand(e, params).ok()?;
+            let p = Program::compile_with(&e, &[], params).ok()?;
+            let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+            p.eval_batch(&[], &mut out);
+            Some(crate::eval::as_real(out[0])).filter(|v| v.is_finite())
+        })
+    });
+    out.map(|v| (v, rough))
+}

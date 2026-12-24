@@ -22,6 +22,7 @@ use std::fmt;
 
 /// 分割・リーマン和・測度の書き方（文書 28 の RL0）
 mod at_point;
+mod discrete;
 pub(crate) use at_point::{differentiated_call, point_by_components};
 
 /// 回数が式の導関数 $f^{(k)}(a)$ の節（引数は、呼び出し f(a) と回数 k）
@@ -532,7 +533,7 @@ pub fn unroll_mlim<'a>(var: &str, body: &'a Expr) -> (Vec<String>, &'a Expr) {
 
 /// `@名前` の演算子が、変数を本当に束縛するか（Σ・Π・積分は束縛する。微分・差分は、結果がその変数の式なので束縛しない）
 pub fn binds(op: &str) -> bool {
-    !matches!(op, "diff" | "fdiff" | "bdiff" | "cdiff")
+    !matches!(op, "diff" | "fdiff" | "bdiff" | "cdiff") && !crate::discrete::keeps_variable(op)
 }
 
 /// `@名前` の演算子の一覧（名前 → 読み方）。ステップごとに足す（計画 `docs/plan-math-notation.md`）
@@ -657,6 +658,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         _ if crate::views::BINDERS.contains(&name) => OpKind::Binder,
         _ if crate::views::PREFIXES.contains(&name) => OpKind::Prefix,
         // 分野ごとの見方の命令 @fit(P, ax+b)・@table(c, m, n)・@prob(…) など（文書 25。名前の表は views。ここには足さない）
+        // 差分の階数・下降階乗など、解析器の中だけの命令（文書 41 の CG4）
+        _ if crate::discrete::is_written(name) => OpKind::Func,
         _ if crate::views::has(name) => OpKind::Func,
         _ => return None,
     })
@@ -948,16 +951,12 @@ pub(crate) fn rel_of_chain(c: Chain) -> Expr {
     Expr::Op { op: format!("rel:{rels}"), args: c.exprs }
 }
 
-/// `index` を変数にした $\Delta f(n)$（画面は `@lap` で送る）を、差分 f(n+1) − f(n) に。x, y, z のある式はラプラシアンのまま
+/// `index` を変数にした $\Delta f(n)$（画面は `@lap` で送る）を、差分 f(n+1) − f(n) に。x, y, z のある式はラプラシアンのまま。
+/// 読み分けと差分の式は [`crate::discrete::delta`]
 fn difference_of_index(e: &Expr, index: &str) -> Option<Expr> {
     match e {
         Expr::Op { op, args } if op == "lap" => match args.as_slice() {
-            [f] if f.uses_var(index) && !["x", "y", "z"].iter().any(|v| f.uses_var(v)) => {
-                let f = f.rewrite(&|e| difference_of_index(e, index));
-                let next = Expr::Bin(BinOp::Add, Box::new(Expr::Var(index.into())), Box::new(Expr::Num(1.0)));
-                let shifted = f.substitute(&|n| (n == index).then(|| next.clone()));
-                Some(Expr::Bin(BinOp::Sub, Box::new(shifted), Box::new(f)))
-            }
+            [f] => crate::discrete::delta::over_index(&f.rewrite(&|e| difference_of_index(e, index)), index),
             _ => None,
         },
         // Δf(n) は、先に「微分してから n を入れた値」@at(@lap f(x), x, n) になっている
@@ -1687,6 +1686,10 @@ impl Parser<'_> {
                 return self.iterated(name);
             }
         }
+        // 下降階乗 x^(@under(k))・上昇階乗 x^(@over(k))（文書 41 の CG4）
+        if let Some(e) = self.factorial_power(&base)? {
+            return self.after_primary(e);
+        }
         // 行列の成分ごとのべき A^(∘2)（文書 37 の LN1）
         if (self.peek(), self.toks.get(self.i + 1).map(|t| &t.tok), self.toks.get(self.i + 2).map(|t| &t.tok)) == (&Tok::Caret, Some(&Tok::LParen), Some(&Tok::Compose)) {
             self.i += 3;
@@ -1964,6 +1967,12 @@ impl Parser<'_> {
                 return Ok(Expr::Bin(BinOp::Mul, Box::new(Expr::Var(name)), Box::new(group)));
             }
             return Ok(Expr::Apply { name, primes, args });
+        }
+        // D^{1/2}f・D_qf・Ea_n・f^Δ(t)・σ(t)（文書 41 の CG4）
+        if primes == 0 {
+            if let Some(e) = self.discrete_after(&name)? {
+                return Ok(e);
+            }
         }
         // σ_min(M)・ρ(M)・pinv A（文書 30 の DF4）
         if primes == 0 && !self.names.contains(&name) {
@@ -2612,6 +2621,10 @@ impl Parser<'_> {
             self.expect(Tok::LParen, "@ind の後の '('")?;
             return self.winding_number();
         }
+        // 差分・q 解析・分数階・時間尺度（文書 41 の CG4。`parser/discrete.rs`）
+        if let Some(e) = self.discrete_op(&name, pos)? {
+            return Ok(e);
+        }
         // 分割・測度の書き方（文書 28）
         if let Some(e) = self.notation_op(&name)? {
             return Ok(e);
@@ -2712,6 +2725,10 @@ impl Parser<'_> {
             return err(format!("@{name} は条件・集合の中で使ってください"), pos);
         }
         if name == "class" {
+            // q 数 [n]_q（文書 41 の CG4）
+            if let Some(e) = self.q_number()? {
+                return Ok(e);
+            }
             return err(CLASS_AS_VALUE, pos);
         }
         // lb x（ISO の二進対数 log₂ x。文書 21 の RD1・D5）: 引数が数の式なら ln x / ln 2（`@logbase(2) x` と同じ形）。
@@ -2802,7 +2819,12 @@ impl Parser<'_> {
             }
             Some(OpKind::Prefix) => {
                 self.open_function_name();
-                let node = Expr::Op { op: name, args: vec![self.term()?] };
+                let body = self.term()?;
+                // 番号の式・数列の Δ・∇ は、差分（座標の関数なら、今までどおりラプラシアン・勾配）
+                if let Some(e) = self.difference_or_field(&name, &body, pos)? {
+                    return Ok(e);
+                }
+                let node = Expr::Op { op: name, args: vec![body] };
                 Ok(self.derivative(node))
             }
             Some(OpKind::Directed) => {

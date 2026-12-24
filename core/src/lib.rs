@@ -111,6 +111,7 @@ pub mod pointwise;
 pub mod product;
 pub mod primes;
 pub mod directional;
+mod discrete;
 pub mod locus;
 pub mod contour;
 pub mod residue;

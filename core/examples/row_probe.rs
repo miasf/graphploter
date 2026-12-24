@@ -2,7 +2,8 @@
 //!
 //!     cargo run --profile fasttest --example row_probe -- 文のファイル
 //!
-//! 1 行に 1 つ、エンジンの文（`latexToText` の出力）。ほかの行の定義は `;;` で区切って前に置く（`X~@N(0,1);;P(X>8)`）
+//! 1 行に 1 つ、エンジンの文（`latexToText` の出力）。ほかの行の定義は `;;` で区切って前に置く（`X~@N(0,1);;P(X>8)`）。
+//! `$a=0.5` はスライダーの値
 
 use graph_core::equation::Space;
 use graph_core::eval::Params;
@@ -13,13 +14,21 @@ fn main() {
     let text = std::fs::read_to_string(&path).expect("文のファイルが読めません");
     graph_core::mesh::set_fixed_timing(true);
     for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
-        let rows: Vec<&str> = line.split(";;").collect();
-        let params = Params::new();
+        let mut params = Params::new();
+        let mut rows: Vec<&str> = line.split(";;").collect();
+        rows.retain(|r| match r.strip_prefix('$').and_then(|r| r.split_once('=')) {
+            Some((n, v)) => {
+                params.insert(n.trim().into(), num_complex::Complex64::new(v.trim().parse().expect("スライダーの値"), 0.0));
+                false
+            }
+            None => true,
+        });
         // 画面と同じく、引数に関数・集合を取る定義も開いてから
         let mut own = [rows[rows.len() - 1].to_string()];
         let opened = graph_core::generic::install(&rows.join("\n"), &mut own, &params);
         let src = own[0].as_str();
         println!("■ {line}");
+        let _ = graph_core::ellipsis::take_readings();
         if let Err(e) = &opened {
             println!("  読めない: {e}");
             continue;
@@ -41,12 +50,19 @@ fn main() {
             }
         }
         {
-            println!("  値: {:?}", std::panic::catch_unwind(|| graph_core::equation::eval_constant(src)));
+            println!("  値: {:?}", std::panic::catch_unwind(|| graph_core::equation::eval_constant_with(src, &params).map(|v| v.0)));
         }
         let start = std::time::Instant::now();
+        let _ = graph_core::ellipsis::take_readings();
         let kind = {
             graph_core::views::look(src, &params, &Space::standard(), [-10.0, 10.0, -10.0, 10.0, -10.0, 10.0], true, "").map(|l| l.kind)
         };
         println!("  種類: {kind:?} [{} ms]", start.elapsed().as_millis());
+        for n in graph_core::expand::notes() {
+            println!("  注: {n}");
+        }
+        for r in graph_core::ellipsis::take_readings() {
+            println!("  読み方: {}", r.latex);
+        }
     }
 }
