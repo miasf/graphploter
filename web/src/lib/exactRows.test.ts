@@ -52,7 +52,6 @@ if (nextValueReserve(null, { ...row, exact }) !== null) {
 }
 
 if (failures > 0) {
-  console.log(`exactRows: ${failures} 個の失敗`)
-  process.exit(1)
+  throw new Error(`exactRows: ${failures} 個の失敗`)
 }
 console.log('exactRows: 全部通過')
