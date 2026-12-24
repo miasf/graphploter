@@ -2832,6 +2832,9 @@ pub fn expand(e: &Expr, params: &Params) -> Result<Expr, String> {
 }
 
 fn expand_any(e: &Expr, params: &Params) -> Result<Expr, String> {
+    // x(r, θ) = … と決めた座標の ∂x/∂r（文書 35 の DT2）
+    let of_coordinates = crate::views::coordinate_functions::opened(e);
+    let e = of_coordinates.as_ref().unwrap_or(e);
     let terms = current().capital_terms(e, params);
     let folded = fold_gamma_ratios(terms.as_ref().unwrap_or(e), params);
     let e = &folded;

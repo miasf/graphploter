@@ -52,6 +52,7 @@ pub mod chain;
 pub mod choice;
 pub(crate) mod complex_sets;
 pub(crate) mod construct;
+pub(crate) mod coordinate_functions;
 pub(crate) mod convergence;
 pub(crate) mod convexity;
 pub mod darboux;

@@ -226,6 +226,35 @@ fn divided(p: &MPoly, q: &MPoly) -> Option<MPoly> {
     None
 }
 
+/// p が q の定数倍か
+fn proportional(p: &MPoly, q: &MPoly) -> bool {
+    match (lead(p), lead(q)) {
+        (Some((a, x)), Some((b, y))) => a == b && p.len() == q.len() && *p == q.scale(&(x.clone() / y)),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+/// p を q で割った余り（q の先頭の項で割れる項だけを消す）。大きくなりすぎれば None
+fn modulo(p: &MPoly, q: &MPoly) -> Option<MPoly> {
+    let (qe, qc) = lead(q)?;
+    let (mut rest, mut out) = (p.clone(), MPoly::zero(p.n));
+    for _ in 0..TERMS {
+        let Some((e, c)) = lead(&rest).map(|(e, c)| (e.clone(), c.clone())) else { return Some(out) };
+        match minus(&e, qe) {
+            Some(m) => rest = rest.sub(&monomial(p.n, m, c / qc).mul(q).ok()?).ok()?,
+            None => {
+                rest.t.remove(&e);
+                out.t.insert(e, c);
+            }
+        }
+        if rest.len() > TERMS {
+            return None;
+        }
+    }
+    None
+}
+
 /// 有理数の平方根（ちょうどのときだけ）
 fn root(c: &Rat) -> Option<Rat> {
     if *c < Rat::ZERO {
@@ -480,6 +509,15 @@ impl Facts {
         if self.eq.is_empty() {
             return Ok(false);
         }
+        // 等式 1 つで割るだけで分かる矛盾（det A = 0 と det A·det B = 1）
+        let pairs = self.eq.iter().enumerate().filter(|(_, q)| q.len() <= 40);
+        for (k, q) in pairs {
+            let zero = |p: &MPoly| p.len() >= q.len() && modulo(p, q).is_some_and(|r| r.is_zero());
+            let one = |p: &MPoly| p.len() >= q.len() && modulo(p, q).and_then(|r| r.as_constant()).is_some_and(|c| !c.is_zero());
+            if self.ne.iter().any(zero) || self.eq.iter().enumerate().any(|(j, p)| j != k && one(p)) {
+                return Ok(true);
+            }
+        }
         // p ≤ 0 と p ≥ 0 から p = 0
         let flat: Vec<MPoly> = self.le.iter().filter(|p| nonneg(p)).cloned().collect();
         self.eq.extend(flat);
@@ -569,6 +607,59 @@ impl Walk {
         Some(())
     }
 
+    /// 「または」の並びから、もう成り立たないものを除く。1 つだけ残れば、いつも成り立つ条件として置く。矛盾があれば None
+    fn thin(facts: &mut Facts, ors: &mut Vec<Vec<C>>) -> Option<()> {
+        loop {
+            let mut again = false;
+            for v in std::mem::take(ors) {
+                let mut kept: Vec<C> = Vec::new();
+                for c in v {
+                    // 分母の付いたものは「分子の条件」か「分母が 0」
+                    let parts = match c {
+                        C::Lit { p, s, den: Some(q) } => vec![C::Lit { p, s, den: None }, C::Lit { p: q, s: Sign::Eq, den: None }],
+                        c => vec![c],
+                    };
+                    for c in parts {
+                        let dead = match &c {
+                            C::False => true,
+                            C::Lit { p, s, .. } => {
+                                let same = |v: &[MPoly]| v.iter().any(|q| proportional(p, q));
+                                p.as_constant().is_some_and(|v| !compare(&v, *s)) || match s {
+                                    Sign::Eq => same(&facts.ne),
+                                    Sign::Ne => same(&facts.eq),
+                                    _ => false,
+                                }
+                            }
+                            _ => false,
+                        };
+                        if !dead && !kept.contains(&c) {
+                            kept.push(c);
+                        }
+                    }
+                }
+                let sure = |c: &C| match c {
+                    C::True => true,
+                    C::Lit { p, s, .. } => p.as_constant().is_some_and(|v| compare(&v, *s)),
+                    _ => false,
+                };
+                if kept.iter().any(sure) {
+                    continue;
+                }
+                match kept.len() {
+                    0 => return None,
+                    1 => {
+                        Walk::lay(facts, ors, &kept[0], false)?;
+                        again = true;
+                    }
+                    _ => ors.push(kept),
+                }
+            }
+            if !again {
+                return Some(());
+            }
+        }
+    }
+
     fn closed(&mut self, mut facts: Facts, mut ors: Vec<Vec<C>>) -> bool {
         if self.left == 0 {
             return false;
@@ -582,6 +673,9 @@ impl Walk {
             Err(_) => {}
         }
         // 1 つに決まる「または」から
+        if Walk::thin(&mut facts, &mut ors).is_none() {
+            return true;
+        }
         ors.sort_by_key(|v| std::cmp::Reverse(v.len()));
         let Some(next) = ors.pop() else { return facts.clash().unwrap_or(false) };
         // 分ける前に、もう矛盾していないか（枝の数を減らす。式の計算が軽いときだけ）

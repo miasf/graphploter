@@ -139,6 +139,10 @@ pub fn det(m: &EMat) -> Result<Term, Stop> {
     if !m.a.iter().all(Term::is_number) {
         return Ok(cofactor_det(m));
     }
+    // e^A の行列式は、割り算の無い余因子展開で（e^p·e^q がまとまる）
+    if n <= 3 && m.a.iter().any(powers_of_e) {
+        return Ok(super::commands::expand(&cofactor_det(m)));
+    }
     let mut a = m.clone();
     let mut d = Term::one();
     for c in 0..n {
@@ -164,6 +168,16 @@ pub fn det(m: &EMat) -> Result<Term, Stop> {
         }
     }
     Ok(d)
+}
+
+/// e の、数でない（か 1 乗でない）べきが入っているか
+fn powers_of_e(t: &Term) -> bool {
+    match t {
+        Term::Atom(super::term::Atom::E) => true,
+        Term::Add(v) | Term::Mul(v) => v.iter().any(powers_of_e),
+        Term::Pow(b, _) => powers_of_e(b),
+        _ => false,
+    }
 }
 
 fn cofactor_det(m: &EMat) -> Term {
@@ -305,7 +319,11 @@ pub fn exponential(m: &EMat) -> Result<EMat, Stop> {
         let sinh = mul(vec![half, add(vec![up, neg(down)]), pow(r, Term::int(-1))]);
         add_m(&scale(&cosh, &EMat::identity(2)), &scale(&sinh, &shift))?
     } else {
-        return Err(later());
+        // 固有値が複素数: cos ω·I + (sin ω/ω)·(A − tr(A)/2·I)、ω = √(−q)
+        let w = pow(neg(q), half);
+        let call = |f| super::term::call(f, vec![w.clone()]);
+        let (c, s) = (call(crate::functions::Func::Cos), call(crate::functions::Func::Sin));
+        add_m(&scale(&c, &EMat::identity(2)), &scale(&mul(vec![s, pow(w.clone(), Term::int(-1))]), &shift))?
     };
     Ok(scale(&exp(mean), &part))
 }

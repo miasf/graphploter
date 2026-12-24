@@ -398,22 +398,22 @@ const pm = (rows: number, cols: number, env = 'pmatrix') =>
 export const MATRIX_ROWS: CalcKey[][] = [
   [
     key('(⋮⋮)', pm(2, 2), '2×2 の行列（大きさは、行列の中で出る帯・Enter・カンマで変える）'),
-    key('(⋮⋮⋮)', pm(3, 3), '3×3 の行列'),
+    { ...key('(⋮⋮⋮)', pm(3, 3), '3×3 の行列（長押しで、対角行列 diag(a, b, c)・単位行列 I₃・行列を並べたブロック行列）'), variants: ['\\operatorname{diag}\\left(#?,#?,#?\\right)', 'I_{3}', '\\begin{pmatrix}A & B\\\\ O & D\\end{pmatrix}'] },
     key('(⋮)₂', pm(2, 1), '2 成分の列ベクトル'),
     key('(⋮)₃', pm(3, 1), '3 成分の列ベクトル'),
     key('[⋮⋮]', pm(2, 2, 'bmatrix'), '2×2 の行列（角括弧）'),
     key('|⋮⋮|', pm(2, 2, 'vmatrix'), '2×2 の行列式（1 行にそれだけなら、列ベクトルが張る平行四辺形）'),
     key('|⋮⋮⋮|', pm(3, 3, 'vmatrix'), '3×3 の行列式（平行六面体）'),
-    key('A=', 'A=' + pm(2, 2), '行列の定義 A = …（ほかの式で A と書ける）', true),
+    { ...key('A=', 'A=' + pm(2, 2), '行列の定義 A = …（ほかの式で A と書ける。長押しで、行列の全部で成り立つかを調べる文 ∀A ∈ ℝ²ˣ²（…）・∃B ∈ ℝ²ˣ²（…）と、その例）', true), variants: ['\\forall A\\in\\mathbb{R}^{2\\times2}\\left(#?\\right)', '\\exists B\\in\\mathbb{R}^{2\\times2}\\left(#?\\right)', '\\forall A,B\\in\\mathbb{R}^{2\\times2}\\left(\\det\\left(AB\\right)=\\det A\\det B\\right)'] },
   ],
   [
-    key('det', '\\det #?', '行列式 det A（その行だけなら値が出る）'),
+    { ...key('det', '\\det #?', '行列式 det A（その行だけなら値が出る。長押しで、列を並べた det(a, b)・余因子行列 adj A・固有値の方程式 det(A − λI) = 0）'), variants: ['\\det\\left(#?,#?\\right)', '\\operatorname{adj}\\left(#?\\right)', '\\det\\left(A-\\lambda I\\right)=0'] },
     key('tr', '\\operatorname{tr}#?', 'トレース tr A（対角成分の和。その行だけなら値が出る）'),
     key('rank', '\\operatorname{rank}#?', '階数 rank A'),
     key('Aᵀ', '#@^{T}', '転置（直前の行列に付ける）'),
     // 擬似逆行列（文書 30 の DF4）
     { ...key('A⁻¹', '#@^{-1}', '逆行列（長押しで擬似逆行列 A⁺。逆行列の無い行列・正方でない行列にも使え、A⁺b は Ax = b の最小の長さの最小二乗解。有限の関係 R なら R⁺ は推移閉包、R* は反射推移閉包）'), variants: ['#@^{+}', '#@^{\\ast}'] },
-    key('Aⁿ', '#@^{#?}', '行列のべき（20 までの整数）'),
+    { ...key('Aⁿ', '#@^{#?}', '行列のべき（20 までの整数。長押しで行列の指数関数 e^A）'), variants: ['e^{#?}'] },
     key('ker', '\\ker #?', '零空間 ker A（1 行にそれだけなら、点・直線・平面。説明に式も出る。固有値 λ の固有空間は ker(A − λI)、I・E は単位行列）'),
     // 張る空間 span{v₁, v₂}（文書 23 の ST4・D11。列が v_i の行列の Im と同じ図）は Im の長押し
     {

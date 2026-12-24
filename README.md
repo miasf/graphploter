@@ -1793,6 +1793,13 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     $4n\varepsilon \sum |a_{1\sigma(1)} \cdots a_{n\sigma(n)}|$ より小さければ、`det ≈ 0（丸め誤差の見積もり … より小さく、0 かどうかは確かめられない。…）` と出す
     トレース・内積・ノルムは、成分が全部実数の定数なら桁を落とさずに計算する（$(10^{16}, 1, 10^{16}) \cdot (1, 1, -1) = 1$、
     $\Vert(10^{200}, 10^{200})\Vert = \sqrt2 \times 10^{200}$。`core/src/accurate.rs`）
+  - 行列の書き方（文書 35 の DT2。`core/src/views/matrix_words.rs`。キーは「行列」のタブの (⋮⋮⋮)・det・Aⁿ・A= の長押し）:
+    余因子行列 `\operatorname{adj}(A)`（$\det A=0$ でもある）、対角行列 `\operatorname{diag}(1,2,3)`（行列も並べられる）、単位行列 `I_3`・`E_3`・`I_n`、零行列 `O_2`・`O_{2,3}`
+    （$I,E,O$ を自分で決めていれば、そちら。`I_2(x)` は変形ベッセル関数のまま）、ブロック行列 `\begin{pmatrix}A&B\\O&D\end{pmatrix}`（`O`・`0`・`I` の大きさは周りに合わせる）、
+    列を並べた `\begin{pmatrix}a_1&a_2\end{pmatrix}` と `\det(a_1,a_2)`（2 次・3 次なら平行四辺形・平行六面体）、$uv^{\mathsf T}$（行列）と $v^{\mathsf T}v$（数）。
+    指数関数 `e^A`・`\exp(A)` は、対角・べき零なら式のまま、2 次の有理数の行列は厳密値も、ほかは数の行列を小数で
+  - 固有方程式 `\det(A-\lambda I)=0`: 決めていない文字が 1 つだけなら、その文字の値を言う（`λ = 3、−1 のとき成り立つ`。根号で書けなければ ≈）。$\lambda$ がスライダーなら、今の値で成り立つか
+  - 座標の名前の関数 `x(r,\theta)=r\cos\theta` を書いておくと、$\frac{\partial x}{\partial r}$・$\frac{\partial(x,y)}{\partial(r,\theta)}$・$x(2,0)$ の x はその式（`core/src/views/coordinate_functions.rs`。ほかの所の x は座標のまま）
   - 組 `(a, b, c)` は列ベクトルで、3×1 の行列と同じ。`A (x, y, z)` は行列とベクトルの積、$\mathbf v^{T} \mathbf w$ は内積と同じ数
   - 名前を付ける: `A = (行列)`、`\vec{b} = (1, 2, 3)`（`\vec{b}` は $b$ とは別の名前。$t, u, v$ は媒介変数なので、
     ベクトルの名前には `\vec{v}` を使う）、`B = A^{T} A`。成分にスライダーの文字・座標・媒介変数を使ってよい。
@@ -1817,6 +1824,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     |---|---|
     | ベクトルの等式 $A\mathbf x = \mathbf b$・1 次式の連立方程式 | 成分ごとの等式の連立。全部が座標の 1 次式なら、先に掃き出して独立な等式だけにする（重なった平面 `x + y + z = 1, 2x + 2y + 2z = 2` は平面 1 枚、4 本でも階数が 3 なら点）。矛盾していれば「解がありません」 |
     | 数の行列の等式 `AB=BA`・`A^2-3A+2I=O`・`R^4=I`（≠ も） | 真か偽か（違う成分も）。成分が有理数なら分数で正確に、ほかは小数で調べる（`core/src/views/matrix_rows.rs`） |
+    | 行列を動く文 `\forall A,B\in\mathbb R^{2\times2}(\det(AB)=\det A\det B)`・`\exists B\in M_3(\mathbb R)(\dots)`（$\mathbb R^{m\times n}$・$\mathbb R^{n\times n}$（$n$ はスライダー）・$M_n(\mathbb R)$・$M_{m,n}(\mathbb R)$。6×6 まで） | 真か偽か、反例・例を行列で（文書 35 の DT2。`core/src/judge/matrices.rs`・`many.rs`）。行列を成分の文字に直し、簡単な行列を入れて反例を探すのと、式の計算（展開・代入・平方の和・グレブナー基底）で決めるのと、両方をする。「成分の文字 18 個の式の計算で決まった」と出れば全部の行列で確か。行列を入れて見つからないだけなら「決められません」。仮定つき（$A^{\mathsf T}A=I\Rightarrow\dots$）・階数・逆行列・ブロック行列・ベクトルとの組み合わせも。$A_{1,2}$・$A_{12}$ は成分。答えの表は `core/tests/data/determinants.tsv` |
+    | 数の行列の文 `\det A\ne0\Leftrightarrow\operatorname{rank}A=2` | 真か偽か（同じ所） |
     | `A\succ0`・`A\succeq0`・`A\succeq B`（≺・≼ も） | 正定値の順序: $A-B$ が正定値・半正定値か。対称行列でなければそう言う |
     | `\ker A` | $A\mathbf x = \mathbf 0$ の解（原点を通る点・直線・平面。表示範囲の箱の中だけ。全体なら箱）。成分は数とスライダーの文字 |
     | `\operatorname{Im} A`（`\operatorname{im}`・`Image`・`range` も） | 行全体が `Im` で、引数が成分の全部実数の行列（列が 2 つ以上）なら、列ベクトルが張る空間（像）。キーボードの「行列」タブの Im。それ以外（スカラー・ベクトル・複素数の成分がある行列・式の中の `Im`）は虚部（ベクトル・行列は成分ごと） |

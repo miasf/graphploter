@@ -404,6 +404,14 @@ impl<'a> Reader<'a> {
                     if let Ok(Expr::Matrix { items, .. }) = self.open(&op("adj", x.clone())) {
                         out.extend((0..*a).map(|j| Expr::Tuple((0..*a).map(|i| items[i * a + j].clone()).collect())));
                     }
+                    // 3 次で階数が 1 のとき: 行に直交するベクトル（行と座標軸の外積）
+                    if let (3, Ok(Expr::Matrix { items, .. })) = (*a, self.open(x)) {
+                        for i in 0..3 {
+                            let e = |j: usize| items[i * 3 + j].clone();
+                            let minus = |j: usize| Expr::Neg(Box::new(e(j)));
+                            out.extend([vec![num(0.0), e(2), minus(1)], vec![minus(2), num(0.0), e(0)], vec![e(1), minus(0), num(0.0)]].map(Expr::Tuple));
+                        }
+                    }
                 }
                 if (r, c) == (1, 1) {
                     out.extend([op("det", x.clone()), op("tr", x.clone()), bin(BinOp::Div, num(1.0), op("det", x.clone()))]);
@@ -416,7 +424,7 @@ impl<'a> Reader<'a> {
         } else if c == 1 {
             out.extend((0..r).map(|k| Expr::Tuple((0..r).map(|i| num(f64::from(u8::from(i == k)))).collect())));
         }
-        out.truncate(16);
+        out.truncate(20);
         // 展開した形にしておく（読めないものは入れない）
         out.into_iter().filter_map(|e| self.open(&e).ok()).collect()
     }
@@ -854,6 +862,8 @@ struct Search<'a> {
     letters: usize,
     fixed: Vec<usize>,
     inner: bool,
+    /// 式の値が無い（逆行列の無い行列の逆行列など）組があった
+    holes: bool,
     /// 値を入れて確かめた組の数
     tried: usize,
     /// もう調べた組の数
@@ -874,7 +884,7 @@ impl<'a> Search<'a> {
         if why.is_none() && r.why.is_some() {
             *why = r.why.clone();
         }
-        Some(Search { heads, test: and(all), letters, fixed: r.fixed, inner: r.inner, tried: 0, done: 0 })
+        Some(Search { heads, test: and(all), letters, fixed: r.fixed, inner: r.inner, holes: false, tried: 0, done: 0 })
     }
 
     fn split(&self, at: &[Rat]) -> Vec<Vec<Rat>> {
@@ -941,7 +951,7 @@ impl<'a> Search<'a> {
             match many::holds(&self.test, &point) {
                 Some(true) => return Some(at),
                 Some(false) => self.tried += 1,
-                None => {}
+                None => self.holes = true,
             }
         }
         // 後ろの 1/4 は小さい整数の組で、前の 3/4 だけが、次に広げたときの頭と同じ
@@ -1011,7 +1021,11 @@ fn decide(f: &Formula, params: &Params) -> Result<Found, String> {
     }
     found.why = why;
     if let Some(s) = search.filter(|s| !s.heads.exists && !s.inner && s.tried > 0) {
-        found.how = Some(format!("行列を {} 組入れて反例を探しましたが、見つかりません", s.tried));
+        found.how = Some(if s.holes && found.why.is_none() && s.fixed.is_empty() {
+            "式の値が無い行列（逆行列の無い行列など）があるので、全部で成り立つとは言えません".into()
+        } else {
+            format!("行列を {} 組入れて反例を探しましたが、見つかりません", s.tried)
+        });
     }
     Ok(found)
 }
@@ -1037,18 +1051,28 @@ fn lowered(f: &Formula, params: &Params) -> Option<Formula> {
             Formula::Chain(c) if c.rels == [Rel::Eq] => pair(&c.exprs[0], &c.exprs[1]).map_or_else(|| f.clone(), Formula::And),
             Formula::Ne(a, b) => pair(a, b).map_or_else(|| f.clone(), |v| Formula::Not(Box::new(Formula::And(v)))),
             Formula::Quant { exists, var: name, range, body } => {
-                let shape = match range.as_deref().and_then(|s| space(s, params)) {
-                    Some(s) => s.ok()?,
-                    None => {
-                        *left = left.checked_sub(range.as_deref().map_or(1, |s| crate::logic::arity(s, &crate::expand::set_def).unwrap_or(1)))?;
-                        return Some(Formula::Quant { exists: *exists, var: name.clone(), range: range.clone(), body: bx(body, left)? });
-                    }
+                // 範囲の無い大文字は、行列かもしれない（数として渡すと、違う文になる）
+                if range.is_none() && name.chars().all(|c| c.is_ascii_uppercase()) {
+                    return None;
+                }
+                let shape = match range.as_deref().map(|s| (space(s, params), s)) {
+                    Some((Some(s), _)) => s.ok()?,
+                    Some((None, s)) => (crate::logic::arity(s, &crate::expand::set_def).unwrap_or(1), 1),
+                    None => (1, 1),
                 };
                 let count = shape.0 * shape.1;
                 *left = left.checked_sub(count)?;
+                if shape == (1, 1) {
+                    return Some(Formula::Quant { exists: *exists, var: name.clone(), range: range.clone(), body: bx(body, left)? });
+                }
                 let names: Vec<String> = (0..count).map(|k| format!("{name}′{k}")).collect();
                 let value = built(shape.0, shape.1, names.iter().map(|n| var(n)).collect());
-                let body = go(&fill(body, name, shape, &value), params, left)?;
+                // ベクトルも成分に直す（数のままだと、行列との積が別の意味になる）
+                let mut body = go(&fill(body, name, shape, &value), params, left)?;
+                if let Some(s) = range.as_deref().filter(|s| space(s, params).is_none()) {
+                    let inside = Formula::In(value, s.clone());
+                    body = if *exists { Formula::And(vec![inside, body]) } else { Formula::Implies(Box::new(inside), Box::new(body)) };
+                }
                 names.into_iter().rev().fold(body, |b, n| Formula::Quant { exists: *exists, var: n, range: None, body: Box::new(b) })
             }
             f => f.clone(),
@@ -1068,7 +1092,11 @@ fn merged(h: &Heads, w: &[(String, String)]) -> Vec<(String, String)> {
                 let Some(v) = (0..r * c).map(|k| value(&format!("{name}′{k}"))).collect::<Option<Vec<_>>>() else { break };
                 format!("[{}]", v.chunks(c).map(|w| format!("[{}]", w.join(", "))).collect::<Vec<_>>().join(", "))
             }
-            _ => match value(name) {
+            Domain::Points(..) => {
+                let Some(v) = (0..r).map(|k| value(&format!("{name}′{k}"))).collect::<Option<Vec<_>>>() else { break };
+                format!("({})", v.join(", "))
+            }
+            Domain::Number(_) => match value(name) {
                 Some(v) => v,
                 None => break,
             },
@@ -1204,5 +1232,69 @@ fn element(f: &Formula, name: &str) -> bool {
         Formula::And(v) | Formula::Or(v) => v.iter().any(|g| element(g, name)),
         Formula::Xor(a, b) | Formula::Iff(a, b) | Formula::Implies(a, b) | Formula::Nand(a, b) | Formula::Nor(a, b) => element(a, name) || element(b, name),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn truth(text: &str) -> Option<bool> {
+        let f = crate::parser::parse_formula(text, &[]).unwrap_or_else(|e| panic!("{text}: {e}"));
+        decide(&f, &Params::new()).unwrap_or_else(|e| panic!("{text}: {e}")).truth
+    }
+
+    /// 無作為に作った文で、答えどうしが食い違わないか: 否定の答えは逆、∀ が真（∃ が偽）なら、どの行列を入れても同じ答え
+    #[test]
+    fn answers_never_contradict_each_other() {
+        let mut state = 20_261_224u64;
+        let mut pick = |n: usize| {
+            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            (state >> 33) as usize % n
+        };
+        let numbers = ["@det(AB)", "@det A", "@det B", "@tr A", "0", "1", "@det(A+B)", "@tr(AB)", "@det A@det B", "@tr(A^(T)A)", "@rank A", "@det(A{adj}(B))"];
+        let matrices = ["AB=BA", "AB=I", "A=O", "A^(T)=A", "A^(T)=-A", "A^(2)=A", "A^(2)=O", "B=I", "AB=O", "A^(T)A=I", "BA=B", "A+B=I", "A{adj}(A)=O"];
+        let values = ["⟦0,0;0,0⟧", "⟦1,0;0,1⟧", "⟦1,0;0,0⟧", "⟦0,1;1,0⟧", "⟦0,1;0,0⟧", "⟦0,-1;1,0⟧", "⟦1,2;3,4⟧", "⟦-1,0;0,1⟧", "⟦2,1;1,1⟧"];
+        let (mut decided, mut compared) = (0, 0);
+        for _ in 0..160 {
+            let mut atom = || {
+                if pick(3) == 0 {
+                    format!("{}{}{}", numbers[pick(numbers.len())], ["=", "≠", "<", ">="][pick(4)], numbers[pick(numbers.len())])
+                } else {
+                    matrices[pick(matrices.len())].to_string()
+                }
+            };
+            let (a, b, c) = (atom(), atom(), atom());
+            let body = match pick(5) {
+                0 => format!("({a})⇒({b})"),
+                1 => format!("({a})∧({b})"),
+                2 => format!("({a})∨({b})"),
+                3 => format!("({a})⇔({b})"),
+                _ => format!("(({a})∧({b}))⇒({c})"),
+            };
+            let (first, second) = (["@forall", "@exists"][pick(2)], ["@forall", "@exists"][pick(2)]);
+            let text = format!("{first}(A∈ℝ^(2×2)) {second}(B∈ℝ^(2×2)) ({body})");
+            let Some(got) = truth(&text) else { continue };
+            decided += 1;
+            assert_ne!(truth(&format!("¬({text})")), Some(got), "否定と同じ答え: {text}");
+            if got == (first == "@exists") {
+                continue;
+            }
+            for v in values {
+                let put = body.replace('A', &format!("({v})"));
+                let one = truth(&format!("{second}(B∈ℝ^(2×2)) ({put})"));
+                compared += usize::from(one.is_some());
+                assert!(one.is_none_or(|t| t == got), "{text} は {got}、A = {v} では {one:?}");
+                if second == first {
+                    for w in values {
+                        let ground = put.replace('B', &format!("({w})"));
+                        assert_ne!(truth(&ground), Some(!got), "{text} は {got}、A = {v}、B = {w} では逆");
+                        compared += 1;
+                    }
+                }
+            }
+        }
+        // 何も比べないテストになっていないか
+        assert!(decided > 100 && compared > 1000, "決まった文 {decided}・比べた数 {compared}");
     }
 }

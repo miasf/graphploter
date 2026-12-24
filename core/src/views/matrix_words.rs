@@ -227,6 +227,120 @@ pub(crate) fn exponential(m: &Mat, params: &crate::eval::Params) -> Result<Mat, 
     Ok(Mat { rows: n, cols: n, items: sum.into_iter().map(Expr::Num).collect() })
 }
 
+// ---------------------------------------------------------------------------
+// 決めていない文字 1 つの、行列式の方程式
+// ---------------------------------------------------------------------------
+
+/// 固有方程式 $\det(A-\lambda I)=0$ のように、行列の演算の入った等式で、決めていない文字が 1 つだけの行。その文字の値を言う。
+/// 文字の多項式の等式でなければ None（今までの道）
+pub(crate) fn unknown_row(source: &str, params: &crate::eval::Params) -> Option<Result<(), String>> {
+    use crate::parser::{BinOp, Chain, Formula, Rel};
+    if !["@det", "@tr", "abs("].iter().any(|n| source.contains(n)) || !source.contains('=') || source.contains(['∈', '⇒', '⇔', '∧', '∨', '⦃']) {
+        return None;
+    }
+    let chains = crate::parser::parse_system_with(source, &crate::expand::names()).ok()?;
+    let [Chain { exprs, rels, .. }] = chains.as_slice() else { return None };
+    let ([l, r], [Rel::Eq]) = (exprs.as_slice(), rels.as_slice()) else { return None };
+    if matches!(l, Expr::Var(_) | Expr::Apply { .. } | Expr::Index { .. }) {
+        return None;
+    }
+    let mut names = Vec::new();
+    l.collect_vars(&mut names);
+    r.collect_vars(&mut names);
+    names.sort();
+    names.dedup();
+    names.retain(|n| !params.contains_key(n) && !crate::expand::is_defined(n) && !(matches!(n.as_str(), "I" | "E" | "O" | "T") && free(n)));
+    let [name] = names.as_slice() else { return None };
+    // 座標・媒介変数の式は、今までどおり図にする
+    if !crate::expand::definable(name) || crate::expand::current_defs().seq(name).is_some() {
+        return None;
+    }
+    // 行列の値がどこかに要る（ふつうの方程式 a^2 = 2 は今までの道）
+    let uses = std::cell::Cell::new(false);
+    for e in [l, r] {
+        e.rewrite(&|e| {
+            let inner = match e {
+                Expr::Op { op, args } if matches!(op.as_str(), "det" | "tr") => args.first(),
+                Expr::Call(Func::Abs, args) => args.first(),
+                _ => None,
+            };
+            if inner.is_some_and(|a| matches!(crate::expand::isolated(|| crate::expand::matrix_value(a, params)), Ok(Some((_, c, _))) if c > 1)) {
+                uses.set(true);
+            }
+            None
+        });
+    }
+    if !uses.get() {
+        return None;
+    }
+    let d = match crate::expand::expand(&Expr::Bin(BinOp::Sub, Box::new(l.clone()), Box::new(r.clone())), params) {
+        Ok(d) => d,
+        Err(e) => return Some(Err(e)),
+    };
+    let zero = Formula::Chain(Chain { exprs: vec![d.clone(), Expr::Num(0.0)], rels: vec![Rel::Eq], pos: vec![0; 2] });
+    super::note_sliders(source, params);
+    let shown = crate::expand::screen_name(name);
+    let exact = super::complex_sets::statement::roots(&zero, name);
+    let coefficients = coefficients(&d, name, params)?;
+    // 根は、同伴行列の固有値
+    let n = coefficients.len() - 1;
+    let items = (0..n * n).map(|k| if k % n == n - 1 { -coefficients[k / n] / coefficients[n] } else { f64::from(u8::from(k / n == k % n + 1)) }).collect();
+    let mut roots: Vec<(f64, f64)> = crate::linalg::Matrix::new(n, n, items).eigenvalues().iter().map(|e| (e.re, e.im)).collect();
+    roots.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    // 重なる根は、数では 10⁻⁸ ほど離れて出る
+    roots.dedup_by(|a, b| (a.0 - b.0).abs().max((a.1 - b.1).abs()) < 1e-5 * (1.0 + b.0.abs()));
+    // 正確に書けた根が、違う根の数だけあれば、それで全部
+    if let Some((found, _)) = exact.filter(|(found, all)| *all || !found.is_empty() && found.len() == roots.len()) {
+        let texts: Vec<String> = found.into_iter().map(|r| r.1).collect();
+        crate::expand::set_kind(format!("{shown} = {} のとき成り立つ", texts.join("、")));
+        return Some(Ok(()));
+    }
+    let short = |v: f64| format!("{}", (v * 1e6).round() / 1e6 + 0.0).replace('-', "−");
+    let text = |(re, im): &(f64, f64)| match im {
+        i if i.abs() < 1e-9 => short(*re),
+        i => format!("{}{}{}i", if re.abs() < 1e-9 { String::new() } else { short(*re) }, if *i < 0.0 { "−" } else if re.abs() < 1e-9 { "" } else { "+" }, short(i.abs())),
+    };
+    let mut texts: Vec<String> = roots.iter().map(text).collect();
+    texts.dedup();
+    crate::expand::set_kind(if texts.is_empty() { format!("成り立つ {shown} は無い") } else { format!("{shown} ≈ {} のとき成り立つ", texts.join("、")) });
+    Some(Ok(()))
+}
+
+/// 1 文字の多項式の係数（低い次数から）。整数の点での値を、差分で解く
+fn coefficients(d: &Expr, name: &str, params: &crate::eval::Params) -> Option<Vec<f64>> {
+    let mut p = params.clone();
+    let mut at = |v: f64| {
+        p.insert(name.to_string(), num_complex::Complex64::new(v, 0.0));
+        crate::expand::numbers(std::slice::from_ref(d), &p).map(|v| v[0])
+    };
+    let n = crate::expand::linalg::MAX_SIZE + 1;
+    // ニュートンの差分商を、次数 n − 1 まで。1 つ先の点で合わなければ、多項式ではない
+    let xs: Vec<f64> = (0..n).map(|k| k as f64 - (n / 2) as f64).collect();
+    let mut table = xs.iter().map(|x| at(*x)).collect::<Option<Vec<f64>>>()?;
+    for k in 1..n {
+        for i in (k..n).rev() {
+            table[i] = (table[i] - table[i - 1]) / (xs[i] - xs[i - k]);
+        }
+    }
+    let mut out = vec![0.0; n];
+    for k in (0..n).rev() {
+        // out ← out·(x − x_k) + table_k
+        for i in (1..n).rev() {
+            out[i] = out[i - 1] - xs[k] * out[i];
+        }
+        out[0] = table[k] - xs[k] * out[0];
+    }
+    let size = out.iter().fold(0.0f64, |s, v| s.max(v.abs()));
+    let value = |x: f64| out.iter().rev().fold(0.0, |s, c| s * x + c);
+    if !(size.is_finite() && size > 0.0) || (at(7.5)? - value(7.5)).abs() > 1e-6 * size * 7.5f64.powi(n as i32 - 1) {
+        return None;
+    }
+    while out.last().is_some_and(|c| c.abs() <= 1e-9 * size) {
+        out.pop();
+    }
+    (out.len() > 1).then_some(out)
+}
+
 /// 自然対数の底か
 pub(crate) fn is_e(e: &Expr) -> bool {
     matches!(e, Expr::Const(Constant::E))
