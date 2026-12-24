@@ -10044,6 +10044,8 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
     // 平面の曲線は、立体の格子よりずっと細かくしても軽い
     let res2 = (ctx.implicit_resolution * 4).clamp(8, 1200);
     let mut b = Built { kind: plot.kind_label(), ..Default::default() };
+    // 面積のある解（見分けと描画で 2 回計算しない）
+    let mut flat = std::cell::OnceCell::new();
     match plot {
         // 切り口: z = f(x, y) と平面 z = 0 の交わりは、曲線 f(x, y) = 0
         P::Explicit { axis: 2, prog, names, expr, .. } if ctx.flat_slice => {
@@ -10124,9 +10126,9 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         }
         // 絶対値・max・√ などの場合分けの 1 つで恒等的に成り立つ解（|x| = x の右半分・|x| + |y| = |x + y| の 2 つの四半分）: その範囲を塗る。
         // 境目を探すだけでは、何も描かない（または縁だけ描く）のに、何も言わなかった
-        P::Implicit { prog, from: None, sides, .. } if flat_part_2d(prog, sides.as_deref(), ctx, res2 / 2).is_some() => {
+        P::Implicit { prog, from: None, sides, .. } if flat.get_or_init(|| flat_part_2d(prog, sides.as_deref(), ctx, res2 / 2)).is_some() => {
             b.kind = "陰関数（面積のある解を含む）".into();
-            (b.inner, b.extra) = flat_part_2d(prog, sides.as_deref(), ctx, res2 / 2).unwrap_or_default();
+            (b.inner, b.extra) = flat.take().flatten().unwrap_or_default();
         }
         P::Implicit { prog, from, gpu, .. } => {
             b.curve = true;
