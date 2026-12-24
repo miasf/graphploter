@@ -534,6 +534,12 @@ fn random_claim(claims: &super::Claims, name: &str) -> bool {
     of(name) || crate::expand::split_subscript(name).is_some_and(|(h, _)| of(h))
 }
 
+/// 平均・分散・共分散の書き方を命令に直した文（`row` は行の全体）。直す所が無ければ `None`
+pub(super) fn spoken(text: &str, row: &str, params: &Params) -> Option<String> {
+    let defs = current_defs();
+    words::rewritten(text, &defs.views, &|n| defs.get(n).is_some() || words::taken(n, row, params, &defs.views, &defs.views.lines()))
+}
+
 /// 文に、乱数の名前か確率・平均の記号があるか
 pub(super) fn mentions(text: &str, claims: &super::Claims) -> bool {
     if ["@prob", "@mean", "@var", "@cov", "@corr"].iter().any(|n| text.contains(n)) {

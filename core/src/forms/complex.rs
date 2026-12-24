@@ -283,6 +283,12 @@ impl Book<'_> {
         }
     }
 
+    /// 行の $\partial$・$\bar\partial$ が、複素数の関数か形式に働いているか（$\partial\gamma$・$\partial M$ は鎖・集合の境界）
+    pub(super) fn has_dolbeault(&self, t: &Text) -> bool {
+        let n = t.toks.len();
+        (0..n).any(|k| symbol(t, k).is_some_and(|(bar, end)| self.complex_operand(t, repeated(t, end).1, n, bar || with_bar(t), 0)))
+    }
+
     /// 集合・組・行列を決めた名前か
     fn set_row(&self, v: &str) -> bool {
         self.sides(v).and_then(|(_, right)| Text::read(right)).is_some_and(|r| {

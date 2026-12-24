@@ -49,6 +49,44 @@ export const SAMPLES: ViewSamples = {
         { latex: String.raw`y=\frac{1}{p}`, options: { color: '#888888' } },
       ],
     },
+    // 道に沿った積分（文書 41 の CG5）
+    {
+      label: '左の端で測るか、両端の平均で測るか — 同じふらふらの道を足し合わせるのに、答えがいつも T だけずれる（▶ で柱を細くしていくと、ずれが T に近づく）',
+      flat: true,
+      view: { dims: 3, half: 3, xy: [-0.4, 4.4, -3.2, 3.2] },
+      items: [
+        slider('T', 2, 0.5, 4, 0.25),
+        { latex: String.raw`W_t\sim\operatorname{Brown}`, options: { visible: false, view: { seed: 3 } } },
+        { latex: String.raw`\int_0^T2W_t\,dW_t`, options: { color: '#2d70b3' } },
+        { latex: String.raw`\int_0^T2W_t\,dW_t=W_T^2-T`, options: { color: '#6042a6' } },
+        { latex: String.raw`\int_0^T2W_t\circ dW_t=W_T^2`, options: { color: '#fa7e19' } },
+      ],
+    },
+    {
+      label: '勝っても負けても平均 0 の賭け — その時の持ち高を賭け続けた儲けの道（青）は、平均の線（赤）が 0 のまま広がる。∘ を付けた足し方（下の行）だと、平均が上がっていく',
+      flat: true,
+      view: { dims: 3, half: 5, xy: [-0.8, 8.6, -7, 16] },
+      items: [
+        { latex: String.raw`W_t\sim\operatorname{Brown}`, options: hidden },
+        { latex: String.raw`\int_0^tW_s\,dW_s`, options: { color: '#2d70b3', view: { until: 8 } } },
+        { latex: String.raw`\int_0^tW_s\circ dW_s`, options: { visible: false, color: '#388c46', view: { until: 8 } } },
+        { latex: String.raw`E\left[\int_0^4W_s\,dW_s\right]`, options: { color: '#c74440' } },
+        { latex: String.raw`E\left[\int_0^4W_s\circ dW_s\right]`, options: { color: '#fa7e19' } },
+      ],
+    },
+    {
+      label: 'だんだん賭け金を上げると、儲けはどう散らばるか — 時刻 t に t 円ずつ賭ける。止める時刻 a を動かすと、釣り鐘の幅が a³/3 の平方根で広がる',
+      flat: true,
+      view: { dims: 3, half: 2.4, xy: [-2.6, 2.6, -0.5, 2.1] },
+      items: [
+        slider('a', 1, 0.5, 1.6, 0.05),
+        { latex: String.raw`W_t\sim\operatorname{Brown}`, options: hidden },
+        { latex: String.raw`I=\int_0^at\,dW_t`, options: hidden },
+        { latex: 'I', options: { color: '#2d70b3' } },
+        { latex: String.raw`y=\sqrt{\frac{3}{2\pi a^3}}e^{-\frac{3x^2}{2a^3}}`, options: { color: '#c74440' } },
+        { latex: String.raw`E\left[I^2\right]=\frac{a^3}{3}`, options: { color: '#6042a6' } },
+      ],
+    },
   ],
   '金融・生物・音・暗号': [
     {

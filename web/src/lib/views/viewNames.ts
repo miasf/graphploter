@@ -226,8 +226,12 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '乱数', feature: 'random', label: 'Xₖ∼', insert: 'X_k\\sim N\\left(0,1\\right)', ja: '番号ごとに独立な乱数 X₁, X₂, …（長押しで、時刻とともに揺れて進む確率微分方程式）',
+    group: '乱数', feature: 'random', label: 'Xₖ∼', insert: 'X_k\\sim N\\left(0,1\\right)', ja: '番号ごとに独立な乱数 X₁, X₂, …（長押しで、時刻とともに揺れて進む確率微分方程式・ブラウン運動・道に沿った積分）',
     variants: [
+      { label: 'Wₜ∼Brown', insert: 'W_t\\sim\\operatorname{Brown}', ja: 'ブラウン運動: 0 から始まり、行き先の決まらない揺れ（増えは平均 0・分散が時間の長さの正規分布）' },
+      { label: '∫f dWₜ', insert: '\\int_{0}^{#?}#?\\,dW_t', ja: '伊藤積分: 道に沿って、間ごとの左の端の値 × 道の増え を足したもの（中身は W_t と t の式）' },
+      { label: '∫f∘dWₜ', insert: '\\int_{0}^{#?}#?\\circ dW_t', ja: 'ストラトノビッチ積分: 左の端の代わりに、両端の平均の値で足したもの' },
+      { label: '[W]_T', insert: '\\left[W\\right]_T', ja: '2 次変分: 増えの 2 乗を足したものの極限（ブラウン運動なら、ちょうど T）' },
       { label: 'dXₜ=…dWₜ', insert: 'dX_t=-X_t\\,dt+0.5\\,dW_t', ja: '確率微分方程式: 揺れながら進む道（初めの値 X_0 = 1 の行と一緒に。W_t はブラウン運動）' },
       { label: 'dSₜ=Sₜ(…)', insert: 'dS_t=0.1S_t\\,dt+0.2S_t\\,dW_t', ja: '割合で揺れる値段の動き（幾何ブラウン運動。初めの値 S_0 = 1 の行と一緒に）' },
     ],
@@ -1122,6 +1126,11 @@ export function viewDefinitionName(source: string): string | null {
     // 括弧の中のカンマ（X_(i,j)）では分けない
     const names = left.split(/,(?![^()]*\))/).map((s) => s.trim())
     return names.every((n) => /^(?:[A-Za-z]|theta|phi|rho|sigma|tau|mu|nu|psi|\{\w+\})(?:_(?:\d+|\([^()]*\)))?$/.test(n)) ? plainName(names[0]) : null
+  }
+  // ブラウン運動の宣言 W_t ∼ Brown・W, B ∼ Brown（文書 41 の CG5。core/src/views/sde.rs の wieners）
+  if (right !== undefined && more.length === 0 && /^\{?(?:Brown|Brownian|Wiener|BM)\}?$/.test(right.trim())) {
+    const first = left.split(',')[0].trim().replace(/_\(t\)$/, '')
+    return /^(?:[A-Za-z]|\{\w+\})(?:_\d+)?$/.test(first) ? plainName(first) : null
   }
   // 確率微分方程式 dX_t = a dt + b dW_t（core/src/views/sde.rs）の代表は X
   const flow = /^d\s*([A-Za-z]|theta|phi|rho|sigma|tau|mu|nu|psi|\{\w+\})_\(t\)\s*=.*d/.exec(text)

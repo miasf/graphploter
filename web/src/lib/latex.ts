@@ -9,6 +9,7 @@
 
 import { RAW, discreteTokens } from './discreteText.ts'
 import { productTokens } from './productIntegral.ts'
+import { stochasticAt, stochasticText } from './stochasticText.ts'
 import { matrixIndex, onesVectors } from './matrixText.ts'
 import { spaceNotation, spaceRow, vectorMap } from './spaceText.ts'
 import { exteriorRow } from './exteriorLatex.ts'
@@ -2031,6 +2032,13 @@ class Converter {
         this.i = next
         return true
       }
+      // 2 次変分 [W]_1・[W,B]_2（文書 41 の CG5。[W]_T は上の同値類と同じ文になる。何かは計算エンジンが決める）
+      const inside = this.toks.slice(start, k).filter((t) => !SPACES.has(t)).join('')
+      if (!sup?.length && /^[A-Z](,[A-Z])?$/.test(inside) && /^[0-9.]+$/.test(sub.join(''))) {
+        this.out += ` @class(${inside},${sub.join('')}) `
+        this.i = next
+        return true
+      }
       // 下だけの \left[F\right]_{x=a}・[F]_{x=a} は、点での値 \left.F\right|_{x=a} と同じ（文書 21 の RD7）
       if (!sup?.length && sub.length && splitTop(sub, (token) => token === '=').length === 2) {
         const body = new Converter(this.toks.slice(start, k)).run().trim()
@@ -3684,6 +3692,16 @@ class Converter {
         // 定積分 \int_{a}^{b} … dt → @int(t,a,b)(…)、不定積分 \int … dx → @int(x)(…)、
         // 領域の上の積分 \iint_{\{(x,y)\mid …\}} … dA・\int_{[0,1]\times[0,2]} … dx\,dy → @intset((x,y),条件…)(…)
         const multi = name === 'iint' || name === 'oiint' ? 2 : name === 'iiint' ? 3 : 1
+        // 確率積分 ∫_0^T f dW_t・∫_0^T f∘dW_t（文書 41 の CG5。stochasticText.ts）
+        if (multi === 1 && name !== 'oint' && !this.pv) {
+          const s = stochasticAt(this.toks, this.i, limitsAt(this.toks, this.i - 1))
+          if (s) {
+            const text = (t: Token[]) => new Converter(t).run().trim()
+            this.i = s.end
+            this.out += stochasticText(s, text)
+            return
+          }
+        }
         // 測度で積む ∫_A f dμ・スティルチェス積分 ∫_a^b f dg(x)（文書 28 の 2.5・2.7）。∫ … dx は当てはまらない
         if (multi === 1 && name !== 'oint' && !this.pv && !exteriorAt(this.toks, limitsAt(this.toks, this.i - 1)) && this.measureIntegral()) return
         const pv = this.pv
@@ -4641,7 +4659,8 @@ function normalizeLeadingDifferentials(toks: Token[]): Token[] {
       let p = head.k
       while (SPACES.has(toks[p])) p++
       const d = differentialAt(toks, p)
-      if (!d || d.vector) break
+      // ∫_0^1 dW_t は、時刻の付いた過程の微分（文書 41 の CG5）
+      if (!d || d.vector || toks[p + d.len + 1] === '_') break
       const end = p + d.len + 1
       heads.push(...toks.slice(k, head.k))
       diffs.push(toks.slice(p, end))
@@ -6123,7 +6142,10 @@ export function hasIntegral(latex: string): boolean {
   // とびとびの点の積分 ∫ f Δt・∫ f d_q x は、面積の図の対象でない（値だけを出す。文書 41 の CG4）
   if (!/\\Delta|_/.test(latex)) return true
   try {
-    return discreteTokens(tokenize(latex)).some((t) => /^\\(?:o?i{1,3}nt|intop|smallint)$/.test(t))
+    const toks = discreteTokens(tokenize(latex))
+    // 確率積分 ∫ f dW_t のある式も（値は道ごとに変わり、面積の図にならない。文書 41 の CG5）
+    if (toks.some((t, i) => SINGLE_INTEGRALS.has(t) && stochasticAt(toks, i + 1, limitsAt(toks, i)) !== null)) return false
+    return toks.some((t) => /^\\(?:o?i{1,3}nt|intop|smallint)$/.test(t))
   } catch {
     return true
   }

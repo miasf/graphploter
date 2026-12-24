@@ -346,6 +346,10 @@ fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
             |n| evaluate_with(&n.to_string(), params, work_limit),
         );
     }
+    // 確率積分の行（文書 41 の CG5）
+    if let Some(rep) = crate::views::stochastic::report(source, params) {
+        return rep;
+    }
     // 外積代数の行（文書 40 の EA1・EA2）
     if let Some(rep) = crate::views::exterior::report(source, params) {
         return rep;

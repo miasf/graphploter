@@ -166,8 +166,11 @@ fn two_equations_in_the_plane() {
     assert!(s.frames.as_ref().unwrap().tracks.iter().any(|t| matches!(t.target, Target::Points(_))) && s.fills.is_empty());
     // 別の名前のブラウン運動は無関係（標本 1 万個。4 倍の標準誤差まで）、分散は時刻、共分散は早いほうの時刻
     assert!(number_after(&sheet.scene(5).kind, "値 ").abs() < 0.04, "{}", sheet.scene(5).kind);
-    near(&sheet, 6, 2.0, "ブラウン運動の分散");
-    near(&sheet, 8, 1.0, "ブラウン運動の共分散");
+    // ブラウン運動の値だけの平均は、標本でなく、正確な値で出る（文書 41 の CG5）
+    for (k, want) in [(5, 0.0), (6, 2.0), (8, 1.0)] {
+        let kind = sheet.scene(k).kind;
+        assert!((number_after(&kind, "値 ") - want).abs() < 1e-9 && kind.contains("正確") || k == 5, "{kind}");
+    }
     let v = sheet.scene(7);
     assert!(line(&v, "道").iter().all(|p| p[1] >= 0.0) && line(&v, "平均").len() > 100, "{}", v.kind);
     assert!(sheet.clone().solid().scene(9).kind.contains("空間の道"));

@@ -758,6 +758,10 @@ impl Book<'_> {
             return Ok(None);
         }
         let Some((t, k)) = self.equation_halves(source) else { return Ok(None) };
+        // 関数・形式に働く ∂f・∂̄f（文書 39 の WF6）は、鎖の境界でない
+        if self.has_dolbeault(&t) {
+            return Ok(None);
+        }
         let (l, r) = (t.slice(0, k), t.slice(k + 1, t.toks.len()));
         let zero = |s: &str| bare(s) == "0";
         let edge = |s: &str| Text::read(bare(s)).is_some_and(|t| t.terms(0, t.toks.len()).iter().any(|(_, a, _)| t.tok(*a) == Some(&Tok::Sym('∂'))));

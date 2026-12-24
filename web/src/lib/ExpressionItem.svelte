@@ -879,10 +879,12 @@
   // 向きを逆にした範囲（reversedRegions）でも説明が変わるので、それも読む（文書 11 の BD6）
   /** 定理の相手側の積分の表示（文書 11 の BD7） */
   const partnerMarkup = $derived(partner ? convertLatexToMarkup(partner.latex, { macros: FIELD_MACROS }) : '')
-  const kinds = $derived(hasIntegral(item.latex) && reversedRegions.length >= 0 ? integralKinds(item.latex, withSheetSets(regions, sheetSets)) : [])
+  /** 面積の図・分類を出す積分の行か（W を決めずに書いた ∫ 2W dW も、計算エンジンが確率積分と読んだら出さない。文書 41 の CG5） */
+  const pictured = $derived(hasIntegral(item.latex) && item.scene?.feature !== 'sde')
+  const kinds = $derived(pictured && reversedRegions.length >= 0 ? integralKinds(item.latex, withSheetSets(regions, sheetSets)) : [])
   const integralBandsAvailable = $derived(integralView?.colorScale !== undefined || integralView?.surface !== undefined)
   /** 式の中の積分（2 つ以上なら、図・途中の値・近似を当てる積分を選ぶチップを出す。#198） */
-  const targets = $derived(hasIntegral(item.latex) ? integralTargets(item.latex, regions) : [])
+  const targets = $derived(pictured ? integralTargets(item.latex, regions) : [])
   const targetIndex = $derived(Math.min(item.integralTarget ?? 0, Math.max(0, targets.length - 1)))
   /** 積分の番号の名前（0 → ∫₁） */
   const integralName = (k: number) => `∫${[...String(k + 1)].map((d) => '₀₁₂₃₄₅₆₇₈₉'[Number(d)]).join('')}`
@@ -2024,7 +2026,7 @@
       </div>
     {/each}
     <!-- 積分を描く: 被積分関数を、積分する範囲の上に描く（面積・体積が積分の値になる図形） -->
-    {#if hasIntegral(item.latex) || integralView}
+    {#if pictured || integralView}
       <div class="integral">
         <button
           class="region-show"
