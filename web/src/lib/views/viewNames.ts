@@ -38,6 +38,12 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'cells', feature: 'cells', args: ['S', 'h'], ja: '図形 S を 1 辺 h のマスで測る（中のマスと境目のマス）' },
   { name: 'pinv', feature: 'subspaces', args: ['A'], ja: '擬似逆行列 A⁺（A^{+} と同じ。逆行列の無い行列・正方でない行列にも。A⁺b は Ax = b の最小の長さの最小二乗解）' },
   { name: 'cond', feature: 'subspaces', args: ['A'], ja: '条件数 σ_max/σ_min（大きいほど、Ax = b の解が b の小さなずれで大きく動く）' },
+  { name: 'rref', feature: 'elimination', args: ['A'], ja: '簡約した階段形（掃き出しの終わりの形。行列から 1 つに決まる）' },
+  { name: 'echelon', feature: 'elimination', args: ['A'], ja: '階段形（ピボットの下だけを 0 にした形）' },
+  { name: 'linv', feature: 'elimination', args: ['A'], ja: '左逆行列の 1 つ（BA = I。列が 1 次独立なとき）' },
+  { name: 'rinv', feature: 'elimination', args: ['A'], ja: '右逆行列の 1 つ（AB = I。行が 1 次独立なとき）' },
+  { name: 'plu', feature: 'elimination', args: ['A'], ja: '分解 PA = LU（1 行にそれだけ。部品は (P,L,U)=plu(A) か PA=LU の行で名前を付ける）' },
+  { name: 'ldl', feature: 'elimination', args: ['A'], ja: '対称行列の分解 A = LDLᵀ（1 行にそれだけ。部品は A=LDLᵀ の行で名前を付ける）' },
   { name: 'stationary', feature: 'chain', args: ['P'], ja: '確率の行列 P（行の和が 1）の定常分布 π（πP = π となる割合。1 つに決まるとき）' },
   { name: 'absorb', feature: 'chain', args: ['P'], ja: '吸い込まれる確率（行が初めの状態、列が、入ると出られないかたまり）' },
   { name: 'absorbtime', feature: 'chain', args: ['P'], ja: '状態ごとの、吸い込まれるまでの平均の歩数' },
@@ -163,6 +169,31 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   command('信号', 'spectrum'),
   command('表', 'table'), command('表', 'cells'),
   command('行列', 'pinv'), command('行列', 'cond'),
+  {
+    ...command('行列', 'rref'), ja: '簡約した階段形（掃き出しの終わりの形。⚙ の「掃き出し」で 1 手ずつ。長押しで、階段形・左逆・右逆）',
+    variants: [
+      { label: 'echelon', insert: '\\operatorname{echelon}\\left(#?\\right)', ja: '階段形（ピボットの下だけを 0 に）' },
+      { label: 'linv', insert: '\\operatorname{linv}\\left(#?\\right)', ja: '左逆行列の 1 つ（BA = I。列が 1 次独立なとき）' },
+      { label: 'rinv', insert: '\\operatorname{rinv}\\left(#?\\right)', ja: '右逆行列の 1 つ（AB = I。行が 1 次独立なとき）' },
+    ],
+  },
+  {
+    group: '行列', feature: 'elimination', label: '[A|b]', insert: '\\left[A\\mid b\\right]', ja: '右に b を並べた行列の掃き出し（▶ で 1 手ずつ。A・b の行が要る。長押しで、逆行列を出す [A|I]）',
+    variants: [
+      { label: '[A|I]', insert: '\\left[A\\mid I\\right]', ja: '右に単位行列を並べた掃き出し（終わると右側が逆行列）' },
+    ],
+  },
+  {
+    group: '行列', feature: 'elimination', label: 'PA=LU', insert: 'PA=LU', ja: '行列 A の分解（A の行が要る。P・L・U が決まって、ほかの行で使える。長押しで、入れ替えのない A=LU・対称行列の LDLᵀ・階数分解 CR・好きな名前で）',
+    variants: [
+      { label: 'A=LU', insert: 'A=LU', ja: '行を入れ替えない分解（無いこともある）' },
+      { label: 'A=LDLᵀ', insert: 'A=LDL^{\\mathsf{T}}', ja: '対称行列の分解（D は対角）' },
+      { label: 'A=CR', insert: 'A=CR', ja: '階数分解（C はピボットの列、R は簡約した階段形の行）' },
+      { label: '(P,L,U)=plu(A)', insert: '\\left(P,L,U\\right)=\\operatorname{plu}\\left(A\\right)', ja: '好きな名前で部品を受け取る' },
+      { label: 'plu', insert: '\\operatorname{plu}\\left(#?\\right)', ja: '分解 PA = LU の手順だけ（名前を付けない）' },
+      { label: 'ldl', insert: '\\operatorname{ldl}\\left(#?\\right)', ja: '対称行列の分解 A = LDLᵀ の手順だけ（名前を付けない）' },
+    ],
+  },
   {
     ...command('行列', 'stationary'), ja: '確率の行列 P の定常分布 π（πP = π。長押しで、吸い込まれる確率・平均の歩数・分布を n 歩進める式）',
     variants: [
@@ -654,6 +685,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'numbers',
   'quotient',
   'subspaces',
+  'elimination',
   'chain',
   'set_of_sets',
   // ブール代数とその拡張（文書 32 の組 1）。機能が入ったら、自分の行の // だけを外す
@@ -735,6 +767,12 @@ export function viewDefinitionName(source: string): string | null {
   if (operation && (operation[2] !== undefined || '⊓⊔⋆⊗'.includes(operation[1]))) return (operation[2] ?? '').replace('_', '') + operation[1]
   const algebra = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*(.+)$/s.exec(text)
   if (algebra && (algebra[3].startsWith('@optable(') || isAlgebraText(algebra[3]))) return plainName(algebra[1]) + (algebra[2] ?? '')
+  // 分解の行 A=LU・PA=LU・A=LDL^(T)・A=CR・(P,L,U)={plu}(A)（core/src/views/elimination/claims.rs。代表は 1 つ目の部品）
+  const letter = '[A-Za-z](?:_\\d+)?'
+  const split = new RegExp(`^(?:(${letter})\\s*)?${letter}\\s*=\\s*(?:(L(?:_\\d+)?)\\s*(?:U(?:_\\d+)?|D(?:_\\d+)?\\s*\\2\\s*\\^\\(?T\\)?)|(C(?:_\\d+)?)\\s*R(?:_\\d+)?)$`).exec(text)
+  if (split && (split[1] === undefined || /U/.test(text))) return plainName(split[1] ?? split[2] ?? split[3])
+  const named = /^\(\s*([A-Za-z](?:_\d+)?)\s*(?:,[^()=]*)\)\s*=\s*\{(?:plu|lu|ldl|cr)\}\s*\(.*\)$/.exec(text)
+  if (named) return plainName(named[1])
   // 段の行 a_(n+1)(i,j) = …・F_(n+1)(x) = … は a・F。初めの行 a_0(i,j) = … は f_0(x) = … と同じ形なので sourceDefinitionName が a0 とする
   const step = /^([A-Za-z]|\{\w+\})_\([A-Za-z]\+\d+\)\s*\([^()=]*\)\s*=/.exec(text)
   if (step) return plainName(step[1])

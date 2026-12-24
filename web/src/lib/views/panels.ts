@@ -19,6 +19,8 @@ import ConvexitySettings from './ConvexitySettings.svelte'
 import DarbouxSettings from './DarbouxSettings.svelte'
 import DataSettings from './DataSettings.svelte'
 import DiscSettings from './DiscSettings.svelte'
+import EliminationPanel from './EliminationPanel.svelte'
+import EliminationSettings from './EliminationSettings.svelte'
 import EvidenceSettings from './EvidenceSettings.svelte'
 import EvolveSettings from './EvolveSettings.svelte'
 import FamilySettings from './FamilySettings.svelte'
@@ -79,6 +81,8 @@ export interface ViewPanelProps {
   field: (key: string) => ItemFieldProps
   /** 今の所の縦線を図の上に出す（音の鳴っている所の横の座標。null は消す） */
   onCursor?: (x: number | null) => void
+  /** ▶ の棒のコマを変える（式の下の欄だけ。今のコマは item.viewFrame） */
+  onFrame?: (k: number) => void
 }
 
 export interface ViewPanels {
@@ -133,6 +137,8 @@ export const PANELS: readonly ViewPanels[] = [
   // 推移の図を入れると subspaces の項目は消えるので、その上に
   { feature: 'chain', settings: ChainSettings },
   { feature: 'subspaces', settings: SubspacesSettings },
+  // 見せ方で「掃き出し」を選ぶと出るので、その下に（文書 37 の LN3）
+  { feature: 'elimination', settings: EliminationSettings, panel: EliminationPanel },
   { feature: 'convergence', settings: ConvergenceSettings, panel: ConvergencePanel },
   { feature: 'transport', settings: TransportSettings },
   { feature: 'set_of_sets', settings: SetOfSetsSettings },

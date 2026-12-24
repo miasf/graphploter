@@ -18,16 +18,16 @@ const scene = (feature: string) => ({ scene: { feature } })
 
 // 1. ⚙ を出す行
 const rows: [string, string, object, string[]][] = [
-  [R`A=\begin{pmatrix}1&2\\2&4\end{pmatrix}`, 'A の定義（列ベクトル）', {}, ['four', 'qr', 'norm']],
-  [R`A=\begin{bmatrix}1 & 2 & 3 & 4\end{bmatrix}`, 'A の定義', {}, ['four', 'qr', 'norm']],
-  ['AB', '行列の列ベクトル', {}, ['four', 'qr', 'norm']],
+  [R`A=\begin{pmatrix}1&2\\2&4\end{pmatrix}`, 'A の定義（列ベクトル）', {}, ['four', 'qr', 'norm', 'elim']],
+  [R`A=\begin{bmatrix}1 & 2 & 3 & 4\end{bmatrix}`, 'A の定義', {}, ['four', 'qr', 'norm', 'elim']],
+  ['AB', '行列の列ベクトル', {}, ['four', 'qr', 'norm', 'elim']],
   // 図にした後も、同じ行に出る（⚙ で戻せる）
-  [R`A=\begin{pmatrix}1&2\\2&4\end{pmatrix}`, 'A の定義（A の 4 つの部分空間（2×2、階数 1））', scene('subspaces'), ['four', 'qr', 'norm']],
-  ['AB', 'AB の 4 つの部分空間（2×2、階数 1）', scene('subspaces'), ['four', 'qr', 'norm']],
+  [R`A=\begin{pmatrix}1&2\\2&4\end{pmatrix}`, 'A の定義（A の 4 つの部分空間（2×2、階数 1））', scene('subspaces'), ['four', 'qr', 'norm', 'elim']],
+  ['AB', 'AB の 4 つの部分空間（2×2、階数 1）', scene('subspaces'), ['four', 'qr', 'norm', 'elim']],
   [R`B=\left[\left(1,1\right),\left(2,0\right)\right]`, 'B の定義', {}, ['qr']],
   [R`\left[\left(1,1\right),\left(2,0\right)\right]`, '点 × 2', {}, ['qr']],
   [R`\operatorname{gramschmidt}\left((1,1),(2,0)\right)`, 'グラム・シュミットの正規直交化', {}, ['qr']],
-  [R`A\begin{pmatrix}x\\y\end{pmatrix}=\begin{pmatrix}1\\1\end{pmatrix}`, '', { error: '解がありません' }, ['fit']],
+  [R`A\begin{pmatrix}x\\y\end{pmatrix}=\begin{pmatrix}1\\1\end{pmatrix}`, '', { error: '解がありません' }, ['fit', 'elim']],
   // 作用素ノルム・条件数（文書 33 の TS3）: 計算エンジンが空の絵を重ねた行。書き方は問わない
   [R`\left\|A\right\|`, '‖ ‖ = 3（高さがこの値の平面）', scene('subspaces'), ['norm']],
   [R`\sup_{\left\|v\right\|=1}\left\|Av\right\|`, 'z = f(x, y)', scene('subspaces'), ['norm']],
@@ -40,7 +40,8 @@ const rows: [string, string, object, string[]][] = [
   [R`\left\|A\right\|\left\|A^{-1}\right\|`, '', { error: '逆行列がありません' }, []],
   [R`f\left(v\right)=Av`, 'f の定義（ベクトルを渡して使います）', scene('subspaces'), []],
   [R`N\left(M\right)=\sup_{\left\|v\right\|=1}\left\|Mv\right\|`, 'N の定義（行列を渡して使います）', scene('subspaces'), []],
-  ['Ax=b', 'Ax = b の解 x = (1, 1)', scene('subspaces'), []],
+  // 解の図の行には、掃き出しだけ（文書 37 の LN3）
+  ['Ax=b', 'Ax = b の解 x = (1, 1)', scene('subspaces'), ['elim']],
   [R`A\left(x,y\right)`, 'ベクトル場', {}, []],
   [R`\det A`, 'det = 3（列ベクトルが張る平行四辺形。面積は |det|）', {}, []],
   [R`\vec{x}\mapsto A\vec{x}`, '線形写像 x ↦ A x（2×2）', {}, []],
