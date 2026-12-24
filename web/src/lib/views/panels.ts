@@ -144,7 +144,8 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'fuzzy', settings: FuzzySettings },
   { feature: 'transitions', settings: TransitionsSettings },
   { feature: 'waveform', settings: WaveformSettings },
-  { feature: 'modal', settings: ModalSettings },
+  // 絵を替えると、下の集合の項目（支持線など）が出入りするので、上に出す
+  { feature: 'modal', settings: ModalSettings, top: true },
   { feature: 'edge_bits', settings: EdgeBitsSettings },
   // 漸化式の項の ∀n・∃n（文書 33）
   { feature: 'orbit', settings: OrbitSettings },

@@ -6,7 +6,7 @@ type Row = Pick<PlotItem, 'kind' | 'scene'>
 /** 行の種類: 部分空間の束・◇ や □ の定義の集合。文や、直線 1 本の行は null（項目が無い） */
 export function modalRow(item: Row): 'lattice' | 'set' | null {
   const kind = item.kind ?? ''
-  if (/^平面の部分空間の束 /.test(kind)) return 'lattice'
+  if (/^(?:[^（]+ の定義（)?平面の部分空間の束 /.test(kind)) return 'lattice'
   return /^(?:成り立|調べ|span)/.test(kind) || kind === '' ? null : 'set'
 }
 
