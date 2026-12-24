@@ -160,11 +160,12 @@ fn cell(e: Expr) -> Cell<Expr> {
 /// 展開した成分に行列・ベクトルがあれば、並べた行列。無ければ、成分をそのまま返す
 pub(crate) fn blocks(rows: usize, cols: usize, items: Vec<Expr>) -> Result<Mat, String> {
     if !items.iter().any(|e| Mat::of(e).is_some()) {
+        crate::expand::linalg::check_items(rows, cols, &items)?;
         return Ok(Mat { rows, cols, items });
     }
     let cells: Vec<Cell<Expr>> = items.into_iter().map(cell).collect();
     let (rows, cols, items) = assemble(rows, cols, &cells, &Expr::Num(0.0))?;
-    check_size(rows, cols)?;
+    crate::expand::linalg::check_items(rows, cols, &items)?;
     Ok(Mat { rows, cols, items })
 }
 

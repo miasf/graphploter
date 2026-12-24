@@ -9,6 +9,8 @@ use crate::parser::{BinOp, Expr};
 
 /// 行列の大きさの上限（6 × 6）
 pub const MAX_SIZE: usize = 6;
+/// 成分が全部、数の行列の大きさの上限（文書 37 の LN4。文字の行列は、行列式の項が $n!$ 個になるので 6 まで）
+pub const MAX_NUMBERS: usize = 8;
 
 /// 行列（成分は展開した後の式。行の順）
 #[derive(Debug, Clone)]
@@ -340,6 +342,14 @@ pub(crate) fn identity_multiple(e: &Expr) -> Option<Expr> {
 fn with_diagonal(m: &Mat, f: impl Fn(&Expr) -> Expr) -> Expr {
     let items = m.items.iter().enumerate().map(|(k, x)| if k / m.cols == k % m.cols { f(x) } else { x.clone() }).collect();
     Mat { rows: m.rows, cols: m.cols, items }.into_expr()
+}
+
+/// 成分の分かった行列の、大きさの上限を確かめる（数だけなら [`MAX_NUMBERS`] まで）
+pub fn check_items(rows: usize, cols: usize, items: &[Expr]) -> Result<(), String> {
+    if rows <= MAX_NUMBERS && cols <= MAX_NUMBERS && items.iter().all(|e| matches!(e, Expr::Num(_)) || matches!(e, Expr::Neg(a) if matches!(**a, Expr::Num(_)))) {
+        return Ok(());
+    }
+    check_size(rows, cols)
 }
 
 /// 大きさの上限（6 × 6）を確かめる

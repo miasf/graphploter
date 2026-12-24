@@ -15,6 +15,7 @@ pub mod bool_forms;
 pub mod bool_notation;
 pub mod bool_props;
 pub mod boolean;
+pub mod canonical;
 pub mod check;
 pub mod circle;
 pub mod commands;
@@ -38,6 +39,7 @@ pub mod integrate;
 pub mod latex;
 pub mod limit;
 pub mod logic_json;
+pub mod matfun;
 pub mod matrix;
 pub mod mpoly;
 pub mod multilimit;
@@ -163,6 +165,10 @@ pub struct Converted {
     pub notes: Vec<String>,
     /// 入れ子の … の厳密値の注（ほかの不動点。[`nest::take_notes`]。文書 19 の EL5）
     pub nest_notes: Vec<String>,
+    /// 行列の関数の条件・主値の文（文書 37 の LN4）
+    pub matrix_notes: Vec<String>,
+    /// 行列の関数を使った
+    pub matrix_function: bool,
 }
 
 /// 式の文字列を、厳密値の道の式にする（照らし合わせ・書き出しの前の段階）。定義は今入っているもの（`expand::install`）
@@ -192,7 +198,7 @@ pub fn convert_source_with(source: &str, params: &Params, work: u64) -> (Result<
         }
         let notes = limit::take_notes();
         let nest_notes = nest::take_notes();
-        Ok(Converted { term: t, decimal: c.decimal, analytic: c.analytic, uses_ln: c.uses_ln, antiderivative: c.antiderivative.take(), integral_rules: std::mem::take(&mut c.integral_rules), beyond_f64: c.beyond_f64, on_step: c.on_step, notes, nest_notes })
+        Ok(Converted { term: t, decimal: c.decimal, analytic: c.analytic, uses_ln: c.uses_ln, antiderivative: c.antiderivative.take(), integral_rules: std::mem::take(&mut c.integral_rules), beyond_f64: c.beyond_f64, on_step: c.on_step, notes, nest_notes, matrix_notes: std::mem::take(&mut c.matrix_notes), matrix_function: c.matrix_function })
     })
 }
 
@@ -271,6 +277,8 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
     // 値としての ∧・∨・⊕・¬（文書 32 の BA1）は、描く道と同じ書き直しをしてから読む
     let opened = crate::value_logic::row(source, params).ok().flatten();
     let source = opened.as_deref().unwrap_or(source);
+    let flow = crate::views::matrix_functions::vector_equation(source, params);
+    let source = flow.as_deref().unwrap_or(source);
     let powers = crate::set_power::row(source, params);
     let source = powers.as_deref().unwrap_or(source);
     let limits = crate::set_limit::row(source, params);
@@ -319,6 +327,10 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
     if let Some(rep) = command_report(source, params, work_limit) {
         return rep;
     }
+    // 標準形・係数の体で変わる答え（文書 37 の LN4）
+    if let Some(rep) = canonical::report(source, params, work_limit) {
+        return rep;
+    }
     if let Some(rep) = eigen::report(source, params, work_limit) {
         return rep;
     }
@@ -347,6 +359,7 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
         rep.rules.push("入れ子: ほかの不動点を注に書いた");
         rep.notes.extend(c.nest_notes.iter().cloned());
     }
+    rep.notes.extend(c.matrix_notes.iter().cloned());
     let mut t = c.term;
     // 組・リスト（成分が全部数）は成分ごとに照らし合わせる
     let items: Option<Vec<Term>> = match &t {
@@ -402,6 +415,15 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
                 rep.outcome = Outcome::Rejected(format!("原始関数を微分しても中身に戻りません（{other:?}）"));
             }
         }
+        return rep;
+    }
+    // e^{tA} の行（文書 37 の LN4）: 成分に t の残る行列のまま出す（t に数を入れた値は [`matfun::exact`] が確かめてある）
+    if items.is_none() && c.matrix_function && matches!(t, Term::Matrix(..)) {
+        rep.latex = latex::to_latex(&t, &latex::Style { decimal: c.decimal, input: false });
+        rep.input_latex = latex::to_latex(&t, &latex::Style { decimal: c.decimal, input: true });
+        rep.engine = latex::to_engine(&t);
+        rep.rules.push("行列の関数: 固有値ごとの射影の和");
+        rep.outcome = Outcome::Found(t);
         return rep;
     }
     if items.is_none() && !t.is_number() {

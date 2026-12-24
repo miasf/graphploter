@@ -66,5 +66,15 @@ check('真と偽で同じ', matrix[0], matrix[1])
 check('ほかの行', truthGhosts('y = f(x) · 401 個の点 · 20 ms', ['a']), undefined)
 check('説明が無い真偽の行', truthGhosts(undefined, ['a']), undefined)
 
+// p(A) = O（文書 37 の LN4）: 真でも偽でも同じ写し
+{
+  const note = '（p に行列を入れました（定数項は単位行列の倍））'
+  const yes = truthGhosts(`成り立つ（真）${note} · 4 ms`, ['a'])
+  const no = truthGhosts(`成り立たない（偽）（(1, 2) 成分の差が 3）${note} · 4 ms`, ['a'])
+  if (JSON.stringify(yes) !== JSON.stringify(no) || !yes?.[0].includes(note)) {
+    failed++
+    console.log('NG  p(A) = O の写し', yes, no)
+  }
+}
 if (failed > 0) throw new Error(`kindReserve: ${failed} 個が違う`)
 console.log('kindReserve: 全部通った')

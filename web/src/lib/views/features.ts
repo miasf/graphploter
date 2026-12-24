@@ -24,6 +24,8 @@ export const VIEW_FEATURES = [
   'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'surface_geometry', 'spread', 'timefreq', 'sound', 'jumps', 'neighborhood', 'chain', 'subspaces', 'convexity', 'joint', 'bands', 'convergence', 'transport', 'plane_transform', 'tripleslices', 'construct', 'supremum', 'evidence', 'disc',
   // 掃き出し・分解（文書 37 の LN3）
   'elimination',
+  // 行列の標準形（文書 37 の LN4）
+  'canonical',
   // 集合の集合・集合だけで作る世界（文書 31 の LF7）
   'set_of_sets',
   // ブール代数とその拡張（文書 32）

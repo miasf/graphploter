@@ -61,6 +61,9 @@ const TRUTH_RE = /^(?:成り立つ（真）|成り立たない（偽）|真か�
 export function truthGhosts(info: string | undefined, sliders: string[]): string[] | undefined {
   if (!info || sliders.length === 0 || !TRUTH_RE.test(info)) return undefined
   const ms = / · \d+ ms.*$/s.exec(info)?.[0] ?? ''
+  // 行列の等式 p(A) = O（文書 37 の LN4）: 違う成分と、多項式に入れたという注
+  const given = /（[^（）]*に行列を入れました（[^（）]*））/.exec(info)?.[0]
+  if (given) return [`成り立たない（偽）（(1, 2) 成分の差が −1.234567）${given}${ms}`]
   const head = `成り立たない（偽）（${sliders.map((n) => `${n} = −1.25`).join('、')} のとき）。反例: `
   return [`${head}ε = 1/2、n = −1${ms}`, ...matrixGhosts(info).map((t) => `${head}${t}${ms}`)]
 }

@@ -502,7 +502,7 @@ impl Defs {
         let _complex = crate::views::complex_sets::later(src);
         // ⚙「ブール代数として読む」の定義の行（`@boolean(…)`）は数の定義ではない（exact::bool_notation が読む。文書 9 の BL6）
         // L システムの行（`@lsystem(…)`）は、規則の文字列の中の = を定義と読まないよう外す（文書 3 の I0）
-        let lines: Vec<&str> = src.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("@boolean(") && !l.starts_with("@lsystem")).collect();
+        let lines: Vec<&str> = src.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("@boolean(") && !l.starts_with("@lsystem") && !crate::views::matrix_functions::is_claim(l, src.lines())).collect();
         // 1 行に並べた 0・1 の漸化式 x_(n+1)=…,y_(n+1)=… は、1 つずつの定義の行に分ける（文書 32 の BA8）
         let steps = crate::views::transitions::separated(&lines);
         let lines: Vec<&str> = steps.as_ref().map_or(lines, |v| v.iter().map(String::as_str).collect());
@@ -970,7 +970,14 @@ impl Defs {
             Def::Function { args, .. } if args.len() > 1 => args.iter().filter(|a| !DIRECTIONAL_XYZ.contains(&a.as_str())).map(|a| format!("{name}{}{a}", crate::parser::PARTIAL)).collect(),
             _ => Vec::new(),
         });
-        self.map.keys().cloned().chain(self.views.parser_names()).chain(partial).collect()
+        // 行列 A の χ_A(t)・m_A(t)（文書 37 の LN4。自分で決めた名前があれば、そちら）
+        let polynomials = self.map.iter().filter(|(n, d)| matches!(d, Def::Value(_)) && n.len() == 1 && n.as_bytes()[0].is_ascii_uppercase() && self.factors.contains(n)).flat_map(|(n, _)| {
+            let own = |name: &str| self.map.contains_key(name) || self.sliders.contains_key(name);
+            let chi = format!("chi_{n}");
+            let least = !own("m") && !own(&format!("m_{n}"));
+            [(!own(&chi)).then_some(chi), least.then(|| format!("m{}{n}", crate::parser::PARTIAL))].into_iter().flatten()
+        });
+        self.map.keys().cloned().chain(self.views.parser_names()).chain(partial).chain(polynomials).collect()
     }
 
     pub fn get(&self, name: &str) -> Option<&Def> {
@@ -3470,6 +3477,10 @@ impl<'a> Expander<'a> {
                     None => Val::S(e.clone()),
                 },
             },
+            // χ_A(t)・m_A(t)（文書 37 の LN4）
+            Expr::Apply { name, primes: 0, args } if args.len() == 1 && crate::views::matrix_functions::named(name).is_some() => {
+                Val::S(crate::views::matrix_functions::named_value(self, name, &args[0])?)
+            }
             Expr::Apply { name, primes, args } => {
                 if self.limit_sample_depth > 0 && *primes == 0 {
                     if let Some(value) = self.apply_at_limit_sample(name, args)? {
@@ -3598,6 +3609,9 @@ impl<'a> Expander<'a> {
                     if m.cols == 1 {
                         return Err("ベクトルのべきは使えません（内積 v · v か、大きさ |v|^2 と書いてください）".into());
                     }
+                    if let Some(root) = crate::views::matrix_functions::half_power(self, b, &m) {
+                        return Ok(Val::S(root?));
+                    }
                     let k = self.integer(b, "行列のべき")?;
                     return Ok(Val::S(m.power(k, MAX_NODES)?.into_expr()));
                 }
@@ -3609,6 +3623,12 @@ impl<'a> Expander<'a> {
                     };
                 }
                 let vb = self.val(b)?;
+                // e^{tA}（文書 37 の LN4）
+                if let (Val::S(Expr::Const(crate::parser::Constant::E)), Some(m)) = (&va, if let Val::S(k) = &vb { Mat::of(k).filter(|m| m.cols > 1) } else { None }) {
+                    if let Some(v) = crate::views::matrix_functions::exponent(self, b, &m) {
+                        return Ok(Val::S(v?));
+                    }
+                }
                 // 行列の指数関数 e^A（文書 35 の DT2）
                 if let (Val::S(base), Some(m)) = (&va, if let Val::S(k) = &vb { Mat::of(k).filter(|m| m.cols > 1) } else { None }) {
                     if crate::views::matrix_words::is_e(base) {
@@ -3646,6 +3666,10 @@ impl<'a> Expander<'a> {
                 // ベクトルの大きさ |v| = √(v · v)、行列の |A| は行列式。Re・Im・conj は成分ごと。ほかの関数には渡せない
                 if let Some(m) = if let [Val::S(v)] = vals.as_slice() { Mat::of(v) } else { None } {
                     use crate::functions::Func;
+                    // sin A・√A・ln A・exp(tA)（文書 37 の LN4）
+                    if let Some(v) = crate::views::matrix_functions::applied(self, *f, &args[0], &m) {
+                        return Ok(Val::S(v?));
+                    }
                     return Ok(Val::S(match f {
                         Func::Abs if m.cols == 1 => self.accurate_norm(&m.items),
                         Func::Abs => m.det()?,
@@ -3909,6 +3933,9 @@ impl<'a> Expander<'a> {
             // 引数の名前での偏微分の値 S_u(a, b)
             Expr::Op { op, args } if op == crate::parser::INDEXED => {
                 let [Expr::Var(name), Expr::Var(by), at @ ..] = args.as_slice() else { return Err("内部エラー: 番号つきの呼び出しの形".into()) };
+                if let ("m", None, [t]) = (name.as_str(), self.defs.get(name), at) {
+                    return Ok(Val::S(crate::views::matrix_functions::named_value(self, &format!("m_{by}"), t)?));
+                }
                 let k = match self.defs.get(name) {
                     Some(Def::Function { args, .. }) => args.iter().position(|a| a == by),
                     _ => None,
@@ -4007,7 +4034,6 @@ impl<'a> Expander<'a> {
             Expr::Op { op, .. } => return Err(format!("@{op} はまだ使えません")),
             Expr::Binder { op, .. } => return Err(format!("@{op} はまだ使えません")),
             Expr::Matrix { rows, cols, items } => {
-                linalg::check_size(*rows, *cols)?;
                 let items = items.iter().map(|a| self.scalar(a)).collect::<Result<Vec<_>, _>>()?;
                 Val::S(crate::views::matrix_words::blocks(*rows, *cols, items)?.into_expr())
             }

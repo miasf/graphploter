@@ -119,6 +119,19 @@ pub fn mul_m(x: &EMat, y: &EMat) -> Result<EMat, Stop> {
     Ok(EMat { rows: x.rows, cols: y.cols, a })
 }
 
+/// 係数の並び（低い次数から）の多項式に行列を入れる（文書 37 の LN4）
+pub fn polynomial(c: &[Term], m: &EMat) -> Result<EMat, Stop> {
+    if m.rows != m.cols {
+        return Err(Stop::NotFound("多項式に入れる行列は、正方行列にしてください".into()));
+    }
+    let n = m.rows;
+    let mut out = EMat { rows: n, cols: n, a: vec![Term::zero(); n * n] };
+    for c in c.iter().rev() {
+        out = add_m(&mul_m(&out, m)?, &scale(c, &EMat::identity(n)))?;
+    }
+    Ok(out)
+}
+
 /// 簡約された行列と主成分の列（掃き出し法。ピボットは 0 でない最初の行）
 pub fn rref(m: &EMat) -> (EMat, Vec<usize>) {
     let mut a = m.clone();
