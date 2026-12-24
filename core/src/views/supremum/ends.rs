@@ -27,6 +27,11 @@ pub(crate) fn end(set: &SetE, params: &Params, up: bool) -> Option<End> {
     crate::expand::isolated(|| numbered(set, params, up).or_else(|| shaped(set, up)))
 }
 
+/// 点を並べて探した端 `at` を、番号で並べた要素のどれかが超えているか（探す数の上限で止まった値を、答えにしないため）
+pub(crate) fn beaten(set: &SetE, params: &Params, at: f64, up: bool) -> bool {
+    crate::expand::isolated(|| Terms::of(set, params).is_some_and(|t| t.exceeds(at, if up { 1.0 } else { -1.0 }, params)))
+}
+
 fn numbered(set: &SetE, params: &Params, up: bool) -> Option<End> {
     let t = Terms::of(set, params)?;
     if t.filtered() {

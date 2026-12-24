@@ -294,6 +294,14 @@ impl Terms {
         })
     }
 
+    /// c をはっきり超える項があるか（大きな番号の、引き算の丸めは数えない）
+    pub fn exceeds(&self, c: f64, side: f64, params: &Params) -> bool {
+        let far = (TERMS.ilog2()..=30).flat_map(|k| [2f64.powi(k as i32), if self.both { -2f64.powi(k as i32) } else { f64::NAN }]).filter(|n| n.is_finite());
+        let ns: Vec<f64> = (0..TERMS).map(|k| self.index(k)).chain(far).collect();
+        let past = |v: f64| v.is_finite() && side * (v - c) > 1e-6 * (1.0 + c.abs());
+        ns.iter().copied().zip(self.values(&ns)).filter(|(_, v)| past(*v)).take(BLOCK).any(|(n, _)| self.allowed(n, params))
+    }
+
     /// 範囲の中の点
     fn seen(&self, lo: f64, hi: f64, params: &Params) -> Vec<f64> {
         let ns: Vec<f64> = (0..DRAWN).map(|k| self.index(k)).collect();
@@ -317,7 +325,7 @@ fn written(v: f64) -> Expr {
 
 /// 要素の値の文: 分母の小さい分数なら分数で（0.5 のような短い小数はそのまま）
 pub(super) fn number(v: f64) -> String {
-    if format!("{}", v.abs()).len() <= 6 {
+    if format!("{}", v.abs()).len() <= 6 || (v * 1e4).fract() == 0.0 && v.abs() < 1e11 {
         return format!("{v}").replace('-', "−");
     }
     for d in 3..=1000u32 {

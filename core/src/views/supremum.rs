@@ -17,7 +17,7 @@ use crate::relation::order::{self, Extent, Order};
 use crate::scene::{InputPoint, Label, Layer, Role, Scene, Write, BREAK, P3};
 use crate::views::table::number_text;
 use crate::views::{Row, Shaped};
-pub(crate) use ends::end;
+pub(crate) use ends::{beaten, end};
 use read::Ask;
 use search::{number, Example, Reader};
 
@@ -29,8 +29,10 @@ const INSIDE: u8 = 2;
 const BOUNDS: u8 = 3;
 /// 帯の高さの半分（表示範囲の高さに対する割合）
 const TALL: f64 = 0.05;
-/// これより多い点は、画面が小さい印で描く（`flatDots.ts` の DENSE_DOTS）
-const CLOUD: usize = 1000;
+/// 並んだ点の間を、この画素より詰めない（画面は 1000 個から小さい印で描くので、それより少なく）
+const APART: f64 = 2.0;
+/// 帯の中の点を、端 b からこの画素だけ離す（詰まった点が ○ を隠さないように）
+const CLEAR: f64 = 9.0;
 
 /// ⚙「上限の証拠」が入っている行の絵。ほかの行は今までどおり
 pub fn row(row: &Row) -> Result<Shaped, String> {
@@ -42,23 +44,13 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     }
     // 読めない集合の誤りは、⚙ を切ったときと同じ文で、今までの道に言わせる
     let Ok(Some(ask)) = read::read(row) else { return Ok(Shaped::No) };
-    let drawn = scene(row, &ask);
-    match (ask.own, drawn) {
-        (Some((kind, name)), Ok(s)) => {
-            if let Some(name) = name.filter(|n| !row.params.contains_key(n)) {
-                crate::expand::mark_def_line(&name, None);
-            }
-            crate::expand::set_kind(kind.clone());
-            Ok(Shaped::Scene(Scene { kind, ..s }))
-        }
-        (None, Ok(s)) => Ok(Shaped::Over(s)),
-        (_, Err(why)) => {
-            // 描けない理由は注に書いて、もとの図は残す
-            let mut s = Scene::default();
-            s.note(format!("上限の証拠: {why}"));
-            Ok(Shaped::Over(s))
-        }
-    }
+    // いつも、もとの図に重ねる: この機能だけの絵に替えると、⚙ の「線の太さ」などの項目が増減して、押したスイッチが動く
+    Ok(Shaped::Over(scene(row, &ask).unwrap_or_else(|why| {
+        // 描けない理由は注に書いて、もとの図は残す
+        let mut s = Scene::default();
+        s.note(format!("上限の証拠: {why}"));
+        s
+    })))
 }
 
 /// 上の側か下の側かで替わる言葉
@@ -89,6 +81,8 @@ struct Board<'a> {
     hi: f64,
     /// 帯の高さの半分
     tall: f64,
+    /// 1 画素の幅
+    px: f64,
 }
 
 impl Board<'_> {
@@ -113,17 +107,20 @@ impl Board<'_> {
         }
         let y = if up { 1.8 } else { -1.8 } * self.tall;
         s.line(Layer::new(Role::Aux, &[self.at(x, -y.signum() * self.tall), self.at(x, y)]).tone(tone));
-        s.labels.push(Label { at: self.at(x, 1.35 * y), text: text.into(), role: Role::Aux });
+        s.labels.push(Label { at: self.at(x, 1.1 * y), text: text.into(), role: Role::Aux });
     }
 
     fn dots(&self, s: &mut Scene, role: Role, tone: u8, xs: &[f64], name: &str) {
-        let mut points: Vec<P3> = xs.iter().filter(|x| (self.lo..=self.hi).contains(x)).map(|x| self.at(*x, 0.0)).collect();
+        let mut points: Vec<P3> = Vec::new();
+        let mut last = f64::NEG_INFINITY;
+        for x in xs.iter().copied().filter(|x| (self.lo..=self.hi).contains(x)) {
+            if (x - last).abs() >= APART * self.px {
+                points.push(self.at(x, 0.0));
+                last = x;
+            }
+        }
         if points.is_empty() {
             return;
-        }
-        // 詰まって並ぶ点は、小さい印に
-        if points.len() > 150 {
-            points.resize(points.len().max(CLOUD), BREAK);
         }
         s.point(Layer::new(role, &points).tone(tone).named(name));
     }
@@ -159,10 +156,11 @@ fn scene(row: &Row, ask: &Ask) -> Result<Scene, String> {
         return Ok(s);
     }
     let v = row.view;
-    let board = Board { row, lo: v[0], hi: v[1], tall: TALL * (v[3] - v[2]) };
+    let board = Board { row, lo: v[0], hi: v[1], tall: TALL * (v[3] - v[2]), px: super::numbers::pixel(row) };
     let found = Reader::new(row, &ask.set, ask.up);
     let side = if ask.up { 1.0 } else { -1.0 };
-    let sup = e.bound[0];
+    // 途中で止まった値は、上限として使わない
+    let sup = limit_of(&e, side);
     let b = match &ask.claimed {
         Some(x) => Some(value(row, x)?),
         None => sup.is_finite().then_some(sup),
@@ -181,6 +179,8 @@ fn scene(row: &Row, ask: &Ask) -> Result<Scene, String> {
             draw_set(&board, &mut s, shape.as_ref());
             if let Some((shape, false)) = &shape {
                 let keep = if ask.up { (c.next_up(), f64::INFINITY) } else { (f64::NEG_INFINITY, c.next_down()) };
+                let gap = |v: &f64| (v - b).abs() >= CLEAR * board.px;
+                let shape = &super::lines::OnLine { points: shape.points.iter().copied().filter(gap).collect(), ..shape.clone() };
                 board.set(&mut s, shape, keep, Role::Result, INSIDE, &format!("{} を{} S の要素", w.edge, w.past));
             }
             bounded(&board, &mut s, &found, w, &e, (b, c, eps, side), ask.claimed.is_some());
@@ -219,6 +219,11 @@ fn known(e: &Extent) -> bool {
     !e.unsure && !e.bound.is_empty()
 }
 
+/// 決まった上限（決められなければ、限りが無いのと同じに扱う。文では区別する）
+fn limit_of(e: &Extent, side: f64) -> f64 {
+    if known(e) { e.bound[0] } else { side * f64::INFINITY }
+}
+
 /// 丸めた数でも誤りにならないように、外側へ小数 6 桁に切り上げた数（短い小数・分数なら、そのまま）
 fn outside(b: f64, side: f64) -> f64 {
     if format!("{}", b.abs()).len() <= 8 || !number(b).contains('.') { b } else { side * ((side * b * 1e6).ceil() + 1.0) / 1e6 }
@@ -234,7 +239,7 @@ fn mark(board: &Board, s: &mut Scene, found: &Example, role: Role) {
 
 /// 上限か、書いた b があるとき
 fn bounded(board: &Board, s: &mut Scene, found: &Reader, w: &Words, e: &Extent, (b, c, eps, side): (f64, f64, f64, f64), claimed: bool) {
-    let sup = e.bound[0];
+    let sup = limit_of(e, side);
     let near = |x: f64, y: f64| (x - y).abs() <= 1e-9 * (1.0 + x.abs().min(y.abs()));
     // 1. b は上界か（全部の要素について）
     let edge = outside(b, side);
@@ -269,7 +274,7 @@ fn bounded(board: &Board, s: &mut Scene, found: &Reader, w: &Words, e: &Extent, 
     if over.is_none() {
         let settled = known(e) && sup.is_finite();
         if claimed && settled && !near(b, sup) {
-            s.note(format!("b は{}だが、{}ではない（{} は {}）。ε を {} より小さくすると、要素が見つからなくなる", w.bound, w.least, w.least, number(sup), number((b - sup).abs())));
+            s.note(format!("b は{}だが、{}ではない（{}は {}）。ε を {} より小さくすると、要素が見つからなくなる", w.bound, w.least, w.least, number(sup), number((b - sup).abs())));
         } else if e.attained == Tri::In && found.belongs(b) != Tri::In {
             s.note(format!("b は S の要素（●）と見ている（数値で調べた答えで、証明ではない）。そうなら、どの ε > 0 でも b 自身が {} を{}", w.edge, w.past));
         } else if e.attained == Tri::In {

@@ -619,6 +619,10 @@ fn searched(s: &SetE, order: &Order, params: &Params, up: bool, range: [f64; 4])
         // 粗く探し直して見落とした
         let less = finite && (next.bound.is_empty() || next.bound.iter().zip(&best.bound).any(|(a, b)| sign * (a - b) < 0.0));
         if finite && (same || less) {
+            // 整数を数える上限で止まった値は、答えにしない（文書 33 の TS1）
+            if dim == 1 && crate::views::supremum::beaten(s, params, best.bound[0], upward) {
+                return Ok(Extent { unsure: true, attained: Tri::Edge, extremal: Extremal::Unknown, ..best });
+            }
             return Ok(best);
         }
         best = next;

@@ -3770,7 +3770,7 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
     `\uparrow`・`\downarrow` は今までどおり NAND・NOR
   - 上界・下界の集合 `\operatorname{ub}(S)`・`\operatorname{lb}(S)`、極大元・極小元 `\operatorname{maximal}(S)`・`\operatorname{minimal}(S)`、
     集合の上限・下限・最大・最小 `\sup S`・`\inf S`・`\max S`・`\min S`（`\max(S)` も。`\max(a,b)`・`\sup_{t\in[a,b]}` は今まで
-    どおり）。別の関係で比べるときは下付き `\operatorname{ub}_{R}(S)`・`\sup_{\preceq}S`。引数は集合の名前・`\{1,2,3\}`・内包表記
+    どおり）。別の関係で比べるときは下付き `\operatorname{ub}_{R}(S)`・`\sup_{\preceq}S`。引数は集合の名前・`\{1,2,3\}`・内包表記・区間（`\sup[0,1)`）・`\mathbb{Z}` など
   - 情報の行（行の説明）: 「sup S = (1, 1) · max S は無い · 極大元は曲線（無限個） · 最大元は無い」。上限が $S$ に入れば最大（$\max S=\sup S$）、
     入らなければ最大は無い（境目で決められなければ「判定できません」）。行 `\sup S` は上限の点（実数は横軸の上）、`\max S` は最大があればその点、
     `\operatorname{ub}(S)` は上界の集合（成分ごとの順序なら $\sup S$ の右上の 4 分の 1 の平面）、`\operatorname{maximal}(S)` は極大元（平面はパレート前線の線）を描く
@@ -3779,7 +3779,8 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
     `\operatorname{maximal}(A)` が $7,\dots,12$、$B=\{2,3\}$ の上界は $6, 12$ で $\sup B=6$
   - 有限集合は全部の組を調べる（厳密）。実数の集合は、まず「どの $s\in S$ も $s\le b$ か」を文の判定に聞いて $b$ を二分する（文書 33 の TI3。
     表示範囲によらない。`\sup\{x\mid0\le x\le100\}` は 100、`\sup\{1-\frac1n\mid n\in\mathbb N\}` は 1 で最大は無い）。「上に有界でない」と言うのは、判定がそう決めたときだけ。
-    判定できない集合と平面の集合は、列と行を 512 本ずつ調べて端を二分法で詰める。実数の集合は範囲を 10 倍ずつ広げて変わらない値だけを答え、
+    判定できない数直線の集合は、番号 → ∞ の極限（$\{n^2\mid n\in\mathbb N\}$・$\{(1+\frac1n)^n\}$）か、閉包の形（$\sup S=\sup\overline S$。$\mathbb Z$・$\mathbb Q\cap[0,1]$・$\{x\in\mathbb Q\mid x^2<2\}$）から決める（文書 33 の TS1）。
+    それでも決まらない集合と平面の集合は、列と行を 512 本ずつ調べて端を二分法で詰める。実数の集合は範囲を 10 倍ずつ広げて変わらない値だけを答え、
     それでも端まで続けば「決められません」と言う。条件に行の文字 $x$ が残る `y=\sup\{t\mid t^2\le x\}` は、文字の場合分けの式にする（文書 33 の TI9。「ほかの文字によって変わる上限」の項）
     `y=\sup S+1`・`P=\sup S` のように式の中でも使え、最大が無ければ `\max S` は誤り「max S は無い（sup S = 1 は S に入りません）」
   - 集合の相等は文の中にも書ける（文書 33 の TI2）: `S\ne\emptyset` は $\exists t\in S$、`S=T` は $S\subseteq T$ かつ $T\subseteq S$。

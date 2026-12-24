@@ -12,13 +12,8 @@ fn sheet(rows: &[&str]) -> Sheet {
     s
 }
 
-/// 最後の行の、この機能だけで描いた絵
-fn drawn(rows: &[&str], eps: f64) -> Scene {
-    sheet(rows).set("supeps", eps).scene(rows.len() - 1)
-}
-
 /// 最後の行に重ねた絵
-fn laid(rows: &[&str], eps: f64) -> Scene {
+fn drawn(rows: &[&str], eps: f64) -> Scene {
     sheet(rows).set("supeps", eps).over(rows.len() - 1)
 }
 
@@ -52,7 +47,7 @@ fn same(a: &Scene, b: &Scene) -> bool {
     layers(a) == layers(b) && a.notes == b.notes
 }
 
-/// ⚙ を入れなければ、今までの点 1 つ。入れても種類の文は同じ
+/// ⚙ を入れなければ、今までの点 1 つ。入れても、その点に重ねるだけで、種類の文は同じ（画面の ⚙ の項目が増減しないように）
 #[test]
 fn off_is_unchanged() {
     for (rows, name) in [(["S=⦃x∣0<=x<1⦄", "@supof(S)"], None), (["S=⦃x∣0<=x<1⦄", "b= @supof(S)"], Some("b"))] {
@@ -60,6 +55,7 @@ fn off_is_unchanged() {
         assert!(off.over.is_none() && !matches!(off.plot, graph_core::equation::Plot::Scene(_)));
         let on = sheet(&rows).read(1).unwrap();
         assert_eq!((on.kind, on.def.as_deref()), (off.kind, name));
+        assert!(on.over.is_some() && on.plot.kind_label() == off.plot.kind_label());
         assert_eq!(on.used, off.used);
     }
 }
@@ -115,7 +111,7 @@ fn numbered_elements() {
         }
     }
     // 同じ名前のスライダーがあっても、番号は番号
-    let s = sheet(&["@supof(⦃1-1/n∣n∈ℕ⦄)"]).param("n", 2.0).set("supeps", 0.3).scene(0);
+    let s = sheet(&["@supof(⦃1-1/n∣n∈ℕ⦄)"]).param("n", 2.0).set("supeps", 0.3).over(0);
     assert!(notes(&s).contains("（n = 4）"), "{}", notes(&s));
     // (−1)^n (1 − 1/n) の下限 −1: −(1 − 1/n) < −0.9 は n > 10 の奇数から
     let s = drawn(&["@infof(⦃(-1)^n*(1-1/n)∣n∈ℕ⦄)"], 0.1);
@@ -129,7 +125,7 @@ fn finite_sets() {
     let n = notes(&s);
     assert!(has(&s, Role::Closed, 3.0) && n.contains("（全部の要素を比べた）") && n.contains("例: s = 2"), "{n}");
     // max{1, 3, 2} も同じ絵
-    let (a, b) = (laid(&["max (1,3,2)"], 1.5), drawn(&["@supof(⦃1,3,2⦄)"], 1.5));
+    let (a, b) = (drawn(&["max (1,3,2)"], 1.5), drawn(&["@supof(⦃1,3,2⦄)"], 1.5));
     assert!(same(&a, &b), "{}", notes(&a));
     let s = drawn(&["@infof(⦃-1/2,1/3⦄)"], 0.1);
     assert!(notes(&s).contains("例: s = −0.5"), "{}", notes(&s));
@@ -156,14 +152,14 @@ fn irrational_end() {
 #[test]
 fn unbounded_sets() {
     for (row, b, side) in [("@supof(⦃x∣x>=1⦄)", 2.5, 1.0), ("@supof(⦃x∣x>=1⦄)", -3.0, 1.0), ("@supof(⦃n^2∣n∈ℕ⦄)", 50.0, 1.0), ("@infof(⦃x∣x<3⦄)", -100.0, -1.0), ("@supof(ℤ)", 7.0, 1.0), ("@maxof(⦃x∣x>=1⦄)", 2.0, 1.0)] {
-        let s = sheet(&[row]).set("supb", b).scene(0);
+        let s = sheet(&[row]).set("supb", b).over(0);
         let n = notes(&s);
         assert!(n.contains("どの b にも、それを") && n.contains("（証明できた）"), "{row} {n}");
         let v: f64 = n.split("s = ").nth(1).unwrap().split(['（', '\n']).next().unwrap().replace('−', "-").parse().unwrap();
         assert!(side * (v - b) > 0.0, "{row} {n}");
         assert!(strip(&s, "界").is_none() && s.handles[0].write[0] == Write::Setting("supb".into()));
     }
-    let s = sheet(&["@supof(⦃n^2∣n∈ℕ⦄)"]).set("supb", 50).scene(0);
+    let s = sheet(&["@supof(⦃n^2∣n∈ℕ⦄)"]).set("supb", 50).over(0);
     assert!(notes(&s).contains("s = 64（n = 8）"), "{}", notes(&s));
 }
 
@@ -196,6 +192,9 @@ fn ends_from_limits_and_closures() {
         let kind = Sheet::new(&[row]).kind(0);
         assert!(kind.contains(want), "{row}: {kind}");
     }
+    // 前は、整数を数える上限の 40000 を上限と言っていた
+    let kind = Sheet::new(&["@supof(⦃u∣(u∈ℤ)∧(sin(u)>1/2)⦄)"]).kind(0);
+    assert!(kind.contains("sup S は決められません"), "{kind}");
     // 途中までの項から決めた値には、注が付く
     assert!(Sheet::new(&["@supof(⦃ln(n)/n∣n∈ℕ⦄)"]).kind(0).contains("の項と、番号 → ∞ の極限から"));
 }
@@ -203,9 +202,14 @@ fn ends_from_limits_and_closures() {
 /// 決められない集合: 有界でないとも、上限だとも言わない
 #[test]
 fn undecided_is_said_so() {
-    let s = sheet(&["@supof(⦃u∣(u∈ℤ)∧(sin(u)>1/2)⦄)"]).scene(0);
+    let s = sheet(&["@supof(⦃u∣(u∈ℤ)∧(sin(u)>1/2)⦄)"]).over(0);
     let n = notes(&s);
     assert!(!n.contains("証明できた") && !n.contains("いちばん小さい上界") && n.contains("言えない"), "{n}");
+    // 書いた b のあるときも、途中で止まった値を上限と言わない
+    let text = "( @forall(s∈S) s<=b)∧( @forall({varepsilon}∈(0,∞)) @exists(s∈S) s>b- {varepsilon} )";
+    let s = sheet(&["S=⦃u∣(u∈ℤ)∧(sin(u)>1/2)⦄", text]).param("b", 40000.0).over(1);
+    let n = notes(&s);
+    assert!(!n.contains("上限は") && !n.contains("いちばん小さい上界") && !n.contains("以下（証明できた）"), "{n}");
     let s = drawn(&["@supof(⦃sin(x)+x/9∣x∈[0,3]⦄)"], 0.1);
     let n = notes(&s);
     assert!(!n.contains("証明できた") || n.contains("以下（証明できた）"), "{n}");
@@ -221,7 +225,7 @@ fn empty_set() {
 /// 平面の集合・ほかの順序には使えないと言い、もとの点は残す
 #[test]
 fn only_on_the_number_line() {
-    let s = laid(&["S=⦃(x,y)∣x^(2)+y^(2)<=1⦄", "@supof(S)"], 0.5);
+    let s = drawn(&["S=⦃(x,y)∣x^(2)+y^(2)<=1⦄", "@supof(S)"], 0.5);
     assert!(notes(&s).contains("数直線の集合で使えます"));
 }
 
@@ -239,11 +243,7 @@ fn least_upper_bound_by_definition() {
     ] {
         let rows = ["S=⦃x∣0<=x<1⦄", row];
         let l = sheet(&rows).set("supeps", 0.3).read(1).unwrap_or_else(|e| panic!("{row}: {e}"));
-        let s = match (l.plot, l.over) {
-            (graph_core::equation::Plot::Scene(s), _) => *s,
-            (_, Some(s)) => s,
-            _ => panic!("{row} に絵が無い: {}", l.kind),
-        };
+        let s = l.over.unwrap_or_else(|| panic!("{row} に絵が無い: {}", l.kind));
         assert!(same(&s, &want), "{row}\n{}\n{}", notes(&s), notes(&want));
     }
     // 上界の集合に名前を付けても
@@ -254,7 +254,7 @@ fn least_upper_bound_by_definition() {
     let s = drawn(&["S=⦃x∣0<x<1⦄", "L=⦃b∣@forall(s∈S) b<=s⦄", "@maxof(L)"], 0.3);
     assert!(same(&s, &want), "{}", notes(&s));
     // 上界の集合の最大は、上限ではない
-    let s = sheet(&["S=⦃x∣0<=x<1⦄", "U=⦃b∣@forall(s∈S) s<=b⦄", "@supof(U)"]).scene(2);
+    let s = sheet(&["S=⦃x∣0<=x<1⦄", "U=⦃b∣@forall(s∈S) s<=b⦄", "@supof(U)"]).over(2);
     assert!(notes(&s).contains("どの b にも"), "{}", notes(&s));
 }
 
@@ -268,7 +268,7 @@ fn ranges_below_the_sign() {
         ("@max(t,0,1) (t-t^2)", "@supof(⦃t-t^2∣t∈[0,1]⦄)"),
         ("b= @inf(t∈(0,1)) t^2", "@infof(⦃t^2∣t∈(0,1)⦄)"),
     ] {
-        let (a, b) = (laid(&[row], 0.2), drawn(&[set], 0.2));
+        let (a, b) = (drawn(&[row], 0.2), drawn(&[set], 0.2));
         assert!(same(&a, &b), "{row}\n{}\n--\n{}", notes(&a), notes(&b));
     }
 }
@@ -295,7 +295,7 @@ fn definition_as_a_statement() {
         // b = 1.5 は上界だが、ε = 0.25 では要素が無く、ε = 1 ならある
         let s = at(1.5, 0.25).over(1);
         let n = notes(&s);
-        assert!(n.contains("要素は無い（証明できた）") && n.contains("b は上界だが、上限ではない（上限 は 1）") && n.contains("0.5 より小さく"), "{text} {n}");
+        assert!(n.contains("要素は無い（証明できた）") && n.contains("b は上界だが、上限ではない（上限は 1）") && n.contains("0.5 より小さく"), "{text} {n}");
         assert!(xs(&s, Role::Result).is_empty() && notes(&at(1.5, 1.0).over(1)).contains("例: s = "), "{text}");
     }
     // 番号の列でも。下限の定義も
@@ -310,10 +310,10 @@ fn sliders_move_the_set() {
     let s = sheet(&["S=⦃x∣0<x<a⦄", "@supof(S)"]).set("supeps", 0.5);
     for (a, open) in [(2.0, true), (3.0, true), (0.25, true)] {
         let l = s.clone().param("a", a);
-        assert!(has(&l.scene(1), Role::Open, a) == open, "{a}");
+        assert!(has(&l.over(1), Role::Open, a) == open, "{a}");
         assert!(l.read(1).unwrap().used_params.contains(&"a".to_string()));
     }
-    assert!(notes(&s.clone().param("a", -1.0).scene(1)).contains("空集合"));
+    assert!(notes(&s.clone().param("a", -1.0).over(1)).contains("空集合"));
 }
 
 /// つまみ: b − ε の点を左へ引くと ε が増える。ε が 0 以下・数でなければ既定
@@ -323,7 +323,7 @@ fn handle_and_settings() {
     let Write::Slide { key, value, slope, .. } = &s.handles[0].write[0] else { panic!("{:?}", s.handles) };
     assert_eq!((key.as_str(), *value, slope[0], s.handles[0].at[0]), ("supeps", 0.25, -1.0, 0.75));
     for bad in ["-1", "0", "a"] {
-        let s = sheet(&["@supof(⦃x∣0<=x<1⦄)"]).set("supeps", bad).scene(0);
+        let s = sheet(&["@supof(⦃x∣0<=x<1⦄)"]).set("supeps", bad).over(0);
         assert!(close(strip(&s, "ε"), (0.5, 1.0)), "{bad}");
     }
 }

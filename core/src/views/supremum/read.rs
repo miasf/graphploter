@@ -20,30 +20,24 @@ pub(super) struct Ask {
     pub order: Order,
     /// 定義の文に書いた b（無ければ、上限そのもの）
     pub claimed: Option<Expr>,
-    /// 順序の行（今までの道は点 1 つを描く）なら、種類の文と、決める名前。端の丸を描き分けるため、この機能だけで描く
-    pub own: Option<(String, Option<String>)>,
 }
 
 pub(super) fn read(row: &Row) -> Result<Option<Ask>, String> {
     let lookup = crate::expand::set_def;
-    if let Some((Line::Value(op, set, rel), name)) = order::line_of(row.source) {
-        let (_, text) = order::line_extent(&Line::Value(op.clone(), set.clone(), rel.clone()), row.params)?;
-        let up = matches!(op.as_str(), "supof" | "maxof");
-        let own = Some((text, name));
-        return Ok(Some(match of_bounds(&set, &op).filter(|_| rel.is_none()) {
-            Some((set, up)) => Ask { set, up, order: order::order_of(None, &lookup)?, claimed: None, own },
-            None => Ask { set, up, order: order::order_of(rel.as_deref(), &lookup)?, claimed: None, own },
-        }));
+    if let Some((Line::Value(op, set, rel), _)) = order::line_of(row.source) {
+        let order = order::order_of(rel.as_deref(), &lookup)?;
+        let (set, up) = of_bounds(&set, &op).filter(|_| rel.is_none()).unwrap_or((set, matches!(op.as_str(), "supof" | "maxof")));
+        return Ok(Some(Ask { set, up, order, claimed: None }));
     }
     let natural = Order::Natural { flip: false };
     if let Some((set, up)) = under(row) {
-        return Ok(Some(Ask { set, up, order: natural, claimed: None, own: None }));
+        return Ok(Some(Ask { set, up, order: natural, claimed: None }));
     }
     if !["@forall", "@exists"].iter().all(|q| row.source.contains(q)) {
         return Ok(None);
     }
     let Ok(f) = crate::parser::parse_formula(row.source, &crate::expand::names()) else { return Ok(None) };
-    Ok(definition(&f).map(|(set, b, up)| Ask { set, up, order: natural, claimed: Some(b), own: None }))
+    Ok(definition(&f).map(|(set, b, up)| Ask { set, up, order: natural, claimed: Some(b) }))
 }
 
 // ---------------------------------------------------------------------------
