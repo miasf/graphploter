@@ -278,18 +278,34 @@ pub(crate) fn function(sheet: &Sheet, name: &str) -> Option<(Vec<String>, String
 
 /// 名前 `name` を、どれかの行かスライダーが決めているか（$D$・$L$ などを自分で決めた人の行は、今までの読みのまま）
 pub(crate) fn taken(sheet: &Sheet, name: &str) -> bool {
-    sheet.params.contains_key(name)
-        || sheet.lines.iter().any(|l| {
-            let Some(s) = Scan::new(l.split(['=', '⇔']).next().unwrap_or_default()) else { return false };
-            // D=…・D(f,x)=…・D(f)(x)=…・D_(n)=…。D_+f(0)=2 や D(x|x|)=… の D は、決めた名前ではない
-            let head = match s.tok(1) {
-                None => true,
-                Some(Tok::LParen) => s.close(1).is_some_and(|e| (2..e).all(|k| matches!((s.tok(k), k % 2), (Some(Tok::Var(_)), 0) | (Some(Tok::Comma), 1))) && matches!(s.tok(e + 1), None | Some(Tok::LParen))),
-                Some(Tok::Sub) => s.close(2).is_some_and(|e| e + 1 == s.len_tokens()),
+    sheet.params.contains_key(name) || sheet.lines.iter().any(|l| decides(l, name))
+}
+
+/// 行 `line` が、名前 `name` を決める行か。D=…・D(f,x)=…・D(f)(x)=…・D_(n)=…・D((a,b),(c,d))=…・D(f,a):⇔…。
+/// D_+f(0)=2 や D(x|x|)=… の D は、決めた名前ではない
+fn decides(line: &str, name: &str) -> bool {
+    let Some(at) = line.find(['=', '⇔']).filter(|_| line.trim_start().starts_with(name) || line.trim_start().starts_with('{')) else { return false };
+    let Some(s) = Scan::new(line[..at].trim_end().trim_end_matches(':')) else { return false };
+    let head = match s.tok(1) {
+        None => true,
+        // 引数は、名前をカンマで区切ったもの（組も）だけ
+        Some(Tok::LParen) => s.close(1).is_some_and(|e| {
+            let plain = (2..e).all(|k| match s.tok(k) {
+                // i・e は、定数の字句で届く
+                Some(Tok::Var(_) | Tok::Const(_)) => !matches!(s.tok(k - 1), Some(Tok::Var(_) | Tok::Const(_) | Tok::RParen)),
+                Some(Tok::Comma) => true,
+                Some(Tok::LParen) => matches!(s.tok(k - 1), Some(Tok::LParen | Tok::Comma)),
+                Some(Tok::RParen) => true,
                 _ => false,
-            };
-            matches!(s.tok(0), Some(Tok::Var(v)) if v == name) && head && l.contains(['=', '⇔'])
-        })
+            });
+            // D(H)=δ は超関数の等式
+            let equation = e == 3 && matches!(s.tok(2), Some(Tok::Var(v)) if v == "H") && s.tok(e + 1).is_none() && line[at..].contains("{delta}");
+            plain && !equation && matches!(s.tok(e + 1), None | Some(Tok::LParen))
+        }),
+        Some(Tok::Sub) => s.close(2).is_some_and(|e| e + 1 == s.len_tokens()),
+        _ => false,
+    };
+    head && matches!(s.tok(0), Some(Tok::Var(v)) if v == name)
 }
 
 /// 近づける文字。文の中にも、式の一覧の名前にも出てこないもの

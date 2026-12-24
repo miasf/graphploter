@@ -627,7 +627,11 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let known = |f: &str| f == "delta" && delta || f == "H" && h || single(f);
     // 微分があるか（δ だけの積分・等式は、ほかの道の受け持ち）
     let derives = (0..s.len_tokens()).any(|k| match s.tok(k) {
-        Some(Tok::Var(f)) if f == "D" => matches!(s.tok(k + 1), Some(Tok::Var(g)) if known(g)) || matches!(s.tok(k + 1), Some(Tok::Caret | Tok::LParen | Tok::Func(_))),
+        Some(Tok::Var(f)) if f == "D" => matches!(s.tok(k + 1), Some(Tok::Var(g)) if known(g)) || matches!(s.tok(k + 1), Some(Tok::Caret | Tok::Func(_)))
+            // D(…) は、x か、決めた関数の式を 1 つ入れたものだけ（D(3,2)・D(0) は、知らない関数の値）
+            || s.tok(k + 1) == Some(&Tok::LParen) && s.close(k + 1).is_some_and(|e| {
+                s.arguments(k + 1, e).len() == 1 && (k + 2..e).any(|j| matches!(s.tok(j), Some(Tok::Var(g)) if g == "x" || known(g)) || matches!(s.tok(j), Some(Tok::Func(_))))
+            }),
         Some(Tok::Var(f)) => known(f) && s.tok(k + 1) == Some(&Tok::Prime) && (f == "delta" || f == "H" || delta || pairing),
         _ => false,
     });

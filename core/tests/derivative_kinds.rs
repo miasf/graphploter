@@ -500,3 +500,30 @@ fn sliders_move_the_answers() {
         assert!(used.iter().any(|n| n == f) && params.iter().any(|n| n == "a"), "{row}: {used:?} {params:?}");
     }
 }
+
+/// 自分で決めた D（編集距離の表・行列式・導関数の定義の文）を、微分と読まない。その行自身が決めている行も
+#[test]
+fn a_function_named_d_is_not_a_derivative() {
+    value("D((a,b),(c,d))=ad-bc", "D((1,2),(3,4))", "-2");
+    truths("D((a,b),(c,d))=ad-bc", &["D((1,2),(3,4))=-2"], &["D((1,2),(3,4))=2"]);
+    value("D(a,b)=a-b", "D(5,3)", "2");
+    value("D(n)=n^(2)", "D(5)", "25");
+    for (defs, row) in [
+        ("", "D(i,j)=D(i-1,j)+D(i,j-1)"),
+        ("D(i,0)=1 ; D(0,j)=1", "D(i,j)=D(i-1,j)+D(i,j-1)"),
+        ("D(i,0)=1", "D(0,j)=1"),
+        ("", "D(x)=x^(2)"),
+        ("", "D(x)=D(x-1)+1"),
+        ("", "D(0)=1"),
+        ("", "D(3,2)=1"),
+        ("", "D(f,a,m):⇔m=f'(a)"),
+        ("", "D(f)(x)=f(x+1)-f(x)"),
+        ("", "D_(n)=(n-1)(D_(n-1)+D_(n-2))"),
+    ] {
+        let got = match with(defs).read(row) {
+            Ok(k) => k,
+            Err(e) => e.to_string(),
+        };
+        assert!(!got.contains("超関数") && !got.contains("微分係数"), "{defs} ; {row}: {got}");
+    }
+}
