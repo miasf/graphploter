@@ -182,6 +182,14 @@ impl Program {
 /// 式で解けない写像の値を含む式を GPU に移さない理由
 pub(crate) const ROOT_ON_GPU: &str = "式で解けない写像の値は GPU の描き方では使えません";
 
+#[path = "glsl_orbit.rs"]
+mod orbit;
+
+/// 漸化式の番号を進める命令の引数
+fn sweep_args(op: &Op) -> &[usize] {
+    if let Op::Sweep(_, args) = op { args } else { &[] }
+}
+
 /// GLSL にする命令の数の上限。これより大きい式（積分を展開した式など）は、シェーダーのコンパイルが重すぎる（計画 12.6 の 4）
 pub const MAX_GLSL_OPS: usize = 2000;
 
@@ -196,7 +204,7 @@ fn to_glsl_used(code: &Code, nvars: usize, opts: &GlslOptions) -> Result<(GlslCo
         return Err("座標を使う極限は GPU の描き方では使えません".into());
     }
     // 範囲で動かす文字についての最小（範囲で重ねる・∃・∀）も、点ごとに中身を何十回も計算するので GPU にしない
-    if code.ops.iter().any(|op| matches!(op, Op::Sweep(..))) {
+    if code.ops.iter().any(|op| matches!(op, Op::Sweep(m, _) if matches!(**m, super::Fold::Min(_)))) {
         return Err("範囲で動かした最小・最大は GPU の描き方では使えません".into());
     }
     // 式で解けない写像の値（文書 13 の RL9）も、点ごとに根を探すので GPU にしない
@@ -262,12 +270,28 @@ fn to_glsl_used(code: &Code, nvars: usize, opts: &GlslOptions) -> Result<(GlslCo
         _ => None,
     };
     // 整数の定数の指数（実数だけの道と同じ条件: 小数部が 0 で、絶対値が 1024 以下）
+    // 漸化式の番号を進める命令は、くり返しの関数にして先に置く
+    let mut loops: Vec<(usize, orbit::Loops)> = Vec::new();
+    for (i, op) in code.ops.iter().enumerate() {
+        if let Op::Sweep(m, args) = op {
+            if let super::Fold::Orbit(m) = &**m {
+                loops.push((i, orbit::loops(m, args.len(), &format!("{name}_o{i}"))?));
+            }
+        }
+    }
+    loops.iter().flat_map(|l| &l.1.used).for_each(|n| need(n));
+    let ahead = |part: &dyn Fn(&orbit::Loops) -> &str| loops.iter().map(|l| part(&l.1)).collect::<String>();
+    // 引数の配列を作って呼ぶ
+    let called = |i: usize, args: &[usize], ty: &str, tail: &str, each: &dyn Fn(usize) -> String| {
+        let list = if args.is_empty() { format!("{ty}(0.0)") } else { args.iter().map(|a| each(*a)).collect::<Vec<_>>().join(", ") };
+        format!("{name}_o{i}{tail}({ty}[{}]({list}))", args.len().max(1))
+    };
     let int_exp = |i: usize| const_of(i).filter(|e| e.fract() == 0.0 && e.abs() <= 1024.0).map(|e| e as i32);
     // n 乗根の指数 1/n（n は確かめてある）
     let root_exp = |i: usize| lit(1.0 / super::odd_root_index(&code.ops, i).unwrap());
 
     // --- 値 ---
-    let mut val = format!("float {name}(float p[{arr}]) {{\n");
+    let mut val = format!("{}float {name}(float p[{arr}]) {{\n", ahead(&|l| &l.value));
     for (i, op) in code.ops.iter().enumerate() {
         let e = match op {
             Op::Const(c) => lit(c.re),
@@ -310,14 +334,15 @@ fn to_glsl_used(code: &Code, nvars: usize, opts: &GlslOptions) -> Result<(GlslCo
                 format!("gf_surd(v{a}, {})", root_exp(*b))
             }
             Op::Call2(_, a, b) => format!("v{a} - v{b} * floor(v{a} / v{b})"),
-            Op::CallN(..) | Op::Limit(..) | Op::Sweep(..) | Op::Root(..) => unreachable!(),
+            Op::Sweep(..) => called(i, sweep_args(op), "float", "", &|a| format!("v{a}")),
+            Op::CallN(..) | Op::Limit(..) | Op::Root(..) => unreachable!(),
         };
         let _ = writeln!(val, "  float v{i} = {e};");
     }
     let _ = writeln!(val, "  return v{out};\n}}");
 
     // --- 二重数 ---
-    let mut dual = format!("vec4 {name}d(vec4 p[{arr}]) {{\n");
+    let mut dual = format!("{}vec4 {name}d(vec4 p[{arr}]) {{\n", ahead(&|l| &l.dual));
     for (i, op) in code.ops.iter().enumerate() {
         let e = match op {
             Op::Const(c) => format!("vec4({}, 0.0, 0.0, 0.0)", lit(c.re)),
@@ -362,7 +387,8 @@ fn to_glsl_used(code: &Code, nvars: usize, opts: &GlslOptions) -> Result<(GlslCo
                 need("gd_mod");
                 format!("gd_mod(d{a}, d{b})")
             }
-            Op::CallN(..) | Op::Limit(..) | Op::Sweep(..) | Op::Root(..) => unreachable!(),
+            Op::Sweep(..) => called(i, sweep_args(op), "vec4", "d", &|a| format!("d{a}")),
+            Op::CallN(..) | Op::Limit(..) | Op::Root(..) => unreachable!(),
         };
         let _ = writeln!(dual, "  vec4 d{i} = {e};");
     }
@@ -370,7 +396,7 @@ fn to_glsl_used(code: &Code, nvars: usize, opts: &GlslOptions) -> Result<(GlslCo
 
     // --- 飾り付きの区間 ---
     need("gi_core");
-    let mut inter = format!("Div {name}i(vec2 p[{arr}]) {{\n");
+    let mut inter = format!("{}Div {name}i(vec2 p[{arr}]) {{\n", ahead(&|l| &l.interval));
     for (i, op) in code.ops.iter().enumerate() {
         let e = match op {
             Op::Const(c) => {
@@ -430,7 +456,8 @@ fn to_glsl_used(code: &Code, nvars: usize, opts: &GlslOptions) -> Result<(GlslCo
                 need(snip_name("gi_", *f));
                 format!("gi_{}(r{a}, r{b})", fn_key(*f))
             }
-            Op::CallN(..) | Op::Limit(..) | Op::Sweep(..) | Op::Root(..) => unreachable!(),
+            Op::Sweep(..) => called(i, sweep_args(op), "vec2", "i", &|a| format!("vec2(r{a}.lo, r{a}.hi)")),
+            Op::CallN(..) | Op::Limit(..) | Op::Root(..) => unreachable!(),
         };
         let _ = writeln!(inter, "  Div r{i} = {e};");
     }

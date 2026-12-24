@@ -4883,6 +4883,31 @@ export const SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       ...FV16B_FRACTAL,
+      // ---- 文書 33: 専用の命令を使わず、∀n・∃M で定義どおりに書いた集合 ----
+      {
+        label: '「ずっと 2 以下にとどまる」と定義どおりに書いた集合（規則 z² + b z̄ + c の b を動かすと、マンデルブロ集合が崩れていく）',
+        flat: true,
+        view: { dims: 3, half: 2, xy: [-2.6, 1.8, -1.6, 1.6] },
+        items: [
+          { latex: 'b=0', param: 'b', options: { slider: { min: -1, max: 1, complex: false, stack: false } } },
+          { latex: 'z_0=0', param: 'z0' },
+          { latex: String.raw`z_{n+1}=z_n^2+b\overline{z_n}+c`, options: { color: '#888888' } },
+          { latex: String.raw`\left\{c\in\mathbb{C}\mid\forall n\in\mathbb{N},\ \left|z_n\right|\le2\right\}`, options: { color: '#2d70b3' } },
+        ],
+      },
+      {
+        label: 'エノン写像で、いつまでも遠くへ飛んでいかない初めの点の集合（ある M で全部の |uₙ| ≤ M。a を動かす）',
+        flat: true,
+        view: { dims: 3, half: 2.5 },
+        items: [
+          { latex: 'a=0.9', param: 'a', options: { slider: { min: 0.2, max: 1.4, complex: false, stack: false } } },
+          { latex: 'u_0=x', options: { color: '#888888' } },
+          { latex: 'v_0=y', options: { color: '#888888' } },
+          { latex: 'u_{n+1}=1-au_n^2+v_n', options: { color: '#888888' } },
+          { latex: 'v_{n+1}=0.3u_n', options: { color: '#888888' } },
+          { latex: String.raw`\left\{\left(x,y\right)\mid\exists M\in\mathbb{R}\ \forall n\in\mathbb{N},\ \left|u_n\right|\le M\right\}`, options: { color: '#c74440' } },
+        ],
+      },
       // 深い拡大の名所（文書 3 の K4）。スライダー d が幅の指数（幅 = 10^{−d}）で、▶ で中心に向かって拡大する（1 秒に 1.5 桁）。
       // 中心は 10 進の文字列（何百桁でもよい）で、脱出時間の行の fractal.zoom に持つ
       deepSample('深い拡大: ミシュレヴィッチ点 c = i の周りの渦（幅 10⁻⁵⁰・▶ で拡大）', '0', '1', 50, 50),

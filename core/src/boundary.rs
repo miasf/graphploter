@@ -985,8 +985,14 @@ impl SetScene {
         let mut d = delta;
         let memo: Vec<std::cell::Cell<Option<bool>>> = vec![std::cell::Cell::new(None); on.len()];
         for round in 0..=RETRIES {
-            let minus = self.side_values(todo.iter().map(|&i| axpy(pts[i], -d, dirs[i])).collect());
-            let plus = self.side_values(todo.iter().map(|&i| axpy(pts[i], d, dirs[i])).collect());
+            let mut minus = self.side_values(todo.iter().map(|&i| axpy(pts[i], -d, dirs[i])).collect());
+            let mut plus = self.side_values(todo.iter().map(|&i| axpy(pts[i], d, dirs[i])).collect());
+            // 漸化式の番号ごとの条件の縁は、すぐ隣でも細かく出入りする。格子で見た線の両側は、中と外とみなす
+            if let Some(Cand::Zero(k)) = cand.filter(|c| matches!(c, Cand::Zero(k) if self.atoms[*k].g.orbit().is_some())) {
+                for (a, b) in minus[k].iter_mut().zip(plus[k].iter_mut()).filter(|(a, b)| !(**a < 0.0 && **b > 0.0 || **a > 0.0 && **b < 0.0)) {
+                    (*a, *b) = (-1.0, 1.0);
+                }
+            }
             let mut again = Vec::new();
             for (s, &i) in todo.iter().enumerate() {
                 let at = |l: Lit| on[l.atom][i];

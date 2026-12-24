@@ -1076,7 +1076,12 @@ pub(crate) fn indexed_terms(var: &str, range: &SetE, body: &Formula) -> Option<(
 
 /// 番号が数列の項の番号になっている量化 $\forall n\in S\ \lvert z_n\rvert\le2$ を、番号ごとの「かつ」（∃ は「または」）に開く。
 /// ℕ は打ち切って注を付ける。その形でなければ None
-pub(crate) fn term_by_term(exists: bool, var: &str, range: &SetE, body: &Formula) -> Option<Formula> {
+///
+/// 初項か規則に座標の入る漸化式は、番号を 1 つずつ進める 1 本の条件に（[`crate::recurrence_rule`]）。`complex` は、複素数を動くと決めた文字
+pub(crate) fn term_by_term(exists: bool, var: &str, range: &SetE, body: &Formula, complex: &[String]) -> Option<Formula> {
+    if let Some(f) = crate::expand::trial(|| crate::recurrence_rule::condition(exists, var, range, body, complex)) {
+        return Some(f);
+    }
     let (numbers, more) = indexed_terms(var, range, body)?;
     if more {
         let sym = if exists { "∃" } else { "∀" };
@@ -2423,7 +2428,7 @@ impl Eliminator<'_> {
                 }
             }
             Some(set) => {
-                if let Some(f) = term_by_term(exists, var, set, body) {
+                if let Some(f) = term_by_term(exists, var, set, body, &[]) {
                     return self.formula(&f, depth);
                 }
                 return self.over_set(exists, var, set, body, depth);

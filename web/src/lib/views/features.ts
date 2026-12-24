@@ -22,7 +22,7 @@ export const VIEW_FEATURES = [
   'random', 'data', 'evolve', 'steps', 'table', 'act', 'states', 'signal', 'frame', 'cells', 'family', 'grid', 'numbers', 'quotient',
   'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'surface_geometry', 'spread', 'timefreq', 'sound', 'jumps', 'neighborhood', 'chain', 'subspaces', 'convexity', 'joint', 'bands', 'convergence', 'transport', 'plane_transform', 'tripleslices', 'construct', 'supremum', 'evidence', 'disc',
   // ブール代数とその拡張（文書 32）
-  'algebra', 'cube', 'walsh', 'order', 'set_algebra', 'fuzzy', 'transitions', 'waveform', 'modal', 'edge_bits',
+  'algebra', 'cube', 'walsh', 'order', 'set_algebra', 'fuzzy', 'transitions', 'waveform', 'modal', 'edge_bits', 'orbit',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
@@ -160,6 +160,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // 3 つの断面（文書 30 の DF12）: 3 変数の関数・陰関数の曲面・立体の行
     case 'tripleslices':
       return canSlice(item)
+    // 漸化式の項の ∀n∈ℕ・有界・極限（文書 33）: 調べた番号の数の注が付いた行
+    case 'orbit':
+      return !item.error && /= \d+〜\d+ (?:まで|で)調べた近似。/.test(item.kind ?? '')
     default:
       // 描いた機能は計算エンジンが知らせる。誤りのとき（絵が無い）は、書いてある命令の名前で決める
       return item.scene ? item.scene.feature === feature : named(item.latex).includes(feature)

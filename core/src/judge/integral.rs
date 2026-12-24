@@ -1,5 +1,6 @@
 //! 文の中の定積分を、原始関数で正確に開く（文書 33 の TI15）: 積分する式が、積分の変数の多項式・$\sin$・$\cos$・指数関数・双曲線関数
-//! （中は 1 次式）の定数倍と和なら、$\int_a^bf\,dt=F(b)-F(a)$。端と係数はほかの文字を含んでよい。それ以外の積分は、そのまま残す
+//! （中は 1 次式）の定数倍と和なら、$\int_a^bf\,dt=F(b)-F(a)$。端と係数はほかの文字を含んでよい。
+//! 奇関数の項と、$\sin mx\cos nx$ のような三角関数の積は [`crate::exact_zero`]。それ以外の積分は、そのまま残す
 
 use crate::functions::Func;
 use crate::parser::{BinOp, Constant, Expr};
@@ -15,8 +16,8 @@ fn bin(op: BinOp, a: Expr, b: Expr) -> Expr {
     Expr::Bin(op, Box::new(a), Box::new(b))
 }
 
-/// 式の中の、開ける定積分を全部開く。1 つも開かなければ None
-pub(super) fn closed(e: &Expr) -> Option<Expr> {
+/// 式の中の、開ける定積分を全部開く。1 つも開かなければ None。`whole` は、整数の値だけを取る文字か
+pub(super) fn closed(e: &Expr, whole: &dyn Fn(&str) -> bool) -> Option<Expr> {
     let hit = std::cell::Cell::new(false);
     let open = |e: &Expr| {
         e.rewrite(&|x| {
@@ -26,11 +27,23 @@ pub(super) fn closed(e: &Expr) -> Option<Expr> {
                 return None;
             }
             // 内側の積分から
-            let inner = closed(body).unwrap_or_else(|| (**body).clone());
-            let whole = primitive(&inner, var)?;
-            let at = |p: &Expr| whole.substitute(&|v| (v == var).then(|| p.clone()));
+            let inner = closed(body, whole).unwrap_or_else(|| (**body).clone());
+            let (lo, hi) = (closed(lo, whole).unwrap_or_else(|| lo.clone()), closed(hi, whole).unwrap_or_else(|| hi.clone()));
+            let calc = crate::exact_zero::Calc::new(whole);
+            // 区間の中点について奇関数の項は 0
+            let inner = calc.even_part(var, &lo, &hi, &inner).unwrap_or(inner);
+            if inner == num(0.0) {
+                hit.set(true);
+                return Some(inner);
+            }
+            let Some(top) = primitive(&inner, var) else {
+                let out = calc.integral(var, &lo, &hi, &inner)?;
+                hit.set(true);
+                return Some(out);
+            };
+            let at = |p: &Expr| top.substitute(&|v| (v == var).then(|| p.clone()));
             hit.set(true);
-            Some(bin(BinOp::Sub, at(&closed(hi).unwrap_or_else(|| hi.clone())), at(&closed(lo).unwrap_or_else(|| lo.clone()))))
+            Some(bin(BinOp::Sub, at(&hi), at(&lo)))
         })
     };
     let out = open(e);

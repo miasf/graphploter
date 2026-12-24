@@ -129,6 +129,45 @@ fn note_unknown(first: &str, expr: &Expr, vars: &[&str], params: &Params) {
     });
 }
 
+/// 動かす文字を畳んで 1 つの実数にする命令の中身（[`Op::Sweep`]）
+#[derive(Debug)]
+enum Fold {
+    /// 範囲で動かす文字についての最小
+    Min(crate::sweep::SweepMin),
+    /// 漸化式の番号ごとの条件の全部・どれか
+    Orbit(crate::orbit::Orbit),
+}
+
+impl Fold {
+    fn eval(&self, cols: &[&[f64]], dst: &mut [f64]) {
+        match self {
+            Fold::Min(m) => m.eval(cols, dst),
+            Fold::Orbit(m) => m.eval(cols, dst),
+        }
+    }
+
+    fn eval_one(&self, at: &[f64]) -> f64 {
+        match self {
+            Fold::Min(m) => m.eval_one(at),
+            Fold::Orbit(m) => m.eval_one(at),
+        }
+    }
+
+    fn interval(&self, boxes: &[Interval]) -> Option<Interval> {
+        match self {
+            Fold::Min(m) => m.interval(boxes),
+            Fold::Orbit(m) => m.interval(boxes),
+        }
+    }
+
+    fn interval_dec(&self, boxes: &[Interval]) -> crate::interval::DecInterval {
+        match self {
+            Fold::Min(m) => m.interval_dec(boxes),
+            Fold::Orbit(m) => m.interval_dec(boxes),
+        }
+    }
+}
+
 /// 命令。引数の `usize` は「何番目の命令の結果を使うか」。
 #[derive(Debug, Clone)]
 enum Op {
@@ -145,7 +184,8 @@ enum Op {
     Limit(Arc<crate::pointwise::PointwiseLimit>, Vec<usize>),
     /// 範囲で動かす文字についての最小（[`crate::sweep::SweepMin`]）。引数は使う座標の値。値は実数（値の無い点は NaN）。
     /// 区間演算（飾り付きも）は [`crate::sweep::SweepMin::interval`]。GLSL は扱わない
-    Sweep(Arc<crate::sweep::SweepMin>, Vec<usize>),
+    /// 漸化式の番号を進める条件（[`crate::orbit::Orbit`]）も、同じ形の命令
+    Sweep(Arc<Fold>, Vec<usize>),
     /// 式で解けない写像の値（文書 13 の RL9。[`crate::relation::implicit::ImplicitRoot`]）: g(座標, y) = 0 の y。引数は使う座標の値。
     /// 値は実数（根がちょうど 1 つでなければ NaN）。区間演算・GLSL・段差の枝は扱わない（この命令を含む式は `real` が偽）
     Root(Arc<crate::relation::implicit::ImplicitRoot>, Vec<usize>),
@@ -1428,6 +1468,31 @@ impl Program {
         })
     }
 
+    /// どんな実数の座標でも値があって連続と、形から分かるか（多項式と sin・cos・|·|・min・max）
+    pub(crate) fn plainly_total(&self) -> bool {
+        let ops = &self.code.ops;
+        ops.iter().all(|op| match op {
+            Op::Const(c) => c.im == 0.0 && c.re.is_finite(),
+            Op::Var(_) | Op::Neg(_) | Op::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, ..) => true,
+            Op::Bin(BinOp::Div, _, b) => matches!(&ops[*b], Op::Const(c) if c.re != 0.0),
+            Op::Bin(BinOp::Pow, _, b) => matches!(&ops[*b], Op::Const(c) if c.re >= 0.0 && c.re.fract() == 0.0),
+            Op::Call1(f, _) => matches!(f, Func::Sin | Func::Cos | Func::Abs),
+            Op::Call2(f, ..) => matches!(f, Func::Min | Func::Max),
+            _ => false,
+        })
+    }
+
+    /// 式の全体が、漸化式の番号を進める条件 1 つなら、それ
+    pub(crate) fn orbit(&self) -> Option<&crate::orbit::Orbit> {
+        match self.code.outs[..] {
+            [out] => match &self.code.ops[out] {
+                Op::Sweep(m, _) => if let Fold::Orbit(m) = &**m { Some(m) } else { None },
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
     /// 点ごとの極限の命令（文書 2 の X7）を含むか
     pub fn has_pointwise(&self) -> bool {
         self.code.ops.iter().any(|op| matches!(op, Op::Limit(..)))
@@ -2067,7 +2132,25 @@ impl Compiler<'_> {
             }
         }
         let ids: Vec<usize> = coords.iter().map(|c| self.emit(&Expr::Var((*c).to_string()))).collect::<Result<_, _>>()?;
-        Ok(self.b.push(Op::Sweep(Arc::new(op), ids)))
+        Ok(self.b.push(Op::Sweep(Arc::new(Fold::Min(op)), ids)))
+    }
+
+    /// 漸化式の番号を進める節（[`crate::orbit::OP`]）: 使う座標を引数にした 1 つの命令にする
+    fn orbit(&mut self, e: &Expr, args: &[Expr], body: &Expr) -> Result<usize, String> {
+        let mut names = Vec::new();
+        e.collect_vars(&mut names);
+        for name in &names {
+            self.emit(&Expr::Var(name.clone()))?;
+        }
+        let coords: Vec<&str> = self.vars.iter().copied().filter(|v| names.iter().any(|n| n == v)).collect();
+        let op = crate::orbit::Orbit::compile(args, body, &coords, self.params)?;
+        for name in op.used_params() {
+            if !self.used_params.contains(name) {
+                self.used_params.push(name.clone());
+            }
+        }
+        let ids: Vec<usize> = coords.iter().map(|c| self.emit(&Expr::Var((*c).to_string()))).collect::<Result<_, _>>()?;
+        Ok(self.b.push(Op::Sweep(Arc::new(Fold::Orbit(op)), ids)))
     }
 
     /// 式で解けない写像の値の節（[`crate::relation::implicit::OP`]。`[y の下の端, 上の端]`）: 中身 g を、使う座標と束縛する y の式に
@@ -2177,6 +2260,7 @@ impl Compiler<'_> {
             Expr::Binder { op, var, args, body } if op == crate::pointwise::OP_MULTI => return self.pointwise_multi(var, args, body),
             Expr::Binder { op, var, args, body } if op == crate::pointwise::integral::OP => return self.pointwise_integral(var, args, body),
             Expr::Binder { op, var, args, body } if op == crate::sweep::OP => return self.sweep(var, args, body),
+            Expr::Binder { op, args, body, .. } if op == crate::orbit::OP => return self.orbit(e, args, body),
             Expr::Binder { op, var, args, body } if op == crate::relation::implicit::OP => return self.implicit_root(e, var, args, body),
             Expr::Tuple(_) => return Err("組 (a, b, c) は式の中では使えません".into()),
             Expr::List(..) => {

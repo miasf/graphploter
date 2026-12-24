@@ -968,3 +968,8 @@ mod tests {
         (decided, compared)
     }
 }
+
+/// 書いた数がそのまま入っていると見てよい f64 の、正確な値（[`literal::exact`]）
+pub(crate) fn plain_number(v: f64) -> Option<crate::exact::num::Rat> {
+    literal::exact(v)
+}

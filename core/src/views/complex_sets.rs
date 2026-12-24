@@ -533,14 +533,25 @@ fn set(s: &SetE, top: bool) -> SetE {
     }
 }
 
+/// 条件が複素数を動くと決めた文字
+pub(crate) fn moving(cond: &Formula) -> Vec<String> {
+    conjuncts(cond).into_iter().filter_map(|f| match f {
+        Formula::In(Expr::Var(z), s) if is_complex(s) => Some(z.clone()),
+        _ => None,
+    }).collect()
+}
+
 /// 内包 {要素 ∣ 条件}
 fn builder(point: &Expr, cond: &Formula, top: bool) -> SetE {
     if uses_i(point) && crate::bound::imaginary_element(point, cond).is_some() {
         return SetE::Builder { point: point.clone(), cond: Box::new(cond.clone()) };
     }
     // 数列の項の番号を動かす量化は、項の中の z が見えるように、先に番号ごとに開く
+    let moving = moving(cond);
+    let settled = crate::recurrence_rule::settled(cond, &moving);
+    let cond = settled.as_ref().unwrap_or(cond);
     let unrolled = |f: &Formula| match f {
-        Formula::Quant { exists, var, range: Some(range), body } => crate::logic::term_by_term(*exists, var, range, body),
+        Formula::Quant { exists, var, range: Some(range), body } => crate::logic::term_by_term(*exists, var, range, body, &moving),
         _ => None,
     };
     let opened = Formula::And(conjuncts(cond).into_iter().flat_map(|f| match unrolled(f) {

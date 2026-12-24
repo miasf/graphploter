@@ -81,6 +81,8 @@ struct Link {
     r: Expr,
     /// 展開する前の両辺の、f64 に収まらない数を書いてある桁に戻したもの（厳密の比べに使う。どの桁か分からなければ None）
     exact: Option<[Expr; 2]>,
+    /// 展開した両辺に、数値で求めた積分・極限・無限和の値が入っているか
+    numeric: bool,
     /// 書いた両辺（計算エンジンの文字。≈ の許す差と「恒等式: …」の文）
     l_text: String,
     r_text: String,
@@ -281,8 +283,8 @@ fn read_claim(source: &str, params: &Params, space: &Space) -> Option<Result<Plo
                 (_, crate::parser::Rel::Gt) => Rel::Gt,
                 (_, crate::parser::Rel::Ge) => Rel::Ge,
             };
-            let Ok(l) = crate::expand::expand(&chain.exprs[k], params) else { return not_claim() };
-            let Ok(r) = crate::expand::expand(&chain.exprs[k + 1], params) else { return not_claim() };
+            let (pair, numeric) = crate::expand::numeric_in(|| Some([crate::expand::expand(&chain.exprs[k], params).ok()?, crate::expand::expand(&chain.exprs[k + 1], params).ok()?]));
+            let Some([l, r]) = pair else { return not_claim() };
             if !claim_shape(&l) || !claim_shape(&r) {
                 return not_claim();
             }
@@ -293,7 +295,7 @@ fn read_claim(source: &str, params: &Params, space: &Space) -> Option<Result<Plo
             let (l_text, r_text) = (piece(spans[i][k]), piece(spans[i][k + 1]));
             let written = |text: &str, e: &Expr| crate::judge::with_digits(text, e);
             let exact = written(&l_text, &chain.exprs[k]).zip(written(&r_text, &chain.exprs[k + 1])).map(|(l, r)| [l, r]);
-            links.push(Link { item: i, k, rel, l, r, exact, l_text, r_text, names });
+            links.push(Link { item: i, k, rel, l, r, exact, numeric, l_text, r_text, names });
         }
     }
     if links.is_empty() {
@@ -383,12 +385,23 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
     for (&link, [a, b]) in constants.iter().zip(&values) {
         let tol = link.approx_tolerance();
         // 差が丸めの許し（10⁻⁹）の中なら、厳密の道で差の符号を決め直す（6004799503160661/2⁵⁴ は 1/3 と同じ f64 だが、等しくない）
-        let exact = if used.is_empty() { exact_order(link, *a, *b) } else { None };
+        let whole = used.iter().all(|n| params.get(n).is_some_and(|v| v.im == 0.0 && v.re.fract() == 0.0));
+        let exact = if whole { exact_order(link, &used, params, *a, *b) } else { None };
         let verdict = match &exact {
             Some((order, _)) => Ok(link.rel.accepts(*order)),
             // f64 に収まらなかった値どうしは、同じ ∞ でも等しいとは言えない
             None if a.re.is_infinite() && a.re == b.re && !speaks_of_infinity(&link.l) && !speaks_of_infinity(&link.r) => {
                 crate::expand::set_kind(format!("真か偽か、値が大きすぎて決められません{when}"));
+                return Ok(Plot::Multi(Vec::new()));
+            }
+            // 数値で求めた積分・極限・無限和は、差が丸めの許しの中でも、等しいとも、どちらが大きいとも言えない
+            // （小数を書いた行と、整数でないスライダーのある行は、丸めた値どうしの比べ）
+            None if link.numeric && whole && link.rel != Rel::Approx && near(*a, *b) && a.re.is_finite() && b.re.is_finite() && !link.has_decimals() => {
+                crate::expand::set_kind(if total == 1 {
+                    format!("真か偽か、数値では決められません（左右の差は 10⁻⁹ より小さい。等しいかは確かめていません）{when}")
+                } else {
+                    format!("真か偽か、数値では決められません（{}の左右の差は 10⁻⁹ より小さい。等しいかは確かめていません）{when}", place(link))
+                });
                 return Ok(Plot::Multi(Vec::new()));
             }
             None => holds(link.rel, *a, *b, tol),
@@ -440,6 +453,11 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
 }
 
 impl Link {
+    /// 小数を書いているか
+    fn has_decimals(&self) -> bool {
+        [&self.l_text, &self.r_text].iter().any(|t| !decimal_places(t).is_empty())
+    }
+
     /// ≈ の許す差（D9）: 両辺に書いた小数の、最後の桁の半分の大きいほう。小数が無ければ None（相対 10⁻³）
     fn approx_tolerance(&self) -> Option<f64> {
         if self.rel != Rel::Approx {
@@ -597,18 +615,115 @@ fn tiny_text(v: f64) -> String {
 ///
 /// 小数を書いた式（小数は丸めた値のことが多い）の = と ≠、≈、厳密の道に無い式、50 桁でも 0 と見分けられない差は None（今までの数値の比べのまま）。
 /// 小数があっても、大小（$0.9999999999<1$）は書いてあるとおりに比べる
-fn exact_order(link: &Link, a: C, b: C) -> Option<(std::cmp::Ordering, Option<f64>)> {
-    let scale = a.norm().max(b.norm());
-    let near = !scale.is_finite() || (a - b).norm() <= 1e-9 * (1.0 + scale);
-    if link.rel == Rel::Approx || !near && !steep(&link.l) && !steep(&link.r) {
+///
+/// 使ったスライダー `used` は、値が整数のときだけ、その値を入れて比べる
+fn exact_order(link: &Link, used: &[String], params: &Params, a: C, b: C) -> Option<(std::cmp::Ordering, Option<f64>)> {
+    if link.rel == Rel::Approx || !near(a, b) && !steep(&link.l) && !steep(&link.r) {
         return None;
     }
     let [l, r] = link.exact.as_ref()?;
     let rounded = matches!(link.rel, Rel::Eq | Rel::Ne);
-    if rounded && [&link.l_text, &link.r_text].iter().any(|t| !decimal_places(t).is_empty()) {
+    if rounded && link.has_decimals() {
         return None;
     }
-    compare_exactly(l, r, rounded).or_else(|| compare_exactly(&link.l, &link.r, rounded))
+    let given: Params = params.iter().filter(|(n, _)| used.contains(n)).map(|(n, v)| (n.clone(), *v)).collect();
+    if used.is_empty() || link.numeric {
+        if let Some(found) = compare_exactly(l, r, rounded, &given) {
+            return Some(found);
+        }
+    }
+    if !link.numeric {
+        return if used.is_empty() { compare_exactly(&link.l, &link.r, rounded, &given) } else { None };
+    }
+    // 数値で求めた値は比べに使えない。式の形で決まる積分（奇関数・三角関数の積）を開いて、残りが無ければ比べる
+    // 開いても数値の値が残る側は、書いた式のまま厳密の道に渡す
+    let open = |e: &Expr| {
+        let e = by_definition(&e.substitute(&|v| given.get(v).map(|v| Expr::Num(v.re))));
+        match crate::expand::expand_exactly(&e, params) {
+            (Ok(e), false) => e,
+            _ => e,
+        }
+    };
+    compare_exactly(&open(l), &open(r), rounded, &given)
+}
+
+/// 定義から値がすぐ決まる極限を開いた式:
+///
+/// - 整数 k での片側の極限の中の $\lfloor t\rfloor$・$\lceil t\rceil$ は、k のすぐ隣では定数
+/// - $\lim_{x\to\infty}\int_a^xg(t)\,dt$ は広義積分 $\int_a^\infty g(t)\,dt$（$x\to-\infty$・下の端も同じ）
+/// - ラプラス変換の点での値 $\mathcal L\{f\}(s)$ は $\int_0^\infty f(t)e^{-st}\,dt$
+fn by_definition(e: &Expr) -> Expr {
+    e.rewrite(&|x| {
+        if let Expr::Op { op, args } = x {
+            let ([Expr::Binder { op: inner, var: t, args: none, body }, Expr::Var(_), s], "at") = (&args[..], op.as_str()) else { return None };
+            if inner != "laplace" || !none.is_empty() || s.uses_var(t) {
+                return None;
+            }
+            // 関数の名前だけなら、変換の変数で呼ぶ
+            let me = Expr::Var(t.clone());
+            let body = match &**body {
+                Expr::Var(n) if matches!(crate::expand::current_defs().get(n), Some(crate::expand::Def::Function { args, .. }) if args.len() == 1) => {
+                    Expr::Apply { name: n.clone(), primes: 0, args: vec![me.clone()] }
+                }
+                b => b.clone(),
+            };
+            let bin = |op, a: Expr, b: Expr| Expr::Bin(op, Box::new(a), Box::new(b));
+            let decay = bin(BinOp::Pow, Expr::Const(crate::parser::Constant::E), Expr::Neg(Box::new(bin(BinOp::Mul, s.clone(), me))));
+            return Some(Expr::Binder { op: "int".into(), var: t.clone(), args: vec![Expr::Num(0.0), Expr::Num(f64::INFINITY)], body: Box::new(bin(BinOp::Mul, body, decay)) });
+        }
+        let Expr::Binder { op, var, args, body } = x else { return None };
+        if op != "lim" {
+            return None;
+        }
+        let me = |e: &Expr| matches!(e, Expr::Var(v) if v == var);
+        let end = args.first()?;
+        if let (Some(_), Expr::Binder { op, var: t, args: ends, body: inner }) = (end.infinity_sign(), &**body) {
+            let [lo, hi] = &ends[..] else { return None };
+            if op != "int" || t == var || inner.uses_var(var) {
+                return None;
+            }
+            let ends = match (me(lo), me(hi)) {
+                (false, true) if !lo.uses_var(var) => vec![lo.clone(), end.clone()],
+                (true, false) if !hi.uses_var(var) => vec![end.clone(), hi.clone()],
+                _ => return None,
+            };
+            return Some(Expr::Binder { op: op.clone(), var: t.clone(), args: ends, body: inner.clone() });
+        }
+        let side = match args.get(1)? {
+            Expr::Num(v) => *v,
+            Expr::Neg(v) => if let Expr::Num(v) = **v { -v } else { return None },
+            _ => return None,
+        };
+        let k = match end {
+            Expr::Num(v) if v.fract() == 0.0 => *v,
+            Expr::Neg(v) => if let Expr::Num(v) = **v { -v } else { return None },
+            _ => return None,
+        };
+        if side == 0.0 || k.fract() != 0.0 {
+            return None;
+        }
+        let plain = crate::expand::expand(body, &Params::new()).ok()?;
+        let changed = std::cell::Cell::new(false);
+        let flat = plain.rewrite(&|x| match x {
+            Expr::Call(f @ (Func::Floor | Func::Ceil), v) if v.len() == 1 && me(&v[0]) => {
+                changed.set(true);
+                Some(Expr::Num(match (f, side > 0.0) {
+                    (Func::Floor, false) => k - 1.0,
+                    (Func::Ceil, true) => k + 1.0,
+                    _ => k,
+                }))
+            }
+            _ => None,
+        });
+        // 極限の文字が残らなければ、その値
+        changed.get().then(|| if flat.uses_var(var) { Expr::Binder { op: op.clone(), var: var.clone(), args: args.clone(), body: Box::new(flat) } } else { flat })
+    })
+}
+
+/// 値の差が、丸めの許しの中か（f64 に収まらない値も）
+fn near(a: C, b: C) -> bool {
+    let scale = a.norm().max(b.norm());
+    !scale.is_finite() || (a - b).norm() <= 1e-9 * (1.0 + scale)
 }
 
 /// 引数の少しの違いで値が大きく変わる関数（余り・床関数・約数）を使っているか
@@ -623,11 +738,11 @@ fn steep(e: &Expr) -> bool {
 
 /// 極限の主張（[`limits`]）の、式 l と r の差の符号。厳密の道で決められなければ None
 fn sign_between(l: &Expr, r: &Expr) -> Option<std::cmp::Ordering> {
-    compare_exactly(l, r, false).map(|(order, _)| order)
+    compare_exactly(l, r, false, &Params::new()).map(|(order, _)| order)
 }
 
-/// l − r の符号と差（0 なら None）を、整数・分数のままの計算か、誤差の範囲つきの計算で。`plain` なら、小数のある式は比べない
-fn compare_exactly(l: &Expr, r: &Expr, plain: bool) -> Option<(std::cmp::Ordering, Option<f64>)> {
+/// l − r の符号と差（0 なら None）を、整数・分数のままの計算か、誤差の範囲つきの計算で。`plain` なら、小数のある式は比べない。`given` は、値を入れるスライダー
+fn compare_exactly(l: &Expr, r: &Expr, plain: bool, given: &Params) -> Option<(std::cmp::Ordering, Option<f64>)> {
     use crate::exact::{ball, num, term};
     use std::cmp::Ordering;
     let of_rat = |q: &num::Rat| match num::sign(q) {
@@ -635,9 +750,8 @@ fn compare_exactly(l: &Expr, r: &Expr, plain: bool) -> Option<(std::cmp::Orderin
         s => (s.cmp(&0), Some(ball::Ball::rat(q, 64).to_f64().0)),
     };
     let defs = crate::expand::current_defs();
-    let none = Params::new();
     let (found, _) = crate::exact::with_work_limit(RECHECK_WORK, || {
-        let mut c = crate::exact::convert::Converter::new(&defs, &none);
+        let mut c = crate::exact::convert::Converter::new(&defs, given);
         let (l, r) = (c.term(l).ok()?, c.term(r).ok()?);
         if plain && c.decimal {
             return Some(None);
@@ -737,6 +851,10 @@ fn uses_coordinates(e: &Expr, params: &Params, space: &Space) -> bool {
 /// （5 点以上で比べられたとき）。片方だけが実数の点（$\sqrt[3]{x}$ と $x^{1/3}$ の $x < 0$）は比べない。
 /// 式を計算できない（決めていない名前など）なら None
 fn identity(l: &Expr, r: &Expr, params: &Params, space: &Space) -> Option<bool> {
+    // 番号ごとの条件の節は、遠くで値がどれも 1 になり、違う式も同じに見える
+    if crate::orbit::inside(l) || crate::orbit::inside(r) {
+        return Some(false);
+    }
     let consts = space.with_hidden(params);
     let mut vars = Vec::new();
     l.collect_vars(&mut vars);

@@ -26,6 +26,15 @@ impl Expander<'_> {
         if up && !matches!(base, SetE::Finite(_)) || !parts.iter().all(|p| matches!(p, Formula::Chain(c) if !c.rels.contains(&Rel::Eq))) {
             return Ok(None);
         }
+        if !up {
+            let all = Formula::And(parts.clone());
+            if let Some(e) = crate::expand::trial(|| crate::recurrence_rule::first_index(t, &base, &all)) {
+                if base == SetE::Numbers('ℕ') {
+                    crate::expand::add_note(&format!("{t} = {} まで調べた。それまでに条件に合う番号の無い所は描かない", crate::orbit::steps()));
+                }
+                return Ok(Some(e));
+            }
+        }
         let Some((numbers, more)) = crate::logic::indexed_terms(t, &base, &Formula::And(parts.clone())) else { return Ok(None) };
         let mut numbers = numbers;
         numbers.sort_by(f64::total_cmp);

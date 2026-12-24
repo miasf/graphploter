@@ -3910,10 +3910,17 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
   - **専用の命令を使わない書き方**（文書 33 の TI10）: 下のどれも、右の定義の行だけで同じ答えになる
     - 最小二乗: `\operatorname{argmin}_{v\in\mathbb R^2}\lVert Av-b\rVert`・`\min_{(a,b)\in\mathbb R^2}E(a,b)`。$E$ が 2 次以下の式なら正確、ほかは探して見つけた値で、その注が付く
     - 直交化: `e_1=\frac{u}{\lVert u\rVert}`・`w=v-(v\cdot e_1)e_1`。軌道: `p_{n+1}=Ap_n`（$p_0$ は点）・`\{A^np_0\mid n\in\{0,\dots,20\}\}`
-    - マンデルブロ集合: `\{c\in\mathbb C\mid\forall n\in\mathbb N,\ |z_n|\le2\}`（60 項まで調べた絵で、その注が付く）
+    - マンデルブロ集合: `\{c\in\mathbb C\mid\forall n\in\mathbb N,\ |z_n|\le2\}`（下の「漸化式の項の ∀・∃」）
     - 長さ・面積: `\int_a^b\lVert\gamma'(t)\rVert\,dt`・`\frac12\int_a^b\left(\gamma_1(t)\gamma_2'(t)-\gamma_2(t)\gamma_1'(t)\right)dt`。$\gamma_1$ は点の値の関数 $\gamma$ の 1 つ目の成分
     - ラグランジュ補間: `\sum_{i=1}^{n}Y_i\prod_{j\ne i}\frac{x-X_j}{X_i-X_j}`。$j$ は外の $i$ と同じ範囲を動く
     - 行列の級数と極限 `\sum_{n=0}^{\infty}A^n`・`\lim_{n\to\infty}A^n`、区分求積 `\lim_{n\to\infty}\sum_{k=1}^{n}f\left(\frac kn\right)\frac1n`（和の並びから加速した近似）
+  - **漸化式の項の ∀・∃**（文書 33 の「漸化式の ∀n と、ちょうど 0 の積分」。`core/src/recurrence_rule.rs`・`core/src/orbit.rs`。サンプルは「フラクタル」に 2 個。キーは `ε–N` の長押し）:
+    初項か規則に座標の入った漸化式の項について、番号を 1 つずつ進めて調べた集合を描く。2 つ組・前の 2 項を使う規則・$z^3+c$・共役・番号そのものの入る規則でもよい
+    - `\forall n\in\mathbb N,\ |z_n|\le R`・`\exists n\in\mathbb N,\ |z_n|>R`・`\forall n\in\{1,\dots,6\},\ \dots`・`|z_{n+1}-z_n|\le1`・`|z_n|\le1\lor|z_n|\ge2`
+    - 有界: `\exists M\in\mathbb R\ \forall n\in\mathbb N,\ |z_n|\le M`・`\sup\{|z_n|\mid n\in\mathbb N\}<\infty`。∞ へ行く: `\lim_{n\to\infty}|z_n|=\infty`。
+      規則が 2 次以上の多項式なら、点ごとの逃げる半径 $\max(1,(2+\sum_{k<d}|a_k|)/|a_d|)$ を超えた点は必ず ∞ へ行くと言える。ほかの規則は、大きさ $10^6$ を超えたら飛んだとみなす近似で、そう注が付く
+    - 極限の値: `\lim_{n\to\infty}z_n=L`。$L$ が動かない点で、そこでの傾きが 1 より小さいときだけ
+    - ℕ では 100 番目まで調べる（⚙「調べる番号の数」で変える。上限は無い）。注は、言い切れる側（条件を破る番号が見つかった点など）と、そこまでしか調べていない側を分けて書く。点の所属の行も、見つかった側だけを「真」「偽」と言い、ほかは「調べた 100 個の値では成り立つ」
   - `f^5(1)` は $f(1)^5$。くり返しの合成は `f^{\circ5}(1)`（取り違えやすいので、行の下に読み方を出す）
   - **ベクトルの文と恒等式**（文書 33 の TI11）: `\exists v\in\mathbb R^2,\ v\ne0\land Av=\lambda v` や `\forall u\in\mathbb R^2,\ \forall v\in\mathbb R^2,\ |u\cdot v|\le\lVert u\rVert\lVert v\rVert` は成分ごとに調べる。
     加法定理・倍角・半角・$e^{a+b}$・双曲線関数の恒等式は、式を開いて正確に調べる。小数で丸めた値だけでは、真とも偽とも言わない
@@ -5052,6 +5059,8 @@ $\land$・$\lor$・$\oplus$・$\lnot$・$\Rightarrow$ の両側が**値**（$0$�
 | $\sup S=c$・$\inf\{\frac1n\mid n\in\mathbb N\}=0$・$6=\max\{\dots\}$ | 上限・下限・最大・最小の値を正確に求めて、主張と比べる |
 | $\forall d\in\mathbb N,\ (d\mid12\Rightarrow d\le12)$ | 約数だけを調べれば足りるので、全部を調べたと言う |
 | $\forall x\in\mathbb R,\ \int_0^xt^2\,dt=\frac{x^3}3$ | 多項式・$\sin$・$\cos$・$\exp$ の積分は、原始関数で開いて比べる |
+| $\forall m,n\in\mathbb N,\ \int_{-\pi}^{\pi}\sin mx\cos nx\,dx=0$ | 奇関数の対称な区間の積分は 0。多項式 × $\sin$・$\cos$ の積は、番号・端が文字でも正確に開く（$\cos k\pi=(-1)^k$）。$\int_{-1}^1\frac{dx}x$ のように値の無い点がある積分には使わない |
+| $\int_{-1}^{1}(\sin x^3+10^{-13})\,dx=0$ | 偽。数値でしか求まらない積分・極限・無限和は、差が $10^{-9}$ より小さくても「真」と言わず「数値では決められません」（小数を書いた行は、丸めた値どうしの比べ） |
 
 - 強さは弱い順に ⇔・⇒・∨・⊕・∧・¬。$x\land y=1$ は $(x\land y)=1$、$x\land y=1\land z=0$ は 2 つの条件。どちらにも読める並び（$x=0\land y\land z=1$）は、括弧を頼む
 - $0$・$1$ でない数（$0.3\land0.8$）は**値なし**。$[0,1]$ の数で考えるときは、$\min$・$\max$ などの式で書く

@@ -48,7 +48,12 @@ fn formula(defs: &Defs, f: Formula) -> Formula {
 fn set(defs: &Defs, s: SetE) -> SetE {
     let go = |a: Box<SetE>| Box::new(set(defs, *a));
     match s {
-        SetE::Builder { point, cond } => builder(defs, &point, &cond).unwrap_or(SetE::Builder { point, cond }),
+        SetE::Builder { point, cond } => {
+            // 漸化式の項の有界・極限は、番号を進める条件に
+            let complex = super::complex_sets::moving(&cond);
+            let cond = crate::recurrence_rule::settled(&cond, &complex).map_or(cond, Box::new);
+            builder(defs, &point, &cond).unwrap_or(SetE::Builder { point, cond })
+        }
         SetE::Union(a, b) => SetE::Union(go(a), go(b)),
         SetE::Inter(a, b) => SetE::Inter(go(a), go(b)),
         SetE::Diff(a, b) => SetE::Diff(go(a), go(b)),

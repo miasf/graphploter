@@ -34,6 +34,7 @@ pub mod diff;
 pub mod equation;
 pub mod eval;
 pub mod exact;
+mod exact_zero;
 pub mod expand;
 pub mod field;
 pub mod flowmap;
@@ -119,6 +120,9 @@ pub mod multiradial;
 mod sampled;
 /// 範囲で重ねる・∃・∀ の、動かす文字についての最小・最大の式
 mod sweep;
+/// 漸化式の番号を進めて、番号ごとの条件の全部・どれかを調べる命令
+mod orbit;
+mod recurrence_rule;
 /// 高い精度の数（文書 3 の K1。深い拡大の中心）
 pub mod bigfloat;
 pub mod perturb;
@@ -10196,6 +10200,10 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                     (b.set_components, b.set_raster) = components_picture(&set, dom, &o.cracks, ctx.refine);
                 }
                 b.set_info = o.info.to_vec();
+                // 漸化式の番号ごとの条件は、式の形で開閉を決める
+                if let Some(kind) = orbit::openness(&set).filter(|_| b.set_info[0] != 0.0) {
+                    b.set_info[0] = kind;
+                }
                 let mut o = o;
                 if mixed {
                     b.extra = split_thin_parts(&set, &mut o, dom, res2);

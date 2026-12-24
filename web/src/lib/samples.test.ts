@@ -49,11 +49,11 @@ check([byA.fieldExprs, byA.play, byA.slice], [{ 'flat.pos.2': 'a' }, 'a', { plan
 check(byA.items.map((i) => i.param ?? null), ['a', null, null], '位置を a での行')
 check(byA.items[2].latex, String.raw`\sqrt{4-a^2}`, '半径の行')
 check(SAMPLE_GROUPS.flatMap((g) => g.samples).filter((s) => s.fieldExprs !== undefined).length, 1, '式で決める欄のある例')
-// 群「フラクタル」（文書 3 の I2）: I2 の 23 個・集合の差で作る有限の段 5 つ（文書 23 の ST16 の 2 つと ST5 の 3 つ）と深い拡大の名所 3 つ（最後）。名前は重ならない。
+// 群「フラクタル」（文書 3 の I2）: I2 の 23 個・定義どおりの漸化式の集合 2 つ（文書 33）・集合の差で作る有限の段 5 つ（文書 23 の ST16 の 2 つと ST5 の 3 つ）と深い拡大の名所 3 つ（最後）。名前は重ならない。
 // I2 のサンプルはどれも表示範囲を決めて開き、行は全部変換できる
 const fractal = SAMPLE_GROUPS.find((g) => g.title === 'フラクタル')
 if (!fractal) throw new Error('群「フラクタル」が無い')
-check(fractal.samples.length - viewSampleCount(fractal.title), 33, 'フラクタルの数')
+check(fractal.samples.length - viewSampleCount(fractal.title), 35, 'フラクタルの数')
 check(new Set(fractal.samples.map((s) => s.label)).size, fractal.samples.length, 'フラクタルの名前')
 // 見方のサンプル（samples/views/）はその後ろに付く
 check(fractal.samples.slice(0, fractal.samples.length - viewSampleCount(fractal.title)).slice(-3).every((s) => s.label.startsWith('深い拡大')), true, '深い拡大は最後')

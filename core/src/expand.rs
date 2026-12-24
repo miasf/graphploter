@@ -122,6 +122,11 @@ impl Seq {
         }
     }
 
+    /// [`Seq::single_step`] のうち、場合分けの無い漸化式
+    pub(crate) fn plain_step(&self) -> Option<(&str, i64, &Expr)> {
+        self.rules.iter().all(|r| !r.has_cases).then(|| self.single_step())?
+    }
+
     /// 番号の式 1 つで決まる数列 `a_(n) = 右辺`（自分自身も場合分けも使わない）なら（番号の文字, 右辺）
     pub(crate) fn explicit(&self) -> Option<(&str, &Expr)> {
         match self.rules.as_slice() {
@@ -2466,6 +2471,18 @@ pub(crate) fn mark_numeric() {
     NUMERIC.with(|n| n.set(true));
 }
 
+/// f の中で、数値の手続き（積分・極限・無限和）か近似を通ったか（外の印はそのまま残す）
+pub(crate) fn numeric_in<T>(f: impl FnOnce() -> T) -> (T, bool) {
+    let saved = (approximate(), numeric_used());
+    APPROX.with(|a| *a.borrow_mut() = false);
+    NUMERIC.with(|n| n.set(false));
+    let out = f();
+    let numeric = approximate() || numeric_used();
+    APPROX.with(|a| *a.borrow_mut() |= saved.0);
+    NUMERIC.with(|n| n.set(n.get() || saved.1));
+    (out, numeric)
+}
+
 /// 数を丸めずに [`expand`] した式と、それでも近似の値が入ったか（文の判定で使う。文書 33 の TI11）
 pub(crate) fn expand_exactly(e: &Expr, params: &Params) -> (Result<Expr, String>, bool) {
     let saved = (approximate(), numeric_used(), ROUNDED.with(|r| r.get()));
@@ -3715,6 +3732,8 @@ impl<'a> Expander<'a> {
             Expr::Binder { op, .. } if op == crate::pointwise::integral::OP => Val::S(e.clone()),
             // ∃・∀ を消した範囲の最小の節（crate::sweep::OP。中身は展開済み）も、そのまま（文書 13 の RL3）
             Expr::Binder { op, .. } if op == crate::sweep::OP => Val::S(e.clone()),
+            // 漸化式の番号を進める節（中身は展開済み）も
+            Expr::Binder { op, .. } if op == crate::orbit::OP => Val::S(e.clone()),
             // 式で解けない写像の値の節（文書 13 の RL9。中身は展開済み）も、そのまま
             Expr::Binder { op, .. } if op == crate::relation::implicit::OP => Val::S(e.clone()),
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "max" | "min" | "sup" | "inf") => {
@@ -6090,6 +6109,32 @@ impl<'a> Expander<'a> {
         Ok(crate::diff::add(smooth, spike))
     }
 
+    /// 式の形だけで決まる定積分の値（[`crate::exact_zero`]）。0 のときと、丸めない展開（[`expand_exactly`]）で値が式に書けるとき
+    fn known_integral(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Option<Expr> {
+        // 入れ子は、中の積分を数値にしてしまうので見ない。極限を探す点ごとの積分も、式の形では決まらない
+        let endless = |e: &Expr| e.infinity_sign().is_some();
+        if self.int_depth > 0 || self.limit_sample_depth > 0 || self.probing_limit || endless(lo) || endless(hi) || has_integral(body) || self.params.values().any(|v| v.im != 0.0) {
+            return None;
+        }
+        let saved = (approximate(), numeric_used(), ROUNDED.with(|r| r.get()));
+        APPROX.with(|a| *a.borrow_mut() = false);
+        NUMERIC.with(|n| n.set(false));
+        ROUNDED.with(|r| r.set(false));
+        let exact = crate::diff::exact_only();
+        let found = trial(|| {
+            let (lo, hi, body) = crate::diff::exactly(|| Some((self.scalar(lo).ok()?, self.scalar(hi).ok()?, self.scalar(body).ok()?)))?;
+            if approximate() || numeric_used() || ROUNDED.with(|r| r.get()) {
+                return None;
+            }
+            let v = crate::exact_zero::Calc::new(&|_| false).integral(var, &lo, &hi, &body)?;
+            (exact || v == Expr::Num(0.0)).then_some(v)
+        });
+        APPROX.with(|a| *a.borrow_mut() = saved.0);
+        NUMERIC.with(|n| n.set(saved.1));
+        ROUNDED.with(|r| r.set(saved.2));
+        found
+    }
+
     fn integral(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
         // デルタ関数は今の道では x ≠ 0 で 0 なので、そのまま数値積分すると重さを黙って落とす。
         // 端が数の定積分で、δ(1 次式) が項の因子なら、その項は g(x₀)/|c|（定義どおり）、残りをふつうに積分する
@@ -6100,6 +6145,10 @@ impl<'a> Expander<'a> {
             return self.indefinite(var, body);
         }
         let [lo, hi] = args else { return Err("積分の範囲を書いてください（∫_0^1 の形）".into()) };
+        // 奇関数の対称な区間の積分など、式の形で値がちょうど決まるもの（数値の印を立てない。文書 33）
+        if let Some(v) = self.known_integral(var, lo, hi, body) {
+            return Ok(v);
+        }
         mark_numeric();
         if self.probing_limit
             && (uses_internal_var(lo, None) || uses_internal_var(hi, None) || uses_internal_var(body, Some(var)))
