@@ -8,7 +8,7 @@
   import { IMAGE_ON } from '../imagePane'
   import type { PlotItem } from '../types'
   import type { SceneAction } from './scene'
-  import { edgeNoteGhost } from '../kindReserve'
+  import { edgeNoteGhost, closedNoteGhost } from '../kindReserve'
   import ChoiceBar from './ChoiceBar.svelte'
   import { definedElsewhere, isRuleAction } from './choiceRule'
   import { cellCss, cssOf, rgbOf, roleColor } from './sceneColors'
@@ -47,8 +47,9 @@
   /** スライダーを使うストークスの等式の行（文書 39 の WF3）: 値の桁・理由の文が変わっても、注の高さを変えない */
   const edgeRow = $derived(scene?.feature === 'forms' && item.usedParams.length > 0)
 
-  /** スライダーを使う空間の行（文書 37 の LN5）は、次元が変わると基底・直和の注が増減する。式を書き換えたら忘れる */
-  const heldRow = $derived(conditionRow ? 'condition' : (scene?.feature === 'subspaces' && item.usedParams.length > 0) || edgeRow ? item.latex : '')
+  /** 閉形式・完全形式の行（文書 39 の WF8）は、輪を動かすと注の長さが変わる。
+   * スライダーを使う空間の行（文書 37 の LN5）は、次元が変わると基底・直和の注が増減する。式を書き換えたら忘れる */
+  const heldRow = $derived(conditionRow ? 'condition' : (scene?.feature === 'subspaces' && item.usedParams.length > 0) || edgeRow || scene?.feature === 'closed_forms' ? item.latex : '')
 
   /** 欄の高さを、同じ幅で前に出た高さより低くしない（`on` が空でないときだけ。`on` が変わったら忘れる） */
   function hold(node: HTMLElement, on: string) {
@@ -100,7 +101,7 @@
   {#if !item.error}
     {#each scene.notes as note, n (n)}
       {@const parts = pieces(note)}
-      {@const ghost = edgeRow ? edgeNoteGhost(note) : undefined}
+      {@const ghost = edgeRow ? edgeNoteGhost(note) : scene.feature === 'closed_forms' && item.usedParams.length > 0 ? closedNoteGhost(note) : undefined}
       <!-- 定数の残った値 = −2c（性質だけで決めた写像。文書 35 の DT3）は、値の行と同じ高さ・右寄せ（c のスライダーを足すと、値の行に替わる） -->
       {@const answer = (scene.feature === 'axioms' && note.startsWith('$=')) || (scene.feature === 'condition_maps' && note.startsWith('$\\{'))}
       <p class="note" class:formula={!answer && parts.length === 1 && parts[0].markup !== ''} class:answer class:over={answer && held && scene.feature === 'condition_maps'} class:edge={ghost !== undefined}>

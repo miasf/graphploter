@@ -1324,7 +1324,8 @@
     const before = viewRequest(item.view, [])
     item.view = patchView(item.view, patch)
     // 合成の表のマスを選んだら、▶ の途中のコマより、そのマス（文書 32 の BA7）
-    if ('rcX' in patch && item.viewFrame !== undefined) {
+    // 輪をつかんで動かしたら、▶ の途中のコマより、つかんだ所（文書 39 の WF8）
+    if (('rcX' in patch || 'loopx' in patch || 'loopy' in patch || 'loopr' in patch) && item.viewFrame !== undefined) {
       item.viewFrame = undefined
       viewerFor(item.id)?.setSceneFrame(item.id, null)
     }

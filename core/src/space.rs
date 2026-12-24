@@ -360,7 +360,8 @@ fn tidy(text: &str) -> String {
 
 /// 空間の言葉があるか（字の並びだけの、早い見分け）
 fn worded(line: &str) -> bool {
-    ["@span", "@ker", "@dim", "Im", "{polys}", "@spacemap", "@spaceall", "{repr}", "{scalars}", "{Lambda}", "{vec_F}_", "{Hom}"].iter().any(|w| line.contains(w))
+    // ker(d: Ω¹(M) → Ω²(M)) は、微分形式の空間（文書 39 の WF8）
+    !["(d;", "H_(d R)", "H_(dR)", "@dim H^("].iter().any(|w| line.contains(w)) && ["@span", "@ker", "@dim", "Im", "{polys}", "@spacemap", "@spaceall", "{repr}", "{scalars}", "{Lambda}", "{vec_F}_", "{Hom}"].iter().any(|w| line.contains(w))
 }
 
 /// これから読む行だけに見る言葉（ほかの行にあるだけなら、開かない）

@@ -61,6 +61,8 @@ const TRUTH_RE = /^(?:成り立つ（真）|成り立たない（偽）|真か�
 export function truthGhosts(info: string | undefined, sliders: string[]): string[] | undefined {
   if (!info || sliders.length === 0 || !TRUTH_RE.test(info)) return undefined
   const ms = / · \d+ ms.*$/s.exec(info)?.[0] ?? ''
+  const closed = closedGhosts(info, sliders, ms)
+  if (closed) return closed
   const both = stokesGhosts(info, sliders, ms)
   if (both) return both
   // 行列の等式 p(A) = O（文書 37 の LN4）: 違う成分と、多項式に入れたという注
@@ -71,6 +73,13 @@ export function truthGhosts(info: string | undefined, sliders: string[]): string
   if (cases) return [`成り立たない（偽）（左 −1.234…、右 −1.234…）（${sliders.map((n) => `${n} = −1.25`).join('、')} のとき）${cases}${ms}`]
   const head = `成り立たない（偽）（${sliders.map((n) => `${n} = −1.25`).join('、')} のとき）。反例: `
   return [`${head}ε = 1/2、n = −1${ms}`, ...matrixGhosts(info).map((t) => `${head}${t}${ms}`)]
+}
+
+/** 閉形式・完全形式の行（core/src/views/closed_forms.rs。文書 39 の WF8）: 真（η の式）・閉じていない・穴を回る積分の、どの答えでも同じ高さにする写し */
+function closedGhosts(info: string, sliders: string[], ms: string): string[] | undefined {
+  if (!/^(?:成り立つ（真）|成り立たない（偽）)。(?:.* = .* なら d.* = ω|dω = 0|閉じて|dω)/.test(info)) return undefined
+  const when = `（${sliders.map((n) => `${n} = −1.25`).join('、')} のとき）`
+  return [`成り立たない（偽）。閉じていないので、完全でもありません。dω = −1.25 dx∧dy${when}${ms}`, `成り立たない（偽）。閉じていますが、点 (−1, 0) のまわりの円 (x + 1)² + y² = 1 を回る積分が −1.25π で、0 でない${when}${ms}`]
 }
 
 /** ストークスの等式の行（core/src/forms/stokes.rs。文書 39 の WF3）の、左右の値を書いた説明 */
@@ -89,6 +98,12 @@ export function edgeNoteGhost(note: string): string | undefined {
   if (/^(?:縁の)?片ごとの寄与: /.test(note)) return note.replace(/(→ |合計 )[^、（）]+/g, `$1${WIDE}`)
   if (/ストークスの定理/.test(note)) return `範囲の中の点 (−1.23, −1.23) で形式の係数が決まらないので、ストークスの定理は使えません。穴の大きさは 0 で、内の縁（r = 0）は 1 点につぶれています`
   return undefined
+}
+
+/** 閉形式・完全形式の行（文書 39 の WF8）の、確かめ方の注の写し。スライダーで答えが変わっても、いちばん長い注の高さにする */
+export function closedNoteGhost(note: string): string | undefined {
+  if (!/^(?:もう一度微分|ω = dη なら|d\(dη\) = 0|[^ ]+ は、範囲の 1 点から|[^ ]+ が見つからない)/.test(note)) return undefined
+  return 'もう一度微分して ω に戻ることと、範囲のどの点でも η が決まることを、式のまま確かめました。η は、dζ（ζ は 0 次の形式）を足した分だけ決まりません'
 }
 
 /**

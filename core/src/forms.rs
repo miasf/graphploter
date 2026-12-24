@@ -6,6 +6,7 @@
 //!   [`lie`]: リー微分と交換子。[`metric`]: 計量・星・♭・♯・余微分。
 //!   [`matrix`]: 成分が形式の行列。[`integral`]: 積分（範囲 × 形式か密度）。[`chains`]・[`shapes`]・[`stokes`]: 鎖と境界、ストークスの等式の行。[`index`]: 上の添字と ⋯。[`unknown`]: 決めていない係数の関数。
 //!   [`picture`]: 図に渡す値（文書 39 の WF5）。
+//!   [`closed`]・[`holes`]: 閉じた形式と完全な形式（$\omega=d\eta$ の $\eta$・穴を回る積分・$H^k_{\mathrm{dR}}$ の次元）。
 //!   [`complex`]: 複素の形式 $dz,d\bar z$ と $\partial,\bar\partial$（読む前に実の座標の文へ開く）
 //! - 積分 $\int_D d\omega$・$\oint_{\partial D}\omega$（`latex.ts` の印 `{form}` か、d の文字が形式の名前 `{d_omega}`）と、ベクトルを入れた値は、
 //!   [`rewrite`] が今までの式に書き直す
@@ -17,8 +18,10 @@
 
 mod algebra;
 mod chains;
+pub(crate) mod closed;
 mod complex;
 pub(crate) mod contact;
+mod holes;
 mod index;
 mod integral;
 mod lie;
@@ -51,7 +54,7 @@ use read::{step, Text, DEEP};
 
 /// 書き直しの要る印のある文か（形式の積分・∧・d の無い積分・外冪の次元）
 fn marked(text: &str) -> bool {
-    ["@intset(", "∧", "{auto}", "@wedgepow", "@lebint("].iter().any(|w| text.contains(w))
+    text.contains("@dim") && text.contains(['H', '/']) || ["@intset(", "∧", "{auto}", "@wedgepow", "@lebint("].iter().any(|w| text.contains(w))
 }
 
 /// 定義の行の、形式の積分・ベクトルの ∧ を書き直す（どれも変わらなければ None）
@@ -170,6 +173,11 @@ pub(crate) fn note_names(text: &str, lines: &[&str], params: &Params) {
 /// 書き直した文と、行の下に書く約束（計量・向き・符号）
 fn rewrite_with(source: &str, lines: &[&str], params: &Params) -> Result<(Option<String>, Vec<String>), String> {
     let book = Book::new(lines.to_vec(), params);
+    // dim H^k_dR(M) は数（文書 39 の WF8）
+    if let Some(text) = crate::views::closed_forms::counted(source, &book)? {
+        let (more, said) = rewrite_with(&text, lines, params)?;
+        return Ok((Some(more.unwrap_or(text)), said));
+    }
     if operate::hinted(source) || source.contains("@lap") || source.contains('=') && lines.iter().any(|l| operate::hinted(l)) {
         // 関数・ベクトル場を決める行は、係数を書いた行に。ほかの行は、形式の行の道が読む
         if let Some(text) = book.plainly(source)? {

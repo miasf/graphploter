@@ -358,6 +358,10 @@ fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
     if let Some(rep) = crate::views::exterior::report(source, params) {
         return rep;
     }
+    // 閉じた形式・完全な形式の行（文書 39 の WF8）
+    if let Some(rep) = crate::views::closed_forms::report(source, params) {
+        return rep;
+    }
     // 微分形式の行と、形式の積分・ベクトルの ∧（文書 36 の RG2）
     let opened = match crate::forms::indexed(source, params) {
         Ok(t) => t,
