@@ -281,6 +281,11 @@ fn the_cauchy_pompeiu_formula() {
     let rows = |last: &'static str| vec!["D=⦃(x,y)∣x^2+y^2<=4⦄", "f(z)=conj(z)", last];
     // 円の上では z̄ = 4/z なので、∮ z̄/(z−a) dz = 0
     is_with(&rows("@intset((x,y),(x,y)∈∂(D);{d_z})(((f(z))/(z-a)))"), &[("a", 0.5)], 0.0, 0.0);
+    // 等式の行のまま（∂̄f∧dz = −∂f/∂z̄ dz∧dz̄ なので、面の側を引く）
+    for (f, yes, no) in [("f(z)=conj(z)", "1/2", "-1/2"), ("f(z)=z^2", "1/4", "1/2")] {
+        let formula = |v: &str| format!("((1)/(2pi i))@intset((x,y),(x,y)∈∂(D);{{d_z}})(((f(z))/(z-1/2)))-((1)/(2pi i))@intset((x,y),(x,y)∈D;{{form}})(((1)/(z-1/2))(@cl(∂)f∧dz))={v}");
+        decided(&["D=⦃(x,y)∣x^2+y^2<=4⦄", f], &[&formula(yes)], &[&formula(no)]);
+    }
     // 残りの面の側だけで f(a) = 1/2
     is_with(&rows("((1)/(2pi i))@intset((x,y),(x,y)∈D;{form})((@diff({bar_z}) f)((1)/(z-a))dz∧d conj(z))"), &[("a", 0.5)], 0.5, 0.0);
 }
