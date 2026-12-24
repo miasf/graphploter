@@ -26,6 +26,8 @@ for (const [r, want] of [
   [row('x^2+y^2=1', '陰関数の曲線'), false],
   [row('a=1', 'パラメータ', { param: {} }), false],
   [row('z=x+y', 'z = f(x, y)', { error: 'だめ' }), false],
+  // 値だけの行は、3D では種類の文が z = f(x, y)（高さが値の平面）
+  [row('1+1', 'z = f(x, y)', { value: { re: 2, im: 0 } as never }), false],
   // もう入れてある行は、種類の文が変わっても消えない
   [row('y=x^2', 'y = f(x)', { view: { pfMode: 'fourier' } }), true],
 ] as const) check(`${r.latex} の ⚙`, hasFeature(r, 'plane_transform'), want)

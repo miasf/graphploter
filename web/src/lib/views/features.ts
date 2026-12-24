@@ -44,7 +44,7 @@ export const VIEW_FEATURES = [
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
-type Row = Pick<PlotItem, 'latex' | 'kind' | 'scene' | 'error' | 'param' | 'geodesicVars'> & { view?: PlotItem['view']; integralOf?: number; valuePaint?: [number, number] }
+type Row = Pick<PlotItem, 'latex' | 'kind' | 'scene' | 'error' | 'param' | 'geodesicVars' | 'value'> & { view?: PlotItem['view']; integralOf?: number; valuePaint?: [number, number] }
 
 /** 命令の名前 `\operatorname{act}` → 機能（誤りの行・まだ計算していない行でも ⚙ を出すため） */
 const NAMED = new Map(VIEW_NAMES.map((v) => [v.name, v.feature]))
@@ -103,6 +103,8 @@ function isPlaneSet(item: Row): boolean {
 export function isPlaneValue(item: Row): boolean {
   if (item.error || item.param) return false
   if (item.view?.pfMode) return true
+  // 値だけの行（∫₀¹x²dx など。3D では高さが値の平面で、種類の文は同じ z = f(x, y)）
+  if (item.value) return false
   // 2D の表示では「z の値で塗り分け」
   return /(?:^|の定義（)z (?:= [^（）]*\(x, y\)|の値で塗り分け)/.test(item.kind ?? '') || isPlaneSet(item)
 }
