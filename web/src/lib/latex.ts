@@ -265,7 +265,7 @@ const LIMIT_SCRIPTS = new Set(['_', '^', '\\limits', '\\nolimits', '\\displaylim
 
 function tokenize(src: string): Token[] {
   const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(outwardBrackets(rawTokenize(src)))))))))))
-  return fillUnitIntegrands(normalizeLeadingDifferentials(fractionDifferentials(limitEvalNotations(indicatorValues(symbolNotations(outerIntegrals(toks)))))))
+  return rangeScripts(fillUnitIntegrands(normalizeLeadingDifferentials(fractionDifferentials(limitEvalNotations(indicatorValues(symbolNotations(outerIntegrals(toks))))))))
 }
 
 /** 括弧の無い関数の引数がそこで終わる、座標・角・媒介変数の文字（計算エンジンの parser.rs の is_coordinate_letter と同じ） */
@@ -3322,7 +3322,9 @@ class Converter {
         if (subToks !== null && hi !== null) {
           if (multi > 1) throw new LatexError('重積分は、∬ の下に領域を書いてください（{(x,y) | …} か [0,1]×[0,2]）')
           const lo = new Converter(subToks).run()
-          if (lo === '' || hi.trim() === '') throw new LatexError('積分の範囲を書いてください（∫ の下と上）')
+          if (lo === '') throw new LatexError('積分の範囲を書いてください（∫ の下と上）')
+          if (hi.trim() === '') throw new LatexError('∫ の上の端を書いてください。範囲を下だけに書くなら、[0,1]・0≤x≤1・D のように')
+          if (/^[A-Za-z]\w*\s*=/.test(lo.trim())) throw new LatexError(`∫ の下の文字（${lo.split('=')[0].trim()}）と、d の後の文字（${vars[0]}）をそろえてください`)
           this.out += ` @${pv ? 'pvint' : 'int'}(${vars[0]},${lo},${hi.trim()})(${body}) `
           return
         }
@@ -5698,6 +5700,67 @@ function limitsAt(toks: Token[], i: number): { sub: Token[] | null; sup: Token[]
     else if (t === '^') [sup, k] = group(k)
   }
   return { sub, sup, k }
+}
+
+/** 下付きだけで範囲を決められる記号（上の枠を空のままにしてよい） */
+const UNDER_RANGE_OPERATORS = new Set(['\\sum', '\\prod', '\\coprod', '\\bigcup', '\\bigcap', '\\bigvee', '\\bigwedge', '\\bigoplus'])
+/** 範囲を表す記号（区間・波括弧の前半と、比べる記号・所属・集合の演算） */
+const UNDER_RANGE_TOKENS = new Set(['\\in', '<', '>', '\\lt', '\\gt', '\\le', '\\leq', '\\leqslant', '\\ge', '\\geq', '\\geqslant', '\\ne', '\\neq', '\\mid', '\\{', '\\lbrace', '\\mathbb',
+  '\\cup', '\\cap', '\\setminus', '\\partial', '\\subset', '\\subseteq', '\\substack'])
+
+/** 書いていない枠か（空白と、空の `\placeholder{}` だけ） */
+const isBlankScript = (ts: Token[]) => ts.every((t) => SPACES.has(t) || t === '\\placeholder' || t === '{' || t === '}')
+
+/** 下付きの中身が、上の端が無くても決まる範囲（集合・条件・範囲の名前）か。数や `n=1` は、上の端が要る */
+function isWholeRange(sub: Token[], integral: boolean): boolean {
+  const body = sub.filter((t) => !SPACES.has(t))
+  if (body.some((t) => UNDER_RANGE_TOKENS.has(t))) return true
+  if (!integral) return false
+  if (body.some((t) => t === '=')) return !/^[A-Za-z]$|^\\[a-z]+$/.test(body[0]) || body[1] !== '='
+  const name = regionNameOf(body)
+  if (name !== null) return /^[A-Z]/.test(name) || /^\\(?:gamma|Gamma|Omega|Sigma|Lambda)/.test(name)
+  // 区間 [0,1]・(0,∞)
+  const inner = body.filter((t) => t !== '\\left' && t !== '\\right')
+  return /^[[(]$/.test(inner[0] ?? '') && /^[\])]$/.test(inner.at(-1) ?? '') && inner.includes(',')
+}
+
+/**
+ * 積分・和の記号の下付き・上付きを、1 つの書き方にそろえる（2026-12-24 の利用者の頼み。範囲は下付きだけでも決められる）
+ * - 範囲を下に書いて、上の枠が空のまま（`\int_{D}^{}`・`\int_{0\le x\le1}^{\placeholder{}}`・`\sum_{k\in A}^{}`）→ 上付きを除く。
+ *   数や `n=1` だけの下付きは、上の端の書き忘れなので、そのまま（誤りになる）
+ * - 変数の名前つきの端 `\int_{x=0}^{1}`・`\int_{x=0}^{x=1}` → `\int_{0}^{1}`（積分する変数と同じ名前のときだけ）
+ * - 積分の下の 2 行の条件 `\iint_{\substack{A\\B}}` → `A, B`（Σ の下と同じ読み）
+ */
+function rangeScripts(toks: Token[]): Token[] {
+  if (!toks.some((t) => INTEGRALS.has(t) || UNDER_RANGE_OPERATORS.has(t))) return toks
+  // 右から直すと、入れ子の内側の積分が先に決まる
+  let out = toks
+  for (let i = toks.length - 1; i >= 0; i--) {
+    const integral = INTEGRALS.has(out[i])
+    if (!integral && !UNDER_RANGE_OPERATORS.has(out[i])) continue
+    const { sub, sup, k } = limitsAt(out, i)
+    if (sub === null) continue
+    let lower = sub
+    let upper = sup
+    if (integral && lower[0] === '\\substack' && lower[1] === '{' && lower.at(-1) === '}') lower = lower.slice(2, -1).map((t) => (t === '\\\\' ? ',' : t))
+    if (upper !== null && isBlankScript(upper) && !isBlankScript(lower) && isWholeRange(lower, integral)) upper = null
+    if (integral && upper !== null && /^[A-Za-z]$|^\\[a-z]+$/.test(lower[0] ?? '') && lower[1] === '=' && lower.length > 2) {
+      let vars: string[] = []
+      try {
+        vars = integrandSpan(out, k, 1).vars
+      } catch {
+        // 打ちかけの式。変数がまだ無い
+      }
+      const v = lower[0]
+      if (vars.includes(v) || vars.includes(v.slice(1))) {
+        lower = lower.slice(2)
+        if (upper[0] === v && upper[1] === '=') upper = upper.slice(2)
+      }
+    }
+    if (lower === sub && upper === sup) continue
+    out = [...out.slice(0, i + 1), '_', '{', ...lower, '}', ...(upper === null ? [] : ['^', '{', ...upper, '}']), ...out.slice(k)]
+  }
+  return out
 }
 
 /**

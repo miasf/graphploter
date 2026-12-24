@@ -871,7 +871,7 @@ const mathLabels = new Map(Object.entries({
   'Yₗᵐ(θ,φ)': 'Y_l^m(\\theta,\\varphi)', 'E(φ,m)': 'E(\\varphi,m)',
   'F(φ,m)': 'F(\\varphi,m)', 'Π(n,φ,m)': '\\Pi(n,\\varphi,m)',
   'ψ(z)': '\\psi(z)', 'ψ⁽ⁿ⁾(z)': '\\psi^{(n)}(z)', 'ζ(s)': '\\zeta(s)', 'ζ(s,a)': '\\zeta(s,a)',
-  '∫ₐᵇ': '\\int_a^b', '∫dx': '\\int', '∫dx+dy': '\\int dx{+}dy',
+  '∫ₐᵇ': '\\int_a^b', '∫_A': '\\int_A', '∫dx': '\\int', '∫dx+dy': '\\int dx{+}dy',
   '∫_C f ds': '\\int_C f\\,ds', '∫_C F·dr': '\\int_C F{\\cdot}dr', '∮_C F·dr': '\\oint_C F{\\cdot}dr',
   '∬_D': '\\iint_D', '∬_D f dA': '\\iint_D f\\,dA', '∬_S f dS': '\\iint_S f\\,dS',
   '∬_S F·dS': '\\iint_S F{\\cdot}dS', '∯_S F·dS': '\\oiint_S F{\\cdot}dS', '∬ f dx dy': '\\iint f\\,dx\\,dy',
@@ -911,7 +911,7 @@ function mathLabel(key: Partial<VirtualKeyboardKeycap>): Partial<VirtualKeyboard
   // 定義キーの末尾の等号は、通常の二項関係の広い空きを詰める。
   // 積分は本文用の記号にして、上下の添字もキーの中に収める。
   const display = /^[∫∬∭∮∯]/.test(name) ? '\\textstyle ' + latex : latex.replace(/=$/, '\\,{=}')
-  const integral = name === '∫ₐᵇ' || name === '∫dx'
+  const integral = name === '∫ₐᵇ' || name === '∫dx' || name === '∫_A'
   return { ...key, label: undefined, latex: display, insert: key.insert ?? key.latex,
     class: integral ? 'integral-key' : key.class }
 }
