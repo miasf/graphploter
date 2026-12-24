@@ -10,6 +10,8 @@ const PURPLE = '#6042a6'
 
 const slider = (min: number, max: number, step: number) => ({ slider: { min, max, complex: false, stack: false, step, stepExpr: String(step) } })
 const hidden = { visible: false }
+/** 図を、ほかの行の式で描いてあるサンプルの行（EA5 の図を重ねない） */
+const DRAWN = { view: { extpic: 'none' } }
 
 export const SAMPLES: ViewSamples = {
   'ベクトル・行列': [
@@ -85,7 +87,7 @@ export const SAMPLES: ViewSamples = {
         { latex: R`\left(2s+bt,as+2t,-2\right)\left\{0\le s\le1,0\le t\le1\right\}`, options: { color: GREEN, opacity: 0.5 } },
         { latex: R`\left(2s+bt,4.4,s+ct\right)\left\{0\le s\le1,0\le t\le1\right\}`, options: { color: RED, opacity: 0.5 } },
         { latex: R`\left(-2,as+2t,s+ct\right)\left\{0\le s\le1,0\le t\le1\right\}`, options: { color: PURPLE, opacity: 0.5 } },
-        { latex: R`B=\Lambda^2A` },
+        { latex: R`B=\Lambda^2A`, options: DRAWN },
         { latex: R`\det\left(A^{\mathsf T}A\right)=\operatorname{tr}\left(B^{\mathsf T}B\right)` },
       ],
     },
@@ -98,7 +100,7 @@ export const SAMPLES: ViewSamples = {
         { latex: 'k=2', param: 'k', options: slider(-4, 4, 0.5) },
         { latex: 'p=2.5', param: 'p', options: slider(-4, 4, 0.5) },
         { latex: 'q=2', param: 'q', options: slider(-4, 4, 0.5) },
-        { latex: R`\xi=e_1\wedge e_2+p\,e_1\wedge e_3+q\,e_2\wedge e_4+k\,e_3\wedge e_4` },
+        { latex: R`\xi=e_1\wedge e_2+p\,e_1\wedge e_3+q\,e_2\wedge e_4+k\,e_3\wedge e_4`, options: DRAWN },
         { latex: 'xy=k', options: { color: RED, lineWidth: 3 } },
         { latex: R`\left(p,q\right)`, options: { color: BLUE } },
         { latex: R`\exists u,v\in\mathbb R^4,\ \xi=u\wedge v`, options: { color: GREEN } },
