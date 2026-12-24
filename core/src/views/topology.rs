@@ -783,6 +783,8 @@ pub(super) fn forget() {
 
 /// 集合を読む。2 つ目は、範囲の中だけで決めたか
 fn read(s: &SetE, scope: Scope) -> Result<(State, bool), String> {
+    // {i² − i ∣ i ∈ (0, 3)} の i は文字（前は虚数単位と読んで、長さ 0 と言っていた）
+    let s = &super::set_size::lettered(s.clone());
     let defs = crate::expand::current_defs();
     let found = KNOWN.with(|k| {
         let mut k = k.borrow_mut();
@@ -988,6 +990,60 @@ fn relative_note(a: &SetE, y: &SetE) -> Option<String> {
     let closed = empty(sa.closure().ok()?.inter(&rest).ok()?)?;
     let open = empty(rest.closure().ok()?.inter(&sa).ok()?)?;
     Some(format!("{an} は {yn} の中で{}", worded(open, closed)))
+}
+
+/// 並べる整数の数の上限（これより多い有限集合は、区間と点の文のまま）
+const WHOLES: f64 = 100_000.0;
+
+/// 数直線の全体で、有限個の点に正確に決まった集合の要素（小さい順。文書 33 の TI13）。ほかは None
+pub(crate) fn elements(s: &SetE) -> Option<Vec<Num>> {
+    let (state, false) = read(s, Scope::Everywhere).ok()? else { return None };
+    if !state.plain() {
+        return None;
+    }
+    let c = &state.cells;
+    let mut out = Vec::new();
+    for (k, gap) in c.gaps.iter().enumerate() {
+        match *gap {
+            NONE => {}
+            // 2 つの端の間の整数
+            WHOLE => {
+                let (lo, hi) = (&c.cuts.get(k.checked_sub(1)?)?, &c.cuts.get(k)?);
+                let (from, to) = (above(lo), -above(&hi.neg()));
+                if to - from > WHOLES || from.abs().max(to.abs()) > 9e15 {
+                    return None;
+                }
+                let mut n = from;
+                while n <= to {
+                    out.push(Num::of(n));
+                    n += 1.0;
+                }
+            }
+            _ => return None,
+        }
+        out.extend(c.cuts.get(k).filter(|_| c.at[k]).cloned());
+    }
+    Some(out)
+}
+
+/// 数 v より大きい、最小の整数
+fn above(v: &Num) -> f64 {
+    let near = v.v.round();
+    if v.cmp(&Num::of(near)) == Ordering::Equal { near + 1.0 } else { v.v.ceil() }
+}
+
+/// 数直線の全体で決まった集合の、上の端（`up` でなければ下の端）と、それが集合に入るか（文書 33 の TI13）。
+/// 有界でない・空・点の列の入る集合は None
+pub(crate) fn end(s: &SetE, up: bool) -> Option<(Num, bool)> {
+    let (state, false) = read(s, Scope::Everywhere).ok()? else { return None };
+    let c = &state.cells;
+    let n = c.cuts.len();
+    if !state.plain() || n == 0 {
+        return None;
+    }
+    let (outer, k, inner) = if up { (c.gaps[n], n - 1, c.gaps[n - 1]) } else { (c.gaps[0], 0, c.gaps[1]) };
+    // 端の内側が整数だけなら、端そのものは上限でない（いちばん外の整数が答え）
+    (outer == NONE && (c.at[k] || inner.dense())).then(|| (c.cuts[k].clone(), c.at[k]))
 }
 
 const LENGTH: &str = "長さ ";

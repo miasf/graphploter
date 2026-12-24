@@ -133,7 +133,8 @@
   import { digitsFor, freeListName, pointsToLatex, replaceEpicycleCurve, simplify as simplifyFreehand } from './lib/freehand'
   import { motionModeOf, type MotionMode } from './lib/motionQuality'
   import { exactOdeSource, fieldsFromRow, givenConditions, looseCondition, odeConditions, rowWithInit, rowWithStart, type GivenConditions } from './lib/odeConditions'
-  import { countedKind, curveSizeText, pointKind } from './lib/dotRuns'
+  import { countedKind, curveSizeText, pointKind, setKind } from './lib/dotRuns'
+  import { isSetRow } from './lib/setText'
   import { dropPosition, folderSpan, placeBlock, placeItem, stepFolder, stepItem, type DropRow } from './lib/reorder'
 
   const PALETTE = ['#2d70b3', '#c74440', '#388c46', '#6042a6', '#fa7e19', '#1a9ea0']
@@ -5024,7 +5025,7 @@
       ? '(表示範囲の外か、値が計算できません)'
       : /^複素平面の点/.test(res.kind)
       ? '点'
-      : pointKind(res.kind) || countedKind(res.kind)
+      : pointKind(res.kind) || countedKind(res.kind) || setKind(res.kind, isSetRow(item.latex))
       ? '' // 媒介変数を使わない組 (p, q)（文書 18 の区切りの決めごと 10）: 計算エンジンでは定数の曲線なので「401 個の点」は書かない。値は式の行の右下
       : res.vectorLimit || res.preimageLimit
       ? '' // ベクトルの極限（文書 2 の X6）・→ の左が式の極限（X5）: 図の曲線は元の関数の点線なので、点の数は出さない

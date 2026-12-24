@@ -267,6 +267,15 @@ impl<'a> Converter<'a> {
                 let a = items.iter().map(|x| self.term(x)).collect::<Result<Vec<_>, _>>()?;
                 super::matrix::EMat { rows: *rows, cols: *cols, a }.into_term()
             }
+            // 図形の命令（重心・垂心・垂線の足など。文書 33 の TI13）
+            Expr::Op { op, args } if crate::expand::geometry::is_name(op) || op == "angle" && args.len() == 3 => self.geometry(op, args)?,
+            // 上限・下限・最大・最小（正確に決まるときだけ。文書 33 の TI13）
+            Expr::Op { op, args } if crate::parser::ORDER_VALUES.contains(&op.as_str()) => {
+                let e = crate::relation::order::exact_value(op, args, self.params).ok_or_else(|| Stop::NotFound("この集合の上限・下限の正確な値は、式からは決まりません".into()))?;
+                // 照らし合わせの相手は、探して詰めた値
+                self.analytic = true;
+                self.term(&e)?
+            }
             Expr::Op { op, args } if matches!(op.as_str(), "grad" | "div" | "rot" | "curl" | "lap") && args.len() == 1 => self.vector_operator(op, &args[0])?,
             // 集合の上の Σ・Π（文書 19 の EL14）
             Expr::Op { op, args } if op == "sumset" || op == "prodset" => self.set_sum_or_prod(op == "sumset", args)?,
@@ -560,6 +569,26 @@ impl<'a> Converter<'a> {
             };
         }
         Ok(t)
+    }
+
+    /// 図形の命令: 点の成分を文字に置いて今の道と同じ式（[`crate::expand::geometry::call`]）を作り、成分の厳密な値を入れる
+    fn geometry(&mut self, op: &str, args: &[Expr]) -> Result<Term, Stop> {
+        let mut vars = Vec::new();
+        let mut put = |t: Term| {
+            let name = format!("#g{}", vars.len());
+            vars.push((name.clone(), t));
+            Expr::Var(name)
+        };
+        let mut shaped = Vec::with_capacity(args.len());
+        for a in args {
+            shaped.push(match self.term(a)? {
+                Term::Tuple(v) => Expr::Tuple(v.into_iter().map(&mut put).collect()),
+                Term::List(_) | Term::Matrix(..) => return Err(Stop::NotFound("点の並びの図形の命令は、まだ厳密に計算できません".into())),
+                t => put(t),
+            });
+        }
+        let e = crate::expand::geometry::call(op, &shaped).map_err(Stop::NotFound)?;
+        self.term_with(vars, &e)
     }
 
     /// 行列の演算（文書 8 の LA0）
@@ -956,7 +985,7 @@ fn limit_common(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, sequen
 const COMPLEX_ABS: &str = "実数でない値の絶対値の導関数は、まだ厳密に計算できません";
 
 /// 式が微分（`@diff`・`f′`）を含むか
-fn uses_derivative(e: &Expr) -> bool {
+pub(super) fn uses_derivative(e: &Expr) -> bool {
     let found = std::cell::Cell::new(false);
     let _ = e.rewrite(&|node| {
         match node {

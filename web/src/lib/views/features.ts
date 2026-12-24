@@ -69,10 +69,12 @@ function isPlaneSet(item: Row): boolean {
   const hull = /^\s*(?:[^=]*=)?\s*\\operatorname\{(?:hull|conv|polar)\}[^=]*$/.test(item.latex)
   const solid = /(?:^|[^A-Za-z])z(?![A-Za-z])/.test(item.latex)
   if (solid) return false
-  if (hull || /不等式の領域|^像集合/.test(item.kind ?? '')) return !/\\in(?![a-z])/.test(item.latex) || /\\mid/.test(item.latex)
+  // 条件で書いた集合は、要素が全部分かれば「有限集合（2 個: …）」と出る（文書 33 の TI13）。⚙ は「像集合」のときと同じ
+  const finite = /^(?:有限集合|空集合)/.test(item.kind ?? '') && /\\mid/.test(item.latex)
+  if (hull || finite || /不等式の領域|^像集合/.test(item.kind ?? '')) return !/\\in(?![a-z])/.test(item.latex) || /\\mid/.test(item.latex)
   // 定義の行の種類の文は「A の定義」だけ: 平面の点 (x, y) の条件・直積か、名前だけの演算（数直線の集合は、線の絵 lines が付く）
   const own = /=(.*)$/.exec(item.latex)?.[1] ?? ''
-  return /^[^（]+ の定義$/.test(item.kind ?? '') && item.scene?.feature !== 'lines' && (/^\s*(?:\\left)?\\\{\s*(?:\\left)?\([^()]*,[^()]*\)\s*\\mid/.test(own) || /\\times/.test(own) || /^[A-Z\d_{}\s]*(?:(?:\\c[ua]p|\\setminus|\+)[A-Z\d_{}\s]*)+$/.test(own))
+  return /^[^（]+ の定義(?:（(?:有限集合|空集合).*)?$/.test(item.kind ?? '') && item.scene?.feature !== 'lines' && (/^\s*(?:\\left)?\\\{\s*(?:\\left)?\([^()]*,[^()]*\)\s*\\mid/.test(own) || /\\times/.test(own) || /^[A-Z\d_{}\s]*(?:(?:\\c[ua]p|\\setminus|\+)[A-Z\d_{}\s]*)+$/.test(own))
 }
 
 /** 平面の上の値を決める行か（周波数の図・直線の積分の図の ⚙ を出す。文書 30 の DF9）: 2 変数の関数 z = f(x, y) と、平面の集合 */

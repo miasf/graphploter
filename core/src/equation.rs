@@ -575,6 +575,8 @@ impl Plot {
             Plot::PreimageLimit(_) => "極限（→ の左が式）".into(),
             // 描く図形の無い行（空集合など）は、注記だけが続く
             Plot::Multi(ps) if ps.is_empty() => "図形なし".into(),
+            // 条件の枝の数は、集合の要素の数でも部分の数でもないので書かない（文書 33 の TI13）
+            Plot::Multi(ps) if ps.iter().all(|p| matches!(p, Plot::SetImage(_))) => ps[0].kind_label(),
             Plot::Multi(ps) => format!("{} × {}", ps[0].kind_label(), ps.len()),
             Plot::SetImage(image) => image.label().into(),
             Plot::ComplexPlane { label, .. } => label.clone(),
@@ -1411,6 +1413,10 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     // 上限・最大の値の等式は、まず定義どおりの文で正確に調べる（文書 33 の TI11）
     if let Some(p) = crate::judge::extreme_row(source, params) {
         return p;
+    }
+    // |ℕ| = 3 など、要素の数を比べられない等式（文書 33 の TI13）
+    if let Some(e) = crate::claim::size_refusal(source) {
+        return Err(e);
     }
     if let Some(p) = crate::claim::claim_row(source, params, space) {
         return p;

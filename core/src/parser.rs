@@ -1505,6 +1505,28 @@ impl Parser<'_> {
         self.postfixes(base, false)
     }
 
+    /// 括弧の式・絶対値の導関数 `(x^x)'`・`abs(x)'`（文書 33 の TI13）: 式の文字が x か t の 1 つだけのとき、その文字で微分する。
+    /// 未知関数 y の入る `(y^2)'`・行列の `(AB)'`・関数の `(f+g)'(x)` は、何で微分するかが式からは決まらないので読まない
+    fn derived(&mut self, e: Expr) -> Result<Expr, ParseError> {
+        let order = self.toks[self.i..].iter().take_while(|t| t.tok == Tok::Prime).count();
+        if order == 0 {
+            return Ok(e);
+        }
+        let mut vars = Vec::new();
+        e.collect_vars(&mut vars);
+        vars.retain(|v| is_coordinate_letter(v));
+        vars.dedup();
+        let called = matches!(self.toks.get(self.i + order).map(|t| &t.tok), Some(Tok::LParen));
+        let [var] = vars.as_slice() else { return Ok(e) };
+        if called || !matches!(var.as_str(), "x" | "t") || matches!(e, Expr::Tuple(_)) {
+            return Ok(e);
+        }
+        let var = var.clone();
+        self.i += order;
+        let args = if order == 1 { Vec::new() } else { vec![Expr::Num(order as f64)] };
+        Ok(Expr::Binder { op: "diff".into(), var, args, body: Box::new(e) })
+    }
+
     /// 階乗・度・べき。`grouped` は `base` が括弧の中身（`A(B)^2` の B）で、名前だけでも `f^2(x)`・`f^{(n)}` の頭に読まないとき
     fn postfixes(&mut self, mut base: Expr, grouped: bool) -> Result<Expr, ParseError> {
         // 階乗 x! = Γ(x + 1)。累乗より先に計算する（3!^2 = (3!)^2）
@@ -1674,12 +1696,13 @@ impl Parser<'_> {
                     return Ok(Expr::Tuple(items));
                 }
                 self.expect(Tok::RParen, "閉じ括弧 ')'")?;
-                Ok(e)
+                self.derived(e)
             }
             // ψ(x) = … と定義した ψ は、digamma でなく定義の関数（波動関数の書き方。#333）
             Tok::Func(Func::Digamma) if self.names.iter().any(|n| n == PSI) => self.after_name(PSI.into()),
             Tok::Func(f) => match self.notation_call(f)? {
                 Some(e) => Ok(e),
+                None if f == Func::Abs => self.call(f, t.pos).and_then(|e| self.derived(e)),
                 None => self.call(f, t.pos),
             },
             Tok::Recip(f, inner) => self.reciprocal_call(f, inner, t.pos),

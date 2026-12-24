@@ -848,7 +848,7 @@ impl Builder {
     }
 
     /// ∃d (d ∣ N ∧ …)・∀d (d ∣ N ⇒ …) の、N の約数（正と負）。d ∣ N は $\exists k\in\mathbb Z\ N=dk$ と書いてもよい
-    fn divisors(&mut self, ex: bool, var: &str, body: &Formula) -> Option<Vec<Expr>> {
+    pub(super) fn divisors(&mut self, ex: bool, var: &str, body: &Formula) -> Option<Vec<Expr>> {
         /// ここまでの N
         const TOP: i64 = 1_000_000_000_000;
         let given = match body {

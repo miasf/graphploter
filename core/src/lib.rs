@@ -3073,7 +3073,8 @@ fn plot_body(
     // 分野ごとの見方の機能（文書 25）に渡すもの。注目する点だけの頼みでは、絵は要らない
     let views_entered = views::enter(real, flat, flags & FLAG_NO_REFINE != 0, !poi_only, &view_settings);
     let reading = log_axes::reading(logs);
-    let compiled = equation::compile_with(source, &consts, &space);
+    // 要素の全部が分かる集合は、「像集合（近似）」でなく有限集合と言う（文書 33 の TI13）
+    let compiled = equation::compile_with(source, &consts, &space).map(|p| views::set_size::name(source, p, &consts, &space));
     drop(reading);
     // 今までの道で描いた絵の上に重ねる絵
     let mut overlay = views::take_overlay();
