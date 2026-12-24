@@ -323,7 +323,7 @@ fn definitions_and_functions() {
 #[test]
 fn the_picture_follows_the_order() {
     let l = look(&format!("{AIRY}{} ⟦1;0⟧", prod("0", "1", "I+A(s) {dstep}"))).unwrap();
-    assert!(l.kind.contains("動かした先 ≈ (1.1723, 0.53403)"), "{}", l.kind);
+    assert!(l.kind.contains("行き先 ≈ (\u{2007}1.1723, \u{2007}0.5340)"), "{}", l.kind);
     let graph_core::equation::Plot::Scene(scene) = l.plot else { panic!("図が無い") };
     let f = scene.frames.as_ref().expect("▶");
     assert_eq!((f.times[0], *f.times.last().unwrap()), (0.0, 1.0));
