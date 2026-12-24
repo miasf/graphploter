@@ -458,6 +458,12 @@ function fractionDifferentials(toks: Token[]): Token[] {
           const d = differentialAt(num, p)
           return d !== null && !d.vector && p + d.len + 1 === q
         })
+        const form = formOver(num, den, t)
+        if (form !== null) {
+          out.push(...form)
+          k = denEnd
+          continue
+        }
         const first = den.find((x) => !SPACES.has(x))
         const derivative = first === 'd' || first === '\\partial' || first === '\\mathrm' || first === '\\operatorname'
         if (at !== undefined && !derivative) {
@@ -473,6 +479,48 @@ function fractionDifferentials(toks: Token[]): Token[] {
     out.push(t)
   }
   return out
+}
+
+/** 微分形式 `P\,dx+Q\,dy`（座標の d が 2 つ以上、重ならない）の項: 符号・係数・d の字句。そうでなければ null */
+function formParts(toks: Token[]): { sign: '+' | '-'; coef: Token[]; d: Token[] }[] | null {
+  const seen = new Set<string>()
+  const parts = []
+  for (const term of signedTerms(toks.filter((t) => t !== ' '))) {
+    let q = term.toks.length
+    while (q > 0 && SPACES.has(term.toks[q - 1])) q--
+    const at = [q - 2, q - 5].find((p) => {
+      const d = p < 0 ? null : differentialAt(term.toks, p)
+      return d !== null && d !== undefined && !d.vector && COORD_LETTERS.has(d.v) && p + d.len + 1 === q
+    })
+    const v = at === undefined ? undefined : differentialAt(term.toks, at)?.v
+    if (at === undefined || v === undefined || seen.has(v)) return null
+    seen.add(v)
+    let r = at
+    while (r > 0 && SPACES.has(term.toks[r - 1])) r--
+    const coef = term.toks.slice(0, r)
+    // 係数の中に別の d・積分があれば、項の形でない
+    let depth = 0
+    for (let k = 0; k < coef.length; k++) {
+      if (coef[k] === '{' || coef[k] === '(') depth++
+      else if (coef[k] === '}' || coef[k] === ')') depth--
+      if (INTEGRALS.has(coef[k]) || (depth === 0 && differentialAt(coef, k))) return null
+    }
+    parts.push({ sign: term.sign, coef, d: term.toks.slice(at, q) })
+  }
+  return parts.length >= 2 ? parts : null
+}
+
+/** 分子に `-y\,dx+x\,dy` のある分数を、項ごとの分数 `\left(-\frac{y}{D}\,dx+\frac{x}{D}\,dy\right)` に（文書 36 の RG2）。微分形式でなければ null */
+function formOver(num: Token[], den: Token[], frac: Token): Token[] | null {
+  const parts = formParts(num)
+  if (parts === null) return null
+  return spreadForm(parts, (coef) => [frac, '{', ...(coef.length > 0 ? coef : ['1']), '}', '{', ...den, '}'])
+}
+
+/** 項ごとに係数を書き直した、括弧つきの微分形式 */
+function spreadForm(parts: { sign: '+' | '-'; coef: Token[]; d: Token[] }[], over: (coef: Token[]) => Token[]): Token[] {
+  const terms = parts.flatMap((p, k) => [...(k === 0 && p.sign === '+' ? [] : [p.sign]), ...over(p.coef), '\\,', ...p.d])
+  return ['\\left', '(', ...terms, '\\right', ')']
 }
 
 /** 表示の大きさだけを変える指定（#187。計算には関係ないので読み飛ばす） */
@@ -3397,7 +3445,7 @@ class Converter {
         // 領域の上の積分 \iint_{\{(x,y)\mid …\}} … dA・\int_{[0,1]\times[0,2]} … dx\,dy → @intset((x,y),条件…)(…)
         const multi = name === 'iint' || name === 'oiint' ? 2 : name === 'iiint' ? 3 : 1
         // 測度で積む ∫_A f dμ・スティルチェス積分 ∫_a^b f dg(x)（文書 28 の 2.5・2.7）。∫ … dx は当てはまらない
-        if (multi === 1 && name !== 'oint' && !this.pv && this.measureIntegral()) return
+        if (multi === 1 && name !== 'oint' && !this.pv && !exteriorAt(this.toks, limitsAt(this.toks, this.i - 1)) && this.measureIntegral()) return
         const pv = this.pv
         this.pv = false
         let subToks: Token[] | null = null
@@ -3414,6 +3462,17 @@ class Converter {
           const o = regionOrientation(subToks)
           subToks = o.sub
           if (o.rev) rev = ',{rev}'
+        }
+        // 微分形式の積分 ∮_{∂D} ω・∫_D dω・∬_S x dy∧dz（文書 36 の RG2）: 中身の全部を渡し、計算エンジンが係数の積分に開く
+        if (subToks !== null && hi === null && !pv) {
+          const end = formIntegrandEnd(this.toks, this.i)
+          if (end !== null) {
+            const body = new Converter(this.toks.slice(this.i, end)).run()
+            this.i = end
+            const pieces = regionsOf(subToks, [], boundaryTokens(subToks) === null ? Math.max(multi, 2) : multi).map((r) => ` @intset(${r}; {form}${rev})(${body}) `)
+            this.out += pieces.length === 1 ? pieces[0] : ` (${pieces.join('+')}) `
+            return
+          }
         }
         const integrand = this.integrand(multi)
         const { body, vector } = integrand
@@ -4590,6 +4649,67 @@ function integrandSpan(toks: Token[], start: number, multi: number): { end: numb
   throw new LatexError('積分の変数を dx のように書いてください')
 }
 
+/** 下だけに範囲のある積分の中身が、外微分 `d(…)` で始まるか（∫_D d(x\\,dy)。上下の端のある ∫_a^b f\\,d(x^2) はスティルチェス積分のまま） */
+function exteriorAt(toks: Token[], head: { sub: Token[] | null; sup: Token[] | null; k: number }): boolean {
+  let k = head.k
+  while (SPACES.has(toks[k] ?? '')) k++
+  return head.sub !== null && head.sup === null && toks[k] === 'd' && (toks[k + 1] === '(' || (toks[k + 1] === '\\left' && toks[k + 2] === '('))
+}
+
+/** 微分形式の名前に使うギリシャ文字 */
+const FORM_LETTERS = new Set(['\\omega', '\\Omega', '\\alpha', '\\beta', '\\gamma', '\\eta', '\\theta', '\\vartheta', '\\sigma', '\\tau', '\\varphi', '\\phi', '\\psi', '\\xi', '\\zeta', '\\chi', '\\kappa', '\\lambda', '\\mu', '\\nu', '\\rho'])
+
+/**
+ * 積分の中身が、名前の付いた微分形式 \omega・2\omega・d\omega・d(x\,dy) か、∧ でつないだ形式 x\,dy\wedge dz + … なら、その終わり（文書 36 の RG2）。
+ * ふつうの積分（同じ深さに dx があって ∧ が無い）なら null。名前だけの形式は 1 つの項まで、∧ の形式は、∧ のある項が続くところまで
+ */
+function formIntegrandEnd(toks: Token[], start: number): number | null {
+  /** 項の終わり・∧ があるか・同じ深さに d の文字があるか・形式の名前か d(…) があるか */
+  const term = (from: number) => {
+    let depth = 0
+    let [wedge, plain, any, named] = [false, false, false, false]
+    let k = from
+    if (toks[k] === '-' || toks[k] === '+') k++
+    for (; k < toks.length; k++) {
+      const t = toks[k]
+      if (t === '\\left' || t === '\\right') {
+        if (t === '\\right' && depth === 0) break
+        depth += t === '\\left' ? 1 : -1
+        k++
+        continue
+      }
+      if (depth === 0 && (['+', '-', '=', ',', ';', '&', '\\\\', '\\ne', '\\approx'].includes(t) || RELATIONS.has(t) || INTEGRALS.has(t))) break
+      if (['{', '(', '[', '\\{', '\\begin'].includes(t)) depth++
+      else if (['}', ')', ']', '\\}', '\\end'].includes(t)) {
+        if (depth === 0) break
+        depth--
+      }
+      if (t === '\\wedge' || t === '\\land') wedge = true
+      const d = differentialAt(toks, k)
+      if (d) {
+        any = true
+        if (depth === 0) plain = true
+      }
+      const name = t === '_' ? null : t
+      if (name !== null && FORM_LETTERS.has(name)) named = true
+      if (t === 'd' && (toks[k + 1] === '(' || (toks[k + 1] === '\\left' && toks[k + 2] === '('))) named = true
+    }
+    return { end: k, wedge: wedge && (any || named), plain, named }
+  }
+  const first = term(start)
+  if (first.end <= start) return null
+  if (first.wedge) {
+    let end = first.end
+    while (toks[end] === '+' || toks[end] === '-') {
+      const next = term(end)
+      if (!next.wedge) break
+      end = next.end
+    }
+    return end
+  }
+  return !first.plain && first.named ? first.end : null
+}
+
 /**
  * 積分する領域（∬ の下）を、計算エンジンの @intset の引数「(x,y),条件,…」にする。
  * 集合 \{(x,y) \mid 条件\}（\mid・|・: で区切る）と、区間の直積 [0,1]\times[0,2]（変数は dx\,dy の順）を読む
@@ -4747,7 +4867,7 @@ function complexPathOf(sub: Token[]): { points: Token[][] } | { name: string } |
 function isCurveRegion(sub: Token[]): boolean {
   sub = regionOrientation(sub).sub
   if (regionNameOf(sub) !== null || boundaryTokens(sub) !== null) return true
-  return sub[0] === '\\{' || (sub[0] === '\\left' && sub[1] === '\\{')
+  return sub[0] === '\\{' || (sub[0] === '\\left' && sub[1] === '\\{') || equalityCondition(sub)
 }
 
 // ---- 名前で書いた積分の範囲（∬_D f dA の D）----
@@ -4890,6 +5010,8 @@ function regionTokens(sub: Token[], vars: string[], multi: number): Token[] {
   const isSet = toks[0] === '\\{' || (toks[0] === '\\left' && toks[1] === '\\{')
   const hasRel = splitTop(toks, (t) => t === ',').some((p) => p.some((t) => RELATIONS.has(t) || t === '=' || t === '\\in'))
   if (!isSet && hasRel && !toks.some((t) => SET_OPS.has(t))) {
+    const surface = manifoldPoint(toks, vars, multi)
+    if (surface !== null) return ['\\left', '\\{', '\\left', '(', ...surface.flatMap((v, k) => (k === 0 ? [v] : [',', v])), '\\right', ')', '\\mid', ...toks, '\\right', '\\}']
     const coords = vars.length > 0 && vars.every((v) => /^[a-z]$/.test(v)) && !vars.includes('s') ? vars : null
     const n = vars.length === 1 && vars[0] === 'A' ? 2 : vars.length === 1 && vars[0] === 'V' ? 3 : Math.max(multi, coords?.length ?? 0)
     const names = coords ?? ['x', 'y', 'z'].slice(0, n)
@@ -4897,6 +5019,41 @@ function regionTokens(sub: Token[], vars: string[], multi: number): Token[] {
     return ['\\left', '\\{', '\\left', '(', ...point, '\\right', ')', '\\mid', ...toks, '\\right', '\\}']
   }
   return toks
+}
+
+/** 積分記号の下が、括弧の無い等式の条件（`x^2+y^2=1`・`y=x^2, 0\le x\le1`）か */
+function equalityCondition(toks: Token[]): boolean {
+  if (toks[0] === '\\{' || (toks[0] === '\\left' && toks[1] === '\\{') || toks.some((t) => SET_OPS.has(t))) return false
+  return splitTop(toks, (t) => t === ',').some((p) => splitTop(p, (t) => t === '=').length >= 2)
+}
+
+/**
+ * 等式をじかに書いた範囲（\oint_{x^2+y^2=1}・\iint_{x^2+y^2+z^2=1}）の点の座標（文書 36 の RG2）。等式の範囲は、座標の空間の中の曲線・曲面なので、
+ * d の文字（dx・ds・dS）だけでは座標が決まらない: 条件と d に出てくる x, y, z のうち、いちばん後ろの文字まで（少なくとも (x, y)）。
+ * 面の要素 dS・dσ と 3 重積分は、いつも空間。等式の無い条件・経路 |z| = 1（条件と d の文字が同じ 1 つ）は null（今までの読み）
+ */
+function manifoldPoint(cond: Token[], vars: string[], multi: number): string[] | null {
+  if (!equalityCondition(cond)) return null
+  const names = ['x', 'y', 'z']
+  const letters = bareLetters(plainLetters(cond))
+  const inCond = names.filter((n) => letters.has(n))
+  const inVars = names.filter((n) => vars.includes(n))
+  if (inVars.length === 1 && inCond.length === 1 && inCond[0] === inVars[0] && vars.length === 1) return null
+  // 座標でない d の文字（du など）は、その文字の範囲（今までの読み）
+  if (vars.some((v) => /^[a-z]$/.test(v) && !['s', 'r', 'l'].includes(v) && !names.includes(v))) return null
+  const space = multi === 3 || inCond.includes('z') || inVars.includes('z') || vars.some((v) => v === 'S' || v === 'sigma' || v === '\\sigma')
+  return space ? names : ['x', 'y']
+}
+
+/** `\operatorname{max}`・`\mathrm{…}` の名前の中の文字を除いた字句 */
+function plainLetters(ts: Token[]): Token[] {
+  const out: Token[] = []
+  for (let k = 0; k < ts.length; k++) {
+    const end = /^\\(?:operatorname|mathrm|text|mathbf)$/.test(ts[k]) && ts[k + 1] === '{' ? closeBraceAt(ts, k + 1) : -1
+    if (end > k) k = end
+    else out.push(ts[k])
+  }
+  return out
 }
 
 /**
@@ -7770,10 +7927,60 @@ function nestedBoundedIntegral(body: Token[]) {
 }
 
 /**
+ * 積分の中身が、係数の付いた括弧の微分形式 `2(x\,dy-y\,dx)`・`\frac1{x^2+y^2}\left(-y\,dx+x\,dy\right)` なら、係数を項に配った字句（文書 36 の RG2）。
+ * 括弧の後ろに積が続く・係数の中に d がある・足し算なら null
+ */
+function scaledForm(toks: Token[], i: number): Token[] | null {
+  let k = i
+  let depth = 0
+  const negative = toks[i] === '-'
+  if (negative) k++
+  const from = k
+  for (; k < toks.length; k++) {
+    const t = toks[k]
+    if (depth === 0 && (t === '(' || (t === '\\left' && toks[k + 1] === '('))) {
+      const span = bracketSpan(toks, k, ['('])
+      if (span === null) return null
+      const parts = formParts(span.inner)
+      if (parts === null) {
+        k = span.next - 1
+        continue
+      }
+      const coef = toks.slice(from, k).filter((x) => x !== ' ')
+      while (coef.length > 0 && (SPACES.has(coef[coef.length - 1]) || coef[coef.length - 1] === '\\cdot')) coef.pop()
+      if (coef.length === 0 && !negative) return null
+      // 後ろに続くのは、項の終わりだけ
+      let after = span.next
+      while (SPACES.has(toks[after] ?? '') || toks[after] === ' ') after++
+      if (after < toks.length && !['+', '-', '=', ',', ')', '}', ']', '\\right'].includes(toks[after]) && !RELATIONS.has(toks[after])) return null
+      const lead: Token[] = coef.length > 0 ? ['\\left', '(', ...coef, '\\right', ')'] : []
+      const flip = (s: '+' | '-') => (negative ? (s === '+' ? '-' : '+') : s)
+      const spread = spreadForm(
+        parts.map((p) => ({ ...p, sign: flip(p.sign) as '+' | '-' })),
+        (c) => (c.length > 0 ? [...lead, '\\left', '(', ...c, '\\right', ')'] : lead.length > 0 ? lead : ['1']),
+      )
+      return [...toks.slice(0, i), ...spread, ...toks.slice(span.next)]
+    }
+    if (depth === 0 && (t === '+' || t === '-' || t === '=' || t === ',' || t === '&' || RELATIONS.has(t) || INTEGRALS.has(t) || differentialAt(toks, k))) return null
+    if (t === '{' || t === '[') depth++
+    else if (t === '}' || t === ']' || t === ')') {
+      if (depth === 0) return null
+      depth--
+    } else if (t === '\\left') {
+      const span = bracketSpan(toks, k, ['(', '[', '|', '\\lvert'])
+      if (span === null) return null
+      k = span.next - 1
+    }
+  }
+  return null
+}
+
+/**
  * 積分の中身が、括弧で囲んだ微分形式（(−y dx + x dy)・\left( … \right)）なら、括弧を外した字句の並び。
  * 括弧の外に d が無く、中身が「P dx ± Q dy …」で終わるときだけ（(x + 1) dx は外さない。#130・#207）
  */
 export function unwrapFormTokens(toks: Token[], i: number, multi: number): Token[] {
+  toks = scaledForm(toks, i) ?? toks
   const plain = toks[i] === '('
   if (!plain && (toks[i] !== '\\left' || toks[i + 1] !== '(')) return toks
   // 対応する閉じ括弧

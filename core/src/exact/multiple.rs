@@ -970,6 +970,19 @@ pub fn region(c: &mut Converter, args: &[Expr]) -> Result<Term, Stop> {
     if args.len() < 2 {
         return Err(nf("範囲の積分の形が違います"));
     }
+    // 名前を付けた曲線・曲面 (x, y) ∈ C は、その定義の点と条件で（今の道の `region_integral` と同じ。文書 36 の RG2）
+    let is_mark = |a: &&Expr| matches!(a, Expr::Op { op, .. } if op.starts_with("mode:"));
+    let own: Vec<Expr> = args[1..args.len() - 1].iter().filter(|a| !is_mark(a)).cloned().collect();
+    let plain = |e: &Expr| match e {
+        Expr::Var(_) => true,
+        Expr::Tuple(v) => v.iter().all(|i| matches!(i, Expr::Var(_))),
+        _ => false,
+    };
+    if let Ok(Some((point, conds))) = crate::expand::named_region(point, &own, &plain) {
+        let marks = args[1..args.len() - 1].iter().filter(is_mark).cloned();
+        let opened: Vec<Expr> = std::iter::once(point).chain(conds).chain(marks).chain([body.clone()]).collect();
+        return region(c, &opened);
+    }
     let mut vec_mode = false;
     let mut rev = false;
     let mut diffs: Vec<String> = Vec::new();
