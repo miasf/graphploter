@@ -25,6 +25,9 @@ const KIND: &str = "0・1 の状態の動き";
 /// 形で見つける行
 pub fn shape(row: &Row) -> Result<Shaped, String> {
     let text = row.source;
+    if text.starts_with("{mapping}") {
+        return Ok(unnamed(row).unwrap_or(Shaped::No));
+    }
     let mut logical = read::logical(text);
     // y_(n+1)=x_(n) は、論理の演算のある相方の行 x_(n+1)=x_(n)⊕y_(n) があれば、この図
     if !text.contains('=') || !logical && !text.contains("mod") && !text.contains("+1)") {
@@ -124,7 +127,7 @@ pub fn transitions(row: &Row) -> Result<Shaped, String> {
     named(row, &system.rule, system.start)
 }
 
-/// 名前の無い写像 `(x,y)↦(x⊕y,x)` の行（`image_pane::row` の頭から）。0・1 の写像でなければ None
+/// 名前の無い写像 `(x,y)↦(x⊕y,x)` の行。0・1 の写像でなければ None（`image_pane::row` が先に聞き、None の行だけを受け持つ）
 pub fn unnamed(row: &Row) -> Option<Shaped> {
     let shaped = quiet(row, &read::unnamed(row)?);
     (!matches!(shaped, Shaped::No)).then_some(shaped)

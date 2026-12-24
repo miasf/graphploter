@@ -41,6 +41,16 @@ fn alone(row: &str) -> Scene {
     Sheet::new(&[row]).scene(0)
 }
 
+/// どの書き方でも、⚙ はこの機能のもの（更新の順番など）
+#[test]
+fn settings_belong_to_this_picture() {
+    for row in ["{mapping}((x,y),(x⊕y,x))", "G(x,y)=(x⊕y,x)", "{transitions} ((x,y)↦(x⊕y,x))", "x_(n+1)=x_(n)⊕y_(n),y_(n+1)=x_(n)", "Q'=T⊕Q"] {
+        assert_eq!(alone(row).feature, "transitions", "{row}");
+    }
+    let kind = Sheet::new(&["{mapping}((x,y),(x∧y+x,y))"]).kind(0);
+    assert!(kind.starts_with("写像"), "{kind}");
+}
+
 fn command(rows: &[&str]) -> Scene {
     Sheet::new(rows).scene(rows.len() - 1)
 }
@@ -262,6 +272,9 @@ fn driven_by_a_known_input() {
     let s = Sheet::new(&["T=[1,1,0,1]", "Q_(n+1)=T_(n+1)⊕Q_(n)", "Q_0=0", "{transitions} (Q)"]).set("steps", 4).scene(3);
     says(&s, "での動き: 0, 1, 0, 0, 1");
     assert!(!s.notes.iter().any(|n| n.contains("ごとに同じ")), "4 歩では言わない");
+    // 値を 1 つずつ書いた形（画面ではスライダーの行）。決めた所まで動く
+    let each = Sheet::new(&["Q_(n+1)=T_(n+1)⊕Q_(n)", "{transitions} (Q)"]).param("Q0", 0.0).param("T1", 1.0).param("T2", 1.0).param("T3", 0.0).param("T4", 1.0);
+    says(&each.scene(1), "決めてある入力 1, 1, 0, 1 での動き: 0, 1, 0, 0, 1");
     // 0・1 でない入力
     let e = Sheet::new(&["L=[1,2]", "x_(t+1)=x_(t)⊕L_(mod (t,2)+1)", "x_0=0", "{transitions} (x)"]).error(3);
     assert!(e.contains("番号 1 の値は 2"), "{e}");

@@ -56,6 +56,8 @@ pub struct Input {
     pub name: String,
     /// `u_(mod(t,3)+1)` のような、番号の入った項の文（番号の文字は [`INDEX`] に替えてある）。空なら、決めていない文字
     term: String,
+    /// 番号が `n`・`n+1` そのものなら、そのずれ
+    plain: Option<i64>,
 }
 
 /// 書けない名前（利用者の文字と混ざらない）
@@ -196,7 +198,7 @@ pub fn function(row: &Row, name: &str) -> Result<Rule, String> {
     if count > arity {
         return Err(format!("{shown} の値は {count} 成分ですが、引数は {arity} 個です。状態の動きには、値の成分と同じ数の引数（とその後ろに、入力の引数）が要ります"));
     }
-    let inputs = args[count..].iter().map(|a| Input { name: a.clone(), term: String::new() }).collect();
+    let inputs = args[count..].iter().map(|a| Input { name: a.clone(), term: String::new(), plain: None }).collect();
     Ok(Rule { states: args[..count].to_vec(), inputs, bodies: vec![call], called: shown, index: None })
 }
 
@@ -431,9 +433,9 @@ fn pieces(row: &Row, right: &str, index: Option<&str>, states: &[String], inputs
     let scan = Scan::new(right).ok_or("漸化式の右辺が読めません")?;
     let defs = crate::expand::current_defs();
     let mut out = Vec::new();
-    let mut add = |name: String, term: String| {
+    let mut add = |name: String, term: String, plain: Option<i64>| {
         inputs.iter().position(|i| i.name == name && i.term == term).unwrap_or_else(|| {
-            inputs.push(Input { name, term });
+            inputs.push(Input { name, term, plain });
             inputs.len() - 1
         })
     };
@@ -456,7 +458,7 @@ fn pieces(row: &Row, right: &str, index: Option<&str>, states: &[String], inputs
                 }
                 (None, _) => {
                     let term = renamed(&scan, k, range.1 + 1, &|j| (scan.var(j) == index && index.is_some()).then(|| (INDEX.to_string(), j + 1)));
-                    out.push(Piece::Input(add(v.to_string(), term)));
+                    out.push(Piece::Input(add(v.to_string(), term, at.map(|a| i64::from(a.1)))));
                 }
             }
             k = range.1 + 1;
@@ -467,7 +469,7 @@ fn pieces(row: &Row, right: &str, index: Option<&str>, states: &[String], inputs
             Some(_) => return Err(format!("{0} には番号を付けてください（{0}_{1}）", screen_name(v), index.unwrap_or("n"))),
             None if Some(v) == index => return Err(format!("番号 {v} を式の中で直接使うと、状態だけでは次が決まりません。u_{v} = … の行にして、入力 u_{v} として使ってください")),
             None if row.params.contains_key(v) || defs.get(v).is_some() || scan.tok(k + 1) == Some(&Tok::LParen) => out.push(Piece::Text(scan.text(k, k + 1))),
-            None => out.push(Piece::Input(add(v.to_string(), String::new()))),
+            None => out.push(Piece::Input(add(v.to_string(), String::new(), None))),
         }
         k += 1;
     }
@@ -602,7 +604,14 @@ impl Rule {
             let mut code = 0;
             for i in &self.inputs {
                 let text = i.term.replace(INDEX, &format!("({})", first + t));
-                let Ok(v) = row.number(&text, "入力") else { return if t == 0 { Ok(None) } else { Ok(Some(out)) } };
+                // 値を 1 つずつ書いた T_0=1・T_1=1 は、番号つきの名前のスライダー
+                let each = i.plain.and_then(|k| {
+                    let name = format!("{}{}", i.name, first + t + k);
+                    let v = row.params.get(&name).filter(|v| v.im == 0.0)?.re;
+                    crate::expand::note_params(&[name]);
+                    Some(v)
+                });
+                let Ok(v) = each.map_or_else(|| row.number(&text, "入力"), Ok) else { return if t == 0 { Ok(None) } else { Ok(Some(out)) } };
                 if v != 0.0 && v != 1.0 {
                     return Err(format!("入力 {} の番号 {} の値は {} です。0 か 1 にしてください", screen_name(&i.name), first + t, crate::equation::format_number(v)));
                 }

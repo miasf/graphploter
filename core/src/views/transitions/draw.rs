@@ -308,7 +308,9 @@ fn branching(row: &Row, m: &Model, tables: &[Vec<u32>], order: Order, out: &mut 
         let codes: Vec<u32> = path.iter().map(|&s| s as u32).collect();
         let head: Vec<String> = path.iter().take(20).map(|&s| bits(n, s)).collect();
         let tail = if path.len() > 20 { ", …" } else { "" };
-        out.note(format!("決めてある入力 {} での動き: {}{tail}", listed(&feed.iter().take(12).map(|&u| bits(k, u)).collect::<Vec<_>>(), "個…"), head.join(", ")));
+        let given: Vec<String> = feed.iter().take(12).map(|&u| bits(k, u)).collect();
+        let more = if feed.len() > 12 { ", …" } else { "" };
+        out.note(format!("決めてある入力 {}{more} での動き: {}{tail}", given.join(", "), head.join(", ")));
         if let Some(p) = repeats(&codes) {
             out.note(format!("調べた {} 歩では、{p} 歩ごとに同じ（3 回以上くり返した）", feed.len()));
         }
