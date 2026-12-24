@@ -8874,7 +8874,7 @@ export function latexToText(latex: string): string {
   }
   if (textCache.size >= 2000) textCache.clear()
   try {
-    const text = statementDefinition(latex, convertRow) ?? initialValueList(convertRow(innerRule(plainEquals(latex))))
+    const text = statementDefinition(latex, convertRow) ?? initialValueList(convertRow(textbookQuantity(plainEquals(latex))))
     textCache.set(latex, text)
     return text
   } catch (e) {
@@ -8902,15 +8902,18 @@ function plainEquals(latex: string): string {
 }
 
 /**
- * 関数の内積の決まりの行 `\langle f,g\rangle=\int_a^b fg`・`…=\int_a^b f\overline{g}\,dx`（文書 36 の RG4）: 変数を省いた f・g を f(x)・g(x) に、
+ * 文書 36 の RG4 の、行の全体の形で決まる書き方。2 つの文字の上限と、関数の内積の決まりの行 `\langle f,g\rangle=\int_a^b fg`・`…=\int_a^b f\overline{g}\,dx`（文書 36 の RG4）: 変数を省いた f・g を f(x)・g(x) に、
  * 省いた dx を足す。関数に引数が書いてある行・ほかの文字で積分する行は、そのまま
  */
-function innerRule(latex: string): string {
+function textbookQuantity(latex: string): string {
+  // 2 つの文字を動かす上限・下限 \sup_{p,q\in A}\lVert p-q\rVert（直径・集合どうしの距離の定義）は、集合の上限 \sup\{…\mid p,q\in A\} と同じ
+  const pair = /^\s*\\(sup|inf)\s*_\s*\{([^{}]*,[^{}]*\\in(?![A-Za-z])[^{}]*)\}\s*((?:\\left)?(?:\\[lL]?[vV]ert|\\\||\|)[^=<>]*(?:\\[rL]?[vV]ert|\\\||\|))\s*$/s.exec(latex)
+  if (pair) return `\\${pair[1]}\\left\\{${pair[3]}\\mid ${pair[2]}\\right\\}`
   const m = /^(\s*(?:\\left)?\\langle\s*([a-zA-Z])\s*,\s*([a-zA-Z])\s*(?:\\right)?\\rangle\s*(?::\s*)?=\s*\\int(?![A-Za-z])\s*(?:[_^]\s*(?:\{[^{}]*\}|\\[A-Za-z]+|[^\s\\{}])\s*){0,2})(.*)$/s.exec(latex)
   if (!m || m[2] === m[3]) return latex
   const end = /(?:\\[,;:! ]\s*)*\s*d\s*x\s*$/.exec(m[4])
   const body = end ? m[4].slice(0, end.index) : m[4]
-  const bare = new RegExp(`(?<![A-Za-z\\\\])(?:${m[2]}|${m[3]})(?![A-Za-z(]|\\s*(?:\\\\left)?\\()`, 'g')
+  const bare = new RegExp(String.raw`(?<![A-Za-z\\])(?:${m[2]}|${m[3]})(?![A-Za-z])(?!\s*(?:\\left\s*)?\()`, 'g')
   // 1 文字ずつの並び fg を分けて見る
   const letters = body.replace(/\\[A-Za-z]+/g, (c) => `${c} `).replace(new RegExp(`(?<![A-Za-z\\\\])([${m[2]}${m[3]}])(?=[${m[2]}${m[3]}](?![A-Za-z]))`, 'g'), '$1 ')
   if (!end && /(?<![A-Za-z\\])d\s*(?:[a-z]|\\[a-z]+)/.test(letters) || !bare.test(letters)) return latex
@@ -8980,7 +8983,7 @@ export function latexToSetText(latex: string): string {
   if (setTextCache.size > 2000) setTextCache.clear()
   bracesAreSets = true
   try {
-    const text = markPowers(statementDefinition(latex, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(innerRule(plainEquals(latex))))))))
+    const text = markPowers(statementDefinition(latex, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(plainEquals(latex))))))))
     setTextCache.set(latex, text)
     return text
   } catch (e) {

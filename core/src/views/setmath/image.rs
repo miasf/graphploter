@@ -99,6 +99,8 @@ fn opened(c: &[char], names: &Names, among: bool) -> String {
         out.extend(&c[from..call.from]);
         from = call.end + 1;
         match &call.known {
+            // 直す所が無ければ、空白もそのまま（違う文になると、像があったことになる）
+            _ if (!sure || c[call.open] == '[') && inner == text(call.arg) => out.extend(&c[call.from..=call.end]),
             _ if !sure || c[call.open] == '[' => {
                 out.extend(&c[call.from..=call.open]);
                 out.push_str(&inner);
@@ -117,8 +119,17 @@ fn opened(c: &[char], names: &Names, among: bool) -> String {
 
 /// 全部の行で呼ばれるので、字の並びだけで早く返す: 集合を入れた呼び出しがあるかもしれないか
 pub(super) fn maybe(source: &str) -> bool {
+    possible(source, source.contains(['=', '≠', '⊆', '⊂', '⊇', '⊃', '⊄', '⊈']))
+}
+
+/// 定義の右辺 `C=f(A∩B)` の像があるかもしれないか（ほかに読み方の無いもの。`C=f(A)` は解析器が像と読む）
+pub(super) fn defines(line: &str) -> bool {
+    possible(line, false)
+}
+
+/// `claims` は、集合どうしの関係の行かもしれないか
+fn possible(source: &str, claims: bool) -> bool {
     let chars: Vec<char> = source.chars().collect();
-    let claims = source.contains(['=', '≠', '⊆', '⊂', '⊇', '⊃', '⊄', '⊈']);
     chars.iter().enumerate().filter(|(_, c)| **c == '(').any(|(k, _)| {
         // 名前か、逆像の `^(-1)` のすぐ後ろの括弧（`abs(…)` は大きさ）
         let before: String = chars[..k].iter().rev().skip_while(|c| c.is_whitespace()).take(5).collect();

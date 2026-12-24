@@ -216,7 +216,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
 
 /// 定義の行の中の集合の計算・距離を書き直す（[`crate::expand::Defs::parse`] から）。`C=A+B` は `C=⟪A+B⟫`（集合の定義）になる
 pub(crate) fn definitions(lines: Vec<String>, views: &super::Claims, params: &crate::eval::Params) -> Vec<String> {
-    if !lines.iter().any(|l| mark::maybe(l) || image::maybe(l)) {
+    if !lines.iter().any(|l| mark::maybe(l) || image::defines(l)) {
         return lines;
     }
     let heads: Vec<(String, usize)> = lines.iter().filter_map(|l| crate::parser::definition_head(l)).map(|(n, a)| (n, a.len())).collect();
@@ -270,7 +270,7 @@ pub(crate) fn definitions(lines: Vec<String>, views: &super::Claims, params: &cr
         let new: Vec<String> = lines
             .iter()
             .map(|l| {
-                let imaged = if image::maybe(l) { image::line(l, &names) } else { None };
+                let imaged = if image::defines(l) { image::line(l, &names) } else { None };
                 if imaged.is_none() && !mark::maybe(l) {
                     return l.clone();
                 }

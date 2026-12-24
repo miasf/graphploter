@@ -123,6 +123,14 @@ fn single_rows_keep_their_reading() {
 }
 
 #[test]
+fn rows_without_images_are_untouched() {
+    // 空白のある呼び出しだけで、像があったことにしない（標本点を通る曲線の行）
+    let s = typed().def("f(x)=1/(1+x^2)").def("{Delta} = {partition} ([-3,3],5)").def(" {zeta}_(k)∈[x_(k-1),x_(k)]");
+    let shown = s.read("y= {interp} (( {zeta}_(k),f( {zeta}_(k))))(x)");
+    assert!(shown.is_ok(), "{shown:?}");
+}
+
+#[test]
 fn saved_rows_with_parentheses() {
     // 保存した行の (0,2) は波括弧の並びかもしれないので、開区間とは読まない
     let s = Sets::new().def("f(x)=x^2");
