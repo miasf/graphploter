@@ -13,7 +13,7 @@
 | ステップ | 状態 | 中身 |
 |---|---|---|
 | NS0 初回の点検（公開版 59959eac） | 済み | 下の表 |
-| NS1 実数の集合と複素数の所属 | まだ | $i\in\bigcup_n[-n,n]$ が「真」。$A=\mathbb C$ と置くと $1-i\in A$ が「偽」（P0） |
+| NS1 実数の集合と複素数の所属 | 済み | 下の「記録」 |
 | NS2 終わりの無い ⋃・⋂ の中の集合 | まだ | $\bigcup_{m\ge1}(\mathbb Z\cap[0,m])$・$\bigcup_{q\ge1}\{\frac pq\mid p\in\mathbb Z\}$ を名前にして、∈・⊆・∀・∃ で使う |
 | NS3 数の集合の形を計算して比べる | まだ | 等間隔の点・分数の格子・区間の 3 つの形。$\{3k+1\mid k\in\mathbb Z\}\cup\{3k\mid k\in\mathbb Z\}\cup\{3k-1\mid k\in\mathbb Z\}=\mathbb Z$ |
 | NS4 複素数の集合の所属と量化 | まだ | $\forall z\in A\ (\overline z\in A)$・$\exists z\in A\ (z^2=-1)$。$A$ が $\mathbb C$・$\{a+bi\mid\dots\}$・極形式の像・円板の和 |
@@ -48,6 +48,15 @@
 - 点の同値類の等しさ $[(1,3)]=[(2,4)]$ は、角括弧を床関数と読んで失敗する
 
 ## 2. 記録
+
+#### NS1 実数の集合と複素数の所属（2026-12-24）
+
+`core/src/belongs.rs`・`core/src/views/complex_sets.rs`。テストは `core/tests/real_and_complex_sets.rs`。
+
+- 区間と、$\mathbb C$ を書かない $\{x\mid\dots\}$ は実数の集合。点の値が実数でなければ「入らない」と答える（端が $\pm\infty$ の区間や終わりの無い $\bigcup$ は、条件だけを見ると、どんな数でも満たしたことになっていた）
+- $A=\mathbb C$ と名前を付けた（$B=A$ のようにもう 1 段通した）集合は、実軸でなく平面の全体として読む
+- 集合に付けた名前を写した $B=A$（$C=B$ と続くものも）は、$A$ と同じ集合。$B$ を別の行が決めていれば、等しさの主張
+- 左辺が記号の $\mathbb C=A$・$\mathbb R=A$ は「定義」と読まれるので、NS3 で等しさの文にする
 
 #### NS5 フォン・ノイマンの自然数（2026-12-24）
 

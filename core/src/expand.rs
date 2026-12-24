@@ -677,6 +677,14 @@ impl Defs {
                 if !simple || map.contains_key(name.as_str()) || !definable(name) || params.contains_key(name) || names.iter().any(|n| n == name) {
                     continue;
                 }
+                // 集合に付けた名前を写した `B=(A)`（`B=A` の行は `set_power.rs` がこの形に直す。文書 34 の NS1）
+                if let Some(of) = rhs.trim().strip_prefix('(').and_then(|r| r.strip_suffix(')')).map(set_def_name).filter(|n| n != name && set_name_form(n)) {
+                    if matches!(map.get(&of), Some(Def::Set(_))) || crate::views::measure::claimed_set(&views, &of, params).is_some() {
+                        map.insert(name.to_string(), Def::Set(crate::parser::SetE::Named(of)));
+                        set_lines.insert(name.to_string(), line.to_string());
+                    }
+                    continue;
+                }
                 if rhs.chars().any(|c| crate::parser::LOGIC_CHARS.contains(c)) || !["@cl", "@interior", "@ext", "@rel", "conj", "°"].iter().any(|k| rhs.contains(k)) {
                     continue;
                 }

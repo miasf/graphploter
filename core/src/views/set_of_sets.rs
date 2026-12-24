@@ -157,6 +157,8 @@ thread_local! {
     static STAGE: RefCell<Option<String>> = const { RefCell::new(None) };
     /// 定義を集めている間の、式の一覧の行
     static ROWS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// 右辺を見ている途中の、自作の定義の名前（自分を使う定義 `F(n)=F(n-1)∪⦃n⦄`・`F_(a)=F_(a)∪…` で、たどり続けない。[`call`]）
+    static CALLS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     /// 途中で時間を区切った結果があるか
     static PARTIAL: Cell<bool> = const { Cell::new(false) };
 }
@@ -188,18 +190,25 @@ fn call(text: &str) -> Option<(Vec<String>, Vec<String>, String)> {
     let t = bare(text);
     let open = t.find('(').filter(|_| matching(&t[t.find('(').unwrap_or(0)..]) == Some(t.len() - 1 - t.find('(').unwrap_or(0)))?;
     let name = name_of(&t[..open])?;
+    // 添字 F_(a) は、関数の呼び出しではない。見ている途中の名前は、集合の集合とは言えない
+    if t[..open].ends_with('_') || CALLS.with(|c| c.borrow().contains(&name)) {
+        return None;
+    }
     let args: Vec<String> = split(&t[open + 1..t.len() - 1], |c| c == ',').into_iter().map(String::from).collect();
     let defs = crate::expand::current_defs();
     let rows: Vec<String> = ROWS.with(|r| r.borrow().clone());
     let rows: Vec<&str> = if rows.is_empty() { defs.views.lines() } else { rows.iter().map(String::as_str).collect() };
-    rows.iter().find_map(|l| {
+    CALLS.with(|c| c.borrow_mut().push(name.clone()));
+    let found = rows.iter().find_map(|l| {
         let (head, body) = l.split_once('=')?;
         let head = head.trim();
         let k = head.find('(')?;
         (name_of(&head[..k])? == name && matching(&head[k..]) == Some(head.len() - 1 - k)).then_some(())?;
         let params: Vec<String> = split(&head[k + 1..head.len() - 1], |c| c == ',').into_iter().map(name_of).collect::<Option<_>>()?;
         (params.len() == args.len() && with_letters(&params, || is_family(body))).then(|| (params, args.clone(), body.trim().to_string()))
-    })
+    });
+    CALLS.with(|c| c.borrow_mut().pop());
+    found
 }
 
 /// 集合の集まりの和・共通部分 `@cupof F`・`@capof(F)`

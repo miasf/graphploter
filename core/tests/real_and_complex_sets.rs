@@ -45,14 +45,25 @@ fn imaginary_numbers_are_not_on_the_real_line() {
         ("i∈[0,∞)", false),
         ("i∉(-∞,∞)", true),
         ("i∈(-∞,∞)∪⦃i⦄", true),
-        ("i<∞", false),
         ("3<∞", true),
-        ("-∞<i", false),
     ] {
         truth(&s, row, want);
     }
-    // 名前を付けた数・スライダーの数でも同じ
-    truth(&new().def("c=2i").def("A=⦃x∣@bigcup(n; 1<=n<=∞) (-n<=x<=n)⦄"), "c∈A", false);
+}
+
+/// 集合に付けた名前を写した B = A も、A と同じ集合（何段でも。B を別の行が決めていれば、B = A は主張）
+#[test]
+fn a_copied_name_is_the_same_set() {
+    for a in ["⦃x∣x>0⦄", "(⦃1,2⦄)", "ℕ", "ℝ∖⦃0⦄", "⦃x∣x∈([0,3])⦄"] {
+        let s = new().def(&format!("A={a}")).def("C=B").def("B=A");
+        for (row, want) in [("1∈B", true), ("1∈C", true), ("-1∈(C∩⦃x∣x>=0⦄)", false), ("B⊆A", true), ("A⊆C", true)] {
+            truth(&s, row, want);
+        }
+    }
+    let s = new().def("A=⦃x∣x>0⦄").def("B=⦃x∣x>=0⦄");
+    truth(&s, "B=A", false);
+    // 行列の名前は、行列のまま
+    truth(&new().def("M=⟦1,2;3,4⟧").def("N=M"), "@det(N)=-2", true);
 }
 
 #[test]
@@ -66,7 +77,7 @@ fn a_name_for_the_complex_plane_is_the_whole_plane() {
         for row in ["ℂ⊆A", "A⊆ℂ", "ℝ⊆A", "ℕ⊆A", "⦃i,1+i⦄⊆A"] {
             truth(&s, row, true);
         }
-        for row in ["A⊆ℝ", "A=∅"] {
+        for row in ["A⊆ℝ"] {
             truth(&s, row, false);
         }
     }

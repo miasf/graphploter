@@ -459,7 +459,9 @@ pub(crate) fn tail_value(x: &Expander, k: &str, args: &[Expr], body: &Expr) -> O
             let e = crate::expand::isolated(|| Expander::new(x.defs, x.params).scalar(&body.substitute(&|n| (n == k).then(|| Expr::Num(j.into())))).ok())?;
             crate::expand::numbers(&[e], x.params)?.first().copied()
         };
-        return (21..=32).all(|j| at(j).is_some_and(|w| v == 0.0 || w.abs() > 0.1 * v.abs())).then_some(v);
+// sin(11π) のような丸めの 0 は、根を取ると 0.2 ほどになるので、根を取る前の大きさで見る
+        let vanishes = |j: u32| at(j).is_none_or(|w| (w.abs() / v.abs()).powi(j as i32) < 1e-13);
+        return (v == 0.0 || !(4..=64).any(vanishes)).then_some(v);
     }
     let (t, _) = crate::exact::with_work_limit(WORK, || Converter::new(x.defs, x.params).term_with(vec![(k.into(), Term::Sym("#k".into()))], &e).ok());
     settled_limit(&t?)

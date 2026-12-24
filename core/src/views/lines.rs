@@ -178,7 +178,9 @@ pub(super) fn read_row(row: &Row, marked: bool) -> Result<Shaped, String> {
     let head = head(text, body);
     let body = &*if marked { complemented(body) } else { body.into() };
     let written = if braces { lists(body) } else { Vec::new() };
-    if let Ok(set) = crate::parser::parse_set(body, &crate::expand::names()) {
+    // 保存した行の `A^(2)` は、今までどおり要素ごとの 2 乗（直積と読むのは、新しい行の `A^( 2)`。[`crate::set_power`]）
+    let power = |set: &SetE| matches!(set, SetE::Product(_)) && !body.contains(['×', '⦃', '[', '∈']) && body.contains("^(");
+    if let Some(set) = crate::parser::parse_set(body, &crate::expand::names()).ok().filter(|s| !power(s)) {
         // 値が (a, b) の関数の呼び出し c(1) は、区間でなく点（書いた括弧 (a, b) ではないため。⚙ で「区間」を選べば区間）
         let point = matches!(set, SetE::Interval { lo_open: true, hi_open: true, .. }) && called(body);
         if point && row.settings.text("read") != Some("interval") {
@@ -284,10 +286,6 @@ fn set_row(row: &Row, name: Option<String>, head: &str, body: &str, set: &SetE) 
         if [lo, hi].iter().all(|e| row.expanded(e).is_ok_and(|parts| parts.len() > 1)) {
             return Ok(Shaped::No);
         }
-    }
-    // 保存した行の `A^(2)` は、今までどおり要素ごとの 2 乗（直積と読むのは、新しい行の `A^( 2)`。[`crate::set_power`]）
-    if matches!(set, SetE::Product(_)) && !body.contains(['×', '⦃', '[', '∈']) && body.contains("^(") {
-        return Ok(Shaped::No);
     }
     // 書いたままの {(x, y) | (x, y) ∈ …} は、今までの道
     let builder = matches!(set, SetE::Builder { .. });

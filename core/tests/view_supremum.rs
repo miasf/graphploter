@@ -174,19 +174,19 @@ fn ends_from_limits_and_closures() {
         ("@supof(⦃n^3∣n∈ℤ⦄)", "sup S は無い（上に有界でない）"),
         ("@infof(⦃n^2∣n∈ℤ⦄)", "inf S = 0"),
         ("@supof(⦃(1+1/n)^n∣n∈ℕ⦄)", "sup S ≈ 2.718282"),
-        ("@supof(⦃ln(n)/n∣n∈ℕ⦄)", "sup S = 0.366204"),
+        ("@supof(⦃ln(n)/n∣n∈ℕ⦄)", "sup S ≈ 0.366204"),
         ("@supof(⦃(-1)^n/n∣n∈ℕ⦄)", "sup S = 0.5"),
         ("@supof(ℤ)", "sup S は無い（上に有界でない）"),
         ("@infof(ℕ)", "inf S = 1 · min S = 1"),
         ("@supof(ℚ)", "sup S は無い（上に有界でない）"),
-        ("@supof(⦃x∣(x∈ℚ)∧(x^(2)<2)⦄)", "sup S = 1.414214 · max S は無い"),
-        ("@infof(⦃x∣(x∈ℚ)∧(x^(2)<2)⦄)", "inf S = −1.414214 · min S は無い"),
+        ("@supof(⦃x∣(x∈ℚ)∧(x^(2)<2)⦄)", "sup S = √2 ≈ 1.414214 · max S は無い"),
+        ("@infof(⦃x∣(x∈ℚ)∧(x^(2)<2)⦄)", "inf S = −√2 ≈ −1.414214 · min S は無い"),
         ("@supof(ℚ∩[0,1])", "sup S = 1 · max S = 1"),
         ("@supof([0,1]∖ℚ)", "sup S = 1 · max S は無い"),
         ("@supof([0,1))", "sup S = 1 · max S は無い"),
         // 前は「max S = 1」。sin(1/x) < 1/x なので、1 は取られない
         ("@supof(⦃x*sin(1/x)∣x>0⦄)", "sup S = 1 · max S は無い"),
-        ("@supof(⦃u∣(u∈ℚ)∧(e^u<5)⦄)", "sup S = 1.609438 · max S は無い"),
+        ("@supof(⦃u∣(u∈ℚ)∧(e^u<5)⦄)", "sup S = ln 5 ≈ 1.609438 · max S は無い"),
         ("@supof(⦃u∣(u∈ℚ)∧(sqrt(u)<=3)⦄)", "sup S = 9 · max S = 9"),
     ] {
         let kind = Sheet::new(&[row]).kind(0);

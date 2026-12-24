@@ -633,8 +633,8 @@ fn subset(x: &SetE, y: &SetE, params: &Params) -> Result<Check, String> {
     let one_dim = |s: &SetE| matches!(crate::logic::arity(s, &lookup), Ok(0 | 1));
     if one_dim(x) && one_dim(y) {
         if let Some(o) = line::subset(x, y, params) {
-            // 端を数値で比べただけの「含まれる」は、端の式で確かめ直す（√3 と 1.7320508075688）
-            if matches!(o, Outcome::Holds { reach: Reach::Numeric, .. }) && past_an_end(x, y, params) {
+            // 端を数値で比べただけの「含まれる」と、近すぎて決まらなかった端は、端の式で確かめ直す（√3 と 1.7320508075688）
+            if matches!(o, Outcome::Holds { reach: Reach::Numeric, .. } | Outcome::Unsure(_)) && past_an_end(x, y, params) {
                 return Ok(Check { how: How::Numeric, ..Check::exact(false, None) });
             }
             return Ok(Check::line(o));

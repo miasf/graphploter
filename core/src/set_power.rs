@@ -58,8 +58,45 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<String> {
     rewritten(source, &|n| !params.contains_key(n) && crate::expand::is_set_name(n))
 }
 
+/// 集合に付けた名前を写す行 `B=A` を、集合の定義と分かる `B=(A)` に（A は集合と決まっている名前。文書 34 の NS1）。
+/// 波括弧の並び・区間をそのまま保存した行の名前は、数の並びとしても使うので、今までどおり
+fn renamed(lines: &[&str], params: &Params) -> Option<Vec<String>> {
+    let sides = |l: &str| l.split_once('=').map(|(a, b)| (crate::expand::set_def_name(a), b.trim().to_string()));
+    let plain = |t: &str| !t.is_empty() && t.starts_with(|c: char| c.is_alphabetic() || c == '{') && t.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '{' | '}'));
+    let heads: Vec<(String, String)> = lines.iter().filter_map(|l| sides(l)).filter(|(n, _)| crate::expand::definable(n) && !params.contains_key(n)).collect();
+    // 名前だけの右辺を持つ行（ほかの行が左辺の名前を決めていれば、B=A は等しさの主張）
+    let copies: Vec<&(String, String)> = heads.iter().filter(|(n, r)| plain(r) && *n != crate::expand::set_def_name(r) && heads.iter().filter(|h| h.0 == *n).count() == 1).collect();
+    if copies.is_empty() {
+        return None;
+    }
+    let set = |l: &&str| crate::expand::brace_list_line(l).is_none() && sides(l).is_some_and(|(_, r)| crate::parser::parse_set(&r, &[]).is_ok_and(|s| !matches!(s, SetE::Named(_) | SetE::Interval { .. })));
+    let mut sets: Vec<String> = lines.iter().filter(|l| set(l)).filter_map(|l| sides(l)).map(|s| s.0).filter(|n| heads.iter().any(|h| h.0 == *n)).collect();
+    let mut found: Vec<&str> = Vec::new();
+    // C=B、B=A と続くもの
+    while let Some((n, _)) = copies.iter().find(|(n, r)| !found.contains(&n.as_str()) && sets.contains(&crate::expand::set_def_name(r))) {
+        found.push(n);
+        sets.push(n.clone());
+    }
+    if found.is_empty() {
+        return None;
+    }
+    let one = |l: &&str| match l.split_once('=') {
+        Some((a, b)) if found.contains(&crate::expand::set_def_name(a).as_str()) => format!("{a}=({})", b.trim()),
+        _ => l.to_string(),
+    };
+    Some(lines.iter().map(one).collect())
+}
+
 /// 定義の行（どの行も変わらなければ None）。`B=A^2`・`C=B^2` のように続くので、増えなくなるまで
 pub(crate) fn definitions(lines: &[&str], params: &Params) -> Option<Vec<String>> {
+    if let Some(v) = renamed(lines, params) {
+        let lines: Vec<&str> = v.iter().map(String::as_str).collect();
+        return powers(&lines, params).or(Some(v));
+    }
+    powers(lines, params)
+}
+
+fn powers(lines: &[&str], params: &Params) -> Option<Vec<String>> {
     if !lines.iter().any(|l| l.contains("^(")) {
         return None;
     }
