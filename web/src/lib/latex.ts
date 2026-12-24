@@ -1793,6 +1793,8 @@ class Converter {
 
   /** ∀・∃ の頭 `P\subseteq W`・`P\subseteq\{0,1\}` を `P\in\mathcal{P}(W)` に書き直す（範囲が大文字の名前か波括弧のときだけ） */
   private subsetRange(): boolean {
+    // 文の代わりの字 \text{chain} が入った文は、どうせ調べられない
+    if (this.toks.includes('\\text')) return false
     let k = this.i
     while (/^[A-Z,]$/.test(this.toks[k] ?? '') || SPACES.has(this.toks[k])) k++
     if (k === this.i || (this.toks[k] !== '\\subseteq' && this.toks[k] !== '\\subset')) return false
@@ -1814,6 +1816,8 @@ class Converter {
       end++
     }
     this.toks = [...this.toks.slice(0, k), '\\in', '\\mathcal', '{', 'P', '}', '(', ...this.toks.slice(from, end), ')', ...this.toks.slice(end)]
+    // 並べた波括弧を、組 (0,1) にしない（convertRow が元に戻す）
+    setsOfSets = true
     return true
   }
 

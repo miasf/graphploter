@@ -97,7 +97,8 @@ const NAMES: Record<string, string> = {
   '\\prime': 'プライム', '\\ldots': '点々（下）', '\\cdots': '点々（中央）', '\\vdots': '点々（縦）', '\\ddots': '点々（斜め）',
   '\\complement': '補集合',
   // 文書 21 の RD14 で意味を付けた記号
-  '\\Box': 'ダランベール演算子（□u = (1/c²)∂²u/∂t² − ∇²u）', '\\rightrightarrows': '一様収束（f_n ⇉ f。sup|f_n − f| → 0）',
+  '\\Box': 'ダランベール演算子（□u = (1/c²)∂²u/∂t² − ∇²u）。集合の前では「行き先が全部 P に入る点」□P（関係 R の行が要る）',
+  '\\Diamond': '行き先のどれかが P に入る点の集合 ◇P（関係 R の行が要る）', '\\rightrightarrows': '一様収束（f_n ⇉ f。sup|f_n − f| → 0）',
   '\\veebar': '排他的論理和（XOR）', '\\barwedge': '否定論理積（NAND）', '\\uparrow': '否定論理積（NAND。シェファーの棒）・極限の下で左から近づく（x ↑ 1）',
   '\\downarrow': '否定論理和（NOR。パースの矢印）・極限の下で右から近づく（x ↓ 0）', '\\triangle': '対称差（集合の XOR）',
   // 記号の関係（文書 13 の RL1）。x ∼ y ⇔ … の行で定義してから使う

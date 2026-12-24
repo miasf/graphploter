@@ -64,6 +64,9 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
             text = t;
         }
         if maybe(&text) {
+            if text.contains("@fracpart") && !text.contains("@span") {
+                text = notation::single_sets(&text);
+            }
             for f in [notation::modal, notation::upward, notation::finite_topology] {
                 text = f(&text, &table).unwrap_or(text);
             }
@@ -249,7 +252,9 @@ pub(super) fn shown_states(row: &Row, k: &str, value: &str, counter: Option<&cra
         return;
     }
     let of = |t: &str| (0..a.elems.len()).find(|j| a.text(*j as u32) == t).map(|j| sets[j].clone());
-    let Some(filled) = of(value) else { return };
+    // 値の文が空なら、いちばん上の元
+    let top = a.finite.as_ref().and_then(|f| f.one).map(|k| sets[k as usize].clone());
+    let Some(filled) = (if value.is_empty() { top } else { of(value) }) else { return };
     let frame = fieldnum::kripke::specialization(n, &sets);
     let mut marks = vec![Vec::new(); n];
     if let Some(crate::algebra::Verdict::Counter(v)) = counter {

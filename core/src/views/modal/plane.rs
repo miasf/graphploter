@@ -421,7 +421,7 @@ pub(super) fn answer(row: &Row) -> Option<Result<Shaped, String>> {
 
 /// 円の半径と、真ん中の横の場所
 const RADIUS: f64 = 2.0;
-const APART: f64 = 2.5;
+const APART: f64 = 2.8;
 
 /// 名前つきの直線を並べた円の中に、答えを太く描く
 fn panel(row: &Row, s: &mut Scene, side: f64, title: &str, lines: &[Value], result: &Value) {

@@ -287,6 +287,9 @@ fn models(row: &Row, asked: &Asked) -> Result<Scene, String> {
     }
     if let Some(v) = &r.value {
         super::modal::shown_states(row, &r.name, v, r.verdict.as_ref(), &mut s);
+    } else if let (Some(Verdict::Checked(_)), Some(_)) = (&r.verdict, &r.designated) {
+        // どの元でも成り立つ式: 全部の点を塗る（枝の数のスライダーを動かしても、図が消えない）
+        super::modal::shown_states(row, &r.name, "", None, &mut s);
     }
     if r.vacuous {
         s.note("前提が指定値に入る組が 1 つも無いので、どんな結論も成り立ちます");

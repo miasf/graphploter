@@ -84,10 +84,13 @@ pub(super) fn dots(s: &mut Scene, at: &[P3], names: &[String], filled: &[bool], 
     }
 }
 
-/// 矢印の全部。返すのは、矢印ごとの通り道
-pub(super) fn arrows(row: &Row, s: &mut Scene, at: &[P3], f: &Frame) -> std::collections::BTreeMap<(usize, usize), Vec<P3>> {
+/// 矢印の全部。`lit` の矢印は、● と同じ目立つ色で、下に太い線を敷く
+pub(super) fn arrows(row: &Row, s: &mut Scene, at: &[P3], f: &Frame, lit: &[(usize, usize)]) {
     let edges: Vec<Edge> = f.to.iter().enumerate().flat_map(|(from, to)| to.iter().map(move |t| Edge { from, to: *t, text: String::new() })).collect();
-    lines(row, s, at, &edges, &vec![true; at.len()], &|_| 0)
+    let ways = lines(row, s, at, &edges, &vec![true; at.len()], &|e| u8::from(lit.contains(&(e.from, e.to))));
+    for way in lit.iter().filter_map(|e| ways.get(e)) {
+        s.line(Layer::new(Role::Result, way));
+    }
 }
 
 pub(super) fn figure(row: &Row, f: &Figure) -> Scene {
@@ -98,7 +101,6 @@ pub(super) fn figure(row: &Row, f: &Figure) -> Scene {
         return s;
     }
     let at = places(row, &f.frame);
-    let ways = arrows(row, &mut s, &at, &f.frame);
     let property = match row.settings.text("modalshow") {
         Some("refl") => Some(Property::Reflexive),
         Some("trans") => Some(Property::Transitive),
@@ -106,7 +108,7 @@ pub(super) fn figure(row: &Row, f: &Figure) -> Scene {
         _ => None,
     };
     if let Some(q) = property {
-        broken(f, q, &mut s, &at, &ways);
+        broken(row, f, q, &mut s, &at);
         zoom(row, &mut s, &at, &vec![true; n]);
         return s;
     }
@@ -130,6 +132,7 @@ pub(super) fn figure(row: &Row, f: &Figure) -> Scene {
         }
     };
     let chosen = row.settings.text("modalat").and_then(|v| v.trim().parse::<usize>().ok()).filter(|x| *x < n);
+    let mut lit = Vec::new();
     if let Some(x) = chosen {
         // 理由の矢印: ◇ で入るなら P に入る行き先、□ で入らないなら P に入らない行き先、ほかは全部
         let part = |y: &usize| match (f.all, answer.1[x]) {
@@ -137,15 +140,12 @@ pub(super) fn figure(row: &Row, f: &Figure) -> Scene {
             (true, false) => !p.1[*y],
             _ => true,
         };
-        for y in f.frame.to[x].iter().filter(|y| part(y)) {
-            if let Some(way) = ways.get(&(x, *y)) {
-                s.line(Layer::new(Role::Result, way));
-            }
-        }
+        lit = f.frame.to[x].iter().filter(|y| part(y)).map(|y| (x, *y)).collect();
         s.note(format!("選んだ点: {}", why(x)));
     } else {
         s.note("点を押すと、入る・入らない理由の矢印が出ます");
     }
+    arrows(row, &mut s, &at, &f.frame, &lit);
     let marks: Vec<String> = p.1.iter().map(|b| if *b { p.0.clone() } else { String::new() }).collect();
     dots(&mut s, &at, &f.names, &answer.1, &marks, (0..n).map(why).collect(), true);
     let have: Vec<String> = PROPERTIES.iter().map(|q| format!("{} {}", if f.frame.lacks(*q).is_none() { "○" } else { "×" }, name(*q).0)).collect();
@@ -158,7 +158,7 @@ pub(super) fn figure(row: &Row, f: &Figure) -> Scene {
 pub(super) fn states(row: &Row, s: &mut Scene, names: &[String], frame: &Frame, filled: &[bool], marks: &[String]) {
     let shown = frame.reduced();
     let at = places(row, &shown);
-    arrows(row, s, &at, &shown);
+    arrows(row, s, &at, &shown, &[]);
     let out: Vec<bool> = filled.iter().map(|b| !b).collect();
     s.note(if out.contains(&true) { format!("● は値に入る点、○ は入らない点: {}（ここでは成り立たない）", list(names, &out)) } else { "● は値に入る点（全部の点で成り立つ）".into() });
     s.note("矢印は、前の点の入る元には、いつも先の点も入ること（間の点を通るものは省く）");
@@ -176,7 +176,7 @@ fn name(q: Property) -> (&'static str, &'static str, &'static str, &'static str)
 }
 
 /// 性質と式の対応。壊れるなら、壊す P を図に
-fn broken(f: &Figure, q: Property, s: &mut Scene, at: &[P3], ways: &std::collections::BTreeMap<(usize, usize), Vec<P3>>) {
+fn broken(row: &Row, f: &Figure, q: Property, s: &mut Scene, at: &[P3]) {
     let n = f.names.len();
     let (word, law, left, right) = name(q);
     let r = f.relation;
@@ -199,6 +199,7 @@ fn broken(f: &Figure, q: Property, s: &mut Scene, at: &[P3], ways: &std::collect
                 Some(c) => format!("{law} は、どの P でも成り立つ（{c} 個の P の全部で確かめた）"),
                 None => format!("{law} の P は 2 の {n} 乗個あるので、全部は調べていません（{word}なら、いつも成り立つ式です）"),
             });
+            arrows(row, s, at, &f.frame, &[]);
             dots(s, at, &f.names, &vec![false; n], &vec![String::new(); n], f.names.clone(), false);
         }
         Some(why) => {
@@ -215,12 +216,8 @@ fn broken(f: &Figure, q: Property, s: &mut Scene, at: &[P3], ways: &std::collect
             if let (Some(c), Some(all)) = (&checked, &count) {
                 s.note(format!("{all} 個の P の全部を調べて、壊すのは {} 個（図は、点のいちばん少ないもの）", crate::timing::count_text(c.broken as f64)));
             }
-            s.note(format!("● は P の点。名前の後ろの字は、その点が入る {left}・{right}"));
-            for y in &f.frame.to[x] {
-                if let Some(way) = ways.get(&(x, *y)) {
-                    s.line(Layer::new(Role::Result, way));
-                }
-            }
+            s.note(format!("● は P の点。名前の後ろの字は、その点が入る {left}・{right}（× は、式が壊れる点）"));
+            arrows(row, s, at, &f.frame, &f.frame.to[x].iter().map(|y| (x, *y)).collect::<Vec<_>>());
             let marks: Vec<String> = (0..n)
                 .map(|k| {
                     let mut v = Vec::new();
@@ -231,7 +228,7 @@ fn broken(f: &Figure, q: Property, s: &mut Scene, at: &[P3], ways: &std::collect
                         v.push(right);
                     }
                     if k == x {
-                        v.push("ここで壊れる");
+                        v.push("×");
                     }
                     v.join("・")
                 })

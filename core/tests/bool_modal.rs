@@ -142,6 +142,8 @@ fn diamonds_and_squares() {
     points(&format!("{F} ; ◇_(R)(W∖P)"), &[0.0, 2.0]);
     assert_eq!(scene_points(&format!("{F} ; ◇_(R)P∩P")), [2.0]);
     points(&format!("{F} ; ◇_(R)⦃0,1⦄"), &[0.0, 2.0]);
+    yes(&format!("{F} ; □_(R)∅=@fracpart(3)"));
+    no(&format!("{F} ; ◇_(R)P=@fracpart(3)"), "1 は左");
     // 名前を付けて使う・所属・個数
     assert_eq!(scene_points(&format!("{F} ; Q=□_(R)P ; Q∪P")), [1.0, 2.0, 3.0]);
     yes(&format!("{F} ; 1∈□_(R)P"));
@@ -268,6 +270,8 @@ fn up_closed_sets() {
     let chain = "W=(⦃0,1,2⦄) ; K=({Up}(W,<=),⊆)";
     yes(&format!("{chain} ; K⊨¬p∨¬¬p"));
     no(&format!("{chain} ; K⊨p∨¬p"), "p = {2}");
+    let s = scene(&format!("{chain} ; K⊨¬p∨¬¬p"), &[]);
+    assert_eq!((names(&s), on(&s, Role::Closed)), (vec!["0", "1", "2"], vec![0, 1, 2]));
     // 図: 値に入らない点が ○
     let s = scene(&format!("{V} ; K⊨p∨¬p"), &[]);
     assert_eq!((names(&s), on(&s, Role::Open)), (vec!["0", "1（p）", "2"], vec![0]));
@@ -368,6 +372,10 @@ fn intervals_named_like_points() {
     yes("U=(-1,0) ; @interior(conj(U))=U");
     no("U=((-1,0)∪(0,1)) ; (-1,1)=U", "0 は左");
     yes("U=((-1,0)∪(0,1)) ; (-1,1)=@interior(conj(U))");
+    // 行の中で動く文字 U は、区間の行の U ではない
+    let k = typed(&format!("{OPEN} ; U=(-1,0) ; V=(0,1) ; U⇒_(K)V"));
+    assert!(k.contains("(−∞, −1) ∪ (0, ∞)"), "{k}");
+    yes("V=(0,1) ; T=(⦃∅,⦃1⦄,⦃1,2⦄⦄) ; @relint(T) (⦃1⦄)=@fracpart(1)");
     // 点の読みは、前のまま
     for (row, want) in [("U", "点"), ("conj(U)", "点")] {
         assert_eq!(typed(&format!("{u} ; {row}")), want, "{row}");

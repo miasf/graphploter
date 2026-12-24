@@ -409,12 +409,44 @@ fn by_operation(line: &str, at: (usize, usize), rows: &Rows) -> bool {
     left || after.starts_with(['∧', '∨', '⇒', '<']) && after.split_once("_(").and_then(|(o, r)| (o.chars().count() <= 2).then(|| r.split(')').next())?).is_some_and(|k| open_algebra(k, rows))
 }
 
+/// 名前 `n` を、行の中で動く文字に使っているか（`U↦…`・`⦃U∣…`・`⦃U⊆W∣…`・`@forall(U∈…)`。その U は、区間の行の U ではない）
+fn binds(line: &str, n: &str) -> bool {
+    let w = crate::views::written(n);
+    places(line, n).iter().any(|(a, b)| {
+        let (before, after) = (line[..*a].trim_end(), line[*b..].trim_start());
+        after.starts_with('↦') || before.ends_with('⦃') && after.starts_with(['∣', '⊆', '⊂']) || ["@forall(", "@exists(", "@unique(", "@bigcup(", "@bigcap("].iter().any(|q| before.ends_with(q))
+    }) || line.contains(&format!("({w},")) && line.contains('↦')
+}
+
+/// 1 つだけの波括弧 `@fracpart(2)`（画面では小数部分と同じ字）を、集合の等式の辺・∪ などの相手なら `⦃2⦄` に
+pub(super) fn single_sets(line: &str) -> String {
+    let mut out = line.to_string();
+    let mut from = 0;
+    while let Some(k) = out[from..].find("@fracpart").map(|k| k + from) {
+        let rest = &out[k + "@fracpart".len()..];
+        let Some(end) = matching(rest.trim_start()).filter(|_| rest.trim_start().starts_with('(')) else { break };
+        let lead = rest.len() - rest.trim_start().len();
+        let last = out[..k].trim_end().chars().next_back();
+        let next = rest[lead + end + 1..].trim_start().chars().next();
+        let set = |c: Option<char>| c.is_some_and(|c| "∪∩∖△⊆⊂⊊⊇⊃⊋=≠".contains(c));
+        if set(last) || set(next) {
+            let inner = rest[lead + 1..lead + end].to_string();
+            out = format!("{}⦃{inner}⦄{}", &out[..k], &rest[lead + end + 1..]);
+        }
+        from = k + 1;
+        while !out.is_char_boundary(from) {
+            from += 1;
+        }
+    }
+    out
+}
+
 /// 区間の名前を、集合と決まる所のある行で区間に替える。替えた名前も返す
 pub(super) fn opened(line: &str, intervals: &[(String, String)], rows: &Rows) -> Option<(String, Vec<String>)> {
     let own = line.split_once('=').and_then(|(l, _)| plain_name(l));
     let mut out = line.to_string();
     let mut used = Vec::new();
-    let hits: Vec<&(String, String)> = intervals.iter().filter(|(n, _)| own.as_ref() != Some(n)).filter(|(n, _)| places(line, n).iter().any(|p| as_set(line, *p) || by_operation(line, *p, rows)) || beside_set(line, n, rows)).collect();
+    let hits: Vec<&(String, String)> = intervals.iter().filter(|(n, _)| own.as_ref() != Some(n) && !binds(line, n)).filter(|(n, _)| places(line, n).iter().any(|p| as_set(line, *p) || by_operation(line, *p, rows)) || beside_set(line, n, rows)).collect();
     for (n, v) in hits {
         for (a, b) in places(&out, n).into_iter().rev() {
             // U ∈ A の U は点

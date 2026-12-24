@@ -5242,7 +5242,31 @@ $0$ と $1$ の間の値をとる「かつ」$T(x,y)$ と、そこから決ま�
 
 #### 様相と開集合の代数
 
-準備中（BA10）。
+関係の矢印をたどって決まる集合 $\Diamond P$・$\Box P$、「決まったことは先でも変わらない」という読みの代数、数直線の開集合、平面の直線の束（文書 32 の BA10）。
+短い書き方は、行を読む前に教科書の定義の文に書き直すので、定義をそのまま書いた行と同じ答え・同じ絵になる。
+キーは「f(x)」の頁「集合の極限・多値」のまとまり「様相」、サンプルは欄「論理」の 5 個。
+
+| 書き方 | 答え |
+|---|---|
+| $\Diamond_RP$・$\{x\in W\mid\exists y\in W\,((x,y)\in R\land y\in P)\}$ | 矢印の行き先のどれかが $P$ に入る点の集合。**行き先の無い点は入らない** |
+| $\Box_RP$・$\{x\in W\mid\forall y\in W\,((x,y)\in R\Rightarrow y\in P)\}$ | 矢印の行き先が全部 $P$ に入る点の集合。**行き先の無い点は入る** |
+| $W\setminus\Diamond_R(W\setminus P)=\Box_RP$・$\Box_R\Box_RP$・$1\in\Box_RP$・$\#\Box_RP$ | ふつうの集合として、$\cup$・$\in$・個数・名前を付ける行（$Q=\Box_RP$）に使える |
+| $\forall P\subseteq W\,(\Box_RP\subseteq P)$・$(\Box_RP\subseteq\Box_R\Box_RP)$・$(P\subseteq\Box_R\Diamond_RP)$ | 部分集合の全部で調べる。順に、$R$ が反射的・推移的・対称的なことと同じ。偽なら、壊す $P$ と点 |
+| $\operatorname{Up}(W,R)$・$\operatorname{Up}(W,\le)$・$\{U\subseteq W\mid\forall x\in U\,\forall y\in W\,((x,y)\in R\Rightarrow y\in U)\}$ | 上に閉じた集合の全部 |
+| $K=(\operatorname{Up}(W,R),\subseteq)$ と $\lnot_K\{1\}$・$K\models p\lor\lnot p$ | 上に閉じた集合の代数。値の行と反例の行は、点の矢印の図に値を塗る（○ が成り立たない点） |
+| $T=\{\varnothing,\{1\},\{1,2\}\}$ と $\operatorname{int}_T(A)$・$\operatorname{cl}_T(A)$・$K=(T,\subseteq)$ | 有限の位相。内部は $\bigcup\{V\in T\mid V\subseteq A\}$、閉包は $A$ と交わらない開集合の和の外。$T$ が集合の集合でなければ、今までどおり部分空間の中の内部・閉包 |
+| $K=(\mathcal O(\mathbb R),\cap,\cup,U\mapsto\operatorname{int}(\mathbb R\setminus U),\varnothing,\mathbb R)$・$K=(\mathcal O(\mathbb R),\subseteq)$ | 数直線の開集合の代数。この行があるときだけ、$\lnot_KU=\operatorname{int}(\mathbb R\setminus U)$・$U\Rightarrow_KV=\operatorname{int}((\mathbb R\setminus U)\cup V)$。$U=(-1,0)\cup(0,1)$ なら $\lnot_K\lnot_KU=(-1,1)$ で、元に戻らない |
+| $a=\operatorname{span}\{(1,0)\}$ と $a\cap(b+c)$・$a^\perp$・$a\subseteq a+b$ | 平面の部分空間の交わり・張る空間・直交する空間。文は真偽と、左辺・右辺を 2 つの円に並べた図 |
+| $L=(\{\{0\},a,b,c,\mathbb R^2\},\cap,+,{}^\perp,\{0\},\mathbb R^2)$・$L=\operatorname{Sub}(a,b,c)$ と $a\land_L(b\lor_Lc)$・$L\models\dots$ | 並べた直線の束（ハッセ図と法則）。違う 3 本の直線では、分配の法則が崩れる |
+
+- $\Diamond$・$\Box$ の点の全体は、$R$ の行が $(x,y)\in A\times A$ なら $A$、$W=\dots$ の行があれば $W$、どちらも無ければ $R$ に書いてある点の全部。関係は記号でもよい（$\Box_{\le}P$・$x\preceq y\Leftrightarrow\dots$ と決めた $\Diamond_{\preceq}P$）
+- 添字の無い $\Box P$ は、$P$ が集合の名前で、関係の行が 1 つに決まるときだけこの読み。$\Box u(x,y,t)$ は今までどおりダランベール演算子
+- ⚙「絵」を「関係の矢印の図」にすると、矢印の図の上で、入る点を ●・入らない点を ○ にする（式の下のボタンでも）。点をたたくと、その理由の矢印が光る。⚙「見るもの」で、性質と式の対応を全部の $P$ で調べ、壊す $P$ のうち点の少ないものを図に出す。⚙ を替えても点の場所は変わらない
+- 開集合は無限個あるので、$K\models\varphi$ は 3 個の点で切った開集合 34 個で反例だけを探す。見つかれば「成り立たない」、無ければ「決められません」（真とは言わない）
+- $U=(-1,0)$ は点とも区間とも読める。$\operatorname{int}(U)$・$U\cup V$・$x\in U$・$\lnot_KU$ のように集合と決まる所で使った行の中だけ区間にし、$U$ の行そのものと、点に使う行は今までどおり
+- 直線を回して 2 本が重なると、束の元が 1 つ減るだけで、誤りにはならない。直交する空間が並べた元に無い束では、$\lnot$ の入った法則を調べない
+- **できないこと**: 元が文字の札 $\{a,b,c\}$ や組の $\Diamond$・$\Box$、3 次元の部分空間の $\cap$・$+$（どれも誤りで知らせる）
+- 仕組み: 計算の芯は `core/fieldnum/src/kripke.rs`、書き直しと絵は `core/src/views/modal.rs`・`modal/`、開集合の代数は `core/src/algebra/opens.rs`
 
 #### 辺のビットと情報の量
 
