@@ -200,6 +200,16 @@ pub(crate) fn definition(line: &str) -> Option<Info> {
 /// 式の一覧の行 `src`（`\n` 区切り）と、これから読む行の文 `rows` の、一般の定義の呼び出しを具体化する。返すのは書き換えた `src`
 /// （変わらなければ None）。行の文の中の誤りは Err（一覧のほかの行の誤りは、その行を読むときに出る）
 pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // 数列・多項式の作用素（文書 37 の LN7）
+    let operators = crate::views::operators::open(src, rows, params)?;
+    if let Some(src) = operators {
+        return Ok(Some(open_functions(&src, rows, params)?.unwrap_or(src)));
+    }
+    open_functions(src, rows, params)
+}
+
+/// [`open`] の、作用素の行を開いた後
+fn open_functions(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     // 自分で決めた微分・積分に渡した、式の決まっていない関数 p（文書 41 の D7）
     let marked = crate::derivatives::operators::prepare(src, rows, params);
     if let Some(src) = marked {

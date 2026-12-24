@@ -1,0 +1,135 @@
+# 文書 37（docs/plan-linear-algebra.md）の LN7: 数列・多項式・関数の作用素の、答えの表。1 行 = 番号 <TAB> 分野 <TAB> 行（LaTeX。;; でつなぐ。最後が調べる文）<TAB> 正しい答え（真・偽）<TAB> 理由
+# 答えは手計算。名前・数・向き・番号の始まりを変え、真の例とほぼ同じ数の偽の例を入れてある
+1	ずらし	S(a)=(0,a_1,a_2,\dots);;T(a)=(a_2,a_3,\dots);;T(S(a))=a	真	左へ戻すと元
+2	ずらし	S(a)=(0,a_1,a_2,\dots);;T(a)=(a_2,a_3,\dots);;S(T(a))=a	偽	a₁ が 0 になる
+3	ずらし	S(a)=(0,a_1,a_2,\dots);;T(a)=(a_2,a_3,\dots);;T\circ S=I	真	
+4	ずらし	S(a)=(0,a_1,a_2,\dots);;T(a)=(a_2,a_3,\dots);;S\circ T=I	偽	
+5	ずらし	S(a)=(0,a_1,a_2,\dots);;T(a)=(a_2,a_3,\dots);;TS=I	真	∘ を省いた積
+6	ずらし	S(a)=(0,a_1,a_2,\dots);;T(a)=(a_2,a_3,\dots);;ST=TS	偽	
+7	ずらし	S(a)=(0,a_1,a_2,\dots);;T(a)=(a_2,a_3,\dots);;ST\ne TS	真	
+8	ずらし	S(a)=(0,a_1,a_2,\dots);;T(a)=(a_2,a_3,\dots);;S(T(b))\ne b	真	名前を変えた
+9	ずらし	S(a)=(0,a_1,a_2,\dots);;T(a)=(a_2,a_3,\dots);;T(S(b))\ne b	偽	
+10	ずらし	R(u)_n=u_{n+1};;Q(u)_1=0,\ Q(u)_n=u_{n-1}\ (n\ge2);;R(Q(v))=v	真	番号ごとの決め方
+11	ずらし	R(u)_n=u_{n+1};;Q(u)_1=0,\ Q(u)_n=u_{n-1}\ (n\ge2);;Q(R(v))=v	偽	
+12	ずらし	S(a)=(0,a_0,a_1,\dots);;T(a)_n=a_{n+1};;T(S(a))=a	真	番号が 0 から
+13	ずらし	S(a)=(0,a_0,a_1,\dots);;T(a)_n=a_{n+1};;S(T(a))=a	偽	
+14	ずらし	S(a)=(0,a_1,a_2,\dots);;T(a)=(a_2,a_3,\dots);;T^2(S^2(a))=a	真	2 回ずつ
+15	ずらし	S(a)=(0,a_1,a_2,\dots);;T(a)=(a_2,a_3,\dots);;T^2(S^3(a))=a	偽	1 つ多くずらした
+16	ずらし	S(a)=(0,a_1,a_2,\dots);;T(a)=(a_2,a_3,\dots);;T^2(S^3(a))=S(a)	真	
+17	ずらし	S(a)=(0,a_1,a_2,\dots);;T(a)=(a_2,a_3,\dots);;(S+T)(a)=S(a)+T(a)	真	和の決まり
+18	ずらし	S(a)=(0,a_1,a_2,\dots);;T(a)=(a_2,a_3,\dots);;(S+T)(a)=S(a)-T(a)	偽	
+19	ずらし	S(a)=(0,a_1,a_2,\dots);;S(e_1)=e_2	真	1 つの項だけ 1 の数列
+20	ずらし	S(a)=(0,a_1,a_2,\dots);;S(e_2)=e_2	偽	
+21	ずらし	S(a)=(c,a_1,a_2,\dots);;c=2;;T(a)=(a_2,a_3,\dots);;T(S(a))=a	真	先頭が 0 でなくても
+22	対角	D(a)=(a_1,2a_2,3a_3,\dots);;S(a)=(0,a_1,a_2,\dots);;D(S(a))-S(D(a))=S(a)	真	番号が 1 つ増えた分
+23	対角	D(a)=(a_1,2a_2,3a_3,\dots);;S(a)=(0,a_1,a_2,\dots);;D(S(a))-S(D(a))=a	偽	
+24	対角	D(a)_n=\frac{a_n}n;;N(a)_n=na_n;;D(N(a))=a	真	逆の対角
+25	対角	D(a)_n=\frac{a_n}{n+1};;N(a)_n=na_n;;D(N(a))=a	偽	
+26	対角	G(a)_n=(-1)^na_n;;G(G(a))=a	真	符号を 2 回
+27	対角	G(a)_n=(-1)^na_n;;G(a)=a	偽	
+28	対角	G(a)_n=(-1)^na_n;;S(a)=(0,a_1,a_2,\dots);;G(S(a))=-S(G(a))	真	符号が 1 つずれる
+29	対角	G(a)_n=(-1)^na_n;;S(a)=(0,a_1,a_2,\dots);;G(S(a))=S(G(a))	偽	
+30	対角	P(a)=(a_1,\frac{a_2}2,\frac{a_3}4,\frac{a_4}8,\dots);;Q(a)_n=2^{n-1}a_n;;P(Q(a))=a	真	2 のべき
+31	対角	P(a)=(a_1,\frac{a_2}2,\frac{a_3}4,\frac{a_4}8,\dots);;Q(a)_n=2^na_n;;P(Q(a))=a	偽	
+32	差分	\Delta(a)_n=a_{n+1}-a_n;;T(a)=(a_2,a_3,\dots);;\Delta=T-I	真	
+33	差分	\Delta(a)_n=a_{n+1}-a_n;;T(a)=(a_2,a_3,\dots);;\Delta=I-T	偽	
+34	差分	F(a)_n=a_{n+1}-a_n;;F(F(a))_n=a_{n+2}-2a_{n+1}+a_n	真	2 階の差分
+35	差分	F(a)_n=a_{n+1}-a_n;;F(F(a))_n=a_{n+2}-a_{n+1}+a_n	偽	
+36	差分	F(a)_n=a_{n+1}-a_n;;b_n=n^2;;F(b)_n=2n+1	真	決まった数列
+37	差分	F(a)_n=a_{n+1}-a_n;;b_n=n^2;;F(b)_n=2n-1	偽	
+38	差分	F(a)_n=a_{n+1}-a_n;;b_n=2^n;;F(b)=b	真	差分しても変わらない
+39	差分	F(a)_n=a_{n+1}-a_n;;b_n=3^n;;F(b)=b	偽	
+40	差分	F(a)_n=a_{n+1}-a_n;;b_n=3^n;;F(b)=2b	真	固有値 2
+41	項	T(a)_n=a_{n+1};;a_n=\frac1{2^n};;T(a)_3=\frac1{16}	真	
+42	項	T(a)_n=a_{n+1};;a_n=\frac1{2^n};;T(a)_3=\frac18	偽	
+43	項	(Ta)_n=a_{n+1};;a_n=n^2;;(Ta)_3=16	真	括弧の位置が違う書き方
+44	項	(Ta)_n=a_{n+1};;a_n=n^2;;(Ta)_3=9	偽	
+45	多項式	D(p)=p';;D(D(x^3))=6x	真	
+46	多項式	D(p)=p';;D(D(x^3))=3x	偽	
+47	多項式	D(p)=p';;M(p)=xp;;D(M(p))=M(D(p))	偽	1 だけ違う
+48	多項式	D(p)=p';;M(p)=xp;;D(M(p))-M(D(p))=p	真	
+49	多項式	D(p)=p';;M(p)=xp;;D(M(p))-M(D(p))=2p	偽	
+50	多項式	D(p)=p';;M(p)=xp;;[D,M]=I	真	交換子
+51	多項式	D(p)=p';;M(p)=xp;;[M,D]=I	偽	順番が逆
+52	多項式	D(p)=p';;M(p)=xp;;[M,D]=-I	真	
+53	多項式	D(p)=p';;M(p)=xp;;DM-MD=I	真	
+54	多項式	D(p)=p';;M(p)=xp;;D\circ M-M\circ D=I	真	
+55	多項式	D(p)=p';;M(p)=xp;;DM=MD	偽	
+56	多項式	A(f)=f';;B(f)=xf;;A(B(g))-B(A(g))=g	真	名前を変えた
+57	多項式	A(f)=f';;B(f)=xf;;A(B(g))-B(A(g))=-g	偽	
+58	多項式	D(p)=\frac{dp}{dx};;M(p)=xp;;[D^2,M]=2D	真	
+59	多項式	D(p)=\frac{dp}{dx};;M(p)=xp;;[D^2,M]=D	偽	
+60	多項式	D(p)=p';;M(p)=xp;;[D,M^2]=2M	真	
+61	多項式	D(p)=p';;K(p)=x^2p;;[D,K]=I	偽	2x を掛ける作用素になる
+62	多項式	D(p)=p';;E(p)=p(x+1);;D(E(p))=E(D(p))	真	平行移動と微分は交換できる
+63	多項式	M(p)=xp;;E(p)=p(x+1);;D(p)=p';;M(E(p))=E(M(p))	偽	
+64	多項式	M(p)=xp;;E(p)=p(x+1);;D(p)=p';;E(M(p))-M(E(p))=E(p)	真	
+65	多項式	E(p)=p(x+1);;E(x^2)=x^2+2x+1	真	掛け算でなく代入
+66	多項式	E(p)=p(x+1);;E(x^2)=x^3+x^2	偽	
+67	多項式	D(p)=p';;J(p)=\int_0^xp(t)\,dt;;D(J(p))=p	真	微積分の基本定理
+68	多項式	D(p)=p';;J(p)=\int_0^xp(t)\,dt;;J(D(p))=p	偽	定数が消える
+69	多項式	D(p)=p';;J(p)=\int_0^xp(t)\,dt;;J(D(p))=p-p(0)	真	
+70	多項式	D(p)=p';;J(p)=\int_0^xp(t)\,dt;;J(D(p))=p+p(0)	偽	
+71	多項式	F(p)=p(x+1)-p(x);;F(x^2)=2x+1	真	多項式の差分
+72	多項式	F(p)=p(x+1)-p(x);;F(x^2)=2x	偽	
+73	多項式	N(p)=p\,p';;N(2p)=2N(p)	偽	線型でない
+74	多項式	D(p)=p';;D(e^{2x})=2e^{2x}	真	固有関数
+75	多項式	D(p)=p';;D(e^{2x})=e^{2x}	偽	
+76	核と像	S(a)=(0,a_1,a_2,\dots);;\ker S=\{0\}	真	
+77	核と像	T(a)=(a_2,a_3,\dots);;\ker T=\{0\}	偽	
+78	核と像	D(p)=p';;\ker D=\{0\}	偽	
+79	核と像	D(p)=p';;M(p)=xp;;\ker M=\{0\}	真	
+80	所属	a_n=\frac1n;;a\in\ell^2	真	Σ1/n² は収束
+81	所属	a_n=\frac1n;;a\in\ell^1	偽	調和級数
+82	所属	a_n=\frac1n;;a\notin\ell^1	真	
+83	所属	a_n=\frac1n;;a\notin\ell^2	偽	
+84	所属	a_n=\frac1n;;a\in\ell^\infty	真	
+85	所属	b_n=n;;b\in\ell^\infty	偽	
+86	所属	a_n=\frac1n;;a\in c_0	真	
+87	所属	b_n=(-1)^n;;b\in c_0	偽	
+88	所属	b_n=(-1)^n;;b\in\ell^\infty	真	
+89	所属	a_n=\frac1n;;a\in c_{00}	偽	
+90	所属	b_n=\frac1{\sqrt n};;b\in\ell^2	偽	ちょうど 1/n
+91	所属	b_n=\frac1{\sqrt n};;b\in\ell^3	真	
+92	所属	b_n=\frac1{\sqrt n\ln(n+1)};;b\in\ell^2	真	Σ1/(n (ln n)²)
+93	所属	b_n=\frac{1}{(n+1)\ln(n+1)};;b\in\ell^1	偽	Σ1/(n ln n)
+94	所属	b_n=\frac{n^3}{2^n};;b\in\ell^1	真	
+95	所属	b_n=\frac{2^n}{n^3};;b\in\ell^1	偽	
+96	所属	b_n=\frac{(-1)^n}{n};;b\in\ell^1	偽	符号は助けにならない
+97	所属	b_n=\frac{(-1)^n}{n};;(b_n)\in\ell^2	真	
+98	所属	b_n=\frac{\sin n}{n^2};;b\in\ell^1	真	1/n² で押さえる
+99	所属	a_n=\frac1n;;D(a)_n=na_n;;D(a)\in\ell^2	偽	全部 1 の数列
+100	所属	a_n=\frac1n;;S(a)=(0,a_1,a_2,\dots);;S(a)\in\ell^2	真	
+101	ノルム	a_n=\frac1n;;\|a\|_2=\frac{\pi}{\sqrt6}	真	
+102	ノルム	a_n=\frac1n;;\|a\|_2=\frac{\pi}{6}	偽	
+103	ノルム	b_n=\frac1{2^n};;\|b\|_1=1	真	
+104	ノルム	b_n=\frac1{2^n};;\|b\|_1=2	偽	番号は 1 から
+105	ノルム	b_n=\frac1{2^n};;\|b\|_2=\frac1{\sqrt3}	真	
+106	ノルム	a_n=\frac1n;;T(a)=(a_2,a_3,\dots);;\|T(a)\|_2^2=\frac{\pi^2}6-1	真	先頭の 1 が消える
+107	ノルム	a_n=\frac1n;;T(a)=(a_2,a_3,\dots);;\|T(a)\|_2^2=\frac{\pi^2}6	偽	
+108	ノルム	a_n=\frac1n;;S(a)=(0,a_1,a_2,\dots);;\|S(a)\|_2=\|a\|_2	真	
+109	ノルム	a_n=\frac1n;;T(a)=(a_2,a_3,\dots);;\|T(a)\|_2=\|a\|_2	偽	
+110	ノルム	S(a)=(0,a_1,a_2,\dots);;\|S(b)\|_2=\|b\|_2	真	どの b でも
+111	ノルム	T(a)=(a_2,a_3,\dots);;\|T(b)\|_2=\|b\|_2	偽	
+112	ノルム	G(a)_n=(-1)^na_n;;\|G(b)\|_1=\|b\|_1	真	
+113	ノルム	G(a)_n=2a_n;;\|G(b)\|_1=\|b\|_1	偽	
+114	随伴	S(a)=(0,a_1,a_2,\dots);;T(a)=(a_2,a_3,\dots);;\langle S(a),b\rangle=\langle a,T(b)\rangle	真	
+115	随伴	S(a)=(0,a_1,a_2,\dots);;T(a)=(a_2,a_3,\dots);;\langle S(a),b\rangle=\langle a,S(b)\rangle	偽	
+116	随伴	S(a)=(0,a_1,a_2,\dots);;T(a)=(a_2,a_3,\dots);;S^*=T	真	
+117	随伴	S(a)=(0,a_1,a_2,\dots);;T(a)=(a_2,a_3,\dots);;S^*=S	偽	
+118	随伴	F(a)_n=a_{n+1}-a_n;;G(a)_1=-a_1,\ G(a)_n=a_{n-1}-a_n\ (n\ge2);;F^*=G	真	差分の随伴
+119	随伴	F(a)_n=a_{n+1}-a_n;;G(a)_1=a_1,\ G(a)_n=a_{n-1}-a_n\ (n\ge2);;F^*=G	偽	1 番目の符号が違う
+120	随伴	\langle f,g\rangle=\int_0^1f(x)g(x)\,dx;;V(f)(x)=\int_0^xf(t)\,dt;;W(f)(x)=\int_x^1f(t)\,dt;;\langle V(f),g\rangle=\langle f,W(g)\rangle	真	積分の順番の入れ替え
+121	随伴	\langle f,g\rangle=\int_0^1f(x)g(x)\,dx;;V(f)(x)=\int_0^xf(t)\,dt;;W(f)(x)=\int_x^1f(t)\,dt;;\langle V(f),g\rangle=\langle f,V(g)\rangle	偽	
+122	随伴	\langle f,g\rangle=\int_0^1f(x)g(x)\,dx;;V(f)(x)=\int_0^xf(t)\,dt;;W(f)(x)=\int_x^1f(t)\,dt;;\langle Vf,g\rangle=\langle f,Wg\rangle	真	括弧を省いた書き方
+123	随伴	\langle f,g\rangle=\int_0^1f(x)g(x)\,dx;;V(f)(x)=\int_0^xf(t)\,dt;;W(f)(x)=\int_x^1f(t)\,dt;;\langle Vf,g\rangle=-\langle f,Wg\rangle	偽	
+124	随伴	\langle f,g\rangle=\int_0^1f(x)g(x)\,dx;;D(p)=p';;\langle D(f),g\rangle=\langle f,D(g)\rangle	偽	
+125	随伴	\langle f,g\rangle=\int_0^1f(x)g(x)\,dx;;D(p)=p';;\langle D(f),g\rangle=-\langle f,D(g)\rangle	偽	端の値が残る
+126	随伴	\langle f,g\rangle=\int_0^1f(x)g(x)\,dx;;D(p)=p';;M(p)=xp;;\langle M(f),g\rangle=\langle f,M(g)\rangle	真	掛け算は対称
+127	随伴	\langle f,g\rangle=\int_{-1}^1f(x)g(x)\,dx;;L(p)=((1-x^2)p')';;D(p)=p';;\langle L(f),g\rangle=\langle f,L(g)\rangle	真	端で 1 − x² が 0
+128	随伴	\langle f,g\rangle=\int_0^1f(x)g(x)\,dx;;L(p)=((1-x^2)p')';;D(p)=p';;\langle L(f),g\rangle=\langle f,L(g)\rangle	偽	x = 0 の端の値が残る
+129	行列	D(p)=p';;M(p)=xp;;[D]_3=\begin{pmatrix}0&1&0\\0&0&2\\0&0&0\end{pmatrix}	真	
+130	行列	D(p)=p';;M(p)=xp;;[D]_3=\begin{pmatrix}0&0&0\\1&0&0\\0&2&0\end{pmatrix}	偽	転置
+131	行列	D(p)=p';;M(p)=xp;;[D]_4[M]_4-[M]_4[D]_4=I_4	偽	切った行列では、右下が −3
+132	行列	D(p)=p';;M(p)=xp;;\operatorname{tr}([D]_4[M]_4-[M]_4[D]_4)=0	真	有限次元ではいつも 0
+133	行列	D(p)=p';;M(p)=xp;;[DM-MD]_4=I_4	真	切る前に計算する

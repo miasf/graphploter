@@ -1252,6 +1252,7 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
         crate::textbook::explain(source);
         crate::axioms::explain();
         crate::space::explain(params);
+        crate::views::operators::explain(params);
         crate::exterior::explain(source);
         crate::implicit_maps::explain();
         crate::generic::letters::mark(source);

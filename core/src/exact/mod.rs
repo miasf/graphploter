@@ -335,6 +335,10 @@ fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
         }
         return rep;
     }
+    // 数列・多項式の作用素の行（文書 37 の LN7）
+    if let Some(rep) = crate::views::operators::report(source) {
+        return rep;
+    }
     // 式のまま計算した微分の行（文書 41 の CG2）
     if let Some(rep) = crate::derivatives::report(source, params, work_limit) {
         return rep;
