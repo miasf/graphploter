@@ -593,7 +593,7 @@ fn split_member(cond: &str) -> Option<(String, String)> {
 }
 
 /// 「かつ」で並べた条件
-fn conjuncts(cond: &str) -> Vec<String> {
+pub(super) fn conjuncts(cond: &str) -> Vec<String> {
     match crate::views::split_outside(bare(cond), '∧') {
         Some(v) if v.len() > 1 => v.iter().flat_map(|c| conjuncts(&c.text)).collect(),
         _ => vec![bare(cond).to_string()],

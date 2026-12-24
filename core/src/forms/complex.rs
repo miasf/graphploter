@@ -104,6 +104,11 @@ fn symbol(t: &Text, k: usize) -> Option<(bool, usize)> {
     }
 }
 
+/// 行のどこかに $\bar\partial$ があるか
+fn with_bar(t: &Text) -> bool {
+    (0..t.toks.len()).any(|k| symbol(t, k).is_some_and(|s| s.0))
+}
+
 /// 記号の後ろの回数 `^(2)` と、その終わり
 fn repeated(t: &Text, k: usize) -> (usize, usize) {
     if t.tok(k) != Some(&Tok::Caret) {
@@ -245,7 +250,8 @@ impl Book<'_> {
             let set = (from..to).any(|j| matches!(t.toks[j].tok, Tok::Rel(_) | Tok::LMat | Tok::Str(_)) || matches!(t.toks[j].tok, Tok::Sym(c) if !matches!(c, '∧' | '∂')));
             let s = self.signs(t, from, to, depth + 1);
             let tuple = !t.outside(from, to, |j| t.toks[j].tok == Tok::Comma).is_empty();
-            !set && !tuple && (s.sure || !s.letters.is_empty() || s.real.iter().any(|v| self.coord(v).is_some()) || bar && s.i)
+            // x, y だけの式は、∂̄ のある行だけ（∂(x+1) は、集合の境界の書き間違いと見分けられない）
+            !set && !tuple && (s.sure || !s.letters.is_empty() || bar && (s.i || s.real.iter().any(|v| self.coord(v).is_some())))
         };
         match &t.toks[k].tok {
             Tok::LParen => t.close(k).is_some_and(|e| e < b && inside(k + 1, e)),
@@ -270,7 +276,7 @@ impl Book<'_> {
                         })
                     }
                     // 決めていない関数 f: $\bar\partial$ のある行だけ（$\partial f$ だけなら、劣微分などと見分けられない）
-                    None => bar && self.general(v) || !bar && self.general(v) && t.toks.iter().enumerate().any(|(j, _)| symbol(t, j).is_some_and(|s| s.0)),
+                    None => self.general(v) && (bar || with_bar(t)),
                 }
             }
             _ => false,
@@ -311,6 +317,19 @@ impl Book<'_> {
         if !(0..n).any(|k| t.var(k).is_some_and(|v| v == "d" || self.candidate(v) || v.starts_with(BAR) || self.sides(v).is_some()) || symbol(&t, k).is_some()) {
             return None;
         }
+        // 集合の境界 ∂B のある行（i∈∂B）は、複素の形式の行でない
+        let bar = with_bar(&t);
+        let mut k = 0;
+        while k < n {
+            let Some((b, end)) = symbol(&t, k) else {
+                k += 1;
+                continue;
+            };
+            k = repeated(&t, end).1;
+            if !self.operand(&t, k, n, b || bar, 0) {
+                return None;
+            }
+        }
         let mut sides = t.split(0, n, &Tok::Rel(crate::parser::Rel::Eq));
         sides.retain(|(a, b)| a < b);
         let each: Vec<Signs> = sides.iter().map(|(a, b)| self.signs(&t, *a, *b, 0)).collect();
@@ -332,10 +351,7 @@ impl Book<'_> {
         for v in &all.letters {
             let text = match self.plane_row(v) {
                 Some(right) => {
-                    match self.pair(&right) {
-                        Some(p) => plane.pairs.push(p),
-                        None => plane.trouble = None,
-                    }
+                    plane.pairs.extend(self.pair(&right));
                     right
                 }
                 None => {
@@ -407,7 +423,7 @@ impl Book<'_> {
             // ∂・∂̄
             if let Some((bar, end)) = symbol(t, k) {
                 let (n, end) = repeated(t, end);
-                if self.operand(t, end, b, bar || t.toks.iter().enumerate().any(|(j, _)| symbol(t, j).is_some_and(|s| s.0)), 0) {
+                if self.operand(t, end, b, bar || with_bar(t), 0) {
                     (0..n).for_each(|_| glue(&mut out, &format!("{{{}}}", if bar { ANTI } else { HOLO })));
                     k = end;
                     if symbol(t, k).is_none() && t.var(k) != Some("d") {
@@ -853,7 +869,9 @@ impl Book<'_> {
         let plane = format!("{}+i {}", x.written(), y.written());
         let put = BTreeMap::from([(v.to_string(), plane)]);
         let mut out = Vec::new();
-        for c in conds {
+        let whole = |c: &String| c.chars().filter(|c| !matches!(c, ' ' | '(' | ')')).collect::<String>() == format!("{v}∈ℂ");
+        for c in conds.iter().flat_map(|c| super::integral::conjuncts(c)).filter(|c| !whole(c)) {
+            let c = &c;
             let t = Text::read(c).ok_or("範囲の条件を読めません")?;
             let n = t.toks.len();
             let cuts = t.outside(0, n, |k| matches!(t.toks[k].tok, Tok::Rel(_)));
@@ -957,10 +975,13 @@ impl Book<'_> {
             basis.extend([z, bar]);
         }
         let moved = f.pulled(&slopes, &basis.into_iter().collect::<Vec<_>>()).ok()?;
-        let put: Vec<(String, Term, Term)> = names.iter().map(|(x, y, z)| (x.name(), y.name(), z)).map(|(x, y, z)| (x, y, Term::Sym(z.clone()), Term::Sym(format!("{BAR}{z}")))).flat_map(|(x, y, z, b)| {
-            let half = Term::rat(1, 2);
-            [(x, mul(vec![half.clone(), add(vec![z.clone(), b.clone()])]), Term::zero()), (y, mul(vec![neg(half), imaginary(), sub(z, b)]), Term::zero())]
-        }).collect();
+        let put: Vec<(String, Term)> = names
+            .iter()
+            .flat_map(|(x, y, z)| {
+                let (z, b, half) = (Term::Sym(z.clone()), Term::Sym(format!("{BAR}{z}")), Term::rat(1, 2));
+                [(x.name(), mul(vec![half.clone(), add(vec![z.clone(), b.clone()])])), (y.name(), mul(vec![neg(half), imaginary(), sub(z, b)]))]
+            })
+            .collect();
         let lettered = !self.plane.borrow().letters.is_empty();
         let mut out = Vec::new();
         for (key, c) in &moved.terms {
@@ -975,7 +996,7 @@ impl Book<'_> {
                 continue;
             }
             let mut t = turned(&t, self, false)?;
-            for (v, e, _) in &put {
+            for (v, e) in &put {
                 t = subst_checked(&t, v, e).ok()?;
             }
             let t = vanish::simple(&t, &Assumptions::default());
@@ -1144,10 +1165,7 @@ fn parts(t: &Term, book: &Book) -> Option<(Term, Term)> {
             } else {
                 u
             };
-            (n.unsigned_abs() <= 24).then(|| (0..n.unsigned_abs()).fold((Term::one(), Term::zero()), |out, _| {
-                let p = product(&out, &base);
-                (p.0, p.1)
-            }))
+            (n.unsigned_abs() <= 24).then(|| (0..n.unsigned_abs()).fold((Term::one(), Term::zero()), |out, _| product(&out, &base)))
         }
         Term::Fn(f, args) => {
             let [a] = args.as_slice() else {

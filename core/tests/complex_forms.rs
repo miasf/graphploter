@@ -80,6 +80,9 @@ fn z_is_complex_only_when_the_row_says_so() {
     let k = kind(&["i x dy∧dz"]);
     assert!(k.contains("z は、x, y と並ぶ実の座標と読みました"), "{k}");
     // 境界の ∂ は、集合のまま
+    let k = kind(&["B=⦃z∣(z∈ℂ)∧(1<abs(z)<2)⦄", "i∈∂B"]);
+    assert!(k.starts_with(TRUE), "{k}");
+    assert!(error(&["∂(x+1)"]).contains("∂ の後には集合を書いてください"));
     assert!(!Sheet::new(&["D=⦃(x,y)∣x^2+y^2<=1⦄", "∂(D)"]).read(1).is_ok_and(|l| l.kind.contains("複素")));
 }
 
@@ -260,6 +263,9 @@ fn an_integral_of_a_form_is_the_contour_integral() {
     is(&[d, "f(z)=conj(z)", "@intset((x,y),(x,y)∈D;{form})(@cl(∂)f∧dz)"], 0.0, 8.0 * PI);
     is(&[d, "f(z)=abs(z)^2+conj(z)", "@intset((x,y),(x,y)∈D;{form})(d(f dz))"], 0.0, 8.0 * PI);
     is(&["D=⦃z∣abs(z)<=2⦄", "@intset((x,y),(x,y)∈D;{form})(((i)/(2))dz∧d conj(z))"], 4.0 * PI, 0.0);
+    // z∈ℂ と「かつ」のある範囲（円環の面積 3π と、上半円）
+    is(&["D=⦃z∣(z∈ℂ)∧(1<=abs(z)<=2)⦄", "@intset((x,y),(x,y)∈D;{form})(((i)/(2))dz∧d conj(z))"], 3.0 * PI, 0.0);
+    is(&["D=⦃z∣(abs(z)<=2)∧(Im(z)>=0)⦄", "@intset((x,y),(x,y)∈D;{form})(((i)/(2))dz∧d conj(z))"], 2.0 * PI, 0.0);
     // 向きの無い密度 |dz∧dz̄| = 2 dA
     is(&[d, "@intset((x,y),(x,y)∈D;{form})(abs(dz∧d conj(z)))"], 8.0 * PI, 0.0);
     // 境界の上の {d_z}
