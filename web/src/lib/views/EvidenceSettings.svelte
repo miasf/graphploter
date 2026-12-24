@@ -14,20 +14,25 @@
   const own = $derived(item.view?.evown === true)
 
   /** 最後に届いた名前と値。計算の途中（絵がまだ無い間）も、項目が消えて下がずれないように */
-  let last = $state<Record<string, SceneKnob>>({})
-  let seenLatex = ''
-  $effect.pre(() => {
-    const next: Record<string, SceneKnob> = item.latex === seenLatex && !item.scene?.knobs?.length ? { ...last } : {}
+  let seen: { latex: string; knobs: Record<string, SceneKnob> } = { latex: '', knobs: {} }
+  const last = $derived.by(() => {
+    const knobs: Record<string, SceneKnob> = item.latex === seen.latex && !item.scene?.knobs?.length ? { ...seen.knobs } : {}
     for (const key of ['eveps', 'evdel', 'evat', 'evaty']) {
       const k = knobOf(item, key)
-      if (k) next[key] = k
+      if (k) knobs[key] = k
     }
-    seenLatex = item.latex
-    last = next
+    seen = { latex: item.latex, knobs }
+    return knobs
   })
   const eps = $derived(last.eveps)
   const delta = $derived(last.evdel)
   const places = $derived([last.evat, last.evaty].filter((k) => k !== undefined))
+  // 切ったときに欄が縮むと、下まで送った幅の狭い画面では、巻き戻って押したスイッチが動く。⚙ を開いている間は、いちばん高かった分の場所を残す
+  let height = $state(0)
+  let tall = $state(0)
+  $effect(() => {
+    if (height > tall) tall = height
+  })
   /** N は整数 */
   const whole = $derived(/^[i-nN]/.test(delta?.name ?? ''))
 
@@ -66,31 +71,35 @@
   <input type="checkbox" checked={on} onchange={(e) => onView({ evon: e.currentTarget.checked || undefined })} />
   証拠・反例を図に出す
 </label>
-{#if on}
-  {#if eps}
-    {@render bar(eps, `帯の幅の半分 ${eps.name}`, false)}
-  {/if}
-  {#if delta}
-    <div class="row">
-      <span class="name">{delta.name} の選び方</span>
-      <label class="pick">
-        <input type="radio" checked={!own && delta.slider === null} disabled={delta.slider !== null} onchange={() => onView({ evown: undefined })} />
-        使える{whole ? '最小' : '最大'}
-      </label>
-      <label class="pick">
-        <input type="radio" checked={own || delta.slider !== null} disabled={delta.slider !== null} onchange={() => onView({ evown: true })} />
-        自分で選ぶ
-      </label>
-    </div>
-    {@render bar(delta, `自分で選ぶ ${delta.name}`, !own && delta.slider === null)}
-  {/if}
-  {#each places as k (k.key)}
-    <div class="row">
-      <span class="name">{k.name}</span>
-      <EditableValue chars={7} value={num(k)} label="{k.name} の値（図の点をつかんでも動く）" onChange={(v) => onView({ [k.key]: v, ...(k.key === 'evaty' && item.view?.evat === undefined && last.evat ? { evat: num(last.evat) } : {}), ...(k.key === 'evat' && last.evaty && item.view?.evaty === undefined ? { evaty: num(last.evaty) } : {}) })} {...field(`view.${k.key}`)} />
-    </div>
-  {/each}
-{/if}
+<div style:min-height="{tall}px">
+  <div bind:clientHeight={height}>
+    {#if on}
+      {#if eps}
+        {@render bar(eps, `帯の幅の半分 ${eps.name}`, false)}
+      {/if}
+      {#if delta}
+        <div class="row">
+          <span class="name">{delta.name} の選び方</span>
+          <label class="pick">
+            <input type="radio" checked={!own && delta.slider === null} disabled={delta.slider !== null} onchange={() => onView({ evown: undefined })} />
+            使える{whole ? '最小' : '最大'}
+          </label>
+          <label class="pick">
+            <input type="radio" checked={own || delta.slider !== null} disabled={delta.slider !== null} onchange={() => onView({ evown: true })} />
+            自分で選ぶ
+          </label>
+        </div>
+        {@render bar(delta, `自分で選ぶ ${delta.name}`, !own && delta.slider === null)}
+      {/if}
+      {#each places as k (k.key)}
+        <div class="row">
+          <span class="name">{k.name}</span>
+          <EditableValue chars={7} value={num(k)} label="{k.name} の値（図の点をつかんでも動く）" onChange={(v) => onView({ [k.key]: v, ...(k.key === 'evaty' && item.view?.evat === undefined && last.evat ? { evat: num(last.evat) } : {}), ...(k.key === 'evat' && last.evaty && item.view?.evaty === undefined ? { evaty: num(last.evaty) } : {}) })} {...field(`view.${k.key}`)} />
+        </div>
+      {/each}
+    {/if}
+  </div>
+</div>
 
 <style>
   .row {

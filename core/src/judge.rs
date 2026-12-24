@@ -676,7 +676,7 @@ fn walk(f: &Formula, truth: bool, params: &Params, given: &[(String, Given)]) ->
             f = h;
             continue;
         }
-        let Some(v) = first_value(&f, truth, params).or_else(|| tried_value(&f, truth, params)) else { break };
+        let Some(v) = first_value(&f, truth, params).or_else(|| end_value(&f, truth, params)).or_else(|| tried_value(&f, truth, params)) else { break };
         out.push((var.clone(), v.clone()));
         let Given::Exact(v) = v else { break };
         let Some((g, _, _)) = put(&f, 0, &[v]) else { break };
@@ -760,6 +760,14 @@ fn first_value(f: &Formula, truth: bool, params: &Params) -> Option<Given> {
     };
     let exact = fractions(near).into_iter().map(|r| literal::written(&r)).find(|e| same(e).is_some());
     Some(exact.map_or(Given::Near(near), Given::Exact))
+}
+
+/// 区間と点を合わせた範囲（$(0,2)\cup\{c\}$）の、端と点
+fn end_value(f: &Formula, truth: bool, params: &Params) -> Option<Given> {
+    let Formula::Quant { range: Some(range), .. } = f else { return None };
+    let ends = crate::views::line_ends(range, params)?;
+    let hit = |e: &Expr| Some(attempt(&put(f, 0, std::slice::from_ref(e))?.0, params, TRY_WORK, &[true, false])?.truth == Some(truth));
+    ends.into_iter().flat_map(|(a, b)| [a, b]).filter(|(v, _, open)| v.is_finite() && !open).map(|(_, e, _)| e).find(|e| hit(e) == Some(true)).map(Given::Exact)
 }
 
 /// 式の計算では出ない値（$x\sin x\le3$ の反例）: 小さい整数と $\frac\pi2$ の倍数を順に入れ、囲んだ値で確かめる

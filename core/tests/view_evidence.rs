@@ -140,7 +140,7 @@ fn false_limits_start_from_the_counterexample() {
     let s = scene(&[&wrong], "", "");
     assert!(told(&s).contains("ε = 1 のとき、どんな δ でも外れます") && told(&s).contains("外れるのは左側だけ"), "{}", told(&s));
     let marks = points(of_role(&s, Role::Warn)[0]);
-    assert!(marks.iter().all(|p| p[0] < 2.0 && p[1] <= 4.0) && marks.iter().any(|p| p[0] > 1.9), "{marks:?}");
+    assert!(marks.iter().all(|p| p[0] < 2.0 && (p[1] - 5.0).abs() >= 1.0) && marks.iter().any(|p| p[0] > 1.9), "{marks:?}");
     // ε = 2 なら使える: 3 < x² < 7、左へ 2 − √3 = 0.268。それでも文は偽
     let s = scene(&[&wrong], "eveps=2", "");
     assert!((number(&s, DELTA) - (2.0 - 3f64.sqrt())).abs() < 1e-4 && told(&s).contains("文は成り立ちません"), "{}", told(&s));
@@ -333,6 +333,10 @@ fn sets_on_the_line() {
     // p = 0 では、どの r でも左が外
     let p = points(of_role(&s, Role::Warn)[0])[0];
     assert!(p[0] < 0.0 && told(&s).contains("r をどう選んでも外れます") && s.labels.iter().any(|l| l.text == "p = 0"), "{p:?} {}", told(&s));
+    // 区間に点を足した集合: その点が反例
+    let l = read(&[open, "{Open} ((0,2)∪⦃c⦄)"], "evon=true", "c=2.5");
+    assert!(l.kind.contains("反例: p = 5/2") || l.kind.contains("反例: p = 2.5"), "{}", l.kind);
+    assert!(read(&[open, "{Open} ((0,2)∪⦃c⦄)"], "", "c=1").kind.starts_with("成り立つ（真）"));
     let ok = scene(&[open, "{Open} ((0,1))"], "", "");
     assert!(of_role(&ok, Role::Warn).is_empty(), "{}", told(&ok));
     // ℤ は密でない: 1/2 から 1/2 より近い整数は無い

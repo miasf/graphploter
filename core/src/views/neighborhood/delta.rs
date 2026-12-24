@@ -152,7 +152,14 @@ impl Search {
 
     /// 片側を調べる。`far` は $x\to\pm\infty$（$t=\frac1{|x|}$）
     pub fn side(&self, f: &Range, band: &Band, far: bool) -> Side {
-        let ts = self.places(far);
+        let mut ts = self.places(far);
+        // 範囲の含む端（∀x∈[0,1] の 1）は、そこだけ外れることがある
+        if let Some(w) = &f.window {
+            let ends = [(w.lo, w.open[0]), (w.hi, w.open[1])];
+            ts.extend(ends.into_iter().filter(|(t, open)| !open && t.is_finite() && *t > self.floor && *t <= self.cap).map(|(t, _)| t));
+            ts.sort_by(f64::total_cmp);
+            ts.dedup();
+        }
         let states: Vec<State> = ts.iter().map(|&t| self.state(f, band, t)).collect();
         let bad: Vec<f64> = ts.iter().zip(&states).filter(|(_, s)| **s == State::Out).map(|(t, _)| *t).collect();
         // 近づく先の近く（調べた範囲の、桁で数えて近いほう）に、定義された点があるか

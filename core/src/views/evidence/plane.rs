@@ -118,6 +118,10 @@ pub(super) fn draw(look: &Look, sample: &Sample, names: [String; 2]) -> Result<S
     };
     // 値が無ければ、前提の成り立つ点から（図の真ん中に近い順）
     let first = || {
+        let fits = |p: &[f64; 2]| (v[0]..=v[1]).contains(&p[0]) && (v[2]..=v[3]).contains(&p[1]) && before.iter().all(|c| holds(c, *p) == Some(true));
+        if let Some(p) = [[0.5, 0.5], [0.0, 0.0], [1.0, 1.0], [1.0, 0.0], [0.0, 1.0], [2.0, 1.0]].into_iter().find(fits) {
+            return p;
+        }
         let middle = [0.5 * (v[0] + v[1]), 0.5 * (v[2] + v[3])];
         let mut grid: Vec<[f64; 2]> = (0..=20).flat_map(|i| (0..=20).map(move |j| (i, j))).map(|(i, j)| [v[0] + (v[1] - v[0]) * f64::from(i) / 20.0, v[2] + (v[3] - v[2]) * f64::from(j) / 20.0]).collect();
         let far = |p: &[f64; 2]| (p[0] - middle[0]).hypot(p[1] - middle[1]);

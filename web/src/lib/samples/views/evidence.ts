@@ -61,16 +61,16 @@ export const SAMPLES: ViewSamples = {
   ],
   '数列': [
     {
-      label: 'いつから先は帯の中か — 行ったり来たりしながら 1 へ寄る列。ε を狭めるほど、答えの N は右へ逃げる',
+      label: 'いつから先は帯の中か — 行ったり来たりしながら 4 へ寄る列。ε を狭めるほど、答えの N は右へ逃げる',
       flat: true,
       openFolder: true,
       play: 'varepsilon',
-      view: { dims: 3, half: 8, xy: [-1, 21, -0.4, 2.2] },
+      view: { dims: 3, half: 6, xy: [-1, 14, -0.8, 8] },
       items: [
-        { latex: String.raw`\varepsilon=0.3`, param: 'varepsilon', options: slider(0.06, 0.9) },
+        { latex: String.raw`\varepsilon=0.7`, param: 'varepsilon', options: slider(0.3, 3) },
         {
-          latex: String.raw`\forall\varepsilon>0,\ \exists N\in\mathbb{N},\ \forall n\ge N,\ \left|1+\frac{\left(-1\right)^n}{n}-1\right|<\varepsilon`,
-          options: { color: GREEN, view: { evon: true, eveps: 0.3 }, fieldExprs: EPS },
+          latex: String.raw`\forall\varepsilon>0,\ \exists N\in\mathbb{N},\ \forall n\ge N,\ \left|\left(4+\frac{4\left(-1\right)^n}{n}\right)-4\right|<\varepsilon`,
+          options: { color: GREEN, view: { evon: true, eveps: 0.7 }, fieldExprs: EPS },
         },
       ],
     },
@@ -109,7 +109,7 @@ export const SAMPLES: ViewSamples = {
       view: { dims: 3, half: 2, xy: [-2, 2.4, -1.7, 2] },
       items: [
         { latex: 'k=1', param: 'k', options: slider(0, 2, 0.1) },
-        { latex: String.raw`\forall v\in\mathbb{R}^2,\ \left\|v\right\|\le1\Rightarrow v_1+v_2\le k`, options: { color: PURPLE, view: { evon: true } } },
+        { latex: String.raw`\forall v\in\mathbb{R}^2,\ \lVert v\rVert\le1\Rightarrow v_1+v_2\le k`, options: { color: PURPLE, view: { evon: true } } },
       ],
     },
   ],

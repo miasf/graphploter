@@ -343,7 +343,8 @@ impl Reader<'_> {
             if !uses(&t.inner, &h.var) {
                 continue;
             }
-            let made = self.pair(k, &t, eps.as_ref()).or_else(|| self.near(k, &t, eps.as_ref())).or_else(|| self.index(k, &t, eps.as_ref()));
+            // 番号の形を先に（n ≥ N は、x → ∞ の x > M とも読める）
+            let made = self.pair(k, &t, eps.as_ref()).or_else(|| self.index(k, &t, eps.as_ref())).or_else(|| self.near(k, &t, eps.as_ref()));
             if let Some(s) = made {
                 return s;
             }
