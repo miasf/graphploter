@@ -704,7 +704,7 @@ impl<'a> Book<'a> {
             return None;
         }
         // 名前 1 つだけの左辺は、その名前の定義の行（ほかの行が決めていれば、等しいかの主張）
-        let plain = (0..n).all(|j| match t.tok(j) {
+        let plain = !self.worked(text) && (0..n).all(|j| match t.tok(j) {
             Some(Tok::Sym('∧' | '⊗')) => false,
             Some(Tok::Var(v)) => !(v == "d" && (t.tok(j + 1) == Some(&Tok::LParen) || t.var(j + 1).is_some_and(|w| self.coord(w).is_none() || self.sides(w).is_some()))) && v != "∗" && self.named(v, 0).is_none(),
             _ => true,

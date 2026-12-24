@@ -148,7 +148,7 @@ fn rewrite_with(source: &str, lines: &[&str], params: &Params) -> Result<(Option
             return Ok((None, Vec::new()));
         }
         // ベクトルの式を計算できなかった理由
-        if let Some(e) = book.fault().filter(|_| source.contains('♯')) {
+        if let Some(e) = book.fault().filter(|_| source.contains('♯') || book.bracketed(source, 0)) {
             return Err(e);
         }
     }

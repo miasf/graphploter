@@ -12,7 +12,7 @@
 | WF2 引き戻しと、自分で決めた演算 | 済み（2026-12-24。$\iota_X$ の計算まで） | WF1 |
 | WF2b 積分を「範囲 × 形式か密度」の 1 つに（D2） | 済み（2026-12-24。残したものは 5.1） | WF2 |
 | WF3 鎖と境界（一般の次元のストークスの定理） | まだ | WF2b |
-| WF4 挿入・リー微分・計量・星 | まだ | WF2 |
+| WF4 挿入・リー微分・計量・星 | 済み（2026-12-25。残したものは 5.2） | WF2 |
 | WF5 図 | まだ | WF3・WF4 |
 | WF6 複素の形式 | まだ | WF1 |
 | WF7 行列値の形式と応用の見本 | まだ | WF1 |
@@ -155,3 +155,32 @@
 
 **確かめ方**: `core/tests/differential_forms.rs`・`core/tests/integral_rows.rs`（前の版の積分の答えの表。`data/integral_rows.tsv`）・`web/src/lib/latexForms.test.ts`。
 手元で見る式: $F(t)=(t,t^3)$ と $F^*(x\,dy)$、$\omega=x^2\,dy$ と $\omega_{(2,1)}((0,3))$、$\gamma(t)=(\cos t,\sin t)$ と $\int_\gamma\omega$、$\int_{[0,1]^4}x_1\,dx_1\wedge dx_2\wedge dx_3\wedge dx_4$、$\int ax$
+
+### 5.2 WF4（2026-12-25）
+
+**作ったもの**
+
+- `core/src/forms/lie.rs`（新）: カルタンの式の $\mathcal L_X\alpha$・$\mathcal L_Xf$、$\otimes$ の式のリー微分（積の規則。$\mathcal L_Xg=0$）、交換子 $[X,Y]=\mathcal L_XY$、ベクトルの等式の両側、答えに名前を付けた行（$h=\mathcal L_Xf$・$V=(df)^\sharp$・$Z=[X,Y]$）を係数を書いた行に直す所
+- `core/src/forms/metric.rs`（新）: 計量の行（行列・$\otimes$ の和・$dx^2$ の 2 次式・$ds^2=\dots$・$g(r,\theta)=\dots$・名前つきの $\star_h$）と、標準の計量（直交・極・円柱・球）。$\star$・$\langle\alpha,\beta\rangle$・$\lVert\alpha\rVert$・$\mathrm{vol}$・$\flat$・$\sharp$・$\delta$・$\Delta_H$。
+  星・小行列式・並べ替えの符号は `fieldnum::exterior` の `star`・`induced`・`determinant`・`sorted` を呼ぶ。逆の表 $g^{ij}$ は、列を替えた行列式を割って作る（クラメル。符号を書かない）
+- `operate.rs`: 左に書く演算の見分けを 1 か所（`operator`）に集めた。$i_X\alpha$・$X\lrcorner\alpha$・$F^*f=f\circ F$ も。計量を使わない演算（$\iota_X$・$\mathcal L_X$・$d$）は計量に触れない
+- 0 次の答えになる等式（$\mathcal L_Xf=\dots$・$\operatorname{div}X=\star d\star X^\flat$）は、もう片方がふつうの式でよい。$\nabla$・$\operatorname{rot}$・$\operatorname{div}$ の側は、今ある演算の値をそのまま使う（星の側からは作らない）
+- 極座標の $\Delta f$ の等式は、$\frac1{\sqrt{|g|}}\sum\partial_i(\sqrt{|g|}\,g^{ij}\partial_jf)$ で計算する（星を使わない別の式）。前は $r,\theta$ を $x,y$ と読んで、教科書の式を「偽」と言っていた
+- サンプル 3 個（流れに乗せた四角・計量で変わる勾配・星）と説明、キー（$\int dx+dy$ の長押しに 11 個）、README
+
+**計画との違い・決めたこと**
+
+- 体積の係数 $\sqrt{|\det g|}$ は、$r>0$・$\sin\theta>0$（計量の座標の角だけ）と、スライダーの今の符号を使って根号を外し、使ったら行の下に書く。ほかの文字は絶対値のまま（$g=x\,dx^2+dy^2$ の $\star\star dy=-dy$ は偽）
+- 向きは座標の順で、$t$ は空間の座標の前（$dt\wedge dx\wedge dy\wedge dz$ が正）。D8 の「⚙ で入れ替え」は作っていない。向きを変えるには $-\star$ と書く
+- 球座標の標準は $(r,\theta,\varphi)$ で $\theta$ が z 軸からの角（⚙ の座標系「球座標」と同じ。自動の球座標とは逆）。行の下に書く
+- 標準の計量の次元は、行と、行が使う定義に出る文字で決める。$\star dx$ だけのように決まらないときは、計量の行を足すように言う
+- 符号が正でない計量でも $\delta$ は D6 の式のまま（$d$ の随伴とは、符号が逆になる）
+- $x\star dy$・$2\star\alpha$ は、前は黙って積と読んでいた。右だけが形式なら星と読む。$2*dx$ は積のまま
+- $X(t,x)=\dots$ のように引数が座標なら、成分は名前で合わせる（前は並び順に直していたので、$\iota_{(1,0)}(dt\wedge dx)$ の符号が違っていた）。$df(X)$ が、点を書かないと 0 になっていた誤りも直した
+
+**残したもの**
+
+- $\langle\alpha,\beta\rangle_h$・$X^{\flat_h}$ のような、内積と ♭・♯ の計量の名前（$\star_h$・$\mathrm{vol}_h$ だけある）
+- 決めていない関数の入った $\nabla f$・$\operatorname{div}X$ と星の等式（今ある $\nabla$ の側が、決めていない関数を計算できない。$d\star F$ のように形式だけの式ならできる）
+- 極座標の $\nabla f$・$\operatorname{rot}X$（成分が、座標の基底か長さ 1 の基底かで違うので断る）。$\Delta f$ だけの行の図は、今までどおり $r,\theta$ を横・縦と読む
+- 1 次元のベクトル場 $X(t)=t$（成分 1 個の行は、関数と読む）

@@ -694,7 +694,7 @@ impl Book<'_> {
                         let f = one(a)?;
                         // 長さ √⟨α,α⟩
                         let square = self.inner(&f, &f, None)?;
-                        let real = self.used(&f).iter().fold(crate::exact::assume::Assumptions::new(), |a, c| a.with(&c.name(), crate::exact::assume::Props::REAL));
+                        let real = self.used(&f).iter().map(Coord::name).chain(self.params.keys().cloned()).fold(crate::exact::assume::Assumptions::new(), |a, c| a.with(&c, crate::exact::assume::Props::REAL));
                         crate::exact::assume::refine(&crate::exact::term::pow(square, crate::exact::term::Term::rat(1, 2)), &real)
                     }
                     [a, c] if self.formal_in(t, a.0, a.1, depth) => self.inner(&one(a)?, &one(c)?, None)?,

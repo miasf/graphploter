@@ -122,6 +122,9 @@ fn lie_derivatives_of_functions_forms_and_fields() {
         ("{cal_L}_(X)f=x^(3)-2x y^(2)", true),
         ("{cal_L}_(X)f=x^(3)+2x y^(2)", false),
         ("{cal_L}_(X)f=df(X)", true),
+        ("{cal_L}_(X)(x^(2)+y^(2))=0", true),
+        ("{cal_L}_(X)(x^(2)-y^(2))=0", false),
+        ("{cal_L}_(X) {cal_L}_(X)x=-x", true),
         ("{cal_L}_(X) {omega} =d( {iota}_(X) {omega} )+ {iota}_(X)(d {omega} )", true),
         ("{cal_L}_(X) {omega} =d( {iota}_(X) {omega} )- {iota}_(X)(d {omega} )", false),
         ("{cal_L}_(X)d {omega} =d {cal_L}_(X) {omega}", true),
@@ -207,9 +210,11 @@ fn a_metric_kept_by_a_flow() {
 
 #[test]
 fn brackets_are_not_intervals() {
+    assert!(error(&[X, "W(x,y,z)=(x,0,1)", "[X,W]"]).contains("成分の数をそろえて"));
     // 数の組の [a,b]・区間は、今までの読み
     assert_eq!(kind(&["a=(1,2)", "b=(3,4)", "[a,b]"]), "点 × 2");
     assert!(!kind(&["A=[0,2]"]).contains("ベクトル場"));
+    assert_eq!(kind(&["([0,6],[0,1,2,3,4,5])"]), "点 × 12");
     // 名前を付けた交換子は、画面では集合の印が付いて届く
     for row in ["Z=[X,Y]", "Z=⦃x∣x∈([X,Y])⦄"] {
         assert!(kind(&[X, Y, row]).contains("Z の定義（ベクトル場"), "{}", kind(&[X, Y, row]));
@@ -320,6 +325,7 @@ fn inner_products_and_lengths() {
     decided(&["g=4dx^(2)+dy^(2)", a[0], a[1]], &[("@dot({alpha},{beta})=((3)/(4)) x", true), ("@dot({alpha},{beta})=12x", false)]);
     // 2 次の形式の内積は、小行列式
     decided(&["g=4dx^(2)+dy^(2)"], &[("@dot(dx∧dy,dx∧dy)=((1)/(4))", true), ("@dot(dx∧dy,dx∧dy)=4", false)]);
+    assert!(kind_with(&["@norm(3h dx+4h dy)=5abs(h)"], &[("h", -2.0)]).starts_with(TRUE));
     assert!(error(&rows("@dot({alpha},d {beta})")).contains("同じ次数"));
 }
 

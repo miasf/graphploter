@@ -209,13 +209,12 @@ impl Book<'_> {
 
     /// 文がベクトルを作る式（♯・交換子・𝓛_X Y のあるもの）なら、その成分
     pub(crate) fn field(&self, text: &str) -> Option<Field> {
-        if !text.contains(['♯', '[']) && !text.contains("cal_L") {
+        if !self.makes_vectors(text) {
             return None;
         }
         self.gather(text);
         let t = Text::read(text)?;
         let n = t.toks.len();
-        (0..n).any(|k| matches!(t.tok(k), Some(Tok::Sym('♯') | Tok::LBracket)) || t.var(k) == Some("cal_L")).then_some(())?;
         self.vector_field(&t, 0, n)
     }
 
@@ -229,7 +228,7 @@ impl Book<'_> {
 
     /// ベクトルの等式の行 $\nabla f=(df)^\sharp$・$\mathcal L_XY=[X,Y]$ の両側（片方が 0 でもよい）
     pub(crate) fn fields(&self, text: &str) -> Option<(Field, Field)> {
-        if !text.contains('=') || !text.contains(['♯', '[']) && !text.contains("cal_L") {
+        if !text.contains('=') || !self.makes_vectors(text) {
             return None;
         }
         self.gather(text);
@@ -263,11 +262,16 @@ impl Book<'_> {
         let Some((_, right)) = line.split_once('=') else { return false };
         let right = unset(right.trim());
         // 区間・箱 [a,b] と同じ字の [X,Y] は、両方がベクトル場の名前か式のときだけ
-        self.worked(right) || right.contains('♯') || right.contains("cal_L") || self.bracketed(right, 0)
+        self.worked(right) || self.makes_vectors(right)
+    }
+
+    /// ♯・𝓛_X・交換子のある文か（数の並び `([0,6],[0,1,2])` は違う）
+    fn makes_vectors(&self, text: &str) -> bool {
+        text.contains('♯') || text.contains("cal_L") || self.bracketed(text, 0)
     }
 
     /// 交換子 `[X,Y]` のある文か（コンマの両側に、ベクトル場の名前がある）
-    fn bracketed(&self, text: &str, depth: usize) -> bool {
+    pub(super) fn bracketed(&self, text: &str, depth: usize) -> bool {
         let Some(t) = Text::read(text).filter(|_| text.contains('[') && depth < DEEP) else { return false };
         let field = |v: &str| match self.sides(v) {
             Some((args, _)) if !args.is_empty() => self.map(v, 0).is_some_and(|m| m.comps.len() > 1),
