@@ -295,6 +295,10 @@ fn scene(points: Vec<Vec<f64>>, height: Option<usize>, space: &Space) -> Plot {
         0 => "0・1 の値で調べた点に、合うものはありません".to_string(),
         n => format!("0・1 の値の {n} 点"),
     });
+    // 代数の行が一覧にあれば、⚙「読む代数」を出す（文書 32 の BA2）
+    if crate::algebra::listed() {
+        s.feature = "algebra";
+    }
     // 定義の行の種類の文は「f の定義」なので、点で描いたことを注に
     if crate::expand::def_line().is_some() {
         crate::expand::add_note(&s.kind);

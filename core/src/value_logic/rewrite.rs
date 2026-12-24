@@ -59,7 +59,7 @@ fn closes(t: &Tok) -> bool {
 }
 
 /// 字句の開き括弧と閉じ括弧の組（合わなければ None）。(1, 2] のような区間も 1 組
-pub(super) fn brackets(toks: &[Token]) -> Option<Vec<usize>> {
+pub(crate) fn brackets(toks: &[Token]) -> Option<Vec<usize>> {
     let mut close = vec![0; toks.len()];
     let mut stack = Vec::new();
     for (k, t) in toks.iter().enumerate() {
@@ -78,6 +78,9 @@ pub(super) fn line(source: &str, names: &Names, params: &Params) -> Result<Optio
     if let Some(text) = super::vectors::arrow(source) {
         return Ok(Some(line(&text, names, params)?.unwrap_or(text)));
     }
+    // 字句に分ける所が個数 #{…} を命令に替えるので、位置が合うように、先に替えた文で見る
+    let counted = crate::views::set_of_sets::counted(source);
+    let source = counted.as_deref().unwrap_or(source);
     let opened = super::vectors::open(source, names, params);
     let opened = super::vectors::exponents(opened.as_deref().unwrap_or(source), params).or(opened);
     let source = opened.as_deref().unwrap_or(source);
@@ -137,6 +140,8 @@ pub(super) fn defined_name(source: &str) -> Option<String> {
 /// 定義の行の左辺の名前・引数（取るなら）・右辺の種類
 pub(super) fn head_kind(source: &str, names: &Names, params: &Params) -> Option<(String, Option<Vec<String>>, Kind)> {
     let source = crate::expand::arrow_body(source).unwrap_or(source);
+    let counted = crate::views::set_of_sets::counted(source);
+    let source = counted.as_deref().unwrap_or(source);
     let toks = tokenize(source).ok()?;
     let close = brackets(&toks)?;
     let Tok::Var(name) = &toks[0].tok else { return None };
@@ -212,7 +217,7 @@ fn call(name: &str, args: &[&str]) -> String {
 }
 
 /// 演算の弱い順の段（同じ段は左から）
-const LEVELS: [&str; 5] = ["⇔", "⇒⇐", "∨⊽", "⊕⊙", "∧⊼"];
+pub(crate) const LEVELS: [&str; 5] = ["⇔", "⇒⇐", "∨⊽", "⊕⊙", "∧⊼"];
 
 impl Row<'_> {
     fn text(&self, a: usize, b: usize) -> String {

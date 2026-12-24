@@ -1266,6 +1266,9 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
             | 'ℤ' | 'ℕ' | 'ℂ' | 'ℚ' | '⦃' | '∣' | '⦄' | 'ᶜ' | '∁' | '∂' => Tok::Sym(c),
             // 記号の関係 x ∼ y・x ≼ y（LaTeX の \sim・\preceq・\prec・\succeq・\succ。文書 13 の RL1）
             '∼' | '≼' | '≺' | '≽' | '≻' | '≋' | '≅' | '≃' => Tok::Sym(c),
+            // 代数の書き方（文書 32 の BA2。`algebra` が、読む前に書き直す）: 妥当 ⊨・束の演算 ⊓ ⊔・決めた演算 ⋆ と、記号の添字 ∧_(K)
+            '⊨' | '⊭' | '⊓' | '⊔' | '⋆' => Tok::Sym(c),
+            '_' if chars.get(i + 1) == Some(&'(') => Tok::Sub,
             // 名前の無い関数 x ↦ x + 1（一般の定義の引数だけ。`generic` が、読む前に関数の名前に替える。文書 29）
             '↦' => Tok::Sym(c),
             // 集合の包含（Σ の添字の条件 J ⊆ S。行の全体の包含の主張は claim::sets が字句の前に読む）と、
@@ -1416,7 +1419,8 @@ impl Parser<'_> {
         let mut lhs = self.unary()?;
         loop {
             let op = match self.peek() {
-                Tok::Star => {
+                // ⋆ は、定義の行が無ければ積（あれば `algebra` が先に関数の呼び出しにする）
+                Tok::Star | Tok::Sym('⋆') => {
                     self.next();
                     BinOp::Mul
                 }

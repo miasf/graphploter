@@ -206,13 +206,15 @@ pub(crate) fn tell(b: &Bound, op: &str) {
         Some(t) => crate::expand::add_note(&format!("{name}は {t}")),
         None => crate::expand::add_note(&format!("{name}を、条件の境目の式で正確に求めています")),
     }
-    if let Some(c) = &b.endless {
+    // 関数の本体の中では、条件の文字がまだ「引数」としか言えない。そういう注は出さない
+    let told = |c: &Option<String>| c.clone().filter(|c| !c.contains("引数"));
+    if let Some(c) = told(&b.endless) {
         crate::expand::add_note(&format!("{c} では{side}に有界でないので描きません"));
     }
-    if let Some(c) = &b.open {
+    if let Some(c) = told(&b.open) {
         crate::expand::add_note(&format!("{c} では{name}の元が無い（端が取られない）ので描きません"));
     }
-    if let Some(c) = &b.empty {
+    if let Some(c) = told(&b.empty) {
         crate::expand::add_note(&format!("{c} では集合が空なので描きません"));
     }
 }

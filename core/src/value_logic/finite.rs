@@ -344,7 +344,24 @@ impl<'a> Truth<'a> {
                 };
                 let base = parts.iter().find_map(|f| if let Formula::In(e, s) = f { (e == point).then_some(s) } else { None });
                 let items = match base {
-                    Some(base) => self.elements(base)?,
+                    Some(base) => match self.elements(base) {
+                        // {d ∈ ℕ ∣ d ∣ 12}: 範囲に終わりが無くても、約数だけを見ればよい
+                        Err(Stop::Unknown) => {
+                            // スライダーは、今の値を入れてから（{d ∣ d ∣ n}）
+                            let used = std::cell::RefCell::new(Vec::new());
+                            let own = |n: &str| matches!(point, Expr::Var(v) if v == n);
+                            let at = crate::logic::substitute(cond, &|n: &str| {
+                                let v = self.params.get(n).filter(|v| v.im == 0.0 && !own(n))?;
+                                used.borrow_mut().push(n.to_string());
+                                Some(Expr::Num(v.re))
+                            });
+                            let set = SetE::Builder { point: point.clone(), cond: Box::new(settled(&at)) };
+                            let found = crate::views::set_of_sets::divided(&set, self.params).ok_or(Stop::Unknown)?;
+                            self.used.extend(used.into_inner());
+                            Rc::new(found.into_iter().map(|p| p.into_iter().map(rat_of_literal).collect::<Option<Point>>()).collect::<Option<_>>().ok_or(Stop::Unknown)?)
+                        }
+                        found => found?,
+                    },
                     // 範囲の無い {(x,y) ∣ x⊕y=1}: 値があるのは 0・1 の点だけ
                     None => bit_points(point, cond, self.params).ok_or(Stop::Unknown)?,
                 };
@@ -453,6 +470,33 @@ impl<'a> Truth<'a> {
     }
 }
 
+/// 値を入れた文の、数どうしの ≠ だけで決まる部分をまとめる（d ∣ n は「n = 0 なら d = 0」の場合も持つので、n = 30 を入れたらその場合を外す）
+fn settled(f: &Formula) -> Formula {
+    let both = |v: &[Formula]| v.iter().map(settled).collect::<Vec<_>>();
+    match f {
+        Formula::Ne(Expr::Num(a), Expr::Num(b)) => if a != b { Formula::True } else { Formula::False },
+        Formula::Not(a) => match settled(a) {
+            Formula::True => Formula::False,
+            Formula::False => Formula::True,
+            a => Formula::Not(Box::new(a)),
+        },
+        Formula::And(v) => {
+            let v: Vec<Formula> = both(v).into_iter().filter(|g| *g != Formula::True).collect();
+            if v.contains(&Formula::False) { Formula::False } else { Formula::And(v) }
+        }
+        Formula::Or(v) => {
+            let mut v: Vec<Formula> = both(v).into_iter().filter(|g| *g != Formula::False).collect();
+            match v.len() {
+                0 => Formula::False,
+                1 => v.remove(0),
+                _ if v.contains(&Formula::True) => Formula::True,
+                _ => Formula::Or(v),
+            }
+        }
+        f => f.clone(),
+    }
+}
+
 /// 集合の点の文字が全部、値の論理の演算の中にあれば、{0,1}^n の点
 fn bit_points(point: &Expr, cond: &Formula, params: &Params) -> Option<Rc<Vec<Point>>> {
     let names: Vec<&Expr> = if let Expr::Tuple(v) = point { v.iter().collect() } else { vec![point] };
@@ -488,6 +532,15 @@ pub(crate) fn listed(s: &SetE, params: &Params) -> Option<Vec<Vec<f64>>> {
     let found = crate::expand::trial(|| t.elements(s).ok())?;
     crate::expand::note_params(&t.used);
     Some(found.iter().map(|p| p.iter().map(|v| v.to_f64().value()).collect()).collect())
+}
+
+/// 集合の文 `D`・`⦃0,1⦄^(2)` の要素（分数で。並べられなければ None）
+pub(crate) fn points(text: &str, params: &Params) -> Option<Vec<Vec<Rat>>> {
+    let Ok(Formula::In(_, s)) = crate::parser::parse_formula(&format!("q∈{text}"), &crate::expand::names()) else { return None };
+    let mut t = Truth::new(params);
+    let found = t.elements(&s).ok()?;
+    crate::expand::note_params(&t.used);
+    Some(found.to_vec())
 }
 
 /// 要素のある有限集合を、関数の入った条件で絞ったものか（要素を並べて調べるのが早い集合）

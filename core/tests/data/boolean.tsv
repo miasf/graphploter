@@ -35,20 +35,20 @@
 30	BA1	\bigoplus_{k=1}^{3}\operatorname{mod}(k,2)	\operatorname{mod}\left(\sum_{k=1}^{3}\operatorname{mod}(k,2),2\right)	0	通る	1 ⊕ 0 ⊕ 1
 31	BA1	\forall x,y\in\{0,1\}\left(\left(x\Rightarrow y\right)=\left(y\Rightarrow x\right)\right)	\forall x,y\in\{0,1\}\left(\max(1-x,y)=\max(1-y,x)\right)	偽	通る	x = 1, y = 0
 32	BA1	\lnot2	2\oplus1	値なし	通る	1 − 2 = −1 にしない
-33	BA2	B=\left(\{0,1\},\land,\lor,\lnot,0,1\right);;B\models x\lor\lnot x	\forall x\in\{0,1\}\left(x\lor\lnot x=1\right)	真	まだ	2 値
-34	BA2	K=\left(\left\{0,\frac12,1\right\},\min,\max,x\mapsto1-x,0,1;\{1\}\right);;K\models x\lor\lnot x	\forall x\in\left\{0,\frac12,1\right\}\left(\max(x,1-x)\in\{1\}\right)	偽	まだ	反例 x = 1/2
-35	BA2	K=\left(\left\{0,\frac12,1\right\},\min,\max,x\mapsto1-x,0,1;\left\{\frac12,1\right\}\right);;K\models x\lor\lnot x	\forall x\in\left\{0,\frac12,1\right\}\left(\max(x,1-x)\in\left\{\frac12,1\right\}\right)	真	まだ	3 個の全部
-36	BA2	K=\left(\left\{0,\frac12,1\right\},\min,\max,x\mapsto1-x,0,1;\{1\}\right);;x\land\lnot x\models_Ky	\forall x,y\in\left\{0,\frac12,1\right\}\left(\min(x,1-x)\in\{1\}\Rightarrow y\in\{1\}\right)	真	まだ	前提が満たされない
-37	BA2	K=\left(\left\{0,\frac12,1\right\},\min,\max,x\mapsto1-x,0,1;\left\{\frac12,1\right\}\right);;x\land\lnot x\models_Ky	\forall x,y\in\left\{0,\frac12,1\right\}\left(\min(x,1-x)\in\left\{\frac12,1\right\}\Rightarrow y\in\left\{\frac12,1\right\}\right)	偽	まだ	x = 1/2, y = 0
-38	BA2	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;K\models x\lor\lnot x=1	D=\{1,2,3,5,6,10,15,30\};;\forall x\in D\left(\operatorname{lcm}\left(x,\frac{30}{x}\right)=30\right)	真	まだ	8 個の全部
-39	BA2	D=\{1,2,3,4,6,9,12,18,36\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{36}{x},1,36\right);;K\models x\lor\lnot x=1	D=\{1,2,3,4,6,9,12,18,36\};;\forall x\in D\left(\operatorname{lcm}\left(x,\frac{36}{x}\right)=36\right)	偽	まだ	反例 2（ほかに 3, 6, 12, 18）
-40	BA2	L=\left([0,1],\min,\max,x\mapsto1-x,0,1\right);;L\models x\lor\lnot x=1	\forall x\in[0,1]\left(\max(x,1-x)=1\right)	偽	まだ	x = 1/2
-41	BA2	L=\left([0,1],\min,\max,x\mapsto1-x,0,1\right);;L\models x\land(y\lor z)=(x\land y)\lor(x\land z)	\forall x,y,z\in[0,1]\left(\min(x,\max(y,z))=\max(\min(x,y),\min(x,z))\right)	真	まだ	min と max は分配する
-42	BA2	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;6\land_K10	\gcd(6,10)	2	まだ	
-43	BA2	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;2\le_K6	\gcd(2,6)=2	真	まだ	2 は 6 を割り切る
-44	BA2	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;6\le_K10	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;6\land_K10=6	偽	まだ	gcd(6, 10) = 2
-45	BA2	L=\left([0,1],\min,\max,x\mapsto1-x,0,1\right);;0.3\land_L0.8	\min(0.3,0.8)	0.3	まだ	
-46	BA2	x\star y=\max(0,x+y-1);;0.6\star0.6	\max(0,0.6+0.6-1)	0.2	まだ	演算の定義の行
+33	BA2	B=\left(\{0,1\},\land,\lor,\lnot,0,1\right);;B\models x\lor\lnot x	\forall x\in\{0,1\}\left(x\lor\lnot x=1\right)	真	通る	2 値
+34	BA2	K=\left(\left\{0,\frac12,1\right\},\min,\max,x\mapsto1-x,0,1;\{1\}\right);;K\models x\lor\lnot x	\forall x\in\left\{0,\frac12,1\right\}\left(\max(x,1-x)\in\{1\}\right)	偽	通る	反例 x = 1/2
+35	BA2	K=\left(\left\{0,\frac12,1\right\},\min,\max,x\mapsto1-x,0,1;\left\{\frac12,1\right\}\right);;K\models x\lor\lnot x	\forall x\in\left\{0,\frac12,1\right\}\left(\max(x,1-x)\in\left\{\frac12,1\right\}\right)	真	通る	3 個の全部
+36	BA2	K=\left(\left\{0,\frac12,1\right\},\min,\max,x\mapsto1-x,0,1;\{1\}\right);;x\land\lnot x\models_Ky	\forall x,y\in\left\{0,\frac12,1\right\}\left(\min(x,1-x)\in\{1\}\Rightarrow y\in\{1\}\right)	真	通る	前提が満たされない
+37	BA2	K=\left(\left\{0,\frac12,1\right\},\min,\max,x\mapsto1-x,0,1;\left\{\frac12,1\right\}\right);;x\land\lnot x\models_Ky	\forall x,y\in\left\{0,\frac12,1\right\}\left(\min(x,1-x)\in\left\{\frac12,1\right\}\Rightarrow y\in\left\{\frac12,1\right\}\right)	偽	通る	x = 1/2, y = 0
+38	BA2	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;K\models x\lor\lnot x=1	D=\{1,2,3,5,6,10,15,30\};;\forall x\in D\left(\operatorname{lcm}\left(x,\frac{30}{x}\right)=30\right)	真	通る	8 個の全部
+39	BA2	D=\{1,2,3,4,6,9,12,18,36\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{36}{x},1,36\right);;K\models x\lor\lnot x=1	D=\{1,2,3,4,6,9,12,18,36\};;\forall x\in D\left(\operatorname{lcm}\left(x,\frac{36}{x}\right)=36\right)	偽	通る	反例 2（ほかに 3, 6, 12, 18）
+40	BA2	L=\left([0,1],\min,\max,x\mapsto1-x,0,1\right);;L\models x\lor\lnot x=1	\forall x\in[0,1]\left(\max(x,1-x)=1\right)	偽	通る	x = 1/2
+41	BA2	L=\left([0,1],\min,\max,x\mapsto1-x,0,1\right);;L\models x\land(y\lor z)=(x\land y)\lor(x\land z)	\forall x,y,z\in[0,1]\left(\min(x,\max(y,z))=\max(\min(x,y),\min(x,z))\right)	真	通る	min と max は分配する
+42	BA2	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;6\land_K10	\gcd(6,10)	2	通る	
+43	BA2	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;2\le_K6	\gcd(2,6)=2	真	通る	2 は 6 を割り切る
+44	BA2	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;6\le_K10	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;6\land_K10=6	偽	通る	gcd(6, 10) = 2
+45	BA2	L=\left([0,1],\min,\max,x\mapsto1-x,0,1\right);;0.3\land_L0.8	\min(0.3,0.8)	0.3	通る	
+46	BA2	x\star y=\max(0,x+y-1);;0.6\star0.6	\max(0,0.6+0.6-1)	0.2	通る	演算の定義の行
 47	BA3	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{Inf}_x(f)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\#\{v\in\{0,1\}^3\mid f(v)\ne f(v\oplus e_1)\}	1/4	通る	
 48	BA3	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{Inf}_z(f)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\#\{v\in\{0,1\}^3\mid f(v)\ne f(v\oplus e_3)\}	3/4	通る	
 49	BA3	m(x,y,z)=\left(x\land y\right)\lor\left(y\land z\right)\lor\left(z\land x\right);;\operatorname{Inf}_y(m)	m(x,y,z)=\left(x\land y\right)\lor\left(y\land z\right)\lor\left(z\land x\right);;2^{-3}\#\{v\in\{0,1\}^3\mid m(v)\ne m(v\oplus e_2)\}	1/2	通る	多数決は 12 本の辺のうち 6 本
@@ -64,12 +64,12 @@
 59	BA4	f(x,y)=x\oplus y;;z=\operatorname{mle}(f)	z=x+y-2xy	絵	通る	同じ曲面
 60	BA4	f(x)=x\land x;;g(x)=\operatorname{mle}(f);;g(0.3)=0.09	0.3=0.3^2	偽	通る	x ∧ x の拡張は x（x² ではない）
 61	BA4	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{Stab}_{\frac12}(f)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\sum_{v\in\{0,1\}^3}\sum_{w\in\{0,1\}^3}(-1)^{f(v)}(-1)^{f(w)}\prod_{i=1}^{3}\left(\frac34\right)^{1-(v_i\oplus w_i)}\left(\frac14\right)^{v_i\oplus w_i}	59/128	通る	
-62	BA5	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;6\Rightarrow_K10	D=\{1,2,3,5,6,10,15,30\};;\max\{z\in D\mid\gcd(6,z)\mid10\}	10	まだ	
+62	BA5	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;6\Rightarrow_K10	D=\{1,2,3,5,6,10,15,30\};;\max\{z\in D\mid\gcd(6,z)\mid10\}	10	通る	
 63	BA5	D=\{1,2,3,4,6,9,12,18,36\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{36}{x},1,36\right);;6\Rightarrow_K2	D=\{1,2,3,4,6,9,12,18,36\};;\max\{z\in D\mid\gcd(6,z)\mid2\}	4	まだ	lcm(36/6, 2) = 6 とは違う
 64	BA5	D=\{1,2,3,4,6,9,12,18,36\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{36}{x},1,36\right);;\left(6\Rightarrow_K2\right)=\left(\lnot_K6\lor_K2\right)	4=\operatorname{lcm}(6,2)	偽	まだ	ブール代数でないので 2 つの式が違う
 65	BA5	D=\{1,2,3,4,6,9,12,18,36\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{36}{x},1,36\right);;6\Rightarrow_K1	D=\{1,2,3,4,6,9,12,18,36\};;\max\{z\in D\mid\gcd(6,z)=1\}	1	まだ	擬補元
-66	BA5	D=\{1,2,3,4,6,12\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{12}{x},1,12\right);;\forall a,b,c\in K\left(a\land_K(b\lor_Kc)=(a\land_Kb)\lor_K(a\land_Kc)\right)	D=\{1,2,3,4,6,12\};;\forall a,b,c\in D\left(\gcd(a,\operatorname{lcm}(b,c))=\operatorname{lcm}(\gcd(a,b),\gcd(a,c))\right)	真	まだ	約数の束は分配する
-67	BA5	D=\{1,2,3,4,6,12\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{12}{x},1,12\right);;\forall a\in K\,\exists b\in K\left(a\land_Kb=1\land a\lor_Kb=12\right)	D=\{1,2,3,4,6,12\};;\forall a\in D\,\exists b\in D\left(\gcd(a,b)=1\land\operatorname{lcm}(a,b)=12\right)	偽	まだ	2 と 6 に補元が無い
+66	BA5	D=\{1,2,3,4,6,12\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{12}{x},1,12\right);;\forall a,b,c\in K\left(a\land_K(b\lor_Kc)=(a\land_Kb)\lor_K(a\land_Kc)\right)	D=\{1,2,3,4,6,12\};;\forall a,b,c\in D\left(\gcd(a,\operatorname{lcm}(b,c))=\operatorname{lcm}(\gcd(a,b),\gcd(a,c))\right)	真	通る	約数の束は分配する
+67	BA5	D=\{1,2,3,4,6,12\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{12}{x},1,12\right);;\forall a\in K\,\exists b\in K\left(a\land_Kb=1\land a\lor_Kb=12\right)	D=\{1,2,3,4,6,12\};;\forall a\in D\,\exists b\in D\left(\gcd(a,b)=1\land\operatorname{lcm}(a,b)=12\right)	偽	通る	2 と 6 に補元が無い
 68	BA5	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;\#\operatorname{atoms}(K)	D=\{1,2,3,5,6,10,15,30\};;\#\{a\in D\mid\#\{z\in D\mid z\mid a\}=2\}	3	まだ	2, 3, 5
 69	BA6	A=\{1,2\};;B=\{2,3\};;A\triangle B	A=\{1,2\};;B=\{2,3\};;(A\setminus B)\cup(B\setminus A)	点 (1,0) (3,0)	通る	環の和
 70	BA6	A=\{1,2\};;B=\{2,3\};;A\triangle B=A\cup B	A=\{1,2\};;B=\{2,3\};;(A\setminus B)\cup(B\setminus A)=\{1,2,3\}	偽	まだ	2 は入らない

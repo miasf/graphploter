@@ -187,12 +187,31 @@ pub(crate) fn definition(line: &str) -> Option<Info> {
 /// （変わらなければ None）。行の文の中の誤りは Err（一覧のほかの行の誤りは、その行を読むときに出る）
 pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     // 教科書の書き方（終わりの無い列挙など。文書 34）を、今までの形に
-    let Some(read) = crate::textbook::open(src, rows, params)? else { return general(src, rows, params) };
-    Ok(Some(general(&read, rows, params)?.unwrap_or(read)))
+    let Some(read) = crate::textbook::open(src, rows, params)? else { return declared(src, rows, params) };
+    Ok(Some(declared(&read, rows, params)?.unwrap_or(read)))
 }
 
-/// [`open`] の、一般の定義の所
-fn general(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+/// [`open`] の、代数の行と一般の定義の所
+fn declared(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // 代数の行 K=(D,gcd,lcm,…)・x∧_(K)y（文書 32 の BA2）: 演算を隠れた定義にしてから、呼び出しを具体化し、使う所を書き直す
+    let Some(read) = crate::algebra::declare(src, rows, params) else { return instantiated(src, rows, params) };
+    let opened = instantiated(&read, rows, params)?.unwrap_or(read);
+    let done = crate::algebra::rewrite(&opened, rows)?;
+    Ok(Some(done.unwrap_or(opened)))
+}
+
+/// 隠れた定義 `names` の、もとの名前と、これから読む行が使った名前を足す
+pub(crate) fn also(names: Vec<(String, Vec<String>)>, row: Vec<String>) {
+    MEMORY.with(|m| {
+        let mut m = m.borrow_mut();
+        for (n, from) in names {
+            m.origins.entry(n).or_default().extend(from);
+        }
+        m.row.extend(row);
+    });
+}
+
+fn instantiated(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     let Some(src) = indexed(src, rows, params) else { return opened(src, rows, params) };
     Ok(Some(opened(&src, rows, params)?.unwrap_or(src)))
 }
@@ -309,7 +328,16 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 /// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
     let opened = open(src, rows, params)?;
-    Ok(crate::expand::install(crate::expand::Defs::parse(opened.as_deref().unwrap_or(src), params)))
+    let src = opened.as_deref().unwrap_or(src);
+    let out = crate::expand::install(crate::expand::Defs::parse(src, params));
+    // 代数の演算が台に閉じているか・決めていない含意が 1 通りか（定義の表ができてから調べる）
+    let dropped = crate::algebra::verify(rows, params)?;
+    if dropped.is_empty() {
+        return Ok(out);
+    }
+    drop(out);
+    let kept: Vec<&str> = src.lines().filter(|l| !dropped.iter().any(|d| l.starts_with(d.as_str()))).collect();
+    Ok(crate::expand::install(crate::expand::Defs::parse(&kept.join("\n"), params)))
 }
 
 /// 行の左辺の名前（`f(x)=…`・`h=…`・`A=…`）

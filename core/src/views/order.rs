@@ -15,6 +15,19 @@ pub fn claim(_line: &str, _known: &Known) -> Option<Claim> {
     None
 }
 
+/// ハッセ図など、代数の行の絵（⚙ の `draw`）。None なら演算表（BA5 が中身を書く）
+pub(crate) fn picture(_row: &Row, _a: &crate::algebra::Algebra) -> Result<Option<crate::scene::Scene>, String> {
+    Ok(None)
+}
+
+/// 決めていない含意 $a \Rightarrow b$ の値（`a * n + b` 番目）。BA2 では、2 つの定義 $\lnot a \lor b$ と
+/// $\max\{z \mid a \land z \le b\}$ が同じ値の組だけ（文書 32 の D4）
+pub(crate) fn implication(f: &fieldnum::finite_algebra::Finite) -> Vec<Option<u32>> {
+    let n = f.n as u32;
+    let pairs = (0..n).flat_map(|a| (0..n).map(move |b| (a, b)));
+    pairs.map(|(a, b)| f.not.as_ref().map(|not| f.join(not[a as usize], b)).filter(|v| f.residual(a, b) == Some(*v))).collect()
+}
+
 /// `{hasse}(…)` の行
 pub fn hasse(_row: &Row) -> Result<Shaped, String> {
     Err(super::soon("hasse"))

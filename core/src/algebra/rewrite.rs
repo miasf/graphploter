@@ -1,0 +1,665 @@
+//! 行の文の中の、代数の書き方を読む: `x∧_(K)y`・`x<=_(K)y`・`[φ]_K`（`@class([φ],K)`）・`K⊨φ`・`φ,ψ⊨_(K)χ`・`∀a∈K`・`x⋆y`。
+//!
+//! - 読んだ形は [`Ast`]。元の文の字はそのまま持つので、代数の書き方の無い所は 1 字も変わらない
+//! - 演算の強さは、値の ∧・∨（`value_logic::rewrite::LEVELS`）と同じ。添字つきの演算は、関係（=・≤）より強い
+//! - 数の代数は、隠れた関数の呼び出しに直す（[`World::render`]）: `x∧_(K)y` → `{Kǀand}(x,y)`。部分集合の代数は集合の式 `(x)∩(y)` に。
+//!   札・組・演算表の代数は、行の全体を番号の表で調べる（[`super::eval`]）
+
+use std::cell::RefCell;
+use std::collections::BTreeSet;
+
+use super::read::{parens, Form, OpDef, Role};
+use super::{hidden, Flavor, World};
+use crate::parser::{tokenize, Rel, Tok, Token};
+use crate::value_logic::rewrite::{brackets, LEVELS};
+use crate::views::{split_args, written};
+
+/// 関係の記号
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Sign {
+    Eq,
+    Ne,
+    Le,
+    Ge,
+    Lt,
+    Gt,
+    In,
+    NotIn,
+    /// 代数の外の関係（文のまま）
+    Other,
+}
+
+/// 読んだ文
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum Ast {
+    /// 元の文のまま
+    Text(String),
+    /// 文字 1 つ（名前・元の文）
+    Name(String, String),
+    /// 並び
+    Seq(Vec<Ast>),
+    /// 括弧の中（開き・中身と後ろの区切り・閉じ）
+    Group(String, Vec<(Ast, String)>, String),
+    /// 代数の演算
+    Op(String, Role, Vec<Ast>),
+    /// 代数の 0・1
+    Const(String, bool),
+    /// 代数の台（∈ の右などに書いた K）
+    Set(String),
+    /// 演算の行で決めた記号（x⋆y）
+    Star(char, Box<Ast>, Box<Ast>),
+    /// 関係の連鎖（記号・代数の名前・元の文）
+    Rel(Vec<Ast>, Vec<(Sign, Option<String>, String)>),
+    Logic(char, Box<Ast>, Box<Ast>),
+    Not(Box<Ast>),
+    /// ∀・∃（命令の名前・頭の括弧・中身）
+    Quant(String, Box<Ast>, Box<Ast>),
+    /// 妥当・帰結
+    Models(String, Vec<Ast>, Box<Ast>),
+}
+
+pub(super) struct Reader<'a> {
+    chars: Vec<char>,
+    toks: Vec<Token>,
+    close: Vec<usize>,
+    world: &'a World,
+    /// 出てきた代数
+    pub used: RefCell<BTreeSet<String>>,
+    /// 代数の書き方・決めた記号があった
+    pub hit: std::cell::Cell<bool>,
+}
+
+type Read<T> = Result<T, String>;
+
+fn sym(t: &Tok) -> Option<char> {
+    if let Tok::Sym(c) = t { Some(*c) } else { None }
+}
+
+const QUANTIFIERS: [&str; 3] = ["exists", "forall", "unique"];
+/// 代数の名前をそのまま受け取る命令（BA5・BA6）
+const TAKES: [&str; 7] = ["hasse", "atoms", "gen", "ideals", "ultrafilters", "transitions", "table"];
+
+impl<'a> Reader<'a> {
+    pub fn new(text: &str, world: &'a World) -> Option<Reader<'a>> {
+        let counted = crate::views::set_of_sets::counted(text);
+        let text = counted.as_deref().unwrap_or(text);
+        let toks = tokenize(text).ok()?;
+        let close = brackets(&toks)?;
+        Some(Reader { chars: text.chars().collect(), toks, close, world, used: RefCell::default(), hit: Default::default() })
+    }
+
+    pub fn whole(&self) -> Read<Ast> {
+        self.item(0, self.toks.len() - 1, None)
+    }
+
+    /// 行の全体を、代数 `k` の中の文と読む（⊨ の右と同じ）
+    pub fn inside(&self, k: &str) -> Read<Ast> {
+        self.statement(0, self.toks.len() - 1, Some(k))
+    }
+
+    fn text(&self, a: usize, b: usize) -> String {
+        self.chars[self.toks[a].pos..self.toks[b].pos].iter().collect()
+    }
+
+    fn tok(&self, k: usize) -> &Tok {
+        &self.toks[k.min(self.toks.len() - 1)].tok
+    }
+
+    fn opens(&self, k: usize) -> bool {
+        self.close[k] > k
+    }
+
+    /// 括弧の外の字句の番号
+    fn outside(&self, a: usize, b: usize) -> Vec<usize> {
+        let mut out = Vec::new();
+        let mut k = a;
+        while k < b {
+            out.push(k);
+            k = if self.opens(k) { self.close[k] + 1 } else { k + 1 };
+        }
+        out
+    }
+
+    /// 字句 `k` に付いた代数の添字 `_(K)`: 名前と、その後ろの字句。代数の名前でない添字は Err
+    fn index(&self, k: usize) -> Read<Option<(String, usize)>> {
+        if *self.tok(k + 1) != Tok::Sub || *self.tok(k + 2) != Tok::LParen {
+            return Ok(None);
+        }
+        let end = self.close[k + 2];
+        let (Tok::Var(n), true) = (self.tok(k + 3), end == k + 4) else {
+            return Err(format!("{} の添字 {} は、代数の名前にしてください", self.text(k, k + 1).trim(), self.text(k + 3, end).trim()));
+        };
+        self.named(n)?;
+        Ok(Some((n.clone(), end + 1)))
+    }
+
+    /// 代数の名前を使う
+    fn named(&self, n: &str) -> Read<()> {
+        self.hit.set(true);
+        self.used.borrow_mut().insert(n.to_string());
+        self.world.source(n).map(|_| ())
+    }
+
+    fn is_algebra(&self, n: &str) -> bool {
+        self.world.is_name(n)
+    }
+
+    /// 括弧の中身（区切りで分ける）
+    fn items(&self, a: usize, b: usize, k: Option<&str>) -> Read<Vec<(Ast, String)>> {
+        if self.outside(a, b).iter().any(|&j| matches!(self.tok(j), Tok::Sym('⊨' | '⊭'))) {
+            return Ok(vec![(self.item(a, b, k)?, String::new())]);
+        }
+        let cuts: Vec<usize> = self.outside(a, b).into_iter().filter(|&j| matches!(self.tok(j), Tok::Comma | Tok::Semi | Tok::Sym('∣' | '↦'))).chain([b]).collect();
+        let mut out = Vec::new();
+        let mut from = a;
+        for c in cuts {
+            let part = if from < c { self.statement(from, c, k)? } else { Ast::Text(String::new()) };
+            out.push((part, if c < b { self.text(c, c + 1) } else { String::new() }));
+            from = c + 1;
+        }
+        Ok(out)
+    }
+
+    /// 1 つの文（妥当・帰結の行か、ふつうの文）。`k` は ⊨・[φ]_K の中で読んでいる代数
+    fn item(&self, a: usize, b: usize, k: Option<&str>) -> Read<Ast> {
+        let marks: Vec<usize> = self.outside(a, b).into_iter().filter(|&j| matches!(self.tok(j), Tok::Sym('⊨' | '⊭'))).collect();
+        match marks[..] {
+            [] => {
+                let mut items = self.items(a, b, k)?;
+                Ok(if items.len() == 1 { items.remove(0).0 } else { Ast::Group(String::new(), items, String::new()) })
+            }
+            [m] => {
+                self.hit.set(true);
+                let (name, from) = match self.index(m)? {
+                    Some((n, next)) => (n, next),
+                    None => match (self.tok(a), m == a + 1) {
+                        (Tok::Var(n), true) if self.is_algebra(n) || self.world.missing(n) => {
+                            self.named(n)?;
+                            (n.clone(), m + 1)
+                        }
+                        _ => return Err("どの代数で調べるかを書いてください（K ⊨ φ か、φ ⊨_K ψ）".into()),
+                    },
+                };
+                let given = if *self.tok(m + 1) == Tok::Sub && m > a { self.items(a, m, Some(&name))?.into_iter().map(|i| i.0).collect() } else { Vec::new() };
+                if from >= b {
+                    return Err("⊨ の右に、調べる式を書いてください".into());
+                }
+                if self.outside(from, b).iter().any(|&j| matches!(self.tok(j), Tok::Comma | Tok::Semi)) {
+                    return Err("⊨ の右には、式を 1 つだけ書いてください".into());
+                }
+                let out = Ast::Models(name.clone(), given, Box::new(self.statement(from, b, Some(&name))?));
+                Ok(if *self.tok(m) == Tok::Sym('⊭') { Ast::Not(Box::new(out)) } else { out })
+            }
+            _ => Err("⊨ を 2 つ以上使うときは、(K ⊨ φ) のように 1 つずつ括弧で囲んでください".into()),
+        }
+    }
+
+    /// `j` が関係の記号か
+    fn sign(&self, j: usize) -> Option<Sign> {
+        Some(match self.tok(j) {
+            Tok::Rel(Rel::Eq) => Sign::Eq,
+            Tok::Rel(Rel::Le) => Sign::Le,
+            Tok::Rel(Rel::Ge) => Sign::Ge,
+            Tok::Rel(Rel::Lt) => Sign::Lt,
+            Tok::Rel(Rel::Gt) => Sign::Gt,
+            Tok::Sym('≠') => Sign::Ne,
+            Tok::Sym('∈') => Sign::In,
+            Tok::Sym('∉') => Sign::NotIn,
+            Tok::Sym('⊂' | '⊆' | '⊊' | '⊃' | '⊇' | '⊋' | '⊄' | '⊈' | '⊅' | '⊉' | '∋' | '∼' | '≼' | '≺' | '≽' | '≻' | '≈') => Sign::Other,
+            _ => return None,
+        })
+    }
+
+    /// 論理の記号で組んだ文
+    fn statement(&self, a: usize, b: usize, k: Option<&str>) -> Read<Ast> {
+        let out = self.outside(a, b);
+        let stop = out.iter().copied().find(|&j| matches!(self.tok(j), Tok::Op(n) if QUANTIFIERS.contains(&n.as_str()))).unwrap_or(b);
+        for level in LEVELS {
+            let cuts: Vec<usize> = out
+                .iter()
+                .copied()
+                .filter(|&j| j < stop && sym(self.tok(j)).is_some_and(|c| level.contains(c)) && *self.tok(j + 1) != Tok::Sub)
+                // ⊨ の中では、両側に関係のある記号だけが、文をつなぐ（ほかは代数の演算）
+                .filter(|&j| k.is_none() || out.iter().any(|&i| i < j && self.sign(i).is_some()) && out.iter().any(|&i| i > j && self.sign(i).is_some()))
+                .collect();
+            if cuts.is_empty() {
+                continue;
+            }
+            let c = |j: usize| sym(self.tok(j)).unwrap_or(' ');
+            // ⇒ は右から、ほかは左から
+            if level.contains('⇒') {
+                let j = cuts[0];
+                return Ok(Ast::Logic(c(j), Box::new(self.statement(a, j, k)?), Box::new(self.statement(j + 1, b, k)?)));
+            }
+            let j = cuts[cuts.len() - 1];
+            return Ok(Ast::Logic(c(j), Box::new(self.statement(a, j, k)?), Box::new(self.statement(j + 1, b, k)?)));
+        }
+        if a >= b {
+            return Err("∧・∨・¬ などの相手の式が書かれていません".into());
+        }
+        if stop == a {
+            let Tok::Op(name) = self.tok(a) else { unreachable!() };
+            if *self.tok(a + 1) != Tok::LParen {
+                return Ok(Ast::Text(self.text(a, b)));
+            }
+            let end = self.close[a + 1];
+            let head = Ast::Group(self.text(a + 1, a + 2), self.items(a + 2, end, k)?, self.text(end, end + 1));
+            let body = if end + 1 < b { self.statement(end + 1, b, k)? } else { Ast::Text(String::new()) };
+            return Ok(Ast::Quant(name.clone(), Box::new(head), Box::new(body)));
+        }
+        let related = out.iter().any(|&j| self.sign(j).is_some());
+        if *self.tok(a) == Tok::Sym('¬') && *self.tok(a + 1) != Tok::Sub && k.is_none() {
+            return Ok(Ast::Not(Box::new(self.statement(a + 1, b, k)?)));
+        }
+        if !related {
+            return self.term(a, b, k);
+        }
+        let mut sides = Vec::new();
+        let mut signs = Vec::new();
+        let mut from = a;
+        for j in out {
+            let Some(s) = self.sign(j) else { continue };
+            sides.push(self.term(from, j, k)?);
+            let index = if matches!(s, Sign::Le | Sign::Ge | Sign::Lt | Sign::Gt | Sign::Eq | Sign::Ne) { self.index(j)? } else { None };
+            let next = index.as_ref().map_or(j + 1, |i| i.1);
+            // ⊨ の中の ≤ は、代数の順序
+            let of = index.map(|i| i.0).or_else(|| k.map(String::from));
+            signs.push((s, of, self.text(j, next)));
+            from = next;
+        }
+        sides.push(self.term(from, b, k)?);
+        Ok(Ast::Rel(sides, signs))
+    }
+
+    /// 代数の演算で組んだ式
+    fn term(&self, a: usize, b: usize, k: Option<&str>) -> Read<Ast> {
+        if a >= b {
+            return Err("∧・∨・¬・≤ などの相手の式が書かれていません".into());
+        }
+        let out = self.outside(a, b);
+        // この字句が、今の段の演算か: 代数の名前と、後ろの字句
+        let operator = |j: usize| -> Read<Option<(String, usize)>> {
+            if let Some(i) = self.index(j)? {
+                return Ok(Some(i));
+            }
+            let lattice = matches!(self.tok(j), Tok::Sym('⊓' | '⊔'));
+            Ok(k.filter(|_| !lattice || !self.world.stars.contains_key(&sym(self.tok(j)).unwrap_or(' '))).map(|k| (k.to_string(), j + 1)))
+        };
+        for level in ["⇔", "⇒⇐", "∨⊔", "⊕", "∧⊓"] {
+            let mut cuts = Vec::new();
+            for &j in &out {
+                if let Some(c) = sym(self.tok(j)).filter(|c| level.contains(*c)) {
+                    if let Some((n, next)) = operator(j)? {
+                        cuts.push((j, c, Some(n), next));
+                    } else if matches!(c, '⊓' | '⊔') {
+                        if !self.world.stars.contains_key(&c) {
+                            return Err(format!("{c} の定義の行（x {c} y = …）がありません"));
+                        }
+                        cuts.push((j, c, None, j + 1));
+                    }
+                }
+            }
+            let right = level.contains('⇒');
+            let Some((j, c, n, next)) = (if right { cuts.first() } else { cuts.last() }).cloned() else { continue };
+            let (l, r) = (self.term(a, j, k)?, self.term(next, b, k)?);
+            let Some(n) = n else {
+                self.hit.set(true);
+                return Ok(Ast::Star(c, Box::new(l), Box::new(r)));
+            };
+            let op = |role, v| Ast::Op(n.clone(), role, v);
+            let not = |x: Ast| Ast::Op(n.clone(), Role::Not, vec![x]);
+            return Ok(match c {
+                '⇔' => op(Role::And, vec![op(Role::Imp, vec![l.clone(), r.clone()]), op(Role::Imp, vec![r, l])]),
+                '⇐' => op(Role::Imp, vec![r, l]),
+                '⊕' => op(Role::Or, vec![op(Role::And, vec![l.clone(), not(r.clone())]), op(Role::And, vec![not(l), r])]),
+                _ => op(Role::of(c).unwrap_or(Role::And), vec![l, r]),
+            });
+        }
+        if *self.tok(a) == Tok::Sym('¬') {
+            if let Some((n, next)) = operator(a)? {
+                return Ok(Ast::Op(n, Role::Not, vec![self.term(next, b, k)?]));
+            }
+        }
+        self.star(a, b, k)
+    }
+
+    /// 決めた記号 ⋆・⊗（積と同じ強さ）
+    fn star(&self, a: usize, b: usize, k: Option<&str>) -> Read<Ast> {
+        let out = self.outside(a, b);
+        let found = |j: &usize| sym(self.tok(*j)).filter(|c| matches!(c, '⋆' | '⊗') && self.world.stars.contains_key(c));
+        let Some((j, c)) = out.iter().rev().find_map(|j| Some((*j, found(j)?))) else { return self.chunk(a, b, k) };
+        self.hit.set(true);
+        // 和・差の中では、記号の両側の項だけ
+        let sum = |j: &usize| *j > a && matches!(self.tok(*j), Tok::Plus | Tok::Minus) && !matches!(self.tok(*j - 1), Tok::Star | Tok::Slash | Tok::Caret | Tok::Sym(_) | Tok::Plus | Tok::Minus);
+        let from = out.iter().rev().filter(|i| **i < j).find(|i| sum(i)).map_or(a, |i| i + 1);
+        let to = out.iter().filter(|i| **i > j).find(|i| sum(i)).copied().unwrap_or(b);
+        if from >= j || j + 1 >= to {
+            return Err(format!("{c} の両側に式を書いてください"));
+        }
+        let one = Ast::Star(c, Box::new(self.star(from, j, k)?), Box::new(self.chunk(j + 1, to, k)?));
+        let mut seq = Vec::new();
+        if from > a {
+            seq.push(self.star(a, from - 1, k)?);
+            seq.push(Ast::Text(self.text(from - 1, from)));
+        }
+        seq.push(one);
+        if to < b {
+            seq.push(self.chunk(to, b, k)?);
+        }
+        Ok(if seq.len() == 1 { seq.remove(0) } else { Ast::Seq(seq) })
+    }
+
+    /// 演算の無い切れ端
+    fn chunk(&self, a: usize, b: usize, k: Option<&str>) -> Read<Ast> {
+        let mut seq = Vec::new();
+        let mut j = a;
+        while j < b {
+            let next = j + 1;
+            match self.tok(j) {
+                // [φ]_K・[[φ]]_K（同値類と同じ字）
+                Tok::Op(o) if o == "class" && *self.tok(next) == Tok::LParen => {
+                    let end = self.close[next];
+                    let cut = self.outside(next + 1, end).into_iter().rev().find(|&i| *self.tok(i) == Tok::Comma);
+                    if let Some((c, Tok::Var(n))) = cut.filter(|c| c + 2 == end).map(|c| (c, self.tok(c + 1))) {
+                        if self.is_algebra(n) {
+                            self.named(n)?;
+                            let (mut x, mut y) = (next + 1, c);
+                            if *self.tok(x) == Tok::LBracket && self.close[x] == y - 1 {
+                                (x, y) = (x + 1, y - 1);
+                            }
+                            seq.push(Ast::Group("(".into(), vec![(self.statement(x, y, Some(n))?, String::new())], ")".into()));
+                            j = end + 1;
+                            continue;
+                        }
+                    }
+                    seq.push(Ast::Text(self.text(j, next)));
+                }
+                // 1_K・0_K
+                Tok::Num(v) if *self.tok(next) == Tok::Sub && (*v == 0.0 || *v == 1.0) => {
+                    if let Some((n, end)) = self.index(j)? {
+                        seq.push(Ast::Const(n, *v == 1.0));
+                        j = end;
+                        continue;
+                    }
+                }
+                Tok::Num(v) if b == a + 1 && (*v == 0.0 || *v == 1.0) && k.is_some() => seq.push(Ast::Const(k.unwrap_or_default().into(), *v == 1.0)),
+                Tok::Sym(c @ ('⊤' | '⊥')) if k.is_some() => seq.push(Ast::Const(k.unwrap_or_default().into(), *c == '⊤')),
+                Tok::Sym(c @ ('∧' | '∨' | '¬' | '⇒' | '⊓' | '⊔')) if k.is_some() || *self.tok(next) == Tok::Sub => {
+                    return Err(format!("{c} の前か後ろの書き方が読めません（式を括弧で囲んでください）"));
+                }
+                Tok::Var(v) if self.is_algebra(v) => {
+                    let taken = j > 1 && *self.tok(j - 1) == Tok::LParen && matches!(self.tok(j - 2), Tok::Var(o) if TAKES.contains(&o.as_str()));
+                    if taken || *self.tok(next) == Tok::Slash {
+                        seq.push(Ast::Text(self.text(j, next)));
+                    } else {
+                        self.named(v)?;
+                        seq.push(Ast::Set(v.clone()));
+                    }
+                }
+                Tok::Var(v) => {
+                    let text = self.text(j, next);
+                    seq.push(if *self.tok(next) == Tok::LParen && self.world.names.contains(v) { Ast::Text(text) } else { Ast::Name(v.clone(), text) });
+                }
+                _ if self.opens(j) => {
+                    let end = self.close[j];
+                    // 集合を並べた波括弧の中の 0・1 は、数のまま
+                    let inner = if *self.tok(j) == Tok::Sym('⦃') { None } else { k };
+                    seq.push(Ast::Group(self.text(j, next), if next < end { self.items(next, end, inner)? } else { Vec::new() }, self.text(end, end + 1)));
+                    j = end + 1;
+                    continue;
+                }
+                _ => seq.push(Ast::Text(self.text(j, next))),
+            }
+            j = next;
+        }
+        Ok(if seq.len() == 1 { seq.remove(0) } else { Ast::Seq(seq) })
+    }
+}
+
+impl Ast {
+    /// ∀・∃ の中に並べて書いた集合 ⦃1,2⦄ を、隠れた名前に替える（部分集合の代数の行だけ）
+    pub fn named_sets(&self, world: &World, inside: bool) -> Ast {
+        let go = |x: &Ast| x.named_sets(world, inside);
+        let two = |a: &Ast, b: &Ast| (Box::new(go(a)), Box::new(go(b)));
+        match self {
+            Ast::Group(o, v, _) if inside && o.trim() == "⦃" && !v.is_empty() && v.iter().all(|x| !x.1.contains('∣')) => {
+                let Ok(text) = world.render(self) else { return self.clone() };
+                let name = format!("{{set{}{}}}", crate::generic::MARK, crate::timing::digest(&[&text]));
+                world.listed.borrow_mut().insert(format!("{name}=({})", text.trim()));
+                Ast::Text(name)
+            }
+            Ast::Group(o, v, c) => Ast::Group(o.clone(), v.iter().map(|x| (go(&x.0), x.1.clone())).collect(), c.clone()),
+            Ast::Seq(v) => Ast::Seq(v.iter().map(go).collect()),
+            Ast::Op(k, r, v) => Ast::Op(k.clone(), *r, v.iter().map(go).collect()),
+            Ast::Rel(v, s) => Ast::Rel(v.iter().map(go).collect(), s.clone()),
+            Ast::Star(c, a, b) => { let (a, b) = two(a, b); Ast::Star(*c, a, b) }
+            Ast::Logic(c, a, b) => { let (a, b) = two(a, b); Ast::Logic(*c, a, b) }
+            Ast::Not(a) => Ast::Not(Box::new(go(a))),
+            // 範囲 A∈𝒫(⦃1,2⦄) はそのまま
+            Ast::Quant(q, h, b) => Ast::Quant(q.clone(), h.clone(), Box::new(b.named_sets(world, true))),
+            a => a.clone(),
+        }
+    }
+
+    /// 中の節を全部見る（自分も）
+    pub fn walk(&self, f: &mut dyn FnMut(&Ast)) {
+        f(self);
+        match self {
+            Ast::Seq(v) | Ast::Op(_, _, v) | Ast::Rel(v, _) => v.iter().for_each(|x| x.walk(f)),
+            Ast::Group(_, v, _) => v.iter().for_each(|x| x.0.walk(f)),
+            Ast::Star(_, a, b) | Ast::Logic(_, a, b) | Ast::Quant(_, a, b) => {
+                a.walk(f);
+                b.walk(f);
+            }
+            Ast::Not(a) => a.walk(f),
+            Ast::Models(_, g, b) => {
+                g.iter().for_each(|x| x.walk(f));
+                b.walk(f);
+            }
+            Ast::Text(_) | Ast::Name(..) | Ast::Const(..) | Ast::Set(_) => {}
+        }
+    }
+
+    /// 式の一覧に無い文字（出てきた順）
+    pub fn letters(&self, world: &World) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        self.walk(&mut |x| {
+            if let Ast::Name(n, _) = x {
+                if !world.names.contains(n) && !out.contains(n) {
+                    out.push(n.clone());
+                }
+            }
+        });
+        out
+    }
+}
+
+impl World {
+    /// 計算エンジンの文に戻す
+    pub(super) fn render(&self, a: &Ast) -> Read<String> {
+        Ok(match a {
+            Ast::Text(t) | Ast::Name(_, t) => t.clone(),
+            Ast::Seq(v) => v.iter().map(|x| self.render(x)).collect::<Read<Vec<_>>>()?.concat(),
+            Ast::Group(o, items, c) => {
+                let mut out = o.clone();
+                for (x, by) in items {
+                    out += &self.render(x)?;
+                    out += by;
+                }
+                out + c
+            }
+            Ast::Set(k) => self.set_name(k)?,
+            Ast::Const(k, one) => format!("({})", self.constant(k, *one)?),
+            Ast::Star(c, l, r) => format!("{}({},{})", self.stars[c], self.render(l)?.trim(), self.render(r)?.trim()),
+            Ast::Op(k, role, args) => {
+                let args: Vec<String> = args.iter().map(|x| Ok(self.render(x)?.trim().to_string())).collect::<Read<_>>()?;
+                self.applied(k, *role, &args)?
+            }
+            Ast::Rel(sides, signs) => {
+                // 集合の式の辺の、いちばん外の括弧は外す（集合の等式の読み手は、括弧で始まる辺を読めない）
+                let sides: Vec<String> = sides
+                    .iter()
+                    .map(|x| {
+                        let mut t = self.render(x)?;
+                        while let Some(inner) = parens(t.trim()).filter(|i| i.contains(['∪', '∩', '∖', '△']) && split_args(i).is_some_and(|v| v.len() == 1)) {
+                            t = inner.to_string();
+                        }
+                        Ok(t)
+                    })
+                    .collect::<Read<_>>()?;
+                // 代数の順序が無ければ、書いたままの連鎖
+                let order = |s: &(Sign, Option<String>, String)| s.1.is_some() && matches!(s.0, Sign::Le | Sign::Ge | Sign::Lt | Sign::Gt);
+                if !signs.iter().any(order) {
+                    let sign = |s: &(Sign, Option<String>, String)| match (&s.1, s.0) {
+                        (Some(_), Sign::Eq) => "=".to_string(),
+                        (Some(_), Sign::Ne) => "≠".to_string(),
+                        _ => s.2.clone(),
+                    };
+                    return Ok(sides.iter().enumerate().map(|(j, s)| if j == 0 { s.clone() } else { sign(&signs[j - 1]) + s }).collect());
+                }
+                let mut out = Vec::new();
+                for (j, s) in signs.iter().enumerate() {
+                    let (l, r) = (sides[j].trim(), sides[j + 1].trim());
+                    out.push(match (&s.1, s.0) {
+                        (Some(k), Sign::Le) => self.below(k, l, r)?,
+                        (Some(k), Sign::Ge) => self.below(k, r, l)?,
+                        (Some(k), Sign::Lt) => format!("{}∧{l}≠{r}", self.below(k, l, r)?),
+                        (Some(k), Sign::Gt) => format!("{}∧{l}≠{r}", self.below(k, r, l)?),
+                        (_, Sign::Eq) => format!("{l}={r}"),
+                        (_, Sign::Ne) => format!("{l}≠{r}"),
+                        _ => format!("{l}{}{r}", s.2),
+                    });
+                }
+                let joined = out.join("∧");
+                if out.len() > 1 || joined.contains('∧') { format!("({joined})") } else { joined }
+            }
+            Ast::Logic(c, l, r) => format!("{}{c}{}", self.render(l)?, self.render(r)?),
+            Ast::Not(x) => format!("¬{}", self.render(x)?),
+            Ast::Quant(op, head, body) => format!("@{op}{}{}", self.render(head)?, self.render(body)?),
+            Ast::Models(k, given, goal) => format!("({})", self.valid(k, given, goal)?),
+        })
+    }
+
+    /// $l \le_K r$ の定義 $l \land_K r = l$
+    fn below(&self, k: &str, l: &str, r: &str) -> Read<String> {
+        Ok(format!("{}={l}", self.applied(k, Role::And, &[l.to_string(), r.to_string()])?))
+    }
+
+    /// 演算 1 つの文
+    fn applied(&self, k: &str, role: Role, args: &[String]) -> Read<String> {
+        let s = self.source(k)?;
+        match self.flavor(&s) {
+            Flavor::Rule => {
+                if role != Role::Imp && !s.ops.contains_key(&role) {
+                    return Err(format!("{k} に {} が決まっていません（代数の行か、演算の行で決めてください）", role.sign()));
+                }
+                Ok(format!("{}({})", hidden(k, role.tail()), args.join(",")))
+            }
+            Flavor::Sets => {
+                if role == Role::Imp && !s.ops.contains_key(&role) {
+                    let no = self.applied(k, Role::Not, &args[..1])?;
+                    return self.applied(k, Role::Or, &[no, args[1].clone()]);
+                }
+                let Some(op) = s.ops.get(&role) else { return Err(format!("{k} に {} が決まっていません", role.sign())) };
+                Ok(match op {
+                    OpDef::Sign(c) => format!("(({}){c}({}))", args[0], args.get(1).map_or("", String::as_str)),
+                    OpDef::Complement => format!("({}∖({}))", self.universe(&s)?, args[0]),
+                    OpDef::Rule(params, body) => {
+                        let names: Vec<&String> = params.iter().flatten().collect();
+                        format!("({})", substitute(body, &names, args).ok_or_else(|| format!("{k} の演算 {body} を読めません"))?)
+                    }
+                    _ => return Err(format!("{k} の演算 {} は、集合の式では使えません", role.sign())),
+                })
+            }
+            Flavor::Table => Err(format!("代数 {k} の演算は、行の全体が {k} の式か文のときだけ使えます（元が札・組か、演算が表のため）")),
+        }
+    }
+
+    /// 部分集合の代数の、全体の集合（隠れた名前）
+    fn universe(&self, s: &super::Source) -> Read<String> {
+        match s.carrier.as_ref().map(|c| &c.form) {
+            Some(Form::Power(_)) => Ok(hidden(&s.name, "top")),
+            _ => Err(format!("{} の補集合の、全体の集合が決まっていません", s.name)),
+        }
+    }
+
+    /// 0・1 の文
+    pub(super) fn constant(&self, k: &str, one: bool) -> Read<String> {
+        let s = self.source(k)?;
+        let found = if one { s.one.clone() } else { s.zero.clone() };
+        if one && self.flavor(&s) == Flavor::Sets && found.is_some() {
+            return self.universe(&s);
+        }
+        found.or_else(|| self.found_bounds(k, one)).ok_or_else(|| format!("{k} の {} が決まっていません（代数の行の終わりに 0 と 1 を書いてください）", u8::from(one)))
+    }
+
+    /// 台の文
+    pub(super) fn set_name(&self, k: &str) -> Read<String> {
+        let s = self.source(k)?;
+        let c = s.carrier.as_ref().ok_or_else(|| format!("{k} の台（元の集合）が決まっていません（{k} = {{…}} の行を書いてください）"))?;
+        Ok(match c.form {
+            _ if c.named => c.text.clone(),
+            // 冪集合は、書いた形のまま（範囲 A∈𝒫(…) を見分ける所が、この字を見る）
+            Form::Power(_) => c.text.clone(),
+            _ => hidden(k, "set"),
+        })
+    }
+
+    /// 指定値の集合の文
+    pub(super) fn designated(&self, k: &str) -> Read<String> {
+        let s = self.source(k)?;
+        match &s.designated {
+            Some(e) => Ok(if e.starts_with('⦃') { e.clone() } else { format!("({e})") }),
+            None => Ok(format!("⦃{}⦄", self.constant(k, true).map_err(|_| format!("{k} の指定値が決まっていません（代数の行の終わりに 0 と 1、または ; {{…}} を書いてください）"))?)),
+        }
+    }
+
+    /// 妥当・帰結の定義の文 $\forall x\in B\ ([\![\varphi]\!]\in E)$
+    pub(super) fn valid(&self, k: &str, given: &[Ast], goal: &Ast) -> Read<String> {
+        let mut letters: Vec<String> = Vec::new();
+        for a in given.iter().chain([goal]) {
+            letters.extend(a.letters(self).into_iter().filter(|n| !letters.contains(n)).collect::<Vec<_>>());
+        }
+        // 文字が無ければ、台の元の数によらない 1 つの文
+        if letters.is_empty() {
+            letters.push("x".into());
+        }
+        let set = self.set_name(k)?;
+        let head: String = letters.iter().map(|n| format!("@forall({}∈{set}) ", written(n))).collect();
+        let mut body = self.holds(k, goal)?;
+        if !given.is_empty() {
+            let given: Vec<String> = given.iter().map(|g| Ok(format!("({})", self.holds(k, g)?))).collect::<Read<_>>()?;
+            body = format!("({})⇒({body})", given.join("∧"));
+        }
+        Ok(format!("{head}{body}"))
+    }
+
+    /// ⊨ の片側の文: 関係のある文はそのまま、値なら「指定値に入る」
+    fn holds(&self, k: &str, a: &Ast) -> Read<String> {
+        Ok(match a {
+            Ast::Logic(c, l, r) => format!("({}){c}({})", self.holds(k, l)?, self.holds(k, r)?),
+            Ast::Rel(..) | Ast::Quant(..) | Ast::Models(..) => self.render(a)?,
+            Ast::Group(o, v, _) if o.trim() == "(" && v.len() == 1 => self.holds(k, &v[0].0)?,
+            a => format!("{}∈{}", self.render(a)?.trim(), self.designated(k)?),
+        })
+    }
+}
+
+/// 式の文字を、括弧で囲った文に入れ替える
+pub(super) fn substitute(body: &str, names: &[&String], args: &[String]) -> Option<String> {
+    let toks = tokenize(body).ok()?;
+    let chars: Vec<char> = body.chars().collect();
+    let mut out = String::new();
+    for w in toks.windows(2) {
+        let text: String = chars[w[0].pos..w[1].pos].iter().collect();
+        match &w[0].tok {
+            Tok::Var(v) if names.contains(&v) => {
+                let at = names.iter().position(|n| *n == v)?;
+                let arg = &args[at];
+                out += &if parens(arg).is_some() { arg.clone() } else { format!("({arg})") };
+            }
+            _ => out += &text,
+        }
+    }
+    Some(out)
+}
