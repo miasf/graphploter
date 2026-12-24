@@ -903,6 +903,15 @@ pub(crate) fn improper(f: &Program, a: f64, b: f64, variable: &str, index: &str,
         }
         split = f64::NAN;
     }
+    // 片方の端で −∞、もう片方で +∞ に発散する（∫_{−∞}^∞ x dx）: 積分の値は ∞ − ∞ で、+∞ でも −∞ でもない。片方の端だけを見て
+    // 「+∞ に発散」と言わない（両端を同時に動かした値は、動かし方で何にでもなる）
+    if let [Ok(low), Ok(high)] = results.iter().map(|r| r.1.value()).collect::<Vec<_>>().as_slice() {
+        if low.is_infinite() && high.is_infinite() && low.signum() != high.signum() {
+            (report.left, report.right) = (Behavior::Unknown, Behavior::Unknown);
+            let text = crate::limit::number_text;
+            crate::expand::add_note(&format!("下の端の側は {}、上の端の側は {} に発散するので、積分の値はありません", text(*low), text(*high)));
+        }
+    }
     let end = ends[shown];
     report.convergence = Some(Box::new(Convergence {
         series: false, product: false, moving: if end.lower() { -1 } else { 1 }, split, hints, index: index.to_string(),
