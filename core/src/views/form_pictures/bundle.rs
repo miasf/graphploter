@@ -148,14 +148,14 @@ fn draw(board: &Board, book: &Book, f: &Form, names: &[Coord], [point, arrow]: [
     if !sheets.is_empty() {
         out.fill(board.faces(Role::Aux, &sheets).sheets(sheets.len()));
     }
-    let thing = if n == 2 { "線" } else { "面" };
+    let (thing, count) = if n == 2 { ("線", "本") } else { ("面", "枚") };
     out.line(board.line(Role::Aux, &other_runs).named(&format!("横切っていない{thing}")));
     out.line(board.line(Role::Result, &crossed_runs).named(&format!("矢印が横切った{thing}")));
     out.point(Layer::new(Role::Result, &crossings));
     out.arrows.push(board.arrow(Role::Main, p, add(p, v), "v"));
-    let tail = if m == 1.0 { format!("{text} 本") } else { format!("{text}（1 本 = {}）", number(m)) };
+    let tail = if m == 1.0 { format!("{text} {count}") } else { format!("{text}（1 {count} = {}）", number(m)) };
     out.labels.push(Label { at: board.at(add(p, by(v, 1.12))), text: tail, role: Role::Result });
-    out.note(format!("矢印 v が横切った{thing}の本数が ω_p(v)。増える向き（短い矢印の側）に横切れば +、逆なら −。v の始まりの{thing}は数えない"));
+    out.note(format!("矢印 v が横切った{thing}の{count}数が ω_p(v)。増える向き（短い矢印の側）に横切れば +、逆なら −。v の始まりの{thing}は数えない"));
     let keys = if own { [Some("fp"), Some("fv")] } else { [None, None] };
     out.handles.extend(board.hold(add(p, v), arrow, keys[1]));
     out.handles.extend(board.hold(p, point, keys[0]));

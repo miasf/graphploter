@@ -130,7 +130,7 @@ fn space_uses_planes() {
     let mut a = sheet(&["{omega}=z dx+dy", "{omega}_((0,0,2))((1,1,5))"], &[]);
     a.flat = false;
     let s = a.over(1);
-    has(&s, "+3 本");
+    has(&s, "+3 枚");
     assert_eq!(runs(&s, "矢印が横切った面"), 3);
 }
 
