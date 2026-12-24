@@ -28,7 +28,7 @@
 
 {@render choice('bands', '和の帯', bands, [['', '上の和と下の和'], ['upper', '上の和だけ'], ['lower', '下の和だけ']])}
 {@render choice('path', '変動の絵', path, [['', '上がりと下がりの色分け'], ['curve', 'ここまでの合計の曲線'], ['both', '両方']])}
-{@render choice('plane', '横の軸', plane, [['', 'g(x)（塗った面積が値）'], ['x', 'x のまま']])}
+{@render choice('plane', '横の軸', plane, [['', 'g(x)（塗った面積が値）'], ['x', 'x のまま'], ['column', 'x のまま、跳びは柱（高さ f × 跳び）']])}
 
 <style>
   .row {

@@ -655,6 +655,68 @@ fn between(x: &mut Expander, mut s: Scale, t: &str, a: &Expr, b: &Expr, body: &E
     Ok(accumulate(&parts, t, body))
 }
 
+/// $\int f\,\Delta t$ の図（`views/scale_steps.rs`）の材料: 積む範囲の点と区間
+pub(crate) struct Walk {
+    /// 左から順の (左の端, 右の端)。点は両端が同じ
+    pub parts: Vec<(f64, f64)>,
+    pub letter: String,
+    pub body: Expr,
+    /// 上の端のほうが小さく、符号が逆か
+    pub back: bool,
+    /// 表示範囲で切ったか、点の集まる所のそばを省いたか（足した数が値と同じにならない）
+    pub partial: bool,
+}
+
+/// 積分の引数（[`form`] の `tsint` と同じ）から。`view` は、終わりの無い範囲を切る表示範囲
+pub(crate) fn walk(x: &mut Expander, args: &[Expr], view: (f64, f64)) -> Result<Walk, String> {
+    let (mut s, t, ends, body) = match args {
+        [Expr::Var(t), Expr::Text(set), body] => (current(x, Some(set))?, t, None, body),
+        [Expr::Var(t), a, b, body] => {
+            let mut end = |e: &Expr| e.infinity_sign().map(|s| f64::from(s) * f64::INFINITY).or_else(|| value(x, e));
+            let ends = end(a).zip(end(b)).ok_or("端が数でない積分は、図にしません")?;
+            (current(x, None)?, t, Some(ends), body)
+        }
+        _ => return Err("時間尺度の書き方が違います".into()),
+    };
+    let mut back = false;
+    if let Some((a, b)) = ends {
+        for v in [a, b].into_iter().filter(|v| v.is_finite()) {
+            member(&s, v)?;
+        }
+        back = a > b;
+        s.window = (s.window.0.max(a.min(b)), s.window.1.min(a.max(b)));
+    }
+    let (lo, hi) = s.window;
+    let endless = |p: &Piece, right: bool| match p {
+        Piece::Span { l, h, .. } => if right { *h > view.1 } else { *l < view.0 },
+        Piece::Lattice { from, .. } => right || from.is_none(),
+        Piece::Powers { qv, from, .. } => right && (*qv > 1.0 || from.is_none()),
+    };
+    // 終わりの無い側は、画面の端まで
+    let mut partial = false;
+    if lo == f64::NEG_INFINITY && s.pieces.iter().any(|p| endless(p, false)) {
+        s.window.0 = view.0;
+        partial = true;
+    }
+    if hi == f64::INFINITY && s.pieces.iter().any(|p| endless(p, true)) {
+        s.window.1 = view.1;
+        partial = true;
+    }
+    // 0 に点が集まる並びは、画面で見分けられる細かさまで
+    let near = (view.1 - view.0) * 1e-3;
+    let gathers = s.window.0 <= 0.0 && s.window.1 > 0.0 && s.pieces.iter().any(|p| matches!(p, Piece::Powers { qv, from, .. } if from.is_none() || *qv < 1.0));
+    let mut parts = Vec::new();
+    if gathers {
+        partial = true;
+        for (a, b) in [(s.window.0, 0.0), (near, s.window.1)] {
+            parts.extend(Scale { window: (a, b), ..s.clone() }.components(x)?);
+        }
+    } else {
+        parts = s.components(x)?;
+    }
+    Ok(Walk { parts: parts.into_iter().map(|p| (p.2, p.3)).collect(), letter: t.clone(), body: body.clone(), back, partial })
+}
+
 /// 𝕋 の行の右辺が、機能の図 [`scene`] で描く時間尺度の書き方か
 fn is_scale_text(t: &str) -> bool {
     let known = !t.contains('∪') && (t.starts_with(['⦃', '[', '(']) && t.ends_with(['⦄', ']', ')']) || matches!(t, "ℝ" | "ℤ" | "ℕ"));

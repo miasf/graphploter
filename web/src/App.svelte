@@ -1272,6 +1272,12 @@
     }
   }
 
+  /** 欄に書いた式が名前 1 つで、それがスライダーなら、その行 */
+  function fieldSlider(item: PlotItem, key: string): PlotItem | undefined {
+    const name = item.fieldExprs?.[key]?.trim().replace(/^\\/, '')
+    return name ? items.find((it) => it.param?.name === name && !it.error) : undefined
+  }
+
   /** 分野ごとの見方の点を p へ（文書 25）: 座標ごとに、行の中の k 番目の数・⚙ の値・スライダーを書き換える（表示範囲の幅の 10⁻³ の刻みに丸める） */
   function moveSceneHandle(item: PlotItem, h: Extract<Handle, { kind: 'text' }>, p: Vec3, span: number) {
     let latex = item.latex
@@ -1296,9 +1302,29 @@
         if (slider && sliderValue(to, slider.slider) !== slider.param!.re) setParam(slider, to, 0)
       }
       // 形式に入れたベクトルの成分（文書 39 の WF5）: 矢先の動いた分を、行の中の数に足す
-      else if ('slide' in w && w.slide.startsWith('number:')) {
+      else if ('slide' in w && /^number:\d+$/.test(w.slide)) {
         const to = Number(fieldText(slideValue(w, h.at, p), Math.abs(w.range[1] - w.range[0])))
         latex = rewriteNumber(latex, Number(w.slide.slice(7)), to) ?? latex
+      }
+      // 定義の行の中の数 `number:F:2`（段の高さ・時間尺度の点。文書 41 の CG7。core/src/views/grips.rs）。名前が空ならこの行
+      else if ('slide' in w && w.slide.startsWith('number:')) {
+        const [, name, k] = /^number:(.*):(\d+)$/.exec(w.slide) ?? []
+        const owner = name === '' ? item : items.find((it) => !it.error && defNameOf(it) === name)
+        // 点の動く刻みを、数の刻みに直して丸める
+        const step = Math.max(...w.slope.map(Math.abs), 1e-6)
+        const next = owner && rewriteNumber(owner === item ? latex : owner.latex, Number(k), Number(fieldText(slideValue(w, h.at, p), spansAt(p, span)[j] * step)))
+        if (!owner || !next) return
+        if (owner === item) latex = next
+        else if (next !== owner.latex) {
+          setLatex(owner, next)
+          schedule(owner, 0)
+        }
+      }
+      // ⚙ の欄にスライダー 1 つを書いてあれば、そのスライダーを動かす（支える直線の傾き。文書 41 の CG7）
+      else if ('slide' in w && fieldSlider(item, `view.${w.slide}`)) {
+        const slider = fieldSlider(item, `view.${w.slide}`)!
+        const to = slideValue(w, h.at, p)
+        if (sliderValue(to, slider.slider) !== slider.param!.re) setParam(slider, to, 0)
       }
       // 曲面の上の点（文書 30 の DF6）: 点の動いた分を、媒介変数の値に直す
       else if ('slide' in w) patch[w.slide] = Number(fieldText(slideValue(w, h.at, p), Math.abs(w.range[1] - w.range[0])))

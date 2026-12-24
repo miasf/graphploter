@@ -196,6 +196,31 @@ export const SAMPLES: ViewSamples = {
         { latex: String.raw`\frac{9}{4}+ha`, options: { color: RED, view: { graph: false } } },
       ],
     },
+    // ---- 図（文書 41 の CG7） ----
+    {
+      label: '【いろいろな測度・増分で積む】段をつかんで引き上げると、柱が伸びる — オレンジの坂 F の段の上の点をつかんで動かす。段の高さ × そこでの f が柱の高さで、面積と柱を足したものが積分の値（h と段の場所 c を動かす）',
+      flat: true,
+      openFolder: true,
+      play: 'c',
+      playFrames: false,
+      view: { dims: 3, half: 3, xy: [-0.6, 5, -0.7, 5.2] },
+      items: [
+        { latex: 'h=0.6', param: 'h', options: slider(0.1, 1.2, 0.05) },
+        { latex: 'c=2', param: 'c', options: slider(0.5, 3.5, 0.05) },
+        { latex: String.raw`F\left(x\right)=\frac{x}{4}+h\operatorname{H}\left(x-c\right)`, options: { color: ORANGE } },
+        { latex: String.raw`f\left(x\right)=2+\frac{x\left(4-x\right)}{2}`, options: { color: GREEN } },
+        { latex: String.raw`\int_{\left[0,4\right]}f\,dF`, options: { color: RED, view: { bars: 'column' } } },
+      ],
+    },
+    {
+      label: '【ルベーグ積分・収束定理】低く広がって、地面に溶ける山 — どこの高さもそろって 0 に沈むのに、面積は 12 のまま右へ逃げていく。先に積分すれば 12、先に行き先を取れば 0（▶ で n を進める）',
+      flat: true,
+      openFolder: true,
+      view: { dims: 3, half: 6, xy: [-1, 14, -1.6, 5.4] },
+      items: [
+        { latex: String.raw`\lim_{n\to\infty}\int_0^{\infty}\frac{12x}{n^2}e^{-\frac{x}{n}}\,dx`, options: { color: RED, limitValueHidden: true, limitSourceHidden: true } },
+      ],
+    },
     {
       label: '【いろいろな測度・増分で積む】端の 1 点を入れるだけで、答えが変わる — 1 ずつ上がる階段で積むと、足すのは段のある点だけ。0 と b を範囲に入れるかどうかで、同じ区間の積分が 4 通りになる（b を動かす）',
       flat: true,

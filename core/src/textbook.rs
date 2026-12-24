@@ -112,6 +112,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     NOTES.with(|n| n.borrow_mut().clear());
     ROLES.with(|r| r.borrow_mut().clear());
     USED.with(|u| u.borrow_mut().clear());
+    crate::derivatives::subgradient::forget();
     permutations::forget();
     entries::forget();
     cosets::forget();

@@ -52,6 +52,19 @@ export const usesDirection = (latex: string) => /D\s*_/.test(latex) && (attempt(
 /** 向きの長さで割るか（⚙「方向を長さ 1 に直す」）。前に保存した行・サンプルは印が無く、割る。新しく打った行は 'raw' で、定義の極限のとおり */
 export const unitDirection = (view: ViewSettings | undefined) => view?.dir !== 'raw'
 
+/**
+ * 測度・関数の増分で積む積分だけの行（$\int_Af\,d\mu$・$\int_a^bf\,dF$）の、「面積と柱」の図の ⚙（文書 41 の CG7。core/src/views/columns.rs）。
+ * 前に保存した行・サンプルは印が無く、前からの絵のまま。新しく打った行に付ける
+ */
+export function columnMark(latex: string): 'bars' | 'plane' | null {
+  if (!/^\s*\\int/.test(latex) || latex.includes('=')) return null
+  const text = textOf(latex) ?? ''
+  if (/^@stieltjes\(|^@int\((?:[A-Z]|\{\w+\}),/.test(text)) return 'plane'
+  // 集合の上の ∫ f dx（測度が長さそのもの）は除く
+  const plain = /^@lebint\([^;]*;\{dx\};[a-z]\)/.test(text)
+  return (text.startsWith('@lebint(') && !plain) || /^@intset\(.*\{(?:by_\w+|d_(?![AVSxyztrsuv]\})\w+)\}/.test(text) ? 'bars' : null
+}
+
 /** 計算エンジンに送る行の文: 新しい行・「区間」を選んだ行は集合の読み、保存した行は今までの読み（変換できなければ例外） */
 export function rowText(latex: string, view: ViewSettings | undefined): string {
   if (readAsInterval(view) && readsAsPair(latex)) {
@@ -109,7 +122,10 @@ export function withLineMark(view: ViewSettings | undefined, before: string, aft
   // 方向微分を新しく書いた行は、長さで割らない読みに。前から方向微分だった行・手で選んだ行は、そのまま
   const directed = usesDirection(after)
   const kept = directed === usesDirection(before) || (directed && read?.dir !== undefined) ? read : patchView(read, { dir: directed ? 'raw' : undefined })
-  return mark === (kept?.line === true) ? kept : patchView(kept, { line: mark || undefined })
+  // 測度・増分の積分を新しく書いた行は、面積と柱の図に。前からそうだった行・⚙ で選んだ行は、そのまま
+  const [was, now] = [columnMark(before), columnMark(after)]
+  const drawn = was === now ? kept : patchView(kept, { ...(was && kept?.[was] === 'column' ? { [was]: undefined } : {}), ...(now && kept?.[now] === undefined ? { [now]: 'column' } : {}) })
+  return mark === (drawn?.line === true) ? drawn : patchView(drawn, { line: mark || undefined })
 }
 
 /** 段に分けて見せられる行か（文書 26 の SN15）: 名前を使って、∪・∩・∖・△・閉包・内部・境界の段が 2 つ以上になる式（定義の行は右辺） */

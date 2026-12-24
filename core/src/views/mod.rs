@@ -56,6 +56,7 @@ pub mod choice;
 pub(crate) mod complex_sets;
 pub(crate) mod construct;
 pub(crate) mod coordinate_functions;
+pub(crate) mod columns;
 pub(crate) mod condition_maps;
 pub(crate) mod convergence;
 pub(crate) mod convexity;
@@ -76,8 +77,10 @@ pub mod family;
 pub mod frame;
 pub(crate) mod general;
 pub mod grid;
+pub(crate) mod grips;
 pub mod image_pane;
 pub(crate) mod limits;
+pub(crate) mod limit_steps;
 pub mod jacobian;
 pub(crate) mod joint;
 pub mod lines;
@@ -104,6 +107,7 @@ pub mod random;
 pub(crate) mod recursion;
 pub mod riemann;
 pub mod samples;
+pub(crate) mod scale_steps;
 pub mod sde;
 pub(crate) mod set_of_sets;
 pub(crate) mod set_size;
@@ -143,6 +147,7 @@ pub mod states;
 pub mod steps;
 pub(crate) mod stochastic;
 pub mod subspaces;
+pub(crate) mod support;
 pub(crate) mod supremum;
 pub mod surface_geometry;
 pub mod table;
@@ -336,6 +341,9 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("partition", partition::row),
     ("darboux", darboux::row),
     ("measure", measure::row),
+    // 時間尺度の積分 ∫ f Δt の柱・極限と積分の順番（文書 41 の CG7）。記法が無ければすぐ帰る
+    ("scale_steps", scale_steps::row),
+    ("limit_steps", limit_steps::row),
     ("netlimit", crate::netlimit::row),
     // 時間で変わる流れと、運ばれる領域（文書 30 の DF7）: 今までは誤りの組 (y,-x+cos t) と、⚙ を入れたベクトル場・微分方程式の行だけ
     ("transport", transport::row),
@@ -1207,6 +1215,8 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
     }
     // 平面の集合の行の ⚙「支持線」「極集合を並べる」「分ける直線」（文書 30 の DF10）
     (feature, shaped) = convexity::decorate(&row, feature, shaped)?;
+    // 劣微分だけの行 ∂f(a)（文書 41 の CG7）: 集合の図に、支える直線・平面を足す
+    (feature, shaped) = support::decorate(&row, feature, shaped)?;
     // 2 つの量の点の図の ⚙（周りの分布・マス目・範囲）と、ばらつく曲線の ⚙「分位の帯」（文書 30 の DF2）
     (feature, shaped) = joint::decorate(&row, feature, shaped)?;
     shaped = bands::decorate(&row, feature, shaped);

@@ -9,7 +9,7 @@ use crate::expand::Expander;
 use crate::line_set::Span;
 use crate::parser::{Expr, SetE};
 use crate::scene::{Label, Layer, Role, Scene, BREAK, P3};
-use crate::views::Row;
+use crate::views::{columns, Row};
 
 /// 曲線の点の数の目安（表示範囲の幅あたり）
 const SAMPLES: usize = 600;
@@ -80,6 +80,22 @@ fn drawable(x: &mut Expander, m: &Measure, on: &SetE, width: f64) -> Vec<Part> {
         }
     }
     out
+}
+
+/// 「面積と柱」の図（文書 41 の CG7）の材料。数直線の上の積分だけ
+pub(in crate::views::measure) fn found(row: &Row, x: &mut Expander, q: &Ask) -> Option<columns::Found> {
+    let line = axis(row);
+    let e = almost(x, &q.f, 1).ok().filter(|_| q.dim == 1)?;
+    let (dense, bars) = gather(&line, x, q);
+    let stairs = match q.measure.parts.as_slice() {
+        [Part { scale, kind: Kind::Increment { f, weight, .. }, on: None, .. }] if [scale, weight].iter().all(|e| **e == num(1.0)) => Some(f.clone()),
+        _ => None,
+    };
+    let reach = Sets::new(row.params).line(&q.on).and_then(|s| s.reach());
+    let beyond = reach.is_none_or(|(a, b)| a < line.lo || b > line.hi);
+    let cells = cells(&line, &e, &dense).into_iter().filter(|c| c.2.is_finite()).map(|(x, [p, q], g)| (x, [p * g, q * g])).collect();
+    let bars = bars.into_iter().map(|(x, height, weight)| columns::Bar { x, height, weight }).collect();
+    Some(columns::Found { cells, bars, stairs, beyond }.gathered())
 }
 
 /// 部分ごとの、見えている区間と密度
@@ -188,13 +204,14 @@ fn on_line(scene: &mut Scene, row: &Row, x: &mut Expander, q: &Ask) {
     }
 }
 
-fn painted(line: &Line, e: &Expr, dense: &[(Vec<Span>, Expr)]) -> Paint {
-    let steps = || vec![Vec::new(); SHADES.len()];
-    let mut out = Paint { fills: [steps(), steps()], tops: [Vec::new(), Vec::new()] };
+/// 細かい区間と、両端の $f$ の値、真ん中の密度（部分の密度の和）
+type Cell = ([f64; 2], [f64; 2], f64);
+
+fn cells(line: &Line, e: &Expr, dense: &[(Vec<Span>, Expr)]) -> Vec<Cell> {
     // 区間の端で切った、x の並び
     let mut cuts: Vec<f64> = dense.iter().flat_map(|(s, _)| s.iter().flat_map(|s| [s.lo, s.hi])).collect();
     if cuts.is_empty() {
-        return out;
+        return Vec::new();
     }
     cuts.sort_by(f64::total_cmp);
     cuts.dedup();
@@ -208,7 +225,7 @@ fn painted(line: &Line, e: &Expr, dense: &[(Vec<Span>, Expr)]) -> Paint {
         }
         sum
     };
-    let mut cells: Vec<([f64; 2], [f64; 2], f64)> = Vec::new();
+    let mut cells: Vec<Cell> = Vec::new();
     for w in cuts.windows(2) {
         let mid = 0.5 * (w[0] + w[1]);
         if !dense.iter().any(|(s, _)| s.iter().any(|s| s.lo <= mid && mid <= s.hi)) {
@@ -218,9 +235,20 @@ fn painted(line: &Line, e: &Expr, dense: &[(Vec<Span>, Expr)]) -> Paint {
         // 端の値が無い関数（1/√x の 0）は、すぐ内側から
         let xs: Vec<f64> = (0..=n).map(|k| w[0] + (w[1] - w[0]) * (k as f64).clamp(1e-6, n as f64 - 1e-6) / n as f64).collect();
         let mids: Vec<f64> = xs.windows(2).map(|p| 0.5 * (p[0] + p[1])).collect();
-        let Some(ys) = exprs::values(e, "x", &xs, row.params) else { return out };
+        let Some(ys) = exprs::values(e, "x", &xs, row.params) else { return Vec::new() };
         let g = weight(&mids, mid);
         cells.extend((0..n).map(|k| ([xs[k], xs[k + 1]], [ys[k], ys[k + 1]], g[k])));
+    }
+    cells
+}
+
+fn painted(line: &Line, e: &Expr, dense: &[(Vec<Span>, Expr)]) -> Paint {
+    let steps = || vec![Vec::new(); SHADES.len()];
+    let mut out = Paint { fills: [steps(), steps()], tops: [Vec::new(), Vec::new()] };
+    let row = line.row;
+    let cells = cells(line, e, dense);
+    if cells.is_empty() {
+        return out;
     }
     let level = |g: f64| g.abs();
     let top = cells.iter().map(|c| level(c.2)).filter(|v| v.is_finite()).fold(0.0, f64::max);
