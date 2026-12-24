@@ -129,7 +129,9 @@ pub(crate) fn size_refusal(source: &str) -> Option<String> {
         return None;
     }
     sized_groups(source).into_iter().find(|g| (g.contains(|c| crate::parser::LOGIC_CHARS.contains(c)) || g.starts_with('[')) && is_finite_set(g) == Some(false)).map(|g| {
-        format!("{g} は有限集合と分からないので、要素の数を比べられません（長さ・面積なら λ({g}) と書いてください）")
+        // 長い条件は、計算エンジンの文のままでは読みにくい
+        let name = if g.chars().count() <= 6 { g } else { "この集合".into() };
+        format!("{name} は有限集合と分からないので、要素の数を比べられません（長さ・面積なら λ(A) の形で書いてください）")
     })
 }
 
