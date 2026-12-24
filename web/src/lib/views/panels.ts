@@ -60,6 +60,7 @@ import TransitionsSettings from './TransitionsSettings.svelte'
 import WaveformSettings from './WaveformSettings.svelte'
 import ModalSettings from './ModalSettings.svelte'
 import EdgeBitsSettings from './EdgeBitsSettings.svelte'
+import OrbitSettings from './OrbitSettings.svelte'
 
 /** ⚙ の値（item.view）。計算エンジンには「鍵=値」の行で送る（core/src/views/mod.rs の `Row::settings`） */
 export type ViewValue = number | string | boolean
@@ -142,6 +143,8 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'waveform', settings: WaveformSettings },
   { feature: 'modal', settings: ModalSettings },
   { feature: 'edge_bits', settings: EdgeBitsSettings },
+  // 漸化式の項の ∀n・∃n（文書 33）
+  { feature: 'orbit', settings: OrbitSettings },
 ]
 
 /** 行に出す部品（どれも当てはまらなければ空） */

@@ -2,7 +2,7 @@
  * 集合の境界の数を文にする（文書 11 docs/plan-set-boundary.md の PT0・D11、点を調べる PT1・D12）。
  * 計算エンジンは数だけ返す（MeshResult.set_info。2.9 の並び）。文は画面側で組み立てる（topologyText.ts と同じ形）。
  *
- * set_info の並び: [開閉 (0 開かつ閉 / 1 開 / 2 閉 / 3 どちらでもない), 境界の長さ, そのうち集合に入る分,
+ * set_info の並び: [開閉 (0 開かつ閉 / 1 開 / 2 閉 / 3 どちらでもない / 4 言えない), 境界の長さ, そのうち集合に入る分,
  *                  薄い部分の長さ, 切れ目の長さ, 白丸の数, 黒丸の数, 表示範囲の端で切れたか 0/1, …（PT2 で足す）]
  * 点を調べた結果（PT1）は別の並び MeshResult.set_probe（[[`probeText`]]）、連結成分（PT2）は MeshResult.set_components（[[`componentsText`]]）
  */
@@ -46,8 +46,8 @@ function openClosedLines(info: ArrayLike<number> | undefined, opts: { paint: boo
   if (!opts.paint && !opts.isSetRow) return []
   const kind = Math.round(info[0])
   const first = OPEN_CLOSED[kind]
-  if (first === undefined) return []
-  const lines = [first]
+  if (first === undefined && kind !== 4) return []
+  const lines = first === undefined ? [] : [first]
   if (opts.paint) {
     const [len, inside, thin, crack, holes, marks, cut] = [info[1], info[2], info[3], info[4], info[5], info[6], info[7]]
     if (len > 0) lines.push(`境界の長さ ${num(len)}（うち集合に入る分 ${num(inside)}）`)

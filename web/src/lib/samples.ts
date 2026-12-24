@@ -4785,6 +4785,30 @@ export const SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         ],
       },
       {
+        label: '「ずっと 2 以下にとどまる」と定義どおりに書いた集合（規則 z² + b z̄ + c の b を動かすと、マンデルブロ集合が崩れていく）',
+        flat: true,
+        view: { dims: 3, half: 2, xy: [-2.6, 1.8, -1.6, 1.6] },
+        items: [
+          { latex: 'b=0.4', param: 'b', options: { slider: { min: -1, max: 1 } } },
+          { latex: 'z_0=0', param: 'z0' },
+          { latex: String.raw`z_{n+1}=z_n^2+b\overline{z_n}+c`, options: { color: '#888888' } },
+          { latex: String.raw`\left\{c\in\mathbb{C}\mid\forall n\in\mathbb{N},\ \left|z_n\right|\le2\right\}`, options: { color: '#2d70b3' } },
+        ],
+      },
+      {
+        label: 'エノン写像で、いつまでも遠くへ飛んでいかない初めの点の集合（ある M で全部の |uₙ| ≤ M。a を動かす）',
+        flat: true,
+        view: { dims: 3, half: 2.5 },
+        items: [
+          { latex: 'a=0.9', param: 'a', options: { slider: { min: 0.2, max: 1.4 } } },
+          { latex: 'u_0=x', options: { color: '#888888' } },
+          { latex: 'v_0=y', options: { color: '#888888' } },
+          { latex: 'u_{n+1}=1-au_n^2+v_n', options: { color: '#888888' } },
+          { latex: 'v_{n+1}=0.3u_n', options: { color: '#888888' } },
+          { latex: String.raw`\left\{\left(x,y\right)\mid\exists M\in\mathbb{R}\ \forall n\in\mathbb{N},\ \left|u_n\right|\le M\right\}`, options: { color: '#c74440' } },
+        ],
+      },
+      {
         label: 'ジュリア集合を軌道の罠で塗る（軌道 z₁, z₂, … が十字（実軸・虚軸）に最も近づいた距離。配色「海」）',
         flat: true,
         view: { dims: 3, half: 2, xy: [-1.6, 1.6, -1.1, 1.1] },
