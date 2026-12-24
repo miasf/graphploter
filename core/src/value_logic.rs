@@ -11,6 +11,7 @@
 //! - ブール関数の微分は差分 f|ₓ₌₀ ⊕ f|ₓ₌₁（[`difference`]。D3）。式の全体が 0・1 の演算のときだけ
 //! - $\{0,1\}^n$ の元に付けた 1 つの文字 `v`（[`vectors`]）は、成分 `(v_1,…,v_n)` に開く
 //! - 座標の入った条件の最大・最小 $\max\{t\mid T(x,t)\le y\}$ は、点ごとの値にする（[`extent`]）
+//! - ブール関数の真理値の表（0・1 でない値を取れば誤り）は [`table`]。立方体・スペクトル・状態の図が一緒に使う
 //! - 座標を使う行は $\{0,1\}^k$ の点を調べて点で描き（[`draw`]）、有限の範囲の ∀・∃ は全部の組を分数で調べる（[`finite`]）
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -24,6 +25,7 @@ pub(crate) mod draw;
 pub(crate) mod extent;
 pub(crate) mod finite;
 mod rewrite;
+pub(crate) mod table;
 mod vectors;
 
 /// 計算エンジンの文での名前（`@band(a,b)`。利用者は `∧` で書く）と、関数

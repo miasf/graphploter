@@ -228,3 +228,44 @@ fn map_of_three_components() {
     assert!(kind("{mapping}((a,b,c),(b,c,a))").contains("ベクトル場"));
     assert!(kind("G(a,b,c)=(b,c,a) ; G(1,0,0)").contains('点'));
 }
+
+// ---------------------------------------------------------------------------
+// 組 1（立方体・スペクトル・状態の図）の前の下準備と、誤りの直し
+// ---------------------------------------------------------------------------
+
+const F: &str = "f(x,y,z)=(x∧¬y)∨z";
+
+/// 添字つきの命令 Inf_x(f)・Inf_1(f)・Stab_{1/2}(f)・Stab_ρ(f) が、関数の列や積でなく命令と読まれる（中身は BA3・BA4）
+#[test]
+fn subscripted_commands_are_read() {
+    for row in ["{Inf}_(x)(f)", "{Inf}_(x)(f)=1/4", "{Inf}_1(f)", "2{Inf}_(y)(f)+1", "{Inf}_(k)(f)", "{Inf}(f)"] {
+        let e = rows(&format!("{F} ; {row}"), true).0.read(row).map_or_else(|e| e, |k| k);
+        assert!(!e.contains("関数の列") && !e.contains("使えません") && !e.contains("は関数です"), "{row}: {e}");
+    }
+    for row in ["{Stab}_(((1)/(2)))(f)", "{Stab_rho}(f)", "{Stab}_(0.3)(f)=1"] {
+        let e = rows(&format!("{F} ; {row}"), true).0.read(row).map_or_else(|e| e, |k| k);
+        assert!(!e.contains("定義されていません") && !e.contains("は関数です"), "{row}: {e}");
+    }
+    // 同じ名前のスライダー・利用者の関数があれば、そちら
+    value("Inf1=3 ; {Inf}_1(2+1)", 9.0);
+    value("{Inf}(x)=x^2 ; {Inf}(3)", 9.0);
+    // 関数の列は、ほかの名前なら今までどおり
+    assert!(kind("{Gab}_(n)(x)=x^n").contains("関数の列"));
+}
+
+/// 係数 $\hat f(S)$ を、命令の後ろに引数を書いて。0・1 でない値を取る関数・引数は、黙って計算しない
+#[test]
+fn walsh_coefficients() {
+    for (s, want) in [("0,0,0", -0.25), ("1,0,0", 0.25), ("0,1,0", -0.25), ("0,0,1", 0.75), ("1,1,0", 0.25), ("1,0,1", 0.25), ("0,1,1", -0.25), ("1,1,1", 0.25)] {
+        value(&format!("{F} ; {{walsh}}(f)({s})"), want);
+        // 定義の和
+        value(&format!("{F} ; w(a,b,c)=2^(-3) @sumset(v; v∈⦃0,1⦄^(3)) (-1)^(f(v)+a*v_1+b*v_2+c*v_3) ; w({s})"), want);
+    }
+    value("m(x,y,z)=(x∧y)∨(y∧z)∨(z∧x) ; {walsh}(m)(1,1,1)", -0.5);
+    value("g(p,q)=p∨q ; c(a,b)={walsh}(g)(a,b) ; c(1,1)", 0.5);
+    // 二乗和は 1
+    value("g(p,q)=p∨q ; @sumset(s; s∈⦃0,1⦄^(2)) ({walsh}(g)(s))^2", 1.0);
+    value("g(p,q)=p∨q ; {walsh}(g)(0.5,1)", f64::NAN);
+    error("g(x,y)=x+y ; {walsh}(g)(0,1)", "0・1 の関数ではありません");
+    error("g=3 ; {walsh}(g)(0,1)", "関数");
+}

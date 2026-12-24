@@ -702,7 +702,7 @@ impl Row<'_> {
                         end = self.close[end + 1] + 1;
                     }
                     if end < b && self.toks[end].tok == Tok::LParen {
-                        if crate::views::named(&name) || MEASURES.contains(&name.as_str()) {
+                        if crate::views::named(&name) || crate::views::subscripted(&name).is_some() || MEASURES.contains(&name.as_str()) {
                             own = Kind::Value;
                         }
                         out += &self.group(end)?;
