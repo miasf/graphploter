@@ -510,7 +510,11 @@ pub(crate) fn rewrite(src: &str, rows: &mut [String]) -> Result<Option<String>, 
         let l = crate::views::fuzzy::rewrite(&l, &world).unwrap_or(l);
         let new = Reader::new(&l, &world).and_then(|r| {
             let a = r.whole().ok()?;
-            let used: Vec<String> = r.used.borrow().iter().cloned().collect();
+            let mut used: Vec<String> = r.used.borrow().iter().cloned().collect();
+            if has_implication(&a) {
+                let open: Vec<String> = used.iter().filter(|k| world.no_implication(k)).map(|k| format!("{k}⇒")).collect();
+                used.extend(open);
+            }
             let text = r.hit.get().then(|| world.render(&a).ok()).flatten()?;
             // これから読む行と同じ文は、rows の側で見る
             if !rows.iter().any(|r| r.trim() == l) {
@@ -561,6 +565,10 @@ pub(crate) fn rewrite(src: &str, rows: &mut [String]) -> Result<Option<String>, 
         }
         let used: Vec<String> = reader.used.borrow().iter().cloned().collect();
         own.extend(used.iter().cloned());
+        // 決めていない含意: 後から a⇒_(K)b=… の行を足したら、計算し直す
+        if has_implication(&a) {
+            own.extend(used.iter().filter(|k| world.no_implication(k)).map(|k| format!("{k}⇒")));
+        }
         if a_star(&a) {
             own.extend(world.stars.keys().map(|c| c.to_string()));
         }
@@ -938,7 +946,13 @@ pub(crate) fn direct(set: &str, sign: &str, params: &Params) -> Option<Source> {
     let lines: Vec<String> = defs.views.lines().into_iter().map(String::from).collect();
     let table = Lines::read(&lines, params);
     let s = table.ordered(set, sign)?;
-    Some(Source { name: format!("({}, {})", crate::expand::screen_name(&crate::views::unwritten(set)), ordered::shown(sign)), ..s })
+    // 書き並べた台は、短く
+    let shown = match s.carrier.as_ref() {
+        Some(c) if c.named => crate::expand::screen_name(&crate::views::unwritten(&c.text)),
+        Some(c) if c.text.chars().count() <= 24 => c.text.replace('⦃', "{").replace('⦄', "}").replace(',', ", "),
+        _ => "{…}".into(),
+    };
+    Some(Source { name: format!("({shown}, {})", ordered::shown(sign)), ..s })
 }
 
 /// 代数 `k` を使ったと数える（代数・台・演算の行と、そこに出てくるスライダー。変わったら計算し直す）
@@ -946,6 +960,9 @@ pub(crate) fn note_algebra(k: &str) {
     crate::expand::note_used(k);
     if let Ok(s) = world().source(k) {
         s.from.iter().for_each(|n| crate::expand::note_used(n));
+        if !s.ops.contains_key(&Role::Imp) {
+            crate::expand::note_used(&format!("{k}⇒"));
+        }
         crate::expand::note_params(&s.sliders);
     }
 }

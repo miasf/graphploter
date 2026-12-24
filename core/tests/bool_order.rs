@@ -383,6 +383,7 @@ fn diagrams_of_relations() {
         assert_eq!(s.points[0].points, want, "{text}");
     }
     error(&format!("{d} ; a H b⇔(a,b)∈D×D∧a<b ; {{hasse}} (H)"), "半順序ではありません");
+    assert!(scene("{hasse} (⦃1,2,4⦄,∣)", &[]).kind.starts_with("ハッセ図 ({1, 2, 4}, ∣)（元 3 個"));
     error("{hasse} (Z)", "代数の行の名前");
     error("{hasse} ()", "代数の行の名前");
     error("L=([0,1], min , max ,x↦1-x,0,1) ; {hasse} (L)", "並べられない");
@@ -456,6 +457,11 @@ fn used_names() {
     let used = c.used(&row).unwrap();
     for n in ["K", "D", "≼"] {
         assert!(used.contains(&n.to_string()), "{n}: {used:?}");
+    }
+    // まだ無い含意の行を後から足したら、計算し直す
+    for text in [format!("{D36} ; 6⇒_(K)2"), D36.to_string(), format!("{D36} ; f(x)=x⇒_(K)2 ; f(6)"), format!("{D36} ; {{hasse}} (K)")] {
+        let (c, row) = rows(&text, true);
+        assert!(c.used(&row).unwrap().contains(&"K⇒".to_string()), "{text}: {:?}", c.used(&row));
     }
     let params = |text: &str, names: &[(&str, f64)]| {
         let (_, row) = rows(text, true);
