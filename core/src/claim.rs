@@ -21,6 +21,7 @@ pub(crate) mod line;
 mod points;
 mod sets;
 mod shapes;
+pub(crate) mod vectors;
 
 pub(crate) use images::{unfold, unfold_formula};
 pub(crate) use limits::{at_integers, limit_claim_row, value_text as landau_value};

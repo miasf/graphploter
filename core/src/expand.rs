@@ -2680,7 +2680,9 @@ fn vector_derivative(op: &str, v: &Expr, coords: &[String]) -> Result<Expr, Stri
     };
     let d = |e: &Expr, c: &str| diff(e, c);
     Ok(match (op, v) {
-        ("grad", Expr::Tuple(_)) | ("lap", Expr::Tuple(_)) => return Err(format!("{name} はスカラーの式に使ってください")),
+        ("grad", Expr::Tuple(_)) => return Err(format!("{name} はスカラーの式に使ってください")),
+        // ベクトル場の Δ は、成分ごと（直交座標。rot rot F = grad div F − ΔF の Δ）
+        ("lap", Expr::Tuple(items)) if items.len() <= 3 => Expr::Tuple(items.iter().map(|f| vector_derivative(op, f, coords)).collect::<Result<_, _>>()?),
         ("lap", _) => {
             let mut s = Expr::Num(0.0);
             for c in coords {
@@ -2701,6 +2703,64 @@ fn vector_derivative(op: &str, v: &Expr, coords: &[String]) -> Result<Expr, Stri
             Expr::Tuple(vec![sub(d(r, &coords[1])?, d(q, &coords[2])?), sub(d(p, &coords[2])?, d(r, &coords[0])?), sub(d(q, &coords[0])?, d(p, &coords[1])?)])
         }
         _ => return Err(format!("{name} は 2 成分か 3 成分のベクトル場 (P, Q, R) に使ってください")),
+    })
+}
+
+/// ∇・∇·・∇×・Δ の演算子か
+fn is_vector_operator(e: &Expr) -> bool {
+    matches!(e, Expr::Op { op, args } if args.len() == 1 && matches!(op.as_str(), "grad" | "div" | "rot" | "curl" | "lap"))
+}
+
+fn has(e: &Expr, wanted: &dyn Fn(&Expr) -> bool) -> bool {
+    let found = std::cell::Cell::new(false);
+    e.rewrite(&|x| {
+        found.set(found.get() || wanted(x));
+        None
+    });
+    found.get()
+}
+
+/// ∇ の相手が $f\times F$ か $f\cdot F$ のとき、$f$・$F$ と、∇ を $f$ だけに掛けた式 $(\nabla f)\times F$・$(\nabla f)\cdot F$
+/// （$F$ がベクトルのときだけ、呼ぶ側がこちらに読み替える）
+pub(crate) fn gradient_factor(arg: &Expr) -> Option<(&Expr, &Expr, Expr)> {
+    let gradient = |f: &Expr| Expr::Op { op: "grad".into(), args: vec![f.clone()] };
+    match arg {
+        Expr::Op { op, args } if op == "cross" && args.len() == 2 => Some((&args[0], &args[1], Expr::Op { op: "cross".into(), args: vec![gradient(&args[0]), args[1].clone()] })),
+        Expr::Bin(BinOp::Mul, f, field) => Some((f, field, Expr::Bin(BinOp::Mul, Box::new(gradient(f)), field.clone()))),
+        _ => None,
+    }
+}
+
+/// 式のどこかに ∇・∇·・∇×・Δ があるか
+pub(crate) fn has_vector_operator(e: &Expr) -> bool {
+    has(e, &is_vector_operator)
+}
+
+/// 式のどこかに外積 $F\times G$ があるか（× の片側でも、値がベクトルの関数の名前だけ）
+pub(crate) fn has_field_cross(e: &Expr) -> bool {
+    let defs = current();
+    let field = |x: &Expr| matches!(x, Expr::Var(v) if matches!(defs.get(v), Some(Def::Function { args, body: Expr::Tuple(_) }) if args.len() >= 2));
+    has(e, &|x| matches!(x, Expr::Op { op, args } if op == "cross" && args.iter().any(field)))
+}
+
+/// ベクトル解析の行（∇・∇·・∇×・Δ のある行）では、名前だけの場 $f$・$F$（引数が座標 x, y, z の、2 変数か 3 変数の関数）を
+/// $f(x,y,z)$ と読む: $\nabla(fg)=f\nabla g+g\nabla f$。関数の合成（$f\circ g$）のある式は、そのまま
+pub(crate) fn fields_at_coordinates(e: &Expr) -> Expr {
+    let defs = current();
+    let coords = ["x", "y", "z"];
+    let field = |name: &str| match defs.get(name) {
+        Some(Def::Function { args, .. }) if matches!(args.len(), 2 | 3) && args.iter().zip(coords).all(|(a, c)| a == c) => Some(args.len()),
+        Some(Def::Value(_)) => function_arity(name).filter(|n| matches!(n, 2 | 3)),
+        _ => None,
+    };
+    if has(e, &|x| matches!(x, Expr::Op { op, .. } if op == "compose")) {
+        return e.clone();
+    }
+    e.rewrite(&|x| match x {
+        // 演算子の相手が名前だけなら、演算子の側が座標に当てはめる
+        Expr::Op { args, .. } if is_vector_operator(x) && matches!(args[0], Expr::Var(_)) => Some(x.clone()),
+        Expr::Var(v) => field(v).map(|n| Expr::Apply { name: v.clone(), primes: 0, args: coords[..n].iter().map(|c| Expr::Var((*c).into())).collect() }),
+        _ => None,
     })
 }
 
@@ -7888,6 +7948,17 @@ impl<'a> Expander<'a> {
                     }
                     _ => Err(fn_as_value_error(arg)),
                 };
+            }
+        }
+        // ∇f × F は (∇f) × F、∇f · ∇g は (∇f) · (∇g)（外積と、ベクトルを掛けた積の勾配ではない）
+        if op == "grad" {
+            if let Some((f, field, whole)) = gradient_factor(arg) {
+                if matches!(self.val(field)?, Val::S(Expr::Tuple(_)) | Val::Fn { body: Expr::Tuple(_), .. }) && !matches!(self.val(f)?, Val::S(Expr::Tuple(_)) | Val::Fn { body: Expr::Tuple(_), .. }) {
+                    return match self.val(&whole)? {
+                        Val::S(s) => Ok(s),
+                        Val::Fn { .. } => Err(fn_as_value_error(arg)),
+                    };
+                }
             }
         }
         let v = match self.val(arg)? {
