@@ -8912,6 +8912,8 @@ function bareQuantifiers(latex: string): string {
 
 function convertLatex(latex: string): string {
   latex = bareQuantifiers(normalizeExternalLatex(latex))
+  // 多項式の剰余環の割る所 \mathbb R[X]/\langle X^2+1\rangle は、丸括弧と同じ（文書 34 の NS7）
+  latex = latex.replace(/(\\mathbb\s*\{?\s*[RQZC]\s*\}?\s*(?:\\left)?\[\s*[A-Za-z]\s*(?:\\right)?\]\s*\/\s*)(?:\\left)?\\langle((?:(?!\\langle|\\rangle).)*?)(?:\\right)?\\rangle/g, '$1($2)')
   const primes = boundPrimes(latex)
   if (primes !== null) return primes
   // 点の名前の行 \mathrm{A}(1,2) は点の定義 A=(1,2)、図形の名前の行 C: x^2+y^2=1 は集合の定義 C=\{(x,y)\mid …\}（AB2c の Q7・Q10）

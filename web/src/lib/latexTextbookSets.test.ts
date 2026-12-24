@@ -43,6 +43,15 @@ for (const [latex, saved, typed] of [
   // 括弧で囲った量化の頭
   [R`(\forall x\in A)(\exists y\in A)(x<y)`, '@forall(x∈A)@exists(y∈A)x<y'],
   [R`\left(\forall x\in A\right)\left(x>0\right)`, '@forall(x∈A)x>0'],
+  // 多項式の剰余環
+  [R`R=\mathbb R[X]/(X^2+1)`, 'R=ℝ@gauss(X)/(X^(2)+1)'],
+  [R`R=\mathbb{Q}\left[x\right]/\left\langle x^3-2\right\rangle`, 'R=ℚ@gauss(x)/(x^(3)-2)'],
+  [R`[X]^2=[-1]`, '@gauss(X)^(2)=@gauss(-1)'],
+  // 始めの元と閉じている演算
+  [R`\bigcap\{K\subseteq\mathbb R\mid1\in K,\ \forall x,y\in K\,(x-y\in K)\}`, '@capof⦃K⊆ℝ∣1∈K,@forall(x∈K)@forall(y∈K)x-y∈K⦄'],
+  // 数列の関係
+  [R`(a_n)\sim(b_n)\iff\lim_{n\to\infty}(a_n-b_n)=0`, '(a_(n))∼(b_(n))⇔@lim(n,∞)(a_(n)-b_(n))=0'],
+  [R`(a_n)\in\mathbb Q^{\mathbb N}`, '(a_(n))∈ℚ^(ℕ)'],
   // 終わりのある並びは今までどおり
   [R`A=\{1,2,\dots,5\}`, 'A=⦃1,2,3,4,5⦄', 'A=(⦃1,2,3,4,5⦄)'],
   [R`A_n=\{1,2,\dots,n\}`, 'A_(n)=⦃j∣(j∈ℤ)∧(1<=j<=n)⦄'],

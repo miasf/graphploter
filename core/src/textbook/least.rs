@@ -504,7 +504,8 @@ impl Made {
     fn text(&self, k: &str) -> String {
         match self {
             Made::Finite(v) if v.is_empty() => "∅".into(),
-            Made::Finite(v) => format!("⦃{}⦄", v.iter().map(number).collect::<Vec<_>>().join(",")),
+            // 数を並べただけの波括弧は、行ではベクトルとも読めるので、条件の形で
+            Made::Finite(v) => format!("⦃{k}∣{k}∈⦃{}⦄⦄", v.iter().map(number).collect::<Vec<_>>().join(",")),
             Made::Runs(r) => r.text(k),
             Made::Powers { fixed, seeds, ratios } => {
                 let letters: Vec<String> = (0..ratios.len()).map(|j| if j == 0 { k.to_string() } else { format!("{{rank{}}}", char::from(b'a' + (j % 26) as u8)) }).collect();
@@ -574,7 +575,7 @@ impl Runs {
                 x += way.clone();
             }
             let tail = rule(&start, &way, (false, true), k);
-            return if before.is_empty() { tail } else { format!("(⦃{}⦄∪{tail})", before.join(",")) };
+            return if before.is_empty() { tail } else { format!("⦃{k}∣{k}∈(⦃{}⦄∪{tail})⦄", before.join(",")) };
         }
         let step = if self.ends.0 { self.step.clone() } else { -self.step.clone() };
         joined(self.reps.iter().map(|e| rule(e, &step, (false, true), k)).collect())
