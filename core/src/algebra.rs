@@ -16,8 +16,8 @@
 //! # ほかのステップの使う口
 //!
 //! - [`find`]（名前から代数）・[`from_order`]（順序だけから。BA5・BA10）・[`from_tables`]（商・直積。BA6）・[`models`]（妥当・帰結）
-//! - 決めていない含意は `views/order.rs` の `implication`、$K/I$ は `views/set_algebra.rs` の `derived`、$\Rightarrow_T$ などは
-//!   `views/fuzzy.rs` の `rewrite`、図は `views/order.rs` の `picture`
+//! - 決めていない含意は `views/order.rs` の `implication`、$K/I$ は `views/set_algebra.rs` の `derived`、2 変数の関数 T の $\Rightarrow_T$ は
+//!   `views/fuzzy.rs` の `implications`、図は `views/order.rs` の `picture`
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -184,6 +184,13 @@ impl World {
                 }
             }
         }
+        // 2 変数の関数 T の含意 a ⇒_T b（文書 32 の BA7）。別の行で決めていれば、それ
+        for (k, body) in crate::views::fuzzy::implications(lines, params) {
+            let new = || Ok(Rc::new(Source { name: k.clone(), sliders: table.mentions(&crate::views::written(&k)), from: vec![k.clone()], ..Source::default() }));
+            if let Ok(s) = out.sources.entry(k.clone()).or_insert_with(new) {
+                Rc::make_mut(s).ops.entry(Role::Imp).or_insert(OpDef::Rule(vec![vec!["x".into()], vec!["y".into()]], body));
+            }
+        }
         for l in lines {
             let Some((left, _)) = l.strip_prefix("@arrow").unwrap_or(l).split_once('=') else { continue };
             let name = crate::expand::set_def_name(left.split('(').next().unwrap_or(left));
@@ -220,7 +227,7 @@ impl World {
             Some(Ok(s)) => Ok(s.clone()),
             Some(Err(e)) => Err(e.clone()),
             None if self.sliders.contains(k) => Err(format!("{k} は数のスライダーなので、代数として使えません（スライダーか代数の、どちらかの名前を変えてください）")),
-            None => Err(format!("代数 {k} の行がありません（{k} = (台, ∧, ∨, ¬, 0, 1) の行を書いてください）")),
+            None => Err(format!("代数 {k} の行がありません（{k} = (台, ∧, ∨, ¬, 0, 1) の行を書いてください。⇒ だけなら、2 変数の関数 {k}(x, y) = … の行でも使えます）")),
         }
     }
 
@@ -323,8 +330,11 @@ fn definitions(k: &str, s: &Source, flavor: Flavor, stars: &BTreeMap<char, Strin
 pub(crate) fn declare(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
     MEMORY.with(|m| *m.borrow_mut() = Memory::default());
     eval::forget();
+    // 双対 T^*・関係の合成（文書 32 の BA7）は、先に定義の文へ
+    let opened = crate::views::fuzzy::open(src, rows, params);
+    let src = opened.as_deref().unwrap_or(src);
     if !src.lines().chain(rows.iter().map(String::as_str)).any(maybe) {
-        return None;
+        return opened;
     }
     let mut lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
     let listed = lines.len();
@@ -407,6 +417,11 @@ pub(crate) fn is_name(n: &str) -> bool {
     MEMORY.with(|m| m.borrow().world.is_name(n))
 }
 
+/// 2 変数の関数 T の含意の隠れた名前 `Tǀimp` か（文書 32 の BA7）。有限の範囲の文は、全部の組を調べるほうが判定より速い
+pub(crate) fn residuum(n: &str) -> bool {
+    n.strip_suffix("imp").and_then(|n| n.strip_suffix(MARK)).is_some_and(|k| world().sources.get(k).is_some_and(|s| s.as_ref().is_ok_and(|s| s.carrier.is_none())))
+}
+
 /// [`declare`] で読んだ代数の書き方を、定義の行と読む行の中で書き直す（一般の定義を具体化した後に呼ぶ）
 pub(crate) fn rewrite(src: &str, rows: &mut [String]) -> Result<Option<String>, String> {
     let world = world();
@@ -417,7 +432,6 @@ pub(crate) fn rewrite(src: &str, rows: &mut [String]) -> Result<Option<String>, 
     let mut inner: Vec<String> = Vec::new();
     for l in src.lines() {
         let l = plain(l);
-        let l = crate::views::fuzzy::rewrite(&l, &world).unwrap_or(l);
         let new = Reader::new(&l, &world).and_then(|r| {
             let a = r.whole().ok()?;
             let used: Vec<String> = r.used.borrow().iter().cloned().collect();
@@ -447,9 +461,6 @@ pub(crate) fn rewrite(src: &str, rows: &mut [String]) -> Result<Option<String>, 
             continue;
         }
         *r = plain(r);
-        if let Some(t) = crate::views::fuzzy::rewrite(r, &world) {
-            *r = t;
-        }
         let Some(reader) = Reader::new(r, &world) else { continue };
         let a = match reader.whole() {
             Ok(a) => a,
@@ -495,7 +506,8 @@ pub(crate) fn rewrite(src: &str, rows: &mut [String]) -> Result<Option<String>, 
                     continue;
                 }
                 // `{Kǀand}(x,y)=1` が、定義の行に見えないように
-                let call = text.starts_with('{') && text.split_once('(').is_some_and(|(h, _)| h.contains(MARK));
+                let bare = text.trim_start_matches('(');
+                let call = bare.starts_with('{') && bare.split_once('(').is_some_and(|(h, _)| h.contains(MARK));
                 if call && matches!(&*a, Ast::Rel(_, s) if matches!(s[0].0, Sign::Eq | Sign::Le | Sign::Ge)) { format!("1*{text}") } else { text }
             }
         };

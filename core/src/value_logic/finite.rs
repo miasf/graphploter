@@ -624,7 +624,7 @@ pub(crate) fn uses_logic(f: &Formula, params: &Params) -> bool {
         let whole = |e: &Expr| {
             let hit = std::cell::Cell::new(super::uses(e));
             e.rewrite(&|x| {
-                if matches!(x, Expr::Call(crate::functions::Func::Gcd | crate::functions::Func::Lcm, _)) {
+                if matches!(x, Expr::Call(crate::functions::Func::Gcd | crate::functions::Func::Lcm, _)) || matches!(x, Expr::Apply { name, .. } if crate::algebra::residuum(name)) {
                     hit.set(true);
                 }
                 None

@@ -353,6 +353,8 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     // ヤコビ行列 J_F(u,v)・∂(X,Y)/∂(u,v)（文書 30 の DF14）
     ("jacobian", jacobian::jacobian),
     ("jacobianof", jacobian::jacobianof),
+    // 関係の合成 R ∘_(max,min) S（文書 32 の BA7。`fuzzy/notation.rs` が書き直す）
+    ("relcomp", fuzzy::relcomp),
 ];
 
 /// 変数を束縛する命令: `@upint(x,a,b)(f)`・`@stieltjes(x,a,b)(f,g(x))`・`@lebint(集合; 測度; x)(f)`（[`SIGNS`] の関数が受ける）

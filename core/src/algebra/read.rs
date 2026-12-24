@@ -290,6 +290,9 @@ impl<'a> Lines<'a> {
         if matches!(word, "min" | "max" | "gcd" | "lcm") {
             return Some(OpDef::Func(word.to_string()));
         }
+        if word == "luk" && !self.arity.contains_key(word) {
+            return Some(OpDef::Func("{luk}".into()));
+        }
         if !is_word(t) {
             return None;
         }
