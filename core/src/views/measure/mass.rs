@@ -1010,6 +1010,53 @@ pub(super) fn law(name: &str, a: &Expr, b: &Expr) -> Option<Part> {
             let g = mul(pow(x(), sub(a.clone(), num(1.0))), e(neg(div(x(), b.clone()))));
             (div(g, mul(exprs::call(Func::Gamma, a.clone()), pow(b.clone(), a.clone()))), ray(0.0, f64::INFINITY, true))
         }
+        // 名前のある分布のうち、ほかの分布の母数を決めたもの
+        "Ber" => return law("Bin", &num(1.0), a),
+        "χ²" => return law("Gamma", &div(a.clone(), num(2.0)), &num(2.0)),
+        "t" => {
+            let half = |t: Expr| div(t, num(2.0));
+            let gamma = |t: Expr| exprs::call(Func::Gamma, t);
+            let more = add(a.clone(), num(1.0));
+            let below = mul(exprs::call(Func::Sqrt, mul(a.clone(), Expr::Const(crate::parser::Constant::Pi))), gamma(half(a.clone())));
+            let g = pow(add(num(1.0), div(pow(x(), num(2.0)), a.clone())), neg(half(more.clone())));
+            (mul(div(gamma(half(more)), below), g), None)
+        }
+        "F" => {
+            let half = |t: &Expr| div(t.clone(), num(2.0));
+            let r = div(a.clone(), b.clone());
+            let g = div(mul(pow(r.clone(), half(a)), pow(x(), sub(half(a), num(1.0)))), pow(add(num(1.0), mul(r, x())), half(&add(a.clone(), b.clone()))));
+            (div(g, Expr::Call(Func::Beta, vec![half(a), half(b)])), ray(0.0, f64::INFINITY, true))
+        }
+        "Cauchy" => {
+            let z = div(sub(x(), a.clone()), b.clone());
+            (div(num(1.0), mul(mul(Expr::Const(crate::parser::Constant::Pi), b.clone()), add(num(1.0), pow(z, num(2.0))))), None)
+        }
+        "LogNormal" => {
+            let two = |t: Expr| mul(num(2.0), t);
+            let d = sub(exprs::call(Func::Ln, x()), a.clone());
+            let below = mul(x(), exprs::call(Func::Sqrt, mul(two(Expr::Const(crate::parser::Constant::Pi)), b.clone())));
+            (div(e(neg(div(pow(d, num(2.0)), two(b.clone())))), below), ray(0.0, f64::INFINITY, true))
+        }
+        "Weibull" => {
+            let z = || div(x(), b.clone());
+            (mul(mul(div(a.clone(), b.clone()), pow(z(), sub(a.clone(), num(1.0)))), e(neg(pow(z(), a.clone())))), ray(0.0, f64::INFINITY, true))
+        }
+        "Geom" => return law("NB", &num(1.0), a),
+        "NB" => {
+            let k = || var("k");
+            let r = exprs::value(a, &crate::expand::sliders())?;
+            let less = |t: Expr| sub(t, num(1.0));
+            let weight = mul(Expr::Call(Func::NCr, vec![less(k()), less(a.clone())]), mul(pow(b.clone(), a.clone()), pow(sub(num(1.0), b.clone()), sub(k(), a.clone()))));
+            return Some(Part::new(Kind::Points { n: "k".into(), from: r.round() as i64, to: None, weight, at: vec![k()] }, 1));
+        }
+        "HG" => {
+            let k = || var("k");
+            let params = crate::expand::sliders();
+            let fieldnum::dist::Dist::Hypergeometric { total, marked, drawn } = crate::views::random::laws::dist(crate::views::random::laws::find("HG")?.0, exprs::value(a, &params)?, exprs::value(b, &params)?)? else { return None };
+            let choose = |n: f64, k: Expr| Expr::Call(Func::NCr, vec![num(n), k]);
+            let weight = div(mul(choose(marked, k()), choose(total - marked, sub(num(drawn), k()))), choose(total, num(drawn)));
+            return Some(Part::new(Kind::Points { n: "k".into(), from: (drawn - (total - marked)).max(0.0) as i64, to: Some(drawn.min(marked) as i64), weight, at: vec![k()] }, 1));
+        }
         "Bin" | "Poisson" => {
             let k = || var("k");
             let fact = |t: Expr| exprs::call(Func::Gamma, add(t, num(1.0)));

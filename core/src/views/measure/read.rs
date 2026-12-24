@@ -536,7 +536,8 @@ fn distribution(x: &mut Expander, name: &str) -> Result<Measure, String> {
     let lost = || format!("乱数 {name} がありません（{name} ∼ N(0, 1) のような行を足してください）");
     match law_of(x, name)?.ok_or_else(lost)? {
         Spread::Named(kind, a, b) => {
-            let p = mass::law(kind, &a, &b).ok_or_else(|| format!("分布 {kind} の母数を、数で決めてください"))?;
+            let name = crate::views::random::laws::name(kind);
+            let p = mass::law(name, &a, &b).ok_or_else(|| format!("分布 {name} の母数を、数で決めてください"))?;
             Ok(Measure { parts: vec![p], assumed: None })
         }
         Spread::Values(points) => {

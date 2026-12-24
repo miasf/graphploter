@@ -271,6 +271,9 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
     // 値としての ∧・∨・⊕・¬（文書 32 の BA1）は、描く道と同じ書き直しをしてから読む
     let opened = crate::value_logic::row(source, params).ok().flatten();
     let source = opened.as_deref().unwrap_or(source);
+    // 平均・分散 E[X∣X>0]・Var(X) を命令の文に（文書 36 の RG1）
+    let means = crate::views::random::exact_row(source, params);
+    let source = means.as_deref().unwrap_or(source);
     let powers = crate::set_power::row(source, params);
     let source = powers.as_deref().unwrap_or(source);
     let limits = crate::set_limit::row(source, params);

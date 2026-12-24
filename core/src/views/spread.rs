@@ -69,10 +69,10 @@ pub(crate) fn slope_of(args: &[Expr]) -> Option<Expr> {
 
 /// 表から引く段・折れ線の節（分位・経験分布）か。微分すると黙って 0 になるので、`diff.rs` が誤りにする
 pub(crate) fn is_stair(args: &[Expr]) -> bool {
-    matches!(args.first(), Some(Expr::Num(k)) if [LEVEL, SLOPE, random::SHARE, super::bands::POINT].contains(&(*k as usize)))
+    matches!(args.first(), Some(Expr::Num(k)) if [LEVEL, SLOPE, random::SHARE, super::bands::POINT, random::laws::SHARE_OF, super::sde::PATH].contains(&(*k as usize)))
 }
 
-/// 分布 1 つ: [`random::DISTRIBUTIONS`] の番号と母数か、表（自分の密度・有限個の値・並べた標本）
+/// 分布 1 つ: 名前のある分布の種類（[`random::laws`]）と母数か、表（自分の密度・有限個の値・並べた標本）
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Law {
     kind: usize,
@@ -85,7 +85,7 @@ impl Law {
     pub(super) fn of(node: &Expr) -> Option<Law> {
         let Expr::Call(Func::RandAt, args) = node else { return None };
         let (Expr::Num(kind), Expr::Num(a), Expr::Num(b)) = (&args[0], &args[1], &args[2]) else { return None };
-        (*kind as usize <= FROM_TABLE).then_some(Law { kind: *kind as usize, a: *a, b: *b })
+        (*kind as usize == FROM_TABLE || random::laws::is_named(*kind as usize)).then_some(Law { kind: *kind as usize, a: *a, b: *b })
     }
 
     /// 並べた標本・データの表
@@ -97,7 +97,7 @@ impl Law {
         if self.kind == FROM_TABLE {
             return match random::table(self.a as u64).as_deref() {
                 _ if !(0.0..=1.0).contains(&p) => f64::NAN,
-                Some(random::Table::Density(d)) => d.quantile(p),
+                Some(random::Table::Density(d, _)) => d.quantile(p),
                 Some(random::Table::Values(_, s)) => core::level(s, p),
                 Some(random::Table::Sorted(s)) => core::quantile(s, p),
                 _ => f64::NAN,
@@ -112,7 +112,7 @@ impl Law {
 }
 
 /// 名前のある分布の累積 $P(X\le x)$
-fn below(d: &Dist, x: f64) -> f64 {
+pub(super) fn below(d: &Dist, x: f64) -> f64 {
     let c = |v: f64| C::new(v, 0.0);
     match *d {
         Dist::Normal { mean, var } => 0.5 * sp::erfc(c((mean - x) / (2.0 * var).sqrt())).re,
@@ -125,6 +125,19 @@ fn below(d: &Dist, x: f64) -> f64 {
         Dist::Poisson { rate } => core::gamma_share(x.floor() + 1.0, rate, true),
         Dist::Binomial { n, .. } if x >= n => 1.0,
         Dist::Binomial { n, p } => sp::beta_regularized(c(1.0 - p), c(n - x.floor()), c(x.floor() + 1.0)).re,
+        Dist::NegBinomial { r, .. } if x < r => 0.0,
+        Dist::NegBinomial { r, p } => sp::beta_regularized(c(p), c(r), c(x.floor() - r + 1.0)).re,
+        Dist::Hypergeometric { .. } => random::laws::picked(d, x.floor()),
+        Dist::StudentT { nu } => {
+            let far = 0.5 * sp::beta_regularized(c(nu / (nu + x * x)), c(0.5 * nu), c(0.5)).re;
+            if x < 0.0 { far } else { 1.0 - far }
+        }
+        Dist::FRatio { .. } | Dist::LogNormal { .. } if x <= 0.0 => 0.0,
+        Dist::FRatio { d1, d2 } => sp::beta_regularized(c(d1 * x / (d1 * x + d2)), c(0.5 * d1), c(0.5 * d2)).re,
+        Dist::Cauchy { at, width } if x < at - width => (width / (at - x)).atan() / std::f64::consts::PI,
+        Dist::Cauchy { at, width } => 0.5 + ((x - at) / width).atan() / std::f64::consts::PI,
+        Dist::LogNormal { mean, var } => 0.5 * sp::erfc(c((mean - x.ln()) / (2.0 * var).sqrt())).re,
+        Dist::Weibull { k, lambda } => -(-(x.max(0.0) / lambda).powf(k)).exp_m1(),
     }
 }
 
@@ -401,6 +414,19 @@ pub(super) fn data_moment(x: &mut Expander, args: &[Expr], var: bool) -> Result<
             m
         }
     }))
+}
+
+/// 同じ番号どうしを組にしたデータ 2 つ（乱数なら `None`。共分散・相関）
+pub(super) fn data_pair(x: &mut Expander, a: &Expr, b: &Expr) -> Result<Option<[Vec<f64>; 2]>, String> {
+    if random::named_in(a) || random::named_in(b) {
+        return Ok(None);
+    }
+    let (Some(p), Some(q)) = (random::all(|| listed(x, a))?, random::all(|| listed(x, b))?) else { return Ok(None) };
+    if p.len() != q.len() {
+        return Err(format!("2 つの並びの個数が違います（{} 個と {} 個）。同じ番号の数どうしを組にします", p.len(), q.len()));
+    }
+    crate::expand::add_note(BY_N);
+    Ok(Some([p, q]))
 }
 
 /// `ecdf(X, x)`: 経験分布（標本・データのうち、x 以下の割合）
@@ -685,9 +711,9 @@ fn fitted(which: &str, sorted: &[f64]) -> Result<Option<(Dist, String)>, String>
 /// 分布 `d` の密度（`total` なら累積）の線
 fn theory(row: &Row, d: &Dist, sorted: &[f64], total: bool) -> Vec<P3> {
     let (lo, hi) = (sorted[0], sorted[sorted.len() - 1]);
-    let sd = d.var().sqrt();
-    let (lo, hi) = (lo.min(d.mean() - 3.5 * sd), hi.max(d.mean() + 3.5 * sd));
-    let mut xs: Vec<f64> = (0..=300).map(|k| lo + (hi - lo) * k as f64 / 300.0).chain((-30..=30).map(|k| d.mean() + 0.12 * sd * k as f64)).collect();
+    let (mean, sd) = d.middle();
+    let (lo, hi) = (lo.min(mean - 3.5 * sd), hi.max(mean + 3.5 * sd));
+    let mut xs: Vec<f64> = (0..=300).map(|k| lo + (hi - lo) * k as f64 / 300.0).chain((-30..=30).map(|k| mean + 0.12 * sd * k as f64)).collect();
     // 端の跳びは、すぐ両側に点を取る
     let (a, b) = d.support();
     xs.extend([a, b].into_iter().filter(|v| v.is_finite()).flat_map(|e| [e - 1e-9 * e.abs().max(1.0), e, e + 1e-9 * e.abs().max(1.0)]));

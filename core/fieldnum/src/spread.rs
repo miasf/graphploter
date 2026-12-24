@@ -273,11 +273,11 @@ impl Dist {
     /// 値の範囲
     pub fn support(&self) -> (f64, f64) {
         match *self {
-            Dist::Normal { .. } => (f64::NEG_INFINITY, f64::INFINITY),
+            Dist::Normal { .. } | Dist::StudentT { .. } | Dist::Cauchy { .. } => (f64::NEG_INFINITY, f64::INFINITY),
             Dist::Uniform { a, b } => (a, b),
-            Dist::Exp { .. } | Dist::Gamma { .. } | Dist::Poisson { .. } => (0.0, f64::INFINITY),
+            Dist::Exp { .. } | Dist::Gamma { .. } | Dist::FRatio { .. } | Dist::LogNormal { .. } | Dist::Weibull { .. } => (0.0, f64::INFINITY),
             Dist::Beta { .. } => (0.0, 1.0),
-            Dist::Binomial { n, .. } => (0.0, n),
+            Dist::Binomial { .. } | Dist::Poisson { .. } | Dist::NegBinomial { .. } | Dist::Hypergeometric { .. } => self.whole_range(),
         }
     }
 
@@ -286,7 +286,8 @@ impl Dist {
         if self.check().is_err() || !(0.0..=1.0).contains(&p) {
             return f64::NAN;
         }
-        let (mean, sd) = (self.mean(), self.var().sqrt());
+        // 平均の決まらない分布では、中央値の目安から探す
+        let (mean, sd) = self.middle();
         match *self {
             Dist::Uniform { a, b } => a + (b - a) * p,
             Dist::Exp { rate } => -(-p).ln_1p() / rate,
@@ -294,8 +295,20 @@ impl Dist {
             // 上の裾は、下の裾を折り返して桁を保つ
             Dist::Normal { .. } if p > 0.5 => 2.0 * mean - self.quantile(cdf, 1.0 - p),
             Dist::Normal { .. } if p == 0.5 => mean,
-            Dist::Binomial { .. } | Dist::Poisson { .. } if sd == 0.0 => mean,
-            Dist::Binomial { .. } | Dist::Poisson { .. } => invert_whole(cdf, self.support().1, mean, p),
+            Dist::Cauchy { .. } | Dist::StudentT { .. } if p == 0.0 || p == 1.0 => if p == 0.0 { f64::NEG_INFINITY } else { f64::INFINITY },
+            Dist::Cauchy { at, .. } if p == 0.5 => at,
+            // 端に近い割合でも桁を保つ（cot）
+            Dist::Cauchy { at, width } => if p < 0.5 { at - width / (std::f64::consts::PI * p).tan() } else { at + width / (std::f64::consts::PI * (1.0 - p)).tan() },
+            Dist::StudentT { .. } if p == 0.5 => 0.0,
+            Dist::StudentT { .. } if p > 0.5 => -self.quantile(cdf, 1.0 - p),
+            Dist::LogNormal { mean, var } => match p {
+                0.0 => 0.0,
+                1.0 => f64::INFINITY,
+                _ => (Dist::Normal { mean, var }).quantile(&|x| cdf(x.exp()), p).exp(),
+            },
+            Dist::Weibull { k, lambda } => lambda * (-(-p).ln_1p()).powf(1.0 / k),
+            _ if self.discrete() && sd == 0.0 => mean,
+            _ if self.discrete() => invert_whole(cdf, self.support().1, mean, p).max(self.support().0),
             Dist::Normal { .. } => {
                 // 裾の見当: φ(z)/|z| ≒ p
                 let t = (-2.0 * p.ln()).sqrt();
