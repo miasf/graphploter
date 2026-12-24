@@ -79,7 +79,9 @@ async function settle(page, ms) {
   })
   try {
     await page.goto(base + '/')
-    await page.waitForFunction(() => !!window.__viewer, null, { timeout: 90000 })
+    // __viewer は開発サーバーだけにある（公開版では --scene は使えない）
+    const local = /localhost|127\.0\.0\.1/.test(base)
+    await page.waitForFunction((local) => (local ? !!window.__viewer : !!document.querySelector('aside math-field')), local, { timeout: 60000 })
     await settle(page, 1000)
     let canvasOnly = false
     for (const [op, val] of steps) {
