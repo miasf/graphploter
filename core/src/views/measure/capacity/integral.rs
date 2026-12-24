@@ -158,7 +158,7 @@ fn value(x: &mut Expander, q: &Asked) -> Result<Mass, String> {
         } else if let Some(sums) = q.by.adds_up(x, &q.on) {
             // どちらのときも 1 文（スライダーで切り替わっても、下の行の位置が動かないように）
             notes.push(if sums {
-                format!("この集合の上では {n} の足し算が成り立つので、普通の積分と同じです")
+                format!("この集合の上では {n} の足し算が成り立つので、普通の積分とまったく同じ量です")
             } else {
                 format!("この集合の上では {n} の足し算が成り立たないので、普通の積分とは違う量です")
             });

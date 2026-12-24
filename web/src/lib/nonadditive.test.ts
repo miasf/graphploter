@@ -40,6 +40,10 @@ for (const [latex, want] of [
   [raw`\nu(A)=\lambda(A)^2`, 'nu'],
   [raw`\nu(A)=\left|A\right|^2`, 'nu'],
   [raw`\mu_1(B)=\sqrt{\lambda(B)}`, 'mu1'],
+  [raw`\nu(A)=g(P(A))`, 'nu'],
+  [raw`\nu(A)=P_X(A)^2`, 'nu'],
+  // 行列の文は違う
+  [raw`\chi_A(A)=O`, null],
   // 使うだけの行は、名前を決めない
   [raw`(C)\int_{[0,1]}x\,d\nu`, null],
   [raw`\nu([0,1])`, null],

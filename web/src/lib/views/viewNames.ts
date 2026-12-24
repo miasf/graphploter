@@ -1204,9 +1204,10 @@ export function viewDefinitionName(source: string): string | null {
     /^([A-Za-z]|mu|nu|\{\w+\})(?:_(\d+))?\s*\(\s*[[(]\s*[a-z]\s*,\s*[a-z]\s*[\])]\s*\)\s*=/.exec(text) ??
     /^([A-Za-z]|mu|nu|\{\w+\})(?:_(\d+))?\s*=.*(?:\{lambda\}|\{count\}|\{delta\}|@pointmass|@restrict|_\(\*\)|\{P_\w+\})(?!\s*\()/.exec(text)
   if (measure && !/^[xyzw]$/.test(measure[1])) return plainName(measure[1]) + (measure[2] ?? '')
-  // 集合関数 ν(A) = λ(A)²・μ_1(B) = |B|²（core/src/views/measure/capacity.rs の held。英字 1 つの名前は App.svelte の DEF_HEAD が見る）
-  const sized = /^(mu|nu|psi|[A-Za-z](?=_)|\{\w+\})(?:_(\d+))?\s*\(\s*[A-Z]\s*\)\s*=[^=]/.exec(text)
-  if (sized) return plainName(sized[1]) + (sized[2] ?? '')
+  // 集合関数 ν(A) = λ(A)²・μ_1(B) = |B|²（core/src/views/measure/capacity.rs の held。英字 1 つの名前は App.svelte の DEF_HEAD が見る）。
+  // 右辺に同じ文字の大きさ λ(A)・|A|・P(A∩B) があるものだけ（χ_A(A) = O は、行列の文）
+  const sized = /^(mu|nu|psi|[A-Za-z](?=_)|\{\w+\})(?:_(\d+))?\s*\(\s*([A-Z])\s*\)\s*=(?!=)(.*)/.exec(text)
+  if (sized && new RegExp(`(?:abs|\\{\\w+\\}|[A-Z]|mu|nu|\\))\\s*\\(\\s*${sized[3]}\\s*[)∩]`).test(sized[4])) return plainName(sized[1]) + (sized[2] ?? '')
   // 区間を使った集合 A = [0,1]∪[2,3]・A = (0,1]・A = [0,1]∖ℚ（core/src/views/measure.rs の of_intervals）
   const spans = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*([^=<>≤≥∈∣⦃]*)$/.exec(text)
   if (spans && !/^[xyzwr]$/.test(spans[1])) {
