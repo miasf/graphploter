@@ -9068,6 +9068,8 @@ export function isSetRowText(text: string): boolean {
 /** 数 2 つの組だけの行 (0,1)・その定義 A=(0,1) なら、頭と組（「点｜区間」を選べる行。文書 26 の D5） */
 export function numberPair(text: string): { head: string; pair: string } | null {
   const row = setRowParts(text)
+  // 台と順序の組 K=(D,≼)・K=({Up}(W,R),⊆)（文書 32）は、点でも区間でもない
+  if (row && /,\s*(?:[⊆⊂⊇⊃≼≽∣]|<=|>=)\s*\)$/.test(row.body)) return null
   return row && /^\(.*\)$/s.test(row.body) && isIntervalText(row.body) ? { head: row.head, pair: row.body.replace(/\s+/g, ' ') } : null
 }
 

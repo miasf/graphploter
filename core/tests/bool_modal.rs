@@ -225,7 +225,12 @@ fn arrow_pictures() {
     assert_eq!(names(&first), ["0", "1", "2（P）", "3（P）"]);
     assert!(first.kind.contains("{1, 3}"), "{}", first.kind);
     noted(&first, "× 反射的・× 推移的・× 対称的");
-    let at = |s: &Scene| -> Vec<[f64; 2]> { s.labels.iter().map(|l| [l.at[0], l.at[1]]).collect() };
+    // どちらかの層に、点の場所がある
+    let at = |s: &Scene| -> Vec<Vec<f64>> {
+        let layer = |role| s.points.iter().find(|l| l.role == role).map(|l| l.points.clone()).unwrap_or_default();
+        let (a, b) = (layer(Role::Closed), layer(Role::Open));
+        a.chunks(3).zip(b.chunks(3)).map(|(p, q)| if p[0].is_finite() { p.to_vec() } else { q.to_vec() }).collect()
+    };
     for (set, note) in [
         ("modalat=3", "3 は行き先が無いので、□P に入る"),
         ("modalat=2", "2 の行き先 0 が P に入らないので、□P に入らない"),
@@ -372,6 +377,10 @@ fn intervals_named_like_points() {
     yes("U=(-1,0) ; @interior(conj(U))=U");
     no("U=((-1,0)∪(0,1)) ; (-1,1)=U", "0 は左");
     yes("U=((-1,0)∪(0,1)) ; (-1,1)=@interior(conj(U))");
+    assert!(typed("U=(0,∞) ; ℝ∖U").contains("(−∞, 0]"));
+    // 台と順序の組・2 つの集合の組は、区間ではない
+    yes("D=(⦃1,2,3,6⦄) ; K=(D,∣) ; @forall(a∈K) a∧_(K)6=a");
+    no("D=(⦃1,2,3,6⦄) ; x≼y⇔y%%x=0 ; K=(D,≼) ; @forall(a∈K) @forall(b∈K) a∧_(K)b=1", "a = 2");
     // 行の中で動く文字 U は、区間の行の U ではない
     let k = typed(&format!("{OPEN} ; U=(-1,0) ; V=(0,1) ; U⇒_(K)V"));
     assert!(k.contains("(−∞, −1) ∪ (0, ∞)"), "{k}");

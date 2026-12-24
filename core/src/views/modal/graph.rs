@@ -66,8 +66,18 @@ fn list(names: &[String], on: &[bool]) -> String {
     }
 }
 
+/// 名前を書く所。字は、この点の右上に左そろえで描かれる。図の左側の点では、矢印の出入りする内側を避けて、点の左上に右そろえで置く
+fn name_place(row: &Row, p: P3, middle: f64, text: &str) -> P3 {
+    let px = crate::views::numbers::pixel(row);
+    if !row.flat || p[0] > middle - 24.0 * px {
+        return p;
+    }
+    let wide: f64 = text.chars().map(|c| if c.is_ascii() { 8.0 } else { 14.0 }).sum();
+    [p[0] - (wide + 14.0) * px, p[1] + 14.0 * px, p[2]]
+}
+
 /// 点を ●・○ で置く。`marks` は名前の後ろの字
-pub(super) fn dots(s: &mut Scene, at: &[P3], names: &[String], filled: &[bool], marks: &[String], tags: Vec<String>, pick: bool) {
+pub(super) fn dots(row: &Row, s: &mut Scene, at: &[P3], names: &[String], filled: &[bool], marks: &[String], tags: Vec<String>, pick: bool) {
     for (on, tone) in [(true, 1), (false, 0)] {
         // どの層も全部の点を持つ（押した点の番号が、点の番号になる）
         let points: Vec<P3> = at.iter().zip(filled).map(|(p, f)| if *f == on { *p } else { BREAK }).collect();
@@ -80,7 +90,11 @@ pub(super) fn dots(s: &mut Scene, at: &[P3], names: &[String], filled: &[bool], 
         s.point(layer);
     }
     if at.len() <= NAMED {
-        s.labels.extend(at.iter().zip(names).zip(marks).map(|((p, n), m)| Label { at: *p, text: if m.is_empty() { n.clone() } else { format!("{n}（{m}）") }, role: Role::Main }));
+        let middle = at.iter().map(|p| p[0]).sum::<f64>() / at.len().max(1) as f64;
+        s.labels.extend(at.iter().zip(names).zip(marks).map(|((p, n), m)| {
+            let text = if m.is_empty() { n.clone() } else { format!("{n}（{m}）") };
+            Label { at: name_place(row, *p, middle, &text), text, role: Role::Main }
+        }));
     }
 }
 
@@ -147,7 +161,7 @@ pub(super) fn figure(row: &Row, f: &Figure) -> Scene {
     }
     arrows(row, &mut s, &at, &f.frame, &lit);
     let marks: Vec<String> = p.1.iter().map(|b| if *b { p.0.clone() } else { String::new() }).collect();
-    dots(&mut s, &at, &f.names, &answer.1, &marks, (0..n).map(why).collect(), true);
+    dots(row, &mut s, &at, &f.names, &answer.1, &marks, (0..n).map(why).collect(), true);
     let have: Vec<String> = PROPERTIES.iter().map(|q| format!("{} {}", if f.frame.lacks(*q).is_none() { "○" } else { "×" }, name(*q).0)).collect();
     s.note(format!("{} の性質: {}（⚙ で、同じことを言う式と、壊す集まりが見られる）", f.relation, have.join("・")));
     zoom(row, &mut s, &at, &vec![true; n]);
@@ -162,7 +176,7 @@ pub(super) fn states(row: &Row, s: &mut Scene, names: &[String], frame: &Frame, 
     let out: Vec<bool> = filled.iter().map(|b| !b).collect();
     s.note(if out.contains(&true) { format!("● は値に入る点、○ は入らない点: {}（ここでは成り立たない）", list(names, &out)) } else { "● は値に入る点（全部の点で成り立つ）".into() });
     s.note("矢印は、前の点の入る元には、いつも先の点も入ること（間の点を通るものは省く）");
-    dots(s, &at, names, filled, marks, names.to_vec(), false);
+    dots(row, s, &at, names, filled, marks, names.to_vec(), false);
     zoom(row, s, &at, &vec![true; names.len()]);
 }
 
@@ -200,7 +214,7 @@ fn broken(row: &Row, f: &Figure, q: Property, s: &mut Scene, at: &[P3]) {
                 None => format!("{law} の P は 2 の {n} 乗個あるので、全部は調べていません（{word}なら、いつも成り立つ式です）"),
             });
             arrows(row, s, at, &f.frame, &[]);
-            dots(s, at, &f.names, &vec![false; n], &vec![String::new(); n], f.names.clone(), false);
+            dots(row, s, at, &f.names, &vec![false; n], &vec![String::new(); n], f.names.clone(), false);
         }
         Some(why) => {
             s.note(format!("{r} は{word}でない: {why}"));
@@ -233,7 +247,7 @@ fn broken(row: &Row, f: &Figure, q: Property, s: &mut Scene, at: &[P3]) {
                     v.join("・")
                 })
                 .collect();
-            dots(s, at, &f.names, &p, &marks, f.names.clone(), false);
+            dots(row, s, at, &f.names, &p, &marks, f.names.clone(), false);
         }
     }
 }

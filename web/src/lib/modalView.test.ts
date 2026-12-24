@@ -1,6 +1,7 @@
 // 様相 ◇P・□P・開集合の代数・平面の部分空間（文書 32 の BA10）の LaTeX が、計算エンジンの文（core/tests/bool_modal.rs の式）になる。
 // ⚙ が使う行の種類と点の名前・行の名前も。実行: npm test
 import { latexToSetText, latexToText } from './latex.ts'
+import { readsAsPair } from './views/lineMark.ts'
 import { modalPoints, modalRow } from './modalView.ts'
 import { READY_FEATURES, VIEW_KEYS, viewDefinitionName } from './views/viewNames.ts'
 import type { PlotItem } from './types.ts'
@@ -54,6 +55,9 @@ for (const [latex, want, name] of rows) {
 }
 // 範囲が集合の名前か並べた波括弧でないものは、今までどおり確かめられないと言う
 same('∀A⊆ℝ', clean(latexToText, raw`\forall A\subseteq\mathbb R\left(A=A\right)`), '誤り: 部分集合を動く ∀・∃ は確かめられません')
+
+// 「点｜区間」の選択は、数 2 つの組の行だけ
+same('点｜区間', [raw`U=(-1,0)`, raw`K=\left(\operatorname{Up}\left(W,R\right),\subseteq\right)`, raw`K=\left(\mathcal O\left(\mathbb R\right),\subseteq\right)`, raw`K=(D,\preceq)`].map(readsAsPair), [true, false, false, false])
 
 // キーで入る式は、空欄を埋めれば読める
 same('キーを出す', READY_FEATURES.includes('modal'), true)

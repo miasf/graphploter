@@ -106,6 +106,22 @@ impl<'a> Rows<'a> {
         set.strip_suffix("^(2)").or(set.strip_suffix("^2")).filter(|a| plain_name(a).is_some()).map(str::to_string)
     }
 
+    /// 区間の端になる式か: 数・∞・スライダー・数の行の名前だけ（代数の行 `K=(D,≼)`・グラフ `G=(V,E)` を、区間と間違えない）
+    fn numeric(&self, t: &str, depth: usize) -> bool {
+        use crate::parser::Tok;
+        if matches!(t.trim(), "∞" | "-∞" | "+∞") {
+            return true;
+        }
+        let Ok(toks) = crate::parser::tokenize(t) else { return false };
+        depth < 8
+            && toks.len() > 1
+            && toks.iter().all(|t| match &t.tok {
+                Tok::Var(v) => self.params.contains_key(v) || self.values.get(v).is_some_and(|r| self.numeric(r, depth + 1)),
+                Tok::Num(_) | Tok::Const(_) | Tok::Func(_) | Tok::Plus | Tok::Minus | Tok::Star | Tok::Slash | Tok::Caret | Tok::LParen | Tok::RParen | Tok::Eof => true,
+                _ => false,
+            })
+    }
+
     /// 集合と読める右辺の名前か（数・点・関数でない）
     pub fn is_set(&self, name: &str) -> bool {
         self.value(name).is_some_and(|v| {
@@ -335,7 +351,7 @@ pub(super) fn finite_topology(line: &str, rows: &Rows) -> Option<String> {
 pub(super) fn intervals(rows: &Rows) -> Vec<(String, String)> {
     rows.names()
         .filter(|(_, v)| v.starts_with('(') && matching(v) == Some(v.len() - 1) && v.ends_with(')'))
-        .filter(|(_, v)| split_args(&v[1..v.len() - 1]).is_some_and(|a| a.len() == 2 && a.iter().all(|a| !a.text.contains(['⦃', '↦', ',', '∣', '⊆', '∪', '∩']))))
+        .filter(|(_, v)| split_args(&v[1..v.len() - 1]).is_some_and(|a| a.len() == 2 && a.iter().all(|a| rows.numeric(&a.text, 0))))
         .map(|(n, v)| (n.clone(), v.clone()))
         .collect()
 }
