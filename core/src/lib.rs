@@ -39,6 +39,7 @@ pub mod exact;
 mod exact_zero;
 pub mod expand;
 pub mod field;
+mod forms;
 pub mod flowmap;
 pub mod fractal;
 pub mod fractal3d;

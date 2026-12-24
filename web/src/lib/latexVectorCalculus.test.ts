@@ -1,5 +1,6 @@
 // ベクトル解析の書き方（文書 36 の RG2）: LaTeX → 計算エンジンの文。計算は core/tests/vector_calculus.rs
-import { inlineRegions, integralKinds, integralTargets, latexToSetText, latexToText, setRegions } from './latex.ts'
+import { viewDefinitionName } from './views/viewNames.ts'
+import { inlineRegions, integralDisplay, integralKinds, integralTargets, latexToSetText, latexToText, setRegions } from './latex.ts'
 
 const R = String.raw
 function check(name: string, actual: unknown, expected: unknown) {
@@ -61,6 +62,17 @@ for (const [latex, want] of [
 // 今までの読み
 check('dσ は面積', plain(latexToText(R`\iint_Dx\,d\sigma`)).includes('{d_sigma}'), true)
 check('α x dx', plain(latexToText(R`\int_{0}^{1}\alpha x\,dx`)), '@int(x,0,1)({alpha}x)')
+// 形式の定義の行は、隠していても定義と分かる（計算エンジンの名前と同じ）
+for (const [latex, name] of [
+  [R`\omega=x\,dy-y\,dx`, 'omega'],
+  [R`\sigma=x\,dy\wedge dz`, 'sigma'],
+  [R`\eta=\frac{x\,dy-y\,dx}{x^2+y^2}`, 'eta'],
+  [R`\alpha_1=2\,dx`, 'alpha1'],
+  [R`F=d\omega`, 'F'],
+  [R`d\omega=0`, null],
+  [R`y=\sin x`, null],
+  [R`a=2b`, null],
+]) check(`${latex} の名前`, viewDefinitionName(latexToText(latex as string)), name)
 let failed = false
 try {
   latexToText(R`\int_Cf`)
@@ -68,4 +80,6 @@ try {
   failed = true
 }
 check('d の無い積分は誤り', failed, true)
+const shown = integralDisplay(R`\oint_{\partial D}\omega`, 1)
+check('形式の図の案内', shown !== null && 'error' in shown && shown.error.includes('P dx + Q dy'), true)
 console.log('ok latexVectorCalculus')

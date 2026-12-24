@@ -8305,6 +8305,7 @@ function integralView(
   const multi = toks[i] === '\\iint' || toks[i] === '\\oiint' ? 2 : toks[i] === '\\iiint' ? 3 : 1
   const head0 = limitsAt(toks, i)
   // 曲線の上の (P dx + Q dy) の括弧は、計算と同じく外す（#207）
+  if (head0.sub !== null && head0.sup === null && formIntegrandEnd(toks, head0.k) !== null) throw new LatexError('微分形式の名前・∧ のある積分は、まだ図にできません（値は計算します）。係数を書いた ∮ P dx + Q dy の形なら描けます')
   if (head0.sub !== null && head0.sup === null) toks = unwrapFormTokens(toks, head0.k, multi)
   const head = limitsAt(toks, i)
   let span = integrandSpan(toks, head.k, multi)

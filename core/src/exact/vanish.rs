@@ -1,0 +1,154 @@
+//! 文字の式が恒等的に 0 か（文書 36 の RG2。微分形式の等式・偏微分の文）。
+//!
+//! - **0**: 式のまま簡約して 0 になるとき（[`simplify::simplify_full`]・[`zero_test::is_zero`]）だけ。標本の点で合っても 0 と言わない
+//! - **0 でない**: 有理数の点の値の球（誤差の幅つきの値）が 0 を含まないとき。その点を外れる点として返す
+//! - どちらも示せなければ [`Zero::Unknown`]
+//!
+//! スライダーの文字は、まず文字のまま調べ（どんな値でも 0 なら [`Zero::Always`]）、残れば今の値を入れて調べる。
+
+use super::assume::{self, Assumptions};
+use super::simplify::{simplify_full, Prefer};
+use super::term::Term;
+use super::{ball, num, zero_test, Budget};
+use crate::eval::Params;
+
+/// [`decide`] の答え
+#[derive(Debug, Clone, PartialEq)]
+pub enum Zero {
+    /// 恒等的に 0。`true` なら、スライダーの今の値のときだけ示した
+    Always(bool),
+    /// 0 でない点（文字と値）と、そこでの値
+    Never(Vec<(String, Term)>, f64),
+    Unknown,
+}
+
+/// 文の式を、スライダーの文字を残した厳密値の道の式にする
+pub fn term(text: &str, params: &Params) -> Result<(Term, Assumptions), String> {
+    let defs = crate::expand::current_defs();
+    let e = crate::parser::parse_with(text, &defs.names()).map_err(|e| e.to_string())?;
+    let (r, _) = super::with_work_limit(super::DEFAULT_WORK, || {
+        let mut c = super::convert::Converter::new(&defs, params);
+        c.keep_params = true;
+        // 極座標の文字は、決めていなければ動く文字（x, y, z, t, u, v は変換がもう知っている）
+        let mut vars = Vec::new();
+        e.collect_vars(&mut vars);
+        let polar = ["r", "s", "theta", "phi"].iter().filter(|v| vars.iter().any(|w| w == *v) && !params.contains_key(**v) && defs.get(v).is_none());
+        let bound = polar.map(|v| (v.to_string(), Term::Sym(v.to_string()))).collect();
+        c.term_with(bound, &e).map(|t| (assume::refine(&t, &c.assume), c.assume))
+    });
+    r.map_err(|s| match s {
+        super::Stop::NotFound(s) | super::Stop::NotExist(s) => s,
+        super::Stop::TimeUp => "時間切れ".into(),
+    })
+}
+
+/// 簡約した形
+pub fn simple(t: &Term, a: &Assumptions) -> Term {
+    if vanishes(t) {
+        return Term::zero();
+    }
+    simplify_full(t, a, Prefer::Any, &Budget::new(super::simplify_budget(super::DEFAULT_WORK))).term
+}
+
+/// 記号で 0 と示せるか
+fn vanishes(t: &Term) -> bool {
+    if t.is_zero() {
+        return true;
+    }
+    if t.is_number() {
+        return ball::is_zero(t, &mut Vec::new()) == Some(true);
+    }
+    let mut vars = Vec::new();
+    super::solve::collect_syms(t, &mut vars);
+    vars.iter().any(|x| matches!(zero_test::is_zero(t, x), zero_test::Verdict::Zero))
+}
+
+fn zero(t: &Term, a: &Assumptions) -> bool {
+    vanishes(t) || !t.is_number() && simplify_full(t, a, Prefer::Any, &Budget::new(super::simplify_budget(super::DEFAULT_WORK))).term.is_zero()
+}
+
+/// スライダーの今の値を入れた式。値が実数の有限の数でなければ None
+fn at_sliders(t: &Term, params: &Params) -> Option<Term> {
+    let mut vars = Vec::new();
+    super::solve::collect_syms(t, &mut vars);
+    let mut out = t.clone();
+    for v in vars {
+        let Some(c) = params.get(&v) else { continue };
+        let q = num::rat_of_literal(c.re).filter(|_| c.im == 0.0)?;
+        out = super::diff::subst_checked(&out, &v, &Term::Num(q)).ok()?;
+    }
+    Some(out)
+}
+
+/// 式 `t` が恒等的に 0 か。`guard` は、外れる点で実数の値を持っていてほしい式（元の関数。定義域の外の点を反例にしない）
+pub fn decide(t: &Term, a: &Assumptions, guard: &[Term], params: &Params) -> Zero {
+    if zero(t, a) {
+        return Zero::Always(false);
+    }
+    let Some(now) = at_sliders(t, params) else { return Zero::Unknown };
+    if now != *t && zero(&now, a) {
+        return Zero::Always(true);
+    }
+    let guard: Option<Vec<Term>> = guard.iter().map(|g| at_sliders(g, params)).collect();
+    let Some(guard) = guard else { return Zero::Unknown };
+    let mut vars = Vec::new();
+    std::iter::once(&now).chain(&guard).for_each(|t| super::solve::collect_syms(t, &mut vars));
+    vars.sort();
+    vars.dedup();
+    // 読みやすい小さな整数の点を先に
+    let small = (0..12).map(|k| vars.iter().enumerate().map(|(i, v)| (v.clone(), Term::int([1, 2, 0, 1, 3, 2, 1][(k * (i + 1) + k / 7) % 7]))).collect::<Vec<_>>());
+    for point in small.chain(assume::sample_points(&vars, a, 16)) {
+        let at = |t: &Term| -> Option<ball::Ball> {
+            let mut out = t.clone();
+            for (n, v) in &point {
+                out = super::diff::subst_checked(&out, n, v).ok()?;
+            }
+            if !out.is_number() || out.has_division_by_zero() {
+                return None;
+            }
+            ball::eval(&out, 160).ok()
+        };
+        if !guard.iter().all(|g| at(g).is_some_and(|b| b.to_f64().1.abs() < 1e-30)) {
+            continue;
+        }
+        let Some(v) = at(&now) else { continue };
+        if !v.contains_zero() && v.to_f64().1.abs() < 1e-30 {
+            return Zero::Never(point, v.to_f64().0);
+        }
+    }
+    Zero::Unknown
+}
+
+/// 外れる点の文「(x, t) = (1, 2)」
+pub fn point_text(p: &[(String, Term)]) -> String {
+    let value = |t: &Term| super::plain::text(t).unwrap_or_else(|| "…".into());
+    match p {
+        [] => String::new(),
+        [(n, v)] => format!("{} = {}", crate::expand::screen_name(n), value(v)),
+        _ => format!(
+            "({}) = ({})",
+            p.iter().map(|(n, _)| crate::expand::screen_name(n)).collect::<Vec<_>>().join(", "),
+            p.iter().map(|(_, v)| value(v)).collect::<Vec<_>>().join(", ")
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ask(text: &str) -> Zero {
+        let (t, a) = term(text, &Params::new()).unwrap();
+        decide(&t, &a, &[], &Params::new())
+    }
+
+    #[test]
+    fn identities_are_shown_and_others_get_a_point() {
+        for yes in ["sin(x)^2+cos(x)^2-1", "(x+y)^2-x^2-2*x*y-y^2", "1/(x-1)-1/(x+1)-2/(x^2-1)", "e^(x+y)-e^x*e^y"] {
+            assert_eq!(ask(yes), Zero::Always(false), "{yes}");
+        }
+        for no in ["sin(x)^2+cos(x)^2-2", "(x+y)^2-x^2-y^2", "x*y", "e^(x+y)-e^x"] {
+            assert!(matches!(ask(no), Zero::Never(..)), "{no}: {:?}", ask(no));
+        }
+    }
+}

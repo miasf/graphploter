@@ -860,6 +860,9 @@ export function viewDefinitionName(source: string): string | null {
   if (algebra && (algebra[3].startsWith('@optable(') || isAlgebraText(algebra[3]))) return plainName(algebra[1]) + (algebra[2] ?? '')
   // 様相 Q=□_(R)P・上に閉じた集合 T={Up}(R)・平面の直線 a=@span(…)・束 L={Sub}(a,b,c)（文書 32 の BA10。core/src/views/modal.rs）
   if (algebra && /^(?:[◇□]|\{Up\}|\{Sub\}|@span)/.test(algebra[3])) return plainName(algebra[1]) + (algebra[2] ?? '')
+  // 微分形式 ω=x dy-y dx・σ=x dy∧dz・η=dω（文書 36 の RG2。core/src/forms.rs の definition）
+  const form = /^([A-Za-z]|sigma|tau|mu|nu|psi|\{\w+\})(?:_(\d+))?\s*=([^=<>≠∈⇔∣@]+)$/.exec(text)
+  if (form && !/^[xyzwd]$/.test(form[1]) && /(?:^|[^A-Za-z])d\s*(?:[xyz](?![A-Za-z(])|\{\w+\}|(?:sigma|tau|mu|nu|psi)\b)/.test(form[3])) return plainName(form[1]) + (form[2] ?? '')
   // 段の行 a_(n+1)(i,j) = …・F_(n+1)(x) = … は a・F。初めの行 a_0(i,j) = … は f_0(x) = … と同じ形なので sourceDefinitionName が a0 とする
   const step = /^([A-Za-z]|\{\w+\})_\([A-Za-z]\+\d+\)\s*\([^()=]*\)\s*=/.exec(text)
   if (step) return plainName(step[1])

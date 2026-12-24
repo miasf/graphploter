@@ -60,6 +60,7 @@ pub mod simplify;
 pub mod solve;
 pub mod term;
 pub mod values;
+pub mod vanish;
 pub mod zero_test;
 
 use crate::eval::Params;
@@ -256,7 +257,7 @@ pub struct Report {
 }
 
 impl Report {
-    fn new(outcome: Outcome) -> Report {
+    pub(crate) fn new(outcome: Outcome) -> Report {
         Report { outcome, latex: String::new(), input_latex: String::new(), engine: String::new(), approx: None, digits: None, decimal: false, uses_ln: false, rules: Vec::new(), notes: Vec::new(), work: 0, equation: false, add_row: false, ode_plot: String::new(), truth: None, logic: None, conditions: Vec::new() }
     }
 }
@@ -268,6 +269,23 @@ pub fn evaluate(source: &str, params: &Params) -> Report {
 
 /// [`evaluate`] の仕事の量の上限を決めた版
 pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
+    // y 以外の名前の未知関数 u と (pu')'（文書 36 の RG2）
+    if let Some(o) = crate::ode::prepared(source, params) {
+        let mut rep = evaluate_with(&o.text, params, work_limit);
+        if o.name != "y" {
+            rep.latex = rep.latex.replace("y=", &format!("{}=", o.name));
+        }
+        return rep;
+    }
+    // 微分形式の行と、形式の積分・ベクトルの ∧（文書 36 の RG2）
+    if let Some(rep) = crate::views::forms::report(source, params) {
+        return rep;
+    }
+    let integrals = match crate::forms::rewrite(source, params) {
+        Ok(t) => t,
+        Err(e) => return Report::new(Outcome::NotFound(e)),
+    };
+    let source = integrals.as_deref().unwrap_or(source);
     // 値としての ∧・∨・⊕・¬（文書 32 の BA1）は、描く道と同じ書き直しをしてから読む
     let opened = crate::value_logic::row(source, params).ok().flatten();
     let source = opened.as_deref().unwrap_or(source);

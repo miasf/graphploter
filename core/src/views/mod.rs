@@ -62,6 +62,9 @@ pub(crate) mod disc;
 pub(crate) mod evidence;
 pub mod evolve;
 pub mod families;
+pub(crate) mod forms;
+pub(crate) mod lagrange;
+pub(crate) mod partials;
 pub mod family;
 pub mod frame;
 pub(crate) mod general;
@@ -189,6 +192,10 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("axioms", axioms::row),
     // 引数に関数・集合などを取る定義の行（文書 29）。描く図形が無いので、ほかの機能に渡さない
     ("general", general::row),
+    // 微分形式・未定乗数の条件・偏微分の文（文書 36 の RG2）
+    ("forms", forms::row),
+    ("lagrange", lagrange::row),
+    ("partials", partials::row),
     // 置換・置換の集合・行列式の項の図（文書 35 の DT1）
     ("permutation", permutation::shape),
     // ブール代数とその拡張（文書 32）
@@ -257,6 +264,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
 /// 数・関数の定義として読ませない行（乱数の宣言・時間発展・系・格子の漸化式・関数の列・番号つきの集合）。上から順に試す。
 /// ほかの行が引き受けられるのを見て決めてもよい（`Y = X² + 1` は X が乱数なら乱数。[`Known::claims`]。増えなくなるまで何度も試す）
 pub const CLAIMS: &[(&str, ClaimFn)] = &[
+    // 微分形式の定義（文書 36 の RG2）
+    ("forms", forms::claim),
     ("permutation", permutation::claim),
     // ブール代数とその拡張（文書 32）
     ("algebra", algebra::claim),
