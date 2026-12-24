@@ -1,7 +1,7 @@
 // 構造の行（文書 31 の LF6）: LaTeX → 計算エンジンの文（core/tests/structures.rs の式）と、⚙ の見分け。実行: npm test
 import { latexToSetText, latexToText } from './latex.ts'
 import { readsAsPair } from './views/lineMark.ts'
-import { structureKind } from './views/structureKind.ts'
+import { relationDefinitionName, structureKind } from './views/structureKind.ts'
 import { viewDefinitionName } from './views/viewNames.ts'
 
 let failures = 0
@@ -62,6 +62,10 @@ for (const bad of [raw`\langle a\rangle`]) {
 // 行の名前（この行を直したら、使う行を計算し直す）
 for (const [latex, name] of [[raw`G=(\mathbb Z/6\mathbb Z,+)`, 'G'], [raw`X=(\mathbb R^2,d)`, 'X'], [raw`P=(\{1,2\},\sim)`, 'P'], [raw`T=(\{1\},O)`, 'T']]) {
   same(`${latex} の名前`, viewDefinitionName(latexToText(latex)), name)
+}
+// 関係の定義の行の記号（隠した行でも、使う行に届く）
+for (const [latex, name] of [[raw`a\sim b\Leftrightarrow\left|a-b\right|\le k`, '∼'], [raw`a\preceq b:\Leftrightarrow a\mid b`, '≼'], [raw`(x,y)\sim(u,v)\iff x=u`, '∼'], [raw`1\sim2`, null], [raw`a\sim b`, null], [raw`f(x)\sim x^2`, null], [raw`X\sim N(0,1)`, null]] as const) {
+  same(`${latex} の記号`, relationDefinitionName(latexToText(latex)), name)
 }
 // 「点｜区間」の選択は出さない（数の組でない）
 for (const latex of [raw`G=(\mathbb Z/n\mathbb Z,\times)`, raw`X=(\mathbb R^2,d)`]) same(`${latex} の選択`, readsAsPair(latex), false)

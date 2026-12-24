@@ -132,6 +132,7 @@ pub(crate) fn scene(row: &Row, k: &str) -> Result<Option<Scene>, String> {
         }
         Shape::One | Shape::Two => match open_table(k, row.params)? {
             None => Scene::new(format!("構造 {name}（演算の表を作っている途中）")),
+            Some(o) if o.n == 0 && s.carrier.as_ref().is_some_and(|c| matches!(c.form, Form::Listed(_))) => return Err(format!("{name} の台に元がありません")),
             Some(o) if o.n == 0 => endless(row, k, s, &name)?,
             Some(o) if s.shape == Shape::One => single(row, k, s, &name, o)?,
             Some(o) => ring(row, k, s, &name, o)?,

@@ -312,12 +312,17 @@ fn reached(o: &Opened, e: u32, gens: &[u32]) -> Vec<u32> {
 fn rings(o: &Opened, e: u32, gens: &[u32], names: &[String]) -> Graph {
     let n = o.n;
     let step = |a: u32, g: u32| Some(o.tables[0][a as usize * n + g as usize]).filter(|v| (*v as usize) < n);
-    let one = || Graph::circle(&reached(o, e, gens).into_iter().map(|a| a as usize).chain(0..n).fold(Vec::new(), |mut v, a| {
+    // 数の元は台の順（時計の文字盤。生成元を変えても点が動かない）、組や札は単位元から行ける順
+    let numbers = o.a.elems[..n].iter().all(|x| matches!(x, crate::algebra::Elem::Num(_)));
+    let one = || Graph::circle(&(if numbers { Vec::new() } else { reached(o, e, gens) }).into_iter().map(|a| a as usize).chain(0..n).fold(Vec::new(), |mut v, a| {
         if !v.contains(&a) {
             v.push(a);
         }
         v
     }), names);
+    if numbers {
+        return one();
+    }
     let Some((&g, more)) = gens.split_first() else { return one() };
     let cycle = |from: u32| {
         let mut v = vec![from];
@@ -351,7 +356,8 @@ fn rings(o: &Opened, e: u32, gens: &[u32], names: &[String]) -> Graph {
             out.at[*a as usize] = [r * t.cos(), r * t.sin()];
             // 内側の輪の名前は、掛ける線に重ならない斜めに
             let t = if k + 1 == all.len() { t } else { t + 0.9 };
-            out.out[*a as usize] = [t.cos(), t.sin()];
+            let far = if k + 1 == all.len() { 1.0 } else { 1.25 };
+            out.out[*a as usize] = [far * t.cos(), far * t.sin()];
         }
     }
     out.gap = 1.0;
@@ -518,6 +524,7 @@ pub(crate) fn family(s: &mut Scene, g: Graph, codes: &[u64], missing: Option<(u6
     let members = |c: u64| -> Vec<P> { (0..g.at.len()).filter(|a| c >> a & 1 == 1).map(|a| g.at[a]).collect() };
     // 大きい集合ほど外側に（線が重ならないように、1 つずつ離す）
     let mut by: Vec<u64> = codes.to_vec();
+    by.extend(missing.as_ref().map(|m| m.0));
     by.sort_by_key(|c| (c.count_ones(), *c));
     let total = by.len().max(1) as f64;
     // 隣の点の囲みに触らない広さ
@@ -527,6 +534,11 @@ pub(crate) fn family(s: &mut Scene, g: Graph, codes: &[u64], missing: Option<(u6
     let hollow = [far + 0.3 * g.gap, -far * 0.8];
     let shape = |c: u64, r: f64| if c == 0 { outline(&[hollow], 0.2 * g.gap) } else { outline(&members(c), r) };
     for (rank, c) in by.iter().enumerate() {
+        if missing.as_ref().is_some_and(|m| m.0 == *c) {
+            s.line(Layer::new(Role::Warn, &dashed(&shape(*c, radius(rank)), 0.09 * g.gap)).named(&format!("{} が足りない", tell(*c))));
+            s.note(format!("破線は、足りない集合 {}", tell(*c)));
+            continue;
+        }
         let lit = missing.as_ref().is_some_and(|m| m.1.contains(c));
         let line: Vec<P3> = shape(*c, radius(rank)).into_iter().map(p3).collect();
         s.line(Layer::new(if lit { Role::Result } else { Role::Main }, &line).tone(if lit { 0 } else { (rank % 8) as u8 + 1 }).named(&tell(*c)));
@@ -535,11 +547,6 @@ pub(crate) fn family(s: &mut Scene, g: Graph, codes: &[u64], missing: Option<(u6
         s.labels.push(Label { at: p3([hollow[0], hollow[1] - 0.45 * g.gap]), text: "∅".into(), role: Role::Aux });
     }
     s.note("囲みの 1 つが、族の集合 1 つ（点の無い小さな輪は ∅）");
-    if let Some((c, _)) = &missing {
-        let r = radius(by.iter().filter(|b| b.count_ones() <= c.count_ones()).count().saturating_sub(1)) + 0.07 * g.gap;
-        s.line(Layer::new(Role::Warn, &dashed(&shape(*c, r), 0.09 * g.gap)).named(&format!("{} が足りない", tell(*c))));
-        s.note(format!("破線は、足りない集合 {}", tell(*c)));
-    }
     s.point(Layer::new(Role::Main, &g.at.iter().map(|p| p3(*p)).collect::<Vec<_>>()));
     // 名前は、いちばん外の囲みの外
     let far = radius(by.len().saturating_sub(1)) + 0.25 * g.gap;

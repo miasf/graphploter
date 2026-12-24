@@ -38,6 +38,7 @@
   import { pairReadings, readAsInterval, readsAsPair, rowText, wantsPixel, withLineMark } from './lib/views/lineMark'
   import { keepView, patchView, savedViewSettings, takesFigures, viewRequest, viewValue, type OtherRow, type ViewSettings } from './lib/views/settings'
   import { viewDefinitionName } from './lib/views/viewNames'
+  import { relationDefinitionName } from './lib/views/structureKind'
   import { followedViews, joinedFrame, sameQuotient } from './lib/views/quotientFollow'
   import { laneStarts } from './lib/views/spreadLanes'
   import { DOMAIN_DRAW_MAX, drawableDomain, loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
@@ -3255,6 +3256,8 @@
     if (list) return list[1] + list[2]
     const statement = statementName(source)
     if (statement) return statement
+    const relation = relationDefinitionName(source)
+    if (relation) return relation
     return (source.match(DEF_HEAD) ?? source.match(SET_DEF_HEAD) ?? source.match(NUMBER_SET_HEAD))?.[1].replace(/^([A-Za-z])_(?=\d)/, '$1') ?? sequenceDefinitionName(source) ?? viewDefinitionName(source)
   }
 

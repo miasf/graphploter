@@ -353,6 +353,8 @@ fn definitions(k: &str, s: &Source, flavor: Flavor, stars: &BTreeMap<char, Strin
         let text = match c.form {
             Form::Infinite if plane(&c.text).is_some() => c.text.clone(),
             Form::Infinite => format!("⦃q∣q∈({})⦄", c.text),
+            // 名前だけの行 G が、数の並びでなく集合の点になるように
+            Form::Listed(_) if s.shape != Shape::Algebra => format!("⦃q∣q∈{}⦄", c.text),
             Form::Listed(_) => format!("({})", c.text),
             _ => c.text.clone(),
         };
