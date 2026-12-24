@@ -495,7 +495,10 @@ impl Func {
                 let xs: Vec<f64> = x.iter().map(|c| c.re).collect();
                 C::new(real.then(|| crate::arith::call(self, &xs)).flatten().unwrap_or(f64::NAN), 0.0)
             }
-            (Func::Cantor, 1 | 2) if x.iter().all(|c| c.im == 0.0) => C::new(crate::selfsimilar::cantor(x[0].re, x.get(1).map_or(1.0 / 3.0, |r| r.re)), 0.0),
+            (Func::Cantor, 1 | 2) => {
+                let real = x.iter().all(|c| c.im == 0.0);
+                C::new(if real { crate::selfsimilar::cantor(x[0].re, x.get(1).map_or(1.0 / 3.0, |r| r.re)) } else { f64::NAN }, 0.0)
+            }
             (Func::Beta, 3) => sp::beta_incomplete(x[0], x[1], x[2]),
             (Func::BetaReg, 3) => sp::beta_regularized(x[0], x[1], x[2]),
             (Func::Digamma, 1) => sp::digamma(x[0]),

@@ -504,7 +504,8 @@ fn length_of_curve_sets() {
     ] {
         close(&numbers(&s, &format!("{{length}}({set})")), &[want], 1e-11, set);
     }
-    assert!(s.read("{length}(⦃(cos t,sin t)∣0<=t<=4 pi⦄)").unwrap_err().contains("2 回以上"));
+    // 2 周する円は、像の長さ（前は断っていた。文書 41 の CG1）
+    close(&numbers(&s, "{length}(⦃(cos t,sin t)∣0<=t<=4 pi⦄)"), &[tau], 1e-11, "2 周");
 }
 
 /// 区分求積と、自然数の上の上限
