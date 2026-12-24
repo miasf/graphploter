@@ -1,6 +1,6 @@
 //! 外積の図の置き方の部品: 線・塗り・回る矢印・段ごとの字・つかめる点
 
-use super::super::Row;
+use super::super::{unfold, Row};
 use crate::exact::term::Term;
 use crate::exact::vanish;
 use crate::exterior::picture::{Arm, Num};
@@ -131,10 +131,9 @@ impl Board<'_, '_> {
             .map(|k| angle * k as f64 / N as f64)
             .map(|t| if flat { base } else { add(base, by(add(by(e, t.cos()), by(f, t.sin())), size)) })
             .collect();
-        // 矢じりは矢印の長さで縮むので、終わりの 4 割を矢印にする（短い弧でも、回る向きが見えるように）
-        const HEAD: usize = 14;
-        out.line(self.line(role, &[arc[..=HEAD].to_vec()]));
-        out.arrows.push(self.arrow(role, arc[HEAD], arc[N], ""));
+        let head = unfold::head_of(angle, N);
+        out.line(self.line(role, &[arc[..=head].to_vec()]));
+        out.arrows.push(self.arrow(role, arc[head], arc[N], ""));
     }
 }
 

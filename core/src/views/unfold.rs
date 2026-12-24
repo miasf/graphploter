@@ -181,6 +181,12 @@ fn inside(row: &Row, u: P, v: P, count: usize) -> P {
     [right[0] + 0.03 * wide, right[1] - 0.5 * height]
 }
 
+/// 回る矢印の弧（`n` 等分）の、終わりの何番目からを、矢じりの付いたまっすぐな矢印にするか。矢じりは矢印の長さで縮むので、短い弧では
+/// 終わりの 4 割、長い弧では折れて見えないように 25° ほど
+pub(super) fn head_of(angle: f64, n: usize) -> usize {
+    n - (n as f64 * (0.45 / angle.abs().max(1e-9)).clamp(0.15, 0.4)).round() as usize
+}
+
 /// u から v へ回る矢印（つぶれていれば、長さ 0 のまま置く。物の数を変えない）
 fn turn(row: &Row, u: P, v: P, out: &mut Scene) {
     let at = |p: P| -> P3 { row.place(&[p[0], p[1], 0.0]) };
@@ -197,10 +203,9 @@ fn turn(row: &Row, u: P, v: P, out: &mut Scene) {
     let role = if area >= 0.0 { Role::Main } else { Role::Warn };
     const N: usize = 24;
     let arc: Vec<P> = (0..=N).map(|k| a + angle * k as f64 / N as f64).map(|x| [size * x.cos(), size * x.sin()]).collect();
-    // 矢じりは矢印の長さで縮むので、終わりの 4 割を矢印にする（短い弧でも、回る向きが見えるように）
-    const HEAD: usize = 14;
-    out.line(Layer { role, points: arc[..=HEAD].iter().flat_map(|p| at(*p)).collect(), ..Default::default() }.named("回る向き"));
-    out.arrows.push(Arrow { role, tone: 0, from: at(arc[HEAD]), to: at(arc[N]), tag: String::new() });
+    let head = head_of(angle, N);
+    out.line(Layer { role, points: arc[..=head].iter().flat_map(|p| at(*p)).collect(), ..Default::default() }.named("回る向き"));
+    out.arrows.push(Arrow { role, tone: 0, from: at(arc[head]), to: at(arc[N]), tag: String::new() });
 }
 
 /// 空間の 3 本のベクトルの平行六面体の図

@@ -40,7 +40,9 @@ pub(super) fn shadows(board: &Board, b: &Block, out: &mut Scene) {
         return;
     }
     let most = c.iter().flatten().fold(0.0, |a: f64, x| a.max(x.abs()));
-    let far = board.kept(out, WALL, round_up(1.3 * most)).abs().max(1e-6);
+    // 表示範囲の箱の中に収める（外に出ると、切り取られて見えない）
+    let inside = board.row.view.iter().fold(f64::INFINITY, |a, x| a.min(x.abs()));
+    let far = board.kept(out, WALL, round_up(1.3 * most).min(0.96 * inside)).abs().max(1e-6);
     let picked = (board.row.settings.number(PICK, 0.0).max(0.0) as usize).min(2);
     out.fill(board.quads(Role::Result, &[c]).named("もとの平行四辺形"));
     out.line(board.line(Role::Result, &[vec![c[0], c[1], c[2], c[3], c[0]]]));

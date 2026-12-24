@@ -79,14 +79,20 @@ pub(super) fn table(board: &Board, b: &Block, look: &Look, out: &mut Scene) {
     let start = cells.iter().position(|(i, j)| i < j).unwrap_or(0);
     let pick = picked(board, cells.len(), start);
     let (pi, pj) = cells[pick];
-    let term = |p: &Num, axis: usize| format!("{} {}", factor(p), name_of(&[axis]));
+    let term = |p: &Num, axis: usize| match p.text.as_str() {
+        "1" => name_of(&[axis]),
+        "−1" => format!("−{}", name_of(&[axis])),
+        _ => format!("{} {}", p.text, name_of(&[axis])),
+    };
     // 見出し: 左の列が u の項、上の行が v の項。選んだ升の元の項を光らせる
     out.fill(board.quads(Role::Result, &[g.cell(pi as f64 + 1.0, 0.0, 0.06), g.cell(0.0, pj as f64 + 1.0, 0.06)]).named("選んだ升の元の項"));
     for (k, axis) in b.axes.iter().enumerate() {
         out.labels.push(board.label(Role::Main, g.text(k as f64 + 1.0, 0.0, 0.7), term(&u.parts[*axis], *axis)));
         out.labels.push(board.label(Role::Main, g.text(0.0, k as f64 + 1.0, 0.7), term(&v.parts[*axis], *axis)));
     }
-    out.labels.push(board.label(Role::Main, g.text(0.0, 0.0, 0.7), format!("{}＼{}", u.name, v.name)));
+    // 式で書いた長い名前は、狭い画面で隣の升に重なるので、並びだけを書く
+    let short = u.name.chars().count() + v.name.chars().count() <= 6;
+    out.labels.push(board.label(Role::Main, g.text(0.0, 0.0, 0.7), if short { format!("{} ∧ {}", u.name, v.name) } else { "左 ∧ 上".into() }));
     let place = |(i, j): (usize, usize), inset: f64| g.cell(i as f64 + 1.0, j as f64 + 1.0, inset);
     tappable(board, &cells.iter().map(|c| place(*c, 0.0)).collect::<Vec<_>>(), out);
     out.line(board.line(Role::Aux, &g.lines(0.0, 0.0, m + 1, m + 1)));

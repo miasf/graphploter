@@ -85,8 +85,10 @@ pub(super) fn quotient(board: &Board, b: &Block, x: &Ratio, out: &mut Scene) {
     out.line(board.line(Role::Aux, &[outline(x.along.unwrap_or(ZERO))]).named(&format!("{h} → 0 で近づく先")));
     let name = &b.arms[x.arm].name;
     let tip = |d: V, tag: String, role| board.arrow(role, ZERO, d, if norm(d) > 0.0 { &tag } else { "" });
-    let arrows = [tip(small, "差".into(), Role::Main), tip(scaled, format!("差/{h}"), Role::Result), tip(other, b.arms[1 - x.arm].name.clone(), Role::Main)];
+    let arrows = [tip(small, String::new(), Role::Main), tip(scaled, format!("差/{h}"), Role::Result), tip(other, b.arms[1 - x.arm].name.clone(), Role::Main)];
     out.arrows.extend(arrows);
+    // 割った矢印の先の字と重ならないように、もとの差の字は矢印の真ん中に
+    out.labels.push(board.label(Role::Aux, by(small, 0.5), "差"));
     let (p, q) = order(if still { x.along.unwrap_or(ZERO) } else { scaled });
     board.turn(out, role_of(sign * if x.gap < 0.0 { -1.0 } else { 1.0 }), ZERO, p, q);
     out.handles.extend(grab(board, b, 1 - x.arm));
@@ -101,7 +103,7 @@ pub(super) fn quotient(board: &Board, b: &Block, x: &Ratio, out: &mut Scene) {
     // 矢印の先の字と重ならないように、右の外の、下のほうへ
     let all = [corners(small), corners(scaled), corners(x.along.unwrap_or(ZERO))].concat();
     let (right, low) = all.iter().fold((0.0, 0.0), |(r, l): (f64, f64), p| (r.max(p[0]), l.min(p[1])));
-    let place = if b.n == 2 { [right + 0.02 * board.size()[0], low, 0.0] } else { mix(ZERO, add(scaled, other), 0.55) };
+    let place = if b.n == 2 { [right + 0.02 * board.size()[0], low - 0.06 * board.size()[1], 0.0] } else { mix(ZERO, add(scaled, other), 0.55) };
     out.labels.push(board.label(Role::Result, place, format!("{h} で割ると {shown}")));
     out.note(format!("細い平行四辺形は {name} をそのまま使ったもの。{h} を 0 へ近づけると面積は 0 になるが、{h} で割った平行四辺形は、つぶれずに点線の形へ近づく"));
     graph(board, b, x, &h, out);
