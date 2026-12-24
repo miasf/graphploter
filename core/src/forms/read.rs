@@ -545,6 +545,10 @@ impl<'a> Book<'a> {
             if self.sides(v).is_some_and(|(args, right)| args.is_empty() && right.contains('∧') && right.contains('d')) && !self.is_form(v) {
                 return Err(format!("{v} を、微分形式として読めません（{v} = … の行を確かめてください）"));
             }
+            if !undefined && !self.params.contains_key(v) && self.circular(v) {
+                let shown = crate::expand::screen_name(v);
+                return Err(format!("{shown} の定義が {shown} 自身を使っています"));
+            }
             if v == "delta" && undefined {
                 return Err("微分形式の余微分 δ は、まだ計算できません".into());
             }
@@ -561,7 +565,7 @@ impl<'a> Book<'a> {
         let mut out = String::new();
         for k in a..b {
             // 引数を書かない関数でできた名前 g=u+v は、右辺を u(x,y)+v(x,y) に開く（u, v は座標の文字でもあるので、そのままでは座標と混ざる）
-            if let Some(r) = t.var(k).filter(|v| !self.params.contains_key(*v)).and_then(|v| self.sides(v)).filter(|s| s.0.is_empty()).and_then(|s| Text::read(s.1)).filter(|r| depth < DEEP && self.leans(r, 0)) {
+            if let Some(r) = t.var(k).filter(|v| !self.params.contains_key(*v) && !self.circular(v)).and_then(|v| self.sides(v)).filter(|s| s.0.is_empty()).and_then(|s| Text::read(s.1)).filter(|r| depth < DEEP && self.leans(r, 0)) {
                 glue(&mut out, &format!("({})", self.coefficient_at(&r, 0, r.toks.len(), depth + 1)));
                 continue;
             }
@@ -571,6 +575,24 @@ impl<'a> Book<'a> {
             }
         }
         out.trim().to_string()
+    }
+
+    /// 名前の右辺をたどると、自分に戻るか（g=g+u）
+    fn circular(&self, name: &str) -> bool {
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        let mut todo = vec![name.to_string()];
+        while let Some(v) = todo.pop() {
+            let Some(r) = self.sides(&v).and_then(|(_, right)| Text::read(right)) else { continue };
+            for w in (0..r.toks.len()).filter_map(|k| r.var(k)) {
+                if w == name {
+                    return true;
+                }
+                if seen.insert(w.to_string()) {
+                    todo.push(w.to_string());
+                }
+            }
+        }
+        false
     }
 
     /// 右辺に、引数を書かない関数の名前があるか（名前の行の中も）
