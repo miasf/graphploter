@@ -7,6 +7,7 @@
 //! |---|---|
 //! | [`endless`] | 終わりの無い列挙 `⦃1,2,3,…⦄`・`⦃…,-1,0,1,…⦄` |
 //! | [`patterns`] | 引数を組で書いた関数 `M((a,b),(c,d))=(…)` |
+//! | [`sequences`] | 数列の関係 `(a_(n))∼(b_(n))⇔…` と、数列の集まり `ℚ^(ℕ)` |
 //! | [`classes`] | 下付きの無い同値類 `[(1,3)]=[(2,4)]` と、`x≈y⇔…` で決めた関係の `≈` |
 //! | [`again`] | もう決めた集合の名前を左に書いた等式 `A=ℕ`（これから読む行だけ） |
 //!
@@ -22,6 +23,9 @@ mod again;
 mod classes;
 mod endless;
 mod patterns;
+mod sequences;
+
+pub(crate) use sequences::Role;
 
 /// 書き直した文（変わらなければ None）
 pub(crate) type Read = Result<Option<String>, String>;
@@ -37,18 +41,39 @@ pub(crate) struct Sheet<'a> {
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[classes::approx, endless::read, patterns::read, classes::read];
+const STEPS: &[Step] = &[classes::approx, endless::read, patterns::read, sequences::read, classes::read];
 /// これから読む行だけに掛ける段
 const ROW_STEPS: &[Step] = &[again::read];
 
 thread_local! {
     /// 書き直した行の文と、その注
     static NOTES: RefCell<Vec<(String, Vec<String>)>> = const { RefCell::new(Vec::new()) };
+    /// 書き直した行の文と、文に残っていない、使った定義の名前
+    static USED: RefCell<Vec<(String, Vec<String>)>> = const { RefCell::new(Vec::new()) };
+    /// 数列の行の、書き直した文と役目
+    static ROLES: RefCell<Vec<(String, Role)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// 書き直して文から消えた定義の名前（その定義が変わったら、行を計算し直すため）
+fn depends(line: &str, names: Vec<String>) {
+    USED.with(|u| u.borrow_mut().push((line.trim().into(), names)));
+}
+
+/// 数列の行の役目を覚える
+fn play(line: &str, role: Role) {
+    ROLES.with(|r| r.borrow_mut().push((line.trim().into(), role)));
+}
+
+/// 行の文の役目（数列の行でなければ None）
+pub(crate) fn role(source: &str) -> Option<Role> {
+    ROLES.with(|r| r.borrow().iter().find(|x| x.0 == source.trim()).map(|x| x.1.clone()))
 }
 
 /// 式の一覧の行 `src`（改行区切り）とこれから読む行 `rows` を書き直す。返すのは書き直した `src`（変わらなければ None）
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     NOTES.with(|n| n.borrow_mut().clear());
+    ROLES.with(|r| r.borrow_mut().clear());
+    USED.with(|u| u.borrow_mut().clear());
     let mut now: Option<Vec<String>> = None;
     for step in STEPS {
         let mut lines: Vec<String> = now.take().unwrap_or_else(|| src.lines().map(|l| l.trim().to_string()).collect());
@@ -107,6 +132,11 @@ fn remember(old: &str, new: &str, mut notes: Vec<String>) {
 
 /// 行を読んだ後に、その行の注を付ける
 pub(crate) fn explain(source: &str) {
+    USED.with(|u| {
+        for (_, names) in u.borrow().iter().filter(|x| x.0 == source.trim()) {
+            names.iter().for_each(|n| crate::expand::note_used(n));
+        }
+    });
     NOTES.with(|n| {
         for (_, notes) in n.borrow().iter().filter(|x| x.0 == source.trim()) {
             notes.iter().for_each(|t| crate::expand::add_note(t));

@@ -36,7 +36,7 @@ pub(super) fn approx(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
         return Ok(None);
     }
     let new = |l: &str| l.replace('≈', &DEFINED_APPROX.to_string());
-    let defined = sheet.lines.iter().any(|l| l.contains('≈') && l.contains('⇔') && crate::parser::relation_head(&new(l)).is_some_and(|h| h.0 == DEFINED_APPROX.to_string()));
+    let defined = sheet.lines.iter().any(|l| l.contains('≈') && l.contains('⇔') && (crate::parser::relation_head(&new(l)).is_some_and(|h| h.0 == DEFINED_APPROX.to_string()) || super::sequences::defines(&new(l))));
     Ok(defined.then(|| new(line)))
 }
 

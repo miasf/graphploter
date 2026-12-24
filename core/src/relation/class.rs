@@ -284,6 +284,12 @@ pub fn analyze(a: &Expr, rel: &str, params: &Params, draw: (f64, f64), view: [f6
 
 /// 数の入った文の真偽（厳密値の道と、文を調べる芯）。決められなければ None
 pub(crate) fn settled(f: &Formula, params: &Params) -> Option<bool> {
+    // ∀・∃ の文は、まず式の計算だけで
+    if matches!(f, Formula::Quant { .. }) {
+        if let Some(t) = crate::judge::truth(f, params) {
+            return Some(t);
+        }
+    }
     let set = SetE::Builder { point: Expr::Var("#row".into()), cond: Box::new(f.clone()) };
     let eliminate = |_: &Formula| Err(String::new());
     match crate::belongs::judge(&Expr::Num(0.0), &set, params, &eliminate) {
