@@ -5005,7 +5005,28 @@ $f(x,y,z)=(x\land\lnot y)\lor z$ のような 0・1 の関数の行は、頂点�
 
 #### 集合の代数と商
 
-準備中（BA6）。
+有限の代数 $K$（上の「自分で決める代数」の行）から、イデアル・商・直積を作り、2 つの代数の間の写像が演算を保つかを、全部の元で確かめる（文書 32 の BA6）。
+キーは頁「束と代数」のまとまり「集合の代数」（長押しに定義の書き方）、サンプルは欄「論理」の 4 個。
+
+| 書き方 | 答え |
+|---|---|
+| $K=(\mathcal P(\{a,b,c\}),\cap,\cup,{}^c,\varnothing,\{a,b,c\})$ と $\{a\}\triangle\{a,b\}=\{b\}$ | $\mathcal P(\dots)$ や $\subseteq$ のもとの集合に並べた小文字は、スライダーが無ければ、数でなく互いに違う元の名前 |
+| $\operatorname{ideals}(K)$・$\operatorname{filters}(K)$・$\operatorname{ultrafilters}(K)$ | 集まりの全部と、包含の図。⚙「見せ方」で、代数の図の上に ● で 1 つずつ塗る（▶。元をたたくと、その下（上）の全部） |
+| $\{I\subseteq K\mid0_K\in I\land\forall x\in I\,\forall y\in I\,(x\lor_Ky\in I)\land\forall x\in I\,\forall y\in K\,(x\land_Ky\in I)\}$ | 定義の条件で、部分集合の全部から選ぶ。$\operatorname{ideals}(K)$ と同じ集まり・同じ図 |
+| $\#\operatorname{ideals}(K)$・$\{\varnothing,\{b\}\}\in\operatorname{ideals}(K)$ | 個数と真偽 |
+| $K/I$・$L=K/I$（$I=\{\varnothing,\{b\}\}$） | $x\oplus y\in I$ の元どうしをまとめた代数。左に $K$（類ごとの色）、右に類を 1 点にした図。▶ で元が類へ動く。$L$ は代数なので $L\models x\lor\lnot x=1$ が書ける。$I$ がイデアルでなければ、破れた条件と元を言う誤り |
+| $[\{a\}]_I=_L[\{a,b\}]_I$ | 類どうしの等しさ |
+| $x\sim y\Leftrightarrow\operatorname{mod}(x-y,2)=0$ と $D/{\sim}$・$D/R$（$R$ は組の集合） | 有限集合 $D$ の類の全部 $\{\{y\in D\mid x\sim y\}\mid x\in D\}$。反射・対称・推移のどれかを破れば、その律と元を言う誤り |
+| $K\times L$・$F=\operatorname{free}(x,y)$ | 成分ごとの演算の代数・文字から作れる論理式の全部（$n$ 文字で $2^{2^n}$ 元。1・2 文字は図、3〜6 文字は、値が 1 になる組の数ごとの段。$\models$ と演算の表は 3 文字まで） |
+| $h(S)=S\cap\{1,2\}$ と $h\colon K\to L$（1 行に $h\colon K\to L,\ x\mapsto\dots$ でもよい） | $\land,\lor,\lnot,0,1$ を 1 つずつ、保つか・破る元はどれかを言う。0 へ行く元の全部、同じ先へ行く元の数、同型か。左の元をたたくと、両側の値を比べる元になる |
+| $K\cong\mathcal P(\operatorname{atoms}(K))$・$K\cong L$ | $r(x)=\{a\mid a\text{ は原子},\ a\le x\}$ が同型か・2 つの有限のブール代数が同型か |
+| $\forall A,B\in\mathcal P(\{1,2,3\})\,(h(A\cup B)=h(A)\cup h(B))$ | 集合を引数に取る関数の文。全部の組で確かめ、偽なら反例 |
+| $\{2n\mid n\in\mathbb N\}\in\{A\subseteq\mathbb N\mid\lvert A\rvert<\infty\lor\lvert\mathbb N\setminus A\rvert<\infty\}$ | 偽。整数の集合（余り・大小の条件・1 次式の像と、その ∪・∩・∖）が有限かを、並べずに決める。$\{n^2\mid n\in\mathbb N\}$ は「決められない」 |
+
+- 環の和は $x\oplus_Ky=(x\land\lnot y)\lor(\lnot x\land y)$。$K\models x\lor y=x\oplus y\oplus(x\land y)$ は、30 の約数では真、12 の約数では偽
+- 答えはどれも、並べた元の全部を調べたもの。無限の代数（$[0,1]$ など）では、イデアル・商・写像を並べない
+- $\lnot$ の無い束の商・組どうしの関係 $(a,b)\sim(c,d)$ による商は、まだ作れない
+- 計算の芯は `core/fieldnum/src/congruence.rs`、読みと絵は `core/src/views/set_algebra.rs`（`family.rs`・`derived.rs`・`maps.rs`・`figure.rs`）と `core/src/textbook/cosets.rs`
 
 #### 多値とファジィの演算
 

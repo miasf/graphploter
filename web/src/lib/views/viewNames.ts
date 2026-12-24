@@ -464,7 +464,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   {
     ...command('集合の代数', 'ideals'),
     variants: [
-      { label: 'filters(K)', insert: '\\operatorname{filters}\\left(#?\\right)', ja: 'フィルターの全部（1 が入り、∧ に閉じ、上に閉じる集まり）' },
+      { label: 'filters', insert: '\\operatorname{filters}\\left(#?\\right)', ja: 'フィルターの全部（1 が入り、∧ に閉じ、上に閉じる集まり）' },
       { label: '#ideals(K)', insert: '\\#\\operatorname{ideals}\\left(#?\\right)', ja: 'イデアルの個数' },
       {
         label: '{I⊆K∣…}', insert: '\\left\\{I\\subseteq K\\mid0_K\\in I\\land\\forall x\\in I\\,\\forall y\\in I\\left(x\\lor_Ky\\in I\\right)\\land\\forall x\\in I\\,\\forall y\\in K\\left(x\\land_Ky\\in I\\right)\\right\\}',
