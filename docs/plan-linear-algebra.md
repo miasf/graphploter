@@ -163,3 +163,12 @@ LN3・LN4・LN6 は、計算の芯が別々のファイルなので並べて進�
 - 成分で書いた内積 `x_1y_1+…` の番号は 3 まで（今の点の成分の読みの上限）。4 成分からは `x^{\mathsf T}Gy` か $\sum$ で
 - 特異値が 3 次以上の方程式の根なら、根号の式は出さず小数だけ
 
+
+**確かめ**
+
+- core の全体（nextest・fasttest）: 4633 個中 4630 個通過・落ちた 3・飛ばした 125。落ちたうち 1 個は足したテストの数の選び方で、直して lib・`inner_products`・`set_counts`・`set_of_sets` を流し直した（574 個中 572 個通過。全体の流し直しはしていない）。
+  残る `set_counts` の `sets_differ`・`set_of_sets` の `matrix_membership` は、始める前の版（ddaf003e）でも同じ所で落ちる
+- 足したテスト: `core/tests/inner_products.rs` 18 個、`fieldnum::decompose` 13 個、`exact::algebraic` 1 個。`npm run check` は誤り 0、`npm test` は 196 ファイル全部通過
+- サンプル 3459 行の種類の文と図の数（`row_digest`）: 前後で変わったのは、足した 6 個のサンプルの行だけ。ハッシュの違いは同じ版の 2 回でも同じ数出た（初めの 700 行で 64 行）
+- Chrome（クラウド）: サンプル 6 個を開いて誤り 0。スライダーを動かしても、式の行の位置は変わらない（4 個で測った）。幅 390 でもはみ出さない（2 個で見た）
+- 流していないもの: `npm run test:gpu`・時間のテスト（`--features timing`）・サンプル全部の画面での一巡
