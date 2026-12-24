@@ -106,7 +106,9 @@ fn ranges() {
     says(&saved().def("f(x)=1/(1+x^2)"), "Im f", "(0, 1]");
     says(&saved().def("f(x)=3sin(2x)"), "Im f", "[−3, 3]");
     saved().def("f(x)=x^2-2x").member("Im f", &[-1.0, 0.0], &[-2.0]);
-    refuses(&saved().def("f(x,y)=x+y"), "Im f", "決められません");
+    // 2 変数の 1 次式は、線型写像の像（文書 37 の LN5）
+    assert!(saved().def("f(x,y)=x+y").read("Im f").unwrap().contains("ℝ の全体（1 次元）"));
+    assert!(saved().def("f(x,y)=x+y+1").read("Im f").unwrap_err().contains("線型写像ではありません"));
     // 複素数の虚部・行列の像は、今までどおり
     assert!(saved().read("Im (2+3i)").is_ok());
 }

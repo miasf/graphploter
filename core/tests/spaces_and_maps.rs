@@ -261,3 +261,17 @@ fn spans_of_rough_directions_keep_their_rows() {
         assert!(t.contains("1 次元") && !t.contains("誤り"), "{rows:?}: {t}");
     }
 }
+
+/// Im・ker は、数の虚部・関数の値域・群の準同型の核でもある。空間の言葉が横取りしない
+#[test]
+fn image_and_kernel_of_other_things_are_left_alone() {
+    for (rows, want) in [
+        (&["f(x)=x^2-2x", "Im f"][..], "[−1, ∞)"),
+        (&["f(x)=3sin(2x)", "Im f"], "[−3, 3]"),
+        (&["@arrow f=⦃(x,y)∣((x,y)∈ℤ/6ℤ×ℤ/6ℤ)∧(y=2x)⦄", "@ker f"], "点 2 個"),
+        (&["T(x,y)=(x+y,x-y)", "Im T"], "2 次元"),
+    ] {
+        let t = read(rows);
+        assert!(t.contains(want) && !t.contains("誤り"), "{rows:?}: {t}");
+    }
+}

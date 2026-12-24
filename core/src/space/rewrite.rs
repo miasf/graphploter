@@ -172,6 +172,13 @@ impl World<'_> {
         })
     }
 
+    /// `Im`・`@ker` のほかに空間の言葉が無く、空間の間の写像（宣言した写像・2 変数以上の関数）も使わない行か
+    pub(super) fn shared(&self, line: &str) -> bool {
+        (line.contains("Im") || line.contains("@ker"))
+            && !["@span", "@dim", "{polys}", "{scalars}", "{Lambda}", "{vec_F}", "{Hom}", "{repr}", "{ann}", "≃", "≅", "ℝ^("].iter().any(|w| line.contains(w))
+            && !words(line).iter().any(|w| self.declared.get(w).is_some_and(|d| d.spacey()) || self.function(w).is_some_and(|f| f.0.len() > 1))
+    }
+
     /// 写像の名前（線型かどうかは見ない）を使っているか
     pub(super) fn uses_map(&self, text: &str) -> bool {
         words(text).iter().any(|w| self.is_map(w) || self.function(w).is_some())

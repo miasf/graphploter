@@ -681,9 +681,15 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
             }
             None => line,
         };
-        if let Some(s) = world.row(&line)? {
+        // 代数の記号 ⊕_(K)・関係の定義 ⇔ の行は、空間の行ではない
+        if line.contains("⊕_(") || line.contains('⇔') {
+            continue;
+        }
+        // Im・ker だけの行は、数の虚部・関数の値域・群の準同型の核でもある。空間の写像を使わなければ、読めなくても今までの道へ
+        let shared = world.shared(&line);
+        if let Some(s) = world.row(&line).or_else(|e| if shared { Ok(None) } else { Err(e) })? {
             *r = remember(&line, s);
-        } else if let Some(t) = world.values(&line)? {
+        } else if let Some(t) = world.values(&line).or_else(|e| if shared { Ok(None) } else { Err(e) })? {
             USED.with(|u| u.borrow_mut().extend(world.reach(&line)));
             READING.with(|u| u.borrow_mut().extend(world.reading(&line)));
             PUT.with(|p| p.set(!params.is_empty()));
