@@ -1,7 +1,7 @@
 //! 構造の図: 演算の表（色のマス目）・ケイリーの図・関係の矢印と段・集合の族の囲み。
 //!
 //! - 壊れた法則は、最初の 1 つの反例の升・矢印を光らせる（どの法則かは注に書く）
-//! - 表は左上の角が原点、ケイリーの図は同じ場所に描く（⚙ で切り替えても、見る場所が動かない）
+//! - 表は左上の角が原点、矢印の図は原点が中心（元の数のスライダーを動かしても、中心が動かない）
 //! - ▶ は、単位元から生成元を順に掛けて、もとに戻るまでの道
 
 use super::laws::{unit, Found};
@@ -29,7 +29,6 @@ pub(crate) struct Graph {
     out: Vec<P>,
     /// 隣の点との間の長さ
     gap: f64,
-    center: P,
 }
 
 impl Graph {
@@ -37,7 +36,7 @@ impl Graph {
     pub fn circle(order: &[usize], names: &[String]) -> Graph {
         let n = names.len();
         let r = (n as f64 * 0.24).max(1.8);
-        let mut g = Graph { at: vec![[0.0; 2]; n], names: names.to_vec(), tones: vec![0; n], out: vec![[0.0, 1.0]; n], gap: 1.0, center: [0.0; 2] };
+        let mut g = Graph { at: vec![[0.0; 2]; n], names: names.to_vec(), tones: vec![0; n], out: vec![[0.0, 1.0]; n], gap: 1.0 };
         for (k, a) in order.iter().enumerate() {
             let t = std::f64::consts::FRAC_PI_2 - std::f64::consts::TAU * k as f64 / n as f64;
             g.out[*a] = [t.cos(), t.sin()];
@@ -69,12 +68,6 @@ impl Graph {
             }
         }
         g
-    }
-
-    fn moved(mut self, by: P) -> Graph {
-        self.at.iter_mut().for_each(|p| *p = [p[0] + by[0], p[1] + by[1]]);
-        self.center = by;
-        self
     }
 
     /// 矢印 a → b（自分へは小さな輪）。`lit`: 光らせる、`both`: 逆向きもある（少し右へずらす）
@@ -372,8 +365,7 @@ fn cayley(row: &Row, s: &mut Scene, o: &Opened, sign: char) -> Result<(), String
     }
     let gens = generators(row, o, e)?;
     let names: Vec<String> = (0..o.n).map(|a| o.a.text(a as u32)).collect();
-    let half = o.n as f64 / 2.0;
-    let g = rings(o, e, &gens, &names).moved([half, -half]);
+    let g = rings(o, e, &gens, &names);
     for (tone, h) in gens.iter().enumerate() {
         let tone = tone as u8 + 1;
         let to = |a: u32| o.tables[0][a as usize * o.n + *h as usize];

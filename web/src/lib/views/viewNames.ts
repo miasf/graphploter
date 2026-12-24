@@ -481,6 +481,40 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'x⊔y=', insert: 'x\\sqcup y=#?', ja: '⊔ を決める' },
     ],
   },
+  {
+    group: '構造', feature: 'algebra', label: 'G=(ℤ/nℤ,+)', insert: 'G=\\left(\\mathbb{Z}/6\\mathbb{Z},+\\right)',
+    ja: '構造の行: 台と、演算・距離・関係・集合の族。法則を 1 つずつ調べて、壊れた所を図で光らせる（長押しで、掛け算・環・距離・関係・集合の族・作用・自分の演算）',
+    variants: [
+      { label: '(ℤ/nℤ,×)', insert: 'G=\\left(\\mathbb{Z}/6\\mathbb{Z},\\times\\right)', ja: '余りの掛け算（0 に逆元が無い）' },
+      { label: '(ℤ/nℤ,+,×)', insert: 'F=\\left(\\mathbb{Z}/5\\mathbb{Z},+,\\times\\right)', ja: '和と積（環・体の法則）' },
+      { label: '(D,d)', insert: 'X=\\left(\\left\\{0,1,2\\right\\},d\\right)', ja: '距離の 4 つの法則（d(a,b)=… の行が要る。名前が d なら距離と読む）' },
+      { label: '(D,∣)', insert: 'P=\\left(\\left\\{1,2,3,6\\right\\},\\mid\\right)', ja: '関係の反射・対称・反対称・推移（∣・≤ のほか、a∼b⇔… の行で決めた ∼・≼、組の集まり R）' },
+      { label: '(X,𝒯)', insert: 'T=\\left(\\left\\{1,2,3\\right\\},\\left\\{\\varnothing,\\left\\{1\\right\\},\\left\\{1,2\\right\\},\\left\\{1,2,3\\right\\}\\right\\}\\right)', ja: '集合の族: ∅ と全体・和集合・共通部分が入るか' },
+      { label: '(G,X,·)', insert: 'A=\\left(\\mathbb{Z}/4\\mathbb{Z},\\left\\{0,1,2,3\\right\\},\\left(g,x\\right)\\mapsto\\operatorname{mod}\\left(x+g,4\\right)\\right)', ja: '作用: 1 つ目の元が、2 つ目の点を動かす（1 つ目を G=(…) の行の名前にすると、法則も調べる）' },
+    ],
+  },
+  {
+    group: '構造', feature: 'algebra', label: 'a⋆ᴳb', insert: '#?\\star_{G}#?', ja: '構造 G の演算の値。片側が集合 H なら剰余類 a⋆H（長押しで和・積・単位元・逆元・位数・部分群・剰余類の全体）',
+    variants: [
+      { label: 'a+ᴿb', insert: '#?+_{R}#?', ja: '環 R の和' },
+      { label: 'a·ᴿb', insert: '#?\\cdot_{R}#?', ja: '環 R の積' },
+      { label: 'eᴳ', insert: 'e_{G}', ja: 'G の単位元' },
+      { label: 'invᴳ(a)', insert: '\\operatorname{inv}_{G}\\left(#?\\right)', ja: 'a の逆元' },
+      { label: 'ordᴳ(a)', insert: '\\operatorname{ord}_{G}\\left(#?\\right)', ja: 'a の位数: 何回演算すると単位元に戻るか' },
+      { label: '⟨a⟩ᴳ', insert: '\\left\\langle #?\\right\\rangle_{G}', ja: 'a の作る部分群' },
+      { label: 'G/H', insert: 'G/\\left\\{0,3\\right\\}', ja: '剰余類の全体（正規部分群かも調べる）' },
+    ],
+  },
+  {
+    group: '構造', feature: 'algebra', label: 'Bˣ(c,r)', insert: 'B_{X}\\left(#?,#?\\right)', ja: '距離の構造 X=(D,d) の、中心 c・半径 r の球（長押しで、縁も入る球・距離・矢印の写像・核）',
+    variants: [
+      { label: 'B̄ˣ(c,r)', insert: '\\bar{B}_{X}\\left(#?,#?\\right)', ja: '縁も入る球 d(p,c) ≤ r' },
+      { label: 'dˣ(p,q)', insert: 'd_{X}\\left(#?,#?\\right)', ja: '構造 X の距離' },
+      { label: 'f:G→G', insert: 'f:\\mathbb{Z}/6\\mathbb{Z}\\to\\mathbb{Z}/6\\mathbb{Z},\\ x\\mapsto 2x', ja: '構造の間の写像: 演算を保つか（準同型か）を調べる' },
+      { label: 'ker f', insert: '\\ker f', ja: '写像 f の核（単位元に行く元の全部。f の行が要る）' },
+      { label: 'im f', insert: '\\operatorname{im}f', ja: '写像 f の像' },
+    ],
+  },
   command('束', 'hasse'), command('束', 'atoms'), { ...command('束', 'gen'), insert: '\\operatorname{gen}\\left(#?\\right)' },
   command('集合の代数', 'ideals'), command('集合の代数', 'ultrafilters'),
   {
@@ -608,7 +642,7 @@ export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[]
   { title: '商・数の集合', groups: ['商', '数の集合'] },
   // ブール代数とその拡張（文書 32）
   { title: 'ブール関数', groups: ['ブール関数', 'スペクトル', '状態', '波形', '辺と情報'] },
-  { title: '束と代数', groups: ['代数', '束', '集合の代数'] },
+  { title: '束と代数', groups: ['代数', '構造', '束', '集合の代数'] },
   { title: '集合の極限・多値', groups: ['集合の極限', '多値', '様相'] },
 ]
 
@@ -636,7 +670,9 @@ function isAlgebraText(text: string): boolean {
     if (depth === 1 && (c === ',' || c === ';')) parts.push('')
     else parts[parts.length - 1] += c
   }
-  const [set, op] = parts.map((p) => p.trim())
+  const [set, op, more] = parts.map((p) => p.trim())
+  // 構造（文書 31 の LF6）: 距離 (D,d)・関係 (D,∼)・集合の族 (X,⦃…⦄)・作用 (G,X,(g,x)↦…)
+  if (parts.length > 2 && /^(?:[⦃[(ℝℤℕℚ]|[A-Z](?:_\d+)?$)/.test(set) && (/^(?:[-×∼≼≽≺≻≈≡∣<>=⊂⊆]|<=|>=|(?:d|\{?rho\}?|\{delta\})(?:_\d+)?|⦃.*|\{cal_P\}.*)$/s.test(op) || (more ?? '').includes('↦'))) return true
   return parts.length > 2 && /^(?:[⦃[(ℝℤℕℚ]|\{cal_P\}|[A-Z](?:_\d+)?$)/.test(set) && /^(?:[∧∨∩∪△⊓⊔⋆⊗+*]|\{?(?:min|max|gcd|lcm|luk)\}?|[A-Z](?:_\d+)?|.*↦.*)$/s.test(op)
 }
 
