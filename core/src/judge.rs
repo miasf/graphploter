@@ -179,7 +179,7 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
         .map(|t| (t, Vec::new()))
         // 番号の入った和・漸化式の項は、帰納法で（文書 33 の TI16）
         .or_else(|| {
-            let g = induction::by_induction(f)?;
+            let g = induction::by_induction(f, params)?;
             let sure = attempt(&g, params, WORK, &[true, false])?.truth == Some(true);
             sure.then(|| {
                 crate::expand::add_note("帰納法で確かめた: 初めの番号で成り立ち、n で成り立てば n + 1 でも成り立つ");

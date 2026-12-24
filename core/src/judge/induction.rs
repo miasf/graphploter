@@ -7,6 +7,7 @@
 
 use std::cell::{Cell, RefCell};
 
+use crate::eval::Params;
 use crate::expand::Def;
 use crate::functions::Func;
 use crate::parser::{BinOp, Chain, Expr, Formula, Rel, SetE};
@@ -17,6 +18,8 @@ const NEST: usize = 8;
 const ORDER: i64 = 4;
 /// 初めの番号から先に、数を入れて確かめる個数（初項を別に決めた数列のため）
 const FIRST: i64 = 4;
+/// 途中の項を別に決めた数列で、初めから 1 つずつ確かめる番号の数の上限
+const PINNED: i64 = 60;
 /// ずらす番号の上限
 const SHIFT: i64 = 12;
 
@@ -291,7 +294,8 @@ fn first(range: Option<&SetE>) -> Option<i64> {
 }
 
 /// 文の中の ∀n∈ℕ P(n) を、帰納法の 2 つの文に。真なら元の文も真。直せる所が無ければ None
-pub(super) fn by_induction(f: &Formula) -> Option<Formula> {
+pub(super) fn by_induction(f: &Formula, params: &Params) -> Option<Formula> {
+    let by_induction = |f: &Formula| by_induction(f, params);
     match f {
         Formula::And(v) => {
             let new: Vec<Option<Formula>> = v.iter().map(by_induction).collect();
@@ -299,7 +303,7 @@ pub(super) fn by_induction(f: &Formula) -> Option<Formula> {
         }
         Formula::Implies(a, b) => Some(Formula::Implies(a.clone(), Box::new(by_induction(b)?))),
         Formula::Quant { exists: false, var, range, body } => {
-            if let Some(g) = first(range.as_deref()).and_then(|from| steps(var, range, body, from)) {
+            if let Some(g) = first(range.as_deref()).and_then(|from| steps(var, range, body, from, params)) {
                 return Some(g);
             }
             // ∀n ∀x は ∀x ∀n と同じ
@@ -318,7 +322,15 @@ pub(super) fn by_induction(f: &Formula) -> Option<Formula> {
     }
 }
 
-fn steps(n: &str, range: &Option<Box<SetE>>, body: &Formula, from: i64) -> Option<Formula> {
+/// 値を別に決めてある項の、いちばん大きい番号
+fn last_pinned(name: &str, params: &Params) -> Option<i64> {
+    let one = |p: &String| p.strip_prefix(name)?.parse::<i64>().ok();
+    let defs = crate::expand::current_defs();
+    let starts = (0..=PINNED).rev().find(|k| defs.coordinate_start(name, *k).is_some());
+    params.keys().filter_map(one).max().max(starts)
+}
+
+fn steps(n: &str, range: &Option<Box<SetE>>, body: &Formula, from: i64, params: &Params) -> Option<Formula> {
     // 中に量化のある文は、積み上げる値がその変数で変わりうるので扱わない
     if super::quantified(body) {
         return None;
@@ -338,6 +350,8 @@ fn steps(n: &str, range: &Option<Box<SetE>>, body: &Formula, from: i64) -> Optio
         return None;
     }
     let mut order = 1;
+    // n で成り立てば n + r でも、と言えるのは、a_(n+low+r) が漸化式で決まる所から。それより前は 1 つずつ確かめる
+    let mut late = from;
     let mut letters: Vec<String> = Vec::new();
     let mut given: Vec<Formula> = Vec::new();
     for (k, kept) in reader.kept.borrow().iter().enumerate() {
@@ -346,15 +360,21 @@ fn steps(n: &str, range: &Option<Box<SetE>>, body: &Formula, from: i64) -> Optio
             Kind::Sum(_, _, lo, _) if from + kept.low < linear(lo, n)?.1 - 1 => return None,
             Kind::Factorial if from + kept.low < 0 => return None,
             Kind::Factorial => given.push(chain(num(1), Rel::Le, Expr::Var(Reader::letter(k, 0)))),
-            Kind::Terms(_, r, ..) => {
+            Kind::Terms(name, r, ..) => {
                 order = order.max(*r);
+                if let Some(last) = last_pinned(name, params) {
+                    late = late.max(last - kept.low - r + 1);
+                }
                 letters.extend((1..*r).map(|j| Reader::letter(k, j)));
             }
             Kind::Sum(..) => {}
         }
         letters.push(Reader::letter(k, 0));
     }
-    let base = (0..order + FIRST).map(|k| crate::logic::substitute(&body, &|v| (v == n).then(|| num(from + k))));
+    if late - from > PINNED {
+        return None;
+    }
+    let base = (0..order + FIRST.max(late - from)).map(|k| crate::logic::substitute(&body, &|v| (v == n).then(|| num(from + k))));
     let moved = |j: i64| body.rewrite_exprs(&|e| Some(reader.at(e, j, 0)));
     given.extend((0..order).map(moved));
     let step = Formula::Implies(Box::new(Formula::And(given)), Box::new(moved(order)));
