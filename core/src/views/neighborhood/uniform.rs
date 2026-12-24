@@ -4,10 +4,10 @@
 //!   区間の 2 点の組を箱で覆って確かめる（$f(x+d)-f(x)$ の囲みと、平均値の定理 $d\,f'(\xi)$ の囲み）。0 に向かえば、どこで向かうか
 //! - 一様収束: 点ごとの使える最小の $N(x)$ を小さなグラフにし、上限を探す。∞ に向かえば、どこで向かうか
 
-use super::delta::{Band, Reach, Search};
-use super::range::{Range, Span, Way};
+use super::delta::{Reach, Search};
+use super::range::{Range, Span, Way, Window};
 use super::sequence::whole;
-use super::{eps, how, trace};
+use super::{eps, how, trace, Aim};
 use crate::expand::Expander;
 use crate::limit::number_text;
 use crate::parser::{BinOp, Expr};
@@ -17,16 +17,62 @@ use crate::views::Row;
 
 /// 見る区間（端は ±∞ でもよい）
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Domain {
-    lo: f64,
-    hi: f64,
-    lo_open: bool,
-    hi_open: bool,
+pub(in crate::views) struct Domain {
+    pub lo: f64,
+    pub hi: f64,
+    pub lo_open: bool,
+    pub hi_open: bool,
 }
 
 impl Domain {
+    /// 数直線の全部
+    pub const LINE: Domain = Domain { lo: f64::NEG_INFINITY, hi: f64::INFINITY, lo_open: true, hi_open: true };
+
+    /// 両方に入る所
+    pub fn and(self, o: Domain) -> Domain {
+        let (lo, lo_open) = if self.lo > o.lo { (self.lo, self.lo_open) } else if self.lo < o.lo { (o.lo, o.lo_open) } else { (o.lo, self.lo_open || o.lo_open) };
+        let (hi, hi_open) = if self.hi < o.hi { (self.hi, self.hi_open) } else if self.hi > o.hi { (o.hi, o.hi_open) } else { (o.hi, self.hi_open || o.hi_open) };
+        Domain { lo, hi, lo_open, hi_open }
+    }
+
+    /// 中の点 1 つ: `x` が入ればそれ、無ければ見える所の真ん中
+    pub fn near(&self, x: f64, v: [f64; 6]) -> f64 {
+        if self.has(x) && (v[0]..=v[1]).contains(&x) {
+            return x;
+        }
+        let (lo, hi) = (self.lo.max(v[0]), self.hi.min(v[1]));
+        if lo < hi { 0.5 * (lo + hi) } else if self.lo.is_finite() && self.hi.is_finite() { 0.5 * (self.lo + self.hi) } else if self.lo.is_finite() { self.lo + 1.0 } else { self.hi - 1.0 }
+    }
+
+    pub fn has(&self, x: f64) -> bool {
+        (self.lo < x || !self.lo_open && self.lo == x) && (x < self.hi || !self.hi_open && self.hi == x)
+    }
+
+    /// 区間演算の箱を切る範囲（数直線の全部なら無し）
+    pub(super) fn window(&self) -> Option<Window> {
+        (*self != Domain::LINE).then_some(Window { lo: self.lo, hi: self.hi, open: [self.lo_open, self.hi_open] })
+    }
+
+    /// 近づく先からの離れ $t$ で見た [`Domain::window`]
+    pub(super) fn away(&self, way: Way) -> Option<Window> {
+        let w = self.window()?;
+        let (a, b, open) = match way {
+            Way::At(a, s) if s > 0.0 => (w.lo - a, w.hi - a, w.open),
+            Way::At(a, _) => (a - w.hi, a - w.lo, [w.open[1], w.open[0]]),
+            Way::Far(s) => {
+                // x = ±1/t: 0 をまたぐ側は、どこまでも大きい t
+                let (lo, hi, open) = if s > 0.0 { (w.lo, w.hi, w.open) } else { (-w.hi, -w.lo, [w.open[1], w.open[0]]) };
+                if hi <= 0.0 {
+                    return Some(Window { lo: 1.0, hi: 0.0, open: [true; 2] });
+                }
+                (1.0 / hi, if lo <= 0.0 { f64::INFINITY } else { 1.0 / lo }, [open[1], open[0]])
+            }
+        };
+        Some(Window { lo: a, hi: b, open })
+    }
+
     /// ⚙ の区間。`nbends` は左右の端の形 2 文字（c 閉・o 開・i 無限）。無ければ `usual`
-    fn read(row: &Row, usual: (f64, f64)) -> Result<Domain, String> {
+    pub(super) fn read(row: &Row, usual: (f64, f64)) -> Result<Domain, String> {
         let ends: Vec<char> = row.settings.text("nbends").unwrap_or("cc").chars().collect();
         let [a, b] = ends.as_slice() else { return Err("区間の端の形が読めません".into()) };
         let lo = if *a == 'i' { f64::NEG_INFINITY } else { row.settings.number("nblo", usual.0) };
@@ -38,13 +84,13 @@ impl Domain {
     }
 
     /// 使った端を、行の設定に覚えさせる（図を動かしても、調べる区間は変わらない）
-    fn keep(&self, s: &mut Scene, usual: (f64, f64)) {
+    pub(super) fn keep(&self, s: &mut Scene, usual: (f64, f64)) {
         for (key, v, d) in [("nblo", self.lo, usual.0), ("nbhi", self.hi, usual.1)] {
             s.keep.push((key.into(), if v.is_finite() { v } else { d }.to_string()));
         }
     }
 
-    fn text(&self) -> String {
+    pub fn text(&self) -> String {
         let end = |v: f64| if v.is_infinite() { if v > 0.0 { "∞".into() } else { "−∞".into() } } else { number_text(v) };
         format!("{}{}, {}{}", if self.lo_open { "(" } else { "[" }, end(self.lo), end(self.hi), if self.hi_open { ")" } else { "]" })
     }
@@ -109,12 +155,19 @@ fn refine(at: &mut dyn FnMut(f64) -> f64, xs: &[f64], k: usize, sign: f64) -> (f
     best
 }
 
-/// 関数の行の、$x$ によらない δ
-pub(super) fn continuity(row: &Row, s: &mut Scene, var: &str, body: &Expr) -> Result<(), String> {
-    let usual = (row.view[0], row.view[1]);
-    let dom = Domain::read(row, usual)?;
-    dom.keep(s, usual);
-    let eps = eps(row);
+/// 使える δ を決める所: 点 x と、そこでの最大の δ（0 に向かうなら、その途中の 1 つ）
+#[derive(Debug, Clone, Copy)]
+pub(in crate::views) struct Tightest {
+    pub at: f64,
+    pub delta: f64,
+    /// 0 に向かって、x によらない δ が無いか
+    pub none: bool,
+}
+
+/// 関数の行・∀・∃ の文の、$x$ によらない δ。`exact` なら、使える最大の δ をそのまま書く（文の行）
+pub(in crate::views) fn continuity(row: &Row, s: &mut Scene, var: &str, body: &Expr, dom: &Domain, aim: &Aim, exact: bool) -> Result<Tightest, String> {
+    let (eps, delta) = (aim.eps, aim.delta_name.as_str());
+    let head = if aim.eps_name.is_empty() { format!("値の差 {}", number_text(eps)) } else { format!("{} = {}", aim.eps_name, number_text(eps)) };
     let plain = Range::plain(body, &[var], row.params)?;
     let (lo, hi) = dom.shown(row);
     let mut largest = |a: f64| -> f64 {
@@ -122,7 +175,7 @@ pub(super) fn continuity(row: &Row, s: &mut Scene, var: &str, body: &Expr) -> Re
         if !l.is_finite() {
             return f64::NAN;
         }
-        let band = Band::around(l, eps);
+        let band = aim.band(l);
         let mut least = f64::INFINITY;
         for (sign, room) in [(-1.0, a - dom.lo), (1.0, dom.hi - a)] {
             if room <= 0.0 {
@@ -168,31 +221,37 @@ pub(super) fn continuity(row: &Row, s: &mut Scene, var: &str, body: &Expr) -> Re
         }
     }
     let shown = |v: f64| if v.is_finite() { v } else { f64::NAN };
-    let mut series = vec![Series { name: "δ(x)".into(), ys: ys.iter().map(|y| shown(*y)).collect() }];
+    let mut series = vec![Series { name: format!("{delta}(x)"), ys: ys.iter().map(|y| shown(*y)).collect() }];
     let where_ = dom.text();
     match &to_zero {
         Some(name) => {
-            s.note(format!("{where_} では、ε = {} に x によらない δ がありません: 点ごとの最大の δ が、{name} で 0 に向かいます（数値で調べた範囲）", number_text(eps)));
+            s.note(format!("{where_} では、{head} に x によらない {delta} がありません: 点ごとの最大の {delta} が、{name} で 0 に向かいます（数値で調べた範囲）"));
             if let Some((x, d)) = pair {
                 let y = [x + d * (1.0 + 1e-6), x - d * (1.0 + 1e-6)].into_iter().find(|y| (plain.direct(&[*y]) - plain.direct(&[x])).abs() >= eps && dom.lo < *y && *y < dom.hi);
                 if let Some(y) = y {
-                    s.note(format!("例: {} と {} の差は {} しかないのに、値の差は ε 以上", digits(x, y), digits(y, x), number_text((x - y).abs())));
+                    s.note(format!("例: {} と {} の差は {} しかないのに、値の差は {} 以上", digits(x, y), digits(y, x), number_text((x - y).abs()), if aim.eps_name.is_empty() { number_text(eps) } else { aim.eps_name.clone() }));
                     let marks: Vec<P3> = [x, y].iter().map(|x| row.place(&[*x, plain.direct(&[*x]), 0.0])).collect();
                     s.point(Layer::new(Role::Warn, &marks).named("近いのに、値が ε 以上離れた 2 点"));
                 }
             }
         }
         None if least.is_infinite() => {
-            s.note(format!("{where_} では、ε = {} にどんな δ でも使えます（どの 2 点の値の差も ε より小さい）", number_text(eps)));
+            s.note(format!("{where_} では、{head} にどんな {delta} でも使えます（どの 2 点の値の差も {} より小さい）", if aim.eps_name.is_empty() { "それ" } else { &aim.eps_name }));
         }
         None => {
-            let sure = !row.coarse && pairs_stay(body, var, row, &dom, eps, least * 0.999)?;
-            series.push(Series { name: "x によらない δ".into(), ys: vec![least; xs.len()] });
-            s.note(format!("{where_} では、x によらない δ = {} が使えます（{}）。いちばん狭いのは x = {} のまわり", number_text(least * 0.999), how(sure), number_text(worst)));
+            let sure = !row.coarse && pairs_stay(body, var, row, dom, eps, least * 0.999)?;
+            series.push(Series { name: format!("x によらない {delta}"), ys: vec![least; xs.len()] });
+            if exact {
+                let sure = if sure { format!("{} まで、区間演算で確かめました", number_text(least * 0.999)) } else { how(false).into() };
+                s.note(format!("{where_} では、{head} のとき、使える最大の {delta} = {}（{sure}）。いちばん狭いのは x = {} のまわり", number_text(least), number_text(worst)));
+            } else {
+                s.note(format!("{where_} では、x によらない {delta} = {} が使えます（{}）。いちばん狭いのは x = {} のまわり", number_text(least * 0.999), how(sure), number_text(worst)));
+            }
         }
     }
-    s.graphs.push(MiniSeries { title: format!("点ごとの、使える最大の δ（ε = {}）", number_text(eps)), xs, series, log: [false, false], follow: Follow::None });
-    Ok(())
+    s.graphs.push(MiniSeries { title: format!("点ごとの、使える最大の {delta}（{head}）"), xs, series, log: [false, false], follow: Follow::None });
+    let (at, small) = pair.unwrap_or((worst, least));
+    Ok(Tightest { at, delta: small, none: to_zero.is_some() })
 }
 
 /// 近い 2 つの数を見分けられる桁で書いた文

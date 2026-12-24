@@ -62,19 +62,64 @@ pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot
 }
 
 fn statement(source: &str, params: &Params, stated: bool) -> Option<Result<Plot, String>> {
+    let f = written(source, params, stated)?;
+    let (answer, used) = decide(&f, params)?;
+    report(answer, &used, params)
+}
+
+/// 行の文を、真偽を答える文として読んだもの（証拠の絵 `views/evidence.rs` も同じ読み）。答えない行は None
+pub(crate) fn written(source: &str, params: &Params, stated: bool) -> Option<Formula> {
     let f = crate::parser::parse_formula(source, &crate::expand::names()).ok()?;
     if !stated && !quantified(&f) {
         return None;
     }
-    let f = literal::restored(source, &f);
+    let f = components(&literal::restored(source, &f), params);
     let mut free = Vec::new();
     f.collect_vars(&mut free);
     // 転置 A^T の T は文字でない（ほかの所の T は、式を読むときに断る）
     if free.iter().any(|v| !params.contains_key(v) && !settled(v, params) && !matches!(v.as_str(), "T" | "†" | "∗")) {
         return None;
     }
-    let (answer, used) = decide(&f, params)?;
-    report(answer, &used, params)
+    Some(f)
+}
+
+/// 点を動く変数 $v\in\mathbb R^2$ の成分 $v_1$（字句では名前 `v1`）を、番号の添字 $v_{(1)}$ に。同じ名前のスライダー・定義があれば、そちら
+fn components(f: &Formula, params: &Params) -> Formula {
+    let g = |f: &Formula| components(f, params);
+    let bx = |f: &Formula| Box::new(components(f, params));
+    match f {
+        Formula::Quant { exists, var, range, body } => {
+            let n = dims(range.as_deref());
+            let part = |e: &Expr| match e {
+                Expr::Var(v) if !params.contains_key(v) && !crate::expand::is_defined(v) => {
+                    let k = v.strip_prefix(var.as_str())?.trim_start_matches('_').parse::<usize>().ok().filter(|k| (1..=n).contains(k))?;
+                    Some(Expr::Index { name: var.clone(), index: Box::new(Expr::Num(k as f64)) })
+                }
+                _ => None,
+            };
+            let body = if n > 1 { body.rewrite_exprs(&part) } else { (**body).clone() };
+            Formula::Quant { exists: *exists, var: var.clone(), range: range.clone(), body: bx(&body) }
+        }
+        Formula::Not(a) => Formula::Not(bx(a)),
+        Formula::And(v) => Formula::And(v.iter().map(g).collect()),
+        Formula::Or(v) => Formula::Or(v.iter().map(g).collect()),
+        Formula::Implies(a, b) => Formula::Implies(bx(a), bx(b)),
+        Formula::Iff(a, b) => Formula::Iff(bx(a), bx(b)),
+        f => f.clone(),
+    }
+}
+
+/// 変数に値を入れた文。点なら、番号の添字で書いた成分 $v_{(1)}$ にも
+pub(crate) fn fill(f: &Formula, var: &str, value: &Expr) -> Formula {
+    let Expr::Tuple(parts) = value else { return crate::logic::substitute(f, &|v| (v == var).then(|| value.clone())) };
+    let f = f.rewrite_exprs(&|e| match e {
+        Expr::Index { name, index } if name == var => match &**index {
+            Expr::Num(k) if *k >= 1.0 && k.fract() == 0.0 => parts.get(*k as usize - 1).cloned(),
+            _ => None,
+        },
+        _ => None,
+    });
+    crate::logic::substitute(&f, &|v| (v == var).then(|| value.clone()))
 }
 
 /// 上限・下限・最大・最小の値の等式 `@supof(S)=c`。$\sup S=c$ は「どの $s\in S$ も $s\le c$、$b<c$ ならどれかの $s\in S$ が $b<s$」、
@@ -177,6 +222,131 @@ fn quantified(f: &Formula) -> bool {
 
 /// 文の答えと、使ったスライダー。受けない文は None
 pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
+    remembered(f, params).map(|s| (s.answer, s.used))
+}
+
+/// 証拠の値（文書 33 の TS2）
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Given {
+    /// 正確に書ける値（点なら組）
+    Exact(Expr),
+    /// 近い値（無理数の根）
+    Near(f64),
+    /// 部分集合を動く変数の値
+    Set(SetE),
+}
+
+/// 量化 1 つと、入れる値
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Step {
+    pub exists: bool,
+    pub var: String,
+    pub range: Option<SetE>,
+    /// 向きが答えと逆の量化（偽の文の ∃）から内側は、選ぶ値が無い
+    pub value: Option<Given>,
+}
+
+/// 文の答えと、外側から順の量化に入れる値
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Evidence {
+    pub truth: bool,
+    pub steps: Vec<Step>,
+    /// 値を全部入れた後の中身。値の無い量化は残る
+    pub body: Formula,
+}
+
+/// 文の答えと、その証拠の値（真の ∃・偽の ∀）。`fixed` は利用者が決めた値で、残りの量化は答えの側が選ぶ:
+/// 偽の $\forall\varepsilon\exists\delta\forall x$ に $\varepsilon=1,\ \delta=\frac1{10}$ を入れれば、外れる $x$ が返る。
+/// 決められない文・範囲の外の値は None
+pub(crate) fn explain(f: &Formula, params: &Params, fixed: &[(String, f64)]) -> Option<Evidence> {
+    let placed = place(f, params, fixed)?;
+    let known = remembered(&placed, params)?;
+    let Answer::Known(truth, _) = known.answer else { return None };
+    let (found, body) = walk(&placed, truth, params, &known.given);
+    let mut found = found.into_iter();
+    let mut steps = Vec::new();
+    let mut g = match f {
+        Formula::And(v) if truth && v.len() == 2 => &v[0],
+        f => f,
+    };
+    while let Formula::Quant { exists, var, range, body } = g {
+        let value = match fixed.iter().find(|(n, _)| n == var) {
+            Some((_, v)) => Some(Given::Exact(Expr::Num(*v))),
+            None => found.next().map(|(_, v)| v),
+        };
+        steps.push(Step { exists: *exists, var: var.clone(), range: range.as_deref().cloned(), value });
+        g = body;
+    }
+    Some(Evidence { truth, steps, body })
+}
+
+/// 決めた値を、その名前の量化に入れた文。範囲に入らない値なら None
+fn place(f: &Formula, params: &Params, fixed: &[(String, f64)]) -> Option<Formula> {
+    let Formula::Quant { exists, var, range, body } = f else { return Some(f.clone()) };
+    let Some((_, v)) = fixed.iter().find(|(n, _)| n == var) else {
+        return Some(Formula::Quant { exists: *exists, var: var.clone(), range: range.clone(), body: Box::new(place(body, params, fixed)?) });
+    };
+    let v = Expr::Num(*v);
+    if let Some(s) = range {
+        if attempt(&Formula::In(v.clone(), (**s).clone()), params, TRY_WORK, &[true, false])?.truth != Some(true) {
+            return None;
+        }
+    }
+    let body = crate::logic::substitute(body, &|n| (n == var).then(|| v.clone()));
+    place(&body, params, fixed)
+}
+
+/// 答え 1 つと、そのとき分かったもの
+#[derive(Clone)]
+struct Settled {
+    answer: Answer,
+    used: Vec<String>,
+    /// 数を入れて決まったときの、外側の量化の値
+    given: Vec<(String, Given)>,
+    /// 足した注と、使った定義・スライダー（覚えた答えを出すときも同じにする）
+    notes: Vec<String>,
+    defs: Vec<String>,
+    sliders: Vec<String>,
+}
+
+/// 覚えておく答えの数
+const KEPT: usize = 16;
+
+thread_local! {
+    /// 絵と答えで同じ文を 2 回調べない（鍵は、文・スライダーの値・定義）
+    static SETTLED: std::cell::RefCell<Vec<(String, Option<Settled>)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 同じ文の答えを覚えている [`resolve`]
+fn remembered(f: &Formula, params: &Params) -> Option<Settled> {
+    let key = crate::timing::digest(&[&"judge", f, params, &crate::expand::current_defs()]);
+    let old = SETTLED.with(|m| m.borrow().iter().find(|(k, _)| *k == key).map(|(_, s)| s.clone()));
+    if let Some(old) = old {
+        if let Some(s) = &old {
+            s.notes.iter().for_each(|n| crate::expand::add_note(n));
+            s.defs.iter().for_each(|n| crate::expand::note_used(n));
+            crate::expand::note_params(&s.sliders);
+        }
+        return old;
+    }
+    let before = crate::expand::notes();
+    let out = resolve(f, params).map(|s| Settled {
+        notes: crate::expand::notes().into_iter().filter(|n| !before.contains(n)).collect(),
+        defs: crate::expand::used(),
+        sliders: crate::expand::used_params(),
+        ..s
+    });
+    SETTLED.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() >= KEPT {
+            m.remove(0);
+        }
+        m.push((key, out.clone()));
+    });
+    out
+}
+
+fn resolve(f: &Formula, params: &Params) -> Option<Settled> {
     // 軽い調べ方 → 数を入れる → 全部の不等式を使う調べ方
     let first = attempt(f, params, QUICK_WORK, &[true])?;
     let used = first.used;
@@ -195,18 +365,17 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
         })
         .or_else(|| search.look(f))
         .or_else(|| attempt(f, params, WORK, &[false])?.truth.map(|t| (t, Vec::new())));
-    Some(match truth {
-        Some((t, mut w)) => {
-            if w.is_empty() {
-                w = evidence(f, t, params);
-            }
-            (Answer::Known(t, w), used)
+    let (answer, given) = match truth {
+        Some((t, given)) => {
+            let given = if given.is_empty() { walk(f, t, params, &[]).0 } else { given };
+            (Answer::Known(t, given.iter().map(|(n, v)| (n.clone(), told(v))).collect()), given)
         }
         None => {
             let all = search.tried > 0 && search.tried == search.holds && only_all(f);
-            (Answer::Open { tried: if all { search.tried } else { 0 } }, used)
+            (Answer::Open { tried: if all { search.tried } else { 0 } }, Vec::new())
         }
-    })
+    };
+    Some(Settled { answer, used, given, notes: Vec::new(), defs: Vec::new(), sliders: Vec::new() })
 }
 
 /// 条件が d ∣ N（N は 0 でない数）を含むときの、N の約数の全部（正と負。文書 33 の TI13）
@@ -314,7 +483,7 @@ struct Search<'a> {
 
 impl Search<'_> {
     /// 外側から続く量化の 1 つか 2 つに数を入れて、文の全体が決まるか
-    fn look(&mut self, f: &Formula) -> Option<(bool, Vec<(String, String)>)> {
+    fn look(&mut self, f: &Formula) -> Option<(bool, Vec<(String, Given)>)> {
         // 頭に続く量化（向き・名前・範囲）
         let mut depth = 0;
         let mut g = f;
@@ -341,7 +510,7 @@ impl Search<'_> {
                     self.holds += usize::from(got.truth == Some(true));
                     // ∀ を 1 つの値にした文は弱い: それが偽なら偽。∃ なら強い: それが真なら真
                     if got.truth == Some(exists) {
-                        let shown = if at == 0 { names.into_iter().zip(c.iter().map(|e| format!("= {}", text(e)))).collect() } else { Vec::new() };
+                        let shown = if at == 0 { names.into_iter().zip(c.iter().cloned().map(Given::Exact)).collect() } else { Vec::new() };
                         return Some((exists, shown));
                     }
                 }
@@ -410,6 +579,13 @@ fn points(n: usize) -> Vec<Expr> {
     }
     out.push(Expr::Tuple(vec![Expr::Num(1.0); n]));
     out.push(Expr::Tuple((0..n).map(|k| if k == 0 { half() } else { Expr::Num(0.0) }).collect()));
+    if n == 2 {
+        // 円の上の、軸と斜めの間の点
+        let part = |a: f64| Expr::Bin(BinOp::Div, Box::new(Expr::Num(a)), Box::new(Expr::Num(5.0)));
+        for (a, b) in [(3.0, 4.0), (-3.0, 4.0), (-3.0, -4.0), (3.0, -4.0)] {
+            out.push(Expr::Tuple(vec![part(a), part(b)]));
+        }
+    }
     out
 }
 
@@ -427,7 +603,7 @@ fn put(f: &Formula, at: usize, values: &[Expr]) -> Option<(Formula, bool, Vec<St
         let (g, _, names) = put(body, 0, rest)?;
         (g, names)
     };
-    let inner = crate::logic::substitute(&inner, &|v| (v == var).then(|| first.clone()));
+    let inner = fill(&inner, var, first);
     names.insert(0, var.clone());
     let inner = match range {
         None => inner,
@@ -439,15 +615,32 @@ fn put(f: &Formula, at: usize, values: &[Expr]) -> Option<(Formula, bool, Vec<St
     Some((inner, *exists, names))
 }
 
-/// 例（真の ∃）・反例（偽の ∀）: 外側から続く同じ向きの量化に入れる値を、1 つずつ決める
-fn evidence(f: &Formula, truth: bool, params: &Params) -> Vec<(String, String)> {
-    let mut out: Vec<(String, String)> = Vec::new();
+/// 例（真の ∃）・反例（偽の ∀）: 外側から続く同じ向きの量化に入れる値を、1 つずつ決める。`given` は、もう決まっている値。
+/// 返すのは、値の並びと、それを入れた後の文
+fn walk(f: &Formula, truth: bool, params: &Params, given: &[(String, Given)]) -> (Vec<(String, Given)>, Formula) {
+    let mut out: Vec<(String, Given)> = Vec::new();
     let mut f = match f {
         // ∃! の例は、∃ の側から
         Formula::And(v) if truth && v.len() == 2 => v[0].clone(),
         f => f.clone(),
     };
     while let Formula::Quant { exists, var, range, body } = &f {
+        if let Some((n, v)) = given.get(out.len()) {
+            if n != var {
+                break;
+            }
+            let next = match v {
+                Given::Exact(e) => fill(body, var, e),
+                Given::Set(s) => build::put_set(body, var, s),
+                Given::Near(_) => {
+                    out.push((n.clone(), v.clone()));
+                    break;
+                }
+            };
+            out.push((n.clone(), v.clone()));
+            f = next;
+            continue;
+        }
         if *exists != truth || out.len() >= 4 {
             break;
         }
@@ -460,22 +653,32 @@ fn evidence(f: &Formula, truth: bool, params: &Params) -> Vec<(String, String)> 
             range.as_deref().and_then(listed)
         };
         if let Some(items) = items {
-            let found = items.into_iter().find_map(|(shown, g)| {
+            let found = items.into_iter().find_map(|(_, g)| {
                 let h = match &g {
                     Item::Value(e) => crate::logic::substitute(body, &|v| (v == var).then(|| e.clone())),
                     Item::Point(e) => put(&f, 0, std::slice::from_ref(e))?.0,
                     Item::Set(s) => build::put_set(body, var, s),
                 };
-                (attempt(&h, params, TRY_WORK, &[true, false])?.truth == Some(truth)).then_some((shown, h))
+                let hit = attempt(&h, params, TRY_WORK, &[true, false])?.truth == Some(truth);
+                hit.then(|| match g {
+                    // 範囲の条件は確かめ済み
+                    Item::Point(e) => (fill(body, var, &e), Given::Exact(e)),
+                    Item::Value(e) => (h, Given::Exact(e)),
+                    Item::Set(s) => (h, Given::Set(s)),
+                })
             });
-            let Some((shown, h)) = found else { break };
-            out.push((var.clone(), format!("= {shown}")));
+            let found = found.or_else(|| {
+                let p = by_parts(&f, truth, params).filter(|_| many > 1)?;
+                Some((fill(body, var, &p), Given::Exact(p)))
+            });
+            let Some((h, v)) = found else { break };
+            out.push((var.clone(), v));
             f = h;
             continue;
         }
-        let Some((sample, exact)) = first_value(&f, truth, params) else { break };
-        out.push((var.clone(), sample));
-        let Some(v) = exact else { break };
+        let Some(v) = first_value(&f, truth, params).or_else(|| tried_value(&f, truth, params)) else { break };
+        out.push((var.clone(), v.clone()));
+        let Given::Exact(v) = v else { break };
         let Some((g, _, _)) = put(&f, 0, &[v]) else { break };
         // 範囲の条件は確かめ済み
         f = match g {
@@ -484,7 +687,32 @@ fn evidence(f: &Formula, truth: bool, params: &Params) -> Vec<(String, String)> 
             g => g,
         };
     }
-    out
+    (out, f)
+}
+
+/// 点の変数の値を、成分ごとの量化に開いて 1 つずつ決める
+fn by_parts(f: &Formula, truth: bool, params: &Params) -> Option<Expr> {
+    let Formula::Quant { exists, range, .. } = f else { return None };
+    let names: Vec<String> = (0..dims(range.as_deref())).map(|k| format!("p′{k}")).collect();
+    let point = Expr::Tuple(names.iter().map(|n| Expr::Var(n.clone())).collect());
+    let (body, _, _) = put(f, 0, &[point])?;
+    let whole = names.iter().rev().fold(body, |b, n| Formula::Quant { exists: *exists, var: n.clone(), range: None, body: Box::new(b) });
+    let (found, _) = walk(&whole, truth, params, &[]);
+    let parts: Vec<Expr> = found.into_iter().map(|(_, v)| if let Given::Exact(e) = v { Some(e) } else { None }).collect::<Option<_>>()?;
+    let sure = |p: &Expr| Some(attempt(&put(f, 0, std::slice::from_ref(p))?.0, params, TRY_WORK, &[true, false])?.truth == Some(truth));
+    (parts.len() == names.len()).then_some(Expr::Tuple(parts)).filter(|p| sure(p) == Some(true))
+}
+
+/// 証拠の値の文
+pub(crate) fn told(v: &Given) -> String {
+    match v {
+        // 桁の多い整数は、小さい数の和と積で書いてある
+        Given::Exact(e) if matches!(e, Expr::Neg(_) | Expr::Bin(BinOp::Add | BinOp::Mul, _, _)) => format!("= {}", rational(e).map_or_else(|| text(e), |r| r.to_string())),
+        Given::Exact(e) => format!("= {}", text(e)),
+        Given::Near(v) => format!("≈ {}", (v * 1e6).round() / 1e6),
+        Given::Set(SetE::Finite(v)) => format!("= {{{}}}", v.iter().map(text).collect::<Vec<_>>().join(", ")),
+        Given::Set(_) => "= ∅".into(),
+    }
 }
 
 enum Item {
@@ -521,12 +749,63 @@ fn listed(s: &SetE) -> Option<Vec<(String, Item)>> {
     }
 }
 
-/// いちばん外側の変数の値（文と、正確に書ければその式）
-fn first_value(f: &Formula, truth: bool, params: &Params) -> Option<(String, Option<Expr>)> {
-    [(true, QUICK_WORK), (false, QUICK_WORK)].into_iter().find_map(|(quick, work)| eval::quickly(quick, || value_of(f, truth, params, work)))
+/// いちばん外側の変数の値
+fn first_value(f: &Formula, truth: bool, params: &Params) -> Option<Given> {
+    let v = [(true, QUICK_WORK), (false, QUICK_WORK)].into_iter().find_map(|(quick, work)| eval::quickly(quick, || value_of(f, truth, params, work)))?;
+    let Given::Near(near) = v else { return Some(v) };
+    // 根の近くの、書きやすい分数（1・−1/2）でも同じ答えなら、その値を
+    let same = |e: &Expr| {
+        let (h, _, _) = put(f, 0, std::slice::from_ref(e))?;
+        (attempt(&h, params, TRY_WORK, &[true, false])?.truth == Some(truth)).then_some(())
+    };
+    let exact = fractions(near).into_iter().map(|r| literal::written(&r)).find(|e| same(e).is_some());
+    Some(exact.map_or(Given::Near(near), Given::Exact))
 }
 
-fn value_of(f: &Formula, truth: bool, params: &Params, work: i64) -> Option<(String, Option<Expr>)> {
+/// 式の計算では出ない値（$x\sin x\le3$ の反例）: 小さい整数と $\frac\pi2$ の倍数を順に入れ、囲んだ値で確かめる
+fn tried_value(f: &Formula, truth: bool, params: &Params) -> Option<Given> {
+    let Formula::Quant { var, range, body, .. } = f else { return None };
+    // sin などの無い文は、式の計算で出ているはず
+    if quantified(body) || range.as_deref().is_some_and(|s| matches!(Builder::new(params).range_kind(s), Some(Kind::Int))) {
+        return None;
+    }
+    let mut free = Vec::new();
+    body.collect_vars(&mut free);
+    if !free.iter().all(|v| v == var || params.contains_key(v)) {
+        return None;
+    }
+    let half_pi = |k: f64| {
+        let pi = Expr::Const(crate::parser::Constant::Pi);
+        Expr::Bin(BinOp::Div, Box::new(Expr::Bin(BinOp::Mul, Box::new(Expr::Num(k)), Box::new(pi))), Box::new(Expr::Num(2.0)))
+    };
+    let signs = |k: u32| [f64::from(k), -f64::from(k)];
+    let whole = (1..=12).flat_map(signs).map(Expr::Num);
+    let turns = (1..=12).flat_map(signs).map(half_pi);
+    let far = (4..=9).flat_map(|k| signs(1 << k)).map(Expr::Num);
+    let hit = |e: &Expr| Some(attempt(&put(f, 0, std::slice::from_ref(e))?.0, params, TRY_WORK, &[true, false])?.truth == Some(truth));
+    whole.chain(turns).chain(far).find(|e| hit(e) == Some(true)).map(Given::Exact)
+}
+
+/// 値のすぐ近くの、分母の小さい分数（連分数。小さい順）
+fn fractions(v: f64) -> Vec<Rat> {
+    let mut out = Vec::new();
+    let (mut p, mut q) = ((1.0, v.floor()), (0.0, 1.0));
+    let mut rest = v - v.floor();
+    while q.1 < 1e3 && out.len() < 3 {
+        if (v - p.1 / q.1).abs() < 1e-6 * (1.0 + v.abs()) {
+            out.push(Rat::from(Int::from(p.1 as i64)) / Rat::from(Int::from(q.1 as i64)));
+        }
+        if rest < 1e-12 || v.abs() > 1e12 {
+            break;
+        }
+        let a = (1.0 / rest).floor();
+        rest = 1.0 / rest - a;
+        (p, q) = ((p.1, a * p.1 + p.0), (q.1, a * q.1 + q.0));
+    }
+    out
+}
+
+fn value_of(f: &Formula, truth: bool, params: &Params, work: i64) -> Option<Given> {
     let mut b = Builder::new(params);
     // 式の集合 {f(t) ∣ …} を動く変数は、判定では t に替わっている（t の値を、その変数の値と言わない）
     if let Formula::Quant { exists, var, range, body } = f {
@@ -547,9 +826,9 @@ fn value_of(f: &Formula, truth: bool, params: &Params, work: i64) -> Option<(Str
         return Some(match sample {
             Sample::Exact(v) => {
                 let v = v * Rat::from(Int::from(step.0)) + Rat::from(Int::from(step.1));
-                (format!("= {v}"), Some(literal::written(&v)))
+                Given::Exact(literal::written(&v))
             }
-            Sample::Near(v) => (format!("≈ {}", (v * 1e6).round() / 1e6), None),
+            Sample::Near(v) => Given::Near(v),
         });
     }
     None

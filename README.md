@@ -4614,6 +4614,26 @@ $\delta$・$N$ は点を並べて探し、**区間演算**で $0<\lvert x-a\rver
 - $\{1-\frac1n\mid n\in\mathbb N\}$ のように番号で並べた集合では、$b-\varepsilon$ を超える初めの番号も出す（$\varepsilon=0.1$ なら $n=11$）
 - 数直線の集合だけ。平面の集合（成分ごとの順序）・自分で決めた順序には、まだ使えない
 
+#### 証拠・反例
+
+新しい書き方は無い。真か偽かを答える $\forall$・$\exists$ の文の行（$\operatorname{Cont}(f,2)$ のように名前を付けた文も）の ⚙「見た目」の「証拠・反例を図に出す」を入れると、
+答えの文はそのままに、なぜ成り立つか・どこで外れるかを図に描く（文書 33 の TS2・文書 31 の LF5。既定は切）。どの絵にするかは、文の形だけで決まる（$\varepsilon$・$\delta$・$x$ の名前は何でもよい）。
+
+- **極限・連続の定義の文** $\forall\varepsilon>0,\ \exists\delta>0,\ \forall x,\ (0<\lvert x-a\rvert<\delta\Rightarrow\lvert f(x)-L\rvert<\varepsilon)$: 上の「ε と δ」と同じ絵。
+  $\varepsilon$ は、⚙ の棒・欄（スライダーの名前も書ける）か、図の $L+\varepsilon$ の点で動かす。$\delta$ は「使える最大」か「自分で選ぶ」。自分で選んだ $\delta$ が大きすぎれば、外れる $x$ を 1 つ出す
+  （$x\to2$ の $x^2$ で $\varepsilon=0.5$・$\delta=0.2$ なら $x=2.125$）
+  - 偽の文では、反例の $\varepsilon$ から始まる。$\varepsilon$ を大きくして $\delta$ が見つかっても、文は偽のまま（そう書く）
+  - $\le\varepsilon$・$\le\delta$、$0<$ の無い文（$x=a$ そのものも調べる）、$L-\varepsilon<f(x)<L+\varepsilon$、$\forall x\in(0,1)$ のような範囲（範囲の外は数えない）、$x>M$・$f(x)>K$ の文でも同じ
+  - 文の中の $\varepsilon$・$\delta$ がスライダーなら、その値で調べる（図の点をつかむとスライダーが動く）。$\forall a$ のように外側に文字があれば、反例の値か、選んだ値で 1 つ見せる
+- **数列の定義の文** $\forall\varepsilon>0,\ \exists N,\ \forall n\ge N,\ \lvert a_n-L\rvert<\varepsilon$: 使える最小の $N$（$n>N$ と書けば 1 つ小さい）と、帯から外れる項
+- **一様連続の文** $\forall x,y\ (\lvert x-y\rvert<\delta\Rightarrow\lvert f(x)-f(y)\rvert<\varepsilon)$: 点ごとの $\delta$ の小さなグラフと、幅 $\delta$・高さ $\pm\varepsilon$ の窓。窓はつかんで動かせ、曲線が上下の辺から出る所が赤くなる
+- **1 変数の不等式・等式** $\forall x,\ x^2>2x-1$: 左辺と右辺の曲線、反例（例）の $x$、成り立たない $x$ の全部。点はつかんで動かせ、その $x$ での両辺の値を言う。真の $\forall$ には反例の点が無い
+- **平面の点** $\forall x,y\ (x^2+y^2\le1\Rightarrow x+y\le1)$・$\forall v\in\mathbb R^2\ (\lVert v\rVert\le1\Rightarrow v_1+v_2\le1)$: 前提の領域・結論の領域と、反例の点（$(\frac35,\frac45)$）
+- **数直線の集合** $\operatorname{Open}([0,1))$・$\operatorname{Dense}(\mathbb Z)$・凸の定義など: 集合と、文字の値の点、「より近い所」の範囲。「どんな $r$ でも外れる」ときは、$r$ を 1 つ選んで外れる点を見せる
+- 描けない形: $<\frac\varepsilon2$ のように式の付いた幅、$\delta$ を $\varepsilon$ より先に選ぶ文、2 変数の極限の文、整数や集合を動く変数だけの文。理由か、答えの文の例・反例だけが出る。座標系を選んだ行では図を出さない
+
+集合の中でも、範囲を不等式で書ける: $\sup\{\delta>0\mid\forall x\,(0<\lvert x-2\rvert<\delta\Rightarrow\lvert x^2-4\rvert<\frac12)\}=\frac{3\sqrt2-4}2$。$\{0<d\le1\mid\cdots\}$・$\{n\ge3\mid\cdots\}$（$i$〜$n$・$N$ は整数）も。
+
 #### リーマン和
 
 分割 $\Delta$ と代表点 $\zeta$ を決めた和 $R(f,\Delta,\zeta)=\sum_kf(\zeta_k)(x_k-x_{k-1})$ を、値と短冊で出す。

@@ -459,6 +459,20 @@ pub struct Scene {
     pub errors: Option<ErrorPlot>,
     /// 行の設定（`view`）に覚えさせる値（鍵, 値）。まだ無い鍵だけに入る（行を作った時の表示範囲・乱数の種）
     pub keep: Vec<(String, String)>,
+    /// ⚙ の項目に出す、計算エンジンが読み取った名前と今の値（∀・∃ の文の ε・δ。文書 33 の TS2）
+    pub knobs: Vec<Knob>,
+}
+
+/// ⚙ の項目 1 つ
+#[derive(Debug, Clone, PartialEq)]
+pub struct Knob {
+    /// 設定（`view`）の鍵
+    pub key: &'static str,
+    /// 式に書いてある名前
+    pub name: String,
+    pub value: f64,
+    /// 値を決めているスライダー（あれば、⚙ では見せるだけ）
+    pub slider: Option<String>,
 }
 
 impl Scene {
@@ -625,6 +639,7 @@ impl Scene {
             ("surface", surface),
             ("errors", self.errors.as_ref().map_or("null".into(), errors_json)),
             ("actions", arr(self.actions.iter().map(action_json))),
+            ("knobs", arr(self.knobs.iter().map(|k| obj(&[("key", text(k.key)), ("name", text(&k.name)), ("value", num(k.value)), ("slider", k.slider.as_deref().map_or("null".into(), text))])))),
             ("keep", obj(&self.keep.iter().map(|(k, v)| (k.as_str(), text(v))).collect::<Vec<_>>())),
         ]);
         Packed { head, data: p.data }

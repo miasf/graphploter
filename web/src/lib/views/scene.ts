@@ -218,6 +218,18 @@ export interface SceneHead {
   actions: SceneAction[]
   /** item.view にまだ無ければ入れる値（行を作った時の表示範囲・乱数の種） */
   keep: Record<string, string>
+  /** ⚙ の項目に出す、計算エンジンが読み取った名前と今の値（∀・∃ の文の ε・δ。文書 33 の TS2） */
+  knobs?: SceneKnob[]
+}
+
+export interface SceneKnob {
+  /** 設定（item.view）の鍵 */
+  key: string
+  /** 式に書いてある名前 */
+  name: string
+  value: number
+  /** 値を決めているスライダーの名前（あれば、⚙ では見せるだけ） */
+  slider: string | null
 }
 
 /** 分野ごとの見方の絵 1 つ（MeshData.scene・PlotItem.scene） */
