@@ -240,8 +240,8 @@ fn plane() {
     ] {
         let k = read(&src, "", &[]).unwrap_or_else(|e| panic!("{src}: {e}"));
         assert!(k.starts_with(want), "{src}: {k}");
-        // 標本だけの真は、証明でないと書く
-        assert!(k != TRUE || src.starts_with("⦃(0,0)"), "{src}: {k}");
+        // 標本だけの真は、証明でないと書く（放物線の弧は、多項式の条件なので式のまま決まる）
+        assert!(k != TRUE || src.starts_with("⦃(0,0)") || src.starts_with("⦃(t,t^2)"), "{src}: {k}");
     }
 }
 

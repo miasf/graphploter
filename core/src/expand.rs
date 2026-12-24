@@ -3583,8 +3583,10 @@ impl<'a> Expander<'a> {
                         // T がパラメータでも、行列の ^T は転置を優先する
                         Expr::Var(t) if t == "T" => return Ok(Val::S(m.transpose().into_expr())),
                         Expr::Var(t) if t == "†" => return Ok(Val::S(m.dagger().into_expr())),
+                        // 随伴 A^*（線型代数の教科書の書き方）。成分ごとの共役は \overline{A}
                         Expr::Var(t) if t == "∗" => {
-                            return Ok(Val::S(Mat { rows: m.rows, cols: m.cols, items: m.items.iter().map(|c| Expr::Call(crate::functions::Func::Conj, vec![c.clone()])).collect() }.into_expr()))
+                            add_note("A^* は共役転置（随伴）と読みました。成分ごとの共役は A に上線を付けて書きます");
+                            return Ok(Val::S(m.dagger().into_expr()));
                         }
                         _ => {}
                     }

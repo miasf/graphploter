@@ -14,6 +14,8 @@ fn kind(src: &str) -> Result<String, String> {
 }
 
 const PROVED: &str = "成り立つ（真）";
+/// 成り立つが、式のままの判定（多項式）では決められない主張
+const WAVES: &str = "⦃(x,y)∣sin(x)+y^2≤0.4,0≤x≤1⦄⊆⦃(x,y)∣x≤0.5⦄";
 const SAMPLED: &str = "成り立つ（真）（表示範囲の格子で確かめました。反例は見つからなかったが、証明ではない）";
 
 fn all(rows: &[(&str, &str)], test: fn(&str, &str) -> bool) {
@@ -104,27 +106,29 @@ fn proved_claims_stay_strong() {
     );
 }
 
-/// 本当に成り立つ主張に、数値の誤差で偽の反例を出さない。証明できていないものは、そう書く
+/// 本当に成り立つ主張に、数値の誤差で偽の反例を出さない。多項式の条件は式のまま証明し、証明できていないものは、そう書く
 #[test]
 fn true_claims_are_not_refuted() {
     all(
         &[
-            ("O⊆A", SAMPLED),
-            ("A⊆R", SAMPLED),
-            ("Q⊆R", SAMPLED),
+            ("O⊆A", PROVED),
+            ("A⊆R", PROVED),
+            ("Q⊆R", PROVED),
             // 数直線の集合は、格子でなく端で比べる（文書 26 の SN12）
             ("⦃x∣x^2≤2⦄⊆⦃x∣abs(x)≤sqrt(2)⦄⊆⦃x∣x^2≤2⦄", PROVED),
             ("⦃x∣x^2<2⦄⊆⦃x∣abs(x)<sqrt(2)⦄⊆⦃x∣x^2<2⦄", PROVED),
-            ("⦃(x,y)∣y=x^2⦄⊆⦃(x,y)∣y≥0⦄", SAMPLED),
+            ("⦃(x,y)∣y=x^2⦄⊆⦃(x,y)∣y≥0⦄", PROVED),
             // 境目の値が 0 からほとんど動かない式（2 乗・4 乗）
-            ("⦃(x,y)∣(x^2+y^2-1)^2≤0⦄⊆⦃(x,y)∣x^2+y^2=1⦄", SAMPLED),
-            ("⦃(x,y)∣(x^2+y^2-2)^4≤0⦄⊆⦃(x,y)∣x^2+y^2=2⦄", SAMPLED),
-            ("⦃(x,y)∣x^2+y^2=2⦄⊆⦃(x,y)∣(x^2+y^2-2)^2=0⦄⊆⦃(x,y)∣x^2+y^2=2⦄", SAMPLED),
+            ("⦃(x,y)∣(x^2+y^2-1)^2≤0⦄⊆⦃(x,y)∣x^2+y^2=1⦄", PROVED),
+            ("⦃(x,y)∣(x^2+y^2-2)^4≤0⦄⊆⦃(x,y)∣x^2+y^2=2⦄", PROVED),
+            ("⦃(x,y)∣x^2+y^2=2⦄⊆⦃(x,y)∣(x^2+y^2-2)^2=0⦄⊆⦃(x,y)∣x^2+y^2=2⦄", PROVED),
             // 角が同じ所にある 2 通りの書き方
-            ("⦃(x,y)∣abs(x)+abs(y)≤sqrt(3)⦄⊆⦃(x,y)∣x+y≤sqrt(3)⦄", SAMPLED),
-            ("⦃(x,y)∣max(abs(x),abs(y))≤sqrt(3)⦄⊆⦃(x,y)∣-sqrt(3)≤x≤sqrt(3),-sqrt(3)≤y≤sqrt(3)⦄", SAMPLED),
+            ("⦃(x,y)∣abs(x)+abs(y)≤sqrt(3)⦄⊆⦃(x,y)∣x+y≤sqrt(3)⦄", PROVED),
+            ("⦃(x,y)∣max(abs(x),abs(y))≤sqrt(3)⦄⊆⦃(x,y)∣-sqrt(3)≤x≤sqrt(3),-sqrt(3)≤y≤sqrt(3)⦄", PROVED),
             // 接する円
-            ("⦃(x,y)∣(x-0.5)^2+y^2≤0.25⦄⊆A", SAMPLED),
+            ("⦃(x,y)∣(x-0.5)^2+y^2≤0.25⦄⊆A", PROVED),
+            // 式のまま決められないもの
+            (WAVES, SAMPLED),
         ],
         |k, want| k == want,
     );
@@ -133,11 +137,15 @@ fn true_claims_are_not_refuted() {
 /// 点がまったく見つからない左の集合は、今までどおり確かめない。曲線だけの集合は、曲線の上の点で確かめる
 #[test]
 fn nothing_to_check() {
-    let e = kind("⦃(x,y)∣x^2+y^2≤-1⦄⊆A").unwrap_err();
+    let e = kind("⦃(x,y)∣x*ln(x)≥100⦄⊆⦃(x,y)∣x>29⦄").unwrap_err();
     assert!(e.contains("確かめられません"), "{e}");
-    assert_eq!(kind("⦃(x,y)∣x^2+y^2=1.9⦄⊆R").unwrap(), SAMPLED);
+    // 表示範囲に点が無くても、式のまま偽と決まる
+    assert!(kind("⦃(x,y)∣x>100⦄⊆A").unwrap().starts_with("成り立たない（偽）"));
+    // 空の集合だと式のまま分かれば、真
+    assert_eq!(kind("⦃(x,y)∣x^2+y^2≤-1⦄⊆A").unwrap(), PROVED);
+    assert_eq!(kind("⦃(x,y)∣x^2+y^2=1.9⦄⊆R").unwrap(), PROVED);
     // 和集合の一部だけ見つからないときは、その事を書く
-    let k = kind("O∪⦃(x,y)∣x>100⦄⊆A").unwrap();
+    let k = kind("O∪⦃(x,y)∣x*ln(x)≥100⦄⊆⦃(x,y)∣x^2+y^2≤1∨x>29⦄").unwrap();
     assert!(k.contains("左の集合の一部は、表示範囲に点が見つからず調べていません") && k.contains("証明ではない"), "{k}");
 }
 
@@ -146,7 +154,8 @@ fn nothing_to_check() {
 fn negated_relations() {
     let k = kind("A⊄O").unwrap();
     assert!(k.starts_with("成り立つ（真）") && !k.contains("証明ではない"), "{k}");
-    let k = kind("O⊄A").unwrap();
+    assert_eq!(kind("O⊄A").unwrap(), "成り立たない（偽）: 左は右に含まれます");
+    let k = kind(&WAVES.replace('⊆', "⊄")).unwrap();
     assert!(k.starts_with("成り立たない（偽）: 左は右に含まれます") && k.contains("証明ではない"), "{k}");
     let k = kind("A⊊A∪⦃(2.03,0)⦄").unwrap();
     assert_eq!(k, PROVED);
@@ -164,5 +173,56 @@ fn searching_is_fast() {
         let ms = t.elapsed().as_secs_f64() * 1e3;
         println!("{src}: {ms:.1} ms");
         assert!(ms < 1500.0, "{src}: {ms:.1} ms");
+    }
+}
+
+/// 同じ点の集合を別の式で書いたもの。小数で比べると、境目のすぐそばの点が 0 に見える（$(x^2+y^2-4)^6$ は円から 0.01 離れても $10^{-12}$）
+#[test]
+fn same_set_by_another_equation() {
+    let never_false = [
+        "⦃(x,y)∣(x^2+y^2-4)^6=0⦄=⦃(x,y)∣x^2+y^2=4⦄",
+        "⦃(x,y)∣x^2+y^2=4⦄=⦃(x,y)∣(x^2+y^2-4)^6=0⦄",
+        "⦃(x,y)∣(x-y)^8=0⦄⊆⦃(x,y)∣x=y⦄",
+        "⦃(x,y)∣(x^2+y^2-1)^4≤0⦄⊆⦃(x,y)∣x^2+y^2≤1⦄",
+        "⦃(x,y)∣x^2+y^2<0⦄=∅",
+        "⦃(x,y)∣e^(x+y)=0⦄=∅",
+    ];
+    let bad: Vec<String> = never_false.iter().map(|s| (s, kind(s))).filter(|(_, k)| !matches!(k, Ok(k) if k.contains("真"))).map(|(s, k)| format!("{s}: {k:?}")).collect();
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+    // 本当に違うもの
+    all(
+        &[
+            ("⦃(x,y)∣(x^2+y^2-4)^6=0⦄=⦃(x,y)∣x^2+y^2=1⦄", "偽"),
+            ("⦃(x,y)∣(x^2+y^2-4)^6≤0.0001⦄⊆⦃(x,y)∣x^2+y^2=4⦄", "偽"),
+            ("⦃(x,y)∣x^2+y^2≤0⦄=∅", "偽"),
+            ("⦃(x,y)∣e^(x+y)=1⦄=∅", "偽"),
+            ("⦃(x,y)∣(x-y)^8=0⦄⊆⦃(x,y)∣x=2y⦄", "偽"),
+        ],
+        |k, want| k.contains(want),
+    );
+}
+
+/// ほんの少しだけはみ出す（格子では見つからない）主張を、証明つきの「真」にしない
+#[test]
+fn near_misses_are_not_proved() {
+    for src in [
+        "A⊆⦃(x,y)∣x^2+y^2≤0.999999999⦄",
+        "⦃(x,y)∣x^2+y^2≤1.000000001⦄⊆A",
+        "⦃(x,y)∣x^2+y^2≤1⦄⊆⦃(x,y)∣x+y≤1.4142135⦄",
+        "⦃(x,y)∣(x^2+y^2-4)^6≤10^(-30)⦄⊆⦃(x,y)∣x^2+y^2=4⦄",
+        "⦃(x,y)∣x^2+y^2=1⦄⊆⦃(x,y)∣(x-0.6)^2+(y-0.8)^2>0⦄",
+        "⦃(x,y)∣x^2+y^2≤0.000001⦄=⦃(0,0)⦄",
+        // 値の無い点は入らない
+        "A⊆⦃(x,y)∣x/x=1⦄",
+        "A⊆⦃(x,y)∣1/x≠0⦄",
+        "A⊆⦃(x,y)∣1/abs(x)≥0⦄",
+        "A⊆⦃(x,y)∣sqrt(x)≥0⦄",
+        "A⊆⦃(x,y)∣ln(x^2)<5⦄",
+        "A⊆⦃(x,y)∣0*ln(x)=0⦄",
+        "A⊆⦃(x,y)∣(x^2-y^2)/(x-y)=x+y⦄",
+    ] {
+        let k = kind(src);
+        assert!(!matches!(&k, Ok(k) if k == PROVED), "{src}: {k:?}");
+        println!("{src}: {k:?}");
     }
 }

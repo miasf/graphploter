@@ -76,7 +76,7 @@ fn draw_with(src: &str, defs: &str, names: &str, values: &[f64]) -> MeshResult {
     m
 }
 
-/// 集合の包含（D20）: 有限集合・区間・数の集合は正確に、条件の集合は表示範囲の格子で。偽なら反例
+/// 集合の包含（D20）: 有限集合・区間・数の集合は正確に、条件の集合は式のまま（決まらなければ表示範囲の格子で）。偽なら反例
 #[test]
 fn subset_claims() {
     is_true("⦃1,2⦄⊂⦃1,2,3⦄", "");
@@ -87,7 +87,7 @@ fn subset_claims() {
     assert!(k.contains("等しい"), "{k}");
     // 条件の集合: 単位円板 ⊆ 帯 |x| < 1 は真、逆は偽で反例（原点にいちばん近い格子の点）
     let k = is_true("⦃(x,y)∣x^(2)+y^(2)<1⦄ ⊂ ⦃(x,y)∣abs(x)<1⦄", "");
-    assert!(k.contains("表示範囲の格子で確かめました"), "{k}");
+    assert!(!k.contains("証明ではない"), "多項式の条件は、式のまま決まる: {k}");
     let k = is_false("⦃(x,y)∣abs(x)<1⦄ ⊂ ⦃(x,y)∣x^(2)+y^(2)<1⦄", "");
     assert!(k.contains("は左にあって右にありません") && k.contains("格子"), "{k}");
     assert!(!k.contains("10"), "反例は原点に近い点（表示範囲の端でない）: {k}");

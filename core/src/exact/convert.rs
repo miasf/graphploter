@@ -116,6 +116,8 @@ fn handler(op: &str) -> Option<Handler> {
         "int" => Some(integral_handler),
         "evaldiff" => Some(evaluation_difference),
         "seqlim" => Some(seqlimit_handler),
+        "limsup" => Some(|c, var, args, body| tail_limit(c, true, var, args, body)),
+        "liminf" => Some(|c, var, args, body| tail_limit(c, false, var, args, body)),
         "res" => Some(super::residue::res_handler),
         // 多変数の極限（文書 8 の LM3）
         "mlim" => Some(super::multilimit::mlim_handler),
@@ -1152,6 +1154,69 @@ fn limit_common(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, sequen
         Err(Stop::NotExist(r)) if sequence => Err(Stop::NotFound(format!("関数の極限は存在しません（{r}）が、数列の極限は分かりません"))),
         Err(e) => Err(e),
     }
+}
+
+/// 上極限・下極限で調べる周期（番号を $n = pm + r$ の類に分ける）
+const TAIL_PERIODS: [i64; 7] = [1, 2, 3, 4, 6, 8, 12];
+
+/// 上極限 `@limsup(n, ∞) 項`（`up`）・下極限 `@liminf`（#390）。
+///
+/// 番号を $n = pm + r$（$0 \le r < p$）の類に分け、どの類にも極限があれば、そのうちいちばん大きい（小さい）もの。
+/// 有限個の部分列で全部の番号を覆うので、上極限は類ごとの極限の最大に等しい。関数の上極限は、極限があるときだけ
+fn tail_limit(c: &mut Converter, up: bool, var: &str, args: &[Expr], body: &Expr) -> Result<Term, Stop> {
+    use super::limit::{limit, Lim, Point};
+    // 番号の文字が n で、n → ∞ のときが数の列（今の道 `limsup_value` と同じ）
+    if var != "n" || !matches!(args, [t] if t.infinity_sign() == Some(1)) {
+        return limit_common(c, var, args, body, false);
+    }
+    c.analytic = true;
+    let mut last = Stop::NotFound("上極限・下極限はまだ厳密に計算できません".into());
+    'period: for p in TAIL_PERIODS {
+        let mut best: Option<Term> = None;
+        let mut far = false;
+        for r in 0..p {
+            let index = add(vec![mul(vec![Term::int(p), Term::Sym(var.to_string())]), Term::int(r)]);
+            let t = c.under(var, Props::NATURAL, |c| {
+                let t = c.with_bound(var, index, |c| c.term(body))?;
+                Ok(assume::refine(&t, &c.assume))
+            })?;
+            match limit(&t, var, &Point::PlusInf, 0) {
+                Ok(Lim::Value(v)) => {
+                    best = Some(match best {
+                        Some(b) if larger(&v, &b)? != up => b,
+                        _ => v,
+                    });
+                }
+                Ok(end) => far |= matches!(end, Lim::PlusInf) == up,
+                Err(e @ (Stop::NotExist(_) | Stop::NotFound(_))) => {
+                    last = e;
+                    continue 'period;
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        // 求める向きへ遠くへ行く類があるか、どの類も反対の向きへ行く
+        return match best {
+            Some(v) if !far => Ok(v),
+            _ => Err(Stop::NotExist(if far == up { "+∞ です" } else { "−∞ です" }.into())),
+        };
+    }
+    Err(match last {
+        Stop::NotExist(r) => Stop::NotFound(format!("極限は存在しません（{r}）が、上極限・下極限は分かりません")),
+        e => e,
+    })
+}
+
+/// 実数の値 a が b より大きいか（等しければ false。見分けられなければ「見つからない」）
+fn larger(a: &Term, b: &Term) -> Result<bool, Stop> {
+    let diff = sub(a.clone(), b.clone());
+    if let Some(q) = diff.as_rat() {
+        return Ok(num::sign(q) > 0);
+    }
+    let unknown = || Stop::NotFound("極限の大小を見分けられません".into());
+    let d = super::ball::value(&diff, 64).map_err(|_| unknown())?;
+    let ((re, _), rad) = (d.to_f64(), d.rad.to_f64());
+    if d.is_real() && re.abs() > 2.0 * rad { Ok(re > 0.0) } else { Err(unknown()) }
 }
 
 /// |u|′ = u u′/|u| を u が実数でない点で使うときの「見つからない」の文（#344）

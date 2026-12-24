@@ -952,13 +952,26 @@ fn grid_subset(x: &SetE, y: &SetE, params: &Params) -> Result<Check, String> {
         }
         Err(e) => return Err(e),
     };
+    // 多項式の不等式のように、式のまま決まるもの。左が空のときも（格子に点が無いこととは別）
+    let decided = left.decided(&right, da, params);
+    if decided == Some(true) {
+        return Ok(Check::exact(true, None));
+    }
     let in_x = left.contains(&cols);
     let in_y = right.contains(&cols);
     // 反例は、原点にいちばん近いもの（表示範囲の端の点より分かりやすい）
     let norm = |i: usize| cols.iter().map(|c| c[i] * c[i]).sum::<f64>();
-    let miss = (0..in_x.len()).filter(|&i| in_x[i] && !in_y[i]).min_by(|&i, &j| norm(i).total_cmp(&norm(j)));
-    if let Some(i) = miss {
-        return Ok(Check::sampled(Some(cols.iter().map(|c| c[i]).collect()), How::Grid));
+    let mut miss: Vec<usize> = (0..in_x.len()).filter(|&i| in_x[i] && !in_y[i]).collect();
+    miss.sort_by(|&i, &j| norm(i).total_cmp(&norm(j)));
+    // 小数で比べただけの点は、式のまま確かめ直してから反例にする
+    let mut open = miss.len() > CHECKED;
+    for &i in miss.iter().take(CHECKED) {
+        let p: Vec<f64> = cols.iter().map(|c| c[i]).collect();
+        match (left.settled(&p, params), right.settled(&p, params)) {
+            (Some(true), Some(false)) => return Ok(Check::sampled(Some(p), How::Grid)),
+            (Some(false), _) | (_, Some(true)) => {}
+            _ => open = true,
+        }
     }
     // 格子に反例が無ければ、条件の境目・角・孤立した点（#387）
     let (found, any) = points::search(&left, &right, &cols, grid_size(da));
@@ -969,8 +982,18 @@ fn grid_subset(x: &SetE, y: &SetE, params: &Params) -> Result<Check, String> {
     if more.is_some() {
         return Ok(Check::sampled(more, How::Edge));
     }
+    // 反例の点は見つからなくても、式のまま偽と決まるもの（格子の目よりずっと細いはみ出し）
+    if decided == Some(false) {
+        return Ok(Check::exact(false, None));
+    }
+    if open {
+        return Ok(Check::unsure("境目のすぐそばの点が、入るかどうかを決められません".into()));
+    }
     Ok(Check { empty: !any && !in_x.contains(&true), ..Check::sampled(None, How::Grid) })
 }
+
+/// 反例の候補の格子の点を、式のまま確かめ直す個数
+const CHECKED: usize = 40;
 
 /// 格子の 1 つの軸の点の数
 fn grid_size(dim: usize) -> usize {

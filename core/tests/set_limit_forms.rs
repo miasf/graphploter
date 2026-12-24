@@ -311,26 +311,17 @@ const LIMSUP_ROWS: [(&str, bool); 4] = [
     ("@inf(n∈ℕ) @sup(k∈ℤ∩[n,∞)) ((k+1)/(k))=1", true),
 ];
 
-/// 値は合う。ちょうど等しいかは、上極限を数値で求めているので言い切らない（誤った真偽を出さない）
+/// 番号を類に分けて、値も真偽も正確に決まる（#390）
 #[test]
 fn numbers_by_the_definition() {
     let s = Sets::new();
     for (row, want) in LIMSUP_ROWS {
         let (got, text) = answer(&s, row);
-        assert!(got == Some(want) || got.is_none() && want, "{row}: {text}");
+        assert_eq!(got, Some(want), "{row}: {text}");
     }
     for (row, want) in [("@inf(n∈ℤ∩[1,∞)) @sup(k∈ℤ∩[n,∞)) (-1)^(k)(1+((1)/(k)))", 1.0), ("@sup(n∈ℤ∩[1,∞)) @inf(k∈ℤ∩[n,∞)) (-1)^(k)(1+((1)/(k)))", -1.0)] {
         let v = s.mesh(row).values()[5];
         assert!((v - want).abs() < 1e-9, "{row}: {v}");
-    }
-}
-
-#[test]
-#[ignore = "#390: 数の列の上極限を、番号の類に分けて正確に求める"]
-fn limsup_of_numbers_is_decided() {
-    let s = Sets::new();
-    for (row, want) in LIMSUP_ROWS {
-        assert_eq!(answer(&s, row).0, Some(want), "{row}: {}", answer(&s, row).1);
     }
 }
 

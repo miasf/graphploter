@@ -13,7 +13,7 @@
 
 use crate::eval::{Params, Program};
 use crate::logic::Op;
-use crate::parser::{Expr, SetE};
+use crate::parser::{Chain, Expr, Formula, Rel, SetE};
 use num_complex::Complex64 as C;
 
 /// 調べる原子の数・原子の組の数・組ごとのマスの数・谷の数・真ん中を取る角の数の上限（主張の行は打つたびに計算するので、短い時間で終える）
@@ -31,6 +31,14 @@ struct Atom {
     r: Program,
     op: Op,
     source: crate::logic::Lit,
+}
+
+impl Atom {
+    /// 値の無い点（$1/x$ の $x=0$・$\ln 0$）を無限大と計算したものは、条件に入れない。辺が ∞ そのものなら別
+    fn holds(&self, l: f64, r: f64) -> bool {
+        let missing = |v: f64, e: &Expr| !v.is_finite() && e.infinity_sign().is_none();
+        !missing(l, &self.source.l) && !missing(r, &self.source.r) && holds(self.op, l, r)
+    }
 }
 
 /// 点が集合に属するかの条件（原子と、「かつ」のかたまりの並び）
@@ -94,13 +102,70 @@ impl Members {
         Ok(out)
     }
 
+    /// 条件を式のまま組み直した論理式（点の成分は `#pt0`・`#pt1`・…）
+    fn formula(&self) -> Formula {
+        let atom = |&k: &usize| {
+            let lit = &self.atoms[k].source;
+            let chain = |rel| Formula::Chain(Chain { exprs: vec![lit.l.clone(), lit.r.clone()], rels: vec![rel], pos: vec![0, 0] });
+            match lit.op {
+                Op::Lt => chain(Rel::Lt),
+                Op::Le => chain(Rel::Le),
+                Op::Eq => chain(Rel::Eq),
+                Op::Ne => Formula::Ne(lit.l.clone(), lit.r.clone()),
+            }
+        };
+        Formula::Or(self.clauses.iter().map(|c| Formula::And(c.iter().map(atom).collect())).collect())
+    }
+
+    /// 「左に入る点は、どれも右に入る」の真偽が、文の判定（`judge`）で決まるなら、それ
+    pub(super) fn decided(&self, right: &Members, dim: usize, params: &Params) -> Option<bool> {
+        let inside = Formula::Implies(Box::new(self.formula()), Box::new(right.formula()));
+        let all = (0..dim).rev().fold(inside, |f, i| Formula::Quant { exists: false, var: format!("#pt{i}"), range: None, body: Box::new(f) });
+        crate::judge::holds(&all, params)
+    }
+
+    /// 書いたとおりの数の点 p（格子の点）が属するか。小数の比べで差が小さすぎる原子は、式のまま比べる
+    /// （$(x^2+y^2-4)^6=0$ の左は、円から $0.01$ 離れた所でも $10^{-12}$）。決められなければ None
+    pub(super) fn settled(&self, p: &[f64], params: &Params) -> Option<bool> {
+        let cols: Cols = p.iter().map(|&v| vec![v]).collect();
+        let put = |e: &Expr| e.substitute(&|v| v.strip_prefix("#pt").and_then(|i| i.parse::<usize>().ok()).and_then(|i| p.get(i)).map(|&x| if x < 0.0 { Expr::Neg(Box::new(Expr::Num(-x))) } else { Expr::Num(x) }));
+        let atom = |a: &Atom| -> Option<bool> {
+            let (l, r) = (values(&a.l, &cols)[0], values(&a.r, &cols)[0]);
+            if l.is_infinite() || r.is_infinite() {
+                // すぐ隣でも無限大なら、桁あふれ（値はある）。そうでなければ、値の無い点
+                let near: Cols = p.iter().enumerate().map(|(i, &v)| vec![v + 1e-7 * (1.0 + i as f64 / 3.0)]).collect();
+                let spills = |f: &Program, e: &Expr| e.infinity_sign().is_none() && values(f, &near)[0].is_infinite();
+                return if spills(&a.l, &a.source.l) || spills(&a.r, &a.source.r) { None } else { Some(a.holds(l, r)) };
+            }
+            if l.is_nan() || r.is_nan() || (l - r).abs() > 1e-6 * (1.0 + l.abs().max(r.abs())) {
+                return Some(a.holds(l, r));
+            }
+            let sign = crate::belongs::order(&put(&a.source.l), &put(&a.source.r), params)?;
+            Some(match a.op {
+                Op::Lt => sign < 0,
+                Op::Le => sign <= 0,
+                Op::Eq => sign == 0,
+                Op::Ne => sign != 0,
+            })
+        };
+        let mut open = false;
+        for clause in &self.clauses {
+            let found: Vec<Option<bool>> = clause.iter().map(|&k| atom(&self.atoms[k])).collect();
+            if found.iter().all(|t| *t == Some(true)) {
+                return Some(true);
+            }
+            open |= !found.contains(&Some(false));
+        }
+        (!open).then_some(false)
+    }
+
     /// 点の列が属するか
     pub(super) fn contains(&self, cols: &[Vec<f64>]) -> Vec<bool> {
         let count = cols[0].len();
         let atoms: Vec<Vec<bool>> = self
             .atoms
             .iter()
-            .map(|a| values(&a.l, cols).iter().zip(values(&a.r, cols)).map(|(&l, r)| holds(a.op, l, r)).collect())
+            .map(|a| values(&a.l, cols).iter().zip(values(&a.r, cols)).map(|(&l, r)| a.holds(l, r)).collect())
             .collect();
         (0..count).map(|i| self.clauses.iter().any(|c| c.iter().all(|&k| atoms[k][i]))).collect()
     }
@@ -115,7 +180,7 @@ impl Members {
             clause.iter().any(|&k| {
                 let a = &self.atoms[k];
                 let (l, r) = gap(a, p);
-                if holds(a.op, l, r) {
+                if a.holds(l, r) {
                     return false;
                 }
                 let noise = (0..p.len())
@@ -147,7 +212,7 @@ impl Members {
         let mut best = f64::INFINITY;
         for clause in &self.clauses {
             let sides: Vec<(f64, f64)> = clause.iter().map(|&k| at(&self.atoms[k], p)).collect();
-            if !clause.iter().zip(&sides).all(|(&k, &(l, r))| holds(self.atoms[k].op, l, r)) {
+            if !clause.iter().zip(&sides).all(|(&k, &(l, r))| self.atoms[k].holds(l, r)) {
                 continue;
             }
             let mut slack = 0.0f64;
@@ -178,7 +243,7 @@ impl Members {
                 let a = &right.atoms[k];
                 let (l, r) = at(a, p);
                 let change = around.iter().map(|q| (at(a, q).0 - at(a, q).1 - (l - r)).abs()).fold(0.0f64, f64::max);
-                !holds(a.op, l, r) && (l - r).abs() > 2.0 * change
+                !a.holds(l, r) && (l - r).abs() > 2.0 * change
             })
         })
     }
