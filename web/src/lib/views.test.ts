@@ -63,6 +63,10 @@ const names: [string, string | null][] = [
   [String.raw`A_1=\operatorname{hull}(P)\cup\operatorname{hull}(Q)`, 'A1'],
   [String.raw`y=\operatorname{area}(\operatorname{hull}(P))`, null],
   [String.raw`X_{i,j}\sim U(0,1)`, 'X'],
+  // 波括弧なしで届くギリシャ文字の関数（文書 32 の BA11）
+  [String.raw`\phi(i,j)=ij`, 'phi'],
+  [String.raw`\theta(t)=t^2`, 'theta'],
+  [String.raw`\phi=1`, null],
   // 関係・漸近・今までの書き方は、機能の名前でない
   [String.raw`x\sim y`, null],
   [String.raw`x\sim y\iff x-y\in\mathbb{Z}`, null],
@@ -72,7 +76,7 @@ const names: [string, string | null][] = [
   [String.raw`x'=y,y'=-x`, null],
 ]
 for (const [latex, want] of names) check(latex, viewDefinitionName(latexToText(latex)), want)
-// 今のサンプルの行は、どれも機能の行にならない（定義の名前の見分けが前と同じ）。C_0 = {…} は集合の漸化式の初めの段（文書 26 の SN17）、B = hull(Q) は凸包に付けた名前
+// 今のサンプルの行は、どれも機能の行にならない（定義の名前の見分けが前と同じ）。C_0 = {…} は集合の漸化式の初めの段（文書 26 の SN17）、B = hull(Q) は凸包に付けた名前、φ(i,j) = … はギリシャ文字の関数
 const taken = SAMPLE_GROUPS.flatMap((g) => g.samples.flatMap((s) => s.items)).filter((it) => {
   try {
     return viewDefinitionName(latexToText(it.latex)) !== null
@@ -80,7 +84,7 @@ const taken = SAMPLE_GROUPS.flatMap((g) => g.samples.flatMap((s) => s.items)).fi
     return false
   }
 })
-check('サンプルの行', taken.filter((it) => !/\\sim|^(?:c|P|[pq]_k|\\zeta_[ik]|\\xi_i|\\eta_j|\\tau_k|\\sigma_i)\\in|^\\Delta|_\{n\+1\}\\left\(|,0\\right\)|\\left\(0,|^[a-z]_n\\left\(x\\right\)=|^[A-Z]_0=\\left\\\{|^d\\[mn]u=|^\\[mn]u=|^[A-Z]=\\operatorname\{(?:hull|polar)\}/.test(it.latex)).map((it) => it.latex), [])
+check('サンプルの行', taken.filter((it) => !/\\sim|^(?:c|P|[pq]_k|\\zeta_[ik]|\\xi_i|\\eta_j|\\tau_k|\\sigma_i)\\in|^\\Delta|_\{n\+1\}\\left\(|,0\\right\)|\\left\(0,|^[a-z]_n\\left\(x\\right\)=|^[A-Z]_0=\\left\\\{|^d\\[mn]u=|^\\[mn]u=|^[A-Z]=\\operatorname\{(?:hull|polar)\}|^\\(?:phi|theta|rho)\\left\(/.test(it.latex)).map((it) => it.latex), [])
 
 // 5. ⚙ の値: 保存の検査・書き換え・計算エンジンへ送る文
 check('保存', savedViewSettings({ n: 100, on: true, kind: '上側', bad: { a: 1 }, 'x=y': 1, nan: NaN }), { n: 100, on: true, kind: '上側' })

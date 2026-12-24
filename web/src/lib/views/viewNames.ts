@@ -577,7 +577,7 @@ export function viewDefinitionName(source: string): string | null {
   const hull = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=(?=.*\{(?:hull|polar)\}\s*\()[^=<>≤≥∈]*$/.exec(text)
   if (hull && !/^[xyzwr]$/.test(hull[1])) return plainName(hull[1]) + (hull[2] ?? '')
   // 波括弧なしで届くギリシャ文字の関数 φ(i,j) = …・θ(t) = …（隠したまま開いた行も、使う行に届くように。App.svelte の DEF_HEAD は英字 1 つと {…} だけ）
-  const greek = /^(theta|phi|rho|sigma|tau|psi)(?:_(\d+))?\s*\(\s*[A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*\s*\)\s*=/.exec(text)
+  const greek = /^(theta|phi|rho)(?:_(\d+))?\s*\(\s*[A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*\s*\)\s*=/.exec(text)
   if (greek) return greek[1] + (greek[2] ?? '')
   // 端の行 D(i,0) = …・D(0,j) = … は、書いたままの D(i,0)
   const edge = /^([A-Za-z]|\{\w+\})\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*=/.exec(text)

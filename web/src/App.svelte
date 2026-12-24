@@ -1308,7 +1308,7 @@
     if (name) defsChanged([name], item)
   }
   /** 図の上・ボタンから ⚙ の値を書き換えた: 欄に式が書いてあれば外す（式の値ですぐ戻らないように） */
-  function setViewByHand(item: PlotItem, patch: ViewSettings) {
+  function setViewByHand(item: PlotItem, patch: Record<string, number | string | boolean | undefined>) {
     for (const key of Object.keys(patch)) bindItemField(item, `view.${key}`, null)
     setView(item, patch)
   }
