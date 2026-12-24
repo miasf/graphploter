@@ -1363,6 +1363,10 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   偏微分は添字でも書ける: `f(x, y) = x^3y^2` なら `f_x` = $\partial f/\partial x$ = $3x^2y^2$、`f_{yx}` = $\frac{\partial}{\partial x}\frac{\partial f}{\partial y}$ = $6x^2y$
   （添字の文字の順に微分する。添字が x, y, z だけで、f が数列でないとき）。`D_1 f`・`D_2 f` は 1 番目・2 番目の引数での偏微分、`D_1 f(1, 2)` はその点での値。
   引数は座標 x, y, z に当てはめる（`f(u, v) = u^2v` でも `f_x` = $2xy$）。どれも読み方の行に「f_{yx} を偏微分 … と読みました」（文書 21 の RD4）。
+  **点での値**: `\nabla f(1,2)`・`(\nabla f)(1,2)`・`\nabla f(P)`・`\nabla\cdot F(1,2)`・`\nabla\times G(1,2,3)`・`\Delta f(1,2)`・`\partial_x f(1,2)`・`(\partial_x f)(1,2)`・`\frac{d}{dx}g(2)` は、
+  微分してから点を入れた値（`core/src/parser/at_point.rs`。`\frac{d}{dx}g(2)` は読み方の行に書く）。引数に微分する文字が入る `\frac{d}{dx}g(2x)`・`\nabla f(x,2y)` は、合成した式の微分。
+  2 変数の関数の `\nabla f(1,2)` は成分 2 つの点 $(4, 5)$。決めていない関数の `\Delta u=-1`・`\frac{\partial u}{\partial x}=0` は「u が決まっていません」。
+  くり返しの合成 `f^{\circ 3}(x)` は $f(f(f(x)))$（回数は 0〜1000 の整数か、整数のスライダー）。`\varphi(x)=\ldots`・`\theta(x)`・`\rho(x)`・`t(x)` も関数の名前にできる（括弧の無い $\varphi$・$t$ は、今までどおり角度・媒介変数）。
   `(n)_r` は下降階乗 $n(n-1)\cdots(n-r+1)$（${}_n\mathrm P_r$ と同じ。上昇階乗は `pochhammer(a, n)`。D15）。
   `S(n, k) = \frac{1}{k!}\sum_{j=0}^{k}\cdots` のように Σ の端に引数を使う定義は、整数の引数でだけ値があるので定義の行を描かず、`S(5, 2)` のように数を入れて使う。
   `\sin^{(-1)}(x)` は `\arcsin x`（sin・cos・tan・sinh・cosh・tanh・sech・csch・coth だけ。ほかの関数は誤りで知らせる）。
@@ -1770,7 +1774,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     括弧は `pmatrix`（丸）・`bmatrix`（角）のどちらでもよい。`vmatrix`（縦棒）は行列式
   - 計算: 和・差（同じ大きさ）、スカラー倍、積（行列 × 行列・行列 × ベクトル）、べき $A^n$（$n$ は 20 までの整数。負は逆行列のべき）、
     逆行列 $A^{-1}$、転置 $A^{T}$（`^{\top}` でも。$T$ がスライダーでも、行列の右上の $T$ は転置）、共役転置 $A^{\dagger}$、
-    行列式 `\det A`・`\left|A\right|`、トレース `\operatorname{tr} A`、内積 `\left\langle a,b\right\rangle`、ノルム `\left\Vert a\right\Vert`、
+    行列式 `\det A`・`\left|A\right|`、トレース `\operatorname{tr} A`、内積 `\left\langle a,b\right\rangle`、ノルム `\left\Vert a\right\Vert`（複素数の成分は $\sqrt{\sum|c|^2}$）、
+    行列のノルム `\left\Vert A\right\Vert`・`\left\Vert A\right\Vert_2`（作用素ノルム = 最大の特異値）・`\left\Vert A\right\Vert_F`（フロベニウス）・`_1`・`_\infty`（列・行の絶対値の和の最大）、
     なす角 `@angle(u, v)`（計算エンジンの書き方）。`Re`・`Im`・`conj` は成分ごと。
     クロネッカー積 `A\otimes B`・その累乗 `A^{\otimes 2}`、直和 `A\oplus B`（ブロック対角）、添字で重ねた `\bigotimes_{i=1}^{k}`・`\bigoplus_{i=1}^{k}`（文書 21 の RD14。
     結果も 6×6 まで）。⊕ は左が行列（`pmatrix`・行列の名前）のときだけ直和で、数・条件の ⊕ は今までどおり XOR。数どうしの ⊗ は誤り
@@ -1802,6 +1807,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     | 書いたもの | 描くもの |
     |---|---|
     | ベクトルの等式 $A\mathbf x = \mathbf b$・1 次式の連立方程式 | 成分ごとの等式の連立。全部が座標の 1 次式なら、先に掃き出して独立な等式だけにする（重なった平面 `x + y + z = 1, 2x + 2y + 2z = 2` は平面 1 枚、4 本でも階数が 3 なら点）。矛盾していれば「解がありません」 |
+    | 数の行列の等式 `AB=BA`・`A^2-3A+2I=O`・`R^4=I`（≠ も） | 真か偽か（違う成分も）。成分が有理数なら分数で正確に、ほかは小数で調べる（`core/src/views/matrix_rows.rs`） |
+    | `A\succ0`・`A\succeq0`・`A\succeq B`（≺・≼ も） | 正定値の順序: $A-B$ が正定値・半正定値か。対称行列でなければそう言う |
     | `\ker A` | $A\mathbf x = \mathbf 0$ の解（原点を通る点・直線・平面。表示範囲の箱の中だけ。全体なら箱）。成分は数とスライダーの文字 |
     | `\operatorname{Im} A`（`\operatorname{im}`・`Image`・`range` も） | 行全体が `Im` で、引数が成分の全部実数の行列（列が 2 つ以上）なら、列ベクトルが張る空間（像）。キーボードの「行列」タブの Im。それ以外（スカラー・ベクトル・複素数の成分がある行列・式の中の `Im`）は虚部（ベクトル・行列は成分ごと） |
     | `\operatorname{span}\left\{\mathbf v_1, \mathbf v_2, \ldots\right\}`（`\mathrm{span}`・`Span` も。波括弧の中にベクトルをカンマで並べる） | 列が $\mathbf v_i$ の行列の `Im` と同じ図と説明（原点を通る点・直線・平面・全体）。1 本でも直線（虚部と読まない）。ベクトルは組・ベクトルの名前（`\vec{u}`）・縦のベクトルで、成分は数とスライダーの文字。1 次従属なら階数の次元で、説明は `span{(1, 0, 0), (0, 1, 0), (1, 1, 0)} = span{(1, 0, 0), (0, 1, 0)}、…、z = 0（2 次元。平面）`。1 行にそれだけ（式の中では `\dim\operatorname{span}\{…\}`）。キーボードの「行列」タブの Im の長押し（文書 23 の ST4） |
@@ -2133,7 +2140,9 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   | 書いたもの | 意味 |
   |---|---|
   | `a\equiv b`、`a\equiv b\pmod{n}` | `a = b`、$\operatorname{mod}(a - b, n) = 0$（集合の条件の中でも: `\{(x,y)\mid x\equiv y\pmod{3},\ 0\le x,y\le5\}`） |
-  | `a\bmod b` | $\operatorname{mod}(a, b)$（掛け算と同じ強さ） |
+  | `a\bmod b` | $\operatorname{mod}(a, b)$（掛け算と同じ強さ）。整数のべきは余りを取りながら計算する（`5^{100}\bmod7` = 2）。`3^{-1}\bmod11` = 4 は法の下の逆元（法と互いに素でなければ「逆元がありません」） |
+  | `x\equiv1\pmod4,\ x\equiv2\pmod5`（`\begin{cases}` でも） | 1 つの合同式 $x\equiv17\pmod{20}$ にまとめて描く。`\lfloor x\rfloor=1,\ y=2`・`\operatorname{sgn}x=1,\ y=0` のような床・天井・符号の等式は、$1\le x<2$・$x>0$ に開く（`core/src/step_equations.rs`） |
+  | `\prod_{i=1}^{2}[0,1]`・`\prod_{i=1}^{3}\{0,1\}` | 集合の直積（3 つまで） |
   | `a\mid b`（集合の括弧の外）・`\divides` | $b$ が $a$ で割り切れる（$a \ge 1$。0 はどの $a$ でも割り切れる） |
   | `u\perp v`・`u\parallel v` | $\mathbf u \cdot \mathbf v = 0$・$\mathbf u \times \mathbf v = \mathbf 0$ |
   | `\nless`・`\ngtr`・`\nleq`・`\ngeq`・`\lneq`・`\gneq` など | 逆の不等号 |
@@ -2663,6 +2672,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 - **常微分方程式**（解法は刻み幅を自動で決めるドルマン・プリンス法。同じ入力なら同じ絵）
   - 連立: 行ごとに「座標′ = 式」を `,` で並べる（`x'=10\left(y-x\right),\ y'=x\left(28-z\right)-y,\ z'=xy-\frac{8z}{3}`）。
     独立変数は $t$ で、範囲は媒介変数の範囲の欄（既定 $0 \le t \le 2\pi$）。`\dot{x}`・`\ddot{x}`・`\frac{dx}{dt}` も同じ。
+    ベクトルで書いた `\frac{d}{dt}(x,y)=(y,-x)`・`\begin{pmatrix}x'\\y'\end{pmatrix}=A\begin{pmatrix}x\\y\end{pmatrix}` は、成分ごとの行に分ける
     右辺には座標・$t$・スライダーの文字と、階数より低い導関数（`x''=-x-\frac{x'}{5}`）を使える。状態の成分は 12 個まで。4 次元以上もそのまま射影する
     最も高い階について解いていない 1 本の式（`\ddot{x}-\mu(1-x^2)\dot{x}+x=0`。未知関数が 1 つで、最も高い階の導関数について 1 次）も、解いた形 `x''=\mu(1-x^2)x'-x` と同じに描く（文書 21 の RD6。1 本の形と同じ解き方）
   - 1 本: `y'=x-y`・`y''+y=0`・`2y'+4y=8`（最も高い階の導関数について 1 次式なら、計算エンジンが解いた形にする。

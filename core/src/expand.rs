@@ -454,9 +454,9 @@ pub fn definable(name: &str) -> bool {
 }
 
 /// 関数の名前にできるか: [`definable`] に加えて、`u(x) = …`・`v(t) = …`・`w(x) = …` の頭も（文書 30 の NX2。括弧の無い u・v・w は、
-/// 今までどおり媒介変数・座標）
+/// 今までどおり媒介変数・座標）と、`t(x) = …`・`φ(x) = …`・`θ(t) = …`・`ρ(x) = …`（括弧の無い名前は、今までどおり媒介変数・角度）
 pub fn callable(name: &str) -> bool {
-    definable(name) || matches!(name, "u" | "v" | "w")
+    definable(name) || matches!(name, "u" | "v" | "w" | "t" | "phi" | "theta" | "rho")
 }
 
 impl Defs {
@@ -2590,6 +2590,35 @@ fn named_lists(e: Expr, name: &str) -> Expr {
 }
 
 /// 式の中に変数 `name` が出てくる回数
+/// 1 次式でない関数を何重にも入れ子にした、数だけの式か（分数の桁が合成のたびに 2 倍になり、厳密には計算できない）
+pub(crate) fn deep_iteration(e: &Expr) -> bool {
+    let (mut e, mut depth, mut digits) = (e, 0, 1.0f64);
+    let defs = current();
+    while let Expr::Apply { name, args, .. } = e {
+        let [inner] = args.as_slice() else { return false };
+        if let Some(Def::Function { args: formal, body }) = defs.get(name) {
+            digits *= formal.iter().map(|a| count_var(body, a)).max().unwrap_or(1).max(1) as f64;
+        }
+        depth += 1;
+        e = inner;
+    }
+    depth > 8 && digits > 1e4
+}
+
+/// 関数 `name` を n 回合成した式が、節の数の上限に入るか。引数が数だけなら、値を 1 つずつ計算するので大きくならない
+pub(crate) fn iteration_fits(name: &str, n: usize, args: &[Expr]) -> bool {
+    let mut vars = Vec::new();
+    args.iter().for_each(|a| a.collect_vars(&mut vars));
+    if vars.is_empty() {
+        return true;
+    }
+    let defs = current();
+    let Some(Def::Function { args: formal, body }) = defs.get(name) else { return n <= 20 };
+    let uses = formal.iter().map(|a| count_var(body, a)).max().unwrap_or(1).max(1) as f64;
+    // Σ uses^k ≤ n·usesⁿ
+    (body.node_count() as f64) * (n as f64) * uses.powi(n as i32 - 1) <= MAX_NODES as f64
+}
+
 fn count_var(e: &Expr, name: &str) -> usize {
     let seen = std::cell::Cell::new(0);
     e.substitute(&|v: &str| {
@@ -3121,8 +3150,8 @@ impl<'a> Expander<'a> {
 
     /// 組の成分の値。関数 u(x)・ベクトル u = (1, 2) を定義していても、曲面 (u, v, u+v) の括弧の無い u・v は媒介変数（文書 30 の NX2）
     fn component_value(&mut self, e: &Expr) -> Result<Expr, String> {
-        let own = |n: &str| matches!(n, "u" | "v" | "w") && matches!(self.defs.get(n), Some(Def::Function { .. } | Def::Value(_)));
-        let mut mine = ["u", "v", "w"].into_iter().filter(|n| own(n) && e.uses_var(n)).peekable();
+        let own = |n: &str| matches!(n, "u" | "v" | "w" | "t") && matches!(self.defs.get(n), Some(Def::Function { .. } | Def::Value(_)));
+        let mut mine = ["u", "v", "w", "t"].into_iter().filter(|n| own(n) && e.uses_var(n)).peekable();
         if mine.peek().is_none() {
             return self.scalar(e);
         }
@@ -3135,7 +3164,7 @@ impl<'a> Expander<'a> {
             }
         }
         let held = e.substitute(&|n| own(n).then(|| Expr::Var(format!("#{n}"))));
-        Ok(self.scalar(&held)?.substitute(&|n| n.strip_prefix('#').filter(|n| matches!(*n, "u" | "v" | "w")).map(|n| Expr::Var(n.into()))))
+        Ok(self.scalar(&held)?.substitute(&|n| n.strip_prefix('#').filter(|n| matches!(*n, "u" | "v" | "w" | "t")).map(|n| Expr::Var(n.into()))))
     }
 
     /// 定義の中身を開いた値（[`Expander::def_value`]）
@@ -3311,7 +3340,15 @@ impl<'a> Expander<'a> {
                 let Some(f) = f else {
                     return Err(format!("{name} は定義されていません"));
                 };
-                let args = args.iter().map(|a| self.scalar(a)).collect::<Result<Vec<_>, _>>()?;
+                let mut args = args.iter().map(|a| self.scalar(a)).collect::<Result<Vec<_>, _>>()?;
+                // 数だけの大きな引数（くり返しの合成 f(f(⋯f(0.3)⋯))）は、値にしてから渡す（式のまま入れると、合成のたびに何倍にもなる）
+                if !crate::diff::exact_only() {
+                    for a in args.iter_mut().filter(|a| a.node_count() > 100) {
+                        if let Some(v) = self.constant_value(a) {
+                            *a = complex_constant(v);
+                        }
+                    }
+                }
                 match f {
                     Val::Fn { arity, body } => {
                         // f'(u): 本体を仮引数で微分してから当てはめる
@@ -3393,6 +3430,11 @@ impl<'a> Expander<'a> {
                 }
             }
             Expr::Call(f, args) => {
+                if let (Func::Mod, [a, m]) = (*f, args.as_slice()) {
+                    if let Some(v) = self.big_remainder(a, m)? {
+                        return Ok(Val::S(v));
+                    }
+                }
                 let vals = args.iter().map(|a| self.val(a)).collect::<Result<Vec<_>, _>>()?;
                 if crate::value_logic::is_op(*f) {
                     return self.bit_operation(*f, vals);
@@ -3430,11 +3472,6 @@ impl<'a> Expander<'a> {
                 let e = self.sub_call(args)?;
                 return self.val(&e);
             }
-                if let (Func::Mod, [a, m]) = (*f, args.as_slice()) {
-                    if let Some(v) = self.big_remainder(a, m)? {
-                        return Ok(Val::S(v));
-                    }
-                }
             Expr::Op { op, args } if op == "pm" || op == "mp" => {
                 // a ± b → a + s b、∓ は a − s b（s は +1 と −1。全部の ± がそろって動く）
                 let sign = Expr::Var(PM_SIGN.into());
@@ -3543,6 +3580,10 @@ impl<'a> Expander<'a> {
                 };
                 // 読めない定義の行の名前を、x によらない文字とみなして 0 にしない（文書 32 の 1 章の 36 番）
                 if let Expr::Var(n) = &**body {
+                    // 決めていない関数 u の ∂u/∂x も（u, v は媒介変数の名前でもあるので、名前の誤りにならない）
+                    if matches!(n.as_str(), "u" | "v") && n != var && matches!(var.as_str(), "x" | "y" | "z" | "t") && self.undefined_name(n) {
+                        return Err(format!("関数 {n} が決まっていません（{n}(x, y) = … の行を足してください）"));
+                    }
                     if n != var && !self.params.contains_key(n) && self.defs.get(n).is_none() && crate::value_logic::unread(n) {
                         return Err(format!("{n} の定義の行が読めないので、微分できません（{n} の行の誤りを直してください）"));
                     }
@@ -7247,6 +7288,13 @@ impl<'a> Expander<'a> {
     /// 中身に「条件の外では 0」を掛けた近似にする（境目で値が飛ぶので、誤差は 10⁻² ほど）
     /// 勾配・発散・回転・ラプラシアン（座標は x, y, z）。中身が関数の名前なら、座標に当てはめる
     fn vector_operator(&mut self, op: &str, arg: &Expr) -> Result<Expr, String> {
+        // 決めていない関数 u の Δu・∇·u は、u の値が分からない（x で微分して 0 にしない）。x, y, z そのものと、スライダーの数は今までどおり
+        if let Expr::Var(q) = arg {
+            let coordinate = crate::equation::coord_index(q).is_some() || q.starts_with('#') || matches!(q.as_str(), "r" | "theta" | "phi" | "rho" | "t");
+            if !coordinate && self.undefined_name(q) {
+                return Err(format!("{NO_FUNCTION} {q} が決まっていません（{q}(x, y) = … の行を足してください）"));
+            }
+        }
         // 引数が x, y, z のどれでもない定義の中の ∇·F(a, b)・∇²f(r(t), s(t)): F のほうの答えに、書いた引数を入れる（勾配と同じ）
         let own = self.formal_args().is_some_and(|f| !f.iter().any(|a| matches!(a.as_str(), "x" | "y" | "z")));
         if let Expr::Apply { name, primes: 0, args } = arg {
@@ -10266,6 +10314,29 @@ impl<'a> Expander<'a> {
         }
     }
 
+    /// スライダー・番号の入った整数のべきの余り $a^n\bmod m$ を、余りを取りながら計算する（[`crate::modular`]）。小数で正しければ None
+    fn big_remainder(&mut self, a: &Expr, m: &Expr) -> Result<Option<Expr>, String> {
+        fn grows(e: &Expr) -> bool {
+            match e {
+                Expr::Bin(BinOp::Pow, ..) => true,
+                Expr::Bin(_, a, b) => grows(a) || grows(b),
+                Expr::Neg(a) => grows(a),
+                _ => false,
+            }
+        }
+        if !grows(a) || DIRECTIONAL_XYZ.iter().chain(&["t", "u", "v"]).any(|c| a.uses_var(c) || m.uses_var(c)) {
+            return Ok(None);
+        }
+        let mut leaf = |e: &Expr| {
+            let v = self.scalar(e).ok()?;
+            self.constant_value(&v).filter(|c| c.im == 0.0).map(|c| c.re)
+        };
+        match crate::modular::value(a, m, &mut leaf) {
+            Some(v) => v.map(|v| Some(Expr::Num(v))),
+            None => Ok(None),
+        }
+    }
+
     fn numeric_value(&self, e: &Expr) -> Option<num_complex::Complex64> {
         // 数列で既に数にした項や初期値を、表と描画のために再コンパイルしない。
         if let Expr::Num(n) = e {
@@ -10329,29 +10400,6 @@ impl<'a> Expander<'a> {
                     out
                 };
                 let finite = |v: f64| if v.is_finite() { v } else { f64::NAN };
-    /// スライダー・番号の入った整数のべきの余り $a^n\bmod m$ を、余りを取りながら計算する（[`crate::modular`]）。小数で正しければ None
-    fn big_remainder(&mut self, a: &Expr, m: &Expr) -> Result<Option<Expr>, String> {
-        fn grows(e: &Expr) -> bool {
-            match e {
-                Expr::Bin(BinOp::Pow, ..) => true,
-                Expr::Bin(_, a, b) => grows(a) || grows(b),
-                Expr::Neg(a) => grows(a),
-                _ => false,
-            }
-        }
-        if !grows(a) || DIRECTIONAL_XYZ.iter().chain(&["t", "u", "v"]).any(|c| a.uses_var(c) || m.uses_var(c)) {
-            return Ok(None);
-        }
-        let mut leaf = |e: &Expr| {
-            let v = self.scalar(e).ok()?;
-            self.constant_value(&v).filter(|c| c.im == 0.0).map(|c| c.re)
-        };
-        match crate::modular::value(a, m, &mut leaf) {
-            Some(v) => v.map(|v| Some(Expr::Num(v))),
-            None => Ok(None),
-        }
-    }
-
                 // 実部・虚部が周期で 0 になる項（i^k / k の実部 0, −1/2, 0, 1/4, …）は交代の加速に乗らないので、部分和の外挿も
                 // （外挿の点 N = 64·2^j は周期 2〜4 の倍数なので、周期の揺れが点ごとにそろう）
                 let part = |f: &dyn Fn(&[f64]) -> Vec<f64>| {
@@ -10885,9 +10933,11 @@ impl<'a> Expander<'a> {
         // 先に中身を記号のまま 1 回展開して、数を入れる（中の微分・差分は、その変数の式になってから数が入る）。
         // 展開できなければ（範囲が束縛する変数で決まる入れ子の Σ など）、項ごとに数を入れてから展開する
         let symbolic = self.scalar(body).ok();
+        let powers = symbolic.as_ref().is_some_and(|s| crate::modular::has_power(s, var));
         for k in a..=b {
             let put = |e: &Expr| e.substitute(&|v: &str| (v == var).then_some(Expr::Num(k as f64)));
             let t = match &symbolic {
+                Some(s) if powers => self.scalar(&put(s))?,
                 Some(s) => put(s),
                 None => self.scalar(&put(body))?,
             };
@@ -10948,11 +10998,9 @@ impl<'a> Expander<'a> {
         let mut t = match crate::timing::resume::<Terms>(&key) {
             Resumed::Done(t) => {
                 let v = value(&t);
-        let powers = symbolic.as_ref().is_some_and(|s| crate::modular::has_power(s, var));
                 crate::timing::save(&key, t, true);
                 return Some(v);
             }
-                Some(s) if powers => self.scalar(&put(s))?,
             Resumed::Paused(t) => {
                 partial(&t);
                 let v = value(&t);

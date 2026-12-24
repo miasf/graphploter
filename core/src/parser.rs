@@ -1423,6 +1423,7 @@ impl Parser<'_> {
                     BinOp::Div
                 }
                 Tok::Mod => {
+                    let pos = self.pos();
                     self.next();
                     let rhs = self.unary()?;
                     lhs = self.remainder(vec![lhs, rhs], pos)?;
@@ -1472,7 +1473,6 @@ impl Parser<'_> {
         }
     }
 
-    /// `⊛` の片側が関数そのもの（呼び出しの値でなく）か: 定義した名前・その導関数・畳み込みの結果・引数の無い指示関数 `{one_A}`。
     /// 余り `a mod m`。大きなべき・逆元のある数だけの式は、ここで正確に計算する（[`crate::modular`]）
     fn remainder(&self, args: Vec<Expr>, pos: usize) -> Result<Expr, ParseError> {
         if let [a, m] = args.as_slice() {
@@ -1488,6 +1488,7 @@ impl Parser<'_> {
         Ok(Expr::Call(Func::Mod, args))
     }
 
+    /// `⊛` の片側が関数そのもの（呼び出しの値でなく）か: 定義した名前・その導関数・畳み込みの結果・引数の無い指示関数 `{one_A}`。
     /// 数・スライダー・`f(x)` は関数でない（積のまま）。値が本当に関数かは、展開の段（`views::signal::convolve`）が見る
     fn names_function(&self, e: &Expr) -> bool {
         match e {
@@ -1590,6 +1591,14 @@ impl Parser<'_> {
                 return self.after_primary(Expr::Op { op: KRONECKER_POWER.into(), args: vec![base, n] });
             }
         }
+        // くり返しの合成 f^(∘3)(x) = f(f(f(x)))（LaTeX の f^{\circ 3}）
+        if let (Expr::Var(name), Tok::Caret, false) = (&base, self.peek(), grouped) {
+            let at = |k: usize| self.toks.get(self.i + k).map(|t| &t.tok);
+            if (at(1), at(2)) == (Some(&Tok::LParen), Some(&Tok::Compose)) && self.names.contains(name) && !crate::expand::is_factor_name(name) {
+                let name = name.clone();
+                return self.iterated(name);
+            }
+        }
         // 擬似逆行列 A^(+)（文書 30 の DF4）: 底が関数でない定義の名前か、行列・括弧の式のときだけ
         if *self.peek() == Tok::Caret {
             let at = |k: usize| self.toks.get(self.i + k).map(|t| &t.tok);
@@ -1634,6 +1643,45 @@ impl Parser<'_> {
             return Ok(Expr::Bin(BinOp::Pow, Box::new(base), Box::new(exp)));
         }
         Ok(base)
+    }
+
+    /// `f` の後の `^(∘n)`（と、あれば引数）。n は数かスライダー
+    fn iterated(&mut self, name: String) -> Result<Expr, ParseError> {
+        let pos = self.pos();
+        self.i += 3;
+        let count = self.expr()?;
+        self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+        let n = match &count {
+            Expr::Num(v) => Some(*v),
+            Expr::Var(s) if crate::expand::is_slider(s) => {
+                crate::expand::note_params(std::slice::from_ref(s));
+                crate::expand::sliders().get(s).map(|v| v.re)
+            }
+            _ => None,
+        };
+        let Some(n) = n.filter(|n| *n >= 0.0 && n.fract() == 0.0 && *n <= 1000.0) else {
+            return err(format!("くり返しの合成 {name}^(∘n) の n は、0 から 1000 までの整数（か、整数のスライダー）にしてください"), pos);
+        };
+        let n = n as usize;
+        if *self.peek() != Tok::LParen {
+            // f^(∘3) だけなら、合成した関数 f ∘ f ∘ f
+            let f = Expr::Var(name);
+            return match n {
+                0 => err("恒等写像 f^(∘0) は、引数を付けて書いてください".to_string(), pos),
+                _ => Ok((1..n).fold(f.clone(), |g, _| Expr::Op { op: "compose".into(), args: vec![f.clone(), g] })),
+            };
+        }
+        self.next();
+        let args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
+        if !crate::expand::iteration_fits(&name, n, &args) {
+            return err(format!("{name} を {n} 回合成した式が大きくなりすぎます（回数を減らしてください）"), pos);
+        }
+        let e = if n == 0 {
+            if args.len() == 1 { args.into_iter().next().unwrap_or(Expr::Num(0.0)) } else { Expr::Tuple(args) }
+        } else {
+            (1..n).fold(Expr::Apply { name: name.clone(), primes: 0, args }, |e, _| Expr::Apply { name: name.clone(), primes: 0, args: vec![e] })
+        };
+        self.after_primary(e)
     }
 
     /// 今の字句から `^((n))`・`^((-n))`（括弧 2 重の整数の指数。LaTeX の f^{(2)}・\sin^{(-1)} がこの形で届く）なら、
@@ -1694,6 +1742,12 @@ impl Parser<'_> {
                     return Ok(Expr::Tuple(items));
                 }
                 self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+                // (∇f)(1, 2)・(∂_x f)(1, 2) は点での値（後ろの括弧との積ではない）
+                if *self.peek() == Tok::LParen {
+                    if let Some(value) = self.derivative_then_point(&e)? {
+                        return Ok(value);
+                    }
+                }
                 Ok(e)
             }
             // ψ(x) = … と定義した ψ は、digamma でなく定義の関数（波動関数の書き方。#333）
@@ -1757,12 +1811,6 @@ impl Parser<'_> {
         let mut primes: u8 = 0;
         while *self.peek() == Tok::Prime {
             self.next();
-                // (∇f)(1, 2)・(∂_x f)(1, 2) は点での値（後ろの括弧との積ではない）
-                if *self.peek() == Tok::LParen {
-                    if let Some(value) = self.derivative_then_point(&e)? {
-                        return Ok(value);
-                    }
-                }
             primes = primes.saturating_add(1);
         }
         if self.names.contains(&name) && *self.peek() == Tok::LParen {
@@ -2450,6 +2498,9 @@ impl Parser<'_> {
                     Vec::new()
                 };
                 // 中身は直後の項（掛け算・割り算のかたまり）
+                if name == "diff" {
+                    self.open_function_name();
+                }
                 let body = self.term()?;
                 // 添字が i なら、中身の i は虚数単位でなく添字（範囲と、この項の外の i は虚数単位のまま）
                 let body = if imaginary { body.rewrite(&imaginary_to_index) } else { body };
@@ -2467,12 +2518,12 @@ impl Parser<'_> {
                 let node = Expr::Op { op: name, args: vec![self.term()?] };
                 Ok(self.derivative(node))
             }
-            Some(OpKind::Prefix) => Ok(Expr::Op { op: name, args: vec![self.term()?] }),
             Some(OpKind::Directed) => {
                 self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
                 let dir = self.expr()?;
                 self.expect(Tok::RParen, "閉じ括弧 ')'")?;
                 // 中身は直後の項（d/dx と同じ）
+                self.open_function_name();
                 let body = self.term()?;
                 Ok(self.derivative(Expr::Op { op: name, args: vec![dir, body] }))
             }
@@ -2519,9 +2570,6 @@ impl Parser<'_> {
                 return Ok(Expr::Binder { op: MLIM.into(), var: v.clone(), args: vec![right], body: Box::new(body) });
             }
         }
-                if name == "diff" {
-                    self.open_function_name();
-                }
         // → の左が変数の名前の組でなければ、左が式の極限（文書 2 の X5）
         let names_only = matches!(&left, Expr::Tuple(items) if items.iter().all(|i| matches!(i, Expr::Var(_))));
         if !names_only {
@@ -2538,7 +2586,6 @@ impl Parser<'_> {
             match n {
                 Expr::Var(v) if !vars.contains(v) => vars.push(v.clone()),
                 Expr::Var(v) => return err(format!("多変数の極限の変数 {v} が 2 回あります"), pos),
-                self.open_function_name();
                 _ => return err("多変数の極限の → の左には、変数の名前の組 (x, y) を書いてください", pos),
             }
         }
@@ -3211,6 +3258,10 @@ fn parse_system_reading(src: &str, names: &[String], index: bool) -> Result<Vec<
             _ => return err("ここで式が終わるはずです（余分な文字があります）", p.pos()),
         }
     }
+    // d/dt (x, y) = (y, −x) は、成分ごとの x' = y, y' = −x
+    if may_have_derivative(src) {
+        out = crate::views::matrix_rows::split_rates(out);
+    }
     // 行のどこかに虚数単位 i があれば、行全体の n 乗根を主値にする（[`principal_roots`]）
     if out.iter().any(|c| c.exprs.iter().any(uses_i)) {
         for c in &mut out {
@@ -3258,10 +3309,6 @@ fn unique_formula(var: &str, range: Option<Box<SetE>>, body: Formula) -> Formula
     let same = Formula::Chain(Chain { exprs: vec![Expr::Var(var.into()), Expr::Var(other.clone())], rels: vec![Rel::Eq], pos: vec![0, 0] });
     let inner = Formula::Implies(Box::new(Formula::And(vec![body.clone(), second])), Box::new(same));
     let all = |v: String, f: Formula| Formula::Quant { exists: false, var: v, range: range.clone(), body: Box::new(f) };
-    // d/dt (x, y) = (y, −x) は、成分ごとの x' = y, y' = −x
-    if may_have_derivative(src) {
-        out = crate::views::matrix_rows::split_rates(out);
-    }
     let all = all(var.to_string(), all(other.clone(), inner));
     Formula::And(vec![Formula::Quant { exists: true, var: var.into(), range: range.clone(), body: Box::new(body) }, all])
 }

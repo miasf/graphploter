@@ -6290,11 +6290,11 @@ fn system(chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> 
             rels.push((chain.exprs[k].clone(), *rel, chain.exprs[k + 1].clone()));
         }
     }
+    rels = crate::step_equations::open(rels, params)?;
     // 連立一次方程式（等式が 2 本以上で、全部が座標の 1 次式）は、先に掃き出して独立な等式だけにする（計画 M7）
     if shape.is_none() {
         if let Some(reduced) = reduce_linear(&rels, params, space)? {
             let only_eq = reduced.len() == 1 && reduced[0].1 == Rel::Eq;
-    rels = crate::step_equations::open(rels, params)?;
             if reduced.is_empty() {
                 crate::expand::add_note("どの点も解（0 = 0）");
                 return Ok(Plot::Multi(Vec::new()));
@@ -6477,14 +6477,14 @@ fn reduce_linear(rels: &[(Expr, Rel, Expr)], params: &Params, space: &Space) -> 
             return Ok(None);
         }
         let e = Expr::Bin(BinOp::Sub, Box::new(l.clone()), Box::new(r.clone()));
-        let mut coef = vec![0.0; n];
-        for (k, name) in coords.iter().enumerate() {
-            if !e.uses_var(name) {
-                continue;
         // ⌊x⌋・場合分けは、微分が定数でも 1 次式ではない
         if crate::step_equations::calls_with_coordinates(&e) {
             return Ok(None);
         }
+        let mut coef = vec![0.0; n];
+        for (k, name) in coords.iter().enumerate() {
+            if !e.uses_var(name) {
+                continue;
             }
             let Ok(d) = crate::diff::diff(&e, name) else { return Ok(None) };
             let Some(c) = value(&d) else { return Ok(None) };

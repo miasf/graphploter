@@ -205,7 +205,7 @@ fn minors(m: &Mat, rows: &[usize], cols: &[usize]) -> Expr {
     go(m, rows, (1u32 << cols.len()) - 1, cols, &mut memo)
 }
 
-/// ベクトルの大きさ √(Σ cᵢ²)
+/// ベクトルの大きさ √(Σ |cᵢ|²)。実数の成分は √(Σ cᵢ²)（微分できる形）、i のある成分は絶対値の 2 乗
 pub fn norm(items: &[Expr]) -> Expr {
     let s = items.iter().fold(Expr::Num(0.0), |s, c| {
         let c = if crate::parser::uses_i(c) { Expr::Call(Func::Abs, vec![c.clone()]) } else { c.clone() };

@@ -173,6 +173,7 @@ pub fn convert_source_with(source: &str, params: &Params, work: u64) -> (Result<
         Ok(e) => e,
         Err(e) => return (Err(Stop::NotFound(format!("式を読めません: {e}"))), 0),
     };
+
     with_work_limit(work, || {
         // 前の式で残った理由の文を捨てる
         limit::take_notes();
@@ -264,6 +265,9 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
     // 値としての ∧・∨・⊕・¬（文書 32 の BA1）は、描く道と同じ書き直しをしてから読む
     let opened = crate::value_logic::row(source, params).ok().flatten();
     let source = opened.as_deref().unwrap_or(source);
+    if source.contains('∘') && crate::parser::parse_with(source, &crate::expand::names()).is_ok_and(|e| crate::expand::deep_iteration(&e)) {
+        return Report::new(Outcome::NotFound(DEEP.into()));
+    }
     if let Some(rep) = sequential::report(source, params, work_limit) {
         return rep;
     }
@@ -515,10 +519,6 @@ fn hi_digits(v: &hiprec::HiValue) -> String {
 
 /// 厳密値が見つからなかったとき（`rep` は見つからない）: 元の問題を高い精度の数値で計算し（EX10）、近似値と 50 桁（D9）を付ける。
 /// 100 桁の値が出れば、形を推定する（EX11。受け入れの基準は [`pslq`]）。数値の道の無い問題（積分・∞ までの和・極限を含まない）はそのまま
-fn numeric_fallback(source: &str, params: &Params, work_limit: u64, mut rep: Report) -> Report {
-    if !matches!(rep.outcome, Outcome::NotFound(_)) {
-        return rep;
-    }
 /// くり返しの合成が深すぎるときの理由
 const DEEP: &str = "合成の回数が多いので、分数の桁が大きくなりすぎて厳密には計算できません";
 
@@ -529,19 +529,23 @@ fn drawn_value(source: &str, params: &Params) -> Option<f64> {
     crate::expand::numbers(&[e], params)?.first().copied().filter(|v| v.is_finite())
 }
 
+fn numeric_fallback(source: &str, params: &Params, work_limit: u64, mut rep: Report) -> Report {
+    if !matches!(rep.outcome, Outcome::NotFound(_)) {
+        return rep;
+    }
     // まず 60 桁（発散・振動する問題はここで値なしになり、100 桁は計算しない）
     let budget = Budget::new(guess_budget(work_limit).min(work_limit.saturating_sub(rep.work)));
     let v = hiprec::evaluate(source, params, hiprec::DIGITS, &budget);
     rep.work += budget.used();
     let Some(v) = v else { return rep };
-    rep.approx = Some(v.to_f64());
-    rep.digits = Some(hi_digits(&v));
-    rep.rules.push("元の問題の高い精度の数値を出した");
-    // 推定には 100 桁の値が要る（計画の EX11 の 4）
     // 遠い所の細い山を見落とした積分（∫ e^{−(x−200)²} dx の 0）は、描く道の値と食い違う。食い違う値からは推定しない
     if source.contains("@int(") && crate::expand::isolated(|| drawn_value(source, params)).is_some_and(|w| (w - v.to_f64().0).abs() > 1e-6 * w.abs().max(v.to_f64().0.abs())) {
         return rep;
     }
+    rep.approx = Some(v.to_f64());
+    rep.digits = Some(hi_digits(&v));
+    rep.rules.push("元の問題の高い精度の数値を出した");
+    // 推定には 100 桁の値が要る（計画の EX11 の 4）
     // 1 問の予算の残りを全部使ってよい（重い中身の積分 ∫ arctan(x)/x は 100 桁に 700 万ほど要り、予算の中では推定できない）
     let budget = Budget::new(work_limit.saturating_sub(rep.work));
     let w = hiprec::evaluate_full(source, params, pslq::HI_DIGITS, &budget);
