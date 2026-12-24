@@ -72,11 +72,11 @@
 67	BA5	D=\{1,2,3,4,6,12\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{12}{x},1,12\right);;\forall a\in K\,\exists b\in K\left(a\land_Kb=1\land a\lor_Kb=12\right)	D=\{1,2,3,4,6,12\};;\forall a\in D\,\exists b\in D\left(\gcd(a,b)=1\land\operatorname{lcm}(a,b)=12\right)	偽	通る	2 と 6 に補元が無い
 68	BA5	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;\#\operatorname{atoms}(K)	D=\{1,2,3,5,6,10,15,30\};;\#\{a\in D\mid\#\{z\in D\mid z\mid a\}=2\}	3	まだ	2, 3, 5
 69	BA6	A=\{1,2\};;B=\{2,3\};;A\triangle B	A=\{1,2\};;B=\{2,3\};;(A\setminus B)\cup(B\setminus A)	点 (1,0) (3,0)	通る	環の和
-70	BA6	A=\{1,2\};;B=\{2,3\};;A\triangle B=A\cup B	A=\{1,2\};;B=\{2,3\};;(A\setminus B)\cup(B\setminus A)=\{1,2,3\}	偽	まだ	2 は入らない
+70	BA6	A=\{1,2\};;B=\{2,3\};;A\triangle B=A\cup B	A=\{1,2\};;B=\{2,3\};;(A\setminus B)\cup(B\setminus A)=\{1,2,3\}	偽	通る	2 は入らない
 71	BA6	K=\left(\mathcal P(\{1,2,3\}),\cap,\cup,{}^c,\varnothing,\{1,2,3\}\right);;\#\operatorname{ideals}(K)	2^3	8	まだ	元ごとに 1 つ
 72	BA6	K=\left(\mathcal P(\{1,2,3\}),\cap,\cup,{}^c,\varnothing,\{1,2,3\}\right);;\#\operatorname{ultrafilters}(K)	\#\{1,2,3\}	3	まだ	原子ごとに 1 つ
-73	BA6	h(S)=S\cap\{1,2\};;\forall A,B\in\mathcal P(\{1,2,3\})\left(h(A\cup B)=h(A)\cup h(B)\right)	\forall A,B\in\mathcal P(\{1,2,3\})\left((A\cup B)\cap\{1,2\}=(A\cap\{1,2\})\cup(B\cap\{1,2\})\right)	真	まだ	準同型
-74	BA6	h(S)=S\cup\{3\};;h(\varnothing)=\varnothing	\varnothing\cup\{3\}=\varnothing	偽	まだ	0 を 0 に写さない
+73	BA6	h(S)=S\cap\{1,2\};;\forall A,B\in\mathcal P(\{1,2,3\})\left(h(A\cup B)=h(A)\cup h(B)\right)	\forall A,B\in\mathcal P(\{1,2,3\})\left((A\cup B)\cap\{1,2\}=(A\cap\{1,2\})\cup(B\cap\{1,2\})\right)	真	通る	準同型
+74	BA6	h(S)=S\cup\{3\};;h(\varnothing)=\varnothing	\varnothing\cup\{3\}=\varnothing	偽	通る	0 を 0 に写さない
 75	BA7	\operatorname{luk}(0.6,0.6)	\max(0,0.6+0.6-1)	0.2	まだ	
 76	BA7	z=\operatorname{luk}(x,y)	z=\max(0,x+y-1)	絵	まだ	同じ曲面
 77	BA7	T(x,y)=\max(0,x+y-1);;S=T^*;;S(0.3,0.4)	T(x,y)=\max(0,x+y-1);;S(x,y)=1-T(1-x,1-y);;S(0.3,0.4)	0.7	まだ	双対は min(1, x+y)

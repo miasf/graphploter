@@ -1029,6 +1029,16 @@ let setsOfSets = false
 
 const POWER_SET = /^(?:mathcal|mathscr|mathfrak)$/
 const opensBrace = (toks: Token[], k: number) => toks[k] === '\\{' || toks[k] === '\\lbrace' || (toks[k] === '\\left' && (toks[k + 1] === '\\{' || toks[k + 1] === '\\lbrace'))
+/** `k` から始まる波括弧の並び `\\{…\\}` の、閉じの次の位置（波括弧で始まらなければ undefined） */
+function braceEnd(toks: Token[], k: number): number | undefined {
+  if (!opensBrace(toks, k)) return undefined
+  let depth = 0
+  for (let j = toks[k] === '\\left' ? k + 1 : k; j < toks.length; j++) {
+    if (toks[j] === '\\{' || toks[j] === '\\lbrace') depth++
+    else if ((toks[j] === '\\}' || toks[j] === '\\rbrace') && --depth === 0) return j + 1
+  }
+  return undefined
+}
 const isEmptySet = (t: Token | undefined) => t === '\\emptyset' || t === '\\varnothing' || t === '∅'
 
 /**
@@ -1080,12 +1090,35 @@ function nestsSets(latex: string): boolean {
 /** 集合の集合の行の印を付けて変換する */
 function convertRow(latex: string): string {
   const before = setsOfSets
-  setsOfSets = nestsSets(latex) || usesAlgebra(latex)
+  setsOfSets = nestsSets(latex) || usesAlgebra(latex) || comparesSets(latex)
   try {
     return convertLatex(latex)
   } finally {
     setsOfSets = before
   }
+}
+
+/**
+ * 集合どうしの等式・包含で、片側が波括弧の並びだけのもの: もう片側が集合の演算 `(A\setminus B)\cup(B\setminus A)=\{1,3\}` か、集合を渡した関数
+ * `h(\{1,3\})=\{1\}`（文書 32 の BA6）。保存した行では、`\{1,3\}` が開いた区間 (1,3) と同じ字になって、黙って違う答えになっていた
+ */
+function comparesSets(latex: string): boolean {
+  // ∀X\subseteq\{1,2\}（[`Converter.subsetHead`]）
+  if (/\\(?:forall|exists)\s*[A-Za-z](?:\s*,\s*[A-Za-z])*\s*\\subseteq\s*(?:\\left\s*)?\\(?:\{|lbrace)/.test(latex)) return true
+  if (!/\\(?:\{|lbrace)/.test(latex) || !/=|\\(?:ne|sub|sup)/.test(latex) || /\\(?:mid|vert)|\|/.test(latex)) return false
+  let toks: Token[]
+  try {
+    toks = tokenize(latex).filter((t) => !SPACES.has(t))
+  } catch {
+    return false
+  }
+  const sides = splitTop(toks, (t) => t === '=' || t === '\\ne' || t === '\\neq' || (SUBSET_COMMANDS.has(t)))
+  if (sides.length !== 2) return false
+  const whole = (s: Token[]) => braceEnd(s, 0) === s.length && !outsideTokens(s.slice(s[0] === '\\left' ? 2 : 1, s[0] === '\\left' ? -2 : -1)).some((t) => BRACE_CONDITION.has(t))
+  const image = (s: Token[]) => /^[A-Za-z]$/.test(s[0] ?? '') && ['(', '\\left'].includes(s[1] ?? '') && (opensBrace(s, s[1] === '(' ? 2 : 3) || isEmptySet(s[s[1] === '(' ? 2 : 3]))
+  const terms = (s: Token[]) => splitTop(s, (t) => ['\\cup', '\\cap', '\\setminus', '\\triangle'].includes(t))
+  const made = (s: Token[]) => image(s) || terms(s).length > 1
+  return (whole(sides[0]) && made(sides[1])) || (whole(sides[1]) && made(sides[0])) || sides.some((s) => terms(s).length > 1 && terms(s).some(image))
 }
 
 /** 代数の名前を添字に付ける記号（`\\land_K`・`\\le_K`・`\\models_K`） */
@@ -2496,8 +2529,9 @@ class Converter {
       // 範囲がほかの集合（{0, 1, 2}・[0, 1] ∪ [2, 3]・ℤ・A）なら、集合を書いた頭 @exists(k∈⦃0,1,2⦄) にする（文書 26 の SN7）
       const usage = () => new LatexError(`${sym} の後には、${sym}a ∈ [0, 1], 中身 の形で変数と範囲と区切りを書いてください（範囲は [0, 1]・(0, 1] のような区間か、{0, 1, 2}・ℤ・A のような集合、区切りは「,」か「:」）`)
       // 部分集合を動く ∀C ⊂ P（文書 21 の RD14）は確かめられない
-      const comma = this.toks.indexOf(',', this.i)
-      if (this.toks.slice(this.i, comma < 0 ? undefined : comma).some((t) => SUBSET_COMMANDS.has(t))) throw new LatexError('部分集合を動く ∀・∃ は確かめられません')
+      this.subsetHead()
+      const ends = [',', '\\in'].map((t) => this.toks.indexOf(t, this.i)).filter((k) => k >= 0)
+      if (this.toks.slice(this.i, ends.length > 0 ? Math.min(...ends) : undefined).some((t) => SUBSET_COMMANDS.has(t))) throw new LatexError('部分集合を動く ∀・∃ は確かめられません')
       // 範囲を書かない ∀x, P(x)・∃y (…) は実数の全体（文書 33 の TI14）
       const bare = bareHead(this.toks, this.i)
       const compared = bare !== null ? null : comparedRange(this.toks, this.i)
@@ -3624,6 +3658,18 @@ class Converter {
     if (close < 0 || close - this.i > 12) return
     const inner = this.toks.slice(this.i + 1, close).join('').trim()
     if (pattern.test(inner)) this.i = close + 1
+  }
+
+  /** ∀X\subseteq A の頭を、同じ意味の ∀X\in\mathcal P(A) に（A は大文字の名前か、並べた波括弧。文書 32 の BA6） */
+  private subsetHead() {
+    let k = this.i
+    while (/^[A-Za-z]$/.test(this.toks[k] ?? '') && this.toks[this.skipSpaces(k + 1)] === ',') k = this.skipSpaces(this.skipSpaces(k + 1) + 1)
+    const at = this.skipSpaces(k + 1)
+    if (!/^[A-Za-z]$/.test(this.toks[k] ?? '') || this.toks[at] !== '\\subseteq') return
+    const from = this.skipSpaces(at + 1)
+    const to = /^[A-Z]$/.test(this.toks[from] ?? '') ? from + 1 : braceEnd(this.toks, from)
+    if (to === undefined || this.toks[to] === '_') return
+    this.toks = [...this.toks.slice(0, at), '\\in', '\\mathcal', '{', 'P', '}', '(', ...this.toks.slice(from, to), ')', ...this.toks.slice(to)]
   }
 
   /**

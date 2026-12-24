@@ -47,6 +47,12 @@ pub(super) struct Bind {
     pub over: Node,
 }
 
+impl Bind {
+    pub(super) fn var(&self) -> &str {
+        &self.var
+    }
+}
+
 #[derive(Debug)]
 pub(super) enum Cond {
     And(Vec<Cond>),
@@ -132,14 +138,15 @@ pub(super) fn words(text: &str) -> impl Iterator<Item = String> {
 }
 
 /// 集合の位置の文
-fn node(text: &str, scope: &[String], depth: usize) -> Result<Node, String> {
+pub(super) fn node(text: &str, scope: &[String], depth: usize) -> Result<Node, String> {
     if depth > DEEP {
         return Err("集合の定義が、自分自身を使っています".into());
     }
     let t = bare(text);
     let free = mentions(t, scope);
     // 文字も集合の集合も無い、ふつうの集合
-    if !free && !is_family(t) {
+    let calls = t.contains('(') && super::sentence::calls(t);
+    if !free && !is_family(t) && !calls {
         return ordinary(t).map(Node::Const);
     }
     if let Some(s) = super::numerals::all(t) {
@@ -165,7 +172,7 @@ fn node(text: &str, scope: &[String], depth: usize) -> Result<Node, String> {
         crate::views::note_sliders(index, &crate::expand::sliders());
         return fold(Node::Stage(tower, e), free);
     }
-    if let Some((params, args, body)) = super::call(t) {
+    if let Some((params, args, body)) = super::call(t).or_else(|| super::sentence::call(t)) {
         crate::expand::note_used(&name_of(&t[..t.find('(').unwrap_or(0)]).unwrap_or_default());
         let args = args.iter().map(|a| elem(a, scope, depth + 1)).collect::<Result<_, _>>()?;
         let body = super::with_letters(&params, || node(&body, &params, depth + 1))?;
@@ -194,7 +201,11 @@ fn node(text: &str, scope: &[String], depth: usize) -> Result<Node, String> {
             }
             [head, cond] => {
                 // 外に同じ名前の文字があるときも、内側の文字が勝つ（計算は後ろから引く）
-                let n = builder(head, cond, scope, depth + 1)?;
+                let n = match builder(head, cond, scope, depth + 1) {
+                    // 動く集合の決まっていない {y ∣ 0 ≤ y ≤ x} は、ふつうの集合
+                    Err(e) if !is_family(t) => Node::Plain(crate::parser::parse_set(t, &crate::expand::names()).map_err(|_| e)?),
+                    n => n?,
+                };
                 fold(n, free)
             }
             _ => Err(format!("{} の書き方が読めません", quoted(t))),
@@ -261,7 +272,7 @@ fn elem(text: &str, scope: &[String], depth: usize) -> Result<Elem, String> {
         Ok(SetE::Numbers(_)) => true,
         _ => false,
     };
-    if is_family(t) || super::numerals::stage(t).is_some() || t == "∅" || braced(t).is_some() || interval(t) || named() || !outside(t, |c| OPERATIONS.contains(&c)).is_empty() || super::super::families::alone(t).is_some() {
+    if is_family(t) || super::sentence::call(t).is_some() || super::numerals::stage(t).is_some() || t == "∅" || braced(t).is_some() || interval(t) || named() || !outside(t, |c| OPERATIONS.contains(&c)).is_empty() || super::super::families::alone(t).is_some() {
         return Ok(match node(t, scope, depth)? {
             Node::Const(s) => Elem::Const(Item::Set(s)),
             n => Elem::Set(Box::new(n)),
@@ -394,7 +405,7 @@ fn builder(head: &str, cond: &str, scope: &[String], depth: usize) -> Result<Nod
 }
 
 /// 条件
-fn condition(text: &str, scope: &[String], depth: usize) -> Result<Cond, String> {
+pub(super) fn condition(text: &str, scope: &[String], depth: usize) -> Result<Cond, String> {
     let t = bare(text);
     let go = |s: &str| condition(s, scope, depth);
     if let (true, Some((k, next))) = (t.starts_with("@forall") || t.starts_with("@exists"), after_scope(t)) {
@@ -431,6 +442,14 @@ fn condition(text: &str, scope: &[String], depth: usize) -> Result<Cond, String>
     if let Some(rest) = t.strip_prefix('¬') {
         return go(rest).map(|c| Cond::Not(Box::new(c)));
     }
+    // 割り切る p ∣ x（余りが 0。0 では割り切れない）
+    if let [(k, c)] = outside(t, |c| c == '∣').as_slice() {
+        let (d, n) = (&t[..*k], &t[k + c.len_utf8()..]);
+        if !outside(t, |c| super::RELATIONS.contains(&c) || "<>≤≥".contains(c)).is_empty() {
+            return Err(format!("条件「{}」を読めません", quoted(t)));
+        }
+        return compare(&format!("mod ({n},{d})"), '=', "0", scope, depth);
+    }
     // 関係の連鎖 1 ≤ |X| ≤ 2
     let t = &t.replace("<=", "≤").replace(">=", "≥");
     let at = outside(t, |c| super::RELATIONS.contains(&c) || "<>≤≥".contains(c));
@@ -446,7 +465,7 @@ fn condition(text: &str, scope: &[String], depth: usize) -> Result<Cond, String>
         let named = |s: &str| name_of(bare(s)).is_some_and(|n| !scope.contains(&n) && !crate::expand::sliders().contains_key(&n) && crate::expand::is_set_name(&n));
         // = は、集合が見えるか、文字どうしなら要素の比べ
         let items = match c {
-            '=' | '≠' => !number(a) && !number(b) && ([a, b].iter().any(|s| super::sure_set(s) || super::settled(s)) || (word(a) && word(b)) || (word(a) && named(b)) || (named(a) && word(b))),
+            '=' | '≠' => !number(a) && !number(b) && ([a, b].iter().any(|s| super::sure_set(s) || super::settled(s) || super::sentence::call(s).is_some()) || (word(a) && word(b)) || (word(a) && named(b)) || (named(a) && word(b))),
             '<' | '>' | '≤' | '≥' => false,
             _ => true,
         };

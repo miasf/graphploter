@@ -67,7 +67,7 @@ D=(⦃1,2,3,4,6,12⦄)␞K=(D, gcd , lcm ,x↦((12)/(x)),1,12)␞@forall(a∈K) 
 D=(⦃1,2,3,4,6,12⦄)␞K=(D, gcd , lcm ,x↦((12)/(x)),1,12)␞@forall(a∈K) @exists(b∈K) a∧_(K)b=1∧a∨_(K)b=12	D=(⦃1,2,3,4,6,12⦄)␞@forall(a∈D) @exists(b∈D) gcd (a,b)=1∧ lcm (a,b)=12	D=⦃1,2,3,4,6,12⦄␞K=(D, gcd , lcm ,x↦((12)/(x)),1,12)␞@forall(a∈K) @exists(b∈K) a∧_(K)b=1∧a∨_(K)b=12	D=⦃1,2,3,4,6,12⦄␞@forall(a∈D) @exists(b∈D) gcd (a,b)=1∧ lcm (a,b)=12
 D=(⦃1,2,3,5,6,10,15,30⦄)␞K=(D, gcd , lcm ,x↦((30)/(x)),1,30)␞{count} {atoms} (K)	D=(⦃1,2,3,5,6,10,15,30⦄)␞{count} (⦃a∣(a∈D)∧({count} (⦃z∣(z∈D)∧(z∣a)⦄) =2)⦄)	D=⦃1,2,3,5,6,10,15,30⦄␞K=(D, gcd , lcm ,x↦((30)/(x)),1,30)␞{count} {atoms} (K)	D=⦃1,2,3,5,6,10,15,30⦄␞{count} (⦃a∣(a∈D)∧({count} (⦃z∣(z∈D)∧(z∣a)⦄) =2)⦄)
 A=(⦃1,2⦄)␞B=(⦃2,3⦄)␞A△B	A=(⦃1,2⦄)␞B=(⦃2,3⦄)␞(A∖B)∪(B∖A)	A=⦃1,2⦄␞B=⦃2,3⦄␞A△B	A=⦃1,2⦄␞B=⦃2,3⦄␞(A∖B)∪(B∖A)
-A=(⦃1,2⦄)␞B=(⦃2,3⦄)␞A△B=A∪B	A=(⦃1,2⦄)␞B=(⦃2,3⦄)␞(A∖B)∪(B∖A)=⦃1,2,3⦄	A=⦃1,2⦄␞B=⦃2,3⦄␞A△B=A∪B	A=⦃1,2⦄␞B=⦃2,3⦄␞(A∖B)∪(B∖A)=(1,2,3)
+A=(⦃1,2⦄)␞B=(⦃2,3⦄)␞A△B=A∪B	A=(⦃1,2⦄)␞B=(⦃2,3⦄)␞(A∖B)∪(B∖A)=⦃1,2,3⦄	A=⦃1,2⦄␞B=⦃2,3⦄␞A△B=A∪B	A=⦃1,2⦄␞B=⦃2,3⦄␞(A∖B)∪(B∖A)=⦃1,2,3⦄
 K=( {cal_P} (⦃1,2,3⦄),∩,∪,()^(c),∅,⦃1,2,3⦄)␞{count} {ideals} (K)	2^(3)	K=( {cal_P} (⦃1,2,3⦄),∩,∪,()^(c),∅,⦃1,2,3⦄)␞{count} {ideals} (K)	2^(3)
 K=( {cal_P} (⦃1,2,3⦄),∩,∪,()^(c),∅,⦃1,2,3⦄)␞{count} {ultrafilters} (K)	{count} (⦃1,2,3⦄)	K=( {cal_P} (⦃1,2,3⦄),∩,∪,()^(c),∅,⦃1,2,3⦄)␞{count} {ultrafilters} (K)	{count} (⦃1,2,3⦄)
 h(S)=S∩⦃1,2⦄␞@forall(A∈{cal_P} (⦃1,2,3⦄)) @forall(B∈{cal_P} (⦃1,2,3⦄)) h(A∪B)=h(A)∪h(B)	@forall(A∈{cal_P} (⦃1,2,3⦄)) @forall(B∈{cal_P} (⦃1,2,3⦄)) (A∪B)∩⦃1,2⦄=(A∩⦃1,2⦄)∪(B∩⦃1,2⦄)	h(S)=S∩⦃1,2⦄␞@forall(A∈{cal_P} (⦃1,2,3⦄)) @forall(B∈{cal_P} (⦃1,2,3⦄)) h(A∪B)=h(A)∪h(B)	@forall(A∈{cal_P} (⦃1,2,3⦄)) @forall(B∈{cal_P} (⦃1,2,3⦄)) (A∪B)∩⦃1,2⦄=(A∩⦃1,2⦄)∪(B∩⦃1,2⦄)

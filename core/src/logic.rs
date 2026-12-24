@@ -79,7 +79,11 @@ pub fn arity(s: &SetE, sets: SetLookup) -> Result<usize, String> {
             _ => 1,
         },
         SetE::Product(parts) => parts.iter().map(|p| arity(p, sets)).sum::<Result<usize, _>>()?,
-        SetE::Union(a, _) | SetE::Inter(a, _) | SetE::Diff(a, _) | SetE::SymDiff(a, _) => arity(a, sets)?,
+        // ∅ ∪ {3} の成分の数は、もう片方の集合から
+        SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => match arity(a, sets)? {
+            0 => arity(b, sets)?,
+            n => n,
+        },
         SetE::Complement(a) | SetE::Boundary(a) | SetE::Closure(a) | SetE::Interior(a) | SetE::Exterior(a) => arity(a, sets)?,
         SetE::Empty => 0,
         // 逆関係・合成・像・逆像（文書 13 の RL4）
