@@ -86,7 +86,7 @@ fn stopped(s: Stop) -> String {
 /// 有理数だけなら、その行列の固有値の分解
 pub(crate) fn exact_eigen(items: &[Expr], n: usize, params: &Params) -> Option<Result<crate::exact::eigen::Eigen, String>> {
     let a = items.iter().map(|e| crate::linalg::rational_value(e, params).map(|q| crate::exact::term::Term::Num(q.0))).collect::<Option<Vec<_>>>()?;
-    Some(crate::exact::eigen::eigen(&crate::exact::matrix::EMat { rows: n, cols: n, a }, crate::expand::linalg::MAX_NUMBERS, &Budget::new(WORK)).map_err(stopped))
+    Some(crate::exact::eigen::eigen(&crate::exact::matrix::EMat { rows: n, cols: n, a }, crate::exact::eigen::MAX_EIG, &Budget::new(WORK)).map_err(stopped))
 }
 
 fn pieces(m: &Mat, f: &matfun::MatFn, params: &Params) -> Result<Option<Pieces>, String> {

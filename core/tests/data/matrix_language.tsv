@@ -1,0 +1,99 @@
+# 文書 37（docs/plan-linear-algebra.md）の LN1: 行列の式の書き方の、答えの表。1 行 = 番号 <TAB> 分野 <TAB> 行（LaTeX。;; でつなぐ。最後が調べる文）<TAB> 正しい答え（真・偽）<TAB> 理由
+# 答えは手計算。大きさ・成分・名前を変え、真の例とほぼ同じ数の偽の例を入れてある
+1	単位行列	M=\begin{pmatrix}0&1\\1&0\end{pmatrix};;M^2=I_2	真	入れ替えを 2 回
+2	単位行列	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A^2=I_2	偽	(1,1) は 7
+3	単位行列	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;v=\begin{pmatrix}1\\1\end{pmatrix};;(A-3I_2)v=0	真	Av = (3, 3)
+4	単位行列	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;v=\begin{pmatrix}1\\-1\end{pmatrix};;(A-3I_2)v=0	偽	Av = v
+5	零行列	N=\begin{pmatrix}0&1&2\\0&0&3\\0&0&0\end{pmatrix};;N^3=O	真	べき零
+6	零行列	N=\begin{pmatrix}0&1&2\\0&0&3\\0&0&0\end{pmatrix};;N^2=O	偽	(1,3) は 3
+7	零行列	N=\begin{pmatrix}0&1&2\\0&0&3\\0&0&0\end{pmatrix};;N^3=O_{3\times3}	真	大きさを書いた零行列
+8	零行列	N=\begin{pmatrix}0&1&2\\0&0&3\\0&0&0\end{pmatrix};;N^2=O_{3\times3}	偽	(1,3) は 3
+9	零行列	C=\begin{pmatrix}1&2&3\\4&5&6\end{pmatrix};;CO_{3\times2}=O_{2\times2}	真	長方形
+10	零行列	C=\begin{pmatrix}1&2&3\\4&5&6\end{pmatrix};;C+O_{2\times3}=O_{2\times3}	偽	C は 0 でない
+11	単位行列	D=\begin{pmatrix}5&0\\0&5\end{pmatrix};;5I_2=D	真
+12	単位行列	D=\begin{pmatrix}5&0\\1&5\end{pmatrix};;5I_2=D	偽	(2,1) は 1
+13	単位行列	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\frac{5I_2-A}{2}=\begin{pmatrix}2&-1\\-\frac32&\frac12\end{pmatrix}	真
+14	単位行列	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\frac{5I-A}{2}=\begin{pmatrix}2&1\\-\frac32&\frac12\end{pmatrix}	偽	(1,2) は −1
+15	1 のベクトル	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A\mathbf 1=\begin{pmatrix}3\\7\end{pmatrix}	真	行の和
+16	1 のベクトル	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A\mathbf 1=\begin{pmatrix}4\\6\end{pmatrix}	偽	列の和
+17	1 のベクトル	P=\begin{pmatrix}\frac12&\frac12&0\\\frac14&\frac12&\frac14\\0&\frac13&\frac23\end{pmatrix};;P\mathbf 1=\mathbf 1	真	確率行列
+18	1 のベクトル	P=\begin{pmatrix}\frac12&\frac12&0\\\frac14&\frac12&\frac14\\0&\frac13&\frac13\end{pmatrix};;P\mathbf 1=\mathbf 1	偽	3 行目の和は 2/3
+19	1 のベクトル	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\mathbf 1^{\mathsf T}A\mathbf 1=10	真	成分の和
+20	1 のベクトル	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\mathbf 1^{\mathsf T}A\mathbf 1=5	偽	トレースは 5
+21	行列単位	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;AE_{12}=\begin{pmatrix}0&1\\0&3\end{pmatrix}	真	1 列目が 2 列目へ
+22	行列単位	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;AE_{12}=\begin{pmatrix}3&4\\0&0\end{pmatrix}	偽	それは E_12 A
+23	行列単位	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;E_{12}A=\begin{pmatrix}3&4\\0&0\end{pmatrix}	真
+24	行列単位	E_{12}E_{21}=E_{11}	真	大きさによらない
+25	行列単位	E_{12}E_{21}=E_{22}	偽
+26	行列単位	E_{13}E_{32}=E_{12}	真
+27	行列単位	E_{13}E_{23}=E_{13}	偽	3 と 2 が違うので 0
+28	行列単位	S=\begin{pmatrix}1&0&2\\0&1&0\\0&0&1\end{pmatrix};;I+2E_{13}=S	真
+29	行列単位	S=\begin{pmatrix}1&0&2\\0&1&0\\0&0&1\end{pmatrix};;I+2E_{31}=S	偽
+30	式の成分	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;(A^3)_{12}=54	真	A^3 = (37,54;81,118)
+31	式の成分	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;(A^3)_{21}=54	偽	81
+32	式の成分	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;B=\begin{pmatrix}0&1\\1&1\end{pmatrix};;(AB)_{1,2}=3	真	AB = (2,3;4,7)
+33	式の成分	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;B=\begin{pmatrix}0&1\\1&1\end{pmatrix};;(BA)_{1,2}=3	偽	4
+34	式の成分	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;(A^{\mathsf T})_{12}=3	真
+35	式の成分	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;(A^{\mathsf T})_{12}=2	偽
+36	式の成分	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;(A)_{:,2}=\begin{pmatrix}2\\4\end{pmatrix}	真	2 列目
+37	式の成分	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;(A)_{:,2}=\begin{pmatrix}3\\4\end{pmatrix}	偽	2 行目
+38	式の成分	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A_{2,:}=\begin{pmatrix}3&4\end{pmatrix}	真	2 行目
+39	式の成分	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A_{2,:}=\begin{pmatrix}2&4\end{pmatrix}	偽
+40	式の成分	C=\begin{pmatrix}1&2&3\\4&5&6\end{pmatrix};;C_{\{1,2\},\{1,3\}}=\begin{pmatrix}1&3\\4&6\end{pmatrix}	真	1・3 列
+41	式の成分	C=\begin{pmatrix}1&2&3\\4&5&6\end{pmatrix};;C_{\{1,2\},\{2,3\}}=\begin{pmatrix}1&3\\4&6\end{pmatrix}	偽
+42	式の成分	K=\begin{pmatrix}1&2&3\\4&5&6\\7&8&10\end{pmatrix};;\det(K_{\{1,3\},\{1,2\}})=-6	真	8 − 14
+43	式の成分	K=\begin{pmatrix}1&2&3\\4&5&6\\7&8&10\end{pmatrix};;\det(K_{\{1,2\},\{1,3\}})=-3	偽	6 − 12 = −6
+44	下降階乗	n=5;;(n)_2=20	真	行列でないときは今までどおり
+45	下降階乗	n=5;;(n)_2=10	偽
+46	和	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\sum_{k=0}^{2}A^k=\begin{pmatrix}9&12\\18&27\end{pmatrix}	真	I + A + A^2
+47	和	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\sum_{k=1}^{2}A^k=\begin{pmatrix}9&12\\18&27\end{pmatrix}	偽	I が無い
+48	和	N=\begin{pmatrix}0&1&2\\0&0&3\\0&0&0\end{pmatrix};;(I_3-N)\sum_{k=0}^{2}N^k=I_3	真	べき零の逆
+49	和	N=\begin{pmatrix}0&1&2\\0&0&3\\0&0&0\end{pmatrix};;(I_3-N)\sum_{k=0}^{1}N^k=I_3	偽	N^2 が残る
+50	積	M_1=\begin{pmatrix}1&1\\0&1\end{pmatrix};;M_2=\begin{pmatrix}1&0\\1&1\end{pmatrix};;M_3=\begin{pmatrix}1&0\\0&2\end{pmatrix};;\prod_{j=1}^{3}M_j=\begin{pmatrix}2&2\\1&2\end{pmatrix}	真	左から掛ける
+51	積	M_1=\begin{pmatrix}1&1\\0&1\end{pmatrix};;M_2=\begin{pmatrix}1&0\\1&1\end{pmatrix};;M_3=\begin{pmatrix}1&0\\0&2\end{pmatrix};;\prod_{j=1}^{3}M_j=M_3M_2M_1	偽	順番が逆
+52	積	M_1=\begin{pmatrix}1&1\\0&1\end{pmatrix};;M_2=\begin{pmatrix}1&0\\1&1\end{pmatrix};;\sum_{j=1}^{2}M_j=\begin{pmatrix}2&1\\1&2\end{pmatrix}	真
+53	積	M_1=\begin{pmatrix}1&1\\0&1\end{pmatrix};;M_2=\begin{pmatrix}1&0\\1&1\end{pmatrix};;\sum_{j=1}^{2}M_j=\begin{pmatrix}2&1\\1&1\end{pmatrix}	偽
+54	べき	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A^{-2}A^2=I_2	真
+55	べき	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A^{-2}A=I_2	偽
+56	べき	U=\begin{pmatrix}1&1\\0&1\end{pmatrix};;U^{1000}=\begin{pmatrix}1&1000\\0&1\end{pmatrix}	真
+57	べき	U=\begin{pmatrix}1&1\\0&1\end{pmatrix};;U^{1000}=\begin{pmatrix}1&1001\\0&1\end{pmatrix}	偽
+58	べき	F=\begin{pmatrix}0&1\\1&1\end{pmatrix};;(F^{100})_{12}=354224848179261915075	真	フィボナッチ数 F_100
+59	べき	F=\begin{pmatrix}0&1\\1&1\end{pmatrix};;(F^{100})_{12}=354224848179261915076	偽	1 だけ違う
+60	成分ごと	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;B=\begin{pmatrix}0&1\\1&1\end{pmatrix};;A\circ B=\begin{pmatrix}0&2\\3&4\end{pmatrix}	真	アダマール積
+61	成分ごと	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;B=\begin{pmatrix}0&1\\1&1\end{pmatrix};;A\circ B=AB	偽
+62	成分ごと	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A^{\circ2}=\begin{pmatrix}1&4\\9&16\end{pmatrix}	真
+63	成分ごと	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A^{\circ2}=A^2	偽
+64	並べ替え	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\operatorname{vec}(A)=\begin{pmatrix}1\\3\\2\\4\end{pmatrix}	真	列を縦に積む
+65	並べ替え	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\operatorname{vec}(A)=\begin{pmatrix}1\\2\\3\\4\end{pmatrix}	偽	行を並べたもの
+66	並べ替え	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;B=\begin{pmatrix}0&1\\1&1\end{pmatrix};;X=\begin{pmatrix}2&0\\1&3\end{pmatrix};;\operatorname{vec}(AXB)=(B^{\mathsf T}\otimes A)\operatorname{vec}(X)	真
+67	並べ替え	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;B=\begin{pmatrix}0&1\\1&1\end{pmatrix};;X=\begin{pmatrix}2&0\\1&3\end{pmatrix};;\operatorname{vec}(AXB)=(A\otimes B^{\mathsf T})\operatorname{vec}(X)	偽	順番が逆
+68	直和	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;B=\begin{pmatrix}0&1\\1&1\end{pmatrix};;\det(A\oplus B)=2	真	(−2)(−1)
+69	直和	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;B=\begin{pmatrix}0&1\\1&1\end{pmatrix};;\det(A\oplus B)=-3	偽	和ではない
+70	逆の転置	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A^{-\mathsf T}=(A^{\mathsf T})^{-1}	真
+71	逆の転置	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A^{-\mathsf T}=A^{-1}	偽	対称でない
+72	交換子	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;B=\begin{pmatrix}0&1\\1&1\end{pmatrix};;[A,B]=AB-BA	真
+73	交換子	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;B=\begin{pmatrix}0&1\\1&1\end{pmatrix};;[A,B]=O	偽	AB ≠ BA
+74	交換子	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;[A,A^2]=O	真
+75	交換子	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;[A,A^{\mathsf T}]=O	偽	正規でない
+76	1×1	G=\begin{pmatrix}2&1\\1&3\end{pmatrix};;p=\begin{pmatrix}1\\2\end{pmatrix};;q=\begin{pmatrix}3\\1\end{pmatrix};;p^{\mathsf T}Gq=19	真	Gq = (7, 6)
+77	1×1	G=\begin{pmatrix}2&1\\1&3\end{pmatrix};;p=\begin{pmatrix}1\\2\end{pmatrix};;q=\begin{pmatrix}3\\1\end{pmatrix};;p^{\mathsf T}Gq=5	偽	p·q は 5
+78	1×1	u=\begin{pmatrix}1\\i\end{pmatrix};;u^*u=2	真	|1|^2 + |i|^2
+79	1×1	u=\begin{pmatrix}1\\i\end{pmatrix};;u^{\mathsf T}u=2	偽	1 + i^2 = 0
+80	つなぐ	M=\begin{pmatrix}0&1\\1&0\end{pmatrix};;M^2=I_2\land M\ne I_2	真
+81	つなぐ	M=\begin{pmatrix}0&1\\1&0\end{pmatrix};;M^2=I_2\land M=I_2	偽
+82	つなぐ	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A^2=O\Rightarrow A=O	真	仮定が偽
+83	つなぐ	N=\begin{pmatrix}0&1\\0&0\end{pmatrix};;N^2=O\Rightarrow N=O	偽
+84	つなぐ	G=\begin{pmatrix}2&1\\1&3\end{pmatrix};;G\succeq O\land\det G=5	真
+85	つなぐ	G=\begin{pmatrix}2&3\\3&1\end{pmatrix};;G\succeq O\lor\det G>0	偽	行列式は −7
+86	関数	N=\begin{pmatrix}0&1&2\\0&0&3\\0&0&0\end{pmatrix};;R(t)=e^{tN};;R(1)R(2)=R(3)	真	指数法則
+87	関数	N=\begin{pmatrix}0&1&2\\0&0&3\\0&0&0\end{pmatrix};;R(t)=e^{tN};;R(1)R(2)=R(2)	偽
+88	関数	R(t)=\begin{pmatrix}\cos t&-\sin t\\\sin t&\cos t\end{pmatrix};;\forall s,t\in\mathbb R\left(R(s)R(t)=R(s+t)\right)	真	回転の合成
+89	関数	R(t)=\begin{pmatrix}\cos t&-\sin t\\\sin t&\cos t\end{pmatrix};;\forall s,t\in\mathbb R\left(R(s)R(t)=R(s-t)\right)	偽
+90	関数	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;q(X)=X^2-5X-2I;;q(A)=O	真	ケーリー・ハミルトン
+91	関数	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;q(X)=X^2-5X+2I;;q(A)=O	偽	符号
+92	関数	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;B=\begin{pmatrix}0&1\\1&1\end{pmatrix};;S(X)=X+X^{\mathsf T};;S(A+B)=S(A)+S(B)	真	線型
+93	関数	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;B=\begin{pmatrix}0&1\\1&1\end{pmatrix};;S(X)=XX^{\mathsf T};;S(A+B)=S(A)+S(B)	偽
+94	数列	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;M_0=I_2;;M_{k+1}=AM_k;;M_3=A^3	真
+95	数列	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;M_0=I_2;;M_{k+1}=AM_k;;M_3=A^2	偽
+96	方程式	A=\begin{pmatrix}1&0\\0&2\end{pmatrix};;B=\begin{pmatrix}-1&0\\0&-2\end{pmatrix};;X=\begin{pmatrix}3&0\\0&5\end{pmatrix};;AX+XB=O	真	シルベスター
+97	方程式	A=\begin{pmatrix}1&0\\0&2\end{pmatrix};;B=\begin{pmatrix}-1&0\\0&-2\end{pmatrix};;X=\begin{pmatrix}3&1\\0&5\end{pmatrix};;AX+XB=O	偽	(1,2) は 1 − 2 = −1

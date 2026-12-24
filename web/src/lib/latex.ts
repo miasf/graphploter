@@ -7,6 +7,7 @@
 //
 // 文字が続けて書かれた部分（例: "floor"）はそのまま残し、エンジン側の「関数名の最長一致」で読ませる。
 
+import { matrixIndex, onesVectors } from './matrixText.ts'
 import { engineNameOf, isAccentCommand, isNameCommand } from './names.ts'
 import { ENGINE_NAMES } from './autoNames.ts'
 import { normalizeExternalLatex } from './latexPaste.ts'
@@ -277,7 +278,7 @@ const LIMIT_SCRIPTS = new Set(['_', '^', '\\limits', '\\nolimits', '\\displaylim
 
 function tokenize(src: string): Token[] {
   const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(outwardBrackets(rawTokenize(plainLatex(src))))))))))))
-  return rangeScripts(fillUnitIntegrands(normalizeLeadingDifferentials(fractionDifferentials(limitEvalNotations(indicatorValues(symbolNotations(outerIntegrals(toks))))))))
+  return rangeScripts(fillUnitIntegrands(normalizeLeadingDifferentials(fractionDifferentials(limitEvalNotations(indicatorValues(onesVectors(symbolNotations(outerIntegrals(toks)))))))))
 }
 
 /** 括弧の無い関数の引数がそこで終わる、座標・角・媒介変数の文字（計算エンジンの parser.rs の is_coordinate_letter と同じ） */
@@ -1765,6 +1766,8 @@ class Converter {
     if (exp === '*' || exp === '∗' || exp.trim() === '⊛') return '^(∗)'
     if (exp === '∁') return 'ᶜ'
     if (exp === '⊤' || exp === '⊺' || exp.trim() === '{sf_T}') return '^(T)'
+    // 逆の転置 A^{-\mathsf T}（文書 37 の LN1）
+    if (/^\s*-\s*(?:⊤|⊺|\{sf_T\})\s*$/.test(exp)) return '^(-T)'
     const primes = exp.replace(/\s+/g, '')
     return /^'+$/.test(primes) ? primes : `^(${exp})`
   }
@@ -2010,6 +2013,14 @@ class Converter {
     return true
   }
 
+  /** 行列の後ろの添字（`_` の次の位置から）の、行と列の書き方（[`matrixIndex`]）。使わなければ、位置を戻して null */
+  private matrixPlace(plain: boolean): string | null {
+    const save = this.i
+    const place = matrixIndex(splitTop(this.rawTokens(), (t) => t === ','), (p) => new Converter(p).run(), plain)
+    if (!place) this.i = save
+    return place
+  }
+
   /**
    * 下降階乗 (n)_r・\left(x\right)_{3} → @falling(n,r)（文書 21 の RD4・D15）。計算エンジンが pochhammer(n − r + 1, r) にして読み方の行を出す。
    * 括弧の中が 1 つの式（深さ 0 のカンマ・関係の記号が無い）で、閉じ括弧の後ろに添字だけが付き、添字が式（数・名前・n+1 など）のときだけ。
@@ -2028,6 +2039,15 @@ class Converter {
     }
     const rel = (t: Token) => [',', '=', '<', '>', '\\in', '\\le', '\\leq', '\\ge', '\\geq', '\\ne', '\\neq', '\\mid', '|', ':'].includes(t)
     if (splitTop(inner, rel).length !== 1) return false
+    // 行列の式の成分・部分 (AB)_{1,2}・(A)_{:,2}（文書 37 の LN1）
+    const before = this.i
+    this.i = closeAt + 2
+    const place = this.matrixPlace(true)
+    if (place) {
+      this.out += ` @submat(${new Converter(inner).run().trim()},${place}) `
+      return true
+    }
+    this.i = before
     const { sub, sup, k: next } = limitsAt(this.toks, closeAt)
     if (!sub || sup || !sub.length || splitTop(sub, rel).length !== 1) return false
     const [n, r] = [inner, sub].map((p) => new Converter(p).run().trim())
@@ -2531,6 +2551,13 @@ class Converter {
           return
         }
         this.i = save
+      }
+      // 行列の部分 A_{2,:}・A_{\{1,3\},\{1,2\}}（文書 37 の LN1）
+      const part = /(?:^|[^A-Za-z{\\])([A-Z])$/.exec(this.out)
+      const place = part && this.matrixPlace(false)
+      if (place) {
+        this.out = `${this.out.slice(0, -1)} @submat(${part[1]},${place}) `
+        return
       }
       // 添字の付いた名前 \omega_0・\varphi_1・k_B・\omega_\varepsilon（文書 21 の RD3）
       if (this.subscriptName()) return

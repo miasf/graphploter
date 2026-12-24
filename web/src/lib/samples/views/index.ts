@@ -77,6 +77,7 @@ import { SAMPLES as CANONICAL } from './canonical.ts'
 import { SAMPLES as VECTOR_CALCULUS } from './vectorCalculus.ts'
 import { SAMPLES as CHANCE } from './chance.ts'
 import { SAMPLES as CONDITION_MAPS } from './conditionMaps.ts'
+import { SAMPLES as MATRIX_LANGUAGE } from './matrixLanguage.ts'
 
 /** 欄の題名（SAMPLE_GROUPS の title）→ 足すサンプル */
 export type ViewSamples = Record<string, Sample[]>
@@ -97,7 +98,9 @@ const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, ST
   // 条件つきの平均・確率微分方程式（文書 36 の RG1）
   CHANCE,
   // 条件で決める写像（文書 36 の RG5）
-  CONDITION_MAPS]
+  CONDITION_MAPS,
+  // 行列の式の書き方（文書 37 の LN1）
+  MATRIX_LANGUAGE]
 
 /** 今の欄の終わりに、機能のサンプルを足した欄の並び */
 export function withViewSamples(groups: SampleGroup[]): SampleGroup[] {

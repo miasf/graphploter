@@ -58,6 +58,7 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'inertia', feature: 'decompose', args: ['A'], ja: '二次形式 xᵀAx の分類: 正・負・0 の向きの数（対称行列。平方の和に直した式も出る）' },
   { name: 'roundsolve', feature: 'decompose', args: ['A', 'b', 'd'], ja: 'Ax = b を、1 回計算するたびに d 桁に丸めて解いた答え（割る数を選ばない）' },
   { name: 'pivotsolve', feature: 'decompose', args: ['A', 'b', 'd'], ja: 'Ax = b を d 桁に丸めて解いた答え（割る数に、列でいちばん大きい成分を選ぶ）' },
+  { name: 'vec', feature: 'subspaces', args: ['A'], ja: '行列 A の列を、左から順に縦に積んだベクトル' },
   { name: 'stationary', feature: 'chain', args: ['P'], ja: '確率の行列 P（行の和が 1）の定常分布 π（πP = π となる割合。1 つに決まるとき）' },
   { name: 'absorb', feature: 'chain', args: ['P'], ja: '吸い込まれる確率（行が初めの状態、列が、入ると出られないかたまり）' },
   { name: 'absorbtime', feature: 'chain', args: ['P'], ja: '状態ごとの、吸い込まれるまでの平均の歩数' },
@@ -250,7 +251,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   { group: '信号', feature: 'signal', label: 'f∗g', insert: '\\left(f\\ast g\\right)\\left(x\\right)', ja: '畳み込み（関数の名前どうしの ∗）' },
   command('信号', 'spectrum'),
   command('表', 'table'), command('表', 'cells'),
-  command('行列', 'pinv'), command('行列', 'cond'), command('行列', 'adj'), command('行列', 'diag'),
+  command('行列', 'pinv'), command('行列', 'cond'), command('行列', 'adj'), command('行列', 'diag'), command('行列', 'vec'),
   {
     ...command('行列', 'rref'), ja: '簡約した階段形（掃き出しの終わりの形。⚙ の「掃き出し」で 1 手ずつ。長押しで、階段形・左逆・右逆）',
     variants: [

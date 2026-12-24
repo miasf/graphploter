@@ -4,14 +4,15 @@
 //! 並べ方（[`assemble`]）は、展開の段の式と厳密値の道の項の両方が使う。
 
 use super::subspaces;
-use crate::expand::linalg::{check_size, Mat};
+use crate::expand::linalg::Mat;
 use crate::expand::{Expander, Val};
 use crate::functions::Func;
 use crate::parser::{Constant, Expr};
 
 /// 決めていなければ行列の書き方として読む名前（単位行列・零行列）か
 pub(crate) fn free(name: &str) -> bool {
-    !crate::expand::is_defined(name) && !crate::expand::is_slider(name) && !numbered(name)
+    // 数列 E_n の項 E_5・E_12 は、その数列のもの
+    !crate::expand::is_defined(name) && !crate::expand::is_slider(name) && !numbered(name) && crate::expand::current_defs().seq(name).is_none()
 }
 
 /// 式の一覧に、番号で決める行 `E_(n)=…`・`E_(n+1)=…` があるか
@@ -28,34 +29,42 @@ pub(crate) fn unit(name: &str, rows: usize, cols: usize) -> Expr {
 /// 決めていない名前 `I2`・`E3`・`O2`（字句では添字が名前に付く）の行列
 pub(crate) fn sized(name: &str) -> Option<Expr> {
     let (head, n) = (name.get(..1)?, name.get(1..)?);
-    let n = n.parse::<usize>().ok().filter(|n| (2..=crate::expand::linalg::MAX_SIZE).contains(n))?;
+    let n = n.parse::<usize>().ok().filter(|n| (2..=9).contains(n))?;
     (matches!(head, "I" | "E" | "O") && name.len() == 2 && free(name) && !given(name)).then(|| unit(head, n, n))
 }
 
 /// 式の一覧に、この名前を決めようとした行 `I_2=…` があるか（定義の表に入らない行でも、黙って単位行列にしない）
-fn given(name: &str) -> bool {
+pub(crate) fn given(name: &str) -> bool {
     numbered(&name[..1]) || crate::expand::current_defs().views.lines().iter().any(|l| {
         l.split_once('=').is_some_and(|(left, _)| left.chars().filter(|c| c.is_alphanumeric()).eq(name.chars()))
     })
 }
 
+fn size(name: &str, n: Result<i64, String>) -> Result<usize, String> {
+    let n = n?;
+    usize::try_from(n).ok().filter(|n| *n >= 1).ok_or_else(|| format!("{name} の大きさは、1 以上の整数にしてください（{n} です）"))
+}
+
 /// 添字を式で書いた $I_n$・$O_{m,n}$ の行列。`whole` は番号の値
-pub(crate) fn indexed(name: &str, index: &Expr, mut whole: impl FnMut(&Expr) -> Result<i64, String>) -> Option<Result<Expr, String>> {
+pub(crate) fn indexed(name: &str, index: &Expr, whole: &mut dyn FnMut(&Expr) -> Result<i64, String>) -> Option<Result<Expr, String>> {
     if !matches!(name, "I" | "E" | "O") || !free(name) {
         return None;
     }
-    let mut size = |e: &Expr| -> Result<usize, String> {
-        let n = whole(e)?;
-        usize::try_from(n).ok().filter(|n| *n >= 1).ok_or_else(|| format!("{name} の大きさは、1 以上の整数にしてください（{n} です）"))
-    };
     let made = match index {
+        // 行列単位 E_{i,j}・E_{ij}（文書 37 の LN1）
+        Expr::Bin(crate::parser::BinOp::Mul, i, j) if name == "E" && matches!((&**i, &**j), (Expr::Var(_), Expr::Var(_))) => {
+            return Some(whole(i).and_then(|i| crate::expand::units::unit_name(i, whole(j)?)));
+        }
+        Expr::Tuple(v) if name == "E" && v.len() == 2 => return Some(whole(&v[0]).and_then(|i| crate::expand::units::unit_name(i, whole(&v[1])?))),
+        // 大きさを 3×2 と書いた零行列
+        Expr::Op { op, args } if op == "cross" && args.len() == 2 && name == "O" => return indexed(name, &Expr::Tuple(args.clone()), whole),
         Expr::Tuple(v) => match v.as_slice() {
-            [r, c] if name == "O" => size(r).and_then(|r| Ok((r, size(c)?))),
+            [r, c] if name == "O" => size(name, whole(r)).and_then(|r| Ok((r, size(name, whole(c))?))),
             _ => return None,
         },
-        n => size(n).map(|n| (n, n)),
+        n => size(name, whole(n)).map(|n| (n, n)),
     };
-    Some(made.and_then(|(r, c)| check_size(r, c).map(|()| unit(name, r, c))))
+    Some(made.and_then(|(r, c)| crate::expand::linalg::check_numbers(r, c).map(|()| unit(name, r, c))))
 }
 
 // ---------------------------------------------------------------------------
@@ -160,13 +169,11 @@ fn cell(e: Expr) -> Cell<Expr> {
 /// 展開した成分に行列・ベクトルがあれば、並べた行列。無ければ、成分をそのまま返す
 pub(crate) fn blocks(rows: usize, cols: usize, items: Vec<Expr>) -> Result<Mat, String> {
     if !items.iter().any(|e| Mat::of(e).is_some()) {
-        crate::expand::linalg::check_items(rows, cols, &items)?;
-        return Ok(Mat { rows, cols, items });
+        return Mat { rows, cols, items }.checked();
     }
     let cells: Vec<Cell<Expr>> = items.into_iter().map(cell).collect();
     let (rows, cols, items) = assemble(rows, cols, &cells, &Expr::Num(0.0))?;
-    crate::expand::linalg::check_items(rows, cols, &items)?;
-    Ok(Mat { rows, cols, items })
+    Mat { rows, cols, items }.checked()
 }
 
 // ---------------------------------------------------------------------------
@@ -195,9 +202,11 @@ pub(crate) fn diag(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
         cells[k * n + k] = on(e);
     }
     let (rows, cols, items) = assemble(n, n, &cells, &Expr::Num(0.0))?;
-    check_size(rows, cols)?;
-    Ok(Val::S(Mat { rows, cols, items }.into_expr()))
+    Ok(Val::S(Mat { rows, cols, items }.checked()?.into_expr()))
 }
+
+/// 成分に文字の残る $e^A$ の誤り。関数 $R(t)=e^{tA}$ なら、t に数を入れてから計算する
+pub(crate) const EXP_NEEDS_NUMBERS: &str = "e^A は、成分が数（かスライダー）の行列で計算できます";
 
 /// $e^A$。対角・べき零なら式のまま、そうでなければ数の行列を小数で（$A/2^s$ のべき級数を $s$ 回 2 乗する）
 pub(crate) fn exponential(m: &Mat, params: &crate::eval::Params) -> Result<Mat, String> {
@@ -205,6 +214,7 @@ pub(crate) fn exponential(m: &Mat, params: &crate::eval::Params) -> Result<Mat, 
     if n != m.cols {
         return Err(format!("e の肩には、正方行列を書いてください（{}です）", m.describe()));
     }
+    let m = &Mat { rows: n, cols: n, items: m.items.iter().map(crate::expand::units::folded).collect() };
     let zero = |e: &Expr| matches!(e, Expr::Num(v) if *v == 0.0);
     let off = |f: &dyn Fn(usize, usize) -> bool| (0..n * n).all(|k| !f(k / n, k % n) || zero(&m.items[k]));
     if off(&|i, j| i != j) {
@@ -227,7 +237,7 @@ pub(crate) fn exponential(m: &Mat, params: &crate::eval::Params) -> Result<Mat, 
         return Ok(sum);
     }
     let Some(a) = crate::expand::numbers(&m.items, params) else {
-        return Err("e^A は、成分が数（かスライダー）の行列で計算できます".into());
+        return Err(EXP_NEEDS_NUMBERS.into());
     };
     crate::expand::mark_numeric();
     let times = |p: &[f64], q: &[f64]| -> Vec<f64> { (0..n * n).map(|k| (0..n).map(|l| p[k / n * n + l] * q[l * n + k % n]).sum()).collect() };

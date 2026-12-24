@@ -444,14 +444,14 @@ fn kronecker(a: &Expr, b: &Expr) -> Result<Expr, String> {
         (None, Some(m)) => return Ok(scaled(&m, a)),
     };
     let (rows, cols) = (ma.rows * mb.rows, ma.cols * mb.cols);
-    linalg::check_size(rows, cols)?;
+    linalg::check_numbers(rows, cols)?;
     let mut items = Vec::with_capacity(rows * cols);
     for i in 0..rows {
         for j in 0..cols {
             items.push(mul(ma.at(i / mb.rows, j / mb.cols).clone(), mb.at(i % mb.rows, j % mb.cols).clone()));
         }
     }
-    Ok(Mat { rows, cols, items }.into_expr())
+    Ok(Mat { rows, cols, items }.checked()?.into_expr())
 }
 
 fn scaled(m: &Mat, s: &Expr) -> Expr {
@@ -464,7 +464,7 @@ fn direct_sum(a: &Expr, b: &Expr) -> Result<Expr, String> {
     let (ma, mb) = (one(a), one(b));
     // 列ベクトル（組）は n × 1 のブロック
     let (rows, cols) = (ma.rows + mb.rows, ma.cols + mb.cols);
-    linalg::check_size(rows, cols)?;
+    linalg::check_numbers(rows, cols)?;
     let mut items = vec![Expr::Num(0.0); rows * cols];
     for i in 0..ma.rows {
         for j in 0..ma.cols {
@@ -476,7 +476,7 @@ fn direct_sum(a: &Expr, b: &Expr) -> Result<Expr, String> {
             items[(ma.rows + i) * cols + ma.cols + j] = mb.at(i, j).clone();
         }
     }
-    let m = Mat { rows, cols, items };
+    let m = Mat { rows, cols, items }.checked()?;
     // n × 1 になっても行列のまま（組に戻すと、直和がベクトルに見える）
     Ok(Expr::Matrix { rows: m.rows, cols: m.cols, items: m.items })
 }

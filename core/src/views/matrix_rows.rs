@@ -86,7 +86,7 @@ struct Numbers {
 }
 
 fn numbers(e: &Expr, params: &Params) -> Result<Option<Numbers>, String> {
-    let (rows, cols, items) = match crate::expand::expand(e, params)? {
+    let (rows, cols, items) = match crate::expand::units::settled(crate::expand::expand(e, params)?)? {
         Expr::Matrix { rows, cols, items } => (rows, cols, items),
         Expr::Tuple(items) => (items.len(), 1, items),
         _ => return Ok(None),
@@ -113,13 +113,14 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
     }
     let names = crate::expand::names();
     let (l, r) = (crate::parser::parse_with(left, &names).ok()?, crate::parser::parse_with(right, &names).ok()?);
-    // `A = …`・`F(x, y) = …` は定義の行、`(x', y') = …` は微分方程式
+    // `A = …`・`F(x, y) = …` は定義の行、`(x', y') = …` は微分方程式。決めた漸化式の項 `M_3 = …`・決めた関数の値 `q(A) = O` は等式（文書 37 の LN1）
     let head = match &l {
-        Expr::Var(_) => true,
+        Expr::Var(n) => !term_of_sequence(n),
         // p(A) = O・χ_A(A) = O は、多項式に行列を入れた等式（文書 37 の LN4）
         Expr::Apply { name, primes: 0, args } => {
             let given = crate::expand::is_defined(name) || super::matrix_functions::named(name).is_some();
-            !crate::expand::is_factor_name(name) && args.iter().all(|a| matches!(a, Expr::Var(_))) && !(given && args.iter().all(|a| matches!(a, Expr::Var(a) if crate::expand::is_matrix_name(a))))
+            let matrices = given && args.iter().all(|a| matches!(a, Expr::Var(a) if crate::expand::is_matrix_name(a)));
+            !crate::expand::is_factor_name(name) && args.iter().all(|a| matches!(a, Expr::Var(_))) && !matrices && !given_values(name, args)
         }
         _ => false,
     };
@@ -130,7 +131,14 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
     let vector = |e: &Expr| crate::expand::isolated(|| numbers(e, params)).ok().flatten();
     // どちらかが数の行列（順序は行列だけ。等式は、両辺のどちらかが書いた組でないベクトルでもよい）
     let (vl, vr) = (vector(&l), vector(&r));
-    let known = vl.as_ref().or(vr.as_ref())?;
+    let Some(known) = vl.as_ref().or(vr.as_ref()) else {
+        // 両辺とも大きさの決まらない 1ᵀ1 = 3
+        let left = |e: &Expr| crate::expand::isolated(|| crate::expand::expand(e, params)).ok().filter(crate::expand::units::only_units).is_some();
+        return if left(&l) || left(&r) { Some(numbers(&bin(BinOp::Sub, l, r), params).map(|_| ())) } else { None };
+    };
+    if known.cols == 1 && known.rows == 1 {
+        return None;
+    }
     if known.cols == 1 && (ordered || left.starts_with('(') && right.starts_with('(')) {
         return None;
     }
@@ -142,13 +150,14 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
     } else {
         // 数と行列は比べられない（単位行列の倍 3I は、引き算の中で読む）
         for (e, v) in [(&l, &vl), (&r, &vr)] {
-            if v.is_none() && crate::expand::isolated(|| crate::expand::expand(e, params)).is_ok_and(|e| crate::expand::numbers(&[e], params).is_some()) {
+            if v.is_none() && !crate::expand::units::mentions(e) && crate::expand::isolated(|| crate::expand::expand(e, params)).is_ok_and(|e| crate::expand::numbers(&[e], params).is_some()) {
                 return Some(Err("行列と数は比べられません（数の倍の単位行列なら 3I のように書いてください）".into()));
             }
         }
         bin(BinOp::Sub, l, r)
     };
     let gap = difference.clone();
+    let certain = if ordered { None } else { exactly(source, &difference, params) };
     let d = match numbers(&difference, params) {
         Ok(Some(d)) => d,
         // 成分に座標のある等式・微分方程式は、今までの道
@@ -157,7 +166,15 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
     };
     Some({
         let (answer, sure) = match claim {
-            Claim::Equal | Claim::Different => (equal(&d, size), d.q.is_some()),
+            Claim::Equal | Claim::Different => match certain {
+                Some(None) => (Answer::Yes, true),
+                // 小数でも違いが見えるときは、今までの文で
+                Some(Some(k)) => match equal(&d, size) {
+                    Answer::No(why) => (Answer::No(why), true),
+                    _ => (Answer::No(format!("{}が違います", place(k, d.cols))), true),
+                },
+                None => (equal(&d, size), d.q.is_some()),
+            },
             Claim::Above { strict, swap } => (definite(&d, strict, swap, size), d.q.is_some()),
         };
         // 小数では「ほとんど等しい」までなので、根号の式でちょうど等しいかを確かめる（文書 37 の LN6）
@@ -180,6 +197,50 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
     })
 }
 
+/// 決めた漸化式の項の名前 `M3`（$M_{k+1}=AM_k$ の行がある）か。初項を決める行は、画面がその行の定義として先に読む
+fn term_of_sequence(name: &str) -> bool {
+    let head = name.trim_end_matches(|c: char| c.is_ascii_digit());
+    let defs = crate::expand::current_defs();
+    head.len() < name.len() && !head.is_empty() && defs.seq(head).is_some() && defs.get(name).is_none() && !crate::expand::is_slider(name)
+}
+
+/// 仮引数の名前の違う定義がもうある関数に、決めた行列・数を渡したか
+fn given_values(name: &str, args: &[Expr]) -> bool {
+    let defs = crate::expand::current_defs();
+    let Some(crate::expand::Def::Function { args: formal, .. }) = defs.get(name) else { return false };
+    let same = formal.iter().zip(args).all(|(f, a)| matches!(a, Expr::Var(n) if n == f));
+    !same && args.iter().all(|a| matches!(a, Expr::Var(n) if crate::expand::is_defined(n) || crate::expand::is_slider(n)))
+}
+
+/// 両辺の差の成分が全部 0 か（None）、初めの 0 でない成分の番号を、厳密値の道で。決まらなければ外側の None。
+/// 大きい整数（$F^{100}$）は、小数では丸められて、違う等式が真に見える
+fn exactly(source: &str, difference: &Expr, params: &Params) -> Option<Option<usize>> {
+    use crate::exact::term::Term;
+    let written = crate::judge::literal::restored_expr(source, difference)?;
+    let items = match crate::exact::term_of(&written, params)? {
+        Term::Matrix(_, _, v) | Term::Tuple(v) => v,
+        _ => return None,
+    };
+    let mut rules = Vec::new();
+    let mut unsure = false;
+    for (k, t) in items.iter().enumerate() {
+        if t.is_zero() {
+            continue;
+        }
+        match if t.is_number() { crate::exact::ball::is_zero(t, &mut rules) } else { None } {
+            Some(true) => {}
+            Some(false) => return Some(Some(k)),
+            None => unsure = true,
+        }
+    }
+    (!unsure).then_some(None)
+}
+
+/// 成分の場所の言い方
+fn place(k: usize, cols: usize) -> String {
+    if cols == 1 { format!("第 {} 成分", k + 1) } else { format!("({}, {}) 成分", k / cols + 1, k % cols + 1) }
+}
+
 /// 小数の計算の誤差とみなす大きさ・違うと言える大きさ
 const NEAR: f64 = 1e-13;
 const FAR: f64 = 1e-9;
@@ -190,7 +251,7 @@ fn short(v: f64) -> String {
 }
 
 fn equal(d: &Numbers, size: f64) -> Answer {
-    let place = |k: usize| if d.cols == 1 { format!("第 {} 成分", k + 1) } else { format!("({}, {}) 成分", k / d.cols + 1, k % d.cols + 1) };
+    let place = |k: usize| place(k, d.cols);
     if let Some(q) = &d.q {
         return match q.iter().position(|v| !v.is_zero()) {
             None => Answer::Yes,
@@ -331,12 +392,19 @@ fn identity(n: usize) -> Expr {
 
 /// 式の中の $A^\top$ を転置の節に、行列に足し引きした $cI$ を単位行列の c 倍にした式。直す所が無ければ None
 pub(crate) fn opened(e: &Expr, params: &Params) -> Option<Expr> {
+    // 大きさを書かない 1・E_{ij} と、逆の転置（文書 37 の LN1）
+    if let Some(e) = crate::expand::units::opened(e, params) {
+        return Some(opened(&e, params).unwrap_or(e));
+    }
     if !["I", "E", "T"].iter().any(|n| e.uses_var(n) && (*n == "T" || free(n, params))) {
         return None;
     }
     let size = |e: &Expr| crate::expand::isolated(|| crate::expand::matrix_value(e, params)).ok().flatten().map(|(r, c, _)| (r, c));
     let out = e.rewrite(&|n| match n {
         Expr::Bin(BinOp::Pow, a, t) if matches!(&**t, Expr::Var(t) if t == "T") && size(a).is_some() => Some(op("transpose", vec![opened(a, params).unwrap_or_else(|| (**a).clone())])),
+        Expr::Bin(BinOp::Pow, a, t) if matches!(&**t, Expr::Neg(t) if matches!(&**t, Expr::Var(t) if t == "T")) && size(a).is_some() => {
+            Some(op("transpose", vec![op("inv", vec![opened(a, params).unwrap_or_else(|| (**a).clone())])]))
+        }
         // AI・cI·A の I
         Expr::Bin(BinOp::Mul, a, b) if [a, b].iter().any(|e| crate::expand::linalg::identity_multiple(e).is_some()) => {
             let times = |e: &Expr| crate::expand::linalg::identity_multiple(e).filter(|_| ["I", "E"].iter().all(|n| !e.uses_var(n) || free(n, params)));

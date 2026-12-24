@@ -1026,9 +1026,10 @@ fn matrices_draw_the_same_mesh() {
 fn matrix_errors_and_sizes() {
     assert!(error_of("z = @det(⟦1,2,3;4,5,6⟧ ⟦1,2;3,4⟧) + x", "").contains("2×3 の行列と 2×2 の行列は掛けられません"));
     assert!(error_of("z = @det(⟦1,2,3;4,5,6⟧) + x", "").contains("正方行列"));
-    // 行が 2・3 の行列だけの行は、正方でなくても列ベクトルを描く。行が 4 以上なら描けない
+    // 行が 2・3 の行列だけの行は、正方でなくても列ベクトルを描く。行が 4 以上なら、図の代わりに大きさを言う（文書 37 の LN1）。座標が入れば描けない
     assert_eq!(error_of("⟦1,2,3;4,5,6⟧", ""), "");
-    assert!(error_of("⟦1,2;3,4;5,6;7,8⟧", "").contains("行列だけの行"));
+    assert_eq!(error_of("⟦1,2;3,4;5,6;7,8⟧", ""), "");
+    assert!(error_of("⟦x,2;3,4;5,6;7,8⟧", "").contains("行列だけの行"));
     assert_eq!(error_of("⟦1,2;3,4⟧", ""), "");
     assert!(error_of("z = @tr(⟦1,2;2,4⟧^(-1)) + x", "").contains("逆行列はありません"));
     assert!(error_of("z = A_(3,1) + x", "A = ⟦1,2;3,4⟧").contains("成分はありません"));

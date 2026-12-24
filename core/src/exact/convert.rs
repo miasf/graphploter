@@ -340,10 +340,67 @@ impl<'a> Converter<'a> {
         r
     }
 
+    /// 番号の範囲（整数で、200 項まで）
+    fn whole_range(&mut self, args: &[Expr]) -> Option<(i64, i64)> {
+        let mut end = |e: &Expr| self.term(e).ok().and_then(|t| t.as_rat().and_then(num::as_int)).and_then(|k| i64::try_from(&k).ok());
+        let (lo, hi) = (end(&args[0])?, end(&args[1])?);
+        (lo <= hi && hi - lo < 200).then_some((lo, hi))
+    }
+
+    /// 項が行列・ベクトルの和・積か（初めの項を計算して見る）
+    fn folds(&mut self, var: &str, args: &[Expr], body: &Expr) -> bool {
+        let Some((lo, _)) = self.whole_range(args) else { return false };
+        self.term_with(vec![(var.to_string(), Term::int(lo))], body).is_ok_and(|t| super::matrix::EMat::of_term(&t).is_some())
+    }
+
+    fn matrix_fold(&mut self, sum: bool, var: &str, args: &[Expr], body: &Expr) -> Result<Term, Stop> {
+        let (lo, hi) = self.whole_range(args).ok_or_else(|| Stop::NotFound("行列の和の範囲が整数に決まりません".into()))?;
+        let mut out: Option<Term> = None;
+        for k in lo..=hi {
+            let t = self.term_with(vec![(var.to_string(), Term::int(k))], body)?;
+            out = Some(match out {
+                None => t,
+                Some(acc) => linear_bin(if sum { BinOp::Add } else { BinOp::Mul }, &acc, &t)?.ok_or_else(|| Stop::NotFound("行列の和・積の形が合いません".into()))?,
+            });
+        }
+        out.ok_or_else(|| Stop::NotFound("和の範囲が空です".into()))
+    }
+
+    /// 行列の部分・後ろの添字・成分ごとのべき・vec（文書 37 の LN1）
+    fn matrix_part(&mut self, op: &str, args: &[Expr]) -> Result<Term, Stop> {
+        use super::matrix::{self as m, EMat};
+        use crate::views::matrix_language as words;
+        let first = args.first().ok_or_else(|| Stop::NotFound(format!("@{op} の引数がありません")))?;
+        let value = self.term(first)?;
+        let matrix = EMat::of_term(&value);
+        if op == "falling" && matrix.is_none() {
+            let e = crate::ellipsis::number_notation(op, args.to_vec()).map_err(Stop::NotFound)?;
+            return self.term(&e);
+        }
+        let Some(a) = matrix else { return Err(Stop::NotFound("行列を書いてください".into())) };
+        let mut whole = |e: &Expr| {
+            let k = self.term(e).ok().and_then(|t| t.as_rat().and_then(num::as_int));
+            k.and_then(|k| i64::try_from(&k).ok()).ok_or_else(|| "行列の成分の番号が整数に決まりません".to_string())
+        };
+        match (op, args) {
+            ("submat", [_, r, c]) => Ok(m::taken(&a, &words::chosen(r, c, &mut whole).map_err(Stop::NotFound)?)?.into_term()),
+            ("falling", [_, at]) => Ok(m::taken(&a, &words::written(at, a.rows, a.cols, &mut whole).map_err(Stop::NotFound)?)?.into_term()),
+            ("hadamardpow", [_, n]) => {
+                let n = self.term(n)?;
+                Ok(EMat { rows: a.rows, cols: a.cols, a: a.a.iter().map(|t| pow(t.clone(), n.clone())).collect() }.into_term())
+            }
+            ("vec", [_]) => Ok(EMat { rows: a.a.len(), cols: 1, a: a.transpose().a }.into_term()),
+            _ => Err(Stop::NotFound(format!("@{op} の引数の数が違います"))),
+        }
+    }
+
     /// 分野ごとの見方の命令のうち、∫ と数の式に直せるもの（[`crate::views::darboux::exact_form`]・[`crate::views::measure::exact_form`]）
     fn view_form(&mut self, op: &str, args: &[Expr]) -> Result<Term, Stop> {
         if matches!(op, "pinv" | "adj" | "diag") {
             return self.matrix_op(op, args);
+        }
+        if matches!(op, "submat" | "falling" | "hadamardpow" | "vec") {
+            return self.matrix_part(op, args);
         }
         // 小行列と、符号を付けない置換の和（文書 35 の DT1）
         if let ("minor", [a, i, j]) = (op, args) {
@@ -530,7 +587,45 @@ impl<'a> Converter<'a> {
                 call(*f, args)
             }
             Expr::Tuple(items) => Term::Tuple(items.iter().map(|a| self.term(a)).collect::<Result<_, _>>()?),
-            Expr::List(items, ..) => Term::List(items.iter().map(|a| self.term(a)).collect::<Result<_, _>>()?),
+            Expr::List(items, ..) => {
+                let items = items.iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>()?;
+                // 交換子 [A, B]（文書 37 の LN1）
+                let square = |t: &Term| super::matrix::EMat::of_term(t).filter(|m| m.cols > 1 && m.rows == m.cols);
+                match items.as_slice() {
+                    [a, b] if square(a).zip(square(b)).is_some_and(|(a, b)| a.rows == b.rows) => {
+                        let (ab, ba) = (linear_bin(BinOp::Mul, a, b)?, linear_bin(BinOp::Mul, b, a)?);
+                        ab.zip(ba).and_then(|(x, y)| linear_bin(BinOp::Sub, &x, &y).transpose()).ok_or_else(|| Stop::NotFound("交換子の形".into()))??
+                    }
+                    _ => Term::List(items),
+                }
+            }
+            // クロネッカー積・直和・クロネッカー積の累乗（文書 37 の LN1）
+            Expr::Op { op, args } if args.len() == 2 && matches!(op.as_str(), crate::parser::KRONECKER | crate::parser::DIRECT_SUM | crate::parser::KRONECKER_POWER) => {
+                use super::matrix::{self as m, EMat};
+                let (a, b) = (self.term(&args[0])?, self.term(&args[1])?);
+                let (x, y) = (EMat::of_term(&a), EMat::of_term(&b));
+                let block = |m: Option<EMat>, t: &Term| m.unwrap_or(EMat { rows: 1, cols: 1, a: vec![t.clone()] });
+                let made = match (op.as_str(), x, y) {
+                    (crate::parser::KRONECKER, None, None) => None,
+                    (crate::parser::KRONECKER, x, y) => Some(m::kronecker(&block(x, &a), &block(y, &b))?),
+                    (crate::parser::DIRECT_SUM, x, y) => Some(m::direct_sum(&block(x, &a), &block(y, &b))?),
+                    (_, Some(x), None) => {
+                        let n = b.as_rat().and_then(num::as_int).and_then(|n| usize::try_from(&n).ok()).filter(|n| (1..=8).contains(n));
+                        let n = n.ok_or_else(|| Stop::NotFound("⊗ の累乗の指数は、1 以上の整数にしてください".into()))?;
+                        Some((1..n).try_fold(x.clone(), |out, _| m::kronecker(&out, &x))?)
+                    }
+                    _ => None,
+                };
+                made.ok_or_else(|| Stop::NotFound("⊗ は行列どうしで使えます".into()))?.into_term()
+            }
+            // 成分ごとの積 A ∘ B
+            Expr::Op { op, args } if op == "compose" && args.len() == 2 && args.iter().all(crate::views::matrix_language::may_be_matrix) => {
+                let (a, b) = (self.term(&args[0])?, self.term(&args[1])?);
+                match (super::matrix::EMat::of_term(&a), super::matrix::EMat::of_term(&b)) {
+                    (Some(a), Some(b)) => super::matrix::entrywise(&a, &b)?.into_term(),
+                    _ => return Err(Stop::NotFound("記法 compose はまだ厳密に計算できません".into())),
+                }
+            }
             Expr::Apply { name, primes, args } => self.apply(name, *primes, args)?,
             // 上積分・全変動・スティルチェス積分など（文書 28 の RL4b）は ∫ と数の式に、集合の大きさ μ(A)・|A|・外容積（RL2）は端・密度・重みの式に直してから
             Expr::Binder { op, var, args, body } if crate::views::has(op) => {
@@ -563,6 +658,10 @@ impl<'a> Converter<'a> {
             Expr::Op { op, args } if op == crate::parser::SUBCALL => {
                 let e = crate::expand::Expander::new(self.defs, self.params).sub_call(args).map_err(Stop::NotFound)?;
                 self.term(&e)?
+            }
+            // 行列・ベクトルの和と積 Σ A^k・Π M_j（文書 37 の LN1）は、1 つずつ足す・左から掛ける
+            Expr::Binder { op, var, args, body } if matches!(op.as_str(), "sum" | "prod") && args.len() == 2 && crate::views::matrix_language::may_be_matrix(body) && self.folds(var, args, body) => {
+                self.matrix_fold(op == "sum", var, args, body)?
             }
             Expr::Binder { op, var, args, body } => match handler(op) {
                 Some(h) => match h(self, var, args, body) {
@@ -631,9 +730,18 @@ impl<'a> Converter<'a> {
             Expr::Index { name, index } if self.defs.seq(name).is_some() => return self.sequence(name, index),
             Expr::Index { name, index } if self.is_matrix(name, index) => return self.entry(name, index),
             Expr::Index { name, index } if matches!(name.as_str(), "I" | "E" | "O") && crate::views::matrix_words::free(name) => {
-                let whole = |k: &Expr| self.term(k).ok().and_then(|t| t.as_rat().and_then(super::num::as_int)).and_then(|k| i64::try_from(&k).ok()).ok_or_else(|| "行列の大きさが整数に決まりません".to_string());
-                let made = crate::views::matrix_words::indexed(name, index, whole).ok_or_else(|| Stop::NotFound(format!("{name} の添字の書き方が違います")))?;
+                let mut whole = |k: &Expr| self.term(k).ok().and_then(|t| t.as_rat().and_then(super::num::as_int)).and_then(|k| i64::try_from(&k).ok()).ok_or_else(|| "行列の大きさが整数に決まりません".to_string());
+                let made = crate::views::matrix_words::indexed(name, index, &mut whole).ok_or_else(|| Stop::NotFound(format!("{name} の添字の書き方が違います")))?;
                 return self.term(&made.map_err(Stop::NotFound)?);
+            }
+            // 番号の付いた名前を 1 つずつ決めた並び M_1, M_2 の M_j（文書 37 の LN1）
+            Expr::Index { name, index } if self.defs.get(name).is_none() && ["0", "1", "2"].iter().any(|k| self.defs.get(&format!("{name}{k}")).is_some()) => {
+                let k = self.term(index)?.as_rat().and_then(num::as_int).ok_or_else(|| Stop::NotFound(format!("{name} の番号が整数に決まりません")))?;
+                let one = format!("{name}{k}");
+                if self.defs.get(&one).is_none() {
+                    return Err(Stop::NotFound(format!("{name}_{k} を決めた行がありません")));
+                }
+                self.term(&Expr::Var(one))?
             }
             Expr::Index { name, index } if matches!(**index, Expr::Num(k) if k >= 1.0 && k.fract() == 0.0) => {
                 let Expr::Num(k) = **index else { unreachable!() };
@@ -689,7 +797,9 @@ impl<'a> Converter<'a> {
             }
             self.frames.push(Frame { vars: Vec::new(), barrier: true });
             self.depth += 1;
-            let r = self.term(&body);
+            // 右辺の中の転置・単位行列・1 のベクトルも（行の式と同じ。文書 37 の LN1）
+            let opened = crate::views::matrix_rows::opened(&body, self.params);
+            let r = self.term(opened.as_ref().unwrap_or(&body));
             self.depth -= 1;
             self.frames.pop();
             return r;
@@ -1590,15 +1700,7 @@ fn linear_bin(op: BinOp, x: &Term, y: &Term) -> Result<Option<Term>, Stop> {
         (BinOp::Pow, None, Some(a)) if *x == Term::Atom(Atom::E) && a.cols > 1 => m::exponential(&a)?,
         (BinOp::Pow, Some(a), None) if a.rows == a.cols && a.cols > 1 => {
             let k = y.as_rat().and_then(super::num::as_int).and_then(|k| i64::try_from(&k).ok()).ok_or_else(|| Stop::NotFound("行列のべきは整数にしてください".into()))?;
-            if k.abs() > 64 {
-                return Err(Stop::NotFound("行列のべきが大きすぎます".into()));
-            }
-            let base = if k < 0 { m::inverse(&a)? } else { a.clone() };
-            let mut acc = EMat::identity(a.rows);
-            for _ in 0..k.unsigned_abs() {
-                acc = m::mul_m(&acc, &base)?;
-            }
-            acc
+            m::power(&a, k)?
         }
         _ => return Ok(None),
     };

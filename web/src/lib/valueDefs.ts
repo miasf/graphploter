@@ -37,6 +37,18 @@ function hasVectorOrMatrix(text: string): boolean {
   return false
 }
 
+/** 大きさか番号を書いた単位行列 `I_2`・零行列 `O_(2×3)`・行列単位 `E_12`（後ろに括弧が続く `I_2(x)` は特殊関数） */
+const MATRIX_WORD = /(?<![A-Za-z{@_])(?:([IO]_?[2-9])(?![\d(])(?!\s*\()|(E_?[1-9][1-9])(?!\d)(?!\s*\()|(O)_\()/g
+
+/** 式が、大きさを書いた単位行列・零行列・行列単位か、全部 1 のベクトル `{ones}` を使うか（同じ名前の定義・スライダー `taken` があれば、そちら） */
+function hasMatrixWord(text: string, taken: ReadonlySet<string>): boolean {
+  if (text.includes('{ones}')) return true
+  return [...text.matchAll(MATRIX_WORD)].some((m) => {
+    const name = (m[1] ?? m[2] ?? m[3]).replace('_', '')
+    return !taken.has(name) && !taken.has(name[0])
+  })
+}
+
 /** 式が、呼び出さずに使っている名前（`AB` は A と B、`f(x)` の f は入らない。計算エンジンの名前） */
 function namesUsed(text: string): Set<string> {
   const out = new Set<string>()
@@ -61,13 +73,15 @@ function namesUsed(text: string): Set<string> {
 
 /**
  * 行ごとの、引数の無い定義の名前（定義でない行は null）。`sources` は計算エンジン用の文（変換できない行・パラメータの行は null）、
- * `defined` はほかの種類の定義（関数）の名前。`C = AB` は A か B が定義のとき定義なので、増えなくなるまで繰り返す
+ * `defined` はほかの種類の定義（関数）の名前、`sliders` はスライダーの名前。`C = AB` は A か B が定義のとき定義なので、増えなくなるまで繰り返す
  */
-export function valueDefinitionNames(sources: readonly (string | null)[], defined: Iterable<string>): (string | null)[] {
+export function valueDefinitionNames(sources: readonly (string | null)[], defined: Iterable<string>, sliders: Iterable<string> = []): (string | null)[] {
   const rows = sources.map((s) => (s === null ? null : plainEquation(s)))
   const uses = rows.map((r) => (r ? namesUsed(r.rhs) : new Set<string>()))
   const known = new Set(defined)
-  const out = rows.map((r) => (r && hasVectorOrMatrix(r.rhs) ? r.name : null))
+  // I・E・O を決めた行があれば、I_2・E_12 は行列の書き方ではない
+  const taken = new Set([...known, ...sliders, ...rows.flatMap((r) => (r ? [r.name] : []))])
+  const out = rows.map((r) => (r && (hasVectorOrMatrix(r.rhs) || hasMatrixWord(r.rhs, taken)) ? r.name : null))
   for (const n of out) if (n) known.add(n)
   for (let more = true; more; ) {
     more = false

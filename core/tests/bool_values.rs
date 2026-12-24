@@ -158,8 +158,8 @@ fn repeated_xor() {
     // |S| は 2 にもなる
     value("@bigoplus(S; S⊆⦃1,2⦄) abs(S)", f64::NAN);
     value("f(x,y)=x∧y ; @bigoplus(b; b∈⦃0,1⦄^(2)) f(b)", 1.0);
-    // 行列は今までどおり直和
-    error("⟦1,2;3,4⟧⊕⟦5,0;0,6⟧", "4×4 の行列");
+    // 行列は今までどおり直和（図の代わりに大きさ。文書 37 の LN1）
+    assert_eq!(Sets::new().read("⟦1,2;3,4⟧⊕⟦5,0;0,6⟧"), Ok("4×4 の行列".into()));
 }
 
 #[test]

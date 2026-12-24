@@ -132,6 +132,73 @@ pub fn polynomial(c: &[Term], m: &EMat) -> Result<EMat, Stop> {
     Ok(out)
 }
 
+/// 整数乗（くり返し 2 乗。負は逆行列のべき）。成分が数ならどこまでも正確に、文字があれば 64 乗まで
+pub fn power(m: &EMat, k: i64) -> Result<EMat, Stop> {
+    if m.rows != m.cols {
+        return Err(Stop::NotFound("行列のべきは正方行列に使ってください".into()));
+    }
+    if k.abs() > 64 && !m.a.iter().all(|t| t.as_rat().is_some()) || k.abs() > 100_000 {
+        return Err(Stop::NotFound("行列のべきが大きすぎます".into()));
+    }
+    let mut base = if k < 0 { inverse(m)? } else { m.clone() };
+    let mut out = EMat::identity(m.rows);
+    let mut e = k.unsigned_abs();
+    // 文字のある式は、順に掛ける（今までと同じ形の式になる）
+    if !m.a.iter().all(|t| t.as_rat().is_some()) {
+        for _ in 0..e {
+            out = mul_m(&out, &base)?;
+        }
+        return Ok(out);
+    }
+    while e > 0 {
+        if super::exhausted() {
+            return Err(Stop::TimeUp);
+        }
+        if e & 1 == 1 {
+            out = mul_m(&out, &base)?;
+        }
+        e >>= 1;
+        if e > 0 {
+            base = mul_m(&base, &base)?;
+        }
+    }
+    Ok(out)
+}
+
+/// 行列の部分・成分（[`crate::views::matrix_language::Place`]）
+pub(crate) fn taken(m: &EMat, place: &crate::views::matrix_language::Place) -> Result<EMat, Stop> {
+    let (rows, cols, at) = place.pick(m.rows, m.cols).map_err(Stop::NotFound)?;
+    Ok(EMat { rows, cols, a: at.into_iter().map(|k| m.a[k].clone()).collect() })
+}
+
+/// クロネッカー積
+pub fn kronecker(x: &EMat, y: &EMat) -> Result<EMat, Stop> {
+    let (rows, cols) = (x.rows * y.rows, x.cols * y.cols);
+    crate::expand::linalg::check_numbers(rows, cols).map_err(Stop::NotFound)?;
+    let at = |i: usize, j: usize| mul(vec![x.at(i / y.rows, j / y.cols).clone(), y.at(i % y.rows, j % y.cols).clone()]);
+    Ok(EMat { rows, cols, a: (0..rows * cols).map(|k| at(k / cols, k % cols)).collect() })
+}
+
+/// 直和（ブロック対角）
+pub fn direct_sum(x: &EMat, y: &EMat) -> Result<EMat, Stop> {
+    let (rows, cols) = (x.rows + y.rows, x.cols + y.cols);
+    crate::expand::linalg::check_numbers(rows, cols).map_err(Stop::NotFound)?;
+    let at = |i: usize, j: usize| match (i < x.rows, j < x.cols) {
+        (true, true) => x.at(i, j).clone(),
+        (false, false) => y.at(i - x.rows, j - x.cols).clone(),
+        _ => Term::zero(),
+    };
+    Ok(EMat { rows, cols, a: (0..rows * cols).map(|k| at(k / cols, k % cols)).collect() })
+}
+
+/// 成分ごとの積
+pub fn entrywise(x: &EMat, y: &EMat) -> Result<EMat, Stop> {
+    if (x.rows, x.cols) != (y.rows, y.cols) {
+        return Err(Stop::NotFound("成分ごとの積の大きさが合いません".into()));
+    }
+    Ok(EMat { rows: x.rows, cols: x.cols, a: x.a.iter().zip(&y.a).map(|(p, q)| mul(vec![p.clone(), q.clone()])).collect() })
+}
+
 /// 簡約された行列と主成分の列（掃き出し法。ピボットは 0 でない最初の行）
 pub fn rref(m: &EMat) -> (EMat, Vec<usize>) {
     let mut a = m.clone();
@@ -302,7 +369,7 @@ pub fn blocks(rows: usize, cols: usize, a: Vec<Term>, unit: &[bool]) -> Result<E
         })
         .collect();
     let (rows, cols, a) = assemble(rows, cols, &cells, &Term::zero()).map_err(Stop::NotFound)?;
-    crate::expand::linalg::check_size(rows, cols).map_err(Stop::NotFound)?;
+    crate::expand::linalg::check_numbers(rows, cols).map_err(Stop::NotFound)?;
     Ok(EMat { rows, cols, a })
 }
 

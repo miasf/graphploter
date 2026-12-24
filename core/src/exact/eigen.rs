@@ -21,8 +21,8 @@ use super::{ball, solve, Budget, Outcome, Report, Stop};
 /// 行の命令の名前
 pub const OPS: [&str; 4] = ["eig", "diagonalize", "jordan", "gramschmidt"];
 
-/// 固有値・ジョルダン標準形の行列の大きさの上限（数の行列の上限 [`crate::expand::linalg::MAX_NUMBERS`] と同じ。文書 37 の LN4）
-pub(super) const MAX_EIG: usize = crate::expand::linalg::MAX_NUMBERS;
+/// 固有値・ジョルダン標準形の行列の大きさの上限（文書 37 の LN4。数の行列はもっと大きく書けるが、根号の式はここまで）
+pub(crate) const MAX_EIG: usize = 8;
 /// グラム・シュミットの本数・成分の数の上限（D4）
 const MAX_SCHMIDT: (usize, usize) = (4, 6);
 
