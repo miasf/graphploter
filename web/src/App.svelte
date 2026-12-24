@@ -104,7 +104,7 @@
 } from './lib/types'
   import { validRange } from './lib/valueColor'
   import { axiomNames } from './lib/axiomRows'
-  import { exteriorNames } from './lib/exteriorRows'
+  import { exteriorContext, exteriorNames } from './lib/exteriorRows'
   import { dependentParamNames, valueDefinitionNames } from './lib/valueDefs'
   import { savedMultiplicity } from './lib/multiplicityText'
   import { savedRelation, usesAsRelation } from './lib/relationText'
@@ -3329,6 +3329,21 @@
     return new Map(axiomNames(texts, taken).flatMap((n, k): [number, string][] => { const name = n ?? wedges[k]; return name === null ? [] : [[rows[k].id, name]] }))
   })
 
+  /** 外積の行（あれば最初の 1 行）。4 次元以上の空間の名前 V=ℝ^4 を、集合でなく空間として読ませる（文書 40） */
+  const wedgeContext = $derived(exteriorContext(items.filter((it) => !isAux(it) && !it.param).map((it) => engineTextOf(it.latex, it.view))))
+  let hadWedge = false
+  $effect(() => {
+    const now = wedgeContext !== null
+    if (now === hadWedge) return
+    hadWedge = now
+    // 外積の行ができた・無くなった: 空間の名前の行と、それを使う行を計算し直す
+    untrack(() => {
+      const spaces = items.filter((it) => !isAux(it) && /^\s*[A-Z]\s*=\s*\\mathbb/.test(it.latex))
+      spaces.forEach((it) => schedule(it, 0))
+      if (spaces.length > 0) defsChanged(spaces.map((it) => it.latex.trim()[0]))
+    })
+  })
+
   /** まだ計算していない行の、スライダー（値の決まる行も）としての名前。ちがう行は undefined */
   function pendingParamName(it: PlotItem): string | undefined {
     return dependentParams.get(it.id) ?? (looksLikeParam(it.latex) ? latexParamName(it.latex) : undefined)
@@ -3383,7 +3398,7 @@
 
   /** ほかの行の定義（関数 f(x) = … など）。計算エンジン用の式を改行でつなぐ（計画 docs/plan-math-notation.md の M1） */
   function currentDefinitions(except: PlotItem): string {
-    const out: string[] = []
+    const out: string[] = wedgeContext !== null && axiomRows.has(except.id) ? [wedgeContext] : []
     for (const it of items) {
       // 性質の行（文書 35 の DT3）は、自分の行も入れる（まとめを出すのは最後の性質の行なので、並びの中の場所が要る）
       if ((it === except && !axiomRows.has(it.id)) || !defNameOf(it)) continue
