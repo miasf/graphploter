@@ -109,7 +109,7 @@ pub(crate) fn number_notation(name: &str, mut args: Vec<Expr>) -> Result<Expr, S
             let x = args.remove(0);
             let t = show::tex(&x);
             let t = t.trim();
-            reading(format!(r"\{{{t}\}}\ \text{{を小数部分}}\ {t}-\lfloor {t}\rfloor\ \text{{と読みました}}"));
+            reading(fraction_part(t));
             Ok(Expr::Bin(BinOp::Sub, Box::new(x.clone()), Box::new(floor(&x))))
         }
         ("mixed", 3) => {
@@ -148,6 +148,17 @@ pub(crate) fn number_notation(name: &str, mut args: Vec<Expr>) -> Result<Expr, S
         }
         _ => Err(format!("@{name} の引数の数が違います")),
     }
+}
+
+/// 小数部分の読み方の文
+fn fraction_part(t: &str) -> String {
+    format!(r"\{{{t}\}}\ \text{{を小数部分}}\ {t}-\lfloor {t}\rfloor\ \text{{と読みました}}")
+}
+
+/// `\{x\}` を要素 1 つの集合と読んだので、ほかの読み方を試したときの「小数部分と読みました」を消す（文書 34 の NS2）
+pub(crate) fn not_a_fraction_part(x: &Expr) {
+    let text = fraction_part(show::tex(x).trim());
+    READINGS.with(|r| r.borrow_mut().retain(|r| r.latex != text));
 }
 
 /// 読み方の文をためておく数の上限（描かない道（厳密値・定数の値）で取り出されないまま増え続けないように）

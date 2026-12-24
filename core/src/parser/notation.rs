@@ -284,7 +284,10 @@ impl Parser<'_> {
                 self.i += 2;
                 let item = self.expr().ok();
                 let closed = self.expect(Tok::RParen, "閉じ括弧 ')'").is_ok();
-                item.filter(|_| closed).map(|e| SetE::Finite(vec![e]))
+                item.filter(|_| closed).map(|e| {
+                    crate::ellipsis::not_a_fraction_part(&e);
+                    SetE::Finite(vec![e])
+                })
             }
             _ if scaled => {
                 let by = self.atom_of_body(end.unwrap_or(start));

@@ -412,6 +412,11 @@ fn index_of(n: &str, cond: &Formula, params: &Params) -> Option<(Index, Option<(
     Some(if step == 1 { (Index { from: Some(from) }, None) } else { (Index { from: Some(0) }, Some((from, step))) })
 }
 
+/// 番号の範囲に終わりが無いか
+pub(crate) fn is_endless(n: &str, cond: &Formula, params: &Params) -> bool {
+    index_of(n, cond, params).is_some()
+}
+
 impl Eraser<'_> {
     fn fresh(&mut self, name: &str) -> String {
         self.names += 1;

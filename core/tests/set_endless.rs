@@ -14,11 +14,14 @@ fn answer(s: &Sets, row: &str) -> (Option<bool>, String) {
 #[track_caller]
 fn check(s: &Sets, yes: &[&str], no: &[&str]) {
     let mut wrong = Vec::new();
-    for (rows, want) in [(yes, true), (no, false)] {
-        for row in rows {
-            let (got, kind) = answer(s, row);
-            if got != Some(want) {
-                wrong.push(format!("{row} → {kind}（正しくは {want}）"));
+    // 保存した行と、新しく打った行（行の印 `line`）の両方
+    for (s, typed) in [(s.clone(), ""), (s.clone().set("line=true"), "（新しい行）")] {
+        for (rows, want) in [(yes, true), (no, false)] {
+            for row in rows {
+                let (got, kind) = answer(&s, row);
+                if got != Some(want) {
+                    wrong.push(format!("{row}{typed} → {kind}（正しくは {want}）"));
+                }
             }
         }
     }
@@ -185,6 +188,9 @@ fn an_index_that_stays_is_explained() {
         let (t, kind) = answer(&s, row);
         assert!(t.is_none() && kind.contains("決められません") && kind.contains("番号 m") && !kind.contains("Σ・Π"), "{row}: {kind}");
     }
+    // 終わりの値が決まっていないだけの番号を「終わりが無い」と言わない
+    let (t, kind) = answer(&Sets::new(), "@bigcup(k; 1<=k<=w) (ℤ∩[1,k])=ℕ");
+    assert!(t.is_none() && !kind.contains("終わりの無い"), "{kind}");
 }
 
 // ---------------------------------------------------------------- C: 分母が限りなく増える分数

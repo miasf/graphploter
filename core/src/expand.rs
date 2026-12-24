@@ -12345,7 +12345,9 @@ pub fn expand_big(f: &crate::parser::Formula, params: &Params) -> Result<crate::
                         if let Some(s) = crate::logic::as_set(f).and_then(|s| crate::logic::endless::drawn(&s, x.params)) {
                             return Ok(F::Set(s));
                         }
-                        return Err(if e.starts_with(ENDLESS_INDEX) { endless_index(*or, &names) } else { e });
+                        // 終わりはあるが、その値が決まっていない（m にスライダーが無い）ときは、今までの文
+                        let endless = names.iter().any(|n| crate::logic::endless::is_endless(n, &cond, x.params));
+                        return Err(if endless && e.starts_with(ENDLESS_INDEX) { endless_index(*or, &names) } else { e });
                     }
                 };
                 if values.len() > crate::logic::MAX_CLAUSES * 4 {

@@ -367,7 +367,10 @@ pub(crate) fn subset(x: &SetE, y: &SetE, params: &Params) -> Option<Outcome> {
                 // その組の数か
                 let hit = (0..n).try_fold(true, |all, k| contains(&cells.atoms[k], &p.expr, params).map(|c| all && c == (sigma >> k & 1 == 1)));
                 match hit {
-                    Some(true) => found.push((p.value.abs(), belongs::exact_rational(&p.expr, params).is_none(), Some(crate::judge::text(&p.expr)))),
+                    Some(true) => {
+                        let q = belongs::exact_rational(&p.expr, params);
+                        found.push((p.value.abs(), q.is_none(), Some(q.map_or_else(|| crate::limit::number_text(p.value), |q| q.to_string()))));
+                    }
                     Some(false) => {}
                     None => unsure = unsure.or(Some("区間の端の数が有理数かどうかが、式からは分かりません".into())),
                 }
