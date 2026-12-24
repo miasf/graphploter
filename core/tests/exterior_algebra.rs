@@ -1297,6 +1297,9 @@ fn acting_as_a_derivation() {
     assert_eq!(d.exact("@det C"), "126");
     // 外積の行の無い一覧では、今までの読みのまま（ガウス記号のべき）
     assert_eq!(page("A=⟦1,2;3,4⟧").exact("A^(@gauss(2))"), "\\begin{pmatrix}7 & 10\\\\15 & 22\\end{pmatrix}");
+    for other in ["p∧q", "S=⦃(x,y)∣(x>0)∧(y>0)⦄", "x>0∧y>0"] {
+        assert_eq!(page(&format!("A=⟦1,2;3,4⟧;;{other}")).exact("A^(@gauss(2))"), "\\begin{pmatrix}7 & 10\\\\15 & 22\\end{pmatrix}", "{other}");
+    }
     page("A=⟦1,2,0;0,1,3⟧;;{eta}=e_1∧e_2").refused("A^(@gauss(2))", "正方行列");
 }
 

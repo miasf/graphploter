@@ -34,9 +34,13 @@ pub(super) fn bracketed(t: &Scan, a: usize, b: usize) -> Option<(usize, usize)> 
     (t.tok(a) == Some(&Tok::Op("gauss".into())) && t.close(a + 1) == Some(b - 1)).then_some((a + 2, b - 1))
 }
 
-/// 外積の記号のある一覧か（$A^{[2]}$ の読みを決める）
+/// 外積の行のある一覧か（$A^{[2]}$ の読みを決める）。条件の「かつ」の ∧ は数えない
 fn beside_wedges(r: &Reader) -> bool {
-    r.sheet.lines.iter().any(|l| l.contains('∧') || l.contains("{Lambda}"))
+    let basis = |l: &str| l.contains("e_") || l.contains("{vec_e}");
+    r.sheet.lines.iter().any(|l| {
+        l.contains("{Lambda}") || l.contains('∧') && !l.contains(['⦃', '<', '>', '≤', '≥', '¬', '⇒', '⇔']) && !l.starts_with("@arrow")
+            && (basis(l) || l.contains("@gauss(") || matches!(super::read::definition(l), Some((_, Def::Induced(..)))))
+    })
 }
 
 /// 決めていない文字の名前
