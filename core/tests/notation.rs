@@ -903,11 +903,14 @@ fn sums_over_sets() {
     let _d = graph_core::expand::install(graph_core::expand::Defs::parse(defs, &Default::default()));
     assert_eq!(graph_core::equation::eval_constant("@sumset(k; k ∈ S) k^2").unwrap(), 14.0);
     drop(_d);
-    // 上の端だけの無限の集合は今までどおり「範囲」の誤り。下の端だけの集合は Σ の ∞ と同じ（文書 19 の EL14。前は「範囲」の誤り）
-    assert!(error_of("z = @sumset(n; n ≤ 1) n", "").contains("範囲"));
+    // 上の端だけなら 1 から（文書 36 の RG3。前は「範囲」の誤り）。下の端だけの集合は Σ の ∞ と同じ（文書 19 の EL14。前は「範囲」の誤り）
+    assert_eq!(value("@sumset(n; n ≤ 4) n"), 10.0);
+    assert!(error_of("z = @sumset(n; mod(n, 2) = 1) n", "").contains("範囲"));
     assert_eq!(error_of("z = @sumset(n; n ≥ 1) n", ""), error_of("z = @sum(n,1,∞) n", ""));
     assert!(!error_of("z = @sumset(n; n ≥ 1) n", "").is_empty());
-    assert!(error_of("z = @sumset(n; 1 ≤ n ≤ 3, n < x) n", "").contains("x"));
+    // 範囲に座標が入れば、点ごとの和（文書 36 の RG3。前は x の誤り）。決めていない文字は、その名前の誤り
+    assert_eq!(mesh("z = @sumset(n; 1 ≤ n ≤ 3, n < x + 100) n", "", &[]).0.len(), mesh("z = 6 + 0 x", "", &[]).0.len());
+    assert!(error_of("z = @sumset(n; 1 ≤ n ≤ 3, n < q) n", "").contains("'q'"));
 }
 
 #[test]

@@ -3,6 +3,7 @@
 // テータ関数・デデキントのイータ・ガウス和。題名は自分たちの言葉で（文書 23 の 2.5）
 import type { SampleGroup } from '../samples'
 import { FV17B_NUMBER } from './fv17b.ts'
+import { RG3_NUMBER } from './rg3.ts'
 import { knob, hidden, RED, BLUE, GREEN, ORANGE, BLACK } from './live.ts'
 
 const slider = (min: number, max: number, step?: number) => ({
@@ -223,5 +224,6 @@ export const GROUP: SampleGroup = {
       ],
     },
     ...FV17B_NUMBER,
+    ...RG3_NUMBER,
   ],
 }

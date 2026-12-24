@@ -6722,6 +6722,91 @@ function limitClaimOf(part: Token[]): string | null {
   return `@tends((${l}),(${r})${range})`
 }
 
+/** 漸近の記号の字体 `\mathcal O`・`\mathrm{O}` */
+const LANDAU_FONTS = new Set(['\\mathcal', '\\mathrm', '\\mathscr', '\\mathit'])
+
+/**
+ * 漸近の主張の行（文書 36 の RG3）。後ろの向き `(x \to a)`・`, x \to a`・`\text{as } x \to a` を外して頭に付ける:
+ * - `f=h+O(g)\ (x\to a)`・`f=o(g)`・`f=\Theta(g)`・`f\in O(g)` → `@toward(x,a)f=h+O(g)`（片側は `@toward(x,a,1)`）
+ * - `f\ll g` → `@ll((f),(g))`（向きがあれば頭に `@toward(…)`）
+ * - `f\sim g,\ x\to a` → `@asymp(…)`（空白と括弧の形は [`limitClaimRow`] が先に読む）
+ *
+ * 向きの無い `f=O(g)` は、ふつうに直した文のまま（計算エンジンが、n だけなら n → ∞ と読み、ほかは案内を出す）。当てはまらない行は null
+ */
+function landauRow(latex: string): string | null {
+  if (!/\\ll(?![A-Za-z])|\\to(?![A-Za-z])|\\rightarrow|→|\\in(?![A-Za-z])|\\mathcal|\\mathrm|\\mathscr/.test(latex) || /\\(?:colon|mapsto|lim|forall|exists|int|sum)(?![A-Za-z])|:/.test(latex)) return null
+  let body = tokenize(latex)
+  const trim = () => {
+    const blank = (t: Token | undefined) => t !== undefined && (SPACES.has(t) || t === '~')
+    while (blank(body[0])) body.shift()
+    while (blank(body[body.length - 1])) body.pop()
+  }
+  trim()
+  const arrowIn = (inner: Token[]) => {
+    const top = topLevel(inner)
+    return inner.some((t, k) => top[k] && LIMIT_ARROWS.has(t))
+  }
+  let approach: ReturnType<typeof limitApproach> | null = null
+  const end = body.length - 1
+  if (body[end] === ')') {
+    let depth = 0
+    let open = end
+    for (; open >= 0; open--) {
+      if (body[open] === ')') depth++
+      else if (body[open] === '(' && --depth === 0) break
+    }
+    const sized = body[end - 1] === '\\right'
+    const inner = body.slice(open + 1, sized ? end - 1 : end).filter((t) => !SPACES.has(t))
+    if (open > 0 && arrowIn(inner)) {
+      approach = limitApproach(inner, null)
+      body = body.slice(0, sized ? open - 1 : open)
+    }
+  } else {
+    // 括弧の無い向き: 最後のカンマか \text{as}・大きい空白の後
+    const top = topLevel(body)
+    let from = -1
+    body.forEach((t, k) => {
+      if (top[k] && (t === ',' || t === '\\quad' || t === '\\qquad' || t === '\\text')) from = k
+    })
+    if (from > 0 && arrowIn(body.slice(from))) {
+      let at = from + 1
+      if (body[from] === '\\text') at = body[at] === '{' ? closingBrace(body, at) + 1 : at + 1
+      const inner = body.slice(at).filter((t) => !SPACES.has(t))
+      if (body[from] === '\\text' && body[from - 1] === ',') from--
+      approach = limitApproach(inner, null)
+      body = body.slice(0, from)
+    }
+  }
+  while (body[body.length - 1] === ',' || SPACES.has(body[body.length - 1] ?? '')) body.pop()
+  // 字体の付いた O・o は、ただの文字に
+  let styled = false
+  for (let k = 0; k < body.length; k++) {
+    if (!LANDAU_FONTS.has(body[k])) continue
+    const close = body[k + 1] === '{' ? closingBrace(body, k + 1) : k + 1
+    const inner = body.slice(body[k + 1] === '{' ? k + 2 : k + 1, body[k + 1] === '{' ? close : close + 1)
+    if (inner.length === 1 && (inner[0] === 'O' || inner[0] === 'o')) {
+      body.splice(k, close - k + 1, inner[0])
+      styled = true
+    }
+  }
+  const isMark = (k: number) => (body[k] === 'O' || body[k] === 'o' || body[k] === '\\Theta') && (body[k + 1] === '(' || (body[k + 1] === '\\left' && body[k + 2] === '(')) && body[k - 1] !== '_'
+  const top = topLevel(body)
+  const at = (names: string[]) => body.map((t, k) => (top[k] && names.includes(t) ? k : -1)).filter((k) => k >= 0)
+  const side = approach?.side ? `,${approach.side}` : ''
+  const toward = approach ? `@toward(${approach.variable},${approach.target}${side})` : ''
+  const [relation, ...more] = at(['=', '\\in', '\\ll', '\\sim'])
+  if (relation === undefined || more.length > 0 || relation === 0 || relation === body.length - 1) return null
+  const [l, r] = [body.slice(0, relation), body.slice(relation + 1)]
+  const text = (toks: Token[]) => new Converter(toks).run()
+  if (body[relation] === '\\ll') return `${toward}@ll((${text(l)}),(${text(r)}))`
+  if (body[relation] === '\\sim') return approach ? `@asymp(${approach.variable},${approach.target}${side},(${text(l)}),(${text(r)}))` : null
+  if (!body.some((_, k) => k > relation && top[k] && isMark(k))) return null
+  // 向きが無くてよいのは、変数が n だけの式 n!=\mathcal O(n^n) だけ（\mathcal O(X) は開集合の族。様相の行）
+  const others = body.some((t) => t === '\\mathbb' || (/^[A-Za-z]$/.test(t) && !['n', 'e', 'O', 'o'].includes(t)))
+  if (!approach && (!styled || body[relation] !== '=' || others)) return null
+  return `${toward}${text(l)}=${text(r)}`
+}
+
 // ---- 極限・評価・定義の記法（文書 21 の RD7）----
 
 /** 片側の値の束縛変数の候補（括弧の中と関数の名前に無い最初のもの） */
@@ -9604,7 +9689,7 @@ function convertLatex(latex: string): string {
   // 最小・最大を取る点 \arg\min_{x\in A}f(x) は \operatorname{argmin} と同じ（文書 26 の SN18）
   latex = latex.replace(/\\arg\s*(?:\\[,!;:]\s*)?\\(min|max)(?![a-zA-Z])/g, '\\operatorname{arg$1}')
   // 極限で確かめる主張 f \sim g \quad (x \to a)・f_n \rightrightarrows f・a_n \to a（文書 21 の RD14・D23）
-  const limitClaim = limitClaimRow(latex)
+  const limitClaim = limitClaimRow(latex) ?? landauRow(latex)
   if (limitClaim !== null) return limitClaim
   // 商の行 \mathbb{R}^2/\mathbb{Z}^2・類の行 [a]_{\mathbb{R}/\mathbb{Z}}（文書 27 の NQ2）
   const quotient = quotientRow(latex)
@@ -10926,8 +11011,86 @@ function productsOfSets(toks: Token[]): Token[] {
   return toks
 }
 
+/** `\frac{a}{p}` だけの括弧 `\left(\frac{a}{p}\right)` が `at` から始まれば、分子・分母と、閉じ括弧の次の位置 */
+function lonelyFraction(toks: Token[], at: number): { top: Token[]; bottom: Token[]; next: number } | null {
+  let k = at
+  const skip = () => {
+    while (SPACES.has(toks[k] ?? '')) k++
+  }
+  const sized = toks[k] === '\\left'
+  if (sized) k++
+  if (toks[k++] !== '(') return null
+  skip()
+  if (!['\\frac', '\\dfrac', '\\tfrac'].includes(toks[k++] ?? '')) return null
+  const group = (): Token[] | null => {
+    skip()
+    if (toks[k] !== '{') return toks[k] === undefined ? null : [toks[k++]]
+    const close = closingBrace(toks, k)
+    if (close < 0) return null
+    const inner = toks.slice(k + 1, close)
+    k = close + 1
+    return inner
+  }
+  const top = group()
+  const bottom = top && group()
+  if (!top || !bottom) return null
+  skip()
+  if (sized && toks[k++] !== '\\right') return null
+  return toks[k] === ')' ? { top, bottom, next: k + 1 } : null
+}
+
+/**
+ * 数論の記号（文書 36 の RG3）:
+ * - 素数の個数 `\pi_{\mathbb P}(x)` → `\operatorname{primepi}(x)`（添字の無い `\pi(x)` は π·x のまま）
+ * - ルジャンドル・ヤコビの記号 `\left(\frac ap\right)`: 印 `_{\mathrm L}`・`_{\mathrm J}` を付けたものと、法が分母と同じ合同式
+ *   `\left(\frac ap\right)\equiv\cdots\pmod p` の中のもの（分母が法で割り切れる分数は、合同式では意味を持たない）。ほかの `\left(\frac37\right)` は分数のまま
+ */
+function arithmeticSymbols(toks: Token[]): Token[] {
+  const solid = (l: Token[]) => l.filter((t) => !SPACES.has(t) && t !== '{' && t !== '}').join('')
+  const moduli = toks.flatMap((t, k) => {
+    if (t !== '\\pmod') return []
+    let q = k + 1
+    while (SPACES.has(toks[q] ?? '')) q++
+    const close = toks[q] === '{' ? closingBrace(toks, q) : q
+    return close < 0 ? [] : [solid(toks.slice(q, close + 1))]
+  })
+  const out: Token[] = []
+  for (let k = 0; k < toks.length; ) {
+    if (toks[k] === '\\pi' && toks[k + 1] === '_') {
+      const close = toks[k + 2] === '{' ? closingBrace(toks, k + 2) : -1
+      const sub = close < 0 ? toks.slice(k + 2, k + 4) : toks.slice(k + 3, close)
+      const next = close < 0 ? k + 4 : close + 1
+      if (sub[0] === '\\mathbb' && solid(sub.slice(1)) === 'P') {
+        out.push(...tokenize('\\operatorname{primepi}'))
+        k = next
+        continue
+      }
+    }
+    const found = toks[k] === '\\left' || toks[k] === '(' ? lonelyFraction(toks, k) : null
+    if (found) {
+      let { next } = found
+      let name = moduli.includes(solid(found.bottom)) ? 'legendreSymbol' : ''
+      if (toks[next] === '_') {
+        const close = toks[next + 1] === '{' ? closingBrace(toks, next + 1) : -1
+        const mark = close < 0 ? [] : toks.slice(next + 2, close)
+        const letter = ['\\mathrm', '\\text', '\\textrm'].includes(mark[0]) ? solid(mark.slice(1)) : ''
+        name = letter === 'L' ? 'legendreSymbol' : letter === 'J' ? 'jacobiSymbol' : ''
+        if (name) next = close + 1
+      }
+      if (name) {
+        out.push(...tokenize(`\\operatorname{${name}}`), '\\left', '(', ...arithmeticSymbols(found.top), ',', ...found.bottom, '\\right', ')')
+        k = next
+        continue
+      }
+    }
+    out.push(toks[k++])
+  }
+  return out
+}
+
 /** 行の略記の読み替え（字句のまま）: 合同式・集合の直積・1 行の場合分け・後ろの括弧の条件・一般解の整数・値の並び */
 function rowAbbreviations(toks: Token[]): Token[] {
+  if (toks.includes('\\pi') || toks.includes(')')) toks = arithmeticSymbols(toks)
   if (toks.includes('\\pmod')) toks = pmodItems(toks)
   if (toks.includes('\\prod')) toks = productsOfSets(toks)
   // ∃a∈[0,1] \left(…\right) の括弧は中身（文書 13 の RL0）

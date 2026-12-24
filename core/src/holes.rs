@@ -412,7 +412,7 @@ fn piece_margins(args: &[Expr]) -> impl Iterator<Item = &Expr> {
 /// 場合分けのほかの跳ぶ関数の、中身と、整数ごとに跳ぶか
 fn step_argument(f: Func, args: &[Expr]) -> Option<(Expr, bool)> {
     match (f, args) {
-        (Func::Floor | Func::Ceil, [g]) => Some((g.clone(), true)),
+        (Func::Floor | Func::Ceil | Func::PrimePi, [g]) => Some((g.clone(), true)),
         (Func::Round, [g]) => Some((crate::diff::add(g.clone(), Expr::Num(0.5)), true)),
         (Func::Mod, [a, b]) => Some((crate::diff::div(a.clone(), b.clone()), true)),
         (Func::Sign | Func::Heaviside, [g]) => Some((g.clone(), false)),
@@ -421,7 +421,7 @@ fn step_argument(f: Func, args: &[Expr]) -> Option<(Expr, bool)> {
 }
 
 /// 傾きが定数の $g$ なら（傾き, $g(0)$）
-fn line_of(g: &Expr, variable: &str, params: &Params) -> Option<(f64, f64)> {
+pub(crate) fn line_of(g: &Expr, variable: &str, params: &Params) -> Option<(f64, f64)> {
     let slope = crate::diff::diff(g, variable).ok().filter(|d| !d.uses_var(variable))?;
     let number = |e: &Expr| Program::compile_with(e, &[variable], params).ok().map(|p| samples(&p, &[&[0.0]])[0]).filter(|v| v.is_finite());
     Some((number(&slope).filter(|m| *m != 0.0)?, number(g)?))
@@ -553,6 +553,7 @@ fn snapped(expr: &Expr, steps: &[Step], near: &dyn Fn(f64) -> bool) -> Expr {
                 Func::Round => (n - 0.5).round(),
                 Func::Mod | Func::Sign => 0.0,
                 Func::Heaviside => 0.5,
+                Func::PrimePi => crate::arith::prime_count(n),
                 _ => n,
             }))
         }

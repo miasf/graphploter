@@ -18,6 +18,7 @@ pub(crate) mod structure;
 pub mod apollonius;
 pub mod apparent;
 pub mod aspect;
+mod arith;
 mod axioms;
 pub mod basin;
 pub(crate) mod belongs;
@@ -8049,7 +8050,7 @@ fn explicit_curve_breaks(
 fn explicit_curve_ends(expr: &parser::Expr, prog: &eval::Program, names: &[String; 3], axis: usize, ctx: &Ctx) -> Vec<holes::Break> {
     let (params, dom) = (&ctx.space.with_hidden(ctx.params), ctx.dom);
     let breaks = explicit_curve_breaks(expr, prog, names, axis, params, dom);
-    if !ctx.jump_ends || prog.has_pointwise() {
+    if !ctx.jump_ends || prog.has_slow_pointwise() {
         return breaks;
     }
     let free = usize::from(axis == 0);
@@ -10063,7 +10064,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             }
         }
         // 点ごとの極限（文書 2 の X7）の曲線は、再生・ドラッグ中は最初の 400 等分の点だけ（1 点ごとに極限を求めるので重い）
-        P::Explicit { axis, prog, names, .. } if prog.has_pointwise() && !ctx.refine => {
+        P::Explicit { axis, prog, names, .. } if prog.has_slow_pointwise() && !ctx.refine => {
             b.curve = true;
             let other = if *axis == 0 { &names[1] } else { &names[0] };
             b.kind = format!("{} = f({})", names[*axis], other);
@@ -10074,7 +10075,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             let other = if *axis == 0 { &names[1] } else { &names[0] };
             b.kind = format!("{} = f({})", names[*axis], other);
             let breaks = explicit_curve_ends(expr, prog, names, *axis, ctx);
-            (b.inner, b.holes) = if prog.has_pointwise() {
+            (b.inner, b.holes) = if prog.has_slow_pointwise() {
                 // 点ごとの極限（座標を含む ∞ の積・入れ子の …・X7 の極限）の曲線は、細かくする回を 1 秒まで（1 点ごとに重い。
                 // 文書 19 の EL11、計画 docs/plan-bugfix.md の決めたこと 4）
                 mesh::with_curve_ms(1000.0, || mesh::explicit_curve_with_holes(prog, *axis, dom, ctx.size * 1e-4, &breaks))

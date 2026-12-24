@@ -44,6 +44,8 @@ pub(crate) enum End {
 pub(crate) struct PointIntegral {
     pub(crate) lo: End,
     pub(crate) hi: End,
+    /// 複素数の積分の実部か虚部か。値が $\int\lvert f\rvert$ に比べて丸めの程度なら 0 にする（値が実数の積分に、虚部のごみを残さない）
+    pub(crate) part: bool,
     pub(crate) body: Program,
     /// 変わり目のもとになる式と種類
     pub(crate) parts: Vec<(Program, Kind)>,
@@ -98,6 +100,11 @@ impl PointIntegral {
     }
 
     fn value(&self, at: &[f64]) -> Option<f64> {
+        let (v, size) = self.sum(at)?;
+        Some(if self.part && v.abs() <= 1e-13 * size { 0.0 } else { v })
+    }
+
+    fn sum(&self, at: &[f64]) -> Option<Sum> {
         let one = |p: &Program| {
             let cols: Vec<&[f64]> = at.chunks(1).collect();
             let mut out = [0.0];
@@ -110,18 +117,21 @@ impl PointIntegral {
         };
         let (a, b) = (end(&self.lo)?, end(&self.hi)?);
         if a == b {
-            return Some(0.0);
+            return Some((0.0, 0.0));
         }
         let (lo, hi, sign) = if a < b { (a, b, 1.0) } else { (b, a, -1.0) };
         let peaks = self.peaks.iter().map(|(p, h)| (one(p), *h)).filter(|(c, _)| c.is_finite()).collect();
         let point = At { whole: self, at, peaks };
         let v = match (lo.is_finite(), hi.is_finite()) {
-            (true, true) => point.piece(Map::Same, lo, hi)?.0,
+            (true, true) => point.piece(Map::Same, lo, hi)?,
             (true, false) => point.half_line(lo, 1.0)?,
             (false, true) => point.half_line(hi, -1.0)?,
-            (false, false) => point.half_line(0.0, -1.0)? + point.half_line(0.0, 1.0)?,
+            (false, false) => {
+                let (l, r) = (point.half_line(0.0, -1.0)?, point.half_line(0.0, 1.0)?);
+                (l.0 + r.0, l.1 + r.1)
+            }
         };
-        Some(sign * v)
+        Some((sign * v.0, v.1))
     }
 }
 
@@ -139,7 +149,7 @@ impl At<'_> {
     /// 端 c から向き d の半直線の上の積分（向きは小さいほうから大きいほう）。幅を倍々にした区間を順に足し、
     /// 続けて 2 つの区間と、その先の全体の粗い見積もりが、丸めの程度になったら終える。
     /// 終わらなければ（べきで小さくなる中身）、残りを $t = c + d\frac{u}{1-u}$ で 1 つの区間に写す
-    fn half_line(&self, c: f64, d: f64) -> Option<f64> {
+    fn half_line(&self, c: f64, d: f64) -> Option<Sum> {
         // 中身の山は 0 か 2 次式の中心のそばにあると見て、そこを越えるまでは終えない
         let far = self.peaks.iter().map(|(p, h)| d * (p - c) + 28.0 * h.unwrap_or(1.0)).chain([-d * c]).fold(0.0f64, f64::max);
         let (mut value, mut size) = (0.0, 0.0);
@@ -152,11 +162,11 @@ impl At<'_> {
             quiet = if s <= 1e-14 * size { quiet + 1 } else { 0 };
             (r0, r1) = (r1, 2.0 * r1);
             if quiet >= 2 && size > 0.0 && r0 > far && self.rough_size(Map::Tail(c + d * r0, d)) <= 1e-13 * size {
-                return Some(value);
+                return Some((value, size));
             }
         }
-        let (v, _) = self.piece(Map::Tail(c + d * r0, d), 0.0, 1.0)?;
-        Some(value + v)
+        let (v, s) = self.piece(Map::Tail(c + d * r0, d), 0.0, 1.0)?;
+        Some((value + v, size + s))
     }
 
     /// $u \in [0, 1]$ の上の $\int |f|$ の粗い見積もり（値が有限でない所があれば ∞）

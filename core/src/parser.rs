@@ -2004,6 +2004,9 @@ impl Parser<'_> {
                 if let Some(call) = self.special_sub_call(&name, Some(index.clone())) {
                     return Ok(call);
                 }
+                if let Some(call) = self.arithmetic_call(&name, Some(index.clone())) {
+                    return Ok(call);
+                }
             }
             // 偏微分の略記に点を入れた f_x(a, b)・f_{xy}(a_n, b_n)（f は定義した名前）: 点での値 @at(f_x, x, a, y, b)（#381。
             // 前は f_x と組 (a, b) の掛け算に読んだ）
@@ -2041,6 +2044,15 @@ impl Parser<'_> {
         // 1 つの名前になった {J_F}（\det J_F）
         if let Some(f) = name.strip_prefix("J_").filter(|f| self.names.iter().any(|n| n == f)) {
             return self.jacobian(f.to_string());
+        }
+        // 数論の関数 φ(n)・μ(n)・d(n)・σ_2(n)（文書 36 の RG3）
+        if let Some(call) = self.arithmetic_call(&name, None) {
+            return Ok(call);
+        }
+        if let Some(k) = name.strip_prefix("sigma").and_then(|k| k.parse::<u32>().ok()) {
+            if let Some(call) = self.arithmetic_call("sigma", Some(Expr::Num(f64::from(k)))) {
+                return Ok(call);
+            }
         }
         // 1 文字の名前の特殊関数 W(x)・η(x)（D2）
         if name == "W" || name == "eta" {
@@ -2182,6 +2194,70 @@ impl Parser<'_> {
             self.i = start;
         }
         found
+    }
+
+    /// 字句 `at` が Σ・Π の始まり（`@sumset(d; …) 項`）なら、その添字の文字の届く所（中身は直後の項なので、同じ深さの +・−・関係・区切りまで）
+    fn sum_scope(&self, at: usize) -> Option<std::ops::Range<usize>> {
+        let tok = |k: usize| self.toks.get(k).map(|t| &t.tok);
+        let Some(Tok::Op(op)) = tok(at) else { return None };
+        if !matches!(op.as_str(), "sumset" | "prodset" | "sum" | "prod") || tok(at + 1) != Some(&Tok::LParen) {
+            return None;
+        }
+        let mut depth = 0;
+        let mut head = true;
+        for k in at + 1..self.toks.len() {
+            match tok(k)? {
+                Tok::LParen | Tok::Sub | Tok::LBracket | Tok::LMat | Tok::Sym('⦃') => depth += 1,
+                Tok::RParen | Tok::RBracket | Tok::RMat | Tok::Sym('⦄') => {
+                    depth -= 1;
+                    if depth < 0 {
+                        return Some(at..k);
+                    }
+                    if depth == 0 && head {
+                        head = false;
+                        // 項の頭の符号は、区切りでない
+                        if matches!(tok(k + 1), Some(Tok::Plus | Tok::Minus)) {
+                            return Some(at..self.toks.len());
+                        }
+                    }
+                }
+                Tok::Rel(_) | Tok::Plus | Tok::Minus | Tok::Comma | Tok::Semi | Tok::Sym(_) | Tok::Eof if depth == 0 => return Some(at..k),
+                _ => {}
+            }
+        }
+        Some(at..self.toks.len())
+    }
+
+    /// 数論の関数と読めるかもしれない呼び出し $\varphi(n)$・$\sigma_k(n)$（文書 36 の RG3）: 引数が整数の式の形
+    /// （[`crate::arith::integer_shape`]）のときだけ [`SUBCALL`] の節にする。読むかどうかは、同じ名前の行・スライダーを見て展開の段が決める。
+    /// 行の中に、同じ名前が括弧の無い形でもあれば（$\{d\mid\exists k,\ 12=d(2k+1)\}$ の d・$\rho=\varphi(2)\cos\varphi$ の φ）、それは数の文字なので、
+    /// 今までどおりの掛け算。ただし Σ・Π の添字の文字は、その Σ・Π の中だけ（$\sum_{d\mid n}1=d(n)$ の右辺は約数の個数）。角 θ・ρ のある行の φ も掛け算
+    fn arithmetic_call(&mut self, name: &str, sub: Option<Expr>) -> Option<Expr> {
+        if *self.peek() != Tok::LParen || crate::arith::letter(name, sub.is_some()).is_none() {
+            return None;
+        }
+        let letter = |k: usize| match &self.toks[k].tok {
+            Tok::Var(v) if v == "theta" || v == "rho" => name == "phi",
+            Tok::Var(v) if v == name && !matches!(self.toks.get(k + 1).map(|t| &t.tok), Some(Tok::LParen | Tok::Sub)) => {
+                let holds = |r: &std::ops::Range<usize>, at: usize| r.contains(&at);
+                let sums: Vec<_> = (0..k).filter_map(|s| self.sum_scope(s)).filter(|r| holds(r, k)).collect();
+                sums.is_empty() || sums.iter().any(|r| holds(r, self.i))
+            }
+            _ => false,
+        };
+        if (0..self.toks.len()).any(letter) {
+            return None;
+        }
+        let start = self.i;
+        self.next();
+        let args = self.args_until(Tok::RParen, "閉じ括弧 ')'").ok();
+        match args {
+            Some(args) if matches!(args.as_slice(), [a] if crate::arith::integer_shape(name, a)) => Some(SubCall::expr(name, sub, None, args)),
+            _ => {
+                self.i = start;
+                None
+            }
+        }
     }
 
     /// `,` で区切った式を、`close` まで読む（`close` も読み進める）

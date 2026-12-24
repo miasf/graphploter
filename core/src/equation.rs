@@ -1000,6 +1000,52 @@ fn definition_source(source: &str, params: &Params, space: &Space) -> Option<Opt
     })
 }
 
+/// 描く整数の点の数の目安。表示範囲の点がこれより多ければ、同じ間隔で飛ばして描く（そう書く）
+const LATTICE_POINTS: f64 = 20_000.0;
+
+/// `y = 式` の式が x の整数の点でしか値を持たないとき（[`crate::pointwise::ranged::lattice`]）の、点の並び。そうでなければ None
+fn lattice_points(chains: &[crate::parser::Chain], params: &Params, space: &Space, is_def: bool) -> Option<Plot> {
+    let [chain] = chains else { return None };
+    let shown = space.shown();
+    let (x, y) = (&shown[0], &shown[1]);
+    let is_y = |e: &Expr| matches!(e, Expr::Var(n) if n == y);
+    let body = match (chain.exprs.as_slice(), chain.rels.as_slice()) {
+        ([l, r], [Rel::Eq]) if is_y(l) => r,
+        ([l, r], [Rel::Eq]) if is_y(r) => l,
+        _ => return None,
+    };
+    let mut free = Vec::new();
+    body.collect_vars(&mut free);
+    if free.iter().any(|n| n != x && !params.contains_key(n)) {
+        return None;
+    }
+    let (slope, start) = crate::pointwise::ranged::lattice(body, x, params)?;
+    let prog = Program::compile_with(body, &[x.as_str()], params).ok()?;
+    crate::expand::note_params(prog.used_params());
+    let (lo, hi) = crate::expand::view_x();
+    let ends = [slope * lo + start, slope * hi + start];
+    let (first, last) = (ends[0].min(ends[1]).ceil(), ends[0].max(ends[1]).floor());
+    if !(first.is_finite() && last.is_finite()) {
+        return None;
+    }
+    let skip = ((last - first + 1.0) / LATTICE_POINTS).ceil().max(1.0);
+    if skip > 1.0 {
+        crate::expand::add_note(&format!("点が多いので {skip} 個おきに描いています"));
+    }
+    let xs: Vec<f64> = (0..=((last - first) / skip).floor().max(-1.0) as i64).map(|k| (first + skip * k as f64 - start) / slope + 0.0).collect();
+    let mut out = vec![C::new(0.0, 0.0); xs.len()];
+    if last >= first {
+        prog.eval_batch(&[&xs], &mut out);
+    }
+    let points = xs.iter().zip(&out).filter(|(_, v)| last >= first && v.im == 0.0 && v.re.is_finite()).map(|(x, v)| [*x, v.re, 0.0]).collect();
+    let what = "整数の点（ほかの所では値がありません）";
+    match crate::expand::def_line().filter(|_| is_def) {
+        Some(name) => crate::expand::mark_def_line(&name, Some(what.into())),
+        None => crate::expand::set_kind(what.into()),
+    }
+    Some(Plot::Points { points, line: false, sequence: None })
+}
+
 /// 描かない値の定義の行 `p = (a, 1)`（引数なし）の右辺が、決めていない名前を使うなら、その名前の誤り（BF23）。
 /// 前は誤りを出さず、使う行で初めて誤りになったので、定義の行に「a のスライダーを追加」が出なかった（関数の定義 f(x) = a x は、
 /// 描くので定義の行で誤りになる）。座標・媒介変数 t, u, v・角度 θ, φ は、使う行が決める名前なので数えない
@@ -1643,6 +1689,10 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
             chains
         }
     };
+    // 整数の点でしか値の無い式（$y=\varphi(x)$・$f(n)=\sum_{d\mid n}d$）は、整数の点で描く（文書 36 の RG3）
+    if let Some(p) = lattice_points(&chains, params, space, is_def) {
+        return Ok(p);
+    }
     // = の無い 1 つの式は、定数なら値を出す（文書 2 の V0。定数かどうかは lib.rs の plot が value::of_exprs で決める）
     let lone = |cs: &[crate::parser::Chain]| match cs {
         [c] if !is_def && c.rels.is_empty() && c.exprs.len() == 1 => Some(c.exprs[0].clone()),

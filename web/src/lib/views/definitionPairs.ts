@@ -345,6 +345,33 @@ const RULES: readonly Rule[] = [
       return { latex: R`\#\left\{${k}\in\left\{1,\dots,${n}\right\}\mid\gcd\left(${k},${n}\right)=1\right\}`, shape: 'atom', note: '正の整数のとき' }
     },
   },
+  // 数論の関数（文書 36 の RG3）
+  {
+    names: ['moebius', 'mobius'],
+    counts: [1],
+    open: ([n], sheet, latex) => {
+      const k = fresh(sheet, latex, ['k', 'm', 'j'])
+      return { latex: R`\sum_{1\le ${k}\le ${n},\gcd\left(${k},${n}\right)=1}\cos\frac{2\pi ${k}}{${n}}`, shape: 'big', note: '正の整数のとき（1 の原始 n 乗根の和）' }
+    },
+  },
+  {
+    names: ['divisorSigma'],
+    counts: [2],
+    open: ([k, n], sheet, latex) => {
+      const d = fresh(sheet, latex, ['d', 'm', 'j'])
+      return { latex: R`\sum_{${d}\mid ${n}}${d}^{${k}}`, shape: 'big', note: 'n が正の整数のとき' }
+    },
+  },
+  {
+    names: ['primeomega'],
+    counts: [1],
+    open: ([n]) => ({ latex: R`\sum_{p\mid ${n}}1`, shape: 'big', note: '正の整数のとき（p は素数）' }),
+  },
+  {
+    names: ['primepi'],
+    counts: [1],
+    open: ([x]) => ({ latex: R`\sum_{p\le ${x}}1`, shape: 'big', note: 'p は素数' }),
+  },
   {
     names: ['modinv'],
     counts: [2],
@@ -899,6 +926,67 @@ export const PAIRS: readonly DefinitionPair[] = [
     examples: [
       { short: R`\operatorname{totient}\left(12\right)`, want: [4], wrong: R`\#\left\{k\in\left\{1,\dots,12\right\}\mid\gcd\left(k,12\right)\ne1\right\}` },
       { rows: 'n=30;;k=2', short: R`\operatorname{totient}\left(n\right)+k`, want: [10], wrong: R`\operatorname{totient}\left(n+1\right)+k` },
+    ],
+  },
+  // 数論の関数（文書 36 の RG3）
+  {
+    name: 'moebius', call: R`\operatorname{moebius}(n)`, definition: R`\sum_{1\le k\le n,\ \gcd(k,n)=1}\cos\frac{2\pi k}{n}`, what: 'メビウスの μ 関数', when: 'n は正の整数', by: '値', state: '通る',
+    examples: [
+      { short: R`\operatorname{moebius}\left(30\right)`, want: [-1], wrong: R`\sum_{1\le k\le30,\gcd\left(k,30\right)=1}\sin\frac{2\pi k}{30}` },
+      { rows: 'n=12;;k=5', short: R`\operatorname{moebius}\left(n\right)+k`, want: [5], wrong: R`\operatorname{moebius}\left(n-1\right)+k` },
+    ],
+  },
+  {
+    name: 'mangoldt', call: R`\operatorname{mangoldt}(n)`, definition: R`-\sum_{d\mid n}\mu(d)\ln d`, what: 'フォン・マンゴルト関数 Λ', when: 'n は正の整数', by: '値', state: '通る',
+    why: '「定義を開く」には無い（右辺が μ を使うので、開いても短くならない）',
+    examples: [
+      { short: R`\operatorname{mangoldt}\left(8\right)`, long: R`-\sum_{d\mid8}\operatorname{moebius}\left(d\right)\ln d`, want: [Math.LN2], wrong: R`\sum_{d\mid8}\operatorname{moebius}\left(d\right)\ln d` },
+      { short: R`\operatorname{mangoldt}\left(12\right)`, long: R`-\sum_{d\mid12}\operatorname{moebius}\left(d\right)\ln d`, want: [0], wrong: R`-\sum_{d\mid6}\ln d` },
+    ],
+  },
+  {
+    name: 'divisorSigma', call: R`\operatorname{divisorSigma}(k,n)`, definition: R`\sum_{d\mid n}d^k`, what: '約数の k 乗の和', when: 'n は正の整数', by: '値', state: '通る',
+    examples: [
+      { short: R`\operatorname{divisorSigma}\left(2,12\right)`, want: [210], wrong: R`\sum_{d\mid12}d` },
+      { rows: 'n=28', short: R`\operatorname{divisorSigma}\left(1,n\right)-n`, want: [28], wrong: R`\operatorname{divisorSigma}\left(0,n\right)-n` },
+    ],
+  },
+  {
+    name: 'primeomega', call: R`\operatorname{primeomega}(n)`, definition: R`\sum_{p\mid n}1`, what: '異なる素因数の個数 ω', when: 'n は正の整数。p は素数', by: '値', state: '通る',
+    examples: [
+      { short: R`\operatorname{primeomega}\left(60\right)`, want: [3], wrong: R`\sum_{d\mid60}1` },
+      { rows: 'n=8', short: R`\operatorname{primeomega}\left(n\right)`, want: [1], wrong: R`\operatorname{primebigomega}\left(n\right)` },
+    ],
+  },
+  {
+    name: 'primebigomega', call: R`\operatorname{primebigomega}(n)`, definition: R`\sum_{p\mid n}\max\{j\in\mathbb N\mid p^j\mid n\}`, what: '重複を込めた素因数の個数 Ω', when: 'n は正の整数。p は素数', by: '値', state: '通る',
+    why: '「定義を開く」には無い（素数ごとの重複度は、数を書いた例で比べる）',
+    examples: [
+      { short: R`\operatorname{primebigomega}\left(60\right)`, long: R`\sum_{j=1}^{5}\sum_{q=2}^{60}\operatorname{isprime}\left(q\right)\left(\left\lfloor\frac{60}{q^{j}}\right\rfloor-\left\lfloor\frac{59}{q^{j}}\right\rfloor\right)`, want: [4], wrong: R`\sum_{p\mid60}1` },
+      { short: R`\operatorname{primebigomega}\left(72\right)`, long: R`\sum_{j=1}^{6}\sum_{q=2}^{72}\operatorname{isprime}\left(q\right)\left(\left\lfloor\frac{72}{q^{j}}\right\rfloor-\left\lfloor\frac{71}{q^{j}}\right\rfloor\right)`, want: [5], wrong: R`\sum_{j=1}^{2}\sum_{q=2}^{72}\operatorname{isprime}\left(q\right)\left(\left\lfloor\frac{72}{q^{j}}\right\rfloor-\left\lfloor\frac{71}{q^{j}}\right\rfloor\right)` },
+    ],
+  },
+  {
+    name: 'primepi', call: R`\pi_{\mathbb P}(x)`, definition: R`\sum_{p\le x}1`, what: 'x 以下の素数の個数', when: 'p は素数', by: '値', state: '通る',
+    examples: [
+      { short: R`\operatorname{primepi}\left(100\right)`, want: [25], wrong: R`\sum_{p\le100}p` },
+      { rows: 'c=30.5', short: R`\operatorname{primepi}\left(c\right)`, want: [10], wrong: R`\operatorname{primepi}\left(c+1\right)` },
+    ],
+  },
+  {
+    name: 'legendreSymbol', call: R`\left(\frac ap\right)_{\mathrm L}`, definition: R`\#\{x\in\{1,\dots,p\}\mid p\mid x^2-a\}-1`, what: 'ルジャンドルの記号', when: 'p は奇素数', by: '値', state: '通る',
+    why: '「定義を開く」には無い（法が奇素数かを、行からは確かめられない）',
+    examples: [
+      { short: R`\operatorname{legendreSymbol}\left(3,7\right)`, long: R`\#\left\{k\in\left\{1,\dots,7\right\}\mid7\mid k^2-3\right\}-1`, want: [-1], wrong: R`\#\left\{k\in\left\{1,\dots,7\right\}\mid7\mid k^2-4\right\}-1` },
+      { short: R`\operatorname{legendreSymbol}\left(2,17\right)`, long: R`\#\left\{k\in\left\{1,\dots,17\right\}\mid17\mid k^2-2\right\}-1`, want: [1], wrong: R`\#\left\{k\in\left\{1,\dots,17\right\}\mid17\mid k^2-3\right\}-1` },
+    ],
+  },
+  {
+    name: 'jacobiSymbol', call: R`\left(\frac an\right)_{\mathrm J}`, definition: R`\prod_i\left(\frac a{p_i}\right)\quad(n=\prod_ip_i)`, what: 'ヤコビの記号', when: 'n は正の奇数', by: '値', state: '通る',
+    why: '「定義を開く」には無い（n の素因数分解は、数を書いた例で比べる）',
+    examples: [
+      { short: R`\operatorname{jacobiSymbol}\left(2,15\right)`, long: R`\operatorname{legendreSymbol}\left(2,3\right)\operatorname{legendreSymbol}\left(2,5\right)`, want: [1], wrong: R`\operatorname{legendreSymbol}\left(2,3\right)` },
+      { short: R`\operatorname{jacobiSymbol}\left(7,45\right)`, long: R`\operatorname{legendreSymbol}\left(7,3\right)^2\operatorname{legendreSymbol}\left(7,5\right)`, want: [-1], wrong: R`\operatorname{legendreSymbol}\left(7,3\right)\operatorname{legendreSymbol}\left(7,3\right)` },
     ],
   },
   {

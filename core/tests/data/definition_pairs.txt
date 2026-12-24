@@ -78,6 +78,22 @@ absorbtime	値	通る	1e-9	4		P= ⟦1,0,0;0.5,0,0.5;0,0.5,0.5⟧␞{absorbtime} 
 absorbtime	値	通る	1e-9	6		P= ⟦1,0,0;0.5,0,0.5;0,0.5,0.5⟧␞{absorbtime} (P)*(0,0,1)	P= ⟦1,0,0;0.5,0,0.5;0,0.5,0.5⟧␞Q= ⟦0,0.5;0.5,0.5⟧␞( @sum(n,0,∞) Q^(n) ⟦1;1⟧ )*(0,1)	P= ⟦1,0,0;0.5,0,0.5;0,0.5,0.5⟧␞Q= ⟦0,0.5;0.5,0.5⟧␞( @sum(n,1,∞) Q^(n) ⟦1;1⟧ )*(0,1)
 totient	値	通る	1e-9	4		totient (12)	{count} (⦃k∣(k∈⦃1,2,3,4,5,6,7,8,9,10,11,12⦄)∧(gcd (k,12)=1)⦄)	{count} (⦃k∣(k∈⦃1,2,3,4,5,6,7,8,9,10,11,12⦄)∧(gcd (k,12)≠1)⦄)
 totient	値	通る	1e-9	10		n=30␞k=2␞totient (n)+k	n=30␞k=2␞{count} (⦃m∣(m∈⦃j∣(j∈ℤ)∧(1<=j<=n)⦄)∧(gcd (m,n)=1)⦄) +k	n=30␞k=2␞totient (n+1)+k
+moebius	値	通る	1e-9	-1		moebius (30)	@sumset(k; 1<=k<=30, gcd (k,30)=1) cos ((2 pi k)/(30))	@sumset(k; 1<=k<=30, gcd (k,30)=1) sin ((2 pi k)/(30))
+moebius	値	通る	1e-9	5		n=12␞k=5␞moebius (n)+k	n=12␞k=5␞@sumset(m; 1<=m<=n, gcd (m,n)=1) cos ((2 pi m)/(n))+k	n=12␞k=5␞moebius (n-1)+k
+mangoldt	値	通る	1e-9	0.6931471805599453		mangoldt (8)	- @sumset(d; d∣8) moebius (d) ln d	@sumset(d; d∣8) moebius (d) ln d
+mangoldt	値	通る	1e-9	0		mangoldt (12)	- @sumset(d; d∣12) moebius (d) ln d	- @sumset(d; d∣6) ln d
+divisorSigma	値	通る	1e-9	210		divisorSigma (2,12)	@sumset(d; d∣12) d^(2)	@sumset(d; d∣12) d
+divisorSigma	値	通る	1e-9	28		n=28␞divisorSigma (1,n)-n	n=28␞@sumset(d; d∣n) d^(1)-n	n=28␞divisorSigma (0,n)-n
+primeomega	値	通る	1e-9	3		primeomega (60)	@sumset(p; p∣60) 1	@sumset(d; d∣60) 1
+primeomega	値	通る	1e-9	1		n=8␞primeomega (n)	n=8␞@sumset(p; p∣n) 1	n=8␞primebigomega (n)
+primebigomega	値	通る	1e-9	4		primebigomega (60)	@sum(j,1,5) @sum(q,2,60) isprime (q)( floor(((60)/(q^(j))))- floor(((59)/(q^(j)))))	@sumset(p; p∣60) 1
+primebigomega	値	通る	1e-9	5		primebigomega (72)	@sum(j,1,6) @sum(q,2,72) isprime (q)( floor(((72)/(q^(j))))- floor(((71)/(q^(j)))))	@sum(j,1,2) @sum(q,2,72) isprime (q)( floor(((72)/(q^(j))))- floor(((71)/(q^(j)))))
+primepi	値	通る	1e-9	25		primepi (100)	@sumset(p; p<=100) 1	@sumset(p; p<=100) p
+primepi	値	通る	1e-9	10		c=30.5␞primepi (c)	c=30.5␞@sumset(p; p<=c) 1	c=30.5␞primepi (c+1)
+legendreSymbol	値	通る	1e-9	-1		legendreSymbol (3,7)	{count} (⦃k∣(k∈⦃1,2,3,4,5,6,7⦄)∧(7∣k^(2)-3)⦄) -1	{count} (⦃k∣(k∈⦃1,2,3,4,5,6,7⦄)∧(7∣k^(2)-4)⦄) -1
+legendreSymbol	値	通る	1e-9	1		legendreSymbol (2,17)	{count} (⦃k∣(k∈⦃1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17⦄)∧(17∣k^(2)-2)⦄) -1	{count} (⦃k∣(k∈⦃1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17⦄)∧(17∣k^(2)-3)⦄) -1
+jacobiSymbol	値	通る	1e-9	1		jacobiSymbol (2,15)	legendreSymbol (2,3) legendreSymbol (2,5)	legendreSymbol (2,3)
+jacobiSymbol	値	通る	1e-9	-1		jacobiSymbol (7,45)	legendreSymbol (7,3)^(2) legendreSymbol (7,5)	legendreSymbol (7,3) legendreSymbol (7,3)
 modinv	値	通る	1e-9	5		modinv (3,7)	min ⦃k∣(k∈ℕ)∧(3k%%7=1)⦄	min ⦃k∣(k∈ℕ)∧(3k%%7=2)⦄
 modinv	値	通る	1e-9	7		k=7␞2 modinv (k,20)+1	k=7␞2 min ⦃n∣(n∈ℕ)∧(kn%%20=1)⦄ +1	k=7␞2 min ⦃n∣(n∈ℕ)∧(kn%%20=2)⦄ +1
 stirling	値	通る	1e-9	7		stirling (4,2)	((1)/(2!)) @sum(j,0,2) (-1)^(j) nCr(2,j) (2-j)^(4)	@sum(j,0,2) (-1)^(j) nCr(2,j) (2-j)^(4)

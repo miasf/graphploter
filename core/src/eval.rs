@@ -1535,6 +1535,16 @@ impl Program {
     }
 
     /// 点ごとの極限の命令（文書 2 の X7）を含むか
+    pub fn has_slow_pointwise(&self) -> bool {
+        self.code.ops.iter().any(|op| matches!(op, Op::Limit(m, _) if !m.is_ranged()))
+    }
+
+    /// 範囲に座標の入る Σ・Π（階段のグラフ）を使うか
+    pub fn has_stairs(&self) -> bool {
+        self.code.ops.iter().any(|op| matches!(op, Op::Limit(m, _) if m.is_ranged()) || matches!(op, Op::Call1(Func::PrimePi, _)))
+    }
+
+    /// 点ごとの極限の命令を使うか（範囲に座標の入る Σ・Π も）
     pub fn has_pointwise(&self) -> bool {
         self.code.ops.iter().any(|op| matches!(op, Op::Limit(..)))
     }
@@ -2057,6 +2067,17 @@ impl Compiler<'_> {
                 let limit = crate::pointwise::PointwiseLimit::new_series(series, target);
                 return Ok(self.b.push(Op::Limit(Arc::new(limit), ids)));
             }
+            // 範囲に座標の入る Σ・Π（文書 36 の RG3）: 端・約数を並べる数は [座標…]、条件と項は [座標…, 添字] の式にする
+            if op == crate::pointwise::ranged::OP {
+                let with: Vec<&str> = coords.iter().copied().chain([fresh.as_str()]).collect();
+                let mut free = Vec::new();
+                body.collect_vars(&mut free);
+                let values: Vec<String> = free.iter().filter_map(|n| self.params.get(n).map(|v| format!("{n}={v:?}"))).collect();
+                let compile = |e: &Expr, inner: bool| Program::compile_with(e, if inner { &with } else { &coords }, self.params);
+                let sum = crate::pointwise::ranged::RangedSum::compile(args, coords.len(), &compile, &values.join(","))?;
+                let limit = crate::pointwise::PointwiseLimit::new_ranged(sum, target);
+                return Ok(self.b.push(Op::Limit(Arc::new(limit), ids)));
+            }
             // 集合の上の Σ・Π で添字の組が多いもの（BF17。`expand.rs` の `set_sum`）: 項を、座標の後ろに添字の内部の名前を並べた式にする
             if op == crate::pointwise::series::SET_OP {
                 let Some((sum, set, term, locals)) = crate::pointwise::series::read_set_node(args) else { return Err("内部エラー: 集合の上の Σ・Π の形".into()) };
@@ -2091,7 +2112,12 @@ impl Compiler<'_> {
     /// [座標…, 積分の変数] の式にして、1 つの命令にする。積分の変数は `#` で始まる名前なので、座標と重ならない
     fn pointwise_integral(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<usize, String> {
         use crate::pointwise::integral::{End, PointIntegral};
-        let [lo, hi] = args else { return Err("内部エラー: 点ごとに積む積分の形".into()) };
+        // 3 つ目の引数は、複素数の積分の実部・虚部の印（丸めの程度の値を 0 にする）
+        let (lo, hi, part) = match args {
+            [lo, hi] => (lo, hi, false),
+            [lo, hi, Expr::Num(_)] => (lo, hi, true),
+            _ => return Err("内部エラー: 点ごとに積む積分の形".into()),
+        };
         let mut names = Vec::new();
         body.collect_vars(&mut names);
         names.retain(|n| n != var);
@@ -2112,6 +2138,7 @@ impl Compiler<'_> {
         let integral = PointIntegral {
             lo: end(lo)?,
             hi: end(hi)?,
+            part,
             body: Program::compile_with(body, &inner, self.params)?,
             parts: parts.iter().map(|(g, k)| Ok((Program::compile_with(g, &inner, self.params)?, *k))).collect::<Result<_, String>>()?,
             peaks: crate::breakpoints::quadratic_peaks(body, var, self.params)

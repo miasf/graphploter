@@ -83,6 +83,7 @@ pub(crate) mod matrix_rows;
 pub(crate) mod matrix_sets;
 pub(crate) mod matrix_words;
 pub mod measure;
+pub(crate) mod landau;
 pub(crate) mod neighborhood;
 pub(crate) mod nets;
 pub mod numbers;
@@ -239,6 +240,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("edge_bits", edge_bits::shape),
     // 分布の見せ方（文書 30 の DF1）: 数の並び・有限集合・数列の行を、⚙ で見せ方を選んだときだけ
     ("spread", spread::row),
+    // 漸近の主張 f = O(g)・f = h + o(g)・f = Θ(g)（文書 36 の RG3）
+    ("landau", landau::row),
     // ⚙「ε と δ」を入れた極限・関数・数列の行（文書 30 の DF3）。⚙ が切ってあれば何も見ない
     ("neighborhood", neighborhood::row),
     // ⚙「証拠・反例」を入れた ∀・∃ の文の行（文書 33 の TS2・文書 31 の LF5）。⚙ が切ってあれば何も見ない
@@ -303,6 +306,7 @@ pub const CLAIMS: &[(&str, ClaimFn)] = &[
     // 微分形式の定義（文書 36 の RG2）
     ("forms", forms::claim),
     ("permutation", permutation::claim),
+    ("landau", landau::claim),
     // ブール代数とその拡張（文書 32）
     ("algebra", algebra::claim),
     ("cube", cube::claim),
@@ -1165,7 +1169,8 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
             }
         });
     };
-    let defines = own.as_ref().map(|c| c.name().to_string());
+    // # で始まる名前は、行を定義として読ませないためだけの名前（漸近の主張 `views/landau.rs`）
+    let defines = own.as_ref().map(|c| c.name().to_string()).filter(|n| !n.starts_with('#'));
     if !matches!(shaped, Shaped::No) || own.is_some() {
         note_sliders(text, params);
     }

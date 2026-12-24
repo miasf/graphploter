@@ -240,10 +240,20 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
           ...key('f|ₓ', '\\left.#?\\right|_{x=#?}', '点での値（x に指定した値を代入する。長押しで評価 F|_a^b・[F]_a^b = F(b) − F(a)）'),
           variants: ['\\left.#?\\right|_{#?}^{#?}', '\\left[#?\\right]_{#?}^{#?}'],
         },
-        key('φ(n)', '\\operatorname{totient}\\left(#?\\right)', 'オイラーの φ 関数（n 以下で n と互いに素な数の個数）'),
+        // 数論の関数（文書 36 の RG3）は、φ(n) と 素数? の長押しに
+        {
+          ...key('φ(n)', '\\operatorname{totient}\\left(#?\\right)', 'オイラーの φ 関数（n 以下で n と互いに素な数の個数。長押しで、教科書の書き方 φ(n)・メビウスの μ(n)・Λ(n)・約数の k 乗の和 σ_k(n)・約数の個数 d(n)・素因数の個数 ω(n)・Ω(n) と、どんな式でも使える長い名前）'),
+          variants: [
+            '\\varphi\\left(#?\\right)', '\\mu\\left(#?\\right)', '\\Lambda\\left(#?\\right)', '\\sigma_{#?}\\left(#?\\right)', 'd\\left(#?\\right)', '\\omega\\left(#?\\right)', '\\Omega\\left(#?\\right)',
+            '\\operatorname{moebius}\\left(#?\\right)', '\\operatorname{mangoldt}\\left(#?\\right)', '\\operatorname{divisorSigma}\\left(#?,#?\\right)', '\\operatorname{primeomega}\\left(#?\\right)', '\\operatorname{primebigomega}\\left(#?\\right)',
+          ],
+        },
         key('a⁻¹ mod m', '\\operatorname{modinv}\\left(#?,#?\\right)', '合同式の逆元 modinv(a, m)'),
         key('S(n,k)', '\\operatorname{stirling}\\left(#?,#?\\right)', '第 2 種スターリング数'),
-        key('素数?', '\\operatorname{isprime}\\left(#?\\right)', '素数判定（素数なら 1、そうでなければ 0）'),
+        {
+          ...key('素数?', '\\operatorname{isprime}\\left(#?\\right)', '素数判定（素数なら 1、そうでなければ 0。長押しで、x 以下の素数の個数・ルジャンドルの記号・ヤコビの記号）'),
+          variants: ['\\pi_{\\mathbb{P}}\\left(#?\\right)', '\\left(\\frac{#?}{#?}\\right)_{\\mathrm{L}}', '\\left(\\frac{#?}{#?}\\right)_{\\mathrm{J}}'],
+        },
         key('(n)ᵣ', '\\left(#?\\right)_{#?}', '下降階乗 (n)_r = n(n−1)⋯(n−r+1)（上昇階乗は特殊関数の pochhammer）'),
       ],
     ],
@@ -358,7 +368,11 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
           ...key('Σ収束', '\\left\\{x\\mid\\sum_{n=1}^{\\infty}#?\\text{ が収束}\\right\\}', '級数が収束する点の集合 {x | Σ aₙxⁿ が収束}（長押しで複素数 z ∈ ℂ・「が収束」だけ・「が発散」。級数の行は ⚙ で収束円が描ける）'),
           variants: ['\\left\\{z\\in\\mathbb{C}\\mid\\sum_{n=1}^{\\infty}#?\\text{ が収束}\\right\\}', '#?\\text{ が収束}', '#?\\text{ が発散}'],
         },
-        key('∼', '#?\\sim #?\\quad\\left(x\\to#?\\right)', '漸近等価 f ∼ g（x → a）: x → a で f/g → 1 かを確かめる'),
+        // f = O(g) など（文書 36 の RG3）は長押しに
+        {
+          ...key('∼', '#?\\sim #?\\quad\\left(x\\to#?\\right)', '漸近等価 f ∼ g（x → a）: x → a で f/g → 1 かを確かめる（長押しで f = O(g)・o(g)・Θ(g)・f ≪ g。比の極限で決め、帯 C|g| を描く）'),
+          variants: ['#?=O\\left(#?\\right)\\quad\\left(x\\to#?\\right)', '#?=o\\left(#?\\right)\\quad\\left(x\\to#?\\right)', '#?=\\Theta\\left(#?\\right)\\quad\\left(x\\to#?\\right)', '#?\\ll #?\\quad\\left(x\\to#?\\right)'],
+        },
         key('⇉', '#?\\rightrightarrows #?\\quad\\left(x\\in\\left[#?,#?\\right]\\right)', '一様収束 f_n ⇉ f（x ∈ [a, b]）: sup|f_n − f| → 0（n → ∞）かを確かめる'),
       ],
       [
@@ -805,7 +819,7 @@ export const KEY_ALIASES: Record<string, string> = {
   // 実数の立方根は √ の長押しの ∛（surd(x, 3)。中身が実数なら同じ値）
   cbrt: 'surd',
   unitstep: 'heaviside', diracdelta: 'dirac',
-  lngamma: 'loggamma', Li: 'polylog', eulerphi: 'totient',
+  lngamma: 'loggamma', Li: 'polylog', eulerphi: 'totient', mobius: 'moebius',
   expIntegralEi: 'Ei', expIntegralE: 'En', logIntegral: 'li', sinIntegral: 'Si', cosIntegral: 'Ci', sinhIntegral: 'Shi', coshIntegral: 'Chi',
   sphericalBesselJ: 'sphericalJ', sphericalBesselY: 'sphericalY', productLog: 'lambertW',
 }

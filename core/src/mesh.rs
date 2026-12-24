@@ -512,7 +512,7 @@ fn explicit_surface_in(
     let threshold = if refine { h * 0.005 } else { h * 0.03 };
     // 点ごとの極限（文書 2 の X7）を含む式は、1 点ごとに極限を求めるので重い: 再生・ドラッグ中は段差も探さず最初の格子だけ。
     // 止まったときも、格子より細い山・谷・極は探さない（段差の切り分けと細分はする）
-    let heavy = prog.has_pointwise();
+    let heavy = prog.has_slow_pointwise();
 
     // 最初の格子の辺: 右 (i, j)–(i+1, j)、上 (i, j)–(i, j+1)、斜め (i, j)–(i+1, j+1)。番号の小さいほうが始点
     let rows = if heavy && !refine { 0 } else { m };
@@ -1810,7 +1810,7 @@ fn clip_to_height_range(
     let defined = |val: &C| height(*val, mode).is_finite();
     // 二分の回数。点ごとの極限（文書 2 の X7）を含む式は 1 点ごとに極限を求めるので重く、30 回では、表示範囲の上下に出る
     // 曲面（z = 2xy）の切り口だけで 7,000 点ほどを計算していた。8 回（辺の 1/256。最初の格子の辺でも画面の 1 画素より細かい）にする
-    let rounds = if prog.has_pointwise() { 8 } else { 30 };
+    let rounds = if prog.has_slow_pointwise() { 8 } else { 30 };
     // 辺 (a, b) の上で、条件 inside が成り立つ側（a の側）と成り立たない側の境目を、二分法でまとめて求めて点を足す
     let bisect = |pairs: &[(usize, usize)],
                       inside: &dyn Fn(&C) -> bool,
@@ -2097,7 +2097,7 @@ fn find_jumps_with(
     const EARLY_KEEP: f64 = 0.3;
     // 1 回目と 2 回目の二分の後、どちらも中点と両端の平均とのずれが、両端の差のこの倍より小さい候補は外す
     const MID_KEEP: f64 = 0.2;
-    let quick = early_exit && prog.has_pointwise();
+    let quick = early_exit && prog.has_slow_pointwise();
     // 候補: 両端が使えて、高さの差が大きい辺
     struct Cand {
         id: usize,
@@ -8529,6 +8529,19 @@ thread_local! {
 /// `f` の間、曲線を細かくする回を、始めてから `ms` ミリ秒を過ぎたら止める（[`set_fixed_timing`] の間は止めない）。
 /// 座標を含む ∞ の積の曲線（1 点ごとに項の対数の和を求める。1 点 0.1〜0.3 ms）で、表示の外へ急に伸びる所
 /// （1/(1 − x^k) の x → 1、1/Γ(x) の x < −8）を 14 回細かくすると 11 万点・20 秒かかるので（文書 19 の EL11）
+/// `f` の間に作る曲線を、階段（範囲に座標の入る Σ・Π。文書 36 の RG3）として切る
+fn with_stairs<T>(stairs: bool, f: impl FnOnce() -> T) -> T {
+    let before = STAIRS.with(|s| s.replace(stairs));
+    let out = f();
+    STAIRS.with(|s| s.set(before));
+    out
+}
+
+thread_local! {
+    /// 作っている曲線が階段か（[`with_stairs`]）
+    static STAIRS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 pub(crate) fn with_curve_ms<T>(ms: f64, f: impl FnOnce() -> T) -> T {
     let before = CURVE_MS.with(|c| c.replace(ms));
     let out = f();
@@ -8606,12 +8619,14 @@ fn curve_nd_ts_passes(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64)
         todo = ntodo;
     }
 
-    // 分け直しきれなかった長い区間は、値が飛んでいる（例: tan t の極）とみなして線を切る
-    let jump = tol * 200.0;
+    // 分け直しきれなかった長い区間は、値が飛んでいる（例: tan t の極）とみなして線を切る。
+    // 階段（[`with_stairs`]）は、狭めきった区間なら低い段でも切る（狭めきれないほど段が混んだ所は、つないだまま）
+    let (jump, stairs) = (tol * 200.0, STAIRS.with(std::cell::Cell::get));
+    let narrow = |k: usize| stairs && ts[k] - ts[k - 1] <= 1e-5 * (t.1 - t.0).abs() && dist(&ps[k - 1], &ps[k]) > tol;
     let mut points = Vec::with_capacity(ps.len() * d);
     let mut params = Vec::with_capacity(ps.len());
     for k in 0..ps.len() {
-        if k > 0 && todo[k - 1] && finite(&ps[k - 1]) && finite(&ps[k]) && dist(&ps[k - 1], &ps[k]) > jump {
+        if k > 0 && todo[k - 1] && finite(&ps[k - 1]) && finite(&ps[k]) && (dist(&ps[k - 1], &ps[k]) > jump || narrow(k)) {
             points.extend(std::iter::repeat_n(f64::NAN, d));
             params.push(f64::NAN);
         }
@@ -9173,7 +9188,8 @@ pub(crate) fn explicit_curve_passes(
                 positions.extend([f32::NAN; 3]);
             }
             let n = (EXPLICIT_CURVE_POINTS as f64 * ((right.0 - left.0) / (hi - lo))).ceil() as usize;
-            positions.extend(crate::origin::seq32(curve_nd_passes(&eval, 3, (left.0, right.0), n, tol, passes)));
+            let part = with_stairs(prog.has_stairs(), || curve_nd_passes(&eval, 3, (left.0, right.0), n, tol, passes));
+            positions.extend(crate::origin::seq32(part));
         }
         if let Some(next) = next {
             // 跳びの端の ○● は、値を含むかで分けて lib.rs の `curve_ends` が置く

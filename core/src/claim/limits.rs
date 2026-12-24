@@ -128,7 +128,7 @@ fn short_truth(t: Seen) -> &'static str {
 }
 
 /// 数の文（有効数字 4 桁で 1.000 のように桁をそろえる）
-fn value_text(v: f64) -> String {
+pub(crate) fn value_text(v: f64) -> String {
     if v.is_infinite() {
         return if v > 0.0 { "+∞".into() } else { "−∞".into() };
     }
@@ -160,7 +160,20 @@ fn asymptotic(args: &[Expr], params: &Params) -> Result<(Seen, String), String> 
             Ok((t.into(), format!("f/g → {}", target_text(v, 1.0, t))))
         }
         Err(e) if no_limit(&e) => Ok((Seen::False, format!("f/g の極限がありません（{e}）"))),
-        Err(e) => Err(e),
+        // 数値では決まらない比（∞/∞ になる $n!/(\sqrt{2\pi n}(\frac ne)^n)$）は、厳密の道で（文書 36 の RG3）
+        Err(e) => {
+            use crate::views::landau::{exact_limit, Limit};
+            let Expr::Binder { body, .. } = &lim else { return Err(e) };
+            let toward = side.map_or(0, |s| if s.is_minus_one() { -1 } else { 1 });
+            match exact_limit(body, var, target, toward, params) {
+                Limit::Value(v) => {
+                    let t = super::sign_of_difference(&lim, &Expr::Num(1.0), params).map_or(same(v, 1.0), |o| o.is_eq());
+                    Ok((t.into(), format!("f/g → {}", target_text(v, 1.0, t))))
+                }
+                Limit::Infinite(up) => Ok((Seen::False, format!("f/g → {}", if up { "+∞" } else { "−∞" }))),
+                _ => Err(e),
+            }
+        }
     }
 }
 
@@ -337,7 +350,7 @@ fn settles(l: &Expr, params: &Params) -> bool {
 
 /// 番号 $n$ は整数なので、$\sin$・$\cos$・$\tan$ の中の $\frac pqn\pi$ を $\frac{pn\bmod2q}q\pi$ に直した式。
 /// そのまま計算すると、大きい $n$ で丸めが育って $\sin n\pi$ が 0 から離れる
-fn at_integers(e: &Expr) -> Expr {
+pub(crate) fn at_integers(e: &Expr) -> Expr {
     use crate::functions::Func;
     use crate::parser::{BinOp, Constant};
     /// 和の項（真なら符号が逆）
