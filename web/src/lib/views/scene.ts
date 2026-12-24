@@ -30,6 +30,9 @@ export interface SceneLayer {
   sheets?: number
   /** 格子の面 [横の数, 縦の数]（塗りの層だけ）: 座標と値は三角形の頂点でなく格子の点。三角形は画面が張る */
   grid?: [number, number] | null
+  /** 点の集まりを濃さの図で描く（2D の点の層だけ）: [横の列の間隔, 縦の列の間隔, 列の数]（列の並ばない向きは 0）。
+   *  線の層にあれば、濃さの図に足す線（values は頂点ごとの明るさ） */
+  density?: [number, number, number] | null
 }
 
 export interface SceneCells {

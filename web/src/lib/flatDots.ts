@@ -15,11 +15,14 @@ export interface FlatDot {
 
 /**
  * 直径（CSS の画素。D20）: 注目する点・乗った点や押した点・押した印・白丸・点の行（太さの倍率 1）・点の集まり（太さの倍率 1）。
- * 点の集まり（点が DENSE_DOTS 個以上の行。軌道の点群など）は、8 px だと塗りつぶしたかたまりになるので、今の球の見た目に近い 3.5 px
+ * 点の集まり（点が DENSE_DOTS 個以上の行。軌道の点群など）は、8 px だと塗りつぶしたかたまりになるので、今の球の見た目に近い 3.5 px。
+ * 数万個の点（FINE_DOTS 個以上。分岐図など）は、濃さの模様がつぶれないよう 1.5 px
  */
-export const DOT_PX = { poi: 9, active: 12, pick: 12, hole: 11, point: 8, cloud: 3.5 } as const
+export const DOT_PX = { poi: 9, active: 12, pick: 12, hole: 11, point: 8, cloud: 3.5, fine: 1.5 } as const
 /** この数より点が多い行は、点の集まり（小さく描く。3D の球も、この数から粗い球にしている） */
 export const DENSE_DOTS = 1000
+/** この数より点が多い行は、もっと小さく描く */
+export const FINE_DOTS = 20000
 
 /**
  * 線の太さ（既定 3）から点の印の倍率へ。線を太くした式でも点は 1.25 倍（2D で直径 10 px）まで
@@ -32,7 +35,7 @@ export function dotScaleFor(lineWidth: number): number {
 
 /** 点の行の直径（CSS の画素）: 点の数と線の太さの倍率から */
 export function pointDotPx(count: number, scale: number): number {
-  return (count >= DENSE_DOTS ? DOT_PX.cloud : DOT_PX.point) * scale
+  return (count >= FINE_DOTS ? DOT_PX.fine : count >= DENSE_DOTS ? DOT_PX.cloud : DOT_PX.point) * scale
 }
 /** 注目する点の色（灰色） */
 export const POI_COLOR = 0x8a8f98

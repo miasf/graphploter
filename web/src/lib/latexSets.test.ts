@@ -72,7 +72,8 @@ for (const [latex, text, single] of [
   ['\\left[p\\right]_{\\frac{S^2}{p\\sim-p}}', '[p]_(S^(2)/(p∼-p))', false],
   ['S^1', 'S^(1)', false],
   ['S^1\\times S^1', 'S^(1)×S^(1)', false],
-  ['D^2', 'D^(2)', false],
+  // 名前の冪は、名前がほかの行の集合なら直積（文書 33）。集合の D が無ければ、印があっても円板のまま
+  ['D^2', 'D^(2)', true],
   // 同一視ではない行
   ['x\\sim y', 'x∼y', false],
   ['\\frac{\\partial f}{\\partial x}', latexToText('\\frac{\\partial}{\\partial x}f'), false],
@@ -197,6 +198,11 @@ for (const [latex, saved, fresh, mark] of [
   // 条件で書いた数直線の集合: 文と図は同じで、開閉と長さの説明が付く（文書 26 の SN22）
   [raw`\{x\mid x^2<4\}`, '⦃x∣x^(2)<4⦄', null, true],
   [raw`A+1`, 'A+1', null, false],
+  // 名前の冪（直積か要素ごとの冪かは、計算エンジンが A の中身で決める）。数や式の冪には印を付けない
+  [raw`A^2`, 'A^(2)', 'A^( 2)', true],
+  [raw`B=A^2`, 'B=A^(2)', 'B=A^( 2)', true],
+  [raw`y=x^2`, 'y=x^(2)', null, false],
+  [raw`x^2+y^2=1`, 'x^(2)+y^(2)=1', null, false],
 ] as const) {
   check(`${latex}（保存した行）`, latexToText(latex), saved)
   check(`${latex}（新しい行）`, latexToSetText(latex), fresh ?? saved)

@@ -1,5 +1,5 @@
 // 2D の点の印（平らな円。文書 15 の PI1）の、形のデータの並びのテスト
-import { DENSE_DOTS, DOT_PX, POI_COLOR, RING_PX, dotAttributes, dotScaleFor, pointDotPx, type FlatDot } from './flatDots.ts'
+import { DENSE_DOTS, DOT_PX, FINE_DOTS, POI_COLOR, RING_PX, dotAttributes, dotScaleFor, pointDotPx, type FlatDot } from './flatDots.ts'
 
 function check(actual: unknown, expected: unknown) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
@@ -14,7 +14,7 @@ function near(actual: ArrayLike<number>, expected: number[], tol = 1e-6) {
 }
 
 // 大きさ（D20）: 注目する点 9 px・乗った点と押した点 12 px・押した印 12 px・白丸 11 px・点の行 8 px（太さの倍率 1）。縁 2 px
-check(DOT_PX, { poi: 9, active: 12, pick: 12, hole: 11, point: 8, cloud: 3.5 })
+check(DOT_PX, { poi: 9, active: 12, pick: 12, hole: 11, point: 8, cloud: 3.5, fine: 1.5 })
 check(RING_PX, 2)
 check(POI_COLOR, 0x8a8f98)
 
@@ -46,6 +46,9 @@ check(pointDotPx(1, dotScaleFor(9)), 10)
 check(dotScaleFor(9), 1.25)
 check(pointDotPx(DENSE_DOTS, 1), 3.5)
 check(pointDotPx(8000, 2), 7)
+// 数万個の点（分岐図）は、模様が見えるよう小さく
+check(pointDotPx(FINE_DOTS - 1, 1), 3.5)
+check(pointDotPx(FINE_DOTS, 1), 1.5)
 const many: FlatDot[] = Array.from({ length: 1000 }, (_, i) => ({ p: [(i + 1) / 100, Math.sin((i + 1) / 100), 0], px: pointDotPx(1000, 1), filled: true, color: 0xff0000, ring: 0xff0000 }))
 const m = dotAttributes(many)
 check(m.size.length, 1000)

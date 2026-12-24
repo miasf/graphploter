@@ -534,6 +534,15 @@ fn statements_about_vectors() {
 fn empty_set_claims() {
     let s = Sets::new().set("line=true").def("A=⦃x∣x^(2)<0⦄").def("B=⦃x∣x^(2)<2⦄").def("C=⦃(x,y)∣x^(2)+y^(2)<=0⦄");
     truth(&s, &[("A=∅", "（真）"), ("B=∅", "（偽）"), ("C=∅", "（偽）"), ("A≠∅", "（偽）"), ("C≠∅", "（真）。例: (0, 0)"), ("E=∅", "E の定義")]);
+    // 画面は、∅ だけの行には新しい行の印を付けずに送る（印は、もとの A の行の分だけ）
+    for view in ["", "@A line=true\n@B line=true", "line=true\n@A line=true"] {
+        let s = Sets::new().set(view).def("A= ⦃x∣x^(2)<0⦄").def("B= ⦃x∣x^(2)<2⦄");
+        truth(&s, &[("A=∅", "（真）"), ("B=∅", "（偽）")]);
+        // 画面は、調べる行そのものも最後の定義として渡す
+        for (row, want) in [("A=∅", "（真）"), ("B=∅", "（偽）")] {
+            truth(&s.clone().def(row), &[(row, want)]);
+        }
+    }
 }
 
 /// 丸めた小数を正確な値と取り違えない。前は、どれも「偽」と答えた
@@ -701,4 +710,135 @@ fn indexed_functions_of_letters_like_n() {
     let s = Sets::new().set("line=true").def("p_(k)(n,q)=nCr(n,k)q^(k)(1-q)^(n-k)");
     close(&numbers(&s, "@sum(k,0,4) p_(k)(4,1/3)"), &[1.0], 1e-12, "全部の確率の和");
     close(&numbers(&s, "p_(2)(4,1/2)"), &[0.375], 1e-12, "真ん中");
+}
+
+/// 分岐図を定義だけで書く: 座標の入った漸化式の項を、番号の大きい所まで（文書 33 の TI10）。値は同じ漸化式を直に進めたもの
+#[test]
+fn bifurcation_by_definition() {
+    let logistic = Sets::new().set("line=true").def("a_(n+1)=xa_(n)(1-a_(n))").slider("a1", 0.5);
+    let square = Sets::new().set("line=true").def("a_(n+1)=a_(n)^(2)+x").slider("a0", 0.0);
+    let check = |s: &Sets, row: &str, first: usize, start: f64, last: usize, step: fn(f64, f64) -> f64, calm: std::ops::Range<f64>| {
+        assert!(s.read(row).unwrap().contains("番号ごとの点"), "{row}: {:?}", s.read(row));
+        let points: Vec<_> = s.shape(row).points.into_iter().filter(|p| calm.contains(&p[0])).collect();
+        assert!(points.len() > 200, "{row}: {} 個", points.len());
+        for p in points {
+            let mut a = start;
+            let mut near = f64::INFINITY;
+            for n in first..=last {
+                if n + 5 > last {
+                    near = near.min((a - p[1]).abs());
+                }
+                a = step(p[0], a);
+            }
+            assert!(near < 1e-4, "{row}: {p:?} の値は {near} 違う");
+        }
+    };
+    // カオスになる手前（x < 3.5、-1.3 < x）で比べる
+    for row in ["⦃(x,a_(n))∣x∈[0,4], n∈ℕ, 100<=n<=104⦄", "⦃(x,a_(n))∣x∈[0,4], n∈⦃100,101,102,103,104⦄⦄", "B= ⦃(x,a_(n))∣x∈[0,4], n∈⦃100,101,102,103,104⦄⦄"] {
+        check(&logistic, row, 1, 0.5, 104, |x, a| x * a * (1.0 - a), 0.01..3.5);
+    }
+    check(&square, "⦃(x,a_(n))∣x∈[-2,0.2], n∈ℕ, 60<=n<=64⦄", 0, 0.0, 64, |x, a| a * a + x, -1.3..0.2);
+    assert!(logistic.read("B= ⦃(x,a_(n))∣x∈[0,4], n∈⦃100,101,102⦄⦄").unwrap().contains("B の定義"));
+    // 番号が小さい・前の項の 1 次式なら、番号ごとの曲線のまま
+    assert!(logistic.read("⦃(x,a_(n))∣x∈[0,4], n∈⦃1,2,3⦄⦄").unwrap().contains("曲線の族（3 本）"));
+    assert!(logistic.read("B= ⦃(x,a_(n))∣x∈[0,4], n∈⦃1,2,3⦄⦄").unwrap().contains("曲線の族（3 本）"));
+    // 2D は、点を足し合わせる濃さの図（見えている範囲だけを細かく）。⚙ で 1 個ずつの点にもできる
+    let layer = |s: &Sets, row: &str| match s.plot(row) {
+        Ok(graph_core::equation::Plot::Scene(scene)) => scene.points[0].clone(),
+        other => panic!("{row}: {:?}", other.err()),
+    };
+    let row = "⦃(x,a_(n))∣x∈[0,4], n∈ℕ, 101<=n<=200⦄";
+    let gap = |s: &Sets| layer(s, row).density.expect("濃さの図").gap;
+    let (wide, near) = (gap(&logistic.clone().half(5.0)), gap(&logistic.clone().half(1.0)));
+    assert!(wide[0] > 0.0 && wide[1] == 0.0 && (near[0] * 4.0 / wide[0] - 1.0).abs() < 1e-9, "{wide:?} {near:?}");
+    for s in [logistic.clone().set("dots=true"), logistic.clone().solid()] {
+        assert!(layer(&s, row).density.is_none());
+    }
+    // 命令でも同じ図
+    let command = Sets::new().def("F(x,r)=r*x*(1-x)");
+    assert!(layer(&command, "@bifurcation(F,0.2,2.8,4)").density.is_some());
+    // 画面は、命令の名前の後に空白を入れて送る
+    assert!(layer(&command, "@bifurcation (F,0.2,2.8,4)").density.is_some());
+    let power = Sets::new().set("line=true").def("a_(n+1)=xa_(n)").slider("a1", 1.0);
+    assert!(power.read("⦃(x,a_(n))∣x∈[0,1], n∈ℕ, 1<=n<=40⦄").unwrap().contains("曲線の族（40 本）"));
+}
+
+/// カオスの帯の濃い筋は、山 1/2 を何回か写した曲線。拡大すると、深い（細かい）筋が見える。終わりの無い番号は、拡大で減った分の項を足す
+#[test]
+fn bifurcation_ridges_follow_the_zoom() {
+    // 画面の真ん中（原点）を、カオスの所 r = 3.8・a = 1/2 に合わせる
+    let s = Sets::new().set("line=true").def("a_(n+1)=(x+3.8)a_(n)(1-a_(n))").slider("a1", 0.3);
+    let scene = |s: &Sets, row: &str| match s.plot(row) {
+        Ok(graph_core::equation::Plot::Scene(scene)) => scene,
+        other => panic!("{row}: {:?}", other.err()),
+    };
+    let ended = "⦃(x,a_(n)-1/2)∣x∈[-0.3,0.2], n∈ℕ, 200<=n<=399⦄";
+    let endless = "⦃(x,a_(n)-1/2)∣x∈[-0.3,0.2], n∈ℕ, n>=200⦄";
+    // 線の点は、山を何回か写した曲線か、落ち着いた枝の上。いちばん浅い曲線の回数と、枝の点の数を返す
+    let shallowest = |scene: &graph_core::scene::Scene| {
+        let line = &scene.lines[0];
+        assert!(line.density.is_some() && line.values.len() * 3 == line.points.len());
+        let (mut least, mut branch, mut ridge) = (99, 0, 0);
+        for p in line.points.chunks(3).filter(|p| p[0].is_finite()) {
+            let f = |a: f64| (p[0] + 3.8) * a * (1.0 - a);
+            let mut a = 0.5;
+            let found = (1..=64).find(|_| {
+                a = f(a);
+                (a - 0.5 - p[1]).abs() < 1e-9
+            });
+            if let Some(k) = found {
+                ridge += 1;
+                least = least.min(k);
+            } else {
+                let mut a = 0.3;
+                (0..4000).for_each(|_| a = f(a));
+                let off = (0..64).map(|_| { a = f(a); (a - 0.5 - p[1]).abs() }).fold(f64::INFINITY, f64::min);
+                assert!(off < 5e-3, "{p:?} は枝から {off} 離れている");
+                branch += 1;
+            }
+        }
+        assert!(ridge > 30, "{ridge} 点");
+        (least, branch)
+    };
+    let (wide, near) = (scene(&s.clone().half(0.4), ended), scene(&s.clone().half(0.002), ended));
+    let (a, b) = (shallowest(&wide), shallowest(&near));
+    // 拡大した所には、広い図では見分けられない、8 回写した曲線が見える
+    assert!(a.0 <= 3 && a.1 > 100 && b.0 == 8, "広い {a:?}・拡大 {b:?}");
+    assert!(scene(&s.clone().half(0.4).set("ridges=false"), ended).lines.is_empty());
+    // 点の数
+    let count = |half: f64, row: &str| scene(&s.clone().half(half), row).points[0].points.len();
+    assert_eq!(count(0.6, ended), count(0.6, endless));
+    assert!(count(0.01, endless) > 5 * count(0.01, ended));
+    assert!(s.read(endless).unwrap().contains("から先の"));
+    // 分岐図でない集合の終わりの無い番号は、今までどおり
+    assert!(!s.read("⦃(x,n*x)∣x∈[0,4], n∈ℕ, n>=3⦄").unwrap().contains("から先の"));
+}
+
+/// 名前の集合の冪は、同じ集合どうしの直積（新しい行の指数の前の空白が印。保存した行の要素ごとの 2 乗は変えない）
+#[test]
+fn powers_of_named_sets_are_products() {
+    let s = Sets::new().set("line=true").def("A=(⦃1,2⦄)").def("I=⦃x∣x∈([0,1])⦄").def("M=⟦1,2;3,4⟧");
+    s.same("A^( 2)", "⦃1,2⦄×⦃1,2⦄");
+    s.same("A^( 2)", "A×A");
+    s.same("I^( 2)", "[0,1]×[0,1]");
+    s.same("A^(2)∩I^(2)", "⦃(1,1)⦄");
+    assert_eq!(s.shape("A^( 2)").points.len(), 4);
+    truth(&s, &[("(1,2)∈A^(2)", "（真）"), ("(1,3)∈A^(2)", "（偽）"), ("(0.5,2)∈I^(2)", "（偽）"), ("(1,2,1)∈A^(3)", "（真）"), ("A^( 2)=A×A", "（真）"), ("A^( 2)=⦃(1,1),(2,2)⦄", "（偽）")]);
+    truth(&s.clone().def("E=(⦃3⦄)"), &[("A×E=E×A", "（偽）")]);
+    close(&numbers(&s, "abs(A^( 2))"), &[4.0], 0.0, "要素の数");
+    // 続けて名前を付ける
+    let b = s.clone().def("B=A^( 2)");
+    truth(&b, &[("(2,1)∈B", "（真）"), ("(2,3)∈B", "（偽）")]);
+    // 直積に付けた名前（集合の記号の無い行）も、ほかの行で使える
+    let q = s.clone().def("Q=[0,1]×[0,2]").def("P=A×Q").def("c=a×b").def("a=(1,2,3)").def("b=(0,1,0)");
+    truth(&q, &[("(0.5,1.5)∈Q", "（真）"), ("(1.5,0.5)∈Q", "（偽）"), ("(2,0,1)∈P", "（真）"), ("(3,0,1)∈P", "（偽）")]);
+    q.same("Q∩⦃(x,y)∣y<=1⦄", "[0,1]×[0,1]");
+    // 行の順によらない・数の組どうしの × は外積のまま
+    truth(&s.clone().def("P=A×Q").def("Q=[0,1]×[0,2]"), &[("(2,0,1)∈P", "（真）"), ("(3,0,1)∈P", "（偽）")]);
+    close(&numbers(&Sets::new().def("c=(1,2)×(3,4)"), "c"), &[-2.0], 1e-15, "平面の外積");
+    close(&numbers(&q, "c"), &[-3.0, 0.0, 1.0], 1e-15, "外積");
+    // 行列の 2 乗は行列の積のまま
+    truth(&s, &[("@det(M^( 2))=4", "（真）")]);
+    // 印の無い（保存した）行は、要素ごとの 2 乗のまま
+    assert_eq!(s.shape("A^(2)").xs(), vec![1.0, 4.0]);
 }

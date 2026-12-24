@@ -1123,6 +1123,17 @@ fn boxed(right: &str) -> bool {
     matches!(crate::parser::parse_set(inner, &[]), Ok(SetE::Product(v)) if v.iter().all(|p| matches!(p, SetE::Interval { .. })))
 }
 
+/// ほかの行が、その名前を集合に決めているか（集合の記号のある行・それらの直積）
+fn names_set(name: &str, known: &Known, depth: usize) -> bool {
+    known.lines.iter().any(|l| {
+        l.split_once('=').is_some_and(|(n, r)| {
+            crate::expand::set_def_name(n) == name
+                && (r.contains(|c| LOGIC_CHARS.contains(c)) && crate::parser::parse_formula(r.trim(), &[]).is_ok_and(|f| crate::logic::as_set(&f).is_some())
+                    || depth > 0 && crate::expand::product_of_sets(r, &[], &|m| m != name && names_set(m, known, depth - 1)).is_some())
+        })
+    })
+}
+
 /// 新しい行の印のある定義の行（`A=(⦃1,2,3⦄)`・`A=⦃x∣x∈([0,1])⦄`。`latex.ts` の `latexToSetText`）と、それを使う要素ごとの計算の定義 `B=A+1`
 pub fn claim(line: &str, known: &Known) -> Option<Claim> {
     let (left, right) = line.split_once('=')?;
@@ -1165,6 +1176,10 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
         if crate::parser::parse_set(right, &[]).is_ok_and(|s| topological(&s)) {
             return None;
         }
+    }
+    // 集合どうしの直積 `P=A×Q`・`B=A×[0,1]`（ベクトルとの外積 `A×v` は要素ごと）は、集合の定義（expand.rs）
+    if crate::expand::product_of_sets(right, &[], &|n| n != name && names_set(n, known, 6)).is_some() {
+        return None;
     }
     let is_set = |n: &str| known.claims.get(n).is_some_and(|c| c.label == LABEL && matches!(c.data.as_ref().and_then(|d| d.downcast_ref::<Held>()), Some(Held::Many(_) | Held::Pair(..))));
     let used = sets_in(right, &[], &is_set)?;

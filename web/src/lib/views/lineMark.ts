@@ -18,6 +18,9 @@ const BUILT = /^(?:[^=∈∣⦃]+=)?(?:⦃(?![xyzw]=)[^,∣()]+∣|@big(?:cup|ca
 /** 集合の集合の行かもしれない文（包含の図の札が重なるかを決める。文書 26 の SN21）。名前だけの行は NUMBERS に当たる */
 const FAMILY = /_P\}|\{wp\}|∅|⊆|⦃[^∣⦄]*⦃/
 
+/** 名前の冪 A²（A がほかの行の集合なら直積）。印は空白だけなので（latex.ts の markPowers）、空白を除いた文では分からない */
+const POWER = /\^\( [2-9]\)/
+
 const attempt = (read: () => string) => {
   try {
     return read()
@@ -33,7 +36,7 @@ export function isSingleSet(latex: string): boolean {
   const set = attempt(() => latexToSetText(latex))
   if (text === null || set === null) return false
   const bare = text.replace(/\s+/g, '')
-  return SINGLE.test(bare) || isSetRowText(text) || BUILT.test(bare) || set.replace(/\s+/g, '') !== bare
+  return SINGLE.test(bare) || isSetRowText(text) || BUILT.test(bare) || POWER.test(set) || set.replace(/\s+/g, '') !== bare
 }
 
 /** 計算エンジンに送る行の文: 新しい行・「区間」を選んだ行は集合の読み、保存した行は今までの読み（変換できなければ例外） */

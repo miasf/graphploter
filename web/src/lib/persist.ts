@@ -157,6 +157,8 @@ export interface SavedItem {
   bands?: number
   /** 積分の図の値の色の段（IV2）: およその段の数（古い保存データには無い。無ければなめらか） */
   integralBands?: number
+  /** 積分の図の矢印（ベクトル場・接線・向きなど）を消しているか（false のときだけ保存する） */
+  integralArrows?: boolean
   /** 面積分の曲面の色の種類（文書 12 の IV8。f・stretch・both。古い保存データには無い。無ければ f） */
   integralValueKind?: 'f' | 'stretch' | 'both'
   /** 高さの色（文書 12 の IV3。viridis・shade・signed。古い保存データには無い。無ければ今までの塗り方） */

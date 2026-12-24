@@ -459,6 +459,26 @@ pub fn callable(name: &str) -> bool {
     definable(name) || matches!(name, "u" | "v" | "w")
 }
 
+/// 直積の成分が全部集合か（名前は `is_set` で見る）
+fn factors_are_sets(s: &crate::parser::SetE, is_set: &dyn Fn(&str) -> bool) -> bool {
+    match s {
+        crate::parser::SetE::Named(n) => is_set(n),
+        crate::parser::SetE::Product(v) => v.iter().all(|s| factors_are_sets(s, is_set)),
+        _ => true,
+    }
+}
+
+/// 直積の定義の右辺（`[0,1]×[0,2]`・`A×Q`）。成分は全部集合で、名前は `is_set` で見る。(1,2)×(3,4) は外積のまま
+pub(crate) fn product_of_sets(rhs: &str, names: &[String], is_set: &dyn Fn(&str) -> bool) -> Option<crate::parser::SetE> {
+    use crate::parser::SetE;
+    if !rhs.contains('×') || rhs.chars().any(|c| crate::parser::LOGIC_CHARS.contains(c)) {
+        return None;
+    }
+    let Ok(SetE::Product(parts)) = crate::parser::parse_set(rhs.trim(), names) else { return None };
+    let open = |s: &SetE| matches!(s, SetE::Interval { lo_open: true, hi_open: true, .. });
+    (!parts.iter().all(open) && parts.iter().all(|s| factors_are_sets(s, is_set))).then_some(SetE::Product(parts))
+}
+
 impl Defs {
     /// 式の一覧の行（`\n` 区切り）から、定義の行を集める。定義でない行・誤りのある行は無視する
     /// （誤りは、その行を描くときに出る）。`params` にある名前（スライダー）は定義にしない（`a(x+1)` は今までどおり積）
@@ -472,6 +492,9 @@ impl Defs {
         // 値としての ∧・∨・⊕・¬ は、0・1 の演算の呼び出しに書き直してから読む（文書 32 の BA1）
         let logic = crate::value_logic::definitions(&lines, params);
         let lines: Vec<&str> = logic.as_ref().map_or(lines, |v| v.iter().map(String::as_str).collect());
+        // 名前の集合の冪 A^2 は、直積 A×A に書き直してから読む
+        let powers = crate::set_power::definitions(&lines, params);
+        let lines: Vec<&str> = powers.as_ref().map_or(lines, |v| v.iter().map(String::as_str).collect());
         // 分野ごとの見方の機能が引き受ける行（X ∼ N(0,1)・u_t = u_xx など）は、数・関数の定義から外す（文書 25 の 2.1。表は views::CLAIMS）
         let views = crate::views::claims(&lines, params);
         // 集合の計算 A+B・dom f・距離 d(p,A) は、集合の名前 1 つに包んでから読む（文書 26 の SN18）
@@ -607,6 +630,10 @@ impl Defs {
                 if round == 1 && map.contains_key(name.as_str()) {
                     continue;
                 }
+                // 決めた後の A = ∅ は主張（文書 33 の TI11）。画面は、調べる行そのものも最後の定義として渡す
+                if rhs.trim() == "∅" && map.contains_key(name.as_str()) {
+                    continue;
+                }
                 if !rhs.chars().any(|c| crate::parser::LOGIC_CHARS.contains(c)) {
                     continue;
                 }
@@ -680,6 +707,29 @@ impl Defs {
                 let is_set = |n: &str| matches!(map.get(n), Some(Def::Set(_)));
                 let is_map = |n: &str| is_set(n) || (n != name && names.iter().any(|m| m == n));
                 if set.has_derived() && crate::logic::derived_operands(&set, &is_set, &is_map) {
+                    map.insert(name.to_string(), Def::Set(set));
+                    set_lines.insert(name.to_string(), line.to_string());
+                    values.retain(|v| v.1 != *name);
+                    names.retain(|n| n != name);
+                }
+            }
+            if map.len() == before {
+                break;
+            }
+        }
+        // 直積の、論理・集合の記号の無い定義 `B = [0,1]×[0,2]`・`B = A×A`。名前の成分は、集合の定義のときだけ（ベクトルの外積 `c = a×b` は値のまま）
+        for _ in 0..8 {
+            let before = map.len();
+            for line in &lines {
+                let Some((name, rhs)) = line.split_once('=').filter(|(_, r)| r.contains('×')) else { continue };
+                let name = &set_def_name(name);
+                let simple = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric());
+                let value = values.iter().any(|v| v.1 == *name);
+                if !simple || map.contains_key(name.as_str()) || !definable(name) || params.contains_key(name) || (names.iter().any(|n| n == name) && !value) {
+                    continue;
+                }
+                let is_set = |n: &str| n != name && (matches!(map.get(n), Some(Def::Set(_))) || crate::views::setmath::is_made(n) || crate::views::measure::claimed_set(&views, n, params).is_some());
+                if let Some(set) = product_of_sets(rhs, &names, &is_set) {
                     map.insert(name.to_string(), Def::Set(set));
                     set_lines.insert(name.to_string(), line.to_string());
                     values.retain(|v| v.1 != *name);
@@ -856,7 +906,7 @@ impl Defs {
     }
 
     /// 数列の初項の添字（スライダーの初項と、座標を使う初項のうち、いちばん小さい番号）
-    fn first_known_term(&self, name: &str, params: &Params) -> Option<i64> {
+    pub(crate) fn first_known_term(&self, name: &str, params: &Params) -> Option<i64> {
         let coordinate = self.starts.keys().filter(|(n, _)| n == name).map(|(_, k)| *k).min();
         match (first_term(name, params), coordinate) {
             (Some(a), Some(b)) => Some(a.min(b)),

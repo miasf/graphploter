@@ -1758,6 +1758,7 @@
       // 色の段（IV2。D16: 行の設定なので保存する）
       bands: it.bands || undefined,
       integralBands: it.integralBands || undefined,
+      integralArrows: it.integralArrows === false ? false : undefined,
       // 面積分の曲面の色の種類（IV8。D16: 行の設定なので保存する。選んだときだけ）
       integralValueKind: it.integralValueKind,
       // 高さの色・z = f の行の持ち上げ（IV3。行の設定なので保存する）
@@ -1996,6 +1997,7 @@
       integralProgress: typeof p === 'number' && Number.isFinite(p) ? Math.min(1, Math.max(0, p)) : undefined,
       integralColor: si.integralColor === true || undefined,
       integralBands: savedBands(si.integralBands),
+      integralArrows: si.integralArrows === false ? false : undefined,
       integralValueKind: savedValueKind(si.integralValueKind),
     }
   }
@@ -2370,7 +2372,7 @@
    * 2D の画面を動かしているだけ（viewMoving）は入れない（2026-12-08）: 形は変わらないので、前の形をそのまま動かして見せ、
    * 新しい範囲は細かいまま頼んで、届いたら差し替える（粗い形で置き換えると、動かすたびに形がぼろぼろになっていた）
    */
-  const shapeChanging = () => pointerOnControl || draggingHandle || paneMoving || anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || playingFlat || playingTilt
+  const shapeChanging = () => pointerOnControl || draggingHandle || paneMoving || anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || playingFlat || playingTilt || playingIntegral.length > 0
   const isCoarse = () => shapeChanging() || viewMoving
 
   function refine() {
@@ -3316,7 +3318,7 @@
       const uses = it.usedDefs?.some((n) => names.includes(n))
       if (uses || it.error || running.has(it.id)) schedule(it, 0)
       // 積分の図: 途中までの値・近似の値は画面側で計算しているので、定義が変わったら計算し直す（パラメータと同じ。#190）
-      if (uses && !isAux(it) && integralItem(it)) updateIntegral(it, 60)
+      if (uses && !isAux(it) && integralItem(it)) updateIntegral(it, 0)
     }
   }
 
@@ -3331,13 +3333,16 @@
   function fractalDefsChanged() {
     const fractal = new Set<string>()
     const elsewhere = new Set<string>()
+    const named = new Set<string>()
     for (const it of items) {
       // 定義の行どうしの使い方（g(x) = f(x) + 1）は数えない。描く行・パラメータの行が使えば、ほかの行も使う定義
       if (FRACTAL_ROW.test(it.latex)) for (const n of it.usedDefs ?? []) fractal.add(n)
       else if (!it.def) for (const n of it.usedDefs ?? []) elsewhere.add(n)
+      // 名前を付けた図 B={(x,a_n)∣…} も、a_n を使う行（a_n の行は、自分の脱出時間の図を描かない）
+      else for (const n of it.usedDefs ?? []) if (n !== it.def) named.add(n)
     }
     const next = new Set([...fractal].filter((n) => !elsewhere.has(n)))
-    const used = new Set([...fractal, ...elsewhere])
+    const used = new Set([...fractal, ...elsewhere, ...named])
     const moved = [...next].filter((n) => !fractalOnly.has(n)).concat([...fractalOnly].filter((n) => !next.has(n)))
     const movedUse = [...used].filter((n) => !defsUsed.has(n)).concat([...defsUsed].filter((n) => !used.has(n)))
     fractalOnly = next
@@ -3468,9 +3473,10 @@
       if (uses || it.error || waiting || running.has(it.id)) schedule(it, 0)
     }
     // 積分の図: 途中までの積分の値は画面側で計算しているので、スライダーが変わったら計算し直す
-    // （矢印・今の点も、範囲の端がスライダーの式なら動く）
+    // （矢印・今の点も、範囲の端がスライダーの式なら動く）。待たずに頼む: 値は ▶ の間は毎コマ変わるので、待ってから頼むと、
+    // 毎コマ付け直されていつまでも計算されない（計算中に変わった分は、次の 1 回にまとまる）
     for (const it of items) {
-      if (it !== except && !isAux(it) && integralItem(it)) updateIntegral(it, 60)
+      if (it !== except && !isAux(it) && integralItem(it)) updateIntegral(it, 0)
     }
   }
 
@@ -6089,6 +6095,8 @@
   const integralExtras = (item: PlotItem) => items.filter((it) => it.integralOf === item.id && it.integralRole !== undefined)
 
   /** 添えて描くものの色 */
+  /** 積分の図に添える矢印の役（「矢印」のボタンで消すもの） */
+  const ARROW_ROLES = new Set<string>(['orientation', 'field', 'tangent', 'normal', 'vector', 'component'])
   const EXTRA_COLORS: Record<NonNullable<PlotItem['integralRole']>, string> = {
     path: '#3a3a40',
     field: '#6042a6',
@@ -6342,6 +6350,8 @@
       view.auxComplex = complexView || undefined
       view.complexMode = complexView ? 'arg' : undefined
       view.opacity = complexView ? 0.35 : 0.55
+      // 下敷きの格子線は、経路と紛れるので引かない
+      view.grid = { ...view.grid, enabled: !complexView }
     }
     drawContour(item)
     view.auxTarget = ok?.target
@@ -6350,10 +6360,12 @@
     // 1 変数の定積分は、図そのものが正の寄与（杏〜紅）、添えの行が負の寄与（青）。D4
     if (ok?.parts) view.color = POSITIVE_COLOR
     updateIntegralValue(item, ok?.partial, (ok?.target?.count ?? 0) > 1 && (item.integralProgress ?? 1) >= 1 && !ok?.accum, ok?.parts, curtain?.length)
-    // 境界・縁の向きの矢印（文書 11 の BD7。⚙ の「向きの矢印」で消せる）
-    view.auxArrows = ok?.extras?.some((e) => e.role === 'orientation') || undefined
+    // 境界・縁の向きの矢印（文書 11 の BD7）・ベクトル場・接線などの矢印。「矢印」のボタンでまとめて消せる（経路だけをはっきり見るため）
+    view.auxArrows = complexView || ok?.extras?.some((e) => ARROW_ROLES.has(e.role)) || undefined
     // 添えて描くもの（定積分の近似の図も、ここに足す）
-    const want: (IntegralExtra & { surface?: boolean })[] = (ok?.extras ?? []).filter((e) => e.role !== 'orientation' || item.integralArrows !== false)
+    const want: (IntegralExtra & { surface?: boolean })[] = (ok?.extras ?? []).filter((e) => !ARROW_ROLES.has(e.role) || item.integralArrows !== false)
+    const muted = item.integralArrows === false ? (ok?.extras ?? []).filter((e) => ARROW_ROLES.has(e.role)) : []
+    view.auxMuted = muted.length > 0 ? muted.map((e) => ({ color: EXTRA_COLORS[e.role], label: e.label })) : undefined
     // 被積分関数の曲面（IV6）: 濃さを一度でも動かしたら行を作る（濃さ 0 は非表示。動かしていなければ今までと同じ行の数）
     if (ok?.surface && item.integralSurface !== undefined) want.push({ role: 'integrand', latex: ok.surface, label: '被積分関数の曲面 z = f(x, y)', surface: true })
     const rv = ok && item.riemann && ok.accum?.defined !== false ? riemannDisplay(item.latex, item.riemann.method, item.riemann.n, item.integralTarget ?? 0, accumAt(item)) : null
@@ -6376,7 +6388,7 @@
           integralKey: e.key,
           vertical: false,
           color: EXTRA_COLORS[e.role],
-          lineWidth: e.role === 'point' ? 7 : e.role === 'field' || e.role === 'path' || e.role === 'riemann' || e.role === 'negative' || e.role === 'accum' || e.role === 'section' ? 3 : e.role === 'integrand' || e.role === 'guide' ? 2 : 5,
+          lineWidth: e.role === 'point' ? 9 : e.role === 'field' || e.role === 'riemann' || e.role === 'negative' || e.role === 'accum' || e.role === 'section' ? 3 : e.role === 'integrand' || e.role === 'guide' ? 2 : 5,
           // 経路・領域は、積分の図の下に薄く（曲線はくっきり、面は透かす）。近似の長方形は、積分の図と重なっても見分けられる濃さ。
           // 負の寄与は、図そのもの（正の寄与）と同じ濃さ。2 重積分の断面（IV7）は不透明にして、半透明の立体の x = x₀ の面より手前に描く
           // （0.9 の半透明では、同じ所にある立体の面と混ざって断面の色が見えなかった）
@@ -6818,7 +6830,7 @@
       drawContour(item)
       return
     }
-    updateIntegral(item, 30)
+    updateIntegral(item, 0)
   }
 
   /** 累積関数の図の x₀（#167。決めていなければ横の表示範囲の 3/4 の所） */
@@ -6828,11 +6840,13 @@
   function setAccumAt(item: PlotItem, v: number) {
     if (!Number.isFinite(v)) return
     item.accumAt = v
-    updateIntegral(item, 30)
+    updateIntegral(item, 0)
   }
 
   /** 進み具合（累積関数の図なら x₀）を再生している式の id */
   let playingIntegral = $state<number[]>([])
+  /** 式の id → 動いている再生の番号（すぐ止めてまた始めても、前の再生が残って 2 倍の速さにならないように） */
+  const integralPlays = new Map<number, number>()
   function togglePlayIntegral(item: PlotItem) {
     if (playingIntegral.includes(item.id)) {
       playingIntegral = playingIntegral.filter((x) => x !== item.id)
@@ -6846,24 +6860,25 @@
     const put = (v: number) => (accum ? setAccumAt(item, domain.xmin + v * span()) : setIntegralProgress(item, v))
     if (accum || get() >= 1 - 1e-9) put(0)
     playingIntegral = [...playingIntegral, item.id]
+    // 手で動かすときと同じに、毎コマ値を進め、持ち時間に収まる細かさで計算する（shapeChanging）。止まったら細かく計算し直す
+    viewer?.setBusy(true)
+    const turn = (integralPlays.get(item.id) ?? 0) + 1
+    integralPlays.set(item.id, turn)
     let last = performance.now()
-    let acc = 0
     const frame = (now: number) => {
-      if (!playingIntegral.includes(item.id) || !items.includes(item)) return
-      const dt = Math.min(0.1, (now - last) / 1000)
-      last = now
-      acc += dt
-      // 計算し直すのは 0.08 秒ごと（毎コマだと追いつかない）
-      if (acc >= 0.08) {
-        const v = Math.min(1, Math.max(0, get()) + acc / INTEGRAL_PLAY_SECONDS)
-        acc = 0
-        put(v)
-        if (v >= 1) {
-          playingIntegral = playingIntegral.filter((x) => x !== item.id)
-          return
-        }
+      if (integralPlays.get(item.id) !== turn) return
+      if (!playingIntegral.includes(item.id) || !items.includes(item)) {
+        playingIntegral = playingIntegral.filter((x) => x !== item.id)
+        refine()
+        return
       }
-      requestAnimationFrame(frame)
+      const dt = Math.min(0.1, Math.max(0, now - last) / 1000)
+      last = now
+      const v = Math.min(1, Math.max(0, get()) + dt / INTEGRAL_PLAY_SECONDS)
+      if (v >= 1) playingIntegral = playingIntegral.filter((x) => x !== item.id)
+      put(v)
+      if (v >= 1) refine()
+      else requestAnimationFrame(frame)
     }
     requestAnimationFrame(frame)
   }
@@ -6934,7 +6949,9 @@
     const view = integralItem(item)
     if (!viewer || !view) return
     const data = view.auxComplex && !item.error ? item.contour : undefined
-    viewerFor(view.id)?.setContour(view.id, data && !anyLog(logNow()) ? contourDrawing(data, item.integralProgress ?? 1, Math.max(domain.xmax - domain.xmin, domain.ymax - domain.ymin)) : undefined, item.color)
+    const drawing = data && !anyLog(logNow()) ? contourDrawing(data, item.integralProgress ?? 1, Math.max(domain.xmax - domain.xmin, domain.ymax - domain.ymin)) : undefined
+    if (drawing && item.integralArrows === false) drawing.arrows = []
+    viewerFor(view.id)?.setContour(view.id, drawing, item.color)
   }
 
   /** 元の式・範囲の欄が書き換えられたとき: 描いている積分を作り直す（積分が無くなったら消す） */
@@ -6959,6 +6976,30 @@
     if (!view.curtain || !a || a.latex !== view.latex || val?.value === undefined || val.partial !== view.auxPartial) return false
     return Math.abs(a.area - val.value) > 1e-3 * Math.max(1, Math.abs(val.value))
   }
+
+  /**
+   * 「矢印」を非表示にした積分が使っている、ベクトル場の定義の行（F(x, y, z) = …）。場の矢印が経路を隠すので、一緒に消す。
+   * 行の表示の印は変えない（「表示」に戻せば、元のとおり）
+   */
+  const quietFields = $derived.by(() => {
+    const rows = items.filter((it) => it.integralArrows === false && integralItem(it)).map((it) => engineTextOf(it.latex, it.view) ?? '')
+    if (rows.length === 0) return new Set<number>()
+    const names = new Set(rows.flatMap((t) => t.match(/[\p{L}_][\p{L}\p{N}_]*/gu) ?? []))
+    // 矢印つきの名前は、波括弧で包まれて来る（{vec_F} (x,y,z)=…）
+    const name = (it: PlotItem) => /^\s*\{?([\p{L}_][\p{L}\p{N}_]*)\}?\s*(?:\([^()=]*\)\s*)?=/u.exec(engineTextOf(it.latex, it.view) ?? '')?.[1]
+    return new Set(items.filter((it) => !isAux(it) && /ベクトル場/.test(it.kind ?? '') && it.field?.draw !== 'lic' && names.has(name(it) ?? '')).map((it) => it.id))
+  })
+  let quieted: ReadonlySet<number> = new Set()
+  $effect(() => {
+    const now = quietFields
+    untrack(() => {
+      const changed = [...new Set([...quieted, ...now])].filter((id) => quieted.has(id) !== now.has(id))
+      quieted = now
+      viewer?.setQuietFields(now)
+      paneCtx?.viewer?.setQuietFields(now)
+      for (const it of items) if (changed.includes(it.id)) viewerFor(it.id)?.setStyle(it.id, it)
+    })
+  })
 
   /** 式の id → 描いている積分の色・説明・誤り（描いていない式は入れない） */
   const integralViews = $derived(
@@ -7059,7 +7100,10 @@
                     integrandAt: it.auxAccum.integrandAt,
                   }
                 : undefined,
-              legend: extras.map((x) => ({ color: x.color, label: x.auxNote ?? '', error: x.error })),
+              legend: [
+                ...extras.map((x) => ({ color: x.color, label: x.auxNote ?? '', error: x.error, off: false })),
+                ...(it.auxMuted ?? []).map((m) => ({ ...m, error: undefined, off: true })),
+              ],
               target: it.auxTarget,
               riemann: (() => {
                 // 1 変数の定積分だけ、近似の操作を出す（選んでいる積分が 1 変数の定積分のとき。累積関数の図は今の x₀ で）

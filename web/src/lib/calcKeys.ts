@@ -167,7 +167,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('(a,b)', '\\left(#?,#?\\right)', '2 成分のベクトル'),
         key('(a,b,c)', '\\left(#?,#?,#?\\right)', '3 成分のベクトル'),
         key('a·b', '\\cdot', '内積（スカラーなら掛け算）'),
-        key('a×b', '\\times', '外積（スカラーなら掛け算）'),
+        key('a×b', '\\times', '外積 a × b（数どうしなら掛け算、集合どうしなら直積 A × B）'),
         key('|a|', '\\left|#0\\right|', 'ベクトルの大きさ（スカラーなら絶対値）'),
         key('∠(u,v)', '\\angle\\left(#?,#?\\right)', '2 つのベクトルのなす角'),
         // ヤコビ行列と変数変換の倍率（文書 30 の DF14）
@@ -273,8 +273,8 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('∩', '\\cap', '共通部分'),
         // 集合の計算 A + B・近傍・凸包（文書 26 の SN18）・支持関数と極集合（文書 30 の DF10）は長押し
         { ...key('∪', '\\cup', '和集合（長押しで、点どうしを足した全部 A + B・集合までの距離が r より小さい所・有限個の点の凸包・支持関数 h_A(θ)・幅・極集合 polar(A)）'), variants: ['#?+#?', '\\left\\{p\\mid d\\left(p,#?\\right)<#?\\right\\}', '\\operatorname{conv}\\left(\\left\\{#?,#?,#?\\right\\}\\right)', 'h_{#?}\\left(\\theta\\right)', '\\operatorname{width}\\left(#?,\\theta\\right)', '\\operatorname{polar}\\left(#?\\right)'] },
-        key('∖', '\\setminus', '差集合'),
-        key('Aᶜ', '#@^{c}', '補集合'),
+        key('A×B', '\\times', '直積 A × B（組 (a, b) の全部。[0, 1] × [0, 2] は長方形、{1, 2} × {3, 4} は 4 点。ベクトルどうしなら外積）'),
+        { ...key('∖', '\\setminus', '差集合（長押しで対称差 △。どちらか一方だけに入る点の全部）'), variants: ['\\triangle'] },
       ],
       [
         // 両側が値（0・1）なら値の演算（文書 32 の BA1）
@@ -297,7 +297,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         { ...key('ℕ', '\\mathbb{N}', '自然数（1 以上。長押しで 0 も入る ℕ₀）'), variants: ['\\mathbb{N}_0'] },
         key('[a,b]', '\\left[#?,#?\\right]', '閉区間'),
         { ...key('[a,b)', '\\left[#?,#?\\right)', '半開区間（長押しで開区間 (a, b)・(a, b]・有限の集合 {a, b}）'), variants: ['\\left(#?,#?\\right)', '\\left(#?,#?\\right]', '\\left\\{#?,#?\\right\\}'] },
-        key('△', '\\triangle', '対称差（集合の XOR）'),
+        key('Aᶜ', '#@^{c}', '補集合'),
         // 終わりの無い番号と、集合の漸化式（文書 26 の SN17）は長押し
         {
           ...key('⋃', '\\bigcup_{k=1}^{#?}#?', '添字で並べた和集合 ⋃_{k=1}^{n}（⋃_{k ∈ S} も。長押しで、終わりの無い ⋃_{n=1}^{∞}・番号つきの集合 D_n = {…}・前の段から次の段を作る集合の漸化式 C_{n+1} = … と、その初めの段 C_0 = [0, 1]）'),
@@ -431,7 +431,7 @@ export const MATRIX_ROWS: CalcKey[][] = [
       variants: ['\\mathbf{F}\\left(x,y,z\\right)=\\left(#?,#?,#?\\right)', '\\mathbb{F}\\left(x,y,z\\right)=\\left(#?,#?,#?\\right)'],
     },
     key('a·b', '\\cdot', '内積・行列の積'),
-    key('a×b', '\\times', '外積'),
+    key('a×b', '\\times', '外積 a × b（集合どうしなら直積 A × B）'),
     key('⟨a,b⟩', '\\left\\langle#?,#?\\right\\rangle', '内積 ⟨a, b⟩'),
     // 縦に並べた \begin{Vmatrix}（文書 21 の RD5）は長押しに
     { ...key('‖a‖', '\\left\\Vert#0\\right\\Vert', 'ノルム（大きさ。長押しで成分を縦に並べた形 \\begin{Vmatrix}）', true), variants: ['\\begin{Vmatrix}#?\\\\#?\\end{Vmatrix}'] },

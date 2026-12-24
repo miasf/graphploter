@@ -25,7 +25,7 @@ const portable = new Set<keyof UserSample['items'][number]>([
   'fractal', 'ifsPoints', 'hyperbolicModel', 'locusTrail', 'locusConstruction',
   'locusEquation', 'section', 'basin', 'ftle', 'conformal', 'linear', 'geodesic',
   'render', 'angleRanges', 'riemann', 'integralProgress', 'integralColor',
-  'showSequenceTable', 'integralTarget', 'bands', 'integralBands', 'integralValueKind',
+  'showSequenceTable', 'integralTarget', 'bands', 'integralBands', 'integralArrows', 'integralValueKind',
   'heightColor', 'lift', 'pane', 'place', 'limitSourceHidden', 'limitValueHidden', 'conformalThin',
 ])
 

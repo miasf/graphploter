@@ -543,9 +543,11 @@ export interface PlotItem extends PlotStyle {
   integralRole?: import('./latex').IntegralRole
   /** 添えて描く行の見分け（同じ役の行が 2 つ以上あるとき。境界の部分 piece:1 など。文書 11 の BD7）。無ければ役の名前 */
   integralKey?: string
-  /** 積分を描くための行: 境界・縁の向きの矢印を添えているか（文書 11 の BD7） */
+  /** 積分を描くための行: 消せる矢印（ベクトル場・接線・境界の向きなど）があるか */
   auxArrows?: boolean
-  /** 元の式: 積分の図に、境界・縁の向きの矢印を添えるか（既定は添える。保存しない。文書 11 の BD7 の D10） */
+  /** 積分を描くための行: 消している矢印の、凡例の色と説明（凡例は薄く残して、下の文の位置を動かさない） */
+  auxMuted?: { color: string; label: string }[]
+  /** 元の式: 積分の図に、矢印（ベクトル場・接線・法線・境界の向き・経路の矢じり）を添えるか（既定は添える。消したときだけ保存する） */
   integralArrows?: boolean
   /** 積分を描くための行: 進み具合のスライダーで動かす積分の変数（無ければスライダーを出さない） */
   auxSweep?: string
@@ -1128,7 +1130,7 @@ export interface IntegralViewInfo {
   value?: number
   valueError?: string
   /** 添えて描いているもの（色と説明） */
-  legend: { color: string; label: string; error?: string }[]
+  legend: { color: string; label: string; error?: string; off?: boolean }[]
   /** 描いている積分（式の中の何番目か・積分の数・その積分だけの LaTeX。#198） */
   target?: { index: number; count: number; label: string }
   /** 式全体の値（積分が 2 つ以上で、進み具合が 1 のとき。式が値でなければ無い） */

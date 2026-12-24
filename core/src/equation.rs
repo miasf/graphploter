@@ -1277,6 +1277,20 @@ fn compile_row(source: &str, params: &Params, space: &Space) -> Result<Plot, Str
     if let Some(text) = crate::value_logic::row(source, params)? {
         return compile_row(&text, params, space);
     }
+    // 名前の集合の冪 A^2 は、直積 A×A に書き直してから読む
+    if let Some(text) = crate::set_power::row(source, params) {
+        return compile_row(&text, params, space);
+    }
+    // ほかの行が決めた集合の A = ∅ は、定義のやり直しでなく主張（文書 33 の TI11）。
+    // 数直線の集合の図（views/lines.rs）も `A = ∅` を定義と読むので、それより先に
+    if let Some(name) = source.trim().strip_suffix("=∅").map(str::trim) {
+        let name = crate::expand::set_def_name(name);
+        if crate::expand::set_def_written(&name).is_some_and(|s| s != crate::parser::SetE::Empty) {
+            if let Some(p) = crate::judge::statement_row(&format!("¬(@exists(t∈{}) t∈{0})", crate::views::written(&name)), params) {
+                return p;
+            }
+        }
+    }
     // 分野ごとの見方の機能（文書 25）。**入口はここ 1 つ**で、どの行をどう読むかは views の表が決める
     let rest = |source: &str| -> Result<Plot, String> {
         if let Some(plot) = limit_line(source, params, space)? {
@@ -1362,15 +1376,6 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     }
     if let Some(p) = crate::claim::subset_row(source, params) {
         return p;
-    }
-    // ほかの行が決めた集合の A = ∅ は、定義のやり直しでなく主張（文書 33 の TI11）
-    if let Some(name) = source.trim().strip_suffix("=∅").map(str::trim) {
-        let name = crate::expand::set_def_name(name);
-        if crate::expand::set_def_written(&name).is_some_and(|s| s != crate::parser::SetE::Empty) {
-            if let Some(p) = crate::judge::statement_row(&format!("¬(@exists(t∈{}) t∈{0})", crate::views::written(&name)), params) {
-                return p;
-            }
-        }
     }
     // 境界・縁の上の積分の向きの矢印（文書 11 の BD7）。中の ∈・∂ は積分の範囲なので、論理式の道より先に受ける
     if source.trim_start().starts_with("@orient(") {

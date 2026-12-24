@@ -243,6 +243,10 @@ fn equality_row(chars: &[char], params: &Params) -> bool {
         Ok(s) => crate::views::topology::on_line(&s),
         Err(_) => false,
     });
+    // 集合の名前だけの直積 A×A = B×A も（数の掛け算 a×b は、名前が集合でないので入らない）
+    signs |= sides.iter().any(|t| {
+        t.contains('×') && matches!(parse_set(t.trim(), &names), Ok(SetE::Product(v)) if v.iter().all(|s| matches!(s, SetE::Named(n) if crate::expand::is_set_name(n))))
+    });
     if all_named || topological || !signs {
         return all_named || topological;
     }

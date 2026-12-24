@@ -530,7 +530,7 @@ function variablesLayout(dims: number) {
       [
         { latex: '+', tooltip: '足し算（長押しで ±）', variants: ['\\pm'] },
         { latex: '-', tooltip: '引き算・マイナス' },
-        { latex: '\\cdot', label: '×', tooltip: '掛け算（長押しで畳み込み ∗）', variants: [{ latex: '\\ast', label: '∗' }] },
+        { latex: '\\cdot', label: '×', tooltip: '掛け算（長押しで外積・集合の直積 ×・畳み込み ∗）', variants: ['\\times', { latex: '\\ast', label: '∗' }] },
         { label: '[return]', width: 1 }, ...editKeys(),
       ],
   ]
@@ -781,7 +781,7 @@ function numericLayout() {
       '4',
       '5',
       '6',
-      { latex: '\\cdot', label: '×', tooltip: '掛け算（長押しで外積 ×・畳み込み ∗）', variants: ['\\times', { latex: '\\ast', label: '∗' }] },
+      { latex: '\\cdot', label: '×', tooltip: '掛け算（長押しで外積・集合の直積 ×・畳み込み ∗）', variants: ['\\times', { latex: '\\ast', label: '∗' }] },
     ],
     [
       { latex: '#@^{2}', label: 'x²', tooltip: '2乗（長押しで 3 乗・逆数・添字）', variants: [{ label: 'x³', insert: '#@^{3}' }, { label: 'x⁻¹', insert: '#@^{-1}' }, { label: 'x₂', insert: '#@_{#?}' }] },
@@ -893,7 +893,7 @@ const mathLabels = new Map(Object.entries({
   'fₓ': 'f_x', 'D₁f': 'D_1f', '(n)ᵣ': '(n)_r',
   'limₓᵧ': '\\lim_{xy}', 'limₙ': '\\lim_n', 'a⁻¹ mod m': 'a^{-1}\\bmod m',
   'f(x)=': 'f(x)=', 'f(z)=': 'f(z)=', 'f∘g': 'f\\circ g', 'f=': 'f=',
-  'x ↦ Ax': 'x\\mapsto Ax', 'z ↦': 'z\\mapsto', 'a·b': 'a\\cdot b', 'a×b': 'a\\times b',
+  'x ↦ Ax': 'x\\mapsto Ax', 'z ↦': 'z\\mapsto', 'a·b': 'a\\cdot b', 'a×b': 'a\\times b', 'A×B': 'A\\times B',
   '(x,y)': '(x,y)', '(a,b)': '(a,b)', '(a,b,c)': '(a,b,c)', '⟨a,b⟩': '\\langle a,b\\rangle',
   // 文書 21 の RD15 で足したキー（f(x) の整数のページと、∑∫∈ の集合のページ）
   '0.3̇': '0.\\dot{3}', '2⅓': '2\\tfrac{1}{3}', '{x}': '\\{x\\}', '[x]': '[x]', 'ₙCᵣ': '{}_n\\mathrm{C}_r',

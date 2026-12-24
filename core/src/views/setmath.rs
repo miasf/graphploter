@@ -213,19 +213,32 @@ pub(crate) fn definitions(lines: Vec<String>, views: &super::Claims, params: &cr
     for round in 0.. {
         let before = sets.len();
         let mut values: Vec<String> = Vec::new();
-        for l in &lines {
-            let Some((name, right)) = parts(l) else { continue };
-            let list = crate::expand::brace_list_line(l).is_some();
-            if list {
-                lists.insert(name.clone());
-            }
-            if right.chars().any(|c| crate::parser::LOGIC_CHARS.contains(c)) {
-                if let Some(s) = crate::parser::parse_formula(&right, &[]).ok().as_ref().and_then(crate::logic::as_set) {
+        // 後の行で決めた集合を使う直積もあるので、増えなくなるまで
+        loop {
+            let found = sets.len();
+            values.clear();
+            for l in &lines {
+                let Some((name, right)) = parts(l) else { continue };
+                let list = crate::expand::brace_list_line(l).is_some();
+                if list {
+                    lists.insert(name.clone());
+                }
+                if right.chars().any(|c| crate::parser::LOGIC_CHARS.contains(c)) {
+                    if let Some(s) = crate::parser::parse_formula(&right, &[]).ok().as_ref().and_then(crate::logic::as_set) {
+                        sets.entry(name).or_insert(s);
+                        continue;
+                    }
+                }
+                // 記号の無い直積 Q=[0,1]×[0,2] も集合（値と見ると、A×Q を要素ごとの計算と読む）
+                if let Some(s) = crate::expand::product_of_sets(&right, &[], &|n| n != name && sets.contains_key(n)) {
                     sets.entry(name).or_insert(s);
                     continue;
                 }
+                values.push(name);
             }
-            values.push(name);
+            if sets.len() == found {
+                break;
+            }
         }
         if round > 0 && sets.len() == before {
             break;

@@ -2083,11 +2083,11 @@
         </div>
       {/if}
       {#if integralView && !integralView.error && integralView.arrows !== undefined && onIntegralArrows}
-        <!-- 境界・縁の向きの矢印（文書 11 の BD7 の D10。計算と同じ点・向き） -->
-        <div class="riemann-methods" role="group" aria-label="向きの矢印">
-          <span class="riemann-title">向きの矢印</span>
-          <button class="riemann-chip" class:on={integralView.arrows} aria-pressed={integralView.arrows} title="境界を回る向き・面の法線の矢印を出す（値の計算と同じ向き）" onclick={() => onIntegralArrows(true)}>出す</button>
-          <button class="riemann-chip" class:on={!integralView.arrows} aria-pressed={!integralView.arrows} title="向きの矢印を消す" onclick={() => onIntegralArrows(false)}>消す</button>
+        <!-- ベクトル場・接線・境界の向きなどの矢印（消すと、経路だけがはっきり見える） -->
+        <div class="riemann-methods" role="group" aria-label="積分の図の矢印">
+          <span class="riemann-title">矢印</span>
+          <button class="riemann-chip" class:on={integralView.arrows} aria-pressed={integralView.arrows} title="ベクトル場（この積分が使う場の行も）・接線・法線・回る向きの矢印を出す" onclick={() => onIntegralArrows(true)}>表示</button>
+          <button class="riemann-chip" class:on={!integralView.arrows} aria-pressed={!integralView.arrows} title="矢印を全部消す（この積分が使うベクトル場の行の矢印も。経路だけを見る）" onclick={() => onIntegralArrows(false)}>非表示</button>
         </div>
       {/if}
       {#if integralView && !integralView.error && (integralBandsAvailable || integralView.flatten || integralView.valueColor !== undefined) && onIntegralBands}
@@ -2596,7 +2596,7 @@
         {#if integralView && integralView.legend.length > 0}
           <div class="integral-legend">
             {#each integralView.legend as l (l.label)}
-              <span class="legend-item" title={l.error ?? l.label}><i style:background={l.color}></i>{l.label}{l.error ? '（描けません）' : ''}</span>
+              <span class="legend-item" class:muted={l.off} title={l.off ? `${l.label}（矢印は非表示）` : (l.error ?? l.label)}><i style:background={l.color}></i>{l.label}{l.error ? '（描けません）' : ''}</span>
             {/each}
           </div>
         {/if}
@@ -6179,6 +6179,9 @@
     gap: 2px 10px;
     font-size: 11px;
     color: var(--muted);
+  }
+  .legend-item.muted {
+    opacity: 0.45;
   }
   .legend-item i {
     display: inline-block;

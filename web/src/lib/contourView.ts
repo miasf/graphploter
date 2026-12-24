@@ -92,6 +92,8 @@ export function contourAt(data: ContourData, p: number): { at: Complex; value: C
 export interface ContourDrawing {
   /** 経路の折れ線 */
   path: number[]
+  /** 経路の、もう通った所（始点から今の点まで。途中の値が無ければ経路の全部） */
+  done: number[]
   /** 向きの矢じり（線分 2 本ずつ。NaN で切った折れ線） */
   arrows: number[]
   /** 途中までの値の軌跡（0 から今の値まで） */
@@ -126,7 +128,7 @@ function alongPath(path: Complex[], cum: number[], f: number): { p: Complex; d: 
  * 矢じりは経路の長さの 1/8・3/8・5/8・7/8 の所（閉じていない経路は 1/4・1/2・3/4）
  */
 export function contourDrawing(data: ContourData, p: number, span: number): ContourDrawing {
-  const out: ContourDrawing = { path: [], arrows: [], trail: [], marks: [], labels: [] }
+  const out: ContourDrawing = { path: [], done: [], arrows: [], trail: [], marks: [], labels: [] }
   const path = data.path.filter((z) => Number.isFinite(z[0]) && Number.isFinite(z[1]))
   for (const z of path) out.path.push(z[0], z[1], 0)
   const size = 0.025 * span
@@ -166,9 +168,13 @@ export function contourDrawing(data: ContourData, p: number, span: number): Cont
   if (now) {
     out.now = [now.at[0], now.at[1], 0]
     out.value = [now.value[0], now.value[1], 0]
-    for (let j = 0; j <= now.upto; j++) out.trail.push(data.partial[j].value[0], data.partial[j].value[1], 0)
+    for (let j = 0; j <= now.upto; j++) {
+      out.trail.push(data.partial[j].value[0], data.partial[j].value[1], 0)
+      out.done.push(data.partial[j].at[0], data.partial[j].at[1], 0)
+    }
     out.trail.push(now.value[0], now.value[1], 0)
-  }
+    out.done.push(now.at[0], now.at[1], 0)
+  } else out.done.push(...out.path)
   if (data.theorem && data.closed) {
     out.target = [data.theorem[0], data.theorem[1], 0]
     out.labels.push({ text: `2πiΣRes = ${complexText(data.theorem, 4)}`, at: out.target })

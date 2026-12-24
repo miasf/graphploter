@@ -8436,7 +8436,7 @@ export function latexToSetText(latex: string): string {
   if (setTextCache.size > 2000) setTextCache.clear()
   bracesAreSets = true
   try {
-    const text = statementDefinition(latex, convertRow) ?? setEqualityRow(lineSetRow(convertRow(plainEquals(latex))))
+    const text = markPowers(statementDefinition(latex, convertRow) ?? setEqualityRow(lineSetRow(convertRow(plainEquals(latex)))))
     setTextCache.set(latex, text)
     return text
   } catch (e) {
@@ -8485,6 +8485,14 @@ function setRowParts(text: string): { head: string; body: string } | null {
   if (body.includes('∼')) return null
   const bare = splitOutside(body, (c) => SET_RELATIONS.test(c))
   return bare !== null && bare.length === 1 && body !== '' ? { head, body } : null
+}
+
+/**
+ * 行の全体・等号の辺・要素の数の中の、名前の冪 `A^(2)` に、新しい行の印（指数の前の空白 `A^( 2)`）を付ける。A がほかの行で決めた集合なら、
+ * 計算エンジン（set_power.rs）が直積 A×A と読む。行列・数の 2 乗なら、印が無いのと同じ
+ */
+function markPowers(text: string): string {
+  return text.replace(/(^|[=≠]|abs\(|#\()(\s*(?:[A-Z](?:_?\d+)?|\{cal_[A-Z]\}))\^\(([2-9])\)(?=\s*(?:$|[=≠)]))/g, '$1$2^( $3)')
 }
 
 /** 区間・有限集合の冪 [0,1]^(2)・⦃0,1⦄^(3) */

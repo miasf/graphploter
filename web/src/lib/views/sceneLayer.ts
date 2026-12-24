@@ -12,6 +12,7 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 import { DENSE_DOTS, dotScaleFor, makeFlatDots, pointDotPx } from '../flatDots'
 import { RASTER_COLOR_GLSL, RASTER_MISSING, rasterMaterial, rasterTexture, setRasterOptions } from '../rasterMaterial'
 import { RASTER_CLASS, RASTER_VALUE } from '../rasterColor'
+import { DensityGlow } from './densityGlow'
 import { GlyphText, type TextRun } from './glyphText'
 import { ARROW_HEAD, COLORED_FILL, copyStyle, FILL_ALPHA, inkOn, LINE_SCALE, PALE, PALE_FILL, paleZero, paletteIndex, paletteTable, POINT_PX, rgbOf, ROLE_ORDER, roleColor, sameStyle, sheetAlpha, valueRange, type Rgb, type SceneStyle as Style } from './sceneColors'
 import { cellAt, cellText, finiteAt, gridNormals, gridTriangles, insideTriangle, packSegments, pieceOf, segmentDistance, segmentsBefore, shortNumber, smoothNormals, trackOf, valueLists, weldGroups } from './sceneGeometry'
@@ -29,6 +30,8 @@ export interface SceneEnv {
   text: THREE.ColorRepresentation
   /** float のテクスチャを補間できるか */
   floatLinear: boolean
+  /** 半精度の画像に足し合わせて描けるか（濃さの図。densityPart.ts） */
+  floatTarget: boolean
 }
 
 /** Viewer が渡すもの */
@@ -327,6 +330,37 @@ class PointPart extends LayerPart {
     }
     this.obj.material.uniforms.uBg.value.set(env.background)
     this.touch('aSize', 'aColor', 'aRing')
+  }
+}
+
+/** 点の集まりの濃さの図（分岐図など。2D だけ）: 画素に重なった点の数を、明るさと色にする。描き方は densityGlow.ts */
+class DensityPart extends LayerPart {
+  readonly obj: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
+  private readonly glow: DensityGlow
+
+  constructor(scene: SceneData, layer: SceneLayer, index: number, env: SceneEnv) {
+    super(scene, layer, 'points', index)
+    const lines = scene.lines.find((l) => l.density && l.values)
+    this.glow = new DensityGlow(this.points, layer.density!, env.clip, lines ? { points: part(scene, lines), light: part(scene, lines.values!) } : null)
+    this.obj = this.glow.quad
+    // 軸・ほかの曲線より下
+    this.obj.renderOrder = 0.5 + index * 1e-4
+  }
+
+  protected write(moved: boolean): void {
+    this.glow.show(this.from, this.count, moved)
+  }
+
+  style(s: Style, env: SceneEnv): void {
+    this.glow.style(rgbOf(s.color), rgbHex(env.background), Math.min(1, Math.max(0, s.opacity)), dotScaleFor(s.lineWidth), env.size[1])
+  }
+
+  resize(_w: number, h: number): void {
+    this.glow.height(h)
+  }
+
+  dispose(): void {
+    this.glow.dispose()
   }
 }
 
@@ -708,8 +742,9 @@ class SceneView {
     this.s = style
     if (scene.cells) this.cells = new CellPart(scene, origin, env)
     scene.fills.forEach((l, k) => l.n > 0 && this.layers.push(new FillPart(scene, l, k, env, host, origin[2])))
-    scene.lines.forEach((l, k) => l.n > 0 && this.layers.push(new LinePart(scene, l, k, env)))
-    scene.points.forEach((l, k) => l.n > 0 && this.layers.push(new PointPart(scene, l, k, env)))
+    // 濃さの図に足す線は、DensityPart が描く
+    scene.lines.forEach((l, k) => l.n > 0 && !l.density && this.layers.push(new LinePart(scene, l, k, env)))
+    scene.points.forEach((l, k) => l.n > 0 && this.layers.push(l.density && env.flat && env.floatTarget ? new DensityPart(scene, l, k, env) : new PointPart(scene, l, k, env)))
     if (scene.arrows.items.length > 0) this.arrows = new ArrowPart(scene, env)
     this.all = [...(this.cells ? [this.cells] : []), ...this.layers, ...(this.arrows ? [this.arrows] : [])]
     for (const { obj } of this.all) {

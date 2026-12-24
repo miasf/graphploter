@@ -99,6 +99,17 @@ pub struct Layer {
     pub grid: Option<[usize; 2]>,
     /// 重なって見える面の枚数（平行な面の列。3D の塗りだけ。0・1 なら 1 枚）。画面は、重なった所が濃くなりすぎないよう 1 枚を薄くする
     pub sheets: usize,
+    /// 点の集まりを濃さの図で描く（点の層だけ。画面が 2D で、1 画素に重なった点の数を明るさと色にする。3D は小さな点のまま）
+    pub density: Option<Density>,
+}
+
+/// 点の集まりの並び（[`Layer::density`]）: 点は、横か縦に等間隔の列の上にある
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Density {
+    /// 列の間隔（横・縦。列の並ばない向きは 0）
+    pub gap: [f64; 2],
+    /// 列の数
+    pub columns: usize,
 }
 
 impl Layer {
@@ -698,6 +709,7 @@ impl Packer {
             ("pick", text(&l.pick)),
             ("sheets", l.sheets.max(1).to_string()),
             ("grid", l.grid.map_or("null".into(), |g| arr(g.map(|n| n.to_string())))),
+            ("density", l.density.map_or("null".into(), |d| nums(&[d.gap[0], d.gap[1], d.columns as f64]))),
         ])
     }
 

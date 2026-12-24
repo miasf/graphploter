@@ -122,6 +122,12 @@ fn builder(defs: &Defs, point: &Expr, cond: &Formula) -> Option<SetE> {
 fn listed(defs: &Defs, point: &Expr, cond: &Formula, moving: &[String]) -> Option<SetE> {
     let [n] = moving else { return None };
     let params = crate::expand::sliders();
+    // 座標が残る点 (x, a_n) は、値の並びにならない。項を x の式のまま展開すると、番号が大きいとき式が倍々に大きくなるので、先に止める
+    let mut free = Vec::new();
+    point.collect_vars(&mut free);
+    if free.iter().any(|v| v != n && !params.contains_key(v) && defs.get(v).is_none()) {
+        return None;
+    }
     let mut x = Expander::new(defs, &params);
     let names = [n.clone()];
     let at = |k: f64| point.substitute(&|v| (v == n).then_some(Expr::Num(k)));

@@ -10,6 +10,8 @@
 //! - ⚙ `color`: 番号で色分け（12 個までは番号ごとの色、多ければ順の色の帯）
 //! - テストは `core/tests/view_family.rs`
 
+mod orbit;
+
 use super::{Row, Shaped};
 use crate::eval::{Program, ProgramSet};
 use crate::expand::Def;
@@ -26,6 +28,9 @@ const BLOCK: u64 = 4096;
 
 /// 番号の条件のある集合の行
 pub fn row(row: &Row) -> Result<Shaped, String> {
+    if let Some(scene) = orbit::command(row)? {
+        return Ok(Shaped::Scene(scene));
+    }
     let Some(line) = read(row) else { return Ok(Shaped::No) };
     // 座標系を選んだ行・複素数の座標は、今までの道だけが描ける
     let space = row.space;
@@ -37,6 +42,14 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         let open = line.defines.is_none() && row.source.starts_with("@bigcup") && (!row.source.contains('∣') || line.union.iter().any(|v| line.point.uses_var(v)));
         return Ok(opened(row.source).filter(|_| open).map_or(Shaped::No, Shaped::Rewrite));
     };
+    // 座標の入った漸化式の項（分岐図）は、項の式を作らずに、数で進める
+    if let Some(scene) = orbit::scene(&line, &family, row)? {
+        return Ok(Shaped::Scene(scene));
+    }
+    // 終わりの無い番号は、分岐図だけ（ほかは今までの道）
+    if family.indices.iter().any(|i| i.endless) {
+        return Ok(Shaped::No);
+    }
     let Some(member) = Member::new(&line.point, &family, row)? else { return Ok(Shaped::No) };
     if is_sequence(&line, &family, &member, row) {
         return Ok(Shaped::No);
@@ -105,7 +118,13 @@ fn read(row: &Row) -> Option<Line> {
     let defines = match head.strip_suffix('=') {
         Some(name) => {
             let name = super::unwritten(name);
-            matches!(crate::expand::current_defs().get(&name), Some(Def::Set(_))).then_some(())?;
+            // まだ定義の表に無い名前は、この行が決める（漸化式の項を使う集合は、描く前に表に入らないことがある）
+            let fresh = || crate::expand::definable(&name) && name.starts_with(char::is_alphabetic) && !row.params.contains_key(&name);
+            match crate::expand::current_defs().get(&name) {
+                Some(Def::Set(_)) => {}
+                None if fresh() => {}
+                _ => return None,
+            }
             Some(name)
         }
         None if head.is_empty() => None,
@@ -162,7 +181,7 @@ impl Line {
 }
 
 /// 名前 1 つの範囲
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Domain {
     name: String,
     integer: bool,
@@ -225,6 +244,8 @@ impl Values {
 struct Index {
     name: String,
     values: Values,
+    /// 上の端が無い番号（`values` は、初めの分だけ）
+    endless: bool,
 }
 
 struct Param {
@@ -305,7 +326,7 @@ fn analyze(line: &Line, row: &Row) -> Result<Option<Family>, String> {
     if params.iter().any(|d| d.lo.is_none() || d.hi.is_none()) || params.iter().filter(|d| used.contains(&d.name)).count() > 2 {
         return Ok(None);
     }
-    if indices.iter().any(|d| d.list.is_none() && (d.lo.is_none() || d.hi.is_none())) {
+    if indices.iter().any(|d| d.list.is_none() && (d.lo.is_none() || d.hi.is_none() && indices.len() > 1)) {
         return Ok(None);
     }
     // 要素を全部調べる有限集合（表・矢印図・判定のある道）は、もう点がちょうど
@@ -314,11 +335,12 @@ fn analyze(line: &Line, row: &Row) -> Result<Option<Family>, String> {
     }
     let mut out = Family { indices: Vec::new(), params: Vec::new() };
     for d in indices {
-        let values = d.values();
+        let endless = d.list.is_none() && d.hi.is_none();
+        let values = if endless { Domain { hi: d.lo.map(|(a, _)| (a.floor() + orbit::SAMPLES as f64, true)), ..d.clone() }.values() } else { d.values() };
         if values.len() == 0 {
             return Err(format!("番号 {} の範囲が空です（{}に当てはまる番号がありません）。範囲の端を直してください", d.name, if d.list.is_some() { "条件".into() } else { format!("{} ", d.text()) }));
         }
-        out.indices.push(Index { name: d.name.clone(), values });
+        out.indices.push(Index { name: d.name.clone(), values, endless });
     }
     for d in params {
         let (Some((lo, a)), Some((hi, b))) = (d.lo, d.hi) else { return Ok(None) };

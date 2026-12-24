@@ -605,6 +605,8 @@ export class Viewer {
   private deep: { capable: boolean; k: number | null } = { capable: false, k: null }
   /** 深い拡大の間に描く式（それ以外は setStyle で見えなくする。D8）。null ならふつう */
   private deepKeep: Set<number> | null = null
+  /** 積分の図の「矢印」を非表示にしている間、一緒に消すベクトル場の式 */
+  private quietFields: ReadonlySet<number> = new Set()
   private domain: Domain | null = null
   /** 画面の横・奥・縦の軸の名前（4次元以上で w などを表示するとき変わる） */
   private axisNames = ['x', 'y', 'z']
@@ -1299,6 +1301,7 @@ export class Viewer {
       background: this.theme.background,
       text: this.theme.text,
       floatLinear: this.renderer.extensions.has('OES_texture_float_linear'),
+      floatTarget: this.renderer.extensions.has('EXT_color_buffer_float') || this.renderer.extensions.has('EXT_color_buffer_half_float'),
     }),
   })
 
@@ -4667,6 +4670,11 @@ export class Viewer {
   /** 深い拡大の間に描く式（null でふつう）。変えた後で、App が全部の式の setStyle を呼び直す */
   setDeepKeep(ids: Set<number> | null) {
     this.deepKeep = ids ? new Set(ids) : null
+  }
+
+  /** 積分の図の「矢印」の非表示で、一緒に消すベクトル場の式。変えた後で、App がその式の setStyle を呼び直す */
+  setQuietFields(ids: ReadonlySet<number>) {
+    this.quietFields = ids
   }
 
   /**
@@ -8240,6 +8248,7 @@ export class Viewer {
 
   /**
    * 複素積分の図を作り直す（無ければ消す）。経路・矢じり・今の経路の点は元の式の色、途中までの値の軌跡と点は紫、特異点の × は文字の色、
+   * どの線・点にも背景の色の縁を付けて、下敷きの色から浮かせる。経路は、もう通った所を太く濃く、これから通る所を細く薄く、
    * 着く先 2πiΣRes は灰色の点。2D の座標面の上（root）に置き、図の行の下敷きより手前に描く
    */
   setContour(id: number, d: ContourDrawing | undefined, color: string) {
@@ -8272,15 +8281,20 @@ export class Viewer {
       return
     }
     const objs: (LineSegments2 | Dots)[] = []
-    const line = (pts: number[], c: THREE.ColorRepresentation, width: number) => {
+    const edge = this.theme.background
+    const line = (pts: number[], c: THREE.ColorRepresentation, width: number, opacity = 1) => {
       if (pts.length < 6) return
-      const mat = lineMaterial({ linewidth: width, color: c, clippingPlanes: this.clipPlanes, depthTest: false, transparent: true })
+      const mat = lineMaterial({ linewidth: width, color: c, opacity, clippingPlanes: this.clipPlanes, depthTest: false, transparent: true })
       mat.resolution.set(this.viewW, this.viewH)
       const l = new LineSegments2(this.curveGeometry(new Float32Array(pts)), mat)
       l.frustumCulled = false
       l.raycast = () => {}
-      l.renderOrder = 6
+      l.renderOrder = 6 + objs.length * 0.01
       objs.push(l)
+    }
+    const edged = (p: number[], c: THREE.ColorRepresentation, scale: number) => {
+      dot(p, edge, scale * 1.4)
+      dot(p, c, scale)
     }
     const dot = (p: number[], c: THREE.ColorRepresentation, scale: number) => {
       const m = this.makeDotsAt(p, () => {
@@ -8288,16 +8302,22 @@ export class Viewer {
         mm.color.set(c)
         return mm
       }, scale, c)
-      m.renderOrder = 7
+      m.renderOrder = 7 + objs.length * 0.01
       objs.push(m)
     }
-    line(d.path, color, 3)
-    line(d.arrows, color, 3)
+    // 縁を全部先に置く（あとの線の縁が、先の線を切らないように）
+    line(d.trail, edge, 6, 0.85)
+    line(d.path, edge, 9, 0.9)
+    line(d.arrows, edge, 9, 0.9)
+    line(d.marks, edge, 6, 0.9)
+    line(d.path, color, 3, 0.55)
+    line(d.done, color, 5)
+    line(d.arrows, color, 4.5)
     line(d.marks, this.theme.text, 2.5)
-    line(d.trail, CONTOUR_VALUE, 2.5)
-    if (d.target) dot(d.target, CONTOUR_TARGET, 1.3)
-    if (d.now) dot(d.now, color, 1.5)
-    if (d.value) dot(d.value, CONTOUR_VALUE, 1.5)
+    line(d.trail, CONTOUR_VALUE, 3)
+    if (d.target) edged(d.target, CONTOUR_TARGET, 1.3)
+    if (d.now) edged(d.now, color, 1.8)
+    if (d.value) edged(d.value, CONTOUR_VALUE, 1.6)
     for (const o of objs) this.root.add(o)
     const labels = d.labels.map((l) => {
       const at = new THREE.Vector3(l.at[0], l.at[1], l.at[2])
@@ -8797,7 +8817,7 @@ export class Viewer {
   /** 色・表示/非表示・格子線などの見た目だけを変える（計算し直さない） */
   setStyle(id: number, style: PlotStyle) {
     // 深い拡大の間は、フラクタルの式（と App が残すと決めた式）だけを描く（文書 3 の K1・D8）
-    if (this.deepKeep && !this.deepKeep.has(id) && style.visible !== false) style = { ...style, visible: false }
+    if (((this.deepKeep && !this.deepKeep.has(id)) || this.quietFields.has(id)) && style.visible !== false) style = { ...style, visible: false }
     this.setStyleInner(id, style)
     this.scenes.style(id, style)
     // 図の中の札（FN1）は、見せる・隠すで置き直す

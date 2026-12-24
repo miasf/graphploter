@@ -42,6 +42,8 @@ check(draw.arrows.filter((v) => Number.isNaN(v)).length === 3 * 8, '矢じり 4 
 check(draw.marks.length === 18, '× の印')
 check(draw.labels.some((l) => l.text === 'Res = 1') && draw.labels.some((l) => l.text.startsWith('2πiΣRes = ')), `文字 ${JSON.stringify(draw.labels)}`)
 check(draw.trail.length === 3 * 4 && draw.value![1] === Math.PI && draw.now![0] === -1, `軌跡 ${draw.trail}`)
+// もう通った所: 始点から今の点まで
+check(draw.done.length === draw.trail.length && draw.done[0] === draw.path[0] && draw.done.at(-3) === draw.now![0], '通った所')
 // 矢じりは経路の向き（反時計回り）: 1/8 の所 (cos π/4, sin π/4) の先から、後ろ（時計回りの側）へ開く
 const tip = [draw.arrows[0], draw.arrows[1]]
 const back = [draw.arrows[3] - tip[0], draw.arrows[4] - tip[1]]
@@ -49,6 +51,8 @@ check(back[0] * -tip[1] + back[1] * tip[0] < 0, '矢じりの向き')
 // 途中の値が無い（終点が積分の値と合わない）なら、点も軌跡も無い
 const none = contourData([1, n, 0, 0, 0, 2 * Math.PI, 0, NaN, NaN, ...path])!
 check(contourAt(none, 0.5) === undefined && partialText(none, 0.5) === undefined && contourDrawing(none, 0.5, 8).value === undefined, '途中の値なし')
+
+check(contourDrawing(none, 0.5, 8).done.length === 3 * n, '途中の値が無ければ、経路の全部をはっきり')
 
 // 複素数の文字: 丸めの誤差の小さな部分は書かない
 check(complexText([1e-17, 6.283185307179586]) === '6.28319i', complexText([1e-17, 6.283185307179586]))
