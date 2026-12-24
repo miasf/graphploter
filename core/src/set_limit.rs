@@ -101,10 +101,7 @@ fn rewritten(text: &str, family: &dyn Fn(&str) -> bool, taken: &dyn Fn(&str) -> 
     while !rest.is_empty() {
         if let Some(after) = rest.strip_prefix(PLAIN) {
             let end = closing(after).unwrap_or(after.len());
-            let far = after[..end].split_once(',').is_some_and(|(_, to)| matches!(to.trim(), "∞" | "infty"));
-            // t → a の、閉じた括弧の [x, 1] は並びの極限のまま
-            let set = |t: &str| starts_with_set(t, family) && (far || !t.trim_start().starts_with('[') || half_open(t.trim_start()));
-            if end < after.len() && set(&after[end + 1..]) {
+            if end < after.len() && starts_with_set(&after[end + 1..], family) {
                 out.push_str(&format!("@{OP}({})", &after[..end]));
                 rest = &after[end + 1..];
                 changed = true;
@@ -297,13 +294,13 @@ fn points(source: &str, params: &Params, taken: &dyn Fn(&str) -> bool) -> Option
     let at = source.find(PLAIN)?;
     let after = &source[at + PLAIN.len()..];
     let end = closing(after)?;
-    let (n, to) = after[..end].split_once(',')?;
+    let (n, _) = after[..end].split_once(',')?;
     let rest = after[end + 1..].trim_start();
     let name: String = rest.chars().take_while(|c| word(*c)).collect();
     let key = crate::expand::set_def_name(name.strip_suffix('_')?);
     let index = &rest[name.len()..];
     let whole = index.strip_prefix(&format!("({})", n.trim()))?;
-    if to.trim() != "∞" || params.contains_key(&key) || !matches!(crate::expand::seq_def(&key)?.single_step()?.2, Expr::Tuple(v) if v.len() == 2) {
+    if params.contains_key(&key) || !matches!(crate::expand::seq_def(&key)?.single_step()?.2, Expr::Tuple(v) if v.len() == 2) {
         return None;
     }
     if source[..at].trim().is_empty() && whole.trim().is_empty() {
@@ -383,10 +380,13 @@ pub(crate) fn settled(one: &dyn Fn(bool, i32) -> SetE, side: i32, two: bool) -> 
             if two {
                 let of = |side: i32| {
                     let (p, q) = (open(one(true, side)), open(one(false, side)));
-                    (p == q || includes(&p, &q, &params) == Some(true)).then(|| shown(&q, &params)).flatten()
+                    (p == q || includes(&p, &q, &params) == Some(true)).then_some(q)
                 };
                 if let (Some(right), Some(left)) = (of(1), of(-1)) {
-                    return refuse(format!("この集合に極限はありません。右からの極限は {right}、左からの極限は {left} です"));
+                    return refuse(match (shown(&right, &params), shown(&left, &params)) {
+                        (Some(right), Some(left)) => format!("この集合に極限はありません。右からの極限は {right}、左からの極限は {left} です"),
+                        _ => "この集合に極限はありません。右からの極限と左からの極限が、違う集合です".into(),
+                    });
                 }
             }
             let sets = match (shown(&upper, &params), shown(&lower, &params)) {
@@ -428,12 +428,15 @@ mod tests {
             ("B={A_infty}", "B=@limset(n,∞) A_(n)"),
             ("x∈ {A_infty}", "x∈ (@limset(n,∞) A_(n))"),
             ("abs( {A_infty} )", "abs( @limset(n,∞) A_(n) )"),
-            // 数・点の列、有限の所での極限、集合でない名前
+            // 数・点の列、集合でない名前
             ("@lim(n,∞) a_(n)", "そのまま"),
             ("@lim(n,∞) ((1)/(n))", "そのまま"),
             ("@lim(n,∞) (1/n,2)", "そのまま"),
             ("@lim(n,∞) {lambda} (A_(n))", "そのまま"),
-            ("@lim(x,0) [x,1]", "そのまま"),
+            // 実数の文字の極限も
+            ("@lim(x,0) [x,1]", "@limset(x,0) [x,1]"),
+            ("@lim(t,((1)/(2)),-1) A_(t)", "@limset(t,((1)/(2)),-1) A_(t)"),
+            ("@lim(t,0,1) (t,1)", "そのまま"),
             ("{a_infty}+1", "そのまま"),
         ] {
             assert_eq!(go(text), want, "{text}");

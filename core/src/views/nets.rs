@@ -356,6 +356,20 @@ pub(crate) fn read(f: &Formula, params: &Params) -> Option<Net> {
     }
 }
 
+/// ⋃_{0<t<1}・⋂_{r>0} の範囲が、実数の区間か（$t\in(0,1)$ と書いたものか、ふつう実数に使う文字）。区間なら、それ
+pub(crate) fn real_range(v: &Expr, cond: &Formula) -> Option<SetE> {
+    let Expr::Var(v) = v else { return None };
+    let name = v.trim_matches(['{', '}', '\'', '′']);
+    let usual = matches!(name, "r" | "s" | "t" | "u" | "v" | "w" | "x" | "y" | "z" | "h" | "R" | "T" | "epsilon" | "varepsilon" | "delta" | "eta");
+    let r = range(v, cond).filter(|r| !r.whole && (r.real || usual) && r.hole.is_none())?;
+    let one = |ends: Vec<(Expr, bool)>, far: f64| match <[_; 1]>::try_from(ends) {
+        Ok([e]) => Some(e),
+        Err(v) => v.is_empty().then(|| (num(far), true)),
+    };
+    let ((lo, lo_open), (hi, hi_open)) = (one(r.lo, f64::NEG_INFINITY)?, one(r.hi, f64::INFINITY)?);
+    Some(SetE::Interval { lo, hi, lo_open, hi_open })
+}
+
 /// ⋂_{r>0} ⋃_{0<t<r} のように、内側の範囲が実数で、外側の文字で決まるか（解析器が、番号の ⋃ と分ける。端の値はまだ見ない）
 pub(crate) fn looks_real(outer: &Expr, inner: &Expr, near: &Formula) -> bool {
     let (Expr::Var(v), Expr::Var(t)) = (outer, inner) else { return false };

@@ -787,6 +787,13 @@ fn interval_row(row: &Row, head: &str, body: &str) -> Result<Shaped, String> {
 fn set_row(row: &Row, head: &str, text: &str) -> Result<Shaped, String> {
     let s = crate::parser::parse_set(text, &crate::expand::names()).map_err(|e| e.to_string())?;
     let open = tail::open(&s, row.params);
+    if let (None, Some(o)) = (&open, crate::logic::endless::drawn(&s, row.params).filter(|_| text.contains("@lim"))) {
+        // 分母に番号のある点の集合（ℚ ∩ [0, 1]・{0, 1}）
+        return match written(&o, row.params) {
+            Some(body) => Ok(Shaped::Rewrite(format!("{head}⦃x∣x∈({body})⦄"))),
+            None => Err("この極限は決まりますが、図はまだ描けません（x ∈ …・= …・⊆ … の行では使えます）".into()),
+        };
+    }
     if s.has_big() && open.is_none() && text.contains("@lim") {
         return Err(format!("{}（番号ごとの集合 A_n の端が、番号を大きくしたときにどこへ近づくかが決まりません）", sets::UNKNOWN));
     }
@@ -815,13 +822,15 @@ fn endless_row(row: &Row) -> Option<Shaped> {
         return None;
     }
     let s = if named { sets::resolved(&SetE::Named(text.into()), row.params) } else { crate::parser::parse_set(body, &crate::expand::names()).ok()? };
-    // 終わりを ∞ と書いていないものは、集合の極限の定義の形 ⋂_{r>0} ⋃_{0<t<r} だけ
-    let net = || matches!(&s, SetE::Builder { cond, .. } if super::nets::read(cond, row.params).is_some());
-    if !s.has_big() || !named && !text.contains("∞)") && !net() {
+    if !s.has_big() {
         return None;
     }
     if let Some(open) = tail::open(&s, row.params) {
         return Some(Shaped::Rewrite(format!("{head}⦃x∣x∈({})⦄", written(&open, row.params)?)));
+    }
+    // 番号の終わりを ∞ と書いていないもの（n ≥ 1・⋂_{r>0} ⋃_{0<t<r}）は、区間の和に直せるときだけ
+    if !named && !text.contains("∞)") {
+        return None;
     }
     let a = tail::apart(&s, row.params)?;
     // 画面の外か、画素より短い番号から先は描かない

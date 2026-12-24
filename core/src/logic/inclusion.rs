@@ -136,11 +136,10 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
     for (k, c) in signs.iter().enumerate() {
         match relation(*c, &sets[k], &sets[k + 1], params) {
             Some(v) => verdicts.push(v),
-            // ⋃ … = … は、ほかの道では集合の行と読まれない
+            // 番号を消せない ⋃ … = …。消せる・並べられるものは、次の道（[`crate::claim`]）で比べる
             None if endless_left => {
-                let why = sets.iter().find(|s| s.has_big()).and_then(|s| crate::expand::expand_big(&Formula::Set(s.clone()), params).err());
-                let why = why.map(|e| e.trim_start_matches(crate::expand::UNDECIDED_INDEX).to_string());
-                verdicts.push(Verdict::Unsure(why.unwrap_or_else(|| "集合の形を比べられません".into())));
+                let why = sets.iter().filter(|s| s.has_big()).find_map(|s| crate::expand::expand_big(&Formula::Set(s.clone()), params).err())?;
+                verdicts.push(Verdict::Unsure(why.trim_start_matches(crate::expand::UNDECIDED_INDEX).to_string()));
             }
             None => return None,
         }

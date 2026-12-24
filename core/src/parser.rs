@@ -4071,8 +4071,19 @@ impl Parser<'_> {
                     return Ok(Formula::Set(set));
                 }
                 // 番号・点ごとの集合の、数の範囲を動く ⋃・⋂（⋃_{a ∈ [0, 1]} F_a）は ∃・∀（文書 26 の SN16）
+                // 中身が集合でなく条件（区間を開いた 0 ≤ x ≤ t）のものと、⋂_{r>0} と範囲を不等式で書いたものも（整数だけを数えない。文書 34）
+                let real = matches!(name.as_str(), "bigcup" | "bigcap").then(|| crate::views::nets::real_range(&vars, &cond)).flatten();
+                let (cond, real) = match (real, &vars) {
+                    (Some(range), Expr::Var(v)) => {
+                        if crate::logic::as_set(&body).is_none() {
+                            return Ok(Formula::Quant { exists: name == "bigcup", var: v.clone(), range: Some(Box::new(range)), body: Box::new(body) });
+                        }
+                        (Formula::In(vars.clone(), range), true)
+                    }
+                    _ => (cond, false),
+                };
                 // 族でない中身も、番号が実数の区間を動くなら同じ（⋃_{a ∈ [0, 1]} {(x, y) ∣ y = ax}。整数の 0・1 だけを数えない）
-                let family = crate::views::families::over_reals(&cond) || (start..self.i).any(|k| crate::views::families::member_at(&self.toks, k).is_some());
+                let family = real || crate::views::families::over_reals(&cond) || (start..self.i).any(|k| crate::views::families::member_at(&self.toks, k).is_some());
                 if let Some(set) = family.then(|| crate::views::families::quantified(name == "bigcup", &vars, &cond, &body)).flatten() {
                     return Ok(Formula::Set(set));
                 }

@@ -314,3 +314,58 @@ fn numbers_by_the_definition() {
         assert_eq!(answer(&s, row).0, Some(want), "{row}: {}", answer(&s, row).1);
     }
 }
+
+// ---------------------------------------------------------------- 図・説明
+
+/// 1 行に書いた極限は、数直線の集合・分数の点の集合として描ける。決まらなければ、そう言う
+#[test]
+fn rows_with_only_a_limit() {
+    let new = || Sets::new().set("line=true");
+    let s = new().def("A_(t)=[0,1+t)");
+    for f in ["@lim(t,0,1) A_(t)", "@bigcap(r; r>0) @bigcup(t; 0<t<r) A_(t)", "@bigcup(r; r>0) @bigcap(t; 0<t<r) A_(t)", "@limsup(t,0) A_(t)"] {
+        s.same(f, "([0,1])");
+        assert!(!s.read(f).unwrap().contains("近似"), "{f}: {}", s.read(f).unwrap());
+    }
+    // 点とも区間とも読める (t, 1 + t)
+    let s = new().def("A_(t)=(t,1+t)");
+    s.same("@bigcap(r; r>0) @bigcup(t; 0<t<r) A_(t)", "(0,1]");
+    s.same("@lim(t,0,1) A_(t)", "(0,1]");
+    assert!(s.read("@lim(t,0,1) A_(t)").unwrap().contains("開区間"));
+    // 分母に番号のある点の集合
+    let s = new().def("A_(n)=⦃((k)/(n))∣(k∈ℤ)∧(0<=k<=n)⦄");
+    s.same("@liminf(n,∞) A_(n)", "⦃0,1⦄");
+    assert!(s.read("@limsup(n,∞) A_(n)").is_ok(), "{:?}", s.read("@limsup(n,∞) A_(n)"));
+    // 振動する端は、決まらないと言う
+    let e = new().def("A_(n)=([0,2+sin(n)])").read("@lim(n,∞) A_(n)").unwrap_err();
+    assert!(e.contains("決められません"), "{e}");
+}
+
+/// ⋂_{r>0}・⋃_{0<t<1} は、r・t が実数のとき（整数だけを数えると、[0, 2]・空集合になっていた）
+#[test]
+fn a_real_letter_is_not_counted_by_integers() {
+    check(
+        "",
+        &[
+            "@bigcap(r; r>0) [0,1+r]=[0,1]",
+            "@bigcup(t; 0<t<1) [0,t]=[0,1)",
+            "((1)/(2))∈ ⦃x∣@bigcup(t; 0<t<1) (0<=x<=t)⦄",
+            "1∈ ⦃x∣@bigcap(r; r>0) (0<=x<=1+r)⦄",
+            // 番号の文字は、今までどおり整数
+            "@bigcup(k; 0<k<3) [0,k]=[0,2]",
+        ],
+        &["@bigcap(r; r>0) [0,1+r]=[0,2]", "((3)/(2))∈ ⦃x∣@bigcap(r; r>0) (0<=x<=1+r)⦄", "@bigcup(t; 0<t<1) [0,t]=∅", "1∈ ⦃x∣@bigcup(t; 0<t<1) (0<=x<=t)⦄", "@bigcup(k; 0<k<3) [0,k]=[0,3)"],
+    );
+}
+
+/// 中で束縛した文字と、極限の番号がぶつからない
+#[test]
+fn bound_letters_do_not_clash() {
+    for (k, r) in [("k", "r"), ("j", "s"), ("m", "h")] {
+        let def = format!("A_(n)=⦃(({k})/(n))∣({k}∈ℤ)∧(0<={k}<=2n)⦄;;B_(t)=⦃x∣@exists({r},0,1) x={r}+t⦄");
+        check(
+            &def,
+            &["@liminf(n,∞) A_(n)=⦃0,1,2⦄", "((3)/(2))∈ @limsup(n,∞) A_(n)"],
+            &["@liminf(n,∞) A_(n)=⦃0,1⦄", "((3)/(2))∈ @liminf(n,∞) A_(n)"],
+        );
+    }
+}
