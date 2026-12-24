@@ -224,8 +224,14 @@ pub(super) fn parts(meter: &mut Meter, name: &str, f: &Expr, weight: &Expr, s: &
         return Err(format!("{name} の値が ({}, {}) でないので、d{name} で測れません", short(*u), short(*v)));
     }
     let end = |v: f64| if v.abs() >= FAR { (num(v.signum() * f64::INFINITY), true) } else { place(&f, v, params).map_or((num(v), false), |e| (e, true)) };
+    // 範囲に入らない端では、F が限りなく大きくなってもよい（ln x の (0, 1]）
+    let mut outside = [false; 2];
+    for (k, v) in [lo, hi].into_iter().enumerate().filter(|(_, v)| v.abs() < FAR) {
+        outside[k] = !meter.inside(std::slice::from_ref(&end(v).0), s)?;
+    }
+    let left_out = |v: f64| outside[0] && v == lo || outside[1] && v == hi;
     for g in form.gaps.iter().filter(|g| touches(g.a, g.b)) {
-        let wild = |v: Option<f64>, at: f64| v.is_some_and(f64::is_infinite) && at.abs() < FAR && at >= lo && at <= hi;
+        let wild = |v: Option<f64>, at: f64| v.is_some_and(f64::is_infinite) && at.abs() < FAR && at >= lo && at <= hi && !left_out(at);
         if wild(g.left, g.a) || wild(g.right, g.b) {
             let at = if wild(g.left, g.a) { g.a } else { g.b };
             return Err(format!("{name} が x = {} のそばで有界でないので、d{name} で測れません", short(at)));
@@ -244,6 +250,9 @@ pub(super) fn parts(meter: &mut Meter, name: &str, f: &Expr, weight: &Expr, s: &
     }
     let (mut seen, mut left): (Vec<String>, Vec<String>) = Default::default();
     for n in form.nodes.iter().filter(|n| n.x >= lo && n.x <= hi && n.x > a && n.x < b) {
+        if left_out(n.x) && [n.before, n.after].iter().any(|v| v.is_none_or(f64::is_infinite)) {
+            continue;
+        }
         let Some((size, value, exact)) = jump(name, &f, n, params, &mut out.notes)? else { continue };
         let (at, sure) = end(n.x);
         out.exact &= exact && sure;

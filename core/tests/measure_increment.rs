@@ -179,6 +179,9 @@ fn increments_without_a_value_are_refused() {
     refused(&["F(x)=((1)/(x))", "@lebint([-1,2]; {dx}; F)(x)"], "有界でない");
     refused(&["F(x)=@cases(1,x∈ℚ;0)", "@lebint((0,4]; {dx}; F)(x)"], "限りなく跳ぶ");
     refused(&["F(x)=sqrt(x)", "@lebint([-1,1]; {dx}; F)(x)"], "値が");
+    // 範囲に入らない端で限りなく大きくなるのは、よい: ∫_{(0,1]} x d(ln x) = 1。端が入れば断る
+    is(&["F(x)=ln(x)", "@lebint((0,1]; {dx}; F)(x)"], 1.0, "1");
+    refused(&["F(x)=ln(x)", "@lebint([0,1]; {dx}; F)(x)"], "x = 0");
     // 数の文字・座標は、今までどおり長さ
     is(&[FLOOR, "@lebint((0,4]; {dx}; x)(x)"], 8.0, "8");
 }
