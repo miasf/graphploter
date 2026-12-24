@@ -64,6 +64,12 @@ check('端が引数による範囲は読まない', row(raw`M(p,q)=(p,q,pq)\ (0\
 check('点を返す関数の値', row(raw`C(s)+wC'(s)\ (0\le w\le1)`), { body: "C(s)+tC'(s)", ranges: { t: ['0', '1'] } })
 check('面を返す関数の値', row(raw`M(a,q)\ (0\le q\le3)`), { body: 'M(a,t)', ranges: { t: ['0', '3'] } })
 check('複素数の値', row(raw`\frac{1}{2+it}\ (0\le t\le6)`), { body: '((1)/(2+it))', ranges: { t: ['0', '6'] } })
+check('積分の変数は媒介変数でない', row(raw`(t,\int_0^t e^{-u^2}du)\ (-2\le t\le2)`)?.ranges, { t: ['-2', '2'] })
+check('付け替え先が積分の変数なら読まない', row(raw`(s,\int_0^s e^{-t^2}dt)\ (0\le s\le2)`), null)
+check('命令の名前の字は媒介変数でない', [row(raw`(t,\operatorname{round}(t))\ (0\le t\le4)`), row(raw`(s,\operatorname{sinc}(s))\ (0\le s\le4)`)?.body], [{ body: '(t,round(t))', ranges: { t: ['0', '4'] } }, '(t,sinc(t))'])
+check('写像の範囲', row(raw`z\mapsto z^2\ (-1\le\operatorname{Re}z\le1,\ 0\le\operatorname{Im}(z)\le2)`), { body: '@conformal(z^(2))', ranges: { re: ['-1', '1'], im: ['0', '2'] } })
+check('4 つの媒介変数', row(raw`(t_1\cos t_2,t_1\sin t_2,t_3,t_3t_4)\ (0\le t_1\le1,\ 0\le t_2\le\pi,\ -1\le t_3\le1,\ 0<t_4<2)`)?.ranges, { t1: ['0', '1'], t2: ['0', raw`\pi`], t3: ['-1', '1'], t4: ['0', '2'] })
+check('名前だけの組は今までどおり領域', row(raw`(t_1,t_2,t_3,t_4)\ (0\le t_1\le1,0\le t_2\le1,0\le t_3\le1,0\le t_4\le1)`), null)
 check('座標の式の条件は今までどおり', [row(raw`x+y\ (0\le x\le1)`), row(raw`y=ax\ (0\le a\le1)`)], [null, null])
 
 check('関数の定義域（括弧）', [typed(raw`g(x)=x^3\ (-1\le x\le2)`), typed(raw`g(x)=x^3\{-1\le x\le2\}`)], ['g(x)=@cases(x^(3),-1<=x<=2)', 'g(x)=@cases(x^(3),-1<=x<=2)'])

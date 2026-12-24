@@ -77,3 +77,12 @@ fn undefined_region_says_how_to_define_it() {
     let e = value("@intset((x,y),(x,y)∈∂(x+1); {vec},{d_r})((-y,x))", "").unwrap_err();
     assert!(!e.contains("決まっていません"), "{e}");
 }
+
+/// 上半平面の点を、模型を選ばずに書いた行
+#[test]
+fn points_of_the_half_plane_name_the_model() {
+    let e = Sets::new().read("@hline((2,3),(1,1))").unwrap_err();
+    assert!(e.contains("|p| < 1") && e.contains("「上半平面」"), "{e}");
+    let e = Sets::new().read("@hline((2,-3),(1,-1))").unwrap_err();
+    assert!(e.contains("|p| < 1") && !e.contains("上半平面"), "{e}");
+}

@@ -9520,6 +9520,62 @@ function odeRange(toks: Token[]): ParamRangeRow | null {
   return { body, ranges: { t: [f.lo, f.hi] }, strict: { t: f.strict }, written: { t: 't' } }
 }
 
+/** 字句ごとに、命令の名前 `\operatorname{…}`・`\mathrm{…}` の中の字か */
+function commandLetters(ts: Token[]): boolean[] {
+  const out = ts.map(() => false)
+  for (let k = 0; k < ts.length; k++) {
+    if (!NAME_FONTS.has(ts[k]) || ts[k + 1] !== '{') continue
+    for (let j = k + 2; j < ts.length && ts[j] !== '}'; j++) out[j] = true
+  }
+  return out
+}
+
+/** 名前 n が積分の変数（∫ … dn）か */
+const integrated = (ts: Token[], n: Token) => ts.some((t) => SINGLE_INTEGRALS.has(t)) && ts.some((t, k) => t === 'd' && ts.slice(k + 1).find((u) => !SPACES.has(u)) === n)
+
+/** 写像の行の範囲 `z\mapsto z^2\ (-1\le\operatorname{Re}z\le1,\ 0\le\operatorname{Im}z\le2)`（文書 33 の TI12）→ 行の範囲の欄 re・im */
+function mapRange(toks: Token[]): ParamRangeRow | null {
+  if (!toks.includes('\\mapsto')) return null
+  const tail = trailingCondition(toks)
+  if (!tail) return null
+  const row: ParamRangeRow = { body: joinToks(tail.body).trim(), ranges: {}, strict: {}, written: {} }
+  for (const part of splitTop(tail.cond, (t) => t === ',')) {
+    const rels = topTokens(part).filter(isRelationTok)
+    const sides = splitTop(part, isRelationTok).map((e) => joinToks(e.filter((t) => !SPACES.has(t))).trim())
+    const name = /^\\(?:operatorname\s*\{(Re|Im)\}|(Re|Im|real|imag))\s*(?:\\left)?\(?\s*z\s*(?:\\right)?\)?$/.exec(sides[1] ?? '')
+    if (sides.length !== 3 || !name || !rels.every((r) => LESS.has(r))) return null
+    const k = /^(?:Re|real)$/.test(name[1] ?? name[2]) ? 're' : 'im'
+    if (k in row.ranges) return null
+    row.ranges[k] = [sides[0], sides[2]]
+    row.strict[k] = rels.map((r) => r === '<' || r === '\\lt') as [boolean, boolean]
+    row.written[k] = sides[1]
+  }
+  return Object.keys(row.ranges).length > 0 ? row : null
+}
+
+/**
+ * 4 つ以上の番号つきの媒介変数の範囲 `(t_1\cos t_2,…)\ (0\le t_1\le1,\ …,\ 0\le t_4\le1)`（文書 33 の TI12。前は「入力変数は 3 つまで」の誤り）。
+ * 名前だけの組 `(t_1,t_2,t_3,t_4)` は、今までどおり点の集合の領域
+ */
+function manyRanges(toks: Token[]): ParamRangeRow | null {
+  const tail = trailingCondition(toks)
+  if (!tail || !parametricRange(tail.body, tail.cond)) return null
+  const conds = paramConditions(joinToks(tail.cond))
+  if (!conds || conds.length < 4) return null
+  const body = joinToks(tail.body).trim()
+  const row: ParamRangeRow = { body, ranges: {}, strict: {}, written: {} }
+  for (const c of conds) {
+    const name = /^t_\{?(\d)\}?$/.exec((c.parts[1] ?? '').replace(/\s/g, ''))
+    if (!name || c.parts.length !== 3 || c.integer !== undefined || !c.rels.every((r) => r === '<' || r === '<=') || /t_/.test(c.parts[0] + c.parts[2])) return null
+    const k = `t${name[1]}`
+    if (k in row.ranges || !new RegExp(`t_\\{?${name[1]}`).test(body.replace(/\s/g, ''))) return null
+    row.ranges[k] = [c.parts[0].trim(), c.parts[2].trim()]
+    row.strict[k] = c.rels.map((r) => r === '<') as [boolean, boolean]
+    row.written[k] = c.parts[1]
+  }
+  return /^(?:\\left)?\((?:t_\{?\d\}?,?)+(?:\\right)?\)$/.test(body.replace(/\s/g, '')) ? null : row
+}
+
 /**
  * 曲線・曲面の定義の後ろの範囲 `\gamma(t)=(\cos t,\sin t)\ (0\le t\le4\pi)`（文書 33 の TI12）。前は「両側を同じ成分の数に」の誤り。
  * 定義の行は引数の名前のまま渡し、範囲は引数の順に欄 t（2 つ以上なら u・v・t）に入れる
@@ -9561,7 +9617,7 @@ export function paramRangeRow(latex: string): ParamRangeRow | null {
     return null
   }
   if (toks.some((t) => t === '\\exists' || t === '\\nexists' || t === '\\forall' || t === '\\pmod') || inlineCases(toks)) return null
-  const later = odeRange(toks) ?? curveDefinition(toks)
+  const later = odeRange(toks) ?? curveDefinition(toks) ?? mapRange(toks) ?? manyRanges(toks)
   if (later) return later
   const tail = trailingCondition(toks)
   if (!tail || !(parametricRange(tail.body, tail.cond) || isCurveValue(tail.body, tail.cond))) return null
@@ -9573,14 +9629,18 @@ export function paramRangeRow(latex: string): ParamRangeRow | null {
   const names = found.map((f) => f.name)
   // 端に媒介変数（長方形でない範囲 0 ≤ s ≤ t）・本体に使っていない名前は、集合の読みのまま
   if (found.some((f) => rawTokenize(`${f.lo} ${f.hi}`).some((t) => names.includes(t)))) return null
-  if (found.length === 0 || found.length > 3 || names.some((n) => !body.includes(n))) return null
+  // 命令の名前 \operatorname{round} の中の字は、媒介変数ではない
+  const named = commandLetters(body)
+  const letters = body.filter((_, k) => !named[k])
+  if (found.length === 0 || found.length > 3 || names.some((n) => !letters.includes(n))) return null
   // 媒介変数の名前を t・u・v に付け替える（集合の読みと同じ: 1 つなら t、2 つ以上なら u, v, t）。本体の付け替え先の文字が媒介変数でなければ、集合の読みのまま
   const targets = names.length === 1 ? ['t'] : ['u', 'v', 't'].slice(0, Math.max(names.length, 2))
-  if (body.some((t) => ['t', 'u', 'v'].includes(t) && !names.includes(t))) return null
+  // 積分の変数 ∫_0^t cos(u²) du の u は、付け替え先に使わなければ、そのままでよい
   const free = targets.filter((n) => !names.includes(n))
+  if (letters.some((t) => ['t', 'u', 'v'].includes(t) && !names.includes(t) && (!integrated(letters, t) || names.some((n) => !targets.includes(n))))) return null
   const rename = new Map<Token, Token>(names.map((n) => [n, targets.includes(n) ? n : free.shift()!]))
   if ([...rename.values()].some((v) => v === undefined)) return null
-  const row: ParamRangeRow = { body: joinToks(body.map((t) => rename.get(t) ?? t)).trim(), ranges: {}, strict: {}, written: {} }
+  const row: ParamRangeRow = { body: joinToks(body.map((t, k) => (named[k] ? t : (rename.get(t) ?? t)))).trim(), ranges: {}, strict: {}, written: {} }
   for (const f of found) {
     const k = rename.get(f.name)!
     row.ranges[k] = [f.lo, f.hi]

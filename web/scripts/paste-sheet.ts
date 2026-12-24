@@ -350,9 +350,15 @@ export async function check(group: number, index: number) {
     const names = (saved[k].answers.params as string[] | undefined) ?? []
     const ranges = i.options?.ranges
     const own = names.filter((n) => ranges?.[n] && JSON.stringify(ranges[n]) !== JSON.stringify(['0', '2\\pi']))
-    if (own.length === 0 || saved[k].error) return i
-    const letter = (n: string) => n.replace(/^([a-z])(\d+)$/, '$1_{$2}')
-    return { ...i, latex: `${i.latex}\\ \\left(${names.map((n) => `${(ranges?.[n] ?? ['0'])[0]}\\le ${letter(n)}\\le ${(ranges?.[n] ?? ['', '2\\pi'])[1]}`).join(',')}\\right)` }
+    // 初期値の欄は、条件 x(0)=…,\\ y(0)=… に
+    const states = (saved[k].answers.odeStates as string[] | undefined) ?? []
+    const at = i.options?.ode?.t0?.trim() || '0'
+    const init = (i.options?.ode?.init ?? []).flatMap((v, j) => (v.trim() === '' || !states[j] ? [] : [`${states[j]}\\left(${at}\\right)=${v}`]))
+    if ((own.length === 0 && init.length === 0) || saved[k].error) return i
+    const whole = [i.latex, ...init].join(',\\ ')
+    if (own.length === 0) return { ...i, latex: whole }
+    const letter = (n: string) => ({ re: '\\operatorname{Re}z', im: '\\operatorname{Im}z', theta: '\\theta ' })[n] ?? n.replace(/^([a-z])(\d+)$/, '$1_{$2}')
+    return { ...i, latex: `${whole}\\ \\left(${names.map((n) => `${(ranges?.[n] ?? ['0'])[0]}\\le ${letter(n)}\\le ${(ranges?.[n] ?? ['', '2\\pi'])[1]}`).join(',')}\\right)` }
   })
   const regions = Object.entries(s.regions ?? {}).map(([n, latex]): SampleItem => ({ latex: `${n}=${latex}` }))
   const changed = regions.length > 0 || items.some((i, k) => i !== s.items[k])
