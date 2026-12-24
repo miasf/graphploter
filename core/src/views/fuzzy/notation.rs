@@ -10,9 +10,13 @@
 //! | `Q_(ij)=@choicemax(k)min(R_(ik),S_(kj))` | `Q=@relcomp(…)` |
 //! | `a⇒_(T)b`（T は 2 変数の関数） | 添字はそのまま。[`implication`] が $\max\{t\in[0,1]\mid T(a,t)\le b\}$ を T の含意として代数の読み手に渡す |
 //!
-//! T は、名前でなく「引数 2 つの関数の定義の行があるか」で見分ける。A が行列なら $A^*$ は今までどおり
+//! T は、名前でなく「引数 2 つの関数の定義の行があるか」で見分ける。A が行列なら $A^*$ は今までどおり。
+//!
+//! **共役との見分け**: 引数 2 つの関数の $\psi^*(x,t)$ は、前から共役と読んでいる。双対と読むのは、$S=T^*$ のように引数の無い形（前は誤り）と、
+//! 名前が英大文字で始まる関数の $T^*(a,b)$ だけ。式に $i$ か複素数のスライダーが入る関数は、いつも共役。双対と読んだ行には、そう書く（[`reading`]）
 
-use std::collections::BTreeSet;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::eval::Params;
 use crate::parser::{tokenize, Rel, Tok, Token};
@@ -75,9 +79,47 @@ impl Line {
     }
 }
 
+thread_local! {
+    /// 双対と読んだ、これから読む行（書き直した文と、T の名前）
+    static DUALS: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// 行の $T^*$ を双対と読んだなら、その 1 行の説明
+pub(super) fn reading(row: &str) -> Option<String> {
+    let name = DUALS.with(|d| d.borrow().iter().find(|d| d.0 == row).map(|d| d.1.clone()))?;
+    let t = crate::expand::pretty_name(&unwritten(&name));
+    Some(format!("{t}* は、双対 1 − {t}(1 − x, 1 − y) と読みました（共役ではない）"))
+}
+
+/// 値が複素数になるかもしれない関数の名前: 式に i か複素数のスライダーが、ほかの行をたどっても出てくる
+fn complex(lines: &[&str], params: &Params) -> BTreeSet<String> {
+    let texts: BTreeMap<String, &str> = lines.iter().filter_map(|l| l.split_once('=')).map(|(a, b)| (unwritten(a.split('(').next().unwrap_or(a)), b)).collect();
+    let mut out = BTreeSet::new();
+    loop {
+        let before = out.len();
+        for (n, body) in &texts {
+            let Ok(toks) = tokenize(body) else { continue };
+            let hit = toks.iter().any(|t| match &t.tok {
+                Tok::Const(c) => *c == crate::parser::Constant::I,
+                Tok::Var(v) => out.contains(v) || params.get(v).is_some_and(|p| p.im != 0.0),
+                _ => false,
+            });
+            if hit {
+                out.insert(n.clone());
+            }
+        }
+        if out.len() == before {
+            return out;
+        }
+    }
+}
+
 /// 式の一覧が決めている、引数 2 つの関数の名前
 #[derive(Default)]
-struct Binary(BTreeSet<String>);
+struct Binary {
+    names: BTreeSet<String>,
+    complex: BTreeSet<String>,
+}
 
 impl Binary {
     fn read<'a>(lines: impl Iterator<Item = &'a str> + Clone, params: &Params) -> Binary {
@@ -91,16 +133,17 @@ impl Binary {
             }
             out.extend(name(head.trim()));
         }
-        let mut out = Binary(out);
+        let all: Vec<&str> = lines.clone().collect();
+        let mut out = Binary { names: out, complex: complex(&all, params) };
         // S = T^* も、引数 2 つの関数（増えなくなるまで）
         loop {
-            let before = out.0.len();
+            let before = out.names.len();
             for l in lines.clone() {
-                if let Some((n, _)) = l.split_once('=').filter(|(_, r)| r.trim().strip_suffix("^(∗)").is_some_and(|t| out.has(t))) {
-                    out.0.extend(name(n.trim()));
+                if let Some((n, _)) = l.split_once('=').filter(|(_, r)| r.trim().strip_suffix("^(∗)").is_some_and(|t| out.real(t))) {
+                    out.names.extend(name(n.trim()));
                 }
             }
-            if out.0.len() == before {
+            if out.names.len() == before {
                 return out;
             }
         }
@@ -108,7 +151,18 @@ impl Binary {
 
     fn has(&self, text: &str) -> bool {
         let n = unwritten(text);
-        self.0.contains(&n) || BUILT_IN.iter().any(|b| b.0 == n)
+        self.names.contains(&n) || BUILT_IN.iter().any(|b| b.0 == n)
+    }
+
+    /// 双対を考えられる、実数の値の演算か
+    fn real(&self, text: &str) -> bool {
+        self.has(text) && !self.complex.contains(&unwritten(text))
+    }
+
+    /// 引数を付けた $T^*(a,b)$ を、共役でなく双対と読む名前か
+    fn capital(&self, text: &str) -> bool {
+        let n = unwritten(text);
+        BUILT_IN.iter().any(|b| b.0 == n) || n.starts_with(|c: char| c.is_ascii_uppercase()) && n.chars().skip(1).all(|c| c.is_ascii_digit())
     }
 }
 
@@ -125,6 +179,7 @@ fn complement(a: &str) -> String {
 
 /// 一覧の行 `src` とこれから読む行 `rows` の書き方を、定義の文に書き直す。変わらなければ None
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
+    DUALS.with(|d| d.borrow_mut().clear());
     let all = || src.lines().chain(rows.iter().map(String::as_str)).map(str::trim);
     let maybe = |l: &str| l.contains("^(∗)") || l.contains("∘_(") || l.contains("⇒_(") || l.contains("⇐_(") || summed(l);
     if !all().any(maybe) {
@@ -161,6 +216,10 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         .collect();
     for (r, new) in rows.iter().map(|r| one(r)).collect::<Vec<_>>().into_iter().enumerate() {
         if let Some(t) = new {
+            // どちらに読んだかを、行の説明に書く
+            if let Some(name) = Line::new(&rows[r]).and_then(|l| (0..l.toks.len()).find(|&k| l.is_name(k) && l.tok(k + 1) == Some(&Tok::Caret) && matches!(l.tok(k + 3), Some(Tok::Var(v)) if v == "∗") && binary.real(&l.text(k, k + 1))).map(|k| l.text(k, k + 1))) {
+                DUALS.with(|d| d.borrow_mut().push((t.trim().to_string(), name)));
+            }
             rows[r] = t;
             changed = true;
         }
@@ -177,7 +236,7 @@ fn summed(l: &str) -> bool {
 fn dual(text: &str, binary: &Binary) -> Option<String> {
     let l = Line::new(text)?;
     let star = |k: usize| l.is_name(k) && l.tok(k + 1) == Some(&Tok::Caret) && l.tok(k + 2) == Some(&Tok::LParen) && matches!(l.tok(k + 3), Some(Tok::Var(v)) if v == "∗") && l.tok(k + 4) == Some(&Tok::RParen);
-    let k = (0..l.toks.len()).find(|&k| star(k) && binary.has(&l.text(k, k + 1)))?;
+    let k = (0..l.toks.len()).find(|&k| star(k) && binary.real(&l.text(k, k + 1)) && (l.tok(k + 5) != Some(&Tok::LParen) || binary.capital(&l.text(k, k + 1))))?;
     let name = l.text(k, k + 1);
     let (before, after) = (l.text(0, k), k + 5);
     if l.tok(after) == Some(&Tok::LParen) {
@@ -446,6 +505,12 @@ mod tests {
         opened(&["A=⟦1,2;3,4⟧", "A^(∗)"], "A^(∗)");
         opened(&["f(x)=x^2", "f^(∗)(x)"], "f^(∗)(x)");
         opened(&["F(x,y,z)=x y z", "F^(∗)(x,y,z)"], "F^(∗)(x,y,z)");
+        // 共役: 小文字・ギリシャ文字の名前の値、i の入る関数（ほかの行をたどっても）
+        opened(&["psi(x,t)=e^(-x^2-t)", "psi^(∗)(x,t)*psi(x,t)"], "psi^(∗)(x,t)*psi(x,t)");
+        opened(&["F(x,y)=x+i*y", "F^(∗)(1,2)"], "F^(∗)(1,2)");
+        opened(&["c=2*i", "F(x,y)=x+c*y", "S=F^(∗)"], "S=F^(∗)");
+        // 小文字でも、引数の無い形（前は誤り）は双対
+        opened(&["h(x,y)=x*y", "S=h^(∗)"], "S(x,y)=1-h(1-x,1-y)");
     }
 
     #[test]

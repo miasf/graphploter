@@ -29,6 +29,9 @@ pub(crate) use notation::{implications, open};
 
 /// 形で見つける行
 pub fn shape(row: &Row) -> Result<Shaped, String> {
+    if let Some(note) = notation::reading(row.source) {
+        crate::expand::add_note(&note);
+    }
     if row.source.contains("@relcomp(") {
         return compose::shape(row);
     }

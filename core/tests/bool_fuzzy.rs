@@ -155,6 +155,15 @@ fn duals() {
 fn stars_of_other_things_are_unchanged() {
     entries("A=⟦1,2;3,4⟧ ; B=A^(∗)", "B", 2, &[1.0, 2.0, 3.0, 4.0]);
     entries("T=⟦1,2;3,4⟧ ; B=T^(∗)", "B", 2, &[1.0, 2.0, 3.0, 4.0]);
+    // 引数 2 つの関数の共役 ψ*(x, t)。|ψ|² は 1、実数の ψ なら ψ*ψ = ψ²
+    value("psi(x,t)=e^(i*(x-t)) ; psi^(∗)(1,0.5)*psi(1,0.5)", 1.0);
+    value("psi(x,t)=x+t ; psi^(∗)(1,0.5)*psi(1,0.5)", 2.25);
+    value("F(x,y)=x+i*y ; F^(∗)(1,2)*F(1,2)", 5.0);
+    // 双対と読んだ行は、そう書く
+    let (c, row) = rows(&format!("{LUK} ; T^(∗)(0.3,0.4)"), true);
+    assert!(c.read(&row).unwrap().contains("T* は、双対"));
+    let (c, row) = rows("psi(x,t)=x+t ; psi^(∗)(1,0.5)", true);
+    assert!(!c.read(&row).unwrap().contains("双対"));
 }
 
 /// 代数の行の ∨ に、双対をそのまま書ける。luk と双対は補元だけ、積と双対はどれも成り立たない
