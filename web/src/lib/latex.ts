@@ -1107,6 +1107,9 @@ function comparesSets(latex: string): boolean {
   if (/\\(?:forall|exists)\s*[A-Za-z](?:\s*,\s*[A-Za-z])*\s*\\subseteq\s*(?:\\left\s*)?\\(?:\{|lbrace)/.test(latex)) return true
   // 商 D/{\sim}・K/I と並べた波括弧（\{1,3\}\in D/{\sim}・K/\{1,2\}）
   if (/\\(?:\{|lbrace)/.test(latex) && /\/\s*\{?\s*\\sim(?![A-Za-z])|[A-Z]\s*\/\s*(?:[A-Z]|\\(?:\{|lbrace)\s*(?:\d|\\(?:varnothing|emptyset|\{)))/.test(latex)) return true
+  // 条件で決めた集合と並べた集合の等式・包含 \{y\in X\mid y<a\}=\{1,2\}（どちらの向きも）
+  if (/\\mid(?:(?!\\\}).)*\\\}\s*(?:=|\\(?:neq?|(?:sub|sup)set[a-z]*)(?![A-Za-z]))\s*(?:\\left\s*)?\\\{/s.test(latex)) return true
+  if (/\\\}\s*(?:=|\\(?:neq?|(?:sub|sup)set[a-z]*)(?![A-Za-z]))\s*(?:\\left\s*)?\\\{(?:(?!\\\}).)*\\mid/s.test(latex)) return true
   if (!/\\(?:\{|lbrace)/.test(latex) || !/=|\\(?:ne|sub|sup)/.test(latex) || /\\(?:mid|vert)|\|/.test(latex)) return false
   let toks: Token[]
   try {
@@ -9413,6 +9416,9 @@ function arrowRow(latex: string): string | null {
   const arrowAt = top.find((k) => MAP_ARROWS.has(toks[k]))
   if (arrowAt === undefined) return null
   const mapsAt = top.find((k) => k > arrowAt && (toks[k] === '\\mapsto' || toks[k] === '\\longmapsto'))
+  // 名前だけの宣言 h: K → L は、K・L が代数の行なら準同型かを調べる行（文書 32 の BA6。違えば、計算エンジンが同じ誤りを言う）
+  const plain = (part: Token[]) => /^[A-Z](?:_(?:\w|\{\w+\}))?$/.test(part.join(''))
+  if (mapsAt === undefined && plain(toks.slice(2, arrowAt)) && plain(toks.slice(arrowAt + 1))) return `${name}:${convertPiece(toks.slice(2, arrowAt))}→${convertPiece(toks.slice(arrowAt + 1))}`
   if (mapsAt === undefined) throw new LatexError(`写像の宣言の後に「, x ↦ 式」を続けて書いてください（${name}: A → B, x ↦ x^2）`)
   const commaAt = top.filter((k) => k > arrowAt && k < mapsAt && toks[k] === ',').pop()
   if (commaAt === undefined) throw new LatexError(ARROW_FORM)

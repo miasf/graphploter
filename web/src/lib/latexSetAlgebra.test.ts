@@ -35,6 +35,18 @@ check(raw`\forall X,Y\subseteq A\left(X\subseteq Y\Rightarrow c(Y)\subseteq c(X)
 check(raw`\exists X\subseteq\{1,2\}\,(X\cup\{3\}=\{3\})`, '@exists(X∈{cal_P}(⦃1,2⦄))X∪⦃3⦄=⦃3⦄')
 check(raw`\forall C\subset P,\ C=P`, '誤り: 部分集合を動く ∀・∃ は確かめられません')
 
+// 条件で決めた集合と並べた集合の等式。小数部分どうしの等式は今までどおり
+check(raw`\exists a\in X\left(\{y\in X\mid y<a\}=\{1,3\}\right)`, '@exists(a∈X)⦃y∣(y∈X)∧(y<a)⦄=⦃1,3⦄')
+check(raw`\left\{1,3\right\}\ne\left\{y\in X\mid y<4\right\}`, '⦃1,3⦄≠⦃y∣(y∈X)∧(y<4)⦄')
+check(raw`\{a\}=\{b\}`, '@fracpart(a)=@fracpart(b)')
+
+// 代数の写像の宣言（式の無い h: K → L）と、同型・自由な代数
+check(raw`h\colon K\to L`, 'h:K→L')
+check(raw`h\colon A\to[0,1]`, '誤り: 写像の宣言の後に「, x ↦ 式」を続けて書いてください（h: A → B, x ↦ x^2）')
+check(raw`K\cong\mathcal{P}\left(\operatorname{atoms}\left(K\right)\right)`, 'K≅{cal_P}({atoms}(K))')
+check(raw`K\cong L`, 'K≅L')
+check(raw`F=\operatorname{free}\left(x,y\right)`, 'F={free}(x,y)')
+
 // 有限の関係の商
 check(raw`D/{\sim}`, 'D/(∼)')
 check(raw`\#(D/{\sim})`, '{count}(D/(∼))')
