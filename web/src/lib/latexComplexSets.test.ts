@@ -33,6 +33,13 @@ const TEXTS: [string, string, string?][] = [
   [r`1+i\in\left\{z\in\mathbb{C}\mid\left|z\right|\le1\right\}`, '1+i∈⦃z∣(z∈ℂ)∧(abs(z)<=1)⦄'],
   [r`\left\{z^2\mid z\in A\right\}`, '⦃z^(2)∣z∈A⦄'],
   [r`\left\{1+i,2,-i\right\}`, '(1+i,2,-i)', '⦃1+i,2,-i⦄'],
+  // 書き方の違う ℂ と、集合を動く ∀・∃（文書 34 の NS4。core/tests/set_complex_statements.rs の文）
+  [r`\left\{a+bi\mid a,b\in\mathbb{R}\right\}`, '⦃a+bi∣a,b∈ℝ⦄'],
+  [r`\left\{e^w\mid w\in\mathbb{C}\right\}\cup\left\{0\right\}`, '⦃e^(w)∣w∈ℂ⦄∪⦃0⦄'],
+  [r`\bigcup_{n\ge1}\left\{z\in\mathbb{C}\mid\left|z\right|\le n\right\}`, '@bigcup(n;n>=1)⦃z∣(z∈ℂ)∧(abs(z)<=n)⦄'],
+  [r`A=\mathbb{R}+i\mathbb{R}`, 'A=ℝ+iℝ'],
+  [r`\forall z,w\in A,\ zw\in A`, '@forall(z∈A)@forall(w∈A)zw∈A'],
+  [r`\exists z\in A,\ z^2=-1`, '@exists(z∈A)z^(2)=-1'],
 ]
 for (const [latex, saved, typed] of TEXTS) {
   check(`${latex}（保存した行）`, bare(latexToText(latex)), saved)

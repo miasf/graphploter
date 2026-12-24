@@ -219,6 +219,10 @@ fn product_claim(line: &str, known: &Known) -> Option<Claim> {
 pub fn row(row: &Row) -> Result<Shaped, String> {
     let marked = row.settings.on("line", false);
     let mut by_name = false;
+    // ほかの行で決めた集合の A = ℂ は、ℂ の図でなく主張（文書 34 の NS4）
+    if row.source.contains('ℂ') && crate::claim::is_set_equality(row.source, row.params) {
+        return Ok(Shaped::No);
+    }
     // ℝ+iℝ は、複素数の式の集合。{a + bi ∣ a, b ∈ ℚ} の図は ℚ×ℚ（文書 34 の NS4）
     let strip = strips::opened(row.source);
     let written = strips::product(strip.as_deref().unwrap_or(row.source));

@@ -33,16 +33,18 @@ fn check(set: &str, rows: &[(&str, bool)]) {
     let named = Sets::new().def(&format!("A={set}"));
     for (row, want) in rows {
         let want = if *want { T::Yes } else { T::No };
-        // 画面は、調べる行も定義の行と一緒に渡す
-        for s in [named.clone(), named.clone().def(row)] {
+        // 画面は、調べる行も定義の行と一緒に渡す。新しく打った行には印が付く
+        for s in [named.clone(), named.clone().def(row), named.clone().def(row).set("line=true")] {
             let got = kind(&s, row);
             if got.0 != want {
                 wrong.push(format!("A={set} のとき {row}: {got:?}、正しくは {want:?}"));
             }
         }
-        let got = kind(&Sets::new(), &row.replace('A', &format!("({set})")));
-        if got.0 != want {
-            wrong.push(format!("{}: {got:?}、正しくは {want:?}", row.replace('A', set)));
+        for s in [Sets::new(), Sets::new().set("line=true")] {
+            let got = kind(&s, &row.replace('A', &format!("({set})")));
+            if got.0 != want {
+                wrong.push(format!("{}: {got:?}、正しくは {want:?}", row.replace('A', set)));
+            }
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
@@ -431,8 +433,11 @@ fn sliders_in_the_set() {
 #[track_caller]
 fn drawn(set: &str, area: f64, holes: &[(f64, f64)], dashed: f64, solid: f64) {
     let near = |a: f64, b: f64| (a - b).abs() <= 0.01 * b.abs().max(1.0);
-    for (s, row) in [(Sets::new(), set.to_string()), (Sets::new(), format!("A={set}")), (Sets::new().def(&format!("A={set}")), "A".to_string())] {
-        let g = s.shape(&row);
+    let given = Sets::new().def(&format!("A={set}"));
+    let typed = |s: &Sets| s.clone().set("line=true");
+    let rows = [(Sets::new(), set.to_string()), (Sets::new(), format!("A={set}")), (given.clone(), "A".to_string())];
+    for (s, row) in rows.iter().flat_map(|(s, row)| [(s.clone(), row), (typed(s), row)]) {
+        let g = s.shape(row);
         let at: Vec<[f64; 3]> = holes.iter().map(|p| [p.0, p.1, 0.0]).collect();
         assert!(near(g.area, area) && near(g.dashed, dashed) && near(g.solid, solid) && sets::same_points(&g.holes, &at), "{row}（A は {set}）: 面積 {}・○ {:?}・破線 {}・実線 {} {}", g.area, g.holes, g.dashed, g.solid, g.kind);
     }
