@@ -6,6 +6,7 @@
 // | \mathbb R[t]_{\le n}・\mathbb R[t]_{<n} | \operatorname{polys}(\mathbb R,t,n)・\operatorname{polys}(\mathbb R,t,(n)-1) |
 // | [T]_{\mathcal C\leftarrow\mathcal B}・[T]_{\mathcal B}^{\mathcal C} | \operatorname{repr}(T,\mathcal B,\mathcal C) |
 // | [v]_{\mathcal B} | \operatorname{repr}(v,\mathcal B) |
+// | [D]_4・[DM-MD]_{4}（作用素の行列の左上。文書 37 の LN7） | \operatorname{repr}(D,4) |
 // | \dim_{\mathbb R}・\operatorname{span}_{\mathbb F_5} | \dim \operatorname{scalars}(\mathbb R)・\operatorname{scalars}(\mathbb F_5)\operatorname{span} |
 
 const FIELD = String.raw`\\mathbb\s*(?:\{\s*[RQCF]\s*\}|[RQCF])(?:\s*_\s*(?:\{\s*\d+\s*\}|\d))?`
@@ -37,9 +38,12 @@ function script(s: string, at: number): { text: string; end: number } | null {
 const SCRIPT_NAME = /^\\math(?:cal|scr)\s*(?:\{\s*[A-Z]\s*\}|[A-Z])\s*(?:'|_\s*(?:\{\s*\w+\s*\}|\w))?$/
 const NAME = /^(?:\\math(?:cal|scr)\s*(?:\{\s*[A-Z]\s*\}|[A-Z])|[A-Z])\s*(?:'|_\s*(?:\{\s*\w+\s*\}|\w))?$/
 
+/** 作用素の式 `D`・`DM-MD`・`S\circ T`（大文字と ∘・+・−・累乗だけ） */
+const OPERATOR = /^(?:\\left\s*)?[A-Z](?:[A-Z\s+\-]|\\circ(?![A-Za-z])|\\Delta(?![A-Za-z])|\^\s*(?:\d|\{\s*\d+\s*\}))*$/
+
 /** 基底の添字の付いた角括弧 `[T]_{\mathcal C\leftarrow\mathcal B}` を `\operatorname{repr}(…)` に */
 function representations(s: string): string {
-  if (!/\\math(?:cal|scr)|\\(?:left|long|Left)?(?:arrow|gets)|\\gets/.test(s)) return s
+  if (!/\\math(?:cal|scr)|\\(?:left|long|Left)?(?:arrow|gets)|\\gets|[A-Z\d}]\s*(?:\\right\s*)?(?:\]|\\rbrack(?![A-Za-z]))\s*_\s*(?:\d|\{\s*\d+\s*\})/.test(s)) return s
   for (let k = 0; k < s.length; k++) {
     const close = /^(?:\\right\s*)?(?:\]|\\rbrack(?![A-Za-z]))\s*_/.exec(s.slice(k))
     if (!close) {
@@ -51,7 +55,9 @@ function representations(s: string): string {
     const arrow = low.text.split(/\\(?:leftarrow|longleftarrow|gets)(?![A-Za-z])/).map((t) => t.trim())
     const high = arrow.length === 1 && /^\s*\^/.test(s.slice(low.end)) ? script(s, s.indexOf('^', low.end) + 1) : null
     const names = arrow.length === 2 && arrow.every((t) => NAME.test(t)) ? [arrow[1], arrow[0]] : arrow.length === 1 && SCRIPT_NAME.test(low.text) ? (high && NAME.test(high.text) ? [low.text, high.text] : [low.text]) : null
-    if (!names) continue
+    // [D]_4: 上の端の無い数の添字（評価の角括弧 [F]_0^1 ではない）
+    const size = !names && /^\d+$/.test(low.text) && !/^\s*\^/.test(s.slice(low.end)) ? low.text : null
+    if (!names && !size) continue
     // 対になる開く角括弧
     let depth = 0
     let from = -1
@@ -67,8 +73,9 @@ function representations(s: string): string {
     if (from < 0) continue
     const inner = s.slice(from + (s[from] === '[' ? 1 : 7), k).trim()
     const head = s.slice(0, from).replace(/\\left\s*$/, '')
-    const end = names.length === 2 && high ? high.end : low.end
-    const put = `\\operatorname{repr}\\left(${[inner, ...names].join(',')}\\right)`
+    if (size && !OPERATOR.test(inner)) continue
+    const end = names?.length === 2 && high ? high.end : low.end
+    const put = `\\operatorname{repr}\\left(${[inner, ...(names ?? [size])].join(',')}\\right)`
     return representations(`${head}${put}${s.slice(end)}`)
   }
   return s
@@ -76,7 +83,7 @@ function representations(s: string): string {
 
 /** 行の中の書き方だけを直す（当てはまるものが無ければ、そのまま） */
 export function spaceNotation(latex: string): string {
-  if (!/\\mathbb|\\math(?:cal|scr)|arrow|\\gets/.test(latex)) return latex
+  if (!/\\mathbb|\\math(?:cal|scr)|arrow|\\gets|(?:\]|\\rbrack(?![A-Za-z]))\s*_\s*(?:\d|\{\s*\d)/.test(latex)) return latex
   const top = (less: string, n: string) => (less === '<' || less === '\\lt' ? `(${n})-1` : n)
   const over = (_: string, head: string, a?: string, b?: string) => `${head}\\operatorname{scalars}\\left(${a ?? b}\\right)`
   return representations(

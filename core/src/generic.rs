@@ -209,6 +209,16 @@ pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
 
 /// [`open`] の、確率積分の書き方をそろえた後
 fn opened_marks(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // 数列・多項式の作用素（文書 37 の LN7）
+    let operators = crate::views::operators::open(src, rows, params)?;
+    if let Some(src) = operators {
+        return Ok(Some(open_functions(&src, rows, params)?.unwrap_or(src)));
+    }
+    open_functions(src, rows, params)
+}
+
+/// [`open`] の、作用素の行を開いた後
+fn open_functions(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     // 自分で決めた微分・積分に渡した、式の決まっていない関数 p（文書 41 の D7）
     let marked = crate::derivatives::operators::prepare(src, rows, params);
     if let Some(src) = marked {

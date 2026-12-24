@@ -1,0 +1,145 @@
+S(a)=(0,a_1,a_2,…) ; T(a)=(a_2,a_3,…) ; T(S(a))=a
+S(a)=(0,a_1,a_2,…) ; T(a)=(a_2,a_3,…) ; S(T(a))=a
+S(a)=(0,a_1,a_2,…) ; T(a)=(a_2,a_3,…) ; T∘S=I
+S(a)=(0,a_1,a_2,…) ; T(a)=(a_2,a_3,…) ; S∘T=I
+S(a)=(0,a_1,a_2,…) ; T(a)=(a_2,a_3,…) ; TS=I
+S(a)=(0,a_1,a_2,…) ; T(a)=(a_2,a_3,…) ; ST=TS
+S(a)=(0,a_1,a_2,…) ; T(a)=(a_2,a_3,…) ; ST≠TS
+S(a)=(0,a_1,a_2,…) ; T(a)=(a_2,a_3,…) ; S(T(b))≠b
+S(a)=(0,a_1,a_2,…) ; T(a)=(a_2,a_3,…) ; T(S(b))≠b
+R @falling(u,n) =u_(n+1) ; Q @falling(u,1) =0, Q @falling(u,n) =u_(n-1),n>=2 ; R(Q(v))=v
+R @falling(u,n) =u_(n+1) ; Q @falling(u,1) =0, Q @falling(u,n) =u_(n-1),n>=2 ; Q(R(v))=v
+S(a)=(0,a_0,a_1,…) ; T @falling(a,n) =a_(n+1) ; T(S(a))=a
+S(a)=(0,a_0,a_1,…) ; T @falling(a,n) =a_(n+1) ; S(T(a))=a
+S(a)=(0,a_1,a_2,…) ; T(a)=(a_2,a_3,…) ; T^(2)(S^(2)(a))=a
+S(a)=(0,a_1,a_2,…) ; T(a)=(a_2,a_3,…) ; T^(2)(S^(3)(a))=a
+S(a)=(0,a_1,a_2,…) ; T(a)=(a_2,a_3,…) ; T^(2)(S^(3)(a))=S(a)
+S(a)=(0,a_1,a_2,…) ; T(a)=(a_2,a_3,…) ; (S+T)(a)=S(a)+T(a)
+S(a)=(0,a_1,a_2,…) ; T(a)=(a_2,a_3,…) ; (S+T)(a)=S(a)-T(a)
+S(a)=(0,a_1,a_2,…) ; S(e_1)=e_2
+S(a)=(0,a_1,a_2,…) ; S(e_2)=e_2
+S(a)=(c,a_1,a_2,…) ; c=2 ; T(a)=(a_2,a_3,…) ; T(S(a))=a
+D(a)=(a_1,2a_2,3a_3,…) ; S(a)=(0,a_1,a_2,…) ; D(S(a))-S(D(a))=S(a)
+D(a)=(a_1,2a_2,3a_3,…) ; S(a)=(0,a_1,a_2,…) ; D(S(a))-S(D(a))=a
+D @falling(a,n) =((a_(n))/(n)) ; N @falling(a,n) =na_(n) ; D(N(a))=a
+D @falling(a,n) =((a_(n))/(n+1)) ; N @falling(a,n) =na_(n) ; D(N(a))=a
+G @falling(a,n) =(-1)^(n)a_(n) ; G(G(a))=a
+G @falling(a,n) =(-1)^(n)a_(n) ; G(a)=a
+G @falling(a,n) =(-1)^(n)a_(n) ; S(a)=(0,a_1,a_2,…) ; G(S(a))=-S(G(a))
+G @falling(a,n) =(-1)^(n)a_(n) ; S(a)=(0,a_1,a_2,…) ; G(S(a))=S(G(a))
+P(a)=(a_1,((a_2)/(2)),((a_3)/(4)),((a_4)/(8)),…) ; Q @falling(a,n) =2^(n-1)a_(n) ; P(Q(a))=a
+P(a)=(a_1,((a_2)/(2)),((a_3)/(4)),((a_4)/(8)),…) ; Q @falling(a,n) =2^(n)a_(n) ; P(Q(a))=a
+@lap @falling(a,n) =a_(n+1)-a_(n) ; T(a)=(a_2,a_3,…) ; {Delta} =T-I
+@lap @falling(a,n) =a_(n+1)-a_(n) ; T(a)=(a_2,a_3,…) ; {Delta} =I-T
+F @falling(a,n) =a_(n+1)-a_(n) ; F @falling(F(a),n) =a_(n+2)-2a_(n+1)+a_(n)
+F @falling(a,n) =a_(n+1)-a_(n) ; F @falling(F(a),n) =a_(n+2)-a_(n+1)+a_(n)
+F @falling(a,n) =a_(n+1)-a_(n) ; b_(n)=n^(2) ; F @falling(b,n) =2n+1
+F @falling(a,n) =a_(n+1)-a_(n) ; b_(n)=n^(2) ; F @falling(b,n) =2n-1
+F @falling(a,n) =a_(n+1)-a_(n) ; b_(n)=2^(n) ; F(b)=b
+F @falling(a,n) =a_(n+1)-a_(n) ; b_(n)=3^(n) ; F(b)=b
+F @falling(a,n) =a_(n+1)-a_(n) ; b_(n)=3^(n) ; F(b)=2b
+T @falling(a,n) =a_(n+1) ; a_(n)=((1)/(2^(n))) ; T @falling(a,3) =((1)/(16))
+T @falling(a,n) =a_(n+1) ; a_(n)=((1)/(2^(n))) ; T @falling(a,3) =((1)/(8))
+@falling(Ta,n) =a_(n+1) ; a_(n)=n^(2) ; @falling(Ta,3) =16
+@falling(Ta,n) =a_(n+1) ; a_(n)=n^(2) ; @falling(Ta,3) =9
+D(p)=p' ; D(D(x^(3)))=6x
+D(p)=p' ; D(D(x^(3)))=3x
+D(p)=p' ; M(p)=xp ; D(M(p))=M(D(p))
+D(p)=p' ; M(p)=xp ; D(M(p))-M(D(p))=p
+D(p)=p' ; M(p)=xp ; D(M(p))-M(D(p))=2p
+D(p)=p' ; M(p)=xp ; [D,M]=I
+D(p)=p' ; M(p)=xp ; [M,D]=I
+D(p)=p' ; M(p)=xp ; [M,D]=-I
+D(p)=p' ; M(p)=xp ; DM-MD=I
+D(p)=p' ; M(p)=xp ; D∘M-M∘D=I
+D(p)=p' ; M(p)=xp ; DM=MD
+A(f)=f' ; B(f)=xf ; A(B(g))-B(A(g))=g
+A(f)=f' ; B(f)=xf ; A(B(g))-B(A(g))=-g
+D(p)= @diff(x) p ; M(p)=xp ; [D^(2),M]=2D
+D(p)= @diff(x) p ; M(p)=xp ; [D^(2),M]=D
+D(p)=p' ; M(p)=xp ; [D,M^(2)]=2M
+D(p)=p' ; K(p)=x^(2)p ; [D,K]=I
+D(p)=p' ; E(p)=p(x+1) ; D(E(p))=E(D(p))
+M(p)=xp ; E(p)=p(x+1) ; D(p)=p' ; M(E(p))=E(M(p))
+M(p)=xp ; E(p)=p(x+1) ; D(p)=p' ; E(M(p))-M(E(p))=E(p)
+E(p)=p(x+1) ; E(x^(2))=x^(2)+2x+1
+E(p)=p(x+1) ; E(x^(2))=x^(3)+x^(2)
+D(p)=p' ; J(p)= @int(t,0,x)(p(t)) ; D(J(p))=p
+D(p)=p' ; J(p)= @int(t,0,x)(p(t)) ; J(D(p))=p
+D(p)=p' ; J(p)= @int(t,0,x)(p(t)) ; J(D(p))=p-p(0)
+D(p)=p' ; J(p)= @int(t,0,x)(p(t)) ; J(D(p))=p+p(0)
+F(p)=p(x+1)-p(x) ; F(x^(2))=2x+1
+F(p)=p(x+1)-p(x) ; F(x^(2))=2x
+N(p)=p p' ; N(2p)=4N(p)
+N(p)=p p' ; N(2p)=2N(p)
+D(p)=p' ; D(e^(2x))=2e^(2x)
+D(p)=p' ; D(e^(2x))=e^(2x)
+D(p)=p' ; D(pq)=D(p)q+pD(q)
+D(p)=p' ; D(pq)=D(p)D(q)
+D(p)=p' ; D(p^(2))=2pD(p)
+D(p)=p' ; D(p^(2))=pD(p)
+S(a)=(0,a_1,a_2,…) ; @norm(S) =1
+K @falling(a,n) =(3-((1)/(n)))a_(n) ; @norm(K) =3
+K @falling(a,n) =(3-((1)/(n)))a_(n) ; @norm(K) =2
+S(a)=(0,a_1,a_2,…) ; (S+S^(∗))^(∗)=S+S^(∗)
+S(a)=(0,a_1,a_2,…) ; (S-S^(∗))^(∗)=S-S^(∗)
+b_(n)=((ln n)/(n)) ; b∈ {ell} ^(2)
+b_(n)=((ln n)/(n)) ; b∈ {ell} ^(1)
+S(a)=(0,a_1,a_2,…) ; @ker S= @fracpart(0)
+T(a)=(a_2,a_3,…) ; @ker T= @fracpart(0)
+D(p)=p' ; @ker D= @fracpart(0)
+D(p)=p' ; M(p)=xp ; @ker M= @fracpart(0)
+a_(n)=((1)/(n)) ; a∈ {ell} ^(2)
+a_(n)=((1)/(n)) ; a∈ {ell} ^(1)
+a_(n)=((1)/(n)) ; a∉ {ell} ^(1)
+a_(n)=((1)/(n)) ; a∉ {ell} ^(2)
+a_(n)=((1)/(n)) ; a∈ {ell} ^(∞)
+b_(n)=n ; b∈ {ell} ^(∞)
+a_(n)=((1)/(n)) ; a∈c_0
+b_(n)=(-1)^(n) ; b∈c_0
+b_(n)=(-1)^(n) ; b∈ {ell} ^(∞)
+a_(n)=((1)/(n)) ; a∈c_00
+b_(n)=((1)/(sqrt(n))) ; b∈ {ell} ^(2)
+b_(n)=((1)/(sqrt(n))) ; b∈ {ell} ^(3)
+b_(n)=((1)/(sqrt(n) ln (n+1))) ; b∈ {ell} ^(2)
+b_(n)=((1)/((n+1) ln (n+1))) ; b∈ {ell} ^(1)
+b_(n)=((n^(3))/(2^(n))) ; b∈ {ell} ^(1)
+b_(n)=((2^(n))/(n^(3))) ; b∈ {ell} ^(1)
+b_(n)=(((-1)^(n))/(n)) ; b∈ {ell} ^(1)
+b_(n)=(((-1)^(n))/(n)) ; (b_(n))∈ {ell} ^(2)
+b_(n)=((sin n)/(n^(2))) ; b∈ {ell} ^(1)
+a_(n)=((1)/(n)) ; D @falling(a,n) =na_(n) ; D(a)∈ {ell} ^(2)
+a_(n)=((1)/(n)) ; S(a)=(0,a_1,a_2,…) ; S(a)∈ {ell} ^(2)
+a_(n)=((1)/(n)) ; @lpnorm(a,2) =((pi)/(sqrt(6)))
+a_(n)=((1)/(n)) ; @lpnorm(a,2) =((pi)/(6))
+b_(n)=((1)/(2^(n))) ; @lpnorm(b,1) =1
+b_(n)=((1)/(2^(n))) ; @lpnorm(b,1) =2
+b_(n)=((1)/(2^(n))) ; @lpnorm(b,2) =((1)/(sqrt(3)))
+a_(n)=((1)/(n)) ; T(a)=(a_2,a_3,…) ; @lpnorm(T(a),2) ^(2)=((pi ^(2))/(6))-1
+a_(n)=((1)/(n)) ; T(a)=(a_2,a_3,…) ; @lpnorm(T(a),2) ^(2)=((pi ^(2))/(6))
+a_(n)=((1)/(n)) ; S(a)=(0,a_1,a_2,…) ; @lpnorm(S(a),2) = @lpnorm(a,2)
+a_(n)=((1)/(n)) ; T(a)=(a_2,a_3,…) ; @lpnorm(T(a),2) = @lpnorm(a,2)
+S(a)=(0,a_1,a_2,…) ; @lpnorm(S(b),2) = @lpnorm(b,2)
+T(a)=(a_2,a_3,…) ; @lpnorm(T(b),2) = @lpnorm(b,2)
+G @falling(a,n) =(-1)^(n)a_(n) ; @lpnorm(G(b),1) = @lpnorm(b,1)
+G @falling(a,n) =2a_(n) ; @lpnorm(G(b),1) = @lpnorm(b,1)
+S(a)=(0,a_1,a_2,…) ; T(a)=(a_2,a_3,…) ; @dot(S(a),b) = @dot(a,T(b))
+S(a)=(0,a_1,a_2,…) ; T(a)=(a_2,a_3,…) ; @dot(S(a),b) = @dot(a,S(b))
+S(a)=(0,a_1,a_2,…) ; T(a)=(a_2,a_3,…) ; S^(∗)=T
+S(a)=(0,a_1,a_2,…) ; T(a)=(a_2,a_3,…) ; S^(∗)=S
+F @falling(a,n) =a_(n+1)-a_(n) ; G @falling(a,1) =-a_1, G @falling(a,n) =a_(n-1)-a_(n),n>=2 ; F^(∗)=G
+F @falling(a,n) =a_(n+1)-a_(n) ; G @falling(a,1) =a_1, G @falling(a,n) =a_(n-1)-a_(n),n>=2 ; F^(∗)=G
+@dot(f,g) = @int(x,0,1)(f(x)g(x)) ; V(f)(x)= @int(t,0,x)(f(t)) ; W(f)(x)= @int(t,x,1)(f(t)) ; @dot(V(f),g) = @dot(f,W(g))
+@dot(f,g) = @int(x,0,1)(f(x)g(x)) ; V(f)(x)= @int(t,0,x)(f(t)) ; W(f)(x)= @int(t,x,1)(f(t)) ; @dot(V(f),g) = @dot(f,V(g))
+@dot(f,g) = @int(x,0,1)(f(x)g(x)) ; V(f)(x)= @int(t,0,x)(f(t)) ; W(f)(x)= @int(t,x,1)(f(t)) ; @dot(Vf,g) = @dot(f,Wg)
+@dot(f,g) = @int(x,0,1)(f(x)g(x)) ; V(f)(x)= @int(t,0,x)(f(t)) ; W(f)(x)= @int(t,x,1)(f(t)) ; @dot(Vf,g) =- @dot(f,Wg)
+@dot(f,g) = @int(x,0,1)(f(x)g(x)) ; D(p)=p' ; @dot(D(f),g) = @dot(f,D(g))
+@dot(f,g) = @int(x,0,1)(f(x)g(x)) ; D(p)=p' ; @dot(D(f),g) =- @dot(f,D(g))
+@dot(f,g) = @int(x,0,1)(f(x)g(x)) ; D(p)=p' ; M(p)=xp ; @dot(M(f),g) = @dot(f,M(g))
+@dot(f,g) = @int(x,-1,1)(f(x)g(x)) ; L(p)=((1-x^(2))p')' ; D(p)=p' ; @dot(L(f),g) = @dot(f,L(g))
+@dot(f,g) = @int(x,0,1)(f(x)g(x)) ; L(p)=((1-x^(2))p')' ; D(p)=p' ; @dot(L(f),g) = @dot(f,L(g))
+D(p)=p' ; M(p)=xp ; {repr} (D,3)= ⟦0,1,0;0,0,2;0,0,0⟧
+D(p)=p' ; M(p)=xp ; {repr} (D,3)= ⟦0,0,0;1,0,0;0,2,0⟧
+D(p)=p' ; M(p)=xp ; {repr} (D,4) {repr} (M,4)- {repr} (M,4) {repr} (D,4)=I_4
+D(p)=p' ; M(p)=xp ; @tr ( {repr} (D,4) {repr} (M,4)- {repr} (M,4) {repr} (D,4))=0
+D(p)=p' ; M(p)=xp ; {repr} (DM-MD,4)=I_4

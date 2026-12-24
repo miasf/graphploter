@@ -1252,6 +1252,7 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
         crate::textbook::explain(source);
         crate::axioms::explain();
         crate::space::explain(params);
+        crate::views::operators::explain(params);
         crate::exterior::explain(source);
         crate::implicit_maps::explain();
         crate::generic::letters::mark(source);
@@ -3386,7 +3387,7 @@ fn compile_solved(formula: &crate::parser::Formula, params: &Params, space: &Spa
     let quantified = crate::logic::has_quantifier(&formula, &watch) || crate::logic::open_images(&formula, &lookup).is_some();
     let _loose = LooseNumbers::enter(match () {
         _ if params.is_empty() => Loose::No,
-        _ if made.get() || crate::views::disc::condition::made() || crate::space::numbers_put() => Loose::All,
+        _ if made.get() || crate::views::disc::condition::made() || crate::space::numbers_put() || crate::views::operators::numbers_put() => Loose::All,
         _ if quantified => Loose::Most,
         _ => Loose::No,
     });
