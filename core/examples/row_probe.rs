@@ -39,10 +39,11 @@ fn main() {
             let _d = install(Defs::parse(&defs, &params));
             println!("  値: {:?}", std::panic::catch_unwind(|| graph_core::equation::eval_constant(src)));
         }
+        let start = std::time::Instant::now();
         let kind = {
             let _d = install(Defs::parse(&defs, &params));
             graph_core::views::look(src, &params, &Space::standard(), [-10.0, 10.0, -10.0, 10.0, -10.0, 10.0], true, "").map(|l| l.kind)
         };
-        println!("  種類: {kind:?}");
+        println!("  種類: {kind:?} [{} ms]", start.elapsed().as_millis());
     }
 }

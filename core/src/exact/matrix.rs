@@ -216,6 +216,100 @@ pub fn inverse(m: &EMat) -> Result<EMat, Stop> {
     Ok(EMat { rows: n, cols: n, a })
 }
 
+/// 余因子行列の転置 adj（文書 35 の DT2。行列式が 0 でもある）
+pub fn adjugate(m: &EMat) -> Result<EMat, Stop> {
+    let n = m.rows;
+    if n != m.cols {
+        return Err(Stop::NotFound("余因子行列は正方行列に使ってください".into()));
+    }
+    if n == 1 {
+        return Ok(EMat::identity(1));
+    }
+    let mut a = Vec::with_capacity(n * n);
+    for i in 0..n {
+        for j in 0..n {
+            let part = (0..n * n).filter(|k| k / n != j && k % n != i).map(|k| m.a[k].clone()).collect();
+            let c = det(&EMat { rows: n - 1, cols: n - 1, a: part })?;
+            a.push(if (i + j) % 2 == 0 { c } else { neg(c) });
+        }
+    }
+    Ok(EMat { rows: n, cols: n, a })
+}
+
+/// ブロックを並べた行列（`unit` の所は単位行列。並べ方は [`crate::views::matrix_words::assemble`]）
+pub fn blocks(rows: usize, cols: usize, a: Vec<Term>, unit: &[bool]) -> Result<EMat, Stop> {
+    use crate::views::matrix_words::{assemble, Cell};
+    let cells: Vec<Cell<Term>> = a
+        .into_iter()
+        .zip(unit)
+        .map(|(t, unit)| match EMat::of_term(&t) {
+            Some(m) => Cell::Block(m.rows, m.cols, m.a),
+            None if *unit => Cell::Unit(Term::one()),
+            None if t.is_zero() => Cell::Zero,
+            None => Cell::One(t),
+        })
+        .collect();
+    let (rows, cols, a) = assemble(rows, cols, &cells, &Term::zero()).map_err(Stop::NotFound)?;
+    crate::expand::linalg::check_size(rows, cols).map_err(Stop::NotFound)?;
+    Ok(EMat { rows, cols, a })
+}
+
+/// 対角に並べた行列
+pub fn diagonal(v: &[Term]) -> Result<EMat, Stop> {
+    let n = v.len();
+    if n == 0 {
+        return Err(Stop::NotFound("diag の中に、対角の成分を書いてください".into()));
+    }
+    if v.iter().any(|t| EMat::of_term(t).is_some()) {
+        let a = (0..n * n).map(|k| if k / n == k % n { v[k / n].clone() } else { Term::zero() }).collect();
+        return blocks(n, n, a, &vec![false; n * n]);
+    }
+    let a = (0..n * n).map(|k| if k / n == k % n { v[k / n].clone() } else { Term::zero() }).collect();
+    Ok(EMat { rows: n, cols: n, a })
+}
+
+/// $e^A$: 対角・べき零（三角）と、固有値が実数の 2 次の行列
+pub fn exponential(m: &EMat) -> Result<EMat, Stop> {
+    let n = m.rows;
+    if n != m.cols {
+        return Err(Stop::NotFound("e の肩には、正方行列を書いてください".into()));
+    }
+    let off = |f: &dyn Fn(usize, usize) -> bool| (0..n * n).all(|k| !f(k / n, k % n) || is_zero(&m.a[k]));
+    let exp = |t: Term| pow(Term::Atom(super::term::Atom::E), t);
+    if off(&|i, j| i != j) {
+        return diagonal(&(0..n).map(|i| exp(m.at(i, i).clone())).collect::<Vec<_>>());
+    }
+    if off(&|i, j| i >= j) || off(&|i, j| i <= j) {
+        let (mut sum, mut term) = (EMat::identity(n), EMat::identity(n));
+        for k in 1..n {
+            term = scale(&pow(Term::int(k as i64), Term::int(-1)), &mul_m(&term, m)?);
+            sum = add_m(&sum, &term)?;
+        }
+        return Ok(sum);
+    }
+    let later = || Stop::NotFound("この行列の e^A は、まだ厳密に計算できません".into());
+    if n != 2 || !m.a.iter().all(|t| t.as_rat().is_some()) {
+        return Err(later());
+    }
+    // (A − tr(A)/2·I)² = q·I（q = tr²/4 − det）
+    let half = pow(Term::int(2), Term::int(-1));
+    let mean = mul(vec![half.clone(), add(vec![m.at(0, 0).clone(), m.at(1, 1).clone()])]);
+    let shift = add_m(m, &scale(&neg(mean.clone()), &EMat::identity(2)))?;
+    let q = add(vec![mul(vec![shift.at(0, 0).clone(), shift.at(0, 0).clone()]), mul(vec![m.at(0, 1).clone(), m.at(1, 0).clone()])]);
+    let part = if q.is_zero() {
+        add_m(&EMat::identity(2), &shift)?
+    } else if q.as_rat().is_some_and(|r| *r > super::num::Rat::ZERO) {
+        let r = pow(q, half.clone());
+        let (up, down) = (exp(r.clone()), exp(neg(r.clone())));
+        let cosh = mul(vec![half.clone(), add(vec![up.clone(), down.clone()])]);
+        let sinh = mul(vec![half, add(vec![up, neg(down)]), pow(r, Term::int(-1))]);
+        add_m(&scale(&cosh, &EMat::identity(2)), &scale(&sinh, &shift))?
+    } else {
+        return Err(later());
+    };
+    Ok(scale(&exp(mean), &part))
+}
+
 pub fn rank(m: &EMat) -> usize {
     rref(m).1.len()
 }

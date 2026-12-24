@@ -325,6 +325,14 @@ pub(crate) fn opened(e: &Expr, params: &Params) -> Option<Expr> {
     let size = |e: &Expr| crate::expand::isolated(|| crate::expand::matrix_value(e, params)).ok().flatten().map(|(r, c, _)| (r, c));
     let out = e.rewrite(&|n| match n {
         Expr::Bin(BinOp::Pow, a, t) if matches!(&**t, Expr::Var(t) if t == "T") && size(a).is_some() => Some(op("transpose", vec![opened(a, params).unwrap_or_else(|| (**a).clone())])),
+        // AI・cI·A の I
+        Expr::Bin(BinOp::Mul, a, b) if [a, b].iter().any(|e| crate::expand::linalg::identity_multiple(e).is_some()) => {
+            let times = |e: &Expr| crate::expand::linalg::identity_multiple(e).filter(|_| ["I", "E"].iter().all(|n| !e.uses_var(n) || free(n, params)));
+            let (m, c) = if let Some(c) = times(b) { (a, c) } else { (b, times(a)?) };
+            size(m)?;
+            let m = opened(m, params).unwrap_or_else(|| (**m).clone());
+            Some(if c == Expr::Num(1.0) { m } else { bin(BinOp::Mul, c, m) })
+        }
         Expr::Bin(o @ (BinOp::Add | BinOp::Sub), a, b) => {
             let times = |e: &Expr| crate::expand::linalg::identity_multiple(e).filter(|_| ["I", "E"].iter().all(|n| !e.uses_var(n) || free(n, params)));
             let whole = |c: Expr, other: &Expr| size(other).filter(|(r, c)| r == c).map(|(n, _)| if c == Expr::Num(1.0) { identity(n) } else { bin(BinOp::Mul, c, identity(n)) });

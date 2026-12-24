@@ -13,6 +13,8 @@ mod eval;
 mod induction;
 mod integral;
 mod literal;
+pub(crate) mod many;
+pub(crate) mod matrices;
 pub(crate) mod regions;
 mod simplify;
 
@@ -46,15 +48,30 @@ pub(crate) enum Answer {
 pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot, String>> {
     // 名前を付けた文 `P(3)`（文書 31 の LF4）は、∀・∃ が無くても真偽を答える
     let stated = crate::generic::stated();
+    // 行列を動く ∀A ∈ ℝ^(n×n) は、成分の文に直してから（文書 35 の DT2）
+    if let Some(p) = apart(|| matrices::row(source, params, true)) {
+        return Some(p);
+    }
     // 複素数を動く ∀z・∃z は、実部と虚部の文に直してから（文書 34 の NS4）
     if let Some(p) = apart(|| crate::views::complex_sets::statement::row(source, params)) {
         return Some(p);
     }
     // S ≠ ∅ も、∃ の文（文書 33 の TI2）
     if !stated && !["@exists", "@forall", "@unique", "∅"].iter().any(|q| source.contains(q)) {
-        return None;
+        return apart(|| matrices::row(source, params, false));
     }
-    apart(|| statement(source, params, stated))
+    let out = apart(|| statement(source, params, stated));
+    let kind = crate::expand::kind_label();
+    if out.is_none() || kind.as_ref().is_some_and(|k| k.contains("決められません")) {
+        // 行列の演算の入った文は、行列としても調べる
+        if let Some(p) = apart(|| matrices::row(source, params, false)) {
+            return Some(p);
+        }
+        if let Some(k) = kind {
+            crate::expand::set_kind(k);
+        }
+    }
+    out
 }
 
 /// ほかの道で試したときの注（積分の近似など）を、この道の答えには付けずに調べる。受けなければ、注を戻す

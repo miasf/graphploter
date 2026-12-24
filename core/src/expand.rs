@@ -3602,6 +3602,12 @@ impl<'a> Expander<'a> {
                     };
                 }
                 let vb = self.val(b)?;
+                // 行列の指数関数 e^A（文書 35 の DT2）
+                if let (Val::S(base), Some(m)) = (&va, if let Val::S(k) = &vb { Mat::of(k).filter(|m| m.cols > 1) } else { None }) {
+                    if crate::views::matrix_words::is_e(base) {
+                        return Ok(Val::S(crate::views::matrix_words::exponential(&m, self.params)?.into_expr()));
+                    }
+                }
                 self.bin(BinOp::Pow, va, vb, e)?
             }
             Expr::Bin(op, a, b) => {
@@ -3636,6 +3642,7 @@ impl<'a> Expander<'a> {
                     return Ok(Val::S(match f {
                         Func::Abs if m.cols == 1 => self.accurate_norm(&m.items),
                         Func::Abs => m.det()?,
+                        Func::Exp if m.cols > 1 => crate::views::matrix_words::exponential(&m, self.params)?.into_expr(),
                         Func::Re | Func::Im | Func::Conj => {
                             Mat { rows: m.rows, cols: m.cols, items: m.items.iter().map(|c| Expr::Call(*f, vec![c.clone()])).collect() }.into_expr()
                         }
@@ -3992,10 +3999,7 @@ impl<'a> Expander<'a> {
             Expr::Matrix { rows, cols, items } => {
                 linalg::check_size(*rows, *cols)?;
                 let items = items.iter().map(|a| self.scalar(a)).collect::<Result<Vec<_>, _>>()?;
-                if items.iter().any(|c| Mat::of(c).is_some()) {
-                    return Err("行列の成分には、数・式を書いてください（ベクトル・行列は入れられません）".into());
-                }
-                Val::S(Mat { rows: *rows, cols: *cols, items }.into_expr())
+                Val::S(crate::views::matrix_words::blocks(*rows, *cols, items)?.into_expr())
             }
             Expr::Index { name, index } if self.defs.seq(name).is_some() => Val::S(self.term(name, index)?),
             Expr::Index { name, index } => match self.def_value(name)? {
@@ -4008,6 +4012,12 @@ impl<'a> Expander<'a> {
                     let sub: String = vars.concat();
                     crate::ellipsis::record_note(format!(r"{name}_{{{sub}}}\ \text{{を偏微分}}\ {}\ \text{{と読みました}}", partial_tex(name, &vars)));
                     Val::S(d)
+                }
+                None if matches!(name.as_str(), "I" | "E" | "O") && self.undefined_name(name) => {
+                    match crate::views::matrix_words::indexed(name, index, |k| self.integer(k, &format!("{name} の大きさ"))) {
+                        Some(m) => Val::S(m?),
+                        None => return Err(format!("{name}_(…) の添字: {name} が定義されていません（単位行列は I_n、零行列は O_n・O_{{m,n}} と書きます）")),
+                    }
                 }
                 // 決めていない名前の添字（数列の項 a_n など）: 何を定義すればよいかを言う（文書 21 の RD4。前は「添字はまだ使えません」）
                 None if self.undefined_name(name) => {

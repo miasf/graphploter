@@ -60,7 +60,7 @@ pub(crate) fn over_box(a: &[Interval]) -> Option<Interval> {
 }
 
 /// 引数 1 つを行列として読む（数は 1 × 1）
-fn matrix(x: &mut Expander, args: &[Expr], what: &str) -> Result<Mat, String> {
+pub(crate) fn matrix(x: &mut Expander, args: &[Expr], what: &str) -> Result<Mat, String> {
     let [arg] = args else { return Err(format!("{what} の引数は、行列 1 つにしてください")) };
     match x.scalar(arg)? {
         Expr::List(..) => Err(format!("{what} には行列を書いてください")),
