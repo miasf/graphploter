@@ -4463,6 +4463,9 @@
       homeFor(ctx),
       tallFor(item, flat),
     )
+    // 式で書いたスライダー（文書 33 の TI6）: 文の真偽・所属は、小数の値でなく式から決める
+    const written = writtenSliders()
+    if (written) req.written = written
     // 縦の倍率（文書 25 の FV23a）: 矢じり・画像の画素の形だけに効く
     const up = flat && !ctx ? (viewer?.aspectNow() ?? 1) : 1
     if (up !== 1) req.aspect = up

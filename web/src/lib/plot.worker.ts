@@ -75,6 +75,7 @@ import init, {
   last_used_defs,
   last_used_params,
   missing_names,
+  written_sliders,
   perf_options,
   debug_force_origin,
   plot,
@@ -656,6 +657,8 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       if (sf?.same) coord_system('', sf.names || 'x,y,z')
       // ほかの行の定義と、この式そのもの（定義の行なら、自分の定義が要る）
       definitions(req.definitions ? `${req.definitions}\n${source}` : source)
+      // 式で書いたままのスライダーの行
+      written_sliders(req.written ?? '')
       if (only) poi_spec(partners, new Float64Array(only), true)
       // 2D の切り口の平面の位置（文書 10 の SL2。この plot の 1 回だけ効く。切り口でなければ計算エンジンが読まない）
       flat_position(req.flatPos ?? 0)

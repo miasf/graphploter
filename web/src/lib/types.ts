@@ -1695,6 +1695,8 @@ export interface PlotRequest {
    * 計算担当は、これに描く式そのものを足して計算エンジンに渡す
    */
   definitions: string
+  /** 式で書いたままのスライダーの行（`a=sqrt(2)`。改行区切り）。無ければ付けない（文書 33 の TI6） */
+  written?: string
   /** 2D 表示（縦の座標を 0 にして平面に描く） */
   flat: boolean
   /** 2D 表示の描き方。true なら切り口（縦の座標 = 0 の平面との交わりの線）、false なら投影 */

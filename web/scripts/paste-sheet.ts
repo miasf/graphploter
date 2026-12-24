@@ -200,6 +200,8 @@ function request(rows: Row[], item: Row, sheet: Sheet, given: ReturnType<typeof 
     s ? { kind: s.kind === 'period' ? 2 : 1, coord: s.coord ?? '', value: text(s.value), both: s.both ?? false, period: text(s.period), skip: text(s.skip), curves: s.curves ?? false } : null,
     flow, null, null,
   )
+  const written = rows.flatMap((it) => (it.param && !it.error && !/=\s*-?[\d.]+\s*$/.test(it.latex) ? (texts.get(it) ?? []) : [])).join('\n')
+  if (written) req.written = written
   const figures = takesFigures(source)
   const others = rows.flatMap((it): OtherRow[] => {
     const name = it !== item && (it.view || figures) ? nameOf(it) : null

@@ -27,27 +27,80 @@ struct Frame {
     barrier: bool,
 }
 
-thread_local! {
-    /// スライダーの行に式で書いた値（名前 → 今の値と式。文書 33 の TI6）。動かすと行は小数に書き直されるので、式が残るのは動かす前だけ
-    static WRITTEN: std::cell::RefCell<std::collections::BTreeMap<String, (num_complex::Complex64, Expr)>> = const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
+/// スライダーの行に書いた式 1 つ
+#[derive(Clone)]
+struct Written {
+    text: String,
+    /// 読んだ結果: そのときのスライダーの値と、式（値が合わない・読めないなら None）
+    read: Option<(num_complex::Complex64, Option<Expr>)>,
 }
 
-/// スライダーの行の一覧（`a=pi/3`。改行区切り）を覚える。式の値が今のスライダーの値と違う行は使わない
-pub fn set_written(rows: &str, params: &Params) {
-    let mut out = std::collections::BTreeMap::new();
-    for row in rows.lines() {
-        let Some((name, body)) = row.split_once('=') else { continue };
-        let Some(now) = params.get(name.trim()) else { continue };
-        let Ok(value) = crate::equation::eval_constant_complex(body, params) else { continue };
-        if (value - now).norm() > 1e-12 * now.norm().max(1.0) {
-            continue;
-        }
-        if let Ok(e) = crate::equation::constant_expression(body, params) {
-            out.insert(name.trim().to_string(), (*now, e));
-        }
-    }
-    WRITTEN.with(|w| *w.borrow_mut() = out);
+thread_local! {
+    /// スライダーの行に式で書いた値（文書 33 の TI6）。動かすと行は小数に書き直されるので、式が残るのは動かす前だけ
+    static WRITTEN: std::cell::RefCell<BTreeMap<String, Written>> = const { std::cell::RefCell::new(BTreeMap::new()) };
 }
+
+/// スライダーの行の一覧（`a=pi/3`。改行区切り）を覚える。式を読むのは、使うときだけ（描く計算のたびに呼ばれるため）
+pub fn set_written(rows: &str) {
+    let out: BTreeMap<String, Written> = rows
+        .lines()
+        .filter_map(|row| row.split_once('='))
+        .map(|(name, body)| (name.trim().to_string(), Written { text: body.to_string(), read: None }))
+        .collect();
+    WRITTEN.with(|w| {
+        let mut w = w.borrow_mut();
+        // 同じ文なら、読んだ結果を残す
+        if w.len() != out.len() || w.iter().zip(&out).any(|(a, b)| a.0 != b.0 || a.1.text != b.1.text) {
+            *w = out;
+        }
+    });
+}
+
+/// 名前 `name` のスライダーの行に書いた式。式の値が今のスライダーの値と違うなら使わない
+fn written_expr(name: &str, params: &Params) -> Option<Expr> {
+    let now = *params.get(name)?;
+    let row = WRITTEN.with(|w| w.borrow().get(name).cloned())?;
+    if let Some((_, e)) = row.read.filter(|(v, _)| *v == now) {
+        return e;
+    }
+    let e = crate::expand::isolated(|| {
+        let value = crate::equation::eval_constant_complex(&row.text, params).ok()?;
+        if (value - now).norm() > 1e-12 * now.norm().max(1.0) {
+            return None;
+        }
+        // 展開すると無限和・積分が近似値になるので、読んだままの式で
+        crate::parser::parse_with(&row.text, &crate::expand::names()).ok()
+    });
+    WRITTEN.with(|w| {
+        if let Some(r) = w.borrow_mut().get_mut(name) {
+            r.read = Some((now, e.clone()));
+        }
+    });
+    e
+}
+
+/// 式で書いたスライダー `name` の、厳密な値。厳密に計算できない式・動かして小数になったスライダーを使う式なら None
+pub(crate) fn written_term(name: &str, params: &Params) -> Option<Term> {
+    fn rests(name: &str, params: &Params, depth: usize) -> bool {
+        // 小数のスライダーは、書いた桁がそのまま値と言えるときだけ
+        let Some(e) = written_expr(name, params) else { return depth > 0 && params.get(name).is_some_and(|c| !crate::belongs::is_rounded(c.re) && !crate::belongs::is_rounded(c.im)) };
+        let mut vars = Vec::new();
+        e.collect_vars(&mut vars);
+        depth < 16 && !crate::belongs::has_rounded_number(&e) && vars.iter().filter(|v| params.contains_key(*v)).all(|v| rests(v, params, depth + 1))
+    }
+    if !rests(name, params, 0) {
+        return None;
+    }
+    let defs = crate::expand::current_defs();
+    super::with_work_limit(WRITTEN_WORK, || {
+        let t = Converter::new(&defs, params).written_value(name)?;
+        (!exhausted() && t.is_number()).then_some(t)
+    })
+    .0
+}
+
+/// [`written_term`] の仕事の量の上限
+const WRITTEN_WORK: u64 = 300_000;
 
 pub struct Converter<'a> {
     defs: &'a Defs,
@@ -530,8 +583,7 @@ impl<'a> Converter<'a> {
 
     /// スライダーの行に式で書いた値（[`set_written`]）。厳密に計算できない式なら None（小数の値を使う）
     fn written_value(&mut self, name: &str) -> Option<Term> {
-        let now = *self.params.get(name)?;
-        let e = WRITTEN.with(|w| w.borrow().get(name).filter(|(v, _)| *v == now).map(|(_, e)| e.clone()))?;
+        let e = written_expr(name, self.params)?;
         if self.depth >= 32 {
             return None;
         }
