@@ -99,7 +99,7 @@ fn latex(terms: &[Item], tensor: bool) -> String {
 }
 
 /// 長い係数の LaTeX を、説明の文の中の字に（分数は /、指数は上付きの字か ^( )）
-fn words(latex: &str) -> String {
+pub(super) fn words(latex: &str) -> String {
     fn group(s: &str) -> (&str, &str) {
         let Some(inner) = s.strip_prefix('{') else {
             let n = s.chars().next().map_or(0, char::len_utf8);

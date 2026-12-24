@@ -64,6 +64,7 @@ pub(crate) mod decompose;
 pub mod elimination;
 pub(crate) mod disc;
 pub(crate) mod evidence;
+pub(crate) mod exterior;
 pub mod evolve;
 pub mod families;
 pub(crate) mod forms;
@@ -155,6 +156,8 @@ pub mod set_algebra;
 pub mod transitions;
 pub mod walsh;
 pub mod waveform;
+// 平行四辺形・平行六面体を分けて、つぶして、まとめる図（文書 35 の DT3・文書 40）
+mod unfold;
 
 // ---------------------------------------------------------------------------
 // 機能の表（自分の行の関数の中身を書く。行を足すのは FV0a だけ）
@@ -226,6 +229,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("spaces", subspaces::spaces::row),
     // 自分で決めた微分・積分・式のまま計算した微分の行（文書 41 の CG2）
     ("derivatives", crate::derivatives::row),
+    // 外積代数の行 `@exterior(番号)`（文書 40 の EA1・EA2。`exterior::open` が作る。無ければすぐ帰る）
+    ("exterior", exterior::row),
     // 両辺が乱数の平均・分散の値の等式 Var(X) = E[X²] − E[X]²（文書 36 の RG1）。関数の定義の形なので先に
     ("random", random::equality),
     // 条件で決めた写像の行 `@condmap(番号)`（文書 36 の RG5。`implicit_maps::open` が作る。無ければすぐ帰る）

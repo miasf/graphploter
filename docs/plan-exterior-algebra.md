@@ -9,8 +9,8 @@
 | ステップ | 状態 | 前提 |
 |---|---|---|
 | EA0 計算の芯 `core/fieldnum/src/exterior.rs` | 済み（2026-12-24） | |
-| EA1 型と読み（$e_i$・$\wedge$ の見分け・$\bigwedge$・$\dim\Lambda^k$・等式） | まだ | EA0 |
-| EA2 教科書の定義のまま（商・普遍性・$\Lambda^kT$・倍率としての行列式） | まだ | EA1・文書 29 の一般の引数 |
+| EA1 型と読み（$e_i$・$\wedge$ の見分け・$\bigwedge$・$\dim\Lambda^k$・等式） | 済み（2026-12-24。残りは 5 章） | EA0 |
+| EA2 教科書の定義のまま（商・普遍性・$\Lambda^kT$・倍率としての行列式） | 済み（2026-12-24。残りは 5 章） | EA1・文書 29 の一般の引数 |
 | EA3 途中の次数（小行列式の行列・階数・平面に戻す・パフィアン）と、文字 $n$ | まだ | EA1。文字 $n$ は文書 37 の LN2 |
 | EA4 微分形式を芯の上に載せる（評価・引き戻し・$\iota$・$\star$） | $\star$ と余標構のほかは済み（2026-12-24。文書 39 の 5.1） | 文書 39 の WF0。WF1・WF2・WF4 と同じ作業 |
 | EA5 図 | まだ | EA1〜EA3 |
@@ -105,3 +105,41 @@
 
 `core/fieldnum/src/exterior.rs`: `merge`・`sorted`（符号）、`Ext`（和・$\wedge$・べき・縮約）、`pair`・`evaluate`・`induced`・`pullback`・`compound`・`determinant`・`derivation`・`star`・`pfaffian`・`factors`。
 テスト 9 個は、置換の和・定義の式という別の道と、乱数の行列・元で比べる（$\mathbb F_2$・番号 90・$0\times0$・斜めや負の向きの内積も）。`factors` だけが割り算を使う。
+
+### EA1・EA2（2026-12-24）
+
+**作ったもの**
+
+- `core/src/exterior.rs` と `core/src/exterior/`: 行の読み。`generic::open` で、性質だけで決めた写像の次に見る。$\wedge$ は両側の値の型で見分け、外積でない行（命題・条件・束・微分形式・集合族の $\bigwedge$）は
+  1 字も変えずに今までの道へ渡す
+- `core/fieldnum/src/exterior/letters.rs`（係数の、文字の多項式。$\mathbb Q$ か $\mathbb F_p$）・`tensor.rs`（$T(V)/I$ を次数ごとに計算）
+- 元・和・$\wedge$・$\xi^{\wedge k}$・$\bigwedge_{i=1}^3v_i$・$\dim$・$\in\Lambda^kV$・$u\otimes v$、縦のベクトル、行列と式で書いた写像、$\mathbb F_p^n$、等式と $\forall$ の真偽（成り立たないときは、係数の差か正しい倍率を言う）
+- $(\Lambda^kT)(\xi)$・$\Lambda^kT$ の行列・合成・$\det$ を「$(\Lambda^nT)z=az$ となるただ 1 つの $a$」と決める集合、$\overline f(u\wedge v)=f(u,v)$、$T(V)/I$、$E=K\langle e_1,e_2\rangle/(\dots)$
+- $T(e_1)\wedge T(e_2)=D(T)\,e_1\wedge e_2$ で $D$ が決まり、ほかの行で数として使える。$D(ST)$・$D(A^{\mathsf T})$・$D(A^{-1})$・$D(cA)$ も
+- $V^*$・指数の無い $\Lambda V$・次数ごとの直和・文字の次元 $\dim\Lambda^kV=\binom nk$（パスカルの等式で高さをそろえて比べる。小さい数の反例も探す。どちらでも決まらなければ「決められません」）
+- 図（EA5 の一部）: `views/unfold.rs` を文書 35 の図と共有。2 本の平行四辺形（もとの正方形・回る矢印・▶ で 4 枚に分けてつぶして 1 枚に）と、3 本の平行六面体（6 項を 1 つずつ）。値の行・真偽の行は何も描かない
+- サンプル 4 個（ベクトル・行列の欄）・キー（$a\wedge b$ の長押し 8 個）・README の「外積代数」
+
+**計画と変えた所**
+
+- $\Lambda^kA$ を行列として出す所（EA3）と、図の一部（EA5）は、ここで先に作った。EA3 の階数・固有値などへの受け渡しはまだ
+- $V=\mathbb R^4$ だけの一覧は、今までの集合の名前のまま（描けないという案内）。外積の行がほかにあれば空間として読む
+- 仕事の上限は、時計でなく掛け算の回数（150 万）。機械の速さで答えが変わらない
+
+**まだ無いもの**
+
+- $\Lambda^2A$ に付けた名前を $\operatorname{rank}$ などに渡すこと（EA3）
+- 外積の行がほかに 1 つも無い一覧の $2+e_1$、$\xi^2$ という書き方（$\xi\wedge\xi$・$\xi^{\wedge2}$ は読む）
+- $f:V\times V\to\mathbb R$ だけの宣言（$\mapsto$ の無い形）、$\mathbb Z_2^3$、$V^\vee$、双対の基底 $e^i$、$\exists$ の文
+- 文字の入った行列の逆行列、次元が文字のままの元（文書 37 の LN2）
+- 空間の型は `exterior/value.rs` に置いた。文書 37 の空間の型ができたら 1 つにまとめる
+- 3 次元の中の 2 本の平行四辺形の図（EA5）
+
+**試す式**: $e_2\wedge e_1$・$(2e_1-e_3)\wedge(e_2+te_3)$・$V=\mathbb R^4$ と $\forall z\in\Lambda^2V,\ z\wedge z=0$（偽）・$V=\mathbb F_2^3$ と $e_1\wedge e_2=e_2\wedge e_1$（真）・$\dim\Lambda^kV^*=\binom nk$
+
+**テスト**: `core/tests/exterior_algebra.rs` 43 個（真の例と同じくらいの数の偽の例・短い書き方と定義の対・置換の和や行列式との比べ・変えてはいけない読み）、`core/src/exterior.rs` 2 個、
+fieldnum の外積 15 個、`web/src/lib/exteriorRows.test.ts`（文の変換・名前・サンプル 2 個の絵）。
+
+**確かめ**: core の全体 4988 個のうち 4982 個が通り、6 個が落ちる。6 個は、始める前の版でも落ちていたもの（`sliced_closure_resumes`・`cosets_of_ideals`・`letters_relations_and_labels_beside_algebras`・
+`short_names_and_definitions_agree`・`functions_and_sequences_of_matrices`・`operators_not_made_yet_are_refused_not_skipped`）で、直していない。サンプルとテストの式 10,803 行を前後で描いて比べ、
+変わったのは外積の行と、時間で変わる 1 行だけ。

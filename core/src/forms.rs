@@ -71,6 +71,11 @@ pub(crate) fn rewrite(source: &str, params: &Params) -> Result<Option<String>, S
     Ok(out)
 }
 
+/// 文の ∧ の全部が、数のベクトルどうしの $u\wedge v$ で、値（平面で数・空間で 3 成分）になるか（文書 40 の D5）
+pub(crate) fn numeric_wedge(source: &str, lines: &[&str], params: &Params) -> bool {
+    Book::new(lines.to_vec(), params).vectors(source).is_some_and(|t| !t.contains('∧'))
+}
+
 /// 文に出る名前（名前の行の右辺の中も）を、使ったと数える
 pub(crate) fn note_names(text: &str, lines: &[&str], params: &Params) {
     let book = Book::new(lines.to_vec(), params);

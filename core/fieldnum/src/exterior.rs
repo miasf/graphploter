@@ -13,6 +13,9 @@
 use crate::canonical::{Field, Ring};
 use std::collections::BTreeMap;
 
+pub mod letters;
+pub mod tensor;
+
 /// 小さい順の番号の組
 pub type Key = Vec<usize>;
 

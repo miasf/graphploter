@@ -12,7 +12,7 @@ pub(super) fn sub(n: usize) -> String {
 }
 
 /// 名前の LaTeX
-pub(super) fn latex_name(name: &str) -> String {
+pub(crate) fn latex_name(name: &str) -> String {
     if let Some(i) = name.strip_prefix(super::read::BASIS) {
         return format!("e_{i}");
     }
@@ -25,7 +25,7 @@ pub(super) fn latex_name(name: &str) -> String {
 }
 
 /// 書いた文（計算エンジンの式）を、説明に出す LaTeX に
-pub(super) fn quoted(text: &str) -> String {
+pub(crate) fn quoted(text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
     while let Some(c) = rest.chars().next() {

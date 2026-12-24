@@ -104,6 +104,7 @@
 } from './lib/types'
   import { validRange } from './lib/valueColor'
   import { axiomNames } from './lib/axiomRows'
+  import { exteriorNames } from './lib/exteriorRows'
   import { dependentParamNames, valueDefinitionNames } from './lib/valueDefs'
   import { savedMultiplicity } from './lib/multiplicityText'
   import { savedRelation, usesAsRelation } from './lib/relationText'
@@ -3319,11 +3320,13 @@
     return new Map(dependentParamNames(sources, known).flatMap((n, k): [number, string][] => (n === null ? [] : [[rows[k].id, n]])))
   })
 
-  /** 性質だけで決めた写像の行（文書 35 の DT3）: 行の id → 写像の名前。何行も集まって 1 つの D を決めるので、同じ名前の行が並んでよい */
+  /** 性質だけで決めた写像の行（文書 35 の DT3）と、外積代数の決まりの行（文書 40）: 行の id → 名前。何行も集まって 1 つを決めるので、同じ名前の行が並んでよい */
   const axiomRows = $derived.by(() => {
     const rows = items.filter((it) => !isAux(it) && !it.param)
     const taken = new Set([...items.flatMap((it) => (it.param ? [it.param.name] : [])), ...valueDefs.values()])
-    return new Map(axiomNames(rows.map((it) => engineTextOf(it.latex, it.view)), taken).flatMap((n, k): [number, string][] => (n === null ? [] : [[rows[k].id, n]])))
+    const texts = rows.map((it) => engineTextOf(it.latex, it.view))
+    const wedges = exteriorNames(texts, taken)
+    return new Map(axiomNames(texts, taken).flatMap((n, k): [number, string][] => { const name = n ?? wedges[k]; return name === null ? [] : [[rows[k].id, name]] }))
   })
 
   /** まだ計算していない行の、スライダー（値の決まる行も）としての名前。ちがう行は undefined */

@@ -234,11 +234,19 @@ fn ordinary(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
     // 部分空間・空間の間の写像（文書 37 の LN5）を、数・行列・ふつうの集合の文に
     let spaces = crate::space::open(axioms.as_deref().unwrap_or(from), rows, params)?.or(axioms);
     let out = match spaces {
-        None => textbook(from, rows, params)?,
-        Some(read) => Some(textbook(&read, rows, params)?.unwrap_or(read)),
+        None => exterior(from, rows, params)?,
+        Some(read) => Some(exterior(&read, rows, params)?.unwrap_or(read)),
     };
     MEMORY.with(|m| m.borrow_mut().row.extend(used));
     Ok(out.or(lettered))
+}
+
+/// 外積代数の行（文書 40）を、答えの行か、今までの形の値に
+fn exterior(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    match crate::exterior::open(src, rows, params)? {
+        None => textbook(src, rows, params),
+        Some(read) => Ok(Some(textbook(&read, rows, params)?.unwrap_or(read))),
+    }
 }
 
 /// 教科書の書き方（終わりの無い列挙など。文書 34）を、今までの形に

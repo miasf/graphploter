@@ -10,6 +10,7 @@
 import { RAW, discreteTokens } from './discreteText.ts'
 import { matrixIndex, onesVectors } from './matrixText.ts'
 import { spaceNotation, spaceRow, vectorMap } from './spaceText.ts'
+import { exteriorRow } from './exteriorLatex.ts'
 import { engineNameOf, isAccentCommand, isNameCommand } from './names.ts'
 import { ENGINE_NAMES } from './autoNames.ts'
 import { normalizeExternalLatex } from './latexPaste.ts'
@@ -3510,6 +3511,11 @@ class Converter {
           if (!v) throw new LatexError(`${sym} の下に、n ∈ S や 1 ≤ n ≤ 10 のように添字を書いてください`)
           this.out += ` @${op}(${v}; ${cond}) `
           this.outerIndex = big ? v : undefined
+          return
+        }
+        // 添字の無い \bigwedge V は、外積代数の全体（文書 40）。右が空間かどうかは、計算エンジンが見る
+        if (name === 'bigwedge' && lo === null && hi === null) {
+          this.out += ' {Lambda} '
           return
         }
         // 外冪 \bigwedge^{p} V（下付きなし。文書 21 の RD14）: 抽象の記号なので、計算エンジンが「計算できません」と言う
@@ -9964,6 +9970,9 @@ function trailingQuantifier(latex: string): string {
 
 function convertLatex(latex: string): string {
   latex = bareQuantifiers(trailingQuantifier(normalizeExternalLatex(latex)))
+  // 外積代数の教科書の書き方 T(V)/⟨v⊗v∣v∈V⟩・∀z∈Λ^nV（文書 40 の EA2）
+  const exterior = exteriorRow(latex, convertLatex)
+  if (exterior !== null) return exterior
   // 多項式の剰余環の割る所 \mathbb R[X]/\langle X^2+1\rangle は、丸括弧と同じ（文書 34 の NS7）
   latex = latex.replace(/(\\mathbb\s*\{?\s*[RQZC]\s*\}?\s*(?:\\left)?\[\s*[A-Za-z]\s*(?:\\right)?\]\s*\/\s*)(?:\\left)?\\langle((?:(?!\\langle|\\rangle).)*?)(?:\\right)?\\rangle/g, '$1($2)')
   const primes = boundPrimes(latex)

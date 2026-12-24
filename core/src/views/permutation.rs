@@ -308,6 +308,34 @@ fn terms(row: &Row) -> Result<Option<Scene>, String> {
     Ok(Some(out))
 }
 
+/// 図の中の短い数
+fn short(v: f64) -> String {
+    let t = format_number(v);
+    if t.chars().count() > 6 { format!("{v:.2}").replace('-', "−") } else { t }
+}
+
+/// 項を 1 つずつ足した途中の和と、項ごとの文。`turned` なら、k 番目の因子は行 σ(k)・列 k（外積の行の 3 次の図も使う。`views/unfold.rs`）
+pub(super) fn progress(all: &[Vec<usize>], entries: &[f64], n: usize, turned: bool, values: &[f64]) -> (Vec<f64>, Vec<String>) {
+    let mut partial = Vec::with_capacity(values.len());
+    let mut texts = Vec::with_capacity(values.len());
+    let mut total = 0.0;
+    for (p, v) in all.iter().zip(values) {
+        total += v;
+        // 足し引きの丸めで 0 が 1e-17 に見えないように
+        let shown = if total.abs() < 1e-12 { 0.0 } else { total };
+        partial.push(shown);
+        let factors: Vec<String> = p
+            .iter()
+            .enumerate()
+            .map(|(i, v)| if turned { entries[(v - 1) * n + i] } else { entries[i * n + v - 1] })
+            .map(|x| if x < 0.0 { format!("({})", short(x)) } else { short(x) })
+            .collect();
+        let sign = if group::inversions(p) % 2 == 0 { "+" } else { "−" };
+        texts.push(format!("σ = ({})、符号 {sign}、積 {}。項 {}、ここまでの和 {}", p.iter().map(ToString::to_string).collect::<Vec<_>>().join(", "), factors.join("·"), format_number(*v), format_number(shown)));
+    }
+    (partial, texts)
+}
+
 /// マス目・駒・▶・途中の和
 fn board(row: &Row, sum: &Sum, entries: &[f64], all: &[Vec<usize>], values: &[f64], sarrus: bool, out: &mut Scene) {
     let n = sum.n;
@@ -321,10 +349,6 @@ fn board(row: &Row, sum: &Sum, entries: &[f64], all: &[Vec<usize>], values: &[f6
         let [x, y] = corner(k, k);
         grid.extend([row.place(&[0.0, y]), row.place(&[whole, y]), BREAK, row.place(&[x, whole]), row.place(&[x, 0.0]), BREAK]);
     }
-    let short = |v: f64| {
-        let t = format_number(v);
-        if t.chars().count() > 6 { format!("{v:.2}").replace('-', "−") } else { t }
-    };
     for i in 0..n {
         for j in 0..columns {
             let [x, y] = corner(i, j);
@@ -375,23 +399,7 @@ fn board(row: &Row, sum: &Sum, entries: &[f64], all: &[Vec<usize>], values: &[f6
         let k = out.line(Layer::new(Role::Result, &diagonal(first)).named("サラスの線"));
         tracks.push(Track { target: Target::Lines(k), part: Part::All, data: all.iter().flat_map(|p| diagonal(p)).flatten().collect() });
     }
-    let mut partial = Vec::with_capacity(values.len());
-    let mut texts = Vec::with_capacity(values.len());
-    let mut total = 0.0;
-    for (p, v) in all.iter().zip(values) {
-        total += v;
-        // 足し引きの丸めで 0 が 1e-17 に見えないように
-        let shown = if total.abs() < 1e-12 { 0.0 } else { total };
-        partial.push(shown);
-        let factors: Vec<String> = p
-            .iter()
-            .enumerate()
-            .map(|(i, v)| if sum.turned { entries[(v - 1) * n + i] } else { entries[i * n + v - 1] })
-            .map(|x| if x < 0.0 { format!("({})", short(x)) } else { short(x) })
-            .collect();
-        let sign = if group::inversions(p) % 2 == 0 { "+" } else { "−" };
-        texts.push(format!("σ = ({})、符号 {sign}、積 {}。項 {}、ここまでの和 {}", p.iter().map(ToString::to_string).collect::<Vec<_>>().join(", "), factors.join("·"), format_number(*v), format_number(shown)));
-    }
+    let (partial, texts) = progress(all, entries, n, sum.turned, values);
     let steps: Vec<f64> = (1..=all.len()).map(|k| k as f64).collect();
     out.graphs.push(MiniSeries { title: "ここまでの和".into(), xs: steps.clone(), series: vec![Series { name: "和".into(), ys: partial }], log: [false; 2], follow: Follow::Frames });
     out.frames = Some(Frames { name: "項".into(), times: steps, at: 0, tracks, texts });
