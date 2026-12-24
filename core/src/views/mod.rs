@@ -46,6 +46,7 @@ use crate::parser::{BinOp, Expr, INDEXED};
 use crate::scene::{InputPoint, Scene, Write, P3};
 
 pub mod act;
+pub(crate) mod axioms;
 pub(crate) mod bands;
 pub mod cells;
 pub mod chain;
@@ -134,6 +135,8 @@ pub mod waveform;
 /// 名前で始まる行 `act(S, f)`（行の全体がこの形のとき）: 名前, 機能（ファイルの名前。[`Scene::feature`]）, 関数。`No` なら今までの道
 pub const VIEWS: &[(&str, &str, ViewFn)] = &[
     ("viewprobe", "probe", probe::row),
+    // 性質だけで決めた写像の行（文書 35 の DT3。`axioms::open` が作る）
+    ("axiom", "axioms", axioms::row),
     ("orbit", "steps", steps::orbit),
     ("descent", "steps", steps::descent),
     ("act", "act", act::row),

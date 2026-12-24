@@ -17,6 +17,7 @@ pub(crate) mod algebra;
 pub mod apollonius;
 pub mod apparent;
 pub mod aspect;
+mod axioms;
 pub mod basin;
 pub(crate) mod belongs;
 pub mod bound;

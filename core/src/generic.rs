@@ -190,6 +190,12 @@ pub(crate) fn definition(line: &str) -> Option<Info> {
 /// 式の一覧の行 `src`（`\n` 区切り）と、これから読む行の文 `rows` の、一般の定義の呼び出しを具体化する。返すのは書き換えた `src`
 /// （変わらなければ None）。行の文の中の誤りは Err（一覧のほかの行の誤りは、その行を読むときに出る）
 pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // 性質の行だけで決めた写像（文書 35 の DT3）を、導いた式の定義に
+    let Some(read) = crate::axioms::open(src, rows, params)? else { return textbook(src, rows, params) };
+    Ok(Some(textbook(&read, rows, params)?.unwrap_or(read)))
+}
+
+fn textbook(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     // 教科書の書き方（終わりの無い列挙など。文書 34）を、今までの形に
     let Some(read) = crate::textbook::open(src, rows, params)? else { return declared(src, rows, params) };
     Ok(Some(declared(&read, rows, params)?.unwrap_or(read)))

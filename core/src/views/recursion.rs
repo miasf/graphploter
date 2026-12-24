@@ -860,7 +860,7 @@ fn definition(r: &Recursion, lines: &[&str]) -> Result<Shaped, String> {
 }
 
 /// 名前の LaTeX（`C`・`C_0`・`{alpha}`）
-pub(super) fn latex(name: &str) -> String {
+pub(in crate::views) fn latex(name: &str) -> String {
     let (base, rest) = name.split_once('_').map_or((name, String::new()), |(b, r)| (b, format!("_{r}")));
     let base = base.trim_matches(['{', '}']);
     if base.chars().count() > 1 { format!("\\{base}{rest}") } else { format!("{base}{rest}") }
