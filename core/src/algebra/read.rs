@@ -160,6 +160,8 @@ pub(crate) struct Source {
     pub relation: Option<String>,
     /// 作用する群の名前
     pub group: Option<String>,
+    /// ほかの代数から作る（K/I・K×L・free(x,y)）
+    pub derived: Option<crate::views::set_algebra::derived::Derived>,
     /// 決めている行に出てくるスライダー
     pub sliders: Vec<String>,
     /// この代数を決めている行の名前（変わったら計算し直す）
@@ -210,6 +212,20 @@ fn distance_name(n: &str) -> bool {
 /// 関係の記号か
 fn relation_sign(t: &str) -> bool {
     matches!(t, "∼" | "≼" | "≽" | "≺" | "≻" | "≈" | "≅" | "≃" | "≡" | "∣" | "<=" | ">=" | "<" | ">" | "=" | "⊂" | "⊆")
+}
+
+/// 並べた集合の冪 `⦃0,1⦄^(2)` の元の全部 `(0, 0)`・`(0, 1)`・…（多すぎれば None）
+pub(super) fn powered(text: &str) -> Option<Vec<String>> {
+    let t = set_text(text);
+    let (base, n) = t.strip_suffix(')')?.rsplit_once("^(")?;
+    let items: Vec<String> = split_args(braces(&set_text(base))?)?.into_iter().map(|a| a.text).collect();
+    let n: u32 = n.trim().parse().ok()?;
+    (n > 1 && items.len().checked_pow(n)? <= 64).then_some(())?;
+    let mut out = vec![Vec::new()];
+    for _ in 0..n {
+        out = out.iter().flat_map(|p: &Vec<String>| items.iter().map(|i| p.iter().cloned().chain([i.clone()]).collect::<Vec<_>>())).collect();
+    }
+    Some(out.into_iter().map(|p| format!("({})", p.join(", "))).collect())
 }
 
 /// 全体を囲む丸括弧の中身
@@ -361,6 +377,8 @@ impl<'a> Lines<'a> {
         if let Some(of) = t.strip_prefix("{cal_P}") {
             return match self.carrier_at(of, depth + 1)?.form {
                 Form::Listed(items) => own(Form::Power(items)),
+                // 𝒫({0,1}^2)
+                Form::Set { tuples: true } => own(Form::Power(powered(of)?)),
                 _ => None,
             };
         }

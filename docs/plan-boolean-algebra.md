@@ -27,7 +27,7 @@
 | BA3 立方体とブール微分 | 済み（2026-12-24） | BA3 の対 8 組（47〜54 番）が全部通る。残したものは記録に |
 | BA4 スペクトルと実数への拡張 | 済み（2026-12-24） | BA4 の対 12 組が全部通る（表の全体は 56 / 103）。残したものは記録に |
 | BA5 束・補元・含意 | 済み（2026-12-24） | BA5 の対 20 組（62〜68・132〜144 番）が全部通る（表の全体は 135 / 144）。順序だけの代数 $K=(D,\preceq)$・ハッセ図・$\operatorname{gen}$。残したものは記録に |
-| BA6 集合の代数・ブール環・商・表現 | まだ | |
+| BA6 集合の代数・ブール環・商・表現 | 済み（2026-12-24） | 対の 71〜74 番と、足した 162〜174 番が全部通る。残したものは記録に |
 | BA7 多値・ファジィ・確率の区間 | 済み（2026-12-24） | BA7 の対 23 組（元の 8 組と、足した 117〜131 番）が全部通る（表の全体は 118 / 131）。残したものは記録に |
 | BA8 状態の動き | 済み（2026-12-24） | どの書き方も同じ図（`transitions(G)`・写像・定義の行・連立の漸化式・$Q'=\dots$）。更新の順番・入力・可逆。対の 86 番の定義の側だけは文の判定待ち |
 | BA9 波形と決定図 | 済み（2026-12-24） | BA9 の対 8 組が全部通る。残したものは記録に |
@@ -219,6 +219,35 @@
 - **手元で見る式**: $\operatorname{hasse}(\{1,2,3,4,6,12\},\mid)$／$D=\{d\in\mathbb N\mid d\mid36\}$・$K=(D,\mid)$ と $6\Rightarrow_K2$（4）・$\lnot_K\lnot_K6$（36）／$\operatorname{hasse}(K,\{z\in D\mid\gcd(6,z)\mid2\})$／$F=(\{\varnothing,\{1\},\{1,2\},\{3\},\{1,2,3\}\},\subseteq)$ の ⚙「モジュラーの法則の反例」／$\operatorname{gen}(\Rightarrow)$ の ▶
 
 #### BA6
+
+- **集合を引数に取る関数**（`core/src/views/set_of_sets/sentence.rs`）: $h(S)=S\cap\{1,2\}$ の値を集合として読み、$h(\varnothing)=\varnothing$・$\forall A,B\in\mathcal P(\{1,2,3\})\,(h(A\cup B)=h(A)\cup h(B))$ を全部の組で確かめる。
+  $\exists a\in X\,(\{y\in X\mid\dots\}=\{1,3\})$ のような、条件で決めた集合の等式も
+- **有限の関係の商**（`core/src/textbook/cosets.rs`）: $D/R$・$D/{\sim}$・$K/I$ を、教科書の定義 $\{\{y\in D\mid x\sim y\}\mid x\in D\}$ の文に直す。並び・個数・∈・= は、集合の集合の道がそのまま答える。同値関係でなければ、破れた律と元を言う
+- **札**: $\mathcal P(\{a,b,c\})$・$\subseteq\{a,b,c\}$ のもとの集合に並べた小文字で、スライダーも定義も無いものを、互いに違う元の名前と読む
+- **$\operatorname{ideals}$・$\operatorname{filters}$・$\operatorname{ultrafilters}$**（`views/set_algebra/family.rs`）: 集合の集合の値。定義の条件の行と同じ集まり・同じ図。⚙「見せ方」で、代数の図に 1 つずつ塗る ▶
+- **代数から作る代数**（`set_algebra/derived.rs`）: $K/I$・$K\times L$・$\operatorname{free}(x,y)$。どれも代数の行なので、$\models$・添字の演算・$\operatorname{ideals}(L)$ が使える。商の図は、左にもとの代数、右に類を 1 点にした代数で、▶ で元が類へ動く
+- **準同型と表現**（`set_algebra/maps.rs`）: $h\colon K\to L$ が $\land,\lor,\lnot,0,1$ を保つかを 1 つずつ。$K\cong\mathcal P(\operatorname{atoms}(K))$・$K\cong L$。選んだ 2 つの元の両側の値を見せる（⚙ か、元をたたく）
+- **有限か、補集合が有限か**（`set_of_sets/tails.rs`）: 整数の集合を、遠くで周期を持つ形で持って決める。$\{n^2\mid n\in\mathbb N\}$ は「決められない」
+- **計算の芯**: `core/fieldnum/src/congruence.rs`。図の部品は `set_algebra/figure.rs`（`Panel`。順序の線は `diagram.rs` の `covers`・`hasse_places`、塗る元は番号の集まりで渡す）
+- **計画との違い**:
+  - `views/mod.rs` の VIEWS に `filters` を 1 行足した（計画の名前は `ideals` と `ultrafilters` だけ）。自由な代数の書き方は $\operatorname{free}(x,y)$ と決めた
+  - 商は、イデアルかどうかだけでなく、∧・∨・¬ が類の取り方によらないかを全部の元で確かめる。12 の約数のようにブール代数でないものも、類に分かれるなら割れる（$\{1,2,4\}$ なら 2 類、$\{1,2\}$ なら誤り）
+  - 束の法則をみたさない ∧・∨（かけ算と「足して 1 まで」など）には `ideals` が答えず、破れた法則を言う
+  - `h: A → B`（大文字の名前どうしで式の無い宣言）は、画面でなく計算エンジンが誤りを言う（代数の写像かもしれないため。文は前と同じ）
+  - 保存した行の `\{1,3\}` は (1,3) と同じ字で届くので、集合どうしの等式・商と比べる行だけ、集合と読むようにした（`latex.ts` の `comparesSets`）
+  - 「測度 0 の違いを無視する代数」（$\lambda(A\triangle B)=0$）のサンプルは作っていない（前からある文で書ける）
+- **直した、この仕事の途中で見つけた誤り**: 札の集合の △ が数の集合の道に入り、$\{a\}\triangle\{a,b\}=\{b\}$ が偽になっていた・$x\sim y\Leftrightarrow x\oplus_Ky\in I$ の行そのものが誤りになっていた・$F=\operatorname{free}(x,y)$ の行があると $\{F\subseteq K\mid\dots\}$ の F を代数と読んでいた
+- **テスト**: `core/tests/bool_set_algebra.rs` 23 個、`fieldnum` の `congruence` 7 個、`set_algebra`・`tails` の中のテスト 4 個、`web/src/lib/latexSetAlgebra.test.ts`・`setAlgebraView.test.ts`。対の表は、足した 13 対が真 4・偽 4・数 2・絵 3。最後に core の全体 4475 個（ほかに、時間のテストなど飛ばすもの 125 個）と web の 190 ファイルが全部通った。`npm run test:gpu` は流していない
+- **今までの行**: サンプルとテストの式 8535 行の `row_digest` を前の版と比べ、違ったのは、同じ版を 2 回流しても揺れる 157 行だけ
+- **位置**（Chrome、幅 1400 と 390）: 比べる演算・元の選び直し・元をたたく・スライダー $m$ を動かす前後で、行・ボタンの位置は同じ。▶ の無い見せ方（演算表・包含の図）へ替えると ▶ の欄が消えて下の行が 35〜74 px 上がっていたので、`ViewPanel.svelte` で、一度取った高さを保つようにした（初めて ▶ の出る見せ方にしたときだけ、その行がのびる）
+- **測った数**: 商の行 5 ms・イデアル 8 個 4 ms・$K\times L$（32 元）47 ms・準同型 14〜35 ms・表現 26 ms（クラウドの機械の Chrome で）
+- **残したもの**:
+  - 組どうしの関係 $(a,b)\sim(c,d)$ による $D/{\sim}$・$\lnot$ の無い束の商
+  - 保存した行の `\{1,3\}\in Q`（$Q$ が名前）は (1,3) と読まれる。新しく打った行は正しい
+  - 「$A$ は有限」という言葉の条件は読まない（$\lvert A\rvert<\infty$ と書く）
+  - 包含の図（はじめの見せ方）には ▶ が無い
+- **BA5 と合わせるとき**: `algebra.rs`・`algebra/{eval,read,rewrite}.rs`・`views/algebra.rs` と、対の表の番号（どちらも 104 番から足した。`boolean.tsv` の番号は 1 からの続きでなければならない）がぶつかりうる。$K\cong\mathcal P(\operatorname{atoms}(K))$ は BA5 の `atoms(K)` を使わず、ここで原子を求めている
+- **手元で見る式**: $K=(\mathcal P(\{a,b,c\}),\cap,\cup,{}^c,\varnothing,\{a,b,c\})$ と $I=\{\varnothing,\{b\}\}$、$L=K/I$（▶・元をたたく）／$\operatorname{ideals}(K)$（⚙「見せ方」）／$q\colon K\to L,\ x\mapsto[x]_I$（⚙「比べる演算」）／$K\cong\mathcal P(\operatorname{atoms}(K))$
 
 #### BA7
 

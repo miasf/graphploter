@@ -21,12 +21,12 @@ pub fn shape(row: &Row) -> Result<Shaped, String> {
             made => Ok(made),
         };
     };
+    if super::set_algebra::owns(&q) {
+        return Ok(Shaped::No);
+    }
     let scene = match &q {
-        // 同じ名前の 2 つ目の行は、中では別の名前（`Kǀ1`）。誤りの文でも、書いた名前で言う
-        Query::Algebra(k) => algebra(row, k).map_err(|e| match k.split_once(crate::generic::MARK) {
-            Some((name, _)) => e.replace(k.as_str(), name),
-            None => e,
-        })?,
+        Query::Map(_) => return Ok(Shaped::No),
+        Query::Algebra(k) => return definition(row, k).map(Shaped::Scene),
         Query::Operation(name, what) => {
             mark_def_line(name, None);
             Scene::new(what.clone())
@@ -88,6 +88,16 @@ fn with_readings(row: &Row) -> Result<Shaped, String> {
     })
 }
 
+/// 代数の行の絵と種類の文。同じ名前の 2 つ目の行は、中では別の名前（`Kǀ1`）なので、誤りの文でも、書いた名前で言う
+pub(super) fn definition(row: &Row, k: &str) -> Result<Scene, String> {
+    let s = algebra(row, k).map_err(|e| match k.split_once(crate::generic::MARK) {
+        Some((name, _)) => e.replace(k, name),
+        None => e,
+    })?;
+    set_kind(s.kind.clone());
+    Ok(s)
+}
+
 /// 添字の無い ∧・∨・¬ の行（代数の行が一覧にあるとき）: ⚙ の `algebra` の代数で読む。書いていなければ、⚙ の欄を出すだけ
 fn read_as(row: &Row) -> Result<Shaped, String> {
     let k = row.settings.text("algebra").map(|k| super::unwritten(k.trim())).filter(|k| !k.is_empty());
@@ -113,8 +123,16 @@ fn algebra(row: &Row, k: &str) -> Result<Scene, String> {
         return Ok(s);
     }
     let written = crate::generic::shown(k);
-    mark_def_line(written, None);
-    let name = pretty_name(written);
+    let derived = crate::algebra::derived(k);
+    // 名前の無い行 K/I は、書いた形を名前にする
+    if !written.is_empty() {
+        mark_def_line(written, None);
+    }
+    let name = derived.as_ref().filter(|_| written.is_empty()).map_or_else(|| pretty_name(written), |d| d.text());
+    if let Some(s) = derived.as_ref().map(|d| super::set_algebra::large(row, d)).transpose()?.flatten() {
+        note_algebra(k);
+        return Ok(s);
+    }
     match super::order::unbounded(row, k, &name) {
         Ok(Some(s)) => return Ok(s),
         Ok(None) => {}
@@ -158,6 +176,9 @@ fn algebra(row: &Row, k: &str) -> Result<Scene, String> {
     }
     if !row.draw {
         return Ok(s);
+    }
+    if let Some(other) = super::set_algebra::picture(row, &a)? {
+        return Ok(Scene { kind: s.kind, notes: other.notes.iter().chain(&s.notes).cloned().collect(), ..other });
     }
     if let Some(other) = super::order::picture(row, &a)? {
         // 分配は、上の法則の欄にもう出ている

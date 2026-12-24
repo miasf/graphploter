@@ -174,6 +174,7 @@ pub const VIEWS: &[(&str, &str, ViewFn)] = &[
     ("atoms", "order", order::atoms),
     ("gen", "order", order::generated),
     ("ideals", "set_algebra", set_algebra::ideals),
+    ("filters", "set_algebra", set_algebra::filters),
     ("ultrafilters", "set_algebra", set_algebra::ultrafilters),
     ("transitions", "transitions", transitions::transitions),
     ("bdd", "waveform", waveform::bdd),

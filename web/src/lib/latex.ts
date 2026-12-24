@@ -1031,6 +1031,16 @@ let setsOfSets = false
 
 const POWER_SET = /^(?:mathcal|mathscr|mathfrak)$/
 const opensBrace = (toks: Token[], k: number) => toks[k] === '\\{' || toks[k] === '\\lbrace' || (toks[k] === '\\left' && (toks[k + 1] === '\\{' || toks[k + 1] === '\\lbrace'))
+/** `k` から始まる波括弧の並び `\\{…\\}` の、閉じの次の位置（波括弧で始まらなければ undefined） */
+function braceEnd(toks: Token[], k: number): number | undefined {
+  if (!opensBrace(toks, k)) return undefined
+  let depth = 0
+  for (let j = toks[k] === '\\left' ? k + 1 : k; j < toks.length; j++) {
+    if (toks[j] === '\\{' || toks[j] === '\\lbrace') depth++
+    else if ((toks[j] === '\\}' || toks[j] === '\\rbrace') && --depth === 0) return j + 1
+  }
+  return undefined
+}
 const isEmptySet = (t: Token | undefined) => t === '\\emptyset' || t === '\\varnothing' || t === '∅'
 
 /**
@@ -1082,12 +1092,40 @@ function nestsSets(latex: string): boolean {
 /** 集合の集合の行の印を付けて変換する */
 function convertRow(latex: string): string {
   const before = setsOfSets
-  setsOfSets = nestsSets(latex) || usesAlgebra(latex)
+  setsOfSets = nestsSets(latex) || usesAlgebra(latex) || comparesSets(latex)
   try {
     return convertLatex(latex)
   } finally {
     setsOfSets = before
   }
+}
+
+/**
+ * 集合どうしの等式・包含で、片側が波括弧の並びだけのもの: もう片側が集合の演算 `(A\setminus B)\cup(B\setminus A)=\{1,3\}` か、集合を渡した関数
+ * `h(\{1,3\})=\{1\}`（文書 32 の BA6）。保存した行では、`\{1,3\}` が開いた区間 (1,3) と同じ字になって、黙って違う答えになっていた
+ */
+function comparesSets(latex: string): boolean {
+  // ∀X\subseteq\{1,2\}（[`subsetsAsMembers`]）
+  if (/\\(?:forall|exists)\s*[A-Za-z](?:\s*,\s*[A-Za-z])*\s*\\subseteq\s*(?:\\left\s*)?\\(?:\{|lbrace)/.test(latex)) return true
+  // 商 D/{\sim}・K/I と並べた波括弧（\{1,3\}\in D/{\sim}・K/\{1,2\}）
+  if (/\\(?:\{|lbrace)/.test(latex) && /\/\s*\{?\s*\\sim(?![A-Za-z])|[A-Z]\s*\/\s*(?:[A-Z]|\\(?:\{|lbrace)\s*(?:\d|\\(?:varnothing|emptyset|\{)))/.test(latex)) return true
+  // 条件で決めた集合と並べた集合の等式・包含 \{y\in X\mid y<a\}=\{1,2\}（どちらの向きも）
+  if (/\\mid(?:(?!\\\}).)*\\\}\s*(?:=|\\(?:neq?|(?:sub|sup)set[a-z]*)(?![A-Za-z]))\s*(?:\\left\s*)?\\\{/s.test(latex)) return true
+  if (/\\\}\s*(?:=|\\(?:neq?|(?:sub|sup)set[a-z]*)(?![A-Za-z]))\s*(?:\\left\s*)?\\\{(?:(?!\\\}).)*\\mid/s.test(latex)) return true
+  if (!/\\(?:\{|lbrace)/.test(latex) || !/=|\\(?:ne|sub|sup)/.test(latex) || /\\(?:mid|vert)|\|/.test(latex)) return false
+  let toks: Token[]
+  try {
+    toks = tokenize(latex).filter((t) => !SPACES.has(t))
+  } catch {
+    return false
+  }
+  const sides = splitTop(toks, (t) => t === '=' || t === '\\ne' || t === '\\neq' || (SUBSET_COMMANDS.has(t)))
+  if (sides.length !== 2) return false
+  const whole = (s: Token[]) => braceEnd(s, 0) === s.length && !outsideTokens(s.slice(s[0] === '\\left' ? 2 : 1, s[0] === '\\left' ? -2 : -1)).some((t) => BRACE_CONDITION.has(t))
+  const image = (s: Token[]) => /^[A-Za-z]$/.test(s[0] ?? '') && ['(', '\\left'].includes(s[1] ?? '') && (opensBrace(s, s[1] === '(' ? 2 : 3) || isEmptySet(s[s[1] === '(' ? 2 : 3]))
+  const terms = (s: Token[]) => splitTop(s, (t) => ['\\cup', '\\cap', '\\setminus', '\\triangle'].includes(t))
+  const made = (s: Token[]) => image(s) || terms(s).length > 1
+  return (whole(sides[0]) && made(sides[1])) || (whole(sides[1]) && made(sides[0])) || sides.some((s) => terms(s).length > 1 && terms(s).some(image))
 }
 
 /** 代数の名前を添字に付ける記号（`\\land_K`・`\\le_K`・`\\models_K`） */
@@ -9588,6 +9626,9 @@ function arrowRow(latex: string): string | null {
     const declared = mapDeclaration(name, toks.slice(2, arrowAt), toks.slice(arrowAt + 1))
     if (declared !== null) return declared
   }
+  // 名前だけの宣言 h: K → L は、K・L が代数の行なら準同型かを調べる行（文書 32 の BA6。違えば、計算エンジンが同じ誤りを言う）
+  const plain = (part: Token[]) => /^[A-Z](?:_(?:\w|\{\w+\}))?$/.test(part.join(''))
+  if (mapsAt === undefined && plain(toks.slice(2, arrowAt)) && plain(toks.slice(arrowAt + 1))) return `${name}:${convertPiece(toks.slice(2, arrowAt))}→${convertPiece(toks.slice(arrowAt + 1))}`
   if (mapsAt === undefined) throw new LatexError(`写像の宣言の後に「, x ↦ 式」を続けて書いてください（${name}: A → B, x ↦ x^2）`)
   const commaAt = top.filter((k) => k > arrowAt && k < mapsAt && toks[k] === ',').pop()
   if (commaAt === undefined) throw new LatexError(ARROW_FORM)

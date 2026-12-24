@@ -6,6 +6,7 @@
   import { onDestroy, untrack } from 'svelte'
   import EditableValue from '../EditableValue.svelte'
   import type { PlotItem } from '../types'
+  import { keepTallest } from '../exactReserve'
   import { panelsOf, type ViewPanelProps } from './panels'
   import { frameCount, part, type SceneData } from './scene'
   import { playInterval, shortNumber } from './sceneGeometry'
@@ -92,7 +93,7 @@
   }
 </script>
 
-{#if open && scene && !item.error}
+{#snippet frames(scene: SceneData)}
   {#if longest}
     <p class="frame-text"><span class="ghost" aria-hidden="true">{longest}</span><span>{scene.frames!.texts[k]}</span></p>
   {/if}
@@ -136,6 +137,15 @@
       >
     </div>
   {/if}
+{/snippet}
+
+{#if open && scene && !item.error}
+  {#if scene.feature === 'set_algebra'}
+    <!-- 商・イデアルの行は、⚙ の見せ方で ▶ の有無が変わる。一度取った高さを保ち、下の行を動かさない（文書 32 の BA6） -->
+    <div class="kept" use:keepTallest={item.latex}>{@render frames(scene)}</div>
+  {:else}
+    {@render frames(scene)}
+  {/if}
   {#each scene.graphs as g, n (n)}
     <ViewGraph {scene} graph={g} at={follow(n)} color={item.color} log={logOf(n)} onLog={(l) => setLog(n, l)} />
   {/each}
@@ -156,6 +166,10 @@
 {/each}
 
 <style>
+  /* 中の余白も高さに数える */
+  .kept {
+    display: flow-root;
+  }
   .frame-text {
     display: grid;
     margin: 4px 0 0;

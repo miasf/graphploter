@@ -61,8 +61,9 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'hasse', feature: 'order', args: ['K'], ja: '代数・順序 K のハッセ図' },
   { name: 'atoms', feature: 'order', args: ['K'], ja: '束 K の原子（0 のすぐ上の元）' },
   { name: 'gen', feature: 'order', args: ['\\land', '\\lor'], ja: '演算の組から作れる関数の全部' },
-  { name: 'ideals', feature: 'set_algebra', args: ['K'], ja: '代数 K のイデアルの全部' },
-  { name: 'ultrafilters', feature: 'set_algebra', args: ['K'], ja: '代数 K の超フィルターの全部' },
+  { name: 'ideals', feature: 'set_algebra', args: ['K'], ja: '代数 K のイデアルの全部（0 が入り、∨ に閉じ、下に閉じる集まり）' },
+  { name: 'filters', feature: 'set_algebra', args: ['K'], ja: '代数 K のフィルターの全部（1 が入り、∧ に閉じ、上に閉じる集まり）' },
+  { name: 'ultrafilters', feature: 'set_algebra', args: ['K'], ja: '代数 K の超フィルターの全部（0 の入らないフィルターで、どの x も x か ¬x が入るもの）' },
   { name: 'luk', feature: 'fuzzy', args: ['x', 'y'], ja: 'max(0, x+y−1)（ファジィの「かつ」の 1 つ）' },
   { name: 'transitions', feature: 'transitions', args: ['G'], ja: '0・1 の状態の動き G の図（固定点・周期）' },
   { name: 'bdd', feature: 'waveform', args: ['f', 'x', 'y', 'z'], ja: '決定図: 変数を順に 0・1 で分け、同じ部分をまとめた図' },
@@ -625,7 +626,51 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: '#gen(…)', insert: '\\#\\operatorname{gen}\\left(\\land,\\lor\\right)', ja: '作れる 2 変数の関数の個数' },
     ],
   },
-  command('集合の代数', 'ideals'), command('集合の代数', 'ultrafilters'),
+  {
+    group: '集合の代数', feature: 'set_algebra', label: '△', insert: '#?\\triangle #?', ja: '対称差（片方だけに入る元。ブール環の和）。長押しで定義・代数の ⊕',
+    variants: [
+      { label: '(A∖B)∪(B∖A)', insert: '\\left(#?\\setminus #?\\right)\\cup\\left(#?\\setminus #?\\right)', ja: '対称差の定義' },
+      { label: 'x⊕ₖy', insert: '#?\\oplus_{K}#?', ja: '代数 K の環の和 (x ∧ ¬y) ∨ (¬x ∧ y)' },
+    ],
+  },
+  {
+    ...command('集合の代数', 'ideals'),
+    variants: [
+      { label: 'filters', insert: '\\operatorname{filters}\\left(#?\\right)', ja: 'フィルターの全部（1 が入り、∧ に閉じ、上に閉じる集まり）' },
+      { label: '#ideals(K)', insert: '\\#\\operatorname{ideals}\\left(#?\\right)', ja: 'イデアルの個数' },
+      {
+        label: '{I⊆K∣…}', insert: '\\left\\{I\\subseteq K\\mid0_K\\in I\\land\\forall x\\in I\\,\\forall y\\in I\\left(x\\lor_Ky\\in I\\right)\\land\\forall x\\in I\\,\\forall y\\in K\\left(x\\land_Ky\\in I\\right)\\right\\}',
+        ja: 'イデアルの定義の条件で、部分集合の全部から選ぶ（ideals(K) と同じ集まり）',
+      },
+    ],
+  },
+  {
+    ...command('集合の代数', 'ultrafilters'),
+    variants: [
+      {
+        label: '{F⊆K∣…}', insert: '\\left\\{F\\subseteq K\\mid1_K\\in F\\land0_K\\notin F\\land\\forall x\\in F\\,\\forall y\\in F\\left(x\\land_Ky\\in F\\right)\\land\\forall x\\in F\\,\\forall y\\in K\\left(x\\lor_Ky\\in F\\right)\\land\\forall x\\in K\\left(x\\in F\\lor\\lnot_Kx\\in F\\right)\\right\\}',
+        ja: '超フィルターの定義の条件で選ぶ（ultrafilters(K) と同じ集まり）',
+      },
+    ],
+  },
+  {
+    group: '集合の代数', feature: 'set_algebra', label: 'K/I', insert: 'L=#?/#?', ja: '代数 K をイデアル I で割った代数（x ⊕ y が I に入る元どうしを 1 つにまとめる）。長押しで、類・関係で割った商・直積・自由な代数',
+    variants: [
+      { label: '[x]ᵢ', insert: '\\left[#?\\right]_{I}', ja: 'x の類（商の代数の元）' },
+      { label: 'D/∼', insert: '#?/{\\sim}', ja: '有限集合 D を、x ∼ y ⇔ … で決めた関係で割った、類の全部' },
+      { label: 'x∼y⇔x⊕y∈I', insert: 'x\\sim y\\Leftrightarrow x\\oplus_Ky\\in I', ja: 'イデアル I が決める関係（この行と D/∼ で、K/I と同じ類になる）' },
+      { label: 'K×L', insert: '#?\\times #?', ja: '代数の直積（成分ごとの演算）' },
+      { label: 'free(x,y)', insert: 'F=\\operatorname{free}\\left(x,y\\right)', ja: '文字 x, y の自由な代数（x と y から作れる論理式の全部。同じ真理値表の式は 1 つ）' },
+    ],
+  },
+  {
+    group: '集合の代数', feature: 'set_algebra', label: 'h:K→L', insert: 'h\\colon K\\to L', ja: '代数の写像（h(x) = … の行を先に書く）。∧・∨・¬・0・1 を保つか（準同型か）を調べる。長押しで、式つきの形・表現・同型',
+    variants: [
+      { label: 'h:K→L, x↦…', insert: 'h\\colon K\\to L,\\ x\\mapsto #?', ja: '式も同じ行に書く形' },
+      { label: 'K≅𝒫(atoms)', insert: 'K\\cong\\mathcal{P}\\left(\\operatorname{atoms}\\left(K\\right)\\right)', ja: '表現: x を「x 以下の原子の集合」に写すと、1 対 1 で演算も保たれるか' },
+      { label: 'K≅L', insert: 'K\\cong L', ja: '2 つの有限のブール代数が同型か' },
+    ],
+  },
   {
     ...command('多値', 'luk'),
     ja: 'max(0, x+y−1)。0 と 1 の間の数の「かつ」の 1 つ（長押しで、定義の式・ほかの「かつ」・間を動かす族）',
@@ -816,6 +861,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'algebra',
   'cube',
   'walsh',
+  'set_algebra',
   'transitions',
   'waveform',
   'edge_bits',
@@ -831,14 +877,14 @@ export const READY_FEATURES: readonly ViewFeature[] = [
 export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[]; tab?: 'matrix' }[] = [
   { title: '乱数・データ', groups: ['乱数', 'データ'] },
   { title: '発展・構造・様相', groups: ['時間発展', '反復', '作用', '標構', '信号', '構造', '様相'] },
-  { title: '表・系', groups: ['表', '系'] },
+  { title: '表・系・多値', groups: ['表', '系', '多値'] },
   { title: '図・置換', groups: ['行列', '置換'], tab: 'matrix' },
   { title: '分割と測度', groups: ['分割と測度'] },
   { title: '商・数の集合', groups: ['商', '数の集合'] },
   // ブール代数とその拡張（文書 32）
   { title: 'ブール関数', groups: ['ブール関数', 'スペクトル', '状態', '波形', '辺と情報'] },
-  { title: '束と代数', groups: ['代数', '束', '集合の代数'] },
-  { title: '集合の世界・多値', groups: ['集合だけの世界', '集合の極限', '多値'] },
+  { title: '束と代数', groups: ['代数', '束'] },
+  { title: '集合の世界・集合の代数', groups: ['集合だけの世界', '集合の極限', '集合の代数'] },
 ]
 
 /** 打った字を立体の名前に変える命令（4 文字以上で、中身の入った機能のもの。autoNames.ts の OPERATOR_FUNCTIONS） */

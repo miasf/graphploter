@@ -12,6 +12,8 @@ use crate::parser::{Expr, SetE};
 pub(crate) enum Item {
     /// 数（成分 1 つ）か点
     Point(Vec<Num>),
+    /// 値を決めていない文字 $a$（部分集合の元の名前）。同じ字だけが同じ
+    Tag(String),
     Set(Set),
 }
 
@@ -48,7 +50,7 @@ const LISTED: usize = 24;
 /// 集合の文の長さの目安（バイト。これを超えたら、残りの要素は個数だけ書く）
 const LONG: usize = 400;
 /// 文に並べる要素の数
-pub(super) const SHOWN: usize = 8;
+pub(crate) const SHOWN: usize = 8;
 
 /// 数の文（1/3 は分数で）
 pub(super) fn num_text(n: &Num) -> String {
@@ -94,15 +96,16 @@ impl Item {
     pub fn cmp(&self, o: &Item) -> Ordering {
         match (self, o) {
             (Item::Point(a), Item::Point(b)) => points_cmp(a, b),
-            (Item::Point(_), Item::Set(_)) => Ordering::Less,
-            (Item::Set(_), Item::Point(_)) => Ordering::Greater,
+            (Item::Tag(a), Item::Tag(b)) => a.cmp(b),
+            (Item::Point(_), _) | (Item::Tag(_), Item::Set(_)) => Ordering::Less,
+            (_, Item::Point(_)) | (Item::Set(_), Item::Tag(_)) => Ordering::Greater,
             (Item::Set(a), Item::Set(b)) => a.cmp(b),
         }
     }
 
     fn loose(&self) -> bool {
         match self {
-            Item::Point(_) => false,
+            Item::Point(_) | Item::Tag(_) => false,
             Item::Set(Set::List(l)) => l.loose,
             Item::Set(_) => true,
         }
@@ -112,6 +115,7 @@ impl Item {
         match self {
             Item::Point(p) if p.len() == 1 => num_text(&p[0]),
             Item::Point(p) => format!("({})", p.iter().map(num_text).collect::<Vec<_>>().join(", ")),
+            Item::Tag(n) => crate::expand::screen_name(n),
             Item::Set(s) => s.text(),
         }
     }
@@ -131,7 +135,7 @@ impl Item {
         match self {
             Item::Point(p) if p.len() == 1 => Some(p[0].expr()),
             Item::Point(p) => Some(Expr::Tuple(p.iter().map(Num::expr).collect())),
-            Item::Set(_) => None,
+            Item::Tag(_) | Item::Set(_) => None,
         }
     }
 }
@@ -350,12 +354,12 @@ impl Set {
                 super::chosen::Verdict::Unsure(_) => None,
             },
             Set::Power(b) => match i {
-                Item::Point(_) => Some(false),
+                Item::Point(_) | Item::Tag(_) => Some(false),
                 Item::Set(s) => s.within(b),
             },
             Set::Numerals(w) => match i {
                 Item::Set(s) => Some(s.numeral().is_some_and(|n| !w.contains(&(n as i64)))),
-                Item::Point(_) => Some(false),
+                Item::Point(_) | Item::Tag(_) => Some(false),
             },
         }
     }

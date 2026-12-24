@@ -182,12 +182,13 @@ fn collect(c: &Cond, env: &mut Env, sets: &mut Vec<SetE>, marks: &mut Vec<Num>) 
                 Elem::Var(n) => match env.iter().rev().find(|x| x.0 == *n).map(|x| x.1.clone()) {
                     Some(Item::Set(s)) => sets.push(expression(&s)?),
                     Some(Item::Point(p)) => marks.extend(p),
+                    Some(Item::Tag(_)) => return None,
                     None => {}
                 },
                 Elem::Const(Item::Set(s)) => sets.push(expression(s)?),
                 Elem::Const(Item::Point(p)) => marks.extend(p.iter().cloned()),
                 Elem::Set(n) => sets.push(set(n, env)?),
-                Elem::Expr(_) => return None,
+                Elem::Expr(_) | Elem::Const(Item::Tag(_)) => return None,
             }
             Some(())
         }),

@@ -14,6 +14,7 @@
 //! | [`entries`] | 成分で決めた行列 $H_{ij}=\dots$・小行列 $A_{\hat i\hat j}$・$\varepsilon_{ijk}$（文書 35 の DT1） |
 //! | [`listed`] | 2 点の並びの名前 `L=[A,B]` と、並びの個数 `{length}(L)` |
 //! | [`lengths`] | 関数の定義の中の長さ `S(a)=a{lambda}(A)`（積分 ∫_A 1 dx に） |
+//! | [`cosets`] | 有限集合を関係で割った商 `D/R`・`D/(∼)` と、代数をイデアルで割った商 `K/I` の類の全部 |
 //! | [`again`] | もう決めた集合の名前を左に書いた等式 `A=ℕ`（これから読む行だけ） |
 //!
 //! 書き直しでなく計算の部品: 番号の式の動き（[`growth`]・[`waves`]）と、番号で並べた数の上限・下限（[`terms`]）。
@@ -28,6 +29,7 @@ use crate::eval::Params;
 
 mod again;
 mod classes;
+pub(crate) mod cosets;
 mod endless;
 pub(crate) mod entries;
 pub(crate) mod growth;
@@ -60,7 +62,7 @@ pub(crate) struct Sheet<'a> {
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[permutations::read, entries::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, classes::read, listed::read, lengths::read];
+const STEPS: &[Step] = &[permutations::read, entries::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, classes::read, listed::read, lengths::read, cosets::read];
 /// これから読む行だけに掛ける段
 const ROW_STEPS: &[Step] = &[again::read];
 
@@ -95,6 +97,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     USED.with(|u| u.borrow_mut().clear());
     permutations::forget();
     entries::forget();
+    cosets::forget();
     let mut now: Option<Vec<String>> = None;
     for step in STEPS {
         let mut lines: Vec<String> = now.take().unwrap_or_else(|| src.lines().map(|l| l.trim().to_string()).collect());

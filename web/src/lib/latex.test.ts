@@ -2126,7 +2126,9 @@ setRegions({})
     }
   }
   // 宣言だけの行・変数の書き方の誤り
-  check('RL2 宣言だけ', message(String.raw`f\colon A\to B`).includes('x ↦ 式」を続けて'), true)
+  check('RL2 宣言だけ', message(String.raw`f\colon\mathbb Z\to\mathbb Z`).includes('x ↦ 式」を続けて'), true)
+  // 大文字の名前どうしは、代数の写像かもしれないので計算エンジンへ渡す（文書 32 の BA6）。代数でなければ、計算エンジンが同じ誤りを言う（core/tests/bool_set_algebra.rs の homomorphisms）
+  check('RL2 名前どうしの宣言', latexToText(String.raw`f\colon A\to B`), 'f:A→B')
   check('RL2 変数が式', message(String.raw`f:\mathbb R\to\mathbb R,\ 2x\mapsto x`).includes('f: A → B, x ↦ 式 の形'), true)
   check('RL2 カンマなし', message(String.raw`f:\mathbb R\to\mathbb R\ x\mapsto x`).includes('f: A → B, x ↦ 式 の形'), true)
 }

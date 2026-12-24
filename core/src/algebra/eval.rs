@@ -49,6 +49,8 @@ pub struct Algebra {
     pub implied: bool,
     /// 順序だけで決めた代数（`K=(D,≼)`）か
     pub ordered: bool,
+    /// ほかの代数から作ったなら、元の、もとの代数での意味
+    pub(crate) made: Option<crate::views::set_algebra::derived::Made>,
 }
 
 /// 調べた答え
@@ -116,7 +118,11 @@ pub(crate) fn table(k: &str, params: &Params) -> Result<Option<Rc<Algebra>>, Str
             Some(a)
         });
     }
-    let made = match Build::new(&source, world.flavor(&source), params, &key).and_then(|mut b| b.run()) {
+    let derived = source.derived.as_ref().map(|d| crate::views::set_algebra::derived::build(k, d, params).map(|mut a| {
+        a.stamp = key.clone();
+        Some(a)
+    }));
+    let made = match derived.map_or_else(|| Build::new(&source, world.flavor(&source), params, &key).and_then(|mut b| b.run()), |d| d) {
         Ok(None) => return Ok(None),
         Ok(Some(a)) => Ok(Rc::new(a)),
         Err(e) => Err(e),
@@ -211,6 +217,13 @@ pub(crate) fn number(text: &str, params: &Params) -> Option<Rat> {
     Truth::new(params).value_at(&[], &e)
 }
 
+/// `n` 個の元の部分集合の全部（ビットの組。元の数の少ない順、同じ数なら先の元から）
+pub(crate) fn subsets(n: usize) -> Vec<u32> {
+    let mut codes: Vec<u32> = (0..1u32 << n).collect();
+    codes.sort_by_key(|c| (c.count_ones(), c.reverse_bits() ^ u32::MAX));
+    codes
+}
+
 fn rat_text(v: &Rat) -> String {
     v.to_string()
 }
@@ -220,6 +233,7 @@ impl Algebra {
     pub fn text(&self, a: u32) -> String {
         match &self.elems[a as usize] {
             Elem::Num(v) => rat_text(v),
+            Elem::Tag(t) if self.made.is_some() && t.chars().count() > 1 => t.clone(),
             Elem::Tag(t) => crate::expand::screen_name(t),
             Elem::Tuple(v) => format!("({})", v.iter().map(rat_text).collect::<Vec<_>>().join(", ")),
             Elem::Set(v) if v.is_empty() => "∅".into(),
@@ -231,6 +245,16 @@ impl Algebra {
     pub(crate) fn with_atoms(mut self, atoms: Vec<String>) -> Algebra {
         self.atoms = atoms;
         self
+    }
+
+    /// もとの集合の `k` 番目の元が数か数の組なら、その成分
+    pub(crate) fn atom(&self, k: u32) -> Option<Vec<Rat>> {
+        let t = self.atoms.get(k as usize)?;
+        let one = |t: &str| number(t, &Params::new()).filter(|v| rat_text(v) == t.trim());
+        match parens(t).and_then(split_args) {
+            Some(v) => v.iter().map(|a| one(&a.text)).collect(),
+            None => one(t).map(|v| vec![v]),
+        }
     }
 
     #[allow(dead_code)]
@@ -258,11 +282,20 @@ impl Algebra {
 
     /// 式に書いた元（数・札・組・集合）の番号
     pub(crate) fn element(&self, text: &str, params: &Params) -> Option<u32> {
+        if let Some(k) = self.made.as_ref().and_then(|m| crate::views::set_algebra::derived::element(m, text, params)) {
+            return Some(k);
+        }
         if let Some(k) = read_element(text, &self.elems, &self.atoms, params).and_then(|e| self.index(&e)) {
             return Some(k);
         }
         // 名前を付けた集合 A
         let named = self.elems.iter().any(|e| matches!(e, Elem::Set(_))) && text.trim().starts_with(|c: char| c.is_alphabetic() || c == '{');
+        // 元が札の集合
+        if let Some(letters) = named.then(|| crate::views::set_of_sets::letters_of(text.trim())).flatten() {
+            let mut v = letters.iter().map(|l| self.atoms.iter().position(|a| a == l).map(|k| k as u32)).collect::<Option<Vec<_>>>()?;
+            v.sort_unstable();
+            return self.index(&Elem::Set(v));
+        }
         let points = named.then(|| crate::value_logic::finite::points(text.trim(), params)).flatten()?;
         let mut v = points.iter().map(|p| self.atoms.iter().position(|a| p.len() == 1 && *a == rat_text(&p[0])).map(|k| k as u32)).collect::<Option<Vec<_>>>()?;
         v.sort_unstable();
@@ -289,6 +322,8 @@ fn read_element(text: &str, elems: &[Elem], atoms: &[String], params: &Params) -
         if s == "∅" {
             return Some(Elem::Set(Vec::new()));
         }
+        // {0,1}^2
+        let s = super::read::powered(&s).map_or(s, |v| format!("⦃{}⦄", v.join(",")));
         let inner = s.strip_prefix('⦃')?.strip_suffix('⦄')?;
         let mut v = split_args(inner)?.iter().map(|a| atoms.iter().position(|x| *x == atom_text(&a.text, params)).map(|k| k as u32)).collect::<Option<Vec<u32>>>()?;
         v.sort_unstable();
@@ -309,6 +344,10 @@ fn read_element(text: &str, elems: &[Elem], atoms: &[String], params: &Params) -
 
 /// 部分集合の元の札（数は値にそろえる）
 fn atom_text(t: &str, params: &Params) -> String {
+    // 数の組 (0,1)
+    if let Some(v) = parens(t).and_then(split_args).filter(|v| v.len() > 1) {
+        return format!("({})", v.iter().map(|a| atom_text(&a.text, params)).collect::<Vec<_>>().join(", "));
+    }
     number(t, params).map_or_else(|| crate::views::unwritten(t.trim()), |v| rat_text(&v))
 }
 
@@ -340,7 +379,7 @@ struct Build<'a> {
 
 impl<'a> Build<'a> {
     fn new(s: &'a Source, flavor: Flavor, params: &'a Params, key: &'a str) -> Result<Build<'a>, String> {
-        let a = Algebra { name: s.name.clone(), elems: Vec::new(), atoms: Vec::new(), finite: None, single: s.single, sign: single_sign(s), stamp: key.to_string(), implied: s.ops.contains_key(&Role::Imp), ordered: s.order.is_some() };
+        let a = Algebra { name: s.name.clone(), elems: Vec::new(), atoms: Vec::new(), finite: None, single: s.single, sign: single_sign(s), stamp: key.to_string(), implied: s.ops.contains_key(&Role::Imp), ordered: s.order.is_some(), made: None };
         let mut b = Build { s, flavor, params, key, a, at: BTreeMap::new(), base: None };
         b.elements()?;
         b.at = b.a.elems.iter().enumerate().map(|(k, e)| (e.clone(), k as u32)).collect();
@@ -367,10 +406,7 @@ impl<'a> Build<'a> {
                 if n > LARGE.ilog2() as usize {
                     return Err(format!("{} の元は 2^{n} 個あるので、演算の表を作れません（もとの集合を {} 個までにしてください）", self.name(), LARGE.ilog2()));
                 }
-                let mut codes: Vec<u32> = (0..1u32 << n).collect();
-                // 元の数の少ない順、同じ数なら先の元から
-                codes.sort_by_key(|c| (c.count_ones(), c.reverse_bits() ^ u32::MAX));
-                out = codes.into_iter().map(|c| Elem::Set((0..n as u32).filter(|k| c >> k & 1 == 1).collect())).collect();
+                out = subsets(n).into_iter().map(|c| Elem::Set((0..n as u32).filter(|k| c >> k & 1 == 1).collect())).collect();
             }
             Form::Family => {
                 let sets = crate::views::family_texts(&c.text).map_err(|e| format!("{} の台の元を並べられません（{e}）", self.name()))?;
@@ -1667,7 +1703,7 @@ pub(crate) fn from_order(name: &str, elems: Vec<Elem>, le: &dyn Fn(usize, usize)
 pub(crate) fn from_tables(name: &str, elems: Vec<Elem>, finite: Finite) -> Algebra {
     let implied = finite.imp.is_some();
     let stamp = crate::timing::digest(&[&name, &elems, &finite]);
-    Algebra { name: name.into(), elems, atoms: Vec::new(), finite: Some(finite), single: false, sign: '∧', stamp, implied, ordered: false }
+    Algebra { name: name.into(), elems, atoms: Vec::new(), finite: Some(finite), single: false, sign: '∧', stamp, implied, ordered: false, made: None }
 }
 
 /// 無限の台の文を、今までの判定で調べる

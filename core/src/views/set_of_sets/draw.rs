@@ -15,7 +15,7 @@ const LETTER: f64 = 8.0;
 const NEAREST: f64 = 4.0;
 
 /// 置く枠と、画面の 1 画素の幅
-pub(super) struct Place<'a> {
+pub(crate) struct Place<'a> {
     pub row: &'a Row<'a>,
     /// [横の最小, 最大, 縦の最小, 最大]
     pub frame: [f64; 4],
@@ -131,6 +131,9 @@ fn kind(set: &Set, partial: bool) -> String {
             let items = set.items().unwrap_or_default();
             if items.is_empty() {
                 return if partial { "集合の集合（調べている途中）".into() } else { "空集合".into() };
+            }
+            if items.iter().all(|i| matches!(i, Item::Tag(_))) {
+                return format!("集合 {}（元 {} 個）", set.text(), items.len());
             }
             let shown: Vec<String> = items.iter().take(SHOWN).map(Item::text).collect();
             let more = if items.len() > SHOWN { ", …" } else { "" };

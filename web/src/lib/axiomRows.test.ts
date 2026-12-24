@@ -33,7 +33,7 @@ check('写像の宣言', text(raw`D\colon\mathbb{R}^2\times\mathbb{R}^2\to\mathb
 check('写像の宣言（コロン・3 次元・点の値）', text(raw`T:\mathbb{R}^{3}\to\mathbb{R}^2`), '@mapdecl(T;3;2)')
 check('写像の宣言（べきの直積・行列）', [text(raw`D:(\mathbb{R}^2)^3\to\mathbb{R}`), text(raw`f:\mathbb{R}^{2\times2}\to\mathbb{R}`)], ['@mapdecl(D;2,2,2;1)', '@mapdecl(f;2x2;1)'])
 check('宣言の名前も', names([raw`D\colon\mathbb{R}^2\times\mathbb{R}^2\to\mathbb{R}`]), ['D'])
-check('ほかの集合の宣言は、今までどおりの誤り', text(raw`f\colon A\to B`).startsWith('誤り: 写像の宣言の後に'), true)
+check('ほかの集合の宣言は、今までどおりの誤り', text(raw`f\colon\mathbb{Z}\to\mathbb{Z}`).startsWith('誤り: 写像の宣言の後に'), true)
 check('x ↦ 式 の続く写像は、今までどおり', text(raw`f:\mathbb{R}\to\mathbb{R},\ x\mapsto x^2`).startsWith('@arrow'), true)
 
 // サンプル: 全部の行が変換でき、1 つの写像の性質の行がそろっている。スライダーの名前に座標の文字を使わない
