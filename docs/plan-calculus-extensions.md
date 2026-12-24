@@ -129,6 +129,11 @@
 - 測度で積む $\int_Af\,d\mu$ の「∞」「決められません」の文は、まだ別の所（`views/measure`）。CG1 が済んでから 1 つにする
 - 無限積・上極限・下極限は、この型に入れていない
 - 入れ子の級数 $\sum_n\int$ の行は、今までの数値の道だけで 0.4〜1 秒かかり、式の道と合わせると 1.5 秒ほどになるものがある（$\sum_n\int_0^\infty e^{-nx}dx=\infty$ で 1.0 秒。ネイティブ）
+- ∞ の端の積分の等式（$\int_1^\infty\frac{dx}{x^p}=\infty$ の $p\le1$）は、先に今までの数値の道を通るので、クラウドの Chrome の WASM で 0.7〜1.1 秒
+- スライダーで値が出たり $+\infty$ になったりする積分だけの行は、極限のパネルが開いたり閉じたりして、下の行が動く（前から）。サンプルでは、その行を最後に置いた
+
+**測った結果**: core 4973 個通過・126 個飛ばし（時間のテストと一覧）、`npm run check` 誤り 0、`npm test` 218 ファイル全部通過。サンプル 3795 行の種類の文は、前の版と全部同じ
+（`row_digest` は仕上げの直しの前の版で流した）。流していないもの: `npm run test:gpu`・時間のテスト・全部のサンプルの一巡（motion-check）
 
 **確かめ方**: `core/tests/limits_state.rs`（真と偽を同じ数だけ）。一覧は `LM_PROBE=文のファイル cargo nextest run --cargo-profile fasttest -E 'binary(limits_state)' --run-ignored only --no-capture`。
 手元で見る式: `\int_{-\infty}^{\infty}x\,dx=0`・`\int_1^{\infty}x^{-s}\,dx`（$s$ のスライダー）・`\mathrm{f.p.}\int_0^2x^{-3/2}\,dx`・`\lim_{n\to\infty}\int_0^1nx^n\,dx=\int_0^1\lim_{n\to\infty}nx^n\,dx`・
