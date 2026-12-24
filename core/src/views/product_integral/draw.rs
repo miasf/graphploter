@@ -18,7 +18,13 @@ const FRAMES: usize = 60;
 /// 道すじの、1 コマの間の点の数
 const FINE: usize = 3;
 
+/// 小数点の形で書く大きさの上限（これより大きい数は、桁を省いた形で）
+const PLAIN: f64 = 1e6;
+
 fn short(v: f64) -> String {
+    if v.abs() >= PLAIN {
+        return crate::limit::number_text(v);
+    }
     format_number((v * 1e5).round() / 1e5 + 0.0)
 }
 
@@ -28,6 +34,20 @@ fn entry(z: C) -> String {
         y if z.re.abs() < 5e-6 => format!("{}i", short(y)),
         y => format!("{} {} {}i", short(z.re), if y < 0.0 { "−" } else { "+" }, short(y.abs())),
     }
+}
+
+/// 桁の数と符号の幅をそろえた数（スライダーで値が変わっても、文の長さが変わらない）
+fn padded(z: C) -> String {
+    if z.norm() >= PLAIN {
+        return entry(z);
+    }
+    let real = |v: f64| { let v = (v * 1e4).round() / 1e4 + 0.0; format!("{}{:.4}", if v < 0.0 { '−' } else { '\u{2007}' }, v.abs()) };
+    if z.im.abs() < 5e-5 { real(z.re) } else { format!("{} {} {:.4}i", real(z.re), if z.im < 0.0 { '−' } else { '+' }, z.im.abs()) }
+}
+
+fn even(n: usize, a: &[C]) -> String {
+    let rows: Vec<String> = a.chunks(n).map(|r| r.iter().map(|z| padded(*z)).collect::<Vec<_>>().join(", ")).collect();
+    format!("[{}]", rows.join("; "))
 }
 
 fn shown(n: usize, a: &[C]) -> String {
@@ -106,19 +126,11 @@ pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
     if !row.draw {
         return Ok(Shaped::Scene(Scene::new("積の積分")));
     }
-    // [[0, A], [0, 0]] の積の積分の右上は、∫A
-    let zero = || Expr::Num(0.0);
-    let double = Mat { rows: 2 * n, cols: 2 * n, items: (0..4 * n * n).map(|k| if k / (2 * n) < n && k % (2 * n) >= n { m.at(k / (2 * n), k % (2 * n) - n).clone() } else { zero() }).collect() };
     let field = Field::new(n, m.items, &local, row.params)?;
     let steps = FRAMES * FINE;
     let drawn = n <= 3 && a != b;
     let times: Vec<f64> = if drawn { (0..=steps).map(|k| if k == steps { b } else { a + (b - a) * k as f64 / steps as f64 }).collect() } else { vec![a, b] };
-    let y = field.along(&times, row.params)?;
-    let sums: Vec<Vec<C>> = Field::new(2 * n, double.items, &local, row.params)?
-        .along(&times, row.params)?
-        .iter()
-        .map(|w| (0..n * n).map(|k| w[(k / n) * 2 * n + n + k % n]).collect())
-        .collect();
+    let (y, sums): (Vec<Vec<C>>, Vec<Vec<C>>) = field.along(&times, row.params)?.into_iter().map(|r| (r.y, r.sum)).unzip();
     let last = y.last().ok_or("内部エラー: 積の積分")?;
     let plain = exponential(n, sums.last().ok_or("内部エラー: 積の積分")?);
     let size = solve::largest(last).max(1.0);
@@ -136,21 +148,24 @@ pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
         closed::commutes(&r.f, var, r.numbers())
     })
     .0;
-    match same {
-        Some(true) => out.note(format!("A({name}) どうしが交換する（どの 2 つの時刻でも A({name})A(r) = A(r)A({name})）ので、exp∫A と同じ値です")),
-        _ if gap > 1e-9 * size => out.note(format!(
-            "{}、順を忘れた exp∫A ≈ {} とは違う値です",
-            if same == Some(false) { format!("A({name}) どうしが交換しないので") } else { format!("A({name}) どうしが交換するかは式で決められませんが") },
-            shown(n, &plain)
-        )),
-        Some(false) => out.note(format!("A({name}) どうしは交換しませんが、この範囲では exp∫A との差が見えません（{} より小さい）", crate::limit::number_text(1e-9 * size))),
-        None => out.note("A どうしが交換するかも、exp∫A と同じ値かも、式では決められません（数値では差が見えません）"),
-    }
+    // 交換してもしなくても、同じ形の文にする（スライダーで切り替わっても、下の行が動かない）
+    let other = match &start {
+        None => format!("exp∫A ≈ {}", even(n, &plain)),
+        Some(_) => format!("exp∫A では ({})", apply(n, &plain, start.as_deref())[0].iter().map(|z| padded(*z)).collect::<Vec<_>>().join(", ")),
+    };
+    out.note(format!("順を忘れた {other}"));
+    out.note(match same {
+        Some(true) => format!("A({name}) どうしが交換する（A({name})A(r) = A(r)A({name})）ので、積の積分と exp∫A は同じ値です"),
+        Some(false) if gap > 1e-9 * size => format!("A({name}) どうしが交換しない（A({name})A(r) ≠ A(r)A({name})）ので、積の積分と exp∫A は違う値です"),
+        None if gap > 1e-9 * size => format!("A({name}) どうしが交換するかは式で決められませんが、積の積分と exp∫A は違う値です"),
+        Some(false) => format!("A({name}) どうしは交換しませんが、この範囲では exp∫A との差が見えません（10⁻⁹ ほどより小さい）"),
+        None => "A どうしが交換するかも、exp∫A と同じ値かも、式では決められません（数値では差が見えません）".into(),
+    });
     let trace: C = (0..n).map(|i| sums.last().map_or(C::default(), |s| s[i * n + i])).sum();
     out.note(format!("行列式は e^∫tr A ≈ {}", entry(trace.exp())));
     let real = y.iter().flatten().all(|z| z.im.abs() <= 1e-12 * size);
     if drawn && real {
-        picture(&mut out, n, &times, &y, &sums, start.as_deref(), &name, same != Some(true) && gap > 1e-6 * size);
+        picture(&mut out, n, &times, &y, &sums, start.as_deref(), &name);
     } else if n > 3 {
         out.note("図は 2 次・3 次の行列で描きます");
     } else if !real {
@@ -167,20 +182,18 @@ fn apply(n: usize, y: &[C], start: Option<&[f64]>) -> Vec<Vec<C>> {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn picture(out: &mut Scene, n: usize, times: &[f64], y: &[Vec<C>], sums: &[Vec<C>], start: Option<&[f64]>, name: &str, compare: bool) {
+fn picture(out: &mut Scene, n: usize, times: &[f64], y: &[Vec<C>], sums: &[Vec<C>], start: Option<&[f64]>, name: &str) {
     let spot = |v: &[C]| -> P3 { [v[0].re, v[1].re, v.get(2).map_or(0.0, |z| z.re)] };
     let ways: Vec<Vec<P3>> = y.iter().map(|y| apply(n, y, start).iter().map(|v| spot(v)).collect()).collect();
     let count = ways[0].len();
-    if compare {
-        let plain: Vec<Vec<P3>> = sums.iter().map(|s| apply(n, &exponential(n, s), start).iter().map(|v| spot(v)).collect()).collect();
-        for j in 0..count {
-            let path: Vec<P3> = plain.iter().map(|w| w[j]).collect();
-            out.line(Layer::new(Role::Aux, &path).named("順を忘れた exp∫A の道すじ"));
-        }
-        let ends: Vec<P3> = plain.last().cloned().unwrap_or_default();
-        out.point(Layer::new(Role::Aux, &ends).named("順を忘れた exp∫A の着く所"));
+    // 交換するときは、動いた道すじの下に重なる（凡例の行の数を変えないように、いつも描く）
+    let plain: Vec<Vec<P3>> = sums.iter().map(|s| apply(n, &exponential(n, s), start).iter().map(|v| spot(v)).collect()).collect();
+    for j in 0..count {
+        let path: Vec<P3> = plain.iter().map(|w| w[j]).collect();
+        out.line(Layer::new(Role::Aux, &path).named("順を忘れた exp∫A の道すじ"));
     }
+    let ends: Vec<P3> = plain.last().cloned().unwrap_or_default();
+    out.point(Layer::new(Role::Aux, &ends).named("順を忘れた exp∫A の着く所"));
     let mut tracks = Vec::new();
     let shots: Vec<usize> = (0..=FRAMES).map(|k| k * FINE).collect();
     for j in 0..count {
@@ -193,7 +206,7 @@ fn picture(out: &mut Scene, n: usize, times: &[f64], y: &[Vec<C>], sums: &[Vec<C
         out.arrows.push(Arrow { role: Role::Faint, tone: 0, from: [0.0; 3], to: *p, tag: String::new() });
     }
     for (j, p) in ways.last().into_iter().flatten().enumerate() {
-        out.arrows.push(Arrow { role: Role::Result, tone: j as u8, from: [0.0; 3], to: *p, tag: String::new() });
+        out.arrows.push(Arrow { role: Role::Main, tone: j as u8, from: [0.0; 3], to: *p, tag: String::new() });
     }
     let arrows = |k: usize| -> Vec<f64> { ways[0].iter().chain(&ways[k]).flat_map(|p| [0.0, 0.0, 0.0, p[0], p[1], p[2]]).collect() };
     tracks.push(Track { target: Target::Arrows, part: Part::All, data: shots.iter().flat_map(|k| arrows(*k)).collect() });

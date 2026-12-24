@@ -32,7 +32,7 @@ export const SAMPLES: ViewSamples = {
       play: 'k',
       view: { dims: 3, half: 3, xy: [-2.2, 3.4, -1.6, 2.6] },
       items: [
-        { latex: 'k=2', param: 'k', options: slider(0, 4) },
+        { latex: 'k=2', param: 'k', options: slider(0.3, 4) },
         { latex: R`J=\begin{pmatrix}0&-1\\1&0\end{pmatrix}`, options: { visible: false } },
         { latex: R`S=\begin{pmatrix}1&0\\0&-1\end{pmatrix}`, options: { visible: false } },
         { latex: R`A\left(s\right)=k\left(1-s\right)J+2sS`, options: { visible: false } },

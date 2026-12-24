@@ -61,8 +61,5 @@ if (names !== ' P m B  ') {
   console.log(`NG  隠した行の定義の名前: 「${names}」`)
 }
 
-if (failures > 0) {
-  console.error(`${failures} 個の失敗`)
-  process.exit(1)
-}
+if (failures > 0) throw new Error(`${failures} 個の失敗`)
 console.log('productIntegral: OK')

@@ -165,7 +165,7 @@ fn value(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Val, String> {
         crate::expand::mark_numeric();
         let field = Field::new(m.rows, m.items, &local, x.params)?;
         let y = field.along(&[a, b], x.params)?.pop().ok_or("内部エラー: 積の積分")?;
-        return Ok(Val::S(matrix_of(field.n, &y)));
+        return Ok(Val::S(matrix_of(field.n, &y.y)));
     }
     let m = closed::form(x, op, var, ends_written, body).map_err(|why| {
         let endless = ends_written.iter().any(|e| e.infinity_sign().is_some());

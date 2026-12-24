@@ -343,7 +343,7 @@ fn agrees(m: &EMat, r: &Read, var: &str) -> bool {
     let number = |t: &Term| ball::value(t, 64).ok().map(|b| b.to_f64());
     let made = || {
         let field = Field::new(m.rows, exprs(&r.f.a)?, var, &params).ok()?;
-        let y = field.along(&[number(a)?.0, number(b)?.0], &params).ok()?.pop()?;
+        let y = field.along(&[number(a)?.0, number(b)?.0], &params).ok()?.pop()?.y;
         let v = m.a.iter().map(number).collect::<Option<Vec<_>>>()?;
         let size = super::solve::largest(&y).max(1.0);
         Some(y.iter().zip(&v).all(|(x, z)| (x.re - z.0).hypot(x.im - z.1) <= 1e-7 * size))

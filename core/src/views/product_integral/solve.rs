@@ -8,6 +8,12 @@ use num_complex::Complex64;
 
 pub(super) type C = Complex64;
 
+/// ある時刻までの、積の積分と、成分ごとの $\int A$（どちらも行の順）
+pub(super) struct Reached {
+    pub y: Vec<C>,
+    pub sum: Vec<C>,
+}
+
 /// 1 歩の、半分ずつの 2 歩との違いの上限（1 と、その区間の行列の大きさに対して）
 const GAP: f64 = 2e-14;
 /// 特異点に寄るときの、区間を半分にする回数の上限
@@ -134,8 +140,8 @@ impl Field {
         Ok(out)
     }
 
-    /// 1 歩の行列
-    fn step(&self, r: &Rule, s: f64, h: f64) -> Result<Vec<C>, f64> {
+    /// 1 歩の行列と、その間の $\int A$（同じ 4 点の重みつきの和）
+    fn step(&self, r: &Rule, s: f64, h: f64) -> Result<Reached, f64> {
         let (n, m) = (self.n, 4 * self.n);
         let a = self.at(&r.c.map(|c| s + c * h))?;
         let mut big = vec![C::default(); m * m];
@@ -153,12 +159,14 @@ impl Field {
         }
         linear(m, &mut big, n, &mut right).ok_or(s)?;
         let mut out = identity(n);
+        let mut sum = vec![C::default(); n * n];
         for i in 0..4 {
             for k in 0..n * n {
                 out[k] += right[i * n * n + k] * (h * r.b[i]);
+                sum[k] += a[i][k] * (h * r.b[i]);
             }
         }
-        Ok(out)
+        Ok(Reached { y: out, sum })
     }
 
     /// 区間を分ける点（跳び・折れ・特異点）
@@ -176,7 +184,7 @@ impl Field {
     }
 
     /// 時刻の並び `times`（同じ向き）の、初めの時刻からの積の積分。初めは単位行列
-    pub fn along(&self, times_at: &[f64], params: &Params) -> Result<Vec<Vec<C>>, String> {
+    pub fn along(&self, times_at: &[f64], params: &Params) -> Result<Vec<Reached>, String> {
         let r = rule();
         let n = self.n;
         let (Some(&a), Some(&b)) = (times_at.first(), times_at.last()) else { return Ok(Vec::new()) };
@@ -184,7 +192,8 @@ impl Field {
         let whole = (b - a).abs();
         let mut left = STEPS;
         let mut now = identity(n);
-        let mut out = vec![now.clone()];
+        let mut total = vec![C::default(); n * n];
+        let mut out = vec![Reached { y: now.clone(), sum: total.clone() }];
         for w in times_at.windows(2) {
             let (from, to) = (w[0], w[1]);
             let mut nodes = vec![from];
@@ -197,8 +206,10 @@ impl Field {
             nodes.extend(inside);
             nodes.push(to);
             for v in nodes.windows(2) {
-                // 初めは 8 等分（粗い点だけを見て、動く A(s) を定数と取り違えないように）
-                let mut wait: Vec<(f64, f64, usize)> = (0..8).rev().map(|k| (v[0] + (v[1] - v[0]) * k as f64 / 8.0, v[0] + (v[1] - v[0]) * (k + 1) as f64 / 8.0, 0)).collect();
+                // 初めは、全体を 8 つより多く分ける（粗い点だけを見て、動く A(s) を定数と取り違えないように）
+                let first = if times_at.len() > 8 { 1 } else { 8 };
+                let node = |k: usize| if k == first { v[1] } else { v[0] + (v[1] - v[0]) * k as f64 / first as f64 };
+                let mut wait: Vec<(f64, f64, usize)> = (0..first).rev().map(|k| (node(k), node(k + 1), 0)).collect();
                 while let Some((s, t, depth)) = wait.pop() {
                     if left == 0 {
                         return Err("積の積分の計算が大きすぎます（範囲を短くするか、A(s) の動きをゆるやかにしてください）".into());
@@ -208,25 +219,24 @@ impl Field {
                     let mid = s + 0.5 * h;
                     let made = (|| {
                         let one = self.step(&r, s, h)?;
-                        let two = times(n, &self.step(&r, mid, t - mid)?, &self.step(&r, s, mid - s)?);
-                        Ok::<_, f64>((one, two))
+                        let (late, early) = (self.step(&r, mid, t - mid)?, self.step(&r, s, mid - s)?);
+                        let sum: Vec<C> = late.sum.iter().zip(&early.sum).map(|(p, q)| p + q).collect();
+                        Ok::<_, f64>((one.y, times(n, &late.y, &early.y), sum))
                     })();
                     let ended = depth >= DEEPEST || mid == s || mid == t;
                     match made {
-                        Ok((one, two)) => {
+                        Ok((one, two, sum)) => {
                             let gap = one.iter().zip(&two).fold(0.0f64, |m, (x, y)| m.max((x - y).norm()));
                             let size = largest(&two).max(1.0);
                             let moved = two.iter().zip(&identity(n)).fold(0.0f64, |m, (x, y)| m.max((x - y).norm()));
-                            if gap <= GAP * size || ended && moved < 1e-9 {
+                            // 終わりは、丸めの誤差より細かくはできない所まで
+                            let fine = h.abs() < 1e-3 * whole && gap <= 50.0 * GAP * size && moved < 0.1;
+                            if gap <= GAP * size || ended && moved < 1e-9 || fine {
                                 now = times(n, &two, &now);
+                                total.iter_mut().zip(&sum).for_each(|(p, q)| *p += q);
                                 if !largest(&now).is_finite() {
                                     return Err("積の積分の値が大きくなりすぎます".into());
                                 }
-                                continue;
-                            }
-                            // 丸めの誤差より細かくはできない
-                            if h.abs() < 1e-3 * whole && gap <= 50.0 * GAP * size && moved < 0.1 {
-                                now = times(n, &two, &now);
                                 continue;
                             }
                         }
@@ -240,7 +250,7 @@ impl Field {
                     wait.push((s, mid, depth + 1));
                 }
             }
-            out.push(now.clone());
+            out.push(Reached { y: now.clone(), sum: total.clone() });
         }
         Ok(out)
     }

@@ -179,6 +179,11 @@ fn equations_with_letters() {
     // ベクトルの等式
     yes("@int(s,0,t)((cos(s),sin(s)))=(sin(t),1-cos(t))");
     no("@int(s,0,t)((cos(s),sin(s)))=(sin(t),1+cos(t))");
+    // 文字が負の数だと違う等式を、正の数だけ見て「真」と言わない
+    yes("@int(s,1,t)((1/s,1))=(ln(t),t-1)");
+    no("@int(s,1,t)((1/s,1))=(ln(t),t+1)");
+    no("@int(s,0,t)((abs(s),1))=(t^2/2,t)");
+    no("(@prodint(s,0,t)(1+abs(s) {dstep}))=e^(t^2/2)");
     yes("@int(s,0,1)((s,s^2))=(1/2,1/3)");
     no("@int(s,0,1)((s,s^2))=(1/2,1/4)");
 }
@@ -236,7 +241,7 @@ fn exact_ordered_products() {
 
 #[test]
 fn rows_say_whether_the_order_matters() {
-    says(&format!("{AIRY}{}", prod("0", "1", "I+A(s) {dstep}")), &["2×2", "1.1723", "交換しない", "exp∫A", "1.26059", "違う値", "後の時刻を左"]);
+    says(&format!("{AIRY}{}", prod("0", "1", "I+A(s) {dstep}")), &["2×2", "1.1723", "交換しない", "exp∫A", "1.2606", "違う値", "後の時刻を左"]);
     says(&format!("R(s)=⟦0,-s;s,0⟧;;{}", prod("0", "1", "I+R(s) {dstep}")), &["交換する", "同じ値"]);
     // 交換しなくても、A(s) が 1 つの行列の倍なら交換する
     says(&format!("R(s)=⟦s,2s;3s,4s⟧;;{}", prod("0", "1", "I+R(s) {dstep}")), &["交換する", "同じ値"]);
@@ -248,6 +253,11 @@ fn claims_about_ordered_products() {
     yes(&format!("{AIRY}{u}={v} {w}"));
     no(&format!("{AIRY}{u}={w} {v}"));
     let t = prod("0", "t", "I+A(s) {dstep}");
+    // 途中の時刻が文字でも。逆行列は、端を逆にしたもの（符号を逆にしたものではない）
+    yes(&format!("{AIRY}{t}={} {}", prod("b", "t", "I+A(s) {dstep}"), prod("0", "b", "I+A(s) {dstep}")));
+    no(&format!("{AIRY}{t}={} {}", prod("0", "b", "I+A(s) {dstep}"), prod("b", "t", "I+A(s) {dstep}")));
+    yes(&format!("{AIRY}{w}^(-1)={}", prod("1", "0", "I+A(s) {dstep}")));
+    no(&format!("{AIRY}{w}^(-1)={}", prod("0", "1", "I-A(s) {dstep}")));
     yes(&format!("{AIRY}@diff(t) {t}=A(t) {t}"));
     no(&format!("{AIRY}@diff(t) {t}={t} A(t)"));
     yes(&format!("R(s)=⟦0,-s;s,0⟧;;{}=e^(@int(s,0,1)(R(s)))", prod("0", "1", "I+R(s) {dstep}")));

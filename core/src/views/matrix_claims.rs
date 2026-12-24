@@ -94,12 +94,11 @@ fn differentiated(e: &Expr, params: &Params) -> Expr {
     })
 }
 
-/// 1 つの辺の、式の値
-fn side(e: &Expr, letters: &[String], params: &Params) -> Result<Term, Stop> {
+/// 1 つの辺の、式の値。端が文字の積分の答えは、文字に `at`/10 のそばの数を入れて確かめる
+fn side(e: &Expr, letters: &[String], params: &Params, at: i64) -> Result<Term, Stop> {
     let defs = crate::expand::current_defs();
     let mut c = Converter::new(&defs, params);
-    // 端が文字の積分の答えは、文字に数を入れて確かめる
-    let near: Vec<multiple::Step> = letters.iter().enumerate().flat_map(|(k, n)| multiple::near(n, &Point::Finite(Term::rat(7 + 4 * k as i64, 10)), 0)).collect();
+    let near: Vec<multiple::Step> = letters.iter().enumerate().flat_map(|(k, n)| multiple::near(n, &Point::Finite(Term::rat(at + 4 * k as i64, 10)), 0)).collect();
     let t = multiple::with_outer(&near, || c.with_letters(letters, &[], e))?;
     if t.has_division_by_zero() { Err(Stop::NotFound("0 で割っています".into())) } else { Ok(t) }
 }
@@ -138,15 +137,29 @@ fn compare(l: &Term, r: &Term, letters: &[String]) -> Known {
     if open { Known::Unknown } else { Known::Same }
 }
 
-fn by_form(l: &Expr, r: &Expr, letters: &[String], params: &Params) -> (Known, bool) {
-    let run = |l: &Expr, r: &Expr| {
+/// どこまで分かったか
+#[derive(PartialEq)]
+enum How {
+    /// 両辺の式の値から
+    Plain,
+    /// 文字が正の数のときだけ確かめた積分の答えから（$\int_1^t\frac{ds}s=\ln t$）。負の数でも、数を入れて見る
+    Positive,
+    /// 積の積分の規則から
+    Rule,
+}
+
+fn by_form(l: &Expr, r: &Expr, letters: &[String], params: &Params) -> (Known, How) {
+    let run = |l: &Expr, r: &Expr, at: i64| {
         crate::exact::with_work_limit(WORK, || {
-            let (Ok(p), Ok(q)) = (side(l, letters, params), side(r, letters, params)) else { return Known::Unknown };
+            let (Ok(p), Ok(q)) = (side(l, letters, params, at), side(r, letters, params, at)) else { return Known::Unknown };
             if crate::exact::exhausted() { Known::Unknown } else { compare(&p, &q, letters) }
         })
         .0
     };
-    let plain = run(l, r);
+    let plain = run(l, r, 7);
+    if plain == Known::Unknown && !letters.is_empty() && run(l, r, 17) == Known::Same {
+        return (Known::Same, How::Positive);
+    }
     let holds = |e: &Expr| {
         let found = std::cell::Cell::new(false);
         e.rewrite(&|x| {
@@ -156,11 +169,11 @@ fn by_form(l: &Expr, r: &Expr, letters: &[String], params: &Params) -> (Known, b
         found.get()
     };
     if plain != Known::Unknown || !(holds(l) || holds(r)) {
-        return (plain, false);
+        return (plain, How::Plain);
     }
     // 決まっていない行列で同じと言えるときだけ使う（違うとは言えない）
     let (l, r) = (differentiated(l, params), differentiated(r, params));
-    if closed::unknown(|| run(&l, &r) == Known::Same) { (Known::Same, true) } else { (Known::Unknown, false) }
+    if closed::unknown(|| run(&l, &r, 7) == Known::Same) { (Known::Same, How::Rule) } else { (Known::Unknown, How::Plain) }
 }
 
 /// 数を入れた値（成分）と、列の数。数値の手続きを通ったか
@@ -248,12 +261,15 @@ pub(crate) fn decide(chain: &Chain, differ: bool, params: &Params) -> Option<Str
     let mut open: Option<(usize, f64)> = None;
     for pair in chain.exprs.windows(2) {
         let (l, r) = opened(&pair[0], &pair[1], params);
-        let (known, rule) = by_form(&l, &r, &letters, params);
-        by_rule |= rule;
-        if known == Known::Same {
+        let (known, how) = by_form(&l, &r, &letters, params);
+        by_rule |= how == How::Rule;
+        if known == Known::Same && how != How::Positive {
             continue;
         }
         let tried = by_number(&l, &r, &letters, params);
+        if known == Known::Same && matches!(tried, Tried::Close(n, _) if n > 0) {
+            continue;
+        }
         let why = match (tried, known) {
             (Tried::Counter(why), _) => why,
             (_, Known::Differs(k, cols)) => format!("{}が違います", place(k, cols)),
