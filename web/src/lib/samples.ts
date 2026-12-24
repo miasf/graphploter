@@ -4889,7 +4889,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         flat: true,
         view: { dims: 3, half: 2, xy: [-2.6, 1.8, -1.6, 1.6] },
         items: [
-          { latex: 'b=0.4', param: 'b', options: { slider: { min: -1, max: 1, complex: false, stack: false } } },
+          { latex: 'b=0', param: 'b', options: { slider: { min: -1, max: 1, complex: false, stack: false } } },
           { latex: 'z_0=0', param: 'z0' },
           { latex: String.raw`z_{n+1}=z_n^2+b\overline{z_n}+c`, options: { color: '#888888' } },
           { latex: String.raw`\left\{c\in\mathbb{C}\mid\forall n\in\mathbb{N},\ \left|z_n\right|\le2\right\}`, options: { color: '#2d70b3' } },
