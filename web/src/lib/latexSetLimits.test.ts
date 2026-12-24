@@ -4,6 +4,7 @@ import { CALC_PAGES } from './calcKeys.ts'
 import { latexToSetText, latexToText } from './latex.ts'
 import { definitionKey, sequenceDefinitionName } from './params.ts'
 import { SAMPLES } from './samples/views/setLimits.ts'
+import { isSingleSet } from './views/lineMark.ts'
 import { viewDefinitionName } from './views/viewNames.ts'
 
 const raw = String.raw
@@ -43,6 +44,17 @@ for (const [latex, text] of [
   [raw`\bigcup_{h>0}\bigcap_{\left|s-2\right|<h}A_s`, '@bigcup(h;h>0)@bigcap(s;abs(s-2)<h)A_(s)'],
 ] as const)
   both(latex, text)
+// 極限だけの行は、数直線の集合の行の印が付く（端の開閉と長さを、近似でなく言う）。数の列・等しいかの文には付かない
+for (const [latex, marked] of [
+  [raw`\lim_{t\to0+}A_t`, true],
+  [raw`\limsup_{t\to\frac{1}{2}}A\left(t\right)`, true],
+  [raw`S=\liminf_{n\to\infty}A_n`, true],
+  [raw`\bigcap_{r>0}\bigcup_{0<\left|t\right|<r}A_t`, true],
+  [raw`\lim_{n\to\infty}a_n`, false],
+  [raw`\lim_{x\to0}\frac{\sin x}{x}`, false],
+  [raw`\lim_{t\to0+}A_t=\left[0,1\right]`, false],
+] as const)
+  same(`${latex} の印`, isSingleSet(latex), marked)
 // 閉包・共役の横線は、そのまま
 both(raw`\overline{A}`, 'conj(A)')
 

@@ -15,6 +15,10 @@ const NUMBERS = /^(?:[^=∈∣⦃]+=)?[^=∈∣⦃]*[ℝℂℤℕℚ∞][^=∈�
 
 /** 条件で書いた数直線の集合 {x ∣ …} と、番号で並べた和 ⋃_k {…}・⋃_k [k, k+1)（文書 26 の SN22・SN15。開閉・長さの説明と、数直線の図） */
 const BUILT = /^(?:[^=∈∣⦃]+=)?(?:⦃(?![xyzw]=)[^,∣()]+∣|@big(?:cup|cap)\(.*\)\(*[⦃[(])/s
+/** 括弧 1 組（中の入れ子は 2 段まで） */
+const GROUP = String.raw`\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)`
+/** 番号・文字ごとの集合の極限 lim A_t・limsup {x ∣ …} と、定義どおりの ⋂⋃A_k・⋃⋂A_t（文書 34） */
+const LIMIT = new RegExp(String.raw`^(?:[^=∈∣⦃]+=)?(?:@lim(?:sup|inf)?${GROUP}|@big(?:cup|cap)${GROUP}@big(?:cup|cap)${GROUP})\(*(?:(?:[A-Z]|\{cal_[A-Z]\})_?\(|⦃)[^=]*$`)
 /** 集合の集合の行かもしれない文（包含の図の札が重なるかを決める。文書 26 の SN21）。名前だけの行は NUMBERS に当たる */
 const FAMILY = /_P\}|\{wp\}|∅|⊆|⦃[^∣⦄]*⦃/
 
@@ -36,7 +40,7 @@ export function isSingleSet(latex: string): boolean {
   const set = attempt(() => latexToSetText(latex))
   if (text === null || set === null) return false
   const bare = text.replace(/\s+/g, '')
-  return SINGLE.test(bare) || isSetRowText(text) || BUILT.test(bare) || POWER.test(set) || set.replace(/\s+/g, '') !== bare
+  return SINGLE.test(bare) || isSetRowText(text) || BUILT.test(bare) || LIMIT.test(bare) || POWER.test(set) || set.replace(/\s+/g, '') !== bare
 }
 
 /** 計算エンジンに送る行の文: 新しい行・「区間」を選んだ行は集合の読み、保存した行は今までの読み（変換できなければ例外） */
