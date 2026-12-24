@@ -64,6 +64,15 @@ fn span_text(s: &Space) -> Option<String> {
     Some(format!("@span({})", v.join(",")))
 }
 
+/// `cs[from..to]` を数 `new` に替えるとき、隣とつながって別の数・別の式にならないように括弧で囲む（$2\dim U$ → `2(3)`、`23` ではない）
+fn apart(cs: &[char], from: usize, to: usize, new: String) -> String {
+    let Some(first) = new.chars().next().filter(|c| c.is_ascii_digit() || *c == '-') else { return new };
+    let before = cs[..from].iter().rev().find(|c| **c != ' ');
+    let after = cs[to.min(cs.len())..].iter().find(|c| **c != ' ');
+    let glued = before.is_some_and(|c| c.is_alphanumeric() || matches!(c, ')' | '⟧' | '.') || first == '-' && *c != '(');
+    if glued || after.is_some_and(|c| c.is_ascii_digit() || matches!(c, '^' | '.')) { format!("({new})") } else { new }
+}
+
 /// 値にする印
 const MARKS: &[&str] = &["@dim", "{repr}", "@class", "{Lambda}^", "@det", "@tr", "@rank"];
 
@@ -290,7 +299,7 @@ impl World<'_> {
                     let inner: String = cs[k + 1..end].iter().collect();
                     let o = if inner.contains([',', '∣', '=']) || !words(&inner).iter().any(|w| self.is_map(w) || self.function(w).is_some_and(|f| f.0.len() > 1)) || Reader::new(self).text(&inner, &Default::default()).is_ok_and(|v| inner.contains('(') && !matches!(v.shape, super::element::Shape::Mat(..))) { None } else { self.operator(&inner).ok().flatten() };
                     if let Some(o) = o {
-                        let new: Vec<char> = matrix_text(&o.linear.matrix).chars().collect();
+                        let new: Vec<char> = apart(&cs, k, end + 1, matrix_text(&o.linear.matrix)).chars().collect();
                         let size = new.len();
                         cs.splice(k..=end, new);
                         k += size;
@@ -344,7 +353,7 @@ impl World<'_> {
                 continue;
             };
             changed = true;
-            let new: Vec<char> = new.chars().collect();
+            let new: Vec<char> = apart(&cs, k, end, new).chars().collect();
             let size = new.len();
             cs.splice(k..end, new);
             k += size;

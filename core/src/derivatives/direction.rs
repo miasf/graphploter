@@ -83,6 +83,11 @@ fn value(f: &str, args: &[String], dirs: &[String], sheet: &Sheet) -> Result<Opt
     let shown = crate::expand::screen_name(f);
     if n == 1 {
         let [a] = args else { return Ok(None) };
+        // 行列は積の順が要るので、数の微分 f'(a)·v にしない（行列の道が先に読む。ここへ来るのは、その道が読めない形だけ）
+        let matrix = |t: &String| Scan::new(t).is_some_and(|s| s.names().iter().any(|n| super::matrix::defined(sheet, n)));
+        if matrix(a) || dirs.iter().any(matrix) {
+            return Err(format!("行列の写像 {shown} の微分は、D{shown}(X)[H] の形で、向きを 1 つ入れて書いてください"));
+        }
         let by: String = dirs.iter().map(|v| format!("*({v})")).collect();
         return Ok(Some(format!("({name}{}({a}){by})", "'".repeat(dirs.len()))));
     }

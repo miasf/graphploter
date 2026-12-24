@@ -519,19 +519,45 @@ fn found(s: &Scan, k: usize) -> Option<Found> {
     Some(Found { body: Map::Op(o.clone()), at: s.arguments(k + 2, end).join(","), along: h.clone(), from: k, to })
 }
 
-/// 名前が、数の行列と決めてあるか
-fn defined(sheet: &Sheet, n: &str) -> bool {
-    sheet.lines.iter().any(|l| {
+/// 名前が、行列と決めてあるか。書き方の文字でなく、右辺の式の形で見る（$X=E_{12}$・$X=2I_2+H$・$X=A^{-1}$ も行列、$c=\det A$ は数）
+pub(super) fn defined(sheet: &Sheet, n: &str) -> bool {
+    named(sheet, n, 0)
+}
+
+fn named(sheet: &Sheet, n: &str, depth: usize) -> bool {
+    depth < 8 && sheet.lines.iter().any(|l| {
         let Some((h, r)) = l.split_once('=') else { return false };
-        crate::views::unwritten(h.trim()) == n && (r.contains('⟦') || r.contains("^(-1)") || r.contains("^(T)") || matrix_product(sheet, r, n))
+        crate::views::unwritten(h.trim()) == n && crate::parser::parse_with(r.trim(), &names(sheet)).map_or(r.contains('⟦'), |e| shaped(sheet, &e, &[], depth + 1))
     })
 }
 
-/// 右辺が、行列の名前だけの式か（B = A²・C = AB）
-fn matrix_product(sheet: &Sheet, right: &str, own: &str) -> bool {
-    let Some(s) = Scan::new(right) else { return false };
-    let v = s.names();
-    !v.is_empty() && v.iter().all(|n| n != own && n.chars().next().is_some_and(char::is_uppercase) && defined(sheet, n))
+/// 式の値が行列か。`own` は関数の引数の文字（行列かどうか）
+fn shaped(sheet: &Sheet, e: &Expr, own: &[(String, bool)], depth: usize) -> bool {
+    let go = |e: &Expr| shaped(sheet, e, own, depth);
+    // 大きさを添字に書いた I_2・行列単位 E_12
+    let unit = |name: &str, index: &str| {
+        let digits = index.chars().all(|c| c.is_ascii_digit());
+        digits && !taken(sheet, name) && match name { "I" => true, "E" => index.len() == 2, _ => false }
+    };
+    match e {
+        Expr::Matrix { .. } => true,
+        Expr::Var(n) => match own.iter().find(|p| p.0 == *n) {
+            Some(p) => p.1,
+            None => named(sheet, n, depth) || !taken(sheet, n) && n.chars().next().is_some_and(|c| unit(&c.to_string(), &n[c.len_utf8()..])),
+        },
+        Expr::Index { name, index } => matches!(&**index, Expr::Num(k) if *k >= 1.0 && k.fract() == 0.0 && unit(name, &format!("{k}"))),
+        Expr::Neg(a) => go(a),
+        Expr::Bin(BinOp::Add | BinOp::Sub, a, b) => go(a) || go(b),
+        // 行列とベクトルの積はベクトル
+        Expr::Bin(BinOp::Mul, a, b) => (go(a) || go(b)) && ![a, b].iter().any(|e| matches!(***e, Expr::Tuple(_))),
+        Expr::Bin(BinOp::Div | BinOp::Pow, a, _) => go(a),
+        Expr::Op { op, args } if op == "adj" => args.iter().any(go),
+        Expr::Apply { name, primes: 0, args } => depth < 8 && function(sheet, name).filter(|(l, _)| l.len() == args.len()).is_some_and(|(letters, body)| {
+            let own: Vec<(String, bool)> = letters.into_iter().zip(args.iter().map(go)).collect();
+            crate::parser::parse_with(&body, &names(sheet)).is_ok_and(|b| shaped(sheet, &b, &own, depth + 1))
+        }),
+        _ => false,
+    }
 }
 
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {

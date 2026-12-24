@@ -127,6 +127,9 @@ impl Work<'_, '_> {
         let n = cut.xs.len() - 1;
         // 遠くの極限と、丸めで同じ値になる分け目の点: 取られない端を、取られる端にしない（(eᵗ − e⁻ᵗ)/(eᵗ + e⁻ᵗ) は t = 20 で 1 に丸まる）
         let mut limits: Vec<f64> = Vec::new();
+        // 導関数の符号が決まった区間の、取られない端（最初の区間の左・最後の区間の右）。そこまで折り返しが無いときだけ見る。
+        // 符号が決まるかどうかは最後の桁の丸めで変わるので、上と両方で見ないと、計算機によって答えが変わる（x/√(1 + x²) の 1）
+        let mut open: [Option<f64>; 2] = [None, None];
         for (k, &g) in cut.gaps.iter().enumerate() {
             let (a, b) = (cut.xs[k], cut.xs[k + 1]);
             let from = |s: &Self| s.side(e, &prog, a, 1.0, k > 0 || p.1);
@@ -134,7 +137,15 @@ impl Work<'_, '_> {
             match g {
                 Sign::Zero => self.point(e, 0.5 * a + 0.5 * b),
                 Sign::Neg | Sign::Pos => match (from(self), to(self)) {
-                    (Some(u), Some(v)) => self.found.push(Span::new(u.min(v), u.max(v), true, true)),
+                    (Some(u), Some(v)) => {
+                        self.found.push(Span::new(u.min(v), u.max(v), true, true));
+                        if k == 0 && (a.abs() >= FAR || !p.1) && u.is_finite() {
+                            open[0] = Some(u);
+                        }
+                        if k + 1 == n && (b.abs() >= FAR || !q.1) && v.is_finite() {
+                            open[1] = Some(v);
+                        }
+                    }
                     _ => self.pending.push((a, b, e.clone())),
                 },
                 // 導関数の符号が決まらない所（遠くで 0 に近づく）: 標本が単調で、両端の値があるなら、単調とみなす
@@ -152,7 +163,10 @@ impl Work<'_, '_> {
         for k in 1..n {
             let (x, turn) = (cut.xs[k], matches!((cut.gaps[k - 1], cut.gaps[k]), (Sign::Neg, Sign::Pos) | (Sign::Pos, Sign::Neg)));
             let v = self.s.value(f, x).v;
-            if inside(x) && (turn || !limits.iter().any(|l| (l - v).abs() <= 1e-9 * l.abs().max(1e-3 * self.s.size))) {
+            let near = |l: &f64| (l - v).abs() <= 1e-9 * l.abs().max(1e-3 * self.s.size);
+            let straight = |g: &[Sign]| !(g.contains(&Sign::Pos) && g.contains(&Sign::Neg));
+            let rounded = open[0].is_some_and(|l| near(&l) && straight(&cut.gaps[..=k])) || open[1].is_some_and(|l| near(&l) && straight(&cut.gaps[k - 1..]));
+            if inside(x) && (turn || !rounded && !limits.iter().any(near)) {
                 self.point(f, x);
             }
         }

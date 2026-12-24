@@ -275,3 +275,25 @@ fn image_and_kernel_of_other_things_are_left_alone() {
         assert!(t.contains(want) && !t.contains("誤り"), "{rows:?}: {t}");
     }
 }
+
+/// 次元・小行列式を数に替えるとき、前の係数の数字とつながらない（$2\dim U$ が 23、$4\Lambda^2I_2$ が 41 になっていた）
+#[test]
+fn coefficients_do_not_join_the_value() {
+    for (rows, truth) in [
+        (&["{Lambda} ^(2)(2I_2)=4 {Lambda} ^(2)I_2"][..], true),
+        (&["{Lambda} ^(2)(2I_2)=2 {Lambda} ^(2)I_2"], false),
+        (&["2 {Lambda} ^(2)(2I_2)=8"], true),
+        (&["2 {Lambda} ^(2)(2I_2)=24"], false),
+        (&["A=⟦0,1;1,0⟧", "3 {Lambda} ^(2)A=-3"], true),
+        (&["A=⟦0,1;1,0⟧", "( {Lambda} ^(2)A)^(2)=1"], true),
+        (&["A=⟦0,1;1,0⟧", "3- {Lambda} ^(2)A=4"], true),
+        (&["U=@span((1,0,0),(0,1,0))", "2 @dim U=4"], true),
+        (&["U=@span((1,0,0),(0,1,0))", "2 @dim U=22"], false),
+        (&["U=@span((1,0,0),(0,1,0))", "3 @dim U+1=7"], true),
+        (&["U=@span((1,0,0),(0,1,0))", "2 @dim U+3 @dim U=10"], true),
+    ] {
+        let says = read(rows);
+        let want = if truth { "成り立つ（真）" } else { "成り立たない（偽）" };
+        assert!(says.contains(want), "{rows:?}: {says}");
+    }
+}

@@ -527,3 +527,17 @@ fn a_function_named_d_is_not_a_derivative() {
         assert!(!got.contains("超関数") && !got.contains("微分係数"), "{defs} ; {row}: {got}");
     }
 }
+
+/// 行列を ⟦ ⟧ で書かずに決めても（行列単位・単位行列・和）、積の順を保つ（$X=E_{12}$ のとき $Df(X)[H]=XH+HX$ が偽と出ていた）
+#[test]
+fn matrices_named_by_units_keep_the_order() {
+    let f = "f(X)=X^( 2)";
+    for defs in ["X=E_12 ; H=E_21", "A=⟦0,1;0,0⟧ ; X=A ; H=E_21", "X=I_2+E_12-I_2 ; H=E_21"] {
+        truths(&format!("{defs} ; {f}"), &["Df(X) @gauss(H) =I_2", "Df(X) @gauss(H) =XH+HX"], &["Df(X) @gauss(H) =2XH", "Df(X) @gauss(H) =2E_11", "Df(X) @gauss(H) =2HX"]);
+    }
+    truths("X=2I_2 ; H=E_21 ; f(X)=X^( 3)", &["Df(X) @gauss(H) =12H"], &["Df(X) @gauss(H) =6H"]);
+    // 数で決めた文字（行列の行列式も）は、数のまま
+    truths("A=⟦2,0;0,3⟧ ; c=@det(A) ; v=2^(-1) ; f(x)=x^(2)", &["Df(c) @gauss(v) =6"], &["Df(c) @gauss(v) =12"]);
+    // 数の関数は、今までどおり
+    truths("f(x)=x^(2)", &["Df(3) @gauss(2) =12"], &["Df(3) @gauss(2) =6"]);
+}
