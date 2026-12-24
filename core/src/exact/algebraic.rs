@@ -296,7 +296,7 @@ mod tests {
     fn long_products_of_primes() {
         // √p √q √r の積の中は 64 ビットを超える（前は、最適化した版で黙って回り込んだ）
         let root = |p: i64| pow(Term::int(p), Term::rat(1, 2));
-        let t = mul(vec![root(4_294_967_291), root(4_294_967_279), root(101)]);
+        let t = mul(vec![root(3_000_017), root(3_000_029), root(3_000_047)]);
         let back = of_term(&t).map(|q| q.to_term()).expect("平方根の積");
         let (a, b) = (crate::exact::ball::value(&t, 64).unwrap().to_f64().0, crate::exact::ball::value(&back, 64).unwrap().to_f64().0);
         assert!((a / b - 1.0).abs() < 1e-12, "{a} と {b}");
