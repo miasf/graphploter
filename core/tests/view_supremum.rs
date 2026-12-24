@@ -296,6 +296,7 @@ fn definition_as_a_statement() {
         let s = at(1.5, 0.25).over(1);
         let n = notes(&s);
         assert!(n.contains("要素は無い（証明できた）") && n.contains("b は上界だが、上限ではない（上限は 1）") && n.contains("0.5 より小さく"), "{text} {n}");
+        assert!(notes(&at(1.3, 0.25).over(1)).contains("ε を 0.3 より小さく"), "{text}");
         assert!(xs(&s, Role::Result).is_empty() && notes(&at(1.5, 1.0).over(1)).contains("例: s = "), "{text}");
     }
     // 番号の列でも。下限の定義も

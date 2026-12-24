@@ -158,6 +158,16 @@
 - 途中の項と極限から決めた値と、向きを分けて探した値（TI4）には、`\sup\{\dots\}` の行でも注が付く（前は式の中だけ）
 - `\sup[0,1)`・`\sup(0,1)`・`\sup\mathbb{Z}`・`\min\operatorname{ub}(S)` が読めなかった（`latex.ts` の `orderArgument`）
 
+*測った数*: テストは `core/tests/view_supremum.rs` の 17 個と `web/src/lib/supremum.test.ts`。今あるサンプルの 855 行は、変更の前後で図も種類の文も同じ（`row_digest`。揺れる 24 行は、同じ版どうしでも揺れる）。
+core の全体は 4073 個のうち 4071 個通過。落ちた 2 個（`sliced_closure_resumes`・`a_long_sum_stops_and_goes_on`）は時計で区切るテストで、単独では 3 回とも通った。画面では 1 行 5〜36 ms（クラウド）。
+スイッチの前後で、PC・幅 390 とも、スイッチと上の項目の位置は同じ。`npm run test:gpu` は流していない。
+
+*手元で見る式*（どれも ⚙「見た目」→「上限の証拠」）
+- `\sup\left\{x\in\mathbb{Q}\mid x^2<2\right\}`: 薄い線（詰まっている所）と、$\sqrt2$ の ○
+- `\inf\left\{\left(-1\right)^n\left(1-\frac{1}{n}\right)\mid n\in\mathbb{N}\right\}`: 左右が逆の絵。$\varepsilon=0.1$ で $n=11$
+- `\sup\mathbb{Z}`: 試す $b$ をつかんで動かす
+- `b=0.8` のスライダーと `S=\left[0,1\right)`、`\left(\forall s\in S,\ s\le b\right)\land\left(\forall\varepsilon>0,\ \exists s\in S,\ s>b-\varepsilon\right)`
+
 *共有のファイルに足した所*: `views/mod.rs`（表の 1 行）・`lines.rs` の `on_line`・`topology.rs` の `end`・`order.rs`（上の 1 か所、注の 1 行、`dyadic` を公開）・`latex.ts`（上の 1 か所）・`calcKeys.ts`（sup のキーの長押しに、集合の上限と「上界の中の最小」）。
 
 *足りない口・残り*

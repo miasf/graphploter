@@ -325,8 +325,13 @@ fn written(v: f64) -> Expr {
 
 /// 要素の値の文: 分母の小さい分数なら分数で（0.5 のような短い小数はそのまま）
 pub(super) fn number(v: f64) -> String {
-    if format!("{}", v.abs()).len() <= 6 || (v * 1e4).fract() == 0.0 && v.abs() < 1e11 {
+    if format!("{}", v.abs()).len() <= 6 {
         return format!("{v}").replace('-', "−");
+    }
+    // 1.3 − 1 = 0.30000000000000004 のような丸めは、小数 4 桁の数に
+    let short = (v * 1e4).round() / 1e4;
+    if v.abs() < 1e11 && short != 0.0 && (short - v).abs() <= 4.0 * f64::EPSILON * (1.0 + v.abs()) {
+        return format!("{short}").replace('-', "−");
     }
     for d in 3..=1000u32 {
         let n = (v * f64::from(d)).round();
