@@ -324,6 +324,10 @@ impl<'a> Reader<'a> {
 
     /// 字句 a..b の整数の値。$\mathbb F_p$ の上でも、番号・次数は割った余りにしない
     fn whole_at(&self, t: &Scan, (a, b): (usize, usize), env: &Env, what: &str) -> Got<i64> {
+        // 添字がベクトルの D_(e_1) f は、方向微分
+        if what == "番号" && (a..b).any(|k| matches!(t.tok(k), Some(Tok::Var(n)) if unit(n).is_some())) {
+            return Err(Halt::Not);
+        }
         if self.field.p().is_none() {
             return self.whole(&self.range(t, a, b, env)?, what);
         }

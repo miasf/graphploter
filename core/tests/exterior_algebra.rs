@@ -1051,3 +1051,12 @@ fn functions_with_a_logical_and_stay() {
     has(&page("e_1∧e_2").kind("A=ℝ^(4)"), "4 次元の空間");
     page("A=ℝ^(4)").holds("(1,2,3,4)∈A");
 }
+
+/// 添字が e₁ の行は、方向微分のまま
+#[test]
+fn a_direction_as_a_subscript() {
+    let p = page("f(x,y)=x∧y");
+    let read = |p: &Page| p.try_look("D_(e_1) f").map(|l| l.kind);
+    assert!(!read(&p).is_err_and(|e| e.contains("番号")), "{:?}", read(&p));
+    assert_eq!(read(&p), read(&page("f(x,y)=x∧y;;{xi}=e_1∧e_2")));
+}
