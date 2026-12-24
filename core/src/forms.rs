@@ -3,6 +3,7 @@
 //! 係数は計算エンジンの文のまま持ち（[`Form`]）、読む・∧・外微分 d はどれも文の書き直しだけでする。値・図・真偽は、係数の式を今までの道に渡して出す:
 //!
 //! - [`algebra`]: 座標の並びと、∧・⊗・挿入・値の計算。[`read`]: 式の読み。[`operate`]: 点での値 $\omega_p(v)$・引き戻し $F^*$・$\iota_X$。
+//!   [`lie`]: リー微分と交換子。[`metric`]: 計量・星・♭・♯・余微分。
 //!   [`integral`]: 積分（範囲 × 形式か密度）。[`index`]: 上の添字と ⋯。[`unknown`]: 決めていない係数の関数
 //! - 積分 $\int_D d\omega$・$\oint_{\partial D}\omega$（`latex.ts` の印 `{form}` か、d の文字が形式の名前 `{d_omega}`）と、ベクトルを入れた値は、
 //!   [`rewrite`] が今までの式に書き直す
@@ -15,6 +16,8 @@
 mod algebra;
 mod index;
 mod integral;
+mod lie;
+mod metric;
 mod operate;
 mod read;
 mod unknown;
@@ -23,6 +26,8 @@ use crate::eval::Params;
 use crate::parser::Tok;
 
 pub(crate) use algebra::{Coord, Form};
+pub(crate) use lie::Field;
+pub(crate) use metric::{interval, LINE};
 pub(crate) use operate::engine_text;
 pub(crate) use read::{definition, owns, Book};
 use read::{step, Text, DEEP};
@@ -38,6 +43,43 @@ fn marked(text: &str) -> bool {
 
 /// 定義の行の、形式の積分・ベクトルの ∧ を書き直す（どれも変わらなければ None）
 pub(crate) fn definitions(lines: &[&str], params: &Params) -> Option<Vec<String>> {
+    // 関数・ベクトル場を式で決める行 h=⋆d⋆X^(♭)・Z=[X,Y] は、先に、係数を書いた行に
+    let made = plain_definitions(lines, params);
+    let given: Vec<&str> = made.as_ref().map_or(lines.to_vec(), |v| v.iter().map(String::as_str).collect());
+    rewritten(&given, params).or(made)
+}
+
+/// 係数の計算には、ほかの行の関数の値が要るので、まだ書き直していない行を除いた定義の表を入れて、上の行から 1 つずつ
+fn plain_definitions(lines: &[&str], params: &Params) -> Option<Vec<String>> {
+    let wanted = |l: &str, all: &[&str]| l.contains('=') && Book::new(all.to_vec(), params).makes(l);
+    let todo: Vec<usize> = (0..lines.len()).filter(|k| operate::hinted(lines[*k]) && wanted(lines[*k], lines)).collect();
+    if todo.is_empty() {
+        return None;
+    }
+    let mut out: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
+    let mut left = todo.clone();
+    let mut changed = false;
+    // 後ろの行の名前を使う行のために、変わらなくなるまで
+    for _ in 0..todo.len() {
+        let before = left.len();
+        for k in left.clone() {
+            let rest: Vec<&str> = out.iter().enumerate().filter(|(i, _)| !left.contains(i)).map(|(_, l)| l.as_str()).collect();
+            let _defs = crate::expand::install(crate::expand::Defs::parse(&rest.join("\n"), params));
+            let all: Vec<&str> = out.iter().map(String::as_str).collect();
+            if let Ok(Some(new)) = Book::new(all, params).plainly(lines[k]) {
+                out[k] = new;
+                left.retain(|i| *i != k);
+                changed = true;
+            }
+        }
+        if left.is_empty() || left.len() == before {
+            break;
+        }
+    }
+    changed.then_some(out)
+}
+
+fn rewritten(lines: &[&str], params: &Params) -> Option<Vec<String>> {
     let forms = lines.iter().any(|l| l.contains('d') && l.contains('='));
     let wanted = |l: &str| marked(l) || forms && l.contains(['(', '⟦']);
     if !lines.iter().any(|l| wanted(l)) {
@@ -47,7 +89,7 @@ pub(crate) fn definitions(lines: &[&str], params: &Params) -> Option<Vec<String>
     let out = lines
         .iter()
         .map(|l| match wanted(l).then(|| rewrite_with(l, lines, params)) {
-            Some(Ok(Some(t))) => {
+            Some(Ok((Some(t), _))) => {
                 changed = true;
                 t
             }
@@ -59,12 +101,13 @@ pub(crate) fn definitions(lines: &[&str], params: &Params) -> Option<Vec<String>
 
 /// これから読む行の、形式の積分・ベクトルの ∧ を書き直す（変わらなければ None）
 pub(crate) fn rewrite(source: &str, params: &Params) -> Result<Option<String>, String> {
-    if !marked(source) && !source.contains(['(', '⟦']) {
+    if !marked(source) && !source.contains(['(', '⟦']) && !operate::hinted(source) {
         return Ok(None);
     }
     let defs = crate::expand::current_defs();
-    let out = rewrite_with(source, &defs.views.lines(), params)?;
+    let (out, said) = rewrite_with(source, &defs.views.lines(), params)?;
     if out.is_some() {
+        said.iter().for_each(|s| crate::expand::add_note(s));
         // 使った形式・集合・ベクトルの行が変われば、計算し直す
         note_names(source, &defs.views.lines(), params);
     }
@@ -98,8 +141,23 @@ pub(crate) fn note_names(text: &str, lines: &[&str], params: &Params) {
     }
 }
 
-fn rewrite_with(source: &str, lines: &[&str], params: &Params) -> Result<Option<String>, String> {
+/// 書き直した文と、行の下に書く約束（計量・向き・符号）
+fn rewrite_with(source: &str, lines: &[&str], params: &Params) -> Result<(Option<String>, Vec<String>), String> {
     let book = Book::new(lines.to_vec(), params);
+    if operate::hinted(source) || source.contains("@lap") || source.contains('=') && lines.iter().any(|l| operate::hinted(l)) {
+        // 関数・ベクトル場を決める行は、係数を書いた行に。ほかの行は、形式の行の道が読む
+        if let Some(text) = book.plainly(source)? {
+            return Ok((Some(text), book.said()));
+        }
+        if book.settled_row(source) {
+            return Ok((None, Vec::new()));
+        }
+        // ベクトルの式を計算できなかった理由
+        if let Some(e) = book.fault().filter(|_| source.contains('♯') || book.bracketed(source, 0)) {
+            return Err(e);
+        }
+    }
+    book.gather(source);
     let mut text: Option<String> = integral::exterior_dimension(source).or(book.indexed(source)?);
     fn now<'t>(t: &'t Option<String>, source: &'t str) -> &'t str {
         t.as_deref().unwrap_or(source)
@@ -110,7 +168,12 @@ fn rewrite_with(source: &str, lines: &[&str], params: &Params) -> Result<Option<
     }
     text = book.applied(now(&text, source))?.or(text);
     text = book.integrals(now(&text, source))?.or(text);
-    Ok(book.vectors(now(&text, source)).or(text))
+    Ok((book.vectors(now(&text, source)).or(text), book.said()))
+}
+
+/// 決めた演算の無い ⋆ のうち、微分形式の星か（代数の道が、積に書き直さないように）
+pub(crate) fn hodge(line: &str, lines: &[&str], params: &Params) -> bool {
+    line.contains('⋆') && Book::new(lines.to_vec(), params).has_star(line)
 }
 
 /// 番号の書き方（上の添字・⋯）だけをそろえた行（変わらなければ None）

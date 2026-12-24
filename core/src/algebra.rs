@@ -726,11 +726,18 @@ pub(crate) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Result
     let world = world();
     let star = !world.stars.contains_key(&'⋆');
     // 定義の無い ⋆ は積。G ⊨ の中では、G の演算（読み手が見分ける）
-    let plain = |l: &str| if star && l.contains('⋆') && !l.contains(['⊨', '⊭']) { l.replace('⋆', "*") } else { l.to_string() };
+    // 微分形式の星 ⋆α（文書 39 の WF4）は、そのまま残す
+    let all: Vec<&str> = src.lines().collect();
+    let hodge = |l: &str| star && crate::forms::hodge(l, &all, params);
+    let plain = |l: &str| if star && l.contains('⋆') && !l.contains(['⊨', '⊭']) && !hodge(l) { l.replace('⋆', "*") } else { l.to_string() };
     let mut out = Vec::new();
     let mut touched: Vec<(String, Vec<String>)> = Vec::new();
     let mut inner: Vec<String> = Vec::new();
     for l in src.lines() {
+        if hodge(l) {
+            out.push(l.to_string());
+            continue;
+        }
         let l = plain(l);
         let new = Reader::new(&l, &world).and_then(|r| {
             let a = r.whole().ok()?;
@@ -773,7 +780,7 @@ pub(crate) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Result
     let mut own: Vec<String> = Vec::new();
     let mut trials: Vec<(usize, String, Asked)> = Vec::new();
     for (at, r) in rows.iter_mut().enumerate() {
-        if r.starts_with(ROW) {
+        if r.starts_with(ROW) || hodge(r) {
             continue;
         }
         *r = plain(r);

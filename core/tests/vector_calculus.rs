@@ -405,11 +405,10 @@ fn a_defined_function_keeps_its_prime() {
 fn operators_not_made_yet_are_refused_not_skipped() {
     // 読み飛ばして「偽」と言い切っていた（文書 39）
     for rows in [
-        &["⋆dx=dy"][..],
-        &["A=y dx", "⋆A=y dy"],
-        &["A=y dx", "{delta}A=y"],
         // 写像・ベクトル場が決まっていない
-        &["F^(∗)(x dy)=3t^(3) dt"],
+        &["F^(∗)(x dy)=3t^(3) dt"][..],
+        &["{cal_L}_(X)(x dy)=dx"],
+        &["X⌟(dx∧dy)=dx"],
         &["{iota}_(X)(dx∧dy)=dx"],
     ] {
         if let Ok(l) = Sheet::new(rows).read(rows.len() - 1) {

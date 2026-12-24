@@ -5318,7 +5318,7 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
 
 #### ベクトル解析の行（微分形式・未定乗数・偏微分の文）
 
-文書 36 の RG2・文書 39。サンプルは「積分定理」の終わりの 4 つと「関数や集合を渡す定義」の終わりの 1 つ（微分形式。`samples/views/forms.ts`）、「連立方程式・不等式」「偏微分方程式の解」「常微分方程式」の終わりの 1 つずつ
+文書 36 の RG2・文書 39。サンプルは「積分定理」の終わりの 7 つと「関数や集合を渡す定義」の終わりの 1 つ（微分形式。`samples/views/forms.ts`）、「連立方程式・不等式」「偏微分方程式の解」「常微分方程式」の終わりの 1 つずつ
 （`web/src/lib/samples/views/vectorCalculus.ts`）。キーは「∑∫∈」のタブの $\int dx+dy$・$\partial/\partial x$・$d^2/dx^2$ と、「行列」のタブの $a\times b$・$\nabla f$ の長押し。
 
 - **積分の範囲に等式・不等式をじかに**: $\oint_{x^2+y^2=1}-y\,dx+x\,dy$・$\iint_{x^2+y^2+z^2=1}z^2\,dS$・$\int_{y=x^2,\,0\le x\le1}x\,ds$。
@@ -5335,7 +5335,18 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
   - **決めていない係数**: $\omega=P(x,y)\,dx+Q(x,y)\,dy$ の $P,Q$ を決めなくても、$d\omega=(Q_x-P_y)\,dx\wedge dy$ を記号のまま確かめる。外れる式には「一般には成り立たない」と、反例の関数を出す
   - **$\otimes$ と、次数の混じった形式**: $dx\otimes dx\ne0$、$dx\wedge dy=dx\otimes dy-dy\otimes dx$。$1+dx+dy\wedge dz$ は次数ごとに見せ、$1+dx=0$ は偽。$\dim\bigwedge^k\mathbb R^n=\binom nk$（双対も）
   - **引き戻し** $F^*\alpha$（`F^*`・`F^{\ast}`・`F^{\star}`）: $F$ は何変数・何成分でもよく、$(G\circ F)^*\alpha$ も。係数の座標に $F$ の成分を同時に入れ、$dx_i$ を $dF_i$ に替える。$F$ が行列なら、今までどおり随伴
-  - **挿入** $\iota_X\alpha$（$X$ はベクトル場の行。先頭の場所に入れる）。星 $\star$・余微分 $\delta$ はまだ断る
+    0 次の関数なら $F^*f=f\circ F$
+  - **挿入** $\iota_X\alpha$・$i_X\alpha$・$X\lrcorner\alpha$（$X$ はベクトル場の行か、数のベクトル。先頭の場所に入れる）
+  - **リー微分**（`core/src/forms/lie.rs`）: $\mathcal L_X\alpha=d(\iota_X\alpha)+\iota_X(d\alpha)$・$\mathcal L_Xf$・$\mathcal L_XY=[X,Y]$。決めていない関数のまま、$\mathcal L_X(\alpha\wedge\beta)$ の積の規則・$\mathcal L_Xd=d\mathcal L_X$ が真になる。
+    $dx\otimes dx$ で書いた計量にも使える（$\mathcal L_Xg=0$ なら、流れが長さを変えない）。$[X,Y]$ は、両方がベクトル場のときだけ交換子（数の $[a,b]$ は区間・点の並びのまま）。$\mathcal L\{f\}$ はラプラス変換のまま
+  - **計量**（`core/src/forms/metric.rs`）: $g=dr\otimes dr+r^2\,d\theta\otimes d\theta$・$g=dx^2+2b\,dx\,dy+dy^2$・行列の $g$（座標を並べるなら $g(r,\theta)=\dots$）・$ds^2=-dt^2+dx^2+dy^2+dz^2$ の行。名前を添えれば $\star_h$・$\mathrm{vol}_h$ で行 $h$ を使う。
+    行が無ければ標準の計量で、極座標 $(r,\theta)$・円柱座標 $(r,\theta,z)$・球座標 $(r,\theta,\varphi)$（$\theta$ は z 軸からの角）は座標の文字から決まる。文字が $x$ だけのように次元が決まらない・退化した・対称でない計量は、理由を言って断る。
+    使った計量・向き（座標の順。$t$ は先頭）・正とした式（$r>0$ など）は、使ったときだけ行の下に書く
+  - **星と内積**: $\star\alpha$・$*\alpha$（$\alpha\wedge\star\beta=\langle\alpha,\beta\rangle\,\mathrm{vol}$）、$\langle\alpha,\beta\rangle$・$\lVert\alpha\rVert$・$\mathrm{vol}$、添字を下げ上げする $X^\flat$・$\alpha^\sharp$。右だけが形式なら $x\star dy$ も星。$2*dx$ は積、両側が数なら $\star$ は積か決めた演算
+  - **余微分とラプラス**: $\delta=(-1)^{n(k+1)+1}\star d\star$・$\Delta_H=d\delta+\delta d$（関数では $-\nabla^2$）。右に形式があるときだけ（$\delta(x)$ はディラック、$\delta_{ij}$ はクロネッカーのまま）。
+    $\nabla f=(df)^\sharp$・$\operatorname{rot}X=(\star dX^\flat)^\sharp$・$\operatorname{div}X=\star d\star X^\flat$・極座標の $\Delta f=\frac1r\partial_r(r\,\partial_rf)+\frac1{r^2}\partial_\theta^2f$ が確かめられる。$\nabla$・$\operatorname{rot}$・$\operatorname{div}$ は $x,y,z$ の演算なので、ほかの座標では断る
+  - **マクスウェルの方程式**: $F$ の行と $dF=0$・$d\star F=\star J$（計量は $ds^2$ の行）。電場・磁場を決めなくても、成分で書いた式と同じかを確かめる
+  - 答えに名前を付けられる: $h=\mathcal L_Xf$ は関数、$V=(df)^\sharp$・$Z=[X,Y]$ はベクトル場、$\beta=\star\alpha$ は形式として、ほかの行・積分 $\oint_C\star X^\flat$ で使う
   - **自分で決めた演算**: 関数・ベクトル場・形式・写像を引数に取れる。$K(P,Q)(x,y)=\frac{\partial Q}{\partial x}-\frac{\partial P}{\partial y}$、$L(X,A)=d(\iota_XA)+\iota_X(dA)$、$I(\omega)=\int_C\omega$（「関数や集合を渡す定義」と同じ仕組み）
   - 等式 $d(d\omega)=0$・$\alpha\wedge\beta=-\beta\wedge\alpha$ は、係数の差が式のまま 0 になるときだけ真（割る数が 0 になる所があれば「$x^2+y^2\ne0$ の所で」）。値が 0 でない点が見つかれば偽と、その点。どちらでもなければ「決められません」。
     $2xy\,dx+x^2\,dy=0$ のような、名前も $\wedge$ も無い 1 次の式の等式は、微分方程式の書き方なので読まない
@@ -5347,7 +5358,7 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
   - 次数と範囲の次元が合わない・次数が混じる・$\otimes$ の式は、理由を言って断る（0 と答えない）
   - **体積の 3 つの書き方**: $dV$ は向きの無い体積の要素（$\int_VdV$ と $\int$ が 1 つでもよい）。$dx\,dy\,dz$ はくり返しの積分で、順を替えても同じ値。$dx\wedge dy\wedge dz$ は向きつきで、1 回入れ替えると符号が変わる。$\lvert dx\wedge dy\rvert$ は向きの無い密度
   - **$d$ の無い積分**: $\int x$・$\int_0^1x$・$\int e^{-x^2}$ は、積む文字が 1 つに決まるときだけ補い、行の下に書く（スライダー $a$ のある $\int ax$ は $x$ で）。$\int xy$ は、どの文字かを聞く。$\int_{\mathbb R}x$ は「発散（主値は 0）」。曲線の上の $\int_Cf$ は、$ds$ か $dx$ かで値が違うので補わない
-  - 正しさは `core/tests/differential_forms.rs`・`web/src/lib/latexForms.test.ts`
+  - 正しさは `core/tests/differential_forms.rs`・`core/tests/metric_forms.rs`・`web/src/lib/latexForms.test.ts`
 - **未定乗数**（`core/src/views/lagrange.rs`）: $\nabla f=\lambda\nabla g,\ g(x,y)=0$（$g=0$・$g(x,y)=4$・$x^2+y^2=8$、$\nabla f-\lambda\nabla g=0$ でもよい）は、条件の曲線・曲面の上で
   $f$ の等高線が触れる点。式の下に、点・$\lambda$・$f$ の値。図は、条件の曲線・触れる点・そこを通る $f$ の等高線・2 つの勾配の矢印。3 変数と、条件 2 つ（$\lambda\nabla g+\mu\nabla h$）も。
   多項式なら実数の点の全部、ほかの式は表示範囲の中で見つけた点だけ（そう書く）。$\nabla g=0$ の点は $\lambda$ が決まらないので、別に知らせる。$\lambda$ がスライダーなら、今までどおり $\nabla f=\lambda\nabla g$ の連立方程式

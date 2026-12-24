@@ -18,6 +18,16 @@ pub(crate) struct Book<'a> {
     extra: RefCell<BTreeSet<String>>,
     /// 決めていない係数の関数と、その引数（[`super::unknown`]）
     pub(super) unknown: RefCell<BTreeMap<String, Vec<Coord>>>,
+    /// 行に出る座標（標準の計量の次元を決める。[`super::metric`]）
+    pub(super) world: RefCell<BTreeSet<Coord>>,
+    /// 作った計量
+    pub(super) metrics: RefCell<Vec<std::rc::Rc<super::metric::Metric>>>,
+    /// 行の下に書く約束（計量・向き・符号）
+    pub(super) said: RefCell<Vec<String>>,
+    /// ベクトルを計算できなかった理由
+    pub(super) fault: RefCell<Option<String>>,
+    /// 整理する前の係数・計量が割っている式（整理で消えても、0 になる所では決まらない）
+    pub(super) poles: RefCell<Vec<crate::exact::term::Term>>,
 }
 
 /// 字句と、元の文（文字の並び）
@@ -133,7 +143,17 @@ pub(super) const DEEP: usize = 24;
 
 impl<'a> Book<'a> {
     pub(crate) fn new(lines: Vec<&'a str>, params: &'a Params) -> Book<'a> {
-        Book { lines, params, extra: RefCell::default(), unknown: RefCell::default() }
+        Book {
+            lines,
+            params,
+            extra: RefCell::default(),
+            unknown: RefCell::default(),
+            world: RefCell::default(),
+            metrics: RefCell::default(),
+            said: RefCell::default(),
+            fault: RefCell::default(),
+            poles: RefCell::default(),
+        }
     }
 
     /// 座標か。x, y, z, … は、名前の行があっても座標（呼ぶ側が名前の行を先に見る）。番号つき・q・p は、名前もスライダーも無いときだけ
@@ -173,7 +193,7 @@ impl<'a> Book<'a> {
     }
 
     /// `d` が微分の印か（同じ名前のスライダー・定義があれば、積の文字）
-    fn free(&self) -> bool {
+    pub(super) fn free(&self) -> bool {
         // d(f)=0 は、f が決めてある関数・形式なら、d という関数の定義でなく等式
         !self.params.contains_key("d") && self.sides("d").is_none_or(|(args, _)| matches!(args.as_slice(), [a] if *a != "d" && self.sides(a).is_some()))
     }
@@ -206,7 +226,7 @@ impl<'a> Book<'a> {
 
     /// 早く帰るための目安: d の字も、形式を決めていそうな行も無ければ、形式の行でない
     pub(super) fn worth(&self, text: &str) -> bool {
-        text.contains('d') || self.lines.iter().any(|l| l.contains('d') && l.contains('='))
+        text.contains('d') || super::operate::hinted(text) || self.lines.iter().any(|l| l.contains('d') && l.contains('='))
     }
 
     /// 式の文が、次数 1 以上の微分形式か
@@ -234,8 +254,19 @@ impl<'a> Book<'a> {
         let mut k = a;
         while k < b {
             if let Some(end) = self.applies(t, k, b, depth) {
+                // 決めていない演算だけの式 ⋆d⋆X^♭((1,0)) は無いので、値は数
                 k = end;
                 continue;
+            }
+            // 演算の頭（𝓛_X・⋆・δ）と、X^♭・⟨α,β⟩・vol
+            if let Some((next, sure)) = self.head(t, k, b, depth) {
+                found = found || sure;
+                k = next;
+                continue;
+            }
+            // ♯ の付いた式は、ベクトル
+            if t.tok(k) == Some(&Tok::Sym('♯')) {
+                return false;
             }
             // 点を入れた形式 ω_(p) の点の組
             if t.tok(k) == Some(&Tok::Sub) && t.tok(k + 1) == Some(&Tok::LParen) && found {
@@ -285,9 +316,13 @@ impl<'a> Book<'a> {
             return None;
         }
         if let Some(next) = self.operator_end(t, k, b) {
-            return self.primary(t, next, b, depth);
+            // 0 次の相手 𝓛_X f・⋆1 は、名前・括弧 1 つまで
+            return self.primary(t, next, b, depth).or_else(|| self.operand(t, next, b).filter(|_| self.head(t, k, b, depth).is_some_and(|h| h.1)));
         }
         if let Some(end) = self.differential(t, k, b, depth) {
+            return Some(end);
+        }
+        if let Some(end) = self.unit(t, k, b, depth) {
             return Some(end);
         }
         if t.toks[k].tok == Tok::LParen {
@@ -311,7 +346,7 @@ impl<'a> Book<'a> {
     }
 
     /// 字句 k の後ろの括弧が、引数・指数の括弧か
-    fn calls(&self, t: &Text, k: usize) -> bool {
+    pub(super) fn calls(&self, t: &Text, k: usize) -> bool {
         matches!(t.toks[k].tok, Tok::Func(_) | Tok::Recip(..) | Tok::Op(_) | Tok::Caret | Tok::Sub) || t.var(k).is_some_and(|v| self.sides(v).is_some_and(|s| !s.0.is_empty()))
     }
 
@@ -321,8 +356,12 @@ impl<'a> Book<'a> {
             return None;
         }
         // d F^*ω・d ι_Xω
-        if let Some(next) = self.operator_end(t, k + 1, b) {
-            return self.primary(t, next, b, depth);
+        if self.operator_end(t, k + 1, b).is_some() {
+            return self.primary(t, k + 1, b, depth);
+        }
+        // d X^♭・d⟨α,β⟩
+        if let Some(end) = self.unit(t, k + 1, b, depth) {
+            return Some(end);
         }
         if matches!(t.tok(k + 1), Some(Tok::LParen)) {
             let end = t.close(k + 1).filter(|j| *j < b)?;
@@ -331,7 +370,7 @@ impl<'a> Book<'a> {
                 return None;
             }
             let vars: Vec<&str> = (k + 2..end).filter_map(|j| t.var(j)).collect();
-            let known = |v: &str| v == "d" || v == "∗" || v.starts_with("iota") || self.coord(v).is_some() || self.params.contains_key(v) || self.sides(v).is_some();
+            let known = |v: &str| matches!(v, "d" | "∗" | "cal_L" | "delta" | "vol") || v.starts_with("iota") || v.starts_with("i_") || self.coord(v).is_some() || self.params.contains_key(v) || self.sides(v).is_some();
             let moves = vars.iter().any(|v| !self.params.contains_key(*v) && self.coord(v).is_some() || self.sides(v).is_some());
             // 中身は、座標か決めた関数・形式の式か、数だけの式。座標と並ぶ、決めていない 1 文字は定数 d(ax)。
             // 分割の幅 d(Δ) のような、決めていない名前だけなら形式でない
@@ -345,7 +384,7 @@ impl<'a> Book<'a> {
         }
         let defined = self.sides(v);
         let unknown = defined.is_none() && self.is_unknown(v);
-        if t.tok(k + 2) == Some(&Tok::LParen) && (unknown || defined.as_ref().is_some_and(|(a, _)| !a.is_empty())) {
+        if k + 2 < b && t.tok(k + 2) == Some(&Tok::LParen) && (unknown || defined.as_ref().is_some_and(|(a, _)| !a.is_empty())) {
             let end = t.close(k + 2).filter(|j| *j < b)?;
             // 決めた関数の微分にベクトルを入れた df(v) は、f の呼び出し f(x,y) でない
             let vectors = self.application(t, k + 2, b).is_some_and(|a| a.vectors.is_some());
@@ -356,6 +395,7 @@ impl<'a> Book<'a> {
 
     /// 式の文を微分形式に。0 次（関数・数）でもよい
     pub(crate) fn read(&self, text: &str) -> Result<Form, String> {
+        self.gather(text);
         self.survey(text);
         self.read_at(text, 0)
     }
@@ -367,6 +407,10 @@ impl<'a> Book<'a> {
         let text = self.indexed(text)?.unwrap_or_else(|| text.to_string());
         let t = Text::read(&text).ok_or("微分形式の式を読めません")?;
         self.scan(&t);
+        // 計量の行 dx²+dy²
+        if let Some(q) = self.quadratic(&t, false) {
+            return q;
+        }
         self.sum(&t, 0, t.toks.len(), depth)
     }
 
@@ -418,9 +462,9 @@ impl<'a> Book<'a> {
             let (mut p, mut q) = (from, to);
             // 形式を割る `ω/2`: 後ろの数の部分の全部で割る
             let divide = p < q && t.toks[p].tok == Tok::Slash;
-            // まだ無い演算を、掛け算の係数と読まない（文書 39 で作る）
-            if p < q && from == a && matches!(t.toks[p].tok, Tok::Star | Tok::Sym('⋆')) {
-                return Err("微分形式の星 ⋆ は、まだ計算できません".into());
+            // 相手の決まらない星を、掛け算の係数と読まない
+            if p < q && from == a && matches!(t.toks[p].tok, Tok::Star | Tok::Ast | Tok::Sym('⋆')) {
+                return Err("星 ⋆ の右に、微分形式を書いてください".into());
             }
             self.known(t, p, q)?;
             while p < q && matches!(t.toks[p].tok, Tok::Star | Tok::Slash) {
@@ -443,6 +487,21 @@ impl<'a> Book<'a> {
             if let Some(end) = self.applies(t, k, b, depth) {
                 flush(from, k, &mut factors)?;
                 factors.push(Factor::Scalar(self.evaluation(t, k, b, depth)?));
+                (from, k) = (end, end);
+                continue;
+            }
+            // X^♭・⟨α,β⟩・vol
+            if let Some(end) = self.unit(t, k, b, depth) {
+                flush(from, k, &mut factors)?;
+                let (f, end) = self.pointed(t, end, b, self.unit_form(t, k, end, depth)?)?;
+                factors.push(Factor::Form(f));
+                (from, k) = (end, end);
+                continue;
+            }
+            // ∇²f・∇·X・f∘F
+            if let Some((end, text)) = self.scalar_unit(t, k, b)? {
+                flush(from, k, &mut factors)?;
+                factors.push(Factor::Scalar(text));
                 (from, k) = (end, end);
                 continue;
             }
@@ -511,14 +570,27 @@ impl<'a> Book<'a> {
     /// 係数の字句 a..b に、まだ無い形式の演算・決まっていない文字があれば断る（読み飛ばすと、値や真偽が変わる）
     fn known(&self, t: &Text, a: usize, b: usize) -> Result<(), String> {
         for k in a..b {
-            if t.toks[k].tok == Tok::Sym('⋆') {
-                return Err("微分形式の星 ⋆ は、まだ計算できません".into());
+            match t.toks[k].tok {
+                Tok::Sym('⋆') => return Err("⋆ の両側に微分形式があります。積は ∧、星は ⋆α のように書いてください".into()),
+                Tok::Sym('⌟') => return Err("X⌟α の X が、ベクトル場として決まっていません（X(x, y) = (−y, x) のような行を足してください）".into()),
+                Tok::Sym('♭') => return Err("X^♭ の X が、ベクトル場として決まっていません（X(x, y) = (−y, x) のような行を足してください）".into()),
+                Tok::Sym('♯') => return Err(self.fault().unwrap_or_else(|| "α^♯ はベクトル場です。微分形式とは、足したり ∧ を取ったりできません".into())),
+                _ => {}
             }
             let Some(v) = t.var(k) else { continue };
             let undefined = !self.params.contains_key(v) && self.sides(v).is_none();
             if v == "∗" {
                 let map = (k >= 3).then(|| t.slice(k - 3, k - 2)).unwrap_or_default();
                 return Err(format!("引き戻し {map}^* の {map} が写像として決まっていません（F(t) = (t, t^3) のような行を足してください）"));
+            }
+            if v == "cal_L" && undefined {
+                return Err(match self.lie_head(t, k) {
+                    Some(_) => "𝓛_X の右に、微分形式か関数を書いてください（ベクトル場 𝓛_X Y は、ベクトルの式です）".into(),
+                    None => "リー微分 𝓛_X の X が、ベクトル場として決まっていません（X(x, y) = (−y, x) のような行を足してください）".into(),
+                });
+            }
+            if v.strip_prefix("i_").is_some_and(|x| x.starts_with(|c: char| c.is_ascii_uppercase())) && undefined {
+                return Err(format!("{} の {} が、ベクトル場として決まっていません（X(x, y) = (−y, x) のような行を足してください）", crate::expand::screen_name(v), &v[2..]));
             }
             if v.starts_with("iota") && undefined {
                 return Err("挿入 ι_X の X が、ベクトル場として決まっていません（X(x, y) = (−y, x) のような行を足してください）".into());
@@ -528,7 +600,7 @@ impl<'a> Book<'a> {
                 return Err(format!("{v} を、微分形式として読めません（{v} = … の行を確かめてください）"));
             }
             if v == "delta" && undefined {
-                return Err("微分形式の余微分 δ は、まだ計算できません".into());
+                return Err("余微分 δ の右に、微分形式を書いてください".into());
             }
         }
         Ok(())
@@ -539,7 +611,7 @@ impl<'a> Book<'a> {
         let mut out = String::new();
         for k in a..b {
             glue(&mut out, &t.slice(k, k + 1));
-            if let Some((args, _)) = t.var(k).filter(|_| !matches!(t.tok(k + 1), Some(Tok::LParen | Tok::Prime))).and_then(|v| self.sides(v)).filter(|s| !s.0.is_empty()) {
+            if let Some((args, _)) = t.var(k).filter(|_| k + 1 >= b || !matches!(t.tok(k + 1), Some(Tok::LParen | Tok::Prime))).and_then(|v| self.sides(v)).filter(|s| !s.0.is_empty()) {
                 out.push_str(&format!("({}) ", args.join(",")));
             }
         }
@@ -547,7 +619,7 @@ impl<'a> Book<'a> {
     }
 
     /// `d` の後ろの中身（字句 a..b）の外微分
-    fn exterior(&self, t: &Text, a: usize, b: usize, depth: usize) -> Result<Form, String> {
+    pub(super) fn exterior(&self, t: &Text, a: usize, b: usize, depth: usize) -> Result<Form, String> {
         if let Some(k) = t.var(a).filter(|_| b == a + 1).filter(|v| self.sides(v).is_none()).and_then(|v| self.coord(v)) {
             return Ok(Form::single(k));
         }
@@ -604,10 +676,12 @@ impl<'a> Book<'a> {
     /// 等式の行の両側（右が 0 でもよい）。どちらも微分形式でなければ None。`dx+dy=0` のように、名前も d(…) も ∧ も無い 1 次の式だけの等式は、
     /// 微分方程式の書き方なので受けない
     pub(crate) fn equation(&self, text: &str) -> Option<(String, String)> {
-        if !text.contains('=') || !self.worth(text) {
+        let laplace = text.contains("@lap");
+        if !text.contains('=') || !self.worth(text) && !laplace {
             return None;
         }
         let t = Text::read(text)?;
+        self.gather(text);
         self.scan(&t);
         self.survey(text);
         let n = t.toks.len();
@@ -618,8 +692,16 @@ impl<'a> Book<'a> {
         }
         let (l, r) = (t.slice(0, k), t.slice(k + 1, n));
         let zero = |s: &str| s.trim() == "0";
+        if laplace && self.polar_laplacian(&t) && self.scalar(&l) && self.scalar(&r) {
+            return Some((l, r));
+        }
         let (a, b) = (self.is_form(&l), self.is_form(&r));
         if a && self.element(&r) || b && self.element(&l) {
+            return Some((l, r));
+        }
+        // 0 次の答えになる演算 𝓛_X f・⋆d⋆X^♭・⟨α,β⟩ のある等式: もう片方は、ふつうの式でよい
+        let usual = a && b || zero(&l) || zero(&r);
+        if !usual && !(k == 1 && self.own(&t, k)) && (self.worked(&l) || self.worked(&r)) && super::metric::interval(text).is_none() && (a || self.scalar(&l)) && (b || self.scalar(&r)) {
             return Some((l, r));
         }
         if !(a || zero(&l)) || !(b || zero(&r)) || !(a || b) {
@@ -630,7 +712,7 @@ impl<'a> Book<'a> {
             return None;
         }
         // 名前 1 つだけの左辺は、その名前の定義の行（ほかの行が決めていれば、等しいかの主張）
-        let plain = (0..n).all(|j| match t.tok(j) {
+        let plain = !self.worked(text) && (0..n).all(|j| match t.tok(j) {
             Some(Tok::Sym('∧' | '⊗')) => false,
             Some(Tok::Var(v)) => !(v == "d" && (t.tok(j + 1) == Some(&Tok::LParen) || t.var(j + 1).is_some_and(|w| self.coord(w).is_none() || self.sides(w).is_some()))) && v != "∗" && self.named(v, 0).is_none(),
             _ => true,
@@ -674,5 +756,5 @@ pub(crate) fn definition<'b>(line: &'b str, book: &Book) -> Option<(String, &'b 
 /// 微分形式の行（定義・式・等式）か。`∧` を値の論理として書き直さないため（[`crate::value_logic`]）
 pub(crate) fn owns(line: &str, lines: &[&str], params: &Params) -> bool {
     let book = Book::new(lines.to_vec(), params);
-    book.is_form(line) && book.varies(line) || definition(line, &book).is_some() || book.equation(line).is_some()
+    book.is_form(line) && book.varies(line) || definition(line, &book).is_some() || book.equation(line).is_some() || book.metric_row(line).is_some() || super::operate::hinted(line) && (book.fields(line).is_some() || book.field(line).is_some())
 }
