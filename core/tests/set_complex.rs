@@ -11,6 +11,30 @@ fn at(points: &[(f64, f64)]) -> Vec<P3> {
     points.iter().map(|p| [p.0, p.1, 0.0]).collect()
 }
 
+/// 双曲円 {z ∣ hdist(c, z) = r}（文書 33 の TS6）。前は、値がいつも実数と見分けられず「解は無い（空集合）」と言っていた
+#[test]
+fn hyperbolic_circles_are_curves() {
+    // 距離は 2 artanh |(z − c)/(1 − c̄z)|。描いた点が全部その曲線の上にあり、一回りしている（どの象限にも点がある）
+    let far = |z: num_complex::Complex64, c: num_complex::Complex64| 2.0 * ((z - c) / (1.0 - c.conj() * z)).norm().atanh();
+    let s = Sets::new().set("line=true");
+    let c = |re, im| num_complex::Complex64::new(re, im);
+    for (cond, center, r) in [("@hdist(0.3,z)=1", c(0.3, 0.0), 1.0), ("@hdist(z,0.3+0.2i)=2", c(0.3, 0.2), 2.0), ("2 artanh abs((z-0.3)/(1-0.3z))=1", c(0.3, 0.0), 1.0)] {
+        let m = s.mesh(&format!("⦃z∣(z∈ℂ)∧({cond})⦄"));
+        let points: Vec<_> = m.positions().chunks_exact(3).filter(|p| p.iter().all(|v| v.is_finite())).map(|p| c(p[0] as f64, p[1] as f64)).collect();
+        assert!(points.len() > 50, "{cond}: {} 点（{}）", points.len(), s.read(&format!("⦃z∣(z∈ℂ)∧({cond})⦄")).unwrap());
+        for z in &points {
+            assert!((far(*z, center) - r).abs() < 0.02, "{cond}: {z} の距離 {}", far(*z, center));
+        }
+        for quarter in 0..4 {
+            let turn = c(0.0, 1.0).powi(quarter);
+            assert!(points.iter().any(|z| { let w = (z - center) * turn; w.re > 0.0 && w.im > 0.0 }), "{cond}: 象限 {quarter}");
+        }
+    }
+    // 本当に解の無いもの
+    assert!(s.shape("⦃z∣(z∈ℂ)∧(@hdist(0.3,z)=-1)⦄").is_empty());
+    s.member("⦃z∣(z∈ℂ)∧(@hdist(0,z)<1)⦄", &["(0,0)", "(0.4,0.1)"], &["(0.5,0)", "(2,0)"]);
+}
+
 /// 描いた点がちょうど `want` だけ（線・面は無い）
 #[track_caller]
 fn dots(s: &Sets, row: &str, want: &[(f64, f64)]) -> Shape {
