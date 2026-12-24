@@ -18,6 +18,7 @@ use crate::parser::{Rel, Tok};
 
 mod body;
 mod edges;
+mod forms;
 mod kinds;
 pub(crate) mod letters;
 mod points;
@@ -81,6 +82,8 @@ struct Made {
 /// 式の一覧から分かる名前と、作った定義
 pub(crate) struct World<'a> {
     params: &'a Params,
+    /// 式の一覧の行（形式の名前を引く。文書 39）
+    lines: Vec<String>,
     templates: BTreeMap<String, Template>,
     /// 値が関数の名前（`g(x)=…`・`h=f+g`・矢印の写像・具体化した定義）
     pub(crate) functions: BTreeSet<String>,
@@ -459,7 +462,9 @@ impl<'a> World<'a> {
                 continue;
             }
             let Some(body) = Scan::new(&scan.from(from)) else { continue };
-            let slots: Vec<Vec<bool>> = ps.iter().map(|p| KINDS.iter().map(|k| (k.used)(&body, p)).collect()).collect();
+            // d がスライダーか仮の引数なら、`d a` は積（W(a,b,c,d)=ad−bc）
+            let product = params.contains_key("d") || ps.iter().any(|p| p == "d");
+            let slots: Vec<Vec<bool>> = ps.iter().map(|p| KINDS.iter().map(|k| !(product && k.label == kinds::FORM) && (k.used)(&body, p)).collect()).collect();
             templates.insert(name.clone(), Template { name, params: ps, first, body, line: l.to_string(), firm: vec![false; slots.len()], loose: vec![false; slots.len()], slots, states: false });
         }
         for l in lines {
@@ -487,6 +492,7 @@ impl<'a> World<'a> {
         }
         let mut world = World {
             params,
+            lines: lines.iter().map(|l| l.to_string()).collect(),
             templates,
             functions: plain,
             arity,

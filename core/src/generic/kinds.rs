@@ -2,7 +2,7 @@
 //! どう具体化するか。呼び出しを探す所・束縛の付け替え・名前付けは、種類を知らずに動く
 
 use super::body::{written, Scan};
-use super::{World, MARK};
+use super::{forms, World, MARK};
 use crate::parser::Tok;
 
 /// 引数の種類
@@ -23,6 +23,9 @@ pub(crate) struct Kind {
 
 /// 点の種類の呼び名（点を元に書く集合が、表から引く）
 pub(super) const POINT: &str = "点";
+
+/// 微分形式の種類の呼び名
+pub(super) const FORM: &str = "形式";
 
 /// 渡したものの具体化
 #[derive(Debug, Clone, Default)]
@@ -63,6 +66,10 @@ pub(super) const KINDS: &[Kind] = &[
     Kind { label: "代数", example: "K", used: algebraic, sure: algebraic, strict: true, take: algebra },
     // 行列（文書 35 の DT1）: 番号が 2 つの成分 M_(1,2)・小行列
     Kind { label: "行列", example: "A", used: gridded, sure: gridded, strict: true, take: grid },
+    // 微分形式の演算（文書 39 の WF2）: d A・ι_X A・F^* A・∫_C A
+    Kind { label: FORM, example: "x dy", used: forms::formed, sure: forms::surely_formed, strict: false, take: forms::form },
+    Kind { label: "ベクトル場", example: "(−y, x)", used: forms::inserted, sure: forms::inserted, strict: false, take: forms::field },
+    Kind { label: "写像", example: "F", used: forms::pulled, sure: never, strict: false, take: forms::map },
     Kind { label: "関数", example: "g", used: called, sure: surely_called, strict: false, take: function },
     Kind { label: "関係", example: "≤", used: between, sure: never, strict: false, take: relation },
     Kind { label: "数列", example: "a", used: indexed, sure: surely_indexed, strict: true, take: sequence },
@@ -152,7 +159,12 @@ fn hashed(text: &str) -> String {
 
 /// 文字が呼び出し `f(…)`・`f'`・`f∘g`・`f^(-1)`・命令の引数（`@taylor(f,…)`）に使われているか
 fn called(body: &Scan, f: &str) -> bool {
-    body.uses(f).any(|k| matches!(body.tok(k + 1), Some(Tok::LParen)) || operated(body, k))
+    body.uses(f).any(|k| matches!(body.tok(k + 1), Some(Tok::LParen)) || operated(body, k) || differentiated(body, k))
+}
+
+/// 偏微分の命令 `@diff(x) P` の相手か（K(P,Q)(x,y)=∂Q/∂x−∂P/∂y。数の式も渡せるので、これだけでは関数と決まらない）
+fn differentiated(body: &Scan, k: usize) -> bool {
+    k > 0 && body.tok(k - 1) == Some(&Tok::RParen) && (0..k - 1).any(|j| matches!(body.tok(j), Some(Tok::Op(o)) if o == "diff") && body.close(j + 1) == Some(k - 1))
 }
 
 /// 積には読めない使われ方か
