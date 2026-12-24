@@ -3596,7 +3596,7 @@ class Converter {
         // 範囲が曲線・曲面の和（∪）なら、範囲ごとの積分の和
         let regions: string[]
         try {
-          regions = regionsOf(subToks, vars, multi)
+          regions = regionsOf(subToks, pointOrder(vars), multi)
         } catch (e) {
           // 区間の和 [0,1]∪[2,3]・ℝ・有限集合の上の ∫ … dx（今までは誤り。文書 28 の 2.7）
           const set = multi === 1 && vars.length === 1 && !arc ? lineSetText(subToks) : null
@@ -4928,6 +4928,16 @@ export function inlineRegions(latex: string): string[] {
 
 /** 曲線の上の dx・dy・dz として読む文字 */
 const COORD_LETTERS = new Set(['x', 'y', 'z'])
+/** 点の座標として、書く順が決まっている文字の並び */
+const POINT_ORDERS = [['x', 'y', 'z', 'w'], ['u', 'v', 'w'], ['s', 't'], ['p', 'q'], ['r', 'theta', 'z']]
+/**
+ * 範囲の点の座標の並び。∬_D x dy dx の dy dx は「先に y で積む」という順番で、D の点は (x, y) のまま
+ * （d の順をそのまま使うと、[0,1]×[0,2] の 1 つ目の区間が y のものになり、値が変わる）。決まった順の無い組は d の順
+ */
+function pointOrder(vars: string[]): string[] {
+  const order = POINT_ORDERS.find((o) => vars.every((v) => o.includes(v)))
+  return order === undefined || new Set(vars).size !== vars.length ? vars : order.filter((v) => vars.includes(v))
+}
 
 /** 折れ線の矢印（0 \to 1 \to 1+i） */
 const PATH_ARROWS = new Set(['\\to', '\\rightarrow', '\\longrightarrow'])

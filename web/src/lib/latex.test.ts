@@ -237,6 +237,9 @@ const cases: [string, string][] = [
   ['\\int_0^1\\int_0^x xy\\,dy\\,dx', '@int(x,0,1)(@int(y,0,x)(xy))'],
   ['\\iint_{\\left\\{\\left(x,y\\right)\\mid0\\le x\\le1,0\\le y\\le x\\right\\}}xy\\,dA', '@intset((x,y),0<=x<=1,0<=y<=x; {d_A})(xy)'],
   ['\\iint_{\\left[0,1\\right]\\times\\left[0,2\\right]}xy\\,dx\\,dy', '@intset((x,y),0<=x<=1,0<=y<=2; {d_x},{d_y})(xy)'],
+  // 積む順を替えても、範囲の座標は入れ替わらない（前は dy dx で (y,x) になり、値が違った）
+  ['\\iint_{\\left[0,1\\right]\\times\\left[0,2\\right]}xy\\,dy\\,dx', '@intset((x,y),0<=x<=1,0<=y<=2; {d_y},{d_x})(xy)'],
+  ['\\iint_{\\left[0,1\\right]\\times\\left[0,2\\right]}u\\,dv\\,du', '@intset((u,v),0<=u<=1,0<=v<=2; {d_v},{d_u})(u)'],
   ['\\iiint_{\\left\\{\\left(x,y,z\\right)\\mid0\\le x\\le1,0\\le y\\le1,0\\le z\\le1\\right\\}}1\\,dV', '@intset((x,y,z),0<=x<=1,0<=y<=1,0<=z<=1; {d_V})(1)'],
   // ベクトル場の演算子・外積・線積分・面積分
   ['z=\\nabla\\cdot\\left(x^2,y^2,0\\right)', 'z= @div (x^(2),y^(2),0)'],
