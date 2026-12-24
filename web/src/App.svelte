@@ -3328,7 +3328,7 @@
     const taken = new Set([...items.flatMap((it) => (it.param ? [it.param.name] : [])), ...valueDefs.values()])
     const texts = rows.map((it) => engineTextOf(it.latex, it.view))
     const wedges = exteriorNames(texts, taken)
-    const cliffs = cliffordNames(texts, taken)
+    const cliffs = cliffordNames(texts, new Set(items.flatMap((it) => (it.param ? [it.param.name] : []))))
     const tables = setTableNames(texts, taken)
     return new Map(axiomNames(texts, taken).flatMap((n, k): [number, string][] => { const name = n ?? cliffs[k] ?? wedges[k] ?? tables[k]; return name === null ? [] : [[rows[k].id, name]] }))
   })

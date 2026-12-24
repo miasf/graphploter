@@ -48,6 +48,8 @@ pub(in crate::exterior) struct Setting {
     pub touched: Cell<bool>,
     /// u·v を使った
     pub dotted: Cell<bool>,
+    /// 決めていない i を使った
+    pub imaginary: Cell<bool>,
     /// 0 でないと決めて割ったもの
     pub divided: RefCell<BTreeSet<String>>,
 }

@@ -30,6 +30,7 @@ for (const [latex, want] of [
 
 const names = (rows: string[], taken: string[] = []) => cliffordNames(rows.map((r) => latexToText(r)), new Set(taken))
 check('生成元の決まり', names([R`e_1^2=1`, R`e_1e_2=-e_2e_1`, R`R=2+e_1e_2`, R`q=Rv\tilde R`, R`v=(1,2)`], ['v']), ['e', 'e', 'R', 'q', null])
+check('2 行目は等式', names([R`v^2=g(v,v)`, R`q=-nvn^{-1}`, R`q=Rv\tilde R`]), ['Cl', 'q', null])
 check('番号の文字', names([R`e_ie_j+e_je_i=2\delta_{ij}`, R`e_i^2=1`]), ['e', 'e'])
 check('v² の決まり', names([R`v^2=g(v,v)`, R`w=-nvn^{-1}`, R`uv=g(u,v)+u\wedge v`, R`y=x^2`]), ['Cl', 'w', null, null])
 check('∀ のある決まり', names([R`\forall v\in V,\ v^2=-g(v,v)`, R`V=\mathbb R^3`]), ['Cl', null])
@@ -61,7 +62,7 @@ else {
       for (const row of rows) {
         api.definitions(rows.join('\n'))
         const r = api.plot(row, new Float64Array([-5, 5, -5, 5, -5, 5]), 60, 24, '', none, params.join(','), new Float64Array(values), '', 3, new Uint32Array([0, 1, 2]), new Float64Array(3), new Float64Array(6).fill(NaN), '', none, 16, new Float64Array(10), new Float64Array(5), 0, 0, false, true, 1, false, 0)
-        if (/成り立たない|決められません/.test(r.kind())) throw new Error(`${s.label.slice(0, 12)}: ${row}（${values}）: ${r.kind()}`)
+        if (/成り立たない|決められません/.test(r.kind)) throw new Error(`${s.label.slice(0, 12)}: ${row}（${values}）: ${r.kind}`)
       }
     }
   }

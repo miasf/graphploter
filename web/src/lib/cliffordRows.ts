@@ -62,7 +62,10 @@ export function cliffordRules(sources: readonly (string | null)[]): string | nul
   return rules.length > 0 ? rules.join('\n') : null
 }
 
-/** `taken` は、スライダーか、値の行が決めた名前。ちがう行は null。決まりの行が 1 つも無ければ、全部 null */
+/**
+ * `taken` は、スライダーの名前。ちがう行は null。決まりの行が 1 つも無ければ、全部 null。
+ * 同じ名前を 2 行で決めたら、名前を返すのは初めの行だけ（2 行目は等式。初めの行は自分も定義に入れて渡すので、計算エンジンに行の順が伝わる）
+ */
 export function cliffordNames(sources: readonly (string | null)[], taken: ReadonlySet<string>): (string | null)[] {
   if (cliffordRules(sources) === null) return sources.map(() => null)
   const owned = new Set<string>()
@@ -83,10 +86,15 @@ export function cliffordNames(sources: readonly (string | null)[], taken: Readon
       }
     }
   }
+  const seen = new Set<string>()
   return sources.map((s) => {
     if (s === null) return null
     const d = left(s)
-    if (d !== null && owned.has(d[0])) return d[0]
+    if (d !== null && owned.has(d[0])) {
+      if (seen.has(d[0])) return null
+      seen.add(d[0])
+      return d[0]
+    }
     return relation(s) ?? triple(s) ?? (squared(s) ? 'Cl' : null)
   })
 }

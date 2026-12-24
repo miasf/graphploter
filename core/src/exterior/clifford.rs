@@ -88,6 +88,7 @@ fn reader<'a>(recipe: &Recipe, sheet: &'a Sheet<'a>) -> Reader<'a> {
     if let Some(c) = &r.cliff {
         c.touched.set(false);
         c.dotted.set(false);
+        c.imaginary.set(false);
         c.divided.borrow_mut().clear();
         *c.form.borrow_mut() = form.map(Rc::new);
     }
@@ -114,6 +115,12 @@ fn fate(recipe: &Recipe, sheet: &Sheet, k: usize, original: &str) -> Option<Fate
     let out = row(recipe, &r, line);
     if !touched(&r) {
         return None;
+    }
+    if r.cliff.as_ref().is_some_and(|c| c.imaginary.get()) {
+        return Some(Fate::Fail("虚数単位 i は、クリフォードの積とはまだ一緒に使えません（i=e_1e_2 のように決めれば、その元として使えます）".into()));
+    }
+    if r.s.stopped() {
+        return Some(Fate::Fail(Halt::Big.text()));
     }
     // u·v は標準の内積か g(u,v) か、計量が標準でなければ決まらない
     let standard = r.form().is_ok_and(|f| f.rows == r.standard(recipe.n));
@@ -433,21 +440,16 @@ fn value(recipe: &Recipe, r: &Reader, line: &str, name: Option<&str>, v: &Value)
             notes.extend(divided(r));
             Ok(Fate::Pass(text, notes, uses))
         }
-        // 平面・空間のベクトルになったら、ほかの行からも使える組に
-        Value::Elem(e) if name.is_some() && e.is_degree(1) && recipe.n <= 3 && !e.x.is_zero() && known(&e.x.terms.values().collect::<Vec<_>>()) && recipe.names.triple.is_none() => {
-            let items = e.components(&r.s, recipe.n.max(2));
-            let text = format!("{head}({})", items.iter().map(|c| Style::Engine.coef(&r.s, c)).collect::<Vec<_>>().join(","));
-            let mut notes = vec!["クリフォードの積で計算した値".to_string()];
-            if !e.x.terms.values().any(|c| r.s.opaque(c)) {
-                notes.push(format!("{} = {}", screen_name(name.unwrap_or_default()), r.plain(e)));
-            }
-            notes.extend(divided(r));
-            Ok(Fate::Pass(text, notes, uses))
-        }
         Value::Num(_) | Value::Elem(_) => {
             let Some(e) = v.element(&r.s) else { return Err(Halt::Not) };
             let mut out = element(recipe, r, &e);
             out.name = name.map(Into::into);
+            // 平面・空間のベクトルになったら、ほかの行からも使える組に。行には文字の式を出すので、スライダーを動かしても高さが変わらない
+            if name.is_some() {
+                if let Some(a) = out.arrows.as_ref().filter(|a| a.items.len() > 1) {
+                    out.given = Some(format!("{head}({})", a.items.join(",")));
+                }
+            }
             out.uses = used(recipe, r, line, &out.uses);
             out.notes.extend(divided(r));
             Ok(Fate::Mine(Box::new(out)))
@@ -500,12 +502,13 @@ fn element(recipe: &Recipe, r: &Reader, e: &Elem) -> Shown {
             }
         }
         let now: Option<Vec<(Vec<usize>, C)>> = x.terms.iter().map(|(k, c)| s.at_sliders(c, r.sheet.params).map(|c| (k.clone(), c))).collect();
-        if let Some(now) = now.filter(|_| !out.uses.is_empty() && out.add.is_empty()) {
+        // 矢印の先の札に今の成分が出るベクトルには書かない
+        if let Some(now) = now.filter(|_| !out.uses.is_empty() && out.add.is_empty() && !(vector && recipe.n <= 3)) {
             let now: Vec<_> = now.into_iter().filter(|(_, c)| !s.ring.is_zero(c)).collect();
             out.notes.push(format!("スライダーの今の値では {}", Style::Plain.terms(s, now.iter().map(|(k, c)| (k, c)), sign)));
         }
     }
-    if vector && recipe.n <= 3 && out.add.is_empty() && r.field.p().is_none() {
+    if vector && !e.x.is_zero() && recipe.n <= 3 && out.add.is_empty() && r.field.p().is_none() {
         out.arrows = Some(Arrows { items: e.components(s, recipe.n).iter().map(|c| Style::Engine.coef(s, c)).collect() });
     }
     out

@@ -1102,7 +1102,13 @@ impl<'a> Reader<'a> {
             "id" => Ok(Value::Map(Map { grade: Grade::K(1), how: How::Scalar(self.s.ring.one()) })),
             // 単位行列 tI−A。I_3 は大きさの決まったもの
             "I" | "E" if self.identity.get() => Ok(Value::Map(Map { grade: Grade::K(1), how: How::Scalar(self.s.ring.one()) })),
-            _ => Ok(Value::Num(self.s.letter(Letter::Named(v.into())))),
+            _ => {
+                // 虚数単位の i（`exterior::normal` が名前にする）
+                if let Some(c) = self.cliff.as_ref().filter(|_| v == "i") {
+                    c.imaginary.set(true);
+                }
+                Ok(Value::Num(self.s.letter(Letter::Named(v.into()))))
+            }
         }
     }
 

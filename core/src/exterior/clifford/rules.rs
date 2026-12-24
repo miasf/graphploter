@@ -78,6 +78,7 @@ impl Recipe {
             algebras: self.algebras.clone(),
             touched: Cell::new(false),
             dotted: Cell::new(false),
+            imaginary: Cell::new(false),
             divided: RefCell::default(),
         }
     }
@@ -96,6 +97,9 @@ impl Recipe {
                     Status::Bad(why) => return Err(why),
                 }
             }
+        }
+        if r.s.stopped() {
+            return Err(Halt::Big.text());
         }
         system.form(r, self.names)
     }

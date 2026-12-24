@@ -336,7 +336,10 @@ fn a_rotor_turns_vectors() {
         p.holds("R^(-1)= {tilde_R}");
         p.holds("(-R)v {tilde_R}(-1)=Mv");
         // 名前を付ければ、ほかの行からも使える矢印
-        has(&p.kind("w=Rv {tilde_R}"), "w の定義（ベクトル）");
+        has(&p.kind("w=Rv {tilde_R}"), "w の定義。ベクトル");
+        near(p.tip("w=Rv {tilde_R}"), [2.0 * a.cos() - a.sin(), 2.0 * a.sin() + a.cos()]);
+        has(&p.and("w=Rv {tilde_R}").kind("w*w"), "z = f(x, y)");
+        p.and("w=Rv {tilde_R}").holds("w^(2)=5");
     }
     let p = page(&format!("$t=1;;{TURN};;v=(2,1);;M=⟦cos(t),sin(t);-sin(t),cos(t)⟧"));
     p.fails("Rv {tilde_R}=Mv");
@@ -530,6 +533,10 @@ fn over_a_finite_field() {
 fn unreadable_rows_say_so() {
     let p = page("u=(3,1);;v=(1,2);;v^(2)=g(v,v)");
     p.refused("uv<3", "まだ読めません");
+    p.refused("iuv", "虚数単位");
+    p.refused("e_1e_2=i", "虚数単位");
+    assert_eq!(p.kind("@sum(i,1,3)i"), page("").kind("@sum(i,1,3)i"));
+    p.holds("@sum(i,1,2)e_(i)^(2)=2");
     page("v^(2)=g(v,v);;V=ℝ^(12)").refused("e_1e_2", "大きすぎ");
     page("a=(1,2,3)").and("e_1^(2)=1;;e_2^(2)=1;;e_1e_2=-e_2e_1").refused("a e_1", "3 次元の空間の元と 2 次元");
 }
