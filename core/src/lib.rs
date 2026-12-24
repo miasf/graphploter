@@ -4142,6 +4142,10 @@ fn plot_body(
             if matches!(&plot, equation::Plot::Scene(s) if s.feature == "evolve") {
                 ellipsis::forget_readings("下降階乗");
             }
+            // 商・剰余環の行の [X] は類。ガウス記号の読み方の行は出さない
+            if matches!(&plot, equation::Plot::Scene(s) if s.feature == "quotient") {
+                ellipsis::forget_readings("ガウス記号");
+            }
             ellipsis::reading_line(&ellipsis::take_readings())
         },
         // 範囲を式の側で決めた媒介変数（集合の条件・ker・行列式の立体）・媒介変数を使わない点 (p, q) は、範囲の欄を出さない

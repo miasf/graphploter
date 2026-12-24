@@ -109,3 +109,13 @@ fn errors_say_what_to_do() {
         assert!(e.contains(word), "{row}: {e}");
     }
 }
+
+/// 類の行に、角括弧をガウス記号と読んだという説明を出さない。剰余環と関係の無い行では、今までどおり出す
+#[test]
+fn a_class_is_not_explained_as_a_floor() {
+    let s = ring("ℝ @gauss(X) /(X^(2)+1)");
+    for row in ["@gauss(X) ^(2)= @gauss(-1)", "@gauss(X+1) = @gauss(X)", "@gauss(X^(3))"] {
+        assert_eq!(s.mesh(row).ellipsis_reading(), "", "{row}");
+    }
+    assert!(Sets::new().mesh("y= @gauss(x)").ellipsis_reading().contains("ガウス記号"));
+}
