@@ -108,7 +108,7 @@ pub(super) fn shape(row: &Row) -> Result<Shaped, String> {
     let brief: Vec<Run> = glitches(&out, &ideal, reach).into_iter().filter(|r| r.to.is_some_and(|e| e.0 >= lo) && r.from.is_some_and(|e| e.0 <= hi)).collect();
     let mut s = Scene::new(if lanes.is_empty() { "0・1 の波形".to_string() } else { format!("0・1 の波形（上に入力など {} 本、いちばん下が {title}）", lanes.len()) });
     s.note(sheet.changes(&title, &out));
-    s.note(sheet.brief(&brief, reach));
+    s.note(sheet.brief(&brief));
     if !times.1 {
         s.note("変わる時刻の一部は、式で解けないので数値で探しました（細かい変わり目は落ちることがあります）");
     }
@@ -386,18 +386,16 @@ impl Sheet<'_> {
         let n = out.changes().iter().filter(|t| **t >= self.lo && **t <= self.hi).count();
         if n == 0 {
             let now = runs.iter().find(|r| r.has(0.5 * (self.lo + self.hi))).map_or(0, |r| u8::from(r.value));
-            return format!("{title} は、描いた範囲（{}）ではいつも {now}", self.drawn());
+            return format!("{title} は {} でいつも {now}", self.drawn());
         }
-        format!("{title} は、描いた範囲（{}）で {n} 回変わる", self.drawn())
+        format!("{title} は {} で {n} 回変わる", self.drawn())
     }
 
-    fn brief(&self, list: &[Run], reach: f64) -> String {
-        let Some(first) = list.first() else {
-            return if reach == 0.0 { "一瞬だけ変わる所は無い（遅れも無い）".into() } else { "遅れのせいで一瞬だけ変わる所は、描いた範囲に無い".into() };
-        };
-        let more = if list.len() > 1 { format!("など {} か所", list.len()) } else { String::new() };
-        let why = if first.from.map(|e| e.0) == first.to.map(|e| e.0) { "境目の 1 点だけ" } else { "遅れが無ければ起きない" };
-        format!("一瞬だけ変わる所: {} で {}{more}（{why}）", self.span(first), u8::from(first.value))
+    /// 1 行に収まる文（遅れのスライダーで有無が変わっても、下の行が動かないように。わけは帯の札に書く）
+    fn brief(&self, list: &[Run]) -> String {
+        let Some(first) = list.first() else { return "一瞬だけの変化: 無し".into() };
+        let more = if list.len() > 1 { format!(" など {} か所", list.len()) } else { String::new() };
+        format!("一瞬だけの変化: {} で {}{more}", self.span(first), u8::from(first.value))
     }
 
     // -----------------------------------------------------------------------
@@ -424,12 +422,12 @@ impl Sheet<'_> {
                 continue;
             }
             band.pieces.push(band.len() as u32);
-            band.tags.push(format!("一瞬だけ {}（{}）", u8::from(r.value), self.span(r)));
+            band.tags.push(format!("{} の間だけ {}（遅れが無ければ起きない）", self.span(r), u8::from(r.value)));
             let c = [self.at(a, 0.0), self.at(b, 0.0), self.at(b, top), self.at(a, top)];
             band.points.extend([c[0], c[1], c[2], c[0], c[2], c[3]].iter().flatten());
         }
         if !band.is_empty() {
-            s.fill(band.named("一瞬だけ変わる所"));
+            s.fill(band);
         }
         for (k, (text, w)) in lanes.iter().enumerate() {
             self.lane(s, text, w, base(k), 1 + (k % 6) as u8);

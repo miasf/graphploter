@@ -68,15 +68,15 @@ const X: &str = "x(t)= @cases(1, t<0; 0, t>=0) ; y(t)=1 ; z(t)=1";
 fn hazard() {
     let s = scene(&format!("{X} ; h(t)=(x(t)∧y(t))∨(¬x(t-2)∧z(t))"));
     assert_eq!(result(&s), ["h(t) = 1（t < 0）", "h(t) = 0（0 ≤ t < 2）", "h(t) = 1（2 ≤ t）"]);
-    says(&s, "一瞬だけ変わる所: 0 ≤ t < 2 で 0（遅れが無ければ起きない）");
-    says(&s, "描いた範囲（−5 ≤ t ≤ 5）で 2 回変わる");
+    says(&s, "一瞬だけの変化: 0 ≤ t < 2 で 0");
+    says(&s, "h(t) は −5 ≤ t ≤ 5 で 2 回変わる");
     let s = scene(&format!("{X} ; h(t)=(x(t)∧y(t))∨(¬x(t-2)∧z(t))∨(y(t)∧z(t))"));
-    says(&s, "ではいつも 1");
-    says(&s, "描いた範囲に無い");
+    says(&s, "でいつも 1");
+    says(&s, "一瞬だけの変化: 無し");
     // 遅れが無ければ、始めから起きない
     let s = scene(&format!("{X} ; h(t)=(x(t)∧y(t))∨(¬x(t)∧z(t))"));
-    says(&s, "ではいつも 1");
-    says(&s, "遅れも無い");
+    says(&s, "でいつも 1");
+    says(&s, "一瞬だけの変化: 無し");
 }
 
 /// 遅れをほかの行に書いても・スライダーでも・名前と文字を変えても同じ
@@ -90,7 +90,7 @@ fn delays_anywhere() {
         "x(t)= @cases(1, t<0; 0, t>=0) ; x(t)∨¬x(t-2)",
     ] {
         let s = scene(text);
-        assert!(s.notes.iter().any(|n| n.contains("一瞬だけ変わる所: 0 ≤ ") && n.contains(" < 2 で 0")), "{text}: {:?}", s.notes);
+        assert!(s.notes.iter().any(|n| n.contains("一瞬だけの変化: 0 ≤ ") && n.contains(" < 2 で 0")), "{text}: {:?}", s.notes);
     }
     // 0.1 + 0.2 の丸めの誤差で、端の開閉が変わらない
     let s = scene("x(t)= @cases(1, t<0; 0, t>=0) ; b(t)=x(t-0.1)∧x(t-0.1) ; h(t)=b(t-0.2)⊕0");
@@ -104,11 +104,11 @@ fn open_and_closed_ends() {
     assert_eq!(result(&s)[1], "h(t) = 0（0 < t ≤ 2）");
     // 両方とも開いていれば、境目の 1 点だけ 0
     let s = scene("a(t)= @cases(1, t<1; 0) ; b(t)= @cases(1, t>1; 0) ; h(t)=a(t)∨b(t)");
-    says(&s, "一瞬だけ変わる所: t = 1 で 0（境目の 1 点だけ）");
+    says(&s, "一瞬だけの変化: t = 1 で 0");
     assert_eq!(s.points.iter().filter(|p| p.role == Role::Warn).count(), 1);
     // 片方が閉じていれば、いつも 1
     let s = scene("a(t)= @cases(1, t<1; 0) ; b(t)= @cases(1, t>=1; 0) ; h(t)=a(t)∨b(t)");
-    says(&s, "ではいつも 1");
+    says(&s, "でいつも 1");
     // 値のある点 ● と、無い点 ○
     let s = scene("a(t)= @cases(1, t<1; 0) ; h(t)=¬a(t)");
     let at = |r: Role| s.points.iter().find(|p| p.role == r).unwrap().points.clone();
@@ -121,10 +121,10 @@ fn late_pulses() {
     let p = "u(t)= @cases(1, 0<=t<1; 0)";
     let s = scene(&format!("{p} ; v(t)=u(t-2)⊕0"));
     assert_eq!(result(&s)[1], "v(t) = 1（2 ≤ t < 3）");
-    says(&s, "描いた範囲に無い");
+    says(&s, "一瞬だけの変化: 無し");
     // 立ち上がりを見つける式は、遅れだけで作った波
     let s = scene("u(t)= @cases(1, t>=0; 0) ; v(t)=u(t)∧¬u(t-0.5)");
-    says(&s, "一瞬だけ変わる所: 0 ≤ t < 0.5 で 1");
+    says(&s, "一瞬だけの変化: 0 ≤ t < 0.5 で 1");
 }
 
 /// ⌊ ⌋ と mod の時計。[−5, 5] で a ⊕ b（b は半分の速さ）は 1, 1, 0, 0, … の 4 の周期: t = 0, 1, 2, 3 で 0, 1, 1, 0

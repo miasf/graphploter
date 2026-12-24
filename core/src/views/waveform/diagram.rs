@@ -7,17 +7,18 @@
 use fieldnum::bdd::{build, extremes, layout, Diagram, Layout, Ref};
 use fieldnum::cube::bit;
 
+use super::super::walsh::draw::mark;
 use super::super::{split_args, split_outside, unwritten, Row, Shaped};
 use crate::expand::{screen_name, Expander};
 use crate::parser::Expr;
-use crate::scene::{Act, Action, Arrow, Frames, Label, Layer, Part, Role, Scene, SurfaceView, Target, Track, BREAK, P3};
+use crate::scene::{Act, Action, Arrow, Frames, Layer, Part, Role, Scene, SurfaceView, Target, Track, BREAK, P3};
 use crate::value_logic::table::{self, Table};
 
 /// 段の間隔・節の丸の半径・箱の半分の幅・破線の 1 つの長さ
 const FLOOR: f64 = 1.2;
 const RADIUS: f64 = 0.2;
 const BOX: f64 = 0.2;
-const DASH: f64 = 0.1;
+const DASH: f64 = 0.16;
 /// 丸を描く角の数
 const SIDES: usize = 20;
 /// 全部の順を調べる変数の数（10 変数で 0.1 秒ほど）
@@ -149,9 +150,9 @@ impl Picture<'_> {
         screen_name(&self.t.vars[self.d.order[level]])
     }
 
-    /// 段の高さ（真ん中の段が 0）
+    /// 段の高さ（真ん中の段が 0 の少し上。段の線が横の軸に重ならないように）
     fn height(&self, level: usize) -> f64 {
-        FLOOR * (0.5 * self.n() as f64 - level as f64)
+        FLOOR * (0.5 * self.n() as f64 - level as f64) + 0.3
     }
 
     fn at(&self, x: f64, h: f64) -> P3 {
@@ -332,7 +333,7 @@ impl Picture<'_> {
         }
         for v in [false, true] {
             let (x, h) = self.center(Ref::Leaf(v));
-            s.labels.push(Label { at: self.at(x + BOX, h - BOX), text: u8::from(v).to_string(), role: Role::Main });
+            mark(self.row, s, self.at(x, h - BOX), false, u8::from(v).to_string());
         }
     }
 

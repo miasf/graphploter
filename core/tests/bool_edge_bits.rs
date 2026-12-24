@@ -64,7 +64,7 @@ fn error(text: &str, part: &str) {
 
 /// 値が 1 の辺（両端の座標）
 fn lit(s: &Scene) -> Vec<[f64; 4]> {
-    let l = s.lines.iter().find(|l| l.name == "値が 1 の辺");
+    let l = s.lines.iter().find(|l| l.role == Role::Main);
     let mut out: Vec<[f64; 4]> = l.map_or(Vec::new(), |l| l.points.chunks_exact(9).map(|p| [p[0], p[1], p[3], p[4]]).collect());
     out.sort_by(|a, b| a.partial_cmp(b).unwrap());
     out
@@ -90,7 +90,7 @@ fn from_vertices() {
     // 1 の辺は、その頂点に集まるもの: (1,0) と (1,2) に 3 本ずつ、(3,0) と (3,2) に 2 本ずつ
     assert_eq!(lit(&s).len(), 10);
     assert!(lit(&s).contains(&[0.0, 0.0, 1.0, 0.0]) && lit(&s).contains(&[1.0, 0.0, 1.0, 1.0]) && !lit(&s).contains(&[0.0, 1.0, 1.0, 1.0]));
-    assert!(squares(&s).is_empty() && s.kind.contains("e の定義（3 × 2"), "{}", s.kind);
+    assert!(squares(&s).is_empty() && s.kind.contains("3 × 2 の格子"), "{}", s.kind);
     assert!(s.notes[0].contains("6 個のうち 0 個") && s.notes[2].contains("周りの ⊕ は 0"), "{:?}", s.notes);
 }
 

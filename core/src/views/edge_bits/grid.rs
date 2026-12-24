@@ -12,6 +12,8 @@ use crate::scene::{Act, Action, Frames, InputPoint, Label, Layer, Part, Role, Sc
 
 /// つかめる角の点を、長方形の角から外へ離す幅（頂点をたたけるように）
 pub(super) const AWAY: f64 = 0.35;
+/// 1 周する道と、長方形の間
+const BESIDE: f64 = 0.12;
 /// 札と字を付ける四角の数の上限
 const TAGGED: usize = 20_000;
 const WORDS: usize = 64;
@@ -71,7 +73,7 @@ pub(super) fn row(row: &Row, d: &crate::generic::Info) -> Result<Shaped, String>
     };
     let squares = g.squares(&bits);
     let ones = squares.iter().filter(|v| **v).count();
-    let mut s = Scene::new(format!("{name} の定義（{} × {} の格子の辺の 0・1）", g.w, g.h));
+    let mut s = Scene::new(format!("{} × {} の格子の辺の 0・1", g.w, g.h));
     crate::expand::mark_def_line(&d.name, Some(s.kind.clone()));
     crate::expand::note_used(&d.name);
     // たたいて数が変わっても、文の折り返しが変わらないように、けたをそろえる
@@ -79,12 +81,12 @@ pub(super) fn row(row: &Row, d: &crate::generic::Info) -> Result<Shaped, String>
     let pad = |k: usize| format!("{k:\u{2007}>digits$}");
     let turned_now = points.iter().chain(&lines).filter(|v| **v).count();
     s.note(if ones == 0 {
-        format!("値（4 辺の ⊕）が 1 の四角は {} 個のうち {} 個。どの閉じた道でも、辺の ⊕ は 0", squares.len(), pad(0))
+        format!("塗った四角（4 辺の ⊕ が 1）は {} 個のうち {} 個。どの閉じた道でも ⊕ は 0", squares.len(), pad(0))
     } else {
-        format!("値（4 辺の ⊕）が 1 の四角は {} 個のうち {} 個。奇数個を囲む道では、⊕ は 1", squares.len(), pad(ones))
+        format!("塗った四角（4 辺の ⊕ が 1）は {} 個のうち {} 個。奇数個を囲む道では ⊕ は 1", squares.len(), pad(ones))
     });
     s.note(match (&values, named) {
-        (Some(_), true) => format!("頂点の ● は 1、○ は 0。頂点か辺をたたくと反転（反転中 {} か所）", pad(turned_now)),
+        (Some(_), true) => format!("太い辺と ● が 1、細い辺と ○ が 0。たたくと反転（反転中 {} か所）", pad(turned_now)),
         (Some(_), false) => format!("頂点の値 ●・○（左下は 0）の ⊕ で書ける。たたくと反転（反転中 {} か所）", pad(turned_now)),
         (None, _) => format!("頂点の値（●・○）の ⊕ では書けない。たたくと反転（反転中 {} か所）", pad(turned_now)),
     });
@@ -120,7 +122,6 @@ impl Picture<'_> {
     fn draw(&self, s: &mut Scene) {
         let g = self.g;
         let tagged = g.w * g.h <= TAGGED;
-        let one = |v: bool| u8::from(v);
         // 四角（1 の所だけ塗る）
         let mut fill = Layer::new(Role::Warn, &[]);
         for (k, _) in self.squares.iter().enumerate().filter(|(_, v)| **v) {
@@ -133,20 +134,20 @@ impl Picture<'_> {
             fill.points.extend([c[0], c[1], c[2], c[0], c[2], c[3]].iter().flatten());
         }
         if !fill.is_empty() {
-            s.fill(fill.named("4 辺の ⊕ が 1 の四角"));
+            s.fill(fill);
         }
         // 辺: 下に全部の細い線（たたける）、上に 1 の太い線
         let all: Vec<P3> = self.ends.iter().flat_map(|(a, b)| [self.at(*a), self.at(*b), BREAK]).collect();
         let mut thin = Layer::new(Role::Aux, &all);
         if tagged {
             thin.pieces = (0..self.ends.len() as u32).map(|k| 3 * k).collect();
-            thin.tags = self.ends.iter().zip(self.bits).map(|((a, b), v)| format!("{}—{}: {}（たたいて反転）", self.pair(*a), self.pair(*b), one(*v))).collect();
+            thin.tags = self.ends.iter().map(|(a, b)| format!("辺 {}—{} を反転", self.pair(*a), self.pair(*b))).collect();
             thin.pick = "ebflipe~".into();
         }
         s.line(thin);
         let lit: Vec<P3> = self.ends.iter().zip(self.bits).filter(|(_, v)| **v).flat_map(|((a, b), _)| [self.at(*a), self.at(*b), BREAK]).collect();
         if !lit.is_empty() {
-            s.line(Layer::new(Role::Main, &lit).named("値が 1 の辺"));
+            s.line(Layer::new(Role::Main, &lit));
         }
         if g.w * g.h <= WORDS {
             for ((a, b), _) in self.ends.iter().zip(self.bits).filter(|(_, v)| **v) {
@@ -159,12 +160,8 @@ impl Picture<'_> {
         let mut base = Layer::new(Role::Aux, &all);
         if tagged {
             base.pieces = (0..all.len() as u32).collect();
-            base.tags = (0..all.len())
-                .map(|v| match self.values {
-                    Some(list) => format!("{} の値は {}（たたいて反転）", self.pair(v), one(list[v])),
-                    None => format!("{}（たたくと、集まる辺を全部反転）", self.pair(v)),
-                })
-                .collect();
+            // 札はたたいた後も残るので、反転する前の値は書かない
+            base.tags = (0..all.len()).map(|v| format!("頂点 {} を反転（集まる辺の全部）", self.pair(v))).collect();
             base.pick = "ebflipv~".into();
         }
         s.point(base);
@@ -202,13 +199,22 @@ impl Picture<'_> {
         let rim = g.rim([x[0], y[0]], [x[1], y[1]]);
         let start = g.vertex(x[0], y[0]);
         let inside = (y[0]..y[1]).flat_map(|j| (x[0]..x[1]).map(move |i| j * g.w + i)).filter(|k| self.squares[*k]).count();
-        let mut path = vec![self.at(start)];
+        // 道は、辺の太さが隠れないように、長方形の少し外を通す
+        let (w, h) = (x[1] - x[0], y[1] - y[0]);
+        let beside = |k: usize, v: usize| {
+            let out = |low: bool, high: bool| if low { -BESIDE } else if high { BESIDE } else { 0.0 };
+            // 何歩目かで、下・右・上・左のどの辺にいるか
+            let (right, top, left) = (w, w + h, 2 * w + h);
+            let [i, j] = self.g.at(v);
+            self.row.place(&[i as f64 + out(k == 0 || k >= left, (right..=top).contains(&k)), j as f64 + out(k <= right || k == rim.len(), (top..=left).contains(&k)), 0.0])
+        };
+        let mut path = vec![beside(0, start)];
         let mut sum = false;
         let mut texts = vec![format!("{} から、長方形の周りを左回りに 1 周する", self.pair(start))];
         for (e, v) in &rim {
             let before = sum;
             sum ^= self.bits[*e];
-            path.push(self.at(*v));
+            path.push(beside(path.len(), *v));
             texts.push(format!("{} へ: {} ⊕ {} = {}", self.pair(*v), u8::from(before), u8::from(self.bits[*e]), u8::from(sum)));
         }
         let end = format!("長方形の周りの ⊕ は {}。囲んだ四角のうち値が 1 のものは {inside:\u{2007}>1$} 個で、その偶奇と同じ", u8::from(sum), self.squares.len().to_string().len());
@@ -220,7 +226,7 @@ impl Picture<'_> {
             *last = format!("{last}。{end}");
         }
         let count = path.len();
-        let line = s.line(Layer::new(Role::Result, &path).named("1 周する道"));
+        let line = s.line(Layer::new(Role::Result, &path));
         let dot = s.point(Layer::new(Role::Result, &path[..1]));
         s.frames = Some(Frames {
             name: "歩".into(),
