@@ -8,6 +8,9 @@
 //! | $A^{\mathsf T}$ | $(dA)^{\mathsf T}$ |
 //! | $\operatorname{tr}A$ | $\operatorname{tr}dA$ |
 //! | $\det A$ | $\operatorname{tr}(\operatorname{adj}(A)\,dA)$（$A$ が正則でなくても正しい） |
+//! | $e^A$ | $\int_0^1e^{sA}\,dA\,e^{(1-s)A}\,ds$（$A$ と $dA$ が交換するときだけ $e^A\,dA$） |
+//!
+//! 書き方は $Df(X)[H]$・$D_Hf(X)$・$D(X\mapsto X^2)(A)[H]$・$D_H(X\mapsto X^2)(A)$。$[H]$ の無い $D(X\mapsto X^2)$ は、写像 $H\mapsto XH+HX$ を答える（文書 41 の CG9）
 //!
 //! 式は、**語**（行列の文字の、順のある並び）の和で持つ（[`Val`]）。$X$・$H$ が数の行列なら、開いた式を今までの道が計算する。
 //! 決めていなければ、式のまま答え、等式は語が全部同じなら「真」、小さい整数の行列で外れれば「偽」と答える
@@ -37,6 +40,10 @@ enum Base {
     Sum(Val),
     /// 余因子行列 $\operatorname{adj}(A)$
     Adj(Val),
+    /// 指数関数 $e^A$
+    Exp(Val),
+    /// 指数関数の微分 $\int_0^1e^{sA}He^{(1-s)A}\,ds$（A, H）
+    Frechet(Val, Val),
 }
 
 /// 数の因子
@@ -99,6 +106,75 @@ impl Val {
         Val { matrix, words: Vec::new() }
     }
 
+    fn unit() -> Val {
+        Val { matrix: true, ..Val::number(1, 1) }
+    }
+
+    /// 行列の因子 1 つ
+    fn factor(base: Base) -> Val {
+        Val { matrix: true, words: vec![Word { scalars: Vec::new(), factors: vec![Factor { base, turned: false, inverse: false }], by: (1, 1) }] }
+    }
+
+    fn exp(&self) -> Val {
+        if self.words.is_empty() { Val::unit() } else { Val::factor(Base::Exp(self.clone())) }
+    }
+
+    /// 式の形だけで、交換すると分かるか
+    fn commutes(&self, o: &Val) -> bool {
+        matches!((self.mul(o), o.mul(self)), (Ok(a), Ok(b)) if a == b)
+    }
+
+    /// $e^A$ の、$A$ を $H$（self）の向きに動かした微分。H について 1 次なので、項ごとに分ける
+    fn through_exp(&self, a: &Val) -> R<Val> {
+        let mut out = Val::zero(true);
+        for w in &self.words {
+            let h = Val { matrix: true, words: vec![Word { scalars: Vec::new(), factors: w.factors.clone(), by: (1, 1) }] };
+            let one = if a.commutes(&h) { h.mul(&a.exp())? } else {
+                // A と交換する端の因子は、積分の外へ（X H と e^{sX²} なら X を外に）
+                let alone = |f: &Factor| Val { matrix: true, words: vec![Word { scalars: Vec::new(), factors: vec![f.clone()], by: (1, 1) }] };
+                let left = w.factors.iter().take_while(|f| a.commutes(&alone(f))).count();
+                let right = w.factors.iter().rev().take_while(|f| a.commutes(&alone(f))).count();
+                let part = |f: &[Factor]| Val { matrix: true, words: vec![Word { scalars: Vec::new(), factors: f.to_vec(), by: (1, 1) }] };
+                let n = w.factors.len();
+                part(&w.factors[..left]).mul(&Val::factor(Base::Frechet(a.clone(), part(&w.factors[left..n - right]))))?.mul(&part(&w.factors[n - right..]))?
+            };
+            let c = Val { matrix: false, words: vec![Word { factors: Vec::new(), ..w.clone() }] };
+            out = out.add(c.mul(&one)?)?;
+        }
+        Ok(out)
+    }
+
+    /// 文字 `s` を含むか
+    fn mentions(&self, s: &str) -> bool {
+        let mut all = Vec::new();
+        letters_of(self, &mut all);
+        all.iter().any(|(n, _)| n == s)
+    }
+
+    /// $\int_0^1$ の中身 $e^{sA}Me^{(1-s)A}$（s と 1 − s は逆でもよい）の積分
+    fn averaged(&self, s: &str) -> R<Val> {
+        let not = || Err("行列の写像の式の中の積分は、∫₀¹ e^{sA} H e^{(1−s)A} ds の形だけ読めます".to_string());
+        let mut out = Val::zero(true);
+        let t = Val::letter(s, false);
+        for w in &self.words {
+            // e^{sA} と交換する因子は、積のときに外へ出ている
+            let exp = |f: &Factor| matches!(&f.base, Base::Exp(p) if p.mentions(s));
+            let (Some(from), Some(to), false) = (w.factors.iter().position(exp), w.factors.iter().rposition(exp), w.scalars.iter().any(|x| Val::scalar(x.clone()).mentions(s))) else { return not() };
+            let (first, last) = (&w.factors[from], &w.factors[to]);
+            let (Base::Exp(p), Base::Exp(q), true) = (&first.base, &last.base, from < to) else { return not() };
+            let part = |f: &[Factor]| Val { matrix: true, words: vec![Word { scalars: Vec::new(), factors: f.to_vec(), by: (1, 1) }] };
+            let (before, m, after) = (part(&w.factors[..from]), part(&w.factors[from + 1..to]), part(&w.factors[to + 1..]));
+            let a = p.clone().add(q.clone())?;
+            let whole = |f: &Factor| !f.turned && !f.inverse;
+            if a.mentions(s) || [&before, &m, &after].iter().any(|v| v.mentions(s)) || !whole(first) || !whole(last) || t.mul(&a)? != *p && t.mul(&a)? != *q {
+                return not();
+            }
+            let c = Val { matrix: false, words: vec![Word { factors: Vec::new(), ..w.clone() }] };
+            out = out.add(c.mul(&before.mul(&m.through_exp(&a)?)?.mul(&after)?)?)?;
+        }
+        Ok(out)
+    }
+
     /// 同じ語をまとめて並べる
     fn sorted(matrix: bool, words: Vec<Word>) -> R<Val> {
         let mut all: BTreeMap<(Vec<Scalar>, Vec<Factor>), (i64, i64)> = BTreeMap::new();
@@ -141,6 +217,10 @@ impl Val {
                     match factors.last() {
                         Some(g) if g.base == f.base && g.turned == f.turned && g.inverse != f.inverse => {
                             factors.pop();
+                        }
+                        // e^A A = A e^A の形にそろえる
+                        Some(Factor { base: Base::Exp(a), turned: false, inverse: false }) if !matches!(f.base, Base::Exp(_) | Base::Frechet(..)) && a.commutes(&Val { matrix: true, words: vec![Word { scalars: Vec::new(), factors: vec![f.clone()], by: (1, 1) }] }) => {
+                            factors.insert(factors.len() - 1, f.clone());
                         }
                         _ => factors.push(f.clone()),
                     }
@@ -207,6 +287,14 @@ impl Val {
     fn trace(&self) -> R<Val> {
         let mut out = Vec::new();
         for w in &self.words {
+            // tr ∫ e^{sA} H e^{(1−s)A} ds = tr(e^A H)
+            if let [Factor { base: Base::Frechet(a, h), turned: false, inverse: false }] = w.factors.as_slice() {
+                for v in a.exp().mul(h)?.trace()?.words {
+                    let by = ratio(i128::from(v.by.0) * i128::from(w.by.0), i128::from(v.by.1) * i128::from(w.by.1))?;
+                    out.push(Word { scalars: v.scalars.into_iter().chain(w.scalars.clone()).collect(), factors: Vec::new(), by });
+                }
+                continue;
+            }
             let turned: Vec<Factor> = w.factors.iter().rev().map(|f| Factor { turned: !f.turned, ..f.clone() }).collect();
             let spin = |v: &[Factor]| (0..v.len().max(1)).map(|k| [&v[k.min(v.len())..], &v[..k.min(v.len())]].concat()).min().unwrap_or_default();
             // tr(A A⁻¹ B) のように、輪にすると隣り合うものは、mul が片方だけ消している
@@ -336,14 +424,20 @@ impl Reader<'_> {
                 let d = a.d.mul(&i)?.add(a.v.mul(&b.d)?.mul(&i)?.mul(&i)?.scaled(-1, 1)?)?;
                 Pair { v: a.v.mul(&i)?, d }
             }
+            Expr::Bin(BinOp::Pow, a, n) if matches!(**a, Expr::Const(crate::parser::Constant::E)) => self.exponential(n, env, depth)?,
+            Expr::Call(Func::Exp, a) if a.len() == 1 => self.exponential(&a[0], env, depth)?,
+            Expr::Binder { op, var, args, body } if op == "int" && matches!(args.as_slice(), [Expr::Num(0.0), Expr::Num(1.0)]) => {
+                let inside = go(body)?;
+                if !inside.d.words.is_empty() || !inside.v.matrix {
+                    return Err("積分の入った行列の写像の微分は、まだ計算できません".into());
+                }
+                still(inside.v.averaged(var)?)
+            }
             Expr::Bin(BinOp::Pow, a, n) if turn(n) => {
                 let a = go(a)?;
                 Pair { v: a.v.turned()?, d: a.d.turned()? }
             }
             Expr::Bin(BinOp::Pow, a, n) => {
-                if matches!(**a, Expr::Const(crate::parser::Constant::E)) {
-                    return Err("e^X の微分は ∫₀¹ e^{sX} H e^{(1−s)X} ds になり、式のままでは計算できません".into());
-                }
                 let n = integer(n).ok_or("行列の累乗の回数は、整数の数で書いてください")?;
                 let a = go(a)?;
                 if a.v.words.is_empty() && n <= 0 {
@@ -399,8 +493,18 @@ impl Reader<'_> {
                 let env: Vec<(String, Pair)> = letters.into_iter().zip(args).map(|(l, a)| Ok((l, go(a)?))).collect::<R<_>>()?;
                 self.both(&body, &env, depth + 1)?
             }
-            _ => return Err("行列の写像の微分は、和・積・整数乗・転置・tr・det で書いた式で計算できます".into()),
+            _ => return Err("行列の写像の微分は、和・積・整数乗・e^X・転置・tr・det で書いた式で計算できます".into()),
         })
+    }
+
+    /// $e^A$ と、その微分
+    fn exponential(&self, a: &Expr, env: &[(String, Pair)], depth: usize) -> R<Pair> {
+        let a = self.both(a, env, depth)?;
+        if !a.v.matrix && !a.d.matrix {
+            let v = Val::scalar(Scalar::Call("exp".into(), a.v));
+            return Ok(Pair { d: v.mul(&a.d)?, v });
+        }
+        Ok(Pair { d: a.d.through_exp(&a.v)?, v: a.v.exp() })
     }
 }
 
@@ -432,6 +536,8 @@ fn factors(v: &[Factor], st: Style) -> String {
             Base::Sum(s) => (shown(s, st), true),
             Base::Adj(s) if st == Style::Engine => (format!("{{adj}}({})", shown(s, st)), false),
             Base::Adj(s) => (format!("\\operatorname{{adj}}\\left({}\\right)", shown(s, st)), false),
+            Base::Exp(s) => (if st == Style::Engine { format!("e^({})", shown(s, st)) } else { format!("e^{{{}}}", shown(s, st)) }, run > 1 || f.inverse || f.turned),
+            Base::Frechet(a, h) => (averaged(a, h, st), st == Style::Engine || run > 1 || f.inverse || f.turned || v.len() > 1),
         };
         let wrap = |s: String| if st == Style::Engine { format!("({s})") } else { format!("\\left({s}\\right)") };
         let base = if group { wrap(base) } else { base };
@@ -448,6 +554,19 @@ fn factors(v: &[Factor], st: Style) -> String {
         k += run;
     }
     out.join(if st == Style::Engine { " " } else { "" })
+}
+
+/// $\int_0^1e^{sA}He^{(1-s)A}\,ds$ の書き方
+fn averaged(a: &Val, h: &Val, st: Style) -> String {
+    let s = ["s", "r", "q", "p", "t"].into_iter().find(|s| !a.mentions(s) && !h.mentions(s)).unwrap_or("s");
+    let many = |v: &Val| v.words.len() > 1 || v.words.iter().any(|w| w.by.0 < 0);
+    let (p, m) = (shown(a, st), shown(h, st));
+    if st == Style::Engine {
+        return format!("@int({s},0,1)(e^({s}*({p})) ({m}) e^((1-{s})*({p})))");
+    }
+    let inner = if many(a) { format!("\\left({p}\\right)") } else { p };
+    let m = if many(h) { format!("\\left({m}\\right)") } else { m };
+    format!("\\int_{{0}}^{{1}}e^{{{s}{inner}}}{m}e^{{\\left(1-{s}\\right){inner}}}\\,d{s}")
 }
 
 fn scalar(s: &Scalar, st: Style) -> String {
@@ -503,9 +622,64 @@ struct Found {
 enum Map {
     Named(String),
     Op(String),
+    /// 名前の無い写像 $X\mapsto X^2$ の、引数と式の文
+    Arrow(String, String),
+}
+
+/// 字句 `k` から始まる写像: $f$・$\det$・$\operatorname{tr}$・$(X\mapsto X^2)$ と、次の字句
+fn map_at(s: &Scan, k: usize) -> Option<(Map, usize)> {
+    match (s.tok(k)?, s.tok(k + 1)?) {
+        (Tok::Var(f), Tok::LParen) => Some((Map::Named(f.clone()), k + 1)),
+        (Tok::Op(o), Tok::LParen) if matches!(o.as_str(), "det" | "tr") => Some((Map::Op(o.clone()), k + 1)),
+        (Tok::LParen, Tok::Var(v)) if s.tok(k + 2) == Some(&Tok::Sym('↦')) => {
+            let end = s.close(k)?;
+            Some((Map::Arrow(v.clone(), s.chars(s.start(k + 3), s.start(end)).trim().into()), end + 1))
+        }
+        _ => None,
+    }
+}
+
+/// $D_Hf(A)$・$D_H(X\mapsto X^2)(A)$・$D(X\mapsto X^2)(A)[H]$。点・向きの無い $D(X\mapsto X^2)$ は、向きを空にして返す
+fn mapped(s: &Scan, k: usize) -> Option<Found> {
+    let Tok::Var(d) = s.tok(k)? else { return None };
+    let (along, at) = if let Some(h) = d.strip_prefix("D_").filter(|h| !h.is_empty()) {
+        (Some(h.to_string()), k + 1)
+    } else if d == "D" && s.tok(k + 1) == Some(&Tok::Sub) {
+        let end = s.close(k + 2)?;
+        (Some(s.arguments(k + 2, end).join(",")), end + 1)
+    } else if d == "D" {
+        (None, k + 1)
+    } else {
+        return None;
+    };
+    let (body, next) = map_at(s, at)?;
+    let arrow = if let Map::Arrow(v, _) = &body { Some(v.clone()) } else { None };
+    if along.is_none() && arrow.is_none() {
+        return None;
+    }
+    // 点を書かなければ、写像の文字のまま
+    let (point, mut to) = match (s.tok(next) == Some(&Tok::LParen)).then(|| s.close(next)).flatten() {
+        Some(end) => (s.arguments(next, end).join(","), end),
+        None => (arrow?, next - 1),
+    };
+    let along = match along {
+        Some(h) => h,
+        None => match slots(s, to + 1) {
+            Some((dirs, end)) => {
+                let [h] = dirs.as_slice() else { return None };
+                to = end;
+                h.clone()
+            }
+            None => String::new(),
+        },
+    };
+    Some(Found { body, at: point, along, from: k, to })
 }
 
 fn found(s: &Scan, k: usize) -> Option<Found> {
+    if let Some(f) = mapped(s, k) {
+        return Some(f);
+    }
     if let Some((1, f, args, dirs, to)) = super::direction::applied(s, k) {
         let ([a], [h]) = (args.as_slice(), dirs.as_slice()) else { return None };
         return Some(Found { body: Map::Named(f), at: a.clone(), along: h.clone(), from: k, to });
@@ -563,7 +737,7 @@ fn shaped(sheet: &Sheet, e: &Expr, own: &[(String, bool)], depth: usize) -> bool
 }
 
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    if !line.contains('D') || !line.contains(['[', '@']) || taken(sheet, "D") {
+    if !line.contains('D') || !line.contains(['[', '@', '↦', '_']) || taken(sheet, "D") {
         return Ok(None);
     }
     let Some(s) = Scan::new(line) else { return Ok(None) };
@@ -578,7 +752,9 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             let letters = |t: &str| Scan::new(t).map(|s| s.names()).unwrap_or_default();
             let (a, h) = (letters(&f.at), letters(&f.along));
             let matrix = |t: &str, v: &[String]| t.contains('⟦') || v.iter().any(|n| matrices(n));
-            matrix(&f.at, &a) && matrix(&f.along, &h)
+            // D_Hf(A) の f は、決めた 1 変数の関数だけ
+            let known = !matches!(&f.body, Map::Named(n) if f.from + 1 < s.len_tokens() && !matches!(function(sheet, n), Some((v, _)) if v.len() == 1) && s.tok(f.from) != Some(&Tok::Var("D".into())));
+            known && matrix(&f.at, &a) && (f.along.is_empty() || matrix(&f.along, &h))
         });
         let Some(f) = hit else {
             k += 1;
@@ -589,7 +765,10 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         }
         let parse = |t: &str| crate::parser::parse_with(t, &names).map_err(|e| e.to_string());
         let x = reader.both(&parse(&f.at)?, &[], 0)?.v;
-        let h = reader.both(&parse(&f.along)?, &[], 0)?.v;
+        // 向きの無い D(X ↦ X²)(A) は、写像 H ↦ …
+        let open_map = f.along.is_empty();
+        let own = ["H", "K", "V"].into_iter().find(|h| !generic_uses(line, h)).unwrap_or("H");
+        let h = if open_map { Val::letter(own, true) } else { reader.both(&parse(&f.along)?, &[], 0)?.v };
         let (letters, body) = match &f.body {
             Map::Op(o) => ("X".to_string(), Expr::Op { op: o.clone(), args: vec![Expr::Var("X".into())] }),
             Map::Named(n) => {
@@ -597,8 +776,17 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
                 let [v] = v.as_slice() else { return Err(format!("{} は 1 つの行列の関数にしてください", crate::expand::screen_name(n))) };
                 (v.clone(), parse(&b)?)
             }
+            Map::Arrow(v, b) => (v.clone(), parse(b)?),
         };
         let d = reader.both(&body, &[(letters, Pair { v: x, d: h })], 0)?.d;
+        if open_map {
+            if f.from != 0 || f.to + 1 != s.len_tokens() {
+                return Err(format!("D(…)(…) は写像なので、向きを [{own}] のように入れてから、式の中で使ってください"));
+            }
+            let latex = shown(&d, Style::Latex);
+            let kind = format!("行列の写像の微分（積の順を保つ）: {own} ↦ {}", super::show::words(&latex).unwrap_or_else(|| "右下の式".into()));
+            return Ok(Some(super::answer(Answer { kind, latex: format!("{own}\\mapsto {latex}") })));
+        }
         out.push_str(&s.chars(from, s.start(f.from)));
         // 数の値は、tr だけの行（「tr = …」の平面）と読まれないように、和の形で
         out.push_str(&if d.matrix { format!("({})", shown(&d, Style::Engine)) } else { format!("(0+{})", shown(&d, Style::Engine)) });
@@ -651,6 +839,26 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     Ok(Some(super::answer(Answer { kind: format!("成り立つ（真）。{which}（左辺を計算すると {}）", text(&first)), latex: String::new() })))
 }
 
+fn generic_uses(line: &str, n: &str) -> bool {
+    crate::generic::uses(line, n)
+}
+
+/// 行列の指数関数（n 次。小さくしてからテイラーの和、2 乗をくり返す）
+fn expm(a: &[Vec<f64>]) -> Vec<Vec<f64>> {
+    let n = a.len();
+    let times = |a: &[Vec<f64>], b: &[Vec<f64>]| -> Vec<Vec<f64>> { (0..n).map(|i| (0..n).map(|j| (0..n).map(|k| a[i][k] * b[k][j]).sum()).collect()).collect() };
+    let size = a.iter().map(|r| r.iter().map(|x| x.abs()).sum::<f64>()).fold(0.0, f64::max);
+    let halves = (size.max(1.0).log2().ceil() as i32 + 3).min(60);
+    let small: Vec<Vec<f64>> = a.iter().map(|r| r.iter().map(|x| x * 2f64.powi(-halves)).collect()).collect();
+    let unit: Vec<Vec<f64>> = (0..n).map(|i| (0..n).map(|j| f64::from(u8::from(i == j))).collect()).collect();
+    let (mut out, mut term) = (unit.clone(), unit);
+    for k in 1..=16 {
+        term = times(&term, &small).into_iter().map(|r| r.into_iter().map(|x| x / f64::from(k)).collect()).collect();
+        out.iter_mut().zip(&term).for_each(|(o, t)| o.iter_mut().zip(t).for_each(|(o, t)| *o += t));
+    }
+    (0..halves).fold(out, |m, _| times(&m, &m))
+}
+
 type Square = [[f64; 2]; 2];
 
 fn product(a: Square, b: Square) -> Square {
@@ -697,6 +905,16 @@ fn evaluated(v: &Val, at: &dyn Fn(&str) -> Square) -> Option<Square> {
                     let m = evaluated(v, at)?;
                     [[m[1][1], -m[0][1]], [-m[1][0], m[0][0]]]
                 }
+                Base::Exp(v) => {
+                    let m = expm(&evaluated(v, at)?.map(|r| r.to_vec()));
+                    [[m[0][0], m[0][1]], [m[1][0], m[1][1]]]
+                }
+                // exp [A, H; 0, A] の右上
+                Base::Frechet(a, h) => {
+                    let (a, h) = (evaluated(a, at)?, evaluated(h, at)?);
+                    let m = expm(&(0..4).map(|i| (0..4).map(|j| match (i / 2, j / 2) { (0, 1) => h[i % 2][j % 2], (1, 0) => 0.0, _ => a[i % 2][j % 2] }).collect()).collect::<Vec<_>>());
+                    [[m[0][2], m[0][3]], [m[1][2], m[1][3]]]
+                }
             };
             if f.turned {
                 b = [[b[0][0], b[1][0]], [b[0][1], b[1][1]]];
@@ -733,7 +951,8 @@ fn letters_of(v: &Val, out: &mut Vec<(String, bool)>) {
     for f in lists.into_iter().flatten() {
         match &f.base {
             Base::Letter(n) => put(n, true),
-            Base::Sum(v) | Base::Adj(v) => inner.push(v),
+            Base::Sum(v) | Base::Adj(v) | Base::Exp(v) => inner.push(v),
+            Base::Frechet(a, h) => inner.extend([a, h]),
         }
     }
     inner.into_iter().for_each(|v| letters_of(v, out));

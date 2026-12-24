@@ -316,7 +316,55 @@ fn matrix_formulas_hold_for_every_matrix() {
     truths("f(X)= ln @det(X)", &["Df(X) @gauss(H)= @tr(X^(-1)H)"], &["Df(X) @gauss(H)= @tr(XH)"]);
     // 文字の名前を変える
     truths("g(Y)=Y^(2)", &["Dg(P) @gauss(Q)=PQ+QP"], &["Dg(P) @gauss(Q)=2PQ"]);
-    refuses("f(X)=e^(X)", "Df(X) @gauss(H)", "e^X の微分は");
+}
+
+/// $e^X$・名前の無い写像・$D_Hf(X)$（文書 41 の CG9）
+#[test]
+fn exponentials_and_unnamed_matrix_maps() {
+    // 定義の極限と同じ値。X と H が交換しない・する、固有値が無理数
+    for (x, h, want) in [
+        ("⟦0,1;0,0⟧", "⟦0,0;1,0⟧", Some(r"\begin{pmatrix}\frac{1}{2} & \frac{1}{6}\\1 & \frac{1}{2}\end{pmatrix}")),
+        ("⟦1,0;0,2⟧", "⟦0,1;1,0⟧", Some(r"\begin{pmatrix}0 & e^{2}-e\\e^{2}-e & 0\end{pmatrix}")),
+        ("⟦1,2;3,4⟧", "⟦0,1;1,0⟧", None),
+    ] {
+        let d = &format!("X={x} ; H={h} ; f(X)=e^(X)");
+        if let Some(want) = want {
+            for row in ["Df(X) @gauss(H)", "{D_H} f(X)", "@lim(t,0) ((e^(X+tH)-e^(X))/(t))"] {
+                latex(d, row, want);
+            }
+        }
+        for row in ["Df(X) @gauss(H)", "@lim(t,0) ((e^(X+tH)-e^(X))/(t))"] {
+            with(d).read(row).unwrap_or_else(|e| panic!("{d} ; {row}: {e}"));
+        }
+        truths(d, &[], &["{D_H} f(X)=e^(X)H"]);
+    }
+    truths("X=⟦1,0;0,2⟧ ; H=⟦3,0;0,5⟧ ; f(X)=e^(X)", &["{D_H} f(X)=e^(X)H"], &["{D_H} f(X)=e^(X)"]);
+    // 名前の無い写像・向きを下に書く形は、[H] の形と同じ
+    for (f, det) in [("X^(2)", false), ("X^(-1)", false), (" @det X", true), (" @tr (AX)", true)] {
+        let d = &format!("{MATS} ; A=⟦2,0;1,1⟧ ; f(X)={f}");
+        let want = exact(d, "Df(X) @gauss(H)").latex();
+        for row in [format!("D(Y↦{})(X) @gauss(H)", f.replace('X', "Y")), format!("D_(H)(Y↦{})(X)", f.replace('X', "Y")), "{D_H} f(X)".to_string()] {
+            latex(d, &row, &want);
+        }
+        if det {
+            pair(d, "{D_H} f(X)", "@lim(t,0) ((f(X+tH)-f(X))/(t))");
+        }
+    }
+    // 向きを書かなければ、写像そのもの
+    latex("", "D(X↦X^(2))", r"H\mapsto HX+XH");
+    latex("", "D(X↦X^(-1))(A)", r"H\mapsto -A^{-1}HA^{-1}");
+    latex("", "D(X↦e^(X))", r"H\mapsto \int_{0}^{1}e^{sX}He^{\left(1-s\right)X}\,ds");
+    // どの行列でも
+    let exp = "f(X)=e^(X)";
+    truths(
+        exp,
+        &["{D_H} f(X)= @int(s,0,1)(e^(sX)He^((1-s)X))", "{D_H} f(X)= @int(r,0,1)(e^((1-r)X)He^(rX))", "D(X↦ @tr(e^(X)))(X) @gauss(H)= @tr(e^(X)H)", "Df(X) @gauss(X)=Xe^(X)"],
+        &["{D_H} f(X)=e^(X)H", "{D_H} f(X)=He^(X)", "D(X↦ @tr(e^(X)))(X) @gauss(H)= @tr(H)", "Df(X) @gauss(X)=e^(X)"],
+    );
+    truths("f(X)=Xe^(X)", &["Df(X) @gauss(X)=(X+X^(2))e^(X)"], &["Df(X) @gauss(X)=(X+X^(2))e^(2X)"]);
+    truths("f(X)=e^(X^(2))", &["Df(X) @gauss(H)= @int(s,0,1)(e^(sX^(2))(XH+HX)e^((1-s)X^(2)))"], &["Df(X) @gauss(H)=2Xe^(X^(2))H"]);
+    // 関数でない D_H は、今までどおり
+    assert!(with("f(x)=x^(2)").read("{D_H} f(3)").is_err());
 }
 
 // ---------------------------------------------------------------- 5 自分で決めた微分・積分
