@@ -174,7 +174,7 @@ export function loadGraph(id: string): unknown {
 
 /** 状態に式が 1 つも無いか（新しいグラフを開いたまま何もしていない） */
 export function isEmptyState(s: SavedState): boolean {
-  return s.items.every((it) => it.latex.trim() === '')
+  return s.items.every((it) => it.latex.trim() === '' && !it.note?.trim())
 }
 
 /**

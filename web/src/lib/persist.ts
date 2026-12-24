@@ -12,6 +12,8 @@ import type { ApparentMode, ComplexMode, FractalOptions, MultiplicityOptions, Pa
 /** 保存する式1つ分（計算結果などは保存しない） */
 export interface SavedItem {
   latex: string
+  /** 文章だけの行（メモ）の文 */
+  note?: string
   color: string
   visible: boolean
   limitSourceHidden?: boolean

@@ -16,7 +16,7 @@ export type Entry = UserSample | { label: string; reason: string; raw: unknown }
 
 // 他のグラフの行番号、回転、フォルダ、座標系や計算中の状態は持ち込まない。
 const portable = new Set<keyof UserSample['items'][number]>([
-  'latex', 'paramName', 'mapCoordRow', 'color', 'visible', 'opacity', 'backColor', 'grid', 'lineWidth',
+  'latex', 'note', 'paramName', 'mapCoordRow', 'color', 'visible', 'opacity', 'backColor', 'grid', 'lineWidth',
   'ranges', 'vertical', 'slider', 'complexMode', 'hidden', 'paintRange', 'sliceGraph',
   'complexCoords', 'complexEval', 'complexZ', 'slice', 'walls', 'boolean', 'field', 'ode',
   'layers', 'edges', 'apparent', 'curvature', 'topology', 'dimension', 'knotDiagram',

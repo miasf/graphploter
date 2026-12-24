@@ -135,6 +135,8 @@
   import { exactOdeSource, fieldsFromRow, givenConditions, looseCondition, odeConditions, rowWithInit, rowWithStart, type GivenConditions } from './lib/odeConditions'
   import { countedKind, curveSizeText, pointCount, pointKind, setKind } from './lib/dotRuns'
   import { isSetRow } from './lib/setText'
+  import NoteItem from './lib/NoteItem.svelte'
+  import { sampleNote } from './lib/noteText'
   import { dropPosition, folderSpan, placeBlock, placeItem, stepFolder, stepItem, type DropRow } from './lib/reorder'
 
   const PALETTE = ['#2d70b3', '#c74440', '#388c46', '#6042a6', '#fa7e19', '#1a9ea0']
@@ -161,6 +163,9 @@
       ...options,
     }
   }
+
+  /** 文章だけの行（メモ）の設定。何も描かないので、表示は切っておく（まとめて表示・計算し直しの相手にならない） */
+  const noteRow = (note: string): Partial<PlotItem> => ({ note, latex: '', visible: false })
 
   /** 操作で足した行（打った行と同じ。数の集合だけの行なら、集合の絵の印を付ける。文書 26 の SN5a） */
   const typedItem = (latex: string, options: Partial<PlotItem> = {}): PlotItem => newItem(latex, { view: withLineMark(undefined, '', latex), ...options })
@@ -1646,11 +1651,12 @@
 
   let sampleBrowser: SampleBrowser
   function registerSample(rows: PlotItem[], name?: string) {
-    const selected = rows.filter(it => it.latex.trim())
-    if (!selected.length) return alert('登録する式がありません。')
+    const selected = rows.filter(it => it.latex.trim() || it.note?.trim())
+    const first = selected.find(it => it.latex.trim())
+    if (!first) return alert('登録する式がありません。')
     const used = new Set(selected.flatMap(it => regionsUsed(it.latex).map(r => r.name)))
     sampleBrowser.register({
-      label: name || Array.from(selected[0].latex).slice(0, 40).join(''),
+      label: name || Array.from(first.latex).slice(0, 40).join(''),
       dims: space.dims,
       regions: Object.fromEntries(Object.entries(regions).filter(([key]) => used.has(key))),
       items: selected.map(it => ({
@@ -1666,6 +1672,7 @@
   function savedItem(it: PlotItem) {
     return {
       latex: it.latex,
+      note: it.note,
       color: it.color,
       visible: it.visible,
       limitSourceHidden: it.limitSourceHidden || undefined,
@@ -1938,6 +1945,7 @@
   /** グラフと自分のサンプルで共通の復元処理。 */
   function restoredSettings(si: SavedItem) {
     return {
+      ...(typeof si.note === 'string' ? noteRow(si.note) : { note: undefined }),
       ...savedIntegral(si),
       linear: savedLinear(si.linear),
       directionalLesson: si.directionalLesson && typeof si.directionalLesson === 'object'
@@ -5120,6 +5128,16 @@
     draftItem = newItem('')
   }
 
+  /** 文章だけの行を、一覧の終わりに足して打ち始める */
+  async function addNote() {
+    const made = newItem('', noteRow(''))
+    pushItem(made)
+    await tick()
+    const row = listEl.querySelector<HTMLElement>(`li[data-item-id="${made.id}"]`)
+    scrollJump(row, { block: 'nearest' })
+    row?.querySelector('textarea')?.focus()
+  }
+
   async function addAndFocus() {
     const id = draftItem.id
     addItem()
@@ -5171,7 +5189,7 @@
     items.splice(k, 0, copy)
     // 数の欄の式（文書 20 の PF2）も写すので、写した行の結果を作る
     if (items[k].fieldExprs) evalItemFieldKeys(items[k], Object.keys(items[k].fieldExprs))
-    schedule(items[k], 0)
+    if (copy.note === undefined) schedule(items[k], 0)
   }
 
   /** エンター: その式のすぐ下で入力を始める */
@@ -5417,7 +5435,9 @@
         seen.add(f.id)
         out.push({ kind: 'folder', folder: f, members: items.filter((it) => it.folder === f.id) })
       }
-      if (!f || !f.collapsed) out.push({ kind: 'item', item, index })
+      // 畳んでも、フォルダの頭のメモは残す（フォルダの説明として読めるように）
+      const about = item.note !== undefined && !!f && items.find((it) => it.folder === f.id) === item
+      if (!f || !f.collapsed || about) out.push({ kind: 'item', item, index })
     })
     for (const f of folders) if (!seen.has(f.id)) out.push({ kind: 'folder', folder: f, members: [] })
     const firstAux = items.findIndex(isAux)
@@ -5475,7 +5495,7 @@
 
   /** フォルダの中の式をまとめて表示・非表示にする（1つでも表示中なら、全部を非表示にする） */
   function toggleFolderVisible(members: PlotItem[]) {
-    const plots = members.filter((it) => !it.param)
+    const plots = members.filter((it) => !it.param && it.note === undefined)
     const show = !plots.some((it) => it.visible)
     for (const it of plots) {
       // まとめて押したのも自分で選んだ表示・非表示なので、積分の図を消しても戻さない（行の ● と同じ）。
@@ -5526,7 +5546,7 @@
     for (const j of inlineRegionsShown ?? []) showRegion(inlineKey(id, j))
     if (last.integral) showIntegral(restored)
     if (integralAutoHidden && last.integral) hiddenForIntegral.add(id)
-    schedule(restored, 0)
+    if (restored.note === undefined) schedule(restored, 0)
     for (const it of items) if (it.mapCoord === id) schedule(it, 0)
     await tick()
     scrollJump(listEl.querySelector<HTMLElement>(`li[data-item-id="${id}"]`), { block: 'nearest' })
@@ -10122,7 +10142,7 @@
     // 空の式が1つだけなら、それはサンプルで置き換える
     // （一覧に出ない行（積分の範囲・積分の図）が前にあることもあるので、一覧の行で調べる）
     const only = listed()
-    if (only.length === 1 && only[0].latex === '') removeItem(only[0])
+    if (only.length === 1 && only[0].latex === '' && only[0].note === undefined) removeItem(only[0])
     // 同じ名前のパラメータがすでにあれば足さない（名前は文字の形で比べる。si.param は「\varepsilon」のように LaTeX のこともある）
     const sameParam = (si: SampleItem) => {
       const name = si.param ? (latexParamName(si.latex) ?? si.param) : undefined
@@ -10143,7 +10163,10 @@
       }
     }
     // 式が3つ以上の例は、フォルダにまとめる（4つ以上なら折りたたんでおく）
-    const folder = adding.length >= 3 ? addFolder(sample.label.replace(/（.*$/, ''), adding.length >= 4 && !sample.openFolder).id : undefined
+    const folder = adding.length >= 3 ? addFolder(sample.label.replace(/（.*$| — .*$/, ''), adding.length >= 4 && !sample.openFolder).id : undefined
+    // 題の長い説明は、文章だけの行にして、式の上に置く（一覧の題は途中で切れて読めないため）
+    const about = sample.items.some((si) => si.options?.note !== undefined) ? '' : (sample.note ?? sampleNote(sample.label))
+    if (about) pushItem(newItem('', { ...noteRow(about), folder }))
     // 座標系で描く例: 用意した座標系（式・範囲が初期値のまま）があれば使い回し、無ければ作る
     let coordSys: number | undefined
     if (sample.coord) {
@@ -11850,7 +11873,7 @@
               <input class="folder-name" value={f.name} aria-label="フォルダの名前"
                 onchange={(e) => (f.name = e.currentTarget.value.trim() || f.name)} />
               <span class="folder-count" class:has-error={errors > 0}
-                >{row.members.length} 個{errors > 0 ? `（エラー ${errors}）` : ''}</span>
+                >{row.members.filter((it) => it.note === undefined).length} 個{errors > 0 ? `（エラー ${errors}）` : ''}</span>
               <button class="folder-btn" title="サンプルに入れる" aria-label="フォルダをサンプルに入れる"
                 onclick={() => registerSample(row.members, f.name)}>☆</button>
               <button class="folder-btn" title={shown ? '中の式をまとめて非表示にする' : '中の式をまとめて表示する'}
@@ -11865,6 +11888,18 @@
             {@const item = row.item}
             {@const i = row.index}
             {@const draft = row.kind === 'draft'}
+          {#if item.note !== undefined}
+            <NoteItem
+              {item}
+              index={i}
+              dragging={dragId === item.id || (dragFolderId !== null && item.folder === dragFolderId)}
+              onInput={(text) => (item.note = text)}
+              onRemove={() => deleteRow(item)}
+              onDuplicate={() => duplicateItem(item)}
+              onDrag={(phase, e) => dragItem(item, phase, e)}
+              onStep={(dir) => stepRow({ item }, dir)}
+            />
+          {:else}
           <ExpressionItem
             {item}
             {draft}
@@ -12148,10 +12183,12 @@
             onFolder={(fid) => setItemFolder(item, fid)}
           />
           {/if}
+          {/if}
         {/each}
       </ul>
       <div class="add-row">
         <button class="add" onclick={addAndFocus}>＋ 式を追加</button>
+        <button class="add" onclick={addNote} title="文章だけの行を足す（$ ではさむと数式）">＋ メモ</button>
         <button class="add" onclick={() => addFolder()}>＋ フォルダ</button>
         <button class="add" aria-expanded={matrixPicker} onclick={() => (matrixPicker = !matrixPicker)}>＋ 行列</button>
         {#if matrixPicker}
@@ -13141,12 +13178,17 @@
     position: relative;
     flex-wrap: wrap;
     display: flex;
-    gap: 8px;
+    gap: 5px;
     margin: 8px 16px;
+  }
+  /* 4 つを 1 段に収める（狭ければ次の段へ） */
+  .add-row .add {
+    padding: 8px 6px;
+    font-size: 13px;
+    white-space: nowrap;
   }
   .add-row .add:not(:first-child) {
     flex: 0 0 auto;
-    padding: 8px;
   }
   .folder {
     display: flex;

@@ -502,6 +502,8 @@ export interface PlotItem extends PlotStyle {
   id: number
   /** 入力された式（LaTeX）。計算エンジンに渡す前に latexToText で変換する */
   latex: string
+  /** 文章だけの行（メモ。NoteItem.svelte）の文。空の文でもメモの行。無ければ式の行。メモの行は latex が空・visible が偽で、何も計算しない */
+  note?: string
   /** 設定欄を開いているか */
   showSettings: boolean
   /** 媒介変数表示 (a, b, c) を、成分ごとに縦に並べた入力欄で編集するか */

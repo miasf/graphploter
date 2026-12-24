@@ -49,6 +49,8 @@ export interface SampleItem {
 
 export interface Sample {
   label: string
+  /** 開いたときに式の上に置くメモ。無ければ題の「題 — 説明」「題（説明）」から作る（noteText.ts の sampleNote）。空なら置かない */
+  note?: string
   /** 必要な次元（足りなければ自動で増やす） */
   dims?: number
   items: SampleItem[]
