@@ -319,6 +319,8 @@ fn formula(text: &str, letters: &Letters, hit: &mut bool) -> Option<String> {
         let (over, numeral) = match term(over, letters, hit) {
             Some(Term::All) => ("(ℤ∩[0,∞))".to_string(), true),
             Some(Term::Numeral(n)) => (format!("(ℤ∩[0,{n}-1])"), true),
+            // 自然数でない集合の集まりを動く文は、数の文に直せない
+            None if is_family(over) => return None,
             _ => (over.to_string(), false),
         };
         let mut inner = letters.clone();

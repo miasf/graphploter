@@ -1,4 +1,4 @@
-//! 集合の集合の図: 要素を点に、包含を下から上への線にしたハッセ図（線は、間にほかの要素の無い組だけ）。
+//! 集合の集合の図（⚙ で ∈ の図を選んだ行は `universe.rs`）: 要素を点に、包含を下から上への線にしたハッセ図（線は、間にほかの要素の無い組だけ）。
 //!
 //! - 並べ方は、関係のハッセ図（`diagram.rs`）と同じ枠と並べ替え。行を作ったときの表示範囲の中央に置き、拡大しても動かない（⚙ の値 `box`）
 //! - 冪集合は、段（要素の個数）と段の中の番号から位置を直に決め、見えている点だけを描く（もとの集合が 100 個でも、開かずに描ける）。
@@ -15,15 +15,15 @@ const LETTER: f64 = 8.0;
 const NEAREST: f64 = 4.0;
 
 /// 置く枠と、画面の 1 画素の幅
-struct Place<'a> {
-    row: &'a Row<'a>,
+pub(super) struct Place<'a> {
+    pub row: &'a Row<'a>,
     /// [横の最小, 最大, 縦の最小, 最大]
-    frame: [f64; 4],
-    px: f64,
+    pub frame: [f64; 4],
+    pub px: f64,
 }
 
 impl<'a> Place<'a> {
-    fn new(row: &'a Row<'a>, s: &mut Scene) -> Place<'a> {
+    pub fn new(row: &'a Row<'a>, s: &mut Scene) -> Place<'a> {
         let v = row.view;
         // 3D では、立てた平面（横と縦）に置く。2D の計算する範囲は、画面の 1.5 倍
         let (key, up, shrink) = if row.flat { ("box", 2, 1.5) } else { ("box3", 4, 1.0) };
@@ -40,7 +40,7 @@ impl<'a> Place<'a> {
         Place { row, frame, px: super::super::numbers::pixel(row) }
     }
 
-    fn at(&self, p: [f64; 2]) -> P3 {
+    pub fn at(&self, p: [f64; 2]) -> P3 {
         if self.row.flat {
             self.row.place(&[p[0], p[1], 0.0])
         } else {
@@ -60,6 +60,12 @@ pub(super) fn scene(row: &Row, set: &Set) -> Result<Scene, String> {
     let mut s = Scene::new(kind(set, partial));
     if !row.draw {
         return Ok(s);
+    }
+    // ∈ の図（文書 31 の LF7。⚙ で選んだ行だけ）
+    if let Some(v) = super::universe::view(row.settings) {
+        if super::universe::scene(row, &mut s, set, v)? {
+            return Ok(s);
+        }
     }
     match set {
         Set::Power(base) if base.count().is_none() => {
