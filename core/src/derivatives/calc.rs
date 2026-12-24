@@ -117,18 +117,30 @@ impl<'a> Calc<'a> {
         out
     }
 
-    /// 式が (文字の無い係数) × 積分 1 つの和で、範囲が全部同じなら、まとめた積分の中と動く文字
-    pub fn single_integral(&self, t: &Term) -> Option<(Term, String)> {
+    /// 関数 `name` の印を含む式か（積分の中も）
+    fn mentions(&self, t: &Term, name: &str) -> bool {
+        self.marks_in(t).any(|(_, k)| match k {
+            Kind::Fun { name: n, at, .. } => n == name || at.iter().any(|a| self.mentions(a, name)),
+            Kind::Int { body, lo, hi, .. } => [body, lo, hi].iter().any(|a| self.mentions(a, name)),
+        })
+    }
+
+    /// 向きの関数 `h` の入った積分 × 係数（係数は、$\int u$ のような h の無い積分でもよい）の和で、範囲が全部同じなら、まとめた積分の中と
+    /// 動く文字。h が積分の外にあれば None
+    pub fn single_integral(&self, t: &Term, h: &str) -> Option<(Term, String)> {
         let items = match commands::expand(t) {
             Term::Add(v) => v,
             t => vec![t],
         };
         let mut found: Option<(Vec<Term>, String, Term, Term)> = None;
         for item in items {
-            let marks: Vec<(String, Kind)> = self.marks_in(&item).filter(|(_, k)| matches!(k, Kind::Int { .. })).collect();
-            // 中に向きの関数のある積分だけが、積分の候補（残りは係数）
-            let (s, var, body, lo, hi) = marks.iter().rev().find_map(|(s, k)| if let Kind::Int { var, body, lo, hi } = k { Some((s, var, body, lo, hi)) } else { None })?;
+            // 中に向きの関数のある積分が、ちょうど 1 つ（残りは係数）
+            let marks: Vec<(String, Kind)> = self.marks_in(&item).filter(|(s, _)| self.mentions(&Term::Sym(s.clone()), h)).collect();
+            let [(s, Kind::Int { var, body, lo, hi })] = marks.as_slice() else { return None };
             let c = plain::diff(&item, s).ok()?;
+            if self.mentions(&c, h) {
+                return None;
+            }
             let body = mul(vec![c, body.clone()]);
             match &mut found {
                 None => found = Some((vec![body], var.clone(), lo.clone(), hi.clone())),

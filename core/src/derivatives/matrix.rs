@@ -145,7 +145,20 @@ impl Val {
                         _ => factors.push(f.clone()),
                     }
                 }
-                let scalars = a.scalars.iter().chain(&b.scalars).cloned().collect();
+                let mut scalars: Vec<Scalar> = a.scalars.clone();
+                for s in &b.scalars {
+                    // s · (1/s) = 1
+                    let undone = |t: &Scalar| match (t, s) {
+                        (Scalar::Inverse(v), s) | (s, Scalar::Inverse(v)) => *v == Val::scalar(s.clone()),
+                        _ => false,
+                    };
+                    match scalars.iter().position(undone) {
+                        Some(k) => {
+                            scalars.remove(k);
+                        }
+                        None => scalars.push(s.clone()),
+                    }
+                }
                 out.push(Word { scalars, factors, by: ratio(i128::from(a.by.0) * i128::from(b.by.0), i128::from(a.by.1) * i128::from(b.by.1))? });
             }
         }
@@ -208,6 +221,41 @@ impl Val {
             out.push(Word { scalars, factors: Vec::new(), by: w.by });
         }
         Val::sorted(false, out)
+    }
+
+    /// 行列の文字 1 つの余因子行列を、$\operatorname{adj}(X)=\det(X)X^{-1}$ に（$X^{-1}$ の出てくる等式だけ。$X$ が正則のとき正しい）
+    fn without_adjugate(&self) -> R<Val> {
+        let mut out = Val::zero(self.matrix);
+        for w in &self.words {
+            let mut now = Val { matrix: false, words: vec![Word { scalars: Vec::new(), factors: Vec::new(), by: w.by }] };
+            let row = |f: &[Factor]| -> R<Val> {
+                let mut m = Val { matrix: true, ..Val::number(1, 1) };
+                for x in f {
+                    m = m.mul(&match &x.base {
+                        Base::Adj(v) if !x.turned && !x.inverse => Val::scalar(Scalar::Det(v.clone())).mul(&v.inverse()?)?,
+                        _ => Val { matrix: true, words: vec![Word { scalars: Vec::new(), factors: vec![x.clone()], by: (1, 1) }] },
+                    })?;
+                }
+                Ok(m)
+            };
+            for s in &w.scalars {
+                now = now.mul(&match s {
+                    Scalar::Trace(f) => row(f)?.trace()?,
+                    s => Val::scalar(s.clone()),
+                })?;
+            }
+            if self.matrix {
+                now = now.mul(&row(&w.factors)?)?;
+            }
+            out = out.add(now)?;
+        }
+        Ok(out)
+    }
+
+    /// 逆行列 $X^{-1}$ が出てくるか
+    fn inverts(&self) -> bool {
+        let f = |v: &[Factor]| v.iter().any(|f| f.inverse);
+        self.words.iter().any(|w| f(&w.factors) || w.scalars.iter().any(|s| matches!(s, Scalar::Trace(v) if f(v))))
     }
 
     fn adjugate(&self) -> Val {
@@ -552,7 +600,10 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         if p[0].matrix != p[1].matrix && !p[0].words.is_empty() && !p[1].words.is_empty() {
             return Err("等号の左右の、片方が行列で、片方が数です".into());
         }
-        let d = p[0].clone().add(p[1].clone().scaled(-1, 1)?)?;
+        let mut d = p[0].clone().add(p[1].clone().scaled(-1, 1)?)?;
+        if d.inverts() {
+            d = d.without_adjugate()?;
+        }
         if !d.words.is_empty() {
             let kind = match counterexample(&d) {
                 Some(why) => format!("成り立たない（偽）。{why}"),

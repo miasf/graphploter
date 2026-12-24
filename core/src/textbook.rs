@@ -68,7 +68,7 @@ pub(crate) struct Sheet<'a> {
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[crate::derivatives::read, quotients::read, permutations::read, entries::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read];
+const STEPS: &[Step] = &[quotients::read, permutations::read, entries::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read];
 /// これから読む行だけに掛ける段
 const ROW_STEPS: &[Step] = &[again::read];
 
@@ -84,6 +84,17 @@ thread_local! {
 /// 書き直して文から消えた定義の名前（その定義が変わったら、行を計算し直すため）
 pub(crate) fn depends(line: &str, names: Vec<String>) {
     USED.with(|u| u.borrow_mut().push((line.trim().into(), names)));
+}
+
+/// 文 `from` で覚えた名前を、その文を入れた行 `to` でも使う
+pub(crate) fn carry(from: &str, to: &str) {
+    USED.with(|u| {
+        let mut u = u.borrow_mut();
+        let names: Vec<String> = u.iter().filter(|x| x.0 == from.trim()).flat_map(|x| x.1.clone()).collect();
+        if !names.is_empty() {
+            u.push((to.trim().into(), names));
+        }
+    });
 }
 
 /// 数列の行の役目を覚える
@@ -105,6 +116,24 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     entries::forget();
     cosets::forget();
     let mut now: Option<Vec<String>> = None;
+    // 微分の書き方（文書 41 の CG2）。値の行の計算は重いことがあるので、ほかの行は定義の行だけ開く
+    {
+        let mut lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
+        let sheet = Sheet::new(params, &lines, rows);
+        let mut changed = false;
+        for l in lines.iter_mut() {
+            let mut notes = Vec::new();
+            if let Ok(Some(t)) = crate::derivatives::read_line(l, &sheet, &mut notes) {
+                remember(l, &t, notes);
+                *l = t;
+                changed = true;
+            }
+        }
+        step_rows(crate::derivatives::read, &sheet, rows)?;
+        if changed {
+            now = Some(lines);
+        }
+    }
     for step in STEPS {
         let mut lines: Vec<String> = now.take().unwrap_or_else(|| src.lines().map(|l| l.trim().to_string()).collect());
         let sheet = Sheet::new(params, &lines, rows);

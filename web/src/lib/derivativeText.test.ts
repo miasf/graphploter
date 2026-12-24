@@ -41,6 +41,10 @@ try {
 }
 check('名前の無い添字は、今までどおり断る', refused, true)
 
+// 1 要素の波括弧は、集合（小数部分ではない）。保存した行でも同じ
+check('一点の劣微分', [raw`\partial f(3)=\{6\}`, raw`\partial f\left(1\right)=\left\{-1\right\}`].map(text), ['∂f(3)=⦃6⦄', '∂f(1)=⦃-1⦄'])
+check('小数部分は変えない', text(raw`y=\{x\}`), 'y=@fracpart(x)')
+
 // 条件の後ろの (∀x)
 const set = (latex: string) => bare(latexToSetText(latex))
 check('後ろの ∀', set(raw`\{s\mid f(x)\ge f(a)+s(x-a)\ (\forall x)\}`), '⦃s∣@forall(x)f(x)>=f(a)+s(x-a)⦄')

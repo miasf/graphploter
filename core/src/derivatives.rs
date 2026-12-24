@@ -45,8 +45,36 @@ mod wirtinger;
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
 const STEPS: &[Step] = &[sided::read, subgradient::read, functional::read, distribution::read, matrix::read, direction::read, wirtinger::read, products::read, slope::read];
 
-/// 行の文の、微分の書き方を開く
+/// 定義の行 `S=…`・`g(x)=…` の、左辺と右辺の文（座標・スライダーの等式は定義でない）
+fn definition<'a>(line: &'a str, sheet: &Sheet) -> Option<(&'a str, &'a str)> {
+    let (head, body) = line.split_once('=')?;
+    if body.contains('=') {
+        return None;
+    }
+    let s = Scan::new(head)?;
+    let Tok::Var(v) = s.tok(0)? else { return None };
+    let name = s.len_tokens() == 1 && crate::equation::coord_index(v).is_none() && !sheet.params.contains_key(v);
+    (name || crate::parser::definition_head(&format!("{head}=0")).is_some()).then_some((head, body))
+}
+
+/// 式の一覧のほかの行（定義の行だけを開く。値の行は、その行を読むときに）
+pub(crate) fn read_line(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    if definition(line, sheet).is_some() { read(line, sheet, notes) } else { Ok(None) }
+}
+
+/// これから読む行の文の、微分の書き方を開く。定義の行は右辺だけ（真偽・式の答えにはしない）
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    let Some((head, body)) = definition(line, sheet) else { return opened(line, sheet, notes) };
+    // 値にして消した名前は、行の全体の文で覚える
+    let new = opened(body.trim(), sheet, notes)?.filter(|t| answered(t).is_none());
+    Ok(new.map(|t| {
+        let line = format!("{head}={t}");
+        crate::textbook::carry(&t, &line);
+        line
+    }))
+}
+
+fn opened(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let mut now: Option<String> = None;
     USED.with(|u| u.borrow_mut().clear());
     for step in STEPS {
@@ -222,7 +250,7 @@ pub(crate) fn taken(sheet: &Sheet, name: &str) -> bool {
             // D=…・D(f,x)=…・D(f)(x)=…・D_(n)=…。D_+f(0)=2 や D(x|x|)=… の D は、決めた名前ではない
             let head = match s.tok(1) {
                 None => true,
-                Some(Tok::LParen) => s.close(1).is_some_and(|e| (2..e).all(|k| matches!(s.tok(k), Some(Tok::Var(_) | Tok::Comma))) && matches!(s.tok(e + 1), None | Some(Tok::LParen))),
+                Some(Tok::LParen) => s.close(1).is_some_and(|e| (2..e).all(|k| matches!((s.tok(k), k % 2), (Some(Tok::Var(_)), 0) | (Some(Tok::Comma), 1))) && matches!(s.tok(e + 1), None | Some(Tok::LParen))),
                 Some(Tok::Sub) => s.close(2).is_some_and(|e| e + 1 == s.len_tokens()),
                 _ => false,
             };

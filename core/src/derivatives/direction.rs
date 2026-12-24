@@ -60,6 +60,12 @@ fn components(args: &[String], n: usize, sheet: &Sheet) -> Option<Vec<String>> {
     })
 }
 
+/// 書いたままの組 `(1,1)` の成分
+fn listed(t: &str, n: usize) -> Option<Vec<String>> {
+    let s = Scan::new(t.trim())?;
+    (s.tok(0) == Some(&Tok::LParen) && s.close(0) == Some(s.len_tokens() - 1)).then(|| s.arguments(0, s.len_tokens() - 1)).filter(|v| v.len() == n)
+}
+
 /// 名前 `v` が、どれかの行で組（ベクトル）と決めてあるか
 fn vector(sheet: &Sheet, v: &str) -> bool {
     sheet.lines.iter().any(|l| {
@@ -86,6 +92,17 @@ fn value(f: &str, args: &[String], dirs: &[String], sheet: &Sheet) -> Result<Opt
     let Some(at) = components(args, n, sheet) else {
         return Err(format!("{shown} は {n} 変数の関数なので、点は {n} つの成分で書いてください"));
     };
+    // 値がベクトルの関数は、成分ごとの差の商の極限で
+    let right = function(sheet, f).map(|r| r.1).unwrap_or_default();
+    if Scan::new(&right).is_some_and(|s| s.tok(0) == Some(&Tok::LParen) && s.close(0) == Some(s.len_tokens() - 1) && s.arguments(0, s.len_tokens() - 1).len() > 1) {
+        let [v] = dirs else { return Err(format!("値がベクトルの {shown} の 2 階の微分は、まだ計算できません")) };
+        let Some(v) = components(std::slice::from_ref(v), n, sheet).or_else(|| listed(v, n)) else {
+            return Err(format!("向きは {n} つの成分のベクトルで書いてください"));
+        };
+        let h = super::letter(sheet, &[&at.join(","), &v.join(",")]);
+        let moved: Vec<String> = at.iter().zip(&v).map(|(a, c)| format!("({a})+{h}*({c})")).collect();
+        return Ok(Some(format!("(@lim({h},0) (({name}({})-{name}({}))/({h})))", moved.join(","), at.join(","))));
+    }
     let inner: String = dirs.iter().map(|v| format!("@dirv({v}) ")).collect();
     let point: String = at.iter().zip(LETTERS).map(|(a, x)| format!(",{x},{a}")).collect();
     // 2 つ目からは括弧で囲む（D_u(D_v f)）

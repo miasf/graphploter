@@ -216,6 +216,10 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     notes.push("微分の演算子は、右から順に掛けました".into());
     // 決めた関数の式だけの行は、図・値の道へ
     let equality = out.contains('=') && !out.trim_start().starts_with(['y', 'z']);
+    // 初めの値のある行 (∂_t + c∂_x)u = 0, u(x,0) = … は、時間発展の行として読ませる
+    if s.outside(|t| *t == Tok::Comma) {
+        return Ok(Some(out));
+    }
     // 時刻 t などの残る式は、図にできないので、式のまま答える
     let drawn = |v: &String| matches!(v.as_str(), "x" | "y" | "z") || sheet.params.contains_key(v);
     if opaque.is_empty() && !equality && letters.iter().all(drawn) {

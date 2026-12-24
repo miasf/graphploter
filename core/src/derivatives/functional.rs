@@ -255,7 +255,7 @@ fn value(f: &Found, sheet: &Sheet, calc: &Calc) -> Result<Term, String> {
         return Ok(first);
     }
     // δJ/δu = Σ (−1)^k d^k/dx^k (h^{(k)} の係数)
-    let (inside, var) = calc.single_integral(&first).ok_or("汎関数微分は、1 つの積分で書いた J で計算できます（和は 1 つの積分にまとめてください）")?;
+    let (inside, var) = calc.single_integral(&first, &hidden).ok_or("汎関数微分は、1 つの積分で書いた J で計算できます（和は 1 つの積分にまとめてください）")?;
     let mut out = Vec::new();
     for (k, mark) in calc.slots(&inside, &hidden) {
         let c = calc.partial(&inside, &mark)?;

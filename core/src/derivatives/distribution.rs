@@ -522,9 +522,10 @@ fn primed(line: &str, known: &dyn Fn(&str) -> bool) -> Option<String> {
             (Some(Tok::Caret), Some(Tok::LParen), Some(Tok::Num(n)), Some(Tok::RParen)) => (*n as usize, k + 5),
             _ => (1, k + 1),
         };
-        // D(x|x|) のような式は、括弧ごと印に
-        if s.tok(j) == Some(&Tok::LParen) && n <= 6 {
-            let end = s.close(j)?;
+        // D(x|x|)・D|x| のような式は、括弧ごと印に
+        let called = matches!(s.tok(j), Some(Tok::Func(_))) && s.tok(j + 1) == Some(&Tok::LParen);
+        if (called || s.tok(j) == Some(&Tok::LParen)) && n <= 6 {
+            let end = s.close(if called { j + 1 } else { j })?;
             out.push_str(&s.chars(from, s.start(k)));
             let mut inner = s.chars(s.start(j), s.end(end));
             for _ in 0..n {
@@ -585,10 +586,19 @@ fn applied(line: &str, names: &BTreeSet<String>) -> Option<String> {
 }
 
 /// $\delta_1$（字句では 1 つの名前 `delta1`）を `{delta}(x-1)` に
+///
+/// 段の関数 `heaviside` と δ(x) の `dirac`（$\operatorname H'(x)=\delta(x)$ はこの名前で届く）も、H と {delta} に
 fn numbered(line: &str) -> String {
-    let Some(s) = Scan::new(line).filter(|_| line.contains("{delta}_")) else { return line.into() };
+    let steps = (line.contains("heaviside") || line.contains("dirac")) && (line.contains('D') || line.contains('\''));
+    let Some(s) = Scan::new(line).filter(|_| line.contains("{delta}_") || steps) else { return line.into() };
     let (mut out, mut from) = (String::new(), 0);
     for k in 0..s.len_tokens() {
+        if let Some(Tok::Func(f @ (Func::Heaviside | Func::Dirac))) = s.tok(k).filter(|_| steps) {
+            out.push_str(&s.chars(from, s.start(k)));
+            out.push_str(if *f == Func::Heaviside { " H" } else { " {delta}" });
+            from = s.end(k);
+            continue;
+        }
         let Some(Tok::Var(v)) = s.tok(k) else { continue };
         let Some(n) = v.strip_prefix("delta").filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) else { continue };
         let next = s.after_primes(k);
@@ -601,10 +611,13 @@ fn numbered(line: &str) -> String {
 }
 
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    let line = &numbered(line);
+    // H・δ を自分で決めていれば、書き直さない
+    let own = |n: &str| taken(sheet, n) || sheet.params.contains_key(n);
+    let line = &if own("H") || own("delta") { line.to_string() } else { numbered(line) };
     let delta = line.contains("{delta}") && !taken(sheet, "delta") && !sheet.params.contains_key("delta");
     let pairing = line.contains("@dot(");
-    let step = line.contains("H'") && !taken(sheet, "H") && !sheet.params.contains_key("H");
+    // H' は、常微分方程式の行 H′ = −H の未知の名前かもしれないので、δ か積分のある行だけ
+    let step = line.contains("H'") && line.contains("@int") && !taken(sheet, "H") && !sheet.params.contains_key("H");
     if !delta && !pairing && !step && !line.trim_start().starts_with('D') || taken(sheet, "D") {
         return Ok(None);
     }
@@ -614,7 +627,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let known = |f: &str| f == "delta" && delta || f == "H" && h || single(f);
     // 微分があるか（δ だけの積分・等式は、ほかの道の受け持ち）
     let derives = (0..s.len_tokens()).any(|k| match s.tok(k) {
-        Some(Tok::Var(f)) if f == "D" => matches!(s.tok(k + 1), Some(Tok::Var(g)) if known(g)) || matches!(s.tok(k + 1), Some(Tok::Caret | Tok::LParen)),
+        Some(Tok::Var(f)) if f == "D" => matches!(s.tok(k + 1), Some(Tok::Var(g)) if known(g)) || matches!(s.tok(k + 1), Some(Tok::Caret | Tok::LParen | Tok::Func(_))),
         Some(Tok::Var(f)) => known(f) && s.tok(k + 1) == Some(&Tok::Prime) && (f == "delta" || f == "H" || delta || pairing),
         _ => false,
     });

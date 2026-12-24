@@ -1158,6 +1158,8 @@ function convertRow(latex: string): string {
  * `h(\{1,3\})=\{1\}`（文書 32 の BA6）。保存した行では、`\{1,3\}` が開いた区間 (1,3) と同じ字になって、黙って違う答えになっていた
  */
 function comparesSets(latex: string): boolean {
+  // 劣微分 \partial f(0)=\{0\}（文書 41 の CG2）
+  if (/\\partial\s*(?:_\s*\{?\s*C\s*\}?|\^\s*\{?\s*\\circ\s*\}?)?\s*[a-z]\s*(?:\\left\s*)?\(/.test(latex) && /\\(?:\{|lbrace)/.test(latex)) return true
   // ∀X\subseteq\{1,2\}（[`subsetsAsMembers`]）
   if (/\\(?:forall|exists)\s*[A-Za-z](?:\s*,\s*[A-Za-z])*\s*\\subseteq\s*(?:\\left\s*)?\\(?:\{|lbrace)/.test(latex)) return true
   // 商 D/{\sim}・K/I と並べた波括弧（\{1,3\}\in D/{\sim}・K/\{1,2\}）

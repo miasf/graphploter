@@ -1749,12 +1749,17 @@ fn limit_plain(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, sequenc
     let t = c.under(var, props, |c| c.symbol_body(var, body))?;
     c.analytic = true;
     // 値が行列の極限（文書 41 の CG2）は、成分ごとに
-    if let Term::Matrix(rows, cols, items) = &t {
+    let parts = match &t {
+        Term::Matrix(_, _, v) | Term::Tuple(v) => Some(v),
+        _ => None,
+    };
+    if let Some(items) = parts {
         let one = |u: &Term| match limit(&super::commands::expand(u), var, &point, side)? {
             Lim::Value(v) => Ok(v),
             _ => Err(Stop::NotExist("成分が発散します".into())),
         };
-        return Ok(Term::Matrix(*rows, *cols, items.iter().map(one).collect::<Result<_, _>>()?));
+        let items = items.iter().map(one).collect::<Result<_, _>>()?;
+        return Ok(if let Term::Matrix(rows, cols, _) = &t { Term::Matrix(*rows, *cols, items) } else { Term::Tuple(items) });
     }
     match limit(&t, var, &point, side) {
         Ok(Lim::Value(v)) => Ok(v),

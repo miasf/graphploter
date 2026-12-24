@@ -253,6 +253,8 @@ fn second_derivatives_take_two_directions() {
     truths(d, &["D^(2)f(p)[u,v]=D^(2)f(p)[v,u]"], &["D^(2)f(p)[u,v]=D^(2)f(p)[u,u]"]);
     refuses(FIELD, "D^(2)f(1,2)[(1,0),(0,1),(1,1)]", "向きを 2 つ");
     value("g(x)=x^(3)", "D^(2)g(2)[5,7]", "420");
+    // 値がベクトルの関数: (xy, x+y) の (1,2) での微分は ((2,1),(1,1))
+    value("g(x,y)=(xy,x+y)", "Dg(1,2) @gauss((1,3))", r"\left(5,4\right)");
     // 微分の後ろでない [ ] は、今までどおり
     value("", "@gauss(7/2)", "3");
 }
@@ -304,6 +306,8 @@ fn matrix_formulas_hold_for_every_matrix() {
         let d = format!("f(X)={f}");
         truths(&d, &[&format!("Df(X) @gauss(H)={yes}")], &[&format!("Df(X) @gauss(H)={no}")]);
     }
+    truths("", &["D @det (X) @gauss(H)= @det(X) @tr(X^(-1)H)"], &["D @det (X) @gauss(H)= @tr(X^(-1)H)"]);
+    truths("f(X)= ln @det(X)", &["Df(X) @gauss(H)= @tr(X^(-1)H)"], &["Df(X) @gauss(H)= @tr(XH)"]);
     // 文字の名前を変える
     truths("g(Y)=Y^(2)", &["Dg(P) @gauss(Q)=PQ+QP"], &["Dg(P) @gauss(Q)=2PQ"]);
     refuses("f(X)=e^(X)", "Df(X) @gauss(H)", "e^X の微分は");
@@ -404,6 +408,10 @@ fn euler_lagrange_equations() {
     truths(&format!("{ENERGY} ; u(x)=x^(2)"), &["(({delta} J)/({delta} u))=2x^(2)-4"], &["(({delta} J)/({delta} u))=0"]);
     // 2 階の微分・ほかの文字
     latex("K(v)= @int(t,0,2)(v''^(2))", "(({delta} K)/({delta} v))", r"2v^{(4)}\left(x\right)");
+    // 積分の 2 乗: 2∫u（h の無い積分は、係数に残る）
+    let square = "J(u)=( @int(x,0,1)(u) )^(2)";
+    latex(square, "(({delta} J)/({delta} u))", r"2\int_{0}^{1}u\left(t\right)\,dt");
+    truths(&format!("{square} ; u(x)=x^(2)"), &["(({delta} J)/({delta} u))=2/3"], &["(({delta} J)/({delta} u))=0"]);
     refuses("K(a)=a^(2)", "(({delta} K)/({delta} a))", "汎関数ではありません");
 }
 
@@ -438,6 +446,8 @@ fn jumps_become_point_weights() {
     // 1 で 1 から 4 へ跳ぶ: Df = {f′} + 3δ₁
     let d = "f(x)=@cases(x, x<1; x^(2)+3)";
     says(d, "Df", &["3δ", "普通の導関数は無く"]);
+    truths("", &["D(xH)=H", "D^(2)(xH)= {delta}", "D abs(x)=2H-1"], &["D(xH)= {delta}", "D^(2)(xH)=H", "D abs(x)=H"]);
+    truths("", &["heaviside '(x)= dirac(x)"], &["heaviside '(x)=2 dirac(x)"]);
     truths("g(x)=@cases(0, x<2; 5)", &["Dg=5 {delta}_2"], &["Dg=5 {delta}"]);
     refuses("f(x)=1/x", "@dot(Df,phi)", "超関数");
 }
@@ -450,9 +460,22 @@ fn old_readings_do_not_change() {
     value("D(f,a)=f(a)+1 ; g(x)=x^(2)", "D(g,3)", "10");
     value("L(f,x)=f(f(x)) ; g(x)=x^(2)", "L(g,2)", "16");
     value("J(x)= @int(t,0,x)(2t)", "J(3)", "9");
+    // 微分方程式の行の H′ は、段の関数ではない
+    let k = with("").read("H'=-H,H(0)=1").unwrap();
+    assert!(!k.contains("超関数") && !k.starts_with("成り立"), "{k}");
     // 偏微分・勾配
     value("f(x,y)=x^(2)y", "@at(@diff(x) f(x,y),x,3,y,2)", "12");
     value("f(x)=x^(3)", "f'(2)", "12");
+}
+
+#[test]
+fn definitions_can_use_the_new_notations() {
+    value("f(x)=max(2x,-x) ; g(a)=D_(+)f(a)-D_(-)f(a)", "g(0)", "3");
+    truths("f(x)=max(2x,-x) ; S=∂f(0)", &["1∈S", "-1∈S"], &["3∈S", "-2∈S"]);
+    value("J(u)= @int(x,0,1)((u^(2)+u'^(2))) ; u(x)=x^(2) ; E(x)=(({delta} J)/({delta} u))", "E(3)", "14");
+    // 定義の行そのものは、文の答えにしない
+    let k = with("f(z)=z conj(z)").read("g(z)= @diff({bar_z}) f").unwrap();
+    assert!(k.contains("定義"), "{k}");
 }
 
 #[test]
