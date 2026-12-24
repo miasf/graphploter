@@ -216,6 +216,6 @@ Chrome（SwiftShader）で新しいサンプル 3 個を幅 1400 と 390 で開�
 
 **確かめ**: core の全体 5353 個が通った（飛ばした 127 個は時間のテストなど。`--test '*'` と `--lib` に分けて流した）。fieldnum 274 個。`npm run check` は誤り 0。`npm test` は 232 ファイルのうち `stochasticText.test.ts` だけが落ちる
 （始める前の版でも同じ。$[W]_1$ の文の変換）。サンプルの行 1797 個を前後で描いて比べ、種類の文は全部同じ。絵が変わったのは外積の行 5 個だけ（回る矢印の先 3 個と、図が付いた $B=\Lambda^2A$・$\xi$。この 2 個はサンプルでは「図を出さない」にしたので、前と同じ見え方）。
-Chrome（SwiftShader）の幅 1300 と 390 で、つかむ・▶・スライダーの端から端・⚙ の見せ方・升をたたくの前後の、行と項目の位置が変わらないことを測った。本物の GPU では見ていない。
+Chrome（SwiftShader）の幅 1300 で、つかむ・▶・スライダーの端から端・⚙ の見せ方・升をたたくの前後の、行と項目の位置が変わらないことを測った。幅 390 で測ったのは、サンプル 4 個のスライダーだけ（指でつかむ動きは試していない）。サンプルの行の比べは、図の細かい見直しの前の版で 1 度。本物の GPU では見ていない。
 
 **ほかの枝と合わせるとき**: `claude/ea6` とは `exterior.rs`・`exterior/read.rs`・`views/exterior.rs`、`claude/wf5`・`claude/cg7`・`claude/wf8` とは画面のつなぎの数行（`App.svelte`・`features.ts`・`panels.ts`・`ViewNotes.svelte`）がぶつかりうる。`App.svelte` の `number:` の 5 行は、`claude/wf5` と同じ字
