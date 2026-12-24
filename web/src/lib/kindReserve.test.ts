@@ -1,5 +1,5 @@
 // 平衡点の種類の文の行の高さを先に取る写し（文書 18 の区切りの決めごと 2。kindReserve.ts）のテスト。実行: npm test
-import { LONGEST_KIND_TEXTS, conditionGhosts, kindGhosts, kindText, truthGhosts } from './kindReserve.ts'
+import { LONGEST_KIND_TEXTS, conditionGhosts, kindGhosts, kindText, spaceGhosts, truthGhosts } from './kindReserve.ts'
 
 let failed = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -63,6 +63,13 @@ const matrix = [
 ].map((t) => truthGhosts(t, ['n'])?.map((g) => g.replace(/ · .*$/, '')))
 check('行列の文の写しは 2 つ', matrix.map((g) => g?.length), [2, 2])
 check('真と偽で同じ', matrix[0], matrix[1])
+// 空間の行（文書 37 の LN5）: 次元が変わっても、写しは同じ
+const meets = ['U∩W = span{(1, 0, 1)}（1 次元、ℝ³ の中） · 6 ms', 'U∩W = span{(1, 0, 1), (0, 1, 1)}（2 次元、ℝ³ の中） · 6 ms', 'U∩W = {0}（0 次元、ℝ³ の中） · 6 ms'].map((t) => spaceGhosts(t, ['k'])?.[0])
+check('空間の写し', meets[0], 'U∩W = span{(−1/2, −1/2, −1/2), (−1/2, −1/2, −1/2)}（2 次元、ℝ³ の中） · 6 ms')
+check('次元 1 と 2', meets[1], meets[0])
+check('次元 0', meets[2], meets[0])
+check('空間でもスライダー無し', spaceGhosts('U = span{(1, 0)}（1 次元、ℝ² の中）', []), undefined)
+check('空間でない', spaceGhosts('y = f(x) · 401 個の点 · 20 ms', ['k']), undefined)
 check('ほかの行', truthGhosts('y = f(x) · 401 個の点 · 20 ms', ['a']), undefined)
 check('説明が無い真偽の行', truthGhosts(undefined, ['a']), undefined)
 

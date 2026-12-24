@@ -590,6 +590,11 @@ pub(crate) fn shown(source: &str) -> Option<Shown> {
     SHOWN.with(|s| s.borrow().iter().find(|x| x.0 == source.trim()).map(|x| x.1.clone()))
 }
 
+/// 今読んでいる行が、空間の言葉で答えた `name` の定義の行か（写像 D: V → V に、数の関係の判定を重ねて出さないように）
+pub(crate) fn defines(name: &str) -> bool {
+    SHOWN.with(|s| s.borrow().iter().any(|x| x.1.defines.as_deref() == Some(name)))
+}
+
 /// 行の式に、スライダーで変わる数を入れたか（描く側が uniform にして、シェーダーを組み立て直さないように）
 pub(crate) fn numbers_put() -> bool {
     PUT.with(|p| p.get())

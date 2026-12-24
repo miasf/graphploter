@@ -336,7 +336,12 @@ impl World<'_> {
         let mut out = self.answer(line, format!("{} {c} の定義", if c == '⊕' { "和" } else { "定数倍" }));
         out.defines = Some(c.to_string());
         out.uses = self.custom_names();
-        out.notes.push(plain(&tidy(line)).replace(c, &format!(" {c} ")).replacen('=', " = ", 1));
+        let mut rule = plain(&tidy(line)).replace(c, &format!(" {c} ")).replacen('=', " = ", 1);
+        // x^(a) → x^a
+        for a in ('a'..='z').filter(|a| line.contains(&format!("^({a})"))) {
+            rule = rule.replace(&format!("^({a})"), &format!("^{a}"));
+        }
+        out.notes.push(rule);
         Some(out)
     }
 

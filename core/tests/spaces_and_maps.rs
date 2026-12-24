@@ -234,3 +234,21 @@ fn pictures() {
     }
     assert!(!last(&["V={polys}(ℝ,t,2)"]).lines.is_empty());
 }
+
+/// 空間の間の写像の行には、数の関係の判定（標本で調べる 10 個の性質・「写像か」の帯）を重ねない。数の写像には、今までどおり出す
+#[test]
+fn maps_between_spaces_are_not_sampled_as_relations() {
+    use graph_core::{definitions, plot, relation_counts, relation_style};
+    let judged = |rows: &[&str]| {
+        definitions(&rows.join(&char::from(10).to_string()));
+        relation_style(1, -1, &[-5.0, 5.0, -5.0, 5.0]);
+        relation_counts(1, 400, 300);
+        let dom = [-5.0, 5.0, -5.0, 5.0, -1.0, 1.0];
+        let src = rows[rows.len() - 1];
+        let m = plot(src, &dom, 150, 80, "", &[], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0)
+            .unwrap_or_else(|_| panic!("{src} が描けない"));
+        (m.relation_available(), !m.relation().is_empty(), m.relation_counts_available())
+    };
+    assert_eq!(judged(&["V={polys}(ℝ,t,2)", "@spacemap(D;V;V;p;p')"]), (false, false, false));
+    assert_eq!(judged(&["@arrow k= ⦃(x,y)∣((x,y)∈ℝ×[0,1])∧(y=x^(2))⦄"]), (true, true, true));
+}

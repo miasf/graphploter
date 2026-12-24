@@ -100,3 +100,18 @@ export function conditionGhosts(id: number, info: string | undefined, sliders: s
   const out = [...(seen && seen !== info ? [seen] : []), ...(sliders.length > 0 ? [long] : [])]
   return out.length > 0 ? out : undefined
 }
+
+/** 部分空間・商空間・1 次関係の行の説明（core/src/space/say.rs。文書 37 の LN5）: 「U∩W = span{…}（1 次元、ℝ³ の中）」「…（1 次元）」 */
+const SPACE_RE = /^(.+?)(?: = (?:span\{.*\}|\{0\}|.+ の全体))?（\d+ 次元(?:、ℝ[²³] の中)?）( · \d+ ms.*)?$/s
+
+/**
+ * スライダーを使う、部分空間の行の説明の高さを取る写し。スライダーで次元が変わると基底の本数が変わるので、
+ * 全体より 1 つ少ない本数の基底を書いた高さにする。ちがう行・スライダーを使わない行は undefined
+ */
+export function spaceGhosts(info: string | undefined, sliders: string[]): string[] | undefined {
+  const m = info && sliders.length > 0 ? SPACE_RE.exec(info) : null
+  if (!info || !m) return undefined
+  const size = info.includes('ℝ³') ? 3 : 2
+  const vector = `(${Array(size).fill('−1/2').join(', ')})`
+  return [`${m[1]} = span{${Array(size - 1).fill(vector).join(', ')}}（${size - 1} 次元、ℝ³ の中）${m[2] ?? ''}`]
+}

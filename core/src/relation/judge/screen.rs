@@ -76,7 +76,7 @@ pub fn show(name: Option<&str>, spec: Option<Spec>, key: &str, params: &Params, 
 /// [`show`] の本体。`diagram` は、行を有向グラフで描いたときの図（反例の印を図の上の位置に置く。文書 13 の FN1）
 pub fn show_on(name: Option<&str>, spec: Option<Spec>, key: &str, params: &Params, marks: bool, diagram: Option<&crate::diagram::Diagram>) -> Shown {
     let mut out = Shown::default();
-    let Some(r) = name.and_then(crate::relation::of) else { return out };
+    let Some(r) = name.filter(|n| !crate::space::defines(n)).and_then(crate::relation::of) else { return out };
     out.available = true;
     let Some(spec) = spec else { return out };
     let on = match spec.mode {
