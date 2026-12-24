@@ -633,7 +633,7 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         // ベクトル場の演算子: 勾配・発散・回転・ラプラシアン（直後の項に掛かる）
         "grad" | "div" | "rot" | "curl" | "lap" => OpKind::Prefix,
         // 方向微分 `@ddir(u) f`（LaTeX の D_{\mathbf u} f。文書 2 の W0）
-        "ddir" => OpKind::Directed,
+        "ddir" | "dirv" => OpKind::Directed,
         // 引数の番号の偏微分 `@pdiff(k) f`（LaTeX の D_1 f。k 番目の引数で微分する。文書 21 の RD4）
         "pdiff" => OpKind::Directed,
         // 文書 21 の RD14（D19〜D23）: ダランベール演算子 `@dalembert u`（\Box u。直後の項に掛かる）

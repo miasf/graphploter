@@ -197,10 +197,20 @@ pub(crate) fn definition(line: &str) -> Option<Info> {
 /// 式の一覧の行 `src`（`\n` 区切り）と、これから読む行の文 `rows` の、一般の定義の呼び出しを具体化する。返すのは書き換えた `src`
 /// （変わらなければ None）。行の文の中の誤りは Err（一覧のほかの行の誤りは、その行を読むときに出る）
 pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // 自分で決めた微分・積分に渡した、式の決まっていない関数 p（文書 41 の D7）
+    let marked = crate::derivatives::operators::prepare(src, rows, params);
+    if let Some(src) = marked {
+        return Ok(Some(open_marked(&src, rows, params)?.unwrap_or(src)));
+    }
+    open_marked(src, rows, params)
+}
+
+/// [`open`] の、決まっていない関数の行を足した後
+fn open_marked(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     // 関数の並びの直交化は、内積 H を具体化する前に、内積の表に（文書 37 の LN6）
     let opened = crate::views::decompose::notation::open(src, rows, params);
     if let Some(src) = opened {
-        return Ok(Some(open(&src, rows, params)?.unwrap_or(src)));
+        return Ok(Some(open_marked(&src, rows, params)?.unwrap_or(src)));
     }
     // 条件で決めた写像 `y=g(x):⇔…`（文書 36 の RG5）を、ふつうの定義に
     match crate::implicit_maps::open(src, rows, params)? {

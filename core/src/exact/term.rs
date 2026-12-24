@@ -705,6 +705,13 @@ pub fn call(f: Func, args: Vec<Term>) -> Term {
     if let Some(t) = super::values::special(f, &args) {
         return t;
     }
+    // 分数だけの max・min は、その 1 つ
+    if let (Func::Max | Func::Min, Some(v)) = (f, args.iter().map(Term::as_rat).collect::<Option<Vec<_>>>()) {
+        let best = if f == Func::Max { v.iter().max() } else { v.iter().min() };
+        if let Some(q) = best {
+            return Term::Num((*q).clone());
+        }
+    }
     if let Some(t) = super::identities::call_identity(f, &args) {
         return t;
     }

@@ -33,6 +33,7 @@ pub mod critical;
 pub mod curvature;
 pub mod geodesic;
 pub mod hyperbolic;
+pub(crate) mod derivatives;
 pub mod diff;
 pub mod equation;
 pub mod eval;

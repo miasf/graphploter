@@ -503,12 +503,76 @@ fn outside_domain(t: &Term, x: &str, map: &Map) -> bool {
     }
 }
 
+/// 近づく先のそばで符号の決まる $|u|$ を $\pm u$ に直した式（無ければ None）
+fn without_abs(t: &Term, x: &str, map: &Map) -> Option<Term> {
+    fn go(t: &Term, x: &str, map: &Map, hit: &mut bool) -> Term {
+        let mut all = |v: &[Term]| -> Vec<Term> { v.iter().map(|u| go(u, x, map, hit)).collect() };
+        match t {
+            Term::Fn(Func::Abs, a) if a.len() == 1 && uses(&a[0], x) => {
+                let u = go(&a[0], x, map, hit);
+                if eventually_negative(&u, x, map) {
+                    *hit = true;
+                    neg(u)
+                } else if eventually_negative(&neg(u.clone()), x, map) {
+                    *hit = true;
+                    u
+                } else {
+                    call(Func::Abs, vec![u])
+                }
+            }
+            Term::Add(v) => add(all(v)),
+            Term::Mul(v) => mul(all(v)),
+            Term::Fn(f, v) => call(*f, all(v)),
+            Term::Pow(b, e) => pow(go(b, x, map, hit), go(e, x, map, hit)),
+            _ => t.clone(),
+        }
+    }
+    let mut hit = false;
+    let out = go(t, x, map, &mut hit);
+    hit.then_some(out)
+}
+
+/// 式の中の max・min を全部、絶対値の式に
+pub fn plain_max(t: &Term) -> Term {
+    let go = plain_max;
+    match t {
+        Term::Fn(f @ (Func::Max | Func::Min), a) if !a.is_empty() => {
+            let s = if *f == Func::Max { 1 } else { -1 };
+            a.iter().map(go).reduce(|p, q| {
+                let gap = call(Func::Abs, vec![add(vec![p.clone(), neg(q.clone())])]);
+                mul(vec![Term::rat(1, 2), add(vec![p, q, mul(vec![Term::int(s), gap])])])
+            }).unwrap_or_else(Term::zero)
+        }
+        Term::Add(v) => add(v.iter().map(go).collect()),
+        Term::Mul(v) => mul(v.iter().map(go).collect()),
+        Term::Fn(f, v) => call(*f, v.iter().map(go).collect()),
+        Term::Pow(b, e) => pow(go(b), go(e)),
+        _ => t.clone(),
+    }
+}
+
+/// $\max(a,b)=\frac{a+b+|a-b|}2$・$\min(a,b)=\frac{a+b-|a-b|}2$ に直した式（`x` を含む max・min が無ければ None）
+fn without_max(t: &Term, x: &str) -> Option<Term> {
+    fn has(t: &Term, x: &str) -> bool {
+        match t {
+            Term::Fn(Func::Max | Func::Min, a) => a.iter().any(|y| uses(y, x)),
+            Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) => v.iter().any(|y| has(y, x)),
+            Term::Pow(b, e) => has(b, x) || has(e, x),
+            _ => false,
+        }
+    }
+    has(t, x).then(|| plain_max(t))
+}
+
 /// 極限。`side` は 0（両側）・1（右）・−1（左）
 pub fn limit(t: &Term, x: &str, to: &Point, side: i32) -> Result<Lim, Stop> {
     // 変数を含まない式（正規化で消えた sin²x + cos²x − 1 など）の極限は、その式そのもの
     if !uses(t, x) {
         return Ok(Lim::Value(t.clone()));
     }
+    // max・min は |a − b| の式に（絶対値の展開は、片側ごとに符号で決まる）
+    let opened = without_max(t, x);
+    let t = opened.as_ref().unwrap_or(t);
     let mut maps: Vec<(Map, &str)> = match to {
         Point::PlusInf => vec![(Map::Infinite(1), "")],
         Point::MinusInf => vec![(Map::Infinite(-1), "")],
@@ -534,7 +598,10 @@ pub fn limit(t: &Term, x: &str, to: &Point, side: i32) -> Result<Lim, Stop> {
     }
     let mut results = Vec::new();
     for (m, name) in &maps {
-        results.push((one_sided(t, x, m), *name));
+        // |u| は、近づく先のそばでの u の符号で外す（|h| − |−h| が 0 とわかるように）
+        let settled = without_abs(t, x, m);
+        let t = settled.as_ref().unwrap_or(t);
+        results.push((if uses(t, x) { one_sided(t, x, m) } else { Ok(Lim::Value(t.clone())) }, *name));
     }
     if results.len() == 1 {
         return results.pop().unwrap().0;
@@ -577,4 +644,155 @@ fn uses(t: &Term, x: &str) -> bool {
         Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) | Term::Tuple(v) | Term::List(v) | Term::Matrix(_, _, v) => v.iter().any(|a| uses(a, x)),
         Term::Pow(a, b) => uses(a, x) || uses(b, x),
     }
+}
+
+/// 振動して極限が無いときの、下極限と上極限。中身の発散する $\sin\theta$・$\cos\theta$ の $\theta$ が 1 種類で、$t$ がその多項式のときだけ。
+///
+/// $\theta(x)$ は近づく先のそばで連続に $\pm\infty$ へ行くので、どんなに近くでも全部の角度を通る。だから $t=P(\sin\theta,\cos\theta;x)$ の
+/// 係数が極限を持てば、上極限は $P$ の円周 $s^2+c^2=1$ の上での最大（標本ではなく、式から決まる）
+pub fn swing(t: &Term, x: &str, to: &Point, side: i32) -> Option<(Lim, Lim)> {
+    if side == 0 && matches!(to, Point::Finite(_)) {
+        let ((l1, h1), (l2, h2)) = (swing(t, x, to, 1)?, swing(t, x, to, -1)?);
+        return Some((extreme(l1, l2, false)?, extreme(h1, h2, true)?));
+    }
+    let map = match to {
+        Point::PlusInf => Map::Infinite(1),
+        Point::MinusInf => Map::Infinite(-1),
+        Point::Finite(a) => Map::Finite(a.clone(), side),
+    };
+    if let Ok(l) = one_sided(t, x, &map) {
+        return Some((l.clone(), l));
+    }
+    let t = super::commands::expand(t);
+    let mut angle: Option<Term> = None;
+    if !angles(&t, x, &map, &mut angle) {
+        return None;
+    }
+    let angle = angle?;
+    let (s, c) = ("#sin", "#cos");
+    let flat = super::commands::expand(&put_waves(&t, &angle, s, c));
+    // 単項式ごとの係数の極限
+    let items = match &flat {
+        Term::Add(v) => v.clone(),
+        _ => vec![flat.clone()],
+    };
+    let mut parts: std::collections::BTreeMap<(i64, i64), Vec<Term>> = Default::default();
+    for item in items {
+        let (mut i, mut j, mut rest) = (0, 0, Vec::new());
+        for f in if let Term::Mul(v) = &item { v.clone() } else { vec![item.clone()] } {
+            let (b, n) = match &f {
+                Term::Pow(b, e) => (&**b, e.as_rat().and_then(num::as_int).and_then(|n| i64::try_from(n).ok())),
+                _ => (&f, Some(1)),
+            };
+            match (b, n) {
+                (Term::Sym(v), Some(n)) if v == s && n > 0 => i += n,
+                (Term::Sym(v), Some(n)) if v == c && n > 0 => j += n,
+                _ => rest.push(f.clone()),
+            }
+        }
+        parts.entry((i, j)).or_default().push(mul(rest));
+    }
+    let mut wild = Vec::new();
+    let mut fixed: Vec<((i64, i64), Term)> = Vec::new();
+    for (at, v) in parts {
+        let f = add(v);
+        if uses(&f, s) || uses(&f, c) {
+            return None;
+        }
+        match if uses(&f, x) { one_sided(&f, x, &map).ok()? } else { Lim::Value(f) } {
+            Lim::Value(v) if is_real(&v) => fixed.push((at, v)),
+            Lim::Value(_) => return None,
+            _ => wild.push(at),
+        }
+    }
+    match wild[..] {
+        [] => {}
+        // 大きくなる係数が 1 つで、sinθ（cosθ）の奇数乗なら、上にも下にも限りない
+        [(i, 0)] | [(0, i)] if i % 2 == 1 => return Some((Lim::MinusInf, Lim::PlusInf)),
+        _ => return None,
+    }
+    fixed.retain(|(_, v)| !v.is_zero());
+    let of = |i, j| fixed.iter().find(|p| p.0 == (i, j)).map_or_else(Term::zero, |p| p.1.clone());
+    let ends = |low: Term, high: Term| Some((Lim::Value(low), Lim::Value(high)));
+    if fixed.iter().all(|((i, j), _)| i + j <= 1) {
+        // c + a sinθ + b cosθ は c ± √(a²+b²)
+        let r = pow(add(vec![mul(vec![of(1, 0), of(1, 0)]), mul(vec![of(0, 1), of(0, 1)])]), Term::rat(1, 2));
+        return ends(add(vec![of(0, 0), neg(r.clone())]), add(vec![of(0, 0), r]));
+    }
+    let one_wave = fixed.iter().all(|((i, _), _)| *i == 0) || fixed.iter().all(|((_, j), _)| *j == 0);
+    if !one_wave || fixed.iter().any(|((i, j), _)| i + j > 3) {
+        return None;
+    }
+    // 1 種類の波の 3 次までの多項式: 区間 [−1, 1] の端と、導関数の 0 で決まる
+    let k = |n: i64| if fixed.iter().all(|((i, _), _)| *i == 0) { of(0, n) } else { of(n, 0) };
+    let p = |u: &Term| add((0..=3).map(|n| mul(vec![k(n), pow(u.clone(), Term::int(n))])).collect());
+    let mut at = vec![Term::int(-1), Term::one()];
+    let (a, b, d) = (mul(vec![Term::int(3), k(3)]), mul(vec![Term::int(2), k(2)]), k(1));
+    if a.is_zero() {
+        at.push(mul(vec![neg(d), pow(b, Term::int(-1))]));
+    } else {
+        let disc = add(vec![mul(vec![b.clone(), b.clone()]), mul(vec![Term::int(-4), a.clone(), d])]);
+        if sign(&disc).is_some_and(|s| s >= 0) {
+            let r = pow(disc, Term::rat(1, 2));
+            at.extend([r.clone(), neg(r)].map(|r| mul(vec![add(vec![neg(b.clone()), r]), pow(mul(vec![Term::int(2), a.clone()]), Term::int(-1))])));
+        }
+    }
+    let inside = |u: &Term| super::ball::eval(u, 80).is_ok_and(|v| v.to_f64().0.abs() <= 1.0);
+    let values: Vec<Term> = at.iter().filter(|u| inside(u)).map(p).collect();
+    let mut out = (Lim::Value(values[0].clone()), Lim::Value(values[0].clone()));
+    for v in &values[1..] {
+        out = (extreme(out.0, Lim::Value(v.clone()), false)?, extreme(out.1, Lim::Value(v.clone()), true)?);
+    }
+    Some(out)
+}
+
+/// 2 つの値の、大きい方（`up`）か小さい方
+fn extreme(a: Lim, b: Lim, up: bool) -> Option<Lim> {
+    let first = match (&a, &b) {
+        (Lim::PlusInf, _) | (_, Lim::MinusInf) => true,
+        (_, Lim::PlusInf) | (Lim::MinusInf, _) => false,
+        (Lim::Value(p), Lim::Value(q)) => {
+            let d = add(vec![p.clone(), neg(q.clone())]);
+            d.is_zero() || sign(&d)? >= 0
+        }
+    };
+    Some(if first == up { a } else { b })
+}
+
+/// 中身の発散する sin・cos の中身を集める。2 種類以上・sin と cos のほかの発散する有界な関数があれば偽
+fn angles(t: &Term, x: &str, map: &Map, out: &mut Option<Term>) -> bool {
+    match t {
+        Term::Fn(Func::Sin | Func::Cos, a) if a.len() == 1 && oscillates(t, x, map) => {
+            real_near(&a[0], x, map) && match out {
+                Some(o) => *o == a[0],
+                None => {
+                    *out = Some(a[0].clone());
+                    true
+                }
+            }
+        }
+        Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) => v.iter().all(|u| angles(u, x, map, out)),
+        Term::Pow(b, e) => angles(b, x, map, out) && angles(e, x, map, out),
+        Term::Num(_) | Term::Atom(_) | Term::Sym(_) => true,
+        _ => false,
+    }
+}
+
+fn put_waves(t: &Term, angle: &Term, s: &str, c: &str) -> Term {
+    let go = |u: &Term| put_waves(u, angle, s, c);
+    match t {
+        Term::Fn(Func::Sin, a) if a[0] == *angle => Term::Sym(s.into()),
+        Term::Fn(Func::Cos, a) if a[0] == *angle => Term::Sym(c.into()),
+        Term::Fn(f, a) => call(*f, a.iter().map(go).collect()),
+        Term::Add(v) => add(v.iter().map(go).collect()),
+        Term::Mul(v) => mul(v.iter().map(go).collect()),
+        Term::Pow(b, e) => pow(go(b), go(e)),
+        _ => t.clone(),
+    }
+}
+
+/// 上極限（`up`）・下極限の値の文「上極限は 1、下極限は −1」
+pub fn swing_text(t: &Term, x: &str, to: &Point, side: i32) -> Option<String> {
+    let (low, high) = swing(t, x, to, side)?;
+    Some(format!("上極限は {}、下極限は {}", text(&high), text(&low)))
 }

@@ -294,6 +294,10 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
         }
         return rep;
     }
+    // 式のまま計算した微分の行（文書 41 の CG2）
+    if let Some(rep) = crate::derivatives::report(source, params, work_limit) {
+        return rep;
+    }
     // 微分形式の行と、形式の積分・ベクトルの ∧（文書 36 の RG2）
     if let Some(rep) = crate::views::forms::report(source, params) {
         return rep;

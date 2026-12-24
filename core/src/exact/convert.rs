@@ -126,12 +126,23 @@ pub struct Converter<'a> {
     pub on_step: bool,
     /// スライダーの文字を今の値にせず、文字 `Sym` のままにする（式の表示 `f(x+2)` → $a(x+2)^2$。`expression.rs`）
     pub keep_params: bool,
+    /// 片側の極限の中の、動く文字の近づき方（場合分けの条件を、近づく先のそばで決める。[`Converter::compared`]）
+    near: Vec<(String, Nearby)>,
     /// 行列の関数の条件・主値の文（LaTeX。文書 37 の LN4）
     pub matrix_notes: Vec<String>,
     /// 行列の関数を使った（文字 t の残る行列も、答えとして出す）
     pub matrix_function: bool,
     /// 文字の性質（EX8）。座標・媒介変数は出てきたときに実数、束縛した文字は記法ごとに決めて、束縛の外で戻す
     pub assume: assume::Assumptions,
+}
+
+/// 動く文字の、近づき方
+#[derive(Clone)]
+enum Nearby {
+    /// 点へ、片側（1: 右、−1: 左）から
+    Moves(super::limit::Point, i32),
+    /// 微分する文字に、後で入れる値。条件が等号になる点では、そのまわりで場合が変わるので決めない
+    Is(Term),
 }
 
 /// 記法の厳密な計算（文書 8 の各ステップが 1 つずつ足す）
@@ -201,7 +212,7 @@ pub fn numeric_notation(op: &str) -> Option<super::hiprec::Notation> {
 
 impl<'a> Converter<'a> {
     pub fn new(defs: &'a Defs, params: &'a Params) -> Self {
-        Converter { defs, params, frames: Vec::new(), depth: 0, terms: HashMap::new(), decimal: false, analytic: false, uses_ln: false, antiderivative: None, integral_rules: Vec::new(), keep_params: false, beyond_f64: false, on_step: false, matrix_notes: Vec::new(), matrix_function: false, assume: assume::Assumptions::new() }
+        Converter { defs, params, frames: Vec::new(), depth: 0, terms: HashMap::new(), decimal: false, analytic: false, uses_ln: false, antiderivative: None, integral_rules: Vec::new(), keep_params: false, beyond_f64: false, on_step: false, matrix_notes: Vec::new(), matrix_function: false, near: Vec::new(), assume: assume::Assumptions::new() }
     }
 
     /// 定義とスライダー（ほかのファイルにある記法の計算が、式を読み直すのに使う）
@@ -271,7 +282,7 @@ impl<'a> Converter<'a> {
     /// 条件が全部、有理数どうしの比べになる場合分けの、当てはまる値。番号の付いた成分 $p_i$（`@cases(p_1,i=1;p_2,i=2)`）は、
     /// Σ・Π が番号を入れると必ずここに来る
     fn chosen_case(&mut self, cases: &[Expr]) -> Result<Term, Stop> {
-        let unknown = || Stop::NotFound("記法 cases はまだ厳密に計算できません".into());
+        let unknown = || Stop::NotFound(NO_CASE.into());
         for case in cases {
             let Expr::Op { op, args } = case else { return Err(unknown()) };
             let [value, conditions @ ..] = args.as_slice() else { return Err(unknown()) };
@@ -280,29 +291,116 @@ impl<'a> Converter<'a> {
             }
             let mut holds = true;
             for c in conditions {
-                let Expr::Op { op, args } = c else { return Err(unknown()) };
-                let Some(rels) = op.strip_prefix("rel:") else { return Err(unknown()) };
-                let mut sides = Vec::new();
-                for a in args {
-                    let Term::Num(v) = self.term(a)? else { return Err(unknown()) };
-                    sides.push(v);
-                }
-                for (w, r) in sides.windows(2).zip(rels.chars()) {
-                    holds &= match r {
-                        '<' => w[0] < w[1],
-                        '≤' => w[0] <= w[1],
-                        '>' => w[0] > w[1],
-                        '≥' => w[0] >= w[1],
-                        '=' => w[0] == w[1],
-                        _ => return Err(unknown()),
-                    };
-                }
+                holds &= self.condition(c)?.ok_or_else(unknown)?;
             }
             if holds {
                 return self.term(value);
             }
         }
         Err(unknown())
+    }
+
+    /// 場合分けの条件 1 つが成り立つか。決まらなければ None
+    fn condition(&mut self, c: &Expr) -> Result<Option<bool>, Stop> {
+        use crate::parser::Formula;
+        match c {
+            Expr::Op { op, args } => {
+                let Some(rels) = op.strip_prefix("rel:") else { return Ok(None) };
+                self.chain(args, rels)
+            }
+            Expr::Cond(f) => self.condition_formula(f),
+            _ => Ok(None),
+        }
+        .map(|r| r.filter(|_| !matches!(c, Expr::Cond(f) if matches!(**f, Formula::Set(_)))))
+    }
+
+    fn condition_formula(&mut self, f: &crate::parser::Formula) -> Result<Option<bool>, Stop> {
+        use crate::parser::{Formula, Rel};
+        Ok(match f {
+            Formula::True => Some(true),
+            Formula::False => Some(false),
+            Formula::Chain(c) => {
+                let rels: String = c.rels.iter().map(|r| match r {
+                    Rel::Eq => '=',
+                    Rel::Lt => '<',
+                    Rel::Le => '≤',
+                    Rel::Gt => '>',
+                    Rel::Ge => '≥',
+                }).collect();
+                self.chain(&c.exprs, &rels)?
+            }
+            Formula::Ne(a, b) => self.chain(&[a.clone(), b.clone()], "=")?.map(|t| !t),
+            Formula::Not(a) => self.condition_formula(a)?.map(|t| !t),
+            Formula::And(v) | Formula::Or(v) => {
+                let and = matches!(f, Formula::And(_));
+                let mut all = Some(and);
+                for g in v {
+                    match self.condition_formula(g)? {
+                        Some(t) if t != and => return Ok(Some(!and)),
+                        Some(_) => {}
+                        None => all = None,
+                    }
+                }
+                all
+            }
+            _ => None,
+        })
+    }
+
+    fn chain(&mut self, args: &[Expr], rels: &str) -> Result<Option<bool>, Stop> {
+        let sides = args.iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>()?;
+        let mut all = true;
+        for (w, r) in sides.windows(2).zip(rels.chars()) {
+            let Some(s) = self.compared(&w[0], &w[1]) else { return Ok(None) };
+            all &= match r {
+                '<' => s < 0,
+                '≤' => s <= 0,
+                '>' => s > 0,
+                '≥' => s >= 0,
+                '=' => s == 0,
+                '≠' => s != 0,
+                _ => return Ok(None),
+            };
+        }
+        Ok(Some(all))
+    }
+
+    /// $a-b$ の符号。動く文字が残るときは、近づく先のそば（片側）での符号
+    fn compared(&self, a: &Term, b: &Term) -> Option<i32> {
+        use super::limit::{limit, Lim, Point};
+        let mut d = sub(a.clone(), b.clone());
+        let mut held = false;
+        for (v, n) in self.near.iter().rev() {
+            if let Nearby::Is(t) = n {
+                if super::solve::contains(&d, v) {
+                    held |= t.is_number();
+                    d = super::diff::subst_checked(&d, v, t).ok()?;
+                }
+            }
+        }
+        let sign = |t: &Term| if t.is_zero() || super::ball::is_zero(t, &mut Vec::new()) == Some(true) { Some(0) } else { super::values::real_sign(t) };
+        if d.is_number() {
+            return sign(&d).filter(|s| !(held && *s == 0));
+        }
+        let (v, to, side) = self.near.iter().rev().find_map(|(v, n)| match n {
+            Nearby::Moves(p, s) if super::solve::contains(&d, v) => Some((v.clone(), p.clone(), *s)),
+            _ => None,
+        })?;
+        let first = |t: &Term| -> Option<Option<i32>> {
+            Some(match limit(t, &v, &to, side).ok()? {
+                Lim::PlusInf => Some(1),
+                Lim::MinusInf => Some(-1),
+                Lim::Value(l) if l.is_number() => sign(&l).filter(|s| *s != 0),
+                Lim::Value(_) => return None,
+            })
+        };
+        if let Some(s) = first(&d)? {
+            return Some(s);
+        }
+        // 0 に近づく: 0 になる速さで割って、符号を見る
+        let Point::Finite(p) = &to else { return None };
+        let step = if side > 0 { sub(Term::Sym(v.clone()), p.clone()) } else { sub(p.clone(), Term::Sym(v.clone())) };
+        (1..=6).find_map(|k| first(&div(d.clone(), pow(step.clone(), Term::int(k)))).flatten())
     }
 
     /// ブール関数の係数・拡張・雑音安定性（文書 32 の BA4）。`at` は後ろの括弧の引数 $\operatorname{walsh}(f)(0,0,1)$。無ければ、
@@ -528,7 +626,11 @@ impl<'a> Converter<'a> {
             Expr::Const(Constant::EulerGamma) => Term::Atom(Atom::EulerGamma),
             Expr::Const(Constant::Catalan) => Term::Atom(Atom::Catalan),
             Expr::Var(name) => self.var(name)?,
-            Expr::Neg(a) => neg(self.term(a)?),
+            Expr::Neg(a) => match self.term(a)? {
+                // −X⁻¹HX⁻¹ は、成分ごとに
+                Term::Matrix(r, c, v) => Term::Matrix(r, c, v.into_iter().map(neg).collect()),
+                t => neg(t),
+            },
             Expr::Bin(BinOp::Mul, a, b) if matches!(&**a, Expr::Op { op, args } if crate::views::walsh::FUNCTIONS.contains(&op.as_str()) && args.len() == 1) => {
                 let Expr::Op { op, args } = &**a else { return Err(Stop::NotFound("内部エラー: 命令の形".into())) };
                 self.walsh_form(op, args, Some(b))?
@@ -675,6 +777,7 @@ impl<'a> Converter<'a> {
                 None => return Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
             },
             Expr::Op { op, args } if op == "at" => self.at(args)?,
+            Expr::Op { op, args } if matches!(op.as_str(), "ddir" | "dirv") && args.len() == 2 => self.directional(&args[0], &args[1], op == "ddir")?,
             // 回数が文字の導関数 f^{(k)}(a)（Σ の中の k）
             Expr::Op { op, args } if op == crate::parser::ORDERED_DERIVATIVE => {
                 let [Expr::Apply { name, args: at, .. }, order] = args.as_slice() else { return Err(Stop::NotFound("導関数の形".into())) };
@@ -974,7 +1077,9 @@ impl<'a> Converter<'a> {
             let var = "#d";
             self.frames.push(Frame { vars: vec![(f0.clone(), Term::Sym(var.into()))], barrier: true });
             self.depth += 1;
+            self.near.push((var.into(), Nearby::Is(value.clone())));
             let b = self.term(&body);
+            self.near.pop();
             self.depth -= 1;
             self.frames.pop();
             let mut d = b?;
@@ -1034,6 +1139,53 @@ impl<'a> Converter<'a> {
     }
 
     /// 点での値 `@at(式, x, a, y, b, …)`: 変数を文字のまま式を作ってから、値を入れる（`@at(@diff(x) …, x, π/3)` の微分係数）
+    /// 方向微分の向きの成分・長さ・座標 x, y, z の式の中身
+    fn directional_parts(&mut self, u: &Expr, body: &Expr) -> Result<(Vec<Term>, Term, Term), Stop> {
+        let v = match self.term(u)? {
+            Term::Tuple(v) => v,
+            t => super::matrix::EMat::of_term(&t).filter(|m| m.rows == 1 || m.cols == 1).map(|m| m.a).ok_or_else(|| Stop::NotFound("向きがベクトルでない".into()))?,
+        };
+        if !(1..=3).contains(&v.len()) {
+            return Err(Stop::NotFound("向きの成分は 3 つまで".into()));
+        }
+        let letters: Vec<(String, Term)> = ["x", "y", "z"][..v.len()].iter().map(|l| (l.to_string(), Term::Sym((*l).into()))).collect();
+        let body = match body {
+            Expr::Var(f) if self.defs.get(f).is_some() => Expr::Apply { name: f.clone(), primes: 0, args: letters.iter().map(|l| Expr::Var(l.0.clone())).collect() },
+            e => e.clone(),
+        };
+        let f = self.term_with(letters, &body)?;
+        self.analytic = true;
+        let size = length(&v)?;
+        Ok((v, size, f))
+    }
+
+    /// 向きの微分 `@ddir(u) f`（長さ 1 に直す）・`@dirv(v) f`（定義のとおり）: 勾配との内積
+    fn directional(&mut self, u: &Expr, body: &Expr, unit: bool) -> Result<Term, Stop> {
+        let (v, size, f) = self.directional_parts(u, body)?;
+        let parts = v.iter().zip(["x", "y", "z"]).map(|(c, x)| Ok(mul(vec![c.clone(), super::diff::diff(&f, x)?]))).collect::<Result<Vec<_>, Stop>>()?;
+        Ok(if unit { div(add(parts), size) } else { add(parts) })
+    }
+
+    /// 点での向きの微分: $\lim_{h\to0}\frac{f(a+hv)-f(a)}h$
+    fn directional_at(&mut self, u: &Expr, body: &Expr, point: &[(String, Term)], unit: bool) -> Result<Term, Stop> {
+        use super::limit::{limit, Lim, Point};
+        let (v, size, f) = self.directional_parts(u, body)?;
+        let h = Term::Sym("#h".into());
+        let (mut along, mut here) = (f.clone(), f);
+        for (x, c) in ["x", "y", "z"].iter().zip(&v) {
+            let Some((_, a)) = point.iter().find(|p| p.0 == *x) else { return Err(Stop::NotFound(format!("点の {x} の値が無い"))) };
+            let zero = |()| Stop::NotFound("0 で割っています".into());
+            along = super::diff::subst_checked(&along, x, &add(vec![a.clone(), mul(vec![h.clone(), c.clone()])])).map_err(zero)?;
+            here = super::diff::subst_checked(&here, x, a).map_err(zero)?;
+        }
+        let quotient = div(sub(along, here), h);
+        match limit(&quotient, "#h", &Point::Finite(Term::zero()), 0)? {
+            Lim::Value(t) => Ok(if unit { div(t, size) } else { t }),
+            Lim::PlusInf => Err(Stop::NotExist("+∞ に発散します".into())),
+            Lim::MinusInf => Err(Stop::NotExist("−∞ に発散します".into())),
+        }
+    }
+
     fn at(&mut self, args: &[Expr]) -> Result<Term, Stop> {
         if args.len() < 3 || args.len() % 2 == 0 {
             return Err(Stop::NotFound("点での値の書き方が違います".into()));
@@ -1042,6 +1194,12 @@ impl<'a> Converter<'a> {
         for k in (1..args.len()).step_by(2) {
             let Expr::Var(name) = &args[k] else { return Err(Stop::NotFound("点での値の変数が名前ではありません".into())) };
             pairs.push((name.clone(), self.term(&args[k + 1])?));
+        }
+        // 点での方向微分は、定義の極限で（文書 41 の CG2）
+        if let Expr::Op { op, args: d } = &args[0] {
+            if matches!(op.as_str(), "ddir" | "dirv") && d.len() == 2 {
+                return self.directional_at(&d[0], &d[1], &pairs, op == "ddir");
+            }
         }
         // 入れる値は複素数のこともあるので、文字には性質を付けない（EX8）
         let saved: Vec<(String, Option<Props>)> = pairs.iter().map(|(n, _)| (n.clone(), self.assume.set(n, Props::NONE))).collect();
@@ -1501,7 +1659,69 @@ fn seqlimit_handler(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) ->
     limit_common(c, var, args, body, true)
 }
 
+/// 関数の上極限・下極限: 極限があればその値、振動していれば [`super::limit::swing`]
+fn function_tail(c: &mut Converter, up: bool, var: &str, args: &[Expr], body: &Expr) -> Result<Term, Stop> {
+    use super::limit::{swing, Lim, Point};
+    let first = limit_common(c, var, args, body, false);
+    let (Err(Stop::NotExist(_) | Stop::NotFound(_)), [target, rest @ ..]) = (&first, args) else { return first };
+    let side = rest.first().map_or(0, |s| if s.is_minus_one() { -1 } else { 1 });
+    let point = match target.infinity_sign() {
+        Some(1) => Point::PlusInf,
+        Some(_) => Point::MinusInf,
+        None => Point::Finite(c.term(target)?),
+    };
+    c.near.push((var.to_string(), Nearby::Moves(point.clone(), side)));
+    let t = c.under(var, Props::NONE, |c| c.symbol_body(var, body));
+    c.near.pop();
+    let t = t?;
+    match swing(&t, var, &point, side).map(|(low, high)| if up { high } else { low }) {
+        Some(Lim::Value(v)) => Ok(v),
+        Some(Lim::PlusInf) => Err(Stop::NotExist("+∞ です".into())),
+        Some(Lim::MinusInf) => Err(Stop::NotExist("−∞ です".into())),
+        None => first,
+    }
+}
+
 fn limit_common(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, sequence: bool) -> Result<Term, Stop> {
+    match limit_plain(c, var, args, body, sequence) {
+        // 場合分けの関数は、片側ずつ、近づく先のそばで当てはまる場合の式で（文書 41 の CG2）
+        Err(Stop::NotFound(why)) if why == NO_CASE && !sequence => {
+            let (target, side) = match args {
+                [t] => (t, 0),
+                [t, s] => (t, if s.is_minus_one() { -1 } else { 1 }),
+                _ => return Err(Stop::NotFound(why)),
+            };
+            let point = match target.infinity_sign() {
+                Some(1) => super::limit::Point::PlusInf,
+                Some(_) => super::limit::Point::MinusInf,
+                None => super::limit::Point::Finite(c.term(target)?),
+            };
+            let both = side == 0 && target.infinity_sign().is_none();
+            let mut one = |s: i32| {
+                c.near.push((var.to_string(), Nearby::Moves(point.clone(), s)));
+                let way = if target.infinity_sign().is_some() { vec![target.clone()] } else { vec![target.clone(), Expr::Num(f64::from(s))] };
+                let r = limit_plain(c, var, &way, body, false);
+                c.near.pop();
+                r
+            };
+            if !both {
+                return one(if side == 0 { 1 } else { side });
+            }
+            let (l, r) = (one(-1)?, one(1)?);
+            if sub(l.clone(), r.clone()).is_zero() || super::ball::is_zero(&sub(l.clone(), r.clone()), &mut Vec::new()) == Some(true) {
+                return Ok(r);
+            }
+            let tex = |t: &Term| super::latex::to_latex(t, &super::latex::Style::default());
+            Err(Stop::NotExist(format!("左からは ${}$、右からは ${}$ に近づきます", tex(&l), tex(&r))))
+        }
+        r => r,
+    }
+}
+
+/// 場合分けの、当てはまる場合が決まらない
+const NO_CASE: &str = "記法 cases はまだ厳密に計算できません";
+
+fn limit_plain(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, sequence: bool) -> Result<Term, Stop> {
     use super::limit::{limit, Lim, Point};
     let (target, side) = match args {
         [t] => (t, 0),
@@ -1528,10 +1748,28 @@ fn limit_common(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, sequen
     let body = &super::gruntz::asymptotic_sums(body, var);
     let t = c.under(var, props, |c| c.symbol_body(var, body))?;
     c.analytic = true;
+    // 値が行列の極限（文書 41 の CG2）は、成分ごとに
+    if let Term::Matrix(rows, cols, items) = &t {
+        let one = |u: &Term| match limit(&super::commands::expand(u), var, &point, side)? {
+            Lim::Value(v) => Ok(v),
+            _ => Err(Stop::NotExist("成分が発散します".into())),
+        };
+        return Ok(Term::Matrix(*rows, *cols, items.iter().map(one).collect::<Result<_, _>>()?));
+    }
     match limit(&t, var, &point, side) {
         Ok(Lim::Value(v)) => Ok(v),
         Ok(Lim::PlusInf) => Err(Stop::NotExist("+∞ に発散します".into())),
         Ok(Lim::MinusInf) => Err(Stop::NotExist("−∞ に発散します".into())),
+        // sin(1/x) が和・積の中にある形（2x sin(1/x) − cos(1/x)）も、値の動く範囲が分かれば、極限は無いと言える
+        Err(Stop::NotFound(r)) if !sequence && r.starts_with("振動") => match super::limit::swing(&t, var, &point, side) {
+            Some((Lim::Value(a), Lim::Value(b))) if a == b => Ok(a),
+            Some(_) => Err(Stop::NotExist(format!("振動します。{}", super::limit::swing_text(&t, var, &point, side).unwrap_or_default()))),
+            None => Err(Stop::NotFound(r)),
+        },
+        Err(Stop::NotExist(r)) if !sequence && r.starts_with("振動") => {
+            let swing = super::limit::swing_text(&t, var, &point, side);
+            Err(Stop::NotExist(swing.map_or(r.clone(), |s| format!("{r}。{s}"))))
+        }
         Err(Stop::NotExist(r)) if sequence => Err(Stop::NotFound(format!("関数の極限は存在しません（{r}）が、数列の極限は分かりません"))),
         Err(e) => Err(e),
     }
@@ -1548,7 +1786,7 @@ fn tail_limit(c: &mut Converter, up: bool, var: &str, args: &[Expr], body: &Expr
     use super::limit::{limit, Lim, Point};
     // 番号の文字が n で、n → ∞ のときが数の列（今の道 `limsup_value` と同じ）
     if var != "n" || !matches!(args, [t] if t.infinity_sign() == Some(1)) {
-        return limit_common(c, var, args, body, false);
+        return function_tail(c, up, var, args, body);
     }
     c.analytic = true;
     let mut last = Stop::NotFound("上極限・下極限はまだ厳密に計算できません".into());

@@ -1,0 +1,827 @@
+//! 超関数の微分（文書 41 の CG2）: $\langle Du,\varphi\rangle=-\langle u,\varphi'\rangle$・$H'=\delta$・$\delta'$・跳びのある関数。
+//!
+//! 超関数は、**区間ごとの式**（局所可積分な関数）と、**点の重み** $c\,\delta^{(k)}(x-a)$ の和で持つ（[`Dist`]）。この形は 1 通りなので、
+//! 等式は、左右を別々にこの形に直して、部分ごとに比べる。
+//!
+//! | 計算 | 規則 |
+//! |---|---|
+//! | 微分 | 区間ごとの式を微分し、跳びの大きさの $\delta$ を足す: $Du=\{u'\}+\sum(u(a+)-u(a-))\,\delta_a$ |
+//! | なめらかな関数との積 | $g\,\delta^{(k)}_a=\sum_j(-1)^j\binom kjg^{(j)}(a)\,\delta^{(k-j)}_a$ |
+//! | 試験関数との対 | $\langle\delta^{(k)}_a,\varphi\rangle=(-1)^k\varphi^{(k)}(a)$、関数の部分は積分 |
+//!
+//! 関数は、切れ目が 1 次式・分数の根で決まり、区間の中と端で値が有限のものだけ（$\frac1x$ のように局所可積分でないものは断る）
+
+use std::collections::BTreeSet;
+
+use super::calc::Calc;
+use super::{answer, function, taken, Answer};
+use crate::exact::term::{add, mul, sub, Term};
+use crate::exact::values::real_sign;
+use crate::exact::{ball, num, poly, vanish};
+use crate::functions::Func;
+use crate::generic::Scan;
+use crate::parser::{BinOp, Expr, Formula, Rel, Tok};
+use crate::textbook::{Read, Sheet};
+
+type R<T> = Result<T, String>;
+
+/// 点の重み: 点・階数・係数
+type Point = (Term, usize, Term);
+
+#[derive(Clone, Debug)]
+struct Dist {
+    /// 切れ目（小さい順）と、その間の式（1 つ多い）
+    cuts: Vec<Term>,
+    pieces: Vec<Term>,
+    points: Vec<Point>,
+}
+
+fn zero(t: &Term) -> bool {
+    t.is_zero() || t.is_number() && ball::is_zero(t, &mut Vec::new()) == Some(true) || vanish::simple(t, &Default::default()).is_zero()
+}
+
+fn less(a: &Term, b: &Term) -> R<bool> {
+    let d = sub(a.clone(), b.clone());
+    if zero(&d) {
+        return Ok(false);
+    }
+    real_sign(&d).map(|s| s < 0).ok_or_else(|| "切れ目の順が決まりません".into())
+}
+
+impl Dist {
+    fn of(t: Term) -> Dist {
+        Dist { cuts: Vec::new(), pieces: vec![t], points: Vec::new() }
+    }
+
+    fn delta(a: Term) -> Dist {
+        Dist { points: vec![(a, 0, Term::one())], ..Dist::of(Term::zero()) }
+    }
+
+    /// 切れ目をそろえて、区間ごとに計算する
+    fn zip(&self, o: &Dist, f: &dyn Fn(&Term, &Term) -> Term) -> R<Dist> {
+        let mut cuts: Vec<Term> = Vec::new();
+        for c in self.cuts.iter().chain(&o.cuts) {
+            if !cuts.iter().any(|d| zero(&sub(c.clone(), d.clone()))) {
+                let at = cuts.iter().map(|d| less(d, c)).collect::<R<Vec<_>>>()?.into_iter().filter(|b| *b).count();
+                cuts.insert(at, c.clone());
+            }
+        }
+        let piece = |d: &Dist, k: usize| -> R<Term> {
+            // k 番目の区間の左端より小さいか等しい切れ目の数
+            let Some(left) = k.checked_sub(1).map(|j| &cuts[j]) else { return Ok(d.pieces[0].clone()) };
+            let mut n = 0;
+            for c in &d.cuts {
+                n += usize::from(!less(left, c)?);
+            }
+            Ok(d.pieces[n].clone())
+        };
+        let pieces = (0..=cuts.len()).map(|k| Ok(f(&piece(self, k)?, &piece(o, k)?))).collect::<R<Vec<_>>>()?;
+        Ok(Dist { cuts, pieces, points: Vec::new() })
+    }
+
+    fn add(&self, o: &Dist) -> R<Dist> {
+        let mut out = self.zip(o, &|a, b| add(vec![a.clone(), b.clone()]))?;
+        out.points = self.points.iter().chain(&o.points).cloned().collect();
+        Ok(out.tidied())
+    }
+
+    fn scaled(&self, c: &Term) -> Dist {
+        let by = |t: &Term| mul(vec![c.clone(), t.clone()]);
+        Dist { cuts: self.cuts.clone(), pieces: self.pieces.iter().map(by).collect(), points: self.points.iter().map(|(a, k, d)| (a.clone(), *k, by(d))).collect() }
+    }
+
+    /// 同じ式の区間をつなぎ、同じ点の重みをまとめる
+    fn tidied(mut self) -> Dist {
+        let mut k = 0;
+        while k < self.cuts.len() {
+            if zero(&sub(self.pieces[k].clone(), self.pieces[k + 1].clone())) {
+                self.cuts.remove(k);
+                self.pieces.remove(k + 1);
+            } else {
+                k += 1;
+            }
+        }
+        let mut points: Vec<Point> = Vec::new();
+        for (a, k, c) in self.points {
+            match points.iter_mut().find(|p| p.1 == k && zero(&sub(p.0.clone(), a.clone()))) {
+                Some(p) => p.2 = add(vec![p.2.clone(), c]),
+                None => points.push((a, k, c)),
+            }
+        }
+        points.retain(|p| !zero(&p.2));
+        points.sort_by_key(|p| p.1);
+        self.points = points;
+        self.pieces = self.pieces.iter().map(|p| vanish::simple(p, &Default::default())).collect();
+        self
+    }
+
+    /// 切れ目での値の跳び（右 − 左）
+    fn jumps(&self, calc: &Calc) -> R<Vec<(Term, Term)>> {
+        self.cuts.iter().enumerate().map(|(k, a)| {
+            let at = |t: &Term| finite(calc, t, a);
+            Ok((a.clone(), sub(at(&self.pieces[k + 1])?, at(&self.pieces[k])?)))
+        }).collect()
+    }
+
+    fn derivative(&self, calc: &Calc) -> R<Dist> {
+        let pieces = self.pieces.iter().map(|p| calc.diff(p, "x")).collect::<R<Vec<_>>>()?;
+        let mut points: Vec<Point> = self.jumps(calc)?.into_iter().map(|(a, j)| (a, 0, j)).collect();
+        points.extend(self.points.iter().map(|(a, k, c)| (a.clone(), k + 1, c.clone())));
+        Ok(Dist { cuts: self.cuts.clone(), pieces, points }.tidied())
+    }
+
+    /// なめらかな関数 `g` との積
+    fn times(&self, g: &Dist, calc: &Calc) -> R<Dist> {
+        let mut out = self.zip(g, &|a, b| mul(vec![a.clone(), b.clone()]))?;
+        if !self.points.is_empty() && !g.points.is_empty() {
+            return Err("超関数どうしの積（δ·δ など）は決まりません".into());
+        }
+        for (dist, g) in [(self, g), (g, self)] {
+            for (a, k, c) in &dist.points {
+                if g.cuts.iter().any(|b| zero(&sub(b.clone(), a.clone()))) {
+                    return Err("切れ目・折れ目のある点での δ との積（H·δ など）は決まりません".into());
+                }
+                let mut at = 0;
+                for b in &g.cuts {
+                    at += usize::from(less(b, a)?);
+                }
+                let mut d = g.pieces[at].clone();
+                let mut binom = 1i64;
+                for j in 0..=*k {
+                    let v = finite(calc, &d, a)?;
+                    let s = if j % 2 == 0 { binom } else { -binom };
+                    out.points.push((a.clone(), k - j, mul(vec![Term::int(s), c.clone(), v])));
+                    d = calc.diff(&d, "x")?;
+                    binom = binom * (*k as i64 - j as i64) / (j as i64 + 1);
+                }
+            }
+        }
+        Ok(out.tidied())
+    }
+}
+
+/// 端での値（片側の極限）。有限でなければ Err
+fn finite(calc: &Calc, t: &Term, a: &Term) -> R<Term> {
+    let v = calc.put(t, "x", a).map_err(|_| "切れ目で値が有限でない関数（1/x など、局所可積分か分からないもの）は、超関数としてはまだ計算できません".to_string())?;
+    if v.is_number() && ball::eval(&v, 80).is_err() {
+        return Err("切れ目での値が決まりません".into());
+    }
+    Ok(v)
+}
+
+/// 式を超関数に読む所
+struct Reader<'a> {
+    sheet: &'a Sheet<'a>,
+    calc: &'a Calc<'a>,
+}
+
+/// x の 1 次式・分数の根の多項式の、根
+fn roots(t: &Term) -> R<Vec<Term>> {
+    let p = poly::to_poly(&crate::exact::commands::expand(t), "x").ok_or("切れ目を求められない式です（|x − 1| のような、多項式の中身で書いてください）")?;
+    if p.deg() < 1 {
+        return Ok(Vec::new());
+    }
+    let found = poly::rational_roots(&p, &crate::exact::Budget::new(200_000)).map_err(|_| "計算が大きすぎます")?;
+    let all = crate::exact::roots::real_roots_f64(&p, &crate::exact::Budget::new(200_000)).map_err(|_| "計算が大きすぎます")?;
+    if all.len() != found.len() {
+        return Err("切れ目が分数でない関数は、まだ計算できません".into());
+    }
+    Ok(found.into_iter().map(Term::Num).collect())
+}
+
+impl Reader<'_> {
+    fn heaviside(&self, name: &str) -> bool {
+        name == "H" && !taken(self.sheet, "H") && !self.sheet.params.contains_key("H")
+    }
+
+    fn dirac(&self, name: &str) -> bool {
+        name == "delta" && !taken(self.sheet, "delta") && !self.sheet.params.contains_key("delta")
+    }
+
+    /// 切れ目の候補になる式を集める
+    fn switches(&self, e: &Expr, out: &mut Vec<Expr>) {
+        let list = std::cell::RefCell::new(Vec::new());
+        e.rewrite(&|e| {
+            let mut out = list.borrow_mut();
+            match e {
+                Expr::Call(Func::Abs | Func::Sign | Func::Heaviside, a) => out.push(a[0].clone()),
+                Expr::Call(Func::Max | Func::Min, a) => {
+                    for (i, p) in a.iter().enumerate() {
+                        out.extend(a[i + 1..].iter().map(|q| Expr::Bin(BinOp::Sub, Box::new(p.clone()), Box::new(q.clone()))));
+                    }
+                }
+                Expr::Op { op, args } if op.starts_with("rel:") => out.extend(args.windows(2).map(|w| Expr::Bin(BinOp::Sub, Box::new(w[0].clone()), Box::new(w[1].clone())))),
+                Expr::Cond(f) => {
+                    f.rewrite_exprs(&|_| None);
+                    pairs(f, &mut out);
+                }
+                _ => {}
+            }
+            None
+        });
+        out.extend(list.into_inner());
+    }
+
+    /// 決めた関数を開き、H(x) を段の関数にした式
+    fn opened(&self, e: &Expr, depth: usize) -> R<Expr> {
+        if depth > 12 {
+            return Err("関数の呼び出しの入れ子が深すぎます".into());
+        }
+        let failed = std::cell::RefCell::new(None);
+        let out = e.rewrite(&|e| match e {
+            Expr::Apply { name, primes: 0, args } if self.heaviside(name) && args.len() == 1 => Some(Expr::Call(Func::Heaviside, args.clone())),
+            Expr::Var(n) if self.heaviside(n) => Some(Expr::Call(Func::Heaviside, vec![Expr::Var("x".into())])),
+            Expr::Apply { name, primes: 0, args } => {
+                let (letters, body) = function(self.sheet, name)?;
+                let body = crate::parser::parse_with(&body, &crate::expand::names()).ok()?;
+                let body = body.substitute(&|v| letters.iter().position(|l| l == v).and_then(|k| args.get(k).cloned()));
+                match self.opened(&body, depth + 1) {
+                    Ok(e) => Some(e),
+                    Err(w) => {
+                        *failed.borrow_mut() = Some(w);
+                        None
+                    }
+                }
+            }
+            _ => None,
+        });
+        failed.into_inner().map_or(Ok(out), Err)
+    }
+
+    /// 関数の式を、区間ごとの式に
+    fn regular(&self, e: &Expr) -> R<Dist> {
+        let e = self.opened(e, 0)?;
+        let mut switches = Vec::new();
+        self.switches(&e, &mut switches);
+        let mut cuts: Vec<Term> = Vec::new();
+        for s in &switches {
+            for r in roots(&self.calc.term(s, &[])?)? {
+                if !cuts.contains(&r) {
+                    let at = cuts.iter().map(|d| less(d, &r)).collect::<R<Vec<_>>>()?.into_iter().filter(|b| *b).count();
+                    cuts.insert(at, r);
+                }
+            }
+        }
+        let half = Term::rat(1, 2);
+        let middle = |k: usize| match (k.checked_sub(1).and_then(|j| cuts.get(j)), cuts.get(k)) {
+            (None, None) => Term::zero(),
+            (None, Some(b)) => sub(b.clone(), Term::one()),
+            (Some(a), None) => add(vec![a.clone(), Term::one()]),
+            (Some(a), Some(b)) => mul(vec![half.clone(), add(vec![a.clone(), b.clone()])]),
+        };
+        let pieces = (0..=cuts.len()).map(|k| self.calc.term(&self.chosen(&e, &middle(k))?, &[])).collect::<R<Vec<_>>>()?;
+        // 局所可積分か: 式の中の分母が 0 になる点・根号の外れる点が無い
+        for p in &pieces {
+            if !entire(p) {
+                return Err("値が限りなく大きくなるかもしれない関数は、超関数としてはまだ計算できません（多項式・三角関数・指数関数・|x|・段で書いてください）".into());
+            }
+        }
+        Ok(Dist { cuts, pieces, points: Vec::new() }.tidied())
+    }
+
+    /// 点 `at` のある区間で、絶対値・段・場合分けを選んだ式
+    fn chosen(&self, e: &Expr, at: &Term) -> R<Expr> {
+        let failed = std::cell::RefCell::new(None);
+        let sign = |e: &Expr| -> Option<i32> {
+            let v = self.calc.term(e, &[("x".into(), at.clone())]).ok()?;
+            if zero(&v) { Some(0) } else { real_sign(&v) }
+        };
+        let fail = || {
+            *failed.borrow_mut() = Some("場合が決まりません".to_string());
+            Some(Expr::Num(0.0))
+        };
+        let out = e.rewrite(&|e| {
+            let go = |e: &Expr| self.chosen(e, at).ok();
+            match e {
+                Expr::Call(f @ (Func::Abs | Func::Sign | Func::Heaviside), a) => {
+                    let Some(s) = sign(&a[0]) else { return fail() };
+                    let inner = go(&a[0])?;
+                    Some(match f {
+                        Func::Abs if s < 0 => Expr::Neg(Box::new(inner)),
+                        Func::Abs => inner,
+                        Func::Sign => Expr::Num(f64::from(s)),
+                        _ => Expr::Num(if s > 0 { 1.0 } else { 0.0 }),
+                    })
+                }
+                Expr::Call(f @ (Func::Max | Func::Min), a) => {
+                    let mut best = a.first()?.clone();
+                    for q in &a[1..] {
+                        let Some(s) = sign(&Expr::Bin(BinOp::Sub, Box::new(best.clone()), Box::new(q.clone()))) else { return fail() };
+                        if (s < 0) == (*f == Func::Max) && s != 0 {
+                            best = q.clone();
+                        }
+                    }
+                    go(&best)
+                }
+                Expr::Op { op, args } if op == "cases" => {
+                    for case in args {
+                        let Expr::Op { args, .. } = case else { return fail() };
+                        let holds = args[1..].iter().map(|c| condition(c, &sign)).collect::<Option<Vec<bool>>>();
+                        let Some(holds) = holds else { return fail() };
+                        if holds.iter().all(|h| *h) {
+                            return go(&args[0]);
+                        }
+                    }
+                    fail()
+                }
+                _ => None,
+            }
+        });
+        failed.into_inner().map_or(Ok(out), Err)
+    }
+
+    /// 超関数の式
+    fn dist(&self, e: &Expr) -> R<Dist> {
+        let shifted = |a: &Expr| -> R<Term> {
+            // δ(x − a)
+            let t = self.calc.term(a, &[])?;
+            let c = sub(Term::Sym("x".into()), t);
+            let c = vanish::simple(&c, &Default::default());
+            if c.is_number() { Ok(c) } else { Err("δ の中は x − a の形で書いてください".into()) }
+        };
+        let raise = |d: Dist, k: u8| (0..k).try_fold(d, |d, _| d.derivative(self.calc));
+        match e {
+            Expr::Var(n) if self.dirac(n) => Ok(Dist::delta(Term::zero())),
+            Expr::Prime { name, order } if self.dirac(name) => raise(Dist::delta(Term::zero()), *order),
+            Expr::Index { name, index } if self.dirac(name) => Ok(Dist::delta(self.calc.term(index, &[])?)),
+            Expr::Apply { name, primes, args } if self.dirac(name) && args.len() == 1 => raise(Dist::delta(shifted(&args[0])?), *primes),
+            Expr::Apply { name, primes, args } if *primes > 0 && args.len() == 1 => {
+                let inner = self.regular(&Expr::Apply { name: name.clone(), primes: 0, args: args.clone() })?;
+                raise(inner, *primes)
+            }
+            Expr::Prime { name, order } => raise(self.function(name)?, *order),
+            Expr::Op { op, args } if op == DERIVATIVE => self.dist(&args[0])?.derivative(self.calc),
+            Expr::Var(n) if self.heaviside(n) || function(self.sheet, n).is_some() => self.function(n),
+            Expr::Neg(a) => Ok(self.dist(a)?.scaled(&Term::int(-1))),
+            Expr::Bin(BinOp::Add, a, b) => self.dist(a)?.add(&self.dist(b)?),
+            Expr::Bin(BinOp::Sub, a, b) => self.dist(a)?.add(&self.dist(b)?.scaled(&Term::int(-1))),
+            Expr::Bin(BinOp::Mul, a, b) => self.dist(a)?.times(&self.dist(b)?, self.calc),
+            Expr::Bin(BinOp::Div, a, b) => {
+                let t = self.calc.term(b, &[])?;
+                if !t.is_number() || zero(&t) {
+                    return Err("超関数は、0 でない数で割れます".into());
+                }
+                Ok(self.dist(a)?.scaled(&crate::exact::term::pow(t, Term::int(-1))))
+            }
+            _ => self.regular(e),
+        }
+    }
+
+    fn function(&self, name: &str) -> R<Dist> {
+        if self.heaviside(name) {
+            return Ok(Dist { cuts: vec![Term::zero()], pieces: vec![Term::zero(), Term::one()], points: Vec::new() });
+        }
+        self.regular(&Expr::Apply { name: name.into(), primes: 0, args: vec![Expr::Var("x".into())] })
+    }
+
+    /// 試験関数との対 $\langle T,\varphi\rangle$
+    fn paired(&self, d: &Dist, phi: &str) -> R<Term> {
+        let mut out = Vec::new();
+        for (a, k, c) in &d.points {
+            let e = Expr::Apply { name: phi.into(), primes: *k as u8, args: vec![Expr::Var("#a".into())] };
+            let v = self.calc.term(&e, &[("#a".into(), a.clone())])?;
+            out.push(mul(vec![Term::int(if k % 2 == 0 { 1 } else { -1 }), c.clone(), v]));
+        }
+        let test = self.calc.term(&Expr::Apply { name: phi.into(), primes: 0, args: vec![Expr::Var("x".into())] }, &[])?;
+        for (k, p) in d.pieces.iter().enumerate() {
+            if p.is_zero() {
+                continue;
+            }
+            let ends = (k.checked_sub(1).map(|j| d.cuts[j].clone()), d.cuts.get(k).cloned());
+            let f = mul(vec![p.clone(), test.clone()]);
+            out.push(self.calc.over(&f, "x", ends.0, ends.1)?);
+        }
+        Ok(add(out))
+    }
+
+    /// 地の文「{式} + 2δ(x)」と LaTeX
+    fn shown(&self, d: &Dist) -> (String, String) {
+        let mut parts: Vec<(String, String)> = Vec::new();
+        if d.cuts.is_empty() {
+            if !d.pieces[0].is_zero() {
+                let l = self.calc.latex(&d.pieces[0]);
+                parts.push((super::show::words(&l).unwrap_or_else(|| "…".into()), l));
+            }
+        } else if d.pieces.iter().any(|p| !p.is_zero()) {
+            let mut words = Vec::new();
+            let mut tex = Vec::new();
+            for (k, p) in d.pieces.iter().enumerate() {
+                let l = self.calc.latex(p);
+                let end = |t: &Term| (super::show::term_text(t).unwrap_or_default(), self.calc.latex(t));
+                let (w, t) = match (k.checked_sub(1).map(|j| end(&d.cuts[j])), d.cuts.get(k).map(end)) {
+                    (None, Some(b)) => (format!("x < {}", b.0), format!("x<{}", b.1)),
+                    (Some(a), None) => (format!("x > {}", a.0), format!("x>{}", a.1)),
+                    (Some(a), Some(b)) => (format!("{} < x < {}", a.0, b.0), format!("{}<x<{}", a.1, b.1)),
+                    (None, None) => (String::new(), String::new()),
+                };
+                words.push(format!("{}（{w}）", super::show::words(&l).unwrap_or_else(|| "…".into())));
+                tex.push(format!("{l}&({t})"));
+            }
+            parts.push((words.join("・"), format!("\\begin{{cases}}{}\\end{{cases}}", tex.join("\\\\"))));
+        }
+        for (a, k, c) in &d.points {
+            let by = |s: String| if s == "1" { String::new() } else if s == "-1" || s == "−1" { s.replace('1', "") } else if s.contains(['+', '−']) && !s.starts_with(['-', '−']) { format!("({s})") } else { s };
+            let (cw, cl) = (by(super::show::term_text(c).unwrap_or_else(|| "…".into())), by(self.calc.latex(c)));
+            let mark = "′".repeat(*k);
+            let (pw, pl) = if zero(a) { ("(x)".to_string(), r"\left(x\right)".to_string()) } else {
+                let m = sub(Term::Sym("x".into()), a.clone());
+                (format!("({})", super::show::term_text(&m).unwrap_or_else(|| "x − a".into())), format!("\\left({}\\right)", self.calc.latex(&m)))
+            };
+            parts.push((format!("{cw}δ{mark}{pw}"), format!("{cl}\\delta{}{pl}", "'".repeat(*k))));
+        }
+        if parts.is_empty() {
+            return ("0".into(), "0".into());
+        }
+        let join = |v: Vec<String>, plus: &str| v.into_iter().reduce(|a, b| if b.starts_with(['-', '−']) { format!("{a}{b}") } else { format!("{a}{plus}{b}") }).unwrap_or_default();
+        (join(parts.iter().map(|p| p.0.clone()).collect(), " + "), join(parts.iter().map(|p| p.1.clone()).collect(), "+"))
+    }
+}
+
+/// 条件の両辺の差
+fn pairs(f: &Formula, out: &mut Vec<Expr>) {
+    let gap = |a: &Expr, b: &Expr| Expr::Bin(BinOp::Sub, Box::new(a.clone()), Box::new(b.clone()));
+    match f {
+        Formula::Chain(c) => out.extend(c.exprs.windows(2).map(|w| gap(&w[0], &w[1]))),
+        Formula::Ne(a, b) => out.push(gap(a, b)),
+        Formula::Not(a) => pairs(a, out),
+        Formula::And(v) | Formula::Or(v) => v.iter().for_each(|g| pairs(g, out)),
+        _ => {}
+    }
+}
+
+/// 場合分けの条件が、点で成り立つか（`sign` は、その点での符号）
+fn condition(c: &Expr, sign: &dyn Fn(&Expr) -> Option<i32>) -> Option<bool> {
+    let gap = |a: &Expr, b: &Expr| Expr::Bin(BinOp::Sub, Box::new(a.clone()), Box::new(b.clone()));
+    let chain = |v: &[Expr], rels: &[char]| -> Option<bool> {
+        let mut all = true;
+        for (w, r) in v.windows(2).zip(rels) {
+            let s = sign(&gap(&w[0], &w[1]))?;
+            all &= match r {
+                '<' => s < 0,
+                '≤' => s <= 0,
+                '>' => s > 0,
+                '≥' => s >= 0,
+                '=' => s == 0,
+                _ => return None,
+            };
+        }
+        Some(all)
+    };
+    match c {
+        Expr::Op { op, args } => chain(args, &op.strip_prefix("rel:")?.chars().collect::<Vec<_>>()),
+        Expr::Cond(f) => match &**f {
+            Formula::True => Some(true),
+            Formula::Chain(c) => chain(&c.exprs, &c.rels.iter().map(|r| match r {
+                Rel::Eq => '=',
+                Rel::Lt => '<',
+                Rel::Le => '≤',
+                Rel::Gt => '>',
+                Rel::Ge => '≥',
+            }).collect::<Vec<_>>()),
+            Formula::Ne(a, b) => sign(&gap(a, b)).map(|s| s != 0),
+            Formula::Not(a) => condition(&Expr::Cond(a.clone()), sign).map(|b| !b),
+            Formula::And(v) => v.iter().map(|g| condition(&Expr::Cond(Box::new(g.clone())), sign)).collect::<Option<Vec<_>>>().map(|v| v.iter().all(|b| *b)),
+            Formula::Or(v) => v.iter().map(|g| condition(&Expr::Cond(Box::new(g.clone())), sign)).collect::<Option<Vec<_>>>().map(|v| v.iter().any(|b| *b)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// どこでも有限で、何回でも微分できる式（多項式・sin・cos・指数関数とその和・積・合成）
+pub(super) fn entire(t: &Term) -> bool {
+    use crate::exact::term::Atom;
+    match t {
+        Term::Num(_) | Term::Atom(_) | Term::Sym(_) => true,
+        Term::Add(v) | Term::Mul(v) => v.iter().all(entire),
+        Term::Pow(b, e) => {
+            t.is_number() && !t.has_division_by_zero()
+                || entire(b) && e.as_rat().and_then(num::as_int).is_some_and(|k| k >= num::Int::ZERO)
+                || matches!(**b, Term::Atom(Atom::E)) && entire(e)
+                // 文字の無い底（スライダーの 1/a など）
+                || !crate::exact::solve::contains(t, "x")
+        }
+        Term::Fn(f, v) => t.is_number() || matches!(f, Func::Sin | Func::Cos | Func::Exp | Func::Sinh | Func::Cosh | Func::Tanh | Func::Atan) && v.iter().all(entire),
+        _ => false,
+    }
+}
+
+/// 括弧の式の微分 `D(x|x|)` の節（文の上では、超関数の行に出てこない `@norm(…)` で書いて読ませる）
+const DERIVATIVE: &str = "norm";
+
+/// 文の上の `D` を ′ に直す: `D{delta}` → `{delta}'`・`DH` → `H'(x)`・`D^(2)f` → `f''(x)`・`D(x|x|)` → `@norm(x|x|)`
+fn primed(line: &str, known: &dyn Fn(&str) -> bool) -> Option<String> {
+    let s = Scan::new(line)?;
+    let (mut out, mut from, mut k) = (String::new(), 0, 0);
+    while k < s.len_tokens() {
+        if !matches!(s.tok(k), Some(Tok::Var(d)) if d == "D") {
+            k += 1;
+            continue;
+        }
+        let (n, j) = match (s.tok(k + 1), s.tok(k + 2), s.tok(k + 3), s.tok(k + 4)) {
+            (Some(Tok::Caret), Some(Tok::LParen), Some(Tok::Num(n)), Some(Tok::RParen)) => (*n as usize, k + 5),
+            _ => (1, k + 1),
+        };
+        // D(x|x|) のような式は、括弧ごと印に
+        if s.tok(j) == Some(&Tok::LParen) && n <= 6 {
+            let end = s.close(j)?;
+            out.push_str(&s.chars(from, s.start(k)));
+            let mut inner = s.chars(s.start(j), s.end(end));
+            for _ in 0..n {
+                inner = format!("@norm({inner})");
+            }
+            out.push_str(&inner);
+            from = s.end(end);
+            k = end + 1;
+            continue;
+        }
+        let Some(Tok::Var(f)) = s.tok(j) else { return None };
+        if !known(f) || !(1..=6).contains(&n) || s.tok(j + 1) == Some(&Tok::Sub) && f != "delta" {
+            return None;
+        }
+        let name = crate::views::written(f);
+        out.push_str(&s.chars(from, s.start(k)));
+        let next = s.after_primes(j);
+        let had = next - j - 1;
+        // δ_a の微分
+        if s.tok(j + 1) == Some(&Tok::Sub) {
+            let end = s.close(j + 2)?;
+            let a = s.chars(s.end(j + 2), s.start(end));
+            out.push_str(&format!("{name}{}(x-({a}))", "'".repeat(n)));
+            from = s.end(end);
+            k = end + 1;
+            continue;
+        }
+        out.push_str(&format!("{name}{}", "'".repeat(n + had)));
+        if s.tok(next) != Some(&Tok::LParen) {
+            out.push_str("(x)");
+        }
+        from = s.end(next - 1);
+        k = next;
+    }
+    out.push_str(&s.chars(from, s.len()));
+    Some(out)
+}
+
+/// 括弧の無い f・f'・{delta}' を、f(x) の形に
+fn applied(line: &str, names: &BTreeSet<String>) -> Option<String> {
+    let s = Scan::new(line)?;
+    let (mut out, mut from) = (String::new(), 0);
+    for k in 0..s.len_tokens() {
+        let Some(Tok::Var(f)) = s.tok(k) else { continue };
+        if !names.contains(f) {
+            continue;
+        }
+        let next = s.after_primes(k);
+        if matches!(s.tok(next), Some(Tok::LParen)) || s.tok(k + 1) == Some(&Tok::Sub) {
+            continue;
+        }
+        out.push_str(&s.chars(from, s.end(next - 1)));
+        out.push_str("(x)");
+        from = s.end(next - 1);
+    }
+    out.push_str(&s.chars(from, s.len()));
+    Some(out)
+}
+
+/// $\delta_1$（字句では 1 つの名前 `delta1`）を `{delta}(x-1)` に
+fn numbered(line: &str) -> String {
+    let Some(s) = Scan::new(line).filter(|_| line.contains("{delta}_")) else { return line.into() };
+    let (mut out, mut from) = (String::new(), 0);
+    for k in 0..s.len_tokens() {
+        let Some(Tok::Var(v)) = s.tok(k) else { continue };
+        let Some(n) = v.strip_prefix("delta").filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) else { continue };
+        let next = s.after_primes(k);
+        out.push_str(&s.chars(from, s.start(k)));
+        out.push_str(&format!("{{delta}}{}(x-({n}))", "'".repeat(next - k - 1)));
+        from = s.end(next - 1);
+    }
+    out.push_str(&s.chars(from, s.len()));
+    out
+}
+
+pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    let line = &numbered(line);
+    let delta = line.contains("{delta}") && !taken(sheet, "delta") && !sheet.params.contains_key("delta");
+    let pairing = line.contains("@dot(");
+    let step = line.contains("H'") && !taken(sheet, "H") && !sheet.params.contains_key("H");
+    if !delta && !pairing && !step && !line.trim_start().starts_with('D') || taken(sheet, "D") {
+        return Ok(None);
+    }
+    let Some(s) = Scan::new(line) else { return Ok(None) };
+    let h = !taken(sheet, "H") && !sheet.params.contains_key("H");
+    let single = |f: &str| function(sheet, f).is_some_and(|(a, r)| a.len() == 1 && !r.contains(['⦃', '⟦', '∧', '∨']));
+    let known = |f: &str| f == "delta" && delta || f == "H" && h || single(f);
+    // 微分があるか（δ だけの積分・等式は、ほかの道の受け持ち）
+    let derives = (0..s.len_tokens()).any(|k| match s.tok(k) {
+        Some(Tok::Var(f)) if f == "D" => matches!(s.tok(k + 1), Some(Tok::Var(g)) if known(g)) || matches!(s.tok(k + 1), Some(Tok::Caret | Tok::LParen)),
+        Some(Tok::Var(f)) => known(f) && s.tok(k + 1) == Some(&Tok::Prime) && (f == "delta" || f == "H" || delta || pairing),
+        _ => false,
+    });
+    let whole_dot = pairing && s.tok(0) == Some(&Tok::Op("dot".into())) && delta;
+    if !derives && !whole_dot && !(delta && line.contains('=') && !line.contains("@int")) {
+        return Ok(None);
+    }
+    // 導関数の値だけの行 D f(…)[…]・定義の行は、ほかの段
+    if line.contains("@gauss") || line.contains(['[', '∈', '<', '>', '≤', '≥', ':', '⦃']) || s.names().iter().any(|n| matches!(n.as_str(), "y" | "z")) {
+        return Ok(None);
+    }
+    let Some(text) = primed(line, &known) else { return Ok(None) };
+    // 分数の δJ/δu・δ を数として使った行
+    if text.contains("/({delta}") {
+        return Ok(None);
+    }
+    super::remember(super::slope::names(line, sheet));
+    super::with_definitions(sheet, || {
+        let mut opaque = BTreeSet::new();
+        // 対の右の試験関数
+        let mut phis = Vec::new();
+        let sides: Vec<String> = text.split('=').map(|t| t.trim().to_string()).collect();
+        for t in &sides {
+            let s = Scan::new(t).ok_or("式を読めません")?;
+            for k in 0..s.len_tokens() {
+                if s.tok(k) == Some(&Tok::Op("dot".into())) {
+                    let Some(end) = s.close(k + 1) else { continue };
+                    let args = s.arguments(k + 1, end);
+                    let Some(Tok::Var(p)) = args.get(1).and_then(|a| Scan::new(a)).filter(|s| s.len_tokens() == 1).and_then(|s| s.tok(0).cloned()) else {
+                        return Err("⟨T, φ⟩ の φ には、関数の名前を 1 つ書いてください".to_string());
+                    };
+                    if function(sheet, &p).is_none() {
+                        opaque.insert(p.clone());
+                    }
+                    phis.push(p);
+                }
+            }
+        }
+        // 積分の中の、式を決めていない関数 φ(x)
+        if line.contains("@int") {
+            let s = Scan::new(&text).ok_or("式を読めません")?;
+            for k in 0..s.len_tokens() {
+                let Some(Tok::Var(p)) = s.tok(k) else { continue };
+                let coordinate = crate::equation::coord_index(p).is_some();
+                if s.tok(s.after_primes(k)) == Some(&Tok::LParen) && !known(p) && !coordinate && !taken(sheet, p) && !sheet.params.contains_key(p) {
+                    opaque.insert(p.clone());
+                }
+            }
+            for p in &opaque {
+                notes.push(format!("{} は試験関数（何回でも微分できて、遠くで 0）として計算しました", crate::expand::screen_name(p)));
+            }
+        }
+        let calc = Calc::new(sheet.params, opaque.clone());
+        let reader = Reader { sheet, calc: &calc };
+        let mut all: BTreeSet<String> = ["delta", "H"].into_iter().filter(|n| known(n)).map(String::from).collect();
+        all.extend(Scan::new(&text).map(|s| s.names()).unwrap_or_default().into_iter().filter(|n| single(n) && !phis.contains(n)));
+        let mut names = crate::expand::names();
+        names.extend(all.iter().cloned().chain(opaque.iter().cloned()));
+        let parse = |t: &str| -> R<Expr> {
+            let t = applied(t, &all).ok_or("式を読めません")?;
+            crate::parser::parse_with(&t, &names).map_err(|e| e.to_string())
+        };
+        if !phis.is_empty() {
+            // 数の行: 対の値を入れて、式のまま計算する
+            for p in &opaque {
+                notes.push(format!("{} は試験関数（何回でも微分できて、遠くで 0）として計算しました", crate::expand::screen_name(p)));
+            }
+            let mut values = Vec::new();
+            for t in &sides {
+                let s = Scan::new(t).ok_or("式を読めません")?;
+                let (mut out, mut from) = (String::new(), 0);
+                let mut env = Vec::new();
+                for k in 0..s.len_tokens() {
+                    if s.tok(k) == Some(&Tok::Op("dot".into())) {
+                        let end = s.close(k + 1).ok_or("括弧")?;
+                        let args = s.arguments(k + 1, end);
+                        let d = reader.dist(&parse(&args[0])?)?;
+                        let v = reader.paired(&d, &crate::views::unwritten(&args[1]))?;
+                        out.push_str(&s.chars(from, s.start(k)));
+                        out.push_str(&format!(" {{pair{k}}} "));
+                        env.push((format!("pair{k}"), v));
+                        from = s.end(end);
+                    }
+                }
+                out.push_str(&s.chars(from, s.len()));
+                let e = crate::parser::parse_with(&out, &names).map_err(|e| e.to_string())?;
+                values.push(calc.simple(&calc.term(&e, &env)?));
+            }
+            if let [t] = values.as_slice() {
+                if let Some(text) = calc.engine(t) {
+                    return Ok(Some(text));
+                }
+                let latex = calc.latex(t);
+                let kind = format!("超関数の値: {}", super::show::words(&latex).unwrap_or_else(|| "右下の式".into()));
+                return Ok(Some(answer(Answer { kind, latex })));
+            }
+            // 反例の式は、δ の点の近くでの形（遠くで 0 になるようにつなげば、試験関数）
+            let kind = super::formula::verdict(&calc, &values, &[]).replace(" のとき、", "（この点の近くで）のとき、");
+            return Ok(Some(answer(Answer { kind, latex: String::new() })));
+        }
+        if line.contains("@int") {
+            return integral(&reader, &sides, &parse).map(Some);
+        }
+        let dists = sides.iter().map(|t| reader.dist(&parse(t)?)).collect::<R<Vec<_>>>()?;
+        let (words, latex) = reader.shown(&dists[0]);
+        if dists.len() == 1 {
+            let usual = if !dists[0].points.is_empty() && !delta {
+                format!("（{} の点で跳ぶので、普通の導関数は無く、跳びの大きさが δ に付きます）", dists[0].points.iter().map(|p| format!("x = {}", super::show::term_text(&p.0).unwrap_or_default())).collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>().join("・"))
+            } else {
+                String::new()
+            };
+            return Ok(Some(answer(Answer { kind: format!("超関数としての微分: {words}{usual}"), latex })));
+        }
+        for p in dists.windows(2) {
+            let d = p[0].add(&p[1].scaled(&Term::int(-1)))?;
+            if let Some((a, k, c)) = d.points.first() {
+                let at = super::show::term_text(a).unwrap_or_default();
+                let c = super::show::term_text(c).unwrap_or_default();
+                let why = format!("成り立たない（偽）。x = {at} の δ{} の係数が {c} だけ違います（左辺は {words}）", "′".repeat(*k));
+                return Ok(Some(answer(Answer { kind: why, latex: String::new() })));
+            }
+            if d.pieces.iter().any(|p| !p.is_zero()) {
+                let known = d.pieces.iter().find_map(|p| if let vanish::Zero::Never(at, _) = vanish::decide(p, &Default::default(), &[], sheet.params) { Some(at) } else { None });
+                let kind = if known.is_some() { format!("成り立たない（偽）。関数の部分が違います（左辺は {words}）") } else { "真か偽か、この方法では決められません".into() };
+                return Ok(Some(answer(Answer { kind, latex: String::new() })));
+            }
+        }
+        Ok(Some(answer(Answer { kind: format!("成り立つ（真）。超関数として等しい（左辺は {words}）"), latex: String::new() })))
+    })
+}
+
+/// 超関数の微分の入った積分 $\int_a^b\delta'(x)f(x)\,dx$・$\int H'(x)\varphi(x)\,dx$
+fn integral(reader: &Reader, sides: &[String], parse: &dyn Fn(&str) -> R<Expr>) -> R<String> {
+    let one = |t: &str| -> R<Term> {
+        let e = parse(t)?;
+        let bound = std::cell::RefCell::new(Vec::new());
+        let failed = std::cell::RefCell::new(None);
+        let e = e.rewrite(&|e| {
+            let Expr::Binder { op, var, args, body } = e else { return None };
+            if op != "int" || args.len() != 2 {
+                return None;
+            }
+            let value = || -> R<Term> {
+                let body = body.substitute(&|v| (v == var).then(|| Expr::Var("x".into())));
+                let d = reader.dist(&body)?;
+                let end = |a: &Expr| if a.infinity_sign().is_some() { Ok(None) } else { reader.calc.term(a, &[]).map(Some) };
+                let (lo, hi) = (end(&args[0])?, end(&args[1])?);
+                let mut out = Vec::new();
+                for (a, k, c) in &d.points {
+                    let mut inside = true;
+                    for (e, low) in [(&lo, true), (&hi, false)] {
+                        let Some(e) = e else { continue };
+                        if zero(&sub(e.clone(), a.clone())) {
+                            return Err("積分の端がちょうど δ の点なので、含むかどうかで値が変わります（端を少しずらしてください）".into());
+                        }
+                        inside &= if low { less(e, a)? } else { less(a, e)? };
+                    }
+                    // δ′ の積分は 0（定数 1 の微分に掛かる）
+                    if inside && *k == 0 {
+                        out.push(c.clone());
+                    }
+                }
+                for (k, p) in d.pieces.iter().enumerate().filter(|p| !p.1.is_zero()) {
+                    let (mut a, mut b) = (k.checked_sub(1).map(|j| d.cuts[j].clone()), d.cuts.get(k).cloned());
+                    if let Some(l) = &lo {
+                        if a.as_ref().map_or(Ok(true), |a| less(a, l))? {
+                            a = Some(l.clone());
+                        }
+                    }
+                    if let Some(h) = &hi {
+                        if b.as_ref().map_or(Ok(true), |b| less(h, b))? {
+                            b = Some(h.clone());
+                        }
+                    }
+                    if let (Some(a), Some(b)) = (&a, &b) {
+                        if !less(a, b)? {
+                            continue;
+                        }
+                    }
+                    out.push(reader.calc.over(p, "x", a, b)?);
+                }
+                Ok(add(out))
+            };
+            match value() {
+                Ok(t) => {
+                    let n = format!("#int{}", bound.borrow().len());
+                    bound.borrow_mut().push((n.clone(), t));
+                    Some(Expr::Var(n))
+                }
+                Err(w) => {
+                    *failed.borrow_mut() = Some(w);
+                    Some(Expr::Num(0.0))
+                }
+            }
+        });
+        if let Some(w) = failed.into_inner() {
+            return Err(w);
+        }
+        Ok(reader.calc.simple(&reader.calc.term(&e, &bound.into_inner())?))
+    };
+    let values = sides.iter().map(|t| one(t)).collect::<R<Vec<_>>>()?;
+    if let [t] = values.as_slice() {
+        if let Some(text) = reader.calc.engine(t) {
+            return Ok(text);
+        }
+        let latex = reader.calc.latex(t);
+        return Ok(answer(Answer { kind: format!("超関数の値: {}", super::show::words(&latex).unwrap_or_else(|| "右下の式".into())), latex }));
+    }
+    Ok(answer(Answer { kind: super::formula::verdict(reader.calc, &values, &[]), latex: String::new() }))
+}

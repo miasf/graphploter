@@ -68,7 +68,7 @@ pub(crate) struct Sheet<'a> {
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[quotients::read, permutations::read, entries::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read];
+const STEPS: &[Step] = &[crate::derivatives::read, quotients::read, permutations::read, entries::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read];
 /// これから読む行だけに掛ける段
 const ROW_STEPS: &[Step] = &[again::read];
 
@@ -82,7 +82,7 @@ thread_local! {
 }
 
 /// 書き直して文から消えた定義の名前（その定義が変わったら、行を計算し直すため）
-fn depends(line: &str, names: Vec<String>) {
+pub(crate) fn depends(line: &str, names: Vec<String>) {
     USED.with(|u| u.borrow_mut().push((line.trim().into(), names)));
 }
 

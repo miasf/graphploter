@@ -1,0 +1,155 @@
+//! 向きを入れる微分（文書 41 の D5・D6）: $D_vf(p)$（$v$ が決めたベクトルの名前）・$Df(p)[v]$・$D^2f(p)[u,v]$。
+//!
+//! どれも定義の極限 $D_vf(p)=\lim_{h\to0}\frac{f(p+hv)-f(p)}h$ のとおりで、$v$ の長さで割らない。計算は展開の段の `@dirv(v) f`
+//! （点での値は、定義の極限と記号の値をくらべる。`directional.rs`）。2 階は $D_u(D_vf)$（$v$ は動かさない）。
+//!
+//! `[ ]` は、微分した写像のすぐ右にあるときだけ「入れる向き」。ほかの所の `[x]` は、今までどおり床関数・区間・類
+
+use super::{function, taken};
+use crate::generic::Scan;
+use crate::parser::Tok;
+use crate::textbook::{Read, Sheet};
+
+/// 写像のすぐ右の `[…]`（1 つなら床関数の `@gauss(…)`、2 つ以上なら並びで届く）の、中の式と終わりの字句
+pub(super) fn slots(s: &Scan, k: usize) -> Option<(Vec<String>, usize)> {
+    match s.tok(k)? {
+        Tok::Op(o) if o == "gauss" && s.tok(k + 1) == Some(&Tok::LParen) => {
+            let end = s.close(k + 1)?;
+            Some((s.arguments(k + 1, end), end))
+        }
+        Tok::LBracket => {
+            let end = s.close(k)?;
+            Some((s.arguments(k, end), end))
+        }
+        _ => None,
+    }
+}
+
+/// 字句 `k` から、`Df(…)[…]` の頭: 階数・関数の名前・点の引数・向き・終わりの字句
+pub(super) fn applied(s: &Scan, k: usize) -> Option<(usize, String, Vec<String>, Vec<String>, usize)> {
+    let (order, j) = match s.tok(k)? {
+        Tok::Var(d) if d == "D" => match (s.tok(k + 1), s.tok(k + 2), s.tok(k + 3), s.tok(k + 4)) {
+            (Some(Tok::Caret), Some(Tok::LParen), Some(Tok::Num(n)), Some(Tok::RParen)) if n.fract() == 0.0 && (1.0..=6.0).contains(n) => (*n as usize, k + 5),
+            (Some(Tok::Caret), Some(Tok::Num(n)), _, _) if n.fract() == 0.0 && (1.0..=6.0).contains(n) => (*n as usize, k + 3),
+            _ => (1, k + 1),
+        },
+        _ => return None,
+    };
+    let Tok::Var(f) = s.tok(j)? else { return None };
+    (s.tok(j + 1) == Some(&Tok::LParen)).then_some(())?;
+    let end = s.close(j + 1)?;
+    let (dirs, to) = slots(s, end + 1)?;
+    Some((order, f.clone(), s.arguments(j + 1, end), dirs, to))
+}
+
+/// 点の引数を、成分ごとの式に。名前 1 つなら、組と決めた名前の成分
+fn components(args: &[String], n: usize, sheet: &Sheet) -> Option<Vec<String>> {
+    if args.len() == n {
+        return Some(args.to_vec());
+    }
+    let [one] = args else { return None };
+    let inner = |t: &str| -> Option<Vec<String>> {
+        let s = Scan::new(t.trim())?;
+        (s.tok(0) == Some(&Tok::LParen) && s.close(0) == Some(s.len_tokens() - 1)).then(|| s.arguments(0, s.len_tokens() - 1)).filter(|v| v.len() == n)
+    };
+    let name = Scan::new(one).filter(|s| s.len_tokens() == 1)?;
+    let Tok::Var(p) = name.tok(0)? else { return None };
+    sheet.lines.iter().find_map(|l| {
+        let (h, r) = l.split_once('=')?;
+        (crate::views::unwritten(h.trim()) == *p).then(|| inner(r))?
+    })
+}
+
+/// 名前 `v` が、どれかの行で組（ベクトル）と決めてあるか
+fn vector(sheet: &Sheet, v: &str) -> bool {
+    sheet.lines.iter().any(|l| {
+        let Some((h, r)) = l.split_once('=') else { return false };
+        crate::views::unwritten(h.trim()) == v && Scan::new(r.trim()).is_some_and(|s| s.tok(0) == Some(&Tok::LParen) && s.close(0).is_some_and(|e| s.arguments(0, e).len() > 1))
+    })
+}
+
+const LETTERS: [&str; 3] = ["x", "y", "z"];
+
+/// $D_{v_1}\cdots D_{v_k}f$ の、点での値の文
+fn value(f: &str, args: &[String], dirs: &[String], sheet: &Sheet) -> Result<Option<String>, String> {
+    let Some((letters, _)) = function(sheet, f) else { return Ok(None) };
+    let (n, name) = (letters.len(), crate::views::written(f));
+    let shown = crate::expand::screen_name(f);
+    if n == 1 {
+        let [a] = args else { return Ok(None) };
+        let by: String = dirs.iter().map(|v| format!("*({v})")).collect();
+        return Ok(Some(format!("({name}{}({a}){by})", "'".repeat(dirs.len()))));
+    }
+    if n > 3 {
+        return Err(format!("向きを入れる微分は、3 変数までの関数で計算できます（{shown} は {n} 変数です）"));
+    }
+    let Some(at) = components(args, n, sheet) else {
+        return Err(format!("{shown} は {n} 変数の関数なので、点は {n} つの成分で書いてください"));
+    };
+    let inner: String = dirs.iter().map(|v| format!("@dirv({v}) ")).collect();
+    let point: String = at.iter().zip(LETTERS).map(|(a, x)| format!(",{x},{a}")).collect();
+    // 2 つ目からは括弧で囲む（D_u(D_v f)）
+    let body = if dirs.len() == 1 { format!("{inner}{name}") } else {
+        let call = format!("{name}({})", LETTERS[..n].join(","));
+        dirs.iter().rev().fold(call, |b, v| format!("(@dirv({v}) {b})"))
+    };
+    Ok(Some(format!("@at({body}{point})")))
+}
+
+pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    if !line.contains('D') || taken(sheet, "D") {
+        return Ok(None);
+    }
+    let Some(s) = Scan::new(line) else { return Ok(None) };
+    let (mut out, mut from, mut k) = (String::new(), 0, 0);
+    while k < s.len_tokens() {
+        let mut put = |text: String, to: usize, out: &mut String| {
+            out.push_str(&s.chars(from, s.start(k)));
+            out.push_str(&text);
+            from = s.end(to);
+        };
+        if let Some((order, f, args, dirs, to)) = applied(&s, k) {
+            if dirs.len() != order {
+                if function(sheet, &f).is_some() {
+                    return Err(format!("{order} 階の微分には、向きを {order} つ入れてください（{} つあります）", dirs.len()));
+                }
+            } else if let Some(t) = value(&f, &args, &dirs, sheet)? {
+                put(t, to, &mut out);
+                notes.push("[ ] は、微分に入れる向きと読みました".into());
+                k = to + 1;
+                continue;
+            }
+        }
+        // D_v f(p)（v は決めたベクトルの名前）
+        let named = matches!(s.tok(k), Some(Tok::Var(d)) if d == "D") && s.tok(k + 1) == Some(&Tok::Sub) && s.tok(k + 4) == Some(&Tok::RParen);
+        if let (true, Some(Tok::Var(v)), Some(Tok::Var(f))) = (named, s.tok(k + 3), s.tok(k + 5)) {
+            let many = function(sheet, f).is_some_and(|(a, r)| a.len() > 1 && !r.contains(['∧', '∨', '¬', '⊕']));
+            if vector(sheet, v) && many {
+                let v = crate::views::written(v);
+                match (s.tok(k + 6) == Some(&Tok::LParen)).then(|| s.close(k + 6)).flatten() {
+                    Some(end) => {
+                        if let Some(t) = value(f, &s.arguments(k + 6, end), &[v], sheet)? {
+                            put(t, end, &mut out);
+                            k = end + 1;
+                            continue;
+                        }
+                    }
+                    None => {
+                        put(format!("@dirv({v}) {}", crate::views::written(f)), k + 5, &mut out);
+                        k += 6;
+                        continue;
+                    }
+                }
+            } else if many && !vector(sheet, v) && !sheet.params.contains_key(v) && !LETTERS.contains(&v.as_str()) && !taken(sheet, v) {
+                let v = crate::expand::screen_name(v);
+                return Err(format!("向き {v} が決まっていません。{v} = (1, 2) のような行を足してください"));
+            }
+        }
+        k += 1;
+    }
+    if from == 0 {
+        return Ok(None);
+    }
+    out.push_str(&s.chars(from, s.len()));
+    Ok(Some(out))
+}
