@@ -822,15 +822,12 @@ fn endless_row(row: &Row) -> Option<Shaped> {
         return None;
     }
     let s = if named { sets::resolved(&SetE::Named(text.into()), row.params) } else { crate::parser::parse_set(body, &crate::expand::names()).ok()? };
-    if !s.has_big() {
+    // 番号の終わりを ∞ と書いていないものは、集合の極限の定義の形 ⋂_{r>0} ⋃_{0<t<r} だけ
+    if !s.has_big() || !named && !text.contains("∞)") && !super::nets::defines(&s, row.params) {
         return None;
     }
     if let Some(open) = tail::open(&s, row.params) {
         return Some(Shaped::Rewrite(format!("{head}⦃x∣x∈({})⦄", written(&open, row.params)?)));
-    }
-    // 番号の終わりを ∞ と書いていないもの（n ≥ 1・⋂_{r>0} ⋃_{0<t<r}）は、区間の和に直せるときだけ
-    if !named && !text.contains("∞)") {
-        return None;
     }
     let a = tail::apart(&s, row.params)?;
     // 画面の外か、画素より短い番号から先は描かない

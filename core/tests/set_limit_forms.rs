@@ -185,6 +185,8 @@ fn round_brackets_are_read_by_how_they_are_used() {
     );
     // 右辺が点とも読める (0, 1) なら、点の列の極限のまま
     check("P_(n)=(((1)/(n)),1+((1)/(n)))", &["@lim(n,∞) P_(n)=(0,1)"], &["@lim(n,∞) P_(n)=(0,2)"]);
+    // 値が組の関数も、使う側で
+    check("F(t)=(t,1+t)", &["@lim(t,0,1) F(t)=(0,1)", "@lim(t,0,1) F(t)=(0,1]"], &["@lim(t,0,1) F(t)=(0,2)", "@lim(t,0,1) F(t)=[0,1]"]);
     check("", &["@lim(n,∞) (((1)/(n)),1+((1)/(n)))=(0,1)"], &["@lim(n,∞) (((1)/(n)),1+((1)/(n)))=(1,1)"]);
 }
 
@@ -367,5 +369,24 @@ fn bound_letters_do_not_clash() {
             &["@liminf(n,∞) A_(n)=⦃0,1,2⦄", "((3)/(2))∈ @limsup(n,∞) A_(n)"],
             &["@liminf(n,∞) A_(n)=⦃0,1⦄", "((3)/(2))∈ @liminf(n,∞) A_(n)"],
         );
+    }
+}
+
+/// 同じ名前のスライダーがあっても、⋃・⋂・lim で動く文字は、そのスライダーの値ではない
+#[test]
+fn sliders_with_the_same_name_do_not_matter() {
+    let mut s = Sets::new().def("A_(t)=[0,1+t)").def("B_(n)=[0,1+(((-1)^(n))/(2))]");
+    for (name, value) in [("t", 0.7), ("r", -2.0), ("n", 3.0), ("k", 5.0), ("s", 1.0), ("h", 0.0)] {
+        s = s.slider(name, value);
+    }
+    for (row, want) in [
+        ("@lim(t,0,1) A_(t)=[0,1]", true),
+        ("@lim(t,0,-1) A_(t)=[0,1]", false),
+        ("@bigcap(r; r>0) @bigcup(t; 0<t<r) A_(t)=[0,1]", true),
+        ("@bigcup(h; h>0) @bigcap(t; -h<t<0) A_(t)=[0,1)", true),
+        ("@limsup(n,∞) B_(n)=[0,((3)/(2))]", true),
+        ("@bigcup(n; n>=1) @bigcap(k; k>=n) B_(k)=[0,((3)/(2))]", false),
+    ] {
+        assert_eq!(answer(&s, row).0, Some(want), "{row}: {}", answer(&s, row).1);
     }
 }

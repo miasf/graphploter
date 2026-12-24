@@ -191,3 +191,54 @@
 - 偏角の端がスライダーの扇は、幅が $\pi$・$2\pi$ を越えると条件の形が変わる（そのときだけ、画素の計算を組み立て直す）
 
 **手元で見る式**（2D）: `A=\{re^{i\theta}\mid r\ge0,0<\theta<2\pi\}` と `A=\mathbb C`（反例 1）、`\{e^w\mid w\in\mathbb C\}`（0 に ○）、`\{\frac1z\mid z\in\mathbb C,\left|z\right|>1\}`、`\forall z,w\in A,zw\in A`
+
+#### 集合の極限の書き方（2026-12-24）
+
+クラウド（枝 `claude/sl2`）。テストは `core/tests/set_limit_forms.rs`（15 個。答えは手計算）と `latexSetLimits.test.ts`。
+
+**定義**（閉包を取るクラトフスキーの極限ではない）: 番号は $\limsup A_n=\bigcap_{n\ge1}\bigcup_{k\ge n}A_k$・$\liminf A_n=\bigcup_{n\ge1}\bigcap_{k\ge n}A_k$。
+実数の文字は $\limsup_{t\to a}A_t=\bigcap_{r>0}\bigcup_{0<\lvert t-a\rvert<r}A_t$・$\liminf_{t\to a}A_t=\bigcup_{r>0}\bigcap_{0<\lvert t-a\rvert<r}A_t$、右は $a<t<a+r$、左は $a-r<t<a$。$\lim$ は 2 つが等しいときだけ。
+
+**作ったもの**
+
+| もの | 場所 |
+|---|---|
+| 定義の形の読み。⋂⋃・⋃⋂・∀∃・∃∀ を、同じ 1 つの「極限」（上か下か・文字・近づき方）に読む。記号 `\limsup_{t\to a}` も一度この形にする。読むのは、外の文字を動かすと内側の範囲がいくらでも狭く（遠く）なると式で言えるときだけ（$0<t<\frac1n$・$\lvert t-2\rvert<3h$・$k\ge2n$ も） | 新しい `core/src/views/nets.rs` |
+| 端の近づく側。$\lim\frac1{e-L}=\pm\infty$ のどちらかで決める（厳密値の道）。$\lfloor t\rfloor$・$\lvert t\rvert$・$\max$ は、近づく側での式にしてから | 新しい `core/src/views/measure/ends.rs` |
+| 平面・空間: 文字の式が 2 つ以上ある条件（動く円板の $-2xt+t^2$）は、大きさの順に並べて、0 でない初めの項の符号で | `views/limits.rs` の `eventually_below` |
+| 分母に番号のある点の集合 $\{\frac kn\}$・$\{\frac k{2^n}\}$・$n\mathbb Z$ の上極限・下極限（格子の計算） | `logic/endless.rs` の `net`・`tail` |
+| 点とも開区間とも読める列を、使う側で決める。右と左の極限・分からなかったほうを言う誤りの文 | `core/src/set_limit.rs` |
+| $\inf_{n\ge1}\sup_{k\ge n}a_k$・$\sup\inf$ を、数の列の上極限・下極限に | `parser/notation.rs` の `tail_bound` |
+| 等しいかの文の、どちらの辺の ⋃・⋂ も | `claim/sets.rs`・`logic/inclusion.rs` |
+
+見つけて直した誤り（P0）
+- $\{\frac kn\mid k\in\mathbb Z\}$ の上極限で、内側の番号に同じ文字 k を使い、集合の中の k とぶつかっていた（$\frac37\in\limsup$ を「偽」）
+- 端の側を、番号 $10^7$ までの標本で決めていた。$[0,1+\frac1{n^2}-\frac{10^{-9}}n]$ は $[0,1)$ なのに $[0,1]$、$[0,1+e^{-1000n})$ は $[0,1]$ なのに $[0,1)$、$[-1,\lfloor\frac{500}n\rfloor)$ は $[-1,0)$ なのに $[-1,0]$
+- $\bigcap_{r>0}[0,1+r]$・$\bigcup_{0<t<1}[0,t]$ の r・t を整数だけで数えて、$[0,2]$・空集合と答えていた。r・s・t・h・ε などの文字の、端の入らない範囲は実数を動く（$1\le t\le2$ は、今までどおり整数 1, 2）
+- 上極限だけ決まって下極限が決まらない列の $\lim A_n=\dots$ に、上極限だけを見て真偽を言うことがあった。「決められません」にして、分かったほうを言う
+
+| 行 | 前 | 後 |
+|---|---|---|
+| $\limsup A_n=\bigcap\bigcup A_k$・$\bigcap\bigcup A_k=\bigcup\bigcap A_k$ | 「@bigcap は条件・集合の中で…」・決められない | 真・（$A_n=[0,1+\frac{(-1)^n}2]$ なら）偽 |
+| $A_n=(0,1+\frac1n)$ の $\lim A_n$・$\lim A_n=(0,1]$ | 誤り | $(0,1]$・真 |
+| $A_t=[0,1+t)$ の $\lim_{t\to0+}$・$\lim_{t\to0-}$・$\limsup_{t\to0}$・$\liminf_{t\to0}$ と、⋂⋃・⋃⋂ の形 | 誤り | $[0,1]$・$[0,1)$・$[0,1]$・$[0,1)$ |
+| 同じ集合の $\lim_{t\to0}A_t$ | 誤り | 「極限はありません。右からの極限は [0,1]、左からの極限は [0,1)」 |
+| $\{x\mid\forall n\,\exists k\ge n,\ x\in A_k\}=(0,1]$ | 真（0.4〜0.5 秒） | 真（数 ms） |
+| $\inf_{n\ge1}\sup_{k\ge n}(-1)^k(1+\frac1k)$ | 誤り | 1 |
+
+**ほかの行への影響**: `row_digest` で、サンプルとテストの式 6,157 行を前後の版で比べた。今まであったサンプルで変わった行は 0（26 行は座標のビットだけが違うが、前の版どうしで 2 回流しても違う）。
+種類の文が変わったのは、新しいサンプルと新しいテストの式、3 秒で区切る数え上げの 1 行。$\bigcup_{m\ge1}(\mathbb Z\cap[1,m])$ だけの行も変わったので、極限の定義の形の行だけに絞って元に戻した
+
+決めたこと
+- $\lim_{n\to\infty}A_n$ だけの行で、$A_n$ が点とも開区間とも読めるときは、区間と読んで 1 行で知らせる（今までは誤りだった）。$\lim A_n=(0,1)$ のように、もう片側も点と読めるなら点の列
+- $n\to\infty$ と $t\to\infty$ は文字で分ける: i〜n・p・q・K〜N は番号、ほかは実数
+- キーは、分野の頁「束と代数」に置いた（「分割と測度」「商・数の集合」の頁は、キーが 3 段まで埋まっている）。今まで $\mu(A)$ の長押しにあった limsup・liminf は、そこへ移した
+
+残したもの
+- 端が振動する集合 $[0,2+\sin n]$・$[0,2+\sin\frac1t]$ の上極限・下極限は「決められません」
+- $\{\frac kn\mid0\le k\le n\}$ と $k\in\mathbb Z$ を書かないと、今までどおり k は実数で、$[0,1]$ と読む
+- $\{\frac k{2^n}\mid k\in\mathbb Z\}$ の極限（分母が 2 の冪の数の全部）は、∈・⊆・= で使えるが、図はまだ
+- 平面の集合の等しさは、今までどおり格子で確かめる（「証明ではない」と付く）
+- 実数の文字の $\inf_{r>0}\sup_{0<t<r}f(t)$ は、数の上極限に直していない
+
+手元で見る式: `A_t=[0,1+t)` の下に `\lim_{t\to0}A_t`・`\bigcap_{r>0}\bigcup_{0<t<r}A_t=[0,1]`、`D_t=\{(x,y)\mid(x-t)^2+y^2\le1\}` の `\lim_{t\to0+}D_t`（縁の右半分だけが残る）

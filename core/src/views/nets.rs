@@ -356,12 +356,14 @@ pub(crate) fn read(f: &Formula, params: &Params) -> Option<Net> {
     }
 }
 
-/// ⋃_{0<t<1}・⋂_{r>0} の範囲が、実数の区間か（$t\in(0,1)$ と書いたものか、ふつう実数に使う文字）。区間なら、それ
+/// ⋃_{0<t<1}・⋂_{r>0} の範囲が、実数の区間か（$t\in(0,1)$ と書いたものか、ふつう実数に使う文字の
+/// 端の入らない範囲。$1\le t\le2$ は、番号の範囲 1, 2 と読む今までのまま）。区間なら、それ
 pub(crate) fn real_range(v: &Expr, cond: &Formula) -> Option<SetE> {
     let Expr::Var(v) = v else { return None };
     let name = v.trim_matches(['{', '}', '\'', '′']);
     let usual = matches!(name, "r" | "s" | "t" | "u" | "v" | "w" | "x" | "y" | "z" | "h" | "R" | "T" | "epsilon" | "varepsilon" | "delta" | "eta");
-    let r = range(v, cond).filter(|r| !r.whole && (r.real || usual) && r.hole.is_none())?;
+    let open = |r: &Range| r.lo.iter().chain(&r.hi).all(|(_, open)| *open);
+    let r = range(v, cond).filter(|r| !r.whole && (r.real || usual && open(r)) && r.hole.is_none())?;
     let one = |ends: Vec<(Expr, bool)>, far: f64| match <[_; 1]>::try_from(ends) {
         Ok([e]) => Some(e),
         Err(v) => v.is_empty().then(|| (num(far), true)),
@@ -374,6 +376,11 @@ pub(crate) fn real_range(v: &Expr, cond: &Formula) -> Option<SetE> {
 pub(crate) fn looks_real(outer: &Expr, inner: &Expr, near: &Formula) -> bool {
     let (Expr::Var(v), Expr::Var(t)) = (outer, inner) else { return false };
     mentions(near, v) && range(t, near).is_some_and(|r| !r.whole && (r.real || !index_letter(t)))
+}
+
+/// 集合の全体が、定義の形で書いた極限か
+pub(crate) fn defines(s: &SetE, params: &Params) -> bool {
+    matches!(s, SetE::Builder { cond, .. } if read(cond, params).is_some())
 }
 
 /// 量化を 2 段重ねた条件の集合か（$\{x\mid\forall n\,\exists k\ge n,\ x\in A_k\}$。⋃・⋂ の印が無いので、[`SetE::has_big`] では見つからない）
