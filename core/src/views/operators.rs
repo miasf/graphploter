@@ -259,6 +259,10 @@ impl World<'_> {
             if r.curried {
                 return Ok(curried(line).map(|t| Out::Text(t, Vec::new())));
             }
+            // 値が数 1 つの $E(f)=\int_0^1f(x)\,dx$・線型でない $f(x)^2$ は、関数を受け取る一般の定義（文書 29）のまま
+            if r.general && !matches!(self.shape(&Oper::Named(name.clone()), r.kind), Ok(Val::Fun(f)) if f.linear() && f.rest.is_zero() && fun::facts(&f).finite.is_none()) {
+                return Ok(None);
+            }
             return self.describe(name).map(|s| Some(Out::Shown(Shown { defines: Some(name.clone()), ..s })));
         }
         if let Some((name, (s, _))) = self.seqs.iter().find(|(_, s)| s.1 == line).filter(|_| line.contains('…')) {
@@ -290,9 +294,10 @@ impl World<'_> {
         match self.statement(line) {
             // 今までの道が読むかもしれない行
             Err(_) if named(true) && !named(false) => Ok(None),
-            // ほかの命令の中の D(x^3) は、計算した式に
+            // ほかの命令の中の D(x^3) は、計算した式に。一般の定義としても読める作用素だけの行は、今までの道へ
             Err(e) => match self.inside(line) {
                 Some(t) => Ok(Some(Out::Text(t, Vec::new()))),
+                None if self.rules.iter().all(|(n, r)| r.general || !crate::generic::uses(line, n)) => Ok(None),
                 None => Err(e),
             },
             r => r,

@@ -74,6 +74,8 @@ pub(super) struct Rule {
     body: Body,
     /// `(Tf)(x)=…`・`T(f)(x)=…` と、変数も書いて決めたか
     pub curried: bool,
+    /// 関数を受け取る一般の定義（文書 29）としても読める行か（$f(x)$・$f(t)$ と呼ぶだけ。微分も、ずらした代入も無い）
+    pub general: bool,
     /// 内積・有限の和を使って決めたか（文書 41 の D7 の道では計算できない）
     pub sums: bool,
     /// ほかの作用素があるので、作用素とも読める行（$xp$・$2p$）
@@ -383,7 +385,7 @@ impl<'a> World<'a> {
                             if let Some((heads, general)) = self.listed(&items, Some(&a)) {
                                 if self.mentions(&general, &a) || heads.values().any(|e| self.mentions(e, &a)) {
                                     let from = self.start + heads.len() as i64;
-                                    self.rules.insert(name, Rule { kind: Kind::Seq, param: a, body: Body::Entries { heads, general: Some((from, general)) }, curried: false, weak: false, sums: false, lines: vec![l.clone()] });
+                                    self.rules.insert(name, Rule { kind: Kind::Seq, param: a, body: Body::Entries { heads, general: Some((from, general)) }, curried: false, weak: false, sums: false, general: false, lines: vec![l.clone()] });
                                 }
                             }
                         } else if VARIABLES.contains(&a.as_str()) || a == "y" {
@@ -410,7 +412,7 @@ impl<'a> World<'a> {
                 if kind.contains(&Kind::Seq) && !kind.contains(&Kind::Fun) || self.operators(right).iter().any(|k| *k == Kind::Seq) {
                     if let Some(e) = self.expr(right, &[a.clone()]) {
                         let weak = self.operators(right).is_empty();
-                        self.rules.insert(name.clone(), Rule { kind: Kind::Seq, param: a.clone(), body: Body::Whole(e, String::new()), curried: false, weak, sums: false, lines: vec![l.clone()] });
+                        self.rules.insert(name.clone(), Rule { kind: Kind::Seq, param: a.clone(), body: Body::Whole(e, String::new()), curried: false, weak, sums: false, general: false, lines: vec![l.clone()] });
                     }
                 } else if kind.contains(&Kind::Fun) {
                     let weak = self.operators(right).is_empty() && !crate::generic::uses(right, "x") && !crate::generic::uses(right, "t");
@@ -486,8 +488,9 @@ impl<'a> World<'a> {
             let own = Scan::new(right).map(|s| s.names()).unwrap_or_default();
             VARIABLES.iter().find(|v| own.iter().any(|n| n == *v) && !right.contains(&format!("@int({v}"))).map_or("x", |v| v).to_string()
         });
+        let general = called_plainly(right, &f);
         if let Some(e) = self.expr(right, &[f.clone()]) {
-            self.rules.insert(name, Rule { kind: Kind::Fun, param: f, body: Body::Whole(e, var), curried, weak: false, sums: right.contains("@dot(") || right.contains("@sum("), lines: vec![line.into()] });
+            self.rules.insert(name, Rule { kind: Kind::Fun, param: f, body: Body::Whole(e, var), curried, weak: false, sums: right.contains("@dot(") || right.contains("@sum("), general, lines: vec![line.into()] });
         }
     }
 
@@ -527,7 +530,7 @@ impl<'a> World<'a> {
         if !known && at.is_err() && !self.mentions(&e, &a) && !right.contains("@falling(") {
             return;
         }
-        let rule = self.rules.entry(name).or_insert_with(|| Rule { kind: Kind::Seq, param: a, body: Body::Entries { heads: BTreeMap::new(), general: None }, curried: false, weak: false, sums: false, lines: Vec::new() });
+        let rule = self.rules.entry(name).or_insert_with(|| Rule { kind: Kind::Seq, param: a, body: Body::Entries { heads: BTreeMap::new(), general: None }, curried: false, weak: false, sums: false, general: false, lines: Vec::new() });
         let Body::Entries { heads, general } = &mut rule.body else { return };
         match at {
             Ok(k) if !heads.contains_key(&k) => {
@@ -1249,6 +1252,13 @@ pub(super) fn said(h: Halt) -> String {
         Halt::Text(s) => s,
         Halt::Curved => "決まっていない関数の積の積分・sin p(x) などは、関数を決めないと計算できません".into(),
     }
+}
+
+/// 引数を f(x)・f(t) と、文字 1 つで呼ぶだけの右辺か
+fn called_plainly(right: &str, a: &str) -> bool {
+    let Some(s) = Scan::new(right) else { return false };
+    let plain = |k: usize| s.tok(k + 1) == Some(&Tok::LParen) && matches!(s.tok(k + 2), Some(Tok::Var(_))) && s.tok(k + 3) == Some(&Tok::RParen);
+    s.uses(a).all(plain) && !(0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Op(o)) if o == "diff"))
 }
 
 /// 引数を関数として使っていると、書き方だけで分かる右辺か（`p'`・`p(x+1)`・`∫ p(t) dt`・`dp/dx`）
