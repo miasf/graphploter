@@ -305,3 +305,50 @@ fn difference_along_a_vector() {
     // 数の関数は今までどおり単位ベクトルの向きの微分: (y+x)/√2
     value("f(x,y)=x*y ; g(x,y)= @ddir((1,1)) f ; g(1,1)", 2f64.sqrt());
 }
+
+/// v とその成分・f(v ⊕ e_i) を混ぜた条件。前は「変数 'e1' は使えません」か、点が 0 個
+#[test]
+fn flipped_vectors_in_conditions() {
+    // f が 1 の点は 001,011,100,101,111。x を反転して変わるのは y = z = 0 の 2 点、z なら ¬x∨y の 6 点
+    let count = |cond: &str| format!("{F} ; {{count}}(⦃v∣(v∈⦃0,1⦄^(3))∧({cond})⦄)");
+    for (cond, want) in [
+        ("f(v)≠f(v⊕e_1)", 2.0),
+        ("f(v)≠f(v⊕e_2)", 2.0),
+        ("f(v)≠f(v⊕e_3)", 6.0),
+        ("f(v)=f(v⊕e_1)", 6.0),
+        ("f(v)⊕f(v⊕e_1)=1", 2.0),
+        // f(¬x,y,z) = x: 000→1 101→1 111→1 と z = 0 の 010→0 100→0 110→(0,1,0)=0
+        ("v_1=f(v⊕e_1)", 3.0),
+        ("(f(v)=1)∧(f(v⊕e_1)=0)", 1.0),
+        ("v_1=1", 4.0),
+        // 組で書いた基本ベクトル・ふつうの向き
+        ("f(v)≠f(v⊕(1,0,0))", 2.0),
+        ("f(v)≠f((0,0,1)⊕v)", 6.0),
+        ("f(v)≠f(v⊕(1,1,0))", 2.0),
+        ("v⊕e_1=(1,0,0)", 1.0),
+    ] {
+        value(&count(cond), want);
+    }
+    value("m(x,y,z)=(x∧y)∨(y∧z)∨(z∧x) ; 2^(-3) {count}(⦃v∣(v∈⦃0,1⦄^(3))∧(m(v)≠m(v⊕e_2))⦄)", 0.5);
+    value("f(x,y)=xy⊕x ; 2^(-2) {count}(⦃p∣(p∈⦃0,1⦄^(2))∧(f(p)≠f(p⊕e_1))⦄)", 0.5);
+    value("f(x,y,z,w)=(x∧y)⊕(z∧w) ; {count}(⦃v∣(v∈⦃0,1⦄^(4))∧(f(v)≠f(v⊕e_1))⦄)", 8.0);
+    // 集合だけの行: y = z = 0 の 2 点
+    for line in [true, false] {
+        let row = "⦃v∣(v∈⦃0,1⦄^(3))∧(f(v)≠f(v⊕e_1))⦄";
+        let s = rows(&format!("{F} ; {row}"), line).0.shape(row);
+        assert!(same_points(&s.points, &[O, X]), "{:?}（{}）", s.points, s.kind);
+    }
+    value(&format!("{F} ; @sumset(v; v∈⦃0,1⦄^(3)) (f(v)⊕f(v⊕(1,0,0)))"), 2.0);
+    truth(&format!("{F} ; @forall(v∈⦃0,1⦄^(3)) f(v⊕e_1⊕e_1)=f(v)"), true);
+}
+
+/// 番号が文字の基本ベクトル e_i: 影響度の合計を定義で
+#[test]
+fn numbered_basis_vectors() {
+    // 2 + 2 + 6
+    value(&format!("{F} ; @sum(i,1,3) @sumset(v; v∈⦃0,1⦄^(3)) (f(v)⊕f(v⊕e_(i)))"), 10.0);
+    value(&format!("{F} ; @sum(i,1,3) {{count}}(⦃v∣(v∈⦃0,1⦄^(3))∧(f(v)≠f(v⊕e_(i)))⦄)"), 10.0);
+    value(&format!("{F} ; @sum(i,1,2) @sumset(v; v∈⦃0,1⦄^(3)) (f(v)⊕f(v⊕e_(i+1)))"), 8.0);
+    value(&format!("{F} ; I(i)=2^(-3) @sumset(v; v∈⦃0,1⦄^(3)) (f(v)⊕f(v⊕e_(i))) ; I(3)"), 0.75);
+    value("f(x,y)=x⊕y ; @sum(k,1,2) @sumset(u; u∈⦃0,1⦄^(2)) (f(u)⊕f(u⊕e_(k)))", 8.0);
+}
