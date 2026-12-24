@@ -12,6 +12,8 @@
 //! | [`classes`] | 下付きの無い同値類 `[(1,3)]=[(2,4)]` と、`x≈y⇔…` で決めた関係の `≈` |
 //! | [`again`] | もう決めた集合の名前を左に書いた等式 `A=ℕ`（これから読む行だけ） |
 //!
+//! 書き直しでなく計算の部品: 番号の式の動き（[`growth`]・[`waves`]）と、番号で並べた数の上限・下限（[`terms`]）。
+//!
 //! - 読んだ規則は、その行の注に出す（[`explain`]）。注は書き直した行の文で覚えるので、使うだけの行には付かない
 //! - ほかの行の誤りは、その行を読むときに出す（[`open`] が Err にするのは、これから読む行の誤りだけ）
 //! - 読む形が無ければ、字の並びだけ見てすぐ帰る
@@ -23,9 +25,12 @@ use crate::eval::Params;
 mod again;
 mod classes;
 mod endless;
+pub(crate) mod growth;
 mod least;
 mod patterns;
 mod sequences;
+pub(crate) mod terms;
+pub(crate) mod waves;
 
 pub(crate) use sequences::Role;
 

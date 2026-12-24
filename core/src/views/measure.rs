@@ -708,7 +708,7 @@ pub(crate) fn endless_count(n: &str, cond: &Formula, params: &Params) -> Option<
 }
 
 /// 番号 m → ∞ の極限の式（±∞ なら `Err(符号)`。求められなければ None）
-pub(super) fn limit_at_infinity(e: &Expr, m: &str, params: &Params) -> Option<Result<Expr, i32>> {
+pub(crate) fn limit_at_infinity(e: &Expr, m: &str, params: &Params) -> Option<Result<Expr, i32>> {
     exprs::limit_at_infinity(e, m, params)
 }
 

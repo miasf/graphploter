@@ -430,6 +430,10 @@ fn exact_bound(s: &SetE, order: &Order, e: &Extent, params: &Params) -> Option<N
             return Some(n.clone());
         }
     }
+    // 番号で並べた集合（(1 + 1/n)ⁿ の e など）
+    if let Some(n) = crate::textbook::terms::extreme(&s, params, up).and_then(|e| crate::views::setmath::number(&e.value?)).filter(near) {
+        return Some(n);
+    }
     // 端が小数でしか分からなければ、下の候補を試す
     if let Some((n, _)) = crate::views::topology::exact_end(&s, up).filter(|e| near(&e.0)) {
         return Some(n);
@@ -722,7 +726,22 @@ fn searched(s: &SetE, order: &Order, params: &Params, up: bool, range: [f64; 4])
     let dim = crate::logic::arity(s, &crate::expand::set_def)?;
     if dim <= 2 {
         let claims = Claims { set: s, dim, params, until: crate::timing::now_ms() + Claims::TIME };
-        if let Some(j) = claims.judged(upward) {
+        let judged = claims.judged(upward);
+        // 番号で並べた集合は、番号の全部についての証明から（文書 33 の残りの組 2）
+        if judged.as_ref().is_none_or(|j| j.attained == Tri::Edge) && dim == 1 {
+            if let Some(e) = crate::textbook::terms::extreme(s, params, upward) {
+                let sign = if upward { 1.0 } else { -1.0 };
+                let at = match &e.value {
+                    None => Some(sign * f64::INFINITY),
+                    Some(v) => crate::expand::isolated(|| crate::views::setmath::number(v)).map(|n| n.v),
+                };
+                if let Some(at) = at {
+                    let attained = e.attained.map_or(Tri::Edge, |a| if a { Tri::In } else { Tri::Out });
+                    return judged_extent(&claims, Judged { bound: vec![at], attained }, s, order, up, upward, range);
+                }
+            }
+        }
+        if let Some(j) = judged {
             return judged_extent(&claims, j, s, order, up, upward, range);
         }
         // 番号の極限・閉包の形から（文書 33 の TS1）
@@ -731,7 +750,11 @@ fn searched(s: &SetE, order: &Order, params: &Params, up: bool, range: [f64; 4])
             return Ok(Extent { note: e.note, ..judged_extent(&claims, j, s, order, up, upward, range)? });
         }
     }
-    let mut best = continuous_extent(s, order, params, up, range)?;
+    let mut best = match continuous_extent(s, order, params, up, range) {
+        Ok(e) => e,
+        // 点を並べられない、番号の集合は、調べた個数とその中の最大だけを言う
+        Err(why) => return if dim == 1 { counted(s, order, params, up, upward) } else { None }.ok_or(why),
+    };
     let sign = if upward { 1.0 } else { -1.0 };
     for k in 1..=4 {
         let wide = |lo: f64, hi: f64| {
@@ -754,6 +777,25 @@ fn searched(s: &SetE, order: &Order, params: &Params, up: bool, range: [f64; 4])
         best = next;
     }
     Ok(if best.bound.is_empty() { best } else { Extent { unsure: true, attained: Tri::Edge, extremal: Extremal::Unknown, ..best } })
+}
+
+/// 番号で並べた集合の、調べた分だけの答え（上限は「決められません」）
+fn counted(s: &SetE, order: &Order, params: &Params, up: bool, upward: bool) -> Option<Extent> {
+    let (best, note) = crate::textbook::terms::checked(s, params, upward)?;
+    Some(Extent {
+        dim: 1,
+        up,
+        finite: false,
+        order: order.text(1),
+        bound: vec![best],
+        no_bound: None,
+        attained: Tri::Edge,
+        extremal: Extremal::Unknown,
+        range: None,
+        upper: Vec::new(),
+        unsure: true,
+        note: Some(note),
+    })
 }
 
 /// 判定で決めた上限から、説明と極大元まで
@@ -1314,6 +1356,8 @@ pub fn summary(e: &Extent, name: &str) -> String {
     }
     parts.push(match &e.no_bound {
         Some(why) => format!("{bword} {name} は無い（{why}）"),
+        // 番号で並べた集合で、調べた個数を注に書いたもの
+        None if e.unsure && e.note.is_some() && e.range.is_none() => format!("{bword} {name} は決められません"),
         None if e.unsure => format!("{bword} {name} は決められません（調べた範囲の端まで続く）"),
         None if e.bounded() => format!("{bword} {name} {}", equals(&e.bound)),
         None => format!("{bword} {name} は無い（{}に有界でない）", if e.up { "上" } else { "下" }),

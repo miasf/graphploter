@@ -46,7 +46,7 @@ pub(crate) fn element() -> Expr {
 }
 
 /// 有理数の式（倍精度でちょうど表せる分子と分母だけ）
-pub(super) fn fraction(q: &Rat) -> Option<Expr> {
+pub(crate) fn fraction(q: &Rat) -> Option<Expr> {
     let whole = |n: Int| {
         let v = n.to_f64().value();
         (v.abs() < 9e15).then_some(v)
@@ -127,7 +127,7 @@ impl Trend {
 }
 
 /// 番号と有理数だけの分数式の、分子と分母
-fn ratio(e: &Expr, n: &str, params: &Params) -> Option<(Poly, Poly)> {
+pub(crate) fn ratio(e: &Expr, n: &str, params: &Params) -> Option<(Poly, Poly)> {
     if !e.uses_var(n) {
         return Some((Poly::constant(belongs::exact_rational(e, params)?), Poly::constant(Rat::ONE)));
     }
@@ -193,7 +193,7 @@ fn sign_from(p: &Poly, a: i64, zero: bool) -> Option<i32> {
 }
 
 /// 番号 `from` 以上の、符号の決まる初めの番号と、その符号
-fn settled(p: &Poly, from: i64, zero: bool) -> Option<(i64, i32)> {
+pub(crate) fn settled(p: &Poly, from: i64, zero: bool) -> Option<(i64, i32)> {
     (0..=8).chain([16, 32, FEW]).find_map(|d| sign_from(p, from + d, zero).map(|s| (from + d, s)))
 }
 
@@ -203,6 +203,25 @@ fn sign(e: &Expr, params: &Params) -> Option<i32> {
 }
 
 fn trend(e: &Expr, n: &str, from: i64, params: &Params) -> Option<Trend> {
+    // 増える部分と減る部分が混ざった式（(1 + 1/n)ⁿ・ⁿ√n・n!/nⁿ）は、傾きの符号を調べて
+    parts_trend(e, n, from, params).or_else(|| {
+        let c = crate::textbook::growth::course(e, n, from, params)?;
+        Some(Trend { from: c.from, way: c.way, goal: c.goal.map_or_else(|s| Goal::Far(s > 0), Goal::Value) })
+    })
+}
+
+/// `from` から先の番号の式の動き（ある番号から先で、増えるだけ・減るだけと分かるとき）
+pub(crate) fn course(e: &Expr, n: &str, from: i64, params: &Params) -> Option<crate::textbook::growth::Course> {
+    let t = trend(e, n, from, params)?;
+    let goal = match t.goal {
+        Goal::Value(e) => Ok(e),
+        Goal::Far(up) => Err(if up { 1 } else { -1 }),
+    };
+    Some(crate::textbook::growth::Course { from: t.from, way: t.way, goal })
+}
+
+/// 1 つの向きの部品からできた式
+fn parts_trend(e: &Expr, n: &str, from: i64, params: &Params) -> Option<Trend> {
     if !e.uses_var(n) {
         return Some(Trend { from, way: 0, goal: Goal::Value(e.clone()) });
     }
