@@ -45,6 +45,12 @@ check('1 要素の集合の引数', latexToSetText('\\operatorname{Max}\\left(\\
 check('立体の名前', latexToSetText('\\mathrm{Max}\\left(1,\\left\\{1,2\\right\\}\\right)'), 'Max (1,⦃1,2⦄)')
 check('max は今までどおり', latexToSetText('\\max\\left\\{1,2\\right\\}'), 'max (1,2)')
 
+// 範囲のすぐ後ろに続けた名前（数式欄は \, を入れない）
+for (const gap of ['', '\\,', ',', ' '])
+  check(`∀ の範囲の後ろ「${gap}」`, latexToSetText(`\\forall a\\in\\mathbb R${gap}\\operatorname{Cont}\\left(f,a\\right)`).replace(/\s+/g, ' ').trim(), '@forall(a) {Cont} (f,a)')
+check('区間の後ろ', latexToSetText('\\exists a\\in\\left[0,1\\right)\\operatorname{Cont}\\left(f,a\\right)').replace(/\s+/g, ' ').trim(), '@exists(a∈[0,1)) {Cont} (f,a)')
+check('否定', latexToSetText('\\forall a\\in\\mathbb R\\lnot\\mathrm{Cont}\\left(f,a\\right)').replace(/\s+/g, ' ').trim(), '@forall(a) ¬ Cont (f,a)')
+
 const names: [string, string | null][] = [
   ['P(x):⇔x>1', 'P'], ['{Cont} (f,a):⇔x>1', 'Cont'], ['P:⇔x>1', 'P'], ['P_1(x):⇔x>1', 'P1'], ['{連続} (f,{alpha}):⇔x>1', '連続'],
   ['Q(n)⇔n>3', 'Q'], ['P⇔Q', null], ['¬P⇔Q', null], ['x>1⇔x>2', null], ['f(x)=x', null],

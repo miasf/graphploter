@@ -2491,7 +2491,7 @@ class Converter {
       } else if (this.i < this.toks.length) {
         // 区切りの無い形 ∃a∈[0,1] \left( 中身 \right)（括弧が行の終わりまでなら、括弧を外す）。空白 \, \quad だけの区切りも認める
         const body = bracketSpan(this.toks, this.i, ['('])
-        if (!body && !spaced && !QUANTIFIERS.has(sep)) throw usage()
+        if (!body && !spaced && !QUANTIFIERS.has(sep) && !NAMED_AFTER_RANGE.test(sep)) throw usage()
         if (body && body.next === this.toks.length) {
           this.out += `${heads()}${new Converter(body.inner).run()} `
           this.i = body.next
@@ -5344,6 +5344,8 @@ function boundsSpan(toks: Token[], k: number): number | null {
 
 /** 量化の記号 */
 const QUANTIFIERS = new Set(['\\forall', '\\exists', '\\nexists'])
+/** 範囲のすぐ後ろに、区切りも空白も無しで続けてよい字句: 名前を付けた文 `\forall a\in\mathbb R\operatorname{Cont}(f,a)`・否定（文書 31 の LF8。数式欄は空白を入れない） */
+const NAMED_AFTER_RANGE = /^\\(?:operatorname|mathrm|text|lnot|neg)$/
 const COMPARISONS: Record<string, '>' | '≥' | '<' | '≤' | '≠'> = {
   '>': '>', '\\gt': '>', '\\ge': '≥', '\\geq': '≥', '\\geqq': '≥', '\\geqslant': '≥',
   '<': '<', '\\lt': '<', '\\le': '≤', '\\leq': '≤', '\\leqq': '≤', '\\leqslant': '≤', '\\ne': '≠', '\\neq': '≠',
