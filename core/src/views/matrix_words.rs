@@ -27,9 +27,13 @@ pub(crate) fn sized(name: &str) -> Option<Expr> {
     (matches!(head, "I" | "E" | "O") && name.len() == 2 && free(name) && !given(name)).then(|| unit(head, n, n))
 }
 
-/// 式の一覧に、この名前を決めようとした行 `I_2=…` があるか（定義の表に入らない行でも、黙って単位行列にしない）
+/// 式の一覧に、この名前を決めようとした行 `I_2=…` か、番号で決める行 `E_(n)=…`・`E_(n+1)=…` があるか
+/// （定義の表に入らない行でも、黙って単位行列にしない）
 fn given(name: &str) -> bool {
-    crate::expand::current_defs().views.lines().iter().any(|l| l.split_once('=').is_some_and(|(left, _)| left.chars().filter(|c| c.is_alphanumeric()).eq(name.chars())))
+    crate::expand::current_defs().views.lines().iter().any(|l| {
+        let numbered = l.trim_start().strip_prefix(&name[..1]).is_some_and(|r| r.starts_with("_("));
+        l.split_once('=').is_some_and(|(left, _)| numbered || left.chars().filter(|c| c.is_alphanumeric()).eq(name.chars()))
+    })
 }
 
 /// 添字を式で書いた $I_n$・$O_{m,n}$ の行列。`whole` は番号の値

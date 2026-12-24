@@ -34,7 +34,9 @@ fn complex_number(text: &str, params: &Params) -> bool {
     if vars.iter().any(|v| crate::equation::coord_index(v).is_some() || (crate::equation::is_param_var(v) || matches!(v.as_str(), "theta" | "phi")) && !params.contains_key(v)) {
         return false;
     }
-    imaginary(&e)
+    // 値の決まった式は、値で見る（y=i^2 は −1 の水平線）
+    let real = || crate::equation::eval_constant_complex(text, params).is_ok_and(|v| v.im.abs() <= 1e-12 * (1.0 + v.re.abs()));
+    imaginary(&e) && !(vars.is_empty() && real())
 }
 
 /// 値が実数でないかもしれない式か
