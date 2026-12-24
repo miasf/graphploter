@@ -807,6 +807,9 @@ mod tests {
                 if f == Func::Polygamma {
                     args[0] = C::new(2.0, 0.0); // 階数は 0 以上の整数だけ
                 }
+                if f == Func::Cantor {
+                    args = vec![C::new(0.3, 0.0); n]; // 実数の関数
+                }
                 let v = f.call(&args);
                 assert!(!(v.re.is_nan() && v.im.is_nan()), "{:?}（引数 {n} 個）が計算されない", f);
             }
