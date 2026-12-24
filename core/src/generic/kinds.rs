@@ -69,6 +69,17 @@ pub(super) const KINDS: &[Kind] = &[
     Kind { label: "集合", example: "[0, 1]", used: counted, sure: never, strict: false, take: set_or_number },
 ];
 
+impl Kind {
+    /// 関数・数列の種類なら、式を渡したときの文字（文の定義に渡した `x^2`・`1/n`。1 つ目がおすすめの文字）
+    pub(super) fn letters(&self) -> &'static [&'static str] {
+        match self.label {
+            "関数" => &["x", "t"],
+            "数列" => &["n", "k", "m", "i", "j"],
+            _ => &[],
+        }
+    }
+}
+
 fn never(_: &Scan, _: &str) -> bool {
     false
 }
@@ -252,7 +263,7 @@ fn set_or_number(world: &mut World, arg: &str, locals: &[String]) -> Result<Opti
 }
 
 /// 区間の形 `[a,b]`・`(a,b]`・`(a,b)` か。両側とも丸括弧（点とも読める）なら Some(true)
-fn interval(s: &Scan) -> Option<bool> {
+pub(super) fn interval(s: &Scan) -> Option<bool> {
     let last = s.len_tokens().checked_sub(1)?;
     let shape = matches!(s.tok(0), Some(Tok::LParen | Tok::LBracket)) && matches!(s.tok(last), Some(Tok::RParen | Tok::RBracket)) && s.close(0) == Some(last);
     (shape && s.arguments(0, last).len() == 2).then(|| s.tok(0) == Some(&Tok::LParen) && s.tok(last) == Some(&Tok::RParen))

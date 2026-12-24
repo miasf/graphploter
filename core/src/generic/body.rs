@@ -291,6 +291,31 @@ impl Scan {
         component(v).map(|(p, j)| (p, j, k))
     }
 
+    /// 字句 `k` の所まで届いている束縛の文字（`∀x …k…`・`⦃x∣…k…⦄` の x）。命令の作用域は、囲む括弧の終わりまで
+    pub(super) fn bound_at(&self, k: usize) -> BTreeSet<String> {
+        let around = self.around(k);
+        let none = |_: &str| false;
+        let mut out = BTreeSet::new();
+        for q in 0..k {
+            let set = self.toks[q].tok == Tok::Sym('⦃');
+            let head = match &self.toks[q].tok {
+                Tok::Op(op) if binds(op) && self.tok(q + 1) == Some(&Tok::LParen) => self.close(q + 1).filter(|&end| end < k && self.around(q).first().is_none_or(|o| around.contains(o))),
+                _ if set && around.contains(&q) => self.close(q),
+                _ => None,
+            };
+            let Some(scan) = head.and_then(|end| Scan::new(&self.chars(self.start(q), self.end(end)))) else { continue };
+            // 集合は、いちばん外の ∣ の左だけ（中の命令は、それぞれの届く所で見る）
+            let own = if set { scan.bar().and_then(|bar| Scan::new(&format!("{}∣0=0⦄", scan.until(bar)))) } else { Some(scan) };
+            out.extend(own.iter().flat_map(|s| s.bound(&none)));
+        }
+        out
+    }
+
+    /// `⦃…∣…⦄` の、いちばん外の ∣
+    fn bar(&self) -> Option<usize> {
+        (1..self.toks.len()).find(|&j| self.toks[j].tok == Tok::Sym('∣') && self.around(j).len() == 1)
+    }
+
     /// 本体が束縛する変数（Σ・∫・∃ などの 1 つ目の引数と、⦃…∣ の中の文字）。`global` は式の一覧の名前（束縛でない）
     pub(crate) fn bound(&self, global: &dyn Fn(&str) -> bool) -> BTreeSet<String> {
         let mut out = BTreeSet::new();
