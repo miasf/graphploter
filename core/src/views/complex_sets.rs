@@ -227,7 +227,7 @@ fn mentions(f: &Formula) -> bool {
         Formula::And(v) | Formula::Or(v) => v.iter().any(mentions),
         Formula::Xor(a, b) | Formula::Iff(a, b) | Formula::Implies(a, b) | Formula::Nand(a, b) | Formula::Nor(a, b) => two(a, b),
         Formula::Big { cond, body, .. } => two(cond, body),
-        Formula::Quant { body, range, .. } => mentions(body) || range.as_ref().is_some_and(|r| inside(r)),
+        Formula::Quant { body, range, .. } => mentions(body) || range.as_ref().is_some_and(|r| inside(r) || written_items(r).is_some()),
         _ => false,
     }
 }
@@ -283,11 +283,47 @@ fn each(f: &Formula, top: bool) -> Formula {
         Formula::Nand(a, b) => Formula::Nand(go(a), go(b)),
         Formula::Nor(a, b) => Formula::Nor(go(a), go(b)),
         Formula::Big { or, vars, cond, body } => Formula::Big { or: *or, vars: vars.clone(), cond: go(cond), body: go(body) },
+        // 複素数を並べた集合 G = {1, −1, i, −i} の上の ∀・∃: 要素を 1 つずつ入れる（平面の点に直すと、積 zw が複素数の積でなくなる）
+        Formula::Quant { exists, var, range: Some(range), body } if written_items(range).is_some() => {
+            let each = |e: &Expr| {
+                let put = crate::logic::substitute(body, &|v: &str| (v == var).then(|| e.clone()));
+                condition::real(&lifted(&put, false))
+            };
+            let parts = written_items(range).unwrap_or_default().iter().map(each).collect();
+            if *exists { Formula::Or(parts) } else { Formula::And(parts) }
+        }
         Formula::Quant { exists, var, range, body } => {
             Formula::Quant { exists: *exists, var: var.clone(), range: range.as_ref().map(|r| Box::new(set(r, false))), body: go(body) }
         }
         _ => f.clone(),
     }
+}
+
+/// 頭の ∀・∃ の範囲が、複素数を並べた集合か（[`written_items`]）
+pub(crate) fn over_listed(source: &str) -> bool {
+    let range = source.split_once('∈').and_then(|(_, r)| {
+        let mut depth = 0i32;
+        let end = r.char_indices().find(|(_, c)| {
+            depth += i32::from("([{⟦⦃".contains(*c)) - i32::from(")]}⟧⦄".contains(*c));
+            depth < 0
+        })?;
+        Some(&r[..end.0])
+    });
+    let _later = Later(LATER.with(|c| c.replace(Some(Vec::new()))));
+    range.is_some_and(|r| crate::parser::parse_set(r, &crate::expand::names()).is_ok_and(|s| written_items(&s).is_some()))
+}
+
+/// 複素数を並べた集合（名前は定義をたどる）の、書いたままの要素。虚数単位の入る要素が無い集合・ほかの集合なら None
+fn written_items(s: &SetE) -> Option<Vec<Expr>> {
+    let mut s = s.clone();
+    for _ in 0..DEPTH {
+        match s {
+            SetE::Named(n) => s = crate::expand::set_def_written(&n)?,
+            SetE::Finite(items) => return (items.iter().any(uses_i) && !items.iter().any(|e| matches!(e, Expr::Tuple(_)))).then_some(items),
+            _ => return None,
+        }
+    }
+    None
 }
 
 /// 所属 p ∈ S。S が複素数の集合で p が数 1 つなら、点 (Re p, Im p) の所属

@@ -142,6 +142,12 @@ impl Parser<'_> {
             return true;
         }
         match self.at(k + 1) {
+            // 関係の閉包 R^(∗)・R^(+)
+            Some(Tok::Var(n))
+                if end == k + 6 && self.at(k + 2) == Some(&Tok::Caret) && matches!(self.at(k + 4), Some(Tok::Plus)) | (self.at(k + 4) == Some(&Tok::Var("∗".into()))) && crate::relation::closure::is_relation(n) =>
+            {
+                return true
+            }
             Some(Tok::Var(n)) if end == k + 2 => return crate::expand::is_set_name(n) || crate::expand::interval_name(n) || numbered(n).is_some(),
             // 不連続点の集合 D_(f)・{disc}(f)
             Some(Tok::Var(n)) if n == "D" && self.at(k + 2) == Some(&Tok::Sub) && self.close_of(k + 3) == Some(end - 1) && self.function_name(k + 4).is_some() => return end == k + 6,
@@ -201,6 +207,23 @@ impl Parser<'_> {
             }
             depth == 1 && matches!(self.at(j), Some(Tok::Cross | Tok::Sym('∪' | '∩' | '∖' | '△')))
         })
+    }
+
+    /// 位置 k の括弧の中が、名前の集合から作った集合 1 つか: 関係の閉包 R^(∗)・R^(+)、直積の冪 D^(2)、像 f(D)。
+    /// 保存した行の波括弧の並びの名前 D は、ベクトルなので除く
+    fn set_by_name(&self, k: usize) -> bool {
+        let (Some(end), Some(Tok::Var(n))) = (self.close_of(k), self.at(k + 1)) else { return false };
+        let set = |n: &str| crate::expand::is_set_name(n) && !crate::expand::brace_list(n);
+        match (self.at(k + 2), self.at(k + 3), self.at(k + 4)) {
+            (Some(Tok::Caret), Some(Tok::LParen), Some(inner)) if end == k + 6 => match inner {
+                Tok::Plus => crate::relation::closure::is_relation(n),
+                Tok::Var(v) => v == "∗" && crate::relation::closure::is_relation(n),
+                Tok::Num(p) => p.fract() == 0.0 && *p >= 2.0 && set(n),
+                _ => false,
+            },
+            (Some(Tok::LParen), Some(Tok::Var(d)), Some(Tok::RParen)) if end == k + 5 => crate::expand::function_arity(n).is_some() && set(d),
+            _ => false,
+        }
     }
 
     /// 区間の閉じ括弧の位置（開きと閉じの形が違ってもよい）
@@ -487,6 +510,9 @@ impl Parser<'_> {
             }
             // その場に書いた集合 |[0,1]∪[2,3]|（区間 1 つの [0,1] は、今までどおり数の並び）
             if self.set_like(i) && !matches!((self.at(i + 1), self.close_of(i + 1), self.close_of(i)), (Some(Tok::LBracket | Tok::LParen), Some(a), Some(b)) if a + 1 == b) && (!matches!(self.at(i + 1), Some(Tok::Var(_))) || self.sets_combined(i)) {
+                return Ok(Some(op("size", vec![self.set_in_parens()?])));
+            }
+            if self.set_by_name(i) {
                 return Ok(Some(op("size", vec![self.set_in_parens()?])));
             }
             // 条件で定義した集合・区間の集合だけ（波括弧の並びの名前は、今までどおりベクトルの大きさ）

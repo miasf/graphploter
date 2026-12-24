@@ -265,7 +265,9 @@ fn set_text(world: &mut World, arg: &str, interval: bool, locals: &[String]) -> 
     if one && !interval {
         return Taken::text(world, arg.into(), locals);
     }
-    let whole = if interval { format!("⦃q∣q∈({arg})⦄") } else { arg.to_string() };
+    // 並べた集合 ⦃2,3,4⦄ は、集合の印の括弧を付ける（括弧の無い定義の行は、保存した行のベクトルと同じ形）
+    let listed = !interval && arg.starts_with('⦃') && Scan::new(arg).is_some_and(|s| s.find_outside(|t| matches!(t, Tok::Sym('∪' | '∩' | '∖' | '△'))).is_none()) && !arg.contains('∣');
+    let whole = if interval { format!("⦃q∣q∈({arg})⦄") } else if listed { format!("({arg})") } else { arg.to_string() };
     let own = Taken::text(world, whole.clone(), locals);
     if !own.locals.is_empty() {
         let text = if whole.starts_with('⦃') { whole } else { format!("({whole})") };

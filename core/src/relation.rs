@@ -17,6 +17,8 @@ pub mod branches;
 /// 有限集合の数え上げと、全部の組を調べる判定（文書 13 の FN0）
 pub mod finite;
 pub use finite::enumerate;
+/// 有限の関係の閉包 R⁺・R*
+pub(crate) mod closure;
 /// 同値類 [a]_R と類ごとの塗り分け（文書 13 の QT0）
 pub mod class;
 /// 順序: 上界と上限・極大元と最大元（文書 13 の PO0）

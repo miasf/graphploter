@@ -90,7 +90,9 @@ impl Num {
         match &self.q {
             Some(q) if q.is_zero() => Ordering::Equal,
             None if self.v.abs() <= 1e-12 * scale.max(1e-300) => Ordering::Equal,
-            _ => self.v.total_cmp(&0.0),
+            // 倍精度では 0 になる差（1 と 1 + 10⁻²⁰）も、分数の符号で
+            Some(q) => q.0.cmp(&crate::exact::num::Rat::ZERO),
+            None => self.v.total_cmp(&0.0),
         }
     }
 

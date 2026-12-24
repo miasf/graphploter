@@ -53,9 +53,9 @@ fn integers_with_a_curved_range() {
     // 2 つの平方数の和: 13 = 4 + 9、7 は 0・1・4 の 2 つの和にならない
     s.member("⦃a^2+b^2∣a∈ℤ, b∈ℤ⦄", &[13.0, 0.0, 1000.0], &[7.0, 1003.0, -1.0]);
     assert!(!s.read("7∈⦃a^2+b^2∣a∈ℤ, b∈ℤ⦄").unwrap().contains("数値"));
-    // 数え終わらないものは、そう書く（√2 は有理数でないが、分母に限りが無い）
-    s.member("⦃a/b∣a∈ℤ, b∈ℕ⦄", &["22/7"], &[]);
-    assert!(s.read("sqrt(2)∈⦃a/b∣a∈ℤ, b∈ℕ⦄").unwrap().contains("決められません"));
+    // 分母に限りが無くても、√2 は有理数でないので入らない（式の種類から。文書 33 の「集合の個数と等しさの直し」）。数え終わらないものは、そう書く
+    s.member("⦃a/b∣a∈ℤ, b∈ℕ⦄", &["22/7"], &["sqrt(2)"]);
+    assert!(s.read("sqrt(2)∈⦃a+b*sqrt(3)∣a∈ℤ, b∈ℕ⦄").unwrap().contains("決められません"));
     // 点の列 1/n は、0 の近くまで描く
     let xs = s.shape("⦃x∣x∈⦃1/n∣n∈ℕ⦄⦄").xs();
     assert!([1.0, 0.5, 1.0 / 3.0, 0.1].iter().all(|w| xs.iter().any(|x| (x - w).abs() < 1e-6)) && xs.iter().all(|x| *x > 0.0));
@@ -305,11 +305,15 @@ fn other_examples() {
 #[test]
 fn a_partial_search_never_says_false() {
     let s = Sets::new();
-    for q in ["sqrt(2)∈⦃m/n∣m∈ℤ, n∈ℕ⦄", "sqrt(3)∈⦃a/b∣a∈ℤ, b∈ℤ⦄", "π∈⦃a/b∣a∈ℤ, b∈ℕ⦄", "sqrt(2)∈⦃a+b*sqrt(3)∣a∈ℤ, b∈ℤ⦄"] {
+    for q in ["sqrt(2)∈⦃a+b*sqrt(3)∣a∈ℤ, b∈ℤ⦄", "sqrt(2)+sqrt(3)∈⦃a*sqrt(5)+b∣a∈ℤ, b∈ℤ⦄"] {
         let text = s.read(q).unwrap();
         assert!(text.contains("決められません"), "{q}: {text}");
     }
     s.member("⦃a+b*sqrt(3)∣a∈ℤ, b∈ℤ⦄", &["5-2sqrt(3)"], &[]);
+    // 無理数が分数の集合に入らないことは、探さなくても分かる
+    for q in ["sqrt(2)∈⦃m/n∣m∈ℤ, n∈ℕ⦄", "sqrt(3)∈⦃a/b∣a∈ℤ, b∈ℤ⦄", "π∈⦃a/b∣a∈ℤ, b∈ℕ⦄"] {
+        assert!(s.read(q).unwrap().contains("成り立たない（偽）"), "{q}");
+    }
 }
 
 /// 限りなく近づくだけの値を、丸めで「入る」と言わない
@@ -331,14 +335,14 @@ fn large_rounded_numbers_are_not_integers() {
     let no = |q: &str| assert!(s.read(q).unwrap().contains("成り立たない（偽）"), "{q}: {:?}", s.read(q));
     let yes = |q: &str| assert!(s.read(q).unwrap().contains("成り立つ（真）"), "{q}: {:?}", s.read(q));
     // 分母の素因数から決まる
-    for q in ["1/3∈⦃k/2^n∣n∈ℕ, k∈ℤ⦄", "1/7∈⦃k/10^n∣n∈ℕ, k∈ℤ⦄", "π∈⦃k/10^n∣n∈ℕ, k∈ℤ⦄", "sqrt(2)∈⦃k/2^n∣n∈ℕ, k∈ℤ⦄", "10^20/3∈ℤ"] {
+    for q in ["1/3∈⦃k/2^n∣n∈ℕ, k∈ℤ⦄", "1/7∈⦃k/10^n∣n∈ℕ, k∈ℤ⦄", "π∈⦃k/10^n∣n∈ℕ, k∈ℤ⦄", "sqrt(2)∈⦃k/2^n∣n∈ℕ, k∈ℤ⦄", "π∈⦃k/(2^n+1)∣n∈ℕ, k∈ℤ⦄", "10^20/3∈ℤ"] {
         no(q);
     }
     for q in ["1/8∈⦃k/10^n∣n∈ℕ, k∈ℤ⦄", "5/12∈⦃k/6^n∣n∈ℕ, k∈ℤ⦄", "1/2^70∈⦃k/2^n∣n∈ℕ, k∈ℤ⦄", "1/11∈⦃k/(2^n+1)∣n∈ℕ, k∈ℤ⦄", "π∈⦃kπ/2^n∣n∈ℕ, k∈ℤ⦄", "10^20/5∈ℤ"] {
         yes(q);
     }
     // 形から決まらないものは、見つからなければ「決められない」
-    for q in ["π∈⦃k/(2^n+1)∣n∈ℕ, k∈ℤ⦄", "1/3∈⦃k/(n^2+1)∣n∈ℕ, k∈ℤ⦄", "π*10^20∈ℤ"] {
+    for q in ["1/3∈⦃k/(n^2+1)∣n∈ℕ, k∈ℤ⦄", "π*10^20∈ℤ"] {
         let text = s.read(q).unwrap();
         assert!(text.contains("決められません"), "{q}: {text}");
     }

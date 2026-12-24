@@ -79,6 +79,21 @@ pub(crate) mod recursion;
 pub mod riemann;
 pub mod samples;
 pub(crate) mod set_of_sets;
+pub(crate) use set_of_sets::exact_points as relation_points;
+pub(crate) use setmath::Num as SetNum;
+
+/// 区間の端 1 つ: 値・式・含まないか
+type LineEnd = (f64, crate::parser::Expr, bool);
+
+/// 数直線の集合の、点と区間の両端（端が全部、有限か ±∞ の式に直せるときだけ）
+pub(crate) fn line_ends(s: &crate::parser::SetE, params: &crate::eval::Params) -> Option<Vec<(LineEnd, LineEnd)>> {
+    let whole = crate::line_set::Span::new(f64::NEG_INFINITY, f64::INFINITY, true, true);
+    let [a, b, c] = measure::classes(s, whole, params).ok()?;
+    let end = |e: &Option<(SetNum, bool)>, inf: f64| e.as_ref().map_or((inf, crate::parser::Expr::Num(inf), true), |(n, open)| (n.v, n.expr(), *open));
+    // 有理数・無理数・整数で違う集合（ℚ ∩ [0, 1]）は、端だけでは比べない
+    let same = |p: &[measure::Ends], q: &[measure::Ends]| p.len() == q.len() && p.iter().zip(q).all(|(x, y)| format!("{x:?}") == format!("{y:?}"));
+    (same(&a, &b) && same(&b, &c)).then(|| c.iter().map(|(l, h)| (end(l, f64::NEG_INFINITY), end(h, f64::INFINITY))).collect())
+}
 pub(crate) mod setmath;
 pub mod signal;
 pub mod slice_point;

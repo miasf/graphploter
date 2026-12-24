@@ -20,13 +20,13 @@ use crate::parser::{BinOp, Expr, Formula, SetE};
 
 mod argmin;
 pub(crate) mod quadratic;
-pub(super) mod convex;
+pub(crate) mod convex;
 mod dist;
 mod mark;
 pub(super) mod shape;
 
 use convex::Body;
-pub(super) use convex::Num;
+pub(crate) use convex::Num;
 use mark::{Kind, Names, Place, Term};
 pub(super) use argmin::solved;
 pub(super) use shape::{points, segments, Seg};
@@ -271,6 +271,9 @@ pub(super) fn number(e: &Expr) -> Option<Num> {
         return Some(Num::new(e.clone(), v, crate::linalg::rational_value(e, &Default::default())));
     }
     let sliders = crate::expand::sliders();
+    // 展開は 1 + 10⁻²⁰ を 1 に丸めるので、有理数の値は書いた式から
+    let exact = crate::belongs::exact_rational(e, &sliders);
+    let written = e;
     let e = crate::expand::expand(e, &sliders).ok()?;
     let p = crate::eval::Program::compile_with(&e, &[], &sliders).ok()?;
     crate::expand::note_params(p.used_params());
@@ -279,6 +282,9 @@ pub(super) fn number(e: &Expr) -> Option<Num> {
     let v = crate::eval::as_real(out[0]);
     let q = crate::linalg::rational_value(&e, &sliders);
     let e = e.substitute(&|n: &str| sliders.get(n).map(|c| Expr::Num(c.re)));
+    if let Some(r) = exact.map(crate::groebner::Rat).filter(|r| q.as_ref() != Some(r)) {
+        return v.is_finite().then(|| Num::new(written.clone(), v, Some(r)));
+    }
     v.is_finite().then(|| Num::new(e, v, q))
 }
 

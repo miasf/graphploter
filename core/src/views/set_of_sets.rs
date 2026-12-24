@@ -18,6 +18,7 @@ use crate::parser::{Expr, Formula, SetE};
 use crate::scene::Scene;
 
 mod draw;
+mod listing;
 mod read;
 mod value;
 
@@ -449,14 +450,30 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
                 _ => None,
             };
             let gap = crate::expand::expand(&gap, &params).ok()?.rewrite(&square);
-            lits.push((crate::eval::Program::compile_with(&gap, &names, &params).ok()?, l.op));
+            // 割り切る v ∣ N（N は 0 でない数）なら |v| ≤ |N|
+            let most = match (&l.l, l.op, &l.r) {
+                (Expr::Call(crate::functions::Func::Mod, a), Op::Eq, Expr::Num(0.0)) => match a.as_slice() {
+                    [n, Expr::Var(v)] => vars.iter().position(|w| w == v).zip(super::setmath::number(n).map(|n| n.v.abs()).filter(|n| *n > 0.0)),
+                    _ => None,
+                },
+                _ => None,
+            };
+            lits.push((crate::eval::Program::compile_with(&gap, &names, &params).ok()?, l.op, most));
         }
         tests.push(lits);
     }
+    // 余り・床のある式（割り切る d ∣ n）は、跳びのある式の区間演算で
+    let range = |p: &crate::eval::Program, b: &[Interval]| match p.eval_interval(b) {
+        Range::Unknown => {
+            let d = p.eval_interval_dec(b);
+            if d.dec == crate::interval::Dec::Trv || d.lo > d.hi { Range::Unknown } else { Range::Known(Interval::new(d.lo, d.hi)) }
+        }
+        known => known,
+    };
     // 箱の中に入る点があるかもしれないか
     let may = |b: &[Interval]| {
         tests.iter().any(|c| {
-            c.iter().all(|(p, op)| match (p.eval_interval(b), op) {
+            c.iter().all(|(p, op, most)| !most.is_some_and(|(k, n)| b[k].lo > n || b[k].hi < -n) && match (range(p, b), op) {
                 (Range::Unknown, _) | (_, Op::Ne) => true,
                 (Range::Known(i), Op::Lt | Op::Le) => i.lo <= 0.0,
                 (Range::Known(i), Op::Eq) => i.lo <= 0.0 && i.hi >= 0.0,
@@ -466,7 +483,7 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
     // 箱の中の点が全部入るか
     let all = |b: &[Interval]| {
         tests.iter().any(|c| {
-            c.iter().all(|(p, op)| match (p.eval_interval(b), op) {
+            c.iter().all(|(p, op, _)| match (range(p, b), op) {
                 (Range::Known(i), Op::Lt) => i.hi < 0.0,
                 (Range::Known(i), Op::Le) => i.hi <= 0.0,
                 (Range::Known(i), Op::Ne) => i.lo > 0.0 || i.hi < 0.0,
@@ -533,7 +550,19 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
         if k % 256 == 255 && crate::timing::now_ms() - start > 2.0 * TIME {
             return Some(Whole::Unknown);
         }
-        if x.satisfies(vars, &rest, &v).ok()? {
+        let inside = match x.satisfies(vars, &rest, &v) {
+            Ok(b) => b,
+            // 値の無い条件（mod(10, 0) など）のある点は、所属の判定で
+            Err(_) => {
+                let at = if let [v] = v.as_slice() { Expr::Num(*v) } else { Expr::Tuple(v.iter().map(|v| Expr::Num(*v)).collect()) };
+                match crate::claim::line::belongs(&at, &SetE::Builder { point: point.clone(), cond: Box::new(rest.clone()) }, &params)? {
+                    (crate::belongs::Answer::Yes, false) => true,
+                    (crate::belongs::Answer::No, false) => false,
+                    _ => return None,
+                }
+            }
+        };
+        if inside {
             found.push(v);
         }
     }
@@ -561,8 +590,14 @@ fn chosen(s: &SetE, params: &crate::eval::Params) -> Option<Vec<Vec<f64>>> {
 }
 
 /// 有限個の点に決まる集合の、要素の個数（無限個・決まらないものは None）
-pub(super) fn finite_count(s: &SetE) -> Option<f64> {
+pub(crate) fn finite_count(s: &SetE) -> Option<f64> {
     plain(s).ok()?.items().map(|i| i.len() as f64)
+}
+
+/// 有限集合の点の、式のままの並び（重なりは 1 つに。有限個と分からなければ None）
+pub(crate) fn exact_points(s: &SetE, params: &crate::eval::Params) -> Option<Vec<Vec<Num>>> {
+    let all = Set::of(listing::points(s, params)?.into_iter().map(Item::Point).collect());
+    all.items()?.iter().map(|i| if let Item::Point(p) = i { Some(p.clone()) } else { None }).collect()
 }
 
 /// ふつうの集合の値（区間・条件の集合は、有限個の点なら並べる）
@@ -576,7 +611,8 @@ fn plain(s: &SetE) -> Result<Set, String> {
     if let Some(p) = super::setmath::points(s) {
         return Ok(Set::of(p.into_iter().map(Item::Point).collect()));
     }
-    if let Some(p) = crate::relation::enumerate(s, &params) {
+    // 丸めた値どうしは、同じかを等号で決められない（0.1 + 0.2 と 0.3）ので、整数だけ
+    if let Some(p) = crate::relation::enumerate(s, &params).filter(|l| l.iter().flatten().all(|v| v.fract() == 0.0 && v.abs() < 9e15)) {
         return Ok(Set::of(p.into_iter().map(|p| Item::Point(p.into_iter().map(Num::of).collect())).collect()));
     }
     // 条件で選んだ有限集合の点 {(a,b) ∈ F×F ∣ a+b = 4}（全部の点を調べ終わり、境目の点が無いときだけ）
@@ -589,6 +625,9 @@ fn plain(s: &SetE) -> Result<Set, String> {
     }
     if let Some(items) = solved(s) {
         return Ok(Set::of(items));
+    }
+    if let Some(p) = listing::points(s, &params) {
+        return Ok(Set::of(p.into_iter().map(Item::Point).collect()));
     }
     // 複素数の方程式の解 {z ∈ ℂ ∣ z³ = 1}（文書 26 の SN19）
     if let Some(found) = super::complex_sets::roots(s, &params) {

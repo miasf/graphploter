@@ -1363,6 +1363,9 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     if let Some(p) = crate::claim::subset_row(source, params) {
         return p;
     }
+    if let Some(p) = divides_row(source, params) {
+        return p;
+    }
     // ほかの行が決めた集合の A = ∅ は、定義のやり直しでなく主張（文書 33 の TI11）
     if let Some(name) = source.trim().strip_suffix("=∅").map(str::trim) {
         let name = crate::expand::set_def_name(name);
@@ -2780,6 +2783,40 @@ fn relation_definition_line(source: &str, params: &Params, space: &Space) -> Opt
     }
     let set = crate::expand::set_def(&name)?;
     Some(compile_formula(&crate::parser::Formula::Set(set), params, space))
+}
+
+/// 割り切るだけの行 `3 ∣ 12`・`a ∣ 12`（a はスライダー・定義）と、複素数を並べた集合の上の ∀・∃: 座標などの決まらない文字が無ければ、成り立つか。ほかの行は None
+fn divides_row(source: &str, params: &Params) -> Option<Result<Plot, String>> {
+    // 複素数を並べた集合の上の ∀・∃ は、読んだときに要素ごとの条件に開いてある（`views/complex_sets.rs`）
+    // 割り切るを条件に使う定義 `a H b ⇔ a ∣ b` は、別の道
+    if source.contains('⇔') {
+        return None;
+    }
+    let listed = source.starts_with("@forall(") || source.starts_with("@exists(");
+    if listed && !crate::views::complex_sets::over_listed(source) || !listed && !source.contains('∣') {
+        return None;
+    }
+    let mut depth = 0i32;
+    let outside = source.chars().filter(|&c| {
+        depth += i32::from("([{⟦⦃".contains(c)) - i32::from(")]}⟧⦄".contains(c));
+        depth == 0 && c == '∣'
+    });
+    if !listed && outside.count() != 1 {
+        return None;
+    }
+    let cond = crate::parser::parse_formula(source, &crate::expand::names()).ok()?;
+    // 1 点だけの集合 {t ∣ 条件} に、点が入るか
+    let set = crate::parser::SetE::Builder { point: Expr::Var("#row".into()), cond: Box::new(cond) };
+    let eliminate = |_: &crate::parser::Formula| Err("割り切るかどうかを決められません".to_string());
+    let text = match crate::belongs::judge(&Expr::Num(0.0), &set, params, &eliminate)? {
+        Ok(crate::belongs::Answer::Yes) => "成り立つ（真）".into(),
+        Ok(crate::belongs::Answer::No) => "成り立たない（偽）".into(),
+        Ok(crate::belongs::Answer::Unsure(why)) => format!("真偽は決められません（{why}）"),
+        Err(e) => return Some(Err(e)),
+    };
+    crate::views::note_sliders(source, params);
+    crate::expand::set_kind(text);
+    Some(Ok(Plot::Multi(Vec::new())))
 }
 
 /// 座標を使わない点の所属の行 `A ∈ C`・`(1, 0) ∈ C`・`A ∉ C`（A は点の定義。2026-12-09 の AB2c の Q7・Q10）:
