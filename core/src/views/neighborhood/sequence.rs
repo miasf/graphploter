@@ -4,7 +4,7 @@
 
 use super::delta::{covered, Band, State};
 use super::range::{Range, Way};
-use super::{band, chosen, draw_band, how};
+use super::{draw_band, how, Aim};
 use crate::expand::{Expander, LimitLine, SequenceHead};
 use crate::limit::number_text;
 use crate::parser::Expr;
@@ -18,7 +18,7 @@ const SLOW: usize = 1500;
 const FAR: f64 = 7e13;
 
 /// 番号の列
-pub(super) enum Terms<'a> {
+pub(in crate::views) enum Terms<'a> {
     /// 番号の式
     Closed { plain: Box<Range>, tail: Box<Range> },
     /// 1 つずつ計算する式（漸化式の項・部分和など）
@@ -137,34 +137,68 @@ fn proven(terms: &Terms, band: &Band, n: f64, dense: f64) -> Result<bool, String
     }))
 }
 
+/// ∀・∃ の文から読んだ N のこと（`views/evidence.rs`）
+#[derive(Debug, Clone, Copy, Default)]
+pub(in crate::views) struct Asked {
+    /// $n>N$ と書いてあるか（使える最小の N は、帯に入り続ける番号の 1 つ前）
+    pub after: bool,
+    /// 自分で選んだ N（無ければ、使える最小）
+    pub from: Option<f64>,
+}
+
 /// 絵: 帯・N の先・外れる項
-pub(super) fn draw(row: &Row, s: &mut Scene, terms: &Terms, start: f64, l: f64, exists: bool) -> Result<(), String> {
-    let band = band(row, l);
+pub(in crate::views) fn draw(row: &Row, s: &mut Scene, terms: &Terms, start: f64, l: f64, exists: bool, aim: &Aim, asked: Asked) -> Result<(), String> {
+    let band = aim.band(l);
     let v = row.view;
     let answer = least(terms, &band, start)?;
-    draw_band(row, s, &band, l, if let Least::From { n, .. } = &answer { *n } else { 0.5 * (v[0] + v[1]) });
-    let head = chosen(row, l);
+    let name = aim.index_name.as_str();
+    let back = f64::from(u8::from(asked.after));
+    // 自分で選んだ N なら、そこから先
+    let shown = match (&answer, asked.from) {
+        (_, Some(n)) => Some(n + back),
+        (Least::From { n, .. }, None) => Some(*n),
+        _ => None,
+    };
+    draw_band(row, s, &band, l, shown.unwrap_or(0.5 * (v[0] + v[1])), aim);
+    let head = aim.chosen(l);
     let (a, b) = (v[0].ceil().max(start), v[1].floor());
     let step = ((b - a) / 2000.0).ceil().max(1.0);
     let ns: Vec<f64> = if a <= b { (0..=((b - a) / step) as usize).map(|k| a + k as f64 * step).collect() } else { Vec::new() };
     let seen: Vec<(f64, f64)> = ns.iter().copied().zip(terms.values(&ns)?).filter(|p| !p.1.is_nan()).collect();
     let at = |p: &(f64, f64)| row.place(&[p.0, p.1, 0.0]);
     let bad: Vec<P3> = seen.iter().filter(|p| !band.has(p.1)).map(at).collect();
+    if let Some(n) = shown {
+        super::draw_reach(row, s, n, f64::INFINITY, &format!("{name} から先"));
+        let good: Vec<P3> = seen.iter().filter(|p| p.0 >= n && band.has(p.1)).map(at).collect();
+        if !good.is_empty() {
+            s.point(Layer::new(Role::Result, &good).named(&if asked.from.is_some() { format!("{name} から先の、帯の中の項") } else { format!("{name} から先の項（全部、帯の中）") }));
+        }
+        let mark = n - back;
+        if v[0] <= mark && mark <= v[1] {
+            s.labels.push(Label { at: row.place(&[mark, 0f64.clamp(v[2], v[3]), 0.0]), text: name.into(), role: Role::Aux });
+        }
+    }
+    if let Some(from) = asked.from {
+        // 選んだ N の先で外れる項: 近い番号から
+        let head = format!("{head}、{name} = {} のとき", whole(from));
+        let first = from + back;
+        let ends = if let Least::From { n, .. } = answer { n } else { f64::INFINITY };
+        let ns: Vec<f64> = (0..SLOW).map(|k| first + k as f64).take_while(|n| *n < ends).collect();
+        let values = terms.values(&ns)?;
+        match ns.iter().zip(&values).find(|(_, v)| !v.is_nan() && !band.has(**v)) {
+            Some((n, y)) => s.note(format!("{head}、外れる項があります: n = {} で値は {}、{} から {} 離れます", whole(*n), number_text(*y), number_text(l), number_text((y - l).abs()))),
+            None if first < ends => s.note(format!("{head}、外れる項があります")),
+            None => s.note(format!("{head}、その先の項は全部、帯の中")),
+        }
+    }
     match answer {
         Least::From { n, proven } => {
-            super::draw_reach(row, s, n, f64::INFINITY, "N から先");
-            let good: Vec<P3> = seen.iter().filter(|p| p.0 >= n).map(at).collect();
-            if !good.is_empty() {
-                s.point(Layer::new(Role::Result, &good).named("N から先の項（全部、帯の中）"));
-            }
-            if v[0] <= n && n <= v[1] {
-                s.labels.push(Label { at: row.place(&[n, 0f64.clamp(v[2], v[3]), 0.0]), text: "N".into(), role: Role::Aux });
-            }
-            s.note(format!("{head} のとき、使える最小の N = {}（{}）", whole(n), how(proven)));
+            let what = format!("使える最小の {name} = {}（{}）", whole(n - back), how(proven));
+            s.note(if asked.from.is_some() { what } else { format!("{head} のとき、{what}") });
         }
         Least::Never { last } => {
             let more = if exists { "" } else { "。極限が無いことと合っています" };
-            s.note(format!("{head} のとき、どんな N でも外れる項が残ります（n = {} まで調べました{more}）", whole(last)));
+            s.note(format!("{head} のとき、どんな {name} でも外れる項が残ります（n = {} まで調べました{more}）", whole(last)));
         }
     }
     if !bad.is_empty() {
@@ -199,7 +233,7 @@ pub(super) fn terms(row: &Row, head: &SequenceHead) -> Result<Scene, String> {
     crate::expand::without_param("n", || {
         let (l, exists) = limit_of(row, "n", &body)?;
         let terms = Terms::of_body(row, "n", &body)?;
-        draw(row, &mut s, &terms, crate::expand::sequence_start(head, row.params) as f64, l, exists)?;
+        draw(row, &mut s, &terms, crate::expand::sequence_start(head, row.params) as f64, l, exists, &Aim::of(row), Asked::default())?;
         s.note(if exists { format!("L = {}", number_text(l)) } else { format!("極限が無いので、L = {} で試しています（⚙ で変えられます）", number_text(l)) });
         Ok(s)
     })
@@ -222,7 +256,7 @@ pub(super) fn claim(row: &Row) -> Result<Scene, String> {
         if !all.is_empty() {
             s.point(Layer::new(Role::Main, &all));
         }
-        draw(row, &mut s, &terms, 1.0, l, true)?;
+        draw(row, &mut s, &terms, 1.0, l, true, &Aim::of(row), Asked::default())?;
         Ok(s)
     })
 }

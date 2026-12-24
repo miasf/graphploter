@@ -7,6 +7,7 @@ import { isPairRow, isRandomCurve } from './jointRow.ts'
 import { neighborhoodKind } from './neighborhoodRow.ts'
 import { isConstructRow } from './constructRow.ts'
 import { supremumKind } from './supremumRow.ts'
+import { isEvidenceRow } from './evidenceRow.ts'
 import { isApproximation } from './convergence.ts'
 import { isPowerSeries } from './disc.ts'
 import { isChainRow } from '../chainView.ts'
@@ -19,7 +20,7 @@ import { VIEW_NAMES } from './viewNames.ts'
 /** 機能の名前（core/src/views/ のファイルの名前と同じ。netlimit は core/src/netlimit.rs。計算エンジンが絵の見出し `feature` に入れて返す）。sound と jumps は画面だけの機能、timefreq はほかの機能の行にも重ねるので行の形で決める */
 export const VIEW_FEATURES = [
   'random', 'data', 'evolve', 'steps', 'table', 'act', 'states', 'signal', 'frame', 'cells', 'family', 'grid', 'numbers', 'quotient',
-  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'surface_geometry', 'spread', 'timefreq', 'sound', 'jumps', 'neighborhood', 'chain', 'subspaces', 'convexity', 'joint', 'bands', 'convergence', 'transport', 'plane_transform', 'tripleslices', 'construct', 'supremum', 'disc',
+  'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'surface_geometry', 'spread', 'timefreq', 'sound', 'jumps', 'neighborhood', 'chain', 'subspaces', 'convexity', 'joint', 'bands', 'convergence', 'transport', 'plane_transform', 'tripleslices', 'construct', 'supremum', 'evidence', 'disc',
   // ブール代数とその拡張（文書 32）
   'algebra', 'cube', 'walsh', 'order', 'set_algebra', 'fuzzy', 'transitions', 'waveform', 'modal', 'edge_bits',
 ] as const
@@ -134,6 +135,9 @@ export function hasFeature(item: Row, feature: ViewFeature): boolean {
     // 上限の証拠（文書 33 の TS1）: 上限・下限・最大・最小だけの行と、その定義の文。⚙ を入れる前から出す
     case 'supremum':
       return supremumKind(item) !== null
+    // 文の証拠と反例（文書 33 の TS2・文書 31 の LF5）: 真か偽かを答える ∀・∃ の文の行。⚙ を入れる前から出す
+    case 'evidence':
+      return isEvidenceRow(item)
     // 写した先の小窓（FV14b）: 平面から平面への写像の行
     case 'imagepane':
       return isMapRow(item)

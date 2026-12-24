@@ -23,6 +23,8 @@ use crate::scene::{InputPoint, Label, Layer, Role, Scene, Write, BREAK, P3};
 use crate::views::{Row, Shaped};
 use delta::{covered, Band, Reach, Search, Side};
 use range::{Range, Way};
+pub(in crate::views) use sequence::{draw as draw_terms, Asked as AskedIndex, Terms};
+pub(in crate::views) use uniform::{continuity, Domain};
 
 /// ε の既定（画面の NeighborhoodSettings.svelte と同じ数に）
 const EPS: f64 = 0.5;
@@ -180,23 +182,59 @@ fn middle(lo: f64, hi: f64) -> f64 {
     if lo < 1.0 && 1.0 < hi { 1.0 } else { 0.5 * (lo + hi) }
 }
 
+/// 帯の幅と、絵の札・注に書く名前。極限・関数の行では ⚙ の値（[`Aim::of`]）、∀・∃ の文の行では文から読んだもの（`views/evidence.rs`）
+#[derive(Debug, Clone)]
+pub(in crate::views) struct Aim {
+    /// 帯の幅の半分 ε
+    pub eps: f64,
+    /// 値が ∞ の極限で超える高さ K
+    pub big: f64,
+    /// 帯が端を含むか（$\le\varepsilon$）
+    pub closed: bool,
+    /// ε・δ・N・K の名前。$<\frac12$ のように数で書いた ε は空
+    pub eps_name: String,
+    pub delta_name: String,
+    pub index_name: String,
+    pub big_name: String,
+}
+
+impl Aim {
+    fn of(row: &Row) -> Aim {
+        let e = row.settings.number("nbeps", EPS);
+        let big = row.settings.number("nbbig", BIG);
+        let name = |s: &str| s.to_string();
+        Aim { eps: if e > 0.0 { e } else { EPS }, big, closed: false, eps_name: name("ε"), delta_name: name("δ"), index_name: name("N"), big_name: name("K") }
+    }
+
+    /// 値 `l` のまわりの帯（±∞ なら K の先）
+    fn band(&self, l: f64) -> Band {
+        let (lo, hi) = match l {
+            l if l.is_finite() => (l - self.eps, l + self.eps),
+            l if l > 0.0 => (self.big, f64::INFINITY),
+            _ => (f64::NEG_INFINITY, -self.big),
+        };
+        Band { lo, hi, closed: self.closed }
+    }
+
+    /// 帯を選んだ数の文（「ε = 0.5」「K = 5」）
+    fn chosen(&self, l: f64) -> String {
+        let (name, v) = if l.is_finite() { (&self.eps_name, self.eps) } else { (&self.big_name, self.big) };
+        if name.is_empty() { format!("帯の幅の半分が {}", number_text(v)) } else { format!("{name} = {}", number_text(v)) }
+    }
+}
+
 fn eps(row: &Row) -> f64 {
-    let e = row.settings.number("nbeps", EPS);
-    if e > 0.0 { e } else { EPS }
+    Aim::of(row).eps
 }
 
 /// 値 `l` のまわりの帯（±∞ なら K の先）
 fn band(row: &Row, l: f64) -> Band {
-    if l.is_finite() {
-        return Band::around(l, eps(row));
-    }
-    let big = row.settings.number("nbbig", BIG);
-    if l > 0.0 { Band { lo: big, hi: f64::INFINITY } } else { Band { lo: f64::NEG_INFINITY, hi: -big } }
+    Aim::of(row).band(l)
 }
 
 /// 帯を選んだ数の文（「ε = 0.5」「K = 5」）
 fn chosen(row: &Row, l: f64) -> String {
-    if l.is_finite() { format!("ε = {}", number_text(eps(row))) } else { format!("K = {}", number_text(row.settings.number("nbbig", BIG))) }
+    Aim::of(row).chosen(l)
 }
 
 /// 確かめ方の文
@@ -234,12 +272,13 @@ fn limit(row: &Row, op: &str, var: &str, args: &[Expr], body: &Expr, claimed: Op
     if report.sequence {
         let start = 1.0;
         let terms = sequence::Terms::of_body(row, var, body)?;
-        sequence::draw(row, &mut s, &terms, start, l, exists || own.is_some())?;
+        sequence::draw(row, &mut s, &terms, start, l, exists || own.is_some(), &Aim::of(row), sequence::Asked::default())?;
     } else {
         let body = crate::expand::isolated(|| row.expanded(body))?;
         let [body] = body.as_slice() else { return Err("中身がベクトルの極限には、まだ使えません".into()) };
         row.compile(body, &[var]).map_err(|_| "中身に極限の変数を使う積分・数列の項がある極限には、まだ使えません".to_string())?;
-        let one = One { row, var, body, a: report.target, side: report.side, l, function: false };
+        let aim = Aim::of(row);
+        let one = One { row, var, body, a: report.target, side: report.side, l, function: false, aim: &aim, asked: None };
         if claimed.is_some() {
             one.graph(&mut s)?;
         }
@@ -268,7 +307,10 @@ fn curve(row: &Row, var: &str, body: &Expr) -> Result<Scene, String> {
     let a = row.settings.number("nbat", middle(row.view[0], row.view[1]));
     let mut s = Scene::default();
     if row.settings.on("nbuni", false) {
-        uniform::continuity(row, &mut s, var, body)?;
+        let usual = (row.view[0], row.view[1]);
+        let dom = Domain::read(row, usual)?;
+        dom.keep(&mut s, usual);
+        uniform::continuity(row, &mut s, var, body, &dom, &Aim::of(row), false)?;
     }
     let f = Range::plain(body, &[var], row.params)?;
     let value = f.direct(&[a]);
@@ -280,21 +322,41 @@ fn curve(row: &Row, var: &str, body: &Expr) -> Result<Scene, String> {
         s.note(format!("f は a = {} で定義されていないので、連続かどうかを問えません（点を選び直すか、L を書いてください）", number_text(a)));
         return Ok(s);
     }
-    One { row, var, body, a, side: 0, l, function: true }.scene(&mut s)?;
+    One { row, var, body, a, side: 0, l, function: true, aim: &Aim::of(row), asked: None }.scene(&mut s)?;
     Ok(s)
 }
 
 /// 1 変数の、ある点へ近づくときの絵
-struct One<'a> {
-    row: &'a Row<'a>,
-    var: &'a str,
-    body: &'a Expr,
-    a: f64,
+pub(in crate::views) struct One<'a> {
+    pub row: &'a Row<'a>,
+    pub var: &'a str,
+    pub body: &'a Expr,
+    pub a: f64,
     /// 片側なら ±1
-    side: i8,
-    l: f64,
+    pub side: i8,
+    pub l: f64,
     /// 関数の行（連続かどうか。L は f(a)）か
-    function: bool,
+    pub function: bool,
+    pub aim: &'a Aim,
+    /// ∀・∃ の文の行なら、文から読んだこと
+    pub asked: Option<Asked>,
+}
+
+/// ∀・∃ の文から読んだ、x の条件と、選んだ δ（`views/evidence.rs`）
+#[derive(Debug, Clone)]
+pub(in crate::views) struct Asked {
+    /// x の動く範囲
+    pub domain: Domain,
+    /// $\lvert x-a\rvert\le\delta$ と、端も入るか
+    pub closed: bool,
+    /// $x=a$ も入るか（$0<$ が無い）
+    pub whole: bool,
+    /// 自分で選んだ δ（無ければ、使える最大）
+    pub delta: Option<f64>,
+    /// その δ で外れる x（文の判定が見つけた、書きやすい数）
+    pub miss: Option<f64>,
+    /// $x<-M$ と書いた文か（M は、端の符号を替えた数）
+    pub minus: bool,
 }
 
 impl One<'_> {
@@ -305,43 +367,65 @@ impl One<'_> {
         [-1.0, 1.0].into_iter().filter(|s| self.side == 0 || f64::from(self.side) == *s).map(|s| Way::At(self.a, s)).collect()
     }
 
-    /// 曲線そのもの（書いた値のある行 `\lim … = 4` は、今までの道が曲線を描かないため）
-    fn graph(&self, s: &mut Scene) -> Result<(), String> {
-        let line = trace(self.row, &Range::plain(self.body, &[self.var], self.row.params)?, self.row.view[0], self.row.view[1]);
-        s.line(Layer::new(Role::Main, &line));
+    /// 曲線そのもの（書いた値のある行 `\lim … = 4`・∀・∃ の文の行は、今までの道が曲線を描かないため）
+    pub fn graph(&self, s: &mut Scene) -> Result<(), String> {
+        let v = self.row.view;
+        let (lo, hi) = self.asked.as_ref().map_or((v[0], v[1]), |a| (a.domain.lo.max(v[0]), a.domain.hi.min(v[1])));
+        let line = trace(self.row, &Range::plain(self.body, &[self.var], self.row.params)?, lo, hi);
+        if !line.is_empty() {
+            s.line(Layer::new(Role::Main, &line));
+        }
         Ok(())
     }
 
-    fn scene(&self, s: &mut Scene) -> Result<(), String> {
+    pub fn scene(&self, s: &mut Scene) -> Result<(), String> {
         let row = self.row;
         let v = row.view;
         let far = self.a.is_infinite();
-        let band = band(row, self.l);
+        let (delta, eps_head) = (self.aim.delta_name.as_str(), self.aim.chosen(self.l));
+        let band = self.aim.band(self.l);
         let size = (v[1] - v[0]).max(1e-300);
         let search = Search::new(if far { 0.0 } else { self.a }, size, row.coarse);
         let mut sides: Vec<(Way, Side)> = Vec::new();
         let mut forms: Vec<Range> = Vec::new();
         for way in self.ways() {
-            let f = Range::toward(self.body, self.var, way, row.params)?;
+            let mut f = Range::toward(self.body, self.var, way, row.params)?;
+            f.window = self.asked.as_ref().and_then(|a| a.domain.away(way));
             sides.push((way, search.side(&f, &band, far)));
             forms.push(f);
         }
-        let plain = Range::plain(self.body, &[self.var], row.params)?;
+        let mut plain = Range::plain(self.body, &[self.var], row.params)?;
+        plain.window = self.asked.as_ref().and_then(|a| a.domain.window());
         // 札は近づく先のそばに（計算の範囲は見えている範囲より広いので、範囲の端には置かない）
-        draw_band(row, s, &band, self.l, if far { 0.5 * (v[0] + v[1]) } else { self.a });
+        draw_band(row, s, &band, self.l, if far { 0.5 * (v[0] + v[1]) } else { self.a }, self.aim);
         let complete = self.inside(s, &band);
-        // 定義域の点が近くに無い側は、δ を決めない
-        let live: Vec<&(Way, Side)> = sides.iter().filter(|(_, d)| d.near).collect();
+        if let Some(asked) = &self.asked {
+            // x = a そのものが外れる文（0 < の無い |x − a| < δ）
+            let here = (asked.whole && !far).then(|| plain.number(self.a)).flatten().filter(|y| !band.has(*y));
+            if let Some(y) = here {
+                s.point(Layer::new(Role::Warn, &[row.place(&[self.a, y, 0.0])]).named("どんな δ でも残る、外れる点"));
+                s.note(format!("{eps_head} のとき、どんな {delta} でも外れます: {} = {} そのもので {}", crate::expand::screen_name(self.var), number_text(self.a), number_text(y)));
+                self.target(s);
+                return Ok(());
+            }
+            if let Some(d) = asked.delta {
+                self.chosen_delta(s, asked, d, &sides, &forms, &band, &plain);
+                self.target(s);
+                return Ok(());
+            }
+        }
+        // 定義域の点が近くに無い側は、δ を決めない（∀・∃ の文では、遠くで外れる点も δ を決める）
+        let live: Vec<&(Way, Side)> = sides.iter().filter(|(_, d)| d.near || self.asked.is_some()).collect();
         if live.is_empty() {
             s.note(if far { "x の大きい所に、f の定義される点がありません" } else { "a の近くに、f の定義される点がありません" }.to_string());
             return Ok(());
         }
         let shortest = live.iter().map(|(_, d)| d.length()).fold(f64::INFINITY, f64::min);
-        let head = chosen(row, self.l);
+        let head = eps_head;
         let failed: Vec<&&(Way, Side)> = live.iter().filter(|(_, d)| matches!(d.reach, Reach::Nothing { .. })).collect();
         if failed.is_empty() {
             // 長いほうの側は、短いほうの δ まで確かめられればよい
-            let proven = sides.iter().zip(&forms).filter(|((_, d), _)| d.near).all(|((_, d), f)| {
+            let proven = sides.iter().zip(&forms).filter(|((_, d), _)| d.near || self.asked.is_some()).all(|((_, d), f)| {
                 d.proven() || shortest.is_finite() && d.length() > shortest && covered(f, &band, shortest * (1.0 - 1e-9))
             });
             let (lo, hi) = match self.a {
@@ -349,7 +433,7 @@ impl One<'_> {
                 a if far && a < 0.0 => (f64::NEG_INFINITY, if shortest.is_finite() { -1.0 / shortest } else { 0.0 }),
                 a => (if self.side > 0 { a } else { a - shortest }, if self.side < 0 { a } else { a + shortest }),
             };
-            draw_reach(row, s, lo, hi, if far { "使えるいちばん広い範囲" } else { "使える最大の δ" });
+            draw_reach(row, s, lo, hi, &if far { "使えるいちばん広い範囲".to_string() } else { format!("使える最大の {delta}") });
             // 使える範囲の中の曲線
             let inner = trace(row, &plain, lo.max(v[0]), hi.min(v[1]));
             if !inner.is_empty() {
@@ -359,13 +443,13 @@ impl One<'_> {
                 let m = if self.a > 0.0 { format!("{} > {}", self.var, number_text(lo)) } else { format!("{} < {}", self.var, number_text(hi)) };
                 s.note(format!("{head} のとき、{m} なら全部、帯の中（{}）", how(proven)));
             } else if shortest.is_infinite() {
-                s.note(format!("{head} のとき、どんな δ でも使えます（{}）", how(proven)));
+                s.note(format!("{head} のとき、どんな {delta} でも使えます（{}）", how(proven)));
             } else {
-                s.note(format!("{head} のとき、使える最大の δ = {}（{}）", number_text(shortest), how(proven)));
+                s.note(format!("{head} のとき、{} = {}（{}）", self.largest(), number_text(shortest), how(proven)));
                 if let [(_, l), (_, r)] = live.as_slice() {
                     let text = |d: &Side| if d.length().is_finite() { number_text(d.length()) } else { "∞".into() };
                     if (l.length() - r.length()).abs() > 1e-6 * shortest {
-                        s.note(format!("左へは {}、右へは {} まで。δ は短いほう", text(l), text(r)));
+                        s.note(format!("左へは {}、右へは {} まで。{delta} は短いほう", text(l), text(r)));
                     }
                 }
             }
@@ -374,7 +458,7 @@ impl One<'_> {
                 if let (Reach::Upto { t, .. }, true) = (&d.reach, d.length() <= shortest * (1.0 + 1e-6)) {
                     let x = way.x(*t);
                     if let Some(y) = plain.number(x).filter(|y| y.is_finite()) {
-                        s.point(Layer::new(Role::Result, &[row.place(&[x, y, 0.0])]).named(if far { "範囲を決める点" } else { "δ を決める点" }));
+                        s.point(Layer::new(Role::Result, &[row.place(&[x, y, 0.0])]).named(&if far { "範囲を決める点".to_string() } else { format!("{delta} を決める点") }));
                     }
                 }
             }
@@ -399,13 +483,13 @@ impl One<'_> {
                 }
             }
             if !marks.is_empty() {
-                s.point(Layer::new(Role::Warn, &marks).named(if far { "どこまで行っても外れる点" } else { "どんな δ でも残る、外れる点" }));
+                s.point(Layer::new(Role::Warn, &marks).named(&if far { "どこまで行っても外れる点".to_string() } else { format!("どんな {delta} でも残る、外れる点") }));
             }
             let example = nearest.map_or(String::new(), |(x, y)| format!("。例: {} = {} で {}", self.var, number_text(x), number_text(y)));
             if far {
                 s.note(format!("{head} のとき、どこから先を取っても外れます{example}（{}）", sure(format!("|{}| = {} まで調べました", self.var, crate::sci2(1.0 / seen)))));
             } else {
-                s.note(format!("{head} のとき、どんな δ でも外れます{example}（{}）", sure(format!("a からの距離 {} まで調べました", crate::sci2(seen)))));
+                s.note(format!("{head} のとき、どんな {delta} でも外れます{example}（{}）", sure(format!("a からの距離 {} まで調べました", crate::sci2(seen)))));
             }
             if let ([(_, l), (_, r)], [(way, _)]) = (live.as_slice(), failed.as_slice()) {
                 if l.length() > 0.0 || r.length() > 0.0 {
@@ -413,18 +497,101 @@ impl One<'_> {
                 }
             }
         }
-        if !far {
-            // 近づく先の縦の線と、(a, L)
-            s.line(Layer::new(Role::Faint, &[row.place(&[self.a, v[2], 0.0]), row.place(&[self.a, v[3], 0.0])]));
-            if self.l.is_finite() {
-                s.point(Layer::new(if self.function { Role::Closed } else { Role::Open }, &[row.place(&[self.a, self.l, 0.0])]));
-            }
-            s.labels.push(Label { at: row.place(&[self.a, 0f64.clamp(v[2], v[3]), 0.0]), text: "a".into(), role: Role::Aux });
-        }
+        self.target(s);
         if !complete {
             s.note("帯に入る x の範囲は、全部を見つけたとは言えません");
         }
         Ok(())
+    }
+
+    /// 近づく先の縦の線と、(a, L)
+    fn target(&self, s: &mut Scene) {
+        let (row, v) = (self.row, self.row.view);
+        if self.a.is_infinite() {
+            return;
+        }
+        s.line(Layer::new(Role::Faint, &[row.place(&[self.a, v[2], 0.0]), row.place(&[self.a, v[3], 0.0])]));
+        if self.l.is_finite() {
+            s.point(Layer::new(if self.function { Role::Closed } else { Role::Open }, &[row.place(&[self.a, self.l, 0.0])]));
+        }
+        s.labels.push(Label { at: row.place(&[self.a, 0f64.clamp(v[2], v[3]), 0.0]), text: "a".into(), role: Role::Aux });
+    }
+
+    /// 「使える最大の δ」。$\lvert x-a\rvert\le\delta$ では、その値そのものは使えないことがある
+    fn largest(&self) -> String {
+        let delta = &self.aim.delta_name;
+        if self.asked.as_ref().is_some_and(|a| a.closed) { format!("使える {delta} の上限") } else { format!("使える最大の {delta}") }
+    }
+
+    /// 自分で選んだ δ（近づく先が ±∞ なら M）の絵: 使えるか、外れる x が 1 つあるか
+    #[allow(clippy::too_many_arguments)]
+    fn chosen_delta(&self, s: &mut Scene, asked: &Asked, d: f64, sides: &[(Way, Side)], forms: &[Range], band: &Band, plain: &Range) {
+        let (row, v) = (self.row, self.row.view);
+        let far = self.a.is_infinite();
+        let (delta, var) = (self.aim.delta_name.as_str(), crate::expand::screen_name(self.var));
+        let turned = |m: f64| if asked.minus { -m } else { m };
+        let head = format!("{}、{delta} = {} のとき", self.aim.chosen(self.l), number_text(turned(d)));
+        let (lo, hi) = match self.a {
+            a if far && a > 0.0 => (d, f64::INFINITY),
+            _ if far => (f64::NEG_INFINITY, d),
+            a => (if self.side > 0 { a } else { a - d }, if self.side < 0 { a } else { a + d }),
+        };
+        draw_reach(row, s, lo, hi, &format!("選んだ {delta}"));
+        // 選んだ範囲の曲線: 帯に入る所は濃く、外れる所は注意の色
+        let (mut good, mut bad): (Vec<P3>, Vec<P3>) = (Vec::new(), Vec::new());
+        let (from, to) = (lo.max(v[0]).max(asked.domain.lo), hi.min(v[1]).min(asked.domain.hi));
+        if from < to {
+            let n = if row.coarse { 300 } else { 1200 };
+            let mut last: Option<(bool, f64)> = None;
+            for k in 0..=n {
+                let x = from + (to - from) * (f64::from(k) + 0.5) / (f64::from(n) + 1.0);
+                let y = plain.direct(&[x]);
+                let seen = (y.is_finite() && y > 2.0 * v[2] - v[3] && y < 2.0 * v[3] - v[2]).then_some((band.has(y), y));
+                let jumped = matches!((last, seen), (Some((_, a)), Some((_, b))) if (a - b).abs() > 0.2 * (v[3] - v[2]));
+                let list = if seen.is_some_and(|p| !p.0) { &mut bad } else { &mut good };
+                if last.map(|p| p.0) != seen.map(|p| p.0) || jumped {
+                    list.push(BREAK);
+                }
+                if let Some((_, y)) = seen {
+                    list.push(row.place(&[x, y, 0.0]));
+                }
+                last = seen;
+            }
+        }
+        for (list, role, name) in [(good, Role::Result, ""), (bad, Role::Warn, "帯から外れる所")] {
+            if list.iter().any(|p| p[0].is_finite()) {
+                s.line(Layer::new(role, &list).named(name));
+            }
+        }
+        // 離れ t の長さで比べる（±∞ なら t = 1/|x|。M ≤ 0 では全部の t）
+        let top = if !far { d } else if d * self.a.signum() > 0.0 { 1.0 / d.abs() } else { f64::INFINITY };
+        let shortest = sides.iter().map(|(_, d)| d.length()).fold(f64::INFINITY, f64::min);
+        let nearest = sides.iter().flat_map(|(way, side)| side.bad.iter().filter(|t| **t < top).map(|t| (way.x(*t), *t))).min_by(|a, b| (a.1 / top.min(1e9) - 0.7).abs().total_cmp(&(b.1 / top.min(1e9) - 0.7).abs()));
+        let miss = asked.miss.or(nearest.map(|p| p.0));
+        let most = if shortest.is_infinite() {
+            format!("どんな {delta} でも使えます")
+        } else if shortest <= 0.0 {
+            format!("どんな {delta} でも外れます")
+        } else if far {
+            format!("使える最{}の {delta} = {}", if turned(self.a) > 0.0 { "小" } else { "大" }, number_text(turned(self.a.signum() / shortest)))
+        } else {
+            format!("{} = {}", self.largest(), number_text(shortest))
+        };
+        match miss.and_then(|x| Some((x, plain.number(x)?))) {
+            Some((x, y)) => {
+                let base = 0f64.clamp(v[2], v[3]);
+                s.line(Layer::new(Role::Warn, &[row.place(&[x, base, 0.0]), row.place(&[x, y, 0.0])]));
+                s.point(Layer::new(Role::Warn, &[row.place(&[x, y, 0.0])]).named("帯から外れる点"));
+                let apart = if self.l.is_finite() { format!("{} から {} 離れます", number_text(self.l), number_text((y - self.l).abs())) } else { format!("{} を超えません", number_text(self.aim.big)) };
+                s.note(format!("{head}、外れる点があります: {var} = {} で値は {}、{apart}", number_text(x), number_text(y)));
+            }
+            None if shortest < top => s.note(format!("{head}、外れる点があります")),
+            None => {
+                let proven = !far && forms.iter().all(|f| covered(f, band, d * (1.0 - 1e-9)));
+                s.note(format!("{head}、全部、帯の中（{}）", how(proven || sides.iter().all(|(_, d)| d.proven()))));
+            }
+        }
+        s.note(most);
     }
 
     /// 帯に入る x の全部（逆像）: 図の中の範囲を、条件として解く。全部を見つけたと言えるかを返す
@@ -439,7 +606,11 @@ impl One<'_> {
         if band.hi.is_finite() {
             lits.push(Lit { l: self.body.clone(), op: Op::Lt, r: Expr::Num(band.hi) });
         }
-        let Ok(set) = crate::line_set::solve(&[lits], self.var, row.params, (v[0], v[1])) else { return false };
+        let (from, to) = self.asked.as_ref().map_or((v[0], v[1]), |a| (a.domain.lo.max(v[0]), a.domain.hi.min(v[1])));
+        if from >= to {
+            return true;
+        }
+        let Ok(set) = crate::line_set::solve(&[lits], self.var, row.params, (from, to)) else { return false };
         let (y0, y1) = (band.lo.max(v[2]), band.hi.min(v[3]));
         let mut quads = Vec::new();
         let mut axis: Vec<P3> = Vec::new();
@@ -461,27 +632,30 @@ impl One<'_> {
 }
 
 /// 四角 [x0, x1, y0, y1] を三角形 2 つで
-fn rectangle(row: &Row, out: &mut Vec<P3>, [x0, x1, y0, y1]: [f64; 4]) {
+pub(in crate::views) fn rectangle(row: &Row, out: &mut Vec<P3>, [x0, x1, y0, y1]: [f64; 4]) {
     let p = |x: f64, y: f64| row.place(&[x, y, 0.0]);
     out.extend([p(x0, y0), p(x1, y0), p(x1, y1), p(x0, y0), p(x1, y1), p(x0, y1)]);
 }
 
 /// 横の帯。札は横の座標 `side` の所に
-fn draw_band(row: &Row, s: &mut Scene, band: &Band, l: f64, side: f64) {
+fn draw_band(row: &Row, s: &mut Scene, band: &Band, l: f64, side: f64, aim: &Aim) {
     let v = row.view;
     let (y0, y1) = (band.lo.max(v[2]), band.hi.min(v[3]));
     if y0 < y1 {
         let mut quad = Vec::new();
         rectangle(row, &mut quad, [v[0], v[1], y0, y1]);
-        s.fill(Layer::new(Role::Aux, &quad).tone(BAND).named(if l.is_finite() { "|y − L| < ε" } else if l > 0.0 { "y > K" } else { "y < −K" }));
+        let (e, k) = (if aim.eps_name.is_empty() { number_text(aim.eps) } else { aim.eps_name.clone() }, &aim.big_name);
+        let less = if aim.closed { "≤" } else { "<" };
+        s.fill(Layer::new(Role::Aux, &quad).tone(BAND).named(&if l.is_finite() { format!("|y − L| {less} {e}") } else if l > 0.0 { format!("y > {k}") } else { format!("y < −{k}") }));
     }
     let mut edges: Vec<P3> = Vec::new();
-    let names = if l.is_finite() { ["L − ε", "L + ε"] } else { ["K", "−K"] };
+    let e = if aim.eps_name.is_empty() { number_text(aim.eps) } else { aim.eps_name.clone() };
+    let names = if l.is_finite() { [format!("L − {e}"), format!("L + {e}")] } else { [aim.big_name.clone(), format!("−{}", aim.big_name)] };
     let side = side.clamp(v[0], v[1]);
     for (y, name) in [band.lo, band.hi].into_iter().zip(names) {
         if v[2] <= y && y <= v[3] {
             edges.extend([row.place(&[v[0], y, 0.0]), row.place(&[v[1], y, 0.0]), BREAK]);
-            s.labels.push(Label { at: row.place(&[side, y, 0.0]), text: name.into(), role: Role::Aux });
+            s.labels.push(Label { at: row.place(&[side, y, 0.0]), text: name, role: Role::Aux });
         }
     }
     if !edges.is_empty() {

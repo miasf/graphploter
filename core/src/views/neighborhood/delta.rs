@@ -10,6 +10,8 @@ use super::range::{Range, Span};
 pub(super) struct Band {
     pub lo: f64,
     pub hi: f64,
+    /// 端も帯に入るか（$\lvert f(x)-L\rvert\le\varepsilon$ と書いた文）
+    pub closed: bool,
 }
 
 /// 点・箱の様子
@@ -26,20 +28,24 @@ pub(super) enum State {
 }
 
 impl Band {
+    #[cfg(test)]
     pub fn around(l: f64, eps: f64) -> Band {
-        Band { lo: l - eps, hi: l + eps }
+        Band { lo: l - eps, hi: l + eps, closed: false }
     }
 
     pub fn has(&self, v: f64) -> bool {
-        self.lo < v && v < self.hi
+        self.lo < v && v < self.hi || self.closed && (v == self.lo || v == self.hi)
     }
 
     pub fn judge(&self, s: Span) -> State {
+        // 端の値を取らないと分かっている区間は、帯の端に触れてもよい
+        let above = |open: bool| self.lo < s.lo || self.lo == s.lo && (self.closed || open);
+        let under = |open: bool| s.hi < self.hi || s.hi == self.hi && (self.closed || open);
         if s.is_empty() {
             State::Undefined
-        } else if self.lo < s.lo && (s.hi < self.hi || self.hi == f64::INFINITY) || self.lo == f64::NEG_INFINITY && s.hi < self.hi {
+        } else if above(s.open[0]) && (under(s.open[1]) || self.hi == f64::INFINITY) || self.lo == f64::NEG_INFINITY && under(s.open[1]) {
             State::In
-        } else if s.lo >= self.hi || s.hi <= self.lo {
+        } else if s.lo > self.hi || s.hi < self.lo || !self.closed && (s.lo >= self.hi || s.hi <= self.lo) {
             State::Out
         } else {
             State::Unknown
@@ -135,7 +141,10 @@ impl Search {
     /// 1 点の様子。区間演算の使えない式は、丸めの心配の無い離れだけを倍精度で
     fn state(&self, f: &Range, band: &Band, t: f64) -> State {
         if !f.blind {
-            return band.judge(f.at(t));
+            let s = band.judge(f.at(t));
+            // 値が丸めの幅でちょうど帯の端（段の高さが L − ε）: |f − L| < ε を満たさない。近づく先のすぐ近くは、端へ近づく値かもしれないので数えない
+            let edge = s == State::Unknown && !band.closed && t > 1e-9 * self.scale && touches(f, band, t);
+            return if edge { State::Out } else { s };
         }
         if t < 1e-7 * self.scale {
             return State::Unknown;
@@ -146,7 +155,14 @@ impl Search {
 
     /// 片側を調べる。`far` は $x\to\pm\infty$（$t=\frac1{|x|}$）
     pub fn side(&self, f: &Range, band: &Band, far: bool) -> Side {
-        let ts = self.places(far);
+        let mut ts = self.places(far);
+        // 範囲の含む端（∀x∈[0,1] の 1）は、そこだけ外れることがある
+        if let Some(w) = &f.window {
+            let ends = [(w.lo, w.open[0]), (w.hi, w.open[1])];
+            ts.extend(ends.into_iter().filter(|(t, open)| !open && t.is_finite() && *t > self.floor && *t <= self.cap).map(|(t, _)| t));
+            ts.sort_by(f64::total_cmp);
+            ts.dedup();
+        }
         let states: Vec<State> = ts.iter().map(|&t| self.state(f, band, t)).collect();
         let bad: Vec<f64> = ts.iter().zip(&states).filter(|(_, s)| **s == State::Out).map(|(t, _)| *t).collect();
         // 近づく先の近く（調べた範囲の、桁で数えて近いほう）に、定義された点があるか
@@ -163,7 +179,11 @@ impl Search {
             }
             first => {
                 let below = |t: f64| ts.iter().zip(&states).rev().find(|(u, s)| **u < t && **s != State::Out).map_or(0.0, |(u, _)| *u);
-                self.settle(f, band, first.map(|&t| (below(t), t)))
+                match self.settle(f, band, first.map(|&t| (below(t), t))) {
+                    // 場合分けの条件 x ≥ 0 は、0 のすぐ隣を丸めの分だけ成り立つと数える。確かめられない、とても小さい幅は「無い」とみる
+                    Reach::Upto { t, proven: false } if !far && t <= 1e-9 * self.scale => Reach::Nothing { seen: t, proven: false },
+                    reach => reach,
+                }
             }
         };
         Side { reach, near, bad }
@@ -171,6 +191,8 @@ impl Search {
 
     /// 外れる点の手前まで縮めて、区間演算で確かめる
     fn settle(&self, f: &Range, band: &Band, mut found: Option<(f64, f64)>) -> Reach {
+        // 近づく値がちょうど帯の端のとき（4 < x² の x → 2⁺）、すぐ近くで端に触れて見えても、外れてはいない
+        let tiny = 1e-9 * self.scale;
         for _ in 0..60 {
             let Some((good, bad)) = found else {
                 if !self.prove || f.blind {
@@ -185,7 +207,7 @@ impl Search {
                     Cover::Done if self.cap.is_finite() => Reach::All { proven: true },
                     Cover::Done => Reach::All { proven: matches!(band.judge(f.over(&[Span::new(top, f64::INFINITY)])), State::In | State::Undefined) },
                     // 帯の端にちょうど届く点（ε = 1 の sin x の山）: |f − L| < ε を満たさないので、δ はそこまで
-                    Cover::Stuck(t) if touches(f, band, t) => Reach::Upto { t, proven: false },
+                    Cover::Stuck(t) if !band.closed && t > tiny && touches(f, band, t) => Reach::Upto { t, proven: false },
                     Cover::Stuck(_) => Reach::All { proven: false },
                 };
             };
@@ -198,7 +220,7 @@ impl Search {
             for back in [1e-9, 1e-7, 1e-5] {
                 match cover(f, band, t * (1.0 - back)) {
                     Cover::Done => return Reach::Upto { t, proven: true },
-                    Cover::Stuck(s) if s < t * (1.0 - 1e-4) && touches(f, band, s) => return Reach::Upto { t: s, proven: false },
+                    Cover::Stuck(s) if s < t * (1.0 - 1e-4) && !band.closed && s > tiny && touches(f, band, s) => return Reach::Upto { t: s, proven: false },
                     Cover::Found(g, b) if b < t * (1.0 - 1e-5) => {
                         next = Some((g, b));
                         break;
@@ -320,6 +342,10 @@ mod tests {
         // x > M: M = 1/t
         upto("1/x", Way::Far(1.0), 0.0, 0.1, 0.1, true);
         upto("exp(-1/x)", Way::Far(1.0), 1.0, 0.5, 2f64.ln(), true);
+        // 近づく値 4 が、帯 4 < y < 6 の端: 右へは √6 − 2 まで使え、左はどんな δ でも外れる
+        let right = side("x^2", Way::At(2.0, 1.0), Band::around(5.0, 1.0));
+        assert!((right.length() - (6f64.sqrt() - 2.0)).abs() < 1e-7, "{:?}", right.reach);
+        assert!(matches!(side("x^2", Way::At(2.0, -1.0), Band::around(5.0, 1.0)).reach, Reach::Nothing { .. }));
     }
 
     #[test]
@@ -336,7 +362,7 @@ mod tests {
         // 定義域の外の側
         assert!(!side("sqrt(x)", Way::At(0.0, -1.0), Band::around(0.0, 0.1)).near);
         // ∞ に近づく: 1/x² > 100 ⇔ |x| < 0.1
-        let up = Band { lo: 100.0, hi: f64::INFINITY };
+        let up = Band { lo: 100.0, hi: f64::INFINITY, closed: false };
         let s = side("1/x^2", Way::At(0.0, 1.0), up);
         assert!(matches!(s.reach, Reach::Upto { t, proven: true } if (t - 0.1).abs() < 1e-9), "{:?}", s.reach);
         assert!(matches!(side("1/x", Way::At(0.0, -1.0), up).reach, Reach::Nothing { .. }));

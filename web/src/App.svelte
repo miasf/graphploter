@@ -120,6 +120,7 @@
   import ImagePaneLayer from './lib/views/ImagePaneLayer.svelte'
   import SpherePane from './lib/views/SpherePane.svelte'
   import { NORMALS, slideValue, sphereBox, sphereRow } from './lib/views/sphere'
+  import { STATEMENT_KIND } from './lib/views/evidenceRow'
   import TripleSlices from './lib/views/TripleSlices.svelte'
   import { crossWrites, slicedRows, TRIPLE_ON, type P3 } from './lib/tripleSlices'
   import { deFitDomain, HOME_DOMAIN } from './lib/deFit'
@@ -1278,6 +1279,12 @@
         const owner = w.of === undefined ? item : items.find((it) => !it.error && defNameOf(it) === w.of)
         if (owner && owner !== item) setViewByHand(owner, share)
         else if (owner) Object.assign(patch, share)
+      }
+      // 文の中の ε・δ がスライダーなら、つまんだ分をそのスライダーへ（文書 33 の TS2）
+      else if ('slide' in w && w.slide.startsWith('param:')) {
+        const slider = items.find((it) => it.param?.name === w.slide.slice(6) && !it.error)
+        const to = slideValue(w, h.at, p)
+        if (slider && sliderValue(to, slider.slider) !== slider.param!.re) setParam(slider, to, 0)
       }
       // 曲面の上の点（文書 30 の DF6）: 点の動いた分を、媒介変数の値に直す
       else if ('slide' in w) patch[w.slide] = Number(fieldText(slideValue(w, h.at, p), Math.abs(w.range[1] - w.range[0])))
@@ -3495,8 +3502,6 @@
     return out
   }
 
-  /** 文を調べた行（文書 31）の答え */
-  const STATEMENT_KIND = /^(成り立つ（真）|成り立たない（偽）|真か偽か、|調べた \d+ 個の値では|調べた点では)/
   /** 2D で塗らない定数の面 `z = 1` の種類の文。数の値だけの行（測度・定積分など）では「数の値」と書く */
   const CONSTANT_KIND = /^\S+ = 定数（2D では塗らない）/
   /** まだ計算の終わっていないパラメータの行を待っている式（誤りを出さずに待っている。番号） */

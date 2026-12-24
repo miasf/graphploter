@@ -18,7 +18,7 @@ use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 /// 値の区間（端は ±∞ でもよい）。`lo > hi` は空（どこでも定義されない）
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct Span {
+pub(in crate::views) struct Span {
     pub lo: f64,
     pub hi: f64,
     /// 箱の全部で定義されていて連続か
@@ -285,7 +285,7 @@ impl Span {
 
 /// 近づき方: 変数 $x$ を、離れ $t>0$ で書く
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) enum Way {
+pub(in crate::views) enum Way {
     /// $x=a+\sigma t$
     At(f64, f64),
     /// $x=\sigma/t$
@@ -341,12 +341,32 @@ enum Node {
 }
 
 /// 式 1 つの、値の囲み
-pub(super) struct Range {
+pub(in crate::views) struct Range {
     node: Node,
     /// 区間演算の使えない部分があるか（あれば、囲みはいつも「分からない」）
     pub blind: bool,
     /// 倍精度での値（変数は `node` と同じ並び）
     pub value: Program,
+    /// 変数 1 つの式で、見る範囲（外は「定義されない」と同じに扱う。∀x∈(0,1) と書いた文）
+    pub window: Option<Window>,
+}
+
+/// 変数 1 つの範囲
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(in crate::views) struct Window {
+    pub lo: f64,
+    pub hi: f64,
+    /// 端が入らないか
+    pub open: [bool; 2],
+}
+
+impl Window {
+    /// 箱と重なる所（無ければ None）
+    fn cut(&self, b: Span) -> Option<Span> {
+        let (lo, hi) = (b.lo.max(self.lo), b.hi.min(self.hi));
+        let open = [b.open[0] && lo == b.lo || self.open[0] && lo == self.lo, b.open[1] && hi == b.hi || self.open[1] && hi == self.hi];
+        (lo < hi || lo == hi && !open[0] && !open[1]).then_some(Span { lo, hi, open, ..b })
+    }
 }
 
 impl Range {
@@ -358,7 +378,7 @@ impl Range {
         let value = Program::compile_with(&inside, &[T], params)?;
         let mut b = Builder { vars: vec![T.into()], params, blind: false, way: Some((x, way, place)) };
         let node = b.build(&e);
-        Ok(Range { node, blind: b.blind, value })
+        Ok(Range { node, blind: b.blind, value, window: None })
     }
 
     /// 変数 `vars` の式 `e` を囲む
@@ -367,12 +387,15 @@ impl Range {
         let value = Program::compile_with(&e, vars, params)?;
         let mut b = Builder { vars: vars.iter().map(|v| v.to_string()).collect(), params, blind: false, way: None };
         let node = b.build(&e);
-        Ok(Range { node, blind: b.blind, value })
+        Ok(Range { node, blind: b.blind, value, window: None })
     }
 
     /// 箱の上の値の区間
     pub fn over(&self, boxes: &[Span]) -> Span {
-        eval(&self.node, boxes)
+        match (&self.window, boxes) {
+            (Some(w), [b]) => w.cut(*b).map_or(EMPTY, |b| eval(&self.node, &[b])),
+            _ => eval(&self.node, boxes),
+        }
     }
 
     /// 点での値（桁落ちの分だけ広がった、幅のある値）
@@ -395,6 +418,11 @@ impl Range {
 
     /// 倍精度で計算した値（定義されなければ NaN）
     pub fn direct(&self, at: &[f64]) -> f64 {
+        if let (Some(w), [t]) = (&self.window, at) {
+            if w.cut(Span::point(*t)).is_none() {
+                return f64::NAN;
+            }
+        }
         let cols: Vec<&[f64]> = at.iter().map(std::slice::from_ref).collect();
         let mut out = [0.0];
         self.value.eval_batch_real(&cols, &mut out);

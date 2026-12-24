@@ -3267,6 +3267,10 @@ fn plot_body(
     if !coord_src.trim().is_empty() && matches!(plot, equation::Plot::Field { .. }) {
         return Err(err("座標系を選んだ式では、ベクトル場は描けません（成分をどの向きで読むかが決まらないため）"));
     }
+    // 真か偽かを答える行の証拠の図は、直交座標だけ。答えの文は座標系によらないので、誤りにせず図だけを外す（文書 33 の TS2）
+    if !coord_src.trim().is_empty() && overlay.as_ref().is_some_and(|s| s.feature == "evidence") {
+        overlay = None;
+    }
     if !coord_src.trim().is_empty() && (overlay.is_some() || matches!(plot, equation::Plot::Scene(_))) {
         return Err(err("この行には座標系を選べません（⚙ の座標系を直交座標に戻してください）"));
     }

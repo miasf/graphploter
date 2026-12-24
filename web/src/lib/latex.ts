@@ -2565,7 +2565,7 @@ class Converter {
       } else if (this.i < this.toks.length) {
         // 区切りの無い形 ∃a∈[0,1] \left( 中身 \right)（括弧が行の終わりまでなら、括弧を外す）。空白 \, \quad だけの区切りも認める
         const body = bracketSpan(this.toks, this.i, ['('])
-        if (!body && !spaced && !QUANTIFIERS.has(sep)) throw usage()
+        if (!body && !spaced && !compared && !QUANTIFIERS.has(sep)) throw usage()
         if (body && body.next === this.toks.length) {
           this.out += `${heads()}${new Converter(body.inner).run()} `
           this.i = body.next
@@ -3803,9 +3803,11 @@ class Converter {
     }
     if (sep < 0 || close < 0) return false
     const head = this.toks.slice(this.i, sep)
+    // {δ>0 | P(δ)} の左の不等式も、条件の一部にする（文書 33 の TS2）
+    const ranged = comparedElement(head, this.toks.slice(sep + 1, close))
     // 教科書の {x ∈ A | P(x)} は、所属を条件の一部にする。
     const domain = splitTop(head, (t) => t === '\\in' || t === '∈')
-    const point = new Converter(domain[0]).run()
+    const point = new Converter(ranged ? ranged.name : domain[0]).run()
     const condToks = expandListedMembers(this.toks.slice(sep + 1, close))
     // 条件の値の並び n=1,2,3,…  は所属（2026-12-08 の Q11）
     const cond = condToks.length === 0 ? '' : new Converter(expandListedRanges(listedValues(condToks, true))).run()
@@ -3815,7 +3817,8 @@ class Converter {
     }
     // 所属の右の波括弧の並びは、保存した行でも集合（(x,y)\in\{0,1\}^2 を、開いた区間の冪 (0,1)^(2) と読まない。文書 32 の BA1）
     const member = () => new Converter(['\\in', ...domain[1]]).run().replace(/^∈\s*/, '')
-    const predicate = domain.length === 1 ? cond : `(${point}∈${member()})∧(${cond})`
+    const bounds = () => `${ranged!.whole ? `(${point.trim()}∈ℤ)∧` : ''}(${new Converter(head).run().trim()})∧(${cond})`
+    const predicate = ranged ? bounds() : domain.length === 1 ? cond : `(${point}∈${member()})∧(${cond})`
     this.out += ` ⦃${point}∣${predicate}⦄`
     this.i = close + (end === '\\right' ? 2 : 1)
     // 補集合 {…}^{c}・{…}^{\complement}
@@ -5553,6 +5556,8 @@ function bareHead(toks: Token[], from: number): number | null {
       continue
     }
     const group = t === '(' || (t === '\\left' && toks[next + 1] === '(')
+    // ∀x,y (x<y ⇒ …): 文を包む括弧の前の y は、積でなく変数（文書 33 の TS2）
+    if (group && head !== null && bracketSpan(toks, next)?.inner.some((x) => COMPARISONS[x] || STATEMENT_SIGNS.has(x) || QUANTIFIERS.has(x))) return end
     if (t === ':' || t === '\\colon' || QUANTIFIERS.has(t) || group) {
       // `∃y, x(…)` の x( は、本文の積
       return group && head !== null ? head : end
@@ -5561,6 +5566,23 @@ function bareHead(toks: Token[], from: number): number | null {
     if (head === null) return next > end && next < toks.length ? end : null
     return head
   }
+}
+
+/**
+ * 内包の縦棒の左が、要素の名前 1 つの不等式の範囲（\delta>0・0<d\le1・n\ge3・h\ne0）なら、その名前と、整数の文字か（文書 33 の TS2）。
+ * 名前と範囲の読みは、量化の頭 [`comparedRange`] と同じ（番号の文字 i〜n・N は整数）。両側が名前 a<x なら、条件 `cond` に出るほう
+ */
+function comparedElement(head: Token[], cond: Token[]): { name: Token[]; whole: boolean } | null {
+  if (head.some((t) => t === '\\in' || t === '∈')) return null
+  const sides = splitTop(head, (t) => COMPARISONS[t] !== undefined).map((e) => e.filter((t) => !SPACES.has(t) && t !== '~'))
+  if (sides.length < 2 || sides.length > 3 || sides.some((e) => e.length === 0)) return null
+  const named = (e: Token[]) => isNameToks(e.map((t) => (t === '\\delta' ? 'd' : t))) && !(e.length === 1 && (e[0] === 'e' || e[0] === '\\pi' || e[0] === '\\infty'))
+  const uses = (e: Token[]) => cond.some((_, k) => e.every((t, j) => cond[k + j] === t))
+  const found = sides.length === 3 ? [sides[1]].filter(named) : sides.filter(named)
+  const name = found.find(uses)
+  // {y ≠ c | c ∈ {0}} は、c ごとの領域の集まり
+  if (name !== found[0] && ['x', 'y', 'z'].includes(found[0]?.[0])) return null
+  return name ? { name, whole: name.length === 1 && /^[i-nN]$/.test(name[0]) } : null
 }
 
 /**
@@ -5575,9 +5597,37 @@ function comparedRange(toks: Token[], from: number): { at: number; rel: '>' | '�
   }
   if (at >= toks.length) return null
   let end = at + 1
+  /** 区切り無しで続く文 ∀n≥N |a_n−L|<ε の始まりか: 絶対値の縦棒か空白で、この先の括弧の外に関係がある（文書 33 の TS2） */
+  const sized = (j: number) => toks[j] === '\\left' && ['|', '\\vert', '\\lvert'].includes(toks[j + 1])
+  const opens = (k: number) => {
+    if (!sized(k) && !['|', '\\vert', '\\lvert'].includes(toks[k]) && !SPACES.has(toks[k])) return false
+    let depth = 0
+    for (let j = k; j < toks.length; j++) {
+      const t = toks[j]
+      if (t === '\\left' || t === '\\right') {
+        depth += t === '\\left' ? 1 : -1
+        j++
+      } else if (t === '(' || t === '[' || t === '{' || t === '\\{') depth++
+      else if (t === ')' || t === ']' || t === '}' || t === '\\}') depth--
+      else if (depth === 0 && COMPARISONS[t]) return true
+      else if (depth === 0 && (t === ',' || t === ':' || t === '\\colon' || QUANTIFIERS.has(t))) return false
+      if (depth < 0) return false
+    }
+    return false
+  }
   while (end < toks.length) {
     const t = toks[end]
     if (t === ',' || t === ':' || t === '\\colon' || t === ')' || t === '\\right' || QUANTIFIERS.has(t)) break
+    if (end > at + 1 && !toks.slice(at + 1, end).every((x) => SPACES.has(x)) && opens(end)) break
+    if (sized(end)) {
+      // 端の中の絶対値 ∀x>\left|a\right|
+      let depth = 0
+      do {
+        if (toks[end] === '\\left' || toks[end] === '\\right') depth += toks[end++] === '\\left' ? 1 : -1
+        end++
+      } while (end < toks.length && depth > 0)
+      continue
+    }
     const span = bracketSpan(toks, end)
     if (span) {
       if (end > at + 1 && span.inner.some((x) => COMPARISONS[x] || STATEMENT_SIGNS.has(x) || QUANTIFIERS.has(x))) break

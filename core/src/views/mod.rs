@@ -57,6 +57,7 @@ pub(crate) mod convexity;
 pub mod darboux;
 pub mod data;
 pub(crate) mod disc;
+pub(crate) mod evidence;
 pub mod evolve;
 pub mod families;
 pub mod family;
@@ -181,6 +182,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("spread", spread::row),
     // ⚙「ε と δ」を入れた極限・関数・数列の行（文書 30 の DF3）。⚙ が切ってあれば何も見ない
     ("neighborhood", neighborhood::row),
+    // ⚙「証拠・反例」を入れた ∀・∃ の文の行（文書 33 の TS2・文書 31 の LF5）。⚙ が切ってあれば何も見ない
+    ("evidence", evidence::row),
     // 途中の点と補助線（文書 33 の TS5）: ⚙「作図の途中」を入れた点の行・軌跡の行だけ
     ("construct", construct::row),
     // ⚙「上限の証拠」を入れた sup・inf・max・min の行（文書 33 の TS1）。⚙ が切ってあれば何も見ない
