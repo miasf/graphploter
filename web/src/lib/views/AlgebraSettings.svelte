@@ -3,6 +3,8 @@
   // 値は item.view に入れる（onView({ 鍵: 値 })。読む側は core/src/views/algebra.rs の draw・algebra）
   import OrderSettings from './OrderSettings.svelte'
   import type { ViewPanelProps } from './panels'
+  import StructureSettings from './StructureSettings.svelte'
+  import { structureKind } from './structureKind'
 
   let props: ViewPanelProps = $props()
   const { item, onView } = $derived(props)
@@ -17,11 +19,15 @@
   const partial = $derived(/^半順序 /.test(item.kind ?? ''))
   const initial = $derived(ordered ? 'hasse' : 'and')
   const draw = $derived(partial ? 'hasse' : String(item.view?.draw ?? initial))
+  /** 群・距離・関係などの構造の行（文書 31 の LF6） */
+  const structure = $derived(structureKind(item.kind ?? '') !== null)
   /** 絵の無い行（妥当・演算の定義）には、項目が無い */
-  const reads = $derived(!/^(?:成り立|調べ|値は|演算|代数|束|半順序|含意)/.test(item.kind ?? ''))
+  const reads = $derived(!/^(?:成り立|調べ|値は|演算|代数|束|半順序|含意|剰余類)/.test(item.kind ?? ''))
 </script>
 
-{#if table}
+{#if structure}
+  <StructureSettings {item} {onView} />
+{:else if table}
   <label class="row">
     <span class="name">描く表・図</span>
     <select value={draw} disabled={partial} aria-label="描く演算表か図" onchange={(e) => onView({ draw: e.currentTarget.value === initial ? undefined : e.currentTarget.value })}>

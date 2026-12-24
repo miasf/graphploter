@@ -107,32 +107,3 @@ pub(crate) fn all(a: &Rc<Algebra>, key: &str, params: &Params) -> (Vec<(&'static
 fn named(v: Vec<Outcome>) -> Vec<(&'static str, Outcome)> {
     LAWS.iter().map(|l| l.name).zip(v).collect()
 }
-
-/// 演算 1 つの構造（群など）の性質: 結合・交換・単位元・逆元
-pub(crate) fn single(a: &Algebra) -> Vec<(&'static str, Outcome)> {
-    let Some(f) = &a.finite else { return Vec::new() };
-    let all = 0..f.n as u32;
-    let find = |vars: usize, bad: &dyn Fn(&[u32]) -> bool| -> Outcome {
-        let names = ["a", "b", "c"];
-        let mut at = vec![0u32; vars];
-        if f.n == 0 {
-            return Outcome::Holds;
-        }
-        loop {
-            if bad(&at) {
-                return Outcome::Fails(example(&names.iter().zip(&at).map(|(n, v)| (n.to_string(), a.text(*v))).collect::<Vec<_>>()));
-            }
-            let Some(j) = (0..vars).rev().find(|j| at[*j] + 1 < f.n as u32) else { return Outcome::Holds };
-            at[j] += 1;
-            at[j + 1..].fill(0);
-        }
-    };
-    // 書いた単位元が、本当に単位元か
-    let unit = f.zero.filter(|&e| all.clone().all(|a| f.meet(e, a) == a && f.meet(a, e) == a));
-    vec![
-        ("結合", find(3, &|v| f.meet(v[0], f.meet(v[1], v[2])) != f.meet(f.meet(v[0], v[1]), v[2]))),
-        ("交換", find(2, &|v| f.meet(v[0], v[1]) != f.meet(v[1], v[0]))),
-        ("単位元", if unit.is_some() { Outcome::Holds } else { Outcome::Fails(String::new()) }),
-        ("逆元", unit.map_or(Outcome::Skipped, |e| find(1, &|v| !all.clone().any(|b| f.meet(v[0], b) == e && f.meet(b, v[0]) == e)))),
-    ]
-}

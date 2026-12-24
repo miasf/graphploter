@@ -435,9 +435,8 @@ fn matrix_membership() {
         ("2J∈⦃M∣(M∈ℝ^(2×2))∧(M^(T)M=I)⦄", false),
         ("⟦1,1;0,1⟧∈⦃M∣(M∈ℝ^(2×2))∧(@det M=1)⦄", true),
     ]);
-    // 格子で調べた「真」は、証明ではないと書く
-    let k = kind(&M, "D⊆G");
-    assert!(k.starts_with("成り立つ（真）") && k.contains("証明ではない"), "{k}");
+    // 成分の多項式の条件は、式のまま決まる
+    assert_eq!(kind(&M, "D⊆G"), "成り立つ（真）");
     // 定義の行にも「内部エラー」は出ない
     for row in M {
         assert!(!kind(&M, row).contains("内部エラー"), "{row}");

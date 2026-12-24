@@ -15,7 +15,12 @@ use crate::scene::{Act, Action, Label, Role, Scene};
 
 /// 形で見つける行
 pub fn shape(row: &Row) -> Result<Shaped, String> {
-    let Some(q) = crate::algebra::query(row.source) else { return with_readings(row) };
+    let Some(q) = crate::algebra::query(row.source) else {
+        return match with_readings(row)? {
+            Shaped::No => Ok(crate::structure::clauses::note(row)),
+            made => Ok(made),
+        };
+    };
     let scene = match &q {
         // 同じ名前の 2 つ目の行は、中では別の名前（`Kǀ1`）。誤りの文でも、書いた名前で言う
         Query::Algebra(k) => algebra(row, k).map_err(|e| match k.split_once(crate::generic::MARK) {
@@ -46,6 +51,10 @@ pub fn shape(row: &Row) -> Result<Shaped, String> {
         Query::Waiting(k) => {
             note_algebra(k);
             Scene::new(format!("代数 {} の表を作っている途中（まだ決まらない）", pretty_name(k)))
+        }
+        Query::Cosets(k, h, text) => {
+            note_algebra(k);
+            crate::structure::maps::cosets(row, k, h, text)?
         }
     };
     let mut scene = scene;
@@ -99,19 +108,29 @@ pub fn claim(_line: &str, _known: &Known) -> Option<Claim> {
 
 /// 代数の行
 fn algebra(row: &Row, k: &str) -> Result<Scene, String> {
+    // 群・環・距離・関係・集合の族・作用（文書 31 の LF6）
+    if let Some(s) = crate::structure::scene(row, k)? {
+        return Ok(s);
+    }
     let written = crate::generic::shown(k);
     mark_def_line(written, None);
     let name = pretty_name(written);
-    if let Some(s) = super::order::unbounded(row, k, &name)? {
-        return Ok(s);
+    match super::order::unbounded(row, k, &name) {
+        Ok(Some(s)) => return Ok(s),
+        Ok(None) => {}
+        // 半順序でない関係は、どの法則が壊れるかを、関係の構造として見せる
+        Err(e) if e.contains("半順序ではありません") => {
+            let source = crate::algebra::world().source(k)?;
+            let mut s = crate::structure::relations::relation(row, k, &source, &name).map_err(|_| e.clone())?;
+            s.note(e);
+            return Ok(s);
+        }
+        Err(e) => return Err(e),
     }
     let made = eval::table(k, row.params)?;
     note_algebra(k);
     let Some(a) = made else { return Ok(Scene::new(format!("代数 {name}（演算の表を作っている途中）"))) };
     let key = format!("algebra laws {}", a.stamp);
-    if a.single {
-        return Ok(single(row, &name, &a));
-    }
     let (found, _) = laws::all(&a, &key, row.params);
     let holds: Vec<&str> = found.iter().filter(|l| l.1 == Outcome::Holds).map(|l| l.0).collect();
     let all = holds.len() == laws::LAWS.len();
@@ -127,6 +146,9 @@ fn algebra(row: &Row, k: &str) -> Result<Scene, String> {
         None => Scene::new(format!("{what} {name}（元を並べられないので、演算の表は作りません）")),
     };
     outcomes(&mut s, &found);
+    if let Some(n) = super::order::order_note(row, k)? {
+        s.note(n);
+    }
     if !row.draw {
         return Ok(s);
     }
@@ -161,36 +183,17 @@ fn outcomes(s: &mut Scene, found: &[(&str, Outcome)]) {
     }
 }
 
-/// 演算 1 つの構造（群など）
-fn single(row: &Row, name: &str, a: &Algebra) -> Scene {
-    let Some(f) = &a.finite else { return Scene::new(format!("構造 {name}（元は無限個）")) };
-    let found = laws::single(a);
-    let group = [0, 2, 3].iter().all(|&k| found[k].1 == Outcome::Holds);
-    let commutes = found[1].1 == Outcome::Holds;
-    let what = if group && commutes { "可換群" } else if group { "群" } else { "構造" };
-    let mut s = Scene::new(format!("{what} {name}（元 {} 個）", f.n));
-    outcomes(&mut s, &found);
-    if let Some(e) = f.zero {
-        s.note(format!("単位元は {}", a.text(e)));
-    }
-    if row.draw {
-        operation(row, &mut s, a);
-    }
-    s
-}
-
 /// 色つきの演算表を足す
 pub(super) fn operation(row: &Row, s: &mut Scene, a: &Algebra) {
     let Some(f) = &a.finite else { return };
     let n = f.n;
     let text = |k: usize| a.text(k as u32);
     let names: Vec<String> = (0..n).map(text).collect();
-    let own = a.sign.to_string();
     let (sign, cells) = match row.settings.text("draw").unwrap_or("and") {
-        "or" if !a.single => ("∨", &f.join),
+        "or" => ("∨", &f.join),
         "not" if f.not.is_some() => ("¬", f.not.as_ref().unwrap_or(&f.meet)),
         "imp" if f.imp.is_some() => ("⇒", f.imp.as_ref().unwrap_or(&f.meet)),
-        _ => (if a.single { own.as_str() } else { "∧" }, &f.meet),
+        _ => ("∧", &f.meet),
     };
     let unary = cells.len() == n && sign == "¬";
     let rows = if unary { vec!["¬".to_string()] } else { names.clone() };

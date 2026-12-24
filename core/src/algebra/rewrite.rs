@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 
 use super::read::{parens, Form, OpDef, Role};
-use super::{hidden, Flavor, Later, World};
+use super::{hidden, Flavor, Later, Shape, Short, World};
 use crate::functions::Func;
 use crate::parser::{tokenize, Rel, Tok, Token};
 use crate::value_logic::rewrite::{brackets, LEVELS};
@@ -17,7 +17,7 @@ use crate::views::{split_args, written};
 
 /// 関係の記号
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Sign {
+pub(crate) enum Sign {
     Eq,
     Ne,
     Le,
@@ -32,7 +32,7 @@ pub(super) enum Sign {
 
 /// 読んだ文
 #[derive(Debug, Clone, PartialEq)]
-pub(super) enum Ast {
+pub(crate) enum Ast {
     /// 元の文のまま
     Text(String),
     /// 文字 1 つ（名前・元の文）
@@ -45,6 +45,8 @@ pub(super) enum Ast {
     Op(String, Role, Vec<Ast>),
     /// 代数の 0・1
     Const(String, bool),
+    /// 構造の短い書き方（単位元・位数・剰余類・球など）
+    Short(String, Short, Vec<Ast>),
     /// 代数の台（∈ の右などに書いた K）
     Set(String),
     /// 原子の全部 `{atoms}(K)`
@@ -320,6 +322,12 @@ impl<'a> Reader<'a> {
                 _ => op(Role::of(c).unwrap_or(Role::And), vec![l, r]),
             });
         }
+        // a +_G b（ふつうの和と同じ強さ）
+        let sum = out.iter().rev().filter(|&&j| *self.tok(j) == Tok::Plus && *self.tok(j + 1) == Tok::Sub).find_map(|&j| self.index(j).transpose().map(|i| (j, i)));
+        if let Some((j, i)) = sum {
+            let (n, next) = i?;
+            return self.operated(&n, '+', self.term(a, j, k)?, self.term(next, b, k)?);
+        }
         if *self.tok(a) == Tok::Sym('¬') {
             if let Some((n, next)) = operator(a)? {
                 return Ok(Ast::Op(n, Role::Not, vec![self.term(next, b, k)?]));
@@ -328,20 +336,91 @@ impl<'a> Reader<'a> {
         self.star(a, b, k)
     }
 
+    /// 構造の演算 $a\star_Gb$・$a+_Rb$・$a\cdot_Rb$ と、片側が集合の剰余類 $a\star_GH$
+    fn operated(&self, n: &str, c: char, l: Ast, r: Ast) -> Read<Ast> {
+        let s = self.world.source(n)?;
+        let role = match (s.shape, c) {
+            (Shape::One | Shape::Action, _) | (Shape::Two, '+') => Role::And,
+            (Shape::Two, _) => Role::Or,
+            _ => return Err(format!("{n} は演算 {c} の構造ではありません（{n} = (台, 演算) の行で決めてください）")),
+        };
+        if s.shape != Shape::Action {
+            let sets = (self.world.is_set(&l), self.world.is_set(&r));
+            if sets == (false, true) || sets == (true, false) {
+                if s.shape == Shape::Two && role == Role::Or {
+                    return Err(format!("剰余類は、{n} の和で a +_{n} H と書いてください"));
+                }
+                return Ok(Ast::Short(n.into(), Short::Coset(sets.0), if sets.0 { vec![r, l] } else { vec![l, r] }));
+            }
+        }
+        Ok(Ast::Op(n.into(), role, vec![l, r]))
+    }
+
+    /// 短い書き方の頭 `{ord_G}`・`B_(X)`・`e_(G_1)`: 種類・構造の名前・後ろの字句
+    fn short(&self, j: usize) -> Read<Option<(Short, String, usize)>> {
+        let v = match self.tok(j) {
+            Tok::Var(v) => v.clone(),
+            Tok::Const(crate::parser::Constant::E) if *self.tok(j + 1) == Tok::Sub => "e".to_string(),
+            _ => return Ok(None),
+        };
+        let v = &v;
+        let (head, name, next) = match self.tok(j + 1) {
+            Tok::Sub if *self.tok(j + 2) == Tok::LParen && self.close[j + 2] == j + 4 => match self.tok(j + 3) {
+                Tok::Var(n) => (v.as_str(), n.clone(), j + 5),
+                _ => return Ok(None),
+            },
+            _ => match v.rsplit_once('_') {
+                Some((h, n)) if !n.is_empty() => (h, n.to_string(), j + 1),
+                _ => return Ok(None),
+            },
+        };
+        let short = match head {
+            "e" => Short::Unit,
+            "inv" => Short::Inverse,
+            "ord" => Short::Order,
+            "gen" => Short::Span,
+            "d" => Short::Distance,
+            "B" => Short::Ball(false),
+            "bar_B" => Short::Ball(true),
+            _ => return Ok(None),
+        };
+        // その名前の行がほかにあれば、そちら
+        if self.world.sources.get(&name).is_none_or(|s| s.as_ref().is_ok_and(|s| !fits(short, s.shape))) || self.world.names.contains(v) && *self.tok(j + 1) != Tok::Sub {
+            return Ok(None);
+        }
+        self.named(&name)?;
+        Ok(Some((short, name, next)))
+    }
+
     /// 決めた記号 ⋆・⊗（積と同じ強さ）
     fn star(&self, a: usize, b: usize, k: Option<&str>) -> Read<Ast> {
         let out = self.outside(a, b);
-        let found = |j: &usize| sym(self.tok(*j)).filter(|c| matches!(c, '⋆' | '⊗') && self.world.stars.contains_key(c));
-        let Some((j, c)) = out.iter().rev().find_map(|j| Some((*j, found(j)?))) else { return self.chunk(a, b, k) };
+        let found = |j: &usize| -> Option<(char, Read<Option<(String, usize)>>)> {
+            let c = match self.tok(*j) {
+                Tok::Star => '·',
+                Tok::Sym(c @ ('⋆' | '⊗')) => *c,
+                Tok::Cross => '×',
+                _ => return None,
+            };
+            let indexed = *self.tok(*j + 1) == Tok::Sub;
+            (indexed || self.world.stars.contains_key(&c)).then(|| (c, if indexed { self.index(*j) } else { Ok(None) }))
+        };
+        let Some((j, (c, of))) = out.iter().rev().find_map(|j| Some((*j, found(j)?))) else { return self.chunk(a, b, k) };
+        let of = of?;
+        let after = of.as_ref().map_or(j + 1, |o| o.1);
         self.hit.set(true);
         // 和・差の中では、記号の両側の項だけ
         let sum = |j: &usize| *j > a && matches!(self.tok(*j), Tok::Plus | Tok::Minus) && !matches!(self.tok(*j - 1), Tok::Star | Tok::Slash | Tok::Caret | Tok::Sym(_) | Tok::Plus | Tok::Minus);
         let from = out.iter().rev().filter(|i| **i < j).find(|i| sum(i)).map_or(a, |i| i + 1);
         let to = out.iter().filter(|i| **i > j).find(|i| sum(i)).copied().unwrap_or(b);
-        if from >= j || j + 1 >= to {
+        if from >= j || after >= to {
             return Err(format!("{c} の両側に式を書いてください"));
         }
-        let one = Ast::Star(c, Box::new(self.star(from, j, k)?), Box::new(self.chunk(j + 1, to, k)?));
+        let (l, r) = (self.star(from, j, k)?, self.chunk(after, to, k)?);
+        let one = match of {
+            Some((n, _)) => self.operated(&n, c, l, r)?,
+            None => Ast::Star(c, Box::new(l), Box::new(r)),
+        };
         let mut seq = Vec::new();
         if from > a {
             seq.push(self.star(a, from - 1, k)?);
@@ -437,6 +516,23 @@ impl<'a> Reader<'a> {
                 Tok::Sym(c @ ('∧' | '∨' | '¬' | '⇒' | '⊓' | '⊔')) if k.is_some() || *self.tok(next) == Tok::Sub => {
                     return Err(format!("{c} の前か後ろの書き方が読めません（式を括弧で囲んでください）"));
                 }
+                Tok::Var(_) | Tok::Const(_) if self.short(j)?.is_some() => {
+                    let Some((short, n, next)) = self.short(j)? else { unreachable!() };
+                    if short == Short::Unit {
+                        seq.push(Ast::Short(n, short, Vec::new()));
+                        j = next;
+                        continue;
+                    }
+                    let end = if *self.tok(next) == Tok::LParen { self.close[next] } else { next };
+                    let args: Vec<Ast> = if end > next + 1 { self.items(next + 1, end, k)?.into_iter().map(|i| i.0).collect() } else { Vec::new() };
+                    let want = if matches!(short, Short::Distance | Short::Ball(_)) { 2 } else { 1 };
+                    if args.len() != want {
+                        return Err(crate::structure::short::usage(short, &n));
+                    }
+                    seq.push(Ast::Short(n, short, args));
+                    j = end + 1;
+                    continue;
+                }
                 Tok::Var(v) if self.is_algebra(v) => {
                     let taken = j > 1 && *self.tok(j - 1) == Tok::LParen && matches!(self.tok(j - 2), Tok::Var(o) if TAKES.contains(&o.as_str()));
                     if taken || *self.tok(next) == Tok::Slash {
@@ -481,6 +577,7 @@ impl Ast {
             Ast::Group(o, v, c) => Ast::Group(o.clone(), v.iter().map(|x| (go(&x.0), x.1.clone())).collect(), c.clone()),
             Ast::Seq(v) => Ast::Seq(v.iter().map(go).collect()),
             Ast::Op(k, r, v) => Ast::Op(k.clone(), *r, v.iter().map(go).collect()),
+            Ast::Short(k, r, v) => Ast::Short(k.clone(), *r, v.iter().map(go).collect()),
             Ast::Rel(v, s) => Ast::Rel(v.iter().map(go).collect(), s.clone()),
             Ast::Star(c, a, b) => { let (a, b) = two(a, b); Ast::Star(*c, a, b) }
             Ast::Logic(c, a, b) => { let (a, b) = two(a, b); Ast::Logic(*c, a, b) }
@@ -495,7 +592,7 @@ impl Ast {
     pub fn walk(&self, f: &mut dyn FnMut(&Ast)) {
         f(self);
         match self {
-            Ast::Seq(v) | Ast::Op(_, _, v) | Ast::Rel(v, _) => v.iter().for_each(|x| x.walk(f)),
+            Ast::Seq(v) | Ast::Op(_, _, v) | Ast::Short(_, _, v) | Ast::Rel(v, _) => v.iter().for_each(|x| x.walk(f)),
             Ast::Group(_, v, _) => v.iter().for_each(|x| x.0.walk(f)),
             Ast::Star(_, a, b) | Ast::Logic(_, a, b) | Ast::Quant(_, a, b) => {
                 a.walk(f);
@@ -529,7 +626,34 @@ impl Ast {
     }
 }
 
+/// 短い書き方が、その組で使えるか
+fn fits(short: Short, shape: Shape) -> bool {
+    match short {
+        Short::Distance | Short::Ball(_) => shape == Shape::Distance,
+        _ => shape == Shape::One,
+    }
+}
+
 impl World {
+    /// 短い書き方の値の表を頼む
+    pub(crate) fn ask(&self, k: &str, short: Short, arg: &str) {
+        self.asked.borrow_mut().insert((k.to_string(), short, arg.to_string()));
+    }
+
+    /// 集合の式か（剰余類の H）
+    fn is_set(&self, a: &Ast) -> bool {
+        match a {
+            Ast::Set(_) | Ast::Short(_, Short::Span | Short::Coset(_) | Short::Ball(_), _) => true,
+            Ast::Name(n, _) => self.sets.contains(n),
+            Ast::Group(o, v, _) => o.trim() == "⦃" || o.trim() == "(" && v.len() == 1 && self.is_set(&v[0].0),
+            Ast::Seq(v) => {
+                let mut parts = v.iter().filter(|x| !matches!(x, Ast::Text(t) if t.trim().is_empty()));
+                parts.next().is_some_and(|x| self.is_set(x)) && parts.next().is_none()
+            }
+            _ => false,
+        }
+    }
+
     /// 計算エンジンの文に戻す
     pub(super) fn render(&self, a: &Ast) -> Read<String> {
         Ok(match a {
@@ -556,6 +680,10 @@ impl World {
             }
             Ast::Const(k, one) => format!("({})", self.constant(k, *one)?),
             Ast::Star(c, l, r) => format!("{}({},{})", self.stars[c], self.render(l)?.trim(), self.render(r)?.trim()),
+            Ast::Short(k, short, args) => {
+                let args: Vec<String> = args.iter().map(|x| Ok(self.render(x)?.trim().to_string())).collect::<Read<_>>()?;
+                crate::structure::short::render(self, k, *short, &args)?
+            }
             Ast::Op(k, role, args) => {
                 let args: Vec<String> = args.iter().map(|x| Ok(self.render(x)?.trim().to_string())).collect::<Read<_>>()?;
                 self.applied(k, *role, &args)?
@@ -621,7 +749,7 @@ impl World {
     }
 
     /// 演算 1 つの文
-    fn applied(&self, k: &str, role: Role, args: &[String]) -> Read<String> {
+    pub(crate) fn applied(&self, k: &str, role: Role, args: &[String]) -> Read<String> {
         let s = self.source(k)?;
         match self.flavor(&s) {
             Flavor::Rule => {
@@ -672,7 +800,7 @@ impl World {
     }
 
     /// 台の文
-    pub(super) fn set_name(&self, k: &str) -> Read<String> {
+    pub(crate) fn set_name(&self, k: &str) -> Read<String> {
         let s = self.source(k)?;
         let c = s.carrier.as_ref().ok_or_else(|| format!("{k} の台（元の集合）が決まっていません（{k} = {{…}} の行を書いてください）"))?;
         Ok(match c.form {
@@ -724,7 +852,7 @@ impl World {
 }
 
 /// 式の文字を、括弧で囲った文に入れ替える
-pub(super) fn substitute(body: &str, names: &[&String], args: &[String]) -> Option<String> {
+pub(crate) fn substitute(body: &str, names: &[&String], args: &[String]) -> Option<String> {
     let toks = tokenize(body).ok()?;
     let chars: Vec<char> = body.chars().collect();
     let mut out = String::new();

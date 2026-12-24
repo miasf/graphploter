@@ -77,7 +77,25 @@ pub(super) fn unbounded(row: &Row, k: &str, name: &str) -> Result<Option<Scene>,
     let mut s = if row.draw { draw::figure(row, &p.algebra, &p.order, None)? } else { Scene::default() };
     s.kind = kind;
     s.notes.insert(0, problem.clone());
+    s.note(compared(&p.order));
     Ok(Some(s))
+}
+
+/// 順序の法則がそろうことと、全順序かどうか（関係の構造 `crate::structure::relations` と同じ文）
+fn compared(order: &Order) -> &'static str {
+    if (0..order.n).all(|a| (0..a).all(|b| order.le(a, b) || order.le(b, a))) {
+        "反射・反対称・推移がそろい、どの 2 つも比べられる（全順序）"
+    } else {
+        "反射・反対称・推移がそろう（半順序）。比べられない組がある"
+    }
+}
+
+/// 順序だけで決めた束の行に足す、順序の文
+pub(super) fn order_note(row: &Row, k: &str) -> Result<Option<&'static str>, String> {
+    if crate::algebra::order_sign(k).is_empty() {
+        return Ok(None);
+    }
+    Ok(eval::poset(k, row.params)?.map(|p| compared(&p.order)))
 }
 
 /// `{hasse}(…)` の行

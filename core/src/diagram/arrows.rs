@@ -498,7 +498,7 @@ fn image_view(f: &str, x: &SetE, pre: bool, params: &Params, view: u32, frame: [
     }
     let els: Vec<&Vec<f64>> = to.iter().zip(&result).filter(|(_, r)| **r).map(|(e, _)| e).collect();
     let subject = match x {
-        SetE::Named(n) => pretty(n),
+        SetE::Named(n) => pretty(crate::generic::shown(n)),
         _ => list_text(&sub.iter().collect::<Vec<_>>()),
     };
     let head = if pre { format!("{}⁻¹[{subject}]", pretty(f)) } else { format!("{}[{subject}]", pretty(f)) };

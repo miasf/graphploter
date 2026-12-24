@@ -1,6 +1,6 @@
 //! 代数の行を読む: 組の行 `K=(D,gcd,lcm,x↦30/x,1,30)`・演算の行 `x∧_(D)y=gcd(x,y)`・`x⋆y=…`・演算表の行 `T=@optable(…)`。
 //!
-//! 群などの「演算 1 つの構造」`G=(⦃0,1,2⦄,(a,b)↦mod(a+b,3))` も、同じ読み手が受ける（文書 31 の LF6 と共有する部分）
+//! 群・環・距離・関係・集合の族・作用の組（文書 31 の LF6）も、同じ読み手が受ける。何の組かは [`Shape`]、答えと図は `crate::structure`
 
 use std::collections::BTreeMap;
 
@@ -77,6 +77,33 @@ pub(crate) struct OpTable {
     pub cells: Vec<Vec<String>>,
 }
 
+/// 組の行が決めるもの（文書 31 の LF6。演算の組でないものは `crate::structure` が受け持つ）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Shape {
+    /// 束・ブール代数・多値（∧・∨・¬）
+    #[default]
+    Algebra,
+    /// 演算 1 つ（群など）
+    One,
+    /// 和と積（環・体）
+    Two,
+    /// 距離 $(D,d)$
+    Distance,
+    /// 関係 $(D,\sim)$・$(D,\preceq)$
+    Relation,
+    /// 集合の族 $(X,T)$
+    Family,
+    /// 作用 $(G,X,\cdot)$
+    Action,
+}
+
+impl Shape {
+    /// 台の上の演算だけでできた組か（演算の表・法則・K⊨φ が使える）
+    pub fn operates(self) -> bool {
+        matches!(self, Shape::Algebra | Shape::One | Shape::Two)
+    }
+}
+
 /// 台の書き方
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Form {
@@ -115,6 +142,20 @@ pub(crate) struct Source {
     pub order: Option<String>,
     /// 書き並べた関係 `R=⦃(a,b),…⦄` の組
     pub pairs: Option<Vec<(String, String)>>,
+    /// 見せる演算の記号（演算の行 (a,s)⋆(b,t)=… の右辺を入れたとき）
+    pub sign: Option<char>,
+    /// 何の組か
+    pub shape: Shape,
+    /// 台が $\mathbb Z/n\mathbb Z$ のときの n（演算の値は、n で割った余りにする）
+    pub modulus: Option<u64>,
+    /// 余りを取る式の中の n の文（スライダーなら名前のまま。動かしても描く式の形が変わらないように）
+    pub divisor: Option<String>,
+    /// 集合の族 $T$・作用を受ける集合
+    pub other: Option<Carrier>,
+    /// 関係の書き方（`∼`・`R`・`⦃(1,1),(1,2)⦄`）
+    pub relation: Option<String>,
+    /// 作用する群の名前
+    pub group: Option<String>,
     /// 決めている行に出てくるスライダー
     pub sliders: Vec<String>,
     /// この代数を決めている行の名前（変わったら計算し直す）
@@ -142,6 +183,31 @@ fn braces(t: &str) -> Option<&str> {
     (cs.first() == Some(&'⦃') && matching(&cs, 0) == Some(cs.len() - 1)).then(|| t['⦃'.len_utf8()..t.len() - '⦄'.len_utf8()].trim())
 }
 
+/// $\mathbb Z/n\mathbb Z$ の n の文
+pub(crate) fn residues(t: &str) -> Option<&str> {
+    let t = t.trim();
+    let n = t.strip_prefix('ℤ')?.trim_start().strip_prefix('/')?.trim().strip_suffix('ℤ')?.trim();
+    (!n.is_empty() && !n.contains(['ℤ', '×', ',', '=', '∈'])).then_some(n)
+}
+
+/// $\mathbb R^k$・$\mathbb Z^k$ の k
+pub(crate) fn plane(t: &str) -> Option<usize> {
+    let mut cs = t.trim().chars();
+    let k = matches!(cs.next(), Some('ℝ' | 'ℤ' | 'ℚ' | 'ℕ')).then(|| cs.as_str())?;
+    k.trim().strip_prefix('^')?.trim_matches(['(', ')', ' ']).parse().ok().filter(|k| *k >= 1)
+}
+
+/// 距離の名前（d・d_1・ρ・δ）か
+fn distance_name(n: &str) -> bool {
+    let base = crate::expand::split_subscript(n).map_or(n, |x| x.0);
+    matches!(base, "d" | "rho" | "varrho" | "delta" | "dist" | "ρ" | "δ")
+}
+
+/// 関係の記号か
+fn relation_sign(t: &str) -> bool {
+    matches!(t, "∼" | "≼" | "≽" | "≺" | "≻" | "≈" | "≅" | "≃" | "≡" | "∣" | "<=" | ">=" | "<" | ">" | "=" | "⊂" | "⊆")
+}
+
 /// 全体を囲む丸括弧の中身
 pub(super) fn parens(t: &str) -> Option<&str> {
     let cs: Vec<char> = t.chars().collect();
@@ -150,7 +216,7 @@ pub(super) fn parens(t: &str) -> Option<&str> {
 
 /// 集合の文にそろえる: `(⦃0,1⦄)` の外の括弧を外し、1 つだけの波括弧（画面では小数部分と同じ字）`@fracpart(1)` と、保存した行の
 /// `(0,1/2,1)` を `⦃…⦄` に
-pub(super) fn set_text(t: &str) -> String {
+pub(crate) fn set_text(t: &str) -> String {
     let t = t.trim();
     if let Some(inner) = t.strip_prefix("@fracpart").map(str::trim).and_then(parens) {
         return format!("⦃{inner}⦄");
@@ -226,6 +292,11 @@ impl<'a> Lines<'a> {
         out
     }
 
+    /// 引数の無い定義の右辺
+    pub fn values(&self) -> BTreeMap<String, String> {
+        self.values.clone()
+    }
+
     /// 式の一覧が決めている名前か
     pub fn defines(&self, name: &str) -> bool {
         self.values.contains_key(name) || self.arity.contains_key(name) || self.tables.contains_key(name)
@@ -271,8 +342,12 @@ impl<'a> Lines<'a> {
             let inner: String = cs[1..cs.len() - 1].iter().collect();
             return if split_args(&inner)?.len() == 2 { own(Form::Infinite) } else { None };
         }
-        if matches!(t.as_str(), "ℝ" | "ℤ" | "ℕ" | "ℚ") {
+        if matches!(t.as_str(), "ℝ" | "ℤ" | "ℕ" | "ℚ") || plane(&t).is_some() {
             return own(Form::Infinite);
+        }
+        if let Some(n) = residues(&t) {
+            let items: Vec<String> = (0..self.modulus(n).ok()?).map(|k| k.to_string()).collect();
+            return Some(Carrier { text: format!("⦃{}⦄", items.join(",")), named: false, form: Form::Listed(items) });
         }
         // {0,1}^2・C×C
         if t.starts_with(['⦃', '(']) && t.contains("^(") || t.contains('×') {
@@ -281,10 +356,135 @@ impl<'a> Lines<'a> {
         if is_word(&t) {
             let name = unwritten(&t);
             let right = self.values.get(&name)?;
+            // 名前が組の行 G=(D,…) なら、その台
+            if let Some(first) = parens(right).and_then(split_args).filter(|v| v.len() > 1).map(|v| v[0].text.clone()) {
+                let line = self.texts.get(&name).cloned().unwrap_or_default();
+                if self.structure(&line, depth + 1).is_some() || self.operations(&line, depth + 1).is_some() {
+                    return self.carrier_at(&first, depth + 1);
+                }
+            }
             let inner = self.carrier_at(right, depth + 1)?;
             return Some(Carrier { text: written(&name), named: true, form: inner.form });
         }
         None
+    }
+
+    /// $\mathbb Z/n\mathbb Z$ の n の値
+    pub fn modulus(&self, n: &str) -> Result<u64, String> {
+        let bad = |now: String| format!("ℤ/{n}ℤ の {n} は、1 以上の整数にしてください{now}");
+        let name = unwritten(n);
+        let v = n.parse::<f64>().ok().or_else(|| self.params.get(&name).filter(|v| v.im == 0.0).map(|v| v.re)).or_else(|| self.values.get(&name)?.trim().parse().ok());
+        match v {
+            Some(v) if v >= 1.0 && v.fract() == 0.0 && v <= 1e6 => Ok(v as u64),
+            Some(v) => Err(bad(format!("（今は {v}）"))),
+            None => Err(bad(String::new())),
+        }
+    }
+
+    /// 余りを取る式に書く n の文
+    fn divisor(&self, n: &str) -> Option<String> {
+        let v = self.modulus(n).ok()?;
+        Some(if self.params.contains_key(&unwritten(n)) { n.to_string() } else { v.to_string() })
+    }
+
+    /// 関係の書き方（関係と読めなければ None）
+    fn relation(&self, text: &str) -> Option<String> {
+        let t = text.trim();
+        if relation_sign(t) {
+            return Some(t.to_string());
+        }
+        // 組を並べた集合 {(1,1),(1,2)}・条件で書いた集合 {(x,y) | …} と、その名前
+        let pairs = |s: &str| {
+            let s = set_text(s);
+            let inner = braces(&s)?.to_string();
+            let first = split_args(split_outside(&inner, '∣')?.first()?.text.as_str())?;
+            (first.iter().all(|e| parens(&e.text).and_then(split_args).is_some_and(|v| v.len() == 2)) && !first.is_empty()).then_some(s)
+        };
+        if is_word(t) {
+            return self.values.get(&unwritten(t)).and_then(|r| pairs(r)).map(|_| t.to_string());
+        }
+        pairs(t)
+    }
+
+    /// 集合の族の書き方: 集合を並べた集合・冪集合
+    fn family(&self, text: &str) -> Option<Carrier> {
+        let c = self.carrier(text)?;
+        let set = |e: &String| parens(e).is_none() && matches!(set_text(e).chars().next(), Some('⦃' | '∅'));
+        let sets = match &c.form {
+            Form::Power(_) => true,
+            Form::Listed(v) => !v.is_empty() && v.iter().all(set),
+            _ => false,
+        };
+        sets.then_some(c)
+    }
+
+    /// 台の上の演算でない組の行（距離・関係・集合の族・作用）。どれでもなければ None
+    fn structure(&self, line: &str, depth: usize) -> Option<(String, Result<Source, String>)> {
+        let (left, right) = line.trim().split_once('=')?;
+        let left = left.trim();
+        let inner = parens(right.trim())?;
+        if !is_word(left) || depth > 8 {
+            return None;
+        }
+        let parts: Vec<String> = split_args(inner)?.into_iter().map(|a| a.text).collect();
+        if parts.len() < 2 {
+            return None;
+        }
+        let name = crate::expand::set_def_name(left);
+        if let Some(Err(e)) = residues(&parts[0]).map(|n| self.modulus(n)) {
+            return Some((name, Err(e)));
+        }
+        let carrier = self.carrier_at(&parts[0], depth)?;
+        // 使った行の名前は、台・残りの成分の順
+        let new = |shape, more: &[&String]| {
+            let words = more.iter().filter(|t| is_word(t)).map(|t| unwritten(t));
+            let from = carrier.named.then(|| unwritten(&carrier.text)).into_iter().chain(words).collect();
+            Source { name: name.clone(), shape, carrier: Some(carrier.clone()), from, ..Source::default() }
+        };
+        let finite = matches!(carrier.form, Form::Listed(_) | Form::Set { .. });
+        let made = match &parts[1..] {
+            [r] => {
+                if let Some(text) = self.relation(r) {
+                    Source { relation: Some(text), ..new(Shape::Relation, &[r]) }
+                } else if let Some(t) = self.family(r).filter(|_| finite) {
+                    Source { other: Some(t), ..new(Shape::Family, &[r]) }
+                } else {
+                    let op = self.op(r)?;
+                    let tuples = plane(&carrier.text).is_some_and(|d| d > 1) || self.tuples(&carrier);
+                    let apart = match &op {
+                        OpDef::Name(n) => self.arity.get(n) == Some(&2) && (distance_name(n) || tuples),
+                        // 組の台で、値が組でない式
+                        OpDef::Rule(p, body) => p.len() == 2 && tuples && parens(body).and_then(split_args).is_none_or(|v| v.len() < 2),
+                        _ => false,
+                    };
+                    if !apart {
+                        return None;
+                    }
+                    Source { ops: BTreeMap::from([(Role::And, op)]), ..new(Shape::Distance, &[r]) }
+                }
+            }
+            [x, act] if finite => {
+                let (set, op) = (self.carrier(x)?, self.op(act)?);
+                if self.sides(&op) != 2 {
+                    return None;
+                }
+                let g = unwritten(parts[0].trim());
+                let group = is_word(parts[0].trim()) && self.texts.get(&g).is_some_and(|l| self.operations(l, depth + 1).is_some());
+                let modulus = residues(x).and_then(|n| self.modulus(n).ok());
+                Source { other: Some(set), modulus, divisor: residues(x).and_then(|n| self.divisor(n)), group: group.then_some(g), ops: BTreeMap::from([(Role::And, op)]), ..new(Shape::Action, &[x, act, &parts[0]]) }
+            }
+            _ => return None,
+        };
+        Some((name, Ok(made)))
+    }
+
+    /// 元が組の台か
+    fn tuples(&self, c: &Carrier) -> bool {
+        match &c.form {
+            Form::Set { tuples } => *tuples,
+            Form::Listed(v) => v.iter().any(|e| parens(e).and_then(split_args).is_some_and(|p| p.len() > 1)),
+            _ => false,
+        }
     }
 
     /// 演算の書き方（演算と読めなければ None）
@@ -292,7 +492,7 @@ impl<'a> Lines<'a> {
         let t = text.trim();
         let mut cs = t.chars();
         if let (Some(c), None) = (cs.next(), cs.next()) {
-            if "∧∨¬⇒⊕∩∪△∖+*·×⊓⊔⋆⊗".contains(c) {
+            if "∧∨¬⇒⊕∩∪△∖+-*·×⊓⊔⋆⊗".contains(c) {
                 return Some(OpDef::Sign(if c == '·' { '*' } else { c }));
             }
         }
@@ -335,6 +535,24 @@ impl<'a> Lines<'a> {
 
     /// 組の行 `K=(台,∧,∨,¬,0,1;E)`。代数の形でなければ None、形は代数で読めなければ Err
     pub fn algebra(&self, line: &str) -> Option<(String, Result<Source, String>)> {
+        self.order_row(line).or_else(|| self.structure(line, 0)).or_else(|| self.operations(line, 0))
+    }
+
+    /// 台と順序だけの組 `K=(D,≼)`。半順序でなければ、行の答えは関係の構造（[`Shape::Relation`] と同じ表）
+    fn order_row(&self, line: &str) -> Option<(String, Result<Source, String>)> {
+        let (left, right) = line.trim().split_once('=')?;
+        let left = left.trim();
+        let mut halves = split_outside(parens(right.trim()).filter(|_| is_word(left))?, ';')?.into_iter();
+        let parts: Vec<String> = split_args(&halves.next()?.text)?.into_iter().map(|a| a.text).collect();
+        let [first, sign] = &parts[..] else { return None };
+        let s = self.ordered(first, sign)?;
+        let name = crate::expand::set_def_name(left);
+        let extra = halves.next().is_some();
+        Some((name.clone(), if extra { Err(format!("{name} は順序で決めた代数なので、指定値は書けません")) } else { Ok(Source { name, ..s }) }))
+    }
+
+    /// 台の上の演算の組
+    fn operations(&self, line: &str, depth: usize) -> Option<(String, Result<Source, String>)> {
         let (left, right) = line.trim().split_once('=')?;
         let left = left.trim();
         let inner = parens(right.trim())?;
@@ -344,16 +562,9 @@ impl<'a> Lines<'a> {
         let mut halves = split_outside(inner, ';')?.into_iter();
         let parts: Vec<String> = split_args(&halves.next()?.text)?.into_iter().map(|a| a.text).collect();
         let first = parts.first()?;
-        if let [_, sign] = &parts[..] {
-            if let Some(s) = self.ordered(first, sign) {
-                let name = crate::expand::set_def_name(left);
-                let extra = halves.next().is_some();
-                return Some((name.clone(), if extra { Err(format!("{name} は順序で決めた代数なので、指定値は書けません")) } else { Ok(Source { name, ..s }) }));
-            }
-        }
         // 1 つ目が集合で、2 つ目が演算
         let named = is_word(first);
-        let carrier = self.carrier(first)?;
+        let carrier = self.carrier_at(first, depth)?;
         let second = self.op(parts.get(1)?);
         let shaped = parts.len() >= 5 && is_word(&parts[1]) && !self.numeric(&parts[1]);
         if second.is_none() && !shaped || named && carrier.form == Form::Infinite && second.is_none() {
@@ -361,7 +572,16 @@ impl<'a> Lines<'a> {
         }
         let name = crate::expand::set_def_name(left);
         let designated = halves.next().map(|a| set_text(&a.text));
-        let read = self.parts(&name, carrier, &parts, designated);
+        let mut read = self.parts(&name, carrier, &parts, designated);
+        if let Ok(s) = &mut read {
+            let n = residues(first).or_else(|| residues(self.values.get(&unwritten(first)).filter(|_| named)?));
+            s.modulus = n.and_then(|n| self.modulus(n).ok());
+            s.divisor = n.and_then(|n| self.divisor(n));
+            // (D,+,×)・(ℤ/nℤ,*,*) は、和と積
+            let sum = matches!(s.ops.get(&Role::And), Some(OpDef::Sign('+')));
+            let only = s.designated.is_none() && s.ops.len() == 2 && s.ops.contains_key(&Role::Or);
+            s.shape = if s.single { Shape::One } else if only && (sum || s.modulus.is_some()) { Shape::Two } else { Shape::Algebra };
+        }
         Some((name, if halves.next().is_some() { Err("代数の行の「;」は 1 つだけです（; の後ろは指定値の集合）".into()) } else { read }))
     }
 
@@ -394,7 +614,7 @@ impl<'a> Lines<'a> {
         if pairs.as_ref().is_some_and(|p| !p.iter().any(|(x, y)| x == y)) {
             return None;
         }
-        Some(Source { carrier: Some(carrier), order: Some(sign.to_string()), pairs, from, ..Source::default() })
+        Some(Source { carrier: Some(carrier), order: Some(sign.to_string()), relation: self.relation(sign).or_else(|| Some(sign.to_string())), pairs, from, ..Source::default() })
     }
 
     fn parts(&self, name: &str, carrier: Carrier, parts: &[String], designated: Option<String>) -> Result<Source, String> {

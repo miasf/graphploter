@@ -76,7 +76,9 @@ export function pairReadings(rows: readonly { id: number; latex: string; view?: 
 /** 「点｜区間」を選ぶ行か: 数 2 つの組だけの行 (0, 1) と、その定義 A = (0, 1)（文書 26 の D5） */
 export function readsAsPair(latex: string): boolean {
   const text = attempt(() => latexToSetText(latex))
-  return text !== null && numberPair(text) !== null
+  const pair = text === null ? null : numberPair(text)
+  // 構造の行 G = (ℤ/6ℤ, +)・X = (ℝ², d)（文書 31 の LF6）は、数の組でない
+  return pair !== null && !/[ℝℤℕℚ]/.test(pair.pair)
 }
 
 /** 画面の 1 画素の幅を知らせる行か（計算エンジンの文。点が詰まりすぎるかを決めるのに使う） */

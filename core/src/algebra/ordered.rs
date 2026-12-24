@@ -161,8 +161,8 @@ fn test(s: &Source, a: &Algebra, sign: &str, params: &Params) -> Result<Test, St
     if sets {
         return Err(bad("集合を並べた台の順序は、⊆ か ⊇ にしてください"));
     }
-    if a.elems.iter().any(|e| matches!(e, Elem::Tag(_))) {
-        // 札の台: 書き並べた組 R = {(a, b), …}
+    if s.pairs.is_some() || a.elems.iter().any(|e| matches!(e, Elem::Tag(_))) {
+        // 書き並べた組 R = {(a, b), …}（札の台は、これだけ）
         let pairs = s.pairs.as_ref().ok_or_else(|| bad("元が値の無い文字のときは、順序を組の集合 R = {(a, a), (a, b), …} で書いてください"))?;
         let at = |t: &str| a.element(t, params).map(|k| k as usize);
         let mut out = Vec::new();

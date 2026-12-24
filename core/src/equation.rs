@@ -1232,7 +1232,10 @@ fn note_row_names(source: &str, err: &str, params: &Params) {
 fn compile_row(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
     // 矢印の書き方の行 `@arrow f = ⦃…⦄`（latex.ts が `f: A → B, x ↦ 式` から作る。文書 13 の RL2）は、頭を外した集合の定義の行
     if let Some(body) = crate::expand::arrow_body(source) {
-        return compile_with(body, params, space);
+        let plot = compile_with(body, params, space)?;
+        // 構造の間の写像 f: G → H なら、演算を保つか（文書 31 の LF6）
+        crate::structure::maps::note(source, params);
+        return Ok(plot);
     }
     // 波括弧の並びの定義の行 `A = ⦃1, 2, 3⦄`（latex.ts の印。文書 13 の FN0・D2）: 丸括弧の組の行 `A = (1, 2, 3)` とまったく同じに描く。
     // 組の行が何も描かない並び（成分が 4 つ以上の定義）・誤りになる並びだけは、説明を「有限集合（n 個）」にする（描く図形は無い）

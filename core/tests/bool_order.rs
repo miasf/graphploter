@@ -314,7 +314,12 @@ fn orders_that_are_not_lattices() {
     error(&format!("{p} ; 2∧_(K)3"), "2 と 3 の最大の下界が無い");
     let s = scene("D=(⦃1,2,3,12,18,36⦄) ; {hasse} (D,∣)", &[]);
     noted(&s, "2 と 3 の最小の上界が無い（上界の中の極小の元は 12, 18）");
-    error("D=(⦃1,2,3⦄) ; a H b⇔(a,b)∈D×D∧a<b ; K=(D,H)", "反射律: 1 H 1");
+    // 半順序でない関係は、どの法則が壊れるかの表と、矢印の図（文書 31 の LF6）
+    let s = scene("D=(⦃1,2,3⦄) ; a H b⇔(a,b)∈D×D∧a<b ; K=(D,H)", &[]);
+    assert!(s.kind.starts_with("構造 K（関係。元 3 個"), "{}", s.kind);
+    noted(&s, "反射律: 1 H 1");
+    noted(&s, "× 反射");
+    noted(&s, "○ 推移");
     error("K=(⦃1,2,3⦄,⊆)", "集合ではありません");
     error("K=(ℕ,<=)", "並べられません");
     error("D=(⦃1,2,3,6⦄) ; K=(D,∣) ; 1+(2∧_(K)5)", "5 は");
@@ -441,10 +446,10 @@ fn stages_of_generation() {
     noted(&s, "作れない 10 個");
 }
 
-/// 今までの読みを変えない: グラフ G=(V,E)・点の組・数の max
+/// 今までの読みを変えない: 点の組・数の max。グラフ G=(V,E) は、関係の構造（矢印の図。文書 31 の LF6）
 #[test]
 fn other_rows_are_untouched() {
-    assert_eq!(kind("V=⦃0,1⦄ ; E=⦃(0,1),(1,0)⦄ ; G=(V,E)"), "G の定義");
+    assert_eq!(kind("V=⦃0,1⦄ ; E=⦃(0,1),(1,0)⦄ ; G=(V,E)"), "構造 G（関係。元 2 個）");
     assert_eq!(kind("P=(1,2)"), "P の定義（ベクトル）");
     assert!(kind("D=(⦃1,2,3,4⦄) ; a H b⇔(a,b)∈D×D∧a∣b ; a H b⇔(a,b)∈D×D∧a∣b").contains("点 8 個"));
     assert!(kind(&format!("{D36} ; max ⦃z∣(z∈D)∧(z<=5)⦄")).contains("max S = 4"));
