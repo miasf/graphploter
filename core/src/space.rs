@@ -24,6 +24,7 @@ use crate::generic::Scan;
 use crate::parser::{Expr, Tok};
 use crate::views::{matching, split_args, split_outside, unwritten};
 
+mod columns;
 pub(crate) mod custom;
 mod element;
 mod maps;
@@ -150,6 +151,8 @@ pub(crate) enum Kind {
     Wedge(Box<Kind>, usize),
     Tensor(Box<Kind>, Box<Kind>),
     Dual(Box<Kind>),
+    /// 線型写像の全体 $\operatorname{Hom}(V,W)$（W が数なら [`Kind::Dual`]）
+    Hom(Box<Kind>, Box<Kind>),
 }
 
 impl Kind {
@@ -161,7 +164,7 @@ impl Kind {
             Kind::Matrix(r, c) => r * c,
             Kind::Complex(n) => 2 * n,
             Kind::Wedge(k, j) => (0..*j).fold(1, |s, i| s * k.dim().saturating_sub(i) / (i + 1)),
-            Kind::Tensor(a, b) => a.dim() * b.dim(),
+            Kind::Tensor(a, b) | Kind::Hom(a, b) => a.dim() * b.dim(),
             Kind::Dual(k) => k.dim(),
         }
     }
@@ -304,6 +307,9 @@ pub(crate) fn plain(text: &str) -> String {
         let low: String = digits.bytes().filter_map(|b| "₀₁₂₃₄₅₆₇₈₉".chars().nth(usize::from(b - b'0'))).collect();
         out.replace_range(from..from + digits.len(), &low);
     }
+    for n in ["varphi", "phi", "psi", "theta", "rho", "sigma", "tau", "lambda", "mu", "alpha", "beta", "omega"] {
+        out = out.replace(&format!("{{{n}}}"), n).replace(n, &screen_name(n));
+    }
     for c in 'A'..='Z' {
         out = out.replace(&format!("{{cal_{c}}}"), &c.to_string());
     }
@@ -337,7 +343,7 @@ fn tidy(text: &str) -> String {
 
 /// 空間の言葉があるか（字の並びだけの、早い見分け）
 fn worded(line: &str) -> bool {
-    ["@span", "@ker", "@dim", "Im", "{polys}", "@spacemap", "@spaceall", "{repr}", "{scalars}", "{Lambda}", "{vec_F}_"].iter().any(|w| line.contains(w))
+    ["@span", "@ker", "@dim", "Im", "{polys}", "@spacemap", "@spaceall", "{repr}", "{scalars}", "{Lambda}", "{vec_F}_", "{Hom}"].iter().any(|w| line.contains(w))
 }
 
 /// これから読む行だけに見る言葉（ほかの行にあるだけなら、開かない）
@@ -588,9 +594,21 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     SHOWN.with(|s| s.borrow_mut().clear());
     USED.with(|s| s.borrow_mut().clear());
     READING.with(|s| s.borrow_mut().clear());
+    // 縦のベクトルで書いた写像 φ⟦x;y⟧=… は、φ(x,y)=… に
+    let columns = columns::Columns::new(src.lines().map(str::trim).chain(rows.iter().map(|r| r.trim())), params);
+    let turned = columns.as_ref().map(|c| src.lines().map(|l| c.rewrite(l.trim()).unwrap_or_else(|| l.to_string())).collect::<Vec<_>>().join("\n"));
+    if let Some(c) = &columns {
+        for r in rows.iter_mut() {
+            if let Some(t) = c.rewrite(r.trim()) {
+                *r = t;
+            }
+        }
+    }
+    let turned = turned.filter(|t| t != src);
+    let src = turned.as_deref().unwrap_or(src);
     let own: Vec<String> = rows.iter().map(|r| r.trim().to_string()).collect();
     if !src.lines().chain(own.iter().map(String::as_str)).any(worded) && !own.iter().any(|l| hinted(l)) {
-        return Ok(None);
+        return Ok(turned);
     }
     let mut lines: Vec<String> = Vec::new();
     for l in src.lines().map(str::trim).chain(own.iter().map(String::as_str)).filter(|l| !l.is_empty()) {
@@ -635,7 +653,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
             *r = t;
         }
     }
-    Ok(changed.then(|| out.join("\n")))
+    Ok(if changed { Some(out.join("\n")) } else { turned })
 }
 
 fn shown_name(name: &str) -> String {

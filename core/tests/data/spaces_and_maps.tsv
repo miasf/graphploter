@@ -118,3 +118,27 @@
 116	双対	V=\mathbb R[t]_{\le2};;\dim V^*=2	偽	
 117	写した先	T(x,y,z)=(x+y,y-z);;U=\operatorname{span}\{(1,0,0),(1,-1,-1)\};;T(U)=\operatorname{span}\{(1,0)\}	真	2 本目は核
 118	写した先	T(x,y,z)=(x+y,y-z);;U=\operatorname{span}\{(1,0,0),(0,0,1)\};;T(U)=\operatorname{span}\{(1,0)\}	偽	平面の全部
+119	双対	\varphi\begin{pmatrix}x\\y\end{pmatrix}=2x-5y;;\varphi\begin{pmatrix}3\\1\end{pmatrix}=1	真	6 − 5
+120	双対	\varphi\begin{pmatrix}x\\y\end{pmatrix}=2x-5y;;\varphi\begin{pmatrix}1\\3\end{pmatrix}=1	偽	2 − 15
+121	双対	\psi(x,y)=2x-5y;;\psi\begin{pmatrix}3\\1\end{pmatrix}=1	真	書き方が違っても同じ写像
+122	双対	V=\mathbb R^2;;\varphi\begin{pmatrix}x\\y\end{pmatrix}=2x-5y;;\varphi\in V^*	真	
+123	双対	V=\mathbb R^2;;\varphi\begin{pmatrix}x\\y\end{pmatrix}=x^2+y;;\varphi\in V^*	偽	線型でない
+124	双対	V=\mathbb R^2;;f(x,y)=x+1;;f\in V^*	偽	f(0) = 1
+125	双対	V=\mathbb R^2;;f(x,y)=x+1;;f\notin V^*	真	
+126	双対	V=\mathbb R^3;;g(x,y)=x+y;;g\in V^*	偽	ℝ² の上の写像
+127	双対	V=\mathbb R^3;;V^*=\operatorname{Hom}(V,\mathbb R)	真	
+128	双対	V=\mathbb R^3;;V^*=\operatorname{Hom}(\mathbb R,\mathbb R)	偽	3 次元と 1 次元
+129	双対	T\begin{pmatrix}x\\y\\z\end{pmatrix}=\begin{pmatrix}x+y\\y-z\end{pmatrix};;T\in\operatorname{Hom}(\mathbb R^3,\mathbb R^2)	真	
+130	双対	T\begin{pmatrix}x\\y\\z\end{pmatrix}=\begin{pmatrix}x+y\\y-z\end{pmatrix};;T\in\operatorname{Hom}(\mathbb R^2,\mathbb R^3)	偽	向きが逆
+131	双対	T\begin{pmatrix}x\\y\\z\end{pmatrix}=\begin{pmatrix}x+y\\y-z\end{pmatrix};;\ker T=\operatorname{span}\{(1,-1,-1)\}	真	
+132	双対	\varphi\begin{pmatrix}x\\y\end{pmatrix}=2x-5y;;\ker\varphi=\operatorname{span}\{(2,5)\}	偽	核は (5, 2)
+133	双対	P=\mathbb R[t]_{\le2};;E:\mathbb R[t]_{\le2}\to\mathbb R,\ p\mapsto p(2);;E\in P^*	真	値を取る写像は線型
+134	双対	P=\mathbb R[t]_{\le2};;E:\mathbb R[t]_{\le2}\to\mathbb R,\ p\mapsto p(2)^2;;E\in P^*	偽	
+135	行列の空間	C=\{X\in M_2(\mathbb R)\mid X\begin{pmatrix}0&1\\0&0\end{pmatrix}=\begin{pmatrix}0&1\\0&0\end{pmatrix}X\};;\dim C=2	真	I と N の 1 次結合
+136	行列の空間	C=\{X\in M_2(\mathbb R)\mid X\begin{pmatrix}1&0\\0&1\end{pmatrix}=\begin{pmatrix}1&0\\0&1\end{pmatrix}X\};;\dim C=2	偽	全部の行列と交換する
+137	行列の空間	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A\in M_2(\mathbb R)	真	
+138	行列の空間	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A\in M_{2,3}(\mathbb R)	偽	2×2
+139	写像のべき	V=\mathbb R[t]_{\le2};;D:V\to V,\ p\mapsto p';;D^3=O	真	3 回微分すると 0
+140	写像のべき	V=\mathbb R[t]_{\le2};;D:V\to V,\ p\mapsto p';;D^2=O	偽	t² が 2 になる
+141	自分の演算	x\oplus y=xy;;a\odot x=x^a;;V=(\mathbb R_{>0},\oplus,\odot);;\dim V=1	真	
+142	自分の演算	x\oplus y=xy;;a\odot x=x^a;;V=(\mathbb R_{>0},\oplus,\odot);;2\odot3=6	偽	3² = 9

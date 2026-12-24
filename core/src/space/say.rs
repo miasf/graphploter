@@ -71,6 +71,7 @@ pub(super) fn kind_text(k: &Kind, f: Field) -> String {
         Kind::Wedge(b, k) => format!("Λ{}({})", small(*k, true), kind_text(b, f)),
         Kind::Tensor(a, b) => format!("{} ⊗ {}", kind_text(a, f), kind_text(b, f)),
         Kind::Dual(b) => format!("({})*", kind_text(b, f)),
+        Kind::Hom(a, b) => format!("Hom({}, {})", kind_text(a, f), kind_text(b, f)),
     }
 }
 
@@ -110,7 +111,7 @@ pub(super) fn value_text(r: &Reader, v: &Value) -> String {
 pub(super) fn element_text(k: &Kind, v: &[Rat]) -> String {
     let list = |v: &[Rat]| format!("({})", v.iter().map(number).collect::<Vec<_>>().join(", "));
     match k {
-        Kind::Wedge(_, _) | Kind::Tensor(..) | Kind::Dual(_) | Kind::OverC(_) | Kind::Null => list(v),
+        Kind::Wedge(_, _) | Kind::Tensor(..) | Kind::Dual(_) | Kind::Hom(..) | Kind::OverC(_) | Kind::Null => list(v),
         _ => {
             let params = Default::default();
             let w = World::new(Vec::new(), &params);
@@ -253,14 +254,14 @@ impl World<'_> {
         let kind = if s.over.is_some() {
             format!("商空間 {head}（{} 次元）", s.dim())
         } else if s.is_whole() {
-            if head == place || head.contains(&format!("= {place}")) || matches!(s.kind, Kind::Wedge(..) | Kind::Tensor(..) | Kind::Dual(_) | Kind::OverC(_)) { format!("{head}（{} 次元の空間）", s.dim()) } else { format!("{head} = {place} の全体（{} 次元）", s.dim()) }
+            if head == place || head.contains(&format!("= {place}")) || matches!(s.kind, Kind::Wedge(..) | Kind::Tensor(..) | Kind::Dual(_) | Kind::Hom(..) | Kind::OverC(_)) { format!("{head}（{} 次元の空間）", s.dim()) } else { format!("{head} = {place} の全体（{} 次元）", s.dim()) }
         } else if s.shift.is_some() {
             format!("{head} = {}（{} 次元の部分空間を平行に動かしたもの。0 を通らないので、部分空間ではない）", basis_text(s), s.dim())
         } else {
             format!("{head} = {}（{} 次元、{place} の中）", basis_text(s), s.dim())
         };
         let mut out = self.answer(line, kind);
-        if s.is_whole() && !matches!(s.kind, Kind::Tuple(_) | Kind::OverC(_) | Kind::Wedge(..) | Kind::Tensor(..) | Kind::Dual(_)) && s.dim() <= 9 {
+        if s.is_whole() && !matches!(s.kind, Kind::Tuple(_) | Kind::OverC(_) | Kind::Wedge(..) | Kind::Tensor(..) | Kind::Dual(_) | Kind::Hom(..)) && s.dim() <= 9 {
             out.notes.push(format!("基底: {}", s.span.basis.iter().map(|b| element_text(&s.kind, &cleared(b, s.field))).collect::<Vec<_>>().join("、")));
         }
         if let Kind::Dual(_) = s.kind {
@@ -547,7 +548,7 @@ impl World<'_> {
             s => (*s, left, right),
         };
         let image = |t: &str| t.starts_with("Im") && matches!(self.space(t), Ok(Some(_)) | Err(_));
-        let own = self.strict(left) || self.strict(right) || image(left) || image(right) || [left, right].iter().any(|t| t.contains(['⊕', '⟂', '≃']));
+        let own = self.strict(left) || self.strict(right) || image(left) || image(right) || [left, right].iter().any(|t| t.contains(['⊕', '⟂', '≃']) || t.contains("{Hom}") || matches!(sign, '∈' | '∉' | '=') && t.ends_with("^(∗)") && matches!(self.space(t), Ok(Some(_))));
         if !own && sign != '≃' {
             return self.numeric(line, sign, left, right);
         }
@@ -556,6 +557,19 @@ impl World<'_> {
         };
         if matches!(sign, '∈' | '∉') {
             let Some(s) = self.space(right)? else { return Ok(None) };
+            // φ∈V*・T∈Hom(V,W)
+            let ends = match &s.kind { Kind::Dual(a) => Some(((**a).clone(), Kind::Tuple(1))), Kind::Hom(a, b) => Some(((**a).clone(), (**b).clone())), _ => None };
+            if let Some((from, to)) = ends {
+                let (l, place) = (plain(left), format!("{} から {} への線型写像の全体", kind_text(&from, s.field), kind_text(&to, s.field)));
+                let (yes, why) = match self.operator(left) {
+                    Ok(Some(o)) if o.linear.from == from && o.linear.to == to && o.domain.is_none() => (true, format!("{l} は {place} の元（線型）")),
+                    Ok(Some(o)) => (false, format!("{l} は {} から {} への写像で、{place} の元ではない", kind_text(&o.linear.from, o.linear.field), kind_text(&o.linear.to, o.linear.field))),
+                    Ok(None) => return Err(format!("{l} を、写像として読めません（{l}(x, y) = … のような行を足してください）")),
+                    Err(e) if e.contains("線型写像ではありません") => (false, e),
+                    Err(e) => return Err(e),
+                };
+                return Ok(Some(truth(yes == (sign == '∈'), why)));
+            }
             // 座標 (x,y,z)∈U は、今までの集合の図
             if words(left).iter().any(|w| !self.known(w) && !self.params.contains_key(w) && !matches!(s.kind, Kind::Poly(..)) && super::element::Reader::new(self).text(w, &Env::new()).is_ok_and(|v| v.items.iter().any(|p| p.number().is_none()))) {
                 return Ok(None);
@@ -586,7 +600,12 @@ impl World<'_> {
             }
             return Ok(Some(out));
         }
-        let (a, b) = unify(&a, &b)?;
+        let (a, b) = match unify(&a, &b) {
+            Ok(v) => v,
+            // 全体の空間どうし（ℝ² と ℝ³・V* と Hom(ℝ,ℝ)）は、違う空間なら等しくない
+            Err(e) if matches!(sign, '=' | '≠') && a.is_whole() && b.is_whole() => return Ok(Some(truth(sign == '≠', e))),
+            Err(e) => return Err(e),
+        };
         if a.over.is_some() != b.over.is_some() {
             return Err("商空間と部分空間は、= で比べられません（同型なら ≃）".into());
         }

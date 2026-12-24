@@ -127,6 +127,9 @@ const strip = (s: string) => s.replace(new RegExp(`^${gap}|${gap}$`, 'g'), '')
 
 /** 丸括弧 1 組の中の文字の並び `(x,y,z)`、または 1 文字。ほかは null */
 function letters(s: string): string[] | null {
+  // 縦のベクトル \begin{pmatrix}x\\y\end{pmatrix}
+  const column = /^\\begin\s*\{([pb])matrix\}(.*)\\end\s*\{\1matrix\}$/s.exec(s)
+  if (column) return column[2].includes('&') ? null : letters(`(${column[2].split(/\\\\/).map((t) => t.trim()).filter(Boolean).join(',')})`)
   const m = /^(?:\\left\s*)?\(([^()]*?)(?:\\right\s*)?\)$/.exec(s)
   const names = (m ? m[1] : s).split(',').map((t) => t.trim())
   return names.every((t) => /^[A-Za-z](?:_(?:\d|\{\d+\}))?$/.test(t)) && new Set(names).size === names.length ? names : null

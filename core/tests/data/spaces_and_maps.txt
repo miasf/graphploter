@@ -116,3 +116,27 @@ V= {polys} (ℝ,t,2) ; @dim V^(∗)=3
 V= {polys} (ℝ,t,2) ; @dim V^(∗)=2
 T(x,y,z)=(x+y,y-z) ; U= @span((1,0,0),(1,-1,-1)) ; T(U)= @span((1,0))
 T(x,y,z)=(x+y,y-z) ; U= @span((1,0,0),(0,0,1)) ; T(U)= @span((1,0))
+phi ⟦x;y⟧ =2x-5y ; phi ⟦3;1⟧ =1
+phi ⟦x;y⟧ =2x-5y ; phi ⟦1;3⟧ =1
+psi (x,y)=2x-5y ; psi ⟦3;1⟧ =1
+V=ℝ^(2) ; phi ⟦x;y⟧ =2x-5y ; phi ∈V^(∗)
+V=ℝ^(2) ; phi ⟦x;y⟧ =x^(2)+y ; phi ∈V^(∗)
+V=ℝ^(2) ; f(x,y)=x+1 ; f∈V^(∗)
+V=ℝ^(2) ; f(x,y)=x+1 ; f∉V^(∗)
+V=ℝ^(3) ; g(x,y)=x+y ; g∈V^(∗)
+V=ℝ^(3) ; V^(∗)={Hom} (V,ℝ)
+V=ℝ^(3) ; V^(∗)={Hom} (ℝ,ℝ)
+T ⟦x;y;z⟧ = ⟦x+y;y-z⟧ ; T∈ {Hom} (ℝ^(3),ℝ^(2))
+T ⟦x;y;z⟧ = ⟦x+y;y-z⟧ ; T∈ {Hom} (ℝ^(2),ℝ^(3))
+T ⟦x;y;z⟧ = ⟦x+y;y-z⟧ ; @ker T= @span((1,-1,-1))
+phi ⟦x;y⟧ =2x-5y ; @ker phi = @span((2,5))
+P= {polys} (ℝ,t,2) ; @arrow E=⦃(p,y)∣((p,y)∈{polys} (ℝ,t,2)×ℝ)∧(y=p(2))⦄ ; E∈P^(∗)
+P= {polys} (ℝ,t,2) ; @arrow E=⦃(p,y)∣((p,y)∈{polys} (ℝ,t,2)×ℝ)∧(y=p(2)^(2))⦄ ; E∈P^(∗)
+C= ⦃X∣(X∈M_2(ℝ))∧(X ⟦0,1;0,0⟧ = ⟦0,1;0,0⟧ X)⦄ ; @dim C=2
+C= ⦃X∣(X∈M_2(ℝ))∧(X ⟦1,0;0,1⟧ = ⟦1,0;0,1⟧ X)⦄ ; @dim C=2
+A= ⟦1,2;3,4⟧ ; A∈M_2(ℝ)
+A= ⟦1,2;3,4⟧ ; A∈M_(2,3)(ℝ)
+V= {polys} (ℝ,t,2) ; @arrow D=⦃(p,y)∣((p,y)∈V×V)∧(y=p')⦄ ; D^( 3)=O
+V= {polys} (ℝ,t,2) ; @arrow D=⦃(p,y)∣((p,y)∈V×V)∧(y=p')⦄ ; D^( 2)=O
+x⊕y=xy ; a⊙x=x^(a) ; V=((0,∞),⊕,⊙) ; @dim V=1
+x⊕y=xy ; a⊙x=x^(a) ; V=((0,∞),⊕,⊙) ; 2⊙3=6

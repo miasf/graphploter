@@ -286,6 +286,16 @@ impl World<'_> {
                 _ => Ok(Some(Space::whole(field, Kind::Poly(v, self.whole_number(&n.text)?)))),
             };
         }
+        if let Some((args, rest)) = t.strip_prefix("{Hom}").and_then(argument) {
+            let parts = split_args(&args).unwrap_or_default();
+            let ([a, b], true) = (parts.as_slice(), rest.is_empty()) else { return Ok(None) };
+            let (Some(a), Some(b)) = (self.space(&a.text)?, self.space(&b.text)?) else { return Ok(None) };
+            if !a.is_whole() || !b.is_whole() {
+                return Err("Hom(V, W) の V と W は、ℝⁿ のような全体の空間にしてください".into());
+            }
+            let kind = if b.kind == Kind::Tuple(1) { Kind::Dual(Box::new(a.kind)) } else { Kind::Hom(Box::new(a.kind), Box::new(b.kind)) };
+            return Ok(Some(Space::whole(a.field, kind)));
+        }
         if let Some(rest) = t.strip_prefix("{ann}") {
             return self.dual_side(rest);
         }
