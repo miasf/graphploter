@@ -100,7 +100,7 @@ fn spaces(m: &Matrix) -> Four {
 pub(super) struct Panel {
     pub(super) center: f64,
     pub(super) dims: usize,
-    reach: f64,
+    pub(super) reach: f64,
 }
 
 /// 描く側（入力, 出力）。描けない側は None
@@ -182,7 +182,8 @@ impl Panel {
     }
 
     /// 点 `through` を通る、向き `basis`（正規直交）の点・直線・平面
-    fn flat(&self, row: &Row, out: &mut Scene, basis: &[V], through: &[f64], role: Role, tone: u8, name: &str) {
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn flat(&self, row: &Row, out: &mut Scene, basis: &[V], through: &[f64], role: Role, tone: u8, name: &str) {
         let r = self.reach;
         // 通る点に近い所を中心にする（基底は through と直交しているので、そのまま広げてよい）
         let go = |c: &[f64]| -> P3 {
@@ -224,7 +225,7 @@ impl Panel {
         }
     }
 
-    fn label(&self, row: &Row, out: &mut Scene, at: &[f64], text: &str, role: Role) {
+    pub(super) fn label(&self, row: &Row, out: &mut Scene, at: &[f64], text: &str, role: Role) {
         out.labels.push(Label { at: self.at(row, at), text: text.into(), role });
     }
 

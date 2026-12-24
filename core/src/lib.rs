@@ -124,6 +124,7 @@ pub mod preimage;
 pub mod multiradial;
 mod sampled;
 /// 範囲で重ねる・∃・∀ の、動かす文字についての最小・最大の式
+pub(crate) mod space;
 mod sweep;
 /// 漸化式の番号を進めて、番号ごとの条件の全部・どれかを調べる命令
 mod orbit;
