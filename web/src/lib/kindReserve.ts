@@ -61,5 +61,20 @@ const TRUTH_RE = /^(?:成り立つ（真）|成り立たない（偽）|真か�
 export function truthGhosts(info: string | undefined, sliders: string[]): string[] | undefined {
   if (!info || sliders.length === 0 || !TRUTH_RE.test(info)) return undefined
   const ms = / · \d+ ms.*$/s.exec(info)?.[0] ?? ''
-  return [`成り立たない（偽）（${sliders.map((n) => `${n} = −1.25`).join('、')} のとき）。反例: ε = 1/2、n = −1${ms}`]
+  const head = `成り立たない（偽）（${sliders.map((n) => `${n} = −1.25`).join('、')} のとき）。反例: `
+  return [`${head}ε = 1/2、n = −1${ms}`, ...matrixGhosts(info).map((t) => `${head}${t}${ms}`)]
+}
+
+/**
+ * 行列を動く文（文書 35 の DT2。core/src/judge/matrices.rs）の反例の写し。大きさ n をスライダーで動かすと、真（成分の文字の数）と
+ * 偽（行列で書いた反例）の間で長さが変わるので、3 次の行列を書いた高さにする。行列の数は、反例の名前の数か、文字の数 ÷ 大きさの 2 乗
+ */
+function matrixGhosts(info: string): string[] {
+  const letters = /成分の文字 (\d+) 個/.exec(info)
+  const shown = /例: (.*\[\[.*)$/s.exec(info)
+  const near = info.includes('行列を') && info.includes('組入れて')
+  if (!letters && !shown && !near) return []
+  const n = Number(/ = (\d+)[、 ]/.exec(info)?.[1] ?? 2)
+  const count = shown ? shown[1].split(' = ').length - 1 : Math.round(Number(letters?.[1] ?? 0) / (n * n))
+  return [Array.from({ length: Math.min(4, Math.max(1, count)) }, () => 'A = [[−1, 0, 0], [0, −1, 0], [0, 0, −1]]').join('、')]
 }

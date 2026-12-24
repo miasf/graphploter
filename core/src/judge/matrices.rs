@@ -30,6 +30,8 @@ const LETTERS: usize = 60;
 /// 簡単な行列を入れてみる回数（初め・式の計算で決まらなかった後）
 const FIRST: usize = 400;
 const MORE: usize = 6000;
+/// 今までの判定に渡す文の、文字の数の上限（9 個で 3 秒かかっても決まらない文があった。3 次のアダマールの不等式）
+const HANDED: usize = 8;
 /// ∃ の残る中身を、行列を入れて調べる回数
 const DEEP: usize = 40;
 
@@ -864,6 +866,8 @@ struct Search<'a> {
     inner: bool,
     /// 式の値が無い（逆行列の無い行列の逆行列など）組があった
     holes: bool,
+    /// 中身を全部、多項式の条件に直せた
+    whole: bool,
     /// 値を入れて確かめた組の数
     tried: usize,
     /// もう調べた組の数
@@ -884,7 +888,7 @@ impl<'a> Search<'a> {
         if why.is_none() && r.why.is_some() {
             *why = r.why.clone();
         }
-        Some(Search { heads, test: and(all), letters, fixed: r.fixed, inner: r.inner, holes: false, tried: 0, done: 0 })
+        Some(Search { heads, test: and(all), letters, fixed: r.fixed, inner: r.inner, holes: false, whole: r.why.is_none(), tried: 0, done: 0 })
     }
 
     fn split(&self, at: &[Rat]) -> Vec<Vec<Rat>> {
@@ -1021,7 +1025,7 @@ fn decide(f: &Formula, params: &Params) -> Result<Found, String> {
     }
     found.why = why;
     if let Some(s) = search.filter(|s| !s.heads.exists && !s.inner && s.tried > 0) {
-        found.how = Some(if s.holes && found.why.is_none() && s.fixed.is_empty() {
+        found.how = Some(if s.holes && s.whole && s.fixed.is_empty() {
             "式の値が無い行列（逆行列の無い行列など）があるので、全部で成り立つとは言えません".into()
         } else {
             format!("行列を {} 組入れて反例を探しましたが、見つかりません", s.tried)
@@ -1032,7 +1036,7 @@ fn decide(f: &Formula, params: &Params) -> Result<Found, String> {
 
 /// 成分ごとの量化にした文
 fn lowered(f: &Formula, params: &Params) -> Option<Formula> {
-    let mut left = super::build::N;
+    let mut left = HANDED;
     fn go(f: &Formula, params: &Params, left: &mut usize) -> Option<Formula> {
         let bx = |f: &Formula, left: &mut usize| go(f, params, left).map(Box::new);
         let pair = |a: &Expr, b: &Expr| -> Option<Vec<Formula>> {

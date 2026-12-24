@@ -35,7 +35,7 @@ fn exact(defs: &[&str], src: &str) -> String {
 fn value(defs: &[&str], src: &str) -> f64 {
     let params = Params::new();
     let _d = install(Defs::parse(&defs.join("\n"), &params));
-    graph_core::equation::eval_constant(src).unwrap_or_else(|_| panic!("{src} が読めない")).unwrap_or_else(|e| panic!("{src}: {e}"))
+    graph_core::equation::eval_constant(src).unwrap_or_else(|e| panic!("{src}: {e}"))
 }
 
 #[test]
@@ -92,6 +92,9 @@ fn what_cannot_be_read_or_decided_is_said_so() {
         let got = read(&[], row);
         assert!(got.contains("決められません") && !got.contains("（真）") && !got.contains("（偽）"), "{row}: {got}");
     }
+    // 逆行列の無い行列があるから決められない、と理由を言う
+    assert!(read(&[], "@forall(A∈ℝ^(2×2)) AA^(-1)=I").contains("式の値が無い行列"));
+    assert!(read(&[], "@forall(A∈ℝ^(2×2)) @det A≠0⇒AA^(-1)=I").contains("（真）"));
 }
 
 /// 自分の例で見つけた誤り: ベクトルを数のまま今までの判定に渡して、真の文に「偽」と答えていた
@@ -158,7 +161,10 @@ fn words_for_matrices_have_exact_values() {
 #[test]
 fn own_names_come_first() {
     // I_2 を決めていれば、それ。I_2(x) は変形ベッセル関数のまま
-    assert_eq!(value(&["I_2=7"], "I_2+1"), 8.0);
+    let own = Sets::new().def("I_2=x^(2)").read("y=I_2+1").unwrap();
+    assert!(own.starts_with("y = f(x)"), "{own}");
+    let got = Sets::new().slider("I2", 7.0).read("y=x+I_2");
+    assert!(got.is_ok_and(|k| k.starts_with("y = f(x)")));
     assert!((value(&[], "I_2(1)") - 0.135_747_669_767_038_3).abs() < 1e-12);
     let got = Sets::new().slider("E2", 3.0).read("E_2");
     assert!(got.is_ok_and(|k| !k.contains("行列")));

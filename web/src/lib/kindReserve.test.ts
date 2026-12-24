@@ -56,6 +56,13 @@ for (const t of ['成り立つ（真）（a = 1 のとき） · 8 ms', '成り�
   check(`真偽の行の写し: ${t}`, [ghost?.length, ghost?.[0].endsWith(' · 8 ms'), width(ghost?.[0] ?? '') >= width(t) || t.startsWith('調べた')], [1, true, true])
   check(`スライダーを使わない: ${t}`, truthGhosts(t, []), undefined)
 }
+// 行列を動く文: 真（文字の数）でも偽（行列の反例）でも、同じ高さの写し
+const matrix = [
+  '成り立つ（真）（n = 3 のとき）（成分の文字 18 個の式の計算で決まった） · 12 ms',
+  '成り立たない（偽）（n = 2 のとき）。反例: A = [[1, 0], [0, 1]]、B = [[1, 0], [0, 0]] · 1 ms',
+].map((t) => truthGhosts(t, ['n'])?.map((g) => g.replace(/ · .*$/, '')))
+check('行列の文の写しは 2 つ', matrix.map((g) => g?.length), [2, 2])
+check('真と偽で同じ', matrix[0], matrix[1])
 check('ほかの行', truthGhosts('y = f(x) · 401 個の点 · 20 ms', ['a']), undefined)
 check('説明が無い真偽の行', truthGhosts(undefined, ['a']), undefined)
 
