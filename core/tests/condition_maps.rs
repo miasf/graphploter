@@ -362,6 +362,9 @@ fn the_vertical_line_counts_the_values() {
     let two = page("y=k(x):⇔y^(2)=x").scene("y=k(x):⇔y^(2)=x");
     let f = two.frames.as_ref().expect("▶ が無い");
     assert!(f.texts.iter().any(|t| t.contains("y が 2 個")) && f.texts.iter().any(|t| t.contains("y が無い")), "{:?}", f.texts);
+    // 札は、曲線 y = ±√x に重ならない
+    let at = two.labels[0].at;
+    assert!([0.0, 0.5, 1.0].iter().all(|d| (at[1].abs() - (at[0] + d).sqrt()).abs() > 0.4), "{at:?}");
     // 文字が x・y でなくても
     let s = page("m=k(t):⇔m^(2)=t").scene("m=k(t):⇔m^(2)=t");
     assert!(s.labels[0].text.contains("t = ") && s.labels[0].text.contains("m が"), "{}", s.labels[0].text);

@@ -2971,7 +2971,7 @@
     {#if !item.error && moreDims && moreDims <= MAX_DIMS}
       <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => onSetDims(moreDims)}>次元を {moreDims} にする</button>
     {/if}
-    <ViewNotes {item} onAction={onSceneAction} />
+    <ViewNotes {item} held={!!valueReserve} onAction={onSceneAction} />
     {#if asComplex}
       <!-- \{z\mid z^4=1\} の図は実数の集合のまま。押すと z\in\mathbb{C} を足す（式の欄より下なので、出ても欄・⚙ は動かない） -->
       <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => asComplex && onInput(asComplex.latex)}>{asComplex.label}</button>

@@ -46,6 +46,8 @@ pub(crate) struct Picture {
     pub text: String,
     /// 利用者の書いた、引数と値の文字
     pub names: (String, String),
+    /// 1 つに決まらないと分かった条件か（1 個だけの所でも、値 `g(5)=…` とは書かない）
+    pub many: bool,
     /// 候補の枝を薄く描くだけ（使う行）
     pub faint: bool,
 }

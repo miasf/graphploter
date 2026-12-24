@@ -69,6 +69,7 @@ impl Cut {
         let round = |v: f64| number_text((v * 1e4).round() / 1e4 + 0.0);
         match self.ys.as_slice() {
             [] => format!("{x} = {}: {y} が無い", round(self.x)),
+            [v] if p.many => format!("{x} = {}: {y} が 1 個（{}）", round(self.x), round(*v)),
             [v] => format!("{}({}) = {}", crate::expand::pretty_name(&s.name), round(self.x), round(*v)),
             v if v.len() > MOST => format!("{x} = {}: {y} が {MOST} 個より多い", round(self.x)),
             v => format!("{x} = {}: {y} が {} 個", round(self.x), v.len()),
@@ -103,7 +104,11 @@ fn test_line(row: &Row, s: &Shown, p: &Picture, out: &mut Scene) {
     let layer = |role, points| Layer { role, points, ..Default::default() };
     let lines = [out.line(layer(Role::Aux, line(true)(c)).named("縦線（交わる点が 1 つ）")), out.line(layer(Role::Warn, line(false)(c)).named("縦線（交わる点が 1 つでない）"))];
     let points = [out.point(layer(Role::Result, one(c))), out.point(layer(Role::Warn, many(c)))];
-    out.labels.push(Label { at: place(c.x, shown(y0, y1, 0.75)), text: c.text(s, p), role: if c.ys.len() == 1 { Role::Result } else { Role::Warn } });
+    // 札は縦線の右に出る。その幅の間の曲線から、いちばん離れた高さに（上は、狭い画面でボタンの裏になるので使わない）
+    let near: Vec<f64> = (0..=6).flat_map(|k| cut(c.x + 0.03 * f64::from(k) * (x1 - x0))).collect();
+    let gap = |y: f64| near.iter().map(|v| (v - y).abs()).fold(f64::INFINITY, f64::min);
+    let high = [-0.5, -0.6, -0.35, -0.2, 0.2, 0.35].map(|t| shown(y0, y1, t)).into_iter().reduce(|a, b| if gap(b) > gap(a) { b } else { a }).unwrap_or(y0);
+    out.labels.push(Label { at: place(c.x, high), text: c.text(s, p), role: if c.ys.len() == 1 { Role::Result } else { Role::Warn } });
     out.handles.push(InputPoint { at: place(at, shown(y0, y1, -0.75)), write: [Write::Setting(AT.into()), Write::None, Write::None], within: None });
     if cuts.len() > 1 {
         let track = |target, f: &dyn Fn(&Cut) -> Vec<f64>| Track { target, part: Part::All, data: cuts.iter().flat_map(f).collect() };

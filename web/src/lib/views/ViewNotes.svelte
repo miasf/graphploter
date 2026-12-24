@@ -12,7 +12,8 @@
   import { definedElsewhere, isRuleAction } from './choiceRule'
   import { cellCss, cssOf, rgbOf, roleColor } from './sceneColors'
 
-  let { item, onAction }: { item: PlotItem; onAction: (a: SceneAction) => void } = $props()
+  /** held: 値の行の場所が、この下に取ってあるか（スライダーを使う行） */
+  let { item, held = false, onAction }: { item: PlotItem; held?: boolean; onAction: (a: SceneAction) => void } = $props()
   const scene = $derived(item.param ? null : (item.scene ?? null))
   /** 選んだ元の行の「取り方」のボタンは、今どれかが分かる並びにまとめて出す（ChoiceBar） */
   const rules = $derived(scene?.feature === 'choice' ? scene.actions.filter(isRuleAction) : [])
@@ -95,7 +96,7 @@
       {@const parts = pieces(note)}
       <!-- 定数の残った値 = −2c（性質だけで決めた写像。文書 35 の DT3）は、値の行と同じ高さ・右寄せ（c のスライダーを足すと、値の行に替わる） -->
       {@const answer = (scene.feature === 'axioms' && note.startsWith('$=')) || (scene.feature === 'condition_maps' && note.startsWith('$\\{'))}
-      <p class="note" class:formula={!answer && parts.length === 1 && parts[0].markup !== ''} class:answer>
+      <p class="note" class:formula={!answer && parts.length === 1 && parts[0].markup !== ''} class:answer class:over={answer && held && scene.feature === 'condition_maps'}>
         {#each parts as p, k (k)}{#if p.markup}<span class="math" role="math" aria-label={p.text}>{@html p.markup}</span>{:else}{p.text}{/if}{/each}
       </p>
     {/each}
@@ -134,6 +135,14 @@
   .condition .answer {
     height: 21px;
     line-height: 21px;
+  }
+  /* 値の行のために取ってある場所の上に出す（場所を 2 つ取らない） */
+  .condition .answer.over {
+    position: relative;
+    top: 2px;
+    height: 0;
+    margin: 0;
+    overflow: visible;
   }
   .reserve {
     min-height: 84px;

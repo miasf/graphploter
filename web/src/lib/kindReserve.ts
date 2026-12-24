@@ -80,7 +80,7 @@ function matrixGhosts(info: string): string[] {
 }
 
 /** 条件で決める写像の行の説明（core/src/implicit_maps/say.rs。文書 36 の RG5） */
-const CONDITION_RE = /^(\S+)(?: の定義: | は 1 つに決まりません| の条件を満たす )/
+const CONDITION_RE = /^([^\s（]+)(?: の定義: | は 1 つに決まりません| の条件を満たす )/
 /** 行ごとの、前に出た説明（長いもの） */
 const conditionSeen = new Map<number, string>()
 

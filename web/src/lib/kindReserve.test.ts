@@ -73,6 +73,7 @@ check('初めの説明', conditionGhosts(1, MANY, []), undefined)
 check('短くなった説明', conditionGhosts(1, ONE, []), [MANY])
 check('ほかの行', conditionGhosts(2, ONE, []), undefined)
 check('スライダーを使う行', conditionGhosts(3, ONE, ['a'])?.length, 1)
+check('グラフの行', conditionGhosts(5, '1 つに決まりません（候補の枝を全部） · 2 ms', ['a']), undefined)
 check('使うだけの行', conditionGhosts(4, '1 つに決まりません（k(4) の候補 2 個） · 8 ms', ['a']), undefined)
 
 if (failed > 0) throw new Error(`kindReserve: ${failed} 個が違う`)

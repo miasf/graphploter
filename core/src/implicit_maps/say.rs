@@ -155,7 +155,7 @@ pub(super) fn real(map: &Map, body: &str, found: Found, params: &Params) -> Answ
         notes.push(format!("{y} が見つかった範囲でちょうど 1 つの所だけ、値を出します"));
     }
     let extra = if found.single == Some(false) { extras(map, body, &found, params) } else { Vec::new() };
-    let picture = (map.args.len() == 1).then(|| picture(map, body)).flatten();
+    let picture = (map.args.len() == 1).then(|| picture(map, body, found.single == Some(false))).flatten();
     let why = if definition.is_none() && why.is_empty() { format!("{n} の値を求める式を作れません") } else { why };
     let total = found.everywhere == Some(true);
     Answer {
@@ -255,7 +255,7 @@ fn extras(map: &Map, body: &str, found: &Found, params: &Params) -> Vec<(String,
 }
 
 /// 条件の曲線の文: 引数を x、値を y に
-fn picture(map: &Map, body: &str) -> Option<Picture> {
+fn picture(map: &Map, body: &str, many: bool) -> Option<Picture> {
     let s = crate::generic::Scan::new(body)?;
     let (mut out, mut from) = (String::new(), 0);
     let swap = |n: &str| if n == map.args[0] { Some("x") } else if n == map.value { Some("y") } else { None };
@@ -271,7 +271,7 @@ fn picture(map: &Map, body: &str) -> Option<Picture> {
         from = s.end(k);
     }
     out.push_str(&s.chars(from, s.len()));
-    Some(Picture { text: out, names: (screen_name(&map.args[0]), value(map)), faint: false })
+    Some(Picture { text: out, names: (screen_name(&map.args[0]), value(map)), many, faint: false })
 }
 
 /// 1 つに決まらない写像のグラフの行: 候補の枝を全部、薄く
@@ -279,7 +279,7 @@ pub(super) fn branches(a: &Answer) -> Shown {
     Shown {
         name: a.map.name.clone(),
         // 1 行に（グラフの行と替わっても、高さが変わらないように）
-        kind: format!("候補の枝を全部描いています（{} は 1 つに決まりません）", name(&a.map)),
+        kind: "1 つに決まりません（候補の枝を全部）".into(),
         notes: Vec::new(),
         uses: a.shown.uses.clone(),
         extra: Vec::new(),
