@@ -14,7 +14,7 @@
 | WF3 鎖と境界（一般の次元のストークスの定理） | まだ | WF2b |
 | WF4 挿入・リー微分・計量・星 | 済み（2026-12-25。残したものは 5.2） | WF2 |
 | WF5 図 | まだ | WF3・WF4 |
-| WF6 複素の形式 | まだ | WF1 |
+| WF6 複素の形式 | 済み（2026-12-25。残したものは 5.3） | WF1 |
 | WF7 行列値の形式と応用の見本 | まだ | WF1 |
 | WF8 閉じた形式と完全な形式（ポテンシャル・穴の周期） | まだ | WF3 |
 
@@ -193,3 +193,46 @@
 **確かめ方**: `core/tests/metric_forms.rs`（21 件。真の行ごとに、符号か係数を 1 つ変えた偽の行）・`web/src/lib/latexForms.test.ts`。
 リー微分は、流れ（ルンゲ・クッタ）で引き戻した値を時刻で微分した数とも比べた。$\alpha\wedge\star\beta=\langle\alpha,\beta\rangle\,\mathrm{vol}$ と $\star\star$ の符号は、次元 2・3・4 の全部の次数で、標準・斜め・符号が正でない計量の 3 通り。
 手元で見る式: $X(x,y)=(-y,x)$ と $\mathcal L_X(x^2\,dy)$、$ds^2=-dt^2+dx^2+dy^2+dz^2$ と $\star(dt\wedge dx)=-dy\wedge dz$、$f(r,\theta)=r^2\cos\theta$ と $\Delta f=\star d\star df$、$g=dx^2+4dy^2$ と $V=(df)^\sharp$
+
+### 5.3 WF6 複素の形式（2026-12-25）
+
+**作ったもの**
+
+- `core/src/forms/complex.rs`。複素の形式の行を、読む前に実の座標の文へ開く（`Book::opened`）: $z\to x+iy$・$w\to u+iv$・$\zeta\to\xi+i\eta$・$z_k\to x_k+iy_k$、行 $z=\dots$ があればその右辺。
+  $\wedge$・基底の取り替え・点の値・積分は、実の形式の道をそのまま使う（符号の計算は書いていない）
+- **$z$ の見分け**（`Signs`）: 行と、行が使う名前の行に $\bar z$・$\operatorname{Re}z$・$\operatorname{Im}z$・$\arg z$・$\partial$・$\bar\partial$・$z=x+iy$ の行のどれかがあれば複素数。$i$ だけなら、同じ辺に $x,y$ が無いとき（$dz=dx+i\,dy$ は複素、$ix\,dy\wedge dz$ は第 3 の座標）。
+  どちらに読んだかを行の下に書く。しるしの無い $z\,dz$・$\frac{dz}z$・$\lvert z\rvert^2dz$ は、実の座標のまま（$\lvert z\rvert$ のある行は、そう書く）
+- **係数**: 微分は $\overline w'=\overline{w'}$・$\lvert w\rvert'=\operatorname{Re}(\bar ww')/\lvert w\rvert$ の連鎖律（`slope`）、真偽は実部と虚部に分けて別々に（`parts`）、見せる形は $\lvert w\rvert=\sqrt{w\bar w}$ と $x=\frac{z+\bar z}2$ を入れて $z,\bar z$ の式に戻す（`turned`）
+- **$\partial$・$\bar\partial$**: $\sum_k dz_k\wedge\frac12(\partial_{x_k}\mp i\partial_{y_k})\alpha$。関数・形式・決めていない関数 $f,g,h$・$f'(z)$・$e^z$ や $\sin z$（括弧なし）に。$\frac{\partial f}{\partial\bar z}$ と $\Delta f$ も同じ行の中で計算する
+- **積分**: $\oint_{\partial D}f\,dz$（前は断っていた）・$z$ で書いた範囲・$\gamma(t)=2e^{it}$ の上の名前の形式。係数の実部と虚部を別々に積分する。$\oint_{\lvert z\rvert=r}$・$\oint_\gamma f\,dz$ は今までの道のまま
+- 画面: $\frac{\partial f}{\partial\bar z}$・$\partial_{\bar z}$・分子に $\wedge$ のある分数の積分の読み（`latex.ts` の `barDerivative`・`barredLetter`）、サンプル 3 個（`samples/views/complexForms.ts`）と説明、キー（$\int dx+dy$ の長押しに 4 つ）
+
+**直した誤り**（前からあったもの）
+
+- $dz\wedge d\bar z=-2i\,dx\wedge dy$ が「偽（左は 1 次）」になっていた
+- 引数を書かない関数でできた名前 $g=u+v$ の $dg=0$ が「真」になっていた（$u,v$ を座標の文字と混ぜていた）。自分自身を使う行 $g=g+u$ も「真」で、断るようにした
+- $d\,g(x)=dx$・$d\bar z=dx-i\,dy$ の行の下に「g の定義」「conj の定義」と出ていた
+
+**計画との違い**
+
+- $\log$ はこのアプリでは底 10 なので、$\partial\bar\partial\ln(1+\lvert z\rvert^2)$ と書く
+- 決めていない $f$ の $\partial f$ だけの行は、劣微分（文書 41 の CG2）などと見分けられないので読まない。$\bar\partial$ のある行でだけ、決めていない関数と読む
+- 形式でない $\frac{\partial f}{\partial\bar z}$ の値の行・等式の行も、文書 41 の CG2（枝 dv1。`@diff({bar_z})` の文は同じ）を取り込むまでは、ここで答える。取り込むと CG2 の書き直しが先に働く
+
+**残したもの**
+
+- 積分の境界に決まらない点があるときの説明（$f=\frac1z$ で「偽」とだけ出る。D4。WF3 と同じ所で作る）
+- 穴のある範囲の $\oint_{\partial D}f\,dz$ は、「曲線ごとの値」が実部・虚部・$dx$・$dy$ ごとに別々に並ぶ
+- $z=re^{i\theta}$ と決めた行の $\partial$・$\bar\partial$（$dz$ と $\wedge$・等式は計算する）。$\sqrt z$ のように実部と虚部に分けられない係数の積分
+- $\mathbb C^2$ の 4 次元の範囲の積分の向き（座標の順が $x_1,x_2,y_1,y_2$ になる）
+- 円板の境界の上の積分の厳密値（実の形式でも同じ。数値だけ）
+- 値の行の $z\,dz$ のように、しるしの無い行を複素数で読ませる ⚙（今は $z=x+iy$ の行を足す）
+- 関数を決める行 $g(z)=\frac{\partial f}{\partial\bar z}$ を、形式でない行 $g(z)$ で使うこと（CG2 の受け持ち）
+
+**確かめ方**: `core/tests/complex_forms.rs`（真と偽の対。積分は手計算の値と比べる）・`web/src/lib/latexForms.test.ts`。サンプルの全部の行（3855 行）の図と種類の文を、`core/examples/row_digest.rs` で前の版と比べた: 3693 行は座標まで同じ、162 行は種類の文と数が同じ（座標は前の版を 2 回流しても毎回違う）
+手元で見る式: $f(z)=\lvert z\rvert^2$ と $\bar\partial f$・$\bar\partial f=0$、$D=\{z\mid\lvert z\rvert\le2\}$ と $\oint_{\partial D}\bar z\,dz=\int_Dd\bar z\wedge dz$、$\partial\bar\partial\ln(1+\lvert z\rvert^2)$、$z=x+iy$ と $x\,dy\wedge dz$
+
+**テスト**（2026-12-25）: core 全体は 5056 件中 5048 通過・8 失敗・125 飛ばし。失敗のうち 6 件（`measure_increment` の `the_ends_of_the_range_decide_which_jumps_count`・`values_and_integrals_of_the_cantor_function`、
+`number_functions` の `letters_and_names`・`own_names_come_first`・`undefined_arguments`、`textbook_input` の `length_of_curve_sets`）は、始める前の版でも同じ行が同じ答えになる。
+残る 2 件（`functions::tests::every_function_has_a_formula` は Cantor 関数の表、`diagram::tests::sliced_closure_resumes` は時計に頼る回数）は、この仕事で触っていないコード（始める前の版では流していない）。
+web は 221 個のファイルが全部通過、`npm run check` は誤り 0。画面は Chrome（ソフトウェアの描画）で、サンプル 3 個を幅 1300 と 390 で見て、スライダーを動かす前後で行の位置が変わらないことを測った
