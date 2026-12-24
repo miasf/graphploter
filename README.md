@@ -2239,7 +2239,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - 伸ばした数の集合を番号にした線の族 `\{y=nx\mid n\in2\mathbb Z\}` も描ける
   - 番号でない文字（r・s・t・h・ε など）の `\bigcap_{r>0}[0,1+r]`・`\bigcup_{0<t<1}[0,t]` は、文字が実数を動く（端の入る `1\le t\le2` は、今までどおり整数 1, 2。実数なら `t\in[1,2]`）
 
-  **集合の極限**（文書 34。`core/src/views/nets.rs`・`measure/ends.rs`。サンプルは「集合の書き方」の終わりの 2 個。キーは分野の頁「束と代数」の「集合の極限」4 個と、「集合」の頁の ⋂ の長押し）:
+  **集合の極限**（文書 34。`core/src/views/nets.rs`・`measure/ends.rs`。サンプルは「集合の書き方」の終わりの 2 個。キーは分野の頁「集合の極限・多値」の「集合の極限」4 個と、「集合」の頁の ⋂ の長押し）:
   - 記号でも、定義どおりでも、量化でも書ける。どれも同じ集合になり、`=`・`\subseteq` の左右どちらに書いてもよい:
     `\limsup_{n\to\infty}A_n` = `\bigcap_{n=1}^{\infty}\bigcup_{k=n}^{\infty}A_k` = `\{x\mid\forall n\in\mathbb N,\exists k\ge n,\ x\in A_k\}`（限り無く多くの番号で入る点）、
     `\liminf_{n\to\infty}A_n` = `\bigcup_{n\ge1}\bigcap_{k\ge n}A_k`（ある番号から先ずっと入る点）。`\varlimsup`・`\overline{\lim_{n\to\infty}}A_n`・`\underline{\lim}_{n\to\infty}A_n` も

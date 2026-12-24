@@ -540,7 +540,8 @@ export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[]
   { title: '商・数の集合', groups: ['商', '数の集合'] },
   // ブール代数とその拡張（文書 32）
   { title: 'ブール関数', groups: ['ブール関数', 'スペクトル', '状態', '波形', '辺と情報'] },
-  { title: '束と代数', groups: ['代数', '束', '集合の代数', '多値', '様相', '集合の極限'] },
+  { title: '束と代数', groups: ['代数', '束', '集合の代数'] },
+  { title: '集合の極限・多値', groups: ['集合の極限', '多値', '様相'] },
 ]
 
 /** 打った字を立体の名前に変える命令（4 文字以上で、中身の入った機能のもの。autoNames.ts の OPERATOR_FUNCTIONS） */
