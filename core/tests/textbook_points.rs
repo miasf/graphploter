@@ -85,6 +85,62 @@ fn derivatives_take_the_point_after_differentiating() {
     }
 }
 
+/// 点を式で書いても、微分してから入れる（文書 33 の TS6）。前は 2q・曲線の点・数列の項・並びの点・自作の関数の引数で、黙って 0 か誤りだった
+#[test]
+fn points_given_by_expressions() {
+    // f_x = 2xy, f_y = x² + 2y, Δf = 2y + 2
+    let s = sheet().def("c(t)=(t,2)").def("L=[(5,5),(1,2)]").def("M(p,q)=(p+q)/2").def("V(p)=@grad f(p)").def("J(p)=p-0.5 @grad f(p)").def("h(x,y,z)=xyz").def("W(p)=@lap f(2p)");
+    check(
+        &s,
+        &[
+            ("W((1,2))", &[10.0]),
+            ("@grad f(2P)", &[16.0, 12.0]),
+            ("@grad f(P+(1,0))", &[8.0, 8.0]),
+            ("@grad f(P-(1,2))", &[0.0, 0.0]),
+            ("@grad f(c(1))", &[4.0, 5.0]),
+            ("@grad f(c(1))*c'(1)", &[4.0]),
+            ("@grad f(L_(2))", &[4.0, 5.0]),
+            ("@grad f(M(P,(1,4)))", &[6.0, 7.0]),
+            ("@grad f(@mid(P,(1,4)))", &[6.0, 7.0]),
+            ("@lap f(2P)", &[10.0]),
+            ("@diff(x) f(2P)", &[16.0]),
+            ("@diff(y) f(2P)", &[12.0]),
+            ("@grad h(2(1,2,3))", &[24.0, 12.0, 8.0]),
+            ("( @grad f)(2P)", &[16.0, 12.0]),
+            ("V((1,2))", &[4.0, 5.0]),
+            ("V(2P)", &[16.0, 12.0]),
+            ("J((1,2))", &[-1.0, -0.5]),
+            ("J(P)", &[-1.0, -0.5]),
+        ],
+    );
+    // 点でないもの・成分の数が違うものは、値を出さない
+    for row in ["@grad f(3)", "@grad f((1,2,3))", "V(3)", "V((1,2,3))"] {
+        assert!(s.read(row).is_err(), "{row}: {:?}", s.read(row));
+    }
+    // 勾配降下の定義: x ← 0.8x, y ← 0.6y
+    let s = Sets::new().set("line=true").def("f(x,y)=x^(2)+2y^(2)").def("p_0=(1,1)").def("p_(n+1)=p_(n)-0.1 @grad f(p_(n))");
+    check(&s, &[("p_1", &[0.8, 0.6]), ("p_(10)", &[0.8f64.powi(10), 0.6f64.powi(10)]), ("@grad f(p_1)", &[1.6, 2.4])]);
+}
+
+/// 行列の成分を、番号を並べた字 A_{ij} で書く（文書 33 の TS6）。前は「行と列の番号で書いてください」の誤り
+#[test]
+fn matrix_entries_with_letters_side_by_side() {
+    let s = Sets::new().set("line=true").def("A=⟦2,7;5,1⟧").def("B=⟦1,0,2;0,3,0⟧").def("v=(4,5,6)");
+    check(
+        &s,
+        &[
+            ("@sum(i,1,2) A_(ii)", &[3.0]),
+            ("@sum(i,1,2) @sum(j,1,2) A_(ij)", &[15.0]),
+            ("@sum(i,1,2) A_(1i)A_(i2)", &[21.0]),
+            ("@sum(i,1,2) @sum(k,1,3) k B_(ik)", &[13.0]),
+            // ベクトルの添字の積は、今までどおり番号の積
+            ("@sum(i,1,1) v_(3i)", &[6.0]),
+        ],
+    );
+    // 無い成分
+    assert!(s.read("@sum(i,1,3) A_(ii)").is_err());
+}
+
 /// 読み方を注に書く。文の中・別の定義の中でも同じ値
 #[test]
 fn the_reading_is_told_and_works_inside_other_rows() {

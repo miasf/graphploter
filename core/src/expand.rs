@@ -3637,6 +3637,13 @@ impl<'a> Expander<'a> {
                 }
             }
             Expr::Op { op, args } if matches!(op.as_str(), "cases" | "sequence_division") => Val::S(self.cases(args)?),
+            // 回数が文字の導関数 f^{(k)}(a)（Σ の中の k・スライダー）
+            Expr::Op { op, args } if op == crate::parser::ORDERED_DERIVATIVE => {
+                let [Expr::Apply { name, args: at, .. }, order] = args.as_slice() else { return Err("内部エラー: 導関数の形".into()) };
+                let k = self.integer(order, "微分の回数")?;
+                let Some(primes) = u8::try_from(k).ok() else { return Err(format!("微分の回数は 0 から 255 までにしてください（今は {k}）")) };
+                self.val(&Expr::Apply { name: name.clone(), primes, args: at.clone() })?
+            }
             Expr::Op { op, args } if op == "sumset" || op == "prodset" => Val::S(self.set_sum(op == "sumset", args)?),
             Expr::Cond(_) => return Err("条件は、Σ・Π の下でだけ使えます".into()),
             // 文字列（文書 3 の I0）。@lsystem は行の段で受けるので、ここに来るのはほかの所の文字列
@@ -3771,6 +3778,16 @@ impl<'a> Expander<'a> {
             Expr::Op { op, args } if op == "at" => {
                 if args.len() < 3 || args.len() % 2 == 0 {
                     return Err("点での値は、式|_{x = a, y = b} の形で書いてください".into());
+                }
+                // 定義の行の ∇f(p) は、f の引数の数が分からないまま読んである。p が点なら、成分ごとに入れる（文書 33 の TS6）
+                if let Some((name, dims)) = self.lone_point(args) {
+                    if let Expr::Tuple(point) = self.scalar(&args[2])? {
+                        if point.len() == dims {
+                            if let Some(e) = crate::parser::point_by_components(&args[0], &name, &point) {
+                                return self.val(&e);
+                            }
+                        }
+                    }
                 }
                 let mut names = Vec::new();
                 let mut values = Vec::new();
@@ -4343,6 +4360,8 @@ impl<'a> Expander<'a> {
             Expr::Tuple(_) => return Err(format!("{name} の添字は 1 つか 2 つにしてください")),
             k if m.cols == 1 => (self.integer(k, &what)?, 1),
             k if m.rows == 1 => (1, self.integer(k, &what)?),
+            // 行列の A_{ii}・A_{ij} は、行と列の番号を並べた字（文書 33 の TS6。Σ A_{ii} = tr A）
+            Expr::Bin(BinOp::Mul, a, b) => (self.integer(a, &what)?, self.integer(b, &what)?),
             _ => return Err(format!("行列 {name} の成分は {name}_(1, 2) のように、行と列の番号で書いてください")),
         };
         if i < 1 || j < 1 || i as usize > m.rows || j as usize > m.cols {
@@ -7423,6 +7442,15 @@ impl<'a> Expander<'a> {
         match self.defs.get(name) {
             Some(Def::Function { args, .. }) => args.clone(),
             _ => ["x", "y", "z"].map(String::from).to_vec(),
+        }
+    }
+
+    /// 点での値 `@at(微分 f(x), x, p)` で、f が引数 2〜3 個の関数なら、その名前と引数の数
+    fn lone_point(&self, args: &[Expr]) -> Option<(String, usize)> {
+        let ([_, Expr::Var(letter), _], Some((name, [Expr::Var(given)]))) = (args, crate::parser::differentiated_call(&args[0])) else { return None };
+        match self.defs.get(name) {
+            Some(Def::Function { args, .. }) if letter == given && matches!(args.len(), 2 | 3) => Some((name.to_string(), args.len())),
+            _ => None,
         }
     }
 

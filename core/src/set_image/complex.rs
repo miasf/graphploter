@@ -171,6 +171,9 @@ pub(crate) fn always_real(e: &Expr, real: &dyn Fn(&str) -> bool) -> bool {
         }
         Expr::Bin(_, a, b) => always_real(a, real) && always_real(b, real),
         Expr::Call(Abs | Re | Im | Arg, _) => true,
+        // 条件つきの値（双曲距離 hdist の Re(…)）と、絶対値の対数・根。artanh|w| は |w| < 1 でだけ値がある実数の関数として使う（値の実部だけを取ることは無い。文書 33 の TS6）
+        Expr::Call(Guard, args) => args.first().is_some_and(|a| always_real(a, real)),
+        Expr::Call(Ln | Sqrt | Atanh, args) if matches!(args.as_slice(), [Expr::Call(Abs, _)]) => true,
         Expr::Call(Sin | Cos | Tan | Sinh | Cosh | Tanh | Atan | Exp | Floor | Ceil | Round | Sign | Min | Max | Mod | Gcd | Lcm, args) => args.iter().all(|a| always_real(a, real)),
         _ => false,
     }

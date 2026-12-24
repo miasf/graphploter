@@ -1673,7 +1673,7 @@ class Converter {
     // 共役・補集合・転置・導関数の上付き記号
     if (exp === '*' || exp === '∗' || exp.trim() === '⊛') return '^(∗)'
     if (exp === '∁') return 'ᶜ'
-    if (exp === '⊤' || exp === '⊺') return '^(T)'
+    if (exp === '⊤' || exp === '⊺' || exp.trim() === '{sf_T}') return '^(T)'
     const primes = exp.replace(/\s+/g, '')
     return /^'+$/.test(primes) ? primes : `^(${exp})`
   }

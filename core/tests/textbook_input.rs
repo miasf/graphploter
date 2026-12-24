@@ -2,6 +2,7 @@
 
 #[path = "common/sets.rs"]
 mod sets;
+mod common;
 
 use graph_core::eval::Params;
 use graph_core::exact::{evaluate, Outcome};
@@ -407,6 +408,56 @@ fn least_squares_by_definition() {
     assert!(s.read("{argmax}_((a,b)∈ℝ×ℝ)(a^2+b^2)").unwrap().contains("いくらでも大きく"));
     let kind = s.read("{argmax}_((a,b)∈⦃(x,y)∣x^(2)+y^(2)<=1⦄)(a+b)").unwrap();
     assert!(kind.contains("0.7071") && kind.contains("数値の近似"), "{kind}");
+}
+
+/// 回数が文字の導関数 f^{(k)}(a)（文書 33 の TS6）。前は f(a) の k 乗と読んで、テイラー多項式の定義が黙って違う値だった
+#[test]
+fn derivatives_of_a_lettered_order() {
+    let s = Sets::new().set("line=true").def("f(x)=sin x").def("g(x)=e^(x)").def("p(s)=s^(3)");
+    let e = std::f64::consts::E;
+    for (row, want) in [
+        // sin の導関数の 0 での値は 0, 1, 0, −1, 0, 1
+        ("@sum(k,0,5) ((f^((k))(0))/(k!))", 1.0 - 1.0 / 6.0 + 1.0 / 120.0),
+        ("@sum(j,1,3) f^((j))(0)", 0.0),
+        ("@sum(k,1,3) f^((k))(0) k", -2.0),
+        ("@sum(n,0,1) f^((2n+1))(0) 3^(n)", -2.0),
+        ("@sum(k,0,3) ((g^((k))(1))/(k!)) (2-1)^(k)", e * (1.0 + 1.0 + 0.5 + 1.0 / 6.0)),
+        ("@sum(k,0,3) p^((k))(2)", 8.0 + 12.0 + 12.0 + 6.0),
+        ("@sum(k,1,2) p^((k))(k)", 3.0 + 12.0),
+    ] {
+        close(&numbers(&s, row), &[want], 1e-13, row);
+    }
+    let t = s.clone().def("T(x)=@sum(k,0,5) ((f^((k))(0))/(k!)) x^(k)").slider("m", 3.0);
+    close(&numbers(&t, "T(1)"), &[1.0 - 1.0 / 6.0 + 1.0 / 120.0], 1e-14, "T(1)");
+    close(&numbers(&t, "f^((m))(0)"), &[-1.0], 0.0, "スライダーの回数");
+    // 括弧 1 重は、今までどおり累乗。数の回数も同じ
+    close(&numbers(&t, "p^(m)(2)"), &[512.0], 0.0, "累乗");
+    close(&numbers(&t, "p^((2))(2)"), &[12.0], 0.0, "2 階");
+    // 0 以上の整数でない回数・決まらない回数は、値を出さない
+    for row in ["f^((m/2))(0)", "f^((-m))(0)", "f^((q))(0)"] {
+        assert!(t.read(row).is_err(), "{row}: {:?}", t.read(row));
+    }
+}
+
+/// 経験分布の条件の最小・下限（文書 33 の TS6）。前は、跳ぶ所を見落として 2 の代わりに 3 と答えた
+#[test]
+fn levels_of_the_empirical_distribution() {
+    let s = Sets::new().set("line=true").def("L=[1,2,4,7]").def("M=[5,-1,5]").def("F(t)={ecdf}(L,t)");
+    for (row, want) in [
+        ("min ⦃t∣(t∈ℝ)∧({ecdf}(L,t)>=((1)/(2)))⦄", 2.0),
+        ("min ⦃t∣(t∈ℝ)∧({ecdf}(L,t)>=0.6)⦄", 4.0),
+        ("min ⦃t∣(t∈ℝ)∧({ecdf}(L,t)>=0.75)⦄", 4.0),
+        ("min ⦃s∣(s∈ℝ)∧(F(s)>=0.8)⦄", 7.0),
+        ("min ⦃t∣(t∈ℝ)∧({ecdf}(M,t)>=0.5)⦄", 5.0),
+        ("min ⦃t∣(t∈ℝ)∧({ecdf}(M,t)>=((1)/(3)))⦄", -1.0),
+    ] {
+        let kind = s.read(row).unwrap_or_else(|e| panic!("{row}: {e}"));
+        assert!(kind.contains(&format!("min S = {}", if want < 0.0 { "−1".into() } else { want.to_string() })), "{row}: {kind}");
+    }
+    // 取らない下限・空の条件
+    let kind = s.read("@infof(⦃t∣(t∈ℝ)∧({ecdf}(L,t)>1/2)⦄)").unwrap();
+    assert!(kind.contains("inf S = 4"), "{kind}");
+    s.member("⦃t∣(t∈ℝ)∧({ecdf}(L,t)>=((1)/(2)))⦄", &[2.0, 3.0, 7.5], &[1.0, 1.999, -4.0]);
 }
 
 /// 点の漸化式・行列のべきの和と極限
@@ -851,4 +902,117 @@ fn powers_of_named_sets_are_products() {
     truth(&s, &[("@det(M^( 2))=4", "（真）")]);
     // 印の無い（保存した）行は、要素ごとの 2 乗のまま
     assert_eq!(s.shape("A^(2)").xs(), vec![1.0, 4.0]);
+}
+
+/// 行の並び（␞ でつなぐ。最後が見る行）を読む。数だけの定義はスライダー
+fn sheet_of(rows: &str) -> (Sets, String) {
+    let mut parts: Vec<&str> = rows.split('␞').collect();
+    let row = parts.pop().unwrap_or_default().to_string();
+    let s = parts.into_iter().fold(Sets::new().set("line=true"), |s, p| match p.split_once('=').and_then(|(n, v)| Some((n.trim().replace('_', ""), v.trim().parse::<f64>().ok()?))) {
+        Some((n, v)) if n.chars().all(|c| c.is_ascii_alphanumeric()) => s.slider(&n, v),
+        _ => s.def(p),
+    });
+    (s, row)
+}
+
+/// 描いた頂点の全部（計算エンジンの頂点と、機能の絵の線・点・面）
+fn vertices(s: &Sets, row: &str) -> Vec<[f64; 2]> {
+    let mut m = s.mesh(row);
+    let mut out: Vec<[f64; 2]> = Vec::new();
+    for v in [m.positions(), m.take_outline(), m.take_extra(), m.take_marks()] {
+        out.extend(v.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64]));
+    }
+    if let Ok(graph_core::equation::Plot::Scene(scene)) = s.plot(row) {
+        for layer in scene.lines.iter().chain(&scene.points).chain(&scene.fills) {
+            out.extend(layer.points.chunks_exact(3).map(|p| [p[0], p[1]]));
+        }
+    }
+    out
+}
+
+/// 対の 1 つの行が、答えのとおりか
+fn agrees(rows: &str, by: &str, near: f64, want: &str, out: &str) -> Result<(), String> {
+    let (s, row) = sheet_of(rows);
+    let kind = s.read(&row)?;
+    let points = |t: &str| -> Vec<[f64; 2]> { t.split_whitespace().map(|p| p.split_once(',').expect("答えの点")).map(|(x, y)| [x.parse().expect("数"), y.parse().expect("数")]).collect() };
+    match by {
+        "値" => {
+            let want: Vec<f64> = want.split_whitespace().map(|v| v.parse().expect("答えの数")).collect();
+            let mut got = numbers(&s, &row);
+            // 1 点の集合・最小の行は、描いた点で答える
+            if let (true, [p]) = (got.is_empty(), s.shape(&row).points.as_slice()) {
+                got = p[..want.len().min(3)].to_vec();
+            }
+            // 描いた点の座標は 32 ビット
+            let slack = if numbers(&s, &row).is_empty() { near.max(1e-6) } else { near };
+            let ok = got.len() == want.len() && got.iter().zip(&want).all(|(a, b)| (a - b).abs() <= slack * b.abs().max(1.0));
+            if ok { Ok(()) } else { Err(format!("{got:?}（{kind}）")) }
+        }
+        "点" => {
+            let all = vertices(&s, &row);
+            let hit = |p: &[f64; 2]| all.iter().any(|q| (p[0] - q[0]).hypot(p[1] - q[1]) <= near);
+            if let Some(p) = points(want).iter().find(|p| !hit(p)) {
+                return Err(format!("{p:?} を通らない（{kind}。頂点 {} 個）", all.len()));
+            }
+            points(out).iter().find(|p| hit(p)).map_or(Ok(()), |p| Err(format!("{p:?} を通る（{kind}）")))
+        }
+        "文" => {
+            let text = format!("{kind} {}", s.shape(&row).kind);
+            want.split_whitespace().find(|w| !text.contains(*w)).map_or(Ok(()), |w| Err(format!("「{w}」が無い: {text}")))
+        }
+        _ => Err(format!("比べ方 {by} が無い")),
+    }
+}
+
+/// 独自の関数と、定義だけで書いた行の対（文書 33 の TS6）。表は web の `views/definitionPairs.ts`、文は `data/definition_pairs.txt`
+/// （`definitionPairs.test.ts` が作る）。「定義を開く」（TS7）で書き替えた行も、ここで同じ答えかを見る。少し違う定義の行は、違う答えになること。
+/// 1 つだけ見る: `PAIR=mid cargo nextest run --cargo-profile fasttest definition_pairs --no-capture`
+#[test]
+fn definition_pairs_agree() {
+    let only = std::env::var("PAIR").ok();
+    let table: Vec<Vec<&str>> = include_str!("data/definition_pairs.txt").lines().map(|l| l.split('\t').collect()).collect();
+    assert!(table.len() >= 90, "例が {} 個しか無い", table.len());
+    let rows: Vec<&Vec<&str>> = table.iter().filter(|r| only.as_deref().is_none_or(|n| n == r[0])).collect();
+    let wrong = common::in_parallel(&rows, || (), |_, r| {
+        let [name, by, state, near, want, out, short, long, other] = r[..] else { panic!("欄の数が違う: {r:?}") };
+        let near: f64 = near.parse().expect("幅");
+        let mut bad = Vec::new();
+        if by == "図" {
+            let shape = |rows: &str| {
+                let (s, row) = sheet_of(rows);
+                s.read(&row).map(|_| s.shape(&row))
+            };
+            match (shape(short), shape(long), shape(other)) {
+                (Ok(a), Ok(b), c) => {
+                    if a.is_empty() {
+                        bad.push("短い行の図が空".to_string());
+                    }
+                    if let Some(what) = a.differs(&b) {
+                        bad.push(format!("図の{what}が違う\n      {a:?}\n      {b:?}"));
+                    }
+                    if c.is_ok_and(|c| a.differs(&c).is_none()) {
+                        bad.push("違う定義も同じ図".into());
+                    }
+                }
+                (a, b, _) => bad.push(format!("誤り: {:?} {:?}", a.err(), b.err())),
+            }
+        } else {
+            for (side, rows) in [("短い", short), ("定義", long)] {
+                if let Err(e) = agrees(rows, by, near, want, out) {
+                    bad.push(format!("{side}の行 {}: {e}", rows.replace('␞', " ; ")));
+                }
+            }
+            if state == "通る" && agrees(other, by, near, want, out).is_ok() {
+                bad.push(format!("違う定義も同じ答え: {other}"));
+            }
+        }
+        let text = format!("{name}: {}", bad.join("\n    "));
+        if state == "まだ" {
+            println!("まだ: {text}");
+            return None;
+        }
+        (!bad.is_empty()).then_some(text)
+    });
+    let wrong: Vec<String> = wrong.into_iter().flatten().collect();
+    assert!(wrong.is_empty(), "合わない対 {} 個:\n{}", wrong.len(), wrong.join("\n"));
 }

@@ -384,6 +384,13 @@ impl<'a> Converter<'a> {
                 None => return Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
             },
             Expr::Op { op, args } if op == "at" => self.at(args)?,
+            // 回数が文字の導関数 f^{(k)}(a)（Σ の中の k）
+            Expr::Op { op, args } if op == crate::parser::ORDERED_DERIVATIVE => {
+                let [Expr::Apply { name, args: at, .. }, order] = args.as_slice() else { return Err(Stop::NotFound("導関数の形".into())) };
+                let k = self.integer(order, "微分の回数")?;
+                let k = (0..=64u8).find(|n| k == Int::from(*n)).ok_or_else(|| Stop::NotFound("微分の回数が大きすぎます".into()))?;
+                self.apply(name, k, at)?
+            }
             // 範囲の上の積分: 複素の経路積分（d_z。文書 8 の CF0）と、重積分・線積分・面積分（文書 8 の IG3）
             Expr::Op { op, args } if op == "intset" => {
                 if matches!(args.get(2), Some(Expr::Op { op: mode, .. }) if mode == "mode:d_z") {

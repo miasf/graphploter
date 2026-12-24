@@ -698,6 +698,11 @@ export interface PlotItem extends PlotStyle {
   viewFrame?: number
   /** 「図に合わせて拡大」のボタンを押した行（保存しない）。back は、戻す前の表示範囲（戻した後は無し）。押した後もボタンの場所を取っておく */
   zoomed?: { back?: { xmin: number; xmax: number; ymin: number; ymax: number; zmin: number; zmax: number } }
+  /**
+   * 「定義を開く」を押した行（文書 33 の TS7。保存しない）: 押す前の式・開いた式・足した行（id とその式）と注。
+   * 開けなかったときは、理由の note だけ。式を書き換えたら忘れる
+   */
+  definition?: { before: string; after: string; rows: { id: number; latex: string }[]; note: string } | { note: string }
   /** 絵が届いたら ▶ を始める（サンプルの playFrames。始めたら消す。保存しない） */
   playFrames?: boolean
   /** IFS ifs(f, g, h) のカオス・ゲームの点の数（文書 3 の I1。⚙。1 以上で上限なし。無ければ既定の 100,000）。保存する */

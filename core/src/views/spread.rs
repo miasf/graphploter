@@ -411,6 +411,8 @@ pub(crate) fn ecdf(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
         return Err("ecdf の 2 つ目には、比べる値を 1 つだけ書いてください".into());
     }
     let (id, at) = match source(x, e, "経験分布 ecdf")? {
+        // 文・上限の条件の中では、定義の式 (1/n)Σ 1_{v ≤ x} のまま正確に比べる（表から引く値は、跳ぶ所が探索から見えない。文書 33 の TS6）
+        Source::Data(v) if crate::diff::exact_only() && v.len() <= OPENED => return Ok(Val::S(share_formula(&v, &at))),
         // 書いた数（0.3 など）の丸めで、ちょうどの値を取りこぼさない表
         Source::Data(v) => (random::values_table(&v)?, at),
         Source::Random(part) => {
@@ -425,6 +427,17 @@ pub(crate) fn ecdf(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
 // ---------------------------------------------------------------------------
 // 見せ方
 // ---------------------------------------------------------------------------
+
+/// 経験分布を、段の和の式に開くデータの個数の上限（場合分けが多いと、文の判定が終わらない）
+const OPENED: usize = 24;
+
+/// 経験分布の定義の式 $\frac1n\#\{v\le x\}$
+fn share_formula(values: &[f64], at: &Expr) -> Expr {
+    // 1 が 0 ≤ x − v のとき、ほかは 0
+    let step = |v: f64| random::call(Func::Piece, vec![num(1.0), num(0.0), bin(BinOp::Sub, at.clone(), num(v)), num(1.0), num(0.0), num(0.0), num(0.0)]);
+    let sum = values.iter().map(|v| step(*v)).reduce(|a, b| bin(BinOp::Add, a, b)).unwrap_or(num(0.0));
+    bin(BinOp::Div, sum, num(values.len() as f64))
+}
 
 /// 見せ方（⚙ の `show`）
 #[derive(Debug, Clone, Copy, PartialEq)]
