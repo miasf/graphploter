@@ -386,6 +386,13 @@ fn a_truth_that_depends_on_a_slider_inside_a_region_says_so() {
         assert!(yes.starts_with("成り立つ（真）（a = 2 のとき）"), "{row}: {yes}");
         assert!(no.starts_with("成り立たない（偽）") && no.contains("a = 1 のとき"), "{row}: {no}");
     }
+    // 関数・曲線の定義の中のスライダーも
+    for rows in [["f(x)=a x", "@int(x,0,1)f(x)=1"], ["{gamma}(t)=(a cos t,a sin t)", "{gamma}(0)=(2,0)"], ["f(x)=a x", "@forall(x∈ℝ) f(x)=2x"]] {
+        let at = |a: f64| Sheet::new(&rows).param("a", a).kind(1);
+        let (yes, no) = (at(2.0), at(1.0));
+        assert!(yes.starts_with("成り立つ（真）（a = 2 のとき）"), "{rows:?}: {yes}");
+        assert!(no.starts_with("成り立たない（偽）") && no.contains("a = 1 のとき"), "{rows:?}: {no}");
+    }
     // スライダーの無い範囲では、条件を書かない
     let plain = kind(&["D=⦃(x,y)∣x^2+y^2<=2⦄", "@intset((x,y),(x,y)∈D;{d_A})(1)=2pi"]);
     assert!(!plain.contains("のとき"), "{plain}");

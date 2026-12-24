@@ -355,6 +355,12 @@ impl Book<'_> {
         if marks.contains(&"{form}") {
             return if chain.dims == 0 || self.is_form(body) { self.read(body).map(Some) } else { Ok(None) };
         }
+        // 平面の範囲の上の dz は、複素の線積分（[`super::complex`] の道）。空間の座標の z ではない
+        if let [v] = names[..] {
+            if chain.n == 2 && self.candidate(v) && chain.coords.as_ref().is_none_or(|c| !c.iter().any(|n| n == v)) {
+                return Ok(None);
+            }
+        }
         let full = |degree: usize| -> Option<Form> {
             // 面積・体積の要素とくり返しの積分は、向きが座標の順の範囲でだけ、同じ値の形式に
             let plain = chain.n == degree && chain.dims == degree && chain.cells.iter().all(|c| number(&c.weight).is_some_and(|w| w > 0.0));
@@ -566,7 +572,12 @@ impl Book<'_> {
         }
         let Some((t, k)) = self.equation_halves(source) else { return Ok(None) };
         let chained = self.regions(&t).iter().any(|(s, _)| self.needs_chain(s, 0));
-        let (l, r) = match (self.side(&t, 0, k), self.side(&t, k + 1, t.toks.len())) {
+        // 左が鎖の積分でなければ、右は計算しない
+        let left = self.side(&t, 0, k);
+        if matches!(left, Ok(None)) || !chained && matches!(left, Err(Trouble::Shape(_))) {
+            return Ok(None);
+        }
+        let (l, r) = match (left, self.side(&t, k + 1, t.toks.len())) {
             (Ok(Some(l)), Ok(Some(r))) => (l, r),
             (Ok(None), _) | (_, Ok(None)) => return Ok(None),
             // 今までの道でも読める範囲だけの行は、そちらに任せる

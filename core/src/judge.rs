@@ -376,6 +376,7 @@ thread_local! {
 
 /// 同じ文の答えを覚えている [`resolve`]
 fn remembered(f: &Formula, params: &Params) -> Option<Settled> {
+    let reached = crate::expand::reached_by(f, params);
     let (exact, slid) = closed::values(f, params);
     let f = &exact;
     // 式で書いたスライダーは、小数の値が同じでも、式が違えば別の数
@@ -394,7 +395,7 @@ fn remembered(f: &Formula, params: &Params) -> Option<Settled> {
     }
     let before = crate::expand::notes();
     let out = resolve(f, params).map(|mut s| {
-        slid.into_iter().for_each(|n| if !s.used.contains(&n) { s.used.push(n) });
+        slid.into_iter().chain(reached).for_each(|n| if !s.used.contains(&n) { s.used.push(n) });
         s
     });
     let out = out.map(|s| Settled {

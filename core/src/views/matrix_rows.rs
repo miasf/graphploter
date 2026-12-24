@@ -186,11 +186,15 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
         };
         let negated = claim == Claim::Different;
         let how = if sure { "" } else { "（数値で確かめた）" };
+        // 定義の中のスライダーも、答えの条件（γ(0) = (2, 0) の γ の a）
+        let used = crate::expand::reached_in(&gap, params);
+        crate::expand::note_params(&used);
+        let when = crate::claim::when_text(&used, params);
         crate::expand::set_kind(match answer {
-            Answer::Yes if negated => format!("成り立たない（偽）（両辺は等しい）{how}"),
-            Answer::Yes => format!("成り立つ（真）{how}"),
-            Answer::No(why) if negated => format!("成り立つ（真）（{why}）{how}"),
-            Answer::No(why) => format!("成り立たない（偽）（{why}）{how}"),
+            Answer::Yes if negated => format!("成り立たない（偽）{when}（両辺は等しい）{how}"),
+            Answer::Yes => format!("成り立つ（真）{when}{how}"),
+            Answer::No(why) if negated => format!("成り立つ（真）{when}（{why}）{how}"),
+            Answer::No(why) => format!("成り立たない（偽）{when}（{why}）{how}"),
             Answer::Unsure => "数値では決められません（境目に近すぎます）".into(),
         });
         Ok(())

@@ -144,7 +144,7 @@ impl Book<'_> {
     // ---- 複素数の文字か、実の座標か ----
 
     /// 複素数の文字の候補か
-    fn candidate(&self, v: &str) -> bool {
+    pub(super) fn candidate(&self, v: &str) -> bool {
         usual(v).is_some() && !self.params.contains_key(v) && (self.sides(v).is_none() || self.plane_row(v).is_some())
     }
 

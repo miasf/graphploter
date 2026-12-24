@@ -295,6 +295,8 @@ fn read_claim(source: &str, params: &Params, space: &Space) -> Option<Result<Plo
             let mut names = Vec::new();
             chain.exprs[k].collect_vars(&mut names);
             chain.exprs[k + 1].collect_vars(&mut names);
+            // f(x) = a x の a のように、定義の中のスライダーも
+            chain.exprs[k..k + 2].iter().for_each(|e| names.extend(crate::expand::reached_in(e, params)));
             let (l_text, r_text) = (piece(spans[i][k]), piece(spans[i][k + 1]));
             let written = |text: &str, e: &Expr| crate::judge::with_digits(text, e);
             let exact = written(&l_text, &chain.exprs[k]).zip(written(&r_text, &chain.exprs[k + 1])).map(|(l, r)| [l, r]);
