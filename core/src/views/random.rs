@@ -1855,7 +1855,8 @@ fn value_scene(row: &Row, e: &Expr, vars: &[String], found: &[Estimate]) -> Resu
         s.note(HEAVY);
     }
     if exact.is_some() {
-        s.note(format!("標本 {count} 個からは {}（±{}）", short(at(&sampled)), width_text(error)));
+        let width = if found.iter().any(|f| f.endless == Endless::Spread) { "分散が有限でないので、± は出せません".to_string() } else { format!("±{}", width_text(error)) };
+        s.note(format!("標本 {count} 個からは {}（{width}）", short(at(&sampled))));
     }
     if !row.draw {
         return Ok(s);
