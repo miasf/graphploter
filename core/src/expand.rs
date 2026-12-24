@@ -2769,7 +2769,7 @@ fn expand_any(e: &Expr, params: &Params) -> Result<Expr, String> {
     let mut x = Expander::new(&defs, params);
     let out = match x.val(e)? {
         Val::S(s) => s,
-        Val::Fn { arity, body } => field_at_xyz(arity, &body).ok_or_else(|| fn_as_value_error(e))?,
+        Val::Fn { arity, body } => x.at_coordinates(e, arity, &body).ok_or_else(|| fn_as_value_error(e))?,
     };
     if out.node_count() > MAX_NODES {
         return Err("式が大きくなりすぎます（関数の入れ子・Σ の項の数を減らしてください）".into());
@@ -3258,6 +3258,17 @@ impl<'a> Expander<'a> {
                         };
                         Val::Fn { arity: args.len(), body: b }
                     }
+                    // g(x, y) = mle(f): 引数をそのまま渡す（文書 32 の BA4）。左辺が (y, x) の順なら、名前で合わせる
+                    Val::Fn { arity, body } if arity == args.len() && crate::views::walsh::gives_function(&renamed) => {
+                        let at = self.boolean_coordinates(arity);
+                        if at.iter().enumerate().all(|(k, n)| *n == arg_name(k)) {
+                            Val::Fn { arity, body }
+                        } else if matches!(renamed, Expr::Op { .. }) {
+                            Val::Fn { arity, body: apply_body(&body, &at.into_iter().map(Expr::Var).collect::<Vec<_>>()) }
+                        } else {
+                            return Err(format!("{name} の右辺の関数に、引数を (x, y) のように書いてください（左辺の引数の順と、座標の順が違うため）"));
+                        }
+                    }
                     Val::Fn { .. } => return Err(format!("{name} の値が関数になっています（{name}(x) = g(x) のように書いてください）")),
                 }
             }
@@ -3336,8 +3347,16 @@ impl<'a> Expander<'a> {
     pub(crate) fn scalar(&mut self, e: &Expr) -> Result<Expr, String> {
         match self.val(e)? {
             Val::S(s) => Ok(s),
-            Val::Fn { arity, body } => field_at_xyz(arity, &body).ok_or_else(|| fn_as_value_error(e)),
+            Val::Fn { arity, body } => self.at_coordinates(e, arity, &body).ok_or_else(|| fn_as_value_error(e)),
         }
+    }
+
+    /// 数の要る所の関数の値: ベクトル場と、関数を返す命令 $\operatorname{mle}(f)$（文書 32 の BA4）は、座標に当てはめる
+    fn at_coordinates(&self, e: &Expr, arity: usize, body: &Expr) -> Option<Expr> {
+        if crate::views::walsh::gives_function(e) {
+            return Some(apply_body(body, &self.boolean_coordinates(arity).into_iter().map(Expr::Var).collect::<Vec<_>>()));
+        }
+        field_at_xyz(arity, body)
     }
 
     /// 関数を引数に当てはめる
@@ -3691,6 +3710,11 @@ impl<'a> Expander<'a> {
                     Val::S(s) => Val::S(crate::diff::diff_n_marked(&s, var, k)?),
                     // df/dx（f は引数 1 つの関数）は f'(x)
                     Val::Fn { arity: 1, body } => Val::S(apply_body(&crate::diff::diff_n_marked(&body, &arg_name(0), k)?, &[Expr::Var(var.clone())])),
+                    // ∂/∂x mle(f)（文書 32 の BA4）
+                    Val::Fn { arity, body: f } if crate::views::walsh::gives_function(body) => {
+                        let f = self.at_coordinates(body, arity, &f).ok_or_else(|| fn_as_value_error(body))?;
+                        Val::S(crate::diff::diff_n_marked(&f, var, k)?)
+                    }
                     Val::Fn { .. } => return Err(fn_as_value_error(body)),
                 }
             }

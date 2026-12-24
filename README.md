@@ -4893,7 +4893,23 @@ $\land$・$\lor$・$\oplus$・$\lnot$・$\Rightarrow$ の両側が**値**（$0$�
 
 #### ブール関数のスペクトルと拡張
 
-準備中（BA4）。
+0・1 の関数 $f$（関数の行の名前か、$x\land y$ のような式）から作る。0・1 でない値を取る関数は、黙って計算せずに誤りにする。
+短い名前と、教科書の定義をそのまま書いた行は、同じ答え（分数なら分数）になる。キーは頁「ブール関数」のまとまり「スペクトル」、サンプルは欄「論理」。
+
+| 書き方 | 答え |
+|---|---|
+| $\operatorname{walsh}(f)$ | 係数 $\hat f(S)=2^{-n}\sum_x(-1)^{f(x)+S\cdot x}$ の棒（左から次数の順。上が正、下が負）。棒をたたくと、その組の模様 $(-1)^{S\cdot x}$ を立方体に重ね、$f$ と符号の違う頂点を四角で囲む。▶ で大きい順に足し、下の棒が $(-1)^f$ の枠にはまっていく。式の下に、次数ごとの二乗和と、変数ごとの影響度 |
+| $\operatorname{walsh}(f)(0,0,1)$・$W=\operatorname{walsh}(f)$ と $W(0,0,1)^2$・$\sum_{s\in\{0,1\}^3}s_1\operatorname{walsh}(f)(s)^2$ | 係数 1 つ・名前を付けた係数・係数の式（最後は 1 番目の変数の影響度） |
+| $w(s)=2^{-3}\sum_{x\in\{0,1\}^3}(-1)^{f(x)+s\cdot x}$ と $w(0,0,1)$・$w((0,0,1))$ | 係数の定義。$s\cdot x$ は $s_1x_1+s_2x_2+s_3x_3$ と書いても、$\sum_is_ix_i$ と書いてもよい |
+| $z=\operatorname{mle}(f)$・$g(x,y)=\operatorname{mle}(f)$・$\operatorname{mle}(f)(\frac12,\frac12)$ | 0・1 の点の値を通り、変数ごとに 1 次の拡張（$x\lor y$ は $x+y-xy$）。変数を「独立に 1 になる確率」と読むと、$f=1$ の確率。$x\land x$ は $x$ で、$x^2$ ではない |
+| $g(p)=\sum_{b\in\{0,1\}^2}f(b)\prod_{i=1}^2p_i^{b_i}(1-p_i)^{1-b_i}$ | 拡張の定義。$g(\frac12,\frac13)$ でも $g((\frac12,\frac13))$ でも呼べる |
+| $\operatorname{mle}(f)$ だけの行 | $0\le x,y\le1$ の曲面と、角の点（● が 1、○ が 0）。変数が 3 個以上なら切り口で、⚙ で残りの変数の値を動かす |
+| $\frac{\partial}{\partial x}\operatorname{mle}(f)$ と $\operatorname{mle}(\frac{\partial f}{\partial x})$ | 前は $f\vert_{x=1}-f\vert_{x=0}$ の平均（$+1$ と $-1$ が打ち消す）、後は値が変わる確率。$x\oplus y$ では $1-2y$ と $1$ |
+| $\operatorname{Stab}_\rho(f)$・$y=\operatorname{Stab}_x(f)$・$\operatorname{Stab}(f)$ だけの行 | 雑音安定性 $\sum_S\rho^{\lvert S\rvert}\hat f(S)^2$（各入力を確率 $\frac{1-\rho}2$ で反転したときの、値が同じ割合 − 違う割合）。最後は $-1\le\rho\le1$ の曲線 |
+
+- 係数が 1024 個を超えると（11 変数から）、隣どうしの棒をまとめて、いちばん大きい正と負だけを描く。模様を重ねる立方体は 10 変数まで
+- 音や関数の周波数のスペクトル $\operatorname{spectrum}(f)$ とは別のもの
+- 計算の芯は `core/fieldnum/src/walsh.rs`、読みと絵は `core/src/views/walsh.rs`・`walsh/draw.rs`
 
 #### 束・補元・含意
 

@@ -16,6 +16,8 @@ use crate::parser::{tokenize, Rel, Tok, Token};
 struct Vector {
     name: String,
     n: usize,
+    /// 同じ行の、同じ成分の数のほかの文字。f(v⊕u) の引数を成分ごとに並べるときに、一緒に開く
+    others: Vec<String>,
 }
 
 struct Scan {
@@ -74,7 +76,7 @@ fn find(s: &Scan, params: &Params) -> Option<(Vector, usize, usize)> {
         let Some((n, _)) = power(s, k + 1, params) else { continue };
         let Some(open) = s.around(k) else { continue };
         let op = open.checked_sub(1).and_then(|o| s.tok(o));
-        let vector = || Vector { name: v.clone(), n };
+        let vector = || Vector { name: v.clone(), n, others: others(s, v, n, params) };
         // Σ・Π の添字と、∀・∃: 中身は、囲む括弧の終わりまで
         let binder = matches!(op, Some(Tok::Op(o)) if matches!(o.as_str(), "sumset" | "prodset") && s.tok(open + 1) == Some(&Tok::Var(v.clone())) && s.tok(open + 2) == Some(&Tok::Semi) || matches!(o.as_str(), "forall" | "exists" | "unique") && open + 1 == k);
         if binder {
@@ -99,6 +101,29 @@ fn component(v: &str, k: usize) -> String {
     format!("{written}_{k}")
 }
 
+/// 行の中で {0,1}^n を動く、`v` のほかの文字
+fn others(s: &Scan, v: &str, n: usize, params: &Params) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for k in 0..s.toks.len() {
+        if let Some(Tok::Var(o)) = s.tok(k) {
+            if o != v && !out.contains(o) && power(s, k + 1, params).is_some_and(|p| p.0 == n) {
+                out.push(o.clone());
+            }
+        }
+    }
+    out
+}
+
+/// 字句の名前 `v1`（`v_1` と書いたもの）の番号
+fn numbered(name: &str, v: &Vector) -> Option<usize> {
+    name.strip_prefix(v.name.as_str()).and_then(|d| d.parse().ok()).filter(|j| (1..=v.n).contains(j))
+}
+
+/// 字句 k が `w_1` か（字句では、座標の w と同じ名前になる）
+fn first_w(s: &Scan, k: usize) -> bool {
+    s.text(k, k + 1).trim_end() == "w_1"
+}
+
 /// 番号 `index` の文で場合分けした値
 fn chosen(index: &str, values: &[String]) -> String {
     let cases: Vec<String> = values.iter().enumerate().map(|(k, v)| format!("{v},{index}={}", k + 1)).collect();
@@ -112,6 +137,14 @@ fn open_range(s: &Scan, a: usize, b: usize, v: &Vector, part: Option<usize>, nam
     while k < b {
         let index = |k: usize| (s.tok(k + 1) == Some(&Tok::Sub) && s.tok(k + 2) == Some(&Tok::LParen)).then(|| s.close[k + 2]);
         match s.tok(k) {
+            Some(Tok::Var(n)) if *n == v.name && first_w(s, k) => {
+                out += &component(&v.name, 1);
+                k += 1;
+            }
+            Some(Tok::Var(n)) if part.is_some() && v.others.contains(n) && index(k).is_none() && !first_w(s, k) => {
+                out += &component(n, part.unwrap_or(1));
+                k += 1;
+            }
             Some(Tok::Var(n)) if *n == v.name => {
                 if let Some(end) = index(k) {
                     // v_(i)
@@ -131,6 +164,11 @@ fn open_range(s: &Scan, a: usize, b: usize, v: &Vector, part: Option<usize>, nam
                         out += &format!("({})", all.join(","));
                     }
                 }
+                k += 1;
+            }
+            // 名前を替えた成分（w_1 → ω_1）
+            Some(Tok::Var(n)) if v.name == "w" && numbered(n, v).is_some() => {
+                out += &component(&v.name, numbered(n, v).unwrap_or(1));
                 k += 1;
             }
             // 基本ベクトル e_1・e_(i)。関数の引数の外（v⊕e_1=w）では組
@@ -235,7 +273,32 @@ fn basis(name: &str) -> Option<usize> {
 
 /// 引数が、文字の全体（番号の付かない v）を使うか
 fn mentions(s: &Scan, a: usize, b: usize, v: &Vector) -> bool {
-    (a..b).any(|k| matches!(s.tok(k), Some(Tok::Var(n)) if *n == v.name) && s.tok(k + 1) != Some(&Tok::Sub))
+    (a..b).any(|k| matches!(s.tok(k), Some(Tok::Var(n)) if *n == v.name) && s.tok(k + 1) != Some(&Tok::Sub) && !first_w(s, k))
+}
+
+/// 組を 1 つの文字で受ける定義 `w(s)=… (-1)^(f(x)+s*x)`・`g(p)=… p_(i)^(b_(i))`（同じ行の Σ が {0,1}^n を動く。文書 32 の BA4）の、
+/// 引数を成分に開いた文 `w(s_1,s_2,s_3)=…`。引数が数なら None
+pub(super) fn argument(source: &str, params: &Params) -> Option<String> {
+    let s = Scan::new(source)?;
+    let (Some(Tok::Var(_)), Some(Tok::LParen), Some(Tok::Var(p)), Some(Tok::RParen), Some(Tok::Rel(Rel::Eq))) = (s.tok(0), s.tok(1), s.tok(2), s.tok(3), s.tok(4)) else { return None };
+    let bound: Vec<(String, usize)> = (5..s.toks.len()).filter_map(|k| if let Some(Tok::Var(v)) = s.tok(k) { Some((v.clone(), power(&s, k + 1, params)?.0)) } else { None }).collect();
+    let v = Vector { name: p.clone(), n: bound.first()?.1, others: Vec::new() };
+    if bound.iter().any(|b| b.1 != v.n || b.0 == *p) {
+        return None;
+    }
+    // 番号の付いた p_(i)・p_1 か、動く組との内積 p·x
+    let moving = |k: usize| matches!(s.tok(k), Some(Tok::Var(v)) if bound.iter().any(|b| b.0 == *v));
+    let star = |k: usize| s.tok(k) == Some(&Tok::Star);
+    let vector = (5..s.toks.len()).any(|k| match s.tok(k) {
+        Some(Tok::Var(n)) if n == p => s.tok(k + 1) == Some(&Tok::Sub) || first_w(&s, k) || star(k + 1) && moving(k + 2) || star(k - 1) && moving(k - 2),
+        Some(Tok::Var(n)) => numbered(n, &v).is_some(),
+        _ => false,
+    });
+    if !vector {
+        return None;
+    }
+    let all: Vec<String> = (1..=v.n).map(|j| component(p, j)).collect();
+    Some(s.text(0, 2) + &all.join(",") + ")=" + &open_range(&s, 5, s.toks.len() - 1, &v, None, &Names::default()))
 }
 
 /// 行の中の文字を全部開く（無ければ None）
@@ -243,6 +306,8 @@ pub(super) fn open(source: &str, names: &Names, params: &Params) -> Option<Strin
     if !source.contains("⦄^(") {
         return None;
     }
+    let headed = argument(source, params);
+    let source = headed.as_deref().unwrap_or(source);
     // 束縛する文字が無ければ、名前は替えない
     let text = named_basis(source);
     find(&Scan::new(&text)?, params)?;
