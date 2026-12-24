@@ -1080,7 +1080,9 @@ export function viewDefinitionName(source: string): string | null {
   // 代数（文書 32 の BA2。core/src/algebra.rs の declare）: 演算の行 x∧_(D)y=…・¬_(D)x=…・x⋆y=… は D∧・D¬・⋆、組の行 K=(…)・演算表の行は K
   const operands = '(?:[A-Za-z]\\w*|\\([A-Za-z]\\w*(?:,[A-Za-z]\\w*)*\\))'
   const operation = new RegExp(`^(?:${operands})?\\s*([∧∨¬⇒⊓⊔⋆⊗⊞⊠])(?:_\\((\\w+)\\))?\\s*${operands}\\s*=`).exec(text)
-  if (operation && (operation[2] !== undefined || '⊓⊔⋆⊗⊞⊠'.includes(operation[1]))) return (operation[2] ?? '').replace('_', '') + operation[1]
+  // 左に相手の無い ⋆α=… は、微分形式の星（文書 39 の WF4）
+  const hodge = text.startsWith('⋆')
+  if (operation && !hodge && (operation[2] !== undefined || '⊓⊔⋆⊗⊞⊠'.includes(operation[1]))) return (operation[2] ?? '').replace('_', '') + operation[1]
   const algebra = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*(.+)$/s.exec(text)
   if (algebra && (algebra[3].startsWith('@optable(') || isAlgebraText(algebra[3]))) return plainName(algebra[1]) + (algebra[2] ?? '')
   // 様相 Q=□_(R)P・上に閉じた集合 T={Up}(R)・平面の直線 a=@span(…)・束 L={Sub}(a,b,c)（文書 32 の BA10。core/src/views/modal.rs）
@@ -1094,6 +1096,10 @@ export function viewDefinitionName(source: string): string | null {
   // 微分形式 ω=x dy-y dx・σ=x dy∧dz・η=dω（文書 36 の RG2。core/src/forms.rs の definition）
   const form = /^([A-Za-z]|sigma|tau|mu|nu|psi|\{\w+\})(?:_(\d+))?\s*=([^=<>≠∈⇔∣@]+)$/.exec(text)
   if (form && !/^[xyzwd]$/.test(form[1]) && /(?:^|[^A-Za-z])d\s*(?:[xyzwrstuvqp](?![A-Za-z(])|\{\w+\}|(?:theta|phi|sigma|tau|mu|nu|psi)\b)/.test(form[3])) return plainName(form[1]) + (form[2] ?? '')
+  // 計量の行 ds²=…（core/src/forms/metric.rs の LINE）と、演算で決めた形式・ベクトル場 β=𝓛_X α・V=(df)^♯・Z=[X,Y]（文書 39 の WF4）
+  if (/^ds\^\(2\)\s*=[^=]+$/.test(text)) return 'ds²'
+  const made = /^([A-Za-z]|sigma|tau|mu|nu|psi|\{\w+\})(?:_(\d+))?\s*=([^=<>≠∈⇔∣]+)$/.exec(text)
+  if (made && !/^[xyzwd]$/.test(made[1]) && (/[⋆⌟♭♯]|\{cal_L\}_\(|\{iota\}_\(|\{vol\}/.test(made[3]) || /^\s*\[[A-Z](?:_\d+)?,[A-Z](?:_\d+)?\]\s*$/.test(made[3]))) return plainName(made[1]) + (made[2] ?? '')
   // 括弧が 2 つの定義 K(P,Q)(x,y) = …・ギリシャ文字の引数 I(ω) = …（文書 29 の一般の引数・文書 39 の自分で決めた演算）
   const arg = '(?:[A-Za-z](?:_\\d+)?|theta|phi|rho|sigma|tau|mu|nu|psi|\\{\\w+\\})'
   const names = `\\(\\s*${arg}(?:\\s*,\\s*${arg})*\\s*\\)\\s*`

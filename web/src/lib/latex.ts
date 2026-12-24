@@ -120,6 +120,11 @@ const SYMBOLS: Record<string, string> = {
   '%': '/100',
   // ⋆ は、演算の定義の行 x⋆y=… が無ければ積（計算エンジンの `algebra` が決める。文書 32 の BA2）
   star: '⋆',
+  // 微分形式の挿入 X⌟α と、計量で添字を上げ下げする X^♭・α^♯（文書 39 の WF4）
+  lrcorner: '⌟',
+  intprod: '⌟',
+  flat: '♭',
+  sharp: '♯',
   // 妥当・帰結 K⊨φ・φ⊨_K ψ と、束の演算
   models: '⊨',
   vDash: '⊨',
@@ -2085,7 +2090,8 @@ class Converter {
     const { sub, sup, k: next } = limitsAt(this.toks, closeAt)
     if (!sub || sup || !sub.length || splitTop(sub, rel).length !== 1) return false
     // 点での形式 (F^*(dx\wedge dy))_{(a,b)}・(x\,dx+y\,dy)_p（文書 39 の WF1）
-    if (inner.some((_, k) => differentialAt(inner, k) !== null)) {
+    const operated = inner.some((t) => t === '\\star' || t === '\\lrcorner' || t === '\\flat') || (inner.includes('\\mathcal') && inner.some((t) => FORM_LETTERS.has(t)))
+    if (operated || inner.some((_, k) => differentialAt(inner, k) !== null)) {
       this.out += `(${new Converter(inner).run().trim()})_(${new Converter(sub).run().trim()})`
       this.i = next
       return true
@@ -2114,7 +2120,8 @@ class Converter {
     let k = this.i
     while (SPACES.has(this.toks[k] ?? '')) k++
     const call = this.toks[k] === '(' || this.toks[k] === '\\left'
-    if (!sub || (latin && (sub.kind === 'digits' || call))) {
+    // 挿入 i_X(dx\wedge dy)（文書 39 の WF4）だけは、括弧が続いても名前 {i_X}
+    if (!sub || (latin && (sub.kind === 'digits' || (call && latin[1] !== 'i')))) {
       this.i = save
       return false
     }
@@ -3067,6 +3074,11 @@ class Converter {
         this.out += ` {${n}} `
         return
       }
+      case 'mathbin': {
+        // \mathbin{\lrcorner} は、間の取り方だけの指定
+        this.out += ` ${this.arg()} `
+        return
+      }
       case 'mathcal':
       case 'mathscr':
       case 'mathfrak':
@@ -3155,6 +3167,11 @@ class Converter {
         // 太字の 1 文字 \mathbf{F} はベクトルの名前（\vec{F} と同じ名前。F とは別）
         if (name === 'mathbf' && /^[A-Za-z]$/.test(s)) {
           this.out += ` {vec_${s}} `
+          return
+        }
+        // 体積の形式 \mathrm{vol}・\mathrm{vol}_g（文書 39 の WF4。集合の体積 \mathrm{vol}(V) は今までどおり）
+        if (s === 'vol' && !['(', '\\left'].includes(this.peek() ?? '')) {
+          this.out += ' {vol}'
           return
         }
         // 縦棒 1 本の条件 \operatorname{Var}(X|Y)（文書 36 の RG1）
@@ -4340,7 +4357,7 @@ class Converter {
     let k = this.i
     while (SPACES.has(this.toks[k] ?? '')) k++
     const next = this.toks[k] ?? ''
-    const operand = /^[A-Za-z]$/.test(next) || ['(', '\\left', '\\frac', '\\mathrm', '\\iota'].includes(next) || FORM_LETTERS.has(next)
+    const operand = /^[A-Za-z]$/.test(next) || ['(', '\\left', '\\frac', '\\mathrm', '\\iota', '\\star', '\\mathcal'].includes(next) || FORM_LETTERS.has(next)
     const field = sub.some((t) => /^[A-Za-z]$/.test(t))
     if (!operand || !field) {
       this.i = save
@@ -4987,7 +5004,7 @@ function formIntegrandEnd(toks: Token[], start: number): number | null {
         if (depth === 0) plain = true
       }
       const name = t === '_' ? null : t
-      if (name !== null && FORM_LETTERS.has(name)) named = true
+      if (name !== null && (FORM_LETTERS.has(name) || name === '\\flat')) named = true
       if (t === 'd' && (toks[k + 1] === '(' || (toks[k + 1] === '\\left' && toks[k + 2] === '('))) named = true
     }
     return { end: k, wedge: wedge && (any || named), plain, named }

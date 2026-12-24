@@ -54,6 +54,10 @@ impl Book<'_> {
                     coords.extend(self.coord(v));
                     moved.push(v.to_string());
                 }
+                // Δ_H の H は、関数でなく記号の名前
+                if v == "H" && k > 1 && matches!(t.tok(k - 2), Some(Tok::Op(o)) if o == "fdiff") {
+                    continue;
+                }
                 if self.params.contains_key(v) || self.coord(v).is_some() || matches!(v, "d" | "e" | "i" | "T") || !v.starts_with(|c: char| c.is_ascii_alphabetic()) {
                     continue;
                 }

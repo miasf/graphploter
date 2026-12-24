@@ -1,4 +1,4 @@
-// 微分形式の書き方（文書 39 の WF0〜WF2b）: LaTeX → 計算エンジンの文。計算は core/tests/differential_forms.rs
+// 微分形式の書き方（文書 39 の WF0〜WF2b・WF4）: LaTeX → 計算エンジンの文。計算は core/tests/differential_forms.rs・metric_forms.rs
 import { latexToSetText, latexToText } from './latex.ts'
 import { viewDefinitionName } from './views/viewNames.ts'
 
@@ -63,7 +63,34 @@ for (const [latex, want] of [
   [R`dx^1\wedge\cdots\wedge dx^n`, 'dx^(1)∧…∧dx^(n)'],
   // 括弧でくくった式の偏微分
   [R`\frac{\partial(x^2y)}{\partial x}`, '@diff(x)(x^(2)y)'],
+  // 挿入の別の書き方・リー微分・交換子（WF4）
+  [R`i_X\alpha`, '{i_X}{alpha}'],
+  [R`i_X(dx\wedge dy)`, '{i_X}(dx∧dy)'],
+  [R`i_{X}\left(dx\wedge dy\right)`, '{i_X}(dx∧dy)'],
+  [R`X\lrcorner\alpha`, 'X⌟{alpha}'],
+  [R`X\mathbin{\lrcorner}(dx\wedge dy)`, 'X⌟(dx∧dy)'],
+  [R`\mathcal L_X\omega=d(\iota_X\omega)+\iota_X(d\omega)`, '{cal_L}_(X){omega}=d({iota}_(X){omega})+{iota}_(X)(d{omega})'],
+  [R`\mathcal{L}_{X}Y=[X,Y]`, '{cal_L}_(X)Y=[X,Y]'],
+  [R`(\mathcal L_X\omega)_p(v)`, '({cal_L}_(X){omega})_(p)(v)'],
+  // 計量・星・♭・♯・余微分
+  [R`\alpha\wedge\star\beta=\langle\alpha,\beta\rangle\,\mathrm{vol}_g`, '{alpha}∧⋆{beta}=@dot({alpha},{beta}){vol}_(g)'],
+  [R`\star1=\operatorname{vol}`, '⋆1={vol}'],
+  [R`\star_g\alpha`, '⋆_(g){alpha}'],
+  [R`\alpha\wedge*\beta`, '{alpha}∧*{beta}'],
+  [R`X^\flat`, 'X^(♭)'],
+  [R`\left(df\right)^{\sharp}`, '(df)^(♯)'],
+  [R`\operatorname{rot}X=(\star dX^\flat)^\sharp`, '@rotX=(⋆dX^(♭))^(♯)'],
+  [R`\nabla\cdot X=\star d\star X^{\flat}`, '@divX=⋆d⋆X^(♭)'],
+  [R`\Delta_H\alpha=d\delta\alpha+\delta d\alpha`, '@fdiff(H){alpha}=d{delta}{alpha}+{delta}d{alpha}'],
+  [R`\delta(x\,dx)`, 'dirac(xdx)'],
+  [R`ds^2=dr^2+r^2d\theta^2`, 'ds^(2)=dr^(2)+r^(2)dtheta^(2)'],
+  [R`\int_C\star X^\flat`, IN('x,y', 'C', '⋆X^(♭)')],
+  [R`\int_C\star\omega`, IN('x,y', 'C', '⋆{omega}')],
   // 今までの読み
+  [R`\mathcal{L}[t]`, '@laplace(t)(t)'],
+  [R`\delta_{ij}`, '@cdiff(ij)'],
+  [R`a\star b`, 'a⋆b'],
+  [R`\mathrm{vol}(V)`, 'vol(V)'],
   [R`\int_0^1x\,dx+1`, '@int(x,0,1)(x)+1'],
   [R`\int_0^1x+y\,dx`, '@int(x,0,1)(x+y)'],
   [R`\iint_Df\,dA`, '@intset((x,y),(x,y)∈D;{d_A})(f)'],
@@ -86,6 +113,13 @@ for (const [latex, name] of [
   [R`\omega=x_1\,dx_2`, 'omega'],
   [R`d(ax)=a\,dx`, null],
   [R`f(x,y)=0`, null],
+  [R`ds^2=dr^2+r^2d\theta^2`, 'ds²'],
+  [R`g=dx^2+2dy^2`, 'g'],
+  [R`\beta=\star\alpha`, 'beta'],
+  [R`V=(df)^\sharp`, 'V'],
+  [R`Z=[X,Y]`, 'Z'],
+  [R`h=\mathcal L_Xf`, 'h'],
+  [R`\star dx=dy`, null],
 ] as [string, string | null][]) {
   const got = viewDefinitionName(latexToText(latex))
   if (got !== name) failures.push(`${latex} の名前\n    結果: ${got}\n    期待: ${name}`)

@@ -263,12 +263,8 @@ fn a_matrix_keeps_its_adjoint_and_an_unknown_map_is_named() {
     assert!(error(&["B=x dy", "F^(∗)B"]).contains("F が写像として決まっていません"));
     // 成分の数と形式の座標が合わない
     assert!(error(&["F(t)=(t,t^(3))", "F^(∗)(x dz)"]).contains("座標が決まりません"));
-    // まだ無い演算は断る
-    for rows in [&["⋆dx=dy"][..], &["A=y dx", "⋆A=y dy"], &["A=y dx", "{delta}A=0"]] {
-        if let Ok(l) = Sheet::new(rows).read(rows.len() - 1) {
-            assert!(!l.kind.contains(TRUE) && !l.kind.contains(FALSE), "{rows:?}: {}", l.kind);
-        }
-    }
+    // 星と余微分（tests/metric_forms.rs）
+    decided(&[(&["⋆dx=dy"], true), (&["A=y dx", "⋆A=y dy"], true), (&["A=y dx", "⋆A=-y dy"], false), (&["A=y dx", "{delta}A=0"], true)]);
 }
 
 // ---- WF2 挿入と自分で決めた演算 ----

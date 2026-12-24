@@ -1,8 +1,10 @@
-//! 形式に働く演算（文書 39 の WF1・WF2）: 点での値 $\omega_p(v)$・引き戻し $F^*\alpha$・挿入 $\iota_X\alpha$。
+//! 形式に働く演算（文書 39 の WF1・WF2・WF4）: 点での値 $\omega_p(v)$・引き戻し $F^*\alpha$・挿入 $\iota_X\alpha$（$i_X\alpha$・$X\lrcorner\alpha$ も）と、
+//! 左に書く演算の見分け（リー微分・星・余微分・ラプラス。計算は [`super::lie`]・[`super::metric`]）。
 //!
 //! - 引き戻しは、係数の座標に写像の成分を**同時に**入れ、$dx_i$ を $dF_i=\sum_j\frac{\partial F_i}{\partial u_j}du_j$ に替えて ∧ を取る
 //!   （小行列式。$F(u,v)=(v,u)$ でも文字が混ざらない）
 //! - ベクトル・写像・範囲の「k 番目の成分」と座標の対応は、形式に出る文字から決める（[`Book::ambient`]）。決まらなければ断る
+//! - 星 ⋆・`*` は、左に掛ける相手が無いか、右だけが形式のとき。`2*dx` は今までどおり積。δ・$i_X$ は、右に形式があるとき（$\delta(x)$・虚数単位と分ける）
 //! - 記号の見分けは、作用する相手で: `F^*` は、F が写像（引数のある行・合成 $G\circ F$）で右に式があるときだけ。行列 A の `A^*` は今までどおり
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -10,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::algebra::{Coord, Form};
 use super::read::{glue, Book, Text, DEEP};
 use crate::exact::vanish;
+use crate::functions::Func;
 use crate::parser::Tok;
 
 /// 写像 `F(u,v)=(…)`
@@ -24,10 +27,10 @@ pub(super) struct Map {
 /// ベクトル（成分の文）。ベクトル場 `X(x,y)=(…)` なら、引数の名前も
 #[derive(Debug, Clone)]
 pub(super) struct Vector {
-    comps: Vec<String>,
-    args: Option<Vec<String>>,
+    pub comps: Vec<String>,
+    pub args: Option<Vec<String>>,
     /// 決めていない `e_2`（成分の数の決まらない基本ベクトル）
-    basis: bool,
+    pub basis: bool,
 }
 
 /// 形式の後ろに書いた点とベクトル
@@ -41,6 +44,25 @@ pub(super) struct Application {
 enum Operator {
     Pull(Map),
     Insert(Vector),
+    Lie(Vector),
+    /// 計量の名前（$\star_g$ の g）
+    Star(Option<String>),
+    Codifferential,
+    Laplace,
+}
+
+/// WF4 の記号のある文か（早く帰るための目安）
+pub(super) fn hinted(text: &str) -> bool {
+    text.contains(['⋆', '⌟', '♭', '♯', '∗', '⊛', '[']) || ["cal_L", "{delta}", "dirac", "@fdiff(", "vol", "{iota}", "i_", "@dot(", "@norm("].iter().any(|w| text.contains(w))
+}
+
+/// 字句 `at` から `^(♭)`・`^♭` が続くなら、その終わり
+pub(super) fn raised(t: &Text, at: usize, mark: char) -> Option<usize> {
+    match (t.tok(at)?, t.tok(at + 1)?) {
+        (Tok::Caret, Tok::LParen) if t.tok(at + 2) == Some(&Tok::Sym(mark)) && t.tok(at + 3) == Some(&Tok::RParen) => Some(at + 4),
+        (Tok::Caret, Tok::Sym(c)) if *c == mark => Some(at + 2),
+        _ => None,
+    }
 }
 
 impl Book<'_> {
@@ -89,7 +111,7 @@ impl Book<'_> {
     }
 
     /// 字句 a..b がベクトルなら、その成分。`(1,2)`・行で決めた名前・ベクトル場・`2v-w`・`(u+v)/2`
-    fn arrow(&self, t: &Text, a: usize, b: usize, depth: usize) -> Option<Vector> {
+    pub(super) fn arrow(&self, t: &Text, a: usize, b: usize, depth: usize) -> Option<Vector> {
         if a >= b || depth >= DEEP {
             return None;
         }
@@ -117,6 +139,20 @@ impl Book<'_> {
         let mut found: Option<(usize, usize, Vector)> = None;
         let mut k = a;
         while k < b {
+            // α(X) は数
+            if let Some(end) = self.applies(t, k, b, depth) {
+                k = end;
+                continue;
+            }
+            // [X,Y]・(df)^♯・𝓛_X Y・∇f
+            if let Some((end, v)) = self.made(t, k, b, depth) {
+                if found.is_some() || k > a && matches!(t.tok(k - 1), Some(Tok::Caret | Tok::Slash)) {
+                    return None;
+                }
+                found = Some((k, end, v));
+                k = end;
+                continue;
+            }
             let end = match t.tok(k)? {
                 Tok::LParen => t.close(k).filter(|e| *e < b)? + 1,
                 _ if matches!(t.tok(k + 1), Some(Tok::LParen)) && !matches!(t.tok(k)?, Tok::Star | Tok::Slash | Tok::Num(_)) => {
@@ -125,7 +161,7 @@ impl Book<'_> {
                     if call { t.close(k + 1).filter(|e| *e < b)? + 1 } else { k + 1 }
                 }
                 Tok::LMat => t.close(k).filter(|e| *e < b)? + 1,
-                Tok::Rel(_) | Tok::Comma | Tok::Sym(_) | Tok::LBracket | Tok::RParen => return None,
+                Tok::Rel(_) | Tok::Comma | Tok::Sym(_) | Tok::LBracket | Tok::RParen | Tok::Op(_) | Tok::Compose => return None,
                 _ => k + 1,
             };
             let before = k.checked_sub(1).filter(|j| *j >= a).and_then(|j| t.tok(j));
@@ -191,7 +227,7 @@ impl Book<'_> {
             return (b == a + 1).then(|| Vector { comps: (1..=k).map(|j| if j == k { "1".into() } else { "0".into() }).collect(), args: None, basis: true });
         };
         if args.is_empty() {
-            let r = Text::read(right).filter(|_| b == a + 1)?;
+            let r = Text::read(super::lie::unset(right)).filter(|_| b == a + 1)?;
             return self.arrow(&r, 0, r.toks.len(), depth + 1);
         }
         let map = self.map(name, depth + 1).filter(|m| m.comps.len() > 1)?;
@@ -208,17 +244,18 @@ impl Book<'_> {
         Some(Vector { comps, args: None, basis: false })
     }
 
-    /// 形式 `f` の座標の上の成分。ベクトル場の引数は、座標の名前に替える
-    fn along(&self, v: &Vector, f: &Form) -> Result<BTreeMap<Coord, String>, String> {
+    /// 形式 `f` の座標の上の成分。ベクトル場の引数が f の座標を全部含めばその座標、ほかは座標の名前に替える
+    pub(super) fn along(&self, v: &Vector, f: &Form) -> Result<BTreeMap<Coord, String>, String> {
         let n = v.comps.len();
+        let own = v.names(self);
         let names = if v.basis {
             (n..n + 8).find_map(|n| self.ambient(f, n).ok()).ok_or("基本ベクトルの成分と座標の対応が決まりません（成分を (1, 0) のように書いてください）")?
+        } else if v.args.is_some() && own.len() == n && self.used(f).iter().all(|c| own.contains(c)) {
+            own
         } else {
             self.ambient(f, n)?
         };
-        let put: BTreeMap<String, String> = v.args.iter().flatten().zip(&names).filter(|(a, c)| **a != c.name()).map(|(a, c)| (a.clone(), c.written())).collect();
-        let comps = v.comps.iter().map(|c| if put.is_empty() { Ok(c.clone()) } else { self.substitute(c, &put) });
-        names.iter().cloned().zip(comps).map(|(k, c)| Ok((k, c?))).collect()
+        self.along_names(v, &names)
     }
 
     // ---- 座標の対応 ----
@@ -232,7 +269,10 @@ impl Book<'_> {
 
     /// n 個の成分に当たる座標の並び。形式に出る文字を全部含む、ふつうの並び（x, y, z, w・x_1, …, x_n・r, θ, z・q, p など）
     pub(super) fn ambient(&self, f: &Form, n: usize) -> Result<Vec<Coord>, String> {
-        let used = self.used(f);
+        self.ambient_of(&self.used(f), n)
+    }
+
+    pub(super) fn ambient_of(&self, used: &BTreeSet<Coord>, n: usize) -> Result<Vec<Coord>, String> {
         let list = |names: &[&str]| names.iter().map(|n| Coord::named(n)).collect::<Vec<_>>();
         let numbered = |stem: &str, n: usize| (1..=n).map(|k| Coord::named(&format!("{stem}{k}"))).collect::<Vec<_>>();
         let mut families: Vec<Vec<Coord>> = Vec::new();
@@ -354,12 +394,12 @@ impl Book<'_> {
     pub(crate) fn constants(&self, text: &str) -> Vec<String> {
         let mut free = Vec::new();
         self.free_names(text, 0, &mut free);
-        free.retain(|v| !super::unknown::is_jet(v) && !self.is_unknown(v) && v != "d" && v != "∗" && !v.starts_with("iota") && self.coord(v).is_none());
+        free.retain(|v| !super::unknown::is_jet(v) && !self.is_unknown(v) && v != "d" && v != "∗" && !v.starts_with("iota") && v != "cal_L" && v != "delta" && self.coord(v).is_none());
         free
     }
 
     /// 整理した係数（0 の項は除く）。式のまま計算できない係数は、文のまま
-    fn tidy(&self, f: Form) -> Form {
+    pub(super) fn tidy(&self, f: Form) -> Form {
         let mut out = Form { terms: BTreeMap::new(), ..f.clone() };
         for (key, c) in f.terms {
             match self.term(&c).ok().map(|(t, a)| vanish::simple(&t, &a)) {
@@ -453,49 +493,295 @@ impl Book<'_> {
 
     // ---- 演算 ----
 
-    /// 字句 k から演算 `F^(∗)`・`(G∘F)^(∗)`・`{iota}_(X)` が始まり、後ろに働く相手があれば、相手の始まり
+    /// 字句 k から演算 `F^(∗)`・`(G∘F)^(∗)`・`{iota}_(X)`・`{cal_L}_(X)`・`⋆` などが始まり、後ろに働く相手があれば、相手の始まり
     pub(super) fn operator_end(&self, t: &Text, k: usize, b: usize) -> Option<usize> {
-        let next = match t.tok(k)? {
-            Tok::Var(v) if v.starts_with("iota") && !self.params.contains_key(v) && self.sides(v).is_none() => {
-                if v == "iota" {
-                    if t.tok(k + 1) != Some(&Tok::Sub) || t.tok(k + 2) != Some(&Tok::LParen) {
-                        return None;
-                    }
-                    t.close(k + 2)? + 1
-                } else {
-                    k + 1
-                }
-            }
-            Tok::Var(_) => starred(t, k + 1)?,
-            Tok::LParen => starred(t, t.close(k)? + 1)?,
-            _ => return None,
-        };
-        let operand = next < b && !matches!(t.tok(next)?, Tok::Plus | Tok::Minus | Tok::Star | Tok::Slash | Tok::Caret | Tok::RParen | Tok::Comma | Tok::Rel(_) | Tok::Sym(_));
-        (operand && self.operator(t, k, next).is_some()).then_some(next)
+        self.operator(t, k, b).map(|o| o.1)
     }
 
-    fn operator(&self, t: &Text, k: usize, next: usize) -> Option<Operator> {
-        if let Some(v) = t.var(k).filter(|v| v.starts_with("iota")) {
-            let x = match v.strip_prefix("iota_") {
-                Some(name) => {
-                    let r = Text::read(&crate::views::written(name))?;
-                    self.arrow(&r, 0, r.toks.len(), 0)?
-                }
-                None => self.arrow(t, k + 3, next - 1, 0)?,
-            };
-            return Some(Operator::Insert(x));
+    /// 演算の相手が書いてあるか
+    fn follows(&self, t: &Text, next: usize, b: usize) -> bool {
+        next < b && !matches!(t.tok(next), None | Some(Tok::Plus | Tok::Minus | Tok::Star | Tok::Slash | Tok::Caret | Tok::RParen | Tok::RBracket | Tok::Comma | Tok::Rel(_))) && !matches!(t.tok(next), Some(Tok::Sym(c)) if *c != '⋆')
+    }
+
+    /// 字句 a からの積（次の ∧・+ の前まで）が、微分形式か
+    fn formal_product(&self, t: &Text, a: usize, b: usize) -> bool {
+        let stop = |k: usize| k > a && matches!(t.toks[k].tok, Tok::Sym('∧' | '⊗') | Tok::Plus | Tok::Minus | Tok::Rel(_) | Tok::Comma) && !matches!(t.toks[k - 1].tok, Tok::Star | Tok::Slash | Tok::Caret);
+        let end = t.outside(a, b, stop).first().copied().unwrap_or(b);
+        // 囲む括弧の終わりを越えない
+        let mut depth = 0;
+        let close = (a..end).find(|k| {
+            depth += super::read::step(&t.toks[*k].tok);
+            depth < 0
+        });
+        self.formal_in(t, a, close.unwrap_or(end), 0)
+    }
+
+    /// 字句 k のすぐ左が、微分形式の終わりか
+    fn formal_before(&self, t: &Text, k: usize) -> bool {
+        let Some(j) = k.checked_sub(1) else { return false };
+        match t.tok(j) {
+            Some(Tok::RParen) => {
+                let open = (0..j).rev().find(|o| t.tok(*o) == Some(&Tok::LParen) && t.close(*o) == Some(j));
+                open.is_some_and(|o| self.formal_in(t, o + 1, j, 0) || o > 0 && self.formal_before(t, o - 1) && matches!(t.tok(o - 1), Some(Tok::Caret | Tok::Sub)))
+            }
+            Some(Tok::Var(v)) => self.named(v, 0).is_some() || j > 0 && t.var(j - 1) == Some("d") && self.differential(t, j - 1, k, 0).is_some(),
+            _ => false,
         }
-        let end = if t.tok(k) == Some(&Tok::LParen) { t.close(k)? + 1 } else { k + 1 };
-        self.map_in(t, k, end, 0).map(Operator::Pull)
+    }
+
+    /// 字句 k の ⋆・`*`・`⊛` が星か。その計量の名前と、相手の始まり
+    fn star_head(&self, t: &Text, k: usize, b: usize) -> Option<(Option<String>, usize)> {
+        let sign = matches!(t.tok(k)?, Tok::Sym('⋆'));
+        if !sign && !matches!(t.tok(k)?, Tok::Star | Tok::Ast) {
+            return None;
+        }
+        // ⋆_(g)
+        let (name, next) = match (t.tok(k + 1), t.var(k + 3), t.tok(k + 4)) {
+            (Some(Tok::Sub), Some(g), Some(Tok::RParen)) => (Some(g.to_string()), k + 5),
+            _ => (None, k + 1),
+        };
+        if !self.follows(t, next, b) {
+            return None;
+        }
+        let first = k == 0 || matches!(t.tok(k - 1), Some(Tok::LParen | Tok::LBracket | Tok::Plus | Tok::Minus | Tok::Rel(_) | Tok::Comma | Tok::Sym('∧' | '⊗' | '⋆' | '⌟'))) || t.var(k - 1) == Some("d") && self.free();
+        let yes = if sign { first || self.formal_product(t, next, b) && !self.formal_before(t, k) } else { first && self.formal_product(t, next, b) };
+        yes.then_some((name, next))
+    }
+
+    /// 文に微分形式の星があるか（代数の道が ⋆ を積に替える前に見る）
+    pub(super) fn has_star(&self, text: &str) -> bool {
+        Text::read(text).is_some_and(|t| (0..t.toks.len()).any(|k| t.tok(k) == Some(&Tok::Sym('⋆')) && self.star_head(&t, k, t.toks.len()).is_some()))
+    }
+
+    fn operator(&self, t: &Text, k: usize, b: usize) -> Option<(Operator, usize)> {
+        let unset = |v: &str| !self.params.contains_key(v) && self.sides(v).is_none();
+        let name_vector = |name: &str| {
+            let r = Text::read(&crate::views::written(name))?;
+            self.arrow(&r, 0, r.toks.len(), 0)
+        };
+        let (op, next) = match t.tok(k)? {
+            Tok::Sym('⋆') | Tok::Star | Tok::Ast => {
+                let (name, next) = self.star_head(t, k, b)?;
+                (Operator::Star(name), next)
+            }
+            Tok::Var(v) if v.starts_with("iota") && unset(v) => match v.strip_prefix("iota_") {
+                Some(name) => (Operator::Insert(name_vector(name)?), k + 1),
+                None if v == "iota" && t.tok(k + 1) == Some(&Tok::Sub) && t.tok(k + 2) == Some(&Tok::LParen) => {
+                    let close = t.close(k + 2)?;
+                    (Operator::Insert(self.arrow(t, k + 3, close, 0)?), close + 1)
+                }
+                None => return None,
+            },
+            // i_X α（右が形式のとき。虚数単位・番号の i と分ける）
+            Tok::Var(v) if v.starts_with("i_") && unset(v) => (Operator::Insert(name_vector(&v[2..])?), k + 1),
+            Tok::Var(v) if v == "cal_L" => {
+                let (x, next) = self.lie_head(t, k)?;
+                // 𝓛_X Y はベクトル場
+                if !self.follows(t, next, b) || !self.formal_product(t, next, b) && self.arrow(t, next, b, 0).is_some() {
+                    return None;
+                }
+                (Operator::Lie(x), next)
+            }
+            Tok::Var(v) if v == "delta" && unset(v) && (self.formal_product(t, k + 1, b) || k > 0 && t.var(k - 1) == Some("d") && self.function(t, k + 1)) => (Operator::Codifferential, k + 1),
+            // δ(…) は、括弧の中が形式のとき（ディラックの δ(x) と分ける）
+            Tok::Func(Func::Dirac) if t.tok(k + 1) == Some(&Tok::LParen) && t.close(k + 1).is_some_and(|e| e < b && self.formal_in(t, k + 2, e, 0)) => (Operator::Codifferential, k + 1),
+            // Δ_H α・Δ_H f（H を幅でなく、名前と読む。差分 Δ_x f は、x が座標）
+            Tok::Op(o) if o == "fdiff" && t.var(k + 2) == Some("H") && t.tok(k + 3) == Some(&Tok::RParen) && unset("H") => {
+                let next = k + 4;
+                let over = t.var(next).and_then(|f| self.sides(f)).is_some_and(|(a, _)| a.contains(&"H")) || (next..b).any(|j| t.var(j) == Some("H"));
+                if over {
+                    return None;
+                }
+                (Operator::Laplace, next)
+            }
+            // X⌟α
+            _ if self.hook(t, k, b).is_some() => {
+                let end = self.hook(t, k, b)?;
+                (Operator::Insert(self.arrow(t, k, end, 0)?), end + 1)
+            }
+            Tok::Var(_) => {
+                let next = starred(t, k + 1)?;
+                (Operator::Pull(self.map_in(t, k, k + 1, 0)?), next)
+            }
+            Tok::LParen => {
+                let end = t.close(k)? + 1;
+                let next = starred(t, end)?;
+                (Operator::Pull(self.map_in(t, k, end, 0)?), next)
+            }
+            _ => return None,
+        };
+        self.follows(t, next, b).then_some((op, next))
+    }
+
+    /// 字句 k からのベクトル 1 つのすぐ後ろが ⌟ なら、その字句
+    fn hook(&self, t: &Text, k: usize, b: usize) -> Option<usize> {
+        let end = match t.tok(k)? {
+            Tok::LParen | Tok::LMat => t.close(k)? + 1,
+            Tok::Var(_) if t.tok(k + 1) == Some(&Tok::LParen) => t.close(k + 1)? + 1,
+            Tok::Var(_) => k + 1,
+            _ => return None,
+        };
+        (end < b && t.tok(end) == Some(&Tok::Sym('⌟'))).then_some(end)
+    }
+
+    /// 演算の頭か、形式 1 つ（X^♭・⟨α,β⟩・vol）が字句 k から始まるなら、その次の字句と、それだけで形式の式と決まるか
+    pub(super) fn head(&self, t: &Text, k: usize, b: usize, depth: usize) -> Option<(usize, bool)> {
+        if let Some(end) = self.unit(t, k, b, depth) {
+            // 数のベクトルの ⟨X,Y⟩ だけなら、今までの内積
+            let form = !matches!(t.tok(k), Some(Tok::Op(_))) || self.formal_in(t, k + 2, t.outside(k + 2, end - 1, |j| t.toks[j].tok == Tok::Comma).first().copied().unwrap_or(end - 1), depth);
+            return Some((end, form));
+        }
+        let (op, next) = self.operator(t, k, b)?;
+        let sure = match op {
+            Operator::Insert(_) => false,
+            // F^*f: 引数を書かない関数。成分が 2 つ以上なら、式 F^*(x²y) も（1 つなら、共役の f^*(p) かもしれない）
+            Operator::Pull(m) => {
+                self.function(t, next) || m.comps.len() > 1 && t.tok(next) == Some(&Tok::LParen) && t.close(next).is_some_and(|e| t.outside(next + 1, e, |j| t.toks[j].tok == Tok::Comma).is_empty())
+            }
+            _ => true,
+        };
+        Some((next, sure))
+    }
+
+    /// 字句 k から始まる、形式 1 つの新しい書き方 X^♭・⟨α,β⟩・‖α‖・vol の終わり
+    pub(super) fn unit(&self, t: &Text, k: usize, b: usize, depth: usize) -> Option<usize> {
+        match t.tok(k)? {
+            Tok::Op(o) if matches!(o.as_str(), "dot" | "norm") => {
+                let end = t.close(k + 1).filter(|e| *e < b)?;
+                let parts = t.split(k + 2, end, &Tok::Comma);
+                let vectors = || parts.len() == 2 && parts.iter().all(|(p, q)| self.arrow(t, *p, *q, depth + 1).is_some_and(|v| v.args.is_some()));
+                (parts.iter().all(|(p, q)| self.formal_in(t, *p, *q, depth)) || vectors()).then_some(end + 1)
+            }
+            Tok::Var(v) if v == "vol" && !self.params.contains_key(v) && self.sides(v).is_none() && t.tok(k + 1) != Some(&Tok::LParen) => Some(match t.tok(k + 1) {
+                Some(Tok::Sub) => t.close(k + 2).filter(|e| *e < b)? + 1,
+                _ => k + 1,
+            }),
+            Tok::Var(_) | Tok::LParen | Tok::LMat => {
+                let close = match t.tok(k)? {
+                    Tok::Var(_) if t.tok(k + 1) != Some(&Tok::LParen) => k + 1,
+                    Tok::Var(_) => t.close(k + 1)? + 1,
+                    _ => t.close(k)? + 1,
+                };
+                let end = raised(t, close, '♭').filter(|e| *e <= b)?;
+                self.arrow(t, k, close, depth + 1).map(|_| end)
+            }
+            _ => None,
+        }
+    }
+
+    /// 字句 k が、引数を書かない関数の名前か
+    fn function(&self, t: &Text, k: usize) -> bool {
+        t.var(k).filter(|_| t.tok(k + 1) != Some(&Tok::LParen)).and_then(|f| self.sides(f)).is_some_and(|s| !s.0.is_empty())
+    }
+
+    /// 極座標の関数 f(r,θ) の `@lap f` が文にあるか（今ある Δ は x, y, z の演算なので、計量から計算する）
+    pub(super) fn polar_laplacian(&self, t: &Text) -> bool {
+        let n = t.toks.len();
+        (0..n).filter(|k| matches!(t.tok(*k), Some(Tok::Op(o)) if o == "lap")).any(|k| {
+            let round = |c: &Coord| matches!(c.name().as_str(), "r" | "theta" | "phi");
+            self.function(t, k + 1) && t.var(k + 1).and_then(|f| self.sides(f)).is_some_and(|(args, _)| args.len() > 1 && args.iter().any(|a| *a == "r") && args.iter().filter(|a| round(&Coord::named(&crate::views::unwritten(a)))).count() > 1)
+        })
+    }
+
+    /// [`Book::unit`] の形式
+    pub(super) fn unit_form(&self, t: &Text, k: usize, end: usize, depth: usize) -> Result<Form, String> {
+        match t.tok(k) {
+            Some(Tok::Op(o)) => {
+                let parts = t.split(k + 2, end - 1, &Tok::Comma);
+                let one = |(p, q): (usize, usize)| self.sum(t, p, q, depth);
+                let value = match parts[..] {
+                    [a] if o == "norm" => {
+                        let f = one(a)?;
+                        // 長さ √⟨α,α⟩
+                        let square = self.inner(&f, &f, None)?;
+                        let real = self.used(&f).iter().fold(crate::exact::assume::Assumptions::new(), |a, c| a.with(&c.name(), crate::exact::assume::Props::REAL));
+                        crate::exact::assume::refine(&crate::exact::term::pow(square, crate::exact::term::Term::rat(1, 2)), &real)
+                    }
+                    [a, c] if self.formal_in(t, a.0, a.1, depth) => self.inner(&one(a)?, &one(c)?, None)?,
+                    [a, c] => match (self.arrow(t, a.0, a.1, depth + 1), self.arrow(t, c.0, c.1, depth + 1)) {
+                        (Some(x), Some(y)) => self.dotted(&x, &y)?,
+                        _ => return Err("内積の中のベクトルを読めません".into()),
+                    },
+                    _ => return Err("内積は ⟨α, β⟩ のように、2 つ書いてください".into()),
+                };
+                Ok(Form::scalar(&self.written_term(&value)?))
+            }
+            Some(Tok::Var(v)) if v == "vol" => {
+                let name = (t.tok(k + 1) == Some(&Tok::Sub)).then(|| t.slice(k + 3, end - 1));
+                self.volume(name.as_deref().map(crate::views::unwritten).as_deref())
+            }
+            _ => {
+                let close = (k..end).rev().find(|j| t.tok(*j) == Some(&Tok::Caret)).ok_or("♭ を読めません")?;
+                let x = self.arrow(t, k, close, depth + 1).ok_or("♭ の相手のベクトルを読めません")?;
+                self.flat(&x)
+            }
+        }
+    }
+
+    /// 0 次の因子のうち、係数の文のままでは計算できないもの: 極座標の `@lap f` と、合成だけの `f∘F`。∇ の相手が x, y, z の式でなければ誤り
+    pub(super) fn scalar_unit(&self, t: &Text, k: usize, b: usize) -> Result<Option<(usize, String)>, String> {
+        match t.tok(k) {
+            Some(Tok::Op(o)) if matches!(o.as_str(), "lap" | "div" | "rot" | "curl" | "grad") => {
+                let Some(end) = self.operand(t, k + 1, b) else { return Ok(None) };
+                if o == "lap" && self.drifting(t, k + 1, end).iter().any(|c| c.axis().is_none()) {
+                    let value = self.laplacian(&self.coefficient(t, k + 1, end))?;
+                    return Ok(Some((end, format!("({})", self.written_term(&value)?))));
+                }
+                self.square(t, k + 1, end)?;
+                Ok(None)
+            }
+            Some(Tok::Var(f)) if t.tok(k + 1) == Some(&Tok::Compose) => {
+                let end = (k + 1..b).step_by(2).take_while(|j| t.tok(*j) == Some(&Tok::Compose) && *j + 1 < b).last().map_or(k + 1, |j| if t.tok(j + 1) == Some(&Tok::LParen) { t.close(j + 1).unwrap_or(j + 1) + 1 } else { j + 2 });
+                let single = self.sides(f).is_some_and(|s| !s.0.is_empty());
+                // f∘F(1,2) のような点での値は、今までの読み
+                if !single || end < b && t.tok(end) == Some(&Tok::LParen) {
+                    return Ok(None);
+                }
+                let Some(m) = self.map_in(t, k, end, 0).filter(|m| m.comps.len() == 1) else { return Ok(None) };
+                m.args.iter().for_each(|a| self.declare(&crate::views::unwritten(a)));
+                Ok(Some((end, format!("({})", m.comps[0]))))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// WF4 の演算のある文か（0 次・ベクトルの答えになってもよい）
+    pub(super) fn worked(&self, text: &str) -> bool {
+        self.hinted(text) && Text::read(text).is_some_and(|t| (0..t.toks.len()).any(|k| self.head(&t, k, t.toks.len(), 0).is_some_and(|h| h.1 || self.operator_end(&t, k, t.toks.len()).is_some()) || t.tok(k) == Some(&Tok::Sym('♯'))))
+    }
+
+    /// 記号か、`F^*`・ι_X のある文か
+    pub(super) fn hinted(&self, text: &str) -> bool {
+        hinted(text)
+    }
+
+    /// 等式の片側が、0 次の式（組・関係・論理でない）か
+    pub(super) fn scalar(&self, text: &str) -> bool {
+        let Some(t) = Text::read(text) else { return false };
+        let n = t.toks.len();
+        n > 0 && t.outside(0, n, |k| matches!(t.toks[k].tok, Tok::Comma | Tok::Rel(_) | Tok::Sym(_) | Tok::LMat)).is_empty() && self.arrow(&t, 0, n, 0).is_none()
+    }
+
+    /// 形式の行の道が、そのまま読む行か（中のベクトルの値だけを先に書き直さない）
+    pub(super) fn settled_row(&self, source: &str) -> bool {
+        self.metric_row(source).is_some() || self.fields(source).is_some() || self.field(source).is_some() || self.worked(source) && (self.is_form(source) || self.equation(source).is_some() || super::read::definition(source, self).is_some())
     }
 
     /// 字句 k から始まる演算を、右の積（字句 b まで）に働かせる
     pub(super) fn operate(&self, t: &Text, k: usize, b: usize, depth: usize) -> Result<Form, String> {
-        let next = self.operator_end(t, k, b).ok_or("微分形式の演算を読めません")?;
+        let (op, next) = self.operator(t, k, b).ok_or("微分形式の演算を読めません")?;
         let f = self.product(t, next, b, depth)?;
-        match self.operator(t, k, next).ok_or("微分形式の演算を読めません")? {
+        // 決めていない名前 1 つ（⋆β）を、定数の関数と読まない
+        if let Some(v) = t.var(next).filter(|v| f.degree == 0 && next + 1 == b && self.constants(&crate::views::written(v)).iter().any(|c| c == v)) {
+            return Err(format!("{0} が決まっていません（{0} = x dy のような微分形式の行か、関数の行を足してください）", crate::expand::screen_name(v)));
+        }
+        match op {
             Operator::Insert(x) => f.contracted(&self.along(&x, &f)?),
             Operator::Pull(m) => self.pulled(&f, &m),
+            Operator::Lie(x) => self.lie(&x, &f),
+            Operator::Star(name) => self.star(&f, name.as_deref()),
+            Operator::Codifferential => self.codifferential(&f, None),
+            Operator::Laplace => self.hodge_laplace(&f, None),
         }
     }
 
