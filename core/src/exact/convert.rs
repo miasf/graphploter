@@ -335,6 +335,14 @@ impl<'a> Converter<'a> {
             let t = self.term(a)?;
             return super::matrix::EMat::of_term(&t).and_then(|m| m.permanent()).ok_or_else(|| Stop::NotFound("パーマネントは正方行列で使えます".into()));
         }
+        // 掃き出し・分解の部品・右に並べた行列（文書 37 の LN3）
+        if crate::views::elimination::values::is_name(op) {
+            let value = self.term(args.last().ok_or_else(|| Stop::NotFound(format!("{op} の引数がありません")))?)?;
+            return crate::views::elimination::values::exact(op, args, &value).map_err(Stop::NotFound);
+        }
+        if op == "beside" {
+            return self.beside(args);
+        }
         if crate::views::walsh::FUNCTIONS.contains(&op) {
             return self.walsh_form(op, args, None);
         }
@@ -365,6 +373,25 @@ impl<'a> Converter<'a> {
             Some(Err(why)) => Err(Stop::NotFound(why)),
             None => Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
         }
+    }
+
+    /// 右に並べた行列 $[A\mid b]$・$[A\mid I]$
+    fn beside(&mut self, args: &[Expr]) -> Result<Term, Stop> {
+        let wrong = || Stop::NotFound("[A ∣ b] には、行の数がそろった行列・ベクトルを並べてください".into());
+        let mut parts: Vec<super::matrix::EMat> = Vec::new();
+        for e in args {
+            let unit = matches!(e, Expr::Var(n) if matches!(n.as_str(), "I" | "E") && !self.params.contains_key(n) && self.defs.get(n).is_none());
+            parts.push(match parts.first() {
+                Some(a) if unit => super::matrix::EMat::identity(a.rows),
+                _ => super::matrix::EMat::of_term(&self.term(e)?).ok_or_else(wrong)?,
+            });
+        }
+        let rows = parts.first().ok_or_else(wrong)?.rows;
+        if parts.iter().any(|p| p.rows != rows) {
+            return Err(wrong());
+        }
+        let a = (0..rows).flat_map(|i| parts.iter().flat_map(move |p| (0..p.cols).map(move |j| p.at(i, j).clone()))).collect();
+        Ok(super::matrix::EMat { rows, cols: parts.iter().map(|p| p.cols).sum(), a }.into_term())
     }
 
     pub fn term(&mut self, e: &Expr) -> Result<Term, Stop> {

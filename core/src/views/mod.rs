@@ -58,6 +58,7 @@ pub(crate) mod convergence;
 pub(crate) mod convexity;
 pub mod darboux;
 pub mod data;
+pub mod elimination;
 pub(crate) mod disc;
 pub(crate) mod evidence;
 pub mod evolve;
@@ -159,6 +160,9 @@ pub const VIEWS: &[(&str, &str, ViewFn)] = &[
     ("table", "table", table::row),
     ("spectrum", "signal", signal::spectrum),
     ("hull", "data", data::hull),
+    // 分解 plu(A)・ldl(A)（文書 37 の LN3）
+    ("plu", "elimination", elimination::command),
+    ("ldl", "elimination", elimination::command),
     ("voronoi", "data", data::voronoi),
     ("delaunay", "data", data::delaunay),
     // 名前の無い写像 (x,y)↦(…)（文書 25 の FV14b。latex.ts が作る）
@@ -214,6 +218,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("supremum", supremum::row),
     // 推移の図（文書 30 の DF11。⚙ で選んだ正方行列の行だけ）
     ("chain", chain::row),
+    // 掃き出し [A∣b]・PA=LU と、⚙ で手順を選んだ行列・Ax=b・1 次式の連立（文書 37 の LN3）
+    ("elimination", elimination::row),
     // 4 つの部分空間・Ax=b の最小二乗・直交化（文書 30 の DF4。⚙ で選んだ行と、今までは誤りの Ax=b だけ）
     ("subspaces", subspaces::row),
     // 冪集合・集合の集合と、その ∈・⊆・= の主張（文書 26 の SN21）
@@ -272,6 +278,7 @@ pub const CLAIMS: &[(&str, ClaimFn)] = &[
     ("set_of_sets", set_of_sets::claim),
     ("matrix_sets", matrix_sets::claim),
     ("numbers", numbers::claim),
+    ("elimination", elimination::claim),
     ("quotient", quotient::claim),
     ("lines", lines::claim),
     ("random", random::claim),
@@ -311,6 +318,11 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
     // 余因子行列・対角行列（文書 35 の DT2）
     ("adj", matrix_words::adj),
     ("diag", matrix_words::diag),
+    // 掃き出し（文書 37 の LN3）
+    ("rref", elimination::values::rref),
+    ("echelon", elimination::values::echelon),
+    ("linv", elimination::values::linv),
+    ("rinv", elimination::values::rinv),
     // 確率の行列の定常分布・吸い込まれる確率・平均の歩数（文書 30 の DF11）
     ("stationary", chain::values::still),
     ("absorb", chain::values::absorb),
@@ -385,6 +397,9 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("sigmamin", subspaces::values::sigma_min),
     ("sigmamax", subspaces::values::sigma_max),
     ("specrad", subspaces::values::radius),
+    // 右に並べた行列 [A∣b] と、分解の部品（文書 37 の LN3。`elimination/claims.rs` が PA=LU を書き直す）
+    ("beside", elimination::values::beside),
+    ("elimpart", elimination::values::part),
     // ヤコビ行列 J_F(u,v)・∂(X,Y)/∂(u,v)（文書 30 の DF14）
     ("jacobian", jacobian::jacobian),
     ("jacobianof", jacobian::jacobianof),
@@ -401,7 +416,7 @@ pub const BINDERS: &[&str] = &["upint", "lowint", "stieltjes", "lebint"];
 pub const PREFIXES: &[&str] = &["infpart", "suppart"];
 
 /// 絵でなく数だけを頼む口（画面の `askView(…)`。名前, 関数）。音の標本など、行の式の値をまとめて欲しいとき
-pub const ASKS: &[(&str, AskFn)] = &[("samples", samples::answer), ("quotient", quotient::answer), ("sumrows", riemann::pieces::rows::answer), ("imagepane", image_pane::answer), ("convexity", convexity::answer), ("convergence", convergence::answer), ("transport", transport::answer), ("slicepoint", slice_point::answer)];
+pub const ASKS: &[(&str, AskFn)] = &[("elimination", elimination::answer), ("samples", samples::answer), ("quotient", quotient::answer), ("sumrows", riemann::pieces::rows::answer), ("imagepane", image_pane::answer), ("convexity", convexity::answer), ("convergence", convergence::answer), ("transport", transport::answer), ("slicepoint", slice_point::answer)];
 
 /// 行を見て答える関数
 pub type ViewFn = fn(&Row) -> Result<Shaped, String>;
@@ -680,7 +695,7 @@ pub struct Claim {
     pub line: String,
     /// 式の中での値（`X_(k)` を番号の乱数に、`F_(5)(x)` を 5 段目の値に）。`None` なら、式の中で使うと誤り
     pub(crate) value: Option<ValueFn>,
-    /// 代わりに数・関数の定義として読ませる文（漸化式の乱数を番号の値に置き換えたもの）。`None` なら読ませない
+    /// 代わりに数・関数の定義として読ませる文（漸化式の乱数を番号の値に置き換えたもの。行を分けて 2 つ以上でもよい）。`None` なら読ませない
     pub instead: Option<String>,
     /// 解析器に知らせる印（分割の名前 `Delta%partition`・点の文字 `x%node`・測度の名前 `mu%measure`。`parser/notation.rs`）
     pub marks: Vec<String>,
@@ -794,9 +809,10 @@ impl Claims {
     pub(crate) fn leave(&self, lines: &[&str]) -> Vec<String> {
         lines
             .iter()
-            .filter_map(|l| match self.list.iter().find(|c| c.line == *l) {
-                Some(c) => c.instead.clone(),
-                None => Some(l.to_string()),
+            .flat_map(|l| match self.list.iter().find(|c| c.line == *l) {
+                // 1 行で名前を 2 つ以上決める行（PA=LU）は、名前ごとの行に分かれる
+                Some(c) => c.instead.iter().flat_map(|t| t.lines()).map(String::from).collect(),
+                None => vec![l.to_string()],
             })
             .collect()
     }
@@ -1082,7 +1098,8 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
     match shaped {
         Shaped::Scene(scene) => {
             scene.check()?;
-            if let Some(name) = defines {
+            // 名前の無い行（確かめる等式 A=LU）は、定義の行にしない
+            if let Some(name) = defines.filter(|n| !n.is_empty()) {
                 crate::expand::mark_def_line(&name, (!scene.kind.is_empty()).then(|| scene.kind.clone()));
             }
             Ok(Next::Done(Plot::Scene(Box::new(Scene { feature, ..scene }))))

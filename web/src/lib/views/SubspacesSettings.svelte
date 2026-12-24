@@ -2,12 +2,12 @@
   // 行列の部分空間・最小二乗・直交化の ⚙ の項目（文書 30 の DF4）。計算エンジンの側は core/src/views/subspaces.rs
   // 使わない項目も薄く出しておく（見せ方を選んでも、項目の位置が動かない。docs/ui-layout.md）
   import EditableValue from '../EditableValue.svelte'
-  import { isEquationFigure, matrixViews, MATRIX_VIEW } from '../subspacesView'
+  import { isEquationFigure, isLinearSystem, matrixViews, MATRIX_VIEW } from '../subspacesView'
   import type { ViewPanelProps } from './panels'
 
   let { item, onView, field }: ViewPanelProps = $props()
 
-  const NAMES = { four: '4 つの部分空間', qr: '直交化（▶ で 1 段ずつ）', fit: '最小二乗（射影と残差）', norm: '作用素ノルムと条件数（単位円の像）' } as const
+  const NAMES = { four: '4 つの部分空間', qr: '直交化（▶ で 1 段ずつ）', fit: '最小二乗（射影と残差）', norm: '作用素ノルムと条件数（単位円の像）', elim: '掃き出し（▶ で 1 手ずつ）' } as const
   const views = $derived(matrixViews(item))
   const show = $derived(String(item.view?.[MATRIX_VIEW] ?? ''))
   /** 入力側と出力側を描く図か */
@@ -41,7 +41,7 @@
     </select>
   </div>
 {/if}
-{#if views.length === 0 || views[0] !== 'qr'}
+{#if views.length === 0 || (views[0] !== 'qr' && !isLinearSystem(item))}
   <div class="sliders">
     <span class="label">並べ方</span>
     <select value={side} disabled={!sides} aria-label="入力側と出力側の並べ方" onchange={(e) => setSide(e.currentTarget.value)}>

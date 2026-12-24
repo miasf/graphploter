@@ -84,7 +84,7 @@ impl EMat {
 }
 
 /// 0 か（構造か、値で）。値が計算できない（文字を含む）なら、構造で 0 でなければ 0 でないとみなす
-fn is_zero(t: &Term) -> bool {
+pub(crate) fn is_zero(t: &Term) -> bool {
     if t.is_zero() {
         return true;
     }

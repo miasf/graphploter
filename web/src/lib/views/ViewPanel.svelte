@@ -142,7 +142,17 @@
 {/if}
 {#each extras as p (p.feature)}
   {@const Panel = p.panel!}
-  <Panel {item} {onView} {ask} {field} {onCursor} />
+  <Panel
+    {item}
+    {onView}
+    {ask}
+    {field}
+    {onCursor}
+    onFrame={(n: number) => {
+      stop()
+      if (!bound) onFrame(n)
+    }}
+  />
 {/each}
 
 <style>
