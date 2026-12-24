@@ -261,6 +261,7 @@ fn extension(row: &Row, text: &str) -> Result<Shaped, String> {
     }
     if row.draw {
         corners(row, &mut s, &t, &others);
+        fit(row, &mut s, if n > 1 && !row.flat { [0.5, 0.5, 0.5] } else { [0.5, 0.5, 0.0] }, 0.8);
     }
     Ok(Shaped::Recast(source, s))
 }
@@ -342,7 +343,18 @@ fn stable(row: &Row, text: &str) -> Result<Shaped, String> {
     s.note(format!("横は ρ（1 なら同じ入力、0 なら無関係な入力）、縦は {name} の値が同じ割合 − 違う割合。各変数を確率 (1−ρ)/2 で反転して比べる"));
     s.note(degree_note(&w, t.values.len()));
     s.actions.push(Action { label: "ρ をスライダーにした値を足す".into(), what: Act::AddRows(vec![r"\rho=0.5".into(), format!(r"\left(\rho,\operatorname{{Stab}}_{{\rho}}\left({}\right)\right)", latex(text)?)]) });
+    fit(row, &mut s, [0.0; 3], 1.3);
     Ok(Shaped::Recast(format!("y= {{Stab}}_(x)({text}),-1<=x<=1"), s))
+}
+
+/// 図（中心 `at`、半分の幅 `half`）が表示範囲の外にあるか、小さすぎるときの「図に合わせて拡大」
+fn fit(row: &Row, s: &mut Scene, at: [f64; 3], half: f64) {
+    let v = &row.view;
+    // 2D の範囲は横・縦、3D は横・奥・縦の順
+    let inside = (0..if row.flat { 2 } else { 3 }).all(|k| v[2 * k] <= at[k] - 0.6 * half && v[2 * k + 1] >= at[k] + 0.6 * half);
+    if !inside || v[1] - v[0] > 8.0 * half {
+        s.actions.push(Action { label: "図に合わせて拡大".into(), what: Act::Zoom([at[0], at[1], at[2], half]) });
+    }
 }
 
 /// 行の中の f を LaTeX に（名前だけ。式なら誤りでなく、そのまま書ける形に限る）

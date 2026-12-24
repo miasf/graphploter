@@ -164,11 +164,16 @@ impl Sheet<'_> {
         s.arrows.push(Arrow { role: Role::Aux, tone: 0, from, to: at, tag: text });
     }
 
+    /// 狭い画面でも隣の字と重ならないように、1 つおきに下げる幅
+    fn lower(&self, k: usize) -> f64 {
+        if k % 2 == 1 { 0.36 } else { 0.0 }
+    }
+
     /// 棒の下の名前: 4 変数までは組、多ければ次数。軸の目盛りの数と重ならないように、−1 の線の下に並べる
     fn names(&self, s: &mut Scene) {
         if self.n <= 4 {
             for (k, set) in self.order.iter().enumerate() {
-                self.mark(s, self.at(self.middle(k), -1.0), false, self.set(*set));
+                self.mark(s, self.at(self.middle(k), -1.0 - if self.n == 4 { self.lower(k) } else { 0.0 }), false, self.set(*set));
             }
             return;
         }
@@ -213,7 +218,7 @@ impl Sheet<'_> {
         s.line(Layer::new(Role::Result, &frame).named("(−1)^f（f = 1 なら下）"));
         if self.n <= 4 {
             for x in 0..self.values.len() {
-                self.mark(s, self.at(self.slot(x).0, SUMS - 1.0), false, self.code(x, ""));
+                self.mark(s, self.at(self.slot(x).0, SUMS - 1.0 - if self.n >= 3 { self.lower(x) } else { 0.0 }), false, self.code(x, ""));
             }
         }
         bars

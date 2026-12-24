@@ -396,6 +396,10 @@ fn extension_rows() {
     assert_eq!(of(&s, Role::Open), [[0.0, 0.0, 0.0]]);
     assert_eq!(of(&s, Role::Closed), [[0.0, 1.0, 1.0], [1.0, 0.0, 1.0], [1.0, 1.0, 1.0]]);
     note(&s, "x + y − xy");
+    assert!(s.actions.iter().any(|a| matches!(a.what, Act::Zoom(_))));
+    let mut near = Sheet::new(&["f(x,y)=x∨y", "{mle}(f)"]).solid();
+    near.view = [-0.2, 1.2, -0.2, 1.2, -0.2, 1.2];
+    assert!(near.over(1).actions.is_empty());
     // 3 変数は切り口。z = 1/2 の角の値は f(a,b,0) と f(a,b,1) の平均
     let s = Sheet::new(&[F, "{mle}(f)"]).solid().over(1);
     note(&s, "z = 0.5 の切り口");
