@@ -1,7 +1,7 @@
 // 確率積分の書き方（文書 41 の CG5）のテスト: 届く文・行の代表の名前・⚙ を出す行・キー。
 //   node --experimental-strip-types src/lib/stochasticText.test.ts
 // 値・真偽は core/tests/stochastic.rs
-import { latexToText } from './latex.ts'
+import { hasIntegral, latexToText } from './latex.ts'
 import { VIEW_KEYS, viewDefinitionName } from './views/viewNames.ts'
 import { isEquationRow, isIntegralRow } from './views/sdeRow.ts'
 
@@ -57,6 +57,9 @@ for (const [latex, want] of names) check(`${latex} の名前`, viewDefinitionNam
 // ⚙: 宣言の行に種と刻み、積分の行に何本目の道か
 check('宣言の行', [raw`W_t\sim\operatorname{Brown}`, raw`W_t,B_t\sim\mathrm{Brown}`, raw`X\sim N(0,1)`].map(isEquationRow), [true, true, false])
 check('積分の行', [raw`\int_0^1W_t\,dW_t`, raw`\int_0^12W\circ dW`, raw`\int_0^1x\,dx`, raw`dX_t=dW_t`].map(isIntegralRow), [true, true, false, false])
+
+// 面積の図・「定積分」の説明を出さない
+check('面積の図', [raw`\int_0^1W_t\,dW_t`, raw`\int_0^tt\,dW_t+\int_0^tW_s\,ds`, raw`\int_0^1x\,dx`, raw`\int_0^1x_1\,dx`].map(hasIntegral), [false, false, true, true])
 
 // キーの入れる式
 const inserted = VIEW_KEYS.flatMap((k) => (k.variants ?? []).map((v) => v.insert)).filter((i) => /Brown|dW_t|W\\right\]_T/.test(i) && !i.startsWith('d'))

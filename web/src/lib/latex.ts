@@ -5993,7 +5993,10 @@ export function hasIntegral(latex: string): boolean {
   // とびとびの点の積分 ∫ f Δt・∫ f d_q x は、面積の図の対象でない（値だけを出す。文書 41 の CG4）
   if (!/\\Delta|_/.test(latex)) return true
   try {
-    return discreteTokens(tokenize(latex)).some((t) => /^\\(?:o?i{1,3}nt|intop|smallint)$/.test(t))
+    const toks = discreteTokens(tokenize(latex))
+    // 確率積分 ∫ f dW_t のある式も（値は道ごとに変わり、面積の図にならない。文書 41 の CG5）
+    if (toks.some((t, i) => SINGLE_INTEGRALS.has(t) && stochasticAt(toks, i + 1, limitsAt(toks, i)) !== null)) return false
+    return toks.some((t) => /^\\(?:o?i{1,3}nt|intop|smallint)$/.test(t))
   } catch {
     return true
   }
