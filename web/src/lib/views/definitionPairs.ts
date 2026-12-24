@@ -69,6 +69,9 @@ const frac = (a: string, b: string | number) => R`\frac{${a}}{${b}}`
 const NATURAL = R`\mathbb{N}`
 const real = (n: number) => (n === 1 ? R`\mathbb{R}` : R`\mathbb{R}^{${n}}`)
 
+/** 集合か（書いた波括弧・区間か、ほかの行で集合に決めた名前） */
+const isSetArgument = (arg: string, sheet: Sheet) => /^(?:\\left)?(?:\\\{|\[)|\\(?:cup|cap|setminus|times)(?![A-Za-z])/.test(tidy(follow(arg, sheet)))
+
 /** 並びの名前と、個数。書いた並びそのものなら、名前を付ける行を足す */
 function named(arg: string, sheet: Sheet, latex: string, letter: string): { name: string; items: string[]; rows: string[] } {
   const items = listItems(arg, sheet) ?? cannot('並びの個数が、行からは分かりません（L=[1,2,4] のように書いた並びで開けます）')
@@ -142,7 +145,25 @@ const RULES: readonly Rule[] = [
     counts: [4],
     open: ([a, b, m, n]) => ({ latex: frac(`${factor(n)}${factor(a)}+${factor(m)}${factor(b)}`, `${m}+${n}`), shape: 'atom', note: 'm : n に内分（重みは、遠いほうの点の比）' }),
   },
-  { names: ['dist'], counts: [2], open: ([a, b]) => ({ latex: norm(minus(a, b)), shape: 'atom' }) },
+  {
+    names: ['dist'],
+    counts: [2],
+    open: ([a, b], sheet, latex) => {
+      if (!isSetArgument(a, sheet) || !isSetArgument(b, sheet)) return { latex: norm(minus(a, b)), shape: 'atom' }
+      const p = fresh(sheet, latex, ['p', 'a', 'u'])
+      const q = fresh(sheet, latex, ['q', 'b', 'v'], [p])
+      return { latex: R`\inf\left\{${norm(`${p}-${q}`)}\mid ${p}\in ${a},${q}\in ${b}\right\}`, shape: 'atom' }
+    },
+  },
+  {
+    names: ['diam'],
+    counts: [1],
+    open: ([a], sheet, latex) => {
+      const p = fresh(sheet, latex, ['p', 'a', 'u'])
+      const q = fresh(sheet, latex, ['q', 'b', 'v'], [p])
+      return { latex: R`\sup\left\{${norm(`${p}-${q}`)}\mid ${p},${q}\in ${a}\right\}`, shape: 'atom' }
+    },
+  },
   { names: ['foot'], counts: [3], open: ([p, a, b]) => ({ latex: foot(p, a, b), shape: 'sum', note: '2 点が違うとき' }) },
   { names: ['reflect'], counts: [3], open: ([p, a, b]) => ({ latex: `2${paren(foot(p, a, b))}-${factor(p)}`, shape: 'sum', note: '垂線の足までの、ちょうど 2 倍の所。直線の 2 点が違うとき' }) },
   {
@@ -678,6 +699,32 @@ export const PAIRS: readonly DefinitionPair[] = [
     examples: [
       { rows: 'A=(1,1);;B=(5,4)', short: R`\operatorname{dist}\left(A,B\right)`, want: [5], wrong: R`\left\lVert A+B\right\rVert` },
       { rows: 'P=(1,2,3);;Q=(3,0,2)', short: R`\operatorname{dist}\left(P,Q\right)^2`, want: [9], wrong: R`\left\lVert P-Q\right\rVert` },
+    ],
+  },
+  {
+    name: 'dist（集合）', call: R`\operatorname{dist}(A,B)\ (A,B\text{ は集合})`, definition: R`\inf\{\lVert a-b\rVert\mid a\in A,\ b\in B\}`, what: '集合どうしの距離', when: '区間・多角形・円板など（README の「集合と関数の量」）', by: '値', state: '通る',
+    examples: [
+      { rows: R`A=\left\{\left(x,y\right)\mid x^2+y^2\le1\right\};;B=\left\{\left(x,y\right)\mid\left(x-3\right)^2+\left(y-4\right)^2\le4\right\}`, short: R`\operatorname{dist}\left(A,B\right)`, long: R`\inf\left\{\left\lVert a-b\right\rVert\mid a\in A,b\in B\right\}`, want: [2], wrong: R`\operatorname{diam}\left(A\right)+3` },
+      { rows: R`A=\left\{x\mid0\le x\le1\right\};;B=\left\{x\mid3\le x\le4\right\}`, short: R`\operatorname{dist}\left(A,B\right)`, long: R`\inf\left\{\left|a-b\right|\mid a\in A,b\in B\right\}`, want: [2], wrong: R`\sup\left\{\left|a-b\right|\mid a\in A,b\in B\right\}` },
+    ],
+  },
+  {
+    name: 'diam', call: R`\operatorname{diam}(A)`, definition: R`\sup\{\lVert p-q\rVert\mid p,q\in A\}`, what: '集合の直径', when: '数直線・平面の集合、直積、有限集合、球', by: '値', state: '通る',
+    examples: [
+      { rows: R`A=\left\{\left(x,y\right)\mid0\le x\le3,0\le y\le4\right\}`, short: R`\operatorname{diam}\left(A\right)`, long: R`\sup\left\{\left\lVert p-q\right\rVert\mid p,q\in A\right\}`, want: [5], wrong: '3+4' },
+      { rows: R`D=\left\{\left(x,y\right)\mid\frac{x^2}{9}+y^2<1\right\}`, short: R`\operatorname{diam}\left(D\right)`, long: R`\sup\left\{\left\lVert p-q\right\rVert\mid p,q\in D\right\}`, want: [6], wrong: '2' },
+    ],
+  },
+  {
+    name: 'osc', call: R`\operatorname{osc}_{x\in A}f(x)`, definition: R`\sup_{x\in A}f(x)-\inf_{x\in A}f(x)`, what: '振れ幅', by: '値', state: '通る',
+    examples: [
+      { rows: 'f(x)=x^2-2x', short: R`\operatorname{osc}_{x\in\left[0,3\right]}f\left(x\right)`, long: R`\sup_{x\in\left[0,3\right]}f\left(x\right)-\inf_{x\in\left[0,3\right]}f\left(x\right)`, want: [4], wrong: R`f\left(3\right)-f\left(0\right)` },
+    ],
+  },
+  {
+    name: 'supp', call: R`\operatorname{supp}f`, definition: R`\overline{\{x\mid f(x)\ne0\}}`, what: '関数の台', by: '文', state: '通る',
+    examples: [
+      { rows: R`f(x)=\max\left(0,1-x^2\right)`, short: R`\operatorname{supp}f`, long: R`\overline{\left\{x\mid f\left(x\right)\ne0\right\}}`, want: ['[−1, 1]'], wrong: R`\left\{x\mid f\left(x\right)>\frac{1}{2}\right\}` },
     ],
   },
   {
