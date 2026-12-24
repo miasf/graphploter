@@ -133,7 +133,7 @@
   import { digitsFor, freeListName, pointsToLatex, replaceEpicycleCurve, simplify as simplifyFreehand } from './lib/freehand'
   import { motionModeOf, type MotionMode } from './lib/motionQuality'
   import { exactOdeSource, fieldsFromRow, givenConditions, looseCondition, odeConditions, rowWithInit, rowWithStart, type GivenConditions } from './lib/odeConditions'
-  import { countedKind, curveSizeText, pointKind, setKind } from './lib/dotRuns'
+  import { countedKind, curveSizeText, pointCount, pointKind, setKind } from './lib/dotRuns'
   import { isSetRow } from './lib/setText'
   import { dropPosition, folderSpan, placeBlock, placeItem, stepFolder, stepItem, type DropRow } from './lib/reorder'
 
@@ -5037,7 +5037,7 @@
       ? '' // 数の値だけの行（測度・リーマン和・定積分）と、2D で塗らない `z = 2`: 図は無い。値は式の行の右下
       : res.mesh.curve
       ? // 添えの点（孤立した点。x² + y² = 0 の原点）も数える（前は点を描いているのに「0 個の点」）
-        curveSizeText(res.mesh.positions.length / (res.kind.includes('（数列の点') || res.kind.startsWith('点の列の') || res.kind.startsWith('IFS（') || (res.kind.startsWith('ニュートン法（') && !res.kind.includes('2 変数')) || res.kind.startsWith('収束（') ? 9 : 3), res.mesh.extra)
+        curveSizeText((res.kind.includes('（数列の点') || res.kind.startsWith('点の列の') || res.kind.startsWith('IFS（') || (res.kind.startsWith('ニュートン法（') && !res.kind.includes('2 変数')) || res.kind.startsWith('収束（') ? res.mesh.positions.length / 9 : pointCount(res.mesh.positions)), res.mesh.extra)
       : `${(res.mesh.indices.length / 3).toLocaleString()} 個の三角形`
     // 回転だけを変えた（形はそのまま）なら、三角形の数は前の表示のまま
     if (res.mesh.transformOnly) {

@@ -30,6 +30,25 @@ export function dotPositions(pts: Float32Array): number[] {
 }
 
 /**
+ * 線の無い、点だけの並び（sup S の点・連立方程式の解）なら、点の数。線があれば頂点の数。点 1 つは同じ位置の頂点 2 つと区切りで届くので、
+ * 頂点を数えると 1 点が「3 個の点」になっていた（文書 33 の TI13）
+ */
+export function pointCount(pts: Float32Array): number {
+  const all = pts.length / 3
+  // 点だけの並びは、どの点にも区切りがある。長い曲線は初めの一続きで分かる
+  const head = dotPositions(pts.subarray(0, 9)).length / 3
+  if (head === 0 || pts.length < 6) return all
+  const dots = dotPositions(pts)
+  let runs = 0
+  for (let k = 0, inside = false; k + 2 < pts.length; k += 3) {
+    const ok = Number.isFinite(pts[k]) && Number.isFinite(pts[k + 1]) && Number.isFinite(pts[k + 2])
+    if (ok && !inside) runs++
+    inside = ok
+  }
+  return runs === dots.length / 3 ? runs : all
+}
+
+/**
  * 媒介変数を使わない組 (p, q)・(1, 2) の行か（計算エンジンの種類の文「点」「点 × 2」「点（不等式で切り取り）」。文書 18 の区切りの決めごと 10）。
  * 計算エンジンでは t の定数の曲線なので、説明に「401 個の点」の大きさは書かない。「点の列の…」「点ごとの…」は当たらない
  */
