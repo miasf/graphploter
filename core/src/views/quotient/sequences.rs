@@ -16,8 +16,18 @@ use crate::textbook::Role;
 pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     let Some(role) = crate::textbook::role(row.source) else { return Ok(Shaped::No) };
     let kind = match role {
-        Role::Definition(sign) => format!("数列の関係 {sign} の定義（(a_n) {sign} (b_n) の形で、2 つの数列を比べます）"),
-        Role::Space(set) => format!("{} の数列の全部の集まり（図にはできません。(a_n) ∈ {0}^ℕ の真偽は調べられます）", super::pretty(&set)),
+        Role::Definition(sign) => {
+            let what = format!("数列の関係。(a_n) {sign} (b_n) の形で、2 つの数列を比べます");
+            crate::expand::mark_def_line(&sign, Some(what.clone()));
+            what
+        }
+        Role::Space(set) => {
+            let what = format!("{} の数列の全部の集まり。図にはできません。(a_n) ∈ {0}^ℕ の真偽は調べられます", super::pretty(&set));
+            if let Some(name) = row.source.split_once('=').and_then(|(l, _)| super::super::set_of_sets::name_of(l)) {
+                crate::expand::mark_def_line(&name, Some(what.clone()));
+            }
+            what
+        }
         Role::Related => match limits(row)? {
             Some(kind) => kind,
             None => return Ok(Shaped::No),
@@ -178,6 +188,8 @@ enum Range {
 fn range(e: &Expr, n: &str) -> Option<Range> {
     use Range::{Natural, Ratio, Whole};
     match e {
+        // 根号や π を計算した、丸めた数かもしれない
+        Expr::Num(v) if crate::belongs::is_rounded(*v) => None,
         Expr::Num(v) if v.is_finite() => Some(if v.fract() != 0.0 { Ratio } else if *v >= 0.0 { Natural } else { Whole }),
         Expr::Var(v) if v == n => Some(Natural),
         Expr::Neg(a) => Some(range(a, n)?.max(Whole)),

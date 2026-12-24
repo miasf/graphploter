@@ -18,8 +18,8 @@
 | NS3 数の集合の形を計算して比べる | まだ | 等間隔の点・分数の格子・区間の 3 つの形。$\{3k+1\mid k\in\mathbb Z\}\cup\{3k\mid k\in\mathbb Z\}\cup\{3k-1\mid k\in\mathbb Z\}=\mathbb Z$ |
 | NS4 複素数の集合の所属と量化 | まだ | $\forall z\in A\ (\overline z\in A)$・$\exists z\in A\ (z^2=-1)$。$A$ が $\mathbb C$・$\{a+bi\mid\dots\}$・極形式の像・円板の和 |
 | NS5 フォン・ノイマンの自然数 | 済み | 下の「記録」 |
-| NS6 商の構成 | まだ | 組の同値類の等しさ $[(1,3)]=[(2,4)]$・切断の集まり・有理数列の集まり・組の積 |
-| NS7 列挙と集合の集まり | まだ | $\{1,2,3,\dots\}$・$\{\dots,-1,0,1,\dots\}$・$\bigcap\{K\subseteq\mathbb R\mid\dots\}$・多項式の係数の範囲 |
+| NS6 商の構成 | 済み | 組の同値類の等しさ $[(1,3)]=[(2,4)]$・切断の集まり・有理数列の集まり・組の積。下の「記録」 |
+| NS7 列挙と集合の集まり | 済み（多項式の係数の範囲を除く） | $\{1,2,3,\dots\}$・$\{\dots,-1,0,1,\dots\}$・$\bigcap\{K\subseteq\mathbb R\mid\dots\}$・多項式の剰余。$\{a_0+a_1x\mid\dots\}$ を多項式の集まりと読む所は残り |
 
 ## 1. 初回の点検（NS0）
 

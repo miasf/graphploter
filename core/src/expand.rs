@@ -574,13 +574,16 @@ impl Defs {
         }
         names.extend(components.iter().map(|c| c.0.clone()));
         // 値が点の関数（右辺が組か、値が点の関数の呼び出し）。`A = F(1, 2)` は点の定義（文書 34 の NS6）
+        let bodies: Vec<(&String, Expr)> = heads.iter().filter_map(|(k, name, _)| match parse_system_with(lines[*k], &names).ok()?.as_slice() {
+            [c] if c.rels == [Rel::Eq] => Some((name, c.exprs[1].clone())),
+            _ => None,
+        }).collect();
         let mut pointed: Vec<String> = Vec::new();
         loop {
             let before = pointed.len();
-            for (k, name, _) in heads.iter().filter(|_| lines.iter().any(|l| !l.contains('∣'))) {
-                let point = || matches!(parse_system_with(lines[*k], &names).ok()?.as_slice(), [c] if c.rels == [Rel::Eq] && (matches!(c.exprs[1], Expr::Tuple(_)) || calls_point(&c.exprs[1], &pointed))).then_some(());
-                if !pointed.contains(name) && point().is_some() {
-                    pointed.push(name.clone());
+            for (name, body) in &bodies {
+                if !pointed.contains(name) && (matches!(body, Expr::Tuple(_)) || calls_point(body, &pointed)) {
+                    pointed.push(name.to_string());
                 }
             }
             if pointed.len() == before {
@@ -1825,7 +1828,6 @@ fn vector_component(e: &Expr, j: usize) -> Option<Expr> {
     }
 }
 
-/// 式が、組（ベクトル）か行列を含むか（`{vec_b} = (1, 2, 3)`・`A = ⟦1, 2; 3, 4⟧` を定義として読むため）
 /// 値が点の関数 `names` の呼び出しと、その和・差・数の倍か
 fn calls_point(e: &Expr, names: &[String]) -> bool {
     match e {
@@ -1837,6 +1839,7 @@ fn calls_point(e: &Expr, names: &[String]) -> bool {
     }
 }
 
+/// 式が、組（ベクトル）か行列を含むか（`{vec_b} = (1, 2, 3)`・`A = ⟦1, 2; 3, 4⟧` を定義として読むため）
 fn has_vector_or_matrix(e: &Expr) -> bool {
     match e {
         Expr::Tuple(_) | Expr::Matrix { .. } => true,
@@ -2433,7 +2436,7 @@ pub fn param_range(name: &str) -> Option<(f64, f64)> {
 
 /// 展開で使った定義の名前（重複なし、出てきた順）
 pub fn used() -> Vec<String> {
-    crate::generic::origins(USED.with(|u| u.borrow().clone()))
+    crate::generic::origins(USED.with(|u| u.borrow().clone())).iter().map(|n| crate::relation::sign_text(n)).collect()
 }
 
 /// 近似を使ったか（[`install`] の後。範囲の形にならない条件で切り取った領域の積分）
@@ -2539,7 +2542,7 @@ pub fn def_line_label() -> Option<String> {
 
 /// コンパイルした行が定義の行だったことを記録する（`equation.rs`）。`drawn` は描いたものの説明
 pub fn mark_def_line(name: &str, drawn: Option<String>) {
-    DEF_LINE.with(|d| *d.borrow_mut() = Some((name.to_string(), drawn)));
+    DEF_LINE.with(|d| *d.borrow_mut() = Some((crate::relation::sign_text(name), drawn)));
 }
 
 /// パラメータを「使った」に数える（展開した式に残らない初項など）

@@ -566,7 +566,8 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
         let fresh = d.names.iter().all(|n| usable(n) && !known.params.contains_key(n));
         let slider = matches!(&d.spec, Spec::Density(f) if known.params.contains_key(f));
         // ほかの行で決めた点 p の p∼(2,4) は、宣言でなく関係
-        let settled = d.names.iter().any(|n| known.lines.iter().any(|l| *l != line && crate::parser::assigns(l, n)));
+        let relation = known.lines.iter().any(|l| l.contains('∼') && l.contains('⇔'));
+        let settled = relation && d.names.iter().any(|n| known.lines.iter().any(|l| *l != line && crate::parser::assigns(l, n)));
         return (fresh && !slider && !settled).then(|| with(&d.names.clone(), Held::Base(d)));
     }
     if known.claims.is_empty() {

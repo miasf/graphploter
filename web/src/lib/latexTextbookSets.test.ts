@@ -1,6 +1,7 @@
 // 教科書の集合の作り方（文書 34 の NS6・NS7）の書き方が、計算エンジン（core/src/textbook.rs。テストは core/tests/textbook_*.rs）の
 // 読む文になること。実行: npm test -- latexTextbookSets
 import { latexToSetText, latexToText } from './latex.ts'
+import { viewDefinitionName } from './views/viewNames.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -58,6 +59,21 @@ for (const [latex, saved, typed] of [
 ] as const) {
   check(`保存 ${latex}`, bare(latexToText(latex)), saved)
   check(`新しい ${latex}`, bare(latexToSetText(latex)), typed ?? saved)
+}
+
+// ほかの行に渡す定義の行の名前（計算する前・隠した行でも分かるように）
+for (const [latex, name] of [
+  [R`M((a,b),(c,d))=(ac+bd,ad+bc)`, 'M'],
+  [R`S(k,(a,b))=(ka,kb)`, 'S'],
+  [R`(a_n)\sim(b_n)\iff\lim_{n\to\infty}(a_n-b_n)=0`, '∼'],
+  [R`S=\mathbb Q^{\mathbb N}`, 'S'],
+  [R`R=\mathbb R[X]/(X^2+1)`, 'R'],
+  [R`M((1,3),(2,5))`, null],
+  [R`M((1,3),(2,5))=(17,11)`, null],
+  [R`(a_n)\sim(b_n)`, null],
+  [R`[X]^2=[-1]`, null],
+] as const) {
+  check(`名前 ${latex}`, viewDefinitionName(latexToSetText(latex)), name)
 }
 
 if (failures > 0) throw new Error(`${failures} 件が違う`)

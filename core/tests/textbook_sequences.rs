@@ -96,7 +96,7 @@ fn what_the_row_uses() {
     let used = cauchy().used("(a_(n))∼(b_(n))").unwrap();
     assert!(["∼", "a", "b"].iter().all(|n| used.iter().any(|u| u == n)), "{used:?}");
     let got = cauchy().read("(a_(n))∼(b_(n))⇔ @lim(n,∞) (a_(n)-b_(n))=0").unwrap();
-    assert!(got.contains("数列の関係 ∼ の定義"), "{got}");
+    assert!(got.starts_with("∼ の定義（数列の関係。"), "{got}");
     let e = cauchy().error("(a_(n))∼(b_(k))");
     assert!(e.contains("番号の文字を決められません（n・k）"), "{e}");
 }

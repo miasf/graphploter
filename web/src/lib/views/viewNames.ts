@@ -507,6 +507,18 @@ export function viewDefinitionName(source: string): string | null {
   // 点の並びの凸包に付けた名前 A = hull(P)・A = hull(P)∪hull(Q)（core/src/views/measure.rs の set_line）と、極集合 B = polar(A)
   const hull = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=(?=.*\{(?:hull|polar)\}\s*\()[^=<>≤≥∈]*$/.exec(text)
   if (hull && !/^[xyzwr]$/.test(hull[1])) return plainName(hull[1]) + (hull[2] ?? '')
+  // 組の引数の関数・文 M((a,b),(c,d)) = (…)・E((a,b),(c,d)):⇔…（core/src/textbook/patterns.rs。文書 34 の NS6）
+  const letters = String.raw`(?:[A-Za-z]\w*|\{\w+\})`
+  const tuples = new RegExp(String.raw`^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*\((?=[^=⇔]*\()\s*(?:${letters}|\(\s*${letters}(?:\s*,\s*${letters})+\s*\))(?:\s*,\s*(?:${letters}|\(\s*${letters}(?:\s*,\s*${letters})+\s*\)))*\s*\)\s*(?:=(?!=)|:⇔)`).exec(text)
+  if (tuples) return plainName(tuples[1]) + (tuples[2] ?? '')
+  // 数列の関係 (a_n)∼(b_n) ⇔ …（core/src/textbook/sequences.rs）は記号、数列の集まり S = ℚ^ℕ は S
+  const runs = /^\(\s*(?:[A-Za-z]|\{\w+\})_\([a-z]\)\s*\)\s*([∼≈≅≃])\s*\(\s*(?:[A-Za-z]|\{\w+\})_\([a-z]\)\s*\)\s*⇔/.exec(text)
+  if (runs) return runs[1]
+  const sequences = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*[^=∈]*\^\(ℕ\)$/.exec(text)
+  if (sequences) return plainName(sequences[1]) + (sequences[2] ?? '')
+  // 多項式の剰余環 R = ℝ[X]/(X²+1)（core/src/views/quotient/ring.rs）
+  const ring = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*\(*[ℝℚℤℂ]\s*@gauss\([A-Za-z]\)\s*\)*\s*\//.exec(text)
+  if (ring) return plainName(ring[1]) + (ring[2] ?? '')
   // 端の行 D(i,0) = …・D(0,j) = … は、書いたままの D(i,0)
   const edge = /^([A-Za-z]|\{\w+\})\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*=/.exec(text)
   if (edge && [edge[2], edge[3]].some((a) => /^\d+$/.test(a))) return `${plainName(edge[1])}(${edge[2]},${edge[3]})`

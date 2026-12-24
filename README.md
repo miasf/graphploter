@@ -2289,6 +2289,10 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     `v_2\in v_3`・`\left|v_4\right|=4`・`\forall x\in v_4,x\subseteq v_4` と、終わりの無い `\forall m,n\in\mathbb{N}_0,(m<n\iff v_m\in v_n)` の真偽が出る。
     全部の集合は `\{v_n\mid n\in\mathbb{N}_0\}`・`\bigcup_{n=0}^{\infty}v_n`・`\bigcap\{I\mid\varnothing\in I\land\forall x\in I,s(x)\in I\}` のどれでもよい。累積階層 `V_{n+1}=\mathcal{P}(V_n)` も同じ書き方
   - 集合の集まりの和・共通部分 `\bigcup F`・`\bigcap F`（下付きの無い形）
+  - **無限集合の部分集合を条件で選んだ集まり**（文書 34 の NS6。`set_of_sets/chosen.rs`・`order.rs`）: デデキントの切断
+    `D=\{A\subseteq\mathbb Q\mid A\ne\emptyset,\ A\ne\mathbb Q,\ \forall x\in A\,\forall y\in\mathbb Q\,(y<x\Rightarrow y\in A),\ \forall x\in A\,\exists y\in A\,(x<y)\}` と置いて、
+    `\{q\in\mathbb Q\mid q<0\lor q^2<3\}\in D`（真）・`\{q\in\mathbb Q\mid q\le1\}\in D`（偽。「条件 ∀x∈A ∃y∈A x < y が成り立ちません（x = 1 のとき）」）。
+    条件が大小と ∈ だけなら、数直線の全部の点を調べたのと同じに正確に決まる。ほかの条件（`x+1\in A` など）は文を調べる芯で決め、だめなら「決められません」
   - 個数 `\left|\mathcal{P}(A)\right|`・`\left|F\right|`・`\#\mathcal{P}(A)` は、式の中のどこでも数として使える
   - 条件に使えるのは、∈・⊆・=（≠・∉ なども）、$\left|X\right|$ と数の大小、∧・∨・¬・⇒・⇔、`\forall a\in X`・`\exists a\in X`。調べる部分集合が多いときは、時間で区切って続きを足す
   - 波括弧を並べた `\{\{1,2\},\{3\}\}` と、行の頭の `\{0\}\in F` は、新しく打った行だけが集合（前に保存した行は、今までどおり小数部分とベクトルの読み）
@@ -3735,6 +3739,15 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
   - ⚙「類ごとに塗る」（2D 表示）: 関係が $u(x)=u(y)$ の形（核の形）なら、$u$ の値で塗る（同じ色の所が 1 つの類。平面は画面全体、実数の台は横軸の下の帯）。
     $u(x)-u(y)\in\mathbb Z$ の形は $u$ の小数部分を色相の輪で塗る（$u$ が 1 違う所は同じ色）。核の形でない関係には ⚙ が出ない
   - 評価の角括弧 `[F]_a^b` と、下付きの無い `[a]`（リスト）は今のまま。下付きだけの `[x^2]_0` は今までどおり「評価の角括弧に下端と上端を付けてください」
+  - **下付きの無い類** `[(1,3)]=[(2,4)]`（文書 34 の NS6。`textbook/classes.rs`・`views/quotient/classes.rs`）: `(a,b)\sim(c,d)\iff a+d=b+c` のような関係の行があれば、角括弧を床関数でなく類と読む。
+    `=`・`\ne`・`(5,7)\in[(1,3)]`・`[(1,3)]\cap[(2,5)]=\emptyset`・`\forall a,b\in\mathbb N,\ [(a,b)]=[(a+1,b+1)]`・`C=[(1,3)]` に書ける。数の関係 `a\sim b\iff a-b\in\mathbb Z` なら `[0.5]=[1.5]` も（座標を使う `[x]=[y]` は床関数のまま）。
+    関係が 2 つ以上当てはまれば下付きで書く。同値関係と示せない関係は、$\{r\mid p\sim r\}$ を集合として比べる。関係の記号は $\sim$ のほかに $\approx$・$\cong$・$\simeq$ も
+  - **引数を組で書いた関数** `M((a,b),(c,d))=(ac+bd,ad+bc)`（`textbook/patterns.rs`）: `M((1,3),(2,5))`・点の名前 `M(p,q)`・重ねた `M(M(p,q),r)`・`[M((1,3),(2,5))]=[(6,0)]`。
+    演算が代表の選び方によらないこと `\forall a,b,c,d,a',b'\in\mathbb N,\ (a,b)\sim(a',b')\Rightarrow M((a,b),(c,d))\sim M((a',b'),(c,d))` も真偽が出る。成分を並べた `M(1,3,2,5)` は誤り
+  - **数列の関係** `(a_n)\sim(b_n)\iff\lim_{n\to\infty}(a_n-b_n)=0` と**数列の集まり** `(a_n)\in\mathbb Q^{\mathbb N}`（`textbook/sequences.rs`）: 比べる列は名前か一般項 `(\frac1n)\sim(0)`。
+    $\frac{\lfloor10^n\sqrt3\rfloor}{10^n}$ のような切り捨ての列も、はさみうちで正確に決める
+  - **多項式の剰余環** `R=\mathbb R[X]/(X^2+1)`（`views/quotient/ring.rs`。係数は ℝ・ℚ・ℤ・ℂ）: `[X]^2=[-1]`・`[X^3]=[-X]`・`\forall a,b,c,d\in\mathbb R,\ [a+bX][c+dX]=[(ac-bd)+(ad+bc)X]`。
+    偽なら両辺の余りが出る。`[X^5+3X]` だけの行は余り。剰余環が 2 つ以上あれば `[X]_R`
   - **商へ（文書 13 の QT1）**: 同値類を 1 点に潰す = 貼り合わせる。群「位相幾何」（文書 1 の U1）のサンプル「商 ℝ/ℤ → 円周」・「商 ℝ²/ℤ² → トーラス」・「商 メビウスの帯」へ。
     どれも貼り具合 $s$（0 で平ら、1 で貼り終わり。▶ で動く）で、同じ類の点（赤）が 1 点に重なっていく。
     ℝ/ℤ は $x-y\in\mathbb Z$ の関係の図・類 $[a]$（$a$ のスライダー）・⚙「類ごとに塗る」の縞と、区間 $[0,1]$ の両端 $0\sim1$ を貼って円にする曲線。
@@ -4023,6 +4036,10 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
     素数の和（素数ゼータ関数）は数値だけ。有限の集合の上の和・積（`\prod_{p \mid 12}`）と、下の端だけの集合（∞ の Σ・Π と同じ規則）も厳密値を出す
 - 添字で並べた和集合・共通部分: `\bigcup_{k=1}^{3} \{(x,y) \mid \dots\}`・`\bigcap_{k \in S}`（`\bigvee`・`\bigwedge` も）。
   有限集合 `x \in \{1, 2, 3\}`（$\in$ のすぐ後の `\{…\}`）も書ける。条件のカンマはいちばん弱い区切り
+  - **終わりの無い列挙**（文書 34 の NS7。`core/src/textbook/endless.rs`）: `\{1,2,3,\dots\}`・`\{\dots,-1,0,1,\dots\}`・`\{5,4,3,\dots\}`・`\{0,\pm1,\pm2,\dots\}`。3 つ以上並んだ等差のときだけ読み、読み方を行の説明に書く。
+    等差でない `\{1,2,4,\dots\}` は当てずに「規則を条件で書いてください（例 {2ⁿ ∣ n ∈ ℕ₀}）」。`A=\{1,2,3,\dots\}` の下の行 `A=\mathbb N` は、2 つ目の定義でなく、等しいかの文
+  - **始めの元と閉じている演算から作られる、いちばん小さい集合**（`core/src/textbook/least.rs`）: `\bigcap\{K\subseteq\mathbb R\mid0\in K,\ \forall x\in K\,(x+1\in K)\}` は $\{0,1,2,\dots\}$、`2x\in K` なら $\{1,2,4,\dots\}$、
+    `\forall x,y\in K\,(x-y\in K)` なら始めの元の公約数の倍数。演算は 1 次式と積 $xy$。等差・等比の並びにならないものは「形を決められません」
   （`x < 0 \lor y < 0, z > 0` は $(x < 0 \lor y < 0) \land z > 0$）
 - 等差のリスト: `[1, 3, \ldots, 9]` は `[1, 3, 5, 7, 9]`、`[1, \ldots, 5]` は公差 1。リストの要素・リストの組み合わせの数に上限は無い（1 万個を超えたら説明に知らせる）
 - **… の略記**（`\ldots`・`\cdots`・貼り付けた `⋯`・点 3 つ `...`）: 書いた項から規則を読み取り、明示の式に書き直して計算する（`core/src/ellipsis.rs`）。
