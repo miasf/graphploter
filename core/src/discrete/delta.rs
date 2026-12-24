@@ -72,6 +72,16 @@ pub(crate) fn numbered(e: &Expr) -> Option<(String, f64)> {
     (sequence(h) && !crate::expand::is_slider(v)).then(|| Some((h.to_string(), d.parse().ok()?))).flatten()
 }
 
+/// 数列の項・点の列 $p_n$ が入っているか
+fn has_term(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    let _ = e.rewrite(&|e| {
+        found.set(found.get() || matches!(e, Expr::Index { .. }) || numbered(e).is_some());
+        None
+    });
+    found.get()
+}
+
 /// 相手を見分ける。差分でなければ Ok(None)。`forced` は、階数を書いた $\Delta^kf(0)$（引数が 1 つの関数の 1 点の値なら、引数の名前が何でも差分）
 pub(crate) fn subject(e: &Expr, forced: bool) -> Result<Option<Subject>, String> {
     if matches!(e, Expr::Var(_)) {
@@ -80,6 +90,13 @@ pub(crate) fn subject(e: &Expr, forced: bool) -> Result<Option<Subject>, String>
     // 番号が 2 つの格子の値 u_{i,j} は、どちらの向きの差分か決まらない
     if matches!(e, Expr::Index { index, .. } if matches!(**index, Expr::Tuple(_))) {
         return Ok(None);
+    }
+    // 勾配降下の ∇f(p_n)・∇f(x_n) は、点 p_n での勾配。番号の関数 f(n)=… でなければ、点の列を入れた値は差分に読まない
+    if let Expr::Apply { name, args, .. } = e {
+        let numbered = argument(name).is_some_and(|a| INDEX.contains(&a.as_str()));
+        if !numbered && (args.iter().any(has_term) || args.len() == 1 && argument(name).is_none()) {
+            return Ok(None);
+        }
     }
     let own = letters(e);
     let slider = |v: &str| crate::expand::is_slider(v);

@@ -111,6 +111,11 @@ fn delta_is_a_difference_for_an_index_and_the_laplacian_for_coordinates() {
     is(&["x_(n)=n^(2)", "@sum(k,1,3) x_(k) @lap x_(k)"], 86.0, "86");
     // 格子の値 u_{i,j} は差分に読まない
     assert!(!run(&["@lap u_(m,n)"]).reading.contains("差分"));
+    // 勾配降下の ∇f(p_n) は、点での勾配のまま（1 変数でも）
+    is(&["f(x,y)=((x^(2))/(4))+y^(2)", "p_0=(-4,2)", "p_(n+1)=p_(n)-0.5 @grad f(p_(n))", "p_1*(1,0)"], -3.0, "");
+    assert!(!run(&["f(x)=x^(2)", "@grad f(p_(n))"]).reading.contains("差分"));
+    // ブール関数の偏微分の方程式は、文字の等式に読まない
+    assert!(kind(&["D_(x)f=¬y∧¬z"]).contains("解 f は 16 個"));
     // 番号が 2 つあれば、どちらか決めずに断る
     refused(&["@lap (n^(2)k)"], "2 つ");
 }

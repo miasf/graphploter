@@ -222,8 +222,6 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("condition_maps", condition_maps::row),
     // 引数に関数・集合などを取る定義の行（文書 29）。描く図形が無いので、ほかの機能に渡さない
     ("general", general::row),
-    // 差分・q 解析・分数階の、文字の入った等式（文書 41 の CG4。今までは「変数 a は使えません」の行だけ）
-    ("discrete", crate::discrete::letters::row),
     // 微分形式・未定乗数の条件・偏微分の文（文書 36 の RG2）
     ("forms", forms::row),
     ("lagrange", lagrange::row),
@@ -241,6 +239,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("waveform", waveform::shape),
     ("modal", modal::shape),
     ("edge_bits", edge_bits::shape),
+    // 差分・q 解析・分数階の、文字の入った等式（文書 41 の CG4。今までは「変数 a は使えません」の行だけ。ブール関数の D_xf=¬y∧¬z は、上の機能が先に受ける）
+    ("discrete", crate::discrete::letters::row),
     // 分布の見せ方（文書 30 の DF1）: 数の並び・有限集合・数列の行を、⚙ で見せ方を選んだときだけ
     ("spread", spread::row),
     // 漸近の主張 f = O(g)・f = h + o(g)・f = Θ(g)（文書 36 の RG3）

@@ -603,8 +603,8 @@ mod tests {
         for (alpha, beta) in [(-0.5, 0.0), (-0.9, 0.0), (0.3, 0.5), (-0.5, -0.5), (2.0, 0.0)] {
             for n in [4usize, 12, 48] {
                 let rule = jacobi(n, alpha, beta);
-                for j in [0, 1, 3, 7] {
-                    if j >= 2 * n {
+                for j in [0i32, 1, 3, 7] {
+                    if j as usize >= 2 * n {
                         continue;
                     }
                     let got: f64 = rule.iter().map(|(s, w)| w * s.powi(j)).sum();
