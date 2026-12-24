@@ -1254,6 +1254,7 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
         crate::space::explain(params);
         crate::views::operators::explain(params);
         crate::exterior::explain(source);
+        crate::views::exterior::lay(source, params, space);
         crate::implicit_maps::explain();
         crate::generic::letters::mark(source);
     }).inspect_err(|err| note_row_names(source, err, params))

@@ -3,6 +3,7 @@
   //   コマの文 → ▶ と段の棒 → 小さなグラフ → 機能だけの欄（panels.ts の panel。音など）
   // 行の絵が届いた時から場所を取り、⚙ の下の端で消せる（ViewSettings.svelte。docs/ui-layout.md）。計算の結果で出入りする注の行・ボタンは、
   // この欄の下（ViewNotes.svelte。説明の欄の中）。▶ は画面だけで動かす
+  import { wideNumbers } from '../kindReserve'
   import { onDestroy, untrack } from 'svelte'
   import EditableValue from '../EditableValue.svelte'
   import type { PlotItem } from '../types'
@@ -78,7 +79,9 @@
   })
 
   /** コマの文の、いちばん長いもの（見えない写しで高さを取る。▶ の間に行の高さが変わらないように） */
-  const longest = $derived((scene?.frames?.texts ?? []).reduce((a, b) => (b.length > a.length ? b : a), ''))
+  const written = $derived((scene?.frames?.texts ?? []).reduce((a, b) => (b.length > a.length ? b : a), ''))
+  /** 外積の図（文書 40 の EA5）は、つかんでいる間に数の桁が変わるので、数を長い形にした高さ */
+  const longest = $derived(scene?.feature === 'exterior' ? wideNumbers(written, true) : written)
   const logOf = (g: number): [boolean, boolean] => {
     const own = item.view?.[`${GRAPH_LOG}${g}`]
     const start = scene!.graphs[g].log

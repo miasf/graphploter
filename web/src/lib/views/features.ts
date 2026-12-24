@@ -35,6 +35,8 @@ export const VIEW_FEATURES = [
   'set_of_sets',
   // ブール代数とその拡張（文書 32）
   'algebra', 'cube', 'walsh', 'order', 'set_algebra', 'fuzzy', 'transitions', 'waveform', 'modal', 'edge_bits', 'orbit',
+  // 外積の図（文書 40 の EA5）
+  'exterior',
   // 置換と行列式の項（文書 35 の DT1）
   'permutation',
   // 確率微分方程式（文書 36 の RG1）

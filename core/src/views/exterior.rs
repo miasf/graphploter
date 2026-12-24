@@ -1,20 +1,31 @@
 //! 外積代数の行（文書 40 の EA1・EA2）の答えと絵。行の答えは `crate::exterior` が決めたもの（[`crate::exterior::shown`]）で、ここは
 //! 文字の入った係数の簡約（$\sqrt2$・$\sin t$ のある式）と、描くことだけをする。
 //!
-//! 絵（部品は `views/unfold.rs`）: 平面の 2 本のベクトルの外積 $u\wedge v$・$T(e_1)\wedge T(e_2)$・$(\Lambda^2T)(e_1\wedge e_2)$ は、2 本の張る平行四辺形。▶ で
+//! 絵（文書 40 の EA5）。どれを描くかは ⚙「見せ方」（鍵 [`SHOW`]）で選ぶ: [`plane`] 平行四辺形と、差を間隔で割る図・[`space`] 3 枚の壁への影と、
+//! 体積の高さ・[`tables`] 展開の升・6 項・小行列式の升・[`cards`] 4 次元からの影のカード。成分・係数・書き戻す先は [`crate::exterior::picture`] が決めたもの。
+//!
+//! 平行四辺形と平行六面体の動き（`views/unfold.rs`）: 平面の 2 本のベクトルの外積 $u\wedge v$・$T(e_1)\wedge T(e_2)$・$(\Lambda^2T)(e_1\wedge e_2)$ は、2 本の張る平行四辺形。▶ で
 //! 4 枚に分け、同じものがつぶれ、裏返った 1 枚と差し引いて 1 枚にまとまる。空間の 3 本は平行六面体で、▶ で 6 つの項を 1 つずつ足す。
 //! 符号は、色と、回る矢印と、札の ± の 3 つで見せる
 
-use super::unfold::{self, Look, Solid};
-use super::{Row, Shaped};
+use super::{Row, Shaped, CONTEXT};
 use crate::eval::Params;
 use crate::exact::latex::{to_latex, Style};
 use crate::exact::term::Term;
 use crate::exact::vanish::{self, Zero};
 use crate::exact::{Outcome, Report};
-use crate::exterior::{Block, Shown};
+use crate::exterior::picture::{self, Arm, Block, Picture};
+use crate::exterior::Shown;
 use crate::limit::number_text;
-use crate::scene::{Act, Action, InputPoint, Scene, Write};
+use crate::scene::{Act, Action, InputPoint, Knob, Scene};
+
+mod board;
+mod cards;
+mod plane;
+mod space;
+mod tables;
+
+use board::{Board, V};
 
 /// 係数の簡約（0 になった項は外す）
 struct Simple {
@@ -89,8 +100,8 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
         let names = s.add.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("・");
         out.actions.push(Action { label: format!("{names} のスライダーを足す"), what: Act::AddRows(s.add.iter().map(|n| format!("{}=1", crate::axioms::latex_name(n))).collect()) });
     }
-    if let Some(t) = s.picture.as_ref().filter(|_| row.draw) {
-        block(row, t, &mut out);
+    if let Some(t) = s.picture.as_ref() {
+        draw(row, t, &mut out);
     }
     Ok(Shaped::Scene(out))
 }
@@ -107,31 +118,125 @@ pub(crate) fn report(source: &str, params: &Params) -> Option<Report> {
     Some(rep)
 }
 
-/// 向きつきの平行四辺形（2 次）・平行六面体（3 次）
-fn block(row: &Row, b: &Block, out: &mut Scene) {
-    let hold = |k: usize| -> InputPoint {
-        let c = &b.columns[k];
-        let part = |j: usize| c.get(j).copied().unwrap_or(0.0);
-        let write = [0, 1, 2].map(|j| b.sliders[k].get(j).cloned().flatten().map_or(Write::None, Write::Param));
-        InputPoint { at: row.place(&[part(0), part(1), part(2)]), write, within: None }
+/// 見せ方の設定の鍵
+const SHOW: &str = "extpic";
+/// ⚙ に出す見せ方の並び（1 つ目が既定）を渡す鍵
+const CHOICES: &str = "extpics";
+const NONE: &str = "none";
+/// たたいて選んだ升・影の番号の鍵
+const PICK: &str = "extpick";
+
+/// 図に出す値の字
+struct Look {
+    value: String,
+}
+
+/// 番号の組の字 $e_1\wedge e_3$
+fn name_of(key: &[usize]) -> String {
+    picture::plain_basis(key)
+}
+
+/// 矢印の先（空間の 3 つの座標まで）
+fn vector(a: &Arm) -> V {
+    [0, 1, 2].map(|k| a.parts.get(k).map_or(0.0, |p| p.value))
+}
+
+/// 矢先のつかめる点
+fn grab(board: &Board, b: &Block, k: usize) -> Option<InputPoint> {
+    let axis = |m: usize| (m < b.n && !(m == 2 && board.row.flat)).then_some((m, 1.0));
+    board::hold(board, &b.arms[k], vector(&b.arms[k]), [axis(0), axis(1), axis(2)])
+}
+
+/// もとの面積の字（$\sqrt{46}$。正確でなければ数値）
+fn area_text(board: &Board, b: &Block) -> String {
+    let now = b.coefs.iter().map(|c| c.1.value.powi(2)).sum::<f64>().sqrt();
+    let exact = || {
+        let (t, a) = vanish::term(&format!("sqrt({})", b.square), board.row.params).ok()?;
+        crate::exact::plain::text(&vanish::simple(&t, &a)).filter(|t| t.chars().count() <= 14)
     };
-    let handles: Vec<InputPoint> = (0..b.columns.len()).map(hold).filter(|h| h.write.iter().any(|w| *w != Write::None)).collect();
-    let n = b.columns.len();
+    if b.square.is_empty() { None } else { exact() }.unwrap_or_else(|| format!("約 {}", board::number(now)))
+}
+
+/// 式のままの塊（$\cos t$）のある数を、今の値の数値にする。計算できない数があれば None
+fn settled(row: &Row, b: &Block) -> Option<Block> {
+    let mut b = b.clone();
+    let coefs = b.coefs.iter_mut().map(|c| &mut c.1);
+    for n in b.arms.iter_mut().flat_map(|a| &mut a.parts).chain(coefs).filter(|n| n.value.is_nan()) {
+        n.value = row.number(&n.engine, "成分").ok()?;
+        n.text = board::number(n.value);
+    }
+    Some(b)
+}
+
+/// 見せ方を選べるようにして、選んだ図を描く。描いたら真
+fn draw(row: &Row, p: &Picture, out: &mut Scene) -> bool {
+    let board = Board { row };
+    let wanted = row.settings.text(SHOW);
+    let choose = |choices: &[&'static str], out: &mut Scene| -> &'static str {
+        out.knobs.push(Knob { key: CHOICES, name: choices.join(","), value: 0.0, slider: None });
+        choices.iter().copied().find(|c| Some(*c) == wanted).unwrap_or(choices[0])
+    };
+    let b = match p {
+        Picture::Minors(x) => {
+            let show = choose(&["minors", NONE], out) != NONE && row.draw;
+            if show {
+                tables::minors(&board, x, out);
+            }
+            return show;
+        }
+        Picture::Block(b) => b,
+    };
+    let Some(b) = settled(row, b) else { return false };
+    let Some((key, top)) = b.coefs.first() else { return false };
     let number = |x: f64| number_text((x * 1e4).round() / 1e4);
-    let top = if n == 2 { "e₁∧e₂" } else { "e₁∧e₂∧e₃" };
     // 符号は、色だけでなく字でも
-    let value = match (b.value * 1e4).round() {
+    let value = match (top.value * 1e4).round() {
         v if v == 0.0 => "0（1 次従属）".into(),
-        v if v > 0.0 => format!("+{} {top}", number(b.value)),
-        _ => format!("{} {top}", number(b.value)),
+        v if v > 0.0 => format!("+{} {}", number(top.value), name_of(key)),
+        _ => format!("{} {}", number(top.value), name_of(key)),
     };
-    if n == 2 {
-        let v = |k: usize| [b.columns[k][0], b.columns[k][1]];
-        let words = words(v(0), v(1), b.value);
-        unfold::area(row, v(0), v(1), Look { words, names: [b.names[0].clone(), b.names[1].clone()], value, handles, merge: true }, out);
-    } else {
-        let v = |k: usize| [b.columns[k][0], b.columns[k][1], b.columns[k][2]];
-        unfold::volume(row, Solid { columns: [v(0), v(1), v(2)], names: [b.names[0].clone(), b.names[1].clone(), b.names[2].clone()], value, handles }, out);
+    let look = Look { value };
+    let ratio = plane::ratio(&board, &b);
+    let whole = if b.n == 2 { "area" } else { "shadows" };
+    let choices: &[&'static str] = match (b.n, b.k) {
+        (2 | 3, 2) if ratio.is_some() => &["quotient", whole, "table", NONE],
+        (2 | 3, 2) => &[whole, "table", NONE],
+        (3, _) => &["solid", "terms", NONE],
+        _ if b.written => &["cards", "table", NONE],
+        _ => &["cards", NONE],
+    };
+    let show = choose(choices, out);
+    if !row.draw {
+        return false;
+    }
+    match (show, &ratio) {
+        ("quotient", Some(x)) => plane::quotient(&board, &b, x, out),
+        ("area", _) => plane::area(&board, &b, &look, out),
+        ("shadows", _) => space::shadows(&board, &b, out),
+        ("solid", _) => space::solid(&board, &b, &look, out),
+        ("table", _) => tables::table(&board, &b, &look, out),
+        ("terms", _) => tables::terms(&board, &b, &look, out),
+        ("cards", _) => cards::draw(&board, &b, out),
+        _ => return false,
+    }
+    true
+}
+
+/// 数・3 成分の値になる行（$u\wedge v$・$W=u\wedge v$）に重ねる図を置く（`equation.rs` が、値の行を描いた後に呼ぶ）
+pub(crate) fn lay(source: &str, params: &Params, space: &crate::equation::Space) {
+    let Some(p) = crate::exterior::pictured(source) else { return };
+    let context = CONTEXT.with(|c| c.borrow().as_ref().filter(|c| c.over.is_none()).map(|c| (c.view, c.flat, c.coarse, c.draw, c.settings.clone())));
+    let Some((view, flat, coarse, on, settings)) = context else { return };
+    let row = Row { source: source.trim(), params, space, view, flat, coarse, draw: on, settings: &settings };
+    let mut out = Scene::default();
+    // 平面の値は図の札と行に出るので、高さが値の平面は描かない（図を消せば、今までどおり描く）
+    out.value_only = draw(&row, &p, &mut out);
+    if out.check().is_ok() {
+        CONTEXT.with(|c| {
+            if let Some(c) = c.borrow_mut().as_mut() {
+                c.over = Some(Scene { feature: "exterior", ..out });
+            }
+        });
     }
 }
 

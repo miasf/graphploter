@@ -72,6 +72,8 @@ pub(super) enum Def {
 pub(super) struct Sheet<'a> {
     pub params: &'a Params,
     pub lines: Vec<String>,
+    /// 書き直す前の行（[`Sheet::lines`] と同じ並び。図のつまみが、行の中の数を探す）
+    pub originals: Vec<String>,
     pub defs: BTreeMap<String, Def>,
     /// 空間を決めた名前（書いた順）
     pub spaces: Vec<String>,
@@ -128,7 +130,7 @@ impl<'a> Sheet<'a> {
         }
         let space = |t: &str| t.trim_start().starts_with(['ℝ', 'ℚ', 'ℂ']) || t.contains("{vec_F}_") || t.contains("(ℤ/");
         let spaces = lines.iter().filter_map(|l| definition(l)).filter(|(_, d)| matches!(d, Def::Value(t) if space(t))).map(|d| d.0).collect();
-        Sheet { params, lines, defs, spaces }
+        Sheet { params, lines, originals: Vec::new(), defs, spaces }
     }
 }
 
@@ -819,10 +821,15 @@ impl<'a> Reader<'a> {
         Ok(Map { grade: m.grade, how: if m.grade == Grade::K(1) { How::Induced(inverse) } else { How::Table(inverse) } })
     }
 
-    /// 字句 a..b を、式のままの数の塊に。中に動く文字があれば読めない
+    /// 字句 a..b を、式のままの数の塊に。関数の引数の文字（$\gamma(t)=(\cos t,\sin t)$ の t）は渡した数に替え、ほかの動く文字があれば読めない
     fn whole_text(&self, t: &Scan, a: usize, b: usize, env: &Env) -> Got<Value> {
+        let mut given: Vec<(usize, String)> = Vec::new();
         for k in a..b {
             if let Some(Tok::Var(v)) = t.tok(k) {
+                if let Some(Value::Num(c)) = env.get(v).filter(|x| matches!(x, Value::Num(c) if c.letters().iter().all(|l| matches!(self.s.name(*l), Letter::Named(_) | Letter::Text(_))))) {
+                    given.push((k, format!("({})", super::say::Style::Engine.coef(&self.s, c))));
+                    continue;
+                }
                 let bound = env.contains_key(v) || env.keys().any(|n| component(v, n).is_some());
                 if bound || matches!(self.sheet.defs.get(v), Some(d) if !matches!(d, Def::Value(_) | Def::Function(..))) {
                     return say("足し算・掛け算でない式の中では、ベクトルや動く文字をまだ使えません");
@@ -836,7 +843,14 @@ impl<'a> Reader<'a> {
             return say(format!("𝔽{} の元は、整数と分数・文字の足し算と掛け算で書いてください", super::say::below(p as usize)));
         }
         let end = if b < t.len_tokens() { t.start(b) } else { t.len() };
-        Ok(Value::Num(self.s.letter(Letter::Text(format!("({})", t.chars(t.start(a), end).trim())))))
+        let (mut text, mut from) = (String::new(), t.start(a));
+        for (k, by) in given {
+            text.push_str(&t.chars(from, t.start(k)));
+            text.push_str(&by);
+            from = t.end(k);
+        }
+        text.push_str(&t.chars(from, end));
+        Ok(Value::Num(self.s.letter(Letter::Text(format!("({})", text.trim())))))
     }
 
     /// 組 $(a,b,\dots)$ のベクトル
