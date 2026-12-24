@@ -87,6 +87,7 @@ jobs:
         working-directory: web
         run: |
           (while sleep 60; do echo "mem $(free -m | awk '/Mem/{print "使用 " $3} /Swap/{print "swap " $3}' | tr '\n' ' ')"; done) &
+          trap "kill $!" EXIT
           npm ci
           npm run build
           npm test
