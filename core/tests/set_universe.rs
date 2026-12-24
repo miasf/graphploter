@@ -408,8 +408,9 @@ fn a_picked_set_lights_its_members_and_holders() {
     // 1 = {0}。1 を元に持つのは {1} と 2
     let s = set(1);
     assert_eq!(tones(&s), [("0".into(), Role::Closed, 1), ("1".into(), Role::Result, 0), ("2".into(), Role::Closed, 2), ("{1}".into(), Role::Closed, 2)]);
-    assert!(s.notes.iter().any(|n| n.contains("押した集合 1: 元（下）は 0（1 個）、これを元に持つもの（上）は {1}、2（2 個）")), "{:?}", s.notes);
-    // 点の場所は、押す前と同じ
+    assert!(s.notes.iter().any(|n| n.contains("押した 1: 元（下）は 0（1 個）、これを元に持つもの（上）は {1}、2（2 個）")), "{:?}", s.notes);
+    // 注の行の数と、点の場所は、押す前と同じ
+    assert_eq!(s.notes.len(), set(-1).notes.len());
     let place = |s: &Scene| points(s).into_iter().map(|p| p.0).collect::<Vec<_>>();
     assert_eq!(place(&s), place(&set(-1)));
     // 無い番号は、押していないのと同じ

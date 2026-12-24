@@ -332,7 +332,7 @@ fn path(at: &[[f64; 2]], a: usize, b: usize, clear: f64) -> Vec<[f64; 2]> {
     let (p, q) = (at[a], at[b]);
     let d = [q[0] - p[0], q[1] - p[1]];
     let bent = |bow: f64| -> Vec<[f64; 2]> {
-        let n = if bow == 0.0 { 1 } else { 16 };
+        let n = if bow == 0.0 { 1 } else { 48 };
         (0..=n)
             .map(|k| {
                 let t = k as f64 / n as f64;
@@ -420,7 +420,7 @@ fn put(place: &Place, s: &mut Scene, g: &Graph, at: &[[f64; 2]], pick: Option<us
             kept = vec![cut(first, last), cut(last, first)];
         }
         let n = kept.len();
-        let head = n.saturating_sub(3).min(n - 2);
+        let head = n.saturating_sub(5).min(n - 2);
         s.arrows.push(Arrow { role, tone, from: place.at(kept[head]), to: place.at(kept[n - 1]), tag: String::new() });
         if head > 0 {
             let line: Vec<P3> = kept[..=head].iter().map(|p| place.at(*p)).chain([BREAK]).collect();
@@ -465,18 +465,22 @@ fn label(place: &Place, s: &mut Scene, at: &[[f64; 2]], tags: &[String], looks: 
     }
 }
 
-/// 押した点の説明
-fn told(s: &mut Scene, g: &Graph, p: usize, digits: bool) {
+/// 矢印の説明か、点を押した後は、その点の説明（入れ替えるので、押しても下の行がほとんど動かない）
+fn told(s: &mut Scene, g: &Graph, pick: Option<usize>, digits: bool) {
+    let Some(p) = pick else {
+        s.note("矢印は ∈（下の集合が、上の集合の元）。点を押すと、名前と、その元・それを元に持つ集合が光ります");
+        return;
+    };
     let list = |v: Vec<usize>| match v.len() {
         0 => "無し".to_string(),
         n => {
-            let first: Vec<String> = v.iter().take(8).map(|i| name(&g.nodes[*i].item, digits)).collect();
-            format!("{}{}（{n} 個）", first.join("、"), if n > 8 { "、…" } else { "" })
+            let first: Vec<String> = v.iter().take(3).map(|i| name(&g.nodes[*i].item, digits)).collect();
+            format!("{}{}（{n} 個）", first.join("、"), if n > 3 { "、…" } else { "" })
         }
     };
     let down = g.edges.iter().filter(|e| e.1 == p).map(|e| e.0).collect();
     let up = g.edges.iter().filter(|e| e.0 == p).map(|e| e.1).collect();
-    s.note(format!("押した集合 {}: 元（下）は {}、これを元に持つもの（上）は {}", name(&g.nodes[p].item, digits), list(down), list(up)));
+    s.note(format!("押した {}: 元（下）は {}、これを元に持つもの（上）は {}", name(&g.nodes[p].item, digits), list(down), list(up)));
 }
 
 // ---------------------------------------------------------------------------
@@ -603,12 +607,9 @@ fn world(place: &Place, s: &mut Scene, set: &Set, steady: bool, digits: bool) {
     } else {
         s.note(format!("下の段から順に {each}（数・点は、いちばん下の段）"));
     }
-    s.note("矢印は ∈（下の集合が、上の集合の元）。点を押すと、名前と、その元・それを元に持つ集合が光ります");
+    told(s, &g, pick, digits);
     if g.nodes.iter().any(|n| !n.inside) {
         s.note("○ は、この集まりの元ではない（元の元として出てくるだけ）");
-    }
-    if let Some(p) = pick {
-        told(s, &g, p, digits);
     }
 }
 
@@ -630,12 +631,10 @@ fn nest(place: &Place, s: &mut Scene, set: &Set, digits: bool) {
     let pick = picked(place.row, at.len());
     put(place, s, &g, &at, pick, digits);
     match rank(&set) {
-        Some(r) => s.note(format!("いちばん上がこの集合（階数 {r}）。矢印は ∈（下の集合が、上の集合の元）で、同じ集合は 1 つの点にまとめています")),
-        None => s.note("いちばん上がこの集合。矢印は ∈（下のものが、上の集合の元）で、同じものは 1 つの点にまとめています"),
+        Some(r) => s.note(format!("いちばん上がこの集合（階数 {r}）。同じ集合は 1 つの点")),
+        None => s.note("いちばん上がこの集合。同じものは 1 つの点"),
     }
-    if let Some(p) = pick {
-        told(s, &g, p, digits);
-    }
+    told(s, &g, pick, digits);
 }
 
 /// 冪集合は、開ける大きさなら並べる
@@ -685,10 +684,8 @@ fn tree(place: &Place, s: &mut Scene, set: &Set, digits: bool) {
         .collect();
     let pick = picked(place.row, at.len());
     put(place, s, &g, &at, pick, digits);
-    s.note(format!("いちばん上がこの集合。括弧の入れ子をそのまま木にしています（点は {} 個。同じ集合も、出てくる所ごとに 1 つ）", crate::timing::count_text(size)));
-    if let Some(p) = pick {
-        told(s, &g, p, digits);
-    }
+    s.note(format!("いちばん上がこの集合。同じ集合も、出てくる所ごとに 1 つの点（{} 個）", crate::timing::count_text(size)));
+    told(s, &g, pick, digits);
 }
 
 /// 木に `i` を足して、その番号を返す（段は根からの深さ）

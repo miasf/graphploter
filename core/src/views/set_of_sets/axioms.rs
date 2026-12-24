@@ -206,7 +206,10 @@ fn world_row(row: &Row, text: &str) -> Option<World> {
 
 /// 反例・例の元を、$M$ の図の上で光らせる
 fn shine(row: &Row, s: &mut Scene, world: &World, why: &[(String, Item)], truth: bool) -> Result<(), String> {
-    let own = Row { source: &world.line, params: row.params, space: row.space, view: row.view, flat: row.flat, coarse: row.coarse, draw: true, settings: &world.settings };
+    // 1 画素の幅は、この行に知らされたもの（札をずらす幅を、画面に合わせる）
+    let px = super::super::numbers::pixel(row);
+    let settings = super::super::Settings::parse(&format!("{}\npx={px}", world.settings.text));
+    let own = Row { source: &world.line, params: row.params, space: row.space, view: row.view, flat: row.flat, coarse: row.coarse, draw: true, settings: &settings };
     let lane = row.source.bytes().filter(|b| *b != b' ').fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(b.into())) % 3;
     let items: Vec<Item> = why.iter().map(|w| w.1.clone()).collect();
     // 同じ点に当たる文字は、1 つの札に並べる
