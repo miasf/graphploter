@@ -10,6 +10,9 @@
 use crate::line_set::Span;
 use crate::parser::{Expr, Formula, Rel, SetE};
 
+pub(crate) mod endless;
+pub(crate) mod inclusion;
+pub(crate) mod lattice;
 mod ranges;
 pub(crate) use ranges::{atoms_at_most, clauses_formula, line_spans, many_clauses, single_point, spans_formula, PARTIAL_NOTE};
 

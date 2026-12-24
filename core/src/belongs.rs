@@ -133,7 +133,11 @@ struct Number {
     value: Option<C>,
     /// 16 桁以上の小数の字句がある（計算の途中で丸めた値。厳密に比べない）
     rounded: bool,
+    /// 値はあるが、大きすぎて近似値が無い（$2^{10^9}$）。値が無い（1/0）のとは違う
+    huge: bool,
 }
+
+const HUGE: &str = "途中の数が大きすぎて、計算できません";
 
 /// 値が実数か（丸めだけの虚部は実数とみる）
 fn on_real_line(v: C) -> bool {
@@ -149,6 +153,12 @@ struct Judge<'a> {
     names: Cell<usize>,
     /// 整数を順に調べる締め切り（時刻, 残りの個数）
     until: RefCell<Option<(f64, usize)>>,
+}
+
+/// 番号で並べた集合の読み（[`Judge::indexed`]）
+enum Indexed {
+    Lattice(crate::logic::lattice::Lattice, Formula),
+    Set(SetE),
 }
 
 /// 所属の判定が付け替えた ∃ の変数の名前か
@@ -236,9 +246,11 @@ impl Judge<'_> {
         // 使ったスライダーを数える
         crate::expand::numbers(std::slice::from_ref(&open), self.params);
         let term = exact(e, self.params);
+        let mut beyond = false;
         let value = Program::compile_with(&open, &[], self.params).ok().and_then(|p| {
             let mut out = [C::new(0.0, 0.0)];
             p.eval_batch(&[], &mut out);
+            beyond = out[0].re.is_infinite() || out[0].im.is_infinite();
             (out[0].re.is_finite() && out[0].im.is_finite()).then_some(out[0])
         });
         // √(−1) は、実数の計算では値が無い。複素数の値があるかは厳密値の道の式で
@@ -252,7 +264,8 @@ impl Judge<'_> {
             v => v,
         };
         let rounded = has_rounded_number(&open) || vars.iter().any(|v| self.params.get(v).is_some_and(|c| is_rounded(c.re) || is_rounded(c.im)));
-        Ok(Number { term, value, rounded })
+        let huge = value.is_none() && beyond && e.infinity_sign().is_none() && self.has_value(&open);
+        Ok(Number { term, value, rounded, huge })
     }
 
     /// 割る数・対数の中・極などが 0 でないか（ちょうど 0 と分かるときだけ偽）
@@ -337,6 +350,9 @@ impl Judge<'_> {
             (None, Some(b)) => return Ok(Answer::of(self.number(l)?.value.is_some_and(|v| op == Op::Ne || (b > 0 && op != Op::Eq && on_real_line(v))))),
         }
         let (a, b) = (self.number(l)?, self.number(r)?);
+        if a.huge || b.huge {
+            return Ok(Answer::Unsure(HUGE.into()));
+        }
         // 値の無い条件は成り立たない
         if a.value.is_none() || b.value.is_none() {
             return Ok(Answer::No);
@@ -353,6 +369,12 @@ impl Judge<'_> {
     /// 整数か。丸めた値しか無ければ、整数からのずれが丸めの幅に埋もれる大きな数では決めない
     /// （0.333… × 2⁴⁰ は、大きさに比べれば「ほぼ整数」。1/3 ∈ {k/2ⁿ} を真としていた。文書 26 の SN14）
     fn integer(&self, n: &Number) -> Answer {
+        if n.huge {
+            return match n.term.as_ref().and_then(Term::as_rat) {
+                Some(q) if !n.rounded => Answer::of(num::as_int(q).is_some()),
+                _ => Answer::Unsure(HUGE.into()),
+            };
+        }
         let Some(v) = n.value else { return Answer::No };
         if let Some(q) = n.term.as_ref().and_then(Term::as_rat) {
             if !n.rounded {
@@ -370,7 +392,7 @@ impl Judge<'_> {
             }
             return Answer::of(near);
         }
-        let whole = Number { term: num::rat_of_literal(k).map(Term::Num), value: Some(C::new(k, 0.0)), rounded: false };
+        let whole = Number { term: num::rat_of_literal(k).map(Term::Num), value: Some(C::new(k, 0.0)), rounded: false, huge: false };
         // 倍精度で整数を 1 つに決められない大きさ: 代数的数なら有理数かどうかから。ほか（π·10²⁰ など）は決めない
         if v.norm() > 1e15 {
             return match n.term.as_ref().and_then(algebraic::of_term) {
@@ -383,6 +405,9 @@ impl Judge<'_> {
 
     fn numbers(&self, p: &Expr, c: char) -> Result<Answer, Stop> {
         let n = self.number(p)?;
+        if n.huge && c != 'ℂ' {
+            return Ok(if c == 'ℤ' { self.integer(&n) } else { Answer::Unsure(HUGE.into()) });
+        }
         let Some(v) = n.value else { return Ok(Answer::No) };
         let real = crate::eval::as_real(v).is_finite();
         Ok(match c {
@@ -420,7 +445,7 @@ impl Judge<'_> {
             SetE::Interval { .. } | SetE::Builder { point: Expr::Var(_), .. } if !matches!(p, Expr::Tuple(_)) && self.off_line(p) => Ok(Answer::No),
             // 名前の定義。点の成分の数が合わない・点の中の点などは、下の [`crate::logic::member`] が見る
             SetE::Named(n) if self.same_size(p, s) => match lookup(n) {
-                Some(d) => self.set(p, &d, depth + 1),
+                Some(d) => self.set(p, &crate::logic::endless::judged(&d, self.params), depth + 1),
                 None => self.formula(&self.condition(p, s)?, depth + 1),
             },
             SetE::Product(parts) if self.same_size(p, s) => self.product(p, parts, depth),
@@ -430,6 +455,12 @@ impl Judge<'_> {
             {
                 self.near(p, s)
             }
+            // 分数の格子 {k/10ⁿ}・番号の消せる ⋃・⋂（文書 34 の NS2）
+            SetE::Builder { .. } if !matches!(p, Expr::Tuple(_)) && self.indexed(s).is_some() => match self.indexed(s) {
+                Some(Indexed::Lattice(l, f)) => self.on_lattice(p, &l, &f, depth),
+                Some(Indexed::Set(t)) => self.set(p, &t, depth + 1),
+                None => return Err(Stop::Free),
+            },
             // 複素数の像 {f(z) ∣ z ∈ A} は、f(z) = p の解ごとに（文書 26 の SN19）
             SetE::Builder { cond, .. } => {
                 if let Some((conds, complete)) = crate::views::complex_sets::preimages(p, cond, self.params) {
@@ -442,6 +473,47 @@ impl Judge<'_> {
             }
             _ => self.formula(&self.condition(p, s)?, depth + 1),
         }
+    }
+
+    fn indexed(&self, s: &SetE) -> Option<Indexed> {
+        use crate::logic::endless;
+        if let Some((l, f)) = endless::lattice(s, self.params).filter(|(l, _)| l.dense()) {
+            return Some(Indexed::Lattice(l, f));
+        }
+        s.has_big().then(|| endless::judged(s, self.params)).filter(|t| t != s).map(Indexed::Set)
+    }
+
+    /// 数 p が格子に入り、ほかの条件も満たすか
+    #[inline(never)]
+    fn on_lattice(&self, p: &Expr, l: &crate::logic::lattice::Lattice, f: &Formula, depth: usize) -> Result<Answer, Stop> {
+        let n = self.number(p)?;
+        if n.huge {
+            return Ok(Answer::Unsure(HUGE.into()));
+        }
+        if !n.value.is_some_and(on_real_line) {
+            return Ok(Answer::No);
+        }
+        if n.rounded {
+            return Ok(Answer::Unsure(ROUNDED.into()));
+        }
+        let inside = match n.term.as_ref().and_then(Term::as_rat) {
+            Some(q) => Answer::of(l.contains(q)),
+            None => match rational_term(n.term.as_ref()) {
+                Ok(false) => Answer::No,
+                // 式の形から有理数とだけ分かるもの
+                Ok(true) => match n.term.as_ref().and_then(algebraic::of_term).and_then(|a| a.as_rational()) {
+                    Some(q) => Answer::of(l.contains(&q)),
+                    None => Answer::Unsure("分母の素因数が、式からは分かりません".into()),
+                },
+                Err(why) => Answer::Unsure(why.into()),
+            },
+        };
+        if inside == Answer::No {
+            return Ok(inside);
+        }
+        let x = crate::logic::endless::element();
+        let rest = self.formula(&f.rewrite_exprs(&|e| (*e == x).then(|| p.clone())), depth + 1)?;
+        self.all(&[inside, rest], |a| Ok(a.clone()))
     }
 
     /// 所属の条件。内包は、式を展開・逆行列で丸めずに開く
@@ -865,6 +937,7 @@ impl Judge<'_> {
             });
             let Some((k, p, s)) = found else { break };
             terms.remove(k);
+            let s = crate::logic::endless::judged(&s, self.params);
             let opened = match &s {
                 SetE::Named(n) => match lookup(n) {
                     Some(d) if self.same_size(&p, &d) => Formula::In(p, d),

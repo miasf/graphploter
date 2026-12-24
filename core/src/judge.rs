@@ -556,7 +556,7 @@ fn value_of(f: &Formula, truth: bool, params: &Params, work: i64) -> Option<(Str
 }
 
 /// 値の文
-fn text(e: &Expr) -> String {
+pub(crate) fn text(e: &Expr) -> String {
     match e {
         Expr::Num(v) => format!("{v}"),
         Expr::Neg(a) => format!("−{}", text(a)),

@@ -635,7 +635,7 @@ pub(crate) fn open_endless(s: &SetE, params: &Params) -> Option<SetE> {
 }
 
 /// 番号の条件が、終わりの無い等差の列なら、初めと差（数直線の位相の、点の列の集まる先。文書 26 の SN22）
-pub(super) fn endless_count(n: &str, cond: &Formula, params: &Params) -> Option<(i64, i64)> {
+pub(crate) fn endless_count(n: &str, cond: &Formula, params: &Params) -> Option<(i64, i64)> {
     tail::endless_count(n, cond, params)
 }
 
@@ -667,6 +667,28 @@ pub(super) fn classes(s: &SetE, dom: crate::line_set::Span, params: &Params) -> 
     };
     let ends = |l: &crate::line_set::LineSet| l.spans.iter().map(|s| (end(s.lo, s.lo_open), end(s.hi, s.hi_open))).collect();
     Ok([ends(&c.whole), ends(&c.rational), ends(&c.irrational)])
+}
+
+/// 集合の端: 式と値、含まないか、丸めずに式へ直せたか
+pub(crate) struct End {
+    pub expr: Expr,
+    pub value: f64,
+    pub open: bool,
+    pub exact: bool,
+}
+
+/// 整数・有理数の条件の無い数直線の集合の、点と区間の並び（None は ±∞。文書 34 の NS2）
+pub(crate) fn spans(s: &SetE, params: &Params) -> Result<Vec<[Option<End>; 2]>, String> {
+    let sets = sets::Sets::new(params);
+    let c = sets.set(&sets::opened(s, params), sets::whole_line(), 0).ok_or_else(|| sets.unknown(s))?;
+    sets.learn(s);
+    let end = |v: f64, open: bool| {
+        v.is_finite().then(|| {
+            let (expr, exact) = sets.end(v);
+            End { expr, value: v, open, exact }
+        })
+    };
+    Ok(c.irrational.spans.iter().map(|s| [end(s.lo, s.lo_open), end(s.hi, s.hi_open)]).collect())
 }
 
 /// 引き受けた集合の行の名前か

@@ -595,7 +595,8 @@ impl Builder {
                 Some(t) => self.open(&t, depth + 1),
                 None => Ok(s.clone()),
             },
-            _ => Ok(s.clone()),
+            // 番号の消せる ⋃・⋂ と、ℚ・格子になる分数の内包（文書 34 の NS2）
+            _ => Ok(crate::logic::endless::judged(s, &self.params)),
         }
     }
 
