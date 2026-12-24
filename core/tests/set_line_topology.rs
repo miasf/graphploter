@@ -319,7 +319,7 @@ fn sliders_are_noted() {
 
 #[test]
 fn undefined_names() {
-    refuses(&saved(), "∂B", "∂ の後には集合を書いてください");
+    refuses(&saved(), "∂B", "集合 B が決まっていません");
     refuses(&saved(), "∂⦃x∣0<x<b⦄", "'b'");
     refuses(&typed().def("C=∂C"), "C", "自分（C）");
 }

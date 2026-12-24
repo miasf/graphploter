@@ -133,7 +133,15 @@ export function odeConditions(latex: string): OdeCondition[] {
     const atSpan: [number, number] = [toks[inner].at, toks[close].at]
     const at = latex.slice(...atSpan).trim()
     if (at === '') return
-    const valueSpan: [number, number] = [toks[v].at, end(p.to)]
+    // 値の後ろの、解く時間の括弧 y(0)=1\ (0\le t\le5) は値に入れない
+    let stop = p.to
+    if (/^[)]$/.test(toks[stop - 1].t)) {
+      let k = stop - 1
+      while (k > v && !(depth[k] === 0 && (toks[k].t === '(' || toks[k].t === '\\left'))) k--
+      if (k > v && toks.slice(k, stop).some((t) => /^(?:<|>|\\(?:lt|gt|leq?|geq?|leqq|geqq|leqslant|geqslant|in))$/.test(t.t))) stop = k
+      while (stop < p.to && SPACE.has(toks[stop - 1].t)) stop--
+    }
+    const valueSpan: [number, number] = [toks[v].at, end(stop)]
     // 消す範囲: 前の , から（最初の部分なら、次の , まで）
     const next = list[n + 1]
     const cut: [number, number] = p.comma >= 0 ? [toks[p.comma].at, end(p.to)] : [toks[p.from].at, next ? end(next.from) : end(p.to)]
@@ -247,6 +255,27 @@ export function exactOdeSource(source: string, latex: string, states: string[] |
   }
 }
 
+/** 式の中の、添字の付かない 1 文字の名前（$x_0$ の x と、添字の中は数えない） */
+function lettersIn(latex: string): Set<string> {
+  const toks = tokenize(latex)
+  const out = new Set<string>()
+  for (let k = 0; k < toks.length; k++) {
+    if (toks[k].t === '_') {
+      if (toks[++k]?.t === '{') while (k < toks.length && toks[k].t !== '}') k++
+    } else if (/^[A-Za-z]$/.test(toks[k].t) && toks[k + 1]?.t !== '_') out.add(toks[k].t)
+  }
+  return out
+}
+
+/**
+ * 点 a が決まった値の条件 u(a) = v か。a が未知関数や変数を含む $y(1-y)=h$（積 $y\cdot(1-y)$）・$y(x)=e^{2x}$（関数）・
+ * $y'(x)=2x$（方程式）は、初期条件ではない（文書 33 の TI12。前は別の行のこれを方程式の行に足して、解曲線が誤りになった）
+ */
+function fixedPoint(c: OdeCondition, states: readonly string[] = []): boolean {
+  const used = lettersIn(c.at)
+  return ![c.label[0], 'x', 'y', 'z', 't', ...states.map((s) => s[0])].some((n) => used.has(n))
+}
+
 /** 行の全部が条件（`y(0)=2`・`y(0)=2,\ y'(0)=1`）なら、その条件。ほかの部分が混ざれば null */
 export function initialRow(latex: string): OdeCondition[] | null {
   // 速い見分け: 1 文字の名前で始まり = がある行だけを細かく読む
@@ -254,7 +283,7 @@ export function initialRow(latex: string): OdeCondition[] | null {
   const toks = tokenize(latex)
   const conds = odeConditions(latex)
   const all = parts(toks, depths(toks)).filter((p) => p.to > p.from)
-  return conds.length > 0 && conds.length === all.length ? conds : null
+  return conds.length > 0 && conds.length === all.length && conds.every((c) => fixedPoint(c)) ? conds : null
 }
 
 /**
@@ -290,7 +319,7 @@ export function givenConditions(rows: { id: number; latex: string; states?: stri
     const fits = (r: (typeof rows)[number]) => {
       if (!r.states?.length) return false
       const own = odeConditions(r.latex).filter((c) => r.states!.includes(c.label))
-      return conds.every((c) => r.states!.includes(c.label) && !own.some((o) => o.label === c.label && pointKey(o.at) === pointKey(c.at)))
+      return conds.every((c) => r.states!.includes(c.label) && fixedPoint(c, r.states) && !own.some((o) => o.label === c.label && pointKey(o.at) === pointKey(c.at)))
     }
     const owner = rows.slice(0, k).findLast(fits) ?? rows.slice(k + 1).find(fits)
     if (!owner) return

@@ -279,6 +279,12 @@ fn set_row(row: &Row, name: Option<String>, head: &str, body: &str, set: &SetE) 
     if matches!(set, SetE::Interval { lo_open: true, hi_open: true, .. }) && body.starts_with('(') && row.settings.text("read") != Some("interval") && !infinite(set) {
         return Ok(Shaped::No);
     }
+    // 端が点の名前・点を返す関数 [A, B]・[P(s), P(2s)] は、区間でなく点の並び（文書 33 の TI12。区間の端は数だけ）
+    if let SetE::Interval { lo, hi, .. } = set {
+        if [lo, hi].iter().all(|e| row.expanded(e).is_ok_and(|parts| parts.len() > 1)) {
+            return Ok(Shaped::No);
+        }
+    }
     // 書いたままの {(x, y) | (x, y) ∈ …} は、今までの道
     let builder = matches!(set, SetE::Builder { .. });
     if let Some(e) = mixed(set) {

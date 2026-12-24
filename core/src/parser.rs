@@ -4388,9 +4388,18 @@ impl Parser<'_> {
             (_, Some('∂')) => {
                 self.next();
                 let set_like = matches!(self.sym(), Some('⦃' | '∅' | 'ℝ' | 'ℤ' | 'ℕ' | 'ℂ' | 'ℚ' | '∁' | '∂'));
+                let undefined = match self.peek() {
+                    Tok::Var(n) if n.starts_with(|c: char| c.is_ascii_uppercase()) => Some(n.clone()),
+                    _ => None,
+                };
                 match self.set_factor() {
                     Ok(s) => SetE::Boundary(Box::new(s)),
                     Err(e) if set_like => return Err(e),
+                    // ∮_{∂D} の D がまだ決まっていない（文書 33 の TI12）
+                    Err(_) if undefined.is_some() => {
+                        let d = undefined.unwrap_or_default();
+                        return err(&format!("集合 {d} が決まっていません。{d} = {{(x, y) | …}} か {d}: x^2 + y^2 ≤ 1 のような行で決めてください"), pos);
+                    }
                     Err(_) => return err(NOT_A_SET_AFTER_PARTIAL, pos),
                 }
             }

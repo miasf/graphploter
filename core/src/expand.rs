@@ -7680,6 +7680,7 @@ impl<'a> Expander<'a> {
         use crate::boundary::integral::normal_of;
         use crate::eval::Program;
         use crate::logic::{Topo, TopoOp};
+        use crate::parser::Formula;
         let [Expr::Cond(f)] = chains else { return Ok(None) };
         let lookup = |n: &str| set_def(n);
         if !crate::logic::mentions_topology(f, &lookup) {
@@ -7696,6 +7697,15 @@ impl<'a> Expander<'a> {
             }
             _ => return Ok(None),
         };
+        // ∮_{∂S} の S を空間の曲面と別の行で決めたとき、画面は平面の点 (x, y) で送る（S の中身を見ないため）。点を空間に（文書 33 の TI12。
+        // S の上の積分は [`named_region`] が同じようにする）
+        if let Formula::In(p, set) = &**f {
+            if p == vars_e && names == ["x", "y"] && crate::logic::arity(set, &lookup) == Ok(3) {
+                let at = Expr::Tuple(["x", "y", "z"].iter().map(|c| Expr::Var((*c).into())).collect());
+                let on = [Expr::Cond(Box::new(Formula::In(at.clone(), set.clone())))];
+                return self.boundary_integral(&at, &on, vec_mode, diffs, body, rev);
+            }
+        }
         // 媒介変数で書いた集合 ⦃r(u, v) ∣ 条件⦄ の境界（曲面なら縁）は、媒介変数の領域の境界を写したもの（BD6）
         if let Some((point, cond)) = boundary_of_image(f, &lookup) {
             return self.image_boundary_integral(&names, &point, &cond, vec_mode, diffs, body, rev).map(Some);
