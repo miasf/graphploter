@@ -249,7 +249,12 @@ impl World<'_> {
         // 定義の行 `U=@ker T`・名前だけの行 `U` は、張る空間の行の図で描く
         if let Some((name, Def::Value(right))) = definition(line) {
             if self.constant(&name).as_deref() == Some(&right) && self.strict(&right) && !self.ordinary(&right) || self.constant(&name).as_deref() == Some(&right) && right.starts_with("@ker") {
-                if let Some(t) = self.space(&right)?.as_ref().and_then(span_text) {
+                let s = match self.space(&right) {
+                    // 分数で書けない成分（cos 1・π）の張る空間は、今までの道が答える
+                    Err(_) if right.starts_with("@span") => return Ok(None),
+                    s => s?,
+                };
+                if let Some(t) = s.as_ref().and_then(span_text) {
                     return Ok(Some(format!("{}={t}", written(&name))));
                 }
             }

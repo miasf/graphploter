@@ -252,3 +252,12 @@ fn maps_between_spaces_are_not_sampled_as_relations() {
     assert_eq!(judged(&["V={polys}(ℝ,t,2)", "@spacemap(D;V;V;p;p')"]), (false, false, false));
     assert_eq!(judged(&["@arrow k= ⦃(x,y)∣((x,y)∈ℝ×[0,1])∧(y=x^(2))⦄"]), (true, true, true));
 }
+
+/// 分数で書けない成分の張る空間（名前で決める行も）は、前からの道が答える
+#[test]
+fn spans_of_rough_directions_keep_their_rows() {
+    for rows in [&["c= @span(( cos (1), sin (1)))"][..], &["c= @span((pi,1,2))"], &["@span(( cos (1), sin (1)))"], &["c= @span(( cos (1), sin (1)))", "c"]] {
+        let t = read(rows);
+        assert!(t.contains("1 次元") && !t.contains("誤り"), "{rows:?}: {t}");
+    }
+}
