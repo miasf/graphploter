@@ -141,6 +141,10 @@
 - 4 重以上の積分は、式のまま計算できる中身だけ（数値の道は無い）。等式で書いた 4 次元以上の範囲も断る
 - 複数の項のうち後ろの項に形式の名前がある $\int_Cx\,dy+\omega$ は、今までどおり $dy$ まで。まとめるなら括弧
 - 「∫ 積分を描く」の図は、形式の名前の積分ではまだ出ない（値と厳密値だけ。WF5）
+- 片側が $0$ でない数だけの等式（$(1+dx)\wedge(1-dx)=1$）は、まだ読めない（片側が $0$ なら読む）
+- $\operatorname{rot}(\operatorname{grad}f)=0$ の行の文は、ここでも直した。同じことを枝 ea0 の `core/src/claim/vectors.rs` でも直しているので、取り込むときに片方に寄せる
+
+**テスト**（2026-12-24）: core 全体は 4936 件中 4932 通過・4 失敗・125 飛ばし。失敗のうち 3 件（`cosets_of_ideals`・`letters_relations_and_labels_beside_algebras`・`short_names_and_definitions_agree`）は、この仕事を始める前の版でも落ちていた。残る 1 件（`sampled_ridge_along_a_cubic`）は、単独で流すと通る。web は 216 個のファイルが全部通過、`npm run check` は誤り 0。
 
 **確かめ方**: `core/tests/differential_forms.rs`・`core/tests/integral_rows.rs`（前の版の積分の答えの表。`data/integral_rows.tsv`）・`web/src/lib/latexForms.test.ts`。
 手元で見る式: $F(t)=(t,t^3)$ と $F^*(x\,dy)$、$\omega=x^2\,dy$ と $\omega_{(2,1)}((0,3))$、$\gamma(t)=(\cos t,\sin t)$ と $\int_\gamma\omega$、$\int_{[0,1]^4}x_1\,dx_1\wedge dx_2\wedge dx_3\wedge dx_4$、$\int ax$
