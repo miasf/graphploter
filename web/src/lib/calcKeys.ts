@@ -287,6 +287,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         { ...key('∪', '\\cup', '和集合（長押しで、点どうしを足した全部 A + B・集合までの距離が r より小さい所・有限個の点の凸包・支持関数 h_A(θ)・幅・極集合 polar(A)）'), variants: ['#?+#?', '\\left\\{p\\mid d\\left(p,#?\\right)<#?\\right\\}', '\\operatorname{conv}\\left(\\left\\{#?,#?,#?\\right\\}\\right)', 'h_{#?}\\left(\\theta\\right)', '\\operatorname{width}\\left(#?,\\theta\\right)', '\\operatorname{polar}\\left(#?\\right)'] },
         key('A×B', '\\times', '直積 A × B（組 (a, b) の全部。[0, 1] × [0, 2] は長方形、{1, 2} × {3, 4} は 4 点。ベクトルどうしなら外積）'),
         { ...key('∖', '\\setminus', '差集合（長押しで対称差 △。どちらか一方だけに入る点の全部）'), variants: ['\\triangle'] },
+        { ...key('A/R', '#@/#?', '商集合 A/R（同値関係 R で同じとみなした類の全部。R = {(x, y) ∈ A² | …} を別の行に。長押しで、x ∼ y ⇔ … で決めた関係の A/∼・類 [a]_R・剰余類 ℤ/nℤ）'), variants: ['#@/{\\sim}', '\\left[#?\\right]_{#?}', '\\mathbb{Z}/#?\\mathbb{Z}'] },
       ],
       [
         // 両側が値（0・1）なら値の演算（文書 32 の BA1）

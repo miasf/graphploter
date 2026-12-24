@@ -1,5 +1,6 @@
 // 外部の LaTeX を、数式欄と計算エンジンで扱える形にそろえる。
 import { parseMatrix } from './matrixEdit.ts'
+import { plainLatex } from './latexDecor.ts'
 
 const MATH_WRAPPERS = [
   ['$$', '$$'], ['\\[', '\\]'], ['\\(', '\\)'], ['$', '$'],
@@ -46,7 +47,7 @@ const LAYOUT = new RegExp([
 ].join('|'), 'g')
 
 export function normalizeExternalLatex(source: string, clipboard?: 'latex' | 'plain'): string {
-  let latex = source.trim()
+  let latex = plainLatex(source.trim())
   const wrapped = MATH_WRAPPERS.some(([open]) => latex.startsWith(open)) || /^\\begin\s*\{/.test(latex)
   if (clipboard || wrapped) {
     // 明示的な LaTeX では % はコメント。通常の式にはアプリで使える剰余 %% がある。

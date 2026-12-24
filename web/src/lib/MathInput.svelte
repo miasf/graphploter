@@ -3,6 +3,8 @@
   import type { MathfieldElement } from 'mathlive'
   import { onMount, tick } from 'svelte'
   import { fenceBareDelimiters } from './latex'
+  import { isDecorated, plainLatex } from './latexDecor'
+  import { fieldMenu } from './fieldMenu'
   import { clipboardLatex, formatBracedArraySystem, isMathPasteTooLarge, MAX_MATH_PASTE_LENGTH } from './latexPaste'
   import { pointsFromTable } from './pointInput'
   import { findShortcut, reverseShortcuts } from './autoNames'
@@ -55,6 +57,15 @@
     // 上付きだけの式では、指数を大きく描く
     const root = el.shadowRoot
     if (root && !root.adoptedStyleSheets.includes(MATH_DISPLAY_SHEET)) root.adoptedStyleSheets = [...root.adoptedStyleSheets, MATH_DISPLAY_SHEET]
+    el.menuItems = fieldMenu(el, {
+      inMatrix: () => findMatrix() !== null,
+      editMatrix,
+      setFence: (env) => {
+        const at = findMatrix()
+        if (at) replaceMatrix(at, { ...at.m, env }, at.row, at.col)
+      },
+      changed: emit,
+    })
     if (autofocus) startEditing()
     el.addEventListener('keydown', matrixKey, { capture: true })
     el.addEventListener('keydown', fixLayoutKey, { capture: true })
@@ -565,7 +576,9 @@
       lastEmitted = value
       // 裸の ⌊ ⌋（\lfloor … \rfloor）は \left … \right の形にして入れる。
       // そのままだと MathLive が1組の括弧として扱わず、⌊x⌋ の後ろで / を打つと z= まで分子に入る
-      el.value = fenceBareDelimiters(formatBracedArraySystem(value))
+      el.value = fenceBareDelimiters(formatBracedArraySystem(plainLatex(value)))
+      // 前に付いてしまった色・枠は、外した形で保存し直す
+      if (isDecorated(value)) queueMicrotask(emit)
     }
   })
 
@@ -805,6 +818,12 @@
 
   /** 今の中身を外へ知らせる（こちらで書き換えたときは、MathLive の input を待たずに知らせる） */
   function emit() {
+    // 色・枠の付いた式を貼り付けたとき（MathLive どうしのコピー）は、飾りを外す
+    if (el.mode === 'math' && isDecorated(el.value)) {
+      const pos = el.position
+      el.setValue(plainLatex(el.value), { silenceNotifications: true })
+      el.position = Math.min(pos, el.lastOffset)
+    }
     if (el.value === lastEmitted) return
     lastEmitted = el.value
     onInput(lastEmitted)

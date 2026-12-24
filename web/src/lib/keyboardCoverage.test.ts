@@ -118,7 +118,7 @@ function insertOf(label: string, variant = -1): string | undefined {
 }
 const fill = (insert: string, args: string[]) => {
   let i = 0
-  return insert.replace(/#\?|#0/g, () => args[i++])
+  return insert.replace(/#\?|#0|#@/g, () => args[i++])
 }
 for (const [label, variant, args, want] of [
   ['Π素数', -1, ['\\frac{1}{1-p^{-2}}'], '@prodset(p; isprime (p)=1) ((1)/(1-p^(-2)))'],
@@ -137,6 +137,11 @@ for (const [label, variant, args, want] of [
   ['ub', -1, ['S'], '@ub(S)'],
   ['f:A→B', -1, ['\\mathbb{R}', '\\mathbb{R}', 'x^2'], '@arrow f= ⦃(x,y)∣((x,y)∈ℝ×ℝ)∧(y=x^(2))⦄'],
   ['epi', 0, ['f'], '⦃(x,y)∣y<=f(x)⦄'],
+  // 商集合（差集合の隣）。同じ文を計算エンジンが読むことは core/tests/bool_set_algebra.rs が見る
+  ['A/R', -1, ['A', 'R'], 'A/R'],
+  ['A/R', 0, ['A'], 'A/(∼)'],
+  ['A/R', 1, ['2', 'R'], '@class(2,R)'],
+  ['A/R', 2, ['6'], 'ℤ/6ℤ'],
   // 商と数の集合（文書 27）。同じ文を計算エンジンが読むことは core/tests/quotient_keys.rs が見る
   ['ℝ/ℤ', -1, ['6'], 'ℝ/6ℤ'],
   ['ℝ/ℤ', 0, [], 'ℚ/ℤ'],
