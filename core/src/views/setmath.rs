@@ -20,13 +20,13 @@ use crate::parser::{BinOp, Expr, Formula, SetE};
 
 mod argmin;
 pub(crate) mod quadratic;
-pub(super) mod convex;
+pub(crate) mod convex;
 mod dist;
 mod mark;
 pub(super) mod shape;
 
 use convex::Body;
-pub(super) use convex::Num;
+pub(crate) use convex::Num;
 use mark::{Kind, Names, Place, Term};
 pub(super) use argmin::solved;
 pub(super) use shape::{points, segments, Seg};
@@ -270,7 +270,7 @@ pub(super) fn read(text: &str) -> Result<SetE, String> {
 }
 
 /// 数とスライダーだけの式の値
-pub(super) fn number(e: &Expr) -> Option<Num> {
+pub(crate) fn number(e: &Expr) -> Option<Num> {
     // 数だけの端（たくさんの区間を並べた集合）は、展開しなくても分かる
     let plain = match e {
         Expr::Num(v) => Some(*v),

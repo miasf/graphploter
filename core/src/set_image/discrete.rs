@@ -106,13 +106,17 @@ pub(super) fn listed(items: &[Expr], name: &str, values: Vec<Expr>, rest: &[Form
 
 /// 数え上げた点の図。同じ点は 1 つにする
 fn points(all: &Search, arity: usize, plane: bool, space: &Space) -> Plot {
+    let on = if plane { "複素平面・" } else if arity == 1 { "数直線・" } else { "" };
+    let label = format!("像集合（{on}入力 {} 組 → 点 {} 個）", count_text(all.inputs as f64), count_text(all.found.len() as f64));
+    all.note();
+    dots(all.found.iter().map(|p| p.at.as_slice()), label, space)
+}
+
+/// 点の並びの図
+pub(crate) fn dots<'a>(at: impl Iterator<Item = &'a [f64]>, label: String, space: &Space) -> Plot {
     let rows = space.view_rows();
     let place = |p: &[f64]| rows.each_ref().map(|(c, k)| c + k.iter().zip(p).map(|(k, v)| if *k == 0.0 { 0.0 } else { k * v }).sum::<f64>());
-    let points: Vec<[f64; 3]> = all.found.iter().map(|p| place(&p.at)).collect();
-    let on = if plane { "複素平面・" } else if arity == 1 { "数直線・" } else { "" };
-    let label = format!("像集合（{on}入力 {} 組 → 点 {} 個）", count_text(all.inputs as f64), count_text(points.len() as f64));
-    all.note();
-    Plot::ComplexPlane { inner: Box::new(Plot::Points { points, line: false, sequence: None }), label }
+    Plot::ComplexPlane { inner: Box::new(Plot::Points { points: at.map(place).collect(), line: false, sequence: None }), label }
 }
 
 /// 有限の入力の値

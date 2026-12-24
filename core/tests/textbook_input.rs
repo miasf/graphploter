@@ -86,7 +86,7 @@ fn bounds_do_not_depend_on_the_view() {
     for (row, said, not) in [
         ("@supof(⦃x∣2<=x<=70⦄)", "sup S = 70 · max S = 70", "無い"),
         ("@infof(⦃x^2-8*x∣x∈ℝ⦄)", "inf S = −16 · min S = −16", "無い"),
-        ("@supof(⦃x∣x^2<30⦄)", "sup S = 5.477226 · max S は無い", "判定できません"),
+        ("@supof(⦃x∣x^2<30⦄)", "sup S = √30 ≈ 5.477226 · max S は無い", "判定できません"),
         ("@supof(⦃x∣0<x<1∨200<x<200.5⦄)", "sup S = 200.5 · max S は無い", "判定できません"),
         ("@supof(⦃x∣x>=7⦄)", "sup S は無い（上に有界でない）", "="),
         ("@supof(⦃x∣x^2+1<0⦄)", "sup S は無い（空集合）", "="),

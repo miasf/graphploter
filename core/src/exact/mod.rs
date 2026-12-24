@@ -46,6 +46,7 @@ pub mod num;
 pub mod ode;
 pub mod ode_linear;
 pub mod laplace;
+pub mod plain;
 pub mod poly;
 pub mod pslq;
 pub mod rational_int;

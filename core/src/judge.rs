@@ -103,22 +103,7 @@ pub(crate) fn extreme_row(source: &str, params: &Params) -> Option<Result<Plot, 
     if crate::logic::arity(&set, &crate::expand::set_def) != Ok(1) {
         return None;
     }
-    let (s, b) = ("s′", "b′");
-    let v = |n: &str| Expr::Var(n.into());
-    let up = matches!(op.as_str(), "supof" | "maxof");
-    let below = |a: Expr, z: Expr, rel: Rel| {
-        let exprs = if up { vec![a, z] } else { vec![z, a] };
-        Formula::Chain(crate::parser::Chain { pos: vec![0; 2], exprs, rels: vec![rel] })
-    };
-    let quant = |exists: bool, var: &str, range: Option<SetE>, body: Formula| Formula::Quant { exists, var: var.into(), range: range.map(Box::new), body: Box::new(body) };
-    let bound = quant(false, s, Some(set.clone()), below(v(s), value.clone(), Rel::Le));
-    let near = if matches!(op.as_str(), "maxof" | "minof") {
-        Formula::In(value, set)
-    } else {
-        let some = quant(true, s, Some(set), below(v(b), v(s), Rel::Lt));
-        quant(false, b, None, Formula::Implies(Box::new(below(v(b), value, Rel::Lt)), Box::new(some)))
-    };
-    let f = Formula::And(vec![bound, near]);
+    let f = extreme(&op, &set, &value);
     let mut free = Vec::new();
     f.collect_vars(&mut free);
     if free.iter().any(|n| !params.contains_key(n) && !settled(n, params)) {
@@ -126,6 +111,26 @@ pub(crate) fn extreme_row(source: &str, params: &Params) -> Option<Result<Plot, 
     }
     let (Answer::Known(t, _), used) = decide(&f, params)? else { return None };
     report(Answer::Known(t, Vec::new()), &used, params)
+}
+
+/// $\sup S=c$ の定義の文（[`extreme_row`]）
+fn extreme(op: &str, set: &SetE, value: &Expr) -> Formula {
+    let (s, b) = ("s′", "b′");
+    let v = |n: &str| Expr::Var(n.into());
+    let up = matches!(op, "supof" | "maxof");
+    let below = |a: Expr, z: Expr, rel: Rel| {
+        let exprs = if up { vec![a, z] } else { vec![z, a] };
+        Formula::Chain(crate::parser::Chain { pos: vec![0; 2], exprs, rels: vec![rel] })
+    };
+    let quant = |exists: bool, var: &str, range: Option<SetE>, body: Formula| Formula::Quant { exists, var: var.into(), range: range.map(Box::new), body: Box::new(body) };
+    let bound = quant(false, s, Some(set.clone()), below(v(s), value.clone(), Rel::Le));
+    let near = if matches!(op, "maxof" | "minof") {
+        Formula::In(value.clone(), set.clone())
+    } else {
+        let some = quant(true, s, Some(set.clone()), below(v(b), v(s), Rel::Lt));
+        quant(false, b, None, Formula::Implies(Box::new(below(v(b), value.clone(), Rel::Lt)), Box::new(some)))
+    };
+    Formula::And(vec![bound, near])
 }
 
 /// 文の答えを、行の説明に
@@ -200,6 +205,19 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
             (Answer::Open { tried: if all { search.tried } else { 0 } }, used)
         }
     })
+}
+
+/// 条件が d ∣ N（N は 0 でない数）を含むときの、N の約数の全部（正と負。文書 33 の TI13）
+pub(crate) fn divisors(cond: &Formula, d: &str, params: &Params) -> Option<Vec<f64>> {
+    Builder::new(params).divisors(true, d, cond)?.into_iter().map(|e| if let Expr::Num(v) = e { Some(v) } else { None }).collect()
+}
+
+/// 集合の上限・下限・最大・最小（`op` は `supof` など）が、ちょうど `value` か。決められなければ None
+pub(crate) fn is_extreme(op: &str, set: &SetE, value: &Expr, params: &Params) -> Option<bool> {
+    match decide(&extreme(op, set, value), params)?.0 {
+        Answer::Known(t, _) => Some(t),
+        Answer::Open { .. } => None,
+    }
 }
 
 /// 文の真偽だけを、軽い調べ方で。決められなければ None

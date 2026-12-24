@@ -176,10 +176,11 @@ export function accumulationText(info: ArrayLike<number> | undefined): string[] 
   if (kind !== 1 && kind !== 2) return []
   const points = Array.from({ length: k }, (_, i) => ({ p: Array.from(info).slice(6 + 4 * i, 9 + 4 * i), member: info[9 + 4 * i] === 1 }))
   const list = points.map((q) => pointText(q.p, dims)).join('、')
-  const count = `点 ${terms} 個${capped ? '（範囲のうち初めの分。⚙ の「項の数」で増やせます）' : ''}`
+  // 描いた項の数。集合の要素の数ではない（同じ値の項も数える。要素の数は、分かれば種類の文にある。文書 33 の TI13）
+  const count = `描いた項 ${terms} 個${capped ? '（範囲のうち初めの分。⚙ の「項の数」で増やせます）' : ''}`
   const lines: string[] = []
   if (status === 0) {
-    lines.push(`${count}の有限集合: 集積点は無く、全部の点が孤立点（閉集合）`)
+    lines.push(`${capped ? `${count}。` : ''}有限集合なので、集積点は無く、全部の点が孤立点（閉集合）`)
     return lines
   }
   if (kind === 2) {

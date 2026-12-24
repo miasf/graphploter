@@ -201,8 +201,9 @@ pub fn report(source: &str, params: &Params, work: u64) -> Option<Report> {
         return None;
     }
     if simplify {
-        // 簡単になっていなければ出さない（座標が消えて数になったもの（sin²x + cos²x = 1）も出す）
-        if term_weight(&t) >= expr_weight(&body) {
+        // 簡単になっていなければ出さない（座標が消えて数になったもの（sin²x + cos²x = 1）も出す）。
+        // 微分を計算した式 (x^x)′ = x^x (ln x + 1) は、元より長くても答え（文書 33 の TI13）
+        if term_weight(&t) >= expr_weight(&body) && !super::convert::uses_derivative(&body) {
             return None;
         }
     } else if !vs.iter().any(|v| !params.contains_key(v)) {

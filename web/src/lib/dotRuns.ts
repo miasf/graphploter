@@ -30,6 +30,25 @@ export function dotPositions(pts: Float32Array): number[] {
 }
 
 /**
+ * 線の無い、点だけの並び（sup S の点・連立方程式の解）なら、点の数。線があれば頂点の数。点 1 つは同じ位置の頂点 2 つと区切りで届くので、
+ * 頂点を数えると 1 点が「3 個の点」になっていた（文書 33 の TI13）
+ */
+export function pointCount(pts: Float32Array): number {
+  const all = pts.length / 3
+  // 点だけの並びは、どの点にも区切りがある。長い曲線は初めの一続きで分かる
+  const head = dotPositions(pts.subarray(0, 9)).length / 3
+  if (head === 0 || pts.length < 6) return all
+  const dots = dotPositions(pts)
+  let runs = 0
+  for (let k = 0, inside = false; k + 2 < pts.length; k += 3) {
+    const ok = Number.isFinite(pts[k]) && Number.isFinite(pts[k + 1]) && Number.isFinite(pts[k + 2])
+    if (ok && !inside) runs++
+    inside = ok
+  }
+  return runs === dots.length / 3 ? runs : all
+}
+
+/**
  * 媒介変数を使わない組 (p, q)・(1, 2) の行か（計算エンジンの種類の文「点」「点 × 2」「点（不等式で切り取り）」。文書 18 の区切りの決めごと 10）。
  * 計算エンジンでは t の定数の曲線なので、説明に「401 個の点」の大きさは書かない。「点の列の…」「点ごとの…」は当たらない
  */
@@ -40,6 +59,16 @@ export function pointKind(kind: string | undefined): boolean {
 /** 点の数が文にある、数え上げた像集合「像集合（入力 44 組 → 点 23 個）」か。頂点の並びの長さ 69 は点の数ではないので、大きさは書かない */
 export function countedKind(kind: string | undefined): boolean {
   return /^像集合（[^）]*入力 [^）]* 組 → 点 [^）]* 個）/.test(kind ?? '')
+}
+
+/**
+ * 集合の行の種類の文か。描く点の印・線の折れ点の数は、集合の要素の数ではないので、大きさ「3 個の点」を書かない（文書 33 の TI13）。
+ * 要素の数・長さが分かるものは、計算エンジンが種類の文に書いてある（「有限集合（2 個: 1, 3）」「長さ 4」）。
+ * 定義の行「S の定義」は、式が集合の書き方（`setRow`）のときだけ
+ */
+export function setKind(kind: string | undefined, setRow: boolean): boolean {
+  const k = kind ?? ''
+  return /^(?:像集合|点の列の|有限集合|空集合|数直線の集合)/.test(k) || (setRow && /^[^（]+ の定義(?:（|$)/.test(k))
 }
 
 /**

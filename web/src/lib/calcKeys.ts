@@ -48,7 +48,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('d/dx', '\\frac{d}{dx}#?', '微分'),
         key('∂/∂x', '\\frac{\\partial}{\\partial x}#?', '偏微分'),
         key('d²/dx²', '\\frac{d^{2}}{dx^{2}}#?', '2 階の微分'),
-        key("f′", "#@^{\\prime}", '導関数 f′（定義した関数の後ろに）'),
+        key("f′", "#@^{\\prime}", '導関数 f′（定義した関数・括弧の式 (x^x)′・絶対値 |x|′ の後ろに）'),
       ],
       [
         // ↘・↗ の片側極限と片側の値 f(a+0)（文書 21 の RD7）は長押しに

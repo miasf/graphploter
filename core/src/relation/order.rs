@@ -18,6 +18,7 @@ use super::{Declared, Relation, Side};
 use crate::eval::Params;
 use crate::logic::{ClassRel, SetLookup};
 use crate::parser::{Chain, Expr, Formula, OrderOp, Rel, SetE};
+use crate::views::setmath::Num;
 
 /// 列（行）の数（極大元の線・座標の最大の粗い探索）
 pub const COLUMNS: usize = 512;
@@ -353,10 +354,11 @@ pub fn analyze(s: &SetE, order: &Order, params: &Params, up: bool, range: Option
         None => {
             // ベクトルを動かすものは、文字を数と読む道に渡さない
             let vectors = over_condition(s, order, params, up, true);
-            let found = match vectors {
+            let on = shadow(s, params, 0);
+            let found = settled(&on, order, up, range, || match vectors {
                 Some(e) => e,
-                None => searched(&shadow(s, params, 0), order, params, up, range),
-            };
+                None => searched(&on, order, params, up, range),
+            });
             // 決まらなければ、動く点の向きを分けて探す（平面・空間のベクトルなど。文書 33 の TI4）。
             // 判定が「有界でない」「空集合」と決めた答えは、探した値で置き換えない
             let sure = matches!(&found, Ok(e) if !e.unsure && matches!(e.attained, Tri::In | Tri::Out) && (!e.bound.is_empty() || e.no_bound.is_some()));
@@ -375,6 +377,118 @@ pub fn analyze(s: &SetE, order: &Order, params: &Params, up: bool, range: Option
         m.push((key, e.clone()));
     });
     Ok(e)
+}
+
+/// 数直線の全体で区間と点に正確に決まる集合は、上の端と、それが集合に入るかをその形から決める（[`crate::views::topology::end`]。文書 33 の TI13）。
+/// 前は $\{x\mid x^3\le2\}$ の最大を、丸めた ∛2 の所属を調べて「無い」と言っていた。端が `found` の値と食い違えば、`found` のまま
+fn settled(s: &SetE, order: &Order, up: bool, range: [f64; 4], found: impl FnOnce() -> Result<Extent, String>) -> Result<Extent, String> {
+    let Order::Natural { flip } = order else { return found() };
+    let found = found();
+    // 正確に決まった有理数の端（1・1/3）は、そのままでよい
+    let plain = |v: f64| (1..=1000).map(f64::from).any(|d| (v * d).round() / d == v);
+    let sure = |e: &Extent| !e.unsure && e.attained != Tri::Edge && e.bound.iter().all(|v| !v.is_finite() || plain(*v));
+    if found.as_ref().is_ok_and(sure) || crate::logic::arity(s, &crate::expand::set_def) != Ok(1) {
+        return found;
+    }
+    let Some((top, inside)) = crate::views::topology::end(s, up != *flip) else { return found };
+    match &found {
+        Ok(e) if e.bounded() && (e.bound[0] - top.v).abs() > 1e-6 * (1.0 + top.v.abs()) => found,
+        _ => Ok(Extent {
+            dim: 1,
+            up,
+            finite: false,
+            order: order.text(1),
+            bound: vec![top.v],
+            no_bound: None,
+            attained: if inside { Tri::In } else { Tri::Out },
+            extremal: if inside { Extremal::Points(vec![vec![top.v]]) } else { Extremal::None },
+            range: Some(range),
+            upper: Vec::new(),
+            unsure: false,
+            note: None,
+        }),
+    }
+}
+
+/// 上限（下限）の正確な値の式（文書 33 の TI13）。集合の端の式・有限集合の要素・簡単な形の候補のうち、**定義の文で確かめられたもの**だけ。
+/// 決められなければ None
+fn exact_bound(s: &SetE, order: &Order, e: &Extent, params: &Params) -> Option<Num> {
+    let Order::Natural { flip } = order else { return None };
+    let v = *e.bound.first().filter(|_| e.dim == 1 && e.bounded())?;
+    let up = e.up != *flip;
+    let near = |n: &Num| (n.v - v).abs() <= 1e-9 * (1.0 + v.abs()) && crate::views::set_size::is_exact(n);
+    let s = shadow(s, params, 0);
+    // 有限集合は、いちばん端の要素
+    if let Some(items) = crate::views::set_size::elements(&s, params) {
+        let last = if up { items.last() } else { items.first() };
+        if let Some(n) = last.and_then(|p| p.first()).filter(|n| near(n)) {
+            return Some(n.clone());
+        }
+    }
+    // 端が小数でしか分からなければ、下の候補を試す
+    if let Some((n, _)) = crate::views::topology::end(&s, up).filter(|e| near(&e.0)) {
+        return Some(n);
+    }
+    let op = if up { "supof" } else { "infof" };
+    let sure = |e: &Expr| crate::judge::is_extreme(op, &s, e, params) == Some(true);
+    let found = crate::expand::trial(|| simple_forms(v).into_iter().find(sure))?;
+    let q = crate::linalg::rational_value(&found, params);
+    Some(Num::new(found, v, q))
+}
+
+/// 値 v に合う簡単な数（整数・分数・$\sqrt{q}$・$\frac{a\pm\sqrt b}{c}$）。合っているかは、使う側が確かめる
+fn simple_forms(v: f64) -> Vec<Expr> {
+    // 探して詰めた値（向きを分けたもの）は 10⁻⁸ ほどずれるので、広めに拾う
+    const NEAR: f64 = 1e-7;
+    let whole = |x: f64| (x - x.round()).abs() <= NEAR * (1.0 + x.abs());
+    let num = |x: f64| Expr::Num(x);
+    let bin = |op, a: Expr, b: Expr| Expr::Bin(op, Box::new(a), Box::new(b));
+    use crate::parser::BinOp::{Add, Div, Sub};
+    let root = |x: f64| Expr::Call(crate::functions::Func::Sqrt, vec![num(x)]);
+    let mut out = Vec::new();
+    if let Some(d) = (1..=100u32).map(f64::from).find(|d| whole(v * d)) {
+        let n = (v * d).round();
+        out.push(if d == 1.0 { num(n) } else { bin(Div, num(n), num(d)) });
+    }
+    for c in (1..=12u32).map(f64::from) {
+        for a in 0..=40 {
+            for a in if a == 0 { vec![0.0] } else { vec![f64::from(a), -f64::from(a)] } {
+                let r = v * c - a;
+                let b = r * r;
+                // 平方数の根は、上の分数
+                if !whole(b) || b.round() < 2.0 || b > 1e6 || b.round().sqrt().fract() == 0.0 {
+                    continue;
+                }
+                let e = match (a == 0.0, r < 0.0) {
+                    (true, false) => root(b.round()),
+                    (true, true) => Expr::Neg(Box::new(root(b.round()))),
+                    (false, neg) => bin(if neg { Sub } else { Add }, num(a), root(b.round())),
+                };
+                out.push(if c == 1.0 { e } else { bin(Div, e, num(c)) });
+                if out.len() >= 3 {
+                    return out;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// 厳密値の道に渡す、値の演算 `@supof(S)` などの式（[`exact_bound`]）。最大・最小は、取られるときだけ
+pub(crate) fn exact_value(op: &str, args: &[Expr], params: &Params) -> Option<Expr> {
+    let Some(Expr::Cond(f)) = args.first() else { return None };
+    let Formula::Set(s) = &**f else { return None };
+    let rel = match args.get(1) {
+        None => None,
+        Some(Expr::Text(r)) => Some(r.as_str()),
+        _ => return None,
+    };
+    let order = order_of(rel, &crate::expand::set_def).ok()?;
+    let e = analyze(s, &order, params, matches!(op, "supof" | "maxof"), None).ok()?;
+    if matches!(op, "maxof" | "minof") {
+        e.greatest()?;
+    }
+    exact_bound(s, &order, &e, params).map(|n| n.expr())
 }
 
 /// 式の集合 {f(v) ∣ 条件} の上限を、条件の上で探す（[`super::optimum`]）。実数の ≤ だけ
@@ -1158,6 +1272,12 @@ pub fn fmt(v: f64) -> String {
     if s == "-0" { "0".into() } else { s.replace('-', "−") }
 }
 
+/// 値の文の「= 1」・「≈ 1.414214」（書いた桁で終わらない値は ≈）
+fn equals(v: &[f64]) -> String {
+    let whole = v.iter().all(|x| !x.is_finite() || fmt(*x).replace('−', "-").parse::<f64>().is_ok_and(|d| (d - x).abs() <= 1e-15 * x.abs()));
+    format!("{} {}", if whole { "=" } else { "≈" }, fmt_point(v))
+}
+
 /// 点の文字（1 成分なら数）
 pub fn fmt_point(v: &[f64]) -> String {
     if v.len() == 1 { fmt(v[0]) } else { format!("({})", v.iter().map(|x| fmt(*x)).collect::<Vec<_>>().join(", ")) }
@@ -1169,12 +1289,12 @@ fn max_words(e: &Extent, name: &str) -> (String, String) {
     let bword = if e.up { "sup" } else { "inf" };
     match e.greatest() {
         _ if e.unsure => (format!("{word} {name} は決められません"), "決められません（調べた範囲の端まで続きます）".into()),
-        Some(v) => (format!("{word} {name} = {}", fmt_point(v)), String::new()),
+        Some(v) => (format!("{word} {name} {}", equals(v)), String::new()),
         None if e.attained == Tri::Edge => (
             format!("{word} {name} は判定できません（{bword} {name} が {name} の境目にあります）"),
-            format!("判定できません（{bword} {name} = {} が {name} の境目にあります）", fmt_point(&e.bound)),
+            format!("判定できません（{bword} {name} {} が {name} の境目にあります）", equals(&e.bound)),
         ),
-        None if e.bounded() => (format!("{word} {name} は無い"), format!("無い（{bword} {name} = {} は {name} に入りません）", fmt_point(&e.bound))),
+        None if e.bounded() => (format!("{word} {name} は無い"), format!("無い（{bword} {name} {} は {name} に入りません）", equals(&e.bound))),
         None => (format!("{word} {name} は無い"), "無い".into()),
     }
 }
@@ -1190,7 +1310,7 @@ pub fn summary(e: &Extent, name: &str) -> String {
     parts.push(match &e.no_bound {
         Some(why) => format!("{bword} {name} は無い（{why}）"),
         None if e.unsure => format!("{bword} {name} は決められません（調べた範囲の端まで続く）"),
-        None if e.bounded() => format!("{bword} {name} = {}", fmt_point(&e.bound)),
+        None if e.bounded() => format!("{bword} {name} {}", equals(&e.bound)),
         None => format!("{bword} {name} は無い（{}に有界でない）", if e.up { "上" } else { "下" }),
     });
     parts.push(max_words(e, name).0);
@@ -1299,7 +1419,14 @@ pub fn line_extent(line: &Line, params: &Params) -> Result<(Extent, String), Str
         crate::expand::add_note(n);
     }
     let name = set_name(s);
-    let text = format!("{} · {}", head(line, &name, &e.order), summary(&e, &name));
+    let mut text = format!("{} · {}", head(line, &name, &e.order), summary(&e, &name));
+    // 小数で終わらない値が正確に分かれば、「= √2 ≈ 1.414214」（文書 33 の TI13）
+    let plain = equals(&e.bound);
+    if e.bounded() && plain.starts_with('≈') {
+        if let Some(exact) = exact_bound(s, &order, &e, params).and_then(|n| crate::views::set_size::exact_text(&n)) {
+            text = text.replace(&plain, &format!("= {exact} {plain}"));
+        }
+    }
     Ok((e, text))
 }
 

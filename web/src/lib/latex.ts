@@ -10363,7 +10363,7 @@ export function isBooleanNotation(latex: string): boolean {
 
 /** 「ブール代数として読む」の案内を出す行か: 論理式らしい行。集合の和 A+B（文書 26 の SN18）と読めた行（種類の文で分かる）には出さない */
 export function offersLogic(latex: string, kind: string | undefined): boolean {
-  return looksLikeLogic(latex) && !/^(?:不等式の領域|像集合|数直線の集合|有限集合)/.test(kind ?? '')
+  return looksLikeLogic(latex) && !/^(?:不等式の領域|像集合|数直線の集合|有限集合|空集合)/.test(kind ?? '')
 }
 
 /**

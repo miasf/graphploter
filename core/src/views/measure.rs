@@ -130,7 +130,7 @@ fn taken(x: &mut Expander, args: &[Expr]) -> Option<Result<Val, String>> {
 
 /// 命令の計算（値の欄・厳密値の欄・絵の行が同じものを使う）
 fn mass(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Mass, String> {
-    let set = super::terms::open(lebesgue::named(args.last().and_then(set_of).ok_or("内部エラー: 集合の引数の形")?));
+    let set = super::set_size::lettered(super::terms::open(lebesgue::named(args.last().and_then(set_of).ok_or("内部エラー: 集合の引数の形")?)));
     let measured = |x: &mut Expander, dim: Option<usize>, what: &str| -> Result<Mass, String> {
         let k = Meter { x }.arity(&set)?;
         match dim {

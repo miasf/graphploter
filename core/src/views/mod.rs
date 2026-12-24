@@ -81,6 +81,7 @@ pub(crate) mod recursion;
 pub mod riemann;
 pub mod samples;
 pub(crate) mod set_of_sets;
+pub(crate) mod set_size;
 pub(crate) mod setmath;
 pub mod signal;
 pub mod slice_point;
@@ -1258,6 +1259,7 @@ pub fn look(source: &str, params: &Params, space: &Space, view: [f64; 6], flat: 
     crate::expand::set_view_box(view);
     let _entered = enter(view, flat, false, true, settings);
     let plot = crate::equation::compile_with(source, params, space)?;
+    let plot = set_size::name(source, plot, params, space);
     let mut kind = crate::expand::kind_label().or_else(crate::expand::def_line_label).unwrap_or_else(|| plot.kind_label());
     for n in crate::expand::notes() {
         kind.push_str(&format!("（{n}）"));

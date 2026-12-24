@@ -467,8 +467,12 @@ impl Scene {
         Scene { kind: kind.into(), ..Default::default() }
     }
 
+    /// 注を足す（同じ文は 1 回だけ）
     pub fn note(&mut self, text: impl Into<String>) {
-        self.notes.push(text.into());
+        let text = text.into();
+        if !self.notes.contains(&text) {
+            self.notes.push(text);
+        }
     }
 
     /// 線の層を足す（番号を返す。[`Target::Lines`] に使う）

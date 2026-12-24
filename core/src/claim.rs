@@ -118,7 +118,65 @@ pub(crate) fn claim_row(source: &str, params: &Params, space: &Space) -> Option<
     found
 }
 
-/// 上限・下限・最大・最小の引数の集合 `@supof(⦃…⦄)`・`max ⦃…⦄` を除いた文
+/// 要素の数の等式 `abs(⦃1,2,3⦄)=3`・`{count}(⦃1,2⦄)=2` で、集合が有限と分からないときの誤り（文書 33 の TI13）。当てはまらない行は None
+pub(crate) fn size_refusal(source: &str) -> Option<String> {
+    if !source.contains("abs(") && !source.contains("{count}") {
+        return None;
+    }
+    // 座標の入った行 y = |{t ∈ A ∣ t > x}| は、グラフ
+    let rest = outside(source);
+    if !rest.contains(['=', '<', '>', '≠', '≤', '≥']) || rest.contains(['x', 'y', 'z']) {
+        return None;
+    }
+    sized_groups(source).into_iter().find(|g| (g.contains(|c| crate::parser::LOGIC_CHARS.contains(c)) || g.starts_with('[')) && is_finite_set(g) == Some(false)).map(|g| {
+        // 長い条件は、計算エンジンの文のままでは読みにくい
+        let name = if g.chars().count() <= 6 { g } else { "この集合".into() };
+        format!("{name} は有限集合と分からないので、要素の数を比べられません（長さ・面積なら λ(A) の形で書いてください）")
+    })
+}
+
+/// 括弧の外の文字だけの文
+fn outside(text: &str) -> String {
+    let mut depth = 0;
+    text.chars()
+        .filter(|c| {
+            depth += i32::from("([{⟦⦃".contains(*c));
+            let out = depth == 0;
+            depth -= i32::from(")]}⟧⦄".contains(*c));
+            out
+        })
+        .collect()
+}
+
+/// 大きさの記号 `abs(…)`・`{count}(…)` の、括弧の中身
+fn sized_groups(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for head in ["abs(", "{count}"] {
+        for (k, _) in text.match_indices(head) {
+            let rest = text[k + head.len()..].trim_start();
+            let rest = if head.ends_with('(') { rest } else if let Some(r) = rest.strip_prefix('(') { r } else { continue };
+            let mut depth = 1;
+            let end = rest.char_indices().find_map(|(i, c)| {
+                depth += match c {
+                    '(' | '[' | '{' | '⟦' | '⦃' => 1,
+                    ')' | ']' | '}' | '⟧' | '⦄' => -1,
+                    _ => 0,
+                };
+                (depth == 0).then_some(i)
+            });
+            out.extend(end.map(|i| rest[..i].trim().to_string()));
+        }
+    }
+    out
+}
+
+/// 集合の文なら、有限集合と分かるか
+fn is_finite_set(text: &str) -> Option<bool> {
+    let set = crate::parser::parse_set(text, &crate::expand::names()).ok()?;
+    Some(crate::views::set_size::elements(&set, &crate::expand::sliders()).is_some())
+}
+
+/// 上限・下限・最大・最小の引数の集合 `@supof(⦃…⦄)`・`max ⦃…⦄` と、要素の数 `abs(⦃…⦄)`（有限集合だけ）を除いた文
 fn without_order_sets(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::new();
@@ -126,6 +184,10 @@ fn without_order_sets(text: &str) -> String {
     while k < chars.len() {
         let head = out.trim_end();
         let set = match chars[k] {
+            '(' if head.ends_with("abs") || head.ends_with("{count}") => {
+                let inside = sized_groups(&format!("abs{}", chars[k..].iter().collect::<String>())).into_iter().next().unwrap_or_default();
+                inside.contains(|c| crate::parser::LOGIC_CHARS.contains(c)) && is_finite_set(&inside) == Some(true)
+            }
             '(' => crate::parser::ORDER_VALUES.iter().any(|n| head.ends_with(&format!("@{n}"))),
             '⦃' => head.ends_with("max") || head.ends_with("min"),
             _ => false,

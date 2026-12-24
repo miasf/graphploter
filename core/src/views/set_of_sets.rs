@@ -674,7 +674,82 @@ fn chosen(s: &SetE, params: &crate::eval::Params) -> Option<Vec<Vec<f64>>> {
 
 /// 有限個の点に決まる集合の、要素の個数（無限個・決まらないものは None）
 pub(super) fn finite_count(s: &SetE) -> Option<f64> {
-    plain(s).ok()?.items().map(|i| i.len() as f64)
+    elements(s).map(|v| v.len() as f64)
+}
+
+/// 計算の丸めで少しずれた、同じ点 $(\cos2\pi,\sin2\pi)$・$(1,0)$ を 1 つにする。近いのに同じかどうかを式から決められない点があれば None
+/// （個数を言わない）
+fn merged(mut points: Vec<Vec<Num>>) -> Option<Vec<Vec<Num>>> {
+    const NEAR: f64 = 1e-9;
+    points.sort_by(|a, b| a.iter().zip(b).map(|(a, b)| a.v.total_cmp(&b.v)).find(|o| o.is_ne()).unwrap_or(std::cmp::Ordering::Equal));
+    let defs = crate::expand::current_defs();
+    let params = crate::expand::sliders();
+    let close = |a: &Num, b: &Num| (a.v - b.v).abs() <= NEAR * (1.0 + a.v.abs());
+    let same = |a: &Num, b: &Num| -> Option<bool> {
+        if let (Some(p), Some(q)) = (&a.q, &b.q) {
+            return Some(p == q);
+        }
+        let gap = crate::diff::sub(a.expr(), b.expr());
+        let t = crate::exact::convert::Converter::new(&defs, &params).term(&gap).ok()?;
+        crate::exact::ball::is_zero(&t, &mut Vec::new())
+    };
+    let mut out: Vec<Vec<Num>> = Vec::with_capacity(points.len());
+    for p in points {
+        let mut again = false;
+        for o in out.iter().rev().take_while(|o| p.first().zip(o.first()).is_none_or(|(a, b)| close(a, b))) {
+            if o.len() != p.len() || !o.iter().zip(&p).all(|(a, b)| close(a, b)) {
+                continue;
+            }
+            let equal: Vec<Option<bool>> = o.iter().zip(&p).map(|(a, b)| same(a, b)).collect();
+            if equal.contains(&Some(false)) {
+                continue;
+            }
+            if equal.contains(&None) {
+                return None;
+            }
+            again = true;
+            break;
+        }
+        if !again {
+            out.push(p);
+        }
+    }
+    Some(out)
+}
+
+/// 数・点の有限集合の要素の全部（小さい順。文書 33 の TI13）。有限個に決まらなければ None
+pub(super) fn elements(s: &SetE) -> Option<Vec<Vec<Num>>> {
+    merged(plain(s).ok()?.items()?.iter().map(|i| if let Item::Point(p) = i { Some(p.clone()) } else { None }).collect::<Option<_>>()?)
+}
+
+/// 約数の集合 {d ∈ ℕ ∣ d ∣ 12}・{d ∈ ℕ ∣ ∃k ∈ ℕ, 12 = dk}: 候補は約数だけなので、1 つずつ条件を調べれば全部（文書 33 の TI13）
+fn divided(s: &SetE, params: &crate::eval::Params) -> Option<Vec<Vec<f64>>> {
+    let mut s = s.clone();
+    for _ in 0..32 {
+        let SetE::Named(n) = &s else { break };
+        s = crate::expand::set_def(n)?;
+    }
+    let SetE::Builder { point: Expr::Var(v), cond } = &s else { return None };
+    let mut parts = Vec::new();
+    crate::relation::conjuncts(cond, &mut parts);
+    // 整数と書いてある d だけ（実数の d は mod(12, d) = 0 の分数の解も持つ）
+    let given = |c: char| parts.iter().any(|f| matches!(f, Formula::In(Expr::Var(w), SetE::Numbers(d)) if w == v && *d == c));
+    if !given('ℕ') && !given('ℤ') {
+        return None;
+    }
+    let mut out = Vec::new();
+    for d in crate::judge::divisors(cond, v, params)? {
+        let at = crate::logic::substitute(cond, &|w: &str| (w == v).then_some(Expr::Num(d)));
+        if crate::judge::holds(&at, params)? {
+            out.push(vec![d]);
+        }
+    }
+    out.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    // d ∣ n は d ≥ 1 で割り切れること（文書 26 の D8）。ℤ の中の約数でも負の数を数えていないので、そう言う
+    if !given('ℕ') && !out.iter().any(|d| d[0] < 0.0) {
+        crate::expand::add_note("d ∣ n は正の約数 d ≥ 1 だけ");
+    }
+    Some(out)
 }
 
 /// ふつうの集合の値（区間・条件の集合は、有限個の点なら並べる）
@@ -683,7 +758,7 @@ fn plain(s: &SetE) -> Result<Set, String> {
     if let Some(e) = crate::expand::broken_use(s) {
         return Err(e);
     }
-    let s = &super::terms::open(s.clone());
+    let s = &super::set_size::lettered(super::terms::open(s.clone()));
     let dims = crate::logic::arity(s, &crate::expand::set_def)?;
     if let Some(p) = super::setmath::points(s) {
         return Ok(Set::of(p.into_iter().map(Item::Point).collect()));
@@ -693,6 +768,9 @@ fn plain(s: &SetE) -> Result<Set, String> {
     }
     // 条件で選んだ有限集合の点 {(a,b) ∈ F×F ∣ a+b = 4}（全部の点を調べ終わり、境目の点が無いときだけ）
     if let Some(p) = chosen(s, &params) {
+        return Ok(Set::of(p.into_iter().map(|p| Item::Point(p.into_iter().map(Num::of).collect())).collect()));
+    }
+    if let Some(p) = if dims == 1 { divided(s, &params) } else { None } {
         return Ok(Set::of(p.into_iter().map(|p| Item::Point(p.into_iter().map(Num::of).collect())).collect()));
     }
     let segs = if dims <= 1 { super::setmath::segments(s) } else { None };

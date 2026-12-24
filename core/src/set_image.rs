@@ -19,6 +19,7 @@ mod rational;
 
 pub(crate) use rational::in_union;
 
+pub(crate) use discrete::dots;
 pub(crate) use ends::join;
 
 pub struct Image {
@@ -40,6 +41,8 @@ pub struct Image {
     closure: bool,
     /// 曲線の端の ○ を決めるもの（文書 26 の SN11）
     ends: ends::Ends,
+    /// どの「かつ」にも等式か整数の条件があり、番号に終わりがある（離れた点だけかもしれない。文書 33 の TI13）
+    scattered: bool,
 }
 
 /// [`Image::line`]: 変数は座標の 1 つ目で、スライダーは数にしてある
@@ -170,6 +173,11 @@ impl Image {
 
     pub fn used_params(&self) -> Vec<String> {
         self.uses.clone()
+    }
+
+    /// 要素が有限個かもしれない像か（区間・領域・終わりの無い番号の列でない）
+    pub(crate) fn scattered(&self) -> bool {
+        self.scattered && !self.closure
     }
 
     /// 閉包の行にする（文書 11 の PT3）。描けるのは、点の列（`⦃(1/n, 0)∣n∈ℕ⦄`）と、媒介変数 1 つの曲線（`⦃(x, sin(1/x))∣0<x≤1⦄`）だけ
@@ -346,6 +354,8 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
     } else {
         None
     };
+    let endless = single.as_ref().is_some_and(|s| s.sequence && (s.lo.is_none() || s.hi.is_none()) && !s.filtered);
+    let scattered = !endless && clauses.iter().all(|c| c.iter().any(|l| l.op == Op::Eq));
     let line = if names.len() == 1 && color_item.is_none() {
         let sequence = single.as_ref().is_some_and(|s| s.sequence);
         line_of(&items, &names[0], &clauses, sequence, &prepare, &coords, &consts, &mut record)?
@@ -465,6 +475,7 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
         line,
         closure: false,
         ends,
+        scattered,
     })))
 }
 
