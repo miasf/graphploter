@@ -20,6 +20,8 @@ use crate::timing::{count_text, now_ms};
 
 /// まとめて計算する組の数
 const BLOCK: usize = 4096;
+/// 開いた ∃ の名前の番号の初め（ほかの所が付け替える名前とぶつからない所から）
+const OPENED: usize = 7_000;
 /// 定義を開く深さ
 const DEPTH: usize = 16;
 /// 整数の範囲の端として調べる大きさ（2⁶¹。2 つの差が i64 に収まる）
@@ -41,7 +43,9 @@ pub(super) fn find(items: &[Expr], cond: &Formula, plane: bool, params: &Params,
         return Ok(Found::No);
     }
     let start = now_ms();
-    let Some(plan) = Plan::new(items, cond, params, 0) else { return Ok(Found::No) };
+    // ∃k ∈ ℤ も番号として動かす。全部の番号の範囲が決まらなければ、開かない条件のまま
+    let opened = Plan::new(items, &opened_integers(cond, &mut 0), params, 0).filter(|p| p.rest.is_empty() && p.free.is_empty());
+    let Some(plan) = opened.or_else(|| Plan::new(items, cond, params, 0)) else { return Ok(Found::No) };
     if plan.factors.is_empty() {
         return Ok(Found::No);
     }
@@ -235,6 +239,234 @@ struct Plan {
     depth: usize,
 }
 
+/// 整数の式の積が、0 でない決まった範囲の値になる条件 $uv=c$（$7=dk$・$d(2k+1)=n$・$\frac7d=k$）。0 でない整数の積なので、どの因子も
+/// 0 でなく、$|u|\le|c|$（文書 33 の残りの組 2。前は $d\in\mathbb Z$ の約数の範囲が決まらなかった）
+struct Product {
+    factors: Vec<Node>,
+    other: Node,
+}
+
+impl Product {
+    /// いつも成り立つ条件（「かつ」の中）の等式から
+    fn of(f: &Formula, whole: &[usize], plan: &Plan) -> Option<Vec<Product>> {
+        let mut out = Vec::new();
+        // a/d ∈ ℤ（a ≠ 0）も、d は a の約数
+        if let Formula::In(p, SetE::Numbers('ℤ')) = f {
+            let (mut up, mut under) = (Vec::new(), Vec::new());
+            split(&crate::expand::expand(p, &plan.params).ok()?, false, &mut up, &mut under);
+            if under.is_empty() || !up.iter().chain(&under).all(|e| integral(e, whole, plan)) {
+                return None;
+            }
+            let node = |e: &Expr| Node::new(e, &plan.names, &plan.params);
+            let top = up.into_iter().reduce(|a, b| Expr::Bin(BinOp::Mul, Box::new(a), Box::new(b)))?;
+            return Some(vec![Product { factors: under.iter().map(node).collect(), other: node(&top) }]);
+        }
+        let Formula::Chain(c) = f else { return None };
+        for (pair, _) in c.exprs.windows(2).zip(&c.rels).filter(|(_, r)| **r == Rel::Eq) {
+            let open = |e: &Expr| crate::expand::expand(e, &plan.params).ok();
+            let (Some(a), Some(b)) = (open(&pair[0]), open(&pair[1])) else { continue };
+            // 項を「整数の名前だけの式」と「ほか」に分ける。前者が積 1 つなら、残りがその値
+            let mut terms = Vec::new();
+            summed(&a, false, &mut terms);
+            summed(&b, true, &mut terms);
+            for k in 0..terms.len() {
+                let mut factors = Vec::new();
+                let mut under = Vec::new();
+                split(&terms[k].0, false, &mut factors, &mut under);
+                factors.retain(|e| !matches!(e, Expr::Num(v) if v.abs() == 1.0));
+                if factors.is_empty() || !factors.iter().chain(&under).all(|e| integral(e, whole, plan)) {
+                    continue;
+                }
+                let rest = terms.iter().enumerate().filter(|(j, _)| *j != k).fold(Expr::Num(0.0), |s, (_, (e, minus))| {
+                    Expr::Bin(if *minus { BinOp::Sub } else { BinOp::Add }, Box::new(s), Box::new(e.clone()))
+                });
+                let node = |e: &Expr| Node::new(e, &plan.names, &plan.params);
+                if under.is_empty() {
+                    out.push(Product { factors: factors.iter().map(node).collect(), other: node(&rest) });
+                } else if integral(&rest, whole, plan) {
+                    // a/d = k（a ≠ 0）: a = dk なので、d も k も a の約数
+                    let top = factors.into_iter().reduce(|a, b| Expr::Bin(BinOp::Mul, Box::new(a), Box::new(b)))?;
+                    out.push(Product { factors: under.iter().chain([&rest]).map(node).collect(), other: node(&top) });
+                }
+            }
+        }
+        (!out.is_empty()).then_some(out)
+    }
+
+    fn impossible(&self, at: &[Range]) -> bool {
+        let (lo, hi) = self.other.range(at);
+        if lo <= 0.0 && hi >= 0.0 {
+            return false;
+        }
+        let most = lo.abs().max(hi.abs());
+        self.factors.iter().any(|f| {
+            let (a, b) = f.range(at);
+            a > most || b < -most
+        })
+    }
+}
+
+/// 和の項（2 つ目は引くか）
+fn summed(e: &Expr, minus: bool, out: &mut Vec<(Expr, bool)>) {
+    match e {
+        Expr::Neg(a) => summed(a, !minus, out),
+        Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) => {
+            summed(a, minus, out);
+            summed(b, minus != (*op == BinOp::Sub), out);
+        }
+        Expr::Num(v) if *v == 0.0 => {}
+        e => out.push((e.clone(), minus)),
+    }
+}
+
+/// 積の因子と、分母の因子
+fn split(e: &Expr, under: bool, up: &mut Vec<Expr>, down: &mut Vec<Expr>) {
+    match e {
+        Expr::Neg(a) => split(a, under, up, down),
+        Expr::Bin(BinOp::Mul, a, b) => {
+            split(a, under, up, down);
+            split(b, under, up, down);
+        }
+        Expr::Bin(BinOp::Div, a, b) => {
+            split(a, under, up, down);
+            split(b, !under, up, down);
+        }
+        e => if under { down.push(e.clone()) } else { up.push(e.clone()) },
+    }
+}
+
+/// 値がいつも整数の式（整数の係数の多項式）か
+fn integral(e: &Expr, whole: &[usize], plan: &Plan) -> bool {
+    let go = |e: &Expr| integral(e, whole, plan);
+    match e {
+        Expr::Num(v) => v.fract() == 0.0 && v.abs() < 1e15,
+        Expr::Var(n) => match plan.names.iter().position(|m| m == n) {
+            Some(v) => whole.contains(&v),
+            None => plan.params.get(n).is_some_and(|v| v.im == 0.0 && v.re.fract() == 0.0 && v.re.abs() < 1e15),
+        },
+        Expr::Neg(a) => go(a),
+        Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => go(a) && go(b),
+        Expr::Bin(BinOp::Pow, a, k) => go(a) && matches!(**k, Expr::Num(k) if k.fract() == 0.0 && (1.0..=64.0).contains(&k)),
+        _ => false,
+    }
+}
+
+/// 番号の全部を調べられる条件の、点の全部（小さい順）。整数でない成分があれば None
+pub(super) fn all_points(items: &[Expr], cond: &Formula, params: &Params) -> Option<Vec<Vec<f64>>> {
+    let plan = Plan::new(items, &opened_integers(cond, &mut 0), params, 0).filter(|p| p.rest.is_empty() && p.free.is_empty() && !p.factors.is_empty())?;
+    let all = plan.search(items, params, now_ms()).ok()??;
+    if all.seen.is_some() || all.near > 0 {
+        return None;
+    }
+    let mut out: Vec<Vec<f64>> = all.found.iter().map(|p| p.at.clone()).collect();
+    if out.iter().flatten().any(|v| v.fract() != 0.0 || v.abs() > 9e15) {
+        return None;
+    }
+    out.sort_by(|a, b| a.iter().zip(b).map(|(x, y)| x.total_cmp(y)).find(|o| o.is_ne()).unwrap_or(std::cmp::Ordering::Equal));
+    out.dedup();
+    Some(out)
+}
+
+/// 要素に出ない整数の名前が 1 つの等式にだけあって、0 を入れるといつも成り立つなら（$\exists k\,(0=dk)$）、その等式と名前を外した条件。
+/// 無ければ None
+pub(super) fn without_trivial(items: &[Expr], cond: &Formula, params: &Params) -> Option<Formula> {
+    let mut conds = Vec::new();
+    let mut count = 0;
+    conjuncts(&opened_integers(cond, &mut count), &mut conds, 0);
+    let mut dropped = false;
+    let names: Vec<String> = conds.iter().filter_map(|c| match c {
+        Formula::In(Expr::Var(n), SetE::Numbers('ℤ')) if !params.contains_key(n) && !items.iter().any(|e| e.uses_var(n)) => Some(n.clone()),
+        _ => None,
+    }).collect();
+    for n in names {
+        let own = |c: &Formula| matches!(c, Formula::In(Expr::Var(m), SetE::Numbers('ℤ')) if *m == n);
+        let users: Vec<usize> = (0..conds.len()).filter(|k| {
+            let mut used = Vec::new();
+            conds[*k].collect_vars(&mut used);
+            used.contains(&n) && !own(&conds[*k])
+        }).collect();
+        let [k] = users.as_slice() else { continue };
+        let Formula::Chain(c) = &conds[*k] else { continue };
+        let ([a, b], [Rel::Eq]) = (c.exprs.as_slice(), c.rels.as_slice()) else { continue };
+        // 0·d は 0（ほかの因子も整数の名前だけの式なので、値がある）
+        let zero = |e: &Expr| -> Option<f64> {
+            let e = crate::expand::expand(&e.substitute(&|m: &str| (m == n).then_some(Expr::Num(0.0))), params).ok()?;
+            vanished(&e, params)
+        };
+        if let (Some(a), Some(b)) = (zero(a), zero(b)) {
+            if a == b {
+                conds.remove(*k);
+                conds.retain(|c| !own(c));
+                dropped = true;
+            }
+        }
+    }
+    // 開いた ∃ の名前が残るなら、もとの条件のまま
+    let mut left = Vec::new();
+    conds.iter().for_each(|c| c.collect_vars(&mut left));
+    (dropped && !(0..count).any(|k| left.iter().any(|n| crate::bound::shown(n) != n && *n == bound_name(k, crate::bound::shown(n))))).then_some(Formula::And(conds))
+}
+
+/// 「かつ」の中に、整数の ∃ があって、条件が = と ∈ ℤ・ℕ と大小だけか
+pub(super) fn whole_exists(f: &Formula) -> bool {
+    match f {
+        Formula::And(v) => v.iter().any(whole_exists),
+        Formula::Quant { exists: true, range: Some(s), .. } => matches!(**s, SetE::Numbers('ℤ' | 'ℕ')),
+        _ => false,
+    }
+}
+
+/// 開いた ∃ の k 番目の名前
+fn bound_name(k: usize, name: &str) -> String {
+    crate::bound::fresh(OPENED + k, name)
+}
+
+/// 「かつ」の中の $\exists k\in\mathbb Z\,\varphi$・$\exists k\in\mathbb N\,\varphi$ を、新しい名前の番号の条件に（像の点の集まりは同じ）
+fn opened_integers(f: &Formula, count: &mut usize) -> Formula {
+    match f {
+        Formula::And(v) => Formula::And(v.iter().map(|g| opened_integers(g, count)).collect()),
+        Formula::Quant { exists: true, var, range: Some(s), body } if matches!(**s, SetE::Numbers('ℤ' | 'ℕ')) => {
+            let name = bound_name(*count, var);
+            *count += 1;
+            let inner = crate::logic::substitute(body, &|n: &str| (n == var).then(|| Expr::Var(name.clone())));
+            Formula::And(vec![Formula::In(Expr::Var(name), (**s).clone()), opened_integers(&inner, count)])
+        }
+        f => f.clone(),
+    }
+}
+
+/// どの値でも計算できる、文字の多項式か
+fn whole_polynomial(e: &Expr) -> bool {
+    match e {
+        Expr::Num(_) | Expr::Var(_) => true,
+        Expr::Neg(a) => whole_polynomial(a),
+        Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => whole_polynomial(a) && whole_polynomial(b),
+        Expr::Bin(BinOp::Pow, a, k) => whole_polynomial(a) && matches!(**k, Expr::Num(k) if k >= 1.0 && k.fract() == 0.0),
+        _ => false,
+    }
+}
+
+/// 0 を掛けた項を消した式の値。文字が残れば None
+fn vanished(e: &Expr, params: &Params) -> Option<f64> {
+    match e {
+        Expr::Num(v) => Some(*v),
+        Expr::Var(n) => params.get(n).filter(|v| v.im == 0.0).map(|v| v.re),
+        Expr::Neg(a) => vanished(a, params).map(|v| -v),
+        Expr::Bin(BinOp::Mul, a, b) => {
+            let polynomial = |e: &Expr| whole_polynomial(e);
+            match (vanished(a, params), vanished(b, params)) {
+                (Some(a), Some(b)) => Some(a * b),
+                (Some(0.0), None) if polynomial(b) => Some(0.0),
+                (None, Some(0.0)) if polynomial(a) => Some(0.0),
+                _ => None,
+            }
+        }
+        Expr::Bin(BinOp::Add, a, b) => Some(vanished(a, params)? + vanished(b, params)?),
+        Expr::Bin(BinOp::Sub, a, b) => Some(vanished(a, params)? - vanished(b, params)?),
+        _ => None,
+    }
+}
+
 impl Plan {
     fn new(items: &[Expr], cond: &Formula, params: &Params, depth: usize) -> Option<Plan> {
         if depth > DEPTH {
@@ -311,7 +543,8 @@ impl Plan {
                 }
             }
         }
-        plan.bound(&whole, &trees, &mut at);
+        let divisors: Vec<Product> = trees.iter().filter_map(|t| Product::of(&t.2, &whole, &plan)).flatten().collect();
+        plan.bound(&whole, &trees, &divisors, &mut at);
         for &v in &whole {
             if at[v].0.is_finite() && at[v].1.is_finite() {
                 plan.factors.push(Factor { vars: vec![v], rows: Rows::Whole(at[v].0 as i64, at[v].1 as i64) });
@@ -336,8 +569,8 @@ impl Plan {
     }
 
     /// 整数の名前の範囲を、条件が成り立ちえない所を外して縮める
-    fn bound(&self, whole: &[usize], trees: &[(Vec<usize>, Tree, Formula)], at: &mut [Range]) {
-        let impossible = |at: &[Range]| trees.iter().any(|t| self.impossible(&t.1, at));
+    fn bound(&self, whole: &[usize], trees: &[(Vec<usize>, Tree, Formula)], divisors: &[Product], at: &mut [Range]) {
+        let impossible = |at: &[Range]| trees.iter().any(|t| self.impossible(&t.1, at)) || divisors.iter().any(|d| d.impossible(at));
         for _ in 0..8 {
             let before = at.to_vec();
             for &v in whole {

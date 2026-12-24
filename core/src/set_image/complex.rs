@@ -20,6 +20,14 @@ pub(super) struct Real {
 pub(super) fn real(items: &[Expr], cond: &Formula, params: &Params) -> Option<Real> {
     let mut inputs = Vec::new();
     complex_inputs(cond, &mut inputs);
+    // 双曲距離・双曲の角は、式に開いてから実部と虚部に分ける（開かないと、値の全体を複素数のまま計算する）
+    let opened = (!inputs.is_empty()).then(|| {
+        cond.rewrite_exprs(&|e| match e {
+            Expr::Op { op, .. } if crate::hyperbolic::VALUE_NAMES.contains(&op.as_str()) => crate::expand::expand(e, params).ok(),
+            _ => None,
+        })
+    });
+    let cond = opened.as_ref().unwrap_or(cond);
     let real = |n: &str| params.get(n).is_none_or(|v| v.im == 0.0);
     let imaginary = |e: &Expr| {
         let mut names = Vec::new();
@@ -259,6 +267,15 @@ fn valued(e: &Expr) -> (Expr, Expr) {
 /// 実数の値の式の中の $|z|$・$\operatorname{Re}z$・$\operatorname{Im}z$ を、実部と虚部の式にする
 fn open_real(e: &Expr, real: &dyn Fn(&str) -> bool) -> Expr {
     e.rewrite(&|e| match e {
+        // 双曲距離のような、値のある範囲を付けた実部: 中が実数の式だけでできていれば、実部を取らずに実数のまま計算する
+        // （複素数の計算は、実数の計算の数倍かかる。文書 33 の残りの組 2）
+        Expr::Call(Func::Guard, args) if matches!(args.as_slice(), [Expr::Call(Func::Re, u), _] if u.len() == 1 && uses_i(&u[0])) => {
+            let [Expr::Call(_, u), least] = args.as_slice() else { return None };
+            let mut known = Vec::new();
+            smallest(least, &mut known);
+            let value = real_form(&u[0], &known, real)?;
+            Some(Expr::Call(Func::Guard, vec![value, open_real(least, real)]))
+        }
         Expr::Call(f @ (Func::Abs | Func::Re | Func::Im), args) if args.len() == 1 && uses_i(&args[0]) => {
             let (a, b) = parts(&args[0], real);
             Some(match f {
@@ -269,5 +286,43 @@ fn open_real(e: &Expr, real: &dyn Fn(&str) -> bool) -> Expr {
             })
         }
         _ => None,
+    })
+}
+
+/// 最小の式 min(a, min(b, …)) の項
+fn smallest<'a>(e: &'a Expr, out: &mut Vec<&'a Expr>) {
+    match e {
+        Expr::Call(Func::Min, args) => args.iter().for_each(|a| smallest(a, out)),
+        e => out.push(e),
+    }
+}
+
+/// `known` の式がどれも 0 以上の所で、0 以上と分かる式か
+fn not_negative(e: &Expr, known: &[&Expr]) -> bool {
+    let go = |e: &Expr| not_negative(e, known);
+    known.contains(&e)
+        || match e {
+            Expr::Num(v) => *v >= 0.0,
+            Expr::Const(c) => !matches!(c, Constant::I),
+            Expr::Bin(BinOp::Add | BinOp::Mul | BinOp::Div, a, b) => go(a) && go(b),
+            Expr::Call(Func::Abs, _) => true,
+            Expr::Call(Func::Sqrt, a) => a.iter().all(go),
+            _ => false,
+        }
+}
+
+/// `known` の式がどれも 0 以上の所で、`e` と同じ値になる実数の式。実数の部品だけでできていなければ None。
+/// 根の中には絶対値を付ける（ほかの所では値を使わないので、負の数の根を作らないように）
+fn real_form(e: &Expr, known: &[&Expr], real: &dyn Fn(&str) -> bool) -> Option<Expr> {
+    let go = |e: &Expr| real_form(e, known, real);
+    if always_real(e, real) {
+        return Some(if uses_i(e) { open_real(e, real) } else { e.clone() });
+    }
+    Some(match e {
+        Expr::Neg(a) => neg(go(a)?),
+        Expr::Bin(op @ (BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div), a, b) => bin(*op, go(a)?, go(b)?),
+        Expr::Call(Func::Ln, a) if a.len() == 1 && not_negative(&a[0], known) => call(Func::Ln, go(&a[0])?),
+        Expr::Call(Func::Sqrt, a) if a.len() == 1 && not_negative(&a[0], known) => call(Func::Sqrt, call(Func::Abs, go(&a[0])?)),
+        _ => return None,
     })
 }

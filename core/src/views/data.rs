@@ -282,6 +282,14 @@ impl Data {
         self.points.first().map_or(0, Vec::len)
     }
 
+    /// 定義の名前 `name` が、2 成分か 3 成分の点の並びなら、その点
+    fn of_points(defs: &crate::expand::Defs, name: &str, row: &Row) -> Option<Data> {
+        crate::expand::trial(|| data(&mut Expander::new(defs, row.params), &var(name)).ok().filter(|_| {
+            // 数だけの並びは、番号を横にした点に読まれるので除く
+            matches!(Expander::new(defs, row.params).val(&var(name)), Ok(Val::S(Expr::List(items, ..))) if items.iter().all(|i| matches!(i, Expr::Tuple(_))))
+        }))
+    }
+
     fn column(&self, k: usize) -> Vec<f64> {
         self.points.iter().map(|p| p[k]).collect()
     }
@@ -1091,8 +1099,15 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         let mut s = Scene::default();
         if row.draw {
             s.handles = handles(row, &Arg { text: right.into(), at });
+            if let Some(d) = Data::of_points(&defs, &name, row).filter(|_| row.settings.on("pointline", false)) {
+                chained(row, &d, &mut s);
+            }
         }
         return Ok(if s.handles.is_empty() { Shaped::No } else { Shaped::Over(s) });
+    }
+    // 点の名前を並べた L=[A,B,…]（文書 33 の残りの組 2）
+    if let Some(points) = Data::of_points(&defs, &name, row) {
+        return Ok(points_row(row, &name, &points));
     }
     if !crate::expand::is_number_list(&defs, &name, row.params) {
         return Ok(Shaped::No);
@@ -1107,6 +1122,24 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let mut s = Scene::new(kind);
     s.note(format!("{shown_name}_1 = {} のように、番号で使えます", values.first().map_or("…".into(), |v| shown(*v, 6))));
     Ok(Shaped::Scene(s))
+}
+
+/// 点の並びの点を、書いた順に結ぶ線（⚙「点を順に線で結ぶ」）
+fn chained(row: &Row, d: &Data, s: &mut Scene) {
+    s.line(Layer::new(Role::Aux, &d.points.iter().map(|p| row.place(p)).collect::<Vec<_>>()).named("点を順に結ぶ線"));
+}
+
+/// 点の名前を並べた定義の行の絵（点はその名前の行が描くので、線だけ）
+fn points_row(row: &Row, name: &str, d: &Data) -> Shaped {
+    let kind = format!("点の並び（{} 個）", d.points.len());
+    crate::expand::mark_def_line(name, Some(kind.clone()));
+    let mut s = Scene::new(kind);
+    if row.draw && row.settings.on("pointline", false) {
+        chained(row, d, &mut s);
+    }
+    let first = d.points.first().map(|p| p.iter().map(|v| shown(*v, 6)).collect::<Vec<_>>().join(", ")).unwrap_or_default();
+    s.note(format!("{}_1 = ({first}) のように、番号で使えます", name_text(name)));
+    Shaped::Scene(s)
 }
 
 /// 式の中の命令を、外から順に集める

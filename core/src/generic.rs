@@ -102,6 +102,8 @@ pub(crate) struct World<'a> {
     /// 具体化で渡された一般の定義の名前
     called: BTreeSet<String>,
     depth: usize,
+    /// 渡した関数の累乗 g² を、値の累乗 g(x)² と読んだ
+    squared: bool,
 }
 
 /// 引数 1 つの具体化
@@ -321,6 +323,9 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
     for r in rows.iter_mut() {
         *r = world.line(r.trim(), &mut row)?;
     }
+    if world.squared {
+        rows.iter().for_each(|r| crate::textbook::tell(r, "渡した関数の累乗 g² は、値の累乗 g(x)² と読みました"));
+    }
     // 辺の値の行（文書 32 の BA11）: 絵を描くための具体化も作っておく
     let mut edges: BTreeMap<String, (String, Option<String>)> = BTreeMap::new();
     for r in &own {
@@ -473,6 +478,7 @@ impl<'a> World<'a> {
             order: Vec::new(),
             called: BTreeSet::new(),
             depth: 0,
+            squared: false,
         };
         // `0=∅` と決めたグラフでは、数字も集合として渡せる（文書 31 の LF7）
         if lines.iter().any(|l| l.split_once('=').is_some_and(|(a, b)| a.trim() == ZERO && b.trim() == "∅")) {
@@ -480,6 +486,14 @@ impl<'a> World<'a> {
         }
         let sequences = world.sequences.clone();
         world.defined.extend(sequences);
+        // u(t)=t: 名前だけでは座標・媒介変数の文字も、引数を付けて決めれば関数（文書 33 の残りの組 2）
+        for (name, ps, first, _) in lines.iter().filter(|l| candidate(l)).filter_map(|l| head(&Scan::new(l)?)) {
+            if !crate::expand::definable(&name) && crate::expand::callable(&name) && !params.contains_key(&name) && ps.len() == first {
+                world.arity.insert(name.clone(), ps.len());
+                world.functions.insert(name.clone());
+                world.defined.insert(name);
+            }
+        }
         // 引数の無い定義: 名前と、右辺が関数の値のもの（`h=f+g`・`h=f∘g`）・矢印の写像
         let named: Vec<(String, Scan)> = lines
             .iter()
@@ -691,6 +705,14 @@ impl<'a> World<'a> {
         for (kind, _) in KINDS.iter().zip(slots).filter(|(_, used)| *used) {
             if let Some(t) = (kind.take)(self, arg, locals)? {
                 return Ok(Slot::Taken(t));
+            }
+        }
+        // 積分する文字だけを入れて使う関数 ∫ g(x)p(x) dx に、数 c を渡した: いつも c の関数（前は c·x と読んで、違う値になっていた）
+        let t = &self.templates[name];
+        if kinds::integrand(&t.body, &t.params[j], &self.bound(&t.body)) && !arg.trim().is_empty() {
+            let numeric = Scan::new(arg).is_some_and(|s| self.local_letters(&s).is_empty() && !s.names().iter().any(|n| locals.contains(n)));
+            if numeric {
+                return Ok(Slot::Taken(kinds::lambda(self, &["x".into()], arg, locals)?));
             }
         }
         // 数か関数を、集合にしか読めない所に渡した

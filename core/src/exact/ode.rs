@@ -144,7 +144,10 @@ pub fn parse(source: &str) -> Option<Parsed> {
         return None;
     }
     let names = crate::expand::current_defs().names();
-    let chains = crate::parser::parse_system_with(source, &names).ok()?;
+    let source = crate::ode::opened_ranges(source).unwrap_or_else(|| source.into());
+    let mut chains = crate::parser::parse_system_with(&source, &names).ok()?;
+    // 範囲 0 ≤ x ≤ 3 は、式を変えない
+    chains.retain(|c| crate::ode::range_of(c).is_none());
     let chains: Vec<crate::parser::Chain> = chains.into_iter().map(|c| crate::parser::Chain { exprs: c.exprs.iter().map(to_prime).collect(), ..c }).collect();
     let mut conds = Vec::new();
     let mut eqs = Vec::new();

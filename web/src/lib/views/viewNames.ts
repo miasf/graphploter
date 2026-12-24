@@ -130,6 +130,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     variants: [
       { label: 'P=[(,),…]', insert: 'P=\\left[\\left(#?,#?\\right),\\left(#?,#?\\right),\\left(#?,#?\\right)\\right]', ja: '名前を付けた点の並び' },
       { label: 'L=[,,]', insert: 'L=\\left[#?,#?,#?\\right]', ja: '名前を付けた数の並び（L_1 が 1 番目。(L, L²) は番号ごとの点）' },
+      { label: 'L=[A,B]', insert: 'L=\\left[A,B\\right]', ja: '名前のある点 A・B の並び（A・B が数なら区間）。L_1 が 1 番目、length(L) が個数' },
     ],
   },
   command('データ', 'interp'), command('データ', 'spline'), command('データ', 'bezier'),

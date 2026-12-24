@@ -118,7 +118,17 @@ impl Expander<'_> {
         let Expr::Var(t) = point else { return usage() };
         let mut parts = Vec::new();
         crate::relation::conjuncts(cond, &mut parts);
-        let Some(at) = parts.iter().position(|p| matches!(p, Formula::In(Expr::Var(v), _) if v == t)) else { return usage() };
+        // t ∈ ℝ は、範囲を書かないのと同じ
+        parts.retain(|p| !matches!(p, Formula::In(Expr::Var(v), SetE::Numbers('ℝ')) if v == t));
+        let Some(at) = parts.iter().position(|p| matches!(p, Formula::In(Expr::Var(v), _) if v == t)) else {
+            return match self.rootwise(t, &parts, up, attained)? {
+                Some(e) => {
+                    crate::expand::note_params(&free.iter().filter(|v| self.params.contains_key(*v)).cloned().collect::<Vec<_>>());
+                    Ok(Some(e))
+                }
+                None => usage(),
+            };
+        };
         let Formula::In(_, base) = parts.remove(at) else { return usage() };
         // 条件ごとの「0 以上なら成り立つ」余裕と、端を含まないか
         let mut margins: Vec<(Expr, bool)> = Vec::new();
@@ -184,6 +194,27 @@ impl Expander<'_> {
             body: Box::new(body),
         };
         Ok(Some(if up { last(body, *lo, *hi) } else { crate::diff::neg(last(put(&body, crate::diff::neg(Expr::Var(t.clone()))), -hi, -lo)) }))
+    }
+
+    /// 動く範囲を書かない条件（不等式の「かつ」だけ）の上限・下限（[`super::roots`]）
+    fn rootwise(&mut self, t: &str, parts: &[Formula], up: bool, attained: bool) -> Result<Option<Expr>, String> {
+        let mut margins = Vec::new();
+        for p in parts {
+            let Formula::Chain(c) = p else { return Ok(None) };
+            for (k, r) in c.rels.iter().enumerate() {
+                let (a, b) = (self.scalar(&c.exprs[k])?, self.scalar(&c.exprs[k + 1])?);
+                margins.push(match r {
+                    Rel::Eq => return Ok(None),
+                    Rel::Lt | Rel::Gt if attained => return Err("端を含まない条件（<）では最大・最小の元が無いことがあります。sup・inf を使うか、≤ で書いてください".into()),
+                    Rel::Le | Rel::Lt => crate::diff::sub(b, a),
+                    Rel::Ge | Rel::Gt => crate::diff::sub(a, b),
+                });
+            }
+        }
+        let Some(found) = super::roots::extent(&margins, t, up) else { return Ok(None) };
+        let e = found?;
+        crate::expand::add_note("条件の根を数で挟んで詰めた値（近似）。集合が空の所と、有界でない所は描きません");
+        Ok(Some(e))
     }
 
     /// 正確に求まった上限・下限の値と、注

@@ -879,6 +879,10 @@ fn defined_into(e: &Expr, complex: bool, ps: &crate::eval::Params, out: &mut Vec
     match e {
         Expr::Num(v) if !v.is_finite() => add(Formula::False),
         Expr::Num(_) | Expr::Const(_) | Expr::Var(_) => {}
+        // 双曲距離は、2 点とも円板（上半平面）の中にあるとき（中の ln・√・割り算の ≠ 0 を別々に付けると、枝が 4 倍になって遅い。文書 33）
+        _ if crate::hyperbolic::distance_room(e).is_some() => {
+            crate::hyperbolic::distance_room(e).into_iter().for_each(|room| add(lit(zero(), Op::Lt, room.clone())));
+        }
         Expr::Neg(a) => return defined_into(a, complex, ps, out),
         Expr::Bin(op, a, b) => {
             match op {

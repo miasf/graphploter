@@ -124,9 +124,13 @@ fn sides_are_not_guessed_from_samples() {
     check("A_(n)=[0,1+e^(-1000n))", &["@limsup(n,∞) A_(n)=[0,1]"], &["@limsup(n,∞) A_(n)=[0,1)"]);
     check("A_(n)=[-1,floor(((500)/(n))))", &["@limsup(n,∞) A_(n)=[-1,0)"], &["@limsup(n,∞) A_(n)=[-1,0]"]);
     // 決まらない列は、真とも偽とも言わない
-    let s = Sets::new().def("A_(n)=[0,2+sin(n)]");
+    let s = Sets::new().def("A_(n)=[0,2+sin(n^(2))]");
     assert_eq!(answer(&s, "@limsup(n,∞) A_(n)=[0,3]").0, None);
     assert_eq!(answer(&s, "@limsup(n,∞) A_(n)=[0,2]").0, None);
+    // sin n は [−1, 1] に詰まり、1 にはならない（文書 33 の残りの組 2）
+    let s = Sets::new().def("A_(n)=[0,2+sin(n)]");
+    assert_eq!(answer(&s, "@limsup(n,∞) A_(n)=[0,3)").0, Some(true));
+    assert_eq!(answer(&s, "@limsup(n,∞) A_(n)=[0,3]").0, Some(false));
 }
 
 // ---------------------------------------------------------------- 分数の点の集合
@@ -346,7 +350,7 @@ fn rows_with_only_a_limit() {
     s.same("@liminf(n,∞) A_(n)", "⦃0,1⦄");
     assert!(s.read("@limsup(n,∞) A_(n)").is_ok(), "{:?}", s.read("@limsup(n,∞) A_(n)"));
     // 振動する端は、決まらないと言う
-    let e = new().def("A_(n)=([0,2+sin(n)])").read("@lim(n,∞) A_(n)").unwrap_err();
+    let e = new().def("A_(n)=([0,2+sin(n^(2))])").read("@lim(n,∞) A_(n)").unwrap_err();
     assert!(e.contains("決められません"), "{e}");
 }
 

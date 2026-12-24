@@ -5646,6 +5646,8 @@ fn ode_start_time(o: &equation::Ode, ctx: &Ctx) -> f64 {
     let (lo, hi) = (lo.min(hi), lo.max(hi));
     match o.t0 {
         Some(v) => v,
+        // 範囲を書いた行で、範囲に 0 が無ければ、範囲の始まり（無ければ終わり）から
+        None if o.span.is_some_and(|(a, b)| !(a <= 0.0 && 0.0 <= b)) => o.span.map_or(0.0, |(a, b)| if a.is_finite() { a } else { b }),
         None if o.legacy && !(lo <= 0.0 && 0.0 <= hi) => lo,
         None => 0.0,
     }
@@ -6391,6 +6393,9 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
     };
     let (lo, hi) = (lo.min(hi), lo.max(hi));
     let t0 = ode_start_time(o, ctx);
+    // 行に書いた範囲（文書 33 の残りの組 2）。見えている所に無ければ、解曲線は無い
+    let (lo, hi) = o.span.map_or((lo, hi), |(a, b)| (lo.max(a), hi.min(b)));
+    let hidden = lo > hi;
     let var = match o.one {
         Some((x, _)) => crate::equation::coord_name(x),
         None => "t".to_string(),
@@ -6440,7 +6445,7 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
     let close = |a: f64, b: f64| (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0);
     // 厳密解で描いた解曲線の数
     let mut exact_drawn = 0usize;
-    for init in o.inits.iter().filter(|_| draw_curves) {
+    for init in o.inits.iter().filter(|_| draw_curves && !hidden) {
         if steps >= TOTAL_STEPS {
             truncated = true;
             break;
@@ -6477,8 +6482,19 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
             }
         };
         // 初期時刻から範囲の両端へ（初期時刻が範囲の外なら、範囲を通って遠い端まで）
-        let back = if t0 > lo { solve_to(lo) } else { vec![(t0, init.clone())] };
-        let fwd = if t0 < hi { solve_to(hi) } else { vec![(t0, init.clone())] };
+        let mut back = if t0 > lo { solve_to(lo) } else { vec![(t0, init.clone())] };
+        let mut fwd = if t0 < hi { solve_to(hi) } else { vec![(t0, init.clone())] };
+        if o.span.is_some() {
+            // 範囲の外から解いたら、範囲の端ちょうどから描く
+            if t0 < lo {
+                ode::cut_before(&mut fwd, solve_to(lo).pop().filter(|p| p.0 == lo));
+                back = vec![fwd[0].clone()];
+            }
+            if t0 > hi {
+                ode::cut_before(&mut back, solve_to(hi).pop().filter(|p| p.0 == hi));
+                fwd = vec![back[0].clone()];
+            }
+        }
         steps += back.len() + fwd.len();
         let seq: Vec<&(f64, Vec<f64>)> = back.iter().rev().chain(fwd.iter().skip(1)).collect();
         // 範囲の中の点と、その外側の 1 点ずつ（曲線が範囲の端まで届くように）だけを描く
@@ -6498,7 +6514,7 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
             points.extend(std::iter::repeat_n(f64::NAN, dims));
         }
         // 対数の軸では、始まりの外の点が 0 以下なら入れない（描けない点なので）
-        let before = first.saturating_sub(1);
+        let before = if o.span.is_some() { first } else { first.saturating_sub(1) };
         let axis = o.one.and_then(|(x, _)| space.axes.iter().position(|&a| a == x));
         let first = if axis.is_some_and(|a| ctx.logs.on(a)) && seq[before].0 <= 0.0 { first } else { before };
         let drawn = &seq[first..(last + 2).min(seq.len())];
@@ -6615,6 +6631,9 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
         for i in 0..m {
             for j in 0..m {
                 let (px, pu) = (dom.lo[ix] + (i as f64 + 0.5) * wx, dom.lo[iu] + (j as f64 + 0.5) * wu);
+                if o.span.is_some_and(|(a, b)| px < a || px > b) {
+                    continue;
+                }
                 f(px, &[pu], &mut d);
                 let slope = d[0];
                 if !slope.is_finite() {
@@ -6635,7 +6654,10 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
             }
         }
     }
-    let n = o.inits.len() - undefined - unreached;
+    let n = if hidden { 0 } else { o.inits.len() - undefined - unreached };
+    if hidden {
+        expand::add_note(&format!("書いた {var} の範囲は、見えている所にありません"));
+    }
     let slope_field = o.one.is_some() && o.rhs.len() == 1 && !ctx.logs.any();
     if o.one.is_some() && o.rhs.len() == 1 && ctx.logs.any() {
         expand::add_note(&format!("傾きの場は、{}", log_axes::REFUSED));

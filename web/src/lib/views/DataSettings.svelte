@@ -5,6 +5,7 @@
   // 項目は、ほかの項目の値で出し入れしない（押した所の位置が動かないように。docs/ui-layout.md）。
   // 「点を足す」「表を貼る」は、行の LaTeX を書き換えるので FV0b が出す（中身は pointInput.ts）
   import NumberInput from '../NumberInput.svelte'
+  import { isPointsLatex } from './jointRow'
   import type { ViewPanelProps } from './panels'
 
   let { item, onView }: ViewPanelProps = $props()
@@ -12,6 +13,8 @@
   const has = (name: string) => item.latex.includes(`\\operatorname{${name}}`)
   /** 平面の図形（文書 25 の FV12）の行: 行の全体が命令 1 つ（名前を付けた A = hull(P) も） */
   const plane = $derived(/^\s*(?:[A-Za-z][\w{}]*\s*=\s*)?\\operatorname\{(hull|delaunay|voronoi)\}/.exec(item.latex)?.[1])
+  /** 点の並びの定義の行 `P=[(0,1),…]`・`L=[A,B]`（計算エンジンが点の並びと読んだ行）か */
+  const listed = $derived(/^\s*[A-Za-z][\w{}]*\s*=\s*(?:\\left)?\[/.test(item.latex) && (isPointsLatex(item.latex) || /点の並び（/.test(item.kind ?? '')))
   /** 乱数の組の標本か（標本の数の欄を出す） */
   const sampled = $derived(plane !== undefined && (item.scene?.notes ?? []).some((n) => n.startsWith('標本の点')))
   /** 鍵・文・既定の入り切り（既定と同じ値は消す） */
@@ -20,6 +23,7 @@
     ...(has('fit') ? [['residual', '点と式のずれを縦の線で見せる', true] as const, ['graph', 'ずれの小さなグラフ', true] as const] : []),
     ...(has('bezier') ? [['polygon', '制御点を結ぶ線', true] as const] : []),
     ...(plane === 'delaunay' ? [['circles', '全部の三角形の外接円', false] as const, ['tree', '最小全域木（全部の点をつなぐ、いちばん短い線）', false] as const] : []),
+    ...(listed ? [['pointline', '点を順に線で結ぶ', false] as const] : []),
     ...(plane === 'voronoi' ? [['colors', '領分の色', true] as const] : []),
   ])
   function on(key: string, fallback: boolean): boolean {

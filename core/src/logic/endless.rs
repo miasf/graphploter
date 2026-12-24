@@ -46,7 +46,7 @@ pub(crate) fn element() -> Expr {
 }
 
 /// 有理数の式（倍精度でちょうど表せる分子と分母だけ）
-pub(super) fn fraction(q: &Rat) -> Option<Expr> {
+pub(crate) fn fraction(q: &Rat) -> Option<Expr> {
     let whole = |n: Int| {
         let v = n.to_f64().value();
         (v.abs() < 9e15).then_some(v)
@@ -127,7 +127,7 @@ impl Trend {
 }
 
 /// 番号と有理数だけの分数式の、分子と分母
-fn ratio(e: &Expr, n: &str, params: &Params) -> Option<(Poly, Poly)> {
+pub(crate) fn ratio(e: &Expr, n: &str, params: &Params) -> Option<(Poly, Poly)> {
     if !e.uses_var(n) {
         return Some((Poly::constant(belongs::exact_rational(e, params)?), Poly::constant(Rat::ONE)));
     }
@@ -193,7 +193,7 @@ fn sign_from(p: &Poly, a: i64, zero: bool) -> Option<i32> {
 }
 
 /// 番号 `from` 以上の、符号の決まる初めの番号と、その符号
-fn settled(p: &Poly, from: i64, zero: bool) -> Option<(i64, i32)> {
+pub(crate) fn settled(p: &Poly, from: i64, zero: bool) -> Option<(i64, i32)> {
     (0..=8).chain([16, 32, FEW]).find_map(|d| sign_from(p, from + d, zero).map(|s| (from + d, s)))
 }
 
@@ -203,6 +203,25 @@ fn sign(e: &Expr, params: &Params) -> Option<i32> {
 }
 
 fn trend(e: &Expr, n: &str, from: i64, params: &Params) -> Option<Trend> {
+    // 増える部分と減る部分が混ざった式（(1 + 1/n)ⁿ・ⁿ√n・n!/nⁿ）は、傾きの符号を調べて
+    parts_trend(e, n, from, params).or_else(|| {
+        let c = crate::textbook::growth::course(e, n, from, params)?;
+        Some(Trend { from: c.from, way: c.way, goal: c.goal.map_or_else(|s| Goal::Far(s > 0), Goal::Value) })
+    })
+}
+
+/// `from` から先の番号の式の動き（ある番号から先で、増えるだけ・減るだけと分かるとき）
+pub(crate) fn course(e: &Expr, n: &str, from: i64, params: &Params) -> Option<crate::textbook::growth::Course> {
+    let t = trend(e, n, from, params)?;
+    let goal = match t.goal {
+        Goal::Value(e) => Ok(e),
+        Goal::Far(up) => Err(if up { 1 } else { -1 }),
+    };
+    Some(crate::textbook::growth::Course { from: t.from, way: t.way, goal })
+}
+
+/// 1 つの向きの部品からできた式
+fn parts_trend(e: &Expr, n: &str, from: i64, params: &Params) -> Option<Trend> {
     if !e.uses_var(n) {
         return Some(Trend { from, way: 0, goal: Goal::Value(e.clone()) });
     }
@@ -1080,6 +1099,27 @@ impl Eraser<'_> {
         }
     }
 
+    /// 条件の中の所属 $p\in S$ の、番号の消せる集合 S を消したもの（1 つも無ければ None）
+    fn within(&mut self, f: &Formula, depth: usize) -> Option<Formula> {
+        if depth > DEEP {
+            return None;
+        }
+        let mut list = |v: &[Formula]| -> Option<Vec<Formula>> {
+            let new: Vec<Option<Formula>> = v.iter().map(|g| self.within(g, depth + 1)).collect();
+            new.iter().any(Option::is_some).then(|| new.into_iter().zip(v).map(|(n, g)| n.unwrap_or_else(|| g.clone())).collect())
+        };
+        match f {
+            Formula::And(v) => list(v).map(Formula::And),
+            Formula::Or(v) => list(v).map(Formula::Or),
+            Formula::Not(a) => self.within(a, depth + 1).map(|a| Formula::Not(Box::new(a))),
+            Formula::In(p, s) => {
+                let own = if let SetE::Named(n) = s { crate::expand::set_def(n)? } else { s.clone() };
+                self.set(&own, depth + 1).map(|s| Formula::In(p.clone(), s))
+            }
+            _ => None,
+        }
+    }
+
     fn set(&mut self, s: &SetE, depth: usize) -> Option<SetE> {
         if depth > DEEP {
             return None;
@@ -1102,6 +1142,10 @@ impl Eraser<'_> {
                 let x = std::mem::replace(&mut self.x, before);
                 let f = found?;
                 Some(as_sets(&f, &x).unwrap_or_else(|| SetE::Builder { point: Expr::Var(v.clone()), cond: Box::new(super::substitute(&f, &|w: &str| (*w == *x).then(|| var(v)))) }))
+            }
+            // 平面の点の集合 {(x, 0.6) ∣ x ∈ limsup Aₙ} は、条件の中の集合ごとに（文書 33 の残りの組 2）
+            SetE::Builder { point: point @ Expr::Tuple(_), cond } if s.has_big() || crate::views::nets::nested(s) => {
+                Some(SetE::Builder { point: point.clone(), cond: Box::new(self.within(cond, depth + 1)?) })
             }
             // {p/q ∣ p ∈ ℤ, q ∈ ℕ} も、格子になれば格子に
             SetE::Builder { point, cond } if self.judging && !matches!(point, Expr::Tuple(_) | Expr::Var(_)) && !s.has_big() => {

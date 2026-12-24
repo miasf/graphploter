@@ -708,7 +708,7 @@ pub(crate) fn endless_count(n: &str, cond: &Formula, params: &Params) -> Option<
 }
 
 /// 番号 m → ∞ の極限の式（±∞ なら `Err(符号)`。求められなければ None）
-pub(super) fn limit_at_infinity(e: &Expr, m: &str, params: &Params) -> Option<Result<Expr, i32>> {
+pub(crate) fn limit_at_infinity(e: &Expr, m: &str, params: &Params) -> Option<Result<Expr, i32>> {
     exprs::limit_at_infinity(e, m, params)
 }
 
@@ -815,6 +815,8 @@ fn set_row(row: &Row, head: &str, text: &str) -> Result<Shaped, String> {
         // 分母に番号のある点の集合（ℚ ∩ [0, 1]・{0, 1}）
         return match written(&o, row.params) {
             Some(body) => Ok(Shaped::Rewrite(format!("{head}⦃x∣x∈({body})⦄"))),
+            // 条件の中に極限のある点の集合 {(x, 0.6) ∣ x ∈ limsup Aₙ} は、像の道が描く
+            None if text.trim_start().starts_with('⦃') => Ok(Shaped::No),
             None => Err("この極限は決まりますが、図はまだ描けません（x ∈ …・= …・⊆ … の行では使えます）".into()),
         };
     }

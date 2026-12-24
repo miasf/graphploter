@@ -173,8 +173,8 @@ fn ends_from_limits_and_closures() {
         ("@infof(⦃n^3∣n∈ℤ⦄)", "inf S は無い（下に有界でない）"),
         ("@supof(⦃n^3∣n∈ℤ⦄)", "sup S は無い（上に有界でない）"),
         ("@infof(⦃n^2∣n∈ℤ⦄)", "inf S = 0"),
-        ("@supof(⦃(1+1/n)^n∣n∈ℕ⦄)", "sup S ≈ 2.718282"),
-        ("@supof(⦃ln(n)/n∣n∈ℕ⦄)", "sup S ≈ 0.366204"),
+        ("@supof(⦃(1+1/n)^n∣n∈ℕ⦄)", "sup S = e ≈ 2.718282"),
+        ("@supof(⦃ln(n)/n∣n∈ℕ⦄)", "≈ 0.366204"),
         ("@supof(⦃(-1)^n/n∣n∈ℕ⦄)", "sup S = 0.5"),
         ("@supof(ℤ)", "sup S は無い（上に有界でない）"),
         ("@infof(ℕ)", "inf S = 1 · min S = 1"),
@@ -196,7 +196,9 @@ fn ends_from_limits_and_closures() {
     let kind = Sheet::new(&["@supof(⦃u∣(u∈ℤ)∧(sin(u)>1/2)⦄)"]).kind(0);
     assert!(kind.contains("sup S は決められません"), "{kind}");
     // 途中までの項から決めた値には、注が付く
-    assert!(Sheet::new(&["@supof(⦃ln(n)/n∣n∈ℕ⦄)"]).kind(0).contains("の項と、番号 → ∞ の極限から"));
+    assert!(Sheet::new(&["@supof(⦃sin(n)/n∣n∈ℕ⦄)"]).kind(0).contains("の項と、番号 → ∞ の極限から"));
+    // 番号の全部について証明できた値には、付かない（文書 33 の残りの組 2）
+    assert!(!Sheet::new(&["@supof(⦃ln(n)/n∣n∈ℕ⦄)"]).kind(0).contains("極限から"));
 }
 
 /// 決められない集合: 有界でないとも、上限だとも言わない

@@ -7,7 +7,6 @@
 use graph_core::equation::Space;
 use graph_core::eval::Params;
 use graph_core::exact::Outcome;
-use graph_core::expand::{install, Defs};
 
 fn main() {
     let path = std::env::args().nth(1).expect("文のファイルを渡してください");
@@ -15,12 +14,18 @@ fn main() {
     graph_core::mesh::set_fixed_timing(true);
     for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
         let rows: Vec<&str> = line.split(";;").collect();
-        let (defs, src) = (rows.join("\n"), rows[rows.len() - 1]);
         let params = Params::new();
+        // 画面と同じく、引数に関数・集合を取る定義も開いてから
+        let mut own = [rows[rows.len() - 1].to_string()];
+        let opened = graph_core::generic::install(&rows.join("\n"), &mut own, &params);
+        let src = own[0].as_str();
         println!("■ {line}");
+        if let Err(e) = &opened {
+            println!("  読めない: {e}");
+            continue;
+        }
         let t = std::time::Instant::now();
         {
-            let _d = install(Defs::parse(&defs, &params));
             match std::panic::catch_unwind(|| graph_core::exact::evaluate(src, &params)) {
                 Ok(r) => {
                     let what = match &r.outcome {
@@ -36,11 +41,9 @@ fn main() {
             }
         }
         {
-            let _d = install(Defs::parse(&defs, &params));
             println!("  値: {:?}", std::panic::catch_unwind(|| graph_core::equation::eval_constant(src)));
         }
         let kind = {
-            let _d = install(Defs::parse(&defs, &params));
             graph_core::views::look(src, &params, &Space::standard(), [-10.0, 10.0, -10.0, 10.0, -10.0, 10.0], true, "").map(|l| l.kind)
         };
         println!("  種類: {kind:?}");
