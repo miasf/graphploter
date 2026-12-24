@@ -80,6 +80,12 @@ impl Book<'_> {
         let conds: Vec<String> = parts.collect();
         let t = Text::read(&first)?;
         let n = t.toks.len();
+        // 範囲を書いた写像の行 γ(t)=(cos t, sin t), 0 ≤ t ≤ π
+        if first.contains("@cases(") && t.tok(0) == Some(&Tok::LParen) && t.close(0) == Some(n - 1) {
+            let comps: Vec<String> = t.split(1, n - 1, &Tok::Comma).into_iter().map(|(a, b)| t.slice(a, b)).collect();
+            let (comps, own) = super::chains::parted(&comps)?;
+            return Some(Map { args: args.into_iter().map(String::from).collect(), comps, conds: [conds, own].concat() });
+        }
         if t.toks.iter().any(|t| matches!(t.tok, Tok::LMat | Tok::LBracket | Tok::Rel(_) | Tok::Sym(_))) || conds.iter().any(|c| !c.contains(['<', '>', '≤', '≥', '∈'])) {
             return None;
         }

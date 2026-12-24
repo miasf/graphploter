@@ -183,6 +183,11 @@ for (const [label, variant, args, want] of [
   ['ℤ+iℤ', 1, ['1', '0', '0', '2'], '(1,0)ℤ+(0,2)ℤ'],
   ['t∈ℚ', -1, ['t', 't^2'], '⦃(t,t^(2))∣t∈ℚ⦄'],
   ['t∈ℚ', 0, ['t', 't^2'], '⦃(t,t^(2))∣t∉ℚ⦄'],
+  // 鎖と境界（文書 39 の WF3）
+  ['∫dx+dy', 26, [], '@intset((x,y),(x,y)∈∂(M);{form})({omega})=@intset((x,y),(x,y)∈M;{form})(d{omega})'],
+  ['∫dx+dy', 27, ['\\omega'], '@intset((x,y),(x,y)∈∂([0,1]^(4));{form})({omega})'],
+  ['∫dx+dy', 28, ['\\omega'], '@intset((x,y),(x,y)∈C_1-C_2;{form})({omega})'],
+  ['∫dx+dy', 29, [], '∂(∂M)=0'],
 ] as const) {
   const insert = insertOf(label, variant)
   if (!insert) {

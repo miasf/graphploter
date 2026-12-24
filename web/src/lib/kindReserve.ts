@@ -61,6 +61,8 @@ const TRUTH_RE = /^(?:成り立つ（真）|成り立たない（偽）|真か�
 export function truthGhosts(info: string | undefined, sliders: string[]): string[] | undefined {
   if (!info || sliders.length === 0 || !TRUTH_RE.test(info)) return undefined
   const ms = / · \d+ ms.*$/s.exec(info)?.[0] ?? ''
+  const both = stokesGhosts(info, sliders, ms)
+  if (both) return both
   // 行列の等式 p(A) = O（文書 37 の LN4）: 違う成分と、多項式に入れたという注
   const given = /（[^（）]*に行列を入れました（[^（）]*））/.exec(info)?.[0]
   if (given) return [`成り立たない（偽）（(1, 2) 成分の差が −1.234567）${given}${ms}`]
@@ -69,6 +71,24 @@ export function truthGhosts(info: string | undefined, sliders: string[]): string
   if (cases) return [`成り立たない（偽）（左 −1.234…、右 −1.234…）（${sliders.map((n) => `${n} = −1.25`).join('、')} のとき）${cases}${ms}`]
   const head = `成り立たない（偽）（${sliders.map((n) => `${n} = −1.25`).join('、')} のとき）。反例: `
   return [`${head}ε = 1/2、n = −1${ms}`, ...matrixGhosts(info).map((t) => `${head}${t}${ms}`)]
+}
+
+/** ストークスの等式の行（core/src/forms/stokes.rs。文書 39 の WF3）の、左右の値を書いた説明 */
+const BOTH_RE = /^(?:成り立つ（真）|成り立たない（偽）|真か偽か、[^。（]*)[。（]左 = /
+const WIDE = '−12.345678'
+
+/** 真偽が変わっても、値の桁が変わっても同じ高さにする写し */
+function stokesGhosts(info: string, sliders: string[], ms: string): string[] | undefined {
+  if (!BOTH_RE.test(info)) return undefined
+  const when = `（${sliders.map((n) => `${n} = −1.25`).join('、')} のとき）`
+  return [`成り立つ（真）。左 = ${WIDE}、右 = ${WIDE}（左右を別々に計算）${when}${ms}`, `成り立たない（偽）。左 = ${WIDE}、右 = ${WIDE}（差 ${WIDE}）${when}${ms}`]
+}
+
+/** 上の行の、式の下の注（縁の片ごとの寄与・定理が使えるか）の写し。スライダーで値の桁・理由の文が変わっても、折り返しの数を変えない */
+export function edgeNoteGhost(note: string): string | undefined {
+  if (/^(?:縁の)?片ごとの寄与: /.test(note)) return note.replace(/(→ |合計 )[^、（）]+/g, `$1${WIDE}`)
+  if (/ストークスの定理/.test(note)) return `範囲の中の点 (−1.23, −1.23) で形式の係数が決まらないので、ストークスの定理は使えません。穴の大きさは 0 で、内の縁（r = 0）は 1 点につぶれています`
+  return undefined
 }
 
 /**

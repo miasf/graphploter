@@ -28,6 +28,10 @@ pub fn claim(line: &str, known: &Known) -> Option<Claim> {
     if let Some((name, _)) = forms::definition(line, &book) {
         return Some(Claim::new("微分形式", line, &[&name]));
     }
+    // K = γ₁ − 2γ₂（鎖。文書 39 の WF3）
+    if let Some((name, _)) = book.chain_definition(line) {
+        return Some(Claim::new("鎖", line, &[&name]));
+    }
     // d g(x) = g′(x) dx・d z̄ = dx − i dy を、関数 g・conj の定義と読ませない
     (line.trim_start().starts_with("d ") && book.equation(line).is_some()).then(|| Claim::new("微分形式の等式", line, &[&format!("#form {line}")]))
 }
@@ -187,6 +191,28 @@ pub(super) fn words(latex: &str) -> String {
     out
 }
 
+/// 式 1 つの、説明の文の中の形
+pub(crate) fn term_words(t: &Term) -> String {
+    // θ のような文字は、地の文の字に替える道（[`words`]）で
+    let greek = |t: &Term| {
+        let mut vars = Vec::new();
+        crate::exact::solve::collect_syms(t, &mut vars);
+        vars.iter().any(|v| v.is_ascii() && !crate::expand::screen_name(v).is_ascii())
+    };
+    Some(t).filter(|t| !greek(t)).and_then(|t| crate::exact::plain::text(&lettered(t))).unwrap_or_else(|| words(&coefficient(t)))
+}
+
+/// 値の文。スライダーの小数から来た、分母の大きい数は小数で（169π/100 でなく 1.69π）
+pub(crate) fn value_words(t: &Term) -> String {
+    let (c, rest) = crate::exact::term::split_coeff(t);
+    let small = *c.denominator() < crate::exact::num::Nat::from(10u8);
+    match crate::exact::latex::decimal_text(&c).filter(|_| !small) {
+        Some(d) if rest.is_one() => d.replace('-', "−"),
+        Some(d) if !matches!(rest, Term::Add(_)) => format!("{}{}", d.replace('-', "−"), term_words(&rest)),
+        _ => term_words(t),
+    }
+}
+
 /// 説明の文の中の形
 fn plain(terms: &[Item], tensor: bool) -> String {
     written(terms, |k| basis(k, sign(tensor)))
@@ -194,13 +220,7 @@ fn plain(terms: &[Item], tensor: bool) -> String {
 
 /// 項の並びの地の文（`base` は座標の組の書き方。計量の dx²・dx dy）
 pub(crate) fn written(terms: &[(Vec<Coord>, Term)], base: impl Fn(&[Coord]) -> String) -> String {
-    // θ のような文字は、地の文の字に替える道（[`words`]）で
-    let greek = |t: &Term| {
-        let mut vars = Vec::new();
-        crate::exact::solve::collect_syms(t, &mut vars);
-        vars.iter().any(|v| v.is_ascii() && !crate::expand::screen_name(v).is_ascii())
-    };
-    joined(terms, |t| Some(t).filter(|t| !greek(t)).and_then(|t| crate::exact::plain::text(&lettered(t))).unwrap_or_else(|| words(&coefficient(t))), base, " ", '−', true)
+    joined(terms, term_words, base, " ", '−', true)
 }
 
 /// 番号つきの文字 x5 を、画面の書き方 x_5 に
@@ -271,7 +291,8 @@ pub(crate) fn report(source: &str, params: &Params) -> Option<Report> {
     let defs = crate::expand::current_defs();
     let lines = defs.views.lines();
     let source = source.trim();
-    if !forms::owns(source, &lines, params) {
+    let stokes = forms::about_chains(source, &lines, params);
+    if !stokes && !forms::owns(source, &lines, params) {
         return None;
     }
     let book = Book::new(lines, params);
@@ -282,7 +303,7 @@ pub(crate) fn report(source: &str, params: &Params) -> Option<Report> {
         let parts = f.comps.iter().map(|c| Ok(coefficient(&Book::readable(&book.term(c)?.0)))).collect::<Result<Vec<_>, String>>().ok()?;
         return Some(found(format!(r"\left({}\right)", parts.join(r",\,")), "ベクトル場: [X, Y]ⁱ = Σ (Xʲ∂ⱼYⁱ − Yʲ∂ⱼXⁱ)・(α^♯)ⁱ = Σ gⁱʲαⱼ"));
     }
-    if book.fields(source).is_some() || book.equation(source).is_some() {
+    if stokes || book.fields(source).is_some() || book.equation(source).is_some() {
         return Some(Report::new(Outcome::NotFound("真偽は式の下に書きました".into())));
     }
     let value = book.wirtinger_row(source);
@@ -319,6 +340,14 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let defs = crate::expand::current_defs();
     let lines = defs.views.lines();
     if let Some(kind) = Book::new(lines.clone(), row.params).dual_basis(row.source) {
+        return Ok(Shaped::Scene(Scene::new(kind)));
+    }
+    // ストークスの等式と、鎖の等式 ∂∂M = 0（文書 39 の WF3）
+    if let Some(a) = forms::chain_row(row.source, &lines, row.params)? {
+        return Ok(Shaped::Scene(Scene { notes: a.notes, ..Scene::new(a.kind) }));
+    }
+    if let Some(kind) = Book::new(lines.clone(), row.params).chain_kind(row.source) {
+        forms::note_names(row.source, &lines, row.params);
         return Ok(Shaped::Scene(Scene::new(kind)));
     }
     if !forms::owns(row.source, &lines, row.params) {

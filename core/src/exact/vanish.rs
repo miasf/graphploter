@@ -81,7 +81,7 @@ fn zero(t: &Term, a: &Assumptions) -> bool {
 }
 
 /// スライダーの今の値を入れた式。値が実数の有限の数でなければ None
-fn at_sliders(t: &Term, params: &Params) -> Option<Term> {
+pub(crate) fn at_sliders(t: &Term, params: &Params) -> Option<Term> {
     let mut vars = Vec::new();
     super::solve::collect_syms(t, &mut vars);
     let mut out = t.clone();

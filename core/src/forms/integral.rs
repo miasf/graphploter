@@ -16,21 +16,21 @@ use crate::parser::{Rel, Tok};
 
 /// 積分の範囲
 #[derive(Debug, Clone, Default)]
-struct Range {
+pub(super) struct Range {
     /// 点の成分の数（座標の空間の次元）
-    n: usize,
+    pub n: usize,
     /// 範囲の次元（分からなければ None）
-    dims: Option<usize>,
+    pub dims: Option<usize>,
     /// 点の文字（集合 `⦃(q,p)∣…⦄` の q, p）か、媒介変数
-    vars: Vec<String>,
+    pub vars: Vec<String>,
     /// 点を媒介変数の式で書いた範囲の成分
-    comps: Option<Vec<String>>,
+    pub comps: Option<Vec<String>>,
     /// 条件の文
-    conds: Vec<String>,
+    pub conds: Vec<String>,
     /// 区間の直積なら、その端
-    sides: Option<Vec<(String, String)>>,
+    pub sides: Option<Vec<(String, String)>>,
     /// 写像の行 `γ(t)=…` を、範囲に書いた
-    path: bool,
+    pub path: bool,
 }
 
 const HEAD: &str = "@intset(";
@@ -42,7 +42,7 @@ fn matching(chars: &[char], open: usize) -> Option<usize> {
 }
 
 /// 全体を包む括弧を外した文
-fn bare(text: &str) -> &str {
+pub(super) fn bare(text: &str) -> &str {
     let t = text.trim();
     let chars: Vec<char> = t.chars().collect();
     if chars.first() == Some(&'(') && matching(&chars, 0) == Some(chars.len() - 1) {
@@ -101,6 +101,10 @@ impl Book<'_> {
         let Some((region, marks)) = head.rsplit_once(';') else { return Ok(None) };
         let marks: Vec<&str> = marks.split(',').map(str::trim).collect();
         let rev = marks.contains(&"{rev}");
+        // 鎖の和・-C・∂∂M・4 次元の箱の境界など（文書 39 の WF3）
+        if let Some(text) = self.over_chain(region, &marks, body)? {
+            return Ok(Some(text));
+        }
         let range = self.range(region, 0).map(|r| match r.comps.as_deref() {
             Some([c]) if r.path => self.two_parts(c).map_or(r.clone(), |(x, y)| Range { n: 2, comps: Some(vec![x, y]), ..r.clone() }),
             _ => r,
@@ -288,7 +292,7 @@ impl Book<'_> {
     }
 
     /// 点と条件の範囲
-    fn described(&self, point: &str, conds: Vec<String>, depth: usize) -> Option<Range> {
+    pub(super) fn described(&self, point: &str, conds: Vec<String>, depth: usize) -> Option<Range> {
         let plain = |s: &str| s.chars().filter(|c| !c.is_whitespace()).collect::<String>();
         if let [c] = &conds[..] {
             if let Some((left, set)) = split_member(c) {
@@ -329,7 +333,7 @@ impl Book<'_> {
     }
 
     /// 集合の文（名前・`⦃…∣…⦄`・`∂(D)`・区間の直積・写像の名前）の範囲
-    fn set_range(&self, set: &str, depth: usize) -> Option<Range> {
+    pub(super) fn set_range(&self, set: &str, depth: usize) -> Option<Range> {
         if depth >= DEEP {
             return None;
         }
@@ -365,7 +369,7 @@ impl Book<'_> {
     }
 
     /// 区間の直積 `[0,1]×[a,b]`・`[0,1]^(4)`・ℝ^(2) の端
-    fn boxes(&self, text: &str, depth: usize) -> Option<Vec<(String, String)>> {
+    pub(super) fn boxes(&self, text: &str, depth: usize) -> Option<Vec<(String, String)>> {
         let text = bare(text);
         if depth >= DEEP || text.is_empty() || text.contains(['∣', '∈', ';']) {
             return None;
@@ -487,7 +491,7 @@ impl Book<'_> {
     }
 
     /// `df` の f が引数のある関数なら、その値の文。範囲が 1 変数 `f,1<=f<=2`（画面が d の文字を変数と見たもの）なら、引数の文字に直した範囲も
-    fn function_of(&self, name: &str, region: &str) -> Option<(String, Option<String>)> {
+    pub(super) fn function_of(&self, name: &str, region: &str) -> Option<(String, Option<String>)> {
         // 面積・弧長の要素の文字は、関数の名前にあっても要素
         if matches!(name, "s" | "l" | "r" | "S" | "A" | "V" | "sigma") || self.params.contains_key(name) {
             return None;
@@ -506,6 +510,13 @@ impl Book<'_> {
         Some((value, Some(format!("{v},{}", out.trim()))))
     }
 
+    /// 集合の文 `C_1∪C_2; {dx}; ` の名前が、どれも平面・空間の集合か
+    fn of_points(&self, text: &str) -> bool {
+        let Some(t) = Text::read(text.split(';').next().unwrap_or_default()) else { return false };
+        let names = names_of(&t);
+        !names.is_empty() && names.iter().all(|v| !self.params.contains_key(v) && self.set_range(&crate::views::written(v), 0).is_some_and(|r| r.n > 1))
+    }
+
     /// d を書いていない積分 `@int({auto},0,1)(式)`・`@lebint(ℝ; {dx}; {auto})(式)` の変数を決める
     pub(super) fn filled(&self, source: &str) -> Result<Option<String>, String> {
         const MARK: &str = "{auto}";
@@ -521,6 +532,18 @@ impl Book<'_> {
         let Some((open, end)) = body else { return Err("積分の変数を dx のように書いてください".into()) };
         let inner: String = chars[open + 1..end].iter().collect();
         if self.is_form(&inner) {
+            // ∫_{C∪E} ω: 平面・空間の集合どうしの和（画面は、数直線の集合と区別できない）
+            if let Some(set) = source[..at].rfind("@lebint(").map(|k| (k, &source[k + "@lebint(".len()..at])).filter(|(_, s)| self.of_points(s)) {
+                let region = set.1.trim_end().trim_end_matches(';').trim_end().trim_end_matches("{dx}").trim_end().trim_end_matches(';').trim();
+                let tail: String = chars[end + 1..].iter().collect();
+                // 曲線の集合の和 C∪E は、今までの線積分に無い。鎖の和なら計算できる
+                let names = Text::read(region).map(|t| names_of(&t)).unwrap_or_default();
+                if names.iter().all(|v| self.set_range(&crate::views::written(v), 0).is_some_and(|r| r.dims.is_some_and(|d| d < r.n))) && region.contains(['∪', '∩', '∖']) {
+                    return Err(format!("曲線・曲面の集合の和・差の上の積分は、まだ計算できません。鎖の和（重なりは 2 度数える）なら、{} と書いてください", region.replace('∪', "+").replace('∩', "+").replace('∖', "-")));
+                }
+                let next = format!("{}@intset((x,y),(x,y)∈{region}; {{form}})({inner}){tail}", &source[..set.0]);
+                return Ok(Some(self.filled(&next)?.unwrap_or(next)));
+            }
             // ∫_ℝ ω: 1 変数の 1 次の形式なら、その係数
             let f = self.read(&inner)?;
             let used = self.used(&f);
@@ -577,7 +600,7 @@ fn boxed(sides: Vec<(String, String)>) -> Range {
 }
 
 /// 名前の字句（重なりは 1 つ）
-fn names_of(t: &Text) -> Vec<String> {
+pub(super) fn names_of(t: &Text) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for v in (0..t.toks.len()).filter_map(|k| t.var(k)) {
         if !out.iter().any(|o| o == v) {
@@ -588,7 +611,7 @@ fn names_of(t: &Text) -> Vec<String> {
 }
 
 /// 所属の条件 `(x,y)∈D` の両側
-fn split_member(cond: &str) -> Option<(String, String)> {
+pub(super) fn split_member(cond: &str) -> Option<(String, String)> {
     let parts = crate::views::split_outside(bare(cond), '∈')?;
     let [a, b] = &parts[..] else { return None };
     (!b.text.contains(['<', '>', '≤', '≥', '=', '∧', '∨']) || b.text.starts_with('⦃')).then(|| (a.text.clone(), b.text.clone()))

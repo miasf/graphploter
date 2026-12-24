@@ -1,5 +1,5 @@
-// 微分形式のサンプル（文書 39 の WF0〜WF2b・WF4）。欄の題名（samples.ts の SAMPLE_GROUPS の title）ごとに書くと、その欄の終わりに足される。
-// 引き戻しで出る面積の倍率・ベクトルを入れた値・自分で決めた演算・流れに沿った変化・計量で変わる勾配・星を、1 つずつ。どれも点をつかむかスライダーで動く
+// 微分形式のサンプル（文書 39 の WF0〜WF4）。欄の題名（samples.ts の SAMPLE_GROUPS の title）ごとに書くと、その欄の終わりに足される。
+// 引き戻しで出る面積の倍率・ベクトルを入れた値・自分で決めた演算・流れに沿った変化・計量で変わる勾配・星・縁の片ごとの寄与（円環・4 次元の箱・同じ縁の 2 枚の面）を、1 つずつ。どれも点をつかむかスライダーで動く
 import type { ViewSamples } from './index.ts'
 
 const BLUE = '#2d70b3'
@@ -94,6 +94,52 @@ export const SAMPLES: ViewSamples = {
         { latex: R`\left\lVert\alpha\right\rVert` },
         { latex: R`\left(0.8hu\cos m,0.8hu\sin m,0.6hu\right)\left\{0\le u\le1\right\}`, options: { color: RED, lineWidth: 5 } },
         { latex: R`\left(\sqrt{\frac{h}{\pi}}u\left(0.6\cos m\cos v-\sin m\sin v\right),\sqrt{\frac{h}{\pi}}u\left(0.6\sin m\cos v+\cos m\sin v\right),-0.8\sqrt{\frac{h}{\pi}}u\cos v\right)\left\{0\le u\le1,0\le v\le2\pi\right\}`, options: { color: BLUE, opacity: 0.6, grid: { enabled: false, x: 1, y: 1, z: 0, u: 24, v: 12, w: 3, width: 1 } } },
+      ],
+    },
+    {
+      label: '穴のあいた円板には、縁が 2 本ある — a を動かすと、赤い内の縁の分だけが変わり、縁の合計と中の合計はいつも同じ。a を 0 にすると、内の縁は消える',
+      flat: true,
+      play: 'a',
+      view: { dims: 3, half: 3, xy: [-3.6, 3.6, -2.4, 2.4] },
+      items: [
+        { latex: 'a=1', param: 'a', options: slider(0, 1.8, 0.1) },
+        { latex: R`\omega=x\,dy`, options: { visible: false } },
+        { latex: R`M=\left\{\left(x,y\right)\mid a^2\le x^2+y^2\le4\right\}`, options: { color: BLUE, opacity: 0.35 } },
+        { latex: R`\oint_{\partial M}\omega=\int_Md\omega` },
+        { latex: R`\left(2\cos t,2\sin t\right)`, options: { color: GREEN, lineWidth: 4 } },
+        { latex: R`\left(a\cos t,a\sin t\right)`, options: { color: RED, lineWidth: 4 } },
+      ],
+    },
+    {
+      label: '4 次元の箱には、立方体の面が 8 つある — s を ▶ で、赤い立方体が 7 つめの面から 8 つめの面へ動く。c を 1 にすると、2 つの面の分が打ち消し合って合計 0',
+      flat: false,
+      play: 's',
+      view: { dims: 3, half: 1.9 },
+      items: [
+        { latex: 's=0.5', param: 's', options: slider(0, 1, 0.05) },
+        { latex: 'c=0.5', param: 'c', options: slider(-1, 2, 0.1) },
+        { latex: R`\omega=x_1\,dx_2\wedge dx_3\wedge dx_4+cx_4\,dx_1\wedge dx_2\wedge dx_3`, options: { visible: false } },
+        { latex: R`\int_{\partial\left[0,1\right]^4}\omega=\int_{\left[0,1\right]^4}d\omega` },
+        { latex: R`\partial\left(\partial\left[0,1\right]^4\right)=0` },
+        { latex: R`\max\left(\left|x\right|,\left|y\right|,\left|z\right|\right)=0.6+0.8s`, options: { color: RED, opacity: 0.55 } },
+        { latex: R`\max\left(\left|x\right|,\left|y\right|,\left|z\right|\right)=1.4`, options: { color: BLUE, opacity: 0.12 } },
+        { latex: R`\max\left(\left|x\right|,\left|y\right|,\left|z\right|\right)=0.6`, options: { color: GREEN, opacity: 0.5 } },
+      ],
+    },
+    {
+      label: '面をふくらませても、通り抜ける量は縁だけで決まる — h を動かすと青いドームがふくらむが、同じ縁を持つ平らな円板と、いつも同じ値',
+      flat: false,
+      play: 'h',
+      view: { dims: 3, half: 1.8 },
+      items: [
+        { latex: 'h=1', param: 'h', options: slider(-1.5, 1.5, 0.1) },
+        { latex: R`\omega=x\,dy+z^2\,dx`, options: { visible: false } },
+        { latex: R`S=\left\{\left(x,y,z\right)\mid z=h\left(1-x^2-y^2\right),x^2+y^2\le1\right\}`, options: { color: BLUE, opacity: 0.5 } },
+        { latex: R`T=\left\{\left(x,y,z\right)\mid z=0,x^2+y^2\le1\right\}`, options: { color: GREEN, opacity: 0.5 } },
+        { latex: R`\int_{\partial S}\omega=\int_Sd\omega` },
+        { latex: R`\int_{\partial S}\omega=\int_Td\omega` },
+        { latex: R`\partial\left(S-T\right)=0` },
+        { latex: R`\left(\cos t,\sin t,0\right)`, options: { color: RED, lineWidth: 4 } },
       ],
     },
   ],
