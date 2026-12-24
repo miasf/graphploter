@@ -233,6 +233,14 @@ pub(super) fn centre(e: &Expr, x: &str) -> Option<(f64, Expr)> {
 
 /// $P=f(x)-L$ に分ける（どちらの順でも）。分けられなければ $f=P,\ L=0$
 fn difference(p: &Expr, x: &str) -> (Expr, Expr) {
+    // 書いてあるとおりの A − B。(4 + 1/n) − 4 の 4 を打ち消さない
+    if let Expr::Bin(BinOp::Sub, a, b) = p {
+        match (uses(a, x), uses(b, x)) {
+            (true, false) => return ((**a).clone(), (**b).clone()),
+            (false, true) => return ((**b).clone(), (**a).clone()),
+            _ => {}
+        }
+    }
     let mut v = Vec::new();
     terms(p, 1.0, &mut v);
     let (mut own, mut rest): (Vec<_>, Vec<_>) = v.into_iter().partition(|(_, e)| uses(e, x));
@@ -661,6 +669,9 @@ mod tests {
         assert_eq!((other.eps, other.delta, other.place), (Amount::Free("h".into()), Amount::Free("r".into()), base.place));
         assert!(same("abs(x-2)<{delta} ⇒ abs(x^(2)-4)<{varepsilon}").whole);
         assert!(same("abs(x-2)<={delta} ⇒ abs(x^(2)-4)<={varepsilon}").upto);
+        // 書いた式のまま: (4 + x) − 4 の 4 を打ち消さない
+        let kept = same("0<abs(x)<{delta} ⇒ abs((4+x)-4)<{varepsilon}");
+        assert_eq!((kept.goal, kept.body), (Goal::Near(Expr::Num(4.0)), crate::parser::parse("4+x").unwrap()));
         // |x| = |x − 0|・|x + 1| = |x − (−1)|・L = 0
         assert_eq!(same("abs(x)<{delta} ⇒ abs(sin x)<{varepsilon}").goal, Goal::Near(Expr::Num(0.0)));
         assert_eq!(same("abs(x)<{delta} ⇒ abs(sin x)<{varepsilon}").place, Place::At(Expr::Num(0.0)));

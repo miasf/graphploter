@@ -259,6 +259,12 @@ pub(crate) struct Evidence {
 /// 偽の $\forall\varepsilon\exists\delta\forall x$ に $\varepsilon=1,\ \delta=\frac1{10}$ を入れれば、外れる $x$ が返る。
 /// 決められない文・範囲の外の値は None
 pub(crate) fn explain(f: &Formula, params: &Params, fixed: &[(String, f64)]) -> Option<Evidence> {
+    let fixed: Vec<(String, Expr)> = fixed.iter().map(|(n, v)| (n.clone(), Expr::Num(*v))).collect();
+    explain_at(f, params, &fixed)
+}
+
+/// 決めた値が式（$\frac52$・点の組）の [`explain`]
+pub(crate) fn explain_at(f: &Formula, params: &Params, fixed: &[(String, Expr)]) -> Option<Evidence> {
     let placed = place(f, params, fixed)?;
     let known = remembered(&placed, params)?;
     let Answer::Known(truth, _) = known.answer else { return None };
@@ -271,7 +277,7 @@ pub(crate) fn explain(f: &Formula, params: &Params, fixed: &[(String, f64)]) -> 
     };
     while let Formula::Quant { exists, var, range, body } = g {
         let value = match fixed.iter().find(|(n, _)| n == var) {
-            Some((_, v)) => Some(Given::Exact(Expr::Num(*v))),
+            Some((_, v)) => Some(Given::Exact(v.clone())),
             None => found.next().map(|(_, v)| v),
         };
         steps.push(Step { exists: *exists, var: var.clone(), range: range.as_deref().cloned(), value });
@@ -281,19 +287,17 @@ pub(crate) fn explain(f: &Formula, params: &Params, fixed: &[(String, f64)]) -> 
 }
 
 /// 決めた値を、その名前の量化に入れた文。範囲に入らない値なら None
-fn place(f: &Formula, params: &Params, fixed: &[(String, f64)]) -> Option<Formula> {
+fn place(f: &Formula, params: &Params, fixed: &[(String, Expr)]) -> Option<Formula> {
     let Formula::Quant { exists, var, range, body } = f else { return Some(f.clone()) };
     let Some((_, v)) = fixed.iter().find(|(n, _)| n == var) else {
         return Some(Formula::Quant { exists: *exists, var: var.clone(), range: range.clone(), body: Box::new(place(body, params, fixed)?) });
     };
-    let v = Expr::Num(*v);
     if let Some(s) = range {
         if attempt(&Formula::In(v.clone(), (**s).clone()), params, TRY_WORK, &[true, false])?.truth != Some(true) {
             return None;
         }
     }
-    let body = crate::logic::substitute(body, &|n| (n == var).then(|| v.clone()));
-    place(&body, params, fixed)
+    place(&fill(body, var, v), params, fixed)
 }
 
 /// 答え 1 つと、そのとき分かったもの

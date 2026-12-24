@@ -337,6 +337,10 @@ fn sets_on_the_line() {
     let l = read(&[open, "{Open} ((0,2)∪⦃c⦄)"], "evon=true", "c=2.5");
     assert!(l.kind.contains("反例: p = 5/2") || l.kind.contains("反例: p = 2.5"), "{}", l.kind);
     assert!(read(&[open, "{Open} ((0,2)∪⦃c⦄)"], "", "c=1").kind.starts_with("成り立つ（真）"));
+    // r = 0.5 を選んで見せる外れる x も、その p から 0.5 より近い、S の外の点
+    let s = l.over.unwrap();
+    let x = points(of_role(&s, Role::Warn)[0])[0][0];
+    assert!((x - 2.5).abs() < 0.5 && x != 2.5 && s.labels.iter().any(|l| l.text == "p = 5/2") && told(&s).contains("r = 0.5 なら"), "{x} {}", told(&s));
     let ok = scene(&[open, "{Open} ((0,1))"], "", "");
     assert!(of_role(&ok, Role::Warn).is_empty(), "{}", told(&ok));
     // ℤ は密でない: 1/2 から 1/2 より近い整数は無い

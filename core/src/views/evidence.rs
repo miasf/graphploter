@@ -552,7 +552,7 @@ impl Look<'_> {
     fn sample(&self) -> Sample {
         let (heads, core) = shape::heads(self.f);
         let raw = core.clone();
-        let mut demos: Vec<(String, f64)> = Vec::new();
+        let mut demos: Vec<String> = Vec::new();
         let mut known = self.known.cloned();
         while let Some(e) = &known {
             let Some(k) = e.steps.iter().position(|s| s.value.is_none()) else { break };
@@ -561,15 +561,18 @@ impl Look<'_> {
                 break;
             }
             let step = &e.steps[k];
+            // 先に決まった値は、選び直させない（r を決めてから別の p を選ぶと、反例の p の話でなくなる）
+            let before: Option<Vec<(String, Expr)>> = e.steps[..k].iter().map(|s| if let Some(Given::Exact(v)) = &s.value { Some((s.var.clone(), v.clone())) } else { None }).collect();
+            let Some(before) = before else { break };
             let pool: &[f64] = if step.range.as_ref().is_some_and(whole) { &[1.0, 2.0, 3.0, 5.0, 0.0] } else { &[0.5, 1.0, 0.25, 2.0, 0.1, 0.0, -1.0, 3.0] };
             let better = pool.iter().find_map(|v| {
-                let mut with = demos.clone();
-                with.push((step.var.clone(), *v));
-                let next = judge::explain(self.f, self.row.params, &with)?;
-                (next.truth == e.truth && next.steps[..=k + 1].iter().all(|s| s.value.is_some() || s.exists == e.steps[k].exists)).then_some((with, next))
+                let mut with = before.clone();
+                with.push((step.var.clone(), Expr::Num(*v)));
+                let next = judge::explain_at(self.f, self.row.params, &with)?;
+                (next.truth == e.truth && next.steps[..=k + 1].iter().all(|s| s.value.is_some() || s.exists == e.steps[k].exists)).then_some(next)
             });
-            let Some((with, next)) = better else { break };
-            demos = with;
+            let Some(next) = better else { break };
+            demos.push(step.var.clone());
             known = Some(next);
         }
         let steps = heads
@@ -577,7 +580,7 @@ impl Look<'_> {
             .enumerate()
             .map(|(k, head)| {
                 let value = known.as_ref().and_then(|e| e.steps.get(k)?.value.clone());
-                Sampled { demo: demos.iter().any(|d| d.0 == head.var), head, value }
+                Sampled { demo: demos.contains(&head.var), head, value }
             })
             .collect();
         Sample { truth: self.truth(), steps, core: raw.clone(), raw, within: Vec::new() }
