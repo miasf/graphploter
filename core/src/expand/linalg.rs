@@ -289,7 +289,7 @@ pub fn binary(op: BinOp, a: &Expr, b: &Expr) -> Result<Option<Expr>, String> {
 const IDENTITY: [&str; 2] = ["I", "E"];
 
 /// 式が単位行列の何倍か（I・3I・λI・−2E・I/2）。単位行列を含まない・ほかの形なら None
-fn identity_multiple(e: &Expr) -> Option<Expr> {
+pub(crate) fn identity_multiple(e: &Expr) -> Option<Expr> {
     let is_id = |e: &Expr| matches!(e, Expr::Var(n) if IDENTITY.contains(&n.as_str()));
     let no_id = |e: &Expr| !IDENTITY.iter().any(|n| e.uses_var(n));
     match e {

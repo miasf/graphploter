@@ -3258,6 +3258,10 @@ fn unique_formula(var: &str, range: Option<Box<SetE>>, body: Formula) -> Formula
     let same = Formula::Chain(Chain { exprs: vec![Expr::Var(var.into()), Expr::Var(other.clone())], rels: vec![Rel::Eq], pos: vec![0, 0] });
     let inner = Formula::Implies(Box::new(Formula::And(vec![body.clone(), second])), Box::new(same));
     let all = |v: String, f: Formula| Formula::Quant { exists: false, var: v, range: range.clone(), body: Box::new(f) };
+    // d/dt (x, y) = (y, −x) は、成分ごとの x' = y, y' = −x
+    if may_have_derivative(src) {
+        out = crate::views::matrix_rows::split_rates(out);
+    }
     let all = all(var.to_string(), all(other.clone(), inner));
     Formula::And(vec![Formula::Quant { exists: true, var: var.into(), range: range.clone(), body: Box::new(body) }, all])
 }

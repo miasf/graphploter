@@ -175,7 +175,7 @@ impl<'a> Converter<'a> {
         if matches!(op, "jacobian" | "jacobianof") {
             return self.jacobian(op, args);
         }
-        let form = crate::views::subspaces::values::exact_form(op, args, self.params).or_else(|| crate::views::chain::values::exact_form(self.defs, self.params, op, args)).or_else(|| crate::views::darboux::exact_form(self.defs, self.params, op, args)).or_else(|| crate::views::measure::exact_form(op, args, self.params));
+        let form = crate::views::matrix_rows::exact_norm(op, args, self.params).or_else(|| crate::views::subspaces::values::exact_form(op, args, self.params)).or_else(|| crate::views::chain::values::exact_form(self.defs, self.params, op, args)).or_else(|| crate::views::darboux::exact_form(self.defs, self.params, op, args)).or_else(|| crate::views::measure::exact_form(op, args, self.params));
         match form {
             Some(Ok(e)) => self.term(&e),
             Some(Err(why)) => Err(Stop::NotFound(why)),

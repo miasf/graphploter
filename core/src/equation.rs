@@ -1355,6 +1355,10 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     if let Some(p) = coordinate_start_line(source) {
         return Ok(p);
     }
+    // 数の行列の等式・正定値の順序
+    if let Some(p) = crate::views::matrix_rows::row(source, params) {
+        return p.map(|()| Plot::Multi(Vec::new()));
+    }
     // 極限で確かめる主張（漸近等価・一様収束・収束の矢印）と、集合の包含の主張（文書 21 の RD14・D20・D23）。
     // どちらも今までの道では読めなかった行（@asymp・@unif・@tends、括弧の外の ⊆ など）だけを受ける
     if let Some(p) = crate::claim::limit_claim_row(source, params) {

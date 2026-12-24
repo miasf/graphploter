@@ -1,0 +1,437 @@
+//! 行列の文と書き方（文書 33 の「微分の点での値・連立・行列の直し」）。
+//!
+//! - [`row`]: 数の行列の主張。等式 $AB=BA$・$A^2-3A+2I=O$・$R^4=I$・$\ne$ と、正定値の順序 $A\succ0$・$A\succeq B$（対称行列のときだけ。
+//!   $A-B$ が正定値・半正定値か）。成分が有理数なら分数で正確に調べ、ほかは小数で、境目に近ければ「決められません」
+//! - [`norm`]・[`lp_norm`]・[`exact_norm`]: $\lVert A\rVert$・$\lVert A\rVert_2$ は作用素ノルム（最大の特異値）、$\lVert A\rVert_F$ はフロベニウス、
+//!   $\lVert A\rVert_1$・$\lVert A\rVert_\infty$ は列・行の絶対値の和の最大
+//! - [`opened`]: 厳密値の道に渡す前に、単位行列 $I$ と転置 $A^\top$ を、行列と転置の節にする
+//! - [`split_rates`]: $\frac d{dt}(x,y)=(y,-x)$・$(x',y')^{\mathsf T}=A(x,y)^{\mathsf T}$ を、成分ごとの $x'=y,\ y'=-x$ に分ける（構文木を作る所から）
+
+use crate::eval::Params;
+use crate::expand::linalg::Mat;
+use crate::expand::{Expander, Val};
+use crate::functions::Func;
+use crate::groebner::Rat;
+use crate::linalg::Matrix;
+use crate::parser::{BinOp, Chain, Expr, Rel};
+
+fn bin(op: BinOp, a: Expr, b: Expr) -> Expr {
+    Expr::Bin(op, Box::new(a), Box::new(b))
+}
+
+fn op(name: &str, args: Vec<Expr>) -> Expr {
+    Expr::Op { op: name.into(), args }
+}
+
+/// 決めていない名前か（I・E・O を、単位行列・零行列と読むとき）
+fn free(name: &str, params: &Params) -> bool {
+    !params.contains_key(name) && !crate::expand::is_defined(name)
+}
+
+// ---------------------------------------------------------------------------
+// 主張
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq)]
+enum Claim {
+    Equal,
+    Different,
+    /// 左 − 右が正定値（`strict`）・半正定値。`swap` は ≺・≼
+    Above { strict: bool, swap: bool },
+}
+
+/// 行を、括弧の外の関係の記号 1 つで分ける
+fn sides(source: &str) -> Option<(&str, Claim, &str)> {
+    let mut depth = 0i32;
+    let mut found = None;
+    for (at, c) in source.char_indices() {
+        let claim = match c {
+            '(' | '[' | '⟦' | '{' | '⦃' => {
+                depth += 1;
+                continue;
+            }
+            ')' | ']' | '⟧' | '}' | '⦄' => {
+                depth -= 1;
+                continue;
+            }
+            '=' => Claim::Equal,
+            '≠' => Claim::Different,
+            '≻' => Claim::Above { strict: true, swap: false },
+            '≽' => Claim::Above { strict: false, swap: false },
+            '≺' => Claim::Above { strict: true, swap: true },
+            '≼' => Claim::Above { strict: false, swap: true },
+            // ほかの文・連立の行は、ここでは読まない
+            '<' | '>' | ',' | '∧' | '∨' | '⇒' | '⇔' | '∈' | '⊆' | '∣' | '¬' | ':' if depth == 0 => return None,
+            _ => continue,
+        };
+        if depth > 0 {
+            continue;
+        }
+        if found.is_some() {
+            return None;
+        }
+        found = Some((at, c.len_utf8(), claim));
+    }
+    let (at, len, claim) = found?;
+    let (l, r) = (source[..at].trim(), source[at + len..].trim());
+    (!l.is_empty() && !r.is_empty()).then_some((l, claim, r))
+}
+
+/// 小数の行列と、成分が全部有理数なら分数の並び
+struct Numbers {
+    rows: usize,
+    cols: usize,
+    a: Vec<f64>,
+    q: Option<Vec<Rat>>,
+}
+
+fn numbers(e: &Expr, params: &Params) -> Result<Option<Numbers>, String> {
+    let (rows, cols, items) = match crate::expand::expand(e, params)? {
+        Expr::Matrix { rows, cols, items } => (rows, cols, items),
+        Expr::Tuple(items) => (items.len(), 1, items),
+        _ => return Ok(None),
+    };
+    Ok(Matrix::from_items(rows, cols, &items, params).map(|m| {
+        let a = (0..rows * cols).map(|k| m.at(k / cols, k % cols)).collect();
+        Numbers { rows, cols, a, q: m.rationals() }
+    }))
+}
+
+/// 主張の答え
+enum Answer {
+    Yes,
+    No(String),
+    Unsure,
+}
+
+/// 数の行列の主張の行。行列・ベクトルの行でなければ None（今までの道）
+pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
+    let (left, claim, right) = sides(source)?;
+    let ordered = matches!(claim, Claim::Above { .. });
+    if ordered && crate::expand::relation_names().iter().any(|n| matches!(n.as_str(), "≻" | "≽" | "≺" | "≼")) {
+        return None;
+    }
+    let names = crate::expand::names();
+    let (l, r) = (crate::parser::parse_with(left, &names).ok()?, crate::parser::parse_with(right, &names).ok()?);
+    // `A = …` は定義の行、`(x', y') = …` は微分方程式
+    if claim == Claim::Equal && matches!(l, Expr::Var(_)) || rates(&l).is_some() {
+        return None;
+    }
+    let zero = |e: &Expr| matches!(e, Expr::Num(v) if *v == 0.0) || matches!(e, Expr::Var(n) if n == "O" && free("O", params));
+    let vector = |e: &Expr| crate::expand::isolated(|| numbers(e, params)).ok().flatten();
+    // どちらかが数の行列（順序は行列だけ。等式は、両辺のどちらかが書いた組でないベクトルでもよい）
+    let (vl, vr) = (vector(&l), vector(&r));
+    let known = vl.as_ref().or(vr.as_ref())?;
+    if known.cols == 1 && (ordered || left.starts_with('(') && right.starts_with('(')) {
+        return None;
+    }
+    let size = vl.iter().chain(&vr).flat_map(|m| m.a.iter()).fold(1.0f64, |s, v| s.max(v.abs()));
+    let difference = if zero(&r) {
+        l
+    } else if zero(&l) {
+        Expr::Neg(Box::new(r))
+    } else {
+        // 数と行列は比べられない（単位行列の倍 3I は、引き算の中で読む）
+        for (e, v) in [(&l, &vl), (&r, &vr)] {
+            if v.is_none() && crate::expand::isolated(|| crate::expand::expand(e, params)).is_ok_and(|e| crate::expand::numbers(&[e], params).is_some()) {
+                return Some(Err("行列と数は比べられません（数の倍の単位行列なら 3I のように書いてください）".into()));
+            }
+        }
+        bin(BinOp::Sub, l, r)
+    };
+    let d = match numbers(&difference, params) {
+        Ok(Some(d)) => d,
+        // 成分に座標のある等式・微分方程式は、今までの道
+        Ok(None) => return None,
+        Err(e) => return Some(Err(e)),
+    };
+    Some({
+        let (answer, sure) = match claim {
+            Claim::Equal | Claim::Different => (equal(&d, size), d.q.is_some()),
+            Claim::Above { strict, swap } => (definite(&d, strict, swap, size), d.q.is_some()),
+        };
+        let negated = claim == Claim::Different;
+        let how = if sure { "" } else { "（数値で確かめた）" };
+        crate::expand::set_kind(match answer {
+            Answer::Yes if negated => format!("成り立たない（偽）（両辺は等しい）{how}"),
+            Answer::Yes => format!("成り立つ（真）{how}"),
+            Answer::No(why) if negated => format!("成り立つ（真）（{why}）{how}"),
+            Answer::No(why) => format!("成り立たない（偽）（{why}）{how}"),
+            Answer::Unsure => "数値では決められません（境目に近すぎます）".into(),
+        });
+        Ok(())
+    })
+}
+
+/// 小数の計算の誤差とみなす大きさ・違うと言える大きさ
+const NEAR: f64 = 1e-13;
+const FAR: f64 = 1e-9;
+
+fn short(v: f64) -> String {
+    let v = (v * 1e6).round() / 1e6;
+    if v < 0.0 { format!("−{}", -v) } else { format!("{}", v + 0.0) }
+}
+
+fn equal(d: &Numbers, size: f64) -> Answer {
+    let place = |k: usize| if d.cols == 1 { format!("第 {} 成分", k + 1) } else { format!("({}, {}) 成分", k / d.cols + 1, k % d.cols + 1) };
+    if let Some(q) = &d.q {
+        return match q.iter().position(|v| !v.is_zero()) {
+            None => Answer::Yes,
+            Some(k) => Answer::No(format!("{}の差が {}", place(k), short(d.a[k]))),
+        };
+    }
+    match d.a.iter().position(|v| !(v.abs() <= FAR * size)) {
+        Some(k) => Answer::No(format!("{}の差が {}", place(k), short(d.a[k]))),
+        None if d.a.iter().all(|v| v.abs() <= NEAR * size * d.a.len() as f64) => Answer::Yes,
+        None => Answer::Unsure,
+    }
+}
+
+/// 対称行列 d（`swap` なら −d）が正定値（`strict`）・半正定値か
+fn definite(d: &Numbers, strict: bool, swap: bool, size: f64) -> Answer {
+    let n = d.rows;
+    if n != d.cols {
+        return Answer::No(format!("{}×{} の行列には、正定値の順序がありません", d.rows, d.cols));
+    }
+    let pairs = || (0..n).flat_map(|i| (0..i).map(move |j| (i * n + j, j * n + i)));
+    let lopsided = match &d.q {
+        Some(q) => pairs().any(|(a, b)| q[a] != q[b]),
+        None => pairs().any(|(a, b)| (d.a[a] - d.a[b]).abs() > FAR * size),
+    };
+    if lopsided {
+        return Answer::No("対称行列ではないので、正定値の順序で比べられません".into());
+    }
+    let sign = if swap { -1.0 } else { 1.0 };
+    let m = Matrix::new(n, n, d.a.iter().map(|v| v * sign).collect());
+    let least = m.eigenvalues().iter().filter(|e| e.im == 0.0).map(|e| e.re).fold(f64::INFINITY, f64::min);
+    let told = || {
+        let v = if swap { -least } else { least };
+        Answer::No(format!("固有値 {} がある", short(v)))
+    };
+    if let Some(ok) = d.q.as_ref().and_then(|q| pivots(q.iter().map(|v| if swap { v.neg() } else { v.clone() }).collect(), n, strict)) {
+        return if ok { Answer::Yes } else { told() };
+    }
+    if least > FAR * size {
+        Answer::Yes
+    } else if least < -FAR * size {
+        told()
+    } else {
+        Answer::Unsure
+    }
+}
+
+/// 対称な掃き出しで、正定値・半正定値かを正確に調べる。数が大きくなりすぎれば None
+fn pivots(mut a: Vec<Rat>, n: usize, strict: bool) -> Option<bool> {
+    for k in 0..n {
+        let p = a[k * n + k].clone();
+        if p.is_zero() {
+            // 対角が 0 の半正定値の行列は、その行が全部 0
+            if strict || (k + 1..n).any(|j| !a[k * n + j].is_zero()) {
+                return Some(false);
+            }
+            continue;
+        }
+        if p.f() < 0.0 {
+            return Some(false);
+        }
+        for i in k + 1..n {
+            let f = a[i * n + k].div(&p)?;
+            for j in k..n {
+                a[i * n + j] = a[i * n + j].add(&f.mul(&a[k * n + j])?.neg())?;
+            }
+        }
+    }
+    Some(true)
+}
+
+// ---------------------------------------------------------------------------
+// ノルム
+// ---------------------------------------------------------------------------
+
+/// ノルムの下付き
+enum Kind {
+    /// 作用素ノルム（書いていない・2）
+    Operator,
+    Frobenius,
+    Columns,
+    Rows,
+}
+
+fn kind(sub: Option<&Expr>) -> Result<Kind, String> {
+    match sub {
+        None => Ok(Kind::Operator),
+        Some(Expr::Num(v)) if *v == 2.0 => Ok(Kind::Operator),
+        Some(Expr::Num(v)) if *v == 1.0 => Ok(Kind::Columns),
+        Some(e) if e.infinity_sign() == Some(1) => Ok(Kind::Rows),
+        Some(Expr::Var(f)) if f == "F" => Ok(Kind::Frobenius),
+        Some(_) => Err("行列のノルムの下付きは、無し（作用素ノルム）・2・F・1・∞ のどれかにしてください".into()),
+    }
+}
+
+/// 列（`rows` なら行）ごとの絶対値の和の最大。数の行列なら、最大の 1 つの式
+fn greatest_sum(m: &Mat, rows: bool, params: &Params) -> Expr {
+    let (outer, inner) = if rows { (m.rows, m.cols) } else { (m.cols, m.rows) };
+    let size = |i: usize, j: usize| Expr::Call(Func::Abs, vec![if rows { m.at(i, j) } else { m.at(j, i) }.clone()]);
+    let sums: Vec<Expr> = (0..outer).filter_map(|i| (0..inner).map(|j| size(i, j)).reduce(crate::diff::add)).collect();
+    if let Some(v) = crate::expand::numbers(&sums, params) {
+        if let Some(k) = (0..v.len()).max_by(|a, b| v[*a].total_cmp(&v[*b])) {
+            return sums[k].clone();
+        }
+    }
+    sums.into_iter().reduce(|a, b| Expr::Call(Func::Max, vec![a, b])).unwrap_or(Expr::Num(0.0))
+}
+
+/// 行列 m（列が 2 つ以上）のノルム
+pub(crate) fn norm(x: &mut Expander, m: &Mat, sub: Option<&Expr>) -> Result<Expr, String> {
+    Ok(match kind(sub)? {
+        Kind::Operator => match super::subspaces::values::sigma_max(x, &[m.clone().into_expr()])? {
+            Val::S(e) => e,
+            Val::Fn { .. } => return Err("行列のノルムが数になりません".into()),
+        },
+        Kind::Frobenius => x.accurate_norm(&m.items),
+        Kind::Columns => greatest_sum(m, false, x.params),
+        Kind::Rows => greatest_sum(m, true, x.params),
+    })
+}
+
+/// $\lVert\cdot\rVert_p$: 中身が行列なら行列のノルム、ほかは今までの道（点の p ノルム・関数の L^p ノルム）
+pub(crate) fn lp_norm(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    if let [a, p] = args {
+        if let Some(m) = x.scalar(a).ok().and_then(|v| Mat::of(&v)).filter(|m| m.cols > 1) {
+            crate::expand::add_note(match kind(Some(p))? {
+                Kind::Operator => "行列の作用素ノルム = 最大の特異値",
+                Kind::Frobenius => "行列のフロベニウスノルム",
+                Kind::Columns => "行列のノルム = 列の絶対値の和の最大",
+                Kind::Rows => "行列のノルム = 行の絶対値の和の最大",
+            });
+            return norm(x, &m, Some(p)).map(Val::S);
+        }
+    }
+    super::measure::lpnorm(x, args)
+}
+
+/// 厳密値の道に渡す式。行列のノルムでなければ None
+pub(crate) fn exact_norm(name: &str, args: &[Expr], params: &Params) -> Option<Result<Expr, String>> {
+    let (a, sub) = match (name, args) {
+        ("norm", [a]) => (a, None),
+        ("lpnorm", [a, p]) => (a, Some(p)),
+        _ => return None,
+    };
+    let (rows, cols, items) = crate::expand::matrix_value(a, params).ok()??;
+    if cols == 1 {
+        return None;
+    }
+    let m = Mat { rows, cols, items };
+    Some(match kind(sub) {
+        Err(e) => Err(e),
+        Ok(Kind::Operator) => return super::subspaces::values::exact_form("sigmamax", std::slice::from_ref(a), params),
+        // √tr(AᵀA)。成分の √ などを小数にしないよう、書いた式のまま渡す
+        Ok(Kind::Frobenius) if m.items.iter().any(crate::parser::uses_i) => Err("複素数の成分の行列のノルムは、まだ厳密に計算できません".into()),
+        Ok(Kind::Frobenius) => Ok(Expr::Call(Func::Sqrt, vec![op("tr", vec![bin(BinOp::Mul, op("transpose", vec![a.clone()]), a.clone())])])),
+        Ok(Kind::Columns) => Ok(greatest_sum(&m, false, params)),
+        Ok(Kind::Rows) => Ok(greatest_sum(&m, true, params)),
+    })
+}
+
+// ---------------------------------------------------------------------------
+// 単位行列と転置
+// ---------------------------------------------------------------------------
+
+fn identity(n: usize) -> Expr {
+    Expr::Matrix { rows: n, cols: n, items: (0..n * n).map(|k| Expr::Num(if k / n == k % n { 1.0 } else { 0.0 })).collect() }
+}
+
+/// 式の中の $A^\top$ を転置の節に、行列に足し引きした $cI$ を単位行列の c 倍にした式。直す所が無ければ None
+pub(crate) fn opened(e: &Expr, params: &Params) -> Option<Expr> {
+    if !["I", "E", "T"].iter().any(|n| e.uses_var(n) && (*n == "T" || free(n, params))) {
+        return None;
+    }
+    let size = |e: &Expr| crate::expand::isolated(|| crate::expand::matrix_value(e, params)).ok().flatten().map(|(r, c, _)| (r, c));
+    let out = e.rewrite(&|n| match n {
+        Expr::Bin(BinOp::Pow, a, t) if matches!(&**t, Expr::Var(t) if t == "T") && size(a).is_some() => Some(op("transpose", vec![opened(a, params).unwrap_or_else(|| (**a).clone())])),
+        Expr::Bin(o @ (BinOp::Add | BinOp::Sub), a, b) => {
+            let times = |e: &Expr| crate::expand::linalg::identity_multiple(e).filter(|_| ["I", "E"].iter().all(|n| !e.uses_var(n) || free(n, params)));
+            let whole = |c: Expr, other: &Expr| size(other).filter(|(r, c)| r == c).map(|(n, _)| if c == Expr::Num(1.0) { identity(n) } else { bin(BinOp::Mul, c, identity(n)) });
+            let open = |e: &Expr| opened(e, params).unwrap_or_else(|| e.clone());
+            if let Some(m) = times(b).and_then(|c| whole(c, a)) {
+                return Some(bin(*o, open(a), m));
+            }
+            times(a).and_then(|c| whole(c, b)).map(|m| bin(*o, m, open(b)))
+        }
+        _ => None,
+    });
+    (out != *e).then_some(out)
+}
+
+// ---------------------------------------------------------------------------
+// ベクトルで書いた連立の微分方程式
+// ---------------------------------------------------------------------------
+
+/// 列ベクトルの成分（組・n × 1 の行列）
+fn column(e: &Expr) -> Option<&[Expr]> {
+    match e {
+        Expr::Tuple(items) | Expr::Matrix { cols: 1, items, .. } if items.len() > 1 => Some(items),
+        _ => None,
+    }
+}
+
+/// 左辺が座標の導関数を並べたベクトルなら、その並び: $(x',y')$・$\frac d{dt}(x,y)$
+fn rates(e: &Expr) -> Option<Vec<Expr>> {
+    let coordinate = |e: &Expr| matches!(e, Expr::Var(n) if crate::equation::coord_index(n).is_some());
+    match e {
+        Expr::Binder { op, var, args, body } if op == "diff" && var == "t" => {
+            let items = column(body)?;
+            let order = match args.as_slice() {
+                [] => 1,
+                [Expr::Num(k)] if (1.0..=8.0).contains(k) && k.fract() == 0.0 => *k as u8,
+                _ => return None,
+            };
+            items.iter().all(coordinate).then(|| items.iter().filter_map(|c| if let Expr::Var(n) = c { Some(Expr::Prime { name: n.clone(), order }) } else { None }).collect())
+        }
+        _ => {
+            let items = column(e)?;
+            items.iter().all(|c| matches!(c, Expr::Prime { name, .. } if crate::equation::coord_index(name).is_some())).then(|| items.to_vec())
+        }
+    }
+}
+
+/// ベクトル e の k 番目の成分（n 個のうち）
+fn component(e: &Expr, k: usize, n: usize) -> Expr {
+    match (column(e), e) {
+        (Some(items), _) if items.len() == n => items[k].clone(),
+        // 書いた行列と書いたベクトルの積は、行ごとの和
+        (_, Expr::Bin(BinOp::Mul, a, v)) => match (&**a, column(v)) {
+            (Expr::Matrix { rows, cols, items }, Some(v)) if *rows == n && *cols == v.len() => {
+                (0..*cols).map(|j| crate::diff::mul(items[k * cols + j].clone(), v[j].clone())).reduce(crate::diff::add).unwrap_or(Expr::Num(0.0))
+            }
+            _ => dotted(e, k, n),
+        },
+        // 行列の名前の後の括弧 M(x, y) は積
+        (_, Expr::Apply { name, primes: 0, args }) if crate::expand::is_factor_name(name) => {
+            let v = if args.len() == 1 { args[0].clone() } else { Expr::Tuple(args.clone()) };
+            dotted(&bin(BinOp::Mul, Expr::Var(name.clone()), v), k, n)
+        }
+        _ => dotted(e, k, n),
+    }
+}
+
+/// 単位ベクトルとの内積（名前の行列との積など。展開の段が成分にする）
+fn dotted(e: &Expr, k: usize, n: usize) -> Expr {
+    op("dot", vec![Expr::Tuple((0..n).map(|j| Expr::Num(if j == k { 1.0 } else { 0.0 })).collect()), e.clone()])
+}
+
+/// ベクトルで書いた微分方程式の行を、成分ごとの行に分ける。ほかの行はそのまま
+pub(crate) fn split_rates(chains: Vec<Chain>) -> Vec<Chain> {
+    let mut out = Vec::with_capacity(chains.len());
+    for c in chains {
+        let left = if c.rels == [Rel::Eq] { rates(&c.exprs[0]) } else { None };
+        // 右辺が数だけのベクトル・行列の式でないもの（スカラー）は、今までどおり誤りにする
+        let Some(left) = left.filter(|l| column(&c.exprs[1]).is_none_or(|r| r.len() == l.len())) else {
+            out.push(c);
+            continue;
+        };
+        let n = left.len();
+        out.extend(left.into_iter().enumerate().map(|(k, d)| Chain { exprs: vec![d, component(&c.exprs[1], k, n)], rels: vec![Rel::Eq], pos: c.pos.clone() }));
+    }
+    out
+}

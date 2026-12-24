@@ -3806,7 +3806,7 @@ impl<'a> Expander<'a> {
                 }
                 let m = Mat::of(&v).ok_or_else(|| format!("{what} には行列・ベクトルを書いてください"))?;
                 if m.cols != 1 {
-                    return Err("@norm にはベクトルを書いてください".into());
+                    return crate::views::matrix_rows::norm(self, &m, None);
                 }
                 self.accurate_norm(&m.items)
             }
@@ -10119,7 +10119,7 @@ impl<'a> Expander<'a> {
     }
 
     /// ベクトルの大きさ。成分が全部実数の定数なら、いちばん大きい成分で割ってから求める（#204）
-    fn accurate_norm(&self, items: &[Expr]) -> Expr {
+    pub(crate) fn accurate_norm(&self, items: &[Expr]) -> Expr {
         match self.real_values(items) {
             Some(v) => Expr::Num(crate::accurate::norm(&v)),
             // 複素数の成分（複素数のスライダーも）は、実部と虚部を並べた長さ

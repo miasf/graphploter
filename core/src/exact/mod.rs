@@ -178,7 +178,8 @@ pub fn convert_source_with(source: &str, params: &Params, work: u64) -> (Result<
         limit::take_notes();
         nest::take_notes();
         let mut c = convert::Converter::new(&defs, params);
-        let t = c.term(&e)?;
+        let opened = crate::views::matrix_rows::opened(&e, params);
+        let t = c.term(opened.as_ref().unwrap_or(&e))?;
         if exhausted() {
             return Err(Stop::TimeUp);
         }
