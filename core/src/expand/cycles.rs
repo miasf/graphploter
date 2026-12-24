@@ -102,6 +102,13 @@ pub(super) fn names_in_formula(f: &Formula) -> BTreeSet<String> {
     names.out
 }
 
+/// 式に出てくる名前（束縛された変数は除く。呼び出した関数・数列・集合の名前も）
+pub(super) fn names_in_expr(e: &Expr) -> BTreeSet<String> {
+    let mut names = Names::default();
+    names.expr(e);
+    names.out
+}
+
 /// 番号の文字 `var` の数列の右辺に出てくる名前
 pub(super) fn names_in_term(var: &str, body: &Expr) -> BTreeSet<String> {
     let mut names = Names::default();
