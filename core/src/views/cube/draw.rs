@@ -280,8 +280,8 @@ impl Picture<'_> {
         let n = self.n();
         let (lit, plain): (Vec<_>, Vec<_>) = edges(n).into_iter().partition(|(a, b, k)| on(*a, *b, *k));
         // 差分の行は行の色で（2 つの向きの行を見分けられるように）、関数の行は目立つ色で
-        let bright = if self.change.is_some() { Role::Main } else { Role::Result };
-        for (role, list) in [(Role::Aux, plain), (bright, lit)] {
+        let (dim, bright) = if self.change.is_some() { (Role::Faint, Role::Main) } else { (Role::Aux, Role::Result) };
+        for (role, list) in [(dim, plain), (bright, lit)] {
             let list: Vec<(usize, usize)> = list.into_iter().map(|e| (e.0, e.1)).collect();
             self.segments(s, role, &list, &|a, b| tag(a, b, (0..n).find(|&k| a ^ b == bit(n, k)).unwrap_or(0)));
         }
@@ -349,7 +349,8 @@ impl Picture<'_> {
         let wide = self.row.view[1] - self.row.view[0];
         if n <= 2 || self.change.is_none() && (n == 3 && wide <= 8.0 || n == 4 && wide <= 6.0) {
             let text = |c: usize| if n <= 2 { self.digit(c).to_string() } else { format!("{c:0n$b}") };
-            s.labels = (0..all.len()).map(|c| Label { at: all[c], text: text(c), role: Role::Main }).collect();
+            // 4 変数は外の立方体だけ（狭い画面で、内の角の字が重なる。たたけば札で分かる）
+            s.labels = (0..all.len()).filter(|c| n < 4 || c & 1 == 0).map(|c| Label { at: all[c], text: text(c), role: Role::Main }).collect();
         }
     }
 
