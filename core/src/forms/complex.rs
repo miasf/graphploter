@@ -201,8 +201,10 @@ impl Book<'_> {
                     } else if let Some((args, right)) = self.sides(v).filter(|_| depth < DEEP) {
                         if let Some(r) = Text::read(right) {
                             let mut inner = self.signs(&r, 0, r.toks.len(), depth + 1);
-                            // 引数の x, y は、行の座標でない
-                            inner.real.retain(|x| !args.iter().any(|a| crate::views::unwritten(a) == *x));
+                            // 値を入れて呼んだ関数の引数の x, y は、行の座標でない
+                            if t.tok(k + 1) == Some(&Tok::LParen) {
+                                inner.real.retain(|x| !args.iter().any(|a| crate::views::unwritten(a) == *x));
+                            }
                             if args.contains(&"i") {
                                 inner.i = false;
                             }
@@ -238,7 +240,11 @@ impl Book<'_> {
         };
         match &t.toks[k].tok {
             Tok::LParen => t.close(k).is_some_and(|e| e < b && inside(k + 1, e)),
-            Tok::Func(_) if t.tok(k + 1) == Some(&Tok::LParen) => t.close(k + 1).is_some_and(|e| e < b && inside(k + 2, e)),
+            Tok::Func(_) => {
+                let end = self.atom_end(t, k, b);
+                if t.tok(k + 1) == Some(&Tok::LParen) && t.close(k + 1) == Some(end - 1) { inside(k + 2, end - 1) } else { inside(k + 1, end) }
+            }
+            Tok::Const(Constant::E) if t.tok(k + 1) == Some(&Tok::Caret) => inside(k + 1, self.atom_end(t, k, b)),
             Tok::Var(v) if v == "d" => self.operand(t, k + 1, b, bar, depth + 1),
             Tok::Var(v) => {
                 if self.candidate(v) || self.barred(v).is_some() {
@@ -942,9 +948,19 @@ impl Book<'_> {
             let half = Term::rat(1, 2);
             [(x, mul(vec![half.clone(), add(vec![z.clone(), b.clone()])]), Term::zero()), (y, mul(vec![neg(half), imaginary(), sub(z, b)]), Term::zero())]
         }).collect();
+        let lettered = !self.plane.borrow().letters.is_empty();
         let mut out = Vec::new();
         for (key, c) in &moved.terms {
-            let (t, _) = self.term(c).ok()?;
+            let (t, a) = self.term(c).ok()?;
+            // z を書いていない行（f(x,y) の ∂f）の係数は、x, y のまま
+            if !lettered {
+                let (re, im) = self.real_and_imaginary(&t, &a)?;
+                let t = add(vec![re, mul(vec![imaginary(), im])]);
+                if !t.is_zero() {
+                    out.push((key.clone(), t));
+                }
+                continue;
+            }
             let mut t = turned(&t, self, false)?;
             for (v, e, _) in &put {
                 t = subst_checked(&t, v, e).ok()?;

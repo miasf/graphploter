@@ -554,14 +554,33 @@ impl<'a> Book<'a> {
 
     /// 係数の文。引数を書かない関数の名前 `f` は、定義の文字の `f(x,y)` に
     pub(super) fn coefficient(&self, t: &Text, a: usize, b: usize) -> String {
+        self.coefficient_at(t, a, b, 0)
+    }
+
+    fn coefficient_at(&self, t: &Text, a: usize, b: usize, depth: usize) -> String {
         let mut out = String::new();
         for k in a..b {
+            // 引数を書かない関数でできた名前 g=u+v は、右辺を u(x,y)+v(x,y) に開く（u, v は座標の文字でもあるので、そのままでは座標と混ざる）
+            if let Some(r) = t.var(k).filter(|v| !self.params.contains_key(*v)).and_then(|v| self.sides(v)).filter(|s| s.0.is_empty()).and_then(|s| Text::read(s.1)).filter(|r| depth < DEEP && self.leans(r, 0)) {
+                glue(&mut out, &format!("({})", self.coefficient_at(&r, 0, r.toks.len(), depth + 1)));
+                continue;
+            }
             glue(&mut out, &t.slice(k, k + 1));
             if let Some((args, _)) = t.var(k).filter(|_| !matches!(t.tok(k + 1), Some(Tok::LParen | Tok::Prime))).and_then(|v| self.sides(v)).filter(|s| !s.0.is_empty()) {
                 out.push_str(&format!("({}) ", args.join(",")));
             }
         }
         out.trim().to_string()
+    }
+
+    /// 右辺に、引数を書かない関数の名前があるか（名前の行の中も）
+    fn leans(&self, r: &Text, depth: usize) -> bool {
+        depth < DEEP
+            && (0..r.toks.len()).any(|k| {
+                r.var(k).filter(|v| !self.params.contains_key(*v)).and_then(|v| self.sides(v)).is_some_and(|(args, right)| {
+                    if args.is_empty() { Text::read(right).is_some_and(|n| self.leans(&n, depth + 1)) } else { !matches!(r.tok(k + 1), Some(Tok::LParen | Tok::Prime)) }
+                })
+            })
     }
 
     /// `d` の後ろの中身（字句 a..b）の外微分
@@ -605,6 +624,8 @@ impl<'a> Book<'a> {
             let Some(v) = t.var(k) else { continue };
             match self.sides(v) {
                 Some((args, right)) if args.is_empty() && depth < DEEP => out.extend(self.letters(right, depth + 1)),
+                // 引数を書かない関数の名前（f=u+v の u）は、その引数の座標で動く
+                Some((args, _)) if t.tok(k + 1) != Some(&Tok::LParen) => out.extend(args.iter().filter_map(|a| self.coord(&crate::views::unwritten(a)))),
                 Some(_) => {}
                 None if self.params.contains_key(v) => {}
                 None => out.extend(self.coord(v)),

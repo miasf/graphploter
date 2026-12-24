@@ -5240,6 +5240,16 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
   - **体積の 3 つの書き方**: $dV$ は向きの無い体積の要素（$\int_VdV$ と $\int$ が 1 つでもよい）。$dx\,dy\,dz$ はくり返しの積分で、順を替えても同じ値。$dx\wedge dy\wedge dz$ は向きつきで、1 回入れ替えると符号が変わる。$\lvert dx\wedge dy\rvert$ は向きの無い密度
   - **$d$ の無い積分**: $\int x$・$\int_0^1x$・$\int e^{-x^2}$ は、積む文字が 1 つに決まるときだけ補い、行の下に書く（スライダー $a$ のある $\int ax$ は $x$ で）。$\int xy$ は、どの文字かを聞く。$\int_{\mathbb R}x$ は「発散（主値は 0）」。曲線の上の $\int_Cf$ は、$ds$ か $dx$ かで値が違うので補わない
   - 正しさは `core/tests/differential_forms.rs`・`web/src/lib/latexForms.test.ts`
+- **複素の形式**（`core/src/forms/complex.rs`。文書 39 の WF6）: $dz=dx+i\,dy$・$d\bar z=dx-i\,dy$・$dz\wedge d\bar z=-2i\,dx\wedge dy$。答えは $dz,d\bar z$ と $dx,dy$ の両方で見せ、$(p,q)$ 形式の種類も書く。
+  - **$z$ が複素数か、第 3 の座標か**: 行か、行が使う名前の行に $\bar z$・$\operatorname{Re}z$・$\operatorname{Im}z$・$\partial$・$\bar\partial$ があるか、$z=x+iy$ の行があれば複素数。$i$ だけなら、同じ辺に $x,y$ が無いとき。
+    どちらに読んだかを行の下に書く。しるしの無い $z\,dz$・$x\,dy\wedge dz$・$\lvert z\rvert^2dz$ は、今までどおり実の座標（複素数にするには $z=x+iy$ の行を足す）。
+    $w=u+iv$・$\zeta=\xi+i\eta$・$z_k=x_k+iy_k$ も同じ。$z=s+it$・$z=re^{i\theta}$ のように、行で決めてもよい
+  - **$\partial f=\frac{\partial f}{\partial z}dz$・$\bar\partial f=\frac{\partial f}{\partial\bar z}d\bar z$**（形式にも。$\frac{\partial}{\partial\bar z}=\frac12(\partial_x+i\partial_y)$）: $\bar\partial f=0$ が真なら $f$ は正則。$d=\partial+\bar\partial$・$\partial\bar\partial=-\bar\partial\partial$ は、$f$ を決めなくても確かめる。
+    $2i\,\partial\bar\partial u=\Delta u\,dx\wedge dy$。集合の境界 $\partial D$ とは、右にあるものの種類で見分ける。決めていない $f$ の $\partial f$ は、$\bar\partial$ のある行だけ
+  - 等式は、係数の差の実部と虚部がどちらも式のまま 0 のときだけ真。$\overline\omega$・$\operatorname{Re}\omega$・$\operatorname{Im}\omega$ も形式。図は係数の実部（全部 0 なら虚部）
+  - **積分**: $\oint_{\partial D}f\,dz$・$\int_D\bar\partial f\wedge dz$・$\int_Dd(f\,dz)$ と、$z$ で書いた範囲 $D=\{z\mid\lvert z\rvert\le2\}$。係数を実部と虚部に分けて、形式の積分と同じ道で計算する。$\oint_{\lvert z\rvert=r}f\,dz$ は今までの複素積分のまま
+  - 自然対数は $\ln$（$\log$ は底 10 なので、$\partial\bar\partial\log(1+\lvert z\rvert^2)$ は $\frac1{\ln10}$ 倍になる）
+  - サンプルは 3 個（`samples/views/complexForms.ts`。欄「複素数・特殊関数」に 2 個、「等角写像」に 1 個）、キーは $\int dx+dy$ の長押し。正しさは `core/tests/complex_forms.rs`・`web/src/lib/latexForms.test.ts`
 - **未定乗数**（`core/src/views/lagrange.rs`）: $\nabla f=\lambda\nabla g,\ g(x,y)=0$（$g=0$・$g(x,y)=4$・$x^2+y^2=8$、$\nabla f-\lambda\nabla g=0$ でもよい）は、条件の曲線・曲面の上で
   $f$ の等高線が触れる点。式の下に、点・$\lambda$・$f$ の値。図は、条件の曲線・触れる点・そこを通る $f$ の等高線・2 つの勾配の矢印。3 変数と、条件 2 つ（$\lambda\nabla g+\mu\nabla h$）も。
   多項式なら実数の点の全部、ほかの式は表示範囲の中で見つけた点だけ（そう書く）。$\nabla g=0$ の点は $\lambda$ が決まらないので、別に知らせる。$\lambda$ がスライダーなら、今までどおり $\nabla f=\lambda\nabla g$ の連立方程式

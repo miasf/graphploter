@@ -127,7 +127,8 @@ impl Book<'_> {
         if !source.contains(['(', '⟦']) || !self.worth(source) {
             return Ok(None);
         }
-        let Some(t) = Text::read(source) else { return Ok(None) };
+        let open = self.opened(source);
+        let Some(t) = Text::read(open.as_deref().unwrap_or(source)) else { return Ok(None) };
         let n = t.toks.len();
         let mut out = String::new();
         let mut from = 0;

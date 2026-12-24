@@ -206,6 +206,25 @@ fn holomorphic_is_no_conjugate_part() {
 }
 
 #[test]
+fn values_without_parentheses() {
+    decided(&[], &["@cl(∂)e^(z)=0", "@cl(∂)sin z=0", "∂sin z=cos z dz", "@cl(∂)e^(conj(z))=e^(conj(z)) d conj(z)"], &["@cl(∂)e^(conj(z))=0", "@cl(∂)sin z=dz", "∂sin z=-cos z dz", "∂e^(z)=0"]);
+    // u + iv と書いた関数
+    decided(&["u(x,y)=x^2-y^2", "v(x,y)=2x y", "f=u+i v"], &["@cl(∂)f=0"], &["∂f=0"]);
+    decided(&["u(x,y)=x^2-y^2", "v(x,y)=-2x y", "f=u+i v"], &["∂f=0"], &["@cl(∂)f=0"]);
+    // x, y で書いた行の係数は、x, y のまま
+    let k = kind(&["f(x,y)=x^2+y^2", "∂f"]);
+    assert!(k.contains("(1, 0) 形式") && k.contains("(x−iy) dz"), "{k}");
+}
+
+#[test]
+fn vectors_are_put_into_complex_forms() {
+    is(&["(dz∧d conj(z))((1,0),(0,1))"], 0.0, -2.0);
+    is(&["(dz∧d conj(z))((0,1),(1,0))"], 0.0, 2.0);
+    is(&["z=x+iy", "dz((1,2))"], 1.0, 2.0);
+    is(&["{omega}=conj(z) dz", "{omega}_((3,4))((1,0))"], 3.0, -4.0);
+}
+
+#[test]
 fn any_smooth_function() {
     decided(
         &[],

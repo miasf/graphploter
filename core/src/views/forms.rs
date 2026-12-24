@@ -203,11 +203,14 @@ fn value_text(terms: &[Item]) -> String {
     }
 }
 
+/// dz・dz̄ の答えに、dx・dy の答えも並べる長さの上限（字の数）
+const LONG_BASIS: usize = 90;
+
 /// 複素の形式の種類の文「複素の 2 次の微分形式（(1, 1) 形式）dz∧dz̄ = −2i dx∧dy」
 fn complex_kind(f: &Form, z: &[Item], xy: &[Item]) -> String {
     let z: Vec<Item> = z.iter().map(|(k, t)| (k.clone(), Book::readable(t))).collect();
     let (a, b) = (value_text(&z), value_text(xy));
-    let both = if a == b { a } else { format!("{a} = {b}") };
+    let both = if a == b || b.chars().count() > LONG_BASIS { a } else { format!("{a} = {b}") };
     let bars = |k: &[Coord]| k.iter().filter(|c| forms::bar_name(&c.name(), false).is_some()).count();
     let types: Vec<(usize, usize)> = z.iter().map(|(k, _)| (k.len() - bars(k), bars(k))).collect();
     match types.first() {
@@ -272,7 +275,7 @@ pub(crate) fn report(source: &str, params: &Params) -> Option<Report> {
     let shown = match terms.2.map(|z| z.into_iter().map(|(k, t)| (k, Book::readable(&t))).collect::<Vec<Item>>()).map(|z| one(&z, latex(&z, false))) {
         Some(z) => {
             let xy = one(&terms.0, shown);
-            if z == xy { z } else { format!("{z}={xy}") }
+            if z == xy || value_text(&terms.0).chars().count() > LONG_BASIS { z } else { format!("{z}={xy}") }
         }
         None => shown,
     };
