@@ -53,6 +53,7 @@ import TripleSlicesSettings from './TripleSlicesSettings.svelte'
 import AlgebraSettings from './AlgebraSettings.svelte'
 import CubeSettings from './CubeSettings.svelte'
 import WalshSettings from './WalshSettings.svelte'
+import SetOfSetsSettings from './SetOfSetsSettings.svelte'
 import OrderSettings from './OrderSettings.svelte'
 import SetAlgebraSettings from './SetAlgebraSettings.svelte'
 import FuzzySettings from './FuzzySettings.svelte'
@@ -131,6 +132,7 @@ export const PANELS: readonly ViewPanels[] = [
   { feature: 'subspaces', settings: SubspacesSettings },
   { feature: 'convergence', settings: ConvergenceSettings, panel: ConvergencePanel },
   { feature: 'transport', settings: TransportSettings },
+  { feature: 'set_of_sets', settings: SetOfSetsSettings },
   // ブール代数とその拡張（文書 32）
   // 読む代数を入れると、点の絵が曲面に替わるので上に
   { feature: 'algebra', settings: AlgebraSettings, top: true },

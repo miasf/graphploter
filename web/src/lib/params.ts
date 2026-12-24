@@ -128,6 +128,16 @@ export function statementName(source: string): string | null {
 }
 
 /**
+ * 数を集合で決める行 `0=∅`・`n+1=n∪⦃n⦄` の名前（文書 31 の LF7。core/src/views/set_of_sets/digits.rs）。この行があるグラフでは、
+ * 集合の行の数字が集合になる。ほかの行は null
+ */
+export function digitDefinitionName(source: string): string | null {
+  if (/^\s*0\s*=\s*(?:∅|\(?\s*⦃\s*⦄\s*\)?)\s*$/.test(source)) return '0'
+  const step = /^\s*([A-Za-z])\s*\+\s*1\s*=.*[⦃∪]/.exec(source)
+  return step && !/[xyzt]/.test(step[1]) ? `${step[1]}+1` : null
+}
+
+/**
  * 1 行に並べた漸化式 `x_(n+1)=…,y_(n+1)=…`・`(x_(n+1),y_(n+1))=(…)`（0・1 の状態の動き。core/src/views/transitions.rs）が決める名前の全部。
  * 行の定義の名前は 1 つ（初めの x）なので、y だけを使う行も計算し直すために使う。2 本以上でなければ空
  */
