@@ -187,6 +187,28 @@ fn an_index_that_stays_is_explained() {
     }
 }
 
+// ---------------------------------------------------------------- C: 分母が限りなく増える分数
+
+#[test]
+fn powers_in_the_denominator() {
+    for def in ["A=⦃((p)/(10^(n)))∣p∈ℤ, n∈ℕ⦄", "A= @bigcup(n; n>=1) ⦃((k)/(10^(n)))∣k∈ℤ⦄", "A=⦃p/(2^m 5^n)∣p∈ℤ, m∈ℕ, n∈ℕ⦄"] {
+        check(
+            &named(def),
+            &["((1)/(8))∈A", "A⊆ℚ", "ℤ⊆A", "@forall(x∈A) @forall(y∈A) x+y∈A", "@forall(x∈A) @forall(y∈A) x y∈A", "@forall(x∈A) x/5∈A", "@exists(x∈A) 8x=1", "@forall(x∈A) 3x≠1", "@exists(x∈A) x^2=1/4", "⦃1/8,-7/50⦄⊆A"],
+            &["((1)/(3))∈A", "sqrt(2)∈A", "ℚ⊆A", "A⊆ℤ", "@forall(x∈A) x/3∈A", "@forall(x∈A) x≠0⇒((1)/(x))∈A", "@exists(x∈A) 3x=1", "@exists(x∈A) x^2=2", "@exists(x∈A) x^2=1/9", "⦃1/8,1/3⦄⊆A", "A⊆[0,1]"],
+        );
+    }
+    let s = named("A=⦃((p)/(10^(n)))∣p∈ℤ, n∈ℕ⦄");
+    assert!(answer(&s, "ℚ⊆A").1.contains("1/3 は左にあって右にありません"));
+    let l = |b: u32| format!("⦃p/{b}^n∣p∈ℤ, n∈ℕ⦄");
+    let (two, three, four, five, six, ten) = (l(2), l(3), l(4), l(5), l(6), l(10));
+    check(
+        &Sets::new(),
+        &[&format!("{two}={four}"), &format!("{two}⊊{six}"), &format!("{two}∩{three}=ℤ"), &format!("{ten}∩{six}={two}"), &format!("⦃3p/2^n∣p∈ℤ, n∈ℕ⦄⊊{two}")],
+        &[&format!("{two}={three}"), &format!("{six}⊆{two}"), &format!("{two}∪{five}={ten}"), &format!("{ten}∩{six}=ℤ"), &format!("{two}⊆⦃3p/2^n∣p∈ℤ, n∈ℕ⦄")],
+    );
+}
+
 /// 図: 番号を消した集合の図と同じ
 #[test]
 fn pictures_of_erased_unions() {
