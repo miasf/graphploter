@@ -264,7 +264,7 @@ type Token = string // "\\name"（コマンド）か 1 文字
 const LIMIT_SCRIPTS = new Set(['_', '^', '\\limits', '\\nolimits', '\\displaylimits'])
 
 function tokenize(src: string): Token[] {
-  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(rawTokenize(src))))))))))
+  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(outwardBrackets(rawTokenize(src)))))))))))
   return fillUnitIntegrands(normalizeLeadingDifferentials(fractionDifferentials(limitEvalNotations(indicatorValues(symbolNotations(outerIntegrals(toks)))))))
 }
 
@@ -669,6 +669,98 @@ export function repairSetBraces(toks: Token[]): Token[] {
   return out
 }
 
+const LEFT_BRACKET = new Set(['[', '\\lbrack'])
+const RIGHT_BRACKET = new Set([']', '\\rbrack'])
+/** 外向きの括弧で閉じた区間 [a,b[ の、すぐ後に来るもの（値の始まりは来ない。来るなら、2 つ目の [ は中の並びの始まり） */
+const AFTER_INTERVAL = new Set([
+  ',', ';', ')', '}', '\\}', '\\rbrace', '\\right', '\\middle', '|', '\\vert', '\\rvert', '\\mid', '^', '=', '&', '\\\\', '<', '>', '+', '.',
+  '\\cup', '\\cap', '\\setminus', '\\smallsetminus', '\\triangle', '\\bigtriangleup', '\\times', '\\in', '\\notin', '\\ne', '\\neq', '\\subseteq', '\\subset', '\\subsetneq', '\\supseteq',
+  '\\supset', '\\supsetneq', '\\nsubseteq', '\\land', '\\lor', '\\wedge', '\\vee', '\\implies', '\\Rightarrow', '\\iff', '\\Leftrightarrow', '\\oplus', '\\le', '\\ge', '\\leq', '\\geq',
+])
+/** 区間のとなりにあれば、丸括弧の組 (a,b) が区間と読まれるもの */
+const INTERVAL_NEIGHBOUR = new Set([
+  '\\in', '\\notin', '\\cup', '\\cap', '\\setminus', '\\smallsetminus', '\\triangle', '\\bigtriangleup', '\\subseteq', '\\subset', '\\subsetneq', '\\supseteq', '\\supset', '\\supsetneq', '\\nsubseteq',
+])
+
+/**
+ * 端を含まない側を外向きの角括弧で書いた区間 `[a,b[`・`]a,b]`・`]a,b[`（`\left`・`\right`・`\bigl`・`\mathopen` つきも）を、`[a,b)`・`(a,b]`・`(a,b)` に直す。
+ * 両端とも開いた区間は、集合の演算・∈ のとなりでなければ点 (a,b) と読まれるので、`\{x\mid x\in(a,b)\}` にする
+ */
+export function outwardBrackets(src: Token[]): Token[] {
+  const bracket = (t: Token | undefined) => t !== undefined && (LEFT_BRACKET.has(t) || RIGHT_BRACKET.has(t))
+  if (!src.some(bracket)) return src
+  // \mathopen{]}・\mathopen] は、括弧の大きさの指定と同じで、形だけ
+  const toks: Token[] = []
+  for (let k = 0; k < src.length; k++) {
+    if ((src[k] === '\\mathopen' || src[k] === '\\mathclose') && (bracket(src[k + 1]) || (src[k + 1] === '{' && bracket(src[k + 2]) && src[k + 3] === '}'))) {
+      const braced = src[k + 1] === '{'
+      toks.push(src[k] === '\\mathopen' ? '\\bigl' : '\\bigr', src[k + (braced ? 2 : 1)])
+      k += braced ? 3 : 1
+    } else toks.push(src[k])
+  }
+  const sized = (t: Token | undefined, side: string) => t !== undefined && SIZED.test(t) && t.endsWith(side)
+  const skip = (k: number, step: number) => {
+    while (isSpaceTok(toks[k])) k += step
+    return k
+  }
+  /** 位置 k の角括弧から始まる区間の、閉じる角括弧の位置（区間でなければ -1） */
+  const closing = (k: number): number => {
+    const left = toks[k - 1] === '\\left'
+    let depth = 0
+    let commas = 0
+    for (let j = k + 1; j < toks.length; j++) {
+      const t = toks[j]
+      if (t === '\\left') {
+        depth++
+        j++
+      } else if (t === '\\right') {
+        if (depth === 0) return left && commas === 1 && bracket(toks[j + 1]) ? j + 1 : -1
+        depth--
+        j++
+      } else if (t === '(' || t === '{' || t === '\\{' || t === '\\lbrace') depth++
+      else if (t === ')' || t === '}' || t === '\\}' || t === '\\rbrace') {
+        if (--depth < 0) return -1
+      } else if (depth > 0) continue
+      else if (t === ',') commas++
+      else if (t === '=' || t === '\\mid' || t === '\\in') return -1
+      else if (RIGHT_BRACKET.has(t)) return !left && commas === 1 ? j : -1
+      else if (LEFT_BRACKET.has(t)) {
+        const next = toks[skip(j + 1, 1)]
+        return !left && commas === 1 && (sized(toks[j - 1], 'r') || next === undefined || AFTER_INTERVAL.has(next)) ? j : -1
+      }
+    }
+    return -1
+  }
+  const out: Token[] = []
+  // 開いている括弧（ふつうの ] が、どの [ を閉じるか）
+  const open: Token[] = []
+  for (let k = 0; k < toks.length; k++) {
+    const t = toks[k]
+    const inward = RIGHT_BRACKET.has(t) && (open.length > 0 && open[open.length - 1] === '[' || toks[k - 1] === '\\right' || sized(toks[k - 1], 'r'))
+    const end = bracket(t) && !inward ? closing(k) : -1
+    if (end >= 0 && (RIGHT_BRACKET.has(t) || LEFT_BRACKET.has(toks[end]))) {
+      const both = RIGHT_BRACKET.has(t) && LEFT_BRACKET.has(toks[end])
+      const left = toks[k - 1] === '\\left'
+      const styled = left || SIZED.test(toks[k - 1] ?? '')
+      if (styled) out.pop()
+      const inner = toks.slice(k + 1, end - (toks[end - 1] === '\\right' || SIZED.test(toks[end - 1]) ? 1 : 0))
+      const pair = ['\\left', RIGHT_BRACKET.has(t) ? '(' : '[', ...inner, '\\right', LEFT_BRACKET.has(toks[end]) ? ')' : ']']
+      const beside = (u: Token | undefined) => u !== undefined && INTERVAL_NEIGHBOUR.has(u)
+      const placed = beside(toks[skip(k - (styled ? 2 : 1), -1)]) || beside(toks[skip(end + 1, 1)])
+      const times = toks[skip(k - (styled ? 2 : 1), -1)] === '\\times' || toks[skip(end + 1, 1)] === '\\times'
+      const name = ['x', 's', 'q', 'y'].find((n) => !inner.includes(n)) ?? 'x'
+      out.push(...(both && !placed && !times ? ['\\left', '\\{', name, '\\mid', name, '\\in', ...pair, '\\right', '\\}'] : pair))
+      k = end
+      continue
+    }
+    if (LEFT_BRACKET.has(t)) open.push('[')
+    else if (t === '(' || t === '{' || t === '\\{' || t === '\\lbrace') open.push(t)
+    else if (t === ')' || t === '}' || t === '\\}' || t === '\\rbrace' || RIGHT_BRACKET.has(t)) open.pop()
+    out.push(t)
+  }
+  return out
+}
+
 /** 空白の命令（\, など）か */
 const isSpaceTok = (t: Token | undefined) => t === '\\,' || t === '\\;' || t === '\\:' || t === '\\ ' || t === '\\!' || t === '\\quad' || t === '\\qquad'
 
@@ -995,7 +1087,7 @@ const afterSingleSet = (t: Token | undefined) => t === undefined || t === ')' ||
 /** 集合 1 つだけの前: 行の頭・定義の `A=`・集合の演算・直積の後 */
 const BEFORE_SINGLE_SET = /^$|^(?![xyzwrteiuv]=)(?:[A-Za-z](?:_\(?\d+\)?)?|\{\w+\})=$|[∖∪∩△×]$/
 /** 集合の記号で始まる左辺の `=` の後（[0,1]=\{a+1\}・⦃0⦄∪(1,2)=\{0\}。文書 26 の SN12） */
-const AFTER_SET_EQUAL = /^(?:[⦃[∅]|[ℝℤℕℚ][∪∩∖△]).*[⦄\])∅ℝℤℕℚ]=$/s
+const AFTER_SET_EQUAL = /^(?:[⦃[∅]|[ℝℤℕℚ][∪∩∖△]).*[⦄\])∅ℝℤℕℚ][=≠]$/s
 /** 括弧の外の字句 */
 function outsideTokens(toks: Token[]): Token[] {
   let depth = 0
@@ -1017,7 +1109,20 @@ const NAMED_ARGUMENT = {
     return name !== undefined && !/^[a-z]/.test(name) && !ENGINE_NAME_SET.has(name)
   },
 }
-const newSetPlace = (before: string) => TOPOLOGY_PLACE.test(before) || NAMED_ARGUMENT.test(before) || !BRACE_ARGUMENT.test(before) || EACH_ARGUMENT.test(before)
+/** 引数の並び `I(⦃1,2⦄,` の途中なら、その括弧までの文（2 つ目からの引数も、1 つ目と同じに読む） */
+function argumentHead(before: string): string {
+  if (!before.endsWith(',')) return before
+  let depth = 0
+  for (let k = before.length - 1; k >= 0; k--) {
+    if (')]⦄⟧}'.includes(before[k])) depth++
+    else if ('([⦃⟦{'.includes(before[k]) && depth-- === 0) return before[k] === '(' && /[\w}]$/.test(before.slice(0, k)) ? before.slice(0, k + 1) : before
+  }
+  return before
+}
+/** 大文字 1 つの名前の引数の始まり `M(`・`P_1(` */
+const SET_ARGUMENT = /(?:^|[^A-Za-z@{_])[A-Z](?:_\(?\w+\)?)?\($/
+const newSetPlace = (text: string) => setPlaceAt(text) || setPlaceAt(argumentHead(text))
+const setPlaceAt = (before: string) => TOPOLOGY_PLACE.test(before) || NAMED_ARGUMENT.test(before) || !BRACE_ARGUMENT.test(before) || EACH_ARGUMENT.test(before)
 /** 波括弧の中の関係・条件（Desmos の範囲・場合分け）: 集合の並びではない */
 /** 分割の名前 Δ・点の重み δ_a の後に来てよいもの（掛かる相手の無い所）。| と ‖ は [`Converter.endsName`] */
 const NAME_ENDS = new Set([
@@ -1058,7 +1163,7 @@ class Converter {
   /** 直前に出力したものが「値の終わり」か（| が開きか閉じかの判定に使う） */
   private afterValue(): boolean {
     const t = this.out.trimEnd()
-    return /[\w)!.]$/.test(t) || (bracesAreSets && t.endsWith('⦄')) || t.endsWith('{Delta}') || t.endsWith('_infty}')
+    return /[\w)!.]$/.test(t) || (this.bars > 0 ? /[\]⦄ℝℤℕℚℂ∅ᶜ]$/.test(t) : bracesAreSets && t.endsWith('⦄')) || t.endsWith('{Delta}') || t.endsWith('_infty}')
   }
 
   /**
@@ -2242,7 +2347,8 @@ class Converter {
     }
     if (t === '|' || t === '\\vert' || t === '\\lvert' || t === '\\rvert') {
       if (this.bars === 0 && this.peek() === '_' && this.restriction()) return
-      if (this.bars > 0 && this.afterValue()) {
+      // \lvert はいつも開き、\rvert はいつも閉じ
+      if (this.bars > 0 && t !== '\\lvert' && (t === '\\rvert' || this.afterValue())) {
         this.out += ')'
         this.bars--
       } else {
@@ -3476,10 +3582,22 @@ class Converter {
       const inner = this.toks.slice(this.i, close).filter((t) => !SPACES.has(t))
       // 新しい行の頭の 1 要素の集合 \{0\}\subseteq A・\{0\}\in F（∈ は、文字の入る \{x\} なら小数部分のまま。文書 26 の SN21）
       const claim = SET_CLAIM.has(this.toks[next] ?? '') && (this.toks[next] !== '\\in' && this.toks[next] !== '\\notin' ? inner.length > 0 : inner.length > 0 && inner.every((t) => /^[\d.\-−]$/.test(t)))
-      if (bracesAreSets && claim && this.out.trim() === '') {
+      // 波括弧どうしの等式・≠（\{1\}\ne\{2\}。\{2.5\}=0.5 は小数部分のまま）
+      const against = ['=', '\\ne', '\\neq'].includes(this.toks[next] ?? '') && opensBrace(this.toks, this.skipSpaces(next + 1)) && inner.length > 0 && inner.every((t) => /^[\d.\-−]$/.test(t))
+      if (bracesAreSets && (claim || against) && this.out.trim() === '') {
         this.seq(end)
         this.i = after
         this.out = `⦃${this.out.trim()}⦄`
+        return true
+      }
+      // 大文字の名前の引数 M(\{3\})・S(\{1,2\},\{4\}) も
+      const argument = SET_ARGUMENT.test(argumentHead(this.out.replace(/\s+/g, ''))) && [',', ')', '\\right'].includes(this.toks[next] ?? '')
+      if (argument && newSet && inner.length > 0 && !inner.some((t) => /^[xyzwtuv]$/.test(t))) {
+        const saved = this.out
+        this.out = ''
+        this.seq(end)
+        this.i = after
+        this.out = `${saved}⦃${this.out.trim()}⦄`
         return true
       }
       // 座標の入る \{x\} は小数部分・括弧の代わり
@@ -8563,12 +8681,13 @@ function singleBrace(side: string): string | undefined {
 }
 
 /**
- * 新しい行の、集合どうしの等式 `集合=集合`（計算エンジンの claim::sets が、2 つの包含で確かめる主張と読む。文書 26 の SN12）。
+ * 新しい行の、集合どうしの等式 `集合=集合`・その反対 `集合≠集合`（計算エンジンの claim::sets が、2 つの包含で確かめる主張と読む。文書 26 の SN12）。
  * 左辺が名前だけの行 `A=…` は定義なので、そのまま。どれかの辺が集合の記号で書いてあるときだけ、1 要素の波括弧の辺を ⦃…⦄ に直し、冪を開く。
  * 小数部分の等式 \{a\}=0.5・\{a\}=\{b\} は、集合の記号の辺が無いのでそのまま（数だけの \{0\}=\{1\} は集合）
  */
 function setEqualityRow(text: string): string {
-  const sides = splitOutside(text, (c) => c === '=')?.map((s) => s.trim())
+  const sides = splitOutside(text, (c) => c === '=' || c === '≠')?.map((s) => s.trim())
+  const signs = outsideText(text).match(/[=≠]/g) ?? []
   if (!sides || sides.length < 2 || sides.some((s) => s === '') || SET_HEAD.test(text) || /^[ℝℤℕℚℂ]$/.test(sides[0])) return text
   // `=` のほかの関係・論理の記号が括弧の外にある行は、別の読み
   if (sides.some((s) => (splitOutside(s, (c) => SET_RELATIONS.test(c) || c === ',')?.length ?? 2) > 1)) return text
@@ -8583,7 +8702,7 @@ function setEqualityRow(text: string): string {
       const terms = splitOutside(s, (c) => SET_SIGNS.includes(c))
       return terms ? openPowers(s, terms) : s
     })
-    .join('=')
+    .reduce((left, right, k) => `${left}${signs[k - 1]}${right}`)
 }
 
 /** 括弧の外の文字と、いちばん外の開き括弧だけ */

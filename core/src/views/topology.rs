@@ -1063,7 +1063,7 @@ fn above(v: &Num) -> f64 {
 
 /// 数直線の全体で決まった集合の、上の端（`up` でなければ下の端）と、それが集合に入るか（文書 33 の TI13）。
 /// 有界でない・空・点の列の入る集合は None
-pub(crate) fn end(s: &SetE, up: bool) -> Option<(Num, bool)> {
+pub(crate) fn exact_end(s: &SetE, up: bool) -> Option<(Num, bool)> {
     let (state, false) = read(s, Scope::Everywhere).ok()? else { return None };
     let c = &state.cells;
     let n = c.cuts.len();

@@ -28,7 +28,7 @@ const EXACT_INPUT: f64 = 1_048_576.0;
 const EXACT_VALUE: f64 = 1_125_899_906_842_624.0;
 
 /// 要素を並べられる集合なら、その一覧（要素ごとに座標の並び。同じ要素は 1 つにする。4096 個まで）。
-/// 名前の集合（波括弧の並びで定義した名前を含む）・直積・和・共通部分・差を開く。パラメータは今の値を入れる。数でない要素があれば None
+/// 名前の集合（波括弧の並びで定義した名前を含む）・直積・和・共通部分・差・対称差を開く。パラメータは今の値を入れる。数でない要素があれば None
 pub fn enumerate(set: &SetE, params: &Params) -> Option<Vec<Vec<f64>>> {
     let out = enumerate_at(set, params, 0)?;
     let k = out.first().map_or(0, Vec::len);
@@ -68,6 +68,11 @@ fn enumerate_at(set: &SetE, params: &Params, depth: usize) -> Option<Vec<Vec<f64
             let (x, y) = (enumerate_at(a, params, depth + 1)?, enumerate_at(b, params, depth + 1)?);
             let keep = matches!(set, SetE::Inter(..));
             x.into_iter().filter(|e| y.contains(e) == keep).collect()
+        }
+        SetE::SymDiff(a, b) => {
+            let (x, y) = (enumerate_at(a, params, depth + 1)?, enumerate_at(b, params, depth + 1)?);
+            let only = |p: &[Vec<f64>], q: &[Vec<f64>]| p.iter().filter(|e| !q.contains(e)).cloned().collect::<Vec<_>>();
+            [only(&x, &y), only(&y, &x)].concat()
         }
         SetE::Empty => Vec::new(),
         _ => return None,

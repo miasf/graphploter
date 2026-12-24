@@ -646,6 +646,10 @@ impl<'a> Meter<'_, 'a> {
             v.dedup();
             return self.mass(num(v.len() as f64), true);
         }
+        // 要素を並べられる集合（式の像・ほかの集合との差・方程式の解）
+        if let Some(n) = crate::views::set_of_sets::finite_count(&s) {
+            return self.mass(num(n), true);
+        }
         let sets = self.sets();
         if dim == 1 {
             return match sets.count(&s) {

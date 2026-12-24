@@ -390,7 +390,7 @@ fn settled(s: &SetE, order: &Order, up: bool, range: [f64; 4], found: impl FnOnc
     if found.as_ref().is_ok_and(sure) || crate::logic::arity(s, &crate::expand::set_def) != Ok(1) {
         return found;
     }
-    let Some((top, inside)) = crate::views::topology::end(s, up != *flip) else { return found };
+    let Some((top, inside)) = crate::views::topology::exact_end(s, up != *flip) else { return found };
     match &found {
         Ok(e) if e.bounded() && (e.bound[0] - top.v).abs() > 1e-6 * (1.0 + top.v.abs()) => found,
         _ => Ok(Extent {
@@ -426,7 +426,7 @@ fn exact_bound(s: &SetE, order: &Order, e: &Extent, params: &Params) -> Option<N
         }
     }
     // 端が小数でしか分からなければ、下の候補を試す
-    if let Some((n, _)) = crate::views::topology::end(&s, up).filter(|e| near(&e.0)) {
+    if let Some((n, _)) = crate::views::topology::exact_end(&s, up).filter(|e| near(&e.0)) {
         return Some(n);
     }
     let op = if up { "supof" } else { "infof" };

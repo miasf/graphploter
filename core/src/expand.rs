@@ -2169,7 +2169,7 @@ pub fn set_def(name: &str) -> Option<crate::parser::SetE> {
 /// 書いたままの [`set_def`]
 pub(crate) fn set_def_written(name: &str) -> Option<crate::parser::SetE> {
     // 不連続点の集合 D_f など、名前で運ぶ集合（文書 28 の 2.7a）
-    if let Some(s) = crate::views::measure::named_set(name).or_else(|| crate::views::setmath::named_set(name)) {
+    if let Some(s) = crate::views::measure::named_set(name).or_else(|| crate::views::setmath::named_set(name)).or_else(|| crate::relation::closure::named_set(name)) {
         return Some(s);
     }
     // 定義の中の、漸化式の段 C_k（文書 26 の SN17）は、使う所で番号を値にする
@@ -2233,7 +2233,7 @@ pub(crate) fn broken_use(s: &crate::parser::SetE) -> Option<String> {
 /// 集合として定義した名前（`S = ⦃1, 2⦄`・`A = {(x, y) ∣ …}`）か。使った定義には数えない（`@lb(S)` の読み分け。文書 21 の D5）
 pub fn is_set_name(name: &str) -> bool {
     let defs = current();
-    matches!(defs.get(name), Some(Def::Set(_))) || defs.lists.contains_key(name) || crate::views::measure::is_claimed_set(&defs.views, name) || crate::views::setmath::is_made(name)
+    matches!(defs.get(name), Some(Def::Set(_))) || defs.lists.contains_key(name) || crate::views::measure::is_claimed_set(&defs.views, name) || crate::views::setmath::is_made(name) || crate::relation::closure::is_name(name)
 }
 
 /// 波括弧の並びで定義した名前（`A = ⦃1, 2, 3⦄`）か（文書 13 の FN0）。名前だけの行は、今までどおりベクトル・点の行にする

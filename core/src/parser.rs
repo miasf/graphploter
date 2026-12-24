@@ -1324,6 +1324,7 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
         i += 1;
     }
     out.push(Token { tok: Tok::Eof, pos: chars.len() });
+    crate::bound::letters(&mut out);
     Ok(out)
 }
 
@@ -1613,7 +1614,7 @@ impl Parser<'_> {
             let at = |k: usize| self.toks.get(self.i + k).map(|t| &t.tok);
             let plus = (at(1), at(2), at(3)) == (Some(&Tok::LParen), Some(&Tok::Plus), Some(&Tok::RParen));
             let matrix = match &base {
-                Expr::Var(n) => self.names.contains(n) && crate::expand::may_be_factor(n),
+                Expr::Var(n) => self.names.contains(n) && crate::expand::may_be_factor(n) || crate::relation::closure::is_relation(n),
                 Expr::Matrix { .. } => true,
                 Expr::Num(_) | Expr::Tuple(_) => false,
                 _ => true,
@@ -2054,7 +2055,7 @@ impl Parser<'_> {
         self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
         let vars = self.expr()?;
         self.expect(Tok::Semi, "';'")?;
-        let cond = self.formula()?;
+        let cond = positive_divisors(&self.formula()?);
         self.expect(Tok::RParen, "閉じ括弧 ')'")?;
         let vars = chain_inner_indices(vars, &cond);
         let as_var = |e: &Expr| if matches!(e, Expr::Const(Constant::I)) { Expr::Var("i".into()) } else { e.clone() };
@@ -4013,13 +4014,10 @@ impl Parser<'_> {
                 self.next();
                 Ok(Formula::Ne(e, self.expr()?))
             }
-            // 割り切る d ∣ n（d ≥ 1 で mod(n, d) = 0。0 はどの d でも割り切れる: 0 = d·0。文書 26 の D8）
+            // 割り切る d ∣ n（[`divides`]）
             (_, Some('∣')) => {
                 self.next();
-                let n = self.expr()?;
-                let mk = |exprs: Vec<Expr>, rels: Vec<Rel>| Formula::Chain(Chain { pos: vec![pos; exprs.len()], exprs, rels });
-                let modulo = Expr::Call(Func::Mod, vec![n, e.clone()]);
-                Ok(Formula::And(vec![mk(vec![modulo, Expr::Num(0.0)], vec![Rel::Eq]), mk(vec![Expr::Num(1.0), e], vec![Rel::Le])]))
+                Ok(divides(e, self.expr()?, pos))
             }
             (_, Some('∈')) => {
                 self.next();
@@ -4629,6 +4627,57 @@ pub const TOPOLOGY_OPS: [&str; 3] = ["cl", "interior", "ext"];
 /// 部分空間の中での閉包・内部・境界・外部の演算子の名前（`@relcl(Y) A`。文書 26 の SN22）
 pub const RELATIVE_OPS: [&str; 4] = ["relcl", "relint", "relbd", "relext"];
 
+/// 割り切る d ∣ n（整数。n = dk となる整数 k がある。文書 26 の D8）: d ≠ 0 なら n mod d = 0、d = 0 なら n = 0。
+/// d か n が書いた数なら、要らない場合を省く（正の数 d なら、mod(n, d) = 0 と 1 ≤ d）
+fn divides(d: Expr, n: Expr, pos: usize) -> Formula {
+    let mk = |exprs: Vec<Expr>, rel: Rel| Formula::Chain(Chain { pos: vec![pos; exprs.len()], exprs, rels: vec![rel] });
+    let number = |e: &Expr| match e {
+        Expr::Num(v) => Some(*v),
+        Expr::Neg(a) => if let Expr::Num(v) = &**a { Some(-v) } else { None },
+        _ => None,
+    };
+    let zero = |e: Expr| mk(vec![e, Expr::Num(0.0)], Rel::Eq);
+    // 文字だけの辺の等式 n = 0 は、n の範囲の宣言（`bound.rs`）と読まれるので、「0 でない」の否定で書く
+    let nothing = |e: Expr| Formula::Not(Box::new(Formula::Ne(e, Expr::Num(0.0))));
+    match number(&d) {
+        Some(0.0) => return nothing(n),
+        Some(v) => {
+            let d = Expr::Num(v.abs());
+            return Formula::And(vec![zero(Expr::Call(Func::Mod, vec![n, d.clone()])), mk(vec![Expr::Num(1.0), d], Rel::Le)]);
+        }
+        None => {}
+    }
+    let never = number(&n).is_some_and(|v| v != 0.0);
+    let other = Formula::And(vec![zero(Expr::Call(Func::Mod, vec![n.clone(), d.clone()])), Formula::Ne(d.clone(), Expr::Num(0.0))]);
+    if never { other } else { Formula::Or(vec![other, Formula::And(vec![nothing(d), nothing(n)])]) }
+}
+
+/// Σ_{d ∣ n}・Π_{d ∣ n} の条件: 書き手の慣習で d は正の約数だけなので、[`divides`] の形を mod(n, d) = 0 と 1 ≤ d に
+fn positive_divisors(f: &Formula) -> Formula {
+    /// mod(n, d) = 0 ∧ d ≠ 0 の、初めの式と d
+    fn pair(f: &Formula) -> Option<(&Formula, &Expr)> {
+        let Formula::And(v) = f else { return None };
+        let [first @ Formula::Chain(c), Formula::Ne(d, Expr::Num(0.0))] = v.as_slice() else { return None };
+        matches!(&c.exprs[0], Expr::Call(Func::Mod, args) if args.last() == Some(d)).then_some((first, d))
+    }
+    let positive = |f: &Formula| {
+        let (first, d) = pair(f)?;
+        let one = Formula::Chain(Chain { exprs: vec![Expr::Num(1.0), d.clone()], rels: vec![Rel::Le], pos: vec![0, 0] });
+        Some(Formula::And(vec![first.clone(), one]))
+    };
+    let whole = positive(f).or_else(|| match f {
+        // d = 0 かつ n = 0 の側は、正の約数には無い
+        Formula::Or(v) if v.len() == 2 && matches!(&v[1], Formula::And(z) if z.len() == 2) => positive(&v[0]),
+        _ => None,
+    });
+    whole.unwrap_or_else(|| match f {
+        Formula::And(v) => Formula::And(v.iter().map(positive_divisors).collect()),
+        Formula::Or(v) => Formula::Or(v.iter().map(positive_divisors).collect()),
+        Formula::Not(a) => Formula::Not(Box::new(positive_divisors(a))),
+        f => f.clone(),
+    })
+}
+
 /// `∂` の後が集合でないときの誤り（文書 11 の BD3）
 pub const NOT_A_SET_AFTER_PARTIAL: &str = "∂ の後には集合を書いてください（偏微分は ∂/∂x の形で）";
 
@@ -4662,6 +4711,23 @@ fn set_of_expr(e: Expr, pos: usize) -> Result<SetE, ParseError> {
         Expr::Var(n) => Ok(SetE::Named(n)),
         Expr::Call(Func::Conj, mut args) if args.len() == 1 => Ok(SetE::Closure(Box::new(set_of_expr(args.remove(0), pos)?))),
         Expr::Bin(BinOp::Pow, a, c) if matches!(&*c, Expr::Var(v) if v == "c") => Ok(SetE::Complement(Box::new(set_of_expr(*a, pos)?))),
+        // 有限の関係の閉包 R*・R⁺
+        Expr::Bin(BinOp::Pow, a, c) if matches!((&*a, &*c), (Expr::Var(n), Expr::Var(v)) if v == "∗" && crate::expand::definable(n)) => {
+            let Expr::Var(n) = *a else { return err(NOT_A_CONDITION, pos) };
+            Ok(SetE::Named(crate::relation::closure::name(&n, true)))
+        }
+        Expr::Op { op, args } if op == "pinv" && matches!(args.as_slice(), [Expr::Var(_)]) => {
+            let Some(Expr::Var(n)) = args.into_iter().next() else { return err(NOT_A_CONDITION, pos) };
+            Ok(SetE::Named(crate::relation::closure::name(&n, false)))
+        }
+        // 名前の集合の直積の冪 D^(2)
+        Expr::Bin(BinOp::Pow, a, k)
+            if matches!((&*a, &*k), (Expr::Var(n), Expr::Num(k)) if k.fract() == 0.0 && (2.0..=64.0).contains(k)
+                && (crate::expand::is_set_name(n) || n.starts_with(|c: char| c.is_ascii_uppercase()) && !crate::expand::is_slider(n))) =>
+        {
+            let Expr::Num(k) = *k else { return err(NOT_A_CONDITION, pos) };
+            Ok(SetE::Product(vec![set_of_expr(*a, pos)?; k as usize]))
+        }
         // 逆関係 R^(-1)・合成 S ∘ R・像 f(A)・逆像 f^(-1)(B)（式として読んだ形。文書 13 の RL4）
         Expr::Bin(BinOp::Pow, a, k) if k.is_minus_one() => Ok(SetE::Inverse(Box::new(set_of_expr(*a, pos)?))),
         Expr::Op { op, mut args } if op == "compose" && args.len() == 2 => {

@@ -113,6 +113,18 @@ pub(crate) fn exact_rational(e: &Expr, params: &Params) -> Option<Rat> {
     n.term.as_ref().and_then(Term::as_rat).cloned()
 }
 
+/// 数とスライダーだけの式 a と b の大小（−1・0・1。±∞ も）。丸めた値の近さでしか分からなければ None
+pub(crate) fn order(a: &Expr, b: &Expr, params: &Params) -> Option<i32> {
+    match (a.infinity_sign(), b.infinity_sign()) {
+        (None, None) => {}
+        (p, q) => return Some((p.unwrap_or(0) - q.unwrap_or(0)).signum()),
+    }
+    let judge = Judge { params, eliminate: &|_| Err(String::new()), numeric: Cell::new(false), names: Cell::new(0), until: RefCell::new(None) };
+    let (a, b) = (judge.number(a).ok()?, judge.number(b).ok()?);
+    let sign = judge.compare(&a, &b)?;
+    (!judge.numeric.get() && a.value?.im == 0.0 && b.value?.im == 0.0).then_some(sign)
+}
+
 /// 数の式の値
 struct Number {
     /// 厳密値の道の式（作れなければ None）
@@ -132,6 +144,11 @@ struct Judge<'a> {
     names: Cell<usize>,
     /// 整数を順に調べる締め切り（時刻, 残りの個数）
     until: RefCell<Option<(f64, usize)>>,
+}
+
+/// 所属の判定が付け替えた ∃ の変数の名前か
+pub(crate) fn is_quantified(name: &str) -> bool {
+    name.strip_prefix("#e").is_some_and(|k| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()))
 }
 
 fn chain(l: Expr, rel: Rel, r: Expr) -> Formula {
@@ -158,6 +175,15 @@ fn flatten(f: &Formula, out: &mut Vec<Formula>) {
 }
 
 fn uses(f: &Formula, var: &str) -> bool {
+    // 外側の ∃ の変数は、中の集合 {k/2ⁿ ∣ k ∈ ℤ} の要素の式に出てきても外の名前（`logic.rs` の `bound_names`）
+    if is_quantified(var) {
+        let found = Cell::new(false);
+        f.rewrite_exprs(&|e| {
+            found.set(found.get() || matches!(e, Expr::Var(v) if v == var));
+            None
+        });
+        return found.get();
+    }
     let mut vars = Vec::new();
     f.collect_vars(&mut vars);
     vars.iter().any(|v| v == var)
@@ -530,7 +556,13 @@ impl Judge<'_> {
                     return Ok(a);
                 }
                 if let Some(g) = crate::views::limits::decided(f, self.params) {
-                    return self.formula(&g, depth + 1);
+                    // 「ちょうど等しい番号がある」は、極限からは言えない（[`Self::quantified`]）
+                    let before = self.numeric.get();
+                    let answer = self.formula(&g, depth + 1)?;
+                    if answer != Answer::of(*or) || !equates(body) {
+                        return Ok(answer);
+                    }
+                    self.numeric.set(before);
                 }
                 let mut names = Vec::new();
                 vars.collect_vars(&mut names);
@@ -569,8 +601,24 @@ impl Judge<'_> {
         if let Some(a) = self.along(f, depth) {
             return Ok(a);
         }
+        // 等式の ∃ で、式の種類から違うと分かるもの（番号の極限の計算は、大きい番号の丸めで「等しい」と言う）
+        if self.never_equal(if exists { f.clone() } else { negate(f) }) {
+            return Ok(Answer::of(!exists));
+        }
         if let Some(g) = crate::views::limits::decided(f, self.params) {
-            return self.formula(&g, depth + 1);
+            let answer = self.formula(&g, depth + 1)?;
+            // 「ちょうど等しい番号がある」は、番号を大きくした極限からは言えない（tanh n は 1 に近づくだけ）。等式を解くか、その番号を見つけたときだけ
+            if answer != Answer::of(exists) || !equates(f) {
+                return Ok(answer);
+            }
+            let before = self.numeric.replace(false);
+            let exact = if exists { self.exists(&[], f, depth + 1)? } else { self.exists(&[], &negate(f), depth + 1)?.not() };
+            let sure = !self.numeric.get();
+            self.numeric.set(before);
+            return Ok(match exact {
+                Answer::Yes | Answer::No if sure => exact,
+                _ => Answer::Unsure("番号を大きくすると限りなく近づきますが、ちょうどその値になるかは数値では分かりません".into()),
+            });
         }
         let before = self.numeric.get();
         let answer = if exists { self.exists(&[], f, depth + 1)? } else { self.exists(&[], &negate(f), depth + 1)?.not() };
@@ -585,6 +633,11 @@ impl Judge<'_> {
             if seen == Answer::of(exists) && one_sided(f, exists) {
                 return Ok(seen);
             }
+            self.numeric.set(before);
+            return Ok(answer);
+        }
+        // 整数の番号の等式は、近似の消去で「ある」と出ても、丸めで近く見えただけかもしれない
+        if !notes.is_empty() && equates(f) && whole_index(f) && self.formula(&g, depth + 1)? == Answer::of(exists) {
             self.numeric.set(before);
             return Ok(answer);
         }
@@ -634,14 +687,96 @@ impl Judge<'_> {
         self.all(&[first, rest], |a| Ok(a.clone()))
     }
 
+    /// ∃（整数の番号）の中の等式で、片方がいつも有理数・もう片方がいつも無理数のもの（√3 = ⌊10ⁿ√3⌋/10ⁿ・1 = tanh n）があるか
+    fn never_equal(&self, f: Formula) -> bool {
+        let mut vars = Vec::new();
+        let body = self.prefix(&f, &mut vars);
+        let mut terms = Vec::new();
+        flatten(&body, &mut terms);
+        if vars.is_empty() || !vars.iter().all(|v| is_whole(&terms, v)) {
+            return false;
+        }
+        let positive = |v: &str| terms.iter().any(|t| matches!(t, Formula::In(Expr::Var(n), SetE::Numbers('ℕ')) if n == v));
+        let fraction = |e: &Expr| self.always_rational(e, &vars);
+        let irrational = |e: &Expr| {
+            if !vars.iter().any(|v| e.uses_var(v)) {
+                return self.number(e).is_ok_and(|n| !n.rounded && n.value.is_some_and(|v| crate::eval::as_real(v).is_finite()) && rational_term(n.term.as_ref()) == Ok(false));
+            }
+            self.always_transcendental(e, &positive)
+        };
+        terms.iter().any(|t| {
+            let Formula::Chain(c) = t else { return false };
+            c.rels == [Rel::Eq] && integer_argument(&c.exprs[0], &c.exprs[1]).is_none() && {
+                let (a, b) = (&c.exprs[0], &c.exprs[1]);
+                fraction(a) && irrational(b) || fraction(b) && irrational(a)
+            }
+        })
+    }
+
+    /// 整数の変数 `vars` のどの値でも、値があれば有理数か（四則・整数乗・床・天井）
+    fn always_rational(&self, e: &Expr, vars: &[String]) -> bool {
+        let go = |e: &Expr| self.always_rational(e, vars);
+        // 整数の値だけの式（指数）
+        fn whole(e: &Expr, vars: &[String]) -> bool {
+            match e {
+                Expr::Num(v) => v.fract() == 0.0,
+                Expr::Var(v) => vars.contains(v),
+                Expr::Neg(a) => whole(a, vars),
+                Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => whole(a, vars) && whole(b, vars),
+                _ => false,
+            }
+        }
+        if !vars.iter().any(|v| e.uses_var(v)) {
+            return exact_rational(e, self.params).is_some();
+        }
+        match e {
+            Expr::Var(v) => vars.contains(v),
+            Expr::Neg(a) => go(a),
+            Expr::Bin(BinOp::Pow, a, b) => go(a) && whole(b, vars),
+            Expr::Bin(_, a, b) => go(a) && go(b),
+            Expr::Call(Func::Floor | Func::Ceil | Func::Round, _) => true,
+            Expr::Call(Func::Abs, a) => a.iter().all(go),
+            _ => false,
+        }
+    }
+
+    /// 0 でない有理数の指数関数・三角関数・双曲線関数の値（リンデマン・ワイエルシュトラスの定理で、いつも超越数）か
+    fn always_transcendental(&self, e: &Expr, positive: &dyn Fn(&str) -> bool) -> bool {
+        // 0 にならない有理数: 正の番号の積と、0 でない有理数の倍
+        let moving = |a: &Expr| {
+            fn go(j: &Judge, a: &Expr, positive: &dyn Fn(&str) -> bool) -> bool {
+                match a {
+                    Expr::Var(v) => positive(v),
+                    Expr::Neg(a) => go(j, a, positive),
+                    Expr::Bin(BinOp::Mul | BinOp::Div, a, b) => go(j, a, positive) && go(j, b, positive),
+                    a => exact_rational(a, j.params).is_some_and(|q| !q.is_zero()),
+                }
+            }
+            go(self, a, positive)
+        };
+        match e {
+            Expr::Neg(a) => self.always_transcendental(a, positive),
+            Expr::Bin(BinOp::Pow, b, n) => **b == Expr::Const(Constant::E) && moving(n),
+            Expr::Call(Func::Exp | Func::Sin | Func::Cos | Func::Tan | Func::Sinh | Func::Cosh | Func::Tanh, a) => a.len() == 1 && moving(&a[0]),
+            _ => false,
+        }
+    }
+
     /// 整数 v をどう選んでも、項の中の c·bᵛ（c は有理数・b は整数。bᵛ が分母にあってもよい）が整数にならないか。
     /// c の分母に、b を割らない素因数があれば、何乗しても消えない（1/3 ∈ {k/2ⁿ} は偽）。c が無理数でも同じ（π・√2 ∈ {k/10ⁿ} は偽）
     fn never_whole(&self, v: &str, terms: &[Formula]) -> bool {
-        if !terms.iter().any(|t| matches!(t, Formula::In(Expr::Var(n), SetE::Numbers('ℕ' | 'ℤ')) if n == v)) {
+        if !is_whole(terms, v) {
             return false;
         }
         terms.iter().any(|t| {
-            let Formula::In(p, SetE::Numbers('ℕ' | 'ℤ')) = t else { return false };
+            let p = match t {
+                Formula::In(p, SetE::Numbers('ℕ' | 'ℤ')) => p,
+                Formula::Chain(c) if c.rels == [Rel::Eq] => match integer_argument(&c.exprs[0], &c.exprs[1]) {
+                    Some(u) => u,
+                    None => return false,
+                },
+                _ => return false,
+            };
             let (mut factor, mut base, mut irrational) = (Rat::ONE, None, false);
             if !self.powers(p, v, &mut factor, &mut base, &mut irrational) {
                 return false;
@@ -675,6 +810,9 @@ impl Judge<'_> {
                 || self.number(e).ok().filter(|n| !n.rounded).and_then(|n| algebraic::of_term(n.term.as_ref()?)).is_some_and(|q| q.as_rational().is_none());
             return known && !std::mem::replace(irrational, true);
         }
+        // 指数の v・−v
+        let is_v = |n: &Expr| matches!(n, Expr::Var(n) if n == v);
+        let turns = |n: &Expr| is_v(n) || matches!(n, Expr::Neg(n) if is_v(n));
         match e {
             Expr::Neg(a) => self.powers(a, v, factor, base, irrational),
             Expr::Bin(BinOp::Mul, a, b) => self.powers(a, v, factor, base, irrational) && self.powers(b, v, factor, base, irrational),
@@ -683,7 +821,16 @@ impl Judge<'_> {
                 *factor /= q;
                 self.powers(a, v, factor, base, irrational)
             }
-            Expr::Bin(BinOp::Pow, b, n) if base.is_none() && matches!(&**n, Expr::Var(n) if n == v) => {
+            // 分母だけに bᵛ がある（(1/5)/(1/2ⁿ)）
+            Expr::Bin(BinOp::Div, a, b) if base.is_none() && !a.uses_var(v) => {
+                let mut under = Rat::ONE;
+                if !self.powers(b, v, &mut under, base, irrational) || under.is_zero() {
+                    return false;
+                }
+                *factor /= under;
+                self.powers(a, v, factor, base, irrational)
+            }
+            Expr::Bin(BinOp::Pow, b, n) if base.is_none() && turns(n) => {
                 *base = exact_rational(b, self.params).and_then(|q| num::as_int(&q)).filter(|b| !b.is_zero());
                 base.is_some()
             }
@@ -742,7 +889,12 @@ impl Judge<'_> {
             }
         }
         // 解ける等式: 解を代入（正確）。解の少ないものを選ぶ
-        let mut best: Option<(usize, String, Vec<crate::solve::Root>)> = None;
+        // 1 次の変数を先に（1/5 = k/2ⁿ を n = log₂ 5k と解くと、値が整数に近いだけの k で「入る」と言う）
+        let linear = |l: &Expr, r: &Expr, v: &str| {
+            let slope = |e: &Expr| crate::diff::diff(e, v).is_ok_and(|d| !d.uses_var(v));
+            slope(l) && slope(r)
+        };
+        let mut best: Option<(usize, String, Vec<crate::solve::Root>, bool)> = None;
         for (k, t) in terms.iter().enumerate() {
             let Formula::Chain(c) = t else { continue };
             if c.rels != [Rel::Eq] || integer_argument(&c.exprs[0], &c.exprs[1]).is_some() {
@@ -754,13 +906,14 @@ impl Judge<'_> {
             for v in vars.iter().filter(|v| uses(t, v)) {
                 let solve = |lit: &Lit| crate::logic::solve_for(lit, v, self.params);
                 if let Some(roots) = solve(&written).or_else(|| solve(&open()?)) {
-                    if best.as_ref().is_none_or(|b| roots.len() < b.2.len()) {
-                        best = Some((k, v.clone(), roots));
+                    let bent = !linear(&written.l, &written.r, v);
+                    if best.as_ref().is_none_or(|b| (roots.len(), bent) < (b.2.len(), b.3)) {
+                        best = Some((k, v.clone(), roots, bent));
                     }
                 }
             }
         }
-        if let Some((k, v, roots)) = best {
+        if let Some((k, v, roots, _)) = best {
             let rest = without(k);
             return self.any(&roots, |root| {
                 let conds = root.conds.iter().map(|(e, c)| crate::logic::lit_formula(crate::logic::cond_lit(e.clone(), *c)));
@@ -804,6 +957,9 @@ impl Judge<'_> {
         if let [v] = vars.as_slice() {
             if let Some(a) = self.integers(v, &terms, depth)? {
                 return Ok(a);
+            }
+            if self.small_whole(v, &terms, &body, depth)? {
+                return Ok(Answer::Yes);
             }
             if let Some(a) = self.on_line(v, &body, depth)? {
                 return Ok(a);
@@ -909,6 +1065,24 @@ impl Judge<'_> {
         Ok(Some(unsure.map_or(Answer::No, Answer::Unsure)))
     }
 
+    /// 整数の変数 v の、0 に近い値のどれかが、条件をちょうど満たすか（3/8 = k/2ⁿ の n = 3）
+    fn small_whole(&self, v: &str, terms: &[Formula], body: &Formula, depth: usize) -> Result<bool, Stop> {
+        if !is_whole(terms, v) {
+            return Ok(false);
+        }
+        let before = self.numeric.get();
+        for k in (0..=64).flat_map(|k| [f64::from(k), -f64::from(k)]).skip(1) {
+            let put = crate::logic::substitute(body, &|n: &str| (n == v).then_some(Expr::Num(k + 0.0)));
+            self.numeric.set(false);
+            let hit = self.formula(&put, depth + 1)? == Answer::Yes && !self.numeric.get();
+            self.numeric.set(before);
+            if hit {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// 変数 1 つの ∃ を数直線の計算で決める。見つからず、見落としが無いと言えなければ Unsure
     fn on_line(&self, v: &str, body: &Formula, depth: usize) -> Result<Option<Answer>, Stop> {
         let Some(found) = self.line(v, body, true) else { return Ok(None) };
@@ -934,6 +1108,12 @@ impl Judge<'_> {
         }
         if near > 0 && near == found.spans.len() {
             return Ok(Some(Answer::Unsure("限りなく近づきますが、ちょうどその値になるかは数値では分かりません".into())));
+        }
+        // 整数の変数: ちょうど成り立つ整数が見つからなければ、丸めで整数に見えただけかもしれない（1/5 = k/2ⁿ の大きい n）
+        let mut terms = Vec::new();
+        flatten(body, &mut terms);
+        if !found.spans.is_empty() && is_whole(&terms, v) {
+            return Ok(Some(Answer::Unsure("番号が大きい所で近い値になりますが、ちょうど等しいかは数値では分かりません".into())));
         }
         self.note_numeric();
         Ok(Some(if !found.spans.is_empty() {
@@ -1005,6 +1185,49 @@ impl Judge<'_> {
         let Some((time, steps)) = until.as_mut() else { return false };
         *steps = steps.saturating_sub(1);
         if crate::mesh::fixed_timing() { *steps == 0 } else { crate::timing::now_ms() > *time }
+    }
+}
+
+/// 式の中に、等式か ≠ の比べ・式の値が整数という条件があるか
+fn equates(f: &Formula) -> bool {
+    match f {
+        Formula::Ne(..) => true,
+        // 番号そのものが整数、の条件は除く（2ⁿ/7 が整数、は除かない）
+        Formula::Chain(c) => c.rels.iter().enumerate().any(|(k, r)| *r == Rel::Eq && !matches!(integer_argument(&c.exprs[k], &c.exprs[k + 1]), Some(Expr::Var(_)))),
+        Formula::In(p, SetE::Numbers('ℕ' | 'ℤ' | 'ℚ')) => !matches!(p, Expr::Var(_)),
+        Formula::Not(a) => equates(a),
+        Formula::And(v) | Formula::Or(v) => v.iter().any(equates),
+        Formula::Xor(a, b) | Formula::Iff(a, b) | Formula::Implies(a, b) | Formula::Nand(a, b) | Formula::Nor(a, b) => equates(a) || equates(b),
+        Formula::Quant { body, .. } | Formula::Big { body, .. } => equates(body),
+        Formula::In(_, s) => equates_set(s, 0),
+        _ => false,
+    }
+}
+
+/// 整数を動く変数（v ∈ ℤ・ℕ）があるか
+fn whole_index(f: &Formula) -> bool {
+    match f {
+        Formula::In(Expr::Var(_), SetE::Numbers('ℕ' | 'ℤ')) => true,
+        Formula::Quant { range, body, .. } => matches!(range.as_deref(), Some(SetE::Numbers('ℕ' | 'ℤ'))) || whole_index(body),
+        Formula::Not(a) => whole_index(a),
+        Formula::And(v) | Formula::Or(v) => v.iter().any(whole_index),
+        Formula::Implies(a, b) => whole_index(a) || whole_index(b),
+        _ => false,
+    }
+}
+
+/// 集合の要素に、式の値との等しさ（{f(n)}・{x ∣ x = 1/n}）があるか
+fn equates_set(s: &SetE, depth: usize) -> bool {
+    let go = |s: &SetE| equates_set(s, depth + 1);
+    match s {
+        _ if depth > 16 => true,
+        SetE::Numbers(_) | SetE::Interval { .. } | SetE::Empty => false,
+        SetE::Named(n) => crate::expand::set_def(n).is_none_or(|d| go(&d)),
+        SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => go(a) || go(b),
+        SetE::Complement(a) | SetE::Closure(a) | SetE::Interior(a) => go(a),
+        SetE::Product(v) => v.iter().any(go),
+        SetE::Builder { point, cond } => crate::bound::distinct_names(point).is_none() || equates(cond),
+        _ => true,
     }
 }
 

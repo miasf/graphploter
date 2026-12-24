@@ -6,7 +6,7 @@
 //! - 数直線の集合（文書 26 の SN12。[`line`]）は、点と区間の並びにして端の開閉まで比べる。数直線の全体で解けたら何も付けず、端が √2 のような
 //!   丸めた数なら「（端は数値で確かめました）」、見えている範囲だけなら「（見えている範囲で確かめました）」。整数・有理数・像の点は所属の判定
 //!   （[`crate::belongs`]）で確かめ、決まらなければ「真偽は決められません（理由）」
-//! - 行の全体が「集合 = 集合」（[`equality_row`]）なら、2 つの包含で確かめる
+//! - 行の全体が「集合 = 集合」（[`equality_row`]）なら、2 つの包含で確かめる。「集合 ≠ 集合」はその反対（決められなければ、決められないまま）
 //! - 式の形だけで分かる包含（$A \subseteq A \cup B$・$A \cap B \subseteq A$・$A \setminus B \subseteq A$・$A \subseteq A$）は正確。左の和集合は 1 つずつ調べる
 //!   （$A \cup \{(2, 0)\} \subseteq A$ の孤立した点は、有限集合として正確に調べる）
 //! - 文の使い分け: 正確に確かめた「成り立つ（真）」には何も付けない。標本に反例が無かっただけの「成り立つ（真）」には
@@ -38,6 +38,8 @@ enum SetRel {
     NotSup,
     /// 集合どうしの =
     Equal,
+    /// 集合どうしの ≠
+    NotEqual,
 }
 
 impl SetRel {
@@ -50,6 +52,7 @@ impl SetRel {
             '⊄' | '⊈' => SetRel::NotSub,
             '⊅' | '⊉' => SetRel::NotSup,
             '=' => SetRel::Equal,
+            '≠' => SetRel::NotEqual,
             _ => return None,
         })
     }
@@ -194,7 +197,7 @@ pub(crate) fn subset_row(source: &str, params: &Params) -> Option<Result<Plot, S
 
 /// 行 `source` が、集合どうしの等しさの主張か（新しい行の波括弧を、集合の行の道 `views/lines.rs` より先に受けるため）
 pub(crate) fn is_set_equality(source: &str, params: &Params) -> bool {
-    source.contains('=') && equality_row(&source.chars().collect::<Vec<char>>(), params)
+    source.contains(['=', '≠']) && equality_row(&source.chars().collect::<Vec<char>>(), params)
 }
 
 /// 行の全体が「集合 = 集合（= 集合 …）」か（文書 26 の SN12）。両辺が集合として読めて、どれかが集合の記号（`⦃`・`[`・∪・ℤ など）で
@@ -203,11 +206,14 @@ fn equality_row(chars: &[char], params: &Params) -> bool {
     let mut depth = 0i32;
     let mut sides = vec![String::new()];
     let mut signs = false;
+    // 左辺が名前だけの行 A = … は定義だが、A ≠ … は主張
+    let mut differs = false;
     for (k, &c) in chars.iter().enumerate() {
         let open = "([{⟦⦃".contains(c);
         if depth == 0 {
             signs |= "⦃[∪∩∖△∁ᶜ∅ℝℤℕℚℂ".contains(c);
-            if c == '=' {
+            if matches!(c, '=' | '≠') {
+                differs |= c == '≠' && sides.len() == 1;
                 sides.push(String::new());
                 continue;
             }
@@ -217,7 +223,7 @@ fn equality_row(chars: &[char], params: &Params) -> bool {
             // 集合の列の極限・上極限・下極限の等しさ lim A_n = [0, 1]（数の列なら、下で集合と読めない）
             let limit = c == '@' && matches!(name.as_str(), "limsup" | "liminf" | "limset");
             signs |= limit;
-            if ",;:<>≤≥≠≈≒∈∉∋∣∧∨¬⇒⇐⇔∼@".contains(c) && !topology && !limit {
+            if ",;:<>≤≥≈≒∈∉∋∣∧∨¬⇒⇐⇔∼@".contains(c) && !topology && !limit {
                 return false;
             }
         }
@@ -229,7 +235,13 @@ fn equality_row(chars: &[char], params: &Params) -> bool {
     if sides.len() < 2 {
         return false;
     }
+    // S ≠ ∅ は「S の要素がある」（例も言う今までの道）
+    if chars.contains(&'≠') && sides.iter().any(|s| s.trim() == "∅") {
+        return false;
+    }
     let names = crate::expand::names();
+    // 頭の関係の閉包 R⁺ = … も、定義ではない
+    let from = usize::from(!differs && crate::relation::closure::base(&sides[0]).is_none());
     // 集合の計算で決めた定義の行 `K=⟪…⟫`（文書 26 の SN18）は、主張ではなく K の図
     if let [left, right] = sides.as_slice() {
         let made = |t: &str| matches!(parse_set(t.trim(), &names), Ok(SetE::Named(n)) if crate::views::setmath::is_made(&n));
@@ -242,16 +254,25 @@ fn equality_row(chars: &[char], params: &Params) -> bool {
     let all_named = sides.iter().all(|t| matches!(parse_set(t.trim(), &names), Ok(SetE::Named(n)) if crate::expand::is_set_name(&n)) || crate::views::families::alone(t).is_some());
     // 閉包・内部の等しさ conj(A) = A（文書 26 の SN22）
     let topological = sides.iter().enumerate().all(|(k, t)| match parse_set(t.trim(), &names) {
-        Ok(SetE::Named(n)) => k > 0 && crate::expand::is_set_name(&n),
+        Ok(SetE::Named(n)) => k >= from && crate::expand::is_set_name(&n),
         Ok(s) => crate::views::topology::on_line(&s),
         Err(_) => false,
     });
+    // 3 つ組と読める並び（保存した行のベクトル）か
+    let vector = |p: &SetE| matches!(p, SetE::Named(n) if crate::expand::brace_list(n) && crate::relation::enumerate(p, params).is_none_or(|l| l.len() == 3));
     // 集合の名前だけの直積 A×A = B×A も（数の掛け算 a×b は、名前が集合でないので入らない）
     signs |= sides.iter().any(|t| {
-        t.contains('×') && matches!(parse_set(t.trim(), &names), Ok(SetE::Product(v)) if v.iter().all(|s| matches!(s, SetE::Named(n) if crate::expand::is_set_name(n))))
+        t.contains('×') && matches!(parse_set(t.trim(), &names), Ok(SetE::Product(v)) if v.iter().all(|s| matches!(s, SetE::Named(n) if crate::expand::is_set_name(n)) && !vector(s)))
     });
-    if all_named || topological || !signs {
-        return all_named || topological;
+    // 決めてある集合の直積どうし A × B ≠ B × A。3 つ組と読める並び（保存した行のベクトル）の × は外積
+    let products = sides.iter().enumerate().all(|(k, t)| match parse_set(t.trim(), &names) {
+        Ok(SetE::Product(v)) => v.iter().all(|p| !matches!(p, SetE::Named(n) if !crate::expand::is_set_name(n)) && !vector(p)),
+        // C = A × B は定義
+        Ok(SetE::Named(n)) => k >= from && crate::expand::is_set_name(&n),
+        _ => false,
+    });
+    if all_named || topological || products || !signs {
+        return all_named || topological || products;
     }
     let known = |e: &Expr| {
         let mut vars = Vec::new();
@@ -271,9 +292,9 @@ fn equality_row(chars: &[char], params: &Params) -> bool {
         }
     }
     sides.iter().enumerate().all(|(k, text)| match parse_set(text.trim(), &names) {
-        Ok(SetE::Named(n)) => k > 0 && crate::expand::is_set_name(&n),
+        Ok(SetE::Named(n)) => k >= from && crate::expand::is_set_name(&n),
         // ℕ = {0, 1, 2, …} は、記号の決め直し（今までの定義の行）
-        Ok(SetE::Numbers(_)) => k > 0,
+        Ok(SetE::Numbers(_)) => k >= from,
         Ok(s) => {
             let mut at = Vec::new();
             ends(&s, &mut at);
@@ -449,6 +470,13 @@ fn relation(rel: SetRel, a: &SetE, b: &SetE, params: &Params) -> Result<Verdict,
             let both = c.both(d);
             by(true, None, &both)
         }
+        SetRel::NotEqual => {
+            let same = relation(SetRel::Equal, a, b, params)?;
+            // 見つからなかっただけの「等しい」からは、≠ が偽とは言えない
+            let doubt = (same.holds && (same.unproven || same.how == How::Seen) && same.unsure.is_none()).then(|| "見えている範囲では、違う点が見つかりません".to_string());
+            let why = if same.holds { Some("左と右が等しい集合です".to_string()) } else { None };
+            Verdict { holds: !same.holds, why, unsure: same.unsure.or(doubt), unproven: false, ..same }
+        }
     })
 }
 
@@ -459,7 +487,7 @@ pub(super) const MAX_NAMES: usize = crate::expand::cycles::MAX_NESTING;
 enum Shape {
     Empty,
     Finite(Vec<Vec<f64>>),
-    Interval { lo: f64, hi: f64, lo_open: bool, hi_open: bool },
+    Interval { lo: f64, hi: f64, lo_open: bool, hi_open: bool, ends: Box<[Expr; 2]> },
     Numbers(char),
     Other,
 }
@@ -481,7 +509,7 @@ fn shape(s: &SetE, params: &Params, depth: usize) -> Shape {
             .zip(crate::expand::expand(hi, params).ok())
             .and_then(|(l, h)| numbers(&[l, h], params))
         {
-            Some(v) => Shape::Interval { lo: v[0], hi: v[1], lo_open: *lo_open, hi_open: *hi_open },
+            Some(v) => Shape::Interval { lo: v[0], hi: v[1], lo_open: *lo_open, hi_open: *hi_open, ends: Box::new([lo.clone(), hi.clone()]) },
             None => Shape::Other,
         },
         SetE::Numbers(c) => Shape::Numbers(*c),
@@ -515,6 +543,14 @@ pub(super) fn numbers(items: &[Expr], params: &Params) -> Option<Vec<f64>> {
 /// 数の集合の包含の順（ℕ ⊆ ℤ ⊆ ℚ ⊆ ℝ ⊆ ℂ）
 pub(super) fn rank(c: char) -> usize {
     "ℕℤℚℝℂ".chars().position(|x| x == c).unwrap_or(4)
+}
+
+/// 端 a・b（値と式）の大小。はっきり違えば値で、近ければ式のまま（決められなければ None）
+fn end_order(a: f64, b: f64, ea: &Expr, eb: &Expr, params: &Params) -> Option<i32> {
+    if a.is_infinite() || b.is_infinite() || (a - b).abs() > 1e-9 * (1.0 + a.abs().max(b.abs())) {
+        return Some(a.total_cmp(&b) as i32);
+    }
+    if ea == eb { Some(0) } else { crate::belongs::order(ea, eb, params) }
 }
 
 /// 区間の中の点か
@@ -597,6 +633,10 @@ fn subset(x: &SetE, y: &SetE, params: &Params) -> Result<Check, String> {
     let one_dim = |s: &SetE| matches!(crate::logic::arity(s, &lookup), Ok(0 | 1));
     if one_dim(x) && one_dim(y) {
         if let Some(o) = line::subset(x, y, params) {
+            // 端を数値で比べただけの「含まれる」は、端の式で確かめ直す（√3 と 1.7320508075688）
+            if matches!(o, Outcome::Holds { reach: Reach::Numeric, .. }) && past_an_end(x, y, params) {
+                return Ok(Check { how: How::Numeric, ..Check::exact(false, None) });
+            }
             return Ok(Check::line(o));
         }
         if let Some(c) = visible_integers(x, y, params) {
@@ -615,6 +655,21 @@ fn subset(x: &SetE, y: &SetE, params: &Params) -> Result<Check, String> {
         }
     }
     grid_subset(x, y, params)
+}
+
+/// 数直線の集合 x の点か区間の端が、y の端を（丸めの幅の中で）はみ出しているか。端を式に直せて、大小がはっきり決まるときだけ真
+fn past_an_end(x: &SetE, y: &SetE, params: &Params) -> bool {
+    let of = |s: &SetE| crate::views::line_ends(s, params);
+    let (Some(p), Some(q)) = (of(x), of(y)) else { return false };
+    let near = |a: f64, b: f64| (a - b).abs() <= 1e-9 * (1.0 + a.abs().max(b.abs()));
+    let out = |e: &(f64, Expr, bool), low: bool| {
+        // 同じ側の端で、丸めの幅の中にあるもの
+        q.iter().filter(|(l, h)| near(if low { l.0 } else { h.0 }, e.0)).any(|(l, h)| {
+            let t = if low { l } else { h };
+            crate::belongs::order(&e.1, &t.1, params).is_some_and(|s| if low { s < 0 || s == 0 && t.2 && !e.2 } else { s > 0 || s == 0 && t.2 && !e.2 })
+        })
+    };
+    p.iter().any(|(l, h)| out(l, true) || out(h, false))
 }
 
 /// 有限集合・区間・数の集合の正確な答え（正確に比べられない組は None）
@@ -644,14 +699,20 @@ fn exact_subset(x: &SetE, y: &SetE, params: &Params) -> Result<Option<Check>, St
             }
             Ok(Some(unsure.map_or_else(|| Check::exact(true, None), Check::unsure)))
         }
-        (Shape::Interval { lo, hi, lo_open, hi_open }, _) if !(lo < hi || (lo == hi && !lo_open && !hi_open)) => {
-            let _ = (lo_open, hi_open);
+        (Shape::Interval { lo, hi, lo_open, hi_open, ends }, _) if !(lo < hi || (lo == hi && !lo_open && !hi_open)) && end_order(lo, hi, &ends[0], &ends[1], params).is_some_and(|s| s > 0 || s == 0 && (lo_open || hi_open)) => {
             exact(true, None)
         }
-        (Shape::Interval { lo, hi, lo_open, hi_open }, Shape::Interval { lo: l2, hi: h2, lo_open: lo2, hi_open: ho2 }) => {
+        (Shape::Interval { lo, hi, lo_open, hi_open, ends }, Shape::Interval { lo: l2, hi: h2, lo_open: lo2, hi_open: ho2, ends: other }) => {
+            // 丸めると同じ端（1 と 1 + 10⁻²⁰）は、式のまま比べる
+            let (Some(low), Some(high)) = (end_order(lo, l2, &ends[0], &other[0], params), end_order(hi, h2, &ends[1], &other[1], params)) else {
+                return Ok(Some(Check::unsure("区間の端の大小が、数値では分かりません".into())));
+            };
+            if (lo == l2 && low < 0) || (hi == h2 && high > 0) {
+                return exact(false, None);
+            }
             let inside = |v: f64| in_interval(v, l2, h2, lo2, ho2);
-            let lo_ok = lo > l2 || (lo == l2 && (lo_open || !lo2));
-            let hi_ok = hi < h2 || (hi == h2 && (hi_open || !ho2));
+            let lo_ok = low > 0 || (low == 0 && (lo_open || !lo2));
+            let hi_ok = high < 0 || (high == 0 && (hi_open || !ho2));
             if lo_ok && hi_ok {
                 return exact(true, None);
             }
@@ -684,7 +745,7 @@ fn exact_subset(x: &SetE, y: &SetE, params: &Params) -> Result<Option<Check>, St
             };
             exact(rank(a) <= rank(b), Some(w.into()))
         }
-        (Shape::Numbers(a), Shape::Interval { lo, hi, lo_open, hi_open }) => {
+        (Shape::Numbers(a), Shape::Interval { lo, hi, lo_open, hi_open, .. }) => {
             let holds = hi == f64::INFINITY && if a == 'ℕ' { in_interval(1.0, lo, hi, lo_open, hi_open) } else { lo == f64::NEG_INFINITY };
             let w = if a == 'ℂ' {
                 "i".to_string()

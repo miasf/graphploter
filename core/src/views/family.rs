@@ -168,9 +168,11 @@ impl Line {
         outer.iter().chain([cond]).for_each(|c| crate::relation::conjuncts(c, &mut conds));
         // 番号の i（`i ∈ {0, …, 3}`）は、字句では虚数単位なので、この集合の中では変数にする（Σ の添字の i と同じ）
         let is_i = |e: &Expr| matches!(e, Expr::Const(Constant::I));
+        // 条件が宣言した i は、字句の段でもう名前になっている（`bound.rs` の `letters`）
+        let named = |e: &Expr| is_i(e) || matches!(e, Expr::Var(v) if v == "i");
         let index_i = conds.iter().any(|c| match c {
-            Formula::In(Expr::Tuple(v), _) => v.iter().any(is_i),
-            Formula::In(e, _) => is_i(e),
+            Formula::In(Expr::Tuple(v), _) => v.iter().any(named),
+            Formula::In(e, _) => named(e),
             _ => false,
         });
         if index_i {

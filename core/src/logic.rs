@@ -757,7 +757,7 @@ fn bound_names(point: &Expr, cond: &Formula, elements: &[String]) -> (Vec<String
     let coordinate = |n: &String| crate::equation::coord_index(crate::bound::shown(n)).is_some();
     let any_coordinate = elements.iter().any(coordinate);
     // スライダー・定義か、座標と並ぶ名前（{(a, y) ∣ …} の a）は外の名前
-    let free = |n: &String| !bound.contains(n) && (any_coordinate || crate::expand::is_slider(n) || crate::expand::is_defined(n));
+    let free = |n: &String| crate::belongs::is_quantified(n) || !bound.contains(n) && (any_coordinate || crate::expand::is_slider(n) || crate::expand::is_defined(n));
     let names: Vec<String> = elements.iter().filter(|n| !free(n)).cloned().collect();
     let mut declared = Vec::new();
     if crate::bound::distinct_names(point).is_none() {

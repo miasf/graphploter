@@ -2030,7 +2030,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   | `\approx` | 定数どうしの近似の主張（書いた小数の最後の桁の半分まで許す） |
   | `pmatrix`・`vmatrix`・`\det`・`^{T}`・`^{\dagger}`・`\langle\rangle`・`\lVert\rVert`・`\cdot`・`\times`・`\vec`・`\dim`・`\ker`・`\Im` | ベクトル・行列 |
   | `\nabla` | ベクトル場 |
-  | `\subset`・`\subseteq`・`\subsetneq`・`\supset`・`\nsubseteq` など | 集合の包含の主張（⊂ は ⊆ と同じ） |
+  | `\subset`・`\subseteq`・`\subsetneq`・`\supset`・`\nsubseteq` など、集合どうしの `=`・`\ne` | 集合の包含・等しさの主張（⊂ は ⊆ と同じ）。端は書いた式のまま比べる（$[0,1]\ne[0,1+10^{-20}]$） |
   | `\otimes`・`\oplus`・`\bigotimes`・`\bigoplus` | 行列のクロネッカー積・直和（数・条件の ⊕ は XOR） |
   | `\limsup`・`\liminf`、行の後ろに `(x\to a)` の付いた `\sim`、`\rightrightarrows`、`\lim` の外の `\to` | 上極限・下極限、漸近等価・一様収束・収束の主張 |
   | `\Box`・`\deg`・`\mathbb 1_A` | ダランベール演算子・多項式の次数・指示関数（`\mathbf 1_A` と同じ。引数のある $\mathbf 1_A(x)$ は値） |
@@ -2147,7 +2147,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   |---|---|
   | `a\equiv b`、`a\equiv b\pmod{n}` | `a = b`、$\operatorname{mod}(a - b, n) = 0$（集合の条件の中でも: `\{(x,y)\mid x\equiv y\pmod{3},\ 0\le x,y\le5\}`） |
   | `a\bmod b` | $\operatorname{mod}(a, b)$（掛け算と同じ強さ） |
-  | `a\mid b`（集合の括弧の外）・`\divides` | $b$ が $a$ で割り切れる（$a \ge 1$。0 はどの $a$ でも割り切れる） |
+  | `a\mid b`（集合の括弧の外）・`\divides` | $b$ が $a$ で割り切れる（整数。負の $a$ でもよく、$0\mid b$ は $b=0$ のときだけ）。行の全体が $3\mid12$ なら真偽。$\sum_{d\mid n}$・$\prod_{d\mid n}$ の $d$ は正の約数 |
   | `u\perp v`・`u\parallel v` | $\mathbf u \cdot \mathbf v = 0$・$\mathbf u \times \mathbf v = \mathbf 0$ |
   | `\nless`・`\ngtr`・`\nleq`・`\ngeq`・`\lneq`・`\gneq` など | 逆の不等号 |
   | `x^{\circ}`・`x\degree`、`50\%` | $x \cdot \pi / 180$、$50 / 100$ |
@@ -2175,6 +2175,12 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - 角の単位 `\mathrm{rad}` は 1（$90^\circ = \frac{\pi}{2}\,\mathrm{rad}$）
 - **点の並び**: `[(0,0,0), (1,1,1), (2,0.5,-1)]` と、定数の組をカンマで並べた行 `(0,0),(1,1),(2,0)` は点（「点 × 3」）。
   組の中のリスト `([1,2], 0, 0)` は今までどおり成分ごとの直積（同じ名前のリストどうしだけは番号ごと）。媒介変数 $t$ を使う組を並べた行は「媒介変数表示は 1 行だけ」
+- **集合の個数 $\lvert S\rvert$・$\#S$**: 有限個なら個数、無限個の可算集合なら ∞、ほかは長さ・面積・体積。条件で選んだ組 $\{(a,b)\in D^2\mid a+b=5\}$・式の像 $\{a+b\mid a\in A,\ b\in B\}$・
+  $\{z\in\mathbb C\mid z^5=1\}$ も数える。数えられる集合の要素を全部は並べられないときは、長さ 0 と言わずに「個数を決められません」。
+  引数のある個数 `r(n)=\lvert\{(a,b)\in\mathbb Z^2\mid a^2+b^2=n\}\rvert` は、`r(5)` のように引数の値を入れてから数える
+  - 要素の名前は i・e でもよい（$\{i\in\{1,2,3\}\mid i\ne3\}$。条件が範囲を書いた名前だけ。$\{z\in\mathbb C\mid z=2i\}$ の $i$ は虚数単位のまま）
+  - 開いた端は外向きの角括弧でも書ける: `[0,1[`・`]0,1]`・`]0,1[`（`\left`・`\right` つきも）は $[0,1)$・$(0,1]$・$(0,1)$
+  - 有限の関係 $R$ の推移閉包は `R^+`、反射推移閉包は `R^*`（$(a,a)$ を足す元は、台を書いた関係なら台の全部、書いていなければ関係に出てくる元）
 - **集合の書き方**（文書 21 の RD5）: 区間の直積の行 `Q = [-1,1]\times[0,2]\times[-0.5,1.5]` は箱 $\{(x,y,z) \mid (x,y,z) \in \dots\}$（2 つなら長方形）。
   有限の `\bigcup`・`\bigcap` で区間を組んだ行 `C = \bigcap_{n=1}^{2}\bigcup_{k=0}^{3^{n-1}-1}\left[\frac{3k}{3^n},\frac{3k+1}{3^n}\right]` は数直線の集合（`x \in` と同じ）。
   `\{x ; x>0\}` は左が変数・組のときだけ `\{x \mid x>0\}` と同じ。1 行だけで `&` の無い `\begin{cases} 1<x^2+y^2<4 \end{cases}` は中身そのまま。

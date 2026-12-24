@@ -385,9 +385,38 @@ pub(crate) struct Scope {
     pub to: usize,
 }
 
+/// 定数の字と同じ、束縛した名前: 集合の要素・∃ と ∀ の変数が i・e なら、その作用域の字句を、虚数単位・ネイピア数でなく名前にする
+/// （{i ∈ {1, 2, 3} ∣ i ≠ 3}・λ({e ∈ [0, 5] ∣ e ≥ 2})）。条件が宣言していない i・e（{z ∈ ℂ ∣ z = 2i}・eˣ）は定数のまま。
+/// 字句の終わりに 1 回呼ぶので、式・条件・集合・定義のどの読み方でも同じになる
+/// （⋃ の番号の i は [`crate::parser`] の添字の読みが直す。番号の族の見方は、字句が虚数単位のままの i を自分で番号に読む）
+pub(crate) fn letters(toks: &mut [Token]) {
+    if toks.iter().any(|t| matches!(t.tok, Tok::Const(Constant::I | Constant::E))) {
+        NAMING.with(|n| {
+            for k in 0..toks.len() {
+                if let Some(name) = name_at(toks, k).filter(|v| n.borrow().iter().any(|l| l == v)).map(String::from) {
+                    toks[k].tok = Tok::Var(name);
+                }
+            }
+        });
+        scopes(toks);
+    }
+}
+
+thread_local! {
+    /// 今読んでいる文の全体で束縛している名前（番号ごとの集合 A_i = {i, i+2} の右辺の i）
+    static NAMING: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// `f` の間に読む文では、`names` の i・e を定数でなく名前に
+pub(crate) fn naming<T>(names: &[String], f: impl FnOnce() -> T) -> T {
+    let before = NAMING.with(|n| n.replace(names.to_vec()));
+    let out = f();
+    NAMING.with(|n| *n.borrow_mut() = before);
+    out
+}
+
 /// 行の字句を 1 回見て、条件が宣言した集合の要素の名前・∃ と ∀ の変数・⋃ と ⋂ の番号の作用域を集める。
-/// ∃・∀ の変数が i なら、その作用域の字句の i を、虚数単位でなく名前にする（要素の名前の i は [`freshen`]、⋃ の番号の i は
-/// [`crate::parser`] の添字の読みが直す。番号の族の見方は、字句が虚数単位のままの i を自分で番号に読む）
+/// 作用域の中の定数の字は、名前にする（[`letters`]）
 pub(crate) fn scopes(toks: &mut [Token]) -> Vec<Scope> {
     let binder = |t: &Tok| matches!(t, Tok::Sym('⦃')) || matches!(t, Tok::Op(n) if matches!(n.as_str(), "exists" | "forall" | "unique" | "bigcup" | "bigcap" | "bigvee" | "bigwedge"));
     if !toks.iter().any(|t| binder(&t.tok)) {
@@ -398,24 +427,26 @@ pub(crate) fn scopes(toks: &mut [Token]) -> Vec<Scope> {
     let mut letters = Vec::new();
     for k in 0..toks.len() {
         let found = match &toks[k].tok {
-            Tok::Sym('⦃') => set_scope(toks, &close, k).map(|(names, from, to)| (names, from, to, false)),
+            Tok::Sym('⦃') => set_scope(toks, &close, k).map(|(names, from, to)| (names, from, to, true)),
             Tok::Op(n) if matches!(n.as_str(), "exists" | "forall" | "unique") => quant_scope(toks, &close, k).map(|(names, from, to)| (names, from, to, true)),
             t if binder(t) => big_scope(toks, &close, k).map(|(names, from, to)| (names, from, to, false)),
             _ => None,
         };
         let Some((names, from, to, convert)) = found else { continue };
         for name in names {
-            if convert && name == "i" {
-                letters.push(from..to);
+            if convert && name == "i" || name == "e" {
+                letters.push((from..to, name.clone()));
                 // ∃ の頭の変数（作用域は中身だけ）
-                letters.extend((k + 1..from).find(|&j| name_at(toks, j) == Some("i")).map(|j| j..j + 1));
+                letters.extend((k + 1..from).find(|&j| name_at(toks, j) == Some(&name)).map(|j| (j..j + 1, name.clone())));
             }
             out.push(Scope { name, from, to });
         }
     }
-    for t in letters.into_iter().flat_map(|r| r.collect::<Vec<_>>()) {
-        if toks[t].tok == Tok::Const(Constant::I) {
-            toks[t].tok = Tok::Var("i".into());
+    for (range, name) in letters {
+        for t in range {
+            if matches!(toks[t].tok, Tok::Const(Constant::I | Constant::E)) && name_at(toks, t) == Some(&name) {
+                toks[t].tok = Tok::Var(name.clone());
+            }
         }
     }
     out
@@ -427,11 +458,12 @@ pub(crate) fn only_bound_i(toks: &[Token], bound: &[Scope]) -> bool {
         && toks.iter().enumerate().filter(|(_, t)| t.tok == Tok::Const(Constant::I)).all(|(k, _)| bound.iter().any(|s| s.name == "i" && (s.from..s.to).contains(&k)))
 }
 
-/// 字句が名前（i も）ならその名前
+/// 字句が名前（i・e も）ならその名前
 fn name_at(toks: &[Token], k: usize) -> Option<&str> {
     match &toks.get(k)?.tok {
         Tok::Var(v) => Some(v),
         Tok::Const(Constant::I) => Some("i"),
+        Tok::Const(Constant::E) => Some("e"),
         _ => None,
     }
 }
@@ -667,6 +699,18 @@ mod tests {
         assert_eq!(written("比 1:x と 3:4", 1), "比 1:x と 3:4");
     }
 
+    /// 宣言した i・e だけが名前になり、ほかは定数のまま
+    #[test]
+    fn declared_letters_are_names() {
+        let constants = |src: &str| crate::parser::tokenize(src).unwrap().iter().filter(|t| matches!(t.tok, Tok::Const(_))).count();
+        for src in ["⦃i∣(i∈⦃1,2,3⦄)∧(i≠3)⦄", "abs(⦃(i,j)∣((i,j)∈A)∧(i<j)⦄)", "⦃i^(2)∣i∈⦃1,2⦄⦄", "{lambda}(⦃e∣(e∈[0,5])∧(e>=2)⦄)", "@forall(e∈A) e>0"] {
+            assert_eq!(constants(src), 0, "{src}");
+        }
+        for (src, n) in [("⦃z∣(z∈ℂ)∧(z=2i)⦄", 1), ("⦃e^(t)∣t∈[0,1]⦄", 1), ("⦃x∣x<=e⦄", 1), ("⦃e^(i t)∣0<=t<=1⦄", 2), ("⦃i∣i∈A⦄∪⦃1+i⦄", 1), ("⦃1,i⦄", 1)] {
+            assert_eq!(constants(src), n, "{src}");
+        }
+    }
+
     #[test]
     fn token_scopes() {
         let found = |src: &str| -> Vec<String> {
@@ -681,5 +725,7 @@ mod tests {
         assert_eq!(found("@bigcup(i; 1<=i<j<=3) ⦃(i,j)⦄"), ["i", "j"]);
         assert_eq!(found("⦃x∣@exists(k∈[0,1)) x=k⦄"), ["k"]);
         assert_eq!(found("y= sin ax"), Vec::<String>::new());
+        assert_eq!(found("⦃e∣(e∈[0,5])∧(e>=2)⦄"), ["e"]);
+        assert_eq!(found("⦃x∣x<=e⦄"), ["x"]);
     }
 }

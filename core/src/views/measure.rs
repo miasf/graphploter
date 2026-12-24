@@ -128,9 +128,51 @@ fn taken(x: &mut Expander, args: &[Expr]) -> Option<Result<Val, String>> {
     Some(x.val(&Expr::Bin(BinOp::Mul, Box::new(head.clone()), Box::new(right))))
 }
 
+/// 個数が決まらないとき
+const UNCOUNTED: &str = "集合の個数を決められません（要素を全部は並べられません）";
+
+/// 集合の条件・端に残った、値の決まっていない文字（定義の引数 `a(n)=|{k ∣ k ≤ n}|` の n など）
+fn unsettled(s: &SetE, params: &Params) -> Option<String> {
+    let mut vars = Vec::new();
+    free_vars(&sets::opened(s, params), &mut vars);
+    vars.into_iter().find(|v| !params.contains_key(v) && !crate::expand::is_defined(v))
+}
+
+/// 集合の外から来る文字（内包の要素の名前は除く）
+fn free_vars(s: &SetE, out: &mut Vec<String>) {
+    match s {
+        SetE::Builder { point, cond } => {
+            let bound = crate::bound::names(point, cond, &crate::expand::is_slider);
+            let mut all = Vec::new();
+            point.collect_vars(&mut all);
+            cond.collect_vars(&mut all);
+            out.extend(all.into_iter().filter(|v| !bound.contains(v)));
+        }
+        SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => {
+            free_vars(a, out);
+            free_vars(b, out);
+        }
+        SetE::Product(v) => v.iter().for_each(|a| free_vars(a, out)),
+        SetE::Finite(v) => v.iter().for_each(|e| e.collect_vars(out)),
+        SetE::Interval { lo, hi, .. } => [lo, hi].into_iter().for_each(|e| e.collect_vars(out)),
+        _ => {}
+    }
+}
+
+/// 平面・空間の点で、等式が座標の数だけある集合 {(x, y) ∣ x² + y² = 1, y = x}（ふつうは離れた点）か
+fn crossed(s: &SetE, params: &Params) -> bool {
+    let SetE::Builder { point: Expr::Tuple(p), cond } = sets::resolved(s, params) else { return false };
+    let mut parts = Vec::new();
+    crate::relation::conjuncts(&cond, &mut parts);
+    let equal = |f: &Formula| matches!(f, Formula::Chain(c) if c.rels == [crate::parser::Rel::Eq]);
+    p.iter().all(|e| matches!(e, Expr::Var(_))) && parts.iter().filter(|f| equal(f)).count() >= p.len()
+}
+
 /// 命令の計算（値の欄・厳密値の欄・絵の行が同じものを使う）
 fn mass(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Mass, String> {
     let set = super::set_size::lettered(super::terms::open(lebesgue::named(args.last().and_then(set_of).ok_or("内部エラー: 集合の引数の形")?)));
+    // 複素数の集合 |{z ∈ ℂ ∣ z⁵ = 1}| は、平面の点の集合（式の中の集合は、読んだときには直していない）
+    let set = super::complex_sets::lift_set(&set).unwrap_or(set);
     let measured = |x: &mut Expander, dim: Option<usize>, what: &str| -> Result<Mass, String> {
         let k = Meter { x }.arity(&set)?;
         match dim {
@@ -189,24 +231,38 @@ fn mass(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Mass, String> {
         "volume" => measured(x, Some(3), "volume"),
         _ => {
             // |A|: 有限集合なら個数、ほかは長さ・面積・体積
-            let finite = crate::relation::enumerate(&sets::opened(&set, x.params), x.params).is_some();
+            let count = |n: f64, note: &str| Mass { expr: Expr::Num(n), value: n, exact: true, notes: vec![note.into()] };
             // 条件で決めた集合 {(a,b) ∈ F×F ∣ a+b = 4} も、有限個に決まれば個数（面積 0 とは答えない）
-            if !finite {
-                if let Some(n) = super::set_of_sets::finite_count(&set) {
-                    return Ok(Mass { expr: Expr::Num(n), value: n, exact: true, notes: vec!["有限集合なので、個数".into()] });
-                }
-                // 整数の点の集合は、いつも個数（無限個なら ∞）
-                if let Some(n) = super::set_of_sets::whole_count(&set) {
-                    let n = n?;
-                    return Ok(Mass { expr: Expr::Num(n), value: n, exact: true, notes: vec!["整数の点が無限個あるので、個数は ∞".into()] });
-                }
+            if let Some(n) = super::set_of_sets::finite_count(&set) {
+                return Ok(count(n, "有限集合なので、個数"));
             }
-            if finite {
+            // 整数の点の集合は、いつも個数（無限個なら ∞）
+            if let Some(n) = super::set_of_sets::whole_count(&set).filter(|_| unsettled(&set, x.params).is_none()) {
+                let n = n?;
+                return Ok(count(n, if n.is_infinite() { "整数の点が無限個あるので、個数は ∞" } else { "有限集合なので、個数" }));
+            }
+            if crate::relation::enumerate(&sets::opened(&set, x.params), x.params).is_some() {
                 let mut m = measure_of(x, &Measure::of(Kind::Count, 0), &set)?;
                 m.notes.push("有限集合なので、個数".into());
                 return Ok(m);
             }
-            measured(x, None, "|A|")
+            // 数えられる集合（長さ・面積は 0）の要素を並べられないとき: 長さ 0 とは答えない
+            let sets = sets::Sets::new(x.params);
+            if sets.countable(&set) || sets.discrete(&set) || crossed(&set, x.params) {
+                if let Some(v) = unsettled(&set, x.params) {
+                    return Err(format!("変数 '{v}' の値が決まらないので、集合の個数を決められません"));
+                }
+                return match measure_of(x, &Measure::of(Kind::Count, 0), &set) {
+                    Ok(m) if m.value.is_infinite() => Ok(count(m.value, "要素が無限個あるので、個数は ∞")),
+                    Ok(m) => Ok(m.noted("有限集合なので、個数")),
+                    Err(_) => Err(UNCOUNTED.into()),
+                };
+            }
+            // 定義の引数の入った端（|[0,a]∪[3,4]| の a）は、引数の値を入れてから
+            measured(x, None, "|A|").map_err(|e| match unsettled(&set, x.params) {
+                Some(v) => format!("変数 '{v}' の値が決まらないので、集合の大きさを決められません"),
+                None => e,
+            })
         }
     }
 }
@@ -217,6 +273,10 @@ fn moving(x: &mut Expander, op: &str, args: &[Expr]) -> Option<Result<Expr, Stri
         return None;
     }
     let set = args.last().and_then(set_of)?;
+    // 数えられる集合の |A| は、長さの式でなく個数
+    if op == "size" && sets::Sets::new(x.params).countable(set) {
+        return None;
+    }
     let m = if op == "measure" { measure_value(x, &args[0]).ok()? } else { Measure::lebesgue() };
     let e = lebesgue::layers::moving(x, &m, set)?;
     if let Some(name) = &m.assumed {
@@ -394,7 +454,9 @@ pub(crate) fn named_set(name: &str) -> Option<SetE> {
 
 /// 文が、今まで行として読めなかった集合（逆像・上極限・下極限）を使っているか
 fn new_set(text: &str) -> bool {
-    text.contains("@limsup(") || text.contains("@liminf(") || text.contains("@limset(") || text.contains("^(-1)(") || text.contains("^(-1)[") || text.contains("{hull}")
+    // 関係の閉包だけの行 R^(∗)・R^(+)
+    let closure = || crate::relation::closure::base(text).is_some_and(|n| crate::relation::closure::is_relation(&super::unwritten(n)));
+    text.contains("@limsup(") || text.contains("@liminf(") || text.contains("@limset(") || text.contains("^(-1)(") || text.contains("^(-1)[") || text.contains("{hull}") || closure()
 }
 
 /// 上極限・下極限の入る文が、数の式か: 前後に集合の記号の無い式の中にあるか、中身が関数・数で始まる
@@ -474,6 +536,16 @@ fn set_line<'l>(line: &'l str, known: &Known) -> Option<(String, &'l str)> {
     // 1/limsup …・limsup |a_n|^{1/n} は数（文書 33 の TS4）
     if numeric_limit(right) {
         return None;
+    }
+    // 関係の閉包 T=R^(∗)・T=R^(+)（R は、ほかの行で決めた組の集合か ⇔ の関係）
+    if let Some(base) = crate::relation::closure::base(right) {
+        let pairs = |l: &&str| match l.split_once('=') {
+            Some((h, r)) if h.trim() == base => r.contains("⦃") && r.contains("(") && r.contains(","),
+            _ => crate::parser::relation_head(l).is_some_and(|h| h.0 == super::unwritten(base)),
+        };
+        let name = crate::expand::set_def_name(left);
+        let fresh = crate::expand::definable(&name) && !known.params.contains_key(&name) && name.chars().all(char::is_alphanumeric);
+        return (fresh && name != super::unwritten(base) && known.lines.iter().any(pairs)).then_some((name, right));
     }
     if !new_set(right) && !of_intervals(right, known) || !alone(right) || right.contains("{hull}") && super::data::plane::taken(known.lines) {
         return None;

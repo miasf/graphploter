@@ -79,11 +79,12 @@ impl Family {
 // 行を読む
 // ---------------------------------------------------------------------------
 
-/// 文字の字句（`i` は虚数単位の字句で届く）
+/// 文字の字句（`i`・`e` は定数の字句で届く）
 fn letter(t: &Tok) -> Option<String> {
     match t {
         Tok::Var(v) if v.chars().count() == 1 || crate::parser::is_greek_letter(v) => Some(v.clone()),
         Tok::Const(Constant::I) => Some("i".into()),
+        Tok::Const(Constant::E) => Some("e".into()),
         _ => None,
     }
 }
@@ -409,11 +410,10 @@ fn opened(f: &Family, args: &[Expr]) -> Result<SetE, String> {
         return Err(uses_itself(&f.shown(&f.letters), &[]));
     }
     OPEN.with(|o| o.borrow_mut().push(key));
-    let read = crate::parser::parse_set(&f.set, &names());
+    // 番号の文字 i・e は、虚数単位・ネイピア数でない
+    let read = crate::bound::naming(&f.letters, || crate::parser::parse_set(&f.set, &names()));
     OPEN.with(|o| o.borrow_mut().pop());
     let s = read.map_err(|e| format!("{} の右辺が読めません: {}", f.shown(&f.letters), e.message))?;
-    // 番号の文字 i は、虚数単位の字句で届く
-    let s = if f.letters.iter().any(|l| l == "i") { s.rewrite_exprs(&|e| matches!(e, Expr::Const(Constant::I)).then(|| Expr::Var("i".into()))) } else { s };
     let put = |v: &str| f.letters.iter().position(|l| l == v).map(|k| args[k].clone());
     match crate::logic::substitute(&Formula::Set(s), &put) {
         Formula::Set(s) => Ok(s),
