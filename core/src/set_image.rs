@@ -219,6 +219,67 @@ pub(super) fn declared_inputs(formula: &Formula, params: &Params, inputs: &mut V
     crate::bound::declared(formula, &known, inputs);
 }
 
+/// $\{d\in\mathbb Z\mid\exists k\in\mathbb Z,\ 7=dk\}$: 要素も ∃ の文字も整数で、条件から全部の範囲が決まるもの（[`discrete`]）。ほかの集合は None
+pub(crate) fn whole_numbers(formula: &Formula, params: &Params, space: &Space) -> Result<Option<Plot>, String> {
+    use crate::parser::SetE;
+    let mut set = match formula {
+        Formula::Set(s) => s.clone(),
+        _ => return Ok(None),
+    };
+    for _ in 0..8 {
+        match &set {
+            SetE::Named(n) => match crate::expand::set_def(n) {
+                Some(s) => set = s,
+                None => return Ok(None),
+            },
+            _ => break,
+        }
+    }
+    let SetE::Builder { point, cond } = &set else { return Ok(None) };
+    let names: Vec<&Expr> = match point {
+        Expr::Tuple(v) => v.iter().collect(),
+        e => vec![e],
+    };
+    // 要素が ℕ なら、今までの道（要素を並べる道）が全部を見つける
+    let mut parts = Vec::new();
+    crate::relation::conjuncts(cond, &mut parts);
+    let signed = |e: &Expr| parts.iter().any(|p| matches!(p, Formula::In(q, SetE::Numbers('ℤ')) if q == e));
+    if !names.iter().all(|e| matches!(e, Expr::Var(_))) || !names.iter().any(|e| signed(e)) || !discrete::whole_exists(cond) {
+        return Ok(None);
+    }
+    let items: Vec<Expr> = names.into_iter().cloned().collect();
+    if let Some(cond) = discrete::without_trivial(&items, cond, params) {
+        return compile(point, &cond, params, space).map(Some);
+    }
+    Ok(match discrete::find(&items, cond, false, params, space)? {
+        discrete::Found::Plot(mut plot) => {
+            // 全部の番号を調べたので、要素も全部: 説明は、ほかの有限集合と同じ「有限集合（4 個: −7, −1, 1, 7）」
+            if let Some(text) = whole_elements(&set, params).and_then(|v| crate::views::set_size::listed(&v)) {
+                crate::expand::set_kind(text);
+            }
+            ends::join_images(&mut plot, params, space);
+            Some(*plot)
+        }
+        _ => None,
+    })
+}
+
+/// [`whole_numbers`] の集合の、要素の全部（小さい順）
+pub(crate) fn whole_elements(set: &crate::parser::SetE, params: &Params) -> Option<Vec<Vec<f64>>> {
+    let crate::parser::SetE::Builder { point, cond } = set else { return None };
+    if !discrete::whole_exists(cond) {
+        return None;
+    }
+    let items: Vec<Expr> = match point {
+        Expr::Tuple(v) => v.clone(),
+        e => vec![e.clone()],
+    };
+    if !items.iter().all(|e| matches!(e, Expr::Var(_))) {
+        return None;
+    }
+    discrete::all_points(&items, cond, params)
+}
+
 pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> Result<Plot, String> {
     let point = crate::expand::expand(point, params)?;
     let mut items = match point {

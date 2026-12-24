@@ -69,12 +69,21 @@ fn words(set: &SetE, params: &Params) -> Option<(String, Vec<Vec<Num>>)> {
         return super::set_of_sets::finite_count(set).map(|n| (if n == 0.0 { "空集合" } else { "有限集合" }.into(), Vec::new()));
     }
     let items = elements(set, params)?;
+    Some((text_of(&items), items))
+}
+
+fn text_of(items: &[Vec<Num>]) -> String {
     if items.is_empty() {
-        return Some(("空集合".into(), items));
+        return "空集合".into();
     }
     let list: Vec<String> = items.iter().take(SHOWN).map(|p| point_text(p)).collect();
-    let text = format!("有限集合（{} 個: {}{}）", crate::timing::count_text(items.len() as f64), list.join(", "), if items.len() > SHOWN { ", …" } else { "" });
-    Some((text, items))
+    format!("有限集合（{} 個: {}{}）", crate::timing::count_text(items.len() as f64), list.join(", "), if items.len() > SHOWN { ", …" } else { "" })
+}
+
+/// 整数の要素の並びの、有限集合の文（[`crate::set_image::whole_elements`]）
+pub(crate) fn listed(v: &[Vec<f64>]) -> Option<String> {
+    let nums: Vec<Vec<Num>> = v.iter().map(|p| p.iter().map(|x| super::setmath::number(&Expr::Num(*x))).collect()).collect::<Option<_>>()?;
+    Some(text_of(&nums))
 }
 
 /// 要素の名前が i の集合 {i² ∣ i ∈ (0, 3)} の i は、虚数単位でなく文字
@@ -120,7 +129,12 @@ pub(crate) fn elements(set: &SetE, params: &Params) -> Option<Vec<Vec<Num>>> {
             return Some(v.into_iter().map(|n| vec![n]).collect());
         }
     }
-    super::set_of_sets::elements(set).or_else(|| if (2..=3).contains(&dims) { shadows(set, params) } else { None })
+    super::set_of_sets::elements(set)
+        .or_else(|| {
+            let v = crate::set_image::whole_elements(set, params)?;
+            v.iter().map(|p| p.iter().map(|x| super::setmath::number(&Expr::Num(*x))).collect()).collect()
+        })
+        .or_else(|| if (2..=3).contains(&dims) { shadows(set, params) } else { None })
 }
 
 /// 点の条件 $\{(x,y)\mid x^2+y^2=1,\ y=x\}$ の要素: 成分ごとの影がどれも有限集合なら、組の全部を調べる

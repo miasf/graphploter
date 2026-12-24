@@ -3262,6 +3262,12 @@ fn compile_solved(formula: &crate::parser::Formula, params: &Params, space: &Spa
         _ if quantified => Loose::Most,
         _ => Loose::No,
     });
+    // ∃k ∈ ℤ, 7 = dk: 番号の範囲が決まれば、∃ を消さずに全部の組を調べる（文書 33 の残りの組 2）
+    if quantified {
+        if let Some(plot) = crate::set_image::whole_numbers(&formula, params, space)? {
+            return Ok(plot);
+        }
+    }
     let formula = eliminate_quantifiers(&formula, params, space)?;
     if quantified {
         if let Some(mut plot) = wide_union(&formula, params, space)? {
