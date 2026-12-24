@@ -85,13 +85,27 @@ pub(super) fn find(map: &BTreeMap<String, Def>, lists: &BTreeMap<String, SetE>) 
     out
 }
 
-fn names_in(def: &Def) -> BTreeSet<String> {
+pub(super) fn names_in(def: &Def) -> BTreeSet<String> {
     let mut names = Names::default();
     match def {
         Def::Function { args, body } => names.bind(args.clone(), |n| n.expr(body)),
         Def::Value(e) => names.expr(e),
         Def::Set(s) => names.set(s),
     }
+    names.out
+}
+
+/// 文に出てくる名前（束縛された変数は除く。呼び出した関数・数列・集合の名前も）
+pub(super) fn names_in_formula(f: &Formula) -> BTreeSet<String> {
+    let mut names = Names::default();
+    names.formula(f);
+    names.out
+}
+
+/// 番号の文字 `var` の数列の右辺に出てくる名前
+pub(super) fn names_in_term(var: &str, body: &Expr) -> BTreeSet<String> {
+    let mut names = Names::default();
+    names.bind(vec![var.to_string()], |n| n.expr(body));
     names.out
 }
 

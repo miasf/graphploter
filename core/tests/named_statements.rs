@@ -250,3 +250,37 @@ fn a_number_times_a_bracket_stays_a_product() {
 fn the_shelf_of_definitions_gets_the_right_answers() {
     sets::check_table(include_str!("data/definitions.tsv"), include_str!("data/definitions.txt"));
 }
+
+/// 文の答えの行は、使ったスライダーを届ける（届けないと、画面はスライダーを動かしても計算し直さない）。定義・数列・集合・行列の中のスライダーも
+#[test]
+fn statements_report_the_sliders_they_use() {
+    let conv = "{Conv} (a,L):⇔ @forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) abs(a_(n)-L)< {varepsilon}";
+    let positive = "{Pos} (A):⇔ @forall(v∈[-∞,∞]×[-∞,∞]) @norm(v) >0⇒v*(Av)>0";
+    let ctx = [INJ, CONT, OPEN, conv, positive, "g(x)=x^(2)+cx", "h(x)=g(x)+1", "p_(n)=((c)/(n))", "S= ⦃x∣0<x∧x<c⦄", "M=⟦2,c;c,2⟧", "P:⇔ @forall(x) x^(2)+c>0"]
+        .iter()
+        .fold(Sets::new().set("line=true").slider("a", 1.0).slider("c", 1.0).slider("b", 2.0), |s, d| s.def(d));
+    for (row, want) in [
+        // 名前を付けない文
+        ("@forall(x) x^(2)+a>0", "a"),
+        ("@forall(x) abs(x)<c⇒x<b", "b,c"),
+        ("@forall(a) a^(2)+b>0", "b"),
+        // 名前を付けた文
+        ("{Cont} (g,a)", "a,c"),
+        ("{Cont} (x^(2),a)", "a"),
+        ("{Inj} (g)", "c"),
+        ("{Inj} (h)", "c"),
+        ("{Inj} (x^(3))", ""),
+        ("{Conv} (p,0)", "c"),
+        ("{Conv} (((1)/(n)),b)", "b"),
+        ("{Open} (S)", "c"),
+        ("{Open} ((0,b))", "b"),
+        ("{Pos} (M)", "c"),
+        ("P", "c"),
+        ("P:⇔ @forall(x) x^(2)+c>0", "c"),
+    ] {
+        let used = ctx.mesh(row).used_params();
+        let mut used: Vec<&str> = used.split(',').collect();
+        used.sort();
+        assert_eq!(used.join(","), want, "{row}: {}", ctx.read(row).unwrap());
+    }
+}

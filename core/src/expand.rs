@@ -2542,6 +2542,25 @@ pub fn note_params(names: &[String]) {
     }
 }
 
+/// 文 `f` に出てくる名前と、そこから定義をたどって行き着くスライダーを、全部「使った」に数える（文の答えのように、式を残さずに調べた行）
+pub(crate) fn note_reached(f: &crate::parser::Formula, params: &Params) {
+    let defs = current();
+    let mut seen: std::collections::BTreeSet<String> = Default::default();
+    let mut next: Vec<String> = cycles::names_in_formula(f).into_iter().collect();
+    while let Some(n) = next.pop() {
+        if !seen.insert(n.clone()) {
+            continue;
+        }
+        if params.contains_key(&n) {
+            note_param(&n);
+            continue;
+        }
+        next.extend(defs.map.get(&n).map(cycles::names_in).into_iter().flatten());
+        next.extend(defs.lists.get(&n).map(cycles::names_in_set).into_iter().flatten());
+        next.extend(defs.seqs.get(&n).iter().flat_map(|s| &s.rules).flat_map(|r| cycles::names_in_term(&r.index.var, &r.body)));
+    }
+}
+
 /// 試しに値を入れただけの文字（$\lim_{n\to\infty}$ の n など）を、「使った」に数えない
 pub(crate) fn without_param<T>(name: &str, f: impl FnOnce() -> T) -> T {
     let had = USED_PARAMS.with(|u| u.borrow().iter().any(|n| n == name));
