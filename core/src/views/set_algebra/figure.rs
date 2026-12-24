@@ -125,14 +125,21 @@ impl Panel {
     }
 }
 
+/// 縦長の枠か
+pub(super) fn tall([a, b, c, d]: [f64; 4]) -> bool {
+    d - c > 1.3 * (b - a)
+}
+
 /// 図 2 つの枠: 横に並べるか、縦長の画面なら縦に（左・上が 1 つ目）
 pub(super) fn halves(frame: [f64; 4]) -> [[f64; 4]; 2] {
     let [a, b, c, d] = frame;
-    if d - c > 1.3 * (b - a) {
+    if tall(frame) {
         // 縦長の画面は、上の端に押しボタンが重なる
         let d = d - 0.17 * (d - c);
         let m = (c + d) / 2.0;
-        return [[a, b, m, d], [a, b, c, m]];
+        // 少し横へずらす（上の図の縦の線と、下の図へ行く矢印が重ならないように）
+        let shift = 0.12 * (b - a);
+        return [[a, b - shift, m, d], [a + shift, b, c, m]];
     }
     let m = (a + b) / 2.0;
     [[a, m, c, d], [m, b, c, d]]

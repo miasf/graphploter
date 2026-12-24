@@ -595,3 +595,22 @@ fn equations_of_chosen_sets() {
     no(&format!("{D4} ; @forall(a∈D) ⦃y∣(y∈D)∧(y<a)⦄≠⦃1,2,3⦄"), "反例: a = 4");
     yes(&format!("{D4} ; @forall(a∈D) ⦃y∣(y∈D)∧(y<a)⦄≠⦃1,3⦄"));
 }
+
+/// 同じ名前の代数があっても、`{F ⊆ K ∣ …}` の F は文字。関係の定義の行は、文として調べない。札の集合の演算
+#[test]
+fn letters_relations_and_labels_beside_algebras() {
+    value(&format!("{ABC} ; F= {{free}} (x,y) ; {{count}} ({})", filter("K")), 8.0);
+    yes(&format!("{ABC} ; F= {{free}} (x,y) ; {{filters}} (K)={}", filter("K")));
+    says(&format!("{ABC} ; {IB} ; x∼y⇔x⊕_(K)y∈I"), "∼ の定義");
+    says(&format!("{ABC} ; {IB} ; x∼y⇔x⊕_(K)y∈I ; F= {{free}} (x,y) ; {{cal_P}} (⦃a,b,c⦄)/(∼)"), "（4 個: {∅, {b}}");
+    says(&format!("{ABC} ; ⦃a⦄△⦃a,b⦄"), "{b}");
+    says(&format!("{ABC} ; {IB} ; x∼y⇔x△y∈I"), "∼ の定義");
+    yes(&format!("{ABC} ; ⦃a⦄△⦃a,b⦄=⦃b⦄"));
+    no(&format!("{ABC} ; ⦃a⦄△⦃a,b⦄=⦃a⦄"), "");
+    yes(&format!("{ABC} ; ⦃a,b⦄∩⦃b,c⦄⊆⦃b⦄"));
+    yes(&format!("{ABC} ; (⦃a⦄∪⦃b⦄)∖⦃a⦄=⦃b⦄"));
+    no(&format!("{ABC} ; (⦃a⦄∪⦃b⦄)∖⦃a⦄=⦃a,b⦄"), "");
+    yes(&format!("{ABC} ; {IB} ; x∼y⇔x△y∈I ; P= {{cal_P}} (⦃a,b,c⦄) ; ⦃⦃a⦄,⦃a,b⦄⦄∈P/(∼)"));
+    yes(&format!("{ABC} ; {IB} ; ⦃a⦄△⦃a,b⦄∈I"));
+    no(&format!("{ABC} ; {IB} ; ⦃a⦄△⦃a,c⦄∈I"), "");
+}

@@ -146,7 +146,7 @@ pub(super) fn node(text: &str, scope: &[String], depth: usize) -> Result<Node, S
     let free = mentions(t, scope);
     // 文字も集合の集合も無い、ふつうの集合
     let calls = t.contains('(') && super::sentence::calls(t);
-    if !free && !is_family(t) && !calls {
+    if !free && !is_family(t) && !calls && !super::labelled(t) {
         return ordinary(t).map(Node::Const);
     }
     if let Some(s) = super::numerals::all(t) {

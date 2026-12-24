@@ -567,10 +567,12 @@ pub(crate) fn rewrite(src: &str, rows: &mut [String]) -> Result<Option<String>, 
         let asked = Asked(Rc::new(a));
         let a = asked.0.clone();
         // 元が札の部分集合の代数は、{I ⊆ K ∣ …} のような集合の行なら、集合の式で
+        let relation = r.contains('⇔') && crate::parser::relation_head(r).is_some();
         let family = tables.is_some_and(|k| world.source(k).is_ok_and(|s| set_like(&s))) && a.gathers();
         let query = match (&*a, tables) {
             (Ast::Models(..), _) => Some(Query::Models(asked)),
-            (_, Some(k)) if used.len() == 1 && !family => Some(Query::Statement(k.clone(), asked)),
+            // 関係の定義 x∼y⇔x⊕_K y∈I は、真偽を調べる文ではない
+            (_, Some(k)) if used.len() == 1 && !family && !relation && !reader.counted => Some(Query::Statement(k.clone(), asked)),
             _ => None,
         };
         note(&a, &world);

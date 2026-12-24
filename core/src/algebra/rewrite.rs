@@ -67,6 +67,10 @@ pub(super) struct Reader<'a> {
     pub used: RefCell<BTreeSet<String>>,
     /// 代数の書き方・決めた記号があった
     pub hit: std::cell::Cell<bool>,
+    /// この文が文字として使う名前 `⦃F⊆K∣…⦄`（同じ名前の代数があっても、その代数とは読まない）
+    bound: Vec<String>,
+    /// 個数の中の集合を、先に書き直したか（残りは数の式）
+    pub counted: bool,
 }
 
 type Read<T> = Result<T, String>;
@@ -119,7 +123,11 @@ impl<'a> Reader<'a> {
         let text = counted.as_deref().unwrap_or(text);
         let toks = tokenize(text).ok()?;
         let close = brackets(&toks)?;
-        Some(Reader { chars: text.chars().collect(), toks, close, world, hit: std::cell::Cell::new(!used.is_empty()), used: RefCell::new(used.into_iter().collect()) })
+        let bound = toks.windows(3).filter_map(|w| match (&w[0].tok, &w[1].tok, &w[2].tok) {
+            (Tok::Sym('⦃'), Tok::Var(v), Tok::Sym('⊆' | '⊂' | '∈')) => Some(v.clone()),
+            _ => None,
+        });
+        Some(Reader { bound: bound.collect(), counted: inner.is_some(), chars: text.chars().collect(), toks, close, world, hit: std::cell::Cell::new(!used.is_empty()), used: RefCell::new(used.into_iter().collect()) })
     }
 
     pub fn whole(&self) -> Read<Ast> {
@@ -175,7 +183,7 @@ impl<'a> Reader<'a> {
     }
 
     fn is_algebra(&self, n: &str) -> bool {
-        self.world.is_name(n)
+        self.world.is_name(n) && !self.bound.iter().any(|b| b == n)
     }
 
     /// 括弧の中身（区切りで分ける）

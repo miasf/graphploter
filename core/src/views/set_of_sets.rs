@@ -339,6 +339,17 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     if !maybe(text) {
         return Ok(Shaped::No);
     }
+    // 関係の定義 x∼y⇔x△y∈I は、真偽を調べる文ではない
+    if let Some((name, l, r, cond)) = text.contains('⇔').then(|| crate::parser::relation_head(text)).flatten() {
+        // 数の関係としては読めないが、集合どうしの条件としては読めるもの（商 P/∼ で使う）
+        let scope = [l, r].concat();
+        let over_sets = crate::expand::relation_line(&name).is_none() || read::words(&cond).any(|w| is_family_name(&w));
+        if over_sets && read::condition(&cond, &scope, 0).is_ok() {
+            crate::expand::mark_def_line(&name, None);
+            return Ok(Shaped::Scene(Scene::new(format!("{name} の定義"))));
+        }
+        return Ok(Shaped::No);
+    }
     PARTIAL.with(|p| p.set(false));
     let defs = crate::expand::current_defs();
     if let Some(t) = defs.views.iter().filter(|c| c.label == LABEL && c.line == text).find_map(|c| c.data.clone()?.downcast::<numerals::Tower>().ok()) {
@@ -357,14 +368,14 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     }
     let relations = outside(text, |c| RELATIONS.contains(&c));
     if relations.is_empty() {
-        if is_family(text) && outside(text, |c| "<>≤≥∧∨¬⇒⇔,;∣".contains(c)).is_empty() {
+        if (is_family(text) || tagged(text)) && outside(text, |c| "<>≤≥∧∨¬⇒⇔,;∣".contains(c)).is_empty() {
             return draw::scene(row, &read::set(text)?).map(Shaped::Scene);
         }
         return Ok(counted(text).map_or(Shaped::No, Shaped::Rewrite));
     }
     // 主張: どれかの辺が集合の集合か、集合が何かの要素か
     let sides = split(text, |c| RELATIONS.contains(&c));
-    let family = sides.iter().any(|s| is_family(s));
+    let family = sides.iter().any(|s| is_family(s)) || tagged(text);
     let inside = relations.iter().enumerate().any(|(k, r)| match r.1 {
         '∈' | '∉' => braced(bare(sides[k])).is_some() || bare(sides[k]) == "∅",
         '∋' => braced(bare(sides[k + 1])).is_some() || bare(sides[k + 1]) == "∅",
@@ -916,6 +927,28 @@ fn letter(n: &str) -> bool {
             }
         })
     })
+}
+
+/// 元の名前（札）を並べた集合と、その演算・等式だけの文 $\{a\}\triangle\{a,b\}=\{b\}$ か
+fn tagged(text: &str) -> bool {
+    // (読める部品だけか, 札を並べた集合があるか)
+    fn seen(s: &str) -> (bool, bool) {
+        let parts = split(bare(s), |c| OPERATIONS.contains(&c));
+        if parts.len() > 1 {
+            return parts.iter().map(|p| seen(p)).fold((true, false), |a, b| (a.0 && b.0, a.1 || b.1));
+        }
+        let t = bare(s);
+        let listed = braced(t).is_some_and(|i| !i.is_empty() && split(i, |c| c == ',').iter().all(|e| name_of(e).is_some_and(|n| letter(&n))));
+        (listed || t == "∅" || name_of(t).is_some_and(|n| is_set(&n)), listed)
+    }
+    let sides = split(text, |c| RELATIONS.contains(&c));
+    sides.iter().map(|s| seen(s)).fold((true, false), |a, b| (a.0 && b.0, a.1 || b.1)) == (true, true)
+}
+
+/// 札を並べた集合が入った、集合の演算の文か（1 つずつの集合に分けて計算する。数の集合の道は、札を知らない）
+fn labelled(text: &str) -> bool {
+    let parts = split(text, |c| OPERATIONS.contains(&c));
+    parts.len() > 1 && parts.iter().any(|p| labelled(bare(p)) || braced(bare(p)).is_some_and(|i| split(i, |c| c == ',').iter().any(|e| name_of(e).is_some_and(|n| letter(&n)))))
 }
 
 /// 数・点・集合の文の値（文字の無い式）

@@ -126,6 +126,9 @@ fn kind(set: &Set, partial: bool) -> String {
             if items.is_empty() {
                 return if partial { "集合の集合（調べている途中）".into() } else { "空集合".into() };
             }
+            if items.iter().all(|i| matches!(i, Item::Tag(_))) {
+                return format!("集合 {}（元 {} 個）", set.text(), items.len());
+            }
             let shown: Vec<String> = items.iter().take(SHOWN).map(Item::text).collect();
             let more = if items.len() > SHOWN { ", …" } else { "" };
             let far = if partial { "以上（調べている途中）" } else { "" };

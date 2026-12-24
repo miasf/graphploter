@@ -12,7 +12,7 @@ use fieldnum::congruence::{self, Kept};
 use fieldnum::finite_algebra::Finite;
 
 use super::family::{finite, indices};
-use super::figure::{halves, Panel, HIDDEN};
+use super::figure::{halves, tall, Panel, HIDDEN};
 use super::set_of_sets::{self, Place, Set};
 use super::{shown_name, Row};
 use crate::algebra::eval::{from_tables, subsets, Algebra, Elem};
@@ -353,7 +353,11 @@ pub(super) struct Look {
 /// 2 つの代数の図と、左の元から行き先への線・矢印。▶ で、元が行き先へ動く。色は行き先ごと
 pub(super) fn travel(row: &Row, s: &mut Scene, a: &Algebra, b: &Algebra, image: &[u32], look: &Look) -> Result<(), String> {
     let (Some(f), Some(g)) = (&a.finite, &b.finite) else { return Ok(()) };
-    let place = Place::new(row, s);
+    let mut place = Place::new(row, s);
+    // 1 画素の幅は、図の幅が 900 画素のときの値。縦長の画面（390 画素など）では、札が図に比べて大きい
+    if tall(place.frame) {
+        place.px *= 2.0;
+    }
     let [left, right] = halves(place.frame);
     let names = |a: &Algebra| (0..a.elems.len() as u32).map(|k| a.text(k)).collect::<Vec<_>>();
     let panel = |x: &Algebra, f: &Finite, frame| if x.single { Ok(Panel::round(&place, names(x), frame)) } else { Panel::new(&place, f, names(x), frame) };
