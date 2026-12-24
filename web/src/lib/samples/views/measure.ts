@@ -191,7 +191,7 @@ export const SAMPLES: ViewSamples = {
         { latex: 'h=1', param: 'h', options: slider(0, 1.5, 0.1) },
         { latex: 'a=2', param: 'a', options: slider(0.5, 2.5, 0.1) },
         { latex: String.raw`F\left(x\right)=\frac{x}{2}+h\operatorname{H}\left(x-a\right)`, options: { color: BLUE } },
-        { latex: String.raw`\mu_F`, options: { color: ORANGE } },
+        { latex: String.raw`\mu_F`, options: { color: ORANGE, view: { paint: false } } },
         { latex: String.raw`\int_{\left[0,3\right]}x\,dF`, options: { color: RED, view: { graph: false } } },
         { latex: String.raw`\frac{9}{4}+ha`, options: { color: RED, view: { graph: false } } },
       ],

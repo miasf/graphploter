@@ -53,6 +53,7 @@ fn split(x: &mut Expander, m: &Measure) -> Result<Split, String> {
     let mut points = Vec::new();
     let mut terms = Vec::new();
     let mut todo = jordan::lowered(x, m)?.parts;
+    todo.iter().for_each(|p| super::note_sliders(&p.scale, x.params));
     todo.reverse();
     while let Some(p) = todo.pop() {
         match &p.kind {
@@ -127,6 +128,7 @@ fn vanishes(e: &Expr, a: f64, b: f64, params: &Params) -> Result<bool, String> {
 fn pieces(x: &Expander, dense: [&Expr; 2]) -> Result<Vec<Piece>, String> {
     let mut shapes = Vec::new();
     for e in dense {
+        super::note_sliders(e, x.params);
         let s = shape(e, "x", x.params, -FAR, FAR)?;
         if !s.complete() {
             return Err("密度の式を、変わらない区間に分けきれないので、比べられません".into());

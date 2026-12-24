@@ -143,6 +143,25 @@ fn endless_steps_and_sliders() {
 }
 
 #[test]
+fn a_slider_that_does_nothing_yet_is_still_used() {
+    // 高さ 0 の段・範囲の外の段でも、スライダーを動かしたら計算し直す（前は、曲線だけが動いて積分が止まっていた）
+    let used = |rows: &[&str], ps: &[(&str, f64)]| {
+        let s = ps.iter().fold(Sheet::new(rows), |s, (n, v)| s.param(n, *v));
+        s.read(rows.len() - 1).unwrap_or_else(|e| panic!("{rows:?}: {e}")).used_params
+    };
+    let f = "F(x)=((x)/(2))+h heaviside(x-a)";
+    let left = "( @lim(t,1,-1) F(t))";
+    for row in ["@lebint([0,3]; {dx}; F)(x)", "{mu_F}", "{mu_F} ([0,3])", "@int(F,0,3)(x)", left, "@ll(({mu_F}),({lambda}))"] {
+        let u = used(&[f, row], &[("h", 0.0), ("a", 5.0)]);
+        assert!(u.contains(&"h".to_string()) && u.contains(&"a".to_string()), "{row}: {u:?}");
+    }
+    let u = used(&["C(x)=cantor(x,s)", "@lebint([0,1]; {dx}; C)(1+k x)"], &[("s", 0.5), ("k", 0.0)]);
+    assert!(u.contains(&"s".to_string()) && u.contains(&"k".to_string()), "{u:?}");
+    let u = used(&["@int(x,0,3)(dirac (x^(2)-c)(1+k x))"], &[("c", -1.0), ("k", 0.0)]);
+    assert!(u.contains(&"c".to_string()) && u.contains(&"k".to_string()), "{u:?}");
+}
+
+#[test]
 fn a_moving_end() {
     // y = ∫_{[0,x]} dF は、跳びの前後で決まる階段（0 の跳びも入る）。長さの x とは違う
     let s = Sheet::new(&[FLOOR, "y=@lebint([0,x]; {dx}; F)(1)", "y=@lebint((0,x); {dx}; F)(1)", "G(x)=x+heaviside(x-1)", "y=@lebint([0,x]; {mu_G}; t)(t)"]);
@@ -354,6 +373,8 @@ fn a_part_of_the_cantor_measure_and_mixtures() {
     // 移した・裏返したもの: cantor(2x−1) は [1/2, 1] に、E = 3/4
     is(&["F(x)=cantor(2x-1)", "@lebint([0,1]; {dx}; F)(x)"], 0.75, r"\frac{3}{4}");
     is(&["F(x)=cantor(-x)", "@lebint([-1,0]; {dx}; F)(x)"], 0.5, r"\frac{1}{2}");
+    // 行の下の文の名前は、積む側の関数（積む関数 g と取り違えない）
+    assert!(kind(&[CANTOR, "g(x)=x(1-x)", "@int(C,0,1)(g(x))"]).contains("C は特異"));
     let k = kind(&[CANTOR, "@lebint([0,1]; {dx}; C)(x)"]);
     assert!(k.contains("密度も点の重みも無"), "{k}");
 }

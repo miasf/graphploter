@@ -77,6 +77,7 @@ fn of_body(x: &mut Expander, body: &Expr, name: &str) -> Result<Measure, String>
     if let Some(e) = crate::eval::param_error_in(body, &["x"], x.params) {
         return Err(e);
     }
+    super::note_sliders(body, x.params);
     if crate::expand::has_dirac(body) {
         return Err(format!("{name} にデルタ関数 δ があるので、増分 d{name} を測度にできません"));
     }
@@ -269,7 +270,7 @@ pub(super) fn parts(meter: &mut Meter, name: &str, f: &Expr, weight: &Expr, s: &
         (false, true) => format!("d{name} で測りました（範囲の中で {name} は動かない）"),
     };
     if !left.is_empty() {
-        note.push_str(&format!("。範囲に入らない端の {}は数えない", left.join("・")));
+        note.push_str(&format!("。範囲に入らない端の {} は数えない", left.join("・")));
     }
     out.notes.insert(0, note);
     Ok(out)

@@ -676,6 +676,15 @@ impl Parser<'_> {
                 };
                 self.expect(Tok::RParen, "閉じ括弧 ')'")?;
                 let body = self.term()?;
+                // ∫_A f dF の F が決めた関数なら、積む文字は x で、測り方が F の増分（文書 41 の D2）
+                if let (Expr::Var(d), Some(f)) = (&measure, &named) {
+                    let function = d == "dx" && !matches!(f.as_str(), "x" | "y" | "z") && self.names.iter().any(|n| n == f) && !crate::expand::is_factor_name(f) && !body.uses_var(f);
+                    if function {
+                        let at = Expr::Apply { name: f.clone(), primes: 0, args: vec![Expr::Var("x".into())] };
+                        let increment = Expr::Binder { op: "increment".into(), var: "x".into(), args: Vec::new(), body: Box::new(at) };
+                        return Ok(Some(Expr::Binder { op: name.into(), var: "x".into(), args: vec![set_value(set), increment], body: Box::new(body) }));
+                    }
+                }
                 let var = named.unwrap_or_else(|| moving_letter(&body, self.names));
                 Ok(Some(Expr::Binder { op: name.into(), var, args: vec![set_value(set), measure], body: Box::new(body) }))
             }

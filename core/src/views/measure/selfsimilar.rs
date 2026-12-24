@@ -174,6 +174,7 @@ pub(super) fn system(maps: &[Fold], params: &Params) -> Result<(System, bool), S
 
 /// 1 点・一様な密度になる組は、点の重み・密度に直した部分
 pub(super) fn plain(maps: &[Fold], weight: &Expr, params: &Params) -> Result<Option<Part>, String> {
+    super::note_sliders(weight, params);
     let (sys, exact) = system(maps, params)?;
     let (lo, hi) = (exprs::of_rat(&sys.hull.0), exprs::of_rat(&sys.hull.1));
     let (Some(lo), Some(hi)) = (lo, hi) else { return Ok(None) };
@@ -240,6 +241,7 @@ fn coefficients(e: &Expr) -> Option<Vec<Expr>> {
 /// $\int_sg\,d\mu$（`g` は x の式。展開したもの）
 pub(super) fn mass(meter: &mut Meter, name: &str, maps: &[Fold], g: &Expr, s: &SetE) -> Result<Mass, String> {
     let params = meter.x.params;
+    super::note_sliders(g, params);
     let (sys, exact) = system(maps, params)?;
     let sets = Sets::new(params);
     if sets.countable(s) {

@@ -686,7 +686,8 @@ pub(super) fn painted(x: &mut Expander, e: &Expr) -> Option<(Ask, &'static str)>
     const LINE: &str = "数直線の集合の上の積分の値";
     const INCREMENT: &str = "関数の増分で測る積分の値";
     if let Some(q) = asked(x, e) {
-        return Some((q.ok()?, "ルベーグ積分の値"));
+        let grown = matches!(e, Expr::Binder { args, .. } if matches!(args.get(1), Some(Expr::Binder { op, .. }) if op == "increment"));
+        return Some((q.ok()?, if grown { INCREMENT } else { "ルベーグ積分の値" }));
     }
     match e {
         Expr::Binder { op, var, args, body } if op == "lebint" => {

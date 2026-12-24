@@ -339,6 +339,8 @@ pub(crate) fn value(e: &Expr, v: &str, at: &Expr, right: bool, params: &Params) 
     if !jumps(e, v) || at.infinity_sign().is_some() {
         return None;
     }
+    super::measure::note_sliders(e, params);
+    super::measure::note_sliders(at, params);
     if super::measure::number(at, params).is_some() {
         return at_number(e, v, at, right, params).ok();
     }

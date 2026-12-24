@@ -59,6 +59,8 @@ fn spike(x: &mut Expander, f: &Expr, g: &Expr, a: f64, b: f64) -> Result<(Expr, 
     }
     let slope = crate::diff::diff(&g, "x")?;
     let open = x.scalar(f)?;
+    super::note_sliders(&g, x.params);
+    super::note_sliders(&open, x.params);
     let (mut sum, mut exact, mut seen) = (num(0.0), true, Vec::new());
     for r in roots(x, &g, a, b)? {
         let at = |e: &Expr| exprs::put(e, "x", &r.e);

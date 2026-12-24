@@ -93,6 +93,7 @@ fn total(x: &mut Expander, c: &Curve, segs: Vec<(Option<Expr>, Option<Expr>)>) -
         let d = diff(p, LETTER)?;
         square = add(square, mul(d.clone(), d));
     }
+    point.iter().for_each(|p| super::note_sliders(p, x.params));
     let speed = Expr::Call(Func::Sqrt, vec![square]);
     let mut sum = Expr::Num(0.0);
     let mut ranges = Vec::new();

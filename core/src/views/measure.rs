@@ -102,6 +102,14 @@ pub(crate) fn numbers(e: &Expr, v: &str, xs: &[f64], params: &Params) -> Option<
     exprs::values(e, v, xs, params)
 }
 
+/// 式の中のスライダーを、使ったものに数える。今の値では答えに出てこなくても（高さ 0 の段）、動かしたら計算し直すため
+pub(crate) fn note_sliders(e: &Expr, params: &Params) {
+    let mut vars = Vec::new();
+    e.collect_vars(&mut vars);
+    vars.retain(|v| params.contains_key(v));
+    crate::expand::note_params(&vars);
+}
+
 /// 片側から近づけた極限の式（±∞ なら `Err(符号)`。式の形で求められなければ None）
 pub(crate) fn side_limit(e: &Expr, v: &str, at: &Expr, right: bool, params: &Params) -> Option<Result<Expr, i32>> {
     exprs::limit_at(e, v, at, if right { 1 } else { -1 }, params)
@@ -494,9 +502,10 @@ fn essential(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Val, String> {
 /// $\int_a^bf\,dg$ の、g の中のカントール関数の分の値と、残りの g（変数 `v` の式）。カントール関数が無ければ `None`（`darboux.rs` から）
 pub(crate) fn singular_increment(x: &mut Expander, f: &Expr, g: &Expr, v: &str, ends: [&Expr; 2]) -> Option<Result<(Mass, Expr), String>> {
     let open = |x: &mut Expander, e: &Expr| x.scalar(&if v == "x" { e.clone() } else { exprs::put(e, v, &exprs::var("x")) });
-    let g = crate::expand::isolated(|| open(x, g)).ok().filter(selfsimilar::uses_cantor)?;
+    let name = if let Expr::Apply { name, .. } = g { name.clone() } else { "積む側の関数".into() };
+    let g = crate::expand::isolated(|| crate::diff::exactly(|| open(x, g))).ok().filter(selfsimilar::uses_cantor)?;
     let go = |x: &mut Expander| -> Result<(Mass, Expr), String> {
-        let (parts, rest) = selfsimilar::of_body(x, &g, "g")?.ok_or("内部エラー: カントール関数の増分")?;
+        let (parts, rest) = selfsimilar::of_body(x, &g, &name)?.ok_or("内部エラー: カントール関数の増分")?;
         let f = open(x, f)?;
         let on = SetE::closed(ends[0].clone(), ends[1].clone());
         let mass = lebesgue::Ask::of(x, &f, "x", &on, Measure { parts, assumed: None })?.value(x)?;
