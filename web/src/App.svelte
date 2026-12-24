@@ -3178,6 +3178,9 @@
   /** 計算エンジン用の式の、集合の定義 `S = {…}`・`S = A ∪ B`・`S = ∂A`・`S = @cl(A)`（右辺に集合の記号がある）。矢印の書き方の写像 `@arrow f = ⦃…⦄`（文書 13 の RL2）も */
   const SET_DEF_HEAD = /^\s*(?:@arrow\s+)?([A-Za-z]\d*|\{\w+\})\s*=.*([⦃∪∩∖△ᶜ∁∂]|@(cl|interior|ext)\b)/
 
+  /** 数の集合の記号だけの右辺 `A=ℝ`・`A=ℂ`・`A=ℤ×ℤ`（この名前を写した `B=A` も定義と分かるように。文書 34 の NS1） */
+  const NUMBER_SET_HEAD = /^\s*([A-Za-z]\d*|\{\w+\})\s*=\s*[ℝℤℕℚℂ][ℝℤℕℚℂ×^()\d\s]*$/
+
   /** 計算エンジン用の式の、点のリストの定義 `P_1=[(1,1),…]`（周転円の γ に名前で使う。文書 4 の E2）。名前の _ は計算エンジンでは消える（P_1 → P1） */
   const POINT_LIST_HEAD = /^\s*([A-Za-z])_?(\d*)\s*=\s*\[\s*\(/
 
@@ -3186,7 +3189,7 @@
     if (list) return list[1] + list[2]
     const statement = statementName(source)
     if (statement) return statement
-    return (source.match(DEF_HEAD) ?? source.match(SET_DEF_HEAD))?.[1].replace(/^([A-Za-z])_(?=\d)/, '$1') ?? sequenceDefinitionName(source) ?? viewDefinitionName(source)
+    return (source.match(DEF_HEAD) ?? source.match(SET_DEF_HEAD) ?? source.match(NUMBER_SET_HEAD))?.[1].replace(/^([A-Za-z])_(?=\d)/, '$1') ?? sequenceDefinitionName(source) ?? viewDefinitionName(source)
   }
 
   /** 式の欄の LaTeX → 計算エンジン用の式（変換できなければ null）の覚え（同じ名前の定義を探すたびに全部の行を変換しないように） */
