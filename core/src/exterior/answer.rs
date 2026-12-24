@@ -31,12 +31,11 @@ pub(super) enum Claim {
 }
 
 /// 交代でない理由の文
-pub(super) fn flaw(r: &Reader, name: &str, count: usize, f: &Multilinear) -> Option<String> {
+pub(super) fn flaw(r: &Reader, name: &str, f: &Multilinear) -> Option<String> {
     let (table, found) = f.parts.values().find_map(|t| fieldnum::exterior::tensor::flaw(&r.s.ring, t).map(|x| (t, x)))?;
     let n = pretty_name(name);
     let call = |w: &[usize]| format!("{n}({})", w.iter().map(|k| format!("e{}", below(k + 1))).collect::<Vec<_>>().join(", "));
     let at = |w: &Vec<usize>| table.terms.get(w).map_or("0".into(), |c| Style::Plain.coef(&r.s, c));
-    let _ = count;
     Some(match found {
         Flaw::Same { word, .. } => format!("{n} は交代ではありません（同じベクトルを入れても 0 になりません: {} = {}）。∧ からの線型写像は決まりません", call(&word), at(&word)),
         Flaw::Swap { at: (i, j), word } => {
@@ -128,7 +127,7 @@ fn gaps(r: &Reader, a: &Value, b: &Value) -> Got<Claim> {
         },
         _ => {
             let (Some(p), Some(q)) = (a.element(&r.s), b.element(&r.s)) else { return Err(Halt::Not) };
-            let dim = p.join(&q)?;
+            p.join(&q)?;
             let x = p.x.sub(&r.s.ring, &q.x);
             // 次数が違い、どちらも 0 でないと分かっているとき
             if let (Some(Some(m)), Some(Some(n))) = (p.x.degree(), q.x.degree()) {
@@ -137,7 +136,6 @@ fn gaps(r: &Reader, a: &Value, b: &Value) -> Got<Claim> {
                     return Ok(Claim::Fixed(false, format!("左は {}（{}）、右は {}（{}）", Style::Plain.elem(&r.s, &p), shape(&p), Style::Plain.elem(&r.s, &q), shape(&q))));
                 }
             }
-            let _ = dim;
             Ok(Claim::Gaps(x.terms.iter().map(|(k, c)| (named(k, false), c.clone())).collect()))
         }
     }
@@ -567,14 +565,12 @@ pub(super) fn value(r: &Reader, v: &Value) -> Got<Shown> {
                         let f = r.field.plain();
                         format!(" Λ{0}({f}{1}) → Λ{0}({f}{2})", super::say::raised(k), super::say::raised(a), super::say::raised(b))
                     });
-                    out.kind = format!("{}{size}（基底 e_I についての {}×{} の行列）{over}", name.trim_end_matches(" の写像").to_string() + " の写像", t.rows.len(), t.cols);
+                    out.kind = format!("{name}{size}（基底 e_I についての {}×{} の行列）{over}", t.rows.len(), t.cols);
                     if t.rows.is_empty() || t.cols == 0 {
                         out.notes.push("次数が次元より大きいので、0 次元の空間の写像です".into());
                     } else if t.rows.len() <= 10 && t.cols <= 10 {
                         out.latex = Some(Style::Latex.matrix(s, &t));
                         if t.cols > 1 {
-                            let keys = fieldnum::exterior::keys(k + 12, k, 100_000).unwrap_or_default();
-                            let _ = keys;
                             out.notes.push(format!("列の順は {}", order(t.cols, k, m.sizes().map(|x| x.0))));
                         }
                     } else {

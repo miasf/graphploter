@@ -366,19 +366,16 @@ fn one(sheet: &Sheet, k: usize, original: &str, mine: bool) -> Fate {
     let line = &sheet.lines[k];
     let (field, dim) = setting(sheet, line);
     let first = read_row(sheet, line, original, mine, field, dim);
-    // 空間の行が、この行と関係の無い次元だったとき
-    match (&first, dim) {
-        (Fate::Fail(_), Some(_)) => match read_row(sheet, line, original, mine, field, None) {
-            f @ (Fate::Fail(_) | Fate::Keep) if !matches!(f, Fate::Keep) => first,
-            Fate::Keep => first,
-            // 次元を外して読めても、書いた空間に無い e_i は誤りのまま（所属の文は、無いことが答え）
-            other if !line.contains(['∈', '∉']) && ( reach(sheet, line).iter().any(|n| sheet.spaces.contains(n)) || sheet.spaces.len() == 1 && line_needs(sheet, line, dim)) => {
-                let _ = other;
-                first
-            }
-            other => other,
-        },
-        _ => first,
+    if !matches!(first, Fate::Fail(_)) || dim.is_none() {
+        return first;
+    }
+    // 空間の行が、この行と関係の無い次元だったとき: 次元を外して読む。ただし、書いた空間に無い e_i は誤りのまま（所属の文は、無いことが答え）
+    let near = reach(sheet, line).iter().any(|n| sheet.spaces.contains(n));
+    let outside = near || sheet.spaces.len() == 1 && line_needs(sheet, line, dim);
+    match read_row(sheet, line, original, mine, field, None) {
+        Fate::Fail(_) | Fate::Keep => first,
+        _ if outside && !line.contains(['∈', '∉']) => first,
+        other => other,
     }
 }
 
@@ -719,7 +716,7 @@ fn defined(r: &Reader, line: &str, original: &str, name: &str, def: &Def, vector
                 let args = letters.iter().map(|l| screen_name(l)).collect::<Vec<_>>();
                 let shown = if name.starts_with("bar_") { format!("{}̄", screen_name(bare)) } else { screen_name(name) };
                 let uses = used(r, line, &[]);
-                return Ok(match answer::flaw(r, &from, k, &f) {
+                return Ok(match answer::flaw(r, &from, &f) {
                     Some(why) => Fate::Mine(Box::new(Shown { kind: format!("成り立たない（偽）。{why}"), uses, ..Shown::default() })),
                     None => {
                         let mut table: Vec<String> = Vec::new();

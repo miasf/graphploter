@@ -539,6 +539,19 @@ fn induced_maps_between_different_spaces() {
     assert_eq!(page("A=⟦a,b;c,d⟧").exact("( {Lambda} ^(2)A)(e_1∧e_2)"), "(ad-bc)e1∧e2".replace("ad-bc", "a d-b c"));
 }
 
+/// 倍率の計算規則: 積・転置・相似・三角行列（文書 40 の EA2）
+#[test]
+fn rules_for_the_multiplier() {
+    let p = page("Ae_1∧Ae_2=D(A) e_1∧e_2;;A=⟦3,1;1,2⟧;;B=⟦1,4;0,2⟧;;P=⟦1,1;1,2⟧");
+    for yes in ["D(AB)=D(A)D(B)", "D(A^(T))=D(A)", "D(P^(-1)AP)=D(A)", "D(B)=1*2", "D(2A)=4D(A)", "D(A^(2))=D(A)^(2)", "D(P^(-1))=1/D(P)", "( {Lambda} ^(2)(A^(T)))(e_1∧e_2)=( {Lambda} ^(2)A)(e_1∧e_2)"] {
+        p.holds(yes);
+    }
+    for no in ["D(AB)=D(A)+D(B)", "D(A^(T))=-D(A)", "D(P^(-1)A)=2D(A)", "D(B)=1+2", "D(2A)=2D(A)", "D(A+B)=D(A)+D(B)", "D(A^(-1))=D(A)"] {
+        p.fails(no);
+    }
+    page("Ae_1∧Ae_2=D(A) e_1∧e_2;;A=⟦1,2;2,4⟧").refused("D(A^(-1))=1", "逆行列はありません");
+}
+
 /// 行列式を、最高次の倍率として自分で定義する
 #[test]
 fn the_determinant_as_a_multiplier() {
@@ -816,6 +829,13 @@ fn the_unfolding_of_a_wedge() {
         assert!(s.arrows.iter().any(|a| a.tag.contains(part)), "{part}");
     }
     assert_eq!(s.labels[0].text, "+5 e₁∧e₂");
+    // 札は、太い平行四辺形では中、細いときは右の外
+    let near = |s: &Scene| s.labels[0].at[0];
+    assert!(near(&s) > 0.0 && near(&s) < 2.0);
+    let thin = p.clone().with("d", 0.5).scene("T(e_1)∧T(e_2)");
+    assert!(near(&thin) > 4.0, "{:?}", thin.labels);
+    // 矢印の先の札は、下付きの字
+    assert!(s.arrows.iter().any(|a| a.tag == "T(e₁)") && s.arrows.iter().any(|a| a.tag == "T(e₂)"));
     // T e₁ = (a, c)・T e₂ = (b, d) をつかむ
     assert_eq!(s.handles.len(), 2);
     assert_eq!(s.handles[0].write[..2], [Write::Param("a".into()), Write::Param("c".into())]);
@@ -844,6 +864,12 @@ fn six_terms_of_a_solid() {
     has(&f.texts[7], "39 倍");
     assert_eq!(s.graphs[0].series[0].ys.last(), Some(&39.0));
     assert_eq!(s.labels[0].text, "+39 e₁∧e₂∧e₃");
+    // サンプルの行列: 8 − 1 + s − 2 − 2 + 2s = 3 + 3s
+    let p = page("A=⟦2,1,1;1,2,-1;1,s,2⟧");
+    for (v, text) in [(1.0, "+6 e₁∧e₂∧e₃"), (-1.0, "0（1 次従属）"), (-2.0, "−3 e₁∧e₂∧e₃")] {
+        assert_eq!(p.clone().with("s", v).scene("Ae_1∧Ae_2∧Ae_3").labels[0].text, text);
+    }
+    p.holds("Ae_1∧Ae_2∧Ae_3=(3+3s) e_1∧e_2∧e_3");
 }
 
 // ---- 双対・直和・文字の次元 ----

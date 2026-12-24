@@ -701,8 +701,7 @@ impl<'a> Reader<'a> {
                     let Value::Num(k) = self.range(t, a, b, env)? else { return Err(Halt::Not) };
                     self.s.rational(&k).and_then(|q| num::as_int(&q)).and_then(|n| i64::try_from(n).ok())
                 };
-                if let (None, Some(two)) = (fixed, self.s.rational(c).filter(|q| *q == Rat::from(num::Int::from(2)))) {
-                    let _ = two;
+                if fixed.is_none() && self.s.rational(c) == Some(Rat::from(num::Int::from(2))) {
                     if let Ok(Count::Letters(k)) = self.count(t, (a, b), env, "べきの数") {
                         if !self.s.opaque(&k) && !self.s.named(&[&k]).iter().any(|n| self.sheet.params.contains_key(n)) {
                             return Ok(Value::Num(general::two(&self.s, &k)));
@@ -719,7 +718,15 @@ impl<'a> Reader<'a> {
                 }
             }
             Value::Map(m) => {
-                let k = self.size_at(t, (a, b), env, "行列のべき")?;
+                let k = self.whole_at(t, (a, b), env, "行列のべき")?;
+                let inverted;
+                let m = if k < 0 {
+                    inverted = self.inverse(m)?;
+                    &inverted
+                } else {
+                    m
+                };
+                let k = k.unsigned_abs() as usize;
                 let Some(x) = m.table(&self.s)?.filter(|x| x.cols == x.rows.len() && k <= 200) else { return Err(Halt::Not) };
                 let one = Matrix::new((0..x.cols).map(|i| (0..x.cols).map(|j| if i == j { self.s.ring.one() } else { self.s.ring.zero() }).collect()).collect(), x.cols);
                 let p = (0..k).try_fold(one, |p, _| product(&self.s, &p, &x))?;
@@ -735,6 +742,23 @@ impl<'a> Reader<'a> {
             }
             _ => Err(Halt::Not),
         }
+    }
+
+    /// 逆行列（成分が数のとき。$\mathbb F_p$ でも）
+    fn inverse(&self, m: &Map) -> Got<Map> {
+        let Some(x) = m.table(&self.s)?.filter(|x| x.cols == x.rows.len()) else { return Err(Halt::Not) };
+        let n = x.cols;
+        let base = &self.s.ring.base;
+        let cells: Option<Vec<Rat>> = x.rows.iter().flat_map(|r| r.iter().map(|c| self.s.rational(c)).chain((0..n).map(|_| None::<Rat>).map(|_| Some(Rat::ZERO)))).collect();
+        let Some(mut cells) = cells else { return say("文字の入った行列の逆行列は、ここではまだ使えません") };
+        (0..n).for_each(|i| cells[i * 2 * n + n + i] = Rat::ONE);
+        let (r, pivots) = fieldnum::canonical::rref(base, &fieldnum::canonical::Mat { rows: n, cols: 2 * n, a: cells });
+        if pivots.iter().filter(|p| **p < n).count() < n {
+            return say("行列式が 0 なので、逆行列はありません");
+        }
+        let rows = (0..n).map(|i| (0..n).map(|j| self.s.ring.number(r.at(i, n + j).clone())).collect()).collect();
+        let inverse = Matrix::new(rows, n);
+        Ok(Map { grade: m.grade, how: if m.grade == Grade::K(1) { How::Induced(inverse) } else { How::Table(inverse) } })
     }
 
     /// 字句 a..b を、式のままの数の塊に。中に動く文字があれば読めない
@@ -1725,7 +1749,7 @@ impl<'a> Reader<'a> {
                 }
                 Err(e) => return Err(e),
             };
-            if let Some(why) = super::answer::flaw(self, name, letters.len(), &f) {
+            if let Some(why) = super::answer::flaw(self, name, &f) {
                 return say(why);
             }
             let mut out = Ext::zero();

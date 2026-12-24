@@ -37,10 +37,9 @@ fn whole(s: &Scalars, c: &C) -> Option<i64> {
 }
 
 /// 整数の定数の項と、残り
-fn shift(s: &Scalars, c: &C) -> Option<(i64, C)> {
+fn shift(c: &C) -> Option<(i64, C)> {
     let mut rest = c.clone();
     let k = rest.terms.remove(&Vec::new()).map_or(Some(0), |q| num::as_int(&q).and_then(|n| i64::try_from(n).ok()))?;
-    let _ = s;
     Some((k, rest))
 }
 
@@ -68,7 +67,7 @@ pub(super) fn choose(s: &Scalars, n: &C, k: &C) -> C {
 
 /// $2^N$
 pub(super) fn two(s: &Scalars, n: &C) -> C {
-    let Some((a, rest)) = shift(s, n) else { return s.letter(Letter::Two(Box::new(n.clone()))) };
+    let Some((a, rest)) = shift(n) else { return s.letter(Letter::Two(Box::new(n.clone()))) };
     let factor = |a: i64| {
         let p = Rat::from(super::scalar::power(2, a.unsigned_abs() as usize));
         s.number(&if a < 0 { Rat::ONE / p } else { p }).unwrap_or_default()
@@ -165,8 +164,8 @@ fn level(s: &Scalars, c: &C) -> C {
     let all: Vec<(u32, C, C)> = c.letters().into_iter().filter_map(|v| if let Letter::Choose(x) = s.name(v) { Some((v, x.0, x.1)) } else { None }).collect();
     let mut out = c.clone();
     for (v, n, k) in &all {
-        let Some((a, base)) = shift(s, n) else { continue };
-        let low = all.iter().filter_map(|x| shift(s, &x.1).filter(|y| y.1 == base).map(|y| y.0)).min().unwrap_or(a);
+        let Some((a, base)) = shift(n) else { continue };
+        let low = all.iter().filter_map(|x| shift(&x.1).filter(|y| y.1 == base).map(|y| y.0)).min().unwrap_or(a);
         if !(0..=12).contains(&(a - low)) || a == low {
             continue;
         }

@@ -153,12 +153,30 @@ pub(super) fn area(row: &Row, u: P, v: P, look: Look, out: &mut Scene) {
             steady.iter().copied().chain(words).collect::<Vec<_>>()
         });
         tracks.push(track(Target::Arrows, data.collect()));
-        out.labels.push(Label { at: at([0.62 * half[0], 0.62 * half[1]]), text: look.value, role: Role::Result });
+        out.labels.push(Label { at: at(inside(row, u, v, look.value.chars().count())), text: look.value, role: Role::Result });
     } else {
         out.labels.push(Label { at: at([0.5 * half[0], 0.5 * half[1]]), text: look.value, role: Role::Result });
     }
     tracks.extend([track(Target::Fills(green), plus_side), track(Target::Fills(red), minus_side), track(Target::Lines(rim), rims)]);
     out.frames = Some(Frames { name: "導く順".into(), times, at: 0, tracks, texts });
+}
+
+/// 値の札（`count` 字）の左の端: 平行四辺形の真ん中に収まればそこ、細くて辺に重なるなら、右の外へ引き出す
+fn inside(row: &Row, u: P, v: P, count: usize) -> P {
+    let (wide, high) = (row.view[1] - row.view[0], row.view[3] - row.view[2]);
+    // 字の大きさを、画面の幅 1000・高さ 800 ほどの割合で見積もる
+    let (length, height) = ((count as f64 * 7.5 + 16.0) / 1000.0 * wide, 34.0 / 800.0 * high);
+    let area = cross(u, v).abs();
+    // 真ん中を通る横の幅・縦の幅
+    let across = area / u[1].abs().max(v[1].abs()).max(1e-9);
+    let up = area / u[0].abs().max(v[0].abs()).max(1e-9);
+    let middle = [0.5 * (u[0] + v[0]), 0.5 * (u[1] + v[1])];
+    // 上下の行でも辺に当たらないだけの余裕
+    if across > 1.25 * length && up > 1.5 * height {
+        return [middle[0] - 0.5 * length, middle[1]];
+    }
+    let right = [NONE, u, v, plus(u, v)].into_iter().fold(NONE, |a, b| if b[0] > a[0] { b } else { a });
+    [right[0] + 0.03 * wide, right[1] - 0.5 * height]
 }
 
 /// u から v へ回る矢印（つぶれていれば、長さ 0 のまま置く。物の数を変えない）
