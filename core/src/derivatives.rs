@@ -1,0 +1,315 @@
+//! 「微分」と呼ばれるもの（文書 41 の CG2）: 片側・劣微分・方向・行列の写像・自分で決めた演算子・演算子の積・汎関数・超関数。
+//!
+//! 入口は [`read`]（[`crate::textbook::open`] の 1 段目）。新しい書き方を、**定義の式**か、今ある計算の命令に開く。
+//! 開いた後は今までの道（極限・上限・行列・積分）が計算するので、教科書の定義のまま書いた行と同じ答えになる。
+//!
+//! | 段 | 書き方 |
+//! |---|---|
+//! | [`subgradient`] | 劣微分 $\partial f(a)$・クラークの劣微分 $\partial_Cf(a)$ |
+//! | [`sided`] | $D_+f(a)$・$D_-f(a)$・$f'_+(a)$・$f'(a+0)$・$D^+f(a)$（ディニ微分）・$D_{\mathrm{sym}}f(a)$（対称微分） |
+//! | [`matrix`] | 行列の写像の $Df(X)[H]$・$D\det(A)[H]$（積の順を保つ） |
+//! | [`direction`] | $D_vf(p)$・$Df(p)[v]$・$D^2f(p)[u,v]$ |
+//! | [`products`] | 演算子の和と積 $(\partial_t+c\,\partial_x)f$・計量つきの勾配 $\nabla_gf$ |
+//! | [`wirtinger`] | $\partial_zf$・$\partial_{\bar z}f$ |
+//! | [`functional`] | 汎関数の $DJ(u)[h]$・$\frac{\delta J}{\delta u}$ |
+//! | [`distribution`] | 超関数の微分 $\langle Du,\varphi\rangle$・$H'=\delta$ |
+//! | [`slope`] | $f'(a)$ が無限大・左右で違う点 |
+//! | [`operators`] | 自分で決めた微分・積分 $L(J(p))(x)=p(x)$（計算は [`calc`]） |
+//!
+//! - 読む形が無ければ、字の並びだけ見てすぐ帰る。利用者が同じ名前（$D$ など）を決めていれば、今までの読みのまま
+//! - どう読んだかは、行の注に書く（`notes`）
+
+use std::cell::RefCell;
+
+use crate::exact::term::Term;
+use crate::exact::{evaluate_term, Stop};
+use crate::generic::Scan;
+use crate::parser::Tok;
+use crate::textbook::{Read, Sheet};
+
+mod calc;
+mod direction;
+mod distribution;
+mod formula;
+mod functional;
+mod matrix;
+pub(crate) mod operators;
+mod products;
+mod show;
+mod sided;
+mod slope;
+mod subgradient;
+mod wirtinger;
+
+/// 書き直しの段（上から順に掛ける）
+type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
+const STEPS: &[Step] = &[sided::read, subgradient::read, functional::read, distribution::read, matrix::read, direction::read, wirtinger::read, products::read, slope::read];
+
+/// 定義の行 `S=…`・`g(x)=…` の、左辺と右辺の文（座標・スライダーの等式は定義でない）
+fn definition<'a>(line: &'a str, sheet: &Sheet) -> Option<(&'a str, &'a str)> {
+    let (head, body) = line.split_once('=')?;
+    if body.contains('=') {
+        return None;
+    }
+    let s = Scan::new(head)?;
+    let Tok::Var(v) = s.tok(0)? else { return None };
+    let name = s.len_tokens() == 1 && crate::equation::coord_index(v).is_none() && !sheet.params.contains_key(v);
+    (name || crate::parser::definition_head(&format!("{head}=0")).is_some()).then_some((head, body))
+}
+
+/// 式の一覧のほかの行（定義の行だけを開く。値の行は、その行を読むときに）
+pub(crate) fn read_line(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    if maybe(line) && definition(line, sheet).is_some() { read(line, sheet, notes) } else { Ok(None) }
+}
+
+/// これから読む行の文の、微分の書き方を開く。定義の行は右辺だけ（真偽・式の答えにはしない）
+pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    if !maybe(line) {
+        return Ok(None);
+    }
+    let Some((head, body)) = definition(line, sheet) else { return opened(line, sheet, notes) };
+    // 値にして消した名前は、行の全体の文で覚える
+    let new = opened(body.trim(), sheet, notes)?.filter(|t| answered(t).is_none());
+    Ok(new.map(|t| {
+        let line = format!("{head}={t}");
+        crate::textbook::carry(&t, &line);
+        line
+    }))
+}
+
+fn opened(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    let mut now: Option<String> = None;
+    USED.with(|u| u.borrow_mut().clear());
+    for step in STEPS {
+        if let Some(t) = step(now.as_deref().unwrap_or(line), sheet, notes)? {
+            now = Some(t);
+        }
+    }
+    let used = reached(USED.take(), sheet);
+    if let Some(t) = now.as_deref().filter(|_| !used.is_empty()) {
+        crate::textbook::depends(t, used);
+    }
+    Ok(now)
+}
+
+/// 名前と、その定義の行からたどって行き着く名前（$f$ の中のスライダー $a$ を動かしても、計算し直すため）
+fn reached(names: Vec<String>, sheet: &Sheet) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut next = names;
+    while let Some(n) = next.pop() {
+        if out.contains(&n) {
+            continue;
+        }
+        for l in &sheet.lines {
+            let Some((head, _)) = definition(l, sheet) else { continue };
+            let Some(s) = Scan::new(l) else { continue };
+            if matches!(Scan::new(head).as_ref().and_then(|s| s.tok(0)), Some(Tok::Var(v)) if *v == n) {
+                next.extend(s.names().into_iter().filter(|m| *m != n && taken(sheet, m)));
+            }
+        }
+        out.push(n);
+    }
+    out
+}
+
+/// 微分の書き方があるかもしれない文か（字の並びだけ見る。打つたび・コマごとに全部の行で呼ばれるため）
+fn maybe(line: &str) -> bool {
+    line.contains(['D', '∂', '\'']) || ["@diff(", "@bdiff(", "{delta}", "dirac"].iter().any(|w| line.contains(w))
+}
+
+thread_local! {
+    /// 値にして文から消した名前（その行が変わったら計算し直すため）
+    static USED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+fn remember(names: Vec<String>) {
+    USED.with(|u| {
+        let mut u = u.borrow_mut();
+        for n in names {
+            if !u.contains(&n) {
+                u.push(n);
+            }
+        }
+    });
+}
+
+/// 式の一覧の定義を入れて、式の値を計算する（この段は、定義の表ができる前に走る）
+fn with_definitions<T>(sheet: &Sheet, f: impl FnOnce() -> T) -> T {
+    crate::expand::isolated(|| {
+        let _defs = crate::expand::install(crate::expand::Defs::parse(&sheet.lines.join("\n"), sheet.params));
+        f()
+    })
+}
+
+/// 片側の極限の様子
+#[derive(Debug, Clone, PartialEq)]
+enum Edge {
+    At(Term),
+    /// $+\infty$・$-\infty$
+    Up,
+    Down,
+    /// 振動する（下極限と上極限）
+    Swing(Term, Term),
+    /// そちら側で実数の値が無い
+    Missing,
+    /// 決められない（理由）
+    Open(String),
+}
+
+/// `text`（x の式）の、x → a の片側の極限（[`with_definitions`] の中で使う）
+fn limit_of(text: &str, a: &str, side: i32, sheet: &Sheet) -> Edge {
+    let ask = |op: &str| evaluate_term(&format!("@{op}(x,{a},{side}) ({text})"), sheet.params).map(|t| t.0);
+    // そちら側で値が実数にならない（√x の 0 の左）なら、定義されていない
+    let near = |d: &str| evaluate_term(&format!("@at({text},x,({a}){}{d})", if side > 0 { "+" } else { "-" }), sheet.params).ok().map(|t| t.0);
+    if side != 0 && ["1/1000", "1/1000000"].iter().all(|d| near(d).is_some_and(|t| crate::exact::ball::eval(&t, 80).is_ok_and(|v| v.to_f64().1.abs() > 1e-12))) {
+        return Edge::Missing;
+    }
+    match ask("lim") {
+        Ok(t) if real(&t) => Edge::At(t),
+        Ok(t) if t.is_number() => Edge::Missing,
+        Ok(_) => Edge::Open("値の決まらない文字が残ります".into()),
+        Err(Stop::NotExist(w)) if w.starts_with('+') => Edge::Up,
+        Err(Stop::NotExist(w)) if w.starts_with('−') => Edge::Down,
+        Err(Stop::TimeUp) => Edge::Open("時間切れ".into()),
+        Err(Stop::NotExist(w) | Stop::NotFound(w)) => match (ask("liminf"), ask("limsup")) {
+            (Ok(l), Ok(h)) if real(&l) && real(&h) => Edge::Swing(l, h),
+            (_, Err(Stop::NotExist(w))) if w.starts_with('+') => Edge::Up,
+            (Err(Stop::NotExist(w)), _) if w.starts_with('−') => Edge::Down,
+            _ => Edge::Open(w),
+        },
+    }
+}
+
+/// 実数の数か
+fn real(t: &Term) -> bool {
+    t.is_number() && (crate::exact::term::re_im(t).is_some_and(|(_, im)| im.is_zero()) || crate::exact::ball::eval(t, 80).is_ok_and(|v| v.is_real()))
+}
+
+/// 数の式の、実数の厳密な値
+fn number(text: &str, sheet: &Sheet) -> Option<Term> {
+    let t = evaluate_term(text, sheet.params).ok()?.0;
+    (!t.has_division_by_zero() && real(&t)).then_some(t)
+}
+
+/// 式のまま計算した答え: 式の下の文と、右下の式（LaTeX。無ければ空）
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Answer {
+    pub kind: String,
+    pub latex: String,
+}
+
+/// 行の全体を答えに替えた印の命令 `@derived(番号)`
+const DERIVED: &str = "@derived(";
+
+thread_local! {
+    /// 印の番号ごとの答え
+    static ANSWERS: RefCell<Vec<Answer>> = const { RefCell::new(Vec::new()) };
+}
+
+/// 答えを覚えて、行の文の代わりになる印を返す
+fn answer(a: Answer) -> String {
+    ANSWERS.with(|v| {
+        let mut v = v.borrow_mut();
+        let k = v.iter().position(|x| *x == a).unwrap_or_else(|| {
+            v.push(a);
+            v.len() - 1
+        });
+        format!("{DERIVED}{k})")
+    })
+}
+
+fn answered(source: &str) -> Option<Answer> {
+    let k: usize = source.trim().strip_prefix(DERIVED)?.strip_suffix(')')?.parse().ok()?;
+    ANSWERS.with(|v| v.borrow().get(k).cloned())
+}
+
+/// 式のまま計算した行（[`crate::views::SHAPES`]）
+pub(crate) fn row(row: &crate::views::Row) -> Result<crate::views::Shaped, String> {
+    use crate::views::Shaped;
+    if let Some(a) = answered(row.source) {
+        crate::textbook::explain(row.source);
+        return Ok(Shaped::Scene(crate::scene::Scene::new(a.kind)));
+    }
+    Ok(match operators::row(row.source, row.params) {
+        None => Shaped::No,
+        Some(Err(e)) => return Err(e),
+        Some(Ok(operators::Read::Answer(a))) => Shaped::Scene(crate::scene::Scene::new(a.kind)),
+        Some(Ok(operators::Read::Instead(t))) => Shaped::Rewrite(t),
+    })
+}
+
+/// 同じ行の、右下の式（厳密値の道の入口が呼ぶ）
+pub(crate) fn report(source: &str, params: &crate::eval::Params, work: u64) -> Option<crate::exact::Report> {
+    use crate::exact::{Outcome, Report};
+    let shown = |a: Answer| {
+        if a.latex.is_empty() {
+            return Report::new(Outcome::NotFound("真偽は式の下に書きました".into()));
+        }
+        let mut rep = Report::new(Outcome::Found(Term::Sym(a.latex.clone())));
+        rep.input_latex = a.latex.clone();
+        rep.latex = a.latex;
+        rep.rules = vec!["微分の規則で、式のまま計算"];
+        rep
+    };
+    if let Some(a) = answered(source) {
+        return Some(shown(a));
+    }
+    Some(match operators::row(source.trim(), params)? {
+        Err(e) => Report::new(Outcome::NotFound(e)),
+        Ok(operators::Read::Answer(a)) => shown(a),
+        Ok(operators::Read::Instead(t)) => crate::exact::evaluate_with(&t, params, work),
+    })
+}
+
+/// 点の文の、地の文に書く形（−π/2。スライダー 1 つなら、その名前）
+fn point_text(a: &str, sheet: &Sheet) -> String {
+    let name = Scan::new(a).is_some_and(|s| s.len_tokens() == 1);
+    if name { a.trim().to_string() } else { number(a, sheet).and_then(|t| show::term_text(&t)).unwrap_or_else(|| a.trim().to_string()) }
+}
+
+/// 一覧の行 `名前(引数,…)=右辺` の、引数と右辺
+pub(crate) fn function(sheet: &Sheet, name: &str) -> Option<(Vec<String>, String)> {
+    sheet.lines.iter().find_map(|l| {
+        let (head, right) = l.split_once('=')?;
+        let (n, args) = crate::parser::definition_head(&format!("{head}=0"))?;
+        (n == name).then(|| (args, right.trim().to_string()))
+    })
+}
+
+/// 名前 `name` を、どれかの行かスライダーが決めているか（$D$・$L$ などを自分で決めた人の行は、今までの読みのまま）
+pub(crate) fn taken(sheet: &Sheet, name: &str) -> bool {
+    sheet.params.contains_key(name) || sheet.lines.iter().any(|l| decides(l, name))
+}
+
+/// 行 `line` が、名前 `name` を決める行か。D=…・D(f,x)=…・D(f)(x)=…・D_(n)=…・D((a,b),(c,d))=…・D(f,a):⇔…。
+/// D_+f(0)=2 や D(x|x|)=… の D は、決めた名前ではない
+fn decides(line: &str, name: &str) -> bool {
+    let Some(at) = line.find(['=', '⇔']).filter(|_| line.trim_start().starts_with(name) || line.trim_start().starts_with('{')) else { return false };
+    let Some(s) = Scan::new(line[..at].trim_end().trim_end_matches(':')) else { return false };
+    let head = match s.tok(1) {
+        None => true,
+        // 引数は、名前をカンマで区切ったもの（組も）だけ
+        Some(Tok::LParen) => s.close(1).is_some_and(|e| {
+            let plain = (2..e).all(|k| match s.tok(k) {
+                // i・e は、定数の字句で届く
+                Some(Tok::Var(_) | Tok::Const(_)) => !matches!(s.tok(k - 1), Some(Tok::Var(_) | Tok::Const(_) | Tok::RParen)),
+                Some(Tok::Comma) => true,
+                Some(Tok::LParen) => matches!(s.tok(k - 1), Some(Tok::LParen | Tok::Comma)),
+                Some(Tok::RParen) => true,
+                _ => false,
+            });
+            // D(H)=δ は超関数の等式
+            let equation = e == 3 && matches!(s.tok(2), Some(Tok::Var(v)) if v == "H") && s.tok(e + 1).is_none() && line[at..].contains("{delta}");
+            plain && !equation && matches!(s.tok(e + 1), None | Some(Tok::LParen))
+        }),
+        Some(Tok::Sub) => s.close(2).is_some_and(|e| e + 1 == s.len_tokens()),
+        _ => false,
+    };
+    head && matches!(s.tok(0), Some(Tok::Var(v)) if v == name)
+}
+
+/// 近づける文字。文の中にも、式の一覧の名前にも出てこないもの
+pub(crate) fn letter(sheet: &Sheet, busy: &[&str]) -> String {
+    let used = |l: &str| sheet.params.contains_key(l) || busy.iter().any(|t| crate::generic::uses(t, l)) || taken(sheet, l);
+    ["h", "k", "s", "q", "m"].into_iter().find(|l| !used(l)).map_or_else(|| "{step}".into(), String::from)
+}

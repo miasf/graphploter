@@ -75,7 +75,7 @@ fn terms<'a>(e: &'a Expr, out: &mut Vec<&'a Expr>) {
 pub(super) fn arity(x: &mut Expander, e: &Expr) -> Option<usize> {
     match e {
         Expr::Binder { op, body, .. } if op == "diff" => arity(x, body),
-        Expr::Op { op, args } if op == "ddir" => arity(x, args.get(1)?),
+        Expr::Op { op, args } if op == "ddir" || op == "dirv" => arity(x, args.get(1)?),
         Expr::Call(Func::BXor, _) => {
             let mut list = Vec::new();
             terms(e, &mut list);
@@ -103,12 +103,12 @@ pub(super) fn find(x: &mut Expander, e: &Expr, coords: &[String]) -> Option<Chan
                 e = body;
             }
             // 中身がさらに差分なら、向きは 1 つに決まらない
-            if matches!(e, Expr::Op { op, .. } if op == "ddir") || !own_order(x, e, coords) {
+            if matches!(e, Expr::Op { op, .. } if op == "ddir" || op == "dirv") || !own_order(x, e, coords) {
                 return None;
             }
             Some(Change::group(mask))
         }
-        Expr::Op { op, args } if op == "ddir" => {
+        Expr::Op { op, args } if op == "ddir" || op == "dirv" => {
             let [u, body] = args.as_slice() else { return None };
             if matches!(body, Expr::Binder { .. } | Expr::Op { .. }) || !own_order(x, body, coords) {
                 return None;

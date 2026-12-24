@@ -32,7 +32,7 @@ use crate::value_logic::{is_boolean, table, table::Table, uses};
 pub fn shape(row: &Row) -> Result<Shaped, String> {
     let s = row.source;
     // 値の演算（と、その微分）が、この行かほかの行にあるときだけ
-    let own = ["@b", "@diff(", "@ddir(", "D_(", "{Inf}", "{anf}", "{maj}"].iter().any(|t| s.contains(t));
+    let own = ["@b", "@diff(", "@ddir(", "@dirv(", "D_(", "{Inf}", "{anf}", "{maj}"].iter().any(|t| s.contains(t));
     if !own && !(s.contains('(') && crate::expand::current_defs().views.lines().iter().any(|l| l.contains("@b") || l.contains("{anf}") || l.contains("{maj}"))) {
         return Ok(Shaped::No);
     }
@@ -282,7 +282,7 @@ fn named_change(row: &Row, x: &mut Expander, e: &Expr, body: &Expr, vars: &[Stri
         f = body;
     }
     if let Expr::Op { op, args } = f {
-        f = args.get(1).filter(|_| op == "ddir").unwrap_or(f);
+        f = args.get(1).filter(|_| matches!(op.as_str(), "ddir" | "dirv")).unwrap_or(f);
     }
     if std::ptr::eq(f, e) {
         return Ok(Shaped::No);

@@ -115,6 +115,23 @@ pub struct DirReport {
 }
 
 impl DirReport {
+    /// 長さ 1 の向きで確かめた値を、長さ `r` の向き $v$ の値に（$D_vf=r\,D_{\hat v}f$。偏微分はそのまま）
+    pub fn scale(&mut self, r: f64) {
+        if r == 1.0 {
+            return;
+        }
+        self.symbolic *= r;
+        self.gradient = self.gradient.map(|g| g * r);
+        self.along = match self.along {
+            Along::Value(v) => Along::Value(v * r),
+            Along::Split { left, right } => Along::Split { left: left * r, right: right * r },
+            a => a,
+        };
+        if let Side::Value(v) = self.right {
+            self.right = Side::Value(v * r);
+        }
+    }
+
     /// 式の値として出す数（値が無い・出さないなら NaN）
     pub fn value(&self) -> f64 {
         match (self.shown, self.along) {

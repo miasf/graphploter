@@ -224,6 +224,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("matrix_family", crate::family::row),
     // 空間と写像の行 `@space(番号)`（文書 37 の LN5。`space::open` が作る。無ければすぐ帰る）
     ("spaces", subspaces::spaces::row),
+    // 自分で決めた微分・積分・式のまま計算した微分の行（文書 41 の CG2）
+    ("derivatives", crate::derivatives::row),
     // 両辺が乱数の平均・分散の値の等式 Var(X) = E[X²] − E[X]²（文書 36 の RG1）。関数の定義の形なので先に
     ("random", random::equality),
     // 条件で決めた写像の行 `@condmap(番号)`（文書 36 の RG5。`implicit_maps::open` が作る。無ければすぐ帰る）

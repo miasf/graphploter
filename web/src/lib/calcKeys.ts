@@ -45,12 +45,12 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         { ...key('Π', '\\prod_{n=1}^{#?}#?', '総積 Π。長押しで、範囲を下に書く形 Π_{k∈A}・Π_{1≤k≤9}'), variants: ['\\prod_{k\\in #?}#?', '\\prod_{#?}#?'] },
         { ...key('∫ₐᵇ', '\\int_{#?}^{#?}#?\\,dx', '定積分。長押しで、範囲を下に書く形 ∫_{[0,1]}・∫_{0≤x≤1}・∫_A、とびとびの点 𝕋 の上の ∫ f Δt、q 積分 ∫ f d_q x と、主値 PV・有限部分 f.p.'), variants: ['\\operatorname{PV}\\int_{#?}^{#?}#?\\,dx', '\\operatorname{f.p.}\\int_{#?}^{#?}#?\\,dx', '\\int_{#?}#?\\,dx', '\\int_{x\\in #?}#?\\,dx', '\\iint_{#?}#?\\,dx\\,dy', '\\iiint_{#?}#?\\,dx\\,dy\\,dz', '\\int_{\\mathbb{T}}#?\\,\\Delta t', '\\int_{0}^{#?}#?\\,d_{q}x'] },
         key('∫dx', '\\int #?\\,dx', '不定積分（積分定数を省く）'),
-        // 分数階・q 微分・時間尺度の微分（文書 41 の CG4）は長押しに
+        // 分数階・q 微分・時間尺度の微分（文書 41 の CG4）と、微分の種類（CG2）は長押しに
         {
-          ...key('d/dx', '\\frac{d}{dx}#?', '微分（長押しで、分数階の微分 D^{1/2}・カプートの ᶜD^{1/2}・始まりの点 a を書く形・分数階の積分 I^{1/2}・q 微分 D_q・時間尺度の微分 f^Δ）'),
-          variants: ['D^{1/2}#?', '{}^{C}D^{1/2}#?', '{}_{#?}D_{x}^{\\alpha}#?', 'I^{1/2}#?', 'D_{q}#?', 'f^{\\Delta}\\left(#?\\right)'],
+          ...key('d/dx', '\\frac{d}{dx}#?', '微分（長押しで、分数階の微分 D^{1/2}・カプートの ᶜD^{1/2}・始まりの点 a を書く形・分数階の積分 I^{1/2}・q 微分 D_q・時間尺度の微分 f^Δ・右と左からの微分係数 D₊f(a)・D₋f(a)、上のディニ微分 D⁺f(a)、導関数の片側の極限 f′(a+0)、劣微分 ∂f(a)（下から支える直線の傾きの全部）・クラークの劣微分 ∂_C f(a)（f は定義した関数）'),
+          variants: ['D^{1/2}#?', '{}^{C}D^{1/2}#?', '{}_{#?}D_{x}^{\\alpha}#?', 'I^{1/2}#?', 'D_{q}#?', 'f^{\\Delta}\\left(#?\\right)', 'D_{+}f\\left(#?\\right)', 'D_{-}f\\left(#?\\right)', 'D^{+}f\\left(#?\\right)', "f'\\left(#?+0\\right)", '\\partial f\\left(#?\\right)', '\\partial_{C}f\\left(#?\\right)'],
         },
-        { ...key('∂/∂x', '\\frac{\\partial}{\\partial x}#?', '偏微分。長押しで、決めた関数 u(x,t) が満たすかを調べる文 u_t = u_xx・Δu = 0'), variants: ['u_t=u_{xx}', '\\Delta u=0'] },
+        { ...key('∂/∂x', '\\frac{\\partial}{\\partial x}#?', '偏微分。長押しで、決めた関数 u(x,t) が満たすかを調べる文 u_t = u_xx・Δu = 0、演算子の和と積 (∂_t + c∂_x)f・(∂_x + y)(∂_x − y)f、複素数の ∂f/∂z̄'), variants: ['u_t=u_{xx}', '\\Delta u=0', '\\left(\\partial_{t}+#?\\,\\partial_{x}\\right)f', '\\left(\\partial_{x}+y\\right)\\left(\\partial_{x}-y\\right)f', '\\partial_{\\bar z}f'] },
         { ...key('d²/dx²', '\\frac{d^{2}}{dx^{2}}#?', '2 階の微分。長押しで、端 2 つの条件の行 −u″ = f, u(0) = 0, u(1) = 0'), variants: ['-u\'\'=#?,\\ u\\left(0\\right)=0,\\ u\\left(1\\right)=0', '-\\left(#?\\,u\'\\right)\'=#?,\\ u\\left(0\\right)=0,\\ u\\left(1\\right)=0'] },
         { ...key("f′", "#@^{\\prime}", '導関数 f′（定義した関数・括弧の式 (x^x)′・絶対値 |x|′ の後ろに。長押しで k 回の導関数の値 f⁽ᵏ⁾(a)。k は Σ の番号でもよい）'), variants: ['f^{\\left(#?\\right)}\\left(#?\\right)'] },
       ],
@@ -66,11 +66,17 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
           variants: ['\\Delta a_{n}', '\\Delta^{#?}f\\left(0\\right)', 'Ea_{n}', '#@^{\\underline{#?}}', '\\left[#?\\right]_{q}', '\\left[#?\\right]_{q}!'],
         },
         { ...key('∇ₓ', '\\nabla_{x}#?', '後退差分 f(x) − f(x−h)（長押しで、数列の後退差分 ∇aₙ）'), variants: ['\\nabla a_{n}'] },
-        key('δₓ', '\\delta_{x}#?', '中心差分 f(x+h/2) − f(x−h/2)'),
+        {
+          ...key('δₓ', '\\delta_{x}#?', '中心差分 f(x+h/2) − f(x−h/2)。長押しで、汎関数 J(u) = ∫ L dx の微分 DJ(u)[h]・δJ/δu と、超関数の微分 ⟨Dδ, φ⟩・H′ = δ'),
+          variants: ['DJ\\left(u\\right)\\left[h\\right]', '\\frac{\\delta J}{\\delta u}', '\\left\\langle D\\delta,\\varphi\\right\\rangle', "H'=\\delta"],
+        },
         key('∬_D', '\\iint_{D}#?\\,dA', '平面の領域 D の上の 2 重積分（D の範囲は式の下の欄に書く。線積分・面積分は「積分」のページ）'),
         key('∭_V', '\\iiint_{V}#?\\,dV', '空間の領域 V の上の 3 重積分（V の範囲は式の下の欄に書く）'),
         key('fₓ', '#@_{x}', '偏微分の添字 f_x = ∂f/∂x（定義した関数の名前の後ろに。f_{yx} は y、x の順に微分。添字は x, y, z）'),
-        key('D₁f', 'D_{1}#?', '1 番目の変数での偏微分 D₁f（f(x, y) なら ∂f/∂x。D₂f は 2 番目）'),
+        {
+          ...key('D₁f', 'D_{1}#?', '1 番目の変数での偏微分 D₁f（f(x, y) なら ∂f/∂x。D₂f は 2 番目）。長押しで、向き v の微分 D_v f(p)・2 つの向きの D²f(p)[u, v]・行列の写像の微分 Df(X)[H]・D det(A)[H]'),
+          variants: ['D_{\\left(#?,#?\\right)}f\\left(#?,#?\\right)', 'D^{2}f\\left(#?,#?\\right)\\left[\\left(1,0\\right),\\left(0,1\\right)\\right]', 'Df\\left(X\\right)\\left[H\\right]', 'D\\det\\left(A\\right)\\left[H\\right]'],
+        },
       ],
       [
         key('{⋮', '\\begin{cases}#? & #?\\\\ #? & \\text{otherwise}\\end{cases}', '場合分け（値 & 条件）'),

@@ -76,12 +76,17 @@ const names: [string, string | null][] = [
   [String.raw`x\sim y\iff x-y\in\mathbb{Z}`, null],
   [String.raw`f(x)\sim x^2`, null],
   [String.raw`y=x^2`, null],
+  [String.raw`L\left(f\right)\left(x\right)=\lim_{k\to0}\frac{f\left(x+k\right)-f\left(x\right)}{k}`, 'L'],
+  [String.raw`J_1\left(f\right)\left(x\right)=\int_{0}^{x}f\left(t\right)dt`, 'J1'],
+  [String.raw`L\left(J\left(p\right)\right)\left(x\right)=p\left(x\right)`, null],
+  [String.raw`s\in\partial f\left(0\right)`, null],
+  [String.raw`c\in\partial A`, 'c'],
   [String.raw`f(x,y)=0`, null],
   [String.raw`x'=y,y'=-x`, null],
 ]
 for (const [latex, want] of names) check(latex, viewDefinitionName(latexToText(latex)), want)
 // PA=LU は分解の行（文書 37 の LN3）
-// 今のサンプルの行は、どれも機能の行にならない（定義の名前の見分けが前と同じ）。C_0 = {…} は集合の漸化式の初めの段（文書 26 の SN17）、B = hull(Q) は凸包に付けた名前、K = (…) と T = (演算表) は代数（文書 32 の BA2）、G = (ℤ/12ℤ,+)・(a,s)⋆(b,t) = … は構造（文書 31 の LF6）、K = (Up(W,R), ⊆)・K = (𝒪(ℝ), …)・a = span{…} は文書 32 の BA10、φ(i,j) = … はギリシャ文字の関数、U = span{…}・V = ℝ[t]_{≤2}・x⊕y = …・a⊙x = … は空間（文書 37 の LN5）、ω = x dy − y dx・A = P dx + Q dy は微分形式（文書 36 の RG2）、K(P,Q)(x,y) = … は括弧が 2 つの定義（文書 29）
+// 今のサンプルの行は、どれも機能の行にならない（定義の名前の見分けが前と同じ）。C_0 = {…} は集合の漸化式の初めの段（文書 26 の SN17）、B = hull(Q) は凸包に付けた名前、K = (…) と T = (演算表) は代数（文書 32 の BA2）、G = (ℤ/12ℤ,+)・(a,s)⋆(b,t) = … は構造（文書 31 の LF6）、K = (Up(W,R), ⊆)・K = (𝒪(ℝ), …)・a = span{…} は文書 32 の BA10、φ(i,j) = … はギリシャ文字の関数、U = span{…}・V = ℝ[t]_{≤2}・x⊕y = …・a⊙x = … は空間（文書 37 の LN5）、ω = x dy − y dx・A = P dx + Q dy は微分形式（文書 36 の RG2）、K(P,Q)(x,y) = … は括弧が 2 つの定義（文書 29）、L(f)(x) = … は自分で決めた微分・積分（文書 41 の CG2。隠した行も定義と分かるように）
 const taken = SAMPLE_GROUPS.flatMap((g) => g.samples.flatMap((s) => s.items)).filter((it) => {
   try {
     return viewDefinitionName(latexToText(it.latex)) !== null

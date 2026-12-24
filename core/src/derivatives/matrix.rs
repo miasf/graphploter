@@ -1,0 +1,733 @@
+//! 行列の写像の微分 $Df(X)[H]=\lim_{h\to0}\frac{f(X+hH)-f(X)}h$（文書 41 の CG2）。積の順を保つ:
+//! $f(X)=X^3$ なら $X^2H+XHX+HX^2$（$3X^2H$ ではない）。
+//!
+//! | 式 | 微分 |
+//! |---|---|
+//! | $AB$ | $dA\,B+A\,dB$ |
+//! | $A^{-1}$ | $-A^{-1}\,dA\,A^{-1}$ |
+//! | $A^{\mathsf T}$ | $(dA)^{\mathsf T}$ |
+//! | $\operatorname{tr}A$ | $\operatorname{tr}dA$ |
+//! | $\det A$ | $\operatorname{tr}(\operatorname{adj}(A)\,dA)$（$A$ が正則でなくても正しい） |
+//!
+//! 式は、**語**（行列の文字の、順のある並び）の和で持つ（[`Val`]）。$X$・$H$ が数の行列なら、開いた式を今までの道が計算する。
+//! 決めていなければ、式のまま答え、等式は語が全部同じなら「真」、小さい整数の行列で外れれば「偽」と答える
+
+use std::collections::BTreeMap;
+
+use super::{direction::slots, function, taken, Answer};
+use crate::functions::Func;
+use crate::generic::Scan;
+use crate::parser::{BinOp, Expr, Tok};
+use crate::textbook::{Read, Sheet};
+
+type R<T> = Result<T, String>;
+
+/// 行列の因子: 文字か、和のまま逆行列になった式。`turned` は転置、`inverse` は逆行列
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
+struct Factor {
+    base: Base,
+    turned: bool,
+    inverse: bool,
+}
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
+enum Base {
+    Letter(String),
+    /// 和の逆行列 $(X+A)^{-1}$ の中
+    Sum(Val),
+    /// 余因子行列 $\operatorname{adj}(A)$
+    Adj(Val),
+}
+
+/// 数の因子
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
+enum Scalar {
+    Letter(String),
+    Trace(Vec<Factor>),
+    Det(Val),
+    /// $1/s$
+    Inverse(Val),
+    Call(String, Val),
+}
+
+/// 1 つの項: 係数（分子・分母）・数の因子・行列の因子
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
+struct Word {
+    scalars: Vec<Scalar>,
+    factors: Vec<Factor>,
+    by: (i64, i64),
+}
+
+/// 項の和。`matrix` は値が行列か
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
+struct Val {
+    matrix: bool,
+    words: Vec<Word>,
+}
+
+fn gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a.abs().max(1) } else { gcd(b, a % b) }
+}
+
+const BIG: &str = "係数が大きすぎます";
+
+fn ratio(a: i128, b: i128) -> R<(i64, i64)> {
+    let (mut p, mut q) = (a.abs(), b.abs());
+    while q != 0 {
+        (p, q) = (q, p % q);
+    }
+    let g = p.max(1) * if b < 0 { -1 } else { 1 };
+    Ok((i64::try_from(a / g).map_err(|_| BIG)?, i64::try_from(b / g).map_err(|_| BIG)?))
+}
+
+impl Val {
+    fn number(a: i64, b: i64) -> Val {
+        let words = if a == 0 { Vec::new() } else { vec![Word { scalars: Vec::new(), factors: Vec::new(), by: (a / gcd(a, b), b / gcd(a, b)) }] };
+        Val { matrix: false, words }
+    }
+
+    fn letter(name: &str, matrix: bool) -> Val {
+        let (scalars, factors) = if matrix { (Vec::new(), vec![Factor { base: Base::Letter(name.into()), turned: false, inverse: false }]) } else { (vec![Scalar::Letter(name.into())], Vec::new()) };
+        Val { matrix, words: vec![Word { scalars, factors, by: (1, 1) }] }
+    }
+
+    fn scalar(s: Scalar) -> Val {
+        Val { matrix: false, words: vec![Word { scalars: vec![s], factors: Vec::new(), by: (1, 1) }] }
+    }
+
+    fn zero(matrix: bool) -> Val {
+        Val { matrix, words: Vec::new() }
+    }
+
+    /// 同じ語をまとめて並べる
+    fn sorted(matrix: bool, words: Vec<Word>) -> R<Val> {
+        let mut all: BTreeMap<(Vec<Scalar>, Vec<Factor>), (i64, i64)> = BTreeMap::new();
+        for mut w in words {
+            w.scalars.sort();
+            let e = all.entry((w.scalars, w.factors)).or_insert((0, 1));
+            let (a, b) = (e.0, w.by);
+            *e = ratio(i128::from(a) * i128::from(b.1) + i128::from(b.0) * i128::from(e.1), i128::from(e.1) * i128::from(b.1))?;
+        }
+        Ok(Val { matrix, words: all.into_iter().filter(|(_, c)| c.0 != 0).map(|((scalars, factors), by)| Word { scalars, factors, by }).collect() })
+    }
+
+    fn add(self, o: Val) -> R<Val> {
+        // 数 + 行列 は、数 × 単位行列ではない
+        if self.matrix != o.matrix && !self.words.is_empty() && !o.words.is_empty() {
+            return Err("行列と数は足せません（単位行列 I を掛けてください）".into());
+        }
+        let matrix = self.matrix || o.matrix;
+        Val::sorted(matrix, self.words.into_iter().chain(o.words).collect())
+    }
+
+    fn scaled(mut self, a: i64, b: i64) -> R<Val> {
+        for w in &mut self.words {
+            w.by = ratio(i128::from(w.by.0) * i128::from(a), i128::from(w.by.1) * i128::from(b))?;
+        }
+        self.words.retain(|w| w.by.0 != 0);
+        Ok(self)
+    }
+
+    fn mul(&self, o: &Val) -> R<Val> {
+        if self.words.len() * o.words.len() > 400 {
+            return Err("式が大きくなりすぎます".into());
+        }
+        let mut out = Vec::new();
+        for a in &self.words {
+            for b in &o.words {
+                let mut factors = a.factors.clone();
+                for f in &b.factors {
+                    // A A⁻¹ = I
+                    match factors.last() {
+                        Some(g) if g.base == f.base && g.turned == f.turned && g.inverse != f.inverse => {
+                            factors.pop();
+                        }
+                        _ => factors.push(f.clone()),
+                    }
+                }
+                let mut scalars: Vec<Scalar> = a.scalars.clone();
+                for s in &b.scalars {
+                    // s · (1/s) = 1
+                    let undone = |t: &Scalar| match (t, s) {
+                        (Scalar::Inverse(v), s) | (s, Scalar::Inverse(v)) => *v == Val::scalar(s.clone()),
+                        _ => false,
+                    };
+                    match scalars.iter().position(undone) {
+                        Some(k) => {
+                            scalars.remove(k);
+                        }
+                        None => scalars.push(s.clone()),
+                    }
+                }
+                out.push(Word { scalars, factors, by: ratio(i128::from(a.by.0) * i128::from(b.by.0), i128::from(a.by.1) * i128::from(b.by.1))? });
+            }
+        }
+        Val::sorted(self.matrix || o.matrix, out)
+    }
+
+    fn turned(&self) -> R<Val> {
+        let words = self.words.iter().map(|w| {
+            let factors = w.factors.iter().rev().map(|f| Factor { turned: !f.turned, ..f.clone() }).collect();
+            Word { factors, ..w.clone() }
+        });
+        Val::sorted(self.matrix, words.collect())
+    }
+
+    fn inverse(&self) -> R<Val> {
+        if self.words.is_empty() {
+            return Err("0 の逆行列（逆数）はありません".into());
+        }
+        if !self.matrix {
+            if let [w] = self.words.as_slice() {
+                if w.scalars.is_empty() {
+                    return Ok(Val::number(w.by.1 * w.by.0.signum(), w.by.0.abs()));
+                }
+            }
+            return Ok(Val::scalar(Scalar::Inverse(self.clone())));
+        }
+        if let [w] = self.words.as_slice() {
+            if w.scalars.is_empty() {
+                let factors = w.factors.iter().rev().map(|f| Factor { inverse: !f.inverse, ..f.clone() }).collect();
+                return Ok(Val { matrix: true, words: vec![Word { scalars: Vec::new(), factors, by: (w.by.1 * w.by.0.signum(), w.by.0.abs()) }] });
+            }
+        }
+        Ok(Val { matrix: true, words: vec![Word { scalars: Vec::new(), factors: vec![Factor { base: Base::Sum(self.clone()), turned: false, inverse: true }], by: (1, 1) }] })
+    }
+
+    fn power(&self, n: i64) -> R<Val> {
+        if n.abs() > 12 {
+            return Err("行列の累乗の微分は、12 乗までにしてください".into());
+        }
+        let base = if n < 0 { self.inverse()? } else { self.clone() };
+        let one = Val { matrix: self.matrix, ..Val::number(1, 1) };
+        (0..n.abs()).try_fold(one, |acc, _| acc.mul(&base))
+    }
+
+    /// トレース。語は、巡回と転置で同じになるもののうち、いちばん小さい並びにそろえる
+    fn trace(&self) -> R<Val> {
+        let mut out = Vec::new();
+        for w in &self.words {
+            let turned: Vec<Factor> = w.factors.iter().rev().map(|f| Factor { turned: !f.turned, ..f.clone() }).collect();
+            let spin = |v: &[Factor]| (0..v.len().max(1)).map(|k| [&v[k.min(v.len())..], &v[..k.min(v.len())]].concat()).min().unwrap_or_default();
+            // tr(A A⁻¹ B) のように、輪にすると隣り合うものは、mul が片方だけ消している
+            let mut ring = w.factors.clone();
+            while ring.len() >= 2 && { let (a, b) = (&ring[0], &ring[ring.len() - 1]); a.base == b.base && a.turned == b.turned && a.inverse != b.inverse } {
+                ring.pop();
+                ring.remove(0);
+            }
+            let best = if ring.len() == w.factors.len() { spin(&w.factors).min(spin(&turned)) } else { spin(&ring) };
+            let mut scalars = w.scalars.clone();
+            scalars.push(Scalar::Trace(best));
+            out.push(Word { scalars, factors: Vec::new(), by: w.by });
+        }
+        Val::sorted(false, out)
+    }
+
+    /// 行列の文字 1 つの余因子行列を、$\operatorname{adj}(X)=\det(X)X^{-1}$ に（$X^{-1}$ の出てくる等式だけ。$X$ が正則のとき正しい）
+    fn without_adjugate(&self) -> R<Val> {
+        let mut out = Val::zero(self.matrix);
+        for w in &self.words {
+            let mut now = Val { matrix: false, words: vec![Word { scalars: Vec::new(), factors: Vec::new(), by: w.by }] };
+            let row = |f: &[Factor]| -> R<Val> {
+                let mut m = Val { matrix: true, ..Val::number(1, 1) };
+                for x in f {
+                    m = m.mul(&match &x.base {
+                        Base::Adj(v) if !x.turned && !x.inverse => Val::scalar(Scalar::Det(v.clone())).mul(&v.inverse()?)?,
+                        _ => Val { matrix: true, words: vec![Word { scalars: Vec::new(), factors: vec![x.clone()], by: (1, 1) }] },
+                    })?;
+                }
+                Ok(m)
+            };
+            for s in &w.scalars {
+                now = now.mul(&match s {
+                    Scalar::Trace(f) => row(f)?.trace()?,
+                    s => Val::scalar(s.clone()),
+                })?;
+            }
+            if self.matrix {
+                now = now.mul(&row(&w.factors)?)?;
+            }
+            out = out.add(now)?;
+        }
+        Ok(out)
+    }
+
+    /// 逆行列 $X^{-1}$ が出てくるか
+    fn inverts(&self) -> bool {
+        let f = |v: &[Factor]| v.iter().any(|f| f.inverse);
+        self.words.iter().any(|w| f(&w.factors) || w.scalars.iter().any(|s| matches!(s, Scalar::Trace(v) if f(v))))
+    }
+
+    fn adjugate(&self) -> Val {
+        Val { matrix: true, words: vec![Word { scalars: Vec::new(), factors: vec![Factor { base: Base::Adj(self.clone()), turned: false, inverse: false }], by: (1, 1) }] }
+    }
+}
+
+/// 式を読む所: 行列の文字・式の一覧
+struct Reader<'a> {
+    sheet: &'a Sheet<'a>,
+    /// 行列と読む文字
+    matrices: &'a dyn Fn(&str) -> bool,
+}
+
+fn integer(e: &Expr) -> Option<i64> {
+    match e {
+        Expr::Num(n) if n.fract() == 0.0 && n.abs() < 1e9 => Some(*n as i64),
+        Expr::Neg(a) => integer(a).map(|n| -n),
+        _ => None,
+    }
+}
+
+fn turn(e: &Expr) -> bool {
+    matches!(e, Expr::Var(t) if matches!(t.as_str(), "T" | "⊤" | "top")) || matches!(e, Expr::Text(t) if t == "T")
+}
+
+/// 式と、微分（動く文字が無ければ None の代わりに 0）
+struct Pair {
+    v: Val,
+    d: Val,
+}
+
+impl Reader<'_> {
+    /// 式の値と、`x` を `along` の向きに動かした微分。`env` は関数の引数の値
+    fn both(&self, e: &Expr, env: &[(String, Pair)], depth: usize) -> R<Pair> {
+        if depth > 16 {
+            return Err("関数の呼び出しの入れ子が深すぎます".into());
+        }
+        let go = |e: &Expr| self.both(e, env, depth);
+        let still = |v: Val| Pair { d: Val::zero(v.matrix), v };
+        Ok(match e {
+            Expr::Num(n) => {
+                let r = crate::exact::num::rat_of_literal(*n).ok_or("数を読めません")?;
+                let (a, b) = (i64::try_from(r.numerator().clone()).map_err(|_| BIG)?, i64::try_from(crate::exact::num::Int::from(r.denominator().clone())).map_err(|_| BIG)?);
+                still(Val::number(a, b))
+            }
+            Expr::Var(n) => {
+                if let Some((_, p)) = env.iter().find(|p| p.0 == *n) {
+                    return Ok(Pair { v: p.v.clone(), d: p.d.clone() });
+                }
+                if n == "I" && !taken(self.sheet, "I") {
+                    return Ok(still(Val { matrix: true, ..Val::number(1, 1) }));
+                }
+                still(Val::letter(n, (self.matrices)(n)))
+            }
+            Expr::Neg(a) => {
+                let a = go(a)?;
+                Pair { v: a.v.scaled(-1, 1)?, d: a.d.scaled(-1, 1)? }
+            }
+            Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) => {
+                let (a, b) = (go(a)?, go(b)?);
+                let s = if *op == BinOp::Add { 1 } else { -1 };
+                Pair { v: a.v.add(b.v.scaled(s, 1)?)?, d: a.d.add(b.d.scaled(s, 1)?)? }
+            }
+            Expr::Bin(BinOp::Mul, a, b) => {
+                let (a, b) = (go(a)?, go(b)?);
+                Pair { d: a.d.mul(&b.v)?.add(a.v.mul(&b.d)?)?, v: a.v.mul(&b.v)? }
+            }
+            Expr::Bin(BinOp::Div, a, b) => {
+                let (a, b) = (go(a)?, go(b)?);
+                if b.v.matrix {
+                    return Err("行列での割り算は、逆行列 X⁻¹ で書いてください".into());
+                }
+                let i = b.v.inverse()?;
+                // (a/b)' = a'/b − a b'/b²
+                let d = a.d.mul(&i)?.add(a.v.mul(&b.d)?.mul(&i)?.mul(&i)?.scaled(-1, 1)?)?;
+                Pair { v: a.v.mul(&i)?, d }
+            }
+            Expr::Bin(BinOp::Pow, a, n) if turn(n) => {
+                let a = go(a)?;
+                Pair { v: a.v.turned()?, d: a.d.turned()? }
+            }
+            Expr::Bin(BinOp::Pow, a, n) => {
+                if matches!(**a, Expr::Const(crate::parser::Constant::E)) {
+                    return Err("e^X の微分は ∫₀¹ e^{sX} H e^{(1−s)X} ds になり、式のままでは計算できません".into());
+                }
+                let n = integer(n).ok_or("行列の累乗の回数は、整数の数で書いてください")?;
+                let a = go(a)?;
+                if a.v.words.is_empty() && n <= 0 {
+                    return Err("0 の逆行列はありません".into());
+                }
+                // d(A^n) = Σ A^k dA A^{n−1−k}、負なら −Σ A^{-1-k} dA A^{-(n-k)}
+                let mut d = Val::zero(a.v.matrix);
+                for k in 0..n.abs() {
+                    let one = if n > 0 { a.v.power(k)?.mul(&a.d)?.mul(&a.v.power(n - 1 - k)?)? } else { a.v.power(-1 - k)?.mul(&a.d)?.mul(&a.v.power(n + k)?)?.scaled(-1, 1)? };
+                    d = d.add(one)?;
+                }
+                Pair { v: a.v.power(n)?, d }
+            }
+            Expr::Op { op, args } if op == "tr" && args.len() == 1 => {
+                let a = go(&args[0])?;
+                Pair { v: a.v.trace()?, d: a.d.trace()? }
+            }
+            Expr::Op { op, args } if op == "adj" && args.len() == 1 => {
+                let a = go(&args[0])?;
+                if !a.d.words.is_empty() {
+                    return Err("余因子行列の微分は、まだ計算できません".into());
+                }
+                still(a.v.adjugate())
+            }
+            Expr::Op { op, args } if op == "det" && args.len() == 1 => {
+                let a = go(&args[0])?;
+                let d = if a.d.words.is_empty() { Val::zero(false) } else { a.v.adjugate().mul(&a.d)?.trace()? };
+                Pair { v: Val::scalar(Scalar::Det(a.v)), d }
+            }
+            Expr::Call(f, args) if args.len() == 1 => {
+                let a = go(&args[0])?;
+                if a.v.matrix {
+                    return Err(format!("{} の中には、数の式を書いてください（行列の関数の微分は、まだ計算できません）", f.names()[0]));
+                }
+                let call = |n: &str| Val::scalar(Scalar::Call(n.into(), a.v.clone()));
+                let outer = match f {
+                    Func::Ln => a.v.inverse()?,
+                    Func::Exp => call("exp"),
+                    Func::Sin => call("cos"),
+                    Func::Cos => call("sin").scaled(-1, 1)?,
+                    Func::Sqrt => call("sqrt").inverse()?.scaled(1, 2)?,
+                    _ if a.d.words.is_empty() => Val::number(0, 1),
+                    _ => return Err(format!("{} の微分は、行列の写像の中ではまだ計算できません", f.names()[0])),
+                };
+                Pair { v: call(f.names()[0]), d: outer.mul(&a.d)? }
+            }
+            Expr::Apply { name, primes: 0, args } => {
+                let (letters, body) = function(self.sheet, name).ok_or_else(|| format!("関数 {name} が決まっていません"))?;
+                if letters.len() != args.len() {
+                    return Err(format!("{name} の引数は {} 個です", letters.len()));
+                }
+                let body = crate::parser::parse_with(&body, &names(self.sheet)).map_err(|e| e.to_string())?;
+                let env: Vec<(String, Pair)> = letters.into_iter().zip(args).map(|(l, a)| Ok((l, go(a)?))).collect::<R<_>>()?;
+                self.both(&body, &env, depth + 1)?
+            }
+            _ => return Err("行列の写像の微分は、和・積・整数乗・転置・tr・det で書いた式で計算できます".into()),
+        })
+    }
+}
+
+/// 式の一覧の関数の名前（呼び出しと読ませるため）
+fn names(sheet: &Sheet) -> Vec<String> {
+    sheet.lines.iter().filter_map(|l| crate::parser::definition_head(l)).map(|d| d.0).collect()
+}
+
+/// 見せ方: 計算エンジンの文・LaTeX・地の文
+#[derive(Clone, Copy, PartialEq)]
+enum Style {
+    Engine,
+    Latex,
+}
+
+fn letter(n: &str, st: Style) -> String {
+    if st == Style::Engine { crate::views::written(n) } else { super::show::name_latex(n) }
+}
+
+/// 行列の因子の並び（続く同じ因子は累乗に）
+fn factors(v: &[Factor], st: Style) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut k = 0;
+    while k < v.len() {
+        let run = v[k..].iter().take_while(|f| **f == v[k]).count();
+        let f = &v[k];
+        let (base, group) = match &f.base {
+            Base::Letter(n) => (letter(n, st), false),
+            Base::Sum(s) => (shown(s, st), true),
+            Base::Adj(s) if st == Style::Engine => (format!("{{adj}}({})", shown(s, st)), false),
+            Base::Adj(s) => (format!("\\operatorname{{adj}}\\left({}\\right)", shown(s, st)), false),
+        };
+        let wrap = |s: String| if st == Style::Engine { format!("({s})") } else { format!("\\left({s}\\right)") };
+        let base = if group { wrap(base) } else { base };
+        let power = if f.inverse { -(run as i64) } else { run as i64 };
+        out.push(match (st, f.turned, power) {
+            (_, false, 1) => base,
+            (Style::Engine, false, n) => format!("{base}^({n})"),
+            (Style::Engine, true, 1) => format!("{base}^(T)"),
+            (Style::Engine, true, n) => format!("({base}^(T))^({n})"),
+            (Style::Latex, false, n) => format!("{base}^{{{n}}}"),
+            (Style::Latex, true, 1) => format!("{base}^{{\\mathsf T}}"),
+            (Style::Latex, true, n) => format!("(\n{base}^{{\\mathsf T}})^{{{n}}}").replace('\n', ""),
+        });
+        k += run;
+    }
+    out.join(if st == Style::Engine { " " } else { "" })
+}
+
+fn scalar(s: &Scalar, st: Style) -> String {
+    let latex = st == Style::Latex;
+    match s {
+        Scalar::Letter(n) => letter(n, st),
+        Scalar::Trace(v) => {
+            let inner = if v.is_empty() { "I".into() } else { factors(v, st) };
+            if latex { format!("\\operatorname{{tr}}\\left({inner}\\right)") } else { format!("@tr({inner})") }
+        }
+        Scalar::Det(v) => if latex { format!("\\det\\left({}\\right)", shown(v, st)) } else { format!("@det({})", shown(v, st)) },
+        Scalar::Inverse(v) => if latex { format!("\\frac{{1}}{{{}}}", shown(v, st)) } else { format!("(1/({}))", shown(v, st)) },
+        Scalar::Call(n, v) => if latex { format!("\\{n}\\left({}\\right)", shown(v, st)) } else { format!("{n}({})", shown(v, st)) },
+    }
+}
+
+fn shown(v: &Val, st: Style) -> String {
+    if v.words.is_empty() {
+        return "0".into();
+    }
+    let latex = st == Style::Latex;
+    let mut out = String::new();
+    for (k, w) in v.words.iter().enumerate() {
+        let minus = w.by.0 < 0;
+        out.push_str(if minus { "-" } else if k > 0 { "+" } else { "" });
+        let by = (w.by.0.abs(), w.by.1);
+        let mut parts: Vec<String> = Vec::new();
+        if by != (1, 1) || w.scalars.is_empty() && w.factors.is_empty() && !v.matrix {
+            parts.push(match (by, latex) {
+                ((a, 1), _) => a.to_string(),
+                ((a, b), true) => format!("\\frac{{{a}}}{{{b}}}"),
+                ((a, b), false) => format!("({a}/{b})"),
+            });
+        }
+        parts.extend(w.scalars.iter().map(|s| scalar(s, st)));
+        if v.matrix {
+            parts.push(if w.factors.is_empty() { "I".into() } else { factors(&w.factors, st) });
+        }
+        out.push_str(&parts.join(if latex { "" } else { " " }));
+    }
+    out
+}
+
+/// 微分した写像のすぐ右の `[H]` 1 か所: 写像の式の文・点・向き・始まりと終わり
+struct Found {
+    body: Map,
+    at: String,
+    along: String,
+    from: usize,
+    to: usize,
+}
+
+enum Map {
+    Named(String),
+    Op(String),
+}
+
+fn found(s: &Scan, k: usize) -> Option<Found> {
+    if let Some((1, f, args, dirs, to)) = super::direction::applied(s, k) {
+        let ([a], [h]) = (args.as_slice(), dirs.as_slice()) else { return None };
+        return Some(Found { body: Map::Named(f), at: a.clone(), along: h.clone(), from: k, to });
+    }
+    // D det(A)[H]・D tr(A)[H]
+    let (Tok::Var(d), Some(Tok::Op(o)), Some(Tok::LParen)) = (s.tok(k)?, s.tok(k + 1), s.tok(k + 2)) else { return None };
+    if d != "D" || !matches!(o.as_str(), "det" | "tr") {
+        return None;
+    }
+    let end = s.close(k + 2)?;
+    let (dirs, to) = slots(s, end + 1)?;
+    let [h] = dirs.as_slice() else { return None };
+    Some(Found { body: Map::Op(o.clone()), at: s.arguments(k + 2, end).join(","), along: h.clone(), from: k, to })
+}
+
+/// 名前が、数の行列と決めてあるか
+fn defined(sheet: &Sheet, n: &str) -> bool {
+    sheet.lines.iter().any(|l| {
+        let Some((h, r)) = l.split_once('=') else { return false };
+        crate::views::unwritten(h.trim()) == n && (r.contains('⟦') || r.contains("^(-1)") || r.contains("^(T)") || matrix_product(sheet, r, n))
+    })
+}
+
+/// 右辺が、行列の名前だけの式か（B = A²・C = AB）
+fn matrix_product(sheet: &Sheet, right: &str, own: &str) -> bool {
+    let Some(s) = Scan::new(right) else { return false };
+    let v = s.names();
+    !v.is_empty() && v.iter().all(|n| n != own && n.chars().next().is_some_and(char::is_uppercase) && defined(sheet, n))
+}
+
+pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    if !line.contains('D') || !line.contains(['[', '@']) || taken(sheet, "D") {
+        return Ok(None);
+    }
+    let Some(s) = Scan::new(line) else { return Ok(None) };
+    // 決めていない大文字も、行列の文字
+    let open = |n: &str| n.chars().next().is_some_and(char::is_uppercase) && !taken(sheet, n) && n != "D";
+    let matrices = |n: &str| defined(sheet, n) || open(n);
+    let names = names(sheet);
+    let reader = Reader { sheet, matrices: &matrices };
+    let (mut out, mut from, mut k) = (String::new(), 0, 0);
+    while k < s.len_tokens() {
+        let hit = found(&s, k).filter(|f| {
+            let letters = |t: &str| Scan::new(t).map(|s| s.names()).unwrap_or_default();
+            let (a, h) = (letters(&f.at), letters(&f.along));
+            let matrix = |t: &str, v: &[String]| t.contains('⟦') || v.iter().any(|n| matrices(n));
+            matrix(&f.at, &a) && matrix(&f.along, &h)
+        });
+        let Some(f) = hit else {
+            k += 1;
+            continue;
+        };
+        if f.at.contains('⟦') || f.along.contains('⟦') {
+            return Err("行列には名前を付けてください（X = … の行を足して、Df(X)[H] の形で）".into());
+        }
+        let parse = |t: &str| crate::parser::parse_with(t, &names).map_err(|e| e.to_string());
+        let x = reader.both(&parse(&f.at)?, &[], 0)?.v;
+        let h = reader.both(&parse(&f.along)?, &[], 0)?.v;
+        let (letters, body) = match &f.body {
+            Map::Op(o) => ("X".to_string(), Expr::Op { op: o.clone(), args: vec![Expr::Var("X".into())] }),
+            Map::Named(n) => {
+                let Some((v, b)) = function(sheet, n) else { return Err(format!("関数 {} が決まっていません", crate::expand::screen_name(n))) };
+                let [v] = v.as_slice() else { return Err(format!("{} は 1 つの行列の関数にしてください", crate::expand::screen_name(n))) };
+                (v.clone(), parse(&b)?)
+            }
+        };
+        let d = reader.both(&body, &[(letters, Pair { v: x, d: h })], 0)?.d;
+        out.push_str(&s.chars(from, s.start(f.from)));
+        // 数の値は、tr だけの行（「tr = …」の平面）と読まれないように、和の形で
+        out.push_str(&if d.matrix { format!("({})", shown(&d, Style::Engine)) } else { format!("(0+{})", shown(&d, Style::Engine)) });
+        from = s.end(f.to);
+        k = f.to + 1;
+        if let Map::Named(n) = f.body {
+            super::remember(vec![n]);
+        }
+    }
+    if from == 0 {
+        return Ok(None);
+    }
+    out.push_str(&s.chars(from, s.len()));
+    let left = Scan::new(&out).map(|s| s.names()).unwrap_or_default();
+    if !left.iter().any(|n| open(n) && !matches!(n.as_str(), "T" | "I")) {
+        notes.push("行列の写像の微分を、積の順を保って計算しました".into());
+        return Ok(Some(out));
+    }
+    // 決めていない行列の文字が残る: 式のまま
+    let sides: Vec<&str> = out.split('=').collect();
+    let sides = sides.iter().map(|t| Ok(reader.both(&crate::parser::parse_with(t.trim(), &names).map_err(|e| e.to_string())?, &[], 0)?.v)).collect::<R<Vec<Val>>>()?;
+    let first = shown(&sides[0], Style::Latex);
+    let text = |l: &str| super::show::words(l).unwrap_or_else(|| "右下の式".into());
+    if sides.len() == 1 {
+        return Ok(Some(super::answer(Answer { kind: format!("行列の写像の微分（積の順を保つ）: {}", text(&first)), latex: first })));
+    }
+    for p in sides.windows(2) {
+        if p[0].matrix != p[1].matrix && !p[0].words.is_empty() && !p[1].words.is_empty() {
+            return Err("等号の左右の、片方が行列で、片方が数です".into());
+        }
+        let mut d = p[0].clone().add(p[1].clone().scaled(-1, 1)?)?;
+        if d.inverts() {
+            d = d.without_adjugate()?;
+        }
+        if !d.words.is_empty() {
+            let kind = match counterexample(&d) {
+                Some(why) => format!("成り立たない（偽）。{why}"),
+                None => "真か偽か、この方法では決められません".into(),
+            };
+            return Ok(Some(super::answer(Answer { kind, latex: String::new() })));
+        }
+    }
+    let which = if sides.iter().any(Val::inverts) { "逆行列のある、どの行列でも等しい" } else { "どの行列でも等しい" };
+    Ok(Some(super::answer(Answer { kind: format!("成り立つ（真）。{which}（左辺を計算すると {}）", text(&first)), latex: String::new() })))
+}
+
+type Square = [[f64; 2]; 2];
+
+fn product(a: Square, b: Square) -> Square {
+    std::array::from_fn(|i| std::array::from_fn(|j| a[i][0] * b[0][j] + a[i][1] * b[1][j]))
+}
+
+fn evaluated(v: &Val, at: &dyn Fn(&str) -> Square) -> Option<Square> {
+    let one = |s: f64| [[s, 0.0], [0.0, s]];
+    let mut out = one(0.0);
+    for w in &v.words {
+        let mut m = one(w.by.0 as f64 / w.by.1 as f64);
+        for s in &w.scalars {
+            let c = match s {
+                // 数の文字にも、整数を入れる
+                Scalar::Letter(n) => at(n)[0][0],
+                Scalar::Trace(f) => {
+                    let m = evaluated(&Val { matrix: true, words: vec![Word { scalars: Vec::new(), factors: f.clone(), by: (1, 1) }] }, at)?;
+                    m[0][0] + m[1][1]
+                }
+                Scalar::Det(v) => {
+                    let m = evaluated(v, at)?;
+                    m[0][0] * m[1][1] - m[0][1] * m[1][0]
+                }
+                Scalar::Inverse(v) => 1.0 / evaluated(v, at)?[0][0],
+                Scalar::Call(n, v) => {
+                    let x = evaluated(v, at)?[0][0];
+                    match n.as_str() {
+                        "ln" => x.ln(),
+                        "exp" => x.exp(),
+                        "sin" => x.sin(),
+                        "cos" => x.cos(),
+                        "sqrt" => x.sqrt(),
+                        _ => return None,
+                    }
+                }
+            };
+            m = product(m, one(c));
+        }
+        for f in &w.factors {
+            let mut b = match &f.base {
+                Base::Letter(n) => at(n),
+                Base::Sum(v) => evaluated(v, at)?,
+                Base::Adj(v) => {
+                    let m = evaluated(v, at)?;
+                    [[m[1][1], -m[0][1]], [-m[1][0], m[0][0]]]
+                }
+            };
+            if f.turned {
+                b = [[b[0][0], b[1][0]], [b[0][1], b[1][1]]];
+            }
+            if f.inverse {
+                let d = b[0][0] * b[1][1] - b[0][1] * b[1][0];
+                b = [[b[1][1] / d, -b[0][1] / d], [-b[1][0] / d, b[0][0] / d]];
+            }
+            m = product(m, b);
+        }
+        for i in 0..2 {
+            for j in 0..2 {
+                out[i][j] += m[i][j];
+            }
+        }
+    }
+    out.iter().flatten().all(|x| x.is_finite()).then_some(out)
+}
+
+fn letters_of(v: &Val, out: &mut Vec<(String, bool)>) {
+    let mut put = |n: &str, m: bool| if !out.iter().any(|o| o.0 == n) { out.push((n.into(), m)) };
+    let mut inner: Vec<&Val> = Vec::new();
+    let mut lists: Vec<&[Factor]> = Vec::new();
+    for w in &v.words {
+        lists.push(&w.factors);
+        for s in &w.scalars {
+            match s {
+                Scalar::Letter(n) => put(n, false),
+                Scalar::Trace(f) => lists.push(f),
+                Scalar::Det(v) | Scalar::Inverse(v) | Scalar::Call(_, v) => inner.push(v),
+            }
+        }
+    }
+    for f in lists.into_iter().flatten() {
+        match &f.base {
+            Base::Letter(n) => put(n, true),
+            Base::Sum(v) | Base::Adj(v) => inner.push(v),
+        }
+    }
+    inner.into_iter().for_each(|v| letters_of(v, out));
+}
+
+/// 差 `d` が 0 にならない、2 × 2 の整数の行列
+fn counterexample(d: &Val) -> Option<String> {
+    let mut letters = Vec::new();
+    letters_of(d, &mut letters);
+    letters.sort();
+    let mut seed = 7u64;
+    for round in 0..40 {
+        let values: Vec<Square> = letters.iter().map(|_| std::array::from_fn(|_| std::array::from_fn(|_| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            let span = 3 + round / 10;
+            ((seed >> 33) % (span + 1)) as f64 - if round < 5 { 0.0 } else { 1.0 }
+        }))).collect();
+        let at = |n: &str| letters.iter().position(|l| l.0 == n).map_or([[0.0; 2]; 2], |k| values[k]);
+        let Some(m) = evaluated(d, &at) else { continue };
+        let big = m.iter().flatten().fold(0.0f64, |a, x| a.max(x.abs()));
+        if big > 1e-3 {
+            let num = |v: f64| crate::critical::num_text(v);
+            let text: Vec<String> = letters.iter().zip(&values).map(|((n, m), v)| {
+                let n = crate::expand::screen_name(n);
+                if *m { format!("{n} = [{}, {}; {}, {}]", num(v[0][0]), num(v[0][1]), num(v[1][0]), num(v[1][1])) } else { format!("{n} = {}", num(v[0][0])) }
+            }).collect();
+            return Some(format!("{} で左右が違います", text.join("、")));
+        }
+    }
+    None
+}

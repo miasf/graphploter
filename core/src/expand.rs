@@ -2973,6 +2973,10 @@ pub(crate) fn limit_line(op: &str, var: &str, args: &[Expr], body: &Expr, params
     if Expander::new(&current(), params).matrix_tail(false, var, args.first(), body)?.is_some() {
         return Ok(LimitLine::Pointwise(Vec::new()));
     }
+    // 値が行列の極限（行列の写像の微分の定義。文書 41 の CG2）も
+    if Expander::new(&current(), params).matrix_limit(op, var, args, body)?.is_some() {
+        return Ok(LimitLine::Pointwise(Vec::new()));
+    }
     Ok(match Expander::new(&current(), params).limit_form(op, var, args, body, true)? {
         LimitForm::Report(graph, report) => LimitLine::Panel(graph.expect("極限だけの行にはグラフがある"), report),
         LimitForm::Pointwise(_, names) => LimitLine::Pointwise(names),
@@ -3932,7 +3936,7 @@ impl<'a> Expander<'a> {
                 }
                 match crate::netlimit::partitions::sequence_value(self, var, args, body)? {
                     Some(e) => Val::S(e),
-                    None => Val::S(match self.matrix_tail(false, var, args.first(), body)? {
+                    None => Val::S(match self.matrix_tail(false, var, args.first(), body)?.map_or_else(|| self.matrix_limit(op, var, args, body), |v| Ok(Some(v)))? {
                         Some(v) => v,
                         // 部分和の極限で書いた級数 lim_{N→∞} Σ_{n=0}^{N} xⁿ は、∞ までの和と同じ（文書 33 の TS4。今までの道が断ったときだけ）
                         None => match (self.limit_value(op, var, args, body), crate::views::disc::read::endless(e)) {
@@ -4037,7 +4041,9 @@ impl<'a> Expander<'a> {
             }
             Expr::Op { op, args } if matches!(op.as_str(), "grad" | "div" | "rot" | "curl" | "lap") => Val::S(self.vector_operator(op, &args[0])?),
             // 方向微分 `@ddir(u) f`（文書 2 の W0）
-            Expr::Op { op, args } if op == "ddir" && args.len() == 2 => Val::S(self.directional(&args[0], &args[1])?),
+            Expr::Op { op, args } if op == "ddir" && args.len() == 2 => Val::S(self.directional(&args[0], &args[1], true)?),
+            // 向きの長さで割らない、定義のとおりの方向微分 `@dirv(v) f`（文書 41 の D5）
+            Expr::Op { op, args } if op == "dirv" && args.len() == 2 => Val::S(self.directional(&args[0], &args[1], false)?),
             // 引数の番号の偏微分 `@pdiff(k) f`（LaTeX の D_1 f。文書 21 の RD4）
             Expr::Op { op, args } if op == "pdiff" && args.len() == 2 => self.argument_partial(&args[0], &args[1])?,
             // 点での値 `@at(式, x, a, y, b, …)`（LaTeX の \left.式\right|_{x=a, y=b}）: 式を展開してから、変数に値を一度に入れる
@@ -4070,7 +4076,7 @@ impl<'a> Expander<'a> {
                 // 点での方向微分 D_u f(a)（文書 2 の W1）: 点と向きが数なら、定義の極限でも求めて記号の値とくらべる
                 // （折れ目の確かめ check_kinks_at の代わり。食い違えば極限の値、両側の極限が無ければ値なし）
                 let checked = match &args[0] {
-                    Expr::Op { op, args: d } if op == "ddir" && d.len() == 2 => self.directional_at(&d[0], &d[1], &body, &names, &values)?,
+                    Expr::Op { op, args: d } if matches!(op.as_str(), "ddir" | "dirv") && d.len() == 2 => self.directional_at(&d[0], &d[1], &body, &names, &values, op == "ddir")?,
                     _ => None,
                 };
                 // 1 変数の導関数の点での値 `@at(@diff(x) f, x, a)`: 場合分けの境目・折れ目の上なら定義どおりに（#345）
@@ -5407,6 +5413,29 @@ impl<'a> Expander<'a> {
         }
         let out: Vec<f64> = out.into_iter().map(|t| t.re).collect();
         Some(if sum { crate::accurate::sum(&out) } else { crate::accurate::product(&out) })
+    }
+
+    /// 値が行列の極限 $\lim_{h\to0}\frac{f(X+hH)-f(X)}h$（文書 41 の CG2）: 成分ごとに。行列の出てこない中身は None
+    fn matrix_limit(&mut self, op: &str, var: &str, args: &[Expr], body: &Expr) -> Result<Option<Expr>, String> {
+        let found = std::cell::Cell::new(false);
+        body.rewrite(&|e| {
+            if matches!(e, Expr::Matrix { .. }) || matches!(e, Expr::Var(n) if is_matrix_name(n)) {
+                found.set(true);
+            }
+            None
+        });
+        if !found.get() {
+            return Ok(None);
+        }
+        let mut local = "#mat".to_string();
+        while body.uses_var(&local) {
+            local.push('#');
+        }
+        let renamed = body.substitute(&|n| (n == var).then(|| Expr::Var(local.clone())));
+        // 値が数の式（det など）は、今までの道で
+        let Ok(Expr::Matrix { rows, cols, items }) = self.limit_body(&renamed) else { return Ok(None) };
+        let items = items.iter().map(|c| if c.uses_var(&local) { self.limit_value(op, &local, args, c) } else { Ok(c.clone()) }).collect::<Result<Vec<_>, _>>()?;
+        Ok(Some(Expr::Matrix { rows, cols, items }))
     }
 
     /// 1 変数の実数の極限。近づく先と中身には、スライダーや定義を使える。
@@ -8130,7 +8159,7 @@ impl<'a> Expander<'a> {
     /// 方向微分 $D_{\mathbf u} f = \sum_i \frac{\partial f}{\partial x_i} \frac{u_i}{\lVert\mathbf u\rVert}$（文書 2 の W0。D5・D6）。
     /// 座標は x, y, z の先頭 n 個（n は u の成分の数 = 2 か 3）。中身が関数の名前なら、座標に当てはめる。
     /// u は単位ベクトルに直して計算する（単位ベクトルでなければ説明に書く）。点での値は外側の `@at` が入れる
-    fn directional(&mut self, u: &Expr, body: &Expr) -> Result<Expr, String> {
+    fn directional(&mut self, u: &Expr, body: &Expr, unit: bool) -> Result<Expr, String> {
         use crate::diff::{add, diff_n_marked, div, mul, pow};
         if let Some(flipped) = self.boolean_direction(u, body)? {
             return Ok(flipped);
@@ -8138,6 +8167,7 @@ impl<'a> Expander<'a> {
         let (comps, f) = self.directional_parts(u, body)?;
         // 長さ。成分が全部実数の定数なら値を確かめる（0 なら誤り、1 なら割らない）
         let norm = match self.real_values(&comps) {
+            _ if !unit => Expr::Num(1.0),
             Some(v) => {
                 let r = crate::accurate::norm(&v);
                 if r == 0.0 {
@@ -8153,6 +8183,8 @@ impl<'a> Expander<'a> {
         };
         if norm != Expr::Num(1.0) {
             add_note("向きは単位ベクトル û = u / ‖u‖ に直して計算");
+        } else if !unit && self.real_values(&comps).is_none_or(|v| (crate::accurate::norm(&v) - 1.0).abs() > 1e-12) {
+            add_note("向きのベクトルの長さでは割らずに、定義の極限のとおりに計算（長さ 1 に直す読みは ⚙）");
         }
         let mut s = Expr::Num(0.0);
         // 定義の中では、引数の x, y, z は内部の名前になっている（勾配・∇· と同じ決まり）。引数が x, y, z のどれでもない定義の中の
@@ -8300,7 +8332,7 @@ impl<'a> Expander<'a> {
     /// 点での方向微分 `@at(@ddir(u) f, x, a, y, b)`（文書 2 の W1）。点と向きがどれも数で、点の名前が座標 x, y（, z）のちょうど全部なら、
     /// 定義の極限 $\lim_{h\to0} (f(\mathbf a + h\hat{\mathbf u}) - f(\mathbf a))/h$ でも求めて記号の値 $S$（`body` に点を入れたもの）とくらべ、
     /// 出す値の式を返す（一致: 点を入れた `body`、食い違い: 極限の値、無い・判定できない: NaN）。確かめられない形なら None（W0 のまま）
-    fn directional_at(&mut self, u: &Expr, inner: &Expr, body: &Expr, names: &[String], values: &[Expr]) -> Result<Option<Expr>, String> {
+    fn directional_at(&mut self, u: &Expr, inner: &Expr, body: &Expr, names: &[String], values: &[Expr], unit: bool) -> Result<Option<Expr>, String> {
         // ブール関数の差分は極限でない
         if crate::value_logic::is_boolean(body) {
             return Ok(None);
@@ -8321,7 +8353,9 @@ impl<'a> Expander<'a> {
         }
         let u_hat: Vec<f64> = dir.iter().map(|c| c / norm).collect();
         let at = body.substitute(&|v: &str| names.iter().position(|m| m == v).map(|k| values[k].clone()));
-        let symbolic = self.numeric_value(&at).map_or(f64::NAN, |c| if c.im == 0.0 { c.re } else { f64::NAN });
+        // 長さで割らない読みでも、確かめは長さ 1 の向きでして、終わりに長さを掛ける（D_v f = ‖v‖ D_û f）
+        let scale = if unit { 1.0 } else { norm };
+        let symbolic = self.numeric_value(&at).map_or(f64::NAN, |c| if c.im == 0.0 { c.re / scale } else { f64::NAN });
         let Ok((mut report, used)) = crate::directional::check(&f, xyz, &a, &u_hat, symbolic, self.params) else { return Ok(None) };
         // 説明の文に使う関数の名前（D_u g(1, 2) の g。式に掛けたときは f のまま）
         if let Expr::Var(name) = inner {
@@ -8342,9 +8376,10 @@ impl<'a> Expander<'a> {
             crate::directional::Shown::Symbolic | crate::directional::Shown::Unchecked => at,
             _ => {
                 mark_numeric();
-                Expr::Num(report.value())
+                Expr::Num(report.value() * scale)
             }
         };
+        report.scale(scale);
         DIRECTIONAL.with(|d| {
             d.borrow_mut().get_or_insert(report);
         });

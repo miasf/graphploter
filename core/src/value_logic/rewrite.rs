@@ -199,7 +199,7 @@ pub(super) fn boolean_head(source: &str, known: &std::collections::BTreeSet<Stri
             Tok::Op(o) if super::function(o).is_some() => logic = true,
             // ブール関数の微分もブール関数。向き @ddir((1,1))・@ddir(v) の中は見ない
             Tok::Op(o) if o == "diff" => {}
-            Tok::Op(o) if o == "ddir" => at = close[k + 1] + 1,
+            Tok::Op(o) if o == "ddir" || o == "dirv" => at = close[k + 1] + 1,
             Tok::Var(v) if known.contains(v) => logic = true,
             // 代数標準形・多数決の命令（文書 32 の BA3）の値も 0・1 だけ
             Tok::Var(v) if matches!(v.as_str(), "anf" | "maj") => logic = true,

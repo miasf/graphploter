@@ -1164,9 +1164,14 @@ export function viewDefinitionName(source: string): string | null {
   if (cut) return plainName(cut[1]) + (cut[2] ?? '')
   const chain = /^(?:\{Delta\}(?:_(?:(\d+)|\([A-Za-z]\)))?\s*:\s*)?(?:[^<>=:]+=\s*)?(?:[A-Za-z]|\{\w+\})_0\s*<[^<>=]/.exec(text)
   if (chain && !/<=|[>≤≥,;∣]/.test(text)) return `Delta${chain[1] ?? ''}`
+  // 自分で決めた微分・積分 L(f)(x)=lim …・J(f)(x)=∫ …（文書 41 の CG2。core/src/derivatives/operators.rs の curried）
+  const operator = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*\(\s*[A-Za-z]\s*\)\s*\(\s*[A-Za-z]\s*(?:,\s*[A-Za-z]\s*)*\)\s*=[^=]/.exec(text)
+  if (operator) return plainName(operator[1]) + (operator[2] ?? '')
   // 選んだ元 c∈[0,1]・ζ_k∈[x_(k-1),x_k]（core/src/views/choice.rs の claim。右辺は集合 1 つだけ）
   const chosen = /^([A-Za-z]|theta|phi|rho|sigma|tau|mu|nu|psi|\{\w+\})(?:_(?:(\d+)|(\([A-Za-z]\))))?\s*∈(.+)$/.exec(text)
   if (chosen) {
+    // 劣微分の問い s∈∂f(0) は、傾き s が入るかを答える行で、s を決めない（文書 41 の CG2）
+    if (/^\s*(?:∂|partial)\s*(?:[a-z]|\{\w+\})\s*\(/.test(chosen[4])) return null
     // 座標・媒介変数の名前は、番号つき t_k だけ
     const free = chosen[3] ? !/^[xyzwei]$/.test(chosen[1]) : !/^(?:[xyzwreituv]|theta|phi|rho)$/.test(chosen[1])
     let set = chosen[4]

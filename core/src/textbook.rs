@@ -82,8 +82,19 @@ thread_local! {
 }
 
 /// 書き直して文から消えた定義の名前（その定義が変わったら、行を計算し直すため）
-fn depends(line: &str, names: Vec<String>) {
+pub(crate) fn depends(line: &str, names: Vec<String>) {
     USED.with(|u| u.borrow_mut().push((line.trim().into(), names)));
+}
+
+/// 文 `from` で覚えた名前を、その文を入れた行 `to` でも使う
+pub(crate) fn carry(from: &str, to: &str) {
+    USED.with(|u| {
+        let mut u = u.borrow_mut();
+        let names: Vec<String> = u.iter().filter(|x| x.0 == from.trim()).flat_map(|x| x.1.clone()).collect();
+        if !names.is_empty() {
+            u.push((to.trim().into(), names));
+        }
+    });
 }
 
 /// 数列の行の役目を覚える
@@ -113,6 +124,24 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
         for (old, new) in before.iter().zip(rows.iter()).filter(|(old, new)| old != new) {
             remember(old.trim(), new, Vec::new());
             depends(new, used.clone());
+        }
+    }
+    // 微分の書き方（文書 41 の CG2）。値の行の計算は重いことがあるので、ほかの行は定義の行だけ開く
+    {
+        let mut changed = now.is_some();
+        let mut lines: Vec<String> = now.take().unwrap_or(listed);
+        let sheet = Sheet::new(params, &lines, rows);
+        for l in lines.iter_mut() {
+            let mut notes = Vec::new();
+            if let Ok(Some(t)) = crate::derivatives::read_line(l, &sheet, &mut notes) {
+                remember(l, &t, notes);
+                *l = t;
+                changed = true;
+            }
+        }
+        step_rows(crate::derivatives::read, &sheet, rows)?;
+        if changed {
+            now = Some(lines);
         }
     }
     for step in STEPS {

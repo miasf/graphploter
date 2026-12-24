@@ -32,6 +32,9 @@ const attempt = (read: () => string) => {
     return null
   }
 }
+/** 劣微分 ∂f(a)・∂_C f(a)・∂°f(a) の行（値は数直線の集合。文書 41 の CG2） */
+const SUBGRADIENT = /^(?:[^=∈∣⦃]+=)?(?:∂(?:\^\(°\))?|@diff\(C\))[a-z]\([^=]*\)$/
+
 const textOf = (latex: string) => attempt(() => latexToText(latex))?.replace(/\s+/g, '') ?? null
 
 /** 印を付ける行か: 数の集合 1 つ・集合の演算・区間と、波括弧の並びを集合と読むと文が変わる行 */
@@ -40,8 +43,14 @@ export function isSingleSet(latex: string): boolean {
   const set = attempt(() => latexToSetText(latex))
   if (text === null || set === null) return false
   const bare = text.replace(/\s+/g, '')
-  return SINGLE.test(bare) || isSetRowText(text) || BUILT.test(bare) || LIMIT.test(bare) || POWER.test(set) || set.replace(/\s+/g, '') !== bare
+  return SINGLE.test(bare) || isSetRowText(text) || BUILT.test(bare) || SUBGRADIENT.test(bare) || LIMIT.test(bare) || POWER.test(set) || set.replace(/\s+/g, '') !== bare
 }
+
+/** 向きを入れる微分 D_{\mathbf v} f・D_{(1,2)} f の行か（文書 41 の D5） */
+export const usesDirection = (latex: string) => /D\s*_/.test(latex) && (attempt(() => latexToText(latex))?.includes('@ddir(') ?? false)
+
+/** 向きの長さで割るか（⚙「方向を長さ 1 に直す」）。前に保存した行・サンプルは印が無く、割る。新しく打った行は 'raw' で、定義の極限のとおり */
+export const unitDirection = (view: ViewSettings | undefined) => view?.dir !== 'raw'
 
 /** 計算エンジンに送る行の文: 新しい行・「区間」を選んだ行は集合の読み、保存した行は今までの読み（変換できなければ例外） */
 export function rowText(latex: string, view: ViewSettings | undefined): string {
@@ -50,7 +59,8 @@ export function rowText(latex: string, view: ViewSettings | undefined): string {
     const row = numberPair(text)
     if (row) return row.head === '' ? `⦃x∣x∈${row.pair}⦄` : `${row.head}⦃x∣x∈(${row.pair})⦄`
   }
-  return view?.line === true ? latexToSetText(latex) : latexToText(latex)
+  const text = view?.line === true ? latexToSetText(latex) : latexToText(latex)
+  return unitDirection(view) ? text : text.replaceAll('@ddir(', '@dirv(')
 }
 
 /** 数 2 つの組の行を開区間と読むか: 「区間」を選んだ行（interval）と、使われ方で決まった行（used。文書 33 の TI1） */
@@ -95,7 +105,10 @@ export const worldPixel = (source: string, view: ViewSettings | undefined, other
 export function withLineMark(view: ViewSettings | undefined, before: string, after: string): ViewSettings | undefined {
   if (before === after || (textOf(before) ?? before) === (textOf(after) ?? after)) return view
   const mark = isSingleSet(after)
-  const kept = view?.read !== undefined && !readsAsPair(after) ? patchView(view, { read: undefined }) : view
+  const read = view?.read !== undefined && !readsAsPair(after) ? patchView(view, { read: undefined }) : view
+  // 方向微分を新しく書いた行は、長さで割らない読みに。前から方向微分だった行・手で選んだ行は、そのまま
+  const directed = usesDirection(after)
+  const kept = directed === usesDirection(before) || (directed && read?.dir !== undefined) ? read : patchView(read, { dir: directed ? 'raw' : undefined })
   return mark === (kept?.line === true) ? kept : patchView(kept, { line: mark || undefined })
 }
 

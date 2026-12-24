@@ -1181,6 +1181,8 @@ function convertRow(latex: string): string {
  * `h(\{1,3\})=\{1\}`（文書 32 の BA6）。保存した行では、`\{1,3\}` が開いた区間 (1,3) と同じ字になって、黙って違う答えになっていた
  */
 function comparesSets(latex: string): boolean {
+  // 劣微分 \partial f(0)=\{0\}（文書 41 の CG2）
+  if (/\\partial\s*(?:_\s*\{?\s*C\s*\}?|\^\s*\{?\s*\\circ\s*\}?)?\s*[a-z]\s*(?:\\left\s*)?\(/.test(latex) && /\\(?:\{|lbrace)/.test(latex)) return true
   // ∀X\subseteq\{1,2\}（[`subsetsAsMembers`]）
   if (/\\(?:forall|exists)\s*[A-Za-z](?:\s*,\s*[A-Za-z])*\s*\\subseteq\s*(?:\\left\s*)?\\(?:\{|lbrace)/.test(latex)) return true
   // 商 D/{\sim}・K/I と並べた波括弧（\{1,3\}\in D/{\sim}・K/\{1,2\}）
@@ -2649,6 +2651,17 @@ class Converter {
       if (greek) this.out = `${this.out.slice(0, greek.index)} {${greek[1]}}`
       // \vec{v}_{2}: 名前 {vec_v} の後の空白を詰める
       if (/\}\s+$/.test(this.out)) this.out = this.out.trimEnd()
+      // 片側の微分 f'_+(a)・f'_-(a)（文書 41 の CG2）→ f_(+)'(a)
+      const primes = /^[+-]$/.test(sub.trim()) ? /([A-Za-z}])\s*('+)$/.exec(this.out) : null
+      if (primes) {
+        this.out = `${this.out.slice(0, primes.index)}${primes[1]}_(${sub.trim()})${primes[2]}`
+        return
+      }
+      // 計量つきの勾配 \operatorname{grad}_g f（文書 41 の CG2）は、\nabla_g f と同じ文に（g が行列の行なら計算エンジンが g⁻¹∇f と読む）
+      if (/ @grad $/.test(this.out)) {
+        this.out = `${this.out.slice(0, -' @grad '.length)} @bdiff(${sub.trim()}) `
+        return
+      }
       if (!/[a-zA-Z}]$/.test(this.out)) throw new LatexError('添字は文字の後ろに付けてください（例: w₂）')
       // 数字でない添字（行列の成分 A_{1,2}・数列の項 a_{n+1}）は _( ) の形
       this.out += /^\d+$/.test(sub) ? `_${sub}` : `_(${sub})`
@@ -2907,6 +2920,11 @@ class Converter {
       // 部分空間の中での境界 \partial_{[0,2)}A（文書 26 の SN22）。名前の \partial_YA は、Y が集合なら計算エンジンがそう読む
       if (isSpaceText(v)) {
         this.out += ` @relbd(${v}) `
+        return
+      }
+      // 複素数の \partial_{\bar z}f（文書 41 の CG2）
+      if (v === 'conj(z)') {
+        this.out += ' @diff({bar_z}) '
         return
       }
       if (!/^([A-Za-z]\w*|\{\w+\})$/.test(v)) throw new LatexError('\\partial_ の下には、偏微分する変数を書いてください（例: \\partial_x f）')
@@ -9935,8 +9953,17 @@ function bareQuantifiers(latex: string): string {
   return latex.replace(/(?:\\left)?\((\s*\\(?:forall|exists|nexists)(?![A-Za-z])(?:[^()\\]|\\(?!left|right)[A-Za-z]+|\\[,;! ])*?)(?:\\right)?\)(?=\s*(?:\\[,;! ]\s*)*(?:\\left)?\()/g, '$1\\,')
 }
 
+/** 条件の後ろに書いた量化 {s | f(x) ≥ f(a)+s(x−a) (∀x)} を、条件の前に（範囲が無ければ実数。文書 41 の CG2） */
+function trailingQuantifier(latex: string): string {
+  if (!/\\(?:forall|exists)/.test(latex)) return latex
+  return latex.replace(
+    /(\\mid(?![A-Za-z]))((?:(?!\\mid|\\forall|\\exists|\\\{|\\\}).)+?)(?:\\[,;:! ]|\\q?quad(?![A-Za-z])|\s)*(?:\\left)?\(\s*(\\(?:forall|exists)(?![A-Za-z])\s*)((?:[^(),[\]]|\[[^\]]*\])*?)\s*(?:\\right)?\)\s*(?=(?:\\right)?\\(?:\}|rbrace))/g,
+    (_, bar, body, q, range) => `${bar} ${q}${/\\in(?![A-Za-z])|[<>]|\\[lg]eq?(?![A-Za-z])/.test(range) ? range : `${range}\\in\\mathbb{R}`},${body}`,
+  )
+}
+
 function convertLatex(latex: string): string {
-  latex = bareQuantifiers(normalizeExternalLatex(latex))
+  latex = bareQuantifiers(trailingQuantifier(normalizeExternalLatex(latex)))
   // 多項式の剰余環の割る所 \mathbb R[X]/\langle X^2+1\rangle は、丸括弧と同じ（文書 34 の NS7）
   latex = latex.replace(/(\\mathbb\s*\{?\s*[RQZC]\s*\}?\s*(?:\\left)?\[\s*[A-Za-z]\s*(?:\\right)?\]\s*\/\s*)(?:\\left)?\\langle((?:(?!\\langle|\\rangle).)*?)(?:\\right)?\\rangle/g, '$1($2)')
   const primes = boundPrimes(latex)

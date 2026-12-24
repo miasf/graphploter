@@ -17,7 +17,7 @@ const XYZ: [&str; 3] = ["x", "y", "z"];
 
 /// 微分の節か（中身は [`body_of`]）
 fn is_derivative(op: &str) -> bool {
-    matches!(op, "diff" | "grad" | "div" | "rot" | "curl" | "lap" | "pdiff" | "ddir") || crate::discrete::keeps_variable(op)
+    matches!(op, "diff" | "grad" | "div" | "rot" | "curl" | "lap" | "pdiff" | "ddir" | "dirv") || crate::discrete::keeps_variable(op)
 }
 
 /// 微分の節の中身
