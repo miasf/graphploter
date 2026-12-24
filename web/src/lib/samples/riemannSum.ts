@@ -118,5 +118,47 @@ export const GROUP: SampleGroup = {
         },
       ],
     },
+    // ---- 値の状態と、順番の入れ替え（文書 41 の CG3） ----
+    {
+      label: '【極限と積分の順番】山は細く高くなって消えるのに、面積 1 だけが残る — n を増やすと、どの x でも高さは 0 に近づくのに、塗った面積はいつも 1。先に面積を足すか、先に極限を取るかで答えが違う（n を ▶）',
+      flat: true,
+      openFolder: true,
+      play: 'n',
+      view: { dims: 3, half: 2.5, xy: [-0.4, 4, -0.5, 3.9] },
+      items: [
+        { latex: 'n=2', param: 'n', options: slider(1, 10, 1) },
+        { latex: String.raw`\left\{\left(x,y\right)\mid x\ge0,0\le y\le n^2xe^{-nx}\right\}`, options: { color: BLUE } },
+        { latex: String.raw`\int_0^{\infty}n^2xe^{-nx}\,dx`, options: { color: BLUE } },
+        { latex: String.raw`\int_0^{\infty}\lim_{m\to\infty}m^2xe^{-mx}\,dx=0`, options: { color: RED } },
+        { latex: String.raw`\lim_{m\to\infty}\int_0^{\infty}m^2xe^{-mx}\,dx=\int_0^{\infty}\lim_{m\to\infty}m^2xe^{-mx}\,dx`, options: { color: GRAY } },
+      ],
+    },
+    {
+      label: '【累次積分】縦から足すと 1/2、横から足すと −1/2 — 正方形の角 (0, 0) で限りなく高く・深くなる面は、足す順番で答えが変わる。角を a だけ切り取ると、どちらから足しても 0（a を ▶）',
+      openFolder: true,
+      play: 'a',
+      view: { dims: 3, half: 1.2, xy: [-0.2, 1.2, -0.2, 1.2] },
+      items: [
+        { latex: 'a=0.1', param: 'a', options: slider(0.05, 0.6, 0.05) },
+        { latex: String.raw`z=\frac{x-y}{\left(x+y\right)^3}\left\{a\le x\le1,a\le y\le1\right\}`, options: { color: '#2d70b3', heightColor: 'signed' } },
+        { latex: String.raw`\int_0^1\int_0^1\frac{x-y}{\left(x+y\right)^3}\,dy\,dx`, options: { color: BLUE } },
+        { latex: String.raw`\int_0^1\int_0^1\frac{x-y}{\left(x+y\right)^3}\,dx\,dy`, options: { color: RED } },
+        { latex: String.raw`\int_a^1\int_a^1\frac{x-y}{\left(x+y\right)^3}\,dy\,dx=\int_a^1\int_a^1\frac{x-y}{\left(x+y\right)^3}\,dx\,dy`, options: { color: GRAY } },
+      ],
+    },
+    {
+      label: '【広義積分】減り方をほんの少し遅くすると、面積が急に無限大になる — 1/xᵖ の右へ続く面積は、p > 1 なら 1/(p − 1)、p が 1 になったとたんに +∞（p を ▶）',
+      flat: true,
+      openFolder: true,
+      play: 'p',
+      view: { dims: 3, half: 4, xy: [-0.5, 8.5, -2.5, 3] },
+      items: [
+        { latex: 'p=2', param: 'p', options: slider(0.25, 3, 0.25) },
+        { latex: String.raw`\left\{\left(x,y\right)\mid x\ge1,0\le y\le\frac1{x^p}\right\}`, options: { color: BLUE } },
+        { latex: String.raw`y=\frac1{x^p}\left\{x>0\right\}`, options: { color: BLUE } },
+        { latex: String.raw`\int_1^{\infty}\frac1{x^p}\,dx`, options: { color: BLUE } },
+        { latex: String.raw`\int_1^{\infty}\frac1{x^p}\,dx=\infty`, options: { color: RED } },
+      ],
+    },
   ],
 }
