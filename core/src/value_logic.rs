@@ -300,7 +300,7 @@ pub(crate) fn row(source: &str, params: &Params) -> Result<Option<String>, Strin
     let defs = crate::expand::current_defs();
     let mut lines = defs.views.lines();
     // 微分形式の ∧（文書 36 の RG2）
-    if source.contains('∧') && crate::forms::owns(source, &lines, params) {
+    if source.contains('∧') && (crate::forms::owns(source, &lines, params) || crate::forms::about_chains(source, &lines, params)) {
         return Ok(None);
     }
     lines.push(source);

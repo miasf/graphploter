@@ -3,7 +3,7 @@
 //! 係数は計算エンジンの文のまま持ち（[`Form`]）、読む・∧・外微分 d はどれも文の書き直しだけでする。値・図・真偽は、係数の式を今までの道に渡して出す:
 //!
 //! - [`algebra`]: 座標の並びと、∧・⊗・挿入・値の計算。[`read`]: 式の読み。[`operate`]: 点での値 $\omega_p(v)$・引き戻し $F^*$・$\iota_X$。
-//!   [`integral`]: 積分（範囲 × 形式か密度）。[`index`]: 上の添字と ⋯。[`unknown`]: 決めていない係数の関数
+//!   [`integral`]: 積分（範囲 × 形式か密度）。[`chains`]・[`shapes`]・[`stokes`]: 鎖と境界、ストークスの等式の行。[`index`]: 上の添字と ⋯。[`unknown`]: 決めていない係数の関数
 //! - 積分 $\int_D d\omega$・$\oint_{\partial D}\omega$（`latex.ts` の印 `{form}` か、d の文字が形式の名前 `{d_omega}`）と、ベクトルを入れた値は、
 //!   [`rewrite`] が今までの式に書き直す
 //! - 形式の行は [`crate::views::forms`]（図と種類の文と、右下の式）、等式の行はそこの真偽
@@ -13,11 +13,16 @@
 //! $dx_i\wedge dx_i=0$、$dx_j\wedge dx_i=-dx_i\wedge dx_j$ なので、項は座標の順に並べた組ごとに 1 つ（並べ替えの符号を係数に付ける）。
 
 mod algebra;
+mod chains;
 mod index;
 mod integral;
 mod operate;
 mod read;
+mod shapes;
+mod stokes;
 mod unknown;
+
+use std::cell::RefCell;
 
 use crate::eval::Params;
 use crate::parser::Tok;
@@ -63,6 +68,10 @@ pub(crate) fn rewrite(source: &str, params: &Params) -> Result<Option<String>, S
         return Ok(None);
     }
     let defs = crate::expand::current_defs();
+    // 答えの出るストークスの等式は、書き直さずに行の機能へ
+    if chain_row(source, &defs.views.lines(), params)?.is_some() {
+        return Ok(None);
+    }
     let out = rewrite_with(source, &defs.views.lines(), params)?;
     if out.is_some() {
         // 使った形式・集合・ベクトルの行が変われば、計算し直す
@@ -106,6 +115,34 @@ fn rewrite_with(source: &str, lines: &[&str], params: &Params) -> Result<Option<
     text = book.applied(now(&text, source))?.or(text);
     text = book.integrals(now(&text, source))?.or(text);
     Ok(book.vectors(now(&text, source)).or(text))
+}
+
+/// ストークスの等式の行 $\int_{\partial M}\omega=\int_Md\omega$ と、鎖の等式の行 $\partial\partial M=0$ の答え（その形でなければ None）
+pub(crate) fn chain_row(source: &str, lines: &[&str], params: &Params) -> Result<Option<stokes::Answer>, String> {
+    if !source.contains('=') || !(source.contains('∂') || source.contains("@intset(")) {
+        return Ok(None);
+    }
+    type Kept = (String, Result<Option<stokes::Answer>, String>);
+    thread_local! { static LAST: RefCell<Option<Kept>> = const { RefCell::new(None) }; }
+    // 書き直しの前（[`rewrite`]）と、行の機能（[`crate::views::forms`]）の 2 度呼ばれるので、直前の答えを覚えておく
+    let mut values: Vec<String> = params.iter().map(|(n, v)| format!("{n}={v}")).collect();
+    values.sort();
+    let key = format!("{source}\x00{}\x00{}", lines.join("\x00"), values.join(","));
+    let book = Book::new(lines.to_vec(), params);
+    let out = LAST.with(|l| l.borrow().as_ref().filter(|k| k.0 == key).map(|k| k.1.clone())).unwrap_or_else(|| {
+        let own = book.stokes(source).and_then(|a| if a.is_some() { Ok(a) } else { book.chain_equation(source) });
+        LAST.with(|l| *l.borrow_mut() = Some((key, own.clone())));
+        own
+    })?;
+    if out.is_some() {
+        note_names(source, lines, params);
+    }
+    Ok(out)
+}
+
+/// 縁か鎖の上の積分の等式の行か
+pub(crate) fn about_chains(source: &str, lines: &[&str], params: &Params) -> bool {
+    Book::new(lines.to_vec(), params).owns_stokes(source)
 }
 
 /// 番号の書き方（上の添字・⋯）だけをそろえた行（変わらなければ None）

@@ -160,9 +160,25 @@ fn words(latex: &str) -> String {
     out
 }
 
+/// 式 1 つの、説明の文の中の形
+pub(crate) fn term_words(t: &Term) -> String {
+    crate::exact::plain::text(&lettered(t)).unwrap_or_else(|| words(&coefficient(t)))
+}
+
+/// 値の文。スライダーの小数から来た、分母の大きい数は小数で（169π/100 でなく 1.69π）
+pub(crate) fn value_words(t: &Term) -> String {
+    let (c, rest) = crate::exact::term::split_coeff(t);
+    let small = *c.denominator() < crate::exact::num::Nat::from(10u8);
+    match crate::exact::latex::decimal_text(&c).filter(|_| !small) {
+        Some(d) if rest.is_one() => d.replace('-', "−"),
+        Some(d) if !matches!(rest, Term::Add(_)) => format!("{}{}", d.replace('-', "−"), term_words(&rest)),
+        _ => term_words(t),
+    }
+}
+
 /// 説明の文の中の形
 fn plain(terms: &[Item], tensor: bool) -> String {
-    joined(terms, |t| crate::exact::plain::text(&lettered(t)).unwrap_or_else(|| words(&coefficient(t))), |k| basis(k, sign(tensor)), " ", '−', true)
+    joined(terms, term_words, |k| basis(k, sign(tensor)), " ", '−', true)
 }
 
 /// 番号つきの文字 x5 を、画面の書き方 x_5 に
@@ -208,11 +224,12 @@ pub(crate) fn report(source: &str, params: &Params) -> Option<Report> {
     let defs = crate::expand::current_defs();
     let lines = defs.views.lines();
     let source = source.trim();
-    if !forms::owns(source, &lines, params) {
+    let stokes = forms::about_chains(source, &lines, params);
+    if !stokes && !forms::owns(source, &lines, params) {
         return None;
     }
     let book = Book::new(lines, params);
-    if book.equation(source).is_some() {
+    if stokes || book.equation(source).is_some() {
         return Some(Report::new(Outcome::NotFound("真偽は式の下に書きました".into())));
     }
     let text = forms::definition(source, &book).map_or(source, |d| d.1);
@@ -233,6 +250,10 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let lines = defs.views.lines();
     if let Some(kind) = Book::new(lines.clone(), row.params).dual_basis(row.source) {
         return Ok(Shaped::Scene(Scene::new(kind)));
+    }
+    // ストークスの等式と、鎖の等式 ∂∂M = 0（文書 39 の WF3）
+    if let Some(a) = forms::chain_row(row.source, &lines, row.params)? {
+        return Ok(Shaped::Scene(Scene { notes: a.notes, ..Scene::new(a.kind) }));
     }
     if !forms::owns(row.source, &lines, row.params) {
         return Ok(Shaped::No);
