@@ -330,8 +330,14 @@ fn normal_forms_are_the_same_function() {
     assert_eq!(spots(&solid(&format!("{F} ; {{cube}}({{anf}}(f))")), Role::Closed), corners("001 011 100 101 111"));
     // D_y f は y によらないが、3 変数の立方体のまま（x = 1, z = 0 の 2 点）
     assert_eq!(spots(&solid(&format!("{F} ; {{cube}}(D_(y)f)")), Role::Closed), corners("100 110"));
-    // 10 変数（1023 項）でも答えが出る
-    value("g(a,b,c,d,h,k,l,m,n,p)=a∨b∨c∨d∨h∨k∨l∨m∨n∨p ; {anf}(g)(0,0,0,0,0,0,0,0,0,1)", 1.0);
+    // 10 変数（1023 項）でも答えが出る。ブラウザのスタックは 1 MB なので、項を 1 列につないだ深い式にしない（前は画面で落ちた）
+    let many = "g(a,b,c,d,h,k,l,m,n,p)=a∨b∨c∨d∨h∨k∨l∨m∨n∨p";
+    let small = std::thread::Builder::new().stack_size(1 << 20).spawn(move || {
+        value(&format!("{many} ; {{anf}}(g)(0,0,0,0,0,0,0,0,0,1)"), 1.0);
+        value(&format!("{many} ; {{anf}}(g)(0,0,0,0,0,0,0,0,0,0)"), 0.0);
+        value(&format!("L=[{}] ; {{maj}}(L)", ["1", "0", "1"].repeat(300).join(",")), 1.0);
+    });
+    small.unwrap().join().unwrap();
     error("g(x,y)=x+y ; {anf}(g)(0,1)", "0・1 の関数ではありません");
 }
 

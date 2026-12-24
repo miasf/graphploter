@@ -22,7 +22,7 @@ use fieldnum::cube as core;
 
 use super::{Claim, Known, Row, Shaped};
 use crate::diff::{add, mul, sub};
-use crate::expand::{arg_name, screen_name, Expander, Val};
+use crate::expand::{arg_name, balanced, screen_name, Expander, Val};
 use crate::functions::Func;
 use crate::parser::{BinOp, Expr, Rel};
 use crate::scene::{Act, Action};
@@ -94,7 +94,10 @@ fn over(name: &str, vars: Vec<String>, body: &Expr, params: &crate::eval::Params
 
 /// 0・1 でない引数なら値なし、0・1 なら 1（引数ごとの 1 ∨ a の積）
 fn only_bits(args: &[Expr]) -> Expr {
-    args.iter().fold(Expr::Num(1.0), |e, a| mul(e, Expr::Call(Func::BOr, vec![Expr::Num(1.0), a.clone()])))
+    if args.is_empty() {
+        return Expr::Num(1.0);
+    }
+    balanced(args.iter().map(|a| Expr::Call(Func::BOr, vec![Expr::Num(1.0), a.clone()])).collect(), BinOp::Mul)
 }
 
 /// 分数 `count` / 2ⁿ
@@ -164,7 +167,9 @@ pub(crate) fn anf(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     let t = function(x, f)?;
     let vars: Vec<Expr> = (0..t.n()).map(|k| Expr::Var(arg_name(k))).collect();
     let terms = core::monomials(t.n(), &core::anf(&t.values));
-    let sum = terms.iter().map(|m| m.iter().fold(Expr::Num(1.0), |e, k| mul(e, vars[*k].clone()))).fold(Expr::Num(0.0), add);
+    // 10 変数なら 1,023 項になる。1 列につなぐと、式をたどる再帰が深すぎてスタックがあふれる（ブラウザでは 1 MB）
+    let product = |m: &Vec<usize>| if m.is_empty() { Expr::Num(1.0) } else { balanced(m.iter().map(|k| vars[*k].clone()).collect(), BinOp::Mul) };
+    let sum = balanced(terms.iter().map(product).collect(), BinOp::Add);
     let body = Expr::Call(Func::BAnd, vec![Expr::Call(Func::Mod, vec![sum, Expr::Num(2.0)]), only_bits(&vars)]);
     Ok(Val::Fn { arity: t.n(), body })
 }
@@ -188,7 +193,7 @@ pub(crate) fn maj(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
     }
     let n = bits.len() as f64;
     // (1 + sign(2Σ − n − 1/2))/2
-    let twice = mul(Expr::Num(2.0), bits.iter().cloned().fold(Expr::Num(0.0), add));
+    let twice = mul(Expr::Num(2.0), balanced(bits.clone(), BinOp::Add));
     let side = Expr::Call(Func::Sign, vec![sub(twice, Expr::Num(n + 0.5))]);
     let value = Expr::Bin(BinOp::Div, Box::new(add(Expr::Num(1.0), side)), Box::new(Expr::Num(2.0)));
     Ok(Val::S(Expr::Call(Func::BAnd, vec![value, only_bits(&bits)])))
