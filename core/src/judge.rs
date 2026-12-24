@@ -204,6 +204,16 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
     })
 }
 
+/// 数の式の値（分数に決まるとき）
+pub(crate) fn rational(e: &Expr) -> Option<Rat> {
+    algebra::within(QUICK_WORK, || Ok(Builder::new(&Params::default()).rational(e))).ok().flatten()
+}
+
+/// 行の文字 `text` を読んだ式 `e` の、f64 に収まらない数を、書いてある桁に戻す。どの桁か分からなければ None
+pub(crate) fn with_digits(text: &str, e: &Expr) -> Option<Expr> {
+    literal::restored_expr(text, e)
+}
+
 /// 文の真偽だけを、軽い調べ方で。決められなければ None
 pub(crate) fn holds(f: &Formula, params: &Params) -> Option<bool> {
     attempt(f, params, QUICK_WORK, &[true])?.truth

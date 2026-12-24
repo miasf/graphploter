@@ -1025,6 +1025,11 @@ impl Builder {
         Ok(lo.zip(hi))
     }
 
+    /// 文字の無い式の値（有理数に決まるとき）
+    pub fn rational(&mut self, e: &Expr) -> Option<Rat> {
+        self.number(e)
+    }
+
     /// 数の式の値（有理数に決まるとき）
     fn number(&mut self, e: &Expr) -> Option<Rat> {
         if e.infinity_sign().is_some() {

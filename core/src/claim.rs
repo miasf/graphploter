@@ -78,6 +78,8 @@ struct Link {
     /// 展開した両辺
     l: Expr,
     r: Expr,
+    /// 展開する前の両辺の、f64 に収まらない数を書いてある桁に戻したもの（厳密の比べに使う。どの桁か分からなければ None）
+    exact: Option<[Expr; 2]>,
     /// 書いた両辺（計算エンジンの文字。≈ の許す差と「恒等式: …」の文）
     l_text: String,
     r_text: String,
@@ -225,7 +227,10 @@ fn read_claim(source: &str, params: &Params, space: &Space) -> Option<Result<Plo
             let mut names = Vec::new();
             chain.exprs[k].collect_vars(&mut names);
             chain.exprs[k + 1].collect_vars(&mut names);
-            links.push(Link { item: i, k, rel, l, r, l_text: piece(spans[i][k]), r_text: piece(spans[i][k + 1]), names });
+            let (l_text, r_text) = (piece(spans[i][k]), piece(spans[i][k + 1]));
+            let written = |text: &str, e: &Expr| crate::judge::with_digits(text, e);
+            let exact = written(&l_text, &chain.exprs[k]).zip(written(&r_text, &chain.exprs[k + 1])).map(|(l, r)| [l, r]);
+            links.push(Link { item: i, k, rel, l, r, exact, l_text, r_text, names });
         }
     }
     if links.is_empty() {
@@ -318,6 +323,11 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
         let exact = if used.is_empty() { exact_order(link, *a, *b) } else { None };
         let verdict = match &exact {
             Some((order, _)) => Ok(link.rel.accepts(*order)),
+            // f64 に収まらなかった値どうしは、同じ ∞ でも等しいとは言えない
+            None if a.re.is_infinite() && a.re == b.re && !speaks_of_infinity(&link.l) && !speaks_of_infinity(&link.r) => {
+                crate::expand::set_kind(format!("真か偽か、値が大きすぎて決められません{when}"));
+                return Ok(Plot::Multi(Vec::new()));
+            }
             None => holds(link.rel, *a, *b, tol),
         };
         match verdict {
@@ -517,37 +527,92 @@ fn tiny_text(v: f64) -> String {
     format!("{}{m}×10{raised}", if v < 0.0 { "−" } else { "" })
 }
 
-/// 値の差が丸めの許しの中にある関係の、左 − 右 の本当の符号と差（差が 0 なら None）。小数を書いた式（小数は丸めた値のことが多い）・≈・
-/// 厳密の道に無い式・50 桁でも 0 と見分けられない差は None（今までの数値の比べのまま）
+/// 数値の比べだけでは決められない関係の、左 − 右 の本当の符号と差（差が 0 なら None）。調べるのは、
+///
+/// - 値の差が丸めの許しの中にあるもの
+/// - f64 に収まらずに ±∞ になったもの（$10^{400}=10^{500}$）・余りや床関数のように、大きい数の丸めで値が大きく変わるもの（$3^{100}\bmod7$）
+///
+/// 小数を書いた式（小数は丸めた値のことが多い）の = と ≠、≈、厳密の道に無い式、50 桁でも 0 と見分けられない差は None（今までの数値の比べのまま）。
+/// 小数があっても、大小（$0.9999999999<1$）は書いてあるとおりに比べる
 fn exact_order(link: &Link, a: C, b: C) -> Option<(std::cmp::Ordering, Option<f64>)> {
-    use crate::exact::{ball, num, term};
-    use std::cmp::Ordering;
     let scale = a.norm().max(b.norm());
-    if link.rel == Rel::Approx || !scale.is_finite() || (a - b).norm() > 1e-9 * (1.0 + scale) {
+    let near = !scale.is_finite() || (a - b).norm() <= 1e-9 * (1.0 + scale);
+    if link.rel == Rel::Approx || !near && !steep(&link.l) && !steep(&link.r) {
         return None;
     }
+    let [l, r] = link.exact.as_ref()?;
+    let rounded = matches!(link.rel, Rel::Eq | Rel::Ne);
+    if rounded && [&link.l_text, &link.r_text].iter().any(|t| !decimal_places(t).is_empty()) {
+        return None;
+    }
+    compare_exactly(l, r, rounded).or_else(|| compare_exactly(&link.l, &link.r, rounded))
+}
+
+/// 引数の少しの違いで値が大きく変わる関数（余り・床関数・約数）を使っているか
+fn steep(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    e.rewrite(&|x| {
+        found.set(found.get() || matches!(x, Expr::Call(Func::Mod | Func::Floor | Func::Ceil | Func::Gcd | Func::Lcm, _)));
+        None
+    });
+    found.get()
+}
+
+/// 極限の主張（[`limits`]）の、式 l と r の差の符号。厳密の道で決められなければ None
+fn sign_between(l: &Expr, r: &Expr) -> Option<std::cmp::Ordering> {
+    compare_exactly(l, r, false).map(|(order, _)| order)
+}
+
+/// l − r の符号と差（0 なら None）を、整数・分数のままの計算か、誤差の範囲つきの計算で。`plain` なら、小数のある式は比べない
+fn compare_exactly(l: &Expr, r: &Expr, plain: bool) -> Option<(std::cmp::Ordering, Option<f64>)> {
+    use crate::exact::{ball, num, term};
+    use std::cmp::Ordering;
+    let of_rat = |q: &num::Rat| match num::sign(q) {
+        0 => (Ordering::Equal, None),
+        s => (s.cmp(&0), Some(ball::Ball::rat(q, 64).to_f64().0)),
+    };
     let defs = crate::expand::current_defs();
     let none = Params::new();
     let (found, _) = crate::exact::with_work_limit(RECHECK_WORK, || {
         let mut c = crate::exact::convert::Converter::new(&defs, &none);
-        let (l, r) = (c.term(&link.l).ok()?, c.term(&link.r).ok()?);
-        if c.decimal {
-            return None;
+        let (l, r) = (c.term(l).ok()?, c.term(r).ok()?);
+        if plain && c.decimal {
+            return Some(None);
         }
         let diff = term::sub(l, r);
         if diff.is_zero() {
-            return Some((Ordering::Equal, None));
+            return Some(Some((Ordering::Equal, None)));
         }
         if let Some(q) = diff.as_rat() {
-            let (gap, _) = ball::Ball::rat(q, 64).to_f64();
-            return Some((num::sign(q).cmp(&0), Some(gap)));
+            return Some(Some(of_rat(q)));
         }
         let d = ball::value(&diff, 64).ok()?;
         let ((re, im), rad) = (d.to_f64(), d.rad.to_f64());
+        if !re.is_finite() {
+            // f64 に収まらない差（e¹⁰⁰⁰ − e¹⁰⁰¹）
+            return (d.is_real() && !d.contains_zero()).then(|| Some((re.total_cmp(&0.0), Some(re))));
+        }
         // 誤差の範囲が 0 を含まない（虚部は 0 とみなせる）
-        (re.abs() > 2.0 * rad && im.abs() <= rad).then(|| (re.total_cmp(&0.0), Some(re)))
+        (re.abs() > 2.0 * rad && im.abs() <= rad).then(|| Some((re.total_cmp(&0.0), Some(re))))
     });
-    found
+    match found {
+        Some(answer) => answer,
+        // 200! = 300!・3¹⁰⁰ mod 7 のように、文の判定の計算でなら分数に決まるもの
+        None => {
+            let (l, r) = (crate::judge::rational(l)?, crate::judge::rational(r)?);
+            Some(of_rat(&(l - r)))
+        }
+    }
+}
+
+/// 式に、∞ か、∞ まで続く極限・和・積分が入っているか（無いのに値が ±∞ なら、f64 に収まらなかっただけかもしれない）
+fn speaks_of_infinity(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    e.rewrite(&|x| {
+        found.set(found.get() || x.infinity_sign().is_some() || matches!(x, Expr::Binder { .. } | Expr::Op { .. }));
+        None
+    });
+    found.get()
 }
 
 /// 許す差の文（0.005・0.0031416）
