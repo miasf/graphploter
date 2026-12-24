@@ -17,7 +17,8 @@
 //! # 値・等式・平均
 //!
 //! 1 本の道の値は、道の表（[`super::sde`]）に量 $dI=f\,dW$ を足して計算する。だから $P(I>1)$・分布の絵・$y=\int_0^x$ など、乱数の行の機能がそのまま使える。
-//! 等式と平均は、道の数値を使わずに、標準形（[`form`]）で決める。$d(W_t^3)=\dots$ の行は [`differentials`]、分割の和の極限は [`limits`]、柱の図は [`picture`]。
+//! 等式と平均は、道の数値を使わずに、標準形（[`form`]）で決める。方程式の過程・2 つ以上のブラウン運動の等式は [`paths`]、分布の行と ∞ までの積分は [`normal`]。
+//! 相関 ρ のブラウン運動の組は `(W_(t),B_(t))∼{Brown}(rho)`（[`correlated`]）。$d(W_t^3)=\dots$ の行は [`differentials`]、分割の和の極限は [`limits`]、柱の図は [`picture`]。
 //! テストは `core/tests/stochastic.rs`
 
 use std::cell::Cell;
@@ -36,6 +37,8 @@ use crate::scene::{Act, Action, Scene};
 mod differentials;
 mod form;
 mod limits;
+mod normal;
+mod paths;
 mod picture;
 mod sums;
 
@@ -79,8 +82,49 @@ pub(super) fn is_differential(l: &str) -> bool {
     l.trim_start().starts_with("d(") && l.contains("_(t)") && l.contains('=')
 }
 
+/// 相関 ρ のブラウン運動の組の宣言 `(W_(t),B_(t))∼{Brown}(rho)` の、2 つの名前と ρ の文
+fn correlated(line: &str) -> Option<([String; 2], String)> {
+    let (left, right) = line.split_once('∼')?;
+    let right = right.trim();
+    let word = ["{Brown}", "{Brownian}", "{Wiener}", "{BM}"].iter().find_map(|w| right.strip_prefix(w))?.trim();
+    let rho = word.strip_prefix('(')?.strip_suffix(')')?.trim();
+    let left = left.trim();
+    let left = left.strip_prefix('(').and_then(|l| l.strip_suffix(')')).filter(|l| l.contains(',')).unwrap_or(left);
+    let names = split_args(left)?.iter().map(|a| super::unwritten(a.text.trim().trim_end_matches("_(t)"))).collect::<Vec<_>>();
+    let fine = |n: &String| n.chars().count() == 1 && n.starts_with(|c: char| c.is_ascii_uppercase());
+    let [a, b] = <[String; 2]>::try_from(names).ok()?;
+    (a != b && fine(&a) && fine(&b) && !rho.is_empty()).then(|| ([a, b], rho.to_string()))
+}
+
+/// 相関のある組の宣言を、教科書の作り方 $dB=\rho\,dW+\sqrt{1-\rho^2}\,dZ$（$Z$ は $W$ と独立）の 2 行に
+fn spelled_out(line: &str, all: &[String]) -> Option<[String; 2]> {
+    let ([a, b], rho) = correlated(line)?;
+    let used = |n: &str| all.iter().any(|l| crate::generic::uses(l, n) || l.contains(&format!("d{n}_(")));
+    let z = ["Z", "U", "V", "Q"].into_iter().find(|n| *n != a && *n != b && !used(n)).unwrap_or("Z");
+    Some([format!("{a}_(t),{z}_(t)∼{{Brown}}"), format!("d{b}_(t)=({rho}) d{a}_(t)+sqrt(1-({rho})^(2)) d{z}_(t),{b}_0=0")])
+}
+
 /// 式の一覧の行 `src` と、これから読む行 `rows` の書き方をそろえる。過程が 1 つも無ければ `None`
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
+    if src.lines().chain(rows.iter().map(String::as_str)).any(|l| correlated(l).is_some()) {
+        let all: Vec<String> = src.lines().map(String::from).chain(rows.iter().cloned()).collect();
+        // 読む行が一覧に無ければ（書いている途中）、その宣言も足す
+        let mut lines: Vec<String> = Vec::new();
+        for l in &all[..all.len() - rows.len()] {
+            match spelled_out(l, &all) {
+                Some(two) => lines.extend(two),
+                None => lines.push(l.clone()),
+            }
+        }
+        for r in rows.iter_mut() {
+            let (Some(([a, b], _)), Some(two)) = (correlated(r), spelled_out(r, &all)) else { continue };
+            two.into_iter().for_each(|l| if !lines.contains(&l) { lines.push(l) });
+            // 宣言の行の絵は、2 つの道
+            *r = format!("({a}_(t),{b}_(t))");
+        }
+        let made = lines.join("\n");
+        return open(&made, rows, params).or(Some(made));
+    }
     let own: Vec<String> = rows.to_vec();
     let lines: Vec<&str> = src.lines().chain(own.iter().map(String::as_str)).map(str::trim).filter(|l| !l.is_empty()).collect();
     if !lines.iter().any(|l| maybe(l)) {
@@ -484,6 +528,9 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let text = row.source;
     let defs = current_defs();
     let mine = written(text);
+    if mine && text.contains('∼') {
+        return Ok(normal::row(row)?.map_or(Shaped::No, Shaped::Scene));
+    }
     if text.contains(['∼', '⇔', '<', '>', '≤', '≥', '∈']) || !defs.views.iter().any(sde::is_process) || defs.views.iter().any(|c| c.line.trim() == text && sde::is_process(c)) {
         return Ok(Shaped::No);
     }
@@ -515,6 +562,11 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
                 let e = parsed(row, &b.text, &mut notes)?;
                 return value(row, &e, notes);
             }
+            // 方程式で決めた X の、時刻 T の値 X_T = e^{W_T − T/2} は、数列の定義でなく等式（文書 41 の CG9）
+            let timed = |t: &str| defs.views.iter().filter(|c| sde::is_process(c)).flat_map(|c| &c.names).any(|n| t.trim().strip_prefix(n.as_str()).and_then(|r| r.strip_prefix("_(")?.strip_suffix(')')).is_some_and(|r| r.len() == 1 && r.starts_with(|c: char| c.is_ascii_alphabetic())));
+            if timed(&a.text) && defs.views.iter().filter(|c| sde::is_process(c)).flat_map(|c| &c.names).any(|n| b.text.contains(&format!("{n}_("))) {
+                return equality(row, [&a.text, &b.text], true, notes);
+            }
             // 名前 1 つの左辺（y = …・スライダー）は、今までの道
             if crate::equation::coord_index(&name).is_some() || !mine && !limit && row.params.contains_key(&name) || crate::parser::assigns(text, &name) {
                 return Ok(Shaped::No);
@@ -532,6 +584,7 @@ fn value(row: &Row, e: &Expr, notes: Vec<String>) -> Result<Shaped, String> {
     let whole = meaning_of(&all).filter(|m| matches!(&m.0, Meaning::Integral(i) if i.kind != Kind::Time));
     let mut s = if free.is_empty() {
         match whole {
+            Some((Meaning::Integral(_), at, _)) if at.infinity_sign() == Some(1) => normal::endless(row, &opened(e, row.params)?)?,
             Some((Meaning::Integral(i), at, _)) => picture::scene(row, &all, &i, at)?,
             _ if notes.is_empty() => return Ok(Shaped::No),
             _ => {
@@ -589,9 +642,17 @@ fn resolved(e: &Expr, params: &Params) -> Option<Expr> {
         if op == "var" {
             refs.push(&open[0]);
         }
-        match form::symbolic(&refs, centred, params, false).or_else(|_| form::symbolic(&refs, centred, params, true)) {
-            Ok((_, e)) => Some(e),
-            Err(_) => {
+        let by_isometry = || -> Option<Expr> {
+            // 端が ∞ の積分など: 等長性の ∫f² dt を、厳密な数に
+            let Reached::Found(f) = (if centred { form::covariance(refs[0], refs[1], params) } else { form::moment(refs[0], false, params) }) else { return None };
+            match crate::limits_state::eval::of_expr(&f.form?, params, crate::limits_state::eval::WORK).0 {
+                Ok(crate::limits_state::State::Value(t)) if t.is_number() => crate::parser::parse_with(&crate::exact::latex::to_engine(&t), &[]).ok(),
+                _ => None,
+            }
+        };
+        match form::symbolic(&refs, centred, params, false).or_else(|_| form::symbolic(&refs, centred, params, true)).map(|v| v.1).or_else(|_| by_isometry().ok_or(())) {
+            Ok(e) => Some(e),
+            Err(()) => {
                 failed.set(true);
                 None
             }
