@@ -1041,6 +1041,70 @@ fn written_sum(x: &Expander, terms: &[(&Expr, &Expr)]) -> Option<String> {
     Some(out)
 }
 
+/// 桁数を決めた消去: `roundsolve(A, b, d)`（枢軸を選ばない）・`pivotsolve(A, b, d)`（列でいちばん大きい成分を枢軸に）。
+/// 計算を 1 回するたびに 10 進 d 桁に丸める
+fn rounded(x: &mut Expander, args: &[Expr], choose: bool) -> Result<Val, String> {
+    let name = if choose { "pivotsolve" } else { "roundsolve" };
+    let [a, b, d] = args else { return Err(format!("{name}(A, b, 桁の数) の形で書いてください")) };
+    let mut r = Expanding(x);
+    let (a, b) = (matrix(&mut r, a, name)?, matrix(&mut r, b, name)?);
+    let Read::Scalar(d) = r.read(d)? else { return Err(format!("{name} の桁の数は、1 から 15 までの整数にしてください")) };
+    let d = r.whole(&d).filter(|d| (1..=15).contains(d)).ok_or_else(|| format!("{name} の桁の数は、1 から 15 までの整数にしてください"))?;
+    let n = a.rows;
+    if n != a.cols || b.a.len() != n || n < 2 {
+        return Err(format!("{name}(A, b, 桁の数) の A は正方行列、b は同じ大きさのベクトルにしてください"));
+    }
+    let numbers = |g: &[Expr]| crate::expand::numbers(g, x.params).ok_or_else(|| format!("{name} の成分は、数とスライダーだけで書いてください"));
+    let (a, b) = (numbers(&a.a)?, numbers(&b.a)?);
+    crate::expand::add_note(&format!("1 回計算するたびに {d} 桁に丸めた消去の答え（{}）", if choose { "割る数に、列でいちばん大きい成分を選ぶ" } else { "割る数を選ばない" }));
+    match core::rounded_solve(n, &a, &b, d, choose) {
+        Some(v) if v.iter().all(|v| v.is_finite()) => Ok(Val::S(Expr::Tuple(v.into_iter().map(Expr::Num).collect()))),
+        _ => Err(format!("{d} 桁に丸めると、割る数が 0 になって解けません")),
+    }
+}
+
+pub(crate) fn roundsolve(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    rounded(x, args, false)
+}
+
+pub(crate) fn pivotsolve(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    rounded(x, args, true)
+}
+
+/// 内積で測った長さ $\lVert x\rVert_G=\sqrt{x^*Gx}$（`‖x‖_G`。G は正方行列か、2 つのベクトルの関数）。下付きがその形でなければ None
+pub(crate) fn weighted_norm(x: &mut Expander, args: &[Expr]) -> Result<Option<Val>, String> {
+    let [a, Expr::Var(g)] = args else { return Ok(None) };
+    let defs = crate::expand::current_defs();
+    let pair = matches!(defs.get(g), Some(crate::expand::Def::Function { args, .. }) if args.len() == 2);
+    if !pair && !(crate::expand::is_matrix_name(g) && !x.params.contains_key(g)) {
+        return Ok(None);
+    }
+    let mut r = Expanding(x);
+    let Read::Grid(v) = r.read(a)? else { return Ok(None) };
+    if v.cols != 1 && v.rows != 1 {
+        return Ok(None);
+    }
+    let n = v.a.len();
+    let f = form(&mut r, &Expr::Var(g.clone()))?;
+    let own = if let Form::Name(h) = &f { Some(h.clone()) } else { None };
+    let t = table(&mut r, f, n)?;
+    if let Some(h) = own {
+        bilinear(&mut r, &h, &t, &same)?;
+    }
+    let sized: Option<Vec<C>> = t.a.iter().map(|e| x.constant_value(e).map(|z| C(z.re, z.im))).collect();
+    if let Some(c) = sized {
+        core::ldl(n, &c, TOL).map_err(|f| explain(Op::GramSchmidt, true, &f))?;
+    }
+    let turned: Vec<Expr> = v.a.iter().map(|e| if crate::parser::uses_i(e) { Expr::Call(Func::Conj, vec![e.clone()]) } else { e.clone() }).collect();
+    let mut sum = Expr::Num(0.0);
+    for i in 0..n {
+        for j in 0..n {
+            sum = crate::diff::add(sum, crate::diff::mul(turned[i].clone(), crate::diff::mul(t.a[i * n + j].clone(), v.a[j].clone())));
+        }
+    }
+    Ok(Some(Val::S(Expr::Call(Func::Sqrt, vec![sum]))))
+}
+
 macro_rules! commands {
     ($($name:ident $op:ident),*) => {
         $(pub(crate) fn $name(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {

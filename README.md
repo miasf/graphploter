@@ -4867,6 +4867,38 @@ $\operatorname{cells}(S, h)$: 図形 $S$ を 1 辺 $h$ のマスで覆い、**�
 - キー: 「行列」の頁の A⁻¹ の長押しに $A^+$、σₘᵢₙ とその長押しに残り（$\lVert A\rVert$・$\lVert A\rVert\,\lVert A^{-1}\rVert$ も）。定義の $\sup_{\lVert v\rVert=1}\lVert Av\rVert$ は sup の長押し。「分野」の「表・系」の頁に pinv・cond
 - サンプルは 6 個: 行列が消してしまう向き・行列はいちばん大きくどれだけ伸ばすか・丸い玉をつぶしていく（欄「ベクトル・行列」）・固有値はどのくらい動きやすいか・ほとんど平行な 2 本の直線の交点はあぶない（「数値計算と信号」）・直線の当てはめは影を落とすこと（「確率・統計・情報」）
 
+#### 内積・直交化・分解と誤差
+
+行列を分けた結果を、**そのまま次の式に使う**（文書 37 の LN6。`core/src/views/decompose.rs`、計算の芯は `core/fieldnum/src/decompose.rs`）。
+
+| 書き方 | 答え |
+|---|---|
+| `\operatorname{gramschmidt}(A)`・`\operatorname{gramschmidt}(u,v,\dots)` | 列が正規直交な行列（`Q=…` と名前を付けて $Q^{\mathsf T}Q$ など。1 行にそれだけなら、今までの矢印の図） |
+| `\operatorname{orthogonalize}(\dots)` | 直交化だけ（長さはそろえない） |
+| `\operatorname{gramschmidt}_{H}(\dots)`・`\operatorname{orthogonalize}_{H}(\dots)` | 自分で決めた内積で。$H$ は正方行列 $G$（$x^*Gy$ と読む）か、`H(x,y)=x^{\mathsf T}Gy`・`H(x,y)=3x_1y_1+x_2y_2`・`H(x,y)=\sum_{k=1}^{3}kx_ky_k`・関数の `H(f,g)=\int_{-1}^{1}f(t)g(t)\,dt` |
+| `(Q,R)=\operatorname{qr}(A)` | $A=QR$（$R$ は上三角で対角が正。列が従属なら、その分 $Q$ の列が減る）。`\operatorname{qr}_Q(A)` で 1 つだけ |
+| `(U,\Sigma,V)=\operatorname{svd}(A)` | $A=U\Sigma V^{\mathsf T}$（$U$・$V$ は正方。長方形の行列も）。`\operatorname{svd}_\Sigma(A)` など |
+| `(Q,S)=\operatorname{polar}(A)` | $A=QS$（$S$ は対称で半正定値）。`\operatorname{polar}(A)` だけなら、今までどおり極集合 |
+| `\operatorname{chol}(A)` | $A=LL^{\mathsf T}$ の $L$。半正定値も分ける。不定・非対称なら断る |
+| `\operatorname{proj}_{V}(u)`・`\operatorname{proj}_{V}(u,H)` | $u$ から $V$（ベクトル・行列の列・ベクトルの並び）へ、内積 $H$ で直角に下ろした足 |
+| `\lVert x\rVert_{G}`・`\lVert x\rVert_{H}` | 内積で測った長さ $\sqrt{H(x,x)}$。`\lVert(x,y)\rVert_G=1` は、長さ 1 の点の曲線 |
+| `\operatorname{lstsq}(A,b)`・`\operatorname{lstsq}(A,b,W)` | 最小二乗解（$W$ は重み）。答えがいくつもあれば、いちばん短いものと、その注 |
+| `\operatorname{lowrank}(A,k)` | 階数 $k$ の行列の中で、いちばん近いもの。誤差が注に出る |
+| `\operatorname{lowrank}(c,k,m,n)` | 番号の式 $c(i,j)$ で作った $m\times n$ の絵の近似（1 行にそれだけ。▶ で $k$ が増え、式の下に特異値のグラフ） |
+| `\operatorname{inertia}(A)` | 二次形式 $x^{\mathsf T}Ax$ の、正・負・0 の向きの数。1 行にそれだけなら、分類（正定値・半正定値・不定など）と平方の和に直した式、$x^{\mathsf T}Ax=\pm1$ の図 |
+| `\max_{\lVert x\rVert=1}x^{\mathsf T}Ax`・`\sup_{x\ne0}\frac{x^{\mathsf T}Ax}{x^{\mathsf T}Bx}`・`\max_{x^2+4y^2=4}xy` | 二次形式の、球・楕円の上の最大・最小（レイリー商）。固有値から出すので、向きを探さず正確 |
+| `\operatorname{roundsolve}(A,b,d)`・`\operatorname{pivotsolve}(A,b,d)` | 1 回計算するたびに $d$ 桁に丸めた消去の答え。前は割る数（枢軸）を選ばず、後は列でいちばん大きい成分を選ぶ |
+
+- **値**: 分数・根号の行列は、根号の式のまま計算する（$Q=\frac{\sqrt2}2\begin{pmatrix}1&1\\1&-1\end{pmatrix}$）。行列の等式 $QR=A$・$U\Sigma V^{\mathsf T}=A$・$AA^+A=A$ は、小数で合った後に、根号の式でちょうど等しいかまで確かめる
+  （確かめられなければ「数値で確かめた」と付く）。スライダーが入れば小数。座標の入った成分（`\operatorname{proj}_{(1,1)}(\cos t,\sin t)` は影の曲線）は、直交化・QR・影・最小二乗だけ
+- **関数の並び**: `P=\operatorname{orthogonalize}_{H}(1,x,x^2)` は 3 本の曲線。`P_3` は 3 つ目の関数、`P_3(2)` はその値で、$\int P_2P_3\,dx$ のように使える。直交化した式が注に出る
+  （$-1$ から 1 の積分なら $1,\ x,\ x^2-\frac13$。区間や重みを変えると、名前のある多項式の族になる）
+- **内積でないもの**は断って、理由を言う: 引数について 1 次でない・対称でない・負になる向きがある・0 でないのに長さ 0 の向きがある
+- **図**: `(U,Σ,V)=\operatorname{svd}(A)`・`(Q,S)=\operatorname{polar}(A)` は、単位円（3 次なら 3D 表示で 3 つの大円）が 1 段ずつ動く ▶。`(Q,R)=\operatorname{qr}(A)` は直交化の段
+- **くり返しの図**は、写像を決めて今までの `\operatorname{orbit}` で: べき乗法 `G(x,y)=\frac{A(x,y)}{\lVert A(x,y)\rVert}`・ヤコビ法 `J(x,y)=\left(\frac{6-y}4,\frac{7-x}3\right)`
+- **断るとき**: 特異値が 3 次以上の方程式の根なら根号の式は出さない（小数の値と図は出る）。0 に近い固有値のある小数の行列では、`inertia` は正負 0 を言わない。6×6 まで（番号の式の絵を除く）
+- キー: 「f(x)」のタブの「表・系」の頁の qr・gramschmidt と、その長押し。サンプルは 6 個（「ベクトル・行列」「フーリエ」「確率・統計・情報」「数値計算と信号」）
+
 #### 確率の推移（マルコフ連鎖）
 
 今いる所だけで次の行き先の確率が決まる動きを、**状態の丸と、太さが確率の矢印**で見る（文書 30 の DF11。`core/src/views/chain.rs`）。

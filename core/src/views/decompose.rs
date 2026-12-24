@@ -9,11 +9,13 @@
 //!
 //! - [`values`]: 引数の読み方と、数の種類ごとの計算（厳密値の道 [`exact`] も同じ手順）
 //! - [`notation`]: `(Q,R)=…` を名前ごとの定義に・関数の並びを内積の表に書き直す
-//! - [`figure`]: 特異値分解・極分解の段の図、[`form`]: 二次形式の分類の行 `inertia(A)`
+//! - [`figure`]: 特異値分解・極分解の段の図、[`form`]: 二次形式の分類の行 `inertia(A)`、
+//!   [`picture`]: 番号の式で作った大きな表の近似の行 `lowrank(c,k,m,n)`
 
 mod figure;
 mod form;
 pub(crate) mod notation;
+mod picture;
 pub(crate) mod values;
 
 use super::{Claim, Known, Row, Shaped, Use};
@@ -69,6 +71,9 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let source = row.source.trim();
     if source.starts_with("{inertia}") {
         return form::row(row);
+    }
+    if picture::mine(row) {
+        return picture::row(row);
     }
     if let Some((name, right)) = notation::listed(source) {
         crate::expand::mark_def_line(&name, None);

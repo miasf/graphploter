@@ -38,6 +38,18 @@ export const VIEW_NAMES: readonly ViewName[] = [
   { name: 'cells', feature: 'cells', args: ['S', 'h'], ja: '図形 S を 1 辺 h のマスで測る（中のマスと境目のマス）' },
   { name: 'pinv', feature: 'subspaces', args: ['A'], ja: '擬似逆行列 A⁺（A^{+} と同じ。逆行列の無い行列・正方でない行列にも。A⁺b は Ax = b の最小の長さの最小二乗解）' },
   { name: 'cond', feature: 'subspaces', args: ['A'], ja: '条件数 σ_max/σ_min（大きいほど、Ax = b の解が b の小さなずれで大きく動く）' },
+  // 内積・直交化・分解と誤差（文書 37 の LN6）
+  { name: 'gramschmidt', feature: 'decompose', args: ['A'], ja: '直交化して長さを 1 にそろえた行列（列どうしが直角。ベクトルを並べてもよい。内積は添字に: gramschmidt_H(u, v)。H は行列か、2 つのベクトル・関数の内積）' },
+  { name: 'orthogonalize', feature: 'decompose', args: ['A'], ja: '直交化（長さはそろえない。内積は添字に: orthogonalize_H(1, x, x²)）' },
+  { name: 'qr', feature: 'decompose', args: ['A'], ja: 'QR 分解 (Q, R) = qr(A)（Q は列が直角で長さ 1、R は上三角。A = QR）' },
+  { name: 'svd', feature: 'decompose', args: ['A'], ja: '特異値分解 (U, Σ, V) = svd(A)（A = UΣVᵀ。回す・伸ばす・回す の 3 段の図）' },
+  { name: 'chol', feature: 'decompose', args: ['A'], ja: 'コレスキー分解の L（正定値の A = LLᵀ。L は下三角）' },
+  { name: 'proj', feature: 'decompose', args: ['u'], ja: '影: proj_V(u) は u から V（ベクトル・行列の列・ベクトルの並び）へ直角に下ろした足。内積を決めるなら proj_V(u, H)' },
+  { name: 'lstsq', feature: 'decompose', args: ['A', 'b'], ja: 'Ax = b の最小二乗解（重みを付けるなら lstsq(A, b, W)。答えがいくつもあれば、いちばん短いもの）' },
+  { name: 'lowrank', feature: 'decompose', args: ['A', 'k'], ja: '階数 k の行列の中で A にいちばん近いもの（番号の式の絵なら lowrank(c, k, 行の数, 列の数)）' },
+  { name: 'inertia', feature: 'decompose', args: ['A'], ja: '二次形式 xᵀAx の分類: 正・負・0 の向きの数（対称行列。平方の和に直した式も出る）' },
+  { name: 'roundsolve', feature: 'decompose', args: ['A', 'b', 'd'], ja: 'Ax = b を、1 回計算するたびに d 桁に丸めて解いた答え（割る数を選ばない）' },
+  { name: 'pivotsolve', feature: 'decompose', args: ['A', 'b', 'd'], ja: 'Ax = b を d 桁に丸めて解いた答え（割る数に、列でいちばん大きい成分を選ぶ）' },
   { name: 'stationary', feature: 'chain', args: ['P'], ja: '確率の行列 P（行の和が 1）の定常分布 π（πP = π となる割合。1 つに決まるとき）' },
   { name: 'absorb', feature: 'chain', args: ['P'], ja: '吸い込まれる確率（行が初めの状態、列が、入ると出られないかたまり）' },
   { name: 'absorbtime', feature: 'chain', args: ['P'], ja: '状態ごとの、吸い込まれるまでの平均の歩数' },
@@ -163,6 +175,28 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   command('信号', 'spectrum'),
   command('表', 'table'), command('表', 'cells'),
   command('行列', 'pinv'), command('行列', 'cond'),
+  {
+    ...command('行列', 'qr'), insert: '\\left(Q,R\\right)=\\operatorname{qr}\\left(#?\\right)', ja: 'QR 分解（A = QR と分けて、Q と R に名前を付ける。長押しで、特異値分解・極分解・コレスキー分解・低い階数の近似・二次形式の分類）',
+    variants: [
+      { label: 'svd', insert: '\\left(U,\\Sigma,V\\right)=\\operatorname{svd}\\left(#?\\right)', ja: '特異値分解 A = UΣVᵀ（回す・伸ばす・回す）' },
+      { label: '(Q,S)=polar', insert: '\\left(Q,S\\right)=\\operatorname{polar}\\left(#?\\right)', ja: '極分解 A = QS（S は対称で伸ばすだけ、Q は回すだけ）' },
+      { label: 'chol', insert: '\\operatorname{chol}\\left(#?\\right)', ja: 'コレスキー分解の L（正定値の A = LLᵀ）' },
+      { label: 'lowrank', insert: '\\operatorname{lowrank}\\left(#?,1\\right)', ja: '階数 k の行列の中で、いちばん近いもの' },
+      { label: 'inertia', insert: '\\operatorname{inertia}\\left(#?\\right)', ja: '二次形式 xᵀAx の分類（正・負・0 の向きの数）' },
+      { label: 'max xᵀAx', insert: '\\max_{\\lVert x\\rVert=1}x^{\\mathsf T}Ax', ja: '長さ 1 の x の中での xᵀAx の最大（いちばん大きい固有値。A を決めておく）' },
+    ],
+  },
+  {
+    ...command('行列', 'gramschmidt'), insert: '\\operatorname{gramschmidt}_{H}\\left(#?,#?\\right)', ja: '自分で決めた内積 H での直交化（H(x, y) = xᵀGy や、関数の H(f, g) = ∫ f(t)g(t)dt を決めておく。長押しで、長さをそろえない直交化・影・最小二乗・桁を決めた消去）',
+    variants: [
+      { label: 'orthogonalize', insert: '\\operatorname{orthogonalize}_{H}\\left(1,x,x^2\\right)', ja: '長さをそろえない直交化（関数の並びなら、多項式の族）' },
+      { label: 'H(f,g)=∫fg', insert: 'H\\left(f,g\\right)=\\int_{-1}^{1}f\\left(t\\right)g\\left(t\\right)dt', ja: '関数の内積の定義' },
+      { label: 'proj', insert: '\\operatorname{proj}_{#?}\\left(#?\\right)', ja: '影: 添字のベクトル・行列の列へ、直角に下ろした足' },
+      { label: 'lstsq', insert: '\\operatorname{lstsq}\\left(#?,#?\\right)', ja: 'Ax = b の最小二乗解（3 つ目に重みの行列）' },
+      { label: 'roundsolve', insert: '\\operatorname{roundsolve}\\left(#?,#?,3\\right)', ja: '3 桁に丸めながら解いた答え（割る数を選ばない）' },
+      { label: 'pivotsolve', insert: '\\operatorname{pivotsolve}\\left(#?,#?,3\\right)', ja: '3 桁に丸めながら解いた答え（割る数に、いちばん大きい成分を選ぶ）' },
+    ],
+  },
   {
     ...command('行列', 'stationary'), ja: '確率の行列 P の定常分布 π（πP = π。長押しで、吸い込まれる確率・平均の歩数・分布を n 歩進める式）',
     variants: [
@@ -654,6 +688,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'numbers',
   'quotient',
   'subspaces',
+  'decompose',
   'chain',
   'set_of_sets',
   // ブール代数とその拡張（文書 32 の組 1）。機能が入ったら、自分の行の // だけを外す
@@ -722,6 +757,9 @@ const DISTRIBUTION = /^\{?(?:N|U|Exp|Bin|Poisson|Beta|Gamma)\}?\s*\(.*\)$/
  */
 export function viewDefinitionName(source: string): string | null {
   const text = source.trim()
+  // 行列の分解 (Q,R)=qr(A)（文書 37 の LN6。代表は初めの名前。core/src/views/decompose/notation.rs の parts）
+  const split = /^\(\s*([A-Za-z]|\{\w+\})(?:_(\d+))?\s*,[^()=]*\)\s*=\s*\{(?:qr|svd|polar)\}\s*\(/.exec(text)
+  if (split) return plainName(split[1]) + (split[2] ?? '')
   // 乱数の宣言 X ∼ N(0,1)・X_k ∼ …・X, Y ∼ …（代表は初めの名前）
   const [left, right, ...more] = text.split('∼')
   if (right !== undefined && more.length === 0 && DISTRIBUTION.test(right.trim())) {

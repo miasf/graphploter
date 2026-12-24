@@ -293,12 +293,13 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
     ("orthogonalize", decompose::values::orthogonalize),
     ("qr", decompose::values::qr),
     ("svd", decompose::values::svd),
-    ("polardec", decompose::values::polar),
     ("chol", decompose::values::chol),
     ("proj", decompose::values::proj),
     ("lstsq", decompose::values::lstsq),
     ("lowrank", decompose::values::lowrank),
     ("inertia", decompose::values::inertia),
+    ("roundsolve", decompose::values::roundsolve),
+    ("pivotsolve", decompose::values::pivotsolve),
     // 確率の行列の定常分布・吸い込まれる確率・平均の歩数（文書 30 の DF11）
     ("stationary", chain::values::still),
     ("absorb", chain::values::absorb),
@@ -371,6 +372,8 @@ pub(crate) const SIGNS: &[(&str, CallFn)] = &[
     ("sigmamin", subspaces::values::sigma_min),
     ("sigmamax", subspaces::values::sigma_max),
     ("specrad", subspaces::values::radius),
+    // 極分解の Q・S（名前 polar は極集合なので、解析器が polar_Q(A)・(Q,S)=polar(A) から作る）
+    ("polardec", decompose::values::polar),
     (decompose::values::TABLE, decompose::values::gram_table),
     (decompose::values::FUNCTIONS, decompose::values::on_functions),
     // ヤコビ行列 J_F(u,v)・∂(X,Y)/∂(u,v)（文書 30 の DF14）
