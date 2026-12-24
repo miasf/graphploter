@@ -93,7 +93,7 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     // 図: 2 次は 2D 表示、3 次は 3D 表示で、xᵀAx = 1（負ばかりなら −1）
     let room = if row.flat { 2 } else { 3 };
     if n != room || count[0] + count[1] == 0 || !row.draw {
-        if n <= 3 && n != room {
+        if (2..=3).contains(&n) && n != room {
             out.note(format!("{} にすると、図を描けます", if n == 2 { "2D 表示" } else { "3D 表示" }));
         }
         return Ok(Shaped::Scene(out));
