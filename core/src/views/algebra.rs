@@ -15,7 +15,7 @@ use crate::scene::{Act, Action, Label, Role, Scene};
 
 /// 形で見つける行
 pub fn shape(row: &Row) -> Result<Shaped, String> {
-    let Some(q) = crate::algebra::query(row.source) else { return read_as(row) };
+    let Some(q) = crate::algebra::query(row.source) else { return with_readings(row) };
     let scene = match &q {
         // 同じ名前の 2 つ目の行は、中では別の名前（`Kǀ1`）。誤りの文でも、書いた名前で言う
         Query::Algebra(k) => algebra(row, k).map_err(|e| match k.split_once(crate::generic::MARK) {
@@ -43,9 +43,40 @@ pub fn shape(row: &Row) -> Result<Shaped, String> {
             })
         }
         Query::Choice(k, reason) => choice(k, reason),
+        Query::Waiting(k) => {
+            note_algebra(k);
+            Scene::new(format!("代数 {} の表を作っている途中（まだ決まらない）", pretty_name(k)))
+        }
     };
+    let mut scene = scene;
+    if !matches!(q, Query::Algebra(_)) {
+        let (notes, actions) = readings();
+        notes.into_iter().for_each(|n| scene.note(n));
+        scene.actions.extend(actions);
+    }
     set_kind(scene.kind.clone());
     Ok(Shaped::Scene(scene))
+}
+
+/// 決めていない含意などの読み方の知らせと、もう 1 つの定義にするボタン
+fn readings() -> (Vec<String>, Vec<Action>) {
+    let (mut notes, mut actions) = (Vec::new(), Vec::new());
+    for (k, note) in crate::algebra::readings() {
+        if note.contains("¬a∨b") {
+            actions.push(by_negation(&k, "⇒ を ¬a ∨ b と決める"));
+        }
+        notes.push(note);
+    }
+    (notes, actions)
+}
+
+/// 計算エンジンの式になった行: 含意の読み方などの知らせを重ねる
+fn with_readings(row: &Row) -> Result<Shaped, String> {
+    let (notes, actions) = readings();
+    Ok(match read_as(row)? {
+        Shaped::No | Shaped::Over(_) if !notes.is_empty() => Shaped::Over(Scene { notes, actions, ..Scene::default() }),
+        shaped => shaped,
+    })
 }
 
 /// 添字の無い ∧・∨・¬ の行（代数の行が一覧にあるとき）: ⚙ の `algebra` の代数で読む。書いていなければ、⚙ の欄を出すだけ
@@ -71,6 +102,9 @@ fn algebra(row: &Row, k: &str) -> Result<Scene, String> {
     let written = crate::generic::shown(k);
     mark_def_line(written, None);
     let name = pretty_name(written);
+    if let Some(s) = super::order::unbounded(row, k, &name)? {
+        return Ok(s);
+    }
     let made = eval::table(k, row.params)?;
     note_algebra(k);
     let Some(a) = made else { return Ok(Scene::new(format!("代数 {name}（演算の表を作っている途中）"))) };
@@ -81,8 +115,13 @@ fn algebra(row: &Row, k: &str) -> Result<Scene, String> {
     let (found, _) = laws::all(&a, &key, row.params);
     let holds: Vec<&str> = found.iter().filter(|l| l.1 == Outcome::Holds).map(|l| l.0).collect();
     let all = holds.len() == laws::LAWS.len();
-    let what = if all { "ブール代数" } else { "代数" };
+    let what = match (all, a.ordered) {
+        (true, _) => "ブール代数",
+        (_, true) => "束",
+        _ => "代数",
+    };
     let mut s = match &a.finite {
+        Some(f) if a.ordered => Scene::new(format!("{what} {name}（元 {} 個、順序 {} から）", f.n, crate::algebra::order_sign(k))),
         Some(f) => Scene::new(format!("{what} {name}（元 {} 個、指定値 {}）", f.n, a.designated_text())),
         // 区間か、条件で書いた集合
         None => Scene::new(format!("{what} {name}（元を並べられないので、演算の表は作りません）")),
@@ -92,7 +131,9 @@ fn algebra(row: &Row, k: &str) -> Result<Scene, String> {
         return Ok(s);
     }
     if let Some(other) = super::order::picture(row, &a)? {
-        return Ok(Scene { kind: s.kind, notes: s.notes, ..other });
+        // 分配は、上の法則の欄にもう出ている
+        let notes = s.notes.into_iter().chain(other.notes.into_iter().filter(|n| !n.starts_with("分配の法則は成り立ちます"))).collect();
+        return Ok(Scene { kind: s.kind, notes, ..other });
     }
     operation(row, &mut s, &a);
     Ok(s)
@@ -139,7 +180,7 @@ fn single(row: &Row, name: &str, a: &Algebra) -> Scene {
 }
 
 /// 色つきの演算表を足す
-fn operation(row: &Row, s: &mut Scene, a: &Algebra) {
+pub(super) fn operation(row: &Row, s: &mut Scene, a: &Algebra) {
     let Some(f) = &a.finite else { return };
     let n = f.n;
     let text = |k: usize| a.text(k as u32);
@@ -156,6 +197,15 @@ fn operation(row: &Row, s: &mut Scene, a: &Algebra) {
     paint(s, &rows, &names, cells, &names);
     s.labels.push(Label { at: [-0.5, 0.5, 0.0], text: sign.into(), role: Role::Main });
     s.note(if unary { "絵は ¬ の表（上が元、下がその否定）".to_string() } else { format!("絵は a {sign} b の表（a は左の見出し、b は上の見出し）。同じ色は同じ元") });
+}
+
+/// 元 × 元の表に、2 種類の印の色と字を付けた絵（含意の 2 つの定義の違い）
+pub(super) fn marked(s: &mut Scene, names: &[String], cells: &[u32], texts: Vec<String>, kinds: [&str; 2]) {
+    let n = names.len();
+    paint(s, names, names, cells, &kinds.map(String::from));
+    if let Some(c) = &mut s.cells {
+        c.texts = (0..n).rev().flat_map(|i| texts[i * n..(i + 1) * n].to_vec()).collect();
+    }
 }
 
 /// 値の番号の表の絵
@@ -268,6 +318,12 @@ fn statement(k: &str, asked: &Asked, row: &Row) -> Result<Scene, String> {
     })
 }
 
+/// 含意を ¬a∨b と決める行を足すボタン
+pub(super) fn by_negation(k: &str, label: &str) -> Action {
+    let n = crate::algebra::latex_name(k);
+    Action { label: label.into(), what: Act::AddRows(vec![format!("a\\Rightarrow_{{{n}}}b=\\lnot_{{{n}}}a\\lor_{{{n}}}b")]) }
+}
+
 /// 含意の 2 つの定義が違うとき: どちらかの行を足すボタン
 fn choice(k: &str, reason: &str) -> Scene {
     note_algebra(k);
@@ -276,7 +332,7 @@ fn choice(k: &str, reason: &str) -> Scene {
     let n = crate::algebra::latex_name(k);
     let set = crate::algebra::latex_set(k);
     s.actions = vec![
-        Action { label: "¬a ∨ b と決める".into(), what: Act::AddRows(vec![format!("a\\Rightarrow_{{{n}}}b=\\lnot_{{{n}}}a\\lor_{{{n}}}b")]) },
+        by_negation(k, "¬a ∨ b と決める"),
         Action {
             label: "a ∧ z ≤ b となる最大の z と決める".into(),
             what: Act::AddRows(vec![format!("a\\Rightarrow_{{{n}}}b=\\max\\left\\{{z\\in {set}\\mid a\\land_{{{n}}}z\\le_{{{n}}}b\\right\\}}")]),

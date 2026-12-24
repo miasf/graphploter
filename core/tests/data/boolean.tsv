@@ -65,12 +65,12 @@
 60	BA4	f(x)=x\land x;;g(x)=\operatorname{mle}(f);;g(0.3)=0.09	0.3=0.3^2	偽	通る	x ∧ x の拡張は x（x² ではない）
 61	BA4	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{Stab}_{\frac12}(f)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;2^{-3}\sum_{v\in\{0,1\}^3}\sum_{w\in\{0,1\}^3}(-1)^{f(v)}(-1)^{f(w)}\prod_{i=1}^{3}\left(\frac34\right)^{1-(v_i\oplus w_i)}\left(\frac14\right)^{v_i\oplus w_i}	59/128	通る	
 62	BA5	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;6\Rightarrow_K10	D=\{1,2,3,5,6,10,15,30\};;\max\{z\in D\mid\gcd(6,z)\mid10\}	10	通る	
-63	BA5	D=\{1,2,3,4,6,9,12,18,36\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{36}{x},1,36\right);;6\Rightarrow_K2	D=\{1,2,3,4,6,9,12,18,36\};;\max\{z\in D\mid\gcd(6,z)\mid2\}	4	まだ	lcm(36/6, 2) = 6 とは違う
-64	BA5	D=\{1,2,3,4,6,9,12,18,36\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{36}{x},1,36\right);;\left(6\Rightarrow_K2\right)=\left(\lnot_K6\lor_K2\right)	4=\operatorname{lcm}(6,2)	偽	まだ	ブール代数でないので 2 つの式が違う
-65	BA5	D=\{1,2,3,4,6,9,12,18,36\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{36}{x},1,36\right);;6\Rightarrow_K1	D=\{1,2,3,4,6,9,12,18,36\};;\max\{z\in D\mid\gcd(6,z)=1\}	1	まだ	擬補元
+63	BA5	D=\{1,2,3,4,6,9,12,18,36\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{36}{x},1,36\right);;6\Rightarrow_K2	D=\{1,2,3,4,6,9,12,18,36\};;\max\{z\in D\mid\gcd(6,z)\mid2\}	4	通る	lcm(36/6, 2) = 6 とは違う
+64	BA5	D=\{1,2,3,4,6,9,12,18,36\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{36}{x},1,36\right);;\left(6\Rightarrow_K2\right)=\left(\lnot_K6\lor_K2\right)	4=\operatorname{lcm}(6,2)	偽	通る	ブール代数でないので 2 つの式が違う
+65	BA5	D=\{1,2,3,4,6,9,12,18,36\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{36}{x},1,36\right);;6\Rightarrow_K1	D=\{1,2,3,4,6,9,12,18,36\};;\max\{z\in D\mid\gcd(6,z)=1\}	1	通る	擬補元
 66	BA5	D=\{1,2,3,4,6,12\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{12}{x},1,12\right);;\forall a,b,c\in K\left(a\land_K(b\lor_Kc)=(a\land_Kb)\lor_K(a\land_Kc)\right)	D=\{1,2,3,4,6,12\};;\forall a,b,c\in D\left(\gcd(a,\operatorname{lcm}(b,c))=\operatorname{lcm}(\gcd(a,b),\gcd(a,c))\right)	真	通る	約数の束は分配する
 67	BA5	D=\{1,2,3,4,6,12\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{12}{x},1,12\right);;\forall a\in K\,\exists b\in K\left(a\land_Kb=1\land a\lor_Kb=12\right)	D=\{1,2,3,4,6,12\};;\forall a\in D\,\exists b\in D\left(\gcd(a,b)=1\land\operatorname{lcm}(a,b)=12\right)	偽	通る	2 と 6 に補元が無い
-68	BA5	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;\#\operatorname{atoms}(K)	D=\{1,2,3,5,6,10,15,30\};;\#\{a\in D\mid\#\{z\in D\mid z\mid a\}=2\}	3	まだ	2, 3, 5
+68	BA5	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{30}{x},1,30\right);;\#\operatorname{atoms}(K)	D=\{1,2,3,5,6,10,15,30\};;\#\{a\in D\mid\#\{z\in D\mid z\mid a\}=2\}	3	通る	2, 3, 5
 69	BA6	A=\{1,2\};;B=\{2,3\};;A\triangle B	A=\{1,2\};;B=\{2,3\};;(A\setminus B)\cup(B\setminus A)	点 (1,0) (3,0)	通る	環の和
 70	BA6	A=\{1,2\};;B=\{2,3\};;A\triangle B=A\cup B	A=\{1,2\};;B=\{2,3\};;(A\setminus B)\cup(B\setminus A)=\{1,2,3\}	偽	まだ	2 は入らない
 71	BA6	K=\left(\mathcal P(\{1,2,3\}),\cap,\cup,{}^c,\varnothing,\{1,2,3\}\right);;\#\operatorname{ideals}(K)	2^3	8	まだ	元ごとに 1 つ
@@ -134,3 +134,16 @@
 129	BA7	R=\begin{pmatrix}0.4&0.9\\0.7&0.2\end{pmatrix};;S=\begin{pmatrix}0.6&0.3\\0.5&0.8\end{pmatrix};;Q=R\circ_{\max,\cdot}S;;Q_{1,2}	\max(0.4\cdot0.3,0.9\cdot0.8)	0.72	通る	積を使う合成
 130	BA7	R=\begin{pmatrix}0.4&0.9\\0.7&0.2\end{pmatrix};;S=\begin{pmatrix}0.6&0.3\\0.5&0.8\end{pmatrix};;Q=R\circ_{\max,\min}S;;0.7=Q_{2,1}	\max(\min(0.7,0.6),\min(0.2,0.5))=0.7	偽	通る	0.6
 131	BA7	z=\min(x,y),\ 0\le x\le1,\ 0\le y\le1	z=\max\{t\in[0,1]\mid t\le x,\ t\le y,\ x+y-t\le1\}	絵	通る	P(A∩B) の上の端。4 つの部分の確率がどれも 0 以上になる t の最大
+132	BA5	D=\{1,2,3,4,6,9,12,18,36\};;K=\left(D,\mid\right);;6\Rightarrow_K2	D=\{1,2,3,4,6,9,12,18,36\};;\max\{z\in D\mid\gcd(6,z)\mid2\}	4	通る	順序だけから作った束の含意
+133	BA5	D=\{1,2,3,4,6,9,12,18,36\};;K=\left(D,\mid\right);;4\lor_K6	\operatorname{lcm}(4,6)	12	通る	最小の上界
+134	BA5	D=\{1,2,3,4,6,9,12,18,36\};;x\preceq y\Leftrightarrow y\bmod x=0;;K=\left(D,\preceq\right);;\lnot_K\lnot_K6	D=\{1,2,3,4,6,9,12,18,36\};;\max\{z\in D\mid\gcd(1,z)=1\}	36	通る	¬6 = 1 なので ¬¬6 は 1 と組む最大の元
+135	BA5	D=\{1,2,3,4,6,9,12,18,36\};;K=\left(D,\operatorname{lcm},\gcd,x\mapsto\frac{36}{x},36,1\right);;6\Rightarrow_K12	D=\{1,2,3,4,6,9,12,18,36\};;\min\{z\in D\mid12\mid\operatorname{lcm}(6,z)\}	4	通る	逆向きの束。束の順序で最大の元は、数では最小
+136	BA5	D=\{1,2,3,4,6,9,12,18,36\};;K=\left(D,\operatorname{lcm},\gcd,x\mapsto\frac{36}{x},36,1\right);;\max_K\{z\in D\mid12\mid\operatorname{lcm}(6,z)\}=36	D=\{1,2,3,4,6,9,12,18,36\};;\min\{z\in D\mid12\mid\operatorname{lcm}(6,z)\}=36	偽	通る	数の大小の最大 36 と取り違えない
+137	BA5	D=\{1,2,3,4,6,9,12,18,36\};;K=\left(D,\mid\right);;\forall a,b\in K\left(a\land_Kb=\min(a,b)\right)	D=\{1,2,3,4,6,9,12,18,36\};;\forall a,b\in D\left(\gcd(a,b)=\min(a,b)\right)	偽	通る	2 と 3 の最大の下界は 1
+138	BA5	D=\{1,2,3,4,6,9,12,18,36\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{36}{x},1,36\right);;\forall a,b\in K\left(a\land_K(a\Rightarrow_Kb)\le_Kb\right)	D=\{1,2,3,4,6,9,12,18,36\};;\forall a,b\in D\,\exists z\in D\left(\gcd(a,z)\mid b\right)	真	通る	候補が 1 つはあり、含意はその 1 つ
+139	BA5	K=\left(\{1,2,3,5,30\},\mid\right);;K\models x\land(y\lor z)=(x\land y)\lor(x\land z)	D=\{1,2,3,5,30\};;K=\left(D,\mid\right);;2\land_K(3\lor_K5)=(2\land_K3)\lor_K(2\land_K5)	偽	通る	中段に 3 元の束。左 2、右 1
+140	BA5	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\mid\right);;6\in\operatorname{atoms}(K)	6\in\{2,3,5\}	偽	通る	6 の下には 2 と 3 がある
+141	BA5	D=\{1,2,3,5,6,10,15,30\};;K=\left(D,\mid\right);;\operatorname{hasse}(K)	D=\{1,2,3,5,6,10,15,30\};;\operatorname{hasse}(D,\mid)	絵	通る	代数の行からも、台と順序からも同じ図
+142	BA5	D=\{1,2,3,4,6,9,12,18,36\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{36}{x},1,36\right);;\operatorname{hasse}\left(K,\{z\in D\mid6\land_Kz\le_K2\}\right)	D=\{1,2,3,4,6,9,12,18,36\};;K=\left(D,\gcd,\operatorname{lcm},x\mapsto\frac{36}{x},1,36\right);;\operatorname{hasse}\left(K,\{z\in D\mid\gcd(6,z)\mid2\}\right)	絵	通る	含意の候補 1, 2, 4
+143	BA5	\#\operatorname{gen}(\Rightarrow)	f(x,y)=\lnot x\lor y;;\#\operatorname{gen}(f)	6	通る	⇒ だけから作れる関数
+144	BA5	\#\operatorname{gen}(\land,\oplus)=16	\#\operatorname{gen}(\lnot,\oplus)=16	偽	通る	どちらも 8 個

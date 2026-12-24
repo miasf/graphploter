@@ -569,7 +569,12 @@ pub(crate) fn hasse_room(frame: [f64; 4]) -> (P, f64, f64) {
 
 /// 被覆関係 `cov`（(下, 上)）と段 `levels` の、点の位置（交差を減らす並べ替えの後。文書 26 の SN21）
 pub(crate) fn hasse_places(n: usize, cov: &[(usize, usize)], levels: &[usize], frame: [f64; 4]) -> Vec<P> {
-    hasse_place(n, &arrange(n, cov, levels, frame, 4), frame)
+    hasse_places_by(n, cov, levels, frame, 4)
+}
+
+/// [`hasse_places`] で、並べ替えの回数を決める（元が多いときは 0）
+pub(crate) fn hasse_places_by(n: usize, cov: &[(usize, usize)], levels: &[usize], frame: [f64; 4], sweeps: usize) -> Vec<P> {
+    hasse_place(n, &arrange(n, cov, levels, frame, sweeps), frame)
 }
 
 /// 段の並びから点の位置（段の中は等間隔で中央に寄せる）

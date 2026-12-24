@@ -337,21 +337,23 @@ fn sliders() {
     error(&format!("{D30} ; a=7 ; a∧_(K)10=1 ; K⊨x∧7=7"), "7 は");
 }
 
-/// 決めていない含意（D4・17 番）: 2 つの定義が同じ代数だけ、その値
+/// 決めていない含意（D4・17 番）: a∧z ≤ b となる最大の z。¬a∨b と違えば、そう知らせてボタンを出す（BA5）
 #[test]
 fn implication() {
     value(&format!("{D30} ; 6⇒_(K)10"), 10.0);
     assert!(kind(&format!("{D30} ; max ⦃z∣(z∈D)∧( gcd (6,z)∣10)⦄")).contains("max S = 10"));
-    let s = scene(&format!("{D36} ; 6⇒_(K)2"));
-    assert!(s.problem.is_some_and(|p| p.contains("⇒ が決まっていません")) && s.actions.len() == 2);
+    value(&format!("{D36} ; 6⇒_(K)2"), 4.0);
     let own = "a⇒_(K)b= min (1,1-a+b)";
     yes(&format!("{THREE} ; {own} ; K⊨x⇒x"));
     no(&format!("{THREE} ; {own} ; K⊨¬x∨x"), "x = 1/2");
     value(&format!("{THREE} ; {own} ; ((1)/(2))⇒_(K)0"), 0.5);
-    assert!(scene(&format!("{THREE} ; K⊨x⇒x")).problem.is_some_and(|p| p.contains("1/2 ⇒ 0")));
-    // 定義の行の中で使っても、黙って片方の値にしない
-    let (c, row) = rows(&format!("{D36} ; f(a,b)=a⇒_(K)b ; f(6,2)"), true);
-    assert!(c.read(&row).is_err() || c.mesh(&row).values().get(5).is_none_or(|v| v.is_nan()));
+    let s = scene(&format!("{THREE} ; K⊨x⇒x"));
+    assert!(s.kind.contains("（真）") && s.actions.len() == 1 && s.notes.iter().any(|n| n.contains("最大の z") && n.contains("1/2 ⇒ 0")), "{:?}", s.notes);
+    // 定義の行の中でも、同じ値
+    value(&format!("{D36} ; f(a,b)=a⇒_(K)b ; f(6,2)"), 4.0);
+    // 台が区間の代数は、調べ尽くせないので、2 つの定義のどちらかを足すボタン
+    let s = scene(&format!("{FUZZY} ; 0.8⇒_(L)0.3"));
+    assert!(s.problem.is_some_and(|p| p.contains("⇒ が決まっていません")) && s.actions.len() == 2);
     value(&format!("{D30} ; f(a,b)=a⇒_(K)b ; f(6,10)"), 10.0);
 }
 

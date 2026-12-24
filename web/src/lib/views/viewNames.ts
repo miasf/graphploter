@@ -456,7 +456,7 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     variants: [
       { label: '∨ₖ', insert: '#?\\lor_{K}#?', ja: '代数 K の ∨' },
       { label: '¬ₖ', insert: '\\lnot_{K}#?', ja: '代数 K の ¬' },
-      { label: '⇒ₖ', insert: '#?\\Rightarrow_{K}#?', ja: '代数 K の含意（決めていなければ、¬a∨b と、a∧z≤b となる最大の z が同じときだけ）' },
+      { label: '⇒ₖ', insert: '#?\\Rightarrow_{K}#?', ja: '代数 K の含意（決めていなければ、a∧z≤b となる最大の z）' },
       { label: '≤ₖ', insert: '#?\\le_{K}#?', ja: '代数 K の順序（x ∧ y = x のこと）' },
       { label: '1ₖ', insert: '1_{K}', ja: '代数 K の 1' },
       { label: '0ₖ', insert: '0_{K}', ja: '代数 K の 0' },
@@ -481,7 +481,44 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'x⊔y=', insert: 'x\\sqcup y=#?', ja: '⊔ を決める' },
     ],
   },
-  command('束', 'hasse'), command('束', 'atoms'), { ...command('束', 'gen'), insert: '\\operatorname{gen}\\left(#?\\right)' },
+  {
+    ...command('束', 'hasse'),
+    ja: '代数・順序 K のハッセ図（下が小さい元。⚙ で ∧・∨ への道・⇒ の候補・補元・法則の反例。長押しで、元の集まりを光らせる・順序から直に）',
+    variants: [
+      { label: 'hasse(K,S)', insert: '\\operatorname{hasse}\\left(#?,\\left\\{#?\\right\\}\\right)', ja: '図の上で元の集まりを光らせ、最大・最小の元を答える' },
+      { label: 'hasse(D,∣)', insert: '\\operatorname{hasse}\\left(\\left\\{1,2,3,4,6,12\\right\\},\\mid\\right)', ja: '台と順序から直に（∣ は「割り切る」。≤・⊆・決めた ≼ も）' },
+    ],
+  },
+  {
+    group: '束', feature: 'order', label: 'K=(D,∣)', insert: 'K=\\left(\\left\\{1,2,3,4,6,12\\right\\},\\mid\\right)',
+    ja: '順序だけで決めた代数: ∧ は最大の下界、∨ は最小の上界（束でなければ、界の無い組を答える）。長押しで部分集合の族・自分で決めた ≼',
+    variants: [
+      { label: '(F,⊆)', insert: 'F=\\left(\\left\\{\\varnothing,\\left\\{1\\right\\},\\left\\{2\\right\\},\\left\\{3\\right\\},\\left\\{1,2,3\\right\\}\\right\\},\\subseteq\\right)', ja: '集合を並べた台と包含（分配の法則が崩れる束の例）' },
+      { label: '(D,≼)', insert: 'K=\\left(D,\\preceq\\right)', ja: '別の行で x ≼ y ⇔ … と決めた順序' },
+    ],
+  },
+  {
+    ...command('束', 'atoms'),
+    variants: [{ label: '#atoms(K)', insert: '\\#\\operatorname{atoms}\\left(#?\\right)', ja: '原子の個数' }],
+  },
+  {
+    group: '束', feature: 'order', label: 'max_K{z|…}', insert: '\\max_{K}\\left\\{z\\in #?\\mid #?\\land_{K}z\\le_{K}#?\\right\\}',
+    ja: '束 K の順序で最大の元（数の大小ではない。無ければ極大の元を答える）。この形が a ⇒ b の定義（長押しで ⇒・最小）',
+    variants: [
+      { label: 'a⇒ₖb', insert: '#?\\Rightarrow_{K}#?', ja: '含意: a ∧ z ≤ b となる最大の z' },
+      { label: 'min_K', insert: '\\min_{K}\\left\\{z\\in #?\\mid #?\\right\\}', ja: '束 K の順序で最小の元' },
+    ],
+  },
+  {
+    ...command('束', 'gen'), insert: '\\operatorname{gen}\\left(\\land,\\lor\\right)',
+    ja: '演算の組から作れる 0・1 の関数の全部（▶ で 1 段ずつ。長押しで、ほかの組・個数だけ）',
+    variants: [
+      { label: 'gen(⇒)', insert: '\\operatorname{gen}\\left(\\Rightarrow\\right)', ja: '⇒ だけから' },
+      { label: 'gen(∧,⊕)', insert: '\\operatorname{gen}\\left(\\land,\\oplus\\right)', ja: '∧ と ⊕ から' },
+      { label: 'gen(¬∧)', insert: '\\operatorname{gen}\\left(\\left(x,y\\right)\\mapsto\\lnot\\left(x\\land y\\right)\\right)', ja: '否定つきの ∧ だけから（全部の関数が作れる）' },
+      { label: '#gen(…)', insert: '\\#\\operatorname{gen}\\left(\\land,\\lor\\right)', ja: '作れる 2 変数の関数の個数' },
+    ],
+  },
   command('集合の代数', 'ideals'), command('集合の代数', 'ultrafilters'),
   {
     ...command('多値', 'luk'),
@@ -597,6 +634,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'waveform',
   'edge_bits',
   'fuzzy',
+  'order',
 ]
 
 /** 数式キーボードの「f(x)」のタブに足す分野の頁（まとまりの並び。calcKeys.ts の viewPages が 1 頁 3 段までに並べる） */
@@ -637,6 +675,8 @@ function isAlgebraText(text: string): boolean {
     else parts[parts.length - 1] += c
   }
   const [set, op] = parts.map((p) => p.trim())
+  // 台と順序だけの組 (D,≼)・(F,⊆)
+  if (parts.filter((p) => p.trim() !== '').length === 2 && /^(?:[⦃(]|[A-Z](?:_\d+)?$)/.test(set) && /^(?:<=|>=|[≼≽∣⊆⊇⊂⊃])$/.test(op)) return true
   return parts.length > 2 && /^(?:[⦃[(ℝℤℕℚ]|\{cal_P\}|[A-Z](?:_\d+)?$)/.test(set) && /^(?:[∧∨∩∪△⊓⊔⋆⊗+*]|\{?(?:min|max|gcd|lcm|luk)\}?|[A-Z](?:_\d+)?|.*↦.*)$/s.test(op)
 }
 

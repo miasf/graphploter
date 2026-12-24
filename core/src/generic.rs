@@ -353,13 +353,12 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     let src = opened.as_deref().unwrap_or(src);
     let out = crate::expand::install(crate::expand::Defs::parse(src, params));
     // 代数の演算が台に閉じているか・決めていない含意が 1 通りか（定義の表ができてから調べる）
-    let dropped = crate::algebra::verify(rows, params)?;
-    if dropped.is_empty() {
+    let fixed = crate::algebra::verify(rows, params)?;
+    if fixed.is_empty() {
         return Ok(out);
     }
     drop(out);
-    let kept: Vec<&str> = src.lines().filter(|l| !dropped.iter().any(|d| l.starts_with(d.as_str()))).collect();
-    Ok(crate::expand::install(crate::expand::Defs::parse(&kept.join("\n"), params)))
+    Ok(crate::expand::install(crate::expand::Defs::parse(&fixed.apply(src, rows), params)))
 }
 
 /// 行の左辺の名前（`f(x)=…`・`h=…`・`A=…`）

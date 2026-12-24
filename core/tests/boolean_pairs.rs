@@ -34,7 +34,8 @@ fn answer(rows: &str) -> Result<Answer, String> {
     let row = parts.pop().unwrap_or_default();
     let mut ctx = Sets::new().set("line=true");
     for p in parts {
-        ctx = match p.split_once('=').and_then(|(n, v)| Some((n.trim().replace('_', ""), v.trim().parse::<f64>().ok()?))) {
+        // x≼y⇔y%%x=0 は、値 0 のスライダーではない
+        ctx = match p.split_once('=').filter(|(n, _)| !n.contains('⇔')).and_then(|(n, v)| Some((n.trim().replace('_', ""), v.trim().parse::<f64>().ok()?))) {
             Some((n, v)) => ctx.slider(&n, v),
             _ => ctx.def(p),
         };

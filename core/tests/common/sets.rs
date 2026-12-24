@@ -135,6 +135,11 @@ impl Sets {
         self.look(row).map(|l| l.plot)
     }
 
+    /// 機能が、今までの道の絵に重ねた絵（知らせとボタンも）
+    pub fn over(&self, row: &str) -> Option<Scene> {
+        self.look(row).ok().and_then(|l| l.over)
+    }
+
     /// 行が使った定義の名前
     pub fn used(&self, row: &str) -> Result<Vec<String>, String> {
         self.look(row).map(|l| l.used)

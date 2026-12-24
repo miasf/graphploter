@@ -9,7 +9,8 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 
 use super::read::{parens, Form, OpDef, Role};
-use super::{hidden, Flavor, World};
+use super::{hidden, Flavor, Later, World};
+use crate::functions::Func;
 use crate::parser::{tokenize, Rel, Tok, Token};
 use crate::value_logic::rewrite::{brackets, LEVELS};
 use crate::views::{split_args, written};
@@ -46,6 +47,10 @@ pub(super) enum Ast {
     Const(String, bool),
     /// 代数の台（∈ の右などに書いた K）
     Set(String),
+    /// 原子の全部 `{atoms}(K)`
+    Atoms(String),
+    /// 代数の順序で最大（`true`）・最小の元 `max⦃z∣…<=_(K)…⦄`・`@choicemax(K)⦃z∣…⦄`: 代数・最大か・動く文字・条件
+    Best(String, bool, String, Box<Ast>),
     /// 演算の行で決めた記号（x⋆y）
     Star(char, Box<Ast>, Box<Ast>),
     /// 関係の連鎖（記号・代数の名前・元の文）
@@ -349,13 +354,58 @@ impl<'a> Reader<'a> {
         Ok(if seq.len() == 1 { seq.remove(0) } else { Ast::Seq(seq) })
     }
 
+    /// 字句 `j` から始まる、代数の順序での最大・最小 `max⦃z∣…⦄`（条件に ≤_K があるときだけ）・`@choicemax(K)⦃z∣…⦄` と、その後ろの字句
+    fn best(&self, j: usize) -> Read<Option<(Ast, usize)>> {
+        let (up, named, open) = match self.tok(j) {
+            Tok::Func(f @ (Func::Max | Func::Min)) => (*f == Func::Max, None, j + 1),
+            Tok::Op(o) if matches!(o.as_str(), "choicemax" | "choicemin") => match (self.tok(j + 2), *self.tok(j + 3) == Tok::RParen) {
+                (Tok::Var(k), true) if self.is_algebra(k) => (o == "choicemax", Some(k.clone()), j + 4),
+                _ => return Ok(None),
+            },
+            _ => return Ok(None),
+        };
+        // max({…}) の外の括弧
+        let (mut a, mut b) = (open, self.toks.len());
+        while a < self.toks.len() && self.opens(a) && *self.tok(a) == Tok::LParen && self.opens(a + 1) && self.close[a + 1] == self.close[a] - 1 {
+            a += 1;
+        }
+        if *self.tok(a) != Tok::Sym('⦃') {
+            return Ok(None);
+        }
+        b = b.min(self.close[a]);
+        let (Tok::Var(z), Tok::Sym('∣')) = (self.tok(a + 1), self.tok(a + 2)) else {
+            return if named.is_some() { Err("代数の順序での最大は、max_K {z ∈ D | 条件} の形で書いてください".into()) } else { Ok(None) };
+        };
+        let order = (a + 3..b).filter(|&i| matches!(self.sign(i), Some(Sign::Le | Sign::Ge | Sign::Lt | Sign::Gt))).find_map(|i| self.index(i).ok().flatten()).map(|i| i.0);
+        let explicit = named.is_some();
+        let Some(k) = named.or(order) else { return Ok(None) };
+        self.named(&k)?;
+        // 台が区間なら、番号の表が無いので、数の最大のまま
+        if self.world.source(&k)?.carrier.as_ref().is_none_or(|c| c.form == Form::Infinite) {
+            return if explicit { Err(format!("{k} の台の元を並べられないので、{k} の順序での最大の元を探せません")) } else { Ok(None) };
+        }
+        Ok(Some((Ast::Best(k, up, z.clone(), Box::new(self.statement(a + 3, b, None)?)), self.close[open] + 1)))
+    }
+
     /// 演算の無い切れ端
     fn chunk(&self, a: usize, b: usize, k: Option<&str>) -> Read<Ast> {
         let mut seq = Vec::new();
         let mut j = a;
         while j < b {
             let next = j + 1;
+            if let Some((best, end)) = self.best(j)? {
+                seq.push(best);
+                j = end;
+                continue;
+            }
             match self.tok(j) {
+                Tok::Var(v) if v == "atoms" && *self.tok(next) == Tok::LParen && self.close[next] == j + 3 && matches!(self.tok(j + 2), Tok::Var(k) if self.is_algebra(k)) => {
+                    let Tok::Var(k) = self.tok(j + 2) else { unreachable!() };
+                    self.named(k)?;
+                    seq.push(Ast::Atoms(k.clone()));
+                    j += 4;
+                    continue;
+                }
                 // [φ]_K・[[φ]]_K（同値類と同じ字）
                 Tok::Op(o) if o == "class" && *self.tok(next) == Tok::LParen => {
                     let end = self.close[next];
@@ -451,21 +501,26 @@ impl Ast {
                 a.walk(f);
                 b.walk(f);
             }
-            Ast::Not(a) => a.walk(f),
+            Ast::Not(a) | Ast::Best(_, _, _, a) => a.walk(f),
             Ast::Models(_, g, b) => {
                 g.iter().for_each(|x| x.walk(f));
                 b.walk(f);
             }
-            Ast::Text(_) | Ast::Name(..) | Ast::Const(..) | Ast::Set(_) => {}
+            Ast::Text(_) | Ast::Name(..) | Ast::Const(..) | Ast::Set(_) | Ast::Atoms(_) => {}
         }
     }
 
     /// 式の一覧に無い文字（出てきた順）
     pub fn letters(&self, world: &World) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
+        // max{z ∣ …} の z は、その中だけの文字
+        let mut own: Vec<String> = Vec::new();
         self.walk(&mut |x| {
+            if let Ast::Best(_, _, z, _) = x {
+                own.push(z.clone());
+            }
             if let Ast::Name(n, _) = x {
-                if !world.names.contains(n) && !out.contains(n) {
+                if !world.names.contains(n) && !out.contains(n) && !own.contains(n) {
                     out.push(n.clone());
                 }
             }
@@ -489,6 +544,16 @@ impl World {
                 out + c
             }
             Ast::Set(k) => self.set_name(k)?,
+            Ast::Atoms(k) => self.later(Later::Atoms(k.clone())),
+            Ast::Best(k, up, z, cond) => {
+                let open: Vec<String> = cond.letters(self).into_iter().filter(|n| n != z && !self.sliders.contains(n)).collect();
+                // 関数の引数など、決まっていない文字は 2 つまで（台の元ごとの場合分けにする）
+                if let [_, _, n, ..] = &open[..] {
+                    return Err(format!("{k} の順序での{}の条件に、決まっていない文字が多すぎます（{} など。2 つまで）", if *up { "最大" } else { "最小" }, crate::expand::screen_name(n)));
+                }
+                let text = self.render(cond)?;
+                self.later(Later::Best(k.clone(), *up, z.clone(), cond.clone(), text, open))
+            }
             Ast::Const(k, one) => format!("({})", self.constant(k, *one)?),
             Ast::Star(c, l, r) => format!("{}({},{})", self.stars[c], self.render(l)?.trim(), self.render(r)?.trim()),
             Ast::Op(k, role, args) => {
@@ -540,6 +605,16 @@ impl World {
         })
     }
 
+    /// 表ができてから中身の決まる切れ端の、仮の字
+    pub(super) fn later(&self, what: Later) -> String {
+        let mut v = self.later.borrow_mut();
+        let k = v.iter().position(|x| *x == what).unwrap_or_else(|| {
+            v.push(what);
+            v.len() - 1
+        });
+        format!("({{late{}{k}}})", crate::generic::MARK)
+    }
+
     /// $l \le_K r$ の定義 $l \land_K r = l$
     fn below(&self, k: &str, l: &str, r: &str) -> Read<String> {
         Ok(format!("{}={l}", self.applied(k, Role::And, &[l.to_string(), r.to_string()])?))
@@ -550,7 +625,7 @@ impl World {
         let s = self.source(k)?;
         match self.flavor(&s) {
             Flavor::Rule => {
-                if role != Role::Imp && !s.ops.contains_key(&role) {
+                if role != Role::Imp && !s.ops.contains_key(&role) && s.order.is_none() {
                     return Err(format!("{k} に {} が決まっていません（代数の行か、演算の行で決めてください）", role.sign()));
                 }
                 Ok(format!("{}({})", hidden(k, role.tail()), args.join(",")))
@@ -587,6 +662,9 @@ impl World {
     pub(super) fn constant(&self, k: &str, one: bool) -> Read<String> {
         let s = self.source(k)?;
         let found = if one { s.one.clone() } else { s.zero.clone() };
+        if s.order.is_some() {
+            return Ok(self.later(Later::Bound(k.to_string(), one)));
+        }
         if one && self.flavor(&s) == Flavor::Sets && found.is_some() {
             return self.universe(&s);
         }

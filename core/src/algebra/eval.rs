@@ -9,6 +9,7 @@ use std::rc::Rc;
 
 use fieldnum::finite_algebra::{check, Finite, Found, Goal, Node, Op};
 
+use super::ordered::Poset;
 use super::read::{parens, set_text, Form, OpDef, OpTable, Role, Source};
 use super::rewrite::{Ast, Reader, Sign};
 use super::{hidden, Asked, Flavor, World};
@@ -46,6 +47,8 @@ pub struct Algebra {
     pub stamp: String,
     /// 含意を決めているか（決めていなくても、2 つの定義が一致すれば `finite.imp` は入る）
     pub implied: bool,
+    /// 順序だけで決めた代数（`K=(D,≼)`）か
+    pub ordered: bool,
 }
 
 /// 調べた答え
@@ -98,6 +101,14 @@ pub(crate) fn find(name: &str, params: &Params) -> Option<Rc<Algebra>> {
 pub(crate) fn table(k: &str, params: &Params) -> Result<Option<Rc<Algebra>>, String> {
     let world = super::world();
     let source = world.source(k)?;
+    if source.order.is_some() {
+        let Some(p) = poset(k, params)? else { return Ok(None) };
+        if let Some(e) = &p.problem {
+            return Err(e.clone());
+        }
+        BUILT.with(|b| b.borrow_mut().insert(k.into(), p.algebra.clone()));
+        return Ok(Some(p.algebra.clone()));
+    }
     let key = crate::timing::digest(&[&"algebra", &*source, params, &crate::expand::current_defs()]);
     if let Some(t) = TABLES.with(|t| t.borrow().iter().find(|x| x.0 == key).map(|x| x.1.clone())) {
         return t.map(|a| {
@@ -121,6 +132,33 @@ pub(crate) fn table(k: &str, params: &Params) -> Result<Option<Rc<Algebra>>, Str
         BUILT.with(|b| b.borrow_mut().insert(k.into(), a.clone()));
         Some(a)
     })
+}
+
+/// 順序だけで決めた代数の、元と順序（束でなくてもよい）。途中で時間が来たら Ok(None)
+pub(crate) fn poset(k: &str, params: &Params) -> Result<Option<Rc<Poset>>, String> {
+    let world = super::world();
+    ordered_source(&*world.source(k)?, params)
+}
+
+/// 行に直に書いた台と順序も調べる（`{hasse}(D,≼)`）
+pub(crate) fn ordered_source(source: &Source, params: &Params) -> Result<Option<Rc<Poset>>, String> {
+    let key = crate::timing::digest(&[&"poset", source, params, &crate::expand::current_defs()]);
+    let b = Build::new(source, Flavor::Table, params, &key)?;
+    if source.carrier.as_ref().is_none_or(|c| c.form == Form::Infinite) {
+        return Err(format!("{} の台の元を並べられません（有限の集合にしてください）", source.name));
+    }
+    if b.a.elems.len() > LARGE {
+        return Err(format!("{} の元が {} 個あるので、順序の表を作れません", source.name, b.a.elems.len()));
+    }
+    super::ordered::poset(source, b.a, params, &key)
+}
+
+/// 式の一覧に無い 1 文字を `n` 個（`plain`: 座標の名前を使わない。関係 p ≼ q の左右）
+pub(super) fn fresh(n: usize, plain: bool) -> Option<Vec<String>> {
+    let world = super::world();
+    let letters = if plain { "pqabcdsuvkmnghfjl" } else { "xyzwabcdpqrsuvkmnghtfjl" };
+    let free: Vec<String> = letters.chars().map(String::from).filter(|c| !world.names.contains(c)).take(n).collect();
+    (free.len() == n).then_some(free)
 }
 
 /// 数の式の値（分数で計算できなければ None）
@@ -169,7 +207,7 @@ impl Algebra {
     }
 
     /// 式に書いた元（数・札・組・集合）の番号
-    fn element(&self, text: &str, params: &Params) -> Option<u32> {
+    pub(crate) fn element(&self, text: &str, params: &Params) -> Option<u32> {
         if let Some(k) = read_element(text, &self.elems, &self.atoms, params).and_then(|e| self.index(&e)) {
             return Some(k);
         }
@@ -234,6 +272,8 @@ enum Calc {
     Sign(char),
     Complement,
     Listed(Vec<u32>),
+    /// 代数の順序で最大（最小）の元: 引数の文字・最大か・動く文字・条件
+    Best(Vec<String>, bool, String, Box<Ast>, String),
 }
 
 /// 表を作る
@@ -248,7 +288,7 @@ struct Build<'a> {
 
 impl<'a> Build<'a> {
     fn new(s: &'a Source, flavor: Flavor, params: &'a Params, key: &'a str) -> Result<Build<'a>, String> {
-        let a = Algebra { name: s.name.clone(), elems: Vec::new(), atoms: Vec::new(), finite: None, single: s.single, sign: single_sign(s), stamp: key.to_string(), implied: s.ops.contains_key(&Role::Imp) };
+        let a = Algebra { name: s.name.clone(), elems: Vec::new(), atoms: Vec::new(), finite: None, single: s.single, sign: single_sign(s), stamp: key.to_string(), implied: s.ops.contains_key(&Role::Imp), ordered: s.order.is_some() };
         let mut b = Build { s, flavor, params, key, a, at: BTreeMap::new() };
         b.elements()?;
         b.at = b.a.elems.iter().enumerate().map(|(k, e)| (e.clone(), k as u32)).collect();
@@ -354,7 +394,8 @@ impl<'a> Build<'a> {
                 continue;
             };
             let calc = self.calc(role, op)?;
-            let Some(t) = self.fill(role, &calc)? else { return Ok(None) };
+            let made = if let Calc::Best(..) = calc { self.fill_best(role, &calc, &f)? } else { self.fill(role, &calc)? };
+            let Some(t) = made else { return Ok(None) };
             match role {
                 Role::And => f.meet = t,
                 Role::Or => f.join = t,
@@ -386,9 +427,9 @@ impl<'a> Build<'a> {
                 }
             }
         }
-        // 決めていない含意は、2 つの定義が全部の組で一致すれば、その値（D4）
+        // 決めていない含意は、a∧z ≤ b となる最大の z（どの組にもあるときだけ。¬a∨b と違えば、使う行が知らせる）
         if f.imp.is_none() && !self.s.single && n <= IMPLIED {
-            f.imp = crate::views::order::implication(&f).into_iter().collect();
+            f.imp = fieldnum::poset::implication(&f).ok();
         }
         self.a.finite = Some(f);
         Ok(Some(self.a.clone()))
@@ -423,6 +464,13 @@ impl<'a> Build<'a> {
         if let OpDef::Table(t) = op {
             return self.listed(t, unary).map(Calc::Listed);
         }
+        if let OpDef::Best(args, up, z, cond) = op {
+            let world = super::world();
+            let bad = || format!("{} の {} の条件 {cond} を読めません", self.name(), role.sign());
+            let a = Reader::new(cond, &world).ok_or_else(bad)?.whole()?;
+            let text = if self.flavor == Flavor::Rule { world.render(&a).unwrap_or_default() } else { String::new() };
+            return Ok(Calc::Best(args.clone(), *up, z.clone(), Box::new(a), text));
+        }
         if sets {
             return match op {
                 OpDef::Sign(c @ ('∩' | '∪' | '△' | '∖')) if !unary => Ok(Calc::Sign(*c)),
@@ -447,13 +495,8 @@ impl<'a> Build<'a> {
             return Ok(Calc::Exprs(vars, vec![e]));
         }
         // 引数の成分の文字は、式の一覧に無い 1 文字に付け替える（同じ名前の定義・添字と取り違えないように）
-        let world = super::world();
-        let free: Vec<String> = "xyzwabcdpqrsuvkmnghtfjl".chars().map(String::from).filter(|c| !world.names.contains(c)).collect();
         let sides = if unary { 1 } else { 2 };
-        if free.len() < sides * d {
-            return Err(unusable(format!("成分が {d} 個の組は大きすぎます")));
-        }
-        let fresh: Vec<String> = free[..sides * d].to_vec();
+        let fresh = fresh(sides * d, false).ok_or_else(|| unusable(format!("成分が {d} 個の組は大きすぎます")))?;
         let (vars, bodies): (Vec<String>, Vec<String>) = match op {
             OpDef::Rule(ps, body) => {
                 if ps.len() != sides || ps.iter().any(|p| p.len() != d && p.len() != 1) {
@@ -577,6 +620,48 @@ impl<'a> Build<'a> {
         Ok(Some(out))
     }
 
+    /// 代数の順序で最大（最小）の元で決めた演算の表。順序は、先に作った ∧ の表 `f` から
+    fn fill_best(&self, role: Role, calc: &Calc, f: &Finite) -> Result<Option<Vec<u32>>, String> {
+        let Calc::Best(args, up, z, cond, text) = calc else { return Ok(None) };
+        if matches!(role, Role::And | Role::Or) {
+            return Err(format!("{0} の {1} を、{0} の順序で決めることはできません（順序は ∧ から決まるため。z ∣ x のように、もとの関係で書いてください）", self.name(), role.sign()));
+        }
+        let n = self.a.elems.len();
+        let mut part = f.clone();
+        if part.join.is_empty() {
+            return Err(format!("{} の ∨ が決まっていません", self.name()));
+        }
+        let (low, high) = part.bounds();
+        (part.zero, part.one) = (low, high);
+        let a = Algebra { finite: Some(part.clone()), ..self.a.clone() };
+        let count = if role == Role::Not { n } else { n * n };
+        let key = format!("{} {}", self.key, role.tail());
+        let (mut out, job) = match crate::timing::resume::<Vec<u32>>(&key) {
+            crate::timing::Resumed::Paused(v) => {
+                crate::timing::save(&key, v, false);
+                return Ok(None);
+            }
+            crate::timing::Resumed::Done(v) | crate::timing::Resumed::Continue(Some(v)) => (v, crate::timing::job()),
+            crate::timing::Resumed::Continue(None) => (Vec::new(), crate::timing::job()),
+        };
+        let test = Candidates::new(&a, &part, cond, text, self.params)?;
+        for k in out.len()..count {
+            if k % 16 == 15 && job.out_of_time() {
+                crate::timing::note_unfinished(&format!("{} の {} の表 {k} / {count} まで", self.name(), role.sign()));
+                crate::timing::save(&key, out, false);
+                return Ok(None);
+            }
+            let at: Vec<u32> = if role == Role::Not { vec![k as u32] } else { vec![(k / n) as u32, (k % n) as u32] };
+            let env: Vec<(String, u32)> = args.iter().cloned().zip(at.iter().copied()).collect();
+            let set = test.of(&env, z)?;
+            out.push(greatest(&a, &part, &set, *up).map_err(|why| {
+                let left = if let [x] = at[..] { format!("¬{}", a.text(x)) } else { format!("{} {} {}", a.text(at[0]), role.sign(), a.text(at[1])) };
+                format!("{} の {left} が決まりません（{why}）", self.name())
+            })?);
+        }
+        Ok(Some(out))
+    }
+
     /// 見せる演算の記号
     fn sign(&self, role: Role) -> char {
         if self.s.single { single_sign(self.s) } else { role.sign() }
@@ -608,7 +693,7 @@ impl<'a> Build<'a> {
                 let env: Vec<(String, u64)> = vars.iter().cloned().zip((0..args.len()).map(set)).collect();
                 back(self.set_value(body, &env, whole)?)
             }
-            Calc::Listed(_) => None,
+            Calc::Listed(_) | Calc::Best(..) => None,
         }
     }
 
@@ -680,6 +765,7 @@ fn shown(op: &OpDef) -> String {
         OpDef::Rule(_, b) => b.clone(),
         OpDef::Table(t) => t.name.clone(),
         OpDef::Complement => "補集合".into(),
+        OpDef::Best(_, _, _, c) => c.clone(),
     }
 }
 
@@ -704,8 +790,164 @@ pub(super) fn check_element(k: &str, text: &str, params: &Params) -> Result<(), 
     }
 }
 
-/// 決めていない含意が、2 つの定義で同じ値にならない理由（同じなら None）
-pub(super) fn implication_problem(k: &str, params: &Params) -> Result<Option<String>, String> {
+/// 元の集まりを決める条件（`(z∈D)∧(a∧_(K)z<=_(K)b)`）。代数の書き方だけなら番号の表で、約数などの数の条件は分数で調べる
+struct Candidates<'a> {
+    a: &'a Algebra,
+    f: &'a Finite,
+    cond: &'a Ast,
+    formula: Option<Formula>,
+    params: &'a Params,
+}
+
+impl<'a> Candidates<'a> {
+    fn new(a: &'a Algebra, f: &'a Finite, cond: &'a Ast, text: &str, params: &'a Params) -> Result<Candidates<'a>, String> {
+        let formula = crate::parser::parse_formula(text, &crate::expand::names()).ok();
+        Ok(Candidates { a, f, cond, formula, params })
+    }
+
+    /// 文字の値が `env` のときの、条件に合う元 `z` の全部
+    fn of(&self, env: &[(String, u32)], z: &str) -> Result<Vec<usize>, String> {
+        let mut w = Walk::new(self.a, self.f, self.params);
+        let mut out = Vec::new();
+        let mut truth = Truth::new(self.params);
+        for k in 0..self.f.n as u32 {
+            w.env = env.iter().cloned().chain([(z.to_string(), k)]).collect();
+            let inside = match w.truth(self.cond, None) {
+                Ok(v) => v,
+                Err(Halt::Time) => false,
+                Err(Halt::Error(e)) => {
+                    let f = self.formula.as_ref().ok_or_else(|| e.clone())?;
+                    let values = w.env.iter().map(|(n, k)| match &self.a.elems[*k as usize] {
+                        Elem::Num(v) => Some((n.clone(), v.clone())),
+                        _ => None,
+                    });
+                    truth.at(values.collect::<Option<Vec<_>>>().ok_or(e)?, f).map_err(|_| format!("{} の元 {} が条件に合うかを、分数で正確に調べられません", self.a.name, self.a.text(k)))?
+                }
+            };
+            if inside {
+                out.push(k as usize);
+            }
+        }
+        crate::expand::note_params(&truth.used);
+        Ok(out)
+    }
+}
+
+/// 元の集まりの、代数の順序で最大（最小）の元。無ければ、その理由
+pub(crate) fn greatest(a: &Algebra, f: &Finite, set: &[usize], up: bool) -> Result<u32, String> {
+    let order = |x: usize, y: usize| if up { f.le(x as u32, y as u32) } else { f.le(y as u32, x as u32) };
+    if let Some(k) = set.iter().copied().find(|&k| set.iter().all(|&j| order(j, k))) {
+        return Ok(k as u32);
+    }
+    let list = |v: &[usize]| v.iter().map(|k| a.text(*k as u32)).collect::<Vec<_>>().join(", ");
+    let ends: Vec<usize> = set.iter().copied().filter(|&k| !set.iter().any(|&j| j != k && order(k, j))).collect();
+    let (what, end) = if up { ("最大", "極大") } else { ("最小", "極小") };
+    Err(if set.is_empty() { "条件に合う元が 1 つもありません".into() } else { format!("{{{}}} に、{} の順序で{what}の元が無い。{end}の元は {}", list(set), a.name, list(&ends)) })
+}
+
+/// 条件に合う元の、代数 `k` の順序で最大（最小）の元。途中なら Ok(None)
+pub(super) fn best(k: &str, up: bool, z: &str, cond: &Ast, text: &str, params: &Params) -> Result<Option<(Rc<Algebra>, Vec<usize>, u32)>, String> {
+    let Some(a) = table(k, params)? else { return Ok(None) };
+    let Some(f) = &a.finite else { return Err(format!("{k} の台の元を並べられないので、{k} の順序での最大の元を探せません")) };
+    let set = Candidates::new(&a, f, cond, text, params)?.of(&[], z)?;
+    let top = greatest(&a, f, &set, up)?;
+    Ok(Some((a.clone(), set, top)))
+}
+
+/// [`best`] で、条件に決まっていない文字 `open` があるとき: 台の元ごとの場合分け（最大の元が無い所は、値なし）
+#[allow(clippy::too_many_arguments)]
+pub(super) fn best_cases(a: &Algebra, up: bool, z: &str, cond: &Ast, text: &str, open: &[String], shown: &dyn Fn(u32) -> String, params: &Params) -> Result<Option<String>, String> {
+    let Some(f) = &a.finite else { return Err(format!("{} の台の元を並べられません", a.name)) };
+    let test = Candidates::new(a, f, cond, text, params)?;
+    let n = f.n as u32;
+    let row = |before: &[(String, u32)], x: &String| -> Result<String, String> {
+        let mut cases = Vec::new();
+        for e in 0..n {
+            let env: Vec<(String, u32)> = before.iter().cloned().chain([(x.clone(), e)]).collect();
+            if let Ok(top) = greatest(a, f, &test.of(&env, z)?, up) {
+                cases.push(format!("{},{}={}", shown(top), crate::views::written(x), shown(e)));
+            }
+        }
+        Ok(if cases.is_empty() { "((0)/(0))".into() } else { format!("@cases({})", cases.join(";")) })
+    };
+    let out = match open {
+        [x] => row(&[], x)?,
+        [x, y] => {
+            let rows = (0..n).map(|e| Ok(format!("{},{}={}", row(&[(x.clone(), e)], y)?, crate::views::written(x), shown(e)))).collect::<Result<Vec<_>, String>>()?;
+            format!("@cases({})", rows.join(";"))
+        }
+        _ => return Err("決まっていない文字が多すぎます".into()),
+    };
+    Ok(Some(out))
+}
+
+/// 代数 `k` の元の集まり（`⦃z∣…⦄`・`⦃1,2⦄`・集合の名前）の番号
+pub(crate) fn members(a: &Algebra, text: &str, params: &Params) -> Result<Vec<usize>, String> {
+    let Some(f) = &a.finite else { return Err(format!("{} の台は有限ではありません", a.name)) };
+    let t = set_text(text);
+    let bad = || format!("{} を、{} の元の集まりとして読めません（{{z ∈ … | …}} か {{…}} にしてください）", crate::expand::screen_name(text.trim()), a.name);
+    if t == "∅" {
+        return Ok(Vec::new());
+    }
+    let inner = t.strip_prefix('⦃').and_then(|t| t.strip_suffix('⦄'));
+    if let Some(items) = inner.filter(|i| !i.contains('∣')).and_then(split_args) {
+        return items.iter().map(|i| a.element(&i.text, params).map(|k| k as usize).ok_or_else(|| format!("{} は、{} の台の元ではありません", i.text.trim(), a.name))).collect();
+    }
+    if let Some((z, cond)) = inner.and_then(|i| i.split_once('∣')) {
+        let world = super::world();
+        let read = Reader::new(cond, &world).ok_or_else(bad)?.whole()?;
+        let text = world.render(&read).unwrap_or_default();
+        return Candidates::new(a, f, &read, &text, params)?.of(&[], &crate::views::unwritten(z));
+    }
+    let points = crate::value_logic::finite::points(&t, params).ok_or_else(bad)?;
+    points
+        .into_iter()
+        .map(|mut p| {
+            let e = if p.len() == 1 { Elem::Num(p.remove(0)) } else { Elem::Tuple(p) };
+            a.index(&e).map(|k| k as usize).ok_or_else(|| format!("{} は、{} の台の元ではありません", Algebra { elems: vec![e], ..a.clone() }.text(0), a.name))
+        })
+        .collect()
+}
+
+/// 決めていない含意の読み方
+pub(super) enum Reading {
+    /// 決めてあるか、2 つの定義が同じ値
+    Settled,
+    /// $a \land z \le b$ となる最大の $z$ と読む（¬a∨b と違う組か、¬ が無いことの文）
+    Largest(String),
+    /// 決まらない
+    Missing(String),
+    /// 表を作っている途中
+    Waiting,
+}
+
+/// 決めていない含意を、どう読むか
+pub(super) fn implication_reading(k: &str, params: &Params) -> Result<Reading, String> {
+    if !super::world().no_implication(k) {
+        return Ok(Reading::Settled);
+    }
+    let Some(a) = table(k, params)? else { return Ok(Reading::Waiting) };
+    if let Some((f, imp)) = a.finite.as_ref().and_then(|f| Some((f, f.imp.as_ref()?))) {
+        let Some(not) = f.not.as_ref().filter(|_| !a.ordered) else {
+            return Ok(Reading::Largest(format!("⇒ は、a∧z ≤ b となる最大の z（{k} の順序での最大）")));
+        };
+        let n = f.n as u32;
+        let differ: Vec<(u32, u32)> = (0..n).flat_map(|x| (0..n).map(move |y| (x, y))).filter(|(x, y)| imp[(x * n + y) as usize] != f.join(not[*x as usize], *y)).collect();
+        let Some((x, y)) = differ.first() else { return Ok(Reading::Settled) };
+        return Ok(Reading::Largest(format!(
+            "⇒ は、a∧z ≤ b となる最大の z と読みました（{k} の順序での最大）。¬a∨b とは {} 組で違います（{1} ⇒ {2} は {3}、¬{1} ∨ {2} は {4}）",
+            differ.len(),
+            a.text(*x),
+            a.text(*y),
+            a.text(imp[(x * n + y) as usize]),
+            a.text(f.join(not[*x as usize], *y))
+        )));
+    }
+    Ok(implication_problem(k, params)?.map_or(Reading::Settled, Reading::Missing))
+}
+
+/// 決めていない含意が決まらない理由（決まれば None）
+fn implication_problem(k: &str, params: &Params) -> Result<Option<String>, String> {
     let ask = format!("{k} の ⇒ が決まっていません");
     let Some(a) = table(k, params)? else { return Ok(None) };
     let Some(f) = &a.finite else {
@@ -717,18 +959,9 @@ pub(super) fn implication_problem(k: &str, params: &Params) -> Result<Option<Str
     if f.n > IMPLIED {
         return Ok(Some(format!("{ask}（元が {} 個あるので、2 つの定義が同じかを調べていません）", f.n)));
     }
-    let Some(not) = &f.not else { return Ok(Some(format!("{ask}（¬ も無いので、a∧z ≤ b となる最大の z と決めてください）"))) };
-    for x in 0..f.n as u32 {
-        for y in 0..f.n as u32 {
-            let by_not = f.join(not[x as usize], y);
-            let most = f.residual(x, y);
-            if most != Some(by_not) {
-                let most = most.map_or("ありません".into(), |z| format!("{} です", a.text(z)));
-                return Ok(Some(format!("{ask}。{} ⇒ {} は、¬a∨b なら {}、a∧z ≤ b となる最大の z なら {most}", a.text(x), a.text(y), a.text(by_not))));
-            }
-        }
-    }
-    Ok(None)
+    let Err((x, y)) = fieldnum::poset::implication(f) else { return Ok(None) };
+    let why = greatest(&a, f, &fieldnum::poset::below(f, x, y), true).err().unwrap_or_default();
+    Ok(Some(format!("{ask}。{} ⇒ {} の a∧z ≤ b となる z の集まり {why}", a.text(x), a.text(y))))
 }
 
 // ---------------------------------------------------------------------------
@@ -761,6 +994,12 @@ struct Walk<'a> {
     skip: u64,
     job: Option<crate::timing::Job>,
     evidence: Vec<(String, u32)>,
+}
+
+impl<'a> Walk<'a> {
+    fn new(a: &'a Algebra, f: &'a Finite, params: &'a Params) -> Walk<'a> {
+        Walk { a, f, params, env: Vec::new(), seen: HashMap::new(), leaves: 0, skip: 0, job: None, evidence: Vec::new() }
+    }
 }
 
 /// 元の文の字
@@ -827,13 +1066,28 @@ impl Walk<'_> {
             Ast::Const(_, one) => self.constant(*one),
             Ast::Op(_, role, args) => {
                 let v: Vec<u32> = args.iter().map(|x| self.value(x)).collect::<Result<_, _>>()?;
-                let none = || format!("{} の {} が決まっていません（代数の行か、演算の行で決めてください）", self.a.name, role.sign());
+                let none = || undecided(self.a, *role);
                 Ok(match role {
                     Role::And => self.f.meet(v[0], v[1]),
                     Role::Or => self.f.join(v[0], v[1]),
                     Role::Not => self.f.not.as_ref().ok_or_else(none)?[v[0] as usize],
                     Role::Imp => self.f.imp.as_ref().ok_or_else(none)?[v[0] as usize * self.f.n + v[1] as usize],
                 })
+            }
+            Ast::Best(_, up, z, cond) => {
+                let mut set = Vec::new();
+                for k in 0..self.f.n as u32 {
+                    self.env.push((z.clone(), k));
+                    let inside = self.truth(cond, None);
+                    self.env.pop();
+                    match inside {
+                        Ok(true) => set.push(k as usize),
+                        Ok(false) => {}
+                        Err(Halt::Error(e)) => return Err(e),
+                        Err(Halt::Time) => return Err("時間が足りません".into()),
+                    }
+                }
+                greatest(self.a, self.f, &set, *up)
             }
             a if is_statement(a) => Err("文と値が混ざっています（= や ≤ のある所を括弧で囲んでください）".into()),
             a => self.written(a),
@@ -844,6 +1098,9 @@ impl Walk<'_> {
     fn range(&mut self, a: &Ast) -> Result<Vec<u32>, String> {
         match bare(a) {
             Ast::Set(k) if *k == self.a.name => Ok((0..self.f.n as u32).collect()),
+            Ast::Atoms(_) => Ok(fieldnum::poset::atoms(self.f)),
+            // 台の集合の名前 D
+            Ast::Name(n, _) if super::world().source(&self.a.name).is_ok_and(|s| s.carrier.as_ref().is_some_and(|c| c.named && crate::views::unwritten(&c.text) == *n)) => Ok((0..self.f.n as u32).collect()),
             Ast::Group(o, v, _) if o.trim() == "⦃" && v.iter().all(|x| !x.1.contains('∣')) => v.iter().map(|x| self.value(&x.0)).collect(),
             a => Err(format!("範囲 {} は、{} か、その元を並べた {{…}} にしてください", raw(a).trim(), self.a.name)),
         }
@@ -877,6 +1134,19 @@ impl Walk<'_> {
                         Sign::In | Sign::NotIn => {
                             let x = self.value(&sides[j])?;
                             self.range(&sides[j + 1])?.contains(&x) == (s.0 == Sign::In)
+                        }
+                        // 数の代数の、添字の無い ≤ は数の大小（この表では調べない）
+                        Sign::Le | Sign::Ge | Sign::Lt | Sign::Gt if s.1.is_none() && matches!(self.a.elems.first(), Some(Elem::Num(_))) => {
+                            return Err(Halt::Error(format!("{} は、数の大小です", s.2.trim())));
+                        }
+                        // 元の集まりどうし atoms(M) = {a, b}
+                        Sign::Eq | Sign::Ne if [&sides[j], &sides[j + 1]].iter().any(|s| matches!(bare(s), Ast::Atoms(_) | Ast::Set(_))) => {
+                            let mut both = [self.range(&sides[j])?, self.range(&sides[j + 1])?];
+                            both.iter_mut().for_each(|v| {
+                                v.sort_unstable();
+                                v.dedup();
+                            });
+                            (both[0] == both[1]) == (s.0 == Sign::Eq)
                         }
                         Sign::Other => return Err(Halt::Error(format!("{} は、代数 {} の文では使えません", s.2.trim(), self.a.name))),
                         sign => {
@@ -1000,7 +1270,7 @@ fn node(w: &mut Walk, a: &Ast, letters: &[String]) -> Result<Node, String> {
                 _ => false,
             };
             if missing {
-                return Err(format!("{} の {} が決まっていません（代数の行か、演算の行で決めてください）", w.a.name, role.sign()));
+                return Err(undecided(w.a, *role));
             }
             let b = v.pop().map(Box::new).ok_or("式がありません")?;
             match (role, v.pop().map(Box::new)) {
@@ -1016,6 +1286,20 @@ fn node(w: &mut Walk, a: &Ast, letters: &[String]) -> Result<Node, String> {
     })
 }
 
+/// 決まっていない演算の誤りの文
+pub(super) fn undecided(a: &Algebra, role: Role) -> String {
+    let Some(f) = a.finite.as_ref().filter(|_| a.ordered || role == Role::Imp) else {
+        return format!("{} の {} が決まっていません（代数の行か、演算の行で決めてください）", a.name, role.sign());
+    };
+    let (x, y) = match role {
+        Role::Not => (fieldnum::poset::pseudo(f).err().unwrap_or(0), f.zero.unwrap_or(0)),
+        _ => fieldnum::poset::implication(f).err().unwrap_or((0, 0)),
+    };
+    let left = if role == Role::Not { format!("¬{}", a.text(x)) } else { format!("{} ⇒ {}", a.text(x), a.text(y)) };
+    let why = greatest(a, f, &fieldnum::poset::below(f, x, y), true).err().unwrap_or_default();
+    format!("{} の {} は決まりません。{left} の候補 {why}", a.name, role.sign())
+}
+
 /// 妥当・帰結の答えと、前提が一度も満たされないか
 pub(crate) struct Reply {
     pub verdict: Verdict,
@@ -1028,7 +1312,7 @@ pub(crate) struct Reply {
 pub(super) fn valid(a: &Algebra, given: &[Ast], goal: &Ast, params: &Params, key: &str) -> Result<Reply, String> {
     let Some(f) = &a.finite else { return Err(format!("{} の台は有限ではありません", a.name)) };
     let names = letters(a, given, goal);
-    let mut w = Walk { a, f, params, env: Vec::new(), seen: HashMap::new(), leaves: 0, skip: 0, job: None, evidence: Vec::new() };
+    let mut w = Walk::new(a, f, params);
     let plain = given.iter().all(|g| !is_statement(g));
     let target = match bare(goal) {
         Ast::Rel(s, r) if plain && s.len() == 2 && matches!(r[0].0, Sign::Eq | Sign::Le) => {
@@ -1108,12 +1392,23 @@ pub(crate) enum Answer {
     Unfinished(u64),
 }
 
+/// 文字の無い式の値（表が途中なら Ok(None)）
+pub(super) fn value(k: &str, x: &Ast, params: &Params) -> Result<Option<(Rc<Algebra>, u32)>, String> {
+    let Some(a) = table(k, params)? else { return Ok(None) };
+    let Some(f) = &a.finite else { return Err(format!("{k} の台は有限ではありません")) };
+    let v = Walk::new(&a, f, params).value(x)?;
+    Ok(Some((a.clone(), v)))
+}
+
 /// 行の全体が 1 つの代数の式か文のとき
 pub(crate) fn statement(k: &str, asked: &Asked, params: &Params) -> Result<Answer, String> {
     let Some(a) = table(k, params)? else { return Ok(Answer::Unfinished(0)) };
     let Some(f) = &a.finite else { return Err(format!("{k} の台は有限ではありません")) };
-    let mut w = Walk { a: &a, f, params, env: Vec::new(), seen: HashMap::new(), leaves: 0, skip: 0, job: None, evidence: Vec::new() };
+    let mut w = Walk::new(&a, f, params);
     let row = bare(&asked.0);
+    if let Ast::Atoms(_) = row {
+        return Ok(Answer::Value(format!("{{{}}}", fieldnum::poset::atoms(f).iter().map(|e| a.text(*e)).collect::<Vec<_>>().join(", "))));
+    }
     if let Ast::Set(_) = row {
         return Ok(Answer::Value(format!("{{{}}}", (0..f.n as u32).map(|e| a.text(e)).collect::<Vec<_>>().join(", "))));
     }
@@ -1148,7 +1443,7 @@ pub(crate) fn statement(k: &str, asked: &Asked, params: &Params) -> Result<Answe
     }
 }
 
-/// 順序だけから束を作る（BA5・BA10 が使う）: $x\land y$ は最大の下界、$x\lor y$ は最小の上界。無い組があれば、その組と「下・上」
+/// 順序だけから束を作る（BA10 が使う）: $x\land y$ は最大の下界、$x\lor y$ は最小の上界。無い組があれば、その組と「下・上」
 #[allow(dead_code)]
 pub(crate) fn from_order(name: &str, elems: Vec<Elem>, le: &dyn Fn(usize, usize) -> bool) -> Result<Algebra, (usize, usize, char)> {
     let n = elems.len();
@@ -1174,7 +1469,7 @@ pub(crate) fn from_order(name: &str, elems: Vec<Elem>, le: &dyn Fn(usize, usize)
 pub(crate) fn from_tables(name: &str, elems: Vec<Elem>, finite: Finite) -> Algebra {
     let implied = finite.imp.is_some();
     let stamp = crate::timing::digest(&[&name, &elems, &finite]);
-    Algebra { name: name.into(), elems, atoms: Vec::new(), finite: Some(finite), single: false, sign: '∧', stamp, implied }
+    Algebra { name: name.into(), elems, atoms: Vec::new(), finite: Some(finite), single: false, sign: '∧', stamp, implied, ordered: false }
 }
 
 /// 無限の台の文を、今までの判定で調べる
