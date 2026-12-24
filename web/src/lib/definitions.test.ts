@@ -3,7 +3,7 @@
 // @ts-ignore node の型を入れていない
 import { readFileSync } from 'node:fs'
 import { latexToSetText, latexToText } from './latex.ts'
-import { SAMPLE_GROUPS } from './samples.ts'
+import { OLD_SAMPLE_GROUPS } from './samples.ts'
 import { SAMPLES } from './samples/views/definitions.ts'
 
 let failures = 0
@@ -33,7 +33,7 @@ for (const [title, group] of Object.entries(SAMPLES))
     count++
     const texts = s.items.map((i) => i.latex)
     const name = /^\\operatorname\{(\w+)\}/.exec(texts[0])?.[1] ?? ''
-    check(`「${s.label}」の欄`, SAMPLE_GROUPS.some((g) => g.title === title), true)
+    check(`「${s.label}」の欄`, OLD_SAMPLE_GROUPS.some((g) => g.title === title), true)
     check(`「${s.label}」の題`, s.label.includes('の定義'), true)
     check(`「${s.label}」の名前の重なり`, names.has(name), false)
     names.add(name)

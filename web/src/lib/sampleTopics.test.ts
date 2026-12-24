@@ -1,7 +1,8 @@
 // 文書 23（docs/plan-sample-topics.md）のサンプルの棚のテスト: 大分類の名前・欄ごとの数・共通の検査。
 // 各ステップ（ST4〜ST16）は、自分の塊の行だけを書き換える（塊は空行とコメントで離してある。並べて足してもぶつからないように）。
+// ここで見る欄は、サンプルのファイルに書いてある旧い欄（OLD_SAMPLE_GROUPS）。画面に出る 10 分野の並びは samplePlacement.test.ts が見る（文書 38）。
 // 数は「今ある欄」の数（足したら直す。分野ごとの見方の samples/views/ の分は数えない）。新しい欄は、まだ足していないうちは null（欄が無いこと）、足したら数。
-import { SAMPLE_GROUPS } from './samples.ts'
+import { OLD_SAMPLE_GROUPS } from './samples.ts'
 import { sampleRowText } from './sampleChecks.ts'
 import { viewSampleCount } from './samples/views/index.ts'
 
@@ -11,7 +12,7 @@ function check(actual: unknown, expected: unknown, name = '') {
   }
 }
 
-/** 大分類の名前（今の 7 ＋ 文書 23 の D4 の「物理と応用」）。画面に出る順（SAMPLE_GROUPS で初めて出る順。SampleBrowser.svelte）。
+/** 大分類の名前（今の 7 ＋ 文書 23 の D4 の「物理と応用」）。旧い欄の順（OLD_SAMPLE_GROUPS で初めて出る順）。
  * 「物理と応用」は「微分方程式と力学系」の後ろ（ST14） */
 const FIELDS = ['グラフと座標', '式と計算', '解析', '幾何と位相', '微分方程式と力学系', '物理と応用', '複素解析とフラクタル', '高次元']
 
@@ -123,17 +124,17 @@ const NEW_FIELD: Record<string, string> = {
 }
 
 // 大分類の名前は表のとおり
-for (const g of SAMPLE_GROUPS) {
+for (const g of OLD_SAMPLE_GROUPS) {
   if (!FIELDS.includes(g.field)) throw new Error(`欄「${g.title}」の大分類「${g.field}」が表に無い`)
 }
-// 大分類が画面に出る順（初めて出る順）は表の順
-check([...new Set(SAMPLE_GROUPS.map((g) => g.field))], FIELDS, '大分類の順')
+// 大分類の順（初めて出る順）は表の順
+check([...new Set(OLD_SAMPLE_GROUPS.map((g) => g.field))], FIELDS, '大分類の順')
 // 欄の名前が重ならない
-check(new Set(SAMPLE_GROUPS.map((g) => g.title)).size, SAMPLE_GROUPS.length, '欄の名前が重なる')
+check(new Set(OLD_SAMPLE_GROUPS.map((g) => g.title)).size, OLD_SAMPLE_GROUPS.length, '欄の名前が重なる')
 
 // 欄ごとの数。表に無い欄・表にあるのに無い欄（null でないもの）は落とす
-const byTitle = new Map(SAMPLE_GROUPS.map((g) => [g.title, g]))
-for (const g of SAMPLE_GROUPS) {
+const byTitle = new Map(OLD_SAMPLE_GROUPS.map((g) => [g.title, g]))
+for (const g of OLD_SAMPLE_GROUPS) {
   if (!(g.title in TABLE)) throw new Error(`欄「${g.title}」が sampleTopics.test.ts の表に無い（足したステップの塊に行を足す）`)
 }
 for (const [title, want] of Object.entries(TABLE)) {
@@ -152,7 +153,7 @@ for (const [title, field] of Object.entries(NEW_FIELD)) {
 }
 
 // 全部の例: 題名が空でない・名前が欄の中で重ならない・全部の行が計算エンジンへ渡る形に変換できる
-for (const g of SAMPLE_GROUPS) {
+for (const g of OLD_SAMPLE_GROUPS) {
   const labels = new Set<string>()
   for (const s of g.samples) {
     if (!s.label.trim()) throw new Error(`欄「${g.title}」に題名が空の例`)

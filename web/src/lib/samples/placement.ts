@@ -7,7 +7,7 @@
 // 旧い欄がまるごと移るものは rest の 1 行だけになる。後から旧い欄に足したサンプルは rest の行き先へ入る。
 // 欄の中の並びは from の順（易しい順に書く）。題を直したら、ここの題も直す（samplePlacement.test.ts が使わない規則を見つける）。
 //
-// 今の画面は旧い並びのまま。切り替えは samples.ts の終わりの REGROUPED。
+// 画面はこの表の並び（2026-12-25 から）。元へ戻す口は samples.ts の終わりの REGROUPED。
 import type { Sample, SampleGroup } from '../samples.ts'
 import { SAMPLES as ACT } from './views/act.ts'
 import { SAMPLES as CUBE } from './views/cube.ts'

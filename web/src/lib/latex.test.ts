@@ -1,7 +1,7 @@
 // latex.ts のテスト。実行: npm test
 import { type NumberEval, conditionHolds, limitBody, paramConditions, riemannDisplay, fenceBareDelimiters, inlineRegions, integralKinds, joinTuple, latexToText, booleanLatex, regionDisplayLatex, regionLabel, regionsUsed, setRegions, setReversedRegions, splitTuple, integralDisplay, integralTargets, theoremPartner, partialLatex } from './latex.ts'
 import { clipboardLatex, formatBracedArraySystem, isMathPasteTooLarge, MAX_MATH_PASTE_LENGTH } from './latexPaste.ts'
-import { SAMPLE_GROUPS } from './samples.ts'
+import { OLD_SAMPLE_GROUPS } from './samples.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -1990,7 +1990,7 @@ setRegions({})
 // core/tests/hyperbolic.rs の y3_samples_draw_at_slider_ends（スライダーの端・点の 4 隅で誤りにならない）が描く文と同じ。
 // 点を円板の外へ出さない条件の行は条件として読め、スライダーの範囲の 4 隅（±0.69）では成り立つ
 {
-  const group = SAMPLE_GROUPS.find((g) => g.title === '双曲幾何')
+  const group = OLD_SAMPLE_GROUPS.find((g) => g.title === '双曲幾何')
   check('Y3 群がある', !!group, true)
   // 初めの 12 個が Y3 の例。文書 23 の ST13 が後ろに足した例（式で書いた測地線・3D の回転面など）は sampleTopics.test.ts で数える
   const samples = (group?.samples ?? []).slice(0, 12)

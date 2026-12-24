@@ -3,6 +3,7 @@
   import type { PlotItem } from './types'
   import { SAMPLE_GROUPS, type Sample } from './samples'
   import { matches } from './sampleSearch'
+  import { loadOpened, saveOpened } from './sampleOpened'
   import { newId } from './library'
   import { exportShelf, importShelf, loadShelf, saveShelf, shelfKey, toSample, type Entry, type UserSample } from './sampleShelf'
 
@@ -14,18 +15,13 @@
     restoreOptions: (item: SavedItem) => Partial<PlotItem>
   } = $props()
   const personal = '自分のサンプル'
-  const openKey = 'graphploter:sampleOpen'
   let query = $state('')
   let category = $state('')
   let editing = $state(false)
   let entries = $state.raw<Entry[]>([])
   let error = $state('')
   let file = $state<HTMLInputElement>()
-  let opened = $state<string[]>([personal])
-  try {
-    const saved = JSON.parse(localStorage.getItem(openKey) ?? 'null')
-    if (Array.isArray(saved)) opened = saved
-  } catch { /* 保存できない環境でも開閉できる */ }
+  let opened = $state<string[]>(loadOpened(localStorage) ?? [personal])
 
   function reload() {
     try {
@@ -104,7 +100,7 @@
   function remember(title: string, open: boolean) {
     if (filtering || opened.includes(title) === open) return
     opened = open ? [...opened, title] : opened.filter(t => t !== title)
-    try { localStorage.setItem(openKey, JSON.stringify(opened)) } catch { /* この画面だけで保持 */ }
+    saveOpened(localStorage, opened)
   }
   const mine = $derived(entries.filter(e => !category && matches(query, e.label, personal, 'items' in e ? e.items : [])))
   const groups = $derived(SAMPLE_GROUPS
