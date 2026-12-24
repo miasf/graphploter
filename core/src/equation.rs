@@ -2548,8 +2548,9 @@ fn order_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plo
         Line::Value(op, ..) => {
             let v = if matches!(op.as_str(), "supof" | "infof") { e.bounded().then(|| e.bound.clone()) } else { e.greatest().map(<[f64]>::to_vec) };
             match v {
-                Some(v) => points(&[v]),
-                None => Plot::Multi(Vec::new()),
+                // 作用素ノルムの絵を重ねる行（文書 33 の TS3）は、値の点を図の中に置かない
+                Some(v) if !crate::views::overlay_replaces_value() => points(&[v]),
+                _ => Plot::Multi(Vec::new()),
             }
         }
     };

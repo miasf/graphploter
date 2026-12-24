@@ -353,6 +353,10 @@ fn essential(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Val, String> {
 
 /// $\lVert f\rVert_p$・$\lVert f\rVert_{L^p(\mu)}$
 pub(crate) fn lpnorm(x: &mut Expander, args: &[Expr]) -> Result<Val, String> {
+    // 行列のノルム ‖A‖_1・‖A‖_2・‖A‖_∞・‖A‖_F（文書 33 の TS3）
+    if let Some(v) = super::subspaces::values::matrix_norm(x, args)? {
+        return Ok(v);
+    }
     // 点の p ノルム ‖(x, y)‖_p（文書 26 の SN18）
     if let Some(v) = super::setmath::point_norm(x, args)? {
         return Ok(v);

@@ -36,6 +36,8 @@ use std::rc::Rc;
 pub(crate) mod cycles;
 pub(crate) mod extremum;
 pub mod geometry;
+mod given;
+pub(crate) use given::{inlined, not_a_scaled_matrix, written_value};
 pub mod linalg;
 /// 文書 21 の RD14 で意味を付けた記号（⊗・⊕・⨁・⨂・部分集合を動く和・deg・□・上極限）
 mod symbols;
@@ -3277,13 +3279,19 @@ impl<'a> Expander<'a> {
                     }
                 }
                 let depth = self.stack.len();
+                // 行列・ベクトルを渡した自作の関数（文書 33 の TS3）
+                if *primes == 0 {
+                    if let Some(value) = self.given_vectors(name, args)? {
+                        return Ok(value);
+                    }
+                }
                 // 写像として定義した集合 `f = ⦃(x, y) ∣ y = …⦄`・`f: A → B, x ↦ …` の f(…)（文書 13 の RL2）
                 let as_map = if matches!(self.defs.get(name), Some(Def::Set(_))) { Some(self.set_function(name)?) } else { None };
                 let f = match as_map {
                     Some(v) => Some(v),
                     None => match self.def_value(name) {
                     // 1_ℚ(x) を使う関数は、引数を入れてから有理数かどうかを決める（文書 28 の 2.3a）
-                    Err(e) if *primes == 0 && (e.contains("'#") || e.starts_with(crate::logic::NOT_DRAWN_Q)) => {
+                    Err(e) if *primes == 0 && (e.contains("'#") || e.starts_with(crate::logic::NOT_DRAWN_Q) || self.takes_extent(name, 0)) => {
                         self.stack.truncate(depth);
                         // 有理数かどうかは、書いた引数から決める（下の道は引数を小数にするので、f(1/3) の 1/3 が丸めた数になる）
                         if e.starts_with(crate::logic::NOT_DRAWN_Q) {
@@ -3385,6 +3393,9 @@ impl<'a> Expander<'a> {
             }
             Expr::Bin(op, a, b) => {
                 let (va, vb) = (self.val(a)?, self.val(b)?);
+                if let Some(v) = given::endless_ratio(*op, (a, &va), (b, &vb)) {
+                    return Ok(Val::S(v));
+                }
                 let deep = |v: &Val| matches!(v, Val::S(Expr::Tuple(t)) if t.len() == 3);
                 let retry = !self.flat_gradient && deep(&va) != deep(&vb);
                 match self.bin(*op, va, vb, e) {
@@ -3801,7 +3812,9 @@ impl<'a> Expander<'a> {
                 }
                 let m = Mat::of(&v).ok_or_else(|| format!("{what} には行列・ベクトルを書いてください"))?;
                 if m.cols != 1 {
-                    return Err("@norm にはベクトルを書いてください".into());
+                    // 行列の ‖A‖ は作用素ノルム（文書 33 の TS3）。‖Av‖ の v を数とみなした行列ではない
+                    given::not_a_scaled_matrix(&args[0], &m.items, self.params)?;
+                    return Ok(crate::views::subspaces::values::operator_norm(self, &m));
                 }
                 self.accurate_norm(&m.items)
             }

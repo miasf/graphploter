@@ -24,7 +24,7 @@ fn dot(a: &[f64], b: &[f64]) -> f64 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
-fn size(a: &[f64]) -> f64 {
+pub(super) fn size(a: &[f64]) -> f64 {
     dot(a, a).sqrt()
 }
 
@@ -97,18 +97,18 @@ fn spaces(m: &Matrix) -> Four {
 }
 
 /// 図の片側: 中心・次元・描く広さ
-struct Panel {
-    center: f64,
-    dims: usize,
+pub(super) struct Panel {
+    pub(super) center: f64,
+    pub(super) dims: usize,
     reach: f64,
 }
 
 /// 描く側（入力, 出力）。描けない側は None
-struct Stage {
-    input: Option<Panel>,
-    output: Option<Panel>,
+pub(super) struct Stage {
+    pub(super) input: Option<Panel>,
+    pub(super) output: Option<Panel>,
     /// 2 つを横に並べているか
-    pair: bool,
+    pub(super) pair: bool,
     reach: f64,
 }
 
@@ -129,16 +129,21 @@ fn tidy(v: f64) -> f64 {
 
 impl Stage {
     fn new(row: &Row, out: &mut Scene, cols: usize, rows: usize) -> Stage {
-        let room = if row.flat { 2 } else { 3 };
-        let side = row.settings.text(SIDE).unwrap_or("both");
         let half = (row.view[1] - row.view[0]).min(row.view[3] - row.view[2]) / 2.0;
         // 広さは、行を作ったときの表示範囲で決めて覚える（拡大・移動しても、図は動かない）
-        let default = round_down((0.4 * half).max(1e-6));
+        Stage::laid(row, out, cols, rows, "both", round_down((0.4 * half).max(1e-6)))
+    }
+
+    /// 並べ方（`over` なら 2 つとも原点に重ねる）と広さの、⚙ で決めていないときの値を渡す
+    pub(super) fn laid(row: &Row, out: &mut Scene, cols: usize, rows: usize, side: &str, default: f64) -> Stage {
+        let room = if row.flat { 2 } else { 3 };
+        // 重ねるのは、作用素ノルムの絵だけ
+        let side = row.settings.text(SIDE).filter(|s| *s != "over").unwrap_or(side);
         let reach = Some(row.settings.number(REACH, default)).filter(|r| *r > 0.0).unwrap_or(default);
         out.keep.push((REACH.into(), format!("{default}")));
         let fits = |n: usize| (1..=room).contains(&n);
         let (a, b) = (fits(cols) && side != "output", fits(rows) && side != "input");
-        let pair = a && b;
+        let pair = a && b && side != "over";
         let at = |sign: f64| if pair { sign * 1.15 * reach } else { 0.0 };
         for (name, n, shown) in [("入力側", cols, side != "output"), ("出力側", rows, side != "input")] {
             if shown && !fits(n) {
@@ -155,13 +160,13 @@ impl Stage {
 }
 
 impl Panel {
-    fn at(&self, row: &Row, v: &[f64]) -> P3 {
+    pub(super) fn at(&self, row: &Row, v: &[f64]) -> P3 {
         let get = |k: usize| v.get(k).copied().unwrap_or(0.0);
         row.place(&[get(0) + self.center, get(1), get(2)])
     }
 
     /// 座標軸と題
-    fn frame(&self, row: &Row, out: &mut Scene, title: &str, ticks: bool) {
+    pub(super) fn frame(&self, row: &Row, out: &mut Scene, title: &str, ticks: bool) {
         let r = self.reach;
         let axis = |k: usize, s: f64| (0..3).map(|i| if i == k { s } else { 0.0 }).collect::<V>();
         let mut points = Vec::new();
@@ -252,7 +257,7 @@ impl Panel {
         }
     }
 
-    fn arrow(&self, row: &Row, out: &mut Scene, from: &[f64], to: &[f64], role: Role, tone: u8, tag: &str) {
+    pub(super) fn arrow(&self, row: &Row, out: &mut Scene, from: &[f64], to: &[f64], role: Role, tone: u8, tag: &str) {
         if size(&minus(to, from)) > 1e-12 * self.reach {
             out.arrows.push(Arrow { role, tone, from: self.at(row, from), to: self.at(row, to), tag: tag.into() });
         }

@@ -379,6 +379,13 @@ pub fn analyze(s: &SetE, order: &Order, params: &Params, up: bool, range: Option
 
 /// 式の集合 {f(v) ∣ 条件} の上限を、条件の上で探す（[`super::optimum`]）。実数の ≤ だけ
 fn over_condition(s: &SetE, order: &Order, params: &Params, up: bool, vectors: bool) -> Option<Result<Extent, String>> {
+    // 名前を付けた集合 S = {‖Av‖ ∣ ‖v‖ = 1} の sup S も、中身で（文書 33 の TS3）
+    if let SetE::Named(n) = s {
+        return match crate::expand::set_def(n)? {
+            d @ (SetE::Builder { .. } | SetE::Named(_)) if d != *s => over_condition(&d, order, params, up, vectors),
+            _ => None,
+        };
+    }
     let (SetE::Builder { point, cond }, Order::Natural { flip }) = (s, order) else { return None };
     if matches!(point, Expr::Tuple(_)) {
         return None;

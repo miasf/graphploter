@@ -414,8 +414,8 @@ export const MATRIX_ROWS: CalcKey[][] = [
     key('eig', '\\operatorname{eig}#?', '固有値と固有空間（1 行にそれだけ。説明に固有値ごとの固有空間の式、図に固有ベクトル）'),
     // 行列の値（文書 30 の DF4）
     {
-      ...key('σₘᵢₙ', '\\sigma_{\\min}\\left(#?\\right)', '最小の特異値 σ_min(M)（いちばん縮む向きの倍率。長押しで、最大の特異値 σ_max(M)・条件数 cond(M)・スペクトル半径 ρ(M)・zI − A の最小の特異値の線・方程式 Ax = b）'),
-      variants: ['\\sigma_{\\max}\\left(#?\\right)', '\\operatorname{cond}\\left(#?\\right)', '\\rho\\left(#?\\right)', '\\sigma_{\\min}\\left(zI-A\\right)=0.5', 'Ax=b'],
+      ...key('σₘᵢₙ', '\\sigma_{\\min}\\left(#?\\right)', '最小の特異値 σ_min(M)（いちばん縮む向きの倍率。長押しで、最大の特異値 σ_max(M)・作用素ノルム ‖A‖・条件数 cond(M)・その定義 ‖A‖‖A⁻¹‖・スペクトル半径 ρ(M)・zI − A の最小の特異値の線・方程式 Ax = b。⚙ で単位円の像の絵）'),
+      variants: ['\\sigma_{\\max}\\left(#?\\right)', '\\lVert #?\\rVert', '\\operatorname{cond}\\left(#?\\right)', '\\lVert A\\rVert\\lVert A^{-1}\\rVert', '\\rho\\left(#?\\right)', '\\sigma_{\\min}\\left(zI-A\\right)=0.5', 'Ax=b'],
     },
     // クロネッカー積と直和（文書 21 の RD14。数どうしの ⊕ は排他的論理和のまま）
     { ...key('A⊗B', '\\otimes', 'クロネッカー積 A ⊗ B（行列どうし。長押しで直和 A ⊕ B（ブロック対角））'), variants: ['\\oplus'] },

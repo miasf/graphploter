@@ -18,17 +18,28 @@ const scene = (feature: string) => ({ scene: { feature } })
 
 // 1. ⚙ を出す行
 const rows: [string, string, object, string[]][] = [
-  [R`A=\begin{pmatrix}1&2\\2&4\end{pmatrix}`, 'A の定義（列ベクトル）', {}, ['four', 'qr']],
-  [R`A=\begin{bmatrix}1 & 2 & 3 & 4\end{bmatrix}`, 'A の定義', {}, ['four', 'qr']],
-  ['AB', '行列の列ベクトル', {}, ['four', 'qr']],
+  [R`A=\begin{pmatrix}1&2\\2&4\end{pmatrix}`, 'A の定義（列ベクトル）', {}, ['four', 'qr', 'norm']],
+  [R`A=\begin{bmatrix}1 & 2 & 3 & 4\end{bmatrix}`, 'A の定義', {}, ['four', 'qr', 'norm']],
+  ['AB', '行列の列ベクトル', {}, ['four', 'qr', 'norm']],
   // 図にした後も、同じ行に出る（⚙ で戻せる）
-  [R`A=\begin{pmatrix}1&2\\2&4\end{pmatrix}`, 'A の定義（A の 4 つの部分空間（2×2、階数 1））', scene('subspaces'), ['four', 'qr']],
-  ['AB', 'AB の 4 つの部分空間（2×2、階数 1）', scene('subspaces'), ['four', 'qr']],
+  [R`A=\begin{pmatrix}1&2\\2&4\end{pmatrix}`, 'A の定義（A の 4 つの部分空間（2×2、階数 1））', scene('subspaces'), ['four', 'qr', 'norm']],
+  ['AB', 'AB の 4 つの部分空間（2×2、階数 1）', scene('subspaces'), ['four', 'qr', 'norm']],
   [R`B=\left[\left(1,1\right),\left(2,0\right)\right]`, 'B の定義', {}, ['qr']],
   [R`\left[\left(1,1\right),\left(2,0\right)\right]`, '点 × 2', {}, ['qr']],
   [R`\operatorname{gramschmidt}\left((1,1),(2,0)\right)`, 'グラム・シュミットの正規直交化', {}, ['qr']],
   [R`A\begin{pmatrix}x\\y\end{pmatrix}=\begin{pmatrix}1\\1\end{pmatrix}`, '', { error: '解がありません' }, ['fit']],
+  // 作用素ノルム・条件数（文書 33 の TS3）: 計算エンジンが空の絵を重ねた行。書き方は問わない
+  [R`\left\|A\right\|`, '‖ ‖ = 3（高さがこの値の平面）', scene('subspaces'), ['norm']],
+  [R`\sup_{\left\|v\right\|=1}\left\|Av\right\|`, 'z = f(x, y)', scene('subspaces'), ['norm']],
+  [R`N\left(B\right)`, 'z = f(x, y)', scene('subspaces'), ['norm']],
+  [R`\kappa\left(M\right)=\left\|M\right\|\left\|M^{-1}\right\|`, 'κ の定義（y = kappa(x)）', scene('subspaces'), ['norm']],
+  [R`N\left(A\right)=\sup_{\left\|v\right\|=1}\left\|Av\right\|`, 'N の定義（行列を渡して使います。絵は A の行の行列）', scene('subspaces'), ['norm']],
+  // 絵を入れたまま、スライダーで逆行列が無くなった行（切れるように）
+  [R`\left\|A\right\|\left\|A^{-1}\right\|`, '', { error: '逆行列がありません', view: { linalg: 'norm' } }, ['norm']],
   // 出さない行
+  [R`\left\|A\right\|\left\|A^{-1}\right\|`, '', { error: '逆行列がありません' }, []],
+  [R`f\left(v\right)=Av`, 'f の定義（ベクトルを渡して使います）', scene('subspaces'), []],
+  [R`N\left(M\right)=\sup_{\left\|v\right\|=1}\left\|Mv\right\|`, 'N の定義（行列を渡して使います）', scene('subspaces'), []],
   ['Ax=b', 'Ax = b の解 x = (1, 1)', scene('subspaces'), []],
   [R`A\left(x,y\right)`, 'ベクトル場', {}, []],
   [R`\det A`, 'det = 3（列ベクトルが張る平行四辺形。面積は |det|）', {}, []],
@@ -58,11 +69,11 @@ for (const [latex, want] of texts) check(latex, latexToText(latex).trim(), want)
 const keys = MATRIX_ROWS.flat()
 const variants = (label: string) => (keys.find((k) => k.label === label)?.variants ?? []) as readonly string[]
 check('A⁺ のキー', variants('A⁻¹'), ['#@^{+}'])
-check('σ のキー', variants('σₘᵢₙ').map((v) => latexToText(v.replaceAll('#?', 'M')).trim()), ['{sigma}_(max)(M)', '{cond} (M)', 'rho (M)', '{sigma}_(min)(zI-A)=0.5', 'Ax=b'])
+check('σ のキー', variants('σₘᵢₙ').map((v) => latexToText(v.replaceAll('#?', 'M')).trim()), ['{sigma}_(max)(M)', '@norm(M)', '{cond} (M)', '@norm(A) @norm(A^(-1))', 'rho (M)', '{sigma}_(min)(zI-A)=0.5', 'Ax=b'])
 
-// 4. サンプル: 3 個、座標の名前のスライダーを使わない、動かせるものがある
+// 4. サンプル: 6 個、座標の名前のスライダーを使わない、動かせるものがある
 const samples = Object.values(SAMPLES).flat()
-check('数', samples.length, 3)
+check('数', samples.length, 6)
 for (const s of samples) {
   const params = s.items.filter((i) => i.param !== undefined).map((i) => i.param!)
   check(`${s.label.slice(0, 12)} のスライダー`, params.length > 0 && !params.some((p) => 'wxyztr'.includes(p)), true)
