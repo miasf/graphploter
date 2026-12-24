@@ -104,6 +104,7 @@ pub mod random;
 pub(crate) mod recursion;
 pub mod riemann;
 pub mod samples;
+pub(crate) mod scale_steps;
 pub mod sde;
 pub(crate) mod set_of_sets;
 pub(crate) mod set_size;
@@ -329,6 +330,7 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("darboux", darboux::row),
     ("measure", measure::row),
     // 時間尺度の積分 ∫ f Δt の柱・極限と積分の順番（文書 41 の CG7）。記法が無ければすぐ帰る
+    ("scale_steps", scale_steps::row),
     ("limit_steps", limit_steps::row),
     ("netlimit", crate::netlimit::row),
     // 時間で変わる流れと、運ばれる領域（文書 30 の DF7）: 今までは誤りの組 (y,-x+cos t) と、⚙ を入れたベクトル場・微分方程式の行だけ
