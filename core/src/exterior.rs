@@ -1,0 +1,840 @@
+//! 外積代数の行（文書 40 の EA1・EA2）: $e_1\wedge e_2$・$(\Lambda^2T)(\xi)$・$\dim\Lambda^kV$・$\bar f(u\wedge v)$・$T(V)/I$ と、その等式・所属。
+//!
+//! 計算は全部 `fieldnum::exterior`（並べ替えの符号・$\wedge$・誘導写像・商）。ここは式の文と型の橋渡しだけをする。
+//!
+//! - 入口は [`open`]（`generic::open` の頭。性質だけで決めた写像 [`crate::axioms`] の次）。外積の字が 1 つも無ければ、字の並びだけ見てすぐ帰る
+//! - `∧` をどう読むかは、両側の値の型で決める（文書 40 の D3。[`read`]）。外積でなければ、行の文を 1 字も変えずに今までの道へ渡す:
+//!   命題 `p∧q`・条件 `x>0∧y>0`・束・0 と 1 の値・微分形式・集合族の ⋀
+//! - 数のベクトルどうしの `u∧v`（平面で数・空間で 3 成分。[`crate::forms`]）の値と図は変えない（D5）。行の下に、外積の形を 1 行足すだけ
+//! - 外積の行は `@exterior(番号)` に替え、`views/exterior.rs` が答え（[`shown`]）を描く。答えが数・ベクトル・有限集合なら、その文に
+//!   書き直して今までの道に渡す（ほかの行から使え、図・スライダー・表もそのまま動く）
+//! - テストは `core/tests/exterior_algebra.rs`
+//!
+//! | ファイル | 中身 |
+//! |---|---|
+//! | [`scalar`] | 係数: 有理数か $\mathbb F_p$ の上の、文字の多項式 |
+//! | [`value`] | 値の型（元・テンソル・類・写像・空間）と、型と次元をそろえる演算 |
+//! | [`read`] | 式の一覧の定義と、式の読み |
+//! | [`answer`] | 等式・所属・$\{a\mid\forall z\,\dots\}$ の答え |
+//! | [`say`] | 説明の字・LaTeX・計算エンジンの文 |
+
+use std::cell::RefCell;
+use std::collections::BTreeSet;
+
+
+use crate::eval::Params;
+use crate::expand::screen_name;
+use crate::generic::Scan;
+use crate::parser::{Constant, Rel, Tok};
+
+mod answer;
+mod read;
+mod say;
+mod scalar;
+mod value;
+
+use answer::Only;
+use read::{Def, Env, Reader, Sheet};
+use say::Style;
+use value::{Elem, Field, Got, Grade, Halt, How, Kind, Space, Value};
+
+/// 式のままの塊を係数に持つ項 1 つ（係数は計算エンジンの文）
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Part {
+    pub plain: String,
+    pub latex: String,
+    pub coef: String,
+}
+
+/// 平面の 2 本のベクトルの張る、向きつきの平行四辺形
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Tile {
+    pub u: [f64; 2],
+    pub v: [f64; 2],
+    pub names: [String; 2],
+    /// $e_1\wedge e_2$ の係数の文
+    pub value: String,
+}
+
+/// 外積の行の答え
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Shown {
+    pub kind: String,
+    pub notes: Vec<String>,
+    /// 右下の式
+    pub latex: Option<String>,
+    /// 定義の行なら、その名前
+    pub name: Option<String>,
+    /// 使ったスライダーと定義
+    pub uses: Vec<String>,
+    /// 決めていない文字（スライダーを足すボタン）
+    pub add: Vec<String>,
+    /// 式のままの塊のある元の項（描く所が係数を簡約する）
+    pub parts: Vec<Part>,
+    /// 式のままの塊のある等式の、0 になるはずの係数（名前と、計算エンジンの文）
+    pub judge: Vec<(String, String)>,
+    pub picture: Option<Tile>,
+}
+
+thread_local! {
+    static SHOWN: RefCell<Vec<(String, Shown)>> = const { RefCell::new(Vec::new()) };
+    /// 今までの道に渡した行の文と、足す注・使った名前
+    static NOTES: RefCell<Vec<(String, Vec<String>, Vec<String>)>> = const { RefCell::new(Vec::new()) };
+    /// 前に読んだ式の一覧の答え
+    static KNOWN: RefCell<Vec<(String, Vec<Fate>)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// 書き直した行 `@exterior(番号)` の答え
+pub(crate) fn shown(source: &str) -> Option<Shown> {
+    SHOWN.with(|s| s.borrow().iter().find(|x| x.0 == source.trim()).map(|x| x.1.clone()))
+}
+
+/// 今までの道で読んだ行に、外積としての読みを足す
+pub(crate) fn explain(source: &str) {
+    let found = NOTES.with(|n| n.borrow().iter().find(|x| x.0 == source.trim()).cloned());
+    let Some((_, notes, uses)) = found else { return };
+    notes.iter().for_each(|n| crate::expand::add_note(n));
+    mark(&uses);
+}
+
+/// 簡約した項（基底・係数の文・係数が和か）をつないだ字
+pub(crate) fn joined_plain(terms: Vec<(String, String, bool)>) -> String {
+    say::joined(Style::Plain, terms.into_iter())
+}
+
+pub(crate) fn joined_latex(terms: Vec<(String, String, bool)>) -> String {
+    say::joined(Style::Latex, terms.into_iter())
+}
+
+/// 使った定義とスライダーを数える
+pub(crate) fn mark(uses: &[String]) {
+    let sliders: Vec<String> = uses.iter().filter(|n| crate::expand::is_slider(n)).cloned().collect();
+    crate::expand::note_params(&sliders);
+    uses.iter().filter(|n| !sliders.contains(n)).for_each(|n| crate::expand::note_used(n));
+}
+
+/// 行 1 つの行き先
+#[derive(Debug, Clone)]
+enum Fate {
+    /// 外積の行でない
+    Keep,
+    /// 今までの道へ、この文で（足す注・使った名前）
+    Pass(String, Vec<String>, Vec<String>),
+    /// 外積の行
+    Mine(Box<Shown>),
+    Fail(String),
+}
+
+/// 外積の行かもしれない文か（字の並びだけの、早い見分け）
+fn maybe(line: &str) -> bool {
+    line.contains(['∧', '⊗'])
+        || line.contains("{Lambda}")
+        || line.contains("@wedgepow")
+        || line.contains(")^(T)")
+        || line.contains("{ideal}")
+        || line.contains("{freealgebra}")
+        || line.contains("@gauss(")
+        || line.contains("@dim ")
+        || line.starts_with("@arrow")
+        || line.contains("{vec_F}_")
+        || line.contains("(ℤ/")
+        || line.split_once('=').is_some_and(|(l, r)| l.trim().chars().count() == 1 && r.trim_start().starts_with(['ℝ', 'ℚ', 'ℂ']) && r.contains(['^', '×']))
+        || line.contains("@bigcap(")
+        || line.contains("(e_") && line.contains(")=")
+        || line.contains('e') && read::relation_row(&normal(line)).is_some()
+}
+
+/// 読みやすくした文: $e_i$ は太字の $\mathbf e_i$ と同じ名前に、番号の $i$ は虚数単位でなく文字に
+fn normal(line: &str) -> String {
+    let line = line.trim().replace("e_(", "{vec_e}_(").replace("{vec_{vec_e}_(", "{vec_e}_(");
+    // 太字の名前の数字の添字 {vec_e}_2 は {vec_e}_(2)（行の終わりにあると、字句の位置が文の外になる）
+    let line = if line.contains("}_") { bracketed(&line) } else { line };
+    if !line.contains('i') {
+        return line;
+    }
+    let (arrow, body) = line.strip_prefix("@arrow").map_or(("", line.as_str()), |b| ("@arrow", b));
+    let Some(s) = Scan::new(body) else { return line };
+    let mut out = String::from(arrow);
+    let mut from = 0;
+    for k in 0..s.len_tokens() {
+        if s.tok(k) == Some(&Tok::Const(Constant::I)) {
+            out.push_str(&s.chars(from, s.start(k)));
+            out.push_str("{i}");
+            from = s.start(k) + 1;
+        }
+    }
+    out.push_str(&s.chars(from, s.len()));
+    out
+}
+
+fn bracketed(line: &str) -> String {
+    let mut out = String::new();
+    for (k, part) in line.split("}_").enumerate() {
+        if k == 0 {
+            out.push_str(part);
+            continue;
+        }
+        let digits = part.len() - part.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        // 書体の無い名前 {xi}_1 は、1 つの名前 xi1
+        let bold = out.rsplit('{').next().is_some_and(|n| n.contains('_'));
+        if digits > 0 && bold {
+            out.push_str(&format!("}}_({}){}", &part[..digits], &part[digits..]));
+        } else {
+            out.push_str("}_");
+            out.push_str(part);
+        }
+    }
+    out
+}
+
+fn remember(line: &str, s: Shown) -> String {
+    // 数字だけの番号（字にすると、スライダーの名前と読まれる）
+    let text = format!("{line}{s:?}");
+    let n = text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+    let key = format!("@exterior({})", n % 1_000_000_007);
+    SHOWN.with(|x| x.borrow_mut().push((key.clone(), s)));
+    key
+}
+
+/// 式の一覧の行 `src`（改行区切り）と、これから読む行 `rows` の、外積の行を書き直す。返すのは書き直した `src`（変わらなければ None）
+pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    SHOWN.with(|s| s.borrow_mut().clear());
+    NOTES.with(|s| s.borrow_mut().clear());
+    if !src.lines().chain(rows.iter().map(String::as_str)).any(|l| maybe(l.trim())) {
+        return Ok(None);
+    }
+    let mut lines: Vec<String> = Vec::new();
+    for l in src.lines().chain(rows.iter().map(String::as_str)).map(str::trim).filter(|l| !l.is_empty()) {
+        if !lines.iter().any(|x| x == l) {
+            lines.push(l.to_string());
+        }
+    }
+    let fates = known(&lines, params);
+    if fates.iter().all(|f| matches!(f, Fate::Keep)) {
+        return Ok(None);
+    }
+    let fate = |l: &str| lines.iter().position(|x| x == l.trim()).map(|k| &fates[k]);
+    let out: Vec<String> = src
+        .lines()
+        .filter_map(|l| match fate(l) {
+            Some(Fate::Pass(t, ..)) => Some(t.clone()),
+            // 外積の元の名前は、今までの式の中では値にならない
+            Some(Fate::Mine(_)) => None,
+            _ => Some(l.to_string()),
+        })
+        .collect();
+    for r in rows.iter_mut() {
+        match fate(r) {
+            Some(Fate::Pass(t, notes, uses)) => {
+                NOTES.with(|n| n.borrow_mut().push((t.trim().into(), notes.clone(), uses.clone())));
+                *r = t.clone();
+            }
+            Some(Fate::Mine(s)) => *r = remember(r, (**s).clone()),
+            Some(Fate::Fail(e)) => return Err(e.clone()),
+            _ => {}
+        }
+    }
+    Ok(Some(out.join("\n")))
+}
+
+/// 行の全部の行き先（同じ一覧・同じスライダーの値なら、前の答え）
+fn known(lines: &[String], params: &Params) -> Vec<Fate> {
+    let names: Vec<_> = params.iter().map(|(n, v)| (n, v.re.to_bits(), v.im.to_bits())).collect::<BTreeSet<_>>().into_iter().collect();
+    let key = crate::timing::digest(&[&lines, &names]);
+    if let Some(f) = KNOWN.with(|k| k.borrow().iter().find(|x| x.0 == key).map(|x| x.1.clone())) {
+        return f;
+    }
+    let f = fates(lines, params);
+    KNOWN.with(|k| {
+        let mut k = k.borrow_mut();
+        if k.len() >= 16 {
+            k.remove(0);
+        }
+        k.push((key, f.clone()));
+    });
+    f
+}
+
+fn fates(lines: &[String], params: &Params) -> Vec<Fate> {
+    let sheet = Sheet::new(lines.iter().map(|l| normal(l)).collect(), params);
+    let wedges = lines.iter().any(|l| l.contains('∧') || l.contains("{Lambda}")) || !read::rules(&sheet.lines).is_empty();
+    let mut out = vec![Fate::Keep; lines.len()];
+    // 外積の元を決めた名前。それを使う行も、外積の行
+    let mut owned: BTreeSet<String> = BTreeSet::new();
+    let mut done = vec![false; lines.len()];
+    loop {
+        let mut grew = false;
+        for (k, line) in sheet.lines.iter().enumerate() {
+            let scan = Scan::new(line);
+            let names = scan.as_ref().map(Scan::names).unwrap_or_default();
+            let mine = names.iter().any(|n| owned.contains(n));
+            // e_i だけの行（ξ=2+e_1）は、外積の行がほかにあるときだけ
+            let basis = wedges && names.iter().any(|n| (read::unit(n).is_some() || n == "vec_e") && !sheet.defs.contains_key(n) && !params.contains_key(n));
+            if done[k] || !(mine || basis || maybe(&lines[k])) {
+                continue;
+            }
+            let fate = one(&sheet, k, &lines[k], mine);
+            if matches!(fate, Fate::Keep) && !mine {
+                continue;
+            }
+            done[k] = true;
+            if let Fate::Mine(s) = &fate {
+                if let Some(n) = &s.name {
+                    grew |= owned.insert(n.clone());
+                }
+            }
+            out[k] = fate;
+        }
+        if !grew {
+            break;
+        }
+    }
+    out
+}
+
+/// 行が行き着く名前
+fn reach(sheet: &Sheet, text: &str) -> BTreeSet<String> {
+    let mut seen = BTreeSet::new();
+    let mut next = Scan::new(text).map(|s| s.names()).unwrap_or_default();
+    while let Some(n) = next.pop() {
+        if !seen.insert(n.clone()) {
+            continue;
+        }
+        let bodies: Vec<&String> = match sheet.defs.get(&n) {
+            Some(Def::Value(b) | Def::Function(_, b) | Def::Sequence(_, b) | Def::Induced(_, b)) => vec![b],
+            Some(Def::Images(v)) => v.values().collect(),
+            _ => Vec::new(),
+        };
+        next.extend(bodies.into_iter().filter_map(|b| Scan::new(b)).flat_map(|s| s.names()));
+    }
+    seen
+}
+
+/// 行を読む体と、$e_i$ の空間の次元
+fn setting(sheet: &Sheet, line: &str) -> (Field, Option<usize>) {
+    let spaces: Vec<(String, Space)> = sheet
+        .spaces
+        .iter()
+        .filter_map(|n| {
+            let Some(Def::Value(text)) = sheet.defs.get(n) else { return None };
+            match Reader::new(sheet, Field::R, None).text(text, &Env::new()) {
+                Ok(Value::Space(s)) => Some((n.clone(), s)),
+                _ => None,
+            }
+        })
+        .collect();
+    let used = reach(sheet, line);
+    let near: Vec<&Space> = spaces.iter().filter(|s| used.contains(&s.0)).map(|s| &s.1).collect();
+    let all: Vec<&Space> = spaces.iter().map(|s| &s.1).collect();
+    let common = |v: &[&Space]| -> Option<(Field, Option<usize>)> {
+        let first = v.first()?;
+        v.iter().all(|s| s.field == first.field).then(|| (first.field, v.iter().all(|s| s.n == first.n).then_some(first.n)))
+    };
+    // 行の中に書いた 𝔽_p
+    if let Some(at) = line.find("{vec_F}_").map(|at| at + "{vec_F}_".len()) {
+        let p: String = line[at..].trim_start_matches('(').chars().take_while(char::is_ascii_digit).collect();
+        if let Some(p) = p.parse().ok().filter(|p| fieldnum::canonical::is_prime(*p)) {
+            return (Field::P(p), None);
+        }
+    }
+    common(&near).or_else(|| common(&all)).unwrap_or((Field::R, None))
+}
+
+/// 数のベクトルの `u∧v` だけでできていて、今までの道で値になる行か
+fn numeric(sheet: &Sheet, line: &str, field: Field) -> bool {
+    if field.p().is_some() || line.contains(['⊗', '…']) || ["{Lambda}", "@wedgepow", "@gauss", "conj(", "_f}", "@bigcap", "@forall", "∧∧"].iter().any(|w| line.contains(w)) {
+        return false;
+    }
+    let names = Scan::new(line).map(|s| s.names()).unwrap_or_default();
+    if names.iter().any(|n| (read::unit(n).is_some() || n == "vec_e") && !sheet.defs.contains_key(n) || matches!(sheet.defs.get(n), Some(Def::Induced(..)))) {
+        return false;
+    }
+    let lines: Vec<&str> = sheet.lines.iter().map(String::as_str).collect();
+    crate::forms::numeric_wedge(line, &lines, sheet.params)
+}
+
+fn one(sheet: &Sheet, k: usize, original: &str, mine: bool) -> Fate {
+    let line = &sheet.lines[k];
+    let (field, dim) = setting(sheet, line);
+    let first = read_row(sheet, line, original, mine, field, dim);
+    // 空間の行が、この行と関係の無い次元だったとき
+    match (&first, dim) {
+        (Fate::Fail(_), Some(_)) => match read_row(sheet, line, original, mine, field, None) {
+            f @ (Fate::Fail(_) | Fate::Keep) if !matches!(f, Fate::Keep) => first,
+            Fate::Keep => first,
+            // 次元を外して読めても、書いた空間に無い e_i は誤りのまま（所属の文は、無いことが答え）
+            other if !line.contains(['∈', '∉']) && ( reach(sheet, line).iter().any(|n| sheet.spaces.contains(n)) || sheet.spaces.len() == 1 && line_needs(sheet, line, dim)) => {
+                let _ = other;
+                first
+            }
+            other => other,
+        },
+        _ => first,
+    }
+}
+
+/// 行の e_i の番号が、決めた次元を超えるか
+fn line_needs(sheet: &Sheet, line: &str, dim: Option<usize>) -> bool {
+    let top = reach(sheet, line).iter().filter(|n| !sheet.defs.contains_key(*n)).filter_map(|n| read::unit(n)).max();
+    top.zip(dim).is_some_and(|(k, n)| k > n)
+}
+
+fn read_row(sheet: &Sheet, line: &str, original: &str, mine: bool, field: Field, dim: Option<usize>) -> Fate {
+    let r = Reader::new(sheet, field, dim);
+    r.sure.set(mine);
+    // 途中で誤りになっても、字の並びだけで外積の行と分かるもの
+    let signs = line.contains(['∧', '⊗']) || line.contains("{Lambda}") || line.contains("@wedgepow");
+    let free = |n: &String| !sheet.defs.contains_key(n) && !sheet.params.contains_key(n);
+    let field = !sheet.defs.contains_key("vec_F") && (line.contains("={vec_F}_") || line.contains("= {vec_F}_") || line.contains("=(ℤ/"));
+    let clear = field || signs && Scan::new(line).is_some_and(|s| s.names().iter().any(|n| (read::unit(n).is_some() || n == "vec_e") && free(n)));
+    match row(&r, line, original) {
+        Ok(f) => f,
+        Err(e @ (Halt::Say(_) | Halt::Big)) if clear || r.sure.get() || r.basis.get() && sheet.lines.iter().any(|l| l.contains('∧')) => Fate::Fail(e.text()),
+        Err(Halt::Not) if mine => Fate::Fail("外積代数の元を使ったこの書き方は、まだ読めません（∧・⊗・+・−・数の倍・Λ^k T・= が使えます）".into()),
+        Err(_) => Fate::Keep,
+    }
+}
+
+/// 使った名前（今の値で読んだスライダーと、たどった定義）
+fn used(r: &Reader, line: &str, more: &[String]) -> Vec<String> {
+    let mut out: BTreeSet<String> = r.used.borrow().clone();
+    out.extend(more.iter().cloned());
+    out.extend(reach(r.sheet, line).into_iter().filter(|n| r.sheet.defs.contains_key(n) || r.sheet.params.contains_key(n)));
+    out.into_iter().filter(|n| r.sheet.defs.contains_key(n) || r.sheet.params.contains_key(n)).map(|n| n.trim_start_matches("bar_").to_string()).collect()
+}
+
+fn row(r: &Reader, line: &str, original: &str) -> Got<Fate> {
+    if line.starts_with("@arrow") {
+        return arrow(r, line);
+    }
+    let t = Scan::new(line).ok_or(Halt::Not)?;
+    let n = t.len_tokens();
+    let lines: Vec<&str> = r.sheet.lines.iter().map(String::as_str).collect();
+    if line.contains('d') && crate::forms::owns(line, &lines, r.sheet.params) {
+        return mixed(r, &t);
+    }
+    if read::rules(&r.sheet.lines).iter().any(|l| *l == line) {
+        return relations(r, line);
+    }
+    let own = read::definition(line).filter(|(name, _)| read::unit(name).is_none() || !matches!(r.sheet.defs.get(name), None | Some(Def::Images(_))));
+    let own = own.filter(|(name, d)| same_definition(r.sheet.defs.get(name), d));
+    let vectors = numeric(r.sheet, line, r.field);
+    if let Some((name, def)) = own {
+        return defined(r, line, original, &name, &def, vectors);
+    }
+    // 性質の文: ∀・=・≠・∈・≅
+    let relation = t.outside(|x| matches!(x, Tok::Rel(_) | Tok::Sym('≠' | '∈' | '∉' | '≅'))) || t.tok(0) == Some(&Tok::Op("forall".into()));
+    if relation {
+        if vectors {
+            return Err(Halt::Not);
+        }
+        // ベクトルを使う座標の図の行 y=(u·v)x は、今までの道
+        let coordinates = t.names().iter().any(|v| matches!(v.as_str(), "x" | "y" | "z") && !r.sheet.defs.contains_key(v) && !r.sheet.params.contains_key(v));
+        let shown = statement(r, line, &t)?;
+        if !r.sure.get() && (coordinates || !r.basis.get()) {
+            return Err(Halt::Not);
+        }
+        return Ok(Fate::Mine(Box::new(Shown { uses: used(r, line, &shown.uses), ..shown })));
+    }
+    // 名前の無い集合 {a ∣ ∀z …}
+    if t.tok(0) == Some(&Tok::Sym('⦃')) && t.close(0) == Some(n - 1) {
+        let (letter, found) = answer::only(r, &t, 0, n - 1)?;
+        return if r.sure.get() { unique(r, line, None, &letter, found) } else { Err(Halt::Not) };
+    }
+    let v = r.range(&t, 0, n, &Env::new())?;
+    result(r, line, original, None, &v, vectors)
+}
+
+/// 定義の表に入っている定義が、この行のものか（同じ名前を 2 行で決めた 2 行目は、等式）
+fn same_definition(table: Option<&Def>, own: &Def) -> bool {
+    match (table, own) {
+        (Some(Def::Value(a)), Def::Value(b)) => a == b,
+        (Some(Def::Function(p, a)), Def::Function(q, b)) => p == q && a == b,
+        (Some(Def::Induced(p, a)), Def::Induced(q, b)) => p == q && a == b,
+        (Some(Def::Sequence(p, a)), Def::Sequence(q, b)) => p == q && a == b,
+        (Some(Def::Images(a)), Def::Images(b)) => b.iter().all(|(k, t)| a.get(k) == Some(t)),
+        _ => false,
+    }
+}
+
+/// 写像の矢印の行 `T: V→V, v↦Av`。ベクトルの写像なら、関数の定義 `T(v)=A v` と同じ
+fn arrow(r: &Reader, line: &str) -> Got<Fate> {
+    let (name, v, body) = read::arrow(line).ok_or(Halt::Not)?;
+    // 定義域がベクトルの空間（ℝ² → ℝ²・V → V）のときだけ。数の関数 f: ℝ → ℝ は、今までの道
+    let inside = line.split_once("∈").and_then(|(_, rest)| rest.split_once(")∧")).map(|x| x.0).ok_or(Halt::Not)?;
+    let parts: Vec<&str> = inside.split('×').collect();
+    let vector = |t: &str| r.sheet.spaces.iter().any(|s| t.trim() == s) || t.contains("ℝ^") || t.contains("{vec_F}");
+    if parts.len() < 3 && !parts.iter().any(|p| vector(p)) {
+        return Err(Halt::Not);
+    }
+    let m = r.linear(&name, r.dim).or_else(|_| r.linear(&name, None))?;
+    let Some(a) = m.matrix() else { return Err(Halt::Not) };
+    let (from, to) = (a.cols, a.rows.len());
+    // 書いた空間の次元と合うか
+    let sizes: Vec<usize> = parts.iter().map(|p| match r.sheet.defs.get(p.trim()) {
+        Some(Def::Value(t)) => match r.text(t, &Env::new()) {
+            Ok(Value::Space(s)) if s.kind == Kind::Base => s.n,
+            _ => 1,
+        },
+        _ => match r.text(p, &Env::new()) {
+            Ok(Value::Space(s)) => s.n,
+            _ => 1,
+        },
+    }).collect();
+    if sizes.iter().sum::<usize>() != from + to {
+        return Ok(Fate::Fail(format!("{} の右辺は {from} 次元から {to} 次元への写像です。矢印の両側の空間の次元とそろえてください", screen_name(&name))));
+    }
+    let head = crate::views::written(&name);
+    let notes = vec![format!("{from} 次元から {to} 次元への線型写像。行列は {}", Style::Plain.matrix(&r.s, a))];
+    Ok(Fate::Pass(format!("{head}({})={}", crate::views::written(&v), body.trim()), notes, used(r, &body, &[])))
+}
+
+/// ベクトルと微分形式の ∧（文書 40 の D3）
+fn mixed(r: &Reader, t: &Scan) -> Got<Fate> {
+    let mut from = 0;
+    let marks: Vec<usize> = (0..t.len_tokens()).filter(|k| t.tok(*k) == Some(&Tok::Sym('∧')) && t.around(*k).is_empty()).chain([t.len_tokens()]).collect();
+    if marks.len() < 2 {
+        return Err(Halt::Not);
+    }
+    for m in marks {
+        if matches!(r.range(t, from, m, &Env::new()), Ok(Value::Elem(e)) if e.is_degree(1)) {
+            return Ok(Fate::Fail("ベクトルと微分形式の ∧ はありません。形式にベクトルを入れるなら α(v)、形式に移すなら内積を書いてください".into()));
+        }
+        from = m + 1;
+    }
+    Err(Halt::Not)
+}
+
+/// 積の決まりの行 $e_i^2=0$・$e_je_i=-e_ie_j$
+fn relations(r: &Reader, line: &str) -> Got<Fate> {
+    let Some(d) = r.presented()? else { return Err(Halt::Not) };
+    r.sure.set(true);
+    let all = read::rules(&r.sheet.lines);
+    let (rows, last) = (all.len(), all.last().is_some_and(|l| *l == line));
+    let mut out = Shown { kind: format!("{} 個の文字 e₁, …, e{} の積の決まり", d.by.n, say::below(d.by.n)), uses: used(r, line, &[]), ..Shown::default() };
+    if last {
+        out.notes.push(if d.exterior {
+            format!("この {rows} 行の決まりで、e_i e_j は外積 e_i∧e_j と同じ（外積代数。全部で {} 次元）", scalar::power(2, d.by.n))
+        } else {
+            let sizes: Vec<String> = (0..=4).map_while(|k| d.by.dimension(&r.s.ring.base, k, 300)).map(|n| n.to_string()).collect();
+            format!("この {rows} 行だけでは、外積代数になりません（次数 0, 1, 2, … の次元が {}, …）。e_i²=0 と e_j e_i=−e_i e_j の 2 つがそろうと外積代数です", sizes.join(", "))
+        });
+    }
+    Ok(Fate::Mine(Box::new(out)))
+}
+
+/// 等式・所属の行
+fn statement(r: &Reader, line: &str, t: &Scan) -> Got<Shown> {
+    let n = t.len_tokens();
+    let own: BTreeSet<String> = r.every_index(line, &Env::new(), r.dim)?.first().map(|x| x.0.iter().map(|p| p.0.clone()).collect()).unwrap_or_default();
+    let mut names = Vec::new();
+    let mut claims = Vec::new();
+    for (at, env) in r.every_index(line, &Env::new(), r.dim)? {
+        names.clear();
+        let one = answer::claim(r, t, 0, n, &env, &mut names)?;
+        if !at.is_empty() {
+            // 番号ごとの答えに、番号を書く
+            let place = at.iter().map(|(l, k)| format!("{} = {k}", screen_name(l))).collect::<Vec<_>>().join(", ");
+            claims.extend(one.into_iter().map(|c| match c {
+                answer::Claim::Gaps(g) => answer::Claim::Gaps(g.into_iter().map(|(n, c)| (format!("{place} のとき、{n}"), c)).collect()),
+                answer::Claim::Fixed(v, w) => answer::Claim::Fixed(v, format!("{place} のとき、{w}")),
+            }));
+        } else {
+            claims.extend(one);
+        }
+    }
+    let mut scope = Vec::new();
+    if !names.is_empty() {
+        scope.push(format!("どの {} でも", names.join(", ")));
+    }
+    if !own.is_empty() {
+        scope.push(format!("どの番号 {} でも", own.iter().map(|n| screen_name(n)).collect::<Vec<_>>().join(", ")));
+    }
+    if claims.iter().all(|c| matches!(c, answer::Claim::Fixed(true, _))) && !own.is_empty() {
+        claims.clear();
+    }
+    let mut out = answer::verdict(r, claims, &scope.join("・"));
+    if r.field.p().is_some() {
+        out.notes.push(format!("係数は {} の元（{} を 0 とみなす）", r.field.plain(), r.field.p().unwrap_or(0)));
+    }
+    Ok(out)
+}
+
+/// ただ 1 つの元（$\Lambda^nT=c\cdot\mathrm{id}$ の c）
+fn unique(r: &Reader, line: &str, name: Option<&str>, letter: &str, found: Only) -> Got<Fate> {
+    let set = name.map_or("この集合".to_string(), screen_name);
+    let uses = used(r, line, &[]);
+    let l = screen_name(letter);
+    match found {
+        Only::One(c) => {
+            let shown = Style::Plain.coef(&r.s, &c);
+            let note = format!("条件を満たす {l} はただ 1 つ: {l} = {shown}。{set} = {{{shown}}}");
+            if r.s.named(&[&c]).iter().all(|n| r.sheet.params.contains_key(n)) && r.field.p().is_none() {
+                let body = format!("⦃{}⦄", Style::Engine.coef(&r.s, &c));
+                let text = name.map_or(body.clone(), |n| format!("{}={body}", crate::views::written(n)));
+                return Ok(Fate::Pass(text, vec![note], uses));
+            }
+            let latex = format!("\\left\\{{{}\\right\\}}", Style::Latex.coef(&r.s, &c));
+            Ok(Fate::Mine(Box::new(Shown { kind: note, latex: Some(latex), name: name.map(Into::into), uses, ..Shown::default() })))
+        }
+        Only::Empty => Ok(Fate::Mine(Box::new(Shown { kind: format!("条件を満たす {l} はありません（{set} は空集合）"), latex: Some("\\emptyset".into()), name: name.map(Into::into), uses, ..Shown::default() }))),
+        Only::All => Ok(Fate::Mine(Box::new(Shown { kind: format!("どの {l} も条件を満たします（{set} は {} の全体。1 つに決まりません）", r.field.plain()), name: name.map(Into::into), uses, ..Shown::default() }))),
+    }
+}
+
+/// 定義の行
+fn defined(r: &Reader, line: &str, original: &str, name: &str, def: &Def, vectors: bool) -> Got<Fate> {
+    let bare = name.strip_prefix("bar_").unwrap_or(name);
+    match def {
+        Def::Value(body) => {
+            let t = Scan::new(body).ok_or(Halt::Not)?;
+            let n = t.len_tokens();
+            if t.tok(0) == Some(&Tok::Sym('⦃')) && t.close(0) == Some(n - 1) {
+                let (letter, found) = answer::only(r, &t, 0, n - 1)?;
+                return if r.sure.get() { unique(r, line, Some(name), &letter, found) } else { Err(Halt::Not) };
+            }
+            // 決めた元の所属も書いた行 u=(1,1,0)∈V
+            let v = r.range(&t, 0, n, &Env::new())?;
+            result(r, line, original, Some(name), &v, vectors)
+        }
+        Def::Function(letters, body) => {
+            // T(V)=⨁V^{⊗r}・Λ(V)=T(V)/I
+            let [l] = letters.as_slice() else { return Err(Halt::Not) };
+            let Some(Def::Value(space)) = r.sheet.defs.get(l) else {
+                // V を決めていなくても、書き方から空間の定義と分かる
+                return if body.contains("@bigoplus") || body.contains("/I") && body.contains("T(") {
+                    r.sure.set(true);
+                    value::say(format!("{} を V=ℝ^3 のように決めてください", screen_name(l)))
+                } else {
+                    Err(Halt::Not)
+                };
+            };
+            let Value::Space(s) = r.text(space, &Env::new())? else { return Err(Halt::Not) };
+            let v = r.text(body, &Env::from([(l.clone(), Value::Space(s))]))?;
+            if !matches!(v, Value::Space(_)) {
+                return Err(Halt::Not);
+            }
+            let mut s = answer::value(r, &v)?;
+            s.kind = format!("{}({}) の定義。{}", say::name(name), screen_name(l), s.kind);
+            s.uses = used(r, line, &s.uses);
+            Ok(Fate::Mine(Box::new(s)))
+        }
+        Def::Induced(letters, body) => {
+            r.sure.set(true);
+            let k = letters.len();
+            let from = r.sheet.defs.keys().find(|f| body.trim().starts_with(&format!("{}(", crate::views::written(f)))).cloned().unwrap_or_else(|| bare.to_string());
+            let mut why = Halt::Not;
+            for n in r.dim.map_or(vec![k.max(2), k + 1, k + 2, 1], |n| vec![n]) {
+                let f = match r.multilinear(&from, letters, body, n) {
+                    Ok(f) => f,
+                    Err(e @ Halt::Say(_)) => {
+                        why = e;
+                        continue;
+                    }
+                    Err(e) => return Err(e),
+                };
+                let args = letters.iter().map(|l| screen_name(l)).collect::<Vec<_>>();
+                let shown = if name.starts_with("bar_") { format!("{}̄", screen_name(bare)) } else { screen_name(name) };
+                let uses = used(r, line, &[]);
+                return Ok(match answer::flaw(r, &from, k, &f) {
+                    Some(why) => Fate::Mine(Box::new(Shown { kind: format!("成り立たない（偽）。{why}"), uses, ..Shown::default() })),
+                    None => {
+                        let mut table: Vec<String> = Vec::new();
+                        if f.scalar {
+                            if let Some(t) = f.parts.get(&Vec::new()) {
+                                table = t.terms.iter().filter(|(w, _)| w.windows(2).all(|p| p[0] < p[1])).map(|(w, c)| format!("{shown}({}) = {}", Style::Plain.basis(w, false), Style::Plain.coef(&r.s, c))).collect();
+                            }
+                        }
+                        let mut notes = vec![format!("{} が交代な {k} 重線型写像なので、{} を満たす線型写像がただ 1 つ決まります", screen_name(&from), format_args!("{shown}({}) = {}({})", args.join("∧"), screen_name(&from), args.join(", ")))];
+                        if !table.is_empty() && table.len() <= 6 {
+                            notes.push(format!("基底での値: {}（ほかは 0。{n} 次元で）", table.join("、")));
+                        }
+                        Fate::Mine(Box::new(Shown { kind: format!("Λ{} からの線型写像 {shown} の定義", say::raised(k)), notes, uses, ..Shown::default() }))
+                    }
+                });
+            }
+            Err(why)
+        }
+        // T(e_1)=… の行
+        Def::Images(_) => {
+            let m = r.linear(name, None)?;
+            let Some(a) = m.matrix() else { return Err(Halt::Not) };
+            let last = r.sheet.lines.iter().rfind(|l| matches!(read::definition(l), Some((n, Def::Images(_))) if n == name)).is_some_and(|l| l == line);
+            let uses = used(r, line, &[]);
+            let kind = format!("{} の、基本のベクトルの行き先", screen_name(name));
+            if !last || a.rows.iter().flatten().any(|c| r.s.named(&[c]).iter().any(|n| !r.sheet.params.contains_key(n))) {
+                return Ok(Fate::Mine(Box::new(Shown { kind, uses, ..Shown::default() })));
+            }
+            // 最後の行で、写像の定義 T(v)=A v にする
+            let letter = if name == "v" { "u" } else { "v" };
+            let text = format!("{}({letter})={}{letter}", crate::views::written(name), Style::Engine.matrix(&r.s, a));
+            Ok(Fate::Pass(text, vec![format!("行き先を列に並べた行列 {} の線型写像", Style::Plain.matrix(&r.s, a))], uses))
+        }
+        Def::Sequence(..) | Def::Other => Err(Halt::Not),
+    }
+}
+
+/// 値の行・値の定義の行
+fn result(r: &Reader, line: &str, original: &str, name: Option<&str>, v: &Value, vectors: bool) -> Got<Fate> {
+    let head = name.map_or(String::new(), |n| format!("{}=", crate::views::written(n)));
+    let t = Scan::new(line).ok_or(Halt::Not)?;
+    let named = |n: &Vec<String>| n.iter().all(|n| r.sheet.params.contains_key(n));
+    let uses = used(r, line, &[]);
+    // 数のベクトルの u∧v: 値と図は今までのまま。外積の形を書き足す（D5）
+    if vectors {
+        let Value::Elem(e) = v else { return Err(Halt::Not) };
+        if !e.is_degree(2) || t.outside(|x| matches!(x, Tok::Star | Tok::Slash)) {
+            return Err(Halt::Not);
+        }
+        let shown = answer::value(r, v)?;
+        let what = if e.dim == Some(3) { "3 成分は (e₂∧e₃, e₃∧e₁, e₁∧e₂) の係数の順（u×v と同じ）" } else { "式の中では、e₁∧e₂ の係数の数" };
+        let mut notes = vec![format!("外積 {}。{what}", Style::Plain.elem(&r.s, e))];
+        notes.extend(shown.notes);
+        return Ok(Fate::Pass(original.to_string(), notes, uses));
+    }
+    let mine = |r: &Reader, picture: Option<Tile>| -> Got<Fate> {
+        let mut s = answer::value(r, v)?;
+        s.uses = used(r, line, &s.uses);
+        s.name = name.map(Into::into);
+        s.picture = picture;
+        Ok(Fate::Mine(Box::new(s)))
+    };
+    match v {
+        Value::Num(c) => {
+            if !r.sure.get() && !line.contains("@dim") {
+                return Err(Halt::Not);
+            }
+            // 座標の入った式は、今までの道のもの
+            let names = r.s.named(&[c]);
+            if names.iter().any(|n| matches!(n.as_str(), "x" | "y" | "z") && !r.sheet.params.contains_key(n)) {
+                return Err(Halt::Not);
+            }
+            if !named(&names) || r.field.p().is_some() {
+                return mine(r, None);
+            }
+            let note = format!("外積代数で計算した値: {}", Style::Plain.coef(&r.s, c));
+            Ok(Fate::Pass(format!("{head}{}", Style::Engine.coef(&r.s, c)), if r.s.opaque(c) { Vec::new() } else { vec![note] }, uses))
+        }
+        Value::Elem(e) if e.is_degree(1) && !e.x.is_zero() => {
+            let column = |t: &Scan, a: usize| t.tok(a) == Some(&Tok::LMat);
+            let written = Scan::new(line.split_once('=').map_or(line, |x| x.1)).ok_or(Halt::Not)?;
+            let transposed = name.is_some() && written.tok(0) == Some(&Tok::LParen) && line.trim_end().ends_with(")^(T)");
+            let beside = name.is_some() && column(&written, 0) && r.sheet.lines.iter().any(|l| l.contains('∧'));
+            if !(transposed || beside || r.sure.get() || r.basis.get()) {
+                return Err(Halt::Not);
+            }
+            let coordinates = r.s.named(&e.x.terms.values().collect::<Vec<_>>()).iter().any(|n| matches!(n.as_str(), "x" | "y" | "z") && !r.sheet.params.contains_key(n));
+            if coordinates && !r.sure.get() {
+                return Err(Halt::Not);
+            }
+            let n = e.dim.unwrap_or_else(|| e.top().map_or(2, |k| (k + 1).max(2)));
+            let items = e.components(&r.s, n);
+            if r.field.p().is_some() || n > 3 && name.is_none() || !named(&r.s.named(&items.iter().collect::<Vec<_>>())) {
+                return mine(r, None);
+            }
+            // 矢印・点として描け、ほかの行からも使える組に
+            let text = format!("{head}({})", items.iter().map(|c| Style::Engine.coef(&r.s, c)).collect::<Vec<_>>().join(","));
+            let note = if transposed { "縦のベクトルとして読みました".into() } else { format!("ベクトル {}", Style::Plain.elem(&r.s, e)) };
+            Ok(Fate::Pass(text, if beside { Vec::new() } else { vec![note] }, uses))
+        }
+        Value::Elem(_) => {
+            if !r.sure.get() && !r.basis.get() {
+                return Err(Halt::Not);
+            }
+            mine(r, picture(r, &t, v))
+        }
+        // 数のベクトルの u⊗v は、今までの 4 成分のベクトルのまま（⊗ の形を書き足す）
+        Value::Ten(x) if !r.sure.get() && !r.basis.get() && r.field.p().is_none() => {
+            let text = Style::Plain.ten(&r.s, x);
+            Ok(Fate::Pass(original.to_string(), if text.chars().count() <= 160 { vec![format!("V⊗V の元 {text}（成分はこの順）")] } else { Vec::new() }, uses))
+        }
+        Value::Map(m) if m.grade == Grade::K(1) && !r.sure.get() => Err(Halt::Not),
+        // ふつうの行列になる写像は、今までの行列の行に
+        Value::Map(m) if m.grade == Grade::K(1) => match &m.how {
+            How::Induced(a) | How::Table(a) if named(&r.s.named(&a.rows.iter().flatten().collect::<Vec<_>>())) && r.field.p().is_none() => Ok(Fate::Pass(format!("{head}{}", Style::Engine.matrix(&r.s, a)), Vec::new(), uses)),
+            _ => mine(r, None),
+        },
+        Value::Space(s) => {
+            // 平面・空間の全体 ℝ²・ℝ³ は、今までどおり描ける
+            if s.kind == Kind::Base && s.n <= 3 && !matches!(s.field, Field::P(_)) {
+                return Err(Halt::Not);
+            }
+            mine(r, None)
+        }
+        _ => mine(r, None),
+    }
+}
+
+/// 平面の 2 本のベクトルの外積の行の絵: `u∧v`・`(Λ²T)(e_1∧e_2)`
+fn picture(r: &Reader, t: &Scan, v: &Value) -> Option<Tile> {
+    let Value::Elem(all) = v else { return None };
+    if !all.is_degree(2) || r.field.p().is_some() || all.top().is_some_and(|k| k > 1) {
+        return None;
+    }
+    let start = usize::from(t.tok(1) == Some(&Tok::Rel(Rel::Eq))) * 2;
+    let n = t.len_tokens();
+    let wedge = |a: usize, b: usize| (a..b).find(|k| t.tok(*k) == Some(&Tok::Sym('∧')) && t.around(*k).iter().all(|o| *o < a));
+    let vector = |a: usize, b: usize| match r.range(t, a, b, &Env::new()) {
+        Ok(Value::Elem(e)) if e.is_degree(1) => Some(e),
+        _ => None,
+    };
+    let text = |a: usize, b: usize| pretty(&t.chars(t.start(a), t.end(b - 1)));
+    let (u, v, names) = if let Some(k) = wedge(start, n) {
+        (vector(start, k)?, vector(k + 1, n)?, [text(start, k), text(k + 1, n)])
+    } else {
+        // 写像の値: 最後の括弧の中が 2 本の外積
+        let open = (start..n).find(|k| t.tok(*k) == Some(&Tok::LParen) && t.close(*k) == Some(n - 1))?;
+        let k = wedge(open + 1, n - 1)?;
+        let Ok(Value::Map(m)) = r.range(t, start, open, &Env::new()) else { return None };
+        let How::Induced(a) = &m.how else { return None };
+        let plain = value::Map::plain(a.clone());
+        let image = |a: usize, b: usize| vector(a, b).and_then(|e| plain.apply(&r.s, &e).ok());
+        let name = |s: String| format!("T({s})");
+        (image(open + 1, k)?, image(k + 1, n - 1)?, [name(text(open + 1, k)), name(text(k + 1, n - 1))])
+    };
+    // 2 本の外積が、行の値と同じ（ほかの項・倍率が無い）ときだけ
+    let whole = Value::Elem(u.clone()).wedge(&r.s, &Value::Elem(v.clone())).ok()?;
+    if !matches!(&whole, Value::Elem(e) if e.x == all.x) {
+        return None;
+    }
+    let numbers = |e: &Elem| -> Option<[f64; 2]> {
+        let c = e.components(&r.s, 2);
+        let at = |k: usize| r.s.rational(&r.s.at_sliders(&c[k], r.sheet.params)?).map(|q| q.to_f64().value());
+        Some([at(0)?, at(1)?])
+    };
+    let value = r.s.at_sliders(&all.x.at(&r.s.ring, &[0, 1]), r.sheet.params)?;
+    Some(Tile { u: numbers(&u)?, v: numbers(&v)?, names, value: Style::Plain.coef(&r.s, &value) })
+}
+
+/// 計算エンジンの文を、札の字に
+fn pretty(text: &str) -> String {
+    let Some(s) = Scan::new(text) else { return text.into() };
+    (0..s.len_tokens()).map(|k| if let Some(Tok::Var(v)) = s.tok(k) { screen_name(v) } else { s.chars(s.start(k), s.end(k)) }).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_of_indices_are_not_the_imaginary_unit() {
+        assert_eq!(normal("e_(i)∧e_(j)=0"), "{vec_e}_({i})∧{vec_e}_(j)=0");
+        assert_eq!(normal("{vec_e}_(i)"), "{vec_e}_({i})");
+        assert_eq!(normal("@bigcap(i; 1<=i<=3) v_(i)"), "@bigcap({i}; 1<={i}<=3) v_({i})");
+        assert_eq!(normal("{xi}∧{xi}"), "{xi}∧{xi}");
+        assert_eq!(normal("{vec_e}_1∧{vec_u}_12"), "{vec_e}_(1)∧{vec_u}_(12)");
+        assert_eq!(normal("{xi}_1∧{xi}_2"), "{xi}_1∧{xi}_2");
+    }
+
+    #[test]
+    fn other_rows_are_left_alone() {
+        for l in ["y=x^(2)", "x^(2)+y^(2)=1", "u=(1,2)", "f(x)=e^(x)"] {
+            assert!(!maybe(l), "{l}");
+        }
+        let params = Params::new();
+        let lines: Vec<String> = ["p∧q", "x>0∧y>0", "A=⦃(x,y)∣(x>0)∧(y>0)⦄", "K=(⦃0,1⦄,∧,∨,¬,0,1)", "1∧0"].iter().map(|s| s.to_string()).collect();
+        for (l, f) in lines.iter().zip(fates(&lines, &params)) {
+            assert!(matches!(f, Fate::Keep), "{l}: {f:?}");
+        }
+    }
+}

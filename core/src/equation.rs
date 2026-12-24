@@ -1239,6 +1239,7 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     crate::orbit::settle(|| crate::set_limit::explained(|| compile_row(source, params, space))).or_else(|e| crate::views::matrix_language::function_row(source, params, e)).inspect(|_| {
         crate::textbook::explain(source);
         crate::axioms::explain();
+        crate::exterior::explain(source);
         crate::implicit_maps::explain();
         crate::generic::letters::mark(source);
     }).inspect_err(|err| note_row_names(source, err, params))

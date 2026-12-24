@@ -26,6 +26,7 @@ mod value;
 
 use read::{Row, Sheet};
 use say::Style;
+pub(crate) use say::{latex_name, quoted};
 use solve::State;
 use value::{Ctx, Env, Shape};
 

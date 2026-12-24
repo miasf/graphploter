@@ -294,6 +294,10 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
         }
         return rep;
     }
+    // 外積代数の行（文書 40 の EA1・EA2）
+    if let Some(rep) = crate::views::exterior::report(source, params) {
+        return rep;
+    }
     // 微分形式の行と、形式の積分・ベクトルの ∧（文書 36 の RG2）
     if let Some(rep) = crate::views::forms::report(source, params) {
         return rep;

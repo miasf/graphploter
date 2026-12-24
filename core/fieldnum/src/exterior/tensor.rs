@@ -146,7 +146,7 @@ pub fn flaw<R: Ring>(r: &R, values: &Tensor<R::E>) -> Option<Flaw> {
 }
 
 /// 斉次の関係（次数 1 以上）で生成した両側イデアルで割った商 $T(K^n)/\langle R\rangle$
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Quotient<E> {
     pub n: usize,
     pub relations: Vec<Tensor<E>>,

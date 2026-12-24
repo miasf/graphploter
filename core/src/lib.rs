@@ -39,6 +39,7 @@ pub mod eval;
 pub mod exact;
 mod exact_zero;
 pub mod expand;
+mod exterior;
 pub mod field;
 mod forms;
 pub mod flowmap;
