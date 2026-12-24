@@ -164,8 +164,8 @@ fn draw(row: &Row, s: &mut Scene, c: &Composition, titles: &[String; 2], shown: 
     let mut label = |x: f64, y: f64, text: String, role| s.labels.push(Label { at: [x, y, 0.0], text, role });
     let side = k as f64 + 1.0;
     // 表の名前は、番号の外側に
-    label(0.5 * k as f64, -side + 1.05, format!("{}（行 i・列 k）", titles[0]), Role::Main);
-    label(side + 0.5 * n as f64, 1.05, format!("{}（行 k・列 j）", titles[1]), Role::Main);
+    label(0.5 * k as f64, -side + 1.05, titles[0].clone(), Role::Main);
+    label(side + 0.5 * n as f64, 1.05, titles[1].clone(), Role::Main);
     label(side + n as f64 + 0.4, -side - 0.5 * m as f64, shown.into(), Role::Result);
     if h + w <= 60 {
         // 番号だけ（狭い画面で升が小さくても、升の数に重ならない）
