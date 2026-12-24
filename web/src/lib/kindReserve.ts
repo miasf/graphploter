@@ -50,3 +50,16 @@ export function kindGhosts(info: string | undefined, seen: boolean): string[] | 
   const body = padCounts(ms ? ms[1] : info)
   return LONGEST_KIND_TEXTS.map((k) => `${body} · ${k}${ms ? padCounts(ms[2]) : ''}`)
 }
+
+/** 真偽の行の説明（core/src/judge.rs の `report`） */
+const TRUTH_RE = /^(?:成り立つ（真）|成り立たない（偽）|真か偽か、この方法では決められません|調べた \d+ 個の値では成り立つ)/
+
+/**
+ * スライダー `sliders` を使う真偽の行の、説明の高さを取る写し（文書 31 の LF8）。真と偽・例と反例の有る無しで、説明が 1 行 ⇄ 2 行に変わって
+ * 下の行（動かしているスライダーも）が動くので、値と反例を長く書いた文の高さにする。真偽の行でないか、スライダーを使わなければ undefined
+ */
+export function truthGhosts(info: string | undefined, sliders: string[]): string[] | undefined {
+  if (!info || sliders.length === 0 || !TRUTH_RE.test(info)) return undefined
+  const ms = / · \d+ ms.*$/s.exec(info)?.[0] ?? ''
+  return [`成り立たない（偽）（${sliders.map((n) => `${n} = −1.25`).join('、')} のとき）。反例: ε = 1/2、n = −1${ms}`]
+}
