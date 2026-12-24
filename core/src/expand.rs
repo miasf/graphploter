@@ -496,6 +496,9 @@ impl Defs {
         // ⚙「ブール代数として読む」の定義の行（`@boolean(…)`）は数の定義ではない（exact::bool_notation が読む。文書 9 の BL6）
         // L システムの行（`@lsystem(…)`）は、規則の文字列の中の = を定義と読まないよう外す（文書 3 の I0）
         let lines: Vec<&str> = src.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("@boolean(") && !l.starts_with("@lsystem")).collect();
+        // 1 行に並べた 0・1 の漸化式 x_(n+1)=…,y_(n+1)=… は、1 つずつの定義の行に分ける（文書 32 の BA8）
+        let steps = crate::views::transitions::separated(&lines);
+        let lines: Vec<&str> = steps.as_ref().map_or(lines, |v| v.iter().map(String::as_str).collect());
         // 値としての ∧・∨・⊕・¬ は、0・1 の演算の呼び出しに書き直してから読む（文書 32 の BA1）
         let logic = crate::value_logic::definitions(&lines, params);
         let lines: Vec<&str> = logic.as_ref().map_or(lines, |v| v.iter().map(String::as_str).collect());
