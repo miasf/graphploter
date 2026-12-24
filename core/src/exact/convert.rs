@@ -16,7 +16,7 @@ use super::num::{self, Int, Rat};
 use dashu::base::{Abs, BitTest, UnsignedAbs};
 use std::collections::{BTreeMap, HashMap};
 use super::term::{add, call, div, mul, neg, pow, sub, Atom, Term};
-use super::{exhausted, Stop};
+use super::{exhausted, Budget, Stop};
 use crate::eval::Params;
 use crate::expand::{Def, Defs};
 use crate::parser::{BinOp, Constant, Expr};
@@ -73,6 +73,10 @@ pub struct Converter<'a> {
     pub on_step: bool,
     /// スライダーの文字を今の値にせず、文字 `Sym` のままにする（式の表示 `f(x+2)` → $a(x+2)^2$。`expression.rs`）
     pub keep_params: bool,
+    /// 行列の関数の条件・主値の文（LaTeX。文書 37 の LN4）
+    pub matrix_notes: Vec<String>,
+    /// 行列の関数を使った（文字 t の残る行列も、答えとして出す）
+    pub matrix_function: bool,
     /// 文字の性質（EX8）。座標・媒介変数は出てきたときに実数、束縛した文字は記法ごとに決めて、束縛の外で戻す
     pub assume: assume::Assumptions,
 }
@@ -143,7 +147,7 @@ pub fn numeric_notation(op: &str) -> Option<super::hiprec::Notation> {
 
 impl<'a> Converter<'a> {
     pub fn new(defs: &'a Defs, params: &'a Params) -> Self {
-        Converter { defs, params, frames: Vec::new(), depth: 0, terms: HashMap::new(), decimal: false, analytic: false, uses_ln: false, antiderivative: None, integral_rules: Vec::new(), keep_params: false, beyond_f64: false, on_step: false, assume: assume::Assumptions::new() }
+        Converter { defs, params, frames: Vec::new(), depth: 0, terms: HashMap::new(), decimal: false, analytic: false, uses_ln: false, antiderivative: None, integral_rules: Vec::new(), keep_params: false, beyond_f64: false, on_step: false, matrix_notes: Vec::new(), matrix_function: false, assume: assume::Assumptions::new() }
     }
 
     /// 定義とスライダー（ほかのファイルにある記法の計算が、式を読み直すのに使う）
@@ -303,6 +307,32 @@ impl<'a> Converter<'a> {
         }
     }
 
+    /// $\chi_A(t)$・$m_A(t)$（`least`）。t が行列なら、行列を入れた値（文書 37 の LN4）
+    fn matrix_polynomial(&mut self, least: bool, a: &str, t: &Expr) -> Result<Term, Stop> {
+        use super::matrix::{polynomial, EMat};
+        let m = EMat::of_term(&self.term(&Expr::Var(a.into()))?).ok_or_else(|| Stop::NotFound(format!("{a} は行列ではありません")))?;
+        let q = m.a.iter().map(|x| x.as_rat().cloned()).collect::<Option<Vec<_>>>().filter(|_| m.rows == m.cols).ok_or_else(|| Stop::NotFound("成分が有理数の正方行列の多項式だけ、厳密に計算します".into()))?;
+        let rows: Vec<Vec<Rat>> = q.chunks(m.cols).map(<[Rat]>::to_vec).collect();
+        let p = if least { super::matfun::minimal(&rows, &Budget::new(super::DEFAULT_WORK)) } else { super::eigen::char_poly(&rows) };
+        let c: Vec<Term> = p.0.into_iter().map(Term::Num).collect();
+        let t = self.term(t)?;
+        match EMat::of_term(&t).filter(|m| m.cols > 1) {
+            Some(m) => Ok(polynomial(&c, &m)?.into_term()),
+            None => Ok(add(c.into_iter().enumerate().map(|(k, c)| mul(vec![c, pow(t.clone(), Term::int(k as i64))])).collect())),
+        }
+    }
+
+    /// 行列の関数の値と、その条件の文（文書 37 の LN4）
+    fn with_matrix_notes(&mut self, (v, n): (super::matfun::Answer, usize)) -> Term {
+        self.matrix_function = true;
+        for note in v.notes {
+            if !self.matrix_notes.contains(&note) {
+                self.matrix_notes.push(note);
+            }
+        }
+        super::matrix::EMat { rows: n, cols: n, a: v.items }.into_term()
+    }
+
     pub fn term(&mut self, e: &Expr) -> Result<Term, Stop> {
         if exhausted() {
             return Err(Stop::TimeUp);
@@ -334,6 +364,9 @@ impl<'a> Converter<'a> {
             }
             Expr::Bin(op, a, b) => {
                 let (x, y) = (self.term(a)?, self.term(b)?);
+                if let Some(t) = matrix_function(*op, b, &x, &y)? {
+                    return Ok(self.with_matrix_notes(t));
+                }
                 if let Some(t) = linear_bin(*op, &x, &y)? {
                     return Ok(t);
                 }
@@ -359,7 +392,14 @@ impl<'a> Converter<'a> {
                         return Ok(t);
                     }
                 }
+                let written = args.first();
                 let args = args.iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>()?;
+                if let (Some(m), Some(w), Some(kind)) = (args.first().and_then(super::matrix::EMat::of_term).filter(|m| m.cols > 1 && args.len() == 1), written, super::matfun::MatFn::of(*f)) {
+                    if kind != super::matfun::MatFn::Exp || has_letter(w, &m) {
+                        let v = super::matfun::apply(&kind, &m, &Budget::new(super::DEFAULT_WORK))?;
+                        return Ok(self.with_matrix_notes((v, m.rows)));
+                    }
+                }
                 if jumps_on_integers(*f) && args.iter().any(beyond_f64) {
                     self.beyond_f64 = true;
                 }
@@ -382,6 +422,10 @@ impl<'a> Converter<'a> {
             }
             Expr::Op { op, args } if crate::views::has(op) => self.view_form(op, args)?,
             Expr::Op { op, args } if op == "cases" => self.chosen_case(args)?,
+            Expr::Op { op, args } if op == crate::parser::INDEXED && matches!(args.as_slice(), [Expr::Var(m), Expr::Var(a), _] if crate::views::matrix_functions::named(&format!("{m}_{a}")).is_some()) => {
+                let [_, Expr::Var(a), t] = args.as_slice() else { return Err(Stop::NotFound("内部エラー: 番号つきの呼び出しの形".into())) };
+                self.matrix_polynomial(true, a, t)?
+            }
             Expr::Binder { op, var, args, body } => match handler(op) {
                 Some(h) => match h(self, var, args, body) {
                     // 𝟏_ℚ を使う積分は、測度 0 の点を除いた式で（文書 28 の D3）
@@ -604,6 +648,9 @@ impl<'a> Converter<'a> {
     }
 
     fn apply(&mut self, name: &str, primes: u8, args: &[Expr]) -> Result<Term, Stop> {
+        if let (Some((least, a)), 0, [t]) = (crate::views::matrix_functions::named(name), primes, args) {
+            return self.matrix_polynomial(least, a, t);
+        }
         let opened = match self.defs.get(name).cloned() {
             Some(Def::Function { args, body }) => Some((args, body)),
             // 値が関数の、引数の無い定義 `h=f+g`・`h=f∘g`（文書 29）: 展開した中身の引数は #0, #1, …
@@ -614,6 +661,9 @@ impl<'a> Converter<'a> {
             _ => None,
         };
         let Some((formal, body)) = opened else { return Err(Stop::NotFound(format!("{name} はまだ厳密に計算できません"))) };
+        let written = body.clone();
+        // 本体の tI − A・Aᵀ は、行列の節にしてから読む（文書 37 の LN4）
+        let body = crate::views::matrix_rows::opened(&body, self.params).unwrap_or(body);
         if primes > 0 {
             // f′(a): 本体を仮引数で微分してから入れる（引数 1 つの関数だけ。文書 8 の DF0）
             let ([f0], [a0]) = (formal.as_slice(), args) else { return Err(Stop::NotFound("引数が 1 つでない関数の f′ はまだ厳密に計算できません".into())) };
@@ -636,6 +686,21 @@ impl<'a> Converter<'a> {
                 return Err(Stop::NotFound(COMPLEX_ABS.into()));
             }
             return super::diff::subst_checked(&d, var, &value).map_err(|()| Stop::NotFound("0 で割っています".into()));
+        }
+        // 多項式 p(t) に行列を入れた p(A)（文書 37 の LN4）
+        if let ([t], [a], true) = (formal.as_slice(), args, self.depth < 32) {
+            if crate::views::matrix_functions::takes_matrix_as_polynomial(&written, t) {
+                if let Some(m) = super::matrix::EMat::of_term(&self.term(a)?).filter(|m| m.cols > 1) {
+                    const HELD: &str = "#p";
+                    self.frames.push(Frame { vars: vec![(t.clone(), Term::Sym(HELD.into()))], barrier: true });
+                    self.depth += 1;
+                    let p = self.term(&body);
+                    self.depth -= 1;
+                    self.frames.pop();
+                    let c = super::solve::poly_in(&super::commands::expand(&p?), HELD).ok_or_else(|| Stop::NotFound(format!("{name} を多項式に直せません")))?;
+                    return super::matrix::polynomial(&c, &m).map(super::matrix::EMat::into_term);
+                }
+            }
         }
         // 行列・ベクトルを渡した関数は、本体に入れてから（特異値・上限の命令は、式の中の行列を読む。文書 33 の TS3）
         if self.frames.is_empty() && self.depth < 32 {
@@ -1221,6 +1286,36 @@ fn larger(a: &Term, b: &Term) -> Result<bool, Stop> {
 
 /// |u|′ = u u′/|u| を u が実数でない点で使うときの「見つからない」の文（#344）
 const COMPLEX_ABS: &str = "実数でない値の絶対値の導関数は、まだ厳密に計算できません";
+
+/// 肩・引数に、文字かスライダーが書いてあるか（$e^{tA}$。文字の無い $e^A$ は文書 35 の DT2）
+fn has_letter(written: &Expr, m: &super::matrix::EMat) -> bool {
+    let mut names = Vec::new();
+    written.collect_vars(&mut names);
+    names.iter().any(|n| !crate::expand::is_defined(n)) || !m.a.iter().all(Term::is_number)
+}
+
+/// $e^{tA}$・$A^{1/2}$・$A^{-1/2}$（文書 37 の LN4）: 値と次数
+fn matrix_function(op: BinOp, written: &Expr, x: &Term, y: &Term) -> Result<Option<(super::matfun::Answer, usize)>, Stop> {
+    use super::matfun::{apply, MatFn};
+    use super::matrix::{inverse, EMat};
+    if op != BinOp::Pow {
+        return Ok(None);
+    }
+    let budget = Budget::new(super::DEFAULT_WORK);
+    let wide = |t: &Term| EMat::of_term(t).filter(|m| m.cols > 1);
+    if let (Term::Atom(Atom::E), Some(m)) = (x, wide(y)) {
+        return if has_letter(written, &m) { Ok(Some((apply(&MatFn::Exp, &m, &budget)?, m.rows))) } else { Ok(None) };
+    }
+    let (Some(m), Some(k)) = (wide(x), y.as_rat()) else { return Ok(None) };
+    let half = Term::rat(1, 2);
+    if Some(k) == half.as_rat() {
+        return Ok(Some((apply(&MatFn::Sqrt, &m, &budget)?, m.rows)));
+    }
+    if Some(k) == Term::rat(-1, 2).as_rat() {
+        return Ok(Some((apply(&MatFn::Sqrt, &inverse(&m)?, &budget)?, m.rows)));
+    }
+    Ok(None)
+}
 
 /// 式が微分（`@diff`・`f′`）を含むか
 pub(super) fn uses_derivative(e: &Expr) -> bool {

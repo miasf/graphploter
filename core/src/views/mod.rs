@@ -47,6 +47,7 @@ use crate::scene::{InputPoint, Scene, Write, P3};
 
 pub mod act;
 pub(crate) mod bands;
+pub mod canonical;
 pub mod cells;
 pub mod chain;
 pub mod choice;
@@ -69,6 +70,7 @@ pub(crate) mod limits;
 pub mod jacobian;
 pub(crate) mod joint;
 pub mod lines;
+pub(crate) mod matrix_functions;
 pub(crate) mod matrix_rows;
 pub(crate) mod matrix_sets;
 pub mod measure;
@@ -146,6 +148,20 @@ pub const VIEWS: &[(&str, &str, ViewFn)] = &[
     ("delaunay", "data", data::delaunay),
     // 名前の無い写像 (x,y)↦(…)（文書 25 の FV14b。latex.ts が作る）
     ("mapping", "imagepane", image_pane::row),
+    // 行列の標準形（文書 37 の LN4）
+    ("charpoly", "canonical", canonical::row),
+    ("minpoly", "canonical", canonical::row),
+    ("rcf", "canonical", canonical::row),
+    ("smith", "canonical", canonical::row),
+    ("hermite", "canonical", canonical::row),
+    ("triangularize", "canonical", canonical::row),
+    ("simdiag", "canonical", canonical::row),
+    ("schur", "canonical", canonical::row),
+    ("realschur", "canonical", canonical::row),
+    ("matpow", "canonical", canonical::row),
+    ("jordanblocks", "canonical", canonical::row),
+    ("gershgorin", "canonical", canonical::row),
+    ("neumann", "canonical", canonical::row),
     // ブール代数とその拡張（文書 32）
     ("cube", "cube", cube::cube),
     ("walsh", "walsh", walsh::walsh),
@@ -197,6 +213,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("set_of_sets", set_of_sets::row),
     // 行列の集合・成分が 4 つ以上の点の集合（文書 26 の SN21・SN20）
     ("matrix_sets", matrix_sets::row),
+    // 体を書いた対角化・一般化固有値・x' = Ax・e^{tA} だけの行（文書 37 の LN4）
+    ("canonical", canonical::shape),
     // 番号・点ごとの集合の定義と、その 1 つの行（文書 26 の SN16）
     ("families", families::row),
     // 文「Σ 1/n² が収束」（文書 33 の TS4）
@@ -773,6 +791,10 @@ impl Claims {
 
 /// 行を機能に順に見せて、引き受けた機能の答え
 fn claimed_by(line: &str, known: &Known) -> Option<Claim> {
+    // m_A(B) = O は、最小多項式に行列を入れた等式（文書 37 の LN4）
+    if matrix_functions::is_claim(line, known.lines.iter().copied()) {
+        return None;
+    }
     CLAIMS.iter().find_map(|(feature, f)| f(line, known).map(|c| Claim { feature, ..c }))
 }
 

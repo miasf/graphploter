@@ -116,7 +116,11 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
     // `A = …`・`F(x, y) = …` は定義の行、`(x', y') = …` は微分方程式
     let head = match &l {
         Expr::Var(_) => true,
-        Expr::Apply { name, primes: 0, args } => !crate::expand::is_factor_name(name) && args.iter().all(|a| matches!(a, Expr::Var(_))),
+        // p(A) = O・χ_A(A) = O は、多項式に行列を入れた等式（文書 37 の LN4）
+        Expr::Apply { name, primes: 0, args } => {
+            let given = crate::expand::is_defined(name) || super::matrix_functions::named(name).is_some();
+            !crate::expand::is_factor_name(name) && args.iter().all(|a| matches!(a, Expr::Var(_))) && !(given && args.iter().all(|a| matches!(a, Expr::Var(a) if crate::expand::is_matrix_name(a))))
+        }
         _ => false,
     };
     if claim == Claim::Equal && head || rates(&l).is_some() {

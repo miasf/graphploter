@@ -21,35 +21,35 @@ use super::{ball, solve, Budget, Outcome, Report, Stop};
 /// 行の命令の名前
 pub const OPS: [&str; 4] = ["eig", "diagonalize", "jordan", "gramschmidt"];
 
-/// 固有値の計算の行列の大きさの上限（今の道の行列の上限と同じ）
-const MAX_EIG: usize = 6;
-/// ジョルダン標準形・グラム・シュミットの大きさの上限（D4）
-const MAX_JORDAN: usize = 4;
+/// 固有値・ジョルダン標準形の行列の大きさの上限（数の行列の上限 [`crate::expand::linalg::MAX_NUMBERS`] と同じ。文書 37 の LN4）
+pub(super) const MAX_EIG: usize = crate::expand::linalg::MAX_NUMBERS;
+/// グラム・シュミットの本数・成分の数の上限（D4）
+const MAX_SCHMIDT: (usize, usize) = (4, 6);
 
-fn nf(s: impl Into<String>) -> Stop {
+pub(super) fn nf(s: impl Into<String>) -> Stop {
     Stop::NotFound(s.into())
 }
 
-fn charge(budget: &Budget, n: usize) -> Result<(), Stop> {
+pub(super) fn charge(budget: &Budget, n: usize) -> Result<(), Stop> {
     budget.charge(n as u64).map_err(|_| Stop::TimeUp)
 }
 
 // ---------------------------------------------------------------- 体 Q(α)
 
 /// $\mathbb Q(\alpha) = \mathbb Q[t]/(f)$（$f$ はモニックの既約多項式）。元は次数が $\deg f$ 未満の多項式
-struct Field {
-    f: Poly,
+pub(crate) struct Field {
+    pub(super) f: Poly,
 }
 
 impl Field {
-    fn red(&self, a: Poly) -> Poly {
+    pub(super) fn red(&self, a: Poly) -> Poly {
         if a.deg() < self.f.deg() {
             a
         } else {
             a.divrem(&self.f).1
         }
     }
-    fn mul(&self, a: &Poly, b: &Poly, budget: &Budget) -> Result<Poly, Stop> {
+    pub(super) fn mul(&self, a: &Poly, b: &Poly, budget: &Budget) -> Result<Poly, Stop> {
         if a.is_zero() || b.is_zero() {
             return Ok(Poly::zero());
         }
@@ -57,17 +57,17 @@ impl Field {
         Ok(self.red(a.mul(b)))
     }
     /// 逆元（a ≠ 0。f が既約なので gcd(a, f) = 1）
-    fn inv(&self, a: &Poly) -> Poly {
+    pub(super) fn inv(&self, a: &Poly) -> Poly {
         let (_, s, _) = poly::ext_gcd(a, &self.f);
         self.red(s)
     }
     /// α そのもの
-    fn alpha(&self) -> Poly {
+    pub(super) fn alpha(&self) -> Poly {
         self.red(Poly::x())
     }
 }
 
-type FMat = Vec<Vec<Poly>>;
+pub(super) type FMat = Vec<Vec<Poly>>;
 pub(crate) type FVec = Vec<Poly>;
 
 fn fmat_mul(fd: &Field, a: &FMat, b: &FMat, budget: &Budget) -> Result<FMat, Stop> {
@@ -85,7 +85,7 @@ fn fmat_mul(fd: &Field, a: &FMat, b: &FMat, budget: &Budget) -> Result<FMat, Sto
     Ok(out)
 }
 
-fn fmat_vec(fd: &Field, a: &FMat, v: &FVec, budget: &Budget) -> Result<FVec, Stop> {
+pub(super) fn fmat_vec(fd: &Field, a: &FMat, v: &FVec, budget: &Budget) -> Result<FVec, Stop> {
     a.iter()
         .map(|row| {
             let mut s = Poly::zero();
@@ -131,7 +131,7 @@ fn rref(fd: &Field, mut a: FMat, budget: &Budget) -> Result<(FMat, Vec<usize>), 
 }
 
 /// 核の基底（自由変数の 1 つを 1、ほかの自由変数を 0 にした解）
-fn null_basis(fd: &Field, a: &FMat, budget: &Budget) -> Result<Vec<FVec>, Stop> {
+pub(super) fn null_basis(fd: &Field, a: &FMat, budget: &Budget) -> Result<Vec<FVec>, Stop> {
     let cols = a.first().map_or(0, Vec::len);
     let (r, piv) = rref(fd, a.clone(), budget)?;
     let mut out = Vec::new();
@@ -155,7 +155,7 @@ fn rank_of(fd: &Field, vs: &[FVec], budget: &Budget) -> Result<usize, Stop> {
 }
 
 /// ベクトルの並び（1 本の鎖でもよい）を、同じ正の有理数倍で、係数が互いに素な整数になるようにする
-fn clear_denominators(vs: &mut [FVec]) {
+pub(super) fn clear_denominators(vs: &mut [FVec]) {
     let mut den = Int::ONE;
     let mut g = Int::ZERO;
     for v in vs.iter() {
@@ -187,7 +187,7 @@ fn clear_denominators(vs: &mut [FVec]) {
 // ---------------------------------------------------------------- 固有多項式と固有空間
 
 /// 成分が有理数の正方行列（そうでなければ見つからない）
-fn rational_square(m: &super::matrix::EMat, max: usize) -> Result<Vec<Vec<Rat>>, Stop> {
+pub(super) fn rational_square(m: &super::matrix::EMat, max: usize) -> Result<Vec<Vec<Rat>>, Stop> {
     if m.rows != m.cols {
         return Err(nf(format!("固有値は正方行列で求めます（{}×{}）", m.rows, m.cols)));
     }
@@ -253,9 +253,9 @@ pub struct Group {
     pub roots: Option<Vec<Term>>,
     /// 固有空間の基底（成分は α の多項式。係数は互いに素な整数）
     pub vectors: Vec<FVec>,
-    field: Field,
+    pub(super) field: Field,
     /// $A - \alpha I$
-    shifted: FMat,
+    pub(super) shifted: FMat,
 }
 
 /// 固有値の分解
@@ -302,7 +302,7 @@ pub fn eigen(m: &super::matrix::EMat, max: usize, budget: &Budget) -> Result<Eig
 }
 
 /// 成分が α の多項式のベクトルに、根を入れる
-fn at_root(v: &FVec, root: &Term) -> Vec<Term> {
+pub(super) fn at_root(v: &FVec, root: &Term) -> Vec<Term> {
     v.iter()
         .map(|c| add(c.0.iter().enumerate().filter(|(_, q)| !q.is_zero()).map(|(k, q)| mul(vec![Term::Num(q.clone()), pow(root.clone(), Term::int(k as i64))])).collect()))
         .collect()
@@ -310,7 +310,7 @@ fn at_root(v: &FVec, root: &Term) -> Vec<Term> {
 
 /// 数のベクトルの並び（1 本の鎖でもよい）を、同じ正の有理数倍で、和の項の係数が互いに素な整数になるようにする
 /// （根を入れた後の $\frac{1 - \sqrt5}{2}$ を $1 - \sqrt5$ に。向きは変えない）
-fn clear_terms(vs: &mut [Vec<Term>]) {
+pub(super) fn clear_terms(vs: &mut [Vec<Term>]) {
     let coeffs = |t: &Term| -> Vec<Rat> {
         match t {
             Term::Add(v) => v.iter().map(|a| super::term::split_coeff(a).0).collect(),
@@ -358,12 +358,12 @@ fn apply(a: &[Vec<Rat>], v: &[Term]) -> Vec<Term> {
     a.iter().map(|row| add(row.iter().zip(v).filter(|(q, _)| !q.is_zero()).map(|(q, x)| mul(vec![Term::Num(q.clone()), x.clone()])).collect())).collect()
 }
 
-fn is_zero_number(t: &Term) -> Result<bool, Stop> {
+pub(super) fn is_zero_number(t: &Term) -> Result<bool, Stop> {
     ball::is_zero(t, &mut Vec::new()).ok_or_else(|| nf("値を確かめられません"))
 }
 
 /// 固有値の根（並び。表せる根だけ）と、その群・根の番号。並びは実数（小さい順）→ 実数でないもの（実部、虚部の順）
-fn ordered_roots(e: &Eigen) -> Vec<(Term, usize)> {
+pub(super) fn ordered_roots(e: &Eigen) -> Vec<(Term, usize)> {
     let mut out: Vec<(Term, usize, (f64, f64))> = Vec::new();
     for (gi, g) in e.groups.iter().enumerate() {
         for r in g.roots.iter().flatten() {
@@ -377,7 +377,7 @@ fn ordered_roots(e: &Eigen) -> Vec<(Term, usize)> {
 }
 
 /// 照らし合わせ（固有ベクトル）: 体の中で $(A - \alpha I)\mathbf v = 0$、根を入れて $A\mathbf v = \lambda\mathbf v$（$\mathbf v \ne 0$）
-fn check_vectors(e: &Eigen, budget: &Budget) -> Result<(), String> {
+pub(super) fn check_vectors(e: &Eigen, budget: &Budget) -> Result<(), String> {
     for g in &e.groups {
         for v in &g.vectors {
             let w = fmat_vec(&g.field, &g.shifted, v, budget).map_err(|_| "時間切れ".to_string())?;
@@ -421,7 +421,7 @@ fn check_vectors(e: &Eigen, budget: &Budget) -> Result<(), String> {
 /// 1. 因数の積が固有多項式に戻る（ちょうど）。固有多項式の係数が今の道（f64 のファデーエフ・ルヴェリエ）と同じ
 /// 2. 根が今の道の固有値（デュラン・ケルナー法）と、重なりも込めて同じ。重なった根は今の道で ε^{1/m} くらいしか合わないので、
 ///    重なり m の根は $100\,\varepsilon^{1/m}$ まで許す（4 重の根で今の道は 2 × 10⁻³ ずれる）。表せない根の群は、数だけ数える
-fn check_against_f64(e: &Eigen) -> Result<(), String> {
+pub(super) fn check_against_f64(e: &Eigen) -> Result<(), String> {
     let mut prod = Poly::constant(Rat::ONE);
     for g in &e.groups {
         prod = prod.mul(&g.factor.pow(g.mult as u32));
@@ -562,7 +562,7 @@ pub(crate) fn assemble(e: &Eigen, chains: &[Vec<Vec<FVec>>]) -> Result<(Vec<Vec<
 }
 
 /// 照らし合わせ: $AP = PJ$ と $\det P \ne 0$
-fn check_similar(a: &[Vec<Rat>], p: &[Vec<Term>], j: &[Vec<Term>]) -> Result<(), String> {
+pub(super) fn check_similar(a: &[Vec<Rat>], p: &[Vec<Term>], j: &[Vec<Term>]) -> Result<(), String> {
     let n = a.len();
     for r in 0..n {
         for c in 0..n {
@@ -583,12 +583,12 @@ fn check_similar(a: &[Vec<Rat>], p: &[Vec<Term>], j: &[Vec<Term>]) -> Result<(),
 
 // ---------------------------------------------------------------- 書き出し
 
-fn mat_latex(rows: &[Vec<Term>], st: &Style) -> String {
+pub(super) fn mat_latex(rows: &[Vec<Term>], st: &Style) -> String {
     let body: Vec<String> = rows.iter().map(|r| r.iter().map(|t| to_latex(t, st)).collect::<Vec<_>>().join(" & ")).collect();
     format!("\\begin{{pmatrix}}{}\\end{{pmatrix}}", body.join("\\\\"))
 }
 
-fn col_latex(v: &[Term], st: &Style) -> String {
+pub(super) fn col_latex(v: &[Term], st: &Style) -> String {
     format!("\\begin{{pmatrix}}{}\\end{{pmatrix}}", v.iter().map(|t| to_latex(t, st)).collect::<Vec<_>>().join("\\\\"))
 }
 
@@ -598,7 +598,7 @@ fn lambda_col(v: &FVec, st: &Style) -> String {
     format!("\\begin{{pmatrix}}{}\\end{{pmatrix}}", items.join("\\\\"))
 }
 
-fn mult_text(k: usize) -> String {
+pub(super) fn mult_text(k: usize) -> String {
     if k > 1 {
         format!("\\ \\left(\\text{{重複度 }}{k}\\right)")
     } else {
@@ -633,7 +633,14 @@ fn charpoly_latex(e: &Eigen, st: &Style) -> String {
 }
 
 fn eig_latex(e: &Eigen, st: &Style) -> String {
-    let mut items: Vec<String> = vec![format!("\\text{{固有多項式 }}{}", charpoly_latex(e, st))];
+    let mut items = vec![format!("\\text{{固有多項式 }}{}", charpoly_latex(e, st))];
+    items.extend(vectors_latex(e, st));
+    items.join(",\\quad ")
+}
+
+/// 固有値と固有ベクトルの並び
+pub(super) fn vectors_latex(e: &Eigen, st: &Style) -> Vec<String> {
+    let mut items = Vec::new();
     // 2 次までの因数の根: 根ごとに固有ベクトル（根を入れる）
     for (root, gi) in ordered_roots(e) {
         let g = &e.groups[gi];
@@ -653,7 +660,7 @@ fn eig_latex(e: &Eigen, st: &Style) -> String {
         };
         items.push(format!("{head}{}:\\ {}", mult_text(g.mult), vs.join(",\\ ")));
     }
-    items.join(",\\quad ")
+    items
 }
 
 // ---------------------------------------------------------------- グラム・シュミット
@@ -795,7 +802,7 @@ pub fn report(source: &str, params: &crate::eval::Params, work: u64) -> Option<R
     let names = defs.names();
     let e = crate::parser::parse_with(source, &names).ok()?;
     let crate::parser::Expr::Op { op, args } = &e else { return None };
-    if !OPS.contains(&op.as_str()) {
+    if !OPS.contains(&op.as_str()) || op != "gramschmidt" && args.len() != 1 {
         return None;
     }
     let (r, used) = super::with_work_limit(work, || -> Result<Report, Stop> {
@@ -810,8 +817,7 @@ pub fn report(source: &str, params: &crate::eval::Params, work: u64) -> Option<R
         }
         let [m] = vals.as_slice() else { return Err(nf(format!("@{op} の引数は行列 1 つです"))) };
         let m = super::matrix::EMat::of_term(m).filter(|m| m.cols > 1 || m.rows == 1).ok_or_else(|| nf(format!("@{op} は正方行列に使ってください")))?;
-        let max = if op == "jordan" { MAX_JORDAN } else { MAX_EIG };
-        let e = eigen(&m, max, &budget)?;
+        let e = eigen(&m, MAX_EIG, &budget)?;
         if let Err(why) = check_vectors(&e, &budget) {
             rep.outcome = Outcome::Rejected(why);
             return Ok(rep);
@@ -878,7 +884,7 @@ pub fn report(source: &str, params: &crate::eval::Params, work: u64) -> Option<R
     })
 }
 
-fn to_matrix(rows: &[Vec<Term>]) -> Term {
+pub(super) fn to_matrix(rows: &[Vec<Term>]) -> Term {
     let (r, c) = (rows.len(), rows.first().map_or(0, Vec::len));
     Term::Matrix(r, c, rows.iter().flatten().cloned().collect())
 }
@@ -896,11 +902,11 @@ fn gram_schmidt_report(vals: &[Term], st: &Style, budget: &Budget, rep: &mut Rep
             })
             .collect::<Result<_, _>>()?,
     };
-    if vs.is_empty() || vs.len() > MAX_JORDAN {
-        return Err(nf(format!("グラム・シュミットは {MAX_JORDAN} 本までのベクトルで計算します")));
+    if vs.is_empty() || vs.len() > MAX_SCHMIDT.0 {
+        return Err(nf(format!("グラム・シュミットは {} 本までのベクトルで計算します", MAX_SCHMIDT.0)));
     }
     let dim = vs[0].len();
-    if dim < 2 || dim > MAX_EIG || vs.iter().any(|v| v.len() != dim) {
+    if dim < 2 || dim > MAX_SCHMIDT.1 || vs.iter().any(|v| v.len() != dim) {
         return Err(nf("ベクトルの成分の数がそろっていません"));
     }
     for t in vs.iter().flatten() {

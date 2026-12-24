@@ -4,6 +4,7 @@
 //! 行列 × 数）が先に決まり、行列を入れた後は $\lvert\det M\rvert$ や成分ごとの積になって、黙って違う値が出ていた。
 //! 渡した値が行列・ベクトルなら、本体に入れてから展開する。
 
+use super::linalg::Mat;
 use super::{Def, Expander, Val};
 use crate::parser::{BinOp, Expr, Formula, SetE, ORDER_VALUES};
 
@@ -29,6 +30,15 @@ impl Expander<'_> {
         }
         let vals = args.iter().map(|a| self.scalar(a)).collect::<Result<Vec<_>, _>>()?;
         let table = |v: &Expr| matches!(v, Expr::Matrix { cols, .. } if *cols > 1);
+        // 多項式 p(t) = det(tI − A)・t² − 3t + 2 に行列を入れた p(A)（文書 37 の LN4）
+        if let ([t], Some(m)) = (formal.as_slice(), vals.first().filter(|v| table(v)).and_then(Mat::of)) {
+            let depth = self.stack.len();
+            let out = crate::views::matrix_functions::polynomial_at(self, name, &body, t, &m);
+            self.stack.truncate(depth);
+            if let Some(v) = out {
+                return v.map(Given::Value);
+            }
+        }
         let matrix = vals.iter().any(table);
         if !matrix && !vals.iter().any(|v| matches!(v, Expr::Tuple(_) | Expr::Matrix { .. })) || catches(&body, &vals) {
             return Ok(Given::Args(vals));
