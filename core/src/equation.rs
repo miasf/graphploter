@@ -2119,6 +2119,16 @@ fn segments(vectors: &[Vec<f64>], params: &Params, space: &Space) -> Result<Plot
     Ok(Plot::Curve { sets: all, vars: vec!["t".into()] })
 }
 
+/// 固有値の文字: 小数 6 桁までなら [`format_number`]、それより多い `digits` 桁なら、その桁の小数
+fn eigen_number(v: f64, digits: usize) -> String {
+    if digits <= 6 {
+        return format_number(v);
+    }
+    let s = format!("{v:.digits$}");
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    if s == "-0" { "0".into() } else { s.replace('-', "−") }
+}
+
 /// 固有値と固有空間（`@eig(A)` だけの行）。説明に固有値ごとの重複度・固有空間の式を出し、図には実数の固有値の固有ベクトル
 /// （固有空間の基底。長さは表示範囲の 1/3）を矢印で描く。実数でない固有値は説明だけ
 fn eigen(label: &str, m: &crate::linalg::Matrix, params: &Params, space: &Space) -> Result<Plot, String> {
@@ -2128,7 +2138,14 @@ fn eigen(label: &str, m: &crate::linalg::Matrix, params: &Params, space: &Space)
     let n = m.rows;
     let mut parts: Vec<String> = Vec::new();
     let mut vectors: Vec<Vec<f64>> = Vec::new();
-    for ev in m.eigenvalues() {
+    let all = m.eigenvalues();
+    // 近い固有値（1 と 1.00000001）が同じ文字にならないように、違う文字になるまで桁を増やす
+    let digits = (6..=15).find(|d| {
+        let texts: Vec<String> = all.iter().filter(|e| e.im == 0.0).map(|e| eigen_number(e.re, *d)).collect();
+        (0..texts.len()).all(|i| !texts[..i].contains(&texts[i]))
+    });
+    let number = |v: f64| eigen_number(v, digits.unwrap_or(15));
+    for ev in all {
         let mult = if ev.mult > 1 { format!("（{} 重）", ev.mult) } else { String::new() };
         if ev.im != 0.0 {
             // 共役の組は、虚部が正のほうだけ書く
@@ -2144,7 +2161,13 @@ fn eigen(label: &str, m: &crate::linalg::Matrix, params: &Params, space: &Space)
         let eqs = shifted.reduced_rows_tol(1e-7);
         let geo = basis.len();
         let short = if geo < ev.mult { format!("（固有空間は {geo} 次元で、重複度より小さい。対角化できない）") } else { String::new() };
-        parts.push(format!("λ = {}{mult}: {}{short}", format_number(ev.re), span_formula(&format!("E({})", format_number(ev.re)), n, &basis, &eqs)));
+        if geo < ev.mult && m.defect(&ev, geo) == crate::linalg::Defect::Unsure {
+            // 固有値の寄せ方・まとめ方の丸めのせいかもしれない。{0} の固有空間は書かない
+            let space = if geo > 0 { format!(": {}", span_formula(&format!("E({})", number(ev.re)), n, &basis, &eqs)) } else { String::new() };
+            parts.push(format!("λ ≈ {}{mult}{space}（固有空間の次元・対角化できるかは、数値では決められません）", number(ev.re)));
+        } else {
+            parts.push(format!("λ = {}{mult}: {}{short}", number(ev.re), span_formula(&format!("E({})", number(ev.re)), n, &basis, &eqs)));
+        }
         for b in &basis {
             let len = b.iter().map(|x| x * x).sum::<f64>().sqrt();
             if len > 0.0 {

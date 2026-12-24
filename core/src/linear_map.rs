@@ -1648,7 +1648,10 @@ pub fn eigen_text(a: &Analysis) -> String {
                 _ => format!(": {} の張る平面（平面の中のどの向きも固有ベクトル）", dirs.join(", ")),
             };
             let short = if e.vectors.len() < e.mult {
-                if e.vectors.len() == 1 { "（固有ベクトルは 1 本だけ。対角化できない）".to_string() } else { format!("（固有空間は {} 次元で、重複度より小さい。対角化できない）", e.vectors.len()) }
+                let ev = crate::linalg::Eigenvalue { re: e.re, im: e.im, mult: e.mult };
+                if a.matrix.rows != a.matrix.cols || a.matrix.defect(&ev, e.vectors.len()) == crate::linalg::Defect::Unsure {
+                    "（対角化できるかは、数値では決められません）".to_string()
+                } else if e.vectors.len() == 1 { "（固有ベクトルは 1 本だけ。対角化できない）".to_string() } else { format!("（固有空間は {} 次元で、重複度より小さい。対角化できない）", e.vectors.len()) }
             } else {
                 String::new()
             };

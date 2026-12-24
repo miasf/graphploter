@@ -661,7 +661,100 @@ pub struct Eigenvalue {
     pub mult: usize,
 }
 
+/// 固有空間が重複度より小さいときの文が言ってよいこと
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Defect {
+    /// 対角化できない（有理数の計算で確かめた）
+    Sure,
+    /// 数値だけでは決められない
+    Unsure,
+}
+
 impl Matrix {
+    /// 対称行列か（向かい合う成分がちょうど等しい）
+    pub fn symmetric(&self) -> bool {
+        self.rows == self.cols && (0..self.rows).all(|i| (0..i).all(|j| self.at(i, j) == self.at(j, i)))
+    }
+
+    /// 対称行列の固有値（小さい順）。ヤコビ法: 固有多項式の根で求めると、近い固有値（$1 \pm 10^{-6}$）が丸めの平方根ほどずれる
+    fn jacobi(&self) -> Vec<f64> {
+        let n = self.rows;
+        let mut a = self.a.clone();
+        for _ in 0..64 {
+            let off: f64 = (0..n).flat_map(|i| (0..n).filter(move |&j| j != i).map(move |j| (i, j))).map(|(i, j)| a[i * n + j].powi(2)).sum();
+            if off == 0.0 {
+                break;
+            }
+            for p in 0..n {
+                for q in p + 1..n {
+                    let apq = a[p * n + q];
+                    if apq.abs() <= f64::EPSILON * 1e-3 * (a[p * n + p].abs().min(a[q * n + q].abs())) || apq == 0.0 {
+                        (a[p * n + q], a[q * n + p]) = (0.0, 0.0);
+                        continue;
+                    }
+                    let theta = (a[q * n + q] - a[p * n + p]) / (2.0 * apq);
+                    let t = if theta.is_infinite() { 0.0 } else { (if theta < 0.0 { -1.0 } else { 1.0 }) / (theta.abs() + theta.hypot(1.0)) };
+                    let c = 1.0 / t.hypot(1.0);
+                    let s = t * c;
+                    a[p * n + p] -= t * apq;
+                    a[q * n + q] += t * apq;
+                    (a[p * n + q], a[q * n + p]) = (0.0, 0.0);
+                    for k in (0..n).filter(|&k| k != p && k != q) {
+                        let (akp, akq) = (a[k * n + p], a[k * n + q]);
+                        let (x, y) = (c * akp - s * akq, s * akp + c * akq);
+                        (a[k * n + p], a[p * n + k]) = (x, x);
+                        (a[k * n + q], a[q * n + k]) = (y, y);
+                    }
+                }
+            }
+        }
+        let mut out: Vec<f64> = (0..n).map(|i| a[i * n + i]).collect();
+        out.sort_by(f64::total_cmp);
+        out
+    }
+
+    /// 固有値が丸めの程度まで正しく分かる行列（対称・三角）なら、その固有値（小さい順）
+    fn sharp_eigenvalues(&self) -> Option<Vec<f64>> {
+        let n = self.rows;
+        let zero = |low: bool| (0..n).all(|i| (0..n).all(|j| if low { j >= i } else { j <= i } || self.at(i, j) == 0.0));
+        if zero(true) || zero(false) {
+            let mut d: Vec<f64> = (0..n).map(|i| self.at(i, i)).collect();
+            d.sort_by(f64::total_cmp);
+            return Some(d);
+        }
+        self.symmetric().then(|| self.jacobi())
+    }
+
+    /// 固有値 `ev` の固有空間（次元 `geo`）が重複度より小さいとき、「対角化できない」と言ってよいか:
+    /// 成分と固有値が有理数で、有理数の計算の階数と重複度でも小さいときだけ
+    pub fn defect(&self, ev: &Eigenvalue, geo: usize) -> Defect {
+        let sure = || -> Option<bool> {
+            let n = self.rows;
+            let entries = self.rationals()?;
+            let l = literal_rat(ev.re).or_else(|| (1..=12).find_map(|d| {
+                let k = (ev.re * d as f64).round();
+                ((k / d as f64 - ev.re).abs() <= 4.0 * f64::EPSILON * ev.re.abs()).then(|| Rat::new(k as i128, d)).flatten()
+            }))?;
+            let mut rows: Vec<Vec<Rat>> = entries.chunks(n).map(<[Rat]>::to_vec).collect();
+            for (i, r) in rows.iter_mut().enumerate() {
+                r[i] = r[i].add(&l.neg())?;
+            }
+            // 広い固有空間の次元 dim ker (A − λI)ⁿ は重複度。1 乗の核より広ければ、対角化できない
+            let kernel = |m: &[Vec<Rat>]| Some(n - independent_rows(m)?.iter().filter(|x| **x).count());
+            let mut square = Vec::with_capacity(n);
+            for r in &rows {
+                let mut row = Vec::with_capacity(n);
+                for j in 0..n {
+                    row.push(r.iter().zip(&rows).try_fold(Rat::zero(), |s, (x, y)| s.add(&x.mul(&y[j])?))?);
+                }
+                square.push(row);
+            }
+            let one = kernel(&rows)?;
+            Some(one == geo && kernel(&square)? > one)
+        };
+        if ev.im == 0.0 && !self.symmetric() && sure() == Some(true) { Defect::Sure } else { Defect::Unsure }
+    }
+
     /// 固有多項式 det(λI − A) の係数（λ⁰ から λⁿ の順。λⁿ の係数は 1）。ファデーエフ・ルヴェリエの方法
     pub fn char_poly(&self) -> Vec<f64> {
         let n = self.rows;
@@ -704,6 +797,22 @@ impl Matrix {
         let scale = self.a.iter().fold(0.0f64, |s, v| s.max(v.abs()));
         if scale == 0.0 {
             return vec![Eigenvalue { re: 0.0, im: 0.0, mult: n }];
+        }
+        if let Some(sharp) = self.sharp_eigenvalues() {
+            // 丸めの程度（64nε × 成分の最大）しかずれないので、まとめるのも、分数に寄せるのもその幅だけ
+            let tol = 64.0 * n as f64 * f64::EPSILON * scale;
+            let neat = |v: f64| (1..=12).map(|d| (v * d as f64).round() / d as f64).find(|q| (v - q).abs() <= tol.min(1e-7 * v.abs().max(tol))).unwrap_or(v);
+            let mut out: Vec<(Vec<f64>, f64)> = Vec::new();
+            for v in sharp {
+                match out.last_mut() {
+                    Some((g, last)) if v - *last <= tol => {
+                        g.push(v);
+                        *last = v;
+                    }
+                    _ => out.push((vec![v], v)),
+                }
+            }
+            return out.into_iter().map(|(g, _)| Eigenvalue { re: neat(g.iter().sum::<f64>() / g.len() as f64), im: 0.0, mult: g.len() }).collect();
         }
         let c = self.char_poly();
         let eval = |z: C| c.iter().rev().fold(C::new(0.0, 0.0), |acc, &k| acc * z + k);
