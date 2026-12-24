@@ -128,6 +128,10 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
     if sets.iter().any(|s| crate::expand::broken_use(s).is_some()) {
         return None;
     }
+    // 点・区間・等間隔の点・分数の格子の形に直せる集合は、形で比べる道が、読みやすい反例と理由まで出す
+    if !endless_left && sets.windows(2).all(|w| crate::claim::shaped(&w[0], &w[1], params)) {
+        return None;
+    }
     let mut verdicts = Vec::new();
     for (k, c) in signs.iter().enumerate() {
         match relation(*c, &sets[k], &sets[k + 1], params) {

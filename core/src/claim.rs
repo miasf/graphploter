@@ -23,7 +23,7 @@ mod sets;
 mod shapes;
 
 pub(crate) use limits::limit_claim_row;
-pub(crate) use sets::{includes, is_set_equality, subset_row, undefined_name};
+pub(crate) use sets::{includes, is_set_equality, shaped, subset_row, undefined_name};
 
 use crate::equation::{coord_index, flat_view, is_param_var, Plot, Space};
 use crate::eval::{Params, Program};

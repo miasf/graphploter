@@ -661,6 +661,11 @@ pub(crate) fn includes(x: &SetE, y: &SetE, params: &Params) -> Option<bool> {
     sure.then_some(c.holds)
 }
 
+/// 形を計算する道（[`shapes`]）で、どちら向きの包含も決まるか
+pub(crate) fn shaped(x: &SetE, y: &SetE, params: &Params) -> bool {
+    shapes::subset(x, y, params).is_some() && shapes::subset(y, x, params).is_some()
+}
+
 /// x ⊆ y か（偽なら、x にあって y に無い点）
 fn subset(x: &SetE, y: &SetE, params: &Params) -> Result<Check, String> {
     // 自分自身を使う定義（#387）は、式の形で「同じ集合」と答える前に止める

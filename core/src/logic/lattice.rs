@@ -353,7 +353,8 @@ pub(crate) fn subset(x: &SetE, y: &SetE, params: &Params) -> Option<Outcome> {
                 [lo, hi].into_iter().flatten().filter(|e| !e.open).collect()
             } else {
                 let (Some(p), Some(q)) = (lo, hi) else { continue };
-                if !(p.exact && q.exact) || a != b && belongs::order(&p.expr, &q.expr, params) != Some(0) {
+                // 丸めた値が同じでも、式では違うことがある（1 と 1 + 10⁻²⁰）
+                if !(p.exact && q.exact) || p.expr != q.expr && belongs::order(&p.expr, &q.expr, params) != Some(0) {
                     unsure = unsure.or(Some(ROUNDED_END.into()));
                     continue;
                 }
