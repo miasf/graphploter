@@ -491,7 +491,7 @@ fn escape_sets_by_definition() {
     close(&numbers(&s, "N(0,3)"), &[1.0], 0.0, "N(0,3)");
 }
 
-/// 曲線の集合の長さは ∫‖γ′‖。同じ所を 2 回通る書き方は断る
+/// 曲線の集合の長さは ∫‖γ′‖。同じ所を 2 回通る書き方でも 1 回だけ数える
 #[test]
 fn length_of_curve_sets() {
     let s = Sets::new().set("line=true").def("C=⦃(t,t^(3/2))∣0<=t<=4⦄");
@@ -504,7 +504,10 @@ fn length_of_curve_sets() {
     ] {
         close(&numbers(&s, &format!("{{length}}({set})")), &[want], 1e-11, set);
     }
-    assert!(s.read("{length}(⦃(cos t,sin t)∣0<=t<=4 pi⦄)").unwrap_err().contains("2 回以上"));
+    // 2 周する書き方でも、集合の長さは 1 周分（道の長さ 4π は説明に）
+    let twice = "{length}(⦃(cos t,sin t)∣0<=t<=4 pi⦄)";
+    close(&numbers(&s, twice), &[tau], 1e-9, twice);
+    assert!(s.read(twice).unwrap().contains("どの点も 2 回ずつ"));
 }
 
 /// 区分求積と、自然数の上の上限

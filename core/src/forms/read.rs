@@ -214,6 +214,11 @@ impl<'a> Book<'a> {
         self.formal(text, 0)
     }
 
+    /// 数（とスライダー）のほかの文字があるか。無ければ d(12)・d(n) は約数の個数（文書 36 の RG3）で、外微分でない
+    fn varies(&self, text: &str) -> bool {
+        Text::read(text).is_none_or(|t| (0..t.toks.len()).any(|k| t.var(k).is_some_and(|v| v != "d" && !self.params.contains_key(v))))
+    }
+
     fn formal(&self, text: &str, depth: usize) -> bool {
         if !self.worth(text) {
             return false;
@@ -663,11 +668,11 @@ pub(crate) fn definition<'b>(line: &'b str, book: &Book) -> Option<(String, &'b 
     let left = left.trim();
     let name = crate::views::unwritten(left);
     let simple = crate::views::written(&name) == left && name.chars().next().is_some_and(char::is_alphabetic) && name.chars().all(|c| c.is_alphanumeric() || c == '_') && name != "d";
-    (simple && !right.contains('=') && (!reserved(&name) || matches!(name.as_str(), "theta" | "phi")) && !book.params.contains_key(&name) && book.is_form(right)).then_some((name, right.trim()))
+    (simple && !right.contains('=') && (!reserved(&name) || matches!(name.as_str(), "theta" | "phi")) && !book.params.contains_key(&name) && book.is_form(right) && book.varies(right)).then_some((name, right.trim()))
 }
 
 /// 微分形式の行（定義・式・等式）か。`∧` を値の論理として書き直さないため（[`crate::value_logic`]）
 pub(crate) fn owns(line: &str, lines: &[&str], params: &Params) -> bool {
     let book = Book::new(lines.to_vec(), params);
-    book.is_form(line) || definition(line, &book).is_some() || book.equation(line).is_some()
+    book.is_form(line) && book.varies(line) || definition(line, &book).is_some() || book.equation(line).is_some()
 }

@@ -126,6 +126,8 @@ impl Book<'_> {
             let right = match self.named(name, 0) {
                 Some(right) => right.to_string(),
                 None => match self.function_of(name, region) {
+                    // 数直線の上の 1 変数の関数の dF は、跳び・カントール関数も入る増分で積む（文書 41 の CG1）
+                    Some((_, None)) if !rev && range.as_ref().is_none_or(|r| r.n == 1) && self.sides(name).is_some_and(|(args, _)| args.len() == 1) => return Ok(None),
                     Some((right, None)) => right,
                     Some((right, Some(text))) => {
                         let d = self.derivative(&self.read(&right)?)?.scaled(body);
