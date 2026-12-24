@@ -1445,6 +1445,9 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     }
     // 論理・集合の記号があれば、論理式として描く（計画 M11）。
     // ただし積分する領域の条件（@intset(…) の中の ∧・∨・¬）は、その積分の中だけの記号なので数える所に入れない（#114）
+    if let Some(p) = crate::judge::joined_row(source, params) {
+        return p;
+    }
     if logic_line(source) && !direct_sum_row(source) && !cases_definition_row(source) && !set_value_row(source) && !crate::views::measure::value_row(source) {
         return compile_logic(source, params, space);
     }

@@ -9,6 +9,7 @@
 pub(crate) mod algebra;
 pub(crate) mod bounds;
 mod build;
+mod closed;
 mod eval;
 mod induction;
 mod integral;
@@ -89,6 +90,31 @@ pub(crate) fn written(source: &str, params: &Params, stated: bool) -> Option<For
         return None;
     }
     Some(f)
+}
+
+/// 座標を使わない文を ∧・∨・¬・⇒ などでつないだ行 $\sum\frac1{k^2}=\frac{\pi^2}6\land\sqrt2\notin\mathbb Q$ の答え。決められなければ None
+pub(crate) fn joined_row(source: &str, params: &Params) -> Option<Result<Plot, String>> {
+    if !["∧", "∨", "¬", "⇒", "⇔", "⊕", "⊼", "⊽", "⇐"].iter().any(|c| source.contains(c)) {
+        return None;
+    }
+    apart(|| {
+        let f = written(source, params, true)?;
+        if quantified(&f) || !closed::joined(&f) {
+            return None;
+        }
+        let known = match decide(&f, params) {
+            Some((Answer::Known(t, _), used)) => Some((t, used)),
+            _ => None,
+        };
+        // 1 つずつの所属・大小は、式の形から決まることがある（√2 ∈ ℚ）
+        let (t, used) = known.or_else(|| {
+            let mut used = Vec::new();
+            f.collect_vars(&mut used);
+            used.retain(|v| params.contains_key(v));
+            Some((crate::belongs::holds(&f, params)?, used))
+        })?;
+        report(Answer::Known(t, Vec::new()), &used, params)
+    })
 }
 
 /// 点を動く変数 $v\in\mathbb R^2$ の成分 $v_1$（字句では名前 `v1`）を、番号の添字 $v_{(1)}$ に。同じ名前のスライダー・定義があれば、そちら
@@ -273,7 +299,7 @@ pub(crate) fn explain(f: &Formula, params: &Params, fixed: &[(String, f64)]) -> 
 
 /// 決めた値が式（$\frac52$・点の組）の [`explain`]
 pub(crate) fn explain_at(f: &Formula, params: &Params, fixed: &[(String, Expr)]) -> Option<Evidence> {
-    let placed = place(f, params, fixed)?;
+    let placed = closed::values(&place(f, params, fixed)?, params).0;
     let known = remembered(&placed, params)?;
     let Answer::Known(truth, _) = known.answer else { return None };
     let (found, body) = walk(&placed, truth, params, &known.given);
@@ -331,7 +357,13 @@ thread_local! {
 
 /// 同じ文の答えを覚えている [`resolve`]
 fn remembered(f: &Formula, params: &Params) -> Option<Settled> {
-    let key = crate::timing::digest(&[&"judge", f, params, &crate::expand::current_defs()]);
+    let (exact, slid) = closed::values(f, params);
+    let f = &exact;
+    // 式で書いたスライダーは、小数の値が同じでも、式が違えば別の数
+    let mut names = Vec::new();
+    f.collect_vars(&mut names);
+    let written: Vec<Option<Expr>> = names.iter().filter(|n| params.contains_key(*n)).map(|n| closed::slider(n, params)).collect();
+    let key = crate::timing::digest(&[&"judge", f, params, &written, &slid, &crate::expand::current_defs()]);
     let old = SETTLED.with(|m| m.borrow().iter().find(|(k, _)| *k == key).map(|(_, s)| s.clone()));
     if let Some(old) = old {
         if let Some(s) = &old {
@@ -342,7 +374,11 @@ fn remembered(f: &Formula, params: &Params) -> Option<Settled> {
         return old;
     }
     let before = crate::expand::notes();
-    let out = resolve(f, params).map(|s| Settled {
+    let out = resolve(f, params).map(|mut s| {
+        slid.into_iter().for_each(|n| if !s.used.contains(&n) { s.used.push(n) });
+        s
+    });
+    let out = out.map(|s| Settled {
         notes: crate::expand::notes().into_iter().filter(|n| !before.contains(n)).collect(),
         defs: crate::expand::used(),
         sliders: crate::expand::used_params(),
@@ -377,6 +413,14 @@ fn resolve(f: &Formula, params: &Params) -> Option<Settled> {
         })
         .or_else(|| search.look(f))
         .or_else(|| attempt(f, params, WORK, &[false])?.truth.map(|t| (t, Vec::new())));
+    if truth.is_none() {
+        // 端が番号の和を、たたみ込んだ閉じた形で
+        let settled = closed::sums(f, params).and_then(|g| resolve(&g, params)).filter(|s| matches!(s.answer, Answer::Known(..)));
+        if let Some(s) = settled {
+            crate::expand::add_note("和を部分分数に分け、隣どうしで消した形で確かめた");
+            return Some(s);
+        }
+    }
     let (answer, given) = match truth {
         Some((t, given)) => {
             let given = if given.is_empty() { walk(f, t, params, &[]).0 } else { given };

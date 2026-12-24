@@ -1316,6 +1316,10 @@ impl Builder {
                 if !self.used.contains(v) {
                     self.used.push(v.clone());
                 }
+                // 式で書いた値 a = √2 は、その式で
+                if let Some(e) = super::closed::slider(v, &self.params) {
+                    return self.term(&e);
+                }
                 // 短い小数でなければ（a = π など）、その数の近くとだけ
                 match super::literal::exact(c.re) {
                     None => self.numeric(e)?,
