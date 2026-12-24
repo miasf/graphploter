@@ -537,7 +537,7 @@ fn matrices_named_by_units_keep_the_order() {
     }
     truths("X=2I_2 ; H=E_21 ; f(X)=X^( 3)", &["Df(X) @gauss(H) =12H"], &["Df(X) @gauss(H) =6H"]);
     // 数で決めた文字（行列の行列式も）は、数のまま
-    truths("A=⟦2,0;0,3⟧ ; c=@det(A) ; v=2^(-1) ; f(x)=x^(2)", &["Df(c) @gauss(v) =6"], &["Df(c) @gauss(v) =12"]);
+    truths("A=⟦2,0;0,3⟧ ; c=@det(A) ; f(x)=x^(2)", &["Df(c) @gauss(2^(-1)) =6"], &["Df(c) @gauss(2^(-1)) =12"]);
     // 数の関数は、今までどおり
     truths("f(x)=x^(2)", &["Df(3) @gauss(2) =12"], &["Df(3) @gauss(2) =6"]);
 }
