@@ -46,6 +46,7 @@ use crate::parser::{BinOp, Expr, INDEXED};
 use crate::scene::{InputPoint, Scene, Write, P3};
 
 pub mod act;
+pub(crate) mod axioms;
 pub(crate) mod bands;
 pub mod cells;
 pub mod chain;
@@ -184,6 +185,8 @@ const SHARED: &[&str] = &["orbit"];
 ///
 /// ほかの行（X ∼ N(0,1)・u_t = u_xx・q′ = p・ℤ² の等式・番号で並べた曲線・f(x) = fit(…)）。上から順に試す
 pub const SHAPES: &[(&str, ViewFn)] = &[
+    // 性質だけで決めた写像の行 `@axiom(番号)`（文書 35 の DT3。`axioms::open` が作る。無ければすぐ帰る）
+    ("axioms", axioms::row),
     // 引数に関数・集合などを取る定義の行（文書 29）。描く図形が無いので、ほかの機能に渡さない
     ("general", general::row),
     // 置換・置換の集合・行列式の項の図（文書 35 の DT1）

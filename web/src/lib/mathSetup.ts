@@ -3,7 +3,7 @@
 import { MathfieldElement, type VirtualKeyboardKeycap } from 'mathlive'
 import { coordName, latexName, prettyName } from './params'
 import { COMMON_SYMBOLS, SYMBOL_PAGES, type SymbolKey } from './keyboardSymbols'
-import { CALC_PAGES, FUNCTION_TAB_PAGES, LINEAR_KEYS, LIMIT_TEMPLATE, MATRIX_ROWS, NEWTON, SPECIAL_PAGES, fn, quickFunctions } from './calcKeys'
+import { CALC_PAGES, FUNCTION_TAB_PAGES, LINEAR_KEYS, LIMIT_TEMPLATE, MATRIX_ROWS, MATRIX_VIEW_PAGES, NEWTON, SPECIAL_PAGES, fn, quickFunctions } from './calcKeys'
 import { FUNCTION_SHORTCUTS } from './autoNames'
 
 // フォントは public/mathlive-fonts に置いてある（npm run fonts でコピーされる）
@@ -143,6 +143,7 @@ const matrixPages = MATRIX_ROWS.map((keys, k) => {
 })
 const MATRIX_LAYOUT = pagedLayout('matrix', '行列', [
   ...matrixPages, { title: '線形代数', rows: LINEAR_KEYS, arguments: argumentKeys('ABuv') },
+  ...MATRIX_VIEW_PAGES.map((p) => ({ ...p, arguments: argumentKeys('ABuv') })),
 ])
 
 /** abc タブのキー（keyboardSymbols.ts の書き方 → MathLive のキー） */

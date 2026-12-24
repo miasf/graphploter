@@ -199,7 +199,12 @@ pub(crate) fn definition(line: &str) -> Option<Info> {
 pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     // 座標と同じ字の名前（z=3+4i・w=(3,4) の w_1）
     let (lettered, used) = letters::open(src, rows, params);
-    let out = textbook(lettered.as_deref().unwrap_or(src), rows, params)?;
+    let from = lettered.as_deref().unwrap_or(src);
+    // 性質の行だけで決めた写像（文書 35 の DT3）を、導いた式の定義に
+    let out = match crate::axioms::open(from, rows, params)? {
+        None => textbook(from, rows, params)?,
+        Some(read) => Some(textbook(&read, rows, params)?.unwrap_or(read)),
+    };
     MEMORY.with(|m| m.borrow_mut().row.extend(used));
     Ok(out.or(lettered))
 }

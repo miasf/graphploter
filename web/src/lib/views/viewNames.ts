@@ -784,11 +784,15 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'modal',
 ]
 
-/** 数式キーボードの「f(x)」のタブに足す分野の頁（まとまりの並び。calcKeys.ts の viewPages が 1 頁 3 段までに並べる） */
-export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[] }[] = [
+/**
+ * 数式キーボードに足す分野の頁（まとまりの並び。calcKeys.ts の viewPages が 1 頁 3 段までに並べる）。
+ * 置く所は「f(x)」のタブで、`tab: 'matrix'` は「行列」のタブ
+ */
+export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[]; tab?: 'matrix' }[] = [
   { title: '乱数・データ', groups: ['乱数', 'データ'] },
   { title: '発展・構造・様相', groups: ['時間発展', '反復', '作用', '標構', '信号', '構造', '様相'] },
-  { title: '表・系・行列', groups: ['表', '系', '行列', '置換'] },
+  { title: '表・系', groups: ['表', '系'] },
+  { title: '図・置換', groups: ['行列', '置換'], tab: 'matrix' },
   { title: '分割と測度', groups: ['分割と測度'] },
   { title: '商・数の集合', groups: ['商', '数の集合'] },
   // ブール代数とその拡張（文書 32）

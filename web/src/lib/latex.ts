@@ -9534,6 +9534,30 @@ const ARROW_VALUE_VARS = ['y', 'w', 'v', 'u', 's', 'r', 'q', 'p']
 const ARROW_FORM = '写像は f: A → B, x ↦ 式 の形で書いてください（x は 1 文字か (x, y)）'
 
 /**
+ * 宣言だけの行 $D\colon\mathbb R^2\times\mathbb R^2\to\mathbb R$ → `@mapdecl(D;2,2;1)`（引数の大きさ;値の大きさ。行列は `2x2`）。
+ * 性質だけで決めた写像（文書 35 の DT3）の次元を決める。$\mathbb R$ のべきの直積でなければ null
+ */
+function mapDeclaration(name: string, domain: Token[], codomain: Token[]): string | null {
+  const sizes = (toks: Token[]): string[] | null => {
+    const text = toks.filter((t) => t !== '\\left' && t !== '\\right').join('').replace(/\\mathbb(?:\{R\}|R)|\\R(?![A-Za-z])/g, 'R')
+    const one = (t: string): string[] | null => {
+      const power = /^\(R(?:\^(?:\{(\d+)\}|(\d)))?\)\^(?:\{(\d+)\}|(\d))$/.exec(t)
+      if (power) return Array<string>(Number(power[3] ?? power[4])).fill(power[1] ?? power[2] ?? '1')
+      const m = /^R(?:\^(?:\{(\d+)(?:\\times(\d+))?\}|(\d)))?$/.exec(t)
+      if (!m) return null
+      if (m[2] !== undefined) return m[1] === m[2] ? [`${m[1]}x${m[2]}`] : null
+      return [m[1] ?? m[3] ?? '1']
+    }
+    // べきの中の \times（行列の大きさ）では切らない
+    const parts = text.split(/\\times(?![^{]*\})/).map(one)
+    return parts.every((p) => p !== null) ? parts.flat() : null
+  }
+  const [from, to] = [sizes(domain), sizes(codomain)]
+  if (from === null || to === null || to.length !== 1 || [...from, ...to].some((n) => /^0/.test(n)) || from.length > 6) return null
+  return `@mapdecl(${name};${from.join(',')};${to[0]})`
+}
+
+/**
  * 矢印の書き方の行 `f:A\to B,\ x\mapsto 式`（`\colon`・`\rightarrow` も）→ `@arrow f=⦃(x,y)∣((x,y)∈A×B)∧(y=式)⦄`（文書 13 の RL2）。
  * 値の変数は、式と変数に無い最初の文字（y・w・v・u…）。変数が組 `(x,y)`・式が組なら、成分ごとに値の変数を作り、等式を ∧ でつなぐ。
  * コロンは行の先頭の 1 文字の名前の直後で、後ろの深さ 0 に `\to` があるときだけ（無ければ null。`f\colon x\mapsto x^2` は関数の定義のまま）。
@@ -9560,6 +9584,10 @@ function arrowRow(latex: string): string | null {
   const arrowAt = top.find((k) => MAP_ARROWS.has(toks[k]))
   if (arrowAt === undefined) return null
   const mapsAt = top.find((k) => k > arrowAt && (toks[k] === '\\mapsto' || toks[k] === '\\longmapsto'))
+  if (mapsAt === undefined) {
+    const declared = mapDeclaration(name, toks.slice(2, arrowAt), toks.slice(arrowAt + 1))
+    if (declared !== null) return declared
+  }
   if (mapsAt === undefined) throw new LatexError(`写像の宣言の後に「, x ↦ 式」を続けて書いてください（${name}: A → B, x ↦ x^2）`)
   const commaAt = top.filter((k) => k > arrowAt && k < mapsAt && toks[k] === ',').pop()
   if (commaAt === undefined) throw new LatexError(ARROW_FORM)

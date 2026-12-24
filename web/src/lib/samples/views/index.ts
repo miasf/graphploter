@@ -69,6 +69,7 @@ import { SAMPLES as EDGE_BITS } from './edgeBits.ts'
 import { SAMPLES as DEFINITIONS } from './definitions.ts'
 import { SAMPLES as TEXTBOOK_VALUES } from './textbookValues.ts'
 import { SAMPLES as DETERMINANTS } from './determinants.ts'
+import { SAMPLES as AXIOMS } from './axioms.ts'
 
 /** 欄の題名（SAMPLE_GROUPS の title）→ 足すサンプル */
 export type ViewSamples = Record<string, Sample[]>
@@ -79,7 +80,9 @@ const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, ST
   // 定義の棚（文書 31 の LF8）
   DEFINITIONS,
   // 行列式の定理（文書 35 の DT2）
-  DETERMINANTS]
+  DETERMINANTS,
+  // 性質だけで決めた写像（文書 35 の DT3）
+  AXIOMS]
 
 /** 今の欄の終わりに、機能のサンプルを足した欄の並び */
 export function withViewSamples(groups: SampleGroup[]): SampleGroup[] {

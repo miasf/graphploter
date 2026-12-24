@@ -5,7 +5,7 @@
 // 3. 置き方の約束（特殊関数は 1 ページ 5 個 × 3 段まで、「∑∫∈」の段は 9 個まで）と、RD15 で足した記法のキーの読み方
 // @ts-expect-error node の組み込み（このリポジトリは node の型の定義を入れていない）
 import { readFileSync } from 'node:fs'
-import { CALC_PAGES, FUNCTION_TAB_PAGES, KEY_ALIASES, LINEAR_KEYS, MATRIX_ROWS, SPECIAL_PAGES, viewPages } from './calcKeys.ts'
+import { CALC_PAGES, FUNCTION_TAB_PAGES, KEY_ALIASES, LINEAR_KEYS, MATRIX_ROWS, MATRIX_VIEW_PAGES, SPECIAL_PAGES, viewPages } from './calcKeys.ts'
 import { VIEW_FEATURES } from './views/features.ts'
 import { READY_FEATURES, VIEW_KEYS } from './views/viewNames.ts'
 import { SYMBOL_PAGES, keyInsert } from './keyboardSymbols.ts'
@@ -45,7 +45,7 @@ function convert(insert: string): string | null {
 const allKeys: AnyKey[] = [
   ...CALC_PAGES.flatMap((p) => p.rows.flat()),
   ...FUNCTION_TAB_PAGES.flatMap((p) => p.rows.flat()),
-  ...MATRIX_ROWS.flat(), ...LINEAR_KEYS.flat(),
+  ...MATRIX_ROWS.flat(), ...LINEAR_KEYS.flat(), ...MATRIX_VIEW_PAGES.flatMap((p) => p.rows.flat()),
   ...SPECIAL_PAGES.flatMap((p) => p.keys),
   ...SYMBOL_PAGES.flatMap((p) => (p.rows ? p.rows.flat() : (p.keys ?? []))),
 ]
@@ -91,7 +91,8 @@ for (const page of CALC_PAGES) {
 }
 
 // 分野ごとの見方（文書 25）の頁: 全部の機能が入ったときに、キーが 1 つも漏れず、1 頁 3 段・1 段の幅 9・「f(x)」の目次 4 段（16 頁）に収まる
-const viewAll = viewPages(VIEW_FEATURES)
+const matrixViews = viewPages(VIEW_FEATURES, 'matrix')
+const viewAll = [...viewPages(VIEW_FEATURES), ...matrixViews]
 const viewLabels = viewAll.flatMap((p) => p.rows.flat()).map((k) => k.label)
 for (const k of VIEW_KEYS) if (!viewLabels.includes(k.label)) fail(`分野の頁に ${k.label} のキーが無い（viewNames.ts の VIEW_KEY_PAGES にまとまり「${k.group}」を足す）`)
 for (const page of viewAll) {
@@ -100,11 +101,13 @@ for (const page of viewAll) {
 }
 // 今出ている分野の頁は FUNCTION_TAB_PAGES にも入っているので、分野でない頁 ＋ 分野の全部の頁で数える
 const otherPages = FUNCTION_TAB_PAGES.filter((p) => !viewAll.some((v) => v.title === p.title))
-if (otherPages.length + viewAll.length > 16) fail('f(x) のページが多すぎる（目次が 4 段を超えて、キーボードの高さが変わる）')
-for (const k of VIEW_KEYS) if (READY_FEATURES.includes(k.feature) && !allKeys.some((a) => typeof a !== 'string' && a.label === k.label)) fail(`中身のある機能のキー ${k.label} が「f(x)」に出ていない`)
+if (otherPages.length + viewAll.length - matrixViews.length > 16) fail('f(x) のページが多すぎる（目次が 4 段を超えて、キーボードの高さが変わる）')
+// 「行列」のタブ: 雛形・演算・ベクトル・作図・線形代数の 5 頁 ＋ 分野の頁
+if (5 + matrixViews.length > 8) fail('行列のページが多すぎる（目次が 4 段を超えて、キーボードの高さが変わる）')
+for (const k of VIEW_KEYS) if (READY_FEATURES.includes(k.feature) && !allKeys.some((a) => typeof a !== 'string' && a.label === k.label)) fail(`中身のある機能のキー ${k.label} がキーボードに出ていない`)
 
 // RD15 で足した記法のキー: 押して（長押しの候補は何番目か）空欄を埋めた式の読み方
-const keysWithLabel: AnyKey[] = [...CALC_PAGES.flatMap((p) => p.rows.flat()), ...FUNCTION_TAB_PAGES.flatMap((p) => p.rows.flat())]
+const keysWithLabel: AnyKey[] = [...MATRIX_VIEW_PAGES.flatMap((p) => p.rows.flat()), ...CALC_PAGES.flatMap((p) => p.rows.flat()), ...FUNCTION_TAB_PAGES.flatMap((p) => p.rows.flat())]
 /** ラベルのキーの入れる式（variant が 0 以上なら、その長押しの候補） */
 function insertOf(label: string, variant = -1): string | undefined {
   const k = keysWithLabel.find((k): k is Exclude<AnyKey, string> => typeof k !== 'string' && k.label === label)
