@@ -110,7 +110,7 @@ fn integral(e: &Expr, vars: &[String]) -> bool {
         Expr::Call(Func::Mod | Func::Floor | Func::Ceil | Func::Abs, args) => args.iter().all(|a| integral(a, vars)),
         // 素数か（値は 0 か 1）・最大公約数・最小公倍数・φ 関数（#381。前は 3 値の所属へ回り、素数でない点が「境目」になった）。
         // 値からは引数の丸めが分からないので、引数が途中も含めて正確な大きさに収まる式だけ
-        Expr::Call(Func::IsPrime | Func::Gcd | Func::Lcm | Func::Totient, args) => {
+        Expr::Call(Func::IsPrime | Func::Gcd | Func::Lcm | Func::Totient | Func::Moebius | Func::PrimeOmega | Func::PrimeBigOmega, args) => {
             args.iter().all(|a| integral(a, vars) && largest(a) <= EXACT_VALUE)
         }
         _ => false,

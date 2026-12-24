@@ -398,6 +398,33 @@ export interface AutoCoord {
 }
 
 /**
+ * オイラーの関数 $\varphi(n)$（文書 36 の RG3）の φ を、座標の名前に数えない: 引数が整数の式の形（数と n・m・k・d などの文字だけ。
+ * 計算エンジンの core/src/arith.rs の `integer_shape` と同じ文字）の `phi (…)` だけがある式から、その `phi` を消す。
+ * ほかに裸の φ・θ・ρ があれば、角度なのでそのまま
+ */
+function withoutTotient(t: string): string {
+  let out = ''
+  let rest = t
+  for (;;) {
+    const m = /\bphi\s*\(/.exec(rest)
+    if (!m) break
+    let depth = 0
+    let end = m.index + m[0].length - 1
+    for (; end < rest.length; end++) {
+      if (rest[end] === '(') depth++
+      else if (rest[end] === ')' && --depth === 0) break
+    }
+    const inner = rest.slice(m.index + m[0].length, end)
+    const letters = inner.match(/[A-Za-z]+/g) ?? []
+    if (!letters.every((w) => w === 'phi' || w === 'gcd' || w === 'lcm' || /^[nmkdpqNMabcijl]+$/.test(w))) return t
+    out += rest.slice(0, m.index)
+    rest = rest.slice(m.index + m[0].length - 1)
+  }
+  out += rest
+  return /\b(?:phi|theta|rho)\b|[θφϕρ]/.test(out) ? t : out
+}
+
+/**
  * 座標系を選んでいない式（計算エンジン用の式 `text`）が、θ・φ・ρ を自由な変数として使っていれば（または x・y を使わずに r を使っていれば）、
  * 自動で使う座標系を返す。
  * 2D 表示では極座標 (r, θ)。3D では、φ か ρ があれば球座標 (r または ρ, θ, φ)、無ければ円柱座標 (r, θ, z)。
@@ -416,7 +443,7 @@ export function autoCoord(text: string, flat: boolean, defined: Set<string>, non
   if (own && (addedSlider || nonCoord.has(own))) return null
   // 左辺が f(…) の形（関数の定義）
   if (/^[A-Za-z]\w*(_\{?\w+\}?)?\s*\([^()]*\)\s*=/.test(t)) return null
-  const used = new Set(words(t).map((w) => ALIAS[w] ?? w))
+  const used = new Set(words(withoutTotient(t)).map((w) => ALIAS[w] ?? w))
   // 集合の書き方の中で範囲の条件に出る r・θ などは媒介変数の領域の媒介変数（#282）。束縛されていない r・θ は今のまま
   const bound = boundInSets(t)
   // ∀r>0 … のように量化された r・θ も座標ではない（文書 31 の文の行）

@@ -127,7 +127,13 @@ fn own_names_come_first() {
     assert_eq!(exact(&[], &[("sigma", 2.0)], "sigma (12)"), "24");
     assert_eq!(exact(&[], &[("sigma2", 2.0)], "{sigma}_2(12)"), "24");
     assert_eq!(exact(&["d(n)=n+5"], &[], "d(4)"), "9");
+    // 同じ行で数の文字に使っていれば、掛け算: Σ_{d∣6} d·7 = 12·7
+    assert_eq!(exact(&[], &[], "@sumset(d; d∣6) d(6+1)"), "84");
+    // 添字の文字が届くのは、その和の中だけ
+    assert_eq!(exact(&[], &[], "@sumset(d; d∣6) 1+d(6)"), "8");
+    assert_eq!(exact(&[], &[], "@sumset(d; d∣6) (d+1)(d)"), "62");
     let s = Sets::new();
+    truths(&s, &[("d(6)= @sumset(d; d∣6) 1", true), ("d(6)= @sumset(d; d∣6) d(1)", false)]);
     for row in ["y= phi (x)", "y=d(x+1)", "y= {omega} (t)", "d(1.5)", "y= mu (x)"] {
         let e = s.read(row).expect_err(row);
         assert!(e.contains("使えません"), "{row}: {e}");

@@ -22,7 +22,7 @@ mod points;
 mod sets;
 mod shapes;
 
-pub(crate) use limits::limit_claim_row;
+pub(crate) use limits::{at_integers, limit_claim_row, value_text as landau_value};
 pub(crate) use sets::{includes, is_set_equality, shaped, subset_row, undefined_name};
 
 use crate::equation::{coord_index, flat_view, is_param_var, Plot, Space};
@@ -746,6 +746,11 @@ fn steep(e: &Expr) -> bool {
 /// 極限の主張（[`limits`]）の、式 l と r の差の符号。厳密の道で決められなければ None
 fn sign_between(l: &Expr, r: &Expr) -> Option<std::cmp::Ordering> {
     compare_exactly(l, r, false, &Params::new()).map(|(order, _)| order)
+}
+
+/// [`sign_between`] に、スライダーの値を入れたもの
+pub(crate) fn sign_of_difference(l: &Expr, r: &Expr, params: &Params) -> Option<std::cmp::Ordering> {
+    compare_exactly(l, r, false, params).map(|(order, _)| order)
 }
 
 /// l − r の符号と差（0 なら None）を、整数・分数のままの計算か、誤差の範囲つきの計算で。`plain` なら、小数のある式は比べない。`given` は、値を入れるスライダー
