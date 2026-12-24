@@ -243,8 +243,37 @@ export const VIEW_KEYS: readonly ViewKey[] = [
       { label: 'μ_*(A)', insert: '\\mu_{*}\\left(#?\\right)', ja: '内測度: 中に入る閉じた集合の上限' },
       { label: 'J̄(A)', insert: '\\overline{J}\\left(#?\\right)', ja: '外容積: 有限個の区間や長方形で覆う大きさ' },
       { label: 'J̲(A)', insert: '\\underline{J}\\left(#?\\right)', ja: '内容積: 有限個の区間や長方形で中を埋める大きさ' },
-      { label: 'limsup Aₙ', insert: '\\limsup_{n\\to\\infty}A_n', ja: '何度でも現れる点の集合（上極限）' },
-      { label: 'liminf Aₙ', insert: '\\liminf_{n\\to\\infty}A_n', ja: 'ある番号から先はずっと入っている点の集合（下極限）' },
+    ],
+  },
+  // 集合の極限（文書 34 の「集合の極限の書き方」）: 記号と、長押しで定義どおりの ⋂⋃・⋃⋂
+  {
+    group: '集合の極限', feature: 'measure', label: 'limsup Aₙ', insert: '\\limsup_{n\\to\\infty}A_n', ja: '集合の上極限: 何度でも現れる点の集合（長押しで定義どおりの形 ⋂⋃・∀∃）',
+    variants: [
+      { label: '⋂⋃Aₖ', insert: '\\bigcap_{n=1}^{\\infty}\\bigcup_{k=n}^{\\infty}A_k', ja: '上極限の定義: どの番号から先にも、入る番号がある' },
+      { label: '∀n∃k', insert: '\\left\\{x\\mid\\forall n\\in\\mathbb{N},\\exists k\\ge n,\\ x\\in A_k\\right\\}', ja: '上極限を ∀・∃ で書いた形' },
+    ],
+  },
+  {
+    group: '集合の極限', feature: 'measure', label: 'liminf Aₙ', insert: '\\liminf_{n\\to\\infty}A_n', ja: '集合の下極限: ある番号から先はずっと入っている点の集合（長押しで定義どおりの形 ⋃⋂・∃∀）',
+    variants: [
+      { label: '⋃⋂Aₖ', insert: '\\bigcup_{n=1}^{\\infty}\\bigcap_{k=n}^{\\infty}A_k', ja: '下極限の定義: ある番号から先の、どの集合にも入る' },
+      { label: '∃n∀k', insert: '\\left\\{x\\mid\\exists n\\in\\mathbb{N},\\forall k\\ge n,\\ x\\in A_k\\right\\}', ja: '下極限を ∃・∀ で書いた形' },
+    ],
+  },
+  {
+    group: '集合の極限', feature: 'measure', label: 'lim t→a+', insert: '\\lim_{t\\to0+}A_t', ja: '集合の右極限: t を右から近づけたときの A_t の極限（長押しで定義どおりの形・両側の上極限と下極限）',
+    variants: [
+      { label: '⋂⋃ 右', insert: '\\bigcap_{r>0}\\bigcup_{0<t<r}A_t', ja: '右からの上極限の定義' },
+      { label: '⋃⋂ 右', insert: '\\bigcup_{r>0}\\bigcap_{0<t<r}A_t', ja: '右からの下極限の定義' },
+      { label: '⋂⋃ 両側', insert: '\\bigcap_{r>0}\\bigcup_{0<\\left|t\\right|<r}A_t', ja: '両側からの上極限 limsup_{t→0} A_t の定義' },
+      { label: '⋃⋂ 両側', insert: '\\bigcup_{r>0}\\bigcap_{0<\\left|t\\right|<r}A_t', ja: '両側からの下極限 liminf_{t→0} A_t の定義' },
+    ],
+  },
+  {
+    group: '集合の極限', feature: 'measure', label: 'lim t→a−', insert: '\\lim_{t\\to0-}A_t', ja: '集合の左極限: t を左から近づけたときの A_t の極限（長押しで定義どおりの形）',
+    variants: [
+      { label: '⋂⋃ 左', insert: '\\bigcap_{r>0}\\bigcup_{-r<t<0}A_t', ja: '左からの上極限の定義' },
+      { label: '⋃⋂ 左', insert: '\\bigcup_{r>0}\\bigcap_{-r<t<0}A_t', ja: '左からの下極限の定義' },
     ],
   },
   {
@@ -454,7 +483,7 @@ export const VIEW_KEY_PAGES: readonly { title: string; groups: readonly string[]
   { title: '商・数の集合', groups: ['商', '数の集合'] },
   // ブール代数とその拡張（文書 32）
   { title: 'ブール関数', groups: ['ブール関数', 'スペクトル', '状態', '波形', '辺と情報'] },
-  { title: '束と代数', groups: ['代数', '束', '集合の代数', '多値', '様相'] },
+  { title: '束と代数', groups: ['代数', '束', '集合の代数', '多値', '様相', '集合の極限'] },
 ]
 
 /** 打った字を立体の名前に変える命令（4 文字以上で、中身の入った機能のもの。autoNames.ts の OPERATOR_FUNCTIONS） */
