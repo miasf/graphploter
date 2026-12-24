@@ -142,5 +142,8 @@ fn own_names_come_first() {
     graph_core::ellipsis::take_readings();
     s.read("phi (12)").unwrap();
     let got: Vec<String> = graph_core::ellipsis::take_readings().into_iter().map(|r| r.latex).collect();
-    assert!(got.iter().any(|t| t.contains("オイラーの φ 関数")), "{got:?}");
+    assert!(got.iter().any(|t| t.starts_with(r"\varphi\ ") && t.contains("オイラーの φ 関数")), "{got:?}");
+    s.read("{Omega} (12)").unwrap();
+    let got: Vec<String> = graph_core::ellipsis::take_readings().into_iter().map(|r| r.latex).collect();
+    assert!(got.iter().any(|t| t.starts_with(r"\Omega\ ")), "{got:?}");
 }

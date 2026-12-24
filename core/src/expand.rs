@@ -3423,7 +3423,11 @@ impl<'a> Expander<'a> {
             if self.defs.views.mentions(call.name) || crate::equation::coord_index(call.name).is_some() {
                 return Ok(written);
             }
-            let head = crate::ellipsis::tex_of(&Expr::Var(call.name.into()));
+            let head = match call.name {
+                "phi" => r"\varphi".to_string(),
+                "Lambda" | "Omega" => format!(r"\{}", call.name),
+                name => crate::ellipsis::tex_of(&Expr::Var(name.into())),
+            };
             let head = match call.sub {
                 Some(sub) => format!("{head}_{{{}}}", crate::ellipsis::tex_of(sub)),
                 None => head,
