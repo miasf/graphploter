@@ -323,6 +323,9 @@ impl<'a> Reader<'a> {
             _ => return Err(nf("極限の書き方が違います")),
         };
         let p = self.point(to)?;
+        if side != 0 && !matches!(p, Point::Finite(_)) {
+            return Err(nf("∞ には片側がありません"));
+        }
         let sequence = sequence || (var == "n" && matches!(p, Point::PlusInf));
         let t = match self.limit_body(var, &p, side, sequence, body) {
             Err(e @ Stop::NotFound(_)) => self.near_formula(var, &p, side, body).ok_or(e)?,

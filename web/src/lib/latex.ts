@@ -7764,7 +7764,7 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
     return {
       kind: `累次積分（${depth} 重）`,
       region: `端で書いた ${depth} 次元の領域`,
-      formula: `内側の定積分から順に計算する。領域の上の ${depth} 重積分と同じ値（フビニの定理）`,
+      formula: `内側の定積分から順に計算する。領域の上の ${depth} 重積分と同じ値（フビニの定理。中身の大きさ |f| の積分が有限のとき）`,
     }
   }
   // 範囲（名前なら、その欄の中身）

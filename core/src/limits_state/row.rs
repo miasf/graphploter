@@ -54,10 +54,13 @@ fn coordinate(n: &str, params: &Params) -> bool {
     !params.contains_key(n) && crate::equation::coord_index(n).is_some()
 }
 
+/// 値が決まらなかったという誤りの文にある言葉（書き方の誤り・決めていない名前・虚数の値などの誤りは、そのまま残す）
+const UNSETTLED: [&str; 11] = ["Σ の項が実数の値になりません", "収束", "発散", "振動", "一致しません", "決められません", "確かめられません", "確認できません", "回数の上限", "0 に近づかない", "求めきれません"];
+
 /// 今までの答えが、決まらなかったか
 fn open(old: &Result<Plot, String>) -> bool {
     match old {
-        Err(_) => true,
+        Err(e) => UNSETTLED.iter().any(|w| e.contains(w)),
         Ok(Plot::Limit { .. }) => false,
         Ok(_) => crate::expand::kind_label().is_some_and(|k| k.contains("決められません")),
     }
@@ -138,6 +141,15 @@ pub(crate) fn settle(source: &str, params: &Params, old: Result<Plot, String>) -
     out
 }
 
+/// 積分・級数・極限を比べる、座標の無い行か（真偽は種類の文が言うので、厳密値の欄で「存在しません」と言わない）
+pub(crate) fn compares(source: &str, params: &Params) -> bool {
+    if !HEADS.iter().any(|h| source.contains(h)) {
+        return false;
+    }
+    let Ok(chains) = crate::parser::parse_system_with(source, &crate::expand::names()) else { return false };
+    matches!(chains.as_slice(), [c] if !c.rels.is_empty() && c.exprs.iter().any(eval::endless) && !c.exprs.iter().flat_map(free).any(|n| coordinate(&n, params)))
+}
+
 /// 厳密値の道が値を見つけられなかった式の、状態（数の値か、値の無い理由の文）。積分・級数・極限の式でなければ None
 pub(crate) fn exact(source: &str, params: &Params) -> Option<Result<crate::exact::term::Term, String>> {
     if !HEADS.iter().any(|h| source.contains(h)) {
@@ -207,7 +219,7 @@ fn decide(chain: &crate::parser::Chain, params: &Params, used: &[String], work: 
     let valueless = states.iter().zip(&chain.exprs).any(|(s, e)| eval::endless(e) && !matches!(s, State::Value(_) | State::Finite));
     if let ([], [s]) = (chain.rels.as_slice(), states.as_slice()) {
         // 値だけの行の数は、今までの道の値を使う
-        return (!matches!(s, State::Value(_) | State::Finite)).then(|| (format!("値: {}{when}", s.reason()), notes, valueless));
+        return (!matches!(s, State::Value(_) | State::Finite)).then(|| (format!("値: {}{when}", if let State::Infinite(up) = s { if *up { "+∞ に発散" } else { "−∞ に発散" }.to_string() } else { s.told() }), notes, valueless));
     }
     let total = chain.rels.len();
     for (k, rel) in chain.rels.iter().enumerate() {

@@ -127,7 +127,7 @@ export const GROUP: SampleGroup = {
       view: { dims: 3, half: 2.5, xy: [-0.4, 4, -0.5, 3.9] },
       items: [
         { latex: 'n=2', param: 'n', options: slider(1, 10, 1) },
-        { latex: String.raw`\left\{\left(x,y\right)\mid x\ge0,0\le y\le n^2xe^{-nx}\right\}`, options: { color: BLUE } },
+        { latex: String.raw`\left\{\left(x,y\right)\mid0\le y\le n^2xe^{-nx}\right\}`, options: { color: BLUE } },
         { latex: String.raw`\int_0^{\infty}n^2xe^{-nx}\,dx`, options: { color: BLUE } },
         { latex: String.raw`\int_0^{\infty}\lim_{m\to\infty}m^2xe^{-mx}\,dx=0`, options: { color: RED } },
         { latex: String.raw`\lim_{m\to\infty}\int_0^{\infty}m^2xe^{-mx}\,dx=\int_0^{\infty}\lim_{m\to\infty}m^2xe^{-mx}\,dx`, options: { color: GRAY } },
@@ -151,13 +151,14 @@ export const GROUP: SampleGroup = {
       flat: true,
       openFolder: true,
       play: 'p',
-      view: { dims: 3, half: 4, xy: [-0.5, 8.5, -2.5, 3] },
+      view: { dims: 3, half: 4, xy: [-0.5, 8.5, -1.5, 4] },
       items: [
         { latex: 'p=2', param: 'p', options: slider(0.25, 3, 0.25) },
         { latex: String.raw`\left\{\left(x,y\right)\mid x\ge1,0\le y\le\frac1{x^p}\right\}`, options: { color: BLUE } },
         { latex: String.raw`y=\frac1{x^p}\left\{x>0\right\}`, options: { color: BLUE } },
-        { latex: String.raw`\int_1^{\infty}\frac1{x^p}\,dx`, options: { color: BLUE } },
+        // p が 1 以下になると極限のパネルが開くので、値の行は最後（ほかの行が動かないように）
         { latex: String.raw`\int_1^{\infty}\frac1{x^p}\,dx=\infty`, options: { color: RED } },
+        { latex: String.raw`\int_1^{\infty}\frac1{x^p}\,dx`, options: { color: BLUE } },
       ],
     },
   ],

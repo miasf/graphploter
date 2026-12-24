@@ -105,8 +105,25 @@ fn one_side_at_a_time() {
     // 区間の中の特異点だけの行（前は誤り）
     says("@int(x,-1,1)(((1)/(x)))", &["∞ − ∞", "主値（PV）なら 0"]);
     says("@int(x,0,3)(((1)/(x-1)))", &["∞ − ∞", "主値（PV）なら ln 2"]);
-    says("@int(x,-1,1)(((1)/(x^(2))))", &["+∞ に発散します"]);
+    says("@int(x,-1,1)(((1)/(x^(2))))", &["値: +∞ に発散"]);
     says("@int(x,-∞,∞)(x)", &["主値（PV）なら 0"]);
+}
+
+/// 書き方の誤り・値の定義の外は、状態の答えにしない
+#[test]
+fn other_errors_stay() {
+    for row in ["@lim(x,∞,1) x=∞", "@int(x,-2,-1)(ln x)=∞", "@sum(n,0,∞) ((1)/(n))=∞", "@int(x,0,1)(((g(x))/(x)))=∞"] {
+        let k = kind(row);
+        assert!(k.starts_with("誤り"), "{row}: {k}");
+    }
+}
+
+/// 真の行の下の厳密値の欄で「存在しません」と言わない
+#[test]
+fn a_true_row_is_not_called_missing() {
+    for row in ["@int(x,1,∞)(((1)/(x))) =∞", "@lim(x,0) ((1)/(x^(2)))=∞", "@int(x,-∞,∞)(x)=0"] {
+        assert!(matches!(answer(row).0, Outcome::NotFound(_)), "{row}: {:?}", answer(row).0);
+    }
 }
 
 /// 符号の入れ替わる級数（値が式で書けなくても、収束・振動は言える）
