@@ -534,6 +534,25 @@ fn free_names(f: &Formula) -> Vec<String> {
     free
 }
 
+/// 有限の範囲の個数・和の値を比べる文か（`2^(-3) {count}(⦃v∣(v∈⦃0,1⦄^(3))∧…⦄)=1/4`。左辺が名前だけの行は、その名前の定義）
+fn counts(f: &Formula) -> bool {
+    let (exprs, first): (Vec<&Expr>, &Expr) = match f {
+        Formula::Chain(c) if !c.rels.is_empty() => (c.exprs.iter().collect(), &c.exprs[0]),
+        Formula::Ne(a, b) => (vec![a, b], a),
+        _ => return false,
+    };
+    let found = std::cell::Cell::new(false);
+    exprs.iter().for_each(|e| {
+        e.rewrite(&|x| {
+            if matches!(x, Expr::Op { op, args } if op == "sumset" || op == "measure" && matches!(args.first(), Some(Expr::Var(n)) if n == "count")) {
+                found.set(true);
+            }
+            None
+        });
+    });
+    found.get() && !matches!(first, Expr::Var(_) | Expr::Index { .. } | Expr::Apply { .. })
+}
+
 /// 量化が論理の記号だけをたどった所にあるか
 fn quantified(f: &Formula) -> bool {
     match f {
@@ -570,16 +589,16 @@ pub(crate) fn uses_logic(f: &Formula, params: &Params) -> bool {
 /// ∀・∃ の行（座標を使わないもの）を、全部の組で調べた答え。範囲に終わりが無い・分数で計算できない文は None。
 /// `any` が偽なら、∧・∨ などの値の演算を使う文だけを受ける（ほかの文は、先に今までの判定が答える）
 pub(crate) fn statement(source: &str, params: &Params, any: bool) -> Option<Result<Plot, String>> {
-    if !["@exists", "@forall", "@unique"].iter().any(|q| source.contains(q)) {
+    if !["@exists", "@forall", "@unique"].iter().any(|q| source.contains(q)) && !(source.contains('∈') && ["{count}", "@sumset"].iter().any(|q| source.contains(q))) {
         return None;
     }
     let f = crate::parser::parse_formula(source, &crate::expand::names()).ok()?;
-    if !quantified(&f) {
+    if !quantified(&f) && !counts(&f) {
         return None;
     }
     // 命令の引数に書いた関数の名前 walsh(f) は、決まっている名前
     let defined = crate::expand::names();
-    if free_names(&f).iter().any(|v| !params.contains_key(v) && !defined.contains(v)) || !any && !uses_logic(&f, params) {
+    if free_names(&f).iter().any(|v| !params.contains_key(v) && !defined.contains(v)) || !any && !counts(&f) && !uses_logic(&f, params) {
         return None;
     }
     let key = crate::timing::digest(&[&"value_logic", &source, params, &crate::expand::current_defs()]);

@@ -7598,7 +7598,9 @@ impl<'a> Expander<'a> {
                 _ => return Ok(None),
             },
         };
-        let Val::S(Expr::Tuple(comps)) = self.val(u)? else { return Ok(None) };
+        // 向き e_1 は、中身の変数の数の基本ベクトル（文書 32 の BA3）
+        let u = value.1.as_ref().and_then(|a| self.basis_vector(u, a.len())).unwrap_or_else(|| u.clone());
+        let Val::S(Expr::Tuple(comps)) = self.val(&u)? else { return Ok(None) };
         let n = comps.len();
         // 座標の式は、座標を #v0, #v1, … に替えて関数にそろえる（外の定義の引数 #0 と混ぜない）
         let mark = if value.1.is_some() { "#" } else { "#v" };
