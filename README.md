@@ -1035,6 +1035,7 @@ graphploter/
             ├── samples/fv16a.ts       測度・積分・極限・点集合位相の動かして比べるサンプル 20 個（文書 25 の FV16a。上の 3 欄の終わりへ差し込む）
             ├── samples/fv17a.ts       複素・関数空間・偏微分方程式・数値計算と信号の動かして比べるサンプル 20 個（文書 25 の FV17a。6 欄の終わりへ差し込む）
             ├── samples/fv16b.ts       幾何（座標系・曲面と曲線・断面・凸・双曲幾何・フラクタルと敷き詰め）の動かして比べるサンプル 19 個（文書 25 の FV16b。欄「曲面・曲線」「座標系」「凸と不等式」「双曲幾何」「フラクタル」の終わりへ差し込む）
+            ├── samples/rg3.ts         数論の関数・漸近の記法・定義で書いたフーリエ変換のサンプル 5 個（文書 36 の RG3。欄「数論と保型形式」「極限」「フーリエ」の終わりへ差し込む）
             ├── samples/fv17b.ts       数論・確率・力学系・物理・応用・ゲーム・画像の動かして比べるサンプル 18 個（文書 25 の FV17b。7 欄の終わりへ差し込む）
             ├── samples/fv16c.ts       線形代数・代数と群・位相・論理の動かして比べるサンプル 20 個（文書 25 の FV16c。欄「ベクトル・行列」「対称性と群」「代数曲線と特異点」「位相幾何」「関係と写像」「論理」の終わりへ差し込む）
             ├── samples/general.ts     欄「関数や集合を渡す定義」（文書 29 の GA5）
@@ -3032,9 +3033,17 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     `\{\frac{a}{2^n}\mid a\in\mathbb Z,\ n\in\mathbb N\}=\mathbb Q` は偽（$\frac13$ は右にあって左に無い）。形に直せない集合は「決められません」
     部分集合を動く ∀・∃（`\forall C\subset P`）は誤り
   - 漸近等価: 行の後ろに `(x\to a)` を付けた `\frac{x^2+1}{x}\sim x\quad(x\to\infty)` は $\lim_{x\to a} f/g = 1$ の主張（説明に「f/g → 1.000」、偽なら極限）。
-    付いていない `x\sim y` は今までどおり関係。$\pi(x)$ は $\pi \cdot x$ と読み、説明にそう書く（素数の個数の関数は無い）
+    付いていない `x\sim y` は今までどおり関係（変数が $n$ だけの `n!\sim\sqrt{2\pi n}(\frac ne)^n` は、関係 $\sim$ を決めていなければ $n\to\infty$ と読む）。
+    $\pi(x)$ は $\pi \cdot x$ と読み、説明にそう書く（素数の個数は $\pi_{\mathbb P}(x)$）
+  - **$O$・$o$・$\Theta$・$\ll$**（文書 36 の RG3。`core/src/views/landau.rs`）: `\sin x=x-\frac{x^3}6+O(x^5)\ (x\to0)`・`\ln x=o(x^{0.1})\ (x\to\infty)`・`f(x)=\Theta(x^2)\ (x\to\infty)`。
+    比 $\frac{f-h}g$ の極限を厳密の道で決め、真・偽と極限の値を出す。極限が無い比は、$\sin$・$\cos$ などの幅で囲めれば $O$ は真（$x\sin x=O(x)$）、振れ幅がいくらでも大きくなれば偽（$x^2\sin x=O(x)$）。
+    決まらなければ「決められません」（標本の値だけで真とは言わない）。右辺の記号は 1 つだけで、$\in O(g)$・$\mathcal O$・前の因子 $x\,O(x)$ もよい。$\ll$ は $O$ と同じ意味
+    - 向きは後ろに `(x\to0)`・`, x\to0`・`(x\to+0)`。変数が $n$ だけなら書かなくても $n\to\infty$、ほかは案内が出る。$f(x)=\Theta(x^2)$ は $f$ の定義にはならない（$f$ は別の行で決める）
+    - 図は、左辺の曲線と帯 $h\pm C\lvert g\rvert$（2D）。帯の縁の点をつかむと C が変わり、帯の外に出た所は色が変わる。名前 $O$・$o$・$\Theta$ を自分で決めた行・スライダーがあれば、そちら
   - 一様収束 `x^n\rightrightarrows0\quad(x\in[0,0.5])` は $\sup_x \lvert f_n - f\rvert \to 0$（$n \to \infty$。範囲の 401 点。範囲が無ければ表示範囲で、説明に書く）。
     `\lim` の外の `\frac1n\to0`・`a_n\to a`（左に $n$ のある式）は $n\to\infty$ の極限の主張（座標を使えば範囲の 41 点の各点で。`(\text{unif.})` を付ければ一様）。`\iff` で 2 つを結んでよい
+- **定義で書いたフーリエ変換**（文書 36 の RG3）: `F(\xi)=\int_{-\infty}^{\infty}f(x)e^{-2\pi ix\xi}\,dx` のように、端が ∞ で中身が複素数の積分は、実部と虚部を点ごとに適応型で積む。
+  $F(1)$ の値も `y=F(x)`・`y=\left|F(x)\right|` のグラフも出る（ガウス・片側の指数・箱・三角は、手計算と $10^{-10}$ まで合う）。誤差を確かめられない点は値を出さない
 - **∞ までの総和（座標を含む式）**: `\sum_{n=0}^{\infty}a^n\cos\left(b^n\pi x\right)`（ワイエルシュトラウス関数）のように中身に座標があるときは、
   表示範囲の決まった 257 点で項の大きさを調べ、項の最大がそれまでの和の $10^{-9}$ 倍より小さい項が 4 つ続いた所で打ち切った和を描く
   （説明に「Σ の ∞ は n = 32 までの和」と出す）。小さくならない級数（$\sum \frac{\sin nx}{n}$ など）は上限で打ち切り、そう書く。
@@ -4259,7 +4268,15 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
   流儀は表の関数のまま（$H_n$ は物理の流儀、$Y_l^m$ は角を書いた順に渡す）。括弧の続かない $\Gamma$ は変数（スライダーにできる。渦の循環 $\Gamma$ など）。
   数字の添字の $C_1^2$・$A_1^2$ は定数 $C_1$ の 2 乗のまま、引数が 2 つの $J_f(x, y)$ も今までどおり
 - 2 つの引数の関数: `mod(a, b)`（余り）, `min(a, b)`, `max(a, b)`, `nCr(n, r)`（二項係数）, `nPr(n, r)`（順列）
-- 整数の関数: `gcd(a, b)`, `lcm(a, b)`, `totient(n)`（オイラーの $\varphi(n)$。`eulerphi` も）, `modinv(a, m)`（$a x \equiv 1 \pmod m$ の $x$。$0 \le x < |m|$）, `stirling(n, k)`（第 2 種スターリング数 $S(n, k)$）, `isprime(n)`（素数なら 1、そうでなければ 0）。引数が整数でなければ値なし。今の近似値の道は $2^{53}$ までの整数（厳密値の道は大きな整数でも正確。`isprime(2^{61}-1)` → 1）
+- 整数の関数: `gcd(a, b)`, `lcm(a, b)`, `totient(n)`（オイラーの $\varphi(n)$。`eulerphi` も）, `modinv(a, m)`（$a x \equiv 1 \pmod m$ の $x$。$0 \le x < |m|$）, `stirling(n, k)`（第 2 種スターリング数 $S(n, k)$）, `isprime(n)`（素数なら 1、そうでなければ 0）、`moebius(n)`・`mangoldt(n)`・`divisorSigma(k, n)`・`primeomega(n)`・`primebigomega(n)`・`primepi(x)`・`legendreSymbol(a, p)`・`jacobiSymbol(a, n)`（下の「数論の関数」）。引数が整数でなければ値なし。今の近似値の道は $2^{53}$ までの整数（厳密値の道は大きな整数でも正確。`isprime(2^{61}-1)` → 1）
+- **数論の関数**（文書 36 の RG3。`core/src/arith.rs`）: 教科書の 1 文字の書き方 $\varphi(n)$・$\mu(n)$・$\Lambda(n)$・$\sigma_k(n)$・$\sigma(n)$・$d(n)$（約数の個数）・$\omega(n)$・$\Omega(n)$ は、
+  **同じ名前の行・スライダー・測度が無く、引数が整数の式**（数と $n, m, k, p, \dots$ の文字）のときだけ数論の関数と読み、行の下に「オイラーの φ 関数と読みました」と書く。$\varphi(x)$・$\omega(t)$ は今までどおりの積。
+  どんな引数でも関数にしたいときは長い名前（`totient`・`moebius` など）で書く
+  - 素数の個数は $\pi_{\mathbb P}(x)$（`primepi`。$10^{12}$ まで）。$\pi(x)$ は $\pi\cdot x$ のまま
+  - ルジャンドルの記号は $\left(\frac ap\right)_{\mathrm L}$、ヤコビの記号は $\left(\frac an\right)_{\mathrm J}$。合同式 $\left(\frac ap\right)\equiv a^{\frac{p-1}2}\pmod p$ の中では、分母が法と同じなら印が無くてもルジャンドルの記号と読む。ほかの $\left(\frac37\right)$ は分数
+  - **範囲に引数や座標の入る和・積**: $f(n)=\sum_{d\mid n}d$・$\prod_{p\mid n}(1-\frac1p)$・$\sum_{1\le k\le n,\ \gcd(k,n)=1}k$ は、関数の定義の中で使える。グラフは引数が整数の点。
+    $\sum_{p\le x}\ln p$・$\sum_{n\le x}\frac1n$・$\sum_{n=1}^{\lfloor x\rfloor}\mu(n)$ は $x$ の階段（跳ぶ所に ○●。縦線は引かない）。上の端だけの $\sum_{n\le x}$ の $n$ は 1 からと読む。
+    階段は 1 回のふるいで前から足した表を引くので、広い範囲でも速い（`core/src/pointwise/ranged.rs`。1 点の項は $2^{26}$ 個まで）
 - 階乗: `n!`（= Γ(n + 1) なので整数でなくてもよい）。数どうしの比 `172!/171!`・`5!/3!` は、それぞれがあふれても比を直接計算する（差が 1000 以下の整数なら掛け算で正確に）
 - 結果が実数にならない点（例: `x < 0` での `sqrt(x)`）は描かれない
 
@@ -5079,6 +5096,14 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
 | absorbtime | $\operatorname{absorbtime}(P)$（吸い込まれるまでの平均の歩数） | $(I-Q)^{-1}\begin{pmatrix}1\\1\end{pmatrix}$ | Q は、出入りのある状態だけの行と列。Q を選び出すのに、どの状態が吸い込むかを見る必要があるので、「定義を開く」には無い |
 | totient | $\operatorname{totient}(n)$（オイラーの φ 関数） | $\#\{k\in\{1,\dots,n\}\mid\gcd(k,n)=1\}$ | n は正の整数 |
 | modinv | $\operatorname{modinv}(a,m)$（合同式の逆元） | $\min\{k\in\mathbb N\mid ak\bmod m=1\}$ | a と m が互いに素 |
+| moebius | $\operatorname{moebius}(n)$（メビウスの μ 関数） | $\sum_{1\le k\le n,\ \gcd(k,n)=1}\cos\frac{2\pi k}{n}$ | n は正の整数 |
+| mangoldt | $\operatorname{mangoldt}(n)$（フォン・マンゴルト関数 Λ） | $-\sum_{d\mid n}\mu(d)\ln d$ | n は正の整数 |
+| divisorSigma | $\operatorname{divisorSigma}(k,n)$（約数の k 乗の和） | $\sum_{d\mid n}d^k$ | n は正の整数 |
+| primeomega | $\operatorname{primeomega}(n)$（異なる素因数の個数 ω） | $\sum_{p\mid n}1$ | n は正の整数。p は素数 |
+| primebigomega | $\operatorname{primebigomega}(n)$（重複を込めた素因数の個数 Ω） | $\sum_{p\mid n}\max\{j\in\mathbb N\mid p^j\mid n\}$ | n は正の整数。p は素数 |
+| primepi | $\pi_{\mathbb P}(x)$（x 以下の素数の個数） | $\sum_{p\le x}1$ | p は素数 |
+| legendreSymbol | $\left(\frac ap\right)_{\mathrm L}$（ルジャンドルの記号） | $\#\{x\in\{1,\dots,p\}\mid p\mid x^2-a\}-1$ | p は奇素数 |
+| jacobiSymbol | $\left(\frac an\right)_{\mathrm J}$（ヤコビの記号） | $\prod_i\left(\frac a{p_i}\right)\quad(n=\prod_ip_i)$ | n は正の奇数 |
 | stirling | $\operatorname{stirling}(n,k)$（第 2 種スターリング数） | $\frac1{k!}\sum_{j=0}^{k}(-1)^j\binom kj(k-j)^n$ |  |
 | gcd | $\gcd(a,b)$（最大公約数） | $\max\{d\in\mathbb N\mid d\mid a\land d\mid b\}$ |  |
 | lcm | $\operatorname{lcm}(a,b)$（最小公倍数） | $\min\{m\in\mathbb N\mid a\mid m\land b\mid m\}$ |  |
