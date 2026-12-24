@@ -33,7 +33,8 @@ fn vanishes(d: &Term, letters: &[String]) -> bool {
     letters.iter().any(|v| zero_test::is_zero(d, v) == Verdict::Zero)
 }
 
-pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
+/// 時間尺度 𝕋 の行の図と、[n]_q だけの行
+pub(crate) fn own_row(row: &Row) -> Result<Shaped, String> {
     let s = row.source;
     if let Some(scene) = super::scale::scene(row) {
         return scene.map(Shaped::Scene);
@@ -44,12 +45,17 @@ pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
             return Ok(Shaped::Rewrite(format!("@qnum({rest}")));
         }
     }
+    Ok(Shaped::No)
+}
+
+pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
+    let s = row.source;
     if !s.contains('=') || !SIGNS.iter().chain(&ALSO).any(|w| s.contains(w)) || s.contains(|c| "⇔⇒∧∨¬∈⦃∣≠<>≤≥;".contains(c)) {
         return Ok(Shaped::No);
     }
     let Ok(chains) = crate::parser::parse_system_with(s, &crate::expand::names()) else { return Ok(Shaped::No) };
     let [chain] = chains.as_slice() else { return Ok(Shaped::No) };
-    if chain.exprs.len() < 2 || chain.rels.iter().any(|r| *r != Rel::Eq) || matches!(chain.exprs[0], Expr::Var(_) | Expr::Apply { .. } | Expr::Index { .. }) {
+    if chain.exprs.len() < 2 || chain.rels.iter().any(|r| *r != Rel::Eq) || is_head(&chain.exprs[0]) {
         return Ok(Shaped::No);
     }
     // 決めていない文字
@@ -145,6 +151,11 @@ pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
         };
     }
     Ok(Shaped::Scene(Scene::new(kind)))
+}
+
+/// 定義・漸化式の左辺の形か: `F`・`F(n)`・`a_(n)`・格子の `a_(n+1)(i,j)`
+fn is_head(e: &Expr) -> bool {
+    matches!(e, Expr::Var(_) | Expr::Apply { .. } | Expr::Index { .. }) || matches!(e, Expr::Op { op, .. } if op == crate::parser::INDEXED)
 }
 
 /// 整数を入れる文字: 番号の文字と、Σ・Δt の端に出てくる文字

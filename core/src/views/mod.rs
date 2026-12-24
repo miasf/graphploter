@@ -239,8 +239,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("waveform", waveform::shape),
     ("modal", modal::shape),
     ("edge_bits", edge_bits::shape),
-    // 差分・q 解析・分数階の、文字の入った等式（文書 41 の CG4。今までは「変数 a は使えません」の行だけ。ブール関数の D_xf=¬y∧¬z は、上の機能が先に受ける）
-    ("discrete", crate::discrete::letters::row),
+    // 時間尺度 𝕋 の行の図と、[n]_q だけの行（文書 41 の CG4）
+    ("discrete", crate::discrete::letters::own_row),
     // 分布の見せ方（文書 30 の DF1）: 数の並び・有限集合・数列の行を、⚙ で見せ方を選んだときだけ
     ("spread", spread::row),
     // 漸近の主張 f = O(g)・f = h + o(g)・f = Θ(g)（文書 36 の RG3）
@@ -301,6 +301,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     // 時間で変わる流れと、運ばれる領域（文書 30 の DF7）: 今までは誤りの組 (y,-x+cos t) と、⚙ を入れたベクトル場・微分方程式の行だけ
     ("transport", transport::row),
     ("probe", probe::shape),
+    // 差分・q 解析・分数階の、文字の入った等式（文書 41 の CG4）。今までは「変数 a は使えません」の行だけなので、どの機能も受けなかった後
+    ("discrete", crate::discrete::letters::row),
 ];
 
 /// 数・関数の定義として読ませない行（乱数の宣言・時間発展・系・格子の漸化式・関数の列・番号つきの集合）。上から順に試す。

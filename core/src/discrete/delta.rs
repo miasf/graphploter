@@ -57,12 +57,17 @@ fn sequence(name: &str) -> bool {
     super::written_sequence(name) || crate::expand::current_defs().seq(name).is_some()
 }
 
-/// 引数が 1 つの関数の、引数の文字
-fn argument(name: &str) -> Option<String> {
-    super::written_argument(name).or_else(|| match crate::expand::current_defs().get(name) {
-        Some(Def::Function { args, .. }) => <&[String; 1]>::try_from(args.as_slice()).ok().map(|[a]| a.clone()),
+/// 関数の仮引数の文字
+fn formals(name: &str) -> Option<Vec<String>> {
+    super::written_arguments(name).or_else(|| match crate::expand::current_defs().get(name) {
+        Some(Def::Function { args, .. }) => Some(args.clone()),
         _ => None,
     })
+}
+
+/// 引数が 1 つの関数の、引数の文字
+fn argument(name: &str) -> Option<String> {
+    formals(name).and_then(|a| <[String; 1]>::try_from(a).ok()).map(|[a]| a)
 }
 
 /// `a5` のような、番号が名前に付いた数列の項
@@ -91,10 +96,11 @@ pub(crate) fn subject(e: &Expr, forced: bool) -> Result<Option<Subject>, String>
     if matches!(e, Expr::Index { index, .. } if matches!(**index, Expr::Tuple(_))) {
         return Ok(None);
     }
-    // 勾配降下の ∇f(p_n)・∇f(x_n) は、点 p_n での勾配。番号の関数 f(n)=… でなければ、点の列を入れた値は差分に読まない
+    // 仮引数が番号の文字の関数 f(n)=…・f(n,k)=… か、引数が 1 つの関数だけ。勾配降下の ∇f(p_n) は点 p_n での勾配、
+    // f(x,y)=… の ∇f(m,n) も点での勾配（関数や点を渡す定義は、点の成分にこういう文字を使う）
     if let Expr::Apply { name, args, .. } = e {
-        let numbered = argument(name).is_some_and(|a| INDEX.contains(&a.as_str()));
-        if !numbered && (args.iter().any(has_term) || args.len() == 1 && argument(name).is_none()) {
+        let formals = formals(name).unwrap_or_default();
+        if !formals.iter().any(|a| INDEX.contains(&a.as_str())) && (formals.len() != 1 || args.len() != 1 || args.iter().any(has_term)) {
             return Ok(None);
         }
     }

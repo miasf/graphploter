@@ -55,14 +55,14 @@ struct Rows {
     own: Vec<String>,
     /// 時間尺度 𝕋 の行の右辺
     scale: Option<String>,
-    /// 引数が 1 つの関数の、名前と引数の文字
-    functions: Vec<(String, String)>,
+    /// 関数の、名前と仮引数の文字
+    functions: Vec<(String, Vec<String>)>,
     /// 数列の名前
     sequences: Vec<String>,
 }
 
-/// `f(n)=…`・`{phi}(x)=…` の名前と引数の文字、`a_(n)=…`・`a_(n+1)=…` の名前（引数の文字は None）
-fn definition(line: &str) -> Option<(String, Option<String>)> {
+/// `f(n)=…`・`{phi}(x,y)=…` の名前と仮引数の文字、`a_(n)=…`・`a_(n+1)=…` の名前（仮引数は None）
+fn definition(line: &str) -> Option<(String, Option<Vec<String>>)> {
     let t = line.trim_start();
     let (name, rest) = match t.strip_prefix('{') {
         Some(r) => r.split_once('}')?,
@@ -77,13 +77,13 @@ fn definition(line: &str) -> Option<(String, Option<String>)> {
         return after.trim_start().starts_with('=').then(|| (name.into(), None));
     }
     let (arg, after) = rest.strip_prefix('(')?.split_once(')')?;
-    let arg = arg.trim().trim_matches(['{', '}']);
-    let word = !arg.is_empty() && arg.chars().all(char::is_alphanumeric) && arg.starts_with(char::is_alphabetic);
-    (word && after.trim_start().starts_with('=')).then(|| (name.into(), Some(arg.into())))
+    let args: Vec<String> = arg.split(',').map(|a| a.trim().trim_matches(['{', '}']).to_string()).collect();
+    let words = args.iter().all(|a| a.chars().all(char::is_alphanumeric) && a.starts_with(char::is_alphabetic));
+    (words && after.trim_start().starts_with('=')).then(|| (name.into(), Some(args)))
 }
 
-/// 引数が 1 つの関数の、引数の文字（行の文から）
-pub(crate) fn written_argument(name: &str) -> Option<String> {
+/// 関数の仮引数の文字（行の文から）
+pub(crate) fn written_arguments(name: &str) -> Option<Vec<String>> {
     ROWS.with(|r| r.borrow().functions.iter().find(|(n, _)| n == name).map(|(_, a)| a.clone()))
 }
 
