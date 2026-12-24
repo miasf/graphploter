@@ -334,7 +334,8 @@ fn bounds_that_depend_on_the_row_letters() {
         ("y=@supof(⦃t∣t>=x⦄)", "上に有界でない"),
         ("y=max ⦃t∣t<x⦄", "最大の元がありません"),
         ("y=@supof(⦃t∣t<x, t>x⦄)", "空なので"),
-        ("y=@supof(⦃t∣sin(t)<=x⦄)", "作れませんでした"),
+        ("y=@supof(⦃t∣sin(t)<=x⦄)", "周期的"),
+        ("y=@supof(⦃t∣t+sin(t)<=x⦄)", "作れませんでした"),
         ("y=@supof(⦃t∣(t∈ℚ)∧(t^2=x)⦄)", "作れませんでした"),
     ] {
         let e = s.read(row).unwrap_err();
