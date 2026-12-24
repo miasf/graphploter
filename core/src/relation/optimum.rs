@@ -53,6 +53,11 @@ pub(crate) fn over(point: &Expr, cond: &Formula, params: &Params, up: bool, vect
     }
     let whole = Formula::And(vec![Formula::Chain(crate::parser::Chain { exprs: vec![point.clone()], rels: Vec::new(), pos: vec![0] }), cond.clone()]);
     let kinds: Vec<Kind> = names.iter().map(|n| kind(&whole, n, &names, params)).collect();
+    if let ([x], [Kind::Number]) = (names.as_slice(), kinds.as_slice()) {
+        if let Some(best) = stepped(point, cond, x, params, up) {
+            return Some(Ok(best));
+        }
+    }
     if vectors && kinds.iter().all(|k| *k == Kind::Number) {
         return whole_quadratic(point, cond, &names, &vec![1; names.len()], params, up).map(Ok);
     }
@@ -79,6 +84,60 @@ pub(crate) fn over(point: &Expr, cond: &Formula, params: &Params, up: bool, vect
         }
     }
     last
+}
+
+/// 動く文字が 1 つの数で、式に跳ぶ所・値の無い所があるとき（[`super::optimum_line`]）。式がなめらか・条件が読めないなら None
+fn stepped(point: &Expr, cond: &Formula, x: &str, params: &Params, up: bool) -> Option<Best> {
+    // 等式で決まる点（x² = 2）・条件の無い式（{f(x) | x ∈ ℝ}）も、読めれば同じ道で
+    let mut c = Conditions::default();
+    if !c.add(cond, params, 0).ok()? || c.holes || !c.zero.is_empty() {
+        return None;
+    }
+    let goal = number(point, params).ok()?;
+    let mut parts = Vec::new();
+    crate::breakpoints::collect(&goal, x, &mut parts);
+    // √・|x| の折れ目だけなら、値は続いている（今までの道）
+    if !parts.iter().any(|(_, k)| *k != crate::breakpoints::Kind::Jump) {
+        return None;
+    }
+    let compile = |e: &Expr| Program::compile_with(e, &[x], params).ok();
+    let least: Vec<(Program, bool)> = c.least.iter().map(|(e, s)| Some((compile(e)?, *s))).collect::<Option<_>>()?;
+    let apart: Vec<Program> = c.apart.iter().map(&compile).collect::<Option<_>>()?;
+    // 条件の境目: 原点と、原点からの半直線の上の符号の変わる所
+    let probe = Search { n: 1, goal: compile(&goal)?, least: Vec::new(), zero: None, apart: Vec::new(), holes: false, sign: 1.0 };
+    let count = (DECADES.1 - DECADES.0) as usize * PER_DECADE;
+    let ts: Vec<f64> = (0..=count).map(|k| 10f64.powf(DECADES.0 as f64 + k as f64 / PER_DECADE as f64)).collect();
+    let mut cuts = vec![0.0];
+    for p in least.iter().map(|l| &l.0).chain(&apart) {
+        for u in [[1.0], [-1.0]] {
+            let v = probe.along(p, &u, &ts);
+            for k in 0..ts.len() {
+                if v[k] == 0.0 {
+                    cuts.push(u[0] * ts[k]);
+                } else if k > 0 && v[k] * v[k - 1] < 0.0 {
+                    cuts.push(u[0] * probe.root(p, &u, ts[k - 1], ts[k], v[k - 1] < 0.0));
+                }
+            }
+        }
+    }
+    // 式の跳ぶ所・値の無い所は、条件の合う範囲（無限なら原点から 32 まで）の中で探す
+    let (lo, hi) = cuts.iter().fold((0.0f64, 0.0f64), |(a, b), &c| (a.min(c), b.max(c)));
+    let wide = |c: f64| least.iter().all(|(p, _)| probe.along(p, &[1.0], &[c])[0] > 0.0);
+    let (endless_low, endless_high) = (wide(lo - 1e6), wide(hi + 1e6));
+    let (a, b) = (if endless_low { lo - 32.0 } else { lo }, if endless_high { hi + 32.0 } else { hi });
+    if b <= a {
+        return None;
+    }
+    let found = crate::breakpoints::find(&goal, x, params, a, b);
+    // 分ける点が多すぎる（⌊x⌋ の長い区間）ときは、今までの道
+    if found.too_many_singular || found.points.len() + 1 >= crate::breakpoints::MAX_POINTS {
+        return None;
+    }
+    // 端の点も、式の値の無い所かもしれない（1 で終わる (x² − 1)/(x − 1)）が、端はもう分ける点に入っている
+    cuts.extend(found.points.iter().map(|p| snap(*p)));
+    cuts.sort_by(f64::total_cmp);
+    cuts.dedup_by(|p, q| (*p - *q).abs() <= 1e-13 * (1.0 + q.abs()));
+    super::optimum_line::Line { goal: &probe.goal, least: &least, apart: &apart, sign: if up { 1.0 } else { -1.0 } }.run(&cuts)
 }
 
 /// 動く文字の成分の名前

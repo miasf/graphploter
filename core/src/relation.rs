@@ -23,6 +23,7 @@ pub mod class;
 pub mod order;
 /// 条件の上の上限・下限（文書 33 の TI4）
 pub(crate) mod optimum;
+mod optimum_line;
 /// 式で解けない写像の値 f(x) を数で解く（文書 13 の RL9）
 pub mod implicit;
 
