@@ -150,6 +150,20 @@ impl Mat {
         Ok(Mat { rows: n, cols: n, items })
     }
 
+    /// 余因子行列の転置 adj（$A\operatorname{adj}(A)=\det(A)I$。$\det A=0$ でもある）
+    pub fn adjugate(&self) -> Result<Mat, String> {
+        let n = self.square("余因子行列")?;
+        let without = |k: usize| (0..n).filter(|&x| x != k).collect::<Vec<_>>();
+        let items = (0..n * n)
+            .map(|k| {
+                let (i, j) = (k / n, k % n);
+                let c = minors(self, &without(j), &without(i));
+                if (i + j) % 2 == 0 { c } else { neg(c) }
+            })
+            .collect();
+        Ok(Mat { rows: n, cols: n, items })
+    }
+
     /// べき（負は逆行列のべき）。繰り返し 2 乗で掛ける。成分が数なら何乗でもよく、文字があれば式の大きさで止める
     pub fn power(&self, k: i64, max_nodes: usize) -> Result<Mat, String> {
         let n = self.square("行列のべき")?;
@@ -262,6 +276,13 @@ pub fn binary(op: BinOp, a: &Expr, b: &Expr) -> Result<Option<Expr>, String> {
             BinOp::Pow => return Err("行列・ベクトルのべきの指数は、整数にしてください".into()),
         },
         (Some(u), None) if !matches!(b, Expr::List(..)) => match op {
+            // 単位行列との積 AI・零行列との和 A + O（I・O を決めていないとき。文書 35 の DT2）
+            BinOp::Mul if written(b, &["I", "E"]) => match identity_multiple(b) {
+                Some(Expr::Num(1.0)) => u.into_expr(),
+                Some(c) => u.map(|x| mul(x.clone(), c.clone())).into_expr(),
+                None => return Err(format!("{}に、単位行列 I の入った式は掛けられません", u.describe())),
+            },
+            BinOp::Add | BinOp::Sub if matches!(b, Expr::Var(n) if n == "O") && written(b, &["O"]) => u.into_expr(),
             BinOp::Mul | BinOp::Div => u.map(|x| bin(x.clone(), b.clone())).into_expr(),
             // 単位行列 I（E）の倍との足し算・引き算: A − 3I・A − λE
             BinOp::Add | BinOp::Sub if u.rows == u.cols && identity_multiple(b).is_some() => {
@@ -271,6 +292,13 @@ pub fn binary(op: BinOp, a: &Expr, b: &Expr) -> Result<Option<Expr>, String> {
             _ => return Err(format!("{}とスカラーは、掛け算・割り算だけが使えます（単位行列は I か E: A − 3I）", u.describe())),
         },
         (None, Some(v)) if !matches!(a, Expr::List(..)) => match op {
+            BinOp::Mul if written(a, &["I", "E"]) => match identity_multiple(a) {
+                Some(Expr::Num(1.0)) => v.into_expr(),
+                Some(c) => v.map(|x| mul(c.clone(), x.clone())).into_expr(),
+                None => return Err(format!("単位行列 I の入った式は、{}に掛けられません", v.describe())),
+            },
+            BinOp::Add if matches!(a, Expr::Var(n) if n == "O") && written(a, &["O"]) => v.into_expr(),
+            BinOp::Sub if matches!(a, Expr::Var(n) if n == "O") && written(a, &["O"]) => v.negated().into_expr(),
             BinOp::Mul => v.map(|x| bin(a.clone(), x.clone())).into_expr(),
             BinOp::Div => return Err("行列・ベクトルでは割れません（逆行列 A^(-1) を掛けてください）".into()),
             // λI − A・3E + A
@@ -283,6 +311,11 @@ pub fn binary(op: BinOp, a: &Expr, b: &Expr) -> Result<Option<Expr>, String> {
         },
         _ => return Ok(None),
     }))
+}
+
+/// 式が、決めていない（定義にもスライダーにも無い）名前 `names` のどれかを使うか
+fn written(e: &Expr, names: &[&str]) -> bool {
+    names.iter().any(|n| e.uses_var(n) && crate::views::matrix_words::free(n))
 }
 
 /// 単位行列の名前（I・E。定義・パラメータに無いときだけ、行列との足し算・引き算で単位行列として読む）

@@ -321,7 +321,7 @@ impl<'a> Converter<'a> {
 
     /// 分野ごとの見方の命令のうち、∫ と数の式に直せるもの（[`crate::views::darboux::exact_form`]・[`crate::views::measure::exact_form`]）
     fn view_form(&mut self, op: &str, args: &[Expr]) -> Result<Term, Stop> {
-        if op == "pinv" {
+        if matches!(op, "pinv" | "adj" | "diag") {
             return self.matrix_op(op, args);
         }
         // 小行列と、符号を付けない置換の和（文書 35 の DT1）
@@ -424,6 +424,9 @@ impl<'a> Converter<'a> {
                     }
                 }
                 let args = args.iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>()?;
+                if let (crate::functions::Func::Exp, Some(m)) = (*f, args.first().and_then(super::matrix::EMat::of_term).filter(|m| m.cols > 1)) {
+                    return Ok(super::matrix::exponential(&m)?.into_term());
+                }
                 if jumps_on_integers(*f) && args.iter().any(beyond_f64) {
                     self.beyond_f64 = true;
                 }
@@ -489,8 +492,18 @@ impl<'a> Converter<'a> {
             },
             Expr::Op { op, args } if matches!(op.as_str(), "det" | "tr" | "inv" | "transpose" | "rank" | "norm" | "dot") => self.matrix_op(op, args)?,
             Expr::Matrix { rows, cols, items } => {
-                let a = items.iter().map(|x| self.term(x)).collect::<Result<Vec<_>, _>>()?;
-                super::matrix::EMat { rows: *rows, cols: *cols, a }.into_term()
+                // 大きさを周りから決める I・O（ブロック行列の中だけ。文書 35 の DT2）
+                let word = |x: &Expr| if let Expr::Var(n) = x { matches!(n.as_str(), "I" | "E" | "O") && crate::views::matrix_words::free(n) && !self.framed(std::slice::from_ref(x)) } else { false };
+                let words: Vec<bool> = items.iter().map(word).collect();
+                let a = items.iter().zip(&words).map(|(x, w)| if *w { Ok(Term::zero()) } else { self.term(x) }).collect::<Result<Vec<_>, _>>()?;
+                if a.iter().any(|t| super::matrix::EMat::of_term(t).is_some()) {
+                    let unit: Vec<bool> = items.iter().zip(&words).map(|(x, w)| *w && *x != Expr::Var("O".into())).collect();
+                    super::matrix::blocks(*rows, *cols, a, &unit)?.into_term()
+                } else if let Some(k) = words.iter().position(|w| *w) {
+                    self.term(&items[k])?
+                } else {
+                    super::matrix::EMat { rows: *rows, cols: *cols, a }.into_term()
+                }
             }
             // 図形の命令（重心・垂心・垂線の足など。文書 33 の TI13）
             Expr::Op { op, args } if crate::expand::geometry::is_name(op) || op == "angle" && args.len() == 3 => self.geometry(op, args)?,
@@ -502,6 +515,11 @@ impl<'a> Converter<'a> {
             Expr::Op { op, .. } => return Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
             Expr::Index { name, index } if self.defs.seq(name).is_some() => return self.sequence(name, index),
             Expr::Index { name, index } if self.is_matrix(name, index) => return self.entry(name, index),
+            Expr::Index { name, index } if matches!(name.as_str(), "I" | "E" | "O") && crate::views::matrix_words::free(name) => {
+                let whole = |k: &Expr| self.term(k).ok().and_then(|t| t.as_rat().and_then(super::num::as_int)).and_then(|k| i64::try_from(&k).ok()).ok_or_else(|| "行列の大きさが整数に決まりません".to_string());
+                let made = crate::views::matrix_words::indexed(name, index, whole).ok_or_else(|| Stop::NotFound(format!("{name} の添字の書き方が違います")))?;
+                return self.term(&made.map_err(Stop::NotFound)?);
+            }
             Expr::Index { name, index } if matches!(**index, Expr::Num(k) if k >= 1.0 && k.fract() == 0.0) => {
                 let Expr::Num(k) = **index else { unreachable!() };
                 return self.component(name, k as usize)?.ok_or_else(|| Stop::NotFound(format!("{name} の成分はまだ厳密に計算できません")));
@@ -884,6 +902,9 @@ impl<'a> Converter<'a> {
             }
             ("inv", [a]) => m::inverse(&mat(a)?)?.into_term(),
             ("pinv", [a]) => m::pseudo_inverse(&EMat::of_term(a).unwrap_or(EMat { rows: 1, cols: 1, a: vec![a.clone()] }))?.into_term(),
+            ("adj", [a]) => m::adjugate(&EMat::of_term(a).unwrap_or(EMat { rows: 1, cols: 1, a: vec![a.clone()] }))?.into_term(),
+            ("diag", [Term::Tuple(v)]) => m::diagonal(v)?.into_term(),
+            ("diag", v) => m::diagonal(v)?.into_term(),
             ("transpose", [a]) => mat(a)?.transpose().into_term(),
             ("rank", [a]) => Term::int(m::rank(&mat(a)?) as i64),
             ("norm", [a]) => {
@@ -1391,6 +1412,8 @@ fn linear_bin(op: BinOp, x: &Term, y: &Term) -> Result<Option<Term>, Stop> {
         (BinOp::Mul, Some(a), None) => m::scale(y, &a),
         (BinOp::Mul, None, Some(b)) => m::scale(x, &b),
         (BinOp::Div, Some(a), None) => m::scale(&pow(y.clone(), Term::int(-1)), &a),
+        // 行列の指数関数 e^A
+        (BinOp::Pow, None, Some(a)) if *x == Term::Atom(Atom::E) && a.cols > 1 => m::exponential(&a)?,
         (BinOp::Pow, Some(a), None) if a.rows == a.cols && a.cols > 1 => {
             let k = y.as_rat().and_then(super::num::as_int).and_then(|k| i64::try_from(&k).ok()).ok_or_else(|| Stop::NotFound("行列のべきは整数にしてください".into()))?;
             if k.abs() > 64 {

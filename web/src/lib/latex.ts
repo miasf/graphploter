@@ -2515,6 +2515,16 @@ class Converter {
       return
     }
     if (name === 'exists' || name === 'forall' || name === 'nexists') {
+      if (!matrixStatement && MATRIX_SPACE.test(this.toks.join(''))) {
+        // この頭から後ろを、行列を動く文として読む（中の括弧は、別の Converter が読む）
+        matrixStatement = true
+        try {
+          this.token(t)
+        } finally {
+          matrixStatement = false
+        }
+        return
+      }
       // ∃a∈[0,1], 中身 → @exists(a,0,1) 中身（作用域は、囲む括弧の終わりか行の終わりまで。条件の途中・入れ子も。文書 13 の RL3）。
       // ∄a∈[0,1], 中身（\nexists）は ¬∃: ¬ @exists(a,0,1) 中身（作用域は ∃ と同じ。決めたこと 7）
       // 頭は「変数 → \in → 括弧 1 組 → 区切り」の順に読む（文書 13 の RL0。#145）。括弧は [ ]・( )・\lbrack \rbrack・\left[ \right] など
@@ -2576,6 +2586,8 @@ class Converter {
         span += text(this.toks.slice(from, setEnd.end))
         this.i = setEnd.end
       } else if (realsLength > 0) {
+        // 行列を動く文の中の大文字は、範囲を書かなければ行列とも読むので、実数と書いてあることを残す（文書 35 の DT2）
+        if (matrixStatement && vs.every((v) => /^[A-Z]$/.test(v))) span = '∈ℝ'
         this.i = inAt + 1 + realsLength
       } else {
         const range = bracketSpan(this.toks, inAt + 1)
@@ -5503,6 +5515,11 @@ function boundsSpan(toks: Token[], k: number): number | null {
   return bracketSpan(toks, end + 1, ['('])?.next ?? null
 }
 
+/** 行列の全体 \mathbb R^{2\times2}・M_2(\mathbb R) が書いてある（文書 35 の DT2） */
+const MATRIX_SPACE = /\\mathbb\{?R\}?\^\{\w+\\times|M_(?:\w|\{[\w,]+\})(?:\\left)?\(\\mathbb\{?R/
+/** 行列を動く文を読んでいる間 */
+let matrixStatement = false
+
 /** 量化の記号 */
 const QUANTIFIERS = new Set(['\\forall', '\\exists', '\\nexists'])
 /** 範囲のすぐ後ろに、区切りも空白も無しで続けてよい字句: 名前を付けた文 `\forall a\in\mathbb R\operatorname{Cont}(f,a)`・否定（文書 31 の LF8。数式欄は空白を入れない） */
@@ -5587,7 +5604,7 @@ function bareHead(toks: Token[], from: number): number | null {
   /** 添字までの 1 つの名前の終わり */
   const nameEnd = (j: number): number | null => {
     const t = toks[j] ?? ''
-    if (!/^[A-Za-z]$/.test(t) && !(isNameCommand(t.slice(1)) && t.startsWith('\\'))) return null
+    if (!/^[A-Za-z]$/.test(t) && !(isNameCommand(t.slice(1)) && t.startsWith('\\')) && !PARAM_GREEK.has(t)) return null
     if (toks[j + 1] !== '_') return j + 1
     if (toks[j + 2] !== '{') return j + 3
     const close = toks.indexOf('}', j + 2)
@@ -5774,6 +5791,9 @@ function setRangeEnd(toks: Token[], k: number, pair: boolean): { end: number; op
       special = true
       at = toks[at] === "'" ? at + 1 : group(at + 1)
     }
+    // 行列の全体 M_2(\mathbb R)・M_{2,3}(\mathbb R)（文書 35 の DT2）
+    const reals = t === 'M' && toks[at - 1] !== 'M' ? bracketSpan(toks, skip(at), ['(']) : null
+    if (reals && /^\\mathbb\{?R\}?$/.test(reals.inner.join(''))) at = reals.next
     const next = skip(at)
     if (!RANGE_OPERATORS.has(toks[next] ?? '')) return special ? { end: at, operators } : null
     special = true

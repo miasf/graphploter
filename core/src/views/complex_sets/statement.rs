@@ -119,7 +119,7 @@ fn within(v: Vec<Expr>, keep: impl Fn(&Expr) -> Option<bool>) -> Option<Vec<Expr
 }
 
 /// 等式 f の、z についての正確な解（式と文）と、それで全部か。z の多項式の等式でなければ None
-fn roots(f: &Formula, z: &str) -> Option<(Vec<(Expr, String)>, bool)> {
+pub(crate) fn roots(f: &Formula, z: &str) -> Option<(Vec<(Expr, String)>, bool)> {
     let (a, Rel::Eq, b) = region::single(f)? else { return None };
     let d = super::open(&Expr::Bin(BinOp::Sub, Box::new(a.clone()), Box::new(b.clone())));
     // ほかの文字の入った方程式は、解が文字で変わる

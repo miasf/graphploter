@@ -43,9 +43,10 @@ fn main() {
         {
             println!("  値: {:?}", std::panic::catch_unwind(|| graph_core::equation::eval_constant(src)));
         }
+        let start = std::time::Instant::now();
         let kind = {
             graph_core::views::look(src, &params, &Space::standard(), [-10.0, 10.0, -10.0, 10.0, -10.0, 10.0], true, "").map(|l| l.kind)
         };
-        println!("  種類: {kind:?}");
+        println!("  種類: {kind:?} [{} ms]", start.elapsed().as_millis());
     }
 }

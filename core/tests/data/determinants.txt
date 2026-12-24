@@ -1,0 +1,135 @@
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) @det (AB)= @det A @det B
+@forall(P∈M_3(ℝ)) @forall(Q∈M_3(ℝ)) @det (PQ)= @det P @det Q
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) @det (A+B)= @det A+ @det B
+@forall(A∈ℝ^(3×3)) @forall(B∈ℝ^(3×3)) @det (A+B)= @det A+ @det B
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) @det (AB)= @det (BA)
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) AB=BA
+@forall(A∈ℝ^(3×3)) @forall(B∈ℝ^(3×3)) @tr (AB)= @tr (BA)
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) @tr (AB)= @tr (A) @tr (B)
+@forall(A∈ℝ^(2×2)) @det A^(T)= @det A
+@forall(X∈ℝ^(3×3)) @det X^(T)= @det X
+@forall(A∈ℝ^(2×2)) @det A^(T)=- @det A
+@forall(A∈ℝ^(3×3)) A^(T)=A
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) (AB)^(T)=B^(T)A^(T)
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) (AB)^(T)=A^(T)B^(T)
+@forall(A∈ℝ^(2×3)) @forall(B∈ℝ^(3×2)) (AB)^(T)=B^(T)A^(T)
+@forall(c) @forall(A∈ℝ^(2×2)) @det (cA)=c^(2) @det A
+@forall(c) @forall(A∈ℝ^(3×3)) @det (cA)=c^(3) @det A
+@forall(c) @forall(A∈ℝ^(2×2)) @det (cA)=c @det A
+@forall(c) @forall(A∈ℝ^(3×3)) @det (cA)=c^(2) @det A
+@forall(A∈ℝ^(3×3)) @det (-A)=- @det A
+@forall(A∈ℝ^(2×2)) @det (-A)=- @det A
+n=3 ; @forall(A∈ℝ^(n×n)) @det (2A)=2^(n) @det A
+n=2 ; @forall(A∈ℝ^(n×n)) @det (-A)=- @det A
+@forall(A∈ℝ^(2×2)) A {adj} (A)= @det (A)I
+@forall(A∈ℝ^(3×3)) A {adj} (A)= @det (A)I
+@forall(M∈ℝ^(3×3)) {adj} (M)M= @det (M)I_3
+@forall(A∈ℝ^(2×2)) A {adj} (A)=I
+@forall(A∈ℝ^(3×3)) A {adj} (A)=I
+@forall(A∈ℝ^(3×3)) @det ( {adj} (A))=( @det A)^(2)
+@forall(A∈ℝ^(3×3)) @det ( {adj} (A))= @det A
+@forall(A∈ℝ^(2×2)) @det A≠0⇒A^(-1)=((1)/(@det A)) {adj} (A)
+@forall(A∈ℝ^(3×3)) @det A≠0⇒A^(-1)=((1)/(@det A)) {adj} (A)
+@forall(A∈ℝ^(2×2)) @det A≠0⇒A^(-1)= {adj} (A)
+@forall(A∈ℝ^(2×2)) @det A≠0⇒ @det (A^(-1))=((1)/(@det A))
+@forall(A∈ℝ^(2×2)) @det A≠0⇒ @det (A^(-1))= @det A
+@forall(A∈ℝ^(2×2)) @forall(b∈[-∞,∞]×[-∞,∞]) @forall(x∈[-∞,∞]×[-∞,∞]) Ax=b⇒ @det (A)x_1=b_1A_22-b_2A_12
+@forall(A∈ℝ^(2×2)) @forall(b∈[-∞,∞]×[-∞,∞]) @forall(x∈[-∞,∞]×[-∞,∞]) Ax=b⇒ @det (A)x_2=b_1A_22-b_2A_12
+@forall(u∈[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]) @forall(b∈[-∞,∞]×[-∞,∞]) @forall(s) @forall(t) su+tv=b⇒ @det (u,v)s= @det (b,v)
+@forall(u∈[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]) @forall(b∈[-∞,∞]×[-∞,∞]) @forall(s) @forall(t) su+tv=b⇒ @det (u,v)s= @det (u,b)
+@forall(A∈ℝ^(2×2)) A^(2)- @tr (A)A+ @det (A)I=O
+@forall(A∈ℝ^(2×2)) A^(2)+ @tr (A)A+ @det (A)I=O
+@forall(A∈ℝ^(2×2)) A^(2)- @tr (A)A- @det (A)I=O
+@forall(A∈ℝ^(3×3)) A^(3)- @tr (A)A^(2)+ @tr ( {adj} (A))A- @det (A)I=O
+@forall(A∈ℝ^(3×3)) A^(2)- @tr (A)A+ @det (A)I=O
+@forall(A∈ℝ^(2×2)) @det A≠0⇔ @exists(B∈ℝ^(2×2)) AB=I
+@forall(A∈ℝ^(3×3)) @det A≠0⇔ @exists(B∈ℝ^(3×3)) AB=I
+@forall(A∈ℝ^(2×2)) @det A≠0⇔ @exists(B) AB=I
+@forall(A∈ℝ^(2×2)) @det A≠0⇔A≠O
+@forall(A∈ℝ^(3×3)) @det A≠0⇔A≠O
+@forall(A∈ℝ^(2×2)) @exists(B∈ℝ^(2×2)) AB=I
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) AB=I⇒BA=I
+@forall(A∈ℝ^(3×3)) @forall(B∈ℝ^(3×3)) AB=I⇒BA=I
+@forall(A∈ℝ^(2×3)) @forall(B∈ℝ^(3×2)) AB=I_2⇒BA=I_3
+@forall(A∈ℝ^(2×2)) @det A≠0⇔ @rank A=2
+@forall(A∈ℝ^(3×3)) @det A≠0⇔ @rank A=3
+@forall(A∈ℝ^(3×3)) @det A≠0⇔ @rank A>=2
+@forall(A∈ℝ^(2×2)) @det A=0⇔ @exists(v∈[-∞,∞]×[-∞,∞]) v≠0∧Av=0
+@forall(A∈ℝ^(2×2)) @exists(v∈[-∞,∞]×[-∞,∞]) v≠0∧Av=v
+@forall(A∈ℝ^(3×3)) A^(T)=-A⇒ @det A=0
+@forall(A∈ℝ^(2×2)) A^(T)=-A⇒ @det A=0
+@forall(A∈ℝ^(2×2)) A^(T)=-A⇒ @det A>=0
+@forall(A∈ℝ^(3×3)) A^(T)=A⇒ @det A=0
+@forall(A∈ℝ^(2×2)) A^(T)A=I⇒( @det A)^(2)=1
+@forall(Q∈ℝ^(3×3)) Q^(T)Q=I⇒( @det Q)^(2)=1
+@forall(A∈ℝ^(2×2)) A^(T)A=I⇒ @det A=1
+@forall(Q∈ℝ^(3×3)) Q^(T)Q=I⇒ @det Q=1
+@forall(Q∈ℝ^(3×3)) Q^(T)Q=I⇒QQ^(T)=I
+@forall(Q∈ℝ^(2×2)) ( @det Q)^(2)=1⇒Q^(T)Q=I
+@forall(A∈ℝ^(2×3)) @forall(B∈ℝ^(3×2)) @det (I_2+AB)= @det (I_3+BA)
+@forall(A∈ℝ^(2×3)) @forall(B∈ℝ^(3×2)) @det (AB)= @det (BA)
+@forall(A∈ℝ^(2×3)) @forall(B∈ℝ^(3×2)) @det (BA)=0
+@forall(A∈ℝ^(2×3)) @forall(B∈ℝ^(3×2)) @det (AB)=0
+@forall(u∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @det (I+uv^(T))=1+v^(T)u
+@forall(u∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @det (I+uv^(T))=1-v^(T)u
+@forall(A∈ℝ^(2×2)) @forall(u∈[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]) @det (A+uv^(T))= @det A+v^(T) {adj} (A)u
+@forall(A∈ℝ^(3×3)) @forall(u∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @det (A+uv^(T))= @det A+v^(T) {adj} (A)u
+@forall(A∈ℝ^(2×2)) @forall(u∈[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]) @det (A+uv^(T))= @det A+v^(T)u
+@forall(A∈ℝ^(3×3)) @forall(u∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @det (A+uv^(T))= @det A+v^(T)u
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) @forall(D∈ℝ^(2×2)) @det ⟦A,B;O,D⟧ = @det A @det D
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) @forall(D∈ℝ^(2×2)) @det ⟦A,B;0,D⟧ = @det A @det D
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) @forall(C∈ℝ^(2×2)) @forall(D∈ℝ^(2×2)) @det ⟦A,B;C,D⟧ = @det A @det D- @det B @det C
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) @det ⟦O,A;B,O⟧ =- @det A @det B
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) @det ⟦O,A;B,O⟧ = @det A @det B
+@forall(A∈ℝ^(3×3)) @forall(b∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @det ⟦A,b;0,1⟧ = @det A
+@forall(A∈ℝ^(2×2)) @forall(D∈ℝ^(2×2)) @det ( {diag} (A,D))= @det A+ @det D
+@forall(A∈ℝ^(2×2)) @det (A^(T)A)>=0
+@forall(A∈ℝ^(3×2)) @det (A^(T)A)>=0
+@forall(A∈ℝ^(3×3)) @det (A^(T)A)>=0
+@forall(A∈ℝ^(2×2)) @det (A^(T)A)>0
+@forall(A∈ℝ^(3×2)) @det (A^(T)A)>0
+@forall(A∈ℝ^(2×3)) @det (A^(T)A)=0
+@forall(A∈ℝ^(2×3)) @det (AA^(T))=0
+@forall(u∈[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]) @det (u,v)=- @det (v,u)
+@forall(u∈[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]) @det (u,v)= @det (v,u)
+@forall(u∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(w∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @det (u,v,w)=(u×v)*w
+@forall(u∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(w∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @det (u,v,w)=(v×u)*w
+@forall(a) @forall(b) @forall(u∈[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]) @forall(w∈[-∞,∞]×[-∞,∞]) @det (au+bv,w)=a @det (u,w)+b @det (v,w)
+@forall(k) @forall(u∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @forall(w∈[-∞,∞]×[-∞,∞]×[-∞,∞]) @det (u,v+ku,w)= @det (u,v,w)
+@forall(k) @forall(u∈[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]) @det (ku,kv)=k @det (u,v)
+@forall(A∈ℝ^(2×2)) @forall(u∈[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]) @det (Au,Av)= @det (A) @det (u,v)
+@forall(A∈ℝ^(2×2)) @forall(u∈[-∞,∞]×[-∞,∞]) @forall(v∈[-∞,∞]×[-∞,∞]) @det (Au,Av)= @det (u,v)
+@exists(B∈ℝ^(2×2)) B^(2)=-I
+@exists(B∈ℝ^(3×3)) B^(2)=-I
+@exists(A∈ℝ^(2×2)) @exists(B∈ℝ^(2×2)) AB≠BA
+@exists(A∈ℝ^(2×2)) @exists(B∈ℝ^(2×2)) AB-BA=I
+@exists(A∈ℝ^(2×2)) A^(2)=O∧A≠O
+@exists(A∈ℝ^(3×2)) @exists(B∈ℝ^(2×3)) AB=I_3
+@forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) v≠0⇒ @det (I-((2vv^(T))/(v^(T)v)))=-1
+@forall(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) v≠0⇒ @det (I-((2vv^(T))/(v^(T)v)))=1
+@forall(v∈[-∞,∞]×[-∞,∞]) v≠0⇒ @det (I-((vv^(T))/(v^(T)v)))=0
+@forall(x) @forall(y) @forall(z) @det ⟦1,x,x^(2);1,y,y^(2);1,z,z^(2)⟧ =(y-x)(z-x)(z-y)
+@forall(x) @forall(y) @forall(z) @det ⟦1,x,x^(2);1,y,y^(2);1,z,z^(2)⟧ =(x-y)(z-x)(z-y)
+@forall(r) @forall(theta) @det ⟦cos theta,-r sin theta;sin theta,r cos theta⟧ =r
+@forall(r) @forall(theta) @det ⟦cos theta,-r sin theta;sin theta,r cos theta⟧ =r^(2)
+A= ⟦1,2;3,4⟧ ; @det A≠0⇔ @rank A=2
+A= ⟦1,2;2,4⟧ ; @det A≠0⇔A≠O
+A= ⟦1,2;2,4⟧ ; @det A≠0⇔ @rank A=2
+A= ⟦1,2;3,4⟧ ; @exists(B∈ℝ^(2×2)) AB=I
+A= ⟦1,2;2,4⟧ ; @exists(B∈ℝ^(2×2)) AB=I
+A= ⟦1,2;3,4⟧ ; @forall(B∈ℝ^(2×2)) @det (AB)=-2 @det B
+A= ⟦1,2;3,4⟧ ; @forall(B∈ℝ^(2×2)) AB=BA
+A= ⟦1,2;3,4⟧ ; A {adj} (A)= @det (A)I
+A= ⟦1,2;3,4⟧ ; A {adj} (A)=I
+A= ⟦1,2;3,4⟧ ; @det (e^(A))=e^(@tr A)
+A= ⟦1,2;3,4⟧ ; @det (e^(A))=e^(@det A)
+A= ⟦0,1;0,0⟧ ; e^(A)=I+A
+A= ⟦0,1;1,0⟧ ; e^(A)=I+A
+@forall(A∈ℝ^(3×3)) @det A=0⇔ @exists(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) v≠0∧Av=0
+@forall(A∈ℝ^(3×3)) @det A≠0⇔ @exists(v∈[-∞,∞]×[-∞,∞]×[-∞,∞]) v≠0∧Av=0
+@forall(A∈ℝ^(3×3)) @forall(P∈ℝ^(3×3)) @det P≠0⇒ @det (P^(-1)AP)= @det A
+@forall(A∈ℝ^(2×2)) @forall(P∈ℝ^(2×2)) @det P≠0⇒P^(-1)AP=A
+@forall(A∈ℝ^(3×3)) A^(2)=A⇒ @det A=0∨ @det A=1
+@forall(A∈ℝ^(3×3)) A^(2)=A⇒ @det A=0
+@forall(A∈ℝ^(2×2)) A^(2)=O⇔ @tr A=0∧ @det A=0
+@forall(A∈ℝ^(2×2)) A^(2)=O⇔A=O

@@ -1407,6 +1407,10 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     if let Some(p) = crate::views::matrix_rows::row(source, params) {
         return p.map(|()| Plot::Multi(Vec::new()));
     }
+    // 固有方程式 det(A − λI) = 0 と、座標の名前の関数 x(r, θ) = …（文書 35 の DT2）
+    if let Some(p) = crate::views::matrix_words::unknown_row(source, params).or_else(|| crate::views::coordinate_functions::row(source)) {
+        return p.map(|()| Plot::Multi(Vec::new()));
+    }
     // 極限で確かめる主張（漸近等価・一様収束・収束の矢印）と、集合の包含の主張（文書 21 の RD14・D20・D23）。
     // どちらも今までの道では読めなかった行（@asymp・@unif・@tends、括弧の外の ⊆ など）だけを受ける
     if let Some(p) = crate::claim::limit_claim_row(source, params) {

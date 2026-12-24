@@ -2056,6 +2056,12 @@ impl Parser<'_> {
             ("sigma", Some(Tok::Sub), Some(Tok::LParen), Some(Tok::Func(Func::Min)), Some(Tok::RParen)) => "sigmamin",
             ("sigma", Some(Tok::Sub), Some(Tok::LParen), Some(Tok::Func(Func::Max)), Some(Tok::RParen)) => "sigmamax",
             ("pinv" | "cond", Some(Tok::Var(_) | Tok::LMat), ..) => name,
+            // 余因子行列 adj A（文書 35 の DT2）
+            ("adj", Some(Tok::Var(_) | Tok::LMat), ..) => name,
+            // 単位行列 I_2・E_3、零行列 O_2（決めていない名前だけ。I_2(x) は変形ベッセル関数のまま）
+            (_, next, ..) if next != Some(&Tok::LParen) && next != Some(&Tok::Sub) && !(self.i == 1 && next == Some(&Tok::Rel(Rel::Eq))) && crate::views::matrix_words::sized(name).is_some() => {
+                return Ok(crate::views::matrix_words::sized(name));
+            }
             ("rho", Some(Tok::LParen), ..) => {
                 let mut depth = 0;
                 let inside = self.toks[self.i..].iter().take_while(|t| {
@@ -2675,6 +2681,10 @@ impl Parser<'_> {
             Some(OpKind::Func) => {
                 self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
                 let args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
+                // 列を並べた det(a_1, a_2) は、その列の行列の行列式（文書 35 の DT2）
+                if name == "det" && args.len() > 1 {
+                    return Ok(Expr::Op { op: name, args: vec![Expr::Matrix { rows: 1, cols: args.len(), items: args }] });
+                }
                 Ok(Expr::Op { op: name, args })
             }
             None => err(format!("@{name} という演算子はありません"), pos),
@@ -4633,7 +4643,14 @@ impl Parser<'_> {
             }
             (_, Some(c @ ('ℝ' | 'ℤ' | 'ℕ' | 'ℂ' | 'ℚ'))) => {
                 self.next();
-                SetE::Numbers(c)
+                // 行列の全体 ℝ^(2×3)（文書 35 の DT2。大きさの文字は、使う所でスライダーの値にする）
+                self.matrix_space(c).unwrap_or(SetE::Numbers(c))
+            }
+            // 行列の全体 M_2(ℝ)・M_(2,3)(ℝ)
+            (Tok::Var(n), _) if n.starts_with('M') && !self.names.contains(&n) && self.square_space().is_some() => {
+                let (s, len) = self.square_space().unwrap_or((SetE::Empty, 1));
+                self.i += len;
+                s
             }
             (_, Some('∁')) => {
                 self.next();
@@ -4711,6 +4728,47 @@ impl Parser<'_> {
             },
         };
         self.set_suffix(s)
+    }
+
+    /// `ℝ` の後ろの `^(r×c)`。大きさは数か文字 1 つ。違えば何も読まずに None
+    fn matrix_space(&mut self, c: char) -> Option<SetE> {
+        let at = |k: usize| self.toks.get(self.i + k).map(|t| &t.tok);
+        let (r, k) = (self.size_at(self.i + 2)?, self.size_at(self.i + 4)?);
+        let whole = c == 'ℝ' && at(0) == Some(&Tok::Caret) && at(1) == Some(&Tok::LParen) && at(3) == Some(&Tok::Cross) && at(5) == Some(&Tok::RParen);
+        whole.then(|| {
+            self.i += 6;
+            SetE::Named(format!("{}{r}×{k})", crate::judge::matrices::SPACE))
+        })
+    }
+
+    /// 今の字句からの `M_2(ℝ)`・`M_(2,3)(ℝ)`・`M_(n)(ℝ)` と、その字句の数
+    fn square_space(&self) -> Option<(SetE, usize)> {
+        let at = |k: usize| self.toks.get(self.i + k).map(|t| &t.tok);
+        let Some(Tok::Var(name)) = at(0) else { return None };
+        let (r, c, next) = if let Some(n) = name.strip_prefix('M').filter(|n| n.parse::<u8>().is_ok()) {
+            (n.to_string(), n.to_string(), 1)
+        } else {
+            if name != "M" || (at(1), at(2)) != (Some(&Tok::Sub), Some(&Tok::LParen)) {
+                return None;
+            }
+            let r = self.size_at(self.i + 3)?;
+            match at(4)? {
+                Tok::RParen => (r.clone(), r, 5),
+                Tok::Comma if at(6) == Some(&Tok::RParen) => (r, self.size_at(self.i + 5)?, 7),
+                _ => return None,
+            }
+        };
+        let reals = at(next) == Some(&Tok::LParen) && at(next + 1) == Some(&Tok::Sym('ℝ')) && at(next + 2) == Some(&Tok::RParen);
+        reals.then(|| (SetE::Named(format!("{}{r}×{c})", crate::judge::matrices::SPACE)), next + 3))
+    }
+
+    /// 行列の大きさの字句（正の整数か、文字 1 つ）
+    fn size_at(&self, k: usize) -> Option<String> {
+        match &self.toks.get(k)?.tok {
+            Tok::Num(v) if *v >= 1.0 && v.fract() == 0.0 => Some(format!("{v}")),
+            Tok::Var(n) => Some(n.clone()),
+            _ => None,
+        }
     }
 
     /// 集合の後ろの補集合 ᶜ・逆関係 ^(-1)

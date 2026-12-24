@@ -1,0 +1,137 @@
+# 文書 35（docs/plan-determinant.md）の DT2: 行列を動く文の答えの表。1 行 = 番号 <TAB> 分野 <TAB> 行（LaTeX。;; でつなぐ。最後が調べる文）<TAB> 正しい答え（真・偽）<TAB> 反例・理由
+# 答えは手計算。大きさ・文字・行と列の役を変え、真の例とほぼ同じ数の偽の例を入れてある
+1	積	\forall A,B\in\mathbb R^{2\times2}\left(\det(AB)=\det A\det B\right)	真	行列式の積
+2	積	\forall P,Q\in M_3(\mathbb R)\left(\det(PQ)=\det P\det Q\right)	真	3 次。文字は 18 個
+3	積	\forall A,B\in\mathbb R^{2\times2}\left(\det(A+B)=\det A+\det B\right)	偽	A = B = I で 4 と 2
+4	積	\forall A,B\in\mathbb R^{3\times3}\left(\det(A+B)=\det A+\det B\right)	偽	A = B = I で 8 と 2
+5	積	\forall A,B\in\mathbb R^{2\times2}\left(\det(AB)=\det(BA)\right)	真	どちらも det A det B
+6	積	\forall A,B\in\mathbb R^{2\times2}\left(AB=BA\right)	偽	入れ替えと対角
+7	積	\forall A,B\in\mathbb R^{3\times3}\left(\operatorname{tr}(AB)=\operatorname{tr}(BA)\right)	真	Σ a_ij b_ji
+8	積	\forall A,B\in\mathbb R^{2\times2}\left(\operatorname{tr}(AB)=\operatorname{tr}(A)\operatorname{tr}(B)\right)	偽	A = B = I で 2 と 4
+9	転置	\forall A\in\mathbb R^{2\times2}\left(\det A^{\mathsf T}=\det A\right)	真
+10	転置	\forall X\in\mathbb R^{3\times3}\left(\det X^{\mathsf T}=\det X\right)	真
+11	転置	\forall A\in\mathbb R^{2\times2}\left(\det A^{\mathsf T}=-\det A\right)	偽	A = I
+12	転置	\forall A\in\mathbb R^{3\times3}\left(A^{\mathsf T}=A\right)	偽	対称でない行列
+13	転置	\forall A,B\in\mathbb R^{2\times2}\left((AB)^{\mathsf T}=B^{\mathsf T}A^{\mathsf T}\right)	真
+14	転置	\forall A,B\in\mathbb R^{2\times2}\left((AB)^{\mathsf T}=A^{\mathsf T}B^{\mathsf T}\right)	偽
+15	転置	\forall A\in\mathbb R^{2\times3}\forall B\in\mathbb R^{3\times2}\left((AB)^{\mathsf T}=B^{\mathsf T}A^{\mathsf T}\right)	真	正方でない行列
+16	定数倍	\forall c\in\mathbb R\,\forall A\in\mathbb R^{2\times2}\left(\det(cA)=c^2\det A\right)	真
+17	定数倍	\forall c\in\mathbb R\,\forall A\in\mathbb R^{3\times3}\left(\det(cA)=c^3\det A\right)	真
+18	定数倍	\forall c\in\mathbb R\,\forall A\in\mathbb R^{2\times2}\left(\det(cA)=c\det A\right)	偽	c = 2, A = I で 4 と 2
+19	定数倍	\forall c\in\mathbb R\,\forall A\in\mathbb R^{3\times3}\left(\det(cA)=c^2\det A\right)	偽	c = 2, A = I で 8 と 4
+20	定数倍	\forall A\in\mathbb R^{3\times3}\left(\det(-A)=-\det A\right)	真	奇数次
+21	定数倍	\forall A\in\mathbb R^{2\times2}\left(\det(-A)=-\det A\right)	偽	2 次は変わらない
+22	定数倍	n=3;;\forall A\in\mathbb R^{n\times n}\left(\det(2A)=2^n\det A\right)	真	大きさをスライダーで
+23	定数倍	n=2;;\forall A\in\mathbb R^{n\times n}\left(\det(-A)=-\det A\right)	偽	n = 2
+24	余因子	\forall A\in\mathbb R^{2\times2}\left(A\operatorname{adj}(A)=\det(A)I\right)	真
+25	余因子	\forall A\in\mathbb R^{3\times3}\left(A\operatorname{adj}(A)=\det(A)I\right)	真
+26	余因子	\forall M\in\mathbb R^{3\times3}\left(\operatorname{adj}(M)M=\det(M)I_3\right)	真
+27	余因子	\forall A\in\mathbb R^{2\times2}\left(A\operatorname{adj}(A)=I\right)	偽	A = O
+28	余因子	\forall A\in\mathbb R^{3\times3}\left(A\operatorname{adj}(A)=I\right)	偽	A = O
+29	余因子	\forall A\in\mathbb R^{3\times3}\left(\det(\operatorname{adj}(A))=(\det A)^2\right)	真	n − 1 乗
+30	余因子	\forall A\in\mathbb R^{3\times3}\left(\det(\operatorname{adj}(A))=\det A\right)	偽	A = 2I で 64 と 8
+31	余因子	\forall A\in\mathbb R^{2\times2}\left(\det A\ne0\Rightarrow A^{-1}=\frac{1}{\det A}\operatorname{adj}(A)\right)	真	クラメルの公式
+32	余因子	\forall A\in\mathbb R^{3\times3}\left(\det A\ne0\Rightarrow A^{-1}=\frac{1}{\det A}\operatorname{adj}(A)\right)	真	クラメルの公式
+33	余因子	\forall A\in\mathbb R^{2\times2}\left(\det A\ne0\Rightarrow A^{-1}=\operatorname{adj}(A)\right)	偽	A = 2I
+34	余因子	\forall A\in\mathbb R^{2\times2}\left(\det A\ne0\Rightarrow\det(A^{-1})=\frac{1}{\det A}\right)	真
+35	余因子	\forall A\in\mathbb R^{2\times2}\left(\det A\ne0\Rightarrow\det(A^{-1})=\det A\right)	偽	A = 2I
+36	クラメル	\forall A\in\mathbb R^{2\times2}\forall b,x\in\mathbb R^2\left(Ax=b\Rightarrow\det(A)x_1=b_1A_{22}-b_2A_{12}\right)	真	x_1 det A = det(b, a_2)
+37	クラメル	\forall A\in\mathbb R^{2\times2}\forall b,x\in\mathbb R^2\left(Ax=b\Rightarrow\det(A)x_2=b_1A_{22}-b_2A_{12}\right)	偽	番号の取り違え
+38	クラメル	\forall u,v,b\in\mathbb R^2\forall s,t\in\mathbb R\left(su+tv=b\Rightarrow\det(u,v)s=\det(b,v)\right)	真	列を並べた形
+39	クラメル	\forall u,v,b\in\mathbb R^2\forall s,t\in\mathbb R\left(su+tv=b\Rightarrow\det(u,v)s=\det(u,b)\right)	偽	2 つ目の列は t の分子
+40	ケーリー・ハミルトン	\forall A\in\mathbb R^{2\times2}\left(A^2-\operatorname{tr}(A)A+\det(A)I=O\right)	真
+41	ケーリー・ハミルトン	\forall A\in\mathbb R^{2\times2}\left(A^2+\operatorname{tr}(A)A+\det(A)I=O\right)	偽	A = I で 4I
+42	ケーリー・ハミルトン	\forall A\in\mathbb R^{2\times2}\left(A^2-\operatorname{tr}(A)A-\det(A)I=O\right)	偽	A = I で −2I
+43	ケーリー・ハミルトン	\forall A\in\mathbb R^{3\times3}\left(A^3-\operatorname{tr}(A)A^2+\operatorname{tr}(\operatorname{adj}(A))A-\det(A)I=O\right)	真	3 次。真ん中は余因子の和
+44	ケーリー・ハミルトン	\forall A\in\mathbb R^{3\times3}\left(A^2-\operatorname{tr}(A)A+\det(A)I=O\right)	偽	2 次の式は 3 次で崩れる
+45	逆行列	\forall A\in\mathbb R^{2\times2}\left(\det A\ne0\Leftrightarrow\exists B\in\mathbb R^{2\times2}\left(AB=I\right)\right)	真
+46	逆行列	\forall A\in\mathbb R^{3\times3}\left(\det A\ne0\Leftrightarrow\exists B\in\mathbb R^{3\times3}\left(AB=I\right)\right)	真
+47	逆行列	\forall A\in\mathbb R^{2\times2}\left(\det A\ne0\Leftrightarrow\exists B\left(AB=I\right)\right)	真	B の範囲を書かない
+48	逆行列	\forall A\in\mathbb R^{2\times2}\left(\det A\ne0\Leftrightarrow A\ne O\right)	偽	対角 (1, 0)
+49	逆行列	\forall A\in\mathbb R^{3\times3}\left(\det A\ne0\Leftrightarrow A\ne O\right)	偽	対角 (1, 0, 0)
+50	逆行列	\forall A\in\mathbb R^{2\times2}\exists B\in\mathbb R^{2\times2}\left(AB=I\right)	偽	A = O
+51	逆行列	\forall A,B\in\mathbb R^{2\times2}\left(AB=I\Rightarrow BA=I\right)	真
+52	逆行列	\forall A,B\in\mathbb R^{3\times3}\left(AB=I\Rightarrow BA=I\right)	真
+53	逆行列	\forall A\in\mathbb R^{2\times3}\forall B\in\mathbb R^{3\times2}\left(AB=I_2\Rightarrow BA=I_3\right)	偽	正方でなければ崩れる
+54	逆行列	\forall A\in\mathbb R^{2\times2}\left(\det A\ne0\Leftrightarrow\operatorname{rank}A=2\right)	真
+55	逆行列	\forall A\in\mathbb R^{3\times3}\left(\det A\ne0\Leftrightarrow\operatorname{rank}A=3\right)	真
+56	逆行列	\forall A\in\mathbb R^{3\times3}\left(\det A\ne0\Leftrightarrow\operatorname{rank}A\ge2\right)	偽	対角 (1, 1, 0)
+57	逆行列	\forall A\in\mathbb R^{2\times2}\left(\det A=0\Leftrightarrow\exists v\in\mathbb R^2\left(v\ne0\land Av=0\right)\right)	真
+58	逆行列	\forall A\in\mathbb R^{2\times2}\left(\exists v\in\mathbb R^2\left(v\ne0\land Av=v\right)\right)	偽	A = O
+59	交代	\forall A\in\mathbb R^{3\times3}\left(A^{\mathsf T}=-A\Rightarrow\det A=0\right)	真	奇数次
+60	交代	\forall A\in\mathbb R^{2\times2}\left(A^{\mathsf T}=-A\Rightarrow\det A=0\right)	偽	90° の回転で 1
+61	交代	\forall A\in\mathbb R^{2\times2}\left(A^{\mathsf T}=-A\Rightarrow\det A\ge0\right)	真	b^2
+62	交代	\forall A\in\mathbb R^{3\times3}\left(A^{\mathsf T}=A\Rightarrow\det A=0\right)	偽	I
+63	直交	\forall A\in\mathbb R^{2\times2}\left(A^{\mathsf T}A=I\Rightarrow(\det A)^2=1\right)	真
+64	直交	\forall Q\in\mathbb R^{3\times3}\left(Q^{\mathsf T}Q=I\Rightarrow(\det Q)^2=1\right)	真
+65	直交	\forall A\in\mathbb R^{2\times2}\left(A^{\mathsf T}A=I\Rightarrow\det A=1\right)	偽	裏返し
+66	直交	\forall Q\in\mathbb R^{3\times3}\left(Q^{\mathsf T}Q=I\Rightarrow\det Q=1\right)	偽	裏返し
+67	直交	\forall Q\in\mathbb R^{3\times3}\left(Q^{\mathsf T}Q=I\Rightarrow QQ^{\mathsf T}=I\right)	真
+68	直交	\forall Q\in\mathbb R^{2\times2}\left((\det Q)^2=1\Rightarrow Q^{\mathsf T}Q=I\right)	偽	ずらし
+69	シルベスター	\forall A\in\mathbb R^{2\times3}\forall B\in\mathbb R^{3\times2}\left(\det(I_2+AB)=\det(I_3+BA)\right)	真
+70	シルベスター	\forall A\in\mathbb R^{2\times3}\forall B\in\mathbb R^{3\times2}\left(\det(AB)=\det(BA)\right)	偽	右は階数が 2 以下で 0
+71	シルベスター	\forall A\in\mathbb R^{2\times3}\forall B\in\mathbb R^{3\times2}\left(\det(BA)=0\right)	真
+72	シルベスター	\forall A\in\mathbb R^{2\times3}\forall B\in\mathbb R^{3\times2}\left(\det(AB)=0\right)	偽
+73	シルベスター	\forall u,v\in\mathbb R^3\left(\det(I+uv^{\mathsf T})=1+v^{\mathsf T}u\right)	真	m = 1 のとき
+74	シルベスター	\forall u,v\in\mathbb R^3\left(\det(I+uv^{\mathsf T})=1-v^{\mathsf T}u\right)	偽
+75	階数 1 の足し込み	\forall A\in\mathbb R^{2\times2}\forall u,v\in\mathbb R^2\left(\det(A+uv^{\mathsf T})=\det A+v^{\mathsf T}\operatorname{adj}(A)u\right)	真
+76	階数 1 の足し込み	\forall A\in\mathbb R^{3\times3}\forall u,v\in\mathbb R^3\left(\det(A+uv^{\mathsf T})=\det A+v^{\mathsf T}\operatorname{adj}(A)u\right)	真
+77	階数 1 の足し込み	\forall A\in\mathbb R^{2\times2}\forall u,v\in\mathbb R^2\left(\det(A+uv^{\mathsf T})=\det A+v^{\mathsf T}u\right)	偽
+78	階数 1 の足し込み	\forall A\in\mathbb R^{3\times3}\forall u,v\in\mathbb R^3\left(\det(A+uv^{\mathsf T})=\det A+v^{\mathsf T}u\right)	偽
+79	ブロック	\forall A,B,D\in\mathbb R^{2\times2}\left(\det\begin{pmatrix}A&B\\O&D\end{pmatrix}=\det A\det D\right)	真
+80	ブロック	\forall A,B,D\in\mathbb R^{2\times2}\left(\det\begin{pmatrix}A&B\\0&D\end{pmatrix}=\det A\det D\right)	真	O を 0 と書く
+81	ブロック	\forall A,B,C,D\in\mathbb R^{2\times2}\left(\det\begin{pmatrix}A&B\\C&D\end{pmatrix}=\det A\det D-\det B\det C\right)	偽
+82	ブロック	\forall A,B\in\mathbb R^{2\times2}\left(\det\begin{pmatrix}O&A\\B&O\end{pmatrix}=-\det A\det B\right)	偽	2 次のブロックは + になる
+83	ブロック	\forall A,B\in\mathbb R^{2\times2}\left(\det\begin{pmatrix}O&A\\B&O\end{pmatrix}=\det A\det B\right)	真	列を 4 回入れ替える
+84	ブロック	\forall A\in\mathbb R^{3\times3}\forall b\in\mathbb R^3\left(\det\begin{pmatrix}A&b\\0&1\end{pmatrix}=\det A\right)	真	平行移動を付けた行列
+85	ブロック	\forall A\in\mathbb R^{2\times2}\forall D\in\mathbb R^{2\times2}\left(\det(\operatorname{diag}(A,D))=\det A+\det D\right)	偽
+86	グラム	\forall A\in\mathbb R^{2\times2}\left(\det(A^{\mathsf T}A)\ge0\right)	真
+87	グラム	\forall A\in\mathbb R^{3\times2}\left(\det(A^{\mathsf T}A)\ge0\right)	真	コーシー・ビネで平方の和
+88	グラム	\forall A\in\mathbb R^{3\times3}\left(\det(A^{\mathsf T}A)\ge0\right)	真
+89	グラム	\forall A\in\mathbb R^{2\times2}\left(\det(A^{\mathsf T}A)>0\right)	偽	A = O
+90	グラム	\forall A\in\mathbb R^{3\times2}\left(\det(A^{\mathsf T}A)>0\right)	偽	A = O
+91	グラム	\forall A\in\mathbb R^{2\times3}\left(\det(A^{\mathsf T}A)=0\right)	真	3 次で階数が 2 以下
+92	グラム	\forall A\in\mathbb R^{2\times3}\left(\det(AA^{\mathsf T})=0\right)	偽
+93	列	\forall u,v\in\mathbb R^2\left(\det(u,v)=-\det(v,u)\right)	真
+94	列	\forall u,v\in\mathbb R^2\left(\det(u,v)=\det(v,u)\right)	偽
+95	列	\forall u,v,w\in\mathbb R^3\left(\det(u,v,w)=(u\times v)\cdot w\right)	真	スカラー三重積
+96	列	\forall u,v,w\in\mathbb R^3\left(\det(u,v,w)=(v\times u)\cdot w\right)	偽
+97	列	\forall a,b\in\mathbb R\,\forall u,v,w\in\mathbb R^2\left(\det(au+bv,w)=a\det(u,w)+b\det(v,w)\right)	真	1 列目で線型
+98	列	\forall k\in\mathbb R\,\forall u,v\in\mathbb R^3\,\forall w\in\mathbb R^3\left(\det(u,v+ku,w)=\det(u,v,w)\right)	真	列の足し込み
+99	列	\forall k\in\mathbb R\,\forall u,v\in\mathbb R^2\left(\det(ku,kv)=k\det(u,v)\right)	偽
+100	列	\forall A\in\mathbb R^{2\times2}\forall u,v\in\mathbb R^2\left(\det(Au,Av)=\det(A)\det(u,v)\right)	真	面積の倍率
+101	列	\forall A\in\mathbb R^{2\times2}\forall u,v\in\mathbb R^2\left(\det(Au,Av)=\det(u,v)\right)	偽
+102	存在	\exists B\in\mathbb R^{2\times2}\left(B^2=-I\right)	真	90° の回転
+103	存在	\exists B\in\mathbb R^{3\times3}\left(B^2=-I\right)	偽	(det B)^2 = −1 は無い
+104	存在	\exists A,B\in\mathbb R^{2\times2}\left(AB\ne BA\right)	真
+105	存在	\exists A,B\in\mathbb R^{2\times2}\left(AB-BA=I\right)	偽	トレースが 0 と 2
+106	存在	\exists A\in\mathbb R^{2\times2}\left(A^2=O\land A\ne O\right)	真	べき零
+107	存在	\exists A\in\mathbb R^{3\times2}\exists B\in\mathbb R^{2\times3}\left(AB=I_3\right)	偽	階数が足りない
+108	形	\forall v\in\mathbb R^3\left(v\ne0\Rightarrow\det\left(I-\frac{2vv^{\mathsf T}}{v^{\mathsf T}v}\right)=-1\right)	真	鏡映
+109	形	\forall v\in\mathbb R^3\left(v\ne0\Rightarrow\det\left(I-\frac{2vv^{\mathsf T}}{v^{\mathsf T}v}\right)=1\right)	偽
+110	形	\forall v\in\mathbb R^2\left(v\ne0\Rightarrow\det\left(I-\frac{vv^{\mathsf T}}{v^{\mathsf T}v}\right)=0\right)	真	射影
+111	形	\forall x,y,z\in\mathbb R\left(\det\begin{pmatrix}1&x&x^2\\1&y&y^2\\1&z&z^2\end{pmatrix}=(y-x)(z-x)(z-y)\right)	真	ヴァンデルモンド
+112	形	\forall x,y,z\in\mathbb R\left(\det\begin{pmatrix}1&x&x^2\\1&y&y^2\\1&z&z^2\end{pmatrix}=(x-y)(z-x)(z-y)\right)	偽
+113	形	\forall r,\theta\in\mathbb R\left(\det\begin{pmatrix}\cos\theta&-r\sin\theta\\\sin\theta&r\cos\theta\end{pmatrix}=r\right)	真	極座標
+114	形	\forall r,\theta\in\mathbb R\left(\det\begin{pmatrix}\cos\theta&-r\sin\theta\\\sin\theta&r\cos\theta\end{pmatrix}=r^2\right)	偽
+115	数の行列	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\det A\ne0\Leftrightarrow\operatorname{rank}A=2	真	−2 と 2
+116	数の行列	A=\begin{pmatrix}1&2\\2&4\end{pmatrix};;\det A\ne0\Leftrightarrow A\ne O	偽	0 と O でない行列
+117	数の行列	A=\begin{pmatrix}1&2\\2&4\end{pmatrix};;\det A\ne0\Leftrightarrow\operatorname{rank}A=2	真	どちらも成り立たない
+118	数の行列	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\exists B\in\mathbb R^{2\times2}\left(AB=I\right)	真	逆行列
+119	数の行列	A=\begin{pmatrix}1&2\\2&4\end{pmatrix};;\exists B\in\mathbb R^{2\times2}\left(AB=I\right)	偽	det A = 0
+120	数の行列	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\forall B\in\mathbb R^{2\times2}\left(\det(AB)=-2\det B\right)	真
+121	数の行列	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\forall B\in\mathbb R^{2\times2}\left(AB=BA\right)	偽
+122	数の行列	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A\operatorname{adj}(A)=\det(A)I	真
+123	数の行列	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A\operatorname{adj}(A)=I	偽	−2I
+124	数の行列	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\det(e^A)=e^{\operatorname{tr}A}	真	e^5
+125	数の行列	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\det(e^A)=e^{\det A}	偽	e^5 と e^{−2}
+126	数の行列	A=\begin{pmatrix}0&1\\0&0\end{pmatrix};;e^A=I+A	真	A^2 = O
+127	数の行列	A=\begin{pmatrix}0&1\\1&0\end{pmatrix};;e^A=I+A	偽
+128	核	\forall A\in\mathbb R^{3\times3}\left(\det A=0\Leftrightarrow\exists v\in\mathbb R^3\left(v\ne0\land Av=0\right)\right)	真	潰れる向きがある
+129	核	\forall A\in\mathbb R^{3\times3}\left(\det A\ne0\Leftrightarrow\exists v\in\mathbb R^3\left(v\ne0\land Av=0\right)\right)	偽	A = I
+130	相似	\forall A,P\in\mathbb R^{3\times3}\left(\det P\ne0\Rightarrow\det(P^{-1}AP)=\det A\right)	真
+131	相似	\forall A,P\in\mathbb R^{2\times2}\left(\det P\ne0\Rightarrow P^{-1}AP=A\right)	偽
+132	べき	\forall A\in\mathbb R^{3\times3}\left(A^2=A\Rightarrow\det A=0\lor\det A=1\right)	真	d^2 = d
+133	べき	\forall A\in\mathbb R^{3\times3}\left(A^2=A\Rightarrow\det A=0\right)	偽	A = I
+134	べき	\forall A\in\mathbb R^{2\times2}\left(A^2=O\Leftrightarrow\operatorname{tr}A=0\land\det A=0\right)	真
+135	べき	\forall A\in\mathbb R^{2\times2}\left(A^2=O\Leftrightarrow A=O\right)	偽	べき零

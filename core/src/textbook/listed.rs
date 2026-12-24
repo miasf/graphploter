@@ -158,7 +158,7 @@ mod tests {
     fn two_points_are_a_list_and_two_numbers_are_an_interval() {
         let lines = ["A=(0,0)", "B=(2,1)", "C=((A+B)/(2))", "P(s)=(s,s^(2))", "f(s)=s^(2)", "u=3", "M=[A,B]", "K=[1,2,4]", "I=[1,4]"];
         let params = Params::new();
-        let sheet = Sheet { params: &params, lines: lines.iter().map(|l| l.to_string()).collect(), others: Vec::new() };
+        let sheet = Sheet { params: &params, lines: lines.iter().map(|l| l.to_string()).collect(), others: Vec::new(), permutations: Default::default(), entries: Default::default() };
         for (text, want) in [
             ("A", true),
             ("C", true),

@@ -52,6 +52,7 @@ pub mod chain;
 pub mod choice;
 pub(crate) mod complex_sets;
 pub(crate) mod construct;
+pub(crate) mod coordinate_functions;
 pub(crate) mod convergence;
 pub(crate) mod convexity;
 pub mod darboux;
@@ -71,6 +72,7 @@ pub(crate) mod joint;
 pub mod lines;
 pub(crate) mod matrix_rows;
 pub(crate) mod matrix_sets;
+pub(crate) mod matrix_words;
 pub mod measure;
 pub(crate) mod neighborhood;
 pub(crate) mod nets;
@@ -303,6 +305,9 @@ pub(crate) const CALLS: &[(&str, CallFn)] = &[
     // 擬似逆行列・条件数（文書 30 の DF4）
     ("pinv", subspaces::values::pinv),
     ("cond", subspaces::values::cond),
+    // 余因子行列・対角行列（文書 35 の DT2）
+    ("adj", matrix_words::adj),
+    ("diag", matrix_words::diag),
     // 確率の行列の定常分布・吸い込まれる確率・平均の歩数（文書 30 の DF11）
     ("stationary", chain::values::still),
     ("absorb", chain::values::absorb),
