@@ -631,8 +631,8 @@ fn nest(place: &Place, s: &mut Scene, set: &Set, digits: bool) {
     let pick = picked(place.row, at.len());
     put(place, s, &g, &at, pick, digits);
     match rank(&set) {
-        Some(r) => s.note(format!("いちばん上がこの集合（階数 {r}）。同じ集合は 1 つの点")),
-        None => s.note("いちばん上がこの集合。同じものは 1 つの点"),
+        Some(r) => s.note(format!("上がこの集合（階数 {r}）。同じ集合は 1 つの点")),
+        None => s.note("上がこの集合。同じものは 1 つの点"),
     }
     told(s, &g, pick, digits);
 }
@@ -684,7 +684,7 @@ fn tree(place: &Place, s: &mut Scene, set: &Set, digits: bool) {
         .collect();
     let pick = picked(place.row, at.len());
     put(place, s, &g, &at, pick, digits);
-    s.note(format!("いちばん上がこの集合。同じ集合も、出てくる所ごとに 1 つの点（{} 個）", crate::timing::count_text(size)));
+    s.note(format!("上がこの集合。出てくる所ごとに 1 つの点（{} 個）", crate::timing::count_text(size)));
     told(s, &g, pick, digits);
 }
 
