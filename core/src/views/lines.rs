@@ -385,6 +385,33 @@ fn opened_tree(row: &Row, set: &SetE) -> Option<(Tree, bool)> {
     Some((Tree::of(row, &shown.set, 0)?, shown.seen))
 }
 
+/// 数直線の集合の、見えている範囲の線・点・端の印（値と、含まないか）
+#[derive(Debug, Clone, Default)]
+pub(super) struct OnLine {
+    pub spans: Vec<(f64, f64)>,
+    pub points: Vec<f64>,
+    pub ends: Vec<(f64, bool)>,
+}
+
+/// 集合を、ほかの機能が自分の絵に描けるように線と点に直す（上限の証拠。文書 33 の TS1）。区間と点に直せなければ None
+pub(super) fn on_line(row: &Row, set: &SetE) -> Option<OnLine> {
+    let (tree, _) = opened_tree(row, &open_builder(set))?;
+    steps::check(&tree).ok()?;
+    let (lo, hi) = (row.view[0], row.view[1]);
+    let mut out = OnLine::default();
+    for p in tree.pieces(Some((lo, hi, pixel(row)))).0 {
+        match p {
+            Piece::Point(v) => out.points.extend((lo..=hi).contains(&v.v).then_some(v.v)),
+            Piece::Span { lo: a, hi: b } => {
+                out.ends.extend(a.iter().chain(&b).map(|(v, open)| (v.v, *open)).filter(|e| (lo..=hi).contains(&e.0)));
+                let (from, to) = (a.map_or(lo, |e| e.0.v.max(lo)), b.map_or(hi, |e| e.0.v.min(hi)));
+                out.spans.extend((from < to).then_some((from, to)));
+            }
+        }
+    }
+    Some(out)
+}
+
 /// 数直線の集合と平面の集合を混ぜた演算の誤り（混ざっていなければ None）
 fn mixed(set: &SetE) -> Option<String> {
     let (sign, a, b) = match set {

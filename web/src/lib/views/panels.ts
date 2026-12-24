@@ -43,6 +43,7 @@ import SpreadSettings from './SpreadSettings.svelte'
 import StatesSettings from './StatesSettings.svelte'
 import StepsSettings from './StepsSettings.svelte'
 import SubspacesSettings from './SubspacesSettings.svelte'
+import SupremumSettings from './SupremumSettings.svelte'
 import SurfaceGeometrySettings from './SurfaceGeometrySettings.svelte'
 import TableSettings from './TableSettings.svelte'
 import TimeFrequencySettings from './TimeFrequencySettings.svelte'
@@ -88,6 +89,7 @@ export const PANELS: readonly ViewPanels[] = [
   // いちばん上: 入れると、ほかの機能の絵（と ⚙ の項目）に替わることがあるので、押したスイッチが動かないように
   { feature: 'neighborhood', settings: NeighborhoodSettings },
   { feature: 'construct', settings: ConstructSettings },
+  { feature: 'supremum', settings: SupremumSettings },
   { feature: 'random', settings: RandomSettings },
   { feature: 'data', settings: DataSettings },
   { feature: 'evolve', settings: EvolveSettings },

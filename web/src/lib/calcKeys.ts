@@ -345,7 +345,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('Π∈', '\\prod_{n\\in#?}#?', '集合の上の総積'),
         key('⋁', '\\bigvee_{k=1}^{#?}#?', '添字で並べた論理和'),
         key('⋀', '\\bigwedge_{k=1}^{#?}#?', '添字で並べた論理積'),
-        { ...key('sup', '\\sup_{t\\in\\left[#?,#?\\right]}#0', '上限（長押しで開いた範囲 (a, b)・ℝ・条件を下に書く sup{‖v‖=1} ‖Av‖・max{x²+y²=1}・条件に合ういちばん大きい元 max{t ∈ 範囲 | 条件}（無ければ誤り）・いちばん小さい元 min）'), variants: ['\\sup_{\\left\\|v\\right\\|=1}\\left\\|Av\\right\\|', '\\max_{x^2+y^2=1}#0', '\\sup_{t\\in\\left(#?,#?\\right)}#0', '\\sup_{t\\in\\mathbb{R}}#0', '\\max\\left\\{t\\in\\left[#?,#?\\right]\\mid#?\\right\\}', '\\min\\left\\{t\\in\\left[#?,#?\\right]\\mid#?\\right\\}'] },
+        { ...key('sup', '\\sup_{t\\in\\left[#?,#?\\right]}#0', '上限（長押しで集合の上限 sup{… | …}・定義どおりの「上界の中の最小」min{b | ∀s ∈ S, s ≤ b}・開いた範囲 (a, b)・ℝ・条件を下に書く sup{‖v‖=1} ‖Av‖・max{x²+y²=1}・条件に合ういちばん大きい元 max{t ∈ 範囲 | 条件}（無ければ誤り）・いちばん小さい元 min）'), variants: ['\\sup\\left\\{#?\\mid#?\\right\\}', '\\min\\left\\{b\\mid\\forall s\\in#?,\\ s\\le b\\right\\}', '\\sup_{\\left\\|v\\right\\|=1}\\left\\|Av\\right\\|', '\\max_{x^2+y^2=1}#0', '\\sup_{t\\in\\left(#?,#?\\right)}#0', '\\sup_{t\\in\\mathbb{R}}#0', '\\max\\left\\{t\\in\\left[#?,#?\\right]\\mid#?\\right\\}', '\\min\\left\\{t\\in\\left[#?,#?\\right]\\mid#?\\right\\}'] },
         { ...key('inf', '\\inf_{t\\in\\left[#?,#?\\right]}#0', '下限（長押しで開いた範囲 (a, b)・ℝ・条件を下に書く inf{‖v‖=1} ‖Av‖・min{x²+y²=1}）'), variants: ['\\inf_{\\left\\|v\\right\\|=1}\\left\\|Av\\right\\|', '\\min_{x^2+y^2=1}#0', '\\inf_{t\\in\\left(#?,#?\\right)}#0', '\\inf_{t\\in\\mathbb{R}}#0'] },
         // 部分集合を動く和（文書 21 の RD14）
         key('Σ⊆', '\\sum_{J\\subseteq#?}#?', '部分集合を動く和 Σ_{J ⊆ S}（S は要素を並べた集合。中の |J| は J の要素の数。∅ ≠ J ⊆ S で空集合を除く）'),
