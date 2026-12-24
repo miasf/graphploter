@@ -878,6 +878,10 @@ fn call_rules(f: Func, a: &[Term]) -> Option<Term> {
             let bits: Option<Vec<bool>> = a.iter().map(|t| t.as_rat().and_then(|q| if q.is_zero() { Some(false) } else { (*q == Rat::ONE).then_some(true) })).collect();
             crate::value_logic::apply(f, &bits?).map(|v| Term::int(v as i64))
         }
+        Func::Perm => {
+            let args: Option<Vec<f64>> = a.iter().map(|t| int_arg(t).and_then(|k| i64::try_from(&k).ok()).map(|k| k as f64)).collect();
+            crate::permutation::value(&args?).map(|v| Term::int(v as i64))
+        }
         Func::Mod if a.len() == 2 => {
             // mod(a, b) = a − b⌊a/b⌋（今の道と同じ: 結果は b と同じ符号）
             let (x, y) = (a[0].as_rat()?, a[1].as_rat()?);

@@ -61,6 +61,8 @@ impl Taken {
 pub(super) const KINDS: &[Kind] = &[
     // 代数（文書 32 の BA2）: 演算の添字 x∨_(K)y と、K⊨φ
     Kind { label: "代数", example: "K", used: algebraic, sure: algebraic, strict: true, take: algebra },
+    // 行列（文書 35 の DT1）: 番号が 2 つの成分 M_(1,2)・小行列
+    Kind { label: "行列", example: "A", used: gridded, sure: gridded, strict: true, take: grid },
     Kind { label: "関数", example: "g", used: called, sure: surely_called, strict: false, take: function },
     Kind { label: "関係", example: "≤", used: between, sure: never, strict: false, take: relation },
     Kind { label: "数列", example: "a", used: indexed, sure: surely_indexed, strict: true, take: sequence },
@@ -81,6 +83,27 @@ fn algebraic(body: &Scan, k: &str) -> bool {
 fn algebra(world: &mut World, arg: &str, locals: &[String]) -> Result<Option<Taken>, String> {
     let name = arg.trim().trim_matches(['{', '}']);
     Ok(crate::algebra::is_name(&crate::views::unwritten(name)).then(|| Taken::text(world, arg.trim().into(), locals)))
+}
+
+/// 番号が 2 つの成分か、小行列 `@minor(M,1,j)` に使われているか
+fn gridded(body: &Scan, m: &str) -> bool {
+    body.uses(m).any(|k| crate::textbook::entries::paired(body, k) || k > 1 && body.tok(k - 1) == Some(&Tok::LParen) && matches!(body.tok(k - 2), Some(Tok::Op(o)) if o == "minor"))
+}
+
+/// 行列の名前はそのまま、行列の式 `AB`・`⟦1,2;3,4⟧`・`A^(T)` は隠れた定義に
+fn grid(world: &mut World, arg: &str, locals: &[String]) -> Result<Option<Taken>, String> {
+    let Some(scan) = Scan::new(arg).filter(|s| world.is_matrix(s, locals)) else { return Ok(None) };
+    let own = Taken::text(world, arg.trim().into(), locals);
+    if scan.len_tokens() == 1 {
+        return Ok(Some(own));
+    }
+    if !own.locals.is_empty() {
+        return Err(format!("行列の式 {} の {} は、この場所だけの文字です。行列を先に決めてください", arg.trim(), own.locals.join(", ")));
+    }
+    let text = world.hide_matrix(format!("{}{MARK}", own.key), arg.trim());
+    let mut out = Taken::text(world, text, locals);
+    out.names.extend(own.names);
+    Ok(Some(out))
 }
 
 impl Kind {

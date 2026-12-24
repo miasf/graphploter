@@ -417,6 +417,10 @@ fn call(f: Func, args: &[Node], at: &[Int]) -> Option<Rat> {
         Func::ModInv => Rat::from(mod_inverse(&whole(0)?, &whole(1)?)?),
         Func::Totient => Rat::from(totient(&whole(0).filter(|n| *n > Int::ZERO)?, &Budget::new(1_000_000)).ok()?),
         Func::IsPrime => truth(is_prime(&whole(0)?)),
+        Func::Perm => {
+            let args: Option<Vec<f64>> = (0..args.len()).map(|k| small(&whole(k)?).map(|v| v as f64)).collect();
+            Rat::from(Int::from(crate::permutation::value(&args?)? as i64))
+        }
         Func::Sqrt => {
             let a = value(0).filter(|a| *a >= Rat::ZERO)?;
             Rat::from(exact_root(a.numerator(), 2)?) / Rat::from(exact_root(&Int::from(a.denominator().clone()), 2)?)

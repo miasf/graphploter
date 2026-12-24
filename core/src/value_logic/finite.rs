@@ -214,6 +214,9 @@ impl<'a> Truth<'a> {
                 if rounded {
                     return Err(Stop::Unknown);
                 }
+                if opened.is_err() {
+                    return self.placed(e);
+                }
                 let v = Rc::new(match opened.map_err(|_| Stop::Unknown)? {
                     Expr::Tuple(v) => v,
                     e => vec![e],
@@ -223,6 +226,21 @@ impl<'a> Truth<'a> {
             }
         };
         items.iter().map(|e| self.value(e)).collect()
+    }
+
+    /// 文字のままでは開けない式（行列の成分 $A_{i,\sigma(i)}$ の番号が ∀ の文字など）を、整数の名前に今の値を入れてから開いた値
+    fn placed(&mut self, e: &Expr) -> Result<Point, Stop> {
+        let env: Vec<(String, f64)> = self.env.iter().filter_map(|(n, v)| Some((n.clone(), i64::try_from(&as_int(v)?).ok()? as f64))).collect();
+        let put = e.substitute(&|n: &str| env.iter().rev().find(|x| x.0 == n).map(|x| Expr::Num(x.1)));
+        if put == *e {
+            return Err(Stop::Unknown);
+        }
+        let (opened, rounded) = crate::expand::expand_exactly(&put, self.params);
+        match opened.map_err(|_| Stop::Unknown)? {
+            _ if rounded => Err(Stop::Unknown),
+            Expr::Tuple(v) => v.iter().map(|e| self.value(e)).collect(),
+            e => Ok(vec![self.value(&e)?]),
+        }
     }
 
     /// 展開した式の値
@@ -338,10 +356,7 @@ impl<'a> Truth<'a> {
             },
             SetE::Builder { point, cond } => {
                 // {点 ∣ 点 ∈ S, …}: S の要素のうち、条件に合うもの
-                let parts: Vec<&Formula> = match &**cond {
-                    Formula::And(v) => v.iter().collect(),
-                    f => vec![f],
-                };
+                let parts = conjuncts(cond);
                 let base = parts.iter().find_map(|f| if let Formula::In(e, s) = f { (e == point).then_some(s) } else { None });
                 let items = match base {
                     Some(base) => match self.elements(base) {
@@ -470,6 +485,14 @@ impl<'a> Truth<'a> {
     }
 }
 
+/// 「かつ」で並んだ条件（入れ子の「かつ」も開く）
+fn conjuncts(f: &Formula) -> Vec<&Formula> {
+    match f {
+        Formula::And(v) => v.iter().flat_map(conjuncts).collect(),
+        f => vec![f],
+    }
+}
+
 /// 値を入れた文の、数どうしの ≠ だけで決まる部分をまとめる（d ∣ n は「n = 0 なら d = 0」の場合も持つので、n = 30 を入れたらその場合を外す）
 fn settled(f: &Formula) -> Formula {
     let both = |v: &[Formula]| v.iter().map(settled).collect::<Vec<_>>();
@@ -520,6 +543,14 @@ fn bit_points(point: &Expr, cond: &Formula, params: &Params) -> Option<Rc<Vec<Po
     }
     let bit = |code: usize, k: usize| if code >> (n - 1 - k) & 1 == 1 { Rat::ONE } else { Rat::ZERO };
     Some(Rc::new((0..1usize << n).map(|c| (0..n).map(|k| bit(c, k)).collect()).collect()))
+}
+
+/// 整数だけの有限集合の要素。並べられなければ None
+pub(crate) fn whole_numbers(s: &SetE, params: &Params) -> Option<Vec<i64>> {
+    let mut t = Truth::new(params);
+    let found = t.elements(s).ok()?;
+    crate::expand::note_params(&t.used);
+    found.iter().map(|p| if let [v] = p.as_slice() { i64::try_from(&as_int(v)?).ok() } else { None }).collect()
 }
 
 /// 条件で絞った有限集合 `⦃z∣z∈D∧…⦄` の要素（条件は分数で正確に調べる）。並べられなければ None
@@ -573,6 +604,14 @@ fn free_names(f: &Formula) -> Vec<String> {
     fn masked(e: &Expr) -> Expr {
         e.rewrite(&|x| {
             let Expr::Op { op, args } = x else { return None };
+            // 個数 #{(i, j) ∣ …} の i, j も
+            if let ("measure", [Expr::Var(_), Expr::Cond(c)]) = (op.as_str(), args.as_slice()) {
+                let Formula::Set(SetE::Builder { point, cond }) = &**c else { return None };
+                let (mut bound, mut inner) = (Vec::new(), Vec::new());
+                point.collect_vars(&mut bound);
+                cond.rewrite_exprs(&|e| Some(masked(e))).collect_vars(&mut inner);
+                return Some(Expr::Tuple(inner.into_iter().filter(|v| !bound.contains(v)).map(Expr::Var).collect()));
+            }
             if !matches!(op.as_str(), "sumset" | "prodset") {
                 return None;
             }
@@ -624,7 +663,7 @@ pub(crate) fn uses_logic(f: &Formula, params: &Params) -> bool {
         let whole = |e: &Expr| {
             let hit = std::cell::Cell::new(super::uses(e));
             e.rewrite(&|x| {
-                if matches!(x, Expr::Call(crate::functions::Func::Gcd | crate::functions::Func::Lcm, _)) || matches!(x, Expr::Apply { name, .. } if crate::algebra::residuum(name)) {
+                if matches!(x, Expr::Call(crate::functions::Func::Gcd | crate::functions::Func::Lcm | crate::functions::Func::Perm, _)) || matches!(x, Expr::Apply { name, .. } if crate::algebra::residuum(name)) {
                     hit.set(true);
                 }
                 None
@@ -649,6 +688,8 @@ pub(crate) fn statement(source: &str, params: &Params, any: bool) -> Option<Resu
     if !quantified(&f) && !counts(&f) {
         return None;
     }
+    // 置換を動かす文（文書 35 の DT1）は、いつも全部を調べる
+    let any = any || matches!(&f, Formula::Quant { var, .. } if crate::textbook::permutations::moving(var));
     // 命令の引数に書いた関数の名前 walsh(f) は、決まっている名前
     let defined = crate::expand::names();
     if free_names(&f).iter().any(|v| !params.contains_key(v) && !defined.contains(v)) || !any && !counts(&f) && !uses_logic(&f, params) {
@@ -674,7 +715,7 @@ pub(crate) fn statement(source: &str, params: &Params, any: bool) -> Option<Resu
     } else {
         format!("（{} のとき）", t.used.iter().filter_map(|n| params.get(n).map(|v| format!("{} = {}", crate::expand::screen_name(n), v.re))).collect::<Vec<_>>().join("、"))
     };
-    let shown = t.evidence.iter().map(|(n, v)| format!("{} = {v}", crate::expand::screen_name(n))).collect::<Vec<_>>().join("、");
+    let shown = t.evidence.iter().map(|(n, v)| format!("{} = {}", crate::expand::screen_name(n), crate::textbook::permutations::value_text(n, v).unwrap_or_else(|| v.to_string()))).collect::<Vec<_>>().join("、");
     let all = format!("{} 組の全部", crate::timing::count_text(t.leaves as f64));
     crate::expand::set_kind(match (got, lead) {
         (Ok(true), Some(false)) => format!("成り立つ（真）{when}。{all}で確かめた"),

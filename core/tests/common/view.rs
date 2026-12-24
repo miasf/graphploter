@@ -9,7 +9,6 @@
 
 use graph_core::equation::{Plot, Space};
 use graph_core::eval::Params;
-use graph_core::expand::{install, Defs};
 use graph_core::scene::{Layer, Scene, P3};
 use graph_core::views::{look, Look};
 use graph_core::MeshResult;
@@ -57,8 +56,9 @@ impl Sheet {
     /// k 行目を読む（画面と同じく、定義には全部の行を渡す）
     pub fn read(&self, k: usize) -> Result<Look, String> {
         let params = self.values();
-        let _defs = install(Defs::parse(&self.rows.join("\n"), &params));
-        look(&self.rows[k], &params, &Space::standard(), self.view, self.flat, &self.settings.join("\n"))
+        let mut own = [self.rows[k].clone()];
+        let _defs = graph_core::generic::install(&self.rows.join("\n"), &mut own, &params)?;
+        look(&own[0], &params, &Space::standard(), self.view, self.flat, &self.settings.join("\n"))
     }
 
     fn ok(&self, k: usize) -> Look {

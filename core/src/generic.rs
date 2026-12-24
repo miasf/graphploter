@@ -85,6 +85,8 @@ pub(crate) struct World<'a> {
     arity: BTreeMap<String, usize>,
     /// 集合の名前（集合の族 `B(r)` の B も。使うときは括弧つき）
     pub(crate) sets: BTreeSet<String>,
+    /// 行列の名前（`A=⟦…⟧`・`B=A^(T)`）
+    matrices: BTreeSet<String>,
     /// 数列の名前（`a_(n)=…` の a）
     pub(crate) sequences: BTreeSet<String>,
     /// 点の名前と、成分の数
@@ -454,6 +456,7 @@ impl<'a> World<'a> {
             functions: plain,
             arity,
             sets: BTreeSet::new(),
+            matrices: BTreeSet::new(),
             sequences: lines.iter().filter_map(|l| sequence_name(l)).collect(),
             points: BTreeMap::new(),
             tuples,
@@ -497,6 +500,17 @@ impl<'a> World<'a> {
                 break;
             }
         }
+        loop {
+            let before = world.matrices.len();
+            for (name, right) in &named {
+                if world.is_matrix(right, &[]) {
+                    world.matrices.insert(name.clone());
+                }
+            }
+            if world.matrices.len() == before {
+                break;
+            }
+        }
         // 集合の名前と族・点の名前。定義が定義を使ってもよいように、増えなくなるまで
         loop {
             let before = world.sets.len() + world.points.len();
@@ -518,6 +532,38 @@ impl<'a> World<'a> {
         }
         world.functions.retain(|f| !world.sets.contains(f));
         Some(world)
+    }
+
+    /// 書き方と名前から、行列と分かる文か: 行列の名前と `⟦…⟧` の積・和・べき・転置・逆行列・小行列（成分・行列式の中は見ない）
+    pub(crate) fn is_matrix(&self, s: &Scan, locals: &[String]) -> bool {
+        let mut found = false;
+        let mut k = 0;
+        while k < s.len_tokens() {
+            match s.tok(k) {
+                Some(Tok::LMat) => {
+                    let Some(e) = s.close(k) else { return false };
+                    // 1 列だけの ⟦…⟧ はベクトル
+                    found |= s.arguments(k, e).len() > 1;
+                    k = e;
+                }
+                Some(Tok::Var(v)) if s.tok(k + 1) != Some(&Tok::Sub) => found |= self.matrices.contains(v) && !locals.contains(v),
+                Some(Tok::Var(_)) => {
+                    let Some(e) = s.close(k + 2) else { return false };
+                    k = e;
+                }
+                Some(Tok::Op(o)) if matches!(o.as_str(), "transpose" | "inv") => {}
+                // 小行列・行列式など: 引数の中の行列は数えない
+                Some(Tok::Op(o)) if matches!(o.as_str(), "minor" | "det" | "tr") && s.tok(k + 1) == Some(&Tok::LParen) => {
+                    found |= o == "minor";
+                    let Some(e) = s.close(k + 1) else { return false };
+                    k = e;
+                }
+                Some(Tok::Num(_) | Tok::Plus | Tok::Minus | Tok::Star | Tok::Slash | Tok::Caret | Tok::LParen | Tok::RParen) => {}
+                _ => return false,
+            }
+            k += 1;
+        }
+        found
     }
 
     /// 書き方と名前から、集合と分かる文か
@@ -808,6 +854,14 @@ impl<'a> World<'a> {
         let name = self.hide(key.clone(), "", right, false);
         self.sets.remove(&key);
         self.points.insert(key, n);
+        name
+    }
+
+    /// 隠れた行列の定義 `名前=⟦…⟧`
+    pub(crate) fn hide_matrix(&mut self, key: String, right: &str) -> String {
+        let name = self.hide(key.clone(), "", right, false);
+        self.sets.remove(&key);
+        self.matrices.insert(key);
         name
     }
 

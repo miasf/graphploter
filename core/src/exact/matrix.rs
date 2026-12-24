@@ -47,6 +47,31 @@ impl EMat {
         EMat { rows: n, cols: n, a }
     }
 
+    /// i 行と j 列（1 始まり）を除いた小行列
+    pub fn without(&self, i: &super::num::Int, j: &super::num::Int) -> Option<EMat> {
+        let inside = |k: &super::num::Int, n: usize| usize::try_from(k).ok().filter(|k| (1..=n).contains(k)).map(|k| k - 1);
+        let (i, j) = (inside(i, self.rows)?, inside(j, self.cols)?);
+        if self.rows < 2 || self.cols < 2 {
+            return None;
+        }
+        let a = (0..self.rows * self.cols).filter(|k| k / self.cols != i && k % self.cols != j).map(|k| self.a[k].clone()).collect();
+        Some(EMat { rows: self.rows - 1, cols: self.cols - 1, a })
+    }
+
+    /// 符号を付けない置換の和（使った列の組ごとに覚える）
+    pub fn permanent(&self) -> Option<Term> {
+        let n = self.rows;
+        if n != self.cols || n > 12 {
+            return None;
+        }
+        let mut now = vec![Term::one(); 1 << n];
+        for set in 1usize..1 << n {
+            let row = set.count_ones() as usize - 1;
+            now[set] = add((0..n).filter(|c| set >> c & 1 == 1).map(|c| mul(vec![self.at(row, c).clone(), now[set & !(1 << c)].clone()])).collect());
+        }
+        now.pop()
+    }
+
     pub fn transpose(&self) -> EMat {
         let mut a = Vec::with_capacity(self.a.len());
         for j in 0..self.cols {

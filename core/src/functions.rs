@@ -155,6 +155,9 @@ pub enum Func {
     /// 行列の特異値・スペクトル半径（文書 30 の DF4。引数は求める値の番号・大きさ・成分。中身は [`crate::views::subspaces::values`]）。
     /// 利用者は名前で呼べない（$\sigma_{\min}(M)$ などを展開して作る）。GPU では描かず、CPU で計算する
     MatVal,
+    /// 置換の計算 `@permute(何, n, σ, b)`（文書 35 の DT1。中身は [`crate::permutation`]）。利用者は名前で呼べない
+    /// （$\sigma(i)$・$\operatorname{sgn}(\sigma)$ を書き直して作る）。GPU では描かず、CPU で計算する
+    Perm,
 }
 
 /// 場合分け [`Func::Piece`] の引数（`n` 個。`get(i)` は i 番目の引数の実部）のうち、選ばれた値の番号。どの場合も成り立たなければ None
@@ -288,6 +291,7 @@ const TABLE: &[(Func, &[&str], &[usize])] = &[
     (Func::Guard, &[], &[2]),
     (Func::RandAt, &[], &[]),
     (Func::MatVal, &[], &[]),
+    (Func::Perm, &[], &[4]),
     (Func::BAnd, &[], &[2]),
     (Func::BOr, &[], &[2]),
     (Func::BXor, &[], &[2]),
@@ -519,6 +523,10 @@ impl Func {
             (Func::LambertW, 1) => sp::lambert_w(0.0, x[0]),
             (Func::RandAt, 7) => crate::views::random::rand_at(x),
             (Func::MatVal, n) if n > 3 => crate::views::subspaces::values::at_complex(x),
+            (Func::Perm, 4) => {
+                let args: Vec<f64> = x.iter().map(|z| if z.im == 0.0 { z.re } else { f64::NAN }).collect();
+                r(crate::permutation::value(&args).unwrap_or(f64::NAN))
+            }
             (Func::Guard, 2) => if x[1].re >= 0.0 { x[0] } else { nan },
             (Func::BAnd | Func::BOr | Func::BXor | Func::BImp, 2) | (Func::BNot, 1) => {
                 let bits: Vec<f64> = x.iter().map(|z| if z.im == 0.0 { z.re } else { f64::NAN }).collect();
