@@ -1824,7 +1824,7 @@ class Converter {
       this.i = save
       return false
     }
-    if (!/(?:[∧∨¬⇒⇐⇔⊕⊓⊔⋆⊨⊭∘=<>◇]|@dalembert)\s*$/.test(this.out) && !this.structureIndex()) return false
+    if (!/(?:[∧∨¬⇒⇐⇔⊕⊓⊔⋆⊞⊠⊨⊭∘=<>◇]|@dalembert)\s*$/.test(this.out) && !this.structureIndex()) return false
     const before = this.out.trimEnd().replace(/\s*@dalembert$/, '□')
     const sub = this.arg().trim()
     if (sub === '') throw new LatexError('記号の添字には、代数の名前を書いてください（例: x ∧_K y）')
@@ -3560,7 +3560,7 @@ class Converter {
         }
         const rows = this.environment(env)
         // 左上に演算の記号のある行列は、見出しつきの演算表
-        if (/^[pb]matrix$/.test(env) && rows.length > 1 && /^[∧∨¬⇒⊓⊔⋆⊕∘]$/.test((rows[0][0] ?? '').trim())) {
+        if (/^[pb]matrix$/.test(env) && rows.length > 1 && /^[∧∨¬⇒⊓⊔⋆⊞⊠⊕∘]$/.test((rows[0][0] ?? '').trim())) {
           this.operationTable(rows)
           return
         }
@@ -9682,6 +9682,7 @@ function planeMapRow(latex: string): string | null {
     if (long[1]) return convertLatex(`${long[1]}\\left(${names.join(',')}\\right)=${long[3]}`)
     const linear = names.join('') === 'xyz' && LINEAR_TAIL.test(long[3]) && !/^\s*(?:\\left\s*)?\([^()]*\)\s*$/.test(long[3].replace(/\\right\s*/g, ''))
     if (names.length > 3 && BIT_SIGN.test(long[3])) return `{transitions}((${names.map((s) => new Converter(tokenize(s)).run().trim()).join(',')})↦${new Converter(tokenize(long[3])).run()})`
+    if (names.length > 3) throw new LatexError('4 つ以上の成分の写像は、G(a, b, c, d) = (…) のように名前を付けた行にしてください（0・1 の動きの図は transitions(G)）')
     if (names.length === 3 && !linear && long[3].trim() !== '(x,y,z)') return `{mapping}((${names.map((s) => new Converter(tokenize(s)).run()).join(',')}),${new Converter(tokenize(long[3])).run()})`
   }
   const m = latex.match(PLANE_MAP)
