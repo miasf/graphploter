@@ -1204,13 +1204,28 @@ fn any_expr(f: &Formula, hit: &dyn Fn(&Expr) -> bool) -> bool {
 
 /// 行列の値の演算・行列を使うか
 fn about_matrices(f: &Formula) -> bool {
-    any_expr(f, &|e| match e {
+    any_expr(f, &|e| shows_matrix(e, 3))
+}
+
+/// 式の節が、行列か行列の値の演算か。$R(t)=e^{tN}$ のような関数は、定義の中も `depth` 段まで見る（$R(s)R(t)=R(s+t)$ の字面に行列は無い）
+fn shows_matrix(e: &Expr, depth: usize) -> bool {
+    match e {
         Expr::Matrix { .. } => true,
         Expr::Op { op, .. } => matches!(op.as_str(), "det" | "tr" | "rank" | "inv" | "transpose" | "adj" | "diag" | "submat" | "falling" | "hadamardpow" | "vec"),
         Expr::Bin(BinOp::Pow, _, t) => matches!(&**t, Expr::Var(t) if t == "T"),
         Expr::Var(n) => matches!(crate::expand::current_defs().get(n), Some(crate::expand::Def::Value(Expr::Matrix { .. }))) || crate::expand::units::mentions(e),
+        Expr::Apply { name, .. } if depth > 0 => {
+            let defs = crate::expand::current_defs();
+            let Some(crate::expand::Def::Function { body, .. }) = defs.get(name) else { return false };
+            let found = std::cell::Cell::new(false);
+            body.rewrite(&|e| {
+                found.set(found.get() || shows_matrix(e, depth - 1));
+                None
+            });
+            found.get()
+        }
         _ => false,
-    })
+    }
 }
 
 /// 行列の文の行。`first` なら行列の全体を動く量化のある文だけ、そうでなければ、今までの判定が答えられなかった行列の文。ほかの行は None

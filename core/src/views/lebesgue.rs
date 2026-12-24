@@ -453,6 +453,10 @@ fn region(args: &[Expr]) -> Result<(SetE, &Expr), String> {
 
 /// $dx$ と書いた、数直線の集合の上の積分（広義の積分。正と負に分けない）
 fn plain(x: &mut Expander, f: &Expr, v: &str, on: &SetE) -> Result<Mass, String> {
+    // ∫_{(0,3]} x dF（F は決めた関数）の dF は、長さでなく F の増分。長さで測ると違う値になる
+    if crate::expand::is_defined(v) && !f.uses_var(v) && !matches!(v, "x" | "y" | "z") {
+        return Err(format!("d{v}（関数 {v} の増分で測る積分）は、集合の上ではまだ計算できません。下と上の端を ∫_a^b の形で書いてください"));
+    }
     let q = Ask::of(x, f, v, on, Measure::lebesgue())?;
     if q.dim != 1 {
         return Err("dx は、数直線の集合の上の積分に使ってください（平面の集合なら dA）".into());

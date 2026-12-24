@@ -46,9 +46,21 @@ fn is_carrier(text: &str, sheet: &Sheet) -> bool {
     // 集合の集合（𝒫(…)・{A ∣ A ⊆ …}・{{1}, {2}}）の商は、類を集合の文にする `cosets` が読む
     let set = |r: &str| braced(bare(r)).is_some_and(|t| !t.contains(['⦃', '∅', '⊆']) && !t.contains("_P}"));
     match name_of(t) {
+        // 代数の台の集合の商は、代数の元の並びのまま図にする `cosets` が読む
+        Some(n) if is_base(&n, sheet) => false,
         Some(n) => !sheet.params.contains_key(&n) && sheet.lines.iter().any(|l| l.split_once('=').is_some_and(|(h, r)| name_of(h).as_ref() == Some(&n) && set(r))),
         None => set(t),
     }
+}
+
+/// ブール代数・束 $K=(D,\wedge,\vee,{}',0,1)$ の台の集合の名前か
+fn is_base(name: &str, sheet: &Sheet) -> bool {
+    sheet.lines.iter().any(|l| {
+        let Some((_, r)) = l.split_once('=') else { return false };
+        let Some(inner) = r.trim().strip_prefix('(').and_then(|r| r.strip_suffix(')')) else { return false };
+        let parts = split(inner, |c| c == ',');
+        parts.len() >= 5 && name_of(parts[0].trim()).as_deref() == Some(name)
+    })
 }
 
 /// 文の終わりの、名前か括弧のかたまりの始まり
@@ -57,7 +69,10 @@ fn left_operand(text: &str) -> Option<usize> {
     let last = t.chars().last()?;
     if matches!(last, ')' | '⦄') {
         // 合う開き括弧まで戻る
-        return t.char_indices().rev().map(|(k, _)| k).find(|&k| t[k..].starts_with(['(', '⦃']) && matching(&t[k..]) == Some(t.len() - k - last.len_utf8()));
+        let open = t.char_indices().rev().map(|(k, _)| k).find(|&k| t[k..].starts_with(['(', '⦃']) && matching(&t[k..]) == Some(t.len() - k - last.len_utf8()))?;
+        // `𝒫({a,b})/∼`・`f(A)/∼` の括弧は、命令の引数
+        let word = t[..open].trim_end().ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '}'));
+        return (!(word && last == ')')).then_some(open);
     }
     if last == '}' {
         return t.rfind('{');

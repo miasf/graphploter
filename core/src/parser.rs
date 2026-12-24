@@ -948,6 +948,28 @@ pub(crate) fn rel_of_chain(c: Chain) -> Expr {
     Expr::Op { op: format!("rel:{rels}"), args: c.exprs }
 }
 
+/// `index` を変数にした $\Delta f(n)$（画面は `@lap` で送る）を、差分 `@fdiff(n) f(n)` に。x, y, z のある式はラプラシアンのまま
+fn difference_of_index(e: &Expr, index: &str) -> Option<Expr> {
+    match e {
+        Expr::Op { op, args } if op == "lap" => match args.as_slice() {
+            [f] if f.uses_var(index) && !["x", "y", "z"].iter().any(|v| f.uses_var(v)) => {
+                let f = f.rewrite(&|e| difference_of_index(e, index));
+                Some(Expr::Binder { op: "fdiff".into(), var: index.into(), args: Vec::new(), body: Box::new(f) })
+            }
+            _ => None,
+        },
+        // Δf(n) は、先に「微分してから n を入れた値」@at(@lap f(x), x, n) になっている
+        Expr::Op { op, args } if op == "at" => {
+            let [Expr::Op { op, args: f }, point @ ..] = args.as_slice() else { return None };
+            let ("lap", [f]) = (op.as_str(), f.as_slice()) else { return None };
+            let value = |n: &str| point.chunks(2).find(|p| p[0] == Expr::Var(n.into())).and_then(|p| p.get(1).cloned());
+            let f = f.substitute(&value);
+            difference_of_index(&Expr::Op { op: "lap".into(), args: vec![f] }, index)
+        }
+        _ => None,
+    }
+}
+
 /// 虚数単位 i を、添字の名前 i にする（添字に i がある Σ・⋃ の条件と中身。[`Parser::index_set`]）
 pub(crate) fn imaginary_to_index(e: &Expr) -> Option<Expr> {
     match e {
@@ -2765,6 +2787,8 @@ impl Parser<'_> {
                 let body = self.term()?;
                 // 添字が i なら、中身の i は虚数単位でなく添字（範囲と、この項の外の i は虚数単位のまま）
                 let body = if imaginary { body.rewrite(&imaginary_to_index) } else { body };
+                // Σ の番号の式の Δf(n) は、ラプラシアンでなく差分 f(n+1) − f(n)
+                let body = if matches!(name.as_str(), "sum" | "prod") && !matches!(var.as_str(), "x" | "y" | "z") { body.rewrite(&|e| difference_of_index(e, &var)) } else { body };
                 // ∫_a^b f dg（g は定義した関数。文書 28 の 2.5）
                 if name == "int" {
                     if let Some(e) = self.stieltjes(&var, &args, &body) {

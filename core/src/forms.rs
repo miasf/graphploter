@@ -433,7 +433,8 @@ impl<'a> Book<'a> {
                 return Err("微分形式の ι_X・δ は、まだ計算できません".into());
             }
             // x_5 のような番号つきの文字は、座標にまだ使えない
-            let numbered = v.split_once('_').is_some_and(|(_, n)| n.chars().all(|c| c.is_ascii_digit()));
+            // （x_5 は、字句では 1 つの名前 x5）
+            let numbered = v.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end_matches('_').len() < v.len();
             if numbered && !self.params.contains_key(v) && self.sides(v).is_none() {
                 return Err(format!("{v} は、微分形式の座標にまだ使えません（x, y, z, w などで書いてください）"));
             }
