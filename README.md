@@ -2234,6 +2234,12 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     範囲は `n\in\mathbb N` でもよく、番号つきの集合 `D_n`・名前 `A=\bigcap\dots`・∈・∩・面積でも同じ。上極限・下極限 `\limsup_{n\to\infty}D_n`・`\liminf` も
   - 条件が番号について 1 つの向きに変わる（近づく）ときに決まる。`y\ge nx^2` のように点の式と番号が掛かっていてもよい。決まらない集合の図は、調べた番号までを描いて「…までの整数を調べた」と知らせる
   - 伸ばした数の集合を番号にした線の族 `\{y=nx\mid n\in2\mathbb Z\}` も描ける
+  - **数の集合**（文書 34 の NS2。`core/src/logic/endless.rs`・`lattice.rs`・`inclusion.rs`）: `A=\bigcup_{m\ge1}(\mathbb Z\cap[1,m])`・`\bigcup_{m\in\mathbb N}\{k\in\mathbb Z\mid\lvert k\rvert\le m\}`・
+    `\bigcap_{m\ge1}(\mathbb Z\cap[-\frac1m,3+\frac1m])`・`B=\bigcup_{q\ge1}\{\frac pq\mid p\in\mathbb Z\}`・`\bigcup_{q=1}^{\infty}\frac1q\mathbb Z`・2 重の `\bigcup_{q\ge1}\bigcup_{p\in\mathbb Z}\{\frac pq\}` を、名前を付けても付けなくても
+    `5\in A`・`A\subseteq\mathbb N`・`\forall x\in A,\ x+1\in A`・`\exists x\in B,\ x^2=5` で使える。番号は、端が増えていく・減っていくだけのときと、分母・指数に入る分数のときに、式の計算で消す。
+    消せなければ「決められません」と、消せない番号の名前を言う
+  - 分母が限りなく増える分数 `A=\{\frac p{10^n}\mid p\in\mathbb Z,\ n\in\mathbb N\}` は素因数で決めるので、$\frac18\in A$ は真、$\frac13\in A$・$\sqrt2\in A$ は偽。`A\subseteq\mathbb Q`・`\mathbb Q\subseteq A`（反例 1/3）・`\forall x,y\in A,\ x+y\in A` も
+  - $\mathbb Q$ を条件に使う集合 `\{x\in\mathbb Q\mid x^2<2\}` は、図が見本の点だけでも、`\subseteq`・`=` の真偽が正確に出る
   **集合の計算**（文書 26 の SN18。`core/src/views/setmath.rs`。`\cap`・`\in`・名前の定義 `C=A+B` の中でも使える。キーは「集合」の頁の ∪ と f:A→B の長押し）:
   - **和** `A+B` は $\{a+b \mid a\in A,\ b\in B\}$（ミンコフスキー和）、差 `A-B` は $\{a-b\}$、`2A`・`\frac{A+B}{2}` は倍、`A+(1,2)`・`A+p` は点の分だけずらした集合。
     `\left[0,1\right]+\left[2,5\right)` は $[2,6)$ と、端の開き閉じまで正確。`A-A` は 0 だけにならず、`A+A` は、すき間のある集合や凸でない集合では `2A` と違う。`A\oplus B` は排他的論理和のまま

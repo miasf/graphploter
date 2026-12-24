@@ -117,6 +117,10 @@ fn counted(text: &str) -> Vec<(usize, usize)> {
             // 上限・最大 `@supof({1,2})` の引数も、集合の位置
             let ordered = |h: &str| crate::parser::ORDER_VALUES.iter().any(|n| h.trim_end().ends_with(n));
             let call = before.strip_suffix('(').is_some_and(|h| after.starts_with(')') && !power(h) && !ordered(h) && h.trim_end().ends_with(|c: char| c.is_ascii_alphabetic() || c == '}'));
+            // ⋃・⋂ の中身 `@bigcup(p; p∈ℤ) ⦃p/q⦄` は、集合の位置（文書 34 の NS2）
+            if indexed_by(before) && !after.starts_with(|c| sign(c) && !LOGIC_CHARS.contains(c) && c != '=') {
+                return false;
+            }
             // 直積の冪 v ∈ {0,1}^(3) は、集合の位置（文書 32 の BA1）
             if after.starts_with("^(") && before.ends_with(['∈', '∉', '×', '∣']) {
                 return false;
@@ -124,6 +128,19 @@ fn counted(text: &str) -> Vec<(usize, usize)> {
             call || before.ends_with(|c| (sign(c) && !LOGIC_CHARS.contains(c)) || c == ')') || after.starts_with(|c| (sign(c) && !LOGIC_CHARS.contains(c)) || c == '(')
         })
         .collect()
+}
+
+/// 文が、⋃・⋂ の番号の括弧 `@bigcup(…)` で終わるか
+fn indexed_by(before: &str) -> bool {
+    if !before.ends_with(')') {
+        return false;
+    }
+    let mut depth = 0i32;
+    let open = before.char_indices().rev().find_map(|(k, c)| {
+        depth += i32::from(c == ')') - i32::from(c == '(');
+        (depth == 0).then_some(k)
+    });
+    open.is_some_and(|k| before[..k].ends_with("@bigcup") || before[..k].ends_with("@bigcap"))
 }
 
 /// 名前つきの集合のまま、`v ∈ S` だけの条件 {v | v ∈ S} の S

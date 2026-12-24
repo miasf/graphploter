@@ -257,7 +257,7 @@ impl Parser<'_> {
             _ => false,
         };
         if !interval && !item {
-            return None;
+            return self.written_set_body();
         }
         let start = self.i;
         let found = self.set_factor().ok().filter(|_| !matches!(self.peek(), Tok::Rel(_)) && !matches!(self.sym(), Some('∈' | '∉' | '∋' | '≠')));
@@ -265,6 +265,65 @@ impl Parser<'_> {
             self.i = start;
         }
         found
+    }
+
+    /// ⋃・⋂ の中身の、集合の演算 `(ℤ∩[1,m])`・`ℤ∩[1,m]`、伸ばした数の集合 `((1)/(q))ℤ`、保存した行の `{p/q}`（小数部分の字句
+    /// `@fracpart(…)` で届く。数は ⋃ の中身にならないので、ここでは要素 1 つの集合。文書 34 の NS2）。当てはまらなければ何も読まずに None
+    fn written_set_body(&mut self) -> Option<SetE> {
+        let start = self.i;
+        let numbers = |t: Option<&Tok>| matches!(t, Some(Tok::Sym('ℤ' | 'ℕ' | 'ℚ')));
+        // 数の括弧か、数・文字 1 つのすぐ後ろが ℤ・ℕ・ℚ
+        let end = match self.peek() {
+            Tok::LParen => self.close_of(start),
+            Tok::Num(_) | Tok::Var(_) => Some(start),
+            _ => None,
+        };
+        let scaled = end.is_some_and(|e| numbers(self.at(e + 1)));
+        let found = match self.peek() {
+            Tok::Op(n) if n == "fracpart" && self.at(start + 1) == Some(&Tok::LParen) => {
+                self.i += 2;
+                let item = self.expr().ok();
+                let closed = self.expect(Tok::RParen, "閉じ括弧 ')'").is_ok();
+                item.filter(|_| closed).map(|e| {
+                    crate::ellipsis::not_a_fraction_part(&e);
+                    SetE::Finite(vec![e])
+                })
+            }
+            _ if scaled => {
+                let by = self.atom_of_body(end.unwrap_or(start));
+                let set = self.set_factor().ok();
+                by.zip(set).map(|(a, s)| {
+                    let k = Expr::Var(crate::bound::fresh(8_999, "k"));
+                    let point = Expr::Bin(BinOp::Mul, Box::new(a), Box::new(k.clone()));
+                    SetE::Builder { point, cond: Box::new(Formula::In(k, s)) }
+                })
+            }
+            Tok::LParen if self.set_like(start) => self.set_factor().ok(),
+            Tok::Sym('ℤ' | 'ℕ' | 'ℚ') => self.set_inter().ok(),
+            _ => None,
+        };
+        let found = found.filter(|_| !matches!(self.peek(), Tok::Rel(_)) && !matches!(self.sym(), Some('∈' | '∉' | '∋' | '≠')));
+        if found.is_none() {
+            self.i = start;
+        }
+        found
+    }
+
+    /// 字句 `end` までの、数の括弧か数・文字 1 つ
+    fn atom_of_body(&mut self, end: usize) -> Option<Expr> {
+        let e = if *self.peek() == Tok::LParen {
+            self.next();
+            let e = self.expr().ok()?;
+            self.expect(Tok::RParen, "閉じ括弧 ')'").ok()?;
+            e
+        } else {
+            match self.next().tok {
+                Tok::Num(v) => Expr::Num(v),
+                Tok::Var(v) => Expr::Var(v),
+                _ => return None,
+            }
+        };
+        (self.i == end + 1).then_some(e)
     }
 
     /// `(` 集合 `)` を読む

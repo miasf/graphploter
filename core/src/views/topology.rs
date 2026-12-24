@@ -541,7 +541,12 @@ fn as_sets(f: &Formula, v: &str) -> Option<SetE> {
 
 /// ⋃・⋂ を開いて、「x ∈ 集合」だけの内包を集合の演算に（$\bigcup_{k=1}^3\{4k^2\}$ は有限集合の和）
 pub(super) fn flattened(s: &SetE, params: &Params) -> Option<SetE> {
-    let SetE::Builder { point: Expr::Var(v), cond } = super::measure::opened(s, params) else { return None };
+    let open = super::measure::opened(s, params);
+    // 番号を消した数の集合 ℤ ∩ [1, ∞)（文書 34 の NS2）
+    if matches!(&open, SetE::Inter(a, _) if matches!(**a, SetE::Numbers('ℤ' | 'ℕ'))) {
+        return Some(open);
+    }
+    let SetE::Builder { point: Expr::Var(v), cond } = open else { return None };
     as_sets(&cond, v.as_str())
 }
 

@@ -1384,6 +1384,10 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     if let Some(p) = crate::claim::limit_claim_row(source, params) {
         return p;
     }
+    // ℚ・分数の格子・番号の消せる ⋃ の包含（図は描けなくても、真偽は決まる。文書 34 の NS2）
+    if let Some(p) = crate::logic::inclusion::row(source, params) {
+        return p;
+    }
     if let Some(p) = crate::claim::subset_row(source, params) {
         return p;
     }

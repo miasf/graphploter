@@ -12315,6 +12315,19 @@ pub(crate) fn balanced(mut terms: Vec<Expr>, op: BinOp) -> Expr {
     terms.pop().unwrap_or(Expr::Num(0.0))
 }
 
+/// 添字の終わりが無いときの誤りの頭（[`Expander::enumerate`]）
+const ENDLESS_INDEX: &str = "Σ・Π の添字 ";
+
+/// [`endless_index`] の頭
+pub(crate) const UNDECIDED_INDEX: &str = "決められません: ";
+
+/// 終わりの無い ⋃・⋂ の番号を消せないときの誤り（文書 34 の NS2）
+fn endless_index(or: bool, names: &[String]) -> String {
+    let n = names.iter().map(|n| screen_name(crate::bound::shown(n))).collect::<Vec<_>>().join(", ");
+    let sign = if or { "⋃" } else { "⋂" };
+    format!("{UNDECIDED_INDEX}終わりの無い {sign} から番号 {n} を消せません（読めるのは、[1, {n}] のように端が増えていく・減っていくだけの範囲と、{{p/{n} | p ∈ ℤ}} のような分数です。{n} に終わりを付けると並べて調べます）")
+}
+
 /// 論理式の中の ⋃・⋂（[`crate::parser::Formula::Big`]）を、添字ごとの「または」「かつ」に展開する（計画 M12 の一部）。
 /// 集合の中（内包的表記 {点 | 条件} の条件・集合の演算・点 ∈ 集合 の集合）も開く（文書 11 の PT5。
 /// `{(x,y) | 0 ≤ x ≤ 1, ⋀_k …}` を、集合の外に出した `{…} ∩ ⋂_k {…}` と同じ領域の道に乗せる）
@@ -12325,7 +12338,11 @@ pub fn expand_big(f: &crate::parser::Formula, params: &Params) -> Result<crate::
     fn set(s: &S, x: &mut Expander) -> Result<S, String> {
         let b = |t: &S, x: &mut Expander| set(t, x).map(Box::new);
         Ok(match s {
-            S::Builder { point, cond } => S::Builder { point: point.clone(), cond: Box::new(go(cond, x)?) },
+            S::Builder { point, cond } => match go(cond, x) {
+                Ok(cond) => S::Builder { point: point.clone(), cond: Box::new(cond) },
+                // 終わりの無い番号は、消せれば消す（文書 34 の NS2）
+                Err(e) => crate::logic::endless::drawn(s, x.params).ok_or(e)?,
+            },
             S::Product(parts) => S::Product(parts.iter().map(|p| set(p, x)).collect::<Result<_, _>>()?),
             S::Union(p, q) => S::Union(b(p, x)?, b(q, x)?),
             S::Inter(p, q) => S::Inter(b(p, x)?, b(q, x)?),
@@ -12353,7 +12370,18 @@ pub fn expand_big(f: &crate::parser::Formula, params: &Params) -> Result<crate::
                 let names = Expander::index_vars(vars)?;
                 // p の慣習（文書 19 の EL14・D22）は ⋃・⋂ の下でも同じ
                 let cond = index_condition(if *or { "⋃" } else { "⋂" }, &names, cond)?;
-                let values = x.enumerate(&names, &cond)?;
+                let values = match x.enumerate(&names, &cond) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        // 集合の ⋃・⋂ そのものの行
+                        if let Some(s) = crate::logic::as_set(f).and_then(|s| crate::logic::endless::drawn(&s, x.params)) {
+                            return Ok(F::Set(s));
+                        }
+                        // 終わりはあるが、その値が決まっていない（m にスライダーが無い）ときは、今までの文
+                        let endless = names.iter().any(|n| crate::logic::endless::is_endless(n, &cond, x.params));
+                        return Err(if endless && e.starts_with(ENDLESS_INDEX) { endless_index(*or, &names) } else { e });
+                    }
+                };
                 if values.len() > crate::logic::MAX_CLAUSES * 4 {
                     return Err(format!("⋃・⋂ の項が多すぎます（{} 個）", values.len()));
                 }

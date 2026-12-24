@@ -14,7 +14,7 @@
 |---|---|---|
 | NS0 初回の点検（公開版 59959eac） | 済み | 下の表 |
 | NS1 実数の集合と複素数の所属 | 済み | 下の「記録」 |
-| NS2 終わりの無い ⋃・⋂ の中の集合 | まだ | $\bigcup_{m\ge1}(\mathbb Z\cap[0,m])$・$\bigcup_{q\ge1}\{\frac pq\mid p\in\mathbb Z\}$ を名前にして、∈・⊆・∀・∃ で使う |
+| NS2 終わりの無い ⋃・⋂ の中の集合 | 済み | $\bigcup_{m\ge1}(\mathbb Z\cap[0,m])$・$\bigcup_{q\ge1}\{\frac pq\mid p\in\mathbb Z\}$ を名前にして、∈・⊆・∀・∃ で使う |
 | NS3 数の集合の形を計算して比べる | 済み | 等間隔の点・分数の格子・区間の 3 つの形。$\{3k+1\mid k\in\mathbb Z\}\cup\{3k\mid k\in\mathbb Z\}\cup\{3k-1\mid k\in\mathbb Z\}=\mathbb Z$ |
 | NS4 複素数の集合の所属と量化 | まだ | $\forall z\in A\ (\overline z\in A)$・$\exists z\in A\ (z^2=-1)$。$A$ が $\mathbb C$・$\{a+bi\mid\dots\}$・極形式の像・円板の和 |
 | NS5 フォン・ノイマンの自然数 | 済み | 下の「記録」 |
@@ -107,3 +107,44 @@
 - 保存した行の文では、$=\{0\}$ が小数部分・$A=\{0\}\cup\dots$ の $\{0\}$ が丸括弧で届くので、集合として読めない（`latexToText`。新しく打った行は読める）
 
 手元で見る式: `\mathbb Z=A`（$A=\{3k\mid k\in\mathbb Z\}\cup\{3k+1\mid k\in\mathbb Z\}\cup\{3k-1\mid k\in\mathbb Z\}$）・`\{\frac{a}{2^n}\mid a\in\mathbb Z,\ n\in\mathbb N\}=\mathbb Q`・`\overline{\mathbb Q\cap(0,1)}=[0,1]`
+
+#### NS2 終わりの無い ⋃・⋂（2026-12-24）
+
+`core/src/logic/endless.rs`（番号を消す）・`logic/lattice.rs`（分数の格子と包含）・`logic/inclusion.rs`（包含・等しさの行）。テストは `core/tests/set_endless.rs`（11 個）と、2 つのファイルの単体テスト（3 個）。
+
+**考え方**: $x\in\bigcup_m S_m$ を $\exists m\,(x\in S_m)$、⋂ を ∀ として、番号の無い集合に直す。直した集合は、∈（`belongs.rs`）・∀∃（`judge/build.rs`）・⊆ と =（`inclusion.rs`）が同じものを使うので、名前を付けても付けなくても答えが同じ。消すのは次のときだけ
+- **端が単調**: $u(x)\le c(m)$ の $c$ が、ある番号から先で増えるだけ・減るだけと、式の計算で分かるとき（分数式は微分の分子を $m=k+t$ とずらした係数の符号。$2^m$・$\sqrt m$・$\ln m$・和と積は規則で）。それより前の番号は 1 つずつ書く。標本の点では決めない
+- **つながる区間** $\bigcup_m[m,m+1]$（同じ向きに動き、次の初めが今の終わりを超えない）
+- **分数** $\{\frac p{d(q)}\}$: 番号も動かした 1 つの内包にし、$d$ に整数の根があれば $\mathbb Q$、$d=b^n$ なら格子 $c\,\mathbb Z[\frac1b]$。$0\le p\le q$・$p\ne0$・$\gcd(p,q)=1$ の条件は $x$ の条件に直す。⋂ は、続いた（次数 + 1）個の値の最大公約数から
+
+**格子の比べ方**: 格子を「素数ごとの、分母に出てよい冪」で持ち、出てくる格子ごとに「入る・入らない」を決めた組に分けると、残りの条件は区間になる。左から右を引いた残りに、その組の数があれば反例（$\frac13$・$\frac{\sqrt2}2$ など）。
+
+| 行（$A=\bigcup_{m\ge1}(\mathbb Z\cap[1,m])$・$B=\bigcup_{q\ge1}\{\frac pq\mid p\in\mathbb Z\}$・$D=\{\frac p{10^n}\mid p\in\mathbb Z,n\in\mathbb N\}$・$R=\{x\in\mathbb Q\mid x^2<2\}$） | 前 | 後 |
+|---|---|---|
+| $5\in A$・$0\in A$・$\frac52\in A$ | 読めない | 真・偽・偽 |
+| $\forall x\in A,\ x+1\in A$・$\forall x\in A,\ x-1\in A$ | 読めない | 真・偽（反例 1） |
+| $\exists x\in A,\ x^2=9$・$x^2=7$ | 読めない | 真（例 3）・偽 |
+| $A\subseteq\mathbb N$・$\mathbb N\subseteq A$・$A\subseteq[0,100]$ | 読めない | 真・真・偽（反例 101） |
+| $\sqrt5\in B$ | **真（誤り）** | 偽 |
+| $\forall x,y\in B,\ x+y\in B$・$\exists x\in B,\ x^2=5$・$\forall x\in B,\ x\ne0\Rightarrow\frac1x\in B$ | 「Σ・Π の添字 q の範囲を…」 | 真・偽・真 |
+| $D\subseteq\mathbb Q$・$\mathbb Q\subseteq D$ | 「ℚ は描けません」・決められない | 真・偽（反例 1/3） |
+| $R\subseteq[-2,2]$・$[-1,1]\subseteq R$ | 「ℚ は描けません」 | 真・偽 |
+| $1\in\bigcap_{m\ge1}\{\frac p{2^m}\mid p\in\mathbb Z\}$（途中で見つけた） | **偽（誤り）** | 真 |
+
+指示の例と自分の例を合わせた点検（102 行）: 合う 21 → 92、決められない・読めない 80 → 10、誤った真偽 1 → 0。残る 10 行はどれも、$A$ を決めた後に $A=\mathbb N$ と書いた行（今までどおり $A$ の定義と読む。$\mathbb N\subseteq A$ や $A\subseteq\mathbb N$ なら答える）。
+
+- 途中で見つけた誤り: $2^{10^9}$ のように大きすぎて計算できない数を「値が無い」とみて「整数でない」と答えていた（表の最後の行）。大きすぎる数は「決められません」にした
+- 確かめ方: 33 通りの中身を ⋃・⋂、番号の初め 1・2 で、番号を 60 で切って並べた答えと 13 点ずつ比べ、違いが無いことをテストにした
+- 図は変えていない: `row_digest` でサンプルの 865 行は前と同じ（流すたびに変わる行を除く）。前は誤りだった行だけが、番号を消した集合の図になる
+- 画面から届く文: 新しく打った行の $5\in\bigcup_{p\in\mathbb Z}\{\frac pq\}$ が「波括弧は集合です。ベクトルは…」の誤りになっていた（⋃ の番号の括弧の後ろを、掛け算と見ていた）のを直した。保存した行の `@fracpart(p/q)` は、⋃ の中身なら要素 1 つの集合と読む
+- 消せない番号の文を「Σ・Π の添字…」から「終わりの無い ⋃ から番号 m を消せません（読めるのは…）」に直した
+
+計画との違い: 包含・等しさは、NS3 と重ならないように `claim/` を変えず、`equation.rs` の 1 か所で先に `inclusion.rs` が受ける。受けるのは ℚ・分数の格子・番号の消せる ⋃ が出てくる行だけ。
+
+残したもの
+- 分母が奇数の全部 $\{\frac p{2q+1}\}$ のように、決まった素数だけが出ない集合は「決められません」。$\bigcup_m(m,m+1)$ のように、つながらず動く区間の ⋃ も
+- $\forall m\in\mathbb N,\ 2^m\in\mathbb Z$ は「調べた値では成り立つ」のまま（指数の整数性。`judge` の帰納法の側）
+- $\{\{\dots\}\}$ の集まりへの包含（`claim::includes`）と、カンマで並べた包含の行は今までの道
+- 保存した行の $\bigcup_{m\in\mathbb Z}\{2m,2m+1\}$ は、画面が $2m<x<2m+1$ と読んで送る（`latex.ts`。NS6・NS7 の側）。新しく打った行は 2 点の集合
+
+手元で見る式: `A=\bigcup_{m\ge1}(\mathbb Z\cap[1,m])` の下に `A`・`\forall x\in A,\ x+1\in A`・`A\subseteq[0,100]`、`\bigcup_{q\ge1}\{\frac pq\mid p\in\mathbb Z\}=\mathbb Q`

@@ -18,6 +18,7 @@ use crate::exact::num::{self, Int, Rat};
 use crate::exact::Budget;
 use crate::eval::Params;
 use crate::functions::Func;
+use crate::logic::lattice::Lattice;
 use crate::parser::{BinOp, Constant, Expr, Formula, Rel, SetE};
 
 /// 変数の数（多項式の指数の長さ）。後ろの [`SPARE`] 個は、量化を消す途中で使う
@@ -305,6 +306,8 @@ type Cases = Vec<(Cond, Fr)>;
 pub(crate) struct Builder {
     /// 量化の変数（名前・番号・種類）
     scope: Vec<(String, usize, Kind)>,
+    /// そのうち、分数の格子を動くもの（番号と格子。文書 34 の NS2）
+    grids: Vec<(usize, Lattice)>,
     live: Vec<Aux>,
     params: Params,
     /// 読んでいる条件の、意味を持つ所
@@ -328,7 +331,7 @@ pub(crate) struct Builder {
 
 impl Builder {
     pub fn new(params: &Params) -> Builder {
-        Builder { scope: Vec::new(), live: Vec::new(), params: params.clone(), dom: Vec::new(), used: Vec::new(), norms: false, identities: false, units: Vec::new(), found: false, partial: false, terms: Default::default(), soft: Default::default() }
+        Builder { scope: Vec::new(), grids: Vec::new(), live: Vec::new(), params: params.clone(), dom: Vec::new(), used: Vec::new(), norms: false, identities: false, units: Vec::new(), found: false, partial: false, terms: Default::default(), soft: Default::default() }
     }
 
     /// 三角関数・指数関数を、加法定理などで開いて読む。`units` は、1 回読んだときの角の分母（[`Builder::angles`]）
@@ -595,7 +598,8 @@ impl Builder {
                 Some(t) => self.open(&t, depth + 1),
                 None => Ok(s.clone()),
             },
-            _ => Ok(s.clone()),
+            // 番号の消せる ⋃・⋂ と、ℚ・格子になる分数の内包（文書 34 の NS2）
+            _ => Ok(crate::logic::endless::judged(s, &self.params)),
         }
     }
 
@@ -613,6 +617,11 @@ impl Builder {
             return self.prime(e);
         }
         let d = depth + 1;
+        if let Some((l, more)) = self.grid(&s) {
+            let inside = self.on_grid(e, &l)?;
+            let x = crate::logic::endless::element();
+            return Ok(F::all(vec![inside, self.formula(&more.rewrite_exprs(&|v| (*v == x).then(|| e.clone())))?]));
+        }
         Ok(match &s {
             SetE::Empty => F::False,
             SetE::Interval { lo, hi, .. } if lo.infinity_sign().is_some() && hi.infinity_sign().is_some() => self.defined(e)?,
@@ -710,6 +719,47 @@ impl Builder {
         Ok(Some((v, has)))
     }
 
+    /// 詰まった格子 {k/10ⁿ} か（文書 34 の NS2）
+    fn grid(&self, s: &SetE) -> Option<(Lattice, Formula)> {
+        crate::logic::endless::lattice(s, &self.params).filter(|(l, _)| l.dense())
+    }
+
+    /// 式の値が格子に入るか: 格子は和・差・整数の倍で閉じていて、格子の数の積は、積の格子に入る
+    fn on_grid(&mut self, e: &Expr, l: &Lattice) -> R<F> {
+        let Some((v, has)) = self.value(e)? else { return Ok(F::Unknown) };
+        let [(Cond::True, x)] = &v[..] else { return Ok(F::Unknown) };
+        if let Some(c) = x.constant() {
+            return Ok(if l.contains(&c) { has } else { F::False });
+        }
+        if !x.den.is_empty() {
+            return Ok(F::Unknown);
+        }
+        let ring = |i: usize| -> Option<Lattice> {
+            if let Some((_, l)) = self.grids.iter().find(|g| g.0 == i) {
+                return Some(l.clone());
+            }
+            let inside = self.scope.iter().any(|s| s.1 == i);
+            match self.kind(i) {
+                Kind::Int if inside => Some(Lattice::integers()),
+                Kind::Rat if inside => Some(Lattice::rationals()),
+                _ => None,
+            }
+        };
+        let good = x.num.t.iter().all(|(powers, c)| {
+            let one = Lattice::integers().times(c);
+            let all = powers.iter().enumerate().try_fold(one, |acc, (i, k)| {
+                let acc = acc?;
+                if *k == 0 {
+                    return Some(Some(acc));
+                }
+                let r = ring(i)?;
+                Some((0..*k).try_fold(acc, |a, _| a.product(&r)))
+            });
+            all.flatten().is_some_and(|m| l.includes(&m))
+        });
+        Ok(if good { has } else { F::Unknown })
+    }
+
     /// 整数か（`int`）・有理数か
     fn lattice(&mut self, e: &Expr, int: bool) -> R<F> {
         let Some((v, has)) = self.value(e)? else { return Ok(F::Unknown) };
@@ -758,7 +808,11 @@ impl Builder {
     /// 量化の変数が式の集合 {f(t) ∣ t ∈ A} を動くなら、t を動かす同じ文
     pub(super) fn through_image(&self, ex: bool, var: &str, range: Option<&SetE>, body: &Formula) -> R<Option<Formula>> {
         let Some((set, rest)) = range.map_or_else(|| element_of(ex, var, body), |s| Some((s.clone(), body.clone()))) else { return Ok(None) };
-        let SetE::Builder { point, cond } = self.open(&set, 0)? else { return Ok(None) };
+        let set = self.open(&set, 0)?;
+        if self.grid(&set).is_some() {
+            return Ok(None);
+        }
+        let SetE::Builder { point, cond } = set else { return Ok(None) };
         Ok(self.image(&point, &cond).map(|(names, point, cond)| {
             let rest = crate::logic::substitute(&rest, &|v| (v == var).then(|| point.clone()));
             over_image(ex, &names, cond, rest)
@@ -848,6 +902,12 @@ impl Builder {
             None => {}
         }
         let kind = range.as_ref().map_or(Ok(Kind::Real), |s| self.kind_of(s))?;
+        // 格子を動く変数の等式は、解が格子に入るかで決める
+        if let Some(s) = range.as_ref().filter(|s| self.grid_in(s, 0).is_some()) {
+            if let Some(f) = self.at_roots(ex, var, s, body)? {
+                return Ok(f);
+            }
+        }
         // 0 でない数 N を割り切る d だけを見ればよい文は、約数を並べて調べる（文書 33 の TI11）
         if let (Kind::Int, Some(s)) = (kind, &range) {
             if let Some(items) = self.divisors(ex, var, body) {
@@ -918,6 +978,28 @@ impl Builder {
         (2 * out.len() <= MAX_LIST).then(|| out.iter().flat_map(|d| [*d, -d]).map(|d| Expr::Num(d as f64)).collect())
     }
 
+    /// 格子（有理数だけ）を動く ∃x ∈ s（等式 かつ …）・∀x ∈ s（≠ …）を、有理数の解ごとの条件に。真か偽に決まらなければ None
+    fn at_roots(&mut self, ex: bool, var: &str, s: &SetE, body: &Formula) -> R<Option<F>> {
+        let parts: Vec<Formula> = match (body, ex) {
+            (Formula::And(v), true) => v.clone(),
+            (f @ Formula::Chain(_), true) => vec![f.clone()],
+            (Formula::Ne(a, b), false) => vec![Formula::Chain(crate::parser::Chain { exprs: vec![a.clone(), b.clone()], rels: vec![Rel::Eq], pos: vec![0, 0] })],
+            _ => return Ok(None),
+        };
+        let found = parts.iter().enumerate().find_map(|(k, f)| {
+            let Formula::Chain(c) = f else { return None };
+            let ([l, r], [Rel::Eq]) = (&c.exprs[..], &c.rels[..]) else { return None };
+            crate::logic::endless::rational_solutions(l, r, var, &self.params).map(|v| (k, v))
+        });
+        let Some((k, roots)) = found else { return Ok(None) };
+        let ways = roots.into_iter().map(|x| {
+            let rest = parts.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, f)| crate::logic::substitute(f, &|v| (v == var).then(|| x.clone())));
+            Formula::And(std::iter::once(Formula::In(x.clone(), s.clone())).chain(rest).collect())
+        });
+        let f = self.formula(&Formula::Or(ways.collect()))?;
+        Ok(matches!(f, F::True | F::False).then(|| if ex { f } else { f.not() }))
+    }
+
     /// 値を 1 つずつ入れて並べる
     fn each(&mut self, ex: bool, var: &str, items: impl ExactSizeIterator<Item = Expr>, body: &Formula) -> R<F> {
         if items.len() > MAX_LIST {
@@ -940,6 +1022,11 @@ impl Builder {
         let slot = self.fresh()?;
         let hidden = self.params.remove(var);
         self.scope.push((var.to_string(), slot, kind));
+        let grids = self.grids.len();
+        if to.is_none() {
+            let found = range.and_then(|s| self.grid_in(s, 0));
+            self.grids.extend(found.map(|l| (slot, l)));
+        }
         let me = Expr::Var(var.into());
         let read = |b: &mut Self| -> R<F> {
             let point = to.map_or(&me, |t| t.1);
@@ -953,8 +1040,13 @@ impl Builder {
             };
             Ok(if ex { F::all(vec![guard, body]) } else { F::any(vec![guard.not(), body]) })
         };
-        let out = read(self);
+        let mut out = read(self);
         self.scope.pop();
+        // 格子を動く変数は、中身では「格子の数」と知っている。範囲の条件そのものは、ここでは決められない（有理数の全部より少ない）
+        if self.grids.len() > grids {
+            self.grids.truncate(grids);
+            out = out.map(|f| if ex { F::all(vec![F::Unknown, f]) } else { F::any(vec![F::Unknown, f]) });
+        }
         if let Some(v) = hidden {
             self.params.insert(var.to_string(), v);
         }
@@ -966,9 +1058,25 @@ impl Builder {
         })
     }
 
+    /// 範囲が詰まった格子（とほかの条件）なら、その格子
+    fn grid_in(&self, s: &SetE, depth: usize) -> Option<Lattice> {
+        let s = self.open(s, 0).ok()?;
+        if let Some((l, _)) = self.grid(&s) {
+            return Some(l);
+        }
+        match &s {
+            SetE::Inter(a, b) if depth < 8 => self.grid_in(a, depth + 1).or_else(|| self.grid_in(b, depth + 1)),
+            SetE::Diff(a, _) if depth < 8 => self.grid_in(a, depth + 1),
+            _ => None,
+        }
+    }
+
     /// 範囲の数の種類
     fn kind_of(&self, s: &SetE) -> R<Kind> {
         let s = self.open(s, 0)?;
+        if self.grid(&s).is_some() {
+            return Ok(Kind::Rat);
+        }
         if Self::primes(&s) {
             return Ok(Kind::Int);
         }
