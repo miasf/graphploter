@@ -364,6 +364,54 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   // ブール代数とその拡張（文書 32）。中身が入るまで READY_FEATURES に入れない。自分のキー・長押しは、自分のまとまりに足す
   command('ブール関数', 'cube'), command('ブール関数', 'Inf'), command('ブール関数', 'anf'), command('ブール関数', 'maj'),
   command('スペクトル', 'walsh'), command('スペクトル', 'mle'), command('スペクトル', 'Stab'),
+  {
+    group: '代数', feature: 'algebra', label: 'K=(B,∧,∨,¬)', insert: 'K=\\left(\\left\\{0,\\frac12,1\\right\\},\\min,\\max,x\\mapsto1-x,0,1;\\left\\{1\\right\\}\\right)',
+    ja: '代数の行: 台・∧・∨・¬・0・1 と、; の後ろに指定値（真とみなす値。省くと 1 だけ）。長押しで 2 値・約数・部分集合・[0, 1]・演算 1 つの構造',
+    variants: [
+      { label: '{0,1}', insert: 'B=\\left(\\left\\{0,1\\right\\},\\land,\\lor,\\lnot,0,1\\right)', ja: '2 値の代数' },
+      { label: '30 の約数', insert: 'D=\\left(\\left\\{1,2,3,5,6,10,15,30\\right\\},\\gcd,\\operatorname{lcm},x\\mapsto\\frac{30}{x},1,30\\right)', ja: '約数の代数（∧ は最大公約数、∨ は最小公倍数）' },
+      { label: '𝒫(A)', insert: 'P=\\left(\\mathcal{P}\\left(\\left\\{1,2,3\\right\\}\\right),\\cap,\\cup,{}^c,\\varnothing,\\left\\{1,2,3\\right\\}\\right)', ja: '部分集合の代数' },
+      { label: '[0,1]', insert: 'L=\\left(\\left[0,1\\right],\\min,\\max,x\\mapsto1-x,0,1\\right)', ja: '0 から 1 の数の代数（x ∧_L y は曲面にもなる）' },
+      { label: '(G,∘)', insert: 'G=\\left(\\left\\{0,1,2\\right\\},\\left(a,b\\right)\\mapsto\\operatorname{mod}\\left(a+b,3\\right)\\right)', ja: '演算 1 つの構造（群かどうかを調べる）' },
+    ],
+  },
+  {
+    group: '代数', feature: 'algebra', label: 'K⊨φ', insert: 'K\\models #?', ja: 'K の元のどれを入れても、式の値が指定値に入るか（s = t なら等しいか）。式の 0・1 は K の 0・1（長押しで前提つき）',
+    variants: [
+      { label: 'φ⊨ψ', insert: '#?\\models_{K}#?', ja: '帰結: 左の式（, で並べる）が指定値に入る元では、いつも右も入るか' },
+      { label: 'K⊨s=t', insert: 'K\\models #?=#?', ja: 'いつも等しいか' },
+    ],
+  },
+  {
+    group: '代数', feature: 'algebra', label: '∧ₖ', insert: '#?\\land_{K}#?', ja: '代数 K の ∧（長押しで ∨・¬・⇒・≤・K の 1 と 0）',
+    variants: [
+      { label: '∨ₖ', insert: '#?\\lor_{K}#?', ja: '代数 K の ∨' },
+      { label: '¬ₖ', insert: '\\lnot_{K}#?', ja: '代数 K の ¬' },
+      { label: '⇒ₖ', insert: '#?\\Rightarrow_{K}#?', ja: '代数 K の含意（決めていなければ、¬a∨b と、a∧z≤b となる最大の z が同じときだけ）' },
+      { label: '≤ₖ', insert: '#?\\le_{K}#?', ja: '代数 K の順序（x ∧ y = x のこと）' },
+      { label: '1ₖ', insert: '1_{K}', ja: '代数 K の 1' },
+      { label: '0ₖ', insert: '0_{K}', ja: '代数 K の 0' },
+    ],
+  },
+  {
+    group: '代数', feature: 'algebra', label: '⟦φ⟧ₖ', insert: '\\left[\\!\\left[#?\\right]\\!\\right]_{K}', ja: '式の ∧・∨・¬ を、全部 K の演算で読んだ値',
+  },
+  {
+    group: '代数', feature: 'algebra', label: '演算表', insert: 'T=\\begin{pmatrix}\\land&0&u&1\\\\0&0&0&0\\\\u&0&u&u\\\\1&0&u&1\\end{pmatrix}', ja: '見出しつきの演算表（1 行目と 1 列目が見出し）。代数の行に T と書いて使う（長押しで ¬ の表・表を使う代数）',
+    variants: [
+      { label: '¬ の表', insert: 'N=\\begin{pmatrix}\\lnot&0&u&1\\\\x&1&u&0\\end{pmatrix}', ja: '1 つの元の表（上の行が元、下の行がその否定）' },
+      { label: '(…,T,S,N)', insert: 'M=\\left(\\left\\{0,u,1\\right\\},T,S,N,0,1\\right)', ja: '演算表 T・S・N で決めた代数（u は値の無い文字のまま使える）' },
+    ],
+  },
+  {
+    group: '代数', feature: 'algebra', label: 'x⋆y=', insert: 'x\\star y=#?', ja: '演算の定義（この行があると a ⋆ b はその値。無ければ積）。長押しで代数の演算・⊓・⊔',
+    variants: [
+      { label: 'x∧ₖy=', insert: 'x\\land_{K}y=#?', ja: '集合か代数 K の ∧ を、別の行で決める' },
+      { label: 'a⇒ₖb=', insert: 'a\\Rightarrow_{K}b=#?', ja: '代数 K の含意を決める' },
+      { label: 'x⊓y=', insert: 'x\\sqcap y=#?', ja: '⊓ を決める（⊔ も同じ）' },
+      { label: 'x⊔y=', insert: 'x\\sqcup y=#?', ja: '⊔ を決める' },
+    ],
+  },
   command('束', 'hasse'), command('束', 'atoms'), { ...command('束', 'gen'), insert: '\\operatorname{gen}\\left(#?\\right)' },
   command('集合の代数', 'ideals'), command('集合の代数', 'ultrafilters'),
   command('多値', 'luk'),
@@ -400,6 +448,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'subspaces',
   'chain',
   // ブール代数とその拡張（文書 32 の組 1）。機能が入ったら、自分の行の // だけを外す
+  'algebra',
   // 'cube',
   // 'walsh',
   // 'transitions',
@@ -426,6 +475,25 @@ function plainName(text: string): string {
   return m ? (m[1] ?? m[2]) + (m[3] ?? '') : text.trim()
 }
 
+/** 代数の組 `(⦃0,1⦄,∧,∨,¬,0,1;⦃1⦄)`（1 つ目が集合、2 つ目が演算 1 つだけ。core/src/algebra/read.rs の `algebra`）か */
+function isAlgebraText(text: string): boolean {
+  const parts = ['']
+  let depth = 0
+  for (const c of text) {
+    if ('([⦃⟦'.includes(c) && depth++ === 0) continue
+    if (')]⦄⟧'.includes(c) && --depth === 0) {
+      parts.push('')
+      continue
+    }
+    // 括弧 1 つの組の外に、字があれば組でない
+    if (depth === 0) return false
+    if (depth === 1 && (c === ',' || c === ';')) parts.push('')
+    else parts[parts.length - 1] += c
+  }
+  const [set, op] = parts.map((p) => p.trim())
+  return parts.length > 2 && /^(?:[⦃[(ℝℤℕℚ]|\{cal_P\}|[A-Z](?:_\d+)?$)/.test(set) && /^(?:[∧∨∩∪△⊓⊔⋆⊗+*]|\{?(?:min|max|gcd|lcm)\}?|[A-Z](?:_\d+)?|.*↦.*)$/s.test(op)
+}
+
 /** 分布の名前と引数の数（core/src/views/random.rs の DISTRIBUTIONS と同じ） */
 const DISTRIBUTION = /^\{?(?:N|U|Exp|Bin|Poisson|Beta|Gamma)\}?\s*\(.*\)$/
 
@@ -445,6 +513,12 @@ export function viewDefinitionName(source: string): string | null {
     const names = left.split(/,(?![^()]*\))/).map((s) => s.trim())
     return names.every((n) => /^(?:[A-Za-z]|theta|phi|rho|sigma|tau|mu|nu|psi|\{\w+\})(?:_(?:\d+|\([^()]*\)))?$/.test(n)) ? plainName(names[0]) : null
   }
+  // 代数（文書 32 の BA2。core/src/algebra.rs の declare）: 演算の行 x∧_(D)y=…・¬_(D)x=…・x⋆y=… は D∧・D¬・⋆、組の行 K=(…)・演算表の行は K
+  const letters = '(?:[A-Za-z]\\w*|\\([A-Za-z]\\w*(?:,[A-Za-z]\\w*)*\\))'
+  const operation = new RegExp(`^(?:${letters})?\\s*([∧∨¬⇒⊓⊔⋆⊗])(?:_\\((\\w+)\\))?\\s*${letters}\\s*=`).exec(text)
+  if (operation && (operation[2] !== undefined || '⊓⊔⋆⊗'.includes(operation[1]))) return (operation[2] ?? '').replace('_', '') + operation[1]
+  const algebra = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*=\s*(.+)$/s.exec(text)
+  if (algebra && (algebra[3].startsWith('@optable(') || isAlgebraText(algebra[3]))) return plainName(algebra[1]) + (algebra[2] ?? '')
   // 段の行 a_(n+1)(i,j) = …・F_(n+1)(x) = … は a・F。初めの行 a_0(i,j) = … は f_0(x) = … と同じ形なので sourceDefinitionName が a0 とする
   const step = /^([A-Za-z]|\{\w+\})_\([A-Za-z]\+\d+\)\s*\([^()=]*\)\s*=/.exec(text)
   if (step) return plainName(step[1])

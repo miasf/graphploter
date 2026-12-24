@@ -116,7 +116,14 @@ const SYMBOLS: Record<string, string> = {
   parallel: '∥',
   degree: '*(pi/180)',
   '%': '/100',
-  star: '*',
+  // ⋆ は、演算の定義の行 x⋆y=… が無ければ積（計算エンジンの `algebra` が決める。文書 32 の BA2）
+  star: '⋆',
+  // 妥当・帰結 K⊨φ・φ⊨_K ψ と、束の演算
+  models: '⊨',
+  vDash: '⊨',
+  nvDash: '⊭',
+  sqcap: '⊓',
+  sqcup: '⊔',
   bullet: '*',
   centerdot: '*',
   Re: ' Re ',
@@ -1071,12 +1078,29 @@ function nestsSets(latex: string): boolean {
 /** 集合の集合の行の印を付けて変換する */
 function convertRow(latex: string): string {
   const before = setsOfSets
-  setsOfSets = nestsSets(latex)
+  setsOfSets = nestsSets(latex) || usesAlgebra(latex)
   try {
     return convertLatex(latex)
   } finally {
     setsOfSets = before
   }
+}
+
+/** 代数の名前を添字に付ける記号（`\\land_K`・`\\le_K`・`\\models_K`） */
+const ALGEBRA_SIGN = /\\(?:land|wedge|lor|vee|lnot|neg|Rightarrow|implies|oplus|le|leq|leqslant|ge|geq|geqslant|models|vDash|nvDash|sqcap|sqcup)\s*_/
+/** 演算 1 つだけの成分（`\\min`・`\\cap`・`T`・`x\\mapsto…`） */
+const OPERATION = /^(?:\\(?:land|wedge|lor|vee|cap|cup|min|max|gcd|oplus|triangle|star|otimes|sqcap|sqcup|cdot|times)|\\operatorname\{\w+\}|[+*]|[A-Za-z](?:_\{?\w+\}?)?|.*\\(?:long)?mapsto(?![A-Za-z]).*)$/s
+
+/**
+ * 代数の行 `K=(\{0,1\},\land,\lor,\lnot,0,1;\{1\})` と、代数の演算を使う行（文書 32 の BA2）か。この行の波括弧は、保存した行でも、
+ * 1 要素でも、どれも集合（`(0,1)` や小数部分 `@fracpart(1)` にしない）
+ */
+function usesAlgebra(latex: string): boolean {
+  if (ALGEBRA_SIGN.test(latex) || /\\(?:models|vDash|nvDash)(?![A-Za-z])/.test(latex)) return true
+  const m = /^\s*[A-Za-z](?:_\{?\w+\}?)?\s*=\s*(?:\\left\s*)?\((.*?)(?:\\right\s*)?\)\s*$/s.exec(latex)
+  if (!m) return false
+  const parts = splitTop(tokenize(m[1]), (t) => t === ',' || t === ';').map((c) => joinToks(c.filter((t) => !SPACES.has(t))).trim())
+  return parts.length > 1 && /^(?:\\left\s*)?(?:\\\{|\\lbrace|\[|\\mathcal|\\mathscr|[A-Z]|\()/.test(parts[0]) && OPERATION.test(parts[1])
 }
 
 /** 集合の包含・所属の記号（新しい行の頭の \{0\}\subseteq A） */
@@ -1740,6 +1764,52 @@ class Converter {
     return true
   }
 
+  /** 演算・関係の記号か 0・1 に付いた添字（`_` の後を見ている）。付けたら true */
+  private algebraIndex(): boolean {
+    if (/(?:^|[^\w.)\]}])[01]\s*$/.test(this.out)) {
+      // 0_K・1_K は、大文字 1 つの名前だけ（1_A(x) は指示関数の書き方なので、そのまま）
+      const save = this.i
+      const raw = this.rawTokens().filter((t) => !SPACES.has(t))
+      if (raw.length === 1 && /^[A-Z]$/.test(raw[0]) && this.peek() !== '(' && this.peek() !== '\\left') {
+        this.out = `${this.out.trimEnd()}_(${raw[0]})`
+        return true
+      }
+      this.i = save
+      return false
+    }
+    if (!/[∧∨¬⇒⇐⇔⊕⊓⊔⋆⊨⊭∘=<>]\s*$/.test(this.out)) return false
+    const before = this.out.trimEnd()
+    const sub = this.arg().trim()
+    if (sub === '') throw new LatexError('記号の添字には、代数の名前を書いてください（例: x ∧_K y）')
+    this.out = `${before}_(${sub})`
+    return true
+  }
+
+  /** 値 \llbracket φ\rrbracket_K（文書 32 の BA2）→ `[\![φ]\!]_K` と同じ `@class([φ],K)` */
+  private doubleBracket() {
+    let depth = 1
+    let k = this.i
+    for (; k < this.toks.length; k++) {
+      if (this.toks[k] === '\\llbracket') depth++
+      else if (this.toks[k] === '\\rrbracket' && --depth === 0) break
+    }
+    if (k >= this.toks.length) throw new LatexError('⟦ が閉じていません（⟧ を書いてください）')
+    const body = new Converter(this.toks.slice(this.i, k)).run().trim()
+    this.i = k + 1
+    if (this.peek() !== '_') throw new LatexError('⟦φ⟧ には、どの代数で読むかを ⟦φ⟧_K のように書いてください')
+    this.i++
+    this.out += ` @class([${body}],${this.arg().trim()}) `
+  }
+
+  /** 見出しつきの演算表（文書 32 の BA2）→ `@optable(列の見出し;行の見出し,値,…;…)`。左上の欄は記号なので使わない */
+  private operationTable(rows: string[][]) {
+    const cell = (c: string | undefined) => (c ?? '').trim()
+    const [head, ...body] = rows.filter((r) => r.some((c) => cell(c) !== ''))
+    if (!head || head.length < 2 || body.length === 0) throw new LatexError('演算表は、1 行目と 1 列目に見出しを書いてください')
+    const lines = body.map((r) => head.map((_, k) => cell(r[k])).join(','))
+    this.out += ` @optable(${[head.slice(1).map(cell).join(','), ...lines].join(';')}) `
+  }
+
   /** [F]_a^b・\left[F\right]_{x=a}^{x=b} → @evaldiff(F,a,b[,x]) */
   private evaluationBracket(scalable: boolean): boolean {
     const start = this.i
@@ -2306,6 +2376,8 @@ class Converter {
       return
     }
     if (t === '_') {
+      // 代数の名前の添字 x\land_K y・x\le_K y・\models_K・1_K（文書 32 の BA2）→ `∧_(K)`・`<=_(K)`・`1_(K)`
+      if (this.algebraIndex()) return
       // 文字の前の添字 _5C_2（{} を書かない形）は、日本式の組合せ・順列
       if (!/[a-zA-Z}]\s*$/.test(this.out)) {
         const save = this.i
@@ -3370,7 +3442,19 @@ class Converter {
           this.out += env === 'split' ? joined : joined.replace(/,$/, '')
           return
         }
+        if (env === 'array') {
+          // 列のそろえ方 {c|cc}
+          const columns = this.rawGroup(true)
+          if (!columns.includes('|')) throw new LatexError('array は、見出しを | で分けた演算表だけ使えます（例: {c|cc}。ふつうの行列は pmatrix）')
+          this.operationTable(this.environment(env))
+          return
+        }
         const rows = this.environment(env)
+        // 左上に演算の記号のある行列は、見出しつきの演算表
+        if (/^[pb]matrix$/.test(env) && rows.length > 1 && /^[∧∨¬⇒⊓⊔⋆⊕∘]$/.test((rows[0][0] ?? '').trim())) {
+          this.operationTable(rows)
+          return
+        }
         if (env === 'cases' || env === 'dcases' || env === 'rcases') {
           if (rows.length > 1 && rows.every(([left = '', right = '', ...extra]) =>
             extra.length === 0 && (right === '' ? /[=<>≠]/.test(left) : /^(?:=|[<>]|≠)/.test(right)))) {
@@ -3460,6 +3544,9 @@ class Converter {
         this.out = saved + this.normText(inner)
         return
       }
+      case 'llbracket':
+        this.doubleBracket()
+        return
       case 'placeholder':
         this.rawGroup()
         if (this.peek() === '{') this.rawGroup()
@@ -3492,6 +3579,7 @@ class Converter {
     if (env.endsWith('*')) this.skipBracket(/^[lcr]$/)
     while (this.i < this.toks.length) {
       const t = this.toks[this.i++]
+      if (t === '\\hline') continue
       if (t === '\\end' && depth === 0) {
         if (this.rawGroup() !== env) throw new LatexError(`\\end{${env}} がありません`)
         // 最後の行の後の \\（\\ \end{pmatrix}）で、空の行を足さない
