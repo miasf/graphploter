@@ -403,3 +403,19 @@ fn compositions_of_maps() {
     point("G(a,b)=(b,2a) ; H(a,b)=G(b,a) ; H(1,2)", [1.0, 4.0, 0.0]);
     point("G(a,b)=(b,2a) ; K(a,b)=(a+b,b) ; H(a,b)=K(G(a,b)) ; H(1,2)", [4.0, 2.0, 0.0]);
 }
+
+/// Σ の中で束縛した文字のある文も、全部の組で調べる
+#[test]
+fn sums_inside_statements() {
+    let all = "@forall(x∈⦃0,1⦄) @forall(y∈⦃0,1⦄)";
+    let w = "f(x,y)=x∧¬y ; w(a,b)=2^(-2) @sumset((p,q); (p,q)∈⦃0,1⦄^(2)) (-1)^(f(p,q)+a*p+b*q)";
+    // 逆変換 Σ_s w(s)(−1)^(s·x) = (−1)^f(x)
+    truth(&format!("{w} ; {all} @sumset((a,b); (a,b)∈⦃0,1⦄^(2)) w(a,b)(-1)^(a*x+b*y)=(-1)^(f(x,y))"), true);
+    truth(&format!("{w} ; {all} @sumset(s; s∈⦃0,1⦄^(2)) w(s)(-1)^(s_1x+s_2y)=(-1)^(f(x,y))"), true);
+    truth(&format!("{w} ; {all} @sumset((a,b); (a,b)∈⦃0,1⦄^(2)) w(a,b)(-1)^(a*x+b*y)=f(x,y)"), false);
+    truth("f(x,y)=x∧¬y ; @forall(v∈⦃0,1⦄^(2)) @sumset(s; s∈⦃0,1⦄^(2)) {walsh}(f)(s)(-1)^(s*v)=(-1)^(f(v))", true);
+    // 多重線形の拡張 g の差は、差分の XOR と同じ（1 変数では打ち消しが無い）
+    let g = "g(x,y)= @sumset(b; b∈⦃0,1⦄^(2)) f(b)x^(b_1)(1-x)^(1-b_1)y^(b_2)(1-y)^(1-b_2)";
+    truth(&format!("f(x,y)=x∧y ; {g} ; @forall(y∈⦃0,1⦄) abs(g(1,y)-g(0,y))=f(0,y)⊕f(1,y)"), true);
+    truth(&format!("f(x,y)=x∧y ; {g} ; @forall(y∈⦃0,1⦄) g(1,y)=1-y"), false);
+}
