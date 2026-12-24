@@ -64,7 +64,7 @@ pub fn simple(t: &Term, a: &Assumptions) -> Term {
 }
 
 /// 記号で 0 と示せるか
-fn vanishes(t: &Term) -> bool {
+pub(crate) fn vanishes(t: &Term) -> bool {
     if t.is_zero() {
         return true;
     }

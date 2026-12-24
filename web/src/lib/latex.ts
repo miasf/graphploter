@@ -9701,13 +9701,25 @@ export function latexToText(latex: string): string {
   }
   if (textCache.size >= 2000) textCache.clear()
   try {
-    const text = statementDefinition(latex, convertRow) ?? initialValueList(convertRow(textbookQuantity(plainEquals(latex))))
+    const text = statementDefinition(latex, convertRow) ?? initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(latex)))))
     textCache.set(latex, text)
     return text
   } catch (e) {
     if (e instanceof LatexError) textCache.set(latex, e)
     throw e
   }
+}
+
+/** 微分形式の空間の間の外微分 `d:\Omega^1(M)\to\Omega^2(M)`（文書 39 の WF8）を `(d;1;M)` に。写す先の次数が 1 つ上でないもの・範囲の違うものは、そのまま */
+function formSpaces(latex: string): string {
+  if (!latex.includes('\\Omega') || !/\\(?:to|rightarrow|longrightarrow)(?![A-Za-z])/.test(latex)) return latex
+  const space = String.raw`\\Omega\s*\^\s*(?:\{\s*([^{}]*?)\s*\}|(\w))\s*(?:\\left)?\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*?)(?:\\right)?\)`
+  const map = new RegExp(String.raw`(?:\\mathrm\s*\{\s*d\s*\}|\\mathrm\s+d|(?<![\\A-Za-z])d)(?:_\{?\w+\}?)?\s*(?::|\\colon(?![A-Za-z]))(?:\s|\\[,;:! ])*${space}\s*\\(?:to|rightarrow|longrightarrow)(?![A-Za-z])\s*${space}`, 'g')
+  const degree = (s: string) => (/^\d+$/.test(s) ? Number(s) : NaN)
+  return latex.replace(map, (all, a1, a2, m: string, b1, b2, n: string) => {
+    const [a, b] = [degree(a1 ?? a2), degree(b1 ?? b2)]
+    return b === a + 1 && m.replace(/\s+/g, '') === n.replace(/\s+/g, '') ? `(d;${a};${m})` : all
+  })
 }
 
 /** 定義の ⇔（`:\Leftrightarrow`・`\overset{\mathrm{def}}{\iff}`・`\iff_{\mathrm{def}}` など。文書 31 の LF4） */
@@ -9871,7 +9883,7 @@ export function latexToSetText(latex: string): string {
   if (setTextCache.size > 2000) setTextCache.clear()
   bracesAreSets = true
   try {
-    const text = markPowers(statementDefinition(latex, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(plainEquals(latex))))))))
+    const text = markPowers(statementDefinition(latex, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(latex)))))))))
     setTextCache.set(latex, text)
     return text
   } catch (e) {

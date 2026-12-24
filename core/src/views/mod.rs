@@ -153,6 +153,7 @@ pub mod algebra;
 pub mod cube;
 pub mod edge_bits;
 pub mod fuzzy;
+pub(crate) mod closed_forms;
 pub(crate) mod matrix_forms;
 pub mod modal;
 pub mod order;
@@ -241,6 +242,8 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("random", random::equality),
     // 条件で決めた写像の行 `@condmap(番号)`（文書 36 の RG5。`implicit_maps::open` が作る。無ければすぐ帰る）
     ("condition_maps", condition_maps::row),
+    // 閉じた形式・完全な形式・H^k_dR（文書 39 の WF8）。言葉か ∃・ker・im の無い行はすぐ帰る
+    ("closed_forms", closed_forms::row),
     // 引数に関数・集合などを取る定義の行（文書 29）。描く図形が無いので、ほかの機能に渡さない
     ("general", general::row),
     // 積の積分 ∏_a^b (I + A(s) ds)（文書 41 の CG6）。記号が無ければすぐ帰る

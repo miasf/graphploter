@@ -220,6 +220,26 @@ impl Book<'_> {
         Ok(scaled(&size, &cell.weight))
     }
 
+    /// 片 1 つの上の積分: 式のままの値（出せたとき）と、数値（文書 39 の WF8 の、穴を回る積分）
+    pub(super) fn period(&self, form: &Form, target: &[Coord], cell: &Cell) -> Option<(Option<Term>, f64)> {
+        match self.size(form, target, cell).ok()? {
+            Size::Exact(t) => number(&t).map(|v| (Some(t), v)),
+            Size::Near(v, _) => Some((None, v)),
+        }
+    }
+
+    /// [`Self::period`] の数値だけ
+    pub(super) fn near_period(&self, form: &Form, target: &[Coord], cell: &Cell) -> Option<f64> {
+        let c = self.density(form, target, cell).ok()?;
+        if c == "0" {
+            return Some(0.0);
+        }
+        match self.numerical(&c, cell, 1)? {
+            Size::Near(v, _) => Some(v * number(&cell.weight)?),
+            Size::Exact(t) => number(&t),
+        }
+    }
+
     /// 箱の上の数値の積分。点の数を変えた 2 つの値の差を、誤差の見積もりにする
     fn numerical(&self, c: &str, cell: &Cell, coarse: usize) -> Option<Size> {
         let k = cell.args.len();
@@ -636,7 +656,7 @@ impl Book<'_> {
     }
 
     /// 使ったスライダーと、その値
-    fn when(&self, source: &str) -> String {
+    pub(crate) fn when(&self, source: &str) -> String {
         let mut seen: Vec<String> = Vec::new();
         let mut todo = vec![source.to_string()];
         let mut used: Vec<String> = Vec::new();

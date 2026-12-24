@@ -75,6 +75,11 @@ fn basis_latex(key: &[Coord], tensor: bool) -> String {
     key.iter().map(|k| format!("d{}", forms::bar_name(&k.name(), true).unwrap_or_else(|| crate::exact::boolean::name_latex(&k.name())))).collect::<Vec<_>>().join(if tensor { r"\otimes " } else { r"\wedge " })
 }
 
+/// 説明の文の中の形。係数の文の作り方を選べる
+pub(super) fn plain_by(terms: &[Item], coef: impl Fn(&Term) -> String) -> String {
+    joined(terms, coef, |k| basis(k, sign(false)), " ", '−', true)
+}
+
 /// 項の並び。`coef` は係数の文（頭の − はそのまま符号に）、`gap` は係数と dx の間
 fn joined(terms: &[Item], coef: impl Fn(&Term) -> String, base: impl Fn(&[Coord]) -> String, gap: &str, minus: char, wide: bool) -> String {
     let mut out = String::new();
