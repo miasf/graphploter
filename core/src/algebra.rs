@@ -719,7 +719,8 @@ pub(crate) fn residuum(n: &str) -> bool {
 pub(crate) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     let world = world();
     let star = !world.stars.contains_key(&'⋆');
-    let plain = |l: &str| if star && l.contains('⋆') { l.replace('⋆', "*") } else { l.to_string() };
+    // 定義の無い ⋆ は積。G ⊨ の中では、G の演算（読み手が見分ける）
+    let plain = |l: &str| if star && l.contains('⋆') && !l.contains(['⊨', '⊭']) { l.replace('⋆', "*") } else { l.to_string() };
     let mut out = Vec::new();
     let mut touched: Vec<(String, Vec<String>)> = Vec::new();
     let mut inner: Vec<String> = Vec::new();

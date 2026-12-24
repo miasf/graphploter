@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 
 use super::read::{parens, Form, OpDef, Role};
-use super::{hidden, Flavor, Later, Shape, Short, World};
+use super::{hidden, Flavor, Later, Shape, Short, Source, World};
 use crate::functions::Func;
 use crate::parser::{tokenize, Rel, Tok, Token};
 use crate::value_logic::rewrite::{brackets, LEVELS};
@@ -84,6 +84,11 @@ type Read<T> = Result<T, String>;
 
 fn sym(t: &Tok) -> Option<char> {
     if let Tok::Sym(c) = t { Some(*c) } else { None }
+}
+
+/// べきで重ねる演算
+fn role_of_power(s: &Source) -> Role {
+    if s.shape == Shape::Two { Role::Or } else { Role::And }
 }
 
 const QUANTIFIERS: [&str; 3] = ["exists", "forall", "unique"];
@@ -375,7 +380,174 @@ impl<'a> Reader<'a> {
                 return Ok(Ast::Op(n, Role::Not, vec![self.term(next, b, k)?]));
             }
         }
+        if let Some(s) = k.and_then(|k| self.world.source(k).ok()).filter(|s| matches!(s.shape, Shape::One | Shape::Two)) {
+            return self.sum(a, b, &s);
+        }
         self.star(a, b, k)
+    }
+
+    /// ⊨ の中の、群・環などの式の和 $x+y$・$x-y$・$-x$: どれも構造 `s` の演算で読む（数の和ではない）
+    fn sum(&self, a: usize, b: usize, s: &Source) -> Read<Ast> {
+        let k = s.name.as_str();
+        if a >= b {
+            return Err(format!("{k} ⊨ … の中の演算の、相手の式が書かれていません"));
+        }
+        let cut = self.outside(a, b).into_iter().rev().find(|&j| matches!(self.tok(j), Tok::Plus | Tok::Minus) && *self.tok(j + 1) != Tok::Sub && (j == a || self.ends(j - 1)));
+        let Some(j) = cut else { return self.product(a, b, s) };
+        let minus = *self.tok(j) == Tok::Minus;
+        let own = s.shape == Shape::One && s.ops.get(&Role::And) == Some(&OpDef::Sign('-'));
+        if s.shape == Shape::One && !s.additive() && !(own && minus && j > a) {
+            return Err(format!("{k} の演算は {} ではないので、{k} ⊨ … の中では x ⋆ y と書いてください（逆元は x^(−1)）", if minus { "−" } else { "+" }));
+        }
+        let right = self.product(j + 1, b, s)?;
+        let right = match (minus && !own, s.shape) {
+            (false, _) => right,
+            (true, Shape::One) => Ast::Short(k.into(), Short::Inverse, vec![right]),
+            _ => return Err(format!("環 {k} の ⊨ の中の差は読めません（x − y = z なら x = z + y と書いてください）")),
+        };
+        Ok(if j == a { right } else { Ast::Op(k.into(), Role::And, vec![self.sum(a, j, s)?, right]) })
+    }
+
+    /// 字句 `j` が、式の終わりになれるか（後ろの − が、符号でなく差になる）
+    fn ends(&self, j: usize) -> bool {
+        matches!(self.tok(j), Tok::Num(_) | Tok::Var(_) | Tok::Const(_) | Tok::RParen)
+    }
+
+    /// ⊨ の中の、構造の積 $x\star y$・$xy$・$x^2$・$3x$
+    fn product(&self, a: usize, b: usize, s: &Source) -> Read<Ast> {
+        let k = s.name.as_str();
+        let sign = |j: usize| match self.tok(j) {
+            Tok::Star => Some('·'),
+            Tok::Cross => Some('×'),
+            Tok::Compose => Some('∘'),
+            Tok::Sym(c @ ('⋆' | '⊗')) => Some(*c),
+            _ => None,
+        };
+        let role = role_of_power(s);
+        // 因子: 前の記号（と、添字の構造の名前）・始まり・終わり
+        type By = Option<(char, Option<String>)>;
+        let mut parts: Vec<(By, usize, usize)> = Vec::new();
+        let mut by: By = None;
+        let mut j = a;
+        while j < b {
+            if let Some(c) = sign(j) {
+                if by.is_some() || parts.is_empty() {
+                    return Err(format!("{c} の両側に式を書いてください"));
+                }
+                let of = self.index(j)?;
+                j = of.as_ref().map_or(j + 1, |o| o.1);
+                by = Some((c, of.map(|o| o.0)));
+                continue;
+            }
+            let mut end = self.atom(j, b).ok_or_else(|| format!("{k} ⊨ … の中の {} は読めません（{k} の演算と元だけで書いてください）", self.text(j, b).trim()))?;
+            if end < b && *self.tok(end) == Tok::Caret {
+                end = self.atom(end + 1 + usize::from(*self.tok(end + 1) == Tok::Minus), b).ok_or("べきの指数を書いてください")?;
+            }
+            parts.push((by.take(), j, end));
+            j = end;
+        }
+        if by.is_some() || parts.is_empty() {
+            return Err(format!("{k} ⊨ … の中の演算の、相手の式が書かれていません"));
+        }
+        let mut out: Option<Ast> = None;
+        // 前の因子が整数なら、その数だけ足す 3x = x + x + x
+        let mut times: Option<u32> = None;
+        for (by, from, to) in parts {
+            let next = self.power(from, to, s)?;
+            let plain = by.as_ref().is_none_or(|b| b.1.is_none() && b.0 == '·');
+            if let (Some(n), true) = (times.take(), plain && (s.shape == Shape::Two || s.additive())) {
+                out = Some(self.repeated(n, next, Role::And, s)?);
+                continue;
+            }
+            let Some(left) = out.take() else {
+                if let (Tok::Num(v), true) = (self.tok(from), to == from + 1) {
+                    times = (v.fract() == 0.0 && (0.0..1e6).contains(v)).then_some(*v as u32);
+                }
+                out = Some(next);
+                continue;
+            };
+            out = Some(match by {
+                Some((c, Some(n))) => self.operated(&n, c, left, next)?,
+                // ほかの行で決めた記号で、この構造の演算でないもの
+                Some((c, None)) if self.world.stars.contains_key(&c) && s.sign != Some(c) && s.ops.get(&role) != Some(&OpDef::Sign(c)) => {
+                    self.hit.set(true);
+                    Ast::Star(c, Box::new(left), Box::new(next))
+                }
+                None | Some(('·' | '×', None)) if s.additive() => return Err(format!("{k} の演算は + なので、{k} ⊨ … の中では x + y と書いてください")),
+                _ => Ast::Op(k.into(), role, vec![left, next]),
+            });
+        }
+        out.ok_or_else(|| "式がありません".into())
+    }
+
+    /// 構造の式の、いちばん小さい切れ端の終わり: 数・文字（添字つき）・関数の呼び出し・括弧
+    fn atom(&self, j: usize, b: usize) -> Option<usize> {
+        let index = |j: usize| if *self.tok(j) != Tok::Sub { j } else if self.opens(j + 1) { self.close[j + 1] + 1 } else { j + 2 };
+        let end = match self.tok(j) {
+            _ if j >= b => return None,
+            Tok::Sym('⊤' | '⊥') => j + 1,
+            Tok::Num(_) | Tok::Const(_) => index(j + 1),
+            Tok::Var(v) => {
+                let end = index(j + 1);
+                let call = self.world.names.contains(v) || self.short(j).is_ok_and(|s| s.is_some_and(|s| s.0 != Short::Unit));
+                if call && *self.tok(end) == Tok::LParen { self.close[end] + 1 } else { end }
+            }
+            Tok::Func(_) if *self.tok(j + 1) == Tok::LParen => self.close[j + 1] + 1,
+            Tok::LParen => self.close[j] + 1,
+            _ => return None,
+        };
+        (end <= b).then_some(end)
+    }
+
+    /// 因子 1 つ: 元・文字・括弧と、そのべき
+    fn power(&self, a: usize, b: usize, s: &Source) -> Read<Ast> {
+        let k = s.name.as_str();
+        let unit = || Ast::Short(k.into(), Short::Unit, Vec::new());
+        let Some(j) = self.outside(a, b).into_iter().find(|&j| *self.tok(j) == Tok::Caret) else {
+            let text = self.text(a, b);
+            // 台に書いた元は、そのまま
+            let listed = matches!(s.carrier.as_ref().map(|c| &c.form), Some(Form::Listed(v)) if v.iter().any(|e| e.trim() == text.trim()));
+            return Ok(match self.tok(a) {
+                Tok::Num(_) | Tok::Const(_) if b == a + 1 && listed => Ast::Text(text),
+                Tok::Const(crate::parser::Constant::E) if b == a + 1 && s.shape == Shape::One => unit(),
+                Tok::Num(v) if b == a + 1 && !(s.shape == Shape::Two && (*v == 0.0 && s.zero.is_some() || *v == 1.0 && s.one.is_some())) => match self.world.flavor(s) {
+                    // 札の群の 1（足し算なら 0）は、単位元
+                    Flavor::Table if s.shape == Shape::One && *v == f64::from(u8::from(!s.additive())) => unit(),
+                    _ => Ast::Text(text),
+                },
+                _ => self.chunk(a, b, Some(k))?,
+            });
+        };
+        let wrapped = self.opens(j + 1);
+        let from = j + 1 + usize::from(wrapped);
+        let minus = *self.tok(from) == Tok::Minus;
+        let at = from + usize::from(minus);
+        let n = match self.tok(at) {
+            Tok::Num(v) if v.fract() == 0.0 && *v < 1e6 && at + 1 + usize::from(wrapped) == b => *v as u32,
+            _ => return Err(format!("{k} ⊨ … の中のべきの指数は、整数で書いてください")),
+        };
+        if s.additive() {
+            return Err(format!("{k} の演算は + なので、{k} ⊨ … の中では、べきでなく {n}x と書いてください"));
+        }
+        let mut base = self.power(a, j, s)?;
+        if minus {
+            if s.shape != Shape::One {
+                return Err(format!("環 {k} の ⊨ の中では、逆元のべきは読めません（xy = 1 の形で書いてください）"));
+            }
+            base = Ast::Short(k.into(), Short::Inverse, vec![base]);
+        }
+        self.repeated(n, base, role_of_power(s), s)
+    }
+
+    /// $x+x+\dots$・$xx\cdots$（`n` 個。まとめる順で値が変わる演算もあるので、いつも左から）
+    fn repeated(&self, n: u32, x: Ast, role: Role, s: &Source) -> Read<Ast> {
+        let k = s.name.as_str();
+        match n {
+            0 if s.shape == Shape::Two => Ok(Ast::Const(k.into(), role == Role::Or)),
+            0 => Ok(Ast::Short(k.into(), Short::Unit, Vec::new())),
+            1..=64 => Ok((1..n).fold(x.clone(), |out, _| Ast::Op(k.into(), role, vec![out, x.clone()]))),
+            _ => Err(format!("{k} ⊨ … の中の回数 {n} は大きすぎます（64 まで）")),
+        }
     }
 
     /// 構造の演算 $a\star_Gb$・$a+_Rb$・$a\cdot_Rb$ と、片側が集合の剰余類 $a\star_GH$
@@ -437,6 +609,9 @@ impl<'a> Reader<'a> {
     /// 決めた記号 ⋆・⊗（積と同じ強さ）
     fn star(&self, a: usize, b: usize, k: Option<&str>) -> Read<Ast> {
         let out = self.outside(a, b);
+        if let Some(k) = k.filter(|_| out.iter().any(|&j| *self.tok(j) == Tok::Sym('⋆') && *self.tok(j + 1) != Tok::Sub) && !self.world.stars.contains_key(&'⋆')) {
+            return Err(format!("⋆ が何の演算か決まっていません（x ⋆ y = … の行を足すか、{k} の演算 ∧・∨ で書いてください）"));
+        }
         let found = |j: &usize| -> Option<(char, Read<Option<(String, usize)>>)> {
             let c = match self.tok(*j) {
                 Tok::Star => '·',

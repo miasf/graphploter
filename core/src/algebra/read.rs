@@ -168,6 +168,13 @@ pub(crate) struct Source {
     pub from: Vec<String>,
 }
 
+impl Source {
+    /// 演算 1 つの構造で、その演算が +（$(\mathbb Z/4\mathbb Z,+)$）か
+    pub fn additive(&self) -> bool {
+        self.shape == Shape::One && self.ops.get(&Role::And) == Some(&OpDef::Sign('+'))
+    }
+}
+
 /// 式の一覧の、引数の無い定義の右辺・関数の引数の数
 pub(crate) struct Lines<'a> {
     pub params: &'a Params,
