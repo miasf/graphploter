@@ -203,7 +203,9 @@ pub fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<St
         return Ok(Some(open(&src, rows, params)?.unwrap_or(src)));
     }
     // 座標と同じ字の名前（z=3+4i・w=(3,4) の w_1）
-    let (lettered, used) = letters::open(src, rows, params);
+    let (lettered, mut used) = letters::open(src, rows, params);
+    // 部分集合の大きさを返す定義 d(A,B)=|A△B| を、部分集合を動く文の中へ（文書 32 の BA12）
+    used.extend(crate::value_logic::heads::counting(src, rows));
     let from = lettered.as_deref().unwrap_or(src);
     // 性質の行だけで決めた写像（文書 35 の DT3）を、導いた式の定義に
     let out = match crate::axioms::open(from, rows, params)? {
@@ -241,6 +243,14 @@ pub(crate) fn also(names: Vec<(String, Vec<String>)>, row: Vec<String>) {
 }
 
 fn instantiated(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    // {0,1}^n の元を 1 つの文字で受ける定義 L(v)=f(v)-f(v⊕e_1) は、成分ごとの引数に（文書 32 の BA12）
+    if let Some(src) = crate::value_logic::heads::flatten(src, rows, params) {
+        return Ok(Some(paired(&src, rows, params)?.unwrap_or(src)));
+    }
+    paired(src, rows, params)
+}
+
+fn paired(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     let Some(src) = edges::rewrite(src, rows, params) else { return pointed(src, rows, params) };
     Ok(Some(pointed(&src, rows, params)?.unwrap_or(src)))
 }

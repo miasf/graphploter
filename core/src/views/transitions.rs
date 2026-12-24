@@ -118,6 +118,15 @@ pub fn transitions(row: &Row) -> Result<Shaped, String> {
     let names: Vec<String> = args.iter().map(|a| read::name(&a.text)).collect::<Option<_>>().ok_or(HOW)?;
     let Some(system) = read::system(row, None, &names)? else {
         let n = crate::expand::screen_name(&names[0]);
+        if let Some(k) = read::ahead(&names[0]) {
+            let m = if n == "y" { "z" } else { "y" };
+            let how = if k == 2 {
+                format!("{m}_n = {n}_(n+1) と置いて、{n}_(n+1) = {m}_n と {m}_(n+1) = …（{m}_n と {n}_n の式）の 2 行にすると、状態の図になります")
+            } else {
+                format!("{n}_(n+1) から {n}_(n+{}) までに 1 つずつ名前を付けて、番号が 1 つだけ進む {k} 行にすると、状態の図になります", k - 1)
+            };
+            return Err(format!("{n} は {k} 個前までの値を使うので、1 つの値だけでは次が決まりません。{how}"));
+        }
         return Err(format!("{n} は、写像でも漸化式でもありません（G(x, y) = (x ⊕ y, x) のような写像の行か、{n}_(n+1) = … の行を足してください）"));
     };
     if let Some(n) = names.iter().find(|n| !system.rule.states.contains(n)) {

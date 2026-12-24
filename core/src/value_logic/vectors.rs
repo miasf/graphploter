@@ -13,37 +13,42 @@ use crate::eval::Params;
 use crate::parser::{tokenize, Rel, Tok, Token};
 
 /// 開く文字 1 つ
-struct Vector {
-    name: String,
-    n: usize,
+pub(super) struct Vector {
+    pub name: String,
+    pub n: usize,
     /// 同じ行の、同じ成分の数のほかの文字。f(v⊕u) の引数を成分ごとに並べるときに、一緒に開く
-    others: Vec<String>,
+    pub others: Vec<String>,
 }
 
-struct Scan {
+pub(super) struct Scan {
     chars: Vec<char>,
-    toks: Vec<Token>,
-    close: Vec<usize>,
+    pub toks: Vec<Token>,
+    pub close: Vec<usize>,
 }
 
 impl Scan {
-    fn new(src: &str) -> Option<Scan> {
+    pub fn new(src: &str) -> Option<Scan> {
         let toks = tokenize(src).ok()?;
         let close = brackets(&toks)?;
         Some(Scan { chars: src.chars().collect(), toks, close })
     }
 
-    fn text(&self, a: usize, b: usize) -> String {
+    pub fn text(&self, a: usize, b: usize) -> String {
         self.chars[self.toks[a].pos..self.toks[b].pos].iter().collect()
     }
 
-    fn tok(&self, k: usize) -> Option<&Tok> {
+    pub fn tok(&self, k: usize) -> Option<&Tok> {
         self.toks.get(k).map(|t| &t.tok)
     }
 
     /// 字句 `k` を囲む、いちばん内側の開き括弧
-    fn around(&self, k: usize) -> Option<usize> {
+    pub fn around(&self, k: usize) -> Option<usize> {
         (0..k).rev().find(|&o| self.close[o] > k)
+    }
+
+    /// 括弧 `open` の中の、いちばん外のカンマで分けた範囲
+    pub fn components(&self, open: usize) -> Vec<(usize, usize)> {
+        components(self, open)
     }
 }
 
@@ -95,7 +100,7 @@ fn find(s: &Scan, params: &Params) -> Option<(Vector, usize, usize)> {
 }
 
 /// 成分の名前（計算エンジンの文）。w_2 などは座標の名前なので避ける
-fn component(v: &str, k: usize) -> String {
+pub(super) fn component(v: &str, k: usize) -> String {
     let base = if v == "w" { "omega" } else { v };
     let written = crate::views::written(base);
     format!("{written}_{k}")
@@ -131,7 +136,7 @@ fn chosen(index: &str, values: &[String]) -> String {
 }
 
 /// `a..b` の字句の文を、文字を開いて作る。`part` があれば、その番号の成分だけ
-fn open_range(s: &Scan, a: usize, b: usize, v: &Vector, part: Option<usize>, names: &Names) -> String {
+pub(super) fn open_range(s: &Scan, a: usize, b: usize, v: &Vector, part: Option<usize>, names: &Names) -> String {
     let mut out = String::new();
     let mut k = a;
     while k < b {
@@ -190,6 +195,11 @@ fn open_range(s: &Scan, a: usize, b: usize, v: &Vector, part: Option<usize>, nam
                 }
                 k = end + 1;
             }
+            // 値が組の名前 w=(1,0,0) の、この番号の成分
+            Some(Tok::Var(n)) if part.is_some() && names.tuples.get(n) == Some(&v.n) && index(k).is_none() && !first_w(s, k) => {
+                out += &format!("{}_({})", crate::views::written(n), part.unwrap_or(1));
+                k += 1;
+            }
             // 組で書いた向き (1,0,0) の、この番号の成分（呼び出しの括弧は別）
             Some(Tok::LParen) if part.is_some() && !matches!(k.checked_sub(1).and_then(|p| s.tok(p)), Some(Tok::Var(_) | Tok::Func(_) | Tok::Op(_) | Tok::RParen)) && components(s, k).len() == v.n => {
                 let (from, to) = components(s, k)[part.unwrap_or(1) - 1];
@@ -247,10 +257,10 @@ fn components(s: &Scan, open: usize) -> Vec<(usize, usize)> {
 }
 
 /// 基本ベクトルの仮の名前（字句は e を数と読むので、先に替える）
-const BASIS: &str = "basisvector";
+pub(super) const BASIS: &str = "basisvector";
 
 /// 文の中の `e_1`・`e_(i)` を [`BASIS`] に
-fn named_basis(source: &str) -> String {
+pub(super) fn named_basis(source: &str) -> String {
     let mut out = String::new();
     let mut before = ' ';
     let mut rest = source;
@@ -301,11 +311,39 @@ pub(super) fn argument(source: &str, params: &Params) -> Option<String> {
     Some(s.text(0, 2) + &all.join(",") + ")=" + &open_range(&s, 5, s.toks.len() - 1, &v, None, &Names::default()))
 }
 
+/// 関数の呼び出し `f((x,y,z)⊕e_(i))`（引数は 1 つで、組を含む）の引数を、成分に開く
+fn basis_calls(source: &str, names: &Names) -> Option<String> {
+    let text = named_basis(source);
+    let s = Scan::new(&text)?;
+    let last = s.toks.len() - 1;
+    let (mut out, mut done, mut k) = (String::new(), 0, 0);
+    while k < last {
+        let n = match (s.tok(k), s.tok(k + 1)) {
+            (Some(Tok::Var(f)), Some(Tok::LParen)) => names.functions.get(f).map_or(0, Vec::len),
+            _ => 0,
+        };
+        let end = s.close[k + 1];
+        let numbered = |j: usize| matches!(s.tok(j), Some(Tok::Var(b)) if b == BASIS) && s.tok(j + 1) == Some(&Tok::Sub);
+        let tuple = |j: usize| s.tok(j) == Some(&Tok::LParen) && components(&s, j).len() == n && s.tok(j - 1) != Some(&Tok::Sub);
+        if n > 1 && components(&s, k + 1).len() == 1 && (k + 2..end).any(numbered) && (k + 2..end).any(tuple) {
+            let v = Vector { name: String::new(), n, others: Vec::new() };
+            out += &s.text(done, k + 2);
+            out += &(1..=n).map(|j| open_range(&s, k + 2, end, &v, Some(j), names)).collect::<Vec<_>>().join(",");
+            (done, k) = (end, end);
+        }
+        k += 1;
+    }
+    (done > 0).then(|| out + &s.text(done, last)).filter(|t| !t.contains(BASIS))
+}
+
 /// 行の中の文字を全部開く（無ければ None）
 pub(super) fn open(source: &str, names: &Names, params: &Params) -> Option<String> {
+    // 組に番号の文字の基本ベクトルを足した点 f((x,y,z)⊕e_(i))（文書 32 の BA12）
+    let shifted = if source.contains("e_(") { basis_calls(source, names) } else { None };
     if !source.contains("⦄^(") {
-        return None;
+        return shifted;
     }
+    let source = shifted.as_deref().unwrap_or(source);
     let headed = argument(source, params);
     let source = headed.as_deref().unwrap_or(source);
     // 束縛する文字が無ければ、名前は替えない

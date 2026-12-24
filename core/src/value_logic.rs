@@ -22,6 +22,7 @@ use crate::functions::Func;
 use crate::parser::{BinOp, Expr};
 
 pub(crate) mod draw;
+pub(crate) mod heads;
 pub(crate) mod extent;
 pub(crate) mod finite;
 mod roots;
@@ -237,6 +238,8 @@ pub(crate) struct Names {
     kinds: BTreeMap<String, Kind>,
     /// 引数を取る名前と、その引数
     functions: BTreeMap<String, Vec<String>>,
+    /// 値が数の組の名前 $w=(1,0,0)$ と、成分の数
+    tuples: BTreeMap<String, usize>,
     /// 右辺が 0・1 の値の演算だけの関数（D3）
     booleans: BTreeSet<String>,
     /// スライダーの名前（$f(x,y)=(x\land a)\lor y$ も、ブール関数に数える）
@@ -304,7 +307,7 @@ pub(crate) fn row(source: &str, params: &Params) -> Result<Option<String>, Strin
 
 impl Names {
     fn read(lines: &[&str], params: &Params) -> Names {
-        let mut out = Names { sliders: params.keys().cloned().collect(), ..Default::default() };
+        let mut out = Names { sliders: params.keys().cloned().collect(), tuples: heads::tuples(lines), ..Default::default() };
         // 名前が名前を使うので（B = A ∪ C）、増えなくなるまで
         for _ in 0..4 {
             let before = out.kinds.clone();

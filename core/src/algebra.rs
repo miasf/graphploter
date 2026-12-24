@@ -818,6 +818,8 @@ pub(crate) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Result
         let family = tables.is_some_and(|k| world.source(k).is_ok_and(|s| set_like(&s))) && a.gathers();
         let query = match (&*a, tables) {
             (Ast::Models(..), _) => Some(Query::Models(asked)),
+            // 部分集合の代数の順序での最大の元だけの行は、その元（集合を並べた値は、行に直すと数の並びと読まれる）
+            (a, _) if matches!(eval::bare(a), Ast::Best(k, ..) if world.flavors.get(k) == Some(&Flavor::Sets)) => Some(Query::Statement(used[0].clone(), asked)),
             // 関係の定義 x∼y⇔x⊕_K y∈I は、真偽を調べる文ではない
             (_, Some(k)) if used.len() == 1 && !family && !relation && !reader.counted => Some(Query::Statement(k.clone(), asked)),
             _ => None,

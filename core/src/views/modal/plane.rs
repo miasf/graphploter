@@ -49,6 +49,8 @@ enum Query {
     Claim(Node, char, Node),
     Lattice(Lattice),
     Models(Lattice, String),
+    /// `a∩b+c`: どちらを先に計算するかが決まらない
+    Mixed,
 }
 
 thread_local! {
@@ -145,6 +147,14 @@ impl World<'_, '_> {
         self.sum_set(t).or_else(|| plain_name(t).and_then(|_| self.named(t)))
     }
 
+    /// ∩ と + を括弧なしで混ぜた部分空間の式 `a∩b+c` か
+    fn mixed(&self, text: &str) -> bool {
+        let t = bare(text);
+        let cuts = |c: char| crate::views::set_of_sets::outside(t, |x| x == c);
+        let pieces = split(t, |c| c == '∩' || c == '+');
+        !cuts('+').is_empty() && !cuts('∩').is_empty() && pieces.iter().all(|p| self.node(p).is_some())
+    }
+
     /// 演算の後ろの添字 `_(L)`（L は部分空間の束）を外す
     fn index<'t>(&self, text: &'t str) -> Option<&'t str> {
         let r = text.trim_start().strip_prefix("_(")?;
@@ -221,6 +231,7 @@ impl World<'_, '_> {
             (asks || matches!(q, Query::Claim(..))).then_some(q)
         };
         match signs[..] {
+            [] if self.mixed(l) => Some(Query::Mixed),
             [] => {
                 let n = self.node(l)?;
                 // @span(…) だけの行は、今までの道
@@ -237,6 +248,9 @@ impl World<'_, '_> {
                     sign = if c == '≤' { '⊆' } else { '⊇' };
                 } else if right.trim_start().starts_with("_(") {
                     right = self.index(right)?;
+                }
+                if self.mixed(&l[..k]) || self.mixed(right) {
+                    return Some(Query::Mixed);
                 }
                 let (a, b) = (self.node(&l[..k])?, self.node(right)?);
                 let some = |n: &Node| {
@@ -408,6 +422,7 @@ pub(super) fn answer(row: &Row) -> Option<Result<Shaped, String>> {
             }
             Shaped::Rewrite(v.text)
         }),
+        Query::Mixed => Err("∩ と + のどちらを先に計算するかで、答えが変わります。(a ∩ b) + c か a ∩ (b + c) のように、括弧を付けてください".into()),
         Query::Claim(a, sign, b) => claim(row, &a, sign, &b).map(Shaped::Scene),
         Query::Lattice(l) => {
             lattice(row, &l).map(|s| {

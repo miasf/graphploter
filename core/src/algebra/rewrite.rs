@@ -895,10 +895,6 @@ impl World {
             Ast::Atoms(k) => self.later(Later::Atoms(k.clone())),
             Ast::Best(k, up, z, cond) => {
                 let open: Vec<String> = cond.letters(self).into_iter().filter(|n| n != z && !self.sliders.contains(n)).collect();
-                // 関数の引数など、決まっていない文字は 2 つまで（台の元ごとの場合分けにする）
-                if let [_, _, n, ..] = &open[..] {
-                    return Err(format!("{k} の順序での{}の条件に、決まっていない文字が多すぎます（{} など。2 つまで）", if *up { "最大" } else { "最小" }, crate::expand::screen_name(n)));
-                }
                 let text = self.render(cond)?;
                 self.later(Later::Best(k.clone(), *up, z.clone(), cond.clone(), text, open))
             }
