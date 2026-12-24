@@ -15,7 +15,7 @@ use crate::exact::convert::Converter;
 use crate::exact::matrix::EMat;
 use crate::exact::term::{add, neg, Term};
 use crate::exact::limit::Point;
-use crate::exact::{ball, multiple, Stop};
+use crate::exact::{assume, ball, multiple, Stop};
 use crate::expand::linalg::Mat;
 use crate::expand::parts::place;
 use crate::parser::{BinOp, Chain, Expr, Rel};
@@ -94,12 +94,23 @@ fn differentiated(e: &Expr, params: &Params) -> Expr {
     })
 }
 
-/// 1 つの辺の、式の値。端が文字の積分の答えは、文字に `at`/10 のそばの数を入れて確かめる
-fn side(e: &Expr, letters: &[String], params: &Params, at: i64) -> Result<Term, Stop> {
+/// 1 つの辺の、式の値。端が文字の積分の答えは、文字に 0 のまわり（`positive` なら正の数だけ）の数を入れて確かめる
+fn side(e: &Expr, letters: &[String], params: &Params, positive: bool) -> Result<Term, Stop> {
+    let at = if positive { 17 } else { 7 };
     let defs = crate::expand::current_defs();
     let mut c = Converter::new(&defs, params);
     let near: Vec<multiple::Step> = letters.iter().enumerate().flat_map(|(k, n)| multiple::near(n, &Point::Finite(Term::rat(at + 4 * k as i64, 10)), 0)).collect();
-    let t = multiple::with_outer(&near, || c.with_letters(letters, &[], e))?;
+    let t = multiple::with_outer(&near, || {
+        if positive {
+            letters.iter().for_each(|n| {
+                c.hold(n, Term::Sym(n.clone()), assume::Props::POSITIVE);
+            });
+            // |t| は t に
+            c.term(e).map(|t| assume::refine(&t, &c.assume))
+        } else {
+            c.with_letters(letters, &[], e)
+        }
+    })?;
     if t.has_division_by_zero() { Err(Stop::NotFound("0 で割っています".into())) } else { Ok(t) }
 }
 
@@ -142,22 +153,22 @@ fn compare(l: &Term, r: &Term, letters: &[String]) -> Known {
 enum How {
     /// 両辺の式の値から
     Plain,
-    /// 文字が正の数のときだけ確かめた積分の答えから（$\int_1^t\frac{ds}s=\ln t$）。負の数でも、数を入れて見る
+    /// 文字を正の数とみなした答えから（$\int_1^t\frac{ds}s=\ln t$）。負の数で両辺が決まらないときだけ、全部で成り立つと言える
     Positive,
     /// 積の積分の規則から
     Rule,
 }
 
 fn by_form(l: &Expr, r: &Expr, letters: &[String], params: &Params) -> (Known, How) {
-    let run = |l: &Expr, r: &Expr, at: i64| {
+    let run = |l: &Expr, r: &Expr, positive: bool| {
         crate::exact::with_work_limit(WORK, || {
-            let (Ok(p), Ok(q)) = (side(l, letters, params, at), side(r, letters, params, at)) else { return Known::Unknown };
+            let (Ok(p), Ok(q)) = (side(l, letters, params, positive), side(r, letters, params, positive)) else { return Known::Unknown };
             if crate::exact::exhausted() { Known::Unknown } else { compare(&p, &q, letters) }
         })
         .0
     };
-    let plain = run(l, r, 7);
-    if plain == Known::Unknown && !letters.is_empty() && run(l, r, 17) == Known::Same {
+    let plain = run(l, r, false);
+    if plain == Known::Unknown && !letters.is_empty() && run(l, r, true) == Known::Same {
         return (Known::Same, How::Positive);
     }
     let holds = |e: &Expr| {
@@ -173,7 +184,7 @@ fn by_form(l: &Expr, r: &Expr, letters: &[String], params: &Params) -> (Known, H
     }
     // 決まっていない行列で同じと言えるときだけ使う（違うとは言えない）
     let (l, r) = (differentiated(l, params), differentiated(r, params));
-    if closed::unknown(|| run(&l, &r, 7) == Known::Same) { (Known::Same, How::Rule) } else { (Known::Unknown, How::Plain) }
+    if closed::unknown(|| run(&l, &r, false) == Known::Same) { (Known::Same, How::Rule) } else { (Known::Unknown, How::Plain) }
 }
 
 /// 数を入れた値（成分）と、列の数。数値の手続きを通ったか
@@ -217,12 +228,12 @@ fn values(letters: &[String], k: usize) -> Vec<(String, f64)> {
 enum Tried {
     /// 反例の文
     Counter(String),
-    /// 比べられた組の数と、いちばん大きかった違い（大きさに対して）
-    Close(usize, f64),
+    /// 比べられた組の数と、いちばん大きかった違い（大きさに対して）、負の数を入れて比べられた組があったか
+    Close(usize, f64, bool),
 }
 
 fn by_number(l: &Expr, r: &Expr, letters: &[String], params: &Params) -> Tried {
-    let (mut good, mut worst) = (0, 0.0f64);
+    let (mut good, mut worst, mut below) = (0, 0.0f64, false);
     for k in 0..if letters.is_empty() { 1 } else { TRIES } {
         let at = values(letters, k);
         let mut with = params.clone();
@@ -246,9 +257,10 @@ fn by_number(l: &Expr, r: &Expr, letters: &[String], params: &Params) -> Tried {
             return Tried::Counter(format!("{when}{part}左辺 {}・右辺 {}", shown(a[j]), shown(b[j])));
         }
         good += 1;
+        below |= at.iter().any(|(_, v)| *v < 0.0);
         worst = (0..a.len()).fold(worst, |w, j| w.max(gap(j) / size));
     }
-    Tried::Close(good, worst)
+    Tried::Close(good, worst, below)
 }
 
 /// 等式の行（`differ` なら、= を ≠ と書いた行）の答えの文。どちらの辺の値も分からなければ None
@@ -267,14 +279,14 @@ pub(crate) fn decide(chain: &Chain, differ: bool, params: &Params) -> Option<Str
             continue;
         }
         let tried = by_number(&l, &r, &letters, params);
-        if known == Known::Same && matches!(tried, Tried::Close(n, _) if n > 0) {
+        if known == Known::Same && matches!(tried, Tried::Close(n, _, false) if n > 0) {
             continue;
         }
         let why = match (tried, known) {
             (Tried::Counter(why), _) => why,
             (_, Known::Differs(k, cols)) => format!("{}が違います", place(k, cols)),
-            (Tried::Close(0, _), _) => return None,
-            (Tried::Close(n, gap), _) => {
+            (Tried::Close(0, ..), _) => return None,
+            (Tried::Close(n, gap, _), _) => {
                 open = Some(open.map_or((n, gap), |o| (o.0.min(n), o.1.max(gap))));
                 continue;
             }

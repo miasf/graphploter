@@ -23,7 +23,8 @@ const PLAIN: f64 = 1e6;
 
 fn short(v: f64) -> String {
     if v.abs() >= PLAIN {
-        return crate::limit::number_text(v);
+        let k = v.abs().log10().floor();
+        return format!("{}×10^{k}", format_number((v / 10f64.powf(k) * 1e4).round() / 1e4));
     }
     format_number((v * 1e5).round() / 1e5 + 0.0)
 }

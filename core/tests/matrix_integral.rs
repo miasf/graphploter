@@ -183,6 +183,7 @@ fn equations_with_letters() {
     yes("@int(s,1,t)((1/s,1))=(ln(t),t-1)");
     no("@int(s,1,t)((1/s,1))=(ln(t),t+1)");
     no("@int(s,0,t)((abs(s),1))=(t^2/2,t)");
+    says("@int(s,0,t)((abs(s),1))=(t abs(t)/2,t)", &["決められません"]);
     no("(@prodint(s,0,t)(1+abs(s) {dstep}))=e^(t^2/2)");
     yes("@int(s,0,1)((s,s^2))=(1/2,1/3)");
     no("@int(s,0,1)((s,s^2))=(1/2,1/4)");
