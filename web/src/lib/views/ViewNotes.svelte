@@ -64,7 +64,9 @@
   {#if !item.error}
     {#each scene.notes as note, n (n)}
       {@const parts = pieces(note)}
-      <p class="note" class:formula={parts.length === 1 && parts[0].markup !== ''}>
+      <!-- 定数の残った値 = −2c（性質だけで決めた写像。文書 35 の DT3）は、値の行と同じ高さ・右寄せ（c のスライダーを足すと、値の行に替わる） -->
+      {@const answer = scene.feature === 'axioms' && note.startsWith('$=')}
+      <p class="note" class:formula={!answer && parts.length === 1 && parts[0].markup !== ''} class:answer>
         {#each parts as p, k (k)}{#if p.markup}<span class="math" role="math" aria-label={p.text}>{@html p.markup}</span>{:else}{p.text}{/if}{/each}
       </p>
     {/each}
@@ -108,6 +110,17 @@
     padding: 3px 0;
     font-size: 15px;
     color: var(--text);
+    white-space: nowrap;
+  }
+  .answer {
+    height: 25px;
+    line-height: 25px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    font-size: 15px;
+    color: var(--text);
+    text-align: right;
     white-space: nowrap;
   }
   .formula::-webkit-scrollbar {

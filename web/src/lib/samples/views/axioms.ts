@@ -9,8 +9,6 @@ const GREEN = '#388c46'
 const PURPLE = '#6042a6'
 
 const slider = (min: number, max: number, step: number) => ({ slider: { min, max, complex: false, stack: false, step, stepExpr: String(step) } })
-/** 原点から出る線分（t は 0〜1） */
-const UNIT = { ranges: { t: ['0', '1'] as [string, string] } }
 const LINE = R`D\left(au+bv,w\right)=a\,D\left(u,w\right)+b\,D\left(v,w\right)`
 const SWAP = R`D\left(u,v\right)=-D\left(v,u\right)`
 
@@ -56,7 +54,7 @@ export const SAMPLES: ViewSamples = {
       ],
     },
     {
-      label: '回る 3 つの約束から、直角に立つ矢印が出てくる — e₁, e₂, e₃ を順に回す約束と線型だけで、外積の 6 つの項が全部決まる。s を動かしても、C(P, Q) は P にも Q にも垂直',
+      label: '回る 3 つの約束から、直角に立つ矢印が出てくる — e₁, e₂, e₃ を順に回す約束と線型だけで、外積の 6 つの項が全部決まる。s を動かしても、赤い矢印（C(P, Q) の半分）は P にも Q にも垂直',
       flat: false,
       play: 's',
       view: { dims: 3, half: 4 },
@@ -67,11 +65,9 @@ export const SAMPLES: ViewSamples = {
         { latex: R`C\left(e_1,e_2\right)=e_3` },
         { latex: R`C\left(e_2,e_3\right)=e_1` },
         { latex: R`C\left(e_3,e_1\right)=e_2` },
-        { latex: R`P=\left(2,0,s\right)` },
-        { latex: R`Q=\left(0,2,1\right)` },
-        { latex: R`t\left(2,0,s\right)`, options: { color: BLUE, ...UNIT } },
-        { latex: R`t\left(0,2,1\right)`, options: { color: GREEN, ...UNIT } },
-        { latex: R`\frac{t}{2}C\left(P,Q\right)`, options: { color: RED, ...UNIT } },
+        { latex: R`P=\left(2,0,s\right)`, options: { color: BLUE } },
+        { latex: R`Q=\left(0,2,1\right)`, options: { color: GREEN } },
+        { latex: R`N=\frac{1}{2}C\left(P,Q\right)`, options: { color: RED } },
       ],
     },
   ],

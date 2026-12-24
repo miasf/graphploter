@@ -146,14 +146,16 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
                 return if !row || named { Err(why) } else { Ok(Some(remember(line, Shown {
                     name: a.name.clone(),
                     kind: why,
-                    // 値の出る行と、行の高さをそろえる
-                    notes: if a.sliders.is_empty() { Vec::new() } else { vec!["値はありません".into()] },
                     uses: used(&sheet, line),
                     ..Default::default()
                 }))) };
             }
             if row && !a.open.is_empty() {
-                if let Some(s) = with_constants(&sheet, a, line) {
+                let names = a.open.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("・");
+                let wait = || Shown { name: a.name.clone(), kind: format!("{names} の値を決めると決まります"), constants: a.open.clone(), uses: used(&sheet, line), ..Default::default() };
+                // 定義の行 `g(x)=D(…)` は、定義のまま（使う行が、c が要ることを言う）
+                let head = scan.tok(0).is_some_and(|t| matches!(t, Tok::Var(n) if sheet.is_defined(n) && !["x", "y", "z"].contains(&n.as_str())));
+                if let Some(s) = with_constants(&sheet, a, line).or_else(|| (!head).then(wait)) {
                     return Ok(Some(remember(line, s)));
                 }
             }
@@ -359,13 +361,14 @@ fn with_constants(sheet: &Sheet, a: &Answer, line: &str) -> Option<Shown> {
     }
     let v = ctx.eval(&e, &Env::new(), a.takes.first()?.dim()).ok()?;
     let left: Vec<String> = a.open.iter().filter(|n| v.items.iter().any(|p| p.vars().iter().any(|x| *x >= value::ATOM && ctx.atom_name(*x) == **n))).cloned().collect();
-    let items: Vec<String> = v.items.iter().map(|p| Style::Plain.poly(&ctx, p)).collect();
+    let items: Vec<String> = v.items.iter().map(|p| Style::Latex.poly(&ctx, p)).collect();
     let text = if v.shape == Shape::Num { items[0].clone() } else { format!("({})", items.join(", ")) };
     let names = left.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("・");
     Some(Shown {
         name: a.name.clone(),
-        kind: if left.is_empty() { format!("= {text}（{} の決まっていない定数によらない）", pretty_name(&a.name)) } else { format!("= {text}（{names} は、{} の性質だけでは決まらない定数）", pretty_name(&a.name)) },
-        constants: left,
+        kind: if left.is_empty() { "数の値（どの定数にもよらない）".into() } else { format!("数の値（{names} は決まっていない定数）") },
+        notes: vec![format!("$={text}$")],
+        constants: a.open.clone(),
         uses: used(sheet, line),
         ..Default::default()
     })

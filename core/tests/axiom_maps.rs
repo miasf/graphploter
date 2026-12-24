@@ -188,10 +188,13 @@ fn one_constant_left() {
     let p = page(&format!("{LINE} ; {SWAP}"));
     has(&p.summary(), "定数を除いて決まります: $D(u,v)=c\\,(u_1 v_2-u_2 v_1)$");
     has(&p.summary(), "D(e₁, e₂) の値を 1 つ決めれば");
-    has(&p.kind("D((1,2),(3,4))"), "= −2c");
-    has(&p.kind("D(e_1,e_1)+3"), "= 3（");
+    assert_eq!(p.scene("D((1,2),(3,4))").notes, ["$=-2 c$"]);
+    assert_eq!(p.scene("D(e_1,e_1)+3").notes, ["$=3$"]);
     // e₁ だけを使う行があっても、1 次元と読まない
-    has(&p.kind("D(e_1,(3,4))"), "= 4c");
+    assert_eq!(p.scene("D(e_1,(3,4))").notes, ["$=4 c$"]);
+    // 図の行・式で答えられない文は、c を待つ（誤りにしない）
+    has(&p.kind("y=D((1,0),(x,x^2))"), "c の値を決めると");
+    has(&p.kind("@forall(u∈[-∞,∞]×[-∞,∞]) D(u,(1,0))>=0"), "c の値を決めると");
     for row in ["D(u,u)=0", "@forall(u∈[-∞,∞]×[-∞,∞]) D(u,u)=0"] {
         let q = page(&format!("{LINE} ; {SWAP} ; {row}"));
         has(&q.kind(row), "ほかの性質からも出る");
@@ -410,6 +413,7 @@ fn pictures() {
     let s = p.scene(SWAP);
     assert_eq!(s.handles.len(), 2);
     assert!(matches!(&s.actions[0].what, Act::AddRows(v) if v == &["c=1".to_string()]));
+    let p0 = s.actions.clone();
     let f = s.frames.as_ref().unwrap();
     assert_eq!(f.texts.len(), f.times.len());
     // 初めの絵: u = (3,1)・v = (1,2) の平行四辺形の面積 5。どのコマでも、正の側 − 負の側は 5
@@ -429,7 +433,8 @@ fn pictures() {
     assert!(s.actions.is_empty());
     has(&s.labels[0].text, "= 10");
     assert!(p.scene(LINE).fills.is_empty());
-    // c のスライダーを足した後も、ボタンが 1 つ残る（式の下の高さが同じ）
+    // ボタンは、c のスライダーを足す前も後も 1 つ（式の下の高さが同じ）
+    assert_eq!(p0.len(), 1);
     let s = page(&format!("{LINE} ; {SWAP}")).with("c", 1.0).scene(SWAP);
     assert_eq!(s.actions.len(), 1);
 }

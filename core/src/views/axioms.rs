@@ -39,15 +39,17 @@ pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     Ok(Shaped::Scene(out))
 }
 
-/// 決まっていない定数のボタン。スライダーを足した後も、値を決める行のボタンが同じ場所に残る（式の下の高さが変わらないように）
+/// 決まっていない定数のボタン。初めは「スライダーを足す」、足した後は「値を決める行を足す」が同じ場所に 1 つだけ出る（押しても、式の下の高さが変わらない）
 fn buttons(s: &Shown, out: &mut Scene) {
+    if !s.defines {
+        return;
+    }
     let latex: Vec<String> = s.constants.iter().map(|n| super::recursion::latex(n)).collect();
-    if s.defines && !latex.is_empty() {
+    if !latex.is_empty() {
         let names = s.constants.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("・");
         out.actions.push(Action { label: format!("{names} のスライダーを足す"), what: Act::AddRows(latex.iter().map(|n| format!("{n}=1")).collect()) });
-    }
-    if let Some(n) = &s.normal {
-        let plain = n.replace("\\left", "").replace("\\right", "").replace("e_{", "e_").replace('}', "");
+    } else if let Some(n) = &s.normal {
+        let plain = n.replace("\\left", "").replace("\\right", "").replace("e_{", "e").replace('}', "");
         out.actions.push(Action { label: format!("{plain} の行を足す"), what: Act::AddRows(vec![n.clone()]) });
     }
 }
