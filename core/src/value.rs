@@ -120,7 +120,7 @@ fn number(e: &Expr, params: &Params) -> Option<Shown> {
             return Some(Shown { approx: Approx::Real(z.re), exact: None });
         }
     }
-    if let Some(v) = settled(e, z, params) {
+    if let Some(v) = settled(e, z, params).or_else(|| stepped(e, params)) {
         return Some(Shown { approx: Approx::of(v), exact: None });
     }
     Some(Shown { approx: Approx::of(z), exact: None })
@@ -194,6 +194,48 @@ fn settled(e: &Expr, z: C, params: &Params) -> Option<C> {
     (out[0].re.is_finite() && out[0].im == 0.0 && sure).then_some(out[0])
 }
 
+/// 値が整数で跳ぶ関数の引数が、f64 では整数のすぐそば（相対 10⁻¹²）で、どちら側か決まらない式 $\lfloor\frac{0.3}{0.1}\rfloor$ の、厳密の道で計算した値。
+/// 引数が離れている・厳密に計算できないなら None
+fn stepped(e: &Expr, params: &Params) -> Option<C> {
+    use crate::functions::Func;
+    fn on_edge(e: &Expr, params: &Params) -> bool {
+        let near = |a: &Expr| {
+            if matches!(a, Expr::Num(_)) {
+                return false;
+            }
+            let Ok(p) = Program::compile_with(a, &[], params) else { return false };
+            let mut out = [C::new(0.0, 0.0)];
+            p.eval_batch(&[], &mut out);
+            let v = out[0].re;
+            out[0].im == 0.0 && v.is_finite() && (v - v.round()).abs() <= 1e-12 * v.abs().max(1.0)
+        };
+        match e {
+            Expr::Call(f, a) => (matches!(f, Func::Floor | Func::Ceil | Func::Mod | Func::Round) && a.iter().any(near)) || a.iter().any(|x| on_edge(x, params)),
+            Expr::Bin(_, a, b) => on_edge(a, params) || on_edge(b, params),
+            Expr::Neg(a) => on_edge(a, params),
+            _ => false,
+        }
+    }
+    if !on_edge(e, params) {
+        return None;
+    }
+    let defs = crate::expand::current_defs();
+    let (t, _) = crate::exact::with_work_limit(200_000, || crate::exact::convert::Converter::new(&defs, params).term(e));
+    let b = crate::exact::ball::value(&t.ok().filter(|t| t.is_number())?, 64).ok()?;
+    b.is_real().then(|| C::new(b.to_f64().0, 0.0)).filter(|v| v.re.is_finite())
+}
+
+/// 2^53 以上の整数の字句（下の桁が丸まっているかもしれない）を含むか
+fn rounded_literal(e: &Expr) -> bool {
+    match e {
+        Expr::Num(v) => v.is_finite() && v.fract() == 0.0 && v.abs() >= 9_007_199_254_740_992.0,
+        Expr::Neg(a) => rounded_literal(a),
+        Expr::Bin(_, a, b) => rounded_literal(a) || rounded_literal(b),
+        Expr::Call(_, v) | Expr::Tuple(v) => v.iter().any(rounded_literal),
+        _ => false,
+    }
+}
+
 /// 定数の式 `source` を f64 で計算した値の幅の中に、値 `v` があるか（f64 の値との違いは、桁落ちで説明がつく）
 pub(crate) fn within_rounding(source: &str, params: &Params, v: f64) -> bool {
     let Ok(e) = crate::equation::constant_expression(source, params) else { return false };
@@ -211,6 +253,7 @@ fn row(e: &Expr, params: &Params) -> Option<(bool, Vec<Shown>)> {
 /// 定数の式の値。座標・媒介変数を使う式・行列・リストの中のリストは None。
 /// `es` が 2 つ以上（± の行）なら、それぞれを要素にしたリスト
 pub fn of_exprs(es: &[Expr], params: &Params, numeric: bool) -> Option<Values> {
+    let numeric = numeric || es.iter().any(rounded_literal);
     let variants: Vec<Expr> = match es {
         [] => return None,
         [e] if crate::equation::first_list(e).is_some() => {
