@@ -168,3 +168,88 @@ fn exact(sliders: &[&str], defs: &[&str], row: &str) -> Outcome {
     set_written(&sliders.join("\n"));
     graph_core::exact::evaluate(row, &params).outcome
 }
+
+// ---------------------------------------------------------------- 3 座標の字の複素数・4 要素の数・5 成分の名前
+
+impl Sheet {
+    /// 数の行の値（実部・虚部）
+    #[track_caller]
+    fn value(&self, row: &str) -> (f64, f64) {
+        let v = self.sets.mesh(row).values();
+        assert_eq!(v.len(), 7, "{row}: 数 1 つの行でない {v:?}");
+        (v[5], v[6])
+    }
+
+    #[track_caller]
+    fn values(&self, rows: &[(&str, (f64, f64))]) {
+        for (row, want) in rows {
+            let got = self.value(row);
+            assert!((got.0 - want.0).hypot(got.1 - want.1) < 1e-9, "{row}: {got:?}（正しくは {want:?}）");
+        }
+    }
+}
+
+#[test]
+fn a_complex_number_can_have_the_name_of_a_coordinate() {
+    // |3+4i| = 5、(3+4i)² = −7+24i、z z̄ = 25
+    let s = sheet(&[], &["z=3+4i"]);
+    s.values(&[("abs(z)", (5.0, 0.0)), ("conj(z)", (3.0, -4.0)), ("z conj(z)", (25.0, 0.0)), ("Re z", (3.0, 0.0)), ("Im (z)", (4.0, 0.0)), ("z^(2)", (-7.0, 24.0)), ("z", (3.0, 4.0)), ("2z+1", (7.0, 8.0))]);
+    s.truths(&["abs(z)=5", "z^(2)=-7+24i", "z conj(z)=25", "abs(z)<6"], &["abs(z)=4", "abs(z)=5+10^(-12)", "z=3-4i∧1<2", "abs(z-2)=1"]);
+    // 定義の行は、右辺の値の点
+    assert!(s.read("z=3+4i").unwrap().contains("複素平面の点"), "{:?}", s.read("z=3+4i"));
+    assert_eq!(s.sets.used("abs(z)").unwrap(), ["z"]);
+    // 名前・形を変えて
+    sheet(&[], &["w=1-2i"]).values(&[("abs(w)^(2)", (5.0, 0.0)), ("w-conj(w)", (0.0, -4.0))]);
+    sheet(&[], &["x=2i", "y=1+i"]).values(&[("abs(x)", (2.0, 0.0)), ("x y", (-2.0, 2.0))]);
+    sheet(&[], &["z=e^(i pi/3)"]).values(&[("z^(3)", (-1.0, 0.0))]);
+    // スライダーで虚部が 0 になっても、読みは変わらない
+    for (b, want) in [(4.0, 5.0), (0.0, 3.0)] {
+        let mut s = sheet(&[], &["z=3+b i"]);
+        s.sets = s.sets.slider("b", b);
+        s.values(&[("abs(z)", (want, 0.0))]);
+    }
+    // ほかの定義の中でも
+    sheet(&[], &["z=3+4i", "f(s)=s z"]).values(&[("f(2)", (6.0, 8.0))]);
+    sheet(&[], &["z=3+4i", "f(z)=z^(2)"]).values(&[("f(2)", (4.0, 0.0)), ("f(z)", (-7.0, 24.0))]);
+}
+
+#[test]
+fn a_coordinate_stays_a_coordinate() {
+    let rows = ["z=x^(2)+y^(2)", "x^(2)+y^(2)+z^(2)=4", "abs(z)=x", "⦃z∣(z∈ℂ)∧(abs(z)=5)⦄", "@forall(z∈ℂ) abs(z)>=0", "@sum(z,1,3) z", "y=x"];
+    let (plain, named) = (sheet(&[], &[]), sheet(&[], &["z=3+4i"]));
+    for row in rows {
+        assert_eq!(plain.read(row), named.read(row), "{row}");
+    }
+    // 値が実数の行・曲面の行は、名前を付けた行ではない
+    for def in ["z=3", "z=x^(2)+y^(2)", "z=x+i y", "z=abs(3+4i)", "z=t"] {
+        assert_eq!(plain.read("abs(z)"), sheet(&[], &[def]).read("abs(z)"), "{def}");
+        assert_eq!(plain.read(def), sheet(&[], &[def]).read(def), "{def}");
+    }
+}
+
+#[test]
+fn the_size_of_a_listed_set_counts_its_elements() {
+    let s = sheet(&[], &["A=(⦃1,2,2⦄)", "v=(3,4)"]);
+    s.values(&[("abs(A)", (2.0, 0.0)), ("abs(⦃1,2,3⦄)", (3.0, 0.0)), ("abs(⦃1,sqrt(4),2⦄)", (2.0, 0.0)), ("abs(v)", (5.0, 0.0)), ("abs(-3)", (3.0, 0.0))]);
+    s.truths(&["abs(⦃1,2,3⦄)=3", "abs(A)=2", "abs(v)=5"], &["abs(⦃1,2,3⦄)=4", "abs(A)=3", "abs(v)=2"]);
+}
+
+#[test]
+fn the_components_of_w_are_its_numbers() {
+    for def in ["w=(3,4)", "w= ⟦3;4⟧"] {
+        let s = sheet(&[], &[def]);
+        s.values(&[("w_1", (3.0, 0.0)), ("w_2", (4.0, 0.0)), ("w_1+w_2", (7.0, 0.0)), ("w_1^(2)+w_2^(2)", (25.0, 0.0)), ("2w_1w_2", (24.0, 0.0))]);
+        s.truths(&["w_1+w_2=7", "w_1w_2=12", "w_1<w_2∧w_2<5"], &["w_1+w_2=8", "w_1=w_2∧1<2"]);
+        assert!(s.read("w_3").is_err());
+    }
+    sheet(&[], &["w=(3,4,5)", "f(s)=s w_3"]).values(&[("w_3", (5.0, 0.0)), ("f(2)", (10.0, 0.0))]);
+    // 自分で決めた値があれば、そちら
+    let s = sheet(&[], &["w=(3,4)", "w_1=7"]);
+    s.values(&[("w_1", (7.0, 0.0)), ("w_1+w_2", (11.0, 0.0)), ("w_1=7", (7.0, 0.0))]);
+    // ベクトルの w が無ければ、4 次元目からの座標のまま
+    let plain = sheet(&[], &[]);
+    for row in ["w_1", "w_2+1", "w_1=7"] {
+        assert_eq!(plain.read(row), sheet(&[], &["v=(3,4)"]).read(row));
+        assert!(plain.read(row).unwrap_err().contains("次元"));
+    }
+}

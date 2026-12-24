@@ -1186,7 +1186,10 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     if let Some(e) = crate::expand::self_use_error(source) {
         return Err(e);
     }
-    crate::orbit::settle(|| crate::set_limit::explained(|| compile_row(source, params, space))).inspect(|_| crate::textbook::explain(source)).inspect_err(|err| note_row_names(source, err, params))
+    crate::orbit::settle(|| crate::set_limit::explained(|| compile_row(source, params, space))).inspect(|_| {
+        crate::textbook::explain(source);
+        crate::generic::letters::mark(source);
+    }).inspect_err(|err| note_row_names(source, err, params))
 }
 
 /// 行の誤りが決めていない名前の誤りなら、行の全体（Σ の中身・漸化式の右辺など）の決めていない名前も覚える（BF23）。
