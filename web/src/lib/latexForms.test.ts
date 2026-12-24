@@ -54,6 +54,12 @@ for (const [latex, want] of [
   [R`\omega_{(2,1)}((0,3))`, '{omega}_((2,1))((0,3))'],
   [R`\omega_p(v)`, '{omega}_(p)(v)'],
   [R`(dx\otimes dy)(v,w)`, '(dx⊗dy)(v,w)'],
+  [R`\left(F^{\ast}\left(dx\wedge dy\right)\right)_{\left(a,b\right)}\left(\left(h,0\right),\left(0,h\right)\right)`, '(F^(∗)(dx∧dy))_((a,b))((h,0),(0,h))'],
+  [R`(dx\wedge dy)_p(v,w)`, '(dx∧dy)_(p)(v,w)'],
+  [R`(n)_r`, '@falling(n,r)'],
+  [R`dx\begin{pmatrix}5\\-2\end{pmatrix}`, 'dx⟦5;-2⟧'],
+  [R`dx^i(e_j)=\delta^i_j`, 'dx^(i)(e_(j))=@cdiff(ij)'],
+  [R`dx^1\wedge\cdots\wedge dx^n`, 'dx^(1)∧…∧dx^(n)'],
   // 括弧でくくった式の偏微分
   [R`\frac{\partial(x^2y)}{\partial x}`, '@diff(x)(x^(2)y)'],
   // 今までの読み

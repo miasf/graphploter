@@ -2030,6 +2030,12 @@ class Converter {
     if (splitTop(inner, rel).length !== 1) return false
     const { sub, sup, k: next } = limitsAt(this.toks, closeAt)
     if (!sub || sup || !sub.length || splitTop(sub, rel).length !== 1) return false
+    // 点での形式 (F^*(dx\wedge dy))_{(a,b)}・(x\,dx+y\,dy)_p（文書 39 の WF1）
+    if (inner.some((_, k) => differentialAt(inner, k) !== null)) {
+      this.out += `(${new Converter(inner).run().trim()})_(${new Converter(sub).run().trim()})`
+      this.i = next
+      return true
+    }
     const [n, r] = [inner, sub].map((p) => new Converter(p).run().trim())
     // (q)_\infty は q-ポッホハマーの略記（文書 19 の EL16。今の誤りのまま）
     if (!n || !r || /^[+\-−*]$/.test(r) || r.includes('∞')) return false
@@ -3449,6 +3455,11 @@ class Converter {
         while (this.peek() === '_' || this.peek() === '^') {
           if (this.toks[this.i++] === '_') sub = this.arg()
           else sup = this.arg()
+        }
+        // クロネッカーの \delta^i_j（文書 39 の WF1）は \delta_{ij} と同じ
+        if (name === 'delta' && sub !== null && sup !== null && /^[a-z]$/.test(sub.trim()) && /^[a-z]$/.test(sup.trim())) {
+          this.out += ` @cdiff(${sup.trim()}${sub.trim()}) `
+          return
         }
         if (sub === null) {
           // 下付きが無ければ、ベクトル場の演算子: ∇f（勾配）・∇·F（発散）・∇×F（回転）・∇²f と Δf（ラプラシアン）
