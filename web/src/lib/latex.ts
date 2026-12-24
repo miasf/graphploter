@@ -8898,12 +8898,73 @@ function outermost(body: string): string {
   return out.trim() === '' && plain.includes('(') ? strip(plain.trim().slice(1, -1)) : out
 }
 
+/** 条件で決める写像の、値の文字（`y`・`m`・`P`・`\theta`・`y_1`） */
+const VALUE_LETTER = /^\s*(?:[A-Za-z]|\\(?:mathbf|vec|boldsymbol)\s*\{?[A-Za-z]\}?|\\[A-Za-z]+)(?:_\{?\w\}?)?\s*$/
+/** 行の終わりの、空白で離した括弧の条件 `\quad(x\ge0)` */
+const TAIL_CONDITION = /(?:\\q?quad|\\[ ,;:]|~)\s*(?:\\left)?\(((?:[^()]|\([^()]*\))*)(?:\\right)?\)\s*$/
+
+/**
+ * 値の決まる写像を条件で決める行（文書 36 の RG5）→ `y=g(x):⇔条件`。`y=g(x):\Leftrightarrow…`・`g(x)=y:\Leftrightarrow…`・
+ * 前の `x\ge0,`・後ろの `\quad(x\ge0)` の範囲は「かつ」で足す。`g(x):=\exists!y…` は `g(x):=@unique(y)…`（名前が小文字のときだけ。大文字は真偽の定義）。
+ * 当てはまらなければ null
+ */
+function conditionMap(latex: string, convert: (latex: string) => string): string | null {
+  const call = (side: string): string | null => {
+    const m = STATEMENT_HEAD.exec(side)
+    if (!m?.[2]) return null
+    const letters = m[2].replace(/^(?:\\left)?\(|(?:\\right)?\)$/g, '').split(',')
+    if (letters.length > 3 || !letters.every((p) => VALUE_LETTER.test(p))) return null
+    const word = /\{([^{}]+)\}$/.exec(m[1])
+    if (word && !/^[\p{L}\p{N}]+$/u.test(word[1].trim())) return null
+    return `${word ? `{${word[1].trim()}} ` : convert(m[1])}(${letters.map((p) => convert(p).trim()).join(',')})`
+  }
+  const chosen = /:\s*=\s*\\exists\s*!|\\(?:coloneqq|coloneq)\s*\\exists\s*!/.exec(latex)
+  if (chosen) {
+    const head = latex.slice(0, chosen.index)
+    if (!/^\s*[a-z]/.test(head)) return null
+    const name = call(head)
+    const body = convert(latex.slice(chosen.index).replace(/^:\s*=|^\\coloneqq?/, '')).trim()
+    return name && body.startsWith('@unique(') ? `${name}:=${body}` : null
+  }
+  const sign = DEFINING.exec(latex)
+  if (!sign) return null
+  let left = latex.slice(0, sign.index)
+  let body = latex.slice(sign.index + sign[0].length)
+  const range: string[] = []
+  // 前に書いた範囲 `x\ge0,\ y=g(x)`: 最後の `=` を含むコンマの後ろが、写像の頭
+  const eq = left.lastIndexOf('=')
+  if (eq < 0) return null
+  for (let k = eq, depth = 0; k >= 0; k--) {
+    if (')]}'.includes(left[k])) depth++
+    else if ('([{'.includes(left[k])) depth--
+    else if (left[k] === ',' && depth === 0 && left[k - 1] !== '\\') {
+      range.push(left.slice(0, k))
+      left = left.slice(k + 1).replace(/^(?:\\[ ,;:]|\\q?quad|\s)+/, '')
+      break
+    }
+  }
+  const [a, b, more] = left.split('=')
+  if (more !== undefined || b === undefined) return null
+  const [first, second] = [call(a), call(b)]
+  if (!(first && VALUE_LETTER.test(b)) && !(second && VALUE_LETTER.test(a))) return null
+  const tail = TAIL_CONDITION.exec(body)
+  if (tail && STATES.test(tail[1]) && !/(?:\\(?:land|lor|wedge|vee|lnot|neg|Rightarrow|implies|iff|Leftrightarrow)|[=<>])\s*$/.test(body.slice(0, tail.index)) && !/\\(?:forall|exists)[^()=<>]*$/.test(body.slice(0, tail.index))) {
+    range.push(tail[1])
+    body = body.slice(0, tail.index)
+  }
+  if (body.trim() === '') return null
+  const text = range.length ? `(${convert(body)})${range.map((r) => `∧(${convert(r)})`).join('')}` : convert(body)
+  return `${first ? `${first}=${convert(b).trim()}` : `${convert(a).trim()}=${second}`}:⇔${text}`
+}
+
 /**
  * 文に名前を付ける定義の行（文書 31 の LF4）→ `名前(引数):⇔文`。教科書の書き方のどれでも: `P(x):\Leftrightarrow…`・`\overset{\mathrm{def}}{\iff}`・
  * 引数のある名前なら `P(x):\ …`・`P(x):=…`（右が文のとき）も。定義の行でなければ null
  */
 function statementDefinition(latex: string, convert: (latex: string) => string): string | null {
   if (!latex.includes(':') && !/\\(?:overset|stackrel|coloneqq|coloneq|colon|triangleq)|(?:iff|ightarrow)\s*[_^]/.test(latex)) return null
+  const map = conditionMap(latex, convert)
+  if (map) return map
   const sign = DEFINING.exec(latex)
   let head: RegExpExecArray | null = null
   let body = ''
