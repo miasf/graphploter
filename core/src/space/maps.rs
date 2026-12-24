@@ -227,6 +227,10 @@ pub(super) struct Map {
 fn put(r: &Reader, vars: &[String], rule: &str, v: &Value, arg: Option<u32>) -> Result<Value, Halt> {
     let mut env = Env::new();
     if let [one] = vars {
+        // 多項式の空間の変数 t（規則 p ↦ tp′ の t）
+        if let Some(t) = arg {
+            env.insert(r.name(t), Letter { value: Value::num(Poly::var(t)), arg: None });
+        }
         env.insert(one.clone(), Letter { value: v.clone(), arg });
     } else {
         if v.items.len() != vars.len() {

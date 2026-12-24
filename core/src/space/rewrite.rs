@@ -180,6 +180,16 @@ impl World<'_> {
         if line.contains(['/', '⊕', '∈', '∉', '≃', '≅', '⊗', '[']) || MARKS.iter().any(|m| line.contains(m)) || ["@ker", "Im", "{polys}", "{scalars}", "M_", "{vec_F}"].iter().any(|w| line.contains(w)) {
             return false;
         }
+        // 点を足した行 (3,1)+U は、ここの平行移動
+        let mut rest = line.to_string();
+        while let Some(at) = rest.find("@span") {
+            let cs: Vec<char> = rest[at + 5..].trim_start().chars().collect();
+            let Some(end) = matching(&cs, 0) else { return false };
+            rest = format!("{}{}", &rest[..at], cs[end + 1..].iter().collect::<String>());
+        }
+        if rest.contains(',') && !rest.contains("L=") && !rest.contains("⦃") {
+            return false;
+        }
         let two = |t: &str| {
             let spans: Vec<&str> = t.split("@span").skip(1).collect();
             spans.iter().all(|s| {
@@ -348,7 +358,9 @@ impl World<'_> {
             [x, b, c] => (x, b, c),
             _ => return Err("表現行列は [T]_{C ← B}、座標は [v]_B の形で書いてください".into()),
         };
-        if let Some(o) = self.operator(x)? {
+        // 点・多項式は、1 列の行列でなく元と読む
+        let element = !self.uses_map(x) && Reader::new(self).text(x, &Default::default()).is_ok_and(|v| !matches!(v.shape, super::element::Shape::Mat(..)));
+        if let Some(o) = if element { None } else { self.operator(x)? } {
             let l = &o.linear;
             if o.domain.is_some() {
                 return Err("始域が部分空間の写像の表現行列は、まだ作れません".into());

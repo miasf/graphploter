@@ -234,7 +234,7 @@ impl World<'_> {
         let kind = if s.over.is_some() {
             format!("商空間 {head}（{} 次元）", s.dim())
         } else if s.is_whole() {
-            if head == place { format!("{place}（{} 次元の空間）", s.dim()) } else { format!("{head}（{} 次元の空間）", s.dim()) }
+            if head == place || head.contains(&format!("= {place}")) || matches!(s.kind, Kind::Wedge(..) | Kind::Tensor(..) | Kind::Dual(_) | Kind::OverC(_)) { format!("{head}（{} 次元の空間）", s.dim()) } else { format!("{head} = {place} の全体（{} 次元）", s.dim()) }
         } else if s.shift.is_some() {
             format!("{head} = {}（{} 次元の部分空間を平行に動かしたもの。0 を通らないので、部分空間ではない）", basis_text(s), s.dim())
         } else {
@@ -416,7 +416,8 @@ impl World<'_> {
             '≅' => ('≃', left, right),
             s => (*s, left, right),
         };
-        let own = self.strict(left) || self.strict(right) || [left, right].iter().any(|t| t.contains(['⊕', '⟂', '≃']));
+        let image = |t: &str| t.starts_with("Im") && matches!(self.space(t), Ok(Some(_)) | Err(_));
+        let own = self.strict(left) || self.strict(right) || image(left) || image(right) || [left, right].iter().any(|t| t.contains(['⊕', '⟂', '≃']));
         if !own && sign != '≃' {
             return self.numeric(line, sign, left, right);
         }

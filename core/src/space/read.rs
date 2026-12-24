@@ -236,9 +236,15 @@ impl World<'_> {
             if !rest.is_empty() {
                 return Ok(self.lifted(t)?);
             }
-            return self.spanned(&args).map(Some);
+            return self.spanned(&args, real).map(Some);
         }
         if let Some((k, rest)) = t.strip_prefix("{scalars}").and_then(argument) {
+            // 𝔽ₚ の上で張る空間は、張る元を余りにしてから掃き出す
+            if let (Some((args, more)), Ok(Scalars::Prime(p))) = (rest.strip_prefix("@span").and_then(argument), scalars(&k)) {
+                if more.is_empty() {
+                    return self.spanned(&args, Field(Some(p))).map(Some);
+                }
+            }
             let Some(s) = self.space(&rest)? else { return Ok(None) };
             return Ok(Some(match (scalars(&k)?, &s.kind) {
                 (Scalars::Real, _) => s,
@@ -447,10 +453,10 @@ impl World<'_> {
     }
 
     /// 張る空間
-    fn spanned(&self, args: &str) -> Result<Space, String> {
-        let list = self.listed_elements(args)?;
-        let (field, kind, rows) = list;
+    fn spanned(&self, args: &str, field: Field) -> Result<Space, String> {
+        let (_, kind, rows) = self.listed_elements(args)?;
         let n = kind.dim();
+        let rows: Vec<Vec<Rat>> = rows.into_iter().map(|v| v.into_iter().map(|x| field.reduce(x)).collect::<Option<_>>()).collect::<Option<_>>().ok_or("分母が 0 になる成分があります")?;
         Ok(Space { field, span: big(Span::of(&field, &rows, n))?, kind, shift: None, over: None })
     }
 

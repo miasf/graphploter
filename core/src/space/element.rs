@@ -521,6 +521,10 @@ impl<'a, 'b> Reader<'a, 'b> {
                 }
                 _ => Err(Halt::Rough("max・min は、多項式ではありません".into())),
             },
+            (Func::Sqrt, [_]) if numbers().is_some_and(|r| r[0].n >= 0 && root(r[0]).is_some()) => {
+                Ok(Value::num(Poly::constant(numbers().and_then(|r| root(r[0])).expect("確かめた"))))
+            }
+            _ if numbers().is_some() => Err(Halt::Rough("√2 のような分数でない成分は、まだ正確に計算できません（階数・次元は、近い値では決めません）".into())),
             _ => Err(Halt::Rough("この関数は、多項式ではありません".into())),
         }
     }
@@ -554,6 +558,12 @@ impl<'a, 'b> Reader<'a, 'b> {
             _ => Err(Halt::Rough("この命令は、空間の元の式ではまだ使えません".into())),
         }
     }
+}
+
+/// ちょうど分数になる平方根
+fn root(r: Rat) -> Option<Rat> {
+    let one = |n: i128| { let s = (n as f64).sqrt().round() as i128; (s.checked_mul(s) == Some(n)).then_some(s) };
+    Rat::new(one(r.n)?, one(r.d)?)
 }
 
 fn determinant(m: &[Poly], n: usize) -> Option<Poly> {

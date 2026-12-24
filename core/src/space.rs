@@ -188,6 +188,11 @@ fn unify(a: &Space, b: &Space) -> Result<(Space, Space), String> {
 /// 座標を、広い方の空間の座標に
 fn lift(s: &Space, field: Field, kind: &Kind) -> Result<Space, String> {
     let n = kind.dim();
+    // ℝ の上で張った空間を、𝔽ₚ の上のものとみなさない（独立でも、余りにすると従属になる）
+    if s.field != field && s.span.dim() > 0 && !s.is_whole() {
+        let p = say::kind_text(&Kind::Tuple(1), field);
+        return Err(format!("ℝ の上で張った空間と {p} の上の空間は、比べられません（{p} の上なら span_{{{p}}}{{…}} と書いてください）"));
+    }
     let coords = |v: &Vec<Rat>| -> Result<Vec<Rat>, String> {
         let mut out = vec![Rat::ZERO; n];
         for (k, x) in v.iter().enumerate() {
@@ -240,6 +245,16 @@ pub(crate) fn plain(text: &str) -> String {
     for c in 'A'..='Z' {
         out = out.replace(&format!("{{cal_{c}}}"), &c.to_string());
     }
+    // 多項式の空間 {polys}(ℝ,t,n)
+    while let Some((head, rest)) = out.split_once("{polys}").map(|(a, b)| (a.to_string(), b.trim_start().to_string())) {
+        let cs: Vec<char> = rest.chars().collect();
+        let Some(end) = matching(&cs, 0) else { break };
+        let args = split_args(&cs[1..end].iter().collect::<String>()).unwrap_or_default();
+        let [k, t, n] = args.as_slice() else { break };
+        let less = n.text.strip_suffix("-1").and_then(|n| n.strip_prefix('(')).and_then(|n| n.strip_suffix(')'));
+        let size = less.map_or_else(|| format!("{} 次以下", n.text), |n| format!("{n} 次未満"));
+        out = format!("{head}{}[{}]（{size}）{}", k.text, t.text, cs[end + 1..].iter().collect::<String>());
+    }
     out.replace("  ", " ").trim().to_string()
 }
 
@@ -260,7 +275,12 @@ fn tidy(text: &str) -> String {
 
 /// 空間の言葉があるか（字の並びだけの、早い見分け）
 fn worded(line: &str) -> bool {
-    ["@span", "@ker", "@dim", "Im", "{polys}", "@spacemap", "@spaceall", "{repr}", "{scalars}", "{Lambda}"].iter().any(|w| line.contains(w))
+    ["@span", "@ker", "@dim", "Im", "{polys}", "@spacemap", "@spaceall", "{repr}", "{scalars}", "{Lambda}", "{vec_F}_"].iter().any(|w| line.contains(w))
+}
+
+/// これから読む行だけに見る言葉（ほかの行にあるだけなら、開かない）
+fn hinted(line: &str) -> bool {
+    ["@class", "{relations}", ")∧(", "⊕", "@det", "@tr", "@rank"].iter().any(|w| line.contains(w)) || line.starts_with("@arrow") && line.contains("M_") || (line.contains("=ℝ^(") || line.contains("=ℂ^(")) && !line.contains('⦃')
 }
 
 impl<'a> World<'a> {
@@ -407,6 +427,10 @@ fn definition(line: &str) -> Option<(String, Def)> {
         return one.then_some((name, Def::Function(args, tidy(&right))));
     }
     let name = named_text(&head)?;
+    // 画面は M_2(ℝ)=S⊕K の左辺を M_2 にする
+    if right.contains('⊕') && name.strip_prefix('M').is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit())) {
+        return None;
+    }
     (!["x", "y", "z"].contains(&name.as_str())).then(|| (name, Def::Value(tidy(&right))))
 }
 
@@ -463,7 +487,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     SHOWN.with(|s| s.borrow_mut().clear());
     USED.with(|s| s.borrow_mut().clear());
     let own: Vec<String> = rows.iter().map(|r| r.trim().to_string()).collect();
-    if !src.lines().chain(own.iter().map(String::as_str)).any(worded) {
+    if !src.lines().chain(own.iter().map(String::as_str)).any(worded) && !own.iter().any(|l| hinted(l)) {
         return Ok(None);
     }
     let mut lines: Vec<String> = Vec::new();
