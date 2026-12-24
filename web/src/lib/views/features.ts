@@ -24,6 +24,8 @@ export const VIEW_FEATURES = [
   'partition', 'choice', 'darboux', 'riemann', 'measure', 'netlimit', 'lines', 'imagepane', 'surface_geometry', 'spread', 'timefreq', 'sound', 'jumps', 'neighborhood', 'chain', 'subspaces', 'convexity', 'joint', 'bands', 'convergence', 'transport', 'plane_transform', 'tripleslices', 'construct', 'supremum', 'evidence', 'disc',
   // ブール代数とその拡張（文書 32）
   'algebra', 'cube', 'walsh', 'order', 'set_algebra', 'fuzzy', 'transitions', 'waveform', 'modal', 'edge_bits', 'orbit',
+  // 置換と行列式の項（文書 35 の DT1）
+  'permutation',
 ] as const
 export type ViewFeature = (typeof VIEW_FEATURES)[number]
 
