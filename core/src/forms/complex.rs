@@ -60,6 +60,8 @@ pub(super) struct Plane {
     size: BTreeSet<String>,
     /// 平面の範囲の上の積分の中身なので、z は複素数
     given: bool,
+    /// 名前の行ごとの、右辺のしるし（1 度だけ調べる。漸化式 D(i,j)=D(i-1,j)+… のように自分に戻る行でも、枝分かれしない）
+    known: BTreeMap<String, Signs>,
     /// 読めなかった理由
     trouble: Option<String>,
 }
@@ -199,8 +201,15 @@ impl Book<'_> {
                         out.sure |= self.plane_row(v).is_some();
                         out.letters.insert(v.clone());
                     } else if let Some((args, right)) = self.sides(v).filter(|_| depth < DEEP) {
-                        if let Some(r) = Text::read(right) {
-                            let mut inner = self.signs(&r, 0, r.toks.len(), depth + 1);
+                        let known = self.plane.borrow().known.get(v).cloned();
+                        let found = known.or_else(|| {
+                            self.plane.borrow_mut().known.insert(v.clone(), Signs::default());
+                            let r = Text::read(right)?;
+                            let inner = self.signs(&r, 0, r.toks.len(), depth + 1);
+                            self.plane.borrow_mut().known.insert(v.clone(), inner.clone());
+                            Some(inner)
+                        });
+                        if let Some(mut inner) = found {
                             // 値を入れて呼んだ関数の引数の x, y は、行の座標でない
                             if t.tok(k + 1) == Some(&Tok::LParen) {
                                 inner.real.retain(|x| !args.iter().any(|a| crate::views::unwritten(a) == *x));
@@ -501,6 +510,10 @@ impl Book<'_> {
                     s.sure || !s.letters.is_empty()
                 })
             }) {
+                if self.circular(v) {
+                    let shown = crate::expand::screen_name(v);
+                    return Err(format!("{shown} の定義が {shown} 自身を使っています"));
+                }
                 let primes = (k + 1..b).take_while(|j| t.toks[*j].tok == Tok::Prime).count();
                 let mut end = k + 1 + primes;
                 let mut inner: BTreeMap<String, String> = BTreeMap::new();
@@ -617,20 +630,20 @@ impl Book<'_> {
     /// 係数に $\bar{\ }$・$|\ |$ などと $i$ が一緒にあるとき（今までの `@diff` では微分できない）の偏微分
     pub(super) fn complex_slopes(&self, c: &str) -> Result<Option<Vec<(Coord, String)>>, String> {
         let (mut i, mut other) = (false, false);
-        self.kinds(c, 0, &mut i, &mut other);
+        self.kinds(c, &mut BTreeSet::new(), &mut i, &mut other);
         if i && other { self.slopes(c).map(Some) } else { Ok(None) }
     }
 
     /// 文と、文が使う名前の行に、$i$・正則でない関数があるか
-    fn kinds(&self, c: &str, depth: usize, i: &mut bool, other: &mut bool) {
-        let Some(t) = Text::read(c).filter(|_| depth < DEEP) else { return };
-        for (k, x) in t.toks.iter().enumerate() {
+    fn kinds(&self, c: &str, seen: &mut BTreeSet<String>, i: &mut bool, other: &mut bool) {
+        let Some(t) = Text::read(c) else { return };
+        for x in &t.toks {
             match &x.tok {
                 Tok::Const(Constant::I) => *i = true,
                 Tok::Func(Func::Conj | Func::Abs | Func::Re | Func::Im | Func::Arg) => *other = true,
-                Tok::Var(v) if t.var(k.wrapping_sub(1)) != Some(v) => {
-                    if let Some((_, right)) = self.sides(v) {
-                        self.kinds(right, depth + 1, i, other);
+                Tok::Var(v) => {
+                    if let Some((_, right)) = self.sides(v).filter(|_| seen.insert(v.clone())) {
+                        self.kinds(right, seen, i, other);
                     }
                 }
                 _ => {}

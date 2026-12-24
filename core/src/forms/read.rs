@@ -222,6 +222,10 @@ impl<'a> Book<'a> {
             return false;
         }
         let open = self.opened(text);
+        // ∂・∂̄ のある複素の形式で、開けない理由のある行は、その理由を言う（読むときに出す）
+        if open.is_none() && text.contains('∂') && self.trouble().is_err() {
+            return true;
+        }
         let Some(t) = Text::read(open.as_deref().unwrap_or(text)) else { return false };
         self.scan(&t);
         self.formal_in(&t, 0, t.toks.len(), depth)
@@ -565,7 +569,7 @@ impl<'a> Book<'a> {
         let mut out = String::new();
         for k in a..b {
             // 引数を書かない関数でできた名前 g=u+v は、右辺を u(x,y)+v(x,y) に開く（u, v は座標の文字でもあるので、そのままでは座標と混ざる）
-            if let Some(r) = t.var(k).filter(|v| !self.params.contains_key(*v) && !self.circular(v)).and_then(|v| self.sides(v)).filter(|s| s.0.is_empty()).and_then(|s| Text::read(s.1)).filter(|r| depth < DEEP && self.leans(r, 0)) {
+            if let Some(r) = t.var(k).filter(|v| !self.params.contains_key(*v) && !self.circular(v)).and_then(|v| self.sides(v)).filter(|s| s.0.is_empty()).and_then(|s| Text::read(s.1)).filter(|r| depth < DEEP && self.leans(r, &mut BTreeSet::new())) {
                 glue(&mut out, &format!("({})", self.coefficient_at(&r, 0, r.toks.len(), depth + 1)));
                 continue;
             }
@@ -578,7 +582,7 @@ impl<'a> Book<'a> {
     }
 
     /// 名前の右辺をたどると、自分に戻るか（g=g+u）
-    fn circular(&self, name: &str) -> bool {
+    pub(super) fn circular(&self, name: &str) -> bool {
         let mut seen: BTreeSet<String> = BTreeSet::new();
         let mut todo = vec![name.to_string()];
         while let Some(v) = todo.pop() {
@@ -596,13 +600,14 @@ impl<'a> Book<'a> {
     }
 
     /// 右辺に、引数を書かない関数の名前があるか（名前の行の中も）
-    fn leans(&self, r: &Text, depth: usize) -> bool {
-        depth < DEEP
-            && (0..r.toks.len()).any(|k| {
-                r.var(k).filter(|v| !self.params.contains_key(*v)).and_then(|v| self.sides(v)).is_some_and(|(args, right)| {
-                    if args.is_empty() { Text::read(right).is_some_and(|n| self.leans(&n, depth + 1)) } else { !matches!(r.tok(k + 1), Some(Tok::LParen | Tok::Prime)) }
-                })
-            })
+    fn leans(&self, r: &Text, seen: &mut BTreeSet<String>) -> bool {
+        (0..r.toks.len()).any(|k| {
+            let Some((v, (args, right))) = r.var(k).filter(|v| !self.params.contains_key(*v)).and_then(|v| Some((v, self.sides(v)?))) else { return false };
+            if !args.is_empty() {
+                return !matches!(r.tok(k + 1), Some(Tok::LParen | Tok::Prime));
+            }
+            seen.insert(v.to_string()) && Text::read(right).is_some_and(|n| self.leans(&n, seen))
+        })
     }
 
     /// `d` の後ろの中身（字句 a..b）の外微分

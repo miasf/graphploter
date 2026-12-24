@@ -349,3 +349,13 @@ fn what_is_missing_is_said() {
     let e = error(&["z=r e^(i theta)", "@cl(∂)(z conj(z))"]);
     assert!(e.contains("実部・虚部"), "{e}");
 }
+
+/// 自分自身を使う漸化式の行があっても、右辺をたどる手間が枝分かれで増えない（前は 4 分の 1 秒の行が 5 分止まった）
+#[test]
+fn a_recurrence_does_not_branch() {
+    let rows = ["D(i,j)=D(i-1,j)+D(i,j-1)+D(i-1,j-1)+D(j,i)+D(i,i)+D(j,j)", "f(z)=conj(z)", "@cl(∂)f=d conj(z)", "x dy"];
+    decided(&rows[..2], &rows[2..3], &[]);
+    let _ = Sheet::new(&["D(i,j)=D(i-1,j)+D(i,j-1)+D(i-1,j-1)+D(j,i)+D(i,i)+D(j,j)", "D(2,3) dx"]).read(1);
+    // 複素数の関数が自分自身を使えば断る
+    assert!(error(&["f(z)=z f(z-1)+f(z-2)", "@cl(∂)f=0"]).contains("自身を使っています"));
+}
