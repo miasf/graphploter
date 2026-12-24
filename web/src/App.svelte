@@ -457,7 +457,8 @@
     const params = currentParams()
     const names = Object.keys(params)
     const values = names.flatMap((n) => [params[n].re, params[n].im])
-    const defs = currentDefinitions(item)
+    // 値の定義の行は、自分の定義があって初めて、定義と分かる
+    const defs = [currentDefinitions(item), ...(computedDefinition(source) ? [source] : [])].filter(Boolean).join('\n')
     const written = writtenSliders()
     const key = JSON.stringify([source, defs, names, values, written])
     if (item.exactKey === key) return

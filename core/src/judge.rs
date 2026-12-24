@@ -216,6 +216,8 @@ fn extreme(op: &str, set: &SetE, value: &Expr) -> Formula {
 
 /// 文の答えを、行の説明に
 pub(crate) fn report(answer: Answer, used: &[String], params: &Params) -> Option<Result<Plot, String>> {
+    // 値が変わったら調べ直すように（左辺が読めずに右辺を見なかった文でも）
+    crate::expand::note_params(used);
     let mut when: Vec<String> = used.iter().filter_map(|n| params.get(n).map(|v| format!("{} = {}", crate::expand::screen_name(n), v.re))).collect();
     when.dedup();
     let when = if when.is_empty() { String::new() } else { format!("（{} のとき）", when.join("、")) };
@@ -394,10 +396,17 @@ fn remembered(f: &Formula, params: &Params) -> Option<Settled> {
     out
 }
 
+const FOLDED: &str = "和を部分分数に分け、隣どうしで消した形で確かめた";
+
 fn resolve(f: &Formula, params: &Params) -> Option<Settled> {
     // 軽い調べ方 → 数を入れる → 全部の不等式を使う調べ方
     let first = attempt(f, params, QUICK_WORK, &[true])?;
-    let used = first.used;
+    // 数を入れて決めたときも、文の中のスライダーを書く
+    let mut used = first.used;
+    let mut free = Vec::new();
+    f.collect_vars(&mut free);
+    free.into_iter().filter(|v| params.contains_key(v)).for_each(|v| if !used.contains(&v) { used.push(v) });
+    let sums = if first.truth.is_none() { closed::sums(f, params) } else { None };
     let mut search = Search { params, left: TRY_TOTAL, tried: 0, holds: 0 };
     let truth = first
         .truth
@@ -411,13 +420,20 @@ fn resolve(f: &Formula, params: &Params) -> Option<Settled> {
                 (true, Vec::new())
             })
         })
+        // 端が番号の和を、たたみ込んだ閉じた形で。偽なら、まず小さい反例を探す
+        .or_else(|| {
+            let sure = attempt(sums.as_ref()?, params, QUICK_WORK, &[true])?.truth == Some(true);
+            sure.then(|| {
+                crate::expand::add_note(FOLDED);
+                (true, Vec::new())
+            })
+        })
         .or_else(|| search.look(f))
         .or_else(|| attempt(f, params, WORK, &[false])?.truth.map(|t| (t, Vec::new())));
     if truth.is_none() {
-        // 端が番号の和を、たたみ込んだ閉じた形で
-        let settled = closed::sums(f, params).and_then(|g| resolve(&g, params)).filter(|s| matches!(s.answer, Answer::Known(..)));
+        let settled = sums.and_then(|g| resolve(&g, params)).filter(|s| matches!(s.answer, Answer::Known(..)));
         if let Some(s) = settled {
-            crate::expand::add_note("和を部分分数に分け、隣どうしで消した形で確かめた");
+            crate::expand::add_note(FOLDED);
             return Some(s);
         }
     }

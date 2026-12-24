@@ -153,6 +153,19 @@ fn a_telescoping_sum_is_settled_for_every_number() {
 }
 
 #[test]
+fn a_statement_follows_its_slider() {
+    // 1 − 1/(n+1) < c: c = 0.8 なら n = 4 で初めて外れ、c = 1 なら真
+    for (c, want) in [(0.8, "成り立たない（偽）（c = 0.8 のとき）。反例: n = 4"), (1.0, "成り立つ（真）（c = 1 のとき）")] {
+        let mut s = sheet(&[], &[]);
+        s.sets = s.sets.slider("c", c);
+        let row = "@forall(n∈ℕ) @sum(k,1,n) ((1)/(k(k+1)))<c";
+        assert!(s.read(row).unwrap().starts_with(want), "{:?}", s.read(row));
+        assert_eq!(s.sets.used_sliders(row).unwrap(), ["c"]);
+        assert_eq!(s.sets.used_sliders("1<2∧c<2").unwrap(), ["c"]);
+    }
+}
+
+#[test]
 fn a_sum_that_does_not_telescope_stays_open() {
     let s = sheet(&[], &[]);
     // 調和数の残る和・分母が 0 になる番号のある和は、閉じた形で言い切らない
