@@ -70,9 +70,21 @@ D(p)=p' ; J(p)= @int(t,0,x)(p(t)) ; J(D(p))=p-p(0)
 D(p)=p' ; J(p)= @int(t,0,x)(p(t)) ; J(D(p))=p+p(0)
 F(p)=p(x+1)-p(x) ; F(x^(2))=2x+1
 F(p)=p(x+1)-p(x) ; F(x^(2))=2x
+N(p)=p p' ; N(2p)=4N(p)
 N(p)=p p' ; N(2p)=2N(p)
 D(p)=p' ; D(e^(2x))=2e^(2x)
 D(p)=p' ; D(e^(2x))=e^(2x)
+D(p)=p' ; D(pq)=D(p)q+pD(q)
+D(p)=p' ; D(pq)=D(p)D(q)
+D(p)=p' ; D(p^(2))=2pD(p)
+D(p)=p' ; D(p^(2))=pD(p)
+S(a)=(0,a_1,a_2,…) ; @norm(S) =1
+K @falling(a,n) =(3-((1)/(n)))a_(n) ; @norm(K) =3
+K @falling(a,n) =(3-((1)/(n)))a_(n) ; @norm(K) =2
+S(a)=(0,a_1,a_2,…) ; (S+S^(∗))^(∗)=S+S^(∗)
+S(a)=(0,a_1,a_2,…) ; (S-S^(∗))^(∗)=S-S^(∗)
+b_(n)=((ln n)/(n)) ; b∈ {ell} ^(2)
+b_(n)=((ln n)/(n)) ; b∈ {ell} ^(1)
 S(a)=(0,a_1,a_2,…) ; @ker S= @fracpart(0)
 T(a)=(a_2,a_3,…) ; @ker T= @fracpart(0)
 D(p)=p' ; @ker D= @fracpart(0)

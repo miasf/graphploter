@@ -83,6 +83,7 @@ import { SAMPLES as MATRIX_LANGUAGE } from './matrixLanguage.ts'
 import { SAMPLES as BOOL_FINISH } from './boolFinish.ts'
 import { SAMPLES as MATRIX_FAMILY } from './matrixFamily.ts'
 import { SAMPLES as SPACES } from './spaces.ts'
+import { SAMPLES as OPERATORS } from './operators.ts'
 
 /** 欄の題名（SAMPLE_GROUPS の title）→ 足すサンプル */
 export type ViewSamples = Record<string, Sample[]>
@@ -112,7 +113,9 @@ const ALL: readonly ViewSamples[] = [RANDOM, DATA, EVOLVE, STEPS, TABLE, ACT, ST
   // 大きさが文字 n の行列（文書 37 の LN2）
   MATRIX_FAMILY,
   // 空間と写像（文書 37 の LN5）
-  SPACES]
+  SPACES,
+  // 数列・多項式・関数の作用素（文書 37 の LN7）
+  OPERATORS]
 
 /** 今の欄の終わりに、機能のサンプルを足した欄の並び */
 export function withViewSamples(groups: SampleGroup[]): SampleGroup[] {

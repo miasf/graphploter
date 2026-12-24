@@ -433,6 +433,14 @@ impl<'a> World<'a> {
         Scan::new(text).is_some_and(|s| s.names().iter().any(|n| self.rules.get(n).is_some_and(|r| !r.weak)))
     }
 
+    /// 漸化式・初めの項の行だけで決めた数列か（一般項の式が無い）
+    pub fn recursive(&self, name: &str) -> bool {
+        self.lines.iter().any(|l| {
+            let Some(s) = split_outside(l, '=').filter(|v| v.len() == 2).and_then(|v| Scan::new(&v[0].text)) else { return false };
+            matches!(s.tok(0), Some(Tok::Var(v)) if v == name) && s.tok(1) == Some(&Tok::Sub) && s.close(2) == Some(s.len_tokens() - 1)
+        })
+    }
+
     /// `f(x)=…` で決めた関数か
     pub fn is_function(&self, name: &str) -> bool {
         self.funs.contains_key(name)
@@ -948,11 +956,21 @@ impl<'a> World<'a> {
                 (Val::Num(_) | Val::Fun(_), Val::Fun(_)) => self.pointwise(e, scope),
                 _ => halt("この割り算は読めません"),
             },
+            // (S+T)^*
+            Expr::Bin(BinOp::Pow, a, b) if matches!(&**b, Expr::Var(v) if v == "∗") => match again(a)? {
+                Val::Op(o) => Ok(Val::Op(Oper::Star(Box::new(o)))),
+                _ => halt("* は、作用素に付けてください"),
+            },
             Expr::Bin(BinOp::Pow, a, b) => match (again(a)?, again(b)?) {
                 (Val::Num(a), Val::Num(b)) => Ok(Val::Num(pow(a, b))),
                 (Val::Op(o), Val::Num(k)) => match integer(&k) {
                     Some(k) if (0..=REPEAT as i64).contains(&k) => Ok(Val::Op(Oper::Chain((0..k).map(|_| o.clone()).collect()))),
                     _ => halt("作用素の累乗は、0 以上の整数だけ読めます"),
+                },
+                // 決まっていない関数の、小さい整数の累乗 p²
+                (Val::Fun(f), Val::Num(k)) if !f.parts.is_empty() => match integer(&k) {
+                    Some(k) if (0..=6).contains(&k) => (0..k).try_fold(Fun::of(Term::one()), |s, _| s.times(&f)).map(Val::Fun),
+                    _ => Err(Halt::Curved),
                 },
                 (Val::Fun(_) | Val::Num(_), Val::Num(_) | Val::Fun(_)) => self.pointwise(e, scope),
                 _ => halt("この累乗は読めません"),
@@ -1229,7 +1247,7 @@ impl Scope<'_> {
 pub(super) fn said(h: Halt) -> String {
     match h {
         Halt::Text(s) => s,
-        Halt::Curved => "線型でない式なので、決まっていない関数のままでは計算できません".into(),
+        Halt::Curved => "決まっていない関数の積の積分・sin p(x) などは、関数を決めないと計算できません".into(),
     }
 }
 
@@ -1244,6 +1262,8 @@ fn sure(right: &str, a: &str) -> bool {
     let only = (0..s.len_tokens()).all(|k| !matches!(s.tok(k), Some(Tok::Op(o)) if o != "diff" && o != "int") && !matches!(s.tok(k), Some(Tok::Sym(_) | Tok::Rel(_) | Tok::LMat | Tok::Ellipsis | Tok::Cross)));
     let called = s.uses(a).any(|k| match s.tok(k + 1) {
         Some(Tok::Prime) => true,
+        // p(x+1)・p(0)
+        Some(Tok::LParen) if s.close(k + 1) == Some(k + 3) && matches!(s.tok(k + 2), Some(Tok::Num(_))) => matches!(a, "p" | "q" | "f" | "g" | "h"),
         Some(Tok::LParen) => s.close(k + 1).is_some_and(|e| (k + 2..e).any(|j| matches!(s.tok(j), Some(Tok::Var(v)) if VARIABLES.contains(&v.as_str())))),
         _ => false,
     });

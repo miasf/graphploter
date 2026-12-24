@@ -493,7 +493,10 @@ pub(super) fn absolute(t: &Term, from: i64) -> Option<Term> {
     }
     if let Term::Fn(crate::functions::Func::Ln, v) = t {
         // ln u は、u が 1 より大きければ正、小さければ負
-        let sign = Coef::read(&sub(v[0].clone(), Term::one()), "n")?.steady_sign(from)?;
+        let c = Coef::read(&sub(v[0].clone(), Term::one()), "n")?;
+        // ln 1 = 0 で始まってもよい
+        let first = c.at(from).is_some_and(|v| v.is_zero());
+        let sign = c.steady_sign(if first { from + 1 } else { from })?;
         return Some(if sign > 0 { t.clone() } else { mul(vec![Term::int(-1), t.clone()]) });
     }
     match Coef::read(t, "n")?.steady_sign(from)? {

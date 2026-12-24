@@ -30,6 +30,11 @@ enum Power {
     Sup,
 }
 
+/// 指数の文（整数なら上付き）
+fn raised(p: &Rat) -> String {
+    super::coef::small(p).map_or_else(|| format!("^({})", super::fun::fraction(p)), super::fun::raised)
+}
+
 /// ノルムの値
 enum Size {
     /// 閉じた形
@@ -253,6 +258,9 @@ impl World<'_> {
         if let Some(out) = self.member_row(line)? {
             return Ok(Some(out));
         }
+        if let Some(out) = self.operator_norm(line)? {
+            return Ok(Some(out));
+        }
         if !line.contains("@lpnorm(") {
             return Ok(None);
         }
@@ -285,7 +293,7 @@ impl World<'_> {
         }
         let name = |p: &Power| match p {
             Power::Sup => "ℓ^∞".to_string(),
-            Power::Of(p) => format!("ℓ^{}", super::fun::fraction(p)),
+            Power::Of(p) => format!("ℓ{}", raised(p)),
         };
         let only = found.len() == 1 && s.chars(0, found[0].0).trim().is_empty() && s.chars(found[0].1, s.len()).trim().is_empty();
         let sizes = found.iter().map(|f| size(&f.2, &f.3)).collect::<Result<Vec<_>, _>>()?;
@@ -349,6 +357,49 @@ impl World<'_> {
         Ok(Some(Out::Text(out, notes)))
     }
 
+    /// 作用素のノルム $\\lVert S\\rVert$（$\\ell^2$ の上。帯が 1 本のときは、係数の大きさの上限）
+    fn operator_norm(&self, line: &str) -> Result<Option<Out>, String> {
+        if !line.contains("@norm(") || !self.operators(line).contains(&Kind::Seq) {
+            return Ok(None);
+        }
+        let Some(s) = Scan::new(line) else { return Ok(None) };
+        let (mut out, mut from) = (String::new(), 0);
+        for k in 0..s.len_tokens() {
+            if !matches!(s.tok(k), Some(Tok::Op(o)) if o == "norm") || s.start(k) < from {
+                continue;
+            }
+            let Some(end) = s.close(k + 1) else { return Ok(None) };
+            let inner = s.chars(s.end(k + 1), s.start(end));
+            let Some(e) = self.expr(&inner, &[]) else { return Ok(None) };
+            let v = self.value(&e, &Scope::new(Kind::Seq)).map_err(said)?;
+            let text = match v {
+                // 数列の長さは、ふつうの長さ（ℓ²）
+                Val::Seq(_) => format!("@lpnorm({inner},2)"),
+                Val::Op(o) => {
+                    let Val::Seq(m) = self.shape(&o, Kind::Seq).map_err(said)? else { return Ok(None) };
+                    let b = m.banded("a").ok_or("この作用素のノルムは、式で決められません")?;
+                    if b.bounded() == Some(false) {
+                        return Ok(Some(Out::Shown(Shown { kind: "ノルムは ∞（ℓ² で有界でない）".into(), ..Shown::default() })));
+                    }
+                    let size = b.single().and_then(|(_, c)| supremum(&absolute(&c.term("n"), b.from())?, b.from()));
+                    to_engine(&size.ok_or("作用素のノルムは、1 本の斜めの帯の作用素（ずらし・対角）だけ計算できます")?)
+                }
+                _ => return Ok(None),
+            };
+            out.push_str(&s.chars(from, s.start(k)));
+            out.push_str(&text);
+            from = s.end(end);
+        }
+        out.push_str(&s.chars(from, s.len()));
+        if from == 0 {
+            return Ok(None);
+        }
+        if out.contains("@lpnorm(") {
+            return self.norm_row(&out);
+        }
+        Ok(Some(Out::Text(out, vec!["作用素のノルム: ℓ² の長さ 1 の数列の像の、長さの上限".into()])))
+    }
+
     /// 数列の名前・数列の作用素を使う式か
     fn sequence_like(&self, text: &str) -> bool {
         let names = Scan::new(text).map(|s| s.names()).unwrap_or_default();
@@ -399,8 +450,8 @@ impl World<'_> {
             _ => return Err("左辺が、終わりの無い数列ではありません".into()),
         };
         if let Some(n) = s.names().first() {
-            let n = crate::expand::screen_name(n);
-            return Err(format!("数列 {n} が決まっていません（{n}_n = … の行を足してください）"));
+            let shown = crate::expand::screen_name(n);
+            return Err(if self.recursive(n) { format!("漸化式で決めた数列は、まだ調べられません（一般項の行 {shown}_n = … があれば決まります）") } else { format!("数列 {shown} が決まっていません（{shown}_n = … の行を足してください）") });
         }
         let own = say::tidy(left);
         let (answer, name, why) = match &room {
@@ -410,10 +461,10 @@ impl World<'_> {
                     Power::Of(_) => ["Σ |項|^p が収束する", "Σ |項|^p が発散する"],
                 };
                 let text = match p {
-                    Power::Sup => "ℓ^∞".into(),
-                    Power::Of(p) => format!("ℓ^{}", super::fun::fraction(p)),
+                    Power::Sup => "ℓ^∞ ".into(),
+                    Power::Of(p) => format!("ℓ{} ", raised(p)),
                 };
-                let why = why.map(|w| if let Power::Of(p) = p { w.replace("^p", &if *p == Rat::ONE { String::new() } else { format!("^{}", super::fun::fraction(p)) }) } else { w.into() });
+                let why = why.map(|w| if let Power::Of(p) = p { w.replace("^p", &if *p == Rat::ONE { String::new() } else { raised(p) }) } else { w.into() });
                 (member(&s, p), text, why)
             }
             Room::Zero => (vanishing(&s), "c₀（0 に近づく数列の空間）".into(), ["項が 0 に近づく".to_string(), "項が 0 に近づかない".into()]),
@@ -423,7 +474,7 @@ impl World<'_> {
             None => "真か偽か、この方法では決められません".to_string(),
             Some(b) => {
                 let verdict = if b == positive { "成り立つ（真）" } else { "成り立たない（偽）" };
-                format!("{verdict}。{own} は {name} に{}（{}）", if b { "入る" } else { "入らない" }, why[usize::from(!b)])
+                format!("{verdict}。{own} は {name}に{}（{}）", if b { "入る" } else { "入らない" }, why[usize::from(!b)])
             }
         };
         let picture = say::values(&s).map(|v| Picture::Terms { start: s.start, series: vec![(own, v)] });

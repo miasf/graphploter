@@ -290,7 +290,7 @@ impl World<'_> {
             Err(fun::Halt::Curved) => Ok(Shown { notes: self.bent(o, kind).into_iter().collect(), ..Shown::default() }),
             Err(h) => Err(said(h)),
             Ok(Val::Seq(s)) => Ok(self.sequence_facts(&s, o)),
-            Ok(Val::Fun(f)) => self.function_facts(&f),
+            Ok(Val::Fun(f)) => self.function_facts(&f, o),
             Ok(_) => Err("作用素の値が、数列・関数になりません".into()),
         }
     }
@@ -342,7 +342,7 @@ impl World<'_> {
         }
         if let (Some((n, _)), Some(m)) = (&f.kernel, f.missing) {
             if (*n == 0) != (m == 0) {
-                line.push("有限次元の正方行列では、単射と全射はいつも一緒".into());
+                line.push("有限次元の正方行列なら、単射と全射はいつも一緒".into());
             }
         }
         if !line.is_empty() {
@@ -366,8 +366,12 @@ impl World<'_> {
         out
     }
 
-    fn function_facts(&self, f: &fun::Fun) -> Result<Shown, String> {
+    fn function_facts(&self, f: &fun::Fun, o: &Oper) -> Result<Shown, String> {
         let mut out = Shown { kind: fun::text(f, "x").unwrap_or_default(), ..Shown::default() };
+        if !f.linear() {
+            out.notes.extend(self.bent(o, Kind::Fun));
+            return Ok(out);
+        }
         if !f.rest.is_zero() {
             out.notes.push("線型でない（0 が 0 に写らない）".into());
             return Ok(out);
@@ -383,6 +387,9 @@ impl World<'_> {
         }
         let g = fun::facts(f);
         let mut line = Vec::new();
+        if let Some(n) = g.finite {
+            line.push(format!("単射でも全射でもない（像は {n} 次元なので、核は無限次元）"));
+        }
         if let Some(k) = &g.kernel {
             line.push(match k.len() {
                 0 => "多項式の上で単射".into(),
@@ -398,7 +405,7 @@ impl World<'_> {
         }
         if let (Some(k), Some((m, _))) = (&g.kernel, &g.missing) {
             if k.is_empty() != (*m == 0) {
-                line.push("有限次元の正方行列では、単射と全射はいつも一緒".into());
+                line.push("有限次元の正方行列なら、単射と全射はいつも一緒".into());
             }
         }
         if !line.is_empty() {
@@ -458,7 +465,14 @@ impl World<'_> {
         };
         let all = KINDS[usize::from(kind == Kind::Fun)];
         let kind_text = if kernel {
-            let Some(n) = dims else { return Err("核を、式で決められません".into()) };
+            let Some(n) = dims else {
+                let finite = if let Ok(Val::Fun(f)) = self.shape(&o, kind) { fun::facts(&f).finite } else { None };
+                return match (finite, target) {
+                    (Some(_), None) => Ok(Some(Out::Shown(Shown { kind: format!("ker {name} は無限次元（像が有限次元なので）"), ..Shown::default() }))),
+                    (Some(_), Some(())) => Ok(Some(Out::Shown(Shown { kind: format!("成り立たない（偽）。ker {name} は無限次元（像が有限次元なので）"), ..Shown::default() }))),
+                    _ => Err("核を、式で決められません".into()),
+                };
+            };
             let own = match n {
                 0 => format!("ker {name} = {{0}}（単射）"),
                 n if basis.is_empty() => format!("ker {name} は {n} 次元（{all}の全部の中で）"),

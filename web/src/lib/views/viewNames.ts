@@ -5,6 +5,7 @@
 //   `fit`・`act` は文字の積（f·i·t）と紛れるので、キーと \operatorname だけ
 // - VIEW_KEYS: 数式キーボードの頁「分野」のキー（FV0b が calcKeys.ts で頁にする）。命令の名前の無い書き方（X ∼ N(0,1) など）も入れる
 import type { ViewFeature } from './features.ts'
+import { operatorDefinition } from '../operatorText.ts'
 import { spaceDefinition } from '../spaceText.ts'
 
 export interface ViewName {
@@ -136,8 +137,20 @@ export const VIEW_KEYS: readonly ViewKey[] = [
     ],
   },
   {
-    group: '空間', feature: 'subspaces', label: 'T:V→W', insert: 'T:\\mathbb{R}^{3}\\to\\mathbb{R}^{2},\\ \\left(x,y,z\\right)\\mapsto\\left(x+y,y-z\\right)', ja: '空間の間の写像（線型か・階数・核・像・行列。線型でなければ反例。長押しで、多項式や行列の空間の写像・縦のベクトルの書き方・逆像・V/ker T ≃ Im T）',
+    group: '空間', feature: 'subspaces', label: 'T:V→W', insert: 'T:\\mathbb{R}^{3}\\to\\mathbb{R}^{2},\\ \\left(x,y,z\\right)\\mapsto\\left(x+y,y-z\\right)', ja: '空間の間の写像（線型か・階数・核・像・行列。線型でなければ反例。長押しで、終わりの無い数列をずらす作用素・多項式の微分と掛け算・ℓ² への所属・多項式や行列の空間の写像・縦のベクトルの書き方・逆像・V/ker T ≃ Im T）',
     variants: [
+      // 数列・多項式・関数の作用素（文書 37 の LN7）
+      { label: 'S(a)=(0,a₁,…)', insert: 'S\\left(a\\right)=\\left(0,a_1,a_2,\\dots\\right)', ja: '終わりの無い数列を右へ 1 つずらす作用素（▶ で項が動く。単射だが全射でない・固有値が無いことも出る）' },
+      { label: 'T(a)=(a₂,…)', insert: 'T\\left(a\\right)=\\left(a_2,a_3,\\dots\\right)', ja: '左へ 1 つずらす作用素（先頭が消える）' },
+      { label: 'T(a)ₙ=', insert: 'T\\left(a\\right)_{n}=a_{n+1}-a_{n}', ja: '作用素を、n 番目の項で決める（差分・対角など）' },
+      { label: 'D(p)=p′', insert: "D\\left(p\\right)=p'", ja: '多項式を微分する作用素（終わりの無い行列の左上の図。M(p) = xp の行と一緒に使う）' },
+      { label: 'M(p)=xp', insert: 'M\\left(p\\right)=xp', ja: 'x を掛ける作用素（D(p) = p′ の行と一緒に）' },
+      { label: '[D,M]=I', insert: '\\left[D,M\\right]=I', ja: '交換子 DM − MD が、何もしない作用素に等しいか' },
+      { label: '[D]₄', insert: '\\left[D\\right]_{4}', ja: '作用素の行列の、左上 4×4' },
+      { label: 'a∈ℓ²', insert: 'a\\in\\ell^{2}', ja: '数列 a（a_n = 1/n など）の 2 乗の和が有限か（ℓ¹・ℓ^∞・c₀・c₀₀ も）' },
+      { label: '‖a‖₂', insert: '\\left\\Vert a\\right\\Vert_{2}', ja: '数列の長さ（‖a‖₁・‖a‖_∞ も）' },
+      { label: '⟨Tf,g⟩=⟨f,Ug⟩', insert: '\\left\\langle T\\left(f\\right),g\\right\\rangle=\\left\\langle f,U\\left(g\\right)\\right\\rangle', ja: 'U が T の随伴か（T(f)(x) = ∫…・⟨f, g⟩ = ∫… の行と一緒に）' },
+      { label: 'Σ⟨f,sₖ⟩sₖ', insert: 'y=\\sum_{k=1}^{3}\\frac{\\left\\langle f,s_k\\right\\rangle}{\\left\\langle s_k,s_k\\right\\rangle}s_k\\left(x\\right)', ja: '直交する関数の列への射影（s_k(x) = sin(kx)・⟨f, g⟩ = ∫… の行と一緒に）' },
       { label: 'D: p↦p′', insert: 'D:\\mathbb{R}\\left[t\\right]_{\\le3}\\to\\mathbb{R}\\left[t\\right]_{\\le2},\\ p\\mapsto p\'', ja: '微分は、多項式の空間の線型写像' },
       { label: 'X↦Xᵀ', insert: 'T:M_{2}\\left(\\mathbb{R}\\right)\\to M_{2}\\left(\\mathbb{R}\\right),\\ X\\mapsto X^{T}', ja: '転置は、行列の空間の線型写像' },
       { label: 'φ(x;y)=', insert: '\\varphi\\begin{pmatrix}x\\\\ y\\end{pmatrix}=2x-5y', ja: '縦のベクトルで決めた写像' },
@@ -1113,6 +1126,9 @@ export function viewDefinitionName(source: string): string | null {
   // 空間と写像（文書 37 の LN5。core/src/space.rs）
   const space = spaceDefinition(text)
   if (space) return space
+  // 数列・多項式の作用素（文書 37 の LN7。core/src/views/operators.rs）
+  const operator = operatorDefinition(text)
+  if (operator) return operator
   // 行列の分解 (Q,R)=qr(A)（文書 37 の LN6。代表は初めの名前。core/src/views/decompose/notation.rs の parts）
   const parts = /^\(\s*([A-Za-z]|\{\w+\})(?:_(\d+))?\s*,[^()=]*\)\s*=\s*\{(?:qr|svd|polar)\}\s*\(/.exec(text)
   if (parts) return plainName(parts[1]) + (parts[2] ?? '')
@@ -1165,13 +1181,15 @@ export function viewDefinitionName(source: string): string | null {
   const chain = /^(?:\{Delta\}(?:_(?:(\d+)|\([A-Za-z]\)))?\s*:\s*)?(?:[^<>=:]+=\s*)?(?:[A-Za-z]|\{\w+\})_0\s*<[^<>=]/.exec(text)
   if (chain && !/<=|[>≤≥,;∣]/.test(text)) return `Delta${chain[1] ?? ''}`
   // 自分で決めた微分・積分 L(f)(x)=lim …・J(f)(x)=∫ …（文書 41 の CG2。core/src/derivatives/operators.rs の curried）
-  const operator = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*\(\s*[A-Za-z]\s*\)\s*\(\s*[A-Za-z]\s*(?:,\s*[A-Za-z]\s*)*\)\s*=[^=]/.exec(text)
-  if (operator) return plainName(operator[1]) + (operator[2] ?? '')
+  const applied = /^([A-Za-z]|\{\w+\})(?:_(\d+))?\s*\(\s*[A-Za-z]\s*\)\s*\(\s*[A-Za-z]\s*(?:,\s*[A-Za-z]\s*)*\)\s*=[^=]/.exec(text)
+  if (applied) return plainName(applied[1]) + (applied[2] ?? '')
   // 選んだ元 c∈[0,1]・ζ_k∈[x_(k-1),x_k]（core/src/views/choice.rs の claim。右辺は集合 1 つだけ）
   const chosen = /^([A-Za-z]|theta|phi|rho|sigma|tau|mu|nu|psi|\{\w+\})(?:_(?:(\d+)|(\([A-Za-z]\))))?\s*∈(.+)$/.exec(text)
   if (chosen) {
     // 劣微分の問い s∈∂f(0) は、傾き s が入るかを答える行で、s を決めない（文書 41 の CG2）
     if (/^\s*(?:∂|partial)\s*(?:[a-z]|\{\w+\})\s*\(/.test(chosen[4])) return null
+    // 数列の空間への所属 a∈ℓ²・a∈c_0 は、数列 a の真偽（文書 37 の LN7）
+    if (/^\s*(?:\{ell\}|c_\(?00?\)?\s*$)/.test(chosen[4])) return null
     // 座標・媒介変数の名前は、番号つき t_k だけ
     const free = chosen[3] ? !/^[xyzwei]$/.test(chosen[1]) : !/^(?:[xyzwreituv]|theta|phi|rho)$/.test(chosen[1])
     let set = chosen[4]

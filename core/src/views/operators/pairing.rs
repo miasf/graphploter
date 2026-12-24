@@ -326,7 +326,7 @@ impl World<'_> {
         for (side, sign) in [(a, Rat::ONE), (b, -Rat::ONE)] {
             for (c, f, g) in side {
                 let (f, g) = if f.names().contains(first) { (f, g) } else { (g, f) };
-                if !f.rest.is_zero() || !g.rest.is_zero() {
+                if !f.rest.is_zero() || !g.rest.is_zero() || !f.linear() || !g.linear() {
                     return Ok(Judged::Unknown);
                 }
                 let c = c * &sign;

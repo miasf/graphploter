@@ -1,7 +1,8 @@
 //! 多項式・関数の作用素: 微分・$x$ を掛ける・$p(\alpha x+\beta)$・$0$ からの積分と、その和と積。
 //!
 //! 決まっていない $p$ の式は $\sum c\,x^ip^{(j)}(\alpha x+\beta)$ の形で持つ（$j<0$ は $0$ からの積分を $-j$ 回）。この形は、微分・積分・代入・
-//! 多項式の掛け算で閉じていて、**1 通り**（$p=e^{sx}$ を入れると、番号の違う項は $x$ と $s$ の独立な式になる）。
+//! 多項式の掛け算で閉じていて、**1 通り**（$p=e^{sx}$ を入れると、番号の違う項は $x$ と $s$ の独立な式になる）。$pq$・$pp'$ のような積の項も
+//! 持てる（違う点での値と微分は、多項式を選べばばらばらに決められるので、積も独立）。積の積分だけは、この形で書けない。
 //! だから、差の項が全部消えたときが、どの多項式でも等しいとき。$x^k$ に掛けた最高次の係数を $k$ の式で出せるので（[`super::coef`]）、
 //! 核・像・固有値も、次数を試さずに決まる
 
@@ -26,7 +27,7 @@ const LOOK: usize = 24;
 
 const BIG: &str = "計算が大きすぎます";
 
-/// $x^i\,p^{(j)}(\alpha x+\beta)$
+/// $x^i\,p^{(j)}(\alpha x+\beta)$。積の項なら、残りの因子が `more`
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Key {
     pub name: String,
@@ -34,6 +35,31 @@ pub(super) struct Key {
     pub j: i64,
     pub a: Rat,
     pub b: Rat,
+    pub more: Vec<Atom>,
+}
+
+/// $p^{(j)}(\alpha x+\beta)$
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct Atom {
+    pub name: String,
+    pub j: i64,
+    pub a: Rat,
+    pub b: Rat,
+}
+
+impl Key {
+    fn atoms(&self) -> Vec<Atom> {
+        let first = Atom { name: self.name.clone(), j: self.j, a: self.a.clone(), b: self.b.clone() };
+        std::iter::once(first).chain(self.more.iter().cloned()).collect()
+    }
+
+    /// 因子の並びから（順は決まった順にそろえる）
+    fn of(i: i64, mut atoms: Vec<Atom>) -> Option<Key> {
+        atoms.sort();
+        let more = atoms.split_off(1.min(atoms.len()));
+        let f = atoms.pop()?;
+        Some(Key { name: f.name, i, j: f.j, a: f.a, b: f.b, more })
+    }
 }
 
 /// 関数 1 つ: 決まっていない関数の項と、決まった式（文字は x）
@@ -46,7 +72,7 @@ pub(super) struct Fun {
 /// 読めない理由
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Halt {
-    /// 決まっていない関数どうしの積など（線型でない）
+    /// 決まっていない関数の積の積分・sin p など（この形で書けない）
     Curved,
     /// 書き方・計算が足りない
     Text(String),
@@ -90,15 +116,16 @@ impl Fun {
     }
 
     pub fn generic(name: &str) -> Fun {
-        Fun { parts: BTreeMap::from([(Key { name: name.into(), i: 0, j: 0, a: Rat::ONE, b: Rat::ZERO }, Rat::ONE)]), rest: Term::zero() }
+        Fun { parts: BTreeMap::from([(Key { name: name.into(), i: 0, j: 0, a: Rat::ONE, b: Rat::ZERO, more: Vec::new() }, Rat::ONE)]), rest: Term::zero() }
     }
 
     fn put(&mut self, k: Key, c: Rat) -> R<()> {
         // 0 から 0 までの積分
-        if k.a.is_zero() && k.b.is_zero() && k.j < 0 || c.is_zero() {
+        let gone = |j: i64, a: &Rat, b: &Rat| a.is_zero() && b.is_zero() && j < 0;
+        if gone(k.j, &k.a, &k.b) || k.more.iter().any(|m| gone(m.j, &m.a, &m.b)) || c.is_zero() {
             return Ok(());
         }
-        if k.i > DEGREE || k.j.abs() > DEGREE || self.parts.len() > PARTS {
+        if k.i > DEGREE || k.j.abs() > DEGREE || self.parts.len() > PARTS || k.more.len() > 6 {
             return halt(BIG);
         }
         let v = self.parts.remove(&k).unwrap_or(Rat::ZERO) + c;
@@ -121,10 +148,20 @@ impl Fun {
         self.times(&Fun::of(Term::Num(c.clone())))
     }
 
-    /// 積。決まっていない関数の項は、多項式だけを掛けられる
+    /// 積。決まっていない関数の項に掛けられる決まった式は、多項式だけ
     pub fn times(&self, o: &Fun) -> R<Fun> {
         if !self.parts.is_empty() && !o.parts.is_empty() {
-            return Err(Halt::Curved);
+            let bare = |f: &Fun| Fun { rest: Term::zero(), ..f.clone() };
+            let mut out = bare(self).times(&Fun::of(o.rest.clone()))?.add(&bare(o).times(&Fun::of(self.rest.clone()))?)?;
+            out = out.add(&Fun::of(commands::expand(&mul(vec![self.rest.clone(), o.rest.clone()]))))?;
+            for (k, c) in &self.parts {
+                for (l, d) in &o.parts {
+                    if let Some(key) = Key::of(k.i + l.i, k.atoms().into_iter().chain(l.atoms()).collect()) {
+                        out.put(key, c * d)?;
+                    }
+                }
+            }
+            return Ok(out);
         }
         let (many, one) = if self.parts.is_empty() { (o, self) } else { (self, o) };
         let mut out = Fun::of(commands::expand(&mul(vec![self.rest.clone(), o.rest.clone()])));
@@ -146,8 +183,14 @@ impl Fun {
             if k.i > 0 {
                 out.put(Key { i: k.i - 1, ..k.clone() }, c * whole(k.i))?;
             }
-            if !k.a.is_zero() {
-                out.put(Key { j: k.j + 1, ..k.clone() }, c * &k.a)?;
+            // 積の微分
+            let atoms = k.atoms();
+            for (n, m) in atoms.iter().enumerate().filter(|(_, m)| !m.a.is_zero()) {
+                let mut next = atoms.clone();
+                next[n].j += 1;
+                if let Some(key) = Key::of(k.i, next) {
+                    out.put(key, c * &m.a)?;
+                }
             }
         }
         Ok(out)
@@ -162,9 +205,11 @@ impl Fun {
         }
         let Some((g, d)) = affine(u) else { return halt("決まっていない関数の中には、x の 1 次式だけを書けます") };
         for (k, c) in &self.parts {
-            let (a, b) = (&k.a * &g, &k.a * &d + &k.b);
+            let atoms: Vec<Atom> = k.atoms().into_iter().map(|m| Atom { b: &m.a * &d + &m.b, a: &m.a * &g, ..m }).collect();
             for (n, e) in binomial(&g, &d, k.i).0.iter().enumerate() {
-                out.put(Key { name: k.name.clone(), i: n as i64, j: k.j, a: a.clone(), b: b.clone() }, c * e)?;
+                if let Some(key) = Key::of(n as i64, atoms.clone()) {
+                    out.put(key, c * e)?;
+                }
             }
         }
         Ok(out)
@@ -174,9 +219,12 @@ impl Fun {
     fn primitive(&self) -> R<Fun> {
         let mut out = Fun::of(Term::zero());
         for (k, c) in &self.parts {
-            if k.a.is_zero() {
+            if k.atoms().iter().all(|m| m.a.is_zero()) {
                 out.put(Key { i: k.i + 1, ..k.clone() }, c / whole(k.i + 1))?;
                 continue;
+            }
+            if !k.more.is_empty() {
+                return Err(Halt::Curved);
             }
             // 部分積分を i 回
             let (mut i, mut j, mut c) = (k.i, k.j, c.clone());
@@ -202,27 +250,35 @@ impl Fun {
     }
 
     pub fn names(&self) -> BTreeSet<String> {
-        self.parts.keys().map(|k| k.name.clone()).collect()
+        self.parts.keys().flat_map(|k| k.atoms()).map(|m| m.name).collect()
+    }
+
+    /// 決まっていない関数について 1 次か
+    pub fn linear(&self) -> bool {
+        self.parts.keys().all(|k| k.more.is_empty())
     }
 
     /// 決まっていない関数に、式を入れる
     pub fn given(&self, name: &str, value: &Fun) -> R<Fun> {
         let mut out = Fun::of(self.rest.clone());
         for (k, c) in &self.parts {
-            if k.name != name {
-                out.put(k.clone(), c.clone())?;
-                continue;
+            let mut whole = Fun::of(mul(vec![Term::Num(c.clone()), pow(x(), Term::int(k.i))]));
+            for m in k.atoms() {
+                let f = if m.name == name {
+                    let mut f = value.clone();
+                    for _ in 0..m.j.max(0) {
+                        f = f.slope()?;
+                    }
+                    for _ in m.j..0 {
+                        f = f.integral(&Term::zero(), &x())?;
+                    }
+                    f.compose(&add(vec![mul(vec![Term::Num(m.a.clone()), x()]), Term::Num(m.b.clone())]))?
+                } else {
+                    Fun { parts: BTreeMap::from([(Key { name: m.name, i: 0, j: m.j, a: m.a, b: m.b, more: Vec::new() }, Rat::ONE)]), rest: Term::zero() }
+                };
+                whole = whole.times(&f)?;
             }
-            let mut f = value.clone();
-            for _ in 0..k.j.max(0) {
-                f = f.slope()?;
-            }
-            for _ in k.j..0 {
-                f = f.integral(&Term::zero(), &x())?;
-            }
-            let u = add(vec![mul(vec![Term::Num(k.a.clone()), x()]), Term::Num(k.b.clone())]);
-            let f = f.compose(&u)?.times(&Fun::of(pow(x(), Term::int(k.i))))?;
-            out = out.add(&f.scale(c)?)?;
+            out = out.add(&whole)?;
         }
         Ok(out)
     }
@@ -325,6 +381,8 @@ pub(super) struct Facts {
     pub eigen: Option<Eigen>,
     /// [0, 1] の上の sup ノルムで有界か（$x^k$ を入れた値から、偽と示せたときは (k の式)）
     pub bounded: Option<bool>,
+    /// 決まった点での値だけで決まる（像が有限次元の）とき、像の次元の上の限り
+    pub finite: Option<usize>,
     /// 次数の動き（$x^k\mapsto cx^{k+d}+\dots$）
     pub shift: Option<i64>,
 }
@@ -355,12 +413,15 @@ fn derived(j: i64) -> (Poly, Poly) {
 
 pub(super) fn facts(f: &Fun) -> Facts {
     let mut out = Facts::default();
-    if f.parts.is_empty() || !f.rest.is_zero() {
+    if f.parts.is_empty() || !f.rest.is_zero() || !f.linear() {
         return out;
     }
     out.bounded = bounded(f);
     let moving: Vec<(&Key, &Rat)> = f.parts.iter().filter(|(k, _)| !k.a.is_zero()).collect();
     let fixed = f.parts.keys().filter(|k| k.a.is_zero()).map(|k| k.i).max();
+    if moving.is_empty() {
+        out.finite = Some(f.parts.keys().map(|k| k.i).collect::<BTreeSet<_>>().len());
+    }
     let Some(high) = moving.iter().map(|(k, _)| k.i - k.j).max() else { return out };
     // x^k の像の、x^{k+d} の係数
     let coefficient = |d: i64| -> Option<Coef> {
@@ -499,16 +560,24 @@ pub(super) fn text(f: &Fun, var: &str) -> Option<String> {
     let mut terms: Vec<(Rat, String)> = Vec::new();
     let mut parts: Vec<(&Key, &Rat)> = f.parts.iter().collect();
     parts.sort_by_key(|(k, _)| (std::cmp::Reverse(k.j), std::cmp::Reverse(k.i)));
-    for (k, c) in parts {
-        let name = crate::expand::screen_name(&k.name);
-        let inner = joined([(k.a.clone(), var.to_string()), (k.b.clone(), String::new())].into_iter().filter(|t| !t.0.is_zero()).collect()).replace(' ', "");
-        let own = match k.j {
-            j if j < 0 => format!("{}₀^({inner}){name}", "∫".repeat(j.unsigned_abs() as usize)),
+    let atom = |m: &Atom| {
+        let name = crate::expand::screen_name(&m.name);
+        let inner = joined([(m.a.clone(), var.to_string()), (m.b.clone(), String::new())].into_iter().filter(|t| !t.0.is_zero()).collect()).replace(' ', "");
+        let top = match inner.as_str() {
+            "x" => "ˣ".to_string(),
+            s if s.chars().all(|c| c.is_ascii_digit()) => s.chars().filter_map(|c| HIGH.chars().nth(c.to_digit(10)? as usize)).collect(),
+            s => format!("^({s})"),
+        };
+        match m.j {
+            j if j < 0 => format!("{}₀{top} {name}", "∫".repeat(j.unsigned_abs() as usize)),
             0 => format!("{name}({inner})"),
             1 => format!("{name}′({inner})"),
             2 => format!("{name}″({inner})"),
             j => format!("{name}⁽{}⁾({inner})", raised(j)),
-        };
+        }
+    };
+    for (k, c) in parts {
+        let own = k.atoms().iter().map(atom).collect::<Vec<_>>().join(" ");
         let front = power_text(var, k.i);
         terms.push((c.clone(), if front.is_empty() { own } else { format!("{front} {own}") }));
     }
@@ -576,6 +645,19 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// 積の項: ライプニッツの規則。積の積分は、この形では書けない
+    #[test]
+    fn products_stay_exact() {
+        let q = Fun::generic("q");
+        let pq = p().times(&q).unwrap();
+        let leibniz = p().slope().unwrap().times(&q).unwrap().add(&p().times(&q.slope().unwrap()).unwrap()).unwrap();
+        assert_eq!(pq.slope().unwrap(), leibniz);
+        assert_eq!(pq, q.times(&p()).unwrap());
+        assert_eq!(pq.given("p", &Fun::poly(&monomial(2))).unwrap(), times_x(&times_x(&q)));
+        assert_eq!(pq.integral(&Term::zero(), &x()), Err(Halt::Curved));
+        assert!(!pq.linear());
     }
 
     #[test]

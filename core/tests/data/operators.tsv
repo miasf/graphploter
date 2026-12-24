@@ -72,64 +72,76 @@
 70	多項式	D(p)=p';;J(p)=\int_0^xp(t)\,dt;;J(D(p))=p+p(0)	偽	
 71	多項式	F(p)=p(x+1)-p(x);;F(x^2)=2x+1	真	多項式の差分
 72	多項式	F(p)=p(x+1)-p(x);;F(x^2)=2x	偽	
-73	多項式	N(p)=p\,p';;N(2p)=2N(p)	偽	線型でない
-74	多項式	D(p)=p';;D(e^{2x})=2e^{2x}	真	固有関数
-75	多項式	D(p)=p';;D(e^{2x})=e^{2x}	偽	
-76	核と像	S(a)=(0,a_1,a_2,\dots);;\ker S=\{0\}	真	
-77	核と像	T(a)=(a_2,a_3,\dots);;\ker T=\{0\}	偽	
-78	核と像	D(p)=p';;\ker D=\{0\}	偽	
-79	核と像	D(p)=p';;M(p)=xp;;\ker M=\{0\}	真	
-80	所属	a_n=\frac1n;;a\in\ell^2	真	Σ1/n² は収束
-81	所属	a_n=\frac1n;;a\in\ell^1	偽	調和級数
-82	所属	a_n=\frac1n;;a\notin\ell^1	真	
-83	所属	a_n=\frac1n;;a\notin\ell^2	偽	
-84	所属	a_n=\frac1n;;a\in\ell^\infty	真	
-85	所属	b_n=n;;b\in\ell^\infty	偽	
-86	所属	a_n=\frac1n;;a\in c_0	真	
-87	所属	b_n=(-1)^n;;b\in c_0	偽	
-88	所属	b_n=(-1)^n;;b\in\ell^\infty	真	
-89	所属	a_n=\frac1n;;a\in c_{00}	偽	
-90	所属	b_n=\frac1{\sqrt n};;b\in\ell^2	偽	ちょうど 1/n
-91	所属	b_n=\frac1{\sqrt n};;b\in\ell^3	真	
-92	所属	b_n=\frac1{\sqrt n\ln(n+1)};;b\in\ell^2	真	Σ1/(n (ln n)²)
-93	所属	b_n=\frac{1}{(n+1)\ln(n+1)};;b\in\ell^1	偽	Σ1/(n ln n)
-94	所属	b_n=\frac{n^3}{2^n};;b\in\ell^1	真	
-95	所属	b_n=\frac{2^n}{n^3};;b\in\ell^1	偽	
-96	所属	b_n=\frac{(-1)^n}{n};;b\in\ell^1	偽	符号は助けにならない
-97	所属	b_n=\frac{(-1)^n}{n};;(b_n)\in\ell^2	真	
-98	所属	b_n=\frac{\sin n}{n^2};;b\in\ell^1	真	1/n² で押さえる
-99	所属	a_n=\frac1n;;D(a)_n=na_n;;D(a)\in\ell^2	偽	全部 1 の数列
-100	所属	a_n=\frac1n;;S(a)=(0,a_1,a_2,\dots);;S(a)\in\ell^2	真	
-101	ノルム	a_n=\frac1n;;\|a\|_2=\frac{\pi}{\sqrt6}	真	
-102	ノルム	a_n=\frac1n;;\|a\|_2=\frac{\pi}{6}	偽	
-103	ノルム	b_n=\frac1{2^n};;\|b\|_1=1	真	
-104	ノルム	b_n=\frac1{2^n};;\|b\|_1=2	偽	番号は 1 から
-105	ノルム	b_n=\frac1{2^n};;\|b\|_2=\frac1{\sqrt3}	真	
-106	ノルム	a_n=\frac1n;;T(a)=(a_2,a_3,\dots);;\|T(a)\|_2^2=\frac{\pi^2}6-1	真	先頭の 1 が消える
-107	ノルム	a_n=\frac1n;;T(a)=(a_2,a_3,\dots);;\|T(a)\|_2^2=\frac{\pi^2}6	偽	
-108	ノルム	a_n=\frac1n;;S(a)=(0,a_1,a_2,\dots);;\|S(a)\|_2=\|a\|_2	真	
-109	ノルム	a_n=\frac1n;;T(a)=(a_2,a_3,\dots);;\|T(a)\|_2=\|a\|_2	偽	
-110	ノルム	S(a)=(0,a_1,a_2,\dots);;\|S(b)\|_2=\|b\|_2	真	どの b でも
-111	ノルム	T(a)=(a_2,a_3,\dots);;\|T(b)\|_2=\|b\|_2	偽	
-112	ノルム	G(a)_n=(-1)^na_n;;\|G(b)\|_1=\|b\|_1	真	
-113	ノルム	G(a)_n=2a_n;;\|G(b)\|_1=\|b\|_1	偽	
-114	随伴	S(a)=(0,a_1,a_2,\dots);;T(a)=(a_2,a_3,\dots);;\langle S(a),b\rangle=\langle a,T(b)\rangle	真	
-115	随伴	S(a)=(0,a_1,a_2,\dots);;T(a)=(a_2,a_3,\dots);;\langle S(a),b\rangle=\langle a,S(b)\rangle	偽	
-116	随伴	S(a)=(0,a_1,a_2,\dots);;T(a)=(a_2,a_3,\dots);;S^*=T	真	
-117	随伴	S(a)=(0,a_1,a_2,\dots);;T(a)=(a_2,a_3,\dots);;S^*=S	偽	
-118	随伴	F(a)_n=a_{n+1}-a_n;;G(a)_1=-a_1,\ G(a)_n=a_{n-1}-a_n\ (n\ge2);;F^*=G	真	差分の随伴
-119	随伴	F(a)_n=a_{n+1}-a_n;;G(a)_1=a_1,\ G(a)_n=a_{n-1}-a_n\ (n\ge2);;F^*=G	偽	1 番目の符号が違う
-120	随伴	\langle f,g\rangle=\int_0^1f(x)g(x)\,dx;;V(f)(x)=\int_0^xf(t)\,dt;;W(f)(x)=\int_x^1f(t)\,dt;;\langle V(f),g\rangle=\langle f,W(g)\rangle	真	積分の順番の入れ替え
-121	随伴	\langle f,g\rangle=\int_0^1f(x)g(x)\,dx;;V(f)(x)=\int_0^xf(t)\,dt;;W(f)(x)=\int_x^1f(t)\,dt;;\langle V(f),g\rangle=\langle f,V(g)\rangle	偽	
-122	随伴	\langle f,g\rangle=\int_0^1f(x)g(x)\,dx;;V(f)(x)=\int_0^xf(t)\,dt;;W(f)(x)=\int_x^1f(t)\,dt;;\langle Vf,g\rangle=\langle f,Wg\rangle	真	括弧を省いた書き方
-123	随伴	\langle f,g\rangle=\int_0^1f(x)g(x)\,dx;;V(f)(x)=\int_0^xf(t)\,dt;;W(f)(x)=\int_x^1f(t)\,dt;;\langle Vf,g\rangle=-\langle f,Wg\rangle	偽	
-124	随伴	\langle f,g\rangle=\int_0^1f(x)g(x)\,dx;;D(p)=p';;\langle D(f),g\rangle=\langle f,D(g)\rangle	偽	
-125	随伴	\langle f,g\rangle=\int_0^1f(x)g(x)\,dx;;D(p)=p';;\langle D(f),g\rangle=-\langle f,D(g)\rangle	偽	端の値が残る
-126	随伴	\langle f,g\rangle=\int_0^1f(x)g(x)\,dx;;D(p)=p';;M(p)=xp;;\langle M(f),g\rangle=\langle f,M(g)\rangle	真	掛け算は対称
-127	随伴	\langle f,g\rangle=\int_{-1}^1f(x)g(x)\,dx;;L(p)=((1-x^2)p')';;D(p)=p';;\langle L(f),g\rangle=\langle f,L(g)\rangle	真	端で 1 − x² が 0
-128	随伴	\langle f,g\rangle=\int_0^1f(x)g(x)\,dx;;L(p)=((1-x^2)p')';;D(p)=p';;\langle L(f),g\rangle=\langle f,L(g)\rangle	偽	x = 0 の端の値が残る
-129	行列	D(p)=p';;M(p)=xp;;[D]_3=\begin{pmatrix}0&1&0\\0&0&2\\0&0&0\end{pmatrix}	真	
-130	行列	D(p)=p';;M(p)=xp;;[D]_3=\begin{pmatrix}0&0&0\\1&0&0\\0&2&0\end{pmatrix}	偽	転置
-131	行列	D(p)=p';;M(p)=xp;;[D]_4[M]_4-[M]_4[D]_4=I_4	偽	切った行列では、右下が −3
-132	行列	D(p)=p';;M(p)=xp;;\operatorname{tr}([D]_4[M]_4-[M]_4[D]_4)=0	真	有限次元ではいつも 0
-133	行列	D(p)=p';;M(p)=xp;;[DM-MD]_4=I_4	真	切る前に計算する
+73	多項式	N(p)=p\,p';;N(2p)=4N(p)	真	2 つの積なので 4 倍
+74	多項式	N(p)=p\,p';;N(2p)=2N(p)	偽	線型でない
+75	多項式	D(p)=p';;D(e^{2x})=2e^{2x}	真	固有関数
+76	多項式	D(p)=p';;D(e^{2x})=e^{2x}	偽	
+77	多項式	D(p)=p';;D(pq)=D(p)q+pD(q)	真	積の微分
+78	多項式	D(p)=p';;D(pq)=D(p)D(q)	偽	
+79	多項式	D(p)=p';;D(p^2)=2pD(p)	真	
+80	多項式	D(p)=p';;D(p^2)=pD(p)	偽	
+81	ノルム	S(a)=(0,a_1,a_2,\dots);;\|S\|=1	真	長さを変えない
+82	ノルム	K(a)_n=(3-\frac1n)a_n;;\|K\|=3	真	届かない上限
+83	ノルム	K(a)_n=(3-\frac1n)a_n;;\|K\|=2	偽	
+84	随伴	S(a)=(0,a_1,a_2,\dots);;(S+S^*)^*=S+S^*	真	足すと対称になる
+85	随伴	S(a)=(0,a_1,a_2,\dots);;(S-S^*)^*=S-S^*	偽	符号が変わる
+86	所属	b_n=\frac{\ln n}n;;b\in\ell^2	真	Σ(ln n)²/n² は収束
+87	所属	b_n=\frac{\ln n}n;;b\in\ell^1	偽	1/n より大きい
+88	核と像	S(a)=(0,a_1,a_2,\dots);;\ker S=\{0\}	真	
+89	核と像	T(a)=(a_2,a_3,\dots);;\ker T=\{0\}	偽	
+90	核と像	D(p)=p';;\ker D=\{0\}	偽	
+91	核と像	D(p)=p';;M(p)=xp;;\ker M=\{0\}	真	
+92	所属	a_n=\frac1n;;a\in\ell^2	真	Σ1/n² は収束
+93	所属	a_n=\frac1n;;a\in\ell^1	偽	調和級数
+94	所属	a_n=\frac1n;;a\notin\ell^1	真	
+95	所属	a_n=\frac1n;;a\notin\ell^2	偽	
+96	所属	a_n=\frac1n;;a\in\ell^\infty	真	
+97	所属	b_n=n;;b\in\ell^\infty	偽	
+98	所属	a_n=\frac1n;;a\in c_0	真	
+99	所属	b_n=(-1)^n;;b\in c_0	偽	
+100	所属	b_n=(-1)^n;;b\in\ell^\infty	真	
+101	所属	a_n=\frac1n;;a\in c_{00}	偽	
+102	所属	b_n=\frac1{\sqrt n};;b\in\ell^2	偽	ちょうど 1/n
+103	所属	b_n=\frac1{\sqrt n};;b\in\ell^3	真	
+104	所属	b_n=\frac1{\sqrt n\ln(n+1)};;b\in\ell^2	真	Σ1/(n (ln n)²)
+105	所属	b_n=\frac{1}{(n+1)\ln(n+1)};;b\in\ell^1	偽	Σ1/(n ln n)
+106	所属	b_n=\frac{n^3}{2^n};;b\in\ell^1	真	
+107	所属	b_n=\frac{2^n}{n^3};;b\in\ell^1	偽	
+108	所属	b_n=\frac{(-1)^n}{n};;b\in\ell^1	偽	符号は助けにならない
+109	所属	b_n=\frac{(-1)^n}{n};;(b_n)\in\ell^2	真	
+110	所属	b_n=\frac{\sin n}{n^2};;b\in\ell^1	真	1/n² で押さえる
+111	所属	a_n=\frac1n;;D(a)_n=na_n;;D(a)\in\ell^2	偽	全部 1 の数列
+112	所属	a_n=\frac1n;;S(a)=(0,a_1,a_2,\dots);;S(a)\in\ell^2	真	
+113	ノルム	a_n=\frac1n;;\|a\|_2=\frac{\pi}{\sqrt6}	真	
+114	ノルム	a_n=\frac1n;;\|a\|_2=\frac{\pi}{6}	偽	
+115	ノルム	b_n=\frac1{2^n};;\|b\|_1=1	真	
+116	ノルム	b_n=\frac1{2^n};;\|b\|_1=2	偽	番号は 1 から
+117	ノルム	b_n=\frac1{2^n};;\|b\|_2=\frac1{\sqrt3}	真	
+118	ノルム	a_n=\frac1n;;T(a)=(a_2,a_3,\dots);;\|T(a)\|_2^2=\frac{\pi^2}6-1	真	先頭の 1 が消える
+119	ノルム	a_n=\frac1n;;T(a)=(a_2,a_3,\dots);;\|T(a)\|_2^2=\frac{\pi^2}6	偽	
+120	ノルム	a_n=\frac1n;;S(a)=(0,a_1,a_2,\dots);;\|S(a)\|_2=\|a\|_2	真	
+121	ノルム	a_n=\frac1n;;T(a)=(a_2,a_3,\dots);;\|T(a)\|_2=\|a\|_2	偽	
+122	ノルム	S(a)=(0,a_1,a_2,\dots);;\|S(b)\|_2=\|b\|_2	真	どの b でも
+123	ノルム	T(a)=(a_2,a_3,\dots);;\|T(b)\|_2=\|b\|_2	偽	
+124	ノルム	G(a)_n=(-1)^na_n;;\|G(b)\|_1=\|b\|_1	真	
+125	ノルム	G(a)_n=2a_n;;\|G(b)\|_1=\|b\|_1	偽	
+126	随伴	S(a)=(0,a_1,a_2,\dots);;T(a)=(a_2,a_3,\dots);;\langle S(a),b\rangle=\langle a,T(b)\rangle	真	
+127	随伴	S(a)=(0,a_1,a_2,\dots);;T(a)=(a_2,a_3,\dots);;\langle S(a),b\rangle=\langle a,S(b)\rangle	偽	
+128	随伴	S(a)=(0,a_1,a_2,\dots);;T(a)=(a_2,a_3,\dots);;S^*=T	真	
+129	随伴	S(a)=(0,a_1,a_2,\dots);;T(a)=(a_2,a_3,\dots);;S^*=S	偽	
+130	随伴	F(a)_n=a_{n+1}-a_n;;G(a)_1=-a_1,\ G(a)_n=a_{n-1}-a_n\ (n\ge2);;F^*=G	真	差分の随伴
+131	随伴	F(a)_n=a_{n+1}-a_n;;G(a)_1=a_1,\ G(a)_n=a_{n-1}-a_n\ (n\ge2);;F^*=G	偽	1 番目の符号が違う
+132	随伴	\langle f,g\rangle=\int_0^1f(x)g(x)\,dx;;V(f)(x)=\int_0^xf(t)\,dt;;W(f)(x)=\int_x^1f(t)\,dt;;\langle V(f),g\rangle=\langle f,W(g)\rangle	真	積分の順番の入れ替え
+133	随伴	\langle f,g\rangle=\int_0^1f(x)g(x)\,dx;;V(f)(x)=\int_0^xf(t)\,dt;;W(f)(x)=\int_x^1f(t)\,dt;;\langle V(f),g\rangle=\langle f,V(g)\rangle	偽	
+134	随伴	\langle f,g\rangle=\int_0^1f(x)g(x)\,dx;;V(f)(x)=\int_0^xf(t)\,dt;;W(f)(x)=\int_x^1f(t)\,dt;;\langle Vf,g\rangle=\langle f,Wg\rangle	真	括弧を省いた書き方
+135	随伴	\langle f,g\rangle=\int_0^1f(x)g(x)\,dx;;V(f)(x)=\int_0^xf(t)\,dt;;W(f)(x)=\int_x^1f(t)\,dt;;\langle Vf,g\rangle=-\langle f,Wg\rangle	偽	
+136	随伴	\langle f,g\rangle=\int_0^1f(x)g(x)\,dx;;D(p)=p';;\langle D(f),g\rangle=\langle f,D(g)\rangle	偽	
+137	随伴	\langle f,g\rangle=\int_0^1f(x)g(x)\,dx;;D(p)=p';;\langle D(f),g\rangle=-\langle f,D(g)\rangle	偽	端の値が残る
+138	随伴	\langle f,g\rangle=\int_0^1f(x)g(x)\,dx;;D(p)=p';;M(p)=xp;;\langle M(f),g\rangle=\langle f,M(g)\rangle	真	掛け算は対称
+139	随伴	\langle f,g\rangle=\int_{-1}^1f(x)g(x)\,dx;;L(p)=((1-x^2)p')';;D(p)=p';;\langle L(f),g\rangle=\langle f,L(g)\rangle	真	端で 1 − x² が 0
+140	随伴	\langle f,g\rangle=\int_0^1f(x)g(x)\,dx;;L(p)=((1-x^2)p')';;D(p)=p';;\langle L(f),g\rangle=\langle f,L(g)\rangle	偽	x = 0 の端の値が残る
+141	行列	D(p)=p';;M(p)=xp;;[D]_3=\begin{pmatrix}0&1&0\\0&0&2\\0&0&0\end{pmatrix}	真	
+142	行列	D(p)=p';;M(p)=xp;;[D]_3=\begin{pmatrix}0&0&0\\1&0&0\\0&2&0\end{pmatrix}	偽	転置
+143	行列	D(p)=p';;M(p)=xp;;[D]_4[M]_4-[M]_4[D]_4=I_4	偽	切った行列では、右下が −3
+144	行列	D(p)=p';;M(p)=xp;;\operatorname{tr}([D]_4[M]_4-[M]_4[D]_4)=0	真	有限次元ではいつも 0
+145	行列	D(p)=p';;M(p)=xp;;[DM-MD]_4=I_4	真	切る前に計算する

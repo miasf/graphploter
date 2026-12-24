@@ -400,8 +400,10 @@ impl World<'_> {
         if let [v] = values.as_slice() {
             return self.single(line, v, kind, &var).map(Some);
         }
-        if rels.iter().any(|r| *r != Rel::Eq) {
-            let texts: Option<Vec<String>> = values.iter().map(|v| if let Val::Num(t) = v { seq::letters(t).is_empty().then(|| to_engine(t)) } else { None }).collect();
+        // 漸化式で決めた数列の項は、値を今までの道で
+        let stepped = values.iter().any(|v| matches!(v, Val::Num(t) if seq::letters(t).iter().any(|(_, l)| self.recursive(&l.0))));
+        if stepped || rels.iter().any(|r| *r != Rel::Eq) {
+            let texts: Option<Vec<String>> = values.iter().map(|v| if let Val::Num(t) = v { seq::letters(t).iter().all(|(_, l)| self.recursive(&l.0)).then(|| to_engine(t)) } else { None }).collect();
             let Some(texts) = texts else { return Err("作用素の等式は = と ≠ だけ読めます".into()) };
             let mut out = texts[0].clone();
             for (r, t) in rels.iter().zip(&texts[1..]) {
@@ -464,7 +466,8 @@ impl World<'_> {
     /// 等式の無い行の値
     fn single(&self, line: &str, v: &Val, kind: Kind, var: &str) -> Result<Out, String> {
         Ok(match v {
-            Val::Num(t) if seq::letters(t).is_empty() => Out::Text(to_engine(t), Vec::new()),
+            // 漸化式で決めた数列の項は、a_(4) のまま今までの道へ
+            Val::Num(t) if seq::letters(t).iter().all(|(_, l)| self.recursive(&l.0)) => Out::Text(to_engine(t), Vec::new()),
             Val::Num(t) => Out::Shown(Shown { kind: format!("{} 番目の項は {}", say::index_of(line), say::term_text(t)), ..Shown::default() }),
             // t だけの式は、今までの道では曲線の媒介変数の式
             Val::Fun(f) if f.parts.is_empty() && var != "x" => Out::Shown(Shown { kind: format!("関数の式 {}", say::function_text(&f.rest, var)), ..Shown::default() }),
@@ -511,6 +514,8 @@ impl World<'_> {
                 let all = if names.is_empty() { "全部の項が等しい".to_string() } else { format!("どの数列 {} でも、全部の項が等しい", names.join(", ")) };
                 Ok(match a.same(b)? {
                     Verdict::True => Judged::True(if whole { "どの数列に掛けても、全部の項が等しい".into() } else { all }),
+                    // 漸化式で決めた数列は、好きな数列に替えられないので、例を入れて偽とは言えない
+                    Verdict::False { example, .. } if example.iter().any(|e| self.recursive(&e.0)) => Judged::Unknown,
                     Verdict::False { at, left, right, example } => Judged::False(say::differs(at, &left, &right, &example, a.start)),
                     Verdict::Unknown => Judged::Unknown,
                 })
@@ -593,14 +598,14 @@ impl World<'_> {
             const SHAPE: &str = "この作用素の行列は、式で決められません（線型でないか、書き方が足りません）";
             let m: Vec<Vec<Rat>> = match self.shape(&o, kind) {
                 Ok(Val::Seq(s)) => s.banded("a").and_then(|b| b.corner(n as usize)).ok_or(SHAPE)?,
-                Ok(Val::Fun(f)) if f.rest.is_zero() && !f.parts.is_empty() => fun::corner(&f, "p", n as usize).map_err(said)?.0,
-                Ok(Val::Fun(f)) if f.rest.is_zero() => vec![vec![Rat::ZERO; n as usize]; n as usize],
+                Ok(Val::Fun(f)) if f.rest.is_zero() && !f.parts.is_empty() && f.linear() => fun::corner(&f, "p", n as usize).map_err(said)?.0,
+                Ok(Val::Fun(f)) if f.rest.is_zero() && f.parts.is_empty() => vec![vec![Rat::ZERO; n as usize]; n as usize],
                 Ok(_) | Err(fun::Halt::Curved) => return Err(SHAPE.into()),
                 Err(h) => return Err(said(h)),
             };
             let text = m.iter().map(|r| r.iter().map(|c| to_engine(&Term::Num(c.clone()))).collect::<Vec<_>>().join(",")).collect::<Vec<_>>().join(";");
             let basis = if kind == Kind::Fun { "1, x, x², …" } else { "e₁, e₂, …（1 つの項だけ 1 の数列）" };
-            let told = format!("基底 {basis} での終わりの無い行列の、左上 {n}×{n} だけの行列（切った行列の積・固有値は、もとの作用素のものとは限りません）");
+            let told = format!("基底 {basis} での終わりの無い行列の、左上 {n}×{n} だけ（切ると、積・固有値は元の作用素と違うことがある）");
             if !notes.contains(&told) {
                 notes.push(told);
             }

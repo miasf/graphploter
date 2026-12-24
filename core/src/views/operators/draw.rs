@@ -9,7 +9,7 @@
 //! どれも初めの何項かの図で、右の「…」が、その先もあることを表す
 
 use crate::raster::{Raster, RasterKind};
-use crate::scene::{CellIndex, CellStyle, Cells, Frames, InputPoint, Label, Layer, Part, Role, Scene, Target, Track, Write, P3};
+use crate::scene::{Act, Action, CellIndex, CellStyle, Cells, Frames, InputPoint, Label, Layer, Part, Role, Scene, Target, Track, Write, P3};
 use crate::views::Row;
 
 use super::Picture;
@@ -27,25 +27,18 @@ pub(super) fn picture(row: &Row, p: &Picture, out: &mut Scene) {
     }
 }
 
-/// 図を置く枠: 中心と、横・縦の半分の幅
-struct Frame {
-    cx: f64,
-    cy: f64,
-    w: f64,
-    h: f64,
-}
+/// 図の置き場所は、決まった座標（n 番目の項は x = n）。画面を動かしても、図は付いてこない
+struct Frame;
 
 impl Frame {
-    fn new(row: &Row) -> Frame {
-        let v = row.view;
-        let (w, h) = ((v[1] - v[0]) / 2.0, (v[3] - v[2]) / 2.0);
-        // 縦に長い画面でも、文字が重ならない比に
-        Frame { cx: (v[0] + v[1]) / 2.0, cy: (v[2] + v[3]) / 2.0, w: 0.84 * w, h: 0.72 * h.min(1.1 * w) }
-    }
-
     fn at(&self, row: &Row, x: f64, y: f64) -> P3 {
-        row.place(&[self.cx + x * self.w, self.cy + y * self.h, 0.0])
+        row.place(&[x, y, 0.0])
     }
+}
+
+/// 図の全部が入る表示範囲へのボタン（中心と、半分の幅）
+fn zoom(out: &mut Scene, at: [f64; 2], half: f64) {
+    out.actions.push(Action { label: "図に合わせて拡大".into(), what: Act::Zoom([at[0], at[1], 0.0, half]) });
 }
 
 /// 棒（長方形 = 三角形 2 つ）
@@ -59,18 +52,15 @@ fn low(k: i64) -> String {
     k.to_string().bytes().filter_map(|b| "₀₁₂₃₄₅₆₇₈₉".chars().nth(usize::from(b.wrapping_sub(b'0')))).collect()
 }
 
-/// 番号 i（0 から）の列の横の位置（−1〜1）
-fn column(i: f64) -> f64 {
-    -1.0 + 2.0 * (i + 0.5) / (COLUMNS as f64 + 0.8)
-}
-
 fn moves(row: &Row, start: i64, rows: &[Vec<(i64, f64)>], input: &[f64], names: &[String; 2], out: &mut Scene) {
-    let f = Frame::new(row);
-    let half = 0.32 * 2.0 / (COLUMNS as f64 + 0.8);
+    let f = Frame;
+    let half = 0.36;
+    let column = |i: f64| start as f64 + i;
     // 上の段の底と、下の段の底。棒は 1 で段の高さ
-    const TOP: f64 = 0.2;
-    const DOWN: f64 = -0.95;
-    const TALL: f64 = 0.8;
+    const TOP: f64 = 0.6;
+    const DOWN: f64 = -3.8;
+    const TALL: f64 = 3.0;
+    zoom(out, [column(3.6), 0.0], 5.4);
     let first = input[0].max(1e-9);
     let a: Vec<f64> = (0..COLUMNS).map(|k| {
         let x = row.settings.number(&format!("seq{k}"), input[k] / first);
@@ -85,18 +75,18 @@ fn moves(row: &Row, start: i64, rows: &[Vec<(i64, f64)>], input: &[f64], names: 
         out.note(format!("下の段の棒は、{} 倍に縮めて描いています", crate::equation::format_number((100.0 / most).round() / 100.0)));
     }
     for y in [TOP, DOWN] {
-        out.line(Layer::new(Role::Aux, &[f.at(row, -1.0, y), f.at(row, 1.0, y)]));
-        out.labels.push(Label { at: f.at(row, column(COLUMNS as f64 - 0.15), y + 0.1), text: "…".into(), role: Role::Aux });
+        out.line(Layer::new(Role::Aux, &[f.at(row, column(-0.6), y), f.at(row, column(COLUMNS as f64 - 0.3), y)]));
+        out.labels.push(Label { at: f.at(row, column(COLUMNS as f64), y + 0.25), text: "…".into(), role: Role::Aux });
     }
-    out.labels.push(Label { at: f.at(row, -1.02, TOP + TALL + 0.1), text: names[0].clone(), role: Role::Main });
-    out.labels.push(Label { at: f.at(row, -1.02, DOWN + TALL + 0.1), text: names[1].clone(), role: Role::Result });
+    out.labels.push(Label { at: f.at(row, column(-0.9), TOP + 0.5 * TALL), text: names[0].clone(), role: Role::Main });
+    out.labels.push(Label { at: f.at(row, column(-0.9), DOWN + 0.5 * TALL), text: names[1].clone(), role: Role::Result });
     // 上の段: つかめる棒
     for (k, v) in a.iter().enumerate() {
         let x = column(k as f64);
         out.fill(Layer::new(Role::Faint, &bar(&f, row, x, half, TOP, TOP + TALL * v)).tone(TONES[k % TONES.len()]));
-        out.labels.push(Label { at: f.at(row, x, TOP - 0.09), text: format!("a{}", low(start + k as i64)), role: Role::Aux });
+        out.labels.push(Label { at: f.at(row, x, TOP - 0.3), text: format!("a{}", low(start + k as i64)), role: Role::Aux });
         let key = format!("seq{k}");
-        out.handles.push(InputPoint { at: f.at(row, x, TOP + TALL * v), write: [Write::None, Write::Share(key, f.cy + f.h * TOP, f.cy + f.h * (TOP + TALL)), Write::None], within: Some([f.cy + f.h * TOP, f.cy + f.h * (TOP + TALL)]) });
+        out.handles.push(InputPoint { at: f.at(row, x, TOP + TALL * v), write: [Write::None, Write::Share(key, TOP, TOP + TALL), Write::None], within: Some([TOP, TOP + TALL]) });
     }
     // 動く棒: 元の項 → 使う所（足し算なら、積み上げる）。使われない項は、その場で低くなる
     struct Mover {
@@ -116,18 +106,18 @@ fn moves(row: &Row, start: i64, rows: &[Vec<(i64, f64)>], input: &[f64], names: 
             movers.push(Mover { from: (column(k as f64), TOP, TOP + TALL * a[k]), to: (column(n as f64), DOWN + TALL * *base, DOWN + TALL * (*base + h)), tone: TONES[k % TONES.len()] });
             *base += h;
         }
-        out.labels.push(Label { at: f.at(row, column(n as f64), DOWN - 0.09), text: (start + n as i64).to_string(), role: Role::Aux });
+        out.labels.push(Label { at: f.at(row, column(n as f64), DOWN - 0.3), text: (start + n as i64).to_string(), role: Role::Aux });
         if rows[n].is_empty() {
             out.point(Layer::new(Role::Result, &[f.at(row, column(n as f64), DOWN)]).named("0"));
-            out.labels.push(Label { at: f.at(row, column(n as f64), DOWN + 0.1), text: "0".into(), role: Role::Result });
+            out.labels.push(Label { at: f.at(row, column(n as f64), DOWN + 0.35), text: "0".into(), role: Role::Result });
         }
     }
     let last = (0..COLUMNS).filter(|n| shown(*n)).count();
     let lost: Vec<usize> = (0..COLUMNS).filter(|k| !used[*k] && (*k as i64) < last as i64 - 1).collect();
     for k in &lost {
         let x = column(*k as f64);
-        movers.push(Mover { from: (x, TOP, TOP + TALL * a[*k]), to: (x, TOP - 0.25, TOP - 0.25), tone: TONES[k % TONES.len()] });
-        out.labels.push(Label { at: f.at(row, x, TOP - 0.22), text: "消える".into(), role: Role::Warn });
+        movers.push(Mover { from: (x, TOP, TOP + TALL * a[*k]), to: (x, TOP - 0.6, TOP - 0.6), tone: TONES[k % TONES.len()] });
+        out.labels.push(Label { at: f.at(row, x, TOP - 0.75), text: "消える".into(), role: Role::Warn });
     }
     if movers.is_empty() {
         return;
@@ -178,10 +168,10 @@ fn terms(row: &Row, start: i64, series: &[(String, Vec<f64>)], out: &mut Scene) 
 /// 基底 1, x, x², … での行列の左上
 fn table(row: &Row, name: &str, rows: &[Vec<f64>], var: &str, out: &mut Scene) {
     let n = rows.len();
-    let f = Frame::new(row);
-    // 正方形のマス
-    let side = 1.55 * f.h.min(f.w) / n as f64;
-    let (x0, y0) = (f.cx - side * n as f64 / 2.0 + 0.3 * side, f.cy - side * n as f64 / 2.0 - 0.25 * side);
+    // 1 マス = 1 目盛り。左上の角が原点
+    let side = 1.0;
+    let (x0, y0) = (0.0, -(n as f64));
+    zoom(out, [n as f64 / 2.0, y0 / 2.0], n as f64 / 2.0 + 1.4);
     let show = |v: f64| if v == 0.0 { "0".into() } else { crate::equation::format_number((v * 1e3).round() / 1e3) };
     let mut data = Vec::new();
     let mut texts = Vec::new();

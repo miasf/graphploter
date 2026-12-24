@@ -111,7 +111,7 @@ fn values_go_on_to_the_ordinary_calculation() {
         assert_eq!(exact(&rows), want, "{rows:?}");
     }
     check(&[
-        (&[a, "@lpnorm(a,1)"], &["ノルムは ∞", "ℓ^1 に入りません"]),
+        (&[a, "@lpnorm(a,1)"], &["ノルムは ∞", "ℓ¹ に入りません"]),
         (&[S, a, "b_(n)=S @falling(a,n)", "3b_4=1"], &["（真）"]),
         (&[S, a, "b_(n)=S @falling(a,n)", "4b_4=1"], &["（偽）"]),
         (&["a_(n)=n", "@lpnorm(a,∞)"], &["ノルムは ∞"]),
@@ -130,14 +130,18 @@ fn commutators_kernels_and_corners() {
         (&[S, "Im S"], &["(1, 0, 0, …)"]),
         (&[S, "S^(2)"], &["(0, 0, a₁, a₂, a₃, …)"]),
         (&[S, "S(b)"], &["(0, b₁, b₂"]),
-        (&[D, "{repr}(D,3)"], &["左上 3×3", "もとの作用素のものとは限りません"]),
+        (&[D, "{repr}(D,3)"], &["左上 3×3", "元の作用素と違う"]),
         // 決まっていないもの・足りないものは、何が足りないかを言う
         (&["S @falling(a,n) =a_(n-1)"], &["誤り", "1 番目の項の行"]),
         (&[D, S, "D(S(a))=a"], &["誤り", "混ざっています"]),
         (&["a=(1,5,2,…)"], &["誤り", "規則が読み取れません"]),
         (&["@dot(a,b) = @sum(n,1,∞) ((a_(n)b_(n))/(n))", S, T, "@dot(S(a),b) = @dot(a,T(b))"], &["誤り", "重み"]),
         (&["a_(n)=((sin (n))/(n))", "a∈ {ell} ^(1)"], &["決められません", "!（真）", "!（偽）"]),
-        (&["N(p)=p p'", "N(2p)=4N(p)"], &["決められません", "!（真）", "!（偽）"]),
+        // 決まっていない関数の積の積分は、式のまま書けない
+        (&["J(p)= @int(t,0,x)(p(t))", "J(pq)=J(q p)"], &["決められません", "!（真）", "!（偽）"]),
+        (&["A(p)=p(0)", "@ker A"], &["無限次元"]),
+        // 漸化式で決めた数列は、項だけ取り出せる。好きな数列に替えた反例では、偽と言わない
+        (&[T, "a_1=1", "a_(n+1)=((1)/(2))a_(n)", "T(a)=a"], &["決められません", "!（偽）"]),
     ]);
 }
 
@@ -175,6 +179,14 @@ fn projections_onto_orthogonal_functions() {
     let row = sum("m");
     let l = Sheet::new(&[whole, s, "f(x)=x", &row]).param("m", 5.0).read(3).unwrap();
     assert!(l.used_params.contains(&"m".to_string()), "{:?}", l.used_params);
+}
+
+/// 漸化式で決めた数列の項は、今までの道が値を出す
+#[test]
+fn terms_of_recurrences_have_values() {
+    let s = |row: &str| Sheet::new(&[T, "a_(n+1)=((1)/(2))a_(n)", row]).param("a1", 1.0).read(2).map(|l| l.kind);
+    assert!(s("8T @falling(a,3)=1").unwrap().contains("（真）"), "{:?}", s("8T @falling(a,3)=1"));
+    assert!(s("7T @falling(a,3)=1").unwrap().contains("（偽）"), "{:?}", s("7T @falling(a,3)=1"));
 }
 
 /// 作用素の行が無い一覧・ふつうの関数は、今までのまま

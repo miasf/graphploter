@@ -303,7 +303,7 @@ mod tests {
             ("2n-3", 1, Zeros::Few(vec![])),
             ("1+(-1)^n", 1, Zeros::Endless),
             ("2+(-1)^n", 1, Zeros::Few(vec![])),
-            ("n-4+(-1)^n", 1, Zeros::Few(vec![3, 5])),
+            ("n-4+(-1)^n", 1, Zeros::Few(vec![5])),
             ("2^n-1", 0, Zeros::Few(vec![0])),
             ("2^n-1", 1, Zeros::Few(vec![])),
             ("2^n-n^2", 1, Zeros::Few(vec![2, 4])),
