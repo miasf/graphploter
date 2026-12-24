@@ -35,6 +35,7 @@ import { FV17A_COMPLEX, FV17A_FOURIER } from './samples/fv17a.ts'
 import { FV16B_COORD, FV16B_SURFACE, FV16B_HYPERBOLIC, FV16B_FRACTAL } from './samples/fv16b.ts'
 import { FV17B_ODE } from './samples/fv17b.ts'
 import { RG3_FOURIER, RG3_LIMIT } from './samples/rg3.ts'
+import { DERIVATIVE_SAMPLES } from './samples/derivatives.ts'
 import { FV16C_RELATION, FV16C_MATRIX, FV16C_TOPOLOGY } from './samples/fv16c.ts'
 import { knob, hidden, RED, BLUE, GREEN, PURPLE, ORANGE, GRAY, BLACK } from './samples/live.ts'
 
@@ -2299,6 +2300,8 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
       },
       ...FV16A_LIMIT,
       ...RG3_LIMIT,
+      // 微分の種類（文書 41 の CG2）
+      ...DERIVATIVE_SAMPLES,
     ],
   },
   GROUP_PROBABILITY,
