@@ -73,6 +73,7 @@ fn found(t: &T) -> (String, Rule, i64) {
         Answer::Recurrence { a, b, first } => format!("D_n={}D_(n-1)-({})D_(n-2),{}", latex(&tab, a, &name), latex(&tab, b, &name), latex(&tab, first, &name)),
         Answer::Series { product, term } => format!("{}(1+Σ{})", product.latex(&tab, &name), latex(&tab, term, &name)),
         Answer::Roots(c) => format!("Roots {}", latex(&tab, c, &name)),
+        Answer::Linear { c, first } => format!("{:?} から {:?}", c.iter().map(|f| latex(&tab, f, &name)).collect::<Vec<_>>(), first.iter().map(|f| latex(&tab, f, &name)).collect::<Vec<_>>()),
     };
     (text, d.rule, d.from)
 }
@@ -245,8 +246,8 @@ fn round_the_corner() {
 
 #[test]
 fn guesses_say_so() {
-    // 右上の角の 1（端の列だけ違う行列は、規則に無い）
-    let t = cases(&[(eq(i(), j()), num(2)), (eq(i(), num(1)), num(1)), (eq(j(), num(1)), num(1))], num(0));
+    // 1 行目と 1 列目が 1 の三重対角（縁の付いた三重対角は、規則に無い）
+    let t = cases(&[(eq(i(), num(1)), num(1)), (eq(j(), num(1)), num(1))], band(num(2), num(-1), num(-1)));
     let tab = table();
     if let Some(d) = det(&tab, &t) {
         assert!(!d.rule.proved(), "{d:?}");
@@ -366,4 +367,59 @@ fn large_determinants() {
     assert!(w.parts.iter().all(|(m, r)| *r == m - 200));
     eprintln!("200 次: {:?}（素数 {} 個）", clock.elapsed(), w.parts.len());
     assert!(big::is_prime((1 << 61) - 1) && !big::is_prime(((1 << 61) - 1) / 3 * 3));
+}
+
+/// 幅 2 の帯行列: 係数の一定な漸化式と、その閉じた式
+#[test]
+fn wide_bands_follow_a_recurrence() {
+    let wide = |a: [i128; 5]| {
+        let at = |c: i128| eq(j(), add(&[i(), num(c)]));
+        cases(&[(at(-2), num(a[0])), (at(-1), num(a[1])), (at(0), num(a[2])), (at(1), num(a[3])), (at(2), num(a[4]))], num(0))
+    };
+    // 2 階差分の 2 乗 (1,−4,6,−4,1): (n+1)(n+2)²(n+3)/12
+    let (text, rule, _) = found(&wide([1, -4, 6, -4, 1]));
+    assert!(matches!(rule, Rule::Band(6)) && text == r"\frac{(n+3)(n+2)^{2}(n+1)}{12}", "{text} {rule:?}");
+    // 1 つおきの三重対角（3、±2 の所が 1）: 偶数番と奇数番の 2 つに分かれる。閉じた式には直らないので、漸化式
+    let (text, rule, _) = found(&wide([1, 0, 3, 0, 1]));
+    assert!(matches!(rule, Rule::Band(6)) && text.contains("から"), "{text}");
+    // 全部 1 の帯。値は 1, 0, 0, 1, 1, 0, …（手で計算した初めの値で）
+    let tab = table();
+    let d = det(&tab, &wide([1, 1, 1, 1, 1])).unwrap();
+    let of = |n: i64| d.residue(&tab, &Env::new(&[(S, n)])).unwrap();
+    assert_eq!([of(1), of(2), of(3), of(4), of(5)], [1, 0, 0, 0, 1]);
+    // 照らし合わせより大きい大きさでも、掃き出した値と同じ
+    for a in [[1, -4, 6, -4, 1], [2, 1, 3, -1, 1], [0, 5, 1, 2, 3], [1, 1, 1, 1, 1]] {
+        let t = wide(a);
+        let d = det(&tab, &t).unwrap_or_else(|| panic!("{a:?}"));
+        for n in [11, 17] {
+            let at = Env::new(&[(S, n)]);
+            assert_eq!(d.residue(&tab, &at), Some(det_mod(entries_mod(&t, n, n, &at).unwrap(), at.modulus)), "{a:?} n={n}");
+        }
+    }
+}
+
+/// 端の行・列・角だけ違う行列
+#[test]
+fn edges_that_differ() {
+    let step = band(num(2), num(-1), num(-1));
+    let both = |k: T| C::And(vec![eq(i(), j()), eq(j(), k)]);
+    let first = cases(&[(both(num(1)), num(1))], step.clone());
+    let last = cases(&[(both(n()), num(1))], step.clone());
+    for t in [&first, &last] {
+        let (text, rule, _) = found(t);
+        assert_eq!((text.as_str(), rule), ("1", Rule::Corner));
+    }
+    // (1,1) の成分が a: an − (n−1)
+    let (text, ..) = found(&cases(&[(both(num(1)), var("a"))], step));
+    assert_eq!(text, "an-n+1");
+    // 縁が 1、対角が 3: 3^{n−2}(4−n)
+    let bordered = cases(&[(eq(i(), num(1)), num(1)), (eq(j(), num(1)), num(1)), (eq(i(), j()), num(3))], num(0));
+    let (text, rule, _) = found(&bordered);
+    assert_eq!((text.as_str(), rule), ("-3^{n-2}(n-4)", Rule::Arrow));
+    let end = cases(&[(eq(i(), n()), num(1)), (eq(j(), n()), num(1)), (eq(i(), j()), num(3))], num(0));
+    assert_eq!(found(&end).0, text);
+    // 1 行目だけ i+j、ほかは ij: 階数は 2 以下
+    let row = cases(&[(eq(i(), num(1)), add(&[i(), j()]))], mul(&[num(2), i(), j()]));
+    let (text, rule, from) = found(&row);
+    assert_eq!((text.as_str(), rule, from), ("0", Rule::Edges(1, 1), 3));
 }

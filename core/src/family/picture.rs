@@ -86,10 +86,10 @@ pub(super) fn draw(row: &crate::views::Row, d: &Drawn, s: &mut Scene) {
     // 決まっていない文字に値が無いと、色が付けられない
     let mut free = Vec::new();
     d.entry.letters(&mut free);
-    free.retain(|v| ![I, J, S].contains(&v.as_str()) && !d.letters.contains(v) && v != "pi" && v != "e");
+    free.retain(|v| ![I, J, S, super::read::ROWS, super::read::COLS].contains(&v.as_str()) && !d.letters.contains(v) && v != "pi" && v != "e");
     let own: Vec<String> = free.iter().filter(|v| crate::expand::is_slider(v)).cloned().collect();
     crate::expand::note_params(&own);
-    crate::expand::note_params(&d.letters);
+    crate::expand::note_params(&d.letters.iter().flat_map(|l| Scan::new(l).map(|s| s.names()).unwrap_or_default()).collect::<Vec<_>>());
     let missing: Vec<String> = free.iter().filter(|v| !own.contains(v)).map(|v| screen_name(v)).collect();
     if !missing.is_empty() {
         s.note(format!("{} のスライダーを足すと、成分を色で描きます", missing.join("・")));
@@ -108,7 +108,7 @@ pub(super) fn draw(row: &crate::views::Row, d: &Drawn, s: &mut Scene) {
     let env = |n: i64| {
         let mut at = if square { Env::new(&[(S, n)]) } else { Env::new(&[]) };
         if !square {
-            at = at.with(&d.letters[0], rows).with(&d.letters[1], cols);
+            at = at.with(super::read::ROWS, rows).with(super::read::COLS, cols);
         }
         at
     };

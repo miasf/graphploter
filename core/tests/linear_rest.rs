@@ -138,3 +138,43 @@ fn implications_over_spaces() {
     says(&["U=⦃p∣(p∈{polys}(ℝ,t,2))∧(p(0)=0)⦄", "@spaceall(p;U;;p(1)=0∧p(2)=0⇒p=0)"], &["（真）"]);
     says(&["U=⦃p∣(p∈{polys}(ℝ,t,3))∧(p(0)=0)⦄", "@spaceall(p;U;;p(1)=0∧p(2)=0⇒p=0)"], &["（偽）", "t³"]);
 }
+
+/// 行の厳密値の欄（LaTeX）
+fn exact(rows: &[&str]) -> String {
+    let params = graph_core::eval::Params::new();
+    let mut own = [rows[rows.len() - 1].to_string()];
+    let _d = graph_core::generic::install(&rows.join("\n"), &mut own, &params).unwrap_or_else(|e| panic!("{rows:?}: {e}"));
+    graph_core::exact::evaluate(&own[0], &params).latex
+}
+
+/// 大きさが n+1・2n の行列族、2 つの文字の長方形、帯・端の規則
+#[test]
+fn families_of_other_shapes() {
+    let k = "K_(n)=@matrixof(i,1,n+1;j,1,n+1)(max(i,j))";
+    says(&[k], &["n+1 次の正方行列"]);
+    assert_eq!(exact(&[k, "@det K_(n)"]), "(-1)^{n}(n+1)");
+    says(&[k, "K_(n)+I_(n)"], &["誤り", "大きさ"]);
+    // 漸化式の番号は、大きさの文字と混ぜない
+    let p = "P_(n)=@matrixof(i,0,n;j,0,n)(@cases(1,i=j;-1,j=i+1;1,i=j+1;0))";
+    let got = exact(&[p, "@det P_(n)"]);
+    assert!(got.starts_with("D_{k}=D_{k-1}+D_{k-2}"), "{got}");
+    says(&[p, "@det P_(n)"], &["n+1 次"]);
+    let b = "B_(m,n)=@matrixof(i,1,m;j,1,n)(i+j)";
+    says(&[b, "@rank B_(m,n)"], &["階数は m と n と 2 のいちばん小さいもの"]);
+    says(&[b, "B_(m,n)B_(m,n)"], &["誤り", "m×n の行列と m×n の行列は掛けられません"]);
+    says(&[b, "B_(m,n)=B_(n,m)"], &["誤り", "比べられません"]);
+    // 場合分けの成分は、小さい大きさで合っても「真」と言わない
+    let d = "D_(m,n)=@matrixof(i,1,m;j,1,n)(@cases(1,i=j;0))";
+    says(&[d, "D_(m,n)^(T)=D_(n,m)"], &["決められません"]);
+    assert!(!say(&[d, "D_(m,n)D_(n,m)=I_(m)"]).contains("（真）"));
+    // 幅 2 の帯は、係数の一定な漸化式
+    let w = "W_(n)=@matrixof(i,1,n;j,1,n)(@cases(2,i=j;1,j=i+1;1,i=j+2;0))";
+    assert!(exact(&[w, "@det W_(n)"]).starts_with("D_{n}=2D_{n-1}+D_{n-3}"), "{}", exact(&[w, "@det W_(n)"]));
+    // 番号の入った帯は、規則に無い
+    assert!(!say(&["V_(n)=@matrixof(i,1,n;j,1,n)(@cases(i,i=j;1,abs(i-j)=2;0))", "@det V_(n)"]).contains("どの n でも"));
+    // 文字のべきは、等式の行だけ
+    let j = "J_(n)=@matrixof(i,1,n;j,1,n)(1)";
+    says(&[j, "J_(n)^(m)"], &["誤り", "数学的帰納法"].map(|t| if t == "数学的帰納法" { "帰納法" } else { t }));
+    says(&[j, "J_(n)^(m)=n^(m-1)J_(n)"], &["（真）", "m（1 以上の整数）", "帰納法"]);
+    says(&["N_(n)=@matrixof(i,1,n;j,1,n)([j=i+1])", "N_(n)^(m)=@matrixof(i,1,n;j,1,n)([j=i+m])"], &["決められません"]);
+}

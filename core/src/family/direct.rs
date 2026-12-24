@@ -188,7 +188,8 @@ impl Reader<'_> {
                     if let (Expr::Index { name, index }, "det") = (x, op.as_str()) {
                         if let Some(f) = self.entry_of(name) {
                             let n = self.scalar_term(index)?.exact(a.at()).filter(|r| r.d == 1 && (1..=80).contains(&r.n))?.n as i64;
-                            return self.grid(a, &f, n).map(Cell::M);
+                            let (p, q) = self.scale_of(name);
+                            return self.grid(a, &f, p * n + q).map(Cell::M);
                         }
                     }
                     self.direct(a, x)

@@ -87,8 +87,8 @@ fn exceptions_are_written() {
     let (latex, notes) = exact(&[&t], &[], "@det T_(n)");
     assert!(latex.contains(r"\frac{") && latex.contains("a^{n+1}") && latex.contains("b^{n+1}"), "{latex}");
     assert!(notes.contains(r"のときは $b^{n}(n+1)$") || notes.contains(r"のときは $a^{n}(n+1)$"), "{notes}");
-    // 端の行だけ違う行列は規則に無い: 推測と書く
-    let g = family("G", "@cases(3, i=j; 1, i=1; 1, j=1; 0)");
+    // 縁の付いた三重対角は規則に無い: 推測と書く
+    let g = family("G", "@cases(1, i=1; 1, j=1; 3, i=j; 1, abs(i-j)=1; 0)");
     let got = with(&[&g]).read("@det G_(n)");
     assert!(got.as_ref().is_ok_and(|k| k.contains("推測")) || got.is_err(), "{got:?}");
     // 規則も当て推量も無いもの

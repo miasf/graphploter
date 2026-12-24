@@ -12,6 +12,7 @@
 pub mod big;
 pub mod closed;
 pub mod det;
+pub mod edge;
 pub mod field;
 pub mod matrix;
 pub mod pieces;
@@ -29,6 +30,8 @@ pub const S: &str = "#n";
 pub const K: &str = "#k";
 pub const P: &str = "#N";
 pub const X: &str = "#x";
+/// 文字のままのべき $K_n^m$ の m（1 以上の整数。照らし合わせでは、値を決めていなければ 3 とみなす）
+pub const M: &str = "#m";
 
 /// 規則の答えを照らし合わせる大きさ
 pub const CHECKED: i64 = 8;
@@ -342,7 +345,7 @@ pub struct Env {
 
 impl Env {
     pub fn new(whole: &[(&str, i64)]) -> Env {
-        Env { whole: whole.iter().map(|(n, v)| (n.to_string(), *v)).collect(), modulus: det::PRIME, seed: 1 }
+        Env { whole: [(M.to_string(), 3)].into_iter().chain(whole.iter().map(|(n, v)| (n.to_string(), *v))).collect(), modulus: det::PRIME, seed: 1 }
     }
 
     pub fn with(mut self, v: &str, k: i64) -> Env {
