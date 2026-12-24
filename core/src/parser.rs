@@ -23,6 +23,10 @@ use std::fmt;
 /// 分割・リーマン和・測度の書き方（文書 28 の RL0）
 mod at_point;
 pub(crate) use at_point::{differentiated_call, point_by_components};
+
+/// 回数が式の導関数 $f^{(k)}(a)$ の節（引数は、呼び出し f(a) と回数 k）
+pub(crate) const ORDERED_DERIVATIVE: &str = "nthdiff";
+
 pub(crate) mod notation;
 pub use notation::{MEASURE, NODE, PARTITION};
 
@@ -1598,6 +1602,15 @@ impl Parser<'_> {
                 return self.after_primary(e);
             }
         }
+        // 回数が文字の導関数 f^{(k)}(a)（`f^((k))(a)`。テイラー級数の Σ f^{(k)}(a)/k!。文書 33 の TS6）。前は f(a) の k 乗と読んで、黙って違う値だった
+        if let (Expr::Var(name), false) = (&base, grouped) {
+            if self.names.contains(name) && !crate::expand::is_factor_name(name) {
+                let name = name.clone();
+                if let Some(e) = self.derivative_of_order(&name)? {
+                    return self.after_primary(e);
+                }
+            }
+        }
         // 度 x^(°)・x^°・x°（x·π/180。LaTeX の x^{\circ}）。底が集合なら内部（[`set_of_expr`] が形で読み分ける。文書 11 の BD3）
         loop {
             let at = |k: usize| self.toks.get(self.i + k).map(|t| &t.tok);
@@ -1683,6 +1696,39 @@ impl Parser<'_> {
             return Ok(Expr::Bin(BinOp::Pow, Box::new(base), Box::new(exp)));
         }
         Ok(base)
+    }
+
+    /// `f` の後の `^((k))(引数)`（括弧 2 重の指数で、数 1 つでない）: 微分の回数が式の導関数 [`ORDERED_DERIVATIVE`]。この形でなければ、何も読まない
+    fn derivative_of_order(&mut self, name: &str) -> Result<Option<Expr>, ParseError> {
+        let at = |k: usize| self.toks.get(self.i + k).map(|t| &t.tok);
+        if (at(0), at(1), at(2)) != (Some(&Tok::Caret), Some(&Tok::LParen), Some(&Tok::LParen)) {
+            return Ok(None);
+        }
+        // 内側の括弧が外側の括弧の全体で、すぐ後に引数が続くか
+        let mut depth = 0usize;
+        let mut end = 2;
+        loop {
+            match at(end) {
+                Some(Tok::LParen) => depth += 1,
+                Some(Tok::RParen) => depth -= 1,
+                None => return Ok(None),
+                _ => {}
+            }
+            if depth == 0 {
+                break;
+            }
+            end += 1;
+        }
+        if (at(end + 1), at(end + 2)) != (Some(&Tok::RParen), Some(&Tok::LParen)) {
+            return Ok(None);
+        }
+        self.i += 3;
+        let order = self.expr()?;
+        self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+        self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+        self.next();
+        let args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
+        Ok(Some(Expr::Op { op: ORDERED_DERIVATIVE.into(), args: vec![Expr::Apply { name: name.into(), primes: 0, args }, order] }))
     }
 
     /// `f` の後の `^(∘n)`（と、あれば引数）。n は数かスライダー

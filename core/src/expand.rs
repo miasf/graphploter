@@ -3604,6 +3604,13 @@ impl<'a> Expander<'a> {
                 }
             }
             Expr::Op { op, args } if matches!(op.as_str(), "cases" | "sequence_division") => Val::S(self.cases(args)?),
+            // 回数が文字の導関数 f^{(k)}(a)（Σ の中の k・スライダー）
+            Expr::Op { op, args } if op == crate::parser::ORDERED_DERIVATIVE => {
+                let [Expr::Apply { name, args: at, .. }, order] = args.as_slice() else { return Err("内部エラー: 導関数の形".into()) };
+                let k = self.integer(order, "微分の回数")?;
+                let Some(primes) = u8::try_from(k).ok() else { return Err(format!("微分の回数は 0 から 255 までにしてください（今は {k}）")) };
+                self.val(&Expr::Apply { name: name.clone(), primes, args: at.clone() })?
+            }
             Expr::Op { op, args } if op == "sumset" || op == "prodset" => Val::S(self.set_sum(op == "sumset", args)?),
             Expr::Cond(_) => return Err("条件は、Σ・Π の下でだけ使えます".into()),
             // 文字列（文書 3 の I0）。@lsystem は行の段で受けるので、ここに来るのはほかの所の文字列

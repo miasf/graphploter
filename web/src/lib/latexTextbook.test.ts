@@ -28,7 +28,7 @@ check(String.raw`\min_{(a,b)\in\mathbb R^2}E(a,b)`, '@min(a,b; (a,b)∈[-∞,∞
 check(String.raw`\max_{\left(a,b\right)\in D}(a+b)`, '@max(a,b; (a,b)∈D) (a+b)')
 // 転置の書体（文書 33 の TS6）。\mathsf は、前は {sf_T} 乗と読んで誤り
 for (const t of [String.raw`\top`, String.raw`\mathsf T`, String.raw`\mathsf{T}`, String.raw`\mathrm T`, String.raw`\intercal`, 'T']) check(`A^{${t}}A`, 'A^(T)A')
-check(String.raw`x^{\mathsf{S}}`, 'x^( {sf_S} )')
+check(String.raw`x^{\mathsf{S}}`, 'x^({sf_S})')
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latexTextbook: ok')

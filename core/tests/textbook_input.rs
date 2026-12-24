@@ -409,6 +409,56 @@ fn least_squares_by_definition() {
     assert!(kind.contains("0.7071") && kind.contains("数値の近似"), "{kind}");
 }
 
+/// 回数が文字の導関数 f^{(k)}(a)（文書 33 の TS6）。前は f(a) の k 乗と読んで、テイラー多項式の定義が黙って違う値だった
+#[test]
+fn derivatives_of_a_lettered_order() {
+    let s = Sets::new().set("line=true").def("f(x)=sin x").def("g(x)=e^(x)").def("p(s)=s^(3)");
+    let e = std::f64::consts::E;
+    for (row, want) in [
+        // sin の導関数の 0 での値は 0, 1, 0, −1, 0, 1
+        ("@sum(k,0,5) ((f^((k))(0))/(k!))", 1.0 - 1.0 / 6.0 + 1.0 / 120.0),
+        ("@sum(j,1,3) f^((j))(0)", 0.0),
+        ("@sum(k,1,3) f^((k))(0) k", -2.0),
+        ("@sum(n,0,1) f^((2n+1))(0) 3^(n)", -2.0),
+        ("@sum(k,0,3) ((g^((k))(1))/(k!)) (2-1)^(k)", e * (1.0 + 1.0 + 0.5 + 1.0 / 6.0)),
+        ("@sum(k,0,3) p^((k))(2)", 8.0 + 12.0 + 12.0 + 6.0),
+        ("@sum(k,1,2) p^((k))(k)", 3.0 + 12.0),
+    ] {
+        close(&numbers(&s, row), &[want], 1e-13, row);
+    }
+    let t = s.clone().def("T(x)=@sum(k,0,5) ((f^((k))(0))/(k!)) x^(k)").slider("m", 3.0);
+    close(&numbers(&t, "T(1)"), &[1.0 - 1.0 / 6.0 + 1.0 / 120.0], 1e-14, "T(1)");
+    close(&numbers(&t, "f^((m))(0)"), &[-1.0], 0.0, "スライダーの回数");
+    // 括弧 1 重は、今までどおり累乗。数の回数も同じ
+    close(&numbers(&t, "p^(m)(2)"), &[512.0], 0.0, "累乗");
+    close(&numbers(&t, "p^((2))(2)"), &[12.0], 0.0, "2 階");
+    // 0 以上の整数でない回数・決まらない回数は、値を出さない
+    for row in ["f^((m/2))(0)", "f^((-m))(0)", "f^((q))(0)"] {
+        assert!(t.read(row).is_err(), "{row}: {:?}", t.read(row));
+    }
+}
+
+/// 経験分布の条件の最小・下限（文書 33 の TS6）。前は、跳ぶ所を見落として 2 の代わりに 3 と答えた
+#[test]
+fn levels_of_the_empirical_distribution() {
+    let s = Sets::new().set("line=true").def("L=[1,2,4,7]").def("M=[5,-1,5]").def("F(t)={ecdf}(L,t)");
+    for (row, want) in [
+        ("min ⦃t∣(t∈ℝ)∧({ecdf}(L,t)>=((1)/(2)))⦄", 2.0),
+        ("min ⦃t∣(t∈ℝ)∧({ecdf}(L,t)>=0.6)⦄", 4.0),
+        ("min ⦃t∣(t∈ℝ)∧({ecdf}(L,t)>=0.75)⦄", 4.0),
+        ("min ⦃s∣(s∈ℝ)∧(F(s)>=0.8)⦄", 7.0),
+        ("min ⦃t∣(t∈ℝ)∧({ecdf}(M,t)>=0.5)⦄", 5.0),
+        ("min ⦃t∣(t∈ℝ)∧({ecdf}(M,t)>=((1)/(3)))⦄", -1.0),
+    ] {
+        let kind = s.read(row).unwrap_or_else(|e| panic!("{row}: {e}"));
+        assert!(kind.contains(&format!("min S = {}", if want < 0.0 { "−1".into() } else { want.to_string() })), "{row}: {kind}");
+    }
+    // 取らない下限・空の条件
+    let kind = s.read("@infof(⦃t∣(t∈ℝ)∧({ecdf}(L,t)>1/2)⦄)").unwrap();
+    assert!(kind.contains("inf S = 4"), "{kind}");
+    s.member("⦃t∣(t∈ℝ)∧({ecdf}(L,t)>=((1)/(2)))⦄", &[2.0, 3.0, 7.5], &[1.0, 1.999, -4.0]);
+}
+
 /// 点の漸化式・行列のべきの和と極限
 #[test]
 fn orbits_and_series_of_matrices() {
