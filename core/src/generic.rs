@@ -504,15 +504,31 @@ impl<'a> World<'a> {
         let opened = self.open_builders(text, locals)?;
         let text = opened.as_deref().unwrap_or(text);
         let Some(scan) = Scan::new(text) else { return Ok(text.into()) };
+        // ∀p∈ℝ² の p は、この文の中では点の名前（文書 33 の TI11）
+        let mut before = Vec::new();
+        for (p, n) in self.moving_points(&scan, locals)? {
+            before.push((p.clone(), self.points.insert(p, n)));
+        }
+        let out = self.rewritten(text, &scan, locals, used);
+        for (p, old) in before.into_iter().rev() {
+            match old {
+                Some(n) => self.points.insert(p, n),
+                None => self.points.remove(&p),
+            };
+        }
+        out
+    }
+
+    fn rewritten(&mut self, text: &str, scan: &Scan, locals: &[String], used: &mut Vec<String>) -> Result<String, String> {
         let mut out = String::new();
         let mut done = 0;
         let mut k = 0;
         while let Some(tok) = scan.tok(k) {
             let call = match tok {
-                Tok::Var(v) if !locals.contains(v) && self.templates.get(v).is_some_and(|t| t.states) => self.state(&scan, k, locals, used)?.map(|(t, end)| (t, end, true)),
-                Tok::Var(v) if !locals.contains(v) && scan.tok(k + 1) == Some(&Tok::LParen) => match self.placeholders(&scan, k, locals, used)? {
+                Tok::Var(v) if !locals.contains(v) && self.templates.get(v).is_some_and(|t| t.states) => self.state(scan, k, locals, used)?.map(|(t, end)| (t, end, true)),
+                Tok::Var(v) if !locals.contains(v) && scan.tok(k + 1) == Some(&Tok::LParen) => match self.placeholders(scan, k, locals, used)? {
                     Some(f) => Some(f),
-                    None if self.templates.contains_key(v) => self.call(&scan, k, locals, used)?,
+                    None if self.templates.contains_key(v) => self.call(scan, k, locals, used)?,
                     None => None,
                 },
                 _ => None,
@@ -789,6 +805,13 @@ fn spread(templates: &mut BTreeMap<String, Template>) {
             for (j, a) in t.body.arguments(k + 1, end).iter().enumerate() {
                 if let Some(i) = t.params.iter().position(|p| *p == a.trim().trim_matches(['{', '}'])) {
                     passes.push((t.name.clone(), i, g.clone(), j));
+                    continue;
+                }
+                // 点を受ける所に渡した式の文字 `N(a-b)` の a・b も、点かもしれない
+                if points::takes_point(&templates[g], j) {
+                    let Some(s) = Scan::new(a) else { continue };
+                    let plain = |k: usize| s.around(k).iter().all(|&o| o == 0 || matches!(s.tok(o - 1), Some(Tok::Plus | Tok::Minus | Tok::Star | Tok::Num(_))));
+                    points.extend(t.params.iter().enumerate().filter(|(_, p)| s.uses(p).any(plain)).map(|(i, _)| (t.name.clone(), i, false)));
                 }
             }
         }

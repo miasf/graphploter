@@ -318,6 +318,10 @@ fn unsupported_rows_say_why() {
     let d = number(&s, DELTA);
     // 積分の中身は区間演算で囲めないので、数値だけ: sin δ / δ = 1/2
     assert!((d.sin() / d - 0.5).abs() < 1e-4 && told(&s).contains("証明ではありません"), "{}", told(&s));
+    let s = scene(&["@lim(x,0) ((1)/(x)) @int(t,0,x)((1)/(1+t^(2)))"], 0.5);
+    let d = number(&s, DELTA);
+    // 囲めない値を「確かめた」と言わない: arctan δ / δ = 1/2
+    assert!((d.atan() / d - 0.5).abs() < 1e-4 && told(&s).contains("証明ではありません"), "{}", told(&s));
     let s = scene(&["@lim(x,0) (x,x^(2))"], 0.5);
     assert!(told(&s).contains("ε と δ:"), "{}", told(&s));
 }

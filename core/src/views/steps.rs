@@ -1081,11 +1081,15 @@ fn any_rule(line: &str) -> Option<StepRule> {
         _ => return None,
     };
     let repeated = args.iter().enumerate().any(|(k, a)| args[..k].contains(a) || *a == var || *a == name);
-    if args.is_empty() || repeated || args.iter().all(|a| index_letter(a)) {
+    if args.is_empty() || repeated {
         return None;
     }
     let rest: String = line.chars().skip(used).collect();
     let rest = rest.trim_start().strip_prefix('=')?;
+    // 引数が番号の文字だけなら格子の漸化式。前の段を使わない p_k(n,q) は、番号つきの関数（文書 33 の TI11）
+    if args.iter().all(|a| index_letter(a)) && (args.len() == 1 || shift != 0 || rest.contains(&format!("{}_", super::written(&name)))) {
+        return None;
+    }
     // 同じ行の初めの段 `, F_0(x) = …`
     let parts = super::split_args(rest)?;
     let (right, more) = parts.split_first()?;

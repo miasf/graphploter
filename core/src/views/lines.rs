@@ -114,7 +114,9 @@ fn counted(text: &str) -> Vec<(usize, usize)> {
             let (before, after) = (text[..a].trim_end(), text[b..].trim_start());
             // 冪集合 𝒫({1,2}) の括弧の中は、集合の位置
             let power = |h: &str| ["_P}", "{wp}"].iter().any(|p| h.trim_end().ends_with(p));
-            let call = before.strip_suffix('(').is_some_and(|h| after.starts_with(')') && !power(h) && h.trim_end().ends_with(|c: char| c.is_ascii_alphabetic() || c == '}'));
+            // 上限・最大 `@supof({1,2})` の引数も、集合の位置
+            let ordered = |h: &str| crate::parser::ORDER_VALUES.iter().any(|n| h.trim_end().ends_with(n));
+            let call = before.strip_suffix('(').is_some_and(|h| after.starts_with(')') && !power(h) && !ordered(h) && h.trim_end().ends_with(|c: char| c.is_ascii_alphabetic() || c == '}'));
             // 直積の冪 v ∈ {0,1}^(3) は、集合の位置（文書 32 の BA1）
             if after.starts_with("^(") && before.ends_with(['∈', '∉', '×', '∣']) {
                 return false;

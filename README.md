@@ -4769,6 +4769,10 @@ $\land$・$\lor$・$\oplus$・$\lnot$・$\Rightarrow$ の両側が**値**（$0$�
 | $\bigoplus_{k=1}^{n}a_k$・$\bigoplus_{b\in\{0,1\}^2}f(b)$・$\bigoplus_{S\subseteq A}\dots$ | 重ねた ⊕（1 の個数の偶奇）。中身が行列なら直和のまま |
 | $\max\{t\in[0,1]\mid t^2\le x\}$・$\min\{\dots\}$ | いちばん大きい（小さい）元。端が入らなければ「max S は無い（sup S = …）」。$\sup$・$\inf$ とは分ける |
 | $(a,b,c)\mapsto(b,c,a)$・$G\colon(a,b,c)\mapsto(b,c,a)$ | 3 つの成分の写像。名前つきは定義、名前なしは点ごとの矢印 |
+| $\forall n\in\mathbb N,\ \sum_{k=1}^{n}k=\frac{n(n+1)}2$ | 帰納法で真と言えたら、そう書く。$\sum$・$\prod$・$n!$・漸化式の項が使える。示せなければ、調べた番号の範囲だけを言う |
+| $\sup S=c$・$\inf\{\frac1n\mid n\in\mathbb N\}=0$・$6=\max\{\dots\}$ | 上限・下限・最大・最小の値を正確に求めて、主張と比べる |
+| $\forall d\in\mathbb N,\ (d\mid12\Rightarrow d\le12)$ | 約数だけを調べれば足りるので、全部を調べたと言う |
+| $\forall x\in\mathbb R,\ \int_0^xt^2\,dt=\frac{x^3}3$ | 多項式・$\sin$・$\cos$・$\exp$ の積分は、原始関数で開いて比べる |
 
 - 強さは弱い順に ⇔・⇒・∨・⊕・∧・¬。$x\land y=1$ は $(x\land y)=1$、$x\land y=1\land z=0$ は 2 つの条件。どちらにも読める並び（$x=0\land y\land z=1$）は、括弧を頼む
 - $0$・$1$ でない数（$0.3\land0.8$）は**値なし**。$[0,1]$ の数で考えるときは、$\min$・$\max$ などの式で書く

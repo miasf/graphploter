@@ -577,3 +577,128 @@ fn identities_are_decided() {
         ],
     );
 }
+
+/// 階乗・二項係数・最大公約数は、整数のまま比べる。前は $3!=6$ の文を「偽」と答えた
+#[test]
+fn factorials_in_statements_are_exact() {
+    let s = Sets::new().set("line=true");
+    truth(
+        &s,
+        &[
+            ("@forall(n∈⦃3⦄) n!=6", "（真）"),
+            ("@forall(n∈⦃3⦄) n!=7", "（偽）"),
+            ("@forall(n∈⦃20⦄) n!=2432902008176640000", "（真）"),
+            ("@forall(n∈⦃10⦄) nCr(n,3)=120", "（真）"),
+            ("@forall(n∈⦃12⦄) gcd(n,18)=6", "（真）"),
+            ("@forall(n∈⦃3⦄) zeta(n)<1.3", "（真）"),
+        ],
+    );
+    // 小数でしか分からない値では、等しいとも等しくないとも言わない
+    let got = s.read("@forall(n∈⦃3⦄) zeta(n)=1.2020569031595942").unwrap();
+    assert!(got.contains("決められません"), "{got}");
+}
+
+/// ∀・∃ で動かす点を、成分で書いた自作の関数に渡す
+#[test]
+fn quantified_points_go_through_definitions() {
+    let plane = "∈[-∞,∞]×[-∞,∞])";
+    let two = format!("@forall(p{plane} @forall(q{plane}");
+    let three = format!("{two} @forall(r{plane}");
+    let rows = [format!("{two} d(p,q)=d(q,p)"), format!("{three} d(p,r)<=d(p,q)+d(q,r)"), format!("@forall(p{plane} d(p,p)=0")];
+    for d in ["d(p,q)=sqrt((p_1-q_1)^(2)+(p_2-q_2)^(2))", "d(p,q)=max(abs(p_1-q_1),abs(p_2-q_2))", "d(p,q)=abs(p_1-q_1)+abs(p_2-q_2)"] {
+        let s = Sets::new().set("line=true").def(d);
+        truth(&s, &rows.iter().map(|r| (r.as_str(), "（真）")).collect::<Vec<_>>());
+    }
+    let s = Sets::new().set("line=true").def("d(p,q)=(p_1-q_1)^(2)+(p_2-q_2)^(2)");
+    truth(&s, &[(&rows[0], "（真）"), (&rows[1], "（偽）")]);
+    // 長さから距離を作る
+    let s = Sets::new().set("line=true").def("N(v)=sqrt(v_1^(2)+v_2^(2))").def("d(p,q)=N(p-q)");
+    truth(&s, &[(&rows[1], "（真）"), ("d((1,2),(4,6))=5", "（真）")]);
+}
+
+/// 上限・下限・最大・最小の等式
+#[test]
+fn values_of_extrema_are_compared() {
+    let s = Sets::new().set("line=true").def("B=⦃x∣x∈([0,4])⦄");
+    truth(
+        &s,
+        &[
+            ("@supof(B)=4", "（真）"),
+            ("@supof(B)=5", "（偽）"),
+            ("@supof(⦃1,2,3⦄)=3", "（真）"),
+            ("6=max ⦃d∣(d∈ℕ)∧(d∣12∧d∣18)⦄", "（真）"),
+            ("gcd(12,18)=max ⦃d∣(d∈ℕ)∧(d∣12∧d∣18)⦄", "（真）"),
+            ("max ⦃x∣(x∈ℝ)∧(x^(2)<=2)⦄=sqrt(2)", "（真）"),
+            ("max ⦃x∣(x∈ℝ)∧(x^(2)<=2)⦄=1.414", "（偽）"),
+            ("@infof(⦃((1)/(n))∣n∈ℕ⦄)=0", "（真）"),
+            ("@infof(⦃((1)/(n))∣n∈ℕ⦄)<@supof(⦃((1)/(n))∣n∈ℕ⦄)", "（真）"),
+        ],
+    );
+}
+
+/// 割り切る数は、約数だけを調べる
+#[test]
+fn divisors_are_listed() {
+    truth(
+        &Sets::new().set("line=true"),
+        &[
+            ("@forall(d∈ℕ) (d∣7⇒d=1∨d=7)", "（真）"),
+            ("@forall(d∈ℕ) (d∣6⇒d=1∨d=6)", "（偽）"),
+            ("@forall(d∈ℕ) ((@exists(k∈ℕ) 7=dk)⇒(d=1∨d=7))", "（真）"),
+            ("@forall(d∈ℤ) ((@exists(k∈ℤ) 7=dk)⇒(d=1∨d=7))", "（偽）"),
+            ("@exists(d∈ℕ) (d∣91∧1<d∧d<91)", "（真）"),
+        ],
+    );
+}
+
+/// 番号の入った和・積・漸化式は、帰納法で
+#[test]
+fn induction_over_the_naturals() {
+    let s = Sets::new().set("line=true").def("S(n)=@sum(k,1,n) k");
+    truth(
+        &s,
+        &[
+            ("@forall(n∈ℕ) @sum(k,1,n) k=((n(n+1))/(2))", "（真）"),
+            ("@forall(n∈ℕ) S(n)=((n(n+1))/(2))", "（真）"),
+            ("@forall(n∈ℕ) @sum(k,1,n) k=((n(n+2))/(2))", "（偽）"),
+            // 5 番目までは合う
+            ("@forall(n∈ℕ) @sum(k,1,n) k=((n(n+1))/(2))+(n-1)(n-2)(n-3)(n-4)(n-5)", "（偽）"),
+            ("@forall(n∈ℕ) @sum(k,1,n) 1/(k(k+1))=n/(n+1)", "（真）"),
+            ("@forall(n∈ℕ) @sum(k,0,n) 2^(k)=2^(n+1)-1", "（真）"),
+            ("@forall(n∈ℕ) @sum(k,1,n) k*k!=(n+1)!-1", "（真）"),
+            ("@forall(n∈ℕ) @prod(k,1,n) (1+1/k)=n+1", "（真）"),
+            ("@forall(r∈ℝ) @forall(n∈ℕ) (1-r)@sum(k,0,n) r^(k)=1-r^(n+1)", "（真）"),
+        ],
+    );
+    let s = Sets::new().set("line=true").def("a_(n+1)=2a_(n)+1").slider("a1", 1.0);
+    truth(&s, &[("@forall(n∈ℕ) a_(n)=2^(n)-1", "（真）"), ("@forall(n∈ℕ) a_(n)=2^(n)+1", "（偽）")]);
+    let s = Sets::new().set("line=true").def("F_(n+2)=F_(n+1)+F_(n)").slider("F1", 1.0).slider("F2", 1.0);
+    truth(&s, &[("@forall(n∈ℕ) @sum(k,1,n) F_(k)=F_(n+2)-1", "（真）"), ("@forall(n∈ℕ) @sum(k,1,n) F_(k)^(2)=F_(n)F_(n+1)", "（真）")]);
+    // 途中の項を別に決めた数列には、規則どおりの式は成り立たない
+    let s = Sets::new().set("line=true").def("a_(n+1)=2a_(n)+1").slider("a1", 1.0).slider("a3", 5.0);
+    assert!(!s.read("@forall(n∈ℕ) a_(n)=2^(n)-1").unwrap().contains("（真）"));
+}
+
+/// 文の中の積分は、原始関数が分かれば正確に
+#[test]
+fn integrals_inside_statements() {
+    truth(
+        &Sets::new().set("line=true").def("F(x)=@int(t,0,x)(t^(2))"),
+        &[
+            ("@forall(x∈ℝ) @int(t,0,x)(t^(2))=((x^(3))/(3))", "（真）"),
+            ("@forall(x∈ℝ) F(x)=((x^(3))/(3))", "（真）"),
+            ("@forall(x∈ℝ) @int(t,0,x)(t^(2))=((x^(3))/(2))", "（偽）"),
+            ("@forall(x∈ℝ) @int(t,0,x)(cos(2t))=sin(2x)/2", "（真）"),
+            ("@forall(a∈ℝ) @forall(b∈ℝ) @int(t,a,b)(2t)=b^(2)-a^(2)", "（真）"),
+            ("@forall(a∈ℝ) @int(t,0,1)(a t)=a/2", "（真）"),
+        ],
+    );
+}
+
+/// 番号が下付きの関数 $p_k(n,q)$
+#[test]
+fn indexed_functions_of_letters_like_n() {
+    let s = Sets::new().set("line=true").def("p_(k)(n,q)=nCr(n,k)q^(k)(1-q)^(n-k)");
+    close(&numbers(&s, "@sum(k,0,4) p_(k)(4,1/3)"), &[1.0], 1e-12, "全部の確率の和");
+    close(&numbers(&s, "p_(2)(4,1/2)"), &[0.375], 1e-12, "真ん中");
+}

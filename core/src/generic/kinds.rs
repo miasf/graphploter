@@ -308,12 +308,12 @@ fn sequence(world: &mut World, arg: &str, locals: &[String]) -> Result<Option<Ta
 fn coordinates(world: &mut World, arg: &str, locals: &[String]) -> Result<Option<Taken>, String> {
     let Some(parts) = world.point(arg, locals)? else { return Ok(None) };
     let own = Taken::text(world, arg.trim().into(), locals);
-    if Scan::new(arg).is_some_and(|s| s.len_tokens() == 1) {
-        return Ok(Some(Taken { indexed: true, ..own }));
-    }
-    // 座標や、この場所だけの文字を使う点は、成分を引数にする
+    // 座標や、この場所だけの文字を使う点（∀p の p も）は、成分を引数にする
     if !own.locals.is_empty() {
         return point(world, arg, locals);
+    }
+    if Scan::new(arg).is_some_and(|s| s.len_tokens() == 1) {
+        return Ok(Some(Taken { indexed: true, ..own }));
     }
     let text = world.hide_point(format!("{}{MARK}", own.key), arg.trim(), parts.len());
     Ok(Some(Taken { text, indexed: true, ..own }))

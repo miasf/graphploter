@@ -148,6 +148,25 @@ impl World<'_> {
         }
     }
 
+    /// 文の中の ∀・∃ が動かす点と、成分の数。範囲が $A\times B$（ℝ² もこの形で届く）か、使われ方から点と分かるもの
+    pub(super) fn moving_points(&mut self, s: &Scan, locals: &[String]) -> Result<Vec<(String, usize)>, String> {
+        let mut out: Vec<(String, usize)> = Vec::new();
+        for k in 0..s.len_tokens() {
+            let quantifier = matches!(s.tok(k), Some(Tok::Op(o)) if matches!(o.as_str(), "forall" | "exists" | "unique")) && s.tok(k + 1) == Some(&Tok::LParen);
+            let (true, Some(Tok::Var(p)), Some(Tok::Sym('∈')), Some(end)) = (quantifier, s.tok(k + 2), s.tok(k + 3), s.close(k + 1)) else { continue };
+            if locals.contains(p) || out.iter().any(|o| o.0 == *p) {
+                continue;
+            }
+            let level = s.around(k + 2);
+            let parts = 1 + (k + 4..end).filter(|&j| s.tok(j) == Some(&Tok::Cross) && s.around(j) == level).count();
+            let n = if parts > 1 { Some(parts) } else { self.dimension(s, p, k + 1, s.len_tokens(), locals)? };
+            if let Some(n) = n.filter(|n| (2..=3).contains(n)) {
+                out.push((p.clone(), n));
+            }
+        }
+        Ok(out)
+    }
+
     /// 点を元に書く集合 `⦃p∣…⦄` の p が、点の要る所に使われていれば、座標の組に開く。変わらなければ None
     pub(super) fn open_builders(&mut self, text: &str, locals: &[String]) -> Result<Option<String>, String> {
         if !text.contains('⦃') {

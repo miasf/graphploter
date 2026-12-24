@@ -1408,6 +1408,10 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
             }
         }
     }
+    // 上限・最大の値の等式は、まず定義どおりの文で正確に調べる（文書 33 の TI11）
+    if let Some(p) = crate::judge::extreme_row(source, params) {
+        return p;
+    }
     if let Some(p) = crate::claim::claim_row(source, params, space) {
         return p;
     }

@@ -118,6 +118,39 @@ pub(crate) fn claim_row(source: &str, params: &Params, space: &Space) -> Option<
     found
 }
 
+/// 上限・下限・最大・最小の引数の集合 `@supof(⦃…⦄)`・`max ⦃…⦄` を除いた文
+fn without_order_sets(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::new();
+    let mut k = 0;
+    while k < chars.len() {
+        let head = out.trim_end();
+        let set = match chars[k] {
+            '(' => crate::parser::ORDER_VALUES.iter().any(|n| head.ends_with(&format!("@{n}"))),
+            '⦃' => head.ends_with("max") || head.ends_with("min"),
+            _ => false,
+        };
+        if !set {
+            out.push(chars[k]);
+            k += 1;
+            continue;
+        }
+        let mut depth = 0;
+        while k < chars.len() {
+            depth += match chars[k] {
+                '(' | '[' | '{' | '⟦' | '⦃' => 1,
+                ')' | ']' | '}' | '⟧' | '⦄' => -1,
+                _ => 0,
+            };
+            k += 1;
+            if depth == 0 {
+                break;
+            }
+        }
+    }
+    out
+}
+
 fn read_claim(source: &str, params: &Params, space: &Space) -> Option<Result<Plot, String>> {
     let chars: Vec<char> = source.chars().collect();
     if !chars.iter().any(|c| "=＝<＜>＞≤≥≦≧≈≒≠".contains(*c)) {
@@ -125,7 +158,8 @@ fn read_claim(source: &str, params: &Params, space: &Space) -> Option<Result<Plo
     }
     // 論理・集合の記号（≠ のほか）のある行は論理式の道。2 次形式・± は今の道
     // （最小・最大の範囲 `@min(t∈(0,1))` の ∈ は数えない。文書 26 の SN13）
-    if crate::expand::extremum::outside_heads(source).chars().any(|c| c != '≠' && crate::parser::LOGIC_CHARS.contains(c)) || source.contains("vec_x") || chars.iter().any(|&c| c == '±' || c == '∓') {
+    // 上限・最大の引数の中の記号 `@supof(⦃…⦄)=1` も数えない（文書 33 の TI11）
+    if without_order_sets(&crate::expand::extremum::outside_heads(source)).chars().any(|c| c != '≠' && crate::parser::LOGIC_CHARS.contains(c)) || source.contains("vec_x") || chars.iter().any(|&c| c == '±' || c == '∓') {
         return None;
     }
     let head = source.trim_start().strip_prefix('@').map(|s| s.chars().take_while(|c| c.is_ascii_alphanumeric()).collect::<String>());

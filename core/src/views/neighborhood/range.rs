@@ -336,8 +336,8 @@ enum Node {
     Ratio { top: Box<Node>, bottom: Box<Node>, top_m: Box<Node>, bottom_m: Box<Node> },
     /// 2 通りの囲み
     Both(Box<Node>, Box<Node>),
-    /// ほかの関数（計算エンジンの区間演算に任せる）
-    Other(Program),
+    /// ほかの関数（計算エンジンの区間演算に任せる）と、値に付ける相対の幅
+    Other(Program, f64),
 }
 
 /// 式 1 つの、値の囲み
@@ -480,7 +480,17 @@ impl Builder<'_> {
         };
         let vars: Vec<&str> = self.vars.iter().map(String::as_str).collect();
         match Program::compile_with(&inside, &vars, self.params) {
-            Ok(p) if p.supports_interval() => Node::Other(p),
+            Ok(p) if p.supports_interval() => {
+                // 特殊関数の値は、数だけの引数なら先に小数 1 つにまとめられる。丸めた値なので、幅を付ける
+                let special = std::cell::Cell::new(false);
+                inside.rewrite(&|e| {
+                    if let Expr::Call(f, _) = e {
+                        special.set(special.get() || !known(*f) && !matches!(f, Func::Min | Func::Max | Func::Mod | Func::Piece | Func::Guard));
+                    }
+                    None
+                });
+                Node::Other(p, if special.get() { SLACK } else { 0.0 })
+            }
             _ => {
                 self.blind = true;
                 Node::Num(ENTIRE)
@@ -529,6 +539,9 @@ impl Builder<'_> {
         Some(Node::Ratio { top, bottom, top_m, bottom_m })
     }
 }
+
+/// 特殊関数の値に付ける、相対の幅
+const SLACK: f64 = 1e-10;
 
 /// 数だけの式の値
 fn constant(e: &Expr) -> Option<f64> {
@@ -586,13 +599,18 @@ fn eval(node: &Node, b: &[Span]) -> Span {
             Span { full: b[0].lo > 0.0, ..n.div(d) }
         }
         Node::Both(x, y) => eval(x, b).and(eval(y, b)),
-        Node::Other(p) => {
+        Node::Other(p, slack) => {
             if b.iter().any(|s| !s.bounded()) {
                 return ENTIRE;
             }
             let boxes: Vec<Interval> = b.iter().map(|s| Interval::new(s.lo, s.hi)).collect();
             let r = p.eval_interval_dec(&boxes);
-            if r.is_empty() { EMPTY } else { Span { lo: r.lo, hi: r.hi, full: r.dec >= crate::interval::Dec::Dac, open: SHUT } }
+            // 囲めないとき（±∞）は、そのまま（0 × ∞ の NaN を端にすると、どの比べ方でも「外れない」になる）
+            let wide = |v: f64| if v.is_finite() { slack * (1.0 + v.abs()) } else { 0.0 };
+            if r.lo.is_nan() || r.hi.is_nan() {
+                return ENTIRE;
+            }
+            if r.is_empty() { EMPTY } else { Span { lo: r.lo - wide(r.lo), hi: r.hi + wide(r.hi), full: r.dec >= crate::interval::Dec::Dac, open: SHUT } }
         }
     }
 }

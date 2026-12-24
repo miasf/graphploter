@@ -10,6 +10,8 @@ pub(crate) mod algebra;
 pub(crate) mod bounds;
 mod build;
 mod eval;
+mod induction;
+mod integral;
 pub(crate) mod regions;
 mod simplify;
 
@@ -18,7 +20,7 @@ pub(crate) use build::POWER_SET;
 use crate::equation::Plot;
 use crate::eval::Params;
 use crate::exact::num::{Int, Rat};
-use crate::parser::{BinOp, Expr, Formula, SetE};
+use crate::parser::{BinOp, Expr, Formula, Rel, SetE};
 use algebra::{Cond, Sample};
 use build::{Builder, Kind, No, F};
 
@@ -47,6 +49,18 @@ pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot
     if !stated && !["@exists", "@forall", "@unique", "∅"].iter().any(|q| source.contains(q)) {
         return None;
     }
+    // ほかの道で試したときの注（積分の近似など）は、この道の答えには付けない
+    let before = crate::expand::notes();
+    crate::expand::clear_notes();
+    let out = statement(source, params, stated);
+    if out.is_none() {
+        crate::expand::clear_notes();
+        before.iter().for_each(|n| crate::expand::add_note(n));
+    }
+    out
+}
+
+fn statement(source: &str, params: &Params, stated: bool) -> Option<Result<Plot, String>> {
     let f = crate::parser::parse_formula(source, &crate::expand::names()).ok()?;
     if !stated && !quantified(&f) {
         return None;
@@ -58,6 +72,64 @@ pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot
         return None;
     }
     let (answer, used) = decide(&f, params)?;
+    report(answer, &used, params)
+}
+
+/// 上限・下限・最大・最小の値の等式 `@supof(S)=c`。$\sup S=c$ は「どの $s\in S$ も $s\le c$、$b<c$ ならどれかの $s\in S$ が $b<s$」、
+/// $\max S=c$ は「$c\in S$ で、どの $s\in S$ も $s\le c$」。決められなければ None（数で比べる道へ）
+pub(crate) fn extreme_row(source: &str, params: &Params) -> Option<Result<Plot, String>> {
+    if !source.contains('=') || !crate::parser::ORDER_VALUES.iter().any(|n| source.contains(n)) && !source.contains("max") && !source.contains("min") {
+        return None;
+    }
+    let chains = crate::parser::parse_system_with(source, &crate::expand::names()).ok()?;
+    let [c] = &chains[..] else { return None };
+    let ([l, r], [Rel::Eq]) = (&c.exprs[..], &c.rels[..]) else { return None };
+    // M = max S は、名前の定義
+    if matches!(l, Expr::Var(_) | Expr::Apply { .. } | Expr::Index { .. }) {
+        return None;
+    }
+    let read = |e: &Expr| match e {
+        Expr::Op { op, args } if crate::parser::ORDER_VALUES.contains(&op.as_str()) => match &args[..] {
+            [Expr::Cond(f)] => if let Formula::Set(s) = &**f { Some((op.clone(), s.clone())) } else { None },
+            _ => None,
+        },
+        _ => None,
+    };
+    let ((op, set), value) = match (read(l), read(r)) {
+        (Some(a), None) => (a, r.clone()),
+        (None, Some(a)) => (a, l.clone()),
+        _ => return None,
+    };
+    if crate::logic::arity(&set, &crate::expand::set_def) != Ok(1) {
+        return None;
+    }
+    let (s, b) = ("s′", "b′");
+    let v = |n: &str| Expr::Var(n.into());
+    let up = matches!(op.as_str(), "supof" | "maxof");
+    let below = |a: Expr, z: Expr, rel: Rel| {
+        let exprs = if up { vec![a, z] } else { vec![z, a] };
+        Formula::Chain(crate::parser::Chain { pos: vec![0; 2], exprs, rels: vec![rel] })
+    };
+    let quant = |exists: bool, var: &str, range: Option<SetE>, body: Formula| Formula::Quant { exists, var: var.into(), range: range.map(Box::new), body: Box::new(body) };
+    let bound = quant(false, s, Some(set.clone()), below(v(s), value.clone(), Rel::Le));
+    let near = if matches!(op.as_str(), "maxof" | "minof") {
+        Formula::In(value, set)
+    } else {
+        let some = quant(true, s, Some(set), below(v(b), v(s), Rel::Lt));
+        quant(false, b, None, Formula::Implies(Box::new(below(v(b), value, Rel::Lt)), Box::new(some)))
+    };
+    let f = Formula::And(vec![bound, near]);
+    let mut free = Vec::new();
+    f.collect_vars(&mut free);
+    if free.iter().any(|n| !params.contains_key(n) && !settled(n, params)) {
+        return None;
+    }
+    let (Answer::Known(t, _), used) = decide(&f, params)? else { return None };
+    report(Answer::Known(t, Vec::new()), &used, params)
+}
+
+/// 文の答えを、行の説明に
+fn report(answer: Answer, used: &[String], params: &Params) -> Option<Result<Plot, String>> {
     let mut when: Vec<String> = used.iter().filter_map(|n| params.get(n).map(|v| format!("{} = {}", crate::expand::screen_name(n), v.re))).collect();
     when.dedup();
     let when = if when.is_empty() { String::new() } else { format!("（{} のとき）", when.join("、")) };
@@ -105,6 +177,15 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
     let truth = first
         .truth
         .map(|t| (t, Vec::new()))
+        // 番号の入った和・漸化式の項は、帰納法で（文書 33 の TI16）
+        .or_else(|| {
+            let g = induction::by_induction(f)?;
+            let sure = attempt(&g, params, WORK, &[true, false])?.truth == Some(true);
+            sure.then(|| {
+                crate::expand::add_note("帰納法で確かめた: 初めの番号で成り立ち、n で成り立てば n + 1 でも成り立つ");
+                (true, Vec::new())
+            })
+        })
         .or_else(|| search.look(f))
         .or_else(|| attempt(f, params, WORK, &[false])?.truth.map(|t| (t, Vec::new())));
     Some(match truth {
@@ -214,8 +295,10 @@ impl Search<'_> {
                     }
                     let (h, exists, names) = put(f, at, &c)?;
                     let before = algebra::used();
-                    let got = attempt(&h, self.params, TRY_WORK, &[true, false])?;
+                    let got = attempt(&h, self.params, TRY_WORK, &[true, false]);
                     self.left -= algebra::used() - before + TRY_WORK / 60;
+                    // その数では読めない（a_0 の無い数列の n = 0 など）なら、次の数へ
+                    let Some(got) = got else { continue };
                     self.tried += 1;
                     self.holds += usize::from(got.truth == Some(true));
                     // ∀ を 1 つの値にした文は弱い: それが偽なら偽。∃ なら強い: それが真なら真

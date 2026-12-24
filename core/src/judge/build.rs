@@ -795,7 +795,19 @@ impl Builder {
                 if n > 1 {
                     let names: Vec<String> = (1..=n).map(|k| format!("{var}′{k}")).collect();
                     let point = Expr::Tuple(names.iter().map(|v| Expr::Var(v.clone())).collect());
-                    let body = crate::logic::substitute(body, &|v| (v == var).then(|| point.clone()));
+                    // 成分 p_1・p_x を先に、残りの p を組に
+                    let body = body.rewrite_exprs(&|e| match e {
+                        Expr::Index { name, index } if name == var => {
+                            let k = match &**index {
+                                Expr::Num(k) if k.fract() == 0.0 && *k >= 1.0 => *k as usize - 1,
+                                Expr::Var(l) => ["x", "y", "z"].iter().position(|c| c == l)?,
+                                _ => return None,
+                            };
+                            names.get(k).map(|v| Expr::Var(v.clone()))
+                        }
+                        _ => None,
+                    });
+                    let body = crate::logic::substitute(&body, &|v| (v == var).then(|| point.clone()));
                     let inside = Formula::In(point.clone(), s.clone());
                     let mut f = if ex { Formula::And(vec![inside, body]) } else { Formula::Implies(Box::new(inside), Box::new(body)) };
                     for v in names.into_iter().rev() {
@@ -807,6 +819,14 @@ impl Builder {
             None => {}
         }
         let kind = range.as_ref().map_or(Ok(Kind::Real), |s| self.kind_of(s))?;
+        // 0 でない数 N を割り切る d だけを見ればよい文は、約数を並べて調べる（文書 33 の TI11）
+        if let (Kind::Int, Some(s)) = (kind, &range) {
+            if let Some(items) = self.divisors(ex, var, body) {
+                let inside = Formula::In(Expr::Var(var.into()), s.clone());
+                let body = if ex { Formula::And(vec![inside, body.clone()]) } else { Formula::Implies(Box::new(inside), Box::new(body.clone())) };
+                return self.each(ex, var, items.into_iter(), &body);
+            }
+        }
         // 余り・(−1)ⁿ があれば、余りごとに分ける
         if kind == Kind::Int {
             let m = self.modulus(var, body);
@@ -825,6 +845,48 @@ impl Builder {
             }
         }
         self.bind(ex, var, kind, range.as_ref(), None, body)
+    }
+
+    /// ∃d (d ∣ N ∧ …)・∀d (d ∣ N ⇒ …) の、N の約数（正と負）。d ∣ N は $\exists k\in\mathbb Z\ N=dk$ と書いてもよい
+    fn divisors(&mut self, ex: bool, var: &str, body: &Formula) -> Option<Vec<Expr>> {
+        /// ここまでの N
+        const TOP: i64 = 1_000_000_000_000;
+        let given = match body {
+            Formula::Implies(a, _) if !ex => a,
+            f if ex => f,
+            _ => return None,
+        };
+        let mut parts = vec![given];
+        let mut whole = Vec::new();
+        while let Some(f) = parts.pop() {
+            match f {
+                Formula::And(v) => parts.extend(v),
+                Formula::Chain(c) => {
+                    if let ([Expr::Call(Func::Mod, v), Expr::Num(z)], [Rel::Eq]) = (&c.exprs[..], &c.rels[..]) {
+                        if *z == 0.0 && v.len() == 2 && matches!(&v[1], Expr::Var(d) if d == var) && !v[0].uses_var(var) {
+                            whole.push(v[0].clone());
+                        }
+                    }
+                }
+                Formula::Quant { exists: true, var: k, range: Some(s), body } if k != var && matches!(self.kind_of(s), Ok(Kind::Int)) => {
+                    let Formula::Chain(c) = &**body else { continue };
+                    let ([a, b], [Rel::Eq]) = (&c.exprs[..], &c.rels[..]) else { continue };
+                    let is = |e: &Expr, n: &str| matches!(e, Expr::Var(v) if v == n);
+                    let product = |e: &Expr| matches!(e, Expr::Bin(BinOp::Mul, p, q) if is(p, var) && is(q, k) || is(p, k) && is(q, var));
+                    let free = |e: &Expr| !e.uses_var(var) && !e.uses_var(k);
+                    whole.extend([(a, b), (b, a)].into_iter().filter(|(n, p)| free(n) && product(p)).map(|(n, _)| n.clone()));
+                }
+                _ => {}
+            }
+        }
+        let n = whole.iter().find_map(|e| {
+            let v = num::as_int(&self.number(e)?)?;
+            i64::try_from(v).ok().map(|v| v.saturating_abs()).filter(|v| (1..=TOP).contains(v))
+        })?;
+        let mut out: Vec<i64> = (1..).take_while(|d| d * d <= n).filter(|d| n % d == 0).flat_map(|d| [d, n / d]).collect();
+        out.sort_unstable();
+        out.dedup();
+        (2 * out.len() <= MAX_LIST).then(|| out.iter().flat_map(|d| [*d, -d]).map(|d| Expr::Num(d as f64)).collect())
     }
 
     /// 値を 1 つずつ入れて並べる
@@ -974,13 +1036,33 @@ impl Builder {
 
     // ---- 数の式 ----
 
+    /// 量化の変数が、Σ・Π の端か、数列の番号に入っているか
+    fn counted(&self, e: &Expr) -> bool {
+        let found = std::cell::Cell::new(false);
+        let moves = |e: &Expr| self.scope.iter().any(|s| e.uses_var(&s.0));
+        super::induction::opened(e).rewrite(&|x| {
+            let hit = match x {
+                Expr::Binder { op, args, .. } => matches!(op.as_str(), "sum" | "prod") && args.iter().any(moves),
+                Expr::Index { name, index } => moves(index) && crate::expand::seq_def(name).is_some(),
+                _ => false,
+            };
+            found.set(found.get() || hit);
+            None
+        });
+        found.get()
+    }
+
     fn expand(&mut self, e: &Expr) -> R<Expr> {
         // 番号の式で決まる数列 a_n = 1/n の、文字の番号の項
         let open = e.rewrite(&|x| match x {
             Expr::Index { name, index } => crate::expand::explicit_term(name, index),
             _ => None,
         });
+        // 原始関数の分かる定積分は、正確に開く（文書 33 の TI15）
+        let open = super::integral::closed(&super::induction::opened(&open)).unwrap_or(open);
         match crate::expand::expand_exactly(&open, &self.params) {
+            // 番号の文字が残る和・漸化式の項は、読めるが、値は決められない
+            (Err(_), _) if self.counted(&open) => Err(No::Unknown),
             (Err(_), _) => Err(No::Leave),
             // 積分・極限・無限和を数値で求めた値は、正確な値ではない
             (Ok(_), true) => Err(No::Unknown),
@@ -1279,6 +1361,11 @@ impl Builder {
         for a in args {
             v.push(self.term(a)?);
         }
+        // 数だけの引数の n!・二項係数・gcd・φ(n) などは、整数と分数のまま計算する（丸めた小数で比べない）
+        let numbers: Option<Vec<Rat>> = v.iter().map(|c| if let [(Cond::True, x)] = &c[..] { x.constant() } else { None }).collect();
+        if let Some(r) = numbers.filter(|n| !n.is_empty()).and_then(|n| crate::views::table::exact_call(f, n)) {
+            return Ok(Self::one(Fr::rat(r)));
+        }
         let first = |v: &mut Vec<Cases>| if v.is_empty() { Err(No::Unknown) } else { Ok(v.remove(0)) };
         let zero = Fr::int(0);
         // 奇関数・偶関数は、引数の頭の項が正の形にそろえる（cos(−x) と cos x を同じ値に）
@@ -1569,6 +1656,27 @@ fn extreme(e: &Expr) -> Option<(Vec<Expr>, bool)> {
         Expr::Neg(a) => {
             let (v, max) = extreme(a)?;
             (v.into_iter().map(|e| Expr::Neg(Box::new(e))).collect(), !max)
+        }
+        // 和の中の max・min も外へ: a + max(u, v) = max(a + u, a + v)（|u| の和は、場合に分ける方が軽い）
+        Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) => {
+            fn picks(e: &Expr) -> bool {
+                match e {
+                    Expr::Call(Func::Max | Func::Min, v) => (2..=4).contains(&v.len()),
+                    Expr::Neg(a) => picks(a),
+                    Expr::Bin(BinOp::Add | BinOp::Sub, a, b) => picks(a) || picks(b),
+                    _ => false,
+                }
+            }
+            let with = |a: Expr, b: Expr| Expr::Bin(*op, Box::new(a), Box::new(b));
+            if picks(a) {
+                let (v, max) = extreme(a)?;
+                (v.into_iter().map(|e| with(e, (**b).clone())).collect(), max)
+            } else if picks(b) {
+                let (v, max) = extreme(b)?;
+                (v.into_iter().map(|e| with((**a).clone(), e)).collect(), max == (*op == BinOp::Add))
+            } else {
+                return None;
+            }
         }
         _ => return None,
     })

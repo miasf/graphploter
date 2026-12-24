@@ -1246,7 +1246,7 @@ pub fn line_of(source: &str) -> Option<(Line, Option<String>)> {
     }
     let (lhs, rhs) = source.split_once('=')?;
     let name = crate::expand::set_def_name(lhs);
-    if !(crate::expand::definable(&name) && !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_')) {
+    if !(crate::expand::definable(&name) && name.starts_with(char::is_alphabetic) && name.chars().all(|c| c.is_alphanumeric() || c == '_')) {
         return None;
     }
     read(rhs).map(|l| (l, Some(name)))

@@ -1,0 +1,347 @@
+//! 番号の入った文 $\forall n\in\mathbb N\ P(n)$ の帰納法（文書 33 の TI16）: $P(n)$ が $\sum_{k=a}^{n}$・$\prod$・$n!$・漸化式の項 $a_n$ を含むとき、
+//! 「初めの番号で成り立つ」と「$P(n)$ ならば $P(n+1)$」の 2 つの文に直す。
+//!
+//! - 積み上げる値は、番号 $n$ での値を 1 つの実数の文字に置く。$n+1$ での値は、その文字と次の項の式（$S+a_{n+1}$・$n!\,(n+1)$・漸化式の右辺）
+//! - 文字はどの実数でもよいとして調べるので、真と出れば元の文も真。偽と出ても、元の文については何も言わない
+//! - 前の $r$ 項を使う漸化式（フィボナッチ数列なら $r=2$）は、$P(n),\dots,P(n+r-1)$ から $P(n+r)$ を出す
+
+use std::cell::{Cell, RefCell};
+
+use crate::expand::Def;
+use crate::functions::Func;
+use crate::parser::{BinOp, Chain, Expr, Formula, Rel, SetE};
+
+/// 開く関数の定義の重なり
+const NEST: usize = 8;
+/// 前の項を使う数の上限
+const ORDER: i64 = 4;
+/// 初めの番号から先に、数を入れて確かめる個数（初項を別に決めた数列のため）
+const FIRST: i64 = 4;
+/// ずらす番号の上限
+const SHIFT: i64 = 12;
+
+fn num(k: i64) -> Expr {
+    Expr::Num(k as f64)
+}
+
+fn bin(op: BinOp, a: Expr, b: Expr) -> Expr {
+    Expr::Bin(op, Box::new(a), Box::new(b))
+}
+
+fn chain(a: Expr, rel: Rel, b: Expr) -> Formula {
+    Formula::Chain(Chain { exprs: vec![a, b], rels: vec![rel], pos: vec![0; 2] })
+}
+
+fn all(var: String, range: Option<Box<SetE>>, body: Formula) -> Formula {
+    Formula::Quant { exists: false, var, range, body: Box::new(body) }
+}
+
+/// 右辺の引数に式を入れる。中の Σ・∫ の変数が、入れる式の文字とぶつかるなら None
+fn put(body: &Expr, params: &[String], args: &[Expr]) -> Option<Expr> {
+    let clash = Cell::new(false);
+    body.rewrite(&|x| {
+        if let Expr::Binder { var, body, .. } = x {
+            clash.set(clash.get() || params.iter().zip(args).any(|(p, a)| a.uses_var(var) && body.uses_var(p)));
+        }
+        clash.set(clash.get() || matches!(x, Expr::Cond(_)));
+        None
+    });
+    (!clash.get()).then(|| body.substitute(&|v| params.iter().position(|p| p == v).map(|k| args[k].clone())))
+}
+
+/// 自作の関数の呼び出しと、番号の式で決まる数列の項を開く
+pub(super) fn opened(e: &Expr) -> Expr {
+    let defs = crate::expand::current_defs();
+    let mut now = e.clone();
+    for _ in 0..NEST {
+        let hit = Cell::new(false);
+        let new = now.rewrite(&|x| {
+            let out = match x {
+                Expr::Apply { name, primes: 0, args } => match defs.get(name) {
+                    Some(Def::Function { args: ps, body }) if ps.len() == args.len() && !args.iter().any(|a| matches!(a, Expr::Tuple(_))) => put(body, ps, args),
+                    _ => None,
+                },
+                Expr::Index { name, index } => {
+                    let (var, body) = defs.seq(name)?.explicit()?;
+                    put(body, &[var.to_string()], std::slice::from_ref(&**index))
+                }
+                _ => None,
+            };
+            hit.set(hit.get() || out.is_some());
+            out
+        });
+        if !hit.get() {
+            break;
+        }
+        now = new;
+    }
+    now
+}
+
+/// $cn+d$ の $c$ と $d$（整数）
+fn linear(e: &Expr, n: &str) -> Option<(i64, i64)> {
+    Some(match e {
+        Expr::Num(v) if v.fract() == 0.0 && v.abs() < 1e9 => (0, *v as i64),
+        Expr::Var(v) if v == n => (1, 0),
+        Expr::Neg(a) => linear(a, n).map(|(c, d)| (-c, -d))?,
+        Expr::Bin(op, a, b) => {
+            let ((a, b), (c, d)) = (linear(a, n)?, linear(b, n)?);
+            match op {
+                BinOp::Add => (a + c, b + d),
+                BinOp::Sub => (a - c, b - d),
+                BinOp::Mul if a == 0 => (b * c, b * d),
+                BinOp::Mul if c == 0 => (a * d, b * d),
+                _ => return None,
+            }
+        }
+        _ => return None,
+    })
+}
+
+/// $n+d$ の $d$
+fn shift(e: &Expr, n: &str) -> Option<i64> {
+    linear(e, n).filter(|(c, d)| *c == 1 && d.abs() <= SHIFT).map(|(_, d)| d)
+}
+
+/// 積み上げる値
+#[derive(Clone, PartialEq)]
+enum Kind {
+    /// Σ・Π（真が Σ）: 番号の文字・始まり・項
+    Sum(bool, String, Expr, Expr),
+    Factorial,
+    /// 漸化式の数列: 名前・前の項を使う数・左辺のずれ・番号の文字・右辺
+    Terms(String, i64, i64, String, Expr),
+}
+
+struct Kept {
+    kind: Kind,
+    /// いちばん小さいずれ。文字は、この番号（漸化式なら、ここから r 個）の値
+    low: i64,
+}
+
+struct Reader<'a> {
+    n: &'a str,
+    kept: RefCell<Vec<Kept>>,
+    failed: Cell<bool>,
+}
+
+impl Reader<'_> {
+    /// 節が積み上げる値なら、その種類と番号のずれ
+    fn kind(&self, e: &Expr) -> Option<(Kind, i64)> {
+        match e {
+            Expr::Binder { op, var, args, body } if matches!(op.as_str(), "sum" | "prod") && args.len() == 2 && args[1].uses_var(self.n) => {
+                let to = shift(&args[1], self.n).filter(|_| !args[0].uses_var(self.n) && !body.uses_var(self.n) && linear(&args[0], self.n).is_some());
+                if to.is_none() {
+                    self.failed.set(true);
+                }
+                Some((Kind::Sum(op == "sum", var.clone(), args[0].clone(), (**body).clone()), to?))
+            }
+            // m! は Γ(m + 1)
+            Expr::Call(Func::Gamma, a) if a.len() == 1 && a[0].uses_var(self.n) => {
+                let to = shift(&a[0], self.n).map(|d| d - 1);
+                if to.is_none() {
+                    self.failed.set(true);
+                }
+                Some((Kind::Factorial, to?))
+            }
+            Expr::Index { name, index } if index.uses_var(self.n) => {
+                let found = shift(index, self.n).and_then(|to| {
+                    let defs = crate::expand::current_defs();
+                    let (var, left, body) = defs.seq(name)?.single_step()?;
+                    // 右辺が使う前の項の、いちばん大きいずれ
+                    let (order, bad) = (Cell::new(0), Cell::new(false));
+                    body.rewrite(&|x| {
+                        if let Expr::Index { name: other, index } = x {
+                            match shift(index, var).filter(|_| other == name) {
+                                Some(k) if (1..=ORDER).contains(&(left - k)) => order.set(order.get().max(left - k)),
+                                _ => bad.set(true),
+                            }
+                        }
+                        None
+                    });
+                    (!bad.get() && order.get() > 0).then(|| (Kind::Terms(name.clone(), order.get(), left, var.to_string(), body.clone()), to))
+                });
+                if found.is_none() {
+                    self.failed.set(true);
+                }
+                found
+            }
+            _ => None,
+        }
+    }
+
+    /// 式の中の積み上げる値を集める
+    fn collect(&self, e: &Expr) {
+        e.rewrite(&|x| {
+            // 中の束縛が同じ文字を使う式は、番号をずらせない
+            if matches!(x, Expr::Binder { var, .. } if var == self.n) || matches!(x, Expr::Cond(_)) {
+                self.failed.set(true);
+            }
+            if let Some((kind, to)) = self.kind(x) {
+                let mut kept = self.kept.borrow_mut();
+                match kept.iter_mut().find(|k| k.kind == kind) {
+                    Some(k) => k.low = k.low.min(to),
+                    None => kept.push(Kept { kind: kind.clone(), low: to }),
+                }
+                drop(kept);
+                if let Kind::Terms(.., body) = &kind {
+                    body.rewrite(&|x| {
+                        if matches!(x, Expr::Binder { .. } | Expr::Cond(_)) {
+                            self.failed.set(true);
+                        }
+                        None
+                    });
+                }
+                // 項の中の数列 Σ a_k も
+                if let Kind::Sum(_, k, _, body) = &kind {
+                    self.collect(&body.substitute(&|v| (v == k).then(|| bin(BinOp::Add, Expr::Var(self.n.into()), num(to + 1)))));
+                }
+            }
+            None
+        });
+    }
+
+    /// 文字の名前
+    fn letter(k: usize, j: i64) -> String {
+        format!("s′{k}′{j}")
+    }
+
+    /// 番号 $n+j$ での式を、$n$ での文字で書く
+    fn at(&self, e: &Expr, j: i64, depth: usize) -> Expr {
+        if depth > 40 {
+            self.failed.set(true);
+            return e.clone();
+        }
+        e.rewrite(&|x| {
+            if let Expr::Var(v) = x {
+                return (v == self.n && j != 0).then(|| bin(BinOp::Add, x.clone(), num(j)));
+            }
+            // 2^(n+1) = 2·2^n
+            if let Expr::Bin(BinOp::Pow, a, b) = x {
+                if let Some((c, d)) = linear(b, self.n).filter(|(c, _)| *c > 0 && !a.uses_var(self.n)) {
+                    let d = d + c * j;
+                    if d > 0 && d <= SHIFT || d < 0 && d >= -SHIFT && matches!(**a, Expr::Num(v) if v != 0.0) {
+                        let count = if c == 1 { Expr::Var(self.n.into()) } else { bin(BinOp::Mul, num(c), Expr::Var(self.n.into())) };
+                        return Some(bin(BinOp::Mul, bin(BinOp::Pow, (**a).clone(), count), bin(BinOp::Pow, (**a).clone(), num(d))));
+                    }
+                }
+            }
+            let (kind, to) = self.kind(x)?;
+            let found = self.kept.borrow().iter().position(|k| k.kind == kind).map(|k| (k, self.kept.borrow()[k].low));
+            let Some((k, low)) = found else {
+                self.failed.set(true);
+                return None;
+            };
+            Some(self.value(&kind, k, low, to + j, depth))
+        })
+    }
+
+    /// 積み上げる値 `k` の、番号 $n+to$ での値
+    fn value(&self, kind: &Kind, k: usize, low: i64, to: i64, depth: usize) -> Expr {
+        let here = |d: i64| bin(BinOp::Add, Expr::Var(self.n.into()), num(d));
+        match kind {
+            Kind::Sum(sum, var, _, body) => (low + 1..=to).fold(Expr::Var(Self::letter(k, 0)), |acc, d| {
+                let term = self.at(&body.substitute(&|v| (v == var).then(|| here(d))), 0, depth + 1);
+                bin(if *sum { BinOp::Add } else { BinOp::Mul }, acc, term)
+            }),
+            Kind::Factorial => (low + 1..=to).fold(Expr::Var(Self::letter(k, 0)), |acc, d| bin(BinOp::Mul, acc, here(d))),
+            Kind::Terms(_, order, left, var, body) => {
+                if to < low {
+                    self.failed.set(true);
+                }
+                if to < low + order {
+                    return Expr::Var(Self::letter(k, to - low));
+                }
+                // a_(v+left) = 右辺 の v = n + to − left
+                self.at(&body.substitute(&|v| (v == var).then(|| here(to - left))), 0, depth + 1)
+            }
+        }
+    }
+}
+
+/// 番号の初め
+fn first(range: Option<&SetE>) -> Option<i64> {
+    match range? {
+        SetE::Numbers('ℕ') => Some(1),
+        SetE::Inter(a, b) => match (&**a, &**b) {
+            (SetE::Numbers('ℤ' | 'ℕ'), SetE::Interval { lo: Expr::Num(v), hi, lo_open: false, .. }) | (SetE::Interval { lo: Expr::Num(v), hi, lo_open: false, .. }, SetE::Numbers('ℤ' | 'ℕ'))
+                if hi.infinity_sign() == Some(1) && v.fract() == 0.0 && v.abs() < 1e6 =>
+            {
+                Some(if matches!((&**a, &**b), (SetE::Numbers('ℕ'), _) | (_, SetE::Numbers('ℕ'))) { (*v as i64).max(1) } else { *v as i64 })
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// 文の中の ∀n∈ℕ P(n) を、帰納法の 2 つの文に。真なら元の文も真。直せる所が無ければ None
+pub(super) fn by_induction(f: &Formula) -> Option<Formula> {
+    match f {
+        Formula::And(v) => {
+            let new: Vec<Option<Formula>> = v.iter().map(by_induction).collect();
+            new.iter().any(Option::is_some).then(|| Formula::And(new.into_iter().zip(v).map(|(n, f)| n.unwrap_or_else(|| f.clone())).collect()))
+        }
+        Formula::Implies(a, b) => Some(Formula::Implies(a.clone(), Box::new(by_induction(b)?))),
+        Formula::Quant { exists: false, var, range, body } => {
+            if let Some(g) = first(range.as_deref()).and_then(|from| steps(var, range, body, from)) {
+                return Some(g);
+            }
+            // ∀n ∀x は ∀x ∀n と同じ
+            if let Formula::Quant { exists: false, var: x, range: r, body: inner } = &**body {
+                let mut used = Vec::new();
+                if let Some(s) = r {
+                    Formula::Set((**s).clone()).collect_vars(&mut used);
+                }
+                if first(range.as_deref()).is_some() && first(r.as_deref()).is_none() && x != var && !used.contains(var) {
+                    return by_induction(&all(x.clone(), r.clone(), all(var.clone(), range.clone(), (**inner).clone())));
+                }
+            }
+            Some(all(var.clone(), range.clone(), by_induction(body)?))
+        }
+        _ => None,
+    }
+}
+
+fn steps(n: &str, range: &Option<Box<SetE>>, body: &Formula, from: i64) -> Option<Formula> {
+    // 中に量化のある文は、積み上げる値がその変数で変わりうるので扱わない
+    if super::quantified(body) {
+        return None;
+    }
+    let body = body.rewrite_exprs(&|e| Some(opened(e)));
+    let reader = Reader { n, kept: RefCell::default(), failed: Cell::new(false) };
+    body.rewrite_exprs(&|e| {
+        reader.collect(e);
+        Some(e.clone())
+    });
+    let count = reader.kept.borrow().len();
+    if reader.failed.get() || count == 0 || count > 4 {
+        return None;
+    }
+    let mut order = 1;
+    let mut letters: Vec<String> = Vec::new();
+    let mut given: Vec<Formula> = Vec::new();
+    for (k, kept) in reader.kept.borrow().iter().enumerate() {
+        match &kept.kind {
+            // 項が 1 つも無い和は、次の番号で a_{n+1} が増えるとは限らない
+            Kind::Sum(_, _, lo, _) if from + kept.low < linear(lo, n)?.1 - 1 => return None,
+            Kind::Factorial if from + kept.low < 0 => return None,
+            Kind::Factorial => given.push(chain(num(1), Rel::Le, Expr::Var(Reader::letter(k, 0)))),
+            Kind::Terms(_, r, ..) => {
+                order = order.max(*r);
+                letters.extend((1..*r).map(|j| Reader::letter(k, j)));
+            }
+            Kind::Sum(..) => {}
+        }
+        letters.push(Reader::letter(k, 0));
+    }
+    let base = (0..order + FIRST).map(|k| crate::logic::substitute(&body, &|v| (v == n).then(|| num(from + k))));
+    let moved = |j: i64| body.rewrite_exprs(&|e| Some(reader.at(e, j, 0)));
+    given.extend((0..order).map(moved));
+    let step = Formula::Implies(Box::new(Formula::And(given)), Box::new(moved(order)));
+    if reader.failed.get() {
+        return None;
+    }
+    let step = letters.into_iter().rev().fold(step, |f, v| all(v, None, f));
+    Some(Formula::And(base.chain([all(n.to_string(), range.clone(), step)]).collect()))
+}
