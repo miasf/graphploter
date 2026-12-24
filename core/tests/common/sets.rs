@@ -391,7 +391,7 @@ fn scene_layers(m: MeshResult, s: &Scene) -> Shape {
     }
     // 端の印（○・●）は、孤立した点と分けて返す
     let mark = |role: Role| -> Vec<P3> {
-        let mut v: Vec<P3> = s.points.iter().filter(|l| l.role == role).flat_map(|l| l.points.chunks_exact(3)).map(|p| [p[0], p[1], p[2]]).collect();
+        let mut v: Vec<P3> = s.points.iter().filter(|l| l.role == role).flat_map(|l| l.points.chunks_exact(3)).filter(|p| p[0].is_finite()).map(|p| [p[0], p[1], p[2]]).collect();
         v.sort_by(|a, b| a.partial_cmp(b).unwrap());
         v
     };

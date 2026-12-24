@@ -74,10 +74,10 @@ fn listed(items: &[String], unit: &str) -> String {
     if more > 0 { format!("{head} … ほか {more} {unit}") } else { head }
 }
 
-/// 周期 1 つの文 `10→11→01→10`
+/// 周期 1 つの文 `10 → 11 → 01 → 10`（空白は、長い並びを折り返せるように）
 fn lap(n: usize, c: &[u32]) -> String {
     let names: Vec<String> = c.iter().map(|&s| bits(n, s as usize)).collect();
-    if c.len() > 16 { format!("{}→…", names[..12].join("→")) } else { format!("{}→{}", names.join("→"), names[0]) }
+    if c.len() > 16 { format!("{} → …", names[..12].join(" → ")) } else { format!("{} → {}", names.join(" → "), names[0]) }
 }
 
 /// 周期の数え方の文「固定点 1 個・3 周期 1 個」

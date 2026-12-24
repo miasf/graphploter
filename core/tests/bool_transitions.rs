@@ -78,6 +78,8 @@ fn four_ways_to_write_one_map() {
             let put = |t: &str| t.replace('x', "#").replace('y', &format!("{q}_(n)")).replace('#', &format!("{p}_(n)"));
             let line = format!("{p}_(n+1)={},{q}_(n+1)={}", put(f), put(g));
             assert_eq!(moves(&alone(&line)), want, "{line}");
+            let pair = format!("({p}_(n+1),{q}_(n+1))=({},{})", put(f), put(g));
+            same(&alone(&line), &alone(&pair), &pair);
         }
     }
 }
@@ -125,7 +127,7 @@ fn reversible_or_not() {
     let s = alone("{mapping}((x,y),(x⊕y,x))");
     says(&s, "可逆（1 対 1）。3 回で全部の状態が元に戻る");
     says(&s, "固定点: 00");
-    says(&s, "周期: 01→10→11→01");
+    says(&s, "周期: 01 → 10 → 11 → 01");
     let s = alone("{mapping}((x,y),(x∧y,x∨y))");
     says(&s, "可逆でない: 01 と 10 が、どちらも 01 へ行く（行き先になる状態は 3 個）");
     says(&s, "固定点: 00、01、11");
@@ -137,7 +139,7 @@ fn reversible_or_not() {
     // a = 1 のとき b と c を入れ替える
     let s = command(&["F(a,b,c)=(a,(¬a∧b)∨(a∧c),(¬a∧c)∨(a∧b))", "{transitions} (F)"]);
     says(&s, "2 回で全部の状態が元に戻る");
-    says(&s, "周期: 101→110→101");
+    says(&s, "周期: 101 → 110 → 101");
     assert!(s.kind.contains("8 状態。固定点 6 個・2 周期 1 個"), "{}", s.kind);
     // 恒等写像
     says(&alone("{mapping}((x,y),(x∧x,y))"), "どの状態も動かない");
@@ -146,7 +148,7 @@ fn reversible_or_not() {
 #[test]
 fn three_letters() {
     for (body, kind, note) in [
-        ("(¬c,a,b)", "2 周期 1 個・6 周期 1 個", "周期: 000→100→110→111→011→001→000、010→101→010"),
+        ("(¬c,a,b)", "2 周期 1 個・6 周期 1 個", "周期: 000 → 100 → 110 → 111 → 011 → 001 → 000、010 → 101 → 010"),
         ("(a,b,c⊕(a∧b))", "固定点 6 個・2 周期 1 個", "2 回で全部の状態が元に戻る"),
         ("(b⊕c,a,b)", "固定点 1 個・7 周期 1 個", "7 回で全部の状態が元に戻る"),
         ("(b∧c,a∨c,a⊕b)", "固定点 1 個・2 周期 1 個", "行き先になる状態は 6 個"),
@@ -214,7 +216,7 @@ fn inputs_label_the_arrows() {
         v.sort();
         v
     };
-    for row in ["Q'=T⊕Q", "Q_(n+1)=T⊕Q_(n)", "Q_(n+1)=T_(n)⊕Q_(n)", "Q_(n+1)=T_(n+1)⊕Q_(n)"] {
+    for row in ["Q'=T⊕Q", "Q^(+)=T⊕Q", "Q_(n+1)=T⊕Q_(n)", "Q_(n+1)=T_(n)⊕Q_(n)", "Q_(n+1)=T_(n+1)⊕Q_(n)"] {
         let s = alone(row);
         assert!(s.kind.contains("2 状態・入力 T"), "{row}: {}", s.kind);
         assert_eq!(labels(&s), ["0", "0", "1", "1"], "{row}");
@@ -225,6 +227,9 @@ fn inputs_label_the_arrows() {
     let s = alone("Q'=(J∧¬Q)∨(¬K∧Q)");
     assert_eq!(labels(&s), ["00, 01", "00, 10", "01, 11", "10, 11"]);
     assert!(s.kind.contains("入力 J, K"), "{}", s.kind);
+    // 否定を上の線で書いても同じ（文書 32 の D5）
+    same(&s, &alone("Q'=(J∧ conj(Q) )∨( conj(K) ∧Q)"), "上の線");
+    same(&s, &alone("Q_(t+1)=(J_(t)∧¬Q_(t))∨(¬K_(t)∧Q_(t))"), "番号つき");
     says(&s, "(J, K) = 01 のまま: 固定点 1 個（可逆でない）");
     says(&s, "(J, K) = 11 のまま: 2 周期 1 個（可逆）");
     // 関数の後ろの引数も入力
@@ -286,6 +291,8 @@ fn recurrences() {
     }
     let value = |k: usize| one.mesh(k).values();
     assert_eq!(value(4).get(5), Some(&10.0), "p₂ = 0、q₂ = 1");
+    let pair = Sheet::new(&["(p_(n+1),q_(n+1))=(p_(n)⊕q_(n),p_(n)),(p_0,q_0)=(1,0)", "p_2+10q_2", "p_3+10q_3"]);
+    assert_eq!([1, 2].map(|k| pair.mesh(k).values()[5]), [10.0, 1.0]);
     // 0・1 でない初めの値・そろっていない番号
     assert!(Sheet::new(&["x_(n+1)=x_(n)⊕y_(n),y_(n+1)=x_(n),x_0=2,y_0=0"]).error(0).contains("x_0 は 2 です"));
     assert!(Sheet::new(&["x_(n+1)=x_(n)⊕y_(n),y_(n+1)=x_(n),x_0=1,y_1=0"]).error(0).contains("番号をそろえて"));

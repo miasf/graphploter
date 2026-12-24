@@ -46,7 +46,7 @@ pub fn shape(row: &Row) -> Result<Shaped, String> {
         return Ok(Shaped::No);
     }
     let single = names.len() == 1;
-    let primed = text.contains(['\'', '′']);
+    let primed = read::primed(text);
     // x′ = x + y は微分方程式の行
     if primed && !logical {
         return Ok(Shaped::No);
@@ -79,9 +79,15 @@ pub fn shape(row: &Row) -> Result<Shaped, String> {
     if single && !names.contains(&system.first) {
         let mut s = Scene::new(KIND);
         s.note(format!("図は、{} の行に描いています（{} をまとめて 1 つの状態にする）", crate::expand::screen_name(&system.first), model.states.join("・")));
+        crate::expand::mark_def_line(&names[0], Some(s.kind.clone()));
         return Ok(Shaped::Scene(s));
     }
-    Ok(Shaped::Scene(draw::scene(row, &model)))
+    let s = draw::scene(row, &model);
+    // 番号つきの漸化式は、数列の定義の行でもある
+    if !primed {
+        crate::expand::mark_def_line(&names[0], Some(s.kind.clone()));
+    }
+    Ok(Shaped::Scene(s))
 }
 
 /// ほかの行から名前で使われる行。写像 `G` はふつうの関数の定義のまま、漸化式は数列の定義のままなので、引き受けない
@@ -109,7 +115,7 @@ pub fn transitions(row: &Row) -> Result<Shaped, String> {
     let names: Vec<String> = args.iter().map(|a| read::name(&a.text)).collect::<Option<_>>().ok_or(HOW)?;
     let Some(system) = read::system(row, None, &names)? else {
         let n = crate::expand::screen_name(&names[0]);
-        return Err(format!("{n} は、写像でも漸化式でもありません（{n}(x, y) = (x ⊕ y, x) か、{n}_(n+1) = … の行を足してください）"));
+        return Err(format!("{n} は、写像でも漸化式でもありません（G(x, y) = (x ⊕ y, x) のような写像の行か、{n}_(n+1) = … の行を足してください）"));
     };
     if let Some(n) = names.iter().find(|n| !system.rule.states.contains(n)) {
         let n = crate::expand::screen_name(n);

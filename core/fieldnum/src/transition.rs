@@ -201,7 +201,8 @@ pub fn repeats(list: &[u32]) -> Option<usize> {
 /// 隣の点との間隔
 const GAP: f64 = 0.9;
 
-/// 輪と木の置き場所: 周期を輪に、流れ込む状態をその外側に、段ごとに並べる。周期ごとのまとまりは、大きい順に左上から並べ、全体の真ん中を原点にする
+/// 輪と木の置き場所: 周期を輪に、流れ込む状態をその外側に、段ごとに並べる。周期ごとのまとまりは、大きい順に左上から並べ、
+/// いちばん大きい輪の中に残りの全部が入るなら、その中に置く。全体の真ん中を原点にする
 pub fn rings(to: &[u32], flow: &Flow) -> Vec<[f64; 2]> {
     let n = to.len();
     let mut children: Vec<Vec<u32>> = vec![Vec::new(); n];
@@ -255,12 +256,25 @@ pub fn rings(to: &[u32], flow: &Flow) -> Vec<[f64; 2]> {
         }
         parts.push((radius(deepest) + 0.75 * GAP, members));
     }
-    // 棚に並べる
     parts.sort_by(|a, b| b.0.total_cmp(&a.0));
+    if let Some((_, first)) = parts.first().filter(|_| parts.len() > 1) {
+        let hole = first.iter().map(|&s| at[s as usize][0].hypot(at[s as usize][1])).fold(f64::INFINITY, f64::min) - GAP;
+        let mut inside = at.clone();
+        let (w, h) = shelve(&mut inside, &parts[1..]);
+        if 0.5 * w.hypot(h) < hole {
+            return inside;
+        }
+    }
+    shelve(&mut at, &parts);
+    at
+}
+
+/// まとまり（半径と、原点を中心に置いた点）を、左上から棚に並べて、全体の真ん中を原点にする。全体の幅と高さを返す
+fn shelve(at: &mut [[f64; 2]], parts: &[(f64, Vec<u32>)]) -> (f64, f64) {
     let area: f64 = parts.iter().map(|p| 4.0 * p.0 * p.0).sum();
     let across = area.sqrt().max(parts.first().map_or(0.0, |p| 2.0 * p.0)) * 1.15;
     let (mut x, mut y, mut tall, mut right) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
-    for (r, members) in &parts {
+    for (r, members) in parts {
         if x > 0.0 && x + 2.0 * r > across {
             y -= tall;
             (x, tall) = (0.0, 0.0);
@@ -273,9 +287,12 @@ pub fn rings(to: &[u32], flow: &Flow) -> Vec<[f64; 2]> {
         x += 2.0 * r;
         right = right.max(x);
     }
-    let middle = [right / 2.0, (y - tall) / 2.0];
-    at.iter_mut().for_each(|p| *p = [p[0] - middle[0], p[1] - middle[1]]);
-    at
+    let (w, h) = (right, tall - y);
+    for &s in parts.iter().flat_map(|p| &p.1) {
+        let p = &mut at[s as usize];
+        *p = [p[0] - 0.5 * w, p[1] + 0.5 * h];
+    }
+    (w, h)
 }
 
 #[cfg(test)]
@@ -365,6 +382,17 @@ mod tests {
         assert_eq!(repeats(&[]), None);
     }
 
+    /// 長い輪が 1 つと固定点だけなら、固定点は輪の真ん中
+    #[test]
+    fn short_ones_go_inside_a_long_ring() {
+        let to = table(5, |v| vec![v[4] ^ v[1], v[0], v[1], v[2], v[3]]);
+        let f = flow(&to);
+        assert_eq!(f.cycles.iter().map(Vec::len).collect::<Vec<_>>(), [1, 31]);
+        let at = rings(&to, &f);
+        assert!(at[0][0].hypot(at[0][1]) < 1e-9);
+        assert!(at[1..].iter().all(|p| p[0].hypot(p[1]) > 4.0));
+    }
+
     /// 輪と木: 点が重ならない
     #[test]
     fn rings_keep_points_apart() {
@@ -376,6 +404,7 @@ mod tests {
         ];
         for to in tables {
             let at = rings(&to, &flow(&to));
+            assert!(at.iter().flatten().all(|v| v.is_finite()));
             for i in 0..at.len() {
                 for j in 0..i {
                     let d = (at[i][0] - at[j][0]).hypot(at[i][1] - at[j][1]);

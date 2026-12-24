@@ -86,7 +86,7 @@
 81	BA7	S(x,y)=x+y-xy;;\forall x\in[0,1]\left(S(x,1-x)=1\right)	\forall x\in[0,1]\left(1-x(1-x)=1\right)	偽	通る	補元が成り立たない（x = 1/2 で 3/4）
 82	BA7	\operatorname{luk}(0.6,0.6)=0.36	\max(0,0.6+0.6-1)=0.6\cdot0.6	偽	まだ	積とは違う
 83	BA8	x_{n+1}=x_n\oplus1;;x_0=0;;x_5	a_{n+1}=\operatorname{mod}(a_n+1,2);;a_0=0;;a_5	1	通る	1 段ごとに反転
-84	BA8	G(x,y)=(x\oplus y,x);;\operatorname{transitions}(G)	(x,y)\mapsto(x\oplus y,x)	絵	まだ	00 は固定点、ほかは 3 周期
+84	BA8	G(x,y)=(x\oplus y,x);;\operatorname{transitions}(G)	(x,y)\mapsto(x\oplus y,x)	絵	通る	00 は固定点、ほかは 3 周期
 85	BA8	G(x,y)=(x\oplus y,x);;G(G(G(1,0)))	G(x,y)=(\operatorname{mod}(x+y,2),x);;G(G(G(1,0)))	点 (1,0)	通る	3 周期
 86	BA8	g(x,y)=x\land y;;h(x,y)=x\lor y;;\forall a,b,c,d\in\{0,1\}\left(g(a,b)=g(c,d)\land h(a,b)=h(c,d)\Rightarrow a=c\right)	\min(0,1)=\min(1,0)\land\max(0,1)=\max(1,0)\land0=1	偽	まだ	01 と 10 が同じ先へ行くので可逆でない
 87	BA9	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{bdd}(f,x,y,z)	f(x,y,z)=\left(x\land\lnot y\right)\lor z;;\operatorname{bdd}\left((\lnot x\land f(0,y,z))\lor(x\land f(1,y,z)),x,y,z\right)	絵	まだ	節は 3 個

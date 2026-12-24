@@ -127,6 +127,15 @@ export function statementName(source: string): string | null {
   return m && (m[3] || m[4]) ? (m[1] ?? m[2]).replace(/_(?=\d)/, '') : null
 }
 
+/**
+ * 1 行に並べた漸化式 `x_(n+1)=…,y_(n+1)=…`・`(x_(n+1),y_(n+1))=(…)`（0・1 の状態の動き。core/src/views/transitions.rs）が決める名前の全部。
+ * 行の定義の名前は 1 つ（初めの x）なので、y だけを使う行も計算し直すために使う。2 本以上でなければ空
+ */
+export function systemNames(source: string): string[] {
+  const names = [...source.matchAll(/(?:^|[,(])\s*(?:([A-Za-z])|\{(\w+)\})_\([A-Za-z]\+1\)\s*(?==|,|\)\s*=)/g)].map((m) => m[1] ?? m[2])
+  return names.length > 1 ? [...new Set(names)] : []
+}
+
 export function sequenceDefinitionName(source: string): string | null {
   const relation = /[=<>]/.exec(source)
   if (relation?.[0] !== '=') return null

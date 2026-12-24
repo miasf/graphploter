@@ -240,10 +240,32 @@ enum Part {
 
 /// 行の全部が漸化式と初めの値でできていれば、その並び
 fn parts(line: &str) -> Option<Vec<Part>> {
-    if !line.contains('=') || !line.contains(['_', '\'', '′']) {
+    if !line.contains('=') || !line.contains(['_', '\'', '′']) && !line.contains(PLUS) {
         return None;
     }
-    split_args(line)?.iter().map(|p| part(&p.text)).collect()
+    equations(line)?.iter().map(|p| part(p)).collect()
+}
+
+/// 次の値の印 $Q^{+}$
+const PLUS: &str = "^(+)";
+
+/// 「,」で並んだ等式。組どうしの等式 `(x_(n+1),y_(n+1))=(…,…)` は、成分ごとに分ける
+fn equations(line: &str) -> Option<Vec<String>> {
+    let mut out = Vec::new();
+    for a in split_args(line)? {
+        let inside = |t: &str| t.trim().strip_prefix('(').and_then(|t| t.strip_suffix(')')).and_then(split_args);
+        let pairs = a.text.split_once('=').and_then(|(l, r)| Some((inside(l)?, inside(r)?))).filter(|(l, r)| l.len() > 1 && l.len() == r.len());
+        match pairs {
+            Some((l, r)) => out.extend(l.iter().zip(&r).map(|(l, r)| format!("{}={}", l.text, r.text))),
+            None => out.push(a.text),
+        }
+    }
+    Some(out)
+}
+
+/// 番号でなく、′ か ⁺ で次の値を書く行か（`Q'=…`・`Q^(+)=…`）
+pub fn primed(line: &str) -> bool {
+    line.contains(['\'', '′']) || line.contains(PLUS)
 }
 
 fn part(text: &str) -> Option<Part> {
@@ -254,7 +276,7 @@ fn part(text: &str) -> Option<Part> {
     }
     let right = scan.text(eq + 1, scan.len()).trim().to_string();
     let head = scan.var(0)?;
-    if eq == 2 && scan.tok(1) == Some(&Tok::Prime) {
+    if eq == 2 && scan.tok(1) == Some(&Tok::Prime) || eq == 5 && scan.text(1, eq).trim() == PLUS {
         return Some(Part::Step { name: head.into(), index: None, right });
     }
     if let Some(range) = scan.index(0).filter(|r| r.1 + 1 == eq) {
@@ -288,12 +310,12 @@ pub fn stepped(line: &str) -> Vec<String> {
 /// 初めの値は、同じ名前の漸化式の後ろに付ける（数列の定義の行の書き方）
 pub fn separated(line: &str) -> Option<Vec<String>> {
     let list = parts(line)?;
-    let texts = split_args(line)?;
+    let texts = equations(line)?;
     let mut out: Vec<(String, String)> = Vec::new();
     for (p, t) in list.iter().zip(&texts) {
         match p {
             Part::Step { index: None, .. } => return None,
-            Part::Step { name, .. } => out.push((name.clone(), t.text.clone())),
+            Part::Step { name, .. } => out.push((name.clone(), t.clone())),
             Part::Start { .. } => {}
         }
     }
@@ -303,7 +325,7 @@ pub fn separated(line: &str) -> Option<Vec<String>> {
     for (p, t) in list.iter().zip(&texts) {
         if let Part::Start { name, .. } = p {
             let own = out.iter_mut().find(|o| o.0 == *name)?;
-            own.1 += &format!(",{}", t.text);
+            own.1 += &format!(",{t}");
         }
     }
     Some(out.into_iter().map(|o| o.1).collect())

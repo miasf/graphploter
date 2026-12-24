@@ -368,6 +368,14 @@ export const VIEW_KEYS: readonly ViewKey[] = [
   command('集合の代数', 'ideals'), command('集合の代数', 'ultrafilters'),
   command('多値', 'luk'),
   command('状態', 'transitions'),
+  {
+    group: '状態', feature: 'transitions', label: 'x_{n+1}=…⊕…', insert: '\\left(x_{n+1},y_{n+1}\\right)=\\left(x_n\\oplus y_n,x_n\\right)', ja: '0・1 の連立の漸化式。4 つの状態の動きの図（長押しで写像の形・入力のある形）',
+    variants: [
+      { label: '(x,y)↦(…)', insert: '\\left(x,y\\right)\\mapsto\\left(x\\land y,x\\lor y\\right)', ja: '写像の形（名前なし）' },
+      { label: "Q'=T⊕Q", insert: "Q'=T\\oplus Q", ja: '次の値 Q′。決めていない文字 T は入力（矢印の字）' },
+      { label: "Q'=(J∧¬Q)∨…", insert: "Q'=\\left(J\\land\\lnot Q\\right)\\lor\\left(\\lnot K\\land Q\\right)", ja: '入力が 2 つの記憶素子' },
+    ],
+  },
   command('波形', 'bdd'),
   command('辺と情報', 'entropy'),
 ]
@@ -402,7 +410,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   // ブール代数とその拡張（文書 32 の組 1）。機能が入ったら、自分の行の // だけを外す
   // 'cube',
   // 'walsh',
-  // 'transitions',
+  'transitions',
 ]
 
 /** 数式キーボードの「f(x)」のタブに足す分野の頁（まとまりの並び。calcKeys.ts の viewPages が 1 頁 3 段までに並べる） */
