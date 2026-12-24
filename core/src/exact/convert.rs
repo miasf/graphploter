@@ -521,6 +521,20 @@ impl<'a> Converter<'a> {
                 self.view_form(op, &args)?
             }
             Expr::Op { op, args } if crate::views::has(op) => self.view_form(op, args)?,
+            // 数のベクトルの外積（u∧v も。文書 36 の RG2）: 平面は符号つきの面積、空間は 3 成分。数どうしは積
+            Expr::Op { op, args } if op == "cross" && args.len() == 2 => {
+                let (u, v) = (self.term(&args[0])?, self.term(&args[1])?);
+                let two = |a: &Term, b: &Term, c: &Term, d: &Term| super::term::sub(mul(vec![a.clone(), d.clone()]), mul(vec![b.clone(), c.clone()]));
+                match (&u, &v) {
+                    (Term::Tuple(a), Term::Tuple(b)) => match (a.as_slice(), b.as_slice()) {
+                        ([a, b], [c, d]) => two(a, b, c, d),
+                        ([a, b, c], [d, e, f]) => Term::Tuple(vec![two(b, c, e, f), two(c, a, f, d), two(a, b, d, e)]),
+                        _ => return Err(Stop::NotFound("外積は、2 成分どうしか 3 成分どうしのベクトルで使えます".into())),
+                    },
+                    _ if u.is_number() && v.is_number() => mul(vec![u, v]),
+                    _ => return Err(Stop::NotFound("記法 cross はまだ厳密に計算できません".into())),
+                }
+            }
             Expr::Op { op, args } if op == "cases" => self.chosen_case(args)?,
             Expr::Op { op, args } if op == crate::parser::INDEXED && matches!(args.as_slice(), [Expr::Var(m), Expr::Var(a), _] if crate::views::matrix_functions::named(&format!("{m}_{a}")).is_some()) => {
                 let [_, Expr::Var(a), t] = args.as_slice() else { return Err(Stop::NotFound("内部エラー: 番号つきの呼び出しの形".into())) };

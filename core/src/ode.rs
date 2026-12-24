@@ -60,6 +60,185 @@ pub(crate) fn opened_ranges(source: &str) -> Option<String> {
     changed.then(|| parts.join(","))
 }
 
+/// 未知関数の名前と、`(pu')'` の形を、y の行に直した文（文書 36 の RG2）
+pub(crate) struct Prepared {
+    pub text: String,
+    /// 書いてあった未知関数の名前
+    pub name: String,
+}
+
+/// 式 1 本の微分方程式の行 `-u''=1,u(0)=0,u(1)=0` の未知関数 u を y に、`(p u')'` を `p u''+p' u'` に直す。直す所が無ければ None。
+/// 受けるのは、プライムの付いた名前が 1 つだけで、それが y か「スライダー・定義・座標のどれでもない名前」のとき
+/// （定義した関数の f'・連立の x'=…, y'=… は今までどおり）
+pub(crate) fn prepared(source: &str, params: &crate::eval::Params) -> Option<Prepared> {
+    use crate::parser::Tok;
+    if !source.contains(['\'', '′']) || !source.contains('=') || source.contains(['∀', '∃', '@']) || source.contains(|c| crate::parser::LOGIC_CHARS.contains(c)) || crate::generic::definition(source).is_some() {
+        return None;
+    }
+    let toks: Vec<crate::parser::Token> = crate::parser::tokenize(source).ok()?.into_iter().filter(|t| t.tok != Tok::Eof).collect();
+    let n = toks.len();
+    let tok = |k: usize| toks.get(k).map(|t| &t.tok);
+    let var = |k: usize| if let Some(Tok::Var(v)) = tok(k) { Some(v.as_str()) } else { None };
+    let mut names: Vec<&str> = (1..n).filter(|k| toks[*k].tok == Tok::Prime).filter_map(|k| var(k - 1)).collect();
+    names.dedup();
+    let [name] = names[..] else { return None };
+    // `i'=-i` のような、名前でないもののプライムがあれば、今までの道が説明する
+    if (1..n).any(|k| toks[k].tok == Tok::Prime && var(k - 1).is_none() && !matches!(toks[k - 1].tok, Tok::Prime | Tok::RParen)) {
+        return None;
+    }
+    let defs = crate::expand::current_defs();
+    let lines = defs.views.lines();
+    let book = crate::forms::Book::new(lines, params);
+    let own = name == "y";
+    // 条件 u(a)=… の点。4 番目からの座標 w は、2 つの点の条件があるときだけ未知関数の名前（1 つなら、時間 t の式 w'=… の書き方）
+    let mut points: Vec<String> = crate::views::split_args(source)?
+        .iter()
+        .filter_map(|p| {
+            let (l, _) = p.text.split_once('=')?;
+            let rest = l.trim().strip_prefix(crate::views::written(name).as_str())?.trim_start_matches(['\'', '′']);
+            Some(rest.strip_prefix('(')?.strip_suffix(')')?.trim().to_string())
+        })
+        .collect();
+    points.sort();
+    points.dedup();
+    let coordinate = crate::equation::coord_index(name).is_some_and(|k| k < 3 || points.len() < 2);
+    if !own && (coordinate || params.contains_key(name) || book.sides(name).is_some() || crate::expand::is_defined(name) || defs.views.get(name).is_some()) {
+        return None;
+    }
+    let grouped = (1..n).any(|k| toks[k].tok == Tok::Prime && toks[k - 1].tok == Tok::RParen);
+    if own && !grouped || !own && (0..n).any(|k| var(k) == Some("y")) {
+        return None;
+    }
+    // 名前の自由な系 `u'=-u, u(0)=1`（文書 25 の FV18）は、解いた形で、条件の点が 1 つまで。それは今までどおり時間 t の図。
+    // ここで受けるのは、解いていない形 `-u''=1`・`u''+u=0` と、条件の点が 2 つのもの
+    let first = toks.iter().position(|t| t.tok == Tok::Rel(Rel::Eq))?;
+    let left: Vec<&Tok> = toks[..first].iter().map(|t| &t.tok).collect();
+    let solved = matches!(left.first(), Some(Tok::Var(v)) if v == name) && left.len() > 1 && left[1..].iter().all(|t| **t == Tok::Prime);
+    let unknown = left.iter().any(|t| matches!(t, Tok::Var(v) if v == name)) || !left.iter().any(|t| matches!(t, Tok::Var(_)));
+    if !own && (solved && points.len() < 2 || !unknown) {
+        return None;
+    }
+    // 独立変数: x。x が無くて t だけがあれば t
+    let has = |v: &str| (0..n).any(|k| var(k) == Some(v));
+    let time = !has("x") && has("t") && !params.contains_key("t");
+    let x = if time { "t" } else { "x" };
+    let chars: Vec<char> = source.chars().collect();
+    let slice = |k: usize| -> String { chars[toks[k].pos..toks.get(k + 1).map_or(chars.len(), |t| t.pos)].iter().collect::<String>().trim().to_string() };
+    let close = |k: usize| -> Option<usize> {
+        let mut depth = 0;
+        (k..n).find(|j| {
+            depth += i32::from(toks[*j].tok == Tok::LParen) - i32::from(toks[*j].tok == Tok::RParen);
+            depth == 0
+        })
+    };
+    // 字句 a..b を y・x の文に。(…)' は中を微分する
+    struct Write<'a> {
+        slice: &'a dyn Fn(usize) -> String,
+        close: &'a dyn Fn(usize) -> Option<usize>,
+        tok: &'a dyn Fn(usize) -> Option<&'a Tok>,
+        /// 引数の文字 1 つの関数の名前か
+        function: &'a dyn Fn(&str) -> bool,
+        name: &'a str,
+        x: &'a str,
+    }
+    impl Write<'_> {
+        fn text(&self, a: usize, b: usize) -> Option<String> {
+            let mut out: Vec<String> = Vec::new();
+            let mut k = a;
+            while k < b {
+                match (self.tok)(k)? {
+                    Tok::LParen => {
+                        let end = (self.close)(k)?;
+                        let primes = (end + 1..b).take_while(|j| (self.tok)(*j) == Some(&Tok::Prime)).count();
+                        if primes > 0 {
+                            out.push(self.derivative(k + 1, end, primes)?);
+                        } else {
+                            out.push(format!("({})", self.text(k + 1, end)?));
+                        }
+                        k = end + primes + 1;
+                        continue;
+                    }
+                    Tok::Var(v) if v == self.name => {
+                        let primes = (k + 1..b).take_while(|j| (self.tok)(*j) == Some(&Tok::Prime)).count();
+                        out.push(format!("y{}", "'".repeat(primes)));
+                        k += primes + 1;
+                        // u(x) と、独立変数を書いた形
+                        if (self.tok)(k) == Some(&Tok::LParen) && (self.tok)(k + 1) == Some(&Tok::Var(self.x.into())) && (self.tok)(k + 2) == Some(&Tok::RParen) {
+                            k += 3;
+                        }
+                        continue;
+                    }
+                    Tok::Var(v) if v == self.x => out.push("x".into()),
+                    Tok::Var(v) if (self.function)(v) && (self.tok)(k + 1) != Some(&Tok::LParen) => out.push(format!("{}(x)", (self.slice)(k))),
+                    _ => out.push((self.slice)(k)),
+                }
+                k += 1;
+            }
+            Some(out.join(" "))
+        }
+
+        /// `(p u')'`: 項ごとに、u の導関数 1 つと残りの積の微分
+        fn derivative(&self, a: usize, b: usize, times: usize) -> Option<String> {
+            if times != 1 {
+                return None;
+            }
+            let mut depth = 0;
+            let mut cuts = Vec::new();
+            for k in a..b {
+                let t = (self.tok)(k)?;
+                if depth == 0 && matches!(t, Tok::Plus | Tok::Minus) {
+                    cuts.push(k);
+                }
+                depth += i32::from(*t == Tok::LParen) - i32::from(*t == Tok::RParen);
+            }
+            let mut starts = cuts.clone();
+            if starts.first() != Some(&a) {
+                starts.insert(0, a);
+            }
+            let mut out = String::new();
+            for (i, &from) in starts.iter().enumerate() {
+                let to = starts.get(i + 1).copied().unwrap_or(b);
+                let signed = cuts.contains(&from);
+                let minus = signed && (self.tok)(from) == Some(&Tok::Minus);
+                let from = from + usize::from(signed);
+                let mut depth = 0;
+                let mut at = None;
+                for k in from..to {
+                    let t = (self.tok)(k)?;
+                    if matches!(t, Tok::Var(v) if v == self.name) {
+                        // 2 つ以上・括弧の中・割る側・べきは、積の形でない
+                        if at.is_some() || depth != 0 || k > from && matches!((self.tok)(k - 1), Some(Tok::Slash | Tok::Caret | Tok::Func(_))) {
+                            return None;
+                        }
+                        at = Some(k);
+                    }
+                    depth += i32::from(*t == Tok::LParen) - i32::from(*t == Tok::RParen);
+                }
+                let at = at?;
+                let end = (at + 1..to).find(|j| (self.tok)(*j) != Some(&Tok::Prime)).unwrap_or(to);
+                if matches!((self.tok)(end), Some(Tok::Caret)) && end < to {
+                    return None;
+                }
+                let k = end - at - 1;
+                let star = |s: String| s.trim().trim_matches('*').trim().to_string();
+                let (l, r) = (star(self.text(from, at)?), self.text(end, to)?);
+                let r = r.trim().to_string();
+                let coef = match (l.is_empty(), r.is_empty()) {
+                    (true, true) => "1".to_string(),
+                    (true, false) => format!("1 {r}"),
+                    _ => format!("{l} {r}"),
+                };
+                let (now, next) = ("'".repeat(k), "'".repeat(k + 1));
+                out.push_str(&format!("{}(({coef})*y{next}+(@diff(x) ({coef}))*y{now})", if minus { "-" } else { "+" }));
+            }
+            Some(format!("({})", out.trim_start_matches('+')))
+        }
+    }
+    let function = |v: &str| book.sides(v).is_some_and(|(a, _)| a.len() == 1);
+    let text = Write { slice: &slice, close: &close, tok: &tok, function: &function, name, x }.text(0, n)?;
+    Some(Prepared { text: text.replace(" ,", ","), name: name.to_string() })
+}
+
 /// 連鎖が、文字 1 つの範囲 a ≤ x ≤ b・x ≥ a・b > x なら、その文字と、下の端・上の端の式（無い側は None）。導関数・ほかの座標のある行は None
 pub(crate) fn range_of(c: &Chain) -> Option<(String, Option<Expr>, Option<Expr>)> {
     let name = |e: &Expr| if let Expr::Var(v) = e { (v == "t" || crate::equation::coord_index(v).is_some()).then(|| v.clone()) } else { None };

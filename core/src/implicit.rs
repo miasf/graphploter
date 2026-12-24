@@ -57,6 +57,10 @@ const SIGNATURE: usize = 40;
 const SIG_BISECTIONS: usize = 22;
 /// 区間を分けるかを決める、クロンロッドとガウスの値の差の目標（相対）
 const TOL: f64 = 1e-5;
+/// 被積分関数も見て分けるとき（[`curve_nodes`]）の、差の目標と、分ける回数の上限。曲線のすぐ近くに極があると（渦 (−y, x)/r² の近くを通る円）、
+/// 曲線の形だけで決めた点では値が合わない（文書 36 の RG2）
+const PROBE_TOL: f64 = 1e-12;
+const PROBE_DEPTH: u32 = 18;
 /// 1 の分割の重みの指数 m
 const POWER: i32 = 12;
 /// 箱を広げる回数の上限
@@ -86,8 +90,13 @@ struct Chart {
     free: Vec<usize>,
 }
 
+/// 点ごとの、被積分関数の成分の値（成分 → 点）
+type Probe<'a> = &'a dyn Fn(&[[f64; 3]]) -> Vec<Vec<f64>>;
+
 struct Solver<'a> {
     m: &'a Manifold,
+    /// 被積分関数（平面・空間の曲線で、細かさを決めるのに使う）
+    probe: Option<Probe<'a>>,
     q: usize,
     lo: [f64; 3],
     hi: [f64; 3],
@@ -544,6 +553,7 @@ impl Solver<'_> {
         max_depth: u32,
         eval: &dyn Fn(&[(usize, f64)]) -> Vec<Vec<Node>>,
         locate: Option<&dyn Fn(&[(usize, f64, f64)]) -> Vec<f64>>,
+        probe: Option<Probe>,
     ) -> Vec<Vec<Node>> {
         use crate::quad::{WG, WGK, XGK};
         // 15 点の、区間の中心からの位置（半幅を 1 とする）と、クロンロッド・ガウスの重み
@@ -570,13 +580,39 @@ impl Solver<'_> {
         let mut out = vec![Vec::new(); intervals.len()];
         while !work.is_empty() {
             let xs: Vec<(usize, f64)> = work.iter().flat_map(|&(i, l, r, _)| rule.iter().map(move |&(x, _, _)| (i, 0.5 * (l + r) + 0.5 * (r - l) * x))).collect();
-            let mut vals = eval(&xs).into_iter();
+            let vals = eval(&xs);
+            // 被積分関数の成分ごとの、15 点の値の和（重みつき）
+            let sums: Vec<Vec<f64>> = probe.map_or(Vec::new(), |f| {
+                let pts: Vec<[f64; 3]> = vals.iter().flatten().map(|n| n.u).collect();
+                // 接線の成分を掛けた値（P dx の中身）も見る: y/r² は y について奇関数で、区間の両側が打ち消し合うと粗さが見えない
+                let factors: [fn(&Node) -> f64; 4] = [|_| 1.0, |n| n.frame[0][0], |n| n.frame[0][1], |n| n.frame[0][2]];
+                f(&pts)
+                    .iter()
+                    .flat_map(|c| {
+                        factors.map(|t| {
+                            let mut c = c.iter();
+                            vals.iter().map(|ns| ns.iter().map(|n| n.w * t(n) * c.next().unwrap_or(&0.0)).sum()).collect()
+                        })
+                    })
+                    .collect()
+            });
+            let mut vals = vals.into_iter();
             // 分ける区間（線, 左, 右, 深さ）と、点の数が変わる所を探す区間の組
             let mut split: Vec<(usize, f64, f64, u32)> = Vec::new();
             let mut asks: Vec<(usize, f64, f64)> = Vec::new();
             let mut ask_of: Vec<usize> = Vec::new();
-            for &(i, l, r, d) in &work {
+            for (at, &(i, l, r, d)) in work.iter().enumerate() {
                 let h = 0.5 * (r - l);
+                let rough = sums.iter().any(|s| {
+                    let (mut k, mut g, mut size) = (0.0, 0.0, 0.0);
+                    for (v, &(_, wk, wg)) in s[15 * at..15 * (at + 1)].iter().zip(&rule) {
+                        k += wk * h * v;
+                        g += wg * h * v;
+                        size += wk * h * v.abs();
+                    }
+                    // 有限でない値は、分けても良くならない
+                    (k - g).abs() > PROBE_TOL * size.max(h * 1e-3) && size.is_finite()
+                });
                 let pts: Vec<Vec<Node>> = (0..15).map(|_| vals.next().unwrap_or_default()).collect();
                 let (mut k, mut g) = (0.0, 0.0);
                 for (ns, &(_, wk, wg)) in pts.iter().zip(&rule) {
@@ -584,7 +620,8 @@ impl Solver<'_> {
                     k += wk * h * v;
                     g += wg * h * v;
                 }
-                if (k - g).abs() <= TOL * k.abs() + 1e-15 * h || d >= max_depth {
+                let smooth = (k - g).abs() <= TOL * k.abs() + 1e-15 * h || d >= max_depth;
+                if smooth && (!rough || d >= PROBE_DEPTH) {
                     for (ns, &(_, wk, _)) in pts.into_iter().zip(&rule) {
                         out[i].extend(ns.into_iter().map(|n| Node { w: n.w * wk * h, ..n }));
                     }
@@ -719,7 +756,7 @@ impl Solver<'_> {
             bisect(&mut br, SIG_BISECTIONS + 8);
             br.iter().map(|b| 0.5 * (b.1 + b.2)).collect()
         };
-        Self::adapt(&ivs, (hi - lo) / PANELS as f64, INNER_DEPTH, &eval, Some(&locate))
+        Self::adapt(&ivs, (hi - lo) / PANELS as f64, INNER_DEPTH, &eval, Some(&locate), self.probe)
     }
 
     /// 射影 1 つの点と重み
@@ -743,7 +780,7 @@ impl Solver<'_> {
             self.lines(ci, &bases, b)
         };
         let iv = vec![Self::intervals(self.lo[a], self.hi[a], &self.known_cuts(a))];
-        Self::adapt(&iv, (self.hi[a] - self.lo[a]) / OUTER_PANELS as f64, OUTER_DEPTH, &eval, None).pop().unwrap_or_default()
+        Self::adapt(&iv, (self.hi[a] - self.lo[a]) / OUTER_PANELS as f64, OUTER_DEPTH, &eval, None, None).pop().unwrap_or_default()
     }
 
     /// 粗い標本の点（箱を決めるため）。`fine` は種の格子を 2 倍ずつ細かくした回数（ふつうは 0）
@@ -798,7 +835,7 @@ pub fn sample(m: &Manifold, n: usize) -> Vec<Node> {
     if !(2..=3).contains(&p) || q == 0 || q >= p {
         return Vec::new();
     }
-    let mut s = Solver { m, q, lo: [0.0; 3], hi: [0.0; 3], charts: charts_of(p, q) };
+    let mut s = Solver { m, probe: None, q, lo: [0.0; 3], hi: [0.0; 3], charts: charts_of(p, q) };
     for a in 0..p {
         let (Some(l), Some(h)) = m.known[a] else { return Vec::new() };
         if l.is_nan() || h.is_nan() || l >= h {
@@ -814,12 +851,21 @@ pub fn sample(m: &Manifold, n: usize) -> Vec<Node> {
 
 /// 集合の上の積分の点と重み。集合が空・限りなく続く・次元が合わないなら、その説明
 pub fn nodes(m: &Manifold) -> Result<Vec<Node>, String> {
+    nodes_for(m, None)
+}
+
+/// 曲線の上の積分の点と重みを、被積分関数 `probe` の細かさにも合わせて（曲面では [`nodes`] と同じ）
+pub fn curve_nodes(m: &Manifold, probe: Probe) -> Result<Vec<Node>, String> {
+    nodes_for(m, Some(probe).filter(|_| m.p == m.eqs.len() + 1))
+}
+
+fn nodes_for(m: &Manifold, probe: Option<Probe>) -> Result<Vec<Node>, String> {
     let p = m.p;
     let q = m.eqs.len();
     if !(2..=3).contains(&p) || q == 0 || q >= p {
         return Err("内部エラー: 等式で書いた集合の次元".into());
     }
-    let mut s = Solver { m, q, lo: [0.0; 3], hi: [0.0; 3], charts: charts_of(p, q) };
+    let mut s = Solver { m, probe, q, lo: [0.0; 3], hi: [0.0; 3], charts: charts_of(p, q) };
     // 箱: 数で書かれた端はそのまま、無い向きは原点のまわりから広げる
     let mut open = [[false; 2]; 3];
     for a in 0..p {

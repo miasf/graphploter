@@ -506,6 +506,9 @@ impl Defs {
         // 1 行に並べた 0・1 の漸化式 x_(n+1)=…,y_(n+1)=… は、1 つずつの定義の行に分ける（文書 32 の BA8）
         let steps = crate::views::transitions::separated(&lines);
         let lines: Vec<&str> = steps.as_ref().map_or(lines, |v| v.iter().map(String::as_str).collect());
+        // 微分形式の積分・ベクトルの ∧（文書 36 の RG2）
+        let forms = crate::forms::definitions(&lines, params);
+        let lines: Vec<&str> = forms.as_ref().map_or(lines, |v| v.iter().map(String::as_str).collect());
         // 値としての ∧・∨・⊕・¬ は、0・1 の演算の呼び出しに書き直してから読む（文書 32 の BA1）
         let logic = crate::value_logic::definitions(&lines, params);
         let lines: Vec<&str> = logic.as_ref().map_or(lines, |v| v.iter().map(String::as_str).collect());
@@ -8808,7 +8811,6 @@ impl<'a> Expander<'a> {
         }
         record_used_params(&used);
         let manifold = crate::implicit::Manifold { p, eqs: eq_progs, grads, ineqs, known };
-        let nodes = crate::implicit::nodes(&manifold)?;
         // 被積分関数（関数の名前なら座標に当てはめる）の座標に点の成分を入れる
         let coord_vars: Vec<Expr> = coords.iter().map(|c| Expr::Var(c.clone())).collect();
         let g = match self.val(body)? {
@@ -8823,6 +8825,24 @@ impl<'a> Expander<'a> {
             (_, true) => return Err("F · dr・F · dS の F はベクトル場 (P, Q, R) にしてください".into()),
             (Expr::Tuple(_), false) => return Err("ベクトル場を積分するなら F · dr・F · dS の形で書いてください".into()),
             (_, false) => vec![g.clone()],
+        };
+        // 被積分関数が変数とパラメータだけの式なら、その細かさにも合わせて点を置く
+        let probes: Option<Vec<Program>> = fields.iter().map(|f| Program::compile_with(f, &names, self.params).ok()).collect();
+        let nodes = match &probes {
+            Some(progs) if k == 1 => {
+                let probe = |pts: &[[f64; 3]]| -> Vec<Vec<f64>> {
+                    let cols: Vec<Vec<f64>> = (0..p).map(|l| pts.iter().map(|q| q[l]).collect()).collect();
+                    let inputs: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
+                    let run = |prog: &Program| {
+                        let mut out = vec![num_complex::Complex64::new(0.0, 0.0); pts.len()];
+                        prog.eval_batch(&inputs, &mut out);
+                        out.iter().map(|v| as_real(*v)).collect()
+                    };
+                    progs.iter().map(run).collect()
+                };
+                crate::implicit::curve_nodes(&manifold, &probe)?
+            }
+            _ => crate::implicit::nodes(&manifold)?,
         };
         let pts: Vec<[f64; 3]> = nodes.iter().map(|n| n.u).collect();
         let at = |prog: &Program| -> Vec<f64> {
@@ -8880,14 +8900,17 @@ impl<'a> Expander<'a> {
             coefs.iter_mut().flatten().for_each(|c| *c = -*c);
         }
         // 被積分関数が変数とパラメータだけの式なら、点で計算して足す（数になる）。そうでなければ Σ 係数 · f(点)
-        let progs: Option<Vec<Program>> = fields.iter().map(|f| Program::compile_with(f, &names, self.params).ok()).collect();
-        if let Some(progs) = progs {
-            let mut total = 0.0;
+        if let Some(progs) = probes {
+            let (mut total, mut size) = (0.0, 0.0);
             for (prog, cs) in progs.iter().zip(&coefs) {
                 record_used_params(prog.used_params());
-                total += at(prog).iter().zip(cs).map(|(f, c)| f * c).sum::<f64>();
+                for (f, c) in at(prog).iter().zip(cs) {
+                    total += f * c;
+                    size += (f * c).abs();
+                }
             }
-            return Ok(Expr::Num(total));
+            // 打ち消し合って丸めだけが残った値は 0
+            return Ok(Expr::Num(if k == 1 && total.abs() <= 1e-13 * size { 0.0 } else { total }));
         }
         let mut terms = Vec::new();
         let mut count = 0;

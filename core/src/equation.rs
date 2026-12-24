@@ -738,6 +738,10 @@ pub fn others(axis: usize) -> (usize, usize) {
 
 /// `offset` 文字目から始まる部分を解析する（エラーの位置を全体の位置に直す）
 fn parse_at(src: &str, offset: usize, params: &Params) -> Result<Expr, String> {
+    // 微分形式の積分・ベクトルの ∧（文書 36 の RG2）
+    if let Some(text) = crate::forms::rewrite(src, params)? {
+        return parse_at(&text, offset, params);
+    }
     let e = parse_with(src, &crate::expand::names()).map_err(|e| ParseError { pos: e.pos + offset, ..e }.to_string())?;
     crate::expand::expand(&e, params)
 }
@@ -1241,6 +1245,19 @@ fn compile_row(source: &str, params: &Params, space: &Space) -> Result<Plot, Str
         crate::structure::maps::note(source, params);
         return Ok(plot);
     }
+    // y 以外の名前の未知関数 −u''=1, u(0)=0, u(1)=0 と、(pu')' の形（文書 36 の RG2）は、y の行に直してから読む
+    if let Some(o) = crate::ode::prepared(source, params) {
+        let named = |s: String| if o.name == "y" { s } else { s.replace('y', &crate::expand::screen_name(&o.name)) };
+        let mut plot = compile_row(&o.text, params, space).map_err(named)?;
+        crate::forms::note_names(source, &crate::expand::current_defs().views.lines(), params);
+        if let Plot::Ode(p) = &mut plot {
+            p.boundary = p.boundary.take().map(named);
+        }
+        if o.name != "y" {
+            crate::expand::add_note(&format!("{} を縦の軸（y）に描きます", crate::expand::screen_name(&o.name)));
+        }
+        return Ok(plot);
+    }
     // y' = f(x, y), x ∈ [0, 3]（文書 33 の残りの組 2）: ∈ のある行は論理式の道へ行くので、微分方程式なら先に受ける
     if let Some(row) = Some(source).filter(|s| crate::parser::may_have_derivative(s)).and_then(crate::ode::opened_ranges) {
         if let Ok(Some(p)) = ode_line(&row, params, space) {
@@ -1289,6 +1306,10 @@ fn compile_row(source: &str, params: &Params, space: &Space) -> Result<Plot, Str
     // L システム（文書 3 の I0）: 規則の文字列に = , [ ] | を含むので、行を = などで分ける道より先に受ける
     if source.trim_start().starts_with("@lsystem") {
         return crate::lsystem::lsystem_line(source, params);
+    }
+    // 微分形式の積分 ∮_C ω と、数のベクトルの u∧v は、今までの書き方に直してから読む（文書 36 の RG2）
+    if let Some(text) = crate::forms::rewrite(source, params)? {
+        return compile_row(&text, params, space);
     }
     // 値としての ∧・∨・⊕・¬（文書 32 の BA1）は、0・1 の演算の呼び出しに書き直してから読む
     if let Some(text) = crate::value_logic::row(source, params)? {

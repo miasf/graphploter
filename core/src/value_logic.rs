@@ -261,7 +261,7 @@ pub(crate) fn definitions(lines: &[&str], params: &Params) -> Option<Vec<String>
         let before = names.booleans.len();
         for (k, l) in lines.iter().enumerate() {
             // 点を取る一般の定義でも、{0,1}^n の Σ で成分の数が決まる g(p) は、成分の関数としても使えるように開く
-            if !candidate(l) || crate::generic::definition(l).is_some() && vectors::argument(l, params).is_none() {
+            if !candidate(l) || l.contains('∧') && crate::forms::owns(l, lines, params) || crate::generic::definition(l).is_some() && vectors::argument(l, params).is_none() {
                 continue;
             }
             if let Ok(Some(t)) = rewrite::line(l, &names, params) {
@@ -296,6 +296,10 @@ pub(crate) fn row(source: &str, params: &Params) -> Result<Option<String>, Strin
     // 式の一覧の行（もう書き直してある）から、名前の種類を読む
     let defs = crate::expand::current_defs();
     let mut lines = defs.views.lines();
+    // 微分形式の ∧（文書 36 の RG2）
+    if source.contains('∧') && crate::forms::owns(source, &lines, params) {
+        return Ok(None);
+    }
     lines.push(source);
     let mut names = Names::read(&lines, params);
     names.find_booleans(&lines.iter().map(|l| l.to_string()).collect::<Vec<_>>());
