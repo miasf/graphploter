@@ -69,8 +69,5 @@ typed(raw`P_1(\{1,2\},\{3,4\})`, 'P_1(⦃1,2⦄,⦃3,4⦄)')
 typed(raw`\max\{a,b\}`, 'max (a,b)')
 typed(raw`M(\{x\})`, 'M( @fracpart(x) )')
 
-if (failures > 0) {
-  console.log(`\n${failures} 件失敗`)
-  throw new Error('失敗')
-}
+if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latexSetCounts: すべて成功')
