@@ -3636,6 +3636,14 @@ class Converter {
       this.out = `${saved}${open}${this.out.trim()}${shut}`
       return true
     }
+    // 終わりの無い列挙 \{1,2,3,\dots\}・\{\dots,-1,0,1,\dots\}・\{0,\pm1,\pm2,\dots\} は、いつも集合。規則を読むのは計算エンジン（textbook/endless.rs。文書 34 の NS7）
+    if (isDots(items[0]) || isDots(items[items.length - 1])) {
+      if (items.some((it) => it.length === 0)) throw new LatexError('… の並びの要素が空です')
+      const one = (it: Token[]) => (isDots(it) ? '…' : it[0] === '\\pm' ? `±${new Converter(it.slice(1)).run().trim()}` : new Converter(it).run().trim())
+      this.out += `⦃${items.map(one).join(',')}⦄`
+      this.i = after
+      return true
+    }
     // 終わりが文字の式の番号の並び k\in\{0,\dots,n-1\} は、整数の範囲の条件 (k∈ℤ)∧(0<=k<=n-1)（文書 25 の FV0。n はスライダーでよい）
     const index = /([A-Za-z]|\{\w+\})∈$/.exec(before)
     const range = index && integerRange(items, isDots)

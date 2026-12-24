@@ -102,7 +102,7 @@ pub(super) fn truth(text: &str) -> Result<bool, String> {
     condition(text, &[], 0)?.holds(&mut Vec::new())
 }
 
-fn quoted(text: &str) -> String {
+pub(crate) fn quoted(text: &str) -> String {
     text.replace("{cal_P}", "𝒫").replace('⦃', "{").replace('⦄', "}").trim().to_string()
 }
 
@@ -274,7 +274,7 @@ fn elem(text: &str, scope: &[String], depth: usize) -> Result<Elem, String> {
 }
 
 /// 条件の「かつ」の並び（全体をくくる括弧・カンマも開く）
-pub(in crate::views) fn conjuncts(text: &str) -> Vec<&str> {
+pub(crate) fn conjuncts(text: &str) -> Vec<&str> {
     let t = bare(text);
     // 後ろの全部に掛かる ∃・∀ の中は分けない
     if t.starts_with("@forall") || t.starts_with("@exists") {

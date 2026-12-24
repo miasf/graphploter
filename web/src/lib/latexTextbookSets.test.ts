@@ -1,0 +1,37 @@
+// 教科書の集合の作り方（文書 34 の NS6・NS7）の書き方が、計算エンジン（core/src/textbook.rs。テストは core/tests/textbook_*.rs）の
+// 読む文になること。実行: npm test -- latexTextbookSets
+import { latexToSetText, latexToText } from './latex.ts'
+
+let failures = 0
+function check(name: string, got: unknown, want: unknown) {
+  if (JSON.stringify(got) !== JSON.stringify(want)) {
+    failures++
+    console.log(`NG  ${name}\n    結果: ${JSON.stringify(got)}\n    期待: ${JSON.stringify(want)}`)
+  }
+}
+const bare = (text: string) => text.replace(/\s+/g, '')
+const R = String.raw
+
+// 保存した行の文・新しく打った行の文（同じなら省く）
+for (const [latex, saved, typed] of [
+  // 終わりの無い列挙。… の書き方はどれでも同じ
+  [R`\{1,2,3,\dots\}`, '⦃1,2,3,…⦄'],
+  [R`\left\{1,2,3,\ldots\right\}`, '⦃1,2,3,…⦄'],
+  [R`A=\{1,2,3,\cdots\}`, 'A=⦃1,2,3,…⦄', 'A=(⦃1,2,3,…⦄)'],
+  [R`A=\left\lbrace1,2,3,…\right\rbrace`, 'A=⦃1,2,3,…⦄', 'A=(⦃1,2,3,…⦄)'],
+  [R`\{\dots,-1,0,1,\dots\}`, '⦃…,-1,0,1,…⦄'],
+  [R`\{\dots,3,4,5\}`, '⦃…,3,4,5⦄'],
+  [R`\{0,\pm1,\pm2,\dots\}`, '⦃0,±1,±2,…⦄'],
+  [R`\{\frac12,\frac32,\frac52,\dots\}`, '⦃((1)/(2)),((3)/(2)),((5)/(2)),…⦄'],
+  [R`7\in\{1,2,3,\dots\}`, '7∈⦃1,2,3,…⦄'],
+  [R`\forall n\in\{0,1,2,\dots\},\ n\ge0`, '@forall(n∈⦃0,1,2,…⦄)n>=0'],
+  // 終わりのある並びは今までどおり
+  [R`A=\{1,2,\dots,5\}`, 'A=⦃1,2,3,4,5⦄', 'A=(⦃1,2,3,4,5⦄)'],
+  [R`A_n=\{1,2,\dots,n\}`, 'A_(n)=⦃j∣(j∈ℤ)∧(1<=j<=n)⦄'],
+] as const) {
+  check(`保存 ${latex}`, bare(latexToText(latex)), saved)
+  check(`新しい ${latex}`, bare(latexToSetText(latex)), typed ?? saved)
+}
+
+if (failures > 0) throw new Error(`${failures} 件が違う`)
+console.log('ok')

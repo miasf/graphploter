@@ -23,7 +23,7 @@ mod numerals;
 mod read;
 mod value;
 
-pub(super) use read::conjuncts;
+pub(crate) use read::{conjuncts, quoted};
 
 pub(crate) use value::{Item, Set};
 
@@ -35,7 +35,7 @@ const LABEL: &str = "集合の集合";
 // ---------------------------------------------------------------------------
 
 /// 括弧の外の文字の位置（バイト）のうち、`at` に当たるもの
-pub(super) fn outside(text: &str, at: impl Fn(char) -> bool) -> Vec<(usize, char)> {
+pub(crate) fn outside(text: &str, at: impl Fn(char) -> bool) -> Vec<(usize, char)> {
     let mut depth = 0i32;
     let mut out = Vec::new();
     for (k, c) in text.char_indices() {
@@ -50,7 +50,7 @@ pub(super) fn outside(text: &str, at: impl Fn(char) -> bool) -> Vec<(usize, char
 }
 
 /// 括弧の外の `at` で分ける
-pub(super) fn split(text: &str, at: impl Fn(char) -> bool) -> Vec<&str> {
+pub(crate) fn split(text: &str, at: impl Fn(char) -> bool) -> Vec<&str> {
     let mut out = Vec::new();
     let mut from = 0;
     for (k, c) in outside(text, at) {
@@ -63,7 +63,7 @@ pub(super) fn split(text: &str, at: impl Fn(char) -> bool) -> Vec<&str> {
 
 /// `text` の頭の開き括弧に対応する閉じ括弧の位置（バイト）。丸括弧・角括弧は半開区間のように混ざってよく、ほかは同じ種類で閉じるときだけ
 /// （閉じ忘れの `abs(∣…⦄` で、`⦄` を `)` の幅と数えない）
-fn matching(text: &str) -> Option<usize> {
+pub(crate) fn matching(text: &str) -> Option<usize> {
     let mut depth = 0i32;
     let (end, close) = text.char_indices().find_map(|(k, c)| {
         depth += i32::from(matches!(c, '(' | '[' | '⟦' | '⦃' | '{')) - i32::from(matches!(c, ')' | ']' | '⟧' | '⦄' | '}'));
@@ -80,7 +80,7 @@ fn matching(text: &str) -> Option<usize> {
 }
 
 /// 全体をくくる丸括弧を外す（組 `(0, 1)` はそのまま）
-pub(super) fn bare(text: &str) -> &str {
+pub(crate) fn bare(text: &str) -> &str {
     let mut t = text.trim();
     while t.starts_with('(') && matching(t) == Some(t.len() - 1) && split(&t[1..t.len() - 1], |c| c == ',').len() == 1 {
         t = t[1..t.len() - 1].trim();
@@ -89,7 +89,7 @@ pub(super) fn bare(text: &str) -> &str {
 }
 
 /// `text` の全体が波括弧の集合なら、その中身
-pub(super) fn braced(text: &str) -> Option<&str> {
+pub(crate) fn braced(text: &str) -> Option<&str> {
     (text.starts_with('⦃') && matching(text) == Some(text.len() - '⦄'.len_utf8())).then(|| text['⦃'.len_utf8()..text.len() - '⦄'.len_utf8()].trim())
 }
 
@@ -119,7 +119,7 @@ fn power(text: &str) -> Option<&str> {
 pub(super) const OPERATIONS: [char; 4] = ['∪', '∩', '∖', '△'];
 
 /// 名前（`A`・`A_1`・`{cal_F}`）だけの文なら、計算エンジンの名前
-pub(super) fn name_of(text: &str) -> Option<String> {
+pub(crate) fn name_of(text: &str) -> Option<String> {
     let name = crate::expand::set_def_name(text.trim());
     let plain = text.trim().chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '{' | '}'));
     (plain && !name.is_empty() && !name.starts_with(|c: char| c.is_ascii_digit())).then_some(name)
